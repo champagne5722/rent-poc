@@ -26,6 +26,7 @@ import {
   type Actor,
   type PracticeActor,
 } from '../helpers/business';
+import { newUserContext, signIn } from '../baseline/session';
 import { reload, visit } from '../helpers/ui';
 
 // 五種業務的端到端測試（#857，地圖 #845）：租賃、委託管理、包租、轉租、委託租賃，另有租賃的仲介成交。
@@ -185,6 +186,8 @@ async function openCase(page: Page, caseId: string): Promise<void> {
 
 /** 附件二在新版案件詳情的項目名稱（src/lib/case-model/definitions/master-lease.ts）。 */
 const CONSENT_TITLE = '出租人同意轉租範圍、租賃期間及終止租約事由確認書';
+/** 承租人端案件頁的名稱（src/components/tenant/TenantEnclosedCopies.tsx）。 */
+const SUBLEASE_CONSENT_LABEL = '轉租同意確認書';
 
 /** 案件的其他簽署文件（附件二、不動產說明書）。編號與狀態由案件詳情 API 帶出（#903）。 */
 async function documentOf(page: Page, caseId: string, type: 'sublease_consent' | 'property_disclosure'): Promise<{ id: string | null; status: string | null }> {
@@ -291,10 +294,11 @@ async function masterLeaseActive(browser: Browser, label: string) {
   return made;
 }
 
-test('轉租：包租生效後建立，簽完後通知出租人', async ({ browser }) => {
-  test.setTimeout(720_000);
+/** 轉租案件走到簽署中：包租生效後建立、擬約、送簽。回傳次承租人的 email。 */
+async function subleaseSent(browser: Browser, label: string) {
   const pp = practice.page;
-  const master = await masterLeaseActive(browser, '轉租物件');
+  const master = await masterLeaseActive(browser, label);
+  const tenantEmail = `sub-tenant-${uniqueSuffix()}@example.com`;
 
   // 建立：包租業者在同一物件的轉租案件。新版的建立入口（#946）做好前走與畫面相同的 API（#955）
   const { contractId, caseId } = await createDraft(pp, { case_kind: 'sublease', property_id: master.practicePropertyId });
@@ -308,7 +312,7 @@ test('轉租：包租生效後建立，簽完後通知出租人', async ({ brows
     data: {
       fields: {
         tenantName: '李小姐',
-        tenantEmail: `sub-tenant-${sfx}@example.com`,
+        tenantEmail,
         startDate: taipeiDate(1),
         endDate: taipeiDate(365),
         rent: 20000,
@@ -338,6 +342,13 @@ test('轉租：包租生效後建立，簽完後通知出租人', async ({ brows
   await deliverReview(pp, contractId);
   await sendContract(pp, contractId);
   expect(await caseStateOf(pp, caseId)).toBe('signing');
+  return { master, contractId, caseId, tenantEmail };
+}
+
+test('轉租：包租生效後建立，簽完後通知出租人', async ({ browser }) => {
+  test.setTimeout(720_000);
+  const pp = practice.page;
+  const { contractId, caseId } = await subleaseSent(browser, '轉租物件');
 
   // 簽完：轉租案件生效，平台通知出租人（屋主）
   await advanceContract(pp, contractId, 'completed');
@@ -357,11 +368,28 @@ test('轉租：包租生效後建立，簽完後通知出租人', async ({ brows
   await expect(pp.getByText('生效中').first()).toBeVisible();
 });
 
-test.fixme('轉租：生效時把轉租同意附給承租人', async () => {
-  // 缺的功能，不是缺的資料：案件模型在轉租契約書上宣告 enclosedCopies: ['master_lease.sublease_consent']
-  //（src/lib/case-model/definitions/sublease.ts），但承租人端沒有讀取轉租同意副本的畫面或下載，
-  // 轉租契約書的 PDF 也沒有附上它（src/app/api/contracts/[id]/pdf/route.ts 只在紙本包租契約書附附件二）。
-  // 補上之後，這裡改成：承租人登入，在自己的案件頁看到並下載轉租同意確認書。
+test('轉租：送簽後次承租人在自己的案件頁下載出租人的轉租同意確認書', async ({ browser }) => {
+  // 條例第 29 條第 2 項：包租業與次承租人簽約時，應提供經出租人同意轉租的書面文件（#929）
+  test.setTimeout(720_000);
+  const { caseId, tenantEmail } = await subleaseSent(browser, '轉租同意物件');
+
+  // 次承租人送簽時成為案件成員，用 email 驗證碼登入承租人端
+  const context = await newUserContext(browser);
+  try {
+    const tp = await context.newPage();
+    await signIn(tp, tenantEmail);
+    await visit(tp, `/tenant/cases/${caseId}`);
+    const link = tp.getByRole('link', { name: `下載${SUBLEASE_CONSENT_LABEL}` });
+    await expect(link).toBeVisible({ timeout: 60_000 });
+    const href = await link.getAttribute('href');
+    expect(href).toBeTruthy();
+    const file = await tp.request.get(href as string);
+    expect(file.status()).toBe(200);
+    expect(file.headers()['content-type']).toBe('application/pdf');
+    expect((await file.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  } finally {
+    await context.close();
+  }
 });
 
 // ---------------------------------------------------------------------------
