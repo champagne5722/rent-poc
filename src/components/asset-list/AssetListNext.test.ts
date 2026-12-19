@@ -165,7 +165,7 @@ describe('資料庫的資料（#912）：沒有示範帳號', () => {
     const t = text(liveHtml());
     expect(t).not.toContain('示範資料');
     expect(t).not.toContain('示範帳號');
-    expect(t).toContain('健康度只依案件與租期判斷，帳務與修繕的資料還沒有寫入。');
+    expect(t).toContain('健康度依案件、租期、刊登與修繕判斷，帳務的資料還沒有寫入。');
     expect(liveHtml()).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.properties}</h1>`));
   });
 

@@ -141,7 +141,7 @@ export interface AssetListNextProps {
 }
 
 /** 資料庫的資料還沒有的部分，頁首的說明。健康度的推導範圍見 lib/asset-list/live-health.ts。 */
-export const LIVE_HEALTH_NOTE = '健康度只依案件與租期判斷，帳務與修繕的資料還沒有寫入。';
+export const LIVE_HEALTH_NOTE = '健康度依案件、租期、刊登與修繕判斷，帳務的資料還沒有寫入。';
 
 export default function AssetListNext({ rows, account, accounts = [] }: AssetListNextProps) {
   const router = useRouter();
