@@ -52,6 +52,8 @@ const SELECT_OPERATORS = [
   { value: 'is_any_of', label: '是', arity: 'many' as const, inverse: 'is_none_of' },
   { value: 'is_none_of', label: '不是', arity: 'many' as const, inverse: 'is_any_of' },
 ];
+// 只有「是」：運算子選單不提供「不是」，標籤選單也不顯示「反轉條件」（filters-chip.tsx 的 canNegate）。buildListView 對 isOnly 欄位仍忽略反轉，擋住舊的或手寫的條件
+const IS_ONLY_OPERATORS = [{ value: 'is_any_of', label: '是', arity: 'many' as const }];
 const TEXT_OPERATORS = [
   { value: 'contains', label: '包含', inverse: 'not_contains' },
   { value: 'not_contains', label: '不包含', inverse: 'contains' },
@@ -121,7 +123,7 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
   const fields: FilterField[] = config.filters.map((f) =>
     f.kind === 'select'
       ? {
-          id: f.id, label: f.label, icon: f.icon, type: 'select', operators: SELECT_OPERATORS, defaultOperator: 'is_any_of',
+          id: f.id, label: f.label, icon: f.icon, type: 'select', operators: f.isOnly ? IS_ONLY_OPERATORS : SELECT_OPERATORS, defaultOperator: 'is_any_of',
           options: f.options.map((o) => ({ value: o.value, label: o.label, icon: o.icon })),
         }
       : { id: f.id, label: f.label, icon: f.icon, type: 'text', operators: TEXT_OPERATORS, defaultOperator: 'contains' },
