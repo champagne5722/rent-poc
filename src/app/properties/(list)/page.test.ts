@@ -6,14 +6,13 @@ import AssetListNext, { type AssetListNextProps } from '@/components/asset-list/
 import type { AssetListRow } from '@/lib/asset-list/row';
 import { Unauthenticated } from '@/lib/request-context';
 import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
-import PropertyList from '@/components/property-list/PropertyList';
 import RegistrationsPage from '@/components/RegistrationsPage';
 import type { PropertyListLoad } from '@/lib/property-list-load';
 import PropertiesPage from './page';
 import ForbiddenList from './ForbiddenList';
 
-// 物件列表頁（#832）：打開就是物件列表，不帶任何參數；tab=registrations 打開登錄申請頁。
-// ui=next 是新版的資產列表（#873）：沒有帶 account 時讀資料庫（#912），帶了 account 是示範資料（八個示範帳號）；不帶參數的頁面不變。
+// 資產列表頁（#832、#873、#955）：打開就是新版的資產列表，不帶任何參數；tab=registrations 打開登錄申請頁。
+// 沒有帶 account 時讀資料庫（#912），帶了 account 是示範資料（八個示範帳號），只在示範與測試環境有效。
 
 const load = vi.hoisted(() => ({ result: null as unknown, authError: null as Error | null, assets: null as unknown }));
 vi.mock('@/lib/property-list-load', () => ({ loadPropertyList: async () => load.result }));
@@ -43,11 +42,12 @@ const ok: PropertyListLoad = {
   canRegister: true,
 };
 
-const open = async (searchParams: { tab?: string | string[]; ui?: string | string[]; account?: string }) => (await PropertiesPage({ searchParams: Promise.resolve(searchParams) })) as { type: unknown; props: Record<string, unknown> };
-const openNext = async (account?: string) => {
-  const wrapper = await open({ ui: 'next', account });
-  return (await (wrapper.type as (p: unknown) => Promise<ReactElement>)(wrapper.props)) as unknown as ReactElement<AssetListNextProps>;
+/** 頁面包在 async 元件裡，直接呼叫它取得結果。 */
+const open = async (searchParams: { tab?: string | string[]; account?: string }) => {
+  const wrapper = (await PropertiesPage({ searchParams: Promise.resolve(searchParams) })) as unknown as { type: (p: unknown) => Promise<ReactElement>; props: unknown };
+  return (await wrapper.type(wrapper.props)) as unknown as { type: unknown; props: Record<string, unknown> };
 };
+const openNext = async (account?: string) => (await open({ account })) as unknown as ReactElement<AssetListNextProps>;
 
 const liveRows: AssetListRow[] = [
   {
@@ -76,14 +76,7 @@ beforeEach(() => {
 });
 
 describe('物件列表頁', () => {
-  it('不帶參數就是新版列表，帶登錄申請的筆數', async () => {
-    const el = await open({});
-    expect(el.type).toBe(PropertyList);
-    expect(el.props.registrationCount).toBe(2);
-    expect(el.props.canRegister).toBe(true);
-  });
-
-  it('ui=next 帶示範帳號是示範資料：account 選示範帳號，不認得的用第一個', async () => {
+  it('帶示範帳號是示範資料：account 選示範帳號，不認得的用第一個', async () => {
     const el = await openNext('chen.ming@example.com');
     expect(el.type).toBe(AssetListNext);
     expect(el.props.account).toBe('chen.ming@example.com');
@@ -94,7 +87,7 @@ describe('物件列表頁', () => {
     expect(html).toContain('民生東路三段');
   });
 
-  it('ui=next 沒有帶示範帳號是資料庫的資料：沒有示範標記與帳號切換', async () => {
+  it('沒有帶示範帳號是資料庫的資料：沒有示範標記與帳號切換', async () => {
     const el = await openNext();
     expect(el.type).toBe(AssetListNext);
     expect(el.props.account).toBeUndefined();
@@ -111,18 +104,26 @@ describe('物件列表頁', () => {
     expect((await openNext()).type).toBe(ForbiddenList);
   });
 
-  it('資料庫的資產列表要登入，登入後回到新版', async () => {
+  it('資料庫的資產列表要登入，登入後回到原網址', async () => {
     load.authError = new Unauthenticated();
-    await expect(openNext()).rejects.toThrow('redirect:/login?next=%2Fproperties%3Fui%3Dnext');
+    await expect(openNext()).rejects.toThrow('redirect:/login?next=%2Fproperties');
   });
 
   it('示範資料要登入，登入後回到同一個帳號', async () => {
     load.authError = new Unauthenticated();
-    await expect(openNext('chen.ming@example.com')).rejects.toThrow('redirect:/login?next=%2Fproperties%3Fui%3Dnext%26account%3Dchen.ming%2540example.com');
+    await expect(openNext('chen.ming@example.com')).rejects.toThrow('redirect:/login?next=%2Fproperties%3Faccount%3Dchen.ming%2540example.com');
   });
 
-  it('不帶 ui=next 時不受影響：沒有登入的導向照舊', async () => {
-    expect((await open({ ui: 'other' })).type).toBe(PropertyList);
+  it('示範環境以外忽略 account，讀資料庫（#955）', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const el = await openNext('chen.ming@example.com');
+      expect(el.props.account).toBeUndefined();
+      expect(el.props.accounts).toBeUndefined();
+      expect(el.props.rows).toBe(liveRows);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('tab=registrations 打開登錄申請頁，申請與權限照原樣傳入', async () => {
@@ -132,12 +133,13 @@ describe('物件列表頁', () => {
     expect(el.props.canRegister).toBe(true);
   });
 
-  it('不認得的 tab 值回到物件列表', async () => {
-    expect((await open({ tab: 'other' })).type).toBe(PropertyList);
+  it('不認得的 tab 值回到資產列表', async () => {
+    expect((await open({ tab: 'other' })).type).toBe(AssetListNext);
   });
 
   it('沒有權限時，兩個網址都顯示沒有權限的畫面', async () => {
     load.result = { kind: 'forbidden' };
+    load.assets = { kind: 'forbidden' };
     expect((await open({})).type).toBe(ForbiddenList);
     expect((await open({ tab: 'registrations' })).type).toBe(ForbiddenList);
   });

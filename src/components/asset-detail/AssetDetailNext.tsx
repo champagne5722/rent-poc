@@ -67,7 +67,7 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
   const [dialogOpen, setDialogOpen] = useState(false);
   const demoView = account !== undefined && accounts !== undefined ? { account, accounts } : null;
   const demo = demoView !== null;
-  const query = (email: string) => `ui=next&account=${encodeURIComponent(email)}`;
+  const query = (email: string) => `account=${encodeURIComponent(email)}`;
   const withQuery = (path: string) => (demoView ? `${path}?${query(demoView.account)}` : path);
   const switchAccount = (email: string) => startSwitch(() => router.push(`/properties/${encodeURIComponent(detail.id)}?${query(email)}${current === 'cases' ? '&tab=cases' : ''}`));
   const caseName = initiating?.label.replace(/^新增/, '') ?? '';

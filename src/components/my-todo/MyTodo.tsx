@@ -72,7 +72,7 @@ const configOf = (account: string | undefined): ListConfig<MyTodoRow> => ({
   // 案件的待辦點一下直接到案件詳情（T1、T7 的點擊上限是 1）；申請、詢問與修繕還沒有新版詳情，開摘要
   open: {
     peek: (row) => <MyTodoPeek row={row} />,
-    direct: (row) => (row.caseId ? `/cases/${encodeURIComponent(row.caseId)}${account === undefined ? '' : `?ui=next&account=${encodeURIComponent(account)}`}` : null),
+    direct: (row) => (row.caseId ? `/cases/${encodeURIComponent(row.caseId)}${account === undefined ? '' : `?account=${encodeURIComponent(account)}`}` : null),
   },
   empty: { reason: '目前沒有待辦。有期限將到、輪到你處理，或要等別人回覆的事，會出現在這裡。' },
 });
@@ -88,7 +88,7 @@ export default function MyTodo({ rows, account, accounts }: MyTodoProps) {
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   const config = useMemo(() => configOf(account), [account]);
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/?ui=next&account=${encodeURIComponent(email)}`));
+  const switchAccount = (email: string) => startSwitch(() => router.push(`/?account=${encodeURIComponent(email)}`));
 
   return (
     <ListWorkspace

@@ -39,7 +39,7 @@ function SectionHead({ title, count }: { title: string; count?: string }) {
 }
 
 /** 示範資料的連結帶 account，讓帳號留得住；真實資料不帶。 */
-const withAccount = (account: string | undefined) => (account ? `&account=${encodeURIComponent(account)}` : '');
+const withAccount = (account: string | undefined) => (account ? `?account=${encodeURIComponent(account)}` : '');
 
 function ItemList({ title, count, items, account }: { title: string; count?: string; items: readonly CaseDetailItem[]; account: string | undefined }) {
   return (
@@ -65,7 +65,7 @@ function ItemList({ title, count, items, account }: { title: string; count?: str
           return (
             <li key={`${item.title}-${index}`} className="border-b">
               {item.documentId ? (
-                <Link href={`/contracts/${encodeURIComponent(item.documentId)}?ui=next${withAccount(account)}`} className={cn(rowClass, 'rounded-sm hover:bg-accent')}>
+                <Link href={`/contracts/${encodeURIComponent(item.documentId)}${withAccount(account)}`} className={cn(rowClass, 'rounded-sm hover:bg-accent')}>
                   {body}
                   <ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 </Link>
@@ -114,7 +114,7 @@ function Prerequisites({ items, account }: { items: readonly CaseDetailPrerequis
             {p.effective ? <CircleCheck aria-hidden className="size-4 shrink-0 text-success" /> : <CircleDashed aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
             <span className="min-w-0 flex-1 break-words">
               {p.own && p.caseId ? (
-                <Link href={`/cases/${encodeURIComponent(p.caseId)}?ui=next${withAccount(account)}`} className="underline underline-offset-2">
+                <Link href={`/cases/${encodeURIComponent(p.caseId)}${withAccount(account)}`} className="underline underline-offset-2">
                   {p.caseName}
                 </Link>
               ) : (
@@ -142,14 +142,14 @@ export default function CaseDetailNext({ detail, account, accounts }: CaseDetail
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   const demo = accounts !== undefined && account !== undefined;
-  const query = (email: string | undefined) => `ui=next${withAccount(email)}`;
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/cases/${encodeURIComponent(detail.id)}?${query(email)}`));
+  const query = withAccount;
+  const switchAccount = (email: string) => startSwitch(() => router.push(`/cases/${encodeURIComponent(detail.id)}${query(email)}`));
   const { nextStep } = detail;
 
   return (
     <WorkspaceFrame
       title={detail.title}
-      trail={[{ label: NAV_LABEL.cases, href: `/cases?${query(account)}` }]}
+      trail={[{ label: NAV_LABEL.cases, href: `/cases${query(account)}` }]}
       tag={
         <>
           <Badge variant="outline">{detail.stateLabel}</Badge>

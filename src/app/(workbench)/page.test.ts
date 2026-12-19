@@ -2,13 +2,12 @@
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import Workbench from '@/components/Workbench';
 import MyTodo, { type MyTodoProps } from '@/components/my-todo/MyTodo';
 import { Unauthenticated } from '@/lib/request-context';
 import WorkbenchPage from './page';
 
-// 首頁（#871）：不帶參數是舊的工作台，ui=next 是新版的我的待辦；兩者都要登入。
-// 新版預設讀資料庫（#910）；帶 account 時是示範資料。
+// 首頁（#871、#955）：我的待辦是唯一的畫面（不帶 ui=next），要登入。
+// 預設讀資料庫（#910）；帶 account 時是示範資料，只在示範與測試環境有效（demoDataEnabled）。
 
 const state = vi.hoisted(() => ({ error: null as Error | null, load: { kind: 'ok', rows: [] } as { kind: 'ok'; rows: unknown[] } | { kind: 'forbidden' } }));
 vi.mock('@/lib/my-todo/load', () => ({
@@ -17,8 +16,6 @@ vi.mock('@/lib/my-todo/load', () => ({
     return state.load;
   },
 }));
-vi.mock('@/lib/workbench-load', () => ({ loadWorkbench: async () => ({ kind: 'ok', contracts: [], progress: {}, propertyCount: 0 }) }));
-vi.mock('@/lib/mandate-requests/owner-reminders', () => ({ loadOwnerRequestReminders: async () => [] }));
 vi.mock('@/lib/current-request-context', () => ({
   requestContext: async () => {
     if (state.error) throw state.error;
@@ -31,10 +28,10 @@ vi.mock('next/navigation', () => ({
 }));
 
 type AnyElement = ReactElement<Record<string, unknown>>;
-const open = async (params: { ui?: string; account?: string }) => (await WorkbenchPage({ searchParams: Promise.resolve(params) })) as AnyElement;
-/** 新版包在一個 async 元件裡，直接呼叫它取得結果。 */
+const open = async (params: { account?: string }) => (await WorkbenchPage({ searchParams: Promise.resolve(params) })) as AnyElement;
+/** 頁面包在一個 async 元件裡，直接呼叫它取得結果。 */
 const openNext = async (account?: string) => {
-  const wrapper = await open({ ui: 'next', account });
+  const wrapper = await open({ account });
   return (await (wrapper.type as (p: unknown) => Promise<AnyElement>)(wrapper.props)) as unknown as ReactElement<MyTodoProps>;
 };
 
@@ -44,12 +41,7 @@ beforeEach(() => {
 });
 
 describe('首頁', () => {
-  it('不帶 ui=next 時仍是工作台', async () => {
-    expect((await open({})).type).toBe(Workbench);
-    expect((await open({ ui: 'other' })).type).toBe(Workbench);
-  });
-
-  it('ui=next 沒帶 account 時讀資料庫：列來自資料庫的載入，沒有示範帳號', async () => {
+  it('沒帶 account 時讀資料庫：列來自資料庫的載入，沒有示範帳號', async () => {
     state.load = {
       kind: 'ok',
       rows: [{ id: 'r1', caseId: 'C1', group: 'myTurn', kind: 'case', action: '準備住宅租賃契約書', subject: '租賃案件', place: '示範大樓', waitingFor: null, dueLabel: '期限', dueDate: null, dueText: null, basis: null, facts: [] }],
@@ -63,14 +55,14 @@ describe('首頁', () => {
     expect(html).not.toContain('示範資料');
   });
 
-  it('ui=next 讀資料庫時，不是組織身分（沒有待辦可看）顯示說明，不顯示清單', async () => {
+  it('讀資料庫時，不是組織身分（沒有待辦可看）顯示說明，不顯示清單', async () => {
     state.load = { kind: 'forbidden' };
     const el = await openNext();
     expect(el.type).not.toBe(MyTodo);
     expect(renderToStaticMarkup(el)).toContain('目前的身分沒有待辦');
   });
 
-  it('ui=next 是我的待辦，account 選示範資料的帳號，不認得的用第一個', async () => {
+  it('account 選示範資料的帳號，不認得的用第一個', async () => {
     const el = await openNext('lin@example.com');
     expect(el.type).toBe(MyTodo);
     expect(el.props.account).toBe('lin@example.com');
@@ -78,9 +70,20 @@ describe('首頁', () => {
     expect(renderToStaticMarkup(createElement(MyTodo, el.props))).toContain('簽署房屋委託租賃契約書');
   });
 
-  it('沒有登入時導向登入頁，登入後回到新版（讀資料庫與示範資料都是）', async () => {
+  it('沒有登入時導向登入頁，登入後回到原網址（讀資料庫與示範資料都是）', async () => {
     state.error = new Unauthenticated();
-    await expect(openNext()).rejects.toThrow('redirect:/login?next=%2F%3Fui%3Dnext');
-    await expect(openNext('lin@example.com')).rejects.toThrow('redirect:/login?next=%2F%3Fui%3Dnext');
+    await expect(openNext()).rejects.toThrow('redirect:/login?next=%2F');
+    await expect(openNext('lin@example.com')).rejects.toThrow('redirect:/login?next=%2F%3Faccount%3Dlin%2540example.com');
+  });
+
+  it('示範環境以外忽略 account，讀資料庫（#955）', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const el = await openNext('lin@example.com');
+      expect(el.props.account).toBeUndefined();
+      expect(el.props.accounts).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

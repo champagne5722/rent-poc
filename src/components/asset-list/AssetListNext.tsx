@@ -65,7 +65,7 @@ export function assetListConfig(rows: readonly AssetListRow[], account: string |
   const detailHref = (row: AssetListRow, tab?: 'cases') => {
     if (!isProperty(row) || !row.established) return undefined;
     if (account === undefined) return tab ? undefined : `/properties/${encodeURIComponent(row.id)}`;
-    return `/properties/${encodeURIComponent(row.id)}?ui=next&account=${encodeURIComponent(account)}${tab ? `&tab=${tab}` : ''}`;
+    return `/properties/${encodeURIComponent(row.id)}?account=${encodeURIComponent(account)}${tab ? `&tab=${tab}` : ''}`;
   };
   return {
     key: 'assets-next',
@@ -157,7 +157,7 @@ export default function AssetListNext({ rows, account, accounts = [] }: AssetLis
       }),
     [rows, account],
   );
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/properties?ui=next&account=${encodeURIComponent(email)}`));
+  const switchAccount = (email: string) => startSwitch(() => router.push(`/properties?account=${encodeURIComponent(email)}`));
   const caseName = initiating?.action.label.replace(/^新增/, '') ?? '';
 
   return (

@@ -144,7 +144,7 @@ describe('簽章欄的日期句', () => {
 describe('版型與連結', () => {
   it('麵包屑是「案件 › 案件名稱 › 法定文件名」，標題是附件名，標明示範資料，屬性欄寫簽章人', () => {
     const html = render('P-04', 'condition');
-    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-04\?ui=next&amp;account=/);
+    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-04\?account=/);
     expect(html).toContain('>附件一　租賃標的現況確認書</h1>');
     expect(text(html)).toContain('|示範資料|');
     const aside = text(html.slice(html.indexOf('<aside')));
@@ -154,8 +154,8 @@ describe('版型與連結', () => {
 
   it('兩份附件互相連得到，目前這份不是連結', () => {
     const html = render('P-03', 'condition');
-    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-03\/attachments\/repair\?ui=next/);
-    expect(html).not.toMatch(/<a[^>]*href="\/contracts\/P-03\/attachments\/condition\?ui=next[^>]*>附件一/);
+    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-03\/attachments\/repair/);
+    expect(html).not.toMatch(/<a[^>]*href="\/contracts\/P-03\/attachments\/condition[^>]*>附件一/);
   });
 
   it('畫面不寫死官方文字：條文只來自 lib/master-lease-annex', () => {
@@ -171,7 +171,7 @@ describe('版型與連結', () => {
     expect(text(html)).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
     expect(html).not.toContain('account=');
-    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-03\?ui=next"/);
+    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-03"/);
     expect(html).toMatch(/aria-live="polite"[^>]*>還沒有變更</);
   });
 });

@@ -43,12 +43,13 @@ function Section({ title, count, children }: { title: string; count?: string; ch
   );
 }
 
-/** 操作區的連結：繼續編輯進建約頁，其餘連到既有的下載與預覽 API。只有待辦的「繼續編輯」是主要動作，下載與預覽是次要（backoffice-ui：沒有待辦時沒有主要動作）。 */
+/**
+ * 操作區的連結：下載與預覽連到既有的 API。「繼續編輯」在新版草稿續編（#949）做好前沒有頁面可去，不給連結（#955）。
+ * 繼續編輯是待辦時才是主要動作，下載與預覽是次要（backoffice-ui：沒有待辦時沒有主要動作）。
+ */
 function actionHref(id: string, key: DocActionKey): { href: string; page: boolean } | null {
   const enc = encodeURIComponent(id);
   switch (key) {
-    case 'edit':
-      return { href: `/contracts/${enc}/edit`, page: true };
     case 'preview_pdf':
       return { href: `/api/contracts/${enc}/pdf`, page: false };
     case 'signed_pdf':
@@ -97,8 +98,9 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   const demo = account !== undefined && accounts !== undefined ? { account, accounts } : null;
-  const query = (email: string | undefined) => (email === undefined ? 'ui=next' : `ui=next&account=${encodeURIComponent(email)}`);
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/contracts/${encodeURIComponent(doc.id)}?${query(email)}`));
+  // 示範資料才帶 account；資料庫的合約沒有查詢字串
+  const query = (email: string | undefined) => (email === undefined ? '' : `?account=${encodeURIComponent(email)}`);
+  const switchAccount = (email: string) => startSwitch(() => router.push(`/contracts/${encodeURIComponent(doc.id)}${query(email)}`));
   const signed = doc.signing.filter((s) => s.status === 'signed').length;
   const { nextStep } = doc;
   // 刊登中的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；前台只讀刊登中的，下架與草稿連過去是 404，所以只寫文字。示範資料的刊登沒有對應的頁面可開，同樣只寫文字
@@ -108,8 +110,8 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
     <WorkspaceFrame
       title={doc.documentName}
       trail={[
-        { label: NAV_LABEL.cases, href: `/cases?${query(account)}` },
-        { label: doc.caseTitle, href: `/cases/${encodeURIComponent(doc.caseId)}?${query(account)}` },
+        { label: NAV_LABEL.cases, href: `/cases${query(account)}` },
+        { label: doc.caseTitle, href: `/cases/${encodeURIComponent(doc.caseId)}${query(account)}` },
       ]}
       tag={
         <>
@@ -214,7 +216,7 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
           <ul className="border-t">
             {doc.attachments.map((a) => (
               <li key={a.kind} className={ROW}>
-                <Link href={`/contracts/${encodeURIComponent(doc.id)}/attachments/${a.kind}?${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
+                <Link href={`/contracts/${encodeURIComponent(doc.id)}/attachments/${a.kind}${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
                   {a.label}
                 </Link>
               </li>
@@ -241,7 +243,7 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         <ul className="border-t">
           <li className={ROW}>
             <span className="w-[6em] shrink-0 text-muted-foreground">所屬案件</span>
-            <Link href={`/cases/${encodeURIComponent(doc.caseId)}?${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
+            <Link href={`/cases/${encodeURIComponent(doc.caseId)}${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
               {doc.caseTitle}（{doc.caseName}）
             </Link>
           </li>

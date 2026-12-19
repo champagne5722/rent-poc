@@ -348,7 +348,8 @@ describe('contractDocOf：操作區（#941）', () => {
   const actions = (over: Partial<ContractDocInput>) => contractDocOf(input(over)).actions;
 
   it('草稿、已拒簽、已撤回、已完成各出現該狀態接得上的操作', () => {
-    expect(actions({})).toEqual(['edit', 'preview_pdf']);
+    // 繼續編輯在新版草稿續編（#949）做好前不顯示（#955）
+    expect(actions({})).toEqual(['preview_pdf']);
     expect(actions({ contract: contract({ status: 'declined' }) })).toEqual(['preview_pdf']);
     expect(actions({ contract: contract({ status: 'voided' }) })).toEqual(['preview_pdf']);
     expect(actions({ contract: contract({ status: 'completed' }) })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
@@ -359,7 +360,7 @@ describe('contractDocOf：操作區（#941）', () => {
     expect(actions({ contract: contract({ status: 'awaiting_tenant' }) })).toEqual(['preview_pdf']);
   });
 
-  it('沒有寫入權限時看不到繼續編輯，讀取操作照舊', () => {
+  it('沒有寫入權限時看不到寫入操作，讀取操作照舊', () => {
     expect(actions({ canWrite: false })).toEqual(['preview_pdf']);
     expect(actions({ contract: contract({ status: 'completed' }), canWrite: false })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
   });

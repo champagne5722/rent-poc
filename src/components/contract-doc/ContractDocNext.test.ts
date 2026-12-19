@@ -22,8 +22,8 @@ describe('新版文件頁', () => {
   it('麵包屑是「案件 › 這一件案件 › 法定文件名」，標題是法定文件名；標明示範資料', () => {
     const doc = open('L-05b');
     const html = render('L-05b', 'd.admin@example.com');
-    expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next&amp;account=d\.admin%40example\.com"[^>]*>案件<\/a>/);
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/L-05b\\?ui=next&amp;account=d\\.admin%40example\\.com"[^>]*>${doc.caseTitle}</a>`));
+    expect(html).toMatch(/<a[^>]*href="\/cases\?account=d\.admin%40example\.com"[^>]*>案件<\/a>/);
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/L-05b\\?account=d\\.admin%40example\\.com"[^>]*>${doc.caseTitle}</a>`));
     expect(html).toContain('>住宅租賃契約書</h1>');
     expect(text(html)).toContain('|示範資料|');
   });
@@ -148,8 +148,8 @@ describe('新版文件頁：資料庫的合約', () => {
   const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
 
   it('麵包屑連到案件的新版頁，網址不帶示範帳號；不標示範資料，也沒有切換帳號', () => {
-    expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next"[^>]*>案件<\/a>/);
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/${CASE_ID}\\?ui=next"[^>]*>台北市大安區某路 1 號</a>`));
+    expect(html).toMatch(/<a[^>]*href="\/cases"[^>]*>案件<\/a>/);
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/${CASE_ID}"[^>]*>台北市大安區某路 1 號</a>`));
     expect(text(html)).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
   });
@@ -203,8 +203,8 @@ describe('新版文件頁：附件區段（#862）', () => {
       ],
     };
     const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
-    expect(link(sectionOf(html), 'condition')).toBe('/contracts/01HZ0000000000000000ABCDEF/attachments/condition?ui=next');
-    expect(link(sectionOf(html), 'repair')).toBe('/contracts/01HZ0000000000000000ABCDEF/attachments/repair?ui=next');
+    expect(link(sectionOf(html), 'condition')).toBe('/contracts/01HZ0000000000000000ABCDEF/attachments/condition');
+    expect(link(sectionOf(html), 'repair')).toBe('/contracts/01HZ0000000000000000ABCDEF/attachments/repair');
     expect(text(sectionOf(html))).toContain('附件一　租賃標的現況確認書');
     expect(text(sectionOf(html))).toContain('附件三　出租人負擔修繕費用之項目及範圍確認書');
   });
@@ -219,8 +219,8 @@ describe('新版文件頁：附件區段（#862）', () => {
     const account = contractDocAccountsFor('P-04')[0].email;
     const doc = { ...open('P-04'), attachments: demoAnnexLinks('P-04') };
     const html = renderToStaticMarkup(createElement(ContractDocNext, { doc, account, accounts: [{ email: account, label: '示範' }] }));
-    expect(link(sectionOf(html), 'condition')).toBe(`/contracts/P-04/attachments/condition?ui=next&amp;account=${encodeURIComponent(account)}`);
-    expect(link(sectionOf(html), 'repair')).toContain('/contracts/P-04/attachments/repair?ui=next&amp;account=');
+    expect(link(sectionOf(html), 'condition')).toBe(`/contracts/P-04/attachments/condition?account=${encodeURIComponent(account)}`);
+    expect(link(sectionOf(html), 'repair')).toContain('/contracts/P-04/attachments/repair?account=');
   });
 
   it('附件區段排在設備附件之後、委託標的與相關內容之前，且不放改寫、退回或刪除的動作', () => {
@@ -237,9 +237,10 @@ describe('新版文件頁的操作區（#941）', () => {
   const dbDoc = (actions: ContractDocView['actions']): ContractDocView => ({ ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', actions });
   const html = (actions: ContractDocView['actions']) => renderToStaticMarkup(createElement(ContractDocNext, { doc: dbDoc(actions) }));
 
-  it('草稿：繼續編輯連到建約頁，預覽 PDF 連到 API', () => {
+  it('草稿：預覽 PDF 連到 API；繼續編輯在 #949 之前沒有頁面可去，不畫連結（#955）', () => {
     const out = html(['edit', 'preview_pdf']);
-    expect(out).toMatch(/<a[^>]*href="\/contracts\/01JABCDEFGHJKMNPQRSTVWXYZ0\/edit"[^>]*>繼續編輯<\/a>/);
+    expect(out).not.toContain('繼續編輯');
+    expect(out).not.toContain('/edit');
     expect(out).toMatch(/<a[^>]*href="\/api\/contracts\/01JABCDEFGHJKMNPQRSTVWXYZ0\/pdf"[^>]*>預覽 PDF<\/a>/);
   });
 
