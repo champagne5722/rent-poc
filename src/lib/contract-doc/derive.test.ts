@@ -423,3 +423,23 @@ describe('contractDocOf：操作區（#941）', () => {
     expect(actions({ contract: contract({ status: 'completed' }), canWrite: false })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
   });
 });
+
+describe('補抓已簽文件（#942）', () => {
+  const done = (over: Partial<ContractDocInput> = {}) => contractDocOf(input({ contract: contract({ status: 'completed' }), ...over }));
+  it('已完成、檔案有缺、有補抓權限：actions 帶補抓', () => {
+    expect(done({ canRefetch: true, filesMissing: true }).actions).toEqual(['signed_pdf', 'audit_trail', 'refetch_files', 'preview_pdf']);
+  });
+  it('檔案都在或沒有補抓權限：不帶補抓', () => {
+    expect(done({ canRefetch: true, filesMissing: false }).actions).not.toContain('refetch_files');
+    expect(done({ canRefetch: false, filesMissing: true }).actions).not.toContain('refetch_files');
+    expect(done().actions).not.toContain('refetch_files');
+  });
+  it('簽署中的合約即使旗標為真也沒有已簽 PDF 與補抓', () => {
+    const doc = contractDocOf(input({ contract: contract({ status: 'awaiting_tenant' }), canRefetch: true, filesMissing: true }));
+    expect(doc.actions).not.toContain('signed_pdf');
+    expect(doc.actions).not.toContain('refetch_files');
+  });
+  it('紙本簽署的已完成合約沒有 Audit Trail File 下載', () => {
+    expect(done({ contract: contract({ status: 'completed', signing_method: 'paper' }) }).actions).toEqual(['signed_pdf', 'preview_pdf']);
+  });
+});

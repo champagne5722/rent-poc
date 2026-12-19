@@ -74,3 +74,34 @@ describe('visibleDocActionKeys：畫面接得上的操作', () => {
     expect(visibleDocActionKeys('draft', base)).toEqual(['preview_pdf']);
   });
 });
+
+describe('補抓已簽文件與紙本的 Audit Trail File（#942）', () => {
+  const files = { ...base, canRefetch: true, filesMissing: true };
+
+  it('已完成、已簽檔有缺、能補抓的人：補抓出現在下載之後、預覽 PDF 之前', () => {
+    expect(visibleDocActionKeys('completed', files)).toEqual(['signed_pdf', 'audit_trail', 'refetch_files', 'preview_pdf']);
+  });
+
+  it('檔案都在、或沒有補抓權限：沒有補抓；沒給旗標時視為沒有缺', () => {
+    expect(visibleDocActionKeys('completed', { ...files, filesMissing: false })).not.toContain('refetch_files');
+    expect(visibleDocActionKeys('completed', { ...files, canRefetch: false })).not.toContain('refetch_files');
+    expect(visibleDocActionKeys('completed', base)).not.toContain('refetch_files');
+  });
+
+  it('未完成的合約沒有已簽 PDF，也沒有補抓', () => {
+    for (const status of CONTRACT_STATUSES.filter((s) => s !== 'completed')) {
+      const shown = visibleDocActionKeys(status, files);
+      expect(shown).not.toContain('signed_pdf');
+      expect(shown).not.toContain('refetch_files');
+    }
+  });
+
+  it('補抓是寫入操作：viewer 與案件成員看不到', () => {
+    expect(WRITE_ACTION_KEYS).toContain('refetch_files');
+    expect(visibleDocActionKeys('completed', { ...files, canWrite: false, canRefetch: false })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
+  });
+
+  it('紙本簽署沒有 Audit Trail File，不出現下載，不讓使用者點到 409', () => {
+    expect(keys('completed', { paper: true })).toEqual(['signed_pdf', 'preview_pdf']);
+  });
+});
