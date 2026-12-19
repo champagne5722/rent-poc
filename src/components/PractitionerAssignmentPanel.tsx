@@ -6,6 +6,7 @@
 // 簽署人的 Email 由伺服端依所選的人帶入合約欄位與簽署信，畫面不顯示也不經過瀏覽器。
 // 候選清單只列目前可簽章的人。證書在換證窗口內仍可選，並顯示換證期限（ADR-0017 決議 8）。
 // 資格的判定與送簽前檢查在 src/lib/practitioner-assignment/ 與 src/lib/send-preconditions/，這裡只畫畫面。
+// 人選是不是假資料由後端處理（正式金鑰下 seed 不可用，送簽被擋下），畫面不依環境加提示（#983）。
 
 import { Alert, Col, Flex, Form, Row, Select, Skeleton, Typography } from 'antd';
 import styles from '@/components/contract-wizard/steps.module.css';
@@ -208,14 +209,6 @@ export default function PractitionerAssignmentPanel({ contractType, options, ass
     <Flex vertical gap={12}>
       <Typography.Text strong>執業人員簽章</Typography.Text>
       {!compact && <Typography.Text type="secondary">{PRACTITIONER_INTRO}</Typography.Text>}
-      {options.registryKind === 'seed' && (
-        <Alert
-          type="info"
-          showIcon
-          title="目前的人選是示範用假資料"
-          description="只用於 mock 與 sandbox。正式環境接上真實的登錄資料之前，要求執業人員簽章的合約無法送簽。"
-        />
-      )}
       {options.seats.map((seat) => (
         <SeatAssignment
           key={seat.ruleId}

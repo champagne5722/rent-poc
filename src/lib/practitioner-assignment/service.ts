@@ -370,7 +370,7 @@ export interface SeatOption {
 export type SeatOptions =
   | {
       available: true;
-      /** 人選的來源。seed 是示範用假資料，畫面要註明（ADR-0021 決議 3）。 */
+      /** 人選的來源（ADR-0021 決議 3）。seed 是假資料，正式金鑰下後端直接判為不可用；畫面不依它加提示（#983）。 */
       registryKind: 'seed' | 'live';
       seats: SeatOption[];
     }

@@ -69,3 +69,29 @@ describe('PractitionerAssignmentPanel 的法定稱謂（MIL-204）', () => {
     expect(html).not.toMatch(/甲方|乙方/);
   });
 });
+
+// #983：畫面不依環境不同。人選是不是假資料由後端處理（正式金鑰下 seed 不可用，送簽被擋下），畫面不做示範專用的提示。
+describe('PractitionerAssignmentPanel 在任何環境的畫面一致（#983）', () => {
+  const renderWith = (opts: SeatOptions) =>
+    renderToStaticMarkup(
+      createElement(PractitionerAssignmentPanel, {
+        contractType: 'management',
+        options: opts,
+        assignments: [],
+        onChange: () => undefined,
+        onPartySigner: () => undefined,
+      }),
+    );
+
+  it('人選來源是 seed 時沒有「示範用假資料」「mock 與 sandbox」的提示，畫面與 live 相同', () => {
+    const seed = renderWith({ ...(options('party_b') as Extract<SeatOptions, { available: true }>), registryKind: 'seed' });
+    expect(seed).not.toMatch(/示範用假資料|mock|sandbox/i);
+    expect(seed).toBe(renderWith(options('party_b')));
+  });
+
+  it('登錄資料不可用時，用正式的錯誤提示寫後端給的原因', () => {
+    const html = renderWith({ available: false, reason: '登錄資料來源不可用' });
+    expect(html).toContain('目前無法指派執業人員');
+    expect(html).toContain('登錄資料來源不可用');
+  });
+});
