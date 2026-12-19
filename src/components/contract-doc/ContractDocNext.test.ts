@@ -252,6 +252,20 @@ describe('新版文件頁的操作區（#941）', () => {
     expect(out).toContain('/api/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/audit-trail');
   });
 
+  it('已完成：下載是連結，點下去由畫面攔截，失敗時顯示說明，不跳到錯誤 JSON（#942）', () => {
+    const out = html(['signed_pdf', 'audit_trail', 'preview_pdf']);
+    expect(out).toMatch(/<a[^>]*href="\/api\/contracts\/[^"]+\/signed-pdf"[^>]*>下載已簽 PDF<\/a>/);
+    expect(out).not.toContain('role="alert"');
+  });
+
+  it('補抓是按鈕，不是連結；沒有補抓時不出現（#942）', () => {
+    const withFix = html(['signed_pdf', 'audit_trail', 'refetch_files', 'preview_pdf']);
+    expect(withFix).toMatch(/<button[^>]*>補抓已簽文件<\/button>/);
+    expect(withFix.indexOf('下載 Audit Trail File')).toBeLessThan(withFix.indexOf('補抓已簽文件'));
+    expect(withFix.indexOf('補抓已簽文件')).toBeLessThan(withFix.indexOf('預覽 PDF'));
+    expect(html(['signed_pdf', 'audit_trail', 'preview_pdf'])).not.toContain('補抓');
+  });
+
   it('還沒接上的操作（重寄、簽署連結）不畫按鈕，沒有操作時整個操作區不出現', () => {
     const out = html(['resend', 'sign_link']);
     const controls = text((out.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join(''));
