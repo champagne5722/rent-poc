@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
+import ContractDocMember from '@/components/contract-doc/ContractDocMember';
 import ContractDocNext from '@/components/contract-doc/ContractDocNext';
 import { demoAnnexLinks } from '@/lib/contract-annex/demo';
 import { demoDataEnabled } from '@/lib/demo-seed/enabled';
@@ -32,6 +33,8 @@ export default async function ContractDetailPage({
   if (!isUlid(id)) return <ContractDocDemoPage id={id} account={typeof account === 'string' ? account : undefined} />;
   const doc = await loadDoc(id);
   if (doc.kind === 'forbidden') return <ForbiddenDetail />;
+  // 案件成員（屋主、委託人）的縮減檢視（#952）
+  if (doc.kind === 'member') return <ContractDocMember doc={doc.doc} />;
   // 沒有案件的合約（no_case）也是找不到：文件頁的麵包屑是「案件 › 文件」，沒有案件就沒有頁面可放。
   // 正式的建立流程一律先建案件、再建合約（createContract 的呼叫端都帶 case_id），資料庫重設後（ADR-0111）不會再出現，所以不另做去處。
   if (doc.kind !== 'ok') notFound();

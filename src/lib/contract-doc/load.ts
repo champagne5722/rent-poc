@@ -10,6 +10,8 @@ import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { contractSubject, signing } from '../signing-module';
 import { contractDocOf, type ContractDocInput } from './derive';
+import { loadContractDocForMember } from './member-load';
+import type { ContractDocMemberView } from './member-view';
 import type { ContractDocView } from './view';
 
 // 文件頁的資料載入（#914）。頁面在 server component 呼叫它；網址的 id 是 org.contracts.id。
@@ -29,6 +31,8 @@ async function listingOf(tx: OrgTx, contractId: string): Promise<ContractDocInpu
 
 export type ContractDocLoad =
   | { kind: 'ok'; doc: ContractDocView }
+  // 案件成員（屋主、委託人）的縮減檢視（#952）。完整的文件頁不變
+  | { kind: 'member'; doc: ContractDocMemberView }
   | { kind: 'not_found' }
   | { kind: 'no_case' }
   // 不是組織身分
@@ -79,10 +83,11 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
       };
     });
   } catch (error) {
-    if (error instanceof Forbidden) return { kind: 'not_found' };
-    throw error;
+    if (!(error instanceof Forbidden)) throw error;
+    read = null;
   }
-  if (read === null) return { kind: 'not_found' };
+  // 主辦組織路徑讀不到時，改走案件成員路徑（#952）。兩條路徑的「找不到」是同一個結果
+  if (read === null) return loadContractDocForMember(rc, id);
   if (read === 'no_case') return { kind: 'no_case' };
 
   // 簽署任務在簽署模組，交易外讀（ADR-0012 決議 10），和舊版合約詳情相同
