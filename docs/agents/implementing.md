@@ -2,7 +2,17 @@
 
 實作票（`/implement`）的 agent 開工前讀一次。派工單只寫這份文件沒有的值：主幹分支名、`npm_config_cache`、冒煙用的 port、migration 編號區段。快取目錄固定是 `${XDG_CACHE_HOME:-$HOME/.cache}/rent-poc`，環境文件 `docs/agents/environment.md` 有說明。
 
-開發機只有 16 GB 記憶體。多個重命令同時執行會讓整台機器停止回應，所以重命令必須經過記憶體排程（下一節）。
+開發機只有 16 GB 記憶體，資料磁碟約 460 GB。多個重命令同時執行會讓整台機器停止回應，磁碟滿了系統會強制結束程式（2026-12-19 當機，根因在 #940 留言），所以重命令必須經過排程（下一節），而且預設交給 CI。
+
+## 本機與 CI 的分工（#1007）
+
+- CI 會跑的檢查，本機不重跑。PR 開了之後，CI 跑型別檢查、lint、分 8 片的完整 vitest（含真實 PostgreSQL）、可用性的 E2E 與部署用映像的冒煙。本機不重跑這些的完整版；只有要先在本機重現 CI 的失敗時才跑，而且只跑失敗的那個檔案。
+- 重任務預設由 CI 跑：完整 vitest、E2E、真實 PostgreSQL 測試、正式建置。本機只做讀檔、改檔、型別檢查與動到的單一測試檔。
+- 必須在本機跑的重任務，一次一個，而且經 `scripts/heavy.sh`。不得開第二個終端同時跑另一個重任務。
+- 工作對話（同時開著的 worktree 與子代理）的平行上限是 3 個。理由：
+  - 記憶體：16 GB 扣掉常駐的 Docker 虛擬機約 5 GB，再扣系統與瀏覽器，剩的給重任務只夠一個。每個工作對話本身（Claude 與編輯用的 node 行程）常駐約 1 GB。
+  - 磁碟：每個 worktree 含 `node_modules` 與 `.next` 約 1.3 GB，2026-12-19 的 17 GB 來自 13 個多數已合併的 worktree。
+  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉。
 
 ## 開工
 
@@ -33,10 +43,18 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 - 預算 8 GB。命令的成本加上已佔用的成本超過預算時，命令排隊。
 - 回傳 75 代表排隊逾時。稍後再試，不要繞過。
 - 回傳 76 代表系統空閒記憶體不足。停下來回報。
+- 回傳 77 代表資料磁碟可用空間不足。停下來回報。
+- 回傳 78 代表命令的行程群組實際用量超過「成本加 2 GB」，整組已被收掉。回報，不要重跑。
+- 回傳 79 代表執行中系統空閒記憶體掉到 10% 以下，整組已被收掉。回報。
+- 回傳 80 代表標籤開頭是 `e2e` 的命令在同一目錄已連續失敗 2 次，不再執行。回報失敗原因，不要重跑；修好後用 `HEAVY_RESET_FAILS=1` 歸零。
+- 命令執行期間排程用 `caffeinate` 綁住睡眠。
+- 結束或被收掉時，命令的整個行程群組（dev server、瀏覽器、vitest）一起收掉。懷疑還有殘留時，執行 `npm run heavy:orphans`：唯讀，只列出 next、vitest、playwright、無頭瀏覽器與 PGlite 的行程與是否孤兒。要結束哪個，確認是自己啟動的再結束。
 - 回傳 124 代表命令超過逾時，整個行程群組已被收掉。
 - 排程能重入。`scripts/heavy.sh x npm test` 的內層不會再排隊。
 - `CI=true` 時直接放行。
 - 名額目錄在所有 worktree 共用的位置。用 `HEAVY_DIR` 覆寫。
+- Docker 虛擬機在跑時，預算扣掉它的常駐記憶體 5 GB（`HEAVY_DOCKER_GB`）。預算 8 GB 時剩 3 GB，重命令一次只能跑一個，成本超過可用預算的命令降到可用預算。
+- 放行前檢查資料磁碟可用空間。低於 15 GB（`HEAVY_DISK_MIN_GB`）先等最多 2 分鐘；仍不足回傳 77，命令不執行。看到 77 時，先清掉已合併的 worktree、`data/` 底下可重建的檔案與自己啟動的容器的建置快取，再重試或改由 CI 跑。不得停止或刪除不是自己啟動的程式、容器或 volume。
 
 使用規則：
 
@@ -57,6 +75,7 @@ scripts/heavy.sh smoke scripts/smoke/run-smoke.sh <port> <冒煙腳本.mjs> | te
 
 - `<port>` 由派工單提供，每個子對話不同。
 - 冒煙腳本從環境變數 `BASE_URL` 取得 dev server 位址。
+- 外殼把檔案儲存與 mock 簽署的 PDF 寫到這次執行專用的暫存目錄（環境變數 `APP_DATA_DIR`，`scripts/lib/scratch-data.sh`），結束時整個刪掉，不在 worktree 的 `data/` 累積（#1007）。
 - 外殼用 `scripts/smoke/pg-socket-server.mjs` 啟動 PGlite 加 socket，當作 PostgreSQL。它是單一連線，所以外殼設定 `PG_POOL_MAX=1`。
 - 這個伺服器需要 `@electric-sql/pglite-socket`，已在 devDependencies（#792）。
 - 外殼結束時只殺自己 port 的 LISTEN 行程，並刪除自己的 `.next-smoke-<port>`。最後一行 `LISTEN <port>: 0` 代表已清乾淨。
@@ -96,9 +115,10 @@ npm run e2e
 npm run e2e:visual
 ```
 
-- 兩個指令都經過 `scripts/heavy.sh`，成本 6 GB（實測尖峰 5.3 GB）。每次約 70 秒。
+- 兩個指令都經過 `scripts/heavy.sh`，成本 9 GB（2026-12-19 實測 dev server 7.7 GB 加瀏覽器 1.4 GB；成本超過可用預算時，E2E 獨佔排程）。每次約 70 秒。
 - 外殼 `scripts/e2e/run-e2e.sh` 把 PGlite、伺服器與瀏覽器包在同一個腳本。伺服器 port 是 3410，PGlite port 是 54410。
 - 外殼預設先跑正式建置（`next build`），再用 `next start` 起伺服器（#940）。`next dev` 邊跑邊編譯，記憶體會漲到觸發自動重啟，重啟中的請求斷線，長流程每次隨機失敗一題。要測 `next dev` 專有的熱更新時，在命令前加 `E2E_SERVER=dev`。CI 的可用性檢查用 `E2E_SERVER=dev`。
+- 檔案儲存與 mock 簽署的 PDF 寫到這次執行專用的暫存目錄（`APP_DATA_DIR`），結束時整個刪掉。通過時 PGlite、建置與伺服器的 log 也刪掉，失敗時留著查。
 - 結束時外殼只清自己的 port 與 `.next-e2e-3410`。最後一行 `LISTEN 3410: 0` 代表已清乾淨。
 - 外殼啟動前，如果 port 3410 或 54410 已被占用，會直接停止（結束碼 65）。
 - 資料庫每次都是全新的記憶體 PGlite，不依賴既有資料，也不需要 Docker。
@@ -145,7 +165,7 @@ npm run e2e:visual -- --update-snapshots
 1. 跑量測與截圖，約 8 分鐘：
 
 ```bash
-HEAVY_COST=6 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline
+HEAVY_COST=9 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline
 ```
 
 2. 重跑靜態統計、評分與報告：
@@ -163,7 +183,7 @@ node e2e/baseline/static-stats.mjs && node e2e/baseline/score.mjs && node e2e/ba
 ### 量記憶體
 
 ```bash
-HEAVY_COST=6 scripts/heavy.sh measure-e2e scripts/measure/measure-e2e.sh flows
+HEAVY_COST=9 scripts/heavy.sh measure-e2e scripts/measure/measure-e2e.sh flows
 ```
 
 它每秒取一次整棵行程樹的 RSS 總和，結束時印出尖峰與耗時。

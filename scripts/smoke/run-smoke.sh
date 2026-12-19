@@ -19,6 +19,10 @@ NEXT_LOG=$TMP/smoke-next-$PORT.log
 DIST=.next-smoke-$PORT
 : > "$PG_LOG"; : > "$NEXT_LOG"
 
+# 檔案儲存與 mock 簽署的 PDF 寫到這次執行專用的暫存目錄，結束時刪掉（#1007）。
+. "$(dirname "$0")/../lib/scratch-data.sh"
+scratch_data_init "smoke-$PORT" || exit 1
+
 cleanup() {
   # 只殺自己 port 的 LISTEN 行程與自己啟動的行程
   for p in "$PORT" "$PG_PORT"; do
@@ -29,6 +33,7 @@ cleanup() {
   [ -n "${PG_PID:-}" ] && kill "$PG_PID" 2>/dev/null
   sleep 2
   rm -rf "$DIST"
+  scratch_data_clean
   echo "LISTEN $PORT: $(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | wc -l | tr -d ' ')"
 }
 trap cleanup EXIT
