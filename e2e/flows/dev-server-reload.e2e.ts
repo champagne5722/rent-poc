@@ -7,6 +7,9 @@ import { newUserContext } from '../baseline/session';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// 只有 next dev 會熱更新。外殼預設用正式建置（next start），要跑這題時設 E2E_SERVER=dev。
+test.skip(process.env.E2E_SERVER !== 'dev', '只在 next dev 有意義：E2E_SERVER=dev npm run e2e -- e2e/flows/dev-server-reload.e2e.ts');
+
 // 預熱（e2e/setup/auth.setup.ts）沒有走過的頁面。換成已預熱的頁面就不會觸發編譯，測試失去意義。
 // 除了前台 /rent，其他頁面要登入才會編譯（沒登入時 proxy 直接導到登入頁），所以另一頁用預熱存下的登入狀態。
 const UNWARMED_PATHS = ['/rent', '/requests', '/cases', '/inquiries', '/settings/members', '/payment-accounts'];
