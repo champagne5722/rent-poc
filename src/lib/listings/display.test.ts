@@ -6,6 +6,7 @@ import {
   listingBody,
   LISTING_TEXT,
   listingFormInitial,
+  publishBlockedReason,
   publishConfirmRows,
   publishListingRequest,
   unlistListingRequest,
@@ -176,5 +177,31 @@ describe('publishConfirmRows', () => {
 
   it('確認視窗的文字：標題、按鈕', () => {
     expect(LISTING_TEXT.publishConfirm).toMatchObject({ title: '確定發布這筆刊登？', ok: '發布', cancel: '取消' });
+  });
+});
+
+// #985：還不能發布時，按鈕停用並在旁邊寫原因。伺服端的 409 維持不變（畫面第一道，伺服器第二道）。
+describe('publishBlockedReason', () => {
+  const marked = { marked_lat: 25.02, marked_lng: 121.54 };
+  const unmarked = { marked_lat: null, marked_lng: null };
+
+  it('位置、地址都齊：沒有原因', () => {
+    expect(publishBlockedReason(marked, '臺北市大安區')).toBeNull();
+  });
+
+  it('沒標位置：沿用現有提示「標好位置後才能發布」', () => {
+    expect(publishBlockedReason(unmarked, '臺北市大安區')).toBe('這筆刊登還沒有標位置，標好位置後才能發布。');
+  });
+
+  it('物件地址讀不到縣市區：寫原因，用伺服端同一句話的意思', () => {
+    expect(publishBlockedReason(marked, null)).toBe('物件地址讀不到縣市與鄉鎮市區，修正物件地址後才能發布。');
+  });
+
+  it('兩者都缺時先寫地址（伺服端也先擋地址）', () => {
+    expect(publishBlockedReason(unmarked, null)).toContain('物件地址讀不到');
+  });
+
+  it('只標了緯度沒有經度也算沒標位置', () => {
+    expect(publishBlockedReason({ marked_lat: 25, marked_lng: null }, '臺北市大安區')).not.toBeNull();
   });
 });

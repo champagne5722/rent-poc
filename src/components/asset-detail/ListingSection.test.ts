@@ -86,6 +86,43 @@ describe('刊登區', () => {
     expect(text(render({ listing: { ...LISTING, marked_lat: null, marked_lng: null } }))).toContain('標好位置後才能發布');
   });
 
+  describe('發布按鈕：條件不齊時停用並寫原因（#985）', () => {
+    const publishButton = (html: string) => html.match(/<button\b[^>]*>(?:(?!<\/button>)[\s\S])*?發布<\/button>/)?.[0] ?? '';
+    const reasonCount = (html: string, reason: string) => html.split(reason).length - 1;
+    const NO_LOCATION = '標好位置後才能發布';
+    const NO_AREA = '物件地址讀不到縣市與鄉鎮市區';
+
+    it('沒標位置：按鈕停用，旁邊寫原因，原因只出現一次', () => {
+      const html = render({ listing: { ...LISTING, marked_lat: null, marked_lng: null } });
+      expect(publishButton(html)).toMatch(/disabled=""/);
+      expect(reasonCount(text(html), NO_LOCATION)).toBe(1);
+      // 原因在按鈕所在的標題列，用 aria-describedby 連到按鈕
+      const id = publishButton(html).match(/aria-describedby="([^"]+)"/)?.[1];
+      expect(id).toBeTruthy();
+      expect(html).toMatch(new RegExp(`id="${id}"[^>]*>[^<]*${NO_LOCATION}`));
+    });
+
+    it('物件地址讀不到縣市區：按鈕停用，旁邊寫原因', () => {
+      const html = render({ listing: LISTING, place: { area: null, suggestion: null } });
+      expect(publishButton(html)).toMatch(/disabled=""/);
+      expect(text(html)).toContain(NO_AREA);
+    });
+
+    it('條件補齊後按鈕恢復可按，沒有原因文字', () => {
+      const html = render({ listing: LISTING });
+      expect(publishButton(html)).not.toMatch(/disabled=""/);
+      expect(publishButton(html)).not.toContain('aria-describedby');
+      expect(text(html)).not.toContain(NO_LOCATION);
+      expect(text(html)).not.toContain(NO_AREA);
+    });
+
+    it('刊登中沒有發布按鈕，沒標位置仍寫「不會出現在地圖上」的提醒', () => {
+      const html = render({ listing: { ...LISTING, status: 'published', marked_lat: null, marked_lng: null } });
+      expect(buttons(html)).not.toContain('發布');
+      expect(text(html)).toContain('不會出現在地圖上');
+    });
+  });
+
   it('單位已出租：草稿能修改，不給發布，寫原因', () => {
     const html = render({ listing: LISTING, canPublish: false, blockedReason: '這個租賃單位有簽署中或生效中的租約，不能刊登' });
     expect(text(html)).toContain('有簽署中或生效中的租約，不能刊登');
