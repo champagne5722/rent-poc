@@ -131,6 +131,7 @@ describe('新版案件詳情', () => {
       next: '準備這份文件',
       tone: 'current',
       documentId: null,
+      mockSignDocumentId: null,
       ...over,
     });
     const real = (over: Partial<CaseDetailView> = {}): CaseDetailView => ({
@@ -156,6 +157,26 @@ describe('新版案件詳情', () => {
       expect(html).toContain('href="/cases/01HZX0000000000000000000CD"');
       expect(html).toMatch(/<a[^>]*href="\/cases"[^>]*>案件<\/a>/);
       expect(html).not.toContain('account=');
+    });
+
+    describe('模擬簽署（#969）', () => {
+      const consent = (over: Partial<CaseDetailView['signingItems'][number]> = {}) =>
+        item({ requirementKey: 'master_lease.sublease_consent', title: '附件二 轉租同意確認書', status: 'signing', statusLabel: '簽署中', next: '等簽署人簽署', tone: 'current', ...over });
+
+      it('簽署中的文件項目有「模擬目前的簽署人簽署」，一個項目一顆', () => {
+        const html = renderReal(real({ signingItems: [item({ documentId: '01HZX0000000000000000000EF' }), consent({ mockSignDocumentId: '01HZX0000000000000000000GH' })] }));
+        expect(html.match(/模擬目前的簽署人簽署/g)).toHaveLength(1);
+        // 按鈕在附件二那一列，不在連到文件頁的合約那一列（連結裡不得放按鈕）
+        const row = html.slice(html.indexOf('附件二 轉租同意確認書'));
+        expect(row).toContain('模擬目前的簽署人簽署');
+        expect(html.match(/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<button/g)).toBeNull();
+      });
+
+      it('不是模擬簽署的環境（沒有文件編號）時，不顯示這顆按鈕', () => {
+        const html = renderReal(real({ signingItems: [consent({ mockSignDocumentId: null })] }));
+        expect(text(html)).toContain('附件二 轉租同意確認書');
+        expect(html).not.toContain('模擬目前的簽署人簽署');
+      });
     });
 
     it('別的組織的案件成員只看到概況，畫面寫出原因', () => {
