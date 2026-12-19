@@ -328,7 +328,60 @@ describe('runMockSeed：退租、結算與已結案（#1022 第三批）', () =>
     for (const kind of ['lease', 'management', 'master_lease', 'sublease', 'letting_mandate']) {
       for (const state of ['signing', 'active']) expect(all, `${kind}:${state}`).toContain(`${kind}:${state}`);
     }
-    for (const key of ['lease:closed', 'sublease:closed', 'master_lease:closed', 'management:expired', 'management:terminated', 'letting_mandate:expired']) expect(all, key).toContain(key);
+    for (const key of ['lease:closed', 'lease:settling', 'lease:move_out', 'sublease:closed', 'master_lease:closed', 'management:expired', 'management:terminated', 'letting_mandate:expired']) expect(all, key).toContain(key);
+  });
+
+  /** 租賃與轉租案件依承租人姓名認出（種子的承租人姓名在合約欄位）：狀態、系統外結算筆數與事件時間。 */
+  async function caseOfTenant(org: string, kind: string, tenant: string) {
+    const rows = await inOrg<{ id: string; state: string; settlements: number; settled_on: string | null }>(
+      org,
+      `SELECT k.id, k.state, (SELECT count(*)::int FROM org.case_settlements s WHERE s.org_id = k.org_id AND s.case_id = k.id) AS settlements,
+              (SELECT to_char(s.settled_on, 'YYYY-MM-DD') FROM org.case_settlements s WHERE s.org_id = k.org_id AND s.case_id = k.id) AS settled_on
+         FROM org.cases k JOIN org.contracts c ON c.org_id = k.org_id AND c.case_id = k.id
+        WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = $1 AND c.fields->>'tenantName' = $2`,
+      [kind, tenant],
+    );
+    expect(rows, tenant).toHaveLength(1);
+    return rows[0];
+  }
+  const timeOf = (day: string, hour: number) => new Date(`${day}T${String(hour).padStart(2, '0')}:00:00+08:00`).getTime();
+  const dayBefore = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+
+  it('逐件驗狀態：L-06a 已結案且有 1 筆系統外結算、L-06d 結算中且沒有結算、L-06e 退租中、S-06a 與 S-06b 已結案各 1 筆', async () => {
+    expect(await caseOfTenant('安家租賃管理股份有限公司', 'lease', '江承恩')).toMatchObject({ state: 'closed', settlements: 1 });
+    expect(await caseOfTenant('全方位租賃股份有限公司', 'lease', '劉建宏')).toMatchObject({ state: 'settling', settlements: 0 });
+    expect(await caseOfTenant('王先生', 'lease', '高婉婷')).toMatchObject({ state: 'move_out', settlements: 0 });
+    expect(await caseOfTenant('好室包租股份有限公司', 'sublease', '李宗翰')).toMatchObject({ state: 'closed', settlements: 1 });
+  });
+
+  it('退租的每一步帶規格的回溯日期：發起在退租日前 30 天，送出、確認、點交證明與結算在退租日當天', async () => {
+    const sub = await caseOfTenant('好室包租股份有限公司', 'sublease', '李宗翰');
+    expect(sub).toMatchObject({ state: 'closed', settlements: 1 });
+    const day = sub.settled_on!;
+    const events = await inOrg<{ type: string; at: Date }>('好室包租股份有限公司', `SELECT type, occurred_at AS at FROM org.case_events WHERE org_id = current_setting('app.org_id', true) AND case_id = $1`, [sub.id]);
+    const at = (type: string) => events.find((e) => e.type === type)!.at.getTime();
+    expect(at('move_out_started')).toBe(timeOf(dayBefore(day, 30), 10));
+    expect(at('move_out_inspection_completed')).toBe(timeOf(day, 11));
+    expect(at('closed')).toBe(timeOf(day, 15));
+    const [rec] = await inOrg<{ submitted_at: Date; confirmed_at: Date; created_at: Date }>('好室包租股份有限公司', `SELECT submitted_at, confirmed_at, created_at FROM org.inspection_records WHERE case_id = $1`, [sub.id]);
+    expect([rec.created_at.getTime(), rec.submitted_at.getTime(), rec.confirmed_at.getTime()]).toEqual([timeOf(day, 8), timeOf(day, 9), timeOf(day, 10)]);
+    const [done] = await inOrg<{ created_at: Date }>('好室包租股份有限公司', `SELECT created_at FROM org.inspection_external_completions WHERE case_id = $1`, [sub.id]);
+    expect(done.created_at.getTime()).toBe(timeOf(day, 11));
+    const [settlement] = await inOrg<{ created_at: Date }>('好室包租股份有限公司', `SELECT created_at FROM org.case_settlements WHERE case_id = $1`, [sub.id]);
+    expect(settlement.created_at.getTime()).toBe(timeOf(day, 15));
+  });
+
+  it('P-06 的結案時間晚於兩件轉租的結案時間', async () => {
+    const closedAt = await inOrg<{ kind: string; at: Date }>(
+      '好室包租股份有限公司',
+      `SELECT k.case_kind AS kind, e.occurred_at AS at FROM org.case_events e JOIN org.cases k ON k.org_id = e.org_id AND k.id = e.case_id
+        WHERE k.org_id = current_setting('app.org_id', true) AND e.type = 'closed' AND k.state = 'closed'`,
+    );
+    const master = closedAt.filter((r) => r.kind === 'master_lease');
+    const subs = closedAt.filter((r) => r.kind === 'sublease');
+    expect(master).toHaveLength(1);
+    expect(subs).toHaveLength(2);
+    for (const sub of subs) expect(master[0].at.getTime()).toBeGreaterThan(sub.at.getTime());
   });
 
   it('退租與結案的四件案件（L-06a、L-06d、S-06a、S-06b）都做到，沒有列在做不到的項目', () => {

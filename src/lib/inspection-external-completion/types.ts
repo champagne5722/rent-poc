@@ -40,6 +40,8 @@ export interface RecordExternalCompletionInput {
   scan: ExternalCompletionScanInput | null;
   /** 記錄的人，必須等於目前請求的使用者（資料庫觸發器再檢查一次）。 */
   actorPartyId: string;
+  /** 記錄與案件轉移的時間，預設是現在。 */
+  now?: Date;
 }
 
 export type ExternalCompletionFailure =

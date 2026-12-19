@@ -376,12 +376,12 @@ describe('案件', () => {
     }
   });
 
-  it('P-06 包租期滿結案：有退租點交與點交證明；沒有押金結算單、退還證明與押金台帳；約定押金只當合約條件', () => {
+  it('P-06 包租期滿結案：屋主按結束此案件，沒有退租點交與點交證明；沒有押金結算單、退還證明與押金台帳；約定押金只當合約條件', () => {
     const p06 = caseOf('P-06');
     expect(p06).toMatchObject({ kind: 'master_lease', state: 'closed', step: 6, endedReason: 'term_expired' });
-    expect(p06.kind === 'master_lease' && p06.moveOut).toMatchObject({ status: 'confirmed', on: p06.termEnd });
+    expect(p06.kind === 'master_lease' && p06.moveOut).toBeUndefined();
     const k = contracts.find((x) => x.case === 'P-06')!;
-    expect(k.linkedDocuments!.map((d) => d.type)).toEqual(['handover_certificate']);
+    expect(k.linkedDocuments).toBeUndefined();
     for (const c of cases.filter((x) => x.kind === 'master_lease')) {
       expect(DEPOSIT_LEDGER.some((e) => e.case === c.code), c.code).toBe(false);
       expect(RECEIVABLES.some((e) => e.case === c.code), c.code).toBe(false);

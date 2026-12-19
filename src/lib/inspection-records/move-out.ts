@@ -30,12 +30,13 @@ export type MoveOutResult = { ok: true; state: 'move_out' | 'active' } | { ok: f
  * 發起退租：案件從 active 進 move_out（dispatch 的 start_move_out）。委託管理案件沒有退租。
  * 承租人沒有這個權限（ADR-0016 決議 7），權限由 route 的 authorize('move_out.start') 把關。
  */
-export async function startMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
+/** `now` 是事件發生的時間，預設是現在。示範資料用它帶規格的日期（ADR-0115），網站的身分傳與資料庫時間差超過 5 分鐘的值會被資料庫擋下。 */
+export async function startMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string; now?: Date }): Promise<MoveOutResult> {
   const kase = await getCase(tx, input.caseId);
   if (!kase) return { ok: false, reason: 'not_found' };
   if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
   if (kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
-  const result = await dispatch(tx, input.caseId, { type: 'start_move_out' }, { actor: { partyId: input.actorPartyId } });
+  const result = await dispatch(tx, input.caseId, { type: 'start_move_out' }, { actor: { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) });
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.start', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
   return { ok: true, state: 'move_out' };
