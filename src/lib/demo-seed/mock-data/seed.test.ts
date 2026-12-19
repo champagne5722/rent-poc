@@ -199,7 +199,7 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
 
   it('包租與轉租（ADR-0116）：包租、轉租與 RE-10 的刊登都沒有列在做不到的項目', () => {
     // P-06、S-06a、S-06b 的退租與結算只出現在點交與帳務兩項
-    const steps = first.filter((s) => s.result === 'blocked' && !s.step.startsWith('點交') && !s.step.startsWith('帳務')).map((s) => `${s.step} ${s.reason ?? ''}`);
+    const steps = first.filter((s) => s.result === 'blocked' && !s.step.startsWith('點交') && !s.step.startsWith('帳務') && s.step !== '結束此案件：P-06').map((s) => `${s.step} ${s.reason ?? ''}`);
     for (const code of ['P-05', 'P-06', 'RQ-16', 'RQ-17', 'S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06a', 'S-06b', 'LS-04', 'LS-05']) {
       // 代號前後不接英數字：RP-05 不算 P-05
       expect(steps.filter((x) => new RegExp(`(?<![A-Z])${code}(?![0-9a-z])`).test(x)), code).toEqual([]);
@@ -283,6 +283,72 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
   it('包租業者 B 在 RE-10 的 0004、0005 刊登公開中（LS-04、LS-05）', async () => {
     const rows = await inOrg<{ status: string }>('好室包租股份有限公司', `SELECT status FROM org.listings WHERE org_id = current_setting('app.org_id', true)`);
     expect(rows.filter((r) => r.status === 'published')).toHaveLength(2);
+  });
+});
+
+describe('runMockSeed：退租、結算與已結案（#1022 第三批）', () => {
+  const states = async (name: string, kind: string) => (await inOrg<{ state: string }>(name, `SELECT state FROM org.cases WHERE case_kind = '${kind}' AND org_id = current_setting('app.org_id', true) ORDER BY state`)).map((r) => r.state);
+
+  it('租賃：L-06c 委託終止後結束此案件、L-06a 退租點交與結算後已結案、L-06d 結算中', async () => {
+    expect(await states('小日子租賃工作室', 'lease')).toContain('closed');
+    expect(await states('安家租賃管理股份有限公司', 'lease')).toEqual(expect.arrayContaining(['closed', 'active']));
+    expect(await states('全方位租賃股份有限公司', 'lease')).toContain('settling');
+  });
+
+  it('轉租：S-06a 已結案、S-06b 結算中，都走正式的退租點交', async () => {
+    expect(await states('好室包租股份有限公司', 'sublease')).toEqual(expect.arrayContaining(['closed', 'settling']));
+    const records = await inOrg<{ state: string; n: number }>(
+      '好室包租股份有限公司',
+      `SELECT r.state, count(*)::int AS n FROM org.inspection_records r JOIN org.cases k ON k.org_id = r.org_id AND k.id = r.case_id
+        WHERE k.org_id = current_setting('app.org_id', true) AND r.kind = 'move_out' GROUP BY r.state`,
+    );
+    expect(records).toEqual([{ state: 'confirmed', n: 2 }]);
+  });
+
+  it('已結案的轉租有系統外結算紀錄；已結案的租賃（L-06a）有退租點交', async () => {
+    expect(await count('好室包租股份有限公司', 'org.case_settlements')).toBe(1);
+    expect(await count('安家租賃管理股份有限公司', 'org.inspection_records', "kind = 'move_out'")).toBe(1);
+  });
+
+  it('五種業務各有簽署中、進行中；結束的狀態：租賃、轉租已結案，委託管理與委託租賃是已到期或已終止', async () => {
+    const all = await kit.asOwner(async (db) => {
+      const { rows: orgs } = await db.query<{ id: string }>('SELECT id FROM control.orgs WHERE NOT is_platform');
+      const seen = new Set<string>();
+      try {
+        for (const o of orgs) {
+          await db.query(`SELECT set_config('app.org_id', $1, false)`, [o.id]);
+          const { rows } = await db.query<{ k: string }>(`SELECT DISTINCT case_kind || ':' || state AS k FROM org.cases`);
+          for (const r of rows) seen.add(r.k);
+        }
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+      return seen;
+    });
+    for (const kind of ['lease', 'management', 'master_lease', 'sublease', 'letting_mandate']) {
+      for (const state of ['signing', 'active']) expect(all, `${kind}:${state}`).toContain(`${kind}:${state}`);
+    }
+    for (const key of ['lease:closed', 'sublease:closed', 'management:expired', 'management:terminated', 'letting_mandate:expired']) expect(all, key).toContain(key);
+  });
+
+  it('退租與結案的四件案件（L-06a、L-06d、S-06a、S-06b）都做到，沒有列在做不到的項目', () => {
+    const steps = first.filter((s) => s.step.startsWith('退租與結案'));
+    expect(steps.map((s) => s.step).sort()).toEqual(['退租與結案：L-06a（closed）', '退租與結案：L-06d（settling）', '退租與結案：S-06a（closed）', '退租與結案：S-06b（settling）']);
+    expect(steps.filter((s) => s.result === 'blocked')).toEqual([]);
+    expect(second.filter((s) => s.step.startsWith('退租與結案')).map((s) => s.result)).toEqual(['exists', 'exists', 'exists', 'exists']);
+  });
+
+  it('L-06c 由屋主結束此案件（案件成員的入口），案件事件是移交生效', async () => {
+    const rows = await inOrg<{ type: string }>('小日子租賃工作室', `SELECT e.type FROM org.case_events e JOIN org.cases k ON k.org_id = e.org_id AND k.id = e.case_id WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'lease' AND k.state = 'closed'`);
+    expect(rows.map((r) => r.type)).toContain('handed_over');
+    expect(first.find((s) => s.step === '結束此案件：L-06c')?.result).toBe('created');
+  });
+
+  it('包租 P-06 還沒結案：底下的轉租 S-06b 在結算中，資料函式認為轉租還在進行中，原因照實列出', async () => {
+    const step = first.find((s) => s.step === '結束此案件：P-06');
+    expect(step).toMatchObject({ result: 'blocked' });
+    expect(step?.reason).toContain('sublease_in_progress');
+    expect(await states('好室包租股份有限公司', 'master_lease')).not.toContain('closed');
   });
 });
 

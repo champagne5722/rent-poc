@@ -43,11 +43,11 @@ export function assetDriftOf(email: AccountEmail, mock: readonly PropertyAssetRo
   return out;
 }
 
-const HANDOVER_P06 = '舊的包租 P-06 要退租點交才能結案，資料庫停在生效中（點交）。';
+const HANDOVER_P06 = '舊的包租 P-06 要等底下的轉租都結案才能結束（S-06b 在結算中，結束此案件的規則算它還在進行中），資料庫停在生效中。';
 const LEASE_EXPIRING_L05B = '「租約 60 天內到期」來自 L-05b；L-05b 在資料庫停在草稿（仲介成交說明書），所以資料庫推導為正常。';
 const VACANCY_RE17 = '「空置 77 天」的起日 2026-10-01 在資料庫沒有來源：RE-17 沒有過去的租約，也沒有公開中的刊登（資產健康度的訊號）。';
 const OVERDUE_L05E = '「應收期別逾期」來自 L-05e；逾期要有未入帳的應收期別，入帳確認做不到（帳務），資料庫的健康度推導也還沒有這個訊號。';
-const L06D = 'L-06d 要退租點交才能進結算中，資料庫停在生效中（點交）。';
+const L05D = 'L-05d 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。';
 const L05C = 'L-05c 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。';
 
 /** 同一個原因、好幾個帳號看到的同一個差異。 */
@@ -58,19 +58,18 @@ const sameDriftFor = (emails: readonly string[], item: string, reason: string) =
  * 種子補上後兩邊一致，比對測試會要求從這裡移除。
  */
 export const KNOWN_SEED_DRIFT: ReadonlyArray<{ key: string; reason: string }> = [
-  // 點交（blocked.ts 的 handovers）：要退租點交才能往下走的案件停在生效中
-  { key: 'lin@example.com RE-01 整戶 案件', reason: '舊約 L-06a 要退租點交才能結案，資料庫停在生效中（點交）。' },
-  ...sameDriftFor(['chen.ming@example.com', 'd.admin@example.com'], 'RE-03 0004 雅房 案件', L06D),
-  ...sameDriftFor(['haoju.admin@example.com', 'b.admin@example.com'], 'RE-10 0001 套房 案件', `${HANDOVER_P06}轉租 S-06a 同樣停在生效中。`),
-  ...sameDriftFor(['haoju.admin@example.com', 'b.admin@example.com'], 'RE-10 0002 套房 案件', `${HANDOVER_P06}轉租 S-06b 要退租點交才能進結算中。`),
+  // 包租 P-06 結束此案件（seed/move-out.ts）：底下的轉租 S-06b 在結算中，資料函式不放行
+  ...sameDriftFor(['haoju.admin@example.com', 'b.admin@example.com'], 'RE-10 0001 套房 案件', HANDOVER_P06),
+  ...sameDriftFor(['haoju.admin@example.com', 'b.admin@example.com'], 'RE-10 0002 套房 案件', HANDOVER_P06),
   ...['0003', '0004', '0005'].flatMap((unit) => sameDriftFor(['haoju.admin@example.com', 'b.admin@example.com'], `RE-10 ${unit} 套房 案件`, HANDOVER_P06)),
-  { key: 'huang@example.com RE-06 整戶 案件', reason: '舊約 L-06c 要退租點交才能結案（點交）；L-05d 是仲介成交的租約，停在草稿（仲介成交說明書）。' },
   // 仲介成交的租約（blocked.ts 的 disclosure）：要先完成不動產說明書，資料庫停在草稿
   { key: 'chen.ming@example.com RE-03 0001 套房 案件', reason: 'L-05b 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。' },
   ...sameDriftFor(['chen.ming@example.com', 'd.admin@example.com'], 'RE-03 健康度', LEASE_EXPIRING_L05B),
   { key: 'd.admin@example.com RE-03 0001 套房 案件', reason: 'L-05b 在資料庫停在草稿（仲介成交說明書）；D 在資料庫讀不到 0001 這個租賃單位（範圍外，見 #937 回報）。' },
   ...sameDriftFor(['chen.ming@example.com', 'a.admin@example.com'], 'RE-05 整戶 案件', L05C),
   { key: 'c.admin@example.com RE-05 健康度', reason: 'L-05c 停在草稿（仲介成交說明書），租約沒有送簽，C 的刊登 LS-07 沒有自動下架；資料庫從刊登的發布日算空置，推導為有風險。' },
+  { key: 'huang@example.com RE-06 整戶 案件', reason: L05D },
+  { key: 'huang@example.com RE-06 健康度', reason: `${L05D}舊約 L-06c 已結案，所以空置從它的結束日算起。` },
   { key: 'c.admin@example.com RE-06 健康度', reason: 'L-05d 停在草稿（仲介成交說明書），租約沒有送簽，C 的刊登 LS-06 沒有自動下架；資料庫從刊登的發布日算空置，推導為有風險。' },
   // 共有人同意（case_consents）、帳務（ledger）與健康度訊號（health）
   { key: 'chen.ming@example.com RE-04 健康度', reason: '「確認當事人卡住超過 7 天」來自 L-02；資料庫的健康度推導還沒有這個訊號，L-02 的紙本同意書與法定代理也還寫不進去（共有人同意）。' },
