@@ -36,6 +36,8 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
   const [choices, setChoices] = useState<AssetChoice[] | null>(null);
   const [requests, setRequests] = useState<RequestLite[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 資產清單讀失敗時不記住：下次打開再讀一次
+  const [choicesFailed, setChoicesFailed] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState<PropertyCaseKind>(initialKind);
   const [requestId, setRequestId] = useState(initialRequestId ?? '');
@@ -63,12 +65,14 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
         if (cancelled) return;
         if (!res.ok || !body.data) {
           if (!asset) setLoadError(body.error ?? '載入資產失敗，請關閉後再試一次');
+          setChoicesFailed(true);
           setChoices([]);
         } else setChoices(assetChoices(body.data));
       })
       .catch(() => {
         if (cancelled) return;
         if (!asset) setLoadError('網路連線失敗，請檢查連線後再試');
+        setChoicesFailed(true);
         setChoices([]);
       });
     return () => {
@@ -107,7 +111,8 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
         if (!cancelled) setKindsOf({ id: targetId, kinds: res.ok ? (body.data?.available_case_kinds ?? []) : [] });
       })
       .catch(() => {
-        if (!cancelled) setKindsOf(null);
+        // 讀不到時不擋：伺服端建立時會再檢查一次
+        if (!cancelled) setKindsOf({ id: targetId, kinds: ['sublease'] });
       });
     return () => {
       cancelled = true;
@@ -144,6 +149,13 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
       setLoadError(null);
       setPending(false);
       setSelectedId('');
+      // 下次打開重讀申請與這件資產能建的種類，不用舊資料
+      setRequests(null);
+      setKindsOf(null);
+      if (choicesFailed) {
+        setChoices(null);
+        setChoicesFailed(false);
+      }
     }
     onOpenChange(next);
   };

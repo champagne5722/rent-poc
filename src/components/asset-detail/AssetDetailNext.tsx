@@ -64,7 +64,22 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
 
   return (
     <>
-      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} asset={{ id: detail.id, title: detail.title }} initialKind={creating.kind} initialRequestId={creating.requestId} />
+      <CreateCaseDialog
+        open={createOpen}
+        onOpenChange={(next) => {
+          setCreateOpen(next);
+          // 舊網址帶來的 create 與 request 參數用過就拿掉，重新整理不會再開對話框
+          if (!next && create && typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('create');
+            url.searchParams.delete('request');
+            window.history.replaceState(window.history.state, '', url);
+          }
+        }}
+        asset={{ id: detail.id, title: detail.title }}
+        initialKind={creating.kind}
+        initialRequestId={creating.requestId}
+      />
       <WorkspaceFrame
         title={detail.title}
         trail={[{ label: NAV_LABEL.properties, href: '/properties' }]}
