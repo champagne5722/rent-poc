@@ -26,6 +26,7 @@ import {
   type Actor,
   type PracticeActor,
 } from '../helpers/business';
+import { reload, visit } from '../helpers/ui';
 
 // 五種業務的端到端測試（#857，地圖 #845）：租賃、委託管理、包租、轉租、委託租賃，另有租賃的仲介成交。
 // 每一條都從正式入口開始，走到案件生效。資料準備（登入、組織、業別與證書核對、物件核對、申請的接受）走 API；
@@ -100,7 +101,7 @@ test('租賃：屋主從物件建立案件、擬約、送簽，簽完後案件�
   // 簽署服務商回報全員簽完：案件生效
   await advanceContract(page, contractId, 'completed');
   expect(await caseStateOf(page, caseId)).toBe('active');
-  await page.goto(`/cases/${caseId}`);
+  await visit(page, `/cases/${caseId}`);
   await expect(page.getByText('生效中').first()).toBeVisible();
 });
 
@@ -115,7 +116,7 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
   const { requestId } = await acceptedRequest(owner, practice, { kind: 'management', property, employmentId: managerId });
 
   // 申請詳情寫出下一步是擬定契約；擬約的按鈕接到新版的建立入口（#946）之前，走與按鈕相同的 API（#955）
-  await pp.goto(`/requests/${requestId}`);
+  await visit(pp, `/requests/${requestId}`);
   await expect(pp.getByText('下一步是擬定契約')).toBeVisible();
   const { contractId, caseId } = await createDraft(pp, { case_kind: 'management', request_id: requestId });
   expect(await caseStateOf(pp, caseId)).toBe('draft');
@@ -171,9 +172,9 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
   expect(await caseStateOf(pp, caseId)).toBe('active');
   // 屋主也讀得到案件，狀態一致
   expect(await caseStateOf(op, caseId)).toBe('active');
-  await pp.goto(`/cases/${caseId}`);
+  await visit(pp, `/cases/${caseId}`);
   await expect(pp.getByText('生效中').first()).toBeVisible();
-  await op.goto(`/owner/cases/${caseId}`);
+  await visit(op, `/owner/cases/${caseId}`);
   await expect(op.getByText('生效中').first()).toBeVisible();
 });
 
@@ -182,7 +183,7 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
 
 /** 開案件頁：新版案件詳情的「文件項目」區出現才算載入完成（#903：舊案件頁的「案件成員」區已移除）。 */
 async function openCase(page: Page, caseId: string): Promise<void> {
-  await page.goto(`/cases/${caseId}`);
+  await visit(page, `/cases/${caseId}`);
   await expect(page.getByText('文件項目').first()).toBeVisible({ timeout: 60_000 });
 }
 
@@ -310,7 +311,7 @@ test('包租：契約書與轉租同意兩項都完成後才生效，並自動�
 
   // 附件二簽完：案件生效
   await signConsent(pp, caseId);
-  await pp.reload();
+  await reload(pp);
   await expect(pp.getByText('生效中').first()).toBeVisible();
 
   // 出租權源已自動登錄：同一個租賃單位的轉租案件建得起來，送簽預覽沒有「沒有轉租同意」的原因
