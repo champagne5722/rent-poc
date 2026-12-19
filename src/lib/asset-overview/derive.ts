@@ -1,3 +1,4 @@
+import { NO_BUSINESS_REASON, ON_TRACK_REASON } from '../asset-list/live-health';
 import { flowSummaryText } from '../asset-list/flow';
 import { ASSET_HEALTH_LABEL, ASSET_HEALTH_ORDER, type AssetHealth, type MovableAssetRow, type PropertyAssetRow } from '../asset-list/row';
 
@@ -46,9 +47,6 @@ export interface AssetOverview {
   /** 不計入件數的筆數：不再使用的動產、服務類、還沒成立的登錄申請。 */
   notCounted: { retired: number; service: number; notEstablished: number };
 }
-
-const ON_TRACK_REASON = '沒有逾期、空置、修繕或到期的問題';
-const NO_BUSINESS_REASON = '目前沒有進行中的案件';
 
 const byTitle = (a: OverviewRow, b: OverviewRow) => a.title.localeCompare(b.title, 'zh-Hant');
 const healthRank = (r: OverviewRow) => (r.health === null ? ASSET_HEALTH_ORDER.length : ASSET_HEALTH_ORDER.indexOf(r.health));

@@ -10,6 +10,7 @@ import { listPropertyGroups } from '../properties';
 import { toDbContext } from '../request-context';
 import { taipeiDateOf } from '../review-period';
 import type { OrgCapability } from './actions';
+import { readListedSince, readOpenRepairs, rentableUnitsOf } from './health-facts';
 import {
   buildLiveAssetRows,
   type LiveAssetInput,
@@ -104,18 +105,6 @@ async function readMovables(tx: OrgTx, assets: readonly Asset[]): Promise<LiveMo
   });
 }
 
-/** 未完成的修繕紀錄（已回報、處理中）的報修日，依租賃單位分組（#937）。轉知屋主的紀錄不算。 */
-async function readOpenRepairs(tx: OrgTx): Promise<Map<string, string[]>> {
-  const { rows } = await tx.query<{ rental_unit_id: string; reported_on: string }>(
-    `SELECT rental_unit_id, to_char(reported_on, 'YYYY-MM-DD') AS reported_on
-       FROM org.repair_records
-      WHERE record_kind = 'repair' AND state IN ('reported', 'in_progress') AND rental_unit_id IS NOT NULL`,
-  );
-  const out = new Map<string, string[]>();
-  for (const r of rows) out.set(r.rental_unit_id, [...(out.get(r.rental_unit_id) ?? []), r.reported_on]);
-  return out;
-}
-
 const CAPABILITY_OF_LICENSE: Record<string, OrgCapability> = { management: 'rental_management', master_lease: 'master_lease_business', brokerage: 'brokerage' };
 
 async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
@@ -143,9 +132,8 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
   const assets = access.movables ? await listAssets(tx, { usageStatus: 'all' }) : [];
   const holders = holdersByUnit(assets);
   const properties: LiveProperty[] = groups.flatMap((g) => {
-    const active = g.units.filter((u) => u.archived_at === null);
     // 物件切成分租單位後，整戶（0000）是登錄時的來源，不再單獨出租，不列成租賃單位
-    const live = active.some((u) => u.unit?.unit_type === 'sublet') ? active.filter((u) => u.unit?.unit_type !== 'whole') : active;
+    const live = rentableUnitsOf(g.units);
     if (live.length === 0) return [];
     const rep = live[0]!;
     const owned = g.source === null;
@@ -163,18 +151,15 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
       },
     ];
   });
-  const published = await tx.query<{ rental_unit_id: string; since: string | null }>(
-    `SELECT rental_unit_id, to_char(min(published_at) AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS since
-       FROM org.listings WHERE status = 'published' GROUP BY rental_unit_id`,
-  );
+  const { publishedUnitIds, listedSince } = await readListedSince(tx);
   return {
     viewer: { orgId, capabilities: await readCapabilities(tx) },
     today: taipeiDateOf(now),
     properties,
     movables: access.movables ? await readMovables(tx, assets) : [],
     cases: access.cases ? await readCases(tx) : [],
-    publishedUnitIds: new Set(published.rows.map((r) => r.rental_unit_id)),
-    listedSince: new Map(published.rows.flatMap((r) => (r.since === null ? [] : [[r.rental_unit_id, r.since] as const]))),
+    publishedUnitIds,
+    listedSince,
     openRepairs: access.cases ? await readOpenRepairs(tx) : new Map(),
   };
 }

@@ -3,6 +3,7 @@ import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
 import { availableFlowActions, ENDED_CASE_STATES, type FlowActionViewer, type OrgCapability } from './actions';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from './flow';
+import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
 import {
   ASSET_HEALTH_LABEL,
@@ -253,17 +254,17 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
     };
   });
 
-  const unconfirmed = p.units.reduce((n, u) => n + (unitMovables.get(u.rentalUnitId) ?? []).filter((m) => m.unconfirmed).length, 0);
-  const health = liveHealthOf({
-    today: input.today,
-    ownershipChanged: p.stage === 'ownership_changed',
-    unconfirmedMovables: unconfirmed,
-    units: p.units.map((u) => ({
-      cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)),
-      listedSince: input.listedSince?.get(u.rentalUnitId) ?? null,
-      openRepairs: input.openRepairs?.get(u.rentalUnitId) ?? [],
-    })),
-  });
+  const health = liveHealthOf(
+    liveHealthInputOf({
+      today: input.today,
+      ownershipChanged: p.stage === 'ownership_changed',
+      unitIds: p.units.map((u) => u.rentalUnitId),
+      casesOf: (id) => onProperty.filter((c) => c.unitIds.includes(id)),
+      listedSince: input.listedSince,
+      openRepairs: input.openRepairs,
+      unconfirmedOf: (id) => (unitMovables.get(id) ?? []).filter((m) => m.unconfirmed).length,
+    }),
+  );
   const viewer: FlowActionViewer = { side: p.owned ? 'owner' : 'operator', orgId: input.viewer.orgId, capabilities: input.viewer.capabilities };
   const actions = availableFlowActions(
     viewer,

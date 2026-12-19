@@ -1,5 +1,7 @@
 import { BUSINESS_DEFINITIONS, type CaseKind, type CaseState, type OwnerUnitView } from '../case-model';
 import { ENDED_CASE_STATES } from '../asset-list/actions';
+import { liveHealthInputOf, readListedSince, readOpenRepairs, rentableUnitsOf } from '../asset-list/health-facts';
+import { liveHealthOf, type HealthCase } from '../asset-list/live-health';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from '../asset-list/flow';
 import { ASSET_HOLDING_LABEL, ASSET_USAGE_LABEL, NO_LOCATION, NO_OPEN_CASE, type AssetHealth } from '../asset-list/row';
 import { listAssets, type Asset } from '../movables';
@@ -9,16 +11,15 @@ import { taipeiDateOf } from '../review-period';
 import { statusPresentation } from '../status-presentation';
 import type { PropertyGroup, Registration, RegistrationStep } from '../types';
 import type { OverviewSourceRow } from './derive';
-import { derivePropertyHealth, type UnitHealthCase, type UnitHealthFacts } from './health';
 
 // 資產總覽的資料來源（#916）：在登入者的組織脈絡內讀出資產清冊的列，形狀同 derive.ts 的輸入。
 // 資料庫的 RLS 決定看得到哪些列，這裡不另寫過濾：
 //   物件   listPropertyGroups（自己組織的營運資料，受託管理的物件也在內）；登錄申請 listRegistrations。所有權已變更的物件不在內。
 //   動產   listAssets（org.asset_inventory）加每件動產放的租賃單位。
 //   案件   org.cases 與 org.case_targets：自己組織主辦的，加上登入者是成員的案件（member_read）。
-//   刊登   org.listings 公開中的；修繕 org.repair_records 未完成的（RLS 決定讀得到哪些）。
+//   刊登   org.listings 公開中的；修繕 org.repair_records 未完成的（RLS 決定讀得到哪些）。兩者與資產列表共用同一份查詢（asset-list/health-facts.ts）。
 // 查詢數固定，不隨物件與案件增加：物件、申請、動產、動產位置、案件、刊登、修繕各一次。
-// 帳務逾期、押金結算、確認當事人卡住、代收交付逾期的來源還沒有寫入資料庫，健康度不判斷它們（見 health.ts）。
+// 帳務逾期、押金結算、確認當事人卡住、代收交付逾期的來源還沒有寫入資料庫，健康度不判斷它們（推導在 asset-list/live-health.ts，與資產列表同一份，#963）。
 
 export interface AssetOverviewSource {
   rows: OverviewSourceRow[];
@@ -104,34 +105,12 @@ async function readCases(tx: OrgTx, unitIds: readonly string[]): Promise<Map<str
   return byUnit;
 }
 
-async function readPublicListingUnits(tx: OrgTx, unitIds: readonly string[]): Promise<Set<string>> {
-  if (unitIds.length === 0) return new Set();
-  const { rows } = await tx.query<{ rental_unit_id: string }>(
-    `SELECT DISTINCT rental_unit_id FROM org.listings WHERE status = 'published' AND rental_unit_id = ANY($1::text[])`,
-    [[...unitIds]],
-  );
-  return new Set(rows.map((r) => r.rental_unit_id));
-}
-
-async function readOpenRepairs(tx: OrgTx, unitIds: readonly string[]): Promise<Map<string, string[]>> {
-  const byUnit = new Map<string, string[]>();
-  if (unitIds.length === 0) return byUnit;
-  const { rows } = await tx.query<{ rental_unit_id: string; reported_on: string }>(
-    `SELECT rental_unit_id, to_char(reported_on, 'YYYY-MM-DD') AS reported_on
-       FROM org.repair_records
-      WHERE record_kind = 'repair' AND state IN ('reported', 'in_progress') AND rental_unit_id = ANY($1::text[])`,
-    [[...unitIds]],
-  );
-  for (const row of rows) byUnit.set(row.rental_unit_id, [...(byUnit.get(row.rental_unit_id) ?? []), row.reported_on]);
-  return byUnit;
-}
-
 async function readMovableUnits(tx: OrgTx): Promise<Map<string, string>> {
   const { rows } = await tx.query<{ id: string; rental_unit_id: string }>('SELECT id, rental_unit_id FROM org.movables WHERE rental_unit_id IS NOT NULL');
   return new Map(rows.map((r) => [r.id, r.rental_unit_id]));
 }
 
-const toHealthCase = (c: CaseRow): UnitHealthCase => ({ kind: c.case_kind, state: c.state, termStart: c.term_start, termEnd: c.term_end });
+const toHealthCase = (c: CaseRow): HealthCase => ({ kind: c.case_kind, state: c.state, termStart: c.term_start, termEnd: c.term_end });
 
 export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<AssetOverviewSource> {
   const today = taipeiDateOf(now);
@@ -139,12 +118,18 @@ export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<Ass
   const registrations = await listRegistrations(tx);
   const assets = await listAssets(tx, { assetType: 'movable', usageStatus: 'all' });
   const movableUnit = await readMovableUnits(tx);
+  // 每個租賃單位上使用中、歸屬待確認的動產件數
+  const pendingByUnit = new Map<string, number>();
+  for (const a of assets) {
+    const unitId = movableUnit.get(a.assetId);
+    if (a.unconfirmed && a.usageStatus === 'in_use' && unitId) pendingByUnit.set(unitId, (pendingByUnit.get(unitId) ?? 0) + 1);
+  }
 
   const liveUnits = (g: PropertyGroup) => g.units.filter((u) => u.archived_at === null);
   const unitIds = groups.flatMap((g) => liveUnits(g).map((u) => u.rental_unit_id));
   const casesByUnit = await readCases(tx, unitIds);
-  const listingUnits = await readPublicListingUnits(tx, unitIds);
-  const repairsByUnit = await readOpenRepairs(tx, unitIds);
+  const { publishedUnitIds: listingUnits, listedSince } = await readListedSince(tx);
+  const repairsByUnit = await readOpenRepairs(tx);
 
   const hrefs = new Map<string, string>();
   const rows: OverviewSourceRow[] = [];
@@ -161,13 +146,18 @@ export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<Ass
     const caseRows = units.flatMap((u) => casesByUnit.get(u.rental_unit_id) ?? []);
     const openCases = [...new Map(caseRows.filter((c) => !ENDED_CASE_STATES.has(c.state)).map((c) => [c.id, c])).values()];
     const flows: FlowStatus[] = units.map((u) => deriveFlowStatus(viewOf(casesByUnit.get(u.rental_unit_id) ?? []), listingUnits.has(u.rental_unit_id)));
-    const unitFacts: UnitHealthFacts[] = units.map((u) => ({
-      unitId: u.rental_unit_id,
-      cases: (casesByUnit.get(u.rental_unit_id) ?? []).map(toHealthCase),
-      openRepairDates: repairsByUnit.get(u.rental_unit_id) ?? [],
-    }));
-    const pending = assets.filter((a) => a.unconfirmed && a.usageStatus === 'in_use' && units.some((u) => u.rental_unit_id === movableUnit.get(a.assetId))).length;
-    const { health, reasons } = derivePropertyHealth(unitFacts, pending, today);
+    // 與資產列表同一份推導與同一個範圍：租賃單位（asset-list/health-facts.ts、live-health.ts，#963）
+    const { level: health, reasons } = liveHealthOf(
+      liveHealthInputOf({
+        today,
+        ownershipChanged: false,
+        unitIds: rentableUnitsOf(group.units).map((u) => u.rental_unit_id),
+        casesOf: (id) => (casesByUnit.get(id) ?? []).map(toHealthCase),
+        listedSince,
+        openRepairs: repairsByUnit,
+        unconfirmedOf: (id) => pendingByUnit.get(id) ?? 0,
+      }),
+    );
     rows.push({
       view: 'property',
       id: group.id,
