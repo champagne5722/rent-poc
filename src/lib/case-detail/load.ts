@@ -63,13 +63,10 @@ interface DocumentsRead {
   facts: DocumentFacts[];
   /** 契約項目的合約編號：新版文件頁用它當網址參數。 */
   contractIds: Map<string, string>;
-  /** 契約書以外、正在簽署中的文件編號（附件二、不動產說明書）：模擬簽署用（#969）。 */
-  signingDocumentIds: Map<string, string>;
 }
 
 async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<DocumentsRead> {
   const contractIds = new Map<string, string>();
-  const signingDocumentIds = new Map<string, string>();
   const facts: DocumentFacts[] = [];
   for (const row of await listCaseDocuments(tx, record.id)) {
     let subject: DocumentSubjectFacts | null = null;
@@ -79,7 +76,6 @@ async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<
         subject = await contractFacts(tx, row.subjectId, row.state);
       } else {
         subject = await documentFacts(tx, row.subjectId, row.state);
-        if (row.state === 'signing') signingDocumentIds.set(row.requirementKey, row.subjectId);
       }
     }
     facts.push({ requirementKey: row.requirementKey, completionMethod: row.completionMethod, subject });
@@ -91,7 +87,7 @@ async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<
     const subject = await lessorNoticeFacts(tx, record.id, now);
     if (subject) facts.push({ requirementKey: noticeKey, completionMethod: 'auto', subject });
   }
-  return { facts, contractIds, signingDocumentIds };
+  return { facts, contractIds };
 }
 
 interface LinkRow {
@@ -209,7 +205,7 @@ export interface ReadCaseDetailInput {
    * 呼叫端依身分與環境判定後傳入。不傳視為都不能：畫面不顯示對應的動作。
    * 這裡只決定畫面要不要給入口，真正的檢查在各動作的 route。
    */
-  can?: { simulateSigning?: boolean; addCoLessee?: boolean };
+  can?: { addCoLessee?: boolean };
 }
 
 /**
@@ -303,7 +299,6 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const withDocument = (i: CaseDetailItem): CaseDetailItem => ({
     ...i,
     documentId: documents.contractIds.get(i.requirementKey) ?? null,
-    mockSignDocumentId: can?.simulateSigning ? (documents.signingDocumentIds.get(i.requirementKey) ?? null) : null,
   });
 
   const prerequisites: CaseDetailPrerequisite[] = links.map((l) => {

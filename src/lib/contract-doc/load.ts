@@ -47,7 +47,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
   if (rc.kind !== 'org') return { kind: 'forbidden' };
   if (!isUlid(id)) return { kind: 'not_found' };
 
-  let read: Omit<ContractDocInput, 'progress' | 'mock'> | 'no_case' | null;
+  let read: Omit<ContractDocInput, 'progress'> | 'no_case' | null;
   try {
     read = await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);
@@ -102,6 +102,5 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
 
   // 簽署任務在簽署模組，交易外讀（ADR-0012 決議 10），和舊版合約詳情相同
   const progress = await signing.getProgress(contractSubject(id));
-  const mock = (await signing.mode()) === 'mock';
-  return { kind: 'ok', doc: contractDocOf({ ...read, progress, mock }) };
+  return { kind: 'ok', doc: contractDocOf({ ...read, progress }) };
 }

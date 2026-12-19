@@ -64,7 +64,6 @@ function input(overrides: Partial<ContractDocInput> = {}): ContractDocInput {
     documents: [],
     canWrite: true,
     canSign: true,
-    mock: false,
     ...overrides,
   };
 }
@@ -373,7 +372,6 @@ describe('contractDocOf：操作區（#941）', () => {
     expect(actions({ contract: contract({ status: 'declined' }) })).toEqual(['copy', 'preview_pdf']);
     expect(actions({ contract: contract({ status: 'voided' }) })).toEqual(['copy', 'preview_pdf']);
     expect(actions({ contract: contract({ status: 'completed' }) })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
-    expect(actions({ contract: contract({ status: 'completed' }), mock: true })).toEqual(['signed_pdf', 'preview_pdf']);
   });
 
   it('簽署中沒有簽署進度（讀不到簽署任務）時，只有撤回與預覽 PDF，沒有重寄與簽署連結', () => {
@@ -394,10 +392,6 @@ describe('contractDocOf：操作區（#941）', () => {
     const doc = signing();
     expect(doc.actions).toEqual(['void', 'resend', 'sign_link', 'preview_pdf']);
     expect(doc.currentSigner).toEqual({ name: '王小明', email: 'wang@example.com' });
-  });
-
-  it('mock 簽署模式有目前簽署人時照樣出現（示範專用分支已移除）', () => {
-    expect(signing({ mock: true }).actions).toEqual(['void', 'resend', 'sign_link', 'preview_pdf']);
   });
 
   it('紙本簽署不出現', () => {

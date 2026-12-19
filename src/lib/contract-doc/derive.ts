@@ -67,8 +67,6 @@ export interface ContractDocInput {
   canWrite: boolean;
   /** 登入者能不能重寄簽署通知與取得簽署連結（contract.resend 與 contract.sign_link）。決定這兩個操作與簽署人 email 是否下發。 */
   canSign: boolean;
-  /** 簽署模式是 mock（示範模式）。 */
-  mock: boolean;
 }
 
 const money = (n: number) => `NT$ ${n.toLocaleString('en-US')}`;
@@ -201,7 +199,6 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
   const actions = visibleDocActionKeys(contract.status, {
     canWrite: input.canWrite,
     canSign: input.canSign,
-    mock: input.mock,
     hasCurrentSigner: currentSigner !== null,
     paper: contract.signing_method === 'paper',
   });

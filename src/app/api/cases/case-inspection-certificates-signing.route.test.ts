@@ -87,13 +87,13 @@ describe('GET .../certificates/[certId]/signing：簽署進度與簽署模式', 
     const id = await sentCertificate(seed);
     const res = await signingOf(seed, id);
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ data: { mode: 'mock', currentSigner: { role: 'party_b', name: '王大同' }, pendingCount: 3 } });
+    expect(await json(res)).toEqual({ data: { currentSigner: { role: 'party_b', name: '王大同' }, pendingCount: 3 } });
   });
 
   it('尚未送簽：沒有簽署任務，當前簽署人是 null', async () => {
     const seed = await seedCase();
     const id = await generated(seed);
-    expect(await json(await signingOf(seed, id))).toEqual({ data: { mode: 'mock', currentSigner: null, pendingCount: 0 } });
+    expect(await json(await signingOf(seed, id))).toEqual({ data: { currentSigner: null, pendingCount: 0 } });
   });
 
   it('不回 email：簽署人的 email 只在取得簽署連結時給', async () => {

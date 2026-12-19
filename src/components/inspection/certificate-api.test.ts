@@ -11,7 +11,6 @@ import {
   listCertificates,
   loadPractitionerOptions,
   sendCertificate,
-  simulateCertificateSigning,
   voidCertificate,
 } from './certificate-api';
 
@@ -109,7 +108,7 @@ describe('API 呼叫', () => {
 
 describe('簽署輔助的 API 呼叫（MIL-267）', () => {
   it('簽署進度：GET .../signing', async () => {
-    const info = { mode: 'mock', currentSigner: { role: 'party_b', name: '王大同' }, pendingCount: 3 };
+    const info = { currentSigner: { role: 'party_b', name: '王大同' }, pendingCount: 3 };
     const fn = mockFetch(200, { data: info });
     expect(await getCertificateSigning(CASE_ID, REC_ID, CERT_ID)).toEqual({ ok: true, data: info });
     expect(lastCall(fn)).toEqual([`${BASE}/${CERT_ID}/signing`, undefined]);
@@ -125,15 +124,6 @@ describe('簽署輔助的 API 呼叫（MIL-267）', () => {
   it('取得簽署連結失敗：用伺服器的訊息', async () => {
     mockFetch(409, { error: '簽署服務商沒有待簽方' });
     expect(await getCertificateSignLink(CASE_ID, REC_ID, CERT_ID)).toMatchObject({ ok: false, status: 409, message: '簽署服務商沒有待簽方' });
-  });
-
-  it('模擬簽署：POST .../simulate，帶 event 與 reason', async () => {
-    const fn = mockFetch(200, { data: { id: CERT_ID, status: 'signing' } });
-    expect(await simulateCertificateSigning(CASE_ID, REC_ID, CERT_ID, 'declined', '內容有誤')).toEqual({ ok: true, data: { id: CERT_ID, status: 'signing' } });
-    const [url, init] = lastCall(fn);
-    expect(url).toBe(`${BASE}/${CERT_ID}/simulate`);
-    expect(init?.method).toBe('POST');
-    expect(JSON.parse(init?.body as string)).toEqual({ event: 'declined', reason: '內容有誤' });
   });
 });
 

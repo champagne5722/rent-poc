@@ -78,39 +78,35 @@ function makeFile(o: Partial<ContractFile> & { kind: ContractFile['kind'] }): Co
 
 describe('detailActions', () => {
   it('草稿只有繼續編輯，連到 wizard', () => {
-    const actions = detailActions('draft', { mock: false });
+    const actions = detailActions('draft');
     expect(actions.map((a) => a.key)).toEqual(['edit']);
     expect(actions[0].label).toBe('繼續編輯');
   });
 
   it('簽署中兩態都是撤回，且需要確認', () => {
     for (const status of ['awaiting_tenant', 'awaiting_landlord'] as const) {
-      const actions = detailActions(status, { mock: false });
+      const actions = detailActions(status);
       expect(actions.map((a) => a.key)).toEqual(['void']);
       expect(actions[0].confirm).toBeTruthy();
     }
   });
 
   it('已完成可下載已簽 PDF 與 Audit Trail File', () => {
-    expect(detailActions('completed', { mock: false }).map((a) => a.key)).toEqual([
+    expect(detailActions('completed').map((a) => a.key)).toEqual([
       'signed_pdf',
       'audit_trail',
     ]);
   });
 
-  it('mock 模式的已完成沒有 Audit Trail File（沒有真實簽署任務）', () => {
-    expect(detailActions('completed', { mock: true }).map((a) => a.key)).toEqual(['signed_pdf']);
-  });
-
   it('已拒簽與已撤回都是複製為新草稿', () => {
     for (const status of ['declined', 'voided'] as const) {
-      expect(detailActions(status, { mock: false }).map((a) => a.key)).toEqual(['copy']);
+      expect(detailActions(status).map((a) => a.key)).toEqual(['copy']);
     }
   });
 
   it('七種狀態都有定義且只有撤回帶確認', () => {
     for (const status of CONTRACT_STATUSES) {
-      const actions = detailActions(status, { mock: false });
+      const actions = detailActions(status);
       expect(actions.length).toBeGreaterThan(0);
       for (const action of actions) {
         expect(Boolean(action.confirm)).toBe(action.key === 'void');
@@ -171,7 +167,7 @@ describe('contractEventEntries', () => {
 
 describe('contractFileRows', () => {
   it('未完成的合約兩份文件都尚未產生', () => {
-    const rows = contractFileRows(makeContract({ status: 'awaiting_tenant' }), [], { mock: false });
+    const rows = contractFileRows(makeContract({ status: 'awaiting_tenant' }), []);
     expect(rows.map((r) => r.kind)).toEqual(['signed_pdf', 'audit_trail']);
     expect(rows.every((r) => r.state === 'pending')).toBe(true);
   });
@@ -179,8 +175,7 @@ describe('contractFileRows', () => {
   it('已保存的檔案可下載', () => {
     const rows = contractFileRows(
       makeContract({ status: 'completed' }),
-      [makeFile({ kind: 'signed_pdf' })],
-      { mock: false }
+      [makeFile({ kind: 'signed_pdf' })]
     );
     expect(rows[0]).toMatchObject({ state: 'saved', downloadHref: `/api/contracts/${ulidOf(1)}/signed-pdf` });
     expect(rows[0].file?.byte_size).toBe(1024);
@@ -191,17 +186,15 @@ describe('contractFileRows', () => {
   it('保存失敗帶出錯誤訊息供補抓', () => {
     const rows = contractFileRows(
       makeContract({ status: 'completed' }),
-      [makeFile({ kind: 'audit_trail', status: 'failed', sha256: null, error: '下載連結回應 500' })],
-      { mock: false }
+      [makeFile({ kind: 'audit_trail', status: 'failed', sha256: null, error: '下載連結回應 500' })]
     );
     expect(rows[1]).toMatchObject({ state: 'failed', error: '下載連結回應 500' });
     expect(rows[1].downloadHref).toBe(`/api/contracts/${ulidOf(1)}/audit-trail`);
   });
 
-  it('mock 模式沒有 Audit Trail File', () => {
-    const rows = contractFileRows(makeContract({ status: 'completed' }), [], { mock: true });
-    expect(rows[1].state).toBe('unavailable');
-    expect(rows[1].hint).toContain('mock');
+  it('完成但沒有 Audit Trail File 時，任何環境都是尚未保存、可補抓（#982）', () => {
+    const rows = contractFileRows(makeContract({ status: 'completed' }), []);
+    expect(rows[1]).toMatchObject({ state: 'pending', hint: '尚未保存，可手動補抓' });
   });
 });
 

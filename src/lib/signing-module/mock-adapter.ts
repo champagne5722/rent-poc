@@ -7,12 +7,12 @@ import type { SigningProvider } from './provider';
 import { findPhoneProblems, phoneProblemMessage } from './verification';
 
 const UNSUPPORTED = {
-  signLink: 'mock 模式無簽署連結',
-  resend: 'mock 模式不寄信',
-  files: { audit_trail: `mock 模式沒有真實簽署任務，無法提供${CONTRACT_FILE_LABELS.audit_trail}` },
+  signLink: '這份文件目前沒有簽署連結',
+  resend: '這份文件目前無法重寄簽署通知',
+  files: { audit_trail: `這份文件目前沒有${CONTRACT_FILE_LABELS.audit_trail}可提供` },
 };
 
-const MISSING_PDF = 'mock 模式找不到送簽時的 PDF';
+const MISSING_PDF = '找不到送簽時的 PDF';
 
 // 送簽時收到的 PDF。mock 沒有真的簽署，所以下載已簽 PDF 時回傳這份。
 interface DocumentStore {

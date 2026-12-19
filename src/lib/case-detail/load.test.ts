@@ -213,24 +213,11 @@ describe('模擬簽署（#969）', () => {
   }
   const consentItem = (view: NonNullable<Awaited<ReturnType<typeof readCaseDetail>>>) => [...view.signingItems, ...view.otherItems].find((i) => i.requirementKey === 'master_lease.sublease_consent');
 
-  it('呼叫端說能模擬簽署：簽署中的附件二帶出文件編號', async () => {
-    const { caseId, documentId } = await consentInSigning();
-    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { simulateSigning: true } })))!;
-    expect(consentItem(view)).toMatchObject({ status: 'signing', mockSignDocumentId: documentId });
-  });
-
-  it('呼叫端沒說能模擬簽署（非模擬環境或沒有權限）：沒有文件編號，畫面就不顯示按鈕', async () => {
+  it('簽署中的附件二沒有模擬簽署用的欄位：畫面不提供模擬按鈕，測試改走 API（#982）', async () => {
     const { caseId } = await consentInSigning();
     const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
-    expect(consentItem(view)).toMatchObject({ status: 'signing', mockSignDocumentId: null });
-  });
-
-  it('合約項目與已完成的文件不給模擬簽署', async () => {
-    const { caseId, documentId } = await consentInSigning();
-    await inA((tx) => moveDocument(tx, documentId, 'completed', NOW));
-    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { simulateSigning: true } })))!;
-    expect(consentItem(view)!.mockSignDocumentId).toBeNull();
-    for (const item of [...view.signingItems, ...view.otherItems].filter((i) => i.requirementKey.endsWith('.contract'))) expect(item.mockSignDocumentId).toBeNull();
+    expect(consentItem(view)).toMatchObject({ status: 'signing' });
+    expect(consentItem(view)).not.toHaveProperty('mockSignDocumentId');
   });
 });
 

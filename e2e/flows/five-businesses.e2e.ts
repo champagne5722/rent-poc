@@ -32,7 +32,7 @@ import { reload, visit } from '../helpers/ui';
 // 五種業務的端到端測試（#857，地圖 #845）：租賃、委託管理、包租、轉租、委託租賃，另有租賃的仲介成交。
 // 每一條都從正式入口開始，走到案件生效。資料準備（登入、組織、業別與證書核對、物件核對、申請的接受）走 API；
 // 被測的行為走畫面，或走與畫面相同的 API。簽署走 mock 模式（/api/mock/advance），不呼叫點點簽。
-// 附件二與不動產說明書的模擬簽署、刊登區、案件成員走新版畫面，選擇器用畫面文字（#969）。
+// 附件二與不動產說明書的簽署事件走 API（畫面沒有模擬簽署按鈕，#982）；刊登區、案件成員走新版畫面，選擇器用畫面文字（#969）。
 // 需要示範資料第二批（#856）才走得到的步驟，在對應的測試裡用 test.fixme 標出，並寫明缺哪筆資料。
 // 日期都相對於今天計算，不寫死年份。
 
@@ -210,28 +210,25 @@ async function documentOf(page: Page, caseId: string, type: DocumentType): Promi
 const itemRow = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title });
 
 /**
- * 在新版案件詳情按「模擬目前的簽署人簽署」（mock 模式）：每按一次簽一位簽署人，最後一位簽完時簽署模組自己送完成事件。
- * 簽到文件完成為止，不寫死人數；每一次都核對按鈕送出的請求成功，並回報畫面的結果。回傳完成的文件編號。
+ * 簽署服務商的簽署事件走 API（POST /api/cases/[id]/documents/[documentId]/advance），畫面沒有模擬簽署按鈕（#982）。
+ * 每打一次簽一位簽署人，最後一位簽完時簽署模組自己送完成事件。簽到文件完成為止，不寫死人數；
+ * 完成後開新版案件詳情，核對項目寫「已完成」，而且任何環境都沒有模擬按鈕。回傳完成的文件編號。
  */
-async function signDocumentOnScreen(page: Page, caseId: string, type: DocumentType): Promise<string> {
+async function signDocumentViaApi(page: Page, caseId: string, type: DocumentType): Promise<string> {
   const title = TITLE_OF[type];
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const doc = await documentOf(page, caseId, type);
     if (doc.status === 'completed') {
       await openCase(page, caseId);
       await expect(itemRow(page, title)).toContainText('已完成', { timeout: 30_000 });
-      await expect(itemRow(page, title).getByRole('button', { name: '模擬目前的簽署人簽署' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /模擬/ })).toHaveCount(0);
       return doc.id as string;
     }
-    if (!doc.id) throw new Error(`${type} 還沒有送簽，不能模擬簽署`);
+    if (!doc.id) throw new Error(`${type} 還沒有送簽，不能推進簽署`);
     await openCase(page, caseId);
-    const button = itemRow(page, title).getByRole('button', { name: '模擬目前的簽署人簽署' });
     await expect(itemRow(page, title)).toContainText('簽署中');
-    const [response] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes(`/api/cases/${caseId}/documents/${doc.id}/advance`) && r.request().method() === 'POST', { timeout: 60_000 }),
-      button.click({ timeout: 10_000 }),
-    ]);
-    expect(response.status(), `模擬 ${type} 簽署：${await response.text()}`).toBe(200);
+    await expect(page.getByRole('button', { name: /模擬/ })).toHaveCount(0);
+    await must(page, `推進 ${type} 簽署`, 'POST', `/api/cases/${caseId}/documents/${doc.id}/advance`, { data: { event: 'signed' } });
   }
   throw new Error(`${type} 簽了 6 次仍沒有完成`);
 }
@@ -245,7 +242,7 @@ async function expectDocumentFile(page: Page, caseId: string, documentId: string
 
 /** 附件二簽完：案件生效，已簽檔能下載，新版案件詳情的附件二項目顯示已完成。 */
 async function signConsent(page: Page, caseId: string): Promise<void> {
-  const documentId = await signDocumentOnScreen(page, caseId, 'sublease_consent');
+  const documentId = await signDocumentViaApi(page, caseId, 'sublease_consent');
   await expect.poll(() => caseStateOf(page, caseId), { timeout: 30_000 }).toBe('active');
   await expectDocumentFile(page, caseId, documentId);
   await openCase(page, caseId);
@@ -583,8 +580,8 @@ test('租賃（仲介成交）：經紀人與出租人、承租人簽完不動�
   const sentDisclosure = await must<{ data: { id: string } }>(op, '送簽不動產說明書', 'POST', `/api/cases/${leaseCaseId}/documents/property-disclosure/send`);
   await openCase(op, leaseCaseId);
   await expect(itemRow(op, DISCLOSURE_TITLE)).toContainText('簽署中');
-  // mock 模式每按一次「模擬目前的簽署人簽署」簽一位簽署人，簽完為止（不寫死人數）
-  const disclosureId = await signDocumentOnScreen(op, leaseCaseId, 'property_disclosure');
+  // 每打一次 advance 簽一位簽署人，簽完為止（不寫死人數）
+  const disclosureId = await signDocumentViaApi(op, leaseCaseId, 'property_disclosure');
   expect(disclosureId).toBe(sentDisclosure.data.id);
   // 已簽的說明書能下載（新版案件詳情還沒有下載連結，打同一支 API）
   await expectDocumentFile(op, leaseCaseId, disclosureId);

@@ -653,7 +653,7 @@ describe('取簽署連結', () => {
 
   it('mock 模式回 409，即使合約不在簽署中也先回 mock 訊息', async () => {
     await expect(moduleWith().getSignLink((await seed('draft')), redirect)).rejects.toEqual(
-      refusal(409, 'mock 模式無簽署連結')
+      refusal(409, '這份文件目前沒有簽署連結')
     );
   });
 
@@ -684,7 +684,7 @@ describe('重寄', () => {
   });
 
   it('mock 模式回 409，即使合約不在簽署中也先回 mock 訊息', async () => {
-    await expect(moduleWith().resend((await seed('draft')))).rejects.toEqual(refusal(409, 'mock 模式不寄信'));
+    await expect(moduleWith().resend((await seed('draft')))).rejects.toEqual(refusal(409, '這份文件目前無法重寄簽署通知'));
   });
 
   it('不在簽署中回 409', async () => {
@@ -1418,7 +1418,7 @@ describe('文件保存', () => {
     it('mock 模式下載 Audit Trail File 回 409，訊息不變', async () => {
       const subject = (await seed('completed', 'mock-1-abc'));
       await expect(moduleWith().downloadFile(subject, 'audit_trail')).rejects.toEqual(
-        refusal(409, 'mock 模式沒有真實簽署任務，無法提供Audit Trail File')
+        refusal(409, '這份文件目前沒有Audit Trail File可提供')
       );
     });
 
@@ -1475,9 +1475,9 @@ describe('文件保存', () => {
 
 describe('signingErrorResponse', () => {
   it('SigningRefusal 回它的狀態碼與訊息', async () => {
-    const res = signingErrorResponse(new SigningRefusal(409, 'mock 模式不寄信'), '重寄通知失敗');
+    const res = signingErrorResponse(new SigningRefusal(409, '這份文件目前無法重寄簽署通知'), '重寄通知失敗');
     expect(res.status).toBe(409);
-    await expect(res.json()).resolves.toEqual({ error: 'mock 模式不寄信' });
+    await expect(res.json()).resolves.toEqual({ error: '這份文件目前無法重寄簽署通知' });
   });
 
   it('其他 Error 回 502 與原訊息', async () => {

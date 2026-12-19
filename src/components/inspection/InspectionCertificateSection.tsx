@@ -35,7 +35,7 @@ import styles from './inspection.module.css';
 // 自己讀 /api/cases/[id]/inspections/[inspectionId]/certificates，不經 case-detail-load。
 // 證明完成、案件進入結算中或結案之後，區塊仍然顯示完成的狀態與下載。
 // 退租點交另有「證明在系統外完成」（MIL-254 畫面段）：入口放在按鈕列下方，記錄之後這個區塊只顯示記錄，不再有產出與送簽。
-// 簽署中而且能寫入時，按鈕列下方有「取得簽署連結」（mock 模式是模擬簽署按鈕），行為與合約頁相同（MIL-267）。
+// 簽署中而且能寫入時，按鈕列下方有「取得簽署連結」，行為與合約頁相同（MIL-267）。
 // 分兩層：InspectionCertificateSection 管網路與狀態，InspectionCertificateSectionBody 只畫畫面，方便測試。
 
 export interface InspectionCertificateSectionProps {
@@ -106,7 +106,7 @@ export default function InspectionCertificateSection(props: InspectionCertificat
   const external = useExternalCompletion(caseId, inspectionId, props.kind === 'move_out', `${current?.id ?? ''}|${current?.state ?? ''}`, props.externalSummary ?? null);
   const awaitingSend = canWrite && current?.state === 'generated';
   const certId = awaitingSend && current ? current.id : null;
-  const signingAid = useCertificateSigningAid(caseId, inspectionId, current, canWrite, reload);
+  const signingAid = useCertificateSigningAid(caseId, inspectionId, current, canWrite);
 
   // 專任管理人員的候選清單：每一列待送簽的證明讀一次
   useEffect(() => {
@@ -178,7 +178,7 @@ export default function InspectionCertificateSection(props: InspectionCertificat
       run('send', async () => {
         if (!current) return { ok: false, message: CERTIFICATE_TEXT.genericError };
         const result = await sendCertificate(caseId, inspectionId, current.id, choice);
-        if (result.ok) return { ok: true, text: result.data.mock ? CERTIFICATE_TEXT.sendDoneMock : CERTIFICATE_TEXT.sendDone };
+        if (result.ok) return { ok: true, text: CERTIFICATE_TEXT.sendDone };
         // 伺服器的檢查不通過：把全部原因放進檢查結果，不另外寫一則錯誤
         if (result.reasons.length > 0 && checkKey) setCheckResult({ key: checkKey, value: { status: 'blocked', reasons: result.reasons } });
         return { ok: false, message: result.reasons.length > 0 ? CERTIFICATE_TEXT.checkBlocked : result.message };
@@ -284,7 +284,7 @@ export function InspectionCertificateSectionBody({ caseId, inspectionId, kind, c
           ))}
         </Flex>
       )}
-      {signingAid && canWrite && certificate?.state === 'signing' && <CertificateSigningAidView state={signingAid} contractType={contractTypeOf(caseKind)} />}
+      {signingAid && canWrite && certificate?.state === 'signing' && <CertificateSigningAidView state={signingAid} />}
       {reasons.map((a) => (
         <Typography.Text key={a.id} type="secondary" className={styles.certificateReason}>
           {a.label}：{a.disabledReason}
