@@ -231,13 +231,28 @@ export_iam_revoke() {
   EXPORT_ROLES_ADDED=""
 }
 
+# 匯出。剛授權完，服務帳戶的權限可能還沒傳到（IAM 的變更要幾秒到幾分鐘；2026-12-19 真站第四次執行在授權後約 8 秒收到 412）。
+# 只對「412 沒有 bucket 權限」重試（這個錯誤在建立匯出作業之前，不會留下半個匯出），間隔 5、10、20、30 秒，總共最多 EXPORT_IAM_WAIT_SECONDS（預設 300）；其他錯誤立刻失敗
+export_with_retry() { # export_with_retry <gs 位置>
+  local uri="$1" log="$BACKUP_DIR/export-attempt.log" waited=0 delay="${EXPORT_RETRY_DELAY:-5}" max="${EXPORT_IAM_WAIT_SECONDS:-300}"
+  while :; do
+    if gcloud sql export sql "$SQL_INSTANCE" "$uri" --database "$DB_NAME" --project "$PROJECT" --quiet > "$log" 2>&1; then cat "$log"; return 0; fi
+    cat "$log" >&2
+    node "$TOOLS/url-tool.mjs" bucket-permission-pending "$log" || return 1
+    if [ "$waited" -ge "$max" ]; then echo "授權等了 ${waited} 秒仍然沒有生效，停下" >&2; return 1; fi
+    echo "授權還沒傳到，$delay 秒後重試（已等 $waited 秒，上限 $max 秒）" >&2
+    sleep "$delay"; waited=$((waited + delay))
+    delay=$((delay * 2)); [ "$delay" -le 30 ] || delay=30
+  done
+}
+
 # Cloud SQL 匯出：存到 EXPORT_BUCKET 的 reset-860/<備份目錄名稱>.sql，再下載到備份目錄。bucket 裡的檔案不刪（備份的第二份）
 cloudsql_export() {
   local object="reset-860/$(basename "$BACKUP_DIR").sql" out="$BACKUP_DIR/$DB_NAME.export.sql"
   echo "暫時授權執行個體的服務帳戶寫入 gs://$EXPORT_BUCKET（結束時撤掉）"
   export_iam_grant || return 1
   echo "gcloud sql export sql → gs://$EXPORT_BUCKET/$object"
-  gcloud sql export sql "$SQL_INSTANCE" "gs://$EXPORT_BUCKET/$object" --database "$DB_NAME" --project "$PROJECT" --quiet || return 1
+  export_with_retry "gs://$EXPORT_BUCKET/$object" || return 1
   gcloud storage cp "gs://$EXPORT_BUCKET/$object" "$out" --project "$PROJECT" || return 1
   export_iam_revoke || return 1
   [ -s "$out" ] || { echo "匯出檔是空的" >&2; return 1; }

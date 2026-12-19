@@ -4,6 +4,7 @@ import {
   assertBackupSuccessful,
   assertExportComplete,
   assertRestrictedWipeReady,
+  isBucketPermissionPending,
   copyRowCounts,
   policyHasBinding,
   assertModeMatchesServer,
@@ -250,4 +251,13 @@ test('restoreHints（受限身分）：清空後失敗只指向整台備份，�
 
 test('restoreHints（受限身分）：清空前失敗與一般身分相同，資料還在', () => {
   assert.equal(restoreHints('verify', { ...hintArgs, restricted: true }), restoreHints('verify', hintArgs));
+});
+
+// --- #860 第四次真站執行：匯出回 412，授權才幾秒、還沒傳到。只對這種錯誤重試
+
+test('isBucketPermissionPending：只有 412「沒有 bucket 權限」算授權還沒生效，其他錯誤不重試', () => {
+  assert.equal(isBucketPermissionPending('ERROR: (gcloud.sql.export.sql) HTTPError 412: The service account does not have the required permissions for the bucket.'), true);
+  assert.equal(isBucketPermissionPending('HTTPError 403: caller does not have permission'), false);
+  assert.equal(isBucketPermissionPending('HTTPError 409: Operation failed because another operation was already in progress'), false);
+  assert.equal(isBucketPermissionPending(''), false);
 });

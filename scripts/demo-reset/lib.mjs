@@ -236,3 +236,11 @@ export function assertRestrictedWipeReady({ fullBackupOk = false, exportVerified
   if (!exportVerified) missing.push('這一輪的匯出還沒有驗證能還原');
   if (missing.length > 0) throw new Error(`受限身分清空前兩項都必須完成，缺：${missing.join('；')}。資料庫沒動`);
 }
+
+/**
+ * 剛授權給 Cloud SQL 的服務帳戶，匯出可能回 412（沒有 bucket 權限）：IAM 的變更要幾秒到幾分鐘才傳到各處。
+ * 這個錯誤發生在建立匯出作業之前（作業清單裡沒有失敗的 EXPORT），重試是安全的。其他錯誤不重試。
+ */
+export function isBucketPermissionPending(text) {
+  return /HTTPError 412/.test(text) && /required permissions for the bucket/.test(text);
+}

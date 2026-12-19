@@ -248,6 +248,11 @@ case "$1 $2 ${3:-}" in
     node "$FAKE_IAM_TOOL" "$op" "$FAKE_IAM" "$member" "$role" ;;
   "sql export sql")
     [ -z "${FAKE_FAIL_EXPORT:-}" ] || { echo "替身：匯出失敗" >&2; exit 1; }
+    # 替身：授權後前 N 次呼叫回 412（模擬 IAM 還沒傳到），第 N+1 次起才通過
+    if [ -n "${FAKE_EXPORT_412_TIMES:-}" ]; then
+      n=$(cat "$FAKE_412_COUNT" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_412_COUNT"
+      [ "$n" -ge "$FAKE_EXPORT_412_TIMES" ] || { echo "ERROR: (gcloud.sql.export.sql) HTTPError 412: The service account does not have the required permissions for the bucket." >&2; exit 1; }
+    fi
     uri="$5"; shift 5; db=""
     while [ $# -gt 0 ]; do case "$1" in --database) db="$2"; shift 2 ;; *) shift ;; esac; done
     node "$FAKE_IAM_TOOL" has "$FAKE_IAM" "serviceAccount:fake-sa@fake.iam.gserviceaccount.com" roles/storage.objectCreator \
@@ -379,7 +384,8 @@ IAMJS
 echo '{"bindings":[{"role":"roles/storage.admin","members":["serviceAccount:rent-poc-runtime@fake.iam.gserviceaccount.com"]}],"etag":"0"}' > "$FAKE_IAM"
 iam_same() { node -e 'const f=(p)=>{const d=JSON.parse(require("fs").readFileSync(p,"utf8"));delete d.etag;return JSON.stringify(d)};process.exit(f(process.argv[1])===f(process.argv[2])?0:1)' "$FAKE_IAM" "$WORK/fake-bucket-iam.orig.json"; }
 cp "$FAKE_IAM" "$WORK/fake-bucket-iam.orig.json"
-export FAKE_GCS FAKE_IAM FAKE_IAM_TOOL
+FAKE_412_COUNT="$WORK/fake-412-count"
+export FAKE_GCS FAKE_IAM FAKE_IAM_TOOL FAKE_412_COUNT
 psql_src -c "CREATE ROLE cloudsqlsuperuser NOLOGIN"
 psql_src -c "GRANT ALL ON SCHEMA public TO cloudsqlsuperuser"   # 真示範站的 public 結構描述有這條權限，匯出檔也有
 psql_src -c "CREATE ROLE rehearsal_admin LOGIN CREATEROLE CREATEDB PASSWORD 'rehearsal-restricted' IN ROLE cloudsqlsuperuser"
@@ -424,6 +430,21 @@ iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
 [ $(( $(pause_count) - P0 )) -eq 5 ] && [ $(( $(resume_count) - R0 )) -eq 5 ] || { echo "失敗：排程沒有暫停後恢復" >&2; exit 1; }
 grep -q '撤掉' "$(latest_backup)/export-iam.txt" || { echo "失敗：export-iam.txt 沒有撤掉的紀錄" >&2; exit 1; }
 unchanged "$PRE_P"
+
+echo "P3b. 授權還沒傳到（前 2 次匯出回 412）：重試後通過；一直 412：在上限內停下，授權撤掉，資料不動"
+rm -f "$FAKE_412_COUNT"
+EXPORT_RETRY_DELAY=1 FAKE_EXPORT_412_TIMES=2 restricted "$TOOLS/reset-demo.sh" >"$WORK/p3b.txt" 2>&1 || { tail -n 20 "$WORK/p3b.txt" >&2; echo "失敗：412 重試後應該通過" >&2; exit 1; }
+[ "$(grep -c '授權還沒傳到' "$WORK/p3b.txt")" -eq 2 ] || { echo "失敗：應該重試 2 次" >&2; exit 1; }
+grep -q '^備份已驗證能還原' "$WORK/p3b.txt" || { echo "失敗：重試後沒有驗證通過" >&2; exit 1; }
+iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
+rm -f "$FAKE_412_COUNT"
+if EXPORT_RETRY_DELAY=1 EXPORT_IAM_WAIT_SECONDS=3 FAKE_EXPORT_412_TIMES=999 restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p3c.txt" 2>&1; then echo "失敗：一直 412 卻通過" >&2; exit 1; fi
+grep -q '仍然沒有生效' "$WORK/p3c.txt" || { echo "失敗：沒有說明授權一直沒生效" >&2; exit 1; }
+! grep -q '== \[wipe\]' "$WORK/p3c.txt" || { echo "失敗：匯出沒成功卻進了 wipe 階段" >&2; exit 1; }
+iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 沒有自動恢復登入" >&2; exit 1; }
+unchanged "$PRE_P"
+rm -f "$FAKE_412_COUNT"
 
 echo "P4. 匯出檔被截斷：驗證不通過，資料與授權恢復原狀"
 if FAKE_CORRUPT_EXPORT=1 restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p4.txt" 2>&1; then echo "失敗：匯出檔被截斷卻通過" >&2; exit 1; fi
