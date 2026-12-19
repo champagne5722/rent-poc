@@ -26,6 +26,7 @@ import {
   type Actor,
   type PracticeActor,
 } from '../helpers/business';
+import { reload, visit } from '../helpers/ui';
 
 // 五種業務的端到端測試（#857，地圖 #845）：租賃、委託管理、包租、轉租、委託租賃，另有租賃的仲介成交。
 // 每一條都從正式入口開始，走到案件生效。資料準備（登入、組織、業別與證書核對、物件核對、申請的接受）走 API；
@@ -96,7 +97,7 @@ test('租賃：屋主從物件建立案件、擬約、送簽，簽完後案件�
   // 簽署服務商回報全員簽完：案件生效
   await advanceContract(page, contractId, 'completed');
   expect(await caseStateOf(page, caseId)).toBe('active');
-  await page.goto(`/cases/${caseId}`);
+  await visit(page, `/cases/${caseId}`);
   await expect(page.getByText('生效中').first()).toBeVisible();
 });
 
@@ -111,7 +112,7 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
   const { requestId } = await acceptedRequest(owner, practice, { kind: 'management', property, employmentId: managerId });
 
   // 申請詳情寫出下一步是擬定契約；擬約的按鈕接到新版的建立入口（#946）之前，走與按鈕相同的 API（#955）
-  await pp.goto(`/requests/${requestId}`);
+  await visit(pp, `/requests/${requestId}`);
   await expect(pp.getByText('下一步是擬定契約')).toBeVisible();
   const { contractId, caseId } = await createDraft(pp, { case_kind: 'management', request_id: requestId });
   expect(await caseStateOf(pp, caseId)).toBe('draft');
@@ -167,9 +168,9 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
   expect(await caseStateOf(pp, caseId)).toBe('active');
   // 屋主也讀得到案件，狀態一致
   expect(await caseStateOf(op, caseId)).toBe('active');
-  await pp.goto(`/cases/${caseId}`);
+  await visit(pp, `/cases/${caseId}`);
   await expect(pp.getByText('生效中').first()).toBeVisible();
-  await op.goto(`/owner/cases/${caseId}`);
+  await visit(op, `/owner/cases/${caseId}`);
   await expect(op.getByText('生效中').first()).toBeVisible();
 });
 
@@ -178,7 +179,7 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
 
 /** 包租案件的狀態與文件：案件頁的「其他簽署文件」。 */
 async function openCase(page: Page, caseId: string): Promise<void> {
-  await page.goto(`/cases/${caseId}`);
+  await visit(page, `/cases/${caseId}`);
   await expect(page.getByText('案件成員').first()).toBeVisible({ timeout: 60_000 });
 }
 
@@ -242,7 +243,7 @@ test('包租：契約書與轉租同意兩項都完成後才生效，並自動�
   // 附件二簽完：案件生效
   await openCase(pp, caseId);
   await signConsent(pp, caseId);
-  await pp.reload();
+  await reload(pp);
   await expect(pp.getByText('生效中').first()).toBeVisible();
 
   // 出租權源已自動登錄：同一個租賃單位的轉租案件建得起來，送簽預覽沒有「沒有轉租同意」的原因
@@ -380,7 +381,7 @@ test('委託租賃：生效後經紀業者才能刊登', async ({ browser }) => 
   const listing = { title: 'E2E 委託租賃刊登', rent: 18000, deposit: 36000, marked_lat: 25.0337, marked_lng: 121.5435 };
 
   // 案件還在草稿：經紀業者沒有刊登權，畫面寫明原因，API 回 409
-  await pp.goto(`/properties/${made.practicePropertyId}`);
+  await visit(pp, `/properties/${made.practicePropertyId}`);
   await expect(pp.getByText('包租案件或委託租賃案件生效後，才能刊登').first()).toBeVisible();
   const before = await call(pp, 'POST', `/api/properties/${made.practicePropertyId}/listing`, { data: listing });
   expect(before.status).toBe(409);
@@ -395,7 +396,7 @@ test('委託租賃：生效後經紀業者才能刊登', async ({ browser }) => 
   expect(await caseStateOf(pp, made.caseId)).toBe('active');
 
   // 生效後：畫面不再寫沒有刊登權，經紀業者建立刊登並指定經紀人發布
-  await pp.goto(`/properties/${made.practicePropertyId}`);
+  await visit(pp, `/properties/${made.practicePropertyId}`);
   await expect(pp.getByText('包租案件或委託租賃案件生效後，才能刊登')).toHaveCount(0);
   const created = await must<{ data: { id: string } }>(pp, '建立刊登', 'POST', `/api/properties/${made.practicePropertyId}/listing`, { data: listing });
   const withoutBroker = await call(pp, 'POST', `/api/listings/${created.data.id}/publish`);
