@@ -225,6 +225,15 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
    - [x] 完成時自動保存兩份文件：2026-11-08 以任務 349 實測，`GET /api/contracts/[id]/files` 兩筆皆 `saved`，下載端點回 200。實測時檔案仍存在 `data/contract-files/`，MIL-58 之後改存 `data/sign-task-files/<簽署任務 id>/`
    - [ ] `audit_trail` 下載得到的確實是稽核文件（格式文件未載明，推測為 PDF）、把檔案刪掉後 `POST /api/contracts/[id]/files` 能補抓回來，尚未實測
 
+## 重寄的錯誤與重試（#1026）
+
+- 重寄對準的是平台記的「當前簽署人」。平台與點點簽的進度不同步時（例如點點簽已推進、webhook 還沒到，或反過來），`email_request` 會回 `stage_not_found`。畫面顯示中文說明，請業者重新整理頁面。
+- email 以小寫比對。點點簽對非會員簽署人回報的 `event_email` 是全小寫，平台存簽署人的原值；重寄重試比對「記下的收件人」與「當前簽署人」時兩邊都轉小寫（`org.outbox.target_email` 存小寫）。送給點點簽的 email 仍是簽署人的原值。
+- outbox 的重寄列記下排入時的收件人（`target_email`，migration 0330）。重試時當前簽署人已不同（原簽署人已簽完），或任務已沒有待簽方（最後一位已簽但「全員完成」的事件還沒到），這一列轉 `skipped`，不補寄：下一位已由點點簽自己通知，補寄會讓對方收到兩封。已有一列在重試、當前簽署人換人時再按重寄，這一列改對準新的簽署人。
+- 點點簽限制寄信頻率（`429` 或 `request_too_frequently`）時，這一列直接轉 `failed`，不排入重試：重試只會再撞限制，還會在業者不知情時多寄一封。業者稍後自己再按。
+- 畫面的錯誤說明在 `src/lib/signing-module/resend-errors.ts`：`request_too_frequently`、`stage_not_found`、`task_not_waiting`、`mail_failed`。其他錯誤原樣顯示。outbox 的 `last_error` 一律存原文。
+- 部署後驗收的重寄遇到 429 時記為「略過（點點簽頻率限制）」，不算失敗；因為上一點，驗收不會留下會一直重試的待寄紀錄。其他失敗（例如 403）仍讓驗收失敗，那一列會依一般規則重試，最多 5 次。
+
 ## 部署後驗收與簽完（#1026）
 
 部署後驗收（`scripts/ci/demo-acceptance.mjs`，`docs/deployment.md` 的「部署後驗收」）有一項「點點簽沙盒：簽署連結與重寄」：確認示範站是 live 模式、簽署中的合約能取得點點簽的簽署連結、重寄簽署通知回 200。種子（#973）在重建示範資料時已向沙盒建立簽署中文件的真任務，所以這一項同時證明送簽到沙盒成功。

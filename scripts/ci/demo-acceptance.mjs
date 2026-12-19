@@ -197,8 +197,8 @@ await check('點點簽沙盒：簽署連結與重寄', async () => {
   for (const key of ['admin', 'haoju', 'lin']) {
     const { page } = sessions[key];
     try {
-      await sandboxSigningFlow({
-        isMock: async () => (await asJson(await apiGet(page, '/api/meta'))).body?.data?.mock !== false,
+      const outcome = await sandboxSigningFlow({
+        meta: async () => asJson(await apiGet(page, '/api/meta')),
         listContracts: async () => {
           const { status, body } = await asJson(await apiGet(page, '/api/contracts'));
           if (status !== 200) throw new Error(`合約列表回應 ${status}`);
@@ -207,7 +207,7 @@ await check('點點簽沙盒：簽署連結與重寄', async () => {
         getSignLink: async (id) => asJson(await apiGet(page, `/api/contracts/${id}/sign-link`)),
         resend: async (id) => asJson(await apiPost(page, `/api/contracts/${id}/resend`)),
       });
-      return;
+      return outcome.skip ? { skip: outcome.skip } : undefined;
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error));
     }

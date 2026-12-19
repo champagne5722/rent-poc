@@ -110,7 +110,7 @@ test('authHeadersFor：同 origin 回 Authorization，其他回空物件', () =>
 const SIGNING = { id: 'C1', status: 'awaiting_tenant' };
 const sandboxLink = 'https://sandbox.dottedsign.com/task?code=abc';
 const okSteps = (over = {}) => ({
-  isMock: async () => false,
+  meta: async () => ({ status: 200, body: { data: { mock: false } } }),
   listContracts: async () => [{ id: 'D0', status: 'draft' }, SIGNING],
   getSignLink: async () => ({ status: 200, body: { data: { sign_link: sandboxLink, email: 'a@example.com' } } }),
   resend: async () => ({ status: 200, body: { data: { resent_to: 'a@example.com' } } }),
@@ -139,7 +139,7 @@ test('sandboxSigningFlow：取得簽署連結後重寄，兩步都成功才通�
 });
 
 test('sandboxSigningFlow：示範站是 mock 模式時失敗，並說明要開點點簽', async () => {
-  await assert.rejects(sandboxSigningFlow(okSteps({ isMock: async () => true })), /mock 模式.*DOTTEDSIGN_ENABLED/);
+  await assert.rejects(sandboxSigningFlow(okSteps({ meta: async () => ({ status: 200, body: { data: { mock: true } } }) })), /mock 模式.*DOTTEDSIGN_ENABLED/);
 });
 
 test('sandboxSigningFlow：沒有簽署中的合約時失敗', async () => {
@@ -169,4 +169,34 @@ test('sandboxSigningFlow：重寄回非 200 時失敗，並寫出狀態碼與原
 
 test('sandboxSigningFlow：重寄的回應沒有 resent_to 時失敗', async () => {
   await assert.rejects(sandboxSigningFlow(okSteps({ resend: async () => ({ status: 200, body: { data: {} } }) })), /resent_to/);
+});
+
+test('sandboxSigningFlow：/api/meta 回非 200 或沒有 mock 欄位時，寫「取不到網站模式」，不誤判成 mock', async () => {
+  await assert.rejects(sandboxSigningFlow(okSteps({ meta: async () => ({ status: 502, body: null }) })), /取不到網站模式.*502/);
+  await assert.rejects(sandboxSigningFlow(okSteps({ meta: async () => ({ status: 200, body: { data: {} } }) })), /取不到網站模式/);
+});
+
+test('sandboxSigningFlow：重寄遇到 429 或 request_too_frequently 記為略過（點點簽頻率限制），不失敗', async () => {
+  for (const sent of [
+    { status: 429, body: { error: 'x' } },
+    { status: 502, body: { error: '點點簽限制寄信頻率，寄信太頻繁，請稍後再按重寄' } },
+    { status: 502, body: { error: '點點簽 API 失敗（429）：{"error_key":"request_too_frequently"}' } },
+  ]) {
+    const out = await sandboxSigningFlow(okSteps({ resend: async () => sent }));
+    assert.equal(out.contractId, 'C1');
+    assert.match(out.skip, /點點簽頻率限制/);
+  }
+});
+
+test('runCheck：回傳 { skip } 時記為略過，算通過，摘要寫略過與原因', async () => {
+  const results = [];
+  await runCheck(results, '沙盒', async () => ({ skip: '點點簽頻率限制' }));
+  await runCheck(results, '下一項', async () => {}, { requires: ['沙盒'] });
+  assert.equal(results[0].ok, true);
+  assert.equal(results[0].skipNote, '點點簽頻率限制');
+  assert.equal(results[1].ok, true);
+  assert.deepEqual(failedItems(results), []);
+  const md = renderSummary(results, 'o');
+  assert.match(md, /沙盒 \| 略過 \|.*點點簽頻率限制/);
+  assert.match(md, /全部通過/);
 });

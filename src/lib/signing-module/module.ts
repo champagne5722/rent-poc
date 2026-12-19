@@ -24,9 +24,11 @@ import {
   listDueOutbox,
   SIGN_TASK_ACTIONS,
   recoverStaleOutbox,
+  retargetOutbox,
   type OutboxRow,
   type OutboxStatus,
 } from './outbox';
+import { explainResendError, isRateLimited } from './resend-errors';
 import { assertClock, dbNow } from '../pg/clock';
 import { advanceProgress, normalizeEmail, type ProgressOutcome } from './progress';
 import type {
@@ -194,6 +196,8 @@ export type DispatchResult =
 
 // 物件 key：org/<org_id>/sign-tasks/<簽署任務 id>/<檔名>。org_id 在最前面，不同組織的檔案不會撞名。
 const FILES_AREA = 'sign-tasks';
+// 重寄的重試發現當前簽署人已不是按重寄時的那位（#1026）
+const RESEND_SIGNER_CHANGED = '待簽方已輪到其他簽署人，不重寄給原收件人';
 const FILE_SUFFIX: Record<ContractFileKind, string> = { signed_pdf: 'signed', audit_trail: 'audit-trail' };
 
 export function createSigningModule({
@@ -458,8 +462,11 @@ export function createSigningModule({
       else {
         // 重寄對準派送當下的當前簽署人。重試時輪到下一位，通知就寄給下一位
         const signer = currentSignerOf(task);
-        if (!signer) {
-          const reason = '簽署任務沒有待簽方';
+        // 重試前當前簽署人已換人（原簽署人已簽完）時不補寄：下一位已由點點簽自己通知，補寄會讓對方收到兩封。
+        // 舊的列沒有記收件人，照當前簽署人處理。email 不分大小寫
+        const changed = signer && row.targetEmail && signer.email.toLowerCase() !== row.targetEmail;
+        if (!signer || changed) {
+          const reason = signer ? RESEND_SIGNER_CHANGED : '簽署任務沒有待簽方';
           await db.inOrg(ctx, (tx) => completeOutbox(tx, row.id, { status: 'skipped', note: reason }));
           return { kind: 'skipped', reason };
         }
@@ -467,7 +474,9 @@ export function createSigningModule({
       }
     } catch (e) {
       const error = errorMessage(e);
-      const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error));
+      // 服務商限制寄信頻率時不自動重試：重試只會再撞限制，還會在使用者不知情時多寄一封
+      const retry = !(row.action === 'resend_sign_task' && isRateLimited(error));
+      const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error, undefined, retry));
       return { kind: 'failed', error, status };
     }
 
@@ -540,8 +549,10 @@ export function createSigningModule({
 
   // 派送失敗回給使用者的訊息：寫明已排入重試，或重試用完需人工處理
   function dispatchFailure(subscriber: SigningSubscriber, action: string, result: Extract<DispatchResult, { kind: 'failed' }>) {
-    const tail = result.status === 'dead' ? '。重試次數已用完，需要人工處理' : '。已排入重試';
-    return new SigningRefusal(502, `${action}${subscriber.label}失敗：${result.error}${tail}`);
+    const tail = result.status === 'dead' ? '。重試次數已用完，需要人工處理' : result.status === 'failed' ? '' : '。已排入重試';
+    // 重寄的錯誤轉成中文說明，不給業者看原始 JSON
+    const error = action === '重寄' ? explainResendError(result.error) : result.error;
+    return new SigningRefusal(502, `${action}${subscriber.label}失敗：${error}${tail}`);
   }
 
   return {
@@ -660,14 +671,18 @@ export function createSigningModule({
         refuseIfUnsupported(capabilityOf(await findSignTask(tx, subject)).unsupported.resend, 409);
         const { signer } = await requireCurrentSigner(tx, subject, subscriber);
         await recoverStaleOutbox(tx, subject);
-        const entry = await enqueueOutbox(tx, { action: 'resend_sign_task', subject });
+        const entry = await enqueueOutbox(tx, { action: 'resend_sign_task', subject, targetEmail: signer.email.toLowerCase() });
+        // 已有一列在重試、收件人已不是現在的簽署人：改對準現在的簽署人，否則派送時會被當成換人而略過
+        if (!entry.created && entry.row.targetEmail !== signer.email.toLowerCase()) {
+          await retargetOutbox(tx, entry.row.id, signer.email.toLowerCase());
+        }
         return { signer, subscriber, entry };
       });
       // 已有一列在重試中（pending）時，這次請求直接派送它，不另排一列
       const result = await dispatchOutbox(ctx, entry.row.id);
       if (result.kind === 'not_claimed') throw new SigningRefusal(409, '重寄處理中，請稍後再試');
       if (result.kind === 'failed') throw dispatchFailure(subscriber, '重寄', result);
-      if (result.kind === 'skipped') throw new SigningRefusal(409, `${subscriber.label}不在簽署中，沒有待簽方`);
+      if (result.kind === 'skipped') throw new SigningRefusal(409, result.reason === RESEND_SIGNER_CHANGED ? `${RESEND_SIGNER_CHANGED}，請重新整理頁面` : `${subscriber.label}不在簽署中，沒有待簽方`);
       return { signer };
     },
 
