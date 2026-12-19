@@ -53,6 +53,8 @@ function matchRule<Row>(row: Row, rule: ListRule, fields: readonly FilterFieldDe
     if (wanted.length === 0) return true;
     hit = field.valuesOf(row).some((v) => wanted.includes(v));
     negative = rule.operator === 'is_none_of';
+    // 只有「是」的欄位：畫面的「反轉條件」不能把它變成「不是」，否則沒有這項資料的列會混進結果
+    if (field.isOnly) return hit;
   }
   return (negative !== Boolean(rule.negated)) ? !hit : hit;
 }

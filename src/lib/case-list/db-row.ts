@@ -1,6 +1,6 @@
 import { BUSINESS_DEFINITIONS, caseModel, deriveSigningProgress, type CaseFacts, type CaseKind, type CaseState, type DocumentFacts, type DocumentSubjectFacts } from '../case-model';
 import type { BusinessType, CaseMemberRelation } from '../cases';
-import { CASE_STATUS_CLASS, type CaseListFact, type CaseListRow } from './row';
+import { CASE_STATUS_CLASS, type CaseListFact, type CaseListRow, type DocumentSignState } from './row';
 
 // 新版案件列表的一列，由資料庫的案件組成（#911）。純函式：資料庫讀出的事實進去，列出來。
 // 步驟、前提、文件項目與進度仍由 case-model 推導，這裡只把資料庫的事實換成 `CaseFacts`，不自己判斷。
@@ -92,6 +92,12 @@ export function factsOfDbCase(input: DbCaseInput): CaseFacts {
   };
 }
 
+/** 每份有簽署標的的文件的簽署狀態。別組織主辦的案件讀不到文件資料，不放任何狀態。 */
+function documentStatesOf(input: DbCaseInput, facts: CaseFacts): DocumentSignState[] {
+  if (!input.isHost) return [];
+  return facts.documents.flatMap((d) => (d.subject ? [d.subject.state] : []));
+}
+
 export function caseListRowOf(input: DbCaseInput, now: Date): CaseListRow {
   const facts = factsOfDbCase(input);
   const items = caseModel.deriveDocumentItems(facts, now);
@@ -115,7 +121,9 @@ export function caseListRowOf(input: DbCaseInput, now: Date): CaseListRow {
     blockedBy: caseModel.deriveBlockers(facts).map((b) => caseNameOf(b.caseKind)),
     progress: deriveSigningProgress(items),
     host: input.hostName,
+    termStart: input.termStart,
     termEnd: input.termEnd,
+    documentStates: documentStatesOf(input, facts),
     keywords: [def.caseName, ...counterparts.map((f) => f.value)].join(' '),
     facts: factList,
     documents: items.filter((i) => i.status !== 'not_applicable' && i.step !== 'ongoing').map((i) => ({ title: i.title, status: i.status, required: i.required })),
