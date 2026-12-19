@@ -10,7 +10,7 @@ import { propertyOfUnit } from './views';
 // 資產總覽的示範資料（#889）：資產列表的列加上「點一列開到哪裡」。只有純函式，不連資料庫。
 // 不動產開到新版資產詳情（#888）。動產沒有自己的詳情頁，所以開到它放的那件物件的詳情；沒有位置，或那件物件這個帳號看不到時，沒有連結。
 
-const detailHref = (property: string, email: AccountEmail) => `/properties/${encodeURIComponent(property)}?ui=next&account=${encodeURIComponent(email)}`;
+const detailHref = (property: string, email: AccountEmail) => `/properties/${encodeURIComponent(property)}?account=${encodeURIComponent(email)}`;
 
 export function demoAssetOverview(email: AccountEmail, today: SpecDate): AssetOverview {
   const hrefOf = (row: AssetListRow): string | null => {

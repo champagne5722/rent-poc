@@ -101,7 +101,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 - 立約日（`fields.contractDate`）印在第二十二條、契約書的簽署欄、附件二與附件三。附件二的立約日就是它，不是簽署完成日。
 - 日期文字分線上與紙本（`signingMethod`）。紙本的包租契約書把附件二接在最後面一起列印、一起簽，附件二跟著契約書的結果走（`src/lib/case-documents/paper.ts`）。
 - 已綁 v3 的包租合約不受影響，條文、PDF 與檢核都照 v3。
-- 附件一與附件三的填寫畫面在 `/contracts/[id]/attachments/[annex]?ui=next`（`annex` 是 `condition` 或 `repair`，元件 `src/components/contract-annex/`，資料與編輯函式 `src/lib/contract-annex/`）。草稿可以填，送簽之後畫面沒有輸入與儲存。網址的 id 是 ULID 時讀資料庫（`src/lib/contract-annex/load.ts`，範本 v4 以上的包租合約才有，其他是找不到），儲存經 `PUT /api/contracts/[id]` 寫回 `fields.conditionAnnex` 與 `fields.repairAnnex`，伺服器端檢查格式與長度；id 是案件代號時讀示範資料，儲存只更新畫面。簽章日期的句子依合約的 `signing_method`（電子或紙本）。文件頁（`/contracts/[id]?ui=next`）的「附件」區段連到這兩頁。包租契約書正式簽約前仍擋在兩點：範本 `legalReviewed` 是 `false`，以及平台不蒐集立契約書人的身分證統一編號。
+- 附件一與附件三的填寫畫面在 `/contracts/[id]/attachments/[annex]`（`annex` 是 `condition` 或 `repair`，元件 `src/components/contract-annex/`，資料與編輯函式 `src/lib/contract-annex/`）。草稿可以填，送簽之後畫面沒有輸入與儲存。網址的 id 是 ULID 時讀資料庫（`src/lib/contract-annex/load.ts`，範本 v4 以上的包租合約才有，其他是找不到），儲存經 `PUT /api/contracts/[id]` 寫回 `fields.conditionAnnex` 與 `fields.repairAnnex`，伺服器端檢查格式與長度；id 是案件代號時讀示範資料，儲存只更新畫面。簽章日期的句子依合約的 `signing_method`（電子或紙本）。文件頁（`/contracts/[id]`）的「附件」區段連到這兩頁。包租契約書正式簽約前仍擋在兩點：範本 `legalReviewed` 是 `false`，以及平台不蒐集立契約書人的身分證統一編號。
 
 ## 已知缺口（留給 MIL-76、MIL-77）
 

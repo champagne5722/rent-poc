@@ -5,7 +5,7 @@ import ContractAnnexNext, { type ContractAnnexNextProps } from '@/components/con
 import { Unauthenticated } from '@/lib/request-context';
 import ContractAnnexPage from './page';
 
-// 包租契約書附件的頁面（#862）：只有新版（ui=next），要登入，附件只有 condition 與 repair 兩種。
+// 包租契約書附件的頁面（#862）：只有新版（不帶 ui=next，#955），要登入，附件只有 condition 與 repair 兩種。
 
 const state = vi.hoisted(() => ({ error: null as Error | null, load: { kind: 'not_found' } as { kind: string; view?: unknown } }));
 vi.mock('@/lib/contract-annex/load', () => ({ loadContractAnnex: async () => {
@@ -29,7 +29,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined }),
 }));
 
-const open = async (id: string, annex: string, searchParams: { ui?: string; account?: string } = { ui: 'next' }) =>
+const open = async (id: string, annex: string, searchParams: { account?: string } = {}) =>
   (await ContractAnnexPage({ params: Promise.resolve({ id, annex }), searchParams: Promise.resolve(searchParams) })) as ReactElement<ContractAnnexNextProps>;
 
 beforeEach(() => {
@@ -38,8 +38,8 @@ beforeEach(() => {
 });
 
 describe('合約附件頁', () => {
-  it('ui=next 的附件一與附件三：帶出這份附件與看得到它的帳號', async () => {
-    const el = await open('P-03', 'condition', { ui: 'next', account: 'b.pm@example.com' });
+  it('附件一與附件三：帶出這份附件與看得到它的帳號', async () => {
+    const el = await open('P-03', 'condition', { account: 'b.pm@example.com' });
     expect(el.type).toBe(ContractAnnexNext);
     expect(el.props.account).toBe('b.pm@example.com');
     expect(el.props.view.number).toBe('附件一');
@@ -53,18 +53,17 @@ describe('合約附件頁', () => {
     expect(el.props.account).toBe(el.props.accounts![0].email);
   });
 
-  it('沒有 ui=next、附件種類不認得、案件沒有附件、帳號看不到，都是找不到', async () => {
-    await expect(open('P-03', 'condition', {})).rejects.toThrow('not-found');
+  it('附件種類不認得、案件沒有附件、帳號看不到，都是找不到', async () => {
     await expect(open('P-03', 'annex-two')).rejects.toThrow('not-found');
     await expect(open('L-05b', 'condition')).rejects.toThrow('not-found');
     await expect(open('P-01', 'repair')).rejects.toThrow('not-found');
-    await expect(open('P-03', 'condition', { ui: 'next', account: 'a.admin@example.com' })).rejects.toThrow('not-found');
-    await expect(open('P-03', 'condition', { ui: 'next', account: 'nobody@example.com' })).rejects.toThrow('not-found');
+    await expect(open('P-03', 'condition', { account: 'a.admin@example.com' })).rejects.toThrow('not-found');
+    await expect(open('P-03', 'condition', { account: 'nobody@example.com' })).rejects.toThrow('not-found');
   });
 
   it('沒登入時導到登入頁，登入後回到這一頁', async () => {
     state.error = new Unauthenticated();
-    await expect(open('P-03', 'repair')).rejects.toThrow('redirect:/login?next=%2Fcontracts%2FP-03%2Fattachments%2Frepair%3Fui%3Dnext');
+    await expect(open('P-03', 'repair')).rejects.toThrow('redirect:/login?next=%2Fcontracts%2FP-03%2Fattachments%2Frepair');
   });
 
   it('合約的 ID（資料庫）：載入得到就用資料庫的資料，沒有示範標示；找不到是找不到', async () => {
@@ -79,10 +78,19 @@ describe('合約附件頁', () => {
     await expect((missing.type as (p: unknown) => Promise<unknown>)(missing.props)).rejects.toThrow('not-found');
   });
 
+  it('示範環境以外，案件代號的附件是找不到（#955）', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      await expect(open('P-03', 'condition', { account: 'b.pm@example.com' })).rejects.toThrow('not-found');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('合約的 ID 沒登入時導到登入頁', async () => {
     const id = '01MA4FXRTRGWEK94AB89JETDXF';
     state.error = new Unauthenticated();
     const wrapper = (await open(id, 'condition')) as unknown as ReactElement<{ id: string; annex: string }>;
-    await expect((wrapper.type as (p: unknown) => Promise<unknown>)(wrapper.props)).rejects.toThrow(`redirect:/login?next=${encodeURIComponent(`/contracts/${id}/attachments/condition?ui=next`)}`);
+    await expect((wrapper.type as (p: unknown) => Promise<unknown>)(wrapper.props)).rejects.toThrow(`redirect:/login?next=${encodeURIComponent(`/contracts/${id}/attachments/condition`)}`);
   });
 });

@@ -49,10 +49,6 @@ describe('四個頁面的 loading.tsx 用新版骨架', () => {
     expect(source).not.toContain('DetailPageSkeleton');
   });
 
-  it('建立合約的兩頁也用 WorkspaceSkeleton', () => {
-    for (const path of ['src/app/contracts/[id]/edit/loading.tsx', 'src/app/contracts/new/loading.tsx']) expect(read(path)).toContain('<WorkspaceSkeleton');
-  });
-
   it('物件列表用列表骨架，不用舊版的 ListPageSkeleton', () => {
     const source = read('src/app/properties/(list)/loading.tsx');
     expect(source).toContain('PropertyListSkeleton');

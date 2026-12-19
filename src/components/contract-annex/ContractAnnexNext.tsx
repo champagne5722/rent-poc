@@ -15,7 +15,7 @@ import { NAV_LABEL } from '@/lib/nav/labels';
 import ConditionAnnexForm from './ConditionAnnexForm';
 import RepairAnnexForm from './RepairAnnexForm';
 
-// 包租契約書附件一與附件三的畫面（#862，ADR-0112 決議 5）。掛在 /contracts/[id]/attachments/[annex]?ui=next。
+// 包租契約書附件一與附件三的畫面（#862，ADR-0112 決議 5）。掛在 /contracts/[id]/attachments/[annex]。
 // 版型是工作區加屬性欄（WorkspaceFrame）：標題是附件名，內容是照官方範本排的表單。
 // 草稿可以填，缺漏用和送簽前檢核同一個函式列出；送簽之後內容固定，畫面沒有任何輸入與儲存（data-model 2.2）。
 // 條文與欄位都來自 lib/master-lease-annex，這裡只排版。附件二由契約帶出，不在這裡填。
@@ -53,7 +53,7 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
   const [condition, setCondition] = useState(view.conditionAnnex);
   const [repair, setRepair] = useState(view.repairAnnex);
   const [saved, setSaved] = useState({ condition: view.conditionAnnex, repair: view.repairAnnex });
-  const query = (email: string) => (demo ? `ui=next&account=${encodeURIComponent(email)}` : 'ui=next');
+  const query = (email: string) => (demo ? `?account=${encodeURIComponent(email)}` : '');
   const base = `/contracts/${encodeURIComponent(view.id)}`;
   const isCondition = view.kind === 'condition';
   const current = isCondition ? condition : repair;
@@ -83,8 +83,8 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
   const others = [
-    { href: `${base}/attachments/condition?${query(account)}`, label: '附件一　租賃標的現況確認書', kind: 'condition' },
-    { href: `${base}/attachments/repair?${query(account)}`, label: '附件三　出租人負擔修繕費用之項目及範圍確認書', kind: 'repair' },
+    { href: `${base}/attachments/condition${query(account)}`, label: '附件一　租賃標的現況確認書', kind: 'condition' },
+    { href: `${base}/attachments/repair${query(account)}`, label: '附件三　出租人負擔修繕費用之項目及範圍確認書', kind: 'repair' },
   ] as const;
 
   return (
@@ -92,9 +92,9 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
       wide={!isCondition}
       title={`${view.number}　${view.title}`}
       trail={[
-        { label: NAV_LABEL.cases, href: `/cases?${query(account)}` },
-        { label: view.caseTitle, href: `/cases/${encodeURIComponent(view.caseId)}?${query(account)}` },
-        { label: view.documentName, href: `${base}?${query(account)}` },
+        { label: NAV_LABEL.cases, href: `/cases${query(account)}` },
+        { label: view.caseTitle, href: `/cases/${encodeURIComponent(view.caseId)}${query(account)}` },
+        { label: view.documentName, href: `${base}${query(account)}` },
       ]}
       tag={
         <>
@@ -114,7 +114,7 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
           )}
           {demo && accounts.length > 0 && (
           <div className="min-w-0" aria-busy={switching}>
-            <Select value={account} onValueChange={(email) => startSwitch(() => router.push(`${base}/attachments/${view.kind}?${query(email)}`))}>
+            <Select value={account} onValueChange={(email) => startSwitch(() => router.push(`${base}/attachments/${view.kind}${query(email)}`))}>
               <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
                 <SelectValue />
               </SelectTrigger>
@@ -170,7 +170,7 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
         <h2 className="flex min-h-9 items-center text-sm font-medium">同一份契約的文件</h2>
         <ul className="border-t">
           <li className={ROW}>
-            <Link className="underline underline-offset-2" href={`${base}?${query(account)}`}>
+            <Link className="underline underline-offset-2" href={`${base}${query(account)}`}>
               {view.documentName}
             </Link>
           </li>

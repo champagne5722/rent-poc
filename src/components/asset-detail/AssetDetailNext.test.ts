@@ -20,7 +20,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 describe('新版資產詳情', () => {
   it('麵包屑是選單名稱，標題是地址；標明示範資料與健康度', () => {
     const html = render('lin@example.com', 'RE-01');
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/properties\\?ui=next&amp;account=lin%40example\\.com"[^>]*>${NAV_LABEL.properties}</a>`));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/properties\\?account=lin%40example\\.com"[^>]*>${NAV_LABEL.properties}</a>`));
     expect(html).toContain('>臺北市大安區和平東路二段（示範）18 號 5 樓</h1>');
     expect(text(html)).toContain('|示範資料|');
   });
@@ -66,7 +66,7 @@ describe('新版資產詳情', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
     const detail = demoAssetDetail('chen.ming@example.com', 'RE-05', TODAY)!;
     for (const e of detail.timeline.flatMap((g) => g.entries)) {
-      expect(html, e.id).toMatch(new RegExp(`<a[^>]*href="/cases/${e.id}\\?ui=next&amp;account=chen\\.ming%40example\\.com"`));
+      expect(html, e.id).toMatch(new RegExp(`<a[^>]*href="/cases/${e.id}\\?account=chen\\.ming%40example\\.com"`));
       expect(t).toContain(`|${e.caseName}|`);
       expect(t).toContain(e.stateLabel);
     }
@@ -121,7 +121,7 @@ describe('新版資產詳情（資料庫版）', () => {
   );
   const live = (tab: AssetDetailTab = 'units') => renderToStaticMarkup(createElement(AssetDetailNext, { detail, tab }));
 
-  it('不標示範資料、沒有示範帳號的切換，連結不帶 ui=next 與 account', () => {
+  it('不標示範資料、沒有示範帳號的切換，連結不帶 account', () => {
     const html = live('cases');
     expect(text(html)).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
