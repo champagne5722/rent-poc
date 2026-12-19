@@ -70,6 +70,8 @@ export function caseListConfig(rows: readonly CaseListRow[], account: string, de
         options: DOCUMENT_SIGN_STATE_ORDER.map((s) => ({ value: s, label: DOCUMENT_SIGN_STATE_LABEL[s] })),
         valuesOf: (row) => [...new Set(row.documentStates)],
       },
+      // 租期與輸入的區間有重疊就列出（#954）。沒有起日的案件不列入；有起日沒迄日（不定期）視為持續到無限遠
+      { id: 'term', label: '租期', kind: 'date-range', periodOf: (row) => ({ start: row.termStart, end: row.termEnd }) },
       { id: 'keyword', label: '關鍵字', kind: 'text', textOf: (row) => `${row.title} ${row.keywords}` },
     ],
     orders: [

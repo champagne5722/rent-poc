@@ -3,6 +3,8 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ListFilter, Maximize2, MoreHorizontal, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { DateRangeEditor } from './DateRangeEditor';
+import { dateRangeText } from '@/lib/list-workspace/date-range';
 import { Filters, createFilterQuery, flattenFilterRules, type FilterField, type FilterQuery } from '@/components/reui/filters/filters';
 import ReuiRoot from '@/components/reui/ReuiRoot';
 import { Button } from '@/components/reui/ui/button';
@@ -38,7 +40,7 @@ export interface ListWorkspaceProps<Row> {
 }
 
 const FILTER_LABELS = {
-  addFilter: '篩選', searchFields: '搜尋欄位…', searchOperators: '搜尋條件…', searchOptions: '搜尋…', clearAll: '清除全部', clear: '清除', apply: '套用',
+  addFilter: '篩選', searchFields: '搜尋欄位…', searchOperators: '搜尋條件…', searchOptions: '搜尋…', clearAll: '清除全部', clear: '清除', apply: '套用', discard: '取消',
   back: '上一步', empty: '沒有結果', remove: '移除', duplicate: '複製', negate: '反轉條件', filtersLabel: '篩選', valuePlaceholder: '輸入文字…', selectPlaceholder: '選擇…',
   noValue: '未選', selectCondition: '選擇條件', incomplete: '條件未完成', fieldsLabel: '欄位', itemCount: (n: number) => `${n} 項`, resultsAnnouncement: (n: number) => `${n} 個結果`,
   where: '條件', and: '且', or: '或',
@@ -54,6 +56,8 @@ const SELECT_OPERATORS = [
 ];
 // 只有「是」：運算子選單不提供「不是」，標籤選單也不顯示「反轉條件」（filters-chip.tsx 的 canNegate）。buildListView 對 isOnly 欄位仍忽略反轉，擋住舊的或手寫的條件
 const IS_ONLY_OPERATORS = [{ value: 'is_any_of', label: '是', arity: 'many' as const }];
+// 日期區間：只有「重疊」一個運算子，值是 [起日, 迄日]（#954）
+const DATE_RANGE_OPERATORS = [{ value: 'overlaps', label: '重疊', arity: 'range' as const }];
 const TEXT_OPERATORS = [
   { value: 'contains', label: '包含', inverse: 'not_contains' },
   { value: 'not_contains', label: '不包含', inverse: 'contains' },
@@ -121,7 +125,12 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
   const fullPageHref = selectedRow !== null && config.open.href ? config.open.href(selectedRow) : null;
 
   const fields: FilterField[] = config.filters.map((f) =>
-    f.kind === 'select'
+    f.kind === 'date-range'
+      ? {
+          id: f.id, label: f.label, icon: f.icon, type: 'range', operators: DATE_RANGE_OPERATORS, defaultOperator: 'overlaps',
+          editor: DateRangeEditor, valueText: ({ value }) => dateRangeText(value),
+        }
+      : f.kind === 'select'
       ? {
           id: f.id, label: f.label, icon: f.icon, type: 'select', operators: f.isOnly ? IS_ONLY_OPERATORS : SELECT_OPERATORS, defaultOperator: 'is_any_of',
           options: f.options.map((o) => ({ value: o.value, label: o.label, icon: o.icon })),

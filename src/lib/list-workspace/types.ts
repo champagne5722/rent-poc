@@ -75,7 +75,17 @@ export interface TextFilterField<Row> extends FilterFieldBase {
   textOf: (row: Row) => string;
 }
 
-export type FilterFieldDef<Row> = SelectFilterField<Row> | TextFilterField<Row>;
+/**
+ * 日期區間：條件值是 [起日, 迄日]，都是台北日期字串（YYYY-MM-DD），不轉時區。
+ * 一列有自己的一段期間；期間與條件的區間有重疊（含邊界日）就留下。
+ */
+export interface DateRangeFilterField<Row> extends FilterFieldBase {
+  kind: 'date-range';
+  /** 一列的期間。start 是空的列沒有期間，不列入；end 是空的視為持續到無限遠。 */
+  periodOf: (row: Row) => { start: string | null; end: string | null };
+}
+
+export type FilterFieldDef<Row> = SelectFilterField<Row> | TextFilterField<Row> | DateRangeFilterField<Row>;
 
 export interface ColumnDef<Row> {
   id: string;
