@@ -7,6 +7,7 @@ import { mockSignActions, type MockAdvanceAction } from '@/lib/contract-detail';
 import type { InspectionCertificateView } from '@/lib/inspection-certificates/types';
 import type { ContractType } from '@/lib/labels';
 import { CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
+import { copySignLink, type SignLinkOutcome } from '@/lib/sign-link/copy-sign-link';
 import { getCertificateSignLink, getCertificateSigning, simulateCertificateSigning, type CertificateSigningInfo } from './certificate-api';
 
 // 點交證明送簽之後的簽署輔助（MIL-267），與合約頁的同名功能一致：
@@ -18,8 +19,8 @@ export type SigningInfoLoad = { status: 'loading' } | { status: 'unavailable' } 
 
 export interface CertificateSigningAidState {
   info: SigningInfoLoad;
-  /** 已取得的簽署連結。當前簽署人改變後作廢。 */
-  link: string | null;
+  /** 最近一次取得簽署連結的結果（不含網址）。當前簽署人改變後作廢。 */
+  outcome: SignLinkOutcome | null;
   linkLoading: boolean;
   simulating: boolean;
   onFetchLink: () => void;
@@ -41,7 +42,7 @@ export function useCertificateSigningAid(
   const certId = canWrite && certificate?.state === 'signing' ? certificate.id : null;
   const [loaded, setLoaded] = useState<{ certId: string; load: SigningInfoLoad } | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [linkState, setLinkState] = useState<{ key: string; link: string } | null>(null);
+  const [linkState, setLinkState] = useState<{ key: string; outcome: SignLinkOutcome } | null>(null);
   const [linkLoading, setLinkLoading] = useState(false);
   const [simulating, setSimulating] = useState(false);
 
@@ -60,19 +61,18 @@ export function useCertificateSigningAid(
   const info: SigningInfoLoad = loaded?.certId === certId && loaded.load ? loaded.load : { status: 'loading' };
   // 連結屬於當時的簽署人。簽署人改變（有人簽完）後，舊連結不再顯示
   const signerKey = certId && info.status === 'ready' ? `${certId}|${info.info.currentSigner?.role ?? ''}|${info.info.pendingCount}` : null;
-  const link = linkState && linkState.key === signerKey ? linkState.link : null;
+  const outcome = linkState && linkState.key === signerKey ? linkState.outcome : null;
 
   const onFetchLink = useCallback(async () => {
     if (!certId || !signerKey) return;
     setLinkLoading(true);
-    const result = await getCertificateSignLink(caseId, inspectionId, certId);
+    const result = await copySignLink(async () => {
+      const r = await getCertificateSignLink(caseId, inspectionId, certId);
+      return r.ok ? { ok: true, data: { name: r.data.name, signLink: r.data.signLink } } : { ok: false, message: r.message };
+    });
     setLinkLoading(false);
-    if (!result.ok) {
-      message.error(result.message || CERTIFICATE_TEXT.signLinkError);
-      return;
-    }
-    setLinkState({ key: signerKey, link: result.data.signLink });
-  }, [caseId, inspectionId, certId, signerKey, message]);
+    setLinkState({ key: signerKey, outcome: result });
+  }, [caseId, inspectionId, certId, signerKey]);
 
   const onSimulate = useCallback(
     async (action: MockAdvanceAction) => {
@@ -92,7 +92,7 @@ export function useCertificateSigningAid(
   );
 
   if (!certId) return null;
-  return { info, link, linkLoading, simulating, onFetchLink: () => void onFetchLink(), onSimulate: (action) => void onSimulate(action) };
+  return { info, outcome, linkLoading, simulating, onFetchLink: () => void onFetchLink(), onSimulate: (action) => void onSimulate(action) };
 }
 
 export interface CertificateSigningAidViewProps {
@@ -109,7 +109,7 @@ export function CertificateSigningAidView({ state, contractType }: CertificateSi
   const { mode, currentSigner, pendingCount } = info.info;
   if (!currentSigner) return null;
 
-  if (mode === 'live') return <SignLinkControl link={state.link} loading={state.linkLoading} onFetch={state.onFetchLink} />;
+  if (mode === 'live') return <SignLinkControl signerName={currentSigner.name} outcome={state.outcome} loading={state.linkLoading} onFetch={state.onFetchLink} />;
 
   const actions = mockSignActions({ role: currentSigner.role, pendingCount, contractType, subject: '點交證明' });
   return (

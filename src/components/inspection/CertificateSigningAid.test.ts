@@ -14,11 +14,11 @@ import { InspectionCertificateSectionBody, type InspectionCertificateSectionBody
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面文字。網路與狀態在 hook，這裡測它交給畫面的狀態。
 
 const noop = () => undefined;
-const LINK = 'https://sign.example.com/abc';
+const BUTTON = '取得王大同的簽署連結';
 
 const aid = (extra: Partial<CertificateSigningAidState> = {}): CertificateSigningAidState => ({
   info: { status: 'ready', info: { mode: 'live', currentSigner: { role: 'party_b', name: '王大同' }, pendingCount: 3 } },
-  link: null,
+  outcome: null,
   linkLoading: false,
   simulating: false,
   onFetchLink: noop,
@@ -37,17 +37,35 @@ const controls = (html: string): string[] =>
 const empty = (html: string) => html.replace(/^<div[^>]*ant-app[^>]*>/, '').replace(/<\/div>$/, '') === '';
 
 describe('正式與 sandbox 模式：取得簽署連結', () => {
-  it('有「取得簽署連結」，沒有模擬按鈕，也沒有重寄通知', () => {
+  it('按鈕寫出簽署人姓名，沒有模擬按鈕，也沒有重寄通知', () => {
     const html = render(aid());
-    expect(controls(html)).toEqual(['取得簽署連結']);
+    expect(controls(html)).toEqual([BUTTON]);
     expect(html).not.toContain('模擬');
   });
 
-  it('取得連結之後顯示連結，可複製', () => {
-    const html = render(aid({ link: LINK }));
-    expect(html).toContain(`href="${LINK}"`);
-    expect(html).toContain('target="_blank"');
-    expect(html).toContain('ant-typography-copy');
+  it('複製成功：回饋寫明是哪一位，role=status，畫面沒有網址與連結', () => {
+    const html = render(aid({ outcome: { kind: 'copied', name: '王大同', message: '已複製王大同的簽署連結' } }));
+    expect(html).toContain('已複製王大同的簽署連結');
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('href=');
+    expect(html).not.toContain('<input');
+  });
+
+  it('瀏覽器擋下複製：role=alert，寫明無法複製與原因，有「再試一次」，沒有重寄時不指向重寄，沒有網址', () => {
+    const html = render(aid({ outcome: { kind: 'copy_blocked', name: '王大同', message: '無法複製簽署連結：瀏覽器不允許寫入剪貼簿。' } }));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('無法複製簽署連結');
+    expect(html).toContain('瀏覽器不允許寫入剪貼簿');
+    expect(controls(html)).toEqual([BUTTON, '再試一次']);
+    expect(html).not.toContain('重寄簽署通知');
+    expect(html).not.toContain('href=');
+    expect(html).not.toContain('<input');
+  });
+
+  it('取得失敗：role=alert，寫明原因與稍後再按', () => {
+    const html = render(aid({ outcome: { kind: 'fetch_failed', message: '取得簽署連結失敗：沒有待簽方。請稍後再按一次。' } }));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('沒有待簽方');
   });
 
   it('載入中時按鈕顯示載入狀態', () => {
@@ -60,7 +78,7 @@ describe('mock 模式：模擬簽署', () => {
     const html = render(mockAid(3));
     expect(controls(html)).toEqual(['模擬承租人簽署', '模擬承租人拒簽']);
     expect(html).toContain('模擬 webhook');
-    expect(controls(html)).not.toContain('取得簽署連結');
+    expect(controls(html)).not.toContain(BUTTON);
   });
 
   it('最後一位乙方：簽署完成事件，仍有拒簽', () => {
@@ -130,7 +148,7 @@ describe('放進點交證明區塊', () => {
 
   it('簽署中而且能寫入：撤回旁邊有「取得簽署連結」', () => {
     const html = render2({ signingAid: aid() });
-    expect(controls(html)).toEqual(['撤回', '取得簽署連結']);
+    expect(controls(html)).toEqual(['撤回', BUTTON]);
   });
 
   it('mock 模式：撤回旁邊有模擬按鈕', () => {
@@ -138,7 +156,7 @@ describe('放進點交證明區塊', () => {
   });
 
   it('案件進入結算中：簽署中的證明仍有', () => {
-    expect(controls(render2({ signingAid: aid(), caseState: 'settling' }))).toContain('取得簽署連結');
+    expect(controls(render2({ signingAid: aid(), caseState: 'settling' }))).toContain(BUTTON);
   });
 
   it('不能寫入：沒有簽署連結與模擬按鈕', () => {
@@ -147,7 +165,7 @@ describe('放進點交證明區塊', () => {
 
   it.each(['generated', 'completed', 'lapsed'] as const)('證明是 %s：沒有簽署連結', (state) => {
     const html = render2({ signingAid: aid(), load: { status: 'ready', certificates: [certificate({ state, lapseReason: state === 'lapsed' ? 'voided' : null })] } });
-    expect(controls(html)).not.toContain('取得簽署連結');
+    expect(controls(html)).not.toContain(BUTTON);
   });
 
   it('沒有傳 signingAid：與沒有這個功能時相同', () => {
