@@ -18,6 +18,11 @@ export interface CaseDetailItem {
   tone: DocumentTone;
   /** 這一項有文件頁時，文件頁網址上的代號；還沒有文件頁的項目是 null（#875）。 */
   documentId: string | null;
+  /**
+   * 模擬簽署用的文件編號（#969）：契約書以外的簽署文件（附件二、不動產說明書）正在簽署中，而且是模擬簽署服務商的環境、
+   * 目前的身分能模擬時才有值。有值時畫面才顯示「模擬目前的簽署人簽署」，其他一律是 null。
+   */
+  mockSignDocumentId: string | null;
 }
 
 /**
@@ -35,6 +40,20 @@ export interface CaseDetailDeadline {
   dueDate: string | null;
   dueText: string | null;
   basis: MyTodoBasis;
+}
+
+/** 案件成員的一列（#966）：這件案件的當事人與他們在案件裡的關係。 */
+export interface CaseDetailMember {
+  id: string;
+  /** 關係的名稱，例如出租人、承租人、共同承租人。 */
+  relationLabel: string;
+  name: string;
+  /** 只給主辦組織；別的組織的成員只看到關係與姓名。 */
+  email: string | null;
+  /** 加入的日期（台北日期）。 */
+  joinedOn: string;
+  /** 關係還有效。已結束的成員仍列出，標已結束。 */
+  active: boolean;
 }
 
 export interface CaseDetailView {
@@ -68,4 +87,8 @@ export interface CaseDetailView {
    * 示範資料沒有這個欄位，視為 host。
    */
   scope?: 'host' | 'member';
+  /** 案件成員（#966）。示範資料沒有這一段。 */
+  members?: CaseDetailMember[];
+  /** 能加入共同承租人：主辦組織的管理員與業務人員，租賃案件，案件還沒結束（`case_member.manage`）。 */
+  canAddCoLessee?: boolean;
 }

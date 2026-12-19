@@ -131,6 +131,7 @@ describe('新版案件詳情', () => {
       next: '準備這份文件',
       tone: 'current',
       documentId: null,
+      mockSignDocumentId: null,
       ...over,
     });
     const real = (over: Partial<CaseDetailView> = {}): CaseDetailView => ({
@@ -156,6 +157,61 @@ describe('新版案件詳情', () => {
       expect(html).toContain('href="/cases/01HZX0000000000000000000CD"');
       expect(html).toMatch(/<a[^>]*href="\/cases"[^>]*>案件<\/a>/);
       expect(html).not.toContain('account=');
+    });
+
+    describe('案件成員（#966）', () => {
+      const members = [
+        { id: 'M1', relationLabel: '出租人', name: '王出租', email: 'lessor@example.com', joinedOn: '2026-12-01', active: true },
+        { id: 'M2', relationLabel: '承租人', name: '李承租', email: 'lessee@example.com', joinedOn: '2026-12-02', active: true },
+        { id: 'M3', relationLabel: '共同承租人', name: '張共同', email: null, joinedOn: '2026-12-03', active: false },
+      ];
+      const section = (html: string) => {
+        const from = html.indexOf('aria-label="案件成員"');
+        return from < 0 ? '' : html.slice(from, html.indexOf('</section>', from));
+      };
+
+      it('列出成員的關係、姓名與加入日，標題旁寫有效人數；已結束的標已結束', () => {
+        const t = text(section(renderReal(real({ members }))));
+        expect(t).toContain('案件成員');
+        expect(t).toContain('|2|');
+        for (const s of ['出租人', '王出租', '承租人', '李承租', 'lessor@example.com', '2026-12-01', '共同承租人', '張共同', '已結束']) expect(t, s).toContain(s);
+      });
+
+      it('能加入時有「加入共同承租人」，不能時沒有', () => {
+        expect(text(section(renderReal(real({ members, canAddCoLessee: true }))))).toContain('加入共同承租人');
+        expect(section(renderReal(real({ members, canAddCoLessee: false })))).not.toContain('加入共同承租人');
+      });
+
+      it('沒有成員也不能加入時不畫這一區；示範資料沒有成員資料也不畫', () => {
+        expect(section(renderReal(real({ members: [], canAddCoLessee: false })))).toBe('');
+        expect(section(renderReal(real()))).toBe('');
+      });
+
+      it('別的組織的成員只看到關係與姓名，沒有 email', () => {
+        const html = renderReal(real({ scope: 'member', prerequisites: [], signingItems: [], otherItems: [], members: [{ ...members[1], email: null }] }));
+        expect(text(section(html))).toContain('李承租');
+        expect(section(html)).not.toContain('@');
+      });
+    });
+
+    describe('模擬簽署（#969）', () => {
+      const consent = (over: Partial<CaseDetailView['signingItems'][number]> = {}) =>
+        item({ requirementKey: 'master_lease.sublease_consent', title: '附件二 轉租同意確認書', status: 'signing', statusLabel: '簽署中', next: '等簽署人簽署', tone: 'current', ...over });
+
+      it('簽署中的文件項目有「模擬目前的簽署人簽署」，一個項目一顆', () => {
+        const html = renderReal(real({ signingItems: [item({ documentId: '01HZX0000000000000000000EF' }), consent({ mockSignDocumentId: '01HZX0000000000000000000GH' })] }));
+        expect(html.match(/模擬目前的簽署人簽署/g)).toHaveLength(1);
+        // 按鈕在附件二那一列，不在連到文件頁的合約那一列（連結裡不得放按鈕）
+        const row = html.slice(html.indexOf('附件二 轉租同意確認書'));
+        expect(row).toContain('模擬目前的簽署人簽署');
+        expect(html.match(/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<button/g)).toBeNull();
+      });
+
+      it('不是模擬簽署的環境（沒有文件編號）時，不顯示這顆按鈕', () => {
+        const html = renderReal(real({ signingItems: [consent({ mockSignDocumentId: null })] }));
+        expect(text(html)).toContain('附件二 轉租同意確認書');
+        expect(html).not.toContain('模擬目前的簽署人簽署');
+      });
     });
 
     it('別的組織的案件成員只看到概況，畫面寫出原因', () => {
