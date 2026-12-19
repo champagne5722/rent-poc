@@ -1,6 +1,6 @@
 // 現況基準（MIL-170）的頁面清單。範圍取自 MIL-167 的五個階段，承租人端與 demo 頁不在範圍內。
 // `sources` 是這一頁專屬的原始碼（頁面檔加專屬元件）。靜態統計（inline style、寫死色碼、antd 已棄用 API）只算這些檔。
-// 共用的殼層（AppShell、OwnerShell）與 DisplayCode 等跨頁元件另列一行「共用」，不重複算進每一頁。
+// 共用的殼層（AppShell、OwnerShell）等跨頁元件另列一行「共用」，不重複算進每一頁。
 
 export type Role = 'owner' | 'practice' | 'operator' | 'tenant' | 'anonymous';
 
@@ -18,12 +18,12 @@ export interface PageSpec {
   sources: string[];
 }
 
-const WIZARD = ['src/components/ContractWizard.tsx', 'src/components/contract-wizard', 'src/components/RoutingConditionsPanel.tsx'];
+// 舊的合約列表、建約精靈與案件帳務設定頁在 #903 移除，這份清單不再列它們。
 const CASE = ['src/components/CaseDetail.tsx'];
+const CONTRACT_DOC = ['src/app/contracts/[id]/(detail)/page.tsx', 'src/components/contract-doc/ContractDocNext.tsx'];
 
 export const PAGES: PageSpec[] = [
-  { id: '01-workbench', title: '工作台', phase: 4, layout: '總覽', role: 'owner', route: '/', sources: ['src/app/(workbench)/page.tsx', 'src/components/Workbench.tsx'] },
-  { id: '02-contracts-list', title: '合約列表', phase: 3, layout: '列表', role: 'owner', route: '/contracts', sources: ['src/app/contracts/(list)/page.tsx', 'src/components/ContractList.tsx'] },
+  { id: '01-workbench', title: '工作台', phase: 4, layout: '總覽', role: 'owner', route: '/', sources: ['src/app/(workbench)/page.tsx', 'src/components/my-todo/MyTodo.tsx'] },
   {
     id: '03-contract-detail-signing',
     title: '合約詳情（簽署中）',
@@ -31,7 +31,7 @@ export const PAGES: PageSpec[] = [
     layout: '詳情',
     role: 'owner',
     route: '/contracts/{signing}',
-    sources: ['src/app/contracts/[id]/page.tsx', 'src/components/SignatureFieldEditor.tsx'],
+    sources: CONTRACT_DOC,
   },
   {
     id: '04-contract-detail-completed',
@@ -40,7 +40,7 @@ export const PAGES: PageSpec[] = [
     layout: '詳情',
     role: 'owner',
     route: '/contracts/{completed}',
-    sources: ['src/app/contracts/[id]/page.tsx'],
+    sources: CONTRACT_DOC,
   },
   {
     id: '05-contract-detail-draft',
@@ -49,7 +49,7 @@ export const PAGES: PageSpec[] = [
     layout: '詳情',
     role: 'owner',
     route: '/contracts/{readyDraft}',
-    sources: ['src/app/contracts/[id]/page.tsx'],
+    sources: CONTRACT_DOC,
   },
   {
     id: '06-contract-detail-declined',
@@ -58,21 +58,16 @@ export const PAGES: PageSpec[] = [
     layout: '詳情',
     role: 'owner',
     route: '/contracts/{declined}',
-    sources: ['src/app/contracts/[id]/page.tsx'],
+    sources: CONTRACT_DOC,
   },
-  { id: '07-wizard-1-property', title: '建約精靈 步驟一 物件摘要', phase: 2, layout: '精靈', role: 'owner', route: '/contracts/new?property={property}&kind=lease', sources: ['src/app/contracts/new/page.tsx', 'src/app/contracts/new/NewContractWizard.tsx', ...WIZARD] },
-  { id: '08-wizard-2-fields', title: '建約精靈 步驟二 填欄位', phase: 2, layout: '精靈', role: 'owner', route: '/contracts/{bareDraft}/edit', sources: ['src/app/contracts/[id]/edit/page.tsx', ...WIZARD] },
-  { id: '09-wizard-3-signature', title: '建約精靈 步驟三 簽署區', phase: 2, layout: '精靈', role: 'owner', route: '/contracts/{readyDraft}/edit', sources: ['src/app/contracts/[id]/edit/page.tsx', 'src/components/SignatureFieldEditor.tsx', ...WIZARD] },
-  { id: '10-wizard-4-confirm', title: '建約精靈 步驟四 確認送簽', phase: 2, layout: '精靈', role: 'owner', route: '/contracts/{readyDraft}/edit', sources: ['src/app/contracts/[id]/edit/page.tsx', ...WIZARD] },
-  { id: '11-properties-list', title: '物件列表', phase: 3, layout: '列表', role: 'owner', route: '/properties', sources: ['src/app/properties/page.tsx', 'src/components/AnchorFields.tsx'] },
-  { id: '12-property-detail', title: '物件詳情', phase: 3, layout: '詳情', role: 'owner', route: '/properties/{property}', sources: ['src/app/properties/[id]/page.tsx', 'src/components/AnchorFields.tsx'] },
-  { id: '13-cases-list', title: '案件列表', phase: 4, layout: '列表', role: 'owner', route: '/cases', sources: ['src/app/cases/(list)/page.tsx', 'src/components/CaseList.tsx'] },
-  { id: '14-case-detail-overview', title: '案件詳情（概況）', phase: 4, layout: '詳情', role: 'owner', route: '/cases/{case}', sources: ['src/app/cases/[id]/(detail)/page.tsx', ...CASE] },
-  { id: '15-case-detail-ledger', title: '案件詳情（帳務設定）', phase: 4, layout: '詳情', role: 'owner', route: '/cases/{case}#ledger', sources: ['src/app/cases/[id]/(detail)/page.tsx', ...CASE, 'src/components/CaseLedgerPanel.tsx'] },
+  { id: '11-properties-list', title: '物件列表', phase: 3, layout: '列表', role: 'owner', route: '/properties', sources: ['src/app/properties/(list)/page.tsx', 'src/components/asset-list/AssetListNext.tsx'] },
+  { id: '12-property-detail', title: '物件詳情', phase: 3, layout: '詳情', role: 'owner', route: '/properties/{property}', sources: ['src/app/properties/[id]/(detail)/page.tsx', 'src/components/asset-detail/AssetDetailNext.tsx'] },
+  { id: '13-cases-list', title: '案件列表', phase: 4, layout: '列表', role: 'owner', route: '/cases', sources: ['src/app/cases/(list)/page.tsx', 'src/components/case-list/CaseListNext.tsx'] },
+  { id: '14-case-detail-overview', title: '案件詳情（概況）', phase: 4, layout: '詳情', role: 'owner', route: '/cases/{case}', sources: ['src/app/cases/[id]/(detail)/page.tsx', 'src/components/case-detail/CaseDetailNext.tsx'] },
   { id: '16-payment-accounts', title: '收款帳戶', phase: 4, layout: '列表', role: 'owner', route: '/payment-accounts', sources: ['src/app/payment-accounts/(list)/page.tsx', 'src/components/PaymentAccountList.tsx'] },
   { id: '17-notifications', title: '站內通知', phase: 4, layout: '列表', role: 'owner', route: '/notifications', sources: ['src/app/notifications/(list)/page.tsx', 'src/components/NotificationList.tsx'] },
   { id: '18-members', title: '成員設定', phase: 4, layout: '面板', role: 'owner', route: '/settings/members', sources: ['src/app/settings/members/(list)/page.tsx', 'src/components/MembersPanel.tsx'] },
-  { id: '19-owner-overview', title: '屋主資產總覽', phase: 4, layout: '總覽', role: 'owner', route: '/owner', sources: ['src/app/owner/(overview)/page.tsx', 'src/components/OwnerOverview.tsx', 'src/components/OwnerOverview.module.css'] },
+  { id: '19-owner-overview', title: '屋主資產總覽', phase: 4, layout: '總覽', role: 'owner', route: '/owner', sources: ['src/app/owner/(overview)/page.tsx', 'src/components/asset-overview/AssetOverviewNext.tsx'] },
   { id: '23-owner-case-detail', title: '屋主端 案件詳情', phase: 4, layout: '詳情', role: 'owner', route: '/owner/cases/{case}', sources: ['src/app/owner/cases/[id]/page.tsx', ...CASE] },
   { id: '26-practice', title: '執業主體', phase: 4, layout: '面板', role: 'practice', route: '/practice', sources: ['src/app/practice/(page)/page.tsx', 'src/components/PracticePanel.tsx', 'src/components/EmploymentList.tsx'] },
   { id: '27-practitioner', title: '我的證書（執業人員）', phase: 4, layout: '面板', role: 'practice', route: '/practitioner', sources: ['src/app/practitioner/(page)/page.tsx', 'src/components/PractitionerPanel.tsx'] },
@@ -88,20 +83,9 @@ export const PAGES: PageSpec[] = [
     layout: '詳情',
     role: 'practice',
     route: '/contracts/{masterLease}',
-    sources: ['src/app/contracts/[id]/page.tsx', 'src/components/PractitionerAssignmentPanel.tsx'],
-  },
-  {
-    id: '34-master-lease-wizard-fields',
-    title: '建約精靈 包租 步驟四（附件與簽署序列）',
-    phase: 2,
-    layout: '精靈',
-    role: 'practice',
-    route: '/contracts/{masterLeaseDraft}/edit',
-    sources: ['src/app/contracts/[id]/edit/page.tsx', ...WIZARD, 'src/components/PractitionerAssignmentPanel.tsx'],
+    sources: [...CONTRACT_DOC, 'src/components/PractitionerAssignmentPanel.tsx'],
   },
   { id: '35-design', title: '設計樣式頁（內部工具）', phase: 1, layout: '總覽', role: 'owner', route: '/design', sources: ['src/app/design/page.tsx', 'src/components/DesignShowcase.tsx'] },
-  { id: '36-mgmt-wizard-3-signature', title: '建約精靈 委託管理 步驟三 簽署區', phase: 2, layout: '精靈', role: 'owner', route: '/contracts/{mgmtDraft}/edit', sources: ['src/app/contracts/[id]/edit/page.tsx', 'src/components/contract-wizard/management', ...WIZARD] },
-  { id: '37-mgmt-wizard-2-fields', title: '建約精靈 委託管理 步驟二 填欄位與委託標的', phase: 2, layout: '精靈', role: 'owner', route: '/contracts/{mgmtDraft}/edit', sources: ['src/app/contracts/[id]/edit/page.tsx', 'src/components/contract-wizard/management', ...WIZARD] },
 ];
 
 /** 共用的殼層與跨頁元件，另列一行。 */
@@ -111,7 +95,6 @@ export const SHARED_SOURCES = [
   'src/components/OwnerShell.module.css',
   'src/components/AccountBar.tsx',
   'src/components/IdentitySwitcher.tsx',
-  'src/components/DisplayCode.tsx',
   'src/components/AppConfigProvider.tsx',
   'src/app/layout.tsx',
   'src/app/owner/layout.tsx',

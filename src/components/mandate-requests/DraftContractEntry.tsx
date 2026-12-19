@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from 'antd';
 import { useRouter } from 'next/navigation';
 import {
+  DRAFT_ENTRY_AVAILABLE,
   draftFailure,
   MANAGEMENT_DRAFT_LABEL,
   NETWORK_ERROR_TEXT,
@@ -15,6 +16,7 @@ import type { NoticeItem } from '@/components/ContractNotice';
 
 // 擬約入口（MIL-210 畫面段）。業者的申請詳情「下一步」的主要動作。
 // 委託管理申請：一顆「擬定委託管理合約」。按下後 POST /api/contracts（case_kind: 'management'、request_id），成功導到 /contracts/{id}/edit。
+// 新版還沒有建立入口，入口先隱藏（DRAFT_ENTRY_AVAILABLE，#903；#946 到 #948 接回）。
 // 申請已經有委託管理案件時，改顯示「前往案件」，不再顯示建立按鈕。讀不到委託人時，按鈕停用，原因寫在「下一步」下方。
 // 住宅包租申請逐租賃單位一列，入口在 RequestUnitsSection（連到建約精靈）。
 // 失敗時（409）：source_request_invalid 與 request_principal_unavailable 顯示伺服端的固定訊息，提供「回到申請」並重新載入申請。
@@ -71,7 +73,7 @@ export function ManagementDraftButton({ entry, draft }: { entry: ManagementEntry
       </Button>
     );
   }
-  if (entry.state === 'ready' || entry.state === 'principal_unavailable') {
+  if (DRAFT_ENTRY_AVAILABLE && (entry.state === 'ready' || entry.state === 'principal_unavailable')) {
     // principal_unavailable：讀不到委託人，按鈕停用，原因在「下一步」下方
     return (
       <Button type="primary" loading={draft.busy} disabled={entry.state !== 'ready'} onClick={() => void draft.create()}>

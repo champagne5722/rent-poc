@@ -136,10 +136,9 @@ test('MIL-185 第一段截圖與 audit', async () => {
 
     const targets: Target[] = [
       { id: 'workbench', title: '工作台', context: 'owner', url: '/', ready: '工作台' },
-      { id: 'contracts-list', title: '合約列表', context: 'owner', url: '/contracts', ready: '合約列表' },
-      { id: 'contracts-list-empty', title: '合約列表（空狀態）', context: 'owner-empty', url: '/contracts', ready: '合約列表' },
       { id: 'cases-list-empty', title: '案件列表（空狀態）', context: 'owner-empty', url: '/cases', ready: '案件列表' },
-      { id: 'case-detail-ledger', title: '案件詳情（帳務設定）', context: 'owner', url: caseId ? `/cases/${caseId}` : null, ready: '押金台帳' },
+      // 舊的合約列表與案件帳務設定頁在 #903 移除，不再列入
+      { id: 'case-detail', title: '案件詳情', context: 'owner', url: caseId ? `/cases/${caseId}` : null, ready: '文件項目' },
       { id: 'owner-case-detail', title: '屋主端 案件詳情', context: 'owner', url: caseId ? `/owner/cases/${caseId}` : null, ready: '案件屬性' },
       { id: 'owner-overview', title: '屋主資產總覽', context: 'owner', url: '/owner' },
       { id: 'owner-not-found', title: '屋主端 找不到頁面', context: 'owner', url: '/owner/not-a-page', ready: '找不到這個頁面' },

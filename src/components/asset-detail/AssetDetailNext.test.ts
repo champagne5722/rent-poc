@@ -139,7 +139,9 @@ describe('新版資產詳情（資料庫版）', () => {
     expect(t).toContain('主辦：安家租賃');
   });
 
-  it('新增案件的選項來自資料庫判定的種類', () => {
-    expect(live()).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*>\s*新增案件/);
+  it('資料庫的畫面先不顯示「新增案件」：沒有建立入口可去，舊版物件頁也已移除（#903，#946 到 #948 接回）', () => {
+    const html = live();
+    expect(html).not.toContain('新增案件');
+    expect(html).not.toContain('舊版物件頁');
   });
 });

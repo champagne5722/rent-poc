@@ -15,6 +15,7 @@ import { POST as advanceDocument } from '../cases/[id]/documents/[documentId]/ad
 import { GET as documentFile } from '../cases/[id]/documents/[documentId]/file/route';
 import { POST as resendConsent } from '../cases/[id]/documents/sublease-consent/send/route';
 import { POST as postAbandon } from '../cases/[id]/abandon/route';
+import { GET as getCase } from '../cases/[id]/route';
 import { POST as advance } from '../mock/advance/route';
 import { POST as copyContract } from './[id]/copy/route';
 import { PUT as putContract } from './[id]/route';
@@ -101,6 +102,21 @@ const signersOf = (subjectId: string) =>
   );
 
 describe('線上簽署', () => {
+  it('案件詳情 API 帶出案件文件的編號與狀態，主辦組織拿它對附件二模擬簽署、下載已簽檔（#903：舊案件頁的按鈕改走 API）', async () => {
+    const { id, caseId } = await readyDraft();
+    const before = (await json(await getCase(req('GET'), params({ id: caseId })))).data;
+    expect(before.documents).toEqual([expect.objectContaining({ type: 'sublease_consent', id: null, status: null })]);
+    await sendOk(id);
+    const sent = (await json(await getCase(req('GET'), params({ id: caseId })))).data;
+    const [consent] = sent.documents as Array<{ type: string; id: string; status: string }>;
+    expect(consent).toMatchObject({ type: 'sublease_consent', status: 'signing' });
+    expect(consent.id).toEqual(expect.any(String));
+    // 編號可直接用在文件的模擬簽署
+    expect((await advanceDocument(req('POST', { event: 'signed' }), params({ id: caseId, documentId: consent.id }))).status).toBe(200);
+    const done = (await json(await getCase(req('GET'), params({ id: caseId })))).data;
+    expect(done.documents[0]).toMatchObject({ id: consent.id, status: 'completed' });
+  });
+
   it('缺立約日或附件：兩份都不送', async () => {
     const { id, caseId } = await readyDraft();
     expect((await putContract(req('PUT', { fields: { contractDate: '' } }), params({ id }))).status).toBe(200);

@@ -18,7 +18,6 @@ const MAX_CHARS = 6;
 /** items 不是陣列字面量的地方，與保證它的測試。 */
 const DYNAMIC_ITEMS: Readonly<Record<string, string>> = {
   'src/components/CaseDetail.tsx': 'items 來自 caseTabsPlan，下面的「案件詳情」測試列舉所有輸入',
-  'src/components/ContractDetail.tsx': 'items 是同檔的 tabItems 陣列字面量：合約內容、契約全文、文件與歷程三項',
   'src/components/page/DetailPage.tsx': '版型把頁面傳來的 items 轉成 antd 的 Tabs，項數與標籤由各頁面的呼叫處檢查',
 };
 
@@ -90,14 +89,10 @@ const CASE_STATES = [...new Set([...LEASE_CASE_STATES, ...MANAGEMENT_CASE_STATES
 const ALL_SITES = uiStructureSources().flatMap((file) => sitesOf(file, readRepoFile(file)));
 
 describe('K19 頁籤', () => {
-  it('掃得到頁籤（自我檢查：至少 4 處，含物件詳情、合約詳情、案件詳情；物件列表在 #832 改成新版後沒有頁籤）', () => {
+  it('掃得到頁籤（自我檢查：至少 2 處，含屋主端的案件詳情；舊的物件詳情、合約詳情在 #903 移除）', () => {
     const files = new Set(ALL_SITES.map((s) => s.file));
-    expect(ALL_SITES.length).toBeGreaterThanOrEqual(4);
-    for (const f of [
-      'src/components/PropertyDetail.tsx',
-      'src/components/ContractDetail.tsx',
-      'src/components/CaseDetail.tsx',
-    ]) {
+    expect(ALL_SITES.length).toBeGreaterThanOrEqual(2);
+    for (const f of ['src/components/CaseDetail.tsx']) {
       expect(files.has(f), `掃不到 ${f} 的頁籤`).toBe(true);
     }
   });
