@@ -4,10 +4,12 @@
 // 環境變數：DEMO_ORIGIN（示範站網址）、DEMO_VERIFY_USER、DEMO_VERIFY_PASSWORD。密碼只存在這個行程的記憶體：
 // 不印出、不寫檔，失敗原因寫進摘要前會遮掉密碼。
 // 登入走系統的 email 驗證碼流程（ADR-0022）：到登入頁輸入 email，從 /demo/otp 取碼。應用程式碼沒有為驗收開後門。
+// 驗證用標頭只送給示範站自己（同 scheme、host、port）。不用 Playwright 的 httpCredentials：1.65 設了它之後任何導覽都卡到逾時；
+// 瀏覽器請求經 context.route 補標頭，page.request 與 Node fetch 經 authHeadersFor 補標頭。
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { failedItems, isPdf, parseOtpCode, renderSummary, runCheck } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, failedItems, installOriginAuth, isPdf, parseOtpCode, renderSummary, runCheck } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
 const USER = process.env.DEMO_VERIFY_USER ?? '';
@@ -24,7 +26,10 @@ const ACCOUNTS = {
   haoju: 'haoju.admin@example.com',
   lin: 'lin@example.com',
 };
-const SECRETS = [PASSWORD, `${USER}:${PASSWORD}`];
+const AUTH = { origin: ORIGIN, user: USER, password: PASSWORD };
+// 密碼、帳密組合與完整的標頭值都不得印出或寫檔；redact 另外會遮掉每一項的 base64。
+const SECRETS = PASSWORD ? [PASSWORD, `${USER}:${PASSWORD}`, basicAuthHeader(USER, PASSWORD)] : [];
+const FIRST_LAYER = '第一層保護';
 const ULID = /^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/i;
 
 const browser = await chromium.launch();
@@ -32,14 +37,24 @@ const results = [];
 const sessions = {}; // 登入成功的帳號 -> { context, page }
 const state = { caseLinks: [], propertyLinks: [] };
 
-const newContext = () =>
-  browser.newContext({
+const newContext = async () => {
+  const context = await browser.newContext({
     baseURL: ORIGIN,
     viewport: { width: 1440, height: 900 },
     locale: 'zh-TW',
     timezoneId: 'Asia/Taipei',
-    ...(PASSWORD ? { httpCredentials: { username: USER, password: PASSWORD, send: 'always' } } : {}),
   });
+  await installOriginAuth(context, AUTH);
+  return context;
+};
+
+/** page.request 不經 context.route，所以呼叫同一個 helper 補標頭。 */
+const apiGet = (page, path) => page.request.get(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH) });
+
+async function fetchLogin(withAuth) {
+  const url = `${ORIGIN}/login`;
+  return fetch(url, { headers: withAuth ? authHeadersFor(url, AUTH) : {}, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+}
 
 /** 驗證碼存在各實例自己的記憶體，/demo/otp 可能打到另一個實例，所以整段登入能重做。 */
 async function login(key) {
@@ -56,7 +71,7 @@ async function login(key) {
       await page.getByText('驗證碼已寄出').waitFor({ timeout: 10_000 });
       let code = null;
       for (let i = 0; i < 10 && !code; i++) {
-        code = parseOtpCode(await (await page.request.get('/demo/otp')).text(), email);
+        code = parseOtpCode(await (await apiGet(page, '/demo/otp')).text(), email);
         if (!code) await page.waitForTimeout(1_000);
       }
       if (!code) throw new Error('/demo/otp 找不到這個帳號的驗證碼');
@@ -109,8 +124,16 @@ async function expectPage(page, href, { h1 = true } = {}) {
 
 const check = (name, fn, requires = []) => runCheck(results, name, fn, { requires, secrets: SECRETS });
 
+await check(FIRST_LAYER, async () => {
+  const withAuth = await fetchLogin(true);
+  if (withAuth.status !== 200) throw new Error(`帶驗證用帳密打 /login 回應 ${withAuth.status}，必須是 200`);
+  if (!PASSWORD) return; // 本機沒有 Basic Auth，不測 401
+  const without = await fetchLogin(false);
+  if (without.status !== 401) throw new Error(`不帶帳密打 /login 回應 ${without.status}，必須是 401`);
+});
+
 for (const [key, label] of [['admin', 'a.admin'], ['haoju', 'haoju.admin'], ['lin', 'lin']]) {
-  await check(`${label} 登入`, () => login(key));
+  await check(`${label} 登入`, () => login(key), [FIRST_LAYER]);
 }
 
 await check('a.admin 案件列表', async () => {
@@ -156,7 +179,7 @@ await check('下載已簽 PDF', async () => {
       await page.goto(path);
       const pdf = page.locator('a[href$="/signed-pdf"]').first();
       if ((await pdf.count()) === 0) continue;
-      const response = await page.request.get(new URL(await pdf.getAttribute('href'), ORIGIN).pathname);
+      const response = await apiGet(page, new URL(await pdf.getAttribute('href'), ORIGIN).pathname);
       tried.push(response.status());
       if (response.ok() && isPdf(await response.body())) return;
     }
@@ -179,7 +202,7 @@ await check('前台租屋頁的地圖載入完成', async () => {
   } finally {
     await context.close();
   }
-});
+}, [FIRST_LAYER]);
 
 for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();

@@ -69,3 +69,34 @@ export function renderSummary(results, origin) {
   if (failed.length > 0) lines.push('', '失敗項目：', ...failed.map((r) => `- ${r.name}`));
   return `${lines.join('\n')}\n`;
 }
+
+/**
+ * 第一層 Basic Auth 的標頭只能送給示範站自己：scheme、host、port 都相同才送，沒有密碼不送。
+ * 不用 Playwright 的 httpCredentials：Playwright 1.65（Chromium 158）設了它之後，任何導覽都卡到逾時（#1009）。
+ */
+export function shouldSendAuth(requestUrl, origin, password) {
+  if (!password) return false;
+  try {
+    return new URL(requestUrl).origin === new URL(origin).origin;
+  } catch {
+    return false;
+  }
+}
+
+export function basicAuthHeader(user, password) {
+  return `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
+}
+
+/** 給 page.request 等不經 route 的呼叫用：同 origin 回 { Authorization }，其他回空物件。 */
+export function authHeadersFor(requestUrl, { origin, user, password }) {
+  return shouldSendAuth(requestUrl, origin, password) ? { Authorization: basicAuthHeader(user, password) } : {};
+}
+
+/** 瀏覽器 context 的所有請求：同 origin 補 Authorization，其他 origin 原樣放行。context 只要有 route 方法。 */
+export async function installOriginAuth(context, config) {
+  await context.route('**/*', (route) => {
+    const request = route.request();
+    const extra = authHeadersFor(request.url(), config);
+    return Object.keys(extra).length > 0 ? route.continue({ headers: { ...request.headers(), ...extra } }) : route.continue();
+  });
+}

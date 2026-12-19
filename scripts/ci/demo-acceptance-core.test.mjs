@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { failedItems, isPdf, parseOtpCode, redact, renderSummary, runCheck } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, failedItems, isPdf, parseOtpCode, redact, renderSummary, runCheck, shouldSendAuth } from './demo-acceptance-core.mjs';
 
 const row = (to, code) => `<tr><td>10:00</td><td>${to}</td><td>login</td><td>${code}</td></tr>`;
 
@@ -73,4 +73,35 @@ test('failedItems 與 renderSummary：列出失敗項目，全部通過時寫通
 test('renderSummary：細節裡的直線符號不破壞表格', () => {
   const md = renderSummary([{ name: 'x', ok: false, detail: 'a | b', ms: 1 }], 'o');
   assert.ok(md.includes('a \\| b'));
+});
+
+test('shouldSendAuth：只有 scheme、host、port 都相同的請求才加 Authorization', () => {
+  const origin = 'https://demo.example.run.app';
+  assert.equal(shouldSendAuth('https://demo.example.run.app/login', origin, 'pw'), true);
+  assert.equal(shouldSendAuth('https://demo.example.run.app/_next/static/a.js?x=1', origin, 'pw'), true);
+  assert.equal(shouldSendAuth('http://demo.example.run.app/login', origin, 'pw'), false);
+  assert.equal(shouldSendAuth('https://demo.example.run.app:8443/login', origin, 'pw'), false);
+  assert.equal(shouldSendAuth('https://demo.example.run.app.evil.test/login', origin, 'pw'), false);
+  assert.equal(shouldSendAuth('https://tiles.example.com/1/2/3.png', origin, 'pw'), false);
+  assert.equal(shouldSendAuth('not a url', origin, 'pw'), false);
+});
+
+test('shouldSendAuth：沒有密碼時一律不加', () => {
+  assert.equal(shouldSendAuth('https://demo.example.run.app/login', 'https://demo.example.run.app', ''), false);
+  assert.equal(shouldSendAuth('http://127.0.0.1:3000/login', 'http://127.0.0.1:3000', undefined), false);
+});
+
+test('shouldSendAuth：預設埠與明寫的埠視為相同 origin', () => {
+  assert.equal(shouldSendAuth('https://demo.example.run.app:443/login', 'https://demo.example.run.app', 'pw'), true);
+});
+
+test('basicAuthHeader：Basic 加 user:password 的 base64', () => {
+  assert.equal(basicAuthHeader('verify', 'pw'), `Basic ${Buffer.from('verify:pw').toString('base64')}`);
+});
+
+test('authHeadersFor：同 origin 回 Authorization，其他回空物件', () => {
+  const cfg = { origin: 'https://demo.example.run.app', user: 'verify', password: 'pw' };
+  assert.deepEqual(authHeadersFor('https://demo.example.run.app/demo/otp', cfg), { Authorization: basicAuthHeader('verify', 'pw') });
+  assert.deepEqual(authHeadersFor('https://other.test/', cfg), {});
+  assert.deepEqual(authHeadersFor('https://demo.example.run.app/', { ...cfg, password: '' }), {});
 });
