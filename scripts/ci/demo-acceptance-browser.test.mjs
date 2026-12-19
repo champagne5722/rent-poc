@@ -1,27 +1,32 @@
 // 真瀏覽器的回歸測試（#1009）：Playwright 1.65 的 chromium 只要 context 設了 httpCredentials，任何導覽都卡到逾時。
 // 驗收改成用 route 只對同 origin 的請求加 Authorization 標頭。這裡用本機要求 Basic Auth 的伺服器確認：
-// 5 秒內拿到 200，而且另一個 origin 的子資源請求沒有帶 Authorization。沒有 chromium 時略過。
+// 5 秒內拿到 200，而且另一個 origin 的子資源請求沒有帶 Authorization。沒有 @playwright/test 套件或沒有 chromium 時略過（CI 的 skill-flow-tests 不安裝 npm 套件）。
 // 注意：2026-12-20 在開發機實測，httpCredentials 的逾時在 127.0.0.1 與 localhost 不會發生（只在真站與外部網址發生），
 // 所以這支測試鎖的是修正後的行為（同 origin 才帶標頭、不卡住），不保證舊寫法在本機變紅。
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { chromium } from '@playwright/test';
 import { basicAuthHeader, installOriginAuth } from './demo-acceptance-core.mjs';
 
 const USER = 'verify';
 const PASSWORD = 'local-test-password';
 const EXPECTED = basicAuthHeader(USER, PASSWORD);
 
+// 動態載入：套件不存在時不讓整個檔失敗，改成略過。
+const chromium = await import('@playwright/test').then((m) => m.chromium, () => null);
 const executable = (() => {
   try {
-    return chromium.executablePath();
+    return chromium ? chromium.executablePath() : '';
   } catch {
     return '';
   }
 })();
-const skipReason = executable && existsSync(executable) ? false : '沒有安裝 chromium（npx playwright install chromium），略過真瀏覽器測試';
+const skipReason = !chromium
+  ? '沒有安裝 @playwright/test 套件（npm ci），略過真瀏覽器測試'
+  : executable && existsSync(executable)
+    ? false
+    : '沒有安裝 chromium（npx playwright install chromium），略過真瀏覽器測試';
 
 const listen = (server, host) => new Promise((resolve) => server.listen(0, host, () => resolve(server.address().port)));
 
