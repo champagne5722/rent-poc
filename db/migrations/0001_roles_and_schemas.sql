@@ -47,46 +47,17 @@ BEGIN
 END
 $$;
 
--- 非 superuser 的管理者（Cloud SQL 的 postgres）要先成為這些角色的成員，才能指定擁有者與設預設權限。
--- 已經是成員（可以 SET ROLE）就不再授權：角色是整個伺服器的，清空資料庫重建時它們還在，
--- 而第一次授權之後管理者沒有這些角色的 ADMIN 選項，重新授權會被拒絕（#860）。
+-- 非 superuser 的管理者（Cloud SQL 的 postgres）要先成為這些角色的成員，才能指定擁有者與設預設權限
 DO $$
-DECLARE
-  r text;
 BEGIN
   IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
-    FOREACH r IN ARRAY ARRAY['app_owner', 'audit_owner', 'vault_owner'] LOOP
-      IF NOT EXISTS (
-        SELECT FROM pg_auth_members m
-          JOIN pg_roles g ON g.oid = m.roleid
-          JOIN pg_roles u ON u.oid = m.member
-         WHERE g.rolname = r AND u.rolname = current_user AND m.set_option
-      ) THEN
-        EXECUTE format('GRANT %I TO %I WITH INHERIT FALSE, SET TRUE', r, current_user);
-      END IF;
-    END LOOP;
+    EXECUTE format('GRANT app_owner, audit_owner, vault_owner TO %I WITH INHERIT FALSE, SET TRUE', current_user);
   END IF;
 END
 $$;
 
--- app_owner 要能 SET ROLE 成 audit_owner 與 vault_owner，MIL-82 等票的 migration 才建得出 audit、vault 的函式。
--- 已經有 SET 的成員資格就不再授權，理由同上
-DO $$
-DECLARE
-  r text;
-BEGIN
-  FOREACH r IN ARRAY ARRAY['audit_owner', 'vault_owner'] LOOP
-    IF NOT EXISTS (
-      SELECT FROM pg_auth_members m
-        JOIN pg_roles g ON g.oid = m.roleid
-        JOIN pg_roles u ON u.oid = m.member
-       WHERE g.rolname = r AND u.rolname = 'app_owner' AND m.set_option
-    ) THEN
-      EXECUTE format('GRANT %I TO app_owner WITH INHERIT FALSE, SET TRUE', r);
-    END IF;
-  END LOOP;
-END
-$$;
+-- app_owner 要能 SET ROLE 成 audit_owner 與 vault_owner，MIL-82 等票的 migration 才建得出 audit、vault 的函式
+GRANT audit_owner, vault_owner TO app_owner WITH INHERIT FALSE, SET TRUE;
 
 -- 2. schema ---------------------------------------------------------------
 -- control 在 runner 啟動時已建立（schema_migrations 放在裡面），這裡改擁有者。

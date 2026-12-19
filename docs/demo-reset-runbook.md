@@ -223,11 +223,40 @@ preflight 偵測到這個身分（逐表試讀失敗，結束碼 2）且模式�
 
 第 6 次各階段秒數：preflight 7、pause 125、backup 126、verify 2、verify-instance 0（受限身分略過）、wipe 4、migrate 6（紀錄 34 筆與檔案數相同，`app_owner` 重跑沒有待執行項目）、seeder 0、seed 394、smoke 3、resume 5。冒煙：12 個組織；`lease` 4、`management` 6、`master_lease` 6、`sublease` 7、`letting_mandate` 6 件案件（單一組織可見）；稽核鏈 12 條，本地驗證 12/12 通過；排程已恢復。沒有設 `SMOKE_BASE_URL`，所以 `/api/health` 要部署後另外確認。
 
-清空後的第一次部署失敗：`migrate.ts` 核對 SHA-256，「已執行的 migration 0001_roles_and_schemas.sql 已被修改」。示範站資料庫是用本 PR 改過的 0001 建的，`dev` 還是舊的，必須先併入本 PR 才能部署。
+清空後的第一次部署失敗：`migrate.ts` 核對 SHA-256，「已執行的 migration 0001_roles_and_schemas.sql 已被修改」。清空是用還沒併入 `dev` 的分支執行的，當時分支的 0001 是修改過的版本，示範站資料庫的紀錄是那個版本的 SHA-256。已執行的 migration 不得修改，所以這個修改已從 PR 931 移除；紀錄怎麼對回 `dev`，見下一節。
 
 「已知限制」表的項目，第 6 次實測通過的有：`app_rw` 停用並結束連線、連線端核對（標記資料庫）、`gcloud sql databases delete` 與 `create`、排程暫停與恢復。沒有驗證的有：在同一個執行個體還原（受限身分的路徑略過）、Cloud Run 連線池閒置連線關閉所需的等待時間（用預設 120 秒，沒有看到殘留連線）。
 
 尚未做：部署新版與部署後驗收（登入、`/api/health`、畫面）由主控補；`app_rw` 的密碼還沒換（等使用者核准）；bucket 裡的匯出檔與整台備份、備份目錄都保留，等使用者說「刪」。
+
+## 示範站的 migration 紀錄對回 dev
+
+2026-12-19 唯讀查詢（以 `app_owner` 連線，連線設定為唯讀）：`control.schema_migrations` 有 34 筆，`dev` 有 34 個 migration 檔。33 筆與 `dev` 的 SHA-256 相同，只有 `0001_roles_and_schemas.sql` 不同：
+
+| | SHA-256 |
+|---|---|
+| 示範站的紀錄（清空當時分支的修改版） | `e48ca9cdccc5bc37c5516cc94494906bc99696f32b3ee89bae1bc59aa87d7b07` |
+| `dev` 的 0001 | `9d5039d733c2825e04a2948836c6417c5a087fdc9c0e6f4cd1c41ab4f9e1ea38` |
+
+紀錄表 `control.schema_migrations`（欄位 `filename`、`sha256`、`applied_at`）屬於 `app_owner`，沒有觸發器，沒有 RLS，`app_owner` 有 UPDATE。清空只做一次，不得用再清空一次來對齊。
+
+對回的做法是只改這一筆紀錄，不改核對程式，也不跳過核對。0001 修改版與 `dev` 版的差別只在兩段角色授權（已是成員就不再授權），資料庫裡角色與權限的結果相同。需要使用者或協調者同意後，由主控執行：
+
+1. 重新算 `dev` 的 0001 的 SHA-256（換行統一成 LF），確認等於上表；不等於就以重新算的值為準。
+2. 用 `app_owner` 連線，在一個交易內執行，結果必須是 `UPDATE 1`，不是 1 就 `ROLLBACK`：
+
+   ```sql
+   BEGIN;
+   UPDATE control.schema_migrations
+      SET sha256 = '9d5039d733c2825e04a2948836c6417c5a087fdc9c0e6f4cd1c41ab4f9e1ea38'
+    WHERE filename = '0001_roles_and_schemas.sql'
+      AND sha256 = 'e48ca9cdccc5bc37c5516cc94494906bc99696f32b3ee89bae1bc59aa87d7b07';
+   COMMIT;
+   ```
+
+3. 驗證：`DATABASE_URL=<app_owner 連線> npm run db:migrate` 印出「沒有待執行的 migration」。核對本身沒有被改動或跳過。
+4. 反悔：把 `sha256` 改回 `e48ca9cd…`（同一句 UPDATE 對調）。
+5. 把執行時間與結果寫進 #860。
 
 ## 本機演練結果（2026-12-18，獨立審查後修正版）
 

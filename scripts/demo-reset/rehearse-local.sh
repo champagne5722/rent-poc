@@ -389,7 +389,10 @@ export FAKE_GCS FAKE_IAM FAKE_IAM_TOOL FAKE_412_COUNT
 psql_src -c "CREATE ROLE cloudsqlsuperuser NOLOGIN"
 psql_src -c "GRANT ALL ON SCHEMA public TO cloudsqlsuperuser"   # 真示範站的 public 結構描述有這條權限，匯出檔也有
 psql_src -c "CREATE ROLE rehearsal_admin LOGIN CREATEROLE CREATEDB PASSWORD 'rehearsal-restricted' IN ROLE cloudsqlsuperuser"
-psql_src -c "GRANT app_owner, audit_owner, vault_owner TO rehearsal_admin WITH INHERIT FALSE, SET TRUE"
+# 真站的 postgres 對三個擁有者角色的成員表是 admin=false、inherit=false、set=true，但它能 GRANT app_owner、app_rw 給別的角色（主控 2026-12-19 在交易內實測，已 ROLLBACK）：
+# Cloud SQL 讓 cloudsqlsuperuser 的成員管理非 superuser 的角色。本機用 ADMIN 選項近似，所以 dev 上原樣的 0001（重新授權擁有者角色）能重跑。
+# 成員資格比對只看 inherit 與 set，不看 admin：重新授權可能改動 admin 旗標，不影響能不能 SET ROLE
+psql_src -c "GRANT app_owner, audit_owner, vault_owner TO rehearsal_admin WITH ADMIN TRUE, INHERIT FALSE, SET TRUE"
 psql_src -c "GRANT app_rw TO rehearsal_admin WITH ADMIN TRUE, INHERIT TRUE, SET FALSE"
 # 真站的 postgres 能 ALTER ROLE app_rw（2026-12-19 實測），雖然成員表沒有它的 ADMIN：Cloud SQL 讓 cloudsqlsuperuser 的成員管理非 superuser 的角色。
 # 本機用 ADMIN 選項近似。demo_seeder 在真站是 postgres 自己建的（建立者），本機是之前的步驟用 superuser 建的，所以補上
@@ -397,7 +400,7 @@ psql_src -c "GRANT demo_seeder TO rehearsal_admin WITH ADMIN TRUE, INHERIT FALSE
 RURL="postgres://rehearsal_admin:rehearsal-restricted@127.0.0.1:$SRC_PORT/rentpoc"
 PRE_P="$WORK/before-p.tsv"; cur "$PRE_P"
 FORCE_BEFORE="$(psql_src -c "SELECT count(*) FROM pg_class WHERE relforcerowsecurity")"
-MEM_BEFORE="$(psql_src -c "SELECT string_agg(r.rolname || ':' || m.admin_option || m.inherit_option || m.set_option, ',' ORDER BY r.rolname) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")"
+MEM_BEFORE="$(psql_src -c "SELECT string_agg(DISTINCT r.rolname || ':' || m.inherit_option || m.set_option, ',' ORDER BY r.rolname || ':' || m.inherit_option || m.set_option) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")"
 echo "受限身分的屬性："
 psql_src -c "SELECT 'superuser=' || rolsuper || ' bypassrls=' || rolbypassrls || ' createrole=' || rolcreaterole FROM pg_roles WHERE rolname = 'rehearsal_admin'"
 restricted() { DEMO_ADMIN_URL="$RURL" EXPORT_BUCKET=fake-bucket cloudsql "$@"; }
@@ -481,7 +484,7 @@ iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
 unchanged "$PRE_P"
 # 受限身分的系統目錄權限沒有被動過：它還是讀不到，還是非 superuser
 if DB_URL="$RURL" node "$TOOLS/db-check.mjs" preflight >/dev/null 2>&1; then echo "失敗：跑完後受限身分變得讀得到" >&2; exit 1; fi
-[ "$(psql_src -c "SELECT string_agg(r.rolname || ':' || m.admin_option || m.inherit_option || m.set_option, ',' ORDER BY r.rolname) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")" = "$MEM_BEFORE" ] || { echo "失敗：受限身分的角色成員關係被改動" >&2; exit 1; }
+[ "$(psql_src -c "SELECT string_agg(DISTINCT r.rolname || ':' || m.inherit_option || m.set_option, ',' ORDER BY r.rolname || ':' || m.inherit_option || m.set_option) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")" = "$MEM_BEFORE" ] || { echo "失敗：受限身分的角色成員關係被改動" >&2; exit 1; }
 [ "$(psql_src -c "SELECT count(*) FROM pg_class WHERE relforcerowsecurity")" = "$FORCE_BEFORE" ] || { echo "失敗：FORCE RLS 的資料表數量變了" >&2; exit 1; }
 echo "通過：受限身分只備份成功；bucket 授權、app_rw、排程全部恢復；資料庫的角色與 RLS 設定沒有被動"
 echo "P7. 受限身分清空換新版：整台備份 SUCCESSFUL 加匯出驗證通過，之後 migrate、seeder、seed、smoke 走得通"
@@ -496,7 +499,7 @@ iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
 db "$DEMO_ADMIN_URL" row-counts "$WORK/after-p7.tsv" >/dev/null
 awk -F'\t' '$1 == "org.properties" && $2 > 0 {ok=1} END {exit ok ? 0 : 1}' "$WORK/after-p7.tsv" || { echo "失敗：新示範資料沒有進去" >&2; exit 1; }
 [ "$(psql_src -d rentpoc -c "SELECT count(*) FROM pg_class WHERE relforcerowsecurity")" -gt 0 ] || { echo "失敗：新結構沒有 FORCE RLS" >&2; exit 1; }
-[ "$(psql_src -c "SELECT string_agg(r.rolname || ':' || m.admin_option || m.inherit_option || m.set_option, ',' ORDER BY r.rolname) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")" = "$MEM_BEFORE" ] || { echo "失敗：受限身分的角色成員關係被改動" >&2; exit 1; }
+[ "$(psql_src -c "SELECT string_agg(DISTINCT r.rolname || ':' || m.inherit_option || m.set_option, ',' ORDER BY r.rolname || ':' || m.inherit_option || m.set_option) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")" = "$MEM_BEFORE" ] || { echo "失敗：受限身分的角色成員關係被改動" >&2; exit 1; }
 echo "通過：受限身分清空換新版走完，授權、app_rw、demo_seeder 都恢復，角色成員關係沒變"
 
 echo "P8. 受限身分清空後失敗（建庫失敗）：提示只指向整台備份，restore-backup.sh 拒絕並印出整台備份的方法"

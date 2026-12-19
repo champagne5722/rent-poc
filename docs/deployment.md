@@ -474,7 +474,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
   - 執行時必須設 `EXPORT_BUCKET`（匯出寫進的 bucket）與 `APP_OWNER_URL`（清空後管理者讀不到 `control`，migration 筆數由 `app_owner` 讀）。
   - 匯出前暫時授權執行個體的服務帳戶寫入 `EXPORT_BUCKET`，授權要幾秒到幾分鐘才生效（IAM 最終一致），腳本遇到 412 會重試；結束時撤掉授權。
   - 清空換新版全程約 11 分鐘，其中暫停排程等 125 秒、整台備份與匯出 126 秒、種子 394 秒。
-  - 部署新版時，`migrate.ts` 會核對已執行 migration 的 SHA-256。示範站資料庫是用本 PR 改過的 `0001_roles_and_schemas.sql` 建的，所以必須先把本 PR 併入 `dev` 再部署，否則部署會停在「已執行的 migration 0001_roles_and_schemas.sql 已被修改」。
+  - 部署新版時，`migrate.ts` 會核對已執行 migration 的 SHA-256。這次清空是用還沒併入 `dev` 的分支執行的，當時分支裡 `0001_roles_and_schemas.sql` 是修改過的版本（兩段角色授權改成已是成員就跳過），所以示範站資料庫的紀錄與 `dev` 的 0001 不同，部署會停在「已執行的 migration 0001_roles_and_schemas.sql 已被修改」。已執行的 migration 不得修改，這個修改已從 PR 931 移除，`dev` 的 0001 維持原樣。把紀錄對回 `dev` 的步驟在 `docs/demo-reset-runbook.md` 的「示範站的 migration 紀錄對回 dev」。
 
 ### break-glass：維運事故時直接進資料庫
 
