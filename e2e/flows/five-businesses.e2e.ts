@@ -11,6 +11,7 @@ import {
   blankPdf,
   brokerEmploymentId,
   call,
+  createDraft,
   deliverReview,
   managerEmploymentId,
   must,
@@ -25,13 +26,13 @@ import {
   type Actor,
   type PracticeActor,
 } from '../helpers/business';
-import { clickToUrl, clickUntil } from '../helpers/ui';
-
-const EDIT_URL = /\/contracts\/[^/]+\/edit$/;
+import { newUserContext, signIn } from '../baseline/session';
+import { reload, visit } from '../helpers/ui';
 
 // 五種業務的端到端測試（#857，地圖 #845）：租賃、委託管理、包租、轉租、委託租賃，另有租賃的仲介成交。
 // 每一條都從正式入口開始，走到案件生效。資料準備（登入、組織、業別與證書核對、物件核對、申請的接受）走 API；
 // 被測的行為走畫面，或走與畫面相同的 API。簽署走 mock 模式（/api/mock/advance），不呼叫點點簽。
+// 附件二與不動產說明書的模擬簽署、刊登區、案件成員走新版畫面，選擇器用畫面文字（#969）。
 // 需要示範資料第二批（#856）才走得到的步驟，在對應的測試裡用 test.fixme 標出，並寫明缺哪筆資料。
 // 日期都相對於今天計算，不寫死年份。
 
@@ -60,42 +61,10 @@ test.afterAll(async () => {
   for (const actor of [owner, practice]) await actor?.context.close().catch(() => undefined);
 });
 
-/** 合約頁、案件頁的網址取出 ID。 */
-function lastId(url: string, pattern: RegExp): string {
-  const matched = url.match(pattern);
-  if (!matched) throw new Error(`網址不符：${url}`);
-  return matched[1];
-}
-
-async function caseIdOfContract(page: Page, contractId: string): Promise<string> {
-  const body = await must<{ data: { case_id?: string } }>(page, '讀合約', 'GET', `/api/contracts/${contractId}`);
-  if (body.data.case_id) return body.data.case_id;
-  // 合約的回應沒有案件編號時，從案件列表找掛著這份合約的案件
-  const list = await must<{ data: Array<{ id: string }> }>(page, '案件列表', 'GET', '/api/cases');
-  for (const row of list.data) {
-    const detail = await must<{ data: { contracts: Array<{ id: string }> } }>(page, '讀案件', 'GET', `/api/cases/${row.id}`);
-    if (detail.data.contracts.some((c) => c.id === contractId)) return row.id;
-  }
-  throw new Error(`找不到合約 ${contractId} 所屬的案件`);
-}
-
 async function caseDetail(page: Page, caseId: string): Promise<{ case: { state: string }; [key: string]: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
   return (await must<{ data: { case: { state: string } } }>(page, '讀案件', 'GET', `/api/cases/${caseId}`)).data;
 }
 
-
-/** 這個物件上、草稿狀態的案件與它的合約。畫面導向失敗時用它找回剛建好的草稿。 */
-async function draftContractOf(page: Page, propertyId: string): Promise<{ caseId: string; contractId: string }> {
-  const list = await must<{ data: Array<{ id: string }> }>(page, '案件列表', 'GET', '/api/cases');
-  for (const row of list.data) {
-    const detail = await caseDetail(page, row.id);
-    if (detail.case.state === 'draft' && JSON.stringify(detail).includes(propertyId)) {
-      const contract = (detail.contracts as Array<{ id: string }>)[0];
-      if (contract) return { caseId: row.id, contractId: contract.id };
-    }
-  }
-  throw new Error(`找不到物件 ${propertyId} 的草稿案件`);
-}
 
 const caseStateOf = async (page: Page, caseId: string) => (await caseDetail(page, caseId)).case.state;
 
@@ -107,13 +76,12 @@ test('租賃：屋主從物件建立案件、擬約、送簽，簽完後案件�
   const page = owner.page;
   const property = await ownerProperty(browser, owner, `E2E 租賃物件 ${sfx}`);
 
-  // 入口：已核對物件的詳情頁「建立租賃案件」
-  await page.goto(`/properties/${property.id}`);
-  await clickUntil(page.getByRole('button', { name: '建立租賃案件' }), page.getByRole('button', { name: /下一步/ }));
-  await clickToUrl(page, page.getByRole('button', { name: /下一步/ }), EDIT_URL);
-  const contractId = lastId(page.url(), /\/contracts\/([^/]+)\/edit$/);
-  const caseId = await caseIdOfContract(page, contractId);
+  // 建立：已核對物件的租賃案件與草稿。新版的建立入口（#946）做好前走與畫面相同的 API（#955）
+  const { contractId, caseId } = await createDraft(page, { case_kind: 'lease', property_id: property.id });
   expect(await caseStateOf(page, caseId)).toBe('draft');
+
+  // 案件成員：出租人（屋主組織的管理員）在案件頁加入共同承租人，加入後出現在案件成員區，案件也記下這位成員
+  await addCoLesseeOnScreen(page, caseId, { name: `共同承租人${sfx}`, email: `co-lessee-${sfx}@example.com` });
 
   // 擬約：欄位與簽署區。簽名框要在 PDF 上拖曳放置，測試直接用 API 備好
   await must(page, '補欄位與簽署區', 'PUT', `/api/contracts/${contractId}`, {
@@ -127,16 +95,14 @@ test('租賃：屋主從物件建立案件、擬約、送簽，簽完後案件�
   });
   await deliverReview(page, contractId);
 
-  // 送簽：精靈最後一步「確認送簽」
-  await page.goto(`/contracts/${contractId}/edit`);
-  await clickUntil(page.getByRole('button', { name: /確認送簽/ }), page.getByRole('button', { name: '模擬承租人簽署' }));
-  await page.waitForURL(new RegExp(`/contracts/${contractId}$`));
+  // 送簽：新版的送簽操作（#945）做好前走與畫面相同的 API（#955）
+  await sendContract(page, contractId);
   expect(await caseStateOf(page, caseId)).toBe('signing');
 
   // 簽署服務商回報全員簽完：案件生效
   await advanceContract(page, contractId, 'completed');
   expect(await caseStateOf(page, caseId)).toBe('active');
-  await page.goto(`/cases/${caseId}`);
+  await visit(page, `/cases/${caseId}`);
   await expect(page.getByText('生效中').first()).toBeVisible();
 });
 
@@ -150,13 +116,10 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
   const property = await ownerProperty(browser, owner, `E2E 委託管理物件 ${sfx}`);
   const { requestId } = await acceptedRequest(owner, practice, { kind: 'management', property, employmentId: managerId });
 
-  // 入口：申請詳情的「擬定委託管理合約」
-  await pp.goto(`/requests/${requestId}`);
+  // 申請詳情寫出下一步是擬定契約；擬約的按鈕接到新版的建立入口（#946）之前，走與按鈕相同的 API（#955）
+  await visit(pp, `/requests/${requestId}`);
   await expect(pp.getByText('下一步是擬定契約')).toBeVisible();
-  await clickToUrl(pp, pp.getByRole('button', { name: '擬定委託管理合約' }), EDIT_URL);
-  await pp.waitForURL(/\/contracts\/[^/]+\/edit$/);
-  const contractId = lastId(pp.url(), /\/contracts\/([^/]+)\/edit$/);
-  const caseId = await caseIdOfContract(pp, contractId);
+  const { contractId, caseId } = await createDraft(pp, { case_kind: 'management', request_id: requestId });
   expect(await caseStateOf(pp, caseId)).toBe('draft');
 
   // 擬約：委託項目、專任管理人員、契約欄位
@@ -210,33 +173,99 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
   expect(await caseStateOf(pp, caseId)).toBe('active');
   // 屋主也讀得到案件，狀態一致
   expect(await caseStateOf(op, caseId)).toBe('active');
-  await pp.goto(`/cases/${caseId}`);
+  await visit(pp, `/cases/${caseId}`);
   await expect(pp.getByText('生效中').first()).toBeVisible();
-  await op.goto(`/owner/cases/${caseId}`);
+  await visit(op, `/owner/cases/${caseId}`);
   await expect(op.getByText('生效中').first()).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------
 // 3. 包租與 4. 轉租
 
-/** 包租案件的狀態與文件：案件頁的「其他簽署文件」。 */
+/** 開案件頁：新版案件詳情的「文件項目」區出現才算載入完成（#903：舊案件頁的「案件成員」區已移除）。 */
 async function openCase(page: Page, caseId: string): Promise<void> {
-  await page.goto(`/cases/${caseId}`);
-  await expect(page.getByText('案件成員').first()).toBeVisible({ timeout: 60_000 });
+  await visit(page, `/cases/${caseId}`);
+  await expect(page.getByText('文件項目').first()).toBeVisible({ timeout: 60_000 });
 }
 
-const CONSENT_NAME = '附件二 轉租同意確認書';
+/** 附件二在新版案件詳情的項目名稱（src/lib/case-model/definitions/master-lease.ts）。 */
+const CONSENT_TITLE = '出租人同意轉租範圍、租賃期間及終止租約事由確認書';
+/** 不動產說明書在新版案件詳情的項目名稱。 */
+const DISCLOSURE_TITLE = '不動產說明書';
+/** 承租人端案件頁的名稱（src/components/tenant/TenantEnclosedCopies.tsx）。 */
+const SUBLEASE_CONSENT_LABEL = '轉租同意確認書';
 
-/** 案件頁的「模擬目前的簽署人簽署」：按下後案件頁重新讀取，慢的時候輪詢案件狀態，不靠畫面更新的時間。 */
-async function signConsent(page: Page, caseId: string): Promise<void> {
-  await expect(async () => {
-    if ((await caseStateOf(page, caseId)) === 'active') return;
+type DocumentType = 'sublease_consent' | 'property_disclosure';
+const TITLE_OF: Record<DocumentType, string> = { sublease_consent: CONSENT_TITLE, property_disclosure: DISCLOSURE_TITLE };
+
+/** 案件的其他簽署文件（附件二、不動產說明書）。編號與狀態由案件詳情 API 帶出（#903），只用來核對畫面的結果。 */
+async function documentOf(page: Page, caseId: string, type: DocumentType): Promise<{ id: string | null; status: string | null }> {
+  const detail = await caseDetail(page, caseId);
+  const found = (detail.documents as Array<{ type: string; id: string | null; status: string | null }>).find((d) => d.type === type);
+  if (!found) throw new Error(`案件 ${caseId} 沒有 ${type} 文件：${JSON.stringify(detail.documents)}`);
+  return found;
+}
+
+/** 新版案件詳情的文件項目那一列（像子議題的一列）。 */
+const itemRow = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title });
+
+/**
+ * 在新版案件詳情按「模擬目前的簽署人簽署」（mock 模式）：每按一次簽一位簽署人，最後一位簽完時簽署模組自己送完成事件。
+ * 簽到文件完成為止，不寫死人數；每一次都核對按鈕送出的請求成功，並回報畫面的結果。回傳完成的文件編號。
+ */
+async function signDocumentOnScreen(page: Page, caseId: string, type: DocumentType): Promise<string> {
+  const title = TITLE_OF[type];
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const doc = await documentOf(page, caseId, type);
+    if (doc.status === 'completed') {
+      await openCase(page, caseId);
+      await expect(itemRow(page, title)).toContainText('已完成', { timeout: 30_000 });
+      await expect(itemRow(page, title).getByRole('button', { name: '模擬目前的簽署人簽署' })).toHaveCount(0);
+      return doc.id as string;
+    }
+    if (!doc.id) throw new Error(`${type} 還沒有送簽，不能模擬簽署`);
     await openCase(page, caseId);
-    await page.getByRole('button', { name: '模擬目前的簽署人簽署' }).click({ timeout: 10_000 });
-    await expect.poll(() => caseStateOf(page, caseId), { timeout: 30_000 }).toBe('active');
-  }).toPass({ timeout: 150_000 });
+    const button = itemRow(page, title).getByRole('button', { name: '模擬目前的簽署人簽署' });
+    await expect(itemRow(page, title)).toContainText('簽署中');
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/cases/${caseId}/documents/${doc.id}/advance`) && r.request().method() === 'POST', { timeout: 60_000 }),
+      button.click({ timeout: 10_000 }),
+    ]);
+    expect(response.status(), `模擬 ${type} 簽署：${await response.text()}`).toBe(200);
+  }
+  throw new Error(`${type} 簽了 6 次仍沒有完成`);
+}
+
+/** 已簽完的文件能下載：新版案件詳情還沒有下載連結（#942 到 #954），先打同一支 API。 */
+async function expectDocumentFile(page: Page, caseId: string, documentId: string): Promise<void> {
+  const response = await page.request.get(`/api/cases/${caseId}/documents/${documentId}/file`, { timeout: 120_000 });
+  expect(response.status()).toBe(200);
+  expect((await response.body()).length).toBeGreaterThan(0);
+}
+
+/** 附件二簽完：案件生效，已簽檔能下載，新版案件詳情的附件二項目顯示已完成。 */
+async function signConsent(page: Page, caseId: string): Promise<void> {
+  const documentId = await signDocumentOnScreen(page, caseId, 'sublease_consent');
+  await expect.poll(() => caseStateOf(page, caseId), { timeout: 30_000 }).toBe('active');
+  await expectDocumentFile(page, caseId, documentId);
   await openCase(page, caseId);
-  await expect(page.getByRole('link', { name: `下載${CONSENT_NAME}` })).toBeVisible({ timeout: 30_000 });
+  await expect(itemRow(page, CONSENT_TITLE)).toContainText('已完成', { timeout: 30_000 });
+}
+
+/** 新版案件詳情的「案件成員」區：加入共同承租人，加入後列在成員區，案件也記下這位成員。 */
+async function addCoLesseeOnScreen(page: Page, caseId: string, member: { name: string; email: string }): Promise<void> {
+  await openCase(page, caseId);
+  const region = page.getByRole('region', { name: '案件成員' });
+  await expect(region.getByText(member.name)).toHaveCount(0);
+  await region.getByRole('button', { name: '加入共同承租人' }).click();
+  const dialog = page.getByRole('dialog', { name: '加入共同承租人' });
+  await dialog.getByLabel('姓名').fill(member.name);
+  await dialog.getByLabel('Email').fill(member.email);
+  await dialog.getByRole('button', { name: '加入', exact: true }).click();
+  await expect(region.getByText(member.name)).toBeVisible({ timeout: 30_000 });
+  await expect(region.getByText('共同承租人', { exact: true })).toBeVisible();
+  const members = (await caseDetail(page, caseId)).members as Array<{ relation: string; email: string }>;
+  expect(members.some((m) => m.relation === 'co_lessee' && m.email === member.email)).toBe(true);
 }
 
 /** 包租案件生效的前置：業者接受申請、擬約、送簽，契約書已完成但附件二還沒簽。 */
@@ -245,12 +274,8 @@ async function masterLeaseUntilConsentPending(browser: Browser, label: string) {
   const property = await ownerProperty(browser, owner, `E2E ${label} ${sfx}`);
   const { requestId, practicePropertyId } = await acceptedRequest(owner, practice, { kind: 'master_lease', property, employmentId: managerId });
 
-  // 入口：申請詳情，租賃單位那一列的「擬定包租合約」
-  await pp.goto(`/requests/${requestId}`);
-  await clickUntil(pp.getByRole('link', { name: /擬定包租合約/ }).first(), pp.getByRole('button', { name: /下一步/ }));
-  await clickToUrl(pp, pp.getByRole('button', { name: /下一步/ }), EDIT_URL);
-  const contractId = lastId(pp.url(), /\/contracts\/([^/]+)\/edit$/);
-  const caseId = await caseIdOfContract(pp, contractId);
+  // 建立：業者持有的物件與來源申請的包租案件。新版的建立入口（#946）做好前走與畫面相同的 API（#955）
+  const { contractId, caseId } = await createDraft(pp, { case_kind: 'master_lease', property_id: practicePropertyId, request_id: requestId });
 
   const seat = await practitionerSeat(pp, contractId);
   await assignPractitioner(pp, contractId, seat);
@@ -277,8 +302,9 @@ test('包租：契約書與轉租同意兩項都完成後才生效，並自動�
   // 送簽：契約書與附件二同一個動作送出
   await sendContract(pp, contractId);
   await openCase(pp, caseId);
-  await expect(pp.getByText(CONSENT_NAME).first()).toBeVisible();
+  await expect(itemRow(pp, CONSENT_TITLE)).toContainText('簽署中');
   expect(await caseStateOf(pp, caseId)).toBe('signing');
+  expect(await documentOf(pp, caseId, 'sublease_consent')).toMatchObject({ status: 'signing' });
 
   // 契約書先完成：只有一項完成，案件仍在簽署中，轉租同意還沒登錄所以不能建轉租案件
   await advanceContract(pp, contractId, 'completed');
@@ -287,9 +313,8 @@ test('包租：契約書與轉租同意兩項都完成後才生效，並自動�
   expect(early.status).toBe(409);
 
   // 附件二簽完：案件生效
-  await openCase(pp, caseId);
   await signConsent(pp, caseId);
-  await pp.reload();
+  await reload(pp);
   await expect(pp.getByText('生效中').first()).toBeVisible();
 
   // 出租權源已自動登錄：同一個租賃單位的轉租案件建得起來，送簽預覽沒有「沒有轉租同意」的原因
@@ -309,20 +334,14 @@ async function masterLeaseActive(browser: Browser, label: string) {
   return made;
 }
 
-test('轉租：包租生效後建立，簽完後通知出租人', async ({ browser }) => {
-  test.setTimeout(720_000);
+/** 轉租案件走到簽署中：包租生效後建立、擬約、送簽。回傳次承租人的 email。 */
+async function subleaseSent(browser: Browser, label: string) {
   const pp = practice.page;
-  const master = await masterLeaseActive(browser, '轉租物件');
+  const master = await masterLeaseActive(browser, label);
+  const tenantEmail = `sub-tenant-${uniqueSuffix()}@example.com`;
 
-  // 入口：包租業者的物件詳情「建立轉租案件」
-  await pp.goto(`/properties/${master.practicePropertyId}`);
-  // 這家業者對這個物件能建的案件種類不只一種，入口是下拉選單
-  await clickUntil(pp.getByRole('button', { name: '建立案件' }), pp.getByRole('menuitem', { name: '建立轉租案件' }));
-  await pp.getByRole('menuitem', { name: '建立轉租案件' }).click();
-  await expect(pp.getByRole('button', { name: /下一步/ })).toBeVisible({ timeout: 120_000 });
-  await clickToUrl(pp, pp.getByRole('button', { name: /下一步/ }), EDIT_URL);
-  const contractId = lastId(pp.url(), /\/contracts\/([^/]+)\/edit$/);
-  const caseId = await caseIdOfContract(pp, contractId);
+  // 建立：包租業者在同一物件的轉租案件。新版的建立入口（#946）做好前走與畫面相同的 API（#955）
+  const { contractId, caseId } = await createDraft(pp, { case_kind: 'sublease', property_id: master.practicePropertyId });
   expect(await caseStateOf(pp, caseId)).toBe('draft');
 
   // 擬約：次承租人、租期在包租期間內、現況確認附件、專任管理人員與簽署區
@@ -333,7 +352,7 @@ test('轉租：包租生效後建立，簽完後通知出租人', async ({ brows
     data: {
       fields: {
         tenantName: '李小姐',
-        tenantEmail: `sub-tenant-${sfx}@example.com`,
+        tenantEmail,
         startDate: taipeiDate(1),
         endDate: taipeiDate(365),
         rent: 20000,
@@ -363,6 +382,13 @@ test('轉租：包租生效後建立，簽完後通知出租人', async ({ brows
   await deliverReview(pp, contractId);
   await sendContract(pp, contractId);
   expect(await caseStateOf(pp, caseId)).toBe('signing');
+  return { master, contractId, caseId, tenantEmail };
+}
+
+test('轉租：包租生效後建立，簽完後通知出租人', async ({ browser }) => {
+  test.setTimeout(720_000);
+  const pp = practice.page;
+  const { contractId, caseId } = await subleaseSent(browser, '轉租物件');
 
   // 簽完：轉租案件生效，平台通知出租人（屋主）
   await advanceContract(pp, contractId, 'completed');
@@ -382,11 +408,28 @@ test('轉租：包租生效後建立，簽完後通知出租人', async ({ brows
   await expect(pp.getByText('生效中').first()).toBeVisible();
 });
 
-test.fixme('轉租：生效時把轉租同意附給承租人', async () => {
-  // 缺的功能，不是缺的資料：案件模型在轉租契約書上宣告 enclosedCopies: ['master_lease.sublease_consent']
-  //（src/lib/case-model/definitions/sublease.ts），但承租人端沒有讀取轉租同意副本的畫面或下載，
-  // 轉租契約書的 PDF 也沒有附上它（src/app/api/contracts/[id]/pdf/route.ts 只在紙本包租契約書附附件二）。
-  // 補上之後，這裡改成：承租人登入，在自己的案件頁看到並下載轉租同意確認書。
+test('轉租：送簽後次承租人在自己的案件頁下載出租人的轉租同意確認書', async ({ browser }) => {
+  // 條例第 29 條第 2 項：包租業與次承租人簽約時，應提供經出租人同意轉租的書面文件（#929）
+  test.setTimeout(720_000);
+  const { caseId, tenantEmail } = await subleaseSent(browser, '轉租同意物件');
+
+  // 次承租人送簽時成為案件成員，用 email 驗證碼登入承租人端
+  const context = await newUserContext(browser);
+  try {
+    const tp = await context.newPage();
+    await signIn(tp, tenantEmail);
+    await visit(tp, `/tenant/cases/${caseId}`);
+    const link = tp.getByRole('link', { name: `下載${SUBLEASE_CONSENT_LABEL}` });
+    await expect(link).toBeVisible({ timeout: 60_000 });
+    const href = await link.getAttribute('href');
+    expect(href).toBeTruthy();
+    const file = await tp.request.get(href as string);
+    expect(file.status()).toBe(200);
+    expect(file.headers()['content-type']).toBe('application/pdf');
+    expect((await file.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  } finally {
+    await context.close();
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -398,21 +441,8 @@ async function lettingMandateDrafted(browser: Browser, label: string) {
   const property = await ownerProperty(browser, owner, `E2E ${label} ${sfx}`);
   const accepted = await acceptedRequest(owner, practice, { kind: 'letting_mandate', property, employmentId: brokerId });
 
-  // 入口：申請詳情，租賃單位那一列的「擬定委託租賃合約」
-  await pp.goto(`/requests/${accepted.requestId}`);
-  const draftButton = pp.getByRole('button', { name: /擬定委託租賃合約/ }).first();
-  // dev server 第一次編譯建約精靈時，頁面的程式碼載入會中斷，畫面退回申請頁，但案件與合約已經建好。這時用 API 找出草稿合約，直接開編輯頁
-  await expect(async () => {
-    if (!EDIT_URL.test(pp.url()) && (await draftButton.isVisible())) await draftButton.click({ timeout: 5_000 });
-    await pp.waitForURL(EDIT_URL, { timeout: 30_000 });
-  }).toPass({ timeout: 90_000 }).catch(() => undefined);
-  if (!EDIT_URL.test(pp.url())) {
-    const found = await draftContractOf(pp, accepted.practicePropertyId);
-    await pp.goto(`/contracts/${found.contractId}/edit`);
-  }
-  await expect(pp.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 120_000 });
-  const contractId = lastId(pp.url(), /\/contracts\/([^/]+)\/edit$/);
-  const caseId = await caseIdOfContract(pp, contractId);
+  // 建立：來源申請的委託租賃案件。新版的建立入口（#946）做好前走與畫面相同的 API（#955）
+  const { contractId, caseId } = await createDraft(pp, { case_kind: 'letting_mandate', request_id: accepted.requestId });
 
   const seat = await practitionerSeat(pp, contractId);
   await assignPractitioner(pp, contractId, seat);
@@ -440,15 +470,26 @@ async function lettingMandateActive(browser: Browser, label: string) {
   return made;
 }
 
+/** 新版資產詳情的「刊登」區。 */
+const listingRegion = (page: Page) => page.getByRole('region', { name: '刊登' });
+
+async function openAsset(page: Page, propertyId: string): Promise<void> {
+  await visit(page, `/properties/${propertyId}`);
+  await expect(listingRegion(page)).toBeVisible({ timeout: 60_000 });
+}
+
+const NO_LISTING_RIGHT = '包租案件或委託租賃案件生效後，才能刊登';
+
 test('委託租賃：生效後經紀業者才能刊登', async ({ browser }) => {
   test.setTimeout(600_000);
   const pp = practice.page;
   const made = await lettingMandateDrafted(browser, '委託租賃物件');
   const listing = { title: 'E2E 委託租賃刊登', rent: 18000, deposit: 36000, marked_lat: 25.0337, marked_lng: 121.5435 };
 
-  // 案件還在草稿：經紀業者沒有刊登權，畫面寫明原因，API 回 409
-  await pp.goto(`/properties/${made.practicePropertyId}`);
-  await expect(pp.getByText('包租案件或委託租賃案件生效後，才能刊登').first()).toBeVisible();
+  // 案件還在草稿：經紀業者沒有刊登權，資產詳情的刊登區寫明原因、沒有建立的按鈕，API 回 409
+  await openAsset(pp, made.practicePropertyId);
+  await expect(listingRegion(pp).getByText(NO_LISTING_RIGHT)).toBeVisible();
+  await expect(listingRegion(pp).getByRole('button', { name: '建立刊登' })).toHaveCount(0);
   const before = await call(pp, 'POST', `/api/properties/${made.practicePropertyId}/listing`, { data: listing });
   expect(before.status).toBe(409);
   expect(before.body.code).toBe('lister_not_allowed');
@@ -458,19 +499,51 @@ test('委託租賃：生效後經紀業者才能刊登', async ({ browser }) => 
   expect(await caseStateOf(pp, made.caseId)).toBe('signing');
   const during = await call(pp, 'POST', `/api/properties/${made.practicePropertyId}/listing`, { data: listing });
   expect(during.status).toBe(409);
+  await openAsset(pp, made.practicePropertyId);
+  await expect(listingRegion(pp).getByText(NO_LISTING_RIGHT)).toBeVisible();
   await advanceContract(pp, made.contractId, 'completed');
   expect(await caseStateOf(pp, made.caseId)).toBe('active');
 
-  // 生效後：畫面不再寫沒有刊登權，經紀業者建立刊登並指定經紀人發布
-  await pp.goto(`/properties/${made.practicePropertyId}`);
-  await expect(pp.getByText('包租案件或委託租賃案件生效後，才能刊登')).toHaveCount(0);
-  const created = await must<{ data: { id: string } }>(pp, '建立刊登', 'POST', `/api/properties/${made.practicePropertyId}/listing`, { data: listing });
-  const withoutBroker = await call(pp, 'POST', `/api/listings/${created.data.id}/publish`);
+  // 生效後：刊登區不再寫沒有刊登權，經紀業者在畫面建立刊登
+  await openAsset(pp, made.practicePropertyId);
+  await expect(listingRegion(pp).getByText(NO_LISTING_RIGHT)).toHaveCount(0);
+  await listingRegion(pp).getByRole('button', { name: '建立刊登' }).click();
+  const sheet = pp.getByRole('dialog', { name: '建立刊登' });
+  await sheet.getByLabel('標題').fill(listing.title);
+  await sheet.getByLabel('租金').fill(String(listing.rent));
+  await sheet.getByLabel('押金').fill(String(listing.deposit));
+  // 位置：在地圖上標位置。測試不依賴圖資，按「標在地圖中心」標下行政區的中心
+  await sheet.getByRole('button', { name: '標在地圖中心' }).click({ timeout: 30_000 });
+  await expect(sheet.getByText('已標位置')).toBeVisible();
+  await sheet.getByRole('button', { name: '儲存', exact: true }).click();
+  await expect(pp.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+  await expect(listingRegion(pp)).toContainText(listing.title, { timeout: 30_000 });
+  await expect(listingRegion(pp)).toContainText('草稿');
+  const draft = await must<{ data: { status: string; title: string; marked_lat: number | null } }>(pp, '讀刊登', 'GET', `/api/properties/${made.practicePropertyId}/listing`);
+  expect(draft.data).toMatchObject({ status: 'draft', title: listing.title });
+  expect(draft.data.marked_lat).not.toBeNull();
+
+  // 發布前必須指定經紀人：畫面在選好之前不給發布，API 也回 409
+  const publishButton = listingRegion(pp).getByRole('button', { name: '發布', exact: true });
+  await expect(publishButton).toBeDisabled();
+  const listingId = (await must<{ data: { id: string } }>(pp, '讀刊登編號', 'GET', `/api/properties/${made.practicePropertyId}/listing`)).data.id;
+  const withoutBroker = await call(pp, 'POST', `/api/listings/${listingId}/publish`);
   expect(withoutBroker.status).toBe(409);
   expect(withoutBroker.body.code).toBe('broker_required');
-  await must(pp, '發布刊登', 'POST', `/api/listings/${created.data.id}/publish`, { data: { broker_employment_id: brokerId } });
+
+  // 指定經紀人後在畫面發布，刊登區顯示刊登中，API 的狀態一致
+  await listingRegion(pp).getByLabel('廣告稿的經紀人').selectOption(brokerId);
+  await publishButton.click();
+  await expect(listingRegion(pp)).toContainText('刊登中', { timeout: 30_000 });
   const latest = await must<{ data: { status: string } }>(pp, '讀刊登', 'GET', `/api/properties/${made.practicePropertyId}/listing`);
   expect(latest.data.status).toBe('published');
+
+  // 下架：畫面確認後下架，狀態回到已下架
+  await listingRegion(pp).getByRole('button', { name: '下架', exact: true }).click();
+  await pp.getByRole('alertdialog').getByRole('button', { name: '下架', exact: true }).click();
+  await expect(listingRegion(pp)).toContainText('已下架', { timeout: 30_000 });
+  const unlisted = await must<{ data: { status: string } }>(pp, '讀刊登', 'GET', `/api/properties/${made.practicePropertyId}/listing`);
+  expect(unlisted.data.status).toBe('unlisted');
 });
 
 test('租賃（仲介成交）：經紀人與出租人、承租人簽完不動產說明書，租賃契約書才能送簽，簽完案件生效', async ({ browser }) => {
@@ -480,11 +553,7 @@ test('租賃（仲介成交）：經紀人與出租人、承租人簽完不動�
   const mandate = await lettingMandateActive(browser, '仲介成交物件');
 
   // 屋主在同一個租賃單位建租賃案件：居間由平台帶入，使用者不能勾
-  await op.goto(`/properties/${mandate.property.id}`);
-  await clickUntil(op.getByRole('button', { name: '建立租賃案件' }), op.getByRole('button', { name: /下一步/ }));
-  await clickToUrl(op, op.getByRole('button', { name: /下一步/ }), EDIT_URL);
-  const contractId = lastId(op.url(), /\/contracts\/([^/]+)\/edit$/);
-  const leaseCaseId = await caseIdOfContract(op, contractId);
+  const { contractId, caseId: leaseCaseId } = await createDraft(op, { case_kind: 'lease', property_id: mandate.property.id });
   const draft = await must<{ data: { fields: { routing: { brokerMediated: boolean } } } }>(op, '讀租約草稿', 'GET', `/api/contracts/${contractId}`);
   expect(draft.data.fields.routing.brokerMediated).toBe(true);
   await must(op, '補租約欄位', 'PUT', `/api/contracts/${contractId}`, {
@@ -511,19 +580,14 @@ test('租賃（仲介成交）：經紀人與出租人、承租人簽完不動�
   });
 
   // 屋主送簽說明書，依序簽署：經紀人、出租人、承租人
-  await must(op, '送簽不動產說明書', 'POST', `/api/cases/${leaseCaseId}/documents/property-disclosure/send`);
+  const sentDisclosure = await must<{ data: { id: string } }>(op, '送簽不動產說明書', 'POST', `/api/cases/${leaseCaseId}/documents/property-disclosure/send`);
   await openCase(op, leaseCaseId);
-  await expect(op.getByText('不動產說明書').first()).toBeVisible();
-  // mock 模式的「模擬目前的簽署人簽署」每按一次推進一位簽署人，簽完為止（不寫死人數）
-  await expect(async () => {
-    await openCase(op, leaseCaseId);
-    if (await op.getByRole('link', { name: '下載不動產說明書' }).isVisible()) return;
-    await op.getByRole('button', { name: '模擬目前的簽署人簽署' }).click({ timeout: 10_000 });
-    await expect(op.getByRole('link', { name: '下載不動產說明書' })).toBeVisible({ timeout: 20_000 }).catch(() => undefined);
-    await openCase(op, leaseCaseId);
-    await expect(op.getByRole('link', { name: '下載不動產說明書' })).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 180_000 });
-  await expect(op.getByRole('link', { name: '下載不動產說明書' })).toBeVisible();
+  await expect(itemRow(op, DISCLOSURE_TITLE)).toContainText('簽署中');
+  // mock 模式每按一次「模擬目前的簽署人簽署」簽一位簽署人，簽完為止（不寫死人數）
+  const disclosureId = await signDocumentOnScreen(op, leaseCaseId, 'property_disclosure');
+  expect(disclosureId).toBe(sentDisclosure.data.id);
+  // 已簽的說明書能下載（新版案件詳情還沒有下載連結，打同一支 API）
+  await expectDocumentFile(op, leaseCaseId, disclosureId);
   // 說明書完成不代表案件生效：契約書還沒簽
   expect(await caseStateOf(op, leaseCaseId)).toBe('signing');
 

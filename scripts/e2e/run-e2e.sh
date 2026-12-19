@@ -9,6 +9,16 @@
 #   E2E_PORT      dev server port，預設 3410。
 #   E2E_PG_PORT   PGlite port，預設 54000 加上 dev port 的後三位數（3410 對應 54410）。
 #   E2E_TMP       dev server 與 PGlite 的 log 目錄，預設 $TMPDIR。
+#   E2E_SERVER    start（預設）或 dev。start 先跑正式建置（next build），再用 next start 起伺服器；dev 用 next dev。
+#
+# 預設用正式建置（#940）。next dev 邊跑邊編譯，記憶體一路成長，已用堆積超過上限的 80% 就自己重啟，
+# 重啟中的請求斷線（ECONNRESET、ERR_CONNECTION_REFUSED）；第一次打到的路由還要等編譯，換頁與登入後的跳轉會逾時。
+# 這兩件事讓長流程（例如五種業務）每次隨機失敗一題。next start 不編譯，也沒有記憶體重啟。
+# 要測 next dev 專有的行為（熱更新，e2e/flows/dev-server-reload.e2e.ts）時用 E2E_SERVER=dev。
+#
+# 正式建置的伺服器是 NODE_ENV=production，所以外殼另外設定兩個值，都只在這次執行有效：
+#   AUTH_SECRET     正式環境沒有它就停用登入。每次執行隨機產生，不寫進任何檔案。
+#   MAILER_ADAPTER  正式環境必須明寫。設成 log，測試才能從 /demo/otp 取驗證碼（開發環境本來就是 log）。
 #
 # 簽署走 mock 模式：外殼清掉 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET，不呼叫點點簽。
 # 登入走 email 驗證碼：Mailer 用 log adapter，測試從 /demo/otp 取碼。應用程式碼沒有為測試開後門。
@@ -24,12 +34,15 @@ export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
 if [ $# -lt 1 ]; then echo "用法：run-e2e.sh <flows|visual|baseline> [Playwright 參數...]" >&2; exit 64; fi
 PROJECT=$1; shift
 case "$PROJECT" in flows|visual|baseline) ;; *) echo "第一個參數必須是 flows、visual 或 baseline，收到「$PROJECT」" >&2; exit 64 ;; esac
+SERVER=${E2E_SERVER:-start}
+case "$SERVER" in start|dev) ;; *) echo "E2E_SERVER 必須是 start 或 dev，收到「$SERVER」" >&2; exit 64 ;; esac
 
 PORT=${E2E_PORT:-3410}
 PG_PORT=${E2E_PG_PORT:-$((54000 + PORT % 1000))}
 TMP=${E2E_TMP:-${TMPDIR:-/tmp}}
 PG_LOG=$TMP/e2e-pg-$PORT.log
 NEXT_LOG=$TMP/e2e-next-$PORT.log
+BUILD_LOG=$TMP/e2e-build-$PORT.log
 DIST=.next-e2e-$PORT
 : > "$PG_LOG"; : > "$NEXT_LOG"
 
@@ -62,6 +75,14 @@ for p in "$PORT" "$PG_PORT"; do
   if lsof -nP -iTCP:"$p" -sTCP:LISTEN -t >/dev/null 2>&1; then echo "port $p 已被占用，停止" >&2; trap - EXIT; exit 65; fi
 done
 
+# 正式建置在 PGlite 啟動前跑完：建置不連資料庫，也不需要登入的金鑰。兩者錯開，記憶體尖峰才不會疊加
+if [ "$SERVER" = start ]; then
+  echo "正式建置中（log：$BUILD_LOG）"
+  if ! env NEXT_DIST_DIR=$DIST NEXT_TELEMETRY_DISABLED=1 npx next build > "$BUILD_LOG" 2>&1; then
+    echo "正式建置失敗" >&2; tail -40 "$BUILD_LOG" >&2; exit 1
+  fi
+fi
+
 PG_PORT=$PG_PORT node --max-old-space-size=6144 --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke/pg-socket-server.mjs > "$PG_LOG" 2>&1 &
 PG_PID=$!
 wait_for "$PG_LOG" ready 120 || exit 1
@@ -80,19 +101,26 @@ if [ "${CI:-}" = true ] && [ "${MEM_KB:-0}" -ge $((15 * 1024 * 1024)) ]; then
   DEV_NODE_OPTIONS="$DEV_NODE_OPTIONS --max-old-space-size=10240"
 fi
 
-env -u DOTTEDSIGN_CLIENT_ID -u DOTTEDSIGN_CLIENT_SECRET $OPERATOR_ENV \
-  NODE_OPTIONS="$DEV_NODE_OPTIONS" \
-  NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1 \
-  MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1 \
-  npx next dev --webpack -p "$PORT" > "$NEXT_LOG" 2>&1 &
+SERVER_ENV=(env -u DOTTEDSIGN_CLIENT_ID -u DOTTEDSIGN_CLIENT_SECRET $OPERATOR_ENV
+  NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1
+  MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1)
+
+if [ "$SERVER" = start ]; then
+  # next start 會印「does not work with output: standalone」的警告：部署用 standalone 的 server.js，
+  # 這裡用 next start 省掉複製靜態檔的步驟。兩者跑的是同一份建置產物，實測五種業務全部通過
+  AUTH_SECRET_VALUE=$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")
+  "${SERVER_ENV[@]}" AUTH_SECRET="$AUTH_SECRET_VALUE" npx next start -p "$PORT" > "$NEXT_LOG" 2>&1 &
+else
+  "${SERVER_ENV[@]}" NODE_OPTIONS="$DEV_NODE_OPTIONS" npx next dev --webpack -p "$PORT" > "$NEXT_LOG" 2>&1 &
+fi
 NEXT_PID=$!
 wait_for "$NEXT_LOG" "Ready in" 180 || exit 1
 
 # 用 localhost：Next 預設只放行 localhost 的 dev 資源，127.0.0.1 會被擋
-BASE_URL="http://localhost:$PORT" npx playwright test --project="$PROJECT" "$@"
+BASE_URL="http://localhost:$PORT" E2E_SERVER=$SERVER npx playwright test --project="$PROJECT" "$@"
 STATUS=$?
 # 通過時也印：下次要不要再調上限，看這個數字
-echo "next dev 因記憶體重啟 $(grep -c 'used memory threshold, restarting' "$NEXT_LOG") 次"
+[ "$SERVER" = dev ] && echo "next dev 因記憶體重啟 $(grep -c 'used memory threshold, restarting' "$NEXT_LOG") 次"
 # 失敗時印出 dev server 的最後幾行，CI 才看得到伺服器是否當掉（例如記憶體不足）
-if [ "$STATUS" -ne 0 ]; then echo "---- next dev 最後 40 行 ----" >&2; tail -40 "$NEXT_LOG" >&2; fi
+if [ "$STATUS" -ne 0 ]; then echo "---- next $SERVER 最後 40 行 ----" >&2; tail -40 "$NEXT_LOG" >&2; fi
 exit $STATUS

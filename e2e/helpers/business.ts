@@ -297,6 +297,18 @@ export async function pdfPageCount(page: Page, contractId: string): Promise<numb
 
 export const signBox = { w: 0.2, h: 0.06 };
 
+/**
+ * 建立案件與第一份合約草稿：與畫面的建立入口送出的請求相同（POST /api/contracts，#955）。
+ * 舊的建約精靈與申請頁的擬約按鈕不再有畫面入口，新版的建立入口由 #946 補上；在那之前資料準備走 API。
+ */
+export async function createDraft(
+  page: Page,
+  body: { case_kind: 'lease' | 'master_lease' | 'sublease' | 'management' | 'letting_mandate'; property_id?: string; request_id?: string; rental_unit_id?: string },
+): Promise<{ contractId: string; caseId: string }> {
+  const created = await must<{ data: { id: string; case_id: string } }>(page, `建立${body.case_kind}案件與草稿`, 'POST', '/api/contracts', { data: body });
+  return { contractId: created.data.id, caseId: created.data.case_id };
+}
+
 export async function sendContract(page: Page, contractId: string): Promise<void> {
   await must(page, '合約送簽', 'POST', `/api/contracts/${contractId}/send`);
 }

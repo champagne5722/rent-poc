@@ -7,6 +7,7 @@ import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 import { clickUntil } from '../helpers/ui';
 import { waitForButtonOrReload } from '../helpers/wait-for-button';
+import { muteDevServerReload } from '../baseline/session';
 
 // 可用性基準的渲染檢查（usability-baseline skill，第 1 層，前台與後台共用）。
 // 每一頁量三件事：axe 的 WCAG 2.2 A 與 AA 違規（含 24px 的 target-size）、前台 44px 的觸控目標、Tab 走過時焦點看不到的次數。
@@ -57,43 +58,43 @@ const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: t
 
 const TARGETS: Target[] = [
   { name: '登入', path: '/login', anonymous: true },
-  { name: '工作台', path: '/', ...BACKOFFICE },
   // 讀資料庫的我的待辦（#910）：測試開頭建立的草稿案件與一筆新的詢問都在清單裡。
   // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦（詢問）量
-  { name: '我的待辦', path: '/?ui=next', ...BACKOFFICE },
-  { name: '我的待辦的摘要', path: '/?ui=next', ...BACKOFFICE, openRow: /回覆詢問/ },
+  { name: '我的待辦', path: '/', ...BACKOFFICE },
+  { name: '我的待辦的摘要', path: '/', ...BACKOFFICE, openRow: /回覆詢問/ },
   // 示範資料的我的待辦（帶 account）：八個示範帳號的驗收用，仍要量
-  { name: '我的待辦（示範資料）', path: '/?ui=next&account=a.pm1@example.com', ...BACKOFFICE },
-  { name: '我的待辦的摘要（示範資料）', path: '/?ui=next&account=a.pm1@example.com', ...BACKOFFICE, openRow: /回應報修/ },
-  { name: '新版案件列表', path: '/cases?ui=next', ...BACKOFFICE },
-  { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /E2E 可用性/ },
-  { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
+  { name: '我的待辦（示範資料）', path: '/?account=a.pm1@example.com', ...BACKOFFICE },
+  { name: '我的待辦的摘要（示範資料）', path: '/?account=a.pm1@example.com', ...BACKOFFICE, openRow: /回應報修/ },
+  { name: '新版案件列表', path: '/cases', ...BACKOFFICE },
+  { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
+  { name: '新版案件詳情', path: '/cases/L-05c', ...BACKOFFICE },
   // 網址是資料庫的案件編號時讀真實資料（#913）
-  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}?ui=next`, ...BACKOFFICE },
-  { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
+  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
+  { name: '新版文件頁', path: '/contracts/L-05b', ...BACKOFFICE },
+  { name: '新版附件一現況確認書', path: '/contracts/P-03/attachments/condition', ...BACKOFFICE },
+  { name: '新版附件一現況確認書（送簽後）', path: '/contracts/P-04/attachments/condition', ...BACKOFFICE },
+  { name: '新版附件三修繕費用確認書', path: '/contracts/P-03/attachments/repair', ...BACKOFFICE },
+  { name: '新版附件三修繕費用確認書（送簽後）', path: '/contracts/P-04/attachments/repair', ...BACKOFFICE },
   // 資料庫的合約（#914）：網址是合約的 ID，草稿沒有簽署人
-  { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}?ui=next`, ...BACKOFFICE },
+  { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE },
   // 帶示範帳號是示範資料（第二批資料還沒寫進資料庫，#912）；不帶是資料庫的資料
-  { name: '新版資產列表', path: '/properties?ui=next&account=lin%40example.com', ...BACKOFFICE },
-  { name: '新版資產列表（資料庫）', path: '/properties?ui=next', ...BACKOFFICE },
-  { name: '新版資產詳情', path: '/properties/RE-05?ui=next', ...BACKOFFICE },
-  { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?ui=next&tab=cases', ...BACKOFFICE },
+  { name: '新版資產列表', path: '/properties?account=lin%40example.com', ...BACKOFFICE },
+  { name: '新版資產列表（資料庫）', path: '/properties', ...BACKOFFICE },
+  { name: '新版資產詳情', path: '/properties/RE-05', ...BACKOFFICE },
+  { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?tab=cases', ...BACKOFFICE },
   // 網址的編號是物件的營運資料編號時讀資料庫（#915）
-  { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}?ui=next`, ...BACKOFFICE },
-  { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?ui=next&tab=cases`, ...BACKOFFICE },
-  { name: '新版資產列表的摘要', path: '/properties?ui=next&account=lin%40example.com', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
-  { name: '新版資產列表的摘要（資料庫）', path: '/properties?ui=next', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
+  { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
+  { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?tab=cases`, ...BACKOFFICE },
+  { name: '新版資產列表的摘要', path: '/properties?account=lin%40example.com', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
+  { name: '新版資產列表的摘要（資料庫）', path: '/properties', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
-  { name: '新版資產總覽', path: '/owner?ui=next' },
-  { name: '物件', path: '/properties', ...BACKOFFICE },
-  { name: '物件詳情', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
+  { name: '新版資產總覽', path: '/owner' },
+  { name: '新版資產總覽（示範資料）', path: '/owner?account=lin%40example.com' },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
-  { name: '建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE },
-  { name: '編輯合約', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
-  { name: '合約詳情', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE },
-  { name: '案件詳情', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
-  { name: '合約', path: '/contracts', ...BACKOFFICE },
-  { name: '案件', path: '/cases', ...BACKOFFICE },
+  // 舊的合約網址導到新頁（#955）：列表導到案件列表，草稿續編導到文件頁，建立合約導到資產的案件分頁，量的是導向後的頁面
+  { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },
+  { name: '舊網址：草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
+  { name: '舊網址：建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE },
   { name: '詢問', path: '/inquiries', ...BACKOFFICE },
   { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE },
   { name: '通知', path: '/notifications', ...BACKOFFICE },
@@ -167,6 +168,9 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
 
 test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ page, browser }) => {
   test.setTimeout(600_000);
+  // 逐頁量測時，其他路由第一次編譯會讓 next dev 對開著的頁面送熱更新而整頁重載，
+  // 打斷按 Tab 量焦點的 page.evaluate（Execution context was destroyed）。做法同五種業務（#940）。
+  await muteDevServerReload(page.context());
   const property = await seedVerifiedProperty(page, browser, `E2E 可用性 ${uniqueSuffix()}`);
   const draft = await seedDraftWithCase(page, property.id);
 
@@ -181,6 +185,7 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   for (const target of TARGETS) {
     if (target.anonymous) {
       const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+      await muteDevServerReload(context);
       const anon = await context.newPage();
       await stubMapTiles(anon);
       actual[target.name] = await measure(anon, target, seeded);

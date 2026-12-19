@@ -1,4 +1,4 @@
-import { authorize, bindAccessContext, Forbidden } from '../authorize';
+import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authorize';
 import { hostRoleOn, listAvailableCaseKinds } from '../case-store';
 import type { CaseConditions, CaseKind, CaseState } from '../case-model';
 import { requestContext } from '../current-request-context';
@@ -6,10 +6,15 @@ import { getPropertyOwnership } from '../ownership';
 import { getPropertyRoster } from '../ownership/roster-repository';
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
+import { brokerCandidates } from '../brokering';
+import { listingAreaOf } from '../listings/address';
+import { loadListingEligibility } from '../listings/eligibility';
+import { getLatestListingForProperty } from '../listings/repository';
 import { getProperty, listSiblingUnits } from '../properties';
 import { toDbContext, type RequestContext } from '../request-context';
 import type { OrgTx } from '../pg/with-tx';
 import { livePropertyHolding, type LiveMovableHolder } from './derive';
+import { assetListingView, type AssetListingView } from './listing';
 import { buildLiveAssetDetail, type LiveAssetInput, type LiveCase, type LiveMovable } from './live';
 import type { AssetDetailView } from './view';
 
@@ -95,6 +100,21 @@ async function publicListingUnits(tx: OrgTx, unitIds: readonly string[]): Promis
   return new Set(rows.map((r) => r.rental_unit_id));
 }
 
+/** 刊登區：最近一筆刊登，加上這個身分能做什麼（資格與角色權限，和各刊登 API 用同一套）。 */
+async function readListing(tx: OrgTx, property: NonNullable<Awaited<ReturnType<typeof getProperty>>>): Promise<AssetListingView> {
+  const eligibility = await loadListingEligibility(tx, property);
+  const area = listingAreaOf(property.address);
+  const { latitude = null, longitude = null } = property.anchor ?? {};
+  return assetListingView({
+    propertyId: property.id,
+    listing: await getLatestListingForProperty(tx, property.id),
+    eligibility,
+    canManage: (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed,
+    brokers: eligibility.eligible && eligibility.requiresDesignatedBroker ? await brokerCandidates(tx, new Date()) : [],
+    place: { area: area && `${area.city}${area.district}`, suggestion: latitude === null || longitude === null ? null : { lat: latitude, lng: longitude } },
+  });
+}
+
 /** 在已開好的交易裡載入。測試用它，頁面用 loadAssetDetail。 */
 export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today: string): Promise<AssetDetailLoad> {
   if (!isUlid(id)) return { kind: 'not_found' };
@@ -139,7 +159,8 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
       movables: await movablesOnUnits(tx, unitIds),
       availableKinds: availableKinds as CaseKind[],
     };
-    return { kind: 'ok', detail: buildLiveAssetDetail(input, today) };
+    const listing = await readListing(tx, property);
+    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing } };
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'not_found' };
     throw error;

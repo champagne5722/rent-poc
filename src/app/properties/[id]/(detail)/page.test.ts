@@ -2,15 +2,14 @@
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import PropertyDetail from '@/components/PropertyDetail';
 import AssetDetailNext, { type AssetDetailNextProps } from '@/components/asset-detail/AssetDetailNext';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenDetail from './ForbiddenDetail';
 import PropertyDetailPage from './page';
 
-// 物件詳情（#888）：不帶參數是舊版，ui=next 是新版的資產詳情；兩者都要登入。
+// 資產詳情（#888、#955）：新版是唯一的畫面（不帶 ui=next），要登入。示範代號的資產只在示範與測試環境有效。
 
-const state = vi.hoisted(() => ({ error: null as Error | null, notFound: false, load: { kind: 'not_found' } as { kind: string; detail?: unknown }, loadedWith: null as unknown }));
+const state = vi.hoisted(() => ({ error: null as Error | null, notFound: false, load: { kind: 'not_found' } as { kind: string; detail?: unknown }, loadedWith: null as unknown, property: { kind: 'ok' } as { kind: string } }));
 vi.mock('@/lib/asset-detail/load', () => ({
   loadAssetDetail: async (id: string, today: string) => {
     if (state.error) throw state.error;
@@ -18,14 +17,13 @@ vi.mock('@/lib/asset-detail/load', () => ({
     return state.load;
   },
 }));
-vi.mock('@/lib/property-detail-load', () => ({ loadPropertyDetail: async () => ({ kind: 'ok', property: { id: 'x' } }) }));
+vi.mock('@/lib/property-detail-load', () => ({ loadPropertyDetail: async () => state.property }));
 vi.mock('@/lib/current-request-context', () => ({
   requestContext: async () => {
     if (state.error) throw state.error;
     return { kind: 'org' };
   },
 }));
-vi.mock('@/components/PropertyDetail', () => ({ default: () => null }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`redirect:${to}`);
@@ -38,10 +36,10 @@ vi.mock('next/navigation', () => ({
 }));
 
 type AnyElement = ReactElement<Record<string, unknown>>;
-const open = async (id: string, searchParams: { ui?: string; account?: string; tab?: string } = {}) =>
+const open = async (id: string, searchParams: { account?: string; tab?: string } = {}) =>
   (await PropertyDetailPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve(searchParams) })) as AnyElement;
 const openNext = async (id: string, account?: string, tab?: string) => {
-  const wrapper = await open(id, { ui: 'next', account, tab });
+  const wrapper = await open(id, { account, tab });
   return (await (wrapper.type as (p: unknown) => Promise<AnyElement>)(wrapper.props)) as unknown as ReactElement<AssetDetailNextProps>;
 };
 
@@ -50,14 +48,11 @@ beforeEach(() => {
   state.notFound = false;
   state.load = { kind: 'not_found' };
   state.loadedWith = null;
+  state.property = { kind: 'ok' };
 });
 
 describe('物件詳情頁', () => {
-  it('不帶 ui=next 時仍是舊版', async () => {
-    expect((await open('01ABC')).type).toBe(PropertyDetail);
-  });
-
-  it('ui=next 是新版的資產詳情：account 選示範帳號，帶出這件資產與看得到它的帳號', async () => {
+  it('account 選示範帳號，帶出這件資產與看得到它的帳號', async () => {
     const el = await openNext('RE-05', 'c.admin@example.com');
     expect(el.type).toBe(AssetDetailNext);
     expect(el.props.account).toBe('c.admin@example.com');
@@ -87,9 +82,19 @@ describe('物件詳情頁', () => {
     expect(el.props.account).toBe(el.props.accounts![0].email);
   });
 
-  it('沒有登入時導向登入頁，登入後回到新版的同一件資產', async () => {
+  it('沒有登入時導向登入頁，登入後回到同一件資產', async () => {
     state.error = new Unauthenticated();
-    await expect(openNext('RE-05')).rejects.toThrow('redirect:/login?next=%2Fproperties%2FRE-05%3Fui%3Dnext');
+    await expect(openNext('RE-05')).rejects.toThrow('redirect:/login?next=%2Fproperties%2FRE-05');
+  });
+
+  it('示範環境以外，示範代號的資產是找不到（#955）', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      await expect(openNext('RE-05', 'c.admin@example.com')).rejects.toThrow('not-found');
+      expect(state.notFound).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   // 網址的編號是物件的營運資料編號（ULID）時讀資料庫；示範代號仍走示範資料
@@ -117,14 +122,20 @@ describe('物件詳情頁', () => {
 
     it('目前的身分不是組織時顯示沒有權限的畫面', async () => {
       state.load = { kind: 'forbidden' };
-      const wrapper = await open(ID, { ui: 'next' });
+      const wrapper = await open(ID);
       const el = (await (wrapper.type as (p: unknown) => Promise<AnyElement>)(wrapper.props)) as AnyElement;
       expect(el.type).toBe(ForbiddenDetail);
     });
 
-    it('沒有登入時導向登入頁，登入後回到新版的同一件資產', async () => {
+    it('這一筆是登錄申請時，導到申請詳情（MIL-221）', async () => {
+      state.property = { kind: 'registration' };
+      await expect(openNext(ID)).rejects.toThrow(`redirect:/registrations/${ID}`);
+      expect(state.notFound).toBe(false);
+    });
+
+    it('沒有登入時導向登入頁，登入後回到同一件資產', async () => {
       state.error = new Unauthenticated();
-      await expect(openNext(ID)).rejects.toThrow(`redirect:/login?next=%2Fproperties%2F${ID}%3Fui%3Dnext`);
+      await expect(openNext(ID)).rejects.toThrow(`redirect:/login?next=%2Fproperties%2F${ID}`);
     });
   });
 });

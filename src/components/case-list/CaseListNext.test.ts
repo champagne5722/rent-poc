@@ -60,7 +60,7 @@ describe('新版案件列表', () => {
   it('摘要的「開啟完整頁」開到這一件的新版詳情，帶著目前的示範帳號（#874）', () => {
     const rows = rowsOf('d.admin@example.com');
     const config = caseListConfig(rows, 'd.admin@example.com');
-    expect(config.open.href?.(rows[0])).toBe(`/cases/${rows[0].id}?ui=next&account=d.admin%40example.com`);
+    expect(config.open.href?.(rows[0])).toBe(`/cases/${rows[0].id}?account=d.admin%40example.com`);
   });
 
   it('讀資料庫時沒有示範帳號切換；全部來自資料庫時不標示範，補了示範案件才標含示範資料（#911）', () => {
@@ -77,7 +77,7 @@ describe('新版案件列表', () => {
     const [demo] = rowsOf('d.admin@example.com');
     const config = caseListConfig([demo], 'd.admin@example.com', false);
     expect(config.open.href?.({ ...demo, id: '01JDBCASE' })).toBe('/cases/01JDBCASE');
-    expect(config.open.href?.({ ...demo, source: 'demo' })).toBe(`/cases/${demo.id}?ui=next&account=d.admin%40example.com`);
+    expect(config.open.href?.({ ...demo, source: 'demo' })).toBe(`/cases/${demo.id}?account=d.admin%40example.com`);
   });
 
   it('摘要標明示範補上的列還沒寫進資料庫', () => {

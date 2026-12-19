@@ -1,7 +1,7 @@
 // 刊登 route 共用的檢查（#760）。
 import { jsonError } from '../http';
 import type { ListingEligibility } from '../case-model';
-import { NO_LISTING_RIGHT_MESSAGE } from './display';
+import { LISTING_BLOCKED_MESSAGE } from './display';
 import { loadListingEligibility } from './eligibility';
 import type { OrgTx } from '../pg/with-tx';
 import type { Property } from '../types';
@@ -14,10 +14,10 @@ export const LOCATION_MISSING_CODE = 'location_missing';
 export const PROPERTY_NOT_VERIFIED_FOR_LISTING_CODE = 'property_not_verified';
 
 const BLOCKED: Record<Extract<ListingEligibility, { eligible: false }>['reason'], { message: string; code?: string }> = {
-  no_listing_right: { message: NO_LISTING_RIGHT_MESSAGE, code: LISTER_NOT_ALLOWED_CODE },
-  archived: { message: '物件已封存，不能刊登' },
-  property_not_verified: { message: '物件的所有權通過核對後才能刊登', code: PROPERTY_NOT_VERIFIED_FOR_LISTING_CODE },
-  unit_leased: { message: '這個租賃單位有簽署中或生效中的租約，不能刊登', code: 'unit_leased' },
+  no_listing_right: { message: LISTING_BLOCKED_MESSAGE.no_listing_right, code: LISTER_NOT_ALLOWED_CODE },
+  archived: { message: LISTING_BLOCKED_MESSAGE.archived },
+  property_not_verified: { message: LISTING_BLOCKED_MESSAGE.property_not_verified, code: PROPERTY_NOT_VERIFIED_FOR_LISTING_CODE },
+  unit_leased: { message: LISTING_BLOCKED_MESSAGE.unit_leased, code: 'unit_leased' },
 };
 
 /**

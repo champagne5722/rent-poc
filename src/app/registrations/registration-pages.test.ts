@@ -19,6 +19,7 @@ class RedirectSignal extends Error {
 class NotFoundSignal extends Error {}
 
 vi.mock('@/lib/registration-detail-load', () => ({ loadRegistrationDetail: (id: string) => loadRegistrationDetail(id) }));
+vi.mock('@/lib/asset-detail/load', () => ({ loadAssetDetail: async () => ({ kind: 'not_found' }) }));
 vi.mock('@/lib/property-detail-load', () => ({ loadPropertyDetail: (id: string) => loadPropertyDetail(id) }));
 vi.mock('next/navigation', () => ({
   redirect: (href: string) => {
@@ -60,15 +61,21 @@ describe('/registrations/[id]', () => {
 });
 
 describe('/properties/[id]', () => {
+  const ULID = '01JABCDEFGHJKMNPQRSTVWXYZ0';
+  // 資產詳情（#955）：頁面包在 async 元件裡，直接呼叫它取得結果。新版的資產詳情不收登錄申請，所以不是已成立資產時再問一次物件詳情
+  const render = async (id: string) => {
+    const { default: Page } = await import('../properties/[id]/(detail)/page');
+    const wrapper = (await Page({ ...params(id), searchParams: Promise.resolve({}) })) as unknown as { type: (p: unknown) => Promise<unknown>; props: unknown };
+    return wrapper.type(wrapper.props);
+  };
+
   it('這一筆是登錄申請：導到 /registrations/[id]', async () => {
     loadPropertyDetail.mockResolvedValue({ kind: 'registration' });
-    const { default: Page } = await import('../properties/[id]/(detail)/page');
-    await expect(Page({ ...params('01ABC'), searchParams: Promise.resolve({}) })).rejects.toMatchObject({ href: '/registrations/01ABC' });
+    await expect(render(ULID)).rejects.toMatchObject({ href: `/registrations/${ULID}` });
   });
 
   it('找不到：notFound', async () => {
     loadPropertyDetail.mockResolvedValue({ kind: 'not_found' });
-    const { default: Page } = await import('../properties/[id]/(detail)/page');
-    await expect(Page({ ...params('01ABC'), searchParams: Promise.resolve({}) })).rejects.toBeInstanceOf(NotFoundSignal);
+    await expect(render(ULID)).rejects.toBeInstanceOf(NotFoundSignal);
   });
 });

@@ -6,9 +6,12 @@ import { useRouter } from 'next/navigation';
 import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
+import DeadlineBasis, { BASIS_LIST, BasisItem } from '@/components/my-todo/DeadlineBasis';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
-import type { CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
+import CaseMembers from './CaseMembers';
+import MockSignButton from './MockSignButton';
+import type { CaseDetailDeadline, CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
 import type { DocumentTone } from '@/lib/case-detail/words';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { cn } from '@/lib/utils';
@@ -38,9 +41,9 @@ function SectionHead({ title, count }: { title: string; count?: string }) {
 }
 
 /** 示範資料的連結帶 account，讓帳號留得住；真實資料不帶。 */
-const withAccount = (account: string | undefined) => (account ? `&account=${encodeURIComponent(account)}` : '');
+const withAccount = (account: string | undefined) => (account ? `?account=${encodeURIComponent(account)}` : '');
 
-function ItemList({ title, count, items, account }: { title: string; count?: string; items: readonly CaseDetailItem[]; account: string | undefined }) {
+function ItemList({ caseId, title, count, items, account }: { caseId: string; title: string; count?: string; items: readonly CaseDetailItem[]; account: string | undefined }) {
   return (
     <section aria-label={title}>
       <SectionHead title={title} count={count} />
@@ -56,6 +59,8 @@ function ItemList({ title, count, items, account }: { title: string; count?: str
                   {!item.required && <span className="font-normal text-muted-foreground">（選填）</span>}
                 </p>
                 {item.next && <p className="mt-0.5 break-words text-xs text-muted-foreground">{item.next}</p>}
+                {/* 連到文件頁的一列整列是連結，連結裡不放按鈕；模擬簽署只給沒有文件頁的項目（附件二、不動產說明書） */}
+                {item.mockSignDocumentId && !item.documentId && <MockSignButton caseId={caseId} documentId={item.mockSignDocumentId} />}
               </div>
               <span className="shrink-0 text-xs text-muted-foreground">{item.statusLabel}</span>
             </>
@@ -64,7 +69,7 @@ function ItemList({ title, count, items, account }: { title: string; count?: str
           return (
             <li key={`${item.title}-${index}`} className="border-b">
               {item.documentId ? (
-                <Link href={`/contracts/${encodeURIComponent(item.documentId)}?ui=next${withAccount(account)}`} className={cn(rowClass, 'rounded-sm hover:bg-accent')}>
+                <Link href={`/contracts/${encodeURIComponent(item.documentId)}${withAccount(account)}`} className={cn(rowClass, 'rounded-sm hover:bg-accent')}>
                   {body}
                   <ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 </Link>
@@ -79,6 +84,30 @@ function ItemList({ title, count, items, account }: { title: string; count?: str
   );
 }
 
+/** 目前待辦的期限與依據（#900）。沒有期限的案件不畫這一段；文字與我的待辦的摘要相同。 */
+function Deadlines({ items }: { items: readonly CaseDetailDeadline[] }) {
+  return (
+    <section aria-label="期限的依據">
+      <SectionHead title="期限的依據" />
+      <div className="space-y-6 border-t pt-3">
+        {items.map((d, index) => {
+          const due = [d.dueDate, d.dueText].filter(Boolean).join('，');
+          return (
+            <div key={`${d.basis.label}-${d.dueDate}-${index}`} className="space-y-2.5">
+              {due && (
+                <dl className={BASIS_LIST}>
+                  <BasisItem label={d.dueLabel}>{due}</BasisItem>
+                </dl>
+              )}
+              <DeadlineBasis basis={d.basis} />
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function Prerequisites({ items, account }: { items: readonly CaseDetailPrerequisite[]; account: string | undefined }) {
   return (
     <section aria-label="前提案件">
@@ -89,7 +118,7 @@ function Prerequisites({ items, account }: { items: readonly CaseDetailPrerequis
             {p.effective ? <CircleCheck aria-hidden className="size-4 shrink-0 text-success" /> : <CircleDashed aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
             <span className="min-w-0 flex-1 break-words">
               {p.own && p.caseId ? (
-                <Link href={`/cases/${encodeURIComponent(p.caseId)}?ui=next${withAccount(account)}`} className="underline underline-offset-2">
+                <Link href={`/cases/${encodeURIComponent(p.caseId)}${withAccount(account)}`} className="underline underline-offset-2">
                   {p.caseName}
                 </Link>
               ) : (
@@ -117,14 +146,14 @@ export default function CaseDetailNext({ detail, account, accounts }: CaseDetail
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   const demo = accounts !== undefined && account !== undefined;
-  const query = (email: string | undefined) => `ui=next${withAccount(email)}`;
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/cases/${encodeURIComponent(detail.id)}?${query(email)}`));
+  const query = withAccount;
+  const switchAccount = (email: string) => startSwitch(() => router.push(`/cases/${encodeURIComponent(detail.id)}${query(email)}`));
   const { nextStep } = detail;
 
   return (
     <WorkspaceFrame
       title={detail.title}
-      trail={[{ label: NAV_LABEL.cases, href: `/cases?${query(account)}` }]}
+      trail={[{ label: NAV_LABEL.cases, href: `/cases${query(account)}` }]}
       tag={
         <>
           <Badge variant="outline">{detail.stateLabel}</Badge>
@@ -157,12 +186,14 @@ export default function CaseDetailNext({ detail, account, accounts }: CaseDetail
       aside={{ facts: detail.facts }}
     >
       <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone} />
+      {detail.deadlines.length > 0 && <Deadlines items={detail.deadlines} />}
       {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} account={account} />}
-      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} account={account} />}
-      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} account={account} />}
+      {detail.signingItems.length > 0 && <ItemList caseId={detail.id} title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} account={account} />}
+      {detail.otherItems.length > 0 && <ItemList caseId={detail.id} title="選填與生效後的文件項目" items={detail.otherItems} account={account} />}
       {detail.signingItems.length + detail.otherItems.length === 0 && (
         <p className="text-sm text-muted-foreground">{detail.scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>
       )}
+      {detail.members && <CaseMembers caseId={detail.id} members={detail.members} canAddCoLessee={detail.canAddCoLessee === true} />}
     </WorkspaceFrame>
   );
 }

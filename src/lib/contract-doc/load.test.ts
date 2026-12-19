@@ -131,4 +131,26 @@ describe('loadContractDoc', () => {
     const plain = await loadContractDoc(other.contractId);
     expect(plain.kind === 'ok' && plain.doc.listingId).toBeNull();
   });
+
+  it('操作區：草稿只有預覽 PDF，繼續編輯等 #949 才接上（#941、#955）', async () => {
+    const { contractId } = await newDraft();
+    const admin = await loadContractDoc(contractId);
+    expect(admin.kind === 'ok' && admin.doc.actions).toEqual(['preview_pdf']);
+    actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
+    const viewer = await loadContractDoc(contractId);
+    expect(viewer.kind === 'ok' && viewer.doc.actions).toEqual(['preview_pdf']);
+  });
+
+  it('操作區：已完成的合約出現下載已簽 PDF，不出現繼續編輯（案件狀態不影響寫入權限的判斷）', async () => {
+    const { contractId } = await newDraft();
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]);
+    });
+    const result = await loadContractDoc(contractId);
+    if (result.kind !== 'ok') throw new Error('應該讀得到');
+    expect(result.doc.actions).toContain('signed_pdf');
+    expect(result.doc.actions).toContain('preview_pdf');
+    expect(result.doc.actions).not.toContain('edit');
+  });
 });

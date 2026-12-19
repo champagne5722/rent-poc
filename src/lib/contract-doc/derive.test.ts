@@ -62,6 +62,8 @@ function input(overrides: Partial<ContractDocInput> = {}): ContractDocInput {
     mandateItems: null,
     listing: null,
     documents: [],
+    canWrite: true,
+    mock: false,
     ...overrides,
   };
 }
@@ -316,8 +318,50 @@ describe('contractDocOf：設備附件、委託標的、關聯文件與歷程', 
 });
 
 describe('contractDocOf：送簽之後不提供改寫', () => {
-  it('輸出沒有任何動作欄位', () => {
+  it('輸出只有一個動作欄位 actions（#941），沒有編輯、刪除、退回草稿的欄位，簽署中的 actions 也沒有改寫入口', () => {
     const doc = contractDocOf(input({ contract: contract({ status: 'awaiting_tenant' }) })) as unknown as Record<string, unknown>;
-    expect(Object.keys(doc).filter((k) => /action|edit|delete|revert|redraft/i.test(k))).toEqual([]);
+    expect(Object.keys(doc).filter((k) => /action|edit|delete|revert|redraft/i.test(k))).toEqual(['actions']);
+    expect(doc.actions).not.toContain('edit');
+    expect(doc.actions).not.toContain('delete');
+  });
+});
+
+describe('contractDocOf：附件（#862）', () => {
+  const masterLease = (templateVersion: number, contract_type: Contract['contract_type'] = 'master_lease') =>
+    contractDocOf(input({ contract: contract({ contract_type, fields: { ...leaseFields, templateVersion } } as Partial<Contract>), caseRecord: { id: CASE_ID, title: 't', caseKind: contract_type, state: 'draft' } }));
+
+  it('包租契約書範本 v4 以上有附件一與附件三，順序照官方', () => {
+    expect(masterLease(4).attachments).toEqual([
+      { kind: 'condition', label: '附件一　租賃標的現況確認書' },
+      { kind: 'repair', label: '附件三　出租人負擔修繕費用之項目及範圍確認書' },
+    ]);
+  });
+
+  it('包租契約書 v3 以下與其他合約類型沒有附件', () => {
+    expect(masterLease(3).attachments).toBeNull();
+    expect(masterLease(6, 'lease').attachments).toBeNull();
+    expect(masterLease(6, 'sublease').attachments).toBeNull();
+  });
+});
+
+describe('contractDocOf：操作區（#941）', () => {
+  const actions = (over: Partial<ContractDocInput>) => contractDocOf(input(over)).actions;
+
+  it('草稿、已拒簽、已撤回、已完成各出現該狀態接得上的操作', () => {
+    // 繼續編輯在新版草稿續編（#949）做好前不顯示（#955）
+    expect(actions({})).toEqual(['preview_pdf']);
+    expect(actions({ contract: contract({ status: 'declined' }) })).toEqual(['preview_pdf']);
+    expect(actions({ contract: contract({ status: 'voided' }) })).toEqual(['preview_pdf']);
+    expect(actions({ contract: contract({ status: 'completed' }) })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
+    expect(actions({ contract: contract({ status: 'completed' }), mock: true })).toEqual(['signed_pdf', 'preview_pdf']);
+  });
+
+  it('簽署中只有預覽 PDF，撤回與重寄還沒接上所以不顯示', () => {
+    expect(actions({ contract: contract({ status: 'awaiting_tenant' }) })).toEqual(['preview_pdf']);
+  });
+
+  it('沒有寫入權限時看不到寫入操作，讀取操作照舊', () => {
+    expect(actions({ canWrite: false })).toEqual(['preview_pdf']);
+    expect(actions({ contract: contract({ status: 'completed' }), canWrite: false })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
   });
 });

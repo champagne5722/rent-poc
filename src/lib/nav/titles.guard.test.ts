@@ -10,13 +10,12 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 /** 一級頁面：選單名稱的 key，與必須引用它的檔案（標題、沒有權限時的標題、瀏覽器分頁標題）。 */
 const FIRST_LEVEL_PAGES: ReadonlyArray<readonly [key: string, files: readonly string[]]> = [
-  ['properties', ['src/components/property-list/PropertyList.tsx', 'src/app/properties/(list)/ForbiddenList.tsx', 'src/app/properties/(list)/page.tsx']],
+  ['properties', ['src/app/properties/(list)/ForbiddenList.tsx', 'src/app/properties/(list)/page.tsx']],
   ['inquiries', ['src/components/InquiryList.tsx', 'src/app/inquiries/(list)/page.tsx']],
   ['requests', ['src/components/mandate-requests/RequestList.tsx', 'src/app/requests/(list)/page.tsx']],
-  ['contracts', ['src/components/ContractList.tsx', 'src/app/contracts/(list)/ForbiddenList.tsx', 'src/app/contracts/(list)/page.tsx']],
-  ['cases', ['src/components/CaseList.tsx', 'src/app/cases/(list)/ForbiddenList.tsx', 'src/app/cases/(list)/page.tsx']],
+  ['cases', ['src/app/cases/(list)/ForbiddenList.tsx', 'src/app/cases/(list)/page.tsx']],
   ['notifications', ['src/components/NotificationList.tsx', 'src/app/notifications/(list)/ForbiddenList.tsx', 'src/app/notifications/(list)/page.tsx']],
-  ['workbench', ['src/components/Workbench.tsx', 'src/app/(workbench)/page.tsx']],
+  ['workbench', ['src/app/(workbench)/page.tsx']],
   ['practice', ['src/components/PracticePanel.tsx', 'src/app/practice/(page)/page.tsx']],
   ['practitioner', ['src/components/PractitionerPanel.tsx', 'src/app/practitioner/(page)/page.tsx']],
   ['members', ['src/components/MembersPanel.tsx', 'src/app/settings/members/(list)/page.tsx']],

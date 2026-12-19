@@ -50,7 +50,7 @@ describe('新版資產總覽', () => {
 
   it('可以開到詳情的列是連結，開到新版資產詳情', () => {
     const h = html('lin@example.com');
-    expect(h).toContain('href="/properties/RE-01?ui=next&amp;account=lin%40example.com"');
+    expect(h).toContain('href="/properties/RE-01?account=lin%40example.com"');
   });
 
   it('服務類列出，標明不計入件數', () => {
@@ -74,5 +74,16 @@ describe('新版資產總覽', () => {
     const empty = { total: 0, sections: [], notCounted: { retired: 0, service: 0, notEstablished: 0 } };
     const t = renderToStaticMarkup(createElement(AssetOverviewNext, { overview: empty, account: 'lin@example.com', accounts: DEMO_ASSET_ACCOUNTS })).replace(/<[^>]+>/g, '|');
     expect(t).toContain('目前沒有資產');
+  });
+
+  it('讀資料庫時沒有示範資料標示與帳號切換，並寫明健康度目前的判斷範圍', () => {
+    const real = renderToStaticMarkup(createElement(AssetOverviewNext, { overview: demoAssetOverview('lin@example.com', TODAY) }));
+    const t = real.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+    expect(real).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.overview}</h1>`));
+    expect(t).not.toContain('示範資料');
+    expect(real).not.toContain('aria-label="示範帳號"');
+    expect(t).toContain('健康度目前依租約到期、空置與修繕判斷；租金逾期、押金結算與當事人確認的資料還沒接上。');
+    // 示範資料的畫面沒有這句：那是示範資料的狀況
+    expect(text('lin@example.com')).not.toContain('還沒接上');
   });
 });

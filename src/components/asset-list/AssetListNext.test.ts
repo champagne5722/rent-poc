@@ -141,9 +141,9 @@ describe('開到資產詳情（#888）', () => {
   it('摘要的「開啟完整頁」開到新版資產詳情，帶著目前的示範帳號；案件時間軸另有連結', () => {
     const c = config('lin@example.com');
     const row = property('lin@example.com', 'RE-01');
-    expect(c.open.href!(row)).toBe('/properties/RE-01?ui=next&account=lin%40example.com');
+    expect(c.open.href!(row)).toBe('/properties/RE-01?account=lin%40example.com');
     const peekHtml = renderToStaticMarkup(createElement('div', null, c.open.peek!(row)));
-    expect(peekHtml).toContain('href="/properties/RE-01?ui=next&amp;account=lin%40example.com&amp;tab=cases"');
+    expect(peekHtml).toContain('href="/properties/RE-01?account=lin%40example.com&amp;tab=cases"');
   });
 
   it('還沒成立的登錄申請與動產沒有詳情頁，摘要沒有連結', () => {
@@ -165,8 +165,20 @@ describe('資料庫的資料（#912）：沒有示範帳號', () => {
     const t = text(liveHtml());
     expect(t).not.toContain('示範資料');
     expect(t).not.toContain('示範帳號');
-    expect(t).toContain('健康度只依案件與租期判斷，帳務與修繕的資料還沒有寫入。');
+    expect(t).toContain('健康度依案件、租期、刊登與修繕判斷，帳務的資料還沒有寫入。');
     expect(liveHtml()).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.properties}</h1>`));
+  });
+
+  it('有登錄物件權限時，頁首右側有「新增物件」，連到 /properties/new（#903：舊列表的登錄入口移到新版）', () => {
+    const html = renderToStaticMarkup(createElement(AssetListNext, { rows: live, canRegister: true }));
+    expect(html).toMatch(/<a [^>]*href="\/properties\/new"[^>]*>[\s\S]*?新增物件/);
+  });
+
+  it('沒有登錄物件權限（唯讀成員）或示範資料時，沒有「新增物件」', () => {
+    expect(liveHtml()).not.toContain('新增物件');
+    expect(renderToStaticMarkup(createElement(AssetListNext, { rows: live, canRegister: false }))).not.toContain('/properties/new');
+    const demo = renderToStaticMarkup(createElement(AssetListNext, { rows: live, canRegister: true, account: 'lin@example.com', accounts: DEMO_ASSET_ACCOUNTS }));
+    expect(demo).not.toContain('/properties/new');
   });
 
   it('列與摘要開到物件詳情（資料庫的編號），不帶示範帳號；沒有案件時間軸的連結', () => {

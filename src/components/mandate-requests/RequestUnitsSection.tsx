@@ -3,6 +3,7 @@
 import { Button, Card, Flex, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import {
+  DRAFT_ENTRY_AVAILABLE,
   LETTING_DRAFT_LABEL,
   lettingEntry,
   masterLeaseEntry,
@@ -60,6 +61,8 @@ export default function RequestUnitsSection({ request, marks, cases, canDraft, p
           <Button type="link" size="small" href={`/cases/${row.caseId}`} aria-label={`${OPEN_CASE_LABEL}，${row.name}`}>
             {OPEN_CASE_LABEL}
           </Button>
+        ) : !DRAFT_ENTRY_AVAILABLE ? (
+          <Typography.Text type="secondary">—</Typography.Text>
         ) : row.draftHref ? (
           <Button type="link" size="small" href={row.draftHref} aria-label={`${MASTER_LEASE_DRAFT_LABEL}，${row.name}`}>
             {MASTER_LEASE_DRAFT_LABEL}

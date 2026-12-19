@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canonical } from '../official-forms/verbatim-kit';
-import { blankRepairAnnex, renderRepairAnnex, repairAnnexFromScopeNote, repairAnnexIssues, type RepairAnnex } from './repair';
+import { blankRepairAnnex, renderRepairAnnex, repairAnnexFromScopeNote, repairAnnexIssues, repairAnnexSigningDateLine, type RepairAnnex } from './repair';
 import { OFFICIAL_REPAIR } from './repair-official.fixture';
 
 // 附件三「出租人負擔修繕費用之項目及範圍確認書」（#862）。
@@ -70,5 +70,12 @@ describe('缺欄位', () => {
     ['其他聯絡方式要填', { contact: 'other' }, '附件三請填其他修繕聯絡方式'],
   ])('%s', (_name, over, message) => {
     expect(repairAnnexIssues({ ...FILLED, ...over })).toEqual([message]);
+  });
+});
+
+describe('簽署欄的日期句', () => {
+  it('電子簽署以完成日為準；紙本簽署印官方的空白日期', () => {
+    expect(repairAnnexSigningDateLine('online')).toBe('中華民國　簽署日期以電子簽署完成日為準');
+    expect(repairAnnexSigningDateLine('paper')).toBe('中華民國＿年＿月＿日');
   });
 });

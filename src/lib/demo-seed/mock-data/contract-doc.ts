@@ -162,6 +162,8 @@ function docOf(c: CaseRec, rec: ContractRec, day: (d: SpecDate) => SpecDate): Co
     derivedFrom: rec.derivedFrom ? `衍生自已被拒簽的前一份合約：${personName(rec.derivedFrom.rejectedBy)}在 ${day(rec.derivedFrom.rejectedOn)} 拒簽，原因是「${rec.derivedFrom.reason}」` : null,
     linkedDocuments: (rec.linkedDocuments ?? []).map((d) => ({ title: LINKED_DOCUMENT_TITLE[d.type] ?? d.type, statusLabel: DOCUMENT_STATUS_LABELS[d.status] })),
     history: rec.history.map((h) => ({ on: day(h.on), label: HISTORY_LABEL[h.event] })),
+    // 示範資料沒有對應的 API，操作區不出現任何操作（#941）
+    actions: [],
     signingRecord: rec.signingRecordDownloadable ? { downloadable: true, label: '簽署紀錄檔可下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
   };
 }

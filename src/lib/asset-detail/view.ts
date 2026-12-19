@@ -1,6 +1,7 @@
 import type { CaseKind, CaseState } from '../case-model';
 import type { AssetFact, AssetFlowAction, AssetUnit } from '../asset-list/row';
 import type { StatusTone } from '../status-presentation';
+import type { AssetListingView } from './listing';
 import type { TimelineGroup } from './timeline';
 
 // 新版資產詳情的資料形狀（#888，規格 docs/ui/daily-tasks.md 的 T8、docs/ui/linear-patterns.md 的 L9，ADR-0113 決議 5）。
@@ -58,4 +59,8 @@ export interface AssetDetailView {
   movables: AssetDetailMovable[];
   /** 「新增案件」：這件資產能新增哪幾種案件，資產自動帶入。 */
   actions: AssetFlowAction[];
+  /**
+   * 刊登區（#965）：這個租賃單位的刊登狀態與能做的動作。資料來自資料庫，示範資料不寫入，所以沒有這一段。
+   */
+  listing?: AssetListingView;
 }

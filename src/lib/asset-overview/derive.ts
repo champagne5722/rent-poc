@@ -1,10 +1,16 @@
+import { NO_BUSINESS_REASON, ON_TRACK_REASON } from '../asset-list/live-health';
 import { flowSummaryText } from '../asset-list/flow';
-import { ASSET_HEALTH_LABEL, ASSET_HEALTH_ORDER, type AssetHealth, type AssetListRow } from '../asset-list/row';
+import { ASSET_HEALTH_LABEL, ASSET_HEALTH_ORDER, type AssetHealth, type MovableAssetRow, type PropertyAssetRow } from '../asset-list/row';
 
 // 資產總覽的清冊（#889，ADR-0113）：最上方是總數，下面依資產分類分段（不動產、動產），每段有小計，每一列有健康度與目前的流動。
 // 件數規則：總數＝各分類小計加總。小計只算「成立的不動產」與「使用中的實體動產」，每一筆記錄算一件，不加總數量欄。
 // 不計入件數的有三種：未成立的登錄申請與服務類（網路、第四台）列出但不計入（data-model 的資產清冊：服務類列出，不計入件數），不再使用的動產預設不列出。不顯示估值、報酬率與投資建議（P0-20 規則 5）。
-// 輸入是資產列表的列（asset-list/row.ts），健康度與流動狀況不在這裡重算。
+// 輸入是資產列表的列（asset-list/row.ts）裡總覽用得到的欄位，健康度與流動狀況不在這裡重算。示範資料與資料庫（load.ts）各自產生同樣形狀的列。
+
+/** 總覽用得到的欄位。資產列表的列（AssetListRow）是它的子型別，所以示範資料的列直接可用。 */
+export type OverviewSourceRow =
+  | Pick<PropertyAssetRow, 'view' | 'id' | 'title' | 'established' | 'health' | 'healthReasons' | 'currentFlow' | 'flowCounts'>
+  | Pick<MovableAssetRow, 'view' | 'id' | 'title' | 'usage' | 'stateText' | 'currentFlow' | 'location'>;
 
 export type OverviewCategory = 'property' | 'movable';
 export const OVERVIEW_CATEGORY_LABEL: Record<OverviewCategory, string> = { property: '不動產', movable: '動產' };
@@ -42,13 +48,10 @@ export interface AssetOverview {
   notCounted: { retired: number; service: number; notEstablished: number };
 }
 
-const ON_TRACK_REASON = '沒有逾期、空置、修繕或到期的問題';
-const NO_BUSINESS_REASON = '目前沒有進行中的案件';
-
 const byTitle = (a: OverviewRow, b: OverviewRow) => a.title.localeCompare(b.title, 'zh-Hant');
 const healthRank = (r: OverviewRow) => (r.health === null ? ASSET_HEALTH_ORDER.length : ASSET_HEALTH_ORDER.indexOf(r.health));
 
-export function deriveAssetOverview(rows: readonly AssetListRow[], hrefOf: (row: AssetListRow) => string | null): AssetOverview {
+export function deriveAssetOverview<R extends OverviewSourceRow>(rows: readonly R[], hrefOf: (row: R) => string | null): AssetOverview {
   const properties: OverviewRow[] = [];
   const movables: OverviewRow[] = [];
   const notCounted = { retired: 0, service: 0, notEstablished: 0 };

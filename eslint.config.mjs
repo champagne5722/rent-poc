@@ -24,7 +24,6 @@ export const uiStructureExempt = [
   // 屋主端頁面重用的後台元件（CaseDetail 等）仍在範圍內。
   "src/app/owner/**",
   "src/components/OwnerShell.tsx",
-  "src/components/OwnerOverview.tsx",
   // 公開連結頁：給沒有帳號的人用，外框不是後台殼層。
   "src/app/confirm/**",
   "src/app/proxy-confirm/**",
@@ -151,29 +150,6 @@ const eslintConfig = defineConfig([
   // 每個檔寫原因與預計移除的票。目前沒有對應的頁面票的，寫「尚未開票」，開票時把移除寫進那張票的驗收條件。
   // 原因與票號只寫在這裡，不寫進 backoffice-ui skill。
   {
-    // K4、K10：物件詳情頁把「新增分租」primary 放在頁首，頁籤直接放在內容區，沒有走 DetailPage 的 tabs 屬性。
-    // 改成 tabs 屬性會改變頁面的版面，這張票不改畫面。預計移除：尚未開票（母票 #197）。
-    files: ["src/components/PropertyDetail.tsx"],
-    rules: {
-      "rent/ui-detail-header-no-primary": ["error", { allow: 1 }],
-      "rent/ui-detail-tabs-via-prop": ["error", { allow: 1 }],
-    },
-  },
-  {
-    // K8：精靈同檔有多張卡片，裝分流條件的那張沒有標題。預計移除：尚未開票（母票 #197）。
-    files: ["src/app/contracts/new/NewContractWizard.tsx"],
-    rules: { "rent/ui-card-needs-title": ["error", { allow: 1 }] },
-  },
-  {
-    // 租賃精靈的 UI。#271 只改委託管理，不改這個檔。預計移除：尚未開票（母票 #197）。
-    // K8：1 張卡片沒有標題。K15：8 個 Col 排多欄（雙方資訊、租金與押金、付款日）。租期起迄日已用 ui-exempt K15 註解豁免。
-    files: ["src/components/contract-wizard/lease/LeaseWizardUi.tsx"],
-    rules: {
-      "rent/ui-card-needs-title": ["error", { allow: 1 }],
-      "rent/ui-form-no-columns": ["error", { allow: 8 }],
-    },
-  },
-  {
     // K8：同檔多張卡片，裝表單的那張沒有標題。K33：沒有通過驗證的業別時，空狀態的動作「前往執業主體」是 primary。
     // 預計移除：尚未開票（母票 #197）。
     files: ["src/components/mandate-requests/RequestNewPage.tsx"],
@@ -198,11 +174,6 @@ const eslintConfig = defineConfig([
     rules: { "rent/ui-form-no-columns": ["error", { allow: 4 }] },
   },
   {
-    // K15：分流條件的三個單選用欄並排。預計移除：尚未開票（母票 #197）。
-    files: ["src/components/RoutingConditionsPanel.tsx"],
-    rules: { "rent/ui-form-no-columns": ["error", { allow: 3 }] },
-  },
-  {
     // K27：執業主體的列內「上傳同意書」按鈕沒有 type。預計移除：尚未開票（母票 #197）。
     files: ["src/components/PractitionerPanel.tsx"],
     rules: { "rent/ui-table-action-link": ["error", { allow: 1 }] },
@@ -213,9 +184,7 @@ const eslintConfig = defineConfig([
     rules: { "rent/ui-table-action-link": ["error", { allow: 1 }] },
   },
   // K3（#783 起由規則檢查）：既有檔案同檔有兩顆以上主要按鈕。多數是條件互斥（同一時間只顯示一顆）或分在不同步驟，
-  // 要逐頁確認後改成一顆。預計移除：合約精靈 #785、合約詳情 #786，其他尚未開票（母票 #197）。
-  { files: ["src/components/ContractDetail.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
-  { files: ["src/components/ContractWizard.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 2 }] } },
+  // 要逐頁確認後改成一顆。預計移除：尚未開票（母票 #197）。
   { files: ["src/components/DeskItemPanel.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/InquiryDetail.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/OnboardingForm.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },

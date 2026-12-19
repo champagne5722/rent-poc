@@ -10,6 +10,7 @@ import { listPropertyGroups } from '../properties';
 import { toDbContext } from '../request-context';
 import { taipeiDateOf } from '../review-period';
 import type { OrgCapability } from './actions';
+import { readListedSince, readOpenRepairs, rentableUnitsOf } from './health-facts';
 import {
   buildLiveAssetRows,
   type LiveAssetInput,
@@ -27,8 +28,8 @@ import type { AssetListRow } from './row';
 //   動產     listMovableRows（src/lib/movables）：自己組織的動產
 //   案件     org.cases 加 org.case_targets：自己主辦的，加上自己是出租人、委託人、受託人或屋主的案件
 //   刊登     org.listings：自己組織公開中的刊登（別的組織的刊登不在可讀範圍）
-// 還沒寫進資料庫的資料（#856 第二批：送簽後、進行中、已結案的案件，帳務與修繕）不在這裡；它們到了資料庫，
-// 這裡不用改。健康度只依讀得到的案件與租期推導（live-health.ts）。
+//   修繕     org.repair_records：未完成的修繕紀錄的報修日（#937）
+// 還沒寫進資料庫的資料（#856 第二批：帳務）不在這裡。健康度只依讀得到的案件、租期、刊登與修繕推導（live-health.ts）。
 
 const HOLDING_MODES: readonly string[] = ['sole', 'common', 'joint', 'trust'];
 
@@ -124,16 +125,15 @@ function holdersByUnit(assets: readonly Asset[]): Map<string, LiveHolder[]> {
 
 /**
  * 在目前組織的交易內讀出資產列表要的全部事實。呼叫端負責開交易與 authorize()。
- * 查詢數固定，不隨資產數增加：物件 3 次（列表、分組、核對）加資產清冊 1 次、動產 1 次、案件 1 次、刊登 1 次、業別 1 次。
+ * 查詢數固定，不隨資產數增加：物件 3 次（列表、分組、核對）加資產清冊 1 次、動產 1 次、案件 1 次、刊登 1 次、修繕 1 次、業別 1 次。
  */
 export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, access: { cases: boolean; movables: boolean }): Promise<LiveAssetInput> {
   const groups = await listPropertyGroups(tx, { scope: 'all' });
   const assets = access.movables ? await listAssets(tx, { usageStatus: 'all' }) : [];
   const holders = holdersByUnit(assets);
   const properties: LiveProperty[] = groups.flatMap((g) => {
-    const active = g.units.filter((u) => u.archived_at === null);
     // 物件切成分租單位後，整戶（0000）是登錄時的來源，不再單獨出租，不列成租賃單位
-    const live = active.some((u) => u.unit?.unit_type === 'sublet') ? active.filter((u) => u.unit?.unit_type !== 'whole') : active;
+    const live = rentableUnitsOf(g.units);
     if (live.length === 0) return [];
     const rep = live[0]!;
     const owned = g.source === null;
@@ -151,14 +151,16 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
       },
     ];
   });
-  const published = await tx.query<{ rental_unit_id: string }>(`SELECT DISTINCT rental_unit_id FROM org.listings WHERE status = 'published'`);
+  const { publishedUnitIds, listedSince } = await readListedSince(tx);
   return {
     viewer: { orgId, capabilities: await readCapabilities(tx) },
     today: taipeiDateOf(now),
     properties,
     movables: access.movables ? await readMovables(tx, assets) : [],
     cases: access.cases ? await readCases(tx) : [],
-    publishedUnitIds: new Set(published.rows.map((r) => r.rental_unit_id)),
+    publishedUnitIds,
+    listedSince,
+    openRepairs: access.cases ? await readOpenRepairs(tx) : new Map(),
   };
 }
 

@@ -25,6 +25,7 @@ import {
   setInquiryStatusRequest,
 } from '@/lib/inquiries/display';
 import type { Inquiry, ManualStatus } from '@/lib/inquiries/repository';
+import { DRAFT_ENTRY_AVAILABLE } from '@/lib/contract-draft-entry';
 import { backTo, NAV_LABEL } from '@/lib/nav/labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { shortUlid } from '@/lib/pg/ulid';
@@ -70,9 +71,9 @@ function InquiryDetailInner({ inquiry, canManage }: InquiryDetailProps) {
   };
 
   const actions =
-    next.actions.draft || next.actions.contacted || next.actions.closed || next.actions.contract ? (
+    (DRAFT_ENTRY_AVAILABLE && next.actions.draft) || next.actions.contacted || next.actions.closed || next.actions.contract ? (
       <>
-        {next.actions.draft && (
+        {DRAFT_ENTRY_AVAILABLE && next.actions.draft && (
           <Button type="primary" loading={busy} onClick={() => void draft()}>
             {INQUIRY_TEXT.draftButton}
           </Button>

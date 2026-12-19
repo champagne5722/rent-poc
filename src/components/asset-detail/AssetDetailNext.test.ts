@@ -18,9 +18,31 @@ const render = (email: string, code: string, tab: AssetDetailTab = 'units') =>
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 
 describe('新版資產詳情', () => {
+  describe('刊登區（#965）', () => {
+    const live = (listing: unknown) => {
+      const detail = { ...demoAssetDetail('lin@example.com' as never, 'RE-01', TODAY)!, listing } as never;
+      return renderToStaticMarkup(createElement(AssetDetailNext, { detail }));
+    };
+    const VIEW = { propertyId: 'P1', listing: null, canEdit: true, canPublish: true, canRemovePhotos: true, blockedReason: null, brokers: null, place: { area: null, suggestion: null } };
+
+    it('資料庫的資產有刊登區，放在租賃單位分頁；示範資料不寫入，沒有這一區', () => {
+      const html = live(VIEW);
+      expect(html).toContain('aria-label="刊登"');
+      expect(text(html)).toContain('建立刊登');
+      expect(html.indexOf('aria-label="刊登"')).toBeGreaterThan(html.indexOf('aria-label="租賃單位"'));
+      expect(render('lin@example.com', 'RE-01')).not.toContain('aria-label="刊登"');
+    });
+
+    it('不得刊登的單位寫原因，沒有建立按鈕', () => {
+      const html = live({ ...VIEW, canEdit: false, canPublish: false, blockedReason: '物件已封存，不能刊登' });
+      expect(text(html)).toContain('物件已封存，不能刊登');
+      expect(html).not.toContain('建立刊登');
+    });
+  });
+
   it('麵包屑是選單名稱，標題是地址；標明示範資料與健康度', () => {
     const html = render('lin@example.com', 'RE-01');
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/properties\\?ui=next&amp;account=lin%40example\\.com"[^>]*>${NAV_LABEL.properties}</a>`));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/properties\\?account=lin%40example\\.com"[^>]*>${NAV_LABEL.properties}</a>`));
     expect(html).toContain('>臺北市大安區和平東路二段（示範）18 號 5 樓</h1>');
     expect(text(html)).toContain('|示範資料|');
   });
@@ -66,7 +88,7 @@ describe('新版資產詳情', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
     const detail = demoAssetDetail('chen.ming@example.com', 'RE-05', TODAY)!;
     for (const e of detail.timeline.flatMap((g) => g.entries)) {
-      expect(html, e.id).toMatch(new RegExp(`<a[^>]*href="/cases/${e.id}\\?ui=next&amp;account=chen\\.ming%40example\\.com"`));
+      expect(html, e.id).toMatch(new RegExp(`<a[^>]*href="/cases/${e.id}\\?account=chen\\.ming%40example\\.com"`));
       expect(t).toContain(`|${e.caseName}|`);
       expect(t).toContain(e.stateLabel);
     }
@@ -121,7 +143,7 @@ describe('新版資產詳情（資料庫版）', () => {
   );
   const live = (tab: AssetDetailTab = 'units') => renderToStaticMarkup(createElement(AssetDetailNext, { detail, tab }));
 
-  it('不標示範資料、沒有示範帳號的切換，連結不帶 ui=next 與 account', () => {
+  it('不標示範資料、沒有示範帳號的切換，連結不帶 account', () => {
     const html = live('cases');
     expect(text(html)).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
@@ -139,7 +161,9 @@ describe('新版資產詳情（資料庫版）', () => {
     expect(t).toContain('主辦：安家租賃');
   });
 
-  it('新增案件的選項來自資料庫判定的種類', () => {
-    expect(live()).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*>\s*新增案件/);
+  it('資料庫的畫面先不顯示「新增案件」：沒有建立入口可去，舊版物件頁也已移除（#903，#946 到 #948 接回）', () => {
+    const html = live();
+    expect(html).not.toContain('新增案件');
+    expect(html).not.toContain('舊版物件頁');
   });
 });

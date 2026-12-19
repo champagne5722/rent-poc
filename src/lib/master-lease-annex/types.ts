@@ -39,3 +39,6 @@ export interface RepairAnnex {
   contact: 'clause' | 'other' | null;
   contactNote: string;
 }
+
+/** 簽署方式：線上（電子簽署）或紙本。決定簽署欄的日期句。與合約的 `signing_method` 同值。 */
+export type AnnexSigningMethod = 'online' | 'paper';

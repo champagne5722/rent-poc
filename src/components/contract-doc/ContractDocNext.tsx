@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, CircleDashed, CircleDot, CircleX, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
+import { Button } from '@/components/reui/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import { DOC_ACTION_LABELS, type DocActionKey } from '@/lib/contract-doc/actions';
 import type { ContractDocView, SignStatus } from '@/lib/contract-doc/view';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { cn } from '@/lib/utils';
@@ -15,7 +17,9 @@ import { cn } from '@/lib/utils';
 // 新版文件頁（#875，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md 的 4.6，ADR-0113）。
 // 合約是案件底下的文件，沒有自己的列表：從案件的簽約清單點進來，麵包屑是「案件 › 這一件案件 › 法定文件名」。
 // 版型是工作區加屬性欄（WorkspaceFrame，#877）：中間由上而下是標題、下一步、當事人、簽署進度、附件與歷程，右側是屬性與合約條件。
-// 這一頁只讀：合約送簽之後不得改寫、退回草稿或刪除（data-model 2.2），所以不放編輯、退回與刪除的動作。
+// 合約送簽之後不得改寫、退回草稿或刪除（data-model 2.2），所以只有草稿有「繼續編輯」，沒有刪除，也沒有把非草稿改回草稿的入口。
+// 屬性欄上方的操作區（#941）依合約狀態與登入者的權限顯示，對照在 lib/contract-doc/actions.ts；doc.actions 是已經濾過、接得上的操作，
+// 沒有寫入權限的人（viewer、案件成員）拿到的只有讀取操作。示範資料沒有對應的 API，操作區是空的。
 // 簽署狀態、當事人稱謂與推導都在 lib/contract-doc 與示範資料，這裡只排版。
 // 資料庫的合約（網址是 org.contracts 的 id，#914）照實顯示，只有合約所屬組織的成員讀得到，沒有示範帳號切換。
 // 還沒寫進資料庫的合約仍是示範資料（網址是案件代號）：標「示範資料」，並能切換示範帳號。
@@ -39,6 +43,47 @@ function Section({ title, count, children }: { title: string; count?: string; ch
   );
 }
 
+/**
+ * 操作區的連結：下載與預覽連到既有的 API。「繼續編輯」在新版草稿續編（#949）做好前沒有頁面可去，不給連結（#955）。
+ * 繼續編輯是待辦時才是主要動作，下載與預覽是次要（backoffice-ui：沒有待辦時沒有主要動作）。
+ */
+function actionHref(id: string, key: DocActionKey): { href: string; page: boolean } | null {
+  const enc = encodeURIComponent(id);
+  switch (key) {
+    case 'preview_pdf':
+      return { href: `/api/contracts/${enc}/pdf`, page: false };
+    case 'signed_pdf':
+      return { href: `/api/contracts/${enc}/signed-pdf`, page: false };
+    case 'audit_trail':
+      return { href: `/api/contracts/${enc}/audit-trail`, page: false };
+    default:
+      return null;
+  }
+}
+
+function DocActions({ id, keys }: { id: string; keys: readonly DocActionKey[] }) {
+  const links = keys.flatMap((key) => {
+    const target = actionHref(id, key);
+    return target ? [{ key, ...target }] : [];
+  });
+  if (links.length === 0) return null;
+  return (
+    <>
+      {links.map(({ key, href, page }) => (
+        <Button key={key} asChild size="sm" variant={key === 'edit' ? 'default' : 'outline'}>
+          {page ? (
+            <Link href={href}>{DOC_ACTION_LABELS[key]}</Link>
+          ) : (
+            <a href={href} target={key === 'preview_pdf' ? '_blank' : undefined} rel={key === 'preview_pdf' ? 'noreferrer' : undefined}>
+              {DOC_ACTION_LABELS[key]}
+            </a>
+          )}
+        </Button>
+      ))}
+    </>
+  );
+}
+
 const ROW = 'flex min-h-11 items-start gap-2.5 border-b px-1 py-2 text-sm';
 
 export interface ContractDocNextProps {
@@ -53,8 +98,9 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   const demo = account !== undefined && accounts !== undefined ? { account, accounts } : null;
-  const query = (email: string | undefined) => (email === undefined ? 'ui=next' : `ui=next&account=${encodeURIComponent(email)}`);
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/contracts/${encodeURIComponent(doc.id)}?${query(email)}`));
+  // 示範資料才帶 account；資料庫的合約沒有查詢字串
+  const query = (email: string | undefined) => (email === undefined ? '' : `?account=${encodeURIComponent(email)}`);
+  const switchAccount = (email: string) => startSwitch(() => router.push(`/contracts/${encodeURIComponent(doc.id)}${query(email)}`));
   const signed = doc.signing.filter((s) => s.status === 'signed').length;
   const { nextStep } = doc;
   // 刊登中的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；前台只讀刊登中的，下架與草稿連過去是 404，所以只寫文字。示範資料的刊登沒有對應的頁面可開，同樣只寫文字
@@ -64,8 +110,8 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
     <WorkspaceFrame
       title={doc.documentName}
       trail={[
-        { label: NAV_LABEL.cases, href: `/cases?${query(account)}` },
-        { label: doc.caseTitle, href: `/cases/${encodeURIComponent(doc.caseId)}?${query(account)}` },
+        { label: NAV_LABEL.cases, href: `/cases${query(account)}` },
+        { label: doc.caseTitle, href: `/cases/${encodeURIComponent(doc.caseId)}${query(account)}` },
       ]}
       tag={
         <>
@@ -79,21 +125,26 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         </>
       }
       actions={
-        demo && (
-          <div className="min-w-0" aria-busy={pending}>
-            <Select value={demo.account} onValueChange={switchAccount}>
-              <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {demo.accounts.map((a) => (
-                  <SelectItem key={a.email} value={a.email}>
-                    {a.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        !demo && doc.actions.every((key) => actionHref(doc.id, key) === null) ? undefined : (
+        <>
+          <DocActions id={doc.id} keys={doc.actions} />
+          {demo && (
+            <div className="min-w-0" aria-busy={pending}>
+              <Select value={demo.account} onValueChange={switchAccount}>
+                <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {demo.accounts.map((a) => (
+                    <SelectItem key={a.email} value={a.email}>
+                      {a.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </>
         )
       }
       aside={{ facts: doc.facts }}
@@ -160,6 +211,21 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         </Section>
       )}
 
+      {doc.attachments && (
+        <Section title="附件" count={`${doc.attachments.length} 份`}>
+          <ul className="border-t">
+            {doc.attachments.map((a) => (
+              <li key={a.kind} className={ROW}>
+                <Link href={`/contracts/${encodeURIComponent(doc.id)}/attachments/${a.kind}${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
+                  {a.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted-foreground">附件隨契約書一起簽署。草稿可以填寫，送簽之後內容固定。附件二由契約帶出。</p>
+        </Section>
+      )}
+
       {doc.targets && (
         <Section title="委託標的" count={`${doc.targets.length} 個租賃單位`}>
           <ul className="border-t">
@@ -177,7 +243,7 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         <ul className="border-t">
           <li className={ROW}>
             <span className="w-[6em] shrink-0 text-muted-foreground">所屬案件</span>
-            <Link href={`/cases/${encodeURIComponent(doc.caseId)}?${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
+            <Link href={`/cases/${encodeURIComponent(doc.caseId)}${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
               {doc.caseTitle}（{doc.caseName}）
             </Link>
           </li>

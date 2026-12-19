@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRealTodoRows, type RealTodoFact } from './real-todo';
+import { buildRealTodoRows, draftDeadline, type RealTodoFact } from './real-todo';
 
 // 資料庫的事實換成我的待辦的列（#910）。純函式：事實由 load.ts 讀出，這裡只管分組、排序與文字。
 
@@ -146,5 +146,22 @@ describe('排序與編號', () => {
 
   it('沒有事實時回空陣列', () => {
     expect(buildRealTodoRows([], TODAY)).toEqual([]);
+  });
+});
+
+describe('案件草稿的期限依據（#900）', () => {
+  it('審閱期的案件：可簽日、文字與依據和我的待辦那一列相同', () => {
+    const fact = draftCase({ caseKind: 'lease', deliveredOn: '2026-12-16' });
+    const [row] = buildRealTodoRows([fact], TODAY);
+    const deadline = draftDeadline('lease', '2026-12-16', TODAY)!;
+    expect(deadline).toMatchObject({ dueLabel: '可簽日', dueDate: '2026-12-20', dueText: '2 天後可簽' });
+    expect(deadline.basis).toEqual(row.basis);
+    expect(deadline.basis.startPoint).toBe('契約全文交付日；可簽日是交付日加 4 日');
+    expect(deadline.basis.legalBasis).toContain('民法第 120 條第 2 項');
+  });
+
+  it('還沒交付、包租（不擋送簽）都沒有期限依據', () => {
+    expect(draftDeadline('lease', null, TODAY)).toBeNull();
+    expect(draftDeadline('master_lease', '2026-12-16', TODAY)).toBeNull();
   });
 });

@@ -22,7 +22,7 @@ describe('新版案件詳情', () => {
   it('麵包屑是「案件 › 這一件」，標題是資產名稱；標明示範資料', () => {
     const detail = open('L-04');
     const html = render(detail, 'd.admin@example.com');
-    expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next&amp;account=d\.admin%40example\.com"[^>]*>案件<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/cases\?account=d\.admin%40example\.com"[^>]*>案件<\/a>/);
     expect(html).toContain(`>${detail.title}</h1>`);
     expect(text(html)).toContain('|示範資料|');
     expect(text(html)).not.toMatch(/\b[LMPSR]-\d{2}[a-z]?\b/);
@@ -55,7 +55,7 @@ describe('新版案件詳情', () => {
     const items = list.slice(0, list.indexOf('</section>'));
     const links = items.match(/<a\b[^>]*href="[^"]+"/g) ?? [];
     expect(links).toHaveLength(1);
-    expect(links[0]).toContain('href="/contracts/L-04?ui=next&amp;account=d.admin%40example.com"');
+    expect(links[0]).toContain('href="/contracts/L-04?account=d.admin%40example.com"');
     // 共有人同意書還沒有文件頁，一列不是連結
     expect(items.match(/<li\b/g)!.length).toBeGreaterThan(1);
     // 沒有合約詳情資料的案件，一列都不是連結
@@ -82,7 +82,7 @@ describe('新版案件詳情', () => {
     const html = render(detail, 'a.admin@example.com');
     const t = text(html);
     expect(t).toContain('前提案件');
-    expect(html).toMatch(/<a[^>]*href="\/cases\/M-05c\?ui=next&amp;account=a\.admin%40example\.com"/);
+    expect(html).toMatch(/<a[^>]*href="\/cases\/M-05c\?account=a\.admin%40example\.com"/);
     expect(t).toContain('|委託租賃案件|');
     expect(t).not.toContain('大城不動產經紀');
     // 別家業者的前提沒有連結
@@ -131,6 +131,7 @@ describe('新版案件詳情', () => {
       next: '準備這份文件',
       tone: 'current',
       documentId: null,
+      mockSignDocumentId: null,
       ...over,
     });
     const real = (over: Partial<CaseDetailView> = {}): CaseDetailView => ({
@@ -152,16 +153,103 @@ describe('新版案件詳情', () => {
 
     it('契約項目連到真實的合約編號，前提連到真實的案件編號，麵包屑不帶 account', () => {
       const html = renderReal(real());
-      expect(html).toContain('href="/contracts/01HZX0000000000000000000EF?ui=next"');
-      expect(html).toContain('href="/cases/01HZX0000000000000000000CD?ui=next"');
-      expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next"[^>]*>案件<\/a>/);
+      expect(html).toContain('href="/contracts/01HZX0000000000000000000EF"');
+      expect(html).toContain('href="/cases/01HZX0000000000000000000CD"');
+      expect(html).toMatch(/<a[^>]*href="\/cases"[^>]*>案件<\/a>/);
       expect(html).not.toContain('account=');
+    });
+
+    describe('案件成員（#966）', () => {
+      const members = [
+        { id: 'M1', relationLabel: '出租人', name: '王出租', email: 'lessor@example.com', joinedOn: '2026-12-01', active: true },
+        { id: 'M2', relationLabel: '承租人', name: '李承租', email: 'lessee@example.com', joinedOn: '2026-12-02', active: true },
+        { id: 'M3', relationLabel: '共同承租人', name: '張共同', email: null, joinedOn: '2026-12-03', active: false },
+      ];
+      const section = (html: string) => {
+        const from = html.indexOf('aria-label="案件成員"');
+        return from < 0 ? '' : html.slice(from, html.indexOf('</section>', from));
+      };
+
+      it('列出成員的關係、姓名與加入日，標題旁寫有效人數；已結束的標已結束', () => {
+        const t = text(section(renderReal(real({ members }))));
+        expect(t).toContain('案件成員');
+        expect(t).toContain('|2|');
+        for (const s of ['出租人', '王出租', '承租人', '李承租', 'lessor@example.com', '2026-12-01', '共同承租人', '張共同', '已結束']) expect(t, s).toContain(s);
+      });
+
+      it('能加入時有「加入共同承租人」，不能時沒有', () => {
+        expect(text(section(renderReal(real({ members, canAddCoLessee: true }))))).toContain('加入共同承租人');
+        expect(section(renderReal(real({ members, canAddCoLessee: false })))).not.toContain('加入共同承租人');
+      });
+
+      it('沒有成員也不能加入時不畫這一區；示範資料沒有成員資料也不畫', () => {
+        expect(section(renderReal(real({ members: [], canAddCoLessee: false })))).toBe('');
+        expect(section(renderReal(real()))).toBe('');
+      });
+
+      it('別的組織的成員只看到關係與姓名，沒有 email', () => {
+        const html = renderReal(real({ scope: 'member', prerequisites: [], signingItems: [], otherItems: [], members: [{ ...members[1], email: null }] }));
+        expect(text(section(html))).toContain('李承租');
+        expect(section(html)).not.toContain('@');
+      });
+    });
+
+    describe('模擬簽署（#969）', () => {
+      const consent = (over: Partial<CaseDetailView['signingItems'][number]> = {}) =>
+        item({ requirementKey: 'master_lease.sublease_consent', title: '附件二 轉租同意確認書', status: 'signing', statusLabel: '簽署中', next: '等簽署人簽署', tone: 'current', ...over });
+
+      it('簽署中的文件項目有「模擬目前的簽署人簽署」，一個項目一顆', () => {
+        const html = renderReal(real({ signingItems: [item({ documentId: '01HZX0000000000000000000EF' }), consent({ mockSignDocumentId: '01HZX0000000000000000000GH' })] }));
+        expect(html.match(/模擬目前的簽署人簽署/g)).toHaveLength(1);
+        // 按鈕在附件二那一列，不在連到文件頁的合約那一列（連結裡不得放按鈕）
+        const row = html.slice(html.indexOf('附件二 轉租同意確認書'));
+        expect(row).toContain('模擬目前的簽署人簽署');
+        expect(html.match(/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<button/g)).toBeNull();
+      });
+
+      it('不是模擬簽署的環境（沒有文件編號）時，不顯示這顆按鈕', () => {
+        const html = renderReal(real({ signingItems: [consent({ mockSignDocumentId: null })] }));
+        expect(text(html)).toContain('附件二 轉租同意確認書');
+        expect(html).not.toContain('模擬目前的簽署人簽署');
+      });
     });
 
     it('別的組織的案件成員只看到概況，畫面寫出原因', () => {
       const t = text(renderReal(real({ scope: 'member', prerequisites: [], signingItems: [], otherItems: [] })));
       expect(t).toContain('文件項目由主辦組織處理');
       expect(t).not.toContain('沒有要處理的文件項目');
+    });
+  });
+
+  describe('期限的依據（#900）', () => {
+    const basis = {
+      label: '簽約前審閱期',
+      origin: 'statutory' as const,
+      originLabel: '依法規' as const,
+      legalBasis: ['消費者保護法第 11-1 條', '民法第 120 條第 2 項'],
+      startPoint: '契約全文交付日；可簽日是交付日加 4 日',
+      note: '用曆日，始日不算入',
+    };
+    const deadlines = [{ dueLabel: '可簽日' as const, dueDate: '2026-12-20', dueText: '2 天後可簽', basis }];
+
+    it('有待辦期限時，寫出期限、來源、規則、起算點、條文與說明，字樣和我的待辦摘要相同', () => {
+      const t = text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines } })));
+      expect(t).toContain('期限的依據');
+      for (const s of ['可簽日', '2026-12-20，2 天後可簽', '來源', '依法規', '規則', '簽約前審閱期', '起算點', basis.startPoint, '條文', '消費者保護法第 11-1 條', '民法第 120 條第 2 項', '說明', '用曆日，始日不算入']) {
+        expect(t, s).toContain(s);
+      }
+    });
+
+    it('組織預設的期限標「理由」，不寫成法定', () => {
+      const org = { ...basis, origin: 'org-default' as const, originLabel: '組織預設' as const, legalBasis: [], note: '法律沒有寬限' };
+      const t = text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines: [{ ...deadlines[0], dueLabel: '期限' as const, basis: org }] } })));
+      expect(t).toContain('組織預設');
+      expect(t).toContain('理由');
+      expect(t).not.toContain('條文');
+    });
+
+    it('沒有期限的案件不顯示這一段', () => {
+      expect(text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines: [] } })))).not.toContain('期限的依據');
     });
   });
 });
