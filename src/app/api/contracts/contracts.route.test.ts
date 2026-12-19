@@ -471,6 +471,27 @@ describe('POST /api/contracts/[id]/copy', () => {
     expect((await json(await getOne(req('GET'), ctx(id)))).relations.derived_contracts).toEqual([]);
   });
 
+  it('草稿與已完成的合約不能複製：回 409 與固定錯誤碼，沒有新合約、來源沒有新歷程（#943）', async () => {
+    for (const status of ['draft', 'completed'] as const) {
+      const { id } = await newContract();
+      if (status !== 'draft') await setStatus(id, status);
+      const before = (await json(await getEvents(req('GET'), ctx(id)))).data.length;
+      const listBefore = (await json(await getList())).data.length;
+      const res = await copy(req('POST'), ctx(id));
+      expect(res.status).toBe(409);
+      expect(await json(res)).toEqual({ error: '僅已撤回或已拒簽的合約可複製為新草稿', code: 'contract_not_copyable' });
+      expect((await json(await getList())).data).toHaveLength(listBefore);
+      expect((await json(await getEvents(req('GET'), ctx(id)))).data).toHaveLength(before);
+      expect((await json(await getOne(req('GET'), ctx(id)))).relations.derived_contracts).toEqual([]);
+    }
+  });
+
+  it('簽署中的合約不能複製：回 409', async () => {
+    const { id } = await newContract();
+    await setStatus(id, 'awaiting_tenant');
+    expect((await copy(req('POST'), ctx(id))).status).toBe(409);
+  });
+
   it('別的組織、不存在、格式錯誤的 ID 回同一個 404，什麼都沒複製', async () => {
     actAs(kit.orgB);
     const { id: bId } = await newContract();

@@ -204,7 +204,7 @@ describe('案件訂閱合約', () => {
   it('撤回：案件回 draft，複製的新草稿記衍生關聯，可以再送簽', async () => {
     const { contractId, caseId } = await newDraft();
     await send(req('POST'), ctx(contractId));
-    expect((await voidContract(req('POST'), ctx(contractId))).status).toBe(200);
+    expect((await voidContract(req('POST', { reason: '測試撤回' }), ctx(contractId))).status).toBe(200);
     expect((await readCase(caseId!)).record?.state).toBe('draft');
 
     const newId = (await json(await copy(req('POST'), ctx(contractId)))).data.id;
@@ -222,7 +222,7 @@ describe('案件訂閱合約', () => {
   it('舊合約的事件不再推進案件：案件只認目前的合約', async () => {
     const { contractId, caseId } = await newDraft();
     await send(req('POST'), ctx(contractId));
-    await voidContract(req('POST'), ctx(contractId));
+    await voidContract(req('POST', { reason: '測試撤回' }), ctx(contractId));
     const newId = (await json(await copy(req('POST'), ctx(contractId)))).data.id;
     await deliverDraft(newId);
     await send(req('POST'), ctx(newId));
@@ -273,7 +273,7 @@ describe('刪除草稿', () => {
   it('案件下還有撤回留下的舊合約時，刪除新草稿不放棄案件，目前合約清空，可以再複製舊合約', async () => {
     const { contractId, caseId } = await newDraft();
     await send(req('POST'), ctx(contractId));
-    await voidContract(req('POST'), ctx(contractId));
+    await voidContract(req('POST', { reason: '測試撤回' }), ctx(contractId));
     const draftId = (await json(await copy(req('POST'), ctx(contractId)))).data.id;
     expect((await DELETE(req('DELETE'), ctx(draftId))).status).toBe(200);
     const { record } = await readCase(caseId!);

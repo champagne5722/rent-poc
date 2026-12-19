@@ -252,11 +252,53 @@ describe('新版文件頁的操作區（#941）', () => {
     expect(out).toContain('/api/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/audit-trail');
   });
 
-  it('還沒接上的操作不畫按鈕，沒有操作時整個操作區不出現', () => {
-    const out = html(['void', 'copy']);
+  it('還沒接上的操作（重寄、簽署連結）不畫按鈕，沒有操作時整個操作區不出現', () => {
+    const out = html(['resend', 'sign_link']);
     const controls = text((out.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join(''));
-    for (const label of ['撤回', '重寄簽署通知', '取得簽署連結', '複製為新草稿']) expect(controls).not.toContain(label);
+    for (const label of ['重寄簽署通知', '取得簽署連結']) expect(controls).not.toContain(label);
     expect(out).not.toContain('data-slot="button"');
+  });
+
+  it('簽署中：撤回是按鈕，不是連結；確認視窗在按下之前不出現（#943）', () => {
+    const out = html(['void', 'preview_pdf']);
+    expect(out).toMatch(/<button[^>]*>撤回<\/button>/);
+    expect(out).not.toMatch(/<a[^>]*>撤回<\/a>/);
+    expect(out).not.toContain('撤回後合約作廢');
+    expect(out).not.toContain('<form');
+  });
+
+  it('已撤回與已拒簽：複製為新草稿排第一，預覽 PDF 在後；沒有撤回', () => {
+    const out = html(['copy', 'preview_pdf']);
+    expect(out.indexOf('複製為新草稿')).toBeLessThan(out.indexOf('預覽 PDF'));
+    expect(out).toMatch(/<button[^>]*>複製為新草稿<\/button>/);
+    expect(text(out)).not.toContain('|撤回|');
+  });
+
+  it('撤回排在操作區最後，不佔主要動作的位置', () => {
+    const out = html(['void', 'preview_pdf']);
+    expect(out.indexOf('預覽 PDF')).toBeLessThan(out.indexOf('>撤回<'));
+    expect(out).toMatch(/data-variant="destructive"[^>]*>撤回</);
+  });
+
+  it('衍生鏈：草稿連到已撤回的前身；已撤回的來源連到衍生的新草稿；兩者都沒有就不出現（#943）', () => {
+    const draft = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...dbDoc([]), derivedFromId: '01HZ0000000000000000SRC001', derivedFrom: '撤回後複製而來' } }));
+    expect(draft).toMatch(/<a[^>]*href="\/contracts\/01HZ0000000000000000SRC001"[^>]*>已撤回的前一份合約 #SRC001/);
+    const source = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...dbDoc(['copy']), derivedContracts: [{ id: '01HZ0000000000000000NEW001', statusLabel: '草稿' }] } }));
+    expect(source).toMatch(/<a[^>]*href="\/contracts\/01HZ0000000000000000NEW001"[^>]*>合約 #NEW001/);
+    const none = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...dbDoc([]), derivedFrom: null } }));
+    expect(text(none)).not.toContain('衍生自');
+    expect(text(none)).not.toContain('衍生的新草稿');
+  });
+
+  it('歷程列寫出時間、行為者與原因', () => {
+    const doc = { ...dbDoc([]), history: [{ on: '2026-12-16', time: '09:05', label: '撤回', actor: '出租人', note: '撤回原因：金額打錯' }] };
+    const t = text(renderToStaticMarkup(createElement(ContractDocNext, { doc })));
+    for (const part of ['2026-12-16', '09:05', '撤回', '（出租人）', '撤回原因：金額打錯']) expect(t).toContain(part);
+  });
+
+  it('複製後導過來的回饋只在 notice 有值時出現', () => {
+    expect(text(renderToStaticMarkup(createElement(ContractDocNext, { doc: dbDoc([]), notice: '已複製為新草稿' })))).toContain('已複製為新草稿');
+    expect(text(html([]))).not.toContain('已複製為新草稿');
   });
 
   it('示範資料沒有操作，只有示範帳號切換', () => {

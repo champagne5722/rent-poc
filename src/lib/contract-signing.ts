@@ -51,6 +51,9 @@ export interface ContractSubscriberOptions {
 
 const AUTO_VOID_NOTE = '執業人員簽署時不可簽章，系統自動撤回';
 
+// 手動撤回的歷程備註（#943）：寫明是撤回原因，歷程區的一列就讀得懂
+const voidNote = (reason: string): string => `撤回原因：${reason}`;
+
 // 合約層訂閱簽署事件：合約狀態是簽署進度的投影（ADR-0010 決議 7）。
 // 轉移規則在 transitions.ts。文件保存與服務商任務編號都在簽署模組內，合約層不經手。
 //
@@ -156,7 +159,7 @@ export function createContractSubscriber({
         tx,
         subject.id,
         outcome,
-        autoVoid ? { actor: 'system', note: AUTO_VOID_NOTE } : undefined,
+        autoVoid ? { actor: 'system', note: AUTO_VOID_NOTE } : outcome.type === 'voided' && outcome.reason ? { note: voidNote(outcome.reason) } : undefined,
         new Date(outcomeContext.eventAt),
       );
       // 合約接受這個結果才通知案件。重送的事件合約不轉移，案件也不會被推進（ADR-0016 決議 11）。
@@ -182,9 +185,9 @@ export function createContractSubscriber({
     },
 
     // 簽署中卻沒有任務編號的舊合約沒有回填簽署任務，仍要能撤回
-    voidWithoutTask: async (tx, subject) => {
+    voidWithoutTask: async (tx, subject, reason) => {
       const at = await nowIn(tx);
-      if (!(await applySigningResult(tx, subject.id, { type: 'voided' }, undefined, at))) {
+      if (!(await applySigningResult(tx, subject.id, { type: 'voided' }, reason ? { note: voidNote(reason) } : undefined, at))) {
         throw new SigningRefusal(409, '僅簽署中的合約可撤回');
       }
       await onContractOutcomeForCase(tx, subject.id, { type: 'voided' }, at);
