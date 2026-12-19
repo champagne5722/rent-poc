@@ -259,9 +259,9 @@ reap_group() {
 while kill -0 "$child" 2>/dev/null; do
   sleep 0.25; ticks=$((ticks + 1))
   if [ "${HEAVY_NO_MONITOR:-}" != "1" ] && [ $((ticks % (MONITOR_SEC * 4))) -eq 0 ]; then
-    mb=$(group_mb); limit=$((cost * 1024 + MARGIN_MB))
+    mb=$(group_mb); limit=$((c * 1024 + MARGIN_MB))
     if [ "${mb:-0}" -gt "$limit" ]; then
-      echo "heavy.sh：「$label」的行程群組用了 ${mb} MB，超過上限 ${limit} MB（成本 ${cost} GB 加餘裕），整組收掉。回報主控，不要重跑。" >&2
+      echo "heavy.sh：「$label」的行程群組用了 ${mb} MB，超過上限 ${limit} MB（成本 ${c} GB 加餘裕），整組收掉。回報主控，不要重跑。" >&2
       killed_rc=78; reap_group; break
     fi
     f=$(sys_free_pct)
