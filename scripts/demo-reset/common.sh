@@ -194,8 +194,11 @@ drop_db() { # drop_db <資料庫名稱>
 DS_ENABLED=0
 DS_ID=""
 DS_SECRET=""
+seed_dottedsign_mode() { printf '%s' "${SEED_DOTTEDSIGN:-$([ "$RESET_MODE" = cloudsql ] && echo secret-manager || echo off)}"; }
+
 load_dottedsign_keys() {
-  local mode="${SEED_DOTTEDSIGN:-$([ "$RESET_MODE" = cloudsql ] && echo secret-manager || echo off)}"
+  local mode
+  mode="$(seed_dottedsign_mode)"
   DS_ENABLED=0; DS_ID=""; DS_SECRET=""
   case "$mode" in
     off) return 0 ;;
@@ -209,6 +212,17 @@ load_dottedsign_keys() {
     || die "讀不到 Secret Manager 的 dottedsign-client-secret（專案 $PROJECT）。資料庫沒動。示範站用 mock 簽署（DOTTEDSIGN_ENABLED 是 false）時，設 SEED_DOTTEDSIGN=off 重跑"
   [ -n "$DS_ID" ] && [ -n "$DS_SECRET" ] || die "Secret Manager 的點點簽金鑰是空的（專案 $PROJECT）。資料庫沒動"
   DS_ENABLED=1
+}
+
+# cloudsql 模式：種子的簽署模式要和示範站的 Cloud Run 服務一致。服務有掛載點點簽金鑰（部署時 DOTTEDSIGN_ENABLED 是 true）
+# 就必須帶金鑰，沒有掛載就必須設 off，否則種子建的任務屬於網站沒有啟用的服務商。服務名稱預設 rent-poc-demo（CI 部署的 SERVICE），可用 CLOUD_RUN_SERVICE 覆寫。
+# 在 preflight 呼叫：不一致或讀不到服務就停，資料庫沒動。
+check_seed_matches_service() {
+  [ "$RESET_MODE" = cloudsql ] || return 0
+  local service="${CLOUD_RUN_SERVICE:-rent-poc-demo}" json
+  json="$(gcloud run services describe "$service" --region "$REGION" --project "$PROJECT" --format json 2>/dev/null)" \
+    || die "讀不到 Cloud Run 服務 $service（專案 $PROJECT，區域 $REGION），無法確認示範站有沒有掛載點點簽金鑰。資料庫沒動。服務名稱不同時設 CLOUD_RUN_SERVICE"
+  printf '%s' "$json" | node "$TOOLS/url-tool.mjs" check-seed-service "$(seed_dottedsign_mode)" /dev/stdin || exit 64
 }
 
 # 在子 shell 帶著（或清掉）點點簽金鑰執行命令。export 是內建命令，金鑰不會出現在任何行程的參數裡

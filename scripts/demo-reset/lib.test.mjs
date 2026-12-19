@@ -7,6 +7,8 @@ import {
   isBucketPermissionPending,
   copyRowCounts,
   policyHasBinding,
+  serviceMountsDottedSign,
+  assertSeedMatchesService,
   assertModeMatchesServer,
   assertResetMode,
   assertWipeConfirmed,
@@ -260,4 +262,23 @@ test('isBucketPermissionPending：只有 412「沒有 bucket 權限」算授權�
   assert.equal(isBucketPermissionPending('HTTPError 403: caller does not have permission'), false);
   assert.equal(isBucketPermissionPending('HTTPError 409: Operation failed because another operation was already in progress'), false);
   assert.equal(isBucketPermissionPending(''), false);
+});
+
+// 種子帶不帶點點簽金鑰，要和示範站（Cloud Run 服務）有沒有掛載金鑰一致（#973 審查）
+const envOf = (...entries) => ({ spec: { template: { spec: { containers: [{ env: entries }] } } } });
+const fromSecret = (name) => ({ name, valueFrom: { secretKeyRef: { name: `${name}-secret`, key: 'latest' } } });
+
+test('serviceMountsDottedSign：服務把 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET 都掛成 secret 才算有掛載', () => {
+  assert.equal(serviceMountsDottedSign(envOf(fromSecret('DOTTEDSIGN_CLIENT_ID'), fromSecret('DOTTEDSIGN_CLIENT_SECRET'))), true);
+  assert.equal(serviceMountsDottedSign(envOf(fromSecret('DOTTEDSIGN_CLIENT_ID'))), false);
+  assert.equal(serviceMountsDottedSign(envOf({ name: 'DOTTEDSIGN_CLIENT_ID', value: 'x' }, { name: 'DOTTEDSIGN_CLIENT_SECRET', value: 'y' })), false, '明文值不是掛載的 secret');
+  assert.equal(serviceMountsDottedSign(envOf({ name: 'AUTH_SECRET', value: 'x' })), false);
+  assert.equal(serviceMountsDottedSign({}), false);
+});
+
+test('assertSeedMatchesService：種子的簽署模式與示範站不一致就停', () => {
+  assert.doesNotThrow(() => assertSeedMatchesService('secret-manager', true));
+  assert.doesNotThrow(() => assertSeedMatchesService('off', false));
+  assert.throws(() => assertSeedMatchesService('secret-manager', false), /沒有掛載點點簽金鑰.*SEED_DOTTEDSIGN=off/s);
+  assert.throws(() => assertSeedMatchesService('off', true), /已掛載點點簽金鑰.*SEED_DOTTEDSIGN=secret-manager/s);
 });

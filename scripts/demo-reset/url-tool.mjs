@@ -6,9 +6,10 @@
 //       node url-tool.mjs token MODE PROJECT INSTANCE HOST DB
 //       node url-tool.mjs check-backup-target <target.txt> EXPECTED
 //       node url-tool.mjs policy-has <政策 json 檔> MEMBER ROLE    有就以 0 結束，沒有以 1 結束
+//       node url-tool.mjs check-seed-service SEED_MODE <服務描述 json 檔>   種子的簽署模式與示範站的金鑰掛載一致才通過
 //       node url-tool.mjs check-mode MODE SERVER_KIND      node url-tool.mjs check-reset-mode MODE
 import { readFileSync } from 'node:fs';
-import { assertBackupSuccessful, assertBackupTarget, assertModeMatchesServer, isLoopbackHost, parseBackupId, policyHasBinding, isBucketPermissionPending, assertResetMode, assertRestrictedWipeReady, assertWipeConfirmed, confirmToken, dbNameOf, restoreHints, withCredentials, withDatabase } from './lib.mjs';
+import { assertBackupSuccessful, assertSeedMatchesService, serviceMountsDottedSign, assertBackupTarget, assertModeMatchesServer, isLoopbackHost, parseBackupId, policyHasBinding, isBucketPermissionPending, assertResetMode, assertRestrictedWipeReady, assertWipeConfirmed, confirmToken, dbNameOf, restoreHints, withCredentials, withDatabase } from './lib.mjs';
 
 const [op, ...args] = process.argv.slice(2);
 
@@ -50,6 +51,12 @@ if (op === 'policy-has') {
   try { policy = JSON.parse(readFileSync(args[0], 'utf8')); } catch { console.error('錯誤：讀不到儲存區權限政策'); process.exit(64); }
   process.exit(policyHasBinding(policy, args[1], args[2]) ? 0 : 1);
 }
+if (op === 'check-seed-service') guard(() => {
+  // check-seed-service <SEED_DOTTEDSIGN 的值> <gcloud run services describe 的 json 檔>
+  let service;
+  try { service = JSON.parse(readFileSync(args[1], 'utf8')); } catch { throw new Error('讀不到 Cloud Run 服務的描述'); }
+  assertSeedMatchesService(args[0], serviceMountsDottedSign(service));
+});
 if (op === 'bucket-permission-pending') process.exit(isBucketPermissionPending(readFileSync(args[0], 'utf8')) ? 0 : 1);
 if (op === 'check-reset-mode') guard(() => assertResetMode(args[0]));
 if (op === 'check-mode') guard(() => assertModeMatchesServer(args[0], args[1]));

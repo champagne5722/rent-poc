@@ -2,7 +2,7 @@ import { createContractSubscriber } from '../../../contract-signing';
 import { createCertificateSubscriber } from '../../../inspection-certificates/subscriber';
 import { createCaseDocumentSubscriber } from '../../../case-documents/subscriber';
 import { createCoOwnerConsentSubscriber } from '../../../co-owner-consent/signing-subscriber';
-import { dsFetch, verifySignersEnabled } from '../../../dottedsign';
+import { createDsFetch, verifySignersEnabled } from '../../../dottedsign';
 import { getFileStore } from '../../../file-store';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
@@ -40,13 +40,13 @@ const liveProviders = new WeakMap<SeedCtx, SigningProvider | null>();
 /**
  * live 模式的點點簽服務商；mock 模式回 null（種子的行為與以前相同）。
  * deps.signingProvider 優先（測試用假的）；沒給時 deps.env 有 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET 就建真的，
- * 連線與 token 沿用網站的 dsFetch（讀同一組環境變數，金鑰不經過這裡的任何輸出）。
+ * 連線與 token 用 createDsFetch(env)：判斷是不是 live 與實際連線讀同一份 env，不讀 process.env。金鑰不經過這裡的任何輸出。
  */
 export function liveProviderOf(ctx: SeedCtx): SigningProvider | null {
   if (liveProviders.has(ctx)) return liveProviders.get(ctx) ?? null;
   const env = ctx.deps.env ?? {};
   const secret = env.DOTTEDSIGN_CLIENT_SECRET;
-  const provider = ctx.deps.signingProvider ?? (env.DOTTEDSIGN_CLIENT_ID && secret ? createDottedSignProvider({ request: dsFetch, clientSecret: secret, verifySigners: verifySignersEnabled(env) }) : null);
+  const provider = ctx.deps.signingProvider ?? (env.DOTTEDSIGN_CLIENT_ID && secret ? createDottedSignProvider({ request: createDsFetch(env), clientSecret: secret, verifySigners: verifySignersEnabled(env) }) : null);
   liveProviders.set(ctx, provider);
   return provider;
 }

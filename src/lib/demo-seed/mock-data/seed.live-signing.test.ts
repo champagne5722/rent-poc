@@ -31,6 +31,7 @@ let storeRoot: string;
 let store: FileStore;
 let first: Awaited<ReturnType<typeof runMockSeed>>;
 let second: Awaited<ReturnType<typeof runMockSeed>>;
+let thirdMock: Awaited<ReturnType<typeof runMockSeed>> | Error;
 let callsAfterFirst = 0;
 const calls: DsCall[] = [];
 
@@ -56,6 +57,8 @@ beforeAll(async () => {
     first = await kit.asSeed(() => runMockSeed({ now: NOW, store, signingProvider }));
     callsAfterFirst = createdTasks().length;
     second = await kit.asSeed(() => runMockSeed({ now: new Date(NOW.getTime() + 60_000), store, signingProvider }));
+    // 同一個資料庫換成 mock 模式重跑：沙盒任務不得被代簽
+    thirdMock = await kit.asSeed(() => runMockSeed({ now: new Date(NOW.getTime() + 120_000), store })).catch((e: Error) => e);
   } finally {
     spy.mockRestore();
   }
@@ -152,6 +155,16 @@ describe('live 模式的種子：簽署中的文件改建點點簽任務（#973�
     expect(second.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
     const blockedOf = (steps: typeof first) => steps.filter((s) => s.result === 'blocked').map((s) => s.step);
     expect(blockedOf(second)).toEqual(blockedOf(first));
+  });
+});
+
+describe('同一個資料庫先 live 後 mock 重跑（#973 審查）', () => {
+  it('重跑不出錯，點點簽任務維持沒有人已簽，服務商不變', async () => {
+    expect(thirdMock).not.toBeInstanceOf(Error);
+    const inProgress = (await taskRows()).filter((r) => r.status === 'in_progress');
+    expect(inProgress.length).toBeGreaterThan(0);
+    expect(inProgress.filter((r) => r.provider !== 'dottedsign' || r.signed !== 0)).toEqual([]);
+    expect(createdTasks().length).toBe(callsAfterFirst);
   });
 });
 

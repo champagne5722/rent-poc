@@ -226,3 +226,45 @@ test('點點簽金鑰：SEED_DOTTEDSIGN 寫錯，或在 sql 模式要求讀 Secr
   assert.match(sqlMode.r.stderr, /cloudsql/);
   assert.equal(sqlMode.gcloudLog, '');
 });
+
+// 種子的簽署模式要和示範站的 Cloud Run 服務一致（#973 審查）。gcloud 替身回傳服務描述，記下每次呼叫
+function serviceCheck({ mode = 'cloudsql', env = {}, mounted, describeFails = false }) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ds-svc-'));
+  const log = path.join(dir, 'gcloud.log');
+  const secretEnv = (name) => ({ name, valueFrom: { secretKeyRef: { name, key: 'latest' } } });
+  const service = { spec: { template: { spec: { containers: [{ env: mounted ? [secretEnv('DOTTEDSIGN_CLIENT_ID'), secretEnv('DOTTEDSIGN_CLIENT_SECRET')] : [{ name: 'AUTH_SECRET', valueFrom: { secretKeyRef: { name: 'a', key: 'latest' } } }] }] } } } };
+  const script = [
+    `RESET_MODE=${mode}; PROJECT=proj1; REGION=asia-east1; TOOLS="${TOOLS}"`,
+    `gcloud() { echo "gcloud $*" >> "${log}"; ${describeFails ? 'return 1' : `printf '%s' '${JSON.stringify(service)}'`}; }`,
+    'check_seed_matches_service',
+  ].join('\n');
+  const r = bash(script, env);
+  return { r, gcloudLog: existsSync(log) ? readFileSync(log, 'utf8') : '' };
+}
+
+test('種子與示範站一致：服務有掛載金鑰且種子帶金鑰、服務沒掛載且種子不帶，都通過', () => {
+  const live = serviceCheck({ mounted: true });
+  assert.equal(live.r.status, 0, live.r.stderr);
+  assert.match(live.gcloudLog, /gcloud run services describe rent-poc-demo --region asia-east1 --project proj1 --format json/);
+  assert.equal(serviceCheck({ mounted: false, env: { SEED_DOTTEDSIGN: 'off' } }).r.status, 0);
+});
+
+test('種子與示範站不一致就在動資料之前停下，並說明改哪個設定', () => {
+  const noKeyOnService = serviceCheck({ mounted: false });
+  assert.equal(noKeyOnService.r.status, 64);
+  assert.match(noKeyOnService.r.stderr, /沒有掛載點點簽金鑰/);
+  assert.match(noKeyOnService.r.stderr, /SEED_DOTTEDSIGN=off/);
+  const keyOnService = serviceCheck({ mounted: true, env: { SEED_DOTTEDSIGN: 'off' } });
+  assert.equal(keyOnService.r.status, 64);
+  assert.match(keyOnService.r.stderr, /已掛載點點簽金鑰/);
+  assert.match(keyOnService.r.stderr, /SEED_DOTTEDSIGN=secret-manager/);
+});
+
+test('讀不到 Cloud Run 服務時停下；sql 模式不查', () => {
+  const failed = serviceCheck({ mounted: true, describeFails: true });
+  assert.equal(failed.r.status, 64);
+  assert.match(failed.r.stderr, /Cloud Run 服務/);
+  const sql = serviceCheck({ mode: 'sql', mounted: false });
+  assert.equal(sql.r.status, 0);
+  assert.equal(sql.gcloudLog, '');
+});

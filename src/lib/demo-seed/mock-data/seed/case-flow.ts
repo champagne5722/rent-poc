@@ -210,10 +210,14 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
     }
     const emails = await signerEmailsOf(s, contractId);
     const specSigned = target === 'completed' ? emails.length : signedBeforeAwaited(ctx, rec, emails, plan.signedOn.length);
-    // live 模式：簽署中的合約是點點簽沙盒的真任務，沙盒無法替簽署人簽，一位也不代簽。規格要求前面的人已簽時，逐項列出做不到
-    const sandboxTask = target === 'signing' && s.sandbox !== null;
-    if (sandboxTask && specSigned > 0) blockedBySandbox(ctx, rec, specSigned);
-    const toSign = sandboxTask ? 0 : specSigned;
+    // 簽署任務是點點簽沙盒的真任務時，不論這次是 live 還是 mock 模式，一律不代簽：沙盒無法替簽署人簽，
+    // 模擬服務商也碰不到它（同一個資料庫先 live 後 mock 重跑，也不會把沙盒任務標成已簽）。規格要求前面的人已簽時，逐項列出做不到
+    const provider = await s.inOrg(async (tx) => (await tx.query<{ provider: string }>('SELECT provider FROM org.sign_tasks WHERE subject_id = $1', [contractId])).rows[0]?.provider);
+    if (provider === 'dottedsign') {
+      if (specSigned > 0) blockedBySandbox(ctx, rec, specSigned);
+      return acted ? 'advanced' : 'exists';
+    }
+    const toSign = specSigned;
     const done = await s.inOrg(async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id WHERE t.subject_id = $1 AND g.status = 'signed'`, [contractId])).rows[0].n);
     const subject = { type: 'contract', id: contractId } as const;
     let last = plan.sentAt;

@@ -32,7 +32,8 @@
 #                     gcs 時 bucket 預設 <PROJECT>-files-signed 與 <PROJECT>-files-general（可用 GCS_BUCKET_SIGNED、GCS_BUCKET_GENERAL 覆寫），寫入用這台電腦的應用程式預設憑證
 #   SEED_DOTTEDSIGN   種子帶不帶點點簽金鑰（#973）。secret-manager（cloudsql 模式預設）：從 Secret Manager 讀 dottedsign-client-id 與 dottedsign-client-secret，
 #                     只經環境變數傳給種子，不印出、不寫檔，種子向點點簽沙盒建簽署中的文件。off（sql 模式預設）：不帶，種子用模擬簽署。
-#                     示範站的 DOTTEDSIGN_ENABLED 是 false 時，cloudsql 模式要設 off。讀不到金鑰在 preflight 停下，資料庫沒動
+#                     示範站的 DOTTEDSIGN_ENABLED 是 false 時，cloudsql 模式要設 off。preflight 用 gcloud run services describe 讀 Cloud Run 服務（名稱預設 rent-poc-demo，可用 CLOUD_RUN_SERVICE 覆寫）
+#                     有沒有掛載金鑰，與這個設定不一致就停。讀不到金鑰或服務也在 preflight 停下，資料庫沒動
 #   SEEDER_SCRIPT     預設 <repo>/scripts/db/create-demo-seeder.mjs（測試時可換成別的腳本）
 #   SMOKE_REQUIRED_KINDS  冒煙要求有案件的業務，逗號分隔，預設五種全要（lease、management、master_lease、sublease、letting_mandate）
 #   SMOKE_BASE_URL、SMOKE_BASIC_AUTH（user:password）  選填。對已部署的服務打 /api/health
@@ -219,6 +220,7 @@ stage_preflight() {
     [ -n "${DEMO_SEEDER_PASSWORD:-}" ] || die "cloudsql 模式必須設 DEMO_SEEDER_PASSWORD：種子要寫過去的時間，用 app_rw 跑會被資料庫擋下，清空後會停在半成品"
     [ -f "$SEEDER_SCRIPT" ] || die "cloudsql 模式必須有 $SEEDER_SCRIPT"
   fi
+  check_seed_matches_service
   load_dottedsign_keys
   if [ "$DS_ENABLED" = 1 ]; then echo "點點簽金鑰：已從 Secret Manager 讀到（不顯示內容），種子向點點簽沙盒建簽署中的文件"; else echo "點點簽金鑰：不帶，種子用模擬簽署（SEED_DOTTEDSIGN=off 或 sql 模式）"; fi
   echo "種子寫檔的位置：$SEED_FILE_STORE$([ "$SEED_FILE_STORE" = gcs ] && echo "（$GCS_BUCKET_SIGNED、$GCS_BUCKET_GENERAL）")"
