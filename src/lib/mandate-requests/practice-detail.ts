@@ -14,6 +14,8 @@ export const BUILDING_NO_UNKNOWN_TEXT = '—';
 export const PRINCIPAL_UNAVAILABLE_TEXT = '屋主還沒有同意資料告知，不能擬約。';
 export const DRAFT_INVALID_TEXT = '這份申請已失效，不能擬約。';
 export const DRAFT_NO_PERMISSION_TEXT = '只有組織的管理員與一般成員能擬約。';
+// 擬約入口的顯示開關在 contract-draft-entry.ts（#903）。
+export { DRAFT_ENTRY_AVAILABLE } from '../contract-draft-entry';
 export const MANAGEMENT_DRAFT_LABEL = '擬定委託管理合約';
 export const MASTER_LEASE_DRAFT_LABEL = '擬定包租合約';
 export const LETTING_DRAFT_LABEL = '擬定委託租賃合約';
