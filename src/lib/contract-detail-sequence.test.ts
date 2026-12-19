@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detailSigningSteps, mockAdvanceActions } from './contract-detail';
+import { detailSigningSteps } from './contract-detail';
 import type { SignerRecord } from './signing-module/sign-task-store';
 import type { ContractStatus, SignerRole } from './types';
 
@@ -44,49 +44,5 @@ describe('detailSigningSteps 依簽署進度', () => {
     }
     expect(detailSigningSteps('awaiting_landlord', progress(TWO_PARTY, 1))).toEqual(detailSigningSteps('awaiting_landlord'));
     expect(detailSigningSteps('awaiting_tenant', progress(TWO_PARTY, 0))).toEqual(detailSigningSteps('awaiting_tenant'));
-  });
-});
-
-describe('mockAdvanceActions：mock 模式的模擬按鈕依當前簽署人', () => {
-  const labels = (status: ContractStatus, p: ReturnType<typeof progress> | null) =>
-    mockAdvanceActions(status, p).map((a) => [a.event, a.label]);
-
-  it('兩方合約維持原本的按鈕', () => {
-    expect(labels('awaiting_tenant', progress(TWO_PARTY, 0))).toEqual([
-      ['signed', '模擬承租人簽署'],
-      ['declined', '模擬承租人拒簽'],
-    ]);
-    expect(labels('awaiting_landlord', progress(TWO_PARTY, 1))).toEqual([['completed', '模擬出租人簽署完成']]);
-  });
-  it('沒有簽署進度時依合約狀態，與原本相同', () => {
-    expect(labels('awaiting_tenant', null)).toEqual([
-      ['signed', '模擬承租人簽署'],
-      ['declined', '模擬承租人拒簽'],
-    ]);
-    expect(labels('awaiting_practitioner', null)).toEqual([
-      ['signed', '模擬執業人員簽署'],
-      ['declined', '模擬執業人員拒簽'],
-    ]);
-    expect(labels('awaiting_landlord', null)).toEqual([['completed', '模擬出租人簽署完成']]);
-  });
-  it('包租：執業人員不是最後一位，簽署後輪到甲方', () => {
-    expect(labels('awaiting_practitioner', progress(MASTER, 1))).toEqual([
-      ['signed', '模擬執業人員簽署'],
-      ['declined', '模擬執業人員拒簽'],
-    ]);
-  });
-  it('甲方先簽的序列：甲方不是最後一位，按鈕是簽署而不是完成', () => {
-    expect(labels('awaiting_landlord', progress(REVERSED, 0))).toEqual([
-      ['signed', '模擬出租人簽署'],
-      ['declined', '模擬出租人拒簽'],
-    ]);
-    expect(labels('awaiting_tenant', progress(REVERSED, 2))).toEqual([
-      ['completed', '模擬承租人簽署完成'],
-      ['declined', '模擬承租人拒簽'],
-    ]);
-  });
-  it('不在簽署中的狀態沒有按鈕', () => {
-    expect(labels('completed', progress(MASTER, 3))).toEqual([]);
-    expect(labels('draft', null)).toEqual([]);
   });
 });

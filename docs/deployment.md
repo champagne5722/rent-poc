@@ -286,7 +286,7 @@ DATABASE_URL=postgres://demo_seeder:<隨機密碼>@127.0.0.1:5432/rentpoc npm ru
 
 簽署方式：
 
-- Mock 模式：合約詳情頁標題旁有「mock 模式」標籤，沒有簽署連結。按「模擬 webhook：」一列的按鈕，例如「模擬承租人簽署」，不需要信箱。
+- Mock 模式：畫面沒有模擬簽署按鈕（#982），簽署區與正式環境相同。要推進簽署狀態，用 API：合約打 `POST /api/mock/advance`（body 是 `{ contract_id, event }`），附件二與不動產說明書打 `POST /api/cases/[id]/documents/[documentId]/advance`（body 是 `{ event }`）。不需要信箱。
 - 點點簽沙盒模式：沙盒不寄邀請信。業者在合約詳情頁按「取得簽署連結」，把連結轉交簽署人。簽署人不需要登入平台。示範帳號的 `example.com` 沒有信箱，不影響這個做法。
 
 步驟：

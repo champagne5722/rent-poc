@@ -316,7 +316,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
 
       {/* 契約書以外的簽署文件、仲介成交的租約（#855）。只給主辦組織 */}
       {!readOnly && (detail.documents?.length ?? 0) > 0 && (
-        <CaseDocumentsPanel caseId={caseId} documents={detail.documents!} canEdit={detail.canSendDocuments === true} mockSigning={detail.mockSigning === true} />
+        <CaseDocumentsPanel caseId={caseId} documents={detail.documents!} canEdit={detail.canSendDocuments === true} />
       )}
       {!readOnly && detail.brokering && <BrokeringPanel caseId={caseId} view={detail.brokering} canEdit={detail.canBroker === true} />}
 

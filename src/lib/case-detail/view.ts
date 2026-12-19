@@ -18,11 +18,6 @@ export interface CaseDetailItem {
   tone: DocumentTone;
   /** 這一項有文件頁時，文件頁網址上的代號；還沒有文件頁的項目是 null（#875）。 */
   documentId: string | null;
-  /**
-   * 模擬簽署用的文件編號（#969）：契約書以外的簽署文件（附件二、不動產說明書）正在簽署中，而且是模擬簽署服務商的環境、
-   * 目前的身分能模擬時才有值。有值時畫面才顯示「模擬目前的簽署人簽署」，其他一律是 null。
-   */
-  mockSignDocumentId: string | null;
 }
 
 /**

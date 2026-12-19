@@ -7,7 +7,7 @@ import { certificateSubject, signing, signingErrorResponse } from '@/lib/signing
 // 點交證明的簽署連結現查（MIL-267，見 GLOSSARY.md「簽署連結」）：email 沒收到時的備案，與合約的 sign-link 同一套簽署模組。
 // 向簽署服務商要當前簽署人的連結，簽完導回案件頁。
 // 權限是 inspection_certificate.issue：簽署連結能代簽，視同寫入，唯讀角色與承租人不得取得。案件狀態不擋。
-// mock 模式沒有簽署連結，簽署模組回 409。尚未送簽沒有當前簽署人，簽署模組回 409。
+// 沒有真實簽署任務的環境沒有簽署連結，簽署模組回 409，畫面照取得連結失敗的回饋顯示。尚未送簽沒有當前簽署人，簽署模組回 409。
 // 回應：200 { data: { role, name, email, signLink } }。
 
 export async function GET(request: NextRequest, { params }: CertificateRouteCtx) {

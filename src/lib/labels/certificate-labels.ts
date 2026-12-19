@@ -63,12 +63,10 @@ export const CERTIFICATE_TEXT = {
   // 成功訊息
   generateDone: '已產出點交證明',
   sendDone: '已送簽',
-  sendDoneMock: '已送簽（模擬簽署）',
   discardDone: '已放棄點交證明',
   withdrawDone: '已撤回點交證明',
-  // 簽署輔助（MIL-267）：取得簽署連結與 mock 模式的模擬簽署
+  // 簽署輔助（MIL-267）：取得簽署連結
   signingUnavailable: '目前讀不到簽署進度。請重新整理頁面。',
-  mockLabel: '模擬 webhook：',
   // 錯誤
   genericError: '操作失敗，請稍後再試。',
   networkError: '連線失敗，請檢查網路後再試。',

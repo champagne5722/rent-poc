@@ -36,7 +36,7 @@ npm run dev
 
 登入用 email 驗證碼，驗證碼顯示在 http://localhost:3000/demo/otp。示範帳號的 email 與環境變數見 [docs/deployment.md](./docs/deployment.md) 的「示範資料」。
 
-未設定點點簽金鑰時以 **mock 模式**運作：送簽不會真的呼叫點點簽，合約頁會出現「模擬乙方簽署／拒簽／甲方完成」按鈕推進狀態，可完整走過流程。
+未設定點點簽金鑰時以 **mock 模式**運作：送簽不會真的呼叫點點簽，畫面沒有模擬簽署按鈕；要推進狀態，用 `POST /api/mock/advance`（合約）或 `POST /api/cases/[id]/documents/[documentId]/advance`（附件二、不動產說明書），可完整走過流程。
 
 ## 真接點點簽 sandbox
 

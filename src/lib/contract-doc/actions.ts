@@ -39,8 +39,6 @@ export interface DocActionContext {
   canWrite: boolean;
   /** 登入者能不能重寄與取得簽署連結。沒給時看 canWrite。 */
   canSign?: boolean;
-  /** 簽署模式是 mock（示範模式）。只影響 Audit Trail File；重寄與簽署連結不看它（#944：示範站與正式站同一套畫面）。 */
-  mock: boolean;
   /** 簽署進度有目前簽署人。重寄與簽署連結都要靠簽署任務。 */
   hasCurrentSigner: boolean;
   /** 簽署任務走紙本。紙本沒有線上簽署連結。 */
@@ -49,7 +47,7 @@ export interface DocActionContext {
 
 /** 依合約狀態與登入者的權限，列出文件頁能出現的操作。順序即畫面順序，預覽 PDF 排最後。 */
 export function docActionKeys(status: ContractStatus, ctx: DocActionContext): DocActionKey[] {
-  const keys: DocActionKey[] = detailActions(status, { mock: ctx.mock }).map((a) => a.key);
+  const keys: DocActionKey[] = detailActions(status).map((a) => a.key);
   const signing = status === 'awaiting_tenant' || status === 'awaiting_practitioner' || status === 'awaiting_landlord';
   if (signing && ctx.hasCurrentSigner && !ctx.paper) keys.push('resend', 'sign_link');
   keys.push('preview_pdf');

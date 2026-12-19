@@ -16,7 +16,6 @@ import {
 } from './case-store';
 import { abandonBlocker, type AbandonBlocker } from './cases';
 import { loadBrokeringView, loadCaseDocumentViews, type BrokeringView, type CaseDocumentView } from './case-documents/view';
-import { isMockMode } from './dottedsign';
 import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
@@ -53,8 +52,6 @@ export interface CaseDetailData {
   canBroker?: boolean;
   /** 能送簽與撤回其他簽署文件。 */
   canSendDocuments?: boolean;
-  /** mock 模式才有模擬簽署的按鈕。 */
-  mockSigning?: boolean;
   /** 能放棄的人還差什麼（`abandonBlocker`）：先撤回簽署中的文件，或確認雙方已同意終止契約。沒有時是 null。 */
   abandonBlocker: AbandonBlocker | null;
   /** 畫面用它決定要不要顯示「補寄通知」（MIL-211）。轉租案件的主辦組織，管理員與業務人員。真正的檢查在 POST /sublease-owner-notice。 */
@@ -139,7 +136,6 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         brokering: isHost ? await loadBrokeringView(tx, record, new Date()) : null,
         canBroker: (await checkAccess(tx, 'mandate.broker_lease', { type: 'case', id })).allowed,
         canSendDocuments: record.currentContractId !== null && (await checkAccess(tx, 'contract.draft_send', { type: 'contract', id: record.currentContractId })).allowed,
-        mockSigning: isMockMode(),
         canSendOwnerNotice: sendOwnerNotice.allowed,
         canRecordOwnerNotice: recordOwnerNotice.allowed,
         // 主辦組織的交易已經在案件所在的組織脈絡內，就地判定。屋主在下面另開交易

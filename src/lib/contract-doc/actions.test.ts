@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONTRACT_STATUSES } from '../types';
 import { docActionKeys, visibleDocActionKeys, WRITE_ACTION_KEYS, type DocActionKey } from './actions';
 
-const base = { canWrite: true, mock: false, hasCurrentSigner: true, paper: false };
+const base = { canWrite: true, hasCurrentSigner: true, paper: false };
 const keys = (status: Parameters<typeof docActionKeys>[0], over: Partial<typeof base> = {}) => docActionKeys(status, { ...base, ...over });
 
 describe('docActionKeys：合約狀態與權限對照', () => {
@@ -21,18 +21,13 @@ describe('docActionKeys：合約狀態與權限對照', () => {
     expect(keys('awaiting_tenant', { paper: true })).toEqual(['void', 'preview_pdf']);
   });
 
-  it('示範（mock）簽署模式不隱藏重寄與簽署連結：示範站與正式站同一套畫面（#944）', () => {
-    expect(keys('awaiting_tenant', { mock: true })).toEqual(['void', 'resend', 'sign_link', 'preview_pdf']);
-  });
-
   it('文件頁接上重寄與簽署連結，位置在預覽 PDF 之前', () => {
     expect(visibleDocActionKeys('awaiting_landlord', base)).toEqual(['void', 'resend', 'sign_link', 'preview_pdf']);
     expect(visibleDocActionKeys('awaiting_landlord', { ...base, canWrite: false })).toEqual(['preview_pdf']);
   });
 
-  it('已完成：下載已簽 PDF、Audit Trail File 與預覽 PDF；示範模式沒有 Audit Trail File', () => {
+  it('已完成：下載已簽 PDF、Audit Trail File 與預覽 PDF，不依簽署模式分支（#982）', () => {
     expect(keys('completed')).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
-    expect(keys('completed', { mock: true })).toEqual(['signed_pdf', 'preview_pdf']);
   });
 
   it('已拒簽與已撤回：複製為新草稿與預覽 PDF', () => {
