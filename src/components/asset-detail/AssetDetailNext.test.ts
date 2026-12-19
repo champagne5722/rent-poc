@@ -167,4 +167,13 @@ describe('新版資產詳情（資料庫版）', () => {
     const other = { ...detail, actions: [{ kind: 'management', label: '新增委託管理案件' }] } as never;
     expect(renderToStaticMarkup(createElement(AssetDetailNext, { detail: other }))).not.toContain('新增委託管理案件');
   });
+
+  it('包租與轉租（#947）：各有自己的動作，開對話框時帶入案件種類', () => {
+    const more = { ...detail, actions: [{ kind: 'lease', label: '新增租賃案件' }, { kind: 'master_lease', label: '新增包租案件' }, { kind: 'sublease', label: '新增轉租案件' }] } as never;
+    const t = text(renderToStaticMarkup(createElement(AssetDetailNext, { detail: more })));
+    for (const label of ['新增租賃案件', '新增包租案件', '新增轉租案件']) expect(t).toContain(label);
+    const src = readRepoFile('src/components/asset-detail/AssetDetailNext.tsx');
+    expect(src).toContain('initialKind={creating.kind}');
+    expect(src).toContain('initialRequestId');
+  });
 });

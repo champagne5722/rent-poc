@@ -4,47 +4,143 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/reui/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/reui/ui/dialog';
-import { assetChoices, submitNewCase, type AssetChoice } from '@/lib/case-create/submit';
-import CreateCaseForm, { type BlockedNotice } from './CreateCaseForm';
+import { businessOptions, masterLeaseSources, type RequestLite } from '@/lib/case-create/businesses';
+import { assetChoices, submitNewCase, type AssetChoice, type PropertyGroupLite } from '@/lib/case-create/submit';
+import type { PropertyCaseKind } from '@/lib/types';
+import CreateCaseForm, { type BlockedNotice, type RequestSourceView } from './CreateCaseForm';
 
-// 建立租賃案件的對話框（#946）。三個入口共用：資產列表的列選單、資產詳情的動作、案件列表頁首。
+// 建立案件的對話框（#946 租賃、#947 包租與轉租）。三個入口共用：資產列表的列選單、資產詳情的動作、案件列表頁首。
 // 送出打 POST /api/contracts，案件與第一份合約草稿同一個動作建出，成功後導到新版文件頁（/contracts/<id>）。
+// 包租必須有已接受的住宅包租申請：沒有申請時不列包租。轉租必須連到生效且簽完的包租案件：沒有時列出轉租並寫明原因。
 // 資產沒有核對時，建立前就寫出原因與去處，按鈕停用；伺服端仍會再檢查，被擋下時顯示伺服端的原因。
 
-export const CREATE_LEASE_LABEL = '建立租賃案件';
+export const NEW_CASE_TITLE = '新增案件';
+/** 同一個動作在所有入口、對話框與按鈕的字樣：「新增」加案件種類名稱，例如「新增租賃案件」。 */
+export const newCaseLabel = (kindLabel: string) => `新增${kindLabel}`;
 
 export interface CreateCaseDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** 資產已知。沒帶時讓使用者從自己的資產選。 */
   asset?: { id: string; title: string };
+  /** 打開時先選的案件種類。沒帶是租賃。 */
+  initialKind?: PropertyCaseKind;
+  /** 打開時先選的來源申請（包租）。 */
+  initialRequestId?: string;
 }
 
-export default function CreateCaseDialog({ open, onOpenChange, asset }: CreateCaseDialogProps) {
+const dateOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
+
+export default function CreateCaseDialog({ open, onOpenChange, asset, initialKind = 'lease', initialRequestId }: CreateCaseDialogProps) {
   const router = useRouter();
   const [choices, setChoices] = useState<AssetChoice[] | null>(null);
+  const [requests, setRequests] = useState<RequestLite[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 資產清單讀失敗時不記住：下次打開再讀一次
+  const [choicesFailed, setChoicesFailed] = useState(false);
   const [selectedId, setSelectedId] = useState('');
+  const [kind, setKind] = useState<PropertyCaseKind>(initialKind);
+  const [requestId, setRequestId] = useState(initialRequestId ?? '');
+  const [kindsOf, setKindsOf] = useState<{ id: string; kinds: string[] } | null>(null);
   const [serverNotice, setServerNotice] = useState<BlockedNotice | null>(null);
   const [pending, setPending] = useState(false);
 
+  // 每次打開都從入口指定的種類開始（在畫面更新時調整狀態，不用 effect）
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setKind(initialKind);
+      setRequestId(initialRequestId ?? '');
+    }
+  }
+
+  // 資產清單：要選資產，或要用租賃單位對照包租申請時讀
   useEffect(() => {
-    if (!open || asset || choices !== null) return;
+    if (!open || choices !== null) return;
     let cancelled = false;
     fetch('/api/properties?group=object')
       .then(async (res) => {
-        const body = (await res.json().catch(() => ({}))) as { data?: { id: string; address: string; verification_status: string }[]; error?: string };
+        const body = (await res.json().catch(() => ({}))) as { data?: PropertyGroupLite[]; error?: string };
         if (cancelled) return;
-        if (!res.ok || !body.data) setLoadError(body.error ?? '載入資產失敗，請關閉後再試一次');
-        else setChoices(assetChoices(body.data));
+        if (!res.ok || !body.data) {
+          if (!asset) setLoadError(body.error ?? '載入資產失敗，請關閉後再試一次');
+          setChoicesFailed(true);
+          setChoices([]);
+        } else setChoices(assetChoices(body.data));
       })
       .catch(() => {
-        if (!cancelled) setLoadError('網路連線失敗，請檢查連線後再試');
+        if (cancelled) return;
+        if (!asset) setLoadError('網路連線失敗，請檢查連線後再試');
+        setChoicesFailed(true);
+        setChoices([]);
       });
     return () => {
       cancelled = true;
     };
   }, [open, asset, choices]);
+
+  // 申請清單：每次打開重讀，申請可能剛被接受。讀不到時當作沒有申請，租賃仍能建立
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch('/api/mandate-requests')
+      .then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as { data?: RequestLite[] };
+        if (!cancelled) setRequests(res.ok && Array.isArray(body.data) ? body.data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setRequests([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const targetId = asset?.id ?? selectedId;
+  const target = useMemo(() => choices?.find((c) => c.id === targetId) ?? null, [choices, targetId]);
+  const unitIds = useMemo(() => (targetId ? (target?.unitIds ?? [targetId]) : null), [targetId, target]);
+
+  // 伺服端說這件資產能建哪些案件，轉租的原因靠它
+  useEffect(() => {
+    if (!open || !targetId) return;
+    let cancelled = false;
+    fetch(`/api/properties/${encodeURIComponent(targetId)}`)
+      .then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as { data?: { available_case_kinds?: string[] } };
+        if (!cancelled) setKindsOf({ id: targetId, kinds: res.ok ? (body.data?.available_case_kinds ?? []) : [] });
+      })
+      .catch(() => {
+        // 讀不到時不擋：伺服端建立時會再檢查一次
+        if (!cancelled) setKindsOf({ id: targetId, kinds: ['sublease'] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, targetId]);
+
+  const ready = choices !== null && requests !== null;
+  const availableKinds = kindsOf && kindsOf.id === targetId ? kindsOf.kinds : null;
+  const options = useMemo(
+    () => (ready ? businessOptions({ requests: requests ?? [], assetId: targetId || null, unitIds, availableKinds }) : businessOptions({ requests: [], assetId: null, unitIds: null, availableKinds: null }).slice(0, 1)),
+    [ready, requests, targetId, unitIds, availableKinds],
+  );
+  const option = options.find((o) => o.kind === kind) ?? options[0]!;
+  const effectiveKind = option.kind;
+
+  const sources = useMemo(() => (effectiveKind === 'master_lease' && unitIds ? masterLeaseSources(requests ?? [], unitIds) : []), [effectiveKind, requests, unitIds]);
+  const source = sources.find((s) => s.requestId === requestId) ?? sources[0] ?? null;
+  const sourceViews: RequestSourceView[] = sources.map((s) => ({
+    requestId: s.requestId,
+    unitCount: s.unitCount,
+    label: `${dateOf((requests ?? []).find((r) => r.id === s.requestId)?.accepted_at) ?? '已'} 接受`,
+  }));
+
+  // 要選資產時，包租只列有已接受申請涵蓋的資產
+  const visibleChoices = useMemo(
+    () => (choices && effectiveKind === 'master_lease' ? choices.filter((c) => masterLeaseSources(requests ?? [], c.unitIds).length > 0) : choices),
+    [choices, effectiveKind, requests],
+  );
 
   // 關閉時清掉上一次的選擇與錯誤，下次打開是乾淨的
   const changeOpen = (next: boolean) => {
@@ -53,19 +149,30 @@ export default function CreateCaseDialog({ open, onOpenChange, asset }: CreateCa
       setLoadError(null);
       setPending(false);
       setSelectedId('');
+      // 下次打開重讀申請與這件資產能建的種類，不用舊資料
+      setRequests(null);
+      setKindsOf(null);
+      if (choicesFailed) {
+        setChoices(null);
+        setChoicesFailed(false);
+      }
     }
     onOpenChange(next);
   };
 
-  const targetId = asset?.id ?? selectedId;
-  const known = useMemo(() => choices?.find((c) => c.id === selectedId)?.blocked ?? null, [choices, selectedId]);
-  const notice: BlockedNotice | null = serverNotice ?? (loadError ? { message: loadError } : known);
+  // 建立前就知道會被擋下的原因：轉租沒有生效的包租；要選資產時，未核對的資產
+  const known = effectiveKind === 'lease' || effectiveKind === 'master_lease' ? (!asset ? (target?.blocked ?? null) : null) : null;
+  const preBlocked = option.blocked ?? known;
+  const notice: BlockedNotice | null = serverNotice ?? (loadError ? { message: loadError } : preBlocked);
+  const waitingForKinds = effectiveKind === 'sublease' && !!targetId && availableKinds === null;
+  const needsSource = effectiveKind === 'master_lease' && source === null;
 
   const submit = async () => {
     if (!targetId || pending) return;
     setPending(true);
     setServerNotice(null);
-    const result = await submitNewCase({ propertyId: targetId, kind: 'lease' });
+    const propertyId = effectiveKind === 'master_lease' && source ? source.propertyId : targetId;
+    const result = await submitNewCase({ propertyId, kind: effectiveKind, requestId: source?.requestId });
     if (result.ok) {
       router.push(result.href);
       return;
@@ -78,12 +185,12 @@ export default function CreateCaseDialog({ open, onOpenChange, asset }: CreateCa
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{CREATE_LEASE_LABEL}</DialogTitle>
+          <DialogTitle>{NEW_CASE_TITLE}</DialogTitle>
           <DialogDescription>建立後進入合約草稿，在草稿填寫內容。</DialogDescription>
         </DialogHeader>
         <CreateCaseForm
           fixedAsset={asset}
-          choices={choices}
+          choices={visibleChoices}
           selectedId={selectedId}
           onSelect={(id) => {
             setSelectedId(id);
@@ -91,6 +198,18 @@ export default function CreateCaseDialog({ open, onOpenChange, asset }: CreateCa
           }}
           notice={notice}
           disabled={pending}
+          options={options}
+          kind={effectiveKind}
+          onKind={(next) => {
+            setKind(next);
+            setServerNotice(null);
+          }}
+          sources={sourceViews}
+          requestId={source?.requestId}
+          onRequest={(id) => {
+            setRequestId(id);
+            setServerNotice(null);
+          }}
         />
         <DialogFooter>
           <DialogClose asChild>
@@ -98,8 +217,8 @@ export default function CreateCaseDialog({ open, onOpenChange, asset }: CreateCa
               取消
             </Button>
           </DialogClose>
-          <Button size="sm" disabled={!targetId || pending || (!asset && known !== null)} onClick={() => void submit()}>
-            {pending ? '建立中' : CREATE_LEASE_LABEL}
+          <Button size="sm" disabled={!ready || !targetId || pending || preBlocked !== null || waitingForKinds || needsSource} onClick={() => void submit()}>
+            {pending ? '新增中' : newCaseLabel(option.label)}
           </Button>
         </DialogFooter>
       </DialogContent>

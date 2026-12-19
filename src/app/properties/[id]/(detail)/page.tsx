@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import AssetDetailNext from '@/components/asset-detail/AssetDetailNext';
+import AssetDetailNext, { type AssetDetailNextProps } from '@/components/asset-detail/AssetDetailNext';
+import { isPropertyCaseKind } from '@/lib/cases';
 import { loadAssetDetail } from '@/lib/asset-detail/load';
 import { requestContext } from '@/lib/current-request-context';
 import { demoDataEnabled } from '@/lib/demo-seed/enabled';
@@ -25,12 +26,15 @@ export default async function PropertyDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ account?: string | string[]; tab?: string | string[] }>;
+  searchParams: Promise<{ account?: string | string[]; tab?: string | string[]; create?: string | string[]; request?: string | string[] }>;
 }) {
   const { id } = await params;
-  const { account, tab } = await searchParams;
+  const { account, tab, create, request } = await searchParams;
   const openTab = tab === 'cases' ? 'cases' : 'units';
-  if (isUlid(id)) return <LiveAssetDetailPage id={id} tab={openTab} />;
+  // 舊的建立網址（/contracts/new）帶來的種類與來源申請：進頁就開建立對話框（#947）
+  const createKind = typeof create === 'string' && isPropertyCaseKind(create) ? create : null;
+  const opening = createKind ? { kind: createKind, ...(createKind === 'master_lease' && isUlid(request) ? { requestId: request } : {}) } : undefined;
+  if (isUlid(id)) return <LiveAssetDetailPage id={id} tab={openTab} create={opening} />;
   return <AssetDetailDemoPage id={id} account={typeof account === 'string' ? account : undefined} tab={openTab} />;
 }
 
@@ -52,7 +56,7 @@ async function AssetDetailDemoPage({ id, account, tab }: { id: string; account: 
 }
 
 /** 讀資料庫：登入的組織身分看得到這件資產才有內容。別的組織的、不存在的、沒有權限的，對外同一個畫面（找不到）。 */
-async function LiveAssetDetailPage({ id, tab }: { id: string; tab: 'units' | 'cases' }) {
+async function LiveAssetDetailPage({ id, tab, create }: { id: string; tab: 'units' | 'cases'; create?: AssetDetailNextProps['create'] }) {
   let result;
   try {
     result = await loadAssetDetail(id, taipeiDateOf(new Date()));
@@ -67,5 +71,5 @@ async function LiveAssetDetailPage({ id, tab }: { id: string; tab: 'units' | 'ca
     notFound();
   }
   if (result.kind === 'forbidden') return <ForbiddenDetail />;
-  return <AssetDetailNext detail={result.detail} tab={tab} />;
+  return <AssetDetailNext detail={result.detail} tab={tab} {...(create ? { create } : {})} />;
 }

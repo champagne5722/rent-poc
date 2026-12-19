@@ -9,6 +9,7 @@ import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
 import { Button } from '@/components/reui/ui/button';
 import { hasCreateScreen } from '@/lib/case-create/entries';
+import type { PropertyCaseKind } from '@/lib/types';
 import ListingSection from './ListingSection';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
 import type { TimelineGroup } from '@/lib/asset-detail/timeline';
@@ -21,8 +22,8 @@ import { NAV_LABEL } from '@/lib/nav/labels';
 // 進行中、即將開始、已結束，不依案件種類分開，每一筆點了開到案件詳情。
 // 流動狀況、出租方式與時間軸的分組都由純函式推導（lib/asset-list、lib/asset-detail），這裡只排版。
 // 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
-// 屬性欄上方的動作列出能新增的案件（ADR-0113 決議 4）：租賃已有建立畫面（#946），建立後導到新版文件頁；
-// 其他種類的畫面還沒搬到新版，先不列，#947、#948 接回。
+// 屬性欄上方的動作列出能新增的案件（ADR-0113 決議 4）：租賃、包租與轉租已有建立畫面（#946、#947），建立後導到新版文件頁；
+// 委託管理與委託租賃的畫面還沒搬到新版，先不列，#948 接回。舊網址 /contracts/new 帶 create 參數進來時，直接開對話框。
 
 export type AssetDetailTab = 'units' | 'cases';
 
@@ -50,16 +51,35 @@ export interface AssetDetailNextProps {
   detail: AssetDetailView;
   /** 先開哪個分頁。 */
   tab?: AssetDetailTab;
+  /** 進頁就開建立對話框：舊的建立網址（#947）帶來的案件種類與來源申請。 */
+  create?: { kind: PropertyCaseKind; requestId?: string };
 }
 
-export default function AssetDetailNext({ detail, tab = 'units' }: AssetDetailNextProps) {
+export default function AssetDetailNext({ detail, tab = 'units', create }: AssetDetailNextProps) {
   const [current, setCurrent] = useState<AssetDetailTab>(tab);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(create !== undefined);
+  // 對話框關閉時只把 open 關掉、留著內容，淡出的過程中字才不會消失
+  const [creating, setCreating] = useState<{ kind: PropertyCaseKind; requestId?: string }>(create ?? { kind: 'lease' });
   const creatable = detail.actions.filter((a) => hasCreateScreen(a.kind));
 
   return (
     <>
-      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} asset={{ id: detail.id, title: detail.title }} />
+      <CreateCaseDialog
+        open={createOpen}
+        onOpenChange={(next) => {
+          setCreateOpen(next);
+          // 舊網址帶來的 create 與 request 參數用過就拿掉，重新整理不會再開對話框
+          if (!next && create && typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('create');
+            url.searchParams.delete('request');
+            window.history.replaceState(window.history.state, '', url);
+          }
+        }}
+        asset={{ id: detail.id, title: detail.title }}
+        initialKind={creating.kind}
+        initialRequestId={creating.requestId}
+      />
       <WorkspaceFrame
         title={detail.title}
         trail={[{ label: NAV_LABEL.properties, href: '/properties' }]}
@@ -71,7 +91,14 @@ export default function AssetDetailNext({ detail, tab = 'units' }: AssetDetailNe
         }
         aside={{ facts: detail.facts }}
         actions={creatable.map((a) => (
-          <Button key={a.kind} size="sm" onClick={() => setCreateOpen(true)}>
+          <Button
+            key={a.kind}
+            size="sm"
+            onClick={() => {
+              setCreating({ kind: a.kind as PropertyCaseKind });
+              setCreateOpen(true);
+            }}
+          >
             {a.label}
           </Button>
         ))}

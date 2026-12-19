@@ -1,14 +1,25 @@
 import Link from 'next/link';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Label } from '@/components/reui/ui/label';
+import type { BusinessOption } from '@/lib/case-create/businesses';
 import type { AssetChoice } from '@/lib/case-create/submit';
 import type { CreationBlockedNext } from '@/lib/property-case-entry';
+import type { PropertyCaseKind } from '@/lib/types';
 
 // 建立租賃案件的欄位（#946，ADR-0113 決議 4、ADR-0094 第 1 步「選資產、選業務」）。只排版，不打 API，所以能在伺服端渲染測試。
-// 資產已知（從資產列表或詳情進來）時只顯示名稱；從案件列表進來時讓使用者選。業務目前只有租賃，包租與轉租是 #947，委託管理與委託租賃是 #948。
+// 資產已知（從資產列表或詳情進來）時只顯示名稱；從案件列表進來時讓使用者選。業務有租賃、包租與轉租（#947）；委託管理與委託租賃是 #948。
+// 包租從已接受的住宅包租申請建立，涵蓋申請在這件資產的每個租賃單位（ADR-0116）；轉租的租期由包租案件帶入。
 // 擋下的原因與去處用 role=alert：建立前已知的（資產未核對）與送出後伺服端回的，同一個版面。
 
-export const LEASE_BUSINESS_LABEL = '租賃案件';
+const LEASE_ONLY: readonly BusinessOption[] = [{ kind: 'lease', label: '租賃案件', blocked: null }];
+
+export interface RequestSourceView {
+  requestId: string;
+  /** 選單上的字，例如「2026-12-01 接受」。 */
+  label: string;
+  /** 申請在這件資產涵蓋的租賃單位數。 */
+  unitCount: number;
+}
 
 export interface BlockedNotice {
   message: string;
@@ -25,9 +36,18 @@ export interface CreateCaseFormProps {
   /** 建立前已知或送出後回的原因。 */
   notice: BlockedNotice | null;
   disabled?: boolean;
+  /** 業務選項；沒給時只有租賃。 */
+  options?: readonly BusinessOption[];
+  kind?: PropertyCaseKind;
+  onKind?: (kind: PropertyCaseKind) => void;
+  /** 包租的來源申請（已接受、涵蓋這件資產）。 */
+  sources?: readonly RequestSourceView[];
+  requestId?: string;
+  onRequest?: (id: string) => void;
 }
 
-export default function CreateCaseForm({ fixedAsset, choices, selectedId, onSelect, notice, disabled = false }: CreateCaseFormProps) {
+export default function CreateCaseForm({ fixedAsset, choices, selectedId, onSelect, notice, disabled = false, options = LEASE_ONLY, kind = 'lease', onKind, sources = [], requestId, onRequest }: CreateCaseFormProps) {
+  const source = sources.find((x) => x.requestId === requestId) ?? sources[0];
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
@@ -57,10 +77,28 @@ export default function CreateCaseForm({ fixedAsset, choices, selectedId, onSele
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="create-case-business">業務</Label>
-        <NativeSelect id="create-case-business" className="w-full" value="lease" disabled onChange={() => undefined}>
-          <option value="lease">{LEASE_BUSINESS_LABEL}</option>
+        <NativeSelect id="create-case-business" className="w-full" value={kind} disabled={disabled || options.length < 2} onChange={(e) => onKind?.(e.target.value as PropertyCaseKind)}>
+          {options.map((o) => (
+            <option key={o.kind} value={o.kind}>
+              {o.label}
+            </option>
+          ))}
         </NativeSelect>
       </div>
+      {kind === 'master_lease' && sources.length > 1 && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="create-case-request">來源申請</Label>
+          <NativeSelect id="create-case-request" className="w-full" value={source?.requestId ?? ''} disabled={disabled} onChange={(e) => onRequest?.(e.target.value)}>
+            {sources.map((x) => (
+              <option key={x.requestId} value={x.requestId}>
+                {x.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+      {kind === 'master_lease' && source && <p className="text-sm text-muted-foreground">{`包租案件涵蓋申請在這件資產的 ${source.unitCount} 個租賃單位。`}</p>}
+      {kind === 'sublease' && <p className="text-sm text-muted-foreground">包租案件的租期會帶入轉租合約，在草稿不能修改。</p>}
       {notice && (
         <div role="alert" className="flex flex-col gap-1 rounded-md border border-destructive/40 px-3 py-2 text-sm">
           <p className="break-words">{notice.message}</p>

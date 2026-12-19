@@ -77,7 +77,11 @@ describe('creationBlockedNext', () => {
 
   it('沒有碼或不認得的碼，回到這個物件的詳情', () => {
     expect(creationBlockedNext(undefined, ID).href).toBe(`/properties/${ID}`);
-    expect(creationBlockedNext('no_valid_master_lease', ID).href).toBe(`/properties/${ID}`);
+    expect(creationBlockedNext('something_else', ID).href).toBe(`/properties/${ID}`);
+  });
+
+  it('轉租沒有有效的包租案件（#947）：去這件資產的案件分頁', () => {
+    expect(creationBlockedNext('no_valid_master_lease', ID)).toEqual({ href: `/properties/${ID}?tab=cases`, label: '查看這件資產的案件' });
   });
 
   it('連結文字不含錯誤碼', () => {

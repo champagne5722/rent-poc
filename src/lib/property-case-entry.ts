@@ -100,6 +100,8 @@ export function creationBlockedNext(code: string | undefined, propertyId: string
       return { href: PRACTICE_PAGE_HREF, label: '前往執業主體頁' };
     case 'no_signable_manager':
       return { href: PRACTICE_PAGE_HREF, label: '前往執業人員頁' };
+    case 'no_valid_master_lease':
+      return { href: `${PROPERTY_LIST_HREF}/${propertyId}?tab=cases`, label: '查看這件資產的案件' };
     case 'host_org_not_allowed':
       return { href: PROPERTY_LIST_HREF, label: backTo(NAV_LABEL.properties) };
     default:

@@ -252,10 +252,10 @@ describe('摘要的租賃單位與動產', () => {
 describe('發起流動（決定 10）', () => {
   const kinds = (email: string, id: string) => (byId(email, id) as PropertyAssetRow).actions.map((a) => a.kind);
   it('屋主：沒有進行中的專屬期間案件的才列', () => {
-    expect(kinds('lin@example.com', 'RE-01')).toEqual(['lease', 'management', 'letting_mandate', 'master_lease']);
-    expect(kinds('lin@example.com', 'RE-17')).toEqual(['lease', 'management', 'master_lease']);
+    expect(kinds('lin@example.com', 'RE-01')).toEqual(['lease', 'management', 'letting_mandate']);
+    expect(kinds('lin@example.com', 'RE-17')).toEqual(['lease', 'management']);
     // 四個租賃單位都已有委託管理（含一件跨四個單位的），所以不列；委託租賃只有 0004 有，其餘單位還能新增
-    expect(kinds('chen.ming@example.com', 'RE-03')).toEqual(['lease', 'letting_mandate', 'master_lease']);
+    expect(kinds('chen.ming@example.com', 'RE-03')).toEqual(['lease', 'letting_mandate']);
   });
 
   it('業者：代管或經紀只新增租賃', () => {
@@ -270,7 +270,7 @@ describe('發起流動（決定 10）', () => {
 
   it('選單上的字是「新增」加案件種類；沒有出售', () => {
     const labels = (byId('lin@example.com', 'RE-01') as PropertyAssetRow).actions.map((a) => a.label);
-    expect(labels).toEqual(['新增租賃案件', '新增委託管理案件', '新增委託租賃案件', '新增包租案件']);
+    expect(labels).toEqual(['新增租賃案件', '新增委託管理案件', '新增委託租賃案件']);
   });
 
   it('動產沒有動作', () => {

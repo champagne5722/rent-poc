@@ -141,7 +141,7 @@ describe('發起流動：業者不能發起專屬期間已有進行中案件的�
   it('屋主的物件列出可新增的案件；單位已有委託管理時不再列委託管理', () => {
     const p = property({ id: 'P5', units: [unit('W')] });
     const [free] = props(buildLiveAssetRows(input({ properties: [p] })));
-    expect(free.actions.map((a) => a.kind)).toEqual(['lease', 'management', 'letting_mandate', 'master_lease']);
+    expect(free.actions.map((a) => a.kind)).toEqual(['lease', 'management', 'letting_mandate']);
     const [busy] = props(buildLiveAssetRows(input({ properties: [p], cases: [lcase({ id: 'G', kind: 'management', state: 'active', unitIds: ['W'], hostOrgId: OPERATOR, hostOrgName: '甲' })] })));
     expect(busy.actions.map((a) => a.kind)).not.toContain('management');
   });
@@ -287,5 +287,22 @@ describe('動產與服務', () => {
     const text = JSON.stringify(rows.map(({ id, ...rest }) => (void id, rest)));
     expect(text).not.toContain('01HZZZ');
     expect(movs(rows)[0].id).toBe('01HZZZZZZZZZZZZZZZZZZZZZZZ');
+  });
+});
+
+describe('包租的建立入口（#947）：已接受的住宅包租申請涵蓋的受託物件才列包租', () => {
+  const viewer = { orgId: OPERATOR, capabilities: ['master_lease_business' as const] };
+  const p = property({ id: 'P7', owned: false, holders: null, units: [unit('U1'), unit('U2', '分租 2')] });
+  const kindsOf = (over: Partial<LiveAssetInput>) => props(buildLiveAssetRows(input({ viewer, properties: [p], ...over })))[0]!.actions.map((a) => a.kind);
+
+  it('申請涵蓋其中一個單位就列包租與它的名稱', () => {
+    expect(kindsOf({ masterLeaseRequestUnitIds: new Set(['U2']) })).toEqual(['master_lease']);
+    const [row] = props(buildLiveAssetRows(input({ viewer, properties: [p], masterLeaseRequestUnitIds: new Set(['U2']) })));
+    expect(row.actions[0]).toEqual({ kind: 'master_lease', label: '新增包租案件' });
+  });
+
+  it('沒有申請，或申請不涵蓋這件資產，不列包租', () => {
+    expect(kindsOf({})).toEqual([]);
+    expect(kindsOf({ masterLeaseRequestUnitIds: new Set(['OTHER']) })).toEqual([]);
   });
 });
