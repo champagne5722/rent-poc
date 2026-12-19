@@ -48,7 +48,7 @@ const make = ({ comments = {}, atlas = ATLAS([]), atlasChanged = true, unavailab
 
 // ---------- 解析 ----------
 test('解析答案行：三種答案、原話必須有', () => {
-  assert.deepEqual(parseAnswerLine('圖的答案：不畫。使用者原話：「不用」'), { answer: 'none', quote: '不用' });
+  assert.deepEqual(parseAnswerLine('圖的答案：不畫。使用者原話：「不用」'), { answer: 'none', source: 'user', quote: '不用' });
   assert.equal(parseAnswerLine('- 圖的答案：畫，不放圖冊。使用者原話：「畫，但不要放」').answer, 'draw-no-atlas');
   assert.equal(parseAnswerLine('**圖的答案**：畫，放圖冊。使用者原話：「對，放」').answer, 'draw-atlas');
   assert.equal(parseAnswerLine('圖的答案：畫,放圖冊。原話：「好」').answer, 'draw-atlas');
