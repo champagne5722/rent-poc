@@ -13,6 +13,7 @@ export const LISTING_TEXT = {
   publishButton: '發布',
   unlistButton: '下架',
   unlistConfirm: { title: '確定下架這筆刊登？', description: '下架後前台租屋頁不再顯示，已收到的詢問不受影響。之後得再發布。', ok: '下架', cancel: '取消' },
+  publishConfirm: { title: '確定發布這筆刊登？', description: '發布後前台租屋頁的任何人都看得到下列內容。', ok: '發布', cancel: '取消' },
   drawerTitleCreate: '建立刊登',
   drawerTitleEdit: '修改刊登',
   save: '儲存',
@@ -90,6 +91,17 @@ export function listingBody(values: ListingFormValues): Record<string, unknown> 
 /** 刊登標好的位置。沒有標時是 null。 */
 export function markedLocationOf(listing: Pick<Listing, 'marked_lat' | 'marked_lng'>): MarkedLocation | null {
   return listing.marked_lat === null || listing.marked_lng === null ? null : { lat: listing.marked_lat, lng: listing.marked_lng };
+}
+
+/** 按「發布」前的確認視窗列出的內容：會公開的標題、租金、位置，與指定的經紀人（有指定時）。 */
+export function publishConfirmRows(listing: Pick<Listing, 'title' | 'rent' | 'public_address'>, brokerName: string | null): [string, string][] {
+  const rows: [string, string][] = [
+    ['刊登標題', listing.title],
+    ['租金', `$${listing.rent.toLocaleString('en-US')}`],
+    ['公開位置', listing.public_address],
+  ];
+  if (brokerName) rows.push(['指定的經紀人', brokerName]);
+  return rows;
 }
 
 /** 沒有標位置時的提醒：刊登中寫不會出現在地圖上，其他狀態寫標好才能發布。標好了就不提醒。 */
