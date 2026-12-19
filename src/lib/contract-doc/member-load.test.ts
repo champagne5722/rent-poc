@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as createContractRoute } from '@/app/api/contracts/route';
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -143,6 +144,26 @@ describe('案件成員的縮減檢視', () => {
     actAsOwner();
     const signing = await loadContractDoc(pending.contractId);
     expect(signing.kind === 'member' && signing.doc.signedPdfHref).toBeNull();
+  });
+
+  it('案件目前的合約不是這一份時（舊的已完成合約），不給下載連結：下載 route 取的是目前那份', async () => {
+    const s = await seed('master_lease');
+    await activateCase(kit, kit.orgA, s.caseId);
+    await setStatus(s, 'completed', { updateContract: false });
+    actAsOwner();
+    const before = await loadContractDoc(s.contractId);
+    expect(before.kind === 'member' && before.doc.signedPdfHref).toBe(`/api/cases/${s.caseId}/master-lease-contract`);
+    // 案件改以另一份合約為目前的合約
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      const newer = newUlid();
+      await db.query(`INSERT INTO org.contracts (id, org_id, contract_type, fields, signature_fields, case_id) VALUES ($1, $2, 'master_lease', '{}'::jsonb, '[]'::jsonb, $3)`, [newer, kit.orgA, s.caseId]);
+      await db.query(ATTACH_CONTRACT_SQL, [s.caseId, newer]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    const after = await loadContractDoc(s.contractId);
+    expect(after.kind).toBe('member');
+    expect(after.kind === 'member' && after.doc.signedPdfHref).toBeNull();
   });
 
   it('委託管理案件完成後沒有成員可用的下載 route，不給連結', async () => {

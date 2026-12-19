@@ -98,6 +98,7 @@ export function toMemberContractDoc(view: ContractDocView, input: ToMemberContra
  * 已簽 PDF 的下載連結：沿用既有的 `/api/cases/[id]/master-lease-contract`，它只服務包租案件（ADR-0117 決議 1，不新增動作）。
  * 其他案件種類沒有成員可用的下載 route，不給連結，畫面不會出現按鈕。
  */
-export function memberSignedPdfHref(c: { caseKind: string; caseId: string }, contractStatus: ContractStatus): string | null {
-  return c.caseKind === 'master_lease' && masterLeaseDownloadAvailable({ isCurrent: true, status: contractStatus }) ? masterLeaseDownloadUrl(c.caseId) : null;
+export function memberSignedPdfHref(c: { caseKind: string; caseId: string; isCurrent: boolean }, contractStatus: ContractStatus): string | null {
+  // 下載 route 依案件取「目前的合約」的 PDF，所以只有案件目前的合約才給連結，舊的合約頁不會下載到別份
+  return c.caseKind === 'master_lease' && masterLeaseDownloadAvailable({ isCurrent: c.isCurrent, status: contractStatus }) ? masterLeaseDownloadUrl(c.caseId) : null;
 }

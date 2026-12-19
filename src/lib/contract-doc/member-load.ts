@@ -55,7 +55,7 @@ export async function loadContractDocForMember(rc: Extract<RequestContext, { kin
         canWrite: false,
         mock: false,
       });
-      return { kind: 'member', doc: toMemberContractDoc(view, { contractStatus: contract.status, signedPdfHref: memberSignedPdfHref({ caseKind: record.caseKind, caseId: record.id }, contract.status) }) };
+      return { kind: 'member', doc: toMemberContractDoc(view, { contractStatus: contract.status, signedPdfHref: memberSignedPdfHref({ caseKind: record.caseKind, caseId: record.id, isCurrent: record.currentContractId === contractId }, contract.status) }) };
     });
   } catch (error) {
     if (error instanceof Forbidden) return NOT_FOUND;
