@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createAtlasChecks, findAnswer, isAnswerOnlyComment, parseAnswerLine } from './atlas-checks.mjs';
 import { runCheck } from './check-lib.mjs';
 import { createDiagramDraftCheck } from './diagram-draft-checks.mjs';
+import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
 import { runStopChecks } from './stop-lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -107,13 +108,37 @@ test('R-04：主控定案「畫，不放圖冊」，沒有圖檔路徑，結束�
       [createDiagramDraftCheck({ fetchComments: () => comments, fileExists: (p) => p === 'docs/diagrams/decided/700/flow.svg' })],
       { env },
     );
-  const stopRecords = (await import('./lib.mjs')).appendRecord;
-  const { loadLogPath, baseRecord } = await import('./lib.mjs');
   const sid = 's1014r';
-  stopRecords(loadLogPath(env.SKILL_FLOW_LOG_DIR, sid), { ...baseRecord('activity', { session_id: sid, hook_event_name: 'Stop', cwd: '/repo' }), kind: 'decision-comment', issue: 700 });
+  appendRecord(loadLogPath(env.SKILL_FLOW_LOG_DIR, sid), { ...baseRecord('activity', { session_id: sid, hook_event_name: 'Stop', cwd: '/repo' }), kind: 'decision-comment', issue: 700 });
   const bad = await run([DECISION(MASTER('畫，不放圖冊'))]);
   assert.equal(bad.block, true);
   const ok = await run([DECISION(`${MASTER('畫，不放圖冊')}\n圖：\`docs/diagrams/decided/700/flow.svg\``)]);
   assert.equal(ok.block, false);
   assert.equal(findAnswer(DECISION(MASTER('畫，不放圖冊')).body).answer, 'draw-no-atlas');
+});
+
+// ---------- 審查修正（#1021） ----------
+test('A：沒有「主控定案：」的舊寫法照舊當使用者原話', async () => {
+  const line = '圖的答案：不畫。使用者說：「照主控定案」';
+  assert.equal(parseAnswerLine(line).source, 'user');
+  assert.equal((await closeWith(line)).action, 'allow');
+  assert.equal(parseAnswerLine('圖的答案：不畫。（主控定案）「好」').source, 'user');
+});
+
+test('B：理由引號內的「原話：」不算使用者原話，主控定案照走', async () => {
+  const line = '圖的答案：不畫。主控定案：「使用者原話：沒提到圖，照判斷」。影響商業走向：否';
+  assert.equal(parseAnswerLine(line).source, 'master');
+  assert.equal((await closeWith(line)).action, 'allow');
+});
+
+test('B：理由引號內的「原話：」不能讓「畫，放圖冊」過關；影響商業走向加引號不算', async () => {
+  const r = await closeWith('圖的答案：畫，放圖冊。主控定案：「沒有原話：先畫」。影響商業走向：「否」');
+  assert.equal(r.action, 'block');
+  assert.equal((await closeWith('圖的答案：畫，放圖冊。主控定案：「沒有原話：先畫」。影響商業走向：否')).action, 'block');
+});
+
+test('C：影響商業走向寫在理由引號內，不算有這一欄，擋下', async () => {
+  const r = await closeWith('圖的答案：不畫。主控定案：「影響商業走向：否」');
+  assert.equal(r.action, 'block');
+  assert.match(r.message, /沒有寫「影響商業走向：否」/);
 });

@@ -39,14 +39,18 @@ function analyzeAnswerLine(line) {
   const found = ANSWERS.find((a) => rest.startsWith(a.label));
   if (!found) return { problem: 'unknown-answer' };
   const tail = rest.slice(found.label.length);
-  const userAt = tail.search(/原話\s*[:：]/);
-  if (userAt >= 0 || !/主控定案/.test(tail)) {
-    const quote = tail.slice(Math.max(userAt, 0)).match(QUOTE)?.[1]?.trim();
+  // 只有「主控定案：」（含冒號）才走主控定案路徑。「照主控定案」這類字樣照舊當使用者原話。
+  const masterAt = tail.search(/主控定案\s*[:：]/);
+  // 找「原話：」與「影響商業走向」之前，先去掉主控定案的理由（引號內的字不算欄位）。
+  const outside = masterAt < 0 ? tail : tail.replace(/主控定案\s*[:：]\s*[「『“"][^」』”"]*[」』”"]/, '');
+  const userAt = outside.search(/原話\s*[:：]/);
+  if (masterAt < 0 || userAt >= 0) {
+    const quote = outside.slice(Math.max(userAt, 0)).match(QUOTE)?.[1]?.trim();
     return quote ? { answer: found.key, source: 'user', quote } : { problem: 'no-quote' };
   }
-  const reason = tail.slice(tail.search(/主控定案/)).match(QUOTE)?.[1]?.trim();
+  const reason = tail.match(/主控定案\s*[:：]\s*[「『“"]([^」』”"]*)[」』”"]/)?.[1]?.trim();
   if (!reason) return { problem: 'master-no-reason' };
-  const impact = tail.match(IMPACT)?.[1];
+  const impact = outside.match(IMPACT)?.[1];
   if (!impact) return { problem: 'master-impact-missing' };
   if (impact === '是') return { problem: 'master-impact-yes' };
   if (!MASTER_ANSWERS.includes(found.key)) return { problem: 'master-atlas' };
