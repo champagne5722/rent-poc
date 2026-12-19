@@ -61,7 +61,7 @@ const COPY: DetailAction = { key: 'copy', label: '複製為新草稿', confirm: 
  * 依狀態決定頁首操作（規格 §8）：
  * 草稿＝繼續編輯（進 wizard）、簽署中＝撤回、已完成＝下載兩份文件、已拒簽／已撤回＝複製為新草稿。
  */
-export function detailActions(status: ContractStatus, opts: { mock: boolean }): DetailAction[] {
+export function detailActions(status: ContractStatus): DetailAction[] {
   switch (status) {
     case 'draft':
       return [EDIT];
@@ -70,8 +70,7 @@ export function detailActions(status: ContractStatus, opts: { mock: boolean }): 
     case 'awaiting_practitioner':
       return [VOID];
     case 'completed':
-      // mock 模式沒有真實簽署任務，點點簽端沒有 Audit Trail File 可下載
-      return opts.mock ? [SIGNED_PDF] : [SIGNED_PDF, AUDIT_TRAIL];
+      return [SIGNED_PDF, AUDIT_TRAIL];
     case 'declined':
     case 'voided':
       return [COPY];
@@ -123,52 +122,6 @@ export function detailStepDescriptions(result: SigningSteps): Array<string | und
     ...result.steps.map((step) => `${step.name ?? '（尚未指定）'}・${signingStepStateLabel(step.state)}`),
     undefined,
   ];
-}
-
-export interface MockAdvanceAction {
-  event: 'signed' | 'completed' | 'declined';
-  label: string;
-  /** 操作成功後顯示的訊息 */
-  message: string;
-  danger?: boolean;
-}
-
-/**
- * mock 模式的模擬 webhook 按鈕，依當前簽署人決定。
- * 當前簽署人是最後一位時，簽署就是合約完成，事件用 completed；否則用 signed。
- * 沒有簽署進度時（舊資料）依合約狀態：甲方視為最後一位，與兩方合約的原本行為相同。
- */
-export function mockAdvanceActions(
-  status: ContractStatus,
-  progress: Pick<SigningProgress, 'signers'> | null,
-  contractType: ContractType = 'lease'
-): MockAdvanceAction[] {
-  const role = signerRoleOfStatus(status);
-  if (!role) return [];
-  const pendingCount = progress ? progress.signers.filter((s) => s.status === 'pending').length : null;
-  return mockSignActions({ role, pendingCount, contractType, subject: '合約' });
-}
-
-/**
- * 模擬簽署按鈕的共用部分（合約與點交證明，MIL-267）。
- * pendingCount 是還沒簽的人數，null 代表不知道，這時甲方視為最後一位。
- * subject 是簽完之後完成的文件名稱，寫在成功訊息裡。
- */
-export function mockSignActions(opts: {
-  role: 'party_a' | 'party_b' | 'practitioner';
-  pendingCount: number | null;
-  contractType: ContractType;
-  subject: string;
-}): MockAdvanceAction[] {
-  const { role, pendingCount, contractType, subject } = opts;
-  const label = signerRoleTitle(role, contractType);
-  const isLast = pendingCount === null ? role === 'party_a' : pendingCount <= 1;
-  const sign: MockAdvanceAction = isLast
-    ? { event: 'completed', label: `模擬${label}簽署完成`, message: `已模擬${label}簽署，${subject}完成` }
-    : { event: 'signed', label: `模擬${label}簽署`, message: `已模擬${label}簽署` };
-  // 最後一位甲方原本沒有拒簽按鈕，維持不變
-  if (isLast && role === 'party_a') return [sign];
-  return [sign, { event: 'declined', label: `模擬${label}拒簽`, message: `已模擬${label}拒簽`, danger: true }];
 }
 
 // ── 歷程事件 ─────────────────────────────────────────────────
@@ -237,8 +190,7 @@ export function contractEventEntries(events: ContractEvent[], contractType: Cont
 // ── 文件分頁 ─────────────────────────────────────────────────
 
 // saved＝已保存可下載；failed＝保存失敗可補抓；pending＝尚未產生；
-// unavailable＝這個模式下不會有（mock 模式的 Audit Trail File）
-export type ContractFileRowState = 'saved' | 'failed' | 'pending' | 'unavailable';
+export type ContractFileRowState = 'saved' | 'failed' | 'pending';
 
 export interface ContractFileRow {
   kind: ContractFileKind;
@@ -267,22 +219,13 @@ const SAVED_HINTS: Record<ContractFileKind, string> = {
 /** 文件分頁的兩列（已簽 PDF、Audit Trail File）與各自狀態。 */
 export function contractFileRows(
   contract: Contract,
-  files: ContractFile[],
-  opts: { mock: boolean }
+  files: ContractFile[]
 ): ContractFileRow[] {
   return CONTRACT_FILE_KINDS.map((kind) => {
     const label = CONTRACT_FILE_LABELS[kind];
     const file = files.find((f) => f.kind === kind) ?? null;
     const base = { kind, label, file, downloadHref: contractFileDownloadHref(contract.id, kind) };
 
-    if (opts.mock && kind === 'audit_trail') {
-      return {
-        ...base,
-        state: 'unavailable' as const,
-        hint: `mock 模式沒有真實簽署任務，無法提供${label}`,
-        error: null,
-      };
-    }
     if (file?.status === 'saved') {
       return { ...base, state: 'saved' as const, hint: SAVED_HINTS[kind], error: null };
     }

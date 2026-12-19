@@ -18,7 +18,7 @@ export interface NextStepProps {
   tone: StatusTone;
   /** 這個區塊的處理動作，例如繼續編輯、撤回、複製為新草稿。詳情頁的主要動作只在這裡，頁首不放 primary。每個畫面至多一顆 primary Button：動作表單卡片已有 primary 時，這裡不放。 */
   actions?: ReactNode;
-  /** 動作下方的補充內容，例如簽署連結與模擬 webhook 按鈕。 */
+  /** 動作下方的補充內容，例如簽署連結。 */
   children?: ReactNode;
 }
 

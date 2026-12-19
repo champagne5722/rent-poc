@@ -47,15 +47,15 @@ describe('mock adapter 的文件下載', () => {
 
   it('沒有收到過 PDF 的任務回明確訊息', async () => {
     await expect(createMockProvider().downloadFile('mock-1-legacy', 'signed_pdf')).rejects.toThrow(
-      'mock 模式找不到送簽時的 PDF'
+      '找不到送簽時的 PDF'
     );
   });
 
   it('沒有 Audit Trail File，訊息與宣告的不支援訊息相同', async () => {
     const provider = createMockProvider();
-    expect(provider.unsupported.files?.audit_trail).toBe('mock 模式沒有真實簽署任務，無法提供Audit Trail File');
+    expect(provider.unsupported.files?.audit_trail).toBe('這份文件目前沒有Audit Trail File可提供');
     await expect(provider.downloadFile('mock-1-abc', 'audit_trail')).rejects.toThrow(
-      'mock 模式沒有真實簽署任務，無法提供Audit Trail File'
+      '這份文件目前沒有Audit Trail File可提供'
     );
   });
 });

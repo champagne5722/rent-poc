@@ -41,7 +41,6 @@ export function deriveDetailParts({ facts, now, day, otherOperator }: DetailInpu
   const toItem = (i: DocumentItem): CaseDetailItem => ({
     requirementKey: i.requirementKey,
     documentId: null,
-    mockSignDocumentId: null,
     title: i.title,
     required: i.required,
     status: i.status,

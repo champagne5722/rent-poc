@@ -1,7 +1,7 @@
 'use client';
 
 // 案件頁的「其他簽署文件」（#855）：包租案件的附件二、仲介成交租約的不動產說明書。只給主辦組織。
-// 契約書在同一頁的「合約」區。送簽、撤回與模擬簽署都打 API，成功後重新載入頁面資料。
+// 契約書在同一頁的「合約」區。送簽與撤回都打 API，成功後重新載入頁面資料。
 
 import { useState } from 'react';
 import { App as AntApp, Button, Card, Flex, Space, Typography } from 'antd';
@@ -12,7 +12,7 @@ import { DOCUMENT_NAMES, documentHint, documentStatusText } from './document-lab
 
 const SEND_PATH: Record<CaseDocumentView['type'], string> = { sublease_consent: 'sublease-consent/send', property_disclosure: 'property-disclosure/send' };
 
-export default function CaseDocumentsPanel({ caseId, documents, canEdit, mockSigning }: { caseId: string; documents: CaseDocumentView[]; canEdit: boolean; mockSigning: boolean }) {
+export default function CaseDocumentsPanel({ caseId, documents, canEdit }: { caseId: string; documents: CaseDocumentView[]; canEdit: boolean }) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -59,16 +59,6 @@ export default function CaseDocumentsPanel({ caseId, documents, canEdit, mockSig
                     <Button loading={busy} onClick={() => void post(SEND_PATH[document.type], `${name}已送簽`)}>
                       送簽{name}
                     </Button>
-                  )}
-                  {canEdit && mockSigning && document.status === 'signing' && (
-                    <>
-                      <Button loading={busy} onClick={() => void post(`${document.id}/advance`, '已模擬簽署', { event: 'signed' })}>
-                        模擬目前的簽署人簽署
-                      </Button>
-                      <Button loading={busy} onClick={() => void post(`${document.id}/advance`, '已模擬拒簽', { event: 'declined' })}>
-                        模擬拒簽
-                      </Button>
-                    </>
                   )}
                   {canEdit && document.status === 'signing' && (
                     <ConfirmButton
