@@ -1,6 +1,8 @@
 import type { CaseKind, CaseState, DocumentStatus, SpineStep } from '../case-model';
 import type { MyTodoBasis } from '../my-todo/row';
 import type { StatusTone } from '../status-presentation';
+import type { DocActionKey } from '../contract-doc/actions';
+import type { DraftSendPlan } from '../contract-doc/send-plan';
 import type { DocumentTone } from './words';
 
 // 新版案件詳情的資料形狀（#874，規格 docs/ui/daily-tasks.md 的 T7、docs/ui/linear-patterns.md 的 L9 到 L12）。
@@ -59,6 +61,23 @@ export interface CaseDetailMemberDocument {
   statusLabel: string;
 }
 
+/**
+ * 案件詳情的主要動作（#945）：下一步那一項合約文件的送簽、複製為新草稿與撤回。
+ * 操作由文件頁同一份判斷（lib/contract-doc/actions）給出，只含案件詳情放的三種。
+ * 只有主辦組織而且有寫入權限的人才帶；案件成員、viewer 與示範資料不帶，畫面不顯示任何動作。
+ */
+export interface CaseMainAction {
+  contractId: string;
+  /** 法定文件名，確認視窗的標題用。 */
+  documentName: string;
+  /** 依畫面順序：主要動作在前，撤回在後。可能是空陣列（草稿還不能送簽，只列缺項）。 */
+  keys: DocActionKey[];
+  /** 主要按鈕，至多一個；沒有時是 null。 */
+  primary: DocActionKey | null;
+  /** 草稿的送簽前判斷：缺項與簽署順序。不是草稿是 null 或不帶。 */
+  sendPlan?: DraftSendPlan | null;
+}
+
 export interface CaseDetailView {
   id: string;
   /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
@@ -96,4 +115,6 @@ export interface CaseDetailView {
   memberDocuments?: CaseDetailMemberDocument[];
   /** 能加入共同承租人：主辦組織的管理員與業務人員，租賃案件，案件還沒結束（`case_member.manage`）。 */
   canAddCoLessee?: boolean;
+  /** 主要動作（#945）。沒有時不帶。 */
+  mainAction?: CaseMainAction;
 }

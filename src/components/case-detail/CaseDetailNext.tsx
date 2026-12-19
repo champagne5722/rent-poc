@@ -8,6 +8,7 @@ import DeadlineBasis, { BASIS_LIST, BasisItem } from '@/components/my-todo/Deadl
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import CaseDetailTabs from './CaseDetailTabs';
+import CaseMainActions from './CaseMainActions';
 import CaseMembers from './CaseMembers';
 import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
 import type { DocumentTone } from '@/lib/case-detail/words';
@@ -23,6 +24,7 @@ import { cn } from '@/lib/utils';
 // 步驟、前提、文件項目與進度由案件模型推導後放在 detail 上（lib/case-detail），這裡不自己判斷。
 // 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
 // 看得到什麼由登入者與案件的關係決定（#913）。
+// 主要動作（#945）：下一步那一項合約的送簽、複製為新草稿、撤回，放在屬性欄上方的動作區；和文件頁同一份判斷與同一組按鈕。非主辦的成員沒有。
 
 const ITEM_ICON: Record<DocumentTone, { icon: LucideIcon; className: string }> = {
   done: { icon: CircleCheck, className: 'text-success' },
@@ -189,6 +191,7 @@ export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextPro
           {detail.caseName}，主辦：{detail.host}
         </>
       }
+      actions={scope === 'host' && detail.mainAction ? <CaseMainActions action={detail.mainAction} /> : undefined}
       aside={{ facts: detail.facts }}
     >
       <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone}>

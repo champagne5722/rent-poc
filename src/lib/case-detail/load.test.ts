@@ -351,3 +351,89 @@ describe('案件成員的合約文件區（#952）', () => {
     expect((await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!.memberDocuments).toBeUndefined();
   });
 });
+
+describe('案件詳情的主要動作（#945）', () => {
+  const ALLOW = { canWrite: true, canSign: true, canRefetch: false };
+  const can = (perm = ALLOW) => ({ contractActions: async () => perm });
+  const deliver = async (caseId: string, on: string) => {
+    await inA(async (tx) => {
+      const partyId = newUlid();
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'q@example.com', '王')`, [partyId]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee')`, [newUlid(), caseId, partyId]);
+      return partyId;
+    });
+    const requester = (await inA((tx) => tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 LIMIT 1`, [caseId]))).rows[0].party_id;
+    await withTx({ kind: 'org', orgId: orgA, partyId: requester }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = $2 WHERE case_id = $1`, [caseId, on]));
+  };
+  const draftCase = async () => {
+    const { caseId, contractId } = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+      return { caseId, contractId: await contract(tx, caseId, 'lease') };
+    });
+    return { caseId, contractId };
+  };
+
+  it('草稿合約填齊、可簽日已到：主要動作是送簽，帶合約名稱與簽署順序，和文件頁同一份判斷', async () => {
+    const { caseId, contractId } = await draftCase();
+    await deliver(caseId, '2026-12-01');
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: new Date('2026-12-18T04:00:00Z'), can: can() })))!;
+    expect(view.mainAction).toMatchObject({ contractId, documentName: '住宅租賃契約', keys: ['send'], primary: 'send' });
+    expect(view.mainAction!.sendPlan?.blockers).toEqual([]);
+    expect(view.mainAction!.sendPlan?.signers.map((s) => s.role)).toEqual(['承租人', '出租人']);
+  });
+
+  it('草稿合約還沒到可簽日：沒有送簽，列出還差哪一項', async () => {
+    const { caseId } = await draftCase();
+    await deliver(caseId, '2026-12-17');
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: new Date('2026-12-18T04:00:00Z'), can: can() })))!;
+    expect(view.mainAction).toMatchObject({ keys: [], primary: null });
+    expect(view.mainAction!.sendPlan?.blockers.join('|')).toContain('2026-12-21');
+  });
+
+  it('簽署中的合約：只有撤回，沒有主要動作', async () => {
+    const { caseId } = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx), state: 'signing' });
+      await contract(tx, caseId, 'lease', 'awaiting_tenant');
+      return { caseId };
+    });
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can() })))!;
+    expect(view.mainAction).toMatchObject({ keys: ['void'], primary: null });
+    expect(view.mainAction!.sendPlan ?? null).toBeNull();
+  });
+
+  it('已撤回與已拒簽的合約：主要動作是複製為新草稿', async () => {
+    for (const status of ['voided', 'declined']) {
+      const { caseId } = await inA(async (tx) => {
+        const caseId = await newCase(tx, 'lease', { unitId: await unit(tx), state: 'signing' });
+        await contract(tx, caseId, 'lease', status);
+        return { caseId };
+      });
+      const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can() })))!;
+      expect(view.mainAction, status).toMatchObject({ keys: ['copy'], primary: 'copy' });
+    }
+  });
+
+  it('案件已結束（下一步寫案件已結束）時不帶動作，不在結束的案件上複製出新草稿', async () => {
+    const { caseId } = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx), state: 'closed' });
+      await contract(tx, caseId, 'lease', 'voided');
+      return { caseId };
+    });
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can() })))!;
+    expect(view.mainAction).toBeUndefined();
+  });
+
+  it('沒有寫入權限，或呼叫端沒給權限判斷：不帶 mainAction，畫面不出現任何動作', async () => {
+    const { caseId } = await draftCase();
+    await deliver(caseId, '2026-12-01');
+    const now = new Date('2026-12-18T04:00:00Z');
+    expect((await inA((tx) => readCaseDetail(tx, { caseId, now, can: can({ ...ALLOW, canWrite: false }) })))!.mainAction).toBeUndefined();
+    expect((await inA((tx) => readCaseDetail(tx, { caseId, now })))!.mainAction).toBeUndefined();
+  });
+
+  it('別的組織的案件成員（scope 是 member）沒有 mainAction，即使傳了權限判斷', async () => {
+    const { caseId } = await draftCase();
+    const view = await inB((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can() }));
+    expect(view === null || view.mainAction === undefined).toBe(true);
+  });
+});
