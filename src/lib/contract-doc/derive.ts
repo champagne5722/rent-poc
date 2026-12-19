@@ -42,7 +42,7 @@ export interface ContractDocCase {
 /** 簽署模組的簽署進度，只用到這幾欄。簽署模組回傳的 `SigningProgress` 符合。 */
 export interface ContractDocProgress {
   status?: SigningProgressInput['status'];
-  signers: ReadonlyArray<SigningProgressInput['signers'][number] & { signedAt?: string | null }>;
+  signers: ReadonlyArray<SigningProgressInput['signers'][number] & { signedAt?: string | null; email: string }>;
 }
 
 export interface ContractDocInput {
@@ -131,6 +131,14 @@ function signersOf(input: ContractDocInput): ContractDocSigner[] {
   });
 }
 
+/** 目前簽署人：簽署任務進行中的第一位待簽方，和簽署模組的 currentSignerOf 同一個判斷。 */
+function currentSignerOf(input: ContractDocInput): { name: string; email: string } | null {
+  const { progress } = input;
+  if (!progress || (progress.status ?? 'in_progress') !== 'in_progress') return null;
+  const next = progress.signers.find((s) => s.status === 'pending');
+  return next ? { name: next.name, email: next.email } : null;
+}
+
 function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): ContractDocView['nextStep'] {
   const { contract, hostName } = input;
   switch (contract.status) {
@@ -184,6 +192,14 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
   const statusLabel = contractStatusLabel(contract.status, contract.contract_type);
   const signing = signersOf(input);
   const caseName = caseNameOf(caseRecord.caseKind);
+  // 目前簽署人只認簽署任務。沒有簽署任務的舊合約，簽署序列由合約狀態推出來，但沒有人能重寄或取得連結
+  const currentSigner = currentSignerOf(input);
+  const actions = visibleDocActionKeys(contract.status, {
+    canWrite: input.canWrite,
+    mock: input.mock,
+    hasCurrentSigner: currentSigner !== null,
+    paper: contract.signing_method === 'paper',
+  });
   const annex = contractEquipmentAnnex(contract.fields as EquipmentAnnexSnapshot);
   return {
     id: contract.id,
@@ -225,12 +241,8 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
       on: entry.time.slice(0, 10),
       label: entry.note ? `${entry.label}：${entry.note}` : entry.label,
     })),
-    actions: visibleDocActionKeys(contract.status, {
-      canWrite: input.canWrite,
-      mock: input.mock,
-      hasCurrentSigner: signing.some((s) => s.status === 'current'),
-      paper: false,
-    }),
+    actions,
+    currentSigner: actions.includes('resend') || actions.includes('sign_link') ? currentSigner : null,
     signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
   };
 }

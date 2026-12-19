@@ -8,6 +8,7 @@ import { contractDocAccountsFor, demoContractDoc } from '@/lib/demo-seed/mock-da
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import type { ContractDocView } from '@/lib/contract-doc/view';
 import ContractDocNext from './ContractDocNext';
+import { SignActionButtons, SignFeedbackView } from './SignActions';
 
 // 新版文件頁的畫面（#875）。資料在 contract-doc.test.ts，這裡檢查畫面有沒有把規格 4.6 的內容寫出來。
 
@@ -144,6 +145,7 @@ describe('新版文件頁：資料庫的合約', () => {
     history: [{ on: '2026-12-01', label: '建立合約' }],
     signingRecord: { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
     actions: [],
+    currentSigner: null,
   };
   const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
 
@@ -251,7 +253,7 @@ describe('新版文件頁的操作區（#941）', () => {
   });
 
   it('還沒接上的操作不畫按鈕，沒有操作時整個操作區不出現', () => {
-    const out = html(['void', 'resend', 'sign_link', 'copy']);
+    const out = html(['void', 'copy']);
     const controls = text((out.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join(''));
     for (const label of ['撤回', '重寄簽署通知', '取得簽署連結', '複製為新草稿']) expect(controls).not.toContain(label);
     expect(out).not.toContain('data-slot="button"');
@@ -263,3 +265,52 @@ describe('新版文件頁的操作區（#941）', () => {
   });
 });
 
+
+// 重寄簽署通知與取得簽署連結（#944）。互動的行為在 lib/contract-doc/sign-actions.test.ts；這裡驗畫面：出現條件、按鈕文字、回饋與沒有網址。
+describe('新版文件頁：重寄簽署通知與取得簽署連結（#944）', () => {
+  const signer = { name: '林小華', email: 'lin@example.com' };
+  const page = (over: Partial<ContractDocView>) =>
+    renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', ...over } }));
+  const buttons = (html: string) => (html.match(/<button\b[^>]*>.*?<\/button>/g) ?? []).map((b) => text(b).replace(/\|+/g, '')).filter(Boolean);
+
+  it('有目前簽署人時，兩個按鈕在預覽 PDF 之前；按鈕寫簽署人姓名，頁面沒有 email 與網址', () => {
+    const out = page({ actions: ['resend', 'sign_link', 'preview_pdf'], currentSigner: signer });
+    expect(buttons(out)).toEqual(['重寄簽署通知', '取得林小華的簽署連結']);
+    expect(out.indexOf('取得林小華的簽署連結')).toBeLessThan(out.indexOf('預覽 PDF'));
+    expect(out).not.toContain('lin@example.com');
+    expect(out).not.toMatch(/https?:\/\/[^"' ]*sign/);
+    // 沒有常駐說明，回饋區是空的即時區
+    expect(out).toContain('<div role="status"></div>');
+  });
+
+  it('沒有目前簽署人（沒有權限、紙本、簽署已結束）時不畫按鈕', () => {
+    expect(buttons(page({ actions: ['preview_pdf'], currentSigner: null }))).toEqual([]);
+  });
+
+  it('請求進行中：兩個按鈕都停用', () => {
+    const out = renderToStaticMarkup(createElement(SignActionButtons, { signer, busy: 'link', onOpenConfirm: () => undefined, onGetLink: () => undefined }));
+    expect((out.match(/disabled=""/g) ?? []).length).toBe(2);
+  });
+
+  it('成功回饋在 role=status；失敗在 role=alert，含原因，不含網址', () => {
+    const ok = renderToStaticMarkup(createElement(SignFeedbackView, { feedback: { kind: 'ok', message: '已複製林小華的簽署連結' }, busy: null, onGetLink: () => undefined }));
+    expect(ok).toContain('<div role="status" class="break-words">已複製林小華的簽署連結</div>');
+    const err = renderToStaticMarkup(createElement(SignFeedbackView, { feedback: { kind: 'error', message: '重寄簽署通知失敗：原因。' }, busy: null, onGetLink: () => undefined }));
+    expect(err).toMatch(/role="alert"[^>]*>.*重寄簽署通知失敗：原因。/);
+  });
+
+  it('複製被擋下：alert 含「無法複製」、「再試一次」與改按重寄簽署通知的指引，沒有輸入欄位', () => {
+    const out = renderToStaticMarkup(
+      createElement(SignFeedbackView, { feedback: { kind: 'copy_blocked', title: '無法複製林小華的簽署連結', message: '瀏覽器不允許寫入剪貼簿。' }, busy: null, onGetLink: () => undefined }),
+    );
+    expect(out).toContain('role="alert"');
+    expect(out).toContain('無法複製林小華的簽署連結');
+    expect(out).toContain('再試一次');
+    expect(out).toContain('改按「重寄簽署通知」');
+    expect(out).not.toMatch(/<(input|textarea)\b/);
+  });
+
+  it('不用 antd', () => {
+    expect(readRepoFile('src/components/contract-doc/SignActions.tsx')).not.toMatch(/from '(antd|@ant-design)/);
+  });
+});

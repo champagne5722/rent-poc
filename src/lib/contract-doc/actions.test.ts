@@ -16,10 +16,18 @@ describe('docActionKeys：合約狀態與權限對照', () => {
     }
   });
 
-  it('簽署中沒有目前簽署人、示範模式或紙本簽署時，不出現重寄與簽署連結', () => {
+  it('簽署中沒有目前簽署人或紙本簽署時，不出現重寄與簽署連結', () => {
     expect(keys('awaiting_tenant', { hasCurrentSigner: false })).toEqual(['void', 'preview_pdf']);
-    expect(keys('awaiting_tenant', { mock: true })).toEqual(['void', 'preview_pdf']);
     expect(keys('awaiting_tenant', { paper: true })).toEqual(['void', 'preview_pdf']);
+  });
+
+  it('示範（mock）簽署模式不隱藏重寄與簽署連結：示範站與正式站同一套畫面（#944）', () => {
+    expect(keys('awaiting_tenant', { mock: true })).toEqual(['void', 'resend', 'sign_link', 'preview_pdf']);
+  });
+
+  it('文件頁接上重寄與簽署連結，位置在預覽 PDF 之前', () => {
+    expect(visibleDocActionKeys('awaiting_landlord', base)).toEqual(['resend', 'sign_link', 'preview_pdf']);
+    expect(visibleDocActionKeys('awaiting_landlord', { ...base, canWrite: false })).toEqual(['preview_pdf']);
   });
 
   it('已完成：下載已簽 PDF、Audit Trail File 與預覽 PDF；示範模式沒有 Audit Trail File', () => {

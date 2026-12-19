@@ -30,14 +30,14 @@ export const WRITE_ACTION_KEYS: readonly DocActionKey[] = ['edit', 'void', 'rese
  * 文件頁目前接得上的操作（沒有列在這裡的，狀態對照有定義，但畫面還不顯示，避免出現按了會失敗的按鈕）。
  * 預覽與下載是連到既有 API 的連結。
  * 繼續編輯由 #949（新版草稿續編）接上：舊的建約頁已不再有路由（#955），在那之前不顯示。
- * 撤回與複製為新草稿由 #943 接上，重寄與簽署連結由 #944 接上；接上時把鍵加進來。
+ * 撤回與複製為新草稿由 #943 接上；接上時把鍵加進來。重寄與簽署連結由 #944 接上，按鈕在 SignActions 元件（有確認視窗與回饋，不是連結）。
  */
-export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['signed_pdf', 'audit_trail', 'preview_pdf'];
+export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['resend', 'sign_link', 'signed_pdf', 'audit_trail', 'preview_pdf'];
 
 export interface DocActionContext {
   /** 登入者能不能寫這份合約（身分與關係通過，不看案件狀態）。 */
   canWrite: boolean;
-  /** 簽署模式是 mock（示範模式）。 */
+  /** 簽署模式是 mock（示範模式）。只影響 Audit Trail File；重寄與簽署連結不看它（#944：示範站與正式站同一套畫面）。 */
   mock: boolean;
   /** 簽署進度有目前簽署人。重寄與簽署連結都要靠簽署任務。 */
   hasCurrentSigner: boolean;
@@ -49,7 +49,7 @@ export interface DocActionContext {
 export function docActionKeys(status: ContractStatus, ctx: DocActionContext): DocActionKey[] {
   const keys: DocActionKey[] = detailActions(status, { mock: ctx.mock }).map((a) => a.key);
   const signing = status === 'awaiting_tenant' || status === 'awaiting_practitioner' || status === 'awaiting_landlord';
-  if (signing && ctx.hasCurrentSigner && !ctx.mock && !ctx.paper) keys.push('resend', 'sign_link');
+  if (signing && ctx.hasCurrentSigner && !ctx.paper) keys.push('resend', 'sign_link');
   keys.push('preview_pdf');
   return keys.filter((key) => ctx.canWrite || !WRITE_ACTION_KEYS.includes(key));
 }
