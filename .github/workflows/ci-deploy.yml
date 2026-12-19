@@ -167,6 +167,7 @@ jobs:
   # 可用性基準的渲染檢查（#792，usability-baseline skill）。啟動 PGlite 與 next dev，跑 e2e/flows/usability.e2e.ts：
   # axe 的 WCAG 2.2 A 與 AA、前台 44px 觸控目標、焦點可見，結果和 e2e/flows/usability-baseline.json 比對。
   # 和 test 同一個條件：有後台程式改動時才跑。直接呼叫 run-e2e.sh，不經 heavy.sh（runner 上只有這一個重工作）。
+  # 外殼預設改用正式建置（#940）；這個工作只開頁面量測，維持用 next dev，不多花建置時間。
   usability:
     needs: plan
     if: ${{ needs.plan.outputs.test == 'true' }}
@@ -182,7 +183,7 @@ jobs:
       - name: 安裝 Chromium
         run: npx playwright install --with-deps chromium
       - name: 渲染檢查
-        run: scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts --trace off
+        run: E2E_SERVER=dev scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts --trace off
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
