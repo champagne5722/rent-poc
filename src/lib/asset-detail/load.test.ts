@@ -151,6 +151,28 @@ describe('業者讀受託的資產', () => {
   });
 });
 
+describe('刊登區（#965）', () => {
+  it('屋主自己的空屋：有刊登權，能建立與發布，沒有原因；刊登掛在網址上的物件編號，地圖從物件的行政區開始', async () => {
+    const rc = await rcOf('林小姐');
+    const id = await propertyIdOf(rc, addressOf('RE-02'));
+    const result = await load(rc, id);
+    if (result.kind !== 'ok') throw new Error(result.kind);
+    const { listing } = result.detail;
+    expect(listing).toMatchObject({ propertyId: id, listing: { property_id: id, city: '臺北市', district: '信義區' }, canEdit: true, canPublish: true, blockedReason: null, brokers: null });
+    expect(listing!.place.area).toBe('臺北市信義區');
+  });
+
+  it('屋主自己的物件但單位已出租：能先建立草稿，不能發布，寫原因', async () => {
+    const d = await detailOf('林小姐', 'RE-01');
+    expect(d.listing).toMatchObject({ canEdit: true, canPublish: false, blockedReason: '這個租賃單位有簽署中或生效中的租約，不能刊登' });
+  });
+
+  it('業者的受託物件，包租或委託租賃案件還沒生效：沒有刊登權，寫原因，不給建立與發布', async () => {
+    const d = await detailOf('安家租賃管理股份有限公司', 'RE-08');
+    expect(d.listing).toMatchObject({ canEdit: false, canPublish: false, blockedReason: '這個物件是經申請持有的。包租案件或委託租賃案件生效後，才能刊登' });
+  });
+});
+
 describe('看不到的資產', () => {
   it('別的組織的物件、不存在的編號、格式錯誤的編號，對外同一個結果：找不到', async () => {
     const chen = await rcOf('陳家');
