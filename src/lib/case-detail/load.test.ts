@@ -199,7 +199,7 @@ describe('期限的依據（#900）', () => {
   });
 });
 
-describe('模擬簽署（#969）', () => {
+describe('簽署中的附件二（#969、#982）', () => {
   /** 包租案件的附件二：建好並送簽（簽署中）。 */
   async function consentInSigning(): Promise<{ caseId: string; documentId: string }> {
     return inA(async (tx) => {

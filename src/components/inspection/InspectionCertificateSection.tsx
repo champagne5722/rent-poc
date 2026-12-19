@@ -206,7 +206,7 @@ export interface InspectionCertificateSectionBodyProps extends InspectionCertifi
   actions: CertificateSectionActions;
   /** 證明在系統外完成的狀態。不傳時區塊的行為與沒有這個功能時相同。 */
   external?: ExternalCompletionState;
-  /** 簽署中的取得簽署連結與模擬簽署。不傳或 null 時不顯示。 */
+  /** 簽署中的取得簽署連結。不傳或 null 時不顯示。 */
   signingAid?: CertificateSigningAidState | null;
 }
 
