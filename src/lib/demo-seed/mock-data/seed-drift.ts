@@ -43,7 +43,6 @@ export function assetDriftOf(email: AccountEmail, mock: readonly PropertyAssetRo
   return out;
 }
 
-const HANDOVER_P06 = '舊的包租 P-06 要等底下的轉租都結案才能結束（S-06b 在結算中，結束此案件的規則算它還在進行中），資料庫停在生效中。';
 const LEASE_EXPIRING_L05B = '「租約 60 天內到期」來自 L-05b；L-05b 在資料庫停在草稿（仲介成交說明書），所以資料庫推導為正常。';
 const VACANCY_RE17 = '「空置 77 天」的起日 2026-10-01 在資料庫沒有來源：RE-17 沒有過去的租約，也沒有公開中的刊登（資產健康度的訊號）。';
 const OVERDUE_L05E = '「應收期別逾期」來自 L-05e；逾期要有未入帳的應收期別，入帳確認做不到（帳務），資料庫的健康度推導也還沒有這個訊號。';
@@ -58,10 +57,6 @@ const sameDriftFor = (emails: readonly string[], item: string, reason: string) =
  * 種子補上後兩邊一致，比對測試會要求從這裡移除。
  */
 export const KNOWN_SEED_DRIFT: ReadonlyArray<{ key: string; reason: string }> = [
-  // 包租 P-06 結束此案件（seed/move-out.ts）：底下的轉租 S-06b 在結算中，資料函式不放行
-  ...sameDriftFor(['haoju.admin@example.com', 'b.admin@example.com'], 'RE-10 0001 套房 案件', HANDOVER_P06),
-  ...sameDriftFor(['haoju.admin@example.com', 'b.admin@example.com'], 'RE-10 0002 套房 案件', HANDOVER_P06),
-  ...['0003', '0004', '0005'].flatMap((unit) => sameDriftFor(['haoju.admin@example.com', 'b.admin@example.com'], `RE-10 ${unit} 套房 案件`, HANDOVER_P06)),
   // 仲介成交的租約（blocked.ts 的 disclosure）：要先完成不動產說明書，資料庫停在草稿
   { key: 'chen.ming@example.com RE-03 0001 套房 案件', reason: 'L-05b 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。' },
   ...sameDriftFor(['chen.ming@example.com', 'd.admin@example.com'], 'RE-03 健康度', LEASE_EXPIRING_L05B),
