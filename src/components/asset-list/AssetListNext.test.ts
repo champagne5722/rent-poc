@@ -169,6 +169,18 @@ describe('資料庫的資料（#912）：沒有示範帳號', () => {
     expect(liveHtml()).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.properties}</h1>`));
   });
 
+  it('有登錄物件權限時，頁首右側有「新增物件」，連到 /properties/new（#903：舊列表的登錄入口移到新版）', () => {
+    const html = renderToStaticMarkup(createElement(AssetListNext, { rows: live, canRegister: true }));
+    expect(html).toMatch(/<a [^>]*href="\/properties\/new"[^>]*>[\s\S]*?新增物件/);
+  });
+
+  it('沒有登錄物件權限（唯讀成員）或示範資料時，沒有「新增物件」', () => {
+    expect(liveHtml()).not.toContain('新增物件');
+    expect(renderToStaticMarkup(createElement(AssetListNext, { rows: live, canRegister: false }))).not.toContain('/properties/new');
+    const demo = renderToStaticMarkup(createElement(AssetListNext, { rows: live, canRegister: true, account: 'lin@example.com', accounts: DEMO_ASSET_ACCOUNTS }));
+    expect(demo).not.toContain('/properties/new');
+  });
+
   it('列與摘要開到物件詳情（資料庫的編號），不帶示範帳號；沒有案件時間軸的連結', () => {
     const c = assetListConfig(live, undefined, () => undefined);
     const row = property('lin@example.com', 'RE-01');

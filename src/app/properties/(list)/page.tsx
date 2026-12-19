@@ -10,6 +10,7 @@ import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { parsePropertiesTab } from '@/lib/properties/registration-display';
 import { loadAssetList } from '@/lib/asset-list/live-load';
 import { loadPropertyList, type PropertyListLoad } from '@/lib/property-list-load';
+import { loadCanRegisterProperty } from '@/lib/property-register-load';
 import { Unauthenticated } from '@/lib/request-context';
 import { taipeiDateOf } from '@/lib/review-period';
 import ForbiddenList from './ForbiddenList';
@@ -51,7 +52,8 @@ async function AssetListPage() {
     redirect('/login?next=%2Fproperties');
   }
   if (result.kind === 'forbidden') return <ForbiddenList />;
-  return <AssetListNext rows={result.rows} />;
+  // 頁首的「新增物件」只給有登錄物件權限的身分（property.manage，與 /properties/new 相同）
+  return <AssetListNext rows={result.rows} canRegister={await loadCanRegisterProperty()} />;
 }
 
 /** 示範資料不讀資料庫，但仍要登入。日期平移到今天（台北日期），所以在 server 端算好再傳。 */
