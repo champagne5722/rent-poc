@@ -129,3 +129,11 @@ export const unlistListingRequest = (id: string, fetcher?: typeof fetch): Promis
 
 /** 沒有刊登權時的原因。route 與畫面共用同一句（ADR-0106 決議 6）。不寫「屋主」：業者的物件頁不顯示委託人的身分。 */
 export const NO_LISTING_RIGHT_MESSAGE = '這個物件是經申請持有的。包租案件或委託租賃案件生效後，才能刊登';
+
+/** 不能刊登或不能發布的原因文字。route 回 409 的訊息與畫面共用同一句（ADR-0106 決議 6）。 */
+export const LISTING_BLOCKED_MESSAGE = {
+  no_listing_right: NO_LISTING_RIGHT_MESSAGE,
+  archived: '物件已封存，不能刊登',
+  property_not_verified: '物件的所有權通過核對後才能刊登',
+  unit_leased: '這個租賃單位有簽署中或生效中的租約，不能刊登',
+} as const;

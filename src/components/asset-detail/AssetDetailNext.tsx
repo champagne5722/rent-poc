@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import ListingSection from './ListingSection';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
 import type { TimelineGroup } from '@/lib/asset-detail/timeline';
 import { FLOW_STATUS_LABEL } from '@/lib/asset-list/flow';
@@ -24,7 +25,8 @@ import { NAV_LABEL } from '@/lib/nav/labels';
 // 流動狀況、出租方式與時間軸的分組都由純函式推導（lib/asset-list、lib/asset-detail），這裡只排版。
 // 資料有兩種來源。示範資料（網址的物件代號是示範代號）：標「示範資料」、能切換示範帳號，選了「新增」只說明不寫入。
 // 資料庫（#915，網址的編號是物件的營運資料編號）：不標示範、不切換帳號，看得到的範圍由資料庫的讀取政策依登入者決定；
-// 建立案件的畫面還沒搬到新版，選了「新增」說明並連到舊版物件頁。畫面兩者共用，差別只在 account 與 accounts 有沒有傳入。
+// 建立案件的畫面還沒搬到新版，舊版物件頁已移除（#903），所以資料庫的畫面先不顯示「新增案件」；#946 到 #948 做好建立入口後接回。
+// 畫面兩者共用，差別只在 account 與 accounts 有沒有傳入。
 
 export type AssetDetailTab = 'units' | 'cases';
 
@@ -71,6 +73,8 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
   const withQuery = (path: string) => (demoView ? `${path}?${query(demoView.account)}` : path);
   const switchAccount = (email: string) => startSwitch(() => router.push(`/properties/${encodeURIComponent(detail.id)}?${query(email)}${current === 'cases' ? '&tab=cases' : ''}`));
   const caseName = initiating?.label.replace(/^新增/, '') ?? '';
+  // 只有示範資料顯示「新增案件」（只說明、不寫入）。資料庫的畫面沒有建立入口可接，先隱藏，#946 到 #948 接回（#903）。
+  const canAddCase = demo && detail.actions.length > 0;
 
   return (
     <>
@@ -90,7 +94,7 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
         }
         actions={
           <div className="flex min-w-0 flex-wrap items-center gap-2" aria-busy={pending}>
-            {detail.actions.length > 0 && (
+            {canAddCase && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm">
@@ -178,6 +182,8 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
               </ul>
             </Section>
 
+            {detail.listing && <ListingSection view={detail.listing} />}
+
             <Section title="動產" count={`${detail.movables.filter((m) => !m.service).length} 項`}>
               {detail.movables.length === 0 ? (
                 <p className="border-t pt-3 text-sm text-muted-foreground">這件資產裡沒有你登記的動產。</p>
@@ -202,7 +208,7 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
 
           <TabsContent value="cases" className="flex flex-col gap-8">
             {detail.timeline.length === 0 ? (
-              <p className="text-sm text-muted-foreground">這件資產目前沒有你看得到的案件。{detail.actions.length > 0 && '要新增，用上方的「新增案件」。'}</p>
+              <p className="text-sm text-muted-foreground">這件資產目前沒有你看得到的案件。{canAddCase && '要新增，用上方的「新增案件」。'}</p>
             ) : (
               detail.timeline.map((g) => {
                 const { icon: Icon, className } = GROUP_ICON[g.group];
@@ -239,19 +245,12 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
           <DialogHeader>
             <DialogTitle>{initiating?.label}</DialogTitle>
             <DialogDescription>
-              {demo
-                ? `這是示範資料，不會寫入任何東西。正式版會開啟建立${caseName}的畫面，並自動帶入「${detail.title}」這件資產。`
-                : `新版還沒有建立${caseName}的畫面。請到舊版物件頁的「案件」區新增，「${detail.title}」這件資產會自動帶入。`}
+              這是示範資料，不會寫入任何東西。正式版會開啟建立{caseName}的畫面，並自動帶入「{detail.title}」這件資產。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            {!demo && (
-              <Button size="sm" variant="secondary" asChild>
-                <Link href={`/properties/${encodeURIComponent(detail.id)}`}>開啟舊版物件頁</Link>
-              </Button>
-            )}
             <DialogClose asChild>
-              <Button size="sm" variant="outline">{demo ? '知道了' : '關閉'}</Button>
+              <Button size="sm" variant="outline">知道了</Button>
             </DialogClose>
           </DialogFooter>
         </DialogContent>

@@ -1,4 +1,5 @@
-import { authorize, bindAccessContext, Forbidden } from '../authorize';
+import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authorize';
+import { isMockMode } from '../dottedsign';
 import { requestContext } from '../current-request-context';
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
@@ -19,7 +20,11 @@ export async function loadCaseDetailNext(id: string, now: Date = new Date()): Pr
     const detail = await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);
       await authorize(tx, 'case.read_summary', { type: 'case', id });
-      return readCaseDetail(tx, { caseId: id, now });
+      // 模擬簽署的入口：只在模擬簽署服務商的環境，而且這個身分能模擬（和 POST /documents/[documentId]/advance 同一個動作）
+      const simulateSigning = isMockMode() && (await checkAccess(tx, 'contract.simulate_signing', { type: 'case', id })).allowed;
+      // 加入共同承租人的入口：和 POST /api/cases/[id]/members 同一個動作，案件種類另在載入時判斷
+      const addCoLessee = (await checkAccess(tx, 'case_member.manage', { type: 'case', id })).allowed;
+      return readCaseDetail(tx, { caseId: id, now, can: { simulateSigning, addCoLessee } });
     });
     return detail ? { kind: 'ok', detail } : { kind: 'not_found' };
   } catch (error) {

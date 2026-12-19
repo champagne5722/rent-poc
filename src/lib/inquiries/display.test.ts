@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// 擬約入口目前隱藏（#903）。這份測試驗證入口接回（#946 到 #948）之後的行為，所以把開關打開。入口隱藏時的下一步在 display.draft-hidden.test.ts。
+vi.mock('../contract-draft-entry', () => ({ DRAFT_ENTRY_AVAILABLE: true }));
+
 import {
   cancelViewingRequest,
   draftEditHref,

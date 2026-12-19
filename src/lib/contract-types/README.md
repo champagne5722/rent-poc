@@ -54,8 +54,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `src/lib/master-lease-clauses.ts`、`src/lib/sublease-clauses.ts` | 住宅包租契約與住宅轉租契約條文（MIL-199）。條號與公告點次一一對應，每條帶公告點次。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/` |
 | `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約，附件一只有包租合約範本 v4 起 |
 | `src/lib/mandate-schedule/` | 委託標的清單與委託範圍（MIL-74）：純函式、表 `contract_mandate_items`、repository，見該資料夾的 README |
-| `src/components/contract-wizard/` | 建約 wizard 的類型畫面登錄。`wizardUiFor(type)` 回傳 `WizardTypeUi`，沒有畫面的類型回 `null` |
-| `src/lib/contract-list.ts` | 清單欄名依類型取字。`listPartyBColumn` 等 |
+| （已移除）`src/components/contract-wizard/`、`src/lib/contract-list.ts` | 舊建約 wizard 的類型畫面登錄與清單欄名，在 #903 移除。新版的建立與編輯畫面由 issue #946 到 #951 補上，屆時再登錄各類型的畫面 |
 
 ## 新增合約類型要做的事
 
@@ -64,9 +63,9 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 3. 在這個資料夾寫一份定義，加進 `DEFINITIONS`。
 4. 在 `template-registry.ts` 加範本與選用條款庫，旗標預設 `legalReviewed: false`。
 5. 在 `contract-pdf.ts` 加產出函式。
-6. 在 `src/components/contract-wizard/index.ts` 加畫面。
+6. 新版的建立與編輯畫面（issue #946 到 #951）完成後，在那裡加畫面。舊的 `contract-wizard/index.ts` 已在 #903 移除。
 
-`DEFINITIONS`、`TEMPLATES`、`RENDERERS` 與 `WIZARD_UI` 都是以 `ContractType` 為鍵的 `Record`，漏一個編譯不過。
+`DEFINITIONS`、`TEMPLATES` 與 `RENDERERS` 都是以 `ContractType` 為鍵的 `Record`，漏一個編譯不過。
 
 ## 四種合約類型（MIL-199）
 
