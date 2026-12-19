@@ -74,7 +74,7 @@ function DocActions({ id, documentName, keys }: { id: string; documentName: stri
   // 順序：下一步的主要動作（複製為新草稿）排第一，下載與預覽居中，危險動作（撤回）排最後
   return (
     <>
-      {keys.includes('copy') && <CopyButton id={id} documentName={documentName} />}
+      {keys.includes('copy') && <CopyButton id={id} />}
       {links.map(({ key, href, page }) => (
         <Button key={key} asChild size="sm" variant={key === 'edit' ? 'default' : 'outline'}>
           {page ? (
