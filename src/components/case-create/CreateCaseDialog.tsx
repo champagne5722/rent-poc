@@ -50,6 +50,7 @@ export default function CreateCaseDialog({ open, onOpenChange, asset }: CreateCa
   const changeOpen = (next: boolean) => {
     if (!next) {
       setServerNotice(null);
+      setLoadError(null);
       setPending(false);
       setSelectedId('');
     }
