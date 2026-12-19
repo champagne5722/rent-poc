@@ -259,13 +259,13 @@ out();
 out('## 重跑');
 out();
 out('```bash');
-out('HEAVY_COST=6 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline');
+out('HEAVY_COST=9 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline');
 out('node e2e/baseline/static-stats.mjs');
 out('node e2e/baseline/build-report.mjs');
 out('git checkout tsconfig.json');
 out('```');
 out();
-out('第一行約 8 分鐘，成本 6 GB。結束時最後一行是 `LISTEN 3410: 0`。評分與人工複查寫在 `data/scores.json`，重跑後要對照新截圖更新。');
+out('第一行約 8 分鐘，成本 9 GB。結束時最後一行是 `LISTEN 3410: 0`。評分與人工複查寫在 `data/scores.json`，重跑後要對照新截圖更新。');
 out();
 
 writeFileSync(path.join(DIR, 'README.md'), lines.join('\n'));

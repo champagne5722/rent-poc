@@ -1025,10 +1025,10 @@ audit：P0 0、P1 0；其他（slop 與 advisory）0；已排除（無障礙與�
 ## 重跑
 
 ```bash
-HEAVY_COST=6 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline
+HEAVY_COST=9 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline
 node e2e/baseline/static-stats.mjs
 node e2e/baseline/build-report.mjs
 git checkout tsconfig.json
 ```
 
-第一行約 8 分鐘，成本 6 GB。結束時最後一行是 `LISTEN 3410: 0`。評分與人工複查寫在 `data/scores.json`，重跑後要對照新截圖更新。
+第一行約 8 分鐘，成本 9 GB。結束時最後一行是 `LISTEN 3410: 0`。評分與人工複查寫在 `data/scores.json`，重跑後要對照新截圖更新。

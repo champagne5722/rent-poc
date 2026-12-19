@@ -10,7 +10,7 @@ import { seedManagementDraft, seedMasterLease, seedOwner, seedPracticeAndDesk, s
 import { createOwnerOrg, createPracticeOrg, newUserContext, signIn } from './session';
 
 // 現況基準（MIL-170）。只量測與記錄，沒有斷言：任何一頁失敗都記下來，不中斷整輪。
-// 執行方式：HEAVY_COST=6 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline
+// 執行方式：HEAVY_COST=9 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline
 // 產出：docs/ui/baseline/*.png（截圖）、docs/ui/baseline/data/results.json（量測與 audit 原始結果）。
 //
 // impeccable audit 的做法：測試自己啟動 Chromium 並開 CDP port，每頁截完圖後執行
