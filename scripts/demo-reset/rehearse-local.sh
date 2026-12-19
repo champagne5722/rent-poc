@@ -18,8 +18,11 @@
 #      清空換新版；另測 gcloud 看到的資料庫清單與連線端不同時停下
 #   P. 受限身分（Cloud SQL 的 postgres：非 superuser、沒有 BYPASSRLS、擁有者角色只有 SET 沒有 INHERIT、所有組織表 FORCE RLS）：
 #      preflight 讀不到資料表時，備份改走 Cloud SQL 匯出（gcloud 替身），不調整資料庫的任何權限；
-#      沒設 EXPORT_BUCKET 與帶 --confirm-wipe 都在動資料之前停下；匯出失敗、匯出被截斷、匯出少了資料表時
-#      停下，bucket 的暫時授權、app_rw 與排程都自動恢復；成功時最後一行「備份已驗證能還原，筆數與物件數相符」
+#      沒設 EXPORT_BUCKET、清空時沒設 APP_OWNER_URL 都在動資料之前停下；匯出失敗、匯出被截斷、匯出少了資料表、
+#      整台備份不是 SUCCESSFUL 時，連帶 --confirm-wipe 也在 wipe 之前停下，資料不動，bucket 的暫時授權、app_rw 與排程都自動恢復；
+#      只備份成功時印「備份已驗證能還原，筆數與物件數相符」。
+#      受限身分帶 --confirm-wipe：整台備份 SUCCESSFUL 加匯出驗證通過才清空，之後 migrate、seeder、seed、smoke 全部走得通
+#      （主控定案：退路是整台備份）；清空後失敗時，提示只指向整台備份，restore-backup.sh 拒絕並印出整台備份的還原方法
 #
 # 前提：Docker 已啟動、postgres:18 映像已存在、node_modules 已安裝。
 # 容器名稱 rentpoc-860-src、rentpoc-860-verify 已存在時直接停止，不碰它們。結束時只刪自己建立的兩個容器。
@@ -178,6 +181,7 @@ echo "H2. 模式 sql，但連線端是 Cloud SQL（以 cloudsqlsuperuser 角色�
 psql_src -c "CREATE ROLE cloudsqlsuperuser NOLOGIN"
 if "$TOOLS/reset-demo.sh" >"$WORK/h2.txt" 2>&1; then echo "失敗：連線端是 Cloud SQL 卻用 sql 模式執行" >&2; exit 1; fi
 grep -m1 '是 Cloud SQL' "$WORK/h2.txt"
+psql_src -c "REASSIGN OWNED BY cloudsqlsuperuser TO postgres"
 psql_src -c "DROP ROLE cloudsqlsuperuser"
 echo "H3. 舊的確認字串（只有資料庫名稱）"
 if "$TOOLS/reset-demo.sh" --confirm-wipe rentpoc >"$WORK/h3.txt" 2>&1; then echo "失敗：舊確認字串仍然被接受" >&2; exit 1; fi
@@ -226,7 +230,7 @@ case "$1 $2 ${3:-}" in
   "scheduler jobs pause"|"scheduler jobs resume") ;;
   "sql backups create") ;;
   "sql backups list") echo 1765000000001 ;;
-  "sql backups describe") echo SUCCESSFUL ;;
+  "sql backups describe") echo "${FAKE_BACKUP_STATUS:-SUCCESSFUL}" ;;
   "sql databases delete")
     [ -z "${FAKE_OTHER_SERVER:-}" ] || exit 0   # 替身：這個指令落在「別的伺服器」，連線端看不到
     [ "$4" = rentpoc ] && [ -n "${FAKE_FAIL_DELETE:-}" ] && { echo "替身：刪庫失敗" >&2; exit 1; }
@@ -234,7 +238,7 @@ case "$1 $2 ${3:-}" in
   "sql databases create")
     [ -z "${FAKE_OTHER_SERVER:-}" ] || exit 0
     [ "$4" = rentpoc ] && [ -n "${FAKE_FAIL_CREATE:-}" ] && { echo "替身：建庫失敗" >&2; exit 1; }
-    sql -c "CREATE DATABASE \"$4\"" ;;
+    sql -c "CREATE DATABASE \"$4\" OWNER cloudsqlsuperuser" ;;   # Cloud SQL 的 gcloud 建庫，擁有者是 cloudsqlsuperuser，它的成員（postgres）才有建 schema 的權限
   "sql instances describe") echo fake-sa@fake.iam.gserviceaccount.com ;;
   "storage buckets get-iam-policy") cat "$FAKE_IAM" ;;
   "storage buckets add-iam-policy-binding"|"storage buckets remove-iam-policy-binding")
@@ -330,6 +334,7 @@ cloudsql "$TOOLS/restore-backup.sh" --backup-dir "$M_DIR" --confirm-wipe "$CTOKE
 [ "$(can_login app_rw)" = t ] || { echo "失敗：還原後 app_rw 應該恢復登入" >&2; exit 1; }
 unchanged "$WORK/before-m.tsv"
 echo "通過：目標庫不存在時，restore-backup.sh（cloudsql 模式）一鍵還原成功，筆數與清空前相同"
+psql_src -c "REASSIGN OWNED BY cloudsqlsuperuser TO postgres"
 psql_src -c "DROP ROLE cloudsqlsuperuser"
 
 banner "N. sql 模式：手動刪庫後（目標庫不存在）一鍵還原"
@@ -380,9 +385,13 @@ psql_src -c "GRANT ALL ON SCHEMA public TO cloudsqlsuperuser"   # 真示範站�
 psql_src -c "CREATE ROLE rehearsal_admin LOGIN CREATEROLE CREATEDB PASSWORD 'rehearsal-restricted' IN ROLE cloudsqlsuperuser"
 psql_src -c "GRANT app_owner, audit_owner, vault_owner TO rehearsal_admin WITH INHERIT FALSE, SET TRUE"
 psql_src -c "GRANT app_rw TO rehearsal_admin WITH ADMIN TRUE, INHERIT TRUE, SET FALSE"
+# 真站的 postgres 能 ALTER ROLE app_rw（2026-12-19 實測），雖然成員表沒有它的 ADMIN：Cloud SQL 讓 cloudsqlsuperuser 的成員管理非 superuser 的角色。
+# 本機用 ADMIN 選項近似。demo_seeder 在真站是 postgres 自己建的（建立者），本機是之前的步驟用 superuser 建的，所以補上
+psql_src -c "GRANT demo_seeder TO rehearsal_admin WITH ADMIN TRUE, INHERIT FALSE, SET FALSE"
 RURL="postgres://rehearsal_admin:rehearsal-restricted@127.0.0.1:$SRC_PORT/rentpoc"
 PRE_P="$WORK/before-p.tsv"; cur "$PRE_P"
 FORCE_BEFORE="$(psql_src -c "SELECT count(*) FROM pg_class WHERE relforcerowsecurity")"
+MEM_BEFORE="$(psql_src -c "SELECT string_agg(r.rolname || ':' || m.admin_option || m.inherit_option || m.set_option, ',' ORDER BY r.rolname) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")"
 echo "受限身分的屬性："
 psql_src -c "SELECT 'superuser=' || rolsuper || ' bypassrls=' || rolbypassrls || ' createrole=' || rolcreaterole FROM pg_roles WHERE rolname = 'rehearsal_admin'"
 restricted() { DEMO_ADMIN_URL="$RURL" EXPORT_BUCKET=fake-bucket cloudsql "$@"; }
@@ -399,9 +408,9 @@ grep -m1 'EXPORT_BUCKET' "$WORK/p1.txt"
 [ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 被動到" >&2; exit 1; }
 unchanged "$PRE_P"
 
-echo "P2. 受限身分帶 --confirm-wipe：停在動資料之前"
-if restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p2.txt" 2>&1; then echo "失敗：受限身分被允許清空" >&2; exit 1; fi
-grep -m1 '不得帶 --confirm-wipe' "$WORK/p2.txt"
+echo "P2. 受限身分要清空但沒設 APP_OWNER_URL：停在動資料之前"
+if APP_OWNER_URL="" restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p2.txt" 2>&1; then echo "失敗：受限身分清空沒設 APP_OWNER_URL 仍然執行" >&2; exit 1; fi
+grep -m1 'APP_OWNER_URL' "$WORK/p2.txt"
 [ "$(pause_count)" -eq "$P0" ] || { echo "失敗：停下之前就暫停了排程" >&2; exit 1; }
 [ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 被動到" >&2; exit 1; }
 unchanged "$PRE_P"
@@ -417,15 +426,24 @@ grep -q '撤掉' "$(latest_backup)/export-iam.txt" || { echo "失敗：export-ia
 unchanged "$PRE_P"
 
 echo "P4. 匯出檔被截斷：驗證不通過，資料與授權恢復原狀"
-if FAKE_CORRUPT_EXPORT=1 restricted "$TOOLS/reset-demo.sh" >"$WORK/p4.txt" 2>&1; then echo "失敗：匯出檔被截斷卻通過" >&2; exit 1; fi
+if FAKE_CORRUPT_EXPORT=1 restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p4.txt" 2>&1; then echo "失敗：匯出檔被截斷卻通過" >&2; exit 1; fi
 grep -m1 '結尾標記' "$WORK/p4.txt"
+! grep -q '== \[wipe\]' "$WORK/p4.txt" || { echo "失敗：匯出沒驗證通過卻進了 wipe 階段" >&2; exit 1; }
 iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
 [ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 沒有自動恢復登入" >&2; exit 1; }
 unchanged "$PRE_P"
 
 echo "P5. 匯出檔少了一張資料表：驗證不通過"
-if FAKE_DROP_TABLE=org.properties restricted "$TOOLS/reset-demo.sh" >"$WORK/p5.txt" 2>&1; then echo "失敗：匯出檔少了資料表卻通過" >&2; exit 1; fi
+if FAKE_DROP_TABLE=org.properties restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p5.txt" 2>&1; then echo "失敗：匯出檔少了資料表卻通過" >&2; exit 1; fi
 grep -m1 'org.properties' "$WORK/p5.txt"
+! grep -q '== \[wipe\]' "$WORK/p5.txt" || { echo "失敗：匯出少了資料表卻進了 wipe 階段" >&2; exit 1; }
+iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 沒有自動恢復登入" >&2; exit 1; }
+unchanged "$PRE_P"
+
+echo "P5b. 整台備份不是 SUCCESSFUL：連帶 --confirm-wipe 也在 wipe 之前停下"
+if FAKE_BACKUP_STATUS=FAILED restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p5b.txt" 2>&1; then echo "失敗：整台備份失敗卻通過" >&2; exit 1; fi
+! grep -q '== \[wipe\]' "$WORK/p5b.txt" || { echo "失敗：整台備份失敗卻進了 wipe 階段" >&2; exit 1; }
 iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
 [ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 沒有自動恢復登入" >&2; exit 1; }
 unchanged "$PRE_P"
@@ -442,11 +460,43 @@ iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
 unchanged "$PRE_P"
 # 受限身分的系統目錄權限沒有被動過：它還是讀不到，還是非 superuser
 if DB_URL="$RURL" node "$TOOLS/db-check.mjs" preflight >/dev/null 2>&1; then echo "失敗：跑完後受限身分變得讀得到" >&2; exit 1; fi
-[ "$(psql_src -c "SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = 'rehearsal_admin'")" = 5 ] || { echo "失敗：受限身分的角色成員關係被改動" >&2; exit 1; }
+[ "$(psql_src -c "SELECT string_agg(r.rolname || ':' || m.admin_option || m.inherit_option || m.set_option, ',' ORDER BY r.rolname) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")" = "$MEM_BEFORE" ] || { echo "失敗：受限身分的角色成員關係被改動" >&2; exit 1; }
 [ "$(psql_src -c "SELECT count(*) FROM pg_class WHERE relforcerowsecurity")" = "$FORCE_BEFORE" ] || { echo "失敗：FORCE RLS 的資料表數量變了" >&2; exit 1; }
 echo "通過：受限身分只備份成功；bucket 授權、app_rw、排程全部恢復；資料庫的角色與 RLS 設定沒有被動"
+echo "P7. 受限身分清空換新版：整台備份 SUCCESSFUL 加匯出驗證通過，之後 migrate、seeder、seed、smoke 走得通"
+restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p7.txt" 2>&1 || { tail -n 30 "$WORK/p7.txt" >&2; echo "失敗：受限身分清空沒有走完" >&2; exit 1; }
+grep -m1 '受限身分的清空閘門通過' "$WORK/p7.txt"
+for st in wipe migrate seeder seed smoke resume; do grep -q "== \[$st\]" "$WORK/p7.txt" || { echo "失敗：沒有走到 $st 階段" >&2; exit 1; }; done
+grep -m1 'migration 紀錄' "$WORK/p7.txt"
+grep -m1 '全部完成' "$WORK/p7.txt"
+iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：清空換新版後 app_rw 應該可登入" >&2; exit 1; }
+[ "$(can_login demo_seeder)" = f ] || { echo "失敗：種子跑完後 demo_seeder 仍可登入" >&2; exit 1; }
+db "$DEMO_ADMIN_URL" row-counts "$WORK/after-p7.tsv" >/dev/null
+awk -F'\t' '$1 == "org.properties" && $2 > 0 {ok=1} END {exit ok ? 0 : 1}' "$WORK/after-p7.tsv" || { echo "失敗：新示範資料沒有進去" >&2; exit 1; }
+[ "$(psql_src -d rentpoc -c "SELECT count(*) FROM pg_class WHERE relforcerowsecurity")" -gt 0 ] || { echo "失敗：新結構沒有 FORCE RLS" >&2; exit 1; }
+[ "$(psql_src -c "SELECT string_agg(r.rolname || ':' || m.admin_option || m.inherit_option || m.set_option, ',' ORDER BY r.rolname) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'rehearsal_admin'")" = "$MEM_BEFORE" ] || { echo "失敗：受限身分的角色成員關係被改動" >&2; exit 1; }
+echo "通過：受限身分清空換新版走完，授權、app_rw、demo_seeder 都恢復，角色成員關係沒變"
+
+echo "P8. 受限身分清空後失敗（建庫失敗）：提示只指向整台備份，restore-backup.sh 拒絕並印出整台備份的方法"
+if FAKE_FAIL_CREATE=1 restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p8.txt" 2>&1; then echo "失敗：建庫失敗卻沒有停" >&2; exit 1; fi
+sed -n '/========== 失敗/,$p' "$WORK/p8.txt" | head -14
+grep -q 'gcloud sql backups restore' "$WORK/p8.txt" || { echo "失敗：提示沒有整台備份的還原指令" >&2; exit 1; }
+! grep -q 'restore-backup.sh --backup-dir' "$WORK/p8.txt" || { echo "失敗：受限身分的提示不該指向 restore-backup.sh" >&2; exit 1; }
+! grep -q 'rentpoc.dump' "$WORK/p8.txt" || { echo "失敗：受限身分的提示不該提到不存在的 .dump" >&2; exit 1; }
+P8_DIR="$(head -n 1 "$BACKUP_ROOT/WIPE-IN-PROGRESS.txt")"
+[ -s "$P8_DIR/cloudsql-backup.txt" ] && [ ! -e "$P8_DIR/rentpoc.dump" ] || { echo "失敗：備份目錄的內容不是受限身分的樣子" >&2; exit 1; }
+[ "$(can_login app_rw)" = f ] || { echo "失敗：清空後失敗，app_rw 應該維持不能登入" >&2; exit 1; }
+if restricted "$TOOLS/restore-backup.sh" --backup-dir "$P8_DIR" --confirm-wipe "$CTOKEN" >"$WORK/p8b.txt" 2>&1; then echo "失敗：restore-backup.sh 接受了沒有 .dump 的備份" >&2; exit 1; fi
+grep -m1 'gcloud sql backups restore' "$WORK/p8b.txt"
+grep -q '受限身分做的' "$WORK/p8b.txt" || { echo "失敗：restore-backup.sh 沒說明為什麼不能用" >&2; exit 1; }
+rm -f "$BACKUP_ROOT/WIPE-IN-PROGRESS.txt"
+psql_src -c "ALTER ROLE app_rw LOGIN"
+echo "通過：清空後失敗時，提示與 restore-backup.sh 都只指向整台備份"
+psql_src -c "DROP OWNED BY rehearsal_admin"
 psql_src -c "DROP ROLE rehearsal_admin"
 psql_src -c "REVOKE ALL ON SCHEMA public FROM cloudsqlsuperuser"
+psql_src -c "REASSIGN OWNED BY cloudsqlsuperuser TO postgres"
 psql_src -c "DROP ROLE cloudsqlsuperuser"
 echo
 echo "演練全部完成。演練用的備份與紀錄在 $WORK（repo 之外，不進版本控管）。"

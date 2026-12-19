@@ -40,7 +40,9 @@
 #   KEEP_VERIFY_DB=1  驗證完保留還原用的暫存資料庫
 #   EXPORT_BUCKET     受限身分（Cloud SQL 的 postgres 沒有 superuser 與 BYPASSRLS，讀不到 FORCE RLS 的表）的備份路徑必填：Cloud SQL 匯出寫進這個 bucket 的 reset-860/ 底下。
 #                     preflight 偵測到受限身分時，備份改走 gcloud sql export sql，不調整資料庫的任何權限；暫時授權執行個體的服務帳戶寫入這個 bucket，
-#                     結束時（成功、失敗、中斷）撤掉並核對。受限身分不得清空：帶 --confirm-wipe 會在 preflight 停下，資料不動。見 runbook「Cloud SQL 的管理者身分」
+#                     結束時（成功、失敗、中斷）撤掉並核對。受限身分得清空，退路是這一輪新建的 Cloud SQL 整台備份（匯出檔只用來抽查）：
+#                     wipe 之前必須確認這一輪的整台備份是 SUCCESSFUL，而且這一輪的匯出已驗證能還原，缺任一項就停，資料不動。
+#                     受限身分清空時 APP_OWNER_URL 必填（清空後管理者讀不到 control，migration 筆數改由 app_owner 讀）。見 runbook「Cloud SQL 的管理者身分」
 #
 # 用法：scripts/demo-reset/reset-demo.sh [--confirm-wipe <確認字串>] [--backup-dir <目錄>]
 set -euo pipefail
@@ -109,6 +111,7 @@ chmod 700 "$BACKUP_DIR"
 printf '%s\n' "$CONFIRM_TOKEN" > "$BACKUP_DIR/target.txt"   # 備份屬於哪個目標。restore-backup.sh 核對，不符就停
 
 EXPORT_BUCKET="${EXPORT_BUCKET:-}"
+EXPORT_VERIFIED=0   # 1：這一輪的匯出已還原到本機並比對相符
 RESTRICTED=0   # 1：管理者身分讀不到全部資料（受 RLS 管轄），備份走 Cloud SQL 匯出
 STAGE="preflight"
 PAUSED=0
@@ -137,7 +140,7 @@ on_exit() {
     local hint_stage="$STAGE"
     # 清空階段在刪庫之前就失敗（資料庫還在）：不得說「已清空」，照清空前失敗處理
     if [ "$STAGE" = wipe ] && [ "$WIPE_STARTED" = 0 ]; then hint_stage="wipe-before"; fi
-    URL_IN="" node "$TOOLS/url-tool.mjs" hints "$hint_stage" "$BACKUP_DIR" "$DB_NAME" "$CONFIRM_TOKEN" "$RESET_MODE" "$PROJECT" "$SQL_INSTANCE" >&2 || true
+    URL_IN="" node "$TOOLS/url-tool.mjs" hints "$hint_stage" "$BACKUP_DIR" "$DB_NAME" "$CONFIRM_TOKEN" "$RESET_MODE" "$PROJECT" "$SQL_INSTANCE" "$RESTRICTED" >&2 || true
     local idx wipe_idx
     idx="$(stage_index "$STAGE")"; wipe_idx="$(stage_index wipe)"
     if [ "$hint_stage" = wipe-before ]; then idx=-1; fi
@@ -191,9 +194,9 @@ stage_preflight() {
   dbcheck "$DEMO_ADMIN_URL" preflight || pf=$?
   if [ "$pf" -eq 2 ] && [ "$RESET_MODE" = cloudsql ]; then
     RESTRICTED=1
-    [ -z "$CONFIRM_WIPE" ] || die "這個身分讀不到全部資料，備份只能走 Cloud SQL 匯出，匯出沒有擁有者，不能當清空的退路。不得帶 --confirm-wipe。資料庫沒動"
+    [ -z "$CONFIRM_WIPE" ] || [ -n "${APP_OWNER_URL:-}" ] || die "受限身分清空時必須設 APP_OWNER_URL：清空後管理者讀不到 control.schema_migrations，筆數改由 app_owner 讀。資料庫沒動"
     [ -n "$EXPORT_BUCKET" ] || die "這個身分讀不到全部資料，備份改走 Cloud SQL 匯出，必須設定環境變數 EXPORT_BUCKET（寫入匯出檔的 bucket，名稱不含 gs://）。資料庫沒動"
-    echo "改走 Cloud SQL 匯出：匯出寫進 gs://$EXPORT_BUCKET/reset-860/；只備份與驗證，不清空"
+    echo "改走 Cloud SQL 匯出：匯出寫進 gs://$EXPORT_BUCKET/reset-860/。清空的退路是這一輪新建的 Cloud SQL 整台備份"
   elif [ "$pf" -ne 0 ]; then
     exit "$pf"
   fi
@@ -287,6 +290,7 @@ stage_verify_export() {
   if [ "${KEEP_VERIFY_DB:-0}" != 1 ]; then dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null; fi
   VERIFY_DB_UP=0
   [ "$rc" -eq 0 ] || return "$rc"
+  EXPORT_VERIFIED=1
   echo "備份已驗證能還原，筆數與物件數相符。"
   echo "限制：這個身分讀不到原庫的每表列數（FORCE RLS），列數比對的是匯出檔與還原後；匯出檔不含擁有者（原貌在 owners-source.tsv）。"
 }
@@ -323,6 +327,11 @@ stage_verify_instance() {
 }
 
 stage_wipe() {
+  # 受限身分沒有 pg_dump 備份，退路是這一輪新建的整台備份。兩項缺任一項就停（資料沒動；階段名稱照 wipe-before 處理）
+  if [ "$RESTRICTED" = 1 ]; then
+    node "$TOOLS/url-tool.mjs" check-restricted-wipe "$FULL_BACKUP_OK" "$EXPORT_VERIFIED" || return 1
+    echo "受限身分的清空閘門通過：這一輪的整台備份是 SUCCESSFUL，匯出已驗證能還原"
+  fi
   node "$TOOLS/url-tool.mjs" confirm-wipe "$CONFIRM_TOKEN" "$CONFIRM_WIPE" \
     || { echo "備份已驗證，但沒有清空資料庫。確認要清空時加上 --confirm-wipe $CONFIRM_TOKEN 重跑。" >&2; return 1; }
   echo "即將永久刪除 $CONFIRM_TOKEN 的全部資料（含稽核紀錄）。清空前那一次的備份：$BACKUP_DIR"
@@ -344,7 +353,9 @@ stage_migrate() {
   cd "$ROOT"
   DATABASE_URL="$DEMO_ADMIN_URL" npm run --silent db:migrate | tail -n 3
   local recorded files
-  recorded="$(dbcheck "$DEMO_ADMIN_URL" migrations-count)"
+  local count_url="$DEMO_ADMIN_URL"
+  [ "$RESTRICTED" != 1 ] || count_url="$APP_OWNER_URL"   # 管理者讀不到 control
+  recorded="$(dbcheck "$count_url" migrations-count)"
   files="$(find "$ROOT/db/migrations" -name '[0-9][0-9][0-9][0-9]_*.sql' | wc -l | tr -d ' ')"
   [ "$recorded" = "$files" ] || { echo "migration 紀錄 $recorded 筆，檔案 $files 個，不相等" >&2; return 1; }
   echo "migration 紀錄 $recorded 筆，與檔案數相同"

@@ -136,6 +136,7 @@ unquiesce_site() { dbcheck "$MAINT_URL" unquiesce "$BACKUP_DIR/app_rw-login-befo
 
 # Cloud SQL 整台備份：建立後用唯一的描述取回編號，describe 確認 SUCCESSFUL，記進 cloudsql-backup.txt。任何一步不對就停。
 # 這份備份保留作為退路，腳本不刪它；刪除要等使用者說「刪」
+FULL_BACKUP_OK=0   # 這一輪新建的整台備份確認 SUCCESSFUL 後設 1。受限身分清空前的閘門看它
 cloudsql_full_backup() {
   local desc="demo-reset-860-$(date -u +%Y%m%dT%H%M%SZ)-$$" id status
   echo "建立 Cloud SQL 整台備份（還原方法三的來源），描述 $desc"
@@ -144,6 +145,7 @@ cloudsql_full_backup() {
   status="$(gcloud sql backups describe "$id" --instance "$SQL_INSTANCE" --project "$PROJECT" --format 'value(status)')"
   node "$TOOLS/url-tool.mjs" check-backup-status "$status" || return 1
   printf 'backup_id=%s\nstatus=%s\ndescription=%s\nproject=%s\ninstance=%s\n' "$id" "$status" "$desc" "$PROJECT" "$SQL_INSTANCE" > "$BACKUP_DIR/cloudsql-backup.txt"
+  FULL_BACKUP_OK=1
   echo "Cloud SQL 整台備份 $id：$status → $BACKUP_DIR/cloudsql-backup.txt"
 }
 

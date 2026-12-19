@@ -1,13 +1,14 @@
 // 給 reset-demo.sh 用的連線字串小工具（#860）。連線字串與密碼從環境變數讀，不放在命令列（ps 看得到）。
 // 用法：URL_IN=... node url-tool.mjs <db|host|port|user|password|with-db NAME|with-creds USER>   （with-creds 的密碼從 URL_PASSWORD 讀）
-//       node url-tool.mjs hints STAGE BACKUP_DIR DB CONFIRM MODE PROJECT INSTANCE
+//       node url-tool.mjs hints STAGE BACKUP_DIR DB CONFIRM MODE PROJECT INSTANCE [RESTRICTED=1]
+//       node url-tool.mjs check-restricted-wipe FULL_BACKUP_OK(0|1) EXPORT_VERIFIED(0|1)
 //       node url-tool.mjs confirm-wipe EXPECTED CONFIRM
 //       node url-tool.mjs token MODE PROJECT INSTANCE HOST DB
 //       node url-tool.mjs check-backup-target <target.txt> EXPECTED
 //       node url-tool.mjs policy-has <政策 json 檔> MEMBER ROLE    有就以 0 結束，沒有以 1 結束
 //       node url-tool.mjs check-mode MODE SERVER_KIND      node url-tool.mjs check-reset-mode MODE
 import { readFileSync } from 'node:fs';
-import { assertBackupSuccessful, assertBackupTarget, assertModeMatchesServer, isLoopbackHost, parseBackupId, policyHasBinding, assertResetMode, assertWipeConfirmed, confirmToken, dbNameOf, restoreHints, withCredentials, withDatabase } from './lib.mjs';
+import { assertBackupSuccessful, assertBackupTarget, assertModeMatchesServer, isLoopbackHost, parseBackupId, policyHasBinding, assertResetMode, assertRestrictedWipeReady, assertWipeConfirmed, confirmToken, dbNameOf, restoreHints, withCredentials, withDatabase } from './lib.mjs';
 
 const [op, ...args] = process.argv.slice(2);
 
@@ -22,10 +23,11 @@ function guard(fn) {
 }
 
 if (op === 'hints') {
-  const [stage, backupDir, dbName, confirm, mode, project, instance] = args;
-  console.log(restoreHints(stage, { backupDir, dbName, confirm, mode, project, instance }));
+  const [stage, backupDir, dbName, confirm, mode, project, instance, restricted] = args;
+  console.log(restoreHints(stage, { backupDir, dbName, confirm, mode, project, instance, restricted: restricted === '1' }));
   process.exit(0);
 }
+if (op === 'check-restricted-wipe') guard(() => assertRestrictedWipeReady({ fullBackupOk: args[0] === '1', exportVerified: args[1] === '1' }));
 if (op === 'confirm-wipe') guard(() => assertWipeConfirmed(args[0], args[1]));
 if (op === 'check-loopback') guard(() => { if (!isLoopbackHost(args[0])) throw new Error(`cloudsql 模式的連線必須經 Auth Proxy 連到本機，收到主機 ${args[0]}`); });
 if (op === 'parse-backup-id') {

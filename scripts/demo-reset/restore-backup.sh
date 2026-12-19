@@ -5,6 +5,7 @@
 # 角色（app_owner、app_rw 等）屬於整個伺服器，清空資料庫時不會被刪，這裡不重建。
 # 環境變數：RESET_MODE（必填，sql 或 cloudsql）、DEMO_ADMIN_URL（必填）、PROJECT、SQL_INSTANCE、PG_TOOLS，意義同 reset-demo.sh。
 # 備份目錄的 target.txt 必須等於這次的確認字串：不能把 A 的備份還原到 B。目標庫不存在也能還原（會先建立）。
+# 受限身分做的備份（沒有 .dump，退路是 Cloud SQL 整台備份）不能用這支腳本，它會印出整台備份的還原方法並停下。
 # 用法：scripts/demo-reset/restore-backup.sh --backup-dir <目錄> --confirm-wipe <確認字串>
 #   確認字串：cloudsql 是 <專案>/<執行個體>/<資料庫>，sql 是 <主機>/<資料庫>（reset-demo.sh 失敗時會印出完整指令）
 set -euo pipefail
@@ -38,6 +39,12 @@ node "$TOOLS/url-tool.mjs" confirm-wipe "$CONFIRM_TOKEN" "$CONFIRM_WIPE" || exit
 # 備份屬於哪個目標由 reset-demo.sh 寫在 target.txt。目標不同就停，在連線之前
 node "$TOOLS/url-tool.mjs" check-backup-target "$BACKUP_DIR/target.txt" "$CONFIRM_TOKEN" || exit 64
 DUMP="$BACKUP_DIR/$DB_NAME.dump"
+# 受限身分（Cloud SQL 的 postgres）做的備份沒有 pg_dump 檔，只有匯出檔與整台備份。這支腳本不能用：退路是整台備份，會覆蓋整個執行個體，由使用者同意後手動執行
+if [ ! -e "$DUMP" ] && [ -s "$BACKUP_DIR/cloudsql-backup.txt" ] && [ -s "$BACKUP_DIR/$DB_NAME.export.sql" ]; then
+  echo "這份備份是受限身分做的，沒有 pg_dump 檔，restore-backup.sh 不能還原它。照下面的方法用 Cloud SQL 整台備份還原：" >&2
+  URL_IN="" node "$TOOLS/url-tool.mjs" hints migrate "$BACKUP_DIR" "$DB_NAME" "$CONFIRM_TOKEN" "$RESET_MODE" "$PROJECT" "$SQL_INSTANCE" 1 >&2
+  exit 64
+fi
 [ -s "$DUMP" ] || die "找不到備份檔 $DUMP"
 for f in row-counts-source.tsv fingerprint-source.tsv toc-count-source.txt; do [ -s "$BACKUP_DIR/$f" ] || die "備份目錄缺少 $f，無法比對還原結果"; done
 (cd "$BACKUP_DIR" && shasum -a 256 -c "$DB_NAME.dump.sha256") || die "備份檔的 SHA-256 與記錄不符，不還原"

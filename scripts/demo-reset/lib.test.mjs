@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   assertBackupSuccessful,
   assertExportComplete,
+  assertRestrictedWipeReady,
   copyRowCounts,
   policyHasBinding,
   assertModeMatchesServer,
@@ -226,4 +227,27 @@ test('policyHasBinding：判斷儲存區的權限政策裡有沒有某個成員�
   assert.equal(policyHasBinding(policy, 'serviceAccount:sql@x', 'roles/storage.objectCreator'), true);
   assert.equal(policyHasBinding(policy, 'serviceAccount:sql@x', 'roles/storage.admin'), false);
   assert.equal(policyHasBinding({}, 'serviceAccount:sql@x', 'roles/storage.admin'), false);
+});
+
+// --- 受限身分清空（#860 主控定案）：退路是這一輪新建的 Cloud SQL 整台備份
+
+test('assertRestrictedWipeReady：整台備份與匯出驗證兩項都完成才放行，缺任一項就停', () => {
+  assert.doesNotThrow(() => assertRestrictedWipeReady({ fullBackupOk: true, exportVerified: true }));
+  assert.throws(() => assertRestrictedWipeReady({ fullBackupOk: false, exportVerified: true }), /整台備份/);
+  assert.throws(() => assertRestrictedWipeReady({ fullBackupOk: true, exportVerified: false }), /匯出/);
+  assert.throws(() => assertRestrictedWipeReady({}), /整台備份.*匯出|匯出.*整台備份/s);
+});
+
+test('restoreHints（受限身分）：清空後失敗只指向整台備份，不指向不存在的 .dump 與 restore-backup.sh 方法一', () => {
+  const text = restoreHints('migrate', { ...hintArgs, restricted: true });
+  assert.match(text, /gcloud sql backups restore/);
+  assert.match(text, /cloudsql-backup\.txt/);
+  assert.match(text, /app_rw-login-before\.txt|ALTER ROLE app_rw LOGIN/);
+  assert.doesNotMatch(text, /\.dump/);
+  assert.doesNotMatch(text, /restore-backup\.sh --backup-dir/);
+  assert.doesNotMatch(text, /PGPASSWORD=/);
+});
+
+test('restoreHints（受限身分）：清空前失敗與一般身分相同，資料還在', () => {
+  assert.equal(restoreHints('verify', { ...hintArgs, restricted: true }), restoreHints('verify', hintArgs));
 });

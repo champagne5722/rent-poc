@@ -137,7 +137,7 @@ export const SEEDER_LOCK_SQL = 'ALTER ROLE demo_seeder NOLOGIN PASSWORD NULL';
  * 清空（含）之後失敗：資料庫已空或只有一半，要從備份還原；app_rw 維持不能登入，避免網站寫進半成品。
  * 連線字串（含密碼）一律不出現在提示裡。
  */
-export function restoreHints(stage, { backupDir, dbName, confirm, mode, project, instance }) {
+export function restoreHints(stage, { backupDir, dbName, confirm, mode, project, instance, restricted = false }) {
   if (stage === 'resume') {
     return [
       `失敗階段：resume。新版資料庫 ${dbName} 已建好、冒煙已通過，只有排程沒有恢復。`,
@@ -151,6 +151,19 @@ export function restoreHints(stage, { backupDir, dbName, confirm, mode, project,
       `失敗階段：${beforeDrop ? 'wipe（刪庫之前，資料庫還在）' : stage}。資料庫 ${dbName} 沒有清空，資料還在。`,
       '腳本已自動恢復 app_rw 的登入（網站寫入）與排程。',
       '處理：修正原因後重跑同一個指令。若恢復失敗，照 docs/demo-reset-runbook.md 的「恢復網站寫入與排程」手動恢復。',
+    ].join('\n');
+  }
+  if (restricted) {
+    // 受限身分沒有 pg_dump 備份。退路是這一輪新建的 Cloud SQL 整台備份（主控定案，#860）；匯出檔只用來抽查
+    return [
+      `失敗階段：${stage}。資料庫 ${dbName} 已清空或只做完一半，舊資料只在這一輪新建的 Cloud SQL 整台備份裡。`,
+      `清空前那一次的備份目錄：${backupDir}。備份編號在 ${backupDir}/cloudsql-backup.txt。備份目錄在使用者同意前不得刪除。`,
+      '這個身分讀不到全部資料，沒有 pg_dump 備份，restore-backup.sh 不能用。匯出檔（' + `${dbName}.export.sql` + '）沒有擁有者，只用來抽查，不拿來回復。',
+      '網站寫入（app_rw 登入）維持停止，避免網站寫進半成品。',
+      '還原方法（整台備份，會覆蓋整個執行個體，操作前先確認使用者同意）：',
+      `  gcloud sql backups restore <BACKUP_ID> --restore-instance ${instance} --project ${project}`,
+      `  整台還原把 app_rw 還原成備份當時的狀態（NOLOGIN，因為備份在停止網站寫入之後才做）。還原後依 ${backupDir}/app_rw-login-before.txt 恢復：原本是 login 就執行 ALTER ROLE app_rw LOGIN。`,
+      `  還原後撤掉備份根目錄的 WIPE-IN-PROGRESS.txt，恢復排程，部署回原本的版本。細節見 docs/demo-reset-runbook.md 的「回復」。`,
     ].join('\n');
   }
   const envPrefix = mode === 'cloudsql' ? `RESET_MODE=cloudsql PROJECT=${project} ` : `RESET_MODE=${mode} `;
@@ -214,4 +227,12 @@ export function assertExportComplete(text) {
 /** 儲存區權限政策（gcloud 的 json 輸出）裡，某個成員有沒有某個角色。 */
 export function policyHasBinding(policy, member, role) {
   return (policy?.bindings ?? []).some((b) => b.role === role && (b.members ?? []).includes(member));
+}
+
+/** 受限身分清空前的閘門：這一輪新建的整台備份是 SUCCESSFUL，而且這一輪的匯出已驗證能還原。缺任一項就停。 */
+export function assertRestrictedWipeReady({ fullBackupOk = false, exportVerified = false } = {}) {
+  const missing = [];
+  if (!fullBackupOk) missing.push('這一輪新建的 Cloud SQL 整台備份還沒有確認 SUCCESSFUL');
+  if (!exportVerified) missing.push('這一輪的匯出還沒有驗證能還原');
+  if (missing.length > 0) throw new Error(`受限身分清空前兩項都必須完成，缺：${missing.join('；')}。資料庫沒動`);
 }
