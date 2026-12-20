@@ -46,6 +46,7 @@ export const LESSOR_NOTICE_TEXT = {
   overdue: '已過通知期限，仍未通知出租人。',
   sendingHelp: '已排入寄送，寄出後這裡會顯示結果。',
   failedHelp: (reason: string | null) => `寄送失敗${reason ? `：${reason}` : ''}。請重寄，或改以其他方式書面通知後記錄。`,
+  resendFailedHelp: (reason: string | null) => `最近一次重寄失敗${reason ? `：${reason}` : ''}。出租人可能沒收到新的通知，請再重寄。`,
   noRecipient: '出租人的帳號沒有可寄的 email。請改以書面通知，再記錄通知。',
   recordedHelp: '這份轉租合約的通知提醒已停止。',
   historyTitle: '寄送紀錄',
@@ -351,8 +352,8 @@ export default function CaseLessorNotice({ caseId, notice }: { caseId: string; n
         <Badge variant={BADGE_VARIANT[words.tone]}>{words.statusLabel}</Badge>
         {(notice.canResend || notice.canRecord) && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {notice.canRecord && <RecordButton caseId={caseId} onDone={setFeedback} />}
             {notice.canResend && notice.recipient && <ResendButton caseId={caseId} recipient={notice.recipient} onDone={setFeedback} />}
+            {notice.canRecord && <RecordButton caseId={caseId} onDone={setFeedback} />}
           </div>
         )}
       </div>
@@ -379,13 +380,17 @@ export default function CaseLessorNotice({ caseId, notice }: { caseId: string; n
           </>
         )}
       </dl>
-      {notice.kind === 'failed' && (
+      {notice.latestFailed && (
         <p role="alert" className="mt-2 break-words text-sm text-destructive">
-          {LESSOR_NOTICE_TEXT.failedHelp(notice.failureReason)}
+          {notice.kind === 'failed' ? LESSOR_NOTICE_TEXT.failedHelp(notice.failureReason) : LESSOR_NOTICE_TEXT.resendFailedHelp(notice.failureReason)}
         </p>
       )}
       {notice.kind === 'sending' && <p className="mt-2 text-sm text-muted-foreground">{LESSOR_NOTICE_TEXT.sendingHelp}</p>}
-      {notice.overdue && <p className={cn('mt-2 text-sm font-medium')}>{LESSOR_NOTICE_TEXT.overdue}</p>}
+      {notice.overdue && (
+        <p role="alert" className="mt-2 text-sm font-medium">
+          {LESSOR_NOTICE_TEXT.overdue}
+        </p>
+      )}
       {noRecipient && <p className="mt-2 text-sm text-muted-foreground">{LESSOR_NOTICE_TEXT.noRecipient}</p>}
       {notice.kind === 'recorded' && <p className="mt-2 text-sm text-muted-foreground">{LESSOR_NOTICE_TEXT.recordedHelp}</p>}
       {notice.history.length > 0 && (

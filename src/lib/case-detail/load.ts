@@ -333,6 +333,8 @@ export interface ReadCaseDetailInput {
     /** 撤回簽署中的附件二與不動產說明書（`contract.void`，#1084）。和送簽權限分開：委託無效時仍能撤回，才放棄得了案件。不傳視為不能：不帶撤回。 */
     voidDocument?: boolean;
     /** 重寄轉租通知（`sublease_owner_notice.send`，#1050）與記錄書面通知（`sublease_owner_notice.record`）。不傳視為不能：看得到狀態，沒有按鈕。 */
+    /** 讀通知出租人的收件人、寄送紀錄與書面通知記錄（`sublease_owner_notice.read`）。不傳視為不能：不帶這一區。 */
+    readOwnerNotice?: boolean;
     sendOwnerNotice?: boolean;
     recordOwnerNotice?: boolean;
     /**
@@ -449,7 +451,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   }
 
   // 轉租案件的「通知出租人」項目：狀態字、下一步與圖示換成寄送結果（#1050）
-  const lessorNotice = documents.noticeStatus ? lessorNoticeView(documents.noticeStatus, { send: can?.sendOwnerNotice === true, record: can?.recordOwnerNotice === true }, today) : null;
+  const lessorNotice = documents.noticeStatus && can?.readOwnerNotice === true ? lessorNoticeView(documents.noticeStatus, { send: can?.sendOwnerNotice === true, record: can?.recordOwnerNotice === true }, today) : null;
   const withNotice = (i: CaseDetailItem): CaseDetailItem => (lessorNotice && i.requirementKey === 'sublease.lessor_notice' ? { ...i, ...lessorNoticeItemWords(lessorNotice) } : i);
   const signingItems = parts.signingItems.map(withDocument).map(withNotice);
   const otherItems = parts.otherItems.map(withDocument).map(withNotice);

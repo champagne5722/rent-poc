@@ -110,7 +110,7 @@ const markDead = (error: string) => asOwnerOf(`UPDATE org.outbox SET status = 'd
 
 
 const RAW_ERROR = 'connect ECONNREFUSED smtp.internal.mail-provider.example:587 (to owner-wang@example.com)';
-const detailOf = (caseId: string, can: { sendOwnerNotice?: boolean; recordOwnerNotice?: boolean } = { sendOwnerNotice: true, recordOwnerNotice: true }) =>
+const detailOf = (caseId: string, can: { readOwnerNotice?: boolean; sendOwnerNotice?: boolean; recordOwnerNotice?: boolean } = { readOwnerNotice: true, sendOwnerNotice: true, recordOwnerNotice: true }) =>
   inPractice((tx) => readCaseDetail(tx, { caseId, now: new Date(), can }));
 const noticeItem = (d: NonNullable<Awaited<ReturnType<typeof detailOf>>>) => [...d.signingItems, ...d.otherItems].find((i) => i.requirementKey === 'sublease.lessor_notice');
 
@@ -149,10 +149,30 @@ describe('新版案件詳情的通知出租人', () => {
     expect(noticeItem(d)).toMatchObject({ statusLabel: '已記錄書面通知', status: 'done' });
   });
 
-  it('沒有權限旗標：看得到狀態，不給重寄與記錄', async () => {
+  it('沒有重寄與記錄的權限：看得到狀態，不給重寄與記錄', async () => {
     const s = await doneSublease();
     await markDead(RAW_ERROR);
-    expect((await detailOf(s.subleaseCaseId, {}))!.lessorNotice).toMatchObject({ kind: 'failed', canResend: false, canRecord: false });
+    expect((await detailOf(s.subleaseCaseId, { readOwnerNotice: true }))!.lessorNotice).toMatchObject({ kind: 'failed', canResend: false, canRecord: false });
+  });
+
+  it('沒有讀取通知的權限：資料裡沒有收件人、寄送紀錄與記錄內容', async () => {
+    const s = await doneSublease();
+    await markDead(RAW_ERROR);
+    const d = (await detailOf(s.subleaseCaseId, {}))!;
+    expect(d.lessorNotice).toBeUndefined();
+    expect(JSON.stringify(d)).not.toMatch(/"history"|"recipientEmail"|resendRecipient/);
+  });
+
+  it('先寄出過、最近一封重寄失敗：仍是已寄出，但寫出最近一封失敗', async () => {
+    const s = await doneSublease();
+    await drainNotificationEmails(kit.orgA, 10, { mailer: () => createMockMailer() });
+    const { POST: resend } = await import('@/app/api/cases/[id]/sublease-owner-notice/route');
+    expect((await resend(req('POST'), ctx(s.subleaseCaseId))).status).toBe(201);
+    // 重寄那封寄不出去（route 會立刻派送，這裡直接改成失敗的狀態）：寄出時間清掉，outbox 標成寄送失敗
+    await asOwnerOf(`UPDATE org.notification_emails SET sent_at = NULL WHERE id IN (SELECT notification_email_id FROM org.sublease_owner_notices WHERE origin = 'resend')`, []);
+    await asOwnerOf(`UPDATE org.outbox SET status = 'dead', last_error = $1 WHERE subject_id IN (SELECT notification_email_id FROM org.sublease_owner_notices WHERE origin = 'resend')`, [RAW_ERROR]);
+    const d = (await detailOf(s.subleaseCaseId))!;
+    expect(d.lessorNotice).toMatchObject({ kind: 'sent', latestFailed: true, failureReason: '寄信服務暫時失敗' });
   });
 
   it('代辦屋主（沒有信箱）：沒有收件人，不能重寄', async () => {

@@ -34,6 +34,11 @@ describe('lessorNoticeView', () => {
     expect(v).toMatchObject({ kind: 'failed', failureReason: '收件信箱無法投遞', canResend: true });
   });
 
+  it('先寄出過、最近一封重寄失敗：狀態仍是已寄出，另外標出最近一封失敗與原因', () => {
+    const v = lessorNoticeView(status({ notified: true, notices: [notice({ id: 'N2', delivery: 'failed', origin: 'resend', failureReason: '寄信服務暫時失敗' }), notice({ delivery: 'sent', sentAt: '2026-12-01T02:00:00.000Z' })] }), all, TODAY)!;
+    expect(v).toMatchObject({ kind: 'sent', latestFailed: true, failureReason: '寄信服務暫時失敗' });
+  });
+
   it('寄送中（含等重試）：不是未寄出，也不能再重寄', () => {
     expect(lessorNoticeView(status({ notices: [notice()] }), all, TODAY)).toMatchObject({ kind: 'sending', canResend: false });
   });

@@ -141,6 +141,8 @@ export interface CaseDetailLessorNotice {
   dueOn: string | null;
   /** 寄送失敗時的整理過的原因（固定句子，不含收件人與錯誤原文）。 */
   failureReason: string | null;
+  /** 最近一封寄送失敗。狀態是寄送失敗，或先前已寄出、最近一封重寄失敗（狀態仍是已寄出）。 */
+  latestFailed: boolean;
   /** 最近一次寄出的日期（台北）。 */
   lastSentOn: string | null;
   /** 重寄時信會寄到的地址（目前的出租人）。沒有能收 email 的出租人時是 null。 */

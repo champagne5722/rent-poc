@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, r
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const notice = (over: Partial<CaseDetailLessorNotice> = {}): CaseDetailLessorNotice => ({
-  kind: 'not_sent', overdue: false, completedOn: '2026-12-01', dueOn: '2026-12-31', failureReason: null, lastSentOn: null, recipient: 'owner@example.com',
+  kind: 'not_sent', overdue: false, completedOn: '2026-12-01', dueOn: '2026-12-31', failureReason: null, latestFailed: false, lastSentOn: null, recipient: 'owner@example.com',
   canResend: true, canRecord: true, record: null, history: [], ...over,
 });
 const render = (n: CaseDetailLessorNotice) => renderToStaticMarkup(createElement(CaseLessorNotice, { caseId: 'C1', notice: n }));
@@ -38,7 +38,7 @@ describe('三種狀態', () => {
   });
 
   it('寄送失敗：寫出整理過的原因，用 alert 角色，不顯示收件人以外的原文', () => {
-    const html = render(notice({ kind: 'failed', failureReason: '收件信箱無法投遞' }));
+    const html = render(notice({ kind: 'failed', latestFailed: true, failureReason: '收件信箱無法投遞' }));
     expect(text(html)).toContain('寄送失敗');
     expect(html).toMatch(/role="alert"[^>]*>[^<]*收件信箱無法投遞/);
   });
@@ -47,6 +47,12 @@ describe('三種狀態', () => {
     const html = render(notice({ kind: 'sent', lastSentOn: '2026-12-02' }));
     expect(text(html)).toContain('已寄出');
     expect(text(html)).toContain('2026-12-02');
+  });
+
+  it('先寄出過、最近一封重寄失敗：狀態是已寄出，仍顯示最近一次重寄失敗的警示', () => {
+    const html = render(notice({ kind: 'sent', latestFailed: true, failureReason: '寄信服務暫時失敗', lastSentOn: '2026-12-02' }));
+    expect(text(html)).toContain('已寄出');
+    expect(html).toMatch(/role="alert"[^>]*>最近一次重寄失敗：寄信服務暫時失敗/);
   });
 
   it('寄送中：不能重寄（沒有按鈕），仍可記錄書面通知', () => {
@@ -67,7 +73,7 @@ describe('三種狀態', () => {
   });
 
   it('沒有權限：看得到狀態，沒有按鈕', () => {
-    expect(render(notice({ kind: 'failed', failureReason: '寄信服務暫時失敗', canResend: false, canRecord: false }))).not.toContain('<button');
+    expect(render(notice({ kind: 'failed', latestFailed: true, failureReason: '寄信服務暫時失敗', canResend: false, canRecord: false }))).not.toContain('<button');
   });
 
   it('出租人沒有能收 email 的帳號：沒有重寄，寫明改走書面通知', () => {

@@ -36,7 +36,9 @@ export function lessorNoticeView(status: SubleaseOwnerNoticeStatus, can: { send:
     overdue: kind !== 'recorded' && kind !== 'sent' && status.dueOn !== null && today > status.dueOn,
     completedOn: status.completedOn,
     dueOn: status.dueOn,
-    failureReason: kind === 'failed' ? (status.notices[0]?.failureReason ?? null) : null,
+    // 寄送失敗；或先前寄出過、最近一封重寄失敗（狀態仍是已寄出，失敗原因另外寫出）
+    failureReason: (kind === 'failed' || kind === 'sent') && status.notices[0]?.delivery === 'failed' ? (status.notices[0].failureReason ?? null) : null,
+    latestFailed: (kind === 'failed' || kind === 'sent') && status.notices[0]?.delivery === 'failed',
     lastSentOn: sent?.sentAt ? taipeiDateOf(new Date(sent.sentAt)) : null,
     recipient: status.resendRecipient,
     // 寄送中重寄會重複寄；已記錄書面通知後平台不再寄
