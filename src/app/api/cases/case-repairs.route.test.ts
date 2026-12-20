@@ -8,6 +8,7 @@ import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type Ro
 import { newUlid } from '@/lib/pg/ulid';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer, type MockMailer } from '@/lib/mailer/mock-mailer';
+import { REPAIR_RECORD_FOOTER_NOTE } from '@/lib/pdf-repair-record';
 import { readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { countOpenRepairsByUnit } from '@/lib/repairs';
 import type { OrgRole } from '@/lib/request-context';
@@ -43,6 +44,24 @@ vi.mock('@/lib/file-store', async (importOriginal) => ({
     },
   }),
 }));
+
+// 附件上限與結果稽核寫入失敗，由個別測試開關
+const attachmentLimit = vi.hoisted(() => ({ value: 10 * 1024 * 1024 }));
+const resultAuditFails = vi.hoisted(() => ({ value: false }));
+vi.mock('@/lib/mailer/types', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/mailer/types')>();
+  return Object.defineProperty({ ...original }, 'MAIL_ATTACHMENT_MAX_BYTES', { get: () => attachmentLimit.value, enumerable: true });
+});
+vi.mock('@/lib/repairs/export', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/repairs/export')>();
+  return {
+    ...original,
+    auditRepairExportResult: (...args: Parameters<typeof original.auditRepairExportResult>) => {
+      if (resultAuditFails.value) throw new Error('稽核寫入失敗（測試）');
+      return original.auditRepairExportResult(...args);
+    },
+  };
+});
 
 let kit: RouteDb;
 beforeAll(async () => {
@@ -1059,7 +1078,10 @@ describe('R6：業者代承租人建立報修（#1036）', () => {
 
 describe('R4：轉租的修繕紀錄匯出 PDF 寄給承租人（#1036）', () => {
   const sublease = { caseKind: 'sublease', businessType: null } as const;
-  const pdfOf = (mail: { attachments?: Array<{ content: Uint8Array }> }) => mail.attachments![0].content;
+  const pdfOf = (mail: { files: Array<{ content: Uint8Array }> }) => mail.files[0].content;
+
+  const exportAudit = () =>
+    inA(async (tx) => (await tx.query<{ action: string; payload: Record<string, unknown> }>(`SELECT action, payload FROM audit.events WHERE action LIKE 'repair.export_%' ORDER BY seq`)).rows);
 
   async function seedRecords(caseId: string) {
     const lessor = (await createRepair(caseId, { description: '廚房水龍頭漏水', location: '廚房' })).record.id;
@@ -1088,11 +1110,17 @@ describe('R4：轉租的修繕紀錄匯出 PDF 寄給承租人（#1036）', () =
       expect(mail.attachments![0].filename).toMatch(/\.pdf$/);
       expect(Buffer.from(pdfOf(mail).slice(0, 5)).toString()).toBe('%PDF-');
     }
-    const audit = await inA(async (tx) => (await tx.query<{ action: string; payload: Record<string, unknown> }>(`SELECT action, payload FROM audit.events WHERE action = 'repair.export_send'`)).rows);
-    expect(audit).toHaveLength(1);
-    expect(audit[0].payload).toMatchObject({ caseId, recordCount: 4, sent: 2, failed: 0, byteSize: pdfOf(mailer.sent[0]).byteLength });
-    expect(String(audit[0].payload.sha256)).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(audit[0].payload)).not.toContain('@');
+    const audit = await exportAudit();
+    expect(audit.map((a) => a.action)).toEqual(['repair.export_prepare', 'repair.export_send']);
+    const [prepare, result] = audit.map((a) => a.payload);
+    expect(prepare).toMatchObject({ caseId, recordCount: 4, recipientCount: 2, byteSize: pdfOf(mailer.sent[0]).byteLength });
+    expect(result).toMatchObject({ caseId, recordCount: 4, sent: 2, failed: 0, attemptId: prepare.attemptId, sha256: prepare.sha256 });
+    expect(String(prepare.sha256)).toMatch(/^[0-9a-f]{64}$/);
+    // 轉租案件沒有代操作：稽核不帶 onBehalf。只限轉租由 not_applicable 的測試鎖住
+    expect(prepare.onBehalf).toBeUndefined();
+    expect(result.onBehalf).toBeUndefined();
+    expect(JSON.stringify(audit)).not.toContain('@');
+    expect(data.sha256).toBe(prepare.sha256);
   });
 
   it('PDF 內容是承租人看得到的版本：有報修內容與狀態，沒有內部備註；費用只在付款方是承租人時出現', async () => {
@@ -1106,8 +1134,97 @@ describe('R4：轉租的修繕紀錄匯出 PDF 寄給承租人（#1036）', () =
     }
     expect(text).not.toContain(squash('內部備註'));
     expect(text).not.toContain(squash('廠商預計下週到'));
-    expect(text).toContain('650'); // 付款方是承租人：費用照實
-    expect(text).not.toContain('1800'); // 付款方是出租人：承租人看不到
+    // 費用與付款方只出現在付款方是承租人的那一筆。不比對數字的寫法，只數欄位標籤
+    const body = text.replace(squash(REPAIR_RECORD_FOOTER_NOTE), ''); // 頁尾說明文字含「費用」二字
+    expect(body.split('費用').length - 1).toBe(1);
+    expect(body.split('付款方').length - 1).toBe(1);
+    expect(body).toContain('付款方承租人');
+    expect(body).not.toContain('付款方出租人');
+  });
+
+  it('墊付人是承租人時，費用與墊付人照實顯示（民法第 430 條），付款方不是承租人也一樣', async () => {
+    const { caseId } = await seedCase(sublease);
+    const id = (await createRepair(caseId, { description: '承租人先墊付換水龍頭' })).record.id;
+    await transition(caseId, id, { type: 'complete', cost: 777, payer: 'lessor', advancedBy: 'lessee', settlementMethod: 'reimbursement' });
+    await postExport(jsonReq('POST'), ids(caseId));
+    const text = squash((await readPdfItems(pdfOf(mailer.sent[0]))).flat().map((i) => i.str).join(''));
+    expect(text).toContain('費用777元');
+    expect(text).toContain('付款方出租人');
+    expect(text).toContain('墊付人承租人');
+  });
+
+  it('已離開案件的承租人收不到信，仍在案件的承租人收得到', async () => {
+    const { caseId, lessees } = await seedCase({ ...sublease, lessees: ['stay@example.com', 'gone@example.com'] });
+    await createRepair(caseId);
+    await inA((tx) => tx.query(`UPDATE org.case_members SET valid_period = tstzrange(lower(valid_period), now() - interval '1 second') WHERE party_id = $1`, [lessees['gone@example.com']]));
+    const res = await postExport(jsonReq('POST'), ids(caseId));
+    expect(res.status).toBe(201);
+    expect(mailer.sent.map((m) => m.to)).toEqual(['stay@example.com']);
+  });
+
+  it('唯讀角色（viewer）能下載，不能寄送', async () => {
+    const { caseId } = await seedCase(sublease);
+    await createRepair(caseId);
+    asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+    const res = await getExport(getReq(), ids(caseId));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/pdf');
+    expect(await snap(await postExport(jsonReq('POST'), ids(caseId)))).toEqual(NOT_FOUND);
+    expect(mailer.sent).toEqual([]);
+  });
+
+  it('同一案件、同一份 PDF 5 分鐘內再寄回 409 duplicate_export，不寄信；紀錄有變動（PDF 不同）就能再寄', async () => {
+    const { caseId } = await seedCase({ ...sublease, lessees: ['a@example.com'] });
+    await createRepair(caseId);
+    expect((await postExport(jsonReq('POST'), ids(caseId))).status).toBe(201);
+    const again = await postExport(jsonReq('POST'), ids(caseId));
+    expect({ status: again.status, code: (await json(again)).code }).toEqual({ status: 409, code: 'duplicate_export' });
+    expect(mailer.sent).toHaveLength(1);
+    await createRepair(caseId, { description: '新的報修' });
+    expect((await postExport(jsonReq('POST'), ids(caseId))).status).toBe(201);
+    expect(mailer.sent).toHaveLength(2);
+    // 別的案件不受影響
+    const other = await seedCase({ ...sublease, lessees: ['a@example.com'] });
+    await createRepair(other.caseId);
+    expect((await postExport(jsonReq('POST'), ids(other.caseId))).status).toBe(201);
+  });
+
+  it('PDF 超過附件上限：413 attachment_too_large，請業者改用下載；不寄信、不寫準備稽核', async () => {
+    const { caseId } = await seedCase(sublease);
+    await createRepair(caseId);
+    attachmentLimit.value = 1000;
+    try {
+      const res = await postExport(jsonReq('POST'), ids(caseId));
+      expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 413, code: 'attachment_too_large' });
+    } finally {
+      attachmentLimit.value = 10 * 1024 * 1024;
+    }
+    expect(mailer.sent).toEqual([]);
+    expect(await exportAudit()).toEqual([]);
+    expect((await getExport(getReq(), ids(caseId))).status).toBe(200);
+  });
+
+  it('結果稽核寫入失敗：信已寄出，仍回 201 並帶 auditWarning；準備稽核已留下', async () => {
+    const { caseId } = await seedCase({ ...sublease, lessees: ['a@example.com'] });
+    await createRepair(caseId);
+    resultAuditFails.value = true;
+    try {
+      const res = await postExport(jsonReq('POST'), ids(caseId));
+      expect(res.status).toBe(201);
+      expect((await json(res)).data).toMatchObject({ sent: 1, failed: 0, auditWarning: true });
+    } finally {
+      resultAuditFails.value = false;
+    }
+    expect(mailer.sent).toHaveLength(1);
+    expect((await exportAudit()).map((a) => a.action)).toEqual(['repair.export_prepare']);
+  });
+
+  it('PDF 同一天同樣內容位元組相同（防重複靠它）', async () => {
+    const { caseId } = await seedCase(sublease);
+    await createRepair(caseId);
+    const a = new Uint8Array(await (await getExport(getReq(), ids(caseId))).arrayBuffer());
+    const b = new Uint8Array(await (await getExport(getReq(), ids(caseId))).arrayBuffer());
+    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
   });
 
   it('GET 回 PDF 檔下載（不寄信、不寫稽核）；內容與寄出的一致規則相同', async () => {
@@ -1138,17 +1255,17 @@ describe('R4：轉租的修繕紀錄匯出 PDF 寄給承租人（#1036）', () =
     expect(await result(unreachable.caseId)).toEqual({ status: 409, code: 'no_recipient' });
     expect((await getExport(getReq(), ids(self.caseId))).status).toBe(409);
     expect(mailer.sent).toEqual([]);
-    expect(await auditActions()).not.toContain('repair.export_send');
+    expect(await exportAudit()).toEqual([]);
   });
 
-  it('寄信失敗：全部失敗回 502 且不寫稽核；部分失敗回 201，稽核記寄出與失敗的人數', async () => {
+  it('寄信失敗：全部失敗回 502，結果稽核 sent 為 0，可以立刻重試；部分失敗回 201，稽核記寄出與失敗的人數', async () => {
     const { caseId } = await seedCase({ ...sublease, lessees: ['a@example.com', 'b@example.com'] });
     await createRepair(caseId);
     const failing: MockMailer = { ...mailer, send: async () => { throw new Error('寄信失敗（測試）'); } };
     setMailer(failing);
     const all = await postExport(jsonReq('POST'), ids(caseId));
     expect({ status: all.status, code: (await json(all)).code }).toEqual({ status: 502, code: 'send_failed' });
-    expect(await auditActions()).not.toContain('repair.export_send');
+    expect((await exportAudit()).map((a) => [a.action, a.payload.sent ?? null])).toEqual([['repair.export_prepare', null], ['repair.export_send', 0]]);
 
     setMailer(mailer);
     mailer.reset();
@@ -1156,8 +1273,8 @@ describe('R4：轉租的修繕紀錄匯出 PDF 寄給承租人（#1036）', () =
     const partial = await postExport(jsonReq('POST'), ids(caseId));
     expect(partial.status).toBe(201);
     expect((await json(partial)).data).toMatchObject({ sent: 1, failed: 1 });
-    const audit = await inA(async (tx) => (await tx.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM audit.events WHERE action = 'repair.export_send'`)).rows);
-    expect(audit.map((a) => a.payload)).toEqual([expect.objectContaining({ sent: 1, failed: 1 })]);
+    const audit = await exportAudit();
+    expect(audit.at(-1)!.payload).toMatchObject({ sent: 1, failed: 1 });
   });
 
   it('權限：viewer、別的組織、承租人身分、不存在的案件都被拒，不寄信、不寫稽核', async () => {
@@ -1174,6 +1291,6 @@ describe('R4：轉租的修繕紀錄匯出 PDF 寄給承租人（#1036）', () =
     expect(await snap(await postExport(jsonReq('POST'), ids('not-a-ulid')))).toEqual(NOT_FOUND);
     expect(await snap(await postExport(jsonReq('POST'), ids(newUlid())))).toEqual(NOT_FOUND);
     expect(mailer.sent).toEqual([]);
-    expect(await auditActions()).not.toContain('repair.export_send');
+    expect(await exportAudit()).toEqual([]);
   });
 });

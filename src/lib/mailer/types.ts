@@ -31,13 +31,27 @@ export interface MailAttachment {
   content: Uint8Array;
 }
 
+/** 允許的附件內容類型。要加新類型時在這裡加，並補測試。 */
+export const MAIL_ATTACHMENT_CONTENT_TYPES: readonly string[] = ['application/pdf'];
 export const MAIL_ATTACHMENTS_MAX = 5;
 export const MAIL_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 
-/** 一封已寄出的信。 */
-export interface SentMail extends MailMessage {
+/** 附件的紀錄形狀：只留檔名、類型與大小，不留內容（寄件紀錄是記憶體內的 demo 與測試用，不得把附件內容留在裡面）。 */
+export interface MailAttachmentInfo {
+  filename: string;
+  contentType: string;
+  byteSize: number;
+}
+
+/** 一封已寄出的信。附件只留檔名、類型與大小。 */
+export interface SentMail extends Omit<MailMessage, 'attachments'> {
   id: string;
   sentAt: Date;
+  attachments?: MailAttachmentInfo[];
+}
+
+export function attachmentInfo(attachments: readonly MailAttachment[] | undefined): MailAttachmentInfo[] | undefined {
+  return attachments?.map((a) => ({ filename: a.filename, contentType: a.contentType, byteSize: a.content.byteLength }));
 }
 
 export interface Mailer {
@@ -66,7 +80,7 @@ export function assertValidMessage(message: MailMessage): void {
   if (attachments.length > MAIL_ATTACHMENTS_MAX) throw new Error(`附件不得超過 ${MAIL_ATTACHMENTS_MAX} 個`);
   for (const file of attachments) {
     if (file.filename.trim() === '' || /[\r\n/\\]/.test(file.filename)) throw new Error('附件檔名不得為空，不得含換行與路徑分隔字元');
-    if (file.contentType.trim() === '' || /[\r\n]/.test(file.contentType)) throw new Error('附件的內容類型不得為空，不得含換行');
+    if (!MAIL_ATTACHMENT_CONTENT_TYPES.includes(file.contentType)) throw new Error(`附件的內容類型必須是：${MAIL_ATTACHMENT_CONTENT_TYPES.join('、')}`);
     if (file.content.byteLength === 0) throw new Error('附件內容不得為空');
     if (file.content.byteLength > MAIL_ATTACHMENT_MAX_BYTES) throw new Error('附件不得超過 10 MB');
   }

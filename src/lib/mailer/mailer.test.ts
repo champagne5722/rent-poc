@@ -54,12 +54,13 @@ function contract(name: string, make: () => Mailer) {
       const mailer = make();
       const pdf = { filename: '修繕紀錄-20261220.pdf', contentType: 'application/pdf', content: new Uint8Array([0x25, 0x50, 0x44, 0x46]) };
       await mailer.send({ ...message, kind: 'repair.export', attachments: [pdf] });
-      expect((await mailer.listSent())[0].attachments).toEqual([pdf]);
+      expect((await mailer.listSent())[0].attachments).toEqual([{ filename: pdf.filename, contentType: pdf.contentType, byteSize: 4 }]);
       const bad: Array<[string, MailMessage['attachments']]> = [
         ['空檔', [{ ...pdf, content: new Uint8Array() }]],
         ['檔名含路徑', [{ ...pdf, filename: '../a.pdf' }]],
         ['檔名含換行', [{ ...pdf, filename: 'a\n.pdf' }]],
         ['沒有內容類型', [{ ...pdf, contentType: '' }]],
+        ['不在允許清單的類型', [{ ...pdf, contentType: 'application/x-msdownload' }]],
         ['超過 5 個', Array.from({ length: 6 }, () => pdf)],
         ['超過 10 MB', [{ ...pdf, content: new Uint8Array(10 * 1024 * 1024 + 1) }]],
       ];
@@ -83,6 +84,14 @@ contract('log', () => createLogMailer({ sink: () => undefined }));
 contract('mock', () => createMockMailer());
 
 describe('log adapter', () => {
+  it('寄件紀錄的附件只留檔名、類型與大小，不留內容', async () => {
+    const mailer = createLogMailer({ sink: () => undefined });
+    await mailer.send({ ...message, kind: 'repair.export', attachments: [{ filename: 'a.pdf', contentType: 'application/pdf', content: new Uint8Array([1, 2, 3]) }] });
+    const [mail] = mailer.recent();
+    expect(mail.attachments).toEqual([{ filename: 'a.pdf', contentType: 'application/pdf', byteSize: 3 }]);
+    expect(Object.keys(mail.attachments![0]).sort()).toEqual(['byteSize', 'contentType', 'filename']);
+  });
+
   it('把信寫進 sink，並在記憶體留最近的信，新的在前', async () => {
     const lines: string[] = [];
     const mailer = createLogMailer({ sink: (l) => lines.push(l), now: () => new Date('2026-11-09T10:00:00Z') });

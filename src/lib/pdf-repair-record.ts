@@ -12,7 +12,7 @@ export const REPAIR_RECORD_COLUMNS = ['報修日', '部位', '內容', '狀態',
 /** 五欄寬度合計＝版心寬（PAGE_W - MARGIN * 2）。 */
 export const REPAIR_RECORD_COLUMN_WIDTHS = [64, 62, 150, 52, 155.28] as const;
 const CELL_SIZE = 10;
-const FOOTER_NOTE = '本文件由平台依修繕紀錄產出，平台只記錄，不判斷期限是否相當，也不判斷費用該由誰負擔。';
+export const REPAIR_RECORD_FOOTER_NOTE = '本文件由平台依修繕紀錄產出，平台只記錄，不判斷期限是否相當，也不判斷費用該由誰負擔。';
 
 export interface RepairRecordPdfInput {
   caseTitle: string;
@@ -29,6 +29,7 @@ export function repairOutcomeText(record: RepairRecord): string {
     const parts = [`完成日 ${record.completedOn ?? '未填'}`];
     if (record.cost !== null) parts.push(`費用 ${record.cost} 元`);
     if (record.payer !== null) parts.push(`付款方 ${REPAIR_PAYER_LABELS[record.payer]}`);
+    if (record.advancedBy !== null) parts.push(`墊付人 ${REPAIR_PAYER_LABELS[record.advancedBy]}`);
     return parts.join('；');
   }
   if (record.state === 'cancelled') return record.cancelReason.trim() === '' ? '已取消' : `取消原因：${record.cancelReason}`;
@@ -47,6 +48,10 @@ export function repairRecordRow(record: RepairRecord): string[] {
 
 export async function renderRepairRecordPdf(input: RepairRecordPdfInput): Promise<Uint8Array> {
   const w = await createPdfWriter();
+  // 同一天、同樣內容的 PDF 位元組相同（SHA-256 相同）：防重複寄送靠它比對。pdf-lib 預設把建立與修改時間寫成現在
+  const stamp = new Date(`${input.exportedOn}T00:00:00+08:00`);
+  w.doc.setCreationDate(stamp);
+  w.doc.setModificationDate(stamp);
   w.center(REPAIR_RECORD_PDF_TITLE, 16, 8);
   w.text(`租賃標的：${input.caseTitle}`, BODY_SIZE, { gapAfter: 2, strict: true });
   w.text(`出租人：${input.operatorName}`, BODY_SIZE, { gapAfter: 2, strict: true });
@@ -55,7 +60,7 @@ export async function renderRepairRecordPdf(input: RepairRecordPdfInput): Promis
   w.tableRow(REPAIR_RECORD_COLUMNS, { head: true, widths: table.widths, size: table.size });
   for (const record of input.records) w.pagedTableRow(repairRecordRow(record), table);
   w.y -= 10;
-  w.text(FOOTER_NOTE, 9, { strict: true });
+  w.text(REPAIR_RECORD_FOOTER_NOTE, 9, { strict: true });
   w.footer(`${REPAIR_RECORD_PDF_TITLE}　${input.caseTitle}`.slice(0, Math.floor((PAGE_W - MARGIN * 2) / 9)));
   return w.doc.save();
 }

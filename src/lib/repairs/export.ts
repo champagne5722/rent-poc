@@ -5,13 +5,14 @@ import { getMailer } from '../mailer';
 import { isReservedEmail } from '../auth/reserved-email';
 import type { OrgTx } from '../pg/with-tx';
 import { renderRepairRecordPdf } from '../pdf-repair-record';
-import { listRepairs } from './repository';
+import { newUlid } from '../pg/ulid';
+import { activeLesseeContacts, listRepairs } from './repository';
 import type { RepairRecord } from './types';
 
 // 轉租的修繕紀錄匯出 PDF，寄給承租人（#1036，ADR-0100 決議 5「轉租的修繕紀錄」一列）。
 // 只有轉租案件適用。內容是承租人看得到的版本：沒有內部備註，費用與付款方只在付款方或墊付人是承租人時出現。
 // 寄信不經 outbox：通知 email 的列沒有附件欄位，而且信的內容就是這份 PDF。寄信在交易外（ADR-0012 決議 10），
-// 寄完再開一個交易寫稽核。至少一位寄出才寫稽核；稽核 payload 只放案件 ID、筆數、人數、SHA-256 與位元組數，不放收件地址。
+// 寄完再開一個交易寫結果。順序：準備（交易內，含防重複）、寄信、結果。稽核 payload 只放案件 ID、筆數、人數、SHA-256 與位元組數，不放收件地址。
 
 export const REPAIR_EXPORT_MAIL_KIND = 'repair.export';
 
@@ -51,14 +52,8 @@ export async function loadRepairExport(
   const records = views.map((v) => v.record).filter((r) => r.kind === 'repair').reverse();
   if (records.length === 0) return { ok: false, reason: 'no_records' };
 
-  const { rows: lessees } = await tx.query<{ display_name: string; email: string }>(
-    `SELECT DISTINCT ON (p.id) p.display_name, p.email
-       FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-      WHERE m.case_id = $1 AND m.org_id = ${ORG} AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()
-      ORDER BY p.id`,
-    [caseId],
-  );
-  const recipients = lessees.filter((l) => l.email.trim() !== '' && !isReservedEmail(l.email)).map((l) => ({ name: l.display_name, email: l.email }));
+  const lessees = await activeLesseeContacts(tx, caseId);
+  const recipients = lessees.filter((l) => l.email.trim() !== '' && !isReservedEmail(l.email)).map((l) => ({ name: l.displayName, email: l.email }));
   if (options.needRecipients && recipients.length === 0) return { ok: false, reason: 'no_recipient' };
 
   const operatorName = ((await getOrgName(tx, orgId)) ?? '包租業者').slice(0, 100);
@@ -111,10 +106,50 @@ export async function sendRepairExport(data: RepairExportData, file: RenderedExp
   return outcome;
 }
 
-export async function auditRepairExportSent(tx: OrgTx, data: RepairExportData, file: RenderedExport, outcome: SendOutcome): Promise<void> {
+/** 同一案件、同一份 PDF 在這段時間內寄過，就不再寄。 */
+export const DUPLICATE_WINDOW_MINUTES = 5;
+
+export interface ExportAuditContext {
+  attemptId: string;
+  /** 代操作時為真。轉租案件沒有代操作（委託範圍只適用代管），所以現在恆為 false，仍照 grant 寫入。 */
+  onBehalf: boolean;
+}
+
+export const newExportAttempt = (onBehalf: boolean): ExportAuditContext => ({ attemptId: newUlid(), onBehalf });
+
+const onBehalfPart = (ctx: ExportAuditContext) => (ctx.onBehalf ? { onBehalf: true } : {});
+
+/**
+ * 寄信前的準備：在交易內檢查有沒有重複，再寫一筆 repair.export_prepare（含 SHA-256 與收件人數）。
+ * 重複的定義：同一案件、同一份 PDF（SHA-256 相同）在 DUPLICATE_WINDOW_MINUTES 內已經準備過，而且那一次不是全部寄失敗。
+ * 用案件的 advisory lock 讓「檢查加寫入」不被同時的請求穿過。
+ */
+export async function prepareRepairExport(tx: OrgTx, data: RepairExportData, file: RenderedExport, ctx: ExportAuditContext): Promise<{ ok: true } | { ok: false; reason: 'duplicate' }> {
+  await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`repair-export:${data.caseId}`]);
+  const { rows } = await tx.query(
+    `SELECT 1 FROM audit.events p
+      WHERE p.action = 'repair.export_prepare' AND p.payload->>'caseId' = $1 AND p.payload->>'sha256' = $2
+        AND p.occurred_at > now() - make_interval(mins => $3)
+        AND NOT EXISTS (
+          SELECT 1 FROM audit.events r
+           WHERE r.action = 'repair.export_send' AND r.payload->>'attemptId' = p.payload->>'attemptId' AND (r.payload->>'sent')::int = 0)
+      LIMIT 1`,
+    [data.caseId, file.sha256, DUPLICATE_WINDOW_MINUTES],
+  );
+  if (rows.length > 0) return { ok: false, reason: 'duplicate' };
+  await appendAudit(tx, {
+    action: 'repair.export_prepare',
+    object: { type: 'case', id: data.caseId },
+    payload: { attemptId: ctx.attemptId, caseId: data.caseId, recordCount: data.records.length, recipientCount: data.recipients.length, sha256: file.sha256, byteSize: file.bytes.byteLength, ...onBehalfPart(ctx) },
+  });
+  return { ok: true };
+}
+
+/** 寄完之後寫結果。sent 為 0 代表全部失敗，讓防重複放行重試。 */
+export async function auditRepairExportResult(tx: OrgTx, data: RepairExportData, file: RenderedExport, outcome: SendOutcome, ctx: ExportAuditContext): Promise<void> {
   await appendAudit(tx, {
     action: 'repair.export_send',
     object: { type: 'case', id: data.caseId },
-    payload: { caseId: data.caseId, recordCount: data.records.length, sent: outcome.sent, failed: outcome.failed, sha256: file.sha256, byteSize: file.bytes.byteLength },
+    payload: { attemptId: ctx.attemptId, caseId: data.caseId, recordCount: data.records.length, sent: outcome.sent, failed: outcome.failed, sha256: file.sha256, byteSize: file.bytes.byteLength, ...onBehalfPart(ctx) },
   });
 }
