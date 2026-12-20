@@ -300,11 +300,11 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
               <li key={`${i}-${m.text}`} className="break-words">
                 {m.href ? (
                   m.href.startsWith('#') ? (
-                    <a href={m.href} className="underline underline-offset-2">
+                    <a href={m.href} className="inline-flex min-h-6 items-center underline underline-offset-2">
                       {m.text}
                     </a>
                   ) : (
-                    <Link href={m.href} className="underline underline-offset-2">
+                    <Link href={m.href} className="inline-flex min-h-6 items-center underline underline-offset-2">
                       {m.text}
                     </Link>
                   )
