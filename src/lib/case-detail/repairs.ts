@@ -28,3 +28,16 @@ export function repairsPaneVisible(caseKind: string, state: CaseState | string):
   if (caseKind === 'management' || caseKind === 'letting_mandate') return false;
   return PANE_STATES.includes(state);
 }
+
+/** 這筆紀錄上，處理過程、照片、內部備註各自能不能由目前的使用者新增或修改。完成與取消後處理過程與照片鎖定，備註仍能新增（#1107）。 */
+export function repairEditAccess(view: Pick<RepairView, 'record' | 'internalNotes'>, meta: Pick<RepairListMeta, 'canManage'>): { process: boolean; photos: boolean; notes: boolean } {
+  const { record } = view;
+  if (!meta.canManage || record.kind !== 'repair') return { process: false, photos: false, notes: false };
+  const open = record.state === 'reported' || record.state === 'in_progress';
+  return { process: open, photos: open, notes: view.internalNotes !== null };
+}
+
+/** 委託範圍不含修繕時（canManage 為假），業者只記錄「已轉知屋主」（#1080）。 */
+export function canRecordForward(meta: Pick<RepairListMeta, 'canManage' | 'canForward'>): boolean {
+  return !meta.canManage && meta.canForward;
+}

@@ -51,3 +51,39 @@ describe('repairsPaneVisible', () => {
     expect(repairsPaneVisible('lease', 'signing')).toBe(false);
   });
 });
+
+// #1107：處理過程、照片、內部備註、轉知屋主的可用條件。同樣只看 meta 與紀錄狀態。
+import { canRecordForward, repairEditAccess } from './repairs';
+
+const viewWith = (state: string, kind = 'repair', internalNotes: unknown[] | null = []): Pick<RepairView, 'record' | 'internalNotes'> =>
+  ({ record: { kind, state } as RepairView['record'], internalNotes: internalNotes as RepairView['internalNotes'] });
+
+describe('repairEditAccess：處理過程與照片在完成前才能改，備註隨時能加', () => {
+  it('已報修與處理中：能編輯處理過程、傳照片、加備註', () => {
+    for (const s of ['reported', 'in_progress']) expect(repairEditAccess(viewWith(s), meta())).toEqual({ process: true, photos: true, notes: true });
+  });
+  it('已完成與已取消：處理過程與照片鎖定，備註仍能加', () => {
+    for (const s of ['completed', 'cancelled']) expect(repairEditAccess(viewWith(s), meta())).toEqual({ process: false, photos: false, notes: true });
+  });
+  it('唯讀：全部不能', () => {
+    expect(repairEditAccess(viewWith('reported'), meta({ canManage: false }))).toEqual({ process: false, photos: false, notes: false });
+  });
+  it('讀不到內部備註（internalNotes 為 null）：不能加備註', () => {
+    expect(repairEditAccess(viewWith('reported', 'repair', null), meta()).notes).toBe(false);
+  });
+  it('已轉知屋主的紀錄：全部不能', () => {
+    expect(repairEditAccess(viewWith('reported', 'forwarded_to_owner'), meta())).toEqual({ process: false, photos: false, notes: false });
+  });
+});
+
+describe('canRecordForward：委託範圍不含修繕時，業者只記錄已轉知屋主（#1080）', () => {
+  it('不能管理、伺服器允許轉知：能記錄', () => {
+    expect(canRecordForward(meta({ canManage: false, canForward: true }))).toBe(true);
+  });
+  it('能管理時由業者自己處理，不顯示轉知', () => {
+    expect(canRecordForward(meta({ canManage: true, canForward: true }))).toBe(false);
+  });
+  it('伺服器不允許轉知：不能', () => {
+    expect(canRecordForward(meta({ canManage: false, canForward: false }))).toBe(false);
+  });
+});

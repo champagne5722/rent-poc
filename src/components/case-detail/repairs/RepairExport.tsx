@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
-import { repairExportDownloadUrl, sendRepairExport } from '@/components/repairs/repair-api';
+import { downloadRepairExport, sendRepairExport } from '@/components/repairs/repair-api';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 
 // 轉租的修繕紀錄匯出（#1041，R4，後端 #1036）：下載 PDF（只要讀得到），或寄給案件目前有效的承租人（要能管理）。
@@ -18,6 +18,7 @@ export interface RepairExportProps {
 export default function RepairExport({ caseId, mode }: RepairExportProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
   const onSend = async () => {
@@ -35,12 +36,33 @@ export default function RepairExport({ caseId, mode }: RepairExportProps) {
     setNotice({ tone: failed > 0 || auditWarning ? 'error' : 'ok', text: auditWarning ? `${base}。${REPAIR_TEXT.exportAuditWarning}` : base });
   };
 
+  // 用 fetch 取檔：伺服器回 JSON 錯誤時，在畫面顯示原因，不讓頁面跳走（#1107）
+  const onDownload = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    setNotice(null);
+    const result = await downloadRepairExport(caseId);
+    setDownloading(false);
+    if (!result.ok) {
+      setNotice({ tone: 'error', text: result.message });
+      return;
+    }
+    const url = URL.createObjectURL(result.data.blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = result.data.fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         {mode.download && (
-          <Button asChild size="sm" variant="outline">
-            <a href={repairExportDownloadUrl(caseId)}>{REPAIR_TEXT.exportDownload}</a>
+          <Button type="button" size="sm" variant="outline" disabled={downloading} aria-busy={downloading} onClick={() => void onDownload()}>
+            {downloading ? REPAIR_TEXT.exportDownloading : REPAIR_TEXT.exportDownload}
           </Button>
         )}
         {mode.send && (
