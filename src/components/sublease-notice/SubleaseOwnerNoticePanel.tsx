@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { App as AntApp, Alert, Card, Descriptions, Flex, Typography } from 'antd';
 import { formatTaipei } from '@/lib/case-display';
 import { NOTICE_METHOD_LABELS, OWNER_NOTICE_RECORD_TEXT, OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
+import { SUBLEASE_OWNER_NOTICE_ANCHOR } from '@/lib/sublease-owner-notice/anchor';
 import type { ExternalNoticeRecord } from '@/lib/sublease-owner-notice/external-record-types';
 import type { SubleaseOwnerNoticeRecord, SubleaseOwnerNoticeStatus } from '@/lib/sublease-owner-notice/reads';
 import ConfirmButton from '../inspection/ConfirmButton';
@@ -18,6 +19,7 @@ import styles from './sublease-notice.module.css';
 // 通知屋主的節點有兩種完成方式（MIL-259）：系統寄 email，與業者在系統外書面通知屋主再回這裡記錄（NoticeRecordAction）。
 // 已記錄時顯示「已記錄書面通知」與日期，備註與憑證只有這個主辦組織的畫面看得到。文字不寫「已送達」。
 // 補寄只給有寫入權限的人，附確認視窗。送出中按鈕 loading 防連點。失敗時顯示固定文字，不顯示伺服器的原始訊息。
+// 區塊外框的 id 是待辦連結的錨點（#1086，SUBLEASE_OWNER_NOTICE_ANCHOR），載入中、失敗與就緒三種畫面都帶。
 // 信件原文含次承租人的姓名與通訊地址，預設收合，不寫進網址與 console。
 
 export interface SubleaseOwnerNoticePanelProps {
@@ -132,10 +134,10 @@ export function SubleaseOwnerNoticePanelBody({
   today?: string;
 }) {
   if (load.status === 'hidden') return null;
-  if (load.status === 'loading') return <Card size="small" title={OWNER_NOTICE_TEXT.title} loading />;
+  if (load.status === 'loading') return <Card id={SUBLEASE_OWNER_NOTICE_ANCHOR} size="small" title={OWNER_NOTICE_TEXT.title} loading />;
   if (load.status === 'error') {
     return (
-      <Card size="small" title={OWNER_NOTICE_TEXT.title}>
+      <Card id={SUBLEASE_OWNER_NOTICE_ANCHOR} size="small" title={OWNER_NOTICE_TEXT.title}>
         <Alert type="error" showIcon title={OWNER_NOTICE_TEXT.loadFailed} />
       </Card>
     );
@@ -145,7 +147,7 @@ export function SubleaseOwnerNoticePanelBody({
   if (view.kind === 'hidden') return null;
 
   return (
-    <Card size="small" title={OWNER_NOTICE_TEXT.title}>
+    <Card id={SUBLEASE_OWNER_NOTICE_ANCHOR} size="small" title={OWNER_NOTICE_TEXT.title}>
       <Flex vertical gap="middle" className={styles.body}>
         <NoticeStatus view={view} data={data} />
         {!data.ownerCanReceiveEmail && view.kind !== 'no_owner' && view.kind !== 'recorded' && <Alert type="warning" showIcon title={OWNER_NOTICE_TEXT.noOwner} />}

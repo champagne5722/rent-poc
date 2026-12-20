@@ -60,6 +60,23 @@ export interface Mailer {
   listSent(): Promise<readonly SentMail[]>;
 }
 
+/**
+ * 寄信失敗的分類代碼（#1086）。adapter 能分辨時丟 MailDeliveryError：
+ * recipient_rejected 是收件信箱不存在或被退信，重寄也不會成功；service 是寄信服務暫時失敗。
+ * 沒有代碼的錯誤一律當 service，不從錯誤原文猜。
+ */
+export type MailFailureCode = 'recipient_rejected' | 'service';
+
+export class MailDeliveryError extends Error {
+  constructor(
+    readonly code: MailFailureCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'MailDeliveryError';
+  }
+}
+
 export const MAIL_FROM_MAX_LENGTH = 100;
 
 export const MAIL_KIND_PATTERN = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;

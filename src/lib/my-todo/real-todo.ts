@@ -1,12 +1,14 @@
 import { BUSINESS_DEFINITIONS, type CaseKind } from '../case-model';
 import { reviewGateApplies, reviewSignableOn } from '../review-period';
 import { getRule, type RuleKey } from './deadline-rules';
+import { SUBLEASE_OWNER_NOTICE_ANCHOR } from '../sublease-owner-notice/anchor';
+import type { SubleaseNoticeTodoReason } from '../sublease-owner-notice/todo';
 import type { MyTodoBasis, MyTodoFact, MyTodoRow } from './row';
-import { sortMyTodo, type MyTodoInput } from './sort';
+import { remainingDays, sortMyTodo, type MyTodoInput } from './sort';
 
 // 資料庫的事實換成「我的待辦」的列（#910）。純函式，不連資料庫：事實由 load.ts 讀出。
 // 分組與排序由 sortMyTodo 決定；這裡只決定每一列寫什麼。
-// 目前接上的待辦：案件草稿、申請、新的詢問。送簽後、進行中與已結案的待辦（逾期的租金、修繕、到期提醒、簽署輪到誰）
+// 目前接上的待辦：案件草稿、轉租通知出租人（#1086）、申請、新的詢問。其他送簽後、進行中與已結案的待辦（逾期的租金、修繕、到期提醒、簽署輪到誰）
 // 要等示範資料第二批寫進資料庫，之後在這裡加事實的種類。
 
 /** 這個案件種類的對方當事人是哪個席位。 */
@@ -33,6 +35,16 @@ export type RealTodoFact =
       termEnd: string | null;
       /** 契約全文的交付日。還沒記錄是 null。 */
       deliveredOn: string | null;
+    }
+  /** 轉租簽完後通知出租人（屋主）還沒完成（#1086）。期限是簽完日加 30 日。failureReason 是固定句子，不含收件人與錯誤原文。 */
+  | {
+      type: 'sublease_notice';
+      id: string;
+      reason: SubleaseNoticeTodoReason;
+      place: string;
+      completedOn: string;
+      dueOn: string;
+      failureReason: string | null;
     }
   | { type: 'request_inbox'; id: string; kindLabel: string; place: string; submittedOn: string }
   | { type: 'request_pending'; id: string; kindLabel: string; practiceName: string; place: string; submittedOn: string }
@@ -121,6 +133,31 @@ function describe(fact: RealTodoFact, today: string): Described {
         dueDate: deadline.dueDate,
         dueText: deadline.dueText,
         basis: deadline.basis,
+      };
+    }
+    case 'sublease_notice': {
+      const days = remainingDays(today, fact.dueOn);
+      const facts: MyTodoFact[] = [
+        { label: '轉租合約簽完日', value: fact.completedOn },
+        { label: '通知期限', value: fact.dueOn },
+      ];
+      if (fact.reason === 'delivery_failed' && fact.failureReason) facts.push({ label: '寄送失敗原因', value: fact.failureReason });
+      return {
+        kind: 'case',
+        caseId: fact.id,
+        caseAnchor: SUBLEASE_OWNER_NOTICE_ANCHOR,
+        action: fact.reason === 'delivery_failed' ? '重寄或改以書面通知出租人' : fact.reason === 'overdue' ? '通知出租人（已過期限）' : '通知出租人',
+        subject: '轉租案件',
+        place: fact.place,
+        waitingFor: null,
+        waiting: false,
+        facts,
+        ruleKey: 'sublease-notify-lessor',
+        dueForSort: fact.dueOn,
+        dueLabel: '期限',
+        dueDate: fact.dueOn,
+        dueText: days < 0 ? `已逾期 ${-days} 天` : days === 0 ? '今天到期' : `剩 ${days} 天`,
+        basis: basisOf('sublease-notify-lessor'),
       };
     }
     case 'request_inbox':
