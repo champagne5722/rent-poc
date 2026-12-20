@@ -12,6 +12,7 @@ import { annexKindOfBlocker, blockerAnchor, buildDraftSpec, REVIEW_ANCHOR, SIGNA
 import { draftPayload, initialDraftFields, setAt } from '@/lib/contract-draft/values';
 import { mandateScopesForItems, usesManagementNotice } from '@/lib/management-notice';
 import { normalizeScopes, type MandateItem } from '@/lib/mandate-schedule';
+import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import type { PdfPageMap } from '@/lib/pdf-layout';
 import { evaluateRouting } from '@/lib/signature-routing';
@@ -19,7 +20,7 @@ import type { Contract, ManagementContractFields, SignatureField } from '@/lib/t
 import DraftFormView from './DraftFields';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
-import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields } from './draft-api';
+import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
 // - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在動作旁（role=status）。
@@ -96,6 +97,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [sigFields, setSigFields] = useState<SignatureField[]>(contract.signature_fields ?? []);
   const [sigSave, setSigSave] = useState<SaveState>({ kind: 'idle' });
   const [pageMap, setPageMap] = useState<PdfPageMap | null>(null);
+  const [method, setMethod] = useState<SigningMethodChoice>(contract.signing_method === 'paper' ? 'paper' : 'online');
+  const [methodError, setMethodError] = useState<string | null>(null);
   const [pdfVersion, setPdfVersion] = useState(0);
 
   const current = useMemo(
@@ -105,8 +108,9 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         fields: fields as never,
         review_delivered_on: reviewDate,
         signature_fields: sigFields,
+        signing_method: method,
       }) as Contract,
-    [contract, fields, reviewDate, sigFields],
+    [contract, fields, reviewDate, sigFields, method],
   );
   const items = useMemo(() => itemsWithScopes(contract, fields, mandateItems), [contract, fields, mandateItems]);
   const spec = useMemo(() => buildDraftSpec(current, items), [current, items]);
@@ -307,7 +311,19 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             ? '還沒儲存'
             : '變更會自動儲存';
   const routing = evaluateRouting((current.fields as { routing?: unknown }).routing, contract.contract_type);
-  const signing = { paper: contract.signing_method === 'paper', seats: routing.ok ? routing.seats : null, reason: routing.ok ? '' : routing.reason };
+  const signing = { paper: method === 'paper', seats: routing.ok ? routing.seats : null, reason: routing.ok ? '' : routing.reason };
+  const chooseMethod = async (next: SigningMethodChoice) => {
+    if (next === method) return;
+    const before = method;
+    setMethod(next);
+    setMethodError(null);
+    const result = await saveSigningMethod(contract.id, next);
+    if (!result.ok) {
+      // 沒存成功就退回原本的選擇，畫面和資料庫一致
+      setMethod(before);
+      setMethodError(result.message);
+    }
+  };
   const docHref = `/contracts/${encodeURIComponent(contract.id)}`;
 
   return (
@@ -385,8 +401,46 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         <h2 id="sec-signature" className="min-h-9 border-b text-sm font-medium leading-9">
           簽署區與預覽
         </h2>
+        {!readOnly && (
+          <fieldset className="flex flex-col gap-1">
+            <legend className="text-sm text-muted-foreground">{SIGNING_METHOD_TEXT.title}</legend>
+            <div role="radiogroup" aria-label={SIGNING_METHOD_TEXT.title} className="flex flex-col gap-1">
+              {(
+                [
+                  ['online', SIGNING_METHOD_TEXT.online, SIGNING_METHOD_TEXT.onlineHint],
+                  ['paper', SIGNING_METHOD_TEXT.paper, SIGNING_METHOD_TEXT.paperHint],
+                ] as const
+              ).map(([value, label, hint]) => (
+                <div key={value}>
+                  <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+                    <input type="radio" name="signing-method" value={value} checked={method === value} aria-describedby={`signing-method-${value}-hint`} onChange={() => void chooseMethod(value)} className="size-4" />
+                    <span className="font-medium">{label}</span>
+                  </label>
+                  <p id={`signing-method-${value}-hint`} className="pl-6 text-sm text-muted-foreground">
+                    {hint}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {methodError && (
+              <p role="alert" className="text-sm text-destructive">
+                {methodError}
+              </p>
+            )}
+          </fieldset>
+        )}
         {signing.paper ? (
-          <p className="text-sm text-muted-foreground">這份合約設為紙本簽署，不需要簽名框。下方預覽就是列印的版面，印出後在「立契約書人」欄簽名。</p>
+          <div className="flex flex-col gap-1.5 rounded-md border p-3 text-sm">
+            <h3 className="font-medium">{SIGNING_METHOD_TEXT.paperGuideTitle}</h3>
+            <p className="text-muted-foreground">{SIGNING_METHOD_TEXT.paperNoFields}下方預覽就是列印的版面。</p>
+            <p>{SIGNING_METHOD_TEXT.paperStepsTitle}</p>
+            <ol className="list-decimal space-y-0.5 pl-5">
+              {SIGNING_METHOD_TEXT.paperSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <p className="text-muted-foreground">{SIGNING_METHOD_TEXT.paperNoMail}</p>
+          </div>
         ) : !readOnly && signing.seats ? (
           <SeatSummary seats={signing.seats} fields={sigFields} pages={pageMap} />
         ) : null}

@@ -50,6 +50,18 @@ export async function saveSignatureFields(id: string, signatureFields: Signature
   return { ok: true };
 }
 
+/** 簽署方式（#951）：只送 signing_method，不動欄位與簽名框，所以不會清掉交付日。 */
+export async function saveSigningMethod(id: string, method: 'online' | 'paper', fetcher: typeof fetch = fetch): Promise<Result> {
+  const sent = await send(`/api/contracts/${enc(id)}`, 'PUT', { signing_method: method }, fetcher);
+  if (!sent) return { ok: false, message: '網路連線失敗，簽署方式還沒有存下來' };
+  if (!sent.response.ok)
+    return {
+      ok: false,
+      message: typeof sent.json.error === 'string' ? sent.json.error : '簽署方式儲存失敗，請再試一次',
+    };
+  return { ok: true };
+}
+
 /** 委託管理：委託範圍由選配項目推導，欄位存完後把每個租賃單位的範圍同步到委託標的清單。 */
 export async function saveMandateScopes(id: string, items: { propertyId: string; scopes: MandateScope[] }[], fetcher: typeof fetch = fetch): Promise<Result> {
   const sent = await send(`/api/contracts/${enc(id)}/mandate-items`, 'PUT', { items }, fetcher);

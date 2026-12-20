@@ -6,6 +6,7 @@ import { contractEventEntries } from '../contract-detail';
 import { documentNameOfBound } from '../contract-clauses';
 import { contractEquipmentAnnex, formatEquipmentItem } from '../equipment';
 import { MANDATE_SCOPE_LABELS, type MandateItem } from '../mandate-schedule';
+import type { PdfPageMap } from '../pdf-layout';
 import { shortUlid } from '../pg/ulid';
 import { taipeiDateOf } from '../review-period';
 import { buildSigningSteps, type SigningProgressInput } from '../signing-steps';
@@ -75,6 +76,8 @@ export interface ContractDocInput {
   filesMissing?: boolean;
   /** 現在。草稿的審閱期判定用（#945）；呼叫端傳入，這裡不讀時鐘。沒給時不做送簽前判斷（沒有寫入權限的檢視不需要），不會出現送簽。 */
   now?: Date;
+  /** 現況確認附件頁的頁碼（#951）。只有必附附件的草稿由載入函式算，用來檢查附件頁的簽名框；沒給時不檢查，送簽 API 在送出時擋。 */
+  statusAnnexPages?: Pick<PdfPageMap, 'statusAnnexPage'> | null;
 }
 
 const money = (n: number) => `NT$ ${n.toLocaleString('en-US')}`;
@@ -190,7 +193,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
   // 目前簽署人只認簽署任務。沒有簽署任務的舊合約，簽署序列由合約狀態推出來，但沒有人能重寄或取得連結
   const currentSigner = currentSignerOf(input);
   // 送簽前判斷只給有寫入權限的草稿：簽署人姓名與缺項不給唯讀的人，送簽按鈕也只在判斷通過時出現
-  const sendPlan = input.canWrite && input.now ? draftSendPlan({ contract, mandateItems: input.mandateItems, now: input.now }) : null;
+  const sendPlan = input.canWrite && input.now ? draftSendPlan({ contract, mandateItems: input.mandateItems, now: input.now, pages: input.statusAnnexPages }) : null;
   const actions = visibleDocActionKeys(contract.status, {
     canWrite: input.canWrite,
     canSign: input.canSign,

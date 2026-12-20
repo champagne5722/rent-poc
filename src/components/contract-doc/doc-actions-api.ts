@@ -1,3 +1,5 @@
+import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
+
 // 文件頁的撤回與複製為新草稿的請求（#943）。打既有的 POST /api/contracts/[id]/void 與 /copy；
 // 權限、狀態與原因的檢查都在 API，這裡只送出並把結果換成給使用者看的一句話。
 
@@ -35,16 +37,16 @@ export async function copyContract(id: string, fetcher: typeof fetch = fetch): P
 export type SendResult = { ok: true; message: string } | { ok: false; message: string };
 
 /**
- * 送簽（#945）。打既有的 POST /api/contracts/[id]/send，明寫線上簽署（紙本送出不在這個入口）。
+ * 送簽（#945、#951）。打既有的 POST /api/contracts/[id]/send，body 明寫簽署方式：線上或紙本（草稿續編頁選的，#951）。
  * 檢查全在 API：欄位、審閱期、出租權源、執業人員指派等。被擋下時把 API 的原因交給畫面；
  * 送簽前檢查不通過時 API 回 reasons，逐條列出，使用者才知道要補什麼。
  */
-export async function sendContract(id: string, fetcher: typeof fetch = fetch): Promise<SendResult> {
+export async function sendContract(id: string, method: 'online' | 'paper' = 'online', fetcher: typeof fetch = fetch): Promise<SendResult> {
   try {
     const response = await fetcher(`/api/contracts/${encodeURIComponent(id)}/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ method: 'online' }),
+      body: JSON.stringify({ method }),
     });
     const body = (await response.json().catch(() => ({}))) as { error?: string; reasons?: { message?: string }[] };
     if (!response.ok) {
@@ -52,7 +54,7 @@ export async function sendContract(id: string, fetcher: typeof fetch = fetch): P
       if (reasons.length > 0) return { ok: false, message: `${body.error ?? '送簽前檢查未通過'}：${reasons.join('；')}` };
       return { ok: false, message: body.error ?? '送簽失敗，請再試一次' };
     }
-    return { ok: true, message: '已送簽，合約進入簽署流程，內容不能再修改' };
+    return { ok: true, message: method === 'paper' ? SIGNING_METHOD_TEXT.paperSent : '已送簽，合約進入簽署流程，內容不能再修改' };
   } catch {
     return { ok: false, message: NETWORK_FAILED };
   }

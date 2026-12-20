@@ -9,6 +9,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { contractSubject, signing } from '../signing-module';
+import { draftStatusAnnexPages } from './annex-pages';
 import { contractDocOf, type ContractDocInput } from './derive';
 import { filesNeedRefetch } from './refetch';
 import { loadContractDocForMember } from './member-load';
@@ -85,6 +86,8 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         listing,
         documents,
         now: new Date(),
+        // 附件頁的簽名框缺漏要和其他缺項一起列（#951）；只有能送簽的人看得到缺項，所以沒有寫入權限不算
+        statusAnnexPages: canWrite ? await draftStatusAnnexPages(contract, mandateItems) : null,
       };
     });
   } catch (error) {

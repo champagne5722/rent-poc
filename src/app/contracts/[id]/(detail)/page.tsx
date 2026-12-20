@@ -15,7 +15,7 @@ import { isUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenDetail from './ForbiddenDetail';
 
-const NOTICES: Record<string, string | undefined> = { copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', sent: '已送簽，合約進入簽署流程，內容不能再修改', '': undefined };
+const NOTICES: Record<string, string | undefined> = { copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', sent: '已送簽，合約進入簽署流程，內容不能再修改', sent_paper: '已用紙本方式送出。請列印合約，雙方簽章後上傳掃描檔。', '': undefined };
 
 export const metadata: Metadata = { title: '合約詳情｜租房雲端管理平台' };
 
@@ -41,7 +41,7 @@ export default async function ContractDetailPage({
   // 正式的建立流程一律先建案件、再建合約（createContract 的呼叫端都帶 case_id），資料庫重設後（ADR-0111）不會再出現，所以不另做去處。
   if (doc.kind !== 'ok') notFound();
   // notice 只認固定的一個值（複製為新草稿後導過來），其他值忽略，不把網址上的文字直接顯示出來
-  return <ContractDocNext doc={doc.doc} notice={NOTICES[notice === 'copied' || notice === 'voided' || notice === 'sent' ? notice : ''] } />;
+  return <ContractDocNext doc={doc.doc} notice={NOTICES[notice === 'copied' || notice === 'voided' || notice === 'sent' || notice === 'sent_paper' ? notice : ''] } />;
 }
 
 /** 資料庫的文件頁。layout 只在整頁載入時檢查登入，client 端換頁時 session 可能已失效。 */

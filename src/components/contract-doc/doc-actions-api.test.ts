@@ -79,22 +79,28 @@ describe('downloadSignedFile（#942）', () => {
 describe('sendContract（#945）', () => {
   it('打送簽 API，body 明寫線上簽署；成功時寫下一步', async () => {
     const fetcher = vi.fn(async () => json(200, { data: { id: 'C1', mock: false, notices: [] } }));
-    expect(await sendContract('C1', fetcher)).toEqual({ ok: true, message: '已送簽，合約進入簽署流程，內容不能再修改' });
+    expect(await sendContract('C1', 'online', fetcher)).toEqual({ ok: true, message: '已送簽，合約進入簽署流程，內容不能再修改' });
     expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'online' }) });
   });
   it('API 擋下：原文交給畫面；欄位沒填齊與審閱期這類 409、400 都一樣', async () => {
-    expect(await sendContract('C1', async () => json(400, { error: '請先完成欄位：月租金' }))).toEqual({ ok: false, message: '請先完成欄位：月租金' });
-    expect(await sendContract('C1', async () => json(409, { error: '契約全文交付後要滿三個曆日才能線上送簽，最早可簽日是 2026-12-23（台北時間 0 點）', code: 'review_period_open' }))).toEqual({
+    expect(await sendContract('C1', 'online', async () => json(400, { error: '請先完成欄位：月租金' }))).toEqual({ ok: false, message: '請先完成欄位：月租金' });
+    expect(await sendContract('C1', 'online', async () => json(409, { error: '契約全文交付後要滿三個曆日才能線上送簽，最早可簽日是 2026-12-23（台北時間 0 點）', code: 'review_period_open' }))).toEqual({
       ok: false,
       message: '契約全文交付後要滿三個曆日才能線上送簽，最早可簽日是 2026-12-23（台北時間 0 點）',
     });
   });
   it('送簽前檢查不通過（回 reasons）：列出每一條原因，不只寫通用說明', async () => {
-    const out = await sendContract('C1', async () => json(400, { error: '送簽前檢查未通過', reasons: [{ code: 'a', message: '執業人員尚未指派' }, { code: 'b', message: '出租權源已失效' }] }));
+    const out = await sendContract('C1', 'online', async () => json(400, { error: '送簽前檢查未通過', reasons: [{ code: 'a', message: '執業人員尚未指派' }, { code: 'b', message: '出租權源已失效' }] }));
     expect(out).toEqual({ ok: false, message: '送簽前檢查未通過：執業人員尚未指派；出租權源已失效' });
   });
+  it('紙本簽署：body 明寫 paper，成功時寫列印與上傳掃描檔的下一步', async () => {
+    const fetcher = vi.fn(async () => json(200, { data: { id: 'C1', mock: false, method: 'paper', notices: [] } }));
+    const out = await sendContract('C1', 'paper', fetcher);
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'paper' }) });
+    expect(out).toEqual({ ok: true, message: '已用紙本方式送出。請列印合約，雙方簽章後上傳掃描檔。' });
+  });
   it('沒有原文與網路中斷', async () => {
-    expect(await sendContract('C1', async () => new Response('x', { status: 500 }))).toEqual({ ok: false, message: '送簽失敗，請再試一次' });
-    expect(await sendContract('C1', async () => { throw new TypeError('x'); })).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });
+    expect(await sendContract('C1', 'online', async () => new Response('x', { status: 500 }))).toEqual({ ok: false, message: '送簽失敗，請再試一次' });
+    expect(await sendContract('C1', 'online', async () => { throw new TypeError('x'); })).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });
   });
 });
