@@ -443,6 +443,12 @@ describe('補抓已簽文件（#942）', () => {
   it('紙本簽署的已完成合約沒有 Audit Trail File 下載', () => {
     expect(done({ contract: contract({ status: 'completed', signing_method: 'paper' }) }).actions).toEqual(['signed_pdf', 'preview_pdf']);
   });
+  it('紙本送出後的合約帶紙本旗標（#1085）：簽署中與已完成是真；線上簽署與草稿不是', () => {
+    expect(done({ contract: contract({ status: 'completed', signing_method: 'paper' }) }).paper).toBe(true);
+    expect(contractDocOf(input({ contract: contract({ status: 'awaiting_tenant', signing_method: 'paper' }) })).paper).toBe(true);
+    expect(done().paper).toBe(false);
+    expect(contractDocOf(input({ contract: contract({ status: 'draft', signing_method: 'paper' }) })).paper).toBe(false);
+  });
 });
 
 describe('contractDocOf：草稿的送簽前判斷（#945）', () => {

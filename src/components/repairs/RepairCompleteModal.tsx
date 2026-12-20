@@ -5,7 +5,7 @@ import { App as AntApp, Alert, Button, Flex, Modal } from 'antd';
 import { REPAIR_PAYER_LABELS, REPAIR_TEXT, SETTLEMENT_METHOD_LABELS } from '@/lib/labels/repair-labels';
 import type { RepairRecord } from '@/lib/repairs/types';
 import { ErrorList, RepairForm, SelectField, TextAreaField, TextField } from './RepairField';
-import { transitionRepair } from './repair-api';
+import { transitionRepair, transitionRepairByOwner } from './repair-api';
 import {
   COMPLETE_FIELD_ORDER,
   emptyCompleteForm,
@@ -21,7 +21,7 @@ import {
 } from './form-state';
 import styles from './repairs.module.css';
 
-// 完成與取消（MIL-133 畫面段）。兩者都是只能往前的狀態轉移，完成與取消之後整列不能再修改。
+// 開始處理（屋主處理時）、完成與取消（MIL-133 畫面段）。兩者都是只能往前的狀態轉移，完成與取消之後整列不能再修改。
 // 所以送出前先確認：同一個對話框換成確認步驟，寫明「完成後不能再修改」。確認前不呼叫 API。
 // 完成必填費用（0 以上的整數，得為 0）與付款方。畫面不推論誰該付費，付款方由處理者自己選。
 
@@ -44,12 +44,14 @@ export function RepairConfirmStep(props: { title: string; body: string; okText: 
 
 export interface RepairCompleteBodyProps {
   caseId: string;
+  /** 屋主處理（票 1083）：改走屋主端的修繕狀態 API。 */
+  asOwner?: boolean;
   record: Pick<RepairRecord, 'id' | 'reportedOn'>;
   onDone: () => Promise<void>;
   onClose: () => void;
 }
 
-export function RepairCompleteBody({ caseId, record, onDone, onClose }: RepairCompleteBodyProps) {
+export function RepairCompleteBody({ caseId, record, asOwner = false, onDone, onClose }: RepairCompleteBodyProps) {
   const { message } = AntApp.useApp();
   const scope = useId();
   const [form, setForm] = useState<CompleteForm>(emptyCompleteForm);
@@ -77,7 +79,7 @@ export function RepairCompleteBody({ caseId, record, onDone, onClose }: RepairCo
   const onConfirm = async () => {
     setBusy(true);
     try {
-      const result = await transitionRepair(caseId, record.id, toCompleteBody(form));
+      const result = await (asOwner ? transitionRepairByOwner : transitionRepair)(caseId, record.id, toCompleteBody(form));
       if (!result.ok) {
         // 回到表單，讓使用者看到錯誤並修正
         setConfirming(false);
@@ -143,12 +145,13 @@ export function RepairCompleteBody({ caseId, record, onDone, onClose }: RepairCo
 
 export interface RepairCancelBodyProps {
   caseId: string;
+  asOwner?: boolean;
   record: Pick<RepairRecord, 'id'>;
   onDone: () => Promise<void>;
   onClose: () => void;
 }
 
-export function RepairCancelBody({ caseId, record, onDone, onClose }: RepairCancelBodyProps) {
+export function RepairCancelBody({ caseId, record, asOwner = false, onDone, onClose }: RepairCancelBodyProps) {
   const { message } = AntApp.useApp();
   const scope = useId();
   const [reason, setReason] = useState('');
@@ -171,7 +174,7 @@ export function RepairCancelBody({ caseId, record, onDone, onClose }: RepairCanc
   const onConfirm = async () => {
     setBusy(true);
     try {
-      const result = await transitionRepair(caseId, record.id, toCancelBody(reason));
+      const result = await (asOwner ? transitionRepairByOwner : transitionRepair)(caseId, record.id, toCancelBody(reason));
       if (!result.ok) {
         setConfirming(false);
         setServerError(result.message);
@@ -216,20 +219,68 @@ export function RepairCancelBody({ caseId, record, onDone, onClose }: RepairCanc
   );
 }
 
-export interface RepairTransitionModalProps {
-  kind: 'complete' | 'cancel' | null;
+export interface RepairStartBodyProps {
   caseId: string;
+  record: Pick<RepairRecord, 'id'>;
+  asOwner?: boolean;
+  onDone: () => Promise<void>;
+  onClose: () => void;
+}
+
+/** 開始處理的確認步驟。屋主處理時，推進前先確認（票 1083）；API 擋下時留在這一步，寫出原因。 */
+export function RepairStartBody({ caseId, record, asOwner = false, onDone, onClose }: RepairStartBodyProps) {
+  const { message } = AntApp.useApp();
+  const [busy, setBusy] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const onConfirm = async () => {
+    setBusy(true);
+    setServerError(null);
+    try {
+      const result = await (asOwner ? transitionRepairByOwner : transitionRepair)(caseId, record.id, { type: 'start' });
+      if (!result.ok) {
+        setServerError(result.message);
+        return;
+      }
+      message.success(REPAIR_TEXT.started);
+      await onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Flex vertical gap="middle">
+      {serverError && <Alert type="error" showIcon title={serverError} closable={{ onClose: () => setServerError(null) }} />}
+      <RepairConfirmStep
+        title={REPAIR_TEXT.startConfirmTitle}
+        body={REPAIR_TEXT.startConfirmBody}
+        okText={REPAIR_TEXT.startConfirmOk}
+        backText={REPAIR_TEXT.startConfirmBack}
+        busy={busy}
+        onOk={() => void onConfirm()}
+        onBack={onClose}
+      />
+    </Flex>
+  );
+}
+
+export interface RepairTransitionModalProps {
+  kind: 'start' | 'complete' | 'cancel' | null;
+  caseId: string;
+  asOwner?: boolean;
   record: Pick<RepairRecord, 'id' | 'reportedOn'>;
   onDone: () => Promise<void>;
   onClose: () => void;
 }
 
-/** 完成與取消共用的對話框。Modal 自己管焦點：開啟時移入，關閉後回到觸發的按鈕，Esc 關閉。 */
-export default function RepairTransitionModal({ kind, caseId, record, onDone, onClose }: RepairTransitionModalProps) {
+/** 開始處理、完成與取消共用的對話框。Modal 自己管焦點：開啟時移入，關閉後回到觸發的按鈕，Esc 關閉。 */
+export default function RepairTransitionModal({ kind, caseId, record, asOwner = false, onDone, onClose }: RepairTransitionModalProps) {
   return (
-    <Modal open={kind !== null} title={kind === 'cancel' ? REPAIR_TEXT.cancelTitle : REPAIR_TEXT.completeTitle} footer={null} destroyOnHidden onCancel={onClose}>
-      {kind === 'complete' && <RepairCompleteBody caseId={caseId} record={record} onDone={onDone} onClose={onClose} />}
-      {kind === 'cancel' && <RepairCancelBody caseId={caseId} record={record} onDone={onDone} onClose={onClose} />}
+    <Modal open={kind !== null} title={kind === 'cancel' ? REPAIR_TEXT.cancelTitle : kind === 'start' ? REPAIR_TEXT.startConfirmTitle : REPAIR_TEXT.completeTitle} footer={null} destroyOnHidden onCancel={onClose}>
+      {kind === 'start' && <RepairStartBody caseId={caseId} record={record} asOwner={asOwner} onDone={onDone} onClose={onClose} />}
+      {kind === 'complete' && <RepairCompleteBody caseId={caseId} record={record} asOwner={asOwner} onDone={onDone} onClose={onClose} />}
+      {kind === 'cancel' && <RepairCancelBody caseId={caseId} record={record} asOwner={asOwner} onDone={onDone} onClose={onClose} />}
     </Modal>
   );
 }

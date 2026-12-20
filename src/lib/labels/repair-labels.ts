@@ -90,6 +90,8 @@ export const REPAIR_TEXT = {
   forwardButton: '記錄已轉知屋主',
   forwardHint: '這個案件的委託範圍不含修繕。業者收到報修後，只記錄已轉知屋主。',
   readOnlyNotice: '你只能查看修繕紀錄。',
+  ownerHandleNotice: '業者目前不能代為處理這個案件的修繕，由你推進處理狀態。業者端看到的是同一筆紀錄。',
+  ownerHandleHostNotice: '業者目前不能代為處理這個案件的修繕，由屋主推進處理狀態。你只能查看。',
   closedNotice: '案件已不在營運中，修繕紀錄只能查看。',
   viewButton: '查看',
   closeButton: '關閉',
@@ -169,6 +171,7 @@ export const REPAIR_TEXT = {
   startConfirmTitle: '開始處理這筆修繕',
   startConfirmBody: '狀態會改成處理中。',
   startConfirmOk: '確認開始',
+  startConfirmBack: '先不開始',
   completeTitle: '完成修繕',
   completeIrreversible: '完成後不能再修改。照片、處理過程與費用都會鎖定。',
   completeConfirmTitle: '確認完成這筆修繕',
@@ -202,6 +205,17 @@ export const REPAIR_TEXT = {
   fieldForwardResponse: '屋主回覆（選填）',
   forwardSubmit: '記錄',
   forwarded: '已記錄轉知',
+  // 轉租的修繕紀錄匯出（#1041）
+  exportDownload: '下載修繕紀錄 PDF',
+  exportSend: '寄給承租人',
+  exportSendTitle: '寄出修繕紀錄',
+  exportSendBody: '會把修繕紀錄的 PDF 寄給案件目前有效的每位承租人與共同承租人。寄出後不能收回，5 分鐘內不能重寄同一份。PDF 不含內部備註。',
+  exportSendOk: '確認寄出',
+  exportSendBack: '先不寄',
+  exportSending: '寄出中…',
+  exportSent: (n: number) => `已寄給 ${n} 位承租人`,
+  exportPartial: (sent: number, failed: number) => `已寄給 ${sent} 位承租人，${failed} 位沒有寄成功`,
+  exportAuditWarning: '信已寄出，但寄送結果沒有寫進稽核紀錄，請通知平台客服。',
   genericError: '操作沒有成功，請稍後再試',
   imageOf: (n: number) => `修繕照片 ${n}`,
 } as const;
@@ -224,6 +238,11 @@ export const REPAIR_ERROR_TEXT: Record<string, string> = {
   payer_required: '完成時必須填付款方。',
   invalid_payer: '付款方必須是出租人、屋主、承租人或其他。',
   completed_before_reported: '完成日不能早於報修日。',
+  duplicate_export: '5 分鐘內已經寄過同一份修繕紀錄，內容沒有變動，不再重複寄出。',
+  no_records: '這個案件還沒有修繕紀錄。',
+  no_recipient: '這個案件沒有能收到信的承租人，請改下載 PDF 後以其他方式交付。',
+  attachment_too_large: '修繕紀錄的 PDF 超過信件附件的大小上限，請改下載後以其他方式交付。',
+  send_failed: '寄信失敗，請稍後再試。',
 };
 
 /** 權限類的 404 與案件、紀錄不存在是同一個回應，畫面分不出原因，一律寫「目前無法操作」。 */

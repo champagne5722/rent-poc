@@ -167,6 +167,12 @@ await check('haoju.admin 刊登區', async () => {
   throw new Error(`檢查了 ${state.propertyLinks.length} 件不動產，都沒有刊登區`);
 }, ['haoju.admin 不動產詳情']);
 
+// #1091：屋主示範帳號登入後，物件列表看得到自己名下的示範物件（補示範資料之後仍要看得到）
+await check('lin 物件列表', async () => {
+  const links = await collectDetailLinks(sessions.lin.page, '/properties', (p) => ULID.test(p), 8);
+  await expectPage(sessions.lin.page, links[0]);
+}, ['lin 登入']);
+
 await check('下載已簽 PDF', async () => {
   const tried = [];
   for (const key of ['admin', 'lin', 'haoju']) {

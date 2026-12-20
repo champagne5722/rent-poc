@@ -72,6 +72,14 @@ export const saveDraft = (caseId: string, inspectionId: string, patch: DraftPatc
 export const submitInspection = (caseId: string, inspectionId: string) =>
   call<InspectionView>(`${base(caseId)}/${inspectionId}/submit`, { method: 'POST' });
 
+/** 記錄現場確認（R6，#1035）。權限沿用 inspection.record；全部承租人確認後紀錄才完成，caseAdvanced 為 true 代表案件已進結算中。 */
+export const confirmOnSite = (caseId: string, inspectionId: string, partyId: string) =>
+  call<{ view: InspectionView; alreadyConfirmed: boolean; completed: boolean; caseAdvanced: boolean }>(`${base(caseId)}/${inspectionId}/on-site-confirm`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ partyId }),
+  });
+
 export function uploadDraftPhoto(caseId: string, inspectionId: string, file: File, options: { rowNo: number | null; caption: string }) {
   const form = new FormData();
   form.set('photo', file);

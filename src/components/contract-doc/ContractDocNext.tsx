@@ -10,6 +10,7 @@ import { ResendConfirm, SignActionButtons, SignFeedbackView, useSignActions } fr
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import { CopyButton, DownloadLink, RefetchButton, VoidButton } from './DocActionButtons';
+import PaperSigning from './PaperSigning';
 import { SendBlockersNote, SendButton } from './SendActions';
 import { DOC_ACTION_LABELS, type DocActionKey } from '@/lib/contract-doc/actions';
 import type { ContractDocView, SignStatus } from '@/lib/contract-doc/view';
@@ -70,7 +71,7 @@ function actionHref(id: string, key: DocActionKey): { href: string; page: boolea
 /** 用按鈕與確認視窗做的操作（#943）：不是連結，所以不在 actionHref 裡。 */
 const BUTTON_ACTIONS: readonly DocActionKey[] = ['send', 'copy', 'void', 'refetch_files'];
 
-function DocActions({ id, documentName, keys, sendPlan }: { id: string; documentName: string; keys: readonly DocActionKey[]; sendPlan: ContractDocView['sendPlan'] }) {
+function DocActions({ id, documentName, keys, sendPlan, paper }: { id: string; documentName: string; keys: readonly DocActionKey[]; sendPlan: ContractDocView['sendPlan']; paper?: boolean }) {
   const hasControl = keys.some((key) => actionHref(id, key) !== null || BUTTON_ACTIONS.includes(key));
   if (!hasControl) return null;
   // 順序：下一步的主要動作（送簽、複製為新草稿）排第一，下載、補抓（#942）與預覽照 keys 的順序居中，危險動作（撤回）排最後
@@ -83,7 +84,7 @@ function DocActions({ id, documentName, keys, sendPlan }: { id: string; document
         if (key === 'refetch_files') return <RefetchButton key={key} id={id} />;
         const target = actionHref(id, key);
         if (!target) return null;
-        if (key === 'signed_pdf' || key === 'audit_trail') return <DownloadLink key={key} id={id} kind={key} href={target.href} label={DOC_ACTION_LABELS[key]} />;
+        if (key === 'signed_pdf' || key === 'audit_trail') return <DownloadLink key={key} id={id} kind={key} href={target.href} label={key === 'signed_pdf' && paper ? PAPER_SCAN_DOWNLOAD_LABEL : DOC_ACTION_LABELS[key]} />;
         return (
           <Button key={key} asChild size="sm" variant={key === 'edit' && !keys.includes('send') ? 'default' : 'outline'}>
             {target.page ? (
@@ -100,6 +101,9 @@ function DocActions({ id, documentName, keys, sendPlan }: { id: string; document
     </>
   );
 }
+
+/** 紙本簽署的「已簽 PDF」是業者上傳的掃描檔（紙本簽署沒有線上的已簽文件），所以按鈕寫掃描檔。 */
+const PAPER_SCAN_DOWNLOAD_LABEL = '下載掃描檔';
 
 const ROW = 'flex min-h-11 items-start gap-2.5 border-b px-1 py-2 text-sm';
 
@@ -137,7 +141,7 @@ export default function ContractDocNext({ doc, notice }: ContractDocNextProps) {
         !sign.signer && !sign.feedback && blockers.length === 0 && doc.actions.every((key) => actionHref(doc.id, key) === null && !BUTTON_ACTIONS.includes(key)) ? undefined : (
         <>
           <SignActionButtons signer={sign.signer} busy={sign.busy} onOpenConfirm={sign.onOpenConfirm} onGetLink={sign.onGetLink} />
-          <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} sendPlan={doc.sendPlan} />
+          <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} sendPlan={doc.sendPlan} paper={doc.paper} />
           <SendBlockersNote blockers={blockers} links={doc.sendPlan?.links} />
           <SignFeedbackView feedback={sign.feedback} busy={sign.busy} canRetry={sign.signer !== null} onGetLink={sign.onGetLink} />
           <ResendConfirm signer={sign.signer} open={sign.confirmOpen} onClose={sign.onCloseConfirm} onConfirm={sign.onConfirmResend} />
@@ -197,6 +201,8 @@ export default function ContractDocNext({ doc, notice }: ContractDocNextProps) {
           </ol>
         </Section>
       )}
+
+      {doc.paper && <PaperSigning contractId={doc.id} />}
 
       {doc.equipment && (
         <Section title="設備附件" count={`${doc.equipment.length} 項`}>

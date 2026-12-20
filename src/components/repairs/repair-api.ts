@@ -72,6 +72,10 @@ export type TransitionBody =
 export const transitionRepair = async (caseId: string, repairId: string, body: TransitionBody) =>
   pickData(await call<{ data: RepairView }>(`${base(caseId)}/${repairId}/transition`, jsonInit('POST', body)));
 
+/** 屋主處理修繕（票 1080）：業者不能代為處理時，屋主推進同一筆紀錄。body 與業者端相同。 */
+export const transitionRepairByOwner = async (caseId: string, repairId: string, body: TransitionBody) =>
+  pickData(await call<{ data: RepairView }>(`/api/owner/cases/${caseId}/repairs/${repairId}/transition`, jsonInit('POST', body)));
+
 export async function uploadRepairPhoto(caseId: string, repairId: string, file: File, caption: string) {
   const form = new FormData();
   form.set('photo', file);
@@ -88,3 +92,17 @@ export const forwardRepair = async (caseId: string, body: ForwardBody) =>
   pickData(await call<{ data: RepairView }>(`/api/cases/${caseId}/repair-forwards`, jsonInit('POST', body)));
 
 export const repairPhotoUrl = (caseId: string, repairId: string, photoId: string): string => `${base(caseId)}/${repairId}/photos/${photoId}`;
+
+/** 轉租的修繕紀錄匯出（#1036）。GET 下載 PDF（repair.read），POST 寄給有效的承租人（repair.manage），收件人由伺服器決定。 */
+export const repairExportDownloadUrl = (caseId: string): string => `${base(caseId)}/export`;
+
+export interface RepairExportSent {
+  recordCount: number;
+  sent: number;
+  failed: number;
+  fileName: string;
+  sha256: string;
+  auditWarning?: boolean;
+}
+
+export const sendRepairExport = async (caseId: string) => pickData(await call<{ data: RepairExportSent }>(`${base(caseId)}/export`, { method: 'POST' }));

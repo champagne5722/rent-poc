@@ -95,7 +95,8 @@ describe('案件詳情頁：真實案件（#913）', () => {
     const el = await openNext(REAL_ID);
     expect(el.type).toBe(CaseDetailNext);
     expect(el.props.detail.id).toBe(REAL_ID);
-    expect(Object.keys(el.props)).toEqual(['detail']);
+    // 頁籤內容（#1040）：真實案件帶 panes，示範案件不帶（不呼叫 API）
+    expect(Object.keys(el.props)).toEqual(['detail', 'panes']);
   });
 
   it('資料庫沒有這件案件、或這個身分看不到，是找不到', async () => {

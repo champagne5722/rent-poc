@@ -12,10 +12,10 @@
 
 | 角色 | 示範帳號 | 做什麼 |
 |---|---|---|
-| 屋主 | `demo-owner@example.com` | 登錄物件、擬約、送簽、簽署、點交、結算 |
-| 承租人 | `demo-tenant@example.com` | 簽署、確認點交、報修 |
+| 屋主 | `lin@example.com` | 登錄物件、擬約、送簽、簽署、點交、結算 |
+| 承租人 | `t.zhou@example.com` | 簽署、確認點交、報修 |
 
-- 示範帳號的 email 是預設值，實際值依部署時的設定為準，見[示範帳號與角色](../getting-started/accounts.md)。
+- 帳號與身分見[示範帳號與角色](../getting-started/accounts.md)。
 - 屋主組織的角色必須是管理員或業務人員。
 - 物件必須已通過平台核對，見[登錄物件](../property/register.md)與[平台核對謄本](../property/verification.md)。
 - 物件是共有時，共有人的同意必須達標，見[共有物件與共有人同意書](../property/co-ownership.md)。
@@ -30,7 +30,7 @@
 2. 開啟 `/properties/<物件 ID>`，在「案件」卡片按「建立租賃案件」。
    畫面顯示：進入建約精靈，簽署序列是承租人、出租人。屋主組織沒有居間選項。
 3. 在精靈填欄位、放簽名框、記錄交付日。
-   畫面顯示：承租人 Email 填 `demo-tenant@example.com`。細節見[擬約與審閱期](../nodes/drafting.md)。
+   畫面顯示：承租人 Email 填 `t.zhou@example.com`。細節見[擬約與審閱期](../nodes/drafting.md)。
 4. 在第四步選簽署方式，按「確認送簽」。
    畫面顯示：案件狀態是「簽署中」。承租人從這一刻起，在 `/tenant` 看得到案件。見[線上簽署](../nodes/signing-online.md)或[紙本簽署](../nodes/signing-paper.md)。
 5. 屋主在合約詳情頁按「取得簽署連結」，把連結交給承租人。

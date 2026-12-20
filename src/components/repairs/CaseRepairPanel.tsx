@@ -90,9 +90,11 @@ export function RepairPanelBody({ caseId, caseState, readOnly, members, load, se
     ? REPAIR_TEXT.recordOnlyNote
     : canForward
       ? REPAIR_TEXT.forwardHint
-      : !readOnly && !operating
-        ? REPAIR_TEXT.closedNotice
-        : REPAIR_TEXT.readOnlyNotice;
+      : meta.canOwnerHandle
+        ? REPAIR_TEXT.ownerHandleNotice
+        : !readOnly && !operating
+          ? REPAIR_TEXT.closedNotice
+          : REPAIR_TEXT.readOnlyNotice;
 
   const emptyNode = (
     <EmptyState

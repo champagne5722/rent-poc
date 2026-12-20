@@ -12,14 +12,14 @@
 
 ## 開始之前
 
-用三個帳號。email 是種子的預設值，帳號與角色見[示範帳號與角色](../getting-started/accounts.md)。
+用三個帳號。帳號與身分見[示範帳號與角色](../getting-started/accounts.md)。
 
 | 角色 | 預設 email | 在這條流程做什麼 |
 |---|---|---|
-| 包租業者管理員 | `demo-master-lessor@example.com` | 建立轉租案件、擬約、送簽、通知屋主 |
-| 專任管理人員（包租業者） | `demo-master-lessor-agent@example.com` | 簽署轉租合約 |
-| 承租人（次承租人） | `demo-tenant@example.com` | 簽署轉租合約 |
-| 屋主 | `demo-owner@example.com` | 收到轉租通知 |
+| 包租業者管理員 | `b.admin@example.com` | 建立轉租案件、擬約、送簽、通知屋主 |
+| 專任管理人員（包租業者） | `b.pm@example.com` | 簽署轉租合約 |
+| 承租人（次承租人） | `t.zhou@example.com` | 簽署轉租合約 |
+| 屋主 | `haoju.admin@example.com` | 收到轉租通知 |
 
 前提，必須全部成立：
 

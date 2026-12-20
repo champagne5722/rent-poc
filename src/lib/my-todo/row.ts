@@ -23,6 +23,8 @@ export interface MyTodoRow {
   id: string;
   /** 這一列對應的案件；不是案件的待辦（申請、詢問、修繕）是 null。能直接開到案件詳情（#874）。 */
   caseId: string | null;
+  /** 案件詳情頁內的錨點（頁面區塊的 id）。有值時待辦連結帶 `#錨點`，直接到那一區（#1086）。 */
+  caseAnchor?: string;
   group: TodoGroup;
   kind: MyTodoKind;
   /** 要做什麼。 */

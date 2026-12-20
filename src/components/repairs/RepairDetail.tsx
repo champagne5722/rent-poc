@@ -120,12 +120,19 @@ export function isEditable(view: RepairView, meta: RepairListMeta, readOnly: boo
   return !readOnly && meta.canManage && record.kind === 'repair' && (record.state === 'reported' || record.state === 'in_progress');
 }
 
+/** 屋主能不能推進這筆紀錄（票 1083）。只看 meta.canOwnerHandle 與紀錄狀態，業者能代為處理時伺服器回假。屋主只推進狀態，沒有處理過程表單與照片。 */
+export function isOwnerHandling(view: RepairView, meta: RepairListMeta): boolean {
+  const { record } = view;
+  return meta.canOwnerHandle && record.kind === 'repair' && (record.state === 'reported' || record.state === 'in_progress');
+}
+
 export default function RepairDetail({ caseId, view, meta, readOnly, onChanged }: RepairDetailProps) {
   const { message } = AntApp.useApp();
   const scope = useId();
   const { record } = view;
   const editable = isEditable(view, meta, readOnly);
-  const [modal, setModal] = useState<'complete' | 'cancel' | null>(null);
+  const ownerHandling = !editable && isOwnerHandling(view, meta);
+  const [modal, setModal] = useState<'start' | 'complete' | 'cancel' | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const forwarded = record.kind === 'forwarded_to_owner';
@@ -226,12 +233,12 @@ export default function RepairDetail({ caseId, view, meta, readOnly, onChanged }
 
       {terminal && !forwarded && <Alert type="info" showIcon title={REPAIR_TEXT.immutableNotice} />}
 
-      {editable && (
+      {(editable || ownerHandling) && (
         <section className={styles.section} aria-label="狀態轉移">
           {startError && <Alert type="error" showIcon title={startError} closable={{ onClose: () => setStartError(null) }} />}
           <div className={styles.actionRow}>
             {record.state === 'reported' && (
-              <Button loading={starting} onClick={() => void onStart()}>
+              <Button loading={starting} onClick={ownerHandling ? () => setModal('start') : () => void onStart()}>
                 {REPAIR_TEXT.startButton}
               </Button>
             )}
@@ -242,7 +249,7 @@ export default function RepairDetail({ caseId, view, meta, readOnly, onChanged }
               {REPAIR_TEXT.cancelRecordButton}
             </Button>
           </div>
-          <RepairTransitionModal kind={modal} caseId={caseId} record={record} onDone={onTransitionDone} onClose={() => setModal(null)} />
+          <RepairTransitionModal kind={modal} caseId={caseId} record={record} asOwner={ownerHandling} onDone={onTransitionDone} onClose={() => setModal(null)} />
         </section>
       )}
     </Flex>

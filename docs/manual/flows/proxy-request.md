@@ -16,13 +16,13 @@
 
 ## 開始之前
 
-用兩個帳號。第二個帳號只在平台核對時用。email 是種子的預設值，帳號與角色見[示範帳號與角色](../getting-started/accounts.md)。
+用兩個帳號。第二個帳號只在平台核對時用。帳號與身分見[示範帳號與角色](../getting-started/accounts.md)。
 
 | 角色 | 預設 email | 在這條流程做什麼 |
 |---|---|---|
-| 代管業者管理員 | `demo-manager@example.com` | 建立代管（委託管理）的代辦申請 |
-| 包租業者管理員 | `demo-master-lessor@example.com` | 建立住宅包租的代辦申請 |
-| 平台營運者 | `demo-operator@example.com` | 核對業者代傳的謄本 |
+| 代管業者管理員 | `e.partner1@example.com` | 建立代管（委託管理）的代辦申請 |
+| 包租業者管理員 | `b.admin@example.com` | 建立住宅包租的代辦申請 |
+| 平台營運者 | `ops.reviewer@example.com` | 核對業者代傳的謄本 |
 
 前提：
 

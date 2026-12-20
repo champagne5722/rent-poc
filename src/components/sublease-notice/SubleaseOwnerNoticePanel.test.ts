@@ -38,6 +38,8 @@ const notice = (over: Partial<SubleaseOwnerNoticeRecord> = {}): SubleaseOwnerNot
   origin: 'contract_completed',
   queuedAt: '2026-12-01T01:00:00.000Z',
   sentAt: '2026-12-01T01:00:05.000Z',
+  delivery: 'sent',
+  failureReason: null,
   recipientEmail: 'owner@example.com',
   subject: '轉租通知主旨',
   bodyText: '次承租人：李小姐\n通訊地址：台北市某路 1 號',
@@ -51,6 +53,7 @@ const data = (over: Partial<SubleaseOwnerNoticeStatus> = {}): SubleaseOwnerNotic
   notified: false,
   hasOwner: true,
   ownerCanReceiveEmail: true,
+  resendRecipient: 'owner@example.com',
   externalRecord: null,
   notices: [],
   ...over,
@@ -93,6 +96,14 @@ describe('不適用或讀不到', () => {
     const html = render({ status: 'loading' });
     expect(html).toContain(OWNER_NOTICE_TEXT.title);
     expect(html).not.toContain(OWNER_NOTICE_TEXT.resendButton);
+  });
+});
+
+describe('錨點（待辦連結的目的地，#1086）', () => {
+  it('載入中、讀取失敗、已就緒三種畫面都帶 id=sublease-owner-notice', () => {
+    expect(render({ status: 'loading' })).toContain('id="sublease-owner-notice"');
+    expect(render({ status: 'error' })).toContain('id="sublease-owner-notice"');
+    expect(render(ready({ notices: [notice()] }))).toContain('id="sublease-owner-notice"');
   });
 });
 

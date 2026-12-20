@@ -6,26 +6,48 @@
 這一頁供 demo 試用，內容為測試流程而寫，不是正式營運的操作說明。上線前整頁移除。
 {% endhint %}
 
-這一頁列出 demo 的八個示範帳號，說明每個帳號屬於哪個組織與能做什麼。這一頁也說明如何在多個身分之間切換。
+這一頁列出 demo 的示範帳號，說明每個帳號屬於哪個組織與能做什麼。這一頁也說明如何在多個身分之間切換。
 
 ## 開始之前
 
-- 登入方法見[進入 demo 與登入](login.md)。
-- 下表的 email 是種子的預設值。demo 實際使用的 email 由部署時的環境變數決定。如果你的 demo 換過 email，請改用換過的 email。
-- 預設值用保留網域 `example.com`，收不到真實的信。驗證碼從 `/demo/otp` 取得。
+- 登入方法見[進入 demo 與登入](login.md)。示範站的登入頁也會列出同一份帳號。
+- 下表的 email 與身分直接取自示範資料的帳號定義（`src/lib/demo-seed/mock-data/organizations.ts`），手冊其他頁用到的 email 都在這張表內。
+- 用保留網域 `example.com`，收不到真實的信。驗證碼從 `/demo/otp` 取得。
+- 承租人沒有帳號，不登入平台，用簽署連結處理合約。手冊裡需要填承租人 email 的地方，用示範資料的承租人，例如 `t.zhou@example.com`。
 
-## 八個示範帳號
+## 示範帳號
 
-| 角色 | 預設 email | 登入後的身分 | 建立的資料 |
-|---|---|---|---|
-| 屋主 | `demo-owner@example.com` | 組織「示範屋主」，屋主身分 | 一個已核對的示範物件「示範物件：大安區 3 樓」，另有與第二位屋主共有的物件 |
-| 屋主（第二位） | `demo-owner2@example.com` | 組織「示範屋主乙」，屋主身分 | 沒有單獨的物件，只有共有物件「示範共有物件：大安區 5 樓」 |
-| 代管業者 | `demo-manager@example.com` | 組織「示範代管股份有限公司」，管理員 | 業別是租賃住宅代管業，已核對 |
-| 專任管理人員（代管業者） | `demo-manager-agent@example.com` | 同一個組織，業務人員 | 租賃住宅管理人員證書與任職已核對 |
-| 包租業者 | `demo-master-lessor@example.com` | 組織「示範包租股份有限公司」，管理員 | 業別是租賃住宅包租業，已核對 |
-| 專任管理人員（包租業者） | `demo-master-lessor-agent@example.com` | 同一個組織，業務人員 | 租賃住宅管理人員證書與任職已核對 |
-| 承租人 | `demo-tenant@example.com` | 沒有。要有案件才出現「承租人」身分 | 只有帳號 |
-| 平台營運者 | `demo-operator@example.com` | 「平台營運者」身分 | 帳號與平台組織的成員資格 |
+<!-- demo-accounts:begin（由 npm run manual:accounts 從示範資料產生，不手改） -->
+| email | 身分 |
+|---|---|
+| `lin@example.com` | 林小姐（屋主，管理員） |
+| `chen.ming@example.com` | 陳家（屋主，管理員） |
+| `chen.hua@example.com` | 陳家（屋主，業務人員） |
+| `haoju.admin@example.com` | 好居投資股份有限公司（屋主，管理員） |
+| `haoju.staff@example.com` | 好居投資股份有限公司（屋主，業務人員） |
+| `wang@example.com` | 王先生（屋主，管理員） |
+| `huang@example.com` | 黃小姐（屋主，管理員） |
+| `chang@example.com` | 張先生（屋主，管理員） |
+| `accountant@example.com` | 陳家（屋主，唯讀成員）、好居投資股份有限公司（屋主，唯讀成員） |
+| `a.admin@example.com` | 安家租賃管理股份有限公司（代管業者，管理員） |
+| `a.pm1@example.com` | 安家租賃管理股份有限公司（代管業者，業務人員），租賃住宅管理人員 |
+| `a.pm2@example.com` | 安家租賃管理股份有限公司（代管業者，業務人員），租賃住宅管理人員 |
+| `a.pm3@example.com` | 安家租賃管理股份有限公司（代管業者，業務人員），租賃住宅管理人員 |
+| `b.admin@example.com` | 好室包租股份有限公司（包租業者，管理員） |
+| `b.pm@example.com` | 好室包租股份有限公司（包租業者，業務人員），租賃住宅管理人員 |
+| `c.admin@example.com` | 大城不動產經紀股份有限公司（經紀業者，管理員） |
+| `c.broker@example.com` | 大城不動產經紀股份有限公司（經紀業者，業務人員），不動產經紀人 |
+| `c.agent@example.com` | 大城不動產經紀股份有限公司（經紀業者，業務人員），不動產營業員 |
+| `d.admin@example.com` | 全方位租賃股份有限公司（代管業者、經紀業者，管理員） |
+| `d.pm@example.com` | 全方位租賃股份有限公司（代管業者、經紀業者，業務人員），租賃住宅管理人員 |
+| `d.broker@example.com` | 全方位租賃股份有限公司（代管業者、經紀業者，業務人員），不動產經紀人 |
+| `e.partner1@example.com` | 小日子租賃工作室（代管業者，管理員），租賃住宅管理人員 |
+| `e.partner2@example.com` | 小日子租賃工作室（代管業者，業務人員） |
+| `ops.reviewer@example.com` | 平台營運者（審核部，審核員） |
+| `ops.lead@example.com` | 平台營運者（審核部，審核主管） |
+| `ops.support@example.com` | 平台營運者（客服部，客服） |
+| `ops.admin@example.com` | 平台營運者（資訊部，系統管理員） |
+<!-- demo-accounts:end -->
 
 兩家業者的統一編號是示範值，不會與真實公司相同。證書的證號也是示範值。
 
@@ -69,10 +91,8 @@
 
 ## 完成後
 
-確認八個角色各用哪個 email 後，讀[各角色的首頁與選單](navigation.md)。
+確認各角色用哪個 email 後，讀[各角色的首頁與選單](navigation.md)。
 
 ## 目前的限制
 
-- 承租人帳號沒有任何身分，直到業者建立租賃案件，而且案件的承租人 email 填這個位址。
-- 示範資料不含案件、合約與申請，由你在畫面上自己建立。
 - 專任管理人員的帳號同時屬於業者組織。簽署合約的執業人員席位用這個帳號登入簽，見[我的證書](../roles/practitioner.md)。

@@ -42,7 +42,7 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
     await runOps(buildOps(ctx));
     await seedRepairs(ctx);
     // 部署後驗收專用的組織與待送簽的合約（#1059）。不在規格的組織表內，所以和上面的資料沒有關聯
-    await seedAcceptance(ctx);
+    if (!ctx.skipAcceptance) await seedAcceptance(ctx);
     for (const key of ['proxy', 'case_consents', 'disclosure', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
 };
@@ -50,6 +50,8 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
 export interface MockSeedOptions {
   /** 只做到這一步為止（含）。預設做完所有已實作的步驟。 */
   upTo?: (typeof import('../build-order'))['BUILD_STEP_KEYS'][number];
+  /** 不建驗收專用的組織（#1059）。只有測試用：重現「驗收組織加進種子之前建的示範站」（#1091）。 */
+  skipAcceptance?: boolean;
 }
 
 export function createSeedCtx(deps: MockSeedDeps): SeedCtx {
@@ -82,6 +84,7 @@ export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions =
 
 /** 測試與除錯用：先拿到脈絡再執行，能在步驟之間檢查資料。 */
 export async function runMockSeedWith(ctx: SeedCtx, options: MockSeedOptions = {}): Promise<SeedStepResult[]> {
+  ctx.skipAcceptance = options.skipAcceptance === true;
   for (const key of resolveBuildOrder()) {
     const run = RUNNERS[key];
     if (run) await run(ctx);

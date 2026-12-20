@@ -76,6 +76,8 @@ export interface ContractDocView {
   /** time 是台北時間的時分；actor 是行為者的稱謂；note 是備註（撤回原因、拒簽原因）。示範資料只有 on 與 label。 */
   history: { on: string; label: string; time?: string; actor?: string; note?: string | null }[];
   signingRecord: { downloadable: boolean; label: string };
+  /** 紙本簽署已送出（簽署方式是紙本、合約不是草稿）。文件頁據此顯示紙本簽署區塊，並把已簽 PDF 稱作掃描檔（#1085）。沒給時視為線上。 */
+  paper?: boolean;
   /**
    * 操作區要顯示的操作（#941）：合約狀態與登入者權限的對照結果，只含已接上的。
    * 示範資料是空陣列；沒有寫入權限的人只拿到讀取操作（預覽、下載）。

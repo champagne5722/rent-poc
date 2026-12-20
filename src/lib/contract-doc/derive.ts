@@ -249,6 +249,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
       actor: entry.actorLabel,
       note: entry.note,
     })),
+    paper: contract.signing_method === 'paper' && contract.status !== 'draft',
     actions,
     sendPlan,
     currentSigner: actions.includes('resend') || actions.includes('sign_link') ? currentSigner : null,

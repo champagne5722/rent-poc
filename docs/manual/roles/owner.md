@@ -14,10 +14,12 @@
 
 用屋主帳號。帳號與角色見[示範帳號與角色](../getting-started/accounts.md)。
 
-| 帳號 | 預設 email | 內容 |
+| 帳號 | email | 內容 |
 |---|---|---|
-| 屋主 | `demo-owner@example.com` | 屋主組織「示範屋主」，一個示範物件，另有與第二位屋主共有的物件 |
-| 屋主（第二位） | `demo-owner2@example.com` | 屋主組織「示範屋主乙」，只有共有物件 |
+| 個人屋主 | `lin@example.com` | 屋主組織「林小姐」，多物件：自管、自己刊登、委託招租 |
+| 家族屋主 | `chen.ming@example.com` | 屋主組織「陳家」，共有、繼承未分割的物件 |
+
+其他屋主帳號見[示範帳號與角色](../getting-started/accounts.md)。
 
 前提：
 

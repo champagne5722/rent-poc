@@ -20,6 +20,21 @@ const page = (email: AccountEmail) => renderToStaticMarkup(createElement(MyTodo,
 const peek = (row: MyTodoRow) => text(renderToStaticMarkup(createElement(MyTodoPeek, { row })));
 const find = (email: AccountEmail, action: string) => demoTodoRows(email, TODAY).find((r) => r.action === action)!;
 
+describe('我的待辦：轉租通知的連結', () => {
+  it('轉租通知待處理的列直接連到案件頁的通知出租人區（帶錨點），其他案件待辦不帶', () => {
+    const rows = buildRealTodoRows(
+      [
+        { type: 'sublease_notice', id: 'S1', reason: 'overdue', place: '示範大樓', completedOn: '2026-11-01', dueOn: '2026-12-01', failureReason: null },
+        { type: 'case_draft', id: 'C1', caseKind: 'lease', hostOrgName: '示範業者', place: '示範大樓', counterparty: null, createdOn: '2026-12-10', termStart: null, termEnd: null, deliveredOn: null },
+      ],
+      TODAY,
+    );
+    const html = renderToStaticMarkup(createElement(MyTodo, { rows }));
+    const links = [...html.matchAll(/href="(\/cases\/[^"]*)"/g)].map((m) => m[1]).sort();
+    expect(links).toEqual(['/cases/C1', '/cases/S1#sublease-owner-notice']);
+  });
+});
+
 describe('我的待辦', () => {
   it('標題是選單名稱；示範站的頁首沒有示範資料標示與帳號切換，和正式站相同（#981）', () => {
     const html = page('a.pm1@example.com');

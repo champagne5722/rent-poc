@@ -10,13 +10,13 @@
 
 ## 開始之前
 
-用三個帳號。email 是種子的預設值，帳號與角色見[示範帳號與角色](../getting-started/accounts.md)。
+用三個帳號。帳號與身分見[示範帳號與角色](../getting-started/accounts.md)。
 
 | 角色 | 預設 email | 在這條流程做什麼 |
 |---|---|---|
-| 包租業者管理員 | `demo-master-lessor@example.com` | 產生連結、接受申請、擬約、送簽 |
-| 屋主 | `demo-owner@example.com` | 確認並送出申請、簽署、下載已簽合約、結束案件 |
-| 專任管理人員（包租業者） | `demo-master-lessor-agent@example.com` | 簽署包租合約 |
+| 包租業者管理員 | `b.admin@example.com` | 產生連結、接受申請、擬約、送簽 |
+| 屋主 | `haoju.admin@example.com` | 確認並送出申請、簽署、下載已簽合約、結束案件 |
+| 專任管理人員（包租業者） | `b.pm@example.com` | 簽署包租合約 |
 
 前提：
 

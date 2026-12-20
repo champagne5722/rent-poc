@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatRepairCost, REPAIR_ERROR_TEXT, REPAIR_TEXT, repairErrorText, REPAIR_UNAVAILABLE_ERROR } from '@/lib/labels/repair-labels';
 import { checkPhotoSelection, uploadPhotos } from './photo-upload';
-import { addRepairNote, createRepair, forwardRepair, listRepairs, repairPhotoUrl, saveDetails, transitionRepair, uploadRepairPhoto } from './repair-api';
+import { addRepairNote, createRepair, forwardRepair, listRepairs, repairPhotoUrl, saveDetails, transitionRepair, transitionRepairByOwner, uploadRepairPhoto } from './repair-api';
 
 // 修繕紀錄的 API 呼叫、錯誤碼對照、照片批次上傳（MIL-133 畫面段）。
 
@@ -59,6 +59,20 @@ describe('API 呼叫', () => {
     const bodies = fn.mock.calls.map((c) => JSON.parse((c as unknown as [string, RequestInit])[1].body as string));
     expect(bodies).toEqual([{ type: 'start' }, { type: 'complete', cost: 0, payer: 'lessor' }, { type: 'cancel', reason: '重複報修' }]);
     expect(fn.mock.calls[0][0]).toBe(`/api/cases/${CASE_ID}/repairs/${REPAIR_ID}/transition`);
+  });
+
+  it('屋主的狀態轉移：POST /api/owner/cases/.../transition，body 與業者端相同', async () => {
+    const fn = mockFetch(200, { data: {} });
+    await transitionRepairByOwner(CASE_ID, REPAIR_ID, { type: 'start' });
+    await transitionRepairByOwner(CASE_ID, REPAIR_ID, { type: 'complete', cost: 0, payer: 'owner' });
+    expect(fn.mock.calls[0][0]).toBe(`/api/owner/cases/${CASE_ID}/repairs/${REPAIR_ID}/transition`);
+    expect(fn.mock.calls.map((c) => JSON.parse((c as unknown as [string, RequestInit])[1].body as string))).toEqual([{ type: 'start' }, { type: 'complete', cost: 0, payer: 'owner' }]);
+  });
+
+  it('屋主的狀態轉移被擋下：回傳錯誤碼對應的原因', async () => {
+    mockFetch(409, { error: 'x', code: 'invalid_transition' });
+    const result = await transitionRepairByOwner(CASE_ID, REPAIR_ID, { type: 'start' });
+    expect(result).toEqual({ ok: false, status: 409, code: 'invalid_transition', message: REPAIR_ERROR_TEXT.invalid_transition });
   });
 
   it('上傳照片：multipart 帶 photo，沒有說明時不帶 caption', async () => {
