@@ -1,5 +1,9 @@
 {
   "project_checks": [
-    {"name": "proof-register", "path": "scripts/hooks/skill-flow/proof-checks.mjs"}
-  ]
+    {
+      "name": "proof-register",
+      "path": "scripts/hooks/skill-flow/proof-checks.mjs"
+    }
+  ],
+  "commit_record_trailer": "Skill-Flow-Record"
 }

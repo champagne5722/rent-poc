@@ -1,0 +1,26 @@
+# 正本在共用流程 tools/commit-record/template/，由 scripts/project_setup.py init 複製；project_setup check 比對一致。
+# PR 內每個非合併 commit 都必須有流程紀錄 trailer，沒有就失敗。小修正加 commit-record-exempt 標籤豁免。
+name: commit-record
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  commit-record:
+    name: commit-record
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 檢查每個 commit 的流程紀錄
+        run: python3 .github/scripts/commit_record_check.py
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXEMPT: ${{ contains(github.event.pull_request.labels.*.name, 'commit-record-exempt') && '1' || '0' }}

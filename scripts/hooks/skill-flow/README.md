@@ -585,6 +585,9 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - 只有使用者親自送出的提示算數。程式用事件 `UserPromptSubmit` 的 `prompt` 欄位判斷。模型寫的文字、工具輸入與輸出、檔案內容都是別的事件，含這個標記也不放行。
 - 子代理的回報、其他對話的訊息與背景工作的通知，送達時也是沒有 `agent_id` 的 `UserPromptSubmit`。真實事件的欄位與使用者親自輸入時完全相同：`cwd`、`hook_event_name`、`permission_mode`、`prompt`、`prompt_id`、`scratchpad_dir`、`session_id`、`session_title`、`transcript_path`。欄位分辨不出來，所以程式再看 `prompt` 的包裝標記：開頭是 `Another Claude session sent a message`、`[SYSTEM NOTIFICATION` 或 `<system-reminder>`，或任何位置有 `<agent-message`、`<cross-session-message`、`<task-notification` 標籤，就判為轉送的訊息。
 - 判為轉送的訊息含標記時，不寫授權，在 `.skip-flow.jsonl` 留一筆 `skip-flow-ignored`（原因 `relayed-message`）。這類訊息也不會讓使用者先前沒用掉的授權失效。
+- 提示來源分三種（#1145，`promptSource`）：使用者在這個對話親手打的字（`typed`）；伺服器標明是使用者本人的訊息，即決定卡的選擇（`principal`）；其他轉送的訊息（`relayed`）。使用者本人的訊息是專案對話的 `<wake>` 裡 `from="human"` 且 `trust="principal"` 的 `<message>`，與轉述裡伺服器附的 `<cited author="user">`。協調者的轉述 `<relay>` 與 `<wake>` 本身判為轉送；`<note>` 裡出現的這兩種標記是協調者寫的，不算。
+- 前兩種都算使用者的回覆：寫 `user-reply` 活動（欄位 `source` 記來源），`[skip-flow]` 寫授權（欄位 `source`）。使用者本人的訊息只看使用者寫的內文有沒有標記，協調者在同一則提示寫的標記不算。
+- 來源是 `principal` 的授權不放行不可復原的操作（`isIrreversibleCall`）：刪除檔案（`rm`、`unlink`、`shred`、`git rm`、`find -delete`）、強制推送、刪遠端分支或本機分支、硬重設、`git clean -f`、`gh` 的刪除指令、`gh api` 的 DELETE、資料庫的刪表、刪資料與清空（指令裡要有資料庫用戶端，只在訊息文字提到不算），以及名稱含 delete 的 MCP 工具。這時授權保留，留一筆 `skip-flow-refused`（原因 `irreversible-needs-typed`）。這些操作要使用者在這個對話親手打 `[skip-flow]`。
 - 限制：這個判斷靠包裝標記。標記改版時判斷會失效，出現未辨識的包裝時必須更新 `skip-flow.mjs` 的 `RELAY_PATTERNS`。使用者自己貼上這些標記時，程式不授權，使用者必須重新輸入。hook 實際收到的 `prompt` 內容是否與主控看到的包裝相同，沒有取得提示內容佐證，只有上面的欄位紀錄。
 - 反引號包住的 `[skip-flow]` 不算，方便使用者在說明文字裡討論這個標記。
 - 授權放行「下一個被擋下或警告的操作」，用掉就失效。使用者送出下一則提示時，沒用掉的授權也失效。
