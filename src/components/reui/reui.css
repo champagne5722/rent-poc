@@ -9,6 +9,8 @@
 @import 'tw-animate-css';
 @import './shadcn-tailwind.css';
 @import './reui-style-nova.css';
+/* 設計系統 v2 的主題（Linear 的量測值）：只在用了新範本的頁面生效，見該檔的檔頭 */
+@import './theme-linear.css';
 /* utilities 放在元件樣式之後：權重相同時，頁面寫的類別（例如側邊面板的寬度）蓋過元件的預設 */
 @import 'tailwindcss/utilities.css';
 
@@ -60,7 +62,14 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   /* 成功色沿用 DESIGN.md 的 semantic-success（:root 的 --color-semantic-success），shadcn 沒有這個語意色 */
-  --color-success: var(--color-semantic-success);
+  --color-success: var(--success, var(--color-semantic-success));
+  /* ReUI 的 Badge 用到的語意色（warning、*-foreground）。v2 主題給值；舊主題沿用 DESIGN.md 的語意色 */
+  --color-warning: var(--warning, var(--color-semantic-warning));
+  --color-success-foreground: var(--success, var(--color-semantic-success));
+  --color-warning-foreground: var(--warning, var(--color-semantic-warning));
+  --color-destructive-foreground: var(--destructive);
+  /* 第三級文字（編號、日期、件數）。只有 v2 主題有這一級；舊主題沒有，退回次要文字色 */
+  --color-tertiary-foreground: var(--tertiary-foreground, var(--muted-foreground));
   /* 錯誤與逾期的文字色沿用 semantic-error：shadcn 的 destructive 在選取列的灰底上只有 4.37:1（#871） */
   --color-error: var(--color-semantic-error);
   --color-border: var(--border);
@@ -89,7 +98,8 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  /* v2 主題把卡片與面板的圓角定成 12px（--radius-surface）；舊主題沒有這個變數，照原本的比例 */
+  --radius-xl: var(--radius-surface, calc(var(--radius) * 1.4));
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
@@ -132,6 +142,8 @@
   --status-done: oklch(0.6 0.13 155);
   --status-warn: oklch(0.72 0.15 60);
   --status-info: oklch(0.55 0.15 260);
+  /* 外框頁首列的高度。v2 主題（theme-linear.css）改成 44px */
+  --shell-header-height: 48px;
 }
 
 .dark {
@@ -246,14 +258,18 @@
 
 :where(.reui-root) {
   color: var(--foreground);
-  font-size: 14px;
-  line-height: 1.5;
+  /* v2 主題（theme-linear.css）把預設字級改成 13px／20px／500；舊主題沒有這三個變數，維持原值 */
+  font-size: var(--ui-font-size, 14px);
+  line-height: var(--ui-line-height, 1.5);
+  font-weight: var(--ui-font-weight, inherit);
+  font-variant-numeric: var(--ui-numeric, normal);
   -webkit-font-smoothing: antialiased;
 }
 
 /* 彈出層（Popover、選單、側邊面板）掛在 body，字型與文字色跟著新框架 */
 :where([data-slot$='-content'], [data-slot$='-popup']) {
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--ui-font-size, 14px);
+  line-height: var(--ui-line-height, 1.5);
+  font-weight: var(--ui-font-weight, inherit);
   -webkit-font-smoothing: antialiased;
 }

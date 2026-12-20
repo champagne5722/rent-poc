@@ -56,6 +56,11 @@ export const uiStructureExempt = [
   "**/*.test.tsx",
 ];
 
+// 設計系統（#1129、#1128）的範圍：版型與組合元件。這些檔案不得寫色碼、px 與 Tailwind 任意值（G1，rent/ds-no-raw-values），
+// 用到的代號必須在主題檔裡（G2，守門測試）。頁面（src/app）在路由登記表建好後加進來。
+// 守門測試（src/lib/ui-structure/）也讀這份清單，所以它是具名匯出。
+export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**"];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -144,6 +149,13 @@ const eslintConfig = defineConfig([
       "rent/ui-empty-action-default": "error",
       "rent/ui-one-primary": "error",
     },
+  },
+  // 設計系統的 G1：原始值只在主題檔（src/components/reui/theme-linear.css）。違反是 0，沒有基準。
+  {
+    files: designSystemScope.map((glob) => glob.replace(/\*\*$/, "**/*.{ts,tsx}")),
+    ignores: ["**/*.test.{ts,tsx}"],
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ds-no-raw-values": "error" },
   },
   // 頁面結構規則的基準（#279）：既有頁面還沒改完的違反。allow 是該檔容許的筆數。
   // 超過報錯，少於也報錯（要求把 allow 改成實際筆數，降到 0 就刪掉那一行）。所以頁面改好後必須回來降低基準。
