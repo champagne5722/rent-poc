@@ -108,6 +108,34 @@ describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
     expect((await postCancelPeriods(jsonReq(), ctx(caseId))).status).toBe(400);
   });
 
+  describe('終止日必須在租期內（#1038）', () => {
+    it.each([
+      ['早於租期開始', '2026-10-31'],
+      ['晚於租期結束', '2027-02-01'],
+    ])('沒有案件租期時以應收期別的起訖為準：%s回 400 out_of_term，期別不動', async (_label, terminationDate) => {
+      const caseId = await insertCase(kit.orgA);
+      const res = await postCancelPeriods(jsonReq({ terminationDate }), ctx(caseId));
+      expect(res.status).toBe(400);
+      expect((await json(res)).code).toBe('out_of_term');
+      expect((await periodStates(caseId)).every(([, s]: string[]) => s === 'active')).toBe(true);
+    });
+
+    it.each(['2026-11-01', '2027-01-31'])('租期的第一天與最後一天都可以（%s）', async (terminationDate) => {
+      const caseId = await insertCase(kit.orgA);
+      expect((await postCancelPeriods(jsonReq({ terminationDate }), ctx(caseId))).status).toBe(200);
+    });
+
+    it('案件有租期時以案件租期為準', async () => {
+      const caseId = await insertCase(kit.orgA);
+      await withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
+        tx.query(`UPDATE org.cases SET term_start = '2026-11-15', term_end = '2027-01-14' WHERE id = $1`, [caseId]),
+      );
+      expect((await postCancelPeriods(jsonReq({ terminationDate: '2026-11-10' }), ctx(caseId))).status).toBe(400);
+      expect((await postCancelPeriods(jsonReq({ terminationDate: '2027-01-20' }), ctx(caseId))).status).toBe(400);
+      expect((await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId))).status).toBe(200);
+    });
+  });
+
   it.each(['active', 'move_out', 'closed'])('案件在 %s：409 wrong_state，期別不動（取消不能復原，只在結算中做）', async (state) => {
     const caseId = await insertCase(kit.orgA, { state });
     const res = await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId));
