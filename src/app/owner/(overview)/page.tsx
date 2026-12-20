@@ -2,8 +2,8 @@
 // 帶 account 是示範資料，選示範帳號；只在示範與測試環境有效，其他環境忽略 account（#955）。
 import { notFound, redirect } from 'next/navigation';
 import AssetOverviewNext from '@/components/asset-overview/AssetOverviewNext';
-import { deriveAssetOverview } from '@/lib/asset-overview/derive';
-import { loadAssetOverviewSource } from '@/lib/asset-overview/load';
+import { EMPTY_ASSET_OVERVIEW } from '@/lib/asset-overview/facts';
+import { loadAssetOverviewFacts } from '@/lib/asset-overview/load';
 import { authorize, bindAccessContext } from '@/lib/authorize';
 import { requestContext } from '@/lib/current-request-context';
 import { demoDataEnabled } from '@/lib/demo-seed/enabled';
@@ -33,16 +33,16 @@ async function AssetOverviewPage({ account }: { account: string | undefined }) {
     redirect(`/login?next=${encodeURIComponent(account ? `/owner?account=${encodeURIComponent(account)}` : '/owner')}`);
   }
   if (account === undefined) {
-    if (rc.kind !== 'org') return <AssetOverviewNext overview={deriveAssetOverview([], () => null)} />;
+    if (rc.kind !== 'org') return <AssetOverviewNext overview={EMPTY_ASSET_OVERVIEW} canHoldAssets={false} />;
     const ctx = rc;
-    // 三個 authorize() 與資產總覽的資料載入同一組：這個組織身分有沒有資格讀物件與案件
-    const overviewSource = await withTx(toDbContext(ctx), async (tx) => {
+    // 這個組織身分有沒有資格讀物件與案件；由案件算出來的事實（出租、到期、簽署）要有查看案件的權限才讀
+    const overview = await withTx(toDbContext(ctx), async (tx) => {
       bindAccessContext(tx, ctx);
       await authorize(tx, 'property.read', { type: 'org' });
       await authorize(tx, 'case.list', { type: 'org' });
-      return loadAssetOverviewSource(tx, new Date());
+      return loadAssetOverviewFacts(tx, new Date());
     });
-    return <AssetOverviewNext overview={deriveAssetOverview(overviewSource.rows, (row) => overviewSource.hrefs.get(row.id) ?? null)} />;
+    return <AssetOverviewNext overview={overview} />;
   }
   const email = DEMO_ASSET_ACCOUNTS.find((a) => a.email === account)?.email;
   if (!email) notFound();

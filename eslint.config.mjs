@@ -59,7 +59,7 @@ export const uiStructureExempt = [
 ];
 
 // 設計系統 v2 已經改用頁面範本的頁面檔。
-const designSystemPages = [
+export const designSystemPages = [
   "src/app/owner/(overview)/*.tsx",
   "src/components/asset-overview/*.tsx",
 ];

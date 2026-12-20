@@ -3,15 +3,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { demoAssetRows } from '../demo-seed/mock-data/asset-list-rows';
+import { demoAssetOverview } from '../demo-seed/mock-data/asset-overview';
 import type { SpecDate } from '../demo-seed/mock-data/dates';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
-import { deriveAssetOverview } from './derive';
-import { loadAssetOverviewSource } from './load';
+import { countsOf } from './facts';
+import { loadAssetOverviewFacts, readSigningContracts } from './load';
 
-// 資產總覽讀真實資料（#916）。資料庫是 PGlite（app_rw，RLS 生效），資料由示範資料寫入（runMockSeed，含第二批的生效中租約）。
+// 資產總覽讀真實資料（#916、#828）。資料庫是 PGlite（app_rw，RLS 生效），資料由示範資料寫入（runMockSeed，含第二批的生效中租約與簽署中的契約）。
 // 看得到的範圍由登入者的組織脈絡決定：這裡逐一用不同組織的脈絡讀，確認互相看不到對方的資產。
 
 const NOW = new Date();
@@ -31,95 +31,106 @@ afterAll(async () => {
   fs.rmSync(storeRoot, { recursive: true, force: true });
 });
 
-async function overviewOf(orgName: string) {
-  const orgId = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [orgName])).rows[0].id);
-  return overviewOfOrgId(orgId);
-}
+const orgIdOf = (name: string) => withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [name])).rows[0].id);
+const factsOf = async (orgName: string) => {
+  const orgId = await orgIdOf(orgName);
+  return withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewFacts(tx, NOW));
+};
 
-async function overviewOfOrgId(orgId: string) {
-  const source = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW));
-  return { source, overview: deriveAssetOverview(source.rows, (row) => source.hrefs.get(row.id) ?? null) };
-}
-
-describe('loadAssetOverviewSource：資料庫已有的資料', () => {
-  it('林小姐：件數與示範資料規格一致（不動產 3、動產 7，不計入：不再使用 2、服務 2）', async () => {
-    const { overview } = await overviewOf('林小姐');
-    expect(overview.sections.map((s) => [s.category, s.count])).toEqual([['property', 3], ['movable', 7]]);
-    expect(overview.total).toBe(10);
-    expect(overview.notCounted).toEqual({ retired: 2, service: 2, notEstablished: 0 });
-    // 與示範資料推導的件數相同：第一批寫進資料庫的資產，數量沒有走樣
-    const demo = deriveAssetOverview(demoAssetRows('lin@example.com', TODAY), () => null);
-    expect(overview.sections.map((s) => s.count)).toEqual(demo.sections.map((s) => s.count));
-    expect(overview.notCounted).toEqual(demo.notCounted);
-  });
-
-  it('不動產的標題是地址，每一列有原因，可開到資產詳情', async () => {
-    const { overview } = await overviewOf('林小姐');
-    const property = overview.sections[0];
-    const demoTitles = demoAssetRows('lin@example.com', TODAY).filter((r) => r.view === 'property').map((r) => r.title).sort();
-    expect(property.rows.map((r) => r.title).sort()).toEqual(demoTitles);
-    for (const row of property.rows) {
-      expect(row.reasons.length).toBeGreaterThan(0);
-      expect(row.href).toMatch(/^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/);
-      expect(row.title).not.toMatch(/RE-\d/);
+describe('loadAssetOverviewFacts：資料庫已有的資料', () => {
+  it('林小姐：不動產 3 件、使用中的動產 7 件，與示範資料規格一致；地址相同，能開到資產詳情', async () => {
+    const facts = await factsOf('林小姐');
+    const demo = demoAssetOverview('lin@example.com', TODAY);
+    expect(facts.properties).toHaveLength(3);
+    expect(facts.movables).toBe(7);
+    expect(facts.movables).toBe(demo.movables);
+    expect(facts.properties.map((p) => p.address).sort()).toEqual(demo.properties.map((p) => p.address).sort());
+    for (const p of facts.properties) {
+      expect(p.href).toMatch(/^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/);
+      expect(p.address).not.toMatch(/RE-\d/);
+      expect(p.registration).toBeNull();
     }
   });
 
-  it('目前的流動來自資料庫的案件：草稿的租賃案件算招租中，生效中的租賃案件算出租中', async () => {
-    const { overview, source } = await overviewOf('林小姐');
-    const rows = overview.sections[0].rows;
-    // 資料庫有生效中的租約（和平東路）、草稿與已中止的案件（松仁路）、沒有案件的物件（羅斯福路）
-    const byAddress = (keyword: string) => rows.find((r) => r.title.includes(keyword))!;
-    const active = byAddress('和平東路');
-    expect(active.currentFlow).toBe('租賃案件（生效中）');
-    expect(active.flowSummary).toBe('出租中 1');
-    const draft = byAddress('松仁路');
-    // 已中止的案件不算進行中；只剩草稿，算招租中，不算出租中
-    expect(draft.currentFlow).toBe('租賃案件（草稿）');
-    expect(draft.flowSummary).toBe('招租中 1');
-    const none = byAddress('羅斯福路');
-    expect(none.currentFlow).toBe('沒有進行中的案件');
-    expect(none.flowSummary).not.toContain('出租中');
-    expect(none.flowSummary).not.toContain('招租中');
-    const drafts = source.rows.filter((r) => r.view === 'property' && r.flowCounts.letting > 0);
-    expect(drafts.length).toBeGreaterThan(0);
+  it('出租與空置來自資料庫的案件：生效中的租約算出租中，只有草稿的不算', async () => {
+    const facts = await factsOf('林小姐');
+    const byAddress = (keyword: string) => facts.properties.find((p) => p.address.includes(keyword))!;
+    // 和平東路有生效中的租約
+    expect(byAddress('和平東路').units).toEqual([{ label: null, rented: true, vacantDays: null }]);
+    // 松仁路只有草稿與已中止的案件，有公開中的刊登：空置，天數從刊登日起算
+    const draft = byAddress('松仁路').units[0];
+    expect(draft.rented).toBe(false);
+    expect(draft.vacantDays).toBeGreaterThanOrEqual(30);
+    // 羅斯福路沒有案件也沒有刊登：空置，但算不出天數
+    expect(byAddress('羅斯福路').units).toEqual([{ label: null, rented: false, vacantDays: null }]);
+    expect(countsOf(facts)).toMatchObject({ rented: 1, vacant: 2 });
   });
 
-  it('動產：服務類不計入，不再使用的不列出，位置寫物件地址', async () => {
-    const { overview } = await overviewOf('林小姐');
-    const movable = overview.sections[1];
-    expect(movable.rows.filter((r) => !r.counted)).toHaveLength(2);
-    expect(movable.rows).toHaveLength(9);
-    expect(movable.rows.some((r) => r.location && r.location !== '沒有位置' && r.href !== null)).toBe(true);
-    expect(movable.rows.every((r) => !/RE-\d|MV-\d/.test(r.title))).toBe(true);
+  it('修繕與租約：未完成的修繕寫報修到今天的天數，生效中的租約寫到期日與剩幾天', async () => {
+    const property = (await factsOf('林小姐')).properties.find((p) => p.address.includes('和平東路'))!;
+    expect(property.repairs).toHaveLength(1);
+    expect(property.repairs[0].openDays).toBeGreaterThan(14);
+    expect(property.leases).toHaveLength(1);
+    expect(property.leases[0]).toMatchObject({ unitLabel: null, renewing: false });
+    expect(property.leases[0].endsOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(property.leases[0].daysLeft).toBeGreaterThan(90);
+    expect(countsOf(await factsOf('林小姐'))).toMatchObject({ endingLeases: 0, openRepairs: 1 });
   });
 
-  it('黃小姐：登錄申請列在不動產段，不計入小計', async () => {
-    const { overview } = await overviewOf('黃小姐');
-    expect(overview.notCounted.notEstablished).toBe(1);
-    const row = overview.sections[0].rows.find((r) => !r.counted)!;
-    expect(row.health).toBe('not_established');
-    expect(row.reasons[0]).toContain('登錄申請');
-    expect(overview.sections[0].count).toBe(overview.sections[0].rows.length - 1);
+  it('簽署中的契約：契約種類、輪到誰簽、送簽到今天的天數；分租的單位寫單位名稱', async () => {
+    const facts = await factsOf('好室包租股份有限公司');
+    const signings = facts.properties.flatMap((p) => p.signings.map((s) => ({ address: p.address, ...s })));
+    expect(signings.map((s) => s.contract).sort()).toEqual(['master_lease', 'sublease']);
+    const master = signings.find((s) => s.contract === 'master_lease')!;
+    expect(master).toMatchObject({ unitLabel: null, turn: 'party_a' });
+    expect(master.sentDaysAgo).toBeGreaterThanOrEqual(0);
+    const sublease = signings.find((s) => s.contract === 'sublease')!;
+    expect(sublease.unitLabel).toContain('套房');
+    expect(sublease.sentDaysAgo).toBeGreaterThanOrEqual(0);
+    // 簽署中的契約一份只列一次
+    const orgId = await orgIdOf('好室包租股份有限公司');
+    const contracts = await withTx({ kind: 'org', orgId }, (tx) => readSigningContracts(tx));
+    expect(contracts).toHaveLength(2);
+    expect(signings).toHaveLength(2);
+  });
+
+  it('看不到別的組織的簽署中契約', async () => {
+    const orgId = await orgIdOf('林小姐');
+    expect(await withTx({ kind: 'org', orgId }, (tx) => readSigningContracts(tx))).toEqual([]);
+    expect(await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => readSigningContracts(tx))).toEqual([]);
+  });
+
+  it('黃小姐：登錄申請列在不動產裡，寫目前的步驟，不算出租或空置', async () => {
+    const facts = await factsOf('黃小姐');
+    const registration = facts.properties.find((p) => p.registration !== null)!;
+    expect(registration).toMatchObject({ registration: 'under_review', units: [], repairs: [], leases: [], signings: [] });
+    expect(countsOf(facts).rented + countsOf(facts).vacant).toBe(facts.properties.length - 1);
   });
 
   it('看得到的範圍依組織脈絡：陳家看不到林小姐的資產', async () => {
-    const lin = await overviewOf('林小姐');
-    const chen = await overviewOf('陳家');
-    const titles = (o: typeof lin) => new Set(o.overview.sections.flatMap((s) => s.rows.map((r) => r.title)));
-    for (const t of titles(chen)) expect(titles(lin).has(t)).toBe(false);
-    expect(chen.overview.total).toBeGreaterThan(0);
+    const lin = new Set((await factsOf('林小姐')).properties.map((p) => p.address));
+    const chen = await factsOf('陳家');
+    for (const p of chen.properties) expect(lin.has(p.address)).toBe(false);
+    expect(chen.properties.length).toBeGreaterThan(0);
   });
 
   it('沒有任何資產的組織是空的', async () => {
-    const { overview, source } = await overviewOfOrgId(kit.orgA);
-    expect(source.rows).toEqual([]);
-    expect(overview).toEqual({ total: 0, sections: [expect.objectContaining({ count: 0, rows: [] }), expect.objectContaining({ count: 0, rows: [] })], notCounted: { retired: 0, service: 0, notEstablished: 0 } });
+    expect(await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => loadAssetOverviewFacts(tx, NOW))).toEqual({ properties: [], movables: 0 });
   });
 
-  it('列沒有估值、報酬率與投資建議的欄位', async () => {
-    const { source } = await overviewOf('林小姐');
-    const keys = new Set(source.rows.flatMap((r) => Object.keys(r)));
-    for (const bad of ['value', 'valuation', 'roi', 'yield', 'price']) expect(keys.has(bad)).toBe(false);
+  it('沒有估值、報酬率、投資建議與承租人姓名的欄位', async () => {
+    const facts = await factsOf('林小姐');
+    const keys = new Set<string>();
+    const walk = (value: unknown) => {
+      if (Array.isArray(value)) value.forEach(walk);
+      else if (value !== null && typeof value === 'object') {
+        for (const [k, v] of Object.entries(value)) {
+          keys.add(k);
+          walk(v);
+        }
+      }
+    };
+    walk(facts);
+    for (const bad of ['value', 'valuation', 'roi', 'yield', 'price', 'rent', 'tenant', 'lessee', 'name']) expect(keys.has(bad), bad).toBe(false);
   });
 });

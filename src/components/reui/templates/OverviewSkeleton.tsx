@@ -6,7 +6,7 @@ import PageFrame from './PageFrame';
 export default function OverviewSkeleton({ title }: { title: string }) {
   return (
     <PageFrame title={title}>
-      <div aria-busy="true" aria-label="載入中" className="mx-auto flex w-full max-w-240 flex-col gap-6 px-8 pt-12 pb-8">
+      <div aria-busy="true" aria-label="載入中" className="mx-auto flex w-full max-w-(--content-max-width) flex-col gap-6 px-(--content-padding-x) pt-(--content-padding-top) pb-(--content-padding-bottom)">
         <Skeleton className="h-8 w-40" />
         <Skeleton className="h-20 w-full" />
         <Skeleton className="h-36 w-full" />

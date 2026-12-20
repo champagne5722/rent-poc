@@ -1,0 +1,37 @@
+{
+  "about": "後台畫面不得出現的詞與句型。兩種東西會被擋：內部用詞（使用者不這樣講，或一件事有兩個名稱），與系統自述（向使用者解釋系統怎麼算、哪裡還沒做好）。banned.guard.test.ts 掃原始碼裡給使用者看的字串，registry.guard.test.ts 掃渲染出來的畫面。",
+  "howToAdd": "加一筆時必須寫 reason（為什麼擋）與 rewrite（怎麼改）。from 寫這個詞是從哪裡發現的，或沿用哪一條既有規則。真的要用時（例如引用法條），在那一行或上一行寫註解 copy-ok: 加理由。",
+  "words": [
+    { "word": "流動", "from": "src/lib/asset-list/flow.ts、PRODUCT.md 的「資產流動」", "reason": "內部對出租、委託、簽約的總稱，屋主不這樣講，看不出是哪一件事。", "rewrite": "寫實際發生的事：出租中、空置幾天、哪一份契約等誰簽。" },
+    { "word": "健康度", "from": "src/lib/asset-list/live-health.ts 的 AssetHealth", "reason": "內部的分級名稱，使用者不知道它依什麼評。", "rewrite": "寫造成這個分級的事實與數字，例如「空置 77 天」。" },
+    { "word": "有風險", "from": "src/lib/asset-list/row.ts 的 ASSET_HEALTH_LABEL", "reason": "只有形容詞，看不出發生什麼事。", "rewrite": "寫事實與數字，例如「空置 77 天」。" },
+    { "word": "需要注意", "from": "src/lib/asset-list/row.ts 的 ASSET_HEALTH_LABEL", "reason": "只有形容詞，看不出要注意什麼。", "rewrite": "區段名稱用「要處理」；每一列寫事實與數字。" },
+    { "word": "沒有業務", "from": "src/lib/asset-list/row.ts 的 ASSET_HEALTH_LABEL", "reason": "「業務」是內部對案件種類的稱呼。", "rewrite": "寫「空置」，或不寫。" },
+    { "word": "閒置", "from": "src/lib/asset-list/flow.ts 的 FLOW_STATUS_LABEL", "reason": "同一件事有兩個名稱。GLOSSARY「資產總覽」的定義用「空置」。", "rewrite": "空置" },
+    { "word": "推導", "from": "上一版資產總覽的說明文字與程式註解", "reason": "向使用者解釋系統怎麼算。", "rewrite": "刪掉，只留算出來的事實。" },
+    { "word": "推算", "from": "同上", "reason": "向使用者解釋系統怎麼算。", "rewrite": "刪掉，只留算出來的事實。" },
+    { "word": "清冊", "from": "GLOSSARY.md「資產總覽」的 _Avoid_ 欄", "reason": "資產清冊另有定義（資產的明細清單），不是這一頁。", "rewrite": "資產總覽" },
+    { "word": "訊號", "from": "src/lib/demo-seed/mock-data/views.ts 的 HealthSignal", "reason": "內部對「造成分級的原因」的稱呼。", "rewrite": "直接寫那件事。" },
+    { "word": "工單", "from": "GLOSSARY.md「修繕紀錄」的 _Avoid_ 欄", "reason": "領域詞是「修繕紀錄」。", "rewrite": "修繕、修繕紀錄" },
+    { "word": "示範資料", "from": "#981：示範站與正式站用同一套畫面", "reason": "畫面不得有示範專用的標示。", "rewrite": "刪掉。" },
+    { "word": "資料庫", "from": "程式註解的用詞", "reason": "實作的詞，使用者不需要知道資料存在哪裡。", "rewrite": "刪掉，或寫使用者要做的事。" },
+    { "word": "數據", "from": "共用正本 ste100 的 china-term", "reason": "不是台灣用詞。", "rewrite": "資料、數字" },
+    { "word": "用戶", "from": "共用正本 ste100 的 china-term", "reason": "不是台灣用詞。", "rewrite": "使用者" },
+    { "word": "默認", "from": "共用正本 ste100 的 china-term", "reason": "不是台灣用詞。", "rewrite": "預設" },
+    { "word": "信息", "from": "共用正本 ste100 的 china-term", "reason": "不是台灣用詞。", "rewrite": "資訊" },
+    { "word": "優化", "from": "共用正本 ste100 的 china-term", "reason": "不是台灣用詞。", "rewrite": "改善，或寫改了什麼。" },
+    { "word": "無縫", "from": "共用正本 ste100 的 marketing", "reason": "行銷形容詞。", "rewrite": "刪掉，或換成量得到的事。" },
+    { "word": "輕鬆", "from": "共用正本 ste100 的 marketing", "reason": "行銷形容詞。", "rewrite": "刪掉。" },
+    { "word": "強大", "from": "共用正本 ste100 的 marketing", "reason": "行銷形容詞。", "rewrite": "刪掉。" }
+  ],
+  "patterns": [
+    { "id": "system-computes", "regex": "由.{0,8}(算出|決定|判斷|產生)", "example": "件數與狀態由資料算出", "from": "上一版資產總覽大標題下的說明", "reason": "系統自述：解釋數字怎麼來。使用者要的是數字。", "rewrite": "刪掉這一句。" },
+    { "id": "system-scope", "regex": "目前(只)?依.{1,30}判斷", "example": "健康度目前依租約到期、空置與修繕判斷", "from": "上一版資產總覽統計區後的註記", "reason": "系統自述：解釋判斷的範圍。", "rewrite": "刪掉；只顯示真的有資料的事實。" },
+    { "id": "not-ready", "regex": "(還沒|尚未)(有)?(接上|串接|寫入|上線)", "example": "租金逾期的資料還沒接上", "from": "上一版資產總覽統計區後的註記", "reason": "系統自述：告訴使用者哪裡還沒做好。", "rewrite": "還沒有資料的那一段不放。" },
+    { "id": "will-appear-here", "regex": "會(出現|顯示|列|放)在這(裡|邊|一頁)", "example": "你受託的物件，會出現在這裡", "from": "上一版資產總覽的空狀態", "reason": "系統自述：描述畫面自己。", "rewrite": "寫使用者下一步去哪裡做什麼，例如「到不動產登錄你的物件。」" },
+    { "id": "counting-rule", "regex": "不計入", "example": "不計入：不再使用的動產 2 件、服務 2 項", "from": "上一版資產總覽統計區後的註記", "reason": "系統自述：解釋數字的算法。", "rewrite": "統計名稱寫清楚算的是什麼（例如「使用中」），不另外解釋。" },
+    { "id": "dash", "regex": "——|—|－－", "example": "空置——77 天", "from": "共用正本 ste100 的 dash", "reason": "不用破折號。", "rewrite": "拆成兩個欄位或兩句。" },
+    { "id": "semicolon", "regex": "[；;]", "example": "空置 77 天；報修 14 天", "from": "共用正本 ste100 的 semicolon", "reason": "一列塞兩件事。", "rewrite": "一列一件事，或拆成兩句。" },
+    { "id": "not-but", "regex": "不是[^。！？\\n]{1,30}而是", "example": "這不是錯誤而是提醒", "from": "共用正本 ste100 的 not-but", "reason": "先否定再肯定的句型。", "rewrite": "直接寫後半句。" }
+  ]
+}

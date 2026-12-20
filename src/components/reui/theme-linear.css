@@ -79,6 +79,18 @@
   --shell-header-height: 44px;
   --shell-sidebar-width: 244px;
   --row-height: 44px;
+  /* 控制項（按鈕、區段標題列）的高度 */
+  --control-height: 28px;
+
+  /* 頁面範本的內容欄：最寬 960px，左右 32px，上 48px，下 32px；區段之間 32px */
+  --content-max-width: 960px;
+  --content-padding-x: 32px;
+  --content-padding-top: 48px;
+  --content-padding-bottom: 32px;
+  --section-gap: 32px;
+  /* 統計區的一格 */
+  --stat-padding-x: 16px;
+  --stat-padding-y: 14px;
 }
 
 :where(:root:has([data-ds='linear'])) {

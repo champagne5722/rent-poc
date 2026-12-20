@@ -24,6 +24,8 @@ export const DS_METRICS = {
 export interface DesignSystemExpectation {
   /** 這一頁至少要有幾列（列表的列）。空狀態的頁面是 0。 */
   minRows: number;
+  /** 內容欄的區段標題（h2），由上而下。空狀態的頁面是空的。 */
+  sections: readonly string[];
 }
 
 export async function designSystemViolations(page: Page, expectation: DesignSystemExpectation): Promise<string[]> {
@@ -68,6 +70,27 @@ export async function designSystemViolations(page: Page, expectation: DesignSyst
       const rows = Array.from(main.querySelectorAll('[data-slot="item"]')).filter(visible);
       if (rows.length < expected.minRows) out.push(`列表的列有 ${rows.length} 列，至少要 ${expected.minRows} 列`);
       for (const el of rows) if (!near(height(el), metrics.rowHeight)) out.push(`列高 ${height(el)}px，應為 ${metrics.rowHeight}px：「${(el.textContent ?? '').slice(0, 20)}」`);
+
+      // 列上的事實、次要欄位與統計格的名稱不得被截斷：只有使用者自己的資料（地址、名稱，data-copy="data"）可以截短
+      const clipped = (el: Element) => el.scrollWidth > el.clientWidth + 1;
+      for (const el of Array.from(main.querySelectorAll('[data-slot="item"] [data-slot="badge"], [data-slot="item"] > span, [data-slot="overview-stat"] > div')).filter(visible)) {
+        if (clipped(el)) out.push(`文字被截斷：「${(el.textContent ?? '').slice(0, 30)}」`);
+      }
+
+      // 捲動區必須能用鍵盤聚焦，內容沒有連結時才捲得動
+      // 後台外框自己也有同名的標記（AppShell），這裡要的是範本裡真正會捲動的那一個
+      const scroller = main.querySelector('[data-ds="linear"] [data-scroll-region="workspace"]');
+      if (!scroller) out.push('找不到捲動區（data-scroll-region="workspace"）');
+      else if ((scroller as HTMLElement).tabIndex !== 0) out.push('捲動區不能用鍵盤聚焦（tabindex 不是 0）');
+
+      // 列表的列必須在 role="list" 的容器裡
+      for (const el of Array.from(main.querySelectorAll('[role="listitem"]'))) {
+        if (el.parentElement?.getAttribute('role') !== 'list') out.push(`列不在 role="list" 的容器裡：「${(el.textContent ?? '').slice(0, 20)}」`);
+      }
+
+      // 區段：標題與順序
+      const titles = Array.from(main.querySelectorAll('section > div > h2')).filter(visible).map((el) => (el.textContent ?? '').trim());
+      if (titles.join('｜') !== expected.sections.join('｜')) out.push(`區段是「${titles.join('、')}」，應為「${expected.sections.join('、')}」`);
 
       // 按鈕（卡片內）：高 28px。側欄項目：高 28px
       for (const el of Array.from(main.querySelectorAll('[data-slot="button"]')).filter(visible)) {

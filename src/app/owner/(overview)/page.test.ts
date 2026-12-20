@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
   error: null as Error | null,
   context: { kind: 'org' } as { kind: string },
   loaded: [] as unknown[],
-  source: { rows: [] as unknown[], hrefs: new Map<string, string>() },
+  facts: { properties: [] as unknown[], movables: 0 },
 }));
 vi.mock('@/lib/pg/database', () => ({
   withTx: async (ctx: unknown, fn: (tx: unknown) => Promise<unknown>) => {
@@ -21,7 +21,7 @@ vi.mock('@/lib/pg/database', () => ({
   },
 }));
 vi.mock('@/lib/authorize', () => ({ authorize: async () => undefined, bindAccessContext: () => undefined }));
-vi.mock('@/lib/asset-overview/load', () => ({ loadAssetOverviewSource: async () => state.source }));
+vi.mock('@/lib/asset-overview/load', () => ({ loadAssetOverviewFacts: async () => state.facts }));
 vi.mock('@/lib/request-context', async (original) => ({ ...(await original<typeof import('@/lib/request-context')>()), toDbContext: (rc: unknown) => ({ ...(rc as object), db: true }) }));
 vi.mock('@/lib/current-request-context', () => ({
   requestContext: async () => {
@@ -50,7 +50,7 @@ beforeEach(() => {
   state.error = null;
   state.context = { kind: 'org' };
   state.loaded = [];
-  state.source = { rows: [], hrefs: new Map() };
+  state.facts = { properties: [], movables: 0 };
 });
 
 describe('屋主資產總覽頁', () => {
@@ -58,27 +58,29 @@ describe('屋主資產總覽頁', () => {
     const el = await openNext('chen.ming@example.com');
     expect(el.type).toBe(AssetOverviewNext);
     expect(Object.keys(el.props)).toEqual(['overview']);
-    expect(el.props.overview.total).toBeGreaterThan(0);
+    expect(el.props.overview.properties.length).toBeGreaterThan(0);
   });
 
   it('沒帶 account 時讀資料庫：用登入者的組織脈絡，沒有示範帳號切換', async () => {
-    state.source = {
-      rows: [{ view: 'property', id: 'P1', title: '臺北市某路 1 號', established: true, health: 'on_track', healthReasons: ['沒有逾期、空置、修繕或到期的問題'], currentFlow: '沒有進行中的案件', flowCounts: { renting: 0, letting: 0, idle: 1 } }],
-      hrefs: new Map([['P1', '/properties/P1']]),
+    state.facts = {
+      properties: [{ id: 'P1', address: '臺北市某路 1 號', href: '/properties/P1', registration: null, units: [{ label: null, rented: false, vacantDays: null }], repairs: [], leases: [], signings: [] }],
+      movables: 0,
     };
     const el = await openNext();
     expect(el.type).toBe(AssetOverviewNext);
     expect(state.loaded).toEqual([{ kind: 'org', db: true }]);
     expect(Object.keys(el.props)).toEqual(['overview']);
-    expect(el.props.overview.total).toBe(1);
-    expect(el.props.overview.sections[0].rows[0].href).toBe('/properties/P1');
+    expect(el.props.overview.properties).toHaveLength(1);
+    expect(el.props.overview.properties[0].href).toBe('/properties/P1');
   });
 
   it('登入的不是組織身分時，沒有資產，也不讀資料庫', async () => {
     state.context = { kind: 'party' };
     const el = await openNext();
     expect(state.loaded).toEqual([]);
-    expect(el.props.overview.total).toBe(0);
+    expect(el.props.overview).toEqual({ properties: [], movables: 0 });
+    // 空狀態只寫原因，不放去不動產登錄的動作
+    expect(el.props.canHoldAssets).toBe(false);
   });
 
   it('示範環境以外忽略 account，讀資料庫（#955）', async () => {

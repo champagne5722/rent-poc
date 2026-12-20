@@ -1,93 +1,124 @@
-import type { OverviewRowData, OverviewSectionData, OverviewTemplateProps, OverviewTone } from '@/components/reui/templates/OverviewTemplate';
-import { NO_OPEN_CASE, type AssetHealth } from '../asset-list/row';
-import { casesNav } from '../nav/cases';
+import { overviewSectionAnchor, type OverviewRowData, type OverviewSectionData, type OverviewStat, type OverviewTemplateProps } from '@/components/reui/templates/OverviewTemplate';
+import { CONTRACT_DOCUMENT_NAMES, signerRoleTitle } from '../labels';
 import { NAV_LABEL } from '../nav/labels';
 import { propertiesNav } from '../nav/properties';
-import type { AssetOverview, OverviewCategory, OverviewRow } from './derive';
+import { statusPresentation } from '../status-presentation';
+import { countsOf, endingLeasesOf, LEASE_ENDING_WINDOW_DAYS, signingsOf, todosOf, type AssetOverviewFacts, type OverviewProperty } from './facts';
 
-// 資產總覽交給「總覽」頁面範本的資料（設計系統 v2）。只把 derive.ts 推導好的清冊換成範本的形狀：
-// 統計區四格（總數、各分類的件數、需要注意的件數）、需要注意、進行中的流動、依分類。這裡不重算件數與健康度。
-// 只放件數，不顯示估值、報酬率與投資建議（P0-20 規則 5）。純函式，不含任何樣式。
-
-// 讀資料庫時的健康度只判斷租約到期、空置與修繕；其餘的來源還沒有寫入資料庫，寫明，免得「正常」被當成沒有問題的保證
-export const HEALTH_COVERAGE_NOTE = '健康度目前依租約到期、空置與修繕判斷；租金逾期、押金結算與當事人確認的資料還沒接上。';
+// 資產總覽交給「總覽」頁面範本的資料（設計系統 v2，內容第二版）。每一段回答屋主打開這一頁會問的一個問題：
+//   我的房子租出去了嗎   最上方四個數字
+//   有什麼要我處理       要處理
+//   合約簽到哪了         簽署中
+//   什麼快到期           90 天內到期的租賃合約
+//   我有哪些房子         不動產，與動產的件數
+// 這裡只把 facts.ts 的事實換成範本的形狀，不重算。純函式，不含任何樣式。
+// 畫面上的字都在這個檔與範本裡：每個標題與標籤必須登記在 src/lib/ui-copy/terms.json（來源是 GLOSSARY.md 或同類產品的用詞），
+// 寫法受 src/lib/ui-copy/banned.json 檢查。不顯示承租人姓名、估值、報酬率與投資建議（P0-20 規則 5）。
 
 const PROPERTIES_HREF = propertiesNav.admin[0].href;
-const CASES_HREF = casesNav.admin[0].href;
 
-/** 列在「需要注意」的健康度，與標籤圓點的色調。其餘的健康度不列。 */
-const ATTENTION_TONE: Partial<Record<AssetHealth, OverviewTone>> = { at_risk: 'danger', attention: 'warning' };
+/** 「不動產」那一段至多列幾件；其餘到不動產的列表看。 */
+export const PROPERTY_ROW_LIMIT = 5;
 
-function notCountedText({ retired, service, notEstablished }: AssetOverview['notCounted']): string | null {
-  const parts = [
-    ...(notEstablished > 0 ? [`尚未成立的登錄申請 ${notEstablished} 件`] : []),
-    ...(retired > 0 ? [`不再使用的動產 ${retired} 件`] : []),
-    ...(service > 0 ? [`服務 ${service} 項`] : []),
-  ];
-  return parts.length > 0 ? `不計入：${parts.join("、")}` : null;
+export interface AssetOverviewViewOptions {
+  /** 登入的是組織身分（屋主或業者）。不是的話沒有資產，空狀態也不放去處。 */
+  canHoldAssets?: boolean;
 }
 
-export function assetOverviewView(overview: AssetOverview): OverviewTemplateProps {
-  const title = NAV_LABEL.overview;
-  const description = '你名下與受託的資產。件數與狀態由資料算出。';
-  const all: { category: OverviewCategory; row: OverviewRow }[] = overview.sections.flatMap((s) => s.rows.map((row) => ({ category: s.category, row })));
+const placeOf = (property: OverviewProperty, unitLabel: string | null) => (unitLabel ? `${property.address} › ${unitLabel}` : property.address);
 
-  if (all.length === 0) {
-    return { title, description, stats: [], sections: [], empty: { title: '目前沒有資產', description: '你的物件與動產，或你受託的物件，會出現在這裡。' } };
+/** 一件不動產的出租狀況：一個租賃單位寫「出租中」或「空置」，好幾個寫各有幾間；有契約在簽時加「簽署中」。 */
+function occupancyOf(property: OverviewProperty): string[] {
+  if (property.registration) return ['登錄申請', statusPresentation('registrationStep', property.registration).label];
+  const rented = property.units.filter((u) => u.rented).length;
+  const vacant = property.units.length - rented;
+  const out = property.units.length === 1 ? [rented === 1 ? '出租中' : '空置'] : [...(rented > 0 ? [`出租中 ${rented} 間`] : []), ...(vacant > 0 ? [`空置 ${vacant} 間`] : [])];
+  return property.signings.length > 0 ? [...out, '簽署中'] : out;
+}
+
+export function assetOverviewView(facts: AssetOverviewFacts, { canHoldAssets = true }: AssetOverviewViewOptions = {}): OverviewTemplateProps {
+  const title = NAV_LABEL.overview;
+  if (facts.properties.length === 0 && facts.movables === 0) {
+    return {
+      title,
+      stats: [],
+      sections: [],
+      empty: canHoldAssets
+        ? { title: '還沒有資產', description: `到${NAV_LABEL.properties}登錄你的物件。`, action: { label: `前往${NAV_LABEL.properties}`, href: PROPERTIES_HREF } }
+        : { title: '還沒有資產', description: '用屋主或業者的帳號登入，才看得到資產。' },
+    };
   }
 
-  const attention: OverviewRowData[] = all.flatMap(({ category, row }) => {
-    const tone = row.health ? ATTENTION_TONE[row.health] : undefined;
-    return tone ? [{ id: row.id, icon: category, title: row.title, href: row.href, badge: { tone, label: row.healthLabel }, meta: row.reasons.join('；') }] : [];
-  });
-  const flows: OverviewRowData[] = all
-    .filter(({ row }) => row.currentFlow !== NO_OPEN_CASE)
-    .map(({ category, row }) => ({ id: row.id, icon: category, title: row.title, href: row.href, meta: row.currentFlow, trailing: row.flowSummary ?? undefined }));
-  const countOf = (category: OverviewCategory) => overview.sections.find((s) => s.category === category)?.count ?? 0;
-  const excluded = notCountedText(overview.notCounted);
+  const counts = countsOf(facts);
+  const todos = todosOf(facts);
+  const signings = signingsOf(facts);
+  const ending = endingLeasesOf(facts);
+  // GLOSSARY「合約」：介面標題用「合約」，不用「租約」
+  const endingTitle = `${LEASE_ENDING_WINDOW_DAYS} 天內到期的租賃合約`;
+
+  const stats: [OverviewStat, OverviewStat, OverviewStat, OverviewStat] = [
+    { label: '出租中', value: counts.rented, unit: '間', href: PROPERTIES_HREF },
+    { label: '空置', value: counts.vacant, unit: '間', href: PROPERTIES_HREF },
+    // 沒有到期的租約時那一段不出現，所以也不連過去
+    { label: endingTitle, value: counts.endingLeases, unit: '份', ...(counts.endingLeases > 0 ? { href: `#${overviewSectionAnchor('ending')}` } : {}) },
+    // 修繕紀錄還沒有自己的列表頁，所以這一格沒有連結
+    { label: '修繕中', value: counts.openRepairs, unit: '件' },
+  ];
+
+  const propertyRows: OverviewRowData[] = [...facts.properties]
+    // 成立的物件在前，登錄申請在後；各自依地址
+    .sort((a, b) => Number(a.registration !== null) - Number(b.registration !== null) || a.address.localeCompare(b.address, 'zh-Hant'))
+    .map((p) => ({ id: p.id, icon: 'property', title: p.address, href: p.href, details: occupancyOf(p) }));
 
   const sections: OverviewSectionData[] = [
     {
-      id: 'attention',
-      title: '需要注意',
-      count: attention.length,
-      link: { label: `在${NAV_LABEL.properties}查看`, href: PROPERTIES_HREF },
-      rows: attention,
-      emptyText: '沒有需要注意的不動產。',
+      id: 'todo',
+      title: '要處理',
+      count: todos.length,
+      rows: todos.map(({ property, unitLabel, fact }, i) => ({ id: `${property.id}-${i}`, icon: 'property', title: placeOf(property, unitLabel), href: property.href, fact })),
+      emptyText: '沒有要處理的事',
     },
     {
-      id: 'flows',
-      title: '進行中的流動',
-      count: flows.length,
-      link: { label: `在${NAV_LABEL.cases}查看`, href: CASES_HREF },
-      rows: flows,
-      emptyText: `${NO_OPEN_CASE}。`,
-    },
-    {
-      id: 'categories',
-      title: '依分類',
-      rows: overview.sections.map((s) => ({
-        id: s.category,
-        icon: s.category,
-        title: s.label,
-        // 動產還沒有自己的列表頁，所以這一列沒有連結
-        href: s.category === 'property' ? PROPERTIES_HREF : null,
-        trailing: `${s.count} 件`,
+      id: 'signing',
+      title: '簽署中',
+      count: signings.length,
+      rows: signings.map(({ property, signing }, i) => ({
+        id: `${property.id}-${i}`,
+        icon: 'property',
+        title: placeOf(property, signing.unitLabel),
+        href: property.href,
+        details: [CONTRACT_DOCUMENT_NAMES[signing.contract], `待${signerRoleTitle(signing.turn, signing.contract)}簽`],
+        ...(signing.sentDaysAgo === null ? {} : { trailing: signing.sentDaysAgo === 0 ? '今天送簽' : `${signing.sentDaysAgo} 天前送簽` }),
       })),
-      emptyText: '',
+    },
+    {
+      id: 'ending',
+      title: endingTitle,
+      count: ending.length,
+      rows: ending.map(({ property, lease }, i) => ({
+        id: `${property.id}-${i}`,
+        icon: 'property',
+        title: placeOf(property, lease.unitLabel),
+        href: property.href,
+        details: [`${lease.endsOn} 到期`],
+        trailing: lease.daysLeft === 0 ? '今天到期' : `剩 ${lease.daysLeft} 天`,
+      })),
+    },
+    {
+      id: 'properties',
+      title: NAV_LABEL.properties,
+      count: propertyRows.length,
+      link: { label: '查看全部', href: PROPERTIES_HREF },
+      rows: propertyRows,
+      rowLimit: PROPERTY_ROW_LIMIT,
+    },
+    {
+      id: 'movables',
+      title: '動產',
+      // 動產還沒有自己的列表頁，所以這一列沒有連結
+      rows: facts.movables > 0 ? [{ id: 'movables', icon: 'movable', title: '使用中', titleIsTerm: true, trailing: `${facts.movables} 件` }] : [],
     },
   ];
 
-  return {
-    title,
-    description,
-    stats: [
-      { label: '資產總數', value: overview.total, unit: '件' },
-      { label: '不動產', value: countOf('property'), unit: '件' },
-      { label: '動產', value: countOf('movable'), unit: '件' },
-      { label: '需要注意', value: attention.length, unit: '件' },
-    ],
-    notes: [...(excluded ? [excluded] : []), HEALTH_COVERAGE_NOTE],
-    sections,
-  };
+  return { title, stats, sections };
 }
