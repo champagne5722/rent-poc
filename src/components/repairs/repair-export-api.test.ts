@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { repairExportDownloadUrl, sendRepairExport } from './repair-api';
+import { downloadRepairExport, repairExportDownloadUrl, sendRepairExport } from './repair-api';
 
 // 轉租修繕紀錄匯出的呼叫（#1041，後端 #1036）。下載是 GET 連結，寄送是不帶本文的 POST；重寄、沒有收件人等錯誤寫成人看得懂的話。
 
@@ -37,5 +37,45 @@ describe('匯出修繕紀錄', () => {
       if (result.ok) throw new Error('應該失敗');
       expect(result.message, code).toContain(part);
     }
+  });
+});
+
+describe('下載修繕紀錄 PDF（#1107）：用 fetch，錯誤顯示原因而不是跳出 JSON', () => {
+  it('成功：回檔案與檔名', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('%PDF', { status: 200, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': "attachment; filename*=UTF-8''%E4%BF%AE%E7%B9%95.pdf" } })));
+    const result = await downloadRepairExport('C1');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.fileName).toBe('修繕.pdf');
+      expect(await result.data.blob.text()).toBe('%PDF');
+    }
+  });
+  it('沒有檔名標頭：用預設檔名', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('x', { status: 200 })));
+    const result = await downloadRepairExport('C1');
+    if (!result.ok) throw new Error('應該成功');
+    expect(result.data.fileName).toBe('修繕紀錄.pdf');
+  });
+  it('409 與 404：顯示原因文字', async () => {
+    mock(409, { error: 'raw', code: 'no_records' });
+    const a = await downloadRepairExport('C1');
+    if (a.ok) throw new Error('應該失敗');
+    expect(a.message).toContain('還沒有修繕紀錄');
+    expect(a.message).not.toContain('{');
+    mock(404, { error: 'not found' });
+    const b = await downloadRepairExport('C1');
+    if (b.ok) throw new Error('應該失敗');
+    expect(b.message).toContain('目前無法操作');
+  });
+  it('本文讀到一半斷線：回失敗，不拋例外', async () => {
+    const broken = { ok: true, status: 200, headers: new Headers(), blob: async () => { throw new Error('reset'); } };
+    vi.stubGlobal('fetch', vi.fn(async () => broken));
+    const result = await downloadRepairExport('C1');
+    expect(result.ok).toBe(false);
+  });
+  it('網路失敗：有說明', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    const result = await downloadRepairExport('C1');
+    expect(result.ok).toBe(false);
   });
 });

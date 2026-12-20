@@ -106,3 +106,40 @@ export interface RepairExportSent {
 }
 
 export const sendRepairExport = async (caseId: string) => pickData(await call<{ data: RepairExportSent }>(`${base(caseId)}/export`, { method: 'POST' }));
+
+export const DEFAULT_EXPORT_FILE_NAME = '修繕紀錄.pdf';
+
+function fileNameOf(disposition: string | null): string {
+  const match = disposition?.match(/filename\*=UTF-8''([^;]+)/i);
+  if (!match) return DEFAULT_EXPORT_FILE_NAME;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return DEFAULT_EXPORT_FILE_NAME;
+  }
+}
+
+/** 下載修繕紀錄 PDF（#1107）。用 fetch 取檔，伺服器回 JSON 錯誤時回原因文字，頁面不跳走。 */
+export async function downloadRepairExport(caseId: string): Promise<ApiResult<{ blob: Blob; fileName: string }>> {
+  let res: Response;
+  try {
+    res = await fetch(repairExportDownloadUrl(caseId));
+  } catch {
+    return { ok: false, status: 0, code: null, message: repairErrorText(null) };
+  }
+  if (!res.ok) {
+    let json: { error?: string; code?: string } = {};
+    try {
+      json = await res.json();
+    } catch {
+      // 回應沒有 JSON 本文，用狀態碼判斷
+    }
+    return { ok: false, status: res.status, code: json.code ?? null, message: repairErrorText(json.code ?? null, json.error, res.status) };
+  }
+  try {
+    return { ok: true, data: { blob: await res.blob(), fileName: fileNameOf(res.headers.get('Content-Disposition')) } };
+  } catch {
+    // 本文讀到一半斷線
+    return { ok: false, status: 0, code: null, message: repairErrorText(null) };
+  }
+}

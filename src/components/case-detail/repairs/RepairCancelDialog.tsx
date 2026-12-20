@@ -25,6 +25,12 @@ export default function RepairCancelDialog({ caseId, repairId, onDone }: RepairC
   const [failure, setFailure] = useState<string | null>(null);
   const error = validateCancelReason(reason).reason;
 
+  const changeOpen = (next: boolean) => {
+    setReason('');
+    setFailure(null);
+    setOpen(next);
+  };
+
   const onSend = async () => {
     if (busy || error) return;
     setBusy(true);
@@ -34,12 +40,12 @@ export default function RepairCancelDialog({ caseId, repairId, onDone }: RepairC
       setFailure(result.message);
       return;
     }
-    setOpen(false);
+    changeOpen(false);
     await onDone();
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+    <AlertDialog open={open} onOpenChange={(next) => !busy && changeOpen(next)}>
       <AlertDialogTrigger asChild>
         <Button size="sm" variant="destructive">
           {REPAIR_TEXT.cancelRecordButton}
