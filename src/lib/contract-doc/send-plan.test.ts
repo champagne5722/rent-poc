@@ -117,4 +117,34 @@ describe('draftSendPlan', () => {
       expect(plan.blockers.at(-1)).toContain('交付');
     });
   });
+
+  describe('簽署方式與現況確認附件頁的簽名框（#951）', () => {
+    const base = '/contracts/01HZ00000000000000ABCDEF00';
+    const box = (signer: string, id: string, page = 0) => ({ id, signer, page, x: 0.1, y: 0.1, w: 0.2, h: 0.05 });
+    const sublease = (over: Partial<Contract> = {}) =>
+      lease({ contract_type: 'sublease' as never, signature_fields: [box('party_a', 'a'), box('party_b', 'b'), box('practitioner', 'p')] as never, ...over }, { routing: { caseKind: 'sublease', brokerMediated: false } });
+
+    it('沒設定簽署方式是線上；草稿設為紙本時 method 是 paper，確認視窗據此寫列印簽章', () => {
+      expect(draftSendPlan({ contract: lease(), mandateItems: null, now: NOW })!.method).toBe('online');
+      expect(draftSendPlan({ contract: lease({ signing_method: 'paper' } as never), mandateItems: null, now: NOW })!.method).toBe('paper');
+    });
+
+    it('紙本不擋審閱期、不需要簽名框（和送簽 API 一致）', () => {
+      const plan = draftSendPlan({ contract: lease({ signing_method: 'paper', signature_fields: [], review_delivered_on: null } as never), mandateItems: null, now: NOW })!;
+      expect(plan.blockers).toEqual([]);
+    });
+
+    it('傳入頁面地圖時，附件頁缺簽名框列為缺項，連結帶到簽署區（預覽就在那裡）', () => {
+      const plan = draftSendPlan({ contract: sublease(), mandateItems: null, now: NOW, pages: { statusAnnexPage: 3 } })!;
+      const i = plan.blockers.findIndex((b) => b.includes('現況確認') && b.includes('簽名框'));
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect(plan.links![i]).toBe(`${base}/edit#signature-area`);
+    });
+
+    it('附件頁也有框就沒有這一項', () => {
+      const withAnnex = sublease({ signature_fields: [box('party_a', 'a'), box('party_b', 'b'), box('practitioner', 'p'), box('practitioner', 'q', 3), box('party_a', 'r', 3), box('party_b', 's', 3)] as never });
+      const plan = draftSendPlan({ contract: withAnnex, mandateItems: null, now: NOW, pages: { statusAnnexPage: 3 } })!;
+      expect(plan.blockers.filter((b) => b.includes('簽名框'))).toEqual([]);
+    });
+  });
 });

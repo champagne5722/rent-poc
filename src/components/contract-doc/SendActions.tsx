@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
 import type { DraftSendSigner } from '@/lib/contract-doc/send-plan';
+import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
 import { sendContract } from './doc-actions-api';
 
 // 送簽（#945）。文件頁與案件詳情共用：同一個按鈕、同一個確認視窗，行為只寫一處。
@@ -26,15 +27,23 @@ export const SEND_TEXT = {
   cancel: '取消',
   blockersHeading: '送簽前還差',
   continueEdit: '繼續編輯',
+  methodHeading: SIGNING_METHOD_TEXT.title,
+  methodOnline: `${SIGNING_METHOD_TEXT.online}：${SIGNING_METHOD_TEXT.onlineHint}`,
+  methodPaper: `${SIGNING_METHOD_TEXT.paper}：${SIGNING_METHOD_TEXT.paperHint}`,
+  paperAfter: '送出後，請列印合約，雙方簽章後上傳掃描檔。平台不寄信，確認連結由你交給對方。',
 } as const;
 
 /** 確認視窗的內容：合約名稱與簽署順序。 */
-export function SendConfirmSummary({ documentName, signers }: { documentName: string; signers: readonly DraftSendSigner[] }) {
+export function SendConfirmSummary({ documentName, signers, method = 'online' }: { documentName: string; signers: readonly DraftSendSigner[]; method?: 'online' | 'paper' }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p className="break-words">
         <span className="text-muted-foreground">合約</span>　{documentName}
       </p>
+      <p className="break-words">
+        <span className="text-muted-foreground">{SEND_TEXT.methodHeading}</span>　{method === 'paper' ? SEND_TEXT.methodPaper : SEND_TEXT.methodOnline}
+      </p>
+      {method === 'paper' && <p className="break-words text-muted-foreground">{SEND_TEXT.paperAfter}</p>}
       {signers.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <p className="text-muted-foreground">{SEND_TEXT.orderHeading}</p>
@@ -77,7 +86,7 @@ export function SendBlockersNote({ blockers, links }: { blockers: readonly strin
   );
 }
 
-export function SendButton({ id, documentName, signers }: { id: string; documentName: string; signers: readonly DraftSendSigner[] }) {
+export function SendButton({ id, documentName, signers, method = 'online' }: { id: string; documentName: string; signers: readonly DraftSendSigner[]; method?: 'online' | 'paper' }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,7 +101,7 @@ export function SendButton({ id, documentName, signers }: { id: string; document
     if (busy) return;
     setBusy(true);
     setError(null);
-    const result = await sendContract(id);
+    const result = await sendContract(id, method);
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
@@ -100,7 +109,7 @@ export function SendButton({ id, documentName, signers }: { id: string; document
     }
     // 成功後導到文件頁並帶回饋代碼：送簽後這裡的送簽按鈕會消失，回饋放在頁面層才不會跟著卸載
     close();
-    router.replace(`/contracts/${encodeURIComponent(id)}?notice=sent`);
+    router.replace(`/contracts/${encodeURIComponent(id)}?notice=${method === 'paper' ? 'sent_paper' : 'sent'}`);
     router.refresh();
   };
 
@@ -122,7 +131,7 @@ export function SendButton({ id, documentName, signers }: { id: string; document
             <AlertDialogTitle>{SEND_TEXT.title(documentName)}</AlertDialogTitle>
             <AlertDialogDescription>{SEND_TEXT.warning}</AlertDialogDescription>
           </AlertDialogHeader>
-          <SendConfirmSummary documentName={documentName} signers={signers} />
+          <SendConfirmSummary documentName={documentName} signers={signers} method={method} />
           {error && (
             <p role="alert" className="break-words text-sm text-destructive">
               {error}

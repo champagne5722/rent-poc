@@ -471,6 +471,13 @@ describe('contractDocOf：草稿的送簽前判斷（#945）', () => {
     expect(doc.sendPlan?.blockers.join('|')).toContain('2026-12-23');
   });
 
+  it('帶頁面地圖時，附件頁缺簽名框和其他缺項同一份：不能送簽，列出缺什麼（#951）', () => {
+    const sub = contract({ contract_type: 'sublease', review_delivered_on: '2026-12-10', fields: { ...leaseFields, routing: { caseKind: 'sublease', brokerMediated: false } } as never, signature_fields: [...(boxes as never[]), { id: 'p', signer: 'practitioner', page: 0, x: 0.1, y: 0.3, w: 0.2, h: 0.05 }] as never });
+    const doc = contractDocOf(input({ contract: sub, statusAnnexPages: { statusAnnexPage: 3 } }));
+    expect(doc.actions).not.toContain('send');
+    expect(doc.sendPlan?.blockers.join('|')).toContain('現況確認');
+  });
+
   it('沒有寫入權限的人：沒有送簽，也不帶 sendPlan（簽署人姓名與缺項不給唯讀的人）', () => {
     const doc = contractDocOf(input({ ...ready, canWrite: false }));
     expect(doc.actions).toEqual(['preview_pdf']);
