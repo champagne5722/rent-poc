@@ -67,6 +67,40 @@ describe('ListWorkspace', () => {
     expect(html.match(/data-list-row[^>]*><button type="button"/g)).toHaveLength(2);
   });
 
+  it('設了連結點擊（href）又有互動儲存格時，整列連結墊在底下，儲存格的按鈕不在連結裡（#1158）', () => {
+    const columns = [{ id: 'act', label: '動作', defaultOn: true, interactive: true, render: (r: Fruit) => createElement('button', { type: 'button' }, `吃 ${r.name}`) }];
+    const html = render({ columns });
+    expect(html).not.toMatch(/<a\b(?:(?!<\/a>)[\s\S])*<button\b/);
+    expect(html).toMatch(/data-list-row[^>]*><a class="absolute inset-0[^"]*" href="\/fruit\/1"/);
+    expect(html.match(/pointer-events-auto/g)).toHaveLength(ROWS.length);
+    expect(html.match(/<a\b/g)).toHaveLength(ROWS.length);
+  });
+
+  it('設了摘要與 direct、有互動儲存格時，有目的地的列也是墊在底下的連結（#1158）', () => {
+    const columns = [{ id: 'act', label: '動作', defaultOn: true, interactive: true, render: (r: Fruit) => createElement('button', { type: 'button' }, `吃 ${r.name}`) }];
+    const html = render({ open: { peek: (r) => r.name, direct: (r) => (r.id === '2' ? `/fruit/${r.id}` : null) }, columns });
+    expect(html).not.toMatch(/<a\b(?:(?!<\/a>)[\s\S])*<button\b/);
+    expect(html).toMatch(/<a class="absolute inset-0[^"]*" href="\/fruit\/2"/);
+  });
+
+  it('沒有互動儲存格的列表不變：整列是連結本身，沒有墊底的層（#1158）', () => {
+    const html = render();
+    expect(html).toMatch(/data-list-row[^>]*><a class="flex min-h-11[^"]*" href="\/fruit\/1"/);
+    expect(html).not.toContain('pointer-events-auto');
+    expect(html).not.toContain('absolute inset-0');
+  });
+
+  it('互動欄的儲存格不截斷，按鈕不會被裁掉；一般欄仍截斷（#1158）', () => {
+    const columns = [
+      { id: 'act', label: '動作', defaultOn: true, interactive: true, render: () => 'A' },
+      { id: 'id', label: '編號', defaultOn: true, render: () => 'B' },
+    ];
+    const html = render({ columns });
+    const spans = html.match(/<span class="[^"]*shrink-0 items-center[^"]*">/g) ?? [];
+    expect(spans.filter((s) => s.includes('pointer-events-auto')).every((s) => !s.includes('truncate'))).toBe(true);
+    expect(spans.filter((s) => !s.includes('pointer-events-auto')).every((s) => s.includes('truncate'))).toBe(true);
+  });
+
   it('填滿工作區卡片：沒有自己的外框與最小高度，頁首在捲動區外，只有一個捲動區', () => {
     const html = render();
     expect(html).toMatch(/class="[^"]*\bframe-fill\b/);
