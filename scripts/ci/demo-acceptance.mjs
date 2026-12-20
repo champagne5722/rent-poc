@@ -218,8 +218,11 @@ await check(SANDBOX_CHECK, async () => {
         },
         getSignLink: async (id) => asJson(await apiGet(page, `/api/contracts/${id}/sign-link`)),
         resend: async (id) => asJson(await apiPost(page, `/api/contracts/${id}/resend`)),
+        // 連結一取得就保留：重寄略過或失敗都不丟掉，後面的「簽署連結讀得到任務編號」才照常執行（#1104）
+        onLink: (url) => {
+          state.signLink = url;
+        },
       });
-      state.signLink = outcome.link ?? null;
       return outcome.skip ? { skip: outcome.skip } : undefined;
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error));
@@ -231,11 +234,12 @@ await check(SANDBOX_CHECK, async () => {
 
 // #1059：簽署連結讀得到任務編號。「簽完到合約生效」靠它讀任務編號（官方文件沒載明連結內容，是假設，見 docs/dottedsign-integration.md），
 // 所以先確認：只解析上一項拿到的連結，不呼叫點點簽、不同意 Quick Sign。失敗時下一項不執行，不會送簽、不會用掉驗收合約。
+// 前置條件是「已取得連結」，不是「上一項通過」：重寄略過或失敗時，連結仍已取得，這一項與下一項照常執行（#1104）。
 const LINK_CHECK = '簽署連結讀得到任務編號';
 await check(LINK_CHECK, async () => {
   if (!state.signLink) throw new Error('上一項沒有取得簽署連結');
   parseSignLink(state.signLink);
-}, [SANDBOX_CHECK]);
+});
 
 // 審閱期要滿三日才能線上送簽，所以不在這一次執行內新建合約：用種子在驗收專用組織備好的合約，先接著簽簽署中的，沒有才取待送簽的草稿，
 // 用完時記為略過。簽署連結只在記憶體裡，不印出。驗收帳號還沒建立（示範站還沒清空重建）時記為略過。
@@ -266,7 +270,7 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
       return null;
     },
   });
-}, [SANDBOX_CHECK, LINK_CHECK, FIRST_LAYER]);
+}, [LINK_CHECK, FIRST_LAYER]);
 
 await check('前台租屋頁的地圖載入完成', async () => {
   const context = await newContext();

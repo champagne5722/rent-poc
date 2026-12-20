@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, isPdf, parseOtpCode, parseSignLink, quickSign, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signaturePngBase64, signingContractIds } from './demo-acceptance-core.mjs';
 
 const row = (to, code) => `<tr><td>10:00</td><td>${to}</td><td>login</td><td>${code}</td></tr>`;
@@ -185,6 +186,37 @@ test('sandboxSigningFlow：重寄遇到 429 或 request_too_frequently 記為略
     const out = await sandboxSigningFlow(okSteps({ resend: async () => sent }));
     assert.equal(out.contractId, 'C1');
     assert.match(out.skip, /點點簽頻率限制/);
+  }
+});
+
+test('sandboxSigningFlow：重寄回 mail_failed（點點簽沙盒寄不出信）記為略過並寫明原因，其他錯誤仍失敗（#1104）', async () => {
+  for (const sent of [
+    { status: 502, body: { error: '重寄簽署通知失敗：點點簽寄信失敗，請稍後再試，或改用「取得簽署連結」把連結交給簽署人' } },
+    { status: 502, body: { error: '點點簽 API /v1/sign_tasks/email_request 失敗（400）：{"error_key":"mail_failed"}' } },
+  ]) {
+    const out = await sandboxSigningFlow(okSteps({ resend: async () => sent }));
+    assert.equal(out.contractId, 'C1');
+    assert.equal(out.link, sandboxLink);
+    assert.match(out.skip, /點點簽沙盒寄不出信（示範簽署人用保留網域），正式環境照重寄驗證清單驗/);
+  }
+  for (const sent of [
+    { status: 502, body: { error: '點點簽 API /v1/sign_tasks/email_request 失敗（403）：{"error_key":"task_not_accessible"}' } },
+    { status: 502, body: { error: '點點簽找不到這位簽署人的待簽關卡（stage_not_found）' } },
+    { status: 403, body: { error: '沒有權限' } },
+  ]) {
+    await assert.rejects(sandboxSigningFlow(okSteps({ resend: async () => sent })), /重寄簽署通知回應/);
+  }
+});
+
+test('sandboxSigningFlow：重寄略過或失敗時，已取得的簽署連結仍交給呼叫端保留（#1104）', async () => {
+  for (const sent of [
+    { status: 502, body: { error: '點點簽寄信失敗' } },
+    { status: 502, body: { error: '點點簽 API 失敗（403）：task_not_accessible' } },
+    { status: 200, body: { data: {} } },
+  ]) {
+    const kept = [];
+    await sandboxSigningFlow(okSteps({ onLink: (url) => kept.push(url), resend: async () => sent })).catch(() => undefined);
+    assert.deepEqual(kept, [sandboxLink]);
   }
 });
 
@@ -400,4 +432,10 @@ test('前置項目沒有通過時，「簽完到合約生效」是失敗（略�
   assert.equal(results[1].skipNote, undefined);
   assert.deepEqual(state.sent, []);
   assert.deepEqual(failedItems(results), ['簽署連結讀得到任務編號', '簽完到合約生效']);
+});
+
+test('驗收腳本：後面兩項不以「簽署連結與重寄」通過為前置，重寄略過或失敗時照常執行（#1104）', () => {
+  const script = readFileSync(new URL('./demo-acceptance.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(script, /\[SANDBOX_CHECK[,\]]/);
+  assert.match(script, /onLink:/);
 });

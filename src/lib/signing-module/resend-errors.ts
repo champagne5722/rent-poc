@@ -7,6 +7,11 @@ export function isRateLimited(error: string): boolean {
   return error.includes('request_too_frequently') || /（429）/.test(error);
 }
 
+/** 點點簽寄信失敗：error_key 是 mail_failed。重試只會再失敗，所以不自動重試（#1104）。 */
+export function isMailFailed(error: string): boolean {
+  return error.includes('mail_failed');
+}
+
 const EXPLANATIONS: readonly [key: string, text: string][] = [
   ['request_too_frequently', '點點簽限制寄信頻率，寄信太頻繁，請稍後再按重寄'],
   ['stage_not_found', '點點簽找不到這位簽署人的待簽關卡，平台與點點簽的簽署進度可能不同步，請重新整理頁面；仍然失敗請聯絡平台'],

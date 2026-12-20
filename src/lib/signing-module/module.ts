@@ -28,7 +28,7 @@ import {
   type OutboxRow,
   type OutboxStatus,
 } from './outbox';
-import { explainResendError, isRateLimited } from './resend-errors';
+import { explainResendError, isMailFailed, isRateLimited } from './resend-errors';
 import { assertClock, dbNow } from '../pg/clock';
 import { advanceProgress, normalizeEmail, type ProgressOutcome } from './progress';
 import type {
@@ -474,8 +474,9 @@ export function createSigningModule({
       }
     } catch (e) {
       const error = errorMessage(e);
-      // 服務商限制寄信頻率時不自動重試：重試只會再撞限制，還會在使用者不知情時多寄一封
-      const retry = !(row.action === 'resend_sign_task' && isRateLimited(error));
+      // 服務商限制寄信頻率，或回報寄信失敗（mail_failed）時不自動重試：重試只會再撞限制或再失敗，
+      // 還會在使用者不知情時多寄一封。使用者看到說明後自己決定再按重寄（#1104）
+      const retry = !(row.action === 'resend_sign_task' && (isRateLimited(error) || isMailFailed(error)));
       const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error, undefined, retry));
       return { kind: 'failed', error, status };
     }

@@ -628,6 +628,21 @@ describe('撤回與重寄：失敗留待重試', () => {
       expect(resend).toHaveBeenCalledTimes(1);
     });
 
+    it('點點簽寄信失敗（mail_failed）：不排入重試，outbox 轉 failed，不留下待寄紀錄（#1104）', async () => {
+      const resend = vi.fn<SigningProvider['resend']>(async () => {
+        throw new Error('點點簽 API /v1/sign_tasks/email_request 失敗（400）：{"error_code":1,"error_key":"mail_failed"}');
+      });
+      const { subject, signing } = await sentOver(webhookProvider(resend));
+
+      const error = await signing.resend(subject).catch((e: unknown) => e as Error);
+      expect(error).toMatchObject({ status: 502 });
+      expect((error as Error).message).toContain('點點簽寄信失敗');
+      expect((error as Error).message).not.toContain('已排入重試');
+      expect((await outboxRows()).at(-1)).toMatchObject({ action: 'resend_sign_task', status: 'failed' });
+      expect(await signing.drainOutbox(kit.orgA, 10)).toEqual([]);
+      expect(resend).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       ['stage_not_found', '找不到這位簽署人的待簽關卡'],
       ['task_not_waiting', '還沒進入等待簽署'],

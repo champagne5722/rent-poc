@@ -132,6 +132,9 @@ async function requireLiveMode(meta) {
 
 const isRateLimitedResponse = (res) => res.status === 429 || /request_too_frequently|（429）|寄信太頻繁/.test(JSON.stringify(res.body ?? ''));
 
+// 點點簽沙盒寄不出信：route 的訊息是中文說明（不含 error_key），也可能是原文（#1104）
+const isMailFailedResponse = (res) => /mail_failed|點點簽寄信失敗/.test(JSON.stringify(res.body ?? ''));
+
 const errorOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.message ?? JSON.stringify(res.body ?? '')).slice(0, 200)}`;
 
 /**
@@ -139,7 +142,9 @@ const errorOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.me
  * 取得簽署連結要回 200 而且是點點簽的網址（證明送簽時任務真的建在沙盒），再重寄通知要回 200 並帶 resent_to。
  * 取得連結失敗的合約換下一份，全部失敗才失敗。重寄不換合約：連結已通過，重寄失敗就是重寄的問題。
  * 重寄遇到 429 或 request_too_frequently（點點簽限制寄信頻率）不算失敗：回傳的物件帶 skip，驗收記為略過。
- * steps：meta()、listContracts()、getSignLink(id)、resend(id)，由呼叫端接到示範站的 HTTP API。
+ * 重寄回 mail_failed（沙盒寄不出信，示範簽署人用保留網域）也記為略過（#1104）；403、stage_not_found 等其他錯誤仍失敗。
+ * 取得連結成功就呼叫 onLink(url)，不論後面重寄的結果，讓呼叫端保留連結給「簽署連結讀得到任務編號」。
+ * steps：meta()、listContracts()、getSignLink(id)、resend(id)、onLink(url，選用)，由呼叫端接到示範站的 HTTP API。
  */
 export async function sandboxSigningFlow(steps) {
   await requireLiveMode(steps.meta);
@@ -160,8 +165,12 @@ export async function sandboxSigningFlow(steps) {
       host = '';
     }
     if (host !== 'dottedsign.com' && !host.endsWith('.dottedsign.com')) throw new Error('簽署連結不是點點簽的網址');
+    steps.onLink?.(url);
     const sent = await steps.resend(id);
     if (isRateLimitedResponse(sent)) return { contractId: id, link: url, skip: '點點簽頻率限制，沒有驗到重寄' };
+    if (sent.status !== 200 && isMailFailedResponse(sent)) {
+      return { contractId: id, link: url, skip: '點點簽沙盒寄不出信（示範簽署人用保留網域），正式環境照重寄驗證清單驗' };
+    }
     if (sent.status !== 200) throw new Error(`重寄簽署通知回應 ${errorOf(sent)}`);
     if (typeof sent.body?.data?.resent_to !== 'string') throw new Error('重寄簽署通知的回應沒有 resent_to');
     return { contractId: id, link: url };
