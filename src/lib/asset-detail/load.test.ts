@@ -95,6 +95,13 @@ describe('屋主讀自己的資產', () => {
     expect(fact(d, '依據')[0]).toContain('信託登記');
   });
 
+  it('物件管理資料（#1123）：屋主自己登錄的物件能封存與新增分租單位，並帶出所有權部', async () => {
+    const d = await detailOf('陳家', 'RE-03');
+    expect(d.management).toMatchObject({ archived: false, canManage: true, canArchive: true });
+    expect(d.management?.ownershipRoster?.ownership_type).toBe('common');
+    expect(d.management?.ownershipRoster?.rows.filter((r) => r.is_mine)).toHaveLength(1);
+  });
+
   it('動產：讀組織登記的動產與它的持有關係，沒有持有關係的是歸屬待確認', async () => {
     const lin = await detailOf('林小姐', 'RE-01');
     expect(lin.movables.length).toBeGreaterThan(0);

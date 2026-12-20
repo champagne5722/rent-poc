@@ -7,7 +7,7 @@ import PageHeader from '@/components/page/PageHeader';
 export default function ForbiddenDetail() {
   return (
     <Flex vertical gap="large">
-      <PageHeader title="合約詳情" back={{ href: '/contracts', label: backTo(NAV_LABEL.contracts) }} />
+      <PageHeader title="合約詳情" back={{ href: '/cases', label: backTo(NAV_LABEL.cases) }} />
       <EmptyState description="目前的身分沒有查看合約的權限。請從左上角切換身分。" />
     </Flex>
   );
