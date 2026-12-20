@@ -30,7 +30,7 @@ afterEach(() => vi.restoreAllMocks());
 const NOW = new Date('2026-11-09T03:00:00Z');
 const inOrg = <T,>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId }, fn);
 
-const idleSigning: JobSigning = { drainInbox: async () => [], drainOutbox: async () => [] };
+const idleSigning: JobSigning = { drainInbox: async () => [], drainOutbox: async () => [], reconcileStalled: async () => [] };
 const realEmails: JobNotifications = {
   drainEmails: (orgId, limit) =>
     drainNotificationEmails(orgId, limit, {

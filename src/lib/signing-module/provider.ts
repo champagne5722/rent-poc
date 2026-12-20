@@ -115,4 +115,8 @@ export interface SigningProvider {
   // 下載任務的文件本體。失敗時拋出的訊息會記進保存失敗紀錄。
   downloadFile(taskRef: string, kind: ContractFileKind): Promise<Uint8Array>;
   parseWebhook(rawBody: string, headers: WebhookHeaders): ParsedWebhook;
+  // 選填。主動向服務商查任務目前的狀態（webhook 遺失時的補償，#1126）。
+  // 服務商回終局狀態（完成、拒簽、撤回）時回標準化的事件，其餘（進行中、過期等）回 null。
+  // 沒有這個欄位的服務商（mock、紙本）不參與補償。
+  fetchTerminalEvent?(taskRef: string): Promise<SigningEvent | null>;
 }
