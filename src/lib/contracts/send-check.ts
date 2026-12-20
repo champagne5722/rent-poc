@@ -1,0 +1,251 @@
+import { currentDocument } from '../case-documents/repository';
+import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
+import { caseTermAvailable, isBrokeredCase } from '../case-store';
+import { contractPdfRenderer } from '../contract-pdf';
+import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
+import { MANDATOR_CONTACT_LABELS } from '../management-notice-fields';
+import type { MandateItem } from '../mandate-schedule';
+import { getMandateItems } from '../mandate-schedule/repository';
+import { usesConditionAnnex } from '../master-lease-clauses';
+import { HOST_REFUSALS } from '../paper-signing/host';
+import { paperHostRoleOf } from '../paper-signing/host-role';
+import type { OrgTx } from '../pg/with-tx';
+import { refreshPracticeFields } from '../practice-platform-fields';
+import { getPracticeRegistry } from '../practice-registry';
+import { loadSendInputs, prepareContractSend, type PreparedContractSend, type SendInputs } from '../practitioner-assignment/send';
+import { isCalendarDate } from '../review-period';
+import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
+import type { SigningMethod } from '../signing-module/provider';
+import { statusAnnexPageMap } from '../status-annex/server';
+import type { Contract } from '../types';
+import { getContractCaseId } from './repository';
+
+// 送簽前檢查（#1116）：送簽 API（POST /api/contracts/[id]/send）與唯讀的檢查 API（GET /api/contracts/[id]/send-check）
+// 共用的同一份判斷。擋下送簽的條件只寫在這裡（與這裡呼叫的檢查函式），送簽不另寫一份。
+//
+// 分兩步，讓交易內只做資料庫讀取（ADR-0012 決議 10）：
+// 1. `loadSendFacts(tx, contract)` 在交易內讀判斷要的事實。
+// 2. `evaluateContractSend(facts, method, now)` 在交易外判斷：產 PDF 算附件頁頁碼、查執業人員登錄。
+//
+// 結果是「擋下」的清單，順序就是送簽 API 回應的優先順序（沿用送簽原本的檢查順序）：
+// 送簽 API 回第一個擋下的狀態碼與訊息（回應形狀不變）；檢查 API 把全部擋下攤平成原因清單，不在第一項就停。
+// 只有兩種情況提早結束：不是草稿、合約類型不支援送簽。這兩種之後的檢查沒有意義。
+
+/** 送簽前檢查的原因碼。送簽前檢查（send-preconditions）的碼原樣沿用，另加合約層的檢查。 */
+export type SendCheckCode =
+  | SendBlockCode
+  | 'not_draft'
+  | 'type_not_supported'
+  | 'disclosure_required'
+  | 'fields_missing'
+  | 'mandator_contact_required'
+  | 'term_overlap'
+  | 'routing_invalid'
+  | 'signers_invalid'
+  | 'paper_not_supported'
+  | 'paper_no_counterparty'
+  | 'consent_not_sendable';
+
+/** 一項擋下送簽的原因。`code` 穩定，畫面依它決定連到哪裡；`message` 是給使用者看的說明。 */
+export interface SendCheckReason extends Omit<SendBlockReason, 'code'> {
+  code: SendCheckCode;
+  /** 缺漏的欄位名稱，只在 `fields_missing` 與 `mandator_contact_required` 出現。 */
+  field?: string;
+}
+
+/** 送簽 API 擋下時的回應（形狀沿用 #1116 之前的送簽 route）。 */
+export type SendBlockResponse =
+  | { kind: 'refused'; status: number; message: string; extra?: Record<string, string | number | boolean> }
+  | { kind: 'reasons'; status: number; error: string; reasons: unknown };
+
+/** 一個擋下：送簽 API 的回應與檢查 API 的原因清單。兩者出自同一個判斷。 */
+export interface SendBlock {
+  response: SendBlockResponse;
+  reasons: SendCheckReason[];
+}
+
+/** 判斷要讀的事實，在同一個交易內取得。 */
+export interface SendFacts {
+  contract: Contract;
+  inputs: SendInputs;
+  mandateItems?: MandateItem[];
+  caseId: string | null;
+  /** 仲介成交的租約，不動產說明書還沒完成。 */
+  disclosurePending: boolean;
+  /** 同一個租賃單位在這段期間沒有衝突。沒有期間或沒有案件時是 true。 */
+  termAvailable: boolean;
+  /** 案件目前的附件二（包租用）。沒有時是 null。 */
+  consentDocument: { status: string } | null;
+}
+
+export type SendEvaluation =
+  | { ok: true; prepared: Extract<PreparedContractSend, { ok: true }>; facts: SendFacts }
+  | { ok: false; blocks: SendBlock[] };
+
+const NOT_DRAFT_MESSAGE = '僅草稿可送簽';
+
+/** 不是草稿的擋下。送簽在鎖定草稿時也用它（讀取之後被別人送出的最後防線）。 */
+export const NOT_DRAFT_BLOCK: SendBlock = {
+  response: { kind: 'refused', status: 409, message: NOT_DRAFT_MESSAGE, extra: { code: 'not_draft' } },
+  reasons: [{ code: 'not_draft', message: NOT_DRAFT_MESSAGE }],
+};
+
+const refusedBlock = (status: number, message: string, code: SendCheckCode, reasons?: SendCheckReason[]): SendBlock => ({
+  response: { kind: 'refused', status, message, extra: { code } },
+  reasons: reasons ?? [{ code, message }],
+});
+
+function termOf(contract: Contract): [unknown, unknown] | null {
+  switch (contract.contract_type) {
+    case 'master_lease':
+    case 'lease':
+      return [contract.fields.startDate, contract.fields.endDate];
+    case 'management':
+    case 'letting_mandate':
+      return [contract.fields.termStart, contract.fields.termEnd];
+    default:
+      return null;
+  }
+}
+
+/** 交易內讀判斷要的事實。只讀，不寫資料。 */
+export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<SendFacts> {
+  const caseId = await getContractCaseId(tx, contract.id);
+  const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : undefined;
+  // 仲介成交的租約：不動產說明書完成之後，契約書才得送簽（ADR-0112 決議 6，經紀業條例第 24 條第 1 項）
+  const disclosurePending =
+    contract.contract_type === 'lease' && caseId !== null && (await isBrokeredCase(tx, caseId)) && (await currentDocument(tx, caseId, 'property_disclosure'))?.status !== 'completed';
+  // 同一個租賃單位同時只能有一件同種的委託或包租，期間不得重疊，跨組織也算。租約與包租的期間也不得並存（0326）
+  const term = termOf(contract);
+  const termAvailable = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) ? await caseTermAvailable(tx, caseId, { start: term[0] as string, end: term[1] as string }) : true;
+  const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, consentDocument };
+}
+
+/**
+ * 唯讀的檢查要看「送簽當下」的合約：送簽前會重新帶入平台的欄位（業者與執業人員的登記資料），內容有變時資料庫清空審閱期的交付日（MIL-242）。
+ * 這裡只在記憶體套用同樣的改動，不寫資料庫。送簽 API 則真的寫入後再讀（send.ts）。
+ */
+export async function contractAsSent(tx: OrgTx, contract: Contract): Promise<Contract> {
+  if (contract.status !== 'draft') return contract;
+  const fields = await refreshPracticeFields(tx, contract, contract.fields);
+  if (JSON.stringify(fields) === JSON.stringify(contract.fields)) return contract;
+  return { ...contract, fields, review_delivered_on: null } as Contract;
+}
+
+/** 欄位缺漏：一個欄位一項原因。委託人的聯絡資料只由委託人自己填，另給原因碼，畫面提示「請委託人填寫」（MIL-212 資料段二）。 */
+function fieldsBlock(contract: Contract, missing: string[]): SendBlock {
+  const mandator = (label: string) => contract.contract_type === 'management' && MANDATOR_CONTACT_LABELS.includes(label);
+  const needsMandator = missing.some(mandator);
+  return refusedBlock(
+    400,
+    `請先完成欄位：${missing.join('、')}`,
+    needsMandator ? 'mandator_contact_required' : 'fields_missing',
+    missing.map((label) => ({ code: mandator(label) ? 'mandator_contact_required' : 'fields_missing', message: `${label}還沒填`, field: label })),
+  );
+}
+
+/**
+ * 判斷這份合約能不能用這種方式送簽，列出全部擋下。
+ * @param now 判定時點（審閱期、證書效期）。呼叫端傳入，送簽是送簽當下，不在這裡讀時鐘。
+ */
+export async function evaluateContractSend(facts: SendFacts, method: SigningMethod, now: Date): Promise<SendEvaluation> {
+  const { contract, inputs, mandateItems } = facts;
+  if (contract.status !== 'draft') return { ok: false, blocks: [NOT_DRAFT_BLOCK] };
+  // PDF 與必填欄位都依合約類型
+  if (!contractPdfRenderer(contract.contract_type) || !contractTypeDefinition(contract.contract_type).sendSupported) {
+    const message = '這個合約類型尚未支援送簽';
+    return { ok: false, blocks: [refusedBlock(400, message, 'type_not_supported')] };
+  }
+
+  const blocks: SendBlock[] = [];
+  if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
+
+  const missing = missingFieldsForSendOf(contract, mandateItems ? { mandateItems } : undefined);
+  if (missing.length > 0) blocks.push(fieldsBlock(contract, missing));
+
+  if (!facts.termAvailable) {
+    blocks.push(
+      refusedBlock(
+        409,
+        contract.contract_type === 'lease'
+          ? '這個租賃單位在這段期間已經有包租，租約與包租的期間不得並存，請調整期間'
+          : '這個租賃單位在這段期間已經有同一種委託或包租，或有租約與包租並存，請調整期間',
+        'term_overlap',
+      ),
+    );
+  }
+
+  // 現況確認附件頁的簽署區域（MIL-71）：附件頁的頁碼由 PDF 版面算出。欄位還沒填完時 PDF 可能產不出來，
+  // 那時跳過這一項（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出
+  let pages: Awaited<ReturnType<typeof statusAnnexPageMap>>;
+  try {
+    pages = await statusAnnexPageMap(contract, mandateItems);
+  } catch (e) {
+    if (missing.length === 0) throw e;
+    pages = undefined;
+  }
+
+  // 簽署序列由簽章分流規則表產生（ADR-0018）。送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格、出租權源、
+  // 共有人同意、轉租的包租效期、範本審閱、附件頁簽署區域、審閱期、代辦帳號
+  const prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), now.toISOString(), { pages, method });
+  if (!prepared.ok) {
+    const code: SendCheckCode = inputs.routing.ok ? 'signers_invalid' : 'routing_invalid';
+    blocks.push({
+      response: { kind: 'reasons', status: prepared.status, error: prepared.error, reasons: prepared.reasons },
+      reasons: prepared.reasons.length > 0 ? prepared.reasons : [{ code, message: prepared.error }],
+    });
+  }
+
+  // 紙本：規則表必須有這個合約的主辦席位，簽署人中至少有一位對方，否則上傳之後沒有人能確認，任務會停在簽署中
+  if (method === 'paper') {
+    const host = paperHostRoleOf(contract.contract_type, contract.fields);
+    if (!host.ok) blocks.push(hostBlock('paper_not_supported'));
+    else if (prepared.ok && !prepared.signers.some((s) => (s.role === 'party_a' || s.role === 'party_b') && s.role !== host.hostRole)) blocks.push(hostBlock('paper_no_counterparty'));
+  }
+
+  // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二送不出去時兩份都不送
+  if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
+    const blocked = subleaseConsentSendBlock(contract, facts.consentDocument);
+    if (blocked) blocks.push(refusedBlock(409, blocked, 'consent_not_sendable'));
+  }
+
+  if (blocks.length > 0 || !prepared.ok) return { ok: false, blocks };
+  return { ok: true, prepared, facts };
+}
+
+function hostBlock(code: 'paper_not_supported' | 'paper_no_counterparty'): SendBlock {
+  const { status, message } = HOST_REFUSALS[code];
+  return refusedBlock(status, message, code);
+}
+
+/** 檢查 API 的原因清單：全部擋下攤平。 */
+export function sendCheckReasons(evaluation: SendEvaluation): SendCheckReason[] {
+  return evaluation.ok ? [] : evaluation.blocks.flatMap((b) => b.reasons);
+}
+
+/** 檢查的結果（檢查 API 與畫面共用）。 */
+export interface ContractSendCheck {
+  sendable: boolean;
+  method: SigningMethod;
+  reasons: SendCheckReason[];
+  /** 換證窗口內的提醒。仍得送簽。 */
+  notices: SendNotice[];
+  /** 合約所在的案件。畫面把不動產說明書的缺項連到案件頁。 */
+  caseId: string | null;
+}
+
+/** 合約沒有指定時，送簽用草稿記下的簽署方式（#951）；沒設定是線上。 */
+export const defaultSendMethod = (contract: Pick<Contract, 'signing_method'>): SigningMethod => (contract.signing_method === 'paper' ? 'paper' : 'online');
+
+/** 唯讀的送簽前檢查。facts 由呼叫端在交易內用 loadSendFacts 讀好，這裡在交易外判斷。 */
+export async function checkContractSend(facts: SendFacts, method: SigningMethod, now: Date): Promise<ContractSendCheck> {
+  const evaluation = await evaluateContractSend(facts, method, now);
+  return {
+    sendable: evaluation.ok,
+    method,
+    reasons: sendCheckReasons(evaluation),
+    notices: evaluation.ok ? evaluation.prepared.notices : [],
+    caseId: facts.caseId,
+  };
+}

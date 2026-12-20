@@ -17,6 +17,7 @@ import { POST as send } from './[id]/send/route';
 import { POST as voidContract } from './[id]/void/route';
 import { POST as createProperty } from '../properties/route';
 import { POST as create } from './route';
+import { checkThenSend } from './send-check-test-kit';
 
 // 審閱期（MIL-242 資料段）：業者記錄交付契約全文的日期，滿三個曆日才能線上送簽。
 // 閘門：送簽前的檢查（prepareContractSend，預覽共用）與合約訂閱者的 beforeSend（最後防線）。
@@ -197,7 +198,8 @@ describe('審閱期閘門：線上送簽', () => {
   it('沒有交付日：預覽與送簽都列出 review_not_delivered，合約維持草稿', async () => {
     const id = await readyDraft();
     expect(await previewCodes(id)).toEqual(['review_not_delivered']);
-    const res = await send(req('POST'), ctx(id));
+    // 送簽前檢查 API 與送簽一致（#1116）
+    const { res } = await checkThenSend(id);
     expect(res.status).toBe(400);
     const body = await json(res);
     expect(reasonCodes(body)).toEqual(['review_not_delivered']);

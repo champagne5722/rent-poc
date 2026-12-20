@@ -21,6 +21,7 @@ import { POST as sendContract } from './[id]/send/route';
 import { POST as advance } from '../mock/advance/route';
 import { deliverDraft } from './review-delivery-test-kit';
 import { POST as postContract } from './route';
+import { checkThenSend } from './send-check-test-kit';
 
 // 委託租賃與仲介成交的租約（#855，ADR-0106 決議 7、8，ADR-0112 決議 6）。接縫是 route handler 的 response。
 // 兩個組織：kit.orgA 是經紀業者，kit.orgB 是屋主。
@@ -169,7 +170,8 @@ describe('仲介成交的租約', () => {
     expect((await json(await getContractRoute(req('GET'), params({ id: lease.contractId })))).data.fields.routing.brokerMediated).toBe(true);
 
     // 說明書還沒完成：租約不能送簽
-    const early = await sendContract(req('POST'), params({ id: lease.contractId }));
+    // 送簽前檢查 API 與送簽一致（#1116）
+    const { res: early } = await checkThenSend(lease.contractId);
     expect({ status: early.status, code: (await json(early)).code }).toEqual({ status: 409, code: 'disclosure_required' });
     const notReady = await sendDisclosure(req('POST'), params({ id: lease.caseId }));
     expect((await json(notReady)).error).toContain('還沒上傳');
@@ -232,7 +234,7 @@ describe('仲介成交的租約', () => {
     // 簽完也不能換人：換來的人沒有簽過不動產說明書
     expect((await json(await swap())).code).toBe('disclosure_locked');
     // 說明書的條件已過，租約接著檢查自己的缺漏
-    const next = await sendContract(req('POST'), params({ id: lease.contractId }));
+    const { res: next } = await checkThenSend(lease.contractId);
     expect((await json(next)).code).not.toBe('disclosure_required');
   });
 

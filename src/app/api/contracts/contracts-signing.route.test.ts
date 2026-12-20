@@ -136,7 +136,7 @@ describe('POST /api/contracts/[id]/send', () => {
 
     const id = await readyDraft();
     await send(req('POST'), ctx(id));
-    expect(await snap(await send(req('POST'), ctx(id)))).toEqual({ status: 409, body: JSON.stringify({ error: '僅草稿可送簽' }) });
+    expect(await snap(await send(req('POST'), ctx(id)))).toEqual({ status: 409, body: JSON.stringify({ code: 'not_draft', error: '僅草稿可送簽' }) });
   });
 
   it('別的組織、不存在、格式錯誤的 ID 回同一個 404', async () => {

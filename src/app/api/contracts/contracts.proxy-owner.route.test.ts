@@ -16,6 +16,7 @@ import { POST as send } from './[id]/send/route';
 import { POST as createProperty } from '../properties/route';
 import { POST as create } from './route';
 import { deliverDraft } from './review-delivery-test-kit';
+import { checkThenSend } from './send-check-test-kit';
 
 // 代辦帳號的線上簽署擋（MIL-258 資料段二，第 20 條）。簽署人的 email 是保留網域（代辦帳號）時，線上簽署送不出去，要改用紙本簽署。
 // 閘門：送簽前的檢查（prepareContractSend，預覽共用）與合約訂閱者的 beforeSend（最後防線）。紙本不受影響。
@@ -90,7 +91,8 @@ const previewReasons = async (id: string) => (await json(await getPractitioners(
 describe('送簽前的檢查：簽署人是代辦帳號時列出固定的原因', () => {
   it('送簽 route 回 400，原因是固定的碼與訊息，合約維持草稿', async () => {
     const id = await readyDraft(PROXY_EMAIL);
-    const res = await send(req('POST'), ctx(id));
+    // 送簽前檢查 API 與送簽一致（#1116）
+    const { res } = await checkThenSend(id);
     expect(res.status).toBe(400);
     const body = await json(res);
     expect(body.reasons).toEqual([{ code: PROXY_OWNER_ONLINE_SIGN_CODE, message: PROXY_OWNER_ONLINE_SIGN_MESSAGE }]);
