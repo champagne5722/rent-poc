@@ -78,6 +78,29 @@ export interface CaseMainAction {
   sendPlan?: DraftSendPlan | null;
 }
 
+/** 委託租賃案件底下，一件仲介成交的租約（#1048）。經紀業者只看得到租約的狀態與自己做的兩件事，看不到承租人。 */
+export interface CaseDetailBrokeringTask {
+  leaseCaseId: string;
+  /** 租約案件編號的短碼，畫面用來區分多件租約。 */
+  label: string;
+  /** 租約還是草稿，才能指派與上傳。 */
+  draft: boolean;
+  brokerEmploymentId: string | null;
+  brokerName: string | null;
+  disclosureStatus: 'draft' | 'signing' | 'completed' | 'declined' | 'voided' | null;
+  disclosureFileName: string | null;
+}
+
+/**
+ * 經紀業者的委託租賃案件頁（#1048）：指派經紀人與上傳不動產說明書。只給主辦的經紀業者；
+ * canEdit 是登入者有沒有 `mandate.broker_lease` 權限，沒有時只看狀態，沒有按鈕。
+ */
+export interface CaseDetailBrokering {
+  tasks: CaseDetailBrokeringTask[];
+  candidates: { employmentId: string; name: string }[];
+  canEdit: boolean;
+}
+
 export interface CaseDetailView {
   id: string;
   /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
@@ -117,4 +140,6 @@ export interface CaseDetailView {
   canAddCoLessee?: boolean;
   /** 主要動作（#945）。沒有時不帶。 */
   mainAction?: CaseMainAction;
+  /** 仲介成交的租約要做的事（#1048）。只有主辦的委託租賃案件，而且已有成交的租約時才帶。 */
+  brokering?: CaseDetailBrokering;
 }
