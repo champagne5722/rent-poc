@@ -75,3 +75,12 @@ test('輪換 workflow：密碼不寫進摘要、檔案或標準輸出', async ()
   }
   assert.doesNotMatch(text, /upload-artifact/);
 });
+
+test('輪換 workflow：用 setup-gcloud 並固定主版本，gcloud 指令才有保證的環境', async () => {
+  const text = code(await read(ROTATE));
+  const auth = text.indexOf('google-github-actions/auth@');
+  const setup = text.search(/google-github-actions\/setup-gcloud@v\d+/);
+  const add = text.indexOf('gcloud secrets versions add');
+  assert.ok(setup > auth, 'setup-gcloud 必須在登入之後');
+  assert.ok(add > setup, 'setup-gcloud 必須在第一個 gcloud 指令之前');
+});

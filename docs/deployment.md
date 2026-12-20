@@ -480,7 +480,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 輪換驗證用的密碼（#1020）：在 GitHub 的 Actions 頁籤執行 `rotate-verify-password`，分支選 `demo`；或執行 `gh workflow run rotate-verify-password.yml --ref demo`。不在本機下指令。它依序做：
 
 1. 產生隨機密碼（`openssl rand -hex 24`），先用 `::add-mask::` 遮蔽，再用 stdin 寫成 `demo-verify-auth-password` 的新版本。值不印出、不寫檔、不進摘要與輸出。
-2. 重新部署 Cloud Run（`gcloud run services update`，建新 revision，讀 `:latest`）。
+2. 重新部署 Cloud Run（`gcloud run services update`，建新 revision，讀 `:latest`）。這一步同時設定環境變數 `VERIFY_AUTH_ROTATED_AT`（目前時間）：它的值沒有任何程式讀取，用途只是讓服務設定有變動，強制建出新 revision。這個變數會留在服務上，每次輪換更新它的值，不必手動清除。
 3. 呼叫 `demo-acceptance.yml` 跑部署後驗收。全部通過代表新密碼已生效。
 
 失敗時的狀態：
@@ -488,14 +488,18 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 | 失敗在 | 結果 | 處理 |
 |---|---|---|
 | 第 1 步寫入前 | 舊密碼仍有效，示範站照常 | 看紀錄修正後重跑 |
-| 第 2 步 | 新版本已存在，示範站仍在用舊 revision（舊密碼有效） | 重跑 workflow；或執行 `gh workflow run ci-deploy.yml --ref demo` 重新部署 |
+| 第 2 步 | 新版本已存在。Cloud Run 的 secret 環境變數在實例啟動時才解析，新舊實例可能並存，密碼可能是新也可能是舊 | 重跑輪換，重跑後兩邊一致。無法退回舊密碼，回復方法只有重跑輪換 |
 | 第 3 步 | 示範站已換新密碼，驗收沒過 | 看 `acceptance` 的摘要；問題修好後執行 `gh workflow run ci-deploy.yml --ref demo` |
+
+輪換 workflow 與 `ci-deploy` 的 deploy 共用併發群組 `deploy-demo`。群組只保留一個執行中與一個排隊中的工作，新工作進來時，已在排隊的工作會被取消。被取消的工作不會自動補跑，必須在前一個工作結束後重跑。
 
 舊版本不會自動停用。要停用舊版本或刪除舊的 GitHub secret `DEMO_VERIFY_AUTH_PASSWORD`，必須使用者說「刪」。
 
 輪換使用者保管的那組，照上一節「換 Basic Auth 密碼」。兩組互不影響。
 
 ### 驗證用密碼的權限設定（#1020，一次性）
+
+**必須在 #1020 合併後、第一次推 demo 之前完成。** 沒做時，部署本身成功，但 `acceptance` 讀不到 secret 而失敗（不回滾部署）。
 
 `acceptance` 與輪換 workflow 都用部署用 service account（`DEPLOY_SA`，`rent-poc-deployer@<專案 ID>.iam.gserviceaccount.com`）登入。它對 `demo-verify-auth-password` 需要兩個權限，只限這個 secret，不給整個專案：
 
