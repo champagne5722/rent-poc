@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Bold, Building2, CalendarDays, ChevronDown, FileText, Italic, Search, Underline } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/reui/ui/accordion';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/ui/alert';
@@ -1022,30 +1022,45 @@ export function SpecimenRows({ id, part }: { id: string; part: SpecimenPart }) {
   ));
 }
 
-/** 把範例縮到卡片的範例區裡完整顯示：量出範例原本的大小，比框大就等比縮小；框的大小改變時重算。 */
-function FitToBox({ box, children }: { box: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+/**
+ * 把範例縮到卡片的範例區裡完整顯示：量出範例原本的大小，比框大就等比縮小；框的大小改變時重算。
+ * 範例放在絕對定位的內層（原尺寸、左上角為縮放原點），外層 frame 的寬高寫成縮放後的大小，
+ * 所以版面上占的空間就是看到的大小：置中由外面的 flex 負責，範例區的 scrollWidth 也不會被原尺寸撐大。
+ */
+function FitToBox({ children }: { children: ReactNode }) {
+  const frame = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const outer = box.current;
+    // 子元件的 layout effect 比父元件的 ref 先執行，所以不從父元件傳 ref 進來，直接取自己的外框
     const content = inner.current;
-    if (!outer || !content) return;
+    const sized = frame.current;
+    const outer = sized?.parentElement;
+    if (!outer || !content || !sized) return;
     const fit = () => {
       const style = getComputedStyle(outer);
       const availW = outer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const availH = outer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       // offsetWidth／offsetHeight 是縮放前的大小
-      const next = Math.min(1, availW / content.offsetWidth, availH / content.offsetHeight);
-      // 縮放值是量出來的，直接寫在元素上，不經 JSX 的 style
-      content.style.transform = Number.isFinite(next) && next > 0 && next < 1 ? `scale(${next})` : '';
+      const w = content.offsetWidth;
+      const h = content.offsetHeight;
+      const ratio = Math.min(1, availW / w, availH / h);
+      const next = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+      // 縮放值與縮放後的大小是量出來的，直接寫在元素上，不經 JSX 的 style
+      content.style.transform = next < 1 ? `scale(${next})` : '';
+      sized.style.width = `${w * next}px`;
+      sized.style.height = `${h * next}px`;
     };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(outer);
+    observer.observe(content);
     return () => observer.disconnect();
-  }, [box]);
+  }, []);
   return (
-    <div ref={inner} className="w-max shrink-0">
-      {children}
+    <div ref={frame} className="relative shrink-0 overflow-clip">
+      <div ref={inner} className="absolute top-0 left-0 w-max origin-top-left">
+        {children}
+      </div>
     </div>
   );
 }
@@ -1053,10 +1068,9 @@ function FitToBox({ box, children }: { box: RefObject<HTMLDivElement | null>; ch
 /** 總覽卡片上的範例：元件的範例段，不能操作（inert），只給人看，寬的元件縮小到完整顯示。沒有範例時寫「第二批補上」。 */
 export function SpecimenPreview({ id }: { id: string }) {
   const rows = specimenItems(id, 'example');
-  const box = useRef<HTMLDivElement>(null);
   return (
-    <div ref={box} inert data-slot="specimen" className="flex h-36 items-center justify-center overflow-hidden border-b bg-background p-4">
-      {rows.kind === 'items' ? <FitToBox box={box}>{rows.items[0].node}</FitToBox> : <span className="text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</span>}
+    <div inert data-slot="specimen" className="flex h-36 items-center justify-center overflow-hidden border-b bg-background p-4">
+      {rows.kind === 'items' ? <FitToBox>{rows.items[0].node}</FitToBox> : <span className="text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</span>}
     </div>
   );
 }
