@@ -141,7 +141,9 @@ function fieldsBlock(contract: Contract, missing: string[]): SendBlock {
     400,
     `請先完成欄位：${missing.join('、')}`,
     needsMandator ? 'mandator_contact_required' : 'fields_missing',
-    missing.map((label) => ({ code: mandator(label) ? 'mandator_contact_required' : 'fields_missing', message: `${label}還沒填`, field: label })),
+    missing.map((label) =>
+      mandator(label) ? { code: 'mandator_contact_required', message: `${label}還沒填，請委託人填寫`, field: label } : { code: 'fields_missing', message: `${label}還沒填`, field: label },
+    ),
   );
 }
 
@@ -188,8 +190,15 @@ export async function evaluateContractSend(facts: SendFacts, method: SigningMeth
 
   // 簽署序列由簽章分流規則表產生（ADR-0018）。送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格、出租權源、
   // 共有人同意、轉租的包租效期、範本審閱、附件頁簽署區域、審閱期、代辦帳號
-  const prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), now.toISOString(), { pages, method });
-  if (!prepared.ok) {
+  // 欄位還沒填完時，下面的檢查可能讀到沒有值的欄位而失敗：那時只列已知的原因（欄位缺漏已列出），填完再檢查。填完還失敗是程式錯誤，照常丟出
+  let prepared: PreparedContractSend | null;
+  try {
+    prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), now.toISOString(), { pages, method });
+  } catch (e) {
+    if (missing.length === 0) throw e;
+    prepared = null;
+  }
+  if (prepared && !prepared.ok) {
     const code: SendCheckCode = inputs.routing.ok ? 'signers_invalid' : 'routing_invalid';
     blocks.push({
       response: { kind: 'reasons', status: prepared.status, error: prepared.error, reasons: prepared.reasons },
@@ -201,7 +210,7 @@ export async function evaluateContractSend(facts: SendFacts, method: SigningMeth
   if (method === 'paper') {
     const host = paperHostRoleOf(contract.contract_type, contract.fields);
     if (!host.ok) blocks.push(hostBlock('paper_not_supported'));
-    else if (prepared.ok && !prepared.signers.some((s) => (s.role === 'party_a' || s.role === 'party_b') && s.role !== host.hostRole)) blocks.push(hostBlock('paper_no_counterparty'));
+    else if (prepared?.ok && !prepared.signers.some((s) => (s.role === 'party_a' || s.role === 'party_b') && s.role !== host.hostRole)) blocks.push(hostBlock('paper_no_counterparty'));
   }
 
   // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二送不出去時兩份都不送
@@ -210,7 +219,7 @@ export async function evaluateContractSend(facts: SendFacts, method: SigningMeth
     if (blocked) blocks.push(refusedBlock(409, blocked, 'consent_not_sendable'));
   }
 
-  if (blocks.length > 0 || !prepared.ok) return { ok: false, blocks };
+  if (blocks.length > 0 || !prepared?.ok) return { ok: false, blocks };
   return { ok: true, prepared, facts };
 }
 

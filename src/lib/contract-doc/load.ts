@@ -9,7 +9,8 @@ import type { OrgTx } from '../pg/with-tx';
 import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { contractSubject, signing } from '../signing-module';
-import { draftStatusAnnexPages } from './annex-pages';
+import { checkContractSend, contractAsSent, defaultSendMethod, loadSendFacts, type SendFacts } from '../contracts/send-check';
+import { dbNow } from '../pg/clock';
 import { contractDocOf, type ContractDocInput } from './derive';
 import { filesNeedRefetch } from './refetch';
 import { loadContractDocForMember } from './member-load';
@@ -50,7 +51,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
   if (rc.kind !== 'org') return { kind: 'forbidden' };
   if (!isUlid(id)) return { kind: 'not_found' };
 
-  let read: Omit<ContractDocInput, 'progress'> | 'no_case' | null;
+  let read: (Omit<ContractDocInput, 'progress'> & { sendFacts: SendFacts | null; sendAt: Date | null }) | 'no_case' | null;
   try {
     read = await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);
@@ -72,7 +73,12 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         if (document) documents.push({ type, status: document.status });
       }
       const { canWrite, canSign, canRefetch } = await readDocPermissions(tx, id);
+      // 送簽前檢查（#1116）：和送簽 API 同一份判斷。只有能送簽的人看得到缺項；交易內只讀事實，判斷在交易外
+      const sendFacts: SendFacts | null = canWrite && contract.status === 'draft' ? await loadSendFacts(tx, await contractAsSent(tx, contract)) : null;
+      const sendAt = sendFacts ? await dbNow(tx) : null;
       return {
+        sendFacts,
+        sendAt,
         canWrite,
         canSign,
         canRefetch,
@@ -85,7 +91,6 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         mandateItems,
         listing,
         documents,
-        now: new Date(),
       };
     });
   } catch (error) {
@@ -100,8 +105,8 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
   const progress = await signing.getProgress(contractSubject(id));
   // 簽署文件有沒有缺只有補抓按鈕要用：已完成、而且登入者能補抓時才查
   const filesMissing = read.canRefetch && read.contract.status === 'completed' ? filesNeedRefetch(await signing.listFiles(contractSubject(id))) : false;
-  // 附件頁的簽名框缺漏要和其他缺項一起列（#951）。算頁碼要產出 PDF，所以放在交易外，不佔著資料庫連線；
-  // 只有能送簽的人看得到缺項，沒有寫入權限不算
-  const statusAnnexPages = read.canWrite ? await draftStatusAnnexPages(read.contract, read.mandateItems) : null;
-  return { kind: 'ok', doc: contractDocOf({ ...read, progress, filesMissing, statusAnnexPages }) };
+  // 送簽前檢查的判斷要產 PDF 算附件頁頁碼、查執業人員登錄，所以放在交易外，不佔著資料庫連線
+  const { sendFacts, sendAt, ...input } = read;
+  const sendCheck = sendFacts && sendAt ? await checkContractSend(sendFacts, defaultSendMethod(read.contract), sendAt) : null;
+  return { kind: 'ok', doc: contractDocOf({ ...input, progress, filesMissing, sendCheck }) };
 }

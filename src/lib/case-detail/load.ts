@@ -31,7 +31,7 @@ import { contractStatusLabel } from '../status-presentation';
 import type { ContractType } from '../labels';
 import { caseMainActionKeys, primaryDocAction, visibleDocActionKeys } from '../contract-doc/actions';
 import type { DocPermissions } from '../contract-doc/permissions';
-import { draftStatusAnnexPages } from '../contract-doc/annex-pages';
+import { checkContractSend, contractAsSent, defaultSendMethod, loadSendFacts } from '../contracts/send-check';
 import { draftSendPlan } from '../contract-doc/send-plan';
 import type { CaseDetailBrokering, CaseDetailDocumentAction, CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 
@@ -224,7 +224,10 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
   const permissions = await read(tx, contract.id);
   if (!permissions.canWrite) return undefined;
   const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : null;
-  const sendPlan = draftSendPlan({ contract, mandateItems, now, pages: await draftStatusAnnexPages(contract, mandateItems) });
+  // 送簽前檢查（#1116）：和送簽 API、文件頁同一份判斷。案件詳情整頁在一個交易內載入，判斷（產 PDF 算附件頁頁碼）也在這裡做，
+  // 和 #951 起算附件頁頁碼的做法相同
+  const check = contract.status === 'draft' ? await checkContractSend(await loadSendFacts(tx, await contractAsSent(tx, contract)), defaultSendMethod(contract), now) : null;
+  const sendPlan = check ? draftSendPlan({ contract, mandateItems, check }) : null;
   const shown = visibleDocActionKeys(contract.status, {
     canWrite: permissions.canWrite,
     canSign: permissions.canSign,

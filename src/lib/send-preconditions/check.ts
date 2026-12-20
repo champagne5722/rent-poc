@@ -244,7 +244,8 @@ function checkDuplicateEmails(
   for (const seat of plannedSeats) {
     if (absorbed.has(seat.ruleId)) continue;
     const signer = signers.find((s) => s.seatRuleId === seat.ruleId);
-    if (!signer || signer.email.trim() === '') continue;
+    // 草稿的 email 可能還沒填（undefined），缺漏由欄位檢查列出，這裡跳過
+    if (!signer || (signer.email ?? '').trim() === '') continue;
     const key = normalizeEmail(signer.email);
     byEmail.set(key, [...(byEmail.get(key) ?? []), signerRoleTitle(seat.role, contractType)]);
   }

@@ -21,7 +21,6 @@ import { POST as copyContract } from './[id]/copy/route';
 import { PUT as putContract } from './[id]/route';
 import { GET as getPdf } from './[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
-import { POST as send } from './[id]/send/route';
 import { POST as postContract } from './route';
 import { checkThenSend } from './send-check-test-kit';
 

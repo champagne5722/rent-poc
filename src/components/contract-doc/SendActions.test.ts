@@ -87,3 +87,19 @@ describe('SendBlockersNote 的「繼續編輯」連結（#949）', () => {
     expect(html).not.toContain('href=');
   });
 });
+
+describe('SendBlockersNote 的連結文字寫去處（#1116）', () => {
+  it('出租權源連到物件頁寫「查看物件」，不動產說明書連到案件頁寫「前往案件」；沒給文字時是「繼續編輯」', () => {
+    const html = renderToStaticMarkup(
+      createElement(SendBlockersNote, {
+        blockers: ['物件尚未通過平台的文件核對', '請先完成不動產說明書的簽署', '租金還沒填'],
+        links: ['/properties/P1', '/cases/K1', '/contracts/C1/edit#f-rent'],
+        linkLabels: ['查看物件', '前往案件', null],
+      }),
+    );
+    expect(html).toContain('href="/properties/P1"');
+    expect(html).toContain('aria-label="查看物件：物件尚未通過平台的文件核對"');
+    expect(html).toContain('aria-label="前往案件：請先完成不動產說明書的簽署"');
+    expect(html).toContain('aria-label="繼續編輯：租金還沒填"');
+  });
+});
