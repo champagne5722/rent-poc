@@ -21,7 +21,7 @@ import {
 } from './form-state';
 import styles from './repairs.module.css';
 
-// 完成與取消（MIL-133 畫面段）。兩者都是只能往前的狀態轉移，完成與取消之後整列不能再修改。
+// 開始處理（屋主處理時）、完成與取消（MIL-133 畫面段）。兩者都是只能往前的狀態轉移，完成與取消之後整列不能再修改。
 // 所以送出前先確認：同一個對話框換成確認步驟，寫明「完成後不能再修改」。確認前不呼叫 API。
 // 完成必填費用（0 以上的整數，得為 0）與付款方。畫面不推論誰該付費，付款方由處理者自己選。
 
@@ -274,7 +274,7 @@ export interface RepairTransitionModalProps {
   onClose: () => void;
 }
 
-/** 完成與取消共用的對話框。Modal 自己管焦點：開啟時移入，關閉後回到觸發的按鈕，Esc 關閉。 */
+/** 開始處理、完成與取消共用的對話框。Modal 自己管焦點：開啟時移入，關閉後回到觸發的按鈕，Esc 關閉。 */
 export default function RepairTransitionModal({ kind, caseId, record, asOwner = false, onDone, onClose }: RepairTransitionModalProps) {
   return (
     <Modal open={kind !== null} title={kind === 'cancel' ? REPAIR_TEXT.cancelTitle : kind === 'start' ? REPAIR_TEXT.startConfirmTitle : REPAIR_TEXT.completeTitle} footer={null} destroyOnHidden onCancel={onClose}>
