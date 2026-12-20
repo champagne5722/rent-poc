@@ -48,11 +48,11 @@ async function submitTranscript(page: Page, claimedOwner: string): Promise<void>
 /** 營運者在審核台找到這個物件的項目並開啟核對畫面。 */
 async function openReview(operator: Page, property: SeededProperty, shotName?: string): Promise<void> {
   await operator.goto('/desk');
-  const row = operator.getByRole('row').filter({ hasText: new RegExp(`建號 0*${property.buildingNo}-`) });
+  const row = operator.getByRole('listitem').filter({ hasText: new RegExp(`建號 0*${property.buildingNo}-`) });
   await expect(row).toBeVisible();
   await expect(row).toContainText('出租權源');
   if (shotName) await shot(operator, shotName);
-  await row.getByRole('link', { name: '核對' }).click();
+  await row.getByRole('link').click(); // 審核台改用列表版型（#1130）：整列是連結
   await operator.waitForURL(/\/desk\/ownership\//);
   await expect(operator.getByRole('heading', { name: '出租權源核對' })).toBeVisible();
 }
@@ -172,10 +172,10 @@ test('營運者判定不符後，物件頁顯示固定訊息，使用者修正�
     await openReview(operator, property);
     await decide(operator, { keyMatch: true, holderMatch: false, reason: '謄本的登記名義人是另一位' });
     // 結案後的項目在已結案清單，詳情顯示判定結果
-    await operator.getByText(/^已結案/).first().click();
-    const closedRow = operator.getByRole('row').filter({ hasText: new RegExp(`建號 0*${property.buildingNo}-`) });
+    await operator.getByRole('tab', { name: /^已結案/ }).click();
+    const closedRow = operator.getByRole('listitem').filter({ hasText: new RegExp(`建號 0*${property.buildingNo}-`) });
     await expect(closedRow).toBeVisible();
-    await closedRow.getByRole('link', { name: '查看' }).click();
+    await closedRow.getByRole('link').click();
     await operator.waitForURL(/\/desk\/ownership\//);
     await expect(operator.getByText('判定結果')).toBeVisible();
     await expect(operator.getByRole('button', { name: '送出判定' })).toBeHidden();

@@ -2,13 +2,12 @@ import { NAV_LABEL, documentTitle } from '@/lib/nav/labels';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import DeskQueue from '@/components/DeskQueue';
-import NoAccess from '@/components/page/NoAccess';
 import { loadDeskQueue, type DeskQueueLoad } from '@/lib/practice-entities/desk-load';
 import { Unauthenticated } from '@/lib/request-context';
 
 export const metadata: Metadata = { title: documentTitle(NAV_LABEL.desk) };
 
-// 審核台佇列（MIL-109、MIL-180）。資料在 server component 載入，DeskQueue 只管篩選與連結。
+// 審核台佇列（MIL-109、MIL-180）。資料在 server component 載入，DeskQueue 把資料整理成列表版型的列。
 // 載入中的骨架畫面在同資料夾的 loading.tsx。只有平台營運者身分能開啟。
 export default async function DeskPage() {
   let result: DeskQueueLoad;
@@ -20,7 +19,7 @@ export default async function DeskPage() {
     redirect('/login?next=%2Fdesk');
   }
   if (result.kind === 'forbidden') {
-    return <NoAccess title={NAV_LABEL.desk} description="只有平台營運者身分能開啟審核台。請從左上角切換身分。" />;
+    return <DeskQueue open={[]} resolved={[]} notice="只有平台營運者身分能開啟審核台。請從左上角切換身分。" />;
   }
   return <DeskQueue open={result.open} resolved={result.resolved} />;
 }
