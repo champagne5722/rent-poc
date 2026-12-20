@@ -165,3 +165,34 @@ describe('案件草稿的期限依據（#900）', () => {
     expect(draftDeadline('master_lease', '2026-12-16', TODAY)).toBeNull();
   });
 });
+
+describe('轉租通知出租人待處理（#1086）', () => {
+  const notice = (over: Partial<Extract<RealTodoFact, { type: 'sublease_notice' }>> = {}): RealTodoFact => ({
+    type: 'sublease_notice',
+    id: 'S1',
+    reason: 'due_soon',
+    place: '示範大樓 5 樓',
+    completedOn: '2026-12-01',
+    dueOn: '2026-12-31',
+    failureReason: null,
+    ...over,
+  });
+
+  it('期限前 7 日內：期限將到，開得到案件，附法定依據與期限', () => {
+    const [row] = buildRealTodoRows([notice({ dueOn: '2026-12-22' })], TODAY);
+    expect(row).toMatchObject({ caseId: 'S1', kind: 'case', group: 'dueSoon', action: '通知出租人', subject: '轉租案件', dueLabel: '期限', dueDate: '2026-12-22', dueText: '剩 4 天' });
+    expect(row.basis).toMatchObject({ origin: 'statutory' });
+    expect(row.basis!.legalBasis.join('')).toContain('第 29 條第 3 項');
+  });
+
+  it('已過期限：已逾期，文字寫逾期天數', () => {
+    const [row] = buildRealTodoRows([notice({ reason: 'overdue', dueOn: '2026-12-15' })], TODAY);
+    expect(row).toMatchObject({ group: 'overdue', action: '通知出租人（已過期限）', dueText: '已逾期 3 天' });
+  });
+
+  it('寄送失敗：寫失敗原因，動作是重寄或改以書面通知', () => {
+    const [row] = buildRealTodoRows([notice({ reason: 'delivery_failed', failureReason: '收件信箱無法投遞' })], TODAY);
+    expect(row.action).toBe('重寄或改以書面通知出租人');
+    expect(row.facts).toContainEqual({ label: '寄送失敗原因', value: '收件信箱無法投遞' });
+  });
+});
