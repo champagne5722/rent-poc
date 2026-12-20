@@ -210,6 +210,11 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'sublease.lessor'],
     states: { lease: OPERATING, management: [] },
   },
+  // 提前終止後取消應收期別（R14，#1037）：與登錄入帳同一批人。取消不能復原，「只在結算中」由資料函式檢查，動作表只擋終態
+  'ledger.cancel_periods': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'sublease.lessor'],
+    states: { lease: OPERATING, management: [] },
+  },
   // 案件的帳務設定（MIL-123）：匯款識別與預設收款帳戶。不是代操作，所以代管案件不查委託範圍
   'ledger.configure_case': {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'sublease.lessor'],
@@ -739,6 +744,7 @@ describe('decideAccess 允許結果的路徑與代操作旗標', () => {
 describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
   const ON_BEHALF_ACTIONS = [
     ['ledger.record_payment', 'rent_collection'],
+    ['ledger.cancel_periods', 'rent_collection'],
     ['ledger.send_overdue_reminder', 'rent_collection'],
     ['ledger.record_deposit', 'deposit_management'],
     ['repair.manage', 'repair'],
@@ -1200,7 +1206,7 @@ describe('動作表本身', () => {
     }
   });
 
-  it('標為代操作的動作正好是 ADR-0023 決議 7 列出的六個，加上 MIL-135 的 inspection.record、MIL-136 的三個退租動作與 MIL-138 的 inspection_certificate.issue', () => {
+  it('標為代操作的動作正好是 ADR-0023 決議 7 列出的六個，加上 #1037 的 ledger.cancel_periods、MIL-135 的 inspection.record、MIL-136 的三個退租動作與 MIL-138 的 inspection_certificate.issue', () => {
     const onBehalfActions = ACTION_IDS.filter((id) => {
       const rule = ACTIONS[id];
       return rule.scope === 'case' && rule.onBehalfScope !== null;
@@ -1212,6 +1218,7 @@ describe('動作表本身', () => {
         'inspection.demand_notice',
         'inspection.record',
         'inspection_certificate.issue',
+        'ledger.cancel_periods',
         'ledger.record_deposit',
         'ledger.record_payment',
         'ledger.send_overdue_reminder',
