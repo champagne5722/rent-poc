@@ -2,7 +2,11 @@ import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
-import { loadBrokeringView } from '../case-documents/view';
+import { loadBrokeringView, loadCaseDocumentViews } from '../case-documents/view';
+import { prepareDisclosure } from '../case-documents/property-disclosure';
+import { subleaseConsentBlockReason } from '../case-documents/sublease-consent';
+import { REQUIREMENT_OF } from '../case-documents/repository';
+import { documentActionOf } from './document-actions';
 import { shortUlid } from '../pg/ulid';
 import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '../leasing-authority/preconditions';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
@@ -25,7 +29,7 @@ import { caseMainActionKeys, primaryDocAction, visibleDocActionKeys } from '../c
 import type { DocPermissions } from '../contract-doc/permissions';
 import { draftStatusAnnexPages } from '../contract-doc/annex-pages';
 import { draftSendPlan } from '../contract-doc/send-plan';
-import type { CaseDetailBrokering, CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
+import type { CaseDetailBrokering, CaseDetailDocumentAction, CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -230,6 +234,37 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
   return { contractId: contract.id, documentName: documentNameOfBound(contract.contract_type, contract.fields), keys, primary: primaryDocAction(shown), sendPlan };
 }
 
+/**
+ * 文件項目列上的操作（#1047）：包租的附件二單獨重送、仲介成交的不動產說明書送簽、已簽檔下載。
+ * 判斷用送簽 API 的同一份檢查（prepareDisclosure、subleaseConsentBlockReason），所以按鈕停用的原因就是 API 會擋下的原因。
+ * 有沒有權限由呼叫端傳入的合約操作權限決定；沒有時只給下載。
+ */
+async function readDocumentActions(tx: OrgTx, record: CaseRecord, now: Date, canWrite: boolean): Promise<Record<string, CaseDetailDocumentAction>> {
+  const out: Record<string, CaseDetailDocumentAction> = {};
+  const inProgress = record.state === 'draft' || record.state === 'signing';
+  for (const view of await loadCaseDocumentViews(tx, record)) {
+    const key = REQUIREMENT_OF[view.type];
+    const base = { type: view.type, documentId: view.id, status: view.status, canWrite };
+    if (view.type === 'sublease_consent') {
+      const contract = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
+      const blocked = view.canSend && contract?.contract_type === 'master_lease' ? subleaseConsentBlockReason(contract) : null;
+      const recipients = contract?.contract_type === 'master_lease' ? [{ role: '出租人', name: contract.fields.landlordName }] : [];
+      out[key] = documentActionOf({ ...base, shown: view.canSend, blockedReason: blocked, recipients });
+      continue;
+    }
+    const open = view.status === 'signing' || view.status === 'completed';
+    const shown = inProgress && !open;
+    const prepared = shown && canWrite ? await prepareDisclosure(tx, record.id, now) : null;
+    out[key] = documentActionOf({
+      ...base,
+      shown,
+      blockedReason: prepared && !prepared.ok ? prepared.message : null,
+      recipients: prepared?.ok ? prepared.signers.map((s) => ({ role: s.title, name: s.name })) : [],
+    });
+  }
+  return out;
+}
+
 /** 委託租賃案件的仲介成交區（#1048）。只有主辦的委託租賃案件、而且已有成交的租約時才帶。 */
 async function readBrokering(tx: OrgTx, record: CaseRecord, now: Date, canEdit: boolean): Promise<{ brokering?: CaseDetailBrokering }> {
   const view = await loadBrokeringView(tx, record, now);
@@ -249,6 +284,12 @@ async function readBrokering(tx: OrgTx, record: CaseRecord, now: Date, canEdit: 
       canEdit,
     },
   };
+}
+
+/** 登入者能不能送簽這件案件的合約（和送簽 API 的 `contract.draft_send` 同一個身分判斷）。呼叫端沒傳權限函式時視為不能。 */
+async function readCanWriteContract(tx: OrgTx, record: CaseRecord, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<boolean> {
+  if (!read || record.currentContractId === null) return false;
+  return (await read(tx, record.currentContractId)).canWrite;
 }
 
 export interface ReadCaseDetailInput {
@@ -404,6 +445,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     members: memberRows,
     canAddCoLessee,
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
+    documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions)),
     // 下一步那一項：和 nextStepOf 同一個挑法
     ...(await readMainAction(tx, signingItems.find((i) => i.status !== 'done' && i.next), parts.waiting.length > 0 || record.state === 'aborted' || record.state === 'active' || parts.step === 'ended', now, can?.contractActions).then((a) => (a ? { mainAction: a } : {}))),
   };

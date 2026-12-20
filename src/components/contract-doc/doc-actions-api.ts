@@ -6,7 +6,7 @@ import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
 export type VoidResult = { ok: true; message: string } | { ok: false; message: string };
 export type CopyResult = { ok: true; message: string; newId: string } | { ok: false; message: string };
 
-const NETWORK_FAILED = '網路連線失敗，請檢查連線後再試';
+export const NETWORK_FAILED = '網路連線失敗，請檢查連線後再試';
 
 export async function voidContract(id: string, reason: string, fetcher: typeof fetch = fetch): Promise<VoidResult> {
   try {
@@ -103,7 +103,7 @@ export function saveBlob(blob: Blob, fileName: string): void {
   URL.revokeObjectURL(url);
 }
 
-function fileNameOf(disposition: string | null, fallback: string): string {
+export function fileNameOf(disposition: string | null, fallback: string): string {
   const match = disposition?.match(/filename="?([^";]+)"?/);
   return match ? match[1] : fallback;
 }

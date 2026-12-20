@@ -32,7 +32,6 @@ import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
 import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
-import CaseDocumentsPanel from './case-documents/CaseDocumentsPanel';
 import CaseAbandonPanel from './case-abandon/CaseAbandonPanel';
 import CaseReleasePanel from './mandate-end/CaseReleasePanel';
 import MandateTerminatePanel from './mandate-end/MandateTerminatePanel';
@@ -311,11 +310,6 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
             emptyNode={<EmptyState description="這個案件下沒有可顯示的合約" />}
           />
         </Card>
-      )}
-
-      {/* 契約書以外的簽署文件、仲介成交的租約（#855）。只給主辦組織 */}
-      {!readOnly && (detail.documents?.length ?? 0) > 0 && (
-        <CaseDocumentsPanel caseId={caseId} documents={detail.documents!} canEdit={detail.canSendDocuments === true} />
       )}
 
       {/* 危險動作排在概況的最後，確認的方式不變 */}

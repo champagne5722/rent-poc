@@ -101,6 +101,17 @@ export interface CaseDetailBrokering {
   canEdit: boolean;
 }
 
+/**
+ * 文件項目列上的操作（#1047）：附件二單獨重送、不動產說明書送簽、已簽檔下載。
+ * send 是 null 時不畫按鈕；enabled 是 false 時按鈕停用，旁邊寫 disabledReason。
+ * 確認視窗用 documentName 與 recipients（依簽署順序）。
+ */
+export interface CaseDetailDocumentAction {
+  type: 'sublease_consent' | 'property_disclosure';
+  send: { label: string; enabled: boolean; disabledReason: string | null; recipients: { role: string; name: string }[]; documentName: string } | null;
+  download: { documentId: string; label: string } | null;
+}
+
 export interface CaseDetailView {
   id: string;
   /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
@@ -138,6 +149,8 @@ export interface CaseDetailView {
   memberDocuments?: CaseDetailMemberDocument[];
   /** 能加入共同承租人：主辦組織的管理員與業務人員，租賃案件，案件還沒結束（`case_member.manage`）。 */
   canAddCoLessee?: boolean;
+  /** 文件項目列上的操作（#1047），鍵是文件項目的 requirementKey。只有主辦組織的案件帶。 */
+  documentActions?: Record<string, CaseDetailDocumentAction>;
   /** 主要動作（#945）。沒有時不帶。 */
   mainAction?: CaseMainAction;
   /** 仲介成交的租約要做的事（#1048）。只有主辦的委託租賃案件，而且已有成交的租約時才帶。 */

@@ -221,6 +221,56 @@ describe('簽署中的附件二（#969、#982）', () => {
   });
 });
 
+describe('文件項目列上的操作（#1047）', () => {
+  const can = (canWrite: boolean) => ({ contractActions: async () => ({ canWrite, canSign: canWrite, canRefetch: false }) });
+  const CONSENT = 'master_lease.sublease_consent';
+  /** 契約書已送簽，附件二另有一份處於指定狀態。 */
+  async function consentCase(status: 'declined' | 'signing' | 'completed'): Promise<{ caseId: string; documentId: string }> {
+    return inA(async (tx) => {
+      const caseId = await newCase(tx, 'master_lease', { unitId: await unit(tx), state: 'signing' });
+      await contract(tx, caseId, 'master_lease', 'awaiting_tenant');
+      const saved = await saveDocumentDraft(tx, caseId, 'sublease_consent', {});
+      if (!saved.ok) throw new Error('附件二建不起來');
+      await moveDocument(tx, saved.id, 'signing', NOW);
+      if (status !== 'signing') await moveDocument(tx, saved.id, status, NOW);
+      return { caseId, documentId: saved.id };
+    });
+  }
+  const read = (caseId: string, canWrite: boolean) => inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can(canWrite) }));
+
+  it('附件二被拒簽：有權限的人看到重送，內容有缺時停用並寫原因（和送簽 API 同一份檢查）', async () => {
+    const { caseId } = await consentCase('declined');
+    const action = (await read(caseId, true))?.documentActions?.[CONSENT];
+    expect(action?.send).toMatchObject({ label: '重送附件二', enabled: false, disabledReason: '請先填包租契約書的立約日', documentName: '附件二 轉租同意確認書' });
+    expect(action?.download).toBeNull();
+  });
+
+  it('沒有寫入權限：沒有重送', async () => {
+    const { caseId } = await consentCase('declined');
+    expect((await read(caseId, false))?.documentActions?.[CONSENT]?.send).toBeNull();
+  });
+
+  it('附件二簽署中：沒有失敗，不出現重送', async () => {
+    const { caseId } = await consentCase('signing');
+    expect((await read(caseId, true))?.documentActions?.[CONSENT]?.send).toBeNull();
+  });
+
+  it('附件二已完成：有下載，沒有重送；沒有寫入權限也能下載', async () => {
+    const { caseId, documentId } = await consentCase('completed');
+    for (const canWrite of [true, false]) {
+      const action = (await read(caseId, canWrite))?.documentActions?.[CONSENT];
+      expect(action?.send).toBeNull();
+      expect(action?.download).toEqual({ documentId, label: '下載附件二' });
+    }
+  });
+
+  it('別的組織的案件成員不帶這一區', async () => {
+    const { caseId } = await consentCase('declined');
+    const view = await inB((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can(true) }));
+    expect(view?.documentActions).toBeUndefined();
+  });
+});
+
 describe('案件成員（#966）', () => {
   async function addMember(tx: OrgTx, caseId: string, relation: string, name: string, email: string): Promise<void> {
     const partyId = newUlid();
