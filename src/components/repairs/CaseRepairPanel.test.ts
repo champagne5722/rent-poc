@@ -6,9 +6,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
-import { REPAIR_ERROR_TEXT, REPAIR_FORWARDED_NOTE, REPAIR_TEXT } from '@/lib/labels/repair-labels';
+import { REPAIR_ERROR_TEXT, REPAIR_FORWARDED_NOTE, REPAIR_TEXT, repairErrorText, REPAIR_UNAVAILABLE_ERROR } from '@/lib/labels/repair-labels';
 import type { RepairInternalNote, RepairListMeta, RepairPhoto, RepairRecord, RepairView } from '@/lib/repairs/types';
-import { RepairCancelBody, RepairCompleteBody, RepairConfirmStep } from './RepairCompleteModal';
+import { RepairCancelBody, RepairCompleteBody, RepairConfirmStep, RepairStartBody } from './RepairCompleteModal';
 import RepairCreateForm, { annexOptions, reporterOptions } from './RepairCreateForm';
 import RepairDetail from './RepairDetail';
 import RepairForwardForm from './RepairForwardForm';
@@ -96,6 +96,7 @@ const view = (extra: Partial<RepairRecord> = {}, rest: Partial<RepairView> = {})
 const MANAGE: RepairListMeta = { canManage: true, canForward: false, canOwnerHandle: false };
 const READ_ONLY: RepairListMeta = { canManage: false, canForward: false, canOwnerHandle: false };
 const FORWARD_ONLY: RepairListMeta = { canManage: false, canForward: true, canOwnerHandle: false };
+const OWNER_HANDLE: RepairListMeta = { canManage: false, canForward: false, canOwnerHandle: true };
 
 const app = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(AntApp, null, child));
 
@@ -549,5 +550,81 @@ describe('錯誤碼對照', () => {
     ]) {
       expect(REPAIR_ERROR_TEXT[code], code).toBeTruthy();
     }
+  });
+});
+
+// 屋主處理修繕（#1083）：業者不能代為處理時，屋主在自己的案件頁（readOnly 版本）推進同一筆紀錄。
+// 顯示條件只看 meta.canOwnerHandle。「不能代為處理」的三種原因（範圍不含修繕、委託無效、業者不符代操作條件）由伺服器判斷，
+// 三種都回同一個 meta，所以畫面對三種的反應相同，下面逐一列出。
+describe('屋主處理修繕：入口', () => {
+  const CAUSES: Array<[string, RepairListMeta]> = [
+    ['委託範圍不含修繕', OWNER_HANDLE],
+    ['委託已經無效', OWNER_HANDLE],
+    ['業者不符代為操作的條件', OWNER_HANDLE],
+  ];
+
+  it.each(CAUSES)('%s：meta.canOwnerHandle 為真，已報修的紀錄有開始處理、完成、取消', (_cause, meta) => {
+    const html = renderDetail(view(), meta, true);
+    expect(hasButton(html, REPAIR_TEXT.startButton)).toBe(true);
+    expect(hasButton(html, REPAIR_TEXT.completeButton)).toBe(true);
+    expect(hasButton(html, REPAIR_TEXT.cancelRecordButton)).toBe(true);
+    // 屋主只推進狀態：沒有處理過程表單、照片上傳
+    expect(html).not.toContain('<form');
+    expect(html).not.toContain('type="file"');
+  });
+
+  it('業者能代為處理（canOwnerHandle 為假）：屋主頁沒有任何處理按鈕', () => {
+    const html = renderDetail(view(), READ_ONLY, true);
+    expect(hasButton(html, REPAIR_TEXT.startButton)).toBe(false);
+    expect(hasButton(html, REPAIR_TEXT.completeButton)).toBe(false);
+    expect(hasButton(html, REPAIR_TEXT.cancelRecordButton)).toBe(false);
+  });
+
+  it('只列目前狀態允許的下一步：處理中沒有開始處理；已完成、已取消、已轉知屋主都沒有按鈕', () => {
+    const inProgress = renderDetail(view({ state: 'in_progress' }), OWNER_HANDLE, true);
+    expect(hasButton(inProgress, REPAIR_TEXT.startButton)).toBe(false);
+    expect(hasButton(inProgress, REPAIR_TEXT.completeButton)).toBe(true);
+    for (const rec of [{ state: 'completed' as const }, { state: 'cancelled' as const }, { kind: 'forwarded_to_owner' as const }]) {
+      const html = renderDetail(view(rec), OWNER_HANDLE, true);
+      expect(hasButton(html, REPAIR_TEXT.startButton)).toBe(false);
+      expect(hasButton(html, REPAIR_TEXT.completeButton)).toBe(false);
+      expect(hasButton(html, REPAIR_TEXT.cancelRecordButton)).toBe(false);
+    }
+  });
+
+  it('列表上方的說明寫明由屋主處理，且沒有「登錄修繕」', () => {
+    const html = renderPanel(ready([view()], OWNER_HANDLE), { readOnly: true });
+    expect(html).toContain(REPAIR_TEXT.ownerHandleNotice);
+    expect(html).not.toContain(REPAIR_TEXT.readOnlyNotice);
+    expect(hasButton(html, REPAIR_TEXT.createButton)).toBe(false);
+  });
+
+  it('canOwnerHandle 為假時說明維持「你只能查看修繕紀錄」', () => {
+    const html = renderPanel(ready([view()], READ_ONLY), { readOnly: true });
+    expect(html).toContain(REPAIR_TEXT.readOnlyNotice);
+    expect(html).not.toContain(REPAIR_TEXT.ownerHandleNotice);
+  });
+});
+
+describe('屋主處理修繕：推進前再次確認', () => {
+  it('開始處理：先出現確認步驟，寫明狀態會改成處理中', () => {
+    const html = app(createElement(RepairStartBody, { caseId: CASE_ID, record: record(), asOwner: true, onDone: async () => undefined, onClose: () => undefined }));
+    expect(html).toContain(REPAIR_TEXT.startConfirmTitle);
+    expect(html).toContain(REPAIR_TEXT.startConfirmBody);
+    expect(html).toContain(REPAIR_TEXT.startConfirmOk);
+    expect(html).toContain(REPAIR_TEXT.startConfirmBack);
+  });
+
+  it('完成與取消照舊先填再確認，帶 asOwner 時也能渲染', () => {
+    const complete = app(createElement(RepairCompleteBody, { caseId: CASE_ID, record: record(), asOwner: true, onDone: async () => undefined, onClose: () => undefined }));
+    expect(complete).toContain(`${REPAIR_TEXT.fieldCost}（必填）`);
+    const cancel = app(createElement(RepairCancelBody, { caseId: CASE_ID, record: record(), asOwner: true, onDone: async () => undefined, onClose: () => undefined }));
+    expect(cancel).toContain('取消後不能再修改');
+  });
+
+  it('API 擋下時寫出原因：狀態不能這樣轉、完成缺費用、不能處理各有文字', () => {
+    expect(repairErrorText('invalid_transition', null, 409)).toBe(REPAIR_ERROR_TEXT.invalid_transition);
+    expect(repairErrorText('cost_required', null, 422)).toBe(REPAIR_ERROR_TEXT.cost_required);
+    expect(repairErrorText(null, null, 404)).toBe(REPAIR_UNAVAILABLE_ERROR);
   });
 });

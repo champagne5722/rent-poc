@@ -72,6 +72,10 @@ export type TransitionBody =
 export const transitionRepair = async (caseId: string, repairId: string, body: TransitionBody) =>
   pickData(await call<{ data: RepairView }>(`${base(caseId)}/${repairId}/transition`, jsonInit('POST', body)));
 
+/** 屋主處理修繕（票 1080）：業者不能代為處理時，屋主推進同一筆紀錄。body 與業者端相同。 */
+export const transitionRepairByOwner = async (caseId: string, repairId: string, body: TransitionBody) =>
+  pickData(await call<{ data: RepairView }>(`/api/owner/cases/${caseId}/repairs/${repairId}/transition`, jsonInit('POST', body)));
+
 export async function uploadRepairPhoto(caseId: string, repairId: string, file: File, caption: string) {
   const form = new FormData();
   form.set('photo', file);
