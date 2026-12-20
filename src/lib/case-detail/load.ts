@@ -21,6 +21,7 @@ import { contractStatusLabel } from '../status-presentation';
 import type { ContractType } from '../labels';
 import { caseMainActionKeys, primaryDocAction, visibleDocActionKeys } from '../contract-doc/actions';
 import type { DocPermissions } from '../contract-doc/permissions';
+import { draftStatusAnnexPages } from '../contract-doc/annex-pages';
 import { draftSendPlan } from '../contract-doc/send-plan';
 import type { CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 
@@ -211,7 +212,7 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
   const permissions = await read(tx, contract.id);
   if (!permissions.canWrite) return undefined;
   const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : null;
-  const sendPlan = draftSendPlan({ contract, mandateItems, now });
+  const sendPlan = draftSendPlan({ contract, mandateItems, now, pages: await draftStatusAnnexPages(contract, mandateItems) });
   const shown = visibleDocActionKeys(contract.status, {
     canWrite: permissions.canWrite,
     canSign: permissions.canSign,

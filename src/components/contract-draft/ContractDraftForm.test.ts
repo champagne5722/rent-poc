@@ -155,13 +155,44 @@ describe('簽署區與預覽（#950）', () => {
   it('紙本簽署不需要簽名框，缺項不列，寫明預覽就是列印版面', () => {
     const html = render(contract('lease', { signing_method: 'paper' } as never, { routing: undefined }));
     expect(text(html)).not.toContain('還沒有簽名框');
-    expect(text(html)).toContain('紙本簽署，不需要簽名框');
+    expect(text(html)).toContain('紙本不用放簽名框');
   });
 
   it('草稿以外的狀態只有預覽：沒有簽名框清單與缺項', () => {
     const html = render(contract('lease', { status: 'awaiting_tenant' }));
     expect(html).toContain('id="signature-area"');
     expect(text(html)).not.toContain('還沒有簽名框');
+  });
+});
+
+describe('簽署方式與紙本列印說明（#951）', () => {
+  const radio = (html: string, value: string) => html.match(new RegExp(`<input[^>]*type="radio"[^>]*value="${value}"[^>]*>`))?.[0] ?? '';
+  it('草稿有簽署方式的選擇：線上與紙本兩個選項，預設線上', () => {
+    const html = render(contract('lease', {}, { routing: undefined }));
+    expect(html).toMatch(/role="radiogroup"[^>]*aria-label="簽署方式"|aria-label="簽署方式"[^>]*role="radiogroup"/);
+    expect(text(html)).toContain('線上簽署');
+    expect(text(html)).toContain('紙本簽署');
+    expect(radio(html, 'online')).toContain('checked');
+    expect(radio(html, 'paper')).not.toContain('checked');
+    expect(text(html)).not.toContain('列印與簽章說明');
+  });
+
+  it('選了紙本：寫出三步（列印、簽章、上傳掃描檔）與平台不寄信', () => {
+    const html = render(contract('lease', { signing_method: 'paper' } as never, { routing: undefined }));
+    expect(text(html)).toContain('列印與簽章說明');
+    expect(text(html)).toContain('上傳掃描檔');
+    expect(text(html)).toContain('平台不寄信');
+    expect(radio(html, 'paper')).toContain('checked');
+  });
+
+  it('紙本不受審閱期管：缺項清單不列交付日；線上才列', () => {
+    expect(text(render(contract('lease', { signing_method: 'paper' } as never, { routing: undefined })))).not.toContain('還沒記錄交付契約全文的日期');
+    expect(text(render(contract('lease', {}, { routing: undefined })))).toContain('還沒記錄交付契約全文的日期');
+  });
+
+  it('草稿以外的狀態不能改簽署方式：沒有選擇', () => {
+    const html = render(contract('lease', { status: 'awaiting_tenant' }));
+    expect(html).not.toContain('role="radiogroup"');
   });
 });
 

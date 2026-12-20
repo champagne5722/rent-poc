@@ -30,6 +30,8 @@ export interface DraftSendPlan {
   links?: (string | null)[];
   /** 送簽後的簽署順序。規則表算不出來時是空陣列（原因列在 blockers）。 */
   signers: DraftSendSigner[];
+  /** 草稿設定的簽署方式（#951）。送簽按鈕與確認視窗用它；沒設定是線上。 */
+  method?: 'online' | 'paper';
 }
 
 export interface DraftSendPlanInput {
@@ -38,7 +40,7 @@ export interface DraftSendPlanInput {
   mandateItems: readonly MandateItem[] | null;
   /** 現在，審閱期的判定用。呼叫端傳入。 */
   now: Date;
-  /** PDF 的頁面地圖。有帶時多檢查現況確認附件頁的簽名框。目前沒有呼叫端傳入：算頁碼要產出 PDF，文件頁與案件詳情不為此多產一次；送簽 API 在送出時檢查，被擋下時確認視窗顯示原因（#951）。 */
+  /** PDF 的頁面地圖。有帶時多檢查現況確認附件頁的簽名框（#951）。算頁碼要產出 PDF，所以由伺服器端的載入函式只在必附附件的草稿算一次再傳入；沒帶時只有送簽 API 在送出時檢查，被擋下時確認視窗顯示原因。 */
   pages?: Pick<PdfPageMap, 'statusAnnexPage'> | null;
 }
 
@@ -73,7 +75,9 @@ export function draftSendPlan({ contract, mandateItems, now, pages }: DraftSendP
   const missing = missingFields(contract, mandateItems);
   const { signers, reason } = signersOf(contract);
   const boxes = signatureBoxBlockers(contract, pages);
-  const review = reviewPeriodSendReasons(contract, now).map((r) => r.message);
+  const method = contract.signing_method === 'paper' ? 'paper' : 'online';
+  // 紙本不受審閱期的閘門管（MIL-242，contract-signing 的 beforeSend 對紙本放行），和送簽 API 一致
+  const review = method === 'paper' ? [] : reviewPeriodSendReasons(contract, now).map((r) => r.message);
   const base = `/contracts/${encodeURIComponent(contract.id)}`;
   const fieldLink = (text: string): string => {
     const annex = contract.contract_type === 'master_lease' ? annexKindOfBlocker(text) : null;
@@ -92,5 +96,6 @@ export function draftSendPlan({ contract, mandateItems, now, pages }: DraftSendP
     blockers: [...missingTexts, ...(reason ? [reason] : []), ...boxes, ...review],
     links: [...missing.map(fieldLink), ...(reason ? [null] : []), ...boxes.map(() => `${base}/edit#${SIGNATURE_ANCHOR}`), ...review.map(() => `${base}/edit#${REVIEW_ANCHOR}`)],
     signers,
+    method,
   };
 }
