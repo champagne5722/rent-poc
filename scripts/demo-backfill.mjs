@@ -12,19 +12,25 @@ if (!process.env.DATABASE_URL) {
 }
 
 registerTsHooks();
-const { runDemoBackfill, renderBackfillReport } = await import('../src/lib/demo-seed/backfill/run.ts');
+const { runDemoBackfill, renderBackfillReport, BackfillError } = await import('../src/lib/demo-seed/backfill/run.ts');
 const { getPgPool } = await import('../src/lib/pg/drivers.ts');
+
+// repo 與 Actions 的紀錄是公開的。種子與簽署程式的 log（寄信 log 有 email、送簽失敗的 log 有合約編號）一律不輸出，
+// 只輸出這支程式自己的報告。
+const out = { log: console.log.bind(console), error: console.error.bind(console) };
+for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {};
 
 let exitCode = 0;
 try {
   const who = (await getPgPool().query('SELECT session_user AS u')).rows[0]?.u;
-  if (who !== 'demo_seeder') throw new Error('連線身分必須是 demo_seeder');
+  if (who !== 'demo_seeder') throw new BackfillError('連線身分必須是 demo_seeder');
   const report = await runDemoBackfill({ now: new Date(), env: process.env });
-  console.log(renderBackfillReport(report));
+  out.log(renderBackfillReport(report));
   if (report.failed > 0) exitCode = 1;
 } catch (error) {
-  // 錯誤訊息可能含連線字串或金鑰以外的內容，只印訊息本文
-  console.error('補示範資料失敗：', error instanceof Error ? error.message : '未知錯誤');
+  // 例外訊息可能含 ID、姓名、email 或連線資訊。只印例外類別與錯誤碼（例如 PostgreSQL 的 SQLSTATE）；訊息固定的設定錯誤例外
+  if (error instanceof BackfillError) out.error(`補示範資料失敗：${error.message}`);
+  else out.error(`補示範資料失敗：${error instanceof Error ? error.constructor.name : '未知例外'}${error?.code ? `（錯誤碼 ${error.code}）` : ''}`);
   exitCode = 1;
 } finally {
   await getPgPool().end();

@@ -30,6 +30,9 @@ import { liveProviderOf, seedSigningFor, type SeedSigning } from '../mock-data/s
 export const BACKFILL_VOID_REASON = '補示範資料：改送點點簽沙盒';
 const VOID_NOTE = `撤回原因：${BACKFILL_VOID_REASON}`;
 
+/** 訊息固定、不含資料的錯誤（設定缺漏）。入口程式只印這一類的訊息；其他例外只印類別與錯誤碼，Actions 的紀錄是公開的。 */
+export class BackfillError extends Error {}
+
 export interface BackfillReport {
   /** 種子補上的資料，依類別（步驟名稱冒號前的詞）計筆數。 */
   seeded: Record<string, number>;
@@ -106,7 +109,7 @@ async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contrac
 async function rerouteOrg(ctx: SeedCtx, org: OrgHandle, report: BackfillReport): Promise<void> {
   const s = seedSigningFor(ctx, org);
   s.setClock(ctx.now);
-  if (!s.sandbox) throw new Error('沒有點點簽沙盒的服務商，不能改送沙盒');
+  if (!s.sandbox) throw new BackfillError('沒有點點簽沙盒的服務商，不能改送沙盒');
   const tasks = await mockTasksOf(org);
   for (const task of tasks) if (task.type !== 'contract' && task.type !== 'sublease_consent') bump(report.skipped, `其他文件（${task.type}）還在模擬服務商`);
 
@@ -170,7 +173,7 @@ async function backfillSeed(ctx: SeedCtx): Promise<SeedStepResult[]> {
  */
 export async function runDemoBackfill(deps: MockSeedDeps): Promise<BackfillReport> {
   const ctx = createSeedCtx(deps);
-  if (!liveProviderOf(ctx)) throw new Error('缺少點點簽沙盒的金鑰（DOTTEDSIGN_CLIENT_ID、DOTTEDSIGN_CLIENT_SECRET）：沒有它就不能把簽署中的文件改送沙盒');
+  if (!liveProviderOf(ctx)) throw new BackfillError('缺少點點簽沙盒的金鑰（DOTTEDSIGN_CLIENT_ID、DOTTEDSIGN_CLIENT_SECRET）：沒有它就不能把簽署中的文件改送沙盒');
   const steps = await backfillSeed(ctx);
   const report: BackfillReport = { seeded: {}, rerouted: { contract: 0, sublease_consent: 0 }, skipped: {}, failed: 0, empty: false };
   for (const step of steps) if (step.result === 'created') bump(report.seeded, step.step.split('：')[0]);
