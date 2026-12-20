@@ -1,7 +1,7 @@
 // 紙本簽署業者端畫面的純函式（MIL-250 畫面段甲）。沒有 I/O，測試直接呼叫。
 // 確認連結的明碼只在上傳與重發的回應出現。畫面把它放在記憶體，離開頁面就沒有第二次。
 
-import { confirmationUrl, type PaperSeatStatus } from '@/lib/labels/paper-signing-labels';
+import { PAPER_UPLOAD_FIELD_ERRORS, confirmationUrl, maxMegabytes, type PaperSeatStatus } from '@/lib/labels/paper-signing-labels';
 import type { PaperIssuedLinkData, PaperSeatData, PaperStatusData } from './paper-signing-api';
 
 export type PaperSeatAction = 'reissue' | 'revoke';
@@ -92,4 +92,27 @@ export function formatScanSize(bytes: number): string {
 /** 階段是否還在進行。結案（完成、已否認、已撤回）之後只能查看，不能上傳、重發或作廢。 */
 export function isPaperStageOpen(stage: PaperStatusData['stage']): boolean {
   return stage === 'awaiting_scan' || stage === 'awaiting_confirmation';
+}
+
+export interface UploadFormErrors {
+  file?: string;
+  signedOn?: string;
+  declarations?: string;
+}
+
+/**
+ * 上傳表單送出前的檢查：檔案（PDF、上限）、簽署日（必填、不得晚於今天）、三項聲明全部勾選。
+ * 回每個欄位的錯誤文字，全部沒問題回空物件。伺服端會再檢查一次（檔頭、版本）。
+ */
+export function validateUploadForm(
+  input: { file: { size: number; type: string; name: string } | null; signedOn: string; declarationsChecked: readonly boolean[]; today: string },
+  maxBytes: number,
+): UploadFormErrors {
+  const errors: UploadFormErrors = {};
+  const issue = scanFileIssue(input.file, maxBytes);
+  if (issue) errors.file = issue === 'fileTooLarge' ? PAPER_UPLOAD_FIELD_ERRORS.fileTooLarge(maxMegabytes(maxBytes)) : PAPER_UPLOAD_FIELD_ERRORS[issue];
+  if (!input.signedOn) errors.signedOn = PAPER_UPLOAD_FIELD_ERRORS.signedOnRequired;
+  else if (input.signedOn > input.today) errors.signedOn = PAPER_UPLOAD_FIELD_ERRORS.signedOnFuture;
+  if (input.declarationsChecked.length === 0 || !input.declarationsChecked.every(Boolean)) errors.declarations = PAPER_UPLOAD_FIELD_ERRORS.declarationsRequired;
+  return errors;
 }

@@ -8,13 +8,14 @@
 // 畫面一律用「對方已確認」，不用「電子簽署」「已簽署」稱呼確認。傳錯檔沒有替換功能：撤回後複製成新草稿再重做。
 // 失敗時寫出原因（固定句，不顯示伺服器原文）；結案之後只能查看。
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/reui/ui/alert-dialog';
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
 import { Checkbox } from '@/components/reui/ui/checkbox';
+import { FieldError, FieldLegend, FieldSet } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/ui/table';
@@ -23,7 +24,6 @@ import {
   PAPER_SEAT_STATUS_LABELS,
   PAPER_SIGNING_TEXT,
   PAPER_STAGE_LABELS,
-  PAPER_UPLOAD_FIELD_ERRORS,
   maxMegabytes,
   type PaperSeatStatus,
 } from '@/lib/labels/paper-signing-labels';
@@ -36,11 +36,12 @@ import {
   isPaperStageOpen,
   mergeIssuedLinks,
   pruneIssuedLinks,
-  scanFileIssue,
   seatActions,
   seatLabel,
   toIssuedLink,
+  validateUploadForm,
   type IssuedLinkView,
+  type UploadFormErrors,
 } from './paper-signing-view';
 import { usePaperSigning } from './usePaperSigning';
 
@@ -55,23 +56,9 @@ const STAGE_VARIANT: Record<Stage, 'default' | 'secondary' | 'destructive' | 'ou
   voided: 'secondary',
 };
 
-function FieldError({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <p id={id} role="alert" className="text-sm text-destructive">
-      {children}
-    </p>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // 上傳表單
 // ---------------------------------------------------------------------------
-
-interface UploadErrors {
-  file?: string;
-  signedOn?: string;
-  declarations?: string;
-}
 
 export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId: string; upload: UploadInfo; onUploaded: (data: PaperUploadData) => void }) {
   const id = useId();
@@ -84,21 +71,13 @@ export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId
   const [file, setFile] = useState<File | null>(null);
   const [signedOn, setSignedOn] = useState('');
   const [checked, setChecked] = useState<boolean[]>(() => upload.declaration_texts.map(() => false));
-  const [errors, setErrors] = useState<UploadErrors>({});
+  const [errors, setErrors] = useState<UploadFormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [today] = useState(() => taipeiDateOf(new Date()));
   const maxMb = maxMegabytes(upload.max_bytes);
 
-  const validate = (): UploadErrors => {
-    const next: UploadErrors = {};
-    const issue = scanFileIssue(file, upload.max_bytes);
-    if (issue) next.file = issue === 'fileTooLarge' ? PAPER_UPLOAD_FIELD_ERRORS.fileTooLarge(maxMb) : PAPER_UPLOAD_FIELD_ERRORS[issue];
-    if (!signedOn) next.signedOn = PAPER_UPLOAD_FIELD_ERRORS.signedOnRequired;
-    else if (signedOn > today) next.signedOn = PAPER_UPLOAD_FIELD_ERRORS.signedOnFuture;
-    if (!checked.every(Boolean)) next.declarations = PAPER_UPLOAD_FIELD_ERRORS.declarationsRequired;
-    return next;
-  };
+  const validate = (): UploadFormErrors => validateUploadForm({ file, signedOn, declarationsChecked: checked, today }, upload.max_bytes);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -161,8 +140,8 @@ export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId
         {errors.signedOn && <FieldError id={`${dateId}-error`}>{errors.signedOn}</FieldError>}
       </div>
 
-      <fieldset className="flex flex-col gap-2" aria-describedby={errors.declarations ? `${declId}-error` : undefined}>
-        <legend className="mb-1 text-sm font-medium">{PAPER_SIGNING_TEXT.declarationsLegend}</legend>
+      <FieldSet className="gap-2" aria-describedby={errors.declarations ? `${declId}-error` : undefined}>
+        <FieldLegend variant="label">{PAPER_SIGNING_TEXT.declarationsLegend}</FieldLegend>
         <div ref={declRef} className="flex flex-col gap-2">
           {upload.declaration_texts.map((text, index) => {
             const boxId = `${declId}-${index}`;
@@ -174,6 +153,7 @@ export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId
                   checked={checked[index] ?? false}
                   disabled={saving}
                   aria-required="true"
+                  {...errorProps(Boolean(errors.declarations), `${declId}-error`)}
                   onCheckedChange={(next) => {
                     setChecked((prev) => prev.map((value, i) => (i === index ? next === true : value)));
                     if (errors.declarations) setErrors((prev) => ({ ...prev, declarations: undefined }));
@@ -187,7 +167,7 @@ export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId
           })}
         </div>
         {errors.declarations && <FieldError id={`${declId}-error`}>{errors.declarations}</FieldError>}
-      </fieldset>
+      </FieldSet>
 
       {serverError && <FieldError id={`${id}-server-error`}>{serverError}</FieldError>}
 
@@ -438,12 +418,13 @@ export default function PaperSigning({ contractId }: { contractId: string }) {
   const visibleLinks = status ? pruneIssuedLinks(issued, status) : issued;
 
   // 新連結出現後，焦點移到「確認連結」標題，讓鍵盤與讀屏使用者知道連結在哪
+  const linkKey = visibleLinks.map((link) => link.confirmationId).join(',');
   useEffect(() => {
-    if (focusLinks.current && visibleLinks.length > 0) {
+    if (focusLinks.current && linkKey !== '') {
       headingRef.current?.focus();
       focusLinks.current = false;
     }
-  }, [visibleLinks.length]);
+  }, [linkKey]);
 
   if (!status) {
     if (state.kind !== 'error') return null;

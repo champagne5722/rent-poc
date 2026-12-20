@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PaperIssuedLinkData, PaperSeatData } from './paper-signing-api';
 import {
   confirmedCount,
+  validateUploadForm,
   mergeIssuedLinks,
   pruneIssuedLinks,
   scanFileIssue,
@@ -110,5 +111,26 @@ describe('掃描檔的檢查', () => {
   it('不是 PDF：類型與副檔名都不像', () => {
     expect(scanFileIssue({ size: 10, type: 'image/png', name: 'a.png' }, MAX)).toBe('notPdf');
     expect(scanFileIssue({ size: 10, type: '', name: 'SCAN.PDF' }, MAX)).toBeNull();
+  });
+});
+
+describe('validateUploadForm（上傳表單送出前的檢查）', () => {
+  const pdf = { size: 1024, type: 'application/pdf', name: 'scan.pdf' };
+  const ok = { file: pdf, signedOn: '2026-12-18', declarationsChecked: [true, true, true], today: '2026-12-20' };
+  const MAX = 10 * 1024 * 1024;
+  it('全部符合時沒有錯誤', () => {
+    expect(validateUploadForm(ok, MAX)).toEqual({});
+  });
+  it('三項聲明少勾一項就不能送出', () => {
+    expect(validateUploadForm({ ...ok, declarationsChecked: [true, false, true] }, MAX).declarations).toBe('請勾選全部三項聲明。');
+  });
+  it('檔案超過 10 MB、不是 PDF、沒選檔都寫出原因', () => {
+    expect(validateUploadForm({ ...ok, file: { ...pdf, size: MAX + 1 } }, MAX).file).toBe('掃描檔不得超過 10 MB，請壓縮後再選。');
+    expect(validateUploadForm({ ...ok, file: { size: 5, type: 'image/png', name: 'a.png' } }, MAX).file).toBe('掃描檔必須是 PDF，請改選 PDF 檔。');
+    expect(validateUploadForm({ ...ok, file: null }, MAX).file).toBe('請選擇掃描檔。');
+  });
+  it('簽署日必填，不得晚於今天', () => {
+    expect(validateUploadForm({ ...ok, signedOn: '' }, MAX).signedOn).toBe('請選擇簽署日。');
+    expect(validateUploadForm({ ...ok, signedOn: '2026-12-21' }, MAX).signedOn).toBe('簽署日不得晚於今天，請選擇今天或更早的日期。');
   });
 });
