@@ -11,9 +11,9 @@
 
 :root:has([data-ds='linear']) {
   /* 強調色：只有這一個變數決定品牌色，改這一行整個後台跟著換 */
-  --brand: #0f766e;
-  --brand-hover: #0b5a54;
-  --brand-subtle: #e6f2f0;
+  --brand: #5e6ad2;
+  --brand-hover: #4f5ac4;
+  --brand-subtle: #eceefb;
 
   /* 三層底色：視窗與側欄、工作區卡片、浮起的白 */
   --sidebar: #efeff0;

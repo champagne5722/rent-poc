@@ -18,7 +18,7 @@ export const DS_METRICS = {
   cardRadius: 12,
   windowBackground: 'rgb(239, 239, 240)',
   cardBackground: 'rgb(249, 249, 250)',
-  brand: '#0f766e',
+  brand: '#5e6ad2',
 } as const;
 
 export interface DesignSystemExpectation {
