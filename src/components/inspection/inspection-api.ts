@@ -42,9 +42,25 @@ export const createMoveIn = (caseId: string) => createInspection(caseId, 'move_i
 
 const moveOutBase = (caseId: string) => `/api/cases/${caseId}/move-out`;
 
-/** 發起退租：案件從生效中進入退租中。 */
-export const startMoveOut = (caseId: string) =>
-  call<{ state: string }>(moveOutBase(caseId), { method: 'POST' }, (code, message) => moveOutActionErrorText('start', code, message));
+/** 發起退租回應的轉租通知提醒（#1038 R12）。只有屋主提前終止包租時有值。 */
+export interface StartMoveOutNotice {
+  deadline: string;
+  subleaseCaseIds: string[];
+  total: number;
+}
+
+/** 發起退租的本文（#1038）。結束原因選填；沒有本文時照舊發起。 */
+export type StartMoveOutBody =
+  | { endReason: 'expiry' }
+  | { endReason: 'early_termination'; terminationDate: string; reason: string; terminatedByLessor?: boolean; knownOn?: string };
+
+/** 發起退租：案件從生效中進入退租中，可同時記下結束原因。 */
+export const startMoveOut = (caseId: string, body?: StartMoveOutBody) =>
+  call<{ state: string; subleaseNotice?: StartMoveOutNotice | null }>(
+    moveOutBase(caseId),
+    body ? { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) } : { method: 'POST' },
+    (code, message) => moveOutActionErrorText('start', code, message),
+  );
 
 /** 取消退租：案件回到生效中。退租點交已送出時伺服器會拒絕。 */
 export const cancelMoveOut = (caseId: string) =>

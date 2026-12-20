@@ -30,18 +30,23 @@ afterEach(() => vi.unstubAllGlobals());
 describe('讀取', () => {
   it('呼叫 GET /api/cases/[id]/settlement，回紀錄與 canClose', async () => {
     const fn = mockFetch(200, { data: null, meta: { canClose: true } });
-    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: true } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: true, unsettledReasonRequired: false } });
     expect((fn.mock.calls[0] as unknown as [string])[0]).toBe(settlementUrl(CASE_ID));
   });
 
   it('已結案：回紀錄，canClose 是 false', async () => {
     mockFetch(200, { data: RECORD, meta: { canClose: false } });
-    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: RECORD, canClose: false } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: RECORD, canClose: false, unsettledReasonRequired: false } });
+  });
+
+  it('押金餘額不是 0：回 unsettledReasonRequired（R2，#1038）', async () => {
+    mockFetch(200, { data: null, meta: { canClose: true, unsettledReasonRequired: true } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: true, unsettledReasonRequired: true } });
   });
 
   it('meta 缺漏時 canClose 當作 false', async () => {
     mockFetch(200, { data: null });
-    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: false } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: false, unsettledReasonRequired: false } });
   });
 
   it('404：回 ok false，畫面不顯示這一區', async () => {
@@ -78,6 +83,7 @@ describe('記錄', () => {
     ['wrong_state', 409],
     ['not_applicable', 409],
     ['settled_on_in_future', 422],
+    ['unsettled_reason_required', 422],
   ])('錯誤碼 %s：顯示固定文字，不用伺服器訊息', async (code, status) => {
     mockFetch(status, { error: '伺服器訊息', code });
     const result = await recordSettlement(CASE_ID, new FormData());

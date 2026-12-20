@@ -78,6 +78,8 @@ export function settlementErrorText(status: number, code: string | null, serverM
       return '結算日不能晚於今天，請改填今天或更早的日期。';
     case 'open_subleases':
       return '包租案件底下還有未結束的轉租案件，請先結束這些轉租案件。';
+    case 'unsettled_reason_required':
+      return '押金餘額不是 0，請填未結原因。';
   }
   if (status === 0) return '網路連線失敗，請檢查連線後再試。輸入的內容仍保留在表單。';
   if (status === 404 || status === 403) return '找不到這個案件，或你沒有記錄結算的權限。';
