@@ -1008,7 +1008,7 @@ export type ContractFileKind = (typeof CONTRACT_FILE_KINDS)[number];
 
 export const CONTRACT_FILE_LABELS: Record<ContractFileKind, string> = {
   signed_pdf: '已簽 PDF',
-  audit_trail: 'Audit Trail File',
+  audit_trail: '簽署紀錄檔',
 };
 
 export type ContractFileStatus = 'saved' | 'failed';

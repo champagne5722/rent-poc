@@ -5,7 +5,7 @@ import type { ContractStatus } from '../types';
 // 規則：每種合約狀態只出現那個狀態能做的操作；沒有寫入權限的人（viewer、案件成員）只看得到讀取操作。
 // 合約離開草稿後不得改寫、退回草稿或刪除（data-model 2.2、ADR-0006、ADR-0111 決議 3），所以沒有「編輯」「刪除」以外的改寫入口，
 // 修約走撤回、複製為新草稿、重新送簽。
-// 狀態對照沿用舊版的 detailActions（繼續編輯、撤回、已簽 PDF、Audit Trail File、複製），這裡補上預覽 PDF、重寄簽署通知與取得簽署連結。
+// 狀態對照沿用舊版的 detailActions（繼續編輯、撤回、已簽 PDF、簽署紀錄檔、複製），這裡補上預覽 PDF、重寄簽署通知與取得簽署連結。
 
 export type DocActionKey = 'edit' | 'send' | 'void' | 'resend' | 'sign_link' | 'signed_pdf' | 'audit_trail' | 'refetch_files' | 'copy' | 'preview_pdf';
 
@@ -16,7 +16,7 @@ export const DOC_ACTION_LABELS: Record<DocActionKey, string> = {
   resend: '重寄簽署通知',
   sign_link: '取得簽署連結',
   signed_pdf: '下載已簽 PDF',
-  audit_trail: '下載 Audit Trail File',
+  audit_trail: '下載 簽署紀錄檔',
   refetch_files: '補抓已簽文件',
   copy: '複製為新草稿',
   preview_pdf: '預覽 PDF',
@@ -67,7 +67,7 @@ export function docActionKeys(status: ContractStatus, ctx: DocActionContext): Do
   const allowed = (key: DocActionKey): boolean => {
     if (key === 'resend' || key === 'sign_link') return canSign;
     if (key === 'refetch_files') return ctx.canRefetch === true;
-    // 紙本簽署沒有簽署服務商，沒有 Audit Trail File（簽署模組回 409）
+    // 紙本簽署沒有簽署服務商，沒有 簽署紀錄檔（簽署模組回 409）
     if (key === 'audit_trail' && ctx.paper) return false;
     return ctx.canWrite || !WRITE_ACTION_KEYS.includes(key);
   };

@@ -49,7 +49,11 @@ describe('ContractDocMember', () => {
     expect(html).toContain('href="/api/cases/K1/master-lease-contract"');
   });
 
-  it('麵包屑指向案件', () => {
-    expect(render(doc)).toContain('href="/cases/K1"');
+  it('屋主的麵包屑從資產總覽進入，不走案件列表（ADR-0113 決議 1，#1118）', () => {
+    const html = render(doc);
+    expect(html).toContain('資產總覽');
+    expect(html).toContain('href="/owner"');
+    expect(html).toContain('href="/owner/cases/K1"');
+    expect(html).not.toContain('href="/cases"');
   });
 });

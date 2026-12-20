@@ -54,7 +54,7 @@ const VOID: DetailAction = {
   confirm: '撤回後需複製為新草稿重新送簽，確定？',
 };
 const SIGNED_PDF: DetailAction = { key: 'signed_pdf', label: '下載已簽 PDF', confirm: null };
-const AUDIT_TRAIL: DetailAction = { key: 'audit_trail', label: '下載 Audit Trail File', confirm: null };
+const AUDIT_TRAIL: DetailAction = { key: 'audit_trail', label: '下載 簽署紀錄檔', confirm: null };
 const COPY: DetailAction = { key: 'copy', label: '複製為新草稿', confirm: null };
 
 /**
@@ -216,7 +216,7 @@ const SAVED_HINTS: Record<ContractFileKind, string> = {
   audit_trail: '受點點簽數位簽章保護，法律舉證以此為準（ADR-0007）',
 };
 
-/** 文件分頁的兩列（已簽 PDF、Audit Trail File）與各自狀態。 */
+/** 文件分頁的兩列（已簽 PDF、簽署紀錄檔）與各自狀態。 */
 export function contractFileRows(
   contract: Contract,
   files: ContractFile[]

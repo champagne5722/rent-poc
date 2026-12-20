@@ -440,7 +440,7 @@ describe('補抓已簽文件（#942）', () => {
     expect(doc.actions).not.toContain('signed_pdf');
     expect(doc.actions).not.toContain('refetch_files');
   });
-  it('紙本簽署的已完成合約沒有 Audit Trail File 下載', () => {
+  it('紙本簽署的已完成合約沒有 簽署紀錄檔 下載', () => {
     expect(done({ contract: contract({ status: 'completed', signing_method: 'paper' }) }).actions).toEqual(['signed_pdf', 'preview_pdf']);
   });
   it('紙本送出後的合約帶紙本旗標（#1085）：簽署中與已完成是真；線上簽署與草稿不是', () => {

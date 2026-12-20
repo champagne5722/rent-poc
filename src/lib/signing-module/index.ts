@@ -17,7 +17,7 @@ import { createSigningModule, signingErrorResponse } from './module';
 import type { SigningSubject } from './provider';
 import { signerVerificationFromEnv } from './verification';
 
-// 已簽 PDF、Audit Trail File 與紙本掃描檔。本機是 data/files/signed-document/，demo 是 Cloud Storage（FILE_STORE=gcs）
+// 已簽 PDF、簽署紀錄檔 與紙本掃描檔。本機是 data/files/signed-document/，demo 是 Cloud Storage（FILE_STORE=gcs）
 const signedDocuments = getFileStore('signed-document');
 
 // route handler 的入口。依環境變數選 adapter。

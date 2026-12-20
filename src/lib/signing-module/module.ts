@@ -364,7 +364,7 @@ export function createSigningModule({
     options: SaveFilesOptions
   ): Promise<SaveFileResult[]> {
     const task = await db.inOrg(ctx, (tx) => findSignTask(tx, subject));
-    // 服務商沒有的種類不保存。這由任務的服務商決定，紙本沒有 Audit Trail File
+    // 服務商沒有的種類不保存。這由任務的服務商決定，紙本沒有 簽署紀錄檔
     const unsupported = capabilityOf(task).unsupported.files;
     const kinds = (options.kinds ?? CONTRACT_FILE_KINDS).filter((kind) => !unsupported?.[kind]);
     if (!task) {
