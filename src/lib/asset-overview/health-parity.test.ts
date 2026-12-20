@@ -49,3 +49,19 @@ describe('同一個物件在資產列表與資產總覽的健康度', () => {
     });
   }
 });
+
+describe('同一個物件在資產列表與資產總覽的流動狀況件數（#912、#1111）', () => {
+  for (const orgName of ORGS) {
+    it(`${orgName}：每個物件的出租中、招租中、閒置件數相同，整戶不算`, async () => {
+      const orgId = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [orgName])).rows[0].id);
+      const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW));
+      const list = await withTx({ kind: 'org', orgId }, async (tx) => buildLiveAssetRows(await readLiveAssetInput(tx, orgId, NOW, { cases: true, movables: true })));
+      const pick = <R extends { view: string; established?: boolean; id: string; flowCounts?: unknown }>(rows: readonly R[]) =>
+        new Map(rows.flatMap((r) => (r.view === 'property' && r.established ? [[r.id, r.flowCounts] as const] : [])));
+      const fromOverview = pick(overview.rows);
+      const fromList = pick(list);
+      expect(fromOverview.size).toBeGreaterThan(0);
+      for (const [id, counts] of fromOverview) expect({ id, counts: fromList.get(id) }).toEqual({ id, counts });
+    });
+  }
+});

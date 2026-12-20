@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { Building2, CircleAlert, CircleCheck, CircleDashed, Clock, Package, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Button } from '@/components/reui/ui/button';
 import ListWorkspace from '@/components/list-workspace/ListWorkspace';
-import { FLOW_STATUS_LABEL, FLOW_STATUS_ORDER, flowSummaryText, type FlowStatus } from '@/lib/asset-list/flow';
+import { FLOW_STATUS_LABEL, FLOW_STATUS_ORDER, type FlowStatus } from '@/lib/asset-list/flow';
 import {
   ASSET_HEALTH_LABEL,
   ASSET_HEALTH_ORDER,
@@ -45,6 +46,8 @@ const MOVABLE_GROUP = 'movable';
 const PROPERTY_GROUP = 'property';
 const HOLDING_ORDER: readonly AssetHoldingForm[] = ['sole', 'tenants_in_common', 'joint_ownership', 'trust', 'external', 'unknown', 'none'];
 const HEALTH_RANK = (row: AssetListRow) => (row.view === 'property' ? ASSET_HEALTH_ORDER.indexOf(row.health) : ASSET_HEALTH_ORDER.length);
+
+const flowOfHint = (hint: string | undefined): FlowStatus | null => FLOW_STATUS_ORDER.find((s) => s === hint) ?? null;
 
 const rule = (path: string, value: string[]): ListRule => ({ path: [path], operator: 'is_any_of', value });
 const viewFilter = (view: AssetView): ListRule[] => [rule('view', [view])];
@@ -111,7 +114,26 @@ export function assetListConfig(rows: readonly AssetListRow[], onInitiate: (row:
     },
     primary: (row) => row.title,
     columns: [
-      { id: 'flow', label: '流動狀況', defaultOn: true, hideBelow: 'lg', widthClass: 'w-36', render: (row) => (isProperty(row) && row.established ? <span className="truncate">{flowSummaryText(row.flowCounts)}</span> : null) },
+      // 每個狀況的數字是按鈕：點了開摘要，租賃單位只留該狀況（#873 補充需求、#1111）
+      {
+        id: 'flow',
+        label: '流動狀況',
+        defaultOn: true,
+        hideBelow: 'lg',
+        widthClass: 'w-44',
+        interactive: true,
+        render: (row, cell) =>
+          isProperty(row) && row.established ? (
+            <span className="flex min-w-0 items-center gap-x-1 truncate">
+              {FLOW_STATUS_ORDER.filter((s) => row.flowCounts[s] > 0).flatMap((s, i) => [
+                ...(i > 0 ? [<span key={`${s}-sep`} aria-hidden>・</span>] : []),
+                <Button key={s} type="button" variant="ghost" size="xs" aria-label={`只看${FLOW_STATUS_LABEL[s]}的租賃單位：${row.title}`} onClick={() => cell.openPeek(s)}>
+                  {FLOW_STATUS_LABEL[s]} <span className="tabular-nums">{row.flowCounts[s]}</span>
+                </Button>,
+              ])}
+            </span>
+          ) : null,
+      },
       { id: 'current', label: '目前的流動', defaultOn: true, hideBelow: 'xl', widthClass: 'w-44', render: (row) => <span className="truncate">{row.currentFlow}</span> },
       { id: 'state', label: '狀況', defaultOn: true, hideBelow: 'md', widthClass: 'w-20', render: (row) => <span className="truncate">{row.stateText}</span> },
       { id: 'content', label: '內容', defaultOn: true, hideBelow: 'xl', widthClass: 'w-36', render: (row) => <span className="truncate">{row.content}</span> },
@@ -119,7 +141,7 @@ export function assetListConfig(rows: readonly AssetListRow[], onInitiate: (row:
     ],
     // 摘要的「開啟完整頁」開到資產詳情（#888）。還沒成立的登錄申請和動產沒有詳情頁
     open: {
-      peek: (row) => <AssetListPeek key={row.id} row={row} timelineHref={detailHref(row, 'cases')} />,
+      peek: (row, hint) => <AssetListPeek key={row.id} row={row} timelineHref={detailHref(row, 'cases')} initialFlow={flowOfHint(hint)} />,
       href: (row) => detailHref(row) ?? null,
     },
     // 頁首右側的建立動作（backoffice-ui：列表頁的建立動作在頁首右側）。登錄物件的權限與 /properties/new 相同（property.manage）。

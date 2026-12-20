@@ -88,6 +88,12 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
   const [query, setQuery] = useState<FilterQuery>(() => queryOf(presetState(config, firstPreset).filters));
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [selected, setSelected] = useState<string | null>(null);
+  // 從儲存格開摘要時帶的提示（例如只看招租中）。nonce 讓同一個提示再點一次也會重設摘要
+  const [peekHint, setPeekHint] = useState<{ hint: string | undefined; nonce: number }>({ hint: undefined, nonce: 0 });
+  const openRow = (id: string, hint?: string) => {
+    setSelected(id);
+    setPeekHint((h) => ({ hint, nonce: h.nonce + 1 }));
+  };
   const regionId = useId();
 
   // 顯示設定存在瀏覽器。server 端沒有 localStorage，載入後才讀，避免 hydration 不一致
@@ -257,7 +263,7 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
               )}
               <CollapsibleContent>
                 {section.rows.map((row) => (
-                  <ListRow key={config.rowId(row)} config={config} row={row} columns={columns} groupBy={state.groupBy} active={selected === config.rowId(row)} onOpen={() => setSelected(config.rowId(row))} />
+                  <ListRow key={config.rowId(row)} config={config} row={row} columns={columns} groupBy={state.groupBy} active={selected === config.rowId(row)} onOpen={(hint) => openRow(config.rowId(row), hint)} />
                 ))}
                 {section.rows.length === 0 && <p className="border-b px-12 py-3 text-xs text-muted-foreground">沒有項目</p>}
               </CollapsibleContent>
@@ -296,7 +302,7 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
                   </SheetClose>
                 </div>
                 <SheetDescription className="sr-only">{config.title}的摘要</SheetDescription>
-                <div className="min-h-0 flex-1 overflow-y-auto p-6">{config.open.peek(selectedRow)}</div>
+                <div key={`${selected}:${peekHint.nonce}`} className="min-h-0 flex-1 overflow-y-auto p-6">{config.open.peek(selectedRow, peekHint.hint)}</div>
               </>
             )}
           </SheetContent>
@@ -319,7 +325,7 @@ function ListRow<Row>({
   columns: ColumnDef<Row>[];
   groupBy: string;
   active: boolean;
-  onOpen: () => void;
+  onOpen: (hint?: string) => void;
 }) {
   const archived = config.isArchived?.(row) ?? false;
   const actions = config.rowActions?.(row) ?? [];
@@ -327,17 +333,17 @@ function ListRow<Row>({
   const direct = config.rowMenu ? undefined : actions[0];
   const menuActions = config.rowMenu ? actions : actions.slice(1);
   const menuLabel = config.rowMenu?.label ?? '更多操作';
+  const cellClass = (c: ColumnDef<Row>) => cn('shrink-0 items-center gap-1 truncate text-xs text-muted-foreground', c.hideBelow ? HIDE_BELOW[c.hideBelow] : 'flex', c.widthClass, c.align === 'end' && 'justify-end text-right');
+  // 有儲存格裡放按鈕時，整列的點擊區是蓋在底下的一顆按鈕，內容浮在上面且不吃點擊，只有互動的儲存格吃點擊
+  const overlay = columns.some((c) => c.interactive);
   const body = (
     <>
       {config.leading?.(row, groupBy)}
       <span className="min-w-0 shrink truncate font-medium">{config.primary(row)}</span>
       <span className="flex-1" />
       {columns.map((c) => (
-        <span
-          key={c.id}
-          className={cn('shrink-0 items-center gap-1 truncate text-xs text-muted-foreground', c.hideBelow ? HIDE_BELOW[c.hideBelow] : 'flex', c.widthClass, c.align === 'end' && 'justify-end text-right')}
-        >
-          {c.render(row)}
+        <span key={c.id} className={cn(cellClass(c), overlay && c.interactive && 'pointer-events-auto relative')}>
+          {c.render(row, { openPeek: onOpen })}
         </span>
       ))}
     </>
@@ -346,18 +352,25 @@ function ListRow<Row>({
   const href = config.open.peek ? (config.open.direct?.(row) ?? null) : config.open.href(row);
   const rowClass = 'flex min-h-11 min-w-0 flex-1 items-center gap-3 px-6 text-left text-sm';
   return (
-    <div data-list-row className={cn('flex items-center border-b hover:bg-accent/60', active && 'bg-accent', archived && 'text-muted-foreground')}>
+    <div data-list-row className={cn('relative flex items-center border-b hover:bg-accent/60', active && 'bg-accent', archived && 'text-muted-foreground')}>
       {href !== null ? (
         <Link href={href} className={rowClass}>
           {body}
         </Link>
+      ) : overlay ? (
+        <>
+          <button type="button" onClick={() => onOpen()} aria-current={active || undefined} className="absolute inset-0 focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="sr-only">{config.rowName(row)}</span>
+          </button>
+          <div className={cn(rowClass, 'pointer-events-none relative')}>{body}</div>
+        </>
       ) : (
-        <button type="button" onClick={onOpen} aria-current={active || undefined} className={rowClass}>
+        <button type="button" onClick={() => onOpen()} aria-current={active || undefined} className={rowClass}>
           {body}
         </button>
       )}
       {actions.length > 0 && (
-        <div className="flex shrink-0 items-center gap-1 pr-4">
+        <div className="relative flex shrink-0 items-center gap-1 pr-4">
           {direct && (
             <Button variant="ghost" size="sm" className={direct.danger ? 'text-destructive' : undefined} onClick={direct.onSelect} aria-label={`${direct.label}：${config.rowName(row)}`}>
               {direct.label}

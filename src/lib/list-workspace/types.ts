@@ -87,13 +87,21 @@ export interface DateRangeFilterField<Row> extends FilterFieldBase {
 
 export type FilterFieldDef<Row> = SelectFilterField<Row> | TextFilterField<Row> | DateRangeFilterField<Row>;
 
+/** 欄位的儲存格能對列做的事。 */
+export interface CellContext {
+  /** 開這一列的右側摘要，並把 hint 交給摘要（例如「只看招租中」）。沒有設摘要的列表不會用到。 */
+  openPeek: (hint?: string) => void;
+}
+
 export interface ColumnDef<Row> {
   id: string;
   /** 顯示面板的選項名稱。 */
   label: string;
   /** 預設是否顯示。 */
   defaultOn: boolean;
-  render: (row: Row) => ReactNode;
+  render: (row: Row, cell: CellContext) => ReactNode;
+  /** 儲存格裡有按鈕或連結時設 true。整列的點擊區改成蓋在列底下的一顆按鈕，儲存格的內容浮在上面，避免按鈕裡面再放按鈕。 */
+  interactive?: boolean;
   /** 窄螢幕是否隱藏（只影響元件的排版，不影響純函式）。 */
   hideBelow?: 'sm' | 'md' | 'lg' | 'xl';
   /** 欄寬 class，例如 'w-32'；沒給就依內容。 */
@@ -149,7 +157,7 @@ export interface ListConfig<Row> {
    * 點一列時做什麼。有 peek 就開右側摘要，沒有就進詳情；兩者至少一個。有 peek 沒有 href 時，摘要沒有「開啟完整頁」；href 回傳 null 的列（還沒有詳情頁的資產）也沒有。
    * direct 回傳網址的列，點一下就直接換頁、不開摘要；回傳 null 的列照 peek 開摘要。給「一次點擊就要到詳情」的列表用（#874）。
    */
-  open: { peek: (row: Row) => ReactNode; href?: (row: Row) => string | null; direct?: (row: Row) => string | null } | { peek?: undefined; href: (row: Row) => string };
+  open: { peek: (row: Row, hint?: string) => ReactNode; href?: (row: Row) => string | null; direct?: (row: Row) => string | null } | { peek?: undefined; href: (row: Row) => string };
   /** 分組與排序是產品定義、使用者不能改的列表（例如我的待辦）。設了就沒有顯示面板，也不讀瀏覽器存的設定。 */
   fixedView?: boolean;
   /** 列上操作。最多一個直接顯示，其餘收進選單。 */

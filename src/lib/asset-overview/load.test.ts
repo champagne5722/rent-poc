@@ -85,11 +85,13 @@ describe('loadAssetOverviewSource：資料庫已有的資料', () => {
     expect(drafts.length).toBeGreaterThan(0);
   });
 
-  it('動產：服務類不計入，不再使用的不列出，位置寫物件地址', async () => {
+  it('動產：服務類與不再使用的都列出但不計入，位置寫物件地址', async () => {
     const { overview } = await overviewOf('林小姐');
     const movable = overview.sections[1];
-    expect(movable.rows.filter((r) => !r.counted)).toHaveLength(2);
-    expect(movable.rows).toHaveLength(9);
+    expect(movable.rows.filter((r) => !r.counted)).toHaveLength(4);
+    expect(movable.rows.filter((r) => r.notCountedReason === 'retired')).toHaveLength(2);
+    expect(movable.rows).toHaveLength(11);
+    expect(movable.count).toBe(7);
     expect(movable.rows.some((r) => r.location && r.location !== '沒有位置' && r.href !== null)).toBe(true);
     expect(movable.rows.every((r) => !/RE-\d|MV-\d/.test(r.title))).toBe(true);
   });

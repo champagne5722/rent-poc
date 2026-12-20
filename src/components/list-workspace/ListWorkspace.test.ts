@@ -52,6 +52,14 @@ describe('ListWorkspace', () => {
     expect(html).not.toContain('/fruit/');
   });
 
+  it('儲存格有互動時，整列的點擊區是蓋在底下的按鈕，按鈕不放在按鈕裡（#1111）', () => {
+    const columns = [{ id: 'act', label: '動作', defaultOn: true, interactive: true, render: (r: Fruit) => createElement('button', { type: 'button' }, `吃 ${r.name}`) }];
+    const html = render({ open: { peek: (r) => r.name }, columns });
+    expect(html).not.toMatch(/<button\b(?:(?!<\/button>)[\s\S])*<button\b/);
+    expect(html).toMatch(/data-list-row[^>]*><button type="button" class="absolute inset-0/);
+    expect(html.match(/pointer-events-auto/g)).toHaveLength(ROWS.length);
+  });
+
   it('設了摘要又給了 direct 時，有目的地的列直接換頁（一次點擊），沒有目的地的列仍開摘要（#874）', () => {
     const html = render({ open: { peek: (r) => r.name, direct: (r) => (r.id === '2' ? `/fruit/${r.id}` : null) } });
     expect(html).toMatch(/<a[^>]*href="\/fruit\/2"[^>]*>/);

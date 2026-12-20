@@ -100,6 +100,43 @@ export function describeHostedListingRead(label: string, open: () => Promise<Mov
       });
     });
 
+    describe('照片（#1111）', () => {
+      const addPhoto = (listingId: string, position: number) => {
+        const id = newUlid();
+        const key = (size: string) => `org/${host()}/listing/${listingId}/${id}-${size}.webp`;
+        return inHost(
+          `INSERT INTO org.listing_photos (id, org_id, listing_id, position, card_key, card_sha256, full_key, full_sha256) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [id, host(), listingId, position, key('card'), 'a'.repeat(64), key('full'), 'b'.repeat(64)],
+        ).then(() => id);
+      };
+
+      it('公開中的刊登帶照片編號，順序同前台（封面在前）；沒有照片是空陣列', async () => {
+        const s = await seed();
+        expect((await listAs(env.owner, s.unitId))[0]!.photoIds).toEqual([]);
+        const second = await addPhoto(s.listingId, 2);
+        const cover = await addPhoto(s.listingId, 1);
+        const list = await listAs(env.owner, s.unitId);
+        expect(list[0]!.photoIds).toEqual([cover, second]);
+        expect((await detailAs(env.owner, s.unitId, s.listingId))!.photoIds).toEqual([cover, second]);
+      });
+
+      it('已下架的刊登照片編號是空陣列（下架後的照片由 #1151 的讀取函式處理）', async () => {
+        const s = await seed();
+        await addPhoto(s.listingId, 1);
+        await inHost(`UPDATE org.listings SET status = 'unlisted', unlisted_at = now(), unlisted_reason = 'manual' WHERE id = $1`, [s.listingId]);
+        expect((await listAs(env.owner, s.unitId))[0]).toMatchObject({ status: 'unlisted', photoIds: [] });
+      });
+
+      it('照片編號只跟自己的刊登走，不會混到別的租賃單位的刊登', async () => {
+        const a = await seed();
+        const b = await seed();
+        const pa = await addPhoto(a.listingId, 1);
+        const pb = await addPhoto(b.listingId, 1);
+        expect((await listAs(env.owner, a.unitId))[0]!.photoIds).toEqual([pa]);
+        expect((await listAs(env.owner, b.unitId))[0]!.photoIds).toEqual([pb]);
+      });
+    });
+
     describe('列表與詳情', () => {
       it('屋主讀得到業者憑包租案件的刊登，只有公開欄位', async () => {
         const s = await seed();
