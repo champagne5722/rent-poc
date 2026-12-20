@@ -223,7 +223,6 @@ await check(SANDBOX_CHECK, async () => {
           state.signLink = url;
         },
       });
-      state.signLink = outcome.link ?? null;
       return outcome.skip ? { skip: outcome.skip } : undefined;
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error));
