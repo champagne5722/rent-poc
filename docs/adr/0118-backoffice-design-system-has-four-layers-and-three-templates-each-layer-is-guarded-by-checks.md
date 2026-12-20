@@ -29,6 +29,7 @@ status: accepted
 4. **值的來源修訂。**
    - 修訂 [ADR-0110](0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md) 決議 3：新頁面的值來源從 `reui.css` 改成主題檔。兩套用同一組值的要求不變，改由 G13 檢查。`reui.css` 的舊值在所有頁面遷移完成後刪除。
    - 修訂 [ADR-0009](0009-design-md-single-source-driving-antd-theme.md)：「`DESIGN.md` 是後台外觀的唯一來源」改成「`DESIGN.md` 與主題檔由測試綁成一個事實」。`DESIGN.md` 仍在執行時驅動 antd 主題。
+   - 修訂 #877 的主要動作位置：三種版型的主要動作都在頁首列右端，右欄只放唯讀與導覽資訊（#1128 的 D10）。版型本身由後續票實作。
    - 強調色 `#5e6ad2`。antd 的資訊色與連結色用深一階的 `#4f5ac4`，因為強調色在畫布底只有 4.47:1。
 
 5. **範圍。** 後台含屋主。承租人不登入後台（ADR-0100），前台 `/rent` 維持自己的識別色（ADR-0102 決議 6）。

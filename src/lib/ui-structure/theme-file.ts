@@ -148,7 +148,7 @@ const COLOR_PREFIXES = ['bg', 'text', 'border', 'ring', 'fill', 'stroke', 'outli
 /** 同一個字首下，不是顏色的寫法（字級、對齊、邊框寬度、線型等）。 */
 const NON_COLOR: Record<(typeof COLOR_PREFIXES)[number], RegExp> = {
   bg: /^(?:none|auto|cover|contain|center|top|bottom|left|right|fixed|local|scroll|repeat|no-repeat|(?:linear|radial|conic|gradient).*|clip-.+|origin-.+|blend-.+|position-.+|size-.+|repeat-.+)$/,
-  text: /^(?:xs|sm|base|lg|[1-9]xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$/,
+  text: /^(?:xs|sm|base|xl|2xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$/,
   border: /^(?:\d+|[xytblrse](?:-\d+)?|solid|dashed|dotted|double|none|hidden|collapse|separate|spacing-.+)$/,
   ring: /^(?:\d+|inset|offset-.+)$/,
   fill: /^none$/,
@@ -182,7 +182,7 @@ export function findUnknownTokens(source: string, vars: Set<string>, colorNames:
     for (const m of text.matchAll(/-\(\s*(--[a-zA-Z0-9_-]+)\s*\)/g)) if (!vars.has(m[1])) add(m[1]);
     for (const word of text.split(/[\s'"`{}(),;<>=]+/)) {
       const bare = word.slice(word.lastIndexOf(':') + 1).replace(/^[!-]/, '');
-      const m = bare.match(new RegExp(`^(${COLOR_PREFIXES.join('|')})-([a-z][a-z0-9-]*)(?:/\\d+)?$`));
+      const m = bare.match(new RegExp(`^(${COLOR_PREFIXES.join('|')})-([a-z0-9][a-z0-9-]*)(?:/\\d+)?$`));
       if (!m) continue;
       const prefix = m[1] as (typeof COLOR_PREFIXES)[number];
       const name = m[2];

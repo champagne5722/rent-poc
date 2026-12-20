@@ -64,6 +64,10 @@ describe('G2 語意代號白名單', () => {
       ).toEqual([]);
     });
 
+    it('主題檔沒有定義的字級（text-lg、text-3xl）也失敗', () => {
+      expect(find(`<p className="text-lg text-3xl text-xl" />`)).toEqual(['text-lg', 'text-3xl']);
+    });
+
     it('字串裡的一般文字放過', () => {
       expect(find(`const a = '第 1 項的 text 與 bg'; const b = 'border';`)).toEqual([]);
     });
