@@ -136,4 +136,37 @@ describe('draftSendPlan', () => {
       expect(one({ code: 'co_owner_consent_below_threshold', message: '共有人同意未達門檻' }).href).toBeNull();
     });
   });
+
+  describe('沒有去處的項目寫明找誰處理（#1167）', () => {
+    const ownerOf = (reason: SendCheckReason) => draftSendPlan({ contract: lease(), mandateItems: null, check: blocked(reason) })!.owners![0];
+
+    it('執業人員的資格與指派：找執業人員或所屬組織的管理者', () => {
+      expect(ownerOf({ code: 'credential_not_signable', message: '證書已過期' })).toBe('執業人員或所屬組織的管理者');
+      expect(ownerOf({ code: 'practitioner_not_assigned', message: '尚未指派執業人員' })).toBe('執業人員或所屬組織的管理者');
+    });
+
+    it('共有人同意：找屋主與共有人', () => {
+      expect(ownerOf({ code: 'co_owner_consent_below_threshold', message: '共有人同意未達門檻' })).toBe('屋主與共有人');
+    });
+
+    it('委託人自己填的資料：訊息已寫請委託人填寫，不重複', () => {
+      expect(ownerOf({ code: 'mandator_contact_required', message: '委託人戶籍地址還沒填，請委託人填寫', field: '委託人戶籍地址' })).toBeNull();
+    });
+
+    it('有連結的項目不另寫找誰', () => {
+      expect(ownerOf({ code: 'fields_missing', message: '租金還沒填', field: '租金' })).toBeNull();
+    });
+
+    it('未知的原因碼（例如 #1120 合併後才有的）：顯示送簽前檢查的說明、不連，找平台營運人員', () => {
+      const plan = draftSendPlan({ contract: lease(), mandateItems: null, check: blocked({ code: 'future_code' as never, message: '還沒取得電子通知同意' }) })!;
+      expect(plan.blockers).toEqual(['還沒取得電子通知同意']);
+      expect(plan.links).toEqual([null]);
+      expect(plan.owners).toEqual(['平台營運人員']);
+    });
+
+    it('代辦帳號不能線上簽署：連到簽署區改成紙本', () => {
+      const plan = draftSendPlan({ contract: lease(), mandateItems: null, check: blocked({ code: 'proxy_owner_online_sign_unavailable', message: '代辦帳號不能線上簽署' }) })!;
+      expect(plan.links![0]).toBe(`${base}/edit#signature-area`);
+    });
+  });
 });

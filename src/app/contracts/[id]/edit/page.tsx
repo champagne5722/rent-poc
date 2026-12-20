@@ -34,6 +34,7 @@ export default async function EditContractPage({ params }: { params: Promise<{ i
       caseId={view.caseId}
       caseTitle={view.caseTitle}
       caseName={view.caseName}
+      initialCheck={view.sendCheck}
     />
   );
 }

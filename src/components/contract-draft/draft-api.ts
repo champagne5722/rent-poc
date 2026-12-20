@@ -1,3 +1,4 @@
+import type { SendCheckReason } from '@/lib/contracts/send-check';
 import type { MandateScope } from '@/lib/mandate-schedule';
 import type { SignatureField } from '@/lib/types';
 
@@ -108,5 +109,18 @@ export async function fetchReviewDelivered(id: string, fetcher: typeof fetch = f
     return body.data?.review_delivered_on ?? null;
   } catch {
     return undefined;
+  }
+}
+
+/** 送簽前檢查（#1167）：唯讀，回目前全部擋下送簽的原因。讀不到回 null，畫面不說可以送簽。 */
+export async function fetchSendCheck(id: string, method: 'online' | 'paper', fetcher: typeof fetch = fetch): Promise<{ sendable: boolean; reasons: SendCheckReason[] } | null> {
+  try {
+    const response = await fetcher(`/api/contracts/${enc(id)}/send-check?method=${method}`);
+    if (!response.ok) return null;
+    const body = (await response.json()) as { data?: { sendable?: unknown; reasons?: unknown } };
+    if (typeof body.data?.sendable !== 'boolean' || !Array.isArray(body.data.reasons)) return null;
+    return { sendable: body.data.sendable, reasons: body.data.reasons as SendCheckReason[] };
+  } catch {
+    return null;
   }
 }

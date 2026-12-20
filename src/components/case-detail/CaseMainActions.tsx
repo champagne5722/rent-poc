@@ -18,7 +18,7 @@ export default function CaseMainActions({ action }: { action: CaseMainAction }) 
       {keys.includes('send') && <SendButton id={contractId} documentName={documentName} signers={sendPlan?.signers ?? []} method={sendPlan?.method} />}
       {keys.includes('copy') && <CopyButton id={contractId} />}
       {keys.includes('void') && <VoidButton id={contractId} documentName={documentName} />}
-      <SendBlockersNote blockers={blockers} links={sendPlan?.links} linkLabels={sendPlan?.linkLabels} />
+      <SendBlockersNote blockers={blockers} links={sendPlan?.links} linkLabels={sendPlan?.linkLabels} owners={sendPlan?.owners} />
     </>
   );
 }

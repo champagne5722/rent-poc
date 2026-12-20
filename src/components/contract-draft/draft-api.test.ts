@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 草稿續編打既有 API 的請求（#949）。檢查全在 API，這裡只確認送出的內容與錯誤換成一句話。
 
@@ -94,5 +94,18 @@ describe('saveSigningMethod（#951）', () => {
     expect(await saveSigningMethod('C1', 'online', vi.fn().mockResolvedValue(fail('僅草稿可編輯；已送簽的合約請先撤回')))).toEqual({ ok: false, message: '僅草稿可編輯；已送簽的合約請先撤回' });
     const out = await saveSigningMethod('C1', 'online', vi.fn().mockRejectedValue(new Error('x')));
     expect(out).toEqual({ ok: false, message: '網路連線失敗，簽署方式還沒有存下來' });
+  });
+});
+
+describe('fetchSendCheck（#1167）', () => {
+  it('GET send-check，帶簽署方式，回可以送簽與全部原因', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok({ data: { sendable: false, method: 'paper', reasons: [{ code: 'term_overlap', message: '期間重疊' }], notices: [] } }));
+    expect(await fetchSendCheck('C1', 'paper', fetcher)).toEqual({ sendable: false, reasons: [{ code: 'term_overlap', message: '期間重疊' }] });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/send-check?method=paper');
+  });
+  it('API 失敗或網路失敗：回 null，畫面不說可以送簽', async () => {
+    expect(await fetchSendCheck('C1', 'online', vi.fn().mockResolvedValue(fail('x')))).toBeNull();
+    expect(await fetchSendCheck('C1', 'online', vi.fn().mockRejectedValue(new Error('x')))).toBeNull();
+    expect(await fetchSendCheck('C1', 'online', vi.fn().mockResolvedValue(ok({ data: {} })))).toBeNull();
   });
 });

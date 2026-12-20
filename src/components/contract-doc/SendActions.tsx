@@ -68,7 +68,7 @@ export function SendConfirmSummary({ documentName, signers, method = 'online' }:
  * 草稿還不能送簽時，列出還差哪幾項（送簽前檢查的原因，和送簽 API 同一份判斷，#1116）。沒有缺項時不畫。
  * 有對應位置的項目帶連結，文字寫去處（繼續編輯、查看物件、前往案件）；沒給文字時是「繼續編輯」。
  */
-export function SendBlockersNote({ blockers, links, linkLabels }: { blockers: readonly string[]; links?: readonly (string | null)[]; linkLabels?: readonly (string | null)[] }) {
+export function SendBlockersNote({ blockers, links, linkLabels, owners }: { blockers: readonly string[]; links?: readonly (string | null)[]; linkLabels?: readonly (string | null)[]; owners?: readonly (string | null)[] }) {
   if (blockers.length === 0) return null;
   return (
     <div className="basis-full text-sm">
@@ -77,6 +77,7 @@ export function SendBlockersNote({ blockers, links, linkLabels }: { blockers: re
         {blockers.map((b, i) => (
           <li key={`${i}-${b}`} className="break-words">
             {b}
+            {owners?.[i] && <span>（請洽{owners[i]}處理）</span>}
             {links?.[i] && (
               <Link href={links[i]} aria-label={`${linkLabels?.[i] ?? SEND_TEXT.continueEdit}：${b}`} className="ml-2 inline-flex min-h-6 items-center font-medium text-foreground underline underline-offset-2">
                 {linkLabels?.[i] ?? SEND_TEXT.continueEdit}

@@ -63,7 +63,7 @@ function contract(type: Contract['contract_type'], over: Partial<Contract> = {},
   } as unknown as Contract;
 }
 
-const render = (c: Contract, items: MandateItem[] | null = null) =>
+const render = (c: Contract, items: MandateItem[] | null = null, initialCheck?: { sendable: boolean; reasons: { code: string; message: string; field?: string }[] } | null) =>
   renderToStaticMarkup(
     createElement(ContractDraftForm, {
       contract: c,
@@ -73,7 +73,8 @@ const render = (c: Contract, items: MandateItem[] | null = null) =>
       caseId: 'K1',
       caseTitle: '案件',
       caseName: '租賃案件',
-    }),
+      ...(initialCheck !== undefined ? { initialCheck } : {}),
+    } as never),
   );
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 
@@ -98,6 +99,47 @@ describe('草稿續編：租賃', () => {
 
   it('有自動存檔的說明，沒有提交表單的 form 與 antd', () => {
     expect(text(html)).toContain('變更會自動儲存');
+  });
+});
+
+describe('草稿續編：送簽前還差用送簽前檢查（#1167）', () => {
+  const c = contract('lease', { property_id: 'P1' } as never);
+  const reasons = [
+    { code: 'no_primary_authority', message: '這個物件還沒有出租權源' },
+    { code: 'practitioner_not_assigned', message: '尚未指派執業人員' },
+    { code: 'disclosure_required', message: '請先完成不動產說明書的簽署' },
+  ];
+
+  it('檢查回多項原因：全部列出，有去處的帶連結，沒有去處的寫找誰', () => {
+    const html = render(c, null, { sendable: false, reasons });
+    const t = text(html);
+    for (const r of reasons) expect(t).toContain(r.message);
+    expect(html).toContain('href="/properties/');
+    expect(html).toContain('href="/cases/K1"');
+    expect(t).toContain('執業人員或所屬組織的管理者');
+  });
+
+  it('檢查的原因和畫面算的缺項合併，同一欄位不重複', () => {
+    const html = render(c, null, { sendable: false, reasons: [{ code: 'fields_missing', message: '月租金還沒填', field: '月租金' }] });
+    expect(text(html).match(/月租金還沒填/g)).toHaveLength(1);
+  });
+
+  it('檢查回可以送簽、畫面沒有缺項：不顯示缺項，寫可以送簽', () => {
+    const filled = contract('lease', { property_id: 'P1', review_delivered_on: '2026-01-01', signature_fields: [{ id: 'a', signer: 'party_a', page: 0, x: 0, y: 0, w: 0.1, h: 0.1 }, { id: 'b', signer: 'party_b', page: 0, x: 0, y: 0, w: 0.1, h: 0.1 }] } as never, { rent: 25000, deposit: 50000, startDate: '2027-01-01', endDate: '2027-12-31', payDay: 5, landlordName: '甲', landlordEmail: 'a@e.com', tenantName: '乙', tenantEmail: 'b@e.com' });
+    const html = render(filled, null, { sendable: true, reasons: [] });
+    expect(text(html)).not.toContain('送簽前還差');
+  });
+
+  it('未知的原因碼也顯示說明，且不說可以送簽', () => {
+    const html = render(c, null, { sendable: false, reasons: [{ code: 'future_code', message: '還沒取得電子通知同意' }] });
+    expect(text(html)).toContain('還沒取得電子通知同意');
+    expect(text(html)).not.toContain('可以送簽');
+  });
+
+  it('檢查失敗（null）：只列畫面算的缺項，不說可以送簽', () => {
+    const html = render(c, null, null);
+    expect(text(html)).toContain('送簽前還差');
+    expect(text(html)).not.toContain('可以送簽');
   });
 });
 
