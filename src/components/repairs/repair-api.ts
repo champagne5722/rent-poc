@@ -136,5 +136,10 @@ export async function downloadRepairExport(caseId: string): Promise<ApiResult<{ 
     }
     return { ok: false, status: res.status, code: json.code ?? null, message: repairErrorText(json.code ?? null, json.error, res.status) };
   }
-  return { ok: true, data: { blob: await res.blob(), fileName: fileNameOf(res.headers.get('Content-Disposition')) } };
+  try {
+    return { ok: true, data: { blob: await res.blob(), fileName: fileNameOf(res.headers.get('Content-Disposition')) } };
+  } catch {
+    // 本文讀到一半斷線
+    return { ok: false, status: 0, code: null, message: repairErrorText(null) };
+  }
 }

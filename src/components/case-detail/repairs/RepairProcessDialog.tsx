@@ -88,7 +88,7 @@ export default function RepairProcessDialog({ caseId, record, onDone }: RepairPr
           }}
         >
           {failure && (
-            <Alert variant="destructive">
+            <Alert variant="destructive" role="alert">
               <AlertDescription className="break-words">{failure}</AlertDescription>
             </Alert>
           )}

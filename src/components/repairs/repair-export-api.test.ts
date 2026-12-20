@@ -67,6 +67,12 @@ describe('下載修繕紀錄 PDF（#1107）：用 fetch，錯誤顯示原因而�
     if (b.ok) throw new Error('應該失敗');
     expect(b.message).toContain('目前無法操作');
   });
+  it('本文讀到一半斷線：回失敗，不拋例外', async () => {
+    const broken = { ok: true, status: 200, headers: new Headers(), blob: async () => { throw new Error('reset'); } };
+    vi.stubGlobal('fetch', vi.fn(async () => broken));
+    const result = await downloadRepairExport('C1');
+    expect(result.ok).toBe(false);
+  });
   it('網路失敗：有說明', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     const result = await downloadRepairExport('C1');

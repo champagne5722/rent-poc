@@ -85,7 +85,7 @@ export default function RepairCompleteDialog({ caseId, record, onDone }: RepairC
           }}
         >
           {failure && (
-            <Alert variant="destructive">
+            <Alert variant="destructive" role="alert">
               <AlertDescription className="break-words">{failure}</AlertDescription>
             </Alert>
           )}
