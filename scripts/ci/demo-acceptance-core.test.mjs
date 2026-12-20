@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { authHeadersFor, basicAuthHeader, failedItems, isPdf, parseOtpCode, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signingContractIds } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, isPdf, parseOtpCode, parseSignLink, quickSign, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signaturePngBase64, signingContractIds } from './demo-acceptance-core.mjs';
 
 const row = (to, code) => `<tr><td>10:00</td><td>${to}</td><td>login</td><td>${code}</td></tr>`;
 
@@ -199,4 +199,205 @@ test('runCheck：回傳 { skip } 時記為略過，算通過，摘要寫略過�
   const md = renderSummary(results, 'o');
   assert.match(md, /沙盒 \| 略過 \|.*點點簽頻率限制/);
   assert.match(md, /全部通過/);
+});
+
+
+// ---- #1059：在點點簽沙盒簽完一份合約到生效 ----
+
+const jwt = (claims) => `${Buffer.from('{"alg":"HS512"}').toString('base64url')}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.c2ln`;
+const linkOf = (claims = { task_id: 777, stage_id: 5 }, host = 'sandbox.dottedsign.com') => `https://${host}/task?code=${jwt(claims)}`;
+
+test('parseSignLink：取出 code 與任務編號，API 位址是沙盒的', () => {
+  const parsed = parseSignLink(linkOf());
+  assert.equal(parsed.taskId, 777);
+  assert.equal(parsed.apiBase, 'https://api.sandbox.dottedsign.com');
+  assert.match(parsed.code, /^eyJ/);
+});
+
+test('parseSignLink：不是沙盒網址、沒有 code、沒有任務編號時失敗，錯誤訊息不含 code 與網址', () => {
+  const bad = linkOf({ task_id: 1 }, 'www.dottedsign.com');
+  assert.throws(() => parseSignLink(bad), (e) => /不是點點簽沙盒/.test(e.message) && !e.message.includes('eyJ') && !e.message.includes('www.dottedsign.com'));
+  assert.throws(() => parseSignLink('https://sandbox.dottedsign.com/task'), /沒有 code/);
+  assert.throws(() => parseSignLink(linkOf({ stage_id: 5 })), (e) => /任務編號/.test(e.message) && !e.message.includes('eyJ'));
+  assert.throws(() => parseSignLink('not a url'), /不是網址/);
+});
+
+test('signaturePngBase64：產生合法的 PNG（簽名檔頭、IHDR、IEND 與每個區塊的 CRC）', async () => {
+  const { crc32 } = await import('node:zlib');
+  const png = Buffer.from(signaturePngBase64(), 'base64');
+  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  let offset = 8;
+  const types = [];
+  while (offset < png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.subarray(offset + 4, offset + 8).toString('latin1');
+    const data = png.subarray(offset + 8, offset + 8 + length);
+    assert.equal(png.readUInt32BE(offset + 8 + length), crc32(Buffer.concat([Buffer.from(type), data])), `${type} 的 CRC`);
+    types.push(type);
+    offset += 12 + length;
+  }
+  assert.deepEqual(types, ['IHDR', 'IDAT', 'IEND']);
+});
+
+/** 假的點點簽沙盒：記下每次呼叫，回傳文件載明的形狀。 */
+function fakeSandbox(overrides = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url);
+    const call = { method: init.method ?? 'GET', path: u.pathname, query: Object.fromEntries(u.searchParams), headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined, host: u.host };
+    calls.push(call);
+    const reply = (status, body) => ({ status, ok: status < 400, json: async () => body });
+    const custom = overrides[`${call.method} ${call.path}`];
+    if (custom) return custom(call, reply);
+    if (call.path === '/v1/sign_tasks/consent') return reply(200, { data: { verify_token: 'VT' } });
+    if (call.path === '/v1/sign_tasks/read') {
+      return reply(200, { data: { status: 'waiting', current_stage_infos: [{ stage_id: 2, email: 'b@example.com' }], details: [
+        { name: 'owner', sequence: 0, status: 'sent' },
+        { stage_id: 1, sequence: 1, status: 'done', stage_type: 'sign', email: 'a@example.com', field_settings: [{ field_object_id: 'old', field_type: 'signature' }] },
+        { stage_id: 2, sequence: 2, status: 'processing', stage_type: 'sign', email: 'b@example.com', field_settings: [{ field_object_id: 'f1', field_type: 'signature' }, { field_object_id: 'f2', field_type: 'signature' }] },
+      ] } });
+    }
+    if (call.path === '/v1/members/signatures') return reply(200, { data: { signature_id: 4242 } });
+    if (call.path === '/v1/sign_tasks/sign') return reply(200, { data: { task_id: 777 } });
+    return reply(404, { error_key: 'nope' });
+  };
+  return { fetchImpl, calls };
+}
+
+test('quickSign：照文件的順序走 consent、read、建簽名、sign，每個請求帶 Code 標頭，只簽輪到的簽署人的欄位', async () => {
+  const { fetchImpl, calls } = fakeSandbox();
+  const link = linkOf();
+  await quickSign(link, { fetchImpl });
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ['POST /v1/sign_tasks/consent', 'GET /v1/sign_tasks/read', 'POST /v1/members/signatures', 'POST /v1/sign_tasks/sign']);
+  assert.ok(calls.every((c) => c.host === 'api.sandbox.dottedsign.com'));
+  const code = parseSignLink(link).code;
+  assert.ok(calls.every((c) => c.headers.Code === code));
+  assert.equal(calls[1].query.task_id, '777');
+  assert.equal(calls[1].query.verify_token, 'VT');
+  assert.equal(calls[2].body.verify_info.verify_token, 'VT');
+  assert.ok(calls[2].body.raw.length > 50);
+  const sign = calls[3].body;
+  assert.equal(sign.task_id, 777);
+  assert.equal(sign.verify_info.verify_token, 'VT');
+  assert.deepEqual(sign.sign_infos.map((i) => i.field_object_id), ['f1', 'f2']);
+  assert.ok(sign.sign_infos.every((i) => i.field_type === 'signature' && i.field_value === 4242 && i.field_value_type === 'signature'));
+});
+
+test('quickSign：沒有輪到的簽署欄位時失敗；點點簽回錯誤時只寫步驟、狀態與 error_key，不含 code 與網址', async () => {
+  const noStage = fakeSandbox({ 'GET /v1/sign_tasks/read': (_c, reply) => reply(200, { data: { details: [{ name: 'o', sequence: 0 }], current_stage_infos: [] } }) });
+  await assert.rejects(quickSign(linkOf(), { fetchImpl: noStage.fetchImpl }), /沒有輪到簽署的欄位/);
+  const refused = fakeSandbox({ 'POST /v1/sign_tasks/sign': (_c, reply) => reply(400, { error_key: 'field_content_invalid', error_message: 'https://sandbox.dottedsign.com/task?code=eyJsecret' }) });
+  await assert.rejects(quickSign(linkOf(), { fetchImpl: refused.fetchImpl }), (e) => /簽署.*400.*field_content_invalid/.test(e.message) && !e.message.includes('eyJ') && !e.message.includes('http'));
+  const member = fakeSandbox({ 'POST /v1/sign_tasks/consent': (_c, reply) => reply(401, { error_key: 'login_required' }) });
+  await assert.rejects(quickSign(linkOf(), { fetchImpl: member.fetchImpl }), /同意.*401.*login_required/);
+});
+
+/** 假的示範站與時鐘：sleep 只推進時間。signers 依序輪流，webhook 延遲用 lag 次輪詢模擬。 */
+function fakeSite({ drafts = [{ id: 'C1', status: 'draft', review_delivered_on: '2026-12-01' }], mock = false, lag = 1, signerCount = 2, overrides = {} } = {}) {
+  const state = { status: 'draft', signed: 0, polls: 0, now: 0, sent: [], quick: [], sleeps: 0, pending: 0 };
+  const signers = Array.from({ length: signerCount }, (_, i) => ({ role: i === 0 ? 'party_b' : 'party_a', email: `s${i}@example.com` }));
+  const steps = {
+    now: () => state.now,
+    sleep: async (ms) => { state.now += ms; state.sleeps += 1; if (state.pending > 0 && --state.pending === 0) state.signed += 1; },
+    meta: async () => ({ status: 200, body: { data: { mock } } }),
+    listContracts: async () => drafts,
+    send: async (id) => { state.sent.push(id); state.status = 'awaiting'; return { status: 200, body: { data: { id } } }; },
+    getSignLink: async () => {
+      if (state.signed >= signerCount) return { status: 400, body: { error: 'task_not_waiting' } };
+      const s = signers[state.signed];
+      return { status: 200, body: { data: { role: s.role, email: s.email, sign_link: linkOf({ task_id: 777 }) } } };
+    },
+    quickSign: async (link) => { state.quick.push(link); state.pending = lag; },
+    getContract: async () => ({ status: 200, body: { data: { id: 'C1', status: state.signed >= signerCount ? 'completed' : state.status } } }),
+    caseOfContract: async () => ({ id: 'K1', state: state.signed >= signerCount ? 'active' : 'signing' }),
+    ...overrides,
+  };
+  return { steps, state };
+}
+
+test('contractToEffectFlow：送簽、每位簽署人以連結簽完、等網站收到完成通知，合約已完成而且案件生效中', async () => {
+  const { steps, state } = fakeSite();
+  const out = await contractToEffectFlow(steps);
+  assert.deepEqual(state.sent, ['C1']);
+  assert.equal(state.quick.length, 2);
+  assert.equal(out.contractId, 'C1');
+  assert.equal(out.skip, undefined);
+});
+
+test('contractToEffectFlow：同一位簽署人簽完、網站還沒收到通知時不重簽，等下一位出現', async () => {
+  const { steps, state } = fakeSite({ lag: 3 });
+  await contractToEffectFlow(steps);
+  assert.equal(state.quick.length, 2);
+});
+
+test('contractToEffectFlow：待送簽的合約用完時略過並寫原因；只取已記錄交付日的草稿', async () => {
+  const none = fakeSite({ drafts: [] });
+  const out = await contractToEffectFlow(none.steps);
+  assert.equal(out.skip, '驗收合約已用完，下次清空重建時補');
+  assert.deepEqual(none.state.sent, []);
+  const undelivered = fakeSite({ drafts: [{ id: 'D', status: 'draft', review_delivered_on: null }, { id: 'S', status: 'completed', review_delivered_on: '2026-12-01' }] });
+  assert.equal((await contractToEffectFlow(undelivered.steps)).skip, '驗收合約已用完，下次清空重建時補');
+});
+
+test('contractToEffectFlow：示範站是 mock 模式、送簽被拒、簽署連結不是沙盒網址時失敗，且不外洩連結', async () => {
+  await assert.rejects(contractToEffectFlow(fakeSite({ mock: true }).steps), /mock 模式/);
+  const refused = fakeSite({ overrides: { send: async () => ({ status: 409, body: { error: '審閱期還沒滿', code: 'review_period_open' } }) } });
+  await assert.rejects(contractToEffectFlow(refused.steps), /送簽.*409.*審閱期還沒滿/);
+  // 連結檢查在 quickSign 裡（流程不重複解析）：用真的 quickSign，假的沙盒不該被呼叫
+  const evil = fakeSite({ overrides: { quickSign: (link) => quickSign(link, { fetchImpl: async () => { throw new Error('不該呼叫沙盒'); } }), getSignLink: async () => ({ status: 200, body: { data: { role: 'party_b', email: 'x@example.com', sign_link: 'https://evil.example/task?code=eyJabc.def.ghi' } } }) } });
+  await assert.rejects(contractToEffectFlow(evil.steps), (e) => /不是點點簽沙盒/.test(e.message) && !e.message.includes('eyJ') && !e.message.includes('evil.example'));
+});
+
+test('contractToEffectFlow：網站一直收不到完成通知時逾時失敗，寫出卡在哪一步', async () => {
+  const stuck = fakeSite({ overrides: { getContract: async () => ({ status: 200, body: { data: { id: 'C1', status: 'awaiting_tenant' } } }) } });
+  stuck.steps.quickSign = async () => {};
+  await assert.rejects(contractToEffectFlow(stuck.steps, { timeoutMs: 60_000, intervalMs: 5_000 }), /逾時.*收到完成通知|逾時.*簽署人/);
+});
+
+test('contractToEffectFlow：合約完成但案件不是生效中時失敗，寫出案件狀態', async () => {
+  const { steps } = fakeSite({ overrides: { caseOfContract: async () => ({ id: 'K1', state: 'signing' }) } });
+  await assert.rejects(contractToEffectFlow(steps, { timeoutMs: 60_000, intervalMs: 5_000 }), /案件.*signing.*生效中|生效中.*signing/);
+});
+
+test('contractToEffectFlow：Quick Sign 失敗的訊息原樣往外丟（不吞掉），而且 runCheck 寫進摘要前再遮一次連結與 code', async () => {
+  const { steps } = fakeSite({ overrides: { quickSign: async () => { throw new Error('簽署回應 400 field_content_invalid https://sandbox.dottedsign.com/task?code=eyJaaa.bbb.ccc'); } } });
+  const results = [];
+  await runCheck(results, '簽完', () => contractToEffectFlow(steps));
+  assert.equal(results[0].ok, false);
+  assert.match(results[0].detail, /field_content_invalid/);
+  assert.ok(!results[0].detail.includes('eyJ'));
+  assert.ok(!results[0].detail.includes('code='));
+});
+
+test('contractToEffectFlow：先接著簽「簽署中」的合約，不再送簽新的草稿（上一次中斷的不浪費）', async () => {
+  const { steps, state } = fakeSite({ drafts: [{ id: 'D1', status: 'draft', review_delivered_on: '2026-12-01' }, { id: 'C1', status: 'awaiting_landlord', review_delivered_on: '2026-12-01' }] });
+  const out = await contractToEffectFlow(steps);
+  assert.deepEqual(state.sent, []);
+  assert.equal(out.contractId, 'C1');
+  assert.ok(state.quick.length > 0);
+});
+
+test('contractToEffectFlow：驗收帳號還沒建立時略過並寫原因，不送簽、不碰沙盒', async () => {
+  const { steps, state } = fakeSite();
+  const out = await contractToEffectFlow({ ...steps, accountPresent: async () => false });
+  assert.equal(out.skip, '驗收帳號尚未建立（下次清空重建時建立）');
+  assert.deepEqual(state.sent, []);
+  assert.equal(state.quick.length, 0);
+});
+
+test('sandboxSigningFlow：回傳取得的簽署連結（只在記憶體，給下一項只做解析用）', async () => {
+  const out = await sandboxSigningFlow(okSteps());
+  assert.equal(out.link, sandboxLink);
+});
+
+test('前置項目沒有通過時，「簽完到合約生效」是失敗（略過未執行），不是「略過」，而且沒有送簽', async () => {
+  const { steps, state } = fakeSite();
+  const results = [];
+  await runCheck(results, '簽署連結讀得到任務編號', async () => { parseSignLink('https://sandbox.dottedsign.com/task?code=' + jwt({ stage_id: 1 })); });
+  await runCheck(results, '簽完到合約生效', () => contractToEffectFlow(steps), { requires: ['簽署連結讀得到任務編號'] });
+  assert.equal(results[1].ok, false);
+  assert.equal(results[1].skipped, true);
+  assert.equal(results[1].skipNote, undefined);
+  assert.deepEqual(state.sent, []);
+  assert.deepEqual(failedItems(results), ['簽署連結讀得到任務編號', '簽完到合約生效']);
 });

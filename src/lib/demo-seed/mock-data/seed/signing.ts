@@ -13,7 +13,7 @@ import { createMockProvider } from '../../../signing-module/mock-adapter';
 import { createSigningModule, type SigningModule } from '../../../signing-module/module';
 import type { SigningProvider } from '../../../signing-module/provider';
 import type { OrgCode } from '../codes';
-import { orgOf, type SeedCtx } from './ctx';
+import { orgOf, type OrgHandle, type SeedCtx } from './ctx';
 
 // 種子用的簽署模組（#856）。與網站同一組簽署程式碼，差別三項：
 // 1. 簽署服務商是模擬的（不呼叫點點簽）。例外（#973）：live 模式（有點點簽金鑰）下，還在簽署中的文件向點點簽沙盒建真的任務，
@@ -64,7 +64,11 @@ export interface SeedSigning {
 }
 
 export function seedSigning(ctx: SeedCtx, orgCode: OrgCode): SeedSigning {
-  const org = orgOf(ctx, orgCode);
+  return seedSigningFor(ctx, orgOf(ctx, orgCode));
+}
+
+/** 同 seedSigning，組織直接給控制代碼：驗收組織（acceptance.ts）不在規格的組織代碼表內。 */
+export function seedSigningFor(ctx: SeedCtx, org: OrgHandle): SeedSigning {
   const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
   let clock = ctx.now;
   const now = () => clock;
