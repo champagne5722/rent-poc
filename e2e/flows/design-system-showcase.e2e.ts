@@ -46,7 +46,9 @@ async function frameProblems(page: Page, allowFillableIn: string): Promise<strin
       const primaries = Array.from(root.querySelectorAll('[data-slot="button"][data-variant="default"]')).filter((el) => !inSpecimen(el) && visible(el));
       if (primaries.length > 1) out.push(`主要按鈕有 ${primaries.length} 個，至多 1 個`);
       for (const el of primaries) if (!el.closest('[data-slot="page-header"]')) out.push(`主要按鈕不在頁首：「${el.textContent}」`);
-      for (const el of Array.from(root.querySelectorAll('[data-slot="button"]')).filter((b) => !inSpecimen(b) && visible(b) && b.closest('[data-slot="page-header"]'))) {
+      // 有文字的按鈕高 28px；只有圖示的按鈕（「第 n／共 m」的上一筆、下一筆）另有尺寸
+      const labelled = (b: Element) => !b.getAttribute('data-size')?.startsWith('icon');
+      for (const el of Array.from(root.querySelectorAll('[data-slot="button"]')).filter((b) => !inSpecimen(b) && visible(b) && labelled(b) && b.closest('[data-slot="page-header"]'))) {
         if (!near(el.getBoundingClientRect().height, metrics.buttonHeight)) out.push(`頁首按鈕高 ${el.getBoundingClientRect().height}px，應為 ${metrics.buttonHeight}px：「${el.textContent}」`);
       }
       for (const el of Array.from(root.querySelectorAll(fillable))) {

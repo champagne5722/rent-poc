@@ -57,6 +57,11 @@ for (const entry of listRoutes) {
       const firstRow = page.locator('[data-slot="item"]').first();
       await expect(firstRow).toBeVisible();
       expect((await firstRow.boundingBox())?.height).toBe(44);
+      // G9：頁首有文字的按鈕高 28px，與單欄、資訊頁同一個值（只有圖示的按鈕另有尺寸）
+      const headerButtons = await page
+        .locator('[data-slot="page-header"] [data-slot="button"]')
+        .evaluateAll((els) => els.filter((el) => !el.getAttribute('data-size')?.startsWith('icon') && el.getBoundingClientRect().height > 1).map((el) => [el.textContent, el.getBoundingClientRect().height]));
+      expect(headerButtons.filter(([, height]) => Math.abs(Number(height) - 28) > 0.5)).toEqual([]);
       // G14：主要動作至多一個，而且在頁首內
       const primaries = page.locator('[data-slot="button"][data-variant="default"]');
       expect(await primaries.count()).toBeLessThanOrEqual(1);

@@ -62,6 +62,14 @@ describe('後台側邊選單', () => {
     expect(settingsRow(render('/payment-accounts'))).not.toContain('rotate-90');
   });
 
+  it('組織代表字用七級字級之一（12px／500），不用 600（#1132 的渲染後量測）', () => {
+    const out = render('/contracts');
+    const mark = /<span aria-hidden="true" class="([^"]*bg-sidebar-primary[^"]*)"/.exec(out)?.[1] ?? '';
+    expect(mark).toContain('text-xs');
+    expect(mark).toContain('font-medium');
+    expect(mark).not.toContain('font-semibold');
+  });
+
   it('工作區是頁面唯一的 main 地標', () => {
     expect(render('/contracts').match(/<main/g)?.length).toBe(1);
   });

@@ -86,7 +86,7 @@ function OrganizationMenu({ identities }: { identities: ReturnType<typeof useIde
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton disabled={switching} className="data-[state=open]:bg-sidebar-accent">
-              <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground group-data-[collapsible=icon]:size-4">
+              <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-sidebar-primary text-xs font-medium text-sidebar-primary-foreground group-data-[collapsible=icon]:size-4">
                 {title.slice(0, 1)}
               </span>
               <span className="truncate font-medium">{title}</span>

@@ -163,4 +163,11 @@ describe('右欄的型別只收唯讀與導覽資料（G7）', () => {
       expect(html({ breadcrumb: crumb, crumb: '資訊頁' }).match(/<h1/g)).toHaveLength(1);
     });
   });
+
+  it('頁首的主要動作是預設尺寸（28px，G9），和單欄、列表一樣', () => {
+    const out = html({ action: { label: '核對完成', onClick: () => undefined } });
+    const header = out.slice(out.indexOf('<header'), out.indexOf('</header>'));
+    expect(header).toMatch(/data-size="default"/);
+    expect(header).not.toMatch(/data-size="sm"[^>]*>核對完成/);
+  });
 });

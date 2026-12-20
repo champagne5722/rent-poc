@@ -444,7 +444,7 @@ export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb,
 
   // 一顆按鈕：有網址時是連結，有 form 時送出內容欄的那張表單
   const actionNode = action ? (
-    <Button asChild={Boolean(action.href)} size="sm" type={action.href ? undefined : action.form ? 'submit' : 'button'} form={action.href ? undefined : action.form} onClick={action.onClick} disabled={action.disabled}>
+    <Button asChild={Boolean(action.href)} type={action.href ? undefined : action.form ? 'submit' : 'button'} form={action.href ? undefined : action.form} onClick={action.onClick} disabled={action.disabled}>
       {action.href ? <Link href={action.href}>{action.label}</Link> : action.label}
     </Button>
   ) : null;

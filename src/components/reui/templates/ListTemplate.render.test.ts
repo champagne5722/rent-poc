@@ -87,4 +87,11 @@ describe('列表版型的結構', () => {
       expect(html({ crumb, title: '列表' }).match(/<h1/g)).toHaveLength(1);
     });
   });
+
+  it('頁首的主要動作是預設尺寸（28px，G9），和單欄、資訊頁一樣', () => {
+    const out = html({ action: { label: '建立合約', href: '/x' } });
+    const header = out.slice(out.indexOf('<header'), out.indexOf('</header>'));
+    expect(header).toMatch(/data-size="default"[^>]*>建立合約|>建立合約/);
+    expect(header).not.toContain('data-size="sm"');
+  });
 });
