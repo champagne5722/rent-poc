@@ -42,7 +42,9 @@ describe('一級頁面的標題取自選單常數', () => {
     expect(read('src/app/practice/(page)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.practice\}/);
     expect(read('src/app/practitioner/(page)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.practitioner\}/);
     expect(read('src/app/payment-accounts/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.paymentAccounts\}/);
-    expect(read('src/app/desk/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.desk\}/);
+    // 審核台改用列表版型（#1130）：沒有權限時同一個 DeskQueue 傳 notice，標題仍是 NAV_LABEL.desk
+    expect(read('src/app/desk/(list)/page.tsx')).toMatch(/<DeskQueue [^>]*notice=/);
+    expect(read('src/components/DeskQueue.tsx')).toMatch(/title=\{NAV_LABEL\.desk\}/);
     expect(read('src/app/settings/members/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.members\}/);
   });
 });

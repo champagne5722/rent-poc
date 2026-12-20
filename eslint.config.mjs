@@ -3,6 +3,7 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import rentPlugin from "./eslint-rules/index.mjs";
+import { ROUTE_REGISTRY } from "./src/lib/ui-structure/route-registry.mjs";
 
 // 承租人端與 demo 頁不在 UI 重構範圍（MIL-167），不套用 inline style 規則。
 const inlineStyleExempt = [
@@ -59,6 +60,9 @@ export const uiStructureExempt = [
 // 設計系統（#1129、#1128）的範圍：版型與組合元件。這些檔案不得寫色碼、px 與 Tailwind 任意值（G1，rent/ds-no-raw-values），
 // 用到的代號必須在主題檔裡（G2，守門測試）。頁面（src/app）在路由登記表建好後加進來。
 // 守門測試（src/lib/ui-structure/）也讀這份清單，所以它是具名匯出。
+// 組合元件與版型可以匯入的基礎元件與工具（G4）。
+const baseImports = ["react", "next/link", "lucide-react", "class-variance-authority", "@/lib/utils", "@/components/reui/ui/", "@/components/reui/filters/", "@/components/reui/cascader/"];
+
 export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**"];
 
 const eslintConfig = defineConfig([
@@ -157,6 +161,32 @@ const eslintConfig = defineConfig([
     plugins: { rent: rentPlugin },
     rules: { "rent/ds-no-raw-values": "error" },
   },
+  // G4（#1130）：組合元件只匯入基礎元件與語意類別，版型再加組合元件與同目錄的版型。
+  {
+    files: ["src/components/reui/patterns/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ds-layer-imports": ["error", { allow: [...baseImports] }] },
+  },
+  {
+    files: ["src/components/reui/templates/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    plugins: { rent: rentPlugin },
+    rules: {
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "./"] }],
+    },
+  },
+  // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。
+  ...ROUTE_REGISTRY.filter((e) => e.status === "migrated").flatMap((e) => [
+    {
+      files: [e.page],
+      plugins: { rent: rentPlugin },
+      rules: { "rent/ds-page-composes-only": ["error", { allowImports: e.mains.map((m) => m.replace(/^src\//, "@/").replace(/\.tsx$/, "")) }] },
+    },
+    ...(e.mains.length > 0
+      ? [{ files: [...e.mains], plugins: { rent: rentPlugin }, rules: { "rent/ds-page-composes-only": ["error", { allowImports: [] }] } }]
+      : []),
+  ]),
   // 頁面結構規則的基準（#279）：既有頁面還沒改完的違反。allow 是該檔容許的筆數。
   // 超過報錯，少於也報錯（要求把 allow 改成實際筆數，降到 0 就刪掉那一行）。所以頁面改好後必須回來降低基準。
   // 每個檔寫原因與預計移除的票。目前沒有對應的頁面票的，寫「尚未開票」，開票時把移除寫進那張票的驗收條件。

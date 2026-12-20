@@ -1,0 +1,92 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { Button } from '@/components/reui/ui/button';
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
+import { Tabs, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
+import FilterBar from '@/components/reui/patterns/FilterBar';
+import ListRow, { type ListRowData } from '@/components/reui/patterns/ListRow';
+import RowGroup from '@/components/reui/patterns/RowGroup';
+import PageFrame from './PageFrame';
+
+// 版型：列表（#1130、#1128 第三節）。用在列表、收件、我的待辦。
+// 區域固定：頁首列（頁面名稱，主要動作在右端，至多一個）、篩選列、一個捲動的列表。沒有右欄。
+// 篩選列以外沒有可填元素（G8）。列是連到詳情的連結，點一列網址換成詳情，不開對話框（G16）。
+// 頁面只傳資料：views 是檢視分頁，每個分頁有自己的列與空狀態說明。外觀只在這裡、組合元件與主題檔決定。
+// 沒有權限看這一頁時傳 notice，只顯示原因，不顯示篩選列與列表。
+// 元件來源：shadcn/ui 的 Tabs（檢視分頁）、Button（主要動作）、Empty（空狀態），加組合元件 FilterBar、RowGroup、ListRow。
+
+export type { ListRowData };
+
+export interface ListView {
+  id: string;
+  label: string;
+  rows: readonly ListRowData[];
+  /** 這個分頁沒有列的時候，寫原因與接下來會發生什麼。 */
+  emptyText: string;
+}
+
+export interface ListTemplateProps {
+  /** 頁面名稱，和側欄的名稱相同。 */
+  title: string;
+  /** 主要動作，只在這一頁能建立東西時才傳。 */
+  action?: { label: string; href: string };
+  views: readonly ListView[];
+  /** 篩選列給報讀器的名稱。 */
+  filterLabel?: string;
+  /** 目前身分看不到這一頁：只顯示原因。 */
+  notice?: string;
+}
+
+export default function ListTemplate({ title, action, views, filterLabel = '檢視', notice }: ListTemplateProps) {
+  const [viewId, setViewId] = useState(views[0]?.id ?? '');
+  const view = views.find((v) => v.id === viewId) ?? views[0];
+  const actionNode: ReactNode = action ? (
+    <Button asChild size="sm">
+      <Link href={action.href}>{action.label}</Link>
+    </Button>
+  ) : null;
+
+  return (
+    <PageFrame template="list" title={title} action={actionNode}>
+      {notice || !view ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyDescription>{notice ?? ''}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <>
+          {views.length > 1 && (
+            <FilterBar label={filterLabel}>
+              <Tabs value={view.id} onValueChange={setViewId}>
+                <TabsList aria-label={filterLabel}>
+                  {views.map((v) => (
+                    <TabsTrigger key={v.id} value={v.id} className="px-3">
+                      {v.label}
+                      <span className="text-muted-foreground tabular-nums">{v.rows.length}</span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </FilterBar>
+          )}
+          {view.rows.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyDescription>{view.emptyText}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <RowGroup label={view.label}>
+              {view.rows.map((row) => (
+                <ListRow key={row.id} row={row} />
+              ))}
+            </RowGroup>
+          )}
+        </>
+      )}
+    </PageFrame>
+  );
+}
