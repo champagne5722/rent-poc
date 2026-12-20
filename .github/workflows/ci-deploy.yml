@@ -165,7 +165,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 可用性基準的渲染檢查（#792，usability-baseline skill）。啟動 PGlite 與 next dev，跑 e2e/flows/usability.e2e.ts：
+  # 可用性基準的渲染檢查（#792，usability-baseline skill）。啟動 PGlite 與 next dev，跑 e2e/flows/usability.e2e.ts 與 e2e/flows/design-system-*.e2e.ts（版型量測，#1130）：
   # axe 的 WCAG 2.2 A 與 AA、前台 44px 觸控目標、焦點可見，結果和 e2e/flows/usability-baseline.json 比對。
   # 和 test 同一個條件：有後台程式改動時才跑。直接呼叫 run-e2e.sh，不經 heavy.sh（runner 上只有這一個重工作）。
   # 外殼預設改用正式建置（#940）；這個工作只開頁面量測，維持用 next dev，不多花建置時間。
@@ -184,13 +184,21 @@ jobs:
       - name: 安裝 Chromium
         run: npx playwright install --with-deps chromium
       - name: 渲染檢查
-        run: E2E_SERVER=dev scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts --trace off
+        run: E2E_SERVER=dev scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts 'e2e/flows/design-system-.*\.e2e\.ts' --trace off
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
           name: usability-e2e-results
           path: e2e-results
           retention-days: 3
+      # 版型量測的截圖（#1130），不論成敗都留，讓審閱的人看得到有資料與空狀態各一張。
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: design-system-screenshots
+          path: e2e/screenshots/design-system-*.png
+          if-no-files-found: warn
+          retention-days: 7
 
   # 去 AI 味檢查（#800，impeccable detect 的 slop 類 31 條）。掃 src，結果和 scripts/ci/impeccable-slop-baseline.json 比對：
   # 新增違規失敗，違規減少而沒降基準也失敗。quality 類只印報告。引擎第一次執行時從 GitHub releases 下載並驗證
