@@ -30,9 +30,9 @@ afterEach(() => vi.unstubAllEnvs());
 
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 
-async function factsOf(fields: object = READY, { deliver = true } = {}): Promise<SendFacts> {
+async function factsOf(fields: object = READY, { deliver = true, signatureFields = SIGNATURE_FIELDS } = {}): Promise<SendFacts> {
   const propertyId = await createVerifiedProperty(kit);
-  const id = await inA((tx) => createContract(tx, { property_id: propertyId, fields: { ...bindTemplate(), ...fields } as ContractFields, signature_fields: SIGNATURE_FIELDS }));
+  const id = await inA((tx) => createContract(tx, { property_id: propertyId, fields: { ...bindTemplate(), ...fields } as ContractFields, signature_fields: signatureFields }));
   if (deliver) await deliverContractAs(kit.orgA, id);
   return inA(async (tx) => loadSendFacts(tx, (await getContract(tx, id))!));
 }
@@ -98,11 +98,20 @@ describe('evaluateContractSend', () => {
     const facts = await factsOf();
     const broken: SendFacts = {
       ...facts,
-      contract: { ...facts.contract, fields: { ...facts.contract.fields, routing: { caseKind: 'nonsense' } } } as Contract,
+      contract: { ...facts.contract, fields: { ...facts.contract.fields, routing: { caseKind: 'nonsense' } } } as unknown as Contract,
       inputs: { ...facts.inputs, routing: { ok: false, code: 'invalid_routing', reason: '分流條件不完整' } },
     };
     expect(codes(await evaluateContractSend(broken, 'online', NOW))).toContain('routing_invalid');
     expect(codes(await evaluateContractSend(broken, 'paper', NOW))).toEqual(expect.arrayContaining(['routing_invalid', 'paper_not_supported']));
+  });
+
+  it('線上送簽時席位沒有簽署區域：每個席位一項 signature_field_missing，和其他原因一起列；紙本不擋', async () => {
+    const facts = await factsOf({ ...READY, rent: null }, { signatureFields: [] });
+    const online = await evaluateContractSend(facts, 'online', NOW);
+    const missing = sendCheckReasons(online).filter((r) => r.code === 'signature_field_missing');
+    expect(missing.map((r) => r.message)).toEqual(['請至少為承租人設定一個簽署區域', '請至少為出租人設定一個簽署區域']);
+    expect(codes(online)).toContain('fields_missing');
+    expect(codes(await evaluateContractSend(facts, 'paper', NOW))).not.toContain('signature_field_missing');
   });
 
   it('全部列出，不在第一項就停：說明書、欄位、期間、審閱期一起列，順序就是送簽回應的優先順序', async () => {
