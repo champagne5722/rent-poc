@@ -15,6 +15,8 @@ import ArchiveAssetButton from './ArchiveAssetButton';
 import HostedListings from './HostedListings';
 import OwnershipRosterSection from './OwnershipRosterSection';
 import ListingSection from './ListingSection';
+import CaseHistorySection from './CaseHistorySection';
+import { isUlid } from '@/lib/pg/ulid';
 import { Section } from './shared';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
 import type { TimelineGroup } from '@/lib/asset-detail/timeline';
@@ -212,6 +214,8 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
                 );
               })
             )}
+            {/* 示範代號的資產沒有資料庫的履歷，不畫（API 只收營運資料編號） */}
+            {isUlid(detail.id) && <CaseHistorySection propertyId={detail.id} />}
           </TabsContent>
         </Tabs>
       </WorkspaceFrame>
