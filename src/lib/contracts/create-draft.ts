@@ -33,6 +33,7 @@ import { getProperty } from '../properties';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
 import { createContract } from './repository';
+import { selfManagedLessorOf } from './self-managed-lessor';
 
 // 建立案件與合約草稿的核心（route 與種子共用）。三種來源：
 // 1. 從物件與案件種類建立租賃、包租、轉租（createCaseDraftFromProperty）。
@@ -138,6 +139,11 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
     if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
     fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
+  } else if (routing.caseKind === 'lease' && routing.businessType === 'self_managed') {
+    // 屋主自營租賃：出租人是屋主自己。姓名用組織登記的名稱，不用帳號的顯示名稱（#1125）
+    const lessor = await selfManagedLessorOf(tx, actor.orgId, caseId);
+    if (!lessor) throw new Error('自營租賃案件已建立，但找不到出租人的登記姓名或 Email');
+    fields = withParty({ contract_type: type, fields }, 'party_a', lessor);
   }
   if (inquiry) {
     // 承租人與刊登的條件帶入。租賃案件的合約類型一定是 lease，欄位是 LeaseContractFields

@@ -12,6 +12,7 @@ import {
 } from '@/lib/contracts';
 import { resolveAnnexInput } from '@/lib/contracts/equipment-annex';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
+import { selfManagedLessorOf } from '@/lib/contracts/self-managed-lessor';
 import { lockedPartyRolesOf } from '@/lib/contract-locked-parties';
 import { partyOf, withParty } from '@/lib/contract-types';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
@@ -61,7 +62,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
   const body = await readJson(request);
-  return inOrgTxAs(async (tx) => {
+  return inOrgTxAs(async (tx, rc) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     // 鎖住這一列再讀：狀態檢查和寫入之間，送簽不能插進來
     const contract = await getContract(tx, id, 'update');
@@ -130,6 +131,19 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const lockedRoles = lockedPartyRolesOf({ contractType: contract.contract_type, routing: routing.ok ? routing.facts : null, hasSourceRequest });
     for (const role of lockedRoles) {
       fields = withParty({ contract_type: contract.contract_type, fields }, role, partyOf(contract, role));
+    }
+    // 屋主自營租賃的出租人（#1125）：建立時已帶入。出租人空白的既有草稿在存檔時補帶入，使用者已填的值不蓋掉
+    if (contract.contract_type === 'lease' && caseId !== null && routing.ok && routing.facts.documentType === 'lease' && routing.facts.caseKind === 'lease' && routing.facts.businessType === 'self_managed') {
+      const lessor = partyOf({ contract_type: contract.contract_type, fields }, 'party_a');
+      if (!lessor.name.trim() || !lessor.email.trim()) {
+        const platform = await selfManagedLessorOf(tx, rc.orgId, caseId);
+        if (platform) {
+          fields = withParty({ contract_type: contract.contract_type, fields }, 'party_a', {
+            name: lessor.name.trim() ? lessor.name : platform.name,
+            email: lessor.email.trim() ? lessor.email : platform.email,
+          });
+        }
+      }
     }
     if (contract.contract_type === 'sublease') {
       const locked = fields as unknown as Record<string, unknown>;
