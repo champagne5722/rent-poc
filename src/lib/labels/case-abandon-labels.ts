@@ -18,7 +18,6 @@ export const CASE_ABANDON_TEXT = {
   confirmOk: '確認放棄',
   confirmBusy: '放棄中…',
   confirmCancel: '再想一下',
-  abandoned: '案件已放棄。',
   /** 還有文件在簽的說明：先撤回送簽，才能放棄。 */
   signingLead: '還有文件在簽署中，不能放棄案件。',
   signingOrder: '請先撤回送簽，撤回後才能放棄案件。',
@@ -29,7 +28,6 @@ export const CASE_ABANDON_TEXT = {
   completedOrder: '請先和對方談妥終止這份契約，並留下書面。已完成的文件會保留。',
   agreed: '雙方已同意終止這份契約',
   reasonLabel: '放棄的原因（必填）',
-  reasonHint: '最多 200 字',
 } as const;
 
 const ABANDON_FALLBACK = '放棄失敗，請稍後再試。';

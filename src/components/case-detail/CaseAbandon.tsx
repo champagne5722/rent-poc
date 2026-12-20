@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
@@ -73,7 +73,7 @@ export function AbandonConfirmBody({ view, agreed, reason, onAgreed, onReason, e
               onChange={(e) => onReason(e.target.value)}
             />
             <p className="text-xs text-muted-foreground tabular-nums">
-              {[...reason].length}／{ABANDON_REASON_MAX} 字，原因會記在案件事件
+              {reason.length}／{ABANDON_REASON_MAX} 字，原因會記在案件事件
             </p>
           </div>
         </>
@@ -95,10 +95,15 @@ export default function CaseAbandon({ caseId, view }: { caseId: string; view: Ca
   const [agreed, setAgreed] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // 成功後到重新讀取完成之前，入口仍在畫面上；這段時間按鈕維持停用，避免對已放棄的案件再送一次
+  const [refreshing, startRefresh] = useTransition();
 
   const close = () => {
     setOpen(false);
     setError(null);
+    // 不可逆的確認不沿用上一次的勾選與原因
+    setAgreed(false);
+    setReason('');
   };
   const confirm = async () => {
     if (busy || !abandonConfirmReady(view, { agreed, reason })) return;
@@ -112,7 +117,7 @@ export default function CaseAbandon({ caseId, view }: { caseId: string; view: Ca
       return;
     }
     close();
-    router.refresh();
+    startRefresh(() => router.refresh());
   };
 
   const blocked = view.mode === 'withdraw_first';
@@ -138,7 +143,7 @@ export default function CaseAbandon({ caseId, view }: { caseId: string; view: Ca
           <p className="break-words text-muted-foreground">{CASE_ABANDON_TEXT.notTerminate}</p>
         </div>
         <div>
-          <Button size="sm" variant="destructive" disabled={blocked} aria-describedby={noteId} onClick={() => setOpen(true)}>
+          <Button size="sm" variant="destructive" disabled={blocked || refreshing} aria-describedby={noteId} onClick={() => setOpen(true)}>
             {CASE_ABANDON_TEXT.submit}
           </Button>
         </div>
