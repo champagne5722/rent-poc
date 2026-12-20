@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 // 新版資產總覽（#889，ADR-0113 決議 2 到 4）：屋主的入口，用清冊的形式。
 // 最上方是總數，下面依資產分類分段（不動產、動產），每段有小計；每一列有健康度的燈號與原因、目前的流動。
 // 小計與總數用件數，不顯示估值、報酬率與投資建議（P0-20 規則 5）。件數與健康度都由 lib/asset-overview 推導，這裡只排版。
-// 服務類列出但不計入件數（data-model 的資產清冊）；不再使用的動產預設不列出。
+// 服務類與不再使用的動產列出但不計入件數（data-model 的資產清冊；#889、#1111）。
 // 點一列開到資產詳情（#888）。動產沒有自己的詳情頁：放在物件裡的開到那件物件，沒有位置的沒有連結。
 // 示範站與正式站用同一套畫面（#981）：沒有帳號切換與「示範資料」標示，連結不帶 ?account=。
 
@@ -34,6 +34,8 @@ const HEALTH_TONE: Record<AssetHealth, string> = {
 
 // 讀資料庫時的健康度只判斷租約到期、空置與修繕；其餘的來源還沒有寫入資料庫，寫明，免得「正常」被當成沒有問題的保證
 const HEALTH_COVERAGE_NOTE = '健康度目前依租約到期、空置與修繕判斷；租金逾期、押金結算與當事人確認的資料還沒接上。';
+
+const NOT_COUNTED_NOTE: Record<NonNullable<OverviewRow['notCountedReason']>, string> = { service: '服務類，不計入件數', retired: '不再使用，不計入件數' };
 
 const ROW_GRID = 'grid items-center gap-x-4 md:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1.6fr)_minmax(0,1.2fr)]';
 
@@ -58,7 +60,7 @@ function RowBody({ row, category }: { row: OverviewRow; category: OverviewSectio
         </div>
         {row.reasons.length > 0 && <p className="mt-0.5 pl-6 text-xs text-muted-foreground">{row.reasons.join('；')}</p>}
         {row.location && <p className="mt-0.5 pl-6 text-xs text-muted-foreground">{row.location}</p>}
-        {!row.counted && row.health === null && <p className="mt-0.5 pl-6 text-xs text-muted-foreground">服務類，不計入件數</p>}
+        {row.notCountedReason && <p className="mt-0.5 pl-6 text-xs text-muted-foreground">{NOT_COUNTED_NOTE[row.notCountedReason]}</p>}
       </div>
       <Lamp row={row} />
       <span className="min-w-0 text-sm">{row.currentFlow}</span>
@@ -80,7 +82,7 @@ function Section({ section, notes }: { section: OverviewSection; notes: string[]
         </span>
       </div>
       {section.rows.length === 0 ? (
-        <p className="py-4 text-sm text-muted-foreground">沒有使用中的{section.label}。</p>
+        <p className="py-4 text-sm text-muted-foreground">沒有{section.label}。</p>
       ) : (
         <ul>
           {section.rows.map((row) => (

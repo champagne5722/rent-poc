@@ -54,8 +54,13 @@ describe('新版資產總覽', () => {
     expect(h).not.toContain('account=');
   });
 
-  it('服務類列出，標明不計入件數', () => {
-    expect(text('lin@example.com')).toContain('服務類，不計入件數');
+  it('服務類與不再使用的動產列出，各自標明不計入件數（#889）', () => {
+    const t = text('lin@example.com');
+    expect(t).toContain('服務類，不計入件數');
+    expect(t).toContain('不再使用，不計入件數');
+    // 小計與總數不變：不再使用的列出，但不加進件數
+    expect(t).toMatch(/資產總數\|10\|件/);
+    expect(t).toMatch(/\|動產\|7\| 件/);
   });
 
   it('沒有位置的動產不是連結，並說明', () => {

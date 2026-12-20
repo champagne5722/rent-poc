@@ -69,9 +69,9 @@ function UnitItem({ unit }: { unit: AssetUnit }) {
   );
 }
 
-function PropertyPeek({ row, timelineHref }: { row: PropertyAssetRow; timelineHref?: string }) {
+function PropertyPeek({ row, timelineHref, initialFlow }: { row: PropertyAssetRow; timelineHref?: string; initialFlow: FlowStatus | null }) {
   // 段首的狀況數字是篩選按鈕：點了只留該狀況的租賃單位，再點取消
-  const [only, setOnly] = useState<FlowStatus | null>(null);
+  const [only, setOnly] = useState<FlowStatus | null>(initialFlow);
   const units = onlyWithFlow(row.units, only);
   return (
     <div className="space-y-8">
@@ -142,7 +142,7 @@ function MovablePeek({ row }: { row: MovableAssetRow }) {
   );
 }
 
-/** timelineHref：這件資產的詳情頁「案件」分頁（#888）；沒有詳情頁的列不給。 */
-export default function AssetListPeek({ row, timelineHref }: { row: AssetListRow; timelineHref?: string }) {
-  return row.view === 'property' ? <PropertyPeek row={row} timelineHref={timelineHref} /> : <MovablePeek row={row} />;
+/** timelineHref：這件資產的詳情頁「案件」分頁（#888）；沒有詳情頁的列不給。initialFlow：從列表的流動狀況數字點進來時，租賃單位先只留該狀況（#1111）。 */
+export default function AssetListPeek({ row, timelineHref, initialFlow = null }: { row: AssetListRow; timelineHref?: string; initialFlow?: FlowStatus | null }) {
+  return row.view === 'property' ? <PropertyPeek row={row} timelineHref={timelineHref} initialFlow={initialFlow} /> : <MovablePeek row={row} />;
 }

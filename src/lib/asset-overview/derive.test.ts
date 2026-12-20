@@ -35,13 +35,18 @@ describe('件數', () => {
     }
   });
 
-  it('不再使用的動產不列出；服務類列出但不計入，排在計入的後面', () => {
+  it('不再使用的動產與服務類都列出，不計入，排在計入的後面（#889）', () => {
     const rows = section('lin@example.com', 'movable').rows;
     const ids = rows.map((r) => r.id);
-    for (const gone of ['MV-02', 'MV-07']) expect(ids).not.toContain(gone);
-    expect(rows).toHaveLength(9);
-    expect(rows.filter((r) => !r.counted).map((r) => r.id).sort()).toEqual(['MV-05', 'MV-06']);
-    expect(rows.slice(-2).every((r) => !r.counted)).toBe(true);
+    for (const listed of ['MV-02', 'MV-07']) expect(ids).toContain(listed);
+    expect(rows).toHaveLength(11);
+    expect(rows.filter((r) => !r.counted).map((r) => r.id).sort()).toEqual(['MV-02', 'MV-05', 'MV-06', 'MV-07']);
+    expect(rows.slice(-4).every((r) => !r.counted)).toBe(true);
+    // 不計入的原因分開寫：服務類與不再使用
+    expect(rows.filter((r) => r.notCountedReason === 'retired').map((r) => r.id).sort()).toEqual(['MV-02', 'MV-07']);
+    expect(rows.filter((r) => r.notCountedReason === 'service').map((r) => r.id).sort()).toEqual(['MV-05', 'MV-06']);
+    expect(rows.filter((r) => r.counted).every((r) => r.notCountedReason === null)).toBe(true);
+    expect(rows.find((r) => r.id === 'MV-02')).toMatchObject({ health: null, healthLabel: '不再使用' });
   });
 
   it('沒有動產的帳號仍有動產分類，小計 0', () => {

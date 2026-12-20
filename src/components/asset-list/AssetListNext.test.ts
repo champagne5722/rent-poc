@@ -52,7 +52,7 @@ describe('新版資產列表', () => {
 
   it('每一列看得到流動狀況、目前的流動、狀況、內容與持有', () => {
     const t = page('chen.ming@example.com');
-    expect(t).toContain('|出租中 1・招租中 3|');
+    expect(t).toMatch(/\|出租中 \|1\|+・\|+招租中 \|3\|/);
     expect(t).toContain('|租賃案件 4 件（草稿、簽署中、生效中、結算中）・委託管理案件（生效中）・委託租賃案件（生效中）|');
     expect(t).toContain('|4 個租賃單位・分租 32 坪|');
     expect(t).toContain('|公同共有（繼承）|');
@@ -85,7 +85,63 @@ describe('新版資產列表', () => {
   });
 });
 
+describe('流動狀況的數字可以點（#873 補充需求、#1111）', () => {
+  const rowHtml = (email: AccountEmail) => html(email);
+
+  it('每個狀況的數字是按鈕，名稱寫明哪一列、哪個狀況', () => {
+    const h = rowHtml('chen.ming@example.com');
+    const re03 = property('chen.ming@example.com', 'RE-03');
+    expect(h).toContain(`aria-label="出租中 1，只看這個狀況的租賃單位：${re03.title}"`);
+    expect(h).toContain(`aria-label="招租中 3，只看這個狀況的租賃單位：${re03.title}"`);
+    // 沒有的狀況不給按鈕
+    expect(h).not.toContain(`aria-label="閒置 0，只看這個狀況的租賃單位：${re03.title}"`);
+  });
+
+  it('按鈕不放在按鈕裡面：整列的點擊區是蓋在底下的另一顆按鈕', () => {
+    const h = rowHtml('chen.ming@example.com');
+    expect(h).not.toMatch(/<button\b(?:(?!<\/button>)[\s\S])*<button\b/);
+    expect(h).toMatch(/data-list-row[^>]*><button type="button" class="absolute inset-0/);
+  });
+
+  it('設定裡這欄標明有互動；按鈕的點擊把狀況交給摘要', () => {
+    const c = assetListConfig(rowsOf('chen.ming@example.com'), () => undefined);
+    const col = c.columns.find((x) => x.id === 'flow')!;
+    expect(col.interactive).toBe(true);
+    const opened: (string | undefined)[] = [];
+    const cell = col.render(property('chen.ming@example.com', 'RE-03'), { openPeek: (hint) => opened.push(hint) }) as { props: { children: unknown } };
+    const buttons: { props: { onClick: () => void } }[] = [];
+    const walk = (n: unknown): void => {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (n && typeof n === 'object' && 'props' in n) {
+        const el = n as { type: unknown; props: { onClick?: () => void; children?: unknown } };
+        if (typeof el.props.onClick === 'function') buttons.push(el as { props: { onClick: () => void } });
+        walk(el.props.children);
+      }
+    };
+    walk(cell);
+    expect(buttons).toHaveLength(2);
+    buttons.forEach((b) => b.props.onClick());
+    expect(opened).toEqual(['renting', 'letting']);
+  });
+
+  it('登錄申請與動產沒有這一欄的內容', () => {
+    const c = assetListConfig(rowsOf('huang@example.com'), () => undefined);
+    const col = c.columns.find((x) => x.id === 'flow')!;
+    const unestablished = rowsOf('huang@example.com').find((r) => r.view === 'property' && !r.established)!;
+    expect(col.render(unestablished, { openPeek: () => undefined })).toBeNull();
+  });
+});
+
 describe('物件的摘要', () => {
+  it('摘要帶入「招租中」時，只留招租中的租賃單位，按鈕是按下的', () => {
+    const row = property('chen.ming@example.com', 'RE-03');
+    const h = renderToStaticMarkup(createElement(AssetListPeek, { row, initialFlow: 'letting' }));
+    expect(h).toMatch(/<button[^>]*aria-pressed="true"[^>]*>招租中 <span[^>]*>3<\/span>/);
+    expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*>出租中 <span/);
+    const unitCount = (h.match(/<li class="space-y-2 border-b/g) ?? []).length;
+    expect(unitCount).toBe(3);
+  });
+
   it('依序是基本資料、持有、健康度、租賃單位', () => {
     const t = peek(property('chen.ming@example.com', 'RE-04'));
     const at = ['基本資料', '持有', '健康度', '租賃單位'].map((h) => t.indexOf(`|${h}|`));

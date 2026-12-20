@@ -29,6 +29,8 @@ export interface HostedListing {
   unlistedAt: string | null;
   unlistedReason: string | null;
   sourceCaseKind: 'master_lease' | 'letting_mandate';
+  /** 公開中刊登的照片編號，封面在前（和前台同一份）。已下架的沒有公開的照片，是空陣列。 */
+  photoIds: string[];
 }
 
 interface Row {
@@ -60,7 +62,7 @@ const iso = (v: Date | string | null) => (v === null ? null : new Date(v).toISOS
 const COLUMNS = `id, status, title, description, rent, deposit, management_fee, to_char(available_from, 'YYYY-MM-DD') AS available_from,
   building_age, legal_use, city, district, public_address, property_type, size, equipment, lister_label, published_at, unlisted_at, unlisted_reason, source_case_kind`;
 
-function toHosted(r: Row): HostedListing {
+function toHosted(r: Row, photoIds: readonly string[]): HostedListing {
   return {
     id: r.id,
     status: r.status,
@@ -83,16 +85,34 @@ function toHosted(r: Row): HostedListing {
     unlistedAt: iso(r.unlisted_at),
     unlistedReason: r.unlisted_reason,
     sourceCaseKind: r.source_case_kind,
+    photoIds: [...photoIds],
   };
+}
+
+/**
+ * 公開中刊登的照片編號。讀 control.published_listing_photos（前台免登入讀的同一份，app_rw 本來就能 SELECT，只有編號與順序）；
+ * 只問屋主讀得到的那幾筆刊登。下架時資料庫把公開的照片一併刪除，所以已下架的刊登沒有照片（#1111）。
+ */
+async function readPhotoIds(tx: OrgTx, listingIds: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (listingIds.length === 0) return out;
+  const { rows } = await tx.query<{ listing_id: string; photo_id: string }>(
+    `SELECT listing_id, photo_id FROM control.published_listing_photos WHERE listing_id = ANY($1::text[]) ORDER BY listing_id, position, photo_id`,
+    [[...listingIds]],
+  );
+  for (const r of rows) out.set(r.listing_id, [...(out.get(r.listing_id) ?? []), r.photo_id]);
+  return out;
 }
 
 /** 誰能呼叫：已在 `inOrgTx` 內的屋主。新到舊。 */
 export async function listHostedListings(tx: OrgTx, unitId: string): Promise<HostedListing[]> {
   const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM registry.owner_visible_listings($1, NULL) ORDER BY id DESC`, [unitId]);
-  return rows.map(toHosted);
+  const photos = await readPhotoIds(tx, rows.map((r) => r.id));
+  return rows.map((r) => toHosted(r, photos.get(r.id) ?? []));
 }
 
 export async function getHostedListing(tx: OrgTx, unitId: string, id: string): Promise<HostedListing | null> {
   const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM registry.owner_visible_listings($1, $2)`, [unitId, id]);
-  return rows[0] ? toHosted(rows[0]) : null;
+  if (!rows[0]) return null;
+  return toHosted(rows[0], (await readPhotoIds(tx, [id])).get(id) ?? []);
 }
