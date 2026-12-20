@@ -23,3 +23,7 @@
 - `backlog`：原本的狀態是 Backlog。
 - `Improvement`、`Feature`：Linear 原有的類型標籤。
 - `wayfinder:map`、`wayfinder:research`、`wayfinder:prototype`、`wayfinder:grilling`、`wayfinder:task`：wayfinder 地圖與子票。
+
+## 豁免標籤
+
+- `small-fix`：PR 的標籤，豁免 CI 工作 `skill-flow-spec-audit` 的規格與決定查核（#1110）。小修正不必先寫規格。加上標籤後，下一次 push 或重新執行工作時生效。
