@@ -446,7 +446,11 @@ describe('補抓已簽文件（#942）', () => {
 });
 
 describe('contractDocOf：草稿的送簽前判斷（#945）', () => {
-  const ready = { contract: contract({ review_delivered_on: '2026-12-10' }) };
+  const boxes = [
+    { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 },
+    { id: 'b', signer: 'party_b', page: 0, x: 0.1, y: 0.2, w: 0.2, h: 0.05 },
+  ] as never;
+  const ready = { contract: contract({ review_delivered_on: '2026-12-10', signature_fields: boxes }) };
 
   it('草稿填齊、可簽日已到、有寫入權限：操作有送簽，帶簽署順序給確認視窗，沒有缺項', () => {
     const doc = contractDocOf(input(ready));

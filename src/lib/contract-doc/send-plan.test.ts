@@ -29,7 +29,10 @@ function lease(over: Partial<Contract> = {}, f: Record<string, unknown> = {}): C
     id: '01HZ00000000000000ABCDEF00',
     property_id: null,
     status: 'draft',
-    signature_fields: [],
+    signature_fields: [
+      { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 },
+      { id: 'b', signer: 'party_b', page: 0, x: 0.1, y: 0.2, w: 0.2, h: 0.05 },
+    ],
     declined_reason: null,
     derived_from: null,
     review_delivered_on: '2026-12-10',
@@ -98,6 +101,20 @@ describe('draftSendPlan', () => {
       const annex = plan.blockers.findIndex((b) => b.startsWith('現況確認書第'));
       expect(annex).toBeGreaterThanOrEqual(0);
       expect(plan.links![annex]).toBe('/contracts/01HZ00000000000000ABCDEF00/attachments/condition');
+    });
+  });
+
+  describe('簽名框缺項（#950）', () => {
+    it('沒有簽名框：每位簽署人一條缺項，連結帶到簽署區', () => {
+      const plan = draftSendPlan({ contract: lease({ signature_fields: [] }), mandateItems: null, now: NOW })!;
+      expect(plan.blockers).toEqual(['承租人還沒有簽名框', '出租人還沒有簽名框']);
+      expect(plan.links).toEqual(['/contracts/01HZ00000000000000ABCDEF00/edit#signature-area', '/contracts/01HZ00000000000000ABCDEF00/edit#signature-area']);
+    });
+
+    it('簽名框缺項排在欄位缺項之後、審閱期之前', () => {
+      const plan = draftSendPlan({ contract: lease({ signature_fields: [], review_delivered_on: null }, { rent: null }), mandateItems: null, now: NOW })!;
+      expect(plan.blockers.slice(0, 3)).toEqual(['租金還沒填', '承租人還沒有簽名框', '出租人還沒有簽名框']);
+      expect(plan.blockers.at(-1)).toContain('交付');
     });
   });
 });
