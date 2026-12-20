@@ -7,6 +7,7 @@ import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { moveDocument, saveDocumentDraft } from '../case-documents/repository';
+import { insertSignTask } from '../signing-module/sign-task-store';
 import { readCaseDetail } from './load';
 
 // 出租權源的事實由 ownership/send-facts 讀（送簽用同一份）。這裡換成可控制的替身：預設沒有事實（沒有要擋的），個別測試改成節點已失效。
@@ -222,7 +223,7 @@ describe('簽署中的附件二（#969、#982）', () => {
 });
 
 describe('文件項目列上的操作（#1047）', () => {
-  const can = (canWrite: boolean) => ({ contractActions: async () => ({ canWrite, canSign: canWrite, canRefetch: false }) });
+  const can = (canWrite: boolean) => ({ voidDocument: canWrite, contractActions: async () => ({ canWrite, canSign: canWrite, canRefetch: false }) });
   const CONSENT = 'master_lease.sublease_consent';
   /** 契約書已送簽，附件二另有一份處於指定狀態。 */
   async function consentCase(status: 'declined' | 'signing' | 'completed'): Promise<{ caseId: string; documentId: string }> {
@@ -261,6 +262,23 @@ describe('文件項目列上的操作（#1047）', () => {
       const action = (await read(caseId, canWrite))?.documentActions?.[CONSENT];
       expect(action?.send).toBeNull();
       expect(action?.download).toEqual({ documentId, label: '下載附件二' });
+    }
+  });
+
+  it('附件二簽署中：有權限的人看到撤回，確認視窗用的名稱與已通知的對象來自簽署任務（#1084）', async () => {
+    const { caseId, documentId } = await consentCase('signing');
+    await inA((tx) =>
+      insertSignTask(tx, { provider: 'mock', taskRef: `ref-${documentId}`, subject: { type: 'sublease_consent', id: documentId }, signers: [{ role: 'party_a', name: '陳大明', email: 'a@example.com' }] }),
+    );
+    const action = (await read(caseId, true))?.documentActions?.[CONSENT];
+    expect(action?.withdraw).toEqual({ label: '撤回', documentId, documentName: '附件二 轉租同意確認書', notified: [{ role: '出租人', name: '陳大明', signed: false }] });
+    expect((await read(caseId, false))?.documentActions?.[CONSENT]?.withdraw).toBeNull();
+  });
+
+  it('附件二被拒簽或已完成：沒有撤回（撤回只給簽署中）', async () => {
+    for (const status of ['declined', 'completed'] as const) {
+      const { caseId } = await consentCase(status);
+      expect((await read(caseId, true))?.documentActions?.[CONSENT]?.withdraw).toBeNull();
     }
   });
 

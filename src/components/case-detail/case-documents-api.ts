@@ -42,3 +42,17 @@ export async function downloadCaseDocument(
     return { ok: false, message: NETWORK_FAILED };
   }
 }
+
+/** 撤回簽署中的附件二或不動產說明書（#1084）。打既有的 POST /api/cases/[id]/documents/[documentId]/void；狀態、權限與簽署服務商的失敗都由 API 回原因。 */
+export async function voidCaseDocument(caseId: string, documentId: string, fetcher: typeof fetch = fetch): Promise<SendCaseDocumentResult> {
+  try {
+    const response = await fetcher(`/api/cases/${encodeURIComponent(caseId)}/documents/${encodeURIComponent(documentId)}/void`, { method: 'POST' });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, message: body.error ?? '撤回失敗，請再試一次' };
+    }
+    return { ok: true, message: '已撤回送簽' };
+  } catch {
+    return { ok: false, message: NETWORK_FAILED };
+  }
+}
