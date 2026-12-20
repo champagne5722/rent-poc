@@ -16,6 +16,7 @@
 import { casesNav } from './nav/cases';
 import { contractsNav } from './nav/contracts';
 import { designNav } from './nav/design';
+import { designSystemNav } from './nav/design-system';
 import { NAV_GROUP_LABEL } from './nav/labels';
 import { MEMBERS_NAV_HREF, membersNav } from './nav/members';
 import { notificationsNav } from './nav/notifications';
@@ -46,6 +47,8 @@ const NAV_MODULES = [
   membersNav,
   practiceNav,
   practitionerNav,
+  // 設計系統（#1132）：平台營運者的設定入口，排在審核台（practiceNav）之後
+  designSystemNav,
 ] as const;
 
 type NavModule = (typeof NAV_MODULES)[number];
@@ -210,11 +213,11 @@ export function resolveRegionName(pathname: string): string {
 // 後台側邊選單的四段（#877，使用者 2026-12-18 看過線框圖後定案）：每天先看、資產、業務、設定。key 的順序就是畫面順序。
 // 頂部沒有標題，其他的標題在 NAV_GROUP_LABEL。線框圖的「收件」等 #842 的頁面、「動產」等 #873 的頁面，做好之前不放沒有頁面的入口：
 // 申請與通知先留在頂部，之後併進收件。
-// 平台營運者只有審核台（desk），所以它放在頂部，營運者看到的選單只有這一項、不分群。
+// 平台營運者的審核台（desk）放在頂部，營運者的選單不分群；營運者另有「設定」裡的設計系統（design-system，#1132）。
 const TOP_KEYS: readonly AdminMenuKey[] = ['workbench', 'requests', 'notifications', 'desk'];
 const ASSET_KEYS: readonly AdminMenuKey[] = ['owner-overview', 'properties'];
 const BUSINESS_KEYS: readonly AdminMenuKey[] = ['cases', 'inquiries'];
-const SETTINGS_KEYS: readonly AdminMenuKey[] = ['practice', 'practitioner', 'members', 'payment-accounts'];
+const SETTINGS_KEYS: readonly AdminMenuKey[] = ['practice', 'practitioner', 'members', 'payment-accounts', 'design-system'];
 
 export type AdminMenuKey = NavKey | IdentityNavKey | PersonalNavKey;
 export type AdminMenuEntry = { key: AdminMenuKey; label: string; href: string };
@@ -230,7 +233,7 @@ export interface AdminMenu {
 
 /**
  * 目前身分在後台側邊選單看到的項目、分段與順序。
- * 平台營運者只看到審核台。身分還沒載入（null）時只有所有身分共用的項目。
+ * 平台營運者只看到審核台與設定裡的設計系統。身分還沒載入（null）時只有所有身分共用的項目。
  * 選單只是入口：頁面自己的守門邏輯不變。
  */
 export function adminMenuFor(identityKind: string | null): AdminMenu {

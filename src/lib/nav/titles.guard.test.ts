@@ -21,6 +21,7 @@ const FIRST_LEVEL_PAGES: ReadonlyArray<readonly [key: string, files: readonly st
   ['members', ['src/components/MembersPanel.tsx', 'src/app/settings/members/(list)/page.tsx']],
   ['paymentAccounts', ['src/components/PaymentAccountList.tsx', 'src/app/payment-accounts/(list)/page.tsx']],
   ['desk', ['src/components/DeskQueue.tsx', 'src/app/desk/(list)/page.tsx']],
+  ['designSystem', ['src/components/design-system-settings/DesignSystemSettings.tsx', 'src/components/design-system-settings/DesignSystemOverview.tsx', 'src/app/settings/design-system/page.tsx', 'src/app/settings/design-system/tokens/page.tsx', 'src/lib/design-system/view.ts']],
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -46,6 +47,10 @@ describe('一級頁面的標題取自選單常數', () => {
     expect(read('src/app/desk/(list)/page.tsx')).toMatch(/<DeskQueue [^>]*notice=/);
     expect(read('src/components/DeskQueue.tsx')).toMatch(/title=\{NAV_LABEL\.desk\}/);
     expect(read('src/app/settings/members/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.members\}/);
+    // 設計系統用單欄版型（#1132）：沒有權限時同一個主元件傳 notice，標題仍是 NAV_LABEL.designSystem
+    expect(read('src/app/settings/design-system/tokens/page.tsx')).toMatch(/<DesignSystemSettings kind="forbidden"/);
+    expect(read('src/components/design-system-settings/DesignSystemOverview.tsx')).toMatch(/title=\{NAV_LABEL\.designSystem\}/);
+    expect(read('src/components/design-system-settings/DesignSystemSettings.tsx')).toMatch(/title=\{NAV_LABEL\.designSystem\}/);
   });
 });
 

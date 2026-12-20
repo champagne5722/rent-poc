@@ -33,6 +33,7 @@ import { outboxRls } from './rls-cases/outbox';
 import { ownershipRls } from './rls-cases/ownership';
 import { paperSigningRls } from './rls-cases/paper-signing';
 import { paymentAccountsRls } from './rls-cases/payment-accounts';
+import { platformThemeRls } from './rls-cases/platform-theme';
 import { practiceEntitiesRls } from './rls-cases/practice-entities';
 import { practitionersRls } from './rls-cases/practitioners';
 import { propertiesRls } from './rls-cases/properties';
@@ -114,6 +115,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   ownershipRls,
   paperSigningRls,
   paymentAccountsRls,
+  platformThemeRls,
   practiceEntitiesRls,
   practitionersRls,
   propertiesRls,

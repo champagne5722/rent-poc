@@ -56,7 +56,8 @@
   /* 狀態色：只當圖示色、圓點與文字色 */
   --success: #187a31;
   --warning: #a3560b;
-  --destructive: #c92a35;
+  /* 危險標籤是這個字色疊在 10% 的自己上（Badge destructive）：#c92a35 只有 4.42:1，加深到 4.79:1（#1132，axe color-contrast） */
+  --destructive: #c02631;
   /* 成功與警告的提示底與邊線（antd 的 Alert、message）：飽和度比由主色自動派生的低，文字色仍是 --foreground */
   --success-subtle: #eef6f0;
   --success-border: #c5e0cc;
@@ -178,6 +179,12 @@
 
   .cn-button-size-icon-lg {
     @apply size-8;
+  }
+
+  /* MARK: Tabs：未選的分頁用次要文字色。元件原本是 60% 的主要文字色，在 --muted 上只有 4.31:1（#1132，axe color-contrast）。
+     加上 data-slot 提高權重，才蓋得過元件的 text-foreground/60；選中與滑過仍由元件的 text-foreground 決定 */
+  .cn-tabs-trigger[data-slot='tabs-trigger'] {
+    @apply text-muted-foreground;
   }
 
   /* MARK: Item：列表的列，高 44px、13px／500 */

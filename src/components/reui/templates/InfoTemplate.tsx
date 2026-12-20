@@ -18,7 +18,7 @@ import { StatusBadge, type ListRowData } from '@/components/reui/patterns/ListRo
 import { markOpenedFromList, recallListPosition, type RecordPosition } from '@/lib/record-order';
 import { cn } from '@/lib/utils';
 import { INFO_CONTENT_COLUMN } from './info-layout';
-import PageFrame from './PageFrame';
+import PageFrame, { type Breadcrumb } from './PageFrame';
 
 // 版型：資訊頁（#1131、#1128 第三節）。用在詳情與引導式建立。
 // 區域固定：
@@ -129,6 +129,8 @@ export interface InfoTemplateProps {
   mode?: 'detail' | 'guided';
   /** 麵包屑的第一層，也是「第 n／共 m」的來源列表。 */
   list: { label: string; href: string };
+  /** 麵包屑改從別處開始（不是 list），例如設計系統的示範頁。list 仍是「第 n／共 m」的來源。 */
+  breadcrumb?: Omit<Breadcrumb, 'current'>;
   /** 麵包屑的第二層「這一筆」。沒傳時用 title。 */
   crumb?: string;
   title: string;
@@ -434,7 +436,7 @@ function useFocusFirstError(sections: readonly InfoSection[], submits: number) {
   }, [key, submits]);
 }
 
-export default function InfoTemplate({ mode = 'detail', list, crumb, title, owner, status, progress, statusLine, sections, aside, action, confirm, notice }: InfoTemplateProps) {
+export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb, title, owner, status, progress, statusLine, sections, aside, action, confirm, notice }: InfoTemplateProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [submits, setSubmits] = useState(0);
   useFocusFirstError(sections, submits);
@@ -442,7 +444,7 @@ export default function InfoTemplate({ mode = 'detail', list, crumb, title, owne
 
   // 一顆按鈕：有網址時是連結，有 form 時送出內容欄的那張表單
   const actionNode = action ? (
-    <Button asChild={Boolean(action.href)} size="sm" type={action.href ? undefined : action.form ? 'submit' : 'button'} form={action.href ? undefined : action.form} onClick={action.onClick} disabled={action.disabled}>
+    <Button asChild={Boolean(action.href)} type={action.href ? undefined : action.form ? 'submit' : 'button'} form={action.href ? undefined : action.form} onClick={action.onClick} disabled={action.disabled}>
       {action.href ? <Link href={action.href}>{action.label}</Link> : action.label}
     </Button>
   ) : null;
@@ -472,7 +474,7 @@ export default function InfoTemplate({ mode = 'detail', list, crumb, title, owne
   );
 
   return (
-    <PageFrame template="info" title={title} breadcrumb={{ ...list, current: crumb }} tools={tools} action={actionNode} aside={hasAside ? <AsideBody aside={aside} /> : undefined}>
+    <PageFrame template="info" title={title} breadcrumb={{ ...(breadcrumb ?? list), current: crumb }} tools={tools} action={actionNode} aside={hasAside ? <AsideBody aside={aside} /> : undefined}>
       {notice ? (
         <Empty>
           <EmptyHeader>

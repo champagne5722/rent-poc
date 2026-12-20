@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 import ReuiRoot from '@/components/reui/ReuiRoot';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/reui/ui/breadcrumb';
@@ -8,14 +8,25 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 // 頁首右端依序是工具（資訊頁的「第 n／共 m」與右欄開關）與至多一個主要動作（#1128 D10）。主要動作由版型傳進 action，這裡不另外提供別的動作位置。
 // 右欄只有資訊頁有（#1128 第三節）：寬度是主題的 --aside-width，視窗窄於 lg 時收起，由版型提供開關。
 // data-ds="linear" 讓主題檔的值生效（theme-linear.css），data-template 讓渲染後量測知道這是哪一種版型。
+// data-variant 是版型的變體（單欄的 settings，#1132）：渲染後量測用它判斷這一頁能不能有可填元素（G8）。
 // frame-fill：後台外框看到這個類別就把自己的頂部列讓給這一列，只留側欄開關（AppShell.module.css）。它要求頁首是它的直接子層。
 export type TemplateKind = 'list' | 'info' | 'single';
 
+/** 麵包屑：第一層、中間的層（trail）與這一頁（current）。 */
+export interface Breadcrumb {
+  label: string;
+  href: string;
+  trail?: readonly { label: string; href: string }[];
+  current?: string;
+}
+
 export interface PageFrameProps {
   template: TemplateKind;
+  /** 版型的變體。單欄的設定頁傳 settings。 */
+  variant?: string;
   title: string;
-  /** 有值時頁首左邊是麵包屑「列表名稱 › 這一筆」（current，沒傳時用 title），不寫 h1（資訊頁的 h1 在內容欄）。 */
-  breadcrumb?: { label: string; href: string; current?: string };
+  /** 有值時頁首左邊是麵包屑「列表名稱 › 這一筆」（current，沒傳時用 title），不寫 h1（資訊頁的 h1 在內容欄）。trail 是第一層與這一頁之間的層。 */
+  breadcrumb?: Breadcrumb;
   /** 頁首右端、主要動作之前的工具，例如「第 n／共 m」。 */
   tools?: ReactNode;
   /** 頁首右端的主要動作。至多一個。 */
@@ -27,7 +38,7 @@ export interface PageFrameProps {
   children: ReactNode;
 }
 
-export default function PageFrame({ template, title, breadcrumb, tools, action, aside, asideBusy, children }: PageFrameProps) {
+export default function PageFrame({ template, variant, title, breadcrumb, tools, action, aside, asideBusy, children }: PageFrameProps) {
   const region = (
     <div
       role="region"
@@ -42,7 +53,7 @@ export default function PageFrame({ template, title, breadcrumb, tools, action, 
     </div>
   );
   return (
-    <ReuiRoot data-ds="linear" data-template={template} className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
+    <ReuiRoot data-ds="linear" data-template={template} data-variant={variant} className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
       <header data-slot="page-header" className="flex h-(--shell-header-height) shrink-0 items-center gap-2 border-b pr-2.5">
         {breadcrumb ? (
           <Breadcrumb className="min-w-0 flex-1">
@@ -53,6 +64,16 @@ export default function PageFrame({ template, title, breadcrumb, tools, action, 
                 </BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator />
+              {breadcrumb.trail?.map((step) => (
+                <Fragment key={step.href}>
+                  <BreadcrumbItem className="shrink-0">
+                    <BreadcrumbLink asChild>
+                      <Link href={step.href}>{step.label}</Link>
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                </Fragment>
+              ))}
               <BreadcrumbItem className="min-w-0">
                 <BreadcrumbPage data-slot="page-name" className="truncate">
                   {breadcrumb.current ?? title}

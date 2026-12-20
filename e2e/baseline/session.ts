@@ -31,11 +31,13 @@ async function readOtpFor(page: Page, email: string): Promise<string> {
 /** 開一個新的 context，瀏覽器端時間固定在 2026-11-10 10:00（台北），與 E2E 截圖基準一致。 */
 export async function newUserContext(
   browser: Browser,
-  options: { storageState?: string; viewport?: { width: number; height: number } } = {},
+  options: { storageState?: string; viewport?: { width: number; height: number }; deviceScaleFactor?: number } = {},
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
     ...FIXED_ENVIRONMENT,
     viewport: options.viewport ?? FIXED_ENVIRONMENT.viewport,
+    // 截圖用 2 倍時傳 2（設計系統的截圖，#1132）
+    deviceScaleFactor: options.deviceScaleFactor ?? FIXED_ENVIRONMENT.deviceScaleFactor,
     storageState: options.storageState,
   });
   await context.clock.setFixedTime(FIXED_NOW);

@@ -1,0 +1,270 @@
+import Link from 'next/link';
+import { Check, CircleAlert, X } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/reui/ui/alert';
+import { Badge } from '@/components/reui/ui/badge';
+import { Button } from '@/components/reui/ui/button';
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
+import { Field, FieldContent, FieldDescription, FieldTitle } from '@/components/reui/ui/field';
+import { Input } from '@/components/reui/ui/input';
+import { SpecimenRows } from '@/components/reui/showcase/specimens';
+import type { SpecimenPart } from '@/components/reui/showcase/specimen-ids';
+import PageFrame, { type Breadcrumb } from './PageFrame';
+
+// 版型：單欄（#1132、#1128 第三節）。用在總覽與設定；目前有設定變體（data-variant="settings"）與設計系統展示站用的展示變體（showcase），總覽變體由重做資產總覽的票加。
+// 區域固定：頁首列（頁面名稱、至多一個主要動作在右端，#1128 D10）、置中內容欄（最寬 --content-max-width）。沒有右欄。
+// 內容欄由上而下是幾個區段：一個 h2 標題（右端至多一個次要動作）、一張白底面板，面板裡一列一項設定。
+// 可填元素只在設定變體出現（G8）；主要動作只在頁首（G14），區段的動作一律是次要按鈕。
+// 存不了的原因寫在區段面板底部的 Alert，輸入框用 aria-describedby 指到它；動作完成的回饋寫在 role="status"。
+// 頁面只傳資料（下面的型別），不傳樣式、類別或任意的節點；外觀只在這裡與主題檔決定，尺寸讀主題檔的代號。
+// 展示變體（data-variant="showcase"，#1132）：設計系統展示站用。區段可以是一段元件範例（specimen），右邊是真的元件，
+// 可填元素只在範例裡（data-slot="specimen"）；區段可標出它的檔案與守住它的檢查（source）。
+// 沒有權限看這一頁時傳 notice，只顯示原因。
+// 元件來源：shadcn/ui 的 Field、Input、Button、Badge、Alert、Empty。
+
+/** 字級的七級裡，設定頁的字級樣本用到的名稱。類別是 Tailwind 的字級與字重，尺寸的值在主題檔（--text-*）。 */
+export type TypeLevel = 'title-1' | 'title-2' | 'heading' | 'body-lg' | 'ui' | 'ui-regular' | 'caption';
+
+const TYPE_CLASS: Record<TypeLevel, string> = {
+  'title-1': 'text-2xl font-semibold',
+  'title-2': 'text-xl font-semibold',
+  heading: 'text-base font-semibold',
+  'body-lg': 'text-base font-normal',
+  ui: 'text-sm font-medium',
+  'ui-regular': 'text-sm font-normal',
+  caption: 'text-xs font-medium',
+};
+
+export type SingleValue =
+  /** 唯讀的值，例如「28px」。 */
+  | { kind: 'text'; text: string }
+  /** 唯讀的顏色：色塊加色碼，不只靠顏色。 */
+  | { kind: 'color'; hex: string }
+  /** 可以改的顏色：選色器加色碼輸入框，兩個改的是同一個值。只在設定變體使用。 */
+  | {
+      kind: 'colorInput';
+      /** 輸入框裡的字，打到一半時可能還不是合法的色碼。 */
+      value: string;
+      /** 選色器顯示的顏色：必須是 #rrggbb。value 還不合法時傳上一個合法的值。 */
+      swatch: string;
+      invalid: boolean;
+      /** 輸入框給報讀器的名稱。 */
+      inputLabel: string;
+      /** 選色器給報讀器的名稱。 */
+      pickerLabel: string;
+      onChange: (value: string) => void;
+    }
+  /** 一項檢查的結果：通過或沒通過（圖示加文字），加上實際的值。 */
+  | { kind: 'check'; pass: boolean; status: string; text: string }
+  /** 字級的樣本：用那一級的字寫 sample，右邊是尺寸。 */
+  | { kind: 'type'; level: TypeLevel; sample: string; text: string }
+  /** 連到另一頁。 */
+  | { kind: 'link'; href: string; text: string };
+
+export interface SingleRow {
+  id: string;
+  label: string;
+  /** 至多一句。 */
+  description?: string;
+  /** 沒有值時整列只有名稱與說明，例如一條規則。 */
+  value?: SingleValue;
+}
+
+/** 按鈕型的動作：頁首的主要動作，或區段的次要動作。 */
+export interface SingleAction {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+export interface SingleSection {
+  id: string;
+  title: string;
+  /** 區段標題右端的次要動作，至多一個。 */
+  action?: SingleAction;
+  rows: readonly SingleRow[];
+  /** 展示變體：這一段是元件的範例（範例、變體、尺寸或狀態），一項一列，右邊是真的元件。有它時不看 rows。 */
+  specimen?: { id: string; part: SpecimenPart };
+  /** 這一段在哪個檔、由哪幾項檢查守住（G 編號）。 */
+  source?: { file: string; guards: readonly string[] };
+  /** 存不了的原因：標題一句，下面一行一項。 */
+  error?: { title: string; lines: readonly string[] };
+  /** 動作完成後的一句回饋。傳了（含空字串）就保留 role="status" 的容器，報讀器才讀得到後來出現的內容。 */
+  notice?: string;
+}
+
+export interface SingleTemplateProps {
+  /** 頁面名稱，和側欄的名稱相同。 */
+  title: string;
+  /** 上一層。有它時頁首是麵包屑「上一層 › 頁面名稱」；trail 是中間的層。 */
+  crumb?: Omit<Breadcrumb, 'current'>;
+  /** settings：設定頁，內容欄可以有可填欄位（G8）。showcase：設計系統展示站，可填元素只在元件範例裡。 */
+  variant: 'settings' | 'showcase';
+  /** 頁首右端的主要動作，至多一個。 */
+  action?: SingleAction;
+  sections: readonly SingleSection[];
+  /** 目前身分看不到這一頁：只顯示原因。 */
+  notice?: string;
+}
+
+const COLUMN = 'mx-auto flex w-full max-w-(--content-max-width) flex-col gap-(--section-gap) px-(--content-padding-x) pt-(--content-padding-top) pb-(--content-padding-bottom)';
+const VALUE_TEXT = 'font-normal whitespace-nowrap text-muted-foreground tabular-nums';
+
+/** 色塊：有邊線的小方塊。顏色是資料（主題的值或使用者選的值），用 SVG 的 fill 帶入，不寫行內樣式。 */
+function Swatch({ hex }: { hex: string }) {
+  return (
+    <svg aria-hidden data-slot="swatch" viewBox="0 0 20 20" className="size-5 shrink-0 overflow-hidden rounded-md border border-input">
+      <rect width="20" height="20" fill={hex} />
+    </svg>
+  );
+}
+
+function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
+  switch (value.kind) {
+    case 'link':
+      return (
+        <Link href={value.href} className="shrink-0 font-medium whitespace-nowrap text-primary underline-offset-4 hover:underline">
+          {value.text}
+        </Link>
+      );
+    case 'text':
+      return <span className={VALUE_TEXT}>{value.text}</span>;
+    case 'color':
+      return (
+        <span className="flex items-center gap-2">
+          <Swatch hex={value.hex} />
+          <span className={VALUE_TEXT}>{value.hex}</span>
+        </span>
+      );
+    case 'colorInput':
+      return (
+        <span data-slot="setting-control" className="flex items-center gap-2">
+          <Input
+            type="color"
+            aria-label={value.pickerLabel}
+            value={value.swatch}
+            onChange={(event) => value.onChange(event.target.value)}
+            className="h-(--control-height) w-10 shrink-0 cursor-pointer bg-card p-1"
+          />
+          <Input
+            type="text"
+            aria-label={value.inputLabel}
+            aria-invalid={value.invalid || undefined}
+            aria-describedby={value.invalid ? errorId : undefined}
+            value={value.value}
+            onChange={(event) => value.onChange(event.target.value)}
+            spellCheck={false}
+            autoComplete="off"
+            maxLength={7}
+            className="h-(--control-height) w-28 bg-card font-normal tabular-nums"
+          />
+        </span>
+      );
+    case 'check':
+      return (
+        <span className="flex items-center gap-3">
+          <span className={VALUE_TEXT}>{value.text}</span>
+          <Badge variant="outline" className={value.pass ? 'text-muted-foreground' : 'text-destructive'}>
+            {value.pass ? <Check aria-hidden className="text-success" /> : <X aria-hidden />}
+            {value.status}
+          </Badge>
+        </span>
+      );
+    case 'type':
+      return (
+        <span className="flex min-w-0 items-baseline gap-4">
+          <span className={`truncate text-foreground ${TYPE_CLASS[value.level]}`}>{value.sample}</span>
+          <span className={VALUE_TEXT}>{value.text}</span>
+        </span>
+      );
+  }
+}
+
+const SOURCE_GUARDS = '守住它的檢查：';
+function Section({ section }: { section: SingleSection }) {
+  const headingId = `single-${section.id}`;
+  const errorId = section.error ? `${headingId}-error` : undefined;
+  return (
+    <section aria-labelledby={headingId} data-slot="single-section">
+      <div className="mb-2 flex min-h-(--control-height) items-center gap-2">
+        <h2 id={headingId} className="text-base font-semibold">
+          {section.title}
+        </h2>
+        {section.action && (
+          <Button type="button" variant="outline" className="ml-auto" disabled={section.action.disabled} onClick={section.action.onClick}>
+            {section.action.label}
+          </Button>
+        )}
+      </div>
+      {section.source && (
+        <p data-slot="section-source" className="mb-2 text-xs font-medium text-muted-foreground">
+          {section.source.file}
+          {section.source.guards.length > 0 && ` · ${SOURCE_GUARDS}${section.source.guards.join('、')}`}
+        </p>
+      )}
+      <div className="overflow-hidden rounded-(--radius-surface) border bg-card">
+        {section.specimen ? (
+          <SpecimenRows id={section.specimen.id} part={section.specimen.part} />
+        ) : (
+          section.rows.map((row) => (
+            <Field key={row.id} orientation="horizontal" data-slot="setting-row" className="min-h-12 items-center gap-6 px-4 py-2 not-first:border-t">
+              <FieldContent>
+                <FieldTitle>{row.label}</FieldTitle>
+                {row.description && <FieldDescription>{row.description}</FieldDescription>}
+              </FieldContent>
+              {row.value && <Value value={row.value} errorId={errorId} />}
+            </Field>
+          ))
+        )}
+        {section.error && (
+          <div className="border-t p-4">
+            <Alert id={errorId} variant="destructive">
+              <CircleAlert aria-hidden />
+              <AlertTitle>{section.error.title}</AlertTitle>
+              {section.error.lines.length > 0 && (
+                <AlertDescription>
+                  {section.error.lines.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </AlertDescription>
+              )}
+            </Alert>
+          </div>
+        )}
+      </div>
+      {section.notice !== undefined && (
+        <p role="status" className="mt-2 min-h-5 text-muted-foreground">
+          {section.notice}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function SingleTemplate({ title, crumb, variant, action, sections, notice }: SingleTemplateProps) {
+  const actionNode =
+    action && !notice ? (
+      <Button type="button" disabled={action.disabled} onClick={action.onClick}>
+        {action.label}
+      </Button>
+    ) : null;
+  return (
+    <PageFrame template="single" variant={variant} title={title} breadcrumb={crumb} action={actionNode}>
+      {notice ? (
+        <Empty>
+          <EmptyHeader>
+            {crumb && <h1 className="sr-only">{title}</h1>}
+            <EmptyDescription>{notice}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <div className={COLUMN}>
+          {/* 頁首是麵包屑時沒有 h1：頁面標題給報讀器 */}
+          {crumb && <h1 className="sr-only">{title}</h1>}
+          {sections.map((section) => (
+            <Section key={section.id} section={section} />
+          ))}
+        </div>
+      )}
+    </PageFrame>
+  );
+}

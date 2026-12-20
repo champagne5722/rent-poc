@@ -17,6 +17,8 @@ export const NAV_LABEL = {
   members: '成員',
   paymentAccounts: '收款帳戶',
   desk: '審核台',
+  // 設定 › 設計系統（#1132）：後台實際使用的顏色、字級與尺寸，平台營運者在這裡調整品牌色
+  designSystem: '設計系統',
   design: '設計',
 } as const;
 

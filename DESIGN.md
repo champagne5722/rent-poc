@@ -20,7 +20,7 @@ colors:
   semantic-success: "#187a31"
   semantic-success-subtle: "#eef6f0"
   semantic-success-border: "#c5e0cc"
-  semantic-error: "#c92a35"
+  semantic-error: "#c02631"
   semantic-warning: "#a3560b"
   semantic-warning-subtle: "#fdf5ea"
   semantic-warning-border: "#efd9bb"
@@ -200,7 +200,7 @@ components:
 - 導覽（側欄、頂部選單）的選中態用灰階：底色 `hairline`，文字 `ink`。導覽不用強調色。
 - 文字三級：`ink` 主文、`ink-muted` 次要說明、`ink-subtle` 佔位文字與第三級文字（欄位提示、統計標題、選單群組標題）。三級在白底、canvas 與 #f5f5f5 上都至少 4.5:1（WCAG 1.4.3），所以 `ink-subtle` 也能承載要讀的文字，停用狀態另外用 antd 的 disabled 樣式。不要自創第四級灰。`ink-subtle` 同時對到 antd 的 `colorTextPlaceholder`，下拉選單與輸入框的 placeholder 因此不再是 antd 預設的 #bfbfbf（1.83:1）。
 - `semantic-success-subtle` 與 `semantic-success-border` 是成功提示（Alert、message）的底色與邊線，飽和度比 antd 由 `semantic-success` 自動派生的綠底低。文字色不變，仍是 `ink`，對比度不降。
-- `semantic-warning-subtle` 與 `semantic-warning-border` 是警告提示的底色與邊線。`semantic-warning` 是深琥珀色，antd 由它自動派生的淡底會變灰濁（文字對比降到 3.92:1），所以明確指定。`semantic-success`、`semantic-warning`、`semantic-error` 在白底、canvas 與各自的淡底上都至少 4.5:1。
+- `semantic-warning-subtle` 與 `semantic-warning-border` 是警告提示的底色與邊線。`semantic-warning` 是深琥珀色，antd 由它自動派生的淡底會變灰濁（文字對比降到 3.92:1），所以明確指定。`semantic-success`、`semantic-warning`、`semantic-error` 在白底、canvas 與各自的淡底上都至少 4.5:1；`semantic-error` 疊在自己 10% 的淡底（危險標籤）上也至少 4.5:1（#1132，由 `theme-contrast.guard.test.ts` 檢查）。
 - 狀態色只用 `semantic-*`：成功綠、錯誤紅、警告橙。合約狀態 Tag 也從這三色與 `primary` 取，不引入新色。
 
 ## Motion

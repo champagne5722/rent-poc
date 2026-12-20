@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = [
   'break_glass.start', // 維運事故使用 break-glass 角色，開始
   'break_glass.end', // 結束
   'demo_seed.write', // #856：示範資料的種子（demo_seeder）帶入時間的寫入。payload 放寫入的種類、帶入的時間與實際寫入的時間，不放個資（ADR-0115）
+  'platform_theme.update', // #1132：平台營運者調整或還原後台的品牌色，寫在平台組織的鏈（由資料庫函式 control.set_platform_brand 寫入）。payload 只放變更前後的色碼，空值代表預設
 
   // 權限（PRD P0-23：成員與權限變更、承租人登入、移交生效）
   'member.grant', // 成員加入組織。建組織時的第一位 admin、被邀請者登入後成為成員（MIL-106）

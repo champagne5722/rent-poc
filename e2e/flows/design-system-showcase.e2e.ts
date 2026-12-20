@@ -1,0 +1,165 @@
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { newUserContext, signIn } from '../baseline/session';
+import { axeCounts } from '../helpers/usability';
+import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
+
+// 設計系統展示站的渲染後量測與截圖（#1132，#1128 的 G8、G9、G14、G16，加上 G11 的 axe）：
+// 總覽、代號、一個元件頁（按鈕）、三種版型的示範頁各拍一張，1440 寬、2 倍。檔名以 design-system- 開頭，CI 的 usability 工作上傳。
+// 展示站只開給平台營運者；營運者走 email 驗證碼登入，email 由外殼 scripts/e2e/run-e2e.sh 設進 PLATFORM_OPERATOR_EMAILS。
+// 示範頁的資料寫在程式裡（src/lib/design-system/demo-views.ts），不讀資料庫，不需要 E2E_DEMO_DATA。
+// 元件範例（[data-slot="specimen"]）刻意並排每一種變體，所以「主要按鈕只在頁首」「可填元素的位置」不算範例裡的元件。
+// 這支測試由 CI 的 usability 工作跑，開發機不跑（#1006）。
+
+const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
+const BASE = '/settings/design-system';
+const SHOT = (name: string) => `e2e/screenshots/design-system-${name}.png`;
+const FILLABLE = 'input, select, textarea, [contenteditable], [role=combobox], [role=textbox], [role=radio], [role=checkbox], [role=switch], [role=slider]';
+const METRICS = { headerHeight: 44, buttonHeight: 28, asideWidth: 320 } as const;
+
+test.describe.configure({ mode: 'serial' });
+
+let context: BrowserContext;
+let operator: Page;
+
+/**
+ * 營運者的瀏覽器：沒有登入狀態的新 context，1440 寬、2 倍，時間固定，與其他截圖一致。
+ * 必須用 newUserContext：flows 專案預設帶屋主的登入狀態，直接 browser.newContext 會沿用它，營運者登不進來（CI run 50656811380）。
+ */
+const operatorContext = (browser: Browser): Promise<BrowserContext> => newUserContext(browser, { deviceScaleFactor: 2 });
+
+/** 版型共用的量測：頁首高度、主要按鈕至多一個而且在頁首（範例除外）、可填元素只在允許的區域、按鈕高度。回傳違規說明。 */
+async function frameProblems(page: Page, allowFillableIn: string): Promise<string[]> {
+  return page.evaluate(
+    ([metrics, fillable, allowed]) => {
+      const out: string[] = [];
+      const near = (a: number, b: number) => Math.abs(a - b) <= 0.5;
+      const visible = (el: Element) => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && style.display !== 'none';
+      };
+      const root = document.querySelector('[data-template]');
+      if (!root) return ['找不到版型'];
+      const inSpecimen = (el: Element) => Boolean(el.closest('[data-slot="specimen"]'));
+      const header = root.querySelector('[data-slot="page-header"]');
+      if (!header || !near(header.getBoundingClientRect().height, metrics.headerHeight)) out.push(`頁首高 ${header?.getBoundingClientRect().height}px，應為 ${metrics.headerHeight}px`);
+      const primaries = Array.from(root.querySelectorAll('[data-slot="button"][data-variant="default"]')).filter((el) => !inSpecimen(el) && visible(el));
+      if (primaries.length > 1) out.push(`主要按鈕有 ${primaries.length} 個，至多 1 個`);
+      for (const el of primaries) if (!el.closest('[data-slot="page-header"]')) out.push(`主要按鈕不在頁首：「${el.textContent}」`);
+      // 有文字的按鈕高 28px；只有圖示的按鈕（「第 n／共 m」的上一筆、下一筆）另有尺寸
+      const labelled = (b: Element) => !b.getAttribute('data-size')?.startsWith('icon');
+      for (const el of Array.from(root.querySelectorAll('[data-slot="button"]')).filter((b) => !inSpecimen(b) && visible(b) && labelled(b) && b.closest('[data-slot="page-header"]'))) {
+        if (!near(el.getBoundingClientRect().height, metrics.buttonHeight)) out.push(`頁首按鈕高 ${el.getBoundingClientRect().height}px，應為 ${metrics.buttonHeight}px：「${el.textContent}」`);
+      }
+      for (const el of Array.from(root.querySelectorAll(fillable))) {
+        if (!allowed || !el.closest(allowed)) out.push(`可填元素不在允許的區域：${el.outerHTML.slice(0, 60)}`);
+      }
+      for (const aside of Array.from(document.querySelectorAll('[data-slot="page-aside"]'))) {
+        if (aside.querySelector(fillable)) out.push('右欄有可填元素（G8）');
+        if (root.getAttribute('data-template') !== 'info') out.push('右欄只出現在資訊頁');
+      }
+      return out;
+    },
+    [METRICS, FILLABLE, allowFillableIn] as const,
+  );
+}
+
+test.beforeAll(async ({ browser }) => {
+  for (const route of ['/settings/design-system', '/settings/design-system/components/[id]', '/settings/design-system/templates/single', '/settings/design-system/templates/list', '/settings/design-system/templates/info']) {
+    expect(ROUTE_REGISTRY.find((e) => e.route === route)?.status, route).toBe('migrated');
+  }
+  context = await operatorContext(browser);
+  operator = await context.newPage();
+  await signIn(operator, OPERATOR_EMAIL);
+});
+
+test.afterAll(async () => {
+  await context?.close();
+});
+
+test('總覽：四層架構、代號、元件與版型，各連到自己的頁面，截圖：總覽', async () => {
+  await operator.goto(BASE);
+  const root = operator.locator('[data-template="single"]');
+  await expect(root).toHaveAttribute('data-variant', 'showcase');
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '代號', '表單與輸入', '版面與結構', '導覽', '疊層', '回饋與載入', '顯示', '組合元件', '版型', '檢查']);
+  await expect(root.locator(`a[href^="${BASE}/components/"]`)).toHaveCount(49);
+  for (const kind of ['single', 'list', 'info']) await expect(root.locator(`a[href="${BASE}/templates/${kind}"]`)).toHaveCount(1);
+  expect(await frameProblems(operator, '')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('overview') });
+});
+
+test('代號：值來自主題檔，截圖：代號', async () => {
+  await operator.goto(`${BASE}/tokens`);
+  await expect(operator.locator('[data-template="single"]')).toHaveAttribute('data-variant', 'settings');
+  await expect(operator.getByText('src/components/reui/theme-linear.css').first()).toBeVisible();
+  expect(await frameProblems(operator, '[data-slot="setting-control"]')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('tokens') });
+});
+
+test('元件頁（按鈕）：固定段落、真的元件、量出來的高度，截圖：元件頁', async () => {
+  await operator.goto(`${BASE}/components/button`);
+  const root = operator.locator('[data-template="single"]');
+  await expect(root).toHaveAttribute('data-variant', 'showcase');
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['說明', '使用時機與禁止事項', '範例', '變體', '尺寸', '狀態', '屬性', '無障礙', '相關元件']);
+  await expect(root.locator('[data-slot="specimen"] [data-slot="button"][data-variant="destructive"]')).toHaveCount(1);
+  // 預設尺寸的按鈕：瀏覽器量出來的高度和主題檔的 --control-height 一樣（G9）
+  const sizes = root.locator('section', { has: operator.getByRole('heading', { name: '尺寸' }) });
+  await expect(sizes.locator('[data-slot="measured"]').nth(1)).toHaveText(`高 ${METRICS.buttonHeight}px`);
+  await expect(root.getByText('第二批補上')).toHaveCount(2);
+  expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('component-button') });
+});
+
+test('單欄示範，截圖：單欄', async () => {
+  await operator.goto(`${BASE}/templates/single`);
+  await expect(operator.locator('[data-template="single"]')).toHaveAttribute('data-variant', 'settings');
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['組織資料', '簽約', '通知']);
+  expect(await frameProblems(operator, '[data-slot="setting-control"]')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('demo-single') });
+});
+
+test('列表示範：點一列直接進詳情（G16），截圖：列表', async () => {
+  await operator.goto(`${BASE}/templates/list`);
+  const root = operator.locator('[data-template="list"]');
+  await expect(root.locator('[data-slot="filter-bar"]')).toHaveCount(1);
+  expect(await frameProblems(operator, '[data-slot="filter-bar"]')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('demo-list') });
+  await root.locator(`a[href="${BASE}/templates/info"]`).first().click();
+  await operator.waitForURL((url) => url.pathname === `${BASE}/templates/info`);
+  await expect(operator.locator('[role="dialog"]')).toHaveCount(0);
+});
+
+test('資訊頁示範（詳情）：右欄只有唯讀與導覽資料，截圖：資訊頁', async () => {
+  await operator.goto(`${BASE}/templates/info`);
+  await expect(operator.locator('[data-template="info"] [data-slot="page-content"] h1')).toBeVisible();
+  const aside = operator.locator('[data-slot="page-aside"][data-placement="inline"]');
+  await expect(aside).toBeVisible();
+  expect(Math.round((await aside.boundingBox())!.width)).toBe(METRICS.asideWidth);
+  expect(await frameProblems(operator, '[data-slot="page-content"]')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('demo-info') });
+});
+
+test('資訊頁示範（引導式建立）：必填沒填時寫出原因，截圖：引導式建立', async () => {
+  await operator.goto(`${BASE}/templates/info?mode=guided`);
+  await expect(operator.locator('[data-template="info"] [data-slot="page-content"]')).toHaveAttribute('data-mode', 'guided');
+  await operator.locator('[data-slot="page-header"]').getByRole('button', { name: '下一步' }).click();
+  await expect(operator.getByText('這一項必須填寫').first()).toBeVisible();
+  expect(await frameProblems(operator, '[data-slot="page-content"]')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('demo-guided') });
+});
+
+test('不是平台營運者：展示站每一頁只顯示原因', async ({ page }) => {
+  // page 是 flows 專案預設登入的使用者（e2e/setup），不是平台營運者
+  for (const path of [BASE, `${BASE}/tokens`, `${BASE}/components/button`, `${BASE}/templates/single`, `${BASE}/templates/list`, `${BASE}/templates/info`]) {
+    await page.goto(path);
+    await expect(page.getByText('只有平台營運者身分能開啟設計系統')).toBeVisible();
+    await expect(page.locator('[data-slot="specimen"]')).toHaveCount(0);
+  }
+});

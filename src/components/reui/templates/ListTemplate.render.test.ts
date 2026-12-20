@@ -75,4 +75,32 @@ describe('列表版型的結構', () => {
     expect(out).toContain('data-slot="filter-bar"');
     expect(out).not.toContain('<a ');
   });
+
+  describe('多層的麵包屑（設計系統的版型示範頁，#1132）', () => {
+    const header = (out: string) => out.slice(out.indexOf('<header'), out.indexOf('</header>'));
+    const crumb = { label: '設計系統', href: '/settings/design-system', trail: [{ label: '版型', href: '/settings/design-system#single-templates' }] };
+    it('頁首依序是第一層、中間層、這一頁，前兩層是連結', () => {
+      const out = header(html({ crumb, title: '列表' }));
+      expect(out).toMatch(/href="\/settings\/design-system"[^>]*>設計系統<[\s\S]*href="\/settings\/design-system#single-templates"[^>]*>版型<[\s\S]*>列表</);
+    });
+    it('頁面仍有唯一的 h1', () => {
+      expect(html({ crumb, title: '列表' }).match(/<h1/g)).toHaveLength(1);
+    });
+  });
+
+  it('頁首的主要動作是預設尺寸（28px，G9），和單欄、資訊頁一樣', () => {
+    const out = html({ action: { label: '建立合約', href: '/x' } });
+    const header = out.slice(out.indexOf('<header'), out.indexOf('</header>'));
+    expect(header).toMatch(/data-size="default"[^>]*>建立合約|>建立合約/);
+    expect(header).not.toContain('data-size="sm"');
+  });
+
+  it('選中的檢視分頁指到它控制的列表（aria-controls 對得到 id，axe 的 aria-valid-attr-value）', () => {
+    const out = html();
+    const selected = /<button[^>]*aria-selected="true"[^>]*>/.exec(out)?.[0] ?? '';
+    const controls = /aria-controls="([^"]+)"/.exec(selected)?.[1];
+    expect(controls).toBeTruthy();
+    expect(out).toContain(`id="${controls}"`);
+    expect(out.slice(out.indexOf(`id="${controls}"`))).toContain('甲組織');
+  });
 });
