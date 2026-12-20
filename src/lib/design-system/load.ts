@@ -37,8 +37,14 @@ export async function loadDesignSystem(): Promise<DesignSystemLoad> {
   const rc = await requestContext();
   if (rc.kind !== 'operator') return { kind: 'forbidden' };
   const vars = loadThemeVars();
-  const override = await inPlatformTx(rc, readBrandOverride);
+  // 只讀不開營運者交易：營運者交易會自動寫 operator.access，只看設定不該在稽核鏈留下事件
+  const override = await readBrandOverrideAnyContext();
   return { kind: 'ok', vars, defaultBrand: defaultBrandOf(vars), override, surfaces: brandSurfacesOf(vars) };
+}
+
+/** 讀目前的覆寫值。表對 app_rw 只開讀取，內容只有一個色碼，所以用沒有身分的 control 脈絡讀。 */
+export function readBrandOverrideAnyContext(): Promise<Hex | null> {
+  return withTx({ kind: 'control' }, readBrandOverride);
 }
 
 /**
@@ -47,7 +53,7 @@ export async function loadDesignSystem(): Promise<DesignSystemLoad> {
  */
 export async function loadBrandOverrideCss(): Promise<string> {
   try {
-    return brandOverrideCss(await withTx({ kind: 'control' }, readBrandOverride));
+    return brandOverrideCss(await readBrandOverrideAnyContext());
   } catch (error) {
     console.error('讀不到品牌色的設定，改用預設值', error);
     return '';

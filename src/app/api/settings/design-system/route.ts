@@ -1,6 +1,6 @@
 import { BRAND_MESSAGE, brandPasses, checkBrand, failureLines, parseHex } from '@/lib/design-system/brand';
-import { inPlatformTx, type OperatorContext } from '@/lib/design-system/load';
-import { readBrandOverride, writeBrandOverride } from '@/lib/design-system/store';
+import { inPlatformTx, readBrandOverrideAnyContext, type OperatorContext } from '@/lib/design-system/load';
+import { writeBrandOverride } from '@/lib/design-system/store';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
@@ -25,7 +25,8 @@ async function operator(): Promise<{ ok: true; rc: OperatorContext } | { ok: fal
 export async function GET(): Promise<Response> {
   const who = await operator();
   if (!who.ok) return who.response;
-  const override = await inPlatformTx(who.rc, readBrandOverride);
+  // 只讀不開營運者交易，不在稽核鏈留下存取事件；寫入才開（同一個交易寫 platform_theme.update）
+  const override = await readBrandOverrideAnyContext();
   return jsonOk({ data: { brand: override, defaultBrand: defaultBrandOf(loadThemeVars()) } });
 }
 

@@ -43,8 +43,10 @@ BEGIN
     RAISE EXCEPTION '品牌色必須是小寫的 #rrggbb' USING ERRCODE = '22023';
   END IF;
 
-  -- 鎖住那一列：兩位營運者同時存檔時，稽核事件的「變更前」才會是真的前一個值
-  SELECT t.brand INTO v_before FROM control.platform_theme t WHERE t.id FOR UPDATE;
+  -- 兩位營運者同時存檔時，稽核事件的「變更前」才會是真的前一個值。表還沒有列時 FOR UPDATE 鎖不到東西，
+  -- 所以先拿一把交易層級的 advisory lock，把同一時間的寫入排成一個接一個
+  PERFORM pg_advisory_xact_lock(hashtextextended('control.platform_theme', 0));
+  SELECT t.brand INTO v_before FROM control.platform_theme t WHERE t.id;
 
   IF v_before IS NOT DISTINCT FROM p_brand THEN
     RETURN QUERY SELECT false, p_brand;

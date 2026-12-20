@@ -16,9 +16,12 @@ const ENDPOINT = '/api/settings/design-system';
 
 export type DesignSystemSettingsProps = DesignSystemViewInput | { kind: 'forbidden' };
 
-function BrandEditor(props: DesignSystemViewInput) {
+function BrandEditor(initial: DesignSystemViewInput) {
   const router = useRouter();
-  const effective = props.saved ?? props.defaultBrand;
+  // 已存的值留在這裡：存檔成功當下就換，不等 router.refresh() 帶回新的 props，儲存與還原的停用狀態才不會慢一步
+  const [saved, setSaved] = useState(initial.saved);
+  const props: DesignSystemViewInput = { ...initial, saved };
+  const effective = saved ?? props.defaultBrand;
   const [state, setState] = useState<DesignSystemViewState>({ input: effective, lastValid: effective, busy: false });
 
   const onInput = (value: string) => setState((s) => ({ ...s, input: value, lastValid: parseHex(value) ?? s.lastValid, serverError: undefined, notice: undefined }));
@@ -33,6 +36,7 @@ function BrandEditor(props: DesignSystemViewInput) {
         return;
       }
       const next = brand ?? props.defaultBrand;
+      setSaved(brand);
       setState({ input: next, lastValid: next, busy: false, notice });
       router.refresh();
     } catch {

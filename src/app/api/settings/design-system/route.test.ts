@@ -77,6 +77,18 @@ describe('權限：只有平台營運者', () => {
   });
 });
 
+describe('只看不寫稽核', () => {
+  it('營運者開設定頁、讀 GET 不在稽核鏈留下存取事件；存檔才留', async () => {
+    actAsOperator();
+    const accessEvents = () => kit.asAudit(async (db) => (await db.query(`SELECT count(*)::int AS n FROM audit.events WHERE action = 'operator.access'`)).rows[0]);
+    await loadDesignSystem();
+    await GET();
+    expect(await accessEvents()).toEqual({ n: 0 });
+    await put({ brand: '#1f6f5c' });
+    expect((await themeEvents()).length).toBe(1);
+  });
+});
+
 describe('存檔的檢查', () => {
   beforeEach(actAsOperator);
 

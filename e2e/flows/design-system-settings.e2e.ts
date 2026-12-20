@@ -152,6 +152,9 @@ test('存合格的品牌色：新版頁面一起換色，截圖：改色後', as
   await expect(saveButton(operator)).toBeEnabled();
   await saveButton(operator).click();
   await expect(operator.getByRole('status').filter({ hasText: '已儲存' })).toBeVisible();
+  // 存好之後同一個值不能再存，還原立刻可以按（不等重新整理）
+  await expect(saveButton(operator)).toBeDisabled();
+  await expect(operator.getByRole('button', { name: '還原成預設' })).toBeEnabled();
   await expect.poll(() => brandOf(operator)).toBe(PASSING_BRAND);
 
   await operator.reload();
