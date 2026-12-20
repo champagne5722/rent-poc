@@ -9,6 +9,19 @@ import type { MandateItem } from '@/lib/mandate-schedule';
 import type { Contract } from '@/lib/types';
 import ContractDraftForm from './ContractDraftForm';
 
+// 簽名框存檔的測試（#1075）要拿到簽署區的 onChange：包住真實的元件，渲染時記下收到的 props。
+const captured = vi.hoisted(() => ({ onChange: null as null | ((next: unknown[]) => void) }));
+vi.mock('./SignatureArea', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./SignatureArea')>();
+  return {
+    ...actual,
+    default: (props: { onChange: (next: unknown[]) => void }) => {
+      captured.onChange = props.onChange;
+      return null;
+    },
+  };
+});
+
 // 新版草稿續編的畫面（#949）：五種業務的欄位、唯讀的當事人、缺項清單、草稿以外唯讀。
 // 只排版與初始狀態，存檔流程在 draft-api.test.ts 與 lib/contract-draft。
 
@@ -162,6 +175,42 @@ describe('簽署區與預覽（#950）', () => {
     const html = render(contract('lease', { status: 'awaiting_tenant' }));
     expect(html).toContain('id="signature-area"');
     expect(text(html)).not.toContain('還沒有簽名框');
+  });
+});
+
+describe('簽名框不清空交付日（#1075，資料庫規則見 #1071）', () => {
+  const DELIVERED = '2026-12-01';
+  const box = { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
+  const draft = () => contract('lease', { review_delivered_on: DELIVERED } as never, { routing: undefined });
+
+  it('簽署區不再提醒「放置或移動簽名框會清除已記錄的交付日」', () => {
+    const html = text(render(draft()));
+    expect(html).not.toContain('會清除已記錄的交付日');
+    expect(html).not.toContain('放置或移動簽名框');
+  });
+
+  it('移動簽名框後只送一次存檔，不再讀回交付日；畫面的交付日仍是原值', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { review_delivered_on: null } }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const html = render(draft());
+      expect(html).toContain(`value="${DELIVERED}"`);
+      captured.onChange?.([box]);
+      await vi.advanceTimersByTimeAsync(2000);
+      const calls = fetchMock.mock.calls as unknown as [string, RequestInit | undefined][];
+      expect(calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['PUT']);
+      expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ signature_fields: [box] });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('說明寫明改簽名框不會清空交付日；欄位存檔後仍讀回', () => {
+    const source = readFileSync(new URL('ContractDraftForm.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('改簽名框不會清空交付日');
+    expect(source.match(/fetchReviewDelivered\(/g)).toHaveLength(1);
   });
 });
 
