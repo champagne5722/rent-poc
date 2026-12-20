@@ -111,6 +111,7 @@ describe.skipIf(!adminUrl)('退租點交的催告與視為完成（真實 Postgr
     const c2 = await open();
     try {
       await c1.query(deemSql, [id, lessor, noticeId]);
+      await c2.query(`SELECT set_config('app.party_id', $1, true)`, [lessee]); // 寫入者必須是承租人本人（0341）
       const confirm = c2
         .query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`, [newUlid(), orgA, caseId, id, lessee])
         .then(
@@ -136,6 +137,7 @@ describe.skipIf(!adminUrl)('退租點交的催告與視為完成（真實 Postgr
     const c1 = await open();
     const c2 = await open();
     try {
+      await c1.query(`SELECT set_config('app.party_id', $1, true)`, [lessee]); // 寫入者必須是承租人本人（0341）
       await c1.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`, [newUlid(), orgA, caseId, id, lessee]);
       await c1.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [id]);
       const deem = c2.query(deemSql, [id, lessor, noticeId]).then(

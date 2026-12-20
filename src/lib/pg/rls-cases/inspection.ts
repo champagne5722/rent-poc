@@ -52,6 +52,7 @@ const orgTables: Record<string, OrgTableCase> = {
          VALUES ($1, $2, $3, $4, org.inspection_today(), org.inspection_today() + 5, 'email', '滲透測試催告', $5)`,
         [id, orgId, record.caseId, record.id, record.partyId],
       );
+      await tx.query(`SELECT set_config('app.party_id', '', true)`);
       return id;
     },
   },
@@ -86,6 +87,7 @@ const orgTables: Record<string, OrgTableCase> = {
          VALUES ($1, $2, $3, $4, $5, 'lessor_side', '滲透測試補充')`,
         [id, orgId, record.caseId, record.id, record.partyId],
       );
+      await tx.query(`SELECT set_config('app.party_id', '', true)`);
       return id;
     },
   },
@@ -99,11 +101,13 @@ const orgTables: Record<string, OrgTableCase> = {
         [newUlid(), orgId, record.caseId, record.partyId],
       );
       const id = newUlid();
+      await tx.query(`SELECT set_config('app.party_id', $1, true)`, [record.partyId]); // 寫入者必須是承租人本人（0341）
       await tx.query(
         `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation)
          VALUES ($1, $2, $3, $4, $5, 'lessee')`,
         [id, orgId, record.caseId, record.id, record.partyId],
       );
+      await tx.query(`SELECT set_config('app.party_id', '', true)`);
       return id;
     },
   },

@@ -109,10 +109,9 @@ export interface InspectionConfirmation {
   partyName: string;
   relation: 'lessee' | 'co_lessee';
   confirmedAt: string;
-  /** 確認的方式。repository 組的視圖一律有值，欄位標選填是讓既有的畫面測試資料不必同時改。 */
-  method?: ConfirmationMethod;
+  method: ConfirmationMethod;
   /** 現場確認時記錄的人。link 時是 null。 */
-  recordedByName?: string | null;
+  recordedByName: string | null;
 }
 
 export interface InspectionProgress {

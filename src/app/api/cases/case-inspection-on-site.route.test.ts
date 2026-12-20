@@ -11,6 +11,7 @@ import type { OrgRole } from '@/lib/request-context';
 import { POST as postOnSite } from './[id]/inspections/[inspectionId]/on-site-confirm/route';
 import { GET as getList } from './[id]/inspections/route';
 import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
+import { GET as tenantList } from '../tenant/cases/[id]/inspections/route';
 
 // R6（#1035，ADR-0100 決議 5）：承租人在現場確認時，出租方或主辦組織記錄「現場確認」，不限自管，不經點交確認連結。
 // 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。
@@ -177,6 +178,40 @@ describe('POST .../inspections/[inspectionId]/on-site-confirm：記錄現場確�
     await postOnSite(jsonReq('POST'), rec(seed.caseId, seed.recordId));
     const list = await json(await getList(jsonReq('GET'), listCtx(seed.caseId)));
     expect(list.data[0].confirmations[0]).toMatchObject({ method: 'on_site' });
+  });
+});
+
+describe('現場確認的稽核與承租人端視圖', () => {
+  it('稽核：inspection.confirm_on_site 的行為者是記錄的人，payload 有確認的承租人 party ID', async () => {
+    const seed = await seedPending('self_managed');
+    expect((await postOnSite(jsonReq('POST'), rec(seed.caseId, seed.recordId))).status).toBe(200);
+    const rows = await inA(
+      async (tx) =>
+        (await tx.query<{ actor_type: string; actor_id: string | null; payload: Record<string, unknown> }>(`SELECT actor_type, actor_id, payload FROM audit.events WHERE action = 'inspection.confirm_on_site'`)).rows,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actor_type: 'party', actor_id: TEST_PARTY_ID });
+    expect(rows[0].payload).toMatchObject({ caseId: seed.caseId, lesseePartyId: Object.values(seed.lessees)[0], confirmed: 1, required: 1 });
+  });
+
+  it('承租人端讀到一筆現場確認：回應不含記錄人姓名與確認方式', async () => {
+    const seed = await seedPending('self_managed');
+    await postOnSite(jsonReq('POST'), rec(seed.caseId, seed.recordId));
+    asTenant(Object.values(seed.lessees)[0]);
+    const res = await tenantList(jsonReq('GET'), listCtx(seed.caseId));
+    expect(res.status).toBe(200);
+    const text = JSON.stringify(await json(res));
+    expect(text).toContain('王大同');
+    expect(text).not.toContain('on_site');
+    expect(text).not.toContain('recordedBy');
+    expect(text).not.toContain('路由測試帳號');
+  });
+
+  it('本文不是合法的 JSON：400，紀錄不變', async () => {
+    const seed = await seedPending('self_managed');
+    const bad = new NextRequest('http://localhost/api/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{not json' });
+    expect((await postOnSite(bad, rec(seed.caseId, seed.recordId))).status).toBe(400);
+    expect(await confirmationRows(seed.recordId)).toEqual([]);
   });
 });
 

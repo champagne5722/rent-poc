@@ -12,6 +12,7 @@ import { GET as getOptions } from './[id]/inspections/[inspectionId]/certificate
 import { POST as postCheck } from './[id]/inspections/[inspectionId]/certificates/[certId]/check/route';
 import { POST as postSend } from './[id]/inspections/[inspectionId]/certificates/[certId]/send/route';
 import { POST as postGenerate } from './[id]/inspections/[inspectionId]/certificates/route';
+import { POST as postOnSite } from './[id]/inspections/[inspectionId]/on-site-confirm/route';
 
 // 租賃代管案件的點交證明（MIL-138 畫面段，補段二留言要求的 route 測試）。
 // 段二當時業者的路徑被 no_mandate_link 擋下；MIL-212 資料段二併入後，委託生效且範圍含點交時，業者員工代屋主操作。
@@ -52,7 +53,7 @@ const CHEN = { entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySigne
  * 業者備好、一份委託生效（屋主是王先生），業者在受託的單位上建租賃代管案件（走 POST /api/contracts），
  * 案件推到 active、合約推到 completed，再補上承租人與一筆已確認的入住點交。
  */
-async function seedManaged(scopes: string[]): Promise<CertificateCaseSeed> {
+async function seedManaged(scopes: string[], record: 'pending' | 'confirmed' = 'confirmed'): Promise<CertificateCaseSeed> {
   await kit.asOwner(async (db) => {
     await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生')`, [WANG]);
   });
@@ -73,7 +74,7 @@ async function seedManaged(scopes: string[]): Promise<CertificateCaseSeed> {
     );
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
-  return seedCertificateCase(kit, { variant: 'managed', existing: { caseId, contractId } });
+  return seedCertificateCase(kit, { variant: 'managed', record, existing: { caseId, contractId } });
 }
 
 const generate = async (seed: CertificateCaseSeed) => {
@@ -140,5 +141,23 @@ describe('租賃代管案件：業者代屋主產出與送簽點交證明', () =
     expect(await snap(await postGenerate(jsonReq('POST'), listCtx(seed.caseId, seed.recordId)))).toEqual(NOT_FOUND);
     expect(await snap(await getOptions(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, missing)))).toEqual(NOT_FOUND);
     expect(await snap(await check(seed, missing))).toEqual(NOT_FOUND);
+  });
+});
+
+describe('租賃代管案件：業者代屋主記錄現場確認（R6）', () => {
+  it('委託範圍含點交：業者記錄後紀錄進入已確認，確認列記方式 on_site，記錄的人是業者的成員', async () => {
+    const seed = await seedManaged(['handover'], 'pending');
+    asPractice();
+    const res = await postOnSite(jsonReq('POST'), listCtx(seed.caseId, seed.recordId));
+    expect(res.status).toBe(200);
+    const { data } = await json(res);
+    expect(data).toMatchObject({ completed: true, caseAdvanced: false });
+    expect(data.view.confirmations[0]).toMatchObject({ method: 'on_site' });
+  });
+
+  it('委託範圍不含點交：不能記錄，回應與案件不存在逐位元相同，紀錄不變', async () => {
+    const seed = await seedManaged(['repair', 'rent_collection'], 'pending');
+    asPractice();
+    expect(await snap(await postOnSite(jsonReq('POST'), listCtx(seed.caseId, seed.recordId)))).toEqual(NOT_FOUND);
   });
 });

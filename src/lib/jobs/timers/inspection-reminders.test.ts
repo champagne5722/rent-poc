@@ -114,6 +114,7 @@ describe('inspection_reminders：承租人還沒確認', () => {
     const confirmedId = await seedRecord(other, 'move_in', 'pending_lessee_confirmation');
     await inOrg(kit.orgA, async (tx) => {
       const { rows } = await tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1`, [other]);
+      await tx.query(`SELECT set_config('app.party_id', $1, true)`, [rows[0].party_id]); // 寫入者必須是承租人本人（0341）
       await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`, [newUlid(), kit.orgA, other, confirmedId, rows[0].party_id]);
       await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [confirmedId]);
     });

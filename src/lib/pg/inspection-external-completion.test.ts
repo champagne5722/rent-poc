@@ -76,6 +76,7 @@ describe('點交證明在系統外完成：資料庫守門與成員讀取', () =
       await tx.query(`UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`, [inspectionId, recorder]);
       if (options.confirmed === false) return id;
       for (const relation of ['lessee', 'co_lessee'] as const) {
+        await tx.query(`SELECT set_config('app.party_id', $1, true)`, [partyOf[relation]]); // 寫入者必須是承租人本人（0341）
         await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [
           newUlid(),
           host,
@@ -84,6 +85,7 @@ describe('點交證明在系統外完成：資料庫守門與成員讀取', () =
           partyOf[relation],
           relation,
         ]);
+        await tx.query(`SELECT set_config('app.party_id', '', true)`);
       }
       await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [inspectionId]);
       return id;

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { caseNotFound } from '@/lib/case-store/route';
-import { jsonError, jsonOk, readJson } from '@/lib/http';
+import { jsonError, jsonOk } from '@/lib/http';
 import { recordOnSiteConfirmation } from '@/lib/inspection-records';
 import { idsOf, inHostOrgTx, recordNotFound, type InspectionRouteCtx } from '@/lib/inspection-records/route-support';
 import { isUlid } from '@/lib/pg/ulid';
@@ -13,6 +13,7 @@ import { isUlid } from '@/lib/pg/ulid';
 // 所以這時回應的 caseAdvanced 是 false。
 // 已經記錄過的承租人再記一次不報錯（200，alreadyConfirmed 為真）。
 // 回應：200 { data: { view: InspectionView, alreadyConfirmed, completed, caseAdvanced } }。view.confirmations[].method 是 link 或 on_site。
+// 本文不是合法的 JSON 回 400。
 // 錯誤：400 party_required（多位承租人沒指定）、400 not_a_lessee（指定的人不是案件目前的承租人或格式不合）、404 紀錄不存在、409 invalid_transition。
 
 export async function POST(request: NextRequest, { params }: InspectionRouteCtx) {
@@ -20,7 +21,15 @@ export async function POST(request: NextRequest, { params }: InspectionRouteCtx)
   if (!ids || ids.inspectionId === '') return caseNotFound();
 
   // body 可以省略。有 body 時只收 partyId 一個欄位
-  const raw = await readJson(request);
+  const text = await request.text();
+  let raw: unknown;
+  if (text.trim() !== '') {
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return jsonError(400, '本文不是合法的 JSON');
+    }
+  }
   let partyId: string | undefined;
   if (raw !== undefined && raw !== null) {
     if (typeof raw !== 'object' || Array.isArray(raw)) return jsonError(400, '本文必須是 JSON 物件');

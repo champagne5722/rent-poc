@@ -67,7 +67,10 @@ async function seedCertificate(orgId: string, caseId: string, certId: string) {
     `UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`,
     [recordId, partyId],
   );
+  // 寫入者必須是承租人本人（0341）：連線層級設定行為者，寫完還原
+  await db.query(`SELECT set_config('app.party_id', $1, false)`, [partyId]);
   await db.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`, [newUlid(), orgId, caseId, recordId, partyId]);
+  await db.query(`SELECT set_config('app.party_id', '', false)`);
   await db.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [recordId]);
   await db.query(
     `INSERT INTO org.inspection_certificates (id, org_id, case_id, inspection_id, kind, content, content_sha256, generated_by_party_id)

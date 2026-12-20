@@ -18,6 +18,8 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 - 讀取：`org_isolation` 加案件成員的 `member_read`。能讀的關係是 `lessor`、`lessee`、`co_lessee`。承租人看不到草稿。轉租案件的 `owner` 讀不到。
 - 全部承租人確認後，紀錄才能標為已確認：觸發器檢查案件目前有效的承租人是否都有確認列。
 - 確認列記下方式（migration 0340）：`method` 是 `link`（承租人自己從點交確認連結確認）或 `on_site`（現場確認，出租方或主辦組織代為記錄，ADR-0100 決議 5）。`on_site` 必須有 `recorded_by_party_id`，`link` 不得有。確認的人仍必須是案件目前有效的承租人。稽核動作 `inspection.confirm_on_site`。視圖的 `confirmations[]` 多 `method` 與 `recordedByName`；承租人端的視圖不放這兩項。
+- 寫入者檢查（migration 0341）：`link` 的寫入者必須是承租人本人，`on_site` 的 `recorded_by_party_id` 必須是寫入者本人，兩者都要有行為者。這取代 0110 的舊說明「這張表只有 withCaseMemberTx 的固定 repository 方法寫入」與觸發器內「出租方不得代為確認」：出租方現在能記錄 `on_site`，但確認的人仍是承租人。
+- 已知限制：代管案件委託範圍不含點交時，屋主與代管業者都不能記錄現場確認，與既有點交寫入權限一致。
 
 ## 動作
 
