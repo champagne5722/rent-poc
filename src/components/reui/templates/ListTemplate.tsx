@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/reui/ui/button';
+import { Card } from '@/components/reui/ui/card';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
 import FilterBar from '@/components/reui/patterns/FilterBar';
@@ -10,6 +11,7 @@ import ListRow, { type ListRowData } from '@/components/reui/patterns/ListRow';
 import RowGroup from '@/components/reui/patterns/RowGroup';
 import { markOpenedFromList, rememberListOrder } from '@/lib/record-order';
 import PageFrame, { type Breadcrumb } from './PageFrame';
+import type { DsTheme } from './theme';
 
 // 版型：列表（#1130、#1128 第三節）。用在列表、收件、我的待辦。
 // 區域固定：頁首列（頁面名稱，主要動作在右端，至多一個）、篩選列、一個捲動的列表。沒有右欄。
@@ -41,6 +43,8 @@ export interface ListTemplateProps {
   filterLabel?: string;
   /** 目前身分看不到這一頁：只顯示原因。 */
   notice?: string;
+  /** 設計系統展示站的尺寸主題（#1132 試做）。reui：篩選列與列表放在一張卡片裡，卡片四周留白。沒傳時外觀不變。 */
+  theme?: DsTheme;
 }
 
 /** 一個檢視的列，或沒有列時的空狀態。 */
@@ -87,7 +91,7 @@ function ViewTabs({ views, view, label, onChange }: { views: readonly ListView[]
   );
 }
 
-export default function ListTemplate({ title, crumb, action, views, filterLabel = '檢視', notice }: ListTemplateProps) {
+export default function ListTemplate({ title, crumb, action, views, filterLabel = '檢視', notice, theme }: ListTemplateProps) {
   const [viewId, setViewId] = useState(views[0]?.id ?? '');
   const view = views.find((v) => v.id === viewId) ?? views[0];
   const order = notice || !view ? [] : view.rows.flatMap((row) => (row.href ? [row.href] : []));
@@ -114,7 +118,7 @@ export default function ListTemplate({ title, crumb, action, views, filterLabel 
   ) : null;
 
   return (
-    <PageFrame template="list" title={title} breadcrumb={crumb} action={actionNode}>
+    <PageFrame template="list" title={title} breadcrumb={crumb} action={actionNode} theme={theme}>
       {/* 頁首是麵包屑時沒有 h1：頁面標題給報讀器 */}
       {crumb && <h1 className="sr-only">{title}</h1>}
       {notice || !view ? (
@@ -123,6 +127,12 @@ export default function ListTemplate({ title, crumb, action, views, filterLabel 
             <EmptyDescription>{notice ?? ''}</EmptyDescription>
           </EmptyHeader>
         </Empty>
+      ) : theme === 'reui' ? (
+        <div className="p-(--content-padding-x)">
+          <Card className="py-0">
+            <ViewTabs views={views} view={view} label={filterLabel} onChange={setViewId} />
+          </Card>
+        </div>
       ) : (
         <ViewTabs views={views} view={view} label={filterLabel} onChange={setViewId} />
       )}

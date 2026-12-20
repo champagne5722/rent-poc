@@ -3,12 +3,14 @@ import { Check, CircleAlert, X } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/ui/alert';
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/reui/ui/card';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
 import { SpecimenPreview, SpecimenRows } from '@/components/reui/showcase/specimens';
 import type { SpecimenPart } from '@/components/reui/showcase/specimen-ids';
 import PageFrame, { type Breadcrumb } from './PageFrame';
+import type { DsTheme } from './theme';
 
 // 版型：單欄（#1132、#1128 第三節）。用在總覽與設定；目前有設定變體（data-variant="settings"）與設計系統展示站用的展示變體（showcase），總覽變體由重做資產總覽的票加。
 // 區域固定：頁首列（頁面名稱、至多一個主要動作在右端，#1128 D10）、置中內容欄（最寬 --content-max-width）。沒有右欄。
@@ -117,6 +119,8 @@ export interface SingleTemplateProps {
   sections: readonly SingleSection[];
   /** 目前身分看不到這一頁：只顯示原因。 */
   notice?: string;
+  /** 設計系統展示站的尺寸主題（#1132 試做）。reui：區段是 ReUI 的卡片，尺寸用 ReUI 預設。沒傳時外觀不變，頁首也沒有切換開關。 */
+  theme?: DsTheme;
 }
 
 const COLUMN = 'mx-auto flex w-full max-w-(--content-max-width) flex-col gap-(--section-gap) px-(--content-padding-x) pt-(--content-padding-top) pb-(--content-padding-bottom)';
@@ -148,7 +152,29 @@ function MeasureShape({ shape, px }: { shape: 'width' | 'height' | 'radius'; px:
   );
 }
 
-function Gallery({ items }: { items: readonly SingleGalleryItem[] }) {
+function Gallery({ items, theme }: { items: readonly SingleGalleryItem[]; theme?: DsTheme }) {
+  if (theme === 'reui') {
+    return (
+      <ul className="grid grid-cols-3 gap-4">
+        {items.map((item) => (
+          <li key={item.id} className="flex">
+            <Card data-slot="gallery-card" className="relative w-full py-0 hover:ring-(--brand-border)">
+              {item.specimen && <SpecimenPreview id={item.specimen} />}
+              <CardHeader className="py-4">
+                <CardTitle>
+                  {/* 連結蓋滿整張卡片：點卡片任何地方都進元件頁 */}
+                  <Link href={item.href} className="after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:rounded-xl after:focus-visible:ring-3 after:focus-visible:ring-ring/50">
+                    {item.title}
+                  </Link>
+                </CardTitle>
+                <CardDescription>{item.description}</CardDescription>
+              </CardHeader>
+            </Card>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <ul className="grid grid-cols-3 gap-4">
       {items.map((item) => (
@@ -235,65 +261,95 @@ function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
   }
 }
 
-function Section({ section }: { section: SingleSection }) {
+/** 區段的內容：元件範例或一列一項設定，加上存不了的原因。linear 放在白底面板裡，reui 放在卡片的內容區。 */
+function SectionBody({ section, errorId, theme }: { section: SingleSection; errorId?: string; theme?: DsTheme }) {
+  return (
+    <>
+      {section.specimen ? (
+        <SpecimenRows id={section.specimen.id} part={section.specimen.part} />
+      ) : (
+        section.rows.map((row) => (
+          <Field key={row.id} orientation="horizontal" data-slot="setting-row" className="min-h-12 items-center gap-6 px-4 py-2 not-first:border-t">
+            <FieldContent className={theme === 'reui' ? 'self-center' : undefined}>
+              <FieldTitle>{row.label}</FieldTitle>
+              {row.description && <FieldDescription>{row.description}</FieldDescription>}
+            </FieldContent>
+            {row.value && (theme === 'reui' ? <span className="self-center"><Value value={row.value} errorId={errorId} /></span> : <Value value={row.value} errorId={errorId} />)}
+          </Field>
+        ))
+      )}
+      {section.error && (
+        <div className="border-t p-4">
+          <Alert id={errorId} variant="destructive">
+            <CircleAlert aria-hidden />
+            <AlertTitle>{section.error.title}</AlertTitle>
+            {section.error.lines.length > 0 && (
+              <AlertDescription>
+                {section.error.lines.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </AlertDescription>
+            )}
+          </Alert>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Section({ section, theme }: { section: SingleSection; theme?: DsTheme }) {
   const headingId = `single-${section.id}`;
   const errorId = section.error ? `${headingId}-error` : undefined;
+  const actionNode = section.action && (
+    <Button type="button" variant="outline" className="ml-auto" disabled={section.action.disabled} onClick={section.action.onClick}>
+      {section.action.label}
+    </Button>
+  );
+  const notice = section.notice !== undefined && (
+    <p role="status" className="mt-2 min-h-5 text-muted-foreground">
+      {section.notice}
+    </p>
+  );
+  // ReUI 預設：一個區段一張卡片，標題列有分隔線，內容在卡片的內容區（#1132）。圖庫的卡片是每個元件一張，標題留在卡片外
+  if (theme === 'reui' && !section.gallery) {
+    return (
+      <section aria-labelledby={headingId} data-slot="single-section">
+        <Card className="gap-0 py-0">
+          <CardHeader className="border-b py-4">
+            <CardTitle>
+              <h2 id={headingId}>{section.title}</h2>
+            </CardTitle>
+            {actionNode && <CardAction>{actionNode}</CardAction>}
+          </CardHeader>
+          <CardContent className="px-0">
+            <SectionBody section={section} errorId={errorId} theme={theme} />
+          </CardContent>
+        </Card>
+        {notice}
+      </section>
+    );
+  }
   return (
     <section aria-labelledby={headingId} data-slot="single-section">
       <div className="mb-2 flex min-h-(--control-height) items-center gap-2">
-        <h2 id={headingId} className="text-base font-semibold">
+        <h2 id={headingId} className={theme === 'reui' ? 'text-base font-medium' : 'text-base font-semibold'}>
           {section.title}
         </h2>
-        {section.action && (
-          <Button type="button" variant="outline" className="ml-auto" disabled={section.action.disabled} onClick={section.action.onClick}>
-            {section.action.label}
-          </Button>
-        )}
+        {actionNode}
       </div>
       {section.gallery ? (
-        <Gallery items={section.gallery} />
+        <Gallery items={section.gallery} theme={theme} />
       ) : (
-      <div className="overflow-hidden rounded-(--radius-surface) border bg-card">
-        {section.specimen ? (
-          <SpecimenRows id={section.specimen.id} part={section.specimen.part} />
-        ) : (
-          section.rows.map((row) => (
-            <Field key={row.id} orientation="horizontal" data-slot="setting-row" className="min-h-12 items-center gap-6 px-4 py-2 not-first:border-t">
-              <FieldContent>
-                <FieldTitle>{row.label}</FieldTitle>
-                {row.description && <FieldDescription>{row.description}</FieldDescription>}
-              </FieldContent>
-              {row.value && <Value value={row.value} errorId={errorId} />}
-            </Field>
-          ))
-        )}
-        {section.error && (
-          <div className="border-t p-4">
-            <Alert id={errorId} variant="destructive">
-              <CircleAlert aria-hidden />
-              <AlertTitle>{section.error.title}</AlertTitle>
-              {section.error.lines.length > 0 && (
-                <AlertDescription>
-                  {section.error.lines.map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-                </AlertDescription>
-              )}
-            </Alert>
-          </div>
-        )}
-      </div>
+        <div className="overflow-hidden rounded-(--radius-surface) border bg-card">
+          <SectionBody section={section} errorId={errorId} theme={theme} />
+        </div>
       )}
-      {section.notice !== undefined && (
-        <p role="status" className="mt-2 min-h-5 text-muted-foreground">
-          {section.notice}
-        </p>
-      )}
+      {notice}
     </section>
   );
 }
 
-export default function SingleTemplate({ title, crumb, variant, action, sections, notice }: SingleTemplateProps) {
+export default function SingleTemplate({ title, crumb, variant, action, sections, notice, theme }: SingleTemplateProps) {
   const actionNode =
     action && !notice ? (
       <Button type="button" disabled={action.disabled} onClick={action.onClick}>
@@ -301,7 +357,7 @@ export default function SingleTemplate({ title, crumb, variant, action, sections
       </Button>
     ) : null;
   return (
-    <PageFrame template="single" variant={variant} title={title} breadcrumb={crumb} action={actionNode}>
+    <PageFrame template="single" variant={variant} title={title} breadcrumb={crumb} action={actionNode} theme={theme}>
       {notice ? (
         <Empty>
           <EmptyHeader>
@@ -314,7 +370,7 @@ export default function SingleTemplate({ title, crumb, variant, action, sections
           {/* 頁首是麵包屑時沒有 h1：頁面標題給報讀器 */}
           {crumb && <h1 className="sr-only">{title}</h1>}
           {sections.map((section) => (
-            <Section key={section.id} section={section} />
+            <Section key={section.id} section={section} theme={theme} />
           ))}
         </div>
       )}

@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 import ReuiRoot from '@/components/reui/ReuiRoot';
+import ThemeSwitch from './ThemeSwitch';
+import type { DsTheme } from './theme';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/reui/ui/breadcrumb';
 
 // 所有版型共用的外框內層（#1130、#1131）：工作區卡片頂端一列頁首，下面一個捲動區；資訊頁另有右欄。
@@ -31,6 +33,8 @@ export interface PageFrameProps {
   tools?: ReactNode;
   /** 頁首右端的主要動作。至多一個。 */
   action?: ReactNode;
+  /** 設計系統展示站的尺寸主題（#1132）。傳了才加 data-theme 並在頁首出現切換開關；其他後台頁面不傳，外觀不變。 */
+  theme?: DsTheme;
   /** 右欄。只有資訊頁傳。 */
   aside?: ReactNode;
   /** 右欄的內容還在載入（骨架）：標上 aria-busy，報讀器知道這一份還沒有內容。 */
@@ -38,7 +42,7 @@ export interface PageFrameProps {
   children: ReactNode;
 }
 
-export default function PageFrame({ template, variant, title, breadcrumb, tools, action, aside, asideBusy, children }: PageFrameProps) {
+export default function PageFrame({ template, variant, title, breadcrumb, tools, action, theme, aside, asideBusy, children }: PageFrameProps) {
   const region = (
     <div
       role="region"
@@ -53,7 +57,7 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
     </div>
   );
   return (
-    <ReuiRoot data-ds="linear" data-template={template} data-variant={variant} className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
+    <ReuiRoot data-ds="linear" data-theme={theme === 'reui' ? 'reui' : undefined} data-template={template} data-variant={variant} className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
       <header data-slot="page-header" className="flex h-(--shell-header-height) shrink-0 items-center gap-2 border-b pr-2.5">
         {breadcrumb ? (
           <Breadcrumb className="min-w-0 flex-1">
@@ -82,12 +86,13 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
             </BreadcrumbList>
           </Breadcrumb>
         ) : (
-          <h1 data-slot="page-name" className="truncate text-sm font-medium">
+          <h1 data-slot="page-name" className={theme === 'reui' ? 'truncate text-base font-medium' : 'truncate text-sm font-medium'}>
             {title}
           </h1>
         )}
-        {(tools || action) && (
+        {(tools || action || theme) && (
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            {theme && <ThemeSwitch theme={theme} />}
             {tools}
             {action}
           </div>
@@ -102,7 +107,7 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
             data-placement="inline"
             aria-label="屬性"
             aria-busy={asideBusy || undefined}
-            className="hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block"
+            className={`hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block${theme === 'reui' ? ' bg-card' : ''}`}
           >
             {aside}
           </aside>

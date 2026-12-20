@@ -110,7 +110,7 @@
   --stat-padding-y: 14px;
 }
 
-:where(:root:has([data-ds='linear'])) {
+:where(:root:has([data-ds='linear']:not([data-theme='reui']))) {
   /* 側欄寬度由 Sidebar 元件寫在行內樣式，只能用 !important 蓋過 */
   [data-slot='sidebar-wrapper'] {
     --sidebar-width: var(--shell-sidebar-width) !important;

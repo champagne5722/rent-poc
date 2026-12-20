@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import SingleTemplate from '@/components/reui/templates/SingleTemplate';
+import type { DsTheme } from '@/lib/design-system/ds-theme';
 import { BRAND_MESSAGE, parseHex, type Hex } from '@/lib/design-system/brand';
 import { FORBIDDEN_NOTICE, brandDraft, designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
 import { NAV_LABEL } from '@/lib/nav/labels';
@@ -14,9 +15,9 @@ import { NAV_LABEL } from '@/lib/nav/labels';
 
 const ENDPOINT = '/api/settings/design-system';
 
-export type DesignSystemSettingsProps = DesignSystemViewInput | { kind: 'forbidden' };
+export type DesignSystemSettingsProps = (DesignSystemViewInput | { kind: 'forbidden' }) & { theme?: DsTheme };
 
-function BrandEditor(initial: DesignSystemViewInput) {
+function BrandEditor({ theme, ...initial }: DesignSystemViewInput & { theme?: DsTheme }) {
   const router = useRouter();
   // 已存的值留在這裡：存檔成功當下就換，不等 router.refresh() 帶回新的 props，儲存與還原的停用狀態才不會慢一步
   const [saved, setSaved] = useState(initial.saved);
@@ -50,10 +51,10 @@ function BrandEditor(initial: DesignSystemViewInput) {
   };
   const onReset = () => void send('DELETE', null, 'reset');
 
-  return <SingleTemplate {...designSystemView(props, state, { onInput, onSave, onReset })} />;
+  return <SingleTemplate {...designSystemView(props, state, { onInput, onSave, onReset })} theme={theme} />;
 }
 
 export default function DesignSystemSettings(props: DesignSystemSettingsProps) {
-  if ('kind' in props) return <SingleTemplate title={NAV_LABEL.designSystem} variant="settings" sections={[]} notice={FORBIDDEN_NOTICE} />;
+  if ('kind' in props) return <SingleTemplate title={NAV_LABEL.designSystem} variant="settings" sections={[]} notice={FORBIDDEN_NOTICE} theme={props.theme} />;
   return <BrandEditor {...props} />;
 }

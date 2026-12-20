@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, CircleDashed, CircleDot, PanelRight } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/reui/ui/card';
 import { Checkbox } from '@/components/reui/ui/checkbox';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/reui/ui/native-select';
+import { Progress } from '@/components/reui/ui/progress';
 import { RadioGroup, RadioGroupItem } from '@/components/reui/ui/radio-group';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/reui/ui/sheet';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/ui/table';
@@ -19,6 +21,7 @@ import { markOpenedFromList, recallListPosition, type RecordPosition } from '@/l
 import { cn } from '@/lib/utils';
 import { INFO_CONTENT_COLUMN } from './info-layout';
 import PageFrame, { type Breadcrumb } from './PageFrame';
+import type { DsTheme } from './theme';
 
 // 版型：資訊頁（#1131、#1128 第三節）。用在詳情與引導式建立。
 // 區域固定：
@@ -147,6 +150,8 @@ export interface InfoTemplateProps {
   confirm?: InfoConfirm;
   /** 目前身分看不到這一頁、找不到或載入失敗：只顯示原因。 */
   notice?: string;
+  /** 設計系統展示站的尺寸主題（#1132 試做）。reui：區段是 ReUI 的卡片、右欄是白底、目前步驟有底色。沒傳時外觀不變。 */
+  theme?: DsTheme;
 }
 
 const STEP_ICON: Record<InfoListItem['state'], ReactNode> = {
@@ -214,42 +219,45 @@ function FactList({ facts }: { facts: readonly (InfoFact & { href?: string; exte
   );
 }
 
-function AsideBlock({ title, children }: { title: string; children: ReactNode }) {
+function AsideBlock({ title, children, theme }: { title: string; children: ReactNode; theme?: DsTheme }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-1 border-b p-4 last:border-b-0">
-      <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
+    <section aria-label={title} className={cn('flex flex-col gap-1 border-b p-4 last:border-b-0', theme === 'reui' && 'gap-2')}>
+      <h2 className={cn(theme === 'reui' ? 'text-sm font-medium' : 'text-xs font-medium text-muted-foreground')}>{title}</h2>
       {children}
     </section>
   );
 }
 
-function AsideBody({ aside }: { aside: InfoAside }) {
+function AsideBody({ aside, theme }: { aside: InfoAside; theme?: DsTheme }) {
   return (
     <>
       {aside.facts && aside.facts.length > 0 && (
-        <AsideBlock title="屬性">
+        <AsideBlock title="屬性" theme={theme}>
           <FactList facts={aside.facts} />
         </AsideBlock>
       )}
       {aside.list && aside.list.items.length > 0 && (
-        <AsideBlock title={aside.list.title}>
+        <AsideBlock title={aside.list.title} theme={theme}>
           <ol className="flex flex-col">
             {aside.list.items.map((item) => {
               const body = (
                 <>
-                  {STEP_ICON[item.state]}
+                  {theme === 'reui' && item.state === 'current' ? <CircleDot aria-hidden className="size-4 shrink-0 text-primary" /> : STEP_ICON[item.state]}
                   <span className={cn('min-w-0 flex-1 truncate', item.state === 'current' && 'font-medium')}>{item.title}</span>
                   {item.note && <span className="shrink-0 text-xs text-muted-foreground">{item.note}</span>}
                 </>
               );
+              // reui：目前這一步有品牌色的淡底與品牌色的文字，一眼看得出在哪一步
+              const current = theme === 'reui' && item.state === 'current';
+              const rowClass = cn('flex min-h-8 items-center gap-2 rounded-md px-2 text-sm', current && 'bg-primary/10 font-medium text-primary');
               return (
-                <li key={item.key} aria-current={item.state === 'current' ? 'step' : undefined}>
+                <li key={item.key} aria-current={item.state === 'current' ? 'step' : undefined} data-current={current || undefined}>
                   {item.href ? (
-                    <Link href={item.href} className="flex min-h-8 items-center gap-2 rounded-sm px-1 text-sm hover:bg-accent">
+                    <Link href={item.href} className={cn(rowClass, 'hover:bg-accent')}>
                       {body}
                     </Link>
                   ) : (
-                    <div className="flex min-h-8 items-center gap-2 px-1 text-sm">{body}</div>
+                    <div className={rowClass}>{body}</div>
                   )}
                 </li>
               );
@@ -258,7 +266,7 @@ function AsideBody({ aside }: { aside: InfoAside }) {
         </AsideBlock>
       )}
       {aside.summary && aside.summary.length > 0 && (
-        <AsideBlock title="摘要">
+        <AsideBlock title="摘要" theme={theme}>
           <FactList facts={aside.summary} />
         </AsideBlock>
       )}
@@ -353,26 +361,24 @@ function FormField({ formId, field }: { formId: string; field: InfoField }) {
   );
 }
 
-function Section({ section, onSubmitted }: { section: InfoSection; onSubmitted: () => void }) {
+function SectionBody({ section, onSubmitted, theme }: { section: InfoSection; onSubmitted: () => void; theme?: DsTheme }) {
+  // reui：facts 的註記與表單的限制說明移到卡片標題下，內容區只放資料與欄位
+  const inCard = theme === 'reui';
   return (
-    <section aria-labelledby={`${section.id}-title`} className="flex flex-col gap-3">
-      {/* 區塊標題比內文高一級而且加粗（區段標題 15px／600），區塊的主從一眼看得出來（#1132） */}
-      <h2 id={`${section.id}-title`} className="text-base font-semibold">
-        {section.title}
-      </h2>
+    <>
       {section.kind === 'facts' && (
         <>
           <FactList facts={section.facts} />
-          {section.note && <p className="text-xs text-muted-foreground">{section.note}</p>}
+          {!inCard && section.note && <p className="text-xs text-muted-foreground">{section.note}</p>}
         </>
       )}
       {section.kind === 'table' && (
         <Table>
-          <TableCaption className="mt-0 mb-2 caption-top text-left">{section.caption}</TableCaption>
+          <TableCaption className={cn('mt-0 mb-2 caption-top text-left', inCard && 'px-4')}>{section.caption}</TableCaption>
           <TableHeader>
             <TableRow>
               {section.columns.map((column) => (
-                <TableHead key={column} scope="col">
+                <TableHead key={column} scope="col" className={inCard ? 'first:pl-4 last:pr-4' : undefined}>
                   {column}
                 </TableHead>
               ))}
@@ -384,11 +390,13 @@ function Section({ section, onSubmitted }: { section: InfoSection; onSubmitted: 
                 {row.cells.map((cell, index) => {
                   const text = <span className={cn(cell.tone === 'error' && 'text-destructive')}>{cell.text}</span>;
                   return index === 0 ? (
-                    <TableHead key={index} scope="row" className="font-normal">
+                    <TableHead key={index} scope="row" className={cn('font-normal', inCard && 'pl-4')}>
                       {text}
                     </TableHead>
                   ) : (
-                    <TableCell key={index}>{text}</TableCell>
+                    <TableCell key={index} className={inCard && index === row.cells.length - 1 ? 'pr-4' : undefined}>
+                      {text}
+                    </TableCell>
                   );
                 })}
               </TableRow>
@@ -407,7 +415,7 @@ function Section({ section, onSubmitted }: { section: InfoSection; onSubmitted: 
           }}
         >
           <fieldset disabled={section.disabled} className="flex flex-col gap-(--field-gap)">
-            {section.description && <p className="text-sm text-muted-foreground">{section.description}</p>}
+            {!inCard && section.description && <p className="text-sm text-muted-foreground">{section.description}</p>}
             {section.fields.map((field) => (
               <FormField key={field.name} formId={section.id} field={field} />
             ))}
@@ -420,6 +428,39 @@ function Section({ section, onSubmitted }: { section: InfoSection; onSubmitted: 
           </fieldset>
         </form>
       )}
+    </>
+  );
+}
+
+function Section({ section, onSubmitted, theme }: { section: InfoSection; onSubmitted: () => void; theme?: DsTheme }) {
+  const titleId = `${section.id}-title`;
+  if (theme === 'reui') {
+    const description = section.kind === 'facts' ? section.note : section.kind === 'form' ? section.description : undefined;
+    // 表格的左右留白由第一格與最後一格補（SectionBody 的 first:pl-4、last:pr-4），列的分隔線才能撐滿卡片的寬度
+    const bodyClass = section.kind === 'table' ? 'px-0' : undefined;
+    return (
+      <section aria-labelledby={titleId}>
+        <Card>
+          <CardHeader className="border-b">
+            <CardTitle>
+              <h2 id={titleId}>{section.title}</h2>
+            </CardTitle>
+            {description && <CardDescription>{description}</CardDescription>}
+          </CardHeader>
+          <CardContent className={bodyClass}>
+            <SectionBody section={section} onSubmitted={onSubmitted} theme={theme} />
+          </CardContent>
+        </Card>
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3">
+      {/* 區塊標題比內文高一級而且加粗（區段標題 15px／600），區塊的主從一眼看得出來（#1132） */}
+      <h2 id={titleId} className="text-base font-semibold">
+        {section.title}
+      </h2>
+      <SectionBody section={section} onSubmitted={onSubmitted} theme={theme} />
     </section>
   );
 }
@@ -442,7 +483,7 @@ function useFocusFirstError(sections: readonly InfoSection[], submits: number) {
   }, [key, submits]);
 }
 
-export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb, title, owner, status, progress, statusLine, sections, aside, action, confirm, notice }: InfoTemplateProps) {
+export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb, title, owner, status, progress, statusLine, sections, aside, action, confirm, notice, theme }: InfoTemplateProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [submits, setSubmits] = useState(0);
   useFocusFirstError(sections, submits);
@@ -471,7 +512,7 @@ export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb,
               <SheetDescription className="sr-only">{title}的屬性</SheetDescription>
             </SheetHeader>
             <div data-slot="page-aside" data-placement="sheet">
-              <AsideBody aside={aside} />
+              <AsideBody aside={aside} theme={theme} />
             </div>
           </SheetContent>
         </Sheet>
@@ -480,7 +521,7 @@ export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb,
   );
 
   return (
-    <PageFrame template="info" title={title} breadcrumb={{ ...(breadcrumb ?? list), current: crumb }} tools={tools} action={actionNode} aside={hasAside ? <AsideBody aside={aside} /> : undefined}>
+    <PageFrame template="info" title={title} breadcrumb={{ ...(breadcrumb ?? list), current: crumb }} tools={tools} action={actionNode} theme={theme} aside={hasAside ? <AsideBody aside={aside} theme={theme} /> : undefined}>
       {notice ? (
         <Empty>
           <EmptyHeader>
@@ -495,15 +536,23 @@ export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb,
           className={INFO_CONTENT_COLUMN}
         >
           <div className="flex flex-col gap-2">
-            <h1 className="text-xl font-medium">{title}</h1>
+            <h1 className={theme === 'reui' ? 'text-2xl font-semibold tracking-tight' : 'text-xl font-medium'}>{title}</h1>
             {(owner || status || progress) && (
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 {status && <StatusBadge status={status} />}
                 {owner && <span className="min-w-0">{owner}</span>}
-                {progress && (
-                  <span className="tabular-nums" aria-label={`完成 ${progress.done}/${progress.total}`}>
+                {progress && theme === 'reui' ? (
+                  // reui：進度條加數字。條是裝飾，數字給報讀器
+                  <span className="flex items-center gap-2 tabular-nums" aria-label={`完成 ${progress.done}/${progress.total}`}>
+                    <Progress aria-hidden value={(progress.done / progress.total) * 100} className="h-1.5 w-24 rounded-full bg-muted" />
                     {progress.done}/{progress.total}
                   </span>
+                ) : (
+                  progress && (
+                    <span className="tabular-nums" aria-label={`完成 ${progress.done}/${progress.total}`}>
+                      {progress.done}/{progress.total}
+                    </span>
+                  )
                 )}
               </div>
             )}
@@ -517,7 +566,7 @@ export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb,
             )}
           </div>
           {sections.map((section) => (
-            <Section key={section.id} section={section} onSubmitted={() => setSubmits((n) => n + 1)} />
+            <Section key={section.id} section={section} onSubmitted={() => setSubmits((n) => n + 1)} theme={theme} />
           ))}
         </div>
       )}
