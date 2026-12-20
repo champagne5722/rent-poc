@@ -9,6 +9,7 @@
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
@@ -38,7 +39,8 @@ const browser = await chromium.launch();
 const results = [];
 const sessions = {}; // 登入成功的帳號 -> { context, page }
 // signLink：簽署連結只在記憶體，給「讀得到任務編號」那一項解析，不印出
-const state = { caseLinks: [], propertyLinks: [], signLink: null };
+// leaseCase：「簽完到合約生效」那一項剛生效的案件編號，給後面的生命週期項目走入住點交到結案（#1045）
+const state = { caseLinks: [], propertyLinks: [], signLink: null, leaseCase: null };
 
 const newContext = async () => {
   const context = await browser.newContext({
@@ -55,6 +57,7 @@ const newContext = async () => {
 const apiGet = (page, path) => page.request.get(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH) });
 // 送簽要產 PDF 並呼叫點點簽，可能超過 Playwright 預設的 30 秒
 const apiPost = (page, path) => page.request.post(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH), timeout: 120_000 });
+const apiPostJson = (page, path, data) => page.request.post(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH), data, timeout: 30_000 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 回 { status, body }。body 不是 JSON 時是 null。 */
 const asJson = async (response) => ({ status: response.status(), body: await response.json().catch(() => null) });
@@ -246,7 +249,7 @@ await check(LINK_CHECK, async () => {
 await check('點點簽沙盒：簽完到合約生效', async () => {
   await login('acceptance');
   const { page } = sessions.acceptance;
-  return contractToEffectFlow({
+  const outcome = await contractToEffectFlow({
     now: Date.now,
     sleep,
     // 沒有驗收組織的帳號（還沒重建）登入後沒有組織身分，列表回 401 或 403
@@ -270,7 +273,53 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
       return null;
     },
   });
+  state.leaseCase = outcome.caseId ?? null;
+  return outcome;
 }, [LINK_CHECK, FIRST_LAYER]);
+
+// #1045：租期中與結束的每一步經畫面走一遍。案件是上一項剛生效的驗收案件（租賃自管，驗收專用組織），每次驗收用一份新的，所以重跑不衝突，
+// 也不碰示範資料與使用者自己建立的資料。上一項略過（驗收合約用完、驗收帳號還沒建立）時，這四項跟著略過並寫原因。
+const LIFECYCLE_REQUIRES = ['點點簽沙盒：簽完到合約生效'];
+const lifecycle = (name, flow, extra = []) =>
+  check(name, async () => {
+    if (!state.leaseCase) return { skip: ACCEPTANCE_NO_CASE };
+    const { page } = sessions.acceptance;
+    const caseId = state.leaseCase;
+    const get = async (path) => asJson(await apiGet(page, path));
+    return flow({
+      page,
+      caseId,
+      today: taipeiToday(),
+      api: {
+        inspections: (id) => get(`/api/cases/${id}/inspections`),
+        repairs: (id) => get(`/api/cases/${id}/repairs`),
+        ledger: (id) => get(`/api/cases/${id}/ledger`),
+        caseDetail: (id) => get(`/api/cases/${id}`),
+        // 驗收組織沒有可用的收款帳戶時，備一個現金收取的帳戶。有就不再建，所以只建一次
+        ensureAccount: async () => {
+          const list = await get('/api/payment-accounts');
+          if (list.status !== 200) throw new Error(`收款帳戶列表回應 ${list.status}`);
+          if ((list.body?.data ?? []).some((a) => a.active)) return;
+          const created = await asJson(await apiPostJson(page, '/api/payment-accounts', { name: '收款帳戶', holderKind: 'lessor', holderName: '周○生', method: 'cash' }));
+          if (created.status !== 201) throw new Error(`備收款帳戶回應 ${created.status} ${String(created.body?.error ?? '').slice(0, 120)}`.trim());
+        },
+      },
+    });
+  }, [...LIFECYCLE_REQUIRES, ...extra]);
+
+const MOVE_IN_CHECK = '案件生命週期：入住點交';
+await lifecycle(MOVE_IN_CHECK, moveInFlow);
+await lifecycle('案件生命週期：報修處理', repairFlow);
+await lifecycle('案件生命週期：收租登錄', receiptFlow);
+// 退租點交對照入住點交，所以入住點交沒有通過時不走
+await lifecycle('案件生命週期：退租到結案', moveOutFlow, [MOVE_IN_CHECK]);
+
+// 委託終止與「業者不能代為處理修繕時，屋主推進同一筆修繕」（#1083）都需要驗收專用的委託案件：委託管理（或委託租賃）生效中，
+// 而且有一位能登入的屋主。種子目前沒有備這種案件，示範站的委託案件是示範敘事的一部分（終止會讓底下的租賃案件被凍結），不拿來驗收。
+// 兩項先記為略過並寫原因，不判失敗；種子備好驗收專用的委託案件後，在這裡接上畫面步驟。
+const NEEDS_MANDATE_FIXTURE = '種子還沒有驗收專用的委託案件（#1045 回報：缺資料，需要主控決定）';
+await check('案件生命週期：委託終止', async () => ({ skip: NEEDS_MANDATE_FIXTURE }), [FIRST_LAYER]);
+await check('案件生命週期：業者不能代為處理修繕時，屋主推進同一筆修繕', async () => ({ skip: NEEDS_MANDATE_FIXTURE }), [FIRST_LAYER]);
 
 await check('前台租屋頁的地圖載入完成', async () => {
   const context = await newContext();

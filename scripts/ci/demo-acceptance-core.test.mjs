@@ -353,6 +353,8 @@ test('contractToEffectFlow：送簽、每位簽署人以連結簽完、等網站
   assert.deepEqual(state.sent, ['C1']);
   assert.equal(state.quick.length, 2);
   assert.equal(out.contractId, 'C1');
+  // 後面的生命週期驗收（#1045）用這件案件走入住點交到結案
+  assert.equal(out.caseId, 'K1');
   assert.equal(out.skip, undefined);
 });
 
