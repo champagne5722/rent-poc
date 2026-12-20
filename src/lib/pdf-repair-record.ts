@@ -49,7 +49,7 @@ export async function renderRepairRecordPdf(input: RepairRecordPdfInput): Promis
   const w = await createPdfWriter();
   w.center(REPAIR_RECORD_PDF_TITLE, 16, 8);
   w.text(`租賃標的：${input.caseTitle}`, BODY_SIZE, { gapAfter: 2, strict: true });
-  w.text(`出租方：${input.operatorName}`, BODY_SIZE, { gapAfter: 2, strict: true });
+  w.text(`出租人：${input.operatorName}`, BODY_SIZE, { gapAfter: 2, strict: true });
   w.text(`匯出日：${input.exportedOn}　共 ${input.records.length} 筆`, BODY_SIZE, { gapAfter: 8 });
   const table = { columns: REPAIR_RECORD_COLUMNS, widths: REPAIR_RECORD_COLUMN_WIDTHS, size: CELL_SIZE };
   w.tableRow(REPAIR_RECORD_COLUMNS, { head: true, widths: table.widths, size: table.size });
