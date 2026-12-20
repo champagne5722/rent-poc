@@ -14,29 +14,44 @@ import {
   getCertificateSignLink,
   getCertificateSigning,
   listCertificates,
+  loadPractitionerOptions,
   sendCertificate,
   voidCertificate,
   type CertificateSigningInfo,
 } from '@/components/inspection/certificate-api';
-import { certificateViewOf, checkStateOf, currentCertificateOf, type CheckState } from '@/components/inspection/certificate-view';
+import { certificateViewOf, checkStateOf, currentCertificateOf, practitionerChoiceOf, type CheckState } from '@/components/inspection/certificate-view';
+import { getExternalCompletion } from '@/components/inspection/external-completion-api';
+import { externalDone, externalEntryKind, type ExternalLoad } from '@/lib/case-detail/handover-external';
+import { contractTypeForCaseKind } from '@/lib/contract-types/case-kind';
+import type { StatutoryCaseKind } from '@/lib/cases/case-kind';
+import type { ContractType } from '@/lib/labels';
+import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
+import type { CertificateExternalCompletionSummary } from '@/lib/inspection-records/types';
 import { formatTaipei } from '@/lib/case-display';
 import type { InspectionCertificateView } from '@/lib/inspection-certificates/types';
 import { CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
 import type { InspectionKind } from '@/lib/labels/inspection-labels';
 import { statusPresentation } from '@/lib/status-presentation';
 import { copySignLink, SIGN_LINK_TEXT, type SignLinkOutcome } from '@/lib/sign-link/copy-sign-link';
+import { ExternalCompletionEntry, ExternalCompletionRecordView } from './HandoverExternal';
+import { PractitionerPicker, type PractitionerOptionsState } from './HandoverPractitioner';
 
 // 已確認的點交紀錄下面的「點交證明」（#1040，R5、R9、R11）。租賃代管、包租、轉租案件才有（呼叫端判斷）。
 // 產出、送簽、撤回與下載沿用 /api/cases/[id]/inspections/[id]/certificates；簽署順序（代管與轉租承租人先簽）由伺服器決定，畫面只寫「目前輪到誰」。
 // 簽署中時有「取得〈姓名〉的簽署連結」：用共用模組 lib/sign-link/copy-sign-link，按下後複製、不顯示網址。
-// 簽署前檢查（專任管理人員等）不通過時列出全部原因。選專任管理人員、記錄「點交證明在系統外完成」不在這張票。
+// 簽署前檢查（專任管理人員等）不通過時列出全部原因。
+// 送簽前（#1100）：有席位可選時列出專任管理人員的選單，選的人帶進送簽前檢查與送簽；租賃代管案件的合約沒有專任管理人員，必須在這裡選。
+// 退租點交另有「記錄點交證明在系統外完成」（R11 的第二條路徑），記錄後這一區只顯示記錄，不再有產出與送簽。
 
 export interface HandoverCertificateProps {
   caseId: string;
   inspectionId: string;
   kind: InspectionKind;
+  caseKind: string;
   caseState: string;
   canWrite: boolean;
+  /** 點交資料裡的「證明在系統外完成」摘要（承租人與出租人也讀得到）。沒有記錄是 null。 */
+  externalSummary?: CertificateExternalCompletionSummary | null;
   /** 重新讀取頁面（證明完成後案件可能進了結算中）。 */
   onChangedCase: () => void;
 }
@@ -124,13 +139,24 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-export default function HandoverCertificate({ caseId, inspectionId, kind, caseState, canWrite, onChangedCase }: HandoverCertificateProps) {
+const contractTypeOf = (caseKind: string): ContractType => {
+  try {
+    return contractTypeForCaseKind(caseKind as StatutoryCaseKind);
+  } catch {
+    return 'lease';
+  }
+};
+
+export default function HandoverCertificate({ caseId, inspectionId, kind, caseKind, caseState, canWrite, externalSummary = null, onChangedCase }: HandoverCertificateProps) {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [busy, setBusy] = useState<Busy>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'send' | 'void' | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const [check, setCheck] = useState<{ certId: string; value: CheckState } | null>(null);
+  const [check, setCheck] = useState<{ key: string; value: CheckState } | null>(null);
+  const [optionsState, setOptionsState] = useState<{ certId: string; value: PractitionerOptionsState } | null>(null);
+  const [assignments, setAssignments] = useState<{ certId: string; list: PractitionerAssignmentInput[] }>({ certId: '', list: [] });
+  const [external, setExternal] = useState<ExternalLoad>(kind === 'move_out' ? { status: 'loading' } : { status: 'unavailable' });
   const [signing, setSigning] = useState<{ certId: string; info: CertificateSigningInfo | null } | null>(null);
   const [link, setLink] = useState<{ busy: boolean; outcome: SignLinkOutcome | null }>({ busy: false, outcome: null });
 
@@ -147,16 +173,47 @@ export default function HandoverCertificate({ caseId, inspectionId, kind, caseSt
   const generatedId = canWrite && current?.state === 'generated' ? current.id : null;
   const signingId = canWrite && current?.state === 'signing' ? current.id : null;
 
+  // 專任管理人員的候選清單：每一列待送簽的證明讀一次
   useEffect(() => {
     if (!generatedId) return;
     let stale = false;
-    void checkCertificate(caseId, inspectionId, generatedId, null).then((r) => {
-      if (!stale) setCheck({ certId: generatedId, value: checkStateOf(r) });
+    void loadPractitionerOptions(caseId, inspectionId, generatedId).then((r) => {
+      if (!stale) setOptionsState({ certId: generatedId, value: r.ok ? { status: 'ready', options: r.data } : { status: 'unavailable', message: r.message } });
     });
     return () => {
       stale = true;
     };
   }, [caseId, inspectionId, generatedId]);
+
+  const list = generatedId && assignments.certId === generatedId ? assignments.list : [];
+  const choice = practitionerChoiceOf(list);
+  const choiceKey = choice ? JSON.stringify(choice) : '';
+  const checkKey = generatedId ? `${generatedId}|${choiceKey}` : null;
+
+  // 送簽前檢查：證明或人選改變時重跑。結果帶著它對應的 key，key 不符代表還在檢查
+  useEffect(() => {
+    if (!generatedId || !checkKey) return;
+    let stale = false;
+    void checkCertificate(caseId, inspectionId, generatedId, choiceKey ? JSON.parse(choiceKey) : null).then((r) => {
+      if (!stale) setCheck({ key: checkKey, value: checkStateOf(r) });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [caseId, inspectionId, generatedId, choiceKey, checkKey]);
+
+  // 證明在系統外完成：只有退租點交有。證明撤回或失效後能不能記錄會變，所以證明的狀態改變時重讀
+  const currentKey = `${current?.id ?? ''}|${current?.state ?? ''}`;
+  useEffect(() => {
+    if (kind !== 'move_out' || load.status !== 'ready') return;
+    let stale = false;
+    void getExternalCompletion(caseId, inspectionId).then((r) => {
+      if (!stale) setExternal(r.ok ? { status: 'ready', ...r.data } : { status: 'unavailable' });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [caseId, inspectionId, kind, load.status, currentKey]);
 
   useEffect(() => {
     if (!signingId) return;
@@ -172,7 +229,10 @@ export default function HandoverCertificate({ caseId, inspectionId, kind, caseSt
   if (load.status === 'loading') return <Shell><p role="status" className="text-sm text-muted-foreground">{CERTIFICATE_TEXT.loading}</p></Shell>;
   if (load.status === 'unavailable') return <Shell><p className="text-sm text-muted-foreground">{CERTIFICATE_TEXT.unavailable}</p></Shell>;
 
-  const checkNow: CheckState | undefined = generatedId && check?.certId === generatedId ? check.value : undefined;
+  const checkNow: CheckState | undefined = checkKey && check?.key === checkKey ? check.value : undefined;
+  const options: PractitionerOptionsState = generatedId && optionsState?.certId === generatedId ? optionsState.value : { status: 'loading' };
+  const entryKind = canWrite ? externalEntryKind(external, externalSummary) : null;
+  const recordedOutside = externalDone(external, externalSummary);
   const model = certificateViewOf({ certificate: current, kind, canWrite, caseState, check: checkNow });
   const signInfo = signingId && signing?.certId === signingId ? signing.info : null;
   const signerName = signInfo?.currentSigner?.name ?? null;
@@ -214,6 +274,15 @@ export default function HandoverCertificate({ caseId, inspectionId, kind, caseSt
   const reasonText = [send, generate].flatMap((a) => (a && a.disabledReason && a.disabledReason !== CERTIFICATE_TEXT.checkBlocked && a.disabledReason !== CERTIFICATE_TEXT.checkPending ? [`${a.label}：${a.disabledReason}`] : []));
   const voidIsWithdraw = current?.state === 'signing';
 
+  // 已記錄證明在系統外完成：這一區只顯示記錄，不再有產出與送簽
+  if (recordedOutside && current?.state !== 'completed') {
+    return (
+      <Shell>
+        <ExternalCompletionRecordView caseId={caseId} inspectionId={inspectionId} record={external.status === 'ready' ? external.record : null} summary={externalSummary} />
+      </Shell>
+    );
+  }
+
   return (
     <Shell>
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -250,6 +319,7 @@ export default function HandoverCertificate({ caseId, inspectionId, kind, caseSt
           </AlertDescription>
         </Alert>
       )}
+      {generatedId && <PractitionerPicker contractType={contractTypeOf(caseKind)} options={options} assignments={list} onChange={(next) => setAssignments({ certId: generatedId, list: next })} disabled={busy !== null} />}
       {current?.state === 'signing' && signInfo && <SigningProgress info={signInfo} />}
       {failure && (
         <p role="alert" className="break-words text-sm text-destructive">
@@ -302,6 +372,17 @@ export default function HandoverCertificate({ caseId, inspectionId, kind, caseSt
         </p>
       ))}
       {signingId && signerName && <SignLinkRow name={signerName} busy={link.busy} outcome={link.outcome} onGet={onGetLink} />}
+      {entryKind && (
+        <ExternalCompletionEntry
+          kind={entryKind}
+          caseId={caseId}
+          inspectionId={inspectionId}
+          onRecorded={(record) => {
+            setExternal({ status: 'ready', record, canRecord: false, blocker: 'wrong_state' });
+            onChangedCase();
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={dialog === 'send'}
@@ -320,10 +401,10 @@ export default function HandoverCertificate({ caseId, inspectionId, kind, caseSt
             'send',
             async () => {
               if (!current) return { ok: false, message: CERTIFICATE_TEXT.genericError };
-              const r = await sendCertificate(caseId, inspectionId, current.id, null);
+              const r = await sendCertificate(caseId, inspectionId, current.id, choice);
               if (r.ok) return { ok: true };
               // 伺服器的檢查不通過：把全部原因放進上方的清單，視窗只寫一句
-              if (r.reasons.length > 0) setCheck({ certId: current.id, value: { status: 'blocked', reasons: r.reasons } });
+              if (r.reasons.length > 0 && checkKey) setCheck({ key: checkKey, value: { status: 'blocked', reasons: r.reasons } });
               return { ok: false, message: r.reasons.length > 0 ? CERTIFICATE_TEXT.checkBlocked : r.message };
             },
             true,

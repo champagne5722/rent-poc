@@ -11,7 +11,9 @@ import type { CaseDetailMember } from '@/lib/case-detail/view';
 import type { InspectionKind, InspectionView } from '@/lib/inspection-records/types';
 import { createBlockedCode, CREATE_BLOCKED_CODES, INSPECTION_KIND_TEXT, INSPECTION_STATE_LABELS, INSPECTION_TEXT, inspectionErrorText } from '@/lib/labels/inspection-labels';
 import HandoverCertificate from './HandoverCertificate';
+import HandoverComparison from './HandoverComparison';
 import HandoverDraft from './HandoverDraft';
+import HandoverNotes from './HandoverNotes';
 import HandoverRecord from './HandoverRecord';
 
 // 新版案件詳情「點交與修繕」頁籤的點交部分（#1040，規格 #1028 的 R5、R6、R9、R11）。
@@ -19,6 +21,8 @@ import HandoverRecord from './HandoverRecord';
 // 租賃代管、包租與轉租案件的點交紀錄確認後，下面接點交證明（簽署進度與取得簽署連結）。
 // 這個頁籤只在使用者有頁籤內容時才掛載（#1046），所以只有切到它才呼叫 API。權限與狀態的檢查在 API：
 // 控制項需要伺服器回的 meta.canWrite；讀不到時寫「目前無法操作」，不在畫面另外判斷。
+// 送簽選專任管理人員、記錄「點交證明在系統外完成」、退租對照入住（#1100）。
+// 點交照片與補充紀錄（送出後只能新增補充，#1100）。草稿的照片上傳留給後續的票。
 // 發起與取消退租、催告與視為完成歸 #1043；報修歸 #1041；點交通知承租人的狀態歸 #1090（API 還沒有）。
 
 export interface CaseHandoverProps {
@@ -38,6 +42,8 @@ export interface HandoverBodyProps extends CaseHandoverProps {
   onCreate: (kind: InspectionKind) => void;
   onChanged: (view: InspectionView, caseAdvanced: boolean) => void;
   onChangedCase: () => void;
+  /** 補充紀錄成功後重新讀取點交紀錄。 */
+  onReload?: () => Promise<void>;
 }
 
 function SectionHead({ title, state }: { title: string; state?: string }) {
@@ -51,7 +57,7 @@ function SectionHead({ title, state }: { title: string; state?: string }) {
 
 /** 頁籤內容的畫面。不碰網路，讀到什麼就畫什麼，方便測試。 */
 export function HandoverBody(props: HandoverBodyProps) {
-  const { caseId, caseKind, caseState, businessType, members, load, creating, createFailure, onCreate, onChanged, onChangedCase } = props;
+  const { caseId, caseKind, caseState, businessType, members, load, creating, createFailure, onCreate, onChanged, onChangedCase, onReload } = props;
   if (load.status === 'loading') {
     return (
       <p role="status" className="text-sm text-muted-foreground">
@@ -110,12 +116,19 @@ export function HandoverBody(props: HandoverBodyProps) {
             {record.state === 'draft' && load.canWrite ? (
               <div className="border-t pt-4">
                 <HandoverDraft key={record.id} caseId={caseId} kind={kind} view={view} onChanged={(next) => onChanged(next, false)} />
+                {view.comparison && (
+                  <div className="mt-6">
+                    <HandoverComparison data={view.comparison} draft />
+                  </div>
+                )}
               </div>
             ) : (
               <div className="border-t pt-3">
                 {record.state === 'draft' && <p className="mb-3 text-sm text-muted-foreground">{INSPECTION_TEXT.readOnlyDraft}</p>}
                 <HandoverRecord caseId={caseId} kind={kind} view={view} members={members} canWrite={load.canWrite} awaitsCertificate={kind === 'move_out' && awaitsCertificate(caseKind, businessType)} onChanged={onChanged}>
-                  {showCertificate && <HandoverCertificate caseId={caseId} inspectionId={record.id} kind={kind} caseState={caseState} canWrite={load.canWrite} onChangedCase={onChangedCase} />}
+                  {showCertificate && <HandoverCertificate caseId={caseId} inspectionId={record.id} kind={kind} caseKind={caseKind} caseState={caseState} canWrite={load.canWrite} externalSummary={view.certificateExternalCompletion ?? null} onChangedCase={onChangedCase} />}
+                  {view.comparison && <HandoverComparison data={view.comparison} />}
+                  {record.state !== 'draft' && <HandoverNotes caseId={caseId} inspectionId={record.id} recordState={record.state} canWrite={load.canWrite} photos={view.photos} supplements={view.supplements} rows={record.rows} onAdded={onReload ?? (async () => undefined)} />}
                 </HandoverRecord>
               </div>
             )}
@@ -165,5 +178,5 @@ export default function CaseHandover(props: CaseHandoverProps) {
     if (caseAdvanced) refreshCase();
   };
 
-  return <HandoverBody {...props} load={load} creating={creating} createFailure={createFailure} onCreate={(k) => void onCreate(k)} onChanged={onChanged} onChangedCase={refreshCase} />;
+  return <HandoverBody {...props} load={load} creating={creating} createFailure={createFailure} onCreate={(k) => void onCreate(k)} onChanged={onChanged} onChangedCase={refreshCase} onReload={reload} />;
 }
