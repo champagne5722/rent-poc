@@ -73,7 +73,7 @@ export const contractActions = {
     uncased: 'uncased_contract.read',
   },
   // 下載已簽合約 PDF（MIL-121）：與讀合約同一批人，結案後仍可（終態只允許讀取，P0-09 AC6）。
-  // 獨立成一列，是因為 Audit Trail File 這類檔案之後得以不同的關係開放。
+  // 獨立成一列，是因為 簽署紀錄檔 這類檔案之後得以不同的關係開放。
   'contract.download_signed': {
     scope: 'case',
     effect: 'read',

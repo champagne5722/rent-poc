@@ -62,7 +62,7 @@ export async function sendContract(id: string, method: 'online' | 'paper' = 'onl
 
 export type RefetchResult = { ok: true; message: string } | { ok: false; message: string };
 
-const FILE_LABEL = { signed_pdf: '已簽 PDF', audit_trail: 'Audit Trail File' } as const;
+const FILE_LABEL = { signed_pdf: '已簽 PDF', audit_trail: '簽署紀錄檔' } as const;
 
 interface RefetchBody {
   error?: string;
@@ -81,6 +81,19 @@ export async function refetchFiles(id: string, fetcher: typeof fetch = fetch): P
       return { ok: false, message: `還有文件沒取回：${list}。稍後再試一次` };
     }
     return { ok: true, message: '已重新取得簽署服務商保存的文件，可以下載了' };
+  } catch {
+    return { ok: false, message: NETWORK_FAILED };
+  }
+}
+
+export type PreviewResult = { ok: true; blob: Blob } | { ok: false; message: string };
+
+/** 預覽合約 PDF（#1118）。先取檔案：失敗時回畫面提示，不讓瀏覽器開到伺服器的錯誤 JSON。 */
+export async function fetchPreviewPdf(id: string, fetcher: typeof fetch = fetch): Promise<PreviewResult> {
+  try {
+    const response = await fetcher(`/api/contracts/${encodeURIComponent(id)}/pdf`);
+    if (!response.ok) return { ok: false, message: '預覽 PDF 暫時產不出來，請稍後再試一次' };
+    return { ok: true, blob: await response.blob() };
   } catch {
     return { ok: false, message: NETWORK_FAILED };
   }
@@ -109,8 +122,8 @@ export function fileNameOf(disposition: string | null, fallback: string): string
 }
 
 /**
- * 下載已簽 PDF 或 Audit Trail File（#942）。先用 fetch 取檔案：成功才存檔；
- * 被擋下（模擬簽署與紙本簽署沒有 Audit Trail File 的 409、簽署服務商失敗的 502）時回 API 的說明，頁面顯示在按鈕旁，
+ * 下載已簽 PDF 或 簽署紀錄檔（#942）。先用 fetch 取檔案：成功才存檔；
+ * 被擋下（模擬簽署與紙本簽署沒有 簽署紀錄檔 的 409、簽署服務商失敗的 502）時回 API 的說明，頁面顯示在按鈕旁，
  * 不讓瀏覽器直接開到錯誤的 JSON。
  */
 export async function downloadSignedFile(

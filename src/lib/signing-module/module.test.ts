@@ -484,7 +484,7 @@ describe('接收 webhook', () => {
     await signing.ingestWebhook(webhook('mock-task-1', 'completed'), new Headers());
     expect((await statusOf(subject.id))).toBe('completed');
     expect((await eventTypes(subject.id))).toEqual(['signer_signed', 'completed']);
-    // mock 沒有 Audit Trail File，只保存已簽 PDF
+    // mock 沒有 簽署紀錄檔，只保存已簽 PDF
     expect(download.mock.calls).toEqual([['mock-task-1', 'signed_pdf']]);
   });
 
@@ -1253,7 +1253,7 @@ describe('文件保存', () => {
     return { subject, signing, ack };
   }
 
-  it('mock 送簽到全員完成，已簽 PDF 是送簽時的 PDF，沒有 Audit Trail File', async () => {
+  it('mock 送簽到全員完成，已簽 PDF 是送簽時的 PDF，沒有 簽署紀錄檔', async () => {
     const subject = (await seed('draft'));
     const signing = moduleWith();
     await signing.send(subject, document, signers);
@@ -1375,7 +1375,7 @@ describe('文件保存', () => {
       ]);
     });
 
-    it('mock 模式不補抓 Audit Trail File', async () => {
+    it('mock 模式不補抓 簽署紀錄檔', async () => {
       const subject = (await seed('draft'));
       const signing = moduleWith();
       await signing.send(subject, document, signers);
@@ -1406,7 +1406,7 @@ describe('文件保存', () => {
 
   describe('下載', () => {
     it.each(['signed_pdf', 'audit_trail'] as const)('未完成的合約下載 %s 回 409，訊息不變', async (kind) => {
-      const label = kind === 'signed_pdf' ? '已簽 PDF' : 'Audit Trail File';
+      const label = kind === 'signed_pdf' ? '已簽 PDF' : '簽署紀錄檔';
       for (const status of ['draft', 'awaiting_tenant', 'awaiting_landlord', 'declined', 'voided'] as const) {
         const subject = (await seed(status, status === 'draft' ? null : `t-${status}`));
         await expect(moduleWith(liveProvider()).downloadFile(subject, kind)).rejects.toEqual(
@@ -1415,10 +1415,10 @@ describe('文件保存', () => {
       }
     });
 
-    it('mock 模式下載 Audit Trail File 回 409，訊息不變', async () => {
+    it('mock 模式下載 簽署紀錄檔 回 409，訊息不變', async () => {
       const subject = (await seed('completed', 'mock-1-abc'));
       await expect(moduleWith().downloadFile(subject, 'audit_trail')).rejects.toEqual(
-        refusal(409, '這份文件目前沒有Audit Trail File可提供')
+        refusal(409, '這份文件目前沒有簽署紀錄檔可提供')
       );
     });
 
