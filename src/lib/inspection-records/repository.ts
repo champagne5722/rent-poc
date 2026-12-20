@@ -762,7 +762,7 @@ export async function recordOnSiteConfirmation(
     // 沒有承租人時，後面的判定回 not_a_lessee
     lesseePartyId = required[0]?.partyId ?? '';
   }
-  const result = await applyConfirmation(tx, {
+  return applyConfirmation(tx, {
     caseId: input.caseId,
     recordId: input.recordId,
     lesseePartyId,
@@ -770,7 +770,6 @@ export async function recordOnSiteConfirmation(
     audience: 'lessor',
     now: input.now,
   });
-  return result;
 }
 
 /** 承租人自己確認與現場確認共用：判定、寫確認列與稽核、全部確認時標為已確認，退租點交再推進案件。 */
