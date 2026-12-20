@@ -1,5 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/reui/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/ui/table';
 import { Checkbox } from '@/components/reui/ui/checkbox';
 import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
@@ -17,6 +20,8 @@ import {
   type StatusAnnexStatus,
 } from '@/lib/status-annex';
 import type { ContractType } from '@/lib/labels';
+import { ANNEX_QUANTITY_MAX, annexRowOf, type AnnexMovable } from '@/lib/equipment';
+import { EQUIPMENT_PROVIDER_LABELS, EQUIPMENT_PROVIDERS, REPAIR_RESPONSIBILITIES, REPAIR_RESPONSIBILITY_LABELS, type EquipmentAnnexRow, type RepairResponsibility } from '@/lib/types';
 
 // 草稿續編的欄位畫面（#949）。只排版，不打 API，所以能在伺服端渲染測試。
 // 標籤一直看得到（不用 placeholder 當標籤）；選填的欄位寫「選填」；缺的欄位在欄位旁寫「還沒填」，不只靠顏色；
@@ -133,6 +138,162 @@ function StatusAnnexEditor({
     </ul>
   );
 }
+
+/** 設備附件（#1122）：列由建約時的動產帶入。能改數量、修繕責任與備註，能移除，也能從租賃單位的動產加列。 */
+export const EMPTY_ANNEX_TEXT = '合約會寫「無附屬設備」。房子裡有設備時，請先登記動產，再加進這張清單。';
+
+function EquipmentAnnexEditor({ spec, rows, disabled, onChange, onTouch }: { spec: FieldSpec; rows: EquipmentAnnexRow[]; disabled: boolean; onChange: (rows: EquipmentAnnexRow[]) => void; onTouch: () => void }) {
+  const [movables, setMovables] = useState<AnnexMovable[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (disabled || !spec.contractId) return;
+    let cancelled = false;
+    fetch(`/api/contracts/${encodeURIComponent(spec.contractId)}/equipment`)
+      .then(async (r) => {
+        if (!r.ok) throw new Error();
+        const json = (await r.json()) as { data: { movables: AnnexMovable[] } };
+        if (!cancelled) setMovables(json.data.movables);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [disabled, spec.contractId]);
+  const patch = (index: number, values: Partial<EquipmentAnnexRow>) => onChange(rows.map((row, i) => (i === index ? { ...row, ...values } : row)));
+  const taken = new Set(rows.map((r) => r.movableId));
+  const groups = EQUIPMENT_PROVIDERS.map((provider) => ({ provider, list: (movables ?? []).filter((m) => m.provider === provider && !taken.has(m.movableId)) })).filter((g) => g.list.length > 0);
+  return (
+    <div id={spec.id} tabIndex={-1} className="grid gap-2 outline-none">
+      {rows.length === 0 ? (
+        <p className={HINT}>{EMPTY_ANNEX_TEXT}</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>項目</TableHead>
+              <TableHead>提供者</TableHead>
+              <TableHead>數量</TableHead>
+              <TableHead>修繕責任</TableHead>
+              <TableHead>備註</TableHead>
+              <TableHead>操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row, index) => (
+              <TableRow key={row.movableId}>
+                <TableCell>{row.name}</TableCell>
+                <TableCell>{EQUIPMENT_PROVIDER_LABELS[row.provider]}</TableCell>
+                <TableCell>
+                  <Input
+                    aria-label={`${row.name}的數量`}
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={ANNEX_QUANTITY_MAX}
+                    className="w-24"
+                    disabled={disabled}
+                    value={row.quantity}
+                    onBlur={onTouch}
+                    onChange={(e) => patch(index, { quantity: Math.min(ANNEX_QUANTITY_MAX, Math.max(1, Math.floor(Number(e.target.value)) || 1)) })}
+                  />
+                </TableCell>
+                <TableCell>
+                  <NativeSelect aria-label={`${row.name}的修繕責任`} disabled={disabled} value={row.repair} onChange={(e) => patch(index, { repair: e.target.value as RepairResponsibility })}>
+                    {REPAIR_RESPONSIBILITIES.map((r) => (
+                      <option key={r} value={r}>
+                        {REPAIR_RESPONSIBILITY_LABELS[r]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </TableCell>
+                <TableCell>
+                  <Input aria-label={`${row.name}的備註`} disabled={disabled} value={row.note} onBlur={onTouch} onChange={(e) => patch(index, { note: e.target.value })} />
+                </TableCell>
+                <TableCell>
+                  <Button type="button" variant="ghost" size="sm" disabled={disabled} aria-label={`從附件移除${row.name}`} onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+                    移除
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {!disabled && (
+        <NativeSelect
+          aria-label="挑一件動產加列"
+          className="w-full max-w-72"
+          disabled={!movables}
+          value=""
+          onChange={(e) => {
+            const movable = movables?.find((m) => m.movableId === e.target.value);
+            if (movable) onChange([...rows, annexRowOf(movable)]);
+          }}
+        >
+          <option value="">{movables && groups.length === 0 ? '沒有其他動產可加' : '挑一件動產加列'}</option>
+          {groups.map((g) => (
+            <optgroup key={g.provider} label={EQUIPMENT_PROVIDER_LABELS[g.provider]}>
+              {g.list.map((m) => (
+                <option key={m.movableId} value={m.movableId}>
+                  {`${m.kindName}${m.model ? `（${m.model}）` : ''}${m.quantity > 1 ? ` ×${m.quantity}` : ''}`}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </NativeSelect>
+      )}
+      {failed && (
+        <p role="alert" className="text-xs text-destructive">
+          動產載入失敗，暫時不能加列。重新整理頁面後再試。
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface ItemRow {
+  name: string;
+  quantity: number;
+}
+
+/** 委託租賃的附屬設備：名稱加數量，可增減列。名稱留空的列不會存進合約。 */
+function ItemsEditor({ spec, rows, disabled, onChange, onTouch }: { spec: FieldSpec; rows: ItemRow[]; disabled: boolean; onChange: (rows: ItemRow[]) => void; onTouch: () => void }) {
+  const patch = (index: number, values: Partial<ItemRow>) => onChange(rows.map((row, i) => (i === index ? { ...row, ...values } : row)));
+  return (
+    <div id={spec.id} tabIndex={-1} className="grid gap-2 outline-none">
+      {rows.map((row, index) => (
+        <div key={index} className="flex flex-wrap items-center gap-2">
+          <Input aria-label={`第 ${index + 1} 項設備的名稱`} className="min-w-40 flex-1" disabled={disabled} value={row.name} onBlur={onTouch} onChange={(e) => patch(index, { name: e.target.value })} />
+          <Input
+            aria-label={`第 ${index + 1} 項設備的數量`}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            className="w-24"
+            disabled={disabled}
+            value={row.quantity}
+            onBlur={onTouch}
+            onChange={(e) => patch(index, { quantity: Math.max(1, Math.floor(Number(e.target.value)) || 1) })}
+          />
+          <Button type="button" variant="ghost" size="sm" disabled={disabled} aria-label={`移除第 ${index + 1} 項設備`} onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+            移除
+          </Button>
+        </div>
+      ))}
+      {!disabled && (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { name: '', quantity: 1 }])}>
+            新增設備
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const BLANK_PARKING = { position: null, access: null, accessLevel: '', kind: null, level: '', number: '' };
 
 function Control({
   f,
@@ -264,6 +425,17 @@ function Control({
         </div>
       );
     }
+    case 'presence':
+      return (
+        <label className="inline-flex min-h-6 items-center gap-2 text-sm">
+          <Checkbox id={f.id} disabled={disabled} checked={value !== null && value !== undefined} onCheckedChange={(c) => onChange(c === true ? { ...BLANK_PARKING } : null)} onBlur={onTouch} aria-describedby={describedBy} />
+          {f.label}
+        </label>
+      );
+    case 'items':
+      return <ItemsEditor spec={f} rows={Array.isArray(value) ? (value as ItemRow[]) : []} disabled={disabled} onChange={onChange} onTouch={onTouch} />;
+    case 'equipment-annex':
+      return <EquipmentAnnexEditor spec={f} rows={Array.isArray(value) ? (value as EquipmentAnnexRow[]) : []} disabled={disabled} onChange={onChange} onTouch={onTouch} />;
     case 'status-annex':
       return (
         <div id={f.id} tabIndex={-1} className="outline-none">
@@ -320,8 +492,8 @@ export default function DraftFormView({ spec, fields, contractType, missingIds, 
               const describedBy = [f.hint ? `${f.id}-hint` : null, missing ? `${f.id}-msg` : null].filter(Boolean).join(' ') || undefined;
               return (
                 <div key={f.id} className={GRID}>
-                  {f.kind !== 'check' && (
-                    <Label htmlFor={f.kind === 'checks' || f.kind === 'status-annex' || f.kind === 'period' ? undefined : f.id}>
+                  {f.kind !== 'check' && f.kind !== 'presence' && (
+                    <Label htmlFor={f.kind === 'checks' || f.kind === 'status-annex' || f.kind === 'period' || f.kind === 'items' || f.kind === 'equipment-annex' ? undefined : f.id}>
                       {f.label}
                       {f.optional && <span className="ml-1 font-normal text-muted-foreground">（選填）</span>}
                     </Label>

@@ -2,7 +2,9 @@ import { contractTypeDefinition, partyOf, partyFieldLabels } from '../contract-t
 import type { LettingMandateFields } from '../letting-mandate/types';
 import { LETTING_FEE_CAP_HINT, LETTING_MANDATE_FIELDS, lettingMandateIssues } from '../letting-mandate/fields';
 import { FEE_PAY_METHOD_LABELS, FEE_PERIOD_HINT, ITEMS_HINT, MANDATOR_CONTACT_STATUS, UNIT_RANGE_LABELS, UNIT_RANGE_NOTE_HINT } from '../labels/management-wizard-labels';
-import { SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
+import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
+import { TERMS } from '../labels';
+import { usesEquipmentAnnex } from '../contract-clauses';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { MANAGEMENT_OPTIONAL_ITEMS, usesManagementNotice } from '../management-notice';
 import { MAX_DELIVERY_DAYS } from '../management-notice-clauses';
@@ -15,7 +17,13 @@ import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contra
 // 這裡只回答「缺的那一項，使用者去哪一格填」：欄位的 match 列出送簽前檢核用的標籤。
 // 當事人與標的由建立時帶入（#948），草稿不能改，所以只放在唯讀區。平台帶入的與委託人自己填的欄位也是唯讀。
 
-export type FieldKind = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'bool' | 'check' | 'checks' | 'period' | 'status-annex';
+export type FieldKind = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'bool' | 'check' | 'checks' | 'period' | 'status-annex'
+  // 有或沒有一組子欄位（委託租賃的車位）：勾選時值是物件，取消是 null
+  | 'presence'
+  // 名稱加數量的清單（委託租賃的附屬設備）
+  | 'items'
+  // 租賃類合約的設備附件：數量、修繕責任、備註與從動產加列（#1122）
+  | 'equipment-annex';
 
 export interface FieldOption {
   value: string;
@@ -42,6 +50,8 @@ export interface FieldSpec {
   visible?: (fields: Record<string, unknown>) => boolean;
   /** 這是選填的欄位。 */
   optional?: boolean;
+  /** 要向伺服器載入候選資料的欄位帶合約編號（設備附件載入可挑的動產）。 */
+  contractId?: string;
 }
 
 export interface SectionSpec {
@@ -107,6 +117,29 @@ function leaseFamilySections(contract: Contract): SectionSpec[] {
   }
   if (statusAnnexRequired((fields as { routing?: unknown }).routing, type, contract.fields as never)) {
     sections.push({ id: 'status-annex', title: '現況確認附件', fields: [field(['statusAnnex'], '現況確認附件', 'status-annex', { matchPrefix: ['現況確認附件'] })] });
+  }
+  // 選填：包租與轉租的租賃範圍（#1122）。沒選時條文印「全部」
+  if (type === 'master_lease' || type === 'sublease') {
+    const part = () => getAt(fields, ['terms', 'scope']) === 'part';
+    sections.push({
+      id: 'scope',
+      title: LEASE_SCOPE_TEXT.card,
+      fields: [
+        field(['terms', 'scope'], LEASE_SCOPE_TEXT.scopeLabel, 'select', {
+          optional: true,
+          hint: '沒選時視為租賃住宅全部。',
+          options: [
+            { value: 'whole', label: LEASE_SCOPE_TEXT.whole },
+            { value: 'part', label: LEASE_SCOPE_TEXT.part },
+          ],
+        }),
+        field(['terms', 'scopeNote'], LEASE_SCOPE_TEXT.noteLabel, 'text', { optional: true, hint: LEASE_SCOPE_TEXT.noteHint, visible: part }),
+      ],
+    });
+  }
+  // 選填：設備附件。租賃範本 v1 的設備寫在本文，不給編輯；包租與轉租列在租賃標的條
+  if (type !== 'lease' || usesEquipmentAnnex(contract.fields as never)) {
+    sections.push({ id: 'equipment', title: '設備附件（附屬設備清單）', fields: [field(['equipmentAnnex'], '附屬設備清單', 'equipment-annex', { optional: true, contractId: contract.id })] });
   }
   sections.push({ id: 'extra', title: '其他約定', fields: [field(['extra'], '其他約定事項', 'textarea', { optional: true, hint: '沒有請留空。' })] });
   return sections;
@@ -217,7 +250,20 @@ function managementSections(contract: Contract, items: readonly MandateItem[]): 
       ],
     });
   }
+  const consent = (who: 'mandator' | 'mandatary', way: 'email' | 'platform') =>
+    field(['managementTerms', 'electronicNotice', who, way], `${TERMS[who]}同意以${way === 'email' ? '契約記載的電子郵件信箱' : '平台站內通知'}作為書面通知`, 'check', { optional: true });
   sections.push(
+    {
+      id: 'notice',
+      title: '電子通知與審閱日數',
+      fields: [
+        consent('mandator', 'email'),
+        consent('mandator', 'platform'),
+        consent('mandatary', 'email'),
+        consent('mandatary', 'platform'),
+        field(['managementTerms', 'reviewDays'], '審閱日數', 'number', { unit: '日', min: 3, optional: true, hint: '至少 3 日。沒填時條文印 3 日。沒有勾選的電子通知，條文印「不同意」。', match: ['審閱日數'] }),
+      ],
+    },
     { id: 'status-annex', title: '委託管理標的現況確認書', fields: [field(['statusAnnex'], '現況確認書', 'status-annex', { matchPrefix: ['現況確認書'] })] },
     { id: 'extra', title: '其他約定', fields: [field(['extra'], '其他約定事項', 'textarea', { optional: true, hint: '沒有請留空。內容不得記載公告的不得記載事項。' })] },
   );
@@ -274,6 +320,9 @@ function lettingSections(contract: Contract): SectionSpec[] {
     });
   };
   const tenanted = () => f.condition.kind === 'tenanted';
+  const parked = () => !!f.parking;
+  const parkingField = (key: keyof NonNullable<LettingMandateFields['parking']>, label: string, kind: FieldKind, options?: FieldOption[]) =>
+    field(['parking', key], label, kind, { optional: true, visible: parked, ...(options ? { options } : {}) });
   return [
     { id: 'mandator', title: '委託人聯絡資料', fields: [make('mandatorContact.phone', 'text'), make('mandatorContact.mailingAddress', 'text'), make('mandatorContact.registeredAddress', 'text')] },
     {
@@ -316,12 +365,41 @@ function lettingSections(contract: Contract): SectionSpec[] {
         field(['use', 'floor'], '使用樓層', 'text', { optional: true, visible: () => !f.use.wholeHouse }),
         field(['use', 'rooms'], '使用房間數', 'text', { optional: true, visible: () => !f.use.wholeHouse }),
         field(['use', 'roomNo'], '房間編號', 'text', { optional: true, visible: () => !f.use.wholeHouse }),
+        field(['use', 'other'], '其他使用範圍', 'text', { optional: true }),
+        field(['parking'], '有車位', 'presence', { optional: true }),
+        parkingField('position', '車位位置', 'select', [
+          { value: 'above', label: '地上' },
+          { value: 'surface', label: '地面' },
+          { value: 'under', label: '地下' },
+        ]),
+        parkingField('level', '車位樓層', 'text'),
+        parkingField('number', '車位編號', 'text'),
+        parkingField('access', '進出方式', 'select', [
+          { value: 'ramp', label: '坡道式' },
+          { value: 'lift', label: '升降式' },
+        ]),
+        parkingField('accessLevel', '進出的樓層', 'text'),
+        parkingField('kind', '車位型式', 'select', [
+          { value: 'flat', label: '平面式' },
+          { value: 'mechanical', label: '機械式' },
+        ]),
+        field(['use', 'parking'], '車位的使用範圍', 'select', {
+          optional: true,
+          visible: parked,
+          match: ['請選車位的使用範圍'],
+          options: [
+            { value: 'whole', label: '全部' },
+            { value: 'part_time', label: '只在日間或夜間' },
+          ],
+        }),
+        field(['use', 'parkingTime'], '車位的使用時間', 'text', { optional: true, visible: () => parked() && f.use.parking === 'part_time', match: ['請填車位的使用時間'] }),
         make('condition.kind', 'select'),
         make('condition.tenantName', 'text', { visible: tenanted }),
         make('condition.tenancyEnd', 'date', { visible: tenanted }),
         make('condition.note', 'text', { visible: () => f.condition.kind === 'other' }),
       ],
     },
+    { id: 'equipment', title: '附屬設備', fields: [field(['equipment'], '附屬設備', 'items', { optional: true })] },
     {
       id: 'term',
       title: '委託期間與租金條件',
