@@ -1,6 +1,6 @@
 import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, loadCaseSnapshot, type CaseRecord } from '../case-store';
 import { abandonPanelView } from '../case-abandon-view';
-import { abandonBlocker } from '../cases';
+import { abandonBlocker, isTenantRelation } from '../cases';
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
@@ -357,6 +357,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     relationLabel: CASE_MEMBER_RELATION_LABELS[m.relation],
     name: m.displayName,
     email: isHost ? m.email : null,
+    partyId: isHost ? m.partyId : null,
+    tenant: isTenantRelation(m.relation),
     joinedOn: taipeiDateOf(new Date(m.validFrom)),
     active: m.validUntil === null,
   }));
@@ -468,6 +470,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     ],
     scope: 'host',
     members: memberRows,
+    businessType: record.businessType ?? null,
     canAddCoLessee,
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),

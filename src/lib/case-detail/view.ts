@@ -48,6 +48,10 @@ export interface CaseDetailMember {
   name: string;
   /** 只給主辦組織；別的組織的成員只看到關係與姓名。 */
   email: string | null;
+  /** 這位成員的 party 編號，現場確認指定承租人用（#1040）。只給主辦組織；別的組織的成員是 null。 */
+  partyId?: string | null;
+  /** 是承租人或共同承租人（點交要他確認的人）。 */
+  tenant?: boolean;
   /** 加入的日期（台北日期）。 */
   joinedOn: string;
   /** 關係還有效。已結束的成員仍列出，標已結束。 */
@@ -153,6 +157,8 @@ export interface CaseDetailView {
    * 示範資料沒有這個欄位，視為 host。
    */
   scope?: 'host' | 'member';
+  /** 租賃案件的業務類型（自管或代管）。點交用它判斷有沒有點交證明（#1040）。其他案件是 null，示範資料不帶。 */
+  businessType?: string | null;
   /** 案件成員（#966）。示範資料沒有這一段。 */
   members?: CaseDetailMember[];
   /** 案件成員（屋主、委託人）的文件區（#952）。只有 scope 是 member 而且得讀縮減檢視的身分有值，其餘是空陣列或不帶。 */
