@@ -7,7 +7,7 @@ const URL_TEXT = 'https://example.test/owner-request/SECRETCODE';
 
 describe('REQUEST_LINK_TEXT', () => {
   it('按鈕與回饋都寫明是哪一位屋主的哪種連結', () => {
-    expect(REQUEST_LINK_TEXT.button('王小明', '確認連結')).toBe('複製給王小明的確認連結');
+    expect(REQUEST_LINK_TEXT.button('王小明', '確認連結')).toBe('取得王小明的確認連結');
     expect(REQUEST_LINK_TEXT.copied('王小明', '確認連結')).toBe('已複製王小明的確認連結');
     expect(REQUEST_LINK_TEXT.copyFailed('王小明', '確認連結')).toContain('王小明的確認連結');
   });

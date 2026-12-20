@@ -112,11 +112,13 @@ describe('待對方確認', () => {
 describe('確認連結與警示', () => {
   const link: IssuedLinkView = { signerId: 'S1', confirmationId: 'K1', roleTitle: '承租人', name: '王承租', url: 'https://x.test/paper-confirm/ABC', expiresAt: '2026-12-27T04:00:00.000Z' };
   const warning: PaperWarningData = { code: 'signed_before_signable_date', message: '簽署日早於可簽日。', signable_on: '2026-12-20' };
-  it('新連結只顯示這一次，附複製鈕與只顯示一次的說明', () => {
+  it('新連結不顯示網址，只給「取得〈某某〉的確認連結」按鈕與只保留一次的說明', () => {
     const html = render(status('awaiting_confirmation', [seat()], { signing: SIGNING }), { issued: [link], warnings: [warning] });
-    expect(text(html)).toContain('https://x.test/paper-confirm/ABC');
+    expect(html).not.toContain('https://x.test/paper-confirm/ABC');
+    expect(html).not.toContain('paper-confirm/ABC');
+    expect(html).not.toContain('<code');
     expect(text(html)).toContain(PAPER_SIGNING_TEXT.linksOnce);
-    expect(html).toContain('aria-label="複製連結（承租人 王承租）"');
+    expect(text(html)).toContain('取得王承租的確認連結');
     expect(text(html)).toContain('簽署日早於可簽日。');
   });
   it('沒有新連結時不畫連結區', () => {

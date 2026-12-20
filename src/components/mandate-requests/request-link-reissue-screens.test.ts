@@ -118,7 +118,7 @@ describe('RequestLinkPanel', () => {
   it('不顯示網址文字；複製按鈕寫明給哪一位屋主的申請連結；QR code、失效時間與代填資料的說明還在，沒有寄信按鈕', () => {
     expect(html).not.toContain('https://example.test/request/ABC');
     expect(html).not.toContain('<input');
-    expect(html).toContain('複製給屋主的申請連結');
+    expect(html).toContain('取得屋主的申請連結');
     expect(html).toContain('<svg');
     expect(html).toContain('QR code');
     expect(html).toContain('連結有效到');
@@ -130,7 +130,7 @@ describe('RequestLinkPanel', () => {
     const named = renderToStaticMarkup(
       createElement(AntApp, null, createElement(RequestLinkPanel, { url: 'https://example.test/request/ABC', kindLabel: '委託管理申請', deadline: null, ownerName: '王小明' })),
     );
-    expect(named).toContain('複製給王小明的申請連結');
+    expect(named).toContain('取得王小明的申請連結');
     expect(named).not.toContain('https://example.test/request/ABC');
   });
 });

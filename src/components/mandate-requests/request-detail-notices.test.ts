@@ -116,9 +116,9 @@ describe('申請詳情（業者版）：剛重新產生連結', () => {
     expect(html).toContain('離開這一頁後不能再顯示連結。平台不寄信，請自己把連結或 QR code 交給屋主。');
   });
 
-  it('唯一的主要按鈕是「複製給屋主的申請連結」，「重新產生連結」是 default', () => {
+  it('唯一的主要按鈕是「取得屋主的申請連結」，「重新產生連結」是 default', () => {
     expect(primaryCount(html)).toBe(1);
-    expect(isPrimary(html, '複製給屋主的申請連結')).toBe(true);
+    expect(isPrimary(html, '取得屋主的申請連結')).toBe(true);
     expect(buttonOf(html, '重新產生連結')).not.toBeNull();
     expect(isPrimary(html, '重新產生連結')).toBe(false);
   });
