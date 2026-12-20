@@ -4,6 +4,7 @@ import type { StatusTone } from '../status-presentation';
 import type { HostedListing } from '../listings/hosted-read';
 import type { AssetListingView } from './listing';
 import type { TimelineGroup } from './timeline';
+import type { PropertyOwnershipRoster } from '../types';
 
 // 新版資產詳情的資料形狀（#888，規格 docs/ui/daily-tasks.md 的 T8、docs/ui/linear-patterns.md 的 L9，ADR-0113 決議 5）。
 // 畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。出租方式與流動狀況由 case-model 推導，頁面不自己判斷。
@@ -66,4 +67,16 @@ export interface AssetDetailView {
   listing?: AssetListingView;
   /** 業者憑包租或委託租賃案件刊登在這個租賃單位上的刊登，唯讀（#1024）。資料來自資料庫，示範資料沒有這一段。 */
   hostedListings?: HostedListing[];
+  /**
+   * 資料庫才有的物件管理資料（#1123）：封存與新增分租單位的入口、所有權部。示範資料沒有這一段，畫面不放這些入口。
+   * canManage 是 property.manage 的檢查結果（新增分租單位）；canArchive 再加上物件是自己登錄的（受託物件是唯讀的，不能封存）；ownershipRoster 只有自己有已核對節點的組織讀得到，受託的業者是 null。
+   */
+  management?: AssetManagement;
+}
+
+export interface AssetManagement {
+  archived: boolean;
+  canManage: boolean;
+  canArchive: boolean;
+  ownershipRoster: PropertyOwnershipRoster | null;
 }

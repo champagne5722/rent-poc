@@ -162,7 +162,10 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
     };
     const listing = await readListing(tx, property);
     const hostedListings = await listHostedListings(tx, property.rental_unit_id);
-    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing, hostedListings } };
+    const canManage = (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed;
+    // 業者因為申請而看得到的物件是唯讀的，不能封存（SourcePropertyReadOnlyError），所以封存的入口只給自己登錄的物件
+    const management = { archived: property.archived_at !== null, canManage, canArchive: canManage && property.source === null, ownershipRoster: roster };
+    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing, hostedListings, management } };
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'not_found' };
     throw error;
