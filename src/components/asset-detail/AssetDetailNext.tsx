@@ -104,7 +104,7 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
               </Button>
             ))}
             {manage?.canManage && !manage.archived && <AddSubletUnitDialog propertyId={detail.id} title={detail.title} />}
-            {manage?.canArchive && !manage.archived && <ArchiveAssetButton id={detail.id} title={detail.title} />}
+            {manage?.canArchive && <ArchiveAssetButton id={detail.id} title={detail.title} archived={manage.archived} />}
           </>
         }
       >

@@ -10,10 +10,10 @@ import type { PropertyOwnershipRoster } from '@/lib/types';
 // 專案沒有 DOM 測試環境，Radix 的對話框在伺服端渲染不出內容，所以封存的確認視窗換成直接展開的替身，記下按鈕的點擊處理。
 
 const archiveSpy = vi.hoisted(() => vi.fn());
-const pushSpy = vi.hoisted(() => vi.fn());
+const refreshSpy = vi.hoisted(() => vi.fn());
 const handlers = vi.hoisted(() => ({ action: [] as (() => void)[] }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushSpy, refresh: () => undefined }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: refreshSpy }) }));
 vi.mock('@/lib/properties/archive-display', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/properties/archive-display')>()), requestArchive: archiveSpy }));
 vi.mock('@/components/reui/ui/alert-dialog', () => {
   const box = (name: string) => {
@@ -60,7 +60,7 @@ const render = (management?: AssetManagement) => {
 
 beforeEach(() => {
   archiveSpy.mockReset();
-  pushSpy.mockReset();
+  refreshSpy.mockReset();
   handlers.action.length = 0;
 });
 
@@ -104,6 +104,7 @@ describe('資產詳情的物件管理入口', () => {
     const html = render({ ...MANAGE, archived: true });
     expect(html).toContain('已封存');
     expect(html).not.toContain('>封存</button>');
+    expect(html).not.toContain('確定封存此物件？');
     expect(html).not.toContain('新增分租單位');
   });
 
@@ -111,12 +112,12 @@ describe('資產詳情的物件管理入口', () => {
     expect(render({ ...MANAGE, ownershipRoster: null })).not.toContain('aria-label="所有權部"');
   });
 
-  it('確認封存後送出請求，成功回到資產列表', async () => {
+  it('確認封存後送出請求，成功重新載入頁面（頁首出現「已封存」）', async () => {
     archiveSpy.mockResolvedValue({ kind: 'archived' });
     render(MANAGE);
     expect(handlers.action).toHaveLength(1);
     handlers.action[0]!();
-    await vi.waitFor(() => expect(pushSpy).toHaveBeenCalledWith('/properties'));
+    await vi.waitFor(() => expect(refreshSpy).toHaveBeenCalled());
     expect(archiveSpy).toHaveBeenCalledWith(expect.any(String));
   });
 });

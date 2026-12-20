@@ -108,11 +108,11 @@ export default function AddSubletUnitDialog({ propertyId, title }: { propertyId:
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="sublet-floor">樓層（選填）</Label>
-                <Input id="sublet-floor" value={values.floor} maxLength={MAX_SUBLET_FLOOR + 10} placeholder="例：3F" onChange={(e) => set('floor', e.target.value)} />
+                <Input id="sublet-floor" value={values.floor} maxLength={MAX_SUBLET_FLOOR + 10} placeholder="例：3F" aria-invalid={error ? true : undefined} aria-describedby={error ? 'sublet-error' : undefined} onChange={(e) => set('floor', e.target.value)} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="sublet-name">物件名稱（選填）</Label>
-                <Input id="sublet-name" value={values.name} maxLength={MAX_SUBLET_NAME + 10} placeholder={`${title} 房號`} aria-describedby="sublet-name-hint" onChange={(e) => set('name', e.target.value)} />
+                <Input id="sublet-name" value={values.name} maxLength={MAX_SUBLET_NAME + 10} placeholder={`${title} 房號`} aria-invalid={error ? true : undefined} aria-describedby={error ? 'sublet-error sublet-name-hint' : 'sublet-name-hint'} onChange={(e) => set('name', e.target.value)} />
                 <p id="sublet-name-hint" className="text-xs text-muted-foreground">
                   沒填時用「物件名稱 加 房號」。
                 </p>

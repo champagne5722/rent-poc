@@ -4,7 +4,7 @@ import type { PropertyType } from '@/lib/types';
 // 從資產詳情新增分租單位的請求（#1123 第 4 項，舊畫面的 SubletModal 在 #903 移除）。純函式加一個 fetch，前端可直接匯入。
 // 房號只存標籤，單位後綴由平台發號（ADR-0025 決議 13）。
 
-export const SUBLET_FAILED_MESSAGE = '新增分租單位失敗';
+export const SUBLET_FAILED_MESSAGE = '新增分租單位失敗，請再試一次';
 
 export interface SubletFormValues {
   label: string;

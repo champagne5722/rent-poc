@@ -12,17 +12,15 @@ export const ARCHIVE_CONFIRM = {
 
 export const ARCHIVE_BUTTON_TEXT = '封存';
 export const PROPERTY_ARCHIVED_MESSAGE = '物件已封存';
-export const ARCHIVE_FAILED_MESSAGE = '封存失敗';
+export const ARCHIVE_FAILED_MESSAGE = '封存失敗，請再試一次';
 
-/** 詳情頁封存後回到的頁面。已封存的物件不再列在這裡（rentableUnitsOf 濾掉已封存的單位）。 */
-export const PROPERTIES_LIST_HREF = '/properties';
 
 export type ArchiveOutcome = { kind: 'archived' } | { kind: 'failed'; message: string };
 
 /** 送出封存請求。網路錯誤與伺服端錯誤都回 failed，由呼叫端顯示訊息。 */
 export async function requestArchive(id: string, fetcher: typeof fetch = fetch): Promise<ArchiveOutcome> {
   try {
-    const res = await fetcher(`/api/properties/${id}`, { method: 'DELETE' });
+    const res = await fetcher(`/api/properties/${encodeURIComponent(id)}`, { method: 'DELETE' });
     const json: { error?: string } = await res.json().catch(() => ({}));
     if (!res.ok) return { kind: 'failed', message: json.error ?? ARCHIVE_FAILED_MESSAGE };
     return { kind: 'archived' };
