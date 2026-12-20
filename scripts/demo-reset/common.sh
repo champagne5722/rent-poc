@@ -83,7 +83,13 @@ dbcheck() { # dbcheck <url> <子命令> [參數...]
 scheduler() { # scheduler pause|resume
   [ "$RESET_MODE" = cloudsql ] || { echo "（sql 模式沒有排程，略過）"; return 0; }
   local job
-  for job in $SCHEDULER_JOBS; do gcloud scheduler jobs "$1" "rent-poc-$job" --location "$REGION" --project "$PROJECT" --quiet; done
+  for job in $SCHEDULER_JOBS; do
+    # 排程還沒建立時略過（新增的 job 在建立排程之前，例如 reconcile-signing，#1126）；其他錯誤照常停下
+    if ! gcloud scheduler jobs describe "rent-poc-$job" --location "$REGION" --project "$PROJECT" >/dev/null 2>&1 && [ "$job" = reconcile-signing ]; then
+      echo "（rent-poc-$job 還沒建立，略過）"; continue
+    fi
+    gcloud scheduler jobs "$1" "rent-poc-$job" --location "$REGION" --project "$PROJECT" --quiet
+  done
 }
 
 # 還原到已存在的空資料庫。驗證與回復共用這一個函式，所以驗證通過就代表回復用的是同一條路。

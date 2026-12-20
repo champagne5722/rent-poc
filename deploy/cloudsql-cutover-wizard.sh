@@ -631,8 +631,8 @@ curl --fail --silent --show-error --retry 5 --retry-delay 5 "${APP_ORIGIN}/api/h
 printf '  %s✓ /api/health 回 200%s %s\n' "$GREEN" "$RESET" "$APP_ORIGIN"
 pause "按 Enter 繼續。"
 
-stage "建立 Cloud Scheduler 的 5 個 job"
-say "demo 的週期依 ADR-0020：drain 每小時，scan-timers 每日 00:10，anchor-audit 00:30，verify-audit 01:00（台灣時間）。"
+stage "建立 Cloud Scheduler 的 6 個 job"
+say "demo 的週期依 ADR-0020：drain 每小時，reconcile-signing 每 10 分鐘，scan-timers 每日 00:10，anchor-audit 00:30，verify-audit 01:00（台灣時間）。"
 note "服務的 OIDC 驗證設定（JOBS_OIDC_*）已由 workflow 寫進環境變數，不用手動更新。"
 create_job() { # 名稱 排程 逾時 重試次數
   local job="rent-poc-$1" schedule="$2" deadline="$3" retries="$4"
@@ -648,6 +648,7 @@ create_job() { # 名稱 排程 逾時 重試次數
 }
 create_job drain-inbox "0 * * * *" 300s 3
 create_job drain-outbox "0 * * * *" 300s 3
+create_job reconcile-signing "*/10 * * * *" 300s 0
 create_job scan-timers "10 0 * * *" 300s 3
 create_job anchor-audit "30 0 * * *" 120s 0
 create_job verify-audit "0 1 * * *" 300s 0
@@ -659,13 +660,13 @@ say "自動檢查："
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${APP_ORIGIN}/api/internal/jobs/drain-inbox")" == "401" ]] \
   && printf '  %s✓ 沒有 token 的 job 呼叫回 401%s\n' "$GREEN" "$RESET" \
   || { warn "沒有 token 的 job 呼叫沒有回 401。立刻停用排程並檢查環境變數。"; exit 1; }
-for job in drain-inbox drain-outbox scan-timers anchor-audit verify-audit; do
+for job in drain-inbox drain-outbox reconcile-signing scan-timers anchor-audit verify-audit; do
   gcloud scheduler jobs run "rent-poc-$job" --location "$REGION" >/dev/null
   printf '  %s✓ 已手動觸發%s rent-poc-%s\n' "$GREEN" "$RESET" "$job"
 done
 say "等 30 秒後，看每個 job 最近一次的結果。每一列的 status 必須是 OK 或 HTTP 狀態是 2xx。"
 sleep 30
-for job in drain-inbox drain-outbox scan-timers anchor-audit verify-audit; do
+for job in drain-inbox drain-outbox reconcile-signing scan-timers anchor-audit verify-audit; do
   note "rent-poc-$job"
   gcloud logging read "resource.type=\"cloud_scheduler_job\" AND resource.labels.job_id=\"rent-poc-$job\"" \
     --limit 2 --format='value(timestamp,jsonPayload.status,httpRequest.status)' || true

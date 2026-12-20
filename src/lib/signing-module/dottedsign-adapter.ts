@@ -105,6 +105,20 @@ export function createDottedSignProvider(deps: {
       return new Uint8Array(await res.arrayBuffer());
     },
 
+    // 主動查任務狀態：GET /v1/sign_tasks?task_id=。completed、declined、voided 轉成與 webhook 相同的事件，
+    // 其餘（draft、waiting、expired、deleted）回 null。事件時間用任務的最後修改時間（Unix 秒數）。
+    async fetchTerminalEvent(taskRef) {
+      const json = (await request(`/v1/sign_tasks?task_id=${encodeURIComponent(taskRef)}`)) as {
+        data?: { status?: unknown; last_modified_at?: unknown };
+      } | null;
+      const status = json?.data?.status;
+      if (status !== 'completed' && status !== 'declined' && status !== 'voided') return null;
+      const event: SigningEvent = { type: status };
+      const at = json?.data?.last_modified_at;
+      if (typeof at === 'number') event.occurredAt = new Date(at * 1000).toISOString();
+      return event;
+    },
+
     parseWebhook(rawBody, headers) {
       // 後台儲存 webhook URL 時會送一記空 body 的驗證 ping（無簽章 header），需回 200 否則註冊失敗（實測踩過）
       if (!rawBody) return { kind: 'ping' };

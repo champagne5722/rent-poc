@@ -41,7 +41,7 @@ wizard 有 16 個階段，設定值存在 `.env.deploy`（不進版控，不含�
 | 11 | 驗證角色、連線池隔離與 `max_connections` |
 | 12 | 寫入 GitHub repo variables |
 | 13 | 請主控推 `demo`，等部署結束 |
-| 14 | 建立 Cloud Scheduler 的 5 個 job |
+| 14 | 建立 Cloud Scheduler 的 6 個 job |
 | 15 | 冒煙測試與驗收 |
 | 16 | 記錄與回滾說明 |
 
@@ -473,7 +473,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 - `acceptance` 在 `deploy` 成功之後執行 `scripts/ci/demo-acceptance.mjs`：以 a.admin、haoju.admin、lin 三個示範帳號登入（驗證碼從 `/demo/otp` 取），檢查 a.admin 的案件列表與一件案件詳情、haoju.admin 的不動產詳情與刊登區、屋主 lin 的物件列表（#1091：必須看得到自己名下的示範物件，並能開啟一件物件的詳情）、下載一份已簽 PDF 並確認內容是 PDF、前台 `/rent/search` 的地圖載入完成。
 - 結果寫在 workflow 的步驟摘要，每一項列通過或失敗與原因。有任何一項失敗時 workflow 失敗，摘要列出失敗項目。不回滾部署：要不要回滾由人看摘要決定（做法見「回滾」）。
 - 點點簽沙盒項目（#1026）：`acceptance` 另外檢查示範站連到點點簽沙盒。`/api/meta` 的 `mock` 必須是 `false`（repo variable `DOTTEDSIGN_ENABLED` 是 `true`）；從三個帳號各找簽署中的合約，`GET /api/contracts/<id>/sign-link` 必須回 200 且連結是點點簽的網址（證明種子送簽時任務真的建在沙盒），`POST /api/contracts/<id>/resend` 必須回 200 並帶 `resent_to`；回 429 或沙盒寄不出信的 `mail_failed` 時記為略過並寫明原因（#1104），403、`stage_not_found` 等其他錯誤仍判失敗。這一項只呼叫示範站自己的 API，CI 不需要點點簽金鑰，也不改任何合約。
-- 簽完到生效（#1059）：兩項。「簽署連結讀得到任務編號」只解析「簽署連結與重寄」那一項取得的連結（不呼叫點點簽）。連結一取得就保留，重寄略過（429 或沙盒寄不出信的 `mail_failed`）或失敗都不丟掉，這兩項照常執行（#1104）；它沒通過時下一項不執行，不會送簽、不會用掉驗收合約。「點點簽沙盒：簽完到合約生效」以驗收專用組織（`chou@example.com`，一般屋主，示範帳號看不到，營運端看得到）的管理員登入，先接著簽簽署中的合約，沒有才從種子備好、審閱期已滿的待送簽合約取一份：送簽、以簽署連結在點點簽沙盒完成每位簽署人的簽署（Quick Sign）、等網站收到完成通知，合約必須已完成、案件必須生效中。每次驗收用掉一份；待送簽的合約用完記為略過（驗收合約已用完，下次清空重建時補），驗收帳號還不存在記為略過（驗收帳號尚未建立（下次清空重建時建立）），都不判失敗。**驗收組織要靠補示範資料或清空重建才有**：示範站不想清空時，執行 `demo-backfill`（見「補示範資料」）；重建或補完之前這一項是略過。簽署連結不印出，CI 不需要點點簽金鑰。做法、官方依據與假設見 `docs/dottedsign-integration.md` 的「簽完到合約生效」。
+- 簽完到生效（#1059）：兩項。第二項最多等 30 分鐘（#1126，原本 4 分鐘；任務 848 的點點簽自己的狀態停在 `waiting` 超過 18 分鐘），定時輪詢，逾時才判失敗，摘要寫出實際等了幾秒；`demo-acceptance.yml` 的工作逾時因此是 50 分鐘。網站收不到完成通知時，由 `reconcile-signing` 補償（見「內部 job 與 Cloud Scheduler」與 `docs/dottedsign-integration.md`）。「簽署連結讀得到任務編號」只解析「簽署連結與重寄」那一項取得的連結（不呼叫點點簽）。連結一取得就保留，重寄略過（429 或沙盒寄不出信的 `mail_failed`）或失敗都不丟掉，這兩項照常執行（#1104）；它沒通過時下一項不執行，不會送簽、不會用掉驗收合約。「點點簽沙盒：簽完到合約生效」以驗收專用組織（`chou@example.com`，一般屋主，示範帳號看不到，營運端看得到）的管理員登入，先接著簽簽署中的合約，沒有才從種子備好、審閱期已滿的待送簽合約取一份：送簽、以簽署連結在點點簽沙盒完成每位簽署人的簽署（Quick Sign）、等網站收到完成通知，合約必須已完成、案件必須生效中。每次驗收用掉一份；待送簽的合約用完記為略過（驗收合約已用完，下次清空重建時補），驗收帳號還不存在記為略過（驗收帳號尚未建立（下次清空重建時建立）），都不判失敗。**驗收組織要靠補示範資料或清空重建才有**：示範站不想清空時，執行 `demo-backfill`（見「補示範資料」）；重建或補完之前這一項是略過。簽署連結不印出，CI 不需要點點簽金鑰。做法、官方依據與假設見 `docs/dottedsign-integration.md` 的「簽完到合約生效」。
 - 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
 - 第二組不影響第一組：沒有設定 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
 
@@ -676,13 +676,14 @@ scripts/demo-backfill/rehearse-local.sh
 |---|---|---|---|
 | `drain-inbox` | 重試還沒處理完的 webhook 事件 | 每 60 分鐘 | 每 5 分鐘 |
 | `drain-outbox` | 重試未完成的撤回、重寄、文件保存，以及到期的通知 email | 每 60 分鐘 | 每 5 分鐘 |
+| `reconcile-signing` | 簽署補償：所有簽署人都已簽、超過 10 分鐘還沒完成的任務，向點點簽查狀態，終局狀態經 inbox 套用（#1126） | 每 10 分鐘 | 每 5 分鐘 |
 | `scan-timers` | 執行各線註冊的計時器 | 每日 00:10（台灣時間） | 每日 00:10（台灣時間） |
 | `anchor-audit` | 把各組織稽核鏈的鏈頭送到外部時戳服務，保存回執 | 每日 00:30（台灣時間） | 每日 00:30（台灣時間） |
 | `verify-audit` | 逐組織重算稽核鏈，並比對已存的回執 | 每日 01:00（台灣時間） | 每日 01:00（台灣時間） |
 
 `anchor-audit` 與 `verify-audit` 的細節見「稽核鏈錨定與每日驗證」。
 
-每次 job 的處理筆數有上限。`drain-inbox` 100 筆，`drain-outbox` 50 筆（簽署動作與通知 email 各 50 筆），`scan-timers` 500 項。回應的 `truncated` 為 `true` 時，剩下的留給下一次排程。
+每次 job 的處理筆數有上限。`drain-inbox` 100 筆，`drain-outbox` 50 筆（簽署動作與通知 email 各 50 筆），`reconcile-signing` 20 個任務（每個任務一次點點簽呼叫，上限避免打爆頻率限制），`scan-timers` 500 項。回應的 `truncated` 為 `true` 時，剩下的留給下一次排程。
 
 週期只是排程設定，不寫在程式碼。pilot 上線時改排程，不用部署。
 
@@ -721,7 +722,7 @@ route 驗證三項。三項都通過才執行 job。
 
 4. 兩個驗證設定（`JOBS_OIDC_AUDIENCE`、`JOBS_OIDC_SERVICE_ACCOUNT`）已由部署 workflow 寫進環境變數，這一步省略。wizard 用 `APP_ORIGIN` 當 `$URL`，與 workflow 的 `JOBS_OIDC_AUDIENCE` 一致。
 
-5. 建立五個排程。demo 的 `drain-*` 用 `0 * * * *`（每小時）：
+5. 建立六個排程。demo 的 `drain-*` 用 `0 * * * *`（每小時），`reconcile-signing` 用 `*/10 * * * *`（每 10 分鐘，與 10 分鐘的門檻一致）：
 
    ```bash
    for JOB in drain-inbox drain-outbox; do
@@ -731,6 +732,11 @@ route 驗證三項。三項都通過才執行 job。
        --oidc-service-account-email "$SA" --oidc-token-audience "$URL" \
        --attempt-deadline 300s --max-retry-attempts 3 --min-backoff 30s
    done
+   gcloud scheduler jobs create http "rent-poc-reconcile-signing" --location asia-east1 --project "$PROJECT" \
+     --schedule "*/10 * * * *" --time-zone "Asia/Taipei" \
+     --uri "$URL/api/internal/jobs/reconcile-signing" --http-method POST \
+     --oidc-service-account-email "$SA" --oidc-token-audience "$URL" \
+     --attempt-deadline 300s --max-retry-attempts 0
    gcloud scheduler jobs create http "rent-poc-scan-timers" --location asia-east1 --project "$PROJECT" \
      --schedule "10 0 * * *" --time-zone "Asia/Taipei" \
      --uri "$URL/api/internal/jobs/scan-timers" --http-method POST \
@@ -767,7 +773,7 @@ route 驗證三項。三項都通過才執行 job。
 ### pilot 改成每 5 分鐘
 
 ```bash
-for JOB in drain-inbox drain-outbox; do
+for JOB in drain-inbox drain-outbox reconcile-signing; do
   gcloud scheduler jobs update http "rent-poc-$JOB" --location asia-east1 --project "$PROJECT" --schedule "*/5 * * * *"
 done
 ```

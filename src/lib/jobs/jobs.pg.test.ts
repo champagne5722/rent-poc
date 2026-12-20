@@ -110,6 +110,35 @@ describe.skipIf(!adminUrl)('job 的認領（真實 PostgreSQL）', () => {
     expect(rows.every((r) => r.status === 'done' && r.attempts === 2)).toBe(true);
   });
 
+  it('主動查詢補償：completed 的 webhook 沒有送達時合約生效；再查一次與 webhook 後到都不重複套用', async () => {
+    const ref = `recon-${newUlid()}`;
+    const subject = await sentContract(ref);
+    const signing = createSigningModule({
+      provider: { ...provider(async () => ({ taskRef: ref })), fetchTerminalEvent: async () => ({ type: 'completed' }) },
+      subscribers: { contract: createContractSubscriber() },
+      files: createLocalFileStore(dataDir),
+      db,
+    });
+    for (const email of ['t@example.com', 'l@example.com']) {
+      await signing.ingestWebhook(JSON.stringify({ taskRef: ref, email }), new Headers());
+    }
+    // 最後一位 30 分鐘前就簽完了（事件時間不得早於任務建立，所以改資料列，不改事件）
+    await dbh.owner.query(
+      `UPDATE org.signers SET signed_at = now() - interval '30 minutes' WHERE sign_task_id = (SELECT id FROM org.sign_tasks WHERE provider_task_ref = $1)`,
+      [ref],
+    );
+
+    const first = await signing.reconcileStalled(orgA, 20);
+    expect(first).toEqual([{ kind: 'applied', event: 'completed', result: { kind: 'done' } }]);
+    expect((await inA((tx) => getContract(tx, subject.id)))?.status).toBe('completed');
+
+    expect(await signing.reconcileStalled(orgA, 20)).toEqual([]);
+    const late = await signing.ingestWebhook(JSON.stringify({ taskRef: ref, email: 'l@example.com' }), new Headers());
+    expect(late.body).not.toEqual({ error: expect.anything() });
+    const { rows } = await dbh.owner.query<{ n: string }>(`SELECT count(*) AS n FROM control.inbox_messages WHERE provider_task_ref = $1 AND event_type = 'completed'`, [ref]);
+    expect(Number(rows[0].n)).toBe(1);
+  });
+
   it('被別的交易鎖住的 inbox 列直接略過，不等待也不重複處理', async () => {
     const ref = `locked-${newUlid()}`;
     const signing = moduleWith();

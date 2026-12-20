@@ -22,7 +22,7 @@ describe('isPublicPath', () => {
 
 describe('內部 job 的路徑（ADR-0020）', () => {
   it('只放行 /api/internal/jobs/:name，名稱是小寫英數與連字號', () => {
-    for (const name of ['drain-inbox', 'drain-outbox', 'scan-timers', 'anchor-audit', 'verify-audit']) {
+    for (const name of ['drain-inbox', 'drain-outbox', 'reconcile-signing', 'scan-timers', 'anchor-audit', 'verify-audit']) {
       expect(isPublicPath(`/api/internal/jobs/${name}`)).toBe(true);
     }
   });

@@ -52,7 +52,7 @@ export async function runCheck(results, name, fn, { requires = [], secrets = [] 
     // fn 回傳 { skip: '原因' } 代表這一項因外部限制略過：算通過，摘要寫略過與原因
     const outcome = await fn();
     const skipNote = typeof outcome?.skip === 'string' ? outcome.skip : '';
-    results.push({ name, ok: true, detail: skipNote, ms: Date.now() - started, ...(skipNote ? { skipNote } : {}) });
+    results.push({ name, ok: true, detail: skipNote || (typeof outcome?.detail === 'string' ? outcome.detail : ''), ms: Date.now() - started, ...(skipNote ? { skipNote } : {}) });
   } catch (error) {
     const first = String(error instanceof Error ? error.message : error).split('\n')[0];
     results.push({ name, ok: false, detail: scrubLinks(redact(first, secrets)).slice(0, 300), ms: Date.now() - started });
@@ -314,7 +314,12 @@ const failureOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.
  *   quickSign(link)、getContract(id)、caseOfContract(id)，由呼叫端接到示範站與沙盒。
  * 點點簽通知會延遲且可能亂序（docs/dottedsign-integration.md），所以簽完一位後輪詢，等網站輪到下一位或合約完成。
  */
-export async function contractToEffectFlow(steps, { timeoutMs = 240_000, intervalMs = 5_000 } = {}) {
+export const EFFECT_TIMEOUT_MS = 30 * 60 * 1000;
+// 前 4 分鐘每 5 秒輪詢；之後放慢到每 15 秒，30 分鐘內輪詢約 153 次
+const FAST_POLL_MS = 4 * 60 * 1000;
+const SLOW_INTERVAL_MS = 15_000;
+
+export async function contractToEffectFlow(steps, { timeoutMs = EFFECT_TIMEOUT_MS, intervalMs = 5_000 } = {}) {
   if (steps.accountPresent && !(await steps.accountPresent())) return { skip: NO_ACCOUNT };
   await requireLiveMode(steps.meta);
   const contracts = await steps.listContracts();
@@ -348,8 +353,9 @@ export async function contractToEffectFlow(steps, { timeoutMs = 240_000, interva
       }
     }
     // 簽署連結回非 200：任務剛建好還在轉成 waiting，或最後一位簽完、網站還沒更新。輪詢直到逾時
-    await steps.sleep(intervalMs);
+    await steps.sleep(steps.now() - started > FAST_POLL_MS ? Math.max(intervalMs, SLOW_INTERVAL_MS) : intervalMs);
   }
+  const waitedSeconds = Math.round((steps.now() - started) / 1000);
   if (signed.size === 0 && waiting) throw new Error('合約已完成，但驗收沒有簽任何一位簽署人');
 
   const settled = steps.now();
@@ -359,5 +365,5 @@ export async function contractToEffectFlow(steps, { timeoutMs = 240_000, interva
     theCase = await steps.caseOfContract(id);
   }
   if (theCase?.state !== 'active') throw new Error(`合約已完成，但案件狀態是 ${theCase?.state ?? '讀不到'}，必須是生效中（active）`);
-  return { contractId: id, signed: signed.size };
+  return { contractId: id, signed: signed.size, waitedSeconds, detail: `簽完到合約生效等了 ${waitedSeconds} 秒（上限 ${Math.round(timeoutMs / 1000)} 秒）` };
 }
