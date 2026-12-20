@@ -196,7 +196,7 @@ GitHub repo variables：
 | `PLATFORM_OPERATOR_EMAILS` | 平台營運者的 email（單一個） |
 | `DOTTEDSIGN_ENABLED` | `true` 時掛載點點簽 secrets，否則是 mock 模式 |
 
-repo 沒有 GitHub secrets。舊的 `DEMO_VERIFY_AUTH_PASSWORD` 已不使用（#1020），驗證用密碼只存在 Secret Manager。Secret Manager 的名稱：
+repo 只剩 `ANTHROPIC_API_KEY` 一個 GitHub secret（供 PR 審查用，與部署無關）。舊的 `DEMO_VERIFY_AUTH_PASSWORD` 已在 2026-12-20 刪除（#1020、#1147；使用者說「刪」，刪除前確認沒有任何 workflow 引用），驗證用密碼只存在 Secret Manager。Secret Manager 的名稱：
 
 | 名稱 | 內容 | 誰讀得到 |
 |---|---|---|
@@ -475,7 +475,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 - 點點簽沙盒項目（#1026）：`acceptance` 另外檢查示範站連到點點簽沙盒。`/api/meta` 的 `mock` 必須是 `false`（repo variable `DOTTEDSIGN_ENABLED` 是 `true`）；從三個帳號各找簽署中的合約，`GET /api/contracts/<id>/sign-link` 必須回 200 且連結是點點簽的網址（證明種子送簽時任務真的建在沙盒），`POST /api/contracts/<id>/resend` 必須回 200 並帶 `resent_to`；回 429 或沙盒寄不出信的 `mail_failed` 時記為略過並寫明原因（#1104），403、`stage_not_found` 等其他錯誤仍判失敗。這一項只呼叫示範站自己的 API，CI 不需要點點簽金鑰，也不改任何合約。
 - 簽完到生效（#1059）：兩項。第二項最多等 30 分鐘（#1126，原本 4 分鐘；任務 848 的點點簽自己的狀態停在 `waiting` 超過 18 分鐘），定時輪詢，逾時才判失敗，摘要寫出實際等了幾秒；`demo-acceptance.yml` 的工作逾時因此是 50 分鐘。網站收不到完成通知時，由 `reconcile-signing` 補償（見「內部 job 與 Cloud Scheduler」與 `docs/dottedsign-integration.md`）。「簽署連結讀得到任務編號」只解析「簽署連結與重寄」那一項取得的連結（不呼叫點點簽）。連結一取得就保留，重寄略過（429 或沙盒寄不出信的 `mail_failed`）或失敗都不丟掉，這兩項照常執行（#1104）；它沒通過時下一項不執行，不會送簽、不會用掉驗收合約。「點點簽沙盒：簽完到合約生效」以驗收專用組織（`chou@example.com`，一般屋主，示範帳號看不到，營運端看得到）的管理員登入，先接著簽簽署中的合約，沒有才從種子備好、審閱期已滿的待送簽合約取一份：送簽、以簽署連結在點點簽沙盒完成每位簽署人的簽署（Quick Sign）、等網站收到完成通知，合約必須已完成、案件必須生效中。每次驗收用掉一份；待送簽的合約用完記為略過（驗收合約已用完，下次清空重建時補），驗收帳號還不存在記為略過（驗收帳號尚未建立（下次清空重建時建立）），都不判失敗。**驗收組織要靠補示範資料或清空重建才有**：示範站不想清空時，執行 `demo-backfill`（見「補示範資料」）；重建或補完之前這一項是略過。簽署連結不印出，CI 不需要點點簽金鑰。做法、官方依據與假設見 `docs/dottedsign-integration.md` 的「簽完到合約生效」。
 - 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
-- 第二組不影響第一組：沒有設定 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
+- 第二組不影響第一組：服務沒有設定環境變數 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
 
 輪換驗證用的密碼（#1020）：在 GitHub 的 Actions 頁籤執行 `rotate-verify-password`，分支選 `demo`；或執行 `gh workflow run rotate-verify-password.yml --ref demo`。不在本機下指令。它依序做：
 
@@ -488,12 +488,19 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 | 失敗在 | 結果 | 處理 |
 |---|---|---|
 | 第 1 步寫入前 | 舊密碼仍有效，示範站照常 | 看紀錄修正後重跑 |
-| 第 2 步 | 新版本已存在。Cloud Run 的 secret 環境變數在實例啟動時才解析，新舊實例可能並存，密碼可能是新也可能是舊 | 重跑輪換，重跑後兩邊一致。無法退回舊密碼，回復方法只有重跑輪換 |
+| 第 2 步 | 新版本已存在。Cloud Run 的 secret 環境變數在實例啟動時才解析，新舊實例可能並存，密碼可能是新也可能是舊 | workflow 的「退回舊密碼」步驟自動執行，把服務改成讀指定的舊版本號；它也失敗時，照下方「輪換失敗的回復步驟」。或重跑輪換，重跑後兩邊一致（密碼是新的） |
 | 第 3 步 | 示範站已換新密碼，驗收沒過 | 看 `acceptance` 的摘要；問題修好後執行 `gh workflow run ci-deploy.yml --ref demo` |
 
 輪換 workflow 與 `ci-deploy` 的 deploy 共用併發群組 `deploy-demo`。群組只保留一個執行中與一個排隊中的工作，新工作進來時，已在排隊的工作會被取消。被取消的工作不會自動補跑，必須在前一個工作結束後重跑。
 
-舊版本不會自動停用。要停用舊版本或刪除舊的 GitHub secret `DEMO_VERIFY_AUTH_PASSWORD`，必須使用者說「刪」。
+輪換失敗的回復步驟（#1147）。原理：Secret Manager 的舊版本一直留著，Cloud Run 可以改讀指定版本號，不讀 `:latest`。
+
+1. 查舊版本號：`gcloud secrets versions list demo-verify-auth-password --project <專案 ID> --filter="state=ENABLED" --sort-by=~createTime --format='value(name)'`。第 1 個是新版本，第 2 個是舊版本。輪換 workflow 第 1 步的紀錄也有寫。
+2. 退回：`gcloud run services update rent-poc-demo --region asia-east1 --project <專案 ID> --update-secrets DEMO_VERIFY_AUTH_PASSWORD=demo-verify-auth-password:<舊版本號>`。新 revision 全部讀舊密碼，Cloud Run 把流量切過去。
+3. 確認：舊密碼可以登入，新密碼不行（`curl -u verify:<密碼> <示範站>/api/health` 回 200）。
+4. 回復後的狀態：服務固定讀舊版本號，`:latest` 指向新版本，兩邊不一致。驗收（`acceptance`）讀 `:latest`，所以此時跑驗收會用新密碼而失敗。找出重新部署失敗的原因後重跑輪換，或執行 `ci-deploy`（部署會把服務改回讀 `:latest`）。
+
+回復不停用、不刪除任何版本。要停用舊版本，必須使用者說「刪」。舊的 GitHub secret 已刪除，不再有這一項。
 
 輪換使用者保管的那組，照上一節「換 Basic Auth 密碼」。兩組互不影響。
 

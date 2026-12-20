@@ -60,20 +60,65 @@ test('輪換 workflow：隨機產生、先遮蔽、用 stdin 寫成新版本、�
   assert.match(text, /needs: rotate/);
 });
 
-test('輪換 workflow：密碼不寫進摘要、檔案或標準輸出', async () => {
+// 兩個 workflow 都不得把密碼寫進摘要、檔案或標準輸出，也不得引用舊的 GitHub secret（#1147）
+for (const name of [ROTATE, ACCEPT]) {
+  test(`${name}：密碼不寫進摘要、檔案、環境檔或標準輸出，也不上傳成品`, async () => {
+    const text = code(await read(name));
+    assert.doesNotMatch(text, /GITHUB_STEP_SUMMARY/);
+    assert.doesNotMatch(text, /GITHUB_OUTPUT/);
+    assert.doesNotMatch(text, /GITHUB_ENV/);
+    assert.doesNotMatch(text, /set -x|set -[a-z]*x/);
+    assert.doesNotMatch(text, /upload-artifact/);
+    assert.doesNotMatch(text, /\$\{\{\s*secrets\./, '不得引用任何 GitHub secret');
+    const echoes = text.split('\n').filter((l) => /\becho\b/.test(l) && !l.includes('::add-mask::'));
+    assert.doesNotMatch(echoes.join('\n'), /\$\{?\w*PASSWORD|outputs\.password/, '不得 echo 密碼（遮蔽用的 ::add-mask:: 除外）');
+  });
+}
+
+test('輪換 workflow：密碼變數只出現在產生、遮蔽、stdin 寫入與清除', async () => {
   const text = code(await read(ROTATE));
-  assert.doesNotMatch(text, /GITHUB_STEP_SUMMARY/);
-  assert.doesNotMatch(text, /GITHUB_OUTPUT/);
-  assert.doesNotMatch(text, /GITHUB_ENV/);
-  assert.doesNotMatch(text, /set -x|set -[a-z]*x/);
-  // 密碼變數不得出現在 echo、printf 以外的位置，也不得導向檔案
   for (const line of text.split('\n')) {
     if (!/NEW_PASSWORD/.test(line)) continue;
     const ok = /openssl rand -hex 24|::add-mask::|printf '%s' "\$NEW_PASSWORD" \| gcloud secrets versions add|unset NEW_PASSWORD/.test(line);
     assert.ok(ok, `不允許的用法：${line.trim()}`);
     assert.doesNotMatch(line, /\s>>?\s*(?!\/dev\/null)\S/, line);
   }
-  assert.doesNotMatch(text, /upload-artifact/);
+});
+
+test('驗收 workflow：驗證用密碼只從 get-secretmanager-secrets 的輸出取得，只傳給驗收腳本', async () => {
+  const text = code(await read(ACCEPT));
+  const uses = text.split('\n').filter((l) => /steps\.verify-secret\.outputs\.password/.test(l));
+  assert.equal(uses.length, 1);
+  assert.match(uses[0], /DEMO_VERIFY_PASSWORD:/);
+});
+
+test('輪換 workflow：重新部署失敗時，用舊版本號把 Cloud Run 退回舊密碼（#1147）', async () => {
+  const text = code(await read(ROTATE));
+  const redeploy = text.indexOf('gcloud run services update');
+  const rollback = text.indexOf('--update-secrets DEMO_VERIFY_AUTH_PASSWORD=demo-verify-auth-password:');
+  assert.match(text, /id: redeploy/);
+  assert.match(text, /if: \$\{\{ failure\(\) && steps\.redeploy\.outcome == 'failure' \}\}/);
+  assert.ok(rollback > redeploy, '回復步驟在重新部署之後');
+  // 舊版本號：新版本寫入前取得，不能用 latest
+  assert.match(text, /OLD_VERSION/);
+  assert.doesNotMatch(text.slice(rollback, rollback + 120), /:latest/);
+});
+
+test('文件：輪換失敗表寫有回復方式，不再寫無法退回', async () => {
+  const deploy = await readFile(new URL('../../docs/deployment.md', import.meta.url), 'utf8');
+  assert.doesNotMatch(deploy, /無法退回舊密碼/);
+  assert.match(deploy, /--update-secrets DEMO_VERIFY_AUTH_PASSWORD=demo-verify-auth-password:/);
+  assert.match(deploy, /repo 只剩 `ANTHROPIC_API_KEY` 一個 GitHub secret/);
+  assert.doesNotMatch(deploy, /repo 沒有 GitHub secrets/);
+  const head = await read(ROTATE);
+  assert.doesNotMatch(head, /無法退回舊密碼/);
+});
+
+test('串接文件：簽完到合約生效先用 demo-backfill 補，清空重建是另一個選項', async () => {
+  const doc = await readFile(new URL('../../docs/dottedsign-integration.md', import.meta.url), 'utf8');
+  const sec = doc.slice(doc.indexOf('### 簽完到合約生效'));
+  assert.doesNotMatch(sec, /補的做法都是清空重建/);
+  assert.match(sec, /demo-backfill/);
 });
 
 test('輪換 workflow：用 setup-gcloud 並固定主版本，gcloud 指令才有保證的環境', async () => {
