@@ -103,3 +103,11 @@ describe('SendBlockersNote 的連結文字寫去處（#1116）', () => {
     expect(html).toContain('aria-label="繼續編輯：租金還沒填"');
   });
 });
+
+describe('SendBlockersNote：沒有連結的項目寫明找誰處理（#1167）', () => {
+  it('owners 有值時寫在該項後面，沒有值的不寫', () => {
+    const html = renderToStaticMarkup(createElement(SendBlockersNote, { blockers: ['尚未指派執業人員', '租金還沒填'], links: [null, '/contracts/C1/edit#f-rent'], owners: ['執業人員或所屬組織的管理者', null] }));
+    expect(text(html)).toContain('請洽執業人員或所屬組織的管理者處理');
+    expect(text(html).match(/請洽/g)).toHaveLength(1);
+  });
+});

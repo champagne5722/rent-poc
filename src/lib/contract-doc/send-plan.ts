@@ -26,6 +26,8 @@ export interface DraftSendPlan {
   links?: (string | null)[];
   /** 每個連結的文字，和 links 一一對應（例如「繼續編輯」「查看物件」）。沒有連結是 null。 */
   linkLabels?: (string | null)[];
+  /** 沒有連結的缺項寫明要找誰處理（#1167），和 blockers 一一對應。有連結、或說明已寫明找誰時是 null。 */
+  owners?: (string | null)[];
   /** 送簽後的簽署順序。規則表算不出來時是空陣列（原因列在 blockers）。 */
   signers: DraftSendSigner[];
   /** 草稿設定的簽署方式（#951）。送簽按鈕與確認視窗用它；沒設定是線上。 */
@@ -44,9 +46,49 @@ export interface DraftSendPlanInput {
 export const BLOCKER_LINK_LABELS = { edit: '繼續編輯', property: '查看物件', case: '前往案件' } as const;
 
 /** 出租權源與物件核對的原因：補件在物件頁。 */
-const PROPERTY_CODES: readonly string[] = ['no_primary_authority', 'primary_authority_pending', 'primary_authority_failed', 'primary_authority_lapsed', 'missing_documents', 'property_not_verified'];
+const PROPERTY_CODES: readonly string[] = [
+  'no_primary_authority',
+  'primary_authority_pending',
+  'primary_authority_failed',
+  'primary_authority_lapsed',
+  'missing_documents',
+  'upstream_not_verified',
+  'lessor_not_verified_practice_entity',
+  'property_not_verified',
+];
 
-type BlockerLink = { href: string; label: string } | null;
+/** 沒有去處的原因碼，要找誰處理。null 是說明已寫明（委託人自己填）。沒列在這裡的原因碼（含之後新增的，例如 #1120 的電子通知同意）用 DEFAULT_OWNER。 */
+const PRACTITIONER_OWNER = '執業人員或所屬組織的管理者';
+const DEFAULT_OWNER = '平台營運人員';
+const OWNERS: Record<string, string | null> = {
+  mandator_contact_required: null,
+  practitioner_not_assigned: PRACTITIONER_OWNER,
+  entity_not_selected: PRACTITIONER_OWNER,
+  credential_not_signable: PRACTITIONER_OWNER,
+  certificate_missing: PRACTITIONER_OWNER,
+  certificate_kind_not_allowed: PRACTITIONER_OWNER,
+  not_full_time: PRACTITIONER_OWNER,
+  employment_entity_mismatch: PRACTITIONER_OWNER,
+  email_not_from_account: PRACTITIONER_OWNER,
+  duplicate_email: PRACTITIONER_OWNER,
+  practitioner_not_found: PRACTITIONER_OWNER,
+  party_signer_not_assigned: PRACTITIONER_OWNER,
+  party_signer_mismatch: PRACTITIONER_OWNER,
+  co_owner_consent_below_threshold: '屋主與共有人',
+  co_owner_consent_signer_not_on_roster: '屋主與共有人',
+};
+
+export type BlockerLink = { href: string; label: string } | null;
+
+/** 沒有連結時要找誰處理。有連結的項目不呼叫它。 */
+export function blockerOwnerOf(reason: Pick<SendCheckReason, 'code'>): string | null {
+  return Object.hasOwn(OWNERS, reason.code) ? OWNERS[reason.code] : DEFAULT_OWNER;
+}
+
+/** 一項原因連到哪裡。草稿續編頁與文件頁、案件詳情共用。 */
+export function blockerLinkOf(contract: Contract, mandateItems: readonly MandateItem[] | null, caseId: string | null, reason: SendCheckReason): BlockerLink {
+  return linkOf(contract, mandateItems, caseId, reason);
+}
 
 function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null, caseId: string | null, reason: SendCheckReason): BlockerLink {
   const base = `/contracts/${encodeURIComponent(contract.id)}`;
@@ -74,9 +116,9 @@ function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null,
       return edit(REVIEW_ANCHOR);
     case 'term_overlap':
       return edit(anchorOf(contract.contract_type === 'management' || contract.contract_type === 'letting_mandate' ? '委託期間起日' : '租期起日'));
-    // 代辦帳號不能線上簽署：在續編頁改成紙本
+    // 代辦帳號不能線上簽署：在續編頁的簽署區改成紙本
     case 'proxy_owner_online_sign_unavailable':
-      return edit(null);
+      return edit(SIGNATURE_ANCHOR);
     case 'disclosure_required':
     case 'consent_not_sendable':
       return caseId ? { href: `/cases/${encodeURIComponent(caseId)}`, label: BLOCKER_LINK_LABELS.case } : null;
@@ -113,6 +155,7 @@ export function draftSendPlan({ contract, mandateItems, check }: DraftSendPlanIn
     blockers: check.reasons.map((r) => r.message),
     links: links.map((l) => l?.href ?? null),
     linkLabels: links.map((l) => l?.label ?? null),
+    owners: check.reasons.map((r, i) => (links[i] ? null : blockerOwnerOf(r))),
     signers,
     method: contract.signing_method === 'paper' ? 'paper' : 'online',
   };

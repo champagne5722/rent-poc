@@ -6,9 +6,9 @@ import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
-import { signatureBoxBlockers } from '@/lib/contract-doc/signature-blockers';
-import { missingFieldsForSendOf } from '@/lib/contract-types';
-import { annexKindOfBlocker, blockerAnchor, buildDraftSpec, REVIEW_ANCHOR, SIGNATURE_ANCHOR, type FieldSpec } from '@/lib/contract-draft/spec';
+import type { SendCheckReason } from '@/lib/contracts/send-check';
+import { draftSendState, localDraftReasons, mergeDraftBlockers } from '@/lib/contract-draft/send-blockers';
+import { buildDraftSpec, SIGNATURE_ANCHOR, type FieldSpec } from '@/lib/contract-draft/spec';
 import { draftPayload, initialDraftFields, setAt } from '@/lib/contract-draft/values';
 import { mandateScopesForItems, usesManagementNotice } from '@/lib/management-notice';
 import { normalizeScopes, type MandateItem } from '@/lib/mandate-schedule';
@@ -20,9 +20,9 @@ import type { Contract, ManagementContractFields, SignatureField } from '@/lib/t
 import DraftFormView from './DraftFields';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
-import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewMissingItem, type ReviewRecord } from '@/lib/contract-draft/review-field';
+import { afterRecorded, afterReviewReadback, decideReviewCommit, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
-import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchReviewDelivered, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
 // - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在動作旁（role=status）。
@@ -44,7 +44,11 @@ export interface ContractDraftFormProps {
   caseId: string;
   caseTitle: string;
   caseName: string;
+  /** 載入時的送簽前檢查（#1167）。null 是檢查失敗；沒給是還沒檢查。 */
+  initialCheck?: SendCheckResult | null;
 }
+
+type SendCheckResult = { sendable: boolean; reasons: SendCheckReason[] };
 
 /** 委託管理：每個租賃單位的委託範圍由選配項目推導（送簽前檢核要求兩者一致）。 */
 function itemsWithScopes(contract: Contract, fields: Record<string, unknown>, items: MandateItem[] | null): MandateItem[] | null {
@@ -88,7 +92,7 @@ function saveOf(contract: Contract, mandateItems: MandateItem[] | null, onReview
   };
 }
 
-export default function ContractDraftForm({ contract, documentName, statusLabel, mandateItems, caseId, caseTitle, caseName }: ContractDraftFormProps) {
+export default function ContractDraftForm({ contract, documentName, statusLabel, mandateItems, caseId, caseTitle, caseName, initialCheck = null }: ContractDraftFormProps) {
   const router = useRouter();
   const readOnly = contract.status !== 'draft';
   const [fields, setFields] = useState<Record<string, unknown>>(() => (readOnly ? (contract.fields as unknown as Record<string, unknown>) : initialDraftFields(contract)));
@@ -113,6 +117,10 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [methodBusy, setMethodBusy] = useState(false);
   const [methodError, setMethodError] = useState<string | null>(null);
   const [pdfVersion, setPdfVersion] = useState(0);
+  // 送簽前檢查（#1167）：存檔後重新檢查，不是每次按鍵。checkVersion 每次有存檔完成就加一，effect 讀最新結果
+  const [check, setCheck] = useState<SendCheckResult | null>(initialCheck);
+  const [checkVersion, setCheckVersion] = useState(0);
+  const [checkedVersion, setCheckedVersion] = useState(0);
 
   const current = useMemo(
     () =>
@@ -128,48 +136,14 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const items = useMemo(() => itemsWithScopes(contract, fields, mandateItems), [contract, fields, mandateItems]);
   const spec = useMemo(() => buildDraftSpec(current, items), [current, items]);
 
-  // 還缺的項目：和送簽 API 同一組檢查函式。有欄位的缺項標在欄位旁，其餘（包租附件）列在清單裡連到附件頁
+  // 還缺的項目（#1167）：送簽前檢查（和送簽 API 同一份判斷）加上畫面即時算的缺項，合併成同一份清單，原因相同以檢查為準。
+  // 有欄位的缺項標在欄位旁，其餘列在清單裡，有去處的帶連結，沒有去處的寫找誰處理
   const missing = useMemo(() => {
-    if (readOnly)
-      return {
-        ids: new Set<string>(),
-        list: [] as { text: string; href: string | null }[],
-      };
-    let labels: string[] = [];
-    try {
-      labels = missingFieldsForSendOf(current, items ? { mandateItems: items } : undefined);
-    } catch {
-      labels = [];
-    }
-    const ids = new Set<string>();
-    const list = labels.map((label) => {
-      const text = `${label}還沒填`;
-      const annex = contract.contract_type === 'master_lease' ? annexKindOfBlocker(label) : null;
-      if (annex)
-        return {
-          text,
-          href: `/contracts/${encodeURIComponent(contract.id)}/attachments/${annex}`,
-        };
-      let anchor: string | null = null;
-      try {
-        anchor = blockerAnchor(current, items, text);
-      } catch {
-        // 欄位形狀壞掉時算不出錨點，缺項照列，只是沒有連結
-      }
-      if (anchor) ids.add(anchor);
-      return { text, href: anchor ? `#${anchor}` : null };
-    });
-    // 簽名框：和頁首「送簽前還差」同一個函式（draftSendPlan 也用它）
-    for (const text of signatureBoxBlockers(current, pageMap)) list.push({ text, href: `#${SIGNATURE_ANCHOR}` });
-    // 紙本不受審閱期的閘門管（和頁首的送簽前判斷一致），不列交付日
-    // 審閱期的判斷用送簽 API 的同一個函式（reviewPeriodSendReasons），包租不套審閱期（#1164、#910）
-    const reviewItem = reviewMissingItem(current, method, new Date());
-    if (reviewItem) {
-      ids.add(REVIEW_ANCHOR);
-      list.push({ text: reviewItem.text, href: `#${REVIEW_ANCHOR}` });
-    }
-    return { ids, list };
-  }, [readOnly, current, items, method, pageMap, contract.contract_type, contract.id]);
+    if (readOnly) return { ids: new Set<string>(), list: [] as ReturnType<typeof mergeDraftBlockers>['items'] };
+    const local = localDraftReasons({ contract: current, mandateItems: items, method, pages: pageMap, now: new Date() });
+    const merged = mergeDraftBlockers({ contract: current, mandateItems: items, caseId, check, local });
+    return { ids: merged.anchors, list: merged.items };
+  }, [readOnly, current, items, method, pageMap, check, caseId]);
 
   // 存檔的排程在 draft-saver（可單獨測試），存什麼在 saveOf。合約與委託標的在這個頁面的生命週期內不變（整頁載入），所以只建一次
   const [saver] = useState(() =>
@@ -178,7 +152,10 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       onState: (state) => {
         setSave(state);
         // 欄位存完，預覽重新讀 PDF：預覽和送出的 PDF 用同一份內容
-        if (state.kind === 'saved') setPdfVersion((v) => v + 1);
+        if (state.kind === 'saved') {
+          setPdfVersion((v) => v + 1);
+          setCheckVersion((v) => v + 1);
+        }
       },
       save: saveOf(contract, mandateItems, (date) => setReview((prev) => afterReviewReadback(prev, date)), recordRevision),
     }),
@@ -188,7 +165,10 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [sigSaver] = useState(() =>
     createDraftSaver<SignatureField[]>({
       delayMs: SAVE_DELAY_MS,
-      onState: setSigSave,
+      onState: (state) => {
+        setSigSave(state);
+        if (state.kind === 'saved') setCheckVersion((v) => v + 1);
+      },
       save: (snapshot) => saveSignatureFields(contract.id, snapshot),
     }),
   );
@@ -239,11 +219,26 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         return;
       }
       recordRevision.bump();
+      setCheckVersion((v) => v + 1);
       setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
       setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
     },
     [contract.id, saver, sigSaver, recordRevision],
   );
+
+  // 存檔完成後重新讀送簽前檢查。較舊的回應不蓋掉較新的
+  useEffect(() => {
+    if (readOnly || checkVersion === 0) return;
+    let stale = false;
+    void fetchSendCheck(contract.id, method).then((next) => {
+      if (stale) return;
+      setCheck(next);
+      setCheckedVersion(checkVersion);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [readOnly, checkVersion, contract.id, method]);
 
   // 必附現況確認附件還沒有內容時，畫面帶入預設清單；存下來，送簽前的檢查與畫面才看到同一份資料
   useEffect(() => {
@@ -314,6 +309,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
 
   // 欄位與簽名框是兩個存檔排程，畫面只顯示一個狀態：錯誤優先，其次儲存中、還沒儲存、已儲存
   const merged: SaveState = [save, sigSave].find((x) => x.kind === 'error') ?? [save, sigSave].find((x) => x.kind === 'saving') ?? [save, sigSave].find((x) => x.kind === 'dirty') ?? [save, sigSave].find((x) => x.kind === 'saved') ?? save;
+  // 畫面說「可以送簽」的條件（#1167）：檢查是最新的（沒有未存的變更、沒有檢查中）、檢查回可以送簽、畫面沒有任何缺項
+  const sendState = draftSendState({ items: missing.list, check, fresh: checkedVersion === checkVersion && !methodBusy && merged.kind !== 'dirty' && merged.kind !== 'saving' && merged.kind !== 'error' });
   const saveText = readOnly
     ? null
     : merged.kind === 'saving'
@@ -336,7 +333,10 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     const result = await saveSigningMethod(contract.id, next);
     // 預覽讀資料庫的簽署方式：存完重新載入，紙本與線上的版面才會對
     setMethodBusy(false);
-    if (result.ok) setPdfVersion((v) => v + 1);
+    if (result.ok) {
+      setPdfVersion((v) => v + 1);
+      setCheckVersion((v) => v + 1);
+    }
     if (!result.ok) {
       // 沒存成功就退回原本的選擇，畫面和資料庫一致
       setMethod(before);
@@ -381,7 +381,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           <h2 className="min-h-9 font-medium leading-9">送簽前還差 {missing.list.length} 項</h2>
           <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
             {missing.list.map((m, i) => (
-              <li key={`${i}-${m.text}`} className="break-words">
+              <li key={`${i}-${m.key}`} className="break-words">
                 {m.href ? (
                   m.href.startsWith('#') ? (
                     <a href={m.href} className="inline-flex min-h-6 items-center underline underline-offset-2">
@@ -395,10 +395,16 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
                 ) : (
                   m.text
                 )}
+                {m.owner && <span>（請洽{m.owner}處理）</span>}
               </li>
             ))}
           </ul>
         </section>
+      )}
+      {!readOnly && sendState === 'sendable' && (
+        <p role="status" className="text-sm text-muted-foreground">
+          沒有缺項，可以回到文件頁送簽。
+        </p>
       )}
       <div onFocusCapture={rememberPosition}>
         <DraftFormView

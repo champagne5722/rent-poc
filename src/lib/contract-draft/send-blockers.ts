@@ -1,0 +1,115 @@
+import { blockerLinkOf, blockerOwnerOf } from '../contract-doc/send-plan';
+import { signatureBoxBlockers } from '../contract-doc/signature-blockers';
+import { missingFieldsForSendOf } from '../contract-types';
+import type { SendCheckReason } from '../contracts/send-check';
+import type { MandateItem } from '../mandate-schedule';
+import type { PdfPageMap } from '../pdf-layout';
+import { reviewPeriodSendReasons } from '../send-preconditions';
+import { reviewMissingItem } from './review-field';
+import type { Contract } from '../types';
+import { REVIEW_ANCHOR, SIGNATURE_ANCHOR } from './spec';
+
+// 草稿續編頁的「送簽前還差」（#1167）。清單由兩份來源合併：
+// 1. 送簽前檢查（lib/contracts/send-check，GET /api/contracts/[id]/send-check）：和送簽 API 同一份判斷，含出租權源、執業人員、不動產說明書、期間重疊。
+// 2. 畫面即時算的缺項（欄位、簽名框、審閱期）：用送簽 API 的同一組檢查函式，讓使用者邊填邊看到變化；檢查要存檔後才重新讀。
+// 原因相同時以送簽前檢查為準，不重複列。畫面只有在送簽前檢查「已是最新、可以送簽」而且沒有任何缺項時才說可以送簽。
+// 純函式，沒有 I/O。
+
+export interface DraftBlockerItem {
+  /** 比對用：欄位缺項以欄位名稱，簽名框、附件頁簽名框、審閱期各算一類，其餘以代碼加說明。 */
+  key: string;
+  code: string;
+  text: string;
+  /** 同頁的連結只有錨點（#...），其他頁是完整路徑；沒有去處是 null。 */
+  href: string | null;
+  linkLabel: string | null;
+  /** 沒有去處時，要找誰處理。 */
+  owner: string | null;
+}
+
+export interface DraftBlockerList {
+  items: DraftBlockerItem[];
+  /** 要標在欄位旁的錨點（欄位缺項與審閱期）。 */
+  anchors: Set<string>;
+}
+
+const REVIEW_CODES: readonly string[] = ['review_not_delivered', 'review_period_open'];
+
+/** 兩份來源的同一件事要得到同一個 key。簽名框的說明文字兩邊寫法不同，所以以類別比對。 */
+function keyOf(reason: SendCheckReason): string {
+  if ((reason.code === 'fields_missing' || reason.code === 'mandator_contact_required') && reason.field) return `field:${reason.field}`;
+  if (reason.code === 'signature_field_missing') return 'signature';
+  if (reason.code === 'status_annex_signature_missing') return 'annex-signature';
+  if (REVIEW_CODES.includes(reason.code)) return 'review';
+  return `${reason.code}:${reason.message}`;
+}
+
+export interface LocalDraftInput {
+  /** 畫面目前的合約（欄位、簽名框、審閱交付日、簽署方式都是畫面上的值）。 */
+  contract: Contract;
+  mandateItems: readonly MandateItem[] | null;
+  method: 'online' | 'paper';
+  pages: Pick<PdfPageMap, 'statusAnnexPage'> | null | undefined;
+  now: Date;
+}
+
+/** 畫面即時算的缺項，換成送簽前檢查的原因形狀。用送簽 API 的同一組檢查函式，不另寫條件。 */
+export function localDraftReasons({ contract, mandateItems, method, pages, now }: LocalDraftInput): SendCheckReason[] {
+  let labels: string[] = [];
+  try {
+    labels = missingFieldsForSendOf(contract, mandateItems ? { mandateItems: [...mandateItems] } : undefined);
+  } catch {
+    labels = [];
+  }
+  const reasons: SendCheckReason[] = labels.map((field) => ({ code: 'fields_missing', message: `${field}還沒填`, field }));
+  for (const message of signatureBoxBlockers(contract, pages)) reasons.push({ code: message.endsWith('還沒有簽名框') ? 'signature_field_missing' : 'status_annex_signature_missing', message });
+  // 紙本不受審閱期的閘門管；包租不套審閱期（#1164、#910）
+  const item = reviewMissingItem(contract, method, now);
+  if (item) reasons.push({ code: reviewPeriodSendReasons(contract, now)[0]?.code ?? 'review_not_delivered', message: item.text } as SendCheckReason);
+  return reasons;
+}
+
+export interface MergeInput {
+  contract: Contract;
+  mandateItems: readonly MandateItem[] | null;
+  caseId: string | null;
+  /** 送簽前檢查的原因。檢查失敗或還沒有結果是 null。 */
+  check: { reasons: readonly SendCheckReason[] } | null;
+  local: readonly SendCheckReason[];
+}
+
+export function mergeDraftBlockers({ contract, mandateItems, caseId, check, local }: MergeInput): DraftBlockerList {
+  const reasons: SendCheckReason[] = [...(check?.reasons ?? [])];
+  const seen = new Set(reasons.map(keyOf));
+  for (const r of local) {
+    const key = keyOf(r);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    reasons.push(r);
+  }
+  const base = `/contracts/${encodeURIComponent(contract.id)}/edit`;
+  const anchors = new Set<string>();
+  const items = reasons.map((reason): DraftBlockerItem => {
+    const link = blockerLinkOf(contract, mandateItems, caseId, reason);
+    // 這一頁就是續編頁：連到續編頁的連結只留錨點；沒有錨點的（頁頂）等於沒有位置可去
+    const same = link?.href === base ? '' : link?.href.startsWith(`${base}#`) ? link.href.slice(base.length) : null;
+    const href = same === null ? (link?.href ?? null) : same || null;
+    if (href?.startsWith('#') && href !== `#${SIGNATURE_ANCHOR}` && (reason.code === 'fields_missing' || reason.code === 'term_overlap' || REVIEW_CODES.includes(reason.code))) anchors.add(href.slice(1));
+    if (REVIEW_CODES.includes(reason.code)) anchors.add(REVIEW_ANCHOR);
+    return { key: keyOf(reason), code: reason.code, text: reason.message, href, linkLabel: href ? (link?.label ?? null) : null, owner: href ? null : blockerOwnerOf(reason) };
+  });
+  return { items, anchors };
+}
+
+/**
+ * 畫面能不能說「可以送簽」。
+ * - sendable：送簽前檢查是最新的、回可以送簽，而且畫面沒有任何缺項。
+ * - blocked：有缺項。
+ * - pending：有還沒存的變更或檢查更新中，結果還不確定。
+ * - unknown：檢查沒有結果（失敗）。畫面不說可以送簽；送簽 API 在送出時照常檢查。
+ */
+export function draftSendState({ items, check, fresh }: { items: readonly DraftBlockerItem[]; check: { sendable: boolean; reasons: readonly SendCheckReason[] } | null; fresh: boolean }): 'sendable' | 'blocked' | 'pending' | 'unknown' {
+  if (items.length > 0 || (check && (!check.sendable || check.reasons.length > 0))) return 'blocked';
+  if (!check) return 'unknown';
+  return fresh ? 'sendable' : 'pending';
+}
