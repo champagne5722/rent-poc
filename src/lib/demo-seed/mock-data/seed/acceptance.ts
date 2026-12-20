@@ -157,8 +157,9 @@ async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: stri
     created = true;
   }
   const s = seedSigningFor(ctx, org);
-  const contractId = await contractIdOfCase(s, caseId);
-  const state = await s.inOrg(async (tx) => (await tx.query<{ boxes: number; delivered: string | null }>(`SELECT jsonb_array_length(signature_fields)::int AS boxes, review_delivered_on::text AS delivered FROM org.contracts WHERE id = $1`, [contractId])).rows[0]);
+  // 只讀的查詢不經 s.inOrg：它每個交易都撥時鐘，並在稽核鏈記一筆 demo_seed.write，已經補齊的組織重跑時就不是「沒有任何寫入」（#1091）
+  const contractId = (await withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.contracts WHERE case_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1', [caseId])).rows[0]?.id)) ?? (await contractIdOfCase(s, caseId));
+  const state = await withTx(orgCtx, async (tx) => (await tx.query<{ boxes: number; delivered: string | null }>(`SELECT jsonb_array_length(signature_fields)::int AS boxes, review_delivered_on::text AS delivered FROM org.contracts WHERE id = $1`, [contractId])).rows[0]);
   if (state.boxes === 0) {
     const start = addDays(taipeiDate(ctx.now), 30) as SpecDate;
     const end = addDays(start, 364) as SpecDate;

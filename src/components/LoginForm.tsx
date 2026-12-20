@@ -6,7 +6,9 @@ import { AUTH_CONFIG } from '@/lib/auth/config';
 import { normalizeOtpInput } from '@/lib/otp-input';
 import AuthPanel from './AuthPanel';
 import styles from './AuthPanel.module.css';
+import DemoAccountNotice from './DemoAccountNotice';
 import OnboardingForm from './OnboardingForm';
+import type { DemoLoginAccount } from '@/lib/demo-seed/login-accounts';
 
 // 登入頁（MIL-103，ADR-0022）：兩步。第一步輸入 email 寄驗證碼，第二步輸入 6 碼驗證碼。
 // 通過驗證但還沒有身分的帳號，在同一張卡片內選屋主或經理人建第一個組織（MIL-106）。
@@ -34,7 +36,7 @@ async function postJson(url: string, body: unknown): Promise<{ ok: boolean; stat
   return { ok: response.ok, status: response.status, body: json };
 }
 
-export default function LoginForm({ next, noIdentity }: { next: string; noIdentity: boolean }) {
+export default function LoginForm({ next, noIdentity, demoAccounts = null }: { next: string; noIdentity: boolean; demoAccounts?: readonly DemoLoginAccount[] | null }) {
   const [codeForm] = Form.useForm<{ code?: string }>();
   const [resent, setResent] = useState(false);
   const [step, setStep] = useState<Step>('email');
@@ -185,6 +187,9 @@ export default function LoginForm({ next, noIdentity }: { next: string; noIdenti
             </Flex>
           </Flex>
         )}
+
+        {/* 示範站才有：頁面在正式環境傳 null（#1088） */}
+        <DemoAccountNotice accounts={demoAccounts} />
       </Flex>
     </AuthPanel>
   );

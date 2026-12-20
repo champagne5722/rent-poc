@@ -73,12 +73,17 @@ export async function seedOpsStaff(ctx: SeedCtx): Promise<void> {
     if (!('operator' in rec) || !rec.operator) continue;
     const account = ctx.accounts.get(rec.email);
     if (!account) continue;
+    // 已經是營運端員工就不再呼叫寫入函式：它們帶時間的寫入每次都在稽核鏈記一筆 demo_seed.write，重跑會留下沒有資料變動的稽核事件（#1091）
+    const had = await withTx({ kind: 'control' }, async (tx) => (await tx.query('SELECT 1 FROM control.ops_staff WHERE user_id = $1', [account.userId])).rows.length > 0);
+    if (had) {
+      record(ctx, `營運端員工：${rec.operator.dept} ${OPS_ROLE_NAME[rec.operator.role]}`, false);
+      continue;
+    }
     const created = await withTx({ kind: 'control' }, async (tx) => {
       const departmentId = await ensureOpsDepartment(tx, { name: rec.operator.dept }, at);
       const roleId = await ensureOpsRole(tx, { name: OPS_ROLE_NAME[rec.operator.role], functionUnits: [] }, at);
-      const had = (await tx.query('SELECT 1 FROM control.ops_staff WHERE user_id = $1', [account.userId])).rows.length > 0;
       await addOpsStaff(tx, { userId: account.userId, departmentId, roleIds: [roleId] }, at);
-      return !had;
+      return true;
     });
     record(ctx, `營運端員工：${rec.operator.dept} ${OPS_ROLE_NAME[rec.operator.role]}`, created);
   }

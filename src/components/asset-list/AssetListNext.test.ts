@@ -200,4 +200,21 @@ describe('資產列表的建立入口（#946）', () => {
     expect(src).not.toContain('新版還沒有建立');
     expect(src).not.toContain('hasCreateScreen');
   });
+
+  describe('空狀態的下一步（#1088）', () => {
+    const empty = (canRegister: boolean) => renderToStaticMarkup(createElement(AssetListNext, { rows: [], canRegister }));
+
+    it('有 property.manage：寫明先登錄第一個物件，並有到新增物件的動作', () => {
+      const out = empty(true);
+      expect(text(out)).toContain('先登錄第一個物件');
+      // 動作在說明文字之後（空狀態內），不只是頁首右側的建立動作
+      expect(out.slice(out.indexOf('先登錄第一個物件'))).toMatch(/<a[^>]*href="\/properties\/new"[^>]*>新增物件<\/a>/);
+    });
+
+    it('沒有權限：說明找誰處理，頁面上沒有新增物件的連結', () => {
+      const out = empty(false);
+      expect(text(out)).toContain('請向你所屬組織的管理員');
+      expect(out).not.toContain('href="/properties/new"');
+    });
+  });
 });

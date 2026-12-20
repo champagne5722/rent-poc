@@ -196,7 +196,7 @@ GitHub repo variables：
 | `PLATFORM_OPERATOR_EMAILS` | 平台營運者的 email（單一個） |
 | `DOTTEDSIGN_ENABLED` | `true` 時掛載點點簽 secrets，否則是 mock 模式 |
 
-GitHub secrets 只有 `DEMO_VERIFY_AUTH_PASSWORD`（部署後驗收用，說明見「部署後驗收」）。Secret Manager 的名稱：
+repo 沒有 GitHub secrets。舊的 `DEMO_VERIFY_AUTH_PASSWORD` 已不使用（#1020），驗證用密碼只存在 Secret Manager。Secret Manager 的名稱：
 
 | 名稱 | 內容 | 誰讀得到 |
 |---|---|---|
@@ -205,7 +205,7 @@ GitHub secrets 只有 `DEMO_VERIFY_AUTH_PASSWORD`（部署後驗收用，說明�
 | `auth-secret` | 登入驗證碼雜湊的金鑰 | 執行用 service account |
 | `cloudsql-postgres-password` | `postgres` 管理者密碼，break-glass 與清空資料用 | 只有操作者本人 |
 | `demo-basic-auth-password` | Basic Auth 密碼（使用者保管的那一組） | 執行用 service account |
-| `demo-verify-auth-password` | 第二組 Basic Auth 密碼（驗證用，#1009）。隨機產生，使用者不需要知道 | 執行用 service account |
+| `demo-verify-auth-password` | 第二組 Basic Auth 密碼（驗證用，#1009）。隨機產生，使用者不需要知道 | 執行用 service account 與部署用 service account（讀）；部署用 service account 另可新增版本（#1020） |
 | `dottedsign-client-id`、`dottedsign-client-secret` | 點點簽 demo Application | 執行用 service account |
 
 ## 資料庫
@@ -466,31 +466,99 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 | | 使用者保管的那組 | 驗證用的那組 |
 |---|---|---|
 | 帳號 | `demo` | `verify` |
-| 密碼存放 | Secret Manager `demo-basic-auth-password` | Secret Manager `demo-verify-auth-password`，與 GitHub secret `DEMO_VERIFY_AUTH_PASSWORD` 是同一個值 |
-| 誰用 | 使用者與示範對象 | CI 的 `acceptance` 工作 |
+| 密碼存放 | Secret Manager `demo-basic-auth-password` | 只在 Secret Manager `demo-verify-auth-password`（#1020 起不再有 GitHub secret） |
+| 誰用 | 使用者與示範對象 | CI 的 `acceptance` 工作（`demo-acceptance.yml`），用 Workload Identity Federation 登入後讀 `:latest` |
 
 - 驗證用的密碼由程式隨機產生，不寫進 repo、issue、PR 與任何紀錄。沒有人需要看到它。
-- `acceptance` 在 `deploy` 成功之後執行 `scripts/ci/demo-acceptance.mjs`：以 a.admin、haoju.admin、lin 三個示範帳號登入（驗證碼從 `/demo/otp` 取），檢查 a.admin 的案件列表與一件案件詳情、haoju.admin 的不動產詳情與刊登區、下載一份已簽 PDF 並確認內容是 PDF、前台 `/rent/search` 的地圖載入完成。
+- `acceptance` 在 `deploy` 成功之後執行 `scripts/ci/demo-acceptance.mjs`：以 a.admin、haoju.admin、lin 三個示範帳號登入（驗證碼從 `/demo/otp` 取），檢查 a.admin 的案件列表與一件案件詳情、haoju.admin 的不動產詳情與刊登區、屋主 lin 的物件列表（#1091：必須看得到自己名下的示範物件，並能開啟一件物件的詳情）、下載一份已簽 PDF 並確認內容是 PDF、前台 `/rent/search` 的地圖載入完成。
 - 結果寫在 workflow 的步驟摘要，每一項列通過或失敗與原因。有任何一項失敗時 workflow 失敗，摘要列出失敗項目。不回滾部署：要不要回滾由人看摘要決定（做法見「回滾」）。
 - 點點簽沙盒項目（#1026）：`acceptance` 另外檢查示範站連到點點簽沙盒。`/api/meta` 的 `mock` 必須是 `false`（repo variable `DOTTEDSIGN_ENABLED` 是 `true`）；從三個帳號各找簽署中的合約，`GET /api/contracts/<id>/sign-link` 必須回 200 且連結是點點簽的網址（證明種子送簽時任務真的建在沙盒），`POST /api/contracts/<id>/resend` 必須回 200 並帶 `resent_to`。這一項只呼叫示範站自己的 API，CI 不需要點點簽金鑰，也不改任何合約。
-- 簽完到生效（#1059）：兩項。「簽署連結讀得到任務編號」只解析「簽署連結與重寄」那一項拿到的連結（不呼叫點點簽），沒通過時下一項不執行，不會送簽、不會用掉驗收合約。「點點簽沙盒：簽完到合約生效」以驗收專用組織（`chou@example.com`，一般屋主，示範帳號看不到，營運端看得到）的管理員登入，先接著簽簽署中的合約，沒有才從種子備好、審閱期已滿的待送簽合約取一份：送簽、以簽署連結在點點簽沙盒完成每位簽署人的簽署（Quick Sign）、等網站收到完成通知，合約必須已完成、案件必須生效中。每次驗收用掉一份；待送簽的合約用完記為略過（驗收合約已用完，下次清空重建時補），驗收帳號還不存在記為略過（驗收帳號尚未建立（下次清空重建時建立）），都不判失敗。**這個 PR 合併後，示範站要清空重建一次**（`docs/demo-reset-runbook.md`）才有驗收組織；重建之前這一項是略過。簽署連結不印出，CI 不需要點點簽金鑰。做法、官方依據與假設見 `docs/dottedsign-integration.md` 的「簽完到合約生效」。
+- 簽完到生效（#1059）：兩項。「簽署連結讀得到任務編號」只解析「簽署連結與重寄」那一項拿到的連結（不呼叫點點簽），沒通過時下一項不執行，不會送簽、不會用掉驗收合約。「點點簽沙盒：簽完到合約生效」以驗收專用組織（`chou@example.com`，一般屋主，示範帳號看不到，營運端看得到）的管理員登入，先接著簽簽署中的合約，沒有才從種子備好、審閱期已滿的待送簽合約取一份：送簽、以簽署連結在點點簽沙盒完成每位簽署人的簽署（Quick Sign）、等網站收到完成通知，合約必須已完成、案件必須生效中。每次驗收用掉一份；待送簽的合約用完記為略過（驗收合約已用完，下次清空重建時補），驗收帳號還不存在記為略過（驗收帳號尚未建立（下次清空重建時建立）），都不判失敗。**驗收組織要靠補示範資料或清空重建才有**：示範站不想清空時，執行 `demo-backfill`（見「補示範資料」）；重建或補完之前這一項是略過。簽署連結不印出，CI 不需要點點簽金鑰。做法、官方依據與假設見 `docs/dottedsign-integration.md` 的「簽完到合約生效」。
 - 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
 - 第二組不影響第一組：沒有設定 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
 
-輪換驗證用的密碼（兩處必須同步，否則 `acceptance` 通不過第一層保護）：
+輪換驗證用的密碼（#1020）：在 GitHub 的 Actions 頁籤執行 `rotate-verify-password`，分支選 `demo`；或執行 `gh workflow run rotate-verify-password.yml --ref demo`。不在本機下指令。它依序做：
 
-1. 產生新密碼，同時寫進 Secret Manager 與 GitHub secret，不顯示在畫面上：
+1. 產生隨機密碼（`openssl rand -hex 24`），先用 `::add-mask::` 遮蔽，再用 stdin 寫成 `demo-verify-auth-password` 的新版本。值不印出、不寫檔、不進摘要與輸出。
+2. 重新部署 Cloud Run（`gcloud run services update`，建新 revision，讀 `:latest`）。這一步同時設定環境變數 `VERIFY_AUTH_ROTATED_AT`（目前時間）：它的值沒有任何程式讀取，用途只是讓服務設定有變動，強制建出新 revision。這個變數會留在服務上，每次輪換更新它的值，不必手動清除。
+3. 呼叫 `demo-acceptance.yml` 跑部署後驗收。全部通過代表新密碼已生效。
 
-   ```bash
-   NEW_PASSWORD=$(openssl rand -hex 24)
-   printf '%s' "$NEW_PASSWORD" | gcloud secrets versions add demo-verify-auth-password --data-file=- --project "$PROJECT"
-   printf '%s' "$NEW_PASSWORD" | gh secret set DEMO_VERIFY_AUTH_PASSWORD --repo champagne5722/rent-poc
-   unset NEW_PASSWORD
-   ```
+失敗時的狀態：
 
-2. 重新部署，讓新實例讀到新密碼：`gh workflow run ci-deploy.yml --ref demo`。部署成功後 `acceptance` 會用新密碼執行。
+| 失敗在 | 結果 | 處理 |
+|---|---|---|
+| 第 1 步寫入前 | 舊密碼仍有效，示範站照常 | 看紀錄修正後重跑 |
+| 第 2 步 | 新版本已存在。Cloud Run 的 secret 環境變數在實例啟動時才解析，新舊實例可能並存，密碼可能是新也可能是舊 | 重跑輪換，重跑後兩邊一致。無法退回舊密碼，回復方法只有重跑輪換 |
+| 第 3 步 | 示範站已換新密碼，驗收沒過 | 看 `acceptance` 的摘要；問題修好後執行 `gh workflow run ci-deploy.yml --ref demo` |
+
+輪換 workflow 與 `ci-deploy` 的 deploy 共用併發群組 `deploy-demo`。群組只保留一個執行中與一個排隊中的工作，新工作進來時，已在排隊的工作會被取消。被取消的工作不會自動補跑，必須在前一個工作結束後重跑。
+
+舊版本不會自動停用。要停用舊版本或刪除舊的 GitHub secret `DEMO_VERIFY_AUTH_PASSWORD`，必須使用者說「刪」。
 
 輪換使用者保管的那組，照上一節「換 Basic Auth 密碼」。兩組互不影響。
+
+### 驗證用密碼的權限設定（#1020，一次性）
+
+**必須在 #1020 合併後、第一次推 demo 之前完成。** 沒做時，部署本身成功，但 `acceptance` 讀不到 secret 而失敗（不回滾部署）。
+
+`acceptance` 與輪換 workflow 都用部署用 service account（`DEPLOY_SA`，`rent-poc-deployer@<專案 ID>.iam.gserviceaccount.com`）登入。它對 `demo-verify-auth-password` 需要兩個權限，只限這個 secret，不給整個專案：
+
+| 角色 | 用途 |
+|---|---|
+| `roles/secretmanager.secretAccessor` | `acceptance` 讀 `:latest` |
+| `roles/secretmanager.secretVersionAdder` | 輪換 workflow 新增版本 |
+
+由有權限的操作者執行一次（需要 `secretmanager.secrets.setIamPolicy`）：
+
+```bash
+PROJECT=<專案 ID>
+DEPLOY_SA="rent-poc-deployer@${PROJECT}.iam.gserviceaccount.com"
+gcloud secrets add-iam-policy-binding demo-verify-auth-password --project "$PROJECT" \
+  --member="serviceAccount:${DEPLOY_SA}" --role=roles/secretmanager.secretAccessor
+gcloud secrets add-iam-policy-binding demo-verify-auth-password --project "$PROJECT" \
+  --member="serviceAccount:${DEPLOY_SA}" --role=roles/secretmanager.secretVersionAdder
+```
+
+沒設定時，`acceptance` 在讀 secret 那一步失敗，錯誤是權限不足。輪換 workflow 另需要部署用 service account 能更新 Cloud Run 服務；部署本來就需要，不用另設。
+
+### 補示範資料（#1091）
+
+示範站上有使用者自己建的帳號與組織時，不得清空。這時用 `demo-backfill` workflow 補資料：只新增缺少的資料，已存在的資料不改、不刪。
+
+什麼時候用哪一個：
+
+| 情況 | 做法 |
+|---|---|
+| 種子新增了項目（例如驗收專用組織），示範站要補上；示範站上有使用者自己建的資料 | 補示範資料 |
+| 簽署中的示範合約或附件二掛在模擬的簽署服務商，按「取得簽署連結」回 409 | 補示範資料 |
+| 資料庫結構換了基準（migration 被拒絕執行），或資料已壞到不能補 | 清空重建（見「清空 demo 資料」）。必須先得到使用者同意，使用者說「刪」才刪 |
+| 示範站完全沒有使用者自己的資料，而且要整份換成新版種子 | 兩者皆可。清空重建會連歷史案件一起換成新日期 |
+
+補資料做兩件事：
+
+1. 補上新版種子有、示範站沒有的項目。目前只有驗收專用組織與它的待送簽合約（#1059）。不整份重跑種子：案件與申請的日期依執行日平移，換一天重跑會讓申請送出失敗（租賃單位已被占用）。之後種子再新增項目，要能補進既有示範站，就在 `src/lib/demo-seed/backfill/run.ts` 的 `backfillSeed` 加一項，並在 `backfill.test.ts` 加對照。
+2. 簽署中、掛在模擬服務商的示範合約與附件二，照產品的正常規則改送點點簽沙盒：附件二先撤回，合約撤回後複製為新草稿、沿用交付日、重新送簽到沙盒（包租契約書重送時一併送出新的附件二）。全部走正式的函式，不直接改資料庫的狀態，撤回與重送都有合約歷程與稽核事件，稽核鏈連續。簽署進度會回到第一位簽署人（沙盒無法替前面的人簽，與種子的 live 模式相同）。
+
+只處理示範組織。使用者自己建的帳號與組織不碰。能重複執行：第二次輸出「沒有要補的項目」，不寫入任何資料，也不向沙盒建任務。撤回之後重送失敗而停在草稿的合約，下一次執行會接著重送。
+
+執行：到 GitHub 的 Actions 頁籤執行 `demo-backfill`，分支選 `demo`；或 `gh workflow run demo-backfill.yml --ref demo`。不在本機下指令。它只在 `demo` 分支、而且 repo 變數 `DOTTEDSIGN_ENABLED` 是 `true` 時執行，與部署共用併發群組。補完之後接著跑部署後驗收。
+
+輸出只有筆數與類別（寫在步驟摘要），不含 ID、姓名、email 或地址。有項目失敗時 workflow 失敗，摘要列出失敗的類別與筆數。
+
+一次性的設定（由有權限的人做一次，部署用 service account 不能自己做）：
+
+1. 種子角色要能登入：用管理者身分（break-glass，見「break-glass」）執行 `scripts/db/create-demo-seeder.mjs`，`DEMO_SEEDER_PASSWORD` 用隨機產生的十六進位字串（`openssl rand -hex 24`）。
+2. 把種子角色的連線字串存進 Secret Manager 的 `demo-seed-database-url`：`postgres://<種子角色>:<上面的密碼>@127.0.0.1:5432/rentpoc`。主機是 Cloud SQL Auth Proxy 的本機位址（workflow 在 5432 啟動它），資料庫名稱 `rentpoc`。不貼進 issue、PR 或對話。
+3. 授權部署用 service account：對 `demo-seed-database-url`、`dottedsign-client-id`、`dottedsign-client-secret` 有 `roles/secretmanager.secretAccessor`；對 `<專案 ID>-files-general` bucket 有 `roles/storage.objectUser`（驗收組織的謄本寫進這裡）。沒設定時，workflow 在讀 secret 或寫檔案那一步失敗，資料庫沒動。
+4. 取捨：清空腳本跑完會收回種子角色的登入能力；補資料需要它能登入，所以這個角色在示範站持續可以登入，直到你把它改回不能登入。不用時執行 `ALTER ROLE <種子角色> NOLOGIN PASSWORD NULL`，下次補資料前再做第 1 步。這個角色的權限等同 `app_rw`，只能經 Cloud SQL Auth Proxy 連線，部署用 service account 以外的身分讀不到連線字串。
+
+本機演練（不連任何真實環境，兩個一次性元件：PostgreSQL 18 容器、假的點點簽沙盒）：
+
+```bash
+scripts/demo-backfill/rehearse-local.sh
+```
+
+最後一行必須是「演練全部完成」。演練先建舊版示範站（模擬簽署服務商、前一天建、沒有驗收組織）與一組使用者自己的帳號與組織，再跑兩次補資料並檢查：簽署中的文件都是點點簽任務且取得得到沙盒連結、驗收專用組織存在、沒有任何筆數減少、使用者自己的組織完全不變、稽核鏈驗證通過、第二次沒有任何寫入。自動化測試是 `src/lib/demo-seed/backfill/backfill.test.ts`（PGlite）與 `scripts/ci/workflows-backfill.test.mjs`。
 
 ### 清空 demo 資料
 

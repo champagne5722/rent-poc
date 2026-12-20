@@ -1,0 +1,44 @@
+# 部署後驗收（#1009、#1020）。由 ci-deploy 的 acceptance 工作與 rotate-verify-password 呼叫，不直接觸發。
+# 驗證用密碼只存在 Secret Manager 的 demo-verify-auth-password（#1020）：用 Workload Identity Federation 登入後讀 :latest，
+# 輸出由 get-secretmanager-secrets 自動遮蔽。不使用 GitHub secret。
+# 呼叫端必須給 id-token: write。部署用 service account 必須能讀這個 secret，設定步驟見 docs/deployment.md。
+name: demo-acceptance
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: auth
+        name: 用 Workload Identity Federation 登入 GCP
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+      - id: verify-secret
+        name: 從 Secret Manager 讀驗證用密碼
+        uses: google-github-actions/get-secretmanager-secrets@v3
+        with:
+          secrets: |-
+            password:${{ vars.GCP_PROJECT_ID }}/demo-verify-auth-password/latest
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 安裝 Chromium
+        run: npx playwright install --with-deps chromium
+      - name: 驗收示範站
+        run: node scripts/ci/demo-acceptance.mjs
+        env:
+          DEMO_ORIGIN: https://rent-poc-demo-${{ vars.GCP_PROJECT_NUMBER }}.asia-east1.run.app
+          DEMO_VERIFY_USER: verify
+          DEMO_VERIFY_PASSWORD: ${{ steps.verify-secret.outputs.password }}
