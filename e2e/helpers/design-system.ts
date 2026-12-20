@@ -19,6 +19,10 @@ export const DS_METRICS = {
   windowBackground: 'rgb(239, 239, 240)',
   cardBackground: 'rgb(249, 249, 250)',
   brand: '#5e6ad2',
+  /** 「設定」範本：內容欄的大標題 24px／600，輸入框高 30 到 32px。 */
+  titleSize: '24/600',
+  settingControlMin: 30,
+  settingControlMax: 32,
 } as const;
 
 export interface DesignSystemExpectation {
@@ -26,6 +30,10 @@ export interface DesignSystemExpectation {
   minRows: number;
   /** 內容欄的區段標題（h2），由上而下。空狀態的頁面是空的。 */
   sections: readonly string[];
+  /** 「設定」範本的頁面：至少有幾個可以改的控制項（輸入框）。有傳就量大標題與控制項的高度。 */
+  minSettingControls?: number;
+  /** 平台營運者改過品牌色之後量的頁面：--brand 應該是這個值。不傳是主題檔的預設值。 */
+  brand?: string;
 }
 
 export async function designSystemViolations(page: Page, expectation: DesignSystemExpectation): Promise<string[]> {
@@ -46,7 +54,8 @@ export async function designSystemViolations(page: Page, expectation: DesignSyst
 
       // 主題：強調色只有一個變數
       const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().toLowerCase();
-      if (brand !== metrics.brand) out.push(`強調色 --brand 是「${brand}」，應為 ${metrics.brand}`);
+      const expectedBrand = expected.brand ?? metrics.brand;
+      if (brand !== expectedBrand) out.push(`強調色 --brand 是「${brand}」，應為 ${expectedBrand}`);
 
       // 外框：視窗底色、卡片底色、卡片離視窗 8px、圓角 12px、側欄 244px
       const card = main.getBoundingClientRect();
@@ -92,8 +101,26 @@ export async function designSystemViolations(page: Page, expectation: DesignSyst
       const titles = Array.from(main.querySelectorAll('section > div > h2')).filter(visible).map((el) => (el.textContent ?? '').trim());
       if (titles.join('｜') !== expected.sections.join('｜')) out.push(`區段是「${titles.join('、')}」，應為「${expected.sections.join('、')}」`);
 
-      // 按鈕（卡片內）：高 28px。側欄項目：高 28px
-      for (const el of Array.from(main.querySelectorAll('[data-slot="button"]')).filter(visible)) {
+      // 「設定」範本：大標題 24px／600；可以改的控制項（輸入框）高 30 到 32px
+      if (expected.minSettingControls !== undefined) {
+        const h1 = main.querySelector('h1');
+        const h1Style = h1 ? getComputedStyle(h1) : null;
+        const title = h1Style ? `${parseFloat(h1Style.fontSize)}/${h1Style.fontWeight}` : '沒有 h1';
+        if (title !== metrics.titleSize) out.push(`設定頁的大標題是 ${title}，應為 ${metrics.titleSize}`);
+        const controls = Array.from(main.querySelectorAll('[data-slot="setting-control"] [data-slot="input"]')).filter(visible);
+        if (controls.length < expected.minSettingControls) out.push(`設定頁的控制項有 ${controls.length} 個，至少要 ${expected.minSettingControls} 個`);
+        for (const el of controls) {
+          if (height(el) < metrics.settingControlMin - 0.5 || height(el) > metrics.settingControlMax + 0.5) {
+            out.push(`設定頁的控制項高 ${height(el)}px，應為 ${metrics.settingControlMin} 到 ${metrics.settingControlMax}px`);
+          }
+        }
+        for (const row of Array.from(main.querySelectorAll('[data-slot="setting-row"]')).filter(visible)) {
+          if (!row.querySelector('[data-slot="field-label"]')?.textContent?.trim()) out.push(`設定頁有一列沒有名稱：「${(row.textContent ?? '').slice(0, 20)}」`);
+        }
+      }
+
+      // 按鈕（卡片內）：高 28px。側欄項目：高 28px。元件樣本（data-slot="specimen"）展示三種高度，不在這裡量
+      for (const el of Array.from(main.querySelectorAll('[data-slot="button"]')).filter((el) => visible(el) && !el.closest('[data-slot="specimen"]'))) {
         if (!near(height(el), metrics.buttonHeight)) out.push(`按鈕高 ${height(el)}px，應為 ${metrics.buttonHeight}px：「${(el.textContent ?? '').slice(0, 20)}」`);
       }
       for (const el of Array.from(document.querySelectorAll('[data-sidebar="menu-button"]')).filter(visible)) {

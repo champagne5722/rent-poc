@@ -21,6 +21,7 @@ const FIRST_LEVEL_PAGES: ReadonlyArray<readonly [key: string, files: readonly st
   ['members', ['src/components/MembersPanel.tsx', 'src/app/settings/members/(list)/page.tsx']],
   ['paymentAccounts', ['src/components/PaymentAccountList.tsx', 'src/app/payment-accounts/(list)/page.tsx']],
   ['desk', ['src/components/DeskQueue.tsx', 'src/app/desk/(list)/page.tsx']],
+  ['designSystem', ['src/lib/design-system/view.ts', 'src/app/settings/design-system/page.tsx']],
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -44,6 +45,7 @@ describe('一級頁面的標題取自選單常數', () => {
     expect(read('src/app/payment-accounts/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.paymentAccounts\}/);
     expect(read('src/app/desk/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.desk\}/);
     expect(read('src/app/settings/members/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.members\}/);
+    expect(read('src/app/settings/design-system/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.designSystem\}/);
   });
 });
 

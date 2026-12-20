@@ -62,6 +62,8 @@ export const uiStructureExempt = [
 export const designSystemPages = [
   "src/app/owner/(overview)/*.tsx",
   "src/components/asset-overview/*.tsx",
+  "src/app/settings/design-system/*.tsx",
+  "src/components/design-system-settings/*.tsx",
 ];
 
 const eslintConfig = defineConfig([

@@ -22,6 +22,7 @@ import {
   ListTodo,
   LogOut,
   MessagesSquare,
+  Palette,
   Settings,
   ShieldCheck,
   Users,
@@ -70,6 +71,7 @@ const MENU_ICONS: Record<AdminMenuKey, ComponentType<LucideProps>> = {
   desk: ClipboardCheck,
   'owner-overview': LayoutGrid,
   members: Users,
+  'design-system': Palette,
 };
 
 /** 一行組織名稱。點開是切換身分（有兩種以上身分時，MIL-106）、登入者與登出。 */

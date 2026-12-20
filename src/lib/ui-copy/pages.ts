@@ -2,10 +2,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import AssetOverviewNext from '@/components/asset-overview/AssetOverviewNext';
 import OverviewSkeleton from '@/components/reui/templates/OverviewSkeleton';
+import SettingsTemplate from '@/components/reui/templates/SettingsTemplate';
 import { EMPTY_ASSET_OVERVIEW } from '@/lib/asset-overview/facts';
 import { EVERY_CASE_FACTS, ONLY_REGISTRATIONS_FACTS } from '@/lib/asset-overview/facts.fixture';
 import { DEMO_ASSET_ACCOUNTS } from '@/lib/demo-seed/mock-data/asset-list-rows';
 import { demoAssetOverview } from '@/lib/demo-seed/mock-data/asset-overview';
+import { BRAND_MESSAGE, type Hex } from '@/lib/design-system/brand';
+import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
+import { designSystemView, type DesignSystemViewState } from '@/lib/design-system/view';
 import { NAV_LABEL } from '@/lib/nav/labels';
 
 // 受文字檢查的頁面。只給測試用。
@@ -26,6 +30,20 @@ export const TEMPLATE_DIR = 'src/components/reui/templates';
 
 const TODAY = '2026-12-20';
 
+/** 設計系統設定頁的一種畫面：值讀真的主題檔，狀態由參數決定。 */
+function designSystemHtml(saved: Hex | null, state: Partial<DesignSystemViewState> = {}): string {
+  const vars = loadThemeVars();
+  const defaultBrand = defaultBrandOf(vars);
+  const effective = saved ?? defaultBrand;
+  const noop = () => undefined;
+  const view = designSystemView(
+    { vars, defaultBrand, saved, surfaces: brandSurfacesOf(vars) },
+    { input: effective, lastValid: effective, busy: false, ...state },
+    { onInput: noop, onSave: noop, onReset: noop },
+  );
+  return renderToStaticMarkup(createElement(SettingsTemplate, view));
+}
+
 export const COPY_PAGES: readonly CopyPage[] = [
   {
     name: NAV_LABEL.overview,
@@ -38,6 +56,19 @@ export const COPY_PAGES: readonly CopyPage[] = [
       { name: '沒有資產', html: renderToStaticMarkup(createElement(AssetOverviewNext, { overview: EMPTY_ASSET_OVERVIEW })) },
       { name: '沒有資產（不是屋主或業者）', html: renderToStaticMarkup(createElement(AssetOverviewNext, { overview: EMPTY_ASSET_OVERVIEW, canHoldAssets: false })) },
       { name: '載入中', html: renderToStaticMarkup(createElement(OverviewSkeleton, { title: NAV_LABEL.overview })) },
+    ],
+  },
+  {
+    name: NAV_LABEL.designSystem,
+    covers: ['src/app/settings/design-system/*.tsx', 'src/components/design-system-settings/*.tsx'],
+    copySources: ['src/lib/design-system/view.ts', 'src/lib/design-system/brand.ts', 'src/components/reui/templates/page-types.ts'],
+    renders: () => [
+      { name: '預設值', html: designSystemHtml(null) },
+      { name: '已存另一個品牌色', html: designSystemHtml('#1f6f5c', { notice: 'saved' }) },
+      { name: '還原之後', html: designSystemHtml(null, { notice: 'reset' }) },
+      { name: '對比不合格', html: designSystemHtml(null, { input: '#f5d90a' }) },
+      { name: '色碼格式不對', html: designSystemHtml(null, { input: '#12' }) },
+      { name: '存檔失敗', html: designSystemHtml(null, { input: '#1f6f5c', lastValid: '#1f6f5c', serverError: BRAND_MESSAGE.requestFailed }) },
     ],
   },
 ];

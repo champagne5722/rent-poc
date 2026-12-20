@@ -11,9 +11,9 @@ import { listFiles, isUiStructureExempt, readRepoFile, stripComments } from './s
  * 共用版型：頁首（PageHeader）加列表、詳情、設定、精靈的外框。表單頁以 PageHeader 開頭。
  * 新框架（shadcn/ui 加 ReUI）的頁面用 WorkspaceFrame（工作區加屬性欄）或 ReuiRoot（自己的列表外框，例如物件列表）當最外層（#832）。
  * 列表用共用的列表工作區 ListWorkspace（#849、#871）。
- * 設計系統 v2 的頁面用 src/components/reui/templates/ 的頁面範本當最外層（第一個是總覽 OverviewTemplate）。
+ * 設計系統 v2 的頁面用 src/components/reui/templates/ 的頁面範本當最外層（總覽 OverviewTemplate、設定 SettingsTemplate）。
  */
-const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot', 'ListWorkspace', 'OverviewTemplate'] as const;
+const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot', 'ListWorkspace', 'OverviewTemplate', 'SettingsTemplate'] as const;
 
 /** 後台 page.tsx 與它的主元件。沒有權限與找不到的分支用 NoAccess 等元件，不在這裡檢查。 */
 const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[]]> = [
@@ -48,6 +48,7 @@ const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[
   ['src/app/requests/new/page.tsx', ['src/components/mandate-requests/RequestNewPage.tsx']],
   ['src/app/requests/proxy/[id]/page.tsx', ['src/components/proxy-requests/ProxyRequestDetail.tsx']],
   ['src/app/requests/proxy/new/page.tsx', ['src/components/proxy-requests/ProxyRequestNewPage.tsx']],
+  ['src/app/settings/design-system/page.tsx', ['src/components/design-system-settings/DesignSystemSettings.tsx']],
   ['src/app/settings/members/(list)/page.tsx', ['src/components/MembersPanel.tsx']],
 ];
 
