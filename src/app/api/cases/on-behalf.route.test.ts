@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openCaseLedger } from '@/lib/case-ledger';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
 import { dispatch, findOrCreateParty, insertCaseMember, listCaseMembers } from '@/lib/case-store';
 import { setMailer } from '@/lib/mailer';
@@ -256,6 +257,66 @@ describe('業者代操作：發起退租（move_out.start，MIL-136）', () => {
     expect(outOfScope).toEqual(NOT_FOUND);
     expect(await snap(await postMoveOut(jsonReq('POST'), ids(newUlid())))).toEqual(outOfScope);
     expect((await rowsOf<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [leaseCaseId]))[0].state).toBe('active');
+  });
+});
+
+/** 開台帳並備一個收款帳戶，讓入帳能走完（R7 的登錄成功與沒有寫入的對照）。 */
+async function openLedgerWithAccount(caseId: string): Promise<string> {
+  const accountId = newUlid();
+  await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+    await openCaseLedger(tx, caseId, { deposit: 40000, startDate: '2026-11-01', endDate: '2027-10-31', payDay: 5, rent: 20000 });
+    await tx.query(
+      `INSERT INTO org.payment_accounts (id, org_id, name, holder_kind, holder_name, account_kind, bank_code, account_last4)
+       VALUES ($1, $2, '業者代收戶', 'other', '業者', 'general', '812', '0123')`,
+      [accountId, kit.orgA],
+    );
+  });
+  return accountId;
+}
+
+describe('R7（ADR-0014 決議 2）：登記入帳限出租人，以及委託範圍含收租的代管業者', () => {
+  it('代管案件，範圍含收租、台帳已開：業者登錄成功（201），入帳寫在業者組織，登錄者是業者的員工', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['rent_collection']);
+    const account = await openLedgerWithAccount(leaseCaseId);
+    asPractice();
+    const res = await postReceipt(jsonReq('POST', { ...receiptBody(), paymentAccountId: account }), ids(leaseCaseId));
+    expect(res.status).toBe(201);
+    const rows = await rowsOf<{ recorded_by_party_id: string }>(kit.orgA, 'SELECT recorded_by_party_id FROM org.receipt_confirmations WHERE case_id = $1', [leaseCaseId]);
+    expect(rows).toEqual([{ recorded_by_party_id: TEST_PARTY_ID }]);
+  });
+
+  it('代管案件，範圍不含收租、台帳已開：被拒，回應與案件不存在逐位元相同，沒有任何入帳寫入', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['repair', 'inspection', 'deposit_management']);
+    const account = await openLedgerWithAccount(leaseCaseId);
+    asPractice();
+    const denied = await snap(await postReceipt(jsonReq('POST', { ...receiptBody(), paymentAccountId: account }), ids(leaseCaseId)));
+    expect(denied).toEqual(NOT_FOUND);
+    expect(await rowsOf(kit.orgA, 'SELECT 1 FROM org.receipt_confirmations WHERE case_id = $1', [leaseCaseId])).toEqual([]);
+  });
+
+  it('委託終止後：範圍含收租也被拒（受託人在連結案件的權限結束）', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId, mandate } = await seedManaged(['rent_collection']);
+    const account = await openLedgerWithAccount(leaseCaseId);
+    asPractice();
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) =>
+      dispatch(tx, mandate.caseId, { type: 'terminate_mandate', reason: '終止' }, { actor: { partyId: TEST_PARTY_ID } }),
+    );
+    expect(await snap(await postReceipt(jsonReq('POST', { ...receiptBody(), paymentAccountId: account }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('代管案件的屋主（出租人，別的組織）不能在業者的案件登錄入帳：回應與案件不存在相同', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['rent_collection']);
+    const account = await openLedgerWithAccount(leaseCaseId);
+    asOwnerParty(WANG);
+    expect(await snap(await postReceipt(jsonReq('POST', { ...receiptBody(), paymentAccountId: account }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
   });
 });
 

@@ -56,12 +56,12 @@ const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在'
 const PAST = new Date('2026-01-01T00:00:00.000Z');
 const TERMS = { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 };
 
-async function insertCase(orgId: string, over: { businessType?: string; open?: boolean } = {}): Promise<string> {
+async function insertCase(orgId: string, over: { businessType?: string | null; caseKind?: string; open?: boolean } = {}): Promise<string> {
   const caseId = newUlid();
   await withTx({ kind: 'org', orgId }, async (tx) => {
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', $3, '板橋區某某路 3 樓')`,
-      [caseId, orgId, over.businessType ?? 'self_managed'],
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, $4, 'active', $3, '板橋區某某路 3 樓')`,
+      [caseId, orgId, over.businessType === undefined ? 'self_managed' : over.businessType, over.caseKind ?? 'lease'],
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
     if (over.open !== false) await openCaseLedger(tx, caseId, TERMS);
@@ -242,6 +242,29 @@ describe('POST /api/cases/[id]/receipts', () => {
       const lessor = await addMemberRow(kit.orgA, caseId, 'lessor', 'owner@example.com', '陳屋主');
       asOrg(kit.orgB, lessor);
       expect(await snap(await postReceipt(jsonReq(body(account)), ctx(caseId)))).toEqual(NOT_FOUND);
+    });
+
+    it('R7：轉租案件的主辦組織（包租業者是出租人）staff 可以登錄，轉租的承租人與唯讀成員被拒', async () => {
+      const caseId = await insertCase(kit.orgA, { caseKind: 'sublease', businessType: null });
+      const account = await newAccount(kit.orgA);
+      const lessee = await addMemberRow(kit.orgA, caseId, 'lessee', 'sub-tenant@example.com', '次承租人');
+      asOrg(kit.orgB, lessee);
+      expect(await snap(await postReceipt(jsonReq(body(account)), ctx(caseId)))).toEqual(NOT_FOUND);
+      asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+      expect(await snap(await postReceipt(jsonReq(body(account)), ctx(caseId)))).toEqual(NOT_FOUND);
+      asOrg(kit.orgA, TEST_PARTY_ID, 'staff');
+      expect((await postReceipt(jsonReq(body(account)), ctx(caseId))).status).toBe(201);
+    });
+
+    it('R7：自管案件的 admin 可以登錄；承租人身分（個人脈絡）被拒', async () => {
+      const caseId = await insertCase(kit.orgA);
+      const account = await newAccount(kit.orgA);
+      const lessee = await addMemberRow(kit.orgA, caseId, 'lessee', 'tenant2@example.com', '王租客');
+      actAsContext({ kind: 'party', userId: newUlid(), partyId: lessee, requestId: 't' });
+      // 個人脈絡不是組織脈絡，進不了組織的寫入入口
+      expect((await postReceipt(jsonReq(body(account)), ctx(caseId))).status).toBe(403);
+      asOrg(kit.orgA, TEST_PARTY_ID, 'admin');
+      expect((await postReceipt(jsonReq(body(account)), ctx(caseId))).status).toBe(201);
     });
 
     it('代管案件沒有生效中的委託：一律拒絕，回應與案件不存在相同（範圍含與不含收租的對照在 on-behalf.route.test.ts）', async () => {
