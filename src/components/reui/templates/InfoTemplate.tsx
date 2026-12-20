@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, CircleDashed, CircleDot, PanelRight } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
@@ -15,8 +15,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/ui/table';
 import { Textarea } from '@/components/reui/ui/textarea';
 import { StatusBadge, type ListRowData } from '@/components/reui/patterns/ListRow';
-import { recallListPosition, type RecordPosition } from '@/lib/record-order';
+import { markOpenedFromList, recallListPosition, type RecordPosition } from '@/lib/record-order';
 import { cn } from '@/lib/utils';
+import { INFO_CONTENT_COLUMN } from './info-layout';
 import PageFrame from './PageFrame';
 
 // 版型：資訊頁（#1131、#1128 第三節）。用在詳情與引導式建立。
@@ -112,6 +113,8 @@ export type InfoSection =
 /** 不能復原的動作送出前的確認（#944 第 3 條）。確認失敗時視窗維持開啟，顯示 error。 */
 export interface InfoConfirm {
   open: boolean;
+  /** danger：不能復原又會讓東西失效的動作（退回、記錄撤回），確認鍵用危險樣式。 */
+  tone?: 'danger';
   title: string;
   body: string;
   okText: string;
@@ -126,6 +129,8 @@ export interface InfoTemplateProps {
   mode?: 'detail' | 'guided';
   /** 麵包屑的第一層，也是「第 n／共 m」的來源列表。 */
   list: { label: string; href: string };
+  /** 麵包屑的第二層「這一筆」。沒傳時用 title。 */
+  crumb?: string;
   title: string;
   /** 標題下一行：屬於誰。 */
   owner?: string;
@@ -161,7 +166,7 @@ function Pager({ listHref }: { listHref: string }) {
   const step = (target: string | null, label: string, icon: ReactNode) =>
     target ? (
       <Button asChild variant="ghost" size="icon-sm">
-        <Link href={target} aria-label={label}>
+        <Link href={target} aria-label={label} onClick={() => markOpenedFromList(listHref, target)}>
           {icon}
         </Link>
       </Button>
@@ -271,10 +276,10 @@ function FormField({ formId, field }: { formId: string; field: InfoField }) {
 
   if (field.type === 'radio' || field.type === 'checks') {
     return (
-      <FieldSet data-invalid={invalid}>
+      <FieldSet data-invalid={invalid} aria-describedby={describedBy}>
         <FieldLegend variant="label">{field.label}</FieldLegend>
         {field.type === 'radio' ? (
-          <RadioGroup id={id} value={field.value ?? ''} onValueChange={field.onChange} aria-invalid={invalid} aria-describedby={describedBy}>
+          <RadioGroup id={id} value={field.value ?? ''} onValueChange={field.onChange} aria-invalid={invalid}>
             {field.options.map((option) => (
               <Field key={option.value} orientation="horizontal" data-disabled={option.disabled || undefined}>
                 <RadioGroupItem id={`${id}-${option.value}`} value={option.value} disabled={option.disabled} />
@@ -286,7 +291,7 @@ function FormField({ formId, field }: { formId: string; field: InfoField }) {
           </RadioGroup>
         ) : (
           <FieldGroup id={id} data-slot="checkbox-group" className="gap-2">
-            {field.options.map((option, index) => {
+            {field.options.map((option) => {
               const checked = field.value.includes(option.value);
               return (
                 <Field key={option.value} orientation="horizontal">
@@ -295,7 +300,6 @@ function FormField({ formId, field }: { formId: string; field: InfoField }) {
                     checked={checked}
                     disabled={option.disabled}
                     aria-invalid={invalid}
-                    aria-describedby={index === 0 ? describedBy : undefined}
                     onCheckedChange={(next) => field.onChange(next === true ? [...field.value, option.value] : field.value.filter((v) => v !== option.value))}
                   />
                   <FieldLabel htmlFor={`${id}-${option.value}`} className="font-normal">
@@ -342,7 +346,7 @@ function FormField({ formId, field }: { formId: string; field: InfoField }) {
   );
 }
 
-function Section({ section }: { section: InfoSection }) {
+function Section({ section, onSubmitted }: { section: InfoSection; onSubmitted: () => void }) {
   return (
     <section aria-labelledby={`${section.id}-title`} className="flex flex-col gap-3">
       <h2 id={`${section.id}-title`} className="text-sm font-medium">
@@ -391,6 +395,7 @@ function Section({ section }: { section: InfoSection }) {
           onSubmit={(event) => {
             event.preventDefault();
             section.onSubmit();
+            onSubmitted();
           }}
         >
           <fieldset disabled={section.disabled} className="flex flex-col gap-(--field-gap)">
@@ -411,27 +416,28 @@ function Section({ section }: { section: InfoSection }) {
   );
 }
 
-/** 欄位錯誤出現時，焦點移到第一個有錯的欄位（依欄位順序）。 */
-function useFocusFirstError(sections: readonly InfoSection[]) {
-  const key = sections
-    .flatMap((s) => (s.kind === 'form' ? s.fields.filter((f) => f.error).map((f) => `${s.id}|${f.name}|${f.error}`) : []))
-    .join(',');
-  const previous = useRef('');
+/**
+ * 欄位錯誤出現、或使用者再按一次送出時，焦點移到第一個有錯的欄位（依欄位順序）。
+ * submits 是送出的次數：沒改內容就再送出、得到同一個錯誤時，焦點仍會移過去。
+ */
+function useFocusFirstError(sections: readonly InfoSection[], submits: number) {
+  const first = sections.flatMap((s) => (s.kind === 'form' ? s.fields.filter((f) => f.error).map((f) => ({ formId: s.id, name: f.name, error: f.error })) : []))[0];
+  const key = first ? JSON.stringify([first.formId, first.name, first.error]) : '';
   useEffect(() => {
-    if (key && key !== previous.current) {
-      const [formId, name] = key.split(',')[0].split('|');
-      const root = document.getElementById(fieldId(formId, name));
-      const target = root?.matches('input, select, textarea, button') ? root : root?.querySelector<HTMLElement>('input, button, select, textarea');
-      target?.focus();
-      target?.scrollIntoView({ block: 'center' });
-    }
-    previous.current = key;
-  }, [key]);
+    if (!first) return;
+    const root = document.getElementById(fieldId(first.formId, first.name));
+    const target = root?.matches('input, select, textarea, button') ? root : root?.querySelector<HTMLElement>('input, button, select, textarea');
+    target?.focus();
+    target?.scrollIntoView({ block: 'center' });
+    // first 由 key 代表；只在錯誤或送出次數變了時移動焦點
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, submits]);
 }
 
-export default function InfoTemplate({ mode = 'detail', list, title, owner, status, progress, statusLine, sections, aside, action, confirm, notice }: InfoTemplateProps) {
+export default function InfoTemplate({ mode = 'detail', list, crumb, title, owner, status, progress, statusLine, sections, aside, action, confirm, notice }: InfoTemplateProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
-  useFocusFirstError(sections);
+  const [submits, setSubmits] = useState(0);
+  useFocusFirstError(sections, submits);
   const hasAside = !notice && Boolean(aside.facts?.length || aside.list?.items.length || aside.summary?.length);
 
   // 一顆按鈕：有網址時是連結，有 form 時送出內容欄的那張表單
@@ -466,10 +472,11 @@ export default function InfoTemplate({ mode = 'detail', list, title, owner, stat
   );
 
   return (
-    <PageFrame template="info" title={title} breadcrumb={list} tools={tools} action={actionNode} aside={hasAside ? <AsideBody aside={aside} /> : undefined}>
+    <PageFrame template="info" title={title} breadcrumb={{ ...list, current: crumb }} tools={tools} action={actionNode} aside={hasAside ? <AsideBody aside={aside} /> : undefined}>
       {notice ? (
         <Empty>
           <EmptyHeader>
+            <h1 className="sr-only">{title}</h1>
             <EmptyDescription>{notice}</EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -477,7 +484,7 @@ export default function InfoTemplate({ mode = 'detail', list, title, owner, stat
         <div
           data-slot="page-content"
           data-mode={mode}
-          className="mx-auto flex w-full max-w-(--guided-content-max-width) flex-col gap-(--section-gap) px-(--content-padding-x) pt-(--content-padding-top) pb-(--content-padding-bottom)"
+          className={INFO_CONTENT_COLUMN}
         >
           <div className="flex flex-col gap-2">
             <h1 className="text-xl font-medium">{title}</h1>
@@ -502,13 +509,22 @@ export default function InfoTemplate({ mode = 'detail', list, title, owner, stat
             )}
           </div>
           {sections.map((section) => (
-            <Section key={section.id} section={section} />
+            <Section key={section.id} section={section} onSubmitted={() => setSubmits((n) => n + 1)} />
           ))}
         </div>
       )}
       {confirm && (
         <AlertDialog open={confirm.open} onOpenChange={(open) => !open && !confirm.busy && confirm.onCancel()}>
-          <AlertDialogContent>
+          <AlertDialogContent
+            // 因欄位錯誤而關閉時，焦點留給有錯的欄位，不回到頁首的按鈕
+            onCloseAutoFocus={(event) => {
+              const invalid = document.querySelector<HTMLElement>('[data-slot="page-content"] [aria-invalid="true"]');
+              if (invalid) {
+                event.preventDefault();
+                invalid.focus();
+              }
+            }}
+          >
             <AlertDialogHeader>
               <AlertDialogTitle>{confirm.title}</AlertDialogTitle>
               <AlertDialogDescription>{confirm.body}</AlertDialogDescription>
@@ -522,6 +538,7 @@ export default function InfoTemplate({ mode = 'detail', list, title, owner, stat
               <AlertDialogCancel disabled={confirm.busy}>{confirm.cancelText}</AlertDialogCancel>
               {/* 對話框的確認鍵不佔頁面的主要動作位置（backoffice-ui 核心規則）。preventDefault：確認後由頁面決定關不關，失敗時維持開啟 */}
               <AlertDialogAction
+                variant={confirm.tone === 'danger' ? 'destructive' : 'default'}
                 disabled={confirm.busy}
                 onClick={(event) => {
                   event.preventDefault();

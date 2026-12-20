@@ -70,6 +70,11 @@ describe('核對面板：資訊頁版型（#1131）', () => {
     expect(head).toContain('送出判定');
   });
 
+  it('麵包屑的「這一筆」是項目編號末碼，認得出是哪一筆', () => {
+    const out = render(header({ id: '01JABCDEFGHJKMNPQRSTVWXYZ0' }), preview());
+    expect(headerOf(out)).toContain('共有人同意書 VWXYZ0');
+  });
+
   it('標題下一行是登錄方組織；右欄是項目屬性與下一步，沒有可填元素', () => {
     expect(html).toContain('王家');
     const aside = asideOf(html);

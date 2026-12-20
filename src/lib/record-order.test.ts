@@ -31,8 +31,9 @@ describe('rememberListOrder 與 recallListPosition（列表版型存的順序）
 
   it('從列表存的順序找得到這一筆；上一筆、下一筆是網址', async () => {
     vi.stubGlobal('sessionStorage', fakeStorage);
-    const { rememberListOrder, recallListPosition } = await import('./record-order');
+    const { rememberListOrder, recallListPosition, markOpenedFromList } = await import('./record-order');
     rememberListOrder('/desk', ['/desk/items/a', '/desk/co-owner-consents/b', '/desk/ownership/c']);
+    markOpenedFromList('/desk', '/desk/co-owner-consents/b');
     expect(recallListPosition('/desk', '/desk/co-owner-consents/b')).toEqual({ index: 2, total: 3, prev: '/desk/items/a', next: '/desk/ownership/c' });
     vi.unstubAllGlobals();
   });
@@ -47,10 +48,27 @@ describe('rememberListOrder 與 recallListPosition（列表版型存的順序）
     vi.unstubAllGlobals();
   });
 
+  it('列表上沒有點這一筆（回到列表後直接打網址）：沒有位置', async () => {
+    store.clear();
+    vi.stubGlobal('sessionStorage', fakeStorage);
+    const { rememberListOrder, recallListPosition, markOpenedFromList } = await import('./record-order');
+    rememberListOrder('/desk', ['/desk/items/a', '/desk/items/b']);
+    markOpenedFromList('/desk', '/desk/items/a');
+    expect(recallListPosition('/desk', '/desk/items/a')).not.toBeNull();
+    // 回到列表：列表重存順序並清掉「從列表打開」的標記
+    rememberListOrder('/desk', ['/desk/items/a', '/desk/items/b']);
+    expect(recallListPosition('/desk', '/desk/items/a')).toBeNull();
+    // 點上一筆、下一筆換一筆時也標記
+    markOpenedFromList('/desk', '/desk/items/b');
+    expect(recallListPosition('/desk', '/desk/items/b')).toMatchObject({ index: 2, prev: '/desk/items/a' });
+    vi.unstubAllGlobals();
+  });
+
   it('瀏覽器停用儲存時當作沒有位置，不拋出例外', async () => {
     vi.stubGlobal('sessionStorage', { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } });
-    const { rememberListOrder, recallListPosition } = await import('./record-order');
+    const { rememberListOrder, recallListPosition, markOpenedFromList } = await import('./record-order');
     expect(() => rememberListOrder('/desk', ['/x'])).not.toThrow();
+    expect(() => markOpenedFromList('/desk', '/x')).not.toThrow();
     expect(recallListPosition('/desk', '/x')).toBeNull();
     vi.unstubAllGlobals();
   });

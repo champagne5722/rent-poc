@@ -68,6 +68,14 @@ test.describe('資訊頁版型 共有人同意書核對', () => {
     await direct.close();
   });
 
+  test('回到列表後在同一個分頁直接打網址，也看不到「第 n／共 m」（G18）', async () => {
+    await page.goto('/desk');
+    await expect(page.locator('[data-template="list"] a[href^="/desk/co-owner-consents/"]').first()).toBeVisible();
+    await page.goto(detailHref);
+    await expect(page.locator('[data-template="info"] h1')).toBeVisible();
+    await expect(page.locator('[data-slot="record-pager"]')).toHaveCount(0);
+  });
+
   test('結構與尺寸（G8、G9、G14、G17）', async () => {
     await page.goto(detailHref);
     const root = page.locator('[data-template="info"]');

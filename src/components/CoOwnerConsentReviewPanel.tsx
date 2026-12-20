@@ -180,7 +180,7 @@ function Review({ header, preview, today }: { header: CoOwnerReviewHeader; previ
   const [busy, setBusy] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   // 送出的結果與「項目狀態已變」的說明：寫在標題下的一行狀態文字
-  const [result, setResult] = useState<string | null>(null);
+  const [result, setResult] = useState<{ text: string; tone?: 'error' } | null>(null);
 
   const setReviewField = (patch: ReviewFormValues, field: ReviewFormField) => {
     setReview((v) => ({ ...v, ...patch }));
@@ -197,7 +197,7 @@ function Review({ header, preview, today }: { header: CoOwnerReviewHeader; previ
         return;
       case 'stale':
         setPending(null);
-        setResult(failure.message);
+        setResult({ text: failure.message, tone: 'error' });
         router.refresh();
         return;
       default:
@@ -236,7 +236,7 @@ function Review({ header, preview, today }: { header: CoOwnerReviewHeader; previ
       setBusy(false);
       if (outcome.kind === 'ok') {
         setPending(null);
-        setResult(DECISION_DONE_TEXT[outcome.outcome]);
+        setResult({ text: DECISION_DONE_TEXT[outcome.outcome] });
         router.refresh();
         return;
       }
@@ -249,7 +249,7 @@ function Review({ header, preview, today }: { header: CoOwnerReviewHeader; previ
     setBusy(false);
     if (outcome.kind === 'ok') {
       setPending(null);
-      setResult(endDoneText(outcome.afterSigning));
+      setResult({ text: endDoneText(outcome.afterSigning) });
       router.refresh();
       return;
     }
@@ -339,12 +339,13 @@ function Review({ header, preview, today }: { header: CoOwnerReviewHeader; previ
     });
   }
 
-  const statusLine =
-    problem !== null ? { text: `現在只能退回這份同意書：${recheckText(problem)}。通過的選項已關閉。`, tone: 'warning' as const } : { text: result ?? step.detail };
+  // 送出的結果優先；其次是只能退回的限制；都沒有時寫這個狀態接下來要做什麼
+  const statusLine = result ?? (problem !== null ? { text: `現在只能退回這份同意書：${recheckText(problem)}。通過的選項已關閉。`, tone: 'warning' as const } : { text: step.detail });
 
   return (
     <InfoTemplate
       list={{ label: NAV_LABEL.desk, href: '/desk' }}
+      crumb={shortUlid(header.id) ? `共有人同意書 ${shortUlid(header.id)}` : undefined}
       title="共有人同意書核對"
       owner={header.claimantOrgName ?? undefined}
       status={statusPresentation('coOwnerConsent', status)}
@@ -369,6 +370,8 @@ function Review({ header, preview, today }: { header: CoOwnerReviewHeader; previ
           ? {
               open: true,
               ...confirmText(pending),
+              // 退回與記錄撤回會讓同意書不計入門檻，用危險樣式
+              tone: pending.form === 'end' || pending.verdict === 'reject' ? ('danger' as const) : undefined,
               cancelText: '返回修改',
               busy,
               error: modalError ?? undefined,

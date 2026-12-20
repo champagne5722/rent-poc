@@ -47,6 +47,11 @@ describe('資訊頁版型的結構', () => {
     expect(header).toContain('共有人同意書核對');
   });
 
+  it('麵包屑的「這一筆」可以和頁面標題不同', () => {
+    const header = between(html({ crumb: '共有人同意書 VWXYZ0' }), '<header', '</header>');
+    expect(header).toContain('共有人同意書 VWXYZ0');
+  });
+
   it('伺服器端沒有「第 n／共 m」：只有從列表打開時才在瀏覽器顯示（G18）', () => {
     expect(html()).not.toContain('換一筆');
   });
@@ -113,6 +118,7 @@ describe('資訊頁版型的結構', () => {
   it('notice：只顯示原因，沒有內容、右欄與動作', () => {
     const out = html({ notice: '只有平台營運者能開啟', action: undefined });
     expect(out).toContain('只有平台營運者能開啟');
+    expect(out.match(/<h1/g)).toHaveLength(1);
     expect(out).not.toContain('page-aside');
     expect(out).not.toContain('同意書資訊');
   });

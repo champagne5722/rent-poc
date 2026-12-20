@@ -14,8 +14,8 @@ export type TemplateKind = 'list' | 'info' | 'single';
 export interface PageFrameProps {
   template: TemplateKind;
   title: string;
-  /** 有值時頁首左邊是麵包屑「列表名稱 › title」，不寫 h1（資訊頁的 h1 在內容欄）。 */
-  breadcrumb?: { label: string; href: string };
+  /** 有值時頁首左邊是麵包屑「列表名稱 › 這一筆」（current，沒傳時用 title），不寫 h1（資訊頁的 h1 在內容欄）。 */
+  breadcrumb?: { label: string; href: string; current?: string };
   /** 頁首右端、主要動作之前的工具，例如「第 n／共 m」。 */
   tools?: ReactNode;
   /** 頁首右端的主要動作。至多一個。 */
@@ -53,7 +53,7 @@ export default function PageFrame({ template, title, breadcrumb, tools, action, 
               <BreadcrumbSeparator />
               <BreadcrumbItem className="min-w-0">
                 <BreadcrumbPage data-slot="page-name" className="truncate">
-                  {title}
+                  {breadcrumb.current ?? title}
                 </BreadcrumbPage>
               </BreadcrumbItem>
             </BreadcrumbList>

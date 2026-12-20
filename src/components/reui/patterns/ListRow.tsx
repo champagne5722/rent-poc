@@ -53,12 +53,12 @@ export default function ListRow({ row, loading = false }: { row: ListRowData; lo
   }
   const body = (
     <>
-          <ItemContent className="min-w-0 flex-row items-baseline gap-3">
-            <ItemTitle className="shrink-0">{row.title}</ItemTitle>
-            {row.details && row.details.length > 0 && <ItemDescription className="min-w-0 truncate">{row.details.join(' · ')}</ItemDescription>}
-          </ItemContent>
-          {row.status && <StatusBadge status={row.status} />}
-          {row.trailing && <span className={cn('shrink-0 text-sm tabular-nums', row.trailing.warn ? 'text-warning' : 'text-muted-foreground')}>{row.trailing.text}</span>}
+      <ItemContent className="min-w-0 flex-row items-baseline gap-3">
+        <ItemTitle className="shrink-0">{row.title}</ItemTitle>
+        {row.details && row.details.length > 0 && <ItemDescription className="min-w-0 truncate">{row.details.join(' · ')}</ItemDescription>}
+      </ItemContent>
+      {row.status && <StatusBadge status={row.status} />}
+      {row.trailing && <span className={cn('shrink-0 text-sm tabular-nums', row.trailing.warn ? 'text-warning' : 'text-muted-foreground')}>{row.trailing.text}</span>}
     </>
   );
   return <div role="listitem">{row.href ? <Item asChild><Link href={row.href}>{body}</Link></Item> : <Item>{body}</Item>}</div>;

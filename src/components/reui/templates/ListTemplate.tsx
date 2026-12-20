@@ -8,7 +8,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
 import FilterBar from '@/components/reui/patterns/FilterBar';
 import ListRow, { type ListRowData } from '@/components/reui/patterns/ListRow';
 import RowGroup from '@/components/reui/patterns/RowGroup';
-import { rememberListOrder } from '@/lib/record-order';
+import { markOpenedFromList, rememberListOrder } from '@/lib/record-order';
 import PageFrame from './PageFrame';
 
 // 版型：列表（#1130、#1128 第三節）。用在列表、收件、我的待辦。
@@ -48,7 +48,18 @@ export default function ListTemplate({ title, action, views, filterLabel = '檢�
   const orderKey = order.join('\n');
   // 只存網址，不存名稱或其他資料。換分頁或資料變了就重存
   useEffect(() => {
-    if (orderKey) rememberListOrder(window.location.pathname, orderKey.split('\n'));
+    if (!orderKey) return;
+    const listPath = window.location.pathname;
+    const hrefs = orderKey.split('\n');
+    rememberListOrder(listPath, hrefs);
+    // 點一列時記下「從列表打開」這一筆；直接打網址的不算（G18）
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest('[data-template="list"] a[href]') : null;
+      const href = link?.getAttribute('href');
+      if (href && hrefs.includes(href)) markOpenedFromList(listPath, href);
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
   }, [orderKey]);
   const actionNode: ReactNode = action ? (
     <Button asChild size="sm">

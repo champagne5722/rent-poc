@@ -1,4 +1,5 @@
 import { Skeleton } from '@/components/reui/ui/skeleton';
+import { INFO_CONTENT_COLUMN } from './info-layout';
 import PageFrame from './PageFrame';
 
 // 資訊頁版型載入中的骨架（#1131）：用和 InfoTemplate 相同的外框、內容欄寬與右欄，載入完成時版面不跳動。不整頁轉圈。
@@ -22,7 +23,7 @@ export default function InfoSkeleton({ list, title }: { list: { label: string; h
       <div
         data-slot="page-content"
         aria-busy="true"
-        className="mx-auto flex w-full max-w-(--guided-content-max-width) flex-col gap-(--section-gap) px-(--content-padding-x) pt-(--content-padding-top) pb-(--content-padding-bottom)"
+        className={INFO_CONTENT_COLUMN}
       >
         <div className="flex flex-col gap-2">
           <Skeleton className="h-7 w-64" />
