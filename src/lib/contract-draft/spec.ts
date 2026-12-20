@@ -7,6 +7,8 @@ import { TERMS } from '../labels';
 import { usesEquipmentAnnex } from '../contract-clauses';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { MANAGEMENT_OPTIONAL_ITEMS, usesManagementNotice } from '../management-notice';
+import { REVIEW_DELIVERY_TEXT } from '../labels/review-period-labels';
+import { reviewGateApplies } from '../review-period';
 import { MAX_DELIVERY_DAYS } from '../management-notice-clauses';
 import type { MandateItem } from '../mandate-schedule';
 import { statusAnnexRequired } from '../status-annex';
@@ -520,8 +522,22 @@ export function buildDraftSpec(contract: Contract, items: readonly MandateItem[]
   if (type === 'management') sections = managementSections(contract, items ?? []);
   else if (type === 'letting_mandate') sections = lettingSections(contract);
   else sections = leaseFamilySections(contract);
-  // 審閱期：租賃、轉租、委託管理受閘門管（包租不擋，但也能記錄）
-  sections.push({ id: 'review', title: '審閱期', fields: [{ id: REVIEW_ANCHOR, path: ['__review_delivered_on'], label: '交付契約全文的日期', kind: 'date', optional: false, hint: '把契約全文交給對方的日期，不得晚於今天。交付滿三個曆日後才能送簽。改動合約內容後交付日會清空，要重新記錄。' }] });
+  // 審閱期：租賃、轉租、委託管理受閘門管，包租不套審閱期（#910），交付日選填。是否受管用 reviewGateApplies，和送簽 API 同一個函式（#1164）
+  const gated = reviewGateApplies(type);
+  sections.push({
+    id: 'review',
+    title: '審閱期',
+    fields: [
+      {
+        id: REVIEW_ANCHOR,
+        path: ['__review_delivered_on'],
+        label: '交付契約全文的日期',
+        kind: 'date',
+        optional: !gated,
+        hint: gated ? `把契約全文交給對方的日期，不得晚於今天。${REVIEW_DELIVERY_TEXT.gateRule}改動合約內容後交付日會清空，要重新記錄。` : REVIEW_DELIVERY_TEXT.optionalNote,
+      },
+    ],
+  });
   return { readouts: readoutsOf(contract, items), sections };
 }
 
