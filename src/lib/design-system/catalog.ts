@@ -1,7 +1,7 @@
 // 設計系統展示站的清單（#1132）：後台用到的每一個基礎元件、組合元件與版型各一筆。
 // 展示站的總覽與元件頁都從這裡產生；src/lib/ui-structure/showcase-catalog.guard.test.ts 拿它和實際檔案比對，
 // 新增元件或版型而沒有登記時測試失敗。實際的範例（真的元件）在 src/components/reui/showcase/specimens.tsx。
-// 守住每一筆的檢查用規格 #1128 第四節的 G 編號：說明在 GUARD_TEXT。
+// 守住每一筆的檢查用規格 #1128 第四節的 G 編號：畫面上的白話在 GUARD_PLAIN。
 
 export type CatalogLayer = 'ui' | 'patterns' | 'templates';
 export type CatalogGroup = 'form' | 'layout' | 'navigation' | 'overlay' | 'feedback' | 'display' | 'pattern' | 'template';
@@ -33,26 +33,39 @@ export interface CatalogEntry {
 /** 展示站比對的三個目錄。 */
 export const CATALOG_DIRS = ['src/components/reui/ui', 'src/components/reui/patterns', 'src/components/reui/templates'] as const;
 
-/** 檢查的說明（規格 #1128 第四節）。 */
-export const GUARD_TEXT: Record<string, string> = {
-  G1: '不寫色碼、px 與任意值，只用主題檔的代號（eslint rent/ds-no-raw-values）',
-  G2: '用到的代號必須在主題檔裡（token-whitelist.guard.test.ts）',
-  G3: '原始碼和登記的雜湊一致，不改寫（base-components.guard.test.ts）',
-  G4: '組合元件只匯入基礎元件與語意類別；版型另可匯入組合元件與展示站的範例（eslint rent/ds-layer-imports）',
-  G5: '頁面只組合：不寫樣式、類別與原生元素（eslint rent/ds-page-composes-only）',
-  G6: '每個路由登記版型，主元件真的用了它（route-registry.guard.test.ts）',
-  G7: '右欄只收唯讀與導覽資料（型別測試）',
-  G8: '可填欄位只在允許的區域（渲染後量測）',
-  G9: '尺寸與字級和主題檔一致（渲染後量測）',
-  G10: '外框的捲動結構（usability.e2e.ts）',
-  G11: '可用性基準：axe、焦點、點擊範圍（usability.e2e.ts、jsx-a11y）',
-  G13: 'DESIGN.md 與主題檔的值一致（theme-sync.guard.test.ts）',
-  G14: '每頁至多一個主要動作，而且在頁首（渲染後量測）',
-  G15: '組合元件至少被兩個版型或頁面用到（patterns.guard.test.ts）',
-  G16: '列表點一列直接進詳情（渲染後量測）',
-  G17: '資訊頁內容欄的順序固定，提示只有一行字（型別測試、渲染後量測）',
-  G18: '「第 n／共 m」只在從列表打開時出現（渲染後量測）',
+/** 每一項自動檢查（規格 #1128 第四節的 G 編號）在畫面上的白話名稱。G 編號只留在程式與滑過提示。 */
+export const GUARD_PLAIN: Record<string, string> = {
+  G1: '顏色與尺寸只能用主題裡的值',
+  G2: '用到的顏色與尺寸都在主題裡',
+  G3: '元件原樣使用，不改寫',
+  G4: '只用基本元件組成',
+  G5: '頁面只套用版型，不自己畫',
+  G6: '每個頁面都指定版型',
+  G7: '右欄只放查看與切換用的資料',
+  G8: '能填寫的欄位只放在規定的位置',
+  G9: '尺寸與字級和主題一致',
+  G10: '只有工作區會捲動',
+  G11: '符合無障礙要求',
+  G13: '設計規範與主題的值一致',
+  G14: '每頁至多一個主要按鈕，放在頁首',
+  G15: '至少兩個頁面在用',
+  G16: '在列表點一列直接進詳情',
+  G17: '資訊頁內容的順序固定',
+  G18: '「第 n／共 m」只在從列表打開時出現',
 };
+
+/** 什麼時候檢查：改程式時（原始碼檢查）或打開畫面後（渲染後量測）。 */
+const ON_CODE = '每次改程式時自動檢查';
+const ON_SCREEN = '打開畫面後自動量測';
+export const GUARD_WHEN: Record<string, string> = {
+  G1: ON_CODE, G2: ON_CODE, G3: ON_CODE, G4: ON_CODE, G5: ON_CODE, G6: ON_CODE, G7: ON_CODE, G8: ON_SCREEN, G9: ON_SCREEN,
+  G10: ON_SCREEN, G11: ON_SCREEN, G13: ON_CODE, G14: ON_SCREEN, G15: ON_CODE, G16: ON_SCREEN, G17: ON_SCREEN, G18: ON_SCREEN,
+};
+
+/** 區段的出處：畫面上寫白話，檔案位置與檢查代號放在滑過提示。 */
+export function guardSource(file: string, guards: readonly string[]): { text: string; detail: string } {
+  return { text: `由自動檢查守住：${guards.map((g) => GUARD_PLAIN[g] ?? g).join('、')}`, detail: `${file} · ${guards.join('、')}` };
+}
 
 export const GROUP_LABEL: Record<CatalogGroup, string> = {
   form: '表單與輸入',
@@ -131,7 +144,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('accordion', 'Accordion', '摺疊清單', 'display', '一次展開一段的長清單。', { avoid: ['頁面的主結構不用摺疊。'] }),
   ui('collapsible', 'Collapsible', '可收合區', 'display', '展開或收起一段次要內容。'),
   ui('kbd', 'Kbd', '按鍵', 'display', '寫出鍵盤上的按鍵。'),
-  ui('icon-placeholder', 'IconPlaceholder', '圖示轉接', 'display', 'ReUI 原始碼用來選圖示庫的轉接元件，後台固定用 lucide 圖示，頁面不直接用。'),
+  ui('icon-placeholder', 'IconPlaceholder', '圖示轉接', 'display', '元件內部用來放圖示的轉接元件，頁面不直接用。'),
   // 組合元件
   {
     id: 'filter-bar',

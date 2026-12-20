@@ -238,11 +238,11 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
   },
   'radio-group': {
     example: (
-      <RadioGroup defaultValue="lease" aria-label="業務種類">
+      <RadioGroup defaultValue="lease" aria-label="合約類型">
         {[
-          ['lease', '租賃'],
-          ['management', '委託管理'],
-          ['master', '包租'],
+          ['lease', '租賃合約'],
+          ['management', '委託管理合約'],
+          ['master', '包租合約'],
         ].map(([value, label]) => (
           <Field key={value} orientation="horizontal">
             <RadioGroupItem id={`specimen-radio-${value}`} value={value} />
@@ -300,25 +300,25 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
   select: {
     example: (
       <Select defaultValue="lease">
-        <SelectTrigger aria-label="業務種類" className="w-48">
+        <SelectTrigger aria-label="合約類型" className="w-48">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="lease">租賃</SelectItem>
-          <SelectItem value="management">委託管理</SelectItem>
-          <SelectItem value="master">包租</SelectItem>
-          <SelectItem value="sublease">轉租</SelectItem>
+          <SelectItem value="lease">租賃合約</SelectItem>
+          <SelectItem value="management">委託管理合約</SelectItem>
+          <SelectItem value="master">包租合約</SelectItem>
+          <SelectItem value="sublease">轉租合約</SelectItem>
         </SelectContent>
       </Select>
     ),
     variants: NONE,
     sizes: [
-      item('小', <Measured><Select defaultValue="a"><SelectTrigger size="sm" aria-label="小的選單"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">租賃</SelectItem></SelectContent></Select></Measured>),
-      item('預設', <Measured><Select defaultValue="a"><SelectTrigger aria-label="預設的選單"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">租賃</SelectItem></SelectContent></Select></Measured>),
+      item('小', <Measured><Select defaultValue="a"><SelectTrigger size="sm" aria-label="小的選單"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">租賃合約</SelectItem></SelectContent></Select></Measured>),
+      item('預設', <Measured><Select defaultValue="a"><SelectTrigger aria-label="預設的選單"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">租賃合約</SelectItem></SelectContent></Select></Measured>),
     ],
     states: [
-      item('還沒選', <Select><SelectTrigger aria-label="還沒選" className="w-48"><SelectValue placeholder="請選擇業務種類" /></SelectTrigger><SelectContent><SelectItem value="a">租賃</SelectItem></SelectContent></Select>),
-      item('停用', <Select disabled defaultValue="a"><SelectTrigger aria-label="停用" className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">租賃</SelectItem></SelectContent></Select>),
+      item('還沒選', <Select><SelectTrigger aria-label="還沒選" className="w-48"><SelectValue placeholder="請選擇合約類型" /></SelectTrigger><SelectContent><SelectItem value="a">租賃合約</SelectItem></SelectContent></Select>),
+      item('停用', <Select disabled defaultValue="a"><SelectTrigger aria-label="停用" className="w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">租賃合約</SelectItem></SelectContent></Select>),
     ],
   },
   slider: {
@@ -400,7 +400,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     ),
     variants: [
       item('橫向', <Separator className="w-64" />),
-      item('直向', <span className="flex h-5 items-center gap-3"><span>租賃</span><Separator orientation="vertical" /><span>包租</span></span>),
+      item('直向', <span className="flex h-5 items-center gap-3"><span>租賃合約</span><Separator orientation="vertical" /><span>包租合約</span></span>),
     ],
     sizes: NONE,
     states: NONE,
@@ -1003,19 +1003,29 @@ export function specimenItems(id: string, part: SpecimenPart): SpecimenRows {
 /** 範例段還沒做、或元件本身沒有這種選項時的說明。 */
 export const SPECIMEN_TEXT = { later: '第二批補上', none: '這個元件沒有這種選項' } as const;
 
-/** 元件的一段範例：一項一列，左邊名稱與一句說明，右邊是真的元件（data-slot="specimen"）。單欄版型的展示變體用它。 */
+/** 元件的一段範例：一項一段，名稱與一句說明在上，真的元件在下（data-slot="specimen"）。單欄版型的展示變體用它。 */
 export function SpecimenRows({ id, part }: { id: string; part: SpecimenPart }) {
   const rows = specimenItems(id, part);
   if (rows.kind !== 'items') return <p className="px-4 py-3 text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</p>;
   return rows.items.map((entry) => (
-    <div key={entry.label} className="flex min-h-12 items-start gap-6 px-4 py-3 not-first:border-t">
-      <FieldContent className="w-40 shrink-0 grow-0">
+    <div key={entry.label} className="flex flex-col gap-3 px-4 py-4 not-first:border-t">
+      <FieldContent data-slot="specimen-label">
         <FieldTitle>{entry.label}</FieldTitle>
         {entry.note && <FieldDescription>{entry.note}</FieldDescription>}
       </FieldContent>
-      <div data-slot="specimen" className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+      <div data-slot="specimen" className="flex min-w-0 flex-wrap items-center gap-3">
         {entry.node}
       </div>
     </div>
   ));
+}
+
+/** 總覽卡片上的範例：元件的範例段，不能操作（inert），只給人看。沒有範例時寫「第二批補上」。 */
+export function SpecimenPreview({ id }: { id: string }) {
+  const rows = specimenItems(id, 'example');
+  return (
+    <div inert data-slot="specimen" className="flex h-36 items-center justify-center overflow-hidden border-b bg-background p-4">
+      {rows.kind === 'items' ? rows.items[0].node : <span className="text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</span>}
+    </div>
+  );
 }

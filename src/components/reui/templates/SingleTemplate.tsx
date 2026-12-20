@@ -6,7 +6,7 @@ import { Button } from '@/components/reui/ui/button';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
-import { SpecimenRows } from '@/components/reui/showcase/specimens';
+import { SpecimenPreview, SpecimenRows } from '@/components/reui/showcase/specimens';
 import type { SpecimenPart } from '@/components/reui/showcase/specimen-ids';
 import PageFrame, { type Breadcrumb } from './PageFrame';
 
@@ -58,7 +58,19 @@ export type SingleValue =
   /** 字級的樣本：用那一級的字寫 sample，右邊是尺寸。 */
   | { kind: 'type'; level: TypeLevel; sample: string; text: string }
   /** 連到另一頁。 */
-  | { kind: 'link'; href: string; text: string };
+  | { kind: 'link'; href: string; text: string }
+  /** 間距、高度或圓角：畫出實際的樣子，旁邊寫數值。px 來自主題檔的值。 */
+  | { kind: 'measure'; shape: 'width' | 'height' | 'radius'; px: number; text: string };
+
+/** 卡片區段的一張卡片：上半是元件的真實範例（不能操作），下半是名稱與一句說明，整張卡片連到 href。 */
+export interface SingleGalleryItem {
+  id: string;
+  title: string;
+  description: string;
+  href: string;
+  /** 範例的元件代號。沒有時卡片只有文字。 */
+  specimen?: string;
+}
 
 export interface SingleRow {
   id: string;
@@ -84,8 +96,10 @@ export interface SingleSection {
   rows: readonly SingleRow[];
   /** 展示變體：這一段是元件的範例（範例、變體、尺寸或狀態），一項一列，右邊是真的元件。有它時不看 rows。 */
   specimen?: { id: string; part: SpecimenPart };
-  /** 這一段在哪個檔、由哪幾項檢查守住（G 編號）。 */
-  source?: { file: string; guards: readonly string[] };
+  /** 這一段由哪些自動檢查守住：text 是畫面上的白話，detail（檔案位置與檢查代號）只放在滑過提示。 */
+  source?: { text: string; detail: string };
+  /** 展示變體：一格一張卡片。有它時不看 rows。 */
+  gallery?: readonly SingleGalleryItem[];
   /** 存不了的原因：標題一句，下面一行一項。 */
   error?: { title: string; lines: readonly string[] };
   /** 動作完成後的一句回饋。傳了（含空字串）就保留 role="status" 的容器，報讀器才讀得到後來出現的內容。 */
@@ -118,8 +132,51 @@ function Swatch({ hex }: { hex: string }) {
   );
 }
 
+/** 間距是一條橫條、高度是一條直條、圓角是一個有圓角的方塊；尺寸照實際的 px 畫。 */
+function MeasureShape({ shape, px }: { shape: 'width' | 'height' | 'radius'; px: number }) {
+  if (shape === 'radius') {
+    return (
+      <svg aria-hidden viewBox="0 0 48 48" width={48} height={48} className="shrink-0 text-primary">
+        <rect x={1} y={1} width={46} height={46} rx={px} fill="var(--brand-subtle)" stroke="currentColor" />
+      </svg>
+    );
+  }
+  const [w, h] = shape === 'width' ? [px, 8] : [8, px];
+  return (
+    <svg aria-hidden viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="shrink-0 text-primary">
+      <rect width={w} height={h} fill="currentColor" />
+    </svg>
+  );
+}
+
+function Gallery({ items }: { items: readonly SingleGalleryItem[] }) {
+  return (
+    <ul className="grid grid-cols-3 gap-4">
+      {items.map((item) => (
+        <li key={item.id} data-slot="gallery-card" className="relative flex flex-col overflow-hidden rounded-(--radius-surface) border bg-card hover:border-(--brand-border)">
+          {item.specimen && <SpecimenPreview id={item.specimen} />}
+          <div className="flex flex-col gap-1 p-4">
+            {/* 連結蓋滿整張卡片：點卡片任何地方都進元件頁 */}
+            <Link href={item.href} className="font-medium after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:rounded-(--radius-surface) after:focus-visible:ring-3 after:focus-visible:ring-ring/50">
+              {item.title}
+            </Link>
+            <p className="text-muted-foreground">{item.description}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
   switch (value.kind) {
+    case 'measure':
+      return (
+        <span data-slot="measure" className="flex items-center gap-3">
+          <MeasureShape shape={value.shape} px={value.px} />
+          <span className={VALUE_TEXT}>{value.text}</span>
+        </span>
+      );
     case 'link':
       return (
         <Link href={value.href} className="shrink-0 font-medium whitespace-nowrap text-primary underline-offset-4 hover:underline">
@@ -179,7 +236,6 @@ function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
   }
 }
 
-const SOURCE_GUARDS = '守住它的檢查：';
 function Section({ section }: { section: SingleSection }) {
   const headingId = `single-${section.id}`;
   const errorId = section.error ? `${headingId}-error` : undefined;
@@ -196,11 +252,11 @@ function Section({ section }: { section: SingleSection }) {
         )}
       </div>
       {section.source && (
-        <p data-slot="section-source" className="mb-2 text-xs font-medium text-muted-foreground">
-          {section.source.file}
-          {section.source.guards.length > 0 && ` · ${SOURCE_GUARDS}${section.source.guards.join('、')}`}
-        </p>
+        <p data-slot="section-source" title={section.source.detail} className="mb-2 text-xs font-medium text-muted-foreground">{section.source.text}</p>
       )}
+      {section.gallery ? (
+        <Gallery items={section.gallery} />
+      ) : (
       <div className="overflow-hidden rounded-(--radius-surface) border bg-card">
         {section.specimen ? (
           <SpecimenRows id={section.specimen.id} part={section.specimen.part} />
@@ -231,6 +287,7 @@ function Section({ section }: { section: SingleSection }) {
           </div>
         )}
       </div>
+      )}
       {section.notice !== undefined && (
         <p role="status" className="mt-2 min-h-5 text-muted-foreground">
           {section.notice}

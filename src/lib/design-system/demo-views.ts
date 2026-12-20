@@ -124,7 +124,7 @@ export function demoDetailView(): InfoTemplateProps {
     aside: {
       facts: [
         { label: '合約編號', value: 'C-2026-0012' },
-        { label: '業務種類', value: '租賃' },
+        { label: '合約類型', value: '租賃合約' },
         { label: '執業人員', value: '陳建宏' },
         { label: '建立日期', value: '2026-12-01' },
       ],
@@ -202,14 +202,14 @@ export function demoGuidedView(draft: GuidedDraft, submitted: boolean, handlers:
         title: '步驟',
         items: [
           { key: 'property', title: '選擇物件', state: 'done' },
-          { key: 'kind', title: '業務種類', state: 'done' },
+          { key: 'kind', title: '合約類型', state: 'done' },
           { key: 'terms', title: '租金與租期', state: 'current' },
           { key: 'confirm', title: '確認並送簽', state: 'todo' },
         ],
       },
       summary: [
         { label: '物件', value: '信義路三段 120 號 5 樓' },
-        { label: '業務種類', value: '租賃' },
+        { label: '合約類型', value: '租賃合約' },
       ],
     },
     action: { label: '下一步', form: 'rent-terms' },

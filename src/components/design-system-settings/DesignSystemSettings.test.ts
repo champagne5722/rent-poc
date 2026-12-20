@@ -39,7 +39,7 @@ describe('畫面上的值來自主題檔', () => {
       '13px／20px／400',
       '12px／16px／500',
     ]);
-    expect(section(v, 'size').rows.map((r) => [r.id, r.value?.kind === 'text' ? r.value.text : ''])).toEqual([
+    expect(section(v, 'size').rows.map((r) => [r.id, r.value && 'text' in r.value ? r.value.text : ''])).toEqual([
       ['--control-height', '28px'],
       ['--shell-header-height', '44px'],
       ['--row-height', '44px'],
@@ -58,7 +58,7 @@ describe('畫面上的值來自主題檔', () => {
     const v = view();
     expect(section(v, 'status').rows.map((r) => r.id)).toEqual(['--success', '--warning', '--destructive', '--success-subtle', '--warning-subtle']);
     expect(section(v, 'status').rows.every((r) => r.value?.kind === 'color' && r.value.hex === vars[r.id])).toBe(true);
-    expect(section(v, 'layout').rows.map((r) => [r.id, r.value?.kind === 'text' ? r.value.text : ''])).toEqual([
+    expect(section(v, 'layout').rows.map((r) => [r.id, r.value && 'text' in r.value ? r.value.text : ''])).toEqual([
       ['--content-max-width', '960px'],
       ['--guided-content-max-width', '760px'],
       ['--aside-width', '320px'],
@@ -68,10 +68,25 @@ describe('畫面上的值來自主題檔', () => {
     ]);
   });
 
+  it('間距、高度與圓角畫出實際的樣子（不是只有數字），尺寸照主題檔的值', () => {
+    const shapes = section(view(), 'size').rows.map((r) => (r.value?.kind === 'measure' ? [r.id, r.value.shape, r.value.px] : [r.id]));
+    expect(shapes).toEqual([
+      ['--control-height', 'height', 28],
+      ['--shell-header-height', 'height', 44],
+      ['--row-height', 'height', 44],
+      ['--radius-control', 'radius', 8],
+      ['--radius-surface', 'radius', 12],
+      ['--section-gap', 'width', 32],
+      ['--content-padding-x', 'width', 32],
+    ]);
+    const layout = section(view(), 'layout').rows.filter((r) => r.value?.kind === 'measure').map((r) => r.id);
+    expect(layout).toEqual(['--content-padding-top', '--field-gap']);
+  });
+
   it('每個區段標出主題檔與守住它的檢查；頁首麵包屑回到設計系統總覽', () => {
     const v = view();
-    for (const s of v.sections) expect(s.source?.file).toBe('src/components/reui/theme-linear.css');
-    expect(section(v, 'color').source?.guards).toEqual(['G1', 'G2', 'G13']);
+    for (const s of v.sections) expect(s.source?.detail).toMatch(/^src\/components\/reui\/theme-linear\.css · G/);
+    expect(section(v, 'color').source?.text).toBe('由自動檢查守住：顏色與尺寸只能用主題裡的值、用到的顏色與尺寸都在主題裡、設計規範與主題的值一致');
     expect(v.title).toBe('代號');
     expect(v.crumb).toEqual({ label: '設計系統', href: '/settings/design-system' });
   });
