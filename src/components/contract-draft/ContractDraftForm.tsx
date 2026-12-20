@@ -1,30 +1,35 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Badge } from '@/components/reui/ui/badge';
-import { Button } from '@/components/reui/ui/button';
-import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
-import { signatureBoxBlockers } from '@/lib/contract-doc/signature-blockers';
-import { missingFieldsForSendOf } from '@/lib/contract-types';
-import { annexKindOfBlocker, blockerAnchor, buildDraftSpec, REVIEW_ANCHOR, SIGNATURE_ANCHOR, type FieldSpec } from '@/lib/contract-draft/spec';
+import { SendButton } from '@/components/contract-doc/SendActions';
+import GuidedCreateTemplate from '@/components/reui/templates/GuidedCreateTemplate';
+import { draftSendPlan } from '@/lib/contract-doc/send-plan';
+import { buildDraftSpec, buildDraftSteps, type FieldSpec } from '@/lib/contract-draft/spec';
+import { draftBlockers, draftFacts, draftStepRows, missingCount, parsePosition, resolveLanding, type DraftPosition } from '@/lib/contract-draft/steps';
 import { draftPayload, initialDraftFields, setAt } from '@/lib/contract-draft/values';
 import { mandateScopesForItems, usesManagementNotice } from '@/lib/management-notice';
 import { normalizeScopes, type MandateItem } from '@/lib/mandate-schedule';
-import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
+import type { SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import type { PdfPageMap } from '@/lib/pdf-layout';
 import { evaluateRouting } from '@/lib/signature-routing';
 import type { Contract, ManagementContractFields, SignatureField } from '@/lib/types';
-import DraftFormView from './DraftFields';
-import SignatureArea, { SeatSummary } from './SignatureArea';
+import { ReadoutsView, StepFieldsView } from './DraftFields';
+import { AnnexStepView, CONFIRM_BLOCKERS_ID, ConfirmStepView, FocusMemory, ReadOnlyNote, SignatureRegion, SigningStepView } from './DraftSteps';
+import SignatureArea from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
 import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
-// - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在動作旁（role=status）。
-// - 停在上次的位置：記住最後聚焦的欄位（瀏覽器本機），重開時捲到那裡；缺項連結帶 #錨點時以錨點為準。
+// 版型是引導式建立的範本（GuidedCreateTemplate，使用者 2026-12-20 選的「右欄是項目清單」）：中間一次只顯示一項，右欄列出全部項目與狀態。
+// 這個檔只選範本並傳資料，畫面在範本、DraftFields 與 DraftSteps。
+// - 項目：lib/contract-draft/spec 的 buildDraftSteps。點右欄任一項就切過去，不強迫照順序；切換前先把還沒存的變更存完，存不了就留在原地。
+// - 缺項：lib/contract-draft/steps 的 draftBlockers，和送簽 API 同一組檢查，每個缺項歸到它所在的項目。
+//   欄位旁的「還沒填」在碰過那個欄位、離開過那一項，或從缺項連結進來時才出現，不在剛打開時整頁報錯。
+// - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在頁首（role=status）。
+// - 停在上次的位置：記住在哪一項與最後聚焦的欄位（瀏覽器本機），重開時回到那一項並捲到欄位；網址帶 #錨點（文件頁「繼續編輯」的缺項連結）時以錨點為準，並聚焦那個欄位。
+// - 最後一項「確認送簽」用文件頁同一顆送簽按鈕與確認視窗（SendActions），補齊前停用。
 // - 草稿以外的狀態唯讀：欄位全部停用、不存檔，合約送簽之後不得改寫（data-model 2.2、ADR-0006）。API 也會擋（409）。
 // - 當事人與標的由建立時帶入，不能改（#948）；平台帶入與委託人自己填的欄位列在唯讀區。
 // - 審閱期的交付日走自己的 API（記錄時檢查日期）；只有契約內容（欄位）改動時資料庫會清掉交付日，所以欄位存檔後讀回；簽名框存檔不讀回（#1071、#1075）。
@@ -41,7 +46,10 @@ export interface ContractDraftFormProps {
   mandateItems: MandateItem[] | null;
   caseId: string;
   caseTitle: string;
-  caseName: string;
+  /** 現在（ISO 字串），由伺服器端給：審閱期滿了沒要看現在的時間，伺服器與瀏覽器要算出同一個畫面。 */
+  now: string;
+  /** 一開始顯示的項目（項目的 key）。沒給是第一項；瀏覽器載入後再依網址的錨點或上次的位置換過去。 */
+  initialStep?: string;
 }
 
 /** 委託管理：每個租賃單位的委託範圍由選配項目推導（送簽前檢核要求兩者一致）。 */
@@ -84,7 +92,7 @@ function saveOf(contract: Contract, mandateItems: MandateItem[] | null, onReview
   };
 }
 
-export default function ContractDraftForm({ contract, documentName, statusLabel, mandateItems, caseId, caseTitle, caseName }: ContractDraftFormProps) {
+export default function ContractDraftForm({ contract, documentName, statusLabel, mandateItems, caseId, caseTitle, now, initialStep }: ContractDraftFormProps) {
   const router = useRouter();
   const readOnly = contract.status !== 'draft';
   const [fields, setFields] = useState<Record<string, unknown>>(() => (readOnly ? (contract.fields as unknown as Record<string, unknown>) : initialDraftFields(contract)));
@@ -115,50 +123,24 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   );
   const items = useMemo(() => itemsWithScopes(contract, fields, mandateItems), [contract, fields, mandateItems]);
   const spec = useMemo(() => buildDraftSpec(current, items), [current, items]);
+  const steps = useMemo(() => buildDraftSteps(current, spec), [current, spec]);
+  const at = useMemo(() => new Date(now), [now]);
 
-  // 還缺的項目：和送簽 API 同一組檢查函式。有欄位的缺項標在欄位旁，其餘（包租附件）列在清單裡連到附件頁
-  const missing = useMemo(() => {
-    if (readOnly)
-      return {
-        ids: new Set<string>(),
-        list: [] as { text: string; href: string | null }[],
-      };
-    let labels: string[] = [];
-    try {
-      labels = missingFieldsForSendOf(current, items ? { mandateItems: items } : undefined);
-    } catch {
-      labels = [];
-    }
-    const ids = new Set<string>();
-    const list = labels.map((label) => {
-      const text = `${label}還沒填`;
-      const annex = contract.contract_type === 'master_lease' ? annexKindOfBlocker(label) : null;
-      if (annex)
-        return {
-          text,
-          href: `/contracts/${encodeURIComponent(contract.id)}/attachments/${annex}`,
-        };
-      let anchor: string | null = null;
-      try {
-        anchor = blockerAnchor(current, items, text);
-      } catch {
-        // 欄位形狀壞掉時算不出錨點，缺項照列，只是沒有連結
-      }
-      if (anchor) ids.add(anchor);
-      return { text, href: anchor ? `#${anchor}` : null };
-    });
-    // 簽名框：和頁首「送簽前還差」同一個函式（draftSendPlan 也用它）
-    for (const text of signatureBoxBlockers(current, pageMap)) list.push({ text, href: `#${SIGNATURE_ANCHOR}` });
-    // 紙本不受審閱期的閘門管（和頁首的送簽前判斷一致），不列交付日
-    if (!reviewDate && method !== 'paper') {
-      ids.add(REVIEW_ANCHOR);
-      list.push({
-        text: '還沒記錄交付契約全文的日期',
-        href: `#${REVIEW_ANCHOR}`,
-      });
-    }
-    return { ids, list };
-  }, [readOnly, current, items, reviewDate, method, pageMap, contract.contract_type, contract.id]);
+  // 還缺的項目：和送簽 API 同一組檢查函式，每一筆帶所在的項目（lib/contract-draft/steps）
+  const blockers = useMemo(() => draftBlockers({ contract: current, items, spec, steps, pages: pageMap, now: at }), [current, items, spec, steps, pageMap, at]);
+  const missingIds = useMemo(() => new Set(blockers.flatMap((b) => (b.kind === 'missing' && b.anchor ? [b.anchor] : []))), [blockers]);
+  const rows = useMemo(() => draftStepRows({ contract: current, spec, steps, blockers }), [current, spec, steps, blockers]);
+  const plan = useMemo(() => draftSendPlan({ contract: current, mandateItems: items, now: at, pages: pageMap }), [current, items, at, pageMap]);
+
+  // 目前在哪一項。記的是項目的 key：欄位改了之後項目可能增減（例如現況確認附件），key 不會跑掉
+  const [stepKey, setStepKey] = useState(() => initialStep ?? steps[0].key);
+  const stepIndex = Math.max(0, steps.findIndex((step) => step.key === stepKey));
+  const step = steps[stepIndex];
+  // 缺項要全部標出來的項目：離開過的，與從缺項連結進來的
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  // 換項目之後要捲到、聚焦的欄位。畫面換好才找得到那個欄位，所以先記下來，由下面的 effect 處理
+  const [landing, setLanding] = useState<{ anchor: string; focus: boolean; seq: number } | null>(null);
+  const landingSeq = useRef(0);
 
   // 存檔的排程在 draft-saver（可單獨測試），存什麼在 saveOf。合約與委託標的在這個頁面的生命週期內不變（整頁載入），所以只建一次
   const [saver] = useState(() =>
@@ -180,6 +162,43 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       onState: setSigSave,
       save: (snapshot) => saveSignatureFields(contract.id, snapshot),
     }),
+  );
+
+  /** 把還沒存的變更存完。存不了（網路斷線、被 API 擋下）回 false，錯誤寫在頁面上方。草稿以外的狀態沒有東西要存。 */
+  const flushAll = useCallback(async (): Promise<boolean> => {
+    if (readOnly) return true;
+    await saver.flush();
+    await sigSaver.flush();
+    return !(saver.isDirty() || sigSaver.isDirty());
+  }, [readOnly, saver, sigSaver]);
+
+  const rememberPosition = useCallback(
+    (position: DraftPosition) => {
+      try {
+        window.localStorage.setItem(POSITION_KEY(contract.id), JSON.stringify(position));
+      } catch {
+        // 本機儲存不可用時不記位置，不影響填寫
+      }
+    },
+    [contract.id],
+  );
+
+  /** 切到另一項。先把還沒存的變更存完，存不了就留在原地。reveal：把目的地的缺項標出來（從缺項過去時）。 */
+  const goTo = useCallback(
+    async (index: number, target?: { anchor: string | null; focus: boolean }) => {
+      const next = steps[index];
+      if (!next) return;
+      if (!(await flushAll())) return;
+      setRevealed((prev) => {
+        const out = new Set(prev).add(stepKey);
+        if (target?.focus) out.add(next.key);
+        return out;
+      });
+      setStepKey(next.key);
+      if (target?.anchor) setLanding({ anchor: target.anchor, focus: target.focus, seq: ++landingSeq.current });
+      rememberPosition({ step: next.key, field: target?.anchor ?? null });
+    },
+    [steps, stepKey, flushAll, rememberPosition],
   );
 
   const onSignatureChange = useCallback(
@@ -255,42 +274,51 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     };
   }, [readOnly, saver, sigSaver]);
 
-  // 回到上次的位置：網址有錨點（缺項連結）以錨點為準，沒有就用最後聚焦的欄位
+  // 回到上次的位置：網址有錨點（缺項連結）以錨點為準，沒有就用上次停的那一項與欄位。
+  // 網址的錨點之後又變了（同一頁裡點了別的缺項連結）也照著換。項目與欄位清單用載入當時的那一份就夠，所以只在載入時接一次
+  const landFromLocation = useRef<() => void>(() => undefined);
   useEffect(() => {
-    const hash = window.location.hash.slice(1);
-    let target: string | null = hash || null;
-    if (!target) {
+    landFromLocation.current = () => {
+      let stored: DraftPosition | null = null;
       try {
-        target = window.localStorage.getItem(POSITION_KEY(contract.id));
+        stored = parsePosition(window.localStorage.getItem(POSITION_KEY(contract.id)));
       } catch {
-        target = null;
+        stored = null;
       }
-    }
-    const el = target ? document.getElementById(target) : null;
+      const target = resolveLanding(steps, spec, decodeURIComponent(window.location.hash.slice(1)), stored);
+      if (target.index === 0 && !target.anchor) return;
+      void goTo(target.index, { anchor: target.anchor, focus: target.focus });
+    };
+  });
+  useEffect(() => {
+    const land = () => landFromLocation.current();
+    land();
+    window.addEventListener('hashchange', land);
+    return () => window.removeEventListener('hashchange', land);
+  }, []);
+
+  // 換到那一項之後，捲到要去的欄位；從缺項連結進來的聚焦它
+  useEffect(() => {
+    if (!landing) return;
+    const el = document.getElementById(landing.anchor);
     if (!el) return;
     el.scrollIntoView({ block: 'center' });
-    if (hash) el.focus({ preventScroll: true });
-  }, [contract.id]);
+    if (landing.focus) el.focus({ preventScroll: true });
+  }, [landing, stepKey]);
 
-  const rememberPosition = (event: React.FocusEvent<HTMLElement>) => {
+  const rememberField = (event: React.FocusEvent<HTMLElement>) => {
     const id = (event.target as HTMLElement).id;
-    if (!id.startsWith('f-')) return;
-    try {
-      window.localStorage.setItem(POSITION_KEY(contract.id), id);
-    } catch {
-      // 本機儲存不可用時不記位置，不影響填寫
-    }
+    if (id.startsWith('f-')) rememberPosition({ step: stepKey, field: id });
   };
 
+  const docHref = `/contracts/${encodeURIComponent(contract.id)}`;
   const finish = async () => {
     setLeaving(true);
-    await saver.flush();
-    await sigSaver.flush();
-    if (saver.isDirty() || sigSaver.isDirty()) {
+    if (!(await flushAll())) {
       setLeaving(false);
       return;
     }
-    router.push(`/contracts/${encodeURIComponent(contract.id)}`);
+    router.push(docHref);
   };
 
   // 欄位與簽名框是兩個存檔排程，畫面只顯示一個狀態：錯誤優先，其次儲存中、還沒儲存、已儲存
@@ -302,12 +330,11 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       : merged.kind === 'saved'
         ? '已儲存'
         : merged.kind === 'error'
-          ? `儲存失敗：${merged.message}`
+          ? '儲存失敗'
           : merged.kind === 'dirty'
             ? '還沒儲存'
             : '變更會自動儲存';
   const routing = evaluateRouting((current.fields as { routing?: unknown }).routing, contract.contract_type);
-  const signing = { paper: method === 'paper', seats: routing.ok ? routing.seats : null, reason: routing.ok ? '' : routing.reason };
   const chooseMethod = async (next: SigningMethodChoice) => {
     if (next === method) return;
     const before = method;
@@ -324,140 +351,79 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       setMethodError(result.message);
     }
   };
-  const docHref = `/contracts/${encodeURIComponent(contract.id)}`;
+
+  const missing = missingCount(blockers);
+  const previous = stepIndex > 0 ? steps[stepIndex - 1] : null;
+  const following = stepIndex < steps.length - 1 ? steps[stepIndex + 1] : null;
+  const fieldsProps = { fields, contractType: contract.contract_type, missingIds, touchedIds: touched, revealMissing: revealed.has(step.key), disabled: readOnly, onChange, onTouch, reviewDate, reviewMessage, reviewBusy, onReviewDate: (d: string) => void onReviewDate(d) };
 
   return (
-    <WorkspaceFrame
+    <GuidedCreateTemplate
       title={documentName}
       trail={[
         { label: NAV_LABEL.cases, href: '/cases' },
         { label: caseTitle, href: `/cases/${encodeURIComponent(caseId)}` },
-        { label: documentName, href: docHref },
       ]}
-      tag={<Badge variant="outline">{statusLabel}</Badge>}
-      context={<>{caseName}，繼續編輯草稿</>}
-      status={saveText}
-      error={
-        merged.kind === 'error' ? (
-          <span role="alert">
-            {merged.message}
-            。變更還在這個畫面上。離開欄位或再改一次，會重新儲存。
-          </span>
-        ) : undefined
-      }
-      aside={{
-        facts: [
-          { label: '狀態', value: statusLabel },
-          { label: '合約', value: documentName },
-        ],
-      }}
+      statusLabel={statusLabel}
+      saveStatus={saveText}
+      exit={readOnly ? { label: '回到文件頁', href: docHref } : { label: leaving ? '儲存中…' : '儲存並回到文件頁', onClick: () => void finish(), disabled: leaving }}
+      stepsTitle="要完成的項目"
+      stepsSummary={readOnly ? undefined : missing > 0 ? `還缺 ${missing} 項` : '都填好了'}
+      steps={rows}
+      current={stepIndex}
+      onSelectStep={(index) => void goTo(index)}
+      factsTitle="這份合約"
+      facts={draftFacts(current, documentName, items)}
+      intro={step.intro}
+      error={merged.kind === 'error' ? `${merged.message}。變更還在這個畫面上。離開欄位或再改一次，會重新儲存。` : undefined}
+      previous={previous ? { label: '上一項', onClick: () => void goTo(stepIndex - 1) } : undefined}
+      next={following ? { label: `下一項：${following.title}`, onClick: () => void goTo(stepIndex + 1) } : undefined}
     >
-      {readOnly && (
-        <p role="status" className="text-sm text-muted-foreground">
-          這份合約已離開草稿，內容不能再修改。要改內容，請撤回後複製為新草稿。
-        </p>
+      {readOnly && <ReadOnlyNote />}
+      {step.kind === 'readout' && <ReadoutsView readouts={spec.readouts} missingIds={missingIds} />}
+      {step.kind === 'fields' && (
+        <FocusMemory onFocus={rememberField}>
+          <StepFieldsView stepTitle={step.title} sections={spec.sections.filter((s) => step.sectionIds.includes(s.id))} {...fieldsProps} />
+        </FocusMemory>
       )}
-      {!readOnly && missing.list.length > 0 && (
-        <section aria-label="送簽前還差" className="text-sm">
-          <h2 className="min-h-9 font-medium leading-9">送簽前還差 {missing.list.length} 項</h2>
-          <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
-            {missing.list.map((m, i) => (
-              <li key={`${i}-${m.text}`} className="break-words">
-                {m.href ? (
-                  m.href.startsWith('#') ? (
-                    <a href={m.href} className="inline-flex min-h-6 items-center underline underline-offset-2">
-                      {m.text}
-                    </a>
-                  ) : (
-                    <Link href={m.href} className="inline-flex min-h-6 items-center underline underline-offset-2">
-                      {m.text}
-                    </Link>
-                  )
-                ) : (
-                  m.text
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <div onFocusCapture={rememberPosition}>
-        <DraftFormView
-          spec={spec}
-          fields={fields}
-          contractType={contract.contract_type}
-          missingIds={missing.ids}
-          touchedIds={touched}
-          disabled={readOnly}
-          onChange={onChange}
-          onTouch={onTouch}
-          reviewDate={reviewDate}
-          reviewMessage={reviewMessage}
-          reviewBusy={reviewBusy}
-          onReviewDate={(d) => void onReviewDate(d)}
+      {step.kind === 'annex' && <AnnexStepView contractId={contract.id} blockers={blockers} />}
+      {step.kind === 'signature' && (
+        <SigningStepView
+          readOnly={readOnly}
+          method={method}
+          methodBusy={methodBusy}
+          methodError={methodError}
+          onMethod={(next) => void chooseMethod(next)}
+          seats={routing.ok ? routing.seats : null}
+          reason={routing.ok ? '' : routing.reason}
+          sigFields={sigFields}
+          pageMap={pageMap}
         />
-      </div>
-      <section id={SIGNATURE_ANCHOR} tabIndex={-1} aria-labelledby="sec-signature" className="flex flex-col gap-3">
-        <h2 id="sec-signature" className="min-h-9 border-b text-sm font-medium leading-9">
-          簽署區與預覽
-        </h2>
-        {!readOnly && (
-          <fieldset className="flex flex-col gap-1">
-            <legend className="text-sm text-muted-foreground">{SIGNING_METHOD_TEXT.title}</legend>
-            <div role="radiogroup" aria-label={SIGNING_METHOD_TEXT.title} className="flex flex-col gap-1">
-              {(
-                [
-                  ['online', SIGNING_METHOD_TEXT.online, SIGNING_METHOD_TEXT.onlineHint],
-                  ['paper', SIGNING_METHOD_TEXT.paper, SIGNING_METHOD_TEXT.paperHint],
-                ] as const
-              ).map(([value, label, hint]) => (
-                <div key={value}>
-                  <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-                    <input type="radio" name="signing-method" value={value} checked={method === value} aria-describedby={`signing-method-${value}-hint`} disabled={methodBusy} onChange={() => void chooseMethod(value)} className="size-4" />
-                    <span className="font-medium">{label}</span>
-                  </label>
-                  <p id={`signing-method-${value}-hint`} className="pl-6 text-sm text-muted-foreground">
-                    {hint}
-                  </p>
-                </div>
-              ))}
-            </div>
-            {methodError && (
-              <p role="alert" className="text-sm text-destructive">
-                {methodError}
-              </p>
-            )}
-          </fieldset>
-        )}
-        {signing.paper ? (
-          <div className="flex flex-col gap-1.5 rounded-md border p-3 text-sm">
-            <h3 className="font-medium">{SIGNING_METHOD_TEXT.paperGuideTitle}</h3>
-            <p className="text-muted-foreground">{SIGNING_METHOD_TEXT.paperNoFields}下方預覽就是列印的版面。</p>
-            <p>{SIGNING_METHOD_TEXT.paperStepsTitle}</p>
-            <ol className="list-decimal space-y-0.5 pl-5">
-              {SIGNING_METHOD_TEXT.paperSteps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            <p className="text-muted-foreground">{SIGNING_METHOD_TEXT.paperNoMail}</p>
-          </div>
-        ) : !readOnly && signing.seats ? (
-          <SeatSummary seats={signing.seats} fields={sigFields} pages={pageMap} />
-        ) : null}
-        {!signing.seats && !readOnly && <p className="text-sm text-destructive">{signing.reason}。調整後才能放簽名框。</p>}
-        <SignatureArea contractId={contract.id} fields={sigFields} seats={signing.seats} readOnly={readOnly} paper={signing.paper} version={pdfVersion} onChange={onSignatureChange} onPageMap={setPageMap} />
-      </section>
-      <div className="flex items-center gap-3 border-t pt-4">
-        {readOnly ? (
-          <Button asChild variant="outline">
-            <Link href={docHref}>回到文件頁</Link>
-          </Button>
-        ) : (
-          <Button onClick={() => void finish()} disabled={leaving}>
-            {leaving ? '儲存中…' : '儲存並回到文件頁'}
-          </Button>
-        )}
-      </div>
-    </WorkspaceFrame>
+      )}
+      {/* 簽署區一直掛著，不在那一項時藏起來：PDF 讀完才知道現況確認附件在第幾頁，缺項的檢查要用（signatureBoxBlockers） */}
+      <SignatureRegion active={step.kind === 'signature'}>
+        <SignatureArea
+          contractId={contract.id}
+          fields={sigFields}
+          seats={routing.ok ? routing.seats : null}
+          readOnly={readOnly}
+          paper={method === 'paper'}
+          version={pdfVersion}
+          onChange={onSignatureChange}
+          onPageMap={setPageMap}
+        />
+      </SignatureRegion>
+      {step.kind === 'confirm' && !readOnly && (
+        <ConfirmStepView
+          documentName={documentName}
+          signers={plan?.signers ?? []}
+          method={method}
+          steps={steps}
+          blockers={blockers}
+          onGo={(index, anchor) => void goTo(index, { anchor, focus: true })}
+          send={<SendButton id={contract.id} documentName={documentName} signers={plan?.signers ?? []} method={method} size="default" disabled={blockers.length > 0} describedBy={blockers.length > 0 ? CONFIRM_BLOCKERS_ID : undefined} beforeOpen={flushAll} />}
+        />
+      )}
+    </GuidedCreateTemplate>
   );
 }

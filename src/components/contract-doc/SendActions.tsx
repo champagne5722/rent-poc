@@ -86,10 +86,25 @@ export function SendBlockersNote({ blockers, links }: { blockers: readonly strin
   );
 }
 
-export function SendButton({ id, documentName, signers, method = 'online' }: { id: string; documentName: string; signers: readonly DraftSendSigner[]; method?: 'online' | 'paper' }) {
+export interface SendButtonProps {
+  id: string;
+  documentName: string;
+  signers: readonly DraftSendSigner[];
+  method?: 'online' | 'paper';
+  /** 按鈕的高度。文件頁與案件詳情的動作列用小的（預設）；引導式建立的最後一項是那一頁的主要動作，用一般高度。 */
+  size?: 'sm' | 'default';
+  /** 還不能送簽時停用。原因由呼叫端寫在按鈕旁，id 傳進 describedBy。 */
+  disabled?: boolean;
+  describedBy?: string;
+  /** 開確認視窗前要先做完的事（草稿續編頁要先把還沒存的變更存完）。回 false 就不開。 */
+  beforeOpen?: () => Promise<boolean>;
+}
+
+export function SendButton({ id, documentName, signers, method = 'online', size = 'sm', disabled = false, describedBy, beforeOpen }: SendButtonProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const close = () => {
@@ -115,7 +130,22 @@ export function SendButton({ id, documentName, signers, method = 'online' }: { i
 
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button
+        size={size}
+        disabled={disabled || preparing}
+        aria-describedby={describedBy}
+        onClick={() => {
+          void (async () => {
+            if (beforeOpen) {
+              setPreparing(true);
+              const ready = await beforeOpen();
+              setPreparing(false);
+              if (!ready) return;
+            }
+            setOpen(true);
+          })();
+        }}
+      >
         {SEND_TEXT.button}
       </Button>
       <AlertDialog

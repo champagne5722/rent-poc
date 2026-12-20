@@ -88,6 +88,10 @@
   --content-padding-top: 48px;
   --content-padding-bottom: 32px;
   --section-gap: 32px;
+  /* 引導式建立：內容欄最寬 760px（一次一項，欄位排單欄），欄位之間 24px；右側資訊欄 320px */
+  --guided-content-max-width: 760px;
+  --field-gap: 24px;
+  --aside-width: 320px;
   /* 統計區的一格 */
   --stat-padding-x: 16px;
   --stat-padding-y: 14px;

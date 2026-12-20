@@ -27,6 +27,8 @@ export interface DraftEditView {
   caseTitle: string;
   caseName: string;
   canWrite: boolean;
+  /** 載入的時間（ISO 字串）。審閱期滿了沒由畫面用它算，伺服器與瀏覽器算出同一個結果。 */
+  now: string;
 }
 
 export type DraftEditLoad = { kind: 'ok'; view: DraftEditView } | { kind: 'not_found' } | { kind: 'forbidden' };
@@ -63,6 +65,7 @@ export async function loadDraftEdit(id: string): Promise<DraftEditLoad> {
           caseTitle: caseRecord.title,
           caseName: caseNameOf(caseRecord.caseKind),
           canWrite,
+          now: new Date().toISOString(),
         },
       };
     });

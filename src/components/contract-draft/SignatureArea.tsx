@@ -220,7 +220,7 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
               {editable && (
                 <div className="flex flex-wrap justify-end gap-2">
                   {buttons.map((b) => (
-                    <Button key={b.slot ?? b.role} type="button" size="sm" variant="outline" aria-label={`新增${b.label}簽名框（第 ${page.index + 1} 頁）`} onClick={() => addField(b.role, b.slot, page.index)}>
+                    <Button key={b.slot ?? b.role} type="button" variant="outline" aria-label={`新增${b.label}簽名框（第 ${page.index + 1} 頁）`} onClick={() => addField(b.role, b.slot, page.index)}>
                       新增{b.label}簽名框
                     </Button>
                   ))}
@@ -231,12 +231,12 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
               <div role="group" aria-label={`第 ${page.index + 1} 頁簽名框位置與大小`} className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-muted-foreground">調整：{nameOf(target)}</span>
                 {MOVE_BUTTONS.map(({ direction, text }) => (
-                  <Button key={direction} type="button" size="sm" variant="ghost" aria-label={`${nameOf(target)}${text}`} onClick={() => nudge((r) => moveRect(r, direction))}>
+                  <Button key={direction} type="button" variant="ghost" aria-label={`${nameOf(target)}${text}`} onClick={() => nudge((r) => moveRect(r, direction))}>
                     {text}
                   </Button>
                 ))}
                 {RESIZE_BUTTONS.map(({ direction, text }) => (
-                  <Button key={direction} type="button" size="sm" variant="ghost" aria-label={`${nameOf(target)}${text}`} onClick={() => nudge((r) => resizeRect(r, direction))}>
+                  <Button key={direction} type="button" variant="ghost" aria-label={`${nameOf(target)}${text}`} onClick={() => nudge((r) => resizeRect(r, direction))}>
                     {text}
                   </Button>
                 ))}

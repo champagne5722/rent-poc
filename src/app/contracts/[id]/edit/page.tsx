@@ -8,7 +8,7 @@ import ForbiddenDetail from '../(detail)/ForbiddenDetail';
 
 export const metadata: Metadata = { title: '繼續編輯草稿｜租房雲端管理平台' };
 
-// 新版草稿續編（#949）：五種業務的合約欄位，自動存草稿。網址 /contracts/[id]/edit，缺項的「繼續編輯」連結帶 #欄位錨點。
+// 新版草稿續編（#949）：五種業務的合約欄位，自動存草稿。版型是引導式建立（一次一項，右欄是項目清單）。網址 /contracts/[id]/edit，缺項的「繼續編輯」連結帶 #欄位錨點。
 // 草稿以外的狀態只能看，不能改（欄位停用、不存檔；API 也擋）。沒有寫入權限的人（viewer、案件成員）導回文件頁。
 // 示範資料的案件代號沒有可編輯的草稿，導回文件頁。找不到、別的組織與沒有權限對外是同一個結果。
 export default async function EditContractPage({ params }: { params: Promise<{ id: string }> }) {
@@ -33,7 +33,7 @@ export default async function EditContractPage({ params }: { params: Promise<{ i
       mandateItems={view.mandateItems}
       caseId={view.caseId}
       caseTitle={view.caseTitle}
-      caseName={view.caseName}
+      now={view.now}
     />
   );
 }

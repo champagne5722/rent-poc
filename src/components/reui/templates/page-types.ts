@@ -16,6 +16,6 @@ export const PAGE_TYPES: readonly PageType[] = [
   { id: 'module-list', name: '固定模組列表', purpose: '在同一種東西裡找、篩、比較', template: null },
   { id: 'inbox', name: '收件', purpose: '一件一件處理進來的事', template: null },
   { id: 'detail', name: '詳情', purpose: '看一件東西，並做下一步', template: null },
-  { id: 'guided-create', name: '引導式建立', purpose: '一步一步建立一件東西', template: null },
+  { id: 'guided-create', name: '引導式建立', purpose: '一步一步建立一件東西', template: 'GuidedCreateTemplate.tsx' },
   { id: 'settings', name: '設定', purpose: '偶爾調整設定', template: 'SettingsTemplate.tsx' },
 ];

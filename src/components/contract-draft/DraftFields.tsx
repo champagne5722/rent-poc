@@ -1,11 +1,11 @@
 'use client';
 
 import { Checkbox } from '@/components/reui/ui/checkbox';
+import { Field, FieldDescription, FieldLabel } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
-import { Label } from '@/components/reui/ui/label';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Textarea } from '@/components/reui/ui/textarea';
-import { getAt, type DraftSpec, type FieldSpec, type ReadoutSpec } from '@/lib/contract-draft/spec';
+import { getAt, REVIEW_ANCHOR, type FieldSpec, type ReadoutSpec, type SectionSpec } from '@/lib/contract-draft/spec';
 import { parseInput } from '@/lib/contract-draft/values';
 import {
   MANAGEMENT_STATUS_ANNEX_ITEMS,
@@ -19,20 +19,27 @@ import {
 import type { ContractType } from '@/lib/labels';
 
 // 草稿續編的欄位畫面（#949）。只排版，不打 API，所以能在伺服端渲染測試。
+// 一次只畫一項（引導式建立的範本一次顯示一項）：唯讀的項目畫 ReadoutsView，可填的項目畫 StepFieldsView。
+// 每個欄位由上而下是標籤、輸入、欄位旁的錯誤、一行怎麼填的說明（lib/contract-draft/spec.ts 的 hint）。
 // 標籤一直看得到（不用 placeholder 當標籤）；選填的欄位寫「選填」；缺的欄位在欄位旁寫「還沒填」，不只靠顏色；
-// 唯讀的區塊（當事人、平台帶入、委託人自己填）用 dl 列出，不給輸入框。
+// 唯讀的區塊（當事人、標的、平台帶入、委託人自己填）用 dl 列出，不給輸入框。
 // 每個欄位的 id 是缺項連結的錨點（lib/contract-draft/spec.ts 的 anchorId）。
 
 type Fields = Record<string, unknown>;
 
-export interface DraftFormViewProps {
-  spec: DraftSpec;
+export interface StepFieldsViewProps {
+  /** 這一項的名稱（畫面的大標題）。 */
+  stepTitle: string;
+  /** 這一項包含的區塊。多於一個時每個區塊有自己的小標題。 */
+  sections: readonly SectionSpec[];
   fields: Fields;
   contractType: ContractType;
   /** 目前還缺的欄位與唯讀列的錨點。 */
   missingIds: ReadonlySet<string>;
   /** 使用者碰過的欄位：缺的欄位碰過才在欄位旁寫「還沒填」，不在剛打開時整頁報錯。 */
   touchedIds: ReadonlySet<string>;
+  /** 這一項的缺項全部標出來：離開過這一項，或從缺項連結進來。 */
+  revealMissing: boolean;
   disabled: boolean;
   onChange: (field: FieldSpec, value: unknown) => void;
   onTouch: (id: string) => void;
@@ -43,26 +50,33 @@ export interface DraftFormViewProps {
   onReviewDate: (date: string) => void;
 }
 
-const GRID = 'grid gap-1.5';
-const HINT = 'text-xs text-muted-foreground';
+const HINT = 'font-normal';
+const ERROR = 'text-sm font-normal text-destructive';
+const SUBHEAD = 'text-base font-semibold';
 
-function Readout({ readout, missingIds }: { readout: ReadoutSpec; missingIds: ReadonlySet<string> }) {
+export function ReadoutsView({ readouts, missingIds }: { readouts: readonly ReadoutSpec[]; missingIds: ReadonlySet<string> }) {
   return (
-    <section aria-label={readout.title}>
-      <h2 className="min-h-9 text-sm font-medium leading-9">{readout.title}</h2>
-      <dl className="border-t">
-        {readout.rows.map((row) => (
-          <div key={row.id} id={row.id} tabIndex={-1} className="flex min-h-11 items-start gap-2.5 border-b px-1 py-2 text-sm">
-            <dt className="w-[11em] shrink-0 text-muted-foreground">{row.label}</dt>
-            <dd className="min-w-0 flex-1 break-words">
-              {row.value}
-              {missingIds.has(row.id) && <span className="ml-2 text-xs text-destructive">還沒有，不能在這裡填</span>}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {readout.note && <p className={`mt-2 ${HINT}`}>{readout.note}</p>}
-    </section>
+    <>
+      {readouts.map((readout) => (
+        <section key={readout.id} aria-labelledby={`readout-${readout.id}`}>
+          <h2 id={`readout-${readout.id}`} className={SUBHEAD}>
+            {readout.title}
+          </h2>
+          <dl className="mt-2 border-t">
+            {readout.rows.map((row) => (
+              <div key={row.id} id={row.id} tabIndex={-1} className="flex min-h-(--row-height) items-center gap-3 border-b px-1 py-2 outline-none">
+                <dt className="w-[14em] shrink-0 font-normal text-muted-foreground">{row.label}</dt>
+                <dd data-copy="data" className="min-w-0 flex-1 font-normal wrap-break-word">
+                  {row.value}
+                </dd>
+                {missingIds.has(row.id) && <span className={`shrink-0 ${ERROR}`}>還沒有，不能在這裡填</span>}
+              </div>
+            ))}
+          </dl>
+          {readout.note && <FieldDescription className={`mt-2 ${HINT}`}>{readout.note}</FieldDescription>}
+        </section>
+      ))}
+    </>
   );
 }
 
@@ -98,7 +112,7 @@ function StatusAnnexEditor({
     <ul className="border-t">
       {annex.rows.map((row, index) => (
         <li key={row.id} className="grid gap-1.5 border-b py-2 sm:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)] sm:items-center">
-          <span id={`${spec.id}-${row.id}-label`} className="min-w-0 break-words text-sm">
+          <span id={`${spec.id}-${row.id}-label`} className="min-w-0 font-normal wrap-break-word">
             {row.label}
           </span>
           <NativeSelect
@@ -123,6 +137,7 @@ function StatusAnnexEditor({
           <Input
             aria-label={`${row.label}的備註${row.status === 'defect' ? '（必填）' : '（選填）'}`}
             maxLength={STATUS_ANNEX_NOTE_MAX}
+            className="bg-card"
             value={row.note}
             disabled={disabled}
             onBlur={onTouch}
@@ -162,7 +177,7 @@ function Control({
   };
   switch (f.kind) {
     case 'textarea':
-      return <Textarea {...common} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
+      return <Textarea {...common} className="bg-card" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
     case 'number':
       return (
         <div className="flex items-center gap-2">
@@ -172,15 +187,15 @@ function Control({
             inputMode="decimal"
             min={f.min}
             max={f.max}
-            className="max-w-48"
+            className="max-w-48 bg-card"
             value={typeof value === 'number' ? value : ''}
             onChange={(e) => onChange(parseInput('number', e.target.value))}
           />
-          {f.unit && <span className="text-sm text-muted-foreground">{f.unit}</span>}
+          {f.unit && <span className="font-normal text-muted-foreground">{f.unit}</span>}
         </div>
       );
     case 'date':
-      return <Input {...common} type="date" className="max-w-48" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
+      return <Input {...common} type="date" className="max-w-48 bg-card" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
     case 'select':
     case 'bool': {
       const options =
@@ -204,7 +219,7 @@ function Control({
     }
     case 'check':
       return (
-        <label className="inline-flex min-h-6 items-center gap-2 text-sm">
+        <label className="inline-flex min-h-6 items-center gap-2 font-normal">
           <Checkbox id={f.id} disabled={disabled} checked={value === true} onCheckedChange={(c) => onChange(c === true)} onBlur={onTouch} aria-describedby={describedBy} />
           {f.label}
         </label>
@@ -215,7 +230,7 @@ function Control({
         <fieldset id={f.id} tabIndex={-1} aria-describedby={describedBy} className="grid gap-1.5 outline-none">
           <legend className="sr-only">{f.label}</legend>
           {(f.options ?? []).map((o) => (
-            <label key={o.value} className="inline-flex min-h-6 items-center gap-2 text-sm">
+            <label key={o.value} className="inline-flex min-h-6 items-center gap-2 font-normal">
               <Checkbox
                 id={`${f.id}-${o.value}`}
                 disabled={disabled}
@@ -243,7 +258,7 @@ function Control({
             type="number"
             inputMode="numeric"
             min={1}
-            className="max-w-32"
+            className="max-w-32 bg-card"
             disabled={disabled}
             value={typeof period?.count === 'number' ? period.count : ''}
             onBlur={onTouch}
@@ -271,87 +286,81 @@ function Control({
         </div>
       );
     default:
-      return <Input {...common} type="text" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
+      return <Input {...common} type="text" className="bg-card" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 
-export default function DraftFormView({ spec, fields, contractType, missingIds, touchedIds, disabled, onChange, onTouch, reviewDate, reviewMessage, reviewBusy, onReviewDate }: DraftFormViewProps) {
+function FieldRow({ f, props }: { f: FieldSpec; props: StepFieldsViewProps }) {
+  const { fields, contractType, missingIds, touchedIds, revealMissing, disabled, onChange, onTouch, reviewDate, reviewMessage, reviewBusy, onReviewDate } = props;
+  if (f.id === REVIEW_ANCHOR) {
+    const missing = missingIds.has(f.id);
+    return (
+      <Field>
+        <FieldLabel htmlFor={f.id}>{f.label}</FieldLabel>
+        <Input
+          id={f.id}
+          type="date"
+          className="max-w-48 bg-card"
+          value={reviewDate ?? ''}
+          disabled={disabled || reviewBusy}
+          aria-invalid={missing || undefined}
+          aria-describedby={[missing ? `${f.id}-msg` : null, `${f.id}-hint`].filter(Boolean).join(' ')}
+          onChange={(e) => e.target.value && onReviewDate(e.target.value)}
+        />
+        {missing && (
+          <p id={`${f.id}-msg`} className={ERROR}>
+            還沒記錄交付日
+          </p>
+        )}
+        {reviewMessage && (
+          <p role="status" className="font-normal">
+            {reviewMessage}
+          </p>
+        )}
+        <FieldDescription id={`${f.id}-hint`} className={HINT}>
+          {f.hint}
+        </FieldDescription>
+      </Field>
+    );
+  }
+  const value = getAt(fields, f.path);
+  const missing = missingIds.has(f.id) && (revealMissing || touchedIds.has(f.id));
+  const describedBy = [missing ? `${f.id}-msg` : null, f.hint ? `${f.id}-hint` : null].filter(Boolean).join(' ') || undefined;
   return (
-    <div className="flex flex-col gap-6">
-      {spec.readouts.map((readout) => (
-        <Readout key={readout.id} readout={readout} missingIds={missingIds} />
-      ))}
-      {spec.sections.map((section) => {
-        const visible = section.fields.filter((f) => f.visible?.(fields) ?? true);
-        if (visible.length === 0) return null;
-        return (
-          <section key={section.id} aria-labelledby={`sec-${section.id}`} className="flex flex-col gap-3">
-            <h2 id={`sec-${section.id}`} className="min-h-9 border-b text-sm font-medium leading-9">
-              {section.title}
-            </h2>
-            {visible.map((f) => {
-              if (f.id === 'f-review-delivery') {
-                return (
-                  <div key={f.id} className={GRID}>
-                    <Label htmlFor={f.id}>{f.label}</Label>
-                    <Input
-                      id={f.id}
-                      type="date"
-                      className="max-w-48"
-                      value={reviewDate ?? ''}
-                      disabled={disabled || reviewBusy}
-                      aria-describedby={`${f.id}-hint`}
-                      onChange={(e) => e.target.value && onReviewDate(e.target.value)}
-                    />
-                    <p id={`${f.id}-hint`} className={HINT}>
-                      {f.hint}
-                    </p>
-                    {reviewMessage && (
-                      <p role="status" className="text-xs">
-                        {reviewMessage}
-                      </p>
-                    )}
-                    {missingIds.has(f.id) && <p className="text-xs text-destructive">還沒記錄交付日</p>}
-                  </div>
-                );
-              }
-              const value = getAt(fields, f.path);
-              const missing = missingIds.has(f.id) && touchedIds.has(f.id);
-              const describedBy = [f.hint ? `${f.id}-hint` : null, missing ? `${f.id}-msg` : null].filter(Boolean).join(' ') || undefined;
-              return (
-                <div key={f.id} className={GRID}>
-                  {f.kind !== 'check' && (
-                    <Label htmlFor={f.kind === 'checks' || f.kind === 'status-annex' || f.kind === 'period' ? undefined : f.id}>
-                      {f.label}
-                      {f.optional && <span className="ml-1 font-normal text-muted-foreground">（選填）</span>}
-                    </Label>
-                  )}
-                  <Control
-                    f={f}
-                    value={value}
-                    disabled={disabled}
-                    invalid={missing}
-                    describedBy={describedBy}
-                    contractType={contractType}
-                    onTouch={() => onTouch(f.id)}
-                    onChange={(v) => onChange(f, v)}
-                  />
-                  {f.hint && (
-                    <p id={`${f.id}-hint`} className={HINT}>
-                      {f.hint}
-                    </p>
-                  )}
-                  {missing && (
-                    <p id={`${f.id}-msg`} className="text-xs text-destructive">
-                      {f.label}還沒填
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-        );
-      })}
-    </div>
+    <Field data-invalid={missing || undefined}>
+      {f.kind !== 'check' && (
+        <FieldLabel htmlFor={f.kind === 'checks' || f.kind === 'status-annex' || f.kind === 'period' ? undefined : f.id}>
+          {f.label}
+          {f.optional && <span className="font-normal text-muted-foreground">（選填）</span>}
+        </FieldLabel>
+      )}
+      <Control f={f} value={value} disabled={disabled} invalid={missing} describedBy={describedBy} contractType={contractType} onTouch={() => onTouch(f.id)} onChange={(v) => onChange(f, v)} />
+      {missing && (
+        <p id={`${f.id}-msg`} className={ERROR}>
+          {f.label}還沒填
+        </p>
+      )}
+      {f.hint && (
+        <FieldDescription id={`${f.id}-hint`} className={HINT}>
+          {f.hint}
+        </FieldDescription>
+      )}
+    </Field>
   );
+}
+
+/** 一項的欄位。只有一個區塊、而且名稱和這一項相同時，不重複它的標題（大標題就是這一項的名稱）。 */
+export function StepFieldsView(props: StepFieldsViewProps) {
+  const shown = props.sections.map((section) => ({ section, visible: section.fields.filter((f) => f.visible?.(props.fields) ?? true) })).filter((x) => x.visible.length > 0);
+  if (shown.length === 1 && shown[0].section.title === props.stepTitle) return shown[0].visible.map((f) => <FieldRow key={f.id} f={f} props={props} />);
+  return shown.map(({ section, visible }) => (
+    <section key={section.id} aria-labelledby={`sec-${section.id}`} className="flex flex-col gap-(--field-gap)">
+      <h2 id={`sec-${section.id}`} className={SUBHEAD}>
+        {section.title}
+      </h2>
+      {visible.map((f) => (
+        <FieldRow key={f.id} f={f} props={props} />
+      ))}
+    </section>
+  ));
 }

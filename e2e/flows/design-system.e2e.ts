@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DS_METRICS, designSystemViolations, type DesignSystemExpectation } from '../helpers/design-system';
+import { seedDraft, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { muteDevServerReload, signIn } from '../baseline/session';
 
 // 設計系統 v2 的渲染後量測（設計系統草案第七節）。對已經改用頁面範本的頁面，量頁首列、列、按鈕、外框與字級，違規數必須是 0。
@@ -58,6 +59,22 @@ for (const target of TARGETS) {
     }
   });
 }
+
+// 草稿續編（「引導式建立」範本）：資料庫的租賃草稿，量第一項（當事人與標的）。右欄的項目清單是列，至少 7 列。
+// 換項目、缺項、簽名框與確認送簽那幾項的量測在 e2e/flows/contract-draft-steps.e2e.ts（走完整個流程，CI 不跑）。
+test('設計系統量測：草稿續編（引導式建立）', async ({ page, browser }) => {
+  test.setTimeout(300_000);
+  await muteDevServerReload(page.context());
+  const property = await seedVerifiedProperty(page, browser, `E2E 設計系統草稿 ${uniqueSuffix()}`);
+  const contractId = await seedDraft(page, property.id);
+  await page.goto(`/contracts/${contractId}/edit`, { timeout: 120_000 });
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole('navigation', { name: '要完成的項目' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const sections = await page.evaluate(() => Array.from(document.querySelectorAll('main section > div > h2')).map((el) => (el.textContent ?? '').trim()));
+  const violations = await designSystemViolations(page, { minRows: 7, sections });
+  expect(violations, `草稿續編不符合設計系統的數值：\n${violations.join('\n')}`).toEqual([]);
+});
 
 // 設定 › 設計系統（「設定」範本）。只有平台營運者能開，所以另外登入營運者；其他測試用的屋主帳號拿來驗證被擋下。
 // 這一段會改全平台的品牌色，所以排在最後，而且最後還原成預設：上面的量測要的是主題檔的預設值。
