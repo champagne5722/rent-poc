@@ -11,7 +11,6 @@ import { canRecordOnSite, completionNote, confirmationText, onSiteDialogText, te
 import type { CaseDetailMember } from '@/lib/case-detail/view';
 import type { InspectionKind, InspectionView } from '@/lib/inspection-records/types';
 import { INSPECTION_TEXT, METER_FIELD_LABELS } from '@/lib/labels/inspection-labels';
-import { cn } from '@/lib/utils';
 
 // 已送出或已確認的點交紀錄（#1040）：內容唯讀，每位承租人的確認狀態，與「記錄現場確認」（R6，API 見 #1035）。
 // 現場確認不可撤銷，所以按下去先開確認視窗，寫明記錄的是哪一位。成功後把回應的紀錄換進畫面；案件因此進了結算中時重新讀取頁面。
@@ -150,7 +149,7 @@ export default function HandoverRecord({ caseId, kind, view, members, canWrite, 
                 </span>
               ) : (
                 <>
-                  <span className={cn('shrink-0 text-xs', 'text-muted-foreground')}>{INSPECTION_TEXT.confirmationPending}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{INSPECTION_TEXT.confirmationPending}</span>
                   {canRecordOnSite(view, canWrite, row) && (
                     <OnSiteButton
                       caseId={caseId}

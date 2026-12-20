@@ -321,7 +321,10 @@ export default function HandoverCertificate({ caseId, inspectionId, kind, caseSt
             async () => {
               if (!current) return { ok: false, message: CERTIFICATE_TEXT.genericError };
               const r = await sendCertificate(caseId, inspectionId, current.id, null);
-              return r.ok ? { ok: true } : { ok: false, message: r.reasons.length > 0 ? CERTIFICATE_TEXT.checkBlocked : r.message };
+              if (r.ok) return { ok: true };
+              // 伺服器的檢查不通過：把全部原因放進上方的清單，視窗只寫一句
+              if (r.reasons.length > 0) setCheck({ certId: current.id, value: { status: 'blocked', reasons: r.reasons } });
+              return { ok: false, message: r.reasons.length > 0 ? CERTIFICATE_TEXT.checkBlocked : r.message };
             },
             true,
           )

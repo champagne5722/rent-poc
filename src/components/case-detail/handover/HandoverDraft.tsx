@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
 import { Input } from '@/components/reui/ui/input';
@@ -57,7 +57,6 @@ export default function HandoverDraft({ caseId, kind, view, onChanged }: Handove
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const failureId = useId();
   const text = INSPECTION_KIND_TEXT[kind];
   const err = errors ?? { rows: {} };
   const dirty = isDirty(form, view.record);
@@ -229,7 +228,7 @@ export default function HandoverDraft({ caseId, kind, view, onChanged }: Handove
       </div>
 
       {failure && (
-        <p id={failureId} role="alert" className="break-words text-sm text-destructive">
+        <p role="alert" className="break-words text-sm text-destructive">
           {failure}
         </p>
       )}
