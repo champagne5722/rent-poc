@@ -46,6 +46,15 @@ describe('contractPdfRenderer', () => {
     expect(await pageTexts(viaRegistry)).toEqual(await pageTexts(direct));
   }, 60_000);
 
+  it('預覽（render）與送簽（renderWithPages）的 PDF 逐頁相同，簽名框的頁碼對得上送出的版面（#950）', async () => {
+    const renderer = contractPdfRenderer('lease')!;
+    const preview = await renderer.render(LEASE_FIELDS, {}, { reviewDeliveredOn: '2026-01-01' });
+    const sent = await renderer.renderWithPages(LEASE_FIELDS, {}, { reviewDeliveredOn: '2026-01-01' });
+    const previewPages = await pageTexts(preview);
+    expect(await pageTexts(sent.pdf)).toEqual(previewPages);
+    expect(sent.pages.signaturePage).toBeLessThan(previewPages.length);
+  }, 60_000);
+
   it('委託管理合約有 PDF 產出函式，頁面尺寸與租賃 PDF 相同（內容見 pdf-management.test.ts）', () => {
     expect(contractPdfRenderer('management')?.pageSize).toEqual(PDF_PAGE_SIZE);
   });

@@ -134,9 +134,40 @@ describe('草稿以外的狀態唯讀', () => {
   });
 });
 
+describe('簽署區與預覽（#950）', () => {
+  const box = (signer: string, id: string) => ({ id, signer, page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 });
+
+  it('每位簽署人一列，沒有簽名框的寫「還沒有簽名框」；缺項清單同一份，連到簽署區', () => {
+    const html = render(contract('lease', {}, { routing: undefined }));
+    expect(html).toContain('id="signature-area"');
+    expect(text(html)).toContain('簽署區與預覽');
+    expect(text(html)).toMatch(/承租人\|+還沒有簽名框/);
+    expect(text(html)).toMatch(/出租人\|+還沒有簽名框/);
+    expect(html).toMatch(/<a[^>]*href="#signature-area"[^>]*>承租人還沒有簽名框/);
+  });
+
+  it('每位簽署人都有框：沒有簽名框的缺項', () => {
+    const html = render(contract('lease', { signature_fields: [box('party_a', 'a'), box('party_b', 'b')] as never }, { routing: undefined }));
+    expect(text(html)).not.toContain('還沒有簽名框');
+    expect(text(html)).toContain('1 個簽名框');
+  });
+
+  it('紙本簽署不需要簽名框，缺項不列，寫明預覽就是列印版面', () => {
+    const html = render(contract('lease', { signing_method: 'paper' } as never, { routing: undefined }));
+    expect(text(html)).not.toContain('還沒有簽名框');
+    expect(text(html)).toContain('紙本簽署，不需要簽名框');
+  });
+
+  it('草稿以外的狀態只有預覽：沒有簽名框清單與缺項', () => {
+    const html = render(contract('lease', { status: 'awaiting_tenant' }));
+    expect(html).toContain('id="signature-area"');
+    expect(text(html)).not.toContain('還沒有簽名框');
+  });
+});
+
 describe('不用 antd', () => {
   it('草稿續編的程式不引用 antd 與 @ant-design', () => {
-    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', 'draft-api.ts']) {
+    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', 'draft-api.ts', 'SignatureArea.tsx']) {
       expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/from 'antd|@ant-design/);
     }
   });
