@@ -31,7 +31,7 @@ export function demoLoginAccounts(): DemoLoginAccount[] {
 }
 
 /** 示範站與測試環境回傳清單，其他環境回傳 null（頁面不傳清單給畫面，正式環境的瀏覽器收不到帳號）。 */
-export function demoLoginAccountsFor(env: { NODE_ENV?: string; K_SERVICE?: string } = process.env): DemoLoginAccount[] | null {
+export function demoLoginAccountsFor(env: { NODE_ENV?: string; K_SERVICE?: string; E2E_DEMO_DATA?: string } = process.env): DemoLoginAccount[] | null {
   return demoDataEnabled(env) ? demoLoginAccounts() : null;
 }
 
