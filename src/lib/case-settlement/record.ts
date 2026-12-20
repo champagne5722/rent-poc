@@ -6,7 +6,6 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { toRecord, type SettlementRow, SETTLEMENT_COLUMNS } from './read';
 import {
-  SETTLEMENT_UNSETTLED_REASON,
   type RecordSettlementInput,
   type RecordSettlementResult,
   type SettlementFailure,
@@ -21,7 +20,8 @@ import {
 // （`registry.on_behalf_mandate` 回零列）。判定必須在案件所在的組織內做，授權當下屋主的交易還沒有組織脈絡。資料庫的觸發器 org.case_settlements_before_insert 再檢查一次：
 // 案件是租賃案件、正在結算中、結算日不晚於今天、記錄人是目前的使用者、包租案件底下沒有未結束的轉租案件。
 //
-// 押金餘額不是 0 時仍然結案。沿用 decideClose：事件放固定原因，dispatch 另寫 case.unsettled_close 稽核。只讀餘額，不寫任何台帳。
+// 押金餘額不是 0 時仍然結案，但必須填未結原因（R2，ADR-0016 決議 6，#1038）。沿用 decideClose：事件放使用者填的未結原因，
+// dispatch 另寫 case.unsettled_close 稽核（稽核不放原因文字）。只讀餘額，不寫任何台帳。
 // 備註只存在 org.case_settlements。案件事件與稽核事件都不放備註（事件寫入後刪不掉，ADR-0019 決議 5）。
 
 /** 一次最多回幾個底下未結束的轉租案件 ID。 */
@@ -85,6 +85,12 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
     if (open.total > 0) return { ok: false, failure: { reason: 'open_subleases', subleaseCaseIds: open.ids, total: open.total } };
   }
 
+  // 先檢查未結原因再寫：餘額不是 0 而沒有原因時什麼都不寫
+  const balance = await getDepositBalance(tx, input.caseId);
+  const unsettledDeposit = balance !== 0;
+  const unsettledReason = input.unsettledReason?.trim() || null;
+  if (unsettledDeposit && unsettledReason === null) return { ok: false, failure: { reason: 'unsettled_reason_required' } };
+
   // 先寫紀錄再結案：觸發器要求案件仍在結算中
   const id = newUlid();
   const evidence = input.evidence;
@@ -108,19 +114,17 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
     ],
   );
 
-  const balance = await getDepositBalance(tx, input.caseId);
-  const unsettledDeposit = balance !== 0;
   const closed = await dispatch(
     tx,
     input.caseId,
     {
       type: 'close',
       unsettled: { depositBalanceNonZero: unsettledDeposit, ...MOVE_OUT_CLOSE_FIXED_FACTS },
-      unsettledReason: unsettledDeposit ? SETTLEMENT_UNSETTLED_REASON : null,
+      unsettledReason: unsettledDeposit ? unsettledReason : null,
     },
     { actor: { partyId: input.actorPartyId }, expectedVersion: kase.stateVersion, ...(input.now ? { now: input.now } : {}) },
   );
-  // 案件在結算中，固定原因也已備妥，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾
+  // 案件在結算中，未結原因也已備妥，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾
   if (!closed.ok) throw new Error(`案件 ${input.caseId} 在結算中卻不接受結案`);
 
   await appendAudit(tx, {

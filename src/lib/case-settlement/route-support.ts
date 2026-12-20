@@ -22,6 +22,8 @@ export function settlementFailureResponse(failure: SettlementFailure): Response 
       return jsonError(409, '案件必須在結算中，才能記錄系統外結算', 'wrong_state');
     case 'settled_on_in_future':
       return jsonError(422, '結算日不得晚於今天', 'settled_on_in_future');
+    case 'unsettled_reason_required':
+      return jsonError(422, '押金餘額不是 0，請填未結原因', 'unsettled_reason_required');
     case 'mandate_still_valid':
       return jsonError(409, '委託管理仍然有效，案件由業者處理，不能結案', 'mandate_still_valid');
     case 'open_subleases':
