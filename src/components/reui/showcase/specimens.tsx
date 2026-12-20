@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Bold, Building2, CalendarDays, ChevronDown, FileText, Italic, Search, Underline } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/reui/ui/accordion';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/ui/alert';
@@ -993,7 +993,7 @@ export type SpecimenRows = { kind: 'items'; items: readonly SpecimenItem[] } | {
 export function specimenItems(id: string, part: SpecimenPart): SpecimenRows {
   const specimen = (SPECIMENS as Record<string, Specimen | undefined>)[id];
   if (!specimen) return { kind: 'later' };
-  if (part === 'example') return specimen.example === undefined ? { kind: 'later' } : { kind: 'items', items: [{ label: '範例', node: specimen.example }] };
+  if (part === 'example') return specimen.example === undefined ? { kind: 'later' } : { kind: 'items', items: [{ label: '', node: specimen.example }] };
   const value = specimen[part];
   if (value === undefined) return { kind: 'later' };
   if (value === NONE) return { kind: 'none' };
@@ -1003,16 +1003,18 @@ export function specimenItems(id: string, part: SpecimenPart): SpecimenRows {
 /** 範例段還沒做、或元件本身沒有這種選項時的說明。 */
 export const SPECIMEN_TEXT = { later: '第二批補上', none: '這個元件沒有這種選項' } as const;
 
-/** 元件的一段範例：一項一段，名稱與一句說明在上，真的元件在下（data-slot="specimen"）。單欄版型的展示變體用它。 */
+/** 元件的一段範例：一項一段，名稱與一句說明在上（「範例」段的單一項不寫名稱，段標題已是「範例」），真的元件在下（data-slot="specimen"）。單欄版型的展示變體用它。 */
 export function SpecimenRows({ id, part }: { id: string; part: SpecimenPart }) {
   const rows = specimenItems(id, part);
   if (rows.kind !== 'items') return <p className="px-4 py-3 text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</p>;
   return rows.items.map((entry) => (
     <div key={entry.label} className="flex flex-col gap-3 px-4 py-4 not-first:border-t">
-      <FieldContent data-slot="specimen-label">
-        <FieldTitle>{entry.label}</FieldTitle>
-        {entry.note && <FieldDescription>{entry.note}</FieldDescription>}
-      </FieldContent>
+      {(entry.label || entry.note) && (
+        <FieldContent data-slot="specimen-label">
+          {entry.label && <FieldTitle>{entry.label}</FieldTitle>}
+          {entry.note && <FieldDescription>{entry.note}</FieldDescription>}
+        </FieldContent>
+      )}
       <div data-slot="specimen" className="flex min-w-0 flex-wrap items-center gap-3">
         {entry.node}
       </div>
@@ -1020,12 +1022,55 @@ export function SpecimenRows({ id, part }: { id: string; part: SpecimenPart }) {
   ));
 }
 
-/** 總覽卡片上的範例：元件的範例段，不能操作（inert），只給人看。沒有範例時寫「第二批補上」。 */
+/**
+ * 把範例縮到卡片的範例區裡完整顯示：量出範例原本的大小，比框大就等比縮小；框的大小改變時重算。
+ * 範例放在絕對定位的內層（原尺寸、左上角為縮放原點），外層 frame 的寬高寫成縮放後的大小，
+ * 所以版面上占的空間就是看到的大小：置中由外面的 flex 負責，範例區的 scrollWidth 也不會被原尺寸撐大。
+ */
+function FitToBox({ children }: { children: ReactNode }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // 子元件的 layout effect 比父元件的 ref 先執行，所以不從父元件傳 ref 進來，直接取自己的外框
+    const content = inner.current;
+    const sized = frame.current;
+    const outer = sized?.parentElement;
+    if (!outer || !content || !sized) return;
+    const fit = () => {
+      const style = getComputedStyle(outer);
+      const availW = outer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const availH = outer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      // offsetWidth／offsetHeight 是縮放前的大小
+      const w = content.offsetWidth;
+      const h = content.offsetHeight;
+      const ratio = Math.min(1, availW / w, availH / h);
+      const next = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+      // 縮放值與縮放後的大小是量出來的，直接寫在元素上，不經 JSX 的 style
+      content.style.transform = next < 1 ? `scale(${next})` : '';
+      sized.style.width = `${w * next}px`;
+      sized.style.height = `${h * next}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(outer);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={frame} className="relative shrink-0 overflow-clip">
+      <div ref={inner} className="absolute top-0 left-0 w-max origin-top-left">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** 總覽卡片上的範例：元件的範例段，不能操作（inert），只給人看，寬的元件縮小到完整顯示。沒有範例時寫「第二批補上」。 */
 export function SpecimenPreview({ id }: { id: string }) {
   const rows = specimenItems(id, 'example');
   return (
     <div inert data-slot="specimen" className="flex h-36 items-center justify-center overflow-hidden border-b bg-background p-4">
-      {rows.kind === 'items' ? rows.items[0].node : <span className="text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</span>}
+      {rows.kind === 'items' ? <FitToBox>{rows.items[0].node}</FitToBox> : <span className="text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</span>}
     </div>
   );
 }

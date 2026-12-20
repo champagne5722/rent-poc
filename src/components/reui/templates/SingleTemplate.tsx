@@ -17,7 +17,7 @@ import PageFrame, { type Breadcrumb } from './PageFrame';
 // 存不了的原因寫在區段面板底部的 Alert，輸入框用 aria-describedby 指到它；動作完成的回饋寫在 role="status"。
 // 頁面只傳資料（下面的型別），不傳樣式、類別或任意的節點；外觀只在這裡與主題檔決定，尺寸讀主題檔的代號。
 // 展示變體（data-variant="showcase"，#1132）：設計系統展示站用。區段可以是一段元件範例（specimen），右邊是真的元件，
-// 可填元素只在範例裡（data-slot="specimen"）；區段可標出它的檔案與守住它的檢查（source）。
+// 可填元素只在範例裡（data-slot="specimen"）。
 // 沒有權限看這一頁時傳 notice，只顯示原因。
 // 元件來源：shadcn/ui 的 Field、Input、Button、Badge、Alert、Empty。
 
@@ -97,7 +97,6 @@ export interface SingleSection {
   /** 展示變體：這一段是元件的範例（範例、變體、尺寸或狀態），一項一列，右邊是真的元件。有它時不看 rows。 */
   specimen?: { id: string; part: SpecimenPart };
   /** 這一段由哪些自動檢查守住：text 是畫面上的白話，detail（檔案位置與檢查代號）只放在滑過提示。 */
-  source?: { text: string; detail: string };
   /** 展示變體：一格一張卡片。有它時不看 rows。 */
   gallery?: readonly SingleGalleryItem[];
   /** 存不了的原因：標題一句，下面一行一項。 */
@@ -251,9 +250,6 @@ function Section({ section }: { section: SingleSection }) {
           </Button>
         )}
       </div>
-      {section.source && (
-        <p data-slot="section-source" title={section.source.detail} className="mb-2 text-xs font-medium text-muted-foreground">{section.source.text}</p>
-      )}
       {section.gallery ? (
         <Gallery items={section.gallery} />
       ) : (

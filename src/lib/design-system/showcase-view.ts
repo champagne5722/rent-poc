@@ -1,7 +1,7 @@
 import type { SingleGalleryItem, SingleRow, SingleSection, SingleTemplateProps } from '@/components/reui/templates/SingleTemplate';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
-import { CATALOG, GROUP_LABEL, GUARD_PLAIN, GUARD_WHEN, catalogEntry, guardSource, type CatalogEntry, type CatalogGroup } from './catalog';
+import { CATALOG, GROUP_LABEL, GUARD_PLAIN, GUARD_WHEN, catalogEntry, type CatalogEntry, type CatalogGroup } from './catalog';
 
 // 設計系統展示站（#1132）的總覽與元件頁：把展示站清單（catalog.ts）換成單欄版型展示變體的資料。畫面上的字都在這個檔與 catalog.ts。
 // 元件的範例本身是真的元件，在 src/components/reui/showcase/specimens.tsx；這裡只指定要放哪一段。
@@ -14,7 +14,6 @@ export const componentHref = (id: string) => `${SHOWCASE_HREF}/components/${id}`
 export const LATER = '第二批補上';
 
 const CRUMB = { label: NAV_LABEL.designSystem, href: SHOWCASE_HREF };
-const THEME_FILE = 'src/components/reui/theme-linear.css';
 const BASE_GROUPS: readonly CatalogGroup[] = ['form', 'layout', 'navigation', 'overlay', 'feedback', 'display'];
 
 /** 畫面上的名稱：中文名稱。程式裡的名稱不放在畫面上。 */
@@ -47,20 +46,18 @@ export function overviewView(): SingleTemplateProps {
     {
       id: 'tokens',
       title: '代號',
-      source: guardSource(THEME_FILE, ['G1', 'G2', 'G13']),
       rows: [{ id: 'tokens', label: '顏色、字級、尺寸與品牌色', description: '值直接讀主題檔，畫面上看到的就是後台正在用的值。', value: { kind: 'link', href: TOKENS_HREF, text: '查看' } }],
     },
     ...BASE_GROUPS.map(
       (group): SingleSection => ({
         id: group,
         title: GROUP_LABEL[group],
-        source: guardSource('src/components/reui/ui/', ['G3', 'G11']),
         rows: [],
         gallery: base.filter((e) => e.group === group).map(card),
       }),
     ),
-    { id: 'patterns', title: GROUP_LABEL.pattern, source: guardSource('src/components/reui/patterns/', ['G1', 'G2', 'G4', 'G15']), rows: [], gallery: patterns.map(card) },
-    { id: 'templates', title: GROUP_LABEL.template, source: guardSource('src/components/reui/templates/', ['G1', 'G2', 'G4', 'G6']), rows: [], gallery: templates.map(card) },
+    { id: 'patterns', title: GROUP_LABEL.pattern, rows: [], gallery: patterns.map(card) },
+    { id: 'templates', title: GROUP_LABEL.template, rows: [], gallery: templates.map(card) },
     { id: 'template-parts', title: '版型的共用部分', rows: templateParts.map((e) => ({ id: e.id, label: entryTitle(e), description: e.summary })) },
     { id: 'guards', title: '自動檢查', rows: Object.entries(GUARD_PLAIN).map(([id, text]) => ({ id, label: text, description: GUARD_WHEN[id] })) },
   ];
@@ -74,7 +71,7 @@ export function componentView(id: string): SingleTemplateProps | null {
   const usage = [...lines('use', e.use), ...lines('avoid', e.avoid)];
   const specimen = (part: 'example' | 'variants' | 'sizes' | 'states', title: string): SingleSection => ({ id: part, title, rows: [], specimen: { id: e.id, part } });
   const sections: SingleSection[] = [
-    { id: 'about', title: '說明', source: guardSource(e.file, e.guards), rows: [{ id: 'summary', label: e.summary }] },
+    { id: 'about', title: '說明', rows: [{ id: 'summary', label: e.summary }] },
     { id: 'usage', title: '使用時機與禁止事項', rows: usage.length ? usage : later() },
     specimen('example', '範例'),
     specimen('variants', '變體'),

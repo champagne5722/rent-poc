@@ -83,10 +83,9 @@ describe('畫面上的值來自主題檔', () => {
     expect(layout).toEqual(['--content-padding-top', '--field-gap']);
   });
 
-  it('每個區段標出主題檔與守住它的檢查；頁首麵包屑回到設計系統總覽', () => {
+  it('區段沒有出處行；頁首麵包屑回到設計系統總覽', () => {
     const v = view();
-    for (const s of v.sections) expect(s.source?.detail).toMatch(/^src\/components\/reui\/theme-linear\.css · G/);
-    expect(section(v, 'color').source?.text).toBe('由自動檢查守住：顏色與尺寸只能用主題裡的值、用到的顏色與尺寸都在主題裡、設計規範與主題的值一致');
+    for (const s of v.sections) expect(s).not.toHaveProperty('source');
     expect(v.title).toBe('代號');
     expect(v.crumb).toEqual({ label: '設計系統', href: '/settings/design-system' });
   });
