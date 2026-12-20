@@ -183,13 +183,18 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: 安裝 Chromium
         run: npx playwright install --with-deps chromium
+      # E2E_TMP：外殼在失敗時保留 next dev 與 PGlite 的完整 log（成功時刪掉），放在這個目錄才會跟著失敗的結果上傳。
+      # 失敗時 CI 輸出只有 next dev 的最後 40 行，查不出是哪個請求先停在交易內（#1131 的 usability 失敗）。
+      # 不放在 e2e-results：Playwright 開跑時會清空它的輸出目錄。
       - name: 渲染檢查
-        run: E2E_SERVER=dev scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts 'e2e/flows/design-system-.*\.e2e\.ts' --trace off
+        run: mkdir -p "$RUNNER_TEMP/e2e-logs" && E2E_SERVER=dev E2E_TMP="$RUNNER_TEMP/e2e-logs" scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts 'e2e/flows/design-system-.*\.e2e\.ts' --trace off
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
           name: usability-e2e-results
-          path: e2e-results
+          path: |
+            e2e-results
+            ${{ runner.temp }}/e2e-logs/*.log
           retention-days: 3
       # 版型量測的截圖（#1130），不論成敗都留，讓審閱的人看得到有資料與空狀態各一張。
       - uses: actions/upload-artifact@v7
