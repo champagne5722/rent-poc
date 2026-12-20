@@ -37,7 +37,12 @@ export function createDraftSaver<T>({ delayMs, save, onState }: DraftSaverOption
       while (dirty) {
         dirty = false;
         onState({ kind: 'saving' });
-        const result = await save(latest as T);
+        let result: { ok: true } | { ok: false; message: string };
+        try {
+          result = await save(latest as T);
+        } catch {
+          result = { ok: false, message: '儲存失敗，請再試一次' };
+        }
         if (!result.ok) {
           dirty = true;
           onState({ kind: 'error', message: result.message });

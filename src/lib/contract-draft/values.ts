@@ -37,11 +37,11 @@ export function initialDraftFields(contract: Contract): Fields {
   return { ...fields, statusAnnex: contract.contract_type === 'management' ? defaultManagementStatusAnnex() : defaultStatusAnnex() };
 }
 
-/** 送給 PUT 的 fields：只帶表單能改的最上層欄位。押租金兩項都沒填時是 null。 */
+/** 送給 PUT 的 fields：只帶表單能改、而且合約已經有值的最上層欄位（沒有的鍵不送，不把 undefined 寫成 null）。押租金兩項都沒填時是 null。 */
 export function draftPayload(spec: DraftSpec, fields: Fields): Fields {
   const keys = new Set(specFields(spec).map((f) => f.path[0]).filter((k) => !k.startsWith('__')));
   const payload: Fields = {};
-  for (const key of keys) payload[key] = fields[key] ?? null;
+  for (const key of keys) if (fields[key] !== undefined) payload[key] = fields[key];
   const keyMoney = payload.keyMoney;
   if (isRecord(keyMoney) && keyMoney.amount == null && keyMoney.extraRent == null) payload.keyMoney = null;
   return payload;

@@ -36,6 +36,7 @@ describe('draftPayload', () => {
     const contract = lease({ rent: 25000 });
     const payload = draftPayload(buildDraftSpec(contract, null), contract.fields as never);
     expect(Object.keys(payload).sort()).toEqual(['deposit', 'endDate', 'extra', 'payDay', 'rent', 'startDate']);
+    expect(payload.rent).toBe(25000);
     expect(payload).not.toHaveProperty('landlordName');
   });
 
@@ -44,6 +45,13 @@ describe('draftPayload', () => {
     const contract = { id: 'C', contract_type: 'letting_mandate', status: 'draft', fields, review_delivered_on: null, signature_fields: [] } as unknown as Contract;
     const payload = draftPayload(buildDraftSpec(contract, null), fields as never);
     expect(payload.keyMoney).toBeNull();
+  });
+
+  it('合約沒有的鍵（例如還沒填過的 terms）不送，不寫成 null', () => {
+    const contract = lease();
+    const sub = { ...contract, contract_type: 'sublease' } as Contract;
+    const payload = draftPayload(buildDraftSpec(sub, null), sub.fields as never);
+    expect(payload).not.toHaveProperty('terms');
   });
 });
 

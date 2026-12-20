@@ -81,4 +81,12 @@ describe('createDraftSaver', () => {
     await saver.flush();
     expect(states.map((s) => s.kind)).toEqual(['dirty', 'saving', 'saved']);
   });
+
+  it('存檔丟出例外：當作失敗，內容仍算沒存，狀態不會停在儲存中', async () => {
+    const { saver, states, set } = setup(vi.fn().mockRejectedValue(new Error('boom')));
+    set(1);
+    await saver.flush();
+    expect(states.at(-1)).toEqual({ kind: 'error', message: '儲存失敗，請再試一次' });
+    expect(saver.isDirty()).toBe(true);
+  });
 });

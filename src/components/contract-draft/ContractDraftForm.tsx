@@ -123,7 +123,12 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           text,
           href: `/contracts/${encodeURIComponent(contract.id)}/attachments/${annex}`,
         };
-      const anchor = blockerAnchor(current, items, text);
+      let anchor: string | null = null;
+      try {
+        anchor = blockerAnchor(current, items, text);
+      } catch {
+        // 欄位形狀壞掉時算不出錨點，缺項照列，只是沒有連結
+      }
       if (anchor) ids.add(anchor);
       return { text, href: anchor ? `#${anchor}` : null };
     });
@@ -148,13 +153,11 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
 
   const onChange = useCallback(
     (field: FieldSpec, value: unknown) => {
-      setFields((prev) => {
-        const next = setAt(prev, field.path, value);
-        saver.changed(next);
-        return next;
-      });
+      const next = setAt(fields, field.path, value);
+      setFields(next);
+      saver.changed(next);
     },
-    [saver],
+    [fields, saver],
   );
 
   const onTouch = useCallback(
@@ -182,6 +185,13 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     },
     [contract.id, saver],
   );
+
+  // 必附現況確認附件還沒有內容時，畫面帶入預設清單；存下來，送簽前的檢查與畫面才看到同一份資料
+  useEffect(() => {
+    if (!readOnly && !(contract.fields as { statusAnnex?: unknown }).statusAnnex && (fields as { statusAnnex?: unknown }).statusAnnex) saver.changed(fields);
+    // 只在載入時判斷一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 離開頁面前存完；頁籤切走時也存
   useEffect(() => {
@@ -266,7 +276,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         save.kind === 'error' ? (
           <span role="alert">
             {save.message}
-            。變更還在這個畫面上，會再試一次，也可以先離開欄位重試。
+            。變更還在這個畫面上。離開欄位或再改一次，會重新儲存。
           </span>
         ) : undefined
       }
