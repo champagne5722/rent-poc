@@ -114,7 +114,7 @@ export function assetListConfig(rows: readonly AssetListRow[], onInitiate: (row:
     },
     primary: (row) => row.title,
     columns: [
-      // 每個狀況的數字是按鈕：點了開摘要，租賃單位只留該狀況（#873 補充需求、#1111）
+      // 每個狀況的數字是按鈕（可存取名稱必須包含看得到的字「出租中 1」，axe label-content-name-mismatch）：點了開摘要，租賃單位只留該狀況（#873 補充需求、#1111）
       {
         id: 'flow',
         label: '流動狀況',
@@ -127,7 +127,7 @@ export function assetListConfig(rows: readonly AssetListRow[], onInitiate: (row:
             <span className="flex min-w-0 items-center gap-x-1 truncate">
               {FLOW_STATUS_ORDER.filter((s) => row.flowCounts[s] > 0).flatMap((s, i) => [
                 ...(i > 0 ? [<span key={`${s}-sep`} aria-hidden>・</span>] : []),
-                <Button key={s} type="button" variant="ghost" size="xs" aria-label={`只看${FLOW_STATUS_LABEL[s]}的租賃單位：${row.title}`} onClick={() => cell.openPeek(s)}>
+                <Button key={s} type="button" variant="ghost" size="xs" aria-label={`${FLOW_STATUS_LABEL[s]} ${row.flowCounts[s]}，只看這個狀況的租賃單位：${row.title}`} onClick={() => cell.openPeek(s)}>
                   {FLOW_STATUS_LABEL[s]} <span className="tabular-nums">{row.flowCounts[s]}</span>
                 </Button>,
               ])}

@@ -91,10 +91,10 @@ describe('流動狀況的數字可以點（#873 補充需求、#1111）', () => 
   it('每個狀況的數字是按鈕，名稱寫明哪一列、哪個狀況', () => {
     const h = rowHtml('chen.ming@example.com');
     const re03 = property('chen.ming@example.com', 'RE-03');
-    expect(h).toContain(`aria-label="只看出租中的租賃單位：${re03.title}"`);
-    expect(h).toContain(`aria-label="只看招租中的租賃單位：${re03.title}"`);
+    expect(h).toContain(`aria-label="出租中 1，只看這個狀況的租賃單位：${re03.title}"`);
+    expect(h).toContain(`aria-label="招租中 3，只看這個狀況的租賃單位：${re03.title}"`);
     // 沒有的狀況不給按鈕
-    expect(h).not.toContain(`aria-label="只看閒置的租賃單位：${re03.title}"`);
+    expect(h).not.toContain(`aria-label="閒置 0，只看這個狀況的租賃單位：${re03.title}"`);
   });
 
   it('按鈕不放在按鈕裡面：整列的點擊區是蓋在底下的另一顆按鈕', () => {
