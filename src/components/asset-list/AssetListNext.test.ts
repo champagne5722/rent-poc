@@ -124,6 +124,15 @@ describe('流動狀況的數字可以點（#873 補充需求、#1111）', () => 
     expect(opened).toEqual(['renting', 'letting']);
   });
 
+  it('三種狀況都有時，按鈕可換行，不被截斷，欄寬容得下三顆（#1158）', () => {
+    const c = assetListConfig(rowsOf('chen.ming@example.com'), () => undefined);
+    const col = c.columns.find((x) => x.id === 'flow')!;
+    expect(col.widthClass).toBe('w-60');
+    const cell = col.render(property('chen.ming@example.com', 'RE-03'), { openPeek: () => undefined }) as { props: { className: string } };
+    expect(cell.props.className).toContain('flex-wrap');
+    expect(cell.props.className).not.toContain('truncate');
+  });
+
   it('登錄申請與動產沒有這一欄的內容', () => {
     const c = assetListConfig(rowsOf('huang@example.com'), () => undefined);
     const col = c.columns.find((x) => x.id === 'flow')!;
