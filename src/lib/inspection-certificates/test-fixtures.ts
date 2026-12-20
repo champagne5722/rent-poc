@@ -36,7 +36,7 @@ export function inspectionView(over: Partial<InspectionView['record']> = {}): In
     supplements: [
       { id: '01JSUPP0000000000000000001', recordId: '01JAAAAAAAAAAAAAAAAAAAAAAA', authorSide: 'lessee_side', authorName: '王大同', stance: 'disagree', body: '牆面有一處水漬', createdAt: '2026-12-01T04:00:00.000Z' },
     ],
-    confirmations: [{ partyId: '01JPARTY0000000000000000001', partyName: '王大同', relation: 'lessee', confirmedAt: '2026-12-01T03:30:00.000Z' }],
+    confirmations: [{ partyId: '01JPARTY0000000000000000001', partyName: '王大同', relation: 'lessee', confirmedAt: '2026-12-01T03:30:00.000Z', method: 'link', recordedByName: null }],
     progress: { requiredCount: 1, confirmedCount: 1 },
     demand: { notices: [], latestDeadlineOn: null, deadlinePassed: false, canDeemCompleted: false },
     comparison: null,

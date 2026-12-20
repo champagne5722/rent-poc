@@ -41,7 +41,7 @@ function orgView(): InspectionView {
   return {
     ...t,
     record: { ...t.record, rows: t.record.rows.map(({ current: _current, ...r }) => (void _current, { ...r, movableId: `MV${r.rowNo}`, provider: 'host' as const })), createdByPartyId: 'P-LESSOR' },
-    confirmations: [{ partyId: 'P-LESSEE', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-29T04:00:00.000Z' }],
+    confirmations: [{ partyId: 'P-LESSEE', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-29T04:00:00.000Z', method: 'link', recordedByName: null }],
     progress: { requiredCount: 2, confirmedCount: 1 },
     demand: { notices: [NOTICE], latestDeadlineOn: '2026-11-27', deadlinePassed: true, canDeemCompleted: false },
   };

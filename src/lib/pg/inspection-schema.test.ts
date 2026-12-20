@@ -93,8 +93,10 @@ describe('入住點交的表、觸發器與讀取政策', () => {
     return id;
   }
 
-  const confirm = (tx: OrgTx, recordId: string, partyId: string, relation = 'lessee') =>
-    tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [
+  // 確認列的寫入者必須是承租人本人（migration 0341）：交易內把行為者換成這位承租人，寫成功後還原
+  const confirm = async (tx: OrgTx, recordId: string, partyId: string, relation = 'lessee') => {
+    await tx.query(`SELECT set_config('app.party_id', $1, true)`, [partyId]);
+    const result = await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [
       newUlid(),
       orgA,
       CASE_A,
@@ -102,6 +104,9 @@ describe('入住點交的表、觸發器與讀取政策', () => {
       partyId,
       relation,
     ]);
+    await tx.query(`SELECT set_config('app.party_id', '', true)`);
+    return result;
+  };
 
   const markConfirmed = (tx: OrgTx, id: string) =>
     tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [id]);

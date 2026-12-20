@@ -14,10 +14,12 @@ export async function seedInspectionCertificate(tx: OrgTx, orgId: string): Promi
     record.caseId,
     record.partyId,
   ]);
+  await tx.query(`SELECT set_config('app.party_id', $1, true)`, [record.partyId]); // 寫入者必須是承租人本人（0341）
   await tx.query(
     `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`,
     [newUlid(), orgId, record.caseId, record.id, record.partyId],
   );
+  await tx.query(`SELECT set_config('app.party_id', '', true)`);
   await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [record.id]);
   const id = newUlid();
   await tx.query(

@@ -46,7 +46,9 @@ describe('點交證明的表、觸發器與讀取政策', () => {
     await tx.query(`UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`, [id, lessor]);
     if (state === 'pending') return id;
     for (const [party, relation] of [[lessee1, 'lessee'], [lessee2, 'co_lessee']] as const) {
+      await tx.query(`SELECT set_config('app.party_id', $1, true)`, [party]); // 寫入者必須是承租人本人（0341）
       await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [newUlid(), orgId, caseId, id, party, relation]);
+      await tx.query(`SELECT set_config('app.party_id', '', true)`);
     }
     await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [id]);
     return id;

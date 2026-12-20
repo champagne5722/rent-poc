@@ -135,8 +135,8 @@ function inspection(): InspectionView {
     photos: [],
     supplements: [{ id: 'S1', recordId: 'I1', authorSide: 'lessee_side', authorName: '王小明', stance: 'disagree', body: '壞的', createdAt: '2026-11-29T02:00:00.000Z' }],
     confirmations: [
-      { partyId: ME, partyName: '王小明', relation: 'lessee', confirmedAt: '2026-11-29T02:00:00.000Z' },
-      { partyId: OTHER, partyName: '李小華', relation: 'co_lessee', confirmedAt: '2026-11-29T03:00:00.000Z' },
+      { partyId: ME, partyName: '王小明', relation: 'lessee', confirmedAt: '2026-11-29T02:00:00.000Z', method: 'link', recordedByName: null },
+      { partyId: OTHER, partyName: '李小華', relation: 'co_lessee', confirmedAt: '2026-11-29T03:00:00.000Z', method: 'link', recordedByName: null },
     ],
     progress: { requiredCount: 3, confirmedCount: 2 },
     demand: {

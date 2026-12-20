@@ -298,7 +298,7 @@ describe('逐列對照', () => {
 
 describe('待承租人確認', () => {
   const pending = view('pending_lessee_confirmation', {
-    confirmations: [{ partyId: 'P-LESSEE', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-28T02:30:00.000Z' }],
+    confirmations: [{ partyId: 'P-LESSEE', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-28T02:30:00.000Z', method: 'link', recordedByName: null }],
     progress: { requiredCount: 2, confirmedCount: 1 },
   });
   const html = render(ready([pending]));
@@ -414,8 +414,8 @@ describe('標記視為完成', () => {
 describe('確認之後', () => {
   const confirmed = view('confirmed', {
     confirmations: [
-      { partyId: 'P-LESSEE', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-28T02:30:00.000Z' },
-      { partyId: 'P-CO', partyName: '林共同', relation: 'co_lessee', confirmedAt: '2026-11-28T03:00:00.000Z' },
+      { partyId: 'P-LESSEE', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-28T02:30:00.000Z', method: 'link', recordedByName: null },
+      { partyId: 'P-CO', partyName: '林共同', relation: 'co_lessee', confirmedAt: '2026-11-28T03:00:00.000Z', method: 'link', recordedByName: null },
     ],
     progress: { requiredCount: 2, confirmedCount: 2 },
   });

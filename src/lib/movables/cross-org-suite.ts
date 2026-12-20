@@ -224,7 +224,9 @@ export function describeMovableCrossOrg(label: string, open: () => Promise<Movab
         const [{ id }] = await env.ownerQuery<{ id: string }>(`SELECT id FROM org.inspection_records WHERE case_id = $1`, [m.leaseCase], env.practice.orgId);
         await env.as(env.practice, async (tx) => {
           await tx.query(`UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`, [id, env.practice.partyId]);
+          await tx.query(`SELECT set_config('app.party_id', $1, true)`, [lessee]); // 寫入者必須是承租人本人（0341）
           await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`, [newUlid(), env.practice.orgId, m.leaseCase, id, lessee]);
+          await tx.query(`SELECT set_config('app.party_id', '', true)`);
           await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [id]);
         });
       }
@@ -272,7 +274,9 @@ export function describeMovableCrossOrg(label: string, open: () => Promise<Movab
         const [{ party_id: lessee }] = await env.ownerQuery<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee'`, [m.leaseCase], env.practice.orgId);
         await env.as(env.practice, async (tx) => {
           await tx.query(`UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`, [id, env.practice.partyId]);
+          await tx.query(`SELECT set_config('app.party_id', $1, true)`, [lessee]); // 寫入者必須是承租人本人（0341）
           await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`, [newUlid(), env.practice.orgId, m.leaseCase, id, lessee]);
+          await tx.query(`SELECT set_config('app.party_id', '', true)`);
           await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [id]);
         });
         for (const movableId of [movable.id, next.replacement.id]) {

@@ -97,7 +97,8 @@ describe.skipIf(!adminUrl)('入住點交的政策與觸發器（真實 PostgreSQ
     const id = await recordIn(caseId);
     await submit(id);
     const confirm = (party: string, relation: string) =>
-      inA((tx) =>
+      // 確認列的寫入者必須是承租人本人（migration 0341）：以這位承租人為行為者寫入
+      withTx({ kind: 'org', orgId: orgA, partyId: party }, (tx) =>
         tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [newUlid(), orgA, caseId, id, party, relation]),
       );
     const complete = () => inA((tx) => tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [id]));
