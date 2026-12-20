@@ -1,6 +1,7 @@
 import { deflateSync } from 'node:zlib';
 
-// 部署後驗收（#1009）的純邏輯：驗證碼解析、PDF 判斷、遮密碼、逐項執行與摘要。不碰網路與瀏覽器，單元測試在同資料夾。
+// 部署後驗收的純邏輯：驗證碼解析、PDF 判斷、遮密碼、逐項執行與摘要（#1009）；點點簽沙盒的簽署連結與重寄（#1026）；
+// 在沙盒簽完一份合約到生效（#1059）。不碰網路與瀏覽器，單元測試在同資料夾。
 
 const OTP_LENGTH = 6;
 
@@ -121,6 +122,14 @@ export function signingContractIds(contracts) {
   return contracts.filter((c) => SIGNING_STATUSES.includes(c.status)).map((c) => c.id);
 }
 
+/** 示範站必須是 live 模式（連到點點簽沙盒）。meta 是 GET /api/meta 的呼叫。 */
+async function requireLiveMode(meta) {
+  const res = await meta();
+  const mock = res.body?.data?.mock;
+  if (res.status !== 200 || typeof mock !== 'boolean') throw new Error(`取不到網站模式：/api/meta 回應 ${res.status}，無法判斷是 mock 還是 live`);
+  if (mock) throw new Error('示範站是 mock 模式，沒有連到點點簽沙盒：確認 repo variable DOTTEDSIGN_ENABLED 是 true 並重新部署（DOTTEDSIGN_ENABLED）');
+}
+
 const isRateLimitedResponse = (res) => res.status === 429 || /request_too_frequently|（429）|寄信太頻繁/.test(JSON.stringify(res.body ?? ''));
 
 const errorOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.message ?? JSON.stringify(res.body ?? '')).slice(0, 200)}`;
@@ -133,10 +142,7 @@ const errorOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.me
  * steps：meta()、listContracts()、getSignLink(id)、resend(id)，由呼叫端接到示範站的 HTTP API。
  */
 export async function sandboxSigningFlow(steps) {
-  const meta = await steps.meta();
-  const mock = meta.body?.data?.mock;
-  if (meta.status !== 200 || typeof mock !== 'boolean') throw new Error(`取不到網站模式：/api/meta 回應 ${meta.status}，無法判斷是 mock 還是 live`);
-  if (mock) throw new Error('示範站是 mock 模式，沒有連到點點簽沙盒：確認 repo variable DOTTEDSIGN_ENABLED 是 true 並重新部署（DOTTEDSIGN_ENABLED）');
+  await requireLiveMode(steps.meta);
   const ids = signingContractIds(await steps.listContracts());
   if (ids.length === 0) throw new Error('沒有簽署中的合約可以驗證點點簽沙盒');
   let lastError = '';
@@ -155,10 +161,10 @@ export async function sandboxSigningFlow(steps) {
     }
     if (host !== 'dottedsign.com' && !host.endsWith('.dottedsign.com')) throw new Error('簽署連結不是點點簽的網址');
     const sent = await steps.resend(id);
-    if (isRateLimitedResponse(sent)) return { contractId: id, skip: '點點簽頻率限制，沒有驗到重寄' };
+    if (isRateLimitedResponse(sent)) return { contractId: id, link: url, skip: '點點簽頻率限制，沒有驗到重寄' };
     if (sent.status !== 200) throw new Error(`重寄簽署通知回應 ${errorOf(sent)}`);
     if (typeof sent.body?.data?.resent_to !== 'string') throw new Error('重寄簽署通知的回應沒有 resent_to');
-    return { contractId: id };
+    return { contractId: id, link: url };
   }
   throw new Error(lastError);
 }
@@ -168,10 +174,13 @@ export async function sandboxSigningFlow(steps) {
 // 做法依點點簽官方文件（developer.dottedsign.com）：
 //   Sign a Task for Non-Member Users（docs/05-quick-start-scenarios-07-sign-a-task-for-non-member-users）：簽署連結的 code 參數放在 Code 標頭，
 //   依序呼叫 Consent to quick sign、Read a task、Create and upload a signature、Sign a task。簽署人不得是點點簽會員，請求的 IP 前後一致。
+// 官方文件沒有的部分：任務編號從 code 讀（見 TASK_ID_CLAIMS）。
 // 驗收不持有點點簽金鑰：Code 標頭取代 Authorization。簽署連結與 code 不印出、不寫檔（錯誤訊息只寫步驟、狀態碼與 error_key）。
 
 const SANDBOX_LINK_HOST = 'sandbox.dottedsign.com';
 const SANDBOX_API = 'https://api.sandbox.dottedsign.com';
+// 猜測，沒有官方依據：官方文件沒有載明簽署連結 code（JWT）的內容，所以不知道任務編號在哪個欄位。
+// 先照常見的名稱逐一試；第一次部署後驗收以實際內容收斂成一個欄位名，再刪掉其他的（docs/dottedsign-integration.md）。
 const TASK_ID_CLAIMS = ['task_id', 'taskId', 'sign_task_id', 'resource_id'];
 
 /** JWT 的 payload（不驗簽）。格式不對回 null。 */
@@ -283,40 +292,48 @@ export async function quickSign(link, { fetchImpl = fetch } = {}) {
 }
 
 const EXHAUSTED = '驗收合約已用完，下次清空重建時補';
+const NO_ACCOUNT = '驗收帳號尚未建立（下次清空重建時建立）';
+// 簽署中的狀態，同 SIGNING_STATUSES（見上方）
 const failureOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.message ?? '').slice(0, 160)}`.trim();
 
 /**
- * 部署後驗收的「簽完到生效」（#1059）：從驗收組織待送簽的合約取一份，送簽、每位簽署人以簽署連結簽完、
+ * 部署後驗收的「簽完到生效」（#1059）：從驗收組織取一份合約，送簽、每位簽署人以簽署連結簽完、
  * 等網站收到點點簽的完成通知，確認合約已完成、案件生效中。
- * 待送簽的合約（草稿且已記錄交付日）用完時回傳 { skip }，不算失敗。
- * steps：now()、sleep(ms)、meta()、listContracts()、send(id)、getSignLink(id)、quickSign(link)、getContract(id)、caseOfContract(id)，由呼叫端接到示範站與沙盒。
+ * 先接著簽「簽署中」的合約（上一次中斷的），沒有才取待送簽的草稿（已記錄交付日）送簽；兩者都沒有時回傳 { skip }，不算失敗。
+ * 前置項目（簽署連結讀得到任務編號）沒有通過時，呼叫端不得執行這個函式：那時送簽會白白用掉一份合約。
+ * steps：now()、sleep(ms)、accountPresent()（選填，驗收帳號還沒建立時回 false）、meta()、listContracts()、send(id)、getSignLink(id)、
+ *   quickSign(link)、getContract(id)、caseOfContract(id)，由呼叫端接到示範站與沙盒。
  * 點點簽通知會延遲且可能亂序（docs/dottedsign-integration.md），所以簽完一位後輪詢，等網站輪到下一位或合約完成。
  */
 export async function contractToEffectFlow(steps, { timeoutMs = 240_000, intervalMs = 5_000 } = {}) {
-  const meta = await steps.meta();
-  const mock = meta.body?.data?.mock;
-  if (meta.status !== 200 || typeof mock !== 'boolean') throw new Error(`取不到網站模式：/api/meta 回應 ${meta.status}，無法判斷是 mock 還是 live`);
-  if (mock) throw new Error('示範站是 mock 模式，沒有連到點點簽沙盒：確認 repo variable DOTTEDSIGN_ENABLED 是 true 並重新部署（DOTTEDSIGN_ENABLED）');
-  const waiting = (await steps.listContracts()).find((c) => c.status === 'draft' && c.review_delivered_on);
-  if (!waiting) return { skip: EXHAUSTED };
-  const id = waiting.id;
-  const sent = await steps.send(id);
-  if (sent.status !== 200) throw new Error(`送簽回應 ${failureOf(sent)}`);
+  if (steps.accountPresent && !(await steps.accountPresent())) return { skip: NO_ACCOUNT };
+  await requireLiveMode(steps.meta);
+  const contracts = await steps.listContracts();
+  const inProgress = contracts.find((c) => SIGNING_STATUSES.includes(c.status));
+  const waiting = inProgress ? null : contracts.find((c) => c.status === 'draft' && c.review_delivered_on);
+  const target = inProgress ?? waiting;
+  if (!target) return { skip: EXHAUSTED };
+  const id = target.id;
+  if (waiting) {
+    const sent = await steps.send(id);
+    if (sent.status !== 200) throw new Error(`送簽回應 ${failureOf(sent)}`);
+  }
 
   const started = steps.now();
   const timedOut = () => steps.now() - started > timeoutMs;
   const signed = new Set();
+  let lastLink = '';
   for (;;) {
     const contract = await steps.getContract(id);
     if (contract.status === 200 && contract.body?.data?.status === 'completed') break;
-    if (timedOut()) throw new Error(`逾時：等了 ${Math.round(timeoutMs / 1000)} 秒，網站還沒收到完成通知（已簽 ${signed.size} 位簽署人，合約狀態 ${contract.body?.data?.status ?? '讀不到'}）`);
+    if (timedOut()) throw new Error(`逾時：等了 ${Math.round(timeoutMs / 1000)} 秒，網站還沒收到完成通知（已簽 ${signed.size} 位簽署人，合約狀態 ${contract.body?.data?.status ?? '讀不到'}${lastLink ? `；最後一次取得簽署連結回應 ${lastLink}` : ''}）`);
     const link = await steps.getSignLink(id);
+    lastLink = link.status === 200 ? '' : failureOf(link);
     if (link.status === 200) {
       const data = link.body?.data ?? {};
       const key = `${data.role}:${String(data.email).toLowerCase()}`;
       if (!signed.has(key)) {
-        // 連結只能是沙盒的網址；錯誤訊息不含連結
-        parseSignLink(String(data.sign_link));
+        // quickSign 自己檢查連結是沙盒網址；錯誤訊息不含連結
         await steps.quickSign(String(data.sign_link));
         signed.add(key);
       }
@@ -324,7 +341,7 @@ export async function contractToEffectFlow(steps, { timeoutMs = 240_000, interva
     // 簽署連結回非 200：任務剛建好還在轉成 waiting，或最後一位簽完、網站還沒更新。輪詢直到逾時
     await steps.sleep(intervalMs);
   }
-  if (signed.size === 0) throw new Error('合約已完成，但驗收沒有簽任何一位簽署人');
+  if (signed.size === 0 && waiting) throw new Error('合約已完成，但驗收沒有簽任何一位簽署人');
 
   const settled = steps.now();
   let theCase = await steps.caseOfContract(id);

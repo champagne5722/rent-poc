@@ -240,18 +240,31 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 
 ### 簽完到合約生效（#1059）
 
-「簽完到合約生效」由部署後驗收的「點點簽沙盒：簽完到合約生效」項目驗證，在點點簽沙盒走完一份合約：送簽、每位簽署人以簽署連結簽完、網站收到完成通知、合約已完成、案件生效中。
+「簽完到合約生效」由部署後驗收的「點點簽沙盒：簽完到合約生效」驗證，在點點簽沙盒走完一份合約：送簽、每位簽署人以簽署連結簽完、網站收到完成通知、合約已完成、案件生效中。
 
 做法與限制：
 
-- 審閱期滿三日才能線上送簽，驗收無法在同一次執行內新建合約再簽完。種子在清空重建時，替驗收專用的組織備好一批審閱期已滿、待送簽的租賃合約（`ACCEPTANCE_CONTRACT_COUNT` 份，種子在 `src/lib/demo-seed/mock-data/seed/acceptance.ts`）。驗收每次取一份，簽完那份就用掉了。
-- 驗收組織是照正式介面註冊的一般屋主組織（登入帳號 `chou@example.com`，驗證碼從 `/demo/otp` 取），示範帳號因組織隔離看不到它，畫面沒有示範或驗收專用的標示。
-- 待送簽的合約用完時，這一項記為「略過（驗收合約已用完，下次清空重建時補）」，不判失敗。補的做法是下次清空重建示範站（`docs/demo-reset-runbook.md`）。
-- 簽署用 Quick Sign，依官方文件（Sign a Task for Non-Member Users，`docs/05-quick-start-scenarios-07-sign-a-task-for-non-member-users`；各端點的 `Code` 標頭見 API reference 的 Consent to quick sign、Read a task、Create and upload a signature、Sign a task）：取得簽署連結後，把連結的 `code` 參數放進 `Code` 標頭，依序呼叫 `POST /v1/sign_tasks/consent`、`GET /v1/sign_tasks/read`、`POST /v1/members/signatures`、`POST /v1/sign_tasks/sign`。這些端點用 `Code` 標頭取代 `Authorization`，所以 CI 不需要點點簽金鑰。簽署人必須不是點點簽會員，同意之後請求的 IP 必須一致（驗收的所有呼叫都從同一台 CI 主機發出）。
+- 審閱期滿三日才能線上送簽，驗收無法在同一次執行內新建合約再簽完。種子在清空重建時，替驗收專用的組織備好一批審閱期已滿、待送簽的租賃合約（`ACCEPTANCE_CONTRACT_COUNT` 份，種子在 `src/lib/demo-seed/mock-data/seed/acceptance.ts`）。驗收先接著簽「簽署中」的合約（上一次中斷的），沒有才取一份待送簽的草稿；簽完那份就用掉了。
+- 驗收組織是照正式介面註冊的一般屋主組織（登入帳號 `chou@example.com`，驗證碼從 `/demo/otp` 取）。示範帳號因組織隔離看不到它；營運端帳號看得到（正式行為）。畫面沒有示範或驗收專用的標示。
+- 待送簽的合約用完時，這一項記為「略過（驗收合約已用完，下次清空重建時補）」，不判失敗。示範站還沒清空重建、驗收帳號不存在時，記為「略過（驗收帳號尚未建立（下次清空重建時建立））」。補的做法都是清空重建示範站（`docs/demo-reset-runbook.md`）。
+- 前置項目：「簽署連結讀得到任務編號」。它只解析「簽署連結與重寄」那一項已拿到的連結，不呼叫點點簽、不同意 Quick Sign。沒有通過時，「簽完到合約生效」不執行（記為失敗，原因是前置項目沒有通過），不送簽、不用掉驗收合約。
+
+哪些有官方依據，哪些是假設：
+
+| 步驟 | 依據 |
+| -- | -- |
+| 以簽署連結的 `code` 參數放進 `Code` 標頭，取代 `Authorization`，簽署人必須不是點點簽會員，同意之後請求的 IP 必須一致 | 官方：Sign a Task for Non-Member Users（`docs/05-quick-start-scenarios-07-sign-a-task-for-non-member-users`）、各端點的 `Code` 標頭定義 |
+| `POST /v1/sign_tasks/consent` 取得 `verify_token` | 官方：Consent to quick sign |
+| `GET /v1/sign_tasks/read`（帶 `task_id`、`verify_token`），從輪到的 stage 的 `field_settings` 取簽名欄位 | 官方：Read a task（回應的 `details[].status` 與 `field_settings`） |
+| `POST /v1/members/signatures` 上傳簽名圖，取得 `signature_id` | 官方：Create and upload a signature；2026-11-08 的實測（MIL-54）用過同一組步驟 |
+| `POST /v1/sign_tasks/sign`，每個欄位帶 `field_value: <signature_id>`、`field_value_type: "signature"` | 官方：Sign a task；MIL-54 實測 |
+| 兩位簽署人依序簽，通知延遲 5 到 30 秒、可能亂序 | MIL-54 實測（見上方），不是官方保證 |
+| **從簽署連結的 `code`（JWT）讀任務編號** | **假設，沒有官方依據。** 官方文件沒有載明 `code` 的內容；網站的 API 又不對外提供服務商任務編號（ADR-0010）。程式依 `TASK_ID_CLAIMS` 的幾個猜測欄位名（`task_id`、`taskId`、`sign_task_id`、`resource_id`）逐一試。第一次部署後驗收以實際內容收斂成一個欄位名，再刪掉其他的 |
+
 - 驗收只認 `sandbox.dottedsign.com` 的連結，連結不是沙盒網址就失敗，不會對正式環境簽署。
-- 兩位簽署人依序簽：簽完一位後，點點簽的通知延遲 5 到 30 秒才到網站（上方「投遞順序不保證等於事件順序」），驗收輪詢簽署連結，等網站輪到下一位才簽，不重複簽同一位。最後一位簽完後輪詢合約到「已完成」，再確認案件是「生效中」。整段最多等 4 分鐘。
-- 簽署連結與 `code` 只在驗收程式的記憶體裡。摘要與紀錄的錯誤訊息只寫步驟、狀態碼與點點簽的 `error_key`，並且寫進摘要前再遮掉網址與 JWT（`scrubLinks`）。
-- Read a task 需要任務編號（`task_id`）。簽署連結的 `code` 是 JWT，驗收從它的內容（`task_id` 等欄位）讀任務編號；網站的 API 不對外提供服務商任務編號（ADR-0010）。官方文件沒有載明 `code` 的內容，這一點在本機無法驗證（本機不連沙盒），第一次部署後驗收的結果才能確認。讀不到任務編號時，驗收失敗並說明原因；此時的退路是把這一項改成只驗到取得簽署連結（現有的「簽署連結與重寄」項目已經做到），並另開票決定任務編號從哪裡來。
+- 簽完一位後，驗收輪詢簽署連結，等網站輪到下一位才簽，不重複簽同一位；最後一位簽完後輪詢合約到「已完成」，再確認案件是「生效中」。整段最多等 4 分鐘。
+- 簽署連結與 `code` 只在驗收程式的記憶體裡。摘要與紀錄的錯誤訊息只寫步驟、狀態碼與點點簽的 `error_key`，寫進摘要前再遮掉網址與 JWT（`scrubLinks`）。
+- 「從 code 讀任務編號」讀不到時，「簽署連結讀得到任務編號」失敗，不會送簽。退路是把「簽完到合約生效」改成只驗到取得簽署連結（現有的「簽署連結與重寄」已經做到），並另開票決定任務編號從哪裡來。
 
 ## 接正式環境時的重寄驗證清單
 

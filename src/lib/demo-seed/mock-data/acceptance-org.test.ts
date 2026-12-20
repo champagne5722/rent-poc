@@ -72,6 +72,13 @@ describe('驗收組織的種子（#1059）', () => {
     }
   });
 
+  it('記交付日的方式與 review-delivery route 相同：每份合約有一筆稽核事件 contract.review_delivery；案件與合約用現在的時間建立', async () => {
+    const events = await kit.asAudit(async (db) => (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM audit.events WHERE action = 'contract.review_delivery'`)).rows[0].n);
+    expect(events).toBe(ACCEPTANCE_CONTRACT_COUNT);
+    const young = await inAcceptanceOrg<{ n: number }>(`SELECT count(*)::int AS n FROM org.contracts WHERE org_id = current_setting('app.org_id', true) AND created_at > now() - interval '1 hour'`);
+    expect(young[0].n).toBe(ACCEPTANCE_CONTRACT_COUNT);
+  });
+
   it('用網站的送簽核心（真實時鐘、不傳回溯時間）送出一份：送得出去，簽署人是兩個不同的 email，案件進入簽署中', async () => {
     const id = await orgId();
     const [{ cid }] = await inAcceptanceOrg<{ cid: string }>(`SELECT id AS cid FROM org.contracts WHERE org_id = current_setting('app.org_id', true) ORDER BY id LIMIT 1`);

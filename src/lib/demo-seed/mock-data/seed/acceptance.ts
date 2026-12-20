@@ -1,5 +1,7 @@
 import { createAccount, type Account } from '../../../auth/account-service';
 import { currentNotice, NOTICE_CATALOG } from '../../../consent';
+import { appendAudit } from '../../../audit';
+import { setReviewDelivery } from '../../../contracts';
 import { createCaseDraftFromProperty } from '../../../contracts/create-draft';
 import { getFileStore } from '../../../file-store';
 import { createOwnerOrg } from '../../../orgs/onboarding';
@@ -7,7 +9,6 @@ import { decideOwnershipFlow } from '../../../ownership/desk';
 import { submitTranscriptFlow } from '../../../ownership/flows';
 import { getOwnershipGate, recordTranscriptConsent } from '../../../ownership/repository';
 import { withTx } from '../../../pg/database';
-import { setSeedClock } from '../../../pg/seed-clock';
 import { listQueue } from '../../../practice-entities/desk';
 import { deskTicket } from '../../../practice-entities/ticket';
 import { createSubletUnit, parsePropertyCreateInput, registerProperty } from '../../../properties';
@@ -138,20 +139,18 @@ async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: string): Pr
 }
 
 /**
- * 一份待送簽的租賃合約：案件與草稿建在 10 天前，次日填完欄位並記錄交付日。
- * 交付日距今至少 4 天，審閱期（交付日起滿三個曆日）在種子執行時就已滿，之後任何一天都送得出去。
+ * 一份待送簽的租賃合約。組織、物件、案件與合約都用現在的時間建立（不回溯時鐘），只有交付日記成 9 天前：
+ * 交付日起滿三個曆日才能線上送簽，所以種子執行時審閱期已滿，之後任何一天都送得出去。
+ * 記交付日的方式與 POST /api/contracts/[id]/review-delivery 相同：setReviewDelivery 加稽核事件 contract.review_delivery。
  */
 async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: string; propertyId: string }, index: number): Promise<boolean> {
   const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
-  const createdAt = new Date(ctx.now.getTime() - 10 * DAY);
-  const filledAt = new Date(createdAt.getTime() + DAY);
   const existing = await withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'lease' AND rental_unit_id = $1 ORDER BY created_at LIMIT 1`, [unit.unitId])).rows[0]?.id);
   let created = false;
   let caseId = existing;
   if (!caseId) {
     caseId = await withTx(orgCtx, async (tx) => {
-      await setSeedClock(tx, createdAt);
-      const result = await createCaseDraftFromProperty(tx, { orgId: org.orgId, partyId: org.admin.partyId, hasPracticeEntity: false }, { propertyId: unit.propertyId, caseKind: 'lease' }, createdAt);
+      const result = await createCaseDraftFromProperty(tx, { orgId: org.orgId, partyId: org.admin.partyId, hasPracticeEntity: false }, { propertyId: unit.propertyId, caseKind: 'lease' });
       if (result.kind !== 'created') throw new Error(`驗收組織建案件失敗：${JSON.stringify(result)}`);
       return result.caseId;
     });
@@ -159,14 +158,13 @@ async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: stri
   }
   const s = seedSigningFor(ctx, org);
   const contractId = await contractIdOfCase(s, caseId);
-  const filled = await s.inOrg(async (tx) => (await tx.query<{ n: number }>('SELECT jsonb_array_length(signature_fields)::int AS n FROM org.contracts WHERE id = $1', [contractId])).rows[0].n > 0);
-  if (!filled) {
+  const state = await s.inOrg(async (tx) => (await tx.query<{ boxes: number; delivered: string | null }>(`SELECT jsonb_array_length(signature_fields)::int AS boxes, review_delivered_on::text AS delivered FROM org.contracts WHERE id = $1`, [contractId])).rows[0]);
+  if (state.boxes === 0) {
     const start = addDays(taipeiDate(ctx.now), 30) as SpecDate;
     const end = addDays(start, 364) as SpecDate;
     const rent = 15000 + (index % 5) * 1000;
     s.useRegistry();
     try {
-      s.setClock(filledAt);
       await fillAndDeliver(
         s,
         contractId,
@@ -181,12 +179,21 @@ async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: stri
           startDate: start,
           endDate: end,
         },
-        { deliveredOn: taipeiDate(filledAt), sentAt: filledAt, signedAt: [] },
-        filledAt,
+        { sentAt: ctx.now, signedAt: [] },
+        ctx.now,
       );
     } finally {
       s.releaseRegistry();
     }
+    created = true;
+  }
+  // 欄位一動資料庫會清掉交付日，所以交付日排在最後
+  if (state.boxes === 0 || state.delivered === null) {
+    const deliveredOn = taipeiDate(new Date(ctx.now.getTime() - 9 * DAY));
+    await s.inOrg(async (tx) => {
+      if (!(await setReviewDelivery(tx, contractId, deliveredOn))) throw new Error('驗收組織的合約記不了交付日');
+      await appendAudit(tx, { action: 'contract.review_delivery', object: { type: 'contract', id: contractId }, payload: { deliveredOn } });
+    });
     created = true;
   }
   return created;

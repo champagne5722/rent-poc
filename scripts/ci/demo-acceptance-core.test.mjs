@@ -335,7 +335,7 @@ test('contractToEffectFlow：待送簽的合約用完時略過並寫原因；只
   const out = await contractToEffectFlow(none.steps);
   assert.equal(out.skip, '驗收合約已用完，下次清空重建時補');
   assert.deepEqual(none.state.sent, []);
-  const undelivered = fakeSite({ drafts: [{ id: 'D', status: 'draft', review_delivered_on: null }, { id: 'S', status: 'awaiting_tenant', review_delivered_on: '2026-12-01' }] });
+  const undelivered = fakeSite({ drafts: [{ id: 'D', status: 'draft', review_delivered_on: null }, { id: 'S', status: 'completed', review_delivered_on: '2026-12-01' }] });
   assert.equal((await contractToEffectFlow(undelivered.steps)).skip, '驗收合約已用完，下次清空重建時補');
 });
 
@@ -343,7 +343,8 @@ test('contractToEffectFlow：示範站是 mock 模式、送簽被拒、簽署連
   await assert.rejects(contractToEffectFlow(fakeSite({ mock: true }).steps), /mock 模式/);
   const refused = fakeSite({ overrides: { send: async () => ({ status: 409, body: { error: '審閱期還沒滿', code: 'review_period_open' } }) } });
   await assert.rejects(contractToEffectFlow(refused.steps), /送簽.*409.*審閱期還沒滿/);
-  const evil = fakeSite({ overrides: { getSignLink: async () => ({ status: 200, body: { data: { role: 'party_b', email: 'x@example.com', sign_link: 'https://evil.example/task?code=eyJabc.def.ghi' } } }) } });
+  // 連結檢查在 quickSign 裡（流程不重複解析）：用真的 quickSign，假的沙盒不該被呼叫
+  const evil = fakeSite({ overrides: { quickSign: (link) => quickSign(link, { fetchImpl: async () => { throw new Error('不該呼叫沙盒'); } }), getSignLink: async () => ({ status: 200, body: { data: { role: 'party_b', email: 'x@example.com', sign_link: 'https://evil.example/task?code=eyJabc.def.ghi' } } }) } });
   await assert.rejects(contractToEffectFlow(evil.steps), (e) => /不是點點簽沙盒/.test(e.message) && !e.message.includes('eyJ') && !e.message.includes('evil.example'));
 });
 
@@ -366,4 +367,37 @@ test('contractToEffectFlow：Quick Sign 失敗的訊息原樣往外丟（不吞�
   assert.match(results[0].detail, /field_content_invalid/);
   assert.ok(!results[0].detail.includes('eyJ'));
   assert.ok(!results[0].detail.includes('code='));
+});
+
+test('contractToEffectFlow：先接著簽「簽署中」的合約，不再送簽新的草稿（上一次中斷的不浪費）', async () => {
+  const { steps, state } = fakeSite({ drafts: [{ id: 'D1', status: 'draft', review_delivered_on: '2026-12-01' }, { id: 'C1', status: 'awaiting_landlord', review_delivered_on: '2026-12-01' }] });
+  const out = await contractToEffectFlow(steps);
+  assert.deepEqual(state.sent, []);
+  assert.equal(out.contractId, 'C1');
+  assert.ok(state.quick.length > 0);
+});
+
+test('contractToEffectFlow：驗收帳號還沒建立時略過並寫原因，不送簽、不碰沙盒', async () => {
+  const { steps, state } = fakeSite();
+  const out = await contractToEffectFlow({ ...steps, accountPresent: async () => false });
+  assert.equal(out.skip, '驗收帳號尚未建立（下次清空重建時建立）');
+  assert.deepEqual(state.sent, []);
+  assert.equal(state.quick.length, 0);
+});
+
+test('sandboxSigningFlow：回傳取得的簽署連結（只在記憶體，給下一項只做解析用）', async () => {
+  const out = await sandboxSigningFlow(okSteps());
+  assert.equal(out.link, sandboxLink);
+});
+
+test('前置項目沒有通過時，「簽完到合約生效」是失敗（略過未執行），不是「略過」，而且沒有送簽', async () => {
+  const { steps, state } = fakeSite();
+  const results = [];
+  await runCheck(results, '簽署連結讀得到任務編號', async () => { parseSignLink('https://sandbox.dottedsign.com/task?code=' + jwt({ stage_id: 1 })); });
+  await runCheck(results, '簽完到合約生效', () => contractToEffectFlow(steps), { requires: ['簽署連結讀得到任務編號'] });
+  assert.equal(results[1].ok, false);
+  assert.equal(results[1].skipped, true);
+  assert.equal(results[1].skipNote, undefined);
+  assert.deepEqual(state.sent, []);
+  assert.deepEqual(failedItems(results), ['簽署連結讀得到任務編號', '簽完到合約生效']);
 });
