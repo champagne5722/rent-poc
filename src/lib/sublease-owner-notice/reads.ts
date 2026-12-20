@@ -1,6 +1,8 @@
+import { findActiveMemberIdentity } from '../case-store/repository';
 import { deriveSubleaseNotice, type SubleaseNotice } from '../case-model';
 import type { OrgTx } from '../pg/with-tx';
 import { taipeiDateOf } from '../review-period';
+import { noticeDeliveryOf, type NoticeDelivery } from './delivery';
 import { getExternalNoticeRecord } from './external-record';
 import type { ExternalNoticeRecord } from './external-record-types';
 import { isMailableOwnerEmail } from './recipient';
@@ -27,6 +29,10 @@ export interface SubleaseOwnerNoticeRecord {
   queuedAt: string;
   /** 寄出的時間，取自那一封信。還沒寄出或寄送失敗是 null。 */
   sentAt: string | null;
+  /** 這封信的寄送結果：sent 已寄出、sending 寄送中（含等重試）、failed 寄送失敗（重試用完或收件人沒有信箱）。 */
+  delivery: NoticeDelivery;
+  /** 寄送失敗的安全原因（固定句子，不含收件人、主機名稱與錯誤原文，delivery.ts）。其他結果是 null。 */
+  failureReason: string | null;
   recipientEmail: string;
   subject: string;
   bodyText: string;
@@ -52,6 +58,11 @@ export interface SubleaseOwnerNoticeStatus {
    * 代辦帳號（MIL-258）的 email 是保留網域，isMailableOwnerEmail 回 false，所以代辦帳號的屋主走系統外的書面通知。
    */
   ownerCanReceiveEmail: boolean;
+  /**
+   * 重寄時信會寄到的地址：目前屋主的 email。只給主辦組織。沒有現在有效的屋主或屋主沒有可寄的 email 時是 null（與 ownerCanReceiveEmail 一致）。
+   * 這是現在的屋主，不是某一封舊信的 `recipientEmail`（屋主可能換過人）。
+   */
+  resendRecipient: string | null;
   /** 業者記錄的系統外書面通知。沒有記錄是 null。含備註與憑證名稱，只給主辦組織。 */
   externalRecord: ExternalNoticeRecord | null;
   /** 新的在前。 */
@@ -63,6 +74,8 @@ interface NoticeRow {
   origin: SubleaseOwnerNoticeRecord['origin'];
   created_at: Date;
   sent_at: Date | null;
+  outbox_status: string | null;
+  outbox_error: string | null;
   recipient_email: string;
   subject: string;
   body_text: string;
@@ -73,12 +86,9 @@ interface NoticeRow {
  * 查詢限定案件屬於目前組織。不是轉租案件、別的組織的案件、不存在，一律回 `applicable: false` 與空陣列。
  */
 export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string, now: Date = new Date()): Promise<SubleaseOwnerNoticeStatus> {
-  const { rows } = await tx.query<{ completed_on: string | null; has_owner: boolean; owner_email: string | null }>(
+  const { rows } = await tx.query<{ completed_on: string | null; has_owner: boolean }>(
     `SELECT to_char(d.completed_on, 'YYYY-MM-DD') AS completed_on,
-            EXISTS (SELECT 1 FROM org.case_members m WHERE m.org_id = k.org_id AND m.case_id = k.id AND m.relation = 'owner' AND m.valid_period @> now()) AS has_owner,
-            (SELECT p.email FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-              WHERE m.org_id = k.org_id AND m.case_id = k.id AND m.relation = 'owner' AND upper_inf(m.valid_period)
-              ORDER BY m.id LIMIT 1) AS owner_email
+            EXISTS (SELECT 1 FROM org.case_members m WHERE m.org_id = k.org_id AND m.case_id = k.id AND m.relation = 'owner' AND m.valid_period @> now()) AS has_owner
        FROM org.cases k
        JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id) AND c.org_id = k.org_id AND c.case_id = k.id
                            AND c.contract_type = 'sublease' AND c.status = 'completed'
@@ -92,12 +102,16 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string, no
   );
   const head = rows[0];
   if (!head) {
-    return { applicable: false, completedOn: null, dueOn: null, state: null, channel: null, notified: false, hasOwner: false, ownerCanReceiveEmail: false, externalRecord: null, notices: [] };
+    return { applicable: false, completedOn: null, dueOn: null, state: null, channel: null, notified: false, hasOwner: false, ownerCanReceiveEmail: false, resendRecipient: null, externalRecord: null, notices: [] };
   }
   const { rows: noticeRows } = await tx.query<NoticeRow>(
-    `SELECT n.id, n.origin, n.created_at, e.sent_at, n.recipient_email, n.subject, n.body_text
+    `SELECT n.id, n.origin, n.created_at, e.sent_at, ob.status AS outbox_status, ob.last_error AS outbox_error, n.recipient_email, n.subject, n.body_text
        FROM org.sublease_owner_notices n
        JOIN org.notification_emails e ON e.org_id = n.org_id AND e.id = n.notification_email_id
+       LEFT JOIN LATERAL (
+         SELECT o.status, o.last_error FROM org.outbox o
+          WHERE o.org_id = n.org_id AND o.action = 'send_email' AND o.subject_type = 'notification_email' AND o.subject_id = e.id
+          ORDER BY o.id DESC LIMIT 1) ob ON true
       WHERE n.case_id = $1 AND n.org_id = current_setting('app.org_id', true)
       ORDER BY n.id DESC`,
     [caseId],
@@ -108,6 +122,7 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string, no
       origin: r.origin,
       queuedAt: r.created_at.toISOString(),
       sentAt: r.sent_at ? r.sent_at.toISOString() : null,
+      ...noticeDeliveryOf({ sentAt: r.sent_at, outboxStatus: r.outbox_status, lastError: r.outbox_error }),
       recipientEmail: r.recipient_email,
       subject: r.subject,
       bodyText: r.body_text,
@@ -115,7 +130,9 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string, no
   );
   const externalRecord = await getExternalNoticeRecord(tx, caseId);
   const sentOn = notices.flatMap((n) => (n.sentAt ? [taipeiDateOf(new Date(n.sentAt))] : [])).sort()[0];
-  const ownerCanReceiveEmail = head.has_owner && isMailableOwnerEmail(head.owner_email);
+  // 收件人與實際寄送（queue.ts）取同一個函式，兩邊不會對「誰收信」有不同答案
+  const owner = await findActiveMemberIdentity(tx, caseId, 'owner');
+  const ownerCanReceiveEmail = head.has_owner && owner !== null && isMailableOwnerEmail(owner.email);
   // 包租契約書寫明雙方同意以契約所載的電子郵件信箱通知，所以屋主收得到 email 時就能用電子方式（電子簽章法第 5 條）
   const duty = deriveSubleaseNotice(
     { effectiveOn: head.completed_on, notifiedOn: externalRecord?.notifiedOn ?? sentOn ?? null, lessorAcceptsElectronic: ownerCanReceiveEmail },
@@ -131,6 +148,7 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string, no
     notified: duty?.state === 'done',
     hasOwner: head.has_owner,
     ownerCanReceiveEmail,
+    resendRecipient: ownerCanReceiveEmail && owner ? owner.email : null,
     externalRecord,
     notices,
   };

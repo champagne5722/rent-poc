@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
+import { MailDeliveryError } from '../mailer/types';
 import { createMockMailer, type MockMailer } from '../mailer/mock-mailer';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
@@ -240,6 +241,14 @@ describe('提交後派送 email', () => {
     }));
     expect(rows.email.sent_at).toBeNull();
     expect(rows.outbox).toEqual({ status: 'pending', attempts: 1, last_error: 'smtp down' });
+  });
+
+  it('有分類代碼的寄信失敗：outbox 的錯誤開頭記代碼（#1086）', async () => {
+    const receipt = await queue();
+    mailer.failNext(new MailDeliveryError('recipient_rejected', '550 mailbox unavailable'));
+    await dispatchNotificationEmail(kit.orgA, receipt.outboxId!, deps());
+    const last = await inA(async (tx) => (await tx.query<{ last_error: string }>(`SELECT last_error FROM org.outbox`)).rows[0].last_error);
+    expect(last).toBe('[recipient_rejected] 550 mailbox unavailable');
   });
 
   it('A 線的重試規則：首次之外再試 5 次，第 6 次失敗轉 dead，進人工處理清單', async () => {

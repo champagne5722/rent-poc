@@ -2,6 +2,7 @@ import { SUBLEASE_OWNER_NOTICE_KIND } from '../sublease-owner-notice/content';
 import { recordLessorNotifiedByEmail } from '../sublease-owner-notice/event';
 import { isReservedEmail } from '../auth/reserved-email';
 import { getMailer, type Mailer } from '../mailer';
+import { MailDeliveryError } from '../mailer/types';
 import { withTx } from '../pg/database';
 import type { OrgContext, OrgTx } from '../pg/with-tx';
 import {
@@ -45,6 +46,9 @@ interface EmailRow {
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** 有分類代碼的寄信失敗，在 outbox.last_error 開頭記 `[代碼] `（#1086）；其他錯誤維持原文。 */
+const failureNote = (e: unknown) => (e instanceof MailDeliveryError ? `[${e.code}] ${e.message}` : errorMessage(e));
+
 export async function dispatchNotificationEmail(
   orgId: string,
   outboxId: string | null,
@@ -84,7 +88,7 @@ export async function dispatchNotificationEmail(
       kind: email.kind,
     }));
   } catch (e) {
-    const error = errorMessage(e);
+    const error = failureNote(e);
     const status = await withTx(ctx, (tx) => failOutbox(tx, row, error));
     return { kind: 'failed', error, status };
   }
