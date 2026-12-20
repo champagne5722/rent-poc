@@ -22,10 +22,12 @@ export interface PageFrameProps {
   action?: ReactNode;
   /** 右欄。只有資訊頁傳。 */
   aside?: ReactNode;
+  /** 右欄的內容還在載入（骨架）：標上 aria-busy，報讀器知道這一份還沒有內容。 */
+  asideBusy?: boolean;
   children: ReactNode;
 }
 
-export default function PageFrame({ template, title, breadcrumb, tools, action, aside, children }: PageFrameProps) {
+export default function PageFrame({ template, title, breadcrumb, tools, action, aside, asideBusy, children }: PageFrameProps) {
   const region = (
     <div
       role="region"
@@ -73,7 +75,14 @@ export default function PageFrame({ template, title, breadcrumb, tools, action, 
       {aside ? (
         <div className="flex min-h-0 flex-1">
           {region}
-          <aside data-slot="page-aside" aria-label="屬性" className="hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block">
+          {/* data-placement="inline"：原位的右欄。窄於 lg 時收起，內容改在頁首按鈕打開的抽屜（data-placement="sheet"，只在打開時掛上） */}
+          <aside
+            data-slot="page-aside"
+            data-placement="inline"
+            aria-label="屬性"
+            aria-busy={asideBusy || undefined}
+            className="hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block"
+          >
             {aside}
           </aside>
         </div>

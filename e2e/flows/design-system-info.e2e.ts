@@ -16,6 +16,16 @@ const OWNER_STATE = 'e2e-results/.auth/state.json';
 const ROUTE = '/desk/co-owner-consents/[id]';
 const FILLABLE = 'input, select, textarea, [contenteditable], [role=combobox], [role=textbox], [role=radio], [role=checkbox]';
 
+/**
+ * 等詳情真的畫出來。正式建置的伺服器用串流回應：內容送到之前畫面是載入中的骨架（loading.tsx，右欄標 aria-busy），
+ * 送到的內容先放在一個 hidden 的容器，接著才換掉骨架。換掉之前，骨架與內容各有一份右欄（run 50651138692）。
+ * 內容欄的標題看得到，就代表已經換好，只剩一份。
+ */
+async function waitForDetail(page: Page): Promise<void> {
+  await expect(page.locator('[data-template="info"] [data-slot="page-content"] h1')).toBeVisible();
+  await expect(page.locator('[data-slot="page-aside"][aria-busy="true"]')).toHaveCount(0);
+}
+
 test.describe('資訊頁版型 共有人同意書核對', () => {
   test.describe.configure({ mode: 'serial' });
   test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
@@ -80,11 +90,12 @@ test.describe('資訊頁版型 共有人同意書核對', () => {
 
   test('結構與尺寸（G8、G9、G14、G17）', async () => {
     await page.goto(detailHref);
+    await waitForDetail(page);
     const root = page.locator('[data-template="info"]');
     await expect(root).toHaveCount(1);
     // G9：頁首、右欄與內容欄寬對照主題檔
     expect((await page.locator('[data-slot="page-header"]').boundingBox())?.height).toBe(44);
-    const aside = page.locator('[data-slot="page-aside"]');
+    const aside = page.locator('aside[data-slot="page-aside"][data-placement="inline"]');
     await expect(aside).toBeVisible();
     expect((await aside.boundingBox())?.width).toBe(320);
     const content = page.locator('[data-slot="page-content"]');
@@ -126,8 +137,18 @@ test.describe('資訊頁版型 共有人同意書核對', () => {
   test('截圖：窄螢幕右欄收起，頁首有打開右欄的按鈕', async () => {
     await page.setViewportSize({ width: 900, height: 900 });
     await page.goto(detailHref);
-    await expect(page.locator('aside[data-slot="page-aside"]')).toBeHidden();
-    await expect(page.getByRole('button', { name: '查看屬性' })).toBeVisible();
+    await waitForDetail(page);
+    // 原位的右欄收起；抽屜還沒打開，所以沒有抽屜裡的那一份
+    await expect(page.locator('aside[data-slot="page-aside"][data-placement="inline"]')).toBeHidden();
+    await expect(page.locator('[data-slot="page-aside"][data-placement="sheet"]')).toHaveCount(0);
+    const open = page.getByRole('button', { name: '查看屬性' });
+    await expect(open).toBeVisible();
     await page.screenshot({ path: 'e2e/screenshots/design-system-info-narrow.png', fullPage: false });
+    // 打開抽屜才有右欄內容，內容同樣沒有可填元素（G8）
+    await open.click();
+    const sheet = page.locator('[data-slot="page-aside"][data-placement="sheet"]');
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText('項目編號末碼');
+    expect(await sheet.locator(FILLABLE).count()).toBe(0);
   });
 });

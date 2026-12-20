@@ -12,6 +12,7 @@ export default function InfoSkeleton({ list, title }: { list: { label: string; h
       template="info"
       title={title}
       breadcrumb={list}
+      asideBusy
       aside={
         <div className="flex flex-col gap-3 p-4">
           <Skeleton className="h-4 w-24" />

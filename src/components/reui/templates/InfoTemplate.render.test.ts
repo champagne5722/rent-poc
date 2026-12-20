@@ -123,10 +123,15 @@ describe('資訊頁版型的結構', () => {
     expect(out).not.toContain('同意書資訊');
   });
 
-  it('骨架用同一個外框與右欄，沒有連結與可填元素', () => {
+  it('原位的右欄標成 inline，量測能和抽屜裡的那一份分開（抽屜只在打開時掛上）', () => {
+    expect(html()).toMatch(/<aside[^>]*data-slot="page-aside"[^>]*data-placement="inline"|<aside[^>]*data-placement="inline"[^>]*data-slot="page-aside"/);
+    expect(html()).not.toContain('data-placement="sheet"');
+  });
+
+  it('骨架用同一個外框與右欄，右欄標成載入中，沒有連結與可填元素', () => {
     const out = renderToStaticMarkup(createElement(InfoSkeleton, { list: { label: '審核台', href: '/desk' }, title: '共有人同意書核對' }));
     expect(out).toContain('data-template="info"');
-    expect(out).toContain('data-slot="page-aside"');
+    expect(out).toMatch(/<aside[^>]*aria-busy="true"/);
     expect(out).not.toMatch(/<(input|select|textarea)\b/);
   });
 });

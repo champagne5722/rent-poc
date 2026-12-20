@@ -462,7 +462,7 @@ export default function InfoTemplate({ mode = 'detail', list, crumb, title, owne
               <SheetTitle>屬性</SheetTitle>
               <SheetDescription className="sr-only">{title}的屬性</SheetDescription>
             </SheetHeader>
-            <div data-slot="page-aside">
+            <div data-slot="page-aside" data-placement="sheet">
               <AsideBody aside={aside} />
             </div>
           </SheetContent>
