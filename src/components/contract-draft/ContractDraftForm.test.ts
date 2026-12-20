@@ -124,6 +124,12 @@ describe('草稿續編：送簽前還差用送簽前檢查（#1167）', () => {
     expect(text(html).match(/月租金還沒填/g)).toHaveLength(1);
   });
 
+  it('檢查回可以送簽、畫面沒有缺項：不顯示缺項，寫可以送簽', () => {
+    const filled = contract('lease', { property_id: 'P1', review_delivered_on: '2026-01-01', signature_fields: [{ id: 'a', signer: 'party_a', page: 0, x: 0, y: 0, w: 0.1, h: 0.1 }, { id: 'b', signer: 'party_b', page: 0, x: 0, y: 0, w: 0.1, h: 0.1 }] } as never, { rent: 25000, deposit: 50000, startDate: '2027-01-01', endDate: '2027-12-31', payDay: 5, landlordName: '甲', landlordEmail: 'a@e.com', tenantName: '乙', tenantEmail: 'b@e.com' });
+    const html = render(filled, null, { sendable: true, reasons: [] });
+    expect(text(html)).not.toContain('送簽前還差');
+  });
+
   it('未知的原因碼也顯示說明，且不說可以送簽', () => {
     const html = render(c, null, { sendable: false, reasons: [{ code: 'future_code', message: '還沒取得電子通知同意' }] });
     expect(text(html)).toContain('還沒取得電子通知同意');

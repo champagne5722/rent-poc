@@ -35,12 +35,20 @@ export interface DraftBlockerList {
 
 const REVIEW_CODES: readonly string[] = ['review_not_delivered', 'review_period_open'];
 
-/** 兩份來源的同一件事要得到同一個 key。簽名框的說明文字兩邊寫法不同，所以以類別比對。 */
-function keyOf(reason: SendCheckReason): string {
-  if ((reason.code === 'fields_missing' || reason.code === 'mandator_contact_required') && reason.field) return `field:${reason.field}`;
+/** 簽名框與審閱期：兩份來源的說明文字寫法不同，所以檢查只要列了這一類，畫面算的同類項目就整類不列（每個席位各一項，不互相吞掉）。 */
+function categoryOf(reason: SendCheckReason): string | null {
   if (reason.code === 'signature_field_missing') return 'signature';
   if (reason.code === 'status_annex_signature_missing') return 'annex-signature';
   if (REVIEW_CODES.includes(reason.code)) return 'review';
+  return null;
+}
+
+/** 兩份來源的同一件事要得到同一個 key。簽名框的說明文字兩邊寫法不同，所以以類別比對。 */
+function keyOf(reason: SendCheckReason): string {
+  if ((reason.code === 'fields_missing' || reason.code === 'mandator_contact_required') && reason.field) return `field:${reason.field}`;
+  if (reason.code === 'signature_field_missing') return `signature:${reason.message}`;
+  if (reason.code === 'status_annex_signature_missing') return `annex-signature:${reason.message}`;
+  if (REVIEW_CODES.includes(reason.code)) return `review`;
   return `${reason.code}:${reason.message}`;
 }
 
@@ -81,7 +89,10 @@ export interface MergeInput {
 export function mergeDraftBlockers({ contract, mandateItems, caseId, check, local }: MergeInput): DraftBlockerList {
   const reasons: SendCheckReason[] = [...(check?.reasons ?? [])];
   const seen = new Set(reasons.map(keyOf));
+  const checkedCategories = new Set(reasons.map(categoryOf).filter((c): c is string => c !== null));
   for (const r of local) {
+    const category = categoryOf(r);
+    if (category && checkedCategories.has(category)) continue;
     const key = keyOf(r);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -94,7 +105,12 @@ export function mergeDraftBlockers({ contract, mandateItems, caseId, check, loca
     // 這一頁就是續編頁：連到續編頁的連結只留錨點；沒有錨點的（頁頂）等於沒有位置可去
     const same = link?.href === base ? '' : link?.href.startsWith(`${base}#`) ? link.href.slice(base.length) : null;
     const href = same === null ? (link?.href ?? null) : same || null;
-    if (href?.startsWith('#') && href !== `#${SIGNATURE_ANCHOR}` && (reason.code === 'fields_missing' || reason.code === 'term_overlap' || REVIEW_CODES.includes(reason.code))) anchors.add(href.slice(1));
+    // 欄位旁的標記只給「還沒填」的欄位；期間重疊只連到起日，不標成沒填。委託人自己填的欄位沒有連結，但唯讀列要照舊標記
+    if (reason.code === 'fields_missing' && href?.startsWith('#') && href !== `#${SIGNATURE_ANCHOR}`) anchors.add(href.slice(1));
+    if (reason.code === 'mandator_contact_required') {
+      const as = blockerLinkOf(contract, mandateItems, caseId, { ...reason, code: 'fields_missing' });
+      if (as?.href.startsWith(`${base}#`)) anchors.add(as.href.slice(base.length + 1));
+    }
     if (REVIEW_CODES.includes(reason.code)) anchors.add(REVIEW_ANCHOR);
     return { key: keyOf(reason), code: reason.code, text: reason.message, href, linkLabel: href ? (link?.label ?? null) : null, owner: href ? null : blockerOwnerOf(reason) };
   });

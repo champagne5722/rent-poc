@@ -70,6 +70,31 @@ describe('mergeDraftBlockers', () => {
   });
 });
 
+describe('mergeDraftBlockers：簽名框每個席位各列一項', () => {
+  const two = [reason('signature_field_missing', '承租人還沒有簽名框'), reason('signature_field_missing', '出租人還沒有簽名框')];
+  it('檢查失敗時，畫面算的兩個席位都列', () => {
+    expect(merge(null, two).items.map((i) => i.text)).toEqual(['承租人還沒有簽名框', '出租人還沒有簽名框']);
+  });
+  it('檢查列了簽名框：以檢查為準，畫面算的簽名框整類不重複', () => {
+    const { items } = merge([reason('signature_field_missing', '請至少為承租人設定一個簽署區域')], two);
+    expect(items.map((i) => i.text)).toEqual(['請至少為承租人設定一個簽署區域']);
+  });
+});
+
+describe('mergeDraftBlockers：欄位旁的標記', () => {
+  it('期間重疊只連到起日，不把起日標成沒填', () => {
+    const { items, anchors } = merge([reason('term_overlap', '期間重疊')], []);
+    expect(items[0].href).toBe('#f-startDate');
+    expect(anchors.has('f-startDate')).toBe(false);
+  });
+  it('委託人自己填的欄位：沒有連結，欄位照舊標記', () => {
+    const c = { ...lease(), contract_type: 'management', fields: initialFieldsFor('management', {}) } as unknown as Contract;
+    const { items, anchors } = merge([reason('mandator_contact_required', '委託人戶籍地址還沒填，請委託人填寫', '委託人戶籍地址')], [], c);
+    expect(items[0].href).toBeNull();
+    expect(anchors.has('r-mc-reg')).toBe(true);
+  });
+});
+
 describe('draftSendState：什麼時候畫面說「可以送簽」', () => {
   const ok = { sendable: true, reasons: [] as SendCheckReason[] };
   it('檢查回可以送簽、畫面沒有缺項、沒有未存檔：可以送簽', () => {
