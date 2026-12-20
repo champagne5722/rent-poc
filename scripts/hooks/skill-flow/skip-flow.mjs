@@ -80,18 +80,21 @@ function sourceHasMarker(prompt, source) {
 }
 
 /**
- * 不可復原的操作（#1145）：刪除檔案、強制推送、刪分支、刪票或刪 repo、硬重設、資料庫的刪表與刪資料，
- * 以及名稱含 delete 的 MCP 工具。決定卡的 [skip-flow] 不放行這些操作。
+ * 不可復原的操作（#1145）：刪除檔案（rm、unlink、shred、git rm、find -delete）、強制推送、刪分支、刪票或刪 repo、硬重設、資料庫的刪表與刪資料，
+ * 以及名稱含 delete 的 MCP 工具。資料庫的判斷要指令裡有資料庫用戶端，只在訊息文字裡提到這些字不算。決定卡的 [skip-flow] 不放行這些操作。
  */
 const IRREVERSIBLE_BASH = [
-  /(^|[;&|(]\s*|\bsudo\s+|\bxargs\s+)rm\s/,
+  /(^|[\n;&|({]\s*|\b(sudo|xargs|then|do|else|exec)\s+)(rm|unlink|shred)\s/m,
+  /\bgit\s+rm\b/,
+  /\bfind\b[^;&|\n]*\s-delete\b/,
   /\bgit\s+push\b[^;&|]*(\s--force(-with-lease)?\b|\s-f\b|\s--delete\b|\s-d\b|\s\+\S|\s:\S)/,
   /\bgit\s+branch\b[^;&|]*\s(-D|-d|--delete)\b/,
   /\bgit\s+reset\b[^;&|]*\s--hard\b/,
   /\bgit\s+clean\b[^;&|]*\s-\w*f/,
   /\bgh\s+(issue|repo|release|label|pr)\s+delete\b/,
   /\bgh\s+api\b[^;&|]*(-X|--method)\s+DELETE\b/i,
-  /\b(drop\s+(table|database|schema)|delete\s+from|truncate)\b/i,
+  /\b(psql|mysql|sqlite3|pg_dump|prisma|drizzle-kit|supabase)\b[\s\S]*\b(drop\s+(table|database|schema)|delete\s+from|truncate)\b/i,
+  /(^|[\n;&|]\s*)truncate\s/m,
 ];
 export function isIrreversibleCall(event) {
   const tool = event?.tool_name ?? '';

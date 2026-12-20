@@ -88,6 +88,12 @@ for (const cmd of [
   'psql -c "DROP TABLE leases"',
   'psql -c "delete from leases"',
   'psql -c "TRUNCATE leases"',
+  'if true; then rm -rf docs; fi',
+  'x=1\nrm -rf docs',
+  '{ rm -rf docs; }',
+  'git rm -r docs/old',
+  'find . -name "*.tmp" -delete',
+  'unlink a.txt',
 ]) {
   test(`決定卡的授權不放行不可復原的操作：${cmd}`, () => {
     const logDir = tmp();
@@ -107,6 +113,8 @@ test('親手打字的授權仍放行不可復原的操作', () => {
 test('不可復原的判斷：一般指令不算；刪除類的 MCP 工具算', () => {
   assert.equal(isIrreversibleCall(bash('git push origin work/1')), false);
   assert.equal(isIrreversibleCall(bash('git commit -m "rm 舊檔"')), false);
+  assert.equal(isIrreversibleCall(bash('git commit -m "truncate log 與 delete from 的說明"')), false);
+  assert.equal(isIrreversibleCall(bash('echo "drop table"')), false);
   assert.equal(isIrreversibleCall({ tool_name: 'mcp__claude-artifacts__delete_artifact', tool_input: {} }), true);
   assert.equal(isIrreversibleCall({ tool_name: 'Edit', tool_input: {} }), false);
 });
