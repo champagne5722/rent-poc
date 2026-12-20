@@ -24,6 +24,7 @@ import {
 } from './content';
 import { chooseCurrent, currentOptionsOf, loadCurrentCandidates, refreshCurrent, withCurrent } from './current-movables';
 import type {
+  ConfirmationMethod,
   DemandMethod,
   InspectionAudience,
   InspectionConfirmation,
@@ -264,9 +265,17 @@ async function buildView(tx: OrgTx, record: InspectionRecord, audience: Inspecti
       WHERE s.record_id = $1 AND s.case_id = $2 AND s.org_id = ${ORG} ORDER BY s.id`,
     [record.id, record.caseId],
   );
-  const confirmations = await tx.query<{ party_id: string; display_name: string; relation: 'lessee' | 'co_lessee'; confirmed_at: Date }>(
-    `SELECT c.party_id, p.display_name, c.relation, c.confirmed_at
+  const confirmations = await tx.query<{
+    party_id: string;
+    display_name: string;
+    relation: 'lessee' | 'co_lessee';
+    confirmed_at: Date;
+    method: ConfirmationMethod;
+    recorded_by_name: string | null;
+  }>(
+    `SELECT c.party_id, p.display_name, c.relation, c.confirmed_at, c.method, rp.display_name AS recorded_by_name
        FROM org.inspection_confirmations c JOIN control.parties p ON p.id = c.party_id
+       LEFT JOIN control.parties rp ON rp.id = c.recorded_by_party_id
       WHERE c.record_id = $1 AND c.case_id = $2 AND c.org_id = ${ORG} ORDER BY c.id`,
     [record.id, record.caseId],
   );
@@ -298,7 +307,14 @@ async function buildView(tx: OrgTx, record: InspectionRecord, audience: Inspecti
       }),
     ),
     confirmations: confirmations.rows.map(
-      (c): InspectionConfirmation => ({ partyId: c.party_id, partyName: c.display_name, relation: c.relation, confirmedAt: c.confirmed_at.toISOString() }),
+      (c): InspectionConfirmation => ({
+        partyId: c.party_id,
+        partyName: c.display_name,
+        relation: c.relation,
+        confirmedAt: c.confirmed_at.toISOString(),
+        method: c.method,
+        recordedByName: c.recorded_by_name,
+      }),
     ),
     progress,
     certificateExternalCompletion: external.rows[0]
@@ -716,46 +732,93 @@ export type ConfirmResult =
 /**
  * 承租人確認（固定的 repository 方法，經 withCaseMemberTx）。紀錄必須在待承租人確認。
  * 多位承租人時全部確認才算完成（事實檔 F4）：每位寫一列確認，最後一位確認時把紀錄標為已確認，同一個交易寫稽核。
- * 已經確認過的人再按一次不報錯，只重新判定是否完成。平台與出租方沒有代為確認的路徑。
+ * 已經確認過的人再按一次不報錯，只重新判定是否完成。這條路徑只有承租人自己：出租方在現場記錄走 recordOnSiteConfirmation。
  */
 export async function confirmInspection(tx: CaseMemberTx, recordId: string, now?: Date): Promise<ConfirmResult> {
   requireLessee(tx);
   const actor = await actorParty(tx);
-  const record = await findRecord(tx, tx.caseId, { id: recordId }, 'lessee', true);
+  return applyConfirmation(tx, { caseId: tx.caseId, recordId, lesseePartyId: actor, recordedByPartyId: null, audience: 'lessee', now });
+}
+
+export type OnSiteConfirmFailure = ConfirmFailure | 'party_required';
+
+export type OnSiteConfirmResult = Extract<ConfirmResult, { ok: true }> | { ok: false; reason: OnSiteConfirmFailure };
+
+/**
+ * 現場確認（R6，ADR-0100 決議 5）：承租人在現場當面確認，出租方或主辦組織代為記錄，不經點交確認連結。
+ * 呼叫端在 inspection.record 授權之後呼叫（主辦組織的交易）。確認的人仍是案件目前有效的承租人，確認列的方式是 on_site，
+ * 並記下記錄的人。不限案件種類：租賃自管、代管、包租與轉租都能記錄。
+ * 完成之後案件是否推進與承租人自己確認相同（R11）：自管是雙方確認，代管、包租與轉租要等點交證明。
+ * lesseePartyId 沒給時，案件只有一位承租人才能省略，多位時回 party_required。
+ */
+export async function recordOnSiteConfirmation(
+  tx: OrgTx,
+  input: { caseId: string; recordId: string; recordedByPartyId: string; lesseePartyId?: string; now?: Date },
+): Promise<OnSiteConfirmResult> {
+  let lesseePartyId = input.lesseePartyId;
+  if (lesseePartyId === undefined) {
+    const required = await requiredLessees(tx, input.caseId);
+    if (required.length > 1) return { ok: false, reason: 'party_required' };
+    // 沒有承租人時，後面的判定回 not_a_lessee
+    lesseePartyId = required[0]?.partyId ?? '';
+  }
+  const result = await applyConfirmation(tx, {
+    caseId: input.caseId,
+    recordId: input.recordId,
+    lesseePartyId,
+    recordedByPartyId: input.recordedByPartyId,
+    audience: 'lessor',
+    now: input.now,
+  });
+  return result;
+}
+
+/** 承租人自己確認與現場確認共用：判定、寫確認列與稽核、全部確認時標為已確認，退租點交再推進案件。 */
+async function applyConfirmation(
+  tx: OrgTx,
+  input: { caseId: string; recordId: string; lesseePartyId: string; recordedByPartyId: string | null; audience: InspectionAudience; now?: Date },
+): Promise<ConfirmResult> {
+  const { caseId, now } = input;
+  const record = await findRecord(tx, caseId, { id: input.recordId }, input.audience, true);
   if (!record) return { ok: false, reason: 'not_found' };
-  const required = await requiredLessees(tx, tx.caseId);
+  const required = await requiredLessees(tx, caseId);
   const confirmed = await confirmedPartyIds(tx, record.id);
   const decision = decideLesseeConfirmation({
     state: record.state,
-    actorPartyId: actor,
+    actorPartyId: input.lesseePartyId,
     requiredPartyIds: required.map((l) => l.partyId),
     confirmedPartyIds: confirmed,
   });
   if (!decision.ok) return { ok: false, reason: decision.reason };
 
+  const onSite = input.recordedByPartyId !== null;
   if (!decision.alreadyConfirmed) {
-    const relation = required.find((l) => l.partyId === actor)!.relation;
+    const relation = required.find((l) => l.partyId === input.lesseePartyId)!.relation;
     await tx.query(
-      `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation, confirmed_at) VALUES ($1, ${ORG}, $2, $3, $4, $5, COALESCE($6::timestamptz, now()))`,
-      [newUlid(), tx.caseId, record.id, actor, relation, now ?? null],
+      `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation, confirmed_at, method, recorded_by_party_id)
+       VALUES ($1, ${ORG}, $2, $3, $4, $5, COALESCE($6::timestamptz, now()), $7, $8)`,
+      [newUlid(), caseId, record.id, input.lesseePartyId, relation, now ?? null, onSite ? 'on_site' : 'link', input.recordedByPartyId],
     );
     await appendAudit(tx, {
-      action: 'inspection.confirm',
+      action: onSite ? 'inspection.confirm_on_site' : 'inspection.confirm',
       object: { type: 'inspection', id: record.id },
-      payload: { caseId: tx.caseId, confirmed: decision.progress.confirmedCount, required: decision.progress.requiredCount },
+      payload: { caseId, confirmed: decision.progress.confirmedCount, required: decision.progress.requiredCount, ...(onSite ? { lesseePartyId: input.lesseePartyId } : {}) },
     });
   }
   const completed = decision.state === 'confirmed';
   if (completed) {
     await tx.query(
       `UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = COALESCE($3::timestamptz, now()) WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`,
-      [record.id, tx.caseId, now ?? null],
+      [record.id, caseId, now ?? null],
     );
-    await appendAudit(tx, { action: 'inspection.complete', object: { type: 'inspection', id: record.id }, payload: { caseId: tx.caseId, kind: record.kind } });
+    await appendAudit(tx, { action: 'inspection.complete', object: { type: 'inspection', id: record.id }, payload: { caseId, kind: record.kind } });
   }
   // 退租點交完成（承租人全部確認）：案件進 settling。同一個交易，推進失敗時確認一起回滾。
-  const advance = completed && record.kind === 'move_out' ? await advanceCaseAfterMoveOutInspection(tx, { caseId: tx.caseId, actorPartyId: actor, ...(now ? { now } : {}) }) : null;
-  return { ok: true, view: (await getInspection(tx, tx.caseId, record.id, 'lessee'))!, alreadyConfirmed: decision.alreadyConfirmed, completed, advance };
+  const advance =
+    completed && record.kind === 'move_out'
+      ? await advanceCaseAfterMoveOutInspection(tx, { caseId, actorPartyId: input.recordedByPartyId ?? input.lesseePartyId, ...(now ? { now } : {}) })
+      : null;
+  return { ok: true, view: (await getInspection(tx, caseId, record.id, input.audience))!, alreadyConfirmed: decision.alreadyConfirmed, completed, advance };
 }
 
 /** 承租人補充前的檢查（route 在寫 FileStore 之前呼叫，失敗就不寫檔）。成功回案件所在的組織，照片的 key 用它組。 */

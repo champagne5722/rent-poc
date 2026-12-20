@@ -165,6 +165,7 @@ export const AUDIT_ACTIONS = [
   'inspection.photo_add', // 草稿或補充紀錄新增照片，payload 放照片 ID 與位元組數，不放檔名
   'inspection.photo_remove', // 草稿刪除照片，payload 放照片 ID
   'inspection.confirm', // 承租人確認，寫在案件所在組織的鏈，行為者是承租人。payload 放紀錄 ID、已確認人數與必須確認的人數
+  'inspection.confirm_on_site', // 出租方或主辦組織記錄承租人的現場確認（R6）。行為者是記錄的人。payload 放紀錄 ID、已確認人數、必須確認的人數與確認的承租人 party ID
   'inspection.complete', // 全部承租人確認，紀錄進入已確認。與最後一筆 inspection.confirm 同一個交易
   'inspection.supplement', // 補充紀錄（含承租人不同意）。payload 放紀錄 ID、補充紀錄 ID、作者一方與立場
 
