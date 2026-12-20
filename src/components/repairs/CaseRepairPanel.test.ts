@@ -93,9 +93,9 @@ const note = (id: string, body: string): RepairInternalNote => ({ id, recordId: 
 const photo = (id: string, caption = ''): RepairPhoto => ({ id, recordId: REPAIR_ID, caption, fileName: `${id}.jpg`, contentType: 'image/jpeg', byteSize: 1000, createdAt: '2026-11-20T02:00:00.000Z' });
 const view = (extra: Partial<RepairRecord> = {}, rest: Partial<RepairView> = {}): RepairView => ({ record: record(extra), photos: [], internalNotes: [], ...rest });
 
-const MANAGE: RepairListMeta = { canManage: true, canForward: false };
-const READ_ONLY: RepairListMeta = { canManage: false, canForward: false };
-const FORWARD_ONLY: RepairListMeta = { canManage: false, canForward: true };
+const MANAGE: RepairListMeta = { canManage: true, canForward: false, canOwnerHandle: false };
+const READ_ONLY: RepairListMeta = { canManage: false, canForward: false, canOwnerHandle: false };
+const FORWARD_ONLY: RepairListMeta = { canManage: false, canForward: true, canOwnerHandle: false };
 
 const app = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(AntApp, null, child));
 
@@ -181,7 +181,7 @@ describe('代管業者：委託範圍不含修繕', () => {
   });
 
   it('範圍含修繕（canManage 與 canForward 都是真）：與自管相同，只有「登錄修繕」', () => {
-    const html = renderPanel(ready([], { canManage: true, canForward: true }));
+    const html = renderPanel(ready([], { canManage: true, canForward: true, canOwnerHandle: false }));
     expect(hasButton(html, REPAIR_TEXT.createButton)).toBe(true);
     expect(hasButton(html, REPAIR_TEXT.forwardButton)).toBe(false);
   });

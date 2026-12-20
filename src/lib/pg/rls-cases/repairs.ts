@@ -3,7 +3,7 @@
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import { seedLedgerCase } from './ledger';
-import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
+import type { CaseScopedRead, OrgTableCase, RegistryFunctionCase, RlsRegistration } from './types';
 
 // 全域的 party 固定一個：兩個組織各寫一列都要成功（陷阱 6），control.parties 不屬於任何組織
 const PENETRATION_PARTY = '0000000000000000000000PEN3';
@@ -82,4 +82,18 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
   },
 };
 
-export const repairsRls: RlsRegistration = { orgTables, caseScopedReads };
+const NO_OBJECT_ID = '參數是呼叫者組織自己的代管租賃案件 ID，不是物件或租賃單位的 ID，沒有「A 組織的物件」可探測。跨組織與委託範圍的逐位元比對在 src/app/api/cases/case-owner-repairs.route.test.ts';
+
+const registryFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.notify_repair_to_owner': {
+    probe: null,
+    reason: `案件主辦組織（代管業者）專用，呼叫者必須在組織脈絡內（營運者與沒有組織的脈絡 42501）。案件不是呼叫者組織的代管租賃案件、委託無效、不存在的案件，一律回 no_mandate，逐位元相同。委託範圍含修繕回 scope_covered，不寫通知。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '寫入函式。只回結果代碼。委託範圍不含修繕時，對屋主組織寫一則固定內容的站內通知（標題與本文不含姓名、地址與報修內容），收件人是屋主組織全部成員，連結是屋主自己的案件頁。屋主的組織由委託管理申請推出，呼叫端不能指定。通知時間是資料庫的 now()（#1080）',
+    },
+  },
+};
+
+export const repairsRls: RlsRegistration = { orgTables, caseScopedReads, registryFunctions };

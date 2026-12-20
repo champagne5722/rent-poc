@@ -126,10 +126,14 @@ export interface RepairView {
  */
 export type RepairAudience = 'lessor' | 'lessor_external' | 'lessee';
 
-/** GET 列表的 meta：目前呼叫者能不能寫、能不能轉知。畫面靠它決定顯示哪些控制項，不自己判斷角色與委託範圍。 */
+/**
+ * GET 列表的 meta：目前呼叫者能不能寫、能不能轉知、能不能以屋主身分處理。畫面靠它決定顯示哪些控制項，不自己判斷角色與委託範圍。
+ * canOwnerHandle：代管案件、委託有效而且範圍不含修繕時，案件的出租人（屋主）能處理修繕（#1080）。
+ */
 export interface RepairListMeta {
   canManage: boolean;
   canForward: boolean;
+  canOwnerHandle: boolean;
 }
 
 /** 合約凍結的設備附件列（登錄修繕時選「對應設備」用）。 */

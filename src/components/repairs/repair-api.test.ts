@@ -21,15 +21,15 @@ const jpeg = (name: string, size = 10) => new File([new Uint8Array(size).fill(1)
 
 describe('API 呼叫', () => {
   it('列表：GET，取出 data、annexRows 與 meta', async () => {
-    const fn = mockFetch(200, { data: [], annexRows: [{ rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }], meta: { canManage: true, canForward: false } });
+    const fn = mockFetch(200, { data: [], annexRows: [{ rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }], meta: { canManage: true, canForward: false, canOwnerHandle: false } });
     const result = await listRepairs(CASE_ID);
     expect(fn).toHaveBeenCalledWith(`/api/cases/${CASE_ID}/repairs`, undefined);
-    expect(result).toEqual({ ok: true, data: { views: [], annexRows: [{ rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }], meta: { canManage: true, canForward: false } } });
+    expect(result).toEqual({ ok: true, data: { views: [], annexRows: [{ rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }], meta: { canManage: true, canForward: false, canOwnerHandle: false } } });
   });
 
   it('列表：伺服器沒帶 meta 時一律當成唯讀', async () => {
     mockFetch(200, { data: [] });
-    expect(await listRepairs(CASE_ID)).toEqual({ ok: true, data: { views: [], annexRows: [], meta: { canManage: false, canForward: false } } });
+    expect(await listRepairs(CASE_ID)).toEqual({ ok: true, data: { views: [], annexRows: [], meta: { canManage: false, canForward: false, canOwnerHandle: false } } });
   });
 
   it('登錄：POST，body 原樣，回 data', async () => {

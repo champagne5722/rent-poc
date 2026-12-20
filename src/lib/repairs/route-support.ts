@@ -7,10 +7,10 @@ import { jsonError, jsonOk } from '../http';
 import { inOrgTxAs } from '../org-route';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import type { RequestContext } from '../request-context';
+import { Unauthenticated, type RequestContext } from '../request-context';
 import { toTenantRepairView } from '../tenant/views';
 import { MAX_PHOTOS_PER_REPAIR } from './content';
-import { listAnnexRows, type CreateFailure, type ForwardFailure, type PhotoFailure, type TransitionFailure, type UpdateFailure } from './repository';
+import { canOwnerHandleRepairs, listAnnexRows, type CreateFailure, type ForwardFailure, type PhotoFailure, type TransitionFailure, type UpdateFailure } from './repository';
 import type { RepairAudience, RepairListMeta, RepairView } from './types';
 
 // 修繕 route 共用的小工具（MIL-133）。主辦組織的 route 在主辦組織的脈絡內寫入。
@@ -67,14 +67,15 @@ function toLesseeBody<T extends RepairView[] | RepairView | { id: string }>(valu
  *
  * list 為真時（GET 列表），回應多兩個欄位：
  * - annexRows：合約凍結的設備附件列，登錄修繕時選「對應設備」用。
- * - meta：{ canManage, canForward }，用 checkAccess 算。只有主辦組織的成員可能是 true，與寫入 route 的判斷一致。
+ * - meta：{ canManage, canForward, canOwnerHandle }。前兩個用 checkAccess 算，只有主辦組織的成員可能是 true，與寫入 route 的判斷一致。
+ *   canOwnerHandle 只有案件的出租人（屋主）可能是 true：委託有效而且範圍不含修繕（#1080）。
  */
 export async function readRepairResponse(
   caseId: string,
   read: (tx: OrgTx, caseId: string, audience: RepairAudience) => Promise<RepairView[] | RepairView | { id: string } | null>,
   options: { list?: boolean } = {},
 ): Promise<Response> {
-  const holder: { via: string | null; meta: RepairListMeta } = { via: null, meta: { canManage: false, canForward: false } };
+  const holder: { via: string | null; meta: RepairListMeta } = { via: null, meta: { canManage: false, canForward: false, canOwnerHandle: false } };
   const first = await inOrgTxAs(async (tx) => {
     holder.via = (await authorize(tx, 'repair.read', { type: 'case', id: caseId })).via;
     if (options.list && holder.via === 'host_org') {
@@ -83,6 +84,7 @@ export async function readRepairResponse(
       holder.meta = {
         canManage: manage.allowed && manage.grant.via === 'host_org',
         canForward: forward.allowed && forward.grant.via === 'host_org',
+        canOwnerHandle: false,
       };
     }
     return jsonOk({ ok: true });
@@ -102,9 +104,11 @@ export async function readRepairResponse(
   const rc = await requestContext();
   if (rc.kind === 'operator') return caseNotFound();
   try {
-    return await withCaseMemberTx(rc, { caseId, action: 'repair.read' }, async (tx: CaseMemberTx) =>
-      respond(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor_external' : 'lessee', rc.partyId),
-    );
+    return await withCaseMemberTx(rc, { caseId, action: 'repair.read' }, async (tx: CaseMemberTx) => {
+      // 屋主能不能處理由委託範圍決定，伺服端算好交給畫面（#1080）。承租人關係一律是 false
+      if (options.list) holder.meta = { ...holder.meta, canOwnerHandle: await canOwnerHandleRepairs(tx) };
+      return respond(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor_external' : 'lessee', rc.partyId);
+    });
   } catch (error) {
     // 不是成員、被動作表拒絕與案件不存在是同一個回應
     if (error instanceof Forbidden) return forbiddenResponse(error);
@@ -190,3 +194,29 @@ export function photoResponse(bytes: Uint8Array, file: { contentType: string }):
 }
 
 export const PHOTO_UNAVAILABLE = () => jsonError(404, '照片暫時無法讀取');
+
+/**
+ * 屋主處理修繕的 route 骨架（#1080）。屋主在自己的組織（或 party 脈絡），案件在代管業者的組織，所以經 withCaseMemberTx（動作 repair.manage）。
+ * 順序：先確認屋主能處理（出租人、委託有效而且範圍不含修繕），再讀請求本文，最後才寫。
+ * 不能處理、不是成員、案件不存在、營運者脈絡，一律是與案件不存在逐位元相同的 404，不論請求本文對不對。
+ * 檢查與寫入是兩個交易：寫入的方法在交易內再檢查一次，兩次之間委託被終止時寫入被拒。
+ */
+export async function inOwnerCaseTx(
+  caseId: string,
+  handler: (rc: Extract<RequestContext, { kind: 'org' | 'party' }>, target: { caseId: string; action: 'repair.manage' }) => Promise<Response>,
+): Promise<Response> {
+  let rc: RequestContext;
+  try {
+    rc = await requestContext();
+  } catch (error) {
+    if (error instanceof Unauthenticated) return jsonError(401, error.message);
+    throw error;
+  }
+  if (rc.kind === 'operator') return caseNotFound();
+  try {
+    return await handler(rc, { caseId, action: 'repair.manage' });
+  } catch (error) {
+    if (error instanceof Forbidden) return forbiddenResponse(error);
+    throw error;
+  }
+}

@@ -31,7 +31,7 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 - 設備附件列：`annex_row_no` 是合約凍結的 `equipmentAnnex` 陣列的 0 起算索引，`annex_row` 是建立時快照的那一列（含修繕責任、動產編號與提供者）。`movable_id` 取自那一列，不接受另填，寫入後不得改。之後不再讀合約。由動產查修繕用 `listRepairsOfMovable`。
 - 讀取：`org_isolation` 加 `member_read`。紀錄與照片的關係是 `lessor`、`lessee`、`co_lessee`。內部備註只有 `lessor`。轉租案件的 `owner` 都讀不到。
 - 讀取的過濾在伺服器（`RepairAudience`，畫面段 MIL-133 補）：內部備註只給主辦組織（`lessor`）。別組織的屋主（`lessor_external`）是 null。承租人（`lessee`）的費用、付款方、墊付人、償還方式與日期被濾掉，付款方或墊付人是承租人時例外（民法第 430 條，費用是承租人請求償還的依據）。
-- `GET /api/cases/[id]/repairs` 的回應多 `annexRows`（合約凍結的設備附件列）與 `meta: { canManage, canForward }`。畫面只靠 `meta` 決定顯示哪些寫入的控制項。
+- `GET /api/cases/[id]/repairs` 的回應多 `annexRows`（合約凍結的設備附件列）與 `meta: { canManage, canForward, canOwnerHandle }`。畫面只靠 `meta` 決定顯示哪些寫入的控制項。`canOwnerHandle` 只有案件的出租人（屋主）可能是 true（見下一節「屋主處理修繕」）。
 - 不得修改的欄位：案件、種類、報修人、報修內容、損壞部位、報修日、管道、租賃單位、設備附件列、建立者。
 
 ### 「已轉知屋主」（決定 7）
@@ -46,12 +46,12 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 ## 動作
 
 - `repair.read`：讀。主辦組織全部角色與 `lessor`、`lessee`、`co_lessee`。所有案件狀態。
-- `repair.manage`（既有）：建立、改處理過程、狀態轉移、照片、內部備註。主辦組織的寫入角色與 `lessor` 關係（屋主寫入別的組織的資料要走 `withCaseMemberTx`，這一段沒有開）。代管案件是代操作，範圍 `repair`。
+- `repair.manage`（既有）：建立、改處理過程、狀態轉移、照片、內部備註。主辦組織的寫入角色與 `lessor` 關係。代管案件是代操作，範圍 `repair`。屋主寫入別的組織的資料走 `withCaseMemberTx`，只開狀態轉移，條件見「屋主處理修繕」。動作表對代管案件的 `lessor` 關係不查委託範圍，所以「範圍不含修繕才能寫」由 repository 的 `canOwnerHandleRepairs` 檢查，不靠動作表。
 - `repair.forward`：記「已轉知屋主」。只有代管案件的主辦組織寫入角色，不查委託範圍。
 - `repair.report`（既有）：承租人與共同承租人報修。任何案件變體、任何委託範圍。
 
 誰處理（決定 4）：自管由出租人。包租與轉租由主辦的包租業者。代管由屋主負責，委託範圍含修繕時由代管業者處理。
-代管業者的路徑要等 `src/lib/authorize/load-facts.ts` 載入 `onBehalf`（MIL-212 資料段二）。現在 `onBehalf` 是 `null`，代管業者做 `repair.manage` 回 `no_mandate_link`。規則在 `decide-access.test.ts` 的「修繕的處理者」證明。
+代管業者的路徑看 `onBehalf`（`src/lib/authorize/load-facts.ts`，MIL-212 資料段二）：委託範圍含修繕才通過，不含時 `repair.manage` 回 `scope_not_covered`，業者只能讀與記「已轉知屋主」。規則在 `decide-access.test.ts` 的「修繕的處理者」證明。
 
 ## 主辦組織的 API（`/api/cases/[id]/...`）
 
@@ -94,7 +94,7 @@ party 脈絡，經 `withCaseMemberTx`。回應經白名單 mapper `toTenantRepai
 
 - 報修後不能補照片（承租人沒有 `addRepairPhoto`），所以照片在報修同一次請求送出。
 - 報修的順序：先過成員、動作與案件狀態檢查，再讀請求本文。非成員的回應與案件不存在逐位元相同，不管請求本文對不對。
-- 通知寫進主辦組織，不放報修內容與承租人聯絡方式。屋主不收通知（決議 10）。
+- 通知不放報修內容與承租人聯絡方式。代管案件、委託有效而且範圍不含修繕時，通知寫進屋主的組織（#1080），主辦組織不收；其餘情形寫進主辦組織（見下一節）。
 
 ## Repository（`repository.ts`）
 
@@ -108,8 +108,23 @@ party 脈絡，經 `withCaseMemberTx`。回應經白名單 mapper `toTenantRepai
 `reportRepairByLessee` 的規則：
 
 - 報修人固定是本人，管道固定是平台，報修日是今天。輸入裡的管道、報修日與報修人一律忽略。
-- 通知只寫進主辦組織（站內，不放報修內容），屋主靠總覽的未完成修繕數看到（決定 10）。
+- 通知（站內，不放報修內容）：代管案件、委託有效而且範圍不含修繕時，由資料庫函式 `registry.notify_repair_to_owner`（migration 0370）寫進屋主的組織，收件人是屋主組織全部成員，連結是 `/owner/cases/[id]`，主辦組織不收。範圍含修繕、委託無效、自管、包租與轉租案件，照舊只寫進主辦組織。委託無效時沒有屋主可通知，所以退回主辦組織，報修不會沒人收到。屋主另靠總覽的未完成修繕數看到（決定 10）。
 - 照片：route 先呼叫 `prepareLesseeRepairReport` 取得 `orgId`，用先產生的紀錄 ID 組 key（`storePhoto(store, orgId, 'repair', recordId, upload)`），寫進 `FileStore`，再把 `id` 與 `StoredPhoto` 傳進 `reportRepairByLessee`。交易內沒有 I/O。交易失敗時 route 用 `discardPhoto` 刪檔。
+
+## 屋主處理修繕（代管案件、委託範圍不含修繕，#1080）
+
+依據 ADR-0100 的 2026-12-12 修訂、ADR-0051 決議 10、ADR-0023 決議 7。委託範圍不含修繕時，報修的通知送屋主，屋主在同一筆修繕紀錄上往前推進。
+
+- 條件（`canOwnerHandleRepairs`，三個都成立）：目前身分是案件的出租人（`lessor`）；案件是代管租賃案件，委託有效；委託範圍不含修繕。範圍來自 `registry.on_behalf_mandate`（完成時的快照，業者與屋主都寫不到）。委託無效時屋主也不能寫：不確定範圍，寧可拒絕。
+- 範圍含修繕時屋主不能寫，業者處理。範圍不含修繕時業者照舊只能讀（`repair.manage` 回 `scope_not_covered`）。
+- 屋主只能做狀態轉移（`transitionRepairByOwner`，收 `CaseMemberTx`）：開始處理、完成、取消。規則同主辦組織：只能往前，完成必填費用與付款方，費用得為 0。不能改處理過程的欄位、加照片與內部備註。
+- 稽核動作同主辦組織（`repair.start`、`complete`、`cancel`），payload 多 `byOwner: true`。屋主不是代操作，沒有 `onBehalf`。
+- 屋主讀到的 view 沒有內部備註（`lessor_external`）。
+
+| 方法與路徑 | 動作 | 用途 |
+| -- | -- | -- |
+| `GET /api/cases/[id]/repairs` | `repair.read` | 屋主讀列表（既有）。`meta.canOwnerHandle` 為真才顯示處理的按鈕 |
+| `POST /api/owner/cases/[id]/repairs/[repairId]/transition` | `repair.manage` | body 同主辦組織的 transition：`{ type: 'start' }`、`{ type: 'complete', cost, payer, ... }`、`{ type: 'cancel', reason? }`。回 200 `{ data: RepairView }`。不能處理、不是成員、案件或紀錄不存在一律 404（逐位元相同）。紀錄是「已轉知屋主」或狀態不能這樣轉 409，完成缺費用或付款方 422 |
 
 ## 未完成修繕數（給屋主總覽，MIL-99 的接點）
 

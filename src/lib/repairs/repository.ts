@@ -1,6 +1,7 @@
 import { isEntrustmentCaseKind, type StatutoryCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { Forbidden } from '../authorize';
+import { accessScopesOfStored } from '../authorize/on-behalf-facts';
 import { isTenantRelation } from '../cases';
 import type { CaseMemberTx } from '../case-store';
 import { contractEquipmentAnnex } from '../equipment';
@@ -190,7 +191,11 @@ async function findRecord(tx: OrgTx, caseId: string, repairId: string, lock = fa
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
-const payload = (base: Record<string, unknown>, onBehalf: boolean | undefined) => (onBehalf ? { ...base, onBehalf: true } : base);
+/** 稽核 payload。代操作多 onBehalf: true；屋主自己處理（#1080）多 byOwner: true，兩者不會同時出現。 */
+const payload = (base: Record<string, unknown>, onBehalf: boolean | undefined, byOwner?: boolean) => {
+  if (onBehalf) return { ...base, onBehalf: true };
+  return byOwner ? { ...base, byOwner: true } : base;
+};
 
 // --- 案件與承租人 ----------------------------------------------------------------------------------------
 
@@ -661,7 +666,7 @@ export type TransitionResult = { ok: true; view: RepairView } | { ok: false; rea
  */
 export async function transitionRepair(
   tx: OrgTx,
-  input: { caseId: string; repairId: string; actorPartyId: string; transition: TransitionRequest; onBehalf?: boolean },
+  input: { caseId: string; repairId: string; actorPartyId: string; transition: TransitionRequest; onBehalf?: boolean; byOwner?: boolean; audience?: RepairAudience },
 ): Promise<TransitionResult> {
   const record = await findRecord(tx, input.caseId, input.repairId, true);
   if (!record) return { ok: false, reason: 'not_found' };
@@ -677,7 +682,7 @@ export async function transitionRepair(
       decision.state,
       input.actorPartyId,
     ]);
-    await appendAudit(tx, { action: 'repair.start', object: { type: 'repair', id: record.id }, payload: payload({ caseId: record.caseId }, input.onBehalf) });
+    await appendAudit(tx, { action: 'repair.start', object: { type: 'repair', id: record.id }, payload: payload({ caseId: record.caseId }, input.onBehalf, input.byOwner) });
   } else if (input.transition.input.type === 'complete') {
     const { cost, payer } = input.transition.input;
     const extras = input.transition.extras;
@@ -693,7 +698,7 @@ export async function transitionRepair(
     await appendAudit(tx, {
       action: 'repair.complete',
       object: { type: 'repair', id: record.id },
-      payload: payload({ caseId: record.caseId, cost, payer }, input.onBehalf),
+      payload: payload({ caseId: record.caseId, cost, payer }, input.onBehalf, input.byOwner),
     });
   } else {
     await tx.query(`UPDATE org.repair_records SET state = $3, cancelled_at = now(), cancel_reason = $4, updated_at = now() ${where}`, [
@@ -701,9 +706,9 @@ export async function transitionRepair(
       decision.state,
       input.transition.extras.reason,
     ]);
-    await appendAudit(tx, { action: 'repair.cancel', object: { type: 'repair', id: record.id }, payload: payload({ caseId: record.caseId }, input.onBehalf) });
+    await appendAudit(tx, { action: 'repair.cancel', object: { type: 'repair', id: record.id }, payload: payload({ caseId: record.caseId }, input.onBehalf, input.byOwner) });
   }
-  return { ok: true, view: (await getRepair(tx, input.caseId, record.id, 'lessor'))! };
+  return { ok: true, view: (await getRepair(tx, input.caseId, record.id, input.audience ?? 'lessor'))! };
 }
 
 // --- 照片與內部備註 -----------------------------------------------------------------------------------------
@@ -809,7 +814,8 @@ export const REPORTED_NOTICE = { kind: 'repair.reported', title: '有一筆新�
 /**
  * 承租人報修（固定的 repository 方法，經 withCaseMemberTx）。承租人與共同承租人在任何案件變體、任何委託範圍下都能報修。
  * 報修人固定是本人，管道固定是平台，報修日是今天。輸入裡的管道、報修日與報修人一律忽略。
- * 狀態是已報修。通知只寫進主辦組織（站內，不放報修內容），屋主靠總覽的未完成修繕數看到（決定 10）。
+ * 狀態是已報修。通知不放報修內容。代管案件、委託有效而且範圍不含修繕時，通知寫進屋主的組織（ADR-0100 的 2026-12-12 修訂），
+ * 主辦組織不收；其餘情形（含委託無效，沒有屋主可通知）寫進主辦組織，報修不會沒人收到。屋主另靠總覽的未完成修繕數看到（決定 10）。
  * 稽核事件與紀錄在同一個交易。承租人不能改狀態、不能改紀錄、讀不到內部備註。
  * id 選填：route 要先用紀錄 ID 組照片的 key 時，先產生 ULID 再傳進來。
  */
@@ -829,10 +835,54 @@ export async function reportRepairByLessee(tx: CaseMemberTx, input: { id?: strin
     photos: input.photos,
   });
   if (!created.ok) return created;
+  // 代管案件、委託範圍不含修繕時，通知送屋主，由屋主處理（#1080）。其餘照舊通知主辦組織
+  if ((await notifyOwnerOfReport(tx)) === 'notified') return created;
   await notify(tx, {
     ...REPORTED_NOTICE,
     body: '承租人提出了報修。請到案件的「修繕」查看。',
     linkPath: `/cases/${tx.caseId}`,
   });
   return created;
+}
+
+/**
+ * 通知屋主有新的報修。只有代管租賃案件、委託有效而且範圍不含修繕時寫通知（資料庫函式 registry.notify_repair_to_owner 判定，
+ * 跨組織寫入只能經它）。回 notified 代表屋主組織已有通知，呼叫端不必再通知主辦組織。
+ */
+async function notifyOwnerOfReport(tx: CaseMemberTx): Promise<'notified' | 'not_needed'> {
+  const { rows } = await tx.query<{ outcome: string }>('SELECT outcome FROM registry.notify_repair_to_owner($1, $2)', [tx.caseId, newUlid()]);
+  return rows[0]?.outcome === 'notified' ? 'notified' : 'not_needed';
+}
+
+// --- 屋主（代管案件，委託範圍不含修繕，#1080）------------------------------------------------------------------
+
+/**
+ * 屋主能不能處理這個案件的修繕（ADR-0100 的 2026-12-12 修訂，ADR-0051 決議 10）。
+ * 三個條件都成立：目前身分是案件的出租人（lessor，authorize() 已載入）、案件是代管租賃案件而且委託有效、委託範圍不含修繕。
+ * 委託範圍來自 registry.on_behalf_mandate（完成時的快照，業者與屋主都寫不到）。第 3 步之後的交易在案件主辦組織的脈絡內，函式才查得到。
+ * 範圍含修繕時由代管業者處理，屋主不能寫。委託無效（沒有可以處理的業者，也不確定範圍）時屋主也不能寫：寧可拒絕，不放行。
+ */
+export async function canOwnerHandleRepairs(tx: CaseMemberTx): Promise<boolean> {
+  if (!tx.relations.includes('lessor')) return false;
+  const { rows } = await tx.query<{ scopes: string[] | null }>('SELECT scopes FROM registry.on_behalf_mandate($1)', [tx.caseId]);
+  if (rows.length === 0) return false;
+  return !accessScopesOfStored(rows[0].scopes ?? []).includes('repair');
+}
+
+/**
+ * 屋主推進同一筆修繕紀錄（開始處理、完成、取消），經 withCaseMemberTx（action 是 repair.manage）。
+ * 規則與主辦組織相同（decideRepairTransition）：只能往前，完成時必須有費用與付款方，費用得為 0。稽核標示 byOwner。
+ * 不能處理時（不是出租人、範圍含修繕、委託無效、不是代管案件）丟 Forbidden，route 轉成與案件不存在相同的回應。
+ * 回傳的 view 是屋主能讀的範圍（沒有內部備註）。屋主不能改處理過程的欄位、加照片與內部備註。
+ */
+export async function transitionRepairByOwner(tx: CaseMemberTx, input: { repairId: string; transition: TransitionRequest }): Promise<TransitionResult> {
+  if (!(await canOwnerHandleRepairs(tx))) throw new Forbidden('not_granted', 'repair.manage', { type: 'case', id: tx.caseId });
+  return transitionRepair(tx, {
+    caseId: tx.caseId,
+    repairId: input.repairId,
+    actorPartyId: await actorParty(tx),
+    transition: input.transition,
+    byOwner: true,
+    audience: 'lessor_external',
+  });
 }

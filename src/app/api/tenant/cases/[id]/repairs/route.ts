@@ -16,7 +16,7 @@ import { caseIdOf, caseNotFound, inTenantContext, type CaseRouteCtx } from '@/li
 // POST：報修。動作 repair.report，案件在 active、move_out、settling。
 //   請求：JSON { description, location?, annexRowNo? }，或 multipart/form-data（description、location、annexRowNo、最多 3 張 photo，每張 10 MB 以內，JPEG 或 PNG）。
 //   報修人、管道（平台）與報修日（今天）由伺服器決定，請求不得帶。annexRowNo 是設備附件的列序號，動產編號由伺服器從那一列帶出（#518）。多餘的欄位回 400，不默默忽略。
-//   報修後不能補照片，所以照片要在這一次送出。狀態是已報修，主辦組織收到站內通知（不放報修內容）。
+//   報修後不能補照片，所以照片要在這一次送出。狀態是已報修，站內通知（不放報修內容）：代管案件、委託範圍不含修繕時送屋主（#1080），其餘送主辦組織。
 //   順序：先過權限與狀態檢查（失敗就不讀請求本文、不寫檔，非成員的回應與案件不存在逐位元相同），再驗請求，
 //   再寫檔（交易外），再開交易存紀錄與稽核。交易失敗時刪掉剛寫的檔。
 //   回應：201 { data: TenantRepairView }。
