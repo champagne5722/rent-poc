@@ -2,6 +2,7 @@
 //
 // 結果由寄出時間與 outbox 的狀態決定。失敗的原因只從固定的兩句挑一句，不帶 outbox 的錯誤原文：
 // 錯誤原文可能含收件人 email、寄信服務的主機名稱與內部細節，不得交給畫面（#1086）。
+// 分類看寄信失敗當下記在 last_error 開頭的代碼（dispatch.ts、MailDeliveryError），不從原文關鍵字猜。
 
 export type NoticeDelivery = 'sent' | 'sending' | 'failed';
 
@@ -21,14 +22,14 @@ export interface NoticeDeliveryResult {
   failureReason: string | null;
 }
 
-/** 信箱不存在、被退信、保留網域這類錯誤，重寄也不會成功，要業者改走書面通知或請屋主更正信箱。 */
-const MAILBOX_ERROR = /mailbox|recipient|bounce|user unknown|no such user|invalid (address|email)|\b55[0-4]\b|信箱|收件人|保留網域/i;
+/** dispatch.ts 在 last_error 開頭記的代碼：收件信箱被拒，重寄也不會成功。 */
+const RECIPIENT_REJECTED_PREFIX = '[recipient_rejected]';
 
 export function noticeDeliveryOf(input: NoticeDeliveryInput): NoticeDeliveryResult {
   if (input.sentAt) return { delivery: 'sent', failureReason: null };
   if (input.outboxStatus === 'skipped') return { delivery: 'failed', failureReason: FAILURE_REASON_MAILBOX };
   if (input.outboxStatus === 'dead' || input.outboxStatus === 'failed') {
-    return { delivery: 'failed', failureReason: input.lastError && MAILBOX_ERROR.test(input.lastError) ? FAILURE_REASON_MAILBOX : FAILURE_REASON_SERVICE };
+    return { delivery: 'failed', failureReason: input.lastError?.startsWith(RECIPIENT_REJECTED_PREFIX) ? FAILURE_REASON_MAILBOX : FAILURE_REASON_SERVICE };
   }
   return { delivery: 'sending', failureReason: null };
 }

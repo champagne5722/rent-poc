@@ -19,9 +19,14 @@ describe('寄送結果', () => {
     expect(r).toEqual({ delivery: 'failed', failureReason: FAILURE_REASON_SERVICE });
   });
 
-  it('收件信箱的錯誤歸為「收件信箱無法投遞」', () => {
-    for (const err of ['550 5.1.1 mailbox unavailable', 'Recipient address rejected', 'bounce: user unknown', '收件人是保留網域，沒有信箱']) {
-      expect(noticeDeliveryOf({ sentAt: null, outboxStatus: 'dead', lastError: err }).failureReason, err).toBe(FAILURE_REASON_MAILBOX);
+  it('last_error 開頭有 [recipient_rejected] 代碼：歸為「收件信箱無法投遞」', () => {
+    const err = '[recipient_rejected] 550 5.1.1 mailbox unavailable';
+    expect(noticeDeliveryOf({ sentAt: null, outboxStatus: 'dead', lastError: err }).failureReason).toBe(FAILURE_REASON_MAILBOX);
+  });
+
+  it('沒有代碼的錯誤原文含 recipient、mailbox、bounce 字樣：仍是「寄信服務暫時失敗」，不從原文猜', () => {
+    for (const err of ['connect timeout while resolving recipient mx', 'mailbox quota check failed, retry later', 'bounce handler unavailable', '[service] 503 temporary']) {
+      expect(noticeDeliveryOf({ sentAt: null, outboxStatus: 'dead', lastError: err }).failureReason, err).toBe(FAILURE_REASON_SERVICE);
     }
   });
 

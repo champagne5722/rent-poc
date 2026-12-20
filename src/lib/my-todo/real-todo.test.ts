@@ -185,6 +185,13 @@ describe('轉租通知出租人待處理（#1086）', () => {
     expect(row.basis!.legalBasis.join('')).toContain('第 29 條第 3 項');
   });
 
+  it('三種原因的列都指到案件頁的通知出租人區（錨點）', () => {
+    for (const reason of ['due_soon', 'overdue', 'delivery_failed'] as const) {
+      const [row] = buildRealTodoRows([notice({ reason })], TODAY);
+      expect(row.caseAnchor, reason).toBe('sublease-owner-notice');
+    }
+  });
+
   it('已過期限：已逾期，文字寫逾期天數', () => {
     const [row] = buildRealTodoRows([notice({ reason: 'overdue', dueOn: '2026-12-15' })], TODAY);
     expect(row).toMatchObject({ group: 'overdue', action: '通知出租人（已過期限）', dueText: '已逾期 3 天' });

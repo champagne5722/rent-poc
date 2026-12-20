@@ -21,7 +21,7 @@ import { buildRealTodoRows, type RealTodoFact } from './real-todo';
 //   · 詢問：自己組織刊登收到、還沒處理的詢問
 //   · 轉租通知出租人：自己組織主辦、承辦人是自己或還沒有承辦人的轉租案件，通知還沒完成（寄送失敗、期限前 7 日、已過期限）
 // 唯讀成員（viewer）沒有待辦。這個檔案沒有任何寫入。
-// 送簽後、進行中與已結案的待辦還沒接：示範資料第二批沒有寫進資料庫（見 real-todo.ts 檔頭）。
+// 其他送簽後、進行中與已結案的待辦還沒接：示範資料第二批沒有寫進資料庫（見 real-todo.ts 檔頭）。轉租通知出租人是例外，已接上。
 
 type OrgRc = Extract<RequestContext, { kind: 'org' }>;
 
@@ -82,7 +82,8 @@ async function draftCaseFacts(tx: OrgTx, partyId: string): Promise<RealTodoFact[
 
 /**
  * 轉租簽完後通知出租人還沒完成的案件（#1086）。自己組織主辦、承辦人是自己或還沒有承辦人、合約已簽完且案件還在進行中。
- * 狀態與待辦條件由 getSubleaseOwnerNoticeStatus 與 subleaseNoticeTodoReason 決定，這裡不重算。
+ * 已寄出或已有系統外書面紀錄的案件在 SQL 先排除（已通知，不會有待辦），其餘才逐案讀狀態。
+ * 期限與待辦條件由 getSubleaseOwnerNoticeStatus 與 subleaseNoticeTodoReason 決定，這裡不重算。
  * 每個案件先用 sublease_owner_notice.read 檢查權限，沒有權限的略過。
  */
 export async function subleaseNoticeFacts(tx: OrgTx, partyId: string, now: Date): Promise<RealTodoFact[]> {
@@ -94,6 +95,11 @@ export async function subleaseNoticeFacts(tx: OrgTx, partyId: string, now: Date)
       WHERE k.org_id = current_setting('app.org_id', true)
         AND k.case_kind = 'sublease'
         AND k.state IN ('active', 'move_out', 'settling')
+        AND NOT EXISTS (SELECT 1 FROM org.sublease_owner_notices n
+                         WHERE n.org_id = k.org_id AND n.case_id = k.id AND n.origin = 'external_record')
+        AND NOT EXISTS (SELECT 1 FROM org.sublease_owner_notices n
+                          JOIN org.notification_emails e ON e.org_id = n.org_id AND e.id = n.notification_email_id
+                         WHERE n.org_id = k.org_id AND n.case_id = k.id AND e.sent_at IS NOT NULL)
         AND (k.assignee_member_id IS NULL
              OR k.assignee_member_id = (SELECT om.id FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
                                          WHERE om.org_id = k.org_id AND u.party_id = $1 LIMIT 1))

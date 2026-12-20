@@ -1,13 +1,14 @@
 import { BUSINESS_DEFINITIONS, type CaseKind } from '../case-model';
 import { reviewGateApplies, reviewSignableOn } from '../review-period';
 import { getRule, type RuleKey } from './deadline-rules';
+import { SUBLEASE_OWNER_NOTICE_ANCHOR } from '../sublease-owner-notice/anchor';
 import type { SubleaseNoticeTodoReason } from '../sublease-owner-notice/todo';
 import type { MyTodoBasis, MyTodoFact, MyTodoRow } from './row';
 import { remainingDays, sortMyTodo, type MyTodoInput } from './sort';
 
 // 資料庫的事實換成「我的待辦」的列（#910）。純函式，不連資料庫：事實由 load.ts 讀出。
 // 分組與排序由 sortMyTodo 決定；這裡只決定每一列寫什麼。
-// 目前接上的待辦：案件草稿、申請、新的詢問。送簽後、進行中與已結案的待辦（逾期的租金、修繕、到期提醒、簽署輪到誰）
+// 目前接上的待辦：案件草稿、轉租通知出租人（#1086）、申請、新的詢問。其他送簽後、進行中與已結案的待辦（逾期的租金、修繕、到期提醒、簽署輪到誰）
 // 要等示範資料第二批寫進資料庫，之後在這裡加事實的種類。
 
 /** 這個案件種類的對方當事人是哪個席位。 */
@@ -144,6 +145,7 @@ function describe(fact: RealTodoFact, today: string): Described {
       return {
         kind: 'case',
         caseId: fact.id,
+        caseAnchor: SUBLEASE_OWNER_NOTICE_ANCHOR,
         action: fact.reason === 'delivery_failed' ? '重寄或改以書面通知出租人' : fact.reason === 'overdue' ? '通知出租人（已過期限）' : '通知出租人',
         subject: '轉租案件',
         place: fact.place,

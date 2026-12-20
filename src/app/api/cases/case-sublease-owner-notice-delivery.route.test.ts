@@ -151,7 +151,7 @@ describe('通知狀態：每封信的寄送結果', () => {
 
   it('收件信箱的錯誤：原因是「收件信箱無法投遞」，仍不帶原文', async () => {
     const s = await doneSublease();
-    await markDead('550 5.1.1 <owner-wang@example.com>: Recipient address rejected: User unknown at mx.example.net');
+    await markDead('[recipient_rejected] 550 5.1.1 <owner-wang@example.com>: Recipient address rejected: User unknown at mx.example.net');
     const notice = (await statusOf(s)).notices[0];
     expect(notice).toMatchObject({ delivery: 'failed', failureReason: '收件信箱無法投遞' });
     expect(notice.failureReason).not.toMatch(/mx\.|@|550/);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { App as AntApp, Alert, Card, Descriptions, Flex, Typography } from 'antd';
 import { formatTaipei } from '@/lib/case-display';
 import { NOTICE_METHOD_LABELS, OWNER_NOTICE_RECORD_TEXT, OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
+import { SUBLEASE_OWNER_NOTICE_ANCHOR } from '@/lib/sublease-owner-notice/anchor';
 import type { ExternalNoticeRecord } from '@/lib/sublease-owner-notice/external-record-types';
 import type { SubleaseOwnerNoticeRecord, SubleaseOwnerNoticeStatus } from '@/lib/sublease-owner-notice/reads';
 import ConfirmButton from '../inspection/ConfirmButton';
@@ -132,10 +133,10 @@ export function SubleaseOwnerNoticePanelBody({
   today?: string;
 }) {
   if (load.status === 'hidden') return null;
-  if (load.status === 'loading') return <Card size="small" title={OWNER_NOTICE_TEXT.title} loading />;
+  if (load.status === 'loading') return <Card id={SUBLEASE_OWNER_NOTICE_ANCHOR} size="small" title={OWNER_NOTICE_TEXT.title} loading />;
   if (load.status === 'error') {
     return (
-      <Card size="small" title={OWNER_NOTICE_TEXT.title}>
+      <Card id={SUBLEASE_OWNER_NOTICE_ANCHOR} size="small" title={OWNER_NOTICE_TEXT.title}>
         <Alert type="error" showIcon title={OWNER_NOTICE_TEXT.loadFailed} />
       </Card>
     );
@@ -145,7 +146,7 @@ export function SubleaseOwnerNoticePanelBody({
   if (view.kind === 'hidden') return null;
 
   return (
-    <Card size="small" title={OWNER_NOTICE_TEXT.title}>
+    <Card id={SUBLEASE_OWNER_NOTICE_ANCHOR} size="small" title={OWNER_NOTICE_TEXT.title}>
       <Flex vertical gap="middle" className={styles.body}>
         <NoticeStatus view={view} data={data} />
         {!data.ownerCanReceiveEmail && view.kind !== 'no_owner' && view.kind !== 'recorded' && <Alert type="warning" showIcon title={OWNER_NOTICE_TEXT.noOwner} />}

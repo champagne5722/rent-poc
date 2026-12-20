@@ -99,6 +99,14 @@ describe('不適用或讀不到', () => {
   });
 });
 
+describe('錨點（待辦連結的目的地，#1086）', () => {
+  it('載入中、讀取失敗、已就緒三種畫面都帶 id=sublease-owner-notice', () => {
+    expect(render({ status: 'loading' })).toContain('id="sublease-owner-notice"');
+    expect(render({ status: 'error' })).toContain('id="sublease-owner-notice"');
+    expect(render(ready({ notices: [notice()] }))).toContain('id="sublease-owner-notice"');
+  });
+});
+
 describe('已寄出', () => {
   const sent = ready({ notified: true, notices: [notice()] });
   const html = render(sent);
