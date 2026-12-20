@@ -123,10 +123,19 @@ describe.skipIf(!adminUrl)('job 的認領（真實 PostgreSQL）', () => {
       await signing.ingestWebhook(JSON.stringify({ taskRef: ref, email }), new Headers());
     }
     // 最後一位 30 分鐘前就簽完了（事件時間不得早於任務建立，所以改資料列，不改事件）
-    await dbh.owner.query(
-      `UPDATE org.signers SET signed_at = now() - interval '30 minutes' WHERE sign_task_id = (SELECT id FROM org.sign_tasks WHERE provider_task_ref = $1)`,
-      [ref],
-    );
+    // 時間守門的觸發器不讓 signed_at 早於任務建立，所以在擁有者的交易內暫時停用觸發器
+    await dbh.owner.query('BEGIN');
+    try {
+      await dbh.owner.query('SET LOCAL session_replication_role = replica');
+      await dbh.owner.query(
+        `UPDATE org.signers SET signed_at = now() - interval '30 minutes' WHERE sign_task_id = (SELECT id FROM org.sign_tasks WHERE provider_task_ref = $1)`,
+        [ref],
+      );
+      await dbh.owner.query('COMMIT');
+    } catch (e) {
+      await dbh.owner.query('ROLLBACK');
+      throw e;
+    }
 
     const first = await signing.reconcileStalled(orgA, 20);
     expect(first).toEqual([{ kind: 'applied', event: 'completed', result: { kind: 'done' } }]);
