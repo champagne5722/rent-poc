@@ -9,12 +9,13 @@ import { EVERY_CASE_FACTS, ONLY_REGISTRATIONS_FACTS } from '@/lib/asset-overview
 import { DEMO_ASSET_ACCOUNTS } from '@/lib/demo-seed/mock-data/asset-list-rows';
 import { demoAssetOverview } from '@/lib/demo-seed/mock-data/asset-overview';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
-import { assetOverviewView, PROPERTY_ROW_LIMIT } from '@/lib/asset-overview/view';
+import type { OverviewCountRow, OverviewItemRow, OverviewRowData } from '@/components/reui/templates/OverviewTemplate';
+import { assetOverviewView } from '@/lib/asset-overview/view';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import AssetOverviewNext from './AssetOverviewNext';
 
-// 資產總覽的畫面（#889、#828 內容第二版）：用設計系統 v2 的「總覽」頁面範本。
-// 每一段回答屋主的一個問題：四個數字、要處理、簽署中、90 天內到期的租賃合約、不動產與動產。
+// 資產總覽的畫面（#889、#828 內容第三版）：用設計系統 v2 的「總覽」頁面範本，從整個資產管理的角度看。
+// 由上而下：四個數字（不動產、動產、服務、修繕中）、要處理、不動產、動產、服務、修繕中、合約。
 // 事實與排序在 lib/asset-overview/facts.test.ts；畫面上的用詞有沒有登記在 lib/ui-copy/registry.guard.test.ts。
 // 這裡檢查畫面把事實寫成什麼樣子，以及這個檔只選範本、不寫樣式。
 
@@ -27,6 +28,9 @@ const textOf = (h: string) => h.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
 const text = (email: AccountEmail) => textOf(html(email));
 const view = (email: AccountEmail) => assetOverviewView(demoAssetOverview(email, TODAY));
 const section = (v: ReturnType<typeof assetOverviewView>, id: string) => v.sections.find((s) => s.id === id)!;
+const items = (rows: readonly OverviewRowData[]) => rows.filter((r): r is OverviewItemRow => r.kind !== 'count');
+const counts = (rows: readonly OverviewRowData[]) => rows.filter((r): r is OverviewCountRow => r.kind === 'count').map((r) => `${r.label} ${r.value} ${r.unit}`);
+const titlesOf = (h: string) => [...h.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
 
 describe('資產總覽', () => {
   it('頁首列只有頁面名稱，大標題在內容欄，都是選單名稱；大標題下沒有說明文字；沒有示範資料標示與示範帳號切換（#981）', () => {
@@ -39,22 +43,26 @@ describe('資產總覽', () => {
     expect(h).not.toContain('aria-label="示範帳號"');
   });
 
-  it('最上方四個數字：出租中、空置、90 天內到期的租賃合約、修繕中', () => {
+  it('最上方四個數字：不動產、動產、服務、修繕中；數字是 0 的格照樣顯示', () => {
     expect(view('lin@example.com').stats).toEqual([
-      { label: '出租中', value: 1, unit: '間', href: '/properties' },
-      { label: '空置', value: 2, unit: '間', href: '/properties' },
-      { label: '90 天內到期的租賃合約', value: 0, unit: '份' },
+      { label: '不動產', value: 3, unit: '件', href: '/properties' },
+      { label: '動產', value: 7, unit: '件' },
+      { label: '服務', value: 2, unit: '項' },
       { label: '修繕中', value: 1, unit: '件' },
     ]);
-    const t = text('lin@example.com');
-    expect(t).toMatch(/\|出租中\|1\|間\|空置\|2\|間\|90 天內到期的租賃合約\|0\|份\|修繕中\|1\|件\|/);
+    expect(text('lin@example.com')).toMatch(/\|不動產\|3\|件\|動產\|7\|件\|服務\|2\|項\|修繕中\|1\|件\|/);
+    expect(text('c.admin@example.com')).toMatch(/\|不動產\|5\|件\|動產\|0\|件\|服務\|0\|項\|修繕中\|0\|件\|/);
   });
 
-  it('有到期的合約時，那一格連到畫面上的那一段；沒有對應列表的格子沒有連結', () => {
-    const v = view('chen.ming@example.com');
-    expect(v.stats[2]).toEqual({ label: '90 天內到期的租賃合約', value: 1, unit: '份', href: '#overview-ending' });
-    expect(html('chen.ming@example.com')).toContain('<h2 id="overview-ending"');
-    expect(v.stats[3]?.href).toBeUndefined();
+  it('只有不動產那一格有連結：動產、服務與修繕沒有自己的網址', () => {
+    const h = html('lin@example.com');
+    expect(h.match(/<a[^>]*data-slot="overview-stat"/g)).toHaveLength(1);
+    expect(h).toMatch(/<a[^>]*href="\/properties"[^>]*data-slot="overview-stat"|<a[^>]*data-slot="overview-stat"[^>]*href="\/properties"/);
+  });
+
+  it('區段的順序：要處理、不動產、動產、服務、修繕中、合約', () => {
+    expect(titlesOf(html('lin@example.com'))).toEqual(['要處理', '不動產', '動產', '服務', '修繕中', '合約']);
+    expect(titlesOf(htmlOf(EVERY_CASE_FACTS))).toEqual(['要處理', '不動產', '動產', '服務', '修繕中', '合約']);
   });
 
   it('沒有篩選、檢視分頁、顯示選項與建立動作', () => {
@@ -62,22 +70,27 @@ describe('資產總覽', () => {
     for (const marker of ['role="tablist"', 'role="combobox"', '<button', '<input', '篩選', '顯示']) expect(h, marker).not.toContain(marker);
   });
 
-  it('「要處理」每列是一件不動產加一個帶數字的事實，依嚴重程度排序，連到資產詳情', () => {
-    const rows = section(view('lin@example.com'), 'todo').rows;
-    expect(rows.map((r) => r.fact)).toEqual([
-      { kind: 'vacant', days: 77, urgent: true },
-      { kind: 'repair-open', days: 19, urgent: false },
-      { kind: 'vacant', days: 46, urgent: false },
+  it('「要處理」三類資產混排：每列是資產名稱、類別、一個帶天數的事實，依嚴重程度排序', () => {
+    const rows = items(section(view('lin@example.com'), 'todo').rows);
+    expect(rows.map((r) => [r.details, r.fact])).toEqual([
+      [['不動產'], { kind: 'vacant', days: 77, urgent: true }],
+      [['動產'], { kind: 'repair-open', days: 19, urgent: false }],
+      [['不動產'], { kind: 'vacant', days: 46, urgent: false }],
     ]);
     const t = text('lin@example.com');
     expect(t).toMatch(/\|要處理\|3\|/);
-    for (const fact of ['空置 77 天', '報修 19 天還沒修好', '空置 46 天']) expect(t).toContain(`|${fact}|`);
+    for (const row of ['不動產|空置 77 天', '變頻冷氣 2.8kW，臺北市大安區和平東路二段（示範）18 號 5 樓|動產|報修 19 天還沒修好', '不動產|空置 46 天']) expect(t).toContain(`|${row}|`);
     const h = html('lin@example.com');
     expect(h).toContain('href="/properties/RE-17"');
     expect(h).not.toContain('account=');
   });
 
-  it('事實與次要欄位不會被截短，只有地址會', () => {
+  it('「要處理」的登錄申請：待交謄本與未通過的帶申請到今天的天數', () => {
+    const t = textOf(htmlOf(ONLY_REGISTRATIONS_FACTS));
+    expect(t).toMatch(/\|要處理\|2\|[^|]*9 號\|不動產\|登錄申請已 9 天，未通過\|[^|]*7 號\|不動產\|登錄申請已 6 天，待交謄本\|/);
+  });
+
+  it('事實與次要欄位不會被截短，只有使用者的資料會', () => {
     const h = htmlOf(EVERY_CASE_FACTS);
     // 截短（truncate）只出現在使用者的資料與統計名稱，事實標籤與次要欄位是 shrink-0
     for (const m of h.matchAll(/<(?:span|div)[^>]*class="([^"]*\btruncate\b[^"]*)"[^>]*>/g)) expect(m[0]).toMatch(/data-copy="data"|text-xs|data-slot="page-name"/);
@@ -90,50 +103,67 @@ describe('資產總覽', () => {
     expect(text('huang@example.com')).toContain('|要處理|0|沒有要處理的事|');
   });
 
-  it('「簽署中」寫哪一件不動產、法定契約名稱、輪到誰簽、送簽幾天', () => {
+  it('「不動產」寫出租中、空置、委託業者管理、登錄申請各有幾件，連到完整的列表；是 0 的列照樣顯示', () => {
+    const properties = section(view('chen.ming@example.com'), 'properties');
+    expect(properties.link).toEqual({ label: '查看全部', href: '/properties' });
+    expect(properties.count).toBe(3);
+    expect(counts(properties.rows)).toEqual(['出租中 2 間', '空置 4 間', '委託業者管理 2 件', '登錄申請 0 件']);
+    expect(text('huang@example.com')).toContain('|不動產|3|查看全部|出租中|1 間|空置|1 間|委託業者管理|0 件|登錄申請|1 件|');
+  });
+
+  it('「動產」寫放在與沒有放在租賃單位裡的件數，再依類別列件數；沒有連結', () => {
+    const movables = section(view('lin@example.com'), 'movables');
+    expect(movables.link).toBeUndefined();
+    expect(counts(movables.rows)).toEqual(['放在租賃單位裡 5 件', '沒有放在租賃單位裡 2 件', '家電 5 件', '車輛 1 件', '珠寶 1 件']);
+    expect(text('lin@example.com')).toContain('|動產|7|放在租賃單位裡|5 件|沒有放在租賃單位裡|2 件|家電|5 件|車輛|1 件|珠寶|1 件|');
+  });
+
+  it('「服務」依種類列項數', () => {
+    const services = section(view('lin@example.com'), 'services');
+    expect(services.link).toBeUndefined();
+    expect(counts(services.rows)).toEqual(['第四台 1 項', '網路 1 項']);
+  });
+
+  it('類別與種類的名稱是組織自己的資料，標成使用者的資料；狀態的名稱是畫面的用詞', () => {
+    const h = html('lin@example.com');
+    expect(h).toMatch(/<div[^>]*data-copy="data"[^>]*>家電<\/div>/);
+    expect(h).toMatch(/<div[^>]*>出租中<\/div>/);
+    expect(h).not.toMatch(/<div[^>]*data-copy="data"[^>]*>出租中<\/div>/);
+  });
+
+  it('「修繕中」物件與動產一起列，報修最久的在前，寫報修幾天', () => {
+    const rows = items(section(assetOverviewView(EVERY_CASE_FACTS), 'repairs').rows);
+    expect(rows.map((r) => [r.details, r.trailing])).toEqual([[['動產'], '報修 20 天'], [['不動產'], '報修 16 天'], [['不動產'], '報修 3 天'], [['動產'], '今天報修']]);
+    expect(text('lin@example.com')).toContain('|修繕中|1|變頻冷氣 2.8kW，臺北市大安區和平東路二段（示範）18 號 5 樓|動產|報修 19 天|');
+    expect(text('chen.ming@example.com')).toMatch(/\|修繕中\|1\|[^|]*中正路[^|]*\|不動產\|報修 3 天\|/);
+  });
+
+  it('「合約」先寫生效中的份數，再列簽署中的（法定契約名稱、輪到誰簽、送簽幾天）與 90 天內到期的（到期日、剩幾天）', () => {
     const t = text('chen.ming@example.com');
-    expect(t).toMatch(/\|簽署中\|1\|[^|]*民生東路[^|]* › 0002 套房\|住宅租賃契約書\|待承租人簽\|3 天前送簽\|/);
+    expect(t).toMatch(/\|合約\|7\|生效中\|6 份\|[^|]*民生東路[^|]* › 0002 套房\|住宅租賃契約書\|待承租人簽\|3 天前送簽\|[^|]*0001 套房\|住宅租賃契約書\|2027-01-31 到期\|剩 45 天\|/);
     const every = textOf(htmlOf(EVERY_CASE_FACTS));
     for (const s of ['租賃住宅委託管理契約書|待委託人簽', '住宅包租契約書|待包租業簽|2 天前送簽', '房屋委託租賃契約書|待受託人簽|1 天前送簽', '住宅轉租契約書|待包租業簽|4 天前送簽', '待執業人員簽|今天送簽']) {
       expect(every).toContain(`|${s}|`);
     }
+    const rows = items(section(assetOverviewView(EVERY_CASE_FACTS), 'contracts').rows).filter((r) => r.id.startsWith('ending-'));
+    expect(rows.map((r) => [r.details, r.trailing])).toEqual([
+      [['住宅轉租契約書', '2026-12-20 到期'], '今天到期'],
+      [['住宅租賃契約書', '2027-01-19 到期'], '剩 30 天'],
+      [['住宅包租契約書', '2027-03-01 到期'], '剩 71 天'],
+    ]);
   });
 
-  it('「90 天內到期的租賃合約」寫到期日與剩幾天，由近到遠', () => {
-    expect(text('chen.ming@example.com')).toMatch(/\|90 天內到期的租賃合約\|1\|[^|]*0001 套房\|2027-01-31 到期\|剩 45 天\|/);
-    const rows = section(assetOverviewView(EVERY_CASE_FACTS), 'ending').rows;
-    expect(rows.map((r) => [r.details, r.trailing])).toEqual([[['2026-12-20 到期'], '今天到期'], [['2027-01-19 到期'], '剩 30 天'], [['2027-03-01 到期'], '剩 71 天']]);
+  it('沒有列的段整段不出現：沒有動產、服務、修繕與合約時只有要處理與不動產', () => {
+    expect(titlesOf(html('e.partner1@example.com'))).toEqual(['要處理', '不動產', '動產']);
+    expect(titlesOf(html('c.admin@example.com'))).toEqual(['要處理', '不動產', '合約']);
+    const onlyMovable = htmlOf({ properties: [], activeContracts: 0, movables: [{ id: 'm', title: '書桌', category: '家具', kind: '書桌', nature: 'physical', inUnit: false, place: null, repairs: [] }] });
+    expect(titlesOf(onlyMovable)).toEqual(['要處理', '動產']);
   });
 
-  it('沒有簽署中的契約、沒有快到期的合約、沒有動產時，那一段整段不出現', () => {
-    const h = html('c.admin@example.com');
-    const titles = [...h.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(titles).toEqual(['要處理', '不動產']);
-  });
-
-  it('「不動產」寫每件的出租狀況，連到完整的列表；登錄申請寫目前的步驟', () => {
-    const v = view('chen.ming@example.com');
-    const properties = section(v, 'properties');
-    expect(properties.link).toEqual({ label: '查看全部', href: '/properties' });
-    expect(properties.rows.map((r) => r.details)).toEqual(expect.arrayContaining([['空置'], ['出租中'], ['出租中 1 間', '空置 3 間', '簽署中']]));
-    expect(text('huang@example.com')).toContain('|登錄申請|平台核對中|');
-    const only = textOf(htmlOf(ONLY_REGISTRATIONS_FACTS));
-    for (const step of ['待交謄本', '平台核對中', '未通過']) expect(only).toContain(`|登錄申請|${step}|`);
-  });
-
-  it(`「不動產」至多列 ${PROPERTY_ROW_LIMIT} 件，其餘寫件數；其他段全部列出`, () => {
+  it('每一列都畫出來，沒有列數上限', () => {
     const h = htmlOf(EVERY_CASE_FACTS);
     const v = assetOverviewView(EVERY_CASE_FACTS);
-    expect(section(v, 'properties').rows).toHaveLength(7);
-    expect(textOf(h)).toContain('|另有 2 件|');
-    const shown = v.sections.reduce((n, s) => n + (s.rowLimit === undefined ? s.rows.length : Math.min(s.rows.length, s.rowLimit)), 0);
-    expect(h.match(/data-slot="item"/g)).toHaveLength(shown);
-    for (const s of v.sections) if (s.rowLimit !== undefined) expect(s.link, `${s.id} 有列數上限就必須有去處`).toBeDefined();
-  });
-
-  it('「動產」只有件數的一列，沒有連結', () => {
-    expect(section(view('lin@example.com'), 'movables').rows).toEqual([{ id: 'movables', icon: 'movable', title: '使用中', titleIsTerm: true, trailing: '7 件' }]);
-    expect(text('lin@example.com')).toMatch(/\|動產\|使用中\|7 件\|$/);
+    expect(h.match(/data-slot="item"/g)).toHaveLength(v.sections.reduce((n, s) => n + s.rows.length, 0));
   });
 
   it('列表的列都在 role="list" 的容器裡', () => {

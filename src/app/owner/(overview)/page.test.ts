@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
   error: null as Error | null,
   context: { kind: 'org' } as { kind: string },
   loaded: [] as unknown[],
-  facts: { properties: [] as unknown[], movables: 0 },
+  facts: { properties: [] as unknown[], movables: [] as unknown[], activeContracts: 0 },
 }));
 vi.mock('@/lib/pg/database', () => ({
   withTx: async (ctx: unknown, fn: (tx: unknown) => Promise<unknown>) => {
@@ -50,7 +50,7 @@ beforeEach(() => {
   state.error = null;
   state.context = { kind: 'org' };
   state.loaded = [];
-  state.facts = { properties: [], movables: 0 };
+  state.facts = { properties: [], movables: [], activeContracts: 0 };
 });
 
 describe('屋主資產總覽頁', () => {
@@ -63,8 +63,9 @@ describe('屋主資產總覽頁', () => {
 
   it('沒帶 account 時讀資料庫：用登入者的組織脈絡，沒有示範帳號切換', async () => {
     state.facts = {
-      properties: [{ id: 'P1', address: '臺北市某路 1 號', href: '/properties/P1', registration: null, units: [{ label: null, rented: false, vacantDays: null }], repairs: [], leases: [], signings: [] }],
-      movables: 0,
+      properties: [{ id: 'P1', address: '臺北市某路 1 號', href: '/properties/P1', registration: null, registrationDays: null, entrusted: false, units: [{ label: null, rented: false, vacantDays: null }], repairs: [], leases: [], signings: [] }],
+      movables: [],
+      activeContracts: 0,
     };
     const el = await openNext();
     expect(el.type).toBe(AssetOverviewNext);
@@ -78,7 +79,7 @@ describe('屋主資產總覽頁', () => {
     state.context = { kind: 'party' };
     const el = await openNext();
     expect(state.loaded).toEqual([]);
-    expect(el.props.overview).toEqual({ properties: [], movables: 0 });
+    expect(el.props.overview).toEqual({ properties: [], movables: [], activeContracts: 0 });
     // 空狀態只寫原因，不放去不動產登錄的動作
     expect(el.props.canHoldAssets).toBe(false);
   });

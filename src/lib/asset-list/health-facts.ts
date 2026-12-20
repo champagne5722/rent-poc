@@ -16,16 +16,36 @@ export async function readListedSince(tx: OrgTx): Promise<{ publishedUnitIds: Se
   };
 }
 
+export interface OpenRepairRow {
+  /** 修繕所在的租賃單位；紀錄沒有帶租賃單位時是 null。 */
+  rentalUnitId: string | null;
+  /** 修的是哪一件動產；修的是房子本身時是 null。 */
+  movableId: string | null;
+  /** 報修日，臺北日期 YYYY-MM-DD。 */
+  reportedOn: string;
+}
+
+/** 未完成的修繕紀錄（已回報、處理中），一列一筆。轉知屋主的紀錄不算。資產總覽用它分出動產的修繕。 */
+export async function readOpenRepairRows(tx: OrgTx): Promise<OpenRepairRow[]> {
+  const { rows } = await tx.query<{ rental_unit_id: string | null; movable_id: string | null; reported_on: string }>(
+    `SELECT rental_unit_id, movable_id, to_char(reported_on, 'YYYY-MM-DD') AS reported_on
+       FROM org.repair_records
+      WHERE record_kind = 'repair' AND state IN ('reported', 'in_progress')
+      ORDER BY id`,
+  );
+  return rows.map((r) => ({ rentalUnitId: r.rental_unit_id, movableId: r.movable_id, reportedOn: r.reported_on }));
+}
+
+/** 未完成修繕的報修日，依租賃單位分組。沒有帶租賃單位的紀錄不在內。 */
+export function openRepairsByUnit(rows: readonly OpenRepairRow[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const r of rows) if (r.rentalUnitId !== null) out.set(r.rentalUnitId, [...(out.get(r.rentalUnitId) ?? []), r.reportedOn]);
+  return out;
+}
+
 /** 未完成的修繕紀錄（已回報、處理中）的報修日，依租賃單位分組。轉知屋主的紀錄不算。 */
 export async function readOpenRepairs(tx: OrgTx): Promise<Map<string, string[]>> {
-  const { rows } = await tx.query<{ rental_unit_id: string; reported_on: string }>(
-    `SELECT rental_unit_id, to_char(reported_on, 'YYYY-MM-DD') AS reported_on
-       FROM org.repair_records
-      WHERE record_kind = 'repair' AND state IN ('reported', 'in_progress') AND rental_unit_id IS NOT NULL`,
-  );
-  const out = new Map<string, string[]>();
-  for (const r of rows) out.set(r.rental_unit_id, [...(out.get(r.rental_unit_id) ?? []), r.reported_on]);
-  return out;
+  return openRepairsByUnit(await readOpenRepairRows(tx));
 }
 
 /**

@@ -11,7 +11,8 @@ import PageFrame from './PageFrame';
 // 頁面範本：總覽（設計系統 v2 的頁面類型之一，第一個套用的是資產總覽）。
 // 結構固定：頁首列只有頁面名稱；置中內容欄由上而下是大標題、統計區（至多四格，只放數量）、幾個區段。
 // 每一段回答使用者的一個問題；沒有列、也沒有寫 emptyText 的區段整段不出現。
-// 區段的列和列表相同，高 44px。有 rowLimit 的區段只列前幾列，其餘用區段標題右側的連結到完整的列表。
+// 區段的列和列表相同，高 44px。列有兩種：一件資產的列（圖示、名稱、次要欄位、事實），與「標籤加數字」的列（左邊是名稱，右邊是件數）。
+// 區段標題右側得放一個連結，到完整的列表。
 // 這一種頁面沒有篩選、顯示選項、檢視分頁與建立動作，所以範本不提供這些位置。
 // 頁面只傳資料（下面的型別），不傳樣式、類別或任意的節點；外觀只在這裡與主題（theme-linear.css）決定。
 // 尺寸讀主題變數（--content-*、--section-gap、--control-height、--stat-padding-*），這個檔不寫死數值。
@@ -30,8 +31,10 @@ export interface OverviewStat {
   href?: string;
 }
 
-export interface OverviewRowData {
+/** 一件資產的列。 */
+export interface OverviewItemRow {
   id: string;
+  kind?: undefined;
   icon: OverviewIcon;
   /** 使用者自己的資料：地址或名稱。 */
   title: string;
@@ -41,11 +44,27 @@ export interface OverviewRowData {
   href?: string | null;
   /** 要使用者注意的事：帶數字的事實，文字由 overviewFactText 產生。不收字串。 */
   fact?: OverviewFact;
-  /** 次要欄位，由左到右，例如契約名稱、輪到誰簽、到期日。 */
+  /** 次要欄位，由左到右，例如資產的類別、契約名稱、輪到誰簽、到期日。排在事實標籤的左邊。 */
   details?: readonly string[];
-  /** 最右邊的短欄位，例如剩幾天、件數。 */
+  /** 最右邊的短欄位，例如剩幾天、報修幾天。 */
   trailing?: string;
 }
+
+/** 「標籤加數字」的列：一種狀態或一個類別有幾件。只放件數，不放金額、估值與比率。 */
+export interface OverviewCountRow {
+  id: string;
+  kind: 'count';
+  /** 名稱：畫面的用詞（例如「出租中」），要登記。 */
+  label: string;
+  /** 名稱是使用者自己的資料（例如組織自己取的類別名稱），不比對用詞登記表。 */
+  labelIsData?: boolean;
+  value: number;
+  /** 量詞，例如間、件、項、份。 */
+  unit: string;
+  fact?: undefined;
+}
+
+export type OverviewRowData = OverviewItemRow | OverviewCountRow;
 
 export interface OverviewSectionData {
   id: string;
@@ -55,8 +74,6 @@ export interface OverviewSectionData {
   /** 標題右側的去處連結，例如「查看全部」。 */
   link?: { label: string; href: string };
   rows: readonly OverviewRowData[];
-  /** 至多列幾列。不傳就全部列出。有傳時必須同時給 link，使用者才看得到其餘的列。 */
-  rowLimit?: number;
   /** 沒有列的時候寫的一句話。不傳時，沒有列的區段整段不出現。 */
   emptyText?: string;
 }
@@ -78,7 +95,22 @@ const COLUMN = 'mx-auto w-full max-w-(--content-max-width) px-(--content-padding
 /** 區段標題的 id，也是統計格連到區段時的錨點。 */
 export const overviewSectionAnchor = (sectionId: string) => `overview-${sectionId}`;
 
-function Row({ row }: { row: OverviewRowData }) {
+function CountRow({ row }: { row: OverviewCountRow }) {
+  return (
+    <div role="listitem">
+      <Item className="rounded-none border-t-border">
+        <ItemContent className="min-w-0">
+          <ItemTitle data-copy={row.labelIsData ? 'data' : undefined} className={row.labelIsData ? 'block w-full truncate font-normal' : 'font-normal whitespace-nowrap'}>
+            {row.label}
+          </ItemTitle>
+        </ItemContent>
+        <span className="shrink-0 font-normal whitespace-nowrap text-muted-foreground">{`${row.value} ${row.unit}`}</span>
+      </Item>
+    </div>
+  );
+}
+
+function Row({ row }: { row: OverviewItemRow }) {
   const Icon = ICON[row.icon];
   const body = (
     <>
@@ -91,17 +123,17 @@ function Row({ row }: { row: OverviewRowData }) {
           {row.title}
         </ItemTitle>
       </ItemContent>
+      {row.details?.map((detail) => (
+        <span key={detail} className="shrink-0 font-normal whitespace-nowrap text-muted-foreground">
+          {detail}
+        </span>
+      ))}
       {row.fact && (
         <Badge variant="outline" size="xl" radius="full" className="shrink-0 border-input bg-card text-muted-foreground">
           <span aria-hidden className={`size-2 shrink-0 rounded-full ${row.fact.urgent ? 'bg-destructive' : 'bg-warning'}`} />
           {overviewFactText(row.fact)}
         </Badge>
       )}
-      {row.details?.map((detail) => (
-        <span key={detail} className="shrink-0 font-normal whitespace-nowrap text-muted-foreground">
-          {detail}
-        </span>
-      ))}
       {row.trailing && <span className="shrink-0 font-normal whitespace-nowrap text-tertiary-foreground">{row.trailing}</span>}
       {/* 沒有連結的列留同樣的寬度，同一段裡最右邊的欄位才對得齊 */}
       {row.href ? <ChevronRight aria-hidden className="size-4 shrink-0 text-tertiary-foreground" /> : <span aria-hidden className="size-4 shrink-0" />}
@@ -122,8 +154,7 @@ function Row({ row }: { row: OverviewRowData }) {
 
 function Section({ section }: { section: OverviewSectionData }) {
   const headingId = overviewSectionAnchor(section.id);
-  const rows = section.rowLimit === undefined ? section.rows : section.rows.slice(0, section.rowLimit);
-  const hidden = section.rows.length - rows.length;
+  const rows = section.rows;
   if (rows.length === 0 && !section.emptyText) return null;
   return (
     <section aria-labelledby={headingId} className="mt-(--section-gap)">
@@ -145,12 +176,9 @@ function Section({ section }: { section: OverviewSectionData }) {
         <p className="border-t py-3 font-normal text-muted-foreground">{section.emptyText}</p>
       ) : (
         <ItemGroup>
-          {rows.map((row) => (
-            <Row key={row.id} row={row} />
-          ))}
+          {rows.map((row) => (row.kind === 'count' ? <CountRow key={row.id} row={row} /> : <Row key={row.id} row={row} />))}
         </ItemGroup>
       )}
-      {hidden > 0 && <p className="border-t py-3 font-normal text-muted-foreground">{`另有 ${hidden} 件`}</p>}
     </section>
   );
 }

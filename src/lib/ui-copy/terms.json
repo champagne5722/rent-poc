@@ -11,11 +11,10 @@
 
     { "text": "出租中", "kind": "stat", "source": { "type": "glossary", "term": "資產總覽", "quote": "出租率與空置" }, "alsoSeen": { "name": "Landlord Studio", "theirTerm": "Portfolio Occupancy", "url": "https://help.landlordstudio.com/en/articles/7947979-the-landlord-studio-dashboard" } },
     { "text": "空置", "kind": "stat", "source": { "type": "glossary", "term": "資產總覽", "quote": "出租率與空置" }, "alsoSeen": { "name": "Rentec Direct", "theirTerm": "Vacancies", "url": "https://www.rentecdirect.com/blog/the-rentec-direct-summary-page/" } },
-    { "text": "{n} 天內到期的租賃合約", "kind": "stat", "source": { "type": "product", "name": "Rentec Direct", "theirTerm": "Leases Expire Soon", "url": "https://www.rentecdirect.com/blog/the-rentec-direct-summary-page/" }, "note": "GLOSSARY「資產總覽」的定義寫「租約到期的分布」；「合約」詞條規定介面標題用「合約」，所以寫「租賃合約」。區段標題用同一個詞。" },
     { "text": "修繕中", "kind": "stat", "source": { "type": "product", "name": "Rentec Direct", "theirTerm": "Open Work Orders", "url": "https://www.rentecdirect.com/blog/the-rentec-direct-summary-page/" }, "note": "「修繕」是 GLOSSARY「修繕紀錄」的詞；不用它 _Avoid_ 欄的「工單」。" },
-    { "text": "間", "kind": "unit", "source": { "type": "glossary", "term": "租賃單位", "quote": "整戶，或分租的一個房間" }, "note": "租賃單位的量詞。" },
-    { "text": "份", "kind": "unit", "source": { "type": "glossary", "term": "合約", "quote": "一份租賃合約" }, "note": "合約的量詞。" },
-    { "text": "件", "kind": "unit", "source": { "type": "glossary", "term": "修繕紀錄", "quote": "一次報修到完成的過程紀錄" }, "note": "修繕紀錄的量詞。" },
+    { "text": "件", "kind": "unit", "source": { "type": "glossary", "term": "修繕紀錄", "quote": "一次報修到完成的過程紀錄" }, "note": "不動產、動產與修繕紀錄的量詞。" },
+    { "text": "服務", "kind": "stat", "source": { "type": "glossary", "term": "動產類別", "quote": "性質（實體或服務）" }, "note": "資產列表的檢視分頁已經用同一個詞（src/lib/asset-list/row.ts 的 ASSET_VIEW_LABEL）。區段標題與「要處理」「修繕中」的類別欄用同一個詞。" },
+    { "text": "項", "kind": "unit", "source": { "type": "code", "file": "src/lib/asset-detail/derive.ts", "symbol": "movablesText" }, "note": "服務的量詞。資產詳情已經寫「另有 N 項服務」。" },
 
     { "text": "要處理", "kind": "heading", "source": { "type": "glossary", "term": "需要注意清單", "quote": "待處理項目" }, "note": "詞條名稱是「需要注意清單」；畫面用定義裡的「待處理」的口語說法。" },
     { "text": "沒有要處理的事", "kind": "empty", "source": { "type": "glossary", "term": "需要注意清單", "quote": "待處理項目" } },
@@ -23,8 +22,9 @@
     { "text": "報修 {n} 天還沒修好", "kind": "fact", "source": { "type": "glossary", "term": "修繕紀錄", "quote": "一次報修到完成的過程紀錄" } },
     { "text": "租賃合約 {n} 天後到期", "kind": "fact", "source": { "type": "glossary", "term": "需要注意清單", "quote": "租約將到期" } },
     { "text": "租賃合約今天到期", "kind": "fact", "source": { "type": "glossary", "term": "需要注意清單", "quote": "租約將到期" } },
+    { "text": "登錄申請已 {n} 天，待交謄本", "kind": "fact", "source": { "type": "glossary", "term": "登錄申請", "quote": "上傳謄本" }, "note": "步驟名稱「待交謄本」來自 src/lib/status-presentation.ts 的 registrationStep。天數是申請提出到今天的天數：申請可能在謄本失效後回到待交謄本，所以不寫成「待交謄本 N 天」。" },
+    { "text": "登錄申請已 {n} 天，未通過", "kind": "fact", "source": { "type": "glossary", "term": "物件", "quote": "登錄申請通過核對才成立" }, "note": "步驟名稱「未通過」來自 src/lib/status-presentation.ts 的 registrationStep。讀不到沒通過的日期，天數是申請提出到今天的天數。" },
 
-    { "text": "簽署中", "kind": "heading", "source": { "type": "code", "file": "src/lib/status-presentation.ts", "symbol": "PRESENTATION" }, "note": "案件與合約的狀態名稱，全站同一個詞；GLOSSARY「送簽」的定義也寫「進入簽署中」。" },
     { "text": "住宅租賃契約書", "kind": "detail", "source": { "type": "code", "file": "src/lib/labels/index.ts", "symbol": "CONTRACT_DOCUMENT_NAMES" }, "keepsAvoided": { "words": ["契約", "房屋"], "reason": "法定文件名保留原文（GLOSSARY「合約」「物件」的 _Avoid_ 欄註記）。" } },
     { "text": "租賃住宅委託管理契約書", "kind": "detail", "source": { "type": "code", "file": "src/lib/labels/index.ts", "symbol": "CONTRACT_DOCUMENT_NAMES" }, "keepsAvoided": { "words": ["契約", "房屋"], "reason": "法定文件名保留原文（GLOSSARY「合約」「物件」的 _Avoid_ 欄註記）。" } },
     { "text": "住宅包租契約書", "kind": "detail", "source": { "type": "code", "file": "src/lib/labels/index.ts", "symbol": "CONTRACT_DOCUMENT_NAMES" }, "keepsAvoided": { "words": ["契約", "房屋"], "reason": "法定文件名保留原文（GLOSSARY「合約」「物件」的 _Avoid_ 欄註記）。" } },
@@ -39,18 +39,23 @@
     { "text": "今天到期", "kind": "detail", "source": { "type": "glossary", "term": "需要注意清單", "quote": "租約將到期" } },
 
     { "text": "不動產", "kind": "heading", "source": { "type": "glossary", "term": "不動產" } },
-    { "text": "出租中 {n} 間", "kind": "status", "source": { "type": "glossary", "term": "資產總覽", "quote": "出租率與空置" } },
-    { "text": "空置 {n} 間", "kind": "status", "source": { "type": "glossary", "term": "資產總覽", "quote": "出租率與空置" } },
     { "text": "登錄申請", "kind": "status", "source": { "type": "glossary", "term": "登錄申請" } },
-    { "text": "待交謄本", "kind": "status", "source": { "type": "code", "file": "src/lib/status-presentation.ts", "symbol": "registrationStep" } },
-    { "text": "平台核對中", "kind": "status", "source": { "type": "code", "file": "src/lib/status-presentation.ts", "symbol": "registrationStep" } },
-    { "text": "未通過", "kind": "status", "source": { "type": "code", "file": "src/lib/status-presentation.ts", "symbol": "registrationStep" } },
+    { "text": "委託業者管理", "kind": "status", "source": { "type": "glossary", "term": "委託管理合約", "quote": "屋主委託代管業者管理租賃單位" }, "note": "有生效中的委託管理案件或包租案件的物件。兩種業者（代管業者、包租業者）合稱「業者」，是 GLOSSARY「經理人」定義裡法定名稱的共同部分。" },
+    { "text": "{n} 間", "kind": "detail", "source": { "type": "glossary", "term": "租賃單位", "quote": "整戶，或分租的一個房間" }, "note": "租賃單位的量詞。" },
     { "text": "查看全部", "kind": "action", "source": { "type": "generic", "reason": "連到完整列表的一般用語；連到的是「不動產」列表。" } },
-    { "text": "另有 {n} 件", "kind": "action", "source": { "type": "generic", "reason": "只列前幾件時，寫出沒列的件數。" } },
 
     { "text": "動產", "kind": "heading", "source": { "type": "glossary", "term": "動產" } },
-    { "text": "使用中", "kind": "status", "source": { "type": "code", "file": "src/lib/asset-list/row.ts", "symbol": "ASSET_USAGE_LABEL" } },
+    { "text": "放在租賃單位裡", "kind": "status", "source": { "type": "glossary", "term": "動產", "quote": "放在租賃單位裡的動產" } },
+    { "text": "沒有放在租賃單位裡", "kind": "status", "source": { "type": "glossary", "term": "動產", "quote": "不必放在租賃單位裡" } },
     { "text": "{n} 件", "kind": "detail", "source": { "type": "glossary", "term": "動產", "quote": "能移動的東西" }, "note": "動產的量詞。" },
+    { "text": "{n} 項", "kind": "detail", "source": { "type": "code", "file": "src/lib/asset-detail/derive.ts", "symbol": "movablesText" }, "note": "服務的量詞。" },
+
+    { "text": "報修 {n} 天", "kind": "detail", "source": { "type": "glossary", "term": "修繕紀錄", "quote": "一次報修到完成的過程紀錄" } },
+    { "text": "今天報修", "kind": "detail", "source": { "type": "glossary", "term": "修繕紀錄", "quote": "一次報修到完成的過程紀錄" } },
+
+    { "text": "合約", "kind": "heading", "source": { "type": "glossary", "term": "合約" }, "note": "與選單的「合約」同名（src/lib/nav/labels.ts 的 NAV_LABEL）。" },
+    { "text": "生效中", "kind": "status", "source": { "type": "code", "file": "src/lib/status-presentation.ts", "symbol": "PRESENTATION" }, "note": "案件狀態的名稱。這裡數的是已完成簽署、所屬案件生效中的合約。" },
+    { "text": "{n} 份", "kind": "detail", "source": { "type": "glossary", "term": "合約", "quote": "一份租賃合約" }, "note": "合約的量詞。" },
 
     { "text": "還沒有資產", "kind": "empty", "source": { "type": "generic", "reason": "空狀態寫原因。「資產」是 GLOSSARY「資產總覽」定義裡的詞。" } },
     { "text": "到不動產登錄你的物件。", "kind": "empty", "source": { "type": "generic", "reason": "空狀態寫去處。「登錄」「物件」是 GLOSSARY「登錄申請」「物件」的詞。" } },

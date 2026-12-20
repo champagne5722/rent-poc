@@ -5,10 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { demoAssetOverview } from '../demo-seed/mock-data/asset-overview';
 import type { SpecDate } from '../demo-seed/mock-data/dates';
-import { runMockSeed } from '../demo-seed/mock-data/seed/run';
+import { orgContextOf, type SeedCtx } from '../demo-seed/mock-data/seed/ctx';
+import { createSeedCtx, runMockSeedWith } from '../demo-seed/mock-data/seed/run';
+import { readLiveAssetInput } from '../asset-list/live-load';
+import { buildLiveAssetRows } from '../asset-list/live-rows';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
-import { countsOf } from './facts';
+import { countsOf, openRepairsOf } from './facts';
 import { loadAssetOverviewFacts, readSigningContracts } from './load';
 
 // 資產總覽讀真實資料（#916、#828）。資料庫是 PGlite（app_rw，RLS 生效），資料由示範資料寫入（runMockSeed，含第二批的生效中租約與簽署中的契約）。
@@ -19,12 +22,14 @@ const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).form
 
 let kit: RouteDb;
 let storeRoot: string;
+let seed: SeedCtx;
 
 beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'overview-load-'));
-  await kit.asSeed(() => runMockSeed({ now: NOW, store: createLocalFileStore(storeRoot) }));
+  seed = createSeedCtx({ now: NOW, store: createLocalFileStore(storeRoot) });
+  await kit.asSeed(() => runMockSeedWith(seed));
 }, 300_000);
 afterAll(async () => {
   await kit.close();
@@ -42,8 +47,10 @@ describe('loadAssetOverviewFacts：資料庫已有的資料', () => {
     const facts = await factsOf('林小姐');
     const demo = demoAssetOverview('lin@example.com', TODAY);
     expect(facts.properties).toHaveLength(3);
-    expect(facts.movables).toBe(7);
-    expect(facts.movables).toBe(demo.movables);
+    expect(countsOf(facts)).toMatchObject({ movables: 7, services: 2 });
+    expect(countsOf(facts)).toMatchObject({ movables: countsOf(demo).movables, services: countsOf(demo).services, movablesInUnit: countsOf(demo).movablesInUnit, movablesNotInUnit: countsOf(demo).movablesNotInUnit });
+    expect(countsOf(facts).movableCategories).toEqual(countsOf(demo).movableCategories);
+    expect(countsOf(facts).serviceKinds).toEqual(countsOf(demo).serviceKinds);
     expect(facts.properties.map((p) => p.address).sort()).toEqual(demo.properties.map((p) => p.address).sort());
     for (const p of facts.properties) {
       expect(p.href).toMatch(/^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -74,7 +81,72 @@ describe('loadAssetOverviewFacts：資料庫已有的資料', () => {
     expect(property.leases[0]).toMatchObject({ unitLabel: null, renewing: false });
     expect(property.leases[0].endsOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(property.leases[0].daysLeft).toBeGreaterThan(90);
-    expect(countsOf(await factsOf('林小姐'))).toMatchObject({ endingLeases: 0, openRepairs: 1 });
+    expect(countsOf(await factsOf('林小姐'))).toMatchObject({ openRepairs: 1 });
+  });
+
+  it('動產與服務的筆數與資產列表相同：同一份查詢，使用中的每一筆算一筆，不加總數量', async () => {
+    for (const orgName of ['林小姐', '陳家', '好室包租股份有限公司']) {
+      const orgId = await orgIdOf(orgName);
+      const facts = await factsOf(orgName);
+      const list = await withTx({ kind: 'org', orgId }, async (tx) => buildLiveAssetRows(await readLiveAssetInput(tx, orgId, NOW, { cases: true, movables: true })));
+      const listed = (view: 'movable' | 'service') => list.filter((r) => r.view === view && r.usage === 'in_use').length;
+      expect([countsOf(facts).movables, countsOf(facts).services], orgName).toEqual([listed('movable'), listed('service')]);
+      expect(countsOf(facts).properties, orgName).toBe(list.filter((r) => r.view === 'property').length);
+    }
+  });
+
+  it('動產放在哪裡：放在租賃單位裡的寫物件地址，沒有的是 null', async () => {
+    const facts = await factsOf('林小姐');
+    const placed = facts.movables.filter((m) => m.inUnit);
+    expect(placed.length).toBeGreaterThan(0);
+    for (const m of placed) expect(m.place).toMatch(/和平東路|松仁路/);
+    for (const m of facts.movables.filter((m) => !m.inUnit)) expect(m.place).toBeNull();
+  });
+
+  it('修繕歸到哪一件資產：沒有連到動產的修繕列在物件；連到自己動產的列在那件動產，只算一次', async () => {
+    const orgId = await orgIdOf('林小姐');
+    // 種子的報修沒有選設備附件列，所以沒有連到動產：列在物件
+    const before = await factsOf('林小姐');
+    expect(openRepairsOf(before).map((r) => [r.subject.category, r.subject.title])).toEqual([['property', expect.stringContaining('和平東路')]]);
+    expect(before.properties.flatMap((p) => p.repairs).map((r) => r.movableId)).toEqual([null]);
+
+    // 把同一筆修繕連到放在同一個租賃單位的動產。正式的寫入路徑要有合約的設備附件，這裡由種子身分直接寫欄位，只為了讀取的測試
+    const target = before.movables.find((m) => m.place?.includes('和平東路'))!;
+    // asAudit 給的是資料庫連線本身：先回到建立資料庫的身分，才關得掉「動產編號寫入後不得修改」的守門。結束時 asAudit 會把身分設回 app_rw
+    await kit.asAudit(async (db) => {
+      await db.exec('RESET ROLE');
+      await db.exec('ALTER TABLE org.repair_records DISABLE TRIGGER USER');
+      await db.query(`UPDATE org.repair_records SET movable_id = $1 WHERE org_id = $2 AND record_kind = 'repair' AND state IN ('reported', 'in_progress')`, [target.id, orgId]);
+      await db.exec('ALTER TABLE org.repair_records ENABLE TRIGGER USER');
+    });
+    const after = await factsOf('林小姐');
+    expect(openRepairsOf(after).map((r) => [r.subject.category, r.subject.id])).toEqual([['movable', target.id]]);
+    expect(openRepairsOf(after)[0].openDays).toBe(openRepairsOf(before)[0].openDays);
+    expect(countsOf(after).openRepairs).toBe(1);
+    // 物件仍然帶著這筆修繕（資產列表的健康度用同一批），只是畫面列在動產
+    expect(after.properties.flatMap((p) => p.repairs).map((r) => r.movableId)).toEqual([target.id]);
+  });
+
+  it('委託業者管理與生效中的合約：屋主以案件成員的身分讀得到業者主辦的案件與合約', async () => {
+    // 委託管理與包租案件由業者主辦，屋主靠案件成員的讀取權限（member_read）讀到，所以要帶登入者的當事人身分
+    const chen = await withTx(orgContextOf(seed, 'OW-CHEN'), (tx) => loadAssetOverviewFacts(tx, NOW));
+    expect(countsOf(chen).entrusted).toBe(countsOf(demoAssetOverview('chen.ming@example.com', TODAY)).entrusted);
+    expect(countsOf(chen).entrusted).toBe(2);
+    // 生效中的合約：兩份委託管理、兩份委託租賃。示範資料規格另有幾份仲介成交的租約，種子還做不到（不動產說明書的流程），所以資料庫比規格少
+    const expected = await withTx(orgContextOf(seed, 'OW-CHEN'), async (tx) =>
+      (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.contracts c JOIN org.cases k ON k.org_id = c.org_id AND k.id = c.case_id WHERE c.status = 'completed' AND k.state = 'active'`)).rows[0].n,
+    );
+    expect(chen.activeContracts).toBe(expected);
+    expect(chen.activeContracts).toBe(4);
+    const haoju = await withTx(orgContextOf(seed, 'OW-HAOJU'), (tx) => loadAssetOverviewFacts(tx, NOW));
+    expect(countsOf(haoju).entrusted).toBe(1);
+    const lin = await withTx(orgContextOf(seed, 'OW-LIN'), (tx) => loadAssetOverviewFacts(tx, NOW));
+    expect([countsOf(lin).entrusted, lin.activeContracts]).toEqual([0, 1]);
+  });
+
+  it('登錄申請帶申請到今天的天數', async () => {
+    const registration = (await factsOf('黃小姐')).properties.find((p) => p.registration !== null)!;
+    expect(registration.registrationDays).toBe(0);
   });
 
   it('簽署中的契約：契約種類、輪到誰簽、送簽到今天的天數；分租的單位寫單位名稱', async () => {
@@ -115,7 +187,7 @@ describe('loadAssetOverviewFacts：資料庫已有的資料', () => {
   });
 
   it('沒有任何資產的組織是空的', async () => {
-    expect(await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => loadAssetOverviewFacts(tx, NOW))).toEqual({ properties: [], movables: 0 });
+    expect(await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => loadAssetOverviewFacts(tx, NOW))).toEqual({ properties: [], movables: [], activeContracts: 0 });
   });
 
   it('沒有估值、報酬率、投資建議與承租人姓名的欄位', async () => {
