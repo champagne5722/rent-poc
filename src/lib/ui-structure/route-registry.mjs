@@ -60,6 +60,14 @@ export const ROUTE_REGISTRY = [
   { route: '/requests/new', page: 'src/app/requests/new/page.tsx', mains: ['src/components/mandate-requests/RequestNewPage.tsx'], template: 'info', status: 'pending', kind: '引導式建立' },
   { route: '/requests/proxy/[id]', page: 'src/app/requests/proxy/[id]/page.tsx', mains: ['src/components/proxy-requests/ProxyRequestDetail.tsx'], template: 'info', status: 'pending', kind: '詳情' },
   { route: '/requests/proxy/new', page: 'src/app/requests/proxy/new/page.tsx', mains: ['src/components/proxy-requests/ProxyRequestNewPage.tsx'], template: 'info', status: 'pending', kind: '引導式建立' },
+  {
+    route: '/settings/design-system',
+    page: 'src/app/settings/design-system/page.tsx',
+    mains: ['src/components/design-system-settings/DesignSystemSettings.tsx'],
+    template: 'single',
+    status: 'migrated',
+    kind: '設定',
+  },
   { route: '/settings/members', page: 'src/app/settings/members/(list)/page.tsx', mains: ['src/components/MembersPanel.tsx'], template: 'single', status: 'pending', kind: '設定' },
   // 屋主端：用同一個後台外框（#1128 D6），頁面待遷移
   { route: '/owner', page: 'src/app/owner/(overview)/page.tsx', mains: ['src/components/asset-overview/AssetOverviewNext.tsx'], template: 'single', status: 'pending', kind: '總覽' },

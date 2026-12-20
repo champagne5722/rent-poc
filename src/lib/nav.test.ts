@@ -145,7 +145,7 @@ describe('resolveOwnerNavKey（屋主端選單高亮）', () => {
 
   it('屋主端選單沒有建立合約，也沒有業者專屬的頁面', () => {
     expect(OWNER_NAV_ITEMS.some((i) => i.label.includes('建立合約'))).toBe(false);
-    const operatorOnlyHrefs = ['/contracts', '/desk', '/practice', '/practitioner', '/payment-accounts', '/design'];
+    const operatorOnlyHrefs = ['/contracts', '/desk', '/practice', '/practitioner', '/payment-accounts', '/design', '/settings/design-system'];
     for (const item of OWNER_NAV_ITEMS) expect(operatorOnlyHrefs).not.toContain(item.href);
   });
 
@@ -219,8 +219,8 @@ describe('adminMenuFor（後台側邊選單，#877 依線框圖分組）', () =>
     });
   });
 
-  it('平台營運者：只有審核台，不分群', () => {
-    expect(shape('operator')).toEqual({ top: ['審核台'], groups: [], settings: [] });
+  it('平台營運者：審核台與設定裡的設計系統，不分群', () => {
+    expect(shape('operator')).toEqual({ top: ['審核台'], groups: [], settings: ['設計系統'] });
   });
 
   it('個人身分與身分還沒載入：只有各身分共用的項目，沒有成員，也沒有身分專屬的入口', () => {
@@ -338,7 +338,10 @@ describe('依身分出現的入口（MIL-109）', () => {
   it('執業主體組織看到「執業主體」，平台營運者看到「審核台」，屋主看到「資產總覽」，承租人沒有專屬入口', async () => {
     const { identityNavItems } = await import('./nav');
     expect(identityNavItems('practice').map((i) => [i.label, i.href])).toEqual([['成員', '/settings/members'], ['執業主體', '/practice']]);
-    expect(identityNavItems('operator').map((i) => [i.label, i.href])).toEqual([['審核台', '/desk']]);
+    expect(identityNavItems('operator').map((i) => [i.label, i.href])).toEqual([
+      ['審核台', '/desk'],
+      ['設計系統', '/settings/design-system'],
+    ]);
     // 屋主身分在後台多一個回到資產總覽的入口（MIL-268）。成員在側邊選單底部（#249）
     expect(identityNavItems('owner').map((i) => [i.label, i.href])).toEqual([['資產總覽', '/owner'], ['成員', '/settings/members']]);
     expect(identityNavItems('party')).toEqual([]);

@@ -22,6 +22,7 @@ import {
   ListTodo,
   LogOut,
   MessagesSquare,
+  Palette,
   Settings,
   ShieldCheck,
   Users,
@@ -68,6 +69,7 @@ const MENU_ICONS: Record<AdminMenuKey, ComponentType<LucideProps>> = {
   practitioner: IdCard,
   practice: ShieldCheck,
   desk: ClipboardCheck,
+  'design-system': Palette,
   'owner-overview': LayoutGrid,
   members: Users,
 };
