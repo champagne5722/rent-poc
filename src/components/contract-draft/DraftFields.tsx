@@ -9,7 +9,9 @@ import { Label } from '@/components/reui/ui/label';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Textarea } from '@/components/reui/ui/textarea';
 import { getAt, type DraftSpec, type FieldSpec, type ReadoutSpec } from '@/lib/contract-draft/spec';
+import { decideReviewCommit } from '@/lib/contract-draft/review-field';
 import { parseInput } from '@/lib/contract-draft/values';
+import { REVIEW_DELIVERY_TEXT, earliestSendText, formatFullDate, formatRecordedAt, reviewDeliveryState } from '@/lib/labels/review-period-labels';
 import {
   MANAGEMENT_STATUS_ANNEX_ITEMS,
   STATUS_ANNEX_NOTE_MAX,
@@ -41,11 +43,26 @@ export interface DraftFormViewProps {
   disabled: boolean;
   onChange: (field: FieldSpec, value: unknown) => void;
   onTouch: (id: string) => void;
-  /** 審閱期：已記錄的交付日。 */
-  reviewDate: string | null;
-  reviewMessage: string | null;
-  reviewBusy: boolean;
-  onReviewDate: (date: string) => void;
+  review: ReviewFieldProps;
+}
+
+/** 交付契約全文日期欄的狀態（#1164）。 */
+export interface ReviewFieldProps {
+  /** 已記錄的交付日與記錄時間。 */
+  on: string | null;
+  at: string | null;
+  /** 內容改動使交付日被清空。 */
+  cleared: boolean;
+  /** 記錄成功的回饋。 */
+  message: string | null;
+  /** 記錄失敗的原因（晚於今天、網路、伺服器）。 */
+  error: string | null;
+  busy: boolean;
+  /** 台北日期的今天，日期欄上限。 */
+  today: string;
+  now: Date;
+  /** 離開欄位或按 Enter 且通過檢查時呼叫。 */
+  onRecord: (date: string) => void;
 }
 
 const GRID = 'grid gap-1.5';
@@ -447,7 +464,98 @@ function Control({
   }
 }
 
-export default function DraftFormView({ spec, fields, contractType, missingIds, touchedIds, disabled, onChange, onTouch, reviewDate, reviewMessage, reviewBusy, onReviewDate }: DraftFormViewProps) {
+/**
+ * 交付契約全文的日期（#1164）。輸入途中只改畫面上的值；離開欄位或按 Enter 才檢查並記錄，所以逐位輸入年份不會記錄中途的日期。
+ * 已記錄的值變動（記錄、被清空）時由呼叫端換 key 重新掛載，欄位回到記錄的值。
+ */
+function ReviewDeliveryField({ field: f, contractType, disabled, review }: { field: FieldSpec; contractType: ContractType; disabled: boolean; review: ReviewFieldProps }) {
+  const [draft, setDraft] = useState(review.on ?? '');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const error = localError ?? review.error;
+  const errorId = `${f.id}-error`;
+  const state = reviewDeliveryState({ contractType, deliveredOn: review.on, now: review.now });
+  const recordedAt = formatRecordedAt(review.at);
+  const commit = () => {
+    const decision = decideReviewCommit({ draft, recorded: review.on, today: review.today });
+    if (decision.kind === 'error') setLocalError(decision.message);
+    else if (decision.kind === 'record') review.onRecord(decision.date);
+    else if (!draft) setDraft(review.on ?? '');
+  };
+  const showCleared = review.cleared && !review.on;
+  const status = state.status === 'waiting' ? state.blockReason : state.status === 'ready' ? (state.required ? REVIEW_DELIVERY_TEXT.ready : REVIEW_DELIVERY_TEXT.recorded) : state.required ? REVIEW_DELIVERY_TEXT.unrecorded : REVIEW_DELIVERY_TEXT.unrecordedOptional;
+  return (
+    <div className={GRID}>
+      <Label htmlFor={f.id}>
+        {f.label}
+        {f.optional && <span className="ml-1 font-normal text-muted-foreground">（選填）</span>}
+      </Label>
+      <Input
+        id={f.id}
+        type="date"
+        className="max-w-48"
+        max={review.today}
+        value={draft}
+        disabled={disabled || review.busy}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={[`${f.id}-hint`, error ? errorId : null].filter(Boolean).join(' ')}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setLocalError(null);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          }
+        }}
+      />
+      <p id={`${f.id}-hint`} className={HINT}>
+        {f.hint}
+      </p>
+      {showCleared && (
+        <p role="status" className="text-xs font-medium">
+          {REVIEW_DELIVERY_TEXT.cleared}
+        </p>
+      )}
+      {review.on && (
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-sm">
+          <dt className="text-muted-foreground">{REVIEW_DELIVERY_TEXT.deliveredOnLabel}</dt>
+          <dd>{formatFullDate(review.on)}</dd>
+          {state.signableOn && (
+            <>
+              <dt className="text-muted-foreground">{REVIEW_DELIVERY_TEXT.signableOnLabel}</dt>
+              <dd>{earliestSendText(state.signableOn)}</dd>
+            </>
+          )}
+          {recordedAt && (
+            <>
+              <dt className="text-muted-foreground">{REVIEW_DELIVERY_TEXT.recordedAtLabel}</dt>
+              <dd>{recordedAt}</dd>
+            </>
+          )}
+        </dl>
+      )}
+      {!showCleared && status && (
+        <p role="status" className="text-xs">
+          {status}
+        </p>
+      )}
+      {review.message && !error && (
+        <p role="status" className="text-xs">
+          {review.message}
+        </p>
+      )}
+      {error && (
+        <p id={errorId} role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function DraftFormView({ spec, fields, contractType, missingIds, touchedIds, disabled, onChange, onTouch, review }: DraftFormViewProps) {
   return (
     <div className="flex flex-col gap-6">
       {spec.readouts.map((readout) => (
@@ -462,31 +570,7 @@ export default function DraftFormView({ spec, fields, contractType, missingIds, 
               {section.title}
             </h2>
             {visible.map((f) => {
-              if (f.id === 'f-review-delivery') {
-                return (
-                  <div key={f.id} className={GRID}>
-                    <Label htmlFor={f.id}>{f.label}</Label>
-                    <Input
-                      id={f.id}
-                      type="date"
-                      className="max-w-48"
-                      value={reviewDate ?? ''}
-                      disabled={disabled || reviewBusy}
-                      aria-describedby={`${f.id}-hint`}
-                      onChange={(e) => e.target.value && onReviewDate(e.target.value)}
-                    />
-                    <p id={`${f.id}-hint`} className={HINT}>
-                      {f.hint}
-                    </p>
-                    {reviewMessage && (
-                      <p role="status" className="text-xs">
-                        {reviewMessage}
-                      </p>
-                    )}
-                    {missingIds.has(f.id) && <p className="text-xs text-destructive">還沒記錄交付日</p>}
-                  </div>
-                );
-              }
+              if (f.id === 'f-review-delivery') return <ReviewDeliveryField key={`${f.id}-${review.on ?? ''}`} field={f} contractType={contractType} disabled={disabled} review={review} />;
               const value = getAt(fields, f.path);
               const missing = missingIds.has(f.id) && touchedIds.has(f.id);
               const describedBy = [f.hint ? `${f.id}-hint` : null, missing ? `${f.id}-msg` : null].filter(Boolean).join(' ') || undefined;

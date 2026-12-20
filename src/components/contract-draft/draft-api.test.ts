@@ -55,6 +55,7 @@ describe('recordReviewDelivery', () => {
       ok({
         data: {
           review_delivered_on: '2026-12-10',
+          review_delivered_at: '2026-12-11T02:00:00.000Z',
           review_signable_on: '2026-12-14',
         },
       }),
@@ -62,6 +63,7 @@ describe('recordReviewDelivery', () => {
     expect(await recordReviewDelivery('C1', '2026-12-10', fetcher)).toEqual({
       ok: true,
       deliveredOn: '2026-12-10',
+      deliveredAt: '2026-12-11T02:00:00.000Z',
       signableOn: '2026-12-14',
     });
   });

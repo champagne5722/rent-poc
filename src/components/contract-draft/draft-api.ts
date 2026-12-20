@@ -74,7 +74,7 @@ export async function saveMandateScopes(id: string, items: { propertyId: string;
   return { ok: true };
 }
 
-export type ReviewResult = { ok: true; deliveredOn: string; signableOn: string | null } | { ok: false; message: string };
+export type ReviewResult = { ok: true; deliveredOn: string; deliveredAt: string | null; signableOn: string | null } | { ok: false; message: string };
 
 export async function recordReviewDelivery(id: string, deliveredOn: string, fetcher: typeof fetch = fetch): Promise<ReviewResult> {
   const sent = await send(`/api/contracts/${enc(id)}/review-delivery`, 'POST', { delivered_on: deliveredOn }, fetcher);
@@ -86,11 +86,13 @@ export async function recordReviewDelivery(id: string, deliveredOn: string, fetc
     };
   const data = (sent.json.data ?? {}) as {
     review_delivered_on?: string;
+    review_delivered_at?: string | null;
     review_signable_on?: string | null;
   };
   return {
     ok: true,
     deliveredOn: data.review_delivered_on ?? deliveredOn,
+    deliveredAt: data.review_delivered_at ?? null,
     signableOn: data.review_signable_on ?? null,
   };
 }
