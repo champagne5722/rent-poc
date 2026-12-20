@@ -177,9 +177,9 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
   if (failed && !pages) return <p role="alert" className="text-sm text-destructive">合約預覽讀不到：{failed.message}</p>;
   if (!pages)
     return (
-      <p role="status" className="flex min-h-11 items-center gap-2 text-sm text-muted-foreground">
+      <div role="progressbar" aria-label="載入合約 PDF" className="flex min-h-11 items-center gap-2 text-sm text-muted-foreground">
         <Spinner /> 載入合約 PDF…
-      </p>
+      </div>
     );
 
   const warning = overlapWarning(fields);
@@ -187,7 +187,7 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
 
   return (
     <div className="flex flex-col gap-3">
-      <p role="status" className="min-h-6 text-xs text-muted-foreground">
+      <p className="min-h-6 text-xs text-muted-foreground" aria-busy={refreshing}>
         {failed ? `預覽沒有更新：${failed.message}` : refreshing ? '預覽更新中…' : ' '}
       </p>
       {warning && (
@@ -220,7 +220,7 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
               {editable && (
                 <div className="flex flex-wrap justify-end gap-2">
                   {buttons.map((b) => (
-                    <Button key={b.slot ?? b.role} type="button" size="sm" variant="outline" onClick={() => addField(b.role, b.slot, page.index)}>
+                    <Button key={b.slot ?? b.role} type="button" size="sm" variant="outline" aria-label={`新增${b.label}簽名框（第 ${page.index + 1} 頁）`} onClick={() => addField(b.role, b.slot, page.index)}>
                       新增{b.label}簽名框
                     </Button>
                   ))}
@@ -243,15 +243,15 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
               </div>
             )}
             <div className="relative max-w-full overflow-x-auto">
-              <div className="relative border bg-background" ref={setCssVars({ width: `${page.cssWidth}px`, height: `${page.cssHeight}px` })}>
+              <div className="relative h-[var(--page-height)] w-[var(--page-width)] border bg-background" ref={setCssVars({ '--page-width': `${page.cssWidth}px`, '--page-height': `${page.cssHeight}px` })}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={page.dataUrl} alt={`合約第 ${page.index + 1} 頁`} className="block size-full select-none" draggable={false} />
+                <img src={page.dataUrl} alt={`合約第 ${page.index + 1} 頁`} width={page.cssWidth} height={page.cssHeight} className="block size-full select-none" draggable={false} />
                 {activeGuides?.page === page.index &&
                   activeGuides.guides.map((guide) => (
                     <div
                       key={`${guide.orientation}-${guide.position}`}
-                      className={cn('pointer-events-none absolute bg-primary', guide.orientation === 'vertical' ? 'top-0 h-full w-px' : 'left-0 h-px w-full')}
-                      ref={setCssVars(guide.orientation === 'vertical' ? { left: `${guide.position * page.cssWidth}px` } : { top: `${guide.position * page.cssHeight}px` })}
+                      className={cn('pointer-events-none absolute bg-primary', guide.orientation === 'vertical' ? 'left-[var(--guide-position)] top-0 h-full w-px' : 'left-0 top-[var(--guide-position)] h-px w-full')}
+                      ref={setCssVars({ '--guide-position': `${guide.position * (guide.orientation === 'vertical' ? page.cssWidth : page.cssHeight)}px` })}
                     />
                   ))}
                 {onPage.map((f) => {

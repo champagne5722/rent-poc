@@ -14,11 +14,11 @@ export function signatureBoxBlockers(contract: Contract, pages: Pick<PdfPageMap,
   if (contract.status !== 'draft' || contract.signing_method === 'paper') return [];
   const routing = evaluateRouting((contract.fields as { routing?: unknown }).routing, contract.contract_type);
   if (!routing.ok) return [];
-  const missing = countFieldsBySeat(contract.signature_fields ?? [], routing.seats)
-    .filter((c) => c.count === 0)
-    .map((c) => `${c.seat.areaLabel}還沒有簽名框`);
+  const noBox = countFieldsBySeat(contract.signature_fields ?? [], routing.seats).filter((c) => c.count === 0);
+  const missing = noBox.map((c) => `${c.seat.areaLabel}還沒有簽名框`);
   // 席位沒有任何框時，附件頁的框一定也缺，不重複列
+  const noBoxIds = new Set(noBox.map((c) => c.seat.ruleId));
   const annexSeats = pages ? seatViewsMissingStatusAnnex(routing.seats, contract.signature_fields ?? [], pages.statusAnnexPage) : [];
-  const annex = annexSeats.filter((s) => !missing.includes(`${s.areaLabel}還沒有簽名框`)).map((s) => statusAnnexSignatureMissingMessage(s.areaLabel));
+  const annex = annexSeats.filter((s) => !noBoxIds.has(s.ruleId)).map((s) => statusAnnexSignatureMissingMessage(s.areaLabel));
   return [...missing, ...annex];
 }

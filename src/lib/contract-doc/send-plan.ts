@@ -38,7 +38,7 @@ export interface DraftSendPlanInput {
   mandateItems: readonly MandateItem[] | null;
   /** 現在，審閱期的判定用。呼叫端傳入。 */
   now: Date;
-  /** PDF 的頁面地圖。只有讀過預覽 PDF 的呼叫端（草稿續編頁的簽署區）有；有時多檢查現況確認附件頁的簽名框。 */
+  /** PDF 的頁面地圖。有帶時多檢查現況確認附件頁的簽名框。目前沒有呼叫端傳入：算頁碼要產出 PDF，文件頁與案件詳情不為此多產一次；送簽 API 在送出時檢查，被擋下時確認視窗顯示原因（#951）。 */
   pages?: Pick<PdfPageMap, 'statusAnnexPage'> | null;
 }
 
