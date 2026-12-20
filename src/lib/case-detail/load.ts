@@ -2,6 +2,8 @@ import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
+import { loadBrokeringView } from '../case-documents/view';
+import { shortUlid } from '../pg/ulid';
 import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '../leasing-authority/preconditions';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { getSubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
@@ -23,7 +25,7 @@ import { caseMainActionKeys, primaryDocAction, visibleDocActionKeys } from '../c
 import type { DocPermissions } from '../contract-doc/permissions';
 import { draftStatusAnnexPages } from '../contract-doc/annex-pages';
 import { draftSendPlan } from '../contract-doc/send-plan';
-import type { CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
+import type { CaseDetailBrokering, CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -228,6 +230,27 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
   return { contractId: contract.id, documentName: documentNameOfBound(contract.contract_type, contract.fields), keys, primary: primaryDocAction(shown), sendPlan };
 }
 
+/** 委託租賃案件的仲介成交區（#1048）。只有主辦的委託租賃案件、而且已有成交的租約時才帶。 */
+async function readBrokering(tx: OrgTx, record: CaseRecord, now: Date, canEdit: boolean): Promise<{ brokering?: CaseDetailBrokering }> {
+  const view = await loadBrokeringView(tx, record, now);
+  if (!view) return {};
+  return {
+    brokering: {
+      tasks: view.tasks.map((t) => ({
+        leaseCaseId: t.leaseCaseId,
+        label: shortUlid(t.leaseCaseId),
+        draft: t.state === 'draft',
+        brokerEmploymentId: t.brokerEmploymentId,
+        brokerName: t.brokerName,
+        disclosureStatus: t.disclosureStatus,
+        disclosureFileName: t.disclosureFileName,
+      })),
+      candidates: view.candidates,
+      canEdit,
+    },
+  };
+}
+
 export interface ReadCaseDetailInput {
   caseId: string;
   /** 現在。審閱期與契約期間都以它判斷；呼叫端傳入，這裡不讀時鐘。 */
@@ -238,6 +261,8 @@ export interface ReadCaseDetailInput {
    */
   can?: {
     addCoLessee?: boolean;
+    /** 指派經紀人與上傳不動產說明書（`mandate.broker_lease`，#1048）。不傳視為不能：仍看得到租約的狀態，沒有按鈕。 */
+    brokering?: boolean;
     /**
      * 登入者對一份合約的操作權限（#945）。和文件頁同一個函式（readDocPermissions），由呼叫端在已綁定身分的交易內傳入。
      * 不傳視為都不能：不帶主要動作。
@@ -378,6 +403,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     scope: 'host',
     members: memberRows,
     canAddCoLessee,
+    ...(await readBrokering(tx, record, now, can?.brokering === true)),
     // 下一步那一項：和 nextStepOf 同一個挑法
     ...(await readMainAction(tx, signingItems.find((i) => i.status !== 'done' && i.next), parts.waiting.length > 0 || record.state === 'aborted' || record.state === 'active' || parts.step === 'ended', now, can?.contractActions).then((a) => (a ? { mainAction: a } : {}))),
   };

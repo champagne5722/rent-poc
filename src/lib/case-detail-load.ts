@@ -15,7 +15,7 @@ import {
   type CaseRecord,
 } from './case-store';
 import { abandonBlocker, type AbandonBlocker } from './cases';
-import { loadBrokeringView, loadCaseDocumentViews, type BrokeringView, type CaseDocumentView } from './case-documents/view';
+import { loadCaseDocumentViews, type CaseDocumentView } from './case-documents/view';
 import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
@@ -46,10 +46,6 @@ export interface CaseDetailData {
   canAbandon: boolean;
   /** 契約書以外的簽署文件：附件二、不動產說明書（#855）。只給主辦組織，沒有時是空的。 */
   documents?: CaseDocumentView[];
-  /** 經紀業者的委託租賃案件：仲介成交的租約要做的事。 */
-  brokering?: BrokeringView | null;
-  /** 能指派經紀人與上傳說明書。 */
-  canBroker?: boolean;
   /** 能送簽與撤回其他簽署文件。 */
   canSendDocuments?: boolean;
   /** 能放棄的人還差什麼（`abandonBlocker`）：先撤回簽署中的文件，或確認雙方已同意終止契約。沒有時是 null。 */
@@ -133,8 +129,6 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         canAbandon: abandon.allowed,
         abandonBlocker: abandon.allowed ? abandonBlocker(await loadCaseSnapshot(tx, record), {}) : null,
         documents: isHost ? await loadCaseDocumentViews(tx, record) : [],
-        brokering: isHost ? await loadBrokeringView(tx, record, new Date()) : null,
-        canBroker: (await checkAccess(tx, 'mandate.broker_lease', { type: 'case', id })).allowed,
         canSendDocuments: record.currentContractId !== null && (await checkAccess(tx, 'contract.draft_send', { type: 'contract', id: record.currentContractId })).allowed,
         canSendOwnerNotice: sendOwnerNotice.allowed,
         canRecordOwnerNotice: recordOwnerNotice.allowed,

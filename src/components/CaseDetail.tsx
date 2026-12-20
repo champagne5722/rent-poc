@@ -32,7 +32,6 @@ import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
 import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
-import BrokeringPanel from './case-documents/BrokeringPanel';
 import CaseDocumentsPanel from './case-documents/CaseDocumentsPanel';
 import CaseAbandonPanel from './case-abandon/CaseAbandonPanel';
 import CaseReleasePanel from './mandate-end/CaseReleasePanel';
@@ -318,7 +317,6 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
       {!readOnly && (detail.documents?.length ?? 0) > 0 && (
         <CaseDocumentsPanel caseId={caseId} documents={detail.documents!} canEdit={detail.canSendDocuments === true} />
       )}
-      {!readOnly && detail.brokering && <BrokeringPanel caseId={caseId} view={detail.brokering} canEdit={detail.canBroker === true} />}
 
       {/* 危險動作排在概況的最後，確認的方式不變 */}
       {/* 終止委託（MIL-245 畫面段）：委託管理案件生效中，受託的管理員與委託人都有。授權在 POST /terminate */}
