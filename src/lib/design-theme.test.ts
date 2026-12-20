@@ -364,8 +364,8 @@ describe('現行 DESIGN.md（欄位完整性）', () => {
     }
   });
 
-  it('只有一個強調色：資訊色與連結色都跟隨 primary', () => {
-    expect(design?.token.colorInfo).toBe(design?.token.colorPrimary);
+  it('只有一個強調色：資訊色與連結色是強調色的深一階（primary-hover），畫布底上有 4.5:1', () => {
+    expect(design?.token.colorInfo).toBe(design?.token.colorPrimaryHover);
   });
 
   it('字體堆疊明寫在 DESIGN.md，且 --font-family 與 antd 的 fontFamily token 相同', () => {
@@ -415,22 +415,6 @@ describe('文字色的對比（#793，WCAG 1.4.3）', () => {
     const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
   };
-  // reui.css 的 oklch 值換成 sRGB hex（oklab → 線性 sRGB → gamma）
-  const oklchToHex = (l: number, c: number, h: number) => {
-    const a = c * Math.cos((h * Math.PI) / 180);
-    const b = c * Math.sin((h * Math.PI) / 180);
-    const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-    const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-    const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
-    const lin = [
-      4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
-      -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
-      -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
-    ];
-    const enc = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
-    return `#${lin.map((v) => Math.round(Math.min(Math.max(enc(v), 0), 1) * 255).toString(16).padStart(2, '0')).join('')}`;
-  };
-
   const surfaces = { 白底: colors['surface-1'], canvas: colors.canvas, 淡灰底: '#f5f5f5' };
   const withSubtle: Record<string, string | undefined> = {
     'semantic-success': colors['semantic-success-subtle'],
@@ -462,13 +446,5 @@ describe('文字色的對比（#793，WCAG 1.4.3）', () => {
     expect(design?.token.colorTextPlaceholder).toBe(colors['ink-subtle']);
   });
 
-  it('reui.css 亮色的 --muted-foreground 與 ink-subtle 同色', () => {
-    const reui = readFileSync(join(process.cwd(), 'src/components/reui/reui.css'), 'utf8');
-    const light = reui.match(/:root\s*{[\s\S]*?--muted-foreground:\s*oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)\)/);
-    expect(light).not.toBeNull();
-    const hex = oklchToHex(Number(light?.[1]), Number(light?.[2]), Number(light?.[3]));
-    // 取整差 1 個色階可接受
-    const diff = [1, 3, 5].map((i) => Math.abs(parseInt(hex.slice(i, i + 2), 16) - parseInt(colors['ink-subtle'].slice(i, i + 2), 16)));
-    expect(Math.max(...diff), `${hex} 對 ${colors['ink-subtle']}`).toBeLessThanOrEqual(1);
-  });
+  // reui.css 舊值與 ink-subtle 同色的檢查已由 G13 取代（src/lib/ui-structure/theme-sync.guard.test.ts：DESIGN.md 對主題檔）。
 });

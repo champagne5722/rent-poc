@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 768 504" width="768" height="504" lang="zh-Hant" role="img" aria-labelledby="layers-1128-title layers-1128-desc" xmlns="http://www.w3.org/2000/svg" id="design-system-layers-root">
+<title id="layers-1128-title">後台設計系統的四層與檢查</title>
+<desc id="layers-1128-desc">由下而上是原始值、語意代號、基礎元件、組合元件、版型與頁面，每一層只能用下一層，右側是擋下越層的檢查。</desc>
+  <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #design-system-layers-root { --color-paper:   #f7f8f8;   
+      --color-ink:     #232529;   
+      --color-muted:   #5d606b;   
+      --color-accent:  #5c68ce;   
+      --font-sans:     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #design-system-layers-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #design-system-layers-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#design-system-layers-root .diagram-container { overflow-x: visible; }
+}</style>
+  </defs>
+<text x="24" y="28" font-size="12" font-weight="500" fill="#5d606b">層</text>
+<text x="96" y="28" font-size="12" font-weight="500" fill="#5d606b">放什麼</text>
+<text x="744" y="28" font-size="12" font-weight="500" fill="#5d606b" text-anchor="end">擋下越層的檢查</text>
+<line x1="16" y1="40" x2="752" y2="40" stroke="#d0d3d8" stroke-width="1"/>
+<rect x="16" y="56" width="736" height="64" rx="6" fill="#f7f8f8" stroke="#5d606b" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="28" y="92" font-size="12" font-weight="500" fill="#5d606b" font-family="var(--font-mono)">頁面</text>
+<text x="96" y="84" font-size="14" font-weight="600" fill="#232529">頁面（不是一層）</text>
+<text x="96" y="104" font-size="12" fill="#5d606b">只選一種版型，傳資料與文字</text>
+<text x="740" y="84" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G5 頁面檔 className、原生元素為 0</text>
+<text x="740" y="104" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G6 每個路由都有版型登記</text>
+<rect x="16" y="128" width="736" height="64" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1" fill-opacity="0.08"/>
+<text x="28" y="164" font-size="12" font-weight="500" fill="#414ba6" font-family="var(--font-mono)">L4</text>
+<text x="96" y="156" font-size="14" font-weight="600" fill="#232529">版型</text>
+<text x="96" y="176" font-size="12" fill="#5d606b">單欄 · 列表 · 資訊頁（詳情、引導式建立）</text>
+<text x="740" y="156" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G7 右欄只收唯讀與導覽資料</text>
+<text x="740" y="176" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G8 右欄沒有可填欄位 · G9 渲染後量測</text>
+<rect x="16" y="200" width="736" height="64" rx="6" fill="#ffffff" stroke="#d0d3d8" stroke-width="1"/>
+<text x="28" y="236" font-size="12" font-weight="500" fill="#5d606b" font-family="var(--font-mono)">L3b</text>
+<text x="96" y="228" font-size="14" font-weight="600" fill="#232529">組合元件</text>
+<text x="96" y="248" font-size="12" fill="#5d606b">統計列 · 屬性列 · 項目清單 · 欄位</text>
+<text x="740" y="228" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G4 只匯入基礎元件</text>
+<text x="740" y="248" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G1 不寫色碼、px、任意值</text>
+<rect x="16" y="272" width="736" height="64" rx="6" fill="#ffffff" stroke="#d0d3d8" stroke-width="1"/>
+<text x="28" y="308" font-size="12" font-weight="500" fill="#5d606b" font-family="var(--font-mono)">L3a</text>
+<text x="96" y="300" font-size="14" font-weight="600" fill="#232529">基礎元件</text>
+<text x="96" y="320" font-size="12" fill="#5d606b">ReUI 與 shadcn/ui 原樣，不用付費區塊</text>
+<text x="740" y="308" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G3 原始碼雜湊不變</text>
+<rect x="16" y="344" width="736" height="64" rx="6" fill="#ffffff" stroke="#d0d3d8" stroke-width="1"/>
+<text x="28" y="380" font-size="12" font-weight="500" fill="#5d606b" font-family="var(--font-mono)">L2</text>
+<text x="96" y="372" font-size="14" font-weight="600" fill="#232529">語意代號</text>
+<text x="96" y="392" font-size="12" fill="#5d606b">--primary · --brand · --row-height</text>
+<text x="740" y="372" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G2 只用白名單內的代號</text>
+<text x="740" y="392" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G13 DESIGN.md 與主題檔一致</text>
+<rect x="16" y="416" width="736" height="64" rx="6" fill="#ffffff" stroke="#d0d3d8" stroke-width="1"/>
+<text x="28" y="452" font-size="12" font-weight="500" fill="#5d606b" font-family="var(--font-mono)">L1</text>
+<text x="96" y="444" font-size="14" font-weight="600" fill="#232529">原始值</text>
+<text x="96" y="464" font-size="12" fill="#5d606b">#5e6ad2 · 44px · 13px，只在一個主題檔</text>
+<text x="740" y="452" font-size="12" font-weight="500" fill="#232529" text-anchor="end">G1 主題檔以外不得寫值</text>
+</svg>
