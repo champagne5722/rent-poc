@@ -44,6 +44,12 @@ describe('G6 路由版型登記表', () => {
     expect(migratedSources()).toContain('src/app/desk/(list)/page.tsx');
   });
 
+  it('共有人同意書核對已遷移成資訊頁版型（#1131）', () => {
+    const consent = ROUTE_REGISTRY.find((e) => e.route === '/desk/co-owner-consents/[id]');
+    expect(consent).toMatchObject({ template: 'info', status: 'migrated', mains: ['src/components/CoOwnerConsentReviewPanel.tsx'] });
+    expect(migratedSources()).toContain('src/app/desk/co-owner-consents/[id]/page.tsx');
+  });
+
   describe('判斷：抓得到該抓的', () => {
     it('漏登記的頁面與過期的項目都回報', () => {
       const registry = [entry({ page: 'src/app/a/page.tsx' }), entry({ route: '/old', page: 'src/app/old/page.tsx' })];

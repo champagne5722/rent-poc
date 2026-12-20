@@ -173,7 +173,8 @@ const eslintConfig = defineConfig([
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { rent: rentPlugin },
     rules: {
-      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "./"] }],
+      // @/lib/record-order：列表存順序、資訊頁讀「第 n／共 m」（#1131，G18）。只讀寫瀏覽器分頁的網址順序，不是業務模組或資料讀取
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/lib/record-order", "./"] }],
     },
   },
   // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。

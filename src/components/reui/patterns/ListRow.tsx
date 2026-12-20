@@ -30,8 +30,17 @@ const BADGE: Record<RowTone, { variant: 'secondary' | 'outline' | 'destructive';
   error: { variant: 'destructive' },
 };
 
+/** 狀態標籤：五種語意色調。列表的列與資訊頁的標題列用同一個（#1131）。 */
+export function StatusBadge({ status }: { status: NonNullable<ListRowData['status']> }) {
+  const badge = BADGE[status.tone];
+  return (
+    <Badge variant={badge.variant} className={cn('shrink-0', badge.className)}>
+      {status.label}
+    </Badge>
+  );
+}
+
 export default function ListRow({ row, loading = false }: { row: ListRowData; loading?: boolean }) {
-  const badge = row.status ? BADGE[row.status.tone] : null;
   if (loading) {
     // 載入中：外形與列相同，內容換成灰色區塊，載入完成時版面不跳動
     return (
@@ -44,16 +53,12 @@ export default function ListRow({ row, loading = false }: { row: ListRowData; lo
   }
   const body = (
     <>
-          <ItemContent className="min-w-0 flex-row items-baseline gap-3">
-            <ItemTitle className="shrink-0">{row.title}</ItemTitle>
-            {row.details && row.details.length > 0 && <ItemDescription className="min-w-0 truncate">{row.details.join(' · ')}</ItemDescription>}
-          </ItemContent>
-          {row.status && badge && (
-            <Badge variant={badge.variant} className={cn('shrink-0', badge.className)}>
-              {row.status.label}
-            </Badge>
-          )}
-          {row.trailing && <span className={cn('shrink-0 text-sm tabular-nums', row.trailing.warn ? 'text-warning' : 'text-muted-foreground')}>{row.trailing.text}</span>}
+      <ItemContent className="min-w-0 flex-row items-baseline gap-3">
+        <ItemTitle className="shrink-0">{row.title}</ItemTitle>
+        {row.details && row.details.length > 0 && <ItemDescription className="min-w-0 truncate">{row.details.join(' · ')}</ItemDescription>}
+      </ItemContent>
+      {row.status && <StatusBadge status={row.status} />}
+      {row.trailing && <span className={cn('shrink-0 text-sm tabular-nums', row.trailing.warn ? 'text-warning' : 'text-muted-foreground')}>{row.trailing.text}</span>}
     </>
   );
   return <div role="listitem">{row.href ? <Item asChild><Link href={row.href}>{body}</Link></Item> : <Item>{body}</Item>}</div>;

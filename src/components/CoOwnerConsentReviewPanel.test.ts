@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CoOwnerPreview, CoOwnerReviewHeader } from '@/lib/ownership/co-owner-desk';
 import CoOwnerConsentReviewPanel from './CoOwnerConsentReviewPanel';
 
-// 審核台的共有人同意書核對面板（MIL-227 畫面段甲）。
+// 審核台的共有人同意書核對面板（MIL-227 畫面段甲）。#1131 起用資訊頁版型（src/components/reui/templates/InfoTemplate.tsx）。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記來檢查畫面文字。
 // 選了「通過」或「退回」之後才出現的欄位靠互動，欄位規則在 co-owner-consent/desk-view.test.ts。
 
@@ -51,6 +51,45 @@ const preview = (over: Partial<CoOwnerPreview> = {}): CoOwnerPreview => ({
 });
 
 const render = (h: CoOwnerReviewHeader, p: CoOwnerPreview) => renderToStaticMarkup(createElement(CoOwnerConsentReviewPanel, { header: h, preview: p, today: '2026-11-29' }));
+const headerOf = (html: string) => html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+const asideOf = (html: string) => html.slice(html.indexOf('data-slot="page-aside"'), html.indexOf('</aside>'));
+
+describe('核對面板：資訊頁版型（#1131）', () => {
+  const html = render(header(), preview());
+
+  it('用資訊頁版型，不用 antd', () => {
+    expect(html).toContain('data-template="info"');
+    expect(html).not.toMatch(/class="[^"]*\bant-/);
+  });
+
+  it('頁首左邊是麵包屑「審核台 › 共有人同意書核對」，右端是唯一的主要動作「送出判定」', () => {
+    const head = headerOf(html);
+    expect(head).toMatch(/<a [^>]*href="\/desk"[^>]*>審核台<\/a>/);
+    expect(head).toContain('共有人同意書核對');
+    expect(head).toMatch(/form="co-owner-review"/);
+    expect(head).toContain('送出判定');
+  });
+
+  it('麵包屑的「這一筆」是項目編號末碼，認得出是哪一筆', () => {
+    const out = render(header({ id: '01JABCDEFGHJKMNPQRSTVWXYZ0' }), preview());
+    expect(headerOf(out)).toContain('共有人同意書 VWXYZ0');
+  });
+
+  it('標題下一行是登錄方組織；右欄是項目屬性與下一步，沒有可填元素', () => {
+    expect(html).toContain('王家');
+    const aside = asideOf(html);
+    expect(aside).toContain('項目編號末碼');
+    expect(aside).toContain('排進審核台');
+    expect(aside).toContain('由誰處理');
+    expect(aside).not.toMatch(/<(input|select|textarea|button)\b/);
+  });
+
+  it('沒有權限時只顯示原因', () => {
+    const out = renderToStaticMarkup(createElement(CoOwnerConsentReviewPanel, { notice: '只有平台營運者身分能開啟審核台。' }));
+    expect(out).toContain('只有平台營運者身分能開啟審核台。');
+    expect(out).not.toContain('送出判定');
+  });
+});
 
 describe('核對面板：待核對', () => {
   const html = render(header(), preview());
@@ -59,7 +98,6 @@ describe('核對面板：待核對', () => {
     expect(html).toContain('共有人同意書核對');
     expect(html).toContain('待核對');
     expect(html).toContain('核對同意書原檔並判定');
-    expect(html).toContain('返回審核台');
   });
 
   it('同意書資訊：種類、序號、地址，原檔用連結在新分頁開啟，不內嵌', () => {
@@ -106,7 +144,7 @@ describe('核對面板：重驗有問題', () => {
   });
 
   it('通過的選項是停用的', () => {
-    expect(html).toMatch(/<input[^>]*disabled=""[^>]*value="verify"/);
+    expect(html).toMatch(/role="radio"[^>]*value="verify"[^>]*disabled=""|disabled=""[^>]*value="verify"/);
   });
 });
 
@@ -121,7 +159,7 @@ describe('核對面板：已通過', () => {
   });
 
   it('顯示「記錄撤回同意」：原因、請求日期不得晚於今天，並說明已簽的合約不受影響', () => {
-    expect(html).toContain('記錄撤回同意');
+    expect(headerOf(html)).toContain('記錄撤回同意');
     expect(html).toContain('撤回的原因');
     expect(html).toContain('當事人通知平台的日期');
     expect(html).toContain('max="2026-11-29"');

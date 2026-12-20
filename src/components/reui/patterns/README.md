@@ -17,4 +17,4 @@
 | -- | -- | -- |
 | `FilterBar` | 列表的篩選列，列表裡唯一允許可填元素的區域 | `ListTemplate`、`ListSkeleton` |
 | `RowGroup` | 列的清單，固定清單語意與名稱 | `ListTemplate`、`ListSkeleton` |
-| `ListRow` | 列表的一列，整列連到詳情；`loading` 時是骨架 | `ListTemplate`、`ListSkeleton` |
+| `ListRow` | 列表的一列，整列連到詳情；`loading` 時是骨架。另匯出狀態標籤 `StatusBadge`（五種語意色調） | `ListTemplate`、`ListSkeleton`；`StatusBadge` 另用在 `InfoTemplate` 的標題列 |

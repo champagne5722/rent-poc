@@ -74,7 +74,27 @@ async function okJson<T>(response: Awaited<ReturnType<Page['request']['get']>>, 
  * 讓已登錄的物件通過文件核對：同意個資告知、上傳謄本、營運者判定通過。
  * `page` 是物件所屬組織的成員。`submitOnly` 為 true 時只送出謄本，物件停在待核對（測核對畫面用）。
  */
-export async function verifyPropertyViaApi(page: Page, browser: Browser, property: SeededProperty, options: { submitOnly?: boolean } = {}): Promise<void> {
+/** 謄本的所有權部（MIL-223）。預設是單獨所有，申請人一列。 */
+export interface SeedRoster {
+  ownership_type: 'sole' | 'common';
+  rows: Array<{ registration_seq: string; holder_masked: string; share_num: number | null; share_den: number | null; is_applicant: boolean }>;
+}
+
+const SOLE_ROSTER: SeedRoster = {
+  ownership_type: 'sole',
+  rows: [{ registration_seq: '0001', holder_masked: '王○明', share_num: null, share_den: null, is_applicant: true }],
+};
+
+/** 兩人各二分之一的分別共有，申請人是第 1 列（王○明），第 2 列是王○華。共有人同意書要對照它。 */
+export const TWO_HALVES_ROSTER: SeedRoster = {
+  ownership_type: 'common',
+  rows: [
+    { registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, is_applicant: true },
+    { registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, is_applicant: false },
+  ],
+};
+
+export async function verifyPropertyViaApi(page: Page, browser: Browser, property: SeededProperty, options: { submitOnly?: boolean; roster?: SeedRoster } = {}): Promise<void> {
   // 同意時要帶讀到的告知版本，不是現行版會被拒絕（MIL-262）
   const ownership = await okJson<{ data: { consent: { version: number } } }>(await page.request.get(`/api/properties/${property.id}/ownership`), '讀取個資告知');
   const consent = await page.request.post(`/api/properties/${property.id}/ownership/consent`, {
@@ -103,12 +123,8 @@ export async function verifyPropertyViaApi(page: Page, browser: Browser, propert
         holder_match: true,
         holder_masked: '王○明',
         reason: 'E2E 資料準備，文件相符',
-        // 兩項都相符時必須填謄本的所有權部（MIL-223）：單獨所有，申請人一列
-        roster: {
-          printed_on: '2026-11-20',
-          ownership_type: 'sole',
-          rows: [{ registration_seq: '0001', holder_masked: '王○明', share_num: null, share_den: null, is_applicant: true }],
-        },
+        // 兩項都相符時必須填謄本的所有權部（MIL-223）。預設單獨所有，申請人一列
+        roster: { printed_on: '2026-11-20', ...(options.roster ?? SOLE_ROSTER) },
       },
     }),
     '營運者判定',
@@ -218,4 +234,22 @@ export async function seedInquiry(page: Page, listingId: string): Promise<string
   const inquiry = data.find((i) => i.listing_id === listingId);
   if (!inquiry) throw new Error('列表找不到剛送出的詢問');
   return inquiry.id;
+}
+
+/**
+ * 替已核對的共有物件的草稿合約上傳一份共有人同意書，讓審核台有一筆共有人同意書待核對（MIL-227 資料段一）。
+ * `page` 是物件所屬組織的成員。先同意共有人同意書的個資告知（帶讀到的告知版本），再上傳涵蓋第 2 列（王○華）的同意書。
+ */
+export async function seedCoOwnerConsent(page: Page, contractId: string): Promise<void> {
+  const listed = await okJson<{ data: { notice: { version: number } } }>(await page.request.get(`/api/contracts/${contractId}/co-owner-consents`), '讀取共有人同意書的個資告知');
+  const notice = await page.request.post(`/api/contracts/${contractId}/co-owner-consents/notice`, { data: { decision: 'agree', version: listed.data.notice.version } });
+  if (!notice.ok()) throw new Error(`同意共有人同意書的個資告知失敗：${notice.status()} ${await notice.text()}`);
+  const upload = await page.request.post(`/api/contracts/${contractId}/co-owner-consents`, {
+    multipart: {
+      kind: 'consent_letter',
+      covered_rows: JSON.stringify([{ row_no: 2, holder_masked: '王○華' }]),
+      file: { name: '共有人同意書.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%E2E 測試用同意書\n') },
+    },
+  });
+  if (upload.status() !== 201) throw new Error(`上傳共有人同意書失敗：${upload.status()} ${await upload.text()}`);
 }
