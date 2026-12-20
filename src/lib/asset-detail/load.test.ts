@@ -173,6 +173,13 @@ describe('刊登區（#965）', () => {
   });
 });
 
+describe('業者的刊登（#1024）', () => {
+  it('詳情帶出 hostedListings：沒有業者刊登時是空陣列，業者讀自己受託的物件也是空陣列（自己的刊登在刊登區）', async () => {
+    expect((await detailOf('林小姐', 'RE-02')).hostedListings).toEqual([]);
+    expect((await detailOf('安家租賃管理股份有限公司', 'RE-08')).hostedListings).toEqual([]);
+  });
+});
+
 describe('看不到的資產', () => {
   it('別的組織的物件、不存在的編號、格式錯誤的編號，對外同一個結果：找不到', async () => {
     const chen = await rcOf('陳家');

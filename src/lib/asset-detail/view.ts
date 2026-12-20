@@ -1,6 +1,7 @@
 import type { CaseKind, CaseState } from '../case-model';
 import type { AssetFact, AssetFlowAction, AssetUnit } from '../asset-list/row';
 import type { StatusTone } from '../status-presentation';
+import type { HostedListing } from '../listings/hosted-read';
 import type { AssetListingView } from './listing';
 import type { TimelineGroup } from './timeline';
 
@@ -63,4 +64,6 @@ export interface AssetDetailView {
    * 刊登區（#965）：這個租賃單位的刊登狀態與能做的動作。資料來自資料庫，示範資料不寫入，所以沒有這一段。
    */
   listing?: AssetListingView;
+  /** 業者憑包租或委託租賃案件刊登在這個租賃單位上的刊登，唯讀（#1024）。資料來自資料庫，示範資料沒有這一段。 */
+  hostedListings?: HostedListing[];
 }

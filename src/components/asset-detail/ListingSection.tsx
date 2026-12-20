@@ -20,9 +20,9 @@ import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { statusPresentation } from '@/lib/status-presentation';
 import ListingForm from './ListingForm';
 import ListingPhotos from './ListingPhotos';
+import { money } from './shared';
 
 const PUBLISH_REASON_ID = 'listing-publish-reason';
-const money = (n: number) => `$${n.toLocaleString('en-US')}`;
 const dash = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '—' : v);
 
 function Summary({ listing }: { listing: Listing }) {
