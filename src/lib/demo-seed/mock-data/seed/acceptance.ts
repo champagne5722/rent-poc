@@ -46,7 +46,6 @@ async function orgIdByName(name: string): Promise<string | null> {
 }
 
 async function ensureOrg(ctx: SeedCtx): Promise<OrgHandle> {
-  const existed = await withTx({ kind: 'control' }, async (tx) => (await tx.query('SELECT 1 FROM control.parties WHERE email = $1', [ACCEPTANCE_EMAIL])).rows.length > 0);
   const admin: Account = await withTx({ kind: 'control' }, async (tx) => (await createAccount(tx, { email: ACCEPTANCE_EMAIL, now: ctx.now })).account);
   let orgId = await orgIdByName(ACCEPTANCE_ORG_NAME);
   const orgExisted = orgId !== null;
@@ -58,7 +57,6 @@ async function ensureOrg(ctx: SeedCtx): Promise<OrgHandle> {
     await withTx({ kind: 'org', orgId, partyId: admin.partyId }, (tx) => assignOrgForm(tx, 'individual'));
   }
   record(ctx, '組織：（一般屋主）', !orgExisted);
-  void existed;
   return { orgId, admin };
 }
 
