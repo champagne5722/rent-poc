@@ -22,6 +22,9 @@ import { CASE_ABANDON_TEXT } from '@/lib/labels/case-abandon-labels';
 
 export const ABANDON_REASON_MAX = 200;
 
+// danger 樣式用框線加危險色字：預設的 destructive 變體是淡紅底加紅字，對比低於 4.5:1（可用性檢查 axe:color-contrast，#1049）。
+const DANGER_TRIGGER = 'border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive';
+
 /** 確認鍵能不能按。只有合約已簽完的情況要勾選與原因；還有文件在簽時沒有確認視窗。 */
 export function abandonConfirmReady(view: CaseDetailAbandon, input: { agreed: boolean; reason: string }): boolean {
   switch (view.mode) {
@@ -143,7 +146,7 @@ export default function CaseAbandon({ caseId, view }: { caseId: string; view: Ca
           <p className="break-words text-muted-foreground">{CASE_ABANDON_TEXT.notTerminate}</p>
         </div>
         <div>
-          <Button size="sm" variant="destructive" disabled={blocked || refreshing} aria-describedby={noteId} onClick={() => setOpen(true)}>
+          <Button size="sm" variant="outline" className={DANGER_TRIGGER} disabled={blocked || refreshing} aria-describedby={noteId} onClick={() => setOpen(true)}>
             {CASE_ABANDON_TEXT.submit}
           </Button>
         </div>
@@ -166,7 +169,7 @@ export default function CaseAbandon({ caseId, view }: { caseId: string; view: Ca
             <AbandonConfirmBody view={view} agreed={agreed} reason={reason} onAgreed={setAgreed} onReason={setReason} error={error} />
             <AlertDialogFooter>
               <AlertDialogCancel disabled={busy}>{CASE_ABANDON_TEXT.confirmCancel}</AlertDialogCancel>
-              <Button variant="destructive" disabled={busy || !abandonConfirmReady(view, { agreed, reason })} aria-busy={busy} onClick={() => void confirm()}>
+              <Button variant="destructive" className="bg-destructive text-white hover:bg-destructive/90" disabled={busy || !abandonConfirmReady(view, { agreed, reason })} aria-busy={busy} onClick={() => void confirm()}>
                 {busy ? CASE_ABANDON_TEXT.confirmBusy : CASE_ABANDON_TEXT.confirmOk}
               </Button>
             </AlertDialogFooter>

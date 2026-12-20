@@ -22,7 +22,7 @@ describe('草稿與簽署中沒有文件在簽', () => {
   for (const view of [{ mode: 'abandon', draft: true }, { mode: 'abandon', draft: false }] as const) {
     it(`${view.draft ? '草稿' : '簽署中'}：有「放棄案件」按鈕，是 danger 樣式，不是 primary`, () => {
       const html = render(view);
-      expect(button(html)).toContain('data-variant="destructive"');
+      expect(button(html)).toContain('text-destructive');
       expect(button(html)).not.toContain('data-variant="default"');
       expect(html).not.toMatch(/data-variant="default"/);
       expect(button(html)).not.toContain('disabled=""');
@@ -70,7 +70,7 @@ describe('還有文件在簽', () => {
   });
 
   it('按鈕仍是 danger 樣式', () => {
-    expect(button(html)).toContain('data-variant="destructive"');
+    expect(button(html)).toContain('text-destructive');
   });
 });
 
