@@ -30,7 +30,8 @@ export interface ReviewRecord {
 /** 欄位存檔後讀回交付日。讀回沒有日期而原本有，代表內容改動清掉了它。 */
 export function afterReviewReadback(prev: ReviewRecord, date: string | null): ReviewRecord {
   if (date === null) return { on: null, at: null, cleared: prev.cleared || prev.on !== null };
-  return prev.on === date ? prev : { ...prev, on: date };
+  // 日期變了，舊的記錄時間不再屬於它
+  return prev.on === date ? prev : { on: date, at: null, cleared: false };
 }
 
 export function afterRecorded(on: string, at: string | null): ReviewRecord {

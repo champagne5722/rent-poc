@@ -8,7 +8,8 @@ import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Textarea } from '@/components/reui/ui/textarea';
-import { getAt, type DraftSpec, type FieldSpec, type ReadoutSpec } from '@/lib/contract-draft/spec';
+import { getAt, REVIEW_ANCHOR, type DraftSpec, type FieldSpec, type ReadoutSpec } from '@/lib/contract-draft/spec';
+import { taipeiDateOf } from '@/lib/review-period';
 import { decideReviewCommit } from '@/lib/contract-draft/review-field';
 import { parseInput } from '@/lib/contract-draft/values';
 import { REVIEW_DELIVERY_TEXT, earliestSendText, formatFullDate, formatRecordedAt, reviewDeliveryState } from '@/lib/labels/review-period-labels';
@@ -63,6 +64,8 @@ export interface ReviewFieldProps {
   now: Date;
   /** 離開欄位或按 Enter 且通過檢查時呼叫。 */
   onRecord: (date: string) => void;
+  /** 使用者重新輸入時，清掉上一次記錄失敗的原因。 */
+  onEdit: () => void;
 }
 
 const GRID = 'grid gap-1.5';
@@ -476,7 +479,8 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
   const state = reviewDeliveryState({ contractType, deliveredOn: review.on, now: review.now });
   const recordedAt = formatRecordedAt(review.at);
   const commit = () => {
-    const decision = decideReviewCommit({ draft, recorded: review.on, today: review.today });
+    // 檢查用離開欄位當下的今天；頁面開著跨過午夜時，上限屬性仍是載入時的日期，但檢查不會誤擋
+    const decision = decideReviewCommit({ draft, recorded: review.on, today: taipeiDateOf(new Date()) });
     if (decision.kind === 'error') setLocalError(decision.message);
     else if (decision.kind === 'record') review.onRecord(decision.date);
     else if (!draft) setDraft(review.on ?? '');
@@ -501,6 +505,7 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
         onChange={(e) => {
           setDraft(e.target.value);
           setLocalError(null);
+          review.onEdit();
         }}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -537,7 +542,7 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
         </dl>
       )}
       {!showCleared && status && (
-        <p role="status" className="text-xs">
+        <p className="text-xs">
           {status}
         </p>
       )}
@@ -570,7 +575,7 @@ export default function DraftFormView({ spec, fields, contractType, missingIds, 
               {section.title}
             </h2>
             {visible.map((f) => {
-              if (f.id === 'f-review-delivery') return <ReviewDeliveryField key={`${f.id}-${review.on ?? ''}`} field={f} contractType={contractType} disabled={disabled} review={review} />;
+              if (f.id === REVIEW_ANCHOR) return <ReviewDeliveryField key={`${f.id}-${review.on ?? ''}`} field={f} contractType={contractType} disabled={disabled} review={review} />;
               const value = getAt(fields, f.path);
               const missing = missingIds.has(f.id) && touchedIds.has(f.id);
               const describedBy = [f.hint ? `${f.id}-hint` : null, missing ? `${f.id}-msg` : null].filter(Boolean).join(' ') || undefined;

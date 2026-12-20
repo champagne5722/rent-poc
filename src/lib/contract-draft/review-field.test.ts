@@ -27,6 +27,7 @@ describe('交付日被清空的提示', () => {
   const on = { on: '2026-12-01', at: '2026-12-02T01:00:00.000Z', cleared: false };
   it('讀回變成沒有交付日：清空並標記 cleared', () => expect(afterReviewReadback(on, null)).toEqual({ on: null, at: null, cleared: true }));
   it('讀回仍是原日期：不變', () => expect(afterReviewReadback(on, '2026-12-01')).toEqual(on));
+  it('讀回的日期和畫面上不同：換成讀回的日期，舊的記錄時間不保留', () => expect(afterReviewReadback(on, '2026-12-05')).toEqual({ on: '2026-12-05', at: null, cleared: false }));
   it('本來就沒有交付日：不標 cleared', () => expect(afterReviewReadback({ on: null, at: null, cleared: false }, null).cleared).toBe(false));
   it('重新記錄後清掉 cleared', () => expect(afterRecorded('2026-12-03', '2026-12-04T00:00:00.000Z')).toEqual({ on: '2026-12-03', at: '2026-12-04T00:00:00.000Z', cleared: false }));
 });

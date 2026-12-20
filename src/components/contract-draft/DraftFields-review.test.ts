@@ -24,7 +24,7 @@ function view(type: Contract['contract_type'], review: Partial<Parameters<typeof
       disabled: false,
       onChange: () => undefined,
       onTouch: () => undefined,
-      review: { on, at: on ? '2026-12-21T02:30:00.000Z' : null, cleared: false, message: null, error: null, busy: false, today: '2026-12-21', now: NOW, onRecord: () => undefined, ...review },
+      review: { on, at: on ? '2026-12-21T02:30:00.000Z' : null, cleared: false, message: null, error: null, busy: false, today: '2026-12-21', now: NOW, onRecord: () => undefined, onEdit: () => undefined, ...review },
     }),
   );
 }

@@ -56,7 +56,7 @@ function itemsWithScopes(contract: Contract, fields: Record<string, unknown>, it
 }
 
 /** 一次存檔做的事：欄位、委託範圍（委託管理，範圍有變才送），再讀回交付日。同步過的範圍記在這個函式的閉包裡。 */
-function saveOf(contract: Contract, mandateItems: MandateItem[] | null, onReviewReadback: (date: string | null) => void) {
+function saveOf(contract: Contract, mandateItems: MandateItem[] | null, onReviewReadback: (date: string | null) => void, recordRevision: { get: () => number }) {
   let syncedScopes = JSON.stringify(mandateItems?.map((i) => i.scopes) ?? null);
   return async (snapshot: Record<string, unknown>): Promise<{ ok: true } | { ok: false; message: string }> => {
     const snapshotContract = {
@@ -80,8 +80,10 @@ function saveOf(contract: Contract, mandateItems: MandateItem[] | null, onReview
         syncedScopes = scopes;
       }
     }
+    // 讀回期間若記錄了新的交付日，這份讀回已過期，不能蓋掉剛記錄的日期
+    const revision = recordRevision.get();
     const delivered = await fetchReviewDelivered(contract.id);
-    if (delivered !== undefined) onReviewReadback(delivered);
+    if (delivered !== undefined && revision === recordRevision.get()) onReviewReadback(delivered);
     return { ok: true };
   };
 }
@@ -95,6 +97,11 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [review, setReview] = useState<ReviewRecord>({ on: contract.review_delivered_on ?? null, at: contract.review_delivered_at ?? null, cleared: false });
   const reviewDate = review.on;
   const [today] = useState(() => taipeiDateOf(new Date()));
+  // 記錄交付日的次數：欄位存檔的讀回比對它，期間有新記錄就丟掉過期的讀回
+  const [recordRevision] = useState(() => {
+    let count = 0;
+    return { get: () => count, bump: () => void (count += 1) };
+  });
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewMessage, setReviewMessage] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -173,7 +180,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         // 欄位存完，預覽重新讀 PDF：預覽和送出的 PDF 用同一份內容
         if (state.kind === 'saved') setPdfVersion((v) => v + 1);
       },
-      save: saveOf(contract, mandateItems, (date) => setReview((prev) => afterReviewReadback(prev, date))),
+      save: saveOf(contract, mandateItems, (date) => setReview((prev) => afterReviewReadback(prev, date)), recordRevision),
     }),
   );
 
@@ -231,10 +238,11 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         setReviewError(result.message);
         return;
       }
+      recordRevision.bump();
       setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
       setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
     },
-    [contract.id, saver, sigSaver],
+    [contract.id, saver, sigSaver, recordRevision],
   );
 
   // 必附現況確認附件還沒有內容時，畫面帶入預設清單；存下來，送簽前的檢查與畫面才看到同一份資料
@@ -402,7 +410,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           disabled={readOnly}
           onChange={onChange}
           onTouch={onTouch}
-          review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), onRecord: (d) => void onReviewDate(d) }}
+          review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>
       <section id={SIGNATURE_ANCHOR} tabIndex={-1} aria-labelledby="sec-signature" className="flex flex-col gap-3">
