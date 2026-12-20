@@ -31,9 +31,9 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** 送出前的檢查。伺服器仍是最後一道檢查。 */
 export function validateReceipt(form: ReceiptForm, today: string): Partial<Record<ReceiptField, string>> {
   const errors: Partial<Record<ReceiptField, string>> = {};
-  if (!/^[0-9]{1,16}$/.test(form.amount.trim()) || Number(form.amount) <= 0) errors.amount = '金額必須是大於 0 的整數元';
+  if (!/^[0-9]{1,16}$/.test(form.amount.trim()) || !Number.isSafeInteger(Number(form.amount)) || Number(form.amount) <= 0) errors.amount = '金額必須是大於 0 的整數元';
   if (!DATE.test(form.valueDate)) errors.valueDate = '請選擇入帳日';
-  else if (form.valueDate > today) errors.valueDate = '入帳日不得晚於今天';
+  else if (form.valueDate > today) errors.valueDate = '入帳日必須是今天或更早的日期';
   if (form.paymentAccountId === '') errors.paymentAccountId = '請選擇收款帳戶';
   return errors;
 }

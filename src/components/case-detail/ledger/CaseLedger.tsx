@@ -145,7 +145,10 @@ export function LedgerBody({ caseId, load, onReload, notice, onRecorded }: Ledge
                         <TableCell className="text-right">{money(p.allocated)}</TableCell>
                         <TableCell className="text-right">{p.outstanding > 0 ? money(p.outstanding) : '—'}</TableCell>
                         <TableCell>
-                          <Badge variant={tone === 'error' ? 'destructive' : tone === 'success' ? 'secondary' : 'outline'}>{label}</Badge>
+                          <div className="flex flex-wrap gap-1">
+                            <Badge variant={tone === 'error' ? 'destructive' : tone === 'success' ? 'secondary' : 'outline'}>{label}</Badge>
+                            {p.overdue && p.status === 'partial' && <Badge variant="outline">部分入帳</Badge>}
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -221,10 +224,11 @@ export function LedgerBody({ caseId, load, onReload, notice, onRecorded }: Ledge
 export default function CaseLedger({ caseId }: CaseLedgerProps) {
   const [load, setLoad] = useState<LedgerLoad>({ status: 'loading' });
   const [notice, setNotice] = useState<string | null>(null);
-  // 只認最後送出的那一次載入，舊回應晚到不得蓋掉新資料
+  // 只認最後送出的那一次載入，舊回應晚到時必須丟棄
   const [gate] = useState(createLatestGate);
   const reload = useCallback(async () => {
     const token = gate.next();
+    setNotice(null);
     const result = await loadLedger(caseId);
     if (!gate.isLatest(token)) return;
     setLoad((prev) => {
@@ -240,8 +244,8 @@ export default function CaseLedger({ caseId }: CaseLedgerProps) {
   }, [reload, gate]);
   const onRecorded = useCallback(
     async (message: string) => {
-      setNotice(message);
       await reload();
+      setNotice(message);
     },
     [reload],
   );

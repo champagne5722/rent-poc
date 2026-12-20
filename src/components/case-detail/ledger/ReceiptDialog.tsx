@@ -29,15 +29,18 @@ export interface ReceiptDialogProps {
 }
 
 const newKey = () => `form-${crypto.randomUUID()}`;
-const defaultAccount = (setup: LedgerSetup, purpose: ReceiptForm['purpose']) =>
-  (purpose === 'rent' ? setup.defaultAccounts?.rentAccountId : setup.defaultAccounts?.depositAccountId) ?? null;
+// 預設帳戶已停用時不在選項裡，預填了也看不到，所以只預填選得到的
+const defaultAccount = (setup: LedgerSetup, accounts: readonly AccountOption[], purpose: ReceiptForm['purpose']) => {
+  const id = (purpose === 'rent' ? setup.defaultAccounts?.rentAccountId : setup.defaultAccounts?.depositAccountId) ?? null;
+  return id !== null && accounts.some((a) => a.id === id) ? id : null;
+};
 
 export default function ReceiptDialog({ caseId, setup, accounts, onDone }: ReceiptDialogProps) {
   const scope = useId();
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [holderText, setHolderText] = useState<string | null>(null);
-  const [form, setForm] = useState<ReceiptForm>(() => emptyReceiptForm(todayInTaipei(), defaultAccount(setup, 'rent')));
+  const [form, setForm] = useState<ReceiptForm>(() => emptyReceiptForm(todayInTaipei(), defaultAccount(setup, accounts, 'rent')));
   const [file, setFile] = useState<File | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,10 +48,15 @@ export default function ReceiptDialog({ caseId, setup, accounts, onDone }: Recei
   const [key, setKey] = useState(newKey);
   const today = todayInTaipei();
   const errors = submitted ? validateReceipt(form, today) : {};
-  const set = (name: 'amount' | 'valueDate' | 'paymentAccountId') => (value: string) => setForm((f) => ({ ...f, [name]: value }));
+  // 內容改了就換冪等鍵：同一個鍵配不同內容，伺服器會回衝突。沒改內容的重送沿用鍵，不會重複入帳
+  const set = (name: 'amount' | 'valueDate' | 'paymentAccountId') => (value: string) => {
+    setKey(newKey());
+    setForm((f) => ({ ...f, [name]: value }));
+  };
 
   const reset = () => {
-    setForm(emptyReceiptForm(todayInTaipei(), defaultAccount(setup, 'rent')));
+    setKey(newKey());
+    setForm(emptyReceiptForm(todayInTaipei(), defaultAccount(setup, accounts, 'rent')));
     setFile(null);
     setSubmitted(false);
     setFailure(null);
@@ -61,9 +69,10 @@ export default function ReceiptDialog({ caseId, setup, accounts, onDone }: Recei
   };
 
   const changePurpose = (value: string) => {
+    setKey(newKey());
     const purpose = value === 'security_deposit' ? 'security_deposit' : 'rent';
     // 租金與押金的預設帳戶可能不同，換用途時重新預填
-    setForm((f) => ({ ...f, purpose, paymentAccountId: defaultAccount(setup, purpose) ?? '' }));
+    setForm((f) => ({ ...f, purpose, paymentAccountId: defaultAccount(setup, accounts, purpose) ?? '' }));
   };
 
   const onAsk = () => {
@@ -85,7 +94,7 @@ export default function ReceiptDialog({ caseId, setup, accounts, onDone }: Recei
     setConfirmOpen(false);
     if (result.ok) {
       setKey(newKey());
-      const text = receiptSuccessText(result.data) + (result.data.evidenceReused ? '。這份證明檔已用在另一筆入帳，請確認沒有重複登錄' : '');
+      const text = (result.data.duplicate ? '這筆收租已登錄過，沒有重複入帳。' : '') + receiptSuccessText(result.data) + (result.data.evidenceReused ? '。這份證明檔已用在另一筆入帳，請確認沒有重複登錄' : '');
       changeOpen(false);
       await onDone(text);
       return;
@@ -161,7 +170,10 @@ export default function ReceiptDialog({ caseId, setup, accounts, onDone }: Recei
               type="file"
               accept=".pdf,.jpg,.jpeg,.png"
               {...errorProps(false, errorId(scope, 'evidence'))}
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                setKey(newKey());
+                setFile(e.target.files?.[0] ?? null);
+              }}
             />
             <FieldDescription>匯款單或收據，PDF、JPEG 或 PNG，5 MB 以內。</FieldDescription>
           </Field>

@@ -47,7 +47,8 @@ export async function loadLedger(caseId: string): Promise<{ ok: true; data: Ledg
       const body = await json(ledgerRes);
       return { ok: false, message: typeof body.error === 'string' ? body.error : `讀取失敗（${ledgerRes.status}）` };
     }
-    const setup = ((await json(ledgerRes)).data ?? {}) as LedgerSetup;
+    const setup = (await json(ledgerRes)).data as LedgerSetup | undefined;
+    if (!setup || !Array.isArray(setup.periods) || !Array.isArray(setup.receipts)) return { ok: false, message: '帳務資料的格式不符，請稍後再試' };
     // 收款帳戶讀不到時，仍能看帳務；登錄表單的帳戶清單是空的
     const accounts = accountsRes.ok ? (((await json(accountsRes)).data ?? []) as AccountOption[]).filter((a) => a.active) : [];
     return { ok: true, data: { setup, accounts } };
@@ -60,6 +61,8 @@ export interface ReceiptResult {
   prepaid: number;
   allocations: { periodKey: string; amount: number }[];
   evidenceReused: boolean;
+  /** 同一個冪等鍵已入帳過，這次沒有新增。 */
+  duplicate?: boolean;
 }
 
 export type PostReceiptResult =

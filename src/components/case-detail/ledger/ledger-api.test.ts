@@ -11,7 +11,7 @@ describe('loadLedger', () => {
   it('成功：帶回 setup 與收款帳戶（只留啟用的）', async () => {
     const f = vi.fn(async (url: string) =>
       url.endsWith('/ledger')
-        ? { ok: true, status: 200, json: async () => ({ data: { canRecordPayment: true, periods: [] } }) }
+        ? { ok: true, status: 200, json: async () => ({ data: { canRecordPayment: true, periods: [], receipts: [] } }) }
         : { ok: true, status: 200, json: async () => ({ data: [{ id: 'A', name: 'a', holderKind: 'x', isCash: false, active: true }, { id: 'B', name: 'b', holderKind: 'x', isCash: false, active: false }] }) },
     );
     vi.stubGlobal('fetch', f);
@@ -27,9 +27,16 @@ describe('loadLedger', () => {
     expect(r.ok).toBe(false);
   });
   it('收款帳戶讀不到時，仍能顯示帳務，帳戶是空的', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/ledger') ? { ok: true, status: 200, json: async () => ({ data: { periods: [] } }) } : { ok: false, status: 403, json: async () => ({}) })));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/ledger') ? { ok: true, status: 200, json: async () => ({ data: { periods: [], receipts: [] } }) } : { ok: false, status: 403, json: async () => ({}) })));
     const r = await loadLedger('C1');
     expect(r.ok && r.data.accounts).toEqual([]);
+  });
+});
+
+describe('loadLedger 的格式檢查', () => {
+  it('200 但內容不是帳務資料：回無法讀取，不當成空帳務', async () => {
+    stub({ ok: true, status: 200, json: async () => ({}) });
+    expect((await loadLedger('C1')).ok).toBe(false);
   });
 });
 
