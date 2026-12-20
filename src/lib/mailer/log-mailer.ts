@@ -31,7 +31,7 @@ export function createLogMailer(options: LogMailerOptions = {}): LogMailer {
       const mail: LoggedMail = { ...message, id: newUlid(), sentAt: now() };
       mails.unshift(mail);
       if (mails.length > capacity) mails.length = capacity;
-      sink(`[mailer:log] ${mail.kind} -> ${mail.to}${mail.from ? ` (寄件名義：${mail.from})` : ''} | ${mail.subject}\n${mail.text}`);
+      sink(`[mailer:log] ${mail.kind} -> ${mail.to}${mail.from ? ` (寄件名義：${mail.from})` : ''}${mail.attachments?.length ? ` [附件：${mail.attachments.map((a) => `${a.filename} ${a.content.byteLength} bytes`).join('、')}]` : ''} | ${mail.subject}\n${mail.text}`);
       return { id: mail.id };
     },
     recent: () => [...mails],

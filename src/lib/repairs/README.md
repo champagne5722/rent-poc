@@ -66,6 +66,16 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 | `GET /repairs/[repairId]/photos/[photoId]` | `repair.read` | 下載。先 `authorize()`，再驗成員，再核對 SHA-256 |
 | `POST /repairs/[repairId]/notes` | `repair.manage` | 內部備註 `{ body }` |
 | `POST /repair-forwards` | `repair.forward` | 記「已轉知屋主」 |
+| `GET /repairs/export` | `repair.read` | 轉租案件：下載修繕紀錄 PDF（承租人看得到的版本）。不寄信、不寫稽核（#1036） |
+| `POST /repairs/export` | `repair.manage` | 轉租案件：把同一份 PDF 以附件寄給每位有效的承租人，寫稽核 `repair.export_send`。回 201 `{ data: { recordCount, sent, failed, fileName, sha256 } }`（#1036） |
+
+### 轉租的修繕紀錄匯出（#1036，ADR-0100 決議 5）
+
+- 只有轉租案件適用，其他案件回 409 `not_applicable`。沒有修繕紀錄回 409 `no_records`。寄信時沒有能收信的承租人（沒有 email 或是保留網域）回 409 `no_recipient`。
+- PDF 內容照承租人的讀取規則：沒有內部備註，沒有「已轉知屋主」，費用與付款方只在付款方或墊付人是承租人時出現。畫法在 `src/lib/pdf-repair-record.ts`，資料與寄送在 `export.ts`。
+- 寄信不經 outbox：通知 email 的列沒有附件欄位。`Mailer.send` 多一個選填的 `attachments`（`src/lib/mailer/types.ts`），寄信在交易外，寄完再開交易寫稽核。至少一位寄出才寫稽核，全部失敗回 502 `send_failed`。
+- 稽核 payload 只放案件 ID、筆數、寄出與失敗的人數、SHA-256 與位元組數，不放收件地址。
+- 案件不在營運中（`closed`）時 `repair.manage` 被拒，所以結案後不能寄。要結案後寄，需要新增動作並登記動作表。
 
 ## 承租人的 API（`/api/tenant/cases/[id]/...`，MIL-141）
 
@@ -105,5 +115,5 @@ party 脈絡，經 `withCaseMemberTx`。回應經白名單 mapper `toTenantRepai
 ## 規則
 
 - 權限拒絕、不是成員、案件或紀錄不存在，對外是同一個 404。
-- 稽核動作：`repair.create`、`update`、`start`、`complete`、`cancel`、`forward`、`photo_add`、`note_add`。payload 只放 ID、欄位名稱、費用與付款方，不放內容與檔名。代操作時多一個 `onBehalf: true`。
+- 稽核動作：`repair.create`、`update`、`start`、`complete`、`cancel`、`forward`、`photo_add`、`note_add`、`export_send`。payload 只放 ID、欄位名稱、費用與付款方，不放內容與檔名。代操作時多一個 `onBehalf: true`。
 - 沒有案件事件（決定 T3），只寫稽核。

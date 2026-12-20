@@ -20,7 +20,19 @@ export interface MailMessage {
   kind: string;
   /** 寄件名義。不得為空、不得含換行、最長 100 字。 */
   from?: string;
+  /** 附件。目前只有直接寄出的信用（例如轉租的修繕紀錄 PDF，#1036）；經 outbox 派送的通知 email 不帶附件。 */
+  attachments?: MailAttachment[];
 }
+
+/** 信件附件。檔名不得為空、不得含路徑分隔字元與換行，內容不得為空。 */
+export interface MailAttachment {
+  filename: string;
+  contentType: string;
+  content: Uint8Array;
+}
+
+export const MAIL_ATTACHMENTS_MAX = 5;
+export const MAIL_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 
 /** 一封已寄出的信。 */
 export interface SentMail extends MailMessage {
@@ -50,4 +62,12 @@ export function assertValidMessage(message: MailMessage): void {
     if (message.from.length > MAIL_FROM_MAX_LENGTH) throw new Error(`寄件名義不得超過 ${MAIL_FROM_MAX_LENGTH} 字`);
   }
   if (!MAIL_KIND_PATTERN.test(message.kind)) throw new Error('信件種類格式必須是「領域.動作」');
+  const attachments = message.attachments ?? [];
+  if (attachments.length > MAIL_ATTACHMENTS_MAX) throw new Error(`附件不得超過 ${MAIL_ATTACHMENTS_MAX} 個`);
+  for (const file of attachments) {
+    if (file.filename.trim() === '' || /[\r\n/\\]/.test(file.filename)) throw new Error('附件檔名不得為空，不得含換行與路徑分隔字元');
+    if (file.contentType.trim() === '' || /[\r\n]/.test(file.contentType)) throw new Error('附件的內容類型不得為空，不得含換行');
+    if (file.content.byteLength === 0) throw new Error('附件內容不得為空');
+    if (file.content.byteLength > MAIL_ATTACHMENT_MAX_BYTES) throw new Error('附件不得超過 10 MB');
+  }
 }

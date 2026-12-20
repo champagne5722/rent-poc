@@ -49,6 +49,26 @@ function contract(name: string, make: () => Mailer) {
       expect(sent[0].sentAt).toBeInstanceOf(Date);
     });
 
+    // #1036：附件。不合格的附件不寄、不記錄
+    it('附件：合格的附件隨信記錄；空檔、路徑字元的檔名、超過個數與大小的附件被拒', async () => {
+      const mailer = make();
+      const pdf = { filename: '修繕紀錄-20261220.pdf', contentType: 'application/pdf', content: new Uint8Array([0x25, 0x50, 0x44, 0x46]) };
+      await mailer.send({ ...message, kind: 'repair.export', attachments: [pdf] });
+      expect((await mailer.listSent())[0].attachments).toEqual([pdf]);
+      const bad: Array<[string, MailMessage['attachments']]> = [
+        ['空檔', [{ ...pdf, content: new Uint8Array() }]],
+        ['檔名含路徑', [{ ...pdf, filename: '../a.pdf' }]],
+        ['檔名含換行', [{ ...pdf, filename: 'a\n.pdf' }]],
+        ['沒有內容類型', [{ ...pdf, contentType: '' }]],
+        ['超過 5 個', Array.from({ length: 6 }, () => pdf)],
+        ['超過 10 MB', [{ ...pdf, content: new Uint8Array(10 * 1024 * 1024 + 1) }]],
+      ];
+      for (const [label, attachments] of bad) {
+        await expect(mailer.send({ ...message, attachments }), label).rejects.toThrow();
+      }
+      expect(await mailer.listSent()).toHaveLength(1);
+    });
+
     it('listSent 回傳複本，改它不影響內部', async () => {
       const mailer = make();
       await mailer.send(message);
