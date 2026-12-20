@@ -46,6 +46,27 @@ describe('API 呼叫', () => {
     expect(init.method).toBe('POST');
   });
 
+  it('發起退租帶結束原因：本文是 JSON，回應帶 subleaseNotice（#1038）', async () => {
+    const notice = { deadline: '2026-12-25', subleaseCaseIds: ['S1'], total: 1 };
+    const fn = mockFetch(200, { data: { state: 'move_out', subleaseNotice: notice } });
+    const body = { endReason: 'early_termination' as const, terminationDate: '2026-12-31', reason: '屋主收回', terminatedByLessor: true, knownOn: '2026-12-20' };
+    expect(await startMoveOut(CASE_ID, body)).toEqual({ ok: true, data: { state: 'move_out', subleaseNotice: notice } });
+    const [, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual(body);
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+  });
+
+  it('發起退租：終止日不在租期內時用伺服器的訊息', async () => {
+    mockFetch(400, { error: '終止日不得早於租期開始，也不得晚於租期結束', code: 'out_of_term' });
+    expect(await startMoveOut(CASE_ID, { endReason: 'early_termination', terminationDate: '2030-01-01', reason: 'x' })).toMatchObject({
+      ok: false,
+      status: 400,
+      code: 'out_of_term',
+      message: '終止日不得早於租期開始，也不得晚於租期結束',
+    });
+  });
+
   it('取消退租：POST /move-out/cancel；已送出時回 inspection_submitted', async () => {
     const fn = mockFetch(409, { error: '伺服器訊息', code: 'inspection_submitted' });
     const result = await cancelMoveOut(CASE_ID);

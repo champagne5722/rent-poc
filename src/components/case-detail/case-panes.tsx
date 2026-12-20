@@ -3,13 +3,15 @@ import { handoverKinds } from '@/lib/case-detail/handover';
 import type { CaseTabKey } from '@/lib/case-detail-tabs';
 import type { CaseDetailView } from '@/lib/case-detail/view';
 import { ledgerPaneVisible } from '@/lib/case-detail/ledger';
+import { settlementPaneVisible } from '@/lib/case-detail/settlement';
 import { repairsPaneVisible } from '@/lib/case-detail/repairs';
 import CaseHandover from './handover/CaseHandover';
 import CaseLedger from './ledger/CaseLedger';
 import CaseRepairs from './repairs/CaseRepairs';
+import CaseSettlement from './settlement/CaseSettlement';
 
 // 新版案件詳情的頁籤內容（#1046 的 panes）：每個頁籤有內容才傳，沒有傳的頁籤不顯示也不掛載。
-// 這裡集中決定「哪個頁籤有內容」，頁面只呼叫一次。結算與事件做好之後各自加進來（#1043、#1044、#966）。
+// 這裡集中決定「哪個頁籤有內容」，頁面只呼叫一次。結算（#1043）已加入；事件做好之後加進來（#1044、#966）。
 // 只有主辦組織（host）有：別的組織的成員讀不到點交。示範資料不呼叫 API，所以只在真實案件的頁面用。
 
 export type CasePanes = Partial<Record<Exclude<CaseTabKey, 'overview'>, ReactNode>>;
@@ -30,5 +32,7 @@ export function casePanes(detail: CaseDetailView): CasePanes {
       </div>
     );
   }
+  // 結算（#1043）：結算中與已結案的租賃類案件。表單與唯讀紀錄由伺服器的 meta.canClose 決定
+  if (settlementPaneVisible(detail.kind, detail.state)) panes.settlement = <CaseSettlement caseId={detail.id} caseState={detail.state} />;
   return panes;
 }

@@ -7,6 +7,8 @@ import { settlementErrorText } from '@/lib/labels/case-settlement-labels';
 export interface SettlementReadResult {
   record: SettlementRecord | null;
   canClose: boolean;
+  /** 押金餘額不是 0：結案必須填未結原因（R2，#1038）。 */
+  unsettledReasonRequired?: boolean;
 }
 
 /** 讀紀錄。404 與其他錯誤都回 { ok: false }，畫面不顯示這一區。 */
@@ -35,8 +37,8 @@ export async function getSettlement(caseId: string): Promise<GetSettlementResult
   }
   if (!res.ok) return { ok: false, status: res.status };
   try {
-    const json = (await res.json()) as { data?: SettlementRecord | null; meta?: { canClose?: boolean } };
-    return { ok: true, data: { record: json.data ?? null, canClose: json.meta?.canClose === true } };
+    const json = (await res.json()) as { data?: SettlementRecord | null; meta?: { canClose?: boolean; unsettledReasonRequired?: boolean } };
+    return { ok: true, data: { record: json.data ?? null, canClose: json.meta?.canClose === true, unsettledReasonRequired: json.meta?.unsettledReasonRequired === true } };
   } catch {
     return { ok: false, status: res.status };
   }

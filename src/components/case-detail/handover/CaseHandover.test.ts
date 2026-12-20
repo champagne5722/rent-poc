@@ -49,7 +49,8 @@ describe('點交頁籤的空狀態與建立', () => {
     const html = render({ load: ready([]) });
     expect(text(html)).toContain('還沒有入住點交');
     expect(html).toMatch(/<button[^>]*>建立入住點交<\/button>/);
-    expect(html).not.toContain('退租點交');
+    // 沒有退租點交的區；「發起退租」的入口是另一區（#1043）
+    expect(html).not.toContain('aria-label="退租點交"');
   });
 
   it('不能寫入：只說明，沒有建立按鈕', () => {
