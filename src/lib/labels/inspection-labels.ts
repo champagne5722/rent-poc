@@ -164,7 +164,6 @@ export const MOVE_OUT_ACTION_ERROR_TEXT = {
   },
   cancel: {
     wrong_state: '案件不在退租中，不能取消退租。請重新整理頁面。',
-    inspection_submitted: '退租點交已經送出，不能取消退租。',
     not_applicable: '委託管理案件沒有退租。',
   },
 } as const;

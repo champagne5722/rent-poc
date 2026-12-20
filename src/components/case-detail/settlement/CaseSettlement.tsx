@@ -17,6 +17,7 @@ import { formatTaipei } from '@/lib/case-display';
 import { SETTLEMENT_NOTE_MAX, UNSETTLED_REASON_MAX, UNSETTLED_REASON_PRIVACY_HINT, type SettlementRecord } from '@/lib/case-settlement/types';
 import { SETTLEMENT_TEXT, settlementMethodLabel } from '@/lib/labels/case-settlement-labels';
 import { shortUlid } from '@/lib/pg/ulid';
+import CaseCancelPeriods from './CaseCancelPeriods';
 import { emptyCloseForm, firstCloseError, toCloseFormData, validateClose, type CloseForm } from './settlement-close';
 
 // 新版案件詳情「結算」頁籤（#1043，規格 #1028 R2，API 在 #1038）。業者在系統外結算與返還押金，回這裡記一筆紀錄，案件就結案。
@@ -76,7 +77,15 @@ export function SettlementBody({ caseId, caseState, load, submit, today, notice 
       </>
     );
   }
-  if (load.canClose) return <CloseForm submit={submit} reasonRequired={load.unsettledReasonRequired === true || submit.reasonRequiredByServer} today={today} />;
+  if (load.canClose) {
+    return (
+      <div className="flex flex-col gap-8">
+        {/* 提前終止的案件：結案前取消終止日之後的應收期別（#1043，R14）。不是提前終止時這一區不出現 */}
+        {caseState === 'settling' && <CaseCancelPeriods caseId={caseId} />}
+        <CloseForm submit={submit} reasonRequired={load.unsettledReasonRequired === true || submit.reasonRequiredByServer} today={today} />
+      </div>
+    );
+  }
   const reason = caseState === 'settling' ? SETTLEMENT_TEXT.noPermission : caseState === 'closed' ? SETTLEMENT_TEXT.closedWithoutRecord : SETTLEMENT_TEXT.notYetSettling;
   return (
     <section aria-label="結算">
