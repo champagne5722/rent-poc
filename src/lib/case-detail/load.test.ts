@@ -605,3 +605,46 @@ describe('放棄案件的入口（#1049）', () => {
     expect(view?.abandon).toBeUndefined();
   });
 });
+
+describe('委託的到期與終止（#1044）', () => {
+  const read = (caseId: string, terminate: boolean | undefined) => inA((tx) => readCaseDetail(tx, { caseId, now: new Date('2027-01-20T04:00:00Z'), can: terminate === undefined ? {} : { terminate } }));
+  const mandate = (kind: 'management' | 'letting_mandate', state: string) =>
+    inA(async (tx) => {
+      const id = await newCase(tx, kind, { unitId: await unit(tx) });
+      // 委託期間在草稿時設定，之後才換狀態（離開草稿後迄日不得修改）
+      await tx.query(`UPDATE org.cases SET term_start = '2026-02-01', term_end = '2027-01-31' WHERE id = $1`, [id]);
+      await tx.query(`UPDATE org.cases SET state = $2 WHERE id = $1`, [id, state]);
+      return id;
+    });
+
+  it('委託租賃生效中：帶終止入口與刊登下架，屬性欄寫到期日與剩幾天', async () => {
+    const view = await read(await mandate('letting_mandate', 'active'), true);
+    expect(view?.mandateEnd).toEqual({ phase: 'active', caseName: '委託租賃', delists: true, canTerminate: true });
+    expect(view?.facts).toContainEqual({ label: '到期日', value: '2027-01-31（還有 11 天）' });
+  });
+
+  it('沒有權限，或呼叫端沒說：仍看得到到期日，但不給終止入口', async () => {
+    const caseId = await mandate('management', 'active');
+    expect((await read(caseId, false))?.mandateEnd).toMatchObject({ phase: 'active', canTerminate: false });
+    expect((await read(caseId, undefined))?.mandateEnd).toMatchObject({ canTerminate: false });
+  });
+
+  it('已到期：顯示已到期，下一步寫委託已到期，沒有終止入口', async () => {
+    const view = await read(await mandate('letting_mandate', 'expired'), true);
+    expect(view?.mandateEnd).toMatchObject({ phase: 'expired', canTerminate: false });
+    expect(view?.nextStep.headline).toBe('委託已到期，案件已結束');
+    expect(view?.facts).toContainEqual({ label: '到期日', value: '2027-01-31（已到期）' });
+  });
+
+  it('已終止：沒有到期日，下一步寫委託已終止', async () => {
+    const view = await read(await mandate('management', 'terminated'), true);
+    expect(view?.mandateEnd).toMatchObject({ phase: 'terminated', canTerminate: false });
+    expect(view?.nextStep.headline).toBe('委託已終止，案件已結束');
+    expect(view?.facts.some((f) => f.label === '到期日')).toBe(false);
+  });
+
+  it('租賃案件沒有這一區', async () => {
+    const caseId = await inA(async (tx) => newCase(tx, 'lease', { unitId: await unit(tx) }));
+    expect((await read(caseId, true))?.mandateEnd).toBeUndefined();
+  });
+});

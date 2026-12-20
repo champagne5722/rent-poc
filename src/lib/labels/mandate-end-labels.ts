@@ -22,6 +22,31 @@ export const MANDATE_TERMINATE_TEXT = {
   terminated: '已終止委託。',
 } as const;
 
+/** 新版案件詳情概況的「終止委託」與已結束說明（#1044）。操作名稱沿用 MANDATE_TERMINATE_TEXT.submit。 */
+export const MANDATE_END_NEXT_TEXT = {
+  title: MANDATE_TERMINATE_TEXT.submit,
+  /** 生效中的說明。委託租賃另寫刊登。 */
+  activeLead: '平台只記錄終止，不判斷終止的事由。終止立刻生效，沒有終止日。',
+  activeDelist: '委託租賃終止後，這個租賃單位的刊登立刻下架。',
+  reasonLabel: '終止原因（必填）',
+  reasonCounter: (length: number, max: number) => `${length} / ${max} 字`,
+  /** 確認視窗：寫明立刻生效、不能復原與後續影響。 */
+  confirmTitle: (caseName: string) => `終止${caseName}`,
+  confirmBody: (delists: boolean) =>
+    delists
+      ? `${TERMINATE_CONSEQUENCE_NOTICE}這個租賃單位的刊登會立刻下架，屋主會收到通知。終止不能復原；要繼續委託時，雙方另簽新的委託租賃案件。`
+      : `${TERMINATE_CONSEQUENCE_NOTICE}屋主會收到通知。終止不能復原；底下進行中的租賃案件，由屋主到各案件按「${RELEASE_ACTION_LABEL}」，或與同一家業者續約。`,
+  confirmOk: MANDATE_TERMINATE_TEXT.confirmOk,
+  confirmBusy: '終止中…',
+  confirmCancel: MANDATE_TERMINATE_TEXT.confirmCancel,
+  /** 已結束的說明。 */
+  endedTitle: '委託已結束',
+  expired: '委託期間已到，案件已轉成已到期，不能再操作。',
+  terminated: '委託已終止，案件不能再操作。終止原因記在案件紀錄。',
+  endedDelist: '這個租賃單位的刊登已下架。要繼續委託時，雙方另簽新的委託租賃案件。',
+  endedKeep: '要繼續委託時，雙方另簽新的委託案件。',
+} as const;
+
 export const CASE_RELEASE_TEXT = {
   title: RELEASE_ACTION_LABEL,
   /** 屋主頁的說明，三句。 */
