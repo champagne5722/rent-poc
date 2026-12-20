@@ -2,7 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { FIXED_ENVIRONMENT, muteDevServerReload, signIn } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
 
-// 「設定 › 設計系統」的渲染後量測與截圖（#1132，#1128 的 G8、G9、G14，加上 G11 的 axe）。
+// 「設定 › 設計系統 › 代號」的渲染後量測與截圖（#1132，#1128 的 G8、G9、G14，加上 G11 的 axe）。
 // 這一頁只有平台營運者看得到內容，usability.e2e.ts 用屋主登入量不到，所以 axe 在這裡跑，違規必須是 0。版型是單欄的設定變體。
 // 期望值來自主題檔 src/components/reui/theme-linear.css：頁首 44px、按鈕 28px、內容欄最寬 960px、字級七級、預設品牌色 #5e6ad2。
 // 這支測試由 CI 的 usability 工作跑（design-system-*.e2e.ts），開發機不跑（#1006）。
@@ -10,7 +10,7 @@ import { axeCounts } from '../helpers/usability';
 // 測試改了品牌色，結束時一定還原成預設，同一個資料庫上的其他量測才不受影響。
 
 const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
-const ROUTE = '/settings/design-system';
+const ROUTE = '/settings/design-system/tokens';
 const API = '/api/settings/design-system';
 const SHOT = (name: string) => `e2e/screenshots/design-system-settings-${name}.png`;
 
@@ -65,7 +65,7 @@ test('結構與尺寸（G8、G9、G14），截圖：設定頁', async () => {
   const root = operator.locator('[data-template="single"]');
   await expect(root).toHaveCount(1);
   await expect(root).toHaveAttribute('data-variant', 'settings');
-  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['品牌色', '顏色', '字級', '尺寸']);
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['品牌色', '顏色', '狀態色', '字級', '尺寸', '版面寬度與間距']);
 
   const problems = await operator.evaluate(
     ([metrics, scale, fillable]) => {
