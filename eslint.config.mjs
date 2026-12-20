@@ -52,8 +52,16 @@ export const uiStructureExempt = [
   "src/components/reui/filters/**",
   "src/components/reui/cascader/**",
   "src/components/reui/hooks/**",
+  "src/components/reui/badge.tsx",
+  "src/components/reui/frame.tsx",
   // 測試檔：用假資料拼出各種寫法。
   "**/*.test.tsx",
+];
+
+// 設計系統 v2 已經改用頁面範本的頁面檔。
+const designSystemPages = [
+  "src/app/owner/(overview)/*.tsx",
+  "src/components/asset-overview/*.tsx",
 ];
 
 const eslintConfig = defineConfig([
@@ -77,6 +85,8 @@ const eslintConfig = defineConfig([
     "src/components/reui/filters/**",
     "src/components/reui/cascader/**",
     "src/components/reui/hooks/**",
+    "src/components/reui/badge.tsx",
+    "src/components/reui/frame.tsx",
   ]),
   // 可用性基準（第 1 層，共用正本的 usability-baseline skill）：jsx-a11y 的 strict 規則，前台與後台的畫面都適用，不分框架。
   // components 把各框架的元件對應到原生元素，規則才認得 antd、shadcn/ui 與 Next 的 Button、Input、Link。
@@ -123,6 +133,14 @@ const eslintConfig = defineConfig([
     ignores: inlineStyleExempt,
     plugins: { rent: rentPlugin },
     rules: { "rent/no-inline-style": "error" },
+  },
+  // 設計系統 v2：已經改用頁面範本（src/components/reui/templates/）的頁面檔只選範本並傳資料，
+  // 不得有 className、style、原生元素，也不得匯入範本以外的畫面來源。規則的說明在 eslint-rules/ds-page-composes-only.mjs。
+  // 頁面改用範本後把它的 page.tsx、loading.tsx 與主元件加進這份清單；全部改完時改成 src/app 與頁面元件全部適用。
+  {
+    files: designSystemPages,
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ds-page-composes-only": "error" },
   },
   // 頁面結構規則（#277）。違反是 0，任何新增都是錯誤。
   // 要為既有違反開基準，在檔案的設定寫 allow（見 eslint-rules/ui-structure-support.mjs）。

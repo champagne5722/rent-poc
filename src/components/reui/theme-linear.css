@@ -1,0 +1,180 @@
+/*
+ * 後台設計系統 v2 的主題：把 shadcn/ui 與 ReUI 的主題變數調成 Linear 亮色畫面的量測值。
+ * 數值的來源是設計系統草案的 tokens.json（2026-12-20，等使用者確認方向）。確認後這裡的值才寫進 DESIGN.md。
+ *
+ * 套用範圍：頁面裡有 data-ds="linear" 的範本時（src/components/reui/templates/），整個視窗換成這組值，
+ * 所以外框（側欄、工作區卡片）與範本用同一組數值。還沒改成範本的頁面沒有這個屬性，外觀不變。
+ * 全部頁面都改完後，把下面的 :root:has([data-ds='linear']) 換成 :root、拿掉 :where(...) 的前綴，並刪掉 reui.css 的舊值。
+ *
+ * 這個檔只有兩種內容：主題變數，與元件變體（.cn-*）的尺寸。頁面與範本不在這裡寫樣式。
+ */
+
+:root:has([data-ds='linear']) {
+  /* 強調色：只有這一個變數決定品牌色，改這一行整個後台跟著換 */
+  --brand: #0f766e;
+  --brand-hover: #0b5a54;
+  --brand-subtle: #e6f2f0;
+
+  /* 三層底色：視窗與側欄、工作區卡片、浮起的白 */
+  --sidebar: #efeff0;
+  --background: #f9f9fa;
+  --card: #ffffff;
+  --popover: #ffffff;
+  /* 滑過與選中 */
+  --muted: #ececed;
+  --accent: #ececed;
+  --secondary: #ececed;
+  --sidebar-accent: #e1e1e2;
+  /* 邊線：卡片與分隔線、白底控制項 */
+  --border: #e2e2e2;
+  --sidebar-border: #e2e2e2;
+  --input: #e3e3e3;
+  /* 三級文字 */
+  --foreground: #1b1b1b;
+  --card-foreground: #1b1b1b;
+  --popover-foreground: #1b1b1b;
+  --accent-foreground: #1b1b1b;
+  --secondary-foreground: #1b1b1b;
+  --sidebar-accent-foreground: #1b1b1b;
+  --muted-foreground: #59595b;
+  --sidebar-foreground: #59595b;
+  /* 草案是 #6f6f72：在工作區底色上 4.7:1，但在側欄底色 #efeff0 上只有 4.36:1（axe 量到）。加深到在側欄與滑過底色上都有 4.5:1 */
+  --tertiary-foreground: #69696c;
+  /* 主要動作 */
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --ring: var(--brand);
+  --sidebar-ring: var(--brand);
+  --sidebar-primary: #1b1b1b;
+  --sidebar-primary-foreground: #ffffff;
+  /* 狀態色：只當圖示色、圓點與文字色 */
+  --success: #187a31;
+  --warning: #a3560b;
+  --destructive: #c92a35;
+  --status-done: #187a31;
+  --status-warn: #a3560b;
+
+  /* 圓角：控制項 8px、卡片與面板 12px；按鈕、分頁、標籤是全圓角（元件變體） */
+  --radius: 8px;
+  --radius-control: 8px;
+  --radius-surface: 12px;
+
+  /* 字級：七級只用到這五個尺寸。text-sm 是預設（13px），頁首列的頁面名稱也是它 */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 15px;
+  --text-base--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --ui-font-size: 13px;
+  --ui-line-height: 20px;
+  --ui-font-weight: 500;
+  --ui-numeric: tabular-nums;
+
+  /* 外框：頁首列 44px、側欄 244px、列表的列 44px */
+  --shell-header-height: 44px;
+  --shell-sidebar-width: 244px;
+  --row-height: 44px;
+}
+
+:where(:root:has([data-ds='linear'])) {
+  /* 側欄寬度由 Sidebar 元件寫在行內樣式，只能用 !important 蓋過 */
+  [data-slot='sidebar-wrapper'] {
+    --sidebar-width: var(--shell-sidebar-width) !important;
+  }
+
+  /* MARK: 外框 */
+  .cn-sidebar-inset {
+    @apply border-border md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:shadow-none;
+  }
+
+  .cn-sidebar-menu-button {
+    @apply hover:bg-muted data-active:bg-sidebar-accent rounded-lg font-medium;
+  }
+
+  .cn-sidebar-menu-button-size-default,
+  .cn-sidebar-menu-button-size-sm {
+    @apply h-7 text-sm;
+  }
+
+  .cn-sidebar-group-label {
+    @apply text-tertiary-foreground text-xs font-medium;
+  }
+
+  .cn-sidebar-menu-badge {
+    @apply text-tertiary-foreground text-xs font-medium;
+  }
+
+  /* MARK: Button：預設高 28px、全圓角、13px／500 */
+  .cn-button {
+    @apply rounded-full text-sm font-medium;
+  }
+
+  .cn-button-variant-default {
+    @apply hover:bg-(--brand-hover);
+  }
+
+  .cn-button-variant-outline {
+    @apply border-input bg-card shadow-[0_1px_1px_rgb(0_0_0/0.04)];
+  }
+
+  .cn-button-variant-ghost {
+    @apply text-muted-foreground;
+  }
+
+  .cn-button-size-xs,
+  .cn-button-size-sm {
+    @apply h-6 rounded-full px-2.5 text-xs;
+  }
+
+  .cn-button-size-default {
+    @apply h-7 px-3;
+  }
+
+  .cn-button-size-lg {
+    @apply h-8 px-3.5;
+  }
+
+  .cn-button-size-icon-xs,
+  .cn-button-size-icon-sm {
+    @apply size-6 rounded-full;
+  }
+
+  .cn-button-size-icon {
+    @apply size-7;
+  }
+
+  .cn-button-size-icon-lg {
+    @apply size-8;
+  }
+
+  /* MARK: Item：列表的列，高 44px、13px／500 */
+  .cn-item {
+    @apply text-sm;
+  }
+
+  .cn-item-size-default {
+    @apply h-(--row-height) flex-nowrap gap-3 px-2 py-0;
+  }
+
+  .cn-item-title {
+    @apply text-sm font-medium;
+  }
+
+  .cn-item-group {
+    @apply gap-0;
+  }
+
+  /* MARK: Empty */
+  .cn-empty-title {
+    @apply text-base font-semibold;
+  }
+
+  .cn-empty-description {
+    @apply text-sm font-normal;
+  }
+}

@@ -3,7 +3,7 @@
 import { Button, Empty, Flex, Layout, Menu, Typography } from 'antd';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { OWNER_NAV_ITEMS, OWNER_ROOT_HREF, resolveOwnerNavKey } from '@/lib/nav';
+import { OWNER_NAV_ITEMS, OWNER_ROOT_HREF, resolveOwnerNavKey, shellFor } from '@/lib/nav';
 import type { OwnerSession } from '@/lib/owner-session';
 import ShellHeader from './ShellHeader';
 import styles from './OwnerShell.module.css';
@@ -19,6 +19,8 @@ export default function OwnerShell({
 }) {
   const pathname = usePathname();
   const selected = resolveOwnerNavKey(pathname);
+  // 資產總覽（/owner 本身）用後台外框（AppShell），這裡不再包一層；/owner 底下的其他頁面照舊
+  if (shellFor(pathname) !== 'owner') return children;
 
   return (
     <Layout className={styles.root}>

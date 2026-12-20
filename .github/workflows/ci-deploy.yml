@@ -184,7 +184,8 @@ jobs:
       - name: 安裝 Chromium
         run: npx playwright install --with-deps chromium
       - name: 渲染檢查
-        run: E2E_SERVER=dev scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts --trace off
+        # design-system.e2e.ts：設計系統 v2 的渲染後量測（頁首列、列高、按鈕、外框、字級），對已改用頁面範本的頁面生效
+        run: E2E_SERVER=dev scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts e2e/flows/design-system.e2e.ts --trace off
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:

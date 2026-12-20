@@ -144,6 +144,9 @@ export const FRONT_ROOT_HREF = '/rent';
 
 export function shellFor(pathname: string): ShellKind {
   if (matches(pathname, FRONT_ROOT_HREF)) return 'front';
+  // 資產總覽（/owner 本身）放在後台外框裡，和側欄的其他項目同一個外框（設計系統 v2 的總覽範本）。
+  // /owner 底下的其他頁面（屋主端的唯讀案件頁）還在屋主端殼層，之後逐頁移過來
+  if (pathname === OWNER_ROOT_HREF || pathname === `${OWNER_ROOT_HREF}/`) return 'admin';
   if (matches(pathname, OWNER_ROOT_HREF)) return 'owner';
   if (matches(pathname, TENANT_ROOT_HREF)) return 'tenant';
   return 'admin';

@@ -90,8 +90,9 @@ const TARGETS: Target[] = [
   { name: '新版資產列表的摘要', path: '/properties?account=lin%40example.com', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
   { name: '新版資產列表的摘要（資料庫）', path: '/properties', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
-  { name: '新版資產總覽', path: '/owner' },
-  { name: '新版資產總覽（帶 account）', path: '/owner?account=lin%40example.com' },
+  // 資產總覽在後台外框裡（設計系統 v2 的總覽範本），所以也量外框的捲動結構
+  { name: '新版資產總覽', path: '/owner', ...BACKOFFICE },
+  { name: '新版資產總覽（帶 account）', path: '/owner?account=lin%40example.com', ...BACKOFFICE },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
   // 舊的合約網址導到新頁（#955）：列表導到案件列表，建立合約導到資產的案件分頁，量的是導向後的頁面
   { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },

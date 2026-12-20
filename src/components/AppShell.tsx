@@ -51,7 +51,7 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
       <SidebarProvider className="h-svh overflow-hidden">
         <AdminSidebar menu={menu} selected={selected} unread={unread} identities={identities} />
         <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
-          <header className={`${styles.bar} flex h-12 shrink-0 items-center gap-2 px-4`}>
+          <header className={`${styles.bar} flex h-(--shell-header-height) shrink-0 items-center gap-2 px-4`}>
             <SidebarTrigger className="-ml-1" aria-label="收合或展開側欄" />
             <div className={`${styles.barTrail} flex items-center gap-2`}>
               <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />

@@ -99,8 +99,10 @@ describe('殼層導覽定義', () => {
 
 describe('shellFor（依路徑選殼層）', () => {
   it.each([
-    ['/owner', 'owner'],
-    ['/owner/', 'owner'],
+    // 資產總覽在後台外框裡；/owner 底下的其他頁面還在屋主端殼層
+    ['/owner', 'admin'],
+    ['/owner/', 'admin'],
+    ['/owner/cases/01ABC', 'owner'],
     ['/tenant', 'tenant'],
     ['/tenant/', 'tenant'],
     ['/tenant/cases/01ABC', 'tenant'],

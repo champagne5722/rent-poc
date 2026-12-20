@@ -11,7 +11,8 @@ import OwnerShell from './OwnerShell';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
-  usePathname: () => '/owner',
+  // 資產總覽（/owner 本身）用後台外框，屋主端殼層只包 /owner 底下的其他頁面
+  usePathname: () => '/owner/cases/01ABC',
 }));
 
 const session: OwnerSession = { partyId: 'party-1', ownerOrgId: 'org-1', displayName: '王先生' };
