@@ -8,6 +8,8 @@ import { Label } from '@/components/reui/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/reui/ui/native-select';
 import { Textarea } from '@/components/reui/ui/textarea';
 import { errorProps } from '@/components/field-error';
+import HandoverDraftPhotos from './HandoverDraftPhotos';
+import { draftPhotos } from '@/lib/case-detail/handover-photos';
 import { saveDraft, submitInspection } from '@/components/inspection/inspection-api';
 import {
   fieldId,
@@ -22,13 +24,13 @@ import {
   type DraftForm,
   type MeterKey,
 } from '@/components/inspection/form-state';
-import type { InspectionKind, InspectionView } from '@/lib/inspection-records/types';
+import type { InspectionKind, InspectionPhoto, InspectionView } from '@/lib/inspection-records/types';
 import { INSPECTION_KIND_TEXT, INSPECTION_TEXT, METER_FIELD_LABELS } from '@/lib/labels/inspection-labels';
 
 // 入住與退租點交的草稿表單（#1040）。欄位規則與驗證用舊版同一份（inspection/form-state），伺服器仍是最後一道檢查。
 // 欄位有：點交日期、電表、瓦斯表、水表（選填）、每列設備的狀態與備註、整體備註；退租點交每列另有「現在的設備」。
 // 送出不可逆（送出後內容鎖定，只能補充），所以先檢查必填、通過才開確認視窗；有缺的欄位把原因寫在欄位旁，並在表單上方列出摘要。
-// 主要按鈕只有「送出」一顆；儲存草稿用 outline。送出後的照片與補充紀錄在 HandoverNotes（#1100）；草稿的照片上傳還沒做。
+// 主要按鈕只有「送出」一顆；儲存草稿用 outline。草稿的照片上傳與移除在 HandoverDraftPhotos（#1103）；送出後的照片與補充紀錄在 HandoverNotes（#1100）。
 
 const SCOPE = 'handover';
 
@@ -66,6 +68,9 @@ export default function HandoverDraft({ caseId, kind, view, onChanged }: Handove
     setNotice('');
   };
   const setRow = (rowNo: number, patch: Partial<DraftForm['rows'][number]>) => set({ rows: form.rows.map((r) => (r.rowNo === rowNo ? { ...r, ...patch } : r)) });
+
+  // 照片的上傳與移除已經存在伺服器，所以直接把新的清單換進上層的紀錄，不經過「儲存草稿」
+  const onPhotosChanged = (next: InspectionPhoto[]) => onChanged({ ...view, photos: [...view.photos.filter((p) => p.supplementId !== null), ...next] });
 
   const persist = async (): Promise<InspectionView | null> => {
     const result = await saveDraft(caseId, view.record.id, toPatch(form));
@@ -217,6 +222,8 @@ export default function HandoverDraft({ caseId, kind, view, onChanged }: Handove
           </ul>
         </section>
       )}
+
+      <HandoverDraftPhotos caseId={caseId} inspectionId={view.record.id} photos={draftPhotos(view.photos)} rows={view.record.rows} disabled={busy !== null} onPhotosChanged={onPhotosChanged} />
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={noteId}>
