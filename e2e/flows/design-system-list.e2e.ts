@@ -30,7 +30,8 @@ for (const entry of listRoutes) {
       test.setTimeout(180_000);
       owner = await newUserContext(browser, { storageState: OWNER_STATE });
       const ownerPage = await owner.newPage();
-      const property = await seedProperty(ownerPage, `版型量測物件 ${uniqueSuffix()}`);
+      // 地址不用 seedProperty 的預設值：usability.e2e.ts 的種子用預設地址，同址會讓它的 getByRole 比對到 2 個元素
+      const property = await seedProperty(ownerPage, `版型量測物件 ${uniqueSuffix()}`, '台北市信義區松仁路 1 號 5 樓');
       await verifyPropertyViaApi(ownerPage, browser, property, { submitOnly: true });
       operator = await newUserContext(browser);
       page = await operator.newPage();
