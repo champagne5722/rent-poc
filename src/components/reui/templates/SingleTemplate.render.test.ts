@@ -138,11 +138,11 @@ describe('單欄版型的結構', () => {
       expect(showcase({ specimen: { id: 'textarea', part: 'sizes' } })).toContain('這個元件沒有這種選項');
     });
 
-    it('區段寫出由哪些自動檢查守住（白話）；檔案位置與檢查代號只在滑過提示', () => {
-      const out = showcase({ source: { text: '由自動檢查守住：元件原樣使用，不改寫', detail: 'src/components/reui/ui/button.tsx · G3、G11' } });
-      const line = /<p[^>]*data-slot="section-source"[^>]*>([^<]*)<\/p>/.exec(out);
-      expect(line?.[1]).toBe('由自動檢查守住：元件原樣使用，不改寫');
-      expect(line?.[0]).toContain('title="src/components/reui/ui/button.tsx · G3、G11"');
+    it('範例段的單一項不再寫一次「範例」，段標題已經是範例', () => {
+      const out = showcase({ specimen: { id: 'button', part: 'example' } });
+      expect(out).toContain('data-slot="specimen"');
+      expect(out).not.toContain('data-slot="specimen-label"');
+      expect(out).not.toContain('>範例<');
     });
 
     it('範例段的名稱在範例上方，名稱與說明不擠在窄欄（CI 截圖：一字一行）', () => {
