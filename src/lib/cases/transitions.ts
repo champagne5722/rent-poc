@@ -102,7 +102,8 @@ export type CaseInput =
   // 使用者操作
   /** 放棄。簽署中的案件得在另一份文件被拒簽或撤回之後放棄（見 abandonBlocker）。 */
   | { type: 'abandon'; reason?: string | null; contractEndedByAgreement?: boolean }
-  | { type: 'start_move_out' }
+  /** `endPayload` 是結束原因（#1038，src/lib/inspection-records/end-reason.ts 的 endReasonPayload），原樣寫進 move_out_started 事件。 */
+  | { type: 'start_move_out'; endPayload?: Readonly<Record<string, string | boolean | null>> }
   | { type: 'cancel_move_out' }
   | { type: 'complete_move_out_inspection' }
   /** 業者記錄點交證明在系統外完成（MIL-254）。與 complete_move_out_inspection 同一個轉移，事件多一個固定的 via，說明走哪一條路。 */
@@ -321,7 +322,7 @@ function decideLease(
     case 'abandon':
       return decideAbandon(snapshot, input, now);
     case 'start_move_out':
-      return state === 'active' ? decision('move_out', 'move_out_started', now) : null;
+      return state === 'active' ? decision('move_out', 'move_out_started', now, input.endPayload ?? {}) : null;
     case 'cancel_move_out':
       return state === 'move_out' ? decision('active', 'move_out_cancelled', now) : null;
     case 'complete_move_out_inspection':

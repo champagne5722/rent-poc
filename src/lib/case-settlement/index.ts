@@ -5,7 +5,8 @@ export { parseSettlementRequest, type ParseSettlementRequestResult, type Settlem
 export {
   SETTLEMENT_METHODS,
   SETTLEMENT_NOTE_MAX,
-  SETTLEMENT_UNSETTLED_REASON,
+  UNSETTLED_REASON_MAX,
+  UNSETTLED_REASON_PRIVACY_HINT,
   type RecordSettlementInput,
   type RecordSettlementResult,
   type SettlementEvidenceInput,

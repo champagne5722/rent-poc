@@ -7,11 +7,14 @@ export type SettlementMethod = (typeof SETTLEMENT_METHODS)[number];
 /** 備註的字數上限（字元，與資料庫 char_length 一致）。 */
 export const SETTLEMENT_NOTE_MAX = 500;
 
+/** 未結原因的字數上限（字元）。 */
+export const UNSETTLED_REASON_MAX = 200;
+
 /**
- * 押金餘額不是 0 時結案的固定原因。寫進案件事件，事件寫入後刪不掉（ADR-0019 決議 5），
- * 所以不放使用者輸入。備註只存在 org.case_settlements。
+ * 畫面在未結原因欄旁邊必須顯示的提示。未結原因寫進案件事件，事件寫入後刪不掉（ADR-0019 決議 5），
+ * 所以不要填個人資料。備註只存在 org.case_settlements，不進事件。
  */
-export const SETTLEMENT_UNSETTLED_REASON = '押金餘額不是 0，業者已在系統外結算';
+export const UNSETTLED_REASON_PRIVACY_HINT = '未結原因會寫進案件紀錄，寫入後無法刪除。請不要填姓名、電話、地址或證號等個人資料。';
 
 /** 已寫入的紀錄。給畫面用，不含證明檔的 key 與雜湊。 */
 export interface SettlementRecord {
@@ -42,6 +45,11 @@ export interface RecordSettlementInput {
   /** YYYY-MM-DD，必須是存在的日期。 */
   settledOn: string;
   note: string;
+  /**
+   * 未結原因（R2，ADR-0016 決議 6，#1038）。押金餘額不是 0 時必填，寫進結案事件並寫 `case.unsettled_close` 稽核；
+   * 沒有填回 `unsettled_reason_required`，什麼都不寫。押金餘額是 0 時不使用。
+   */
+  unsettledReason?: string | null;
   evidence: SettlementEvidenceInput | null;
   /** 記錄的人，必須等於目前請求的使用者（資料庫觸發器再檢查一次）。 */
   actorPartyId: string;
@@ -64,6 +72,8 @@ export type SettlementFailure =
   /** 案件不在結算中。 */
   | { reason: 'wrong_state' }
   | { reason: 'settled_on_in_future' }
+  /** 押金餘額不是 0，沒有填未結原因（R2）。 */
+  | { reason: 'unsettled_reason_required' }
   /** 屋主結案時委託仍然有效（MIL-246）：案件由業者處理。 */
   | { reason: 'mandate_still_valid' }
   /** 包租案件底下有未結束的轉租案件。ID 都是主辦組織自己的案件，最多列 100 筆，total 是全部的筆數。 */

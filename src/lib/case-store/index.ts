@@ -98,3 +98,4 @@ export {
   type CreateCaseFromPropertyInput,
   type EntryProperty,
 } from './property-entry';
+export { openSubleasesOf } from './open-subleases';

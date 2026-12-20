@@ -153,7 +153,7 @@ export async function runMoveOut(ctx: SeedCtx, rec: MoveOutRec, target: MoveOutT
         await stepInspection(ctx, rec, caseId, now, actor, times);
       } else if (now.state === 'settling') {
         const settled = await asHost(ctx, rec, times.settle, 'settle', hostAuthorize('case.close', caseId), (tx) =>
-          recordSettlement(tx, { caseId, method: 'external', settledOn: moveOutDateOf(rec), note: '押金已在系統外結算並返還', evidence: null, actorPartyId: actor, path: 'host_org', now: times.settle }),
+          recordSettlement(tx, { caseId, method: 'external', settledOn: moveOutDateOf(rec), note: '押金已在系統外結算並返還', unsettledReason: '押金已在系統外結算並返還，平台的押金台帳沒有沖帳', evidence: null, actorPartyId: actor, path: 'host_org', now: times.settle }),
         );
         if (!settled.ok) failed('系統外結算', settled.failure.reason);
       } else {

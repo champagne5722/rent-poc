@@ -1,7 +1,6 @@
 import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SETTLEMENT_UNSETTLED_REASON } from '@/lib/case-settlement';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { sha256Hex } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
@@ -240,24 +239,64 @@ describe('POST /api/cases/[id]/settlement 記錄後結案', () => {
     expect(await settlementRows(caseId)).toHaveLength(0);
   });
 
-  it('押金餘額不是 0 仍然結案：事件放固定原因、寫未結稽核、不寫任何台帳', async () => {
+  it('押金餘額不是 0 而沒有填未結原因：422 unsettled_reason_required，不寫任何記錄（R2，#1038）', async () => {
+    const caseId = await seedCase({ variant: 'managed' });
+    await seedDepositBalance(caseId);
+    for (const body of [OK_BODY, { ...OK_BODY, unsettledReason: '   ' }]) {
+      const res = await postSettlement(jsonReq(body), ids(caseId));
+      expect(res.status).toBe(422);
+      expect((await json(res)).code).toBe('unsettled_reason_required');
+    }
+    expect(await caseState(caseId)).toBe('settling');
+    expect(await settlementRows(caseId)).toHaveLength(0);
+    expect((await audits()).some((a) => a.action === 'case.unsettled_close')).toBe(false);
+  });
+
+  it('未結原因超過 200 字：400', async () => {
+    const caseId = await seedCase({ variant: 'managed' });
+    await seedDepositBalance(caseId);
+    const res = await postSettlement(jsonReq({ ...OK_BODY, unsettledReason: '字'.repeat(201) }), ids(caseId));
+    expect(res.status).toBe(400);
+    expect(await caseState(caseId)).toBe('settling');
+  });
+
+  it('押金餘額不是 0 填了未結原因仍然結案：事件記使用者填的原因、寫未結稽核、不寫任何台帳（R2）', async () => {
     const caseId = await seedCase({ variant: 'managed' });
     await seedDepositBalance(caseId);
     const entriesBefore = await inA(async (tx) => (await tx.query(`SELECT 1 FROM org.ledger_entries WHERE case_id = $1`, [caseId])).rows.length);
 
-    const res = await postSettlement(jsonReq(OK_BODY), ids(caseId));
+    const res = await postSettlement(jsonReq({ ...OK_BODY, unsettledReason: '  承租人尚有欠費，押金待協商  ' }), ids(caseId));
     expect(res.status).toBe(201);
     expect((await json(res)).data.unsettledDeposit).toBe(true);
     expect(await caseState(caseId)).toBe('closed');
 
     const closed = (await caseEvents(caseId)).find((e) => e.type === 'closed');
-    expect(closed?.payload).toMatchObject({ depositBalanceNonZero: true, unsettledReason: SETTLEMENT_UNSETTLED_REASON });
+    expect(closed?.payload).toMatchObject({ depositBalanceNonZero: true, unsettledReason: '承租人尚有欠費，押金待協商' });
     expect(JSON.stringify(closed?.payload)).not.toContain(OK_BODY.note);
     const log = await audits();
-    expect(log.some((a) => a.action === 'case.unsettled_close')).toBe(true);
+    const unsettled = log.find((a) => a.action === 'case.unsettled_close');
+    expect(unsettled).toBeDefined();
+    // 稽核不放原因文字：使用者輸入可能含個資，稽核刪不掉
+    expect(JSON.stringify(unsettled?.payload)).not.toContain('欠費');
     expect(log.some((a) => a.action === 'case.settlement_record')).toBe(true);
     const entriesAfter = await inA(async (tx) => (await tx.query(`SELECT 1 FROM org.ledger_entries WHERE case_id = $1`, [caseId])).rows.length);
     expect(entriesAfter).toBe(entriesBefore);
+  });
+
+  it('押金餘額是 0 時未結原因不需要，填了也不寫進事件', async () => {
+    const caseId = await seedCase({ variant: 'managed' });
+    const res = await postSettlement(jsonReq({ ...OK_BODY, unsettledReason: '多填的' }), ids(caseId));
+    expect(res.status).toBe(201);
+    const closed = (await caseEvents(caseId)).find((e) => e.type === 'closed');
+    expect(closed?.payload).toMatchObject({ depositBalanceNonZero: false, unsettledReason: null });
+  });
+
+  it('GET 的 meta 告訴畫面要不要填未結原因', async () => {
+    const zero = await seedCase({ variant: 'managed' });
+    const owed = await seedCase({ variant: 'managed' });
+    await seedDepositBalance(owed);
+    expect((await json(await getSettlement(getReq(), ids(zero)))).meta).toMatchObject({ unsettledReasonRequired: false });
+    expect((await json(await getSettlement(getReq(), ids(owed)))).meta).toMatchObject({ unsettledReasonRequired: true });
   });
 
   it('結案事件、紀錄與稽核在同一個交易：結案事件寫入失敗時全部回滾，檔案刪掉', async () => {
@@ -511,16 +550,16 @@ describe('GET /api/cases/[id]/settlement', () => {
   it('結案前 data 是 null，canClose 看角色；結案後回紀錄，canClose 是 false', async () => {
     const caseId = await seedCase();
     let body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body).toEqual({ data: null, meta: { canClose: true } });
+    expect(body).toEqual({ data: null, meta: { canClose: true, unsettledReasonRequired: false } });
 
     asOrg('viewer');
     body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body).toEqual({ data: null, meta: { canClose: false } });
+    expect(body).toEqual({ data: null, meta: { canClose: false, unsettledReasonRequired: false } });
 
     asOrg('admin');
     await postSettlement(formReq(OK_BODY, { name: 'a.pdf', bytes: PDF }), ids(caseId));
     body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body.meta).toEqual({ canClose: false });
+    expect(body.meta).toEqual({ canClose: false, unsettledReasonRequired: false });
     expect(body.data).toMatchObject({ caseId, settledOn: '2026-01-15', note: OK_BODY.note, method: 'external', hasEvidence: true, evidenceName: 'a.pdf' });
   });
 

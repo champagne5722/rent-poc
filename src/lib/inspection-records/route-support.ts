@@ -134,6 +134,14 @@ export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' |
       return jsonError(409, action === 'start' ? '案件必須在生效中，才能發起退租' : '案件不在退租中，不能取消退租', 'wrong_state');
     case 'inspection_submitted':
       return jsonError(409, '退租點交已經送出，不能取消退租', 'inspection_submitted');
+    case 'out_of_term':
+      return jsonError(400, '終止日不得早於租期開始，也不得晚於租期結束', 'out_of_term');
+    case 'terminated_by_required':
+      return jsonError(400, '包租案件提前終止時，請說明是不是屋主提前終止', 'terminated_by_required');
+    case 'known_on_required':
+      return jsonError(400, '屋主提前終止包租時，請填知悉的日期', 'known_on_required');
+    case 'known_on_in_future':
+      return jsonError(400, '知悉的日期不得晚於今天', 'known_on_in_future');
   }
 }
 

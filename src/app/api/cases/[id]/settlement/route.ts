@@ -12,6 +12,7 @@ import {
   type SettlementFailure,
 } from '@/lib/case-settlement';
 import { checkCloseAccess, readSettlementBody, settlementFailureResponse } from '@/lib/case-settlement/route-support';
+import { getDepositBalance } from '@/lib/case-ledger';
 import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -28,13 +29,15 @@ import { toDbContext, Unauthenticated } from '@/lib/request-context';
 // 同步完成：結算紀錄、結案事件與稽核事件在一個交易內提交。
 //
 // 請求可以是 JSON，也可以是 multipart/form-data（附證明檔，欄位名 evidence）。證明檔選填，大小上限 5 MB，只收 PDF、JPEG、PNG。
-// 欄位：settledOn（YYYY-MM-DD，不得晚於今天）、note（1 到 500 字）、method（目前只有 external，可省略）。
+// 欄位：settledOn（YYYY-MM-DD，不得晚於今天）、note（1 到 500 字）、method（目前只有 external，可省略）、
+//       unsettledReason（未結原因，0 到 200 字；押金餘額不是 0 時必填，R2，#1038）。
 // 檔案寫進 FileStore 在交易外，所以先過一次權限，再寫檔，再開交易。失敗時剛寫的檔案刪掉，不留孤兒檔。
 //
 // 回應：201 { data: { state: 'closed', record, unsettledDeposit } }。
 // 錯誤：400 請求不合法、413 證明檔太大、409 mandate_still_valid（屋主結案時委託仍然有效）、409 wrong_state（不在結算中，含已結案）、409 not_applicable（委託管理案件）、
-//       409 open_subleases（包租案件底下有未結束的轉租案件，帶 subleaseCaseIds 與 total）、422 settled_on_in_future。
-// 押金餘額不是 0 時仍然結案，unsettledDeposit 是 true，並寫未結稽核（ADR-0016 決議 6）。
+//       409 open_subleases（包租案件底下有未結束的轉租案件，帶 subleaseCaseIds 與 total）、422 settled_on_in_future、
+//       422 unsettled_reason_required（押金餘額不是 0，沒有填未結原因）。
+// 押金餘額不是 0 時仍然結案，unsettledDeposit 是 true，未結原因寫進結案事件，並寫未結稽核（ADR-0016 決議 6）。
 
 type Precheck = { kind: 'ok'; orgId: string } | { kind: 'failure'; failure: SettlementFailure };
 
@@ -103,6 +106,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     method: parsed.value.method,
     settledOn: parsed.value.settledOn,
     note: parsed.value.note,
+    unsettledReason: parsed.value.unsettledReason,
     evidence,
     actorPartyId: rc.partyId,
     path,
@@ -139,8 +143,9 @@ function created(result: Extract<RecordSettlementResult, { ok: true }>): Respons
 }
 
 // 讀這個案件的系統外結算紀錄（MIL-243）。權限是 case.read_settlement：只有主辦組織的成員，含 viewer。
-// 回應：200 { data: SettlementRecord | null, meta: { canClose } }。案件還沒結案時 data 是 null。
+// 回應：200 { data: SettlementRecord | null, meta: { canClose, unsettledReasonRequired } }。案件還沒結案時 data 是 null。
 // canClose 是呼叫者現在能不能記錄（case.close，含案件狀態），給畫面決定要不要顯示表單。
+// unsettledReasonRequired 是押金餘額不是 0：畫面必須顯示未結原因欄並要求填寫（R2，#1038）。
 // 屋主（代管租賃案件的 lessor，MIL-246 畫面段）走第二條路徑，只在案件結算中時讀得到：data 一律是 null，不給結算紀錄與證明檔，
 // canClose 在「委託已無效」時才是 true，與 POST 屋主路徑的條件相同。委託是否有效在案件所在的組織內判定。
 // 其他人與其他狀態（承租人、別的屋主、別的案件變體的 lessor、不是成員、案件不在結算中）回 404，與案件不存在逐位元相同。
@@ -166,14 +171,15 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
       if (!read.allowed || read.grant.via !== 'host_org') return null;
       const record = await getSettlementRecord(tx, id);
       const canClose = (await checkCloseAccess(tx, id)).kind === 'allowed';
-      return jsonOk({ data: record, meta: { canClose } });
+      const unsettledReasonRequired = (await getDepositBalance(tx, id)) !== 0;
+      return jsonOk({ data: record, meta: { canClose, unsettledReasonRequired } });
     });
     if (host) return host;
   }
 
   try {
     return await withCaseMemberTx(rc, { caseId: id, action: 'case.close' }, async (tx) =>
-      jsonOk({ data: null, meta: { canClose: !(await hasValidMandate(tx, tx.caseId)) } }),
+      jsonOk({ data: null, meta: { canClose: !(await hasValidMandate(tx, tx.caseId)), unsettledReasonRequired: (await getDepositBalance(tx, tx.caseId)) !== 0 } }),
     );
   } catch (error) {
     if (!(error instanceof Forbidden)) throw error;

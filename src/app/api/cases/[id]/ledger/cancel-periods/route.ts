@@ -14,6 +14,7 @@ import { authorize } from '@/lib/authorize';
 // 回應：
 //   200 `{ data: { cancelledPeriods: ['2027-01'] } }`。重送同一個終止日回 200 與空陣列。
 //   400 終止日缺少或不是合法的 YYYY-MM-DD。只有通過授權的人看得到。
+//   400 `out_of_term`：終止日早於租期開始或晚於租期結束（#1038），帶 termStart、termEnd。租期取案件的租期，案件沒有時取應收期別的起訖。
 //   409 `wrong_state`：案件不在結算中。只有通過授權的人看得到。
 //   404：案件不存在、沒有權限、不是租賃案件，回應逐位元相同。
 
@@ -34,6 +35,8 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     switch (result.reason) {
       case 'invalid_date':
         return jsonError(400, '終止日必須是存在的日期，格式 YYYY-MM-DD');
+      case 'out_of_term':
+        return jsonOk({ error: '終止日不得早於租期開始，也不得晚於租期結束', code: 'out_of_term', termStart: result.termStart, termEnd: result.termEnd }, { status: 400 });
       case 'wrong_state':
         return jsonError(409, '案件不在結算中，不能取消應收期別', 'wrong_state');
       case 'not_found':

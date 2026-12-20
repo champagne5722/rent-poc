@@ -1,10 +1,13 @@
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
-import { dispatch, getCase } from '../case-store';
+import { dispatch, getCase, openSubleasesOf } from '../case-store';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import { decideHandoverRecordTransition } from '../tenancy-records';
+import { leaseTermBounds, withinTerm } from '../case-ledger/terminate';
+import { notify } from '../notifications';
 import { advanceCaseAfterMoveOutInspection, type AdvanceOutcome } from './case-advance';
+import { endReasonPayload, subleaseNoticeDeadline, type MoveOutEndReason } from './end-reason';
 import type { DemandNoticeInput } from './content';
 import { confirmedPartyIds, dbToday, findRecord, getInspection, latestDeadlineNotice, listDemandNotices, requiredLessees } from './repository';
 import type { InspectionView } from './types';
@@ -22,24 +25,97 @@ import type { InspectionView } from './types';
 
 // --- 發起與取消退租（F3）-----------------------------------------------------------------------------
 
-export type MoveOutFailure = 'not_found' | 'not_applicable' | 'wrong_state' | 'inspection_submitted';
+export type MoveOutFailure =
+  | 'not_found'
+  | 'not_applicable'
+  | 'wrong_state'
+  | 'inspection_submitted'
+  /** 提前終止的終止日早於租期開始或晚於租期結束（#1038）。 */
+  | 'out_of_term'
+  /** 包租案件提前終止，沒有說是不是屋主提前終止（R12 要靠它判斷）。 */
+  | 'terminated_by_required'
+  /** 屋主提前終止包租，沒有填包租業者知悉的日期。 */
+  | 'known_on_required'
+  /** 知悉日晚於今天。 */
+  | 'known_on_in_future';
 
-export type MoveOutResult = { ok: true; state: 'move_out' | 'active' } | { ok: false; reason: MoveOutFailure };
+/**
+ * 屋主提前終止包租時給包租業者的提醒（R12，ADR-0104 決議 4，條例第 30 條第 1 項）。
+ * deadline 是知悉的次日起五日內的最後一天。subleaseCaseIds 是這個包租案件底下還沒結束的轉租案件，最多 100 筆，total 是全部的筆數。
+ */
+export interface SubleaseNoticeReminder {
+  deadline: string;
+  subleaseCaseIds: string[];
+  total: number;
+}
+
+export type MoveOutResult =
+  | { ok: true; state: 'move_out'; subleaseNotice: SubleaseNoticeReminder | null }
+  | { ok: true; state: 'active' }
+  | { ok: false; reason: MoveOutFailure };
+
+/** 包租提前終止時給主辦組織的站內通知。不放原因文字與承租人資料：原因是使用者輸入，可能含個資。 */
+export function subleaseNoticeDueText(deadline: string, total: number): { title: string; body: string } {
+  return {
+    title: '屋主提前終止包租：請通知轉租的承租人',
+    body:
+      `屋主提前終止包租，底下有 ${total} 件轉租案件還沒結束。轉租不會自動終止。` +
+      `依租賃住宅市場發展及管理條例第 30 條第 1 項，請在 ${deadline}（含）以前通知這些承租人終止轉租契約。` +
+      '期限的最後一天是休息日時，依民法第 122 條順延到下一個上班日。',
+  };
+}
 
 /**
  * 發起退租：案件從 active 進 move_out（dispatch 的 start_move_out）。委託管理案件沒有退租。
  * 承租人沒有這個權限（ADR-0016 決議 7），權限由 route 的 authorize('move_out.start') 把關。
+ *
+ * 結束原因（#1038）寫進 move_out_started 事件。提前終止時終止日必須在租期內。
+ * 包租案件提前終止時必須說明是不是屋主提前終止；是的話必須填知悉日，系統算出通知轉租承租人的期限，
+ * 列出底下還沒結束的轉租案件，並在主辦組織寫站內通知（R12）。轉租案件不自動結束，狀態不變。
+ * `endReason` 是 null 時照舊發起（結束原因由畫面補上之前的相容），事件的 endReason 是 null。
+ * `now` 是事件發生的時間，預設是現在。示範資料用它帶規格的日期（ADR-0115），網站的身分傳與資料庫時間差超過 5 分鐘的值會被資料庫擋下。
  */
-/** `now` 是事件發生的時間，預設是現在。示範資料用它帶規格的日期（ADR-0115），網站的身分傳與資料庫時間差超過 5 分鐘的值會被資料庫擋下。 */
-export async function startMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string; now?: Date }): Promise<MoveOutResult> {
+export async function startMoveOut(
+  tx: OrgTx,
+  input: { caseId: string; actorPartyId: string; endReason?: MoveOutEndReason | null; now?: Date },
+): Promise<MoveOutResult> {
   const kase = await getCase(tx, input.caseId);
   if (!kase) return { ok: false, reason: 'not_found' };
   if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
   if (kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
-  const result = await dispatch(tx, input.caseId, { type: 'start_move_out' }, { actor: { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) });
+
+  const endReason = input.endReason ?? null;
+  let noticeDeadline: string | null = null;
+  if (endReason?.kind === 'early_termination') {
+    if (!withinTerm(endReason.terminationDate, await leaseTermBounds(tx, input.caseId))) return { ok: false, reason: 'out_of_term' };
+    if (kase.caseKind === 'master_lease') {
+      if (endReason.terminatedByLessor === null) return { ok: false, reason: 'terminated_by_required' };
+      if (endReason.terminatedByLessor) {
+        if (endReason.knownOn === null) return { ok: false, reason: 'known_on_required' };
+        if (endReason.knownOn > (await dbToday(tx))) return { ok: false, reason: 'known_on_in_future' };
+        noticeDeadline = subleaseNoticeDeadline(endReason.knownOn);
+      }
+    }
+  }
+
+  const result = await dispatch(
+    tx,
+    input.caseId,
+    { type: 'start_move_out', endPayload: endReasonPayload(endReason, noticeDeadline) },
+    { actor: { partyId: input.actorPartyId }, ...(input.now ? { now: input.now } : {}) },
+  );
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.start', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
-  return { ok: true, state: 'move_out' };
+
+  let subleaseNotice: SubleaseNoticeReminder | null = null;
+  if (noticeDeadline !== null) {
+    const open = await openSubleasesOf(tx, input.caseId);
+    subleaseNotice = { deadline: noticeDeadline, subleaseCaseIds: open.ids, total: open.total };
+    if (open.total > 0) {
+      await notify(tx, { kind: 'master_lease.sublease_notice_due', ...subleaseNoticeDueText(noticeDeadline, open.total), linkPath: `/cases/${input.caseId}` });
+    }
+  }
+  return { ok: true, state: 'move_out', subleaseNotice };
 }
 
 /**
