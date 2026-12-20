@@ -30,6 +30,14 @@ export default function RepairCompleteDialog({ caseId, record, onDone }: RepairC
   const errors = submitted ? validateComplete(form, record) : {};
   const set = (key: keyof CompleteForm) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
 
+  const changeOpen = (next: boolean) => {
+    setForm(emptyCompleteForm());
+    setSubmitted(false);
+    setFailure(null);
+    setConfirmOpen(false);
+    setOpen(next);
+  };
+
   const onAsk = () => {
     setSubmitted(true);
     setFailure(null);
@@ -51,12 +59,12 @@ export default function RepairCompleteDialog({ caseId, record, onDone }: RepairC
       setFailure(result.message);
       return;
     }
-    setOpen(false);
+    changeOpen(false);
     await onDone();
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+    <Dialog open={open} onOpenChange={(next) => !busy && changeOpen(next)}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           {REPAIR_TEXT.completeButton}
@@ -77,7 +85,7 @@ export default function RepairCompleteDialog({ caseId, record, onDone }: RepairC
           }}
         >
           {failure && (
-            <Alert variant="destructive">
+            <Alert variant="destructive" role="alert">
               <AlertDescription className="break-words">{failure}</AlertDescription>
             </Alert>
           )}
@@ -87,11 +95,11 @@ export default function RepairCompleteDialog({ caseId, record, onDone }: RepairC
           <TextRow scope={scope} name="repairedBy" label={REPAIR_TEXT.fieldRepairedBy} value={form.repairedBy} error={errors.repairedBy} onChange={set('repairedBy')} />
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => changeOpen(false)}>
             {REPAIR_TEXT.cancelButton}
           </Button>
           <Button type="submit" form={`${scope}-form`} disabled={busy}>
-            {REPAIR_TEXT.completeButton}
+            {REPAIR_TEXT.completeSubmit}
           </Button>
         </DialogFooter>
         <AlertDialog open={confirmOpen} onOpenChange={(next) => !busy && setConfirmOpen(next)}>

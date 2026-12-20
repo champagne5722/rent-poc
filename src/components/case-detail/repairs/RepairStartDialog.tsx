@@ -14,6 +14,11 @@ export default function RepairStartDialog({ caseId, repairId, onDone }: { caseId
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
+  const changeOpen = (next: boolean) => {
+    setFailure(null);
+    setOpen(next);
+  };
+
   const onSend = async () => {
     if (busy) return;
     setBusy(true);
@@ -23,12 +28,12 @@ export default function RepairStartDialog({ caseId, repairId, onDone }: { caseId
       setFailure(result.message);
       return;
     }
-    setOpen(false);
+    changeOpen(false);
     await onDone();
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+    <AlertDialog open={open} onOpenChange={(next) => !busy && changeOpen(next)}>
       <AlertDialogTrigger asChild>
         <Button size="sm" variant="outline">
           {REPAIR_TEXT.startButton}

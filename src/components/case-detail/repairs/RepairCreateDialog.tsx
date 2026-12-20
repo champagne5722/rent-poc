@@ -42,6 +42,13 @@ export default function RepairCreateDialog({ caseId, annexRows, members, onCreat
   const errors = submitted ? validateReport(form) : {};
   const set = (key: keyof ReportForm) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
 
+  const changeOpen = (next: boolean) => {
+    setForm(emptyReportForm());
+    setSubmitted(false);
+    setFailure(null);
+    setOpen(next);
+  };
+
   const onSubmit = async () => {
     if (busy) return;
     setSubmitted(true);
@@ -58,14 +65,12 @@ export default function RepairCreateDialog({ caseId, annexRows, members, onCreat
       setFailure(result.message);
       return;
     }
-    setOpen(false);
-    setForm(emptyReportForm());
-    setSubmitted(false);
+    changeOpen(false);
     await onCreated();
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
+    <Dialog open={open} onOpenChange={(next) => !busy && changeOpen(next)}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           {REPAIR_TEXT.createButton}
@@ -109,7 +114,7 @@ export default function RepairCreateDialog({ caseId, annexRows, members, onCreat
           )}
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => changeOpen(false)}>
             {REPAIR_TEXT.cancelButton}
           </Button>
           <Button type="submit" form={`${scope}-form`} disabled={busy} aria-busy={busy}>
