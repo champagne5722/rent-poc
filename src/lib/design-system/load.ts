@@ -42,10 +42,10 @@ export async function designSystemAccess(): Promise<'ok' | 'forbidden'> {
 }
 
 /** 設定頁的資料。沒登入時丟 Unauthenticated，由頁面導向登入；不是平台營運者身分回 forbidden。 */
-export async function loadDesignSystem(): Promise<DesignSystemLoad> {
+export async function loadDesignSystem(theme: 'linear' | 'reui' = 'linear'): Promise<DesignSystemLoad> {
   const rc = await requestContext();
   if (rc.kind !== 'operator') return { kind: 'forbidden' };
-  const vars = loadThemeVars();
+  const vars = loadThemeVars(theme);
   // 只讀不開營運者交易：營運者交易會自動寫 operator.access，只看設定不該在稽核鏈留下事件
   const override = await readBrandOverrideAnyContext();
   return { kind: 'ok', vars, defaultBrand: defaultBrandOf(vars), override, surfaces: brandSurfacesOf(vars) };

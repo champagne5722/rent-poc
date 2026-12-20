@@ -245,6 +245,26 @@ export const CATALOG: readonly CatalogEntry[] = [
     summary: '資訊頁與它的載入畫面共用的內容欄寬度與間距。',
     guards: ['G1', 'G2'],
   },
+  {
+    id: 'theme-switch',
+    name: 'ThemeSwitch',
+    label: '尺寸切換',
+    file: 'src/components/reui/templates/ThemeSwitch.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '展示站頁首的「Linear 尺寸／ReUI 預設」切換，只在展示站各頁出現。',
+    guards: ['G1', 'G2'],
+  },
+  {
+    id: 'theme',
+    name: 'theme',
+    label: '尺寸主題名稱',
+    file: 'src/components/reui/templates/theme.ts',
+    layer: 'templates',
+    group: 'template',
+    summary: '尺寸切換用的主題名稱與網址寫法，展示站頁面與版型共用。',
+    guards: ['G1', 'G2'],
+  },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */

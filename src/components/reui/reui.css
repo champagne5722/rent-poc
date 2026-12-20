@@ -11,6 +11,8 @@
 @import './reui-style-nova.css';
 /* 設計系統 v2 的主題（Linear 的量測值）：只在用了新範本的頁面生效，見該檔的檔頭 */
 @import './theme-linear.css';
+/* ReUI 預設尺寸（#1132 試做）：只在範本帶 data-theme="reui" 時生效，放在 linear 之後以蓋過它的尺寸 */
+@import './theme-reui.css';
 /* utilities 放在元件樣式之後：權重相同時，頁面寫的類別（例如側邊面板的寬度）蓋過元件的預設 */
 @import 'tailwindcss/utilities.css';
 

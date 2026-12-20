@@ -1,0 +1,50 @@
+/*
+ * 後台設計系統的 ReUI 預設尺寸（#1132 試做）：頁面裡有 data-theme="reui" 的範本時，尺寸換成 ReUI（shadcn/ui nova 樣式）的預設值。
+ * 顏色不在這個檔：靛藍主色、語意色、三層底色沿用 theme-linear.css，兩邊一樣。
+ * 載入順序在 theme-linear.css 之後、權重相同，所以這裡的值蓋過 linear 的值；linear 的元件變體（.cn-*）用
+ * :not([data-theme='reui']) 排除掉這個主題，元件回到 reui-style-nova.css 的預設值（按鈕高 32px、輸入框高 32px、卡片 16px 內距、表格列高 40px）。
+ * 值的來源：reui-style-nova.css 與 reui.css 的 :root（radius 10px、字級 12／14／16／20／24px、頁首 48px），
+ * 版面寬度與間距取 shadcn/ui 的 dashboard-01 與 ReUI 範例的寫法（內容欄 px-6、區塊間距 gap-6、欄位間距 gap-5）。
+ * 這個檔只放代號的值。版型的結構差異（卡片、區塊標題）在 src/components/reui/templates/，不在這裡寫樣式。
+ */
+
+:root:has([data-theme='reui']) {
+  /* 圓角：--radius 10px，卡片 rounded-xl 是 1.4 倍，寫成 14px */
+  --radius: 10px;
+  --radius-control: 10px;
+  --radius-surface: 14px;
+
+  /* 字級：ReUI 的 12／14／16／20／24px，行高是 Tailwind 預設比例換算成 px（16／20／24／28／32px） */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --ui-font-size: 14px;
+  --ui-line-height: 20px;
+  --ui-font-weight: initial;
+  --ui-numeric: normal;
+
+  /* 外框：頁首 48px（reui.css 的原值）、側欄 256px（shadcn 的 16rem）、列表的列 40px（表格的列高） */
+  --shell-header-height: 48px;
+  --shell-sidebar-width: 256px;
+  --row-height: 40px;
+  --control-height: 32px;
+
+  /* 內容欄：最寬 896px（max-w-4xl），左右 24px、上下 24px，區塊之間 24px（dashboard-01 的 px-6、gap-6） */
+  --content-max-width: 896px;
+  --content-padding-x: 24px;
+  --content-padding-top: 24px;
+  --content-padding-bottom: 24px;
+  --section-gap: 24px;
+  --guided-content-max-width: 768px;
+  --field-gap: 20px;
+  --aside-width: 320px;
+  --stat-padding-x: 16px;
+  --stat-padding-y: 16px;
+}
