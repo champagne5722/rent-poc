@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { recordReviewDelivery, saveDraftFields, saveMandateScopes } from './draft-api';
+import { recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields } from './draft-api';
 
 // 草稿續編打既有 API 的請求（#949）。檢查全在 API，這裡只確認送出的內容與錯誤換成一句話。
 
@@ -64,5 +64,20 @@ describe('recordReviewDelivery', () => {
       deliveredOn: '2026-12-10',
       signableOn: '2026-12-14',
     });
+  });
+});
+
+describe('saveSignatureFields', () => {
+  const field = { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.2, w: 0.2, h: 0.05 } as never;
+  it('PUT /api/contracts/[id]，body 只有 { signature_fields }，不動欄位', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok());
+    expect(await saveSignatureFields('C1', [field], fetcher)).toEqual({ ok: true });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ signature_fields: [field] }) }));
+  });
+  it('被擋下時回 API 的原因', async () => {
+    expect(await saveSignatureFields('C1', [], vi.fn().mockResolvedValue(fail('僅草稿可編輯；已送簽的合約請先撤回')))).toEqual({ ok: false, message: '僅草稿可編輯；已送簽的合約請先撤回' });
+  });
+  it('網路失敗時說明簽名框還沒有存下來', async () => {
+    expect(await saveSignatureFields('C1', [], vi.fn().mockRejectedValue(new Error('x')))).toEqual({ ok: false, message: '網路連線失敗，簽名框還沒有存下來' });
   });
 });

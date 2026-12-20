@@ -6,16 +6,20 @@ import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import { signatureBoxBlockers } from '@/lib/contract-doc/signature-blockers';
 import { missingFieldsForSendOf } from '@/lib/contract-types';
-import { annexKindOfBlocker, blockerAnchor, buildDraftSpec, REVIEW_ANCHOR, type FieldSpec } from '@/lib/contract-draft/spec';
+import { annexKindOfBlocker, blockerAnchor, buildDraftSpec, REVIEW_ANCHOR, SIGNATURE_ANCHOR, type FieldSpec } from '@/lib/contract-draft/spec';
 import { draftPayload, initialDraftFields, setAt } from '@/lib/contract-draft/values';
 import { mandateScopesForItems, usesManagementNotice } from '@/lib/management-notice';
 import { normalizeScopes, type MandateItem } from '@/lib/mandate-schedule';
 import { NAV_LABEL } from '@/lib/nav/labels';
-import type { Contract, ManagementContractFields } from '@/lib/types';
+import type { PdfPageMap } from '@/lib/pdf-layout';
+import { evaluateRouting } from '@/lib/signature-routing';
+import type { Contract, ManagementContractFields, SignatureField } from '@/lib/types';
 import DraftFormView from './DraftFields';
+import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
-import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandateScopes } from './draft-api';
+import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields } from './draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
 // - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在動作旁（role=status）。
@@ -23,7 +27,8 @@ import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandat
 // - 草稿以外的狀態唯讀：欄位全部停用、不存檔，合約送簽之後不得改寫（data-model 2.2、ADR-0006）。API 也會擋（409）。
 // - 當事人與標的由建立時帶入，不能改（#948）；平台帶入與委託人自己填的欄位列在唯讀區。
 // - 審閱期的交付日走自己的 API（記錄時檢查日期）；內容改動時資料庫會清掉交付日，所以每次存檔後讀回。
-// 簽署區與預覽是 #950，確認送簽是 #951；這裡只管欄位。
+// 簽署區（每位簽署人的簽名框）與 PDF 預覽是 #950：簽名框自己一個存檔排程（只送 signature_fields），欄位存完後預覽重新讀 PDF。
+// 簽名框缺漏和欄位缺項是同一份送簽前缺項（lib/contract-doc/signature-blockers）。確認送簽是 #951。
 
 const SAVE_DELAY_MS = 800;
 const POSITION_KEY = (id: string) => `contract-draft-position:${id}`;
@@ -88,6 +93,10 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [reviewMessage, setReviewMessage] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [sigFields, setSigFields] = useState<SignatureField[]>(contract.signature_fields ?? []);
+  const [sigSave, setSigSave] = useState<SaveState>({ kind: 'idle' });
+  const [pageMap, setPageMap] = useState<PdfPageMap | null>(null);
+  const [pdfVersion, setPdfVersion] = useState(0);
 
   const current = useMemo(
     () =>
@@ -95,8 +104,9 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         ...contract,
         fields: fields as never,
         review_delivered_on: reviewDate,
+        signature_fields: sigFields,
       }) as Contract,
-    [contract, fields, reviewDate],
+    [contract, fields, reviewDate, sigFields],
   );
   const items = useMemo(() => itemsWithScopes(contract, fields, mandateItems), [contract, fields, mandateItems]);
   const spec = useMemo(() => buildDraftSpec(current, items), [current, items]);
@@ -132,6 +142,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       if (anchor) ids.add(anchor);
       return { text, href: anchor ? `#${anchor}` : null };
     });
+    // 簽名框：和頁首「送簽前還差」同一個函式（draftSendPlan 也用它）
+    for (const text of signatureBoxBlockers(current, pageMap)) list.push({ text, href: `#${SIGNATURE_ANCHOR}` });
     if (!reviewDate) {
       ids.add(REVIEW_ANCHOR);
       list.push({
@@ -140,15 +152,42 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       });
     }
     return { ids, list };
-  }, [readOnly, current, items, reviewDate, contract.contract_type, contract.id]);
+  }, [readOnly, current, items, reviewDate, pageMap, contract.contract_type, contract.id]);
 
   // 存檔的排程在 draft-saver（可單獨測試），存什麼在 saveOf。合約與委託標的在這個頁面的生命週期內不變（整頁載入），所以只建一次
   const [saver] = useState(() =>
     createDraftSaver<Record<string, unknown>>({
       delayMs: SAVE_DELAY_MS,
-      onState: setSave,
+      onState: (state) => {
+        setSave(state);
+        // 欄位存完，預覽重新讀 PDF：預覽和送出的 PDF 用同一份內容
+        if (state.kind === 'saved') setPdfVersion((v) => v + 1);
+      },
       save: saveOf(contract, mandateItems, setReviewDate),
     }),
+  );
+
+  // 簽名框的存檔：只送 signature_fields。存完讀回交付日（資料庫在內容改動時清掉它）
+  const [sigSaver] = useState(() =>
+    createDraftSaver<SignatureField[]>({
+      delayMs: SAVE_DELAY_MS,
+      onState: setSigSave,
+      save: async (snapshot) => {
+        const result = await saveSignatureFields(contract.id, snapshot);
+        if (!result.ok) return result;
+        const delivered = await fetchReviewDelivered(contract.id);
+        if (delivered !== undefined) setReviewDate(delivered);
+        return { ok: true };
+      },
+    }),
+  );
+
+  const onSignatureChange = useCallback(
+    (next: SignatureField[]) => {
+      setSigFields(next);
+      sigSaver.changed(next);
+    },
+    [sigSaver],
   );
 
   const onChange = useCallback(
@@ -174,6 +213,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       setReviewMessage(null);
       // 先把還沒存的內容存完：存檔會清掉交付日，順序反了就白記錄
       await saver.flush();
+      await sigSaver.flush();
       const result = await recordReviewDelivery(contract.id, date);
       setReviewBusy(false);
       if (!result.ok) {
@@ -183,7 +223,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       setReviewDate(result.deliveredOn);
       setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
     },
-    [contract.id, saver],
+    [contract.id, saver, sigSaver],
   );
 
   // 必附現況確認附件還沒有內容時，畫面帶入預設清單；存下來，送簽前的檢查與畫面才看到同一份資料
@@ -197,10 +237,13 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   useEffect(() => {
     if (readOnly) return;
     const onHide = () => {
-      if (document.visibilityState === 'hidden') void saver.flush();
+      if (document.visibilityState === 'hidden') {
+        void saver.flush();
+        void sigSaver.flush();
+      }
     };
     const onUnload = (event: BeforeUnloadEvent) => {
-      if (saver.isDirty() || saver.isBusy()) event.preventDefault();
+      if (saver.isDirty() || saver.isBusy() || sigSaver.isDirty() || sigSaver.isBusy()) event.preventDefault();
     };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('beforeunload', onUnload);
@@ -208,8 +251,9 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('beforeunload', onUnload);
       void saver.flush();
+      void sigSaver.flush();
     };
-  }, [readOnly, saver]);
+  }, [readOnly, saver, sigSaver]);
 
   // 回到上次的位置：網址有錨點（缺項連結）以錨點為準，沒有就用最後聚焦的欄位
   useEffect(() => {
@@ -241,24 +285,29 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const finish = async () => {
     setLeaving(true);
     await saver.flush();
-    if (saver.isDirty()) {
+    await sigSaver.flush();
+    if (saver.isDirty() || sigSaver.isDirty()) {
       setLeaving(false);
       return;
     }
     router.push(`/contracts/${encodeURIComponent(contract.id)}`);
   };
 
+  // 欄位與簽名框是兩個存檔排程，畫面只顯示一個狀態：錯誤優先，其次儲存中、還沒儲存、已儲存
+  const merged: SaveState = [save, sigSave].find((x) => x.kind === 'error') ?? [save, sigSave].find((x) => x.kind === 'saving') ?? [save, sigSave].find((x) => x.kind === 'dirty') ?? [save, sigSave].find((x) => x.kind === 'saved') ?? save;
   const saveText = readOnly
     ? null
-    : save.kind === 'saving'
+    : merged.kind === 'saving'
       ? '儲存中…'
-      : save.kind === 'saved'
+      : merged.kind === 'saved'
         ? '已儲存'
-        : save.kind === 'error'
-          ? `儲存失敗：${save.message}`
-          : save.kind === 'dirty'
+        : merged.kind === 'error'
+          ? `儲存失敗：${merged.message}`
+          : merged.kind === 'dirty'
             ? '還沒儲存'
             : '變更會自動儲存';
+  const routing = evaluateRouting((current.fields as { routing?: unknown }).routing, contract.contract_type);
+  const signing = { paper: contract.signing_method === 'paper', seats: routing.ok ? routing.seats : null, reason: routing.ok ? '' : routing.reason };
   const docHref = `/contracts/${encodeURIComponent(contract.id)}`;
 
   return (
@@ -273,9 +322,9 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       context={<>{caseName}，繼續編輯草稿</>}
       status={saveText}
       error={
-        save.kind === 'error' ? (
+        merged.kind === 'error' ? (
           <span role="alert">
-            {save.message}
+            {merged.message}
             。變更還在這個畫面上。離開欄位或再改一次，會重新儲存。
           </span>
         ) : undefined
@@ -332,6 +381,19 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           onReviewDate={(d) => void onReviewDate(d)}
         />
       </div>
+      <section id={SIGNATURE_ANCHOR} tabIndex={-1} aria-labelledby="sec-signature" className="flex flex-col gap-3">
+        <h2 id="sec-signature" className="min-h-9 border-b text-sm font-medium leading-9">
+          簽署區與預覽
+        </h2>
+        {signing.paper ? (
+          <p className="text-sm text-muted-foreground">這份合約設為紙本簽署，不需要簽名框。下方預覽就是列印的版面，印出後在「立契約書人」欄簽名。</p>
+        ) : !readOnly && signing.seats ? (
+          <SeatSummary seats={signing.seats} fields={sigFields} pages={pageMap} />
+        ) : null}
+        {!readOnly && !signing.paper && <p className="text-xs text-muted-foreground">放置或移動簽名框會清除已記錄的交付日，要重新記錄。</p>}
+        {!signing.seats && !readOnly && <p className="text-sm text-destructive">{signing.reason}。調整後才能放簽名框。</p>}
+        <SignatureArea contractId={contract.id} fields={sigFields} seats={signing.seats} readOnly={readOnly} paper={signing.paper} version={pdfVersion} onChange={onSignatureChange} onPageMap={setPageMap} />
+      </section>
       <div className="flex items-center gap-3 border-t pt-4">
         {readOnly ? (
           <Button asChild variant="outline">

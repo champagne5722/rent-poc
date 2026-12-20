@@ -375,6 +375,12 @@ describe('案件詳情的主要動作（#945）', () => {
 
   it('草稿合約填齊、可簽日已到：主要動作是送簽，帶合約名稱與簽署順序，和文件頁同一份判斷', async () => {
     const { caseId, contractId } = await draftCase();
+    // 每位簽署人都有簽名框，送簽前才沒有缺項（#950）。簽名框改動會清掉交付日，所以先放框再記錄交付日
+    const boxes = [
+      { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 },
+      { id: 'b', signer: 'party_b', page: 0, x: 0.1, y: 0.2, w: 0.2, h: 0.05 },
+    ];
+    await inA((tx) => tx.query(`UPDATE org.contracts SET signature_fields = $2::jsonb WHERE id = $1`, [contractId, JSON.stringify(boxes)]));
     await deliver(caseId, '2026-12-01');
     const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: new Date('2026-12-18T04:00:00Z'), can: can() })))!;
     expect(view.mainAction).toMatchObject({ contractId, documentName: '住宅租賃契約', keys: ['send'], primary: 'send' });
