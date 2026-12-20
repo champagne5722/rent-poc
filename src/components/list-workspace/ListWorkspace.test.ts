@@ -74,6 +74,9 @@ describe('ListWorkspace', () => {
     expect(html).toMatch(/data-list-row[^>]*><a class="absolute inset-0[^"]*" href="\/fruit\/1"/);
     expect(html.match(/pointer-events-auto/g)).toHaveLength(ROWS.length);
     expect(html.match(/<a\b/g)).toHaveLength(ROWS.length);
+    // 儲存格本身不吃點擊，只有裡面的按鈕吃，空白處點得到底下的整列連結
+    expect(html).toContain('[&amp;&gt;*]:pointer-events-auto');
+    expect(html).not.toMatch(/class="[^"]*(?<![:\w-])pointer-events-auto/);
   });
 
   it('設了摘要與 direct、有互動儲存格時，有目的地的列也是墊在底下的連結（#1158）', () => {
