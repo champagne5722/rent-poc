@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1952 824" width="1952" height="824" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="inquiry-to-signing-title inquiry-to-signing-desc" id="inquiry-to-signing-root">
 <title id="inquiry-to-signing-title">詢問到簽約</title>
-<desc id="inquiry-to-signing-desc">三條泳道：小林、刊登者、平台。小林送出詢問，填方便看屋的時間，平台通知刊登者，刊登者聯絡小林談定看屋，記下時間後平台寄信給小林，再用這筆詢問擬約並送簽。沒有記下看屋時間也能擬約。刊登者不是租賃案件的主辦組織時，改由經紀業者按「成交，交給屋主」。送簽後，簽署服務商寄信給小林簽署。沒有擬約的詢問，刊登下架後 90 天刪除聯絡資料、看屋時間與信件紀錄。同一個 Email 對同一筆刊登 24 小時內只收一筆。看屋時間已過的約定不能取消。</desc>
+<desc id="inquiry-to-signing-desc">三條泳道：小林、刊登者、平台。小林送出詢問，填方便看屋的時間，平台通知刊登者，刊登者聯絡小林談定看屋，記下時間後平台寄信給小林，再用這筆詢問擬約並送簽。沒有記下看屋時間也能擬約。刊登者不是租賃案件的主辦組織時，刊登者成交後交給擬約的組織：經紀業者按「成交，交給屋主」，純代管時屋主交給代管業者。送簽後，簽署服務商寄信給小林簽署。沒有擬約的詢問，刊登下架後 90 天刪除聯絡資料、看屋時間、會合地點與信件紀錄。同一個 Email 對同一筆刊登 24 小時內只收一筆。看屋時間已過的約定不能取消。</desc>
 <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #inquiry-to-signing-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }

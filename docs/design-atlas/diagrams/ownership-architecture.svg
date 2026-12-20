@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1440 1232" width="1440" height="1232" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="ownership-architecture-title ownership-architecture-desc" id="ownership-architecture-root">
 <title id="ownership-architecture-title">誰，擁有什麼，拿來做什麼</title>
-<desc id="ownership-architecture-desc">產權擁有方與管理方各有使用者，所有權人用持有關係持有資產，業務是資產能做的事（租賃、委託管理、包租、轉租與委託租賃，裝修保留位置），物件底下有租賃單位，案件是一件以上資產上某一種業務的一次進行，案件底下有文件項目，每個項目對到一個簽署標的。案件之間有前提關係，前提案件沒生效時案件被擋住。</desc>
+<desc id="ownership-architecture-desc">產權擁有方與管理方各有使用者，所有權人用持有關係持有資產，業務是資產能做的事（租賃、委託管理、包租、轉租與委託租賃，裝修保留位置），物件底下有租賃單位，案件是一件以上資產上某一種業務的一次進行，案件底下有文件項目，每個項目最多對到一個簽署標的。案件之間有前提關係，前提案件沒生效時案件被擋住。</desc>
 <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #ownership-architecture-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
