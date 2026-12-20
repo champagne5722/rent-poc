@@ -12,12 +12,12 @@
 
 | 要建的案件 | 使用的示範帳號 | 前提 |
 |---|---|---|
-| 租賃（自管） | 屋主 `demo-owner@example.com` | 物件已通過平台核對，見[平台核對謄本](../property/verification.md) |
-| 租賃（代管） | 代管業者管理員 `demo-manager@example.com` | 委託管理已生效，見[委託管理：屋主委託業者](../flows/management-mandate.md) |
-| 住宅包租 | 包租業者管理員 `demo-master-lessor@example.com` | 住宅包租申請已被接受，見[住宅包租：屋主租給包租業者](../flows/master-lease.md) |
-| 轉租 | 包租業者管理員 `demo-master-lessor@example.com` | 包租案件生效中，而且包租合約已簽完，見[轉租：包租業者租給次承租人](../flows/sublease.md) |
+| 租賃（自管） | 屋主 `lin@example.com` | 物件已通過平台核對，見[平台核對謄本](../property/verification.md) |
+| 租賃（代管） | 代管業者管理員 `a.admin@example.com` | 委託管理已生效，見[委託管理：屋主委託業者](../flows/management-mandate.md) |
+| 住宅包租 | 包租業者管理員 `b.admin@example.com` | 住宅包租申請已被接受，見[住宅包租：屋主租給包租業者](../flows/master-lease.md) |
+| 轉租 | 包租業者管理員 `b.admin@example.com` | 包租案件生效中，而且包租合約已簽完，見[轉租：包租業者租給次承租人](../flows/sublease.md) |
 
-- 示範帳號的 email 是預設值，實際值依部署時的設定為準。帳號清單見[示範帳號與角色](../getting-started/accounts.md)。
+- 帳號清單見[示範帳號與角色](../getting-started/accounts.md)。
 - 擬約的人必須是組織的管理員或業務人員。唯讀成員看得到草稿，但不能擬約。
 - 業者組織的對應業別必須已驗證。組織也必須至少有一位能簽章的專任管理人員，見[我的證書](../roles/practitioner.md)。
 - 後台頁面的選單與首頁見[各角色的首頁與選單](../getting-started/navigation.md)。

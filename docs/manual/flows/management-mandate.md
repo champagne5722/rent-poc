@@ -12,14 +12,14 @@
 
 ## 開始之前
 
-這條流程用四個示範帳號。email 是種子的預設值，實際 demo 以部署時設定的位址為準。帳號與角色見[示範帳號與角色](../getting-started/accounts.md)。
+這條流程用四個示範帳號。帳號與身分見[示範帳號與角色](../getting-started/accounts.md)。
 
 | 角色 | 預設 email | 在這條流程做什麼 |
 |---|---|---|
-| 代管業者管理員 | `demo-manager@example.com` | 產生連結、接受申請、擬約、送簽 |
-| 屋主 | `demo-owner@example.com` | 確認並送出申請、填委託人資料、簽署 |
-| 專任管理人員（代管業者） | `demo-manager-agent@example.com` | 簽署委託管理合約 |
-| 平台營運者 | `demo-operator@example.com` | 只在物件還沒成立時核對謄本 |
+| 代管業者管理員 | `a.admin@example.com` | 產生連結、接受申請、擬約、送簽 |
+| 屋主 | `wang@example.com` | 確認並送出申請、填委託人資料、簽署 |
+| 專任管理人員（代管業者） | `a.pm1@example.com` | 簽署委託管理合約 |
+| 平台營運者 | `ops.reviewer@example.com` | 只在物件還沒成立時核對謄本 |
 
 前提：
 

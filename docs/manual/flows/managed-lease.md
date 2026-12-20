@@ -12,12 +12,12 @@
 
 | 角色 | 示範帳號 | 做什麼 |
 |---|---|---|
-| 代管業者管理員 | `demo-manager@example.com` | 擬約、送簽、處理點交與修繕、記錄結算 |
-| 專任管理人員 | `demo-manager-agent@example.com` | 在點交證明簽章 |
-| 屋主 | `demo-owner@example.com` | 簽租賃合約、簽點交證明 |
-| 承租人 | `demo-tenant@example.com` | 簽租賃合約、確認點交、報修 |
+| 代管業者管理員 | `a.admin@example.com` | 擬約、送簽、處理點交與修繕、記錄結算 |
+| 專任管理人員 | `a.pm1@example.com` | 在點交證明簽章 |
+| 屋主 | `wang@example.com` | 簽租賃合約、簽點交證明 |
+| 承租人 | `t.zhou@example.com` | 簽租賃合約、確認點交、報修 |
 
-- 示範帳號的 email 是預設值，實際值依部署時的設定為準，見[示範帳號與角色](../getting-started/accounts.md)。
+- 帳號與身分見[示範帳號與角色](../getting-started/accounts.md)。
 - 前提是委託管理已生效，而且委託標的涵蓋這個物件。流程見[委託管理：屋主委託業者](management-mandate.md)。
 - 業者的代管業別必須已驗證。業者也必須至少有一位可簽章的專任管理人員，見[我的證書](../roles/practitioner.md)。
 - 委託範圍有四項：收租、押金管理、修繕、點交。範圍不含的動作，業者不能代屋主做。
@@ -32,7 +32,7 @@
 2. 以業者管理員登入，開啟 `/properties/<物件 ID>`。在「案件」卡片按「建立租賃案件」。
    畫面顯示：進入建約精靈。「業務類型」顯示「代管」，簽署序列是承租人、出租人。
 3. 在精靈填欄位、放簽名框、記錄交付日。
-   畫面顯示：「出租人姓名」與「出租人 Email」已帶入屋主資料，欄位停用。承租人 Email 填 `demo-tenant@example.com`。細節見[擬約與審閱期](../nodes/drafting.md)。
+   畫面顯示：「出租人姓名」與「出租人 Email」已帶入屋主資料，欄位停用。承租人 Email 填 `t.zhou@example.com`。細節見[擬約與審閱期](../nodes/drafting.md)。
 4. 在第四步選簽署方式，按「確認送簽」。
    畫面顯示：案件狀態是「簽署中」。承租人從這一刻起，在 `/tenant` 看得到案件。見[線上簽署](../nodes/signing-online.md)或[紙本簽署](../nodes/signing-paper.md)。
 5. 業者在合約詳情頁按「取得簽署連結」，把連結交給承租人。
