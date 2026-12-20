@@ -92,3 +92,17 @@ export const forwardRepair = async (caseId: string, body: ForwardBody) =>
   pickData(await call<{ data: RepairView }>(`/api/cases/${caseId}/repair-forwards`, jsonInit('POST', body)));
 
 export const repairPhotoUrl = (caseId: string, repairId: string, photoId: string): string => `${base(caseId)}/${repairId}/photos/${photoId}`;
+
+/** 轉租的修繕紀錄匯出（#1036）。GET 下載 PDF（repair.read），POST 寄給有效的承租人（repair.manage），收件人由伺服器決定。 */
+export const repairExportDownloadUrl = (caseId: string): string => `${base(caseId)}/export`;
+
+export interface RepairExportSent {
+  recordCount: number;
+  sent: number;
+  failed: number;
+  fileName: string;
+  sha256: string;
+  auditWarning?: boolean;
+}
+
+export const sendRepairExport = async (caseId: string) => pickData(await call<{ data: RepairExportSent }>(`${base(caseId)}/export`, { method: 'POST' }));
