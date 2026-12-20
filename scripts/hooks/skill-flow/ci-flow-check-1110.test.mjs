@@ -1,4 +1,5 @@
-// #1110 的測試：CI 的流程紀錄檢查與規格與決定查核。兩個工作先只記錄，一律結束碼 0。
+// #1110 的測試：CI 的流程紀錄檢查與規格與決定查核。
+// 流程紀錄檢查擋下（依據 #1110 留言 7886755363）：不合格結束碼 1。規格與決定查核先只記錄，一律結束碼 0。
 // 縫：流程紀錄用暫存的 git repo 執行 CLI；規格查核的 fetchPr、fetchTicket、listCommitTitles 換成假的。
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -31,7 +32,7 @@ function makeRepo() {
   return { repo, sh, commit };
 }
 
-test('流程紀錄：沒有 trailer 的 commit 判定不合格並列出，有的合格，合併 commit 不算，結束碼 0', () => {
+test('流程紀錄：沒有 trailer 的 commit 判定不合格並擋下，有的合格，合併 commit 不算，結束碼 1', () => {
   const { repo, sh, commit } = makeRepo();
   const base = commit('base.txt', 'base');
   sh('git checkout -q -b pr');
@@ -42,8 +43,8 @@ test('流程紀錄：沒有 trailer 的 commit 判定不合格並列出，有的
   sh('git checkout -q pr && git -c user.email=a@b -c user.name=t merge -q --no-ff side -m "合併 side"');
   const head = sh('git rev-parse HEAD').stdout.trim();
   const r = spawnSync('node', [RECORDS_CLI], { cwd: repo, encoding: 'utf8', env: { ...process.env, BASE_SHA: base, HEAD_SHA: head } });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, new RegExp(`::warning::commit ${bad.slice(0, 8)} 沒有 Skill-Flow-Record：#1 沒有紀錄`));
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, new RegExp(`::error::commit ${bad.slice(0, 8)} 沒有 Skill-Flow-Record：#1 沒有紀錄`));
   assert.doesNotMatch(r.stdout, /合併 side/);
   assert.doesNotMatch(r.stdout, /#1 有紀錄/);
   assert.match(r.stdout, /3 個非合併 commit 之中，2 個沒有/);
@@ -56,17 +57,17 @@ test('流程紀錄：全部有 trailer，合格', () => {
   const r = spawnSync('node', [RECORDS_CLI], { cwd: repo, encoding: 'utf8', env: { ...process.env, BASE_SHA: base, HEAD_SHA: head } });
   assert.equal(r.status, 0);
   assert.match(r.stdout, /合格/);
-  assert.doesNotMatch(r.stdout, /::warning::/);
+  assert.doesNotMatch(r.stdout, /::(warning|error)::/);
   void sh;
 });
 
-test('流程紀錄：檢查自身出錯（缺環境變數）時結束碼 0 並留 warning', () => {
+test('流程紀錄：檢查自身出錯（缺環境變數）時結束碼 1 並留 error', () => {
   const env = { ...process.env };
   delete env.BASE_SHA;
   delete env.HEAD_SHA;
   const r = spawnSync('node', [RECORDS_CLI], { cwd: tmp('x'), encoding: 'utf8', env });
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /::warning::流程紀錄檢查：檢查自身出錯/);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /::error::流程紀錄檢查：檢查自身出錯/);
 });
 
 // ---- 規格與決定查核 ----
@@ -237,9 +238,10 @@ test('審查修正 2：上層票查詢失敗時，改讀本文「## Parent」，
   assert.match(auditReport(j), /查上層票失敗：HTTP 502，改讀本文/);
 });
 
-test('審查修正 3：COMMIT-RECORDS.md 寫出新的讀取者與只記錄的規則', () => {
+test('審查修正 3：COMMIT-RECORDS.md 寫出新的讀取者與擋下的規則', () => {
   const doc = fs.readFileSync(path.join(here, 'COMMIT-RECORDS.md'), 'utf8');
-  for (const w of ['ci-commit-records.mjs', '#1110', 'hook 出錯']) assert.ok(doc.includes(w), w);
+  for (const w of ['ci-commit-records.mjs', '#1110', 'hook 出錯', '結束碼 1']) assert.ok(doc.includes(w), w);
+  assert.ok(!doc.includes('先只記錄，不讓 PR 失敗'));
 });
 
 // ---- workflow ----
@@ -265,15 +267,16 @@ const runScript = (marker, files, { baseHas = true, env = {} } = {}) => {
   return sh(script, { BASE_SHA: baseSha, HEAD_SHA: headSha, RUNNER_TEMP: tmp('runner'), ...env });
 };
 
-for (const [job, marker, file] of [
-  ['skill-flow-commit-records', 'trusted-run-records', 'ci-commit-records.mjs'],
-  ['skill-flow-spec-audit', 'trusted-run-audit', 'ci-spec-audit.mjs'],
+for (const [job, marker, file, blocks] of [
+  ['skill-flow-commit-records', 'trusted-run-records', 'ci-commit-records.mjs', true],
+  ['skill-flow-spec-audit', 'trusted-run-audit', 'ci-spec-audit.mjs', false],
 ]) {
-  test(`CI：工作 ${job} 存在、continue-on-error、不是必要檢查（不在 README 的必要檢查名單）`, () => {
+  test(`CI：工作 ${job} 存在，${blocks ? '沒有 continue-on-error（失敗會傳出來）' : '有 continue-on-error'}，不是必要檢查（不在 README 的必要檢查名單）`, () => {
     const body = jobOf(job);
     assert.match(WF, new RegExp(`^ {2}${job}:`, 'm'));
     assert.match(body, new RegExp(`name: ${job}`));
-    assert.match(body, /continue-on-error: true/);
+    if (blocks) assert.doesNotMatch(body, /continue-on-error/);
+    else assert.match(body, /continue-on-error: true/);
     assert.match(body, new RegExp(file.replace('.', '\\.')));
   });
 
@@ -291,9 +294,9 @@ for (const [job, marker, file] of [
     assert.doesNotMatch(r.stdout, /PR 版本/);
   });
 
-  test(`CI：${job} 的程式不合格（結束碼 1）時，步驟仍成功結束`, () => {
+  test(`CI：${job} 的程式不合格（結束碼 1）時，步驟${blocks ? '擋下，結束碼 1' : '仍成功結束'}`, () => {
     const r = runScript(marker, { base: { [file]: "console.log('::warning::不合格'); process.exit(1);" }, pr: {} });
-    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.status, blocks ? 1 : 0, r.stdout + r.stderr);
     assert.match(r.stdout, /::warning::不合格/);
   });
 }
@@ -312,12 +315,17 @@ test('CI：觸發事件不因標籤變動而增加，既有的 trusted-run 區�
 
 // ---- 文件 ----
 
-test('文件：triage-labels 登記 small-fix，README 有檢查表列，block-cases 登記兩個工作各一個不合格案例', async () => {
+test('文件：triage-labels 登記 small-fix，README 有檢查表列，block-cases 登記：流程紀錄在 CI_BLOCK_JOBS（擋下），規格查核在只記錄的登記', async () => {
   assert.match(fs.readFileSync(path.join(repoRoot, 'docs/agents/triage-labels.md'), 'utf8'), /`small-fix`/);
   const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
   for (const w of ['skill-flow-commit-records', 'skill-flow-spec-audit', 'small-fix', 'CI_LOG_ONLY_JOBS']) assert.ok(readme.includes(w), w);
-  const { CI_LOG_ONLY_JOBS, testNamesOf } = await import('./block-cases.mjs');
-  assert.deepEqual(Object.keys(CI_LOG_ONLY_JOBS).sort(), ['skill-flow-commit-records', 'skill-flow-spec-audit']);
+  const { CI_LOG_ONLY_JOBS, CI_BLOCK_JOBS, testNamesOf } = await import('./block-cases.mjs');
+  assert.deepEqual(Object.keys(CI_LOG_ONLY_JOBS), ['skill-flow-spec-audit']);
+  assert.deepEqual(Object.keys(CI_BLOCK_JOBS), ['skill-flow-commit-records']);
+  for (const c of CI_BLOCK_JOBS['skill-flow-commit-records']) {
+    const names = testNamesOf(fs.readFileSync(path.join(here, c.file), 'utf8'));
+    assert.ok(names.some((n) => n.includes(c.name) && n.includes('擋')), c.name);
+  }
   for (const [job, cases] of Object.entries(CI_LOG_ONLY_JOBS)) {
     assert.ok(cases.length >= 1, job);
     for (const c of cases) {
