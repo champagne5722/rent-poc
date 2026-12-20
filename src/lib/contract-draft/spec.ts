@@ -139,7 +139,7 @@ function leaseFamilySections(contract: Contract): SectionSpec[] {
   }
   // 選填：設備附件。租賃範本 v1 的設備寫在本文，不給編輯；包租與轉租列在租賃標的條
   if (type !== 'lease' || usesEquipmentAnnex(contract.fields as never)) {
-    sections.push({ id: 'equipment', title: '設備附件（附屬設備清單）', fields: [field(['equipmentAnnex'], '附屬設備清單', 'equipment-annex', { optional: true, contractId: contract.id })] });
+    sections.push({ id: 'equipment', title: '設備附件', fields: [field(['equipmentAnnex'], '設備附件', 'equipment-annex', { optional: true, contractId: contract.id })] });
   }
   sections.push({ id: 'extra', title: '其他約定', fields: [field(['extra'], '其他約定事項', 'textarea', { optional: true, hint: '沒有請留空。' })] });
   return sections;
@@ -384,7 +384,7 @@ function lettingSections(contract: Contract): SectionSpec[] {
           { value: 'mechanical', label: '機械式' },
         ]),
         field(['use', 'parking'], '車位的使用範圍', 'select', {
-          optional: true,
+          // 有車位時送簽前必填（lettingMandateIssues），所以不標選填
           visible: parked,
           match: ['請選車位的使用範圍'],
           options: [
@@ -392,7 +392,7 @@ function lettingSections(contract: Contract): SectionSpec[] {
             { value: 'part_time', label: '只在日間或夜間' },
           ],
         }),
-        field(['use', 'parkingTime'], '車位的使用時間', 'text', { optional: true, visible: () => parked() && f.use.parking === 'part_time', match: ['請填車位的使用時間'] }),
+        field(['use', 'parkingTime'], '車位的使用時間', 'text', { visible: () => parked() && f.use.parking === 'part_time', match: ['請填車位的使用時間'] }),
         make('condition.kind', 'select'),
         make('condition.tenantName', 'text', { visible: tenanted }),
         make('condition.tenancyEnd', 'date', { visible: tenanted }),

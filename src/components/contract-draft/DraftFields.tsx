@@ -23,7 +23,7 @@ import type { ContractType } from '@/lib/labels';
 import { ANNEX_QUANTITY_MAX, annexRowOf, type AnnexMovable } from '@/lib/equipment';
 import { EQUIPMENT_PROVIDER_LABELS, EQUIPMENT_PROVIDERS, REPAIR_RESPONSIBILITIES, REPAIR_RESPONSIBILITY_LABELS, type EquipmentAnnexRow, type RepairResponsibility } from '@/lib/types';
 
-// 草稿續編的欄位畫面（#949）。只排版，不打 API，所以能在伺服端渲染測試。
+// 草稿續編的欄位畫面（#949）。只排版，所以能在伺服端渲染測試；唯一打 API 的是設備附件的加列選單（載入可挑的動產，useEffect 內，伺服端渲染不會執行）。
 // 標籤一直看得到（不用 placeholder 當標籤）；選填的欄位寫「選填」；缺的欄位在欄位旁寫「還沒填」，不只靠顏色；
 // 唯讀的區塊（當事人、平台帶入、委託人自己填）用 dl 列出，不給輸入框。
 // 每個欄位的 id 是缺項連結的錨點（lib/contract-draft/spec.ts 的 anchorId）。
