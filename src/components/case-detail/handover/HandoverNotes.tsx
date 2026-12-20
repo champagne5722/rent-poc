@@ -18,7 +18,7 @@ import type { InspectionPhoto, InspectionRow, InspectionSupplement } from '@/lib
 import { INSPECTION_TEXT, SUPPLEMENT_SIDE_LABELS } from '@/lib/labels/inspection-labels';
 
 // 點交照片與補充紀錄（#1100）。送出後的點交紀錄內容鎖定，只能新增補充紀錄（說明加最多三張照片），補充紀錄只能新增，不能修改或刪除。
-// 照片經 /api/cases/[id]/inspections/[inspectionId]/photos 下載。草稿直接改內容，所以草稿沒有補充表單；草稿的照片上傳不在這裡。
+// 照片經 /api/cases/[id]/inspections/[inspectionId]/photos 下載。草稿直接改內容，所以草稿沒有補充表單；草稿的照片上傳與移除在 HandoverDraftPhotos（#1103）。
 // 網路呼叫沿用 inspection/inspection-api 的 addSupplement 與 photoUrl，檔案檢查沿用 photo-check。
 
 export interface HandoverNotesProps {
