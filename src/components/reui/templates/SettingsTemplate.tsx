@@ -107,7 +107,7 @@ function Swatch({ hex }: { hex: string }) {
   );
 }
 
-function Value({ value }: { value: SettingValue }) {
+function Value({ value, errorId }: { value: SettingValue; errorId?: string }) {
   switch (value.kind) {
     case 'text':
       return <span className={VALUE_TEXT}>{value.text}</span>;
@@ -132,6 +132,7 @@ function Value({ value }: { value: SettingValue }) {
             type="text"
             aria-label={value.inputLabel}
             aria-invalid={value.invalid || undefined}
+            aria-describedby={value.invalid ? errorId : undefined}
             value={value.value}
             onChange={(event) => value.onChange(event.target.value)}
             spellCheck={false}
@@ -201,20 +202,21 @@ function Value({ value }: { value: SettingValue }) {
   }
 }
 
-function Row({ row }: { row: SettingRow }) {
+function Row({ row, errorId }: { row: SettingRow; errorId?: string }) {
   return (
     <Field orientation="horizontal" data-slot="setting-row" className="min-h-12 items-center gap-6 px-4 py-2 not-first:border-t has-[>[data-slot=field-content]]:items-center">
       <FieldContent>
         <FieldTitle>{row.label}</FieldTitle>
         {row.description && <FieldDescription>{row.description}</FieldDescription>}
       </FieldContent>
-      <Value value={row.value} />
+      <Value value={row.value} errorId={errorId} />
     </Field>
   );
 }
 
 function Section({ section }: { section: SettingsSectionData }) {
   const headingId = `settings-${section.id}`;
+  const errorId = section.error ? `${headingId}-error` : undefined;
   return (
     <section aria-labelledby={headingId} className="mt-(--section-gap)">
       <div className="mb-2 flex min-h-(--control-height) items-center">
@@ -225,11 +227,11 @@ function Section({ section }: { section: SettingsSectionData }) {
       <Frame dense className="[--frame-radius:var(--radius-control)]">
         <FramePanel className="p-0 shadow-none">
           {section.rows.map((row) => (
-            <Row key={row.id} row={row} />
+            <Row key={row.id} row={row} errorId={errorId} />
           ))}
           {section.error && (
             <div className="border-t p-4">
-              <Alert variant="destructive">
+              <Alert id={errorId} variant="destructive">
                 <CircleAlert aria-hidden />
                 <AlertTitle>{section.error.title}</AlertTitle>
                 <AlertDescription>
