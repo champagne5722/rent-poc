@@ -2,6 +2,7 @@ import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
+import { listUnitCaseHistory } from '@/lib/case-history';
 import { grantPropertyToPractice, seedPracticeOrg, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
 import { masterLeaseReleasable, releaseCase } from '@/lib/case-store';
 import { withTx } from '@/lib/pg/database';
@@ -145,6 +146,14 @@ describe('屋主記錄包租案件結束：條件成立', () => {
     expect(await auditRows('case.unsettled_close')).toEqual([]);
     // 來源申請的鏡像列同步成已結案
     expect(await requestCaseState(caseId)).toBe('closed');
+  });
+
+  it('結束原因寫進租賃單位的履歷（#1039）：屋主記錄結束此案件，屋主在履歷看得到包租與原因', async () => {
+    const { caseId, granted } = await seedMaster();
+    asOwnerOrg();
+    expect((await release(caseId)).status).toBe(200);
+    const history = await withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, (tx) => listUnitCaseHistory(tx, granted.unitId));
+    expect(history).toEqual([expect.objectContaining({ caseId: null, caseKind: 'master_lease', periodEnd: taipeiDay(-1), endReason: 'owner_release', endReasonText: null })]);
   });
 
   it('沒有組織脈絡的屋主（party 脈絡）也能結束', async () => {
