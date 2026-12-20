@@ -165,10 +165,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 可用性基準的渲染檢查（#792，usability-baseline skill）。啟動 PGlite 與 next dev，跑 e2e/flows/usability.e2e.ts 與 e2e/flows/design-system-*.e2e.ts（版型量測，#1130）：
+  # 可用性基準的渲染檢查（#792，usability-baseline skill）。啟動 PGlite 與正式建置的伺服器，跑 e2e/flows/usability.e2e.ts 與 e2e/flows/design-system-*.e2e.ts（版型量測，#1130）：
   # axe 的 WCAG 2.2 A 與 AA、前台 44px 觸控目標、焦點可見，結果和 e2e/flows/usability-baseline.json 比對。
   # 和 test 同一個條件：有後台程式改動時才跑。直接呼叫 run-e2e.sh，不經 heavy.sh（runner 上只有這一個重工作）。
-  # 外殼預設改用正式建置（#940）；這個工作只開頁面量測，維持用 next dev，不多花建置時間。
+  # 用外殼的預設：先正式建置，再用 next start 跑（#940、#1131）。原因：
+  # - next dev 的路由閒置 60 秒就卸載，再用到時在同一個行程重新編譯。design-system 的量測排在前面，usability 準備資料時路由正在重新編譯。
+  # - 編譯期間 Node 送不出下一個查詢，交易停在 PGlite 裡超過 10 秒的閒置上限（idle_in_transaction_session_timeout）就被終止。
+  # - e2e 只有一條 PGlite 連線（PG_POOL_MAX=1），一條交易被終止，後面的請求跟著失敗（protocol synchronization was lost）。
+  # 實例：run 50643928017（PR 1162）與 run 50643746835（dev 7008ab5ea，沒有 #1131 的程式）都在準備資料時 500。
+  # 正式建置不會在測試中途編譯，所以不會發生。
   usability:
     needs: plan
     if: ${{ needs.plan.outputs.test == 'true' }}
@@ -183,11 +188,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: 安裝 Chromium
         run: npx playwright install --with-deps chromium
-      # E2E_TMP：外殼在失敗時保留 next dev 與 PGlite 的完整 log（成功時刪掉），放在這個目錄才會跟著失敗的結果上傳。
-      # 失敗時 CI 輸出只有 next dev 的最後 40 行，查不出是哪個請求先停在交易內（#1131 的 usability 失敗）。
+      # E2E_TMP：外殼在失敗時保留建置、伺服器與 PGlite 的完整 log（成功時刪掉），放在這個目錄才會跟著失敗的結果上傳。
+      # 失敗時 CI 輸出只有伺服器的最後 40 行，查不出是哪個請求先失敗（#1131）。
       # 不放在 e2e-results：Playwright 開跑時會清空它的輸出目錄。
       - name: 渲染檢查
-        run: mkdir -p "$RUNNER_TEMP/e2e-logs" && E2E_SERVER=dev E2E_TMP="$RUNNER_TEMP/e2e-logs" scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts 'e2e/flows/design-system-.*\.e2e\.ts' --trace off
+        run: mkdir -p "$RUNNER_TEMP/e2e-logs" && E2E_TMP="$RUNNER_TEMP/e2e-logs" scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts 'e2e/flows/design-system-.*\.e2e\.ts' --trace off
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
