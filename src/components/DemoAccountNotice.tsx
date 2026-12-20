@@ -17,7 +17,7 @@ export default function DemoAccountNotice({ accounts }: { accounts: readonly Dem
       description={
         <Flex vertical gap="small">
           <Typography.Text>
-            可以用下列任一個示範帳號登入，看已準備好資料的業務流程。示範站不寄信：輸入 email 後，到 <Typography.Text code>/demo/otp</Typography.Text> 找收件人是這個 email 的那一列，取 6 碼驗證碼。
+            可以用下列任一個示範帳號登入，看已準備好資料的業務流程。示範站不寄信：輸入 email 後，開啟<Typography.Link href="/demo/otp">示範驗證碼頁</Typography.Link>，找收件人是這個 email 的那一列，取 6 碼驗證碼。
           </Typography.Text>
           <Table<DemoLoginAccount>
             size="small"

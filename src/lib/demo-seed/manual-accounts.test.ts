@@ -11,7 +11,7 @@ const MANUAL_DIR = 'docs/manual';
 const ACCOUNTS_PAGE = 'docs/manual/getting-started/accounts.md';
 // 承租人沒有帳號，但示範資料定義了他們的 email（簽約時填的位址），手冊得引用。
 const KNOWN = new Set<string>([...ACCOUNTS.map((a) => a.email), ...TENANTS.map((t) => t.email)]);
-// 手冊用 example.com 當示範信箱。只檢查這個網域，其他位址（如 name@example.com 的格式說明沒有，.invalid 的說明文字）不在範圍。
+// 手冊用 example.com 當示範信箱。只檢查這個網域，其他網域不在範圍。
 const EMAIL = /[A-Za-z0-9._-]+@example\.com/g;
 
 describe('操作手冊的示範帳號', () => {
