@@ -45,12 +45,9 @@ describe('總覽', () => {
     expect(hrefs).toContain(`${SHOWCASE_HREF}/tokens`);
   });
 
-  it('元件與版型的區段寫出由哪些自動檢查守住；檔案位置與檢查代號放在滑過提示', () => {
-    for (const id of ['form', 'patterns', 'templates']) {
-      const section = v.sections.find((s) => s.id === id)!;
-      expect(section.source?.text).toMatch(/^由自動檢查守住：/);
-      expect(section.source?.detail).toMatch(/^src\/components\/reui\/.* · G\d+/);
-    }
+  it('區段沒有「由自動檢查守住」這行，也沒有檔案位置與檢查代號的提示', () => {
+    for (const section of v.sections) expect(section).not.toHaveProperty('source');
+    expect(visibleText(v)).not.toMatch(/由自動檢查守住|src\/|\bG\d+\b/);
   });
 
   it('自動檢查區段一項一列，用白話寫檢查什麼與什麼時候檢查', () => {
@@ -71,8 +68,9 @@ describe('元件頁', () => {
     expect(v.crumb).toEqual({ label: '設計系統', href: SHOWCASE_HREF });
   });
 
-  it('說明段標出檔案與守住它的檢查', () => {
-    expect(componentView('button')!.sections[0].source).toEqual({ text: '由自動檢查守住：元件原樣使用，不改寫、符合無障礙要求', detail: 'src/components/reui/ui/button.tsx · G3、G11' });
+  it('說明段沒有「由自動檢查守住」這行與檔案位置', () => {
+    expect(componentView('button')!.sections[0]).not.toHaveProperty('source');
+    expect(visibleText(componentView("button")!)).not.toMatch(/由自動檢查守住|src\/|\bG\d+\b/);
   });
 
   it('元件頁畫面上的字沒有程式檔位置與檢查代號', () => {

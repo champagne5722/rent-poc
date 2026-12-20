@@ -1,7 +1,7 @@
 // 設計系統展示站的清單（#1132）：後台用到的每一個基礎元件、組合元件與版型各一筆。
 // 展示站的總覽與元件頁都從這裡產生；src/lib/ui-structure/showcase-catalog.guard.test.ts 拿它和實際檔案比對，
 // 新增元件或版型而沒有登記時測試失敗。實際的範例（真的元件）在 src/components/reui/showcase/specimens.tsx。
-// 守住每一筆的檢查用規格 #1128 第四節的 G 編號：畫面上的白話在 GUARD_PLAIN。
+// 守住每一筆的檢查用規格 #1128 第四節的 G 編號：白話名稱在 GUARD_PLAIN，只用在總覽的「自動檢查」區段。
 
 export type CatalogLayer = 'ui' | 'patterns' | 'templates';
 export type CatalogGroup = 'form' | 'layout' | 'navigation' | 'overlay' | 'feedback' | 'display' | 'pattern' | 'template';
@@ -33,7 +33,7 @@ export interface CatalogEntry {
 /** 展示站比對的三個目錄。 */
 export const CATALOG_DIRS = ['src/components/reui/ui', 'src/components/reui/patterns', 'src/components/reui/templates'] as const;
 
-/** 每一項自動檢查（規格 #1128 第四節的 G 編號）在畫面上的白話名稱。G 編號只留在程式與滑過提示。 */
+/** 每一項自動檢查（規格 #1128 第四節的 G 編號）在畫面上的白話名稱。G 編號只留在程式裡。 */
 export const GUARD_PLAIN: Record<string, string> = {
   G1: '顏色與尺寸只能用主題裡的值',
   G2: '用到的顏色與尺寸都在主題裡',
@@ -61,11 +61,6 @@ export const GUARD_WHEN: Record<string, string> = {
   G1: ON_CODE, G2: ON_CODE, G3: ON_CODE, G4: ON_CODE, G5: ON_CODE, G6: ON_CODE, G7: ON_CODE, G8: ON_SCREEN, G9: ON_SCREEN,
   G10: ON_SCREEN, G11: ON_SCREEN, G13: ON_CODE, G14: ON_SCREEN, G15: ON_CODE, G16: ON_SCREEN, G17: ON_SCREEN, G18: ON_SCREEN,
 };
-
-/** 區段的出處：畫面上寫白話，檔案位置與檢查代號放在滑過提示。 */
-export function guardSource(file: string, guards: readonly string[]): { text: string; detail: string } {
-  return { text: `由自動檢查守住：${guards.map((g) => GUARD_PLAIN[g] ?? g).join('、')}`, detail: `${file} · ${guards.join('、')}` };
-}
 
 export const GROUP_LABEL: Record<CatalogGroup, string> = {
   form: '表單與輸入',

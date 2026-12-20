@@ -65,6 +65,59 @@ async function frameProblems(page: Page, allowFillableIn: string): Promise<strin
   );
 }
 
+/** 畫面上不得出現的字：程式檔路徑、檢查代號、內部流程文字。innerText 與所有 [title]（滑鼠停留提示）都要檢查。 */
+const INTERNAL_TEXT = /src\/|\bG\d+\b|由自動檢查守住/;
+async function internalTextProblems(page: Page, selector: string): Promise<string[]> {
+  return page.evaluate(
+    ([sel, source]) => {
+      const pattern = new RegExp(source);
+      const root = document.querySelector(sel);
+      if (!root) return ['找不到版型'];
+      const out: string[] = [];
+      const text = (root as HTMLElement).innerText;
+      for (const line of text.split('\n')) if (pattern.test(line)) out.push(`畫面文字：${line}`);
+      for (const el of Array.from(root.querySelectorAll('[title]'))) {
+        const title = el.getAttribute('title') ?? '';
+        if (pattern.test(title)) out.push(`title：${title}`);
+      }
+      return out;
+    },
+    [selector, INTERNAL_TEXT.source] as const,
+  );
+}
+
+/** 總覽每張元件卡片的範例完整可見：內容的外框在範例區裡，範例區沒有內容溢出。回傳被裁切的元件名。 */
+async function croppedCards(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll('[data-slot="gallery-card"]')).flatMap((card) => {
+      const box = card.querySelector('[data-slot="specimen"]') as HTMLElement | null;
+      if (!box) return [];
+      const name = card.querySelector('a')?.textContent ?? '(未知)';
+      const frame = box.getBoundingClientRect();
+      const problems: string[] = [];
+      if (box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1) problems.push(`溢出 ${box.scrollWidth}x${box.scrollHeight} > ${box.clientWidth}x${box.clientHeight}`);
+      for (const child of Array.from(box.children)) {
+        const r = child.getBoundingClientRect();
+        if (r.left < frame.left - 1 || r.right > frame.right + 1 || r.top < frame.top - 1 || r.bottom > frame.bottom + 1) problems.push(`內容超出範例區 (${Math.round(r.width)}x${Math.round(r.height)} 在 ${Math.round(frame.width)}x${Math.round(frame.height)})`);
+      }
+      return problems.length ? [`${name}：${problems.join('；')}`] : [];
+    }),
+  );
+}
+
+/** 整頁截圖：外殼只有工作區會捲動，所以先把視窗拉到內容那麼高再拍，拍完還原。 */
+async function fullPageShot(page: Page, path: string): Promise<void> {
+  const original = page.viewportSize();
+  const total = await page.evaluate(() => {
+    const scrollers = Array.from(document.querySelectorAll<HTMLElement>('*')).filter((el) => el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY));
+    const extra = scrollers.reduce((max, el) => Math.max(max, el.scrollHeight - el.clientHeight), 0);
+    return Math.max(document.documentElement.scrollHeight, window.innerHeight + extra);
+  });
+  if (original) await page.setViewportSize({ width: original.width, height: Math.min(total, 16000) });
+  await page.screenshot({ path, fullPage: true });
+  if (original) await page.setViewportSize(original);
+}
+
 test.beforeAll(async ({ browser }) => {
   for (const route of ['/settings/design-system', '/settings/design-system/components/[id]', '/settings/design-system/templates/single', '/settings/design-system/templates/list', '/settings/design-system/templates/info']) {
     expect(ROUTE_REGISTRY.find((e) => e.route === route)?.status, route).toBe('migrated');
@@ -85,13 +138,15 @@ test('總覽：四層架構、代號、元件與版型，各連到自己的頁�
   await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '代號', '表單與輸入', '版面與結構', '導覽', '疊層', '回饋與載入', '顯示', '組合元件', '版型', '版型的共用部分', '自動檢查']);
   // 每個元件是一張卡片，卡片上是真的元件範例（不能操作）
   await expect(root.locator('[data-slot="gallery-card"] [data-slot="specimen"][inert]')).toHaveCount(49);
-  // 畫面上的字沒有程式檔位置與檢查代號
-  expect(await root.innerText()).not.toMatch(/src\/components|\bG\d+\b/);
+  // 畫面上的字與滑鼠停留提示沒有程式檔位置、檢查代號與「由自動檢查守住」
+  expect(await internalTextProblems(operator, '[data-template="single"]')).toEqual([]);
+  // 每張卡片的範例完整可見，寬的元件縮小而不是被裁切
+  expect(await croppedCards(operator)).toEqual([]);
   await expect(root.locator(`a[href^="${BASE}/components/"]`)).toHaveCount(49);
   for (const kind of ['single', 'list', 'info']) await expect(root.locator(`a[href="${BASE}/templates/${kind}"]`)).toHaveCount(1);
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
-  await operator.screenshot({ path: SHOT('overview') });
+  await fullPageShot(operator, SHOT('overview'));
 });
 
 test('代號：值來自主題檔，截圖：代號', async () => {
@@ -102,10 +157,10 @@ test('代號：值來自主題檔，截圖：代號', async () => {
   const brandHover = theme.match(/--brand-hover:\s*(#[0-9a-fA-F]{6})/)?.[1];
   expect(brandHover).toBeTruthy();
   await expect(operator.getByText(brandHover!).first()).toBeVisible();
-  expect(await operator.locator('[data-template="single"]').innerText()).not.toMatch(/src\/|\bG\d+\b/);
+  expect(await internalTextProblems(operator, '[data-template="single"]')).toEqual([]);
   expect(await frameProblems(operator, '[data-slot="setting-control"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
-  await operator.screenshot({ path: SHOT('tokens') });
+  await fullPageShot(operator, SHOT('tokens'));
 });
 
 test('元件頁（按鈕）：固定段落、真的元件、量出來的高度，截圖：元件頁', async () => {
@@ -129,7 +184,10 @@ test('元件頁（按鈕）：固定段落、真的元件、量出來的高度�
     }),
   );
   expect(squeezed).toEqual([]);
-  expect(await root.innerText()).not.toMatch(/src\/components|\bG\d+\b/);
+  expect(await internalTextProblems(operator, '[data-template="single"]')).toEqual([]);
+  // 「範例」段的卡片不再重複寫一次「範例」：標題只有段標題這一個
+  const exampleSection = root.locator('section', { has: operator.getByRole('heading', { level: 2, name: '範例', exact: true }) });
+  await expect(exampleSection.getByText('範例', { exact: true })).toHaveCount(1);
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('component-button') });
