@@ -59,6 +59,7 @@ import {
   findSignTask,
   findSignTaskByRef,
   findSignTaskRoute,
+  listStalledTasks,
   findSignTasks,
   insertSignTask,
   saveProgress,
@@ -193,6 +194,17 @@ export type DispatchResult =
   | { kind: 'skipped'; reason: string }
   | { kind: 'failed'; error: string; status: OutboxStatus }
   | { kind: 'not_claimed' };
+
+// 主動查詢補償的結果（#1126）。waiting：服務商還沒到終局狀態，什麼都沒改。
+export type ReconcileResult =
+  | { kind: 'waiting' }
+  | { kind: 'applied'; event: SigningEventType; result: InboxResult }
+  | { kind: 'failed'; error: string };
+
+/** 最後一位簽完超過這段時間還沒完成，才向服務商查（建議值 10 分鐘）。 */
+export const RECONCILE_MIN_AGE_MS = 10 * 60 * 1000;
+/** 最後一位簽完超過這段時間就不再查，避免永遠卡住的任務每次排程都占名額。 */
+export const RECONCILE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
 // 物件 key：org/<org_id>/sign-tasks/<簽署任務 id>/<檔名>。org_id 在最前面，不同組織的檔案不會撞名。
 const FILES_AREA = 'sign-tasks';
@@ -364,7 +376,7 @@ export function createSigningModule({
     options: SaveFilesOptions
   ): Promise<SaveFileResult[]> {
     const task = await db.inOrg(ctx, (tx) => findSignTask(tx, subject));
-    // 服務商沒有的種類不保存。這由任務的服務商決定，紙本沒有 Audit Trail File
+    // 服務商沒有的種類不保存。這由任務的服務商決定，紙本沒有 簽署紀錄檔
     const unsupported = capabilityOf(task).unsupported.files;
     const kinds = (options.kinds ?? CONTRACT_FILE_KINDS).filter((kind) => !unsupported?.[kind]);
     if (!task) {
@@ -751,6 +763,49 @@ export function createSigningModule({
       });
       const results: InboxResult[] = [];
       for (const row of due) results.push(await processInboxSafely(row.id));
+      return results;
+    },
+
+    // 排程（reconcile-signing）用：webhook 遺失時的補償（#1126）。對一個組織內「所有簽署人都已簽、超過 minAgeMs 還沒完成」的任務，
+    // 向服務商查狀態。查到終局狀態就寫進 inbox，經 processInbox 套用，與 webhook 走同一份處理。
+    // 去重鍵是服務商、任務編號與事件種類：重複查到同一個終局狀態只寫一列。任務已完成後不再是候選，webhook 後到時 advanceProgress 不接受。
+    // 一次最多查 limit 個任務（每個任務一次服務商呼叫），一筆失敗不影響其他筆。
+    async reconcileStalled(
+      orgId: string,
+      limit: number,
+      options: { minAgeMs?: number; maxAgeMs?: number } = {},
+    ): Promise<ReconcileResult[]> {
+      const ctx: OrgContext = { kind: 'org', orgId };
+      const capable = providerIds.filter((id) => registry.get(id)?.fetchTerminalEvent);
+      if (capable.length === 0 || limit <= 0) return [];
+      const tasks = await db.inOrg(ctx, (tx) =>
+        listStalledTasks(tx, capable, {
+          minAgeMs: options.minAgeMs ?? RECONCILE_MIN_AGE_MS,
+          maxAgeMs: options.maxAgeMs ?? RECONCILE_MAX_AGE_MS,
+          limit,
+        }),
+      );
+      const results: ReconcileResult[] = [];
+      for (const task of tasks) {
+        try {
+          const event = await registry.get(task.provider)!.fetchTerminalEvent!(task.taskRef);
+          if (!event) {
+            results.push({ kind: 'waiting' });
+            continue;
+          }
+          const bodySha256 = createHash('sha256').update(`reconcile:${task.provider}:${task.taskRef}:${event.type}`).digest('hex');
+          const stored = await db.inControl((tx) => insertInbox(tx, { provider: task.provider, bodySha256, taskRef: task.taskRef, event }));
+          // 已寫過同一個終局事件：留給 drain-inbox 處理，不重複寫
+          if (!stored.created) {
+            results.push({ kind: 'applied', event: event.type, result: { kind: 'ignored', reason: '事件已收過' } });
+            continue;
+          }
+          results.push({ kind: 'applied', event: event.type, result: await processInboxSafely(stored.id) });
+        } catch (e) {
+          console.error(`[signing] 主動查詢簽署任務 ${task.id} 失敗：${errorMessage(e)}`);
+          results.push({ kind: 'failed', error: errorMessage(e) });
+        }
+      }
       return results;
     },
 

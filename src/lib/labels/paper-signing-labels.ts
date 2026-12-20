@@ -77,17 +77,19 @@ export const PAPER_SIGNING_TEXT = {
   signedOnHelp: '填紙本上雙方簽署的日期，不得晚於今天。',
   declarationsLegend: '請勾選下列三項聲明',
   submit: '上傳掃描檔',
+  // 送出前的確認：傳錯檔不可逆
+  uploadConfirmTitle: '要上傳這份掃描檔嗎？',
+  uploadConfirmBody: '上傳後沒有替換功能。傳錯檔時，必須先撤回合約，再複製成新草稿重做。',
+  uploadConfirmAction: '確認上傳',
+  uploadConfirmCancel: '回去檢查',
   uploadDone: '已上傳掃描檔，已產生確認連結。',
   // 傳錯檔
   wrongFile: '傳錯檔時，請先撤回合約，再複製成新草稿重做。系統不提供替換掃描檔。',
   // 確認連結
   linksTitle: '確認連結',
-  linksOnce: '連結只顯示這一次，請現在複製並交給對方。',
+  linksOnce: '連結只保留到你離開這個頁面，請現在取得並交給對方。',
   linksNoMail: '平台不寄信，請你自己把連結交給對方。',
   linkExpires: '期限',
-  copy: '複製連結',
-  copied: '已複製連結',
-  copyFailed: '無法複製，請選取連結後手動複製。',
   // 對方的確認狀態
   seatsTitle: '對方的確認狀態',
   seatsSummary: (confirmed: number, total: number) => `對方已確認 ${confirmed} 位，共 ${total} 位。`,

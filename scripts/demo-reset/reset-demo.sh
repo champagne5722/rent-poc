@@ -3,7 +3,7 @@
 #
 # 階段（每步失敗就停，並印出還原方法）：
 #   preflight  確認模式與連線端相符（RESET_MODE=cloudsql 時用 gcloud 在指定的執行個體建隨機名稱的標記資料庫，連線端看得到才算同一個，再刪掉標記）、連線身分讀得到全部資料、工具與依賴都在
-#   pause      暫停 Cloud Scheduler 的 5 個 job（只在 cloudsql 模式），並停止網站寫入：app_rw 改 NOLOGIN、結束它的連線
+#   pause      暫停 Cloud Scheduler 的 6 個 job（只在 cloudsql 模式），並停止網站寫入：app_rw 改 NOLOGIN、結束它的連線
 #   backup     pg_dump 自訂格式、每表筆數、擁有者與權限、檔案儲存區的清單（不刪任何舊檔）；cloudsql 另建一份整台備份並確認 SUCCESSFUL
 #   verify     把備份還原到另一個伺服器上的資料庫，比對筆數、物件數、擁有者與權限、sequence 值、pg_restore -l 項目數。不符就停，不清空
 #   verify-instance  只在 cloudsql 模式：在同一個執行個體建暫存資料庫（用 gcloud sql databases create，與回復相同）再還原比對一次（驗證非超級使用者能還原），用完刪掉
@@ -75,7 +75,7 @@ SEED_FILE_STORE="${SEED_FILE_STORE:-$([ "$RESET_MODE" = cloudsql ] && echo gcs |
 case "$SEED_FILE_STORE" in local|gcs) ;; *) die "SEED_FILE_STORE 只能是 local 或 gcs，目前是「$SEED_FILE_STORE」" ;; esac
 SEEDER_SCRIPT="$(abspath "${SEEDER_SCRIPT:-$ROOT/scripts/db/create-demo-seeder.mjs}")"
 PG_TOOLS="${PG_TOOLS:-auto}"
-SCHEDULER_JOBS="drain-inbox drain-outbox scan-timers anchor-audit verify-audit"
+SCHEDULER_JOBS="drain-inbox drain-outbox reconcile-signing scan-timers anchor-audit verify-audit"
 [ -z "${FILES_LOCAL_DIR:-}" ] || FILES_LOCAL_DIR="$(abspath "$FILES_LOCAL_DIR")"
 
 : "${DEMO_ADMIN_URL:?缺少環境變數 DEMO_ADMIN_URL}"

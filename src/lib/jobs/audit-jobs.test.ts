@@ -21,7 +21,7 @@ afterAll(() => kit.close());
 beforeEach(() => kit.reset());
 
 const NOW = new Date('2026-11-10T03:00:00.000Z');
-const noSigning = { drainInbox: async () => [], drainOutbox: async () => [] };
+const noSigning = { drainInbox: async () => [], drainOutbox: async () => [], reconcileStalled: async () => [] };
 const noEmails = { drainEmails: async () => [] };
 
 function setup(options: { audit?: boolean } = { audit: true }) {
@@ -43,12 +43,12 @@ const write = (orgId: string, n: number) =>
 
 describe('稽核 job 的註冊', () => {
   it('提供錨定服務時註冊 anchor-audit 與 verify-audit', () => {
-    expect(Object.keys(setup().jobs).sort()).toEqual(['anchor-audit', 'drain-inbox', 'drain-outbox', 'scan-timers', 'verify-audit']);
+    expect(Object.keys(setup().jobs).sort()).toEqual(['anchor-audit', 'drain-inbox', 'drain-outbox', 'reconcile-signing', 'scan-timers', 'verify-audit']);
   });
 
   it('沒有提供時不註冊，其他 job 不受影響', async () => {
     const { jobs } = setup({});
-    expect(Object.keys(jobs).sort()).toEqual(['drain-inbox', 'drain-outbox', 'scan-timers']);
+    expect(Object.keys(jobs).sort()).toEqual(['drain-inbox', 'drain-outbox', 'reconcile-signing', 'scan-timers']);
   });
 });
 

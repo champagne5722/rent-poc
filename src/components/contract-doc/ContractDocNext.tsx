@@ -9,7 +9,7 @@ import { Button } from '@/components/reui/ui/button';
 import { ResendConfirm, SignActionButtons, SignFeedbackView, useSignActions } from './SignActions';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
-import { CopyButton, DownloadLink, RefetchButton, VoidButton } from './DocActionButtons';
+import { CopyButton, DownloadLink, PreviewLink, RefetchButton, VoidButton } from './DocActionButtons';
 import PaperSigning from './PaperSigning';
 import { SendBlockersNote, SendButton } from './SendActions';
 import { DOC_ACTION_LABELS, type DocActionKey } from '@/lib/contract-doc/actions';
@@ -85,12 +85,13 @@ function DocActions({ id, documentName, keys, sendPlan, paper }: { id: string; d
         const target = actionHref(id, key);
         if (!target) return null;
         if (key === 'signed_pdf' || key === 'audit_trail') return <DownloadLink key={key} id={id} kind={key} href={target.href} label={key === 'signed_pdf' && paper ? PAPER_SCAN_DOWNLOAD_LABEL : DOC_ACTION_LABELS[key]} />;
+        if (key === 'preview_pdf') return <PreviewLink key={key} id={id} href={target.href} label={DOC_ACTION_LABELS[key]} />;
         return (
           <Button key={key} asChild size="sm" variant={key === 'edit' && !keys.includes('send') ? 'default' : 'outline'}>
             {target.page ? (
               <Link href={target.href}>{DOC_ACTION_LABELS[key]}</Link>
             ) : (
-              <a href={target.href} target={key === 'preview_pdf' ? '_blank' : undefined} rel={key === 'preview_pdf' ? 'noreferrer' : undefined}>
+              <a href={target.href}>
                 {DOC_ACTION_LABELS[key]}
               </a>
             )}

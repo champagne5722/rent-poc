@@ -27,6 +27,7 @@ import {
   maxMegabytes,
   type PaperSeatStatus,
 } from '@/lib/labels/paper-signing-labels';
+import { REQUEST_LINK_TEXT, copyRequestLink } from '@/lib/request-link/copy-request-link';
 import { formatFullDate, formatRecordedAt } from '@/lib/labels/review-period-labels';
 import { taipeiDateOf } from '@/lib/review-period';
 import { reissueSeatLink, revokeConfirmationLink, uploadPaperScan, type PaperSeatData, type PaperStatusData, type PaperUploadData, type PaperWarningData } from './paper-signing-api';
@@ -44,6 +45,8 @@ import {
   type UploadFormErrors,
 } from './paper-signing-view';
 import { usePaperSigning } from './usePaperSigning';
+
+const CONFIRM_LINK_LABEL = '確認連結';
 
 type UploadInfo = NonNullable<PaperStatusData['upload']>;
 type Stage = PaperStatusData['stage'];
@@ -79,7 +82,10 @@ export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId
 
   const validate = (): UploadFormErrors => validateUploadForm({ file, signedOn, declarationsChecked: checked, today }, upload.max_bytes);
 
-  const submit = async (event: FormEvent) => {
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  // 送出先驗證，通過後開確認視窗；傳錯檔沒有替換功能，所以必須再次確認（ui.md 規則第 3 條）。
+  const submit = (event: FormEvent) => {
     event.preventDefault();
     setServerError(null);
     const found = validate();
@@ -87,6 +93,11 @@ export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId
     if (found.file) return void fileRef.current?.focus();
     if (found.signedOn) return void dateRef.current?.focus();
     if (found.declarations) return void declRef.current?.querySelector<HTMLElement>('[role="checkbox"]')?.focus();
+    if (!file) return;
+    setConfirmOpen(true);
+  };
+
+  const uploadScan = async () => {
     if (!file) return;
     setSaving(true);
     const result = await uploadPaperScan(contractId, { file, signedOn, declarationVersion: upload.declaration_version });
@@ -99,7 +110,7 @@ export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId
   };
 
   return (
-    <form className="flex max-w-xl flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate aria-label={PAPER_SIGNING_TEXT.uploadTitle}>
+    <form className="flex max-w-xl flex-col gap-4" onSubmit={submit} noValidate aria-label={PAPER_SIGNING_TEXT.uploadTitle}>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={fileId}>{PAPER_SIGNING_TEXT.fileLabel}</Label>
         <Input
@@ -176,6 +187,19 @@ export function PaperUploadForm({ contractId, upload, onUploaded }: { contractId
           {saving ? '上傳中…' : PAPER_SIGNING_TEXT.submit}
         </Button>
       </div>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{PAPER_SIGNING_TEXT.uploadConfirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{PAPER_SIGNING_TEXT.uploadConfirmBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{PAPER_SIGNING_TEXT.uploadConfirmCancel}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void uploadScan()}>{PAPER_SIGNING_TEXT.uploadConfirmAction}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }
@@ -198,10 +222,9 @@ export function IssuedLinks({ links, onCopy, headingRef }: { links: readonly Iss
       {links.map((link) => (
         <div key={link.confirmationId} className="flex flex-col gap-1.5">
           <p className="text-sm font-medium">{`${link.roleTitle} ${link.name}`}</p>
-          <div className="flex items-start gap-2">
-            <code className="min-w-0 flex-1 break-all rounded-md border bg-muted px-2 py-1.5 text-xs">{link.url}</code>
-            <Button type="button" size="sm" variant="outline" aria-label={`${PAPER_SIGNING_TEXT.copy}（${link.roleTitle} ${link.name}）`} onClick={() => onCopy(link)}>
-              {PAPER_SIGNING_TEXT.copy}
+          <div>
+            <Button type="button" size="sm" variant="outline" onClick={() => onCopy(link)}>
+              {REQUEST_LINK_TEXT.button(link.name, CONFIRM_LINK_LABEL)}
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">{`${PAPER_SIGNING_TEXT.linkExpires}：${formatRecordedAt(link.expiresAt)}`}</p>
@@ -459,12 +482,9 @@ export default function PaperSigning({ contractId }: { contractId: string }) {
   };
 
   const handleCopy = async (link: IssuedLinkView) => {
-    try {
-      await navigator.clipboard.writeText(link.url);
-      setFeedback({ ok: true, message: PAPER_SIGNING_TEXT.copied });
-    } catch {
-      setFeedback({ ok: false, message: PAPER_SIGNING_TEXT.copyFailed });
-    }
+    // 不顯示網址：複製失敗時給再試一次的指引，不要使用者選取網址
+    const outcome = await copyRequestLink(link.url, link.name, CONFIRM_LINK_LABEL);
+    setFeedback(outcome);
   };
 
   const handleReissue = async (seat: PaperSeatData) => {

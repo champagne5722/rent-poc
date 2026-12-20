@@ -26,7 +26,7 @@
 | 階段 | 做什麼 | 失敗時 |
 |---|---|---|
 | `preflight` | `RESET_MODE` 必填（沒有預設值）。偵測連線端是不是 Cloud SQL（有 `cloudsqlsuperuser` 角色），與模式不符就停。cloudsql 模式再核對連線端就是 `PROJECT`、`SQL_INSTANCE` 指定的執行個體：主機必須是本機的 Auth Proxy；用 `gcloud sql databases create` 在指定的執行個體建一個隨機名稱的標記資料庫，從連線端看得到才算同一個，然後刪掉標記。確認連線身分讀得到全部有 RLS 的資料表 | 停下，資料不動 |
-| `pause` | 暫停 Cloud Scheduler 的 5 個 job，等 120 秒。停止網站寫入：`ALTER ROLE app_rw NOLOGIN` 並結束它的既有連線，原本能不能登入記在 `app_rw-login-before.txt` | 自動恢復排程與 `app_rw` 登入 |
+| `pause` | 暫停 Cloud Scheduler 的 6 個 job，等 120 秒。停止網站寫入：`ALTER ROLE app_rw NOLOGIN` 並結束它的既有連線，原本能不能登入記在 `app_rw-login-before.txt` | 自動恢復排程與 `app_rw` 登入 |
 | `backup` | cloudsql 模式先建 Cloud SQL 整台備份：用唯一的描述取回備份編號，`describe` 確認 `SUCCESSFUL`，寫入 `cloudsql-backup.txt`，否則停。再 `pg_dump` 自訂格式（`LC_ALL=C`）、每表筆數、每個物件的擁有者與權限雜湊、sequence 目前值、`pg_restore -l` 項目數、檔案儲存區清單 | 自動恢復排程與 `app_rw` 登入 |
 | `verify` | 把備份還原到另一個本機伺服器的資料庫，比對筆數與物件數（政策、索引、函式、觸發器、檢視表）、擁有者與權限、sequence 值，以及還原後重新備份的 `pg_restore -l` 項目數 | 自動恢復，不清空 |
 | `verify-instance` | 只在 cloudsql 模式：在同一個執行個體用 `gcloud sql databases create` 建暫存資料庫（與回復的建庫方式相同），用同一個還原函式還原並比對，再刪掉暫存資料庫。Cloud SQL 的管理者不是超級使用者，本機驗證代表不了它 | 自動恢復，不清空 |
@@ -152,7 +152,7 @@ RESET_MODE=cloudsql PROJECT=<專案 ID> scripts/demo-reset/reset-demo.sh --confi
 
 1. 備份的位置、大小與還原驗證結果：步驟 2 的回報。
 2. 示範站能登入，看得到新的示範資料，五種業務各有案件：用 `/demo/otp` 取驗證碼登入，逐一看五種業務。腳本的 `smoke` 階段已在資料庫層檢查五種業務各有案件。
-3. 排程已恢復：`gcloud scheduler jobs list --location asia-east1`，5 個 job 都是 `ENABLED`。稽核鏈檢查通過：手動觸發 `verify-audit`，log 的 `failed` 為 0。
+3. 排程已恢復：`gcloud scheduler jobs list --location asia-east1`，6 個 job 都是 `ENABLED`。稽核鏈檢查通過：手動觸發 `verify-audit`，log 的 `failed` 為 0。
 4. 本文件與 `docs/deployment.md` 的「清空 demo 資料」照實際結果更正（2026-12-19 已更正，見「真示範站執行結果」）。
 
 ### 恢復網站寫入與排程
@@ -167,7 +167,7 @@ ALTER ROLE app_rw LOGIN;
 再恢復排程：
 
 ```bash
-for JOB in drain-inbox drain-outbox scan-timers anchor-audit verify-audit; do
+for JOB in drain-inbox drain-outbox reconcile-signing scan-timers anchor-audit verify-audit; do
   gcloud scheduler jobs resume "rent-poc-$JOB" --location asia-east1 --project "$PROJECT"
 done
 ```

@@ -138,7 +138,7 @@ describe('確認連結的顯示（ProxyLinkReveal）', () => {
     expect(html).toContain(T.linkOnceTitle);
     expect(html).toContain(T.linkOnceDescription);
     expect(html).toContain('平台不寄信');
-    expect(html).toContain('>複製給王小明的確認連結<');
+    expect(html).toContain('>取得王小明的確認連結<');
   });
 
   it('不顯示網址文字也沒有輸入框；顯示連結有效到哪一天', () => {
@@ -159,7 +159,7 @@ describe('確認連結的顯示（ProxyLinkReveal）', () => {
     const contact = renderToStaticMarkup(
       createElement(ProxyLinkReveal, { url: 'https://example.test/proxy-contact/CODE', ownerName: '王小明', expiresAt: '2026-12-07T02:00:00.000Z', variant: 'contact' }),
     );
-    expect(contact).toContain('>複製給王小明的補填連結<');
+    expect(contact).toContain('>取得王小明的補填連結<');
     expect(contact).toContain('屋主打開連結，只填戶籍地址、通訊地址與聯絡電話。填完後連結立刻失效。平台不寄信，請自己把連結交給屋主。');
   });
 });

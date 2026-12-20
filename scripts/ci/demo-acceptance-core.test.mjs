@@ -439,3 +439,44 @@ test('驗收腳本：後面兩項不以「簽署連結與重寄」通過為前�
   assert.doesNotMatch(script, /\[SANDBOX_CHECK[,\]]/);
   assert.match(script, /onLink:/);
 });
+
+/** 點點簽通知延遲：全部簽完後，過了 delayMs 網站才收到完成通知（#1126）。 */
+function delayedSite(delayMs) {
+  const site = fakeSite({ lag: 0 });
+  let doneAt = null;
+  const quick = site.steps.quickSign;
+  site.steps.quickSign = async (link) => {
+    await quick(link);
+    if (site.state.quick.length === 2) doneAt = site.state.now + delayMs;
+  };
+  site.steps.getSignLink = async () => {
+    const left = 2 - site.state.quick.length;
+    if (left <= 0) return { status: 400, body: { error: 'task_not_waiting' } };
+    site.state.signed = site.state.quick.length;
+    return { status: 200, body: { data: { role: 'party_a', email: `s${site.state.quick.length}@example.com`, sign_link: linkOf({ task_id: 777 }) } } };
+  };
+  site.steps.getContract = async () => ({ status: 200, body: { data: { id: 'C1', status: doneAt !== null && site.state.now >= doneAt ? 'completed' : 'awaiting' } } });
+  site.steps.caseOfContract = async () => ({ id: 'K1', state: 'active' });
+  return site;
+}
+
+test('contractToEffectFlow（#1126）：預設最多等 30 分鐘；通知晚到 20 分鐘仍通過，摘要寫出等了幾秒', async () => {
+  const { steps } = delayedSite(20 * 60 * 1000);
+  const results = [];
+  await runCheck(results, '簽完到合約生效', () => contractToEffectFlow(steps));
+  assert.equal(results[0].ok, true);
+  assert.match(results[0].detail, /等了 \d+ 秒/);
+  const seconds = Number(/等了 (\d+) 秒/.exec(results[0].detail)[1]);
+  assert.ok(seconds >= 1200 && seconds < 1260, `等了 ${seconds} 秒`);
+});
+
+test('contractToEffectFlow（#1126）：通知超過 30 分鐘還沒到才判失敗，訊息寫出等了幾秒', async () => {
+  const { steps } = delayedSite(40 * 60 * 1000);
+  await assert.rejects(contractToEffectFlow(steps), /逾時：等了 1800 秒/);
+});
+
+test('contractToEffectFlow（#1126）：等待超過 4 分鐘後放慢輪詢，30 分鐘內不超過 160 次', async () => {
+  const site = delayedSite(40 * 60 * 1000);
+  await assert.rejects(contractToEffectFlow(site.steps));
+  assert.ok(site.state.sleeps <= 160, `輪詢 ${site.state.sleeps} 次`);
+});

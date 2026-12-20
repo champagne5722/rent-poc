@@ -268,3 +268,37 @@ export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: Progre
     await tx.query(`UPDATE org.sign_tasks SET status = $1, updated_at = $3 WHERE org_id = current_setting('app.org_id', true) AND id = $2`, [next.status, task.id, at]);
   }
 }
+
+export interface StalledTask {
+  id: string;
+  provider: SigningProviderId;
+  taskRef: string;
+  subject: SigningSubject;
+}
+
+/**
+ * 網站上所有簽署人都已簽、最後一位簽完超過 minAgeMs 還沒完成的簽署任務（#1126）。
+ * 最久沒動靜的先。超過 maxAgeMs 的不再查，避免永遠卡住的任務每次都占名額。
+ * 時間用資料庫的現在時間比較。
+ */
+export async function listStalledTasks(
+  tx: OrgTx,
+  providers: readonly SigningProviderId[],
+  options: { minAgeMs: number; maxAgeMs: number; limit: number },
+): Promise<StalledTask[]> {
+  const { rows } = await tx.query<TaskRow & { last_signed: Date }>(
+    `SELECT ${TASK_COLUMNS.split(', ').map((c) => `t.${c}`).join(', ')}, s.last_signed
+       FROM org.sign_tasks t
+       JOIN (SELECT sign_task_id, max(signed_at) AS last_signed, bool_and(status = 'signed') AS all_signed
+               FROM org.signers WHERE org_id = current_setting('app.org_id', true) GROUP BY sign_task_id) s
+         ON s.sign_task_id = t.id
+      WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'in_progress'
+        AND t.provider = ANY($1::text[]) AND s.all_signed
+        AND s.last_signed < now() - ($2::bigint * interval '1 millisecond')
+        AND s.last_signed > now() - ($3::bigint * interval '1 millisecond')
+      ORDER BY s.last_signed ASC, t.id ASC
+      LIMIT $4`,
+    [[...providers], options.minAgeMs, options.maxAgeMs, options.limit],
+  );
+  return rows.map((r) => ({ id: r.id, provider: r.provider, taskRef: r.provider_task_ref, subject: { type: r.subject_type, id: r.subject_id } }));
+}

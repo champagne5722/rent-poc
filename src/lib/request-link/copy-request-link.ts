@@ -1,4 +1,4 @@
-// 申請連結與代填確認連結的「複製給〈屋主〉的〈連結〉」做法（#980）。
+// 申請連結與代填確認連結的「取得〈屋主〉的〈連結〉」做法（#980）。
 // 規則：畫面不顯示網址。按鈕與回饋都寫明是哪一位屋主的連結。
 // 連結的明碼只在建立或重新產生的回應出現一次，呼叫端放在記憶體，這裡只負責複製與寫回饋文字。
 // 結果刻意不帶網址：呼叫端無從把網址顯示出來。
@@ -7,7 +7,7 @@
 export const DEFAULT_OWNER_LABEL = '屋主';
 
 export const REQUEST_LINK_TEXT = {
-  button: (owner: string, linkLabel: string) => `複製給${owner}的${linkLabel}`,
+  button: (owner: string, linkLabel: string) => `取得${owner}的${linkLabel}`,
   copied: (owner: string, linkLabel: string) => `已複製${owner}的${linkLabel}`,
   copyFailed: (owner: string, linkLabel: string) =>
     `無法複製${owner}的${linkLabel}。請允許這個網站使用剪貼簿後再按一次，或改用其他瀏覽器。`,

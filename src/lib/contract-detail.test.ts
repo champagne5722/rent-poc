@@ -91,7 +91,7 @@ describe('detailActions', () => {
     }
   });
 
-  it('已完成可下載已簽 PDF 與 Audit Trail File', () => {
+  it('已完成可下載已簽 PDF 與 簽署紀錄檔', () => {
     expect(detailActions('completed').map((a) => a.key)).toEqual([
       'signed_pdf',
       'audit_trail',
@@ -192,7 +192,7 @@ describe('contractFileRows', () => {
     expect(rows[1].downloadHref).toBe(`/api/contracts/${ulidOf(1)}/audit-trail`);
   });
 
-  it('完成但沒有 Audit Trail File 時，任何環境都是尚未保存、可補抓（#982）', () => {
+  it('完成但沒有 簽署紀錄檔 時，任何環境都是尚未保存、可補抓（#982）', () => {
     const rows = contractFileRows(makeContract({ status: 'completed' }), []);
     expect(rows[1]).toMatchObject({ state: 'pending', hint: '尚未保存，可手動補抓' });
   });
