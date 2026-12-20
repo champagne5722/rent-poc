@@ -44,7 +44,7 @@ export async function listRepairs(caseId: string): Promise<ApiResult<RepairListD
   if (!result.ok) return result;
   const { data, annexRows, meta } = result.data;
   // 伺服器沒帶 meta 時，一律當成唯讀。寫入的控制項只靠 meta 決定
-  return { ok: true, data: { views: data, annexRows: annexRows ?? [], meta: meta ?? { canManage: false, canForward: false } } };
+  return { ok: true, data: { views: data, annexRows: annexRows ?? [], meta: meta ?? { canManage: false, canForward: false, canOwnerHandle: false } } };
 }
 
 /** 登錄一筆修繕。沒填的欄位不送。 */

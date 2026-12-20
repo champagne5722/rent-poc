@@ -790,7 +790,7 @@ describe('讀取與不洩漏', () => {
       expect(one.internalNotes).toBeUndefined();
       expect(one.record).not.toHaveProperty('reporterPartyId');
       const meta = (await json(await getList(getReq(), ids(caseId)))).meta;
-      expect(meta).toEqual({ canManage: false, canForward: false });
+      expect(meta).toEqual({ canManage: false, canForward: false, canOwnerHandle: false });
     }
     actAs(kit.orgA);
   });
@@ -866,23 +866,23 @@ describe('讀取與不洩漏', () => {
   it('GET 列表帶 meta：主辦組織 admin 與 staff 能寫，viewer、結案、屋主、別的組織不能（F3）', async () => {
     const { caseId } = await seedCase();
     const read = async () => (await json(await getList(getReq(), ids(caseId)))).meta;
-    expect(await read()).toEqual({ canManage: true, canForward: false });
+    expect(await read()).toEqual({ canManage: true, canForward: false, canOwnerHandle: false });
     asOrg(kit.orgA, TEST_PARTY_ID, 'staff');
-    expect(await read()).toEqual({ canManage: true, canForward: false });
+    expect(await read()).toEqual({ canManage: true, canForward: false, canOwnerHandle: false });
     asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
-    expect(await read()).toEqual({ canManage: false, canForward: false });
+    expect(await read()).toEqual({ canManage: false, canForward: false, canOwnerHandle: false });
     asOrg(kit.orgB, TEST_PARTY_ID);
-    expect(await read()).toEqual({ canManage: false, canForward: false });
+    expect(await read()).toEqual({ canManage: false, canForward: false, canOwnerHandle: false });
     actAs(kit.orgA);
     await inA((tx) => tx.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [caseId]));
-    expect(await read()).toEqual({ canManage: false, canForward: false });
+    expect(await read()).toEqual({ canManage: false, canForward: false, canOwnerHandle: false });
   });
 
   it('GET 列表的 meta：代管案件的主辦組織在委託範圍不含修繕時不能處理但能轉知；委託無效時兩者都不能', async () => {
     const { caseId } = await seedCase({ businessType: 'managed' });
-    expect((await json(await getList(getReq(), ids(caseId)))).meta).toEqual({ canManage: false, canForward: true });
+    expect((await json(await getList(getReq(), ids(caseId)))).meta).toEqual({ canManage: false, canForward: true, canOwnerHandle: false });
     const frozen = await seedCase({ businessType: 'managed', mandate: 'none' });
-    expect((await json(await getList(getReq(), ids(frozen.caseId)))).meta).toEqual({ canManage: false, canForward: false });
+    expect((await json(await getList(getReq(), ids(frozen.caseId)))).meta).toEqual({ canManage: false, canForward: false, canOwnerHandle: false });
   });
 
   it('轉租案件的所有權人（owner 關係）讀不到', async () => {
@@ -1017,7 +1017,7 @@ describe('R3：修繕的狀態規則（#1036）', () => {
     expect(list.status).toBe(200);
     const body = await json(list);
     expect(body.data.map((v: any) => v.record.id)).toEqual([repairId]); // eslint-disable-line @typescript-eslint/no-explicit-any
-    expect(body.meta).toEqual({ canManage: false, canForward: true });
+    expect(body.meta).toEqual({ canManage: false, canForward: true, canOwnerHandle: false });
     expect((await getOne(getReq(), rec(caseId, repairId))).status).toBe(200);
     for (const res of [
       await transition(caseId, repairId, { type: 'start' }),

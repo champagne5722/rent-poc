@@ -3,7 +3,7 @@
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import { seedLedgerCase } from './ledger';
-import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
+import type { CaseScopedRead, OrgTableCase, RegistryFunctionCase, RlsRegistration } from './types';
 
 // 全域的 party 固定一個：兩個組織各寫一列都要成功（陷阱 6），control.parties 不屬於任何組織
 const PENETRATION_PARTY = '0000000000000000000000PEN3';
@@ -82,4 +82,27 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
   },
 };
 
-export const repairsRls: RlsRegistration = { orgTables, caseScopedReads };
+const NO_OBJECT_ID = '參數是呼叫者組織自己的代管租賃案件 ID 與修繕紀錄 ID，不是物件或租賃單位的 ID，沒有「A 組織的物件」可探測。跨組織的逐位元比對、42501 與 22023 在 src/lib/repairs/notify-owner-suite.ts（PGlite 與真實 PostgreSQL 共用，真實 PostgreSQL 版是 notify-owner.pg.test.ts）';
+
+const registryFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.notify_repair_to_owner': {
+    probe: null,
+    reason: `案件主辦組織（代管業者）專用，呼叫者必須在組織脈絡內（營運者與沒有組織的脈絡 42501，參數空值 22023）。案件不是呼叫者組織的代管租賃案件、紀錄不是這個案件的修繕紀錄、不存在的 ID，一律回 not_found，逐位元相同，不寫通知。同一筆紀錄只通知一次。誰處理修繕由 TypeScript 的 repairHandlerOf 判斷，函式只核對伺服器端事實。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '寫入函式。只回結果代碼。對案件出租人所屬的組織寫一則固定內容的站內通知（標題與本文不含姓名、地址與報修內容），收件人是出租人本人，連結是屋主自己的案件頁。收件人與組織由案件的出租人成員推出，呼叫端不能指定。通知 ID 與時間由資料庫產生（#1080）',
+    },
+  },
+  'registry.on_behalf_employments': {
+    probe: null,
+    reason: `案件主辦組織脈絡內，app.party_id 必須是這個代管租賃案件目前有效的成員（屋主、承租人）。不是成員、案件不是呼叫者組織的代管租賃案件、案件不存在，一律回空陣列，逐位元相同。營運者與沒有組織的脈絡 42501，參數空值 22023。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回判定「有沒有可簽章的專任管理人員」要用的欄位（證書種類、任職狀態與起訖、執業人員狀態與證書效期）。沒有姓名、證號與 email，所以不回傳證號原文與個資。給案件成員用，因為 registry.org_employments 只給業者組織的成員（#1080）',
+    },
+  },
+};
+
+export const repairsRls: RlsRegistration = { orgTables, caseScopedReads, registryFunctions };
