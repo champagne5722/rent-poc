@@ -1,0 +1,197 @@
+import { appendAudit } from '../../audit';
+import { attachContract } from '../../case-store';
+import { currentDocument } from '../../case-documents/repository';
+import { prepareConsentOfCase, sendSubleaseConsent } from '../../case-documents/sublease-consent';
+import { copyContractAsDraft, getContract, getContractCaseId, setReviewDelivery } from '../../contracts';
+import { sendContractForSigning } from '../../contracts/send';
+import { withTx } from '../../pg/database';
+import { taipeiToday } from '../../jobs/dates';
+import { loadMasterLeaseSendFacts } from '../../master-lease-validity/facts';
+import { masterLeaseProblem } from '../../master-lease-validity/rules';
+import { copyMandateItems } from '../../mandate-schedule/repository';
+import { contractSubject, documentSubject } from '../../signing-module';
+import { seedAcceptance } from '../mock-data/seed/acceptance';
+import { createSeedCtx, runMockSeedWith } from '../mock-data/seed/run';
+import type { MockSeedDeps, OrgHandle, SeedCtx, SeedStepResult } from '../mock-data/seed/ctx';
+import { liveProviderOf, seedSigningFor, type SeedSigning } from '../mock-data/seed/signing';
+
+// 示範站「只補不刪」（#1091）。示範站不清空，補齊新版種子有、示範站沒有的部分：
+// 1. 補「新版種子有、示範站沒有」的部分。目前只有驗收專用組織與它的待送簽合約（#1059）。
+//    不整份重跑種子：案件、申請這些歷史資料依執行日平移，示範站建好之後換一天再跑，申請會送出失敗（租賃單位已被占用）。
+//    所以只跑「帳號、組織」兩步建立脈絡（每一步先檢查再建，已存在的不改不刪），再逐項補。
+//    之後種子新增的資料要能補進既有的示範站，就在 backfillSeed 加一項，並在 backfill.test.ts 加對照。
+// 2. 示範組織裡簽署中、掛在模擬服務商的合約與附件二，照產品的正常規則改送點點簽沙盒：
+//    先撤回送簽，合約再複製為新草稿，記交付日，重新送簽到沙盒。全部走正式的函式，不直接改資料庫的狀態，稽核鏈連續。
+// 能重複執行：第二次沒有任何要補的項目，不寫入任何資料，也不向沙盒建任務。
+// 只處理示範組織（規格的組織代碼表）。使用者自己建的帳號與組織不碰。
+// 回報只有筆數與類別，不含 ID、姓名、email 或地址。
+
+/** 撤回原因。寫進合約歷程，也用來找出「撤回之後還沒重新送簽」的草稿，所以內容固定。 */
+export const BACKFILL_VOID_REASON = '補示範資料：改送點點簽沙盒';
+const VOID_NOTE = `撤回原因：${BACKFILL_VOID_REASON}`;
+
+export interface BackfillReport {
+  /** 種子補上的資料，依類別（步驟名稱冒號前的詞）計筆數。 */
+  seeded: Record<string, number>;
+  /** 改送沙盒的文件數。 */
+  rerouted: { contract: number; sublease_consent: number };
+  /** 沒有處理的項目，依原因計筆數。 */
+  skipped: Record<string, number>;
+  /** 處理到一半失敗的項目數。大於 0 時，程式結束碼不是 0。 */
+  failed: number;
+  /** 沒有任何要補的項目。 */
+  empty: boolean;
+}
+
+const bump = (counts: Record<string, number>, key: string) => {
+  counts[key] = (counts[key] ?? 0) + 1;
+};
+
+/** 簽署中、服務商是模擬的任務。subject_id 是合約或附件二的編號。 */
+async function mockTasksOf(org: OrgHandle): Promise<{ type: string; id: string }[]> {
+  // 只讀，不經 s.inOrg：它撥時鐘並在稽核鏈記一筆 demo_seed.write，沒有要補的組織重跑時就不是「沒有任何寫入」
+  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
+    (
+      await tx.query<{ type: string; id: string }>(
+        `SELECT subject_type AS type, subject_id AS id FROM org.sign_tasks
+          WHERE org_id = current_setting('app.org_id', true) AND provider = 'mock' AND status = 'in_progress'
+          ORDER BY created_at, id`,
+      )
+    ).rows,
+  );
+}
+
+/** 撤回之後還沒重新送簽的草稿：上一次執行撤回了，複製或送簽失敗而停住的。 */
+async function pendingDrafts(org: OrgHandle): Promise<string[]> {
+  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
+    (
+      await tx.query<{ id: string }>(
+        `SELECT c.id FROM org.contracts c
+          WHERE c.org_id = current_setting('app.org_id', true) AND c.status = 'draft' AND c.derived_from IS NOT NULL
+            AND EXISTS (SELECT 1 FROM org.contract_events e WHERE e.contract_id = c.derived_from AND e.type = 'voided' AND e.note = $1)
+          ORDER BY c.created_at, c.id`,
+        [VOID_NOTE],
+      )
+    ).rows.map((r) => r.id),
+  );
+}
+
+/** 撤回簽署中的合約，再複製為新草稿。複製的規則與 POST /api/contracts/[id]/copy 相同。回傳新草稿，不能複製時回原因。 */
+async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contractId: string): Promise<{ ok: true; newId: string } | { ok: false; reason: string }> {
+  await s.signing.voidTask(contractSubject(contractId), { reason: BACKFILL_VOID_REASON });
+  return s.inOrg(async (tx) => {
+    const source = await getContract(tx, contractId, 'share');
+    if (!source || source.status !== 'voided') return { ok: false as const, reason: '撤回後的合約不是已撤回' };
+    if (source.contract_type === 'sublease') {
+      const facts = await loadMasterLeaseSendFacts(tx, source);
+      const problem = facts ? masterLeaseProblem(facts.master, facts.sublease, taipeiToday(ctx.now)) : null;
+      if (problem) return { ok: false as const, reason: '轉租的包租已失效，不能複製' };
+    }
+    const newId = await copyContractAsDraft(tx, contractId, ctx.now);
+    if (!newId) return { ok: false as const, reason: '複製不出新草稿' };
+    const caseId = await getContractCaseId(tx, contractId);
+    if (caseId) await attachContract(tx, caseId, newId, { now: ctx.now, actor: { partyId: org.admin.partyId }, derivedFrom: (await getContract(tx, newId))?.derived_from ?? null });
+    await copyMandateItems(tx, contractId, newId);
+    // 複製不帶交付日。審閱期的合約沿用撤回前的交付日（過去的日期，審閱期仍然已滿），記法與 POST /api/contracts/[id]/review-delivery 相同
+    if (source.review_delivered_on && (await setReviewDelivery(tx, newId, source.review_delivered_on))) {
+      await appendAudit(tx, { action: 'contract.review_delivery', object: { type: 'contract', id: newId }, payload: { deliveredOn: source.review_delivered_on } });
+    }
+    return { ok: true as const, newId };
+  });
+}
+
+async function rerouteOrg(ctx: SeedCtx, org: OrgHandle, report: BackfillReport): Promise<void> {
+  const s = seedSigningFor(ctx, org);
+  s.setClock(ctx.now);
+  if (!s.sandbox) throw new Error('沒有點點簽沙盒的服務商，不能改送沙盒');
+  const tasks = await mockTasksOf(org);
+  for (const task of tasks) if (task.type !== 'contract' && task.type !== 'sublease_consent') bump(report.skipped, `其他文件（${task.type}）還在模擬服務商`);
+
+  // 附件二先撤回：包租契約書重新送簽時會一併送出新的附件二，上一份還在簽署中就送不出去
+  const annexCases: string[] = [];
+  for (const task of tasks.filter((t) => t.type === 'sublease_consent')) {
+    const caseId = await s.inOrg(async (tx) => (await tx.query<{ case_id: string }>(`SELECT case_id FROM org.documents WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [task.id])).rows[0]?.case_id);
+    await s.signing.voidTask(documentSubject('sublease_consent', task.id), { reason: BACKFILL_VOID_REASON });
+    if (caseId) annexCases.push(caseId);
+  }
+
+  for (const task of tasks.filter((t) => t.type === 'contract')) {
+    const copied = await voidAndCopy(ctx, org, s, task.id);
+    if (!copied.ok) bump(report.skipped, copied.reason);
+  }
+
+  // 重新送簽：這次新複製的草稿，加上上一次執行停在草稿的
+  s.useRegistry();
+  try {
+    for (const draftId of await pendingDrafts(org)) {
+      const sent = await sendContractForSigning({ inOrg: s.inOrg, signing: s.sandbox, now: ctx.now }, draftId, 'online');
+      if (sent.kind === 'sent') report.rerouted.contract += 1;
+      else {
+        report.failed += 1;
+        bump(report.skipped, `重新送簽被擋下（${sent.kind}）`);
+      }
+    }
+    // 附件二：包租契約書重新送簽時已一併送出的不再送。契約書不是這次重送的（例如已完成），單獨重送附件二
+    for (const caseId of annexCases) {
+      const current = await s.inOrg((tx) => currentDocument(tx, caseId, 'sublease_consent'));
+      if (current?.status === 'signing' || current?.status === 'completed') {
+        if (current.status === 'signing') report.rerouted.sublease_consent += 1;
+        continue;
+      }
+      const prepared = await s.inOrg((tx) => prepareConsentOfCase(tx, caseId, ctx.now));
+      if (!prepared.ok) {
+        report.failed += 1;
+        bump(report.skipped, '附件二送不出去');
+        continue;
+      }
+      if (!prepared.done) {
+        await sendSubleaseConsent(prepared, { signing: s.sandbox, at: ctx.now });
+        report.rerouted.sublease_consent += 1;
+      }
+    }
+  } finally {
+    s.releaseRegistry();
+  }
+}
+
+/** 補資料的種子部分：先建脈絡，再補新版種子多出來的項目。回傳這一段的步驟。 */
+async function backfillSeed(ctx: SeedCtx): Promise<SeedStepResult[]> {
+  await runMockSeedWith(ctx, { upTo: 'organizations' });
+  await seedAcceptance(ctx);
+  return ctx.steps;
+}
+
+/**
+ * 補示範資料。deps 與種子相同：必須帶點點簽沙盒的服務商，或環境變數 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET。
+ * 資料庫連線身分必須是 demo_seeder（種子與送簽帶時間的寫入，資料庫只對它放行）。
+ */
+export async function runDemoBackfill(deps: MockSeedDeps): Promise<BackfillReport> {
+  const ctx = createSeedCtx(deps);
+  if (!liveProviderOf(ctx)) throw new Error('缺少點點簽沙盒的金鑰（DOTTEDSIGN_CLIENT_ID、DOTTEDSIGN_CLIENT_SECRET）：沒有它就不能把簽署中的文件改送沙盒');
+  const steps = await backfillSeed(ctx);
+  const report: BackfillReport = { seeded: {}, rerouted: { contract: 0, sublease_consent: 0 }, skipped: {}, failed: 0, empty: false };
+  for (const step of steps) if (step.result === 'created') bump(report.seeded, step.step.split('：')[0]);
+  // 種子的 ctx.orgs 只有示範組織。使用者自己建的組織不在裡面
+  for (const org of ctx.orgs.values()) await rerouteOrg(ctx, org, report);
+  report.empty = Object.keys(report.seeded).length === 0 && report.rerouted.contract === 0 && report.rerouted.sublease_consent === 0 && report.failed === 0 && Object.keys(report.skipped).length === 0;
+  return report;
+}
+
+/** 回報文字：只有筆數與類別。 */
+export function renderBackfillReport(report: BackfillReport): string {
+  if (report.empty) return '沒有要補的項目';
+  const lines: string[] = [];
+  const seeded = Object.entries(report.seeded);
+  if (seeded.length > 0) {
+    lines.push('補上的資料（筆）：');
+    for (const [kind, n] of seeded) lines.push(`  ${kind}：${n}`);
+  }
+  lines.push(`改送點點簽沙盒：合約 ${report.rerouted.contract} 份、附件二 ${report.rerouted.sublease_consent} 份`);
+  const skipped = Object.entries(report.skipped);
+  if (skipped.length > 0) {
+    lines.push('沒有處理的項目：');
+    for (const [reason, n] of skipped) lines.push(`  ${reason}：${n}`);
+  }
+  if (report.failed > 0) lines.push(`失敗：${report.failed}`);
+  return lines.join('\n');
+}

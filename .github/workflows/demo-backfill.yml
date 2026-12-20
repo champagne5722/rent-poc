@@ -1,0 +1,95 @@
+# 補示範資料（#1091）。示範站不清空，補齊新版種子有、示範站沒有的資料，並把簽署中、掛在模擬服務商的合約與附件二改送點點簽沙盒。
+# 手動觸發，只在 demo 分支的內容執行，只在示範站使用點點簽沙盒（repo 變數 DOTTEDSIGN_ENABLED 是 true）時執行。
+# 只新增、不改不刪；能重複執行，第二次輸出「沒有要補的項目」。使用時機與清空重建的分別見 docs/deployment.md 的「補示範資料」。
+# 金鑰（點點簽、種子角色的連線字串）都從 Secret Manager 讀，GitHub 的 secrets 不存任何值：get-secretmanager-secrets 自動遮蔽輸出，
+# 值只放在步驟的環境變數，不印出、不寫檔、不進摘要。程式的輸出只有筆數與類別，不含 ID、姓名、email 或地址。
+# 部署用 service account 需要的一次性權限與 Secret Manager 設定見 docs/deployment.md 的「補示範資料的權限設定」。
+# 補完之後接著跑部署後驗收（demo-acceptance.yml），確認示範站簽署連結與重寄通過。
+name: demo-backfill
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    if: ${{ github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != '' && vars.DOTTEDSIGN_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # 與 ci-deploy 的 deploy 共用群組，避免補資料與部署同時改同一個示範站
+    concurrency:
+      group: deploy-demo
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLOUDSQL_INSTANCE: ${{ vars.CLOUDSQL_INSTANCE }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: auth
+        name: 用 Workload Identity Federation 登入 GCP
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+          token_format: access_token
+      - id: secrets
+        name: 從 Secret Manager 讀金鑰
+        uses: google-github-actions/get-secretmanager-secrets@v3
+        with:
+          secrets: |-
+            ds_id:${{ vars.GCP_PROJECT_ID }}/dottedsign-client-id/latest
+            ds_secret:${{ vars.GCP_PROJECT_ID }}/dottedsign-client-secret/latest
+            db_url:${{ vars.GCP_PROJECT_ID }}/demo-seed-database-url/latest
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 啟動 Cloud SQL Auth Proxy
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PROXY_VERSION: v2.18.0
+        run: |
+          set -euo pipefail
+          curl -fsSL -o cloud-sql-proxy "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/${PROXY_VERSION}/cloud-sql-proxy.linux.amd64"
+          chmod +x cloud-sql-proxy
+          ./cloud-sql-proxy --token "$ACCESS_TOKEN" --address 127.0.0.1 --port 5432 "$CLOUDSQL_INSTANCE" > proxy.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/5432) 2>/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "::error::Cloud SQL Auth Proxy 在 30 秒內沒有就緒"
+          exit 1
+      - name: 補示範資料
+        env:
+          DATABASE_URL: ${{ steps.secrets.outputs.db_url }}
+          DOTTEDSIGN_CLIENT_ID: ${{ steps.secrets.outputs.ds_id }}
+          DOTTEDSIGN_CLIENT_SECRET: ${{ steps.secrets.outputs.ds_secret }}
+          # 驗收組織的謄本寫進 general 檔案儲存區；種子的送簽與簽署事件不寫檔案
+          FILE_STORE: gcs
+          GCS_BUCKET_SIGNED: ${{ vars.GCP_PROJECT_ID }}-files-signed
+          GCS_BUCKET_GENERAL: ${{ vars.GCP_PROJECT_ID }}-files-general
+          PLATFORM_OPERATOR_EMAILS: ${{ vars.PLATFORM_OPERATOR_EMAILS }}
+        run: |
+          set -uo pipefail
+          npm run --silent db:backfill > backfill-output.txt 2>&1
+          rc=$?
+          {
+            echo '### 補示範資料'
+            echo '```'
+            cat backfill-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat backfill-output.txt
+          exit "$rc"
+
+  acceptance:
+    needs: backfill
+    uses: ./.github/workflows/demo-acceptance.yml
+    permissions:
+      contents: read
+      id-token: write
