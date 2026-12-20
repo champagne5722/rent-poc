@@ -105,7 +105,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
   }
 
   return (
-    <AuthPanel>
+    <AuthPanel aside={demoAccounts ? <DemoAccountNotice accounts={demoAccounts} /> : undefined}>
       <Flex vertical gap="large">
         <Flex vertical gap="small">
           <Typography.Title level={4} className={styles.heading}>
@@ -188,8 +188,6 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
           </Flex>
         )}
 
-        {/* 示範站才有：頁面在正式環境傳 null（#1088） */}
-        <DemoAccountNotice accounts={demoAccounts} />
       </Flex>
     </AuthPanel>
   );

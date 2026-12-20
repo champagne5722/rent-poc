@@ -10,7 +10,8 @@ import styles from './AuthPanel.module.css';
 
 export const PRODUCT_NAME = '租房雲端管理平台';
 
-export default function AuthPanel({ children }: { children: ReactNode }) {
+/** aside：放在登入卡片旁邊、自己一塊的補充內容（示範站的帳號清單）。窄螢幕時排到卡片下方。 */
+export default function AuthPanel({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <main className={styles.page}>
       <div className={styles.panel}>
@@ -19,6 +20,7 @@ export default function AuthPanel({ children }: { children: ReactNode }) {
         </Typography.Text>
         <Card>{children}</Card>
       </div>
+      {aside && <aside className={styles.aside}>{aside}</aside>}
     </main>
   );
 }

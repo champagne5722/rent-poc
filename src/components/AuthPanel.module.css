@@ -1,8 +1,11 @@
 /* 登入與第一次登入選身分共用的外框（MIL-183）。顏色、間距、圓角引用 DESIGN.md 的 CSS 變數。 */
 .page {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: center;
   justify-content: center;
+  gap: var(--space-lg);
   min-height: 100vh;
   padding: var(--space-lg);
   background: var(--color-canvas);
@@ -11,6 +14,13 @@
 .panel {
   width: 100%;
   max-width: calc(var(--space-xxl) * 9);
+}
+
+/* 登入卡片旁邊的獨立區塊（示範帳號清單）：比卡片寬，表格的身分欄不換行。上緣對齊卡片，所以讓出品牌名稱那一行的高度 */
+.aside {
+  width: 100%;
+  max-width: calc(var(--space-xxl) * 13);
+  margin-top: calc(var(--space-md) + 1lh);
 }
 
 /* 品牌名稱放在卡片外，用內文字重，不用標題層級，避免跟卡片的頁面標題搶 */
