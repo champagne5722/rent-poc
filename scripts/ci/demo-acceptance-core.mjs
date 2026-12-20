@@ -365,5 +365,5 @@ export async function contractToEffectFlow(steps, { timeoutMs = EFFECT_TIMEOUT_M
     theCase = await steps.caseOfContract(id);
   }
   if (theCase?.state !== 'active') throw new Error(`合約已完成，但案件狀態是 ${theCase?.state ?? '讀不到'}，必須是生效中（active）`);
-  return { contractId: id, signed: signed.size, waitedSeconds, detail: `簽完到合約生效等了 ${waitedSeconds} 秒（上限 ${Math.round(timeoutMs / 1000)} 秒）` };
+  return { contractId: id, signed: signed.size, waitedSeconds, detail: `簽完到合約生效整段（含簽署）等了 ${waitedSeconds} 秒（上限 ${Math.round(timeoutMs / 1000)} 秒）` };
 }

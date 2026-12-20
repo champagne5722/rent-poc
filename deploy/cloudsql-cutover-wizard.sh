@@ -632,7 +632,7 @@ printf '  %s✓ /api/health 回 200%s %s\n' "$GREEN" "$RESET" "$APP_ORIGIN"
 pause "按 Enter 繼續。"
 
 stage "建立 Cloud Scheduler 的 6 個 job"
-say "demo 的週期依 ADR-0020：drain 每小時，reconcile-signing 每 10 分鐘，scan-timers 每日 00:10，anchor-audit 00:30，verify-audit 01:00（台灣時間）。"
+say "demo 的週期依 ADR-0020：drain 每小時，scan-timers 每日 00:10，anchor-audit 00:30，verify-audit 01:00（台灣時間）；reconcile-signing（#1126）每 10 分鐘。"
 note "服務的 OIDC 驗證設定（JOBS_OIDC_*）已由 workflow 寫進環境變數，不用手動更新。"
 create_job() { # 名稱 排程 逾時 重試次數
   local job="rent-poc-$1" schedule="$2" deadline="$3" retries="$4"
@@ -671,7 +671,7 @@ for job in drain-inbox drain-outbox reconcile-signing scan-timers anchor-audit v
   gcloud logging read "resource.type=\"cloud_scheduler_job\" AND resource.labels.job_id=\"rent-poc-$job\"" \
     --limit 2 --format='value(timestamp,jsonPayload.status,httpRequest.status)' || true
 done
-confirm "五個 job 都回 2xx？" || { warn "查 Cloud Run 的 log：gcloud run services logs read ${SERVICE} --region ${REGION} --limit 50"; exit 1; }
+confirm "六個 job 都回 2xx？" || { warn "查 Cloud Run 的 log：gcloud run services logs read ${SERVICE} --region ${REGION} --limit 50"; exit 1; }
 say "第一次 anchor-audit 要保存 FreeTSA 的回執。看 log 的 status 是 anchored 或 no_changes："
 gcloud logging read 'jsonPayload.component="audit-anchor"' --limit 5 --format='value(timestamp,severity,jsonPayload.message)' || true
 confirm "第一次 anchor-audit 已保存回執，或沒有新事件可錨定？" || { warn "查 FreeTSA 是否中斷。"; exit 1; }
