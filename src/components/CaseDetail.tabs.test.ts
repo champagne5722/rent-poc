@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaseDetailData } from '@/lib/case-detail-load';
 import type { CaseMemberRecord } from '@/lib/case-store';
 import type { CaseState } from '@/lib/cases';
-import { CASE_ABANDON_TEXT } from '@/lib/labels/case-abandon-labels';
 import { MANDATE_TERMINATE_TEXT } from '@/lib/labels/mandate-end-labels';
 import { OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
 import { MANDATOR_CONTACT_TEXT } from '@/lib/labels/mandator-contact-labels';
@@ -201,18 +200,6 @@ describe('案件詳情頁：租賃案件的頁籤', () => {
 
   it('沒有事件：沒有事件頁籤', () => {
     expect(tabLabels(render(detail({ events: [] })))).toEqual(['概況', '帳務', '點交與修繕']);
-  });
-
-  it('草稿：放棄案件在概況的最後一張卡片', () => {
-    const html = render(detail({ case: { state: 'draft' as CaseState }, canAbandon: true }), 'overview');
-    const titles = cardTitles(html);
-    expect(titles[titles.length - 1]).toBe('放棄案件');
-    expect(titles.length).toBeLessThanOrEqual(5);
-    // 頁面上的危險動作是框線樣式，沒有實心按鈕。說明在按鈕之後，原文不改
-    expect(count(html, PRIMARY)).toBe(0);
-    expect(count(html, DANGER_OUTLINED)).toBe(1);
-    expect(html.indexOf(CASE_ABANDON_TEXT.draftLead)).toBeGreaterThan(html.indexOf('>放棄案件</span></button>'));
-    expect(CASE_ABANDON_TEXT.draftLead.length).toBeGreaterThan(0);
   });
 });
 

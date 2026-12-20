@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
+import { loadCaseDetailNext } from '@/lib/case-detail/server';
+import type { CaseDetailView } from '@/lib/case-detail/view';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { activateCase, activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
 import { DATA_DIR } from '@/lib/db';
@@ -512,5 +514,64 @@ describe('案件詳情的旗標（畫面用，真正的檢查在 route）', () =
       const d = await loadCaseDetail(caseId);
       expect(d.kind === 'ok' && { c: d.canAbandon, w: d.abandonBlocker }, state).toEqual({ c: false, w: null });
     }
+  });
+});
+
+describe('新版案件詳情的放棄案件入口（#1049，載入與 route 用同一個授權）', () => {
+  const detailOf = async (caseId: string): Promise<CaseDetailView> => {
+    const loaded = await loadCaseDetailNext(caseId);
+    if (loaded.kind !== 'ok') throw new Error(`案件詳情讀不到：${loaded.kind}`);
+    return loaded.detail;
+  };
+
+  it('草稿：主辦組織的 admin 與 staff 看到入口；viewer 與屋主沒有', async () => {
+    const { caseId } = await managedDraft();
+    for (const role of ['admin', 'staff'] as const) {
+      asPractice(role);
+      expect((await detailOf(caseId)).abandon, role).toEqual({ mode: 'abandon', draft: true });
+    }
+    asPractice('viewer');
+    expect((await detailOf(caseId)).abandon).toBeUndefined();
+    asOwnerOrg(WANG, 'admin');
+    expect((await detailOf(caseId)).abandon).toBeUndefined();
+  });
+
+  it('簽署中還有文件在簽：入口要求先撤回送簽，按下去 route 也是 409 document_in_signing；撤回後能直接放棄', async () => {
+    const { caseId, contractId } = await managedDraft();
+    await setContractStatus(contractId, 'awaiting_tenant');
+    await setState(caseId, 'signing');
+    asPractice('admin');
+    expect((await detailOf(caseId)).abandon).toEqual({ mode: 'withdraw_first' });
+    expect((await json(await abandon(caseId))).code).toBe('document_in_signing');
+    await setContractStatus(contractId, 'voided');
+    expect((await detailOf(caseId)).abandon).toEqual({ mode: 'abandon', draft: false });
+    expect((await abandon(caseId)).status).toBe(200);
+  });
+
+  it('合約已簽完、另一份文件沒有完成：入口要求確認並填原因，route 同一條件放行', async () => {
+    const { caseId, contractId } = await masterLeaseDraft();
+    asPractice('admin');
+    await setContractStatus(contractId, 'completed');
+    await setState(caseId, 'signing');
+    expect((await detailOf(caseId)).abandon).toEqual({ mode: 'abandon_completed' });
+    expect((await postAbandon(req('POST', { contract_ended_by_agreement: true, reason: '屋主不同意轉租' }), ids(caseId))).status).toBe(200);
+  });
+
+  it('放棄後案件唯讀：入口與所有寫入操作都消失（主要動作、送簽、加入共同承租人、指派經紀人）；合約仍在', async () => {
+    const { caseId, contractId } = await managedDraft();
+    asPractice('admin');
+    const before = await detailOf(caseId);
+    expect(before.canAddCoLessee).toBe(true);
+    expect((await abandon(caseId)).status).toBe(200);
+    const after = await detailOf(caseId);
+    expect(after.state).toBe('aborted');
+    expect(after.stateLabel).toBe('已放棄');
+    expect(after.nextStep.headline).toBe('案件已放棄');
+    expect(after.abandon).toBeUndefined();
+    expect(after.mainAction).toBeUndefined();
+    expect(after.canAddCoLessee).toBe(false);
+    expect(Object.values(after.documentActions ?? {}).every((a) => a.send === null)).toBe(true);
+    expect(after.brokering?.canEdit ?? false).toBe(false);
+    expect(await contractsOf(caseId)).toEqual([{ id: contractId, status: 'draft' }]);
   });
 });
