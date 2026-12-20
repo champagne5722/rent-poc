@@ -42,9 +42,23 @@ for (const entry of listRoutes) {
       await expect(page.locator('[role=dialog]')).toHaveCount(0);
     });
 
+    // 截圖：有資料與空狀態各一張。空狀態用檢視分頁切到沒有列的那一頁，不改資料庫。
+    // 該環境沒有任何有列的分頁（或沒有空的分頁）時，對應那張跳過，不當成失敗。
     test('截圖：有資料與空狀態', async ({ page }) => {
       await page.goto(entry.route);
-      await page.screenshot({ path: `e2e/screenshots/design-system-list-${entry.route.replace(/\W+/g, '-')}.png`, fullPage: false });
+      const shot = (kind: 'data' | 'empty') =>
+        page.screenshot({ path: `e2e/screenshots/design-system-list-${entry.route.replace(/\W+/g, '-')}-${kind}.png`, fullPage: false });
+      const tabs = page.locator('[data-template="list"] [role="tab"]');
+      const tabCount = await tabs.count();
+      const found: Record<'data' | 'empty', boolean> = { data: false, empty: false };
+      for (let i = 0; i < Math.max(tabCount, 1); i++) {
+        if (tabCount > 0) await tabs.nth(i).click();
+        const kind = (await page.locator('[data-template="list"] [data-slot="empty"]').count()) > 0 ? 'empty' : 'data';
+        if (found[kind]) continue;
+        found[kind] = true;
+        await shot(kind);
+      }
+      expect(found.data || found.empty).toBe(true);
     });
   });
 }
