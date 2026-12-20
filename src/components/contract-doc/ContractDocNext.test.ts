@@ -430,4 +430,14 @@ describe('新版文件頁的送簽（#945）', () => {
     const out = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
     expect(out).toContain('href="/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/edit#f-rent"');
   });
+
+  it('紙本簽署已送出的合約：已簽 PDF 的按鈕寫「下載掃描檔」，線上簽署照舊（#1085）', () => {
+    const base: ContractDocView = { ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', actions: ['signed_pdf'], statusLabel: '已完成' };
+    const paper = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...base, paper: true } }));
+    expect(text(paper)).toContain('下載掃描檔');
+    expect(text(paper)).not.toContain('下載已簽 PDF');
+    const online = renderToStaticMarkup(createElement(ContractDocNext, { doc: base }));
+    expect(text(online)).toContain('下載已簽 PDF');
+    expect(text(online)).not.toContain('下載掃描檔');
+  });
 });
