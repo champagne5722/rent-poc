@@ -13,6 +13,7 @@ import { POST as copyContract } from './[id]/copy/route';
 import { GET as getPractitioners } from './[id]/practitioners/route';
 import { PUT as putContract } from './[id]/route';
 import { POST } from './route';
+import { checkThenSend } from './send-check-test-kit';
 
 // MIL-211 資料段二甲：轉租合約送簽前（和送簽預覽）、複製草稿，都要再檢查包租案件。
 // 接縫是送簽預覽 GET /api/contracts/[id]/practitioners、送簽用的 loadSendInputs 加 prepareContractSend，與複製草稿 route。
@@ -130,6 +131,14 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
     );
     expect(await previewMasterCodes(s.subleaseId)).toEqual(['no_sublease_consent']);
     expect((await sendMasterCodes(s.subleaseId, '2027-06-01T12:00:00+08:00')).codes).toEqual(['no_sublease_consent']);
+  });
+
+  it('送簽前檢查 API 與送簽一致（#1116）：包租無效列在檢查的清單，送簽擋下的原因也在清單裡', async () => {
+    const s = await scenario();
+    await asOwnerOf(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [s.masterCaseId]);
+    const { res, check } = await checkThenSend(s.subleaseId);
+    expect(res.status).toBe(400);
+    expect(check.reasons.map((r) => r.code)).toContain('no_valid_master_lease');
   });
 
   it('包租案件還在簽署中（附件二或契約書還沒簽完）：no_valid_master_lease', async () => {

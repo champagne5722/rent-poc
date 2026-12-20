@@ -12,6 +12,7 @@ import { GET as getPractitioners } from './[id]/practitioners/route';
 import { POST as send } from './[id]/send/route';
 import { POST as createRoute } from './route';
 import { deliverDraft } from './review-delivery-test-kit';
+import { checkThenSend } from './send-check-test-kit';
 
 // 簽署模組把文件寫在 DATA_DIR。換成暫存目錄，測試不碰 repo 的 data/
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -100,7 +101,8 @@ async function propertyAt(stage: OwnershipStage | 'unsubmitted' | 'lapsed'): Pro
 describe('POST /api/contracts/[id]/send', () => {
   it.each(TABLE)('$name：送簽被拒，回 400 與原因，合約維持草稿', async ({ stage, code }) => {
     const id = await draftOn(await propertyAt(stage));
-    const res = await send(req('POST'), ctx(id));
+    // 送簽前檢查 API 與送簽一致（#1116）
+    const { res } = await checkThenSend(id);
     expect(res.status).toBe(400);
     const body = await json(res);
     expect(reasonsOf(body)).toEqual([code]);

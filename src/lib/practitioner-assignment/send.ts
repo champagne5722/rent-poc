@@ -19,8 +19,8 @@ import type { OrgTx } from '../pg/with-tx';
 import { checkStatusAnnexSignatureFields, proxyOwnerSendReasons, reviewPeriodSendReasons, type SendBlockReason, type SendNotice } from '../send-preconditions';
 import { templateReviewBlock } from '../template-review';
 import { loadContractRoutingFacts, type ContractRoutingLoad } from '../signature-routing/repository';
-import type { SignaturePlan } from '../signature-routing';
-import { prepareContractSigners } from '../signing';
+import { routeSignatures, type SignaturePlan } from '../signature-routing';
+import { missingSignatureFields, prepareContractSigners } from '../signing';
 import type { Signer } from '../signing-module/provider';
 import type { Contract } from '../types';
 import type { ContractSendContext } from '../signature-records/types';
@@ -119,10 +119,14 @@ export async function prepareContractSend(
   const reviewReasons = options.method === 'paper' ? [] : reviewPeriodSendReasons(contract, new Date(at));
   // 代辦帳號（MIL-258 資料段二）：簽署人的 email 是保留網域時，線上簽署送不出去。紙本不擋
   const proxyReasons = options.method === 'paper' ? [] : proxyOwnerSendReasons(contract);
-  if (!evaluation.ok || templateBlock || annexReasons.length > 0 || reviewReasons.length > 0 || proxyReasons.length > 0) {
+  // 每個席位至少一個簽署區域（ADR-0021 決議 5）：和其他原因一起列出全部缺的席位（#1116）。紙本不擋
+  const route = options.method === 'paper' ? null : routeSignatures(routing.facts);
+  const fieldReasons: SendBlockReason[] = route?.kind === 'sequence' ? missingSignatureFields(contract, route.plan).map((m) => ({ code: 'signature_field_missing', ...m })) : [];
+  if (!evaluation.ok || templateBlock || fieldReasons.length > 0 || annexReasons.length > 0 || reviewReasons.length > 0 || proxyReasons.length > 0) {
     const reasons: SendBlockReason[] = [
       ...(evaluation.ok ? [] : evaluation.reasons),
       ...(templateBlock ? [templateBlock] : []),
+      ...fieldReasons,
       ...annexReasons,
       ...reviewReasons,
       ...proxyReasons,

@@ -114,7 +114,8 @@ describe('正式金鑰（DOTTEDSIGN_VERIFY_SIGNERS=1）', () => {
     const prepared = await prepare(id);
     expect(prepared.ok).toBe(false);
     if (prepared.ok) return;
-    expect(prepared.reasons.map((r) => r.code)).toEqual(['practitioner_not_assigned', 'template_not_reviewed']);
+    // 本檔的簽署區域是自管租賃的席位，轉租的席位沒有框，所以另列 signature_field_missing（#1116 起和其他原因一起列）
+    expect(prepared.reasons.map((r) => r.code).filter((c) => c !== 'signature_field_missing')).toEqual(['practitioner_not_assigned', 'template_not_reviewed']);
     expect(prepared.error).toContain(NOT_REVIEWED);
     expect(prepared.error).toContain('尚未指派');
   });

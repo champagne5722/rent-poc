@@ -131,6 +131,8 @@ export type SendBlockCode =
   | 'review_period_open'
   // 代辦帳號（MIL-258 資料段二），由 proxy-owner.ts 產生，不是七項檢查。簽署人的 email 是保留網域，線上簽署送不出去，要改紙本
   | 'proxy_owner_online_sign_unavailable'
+  // 線上送簽時席位沒有簽署區域（ADR-0021 決議 5），由 prepareContractSend 產生，不是七項檢查。紙本不擋
+  | 'signature_field_missing'
   | LeasingAuthorityBlockReason['code'];
 
 /** 正式金鑰下沒有真實 adapter 時，要求執業人員簽章的組合被擋下的原因（ADR-0021）。 */
@@ -242,7 +244,8 @@ function checkDuplicateEmails(
   for (const seat of plannedSeats) {
     if (absorbed.has(seat.ruleId)) continue;
     const signer = signers.find((s) => s.seatRuleId === seat.ruleId);
-    if (!signer || signer.email.trim() === '') continue;
+    // 草稿的 email 可能還沒填（undefined），缺漏由欄位檢查列出，這裡跳過
+    if (!signer || (signer.email ?? '').trim() === '') continue;
     const key = normalizeEmail(signer.email);
     byEmail.set(key, [...(byEmail.get(key) ?? []), signerRoleTitle(seat.role, contractType)]);
   }

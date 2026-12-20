@@ -1,18 +1,14 @@
-import { missingFieldsForSendOf } from '../contract-types';
 import type { MandateItem } from '../mandate-schedule';
-import { reviewPeriodSendReasons } from '../send-preconditions';
+import type { ContractSendCheck, SendCheckReason } from '../contracts/send-check';
 import { evaluateRouting } from '../signature-routing';
 import type { Contract } from '../types';
-import type { PdfPageMap } from '../pdf-layout';
 import { annexKindOfBlocker, blockerAnchor, REVIEW_ANCHOR, SIGNATURE_ANCHOR } from '../contract-draft/spec';
 import { fieldNames } from './party-names';
-import { signatureBoxBlockers } from './signature-blockers';
 
-// 草稿的送簽前判斷（#945）：還差哪些項目，與送簽確認視窗要列的簽署順序。
-// 純函式，沒有 I/O。必填欄位與審閱期用送簽 API 同一組檢查函式（missingFieldsForSendOf、reviewPeriodSendReasons），
-// 所以畫面上說「可以送簽」的草稿不會在這兩項被 API 擋下。
-// 其餘由 API 在送出時檢查的項目（出租權源、執業人員指派與資格、仲介成交的不動產說明書、期間重疊）要讀更多資料，這裡不判斷；
-// 被擋下時確認視窗顯示 API 回的原因，視窗保持開啟。
+// 草稿的送簽前判斷（#945、#1116）：還差哪些項目，與送簽確認視窗要列的簽署順序。純函式，沒有 I/O。
+// 還差的項目就是送簽前檢查（lib/contracts/send-check）列出的原因，和送簽 API 是同一份判斷：
+// 畫面說「可以送簽」的草稿不會被送簽 API 擋下，被擋下的原因也都已經列在這裡（含出租權源、執業人員、不動產說明書、期間重疊）。
+// 這裡只把原因換成給使用者看的一條一條，並決定每一條連到哪裡（有對應位置的才連）。
 // 簽署順序依規則表（evaluateRouting）；執業人員的姓名由送簽時的指派決定，草稿階段不寫姓名。
 
 export interface DraftSendSigner {
@@ -26,8 +22,10 @@ export interface DraftSendSigner {
 export interface DraftSendPlan {
   /** 送簽前還差的項目，一項一條，寫給使用者看。空陣列是可以送簽。 */
   blockers: string[];
-  /** 每個缺項的「繼續編輯」連結（#949），和 blockers 一一對應：有對應欄位時帶 `#錨點`，包租附件的缺項連到附件頁，沒有去處是 null。 */
+  /** 每個缺項的連結（#949、#1116），和 blockers 一一對應：欄位、簽署區域與審閱期連到草稿續編頁的錨點，包租附件的缺項連到附件頁，出租權源連到物件頁，不動產說明書與附件二連到案件頁；沒有去處是 null。 */
   links?: (string | null)[];
+  /** 每個連結的文字，和 links 一一對應（例如「繼續編輯」「查看物件」）。沒有連結是 null。 */
+  linkLabels?: (string | null)[];
   /** 送簽後的簽署順序。規則表算不出來時是空陣列（原因列在 blockers）。 */
   signers: DraftSendSigner[];
   /** 草稿設定的簽署方式（#951）。送簽按鈕與確認視窗用它；沒設定是線上。 */
@@ -36,24 +34,61 @@ export interface DraftSendPlan {
 
 export interface DraftSendPlanInput {
   contract: Contract;
-  /** 委託管理合約的標的清單；其他合約是 null。 */
+  /** 委託管理合約的標的清單；其他合約是 null。欄位缺漏的錨點要用。 */
   mandateItems: readonly MandateItem[] | null;
-  /** 現在，審閱期的判定用。呼叫端傳入。 */
-  now: Date;
-  /** PDF 的頁面地圖。有帶時多檢查現況確認附件頁的簽名框（#951）。算頁碼要產出 PDF，所以由伺服器端的載入函式只在必附附件的草稿算一次再傳入；沒帶時只有送簽 API 在送出時檢查，被擋下時確認視窗顯示原因。 */
-  pages?: Pick<PdfPageMap, 'statusAnnexPage'> | null;
+  /** 送簽前檢查的結果（lib/contracts/send-check，#1116），由伺服器端的載入函式算好傳入。 */
+  check: Pick<ContractSendCheck, 'reasons' | 'caseId'>;
 }
 
-/** 缺的欄位。欄位的形狀壞了（不是這份合約類型的欄位）時算沒填完，不讓整頁壞掉。 */
-function missingFields(contract: Contract, mandateItems: readonly MandateItem[] | null): string[] {
-  try {
-    return missingFieldsForSendOf(contract, mandateItems ? { mandateItems: [...mandateItems] } : undefined);
-  } catch {
-    return ['合約欄位'];
+/** 連結的文字。 */
+export const BLOCKER_LINK_LABELS = { edit: '繼續編輯', property: '查看物件', case: '前往案件' } as const;
+
+/** 出租權源與物件核對的原因：補件在物件頁。 */
+const PROPERTY_CODES: readonly string[] = ['no_primary_authority', 'primary_authority_pending', 'primary_authority_failed', 'primary_authority_lapsed', 'missing_documents', 'property_not_verified'];
+
+type BlockerLink = { href: string; label: string } | null;
+
+function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null, caseId: string | null, reason: SendCheckReason): BlockerLink {
+  const base = `/contracts/${encodeURIComponent(contract.id)}`;
+  const edit = (anchor: string | null): BlockerLink => ({ href: `${base}/edit${anchor ? `#${anchor}` : ''}`, label: BLOCKER_LINK_LABELS.edit });
+  // 欄位形狀壞掉時（不是這份合約類型的欄位）算不出錨點，連到續編頁頂端
+  const anchorOf = (label: string): string | null => {
+    try {
+      return blockerAnchor(contract, mandateItems, label);
+    } catch {
+      return null;
+    }
+  };
+  switch (reason.code) {
+    case 'fields_missing': {
+      const label = reason.field ?? '';
+      const annex = contract.contract_type === 'master_lease' ? annexKindOfBlocker(label) : null;
+      if (annex) return { href: `${base}/attachments/${annex}`, label: BLOCKER_LINK_LABELS.edit };
+      return edit(anchorOf(label));
+    }
+    case 'signature_field_missing':
+    case 'status_annex_signature_missing':
+      return edit(SIGNATURE_ANCHOR);
+    case 'review_not_delivered':
+    case 'review_period_open':
+      return edit(REVIEW_ANCHOR);
+    case 'term_overlap':
+      return edit(anchorOf(contract.contract_type === 'management' || contract.contract_type === 'letting_mandate' ? '委託期間起日' : '租期起日'));
+    // 代辦帳號不能線上簽署：在續編頁改成紙本
+    case 'proxy_owner_online_sign_unavailable':
+      return edit(null);
+    case 'disclosure_required':
+    case 'consent_not_sendable':
+      return caseId ? { href: `/cases/${encodeURIComponent(caseId)}`, label: BLOCKER_LINK_LABELS.case } : null;
+    default:
+      if (PROPERTY_CODES.includes(reason.code) && contract.property_id) return { href: `/properties/${encodeURIComponent(contract.property_id)}`, label: BLOCKER_LINK_LABELS.property };
+      // 委託人的聯絡資料由委託人自己填、執業人員的指派與資格、共有人同意、包租效期、範本審閱等，畫面上沒有業者能補的位置
+      return null;
   }
 }
 
-function signersOf(contract: Contract): { signers: DraftSendSigner[]; reason: string | null } {
+/** 簽署順序。規則表算不出來時是空陣列（原因由送簽前檢查列出）。 */
+function signersOf(contract: Contract): DraftSendSigner[] {
   let names: [string, string];
   try {
     names = fieldNames(contract);
@@ -61,41 +96,24 @@ function signersOf(contract: Contract): { signers: DraftSendSigner[]; reason: st
     names = ['', ''];
   }
   const routing = evaluateRouting(contract.fields.routing, contract.contract_type);
-  if (!routing.ok) return { signers: [], reason: routing.reason };
+  if (!routing.ok) return [];
   const nameOf = (role: string): string | null => {
     const raw = role === 'party_a' ? names[0] : role === 'party_b' ? names[1] : '';
     return raw?.trim() ? raw.trim() : null;
   };
-  return { signers: routing.seats.map((seat, index) => ({ order: index + 1, role: seat.fullLabel, name: nameOf(seat.role) })), reason: null };
+  return routing.seats.map((seat, index) => ({ order: index + 1, role: seat.fullLabel, name: nameOf(seat.role) }));
 }
 
 /** 不是草稿回 null：送簽之後的合約不再有送簽前判斷。 */
-export function draftSendPlan({ contract, mandateItems, now, pages }: DraftSendPlanInput): DraftSendPlan | null {
+export function draftSendPlan({ contract, mandateItems, check }: DraftSendPlanInput): DraftSendPlan | null {
   if (contract.status !== 'draft') return null;
-  const missing = missingFields(contract, mandateItems);
-  const { signers, reason } = signersOf(contract);
-  const boxes = signatureBoxBlockers(contract, pages);
-  const method = contract.signing_method === 'paper' ? 'paper' : 'online';
-  // 紙本不受審閱期的閘門管（MIL-242，contract-signing 的 beforeSend 對紙本放行），和送簽 API 一致
-  const review = method === 'paper' ? [] : reviewPeriodSendReasons(contract, now).map((r) => r.message);
-  const base = `/contracts/${encodeURIComponent(contract.id)}`;
-  const fieldLink = (text: string): string => {
-    const annex = contract.contract_type === 'master_lease' ? annexKindOfBlocker(text) : null;
-    if (annex) return `${base}/attachments/${annex}`;
-    // 欄位形狀壞掉時（不是這份合約類型的欄位）算不出錨點，連到續編頁頂端
-    let anchor: string | null = null;
-    try {
-      anchor = blockerAnchor(contract, mandateItems, text);
-    } catch {
-      anchor = null;
-    }
-    return `${base}/edit${anchor ? `#${anchor}` : ''}`;
-  };
-  const missingTexts = missing.map((label) => `${label}還沒填`);
+  const signers = signersOf(contract);
+  const links = check.reasons.map((reason) => linkOf(contract, mandateItems, check.caseId, reason));
   return {
-    blockers: [...missingTexts, ...(reason ? [reason] : []), ...boxes, ...review],
-    links: [...missing.map(fieldLink), ...(reason ? [null] : []), ...boxes.map(() => `${base}/edit#${SIGNATURE_ANCHOR}`), ...review.map(() => `${base}/edit#${REVIEW_ANCHOR}`)],
+    blockers: check.reasons.map((r) => r.message),
+    links: links.map((l) => l?.href ?? null),
+    linkLabels: links.map((l) => l?.label ?? null),
     signers,
-    method,
+    method: contract.signing_method === 'paper' ? 'paper' : 'online',
   };
 }
