@@ -98,8 +98,15 @@ describe('用詞', () => {
     expect(SIGNING_METHOD_TEXT.paperNoMail).toContain('平台不寄信');
   });
 
-  it('連結只顯示一次的提示寫明現在複製並交給對方', () => {
-    expect(PAPER_SIGNING_TEXT.linksOnce).toBe('連結只顯示這一次，請現在複製並交給對方。');
+  it('連結只保留一次的提示寫明現在取得並交給對方，不提選取網址', () => {
+    expect(PAPER_SIGNING_TEXT.linksOnce).toBe('連結只保留到你離開這個頁面，請現在取得並交給對方。');
+  });
+
+  it('上傳掃描檔送出前的確認視窗寫明傳錯檔沒有替換功能', () => {
+    expect(PAPER_SIGNING_TEXT.uploadConfirmTitle).toBe('要上傳這份掃描檔嗎？');
+    expect(PAPER_SIGNING_TEXT.uploadConfirmBody).toContain('沒有替換功能');
+    expect(PAPER_SIGNING_TEXT.uploadConfirmBody).toContain('撤回合約');
+    expect(PAPER_SIGNING_TEXT.uploadConfirmAction).toBe('確認上傳');
   });
 });
 
