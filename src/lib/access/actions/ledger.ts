@@ -39,6 +39,16 @@ export const ledgerActions = {
     relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: 'rent_collection',
   },
+  // 提前終止後取消應收期別（R14，ADR-0050 決議 5，#1037）：終止日之後的期別改 cancelled，取消不能復原，
+  // 所以只在結算中做（取消退租只在退租中）。與登錄入帳同一批人：自管與轉租是出租人，代管業者限委託範圍收租。
+  'ledger.cancel_periods': {
+    scope: 'case',
+    effect: 'write',
+    states: OPERATING,
+    hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
+    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
+    onBehalfScope: 'rent_collection',
+  },
   // 逾期提醒（MIL-42 手動按鈕）：ADR-0023 決議 7 列為收租範圍的代操作，P0-09 表沒有這一列。
   'ledger.send_overdue_reminder': {
     scope: 'case',

@@ -1,0 +1,147 @@
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openCaseLedger } from '@/lib/case-ledger';
+import { withTx } from '@/lib/pg/database';
+import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import type { OrgRole } from '@/lib/request-context';
+import { GET as getLedger } from './[id]/ledger/route';
+import { POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
+
+// R14（ADR-0050 決議 5）：提前終止時，終止日之後的應收期別改為已取消，終止日所在的期別不自動調整。
+// 接縫是 route 的回應與 GET /api/cases/[id]/ledger 的期別。連線是 PGlite 的 app_rw，RLS 與 authorize() 都生效。
+
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  kit = await setupRouteDb();
+});
+afterAll(() => kit.close());
+beforeEach(async () => {
+  await kit.reset();
+  actAs(kit.orgA);
+});
+
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const jsonReq = (payload?: unknown) =>
+  new NextRequest('http://localhost/api/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const getReq = () => new NextRequest('http://localhost/api/x', { method: 'GET' });
+const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
+const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在' }) };
+// 三期：2026-11、2026-12、2027-01
+const TERMS = { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 };
+
+async function insertCase(orgId: string, over: { state?: string; businessType?: string; caseKind?: string } = {}): Promise<string> {
+  const caseId = newUlid();
+  await withTx({ kind: 'org', orgId }, async (tx) => {
+    await tx.query(
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, $3, $4, $5, '板橋區某某路 3 樓')`,
+      [caseId, orgId, over.caseKind ?? 'lease', over.state ?? 'settling', over.businessType ?? 'self_managed'],
+    );
+    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
+    await openCaseLedger(tx, caseId, TERMS);
+  });
+  return caseId;
+}
+
+const asOrg = (orgId: string, role: OrgRole = 'admin') =>
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+
+const periodStates = async (caseId: string) =>
+  (await json(await getLedger(getReq(), ctx(caseId)))).data.periods.map((p: { periodKey: string; state: string }) => [p.periodKey, p.state]);
+
+describe('POST /api/cases/[id]/ledger/cancel-periods（R14）', () => {
+  it('終止日之後才開始的期別改為已取消，終止日所在的期別不動；回應列出被取消的期別', async () => {
+    const caseId = await insertCase(kit.orgA);
+    const res = await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId));
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ data: { cancelledPeriods: ['2027-01'] } });
+    expect(await periodStates(caseId)).toEqual([
+      ['2026-11', 'active'],
+      ['2026-12', 'active'],
+      ['2027-01', 'cancelled'],
+    ]);
+  });
+
+  it('終止日所在的期別金額不自動調整', async () => {
+    const caseId = await insertCase(kit.orgA);
+    await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId));
+    const periods = (await json(await getLedger(getReq(), ctx(caseId)))).data.periods as Array<{ periodKey: string; amount: number }>;
+    expect(periods.find((p) => p.periodKey === '2026-12')?.amount).toBe(30000);
+  });
+
+  it('重送同一個終止日：200，沒有再取消任何期別', async () => {
+    const caseId = await insertCase(kit.orgA);
+    await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId));
+    const again = await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId));
+    expect(again.status).toBe(200);
+    expect((await json(again)).data.cancelledPeriods).toEqual([]);
+  });
+
+  it('寫稽核事件，payload 只放數量，不放日期以外的內容', async () => {
+    const caseId = await insertCase(kit.orgA);
+    await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId));
+    const rows = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) =>
+      (await tx.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM audit.events WHERE action = 'case_ledger.cancel_periods'`)).rows,
+    );
+    expect(rows.map((r) => r.payload)).toEqual([{ cancelled_count: 1 }]);
+  });
+
+  it.each([
+    ['沒有帶終止日', {}],
+    ['格式不是 YYYY-MM-DD', { terminationDate: '2026/12/10' }],
+    ['不存在的日期', { terminationDate: '2026-02-30' }],
+    ['不是字串', { terminationDate: 20261210 }],
+  ])('終止日有誤（%s）：400，什麼都不改', async (_label, payload) => {
+    const caseId = await insertCase(kit.orgA);
+    const res = await postCancelPeriods(jsonReq(payload), ctx(caseId));
+    expect(res.status).toBe(400);
+    expect((await periodStates(caseId)).every(([, state]: string[]) => state === 'active')).toBe(true);
+  });
+
+  it('沒有本文：400', async () => {
+    const caseId = await insertCase(kit.orgA);
+    expect((await postCancelPeriods(jsonReq(), ctx(caseId))).status).toBe(400);
+  });
+
+  it.each(['active', 'move_out', 'closed'])('案件在 %s：409 wrong_state，期別不動（取消不能復原，只在結算中做）', async (state) => {
+    const caseId = await insertCase(kit.orgA, { state });
+    const res = await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId));
+    // closed 是終態，動作表擋下寫入，回應與案件不存在相同
+    if (state === 'closed') expect(await snap(res)).toEqual(NOT_FOUND);
+    else {
+      expect(res.status).toBe(409);
+      expect((await json(res)).code).toBe('wrong_state');
+    }
+    expect((await periodStates(caseId)).every(([, s]: string[]) => s === 'active')).toBe(true);
+  });
+
+  describe('誰能做', () => {
+    it('viewer、別的組織與不存在的案件：回應都與案件不存在逐位元相同，期別不動', async () => {
+      const caseId = await insertCase(kit.orgA);
+      asOrg(kit.orgA, 'viewer');
+      expect(await snap(await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId)))).toEqual(NOT_FOUND);
+      asOrg(kit.orgB);
+      expect(await snap(await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId)))).toEqual(NOT_FOUND);
+      actAs(kit.orgA);
+      expect(await snap(await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(newUlid())))).toEqual(NOT_FOUND);
+      expect((await periodStates(caseId)).every(([, s]: string[]) => s === 'active')).toBe(true);
+    });
+
+    it('staff 可以做', async () => {
+      const caseId = await insertCase(kit.orgA);
+      asOrg(kit.orgA, 'staff');
+      expect((await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId))).status).toBe(200);
+    });
+
+    it('代管案件沒有生效中的委託：拒絕，回應與案件不存在相同', async () => {
+      const caseId = await insertCase(kit.orgA, { businessType: 'managed' });
+      expect(await snap(await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ctx(caseId)))).toEqual(NOT_FOUND);
+      expect((await periodStates(caseId)).every(([, s]: string[]) => s === 'active')).toBe(true);
+    });
+  });
+});
