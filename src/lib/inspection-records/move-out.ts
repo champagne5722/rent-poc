@@ -1,6 +1,6 @@
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
-import { dispatch, getCase } from '../case-store';
+import { dispatch, getCase, openSubleasesOf } from '../case-store';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import { decideHandoverRecordTransition } from '../tenancy-records';
@@ -53,24 +53,6 @@ export type MoveOutResult =
   | { ok: true; state: 'move_out'; subleaseNotice: SubleaseNoticeReminder | null }
   | { ok: true; state: 'active' }
   | { ok: false; reason: MoveOutFailure };
-
-/** 一次最多回幾個底下未結束的轉租案件 ID。 */
-const OPEN_SUBLEASE_LIST_LIMIT = 100;
-
-/** 包租案件底下還沒結束（不是已結案、已放棄）的轉租案件。轉租案件與包租案件在同一個組織（主辦組織是包租業者）。 */
-async function openSubleasesOf(tx: OrgTx, masterCaseId: string): Promise<{ ids: string[]; total: number }> {
-  const { rows } = await tx.query<{ id: string; total: string }>(
-    `SELECT id, count(*) OVER ()::text AS total
-       FROM org.cases
-      WHERE org_id = current_setting('app.org_id', true)
-        AND org.case_prerequisite_id(org_id, id, 'sublet_under') = $1
-        AND state NOT IN ('closed', 'aborted')
-      ORDER BY id
-      LIMIT ${OPEN_SUBLEASE_LIST_LIMIT}`,
-    [masterCaseId],
-  );
-  return { ids: rows.map((r) => r.id), total: rows[0] ? Number(rows[0].total) : 0 };
-}
 
 /** 包租提前終止時給主辦組織的站內通知。不放原因文字與承租人資料：原因是使用者輸入，可能含個資。 */
 export function subleaseNoticeDueText(deadline: string, total: number): { title: string; body: string } {

@@ -1,6 +1,6 @@
 import { appendAudit } from '../audit';
 import { getDepositBalance } from '../case-ledger';
-import { dispatch, getCase, hasValidMandate } from '../case-store';
+import { dispatch, getCase, hasValidMandate, openSubleasesOf } from '../case-store';
 import { MOVE_OUT_CLOSE_FIXED_FACTS } from '../inspection-records/case-advance';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -24,9 +24,6 @@ import {
 // dispatch 另寫 case.unsettled_close 稽核（稽核不放原因文字）。只讀餘額，不寫任何台帳。
 // 備註只存在 org.case_settlements。案件事件與稽核事件都不放備註（事件寫入後刪不掉，ADR-0019 決議 5）。
 
-/** 一次最多回幾個底下未結束的轉租案件 ID。 */
-const OPEN_SUBLEASE_LIST_LIMIT = 100;
-
 /** 資料庫的台北日期，與觸發器用同一個來源。 */
 async function todayInTaipeiFromDb(tx: OrgTx): Promise<string> {
   const { rows } = await tx.query<{ d: string }>(`SELECT to_char((now() AT TIME ZONE 'Asia/Taipei')::date, 'YYYY-MM-DD') AS d`);
@@ -36,20 +33,6 @@ async function todayInTaipeiFromDb(tx: OrgTx): Promise<string> {
 /** 鎖住案件列。同一個案件的兩個併發請求依序進來，第二個讀到的是結案後的狀態，回 wrong_state。 */
 async function lockCase(tx: OrgTx, caseId: string): Promise<void> {
   await tx.query(`SELECT 1 FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true) FOR UPDATE`, [caseId]);
-}
-
-async function openSubleases(tx: OrgTx, masterCaseId: string): Promise<{ ids: string[]; total: number }> {
-  const { rows } = await tx.query<{ id: string; total: string }>(
-    `SELECT id, count(*) OVER ()::text AS total
-       FROM org.cases
-      WHERE org_id = current_setting('app.org_id', true)
-        AND org.case_prerequisite_id(org_id, id, 'sublet_under') = $1
-        AND state NOT IN ('closed', 'aborted')
-      ORDER BY id
-      LIMIT ${OPEN_SUBLEASE_LIST_LIMIT}`,
-    [masterCaseId],
-  );
-  return { ids: rows.map((r) => r.id), total: rows[0] ? Number(rows[0].total) : 0 };
 }
 
 /**
@@ -62,7 +45,7 @@ export async function settlementBlocker(tx: OrgTx, caseId: string): Promise<Sett
   if (kase.kind !== 'lease') return { reason: 'not_applicable' };
   if (kase.state !== 'settling') return { reason: 'wrong_state' };
   if (kase.caseKind === 'master_lease') {
-    const open = await openSubleases(tx, caseId);
+    const open = await openSubleasesOf(tx, caseId);
     if (open.total > 0) return { reason: 'open_subleases', subleaseCaseIds: open.ids, total: open.total };
   }
   return null;
@@ -81,7 +64,7 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
   }
   if (input.settledOn > (await todayInTaipeiFromDb(tx))) return { ok: false, failure: { reason: 'settled_on_in_future' } };
   if (kase.caseKind === 'master_lease') {
-    const open = await openSubleases(tx, input.caseId);
+    const open = await openSubleasesOf(tx, input.caseId);
     if (open.total > 0) return { ok: false, failure: { reason: 'open_subleases', subleaseCaseIds: open.ids, total: open.total } };
   }
 
