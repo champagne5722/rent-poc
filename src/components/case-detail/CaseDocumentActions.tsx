@@ -6,7 +6,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from '@/components/reui/ui/button';
 import { DownloadLink } from '@/components/contract-doc/DocActionButtons';
 import type { CaseDetailDocumentAction } from '@/lib/case-detail/view';
-import { cn } from '@/lib/utils';
 import { downloadCaseDocument, sendCaseDocument } from './case-documents-api';
 
 // 案件詳情文件項目列上的操作（#1047）：重送附件二、送簽不動產說明書、下載已簽檔。
@@ -132,7 +131,7 @@ export default function CaseDocumentActions({ caseId, action }: { caseId: string
   const [feedback, setFeedback] = useState<string | null>(null);
   if (!action.send && !action.download && !feedback) return null;
   return (
-    <div className={cn('flex flex-wrap items-center gap-2 pb-2 pl-8 pr-1')}>
+    <div className="flex flex-wrap items-center gap-2 pb-2 pl-8 pr-1">
       {action.send && <SendDocumentButton caseId={caseId} action={action} send={action.send} onDone={setFeedback} />}
       {action.download && (
         <DownloadLink
