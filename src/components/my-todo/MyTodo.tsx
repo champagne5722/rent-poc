@@ -62,7 +62,7 @@ const config: ListConfig<MyTodoRow> = {
       ),
     },
   ],
-  // 案件的待辦點一下直接到案件詳情（T1、T7 的點擊上限是 1）；申請、詢問與修繕還沒有新版詳情，開摘要
+  // 案件的待辦點一下直接到案件詳情（T1、T7 的點擊上限是 1）；列帶 caseAnchor 時連結多 #錨點，直接到頁內那一區（#1086）；申請、詢問與修繕還沒有新版詳情，開摘要
   open: {
     peek: (row) => <MyTodoPeek row={row} />,
     direct: (row) => (row.caseId ? `/cases/${encodeURIComponent(row.caseId)}${row.caseAnchor ? `#${row.caseAnchor}` : ''}` : null),
