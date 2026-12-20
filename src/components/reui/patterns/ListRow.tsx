@@ -5,6 +5,7 @@ import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/reui
 import { cn } from '@/lib/utils';
 
 // 組合元件：列表的一列（#1130）。整列是連到詳情的連結，點一列直接進詳情（#1128 D11），不開面板。
+// 連結不預先抓取（#1132）：列表剛載入就點一列時，預先抓取與換頁互相競爭，內容區會停在空白（CI run 50660631082，見 ListRow.render.test.ts）。
 // 列高由主題的 --row-height 決定（theme-linear.css 的 .cn-item-size-default）。
 // 狀態用標籤，色調只有五種語意；警示用 --warning。不收任意節點，頁面只傳資料。
 
@@ -61,5 +62,5 @@ export default function ListRow({ row, loading = false }: { row: ListRowData; lo
       {row.trailing && <span className={cn('shrink-0 text-sm tabular-nums', row.trailing.warn ? 'text-warning' : 'text-muted-foreground')}>{row.trailing.text}</span>}
     </>
   );
-  return <div role="listitem">{row.href ? <Item asChild><Link href={row.href}>{body}</Link></Item> : <Item>{body}</Item>}</div>;
+  return <div role="listitem">{row.href ? <Item asChild><Link href={row.href} prefetch={false}>{body}</Link></Item> : <Item>{body}</Item>}</div>;
 }

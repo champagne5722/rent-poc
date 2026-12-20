@@ -94,4 +94,13 @@ describe('列表版型的結構', () => {
     expect(header).toMatch(/data-size="default"[^>]*>建立合約|>建立合約/);
     expect(header).not.toContain('data-size="sm"');
   });
+
+  it('選中的檢視分頁指到它控制的列表（aria-controls 對得到 id，axe 的 aria-valid-attr-value）', () => {
+    const out = html();
+    const selected = /<button[^>]*aria-selected="true"[^>]*>/.exec(out)?.[0] ?? '';
+    const controls = /aria-controls="([^"]+)"/.exec(selected)?.[1];
+    expect(controls).toBeTruthy();
+    expect(out).toContain(`id="${controls}"`);
+    expect(out.slice(out.indexOf(`id="${controls}"`))).toContain('甲組織');
+  });
 });

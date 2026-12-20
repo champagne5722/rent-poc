@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/reui/ui/button';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
-import { Tabs, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
 import FilterBar from '@/components/reui/patterns/FilterBar';
 import ListRow, { type ListRowData } from '@/components/reui/patterns/ListRow';
 import RowGroup from '@/components/reui/patterns/RowGroup';
@@ -41,6 +41,50 @@ export interface ListTemplateProps {
   filterLabel?: string;
   /** 目前身分看不到這一頁：只顯示原因。 */
   notice?: string;
+}
+
+/** 一個檢視的列，或沒有列時的空狀態。 */
+function ViewBody({ view }: { view: ListView }) {
+  return view.rows.length === 0 ? (
+    <Empty>
+      <EmptyHeader>
+        <EmptyDescription>{view.emptyText}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  ) : (
+    <RowGroup label={view.label}>
+      {view.rows.map((row) => (
+        <ListRow key={row.id} row={row} />
+      ))}
+    </RowGroup>
+  );
+}
+
+/**
+ * 篩選列的檢視分頁與它控制的列表。列表放在分頁的內容區（TabsContent），選中的分頁的 aria-controls 才指得到它（axe 的 aria-valid-attr-value，#1132）。
+ * 只有一個檢視時沒有分頁。
+ */
+function ViewTabs({ views, view, label, onChange }: { views: readonly ListView[]; view: ListView; label: string; onChange: (id: string) => void }) {
+  if (views.length < 2) return <ViewBody view={view} />;
+  return (
+    <Tabs value={view.id} onValueChange={onChange} className="gap-0">
+      <FilterBar label={label}>
+        <TabsList aria-label={label}>
+          {views.map((v) => (
+            <TabsTrigger key={v.id} value={v.id} className="px-3">
+              {v.label}
+              <span className="text-muted-foreground tabular-nums">{v.rows.length}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </FilterBar>
+      {views.map((v) => (
+        <TabsContent key={v.id} value={v.id}>
+          <ViewBody view={v} />
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
 }
 
 export default function ListTemplate({ title, crumb, action, views, filterLabel = '檢視', notice }: ListTemplateProps) {
@@ -80,35 +124,7 @@ export default function ListTemplate({ title, crumb, action, views, filterLabel 
           </EmptyHeader>
         </Empty>
       ) : (
-        <>
-          {views.length > 1 && (
-            <FilterBar label={filterLabel}>
-              <Tabs value={view.id} onValueChange={setViewId}>
-                <TabsList aria-label={filterLabel}>
-                  {views.map((v) => (
-                    <TabsTrigger key={v.id} value={v.id} className="px-3">
-                      {v.label}
-                      <span className="text-muted-foreground tabular-nums">{v.rows.length}</span>
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            </FilterBar>
-          )}
-          {view.rows.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyDescription>{view.emptyText}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <RowGroup label={view.label}>
-              {view.rows.map((row) => (
-                <ListRow key={row.id} row={row} />
-              ))}
-            </RowGroup>
-          )}
-        </>
+        <ViewTabs views={views} view={view} label={filterLabel} onChange={setViewId} />
       )}
     </PageFrame>
   );
