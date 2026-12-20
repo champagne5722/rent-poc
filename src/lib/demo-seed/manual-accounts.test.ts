@@ -1,24 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { listFiles, readRepoFile } from '@/lib/ui-structure/source-scan';
 import { withManualAccountsTable } from './login-accounts';
+import { findManualAccountViolations, formatManualAccountViolation } from './manual-account-check';
 import { ACCOUNTS } from './mock-data/organizations';
 import { TENANTS } from './mock-data/parties';
+import { PROPERTIES } from './mock-data/properties';
 
-// 操作手冊與示範資料一致（#1088）。帳號只定義在示範資料，手冊不得出現定義裡沒有的示範 email。
+// 操作手冊與示範資料一致（#1088、#1089）。帳號只定義在示範資料，手冊出現的 example.com 帳號必須在定義裡且 canLogin 是 true。
 // 失敗時：手冊寫了舊的或打錯的 email，改成帳號定義裡的 email；帳號表不同步時執行 npm run manual:accounts。
 
 const MANUAL_DIR = 'docs/manual';
 const ACCOUNTS_PAGE = 'docs/manual/getting-started/accounts.md';
-// 承租人沒有帳號，但示範資料定義了他們的 email（簽約時填的位址），手冊得引用。
-const KNOWN = new Set<string>([...ACCOUNTS.map((a) => a.email), ...TENANTS.map((t) => t.email)]);
-// 手冊用 example.com 當示範信箱。只檢查這個網域，其他網域不在範圍。
-const EMAIL = /[A-Za-z0-9._-]+@example\.com/g;
 
 describe('操作手冊的示範帳號', () => {
   const pages = listFiles(MANUAL_DIR, (p) => p.endsWith('.md'));
 
-  it('每一頁出現的 example.com email 都在示範資料的帳號或承租人定義裡', () => {
-    const unknown = pages.flatMap((page) => (readRepoFile(page).match(EMAIL) ?? []).filter((e) => !KNOWN.has(e)).map((e) => `${page}：${e}`));
+  it('每個 example.com 帳號都在示範資料的帳號定義裡，而且 canLogin 是 true', () => {
+    const violations = findManualAccountViolations(
+      pages.map((path) => ({ path, text: readRepoFile(path) })),
+      ACCOUNTS,
+      TENANTS,
+    );
+    expect(violations.map(formatManualAccountViolation)).toEqual([]);
+  });
+
+  it('手冊提到的示範物件編號都在示範資料的物件定義裡', () => {
+    const known = new Set<string>(PROPERTIES.map((p) => p.code));
+    const unknown = pages.flatMap((page) =>
+      readRepoFile(page)
+        .split('\n')
+        .flatMap((text, i) => (text.match(/\b(?:RE|RA)-\d{2}\b/g) ?? []).filter((c) => !known.has(c)).map((c) => `${page}:${i + 1}：${c}`)),
+    );
     expect(unknown).toEqual([]);
   });
 
