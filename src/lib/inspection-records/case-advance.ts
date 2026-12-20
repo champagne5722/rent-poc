@@ -56,7 +56,7 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
   if (kase.state !== 'move_out') return { advanced: false, reason: 'not_in_move_out' };
 
   const { rows } = await tx.query<{ state: HandoverRecordState }>(
-    `SELECT state FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_out' AND org_id = current_setting('app.org_id', true)`,
+    `SELECT state FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_out' AND state <> 'withdrawn' AND org_id = current_setting('app.org_id', true)`,
     [input.caseId],
   );
   const moveOutRecordState = rows[0]?.state ?? null;

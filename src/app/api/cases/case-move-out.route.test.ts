@@ -208,15 +208,54 @@ describe('POST /api/cases/[id]/move-out/cancel：取消退租', () => {
     expect((await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId))).status).toBe(409);
   });
 
-  it('退租點交已送出：409 inspection_submitted，案件留在 move_out', async () => {
-    const { caseId } = await seedCase();
+  it('退租點交已送出、承租人還沒全部確認：可以取消（R10），紀錄撤回，承租人不能再確認，重新發起後能建新的退租點交', async () => {
+    const { caseId, lessees } = await seedCase({ lessees: ['a@example.com', 'b@example.com'] });
     await submitted(caseId, 'move_in');
     await postStart(jsonReq('POST'), ids(caseId));
-    await submitted(caseId, 'move_out');
+    const id = await submitted(caseId, 'move_out');
+    // 一位承租人已確認，另一位還沒
+    asTenant(lessees[0]);
+    expect((await tenantConfirm(jsonReq('POST'), rec(caseId, id))).status).toBe(200);
+
+    asOrg();
+    const res = await postCancel(jsonReq('POST'), ids(caseId));
+    expect(res.status).toBe(200);
+    expect((await json(res)).data).toEqual({ state: 'active' });
+    expect(await caseState(caseId)).toBe('active');
+    const stored = await inA(async (tx) => (await tx.query<{ state: string; withdrawn_at: string | null; withdrawn_by_party_id: string | null }>(`SELECT state, withdrawn_at, withdrawn_by_party_id FROM org.inspection_records WHERE id = $1`, [id])).rows[0]);
+    expect(stored).toMatchObject({ state: 'withdrawn', withdrawn_by_party_id: TEST_PARTY_ID });
+    expect(stored.withdrawn_at).not.toBeNull();
+    expect(await auditActions()).toContain('inspection.withdraw');
+
+    // 撤回的紀錄不再出現，承租人確認回 404
+    asTenant(lessees[1]);
+    expect((await tenantConfirm(jsonReq('POST'), rec(caseId, id))).status).toBe(404);
+    expect(((await json(await tenantList(jsonReq('GET'), ids(caseId)))).data as Array<{ record: { kind: string } }>).map((v) => v.record.kind)).toEqual(['move_in']);
+
+    asOrg();
+    expect((await postStart(jsonReq('POST'), ids(caseId))).status).toBe(200);
+    const again = await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId));
+    expect(again.status).toBe(201);
+    expect((await json(again)).data.record.id).not.toBe(id);
+  });
+
+  it('退租點交已確認：409 inspection_submitted，案件留在 move_out', async () => {
+    const { caseId, lessees } = await seedCase({ variant: 'sublease' });
+    await postStart(jsonReq('POST'), ids(caseId));
+    const id = await submitted(caseId, 'move_out');
+    asTenant(lessees[0]);
+    expect((await tenantConfirm(jsonReq('POST'), rec(caseId, id))).status).toBe(200);
+    asOrg();
     const res = await postCancel(jsonReq('POST'), ids(caseId));
     expect(res.status).toBe(409);
     expect((await json(res)).code).toBe('inspection_submitted');
     expect(await caseState(caseId)).toBe('move_out');
+  });
+
+  it('資料庫只讓待確認的退租點交在案件退租中時撤回', async () => {
+    const { caseId } = await seedCase();
+    const moveIn = await submitted(caseId, 'move_in');
+    await expect(inA((tx) => tx.query(`UPDATE org.inspection_records SET state = 'withdrawn', withdrawn_at = now(), withdrawn_by_party_id = $2 WHERE id = $1`, [moveIn, TEST_PARTY_ID]))).rejects.toThrow(/撤回/);
   });
 
   it('案件在 active 時取消：被動作表擋下（404）', async () => {

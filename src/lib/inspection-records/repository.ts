@@ -111,7 +111,7 @@ export async function findRecord(
   const value = 'id' in where ? where.id : where.kind;
   const { rows } = await tx.query<RecordRow>(
     `SELECT ${RECORD_COLUMNS} FROM org.inspection_records
-      WHERE case_id = $1 AND org_id = ${ORG} AND ${column} = $2 ${audience === 'lessee' ? `AND state <> 'draft'` : ''}${lock ? ' FOR UPDATE' : ''}`,
+      WHERE case_id = $1 AND org_id = ${ORG} AND ${column} = $2 AND state <> 'withdrawn' ${audience === 'lessee' ? `AND state <> 'draft'` : ''}${lock ? ' FOR UPDATE' : ''}`,
     [caseId, value],
   );
   return rows[0] ? toRecord(rows[0]) : null;
@@ -330,7 +330,7 @@ async function buildView(tx: OrgTx, record: InspectionRecord, audience: Inspecti
 export async function listInspections(tx: OrgTx, caseId: string, audience: InspectionAudience): Promise<InspectionView[]> {
   const { rows } = await tx.query<RecordRow>(
     `SELECT ${RECORD_COLUMNS} FROM org.inspection_records
-      WHERE case_id = $1 AND org_id = ${ORG} ${audience === 'lessee' ? `AND state <> 'draft'` : ''} ORDER BY kind ASC`,
+      WHERE case_id = $1 AND org_id = ${ORG} AND state <> 'withdrawn' ${audience === 'lessee' ? `AND state <> 'draft'` : ''} ORDER BY kind ASC`,
     [caseId],
   );
   return Promise.all(rows.map((r) => buildView(tx, toRecord(r), audience)));
@@ -402,7 +402,7 @@ export async function createInspection(tx: OrgTx, input: { caseId: string; kind:
   const inserted = await tx.query(
     `INSERT INTO org.inspection_records (id, org_id, case_id, kind, equipment_rows, created_by_party_id, created_at)
      VALUES ($1, ${ORG}, $2, $3, $4::jsonb, $5, COALESCE($6::timestamptz, now()))
-     ON CONFLICT (org_id, case_id, kind) DO NOTHING RETURNING id`,
+     ON CONFLICT (org_id, case_id, kind) WHERE state <> 'withdrawn' DO NOTHING RETURNING id`,
     [id, input.caseId, input.kind, JSON.stringify(equipment), input.actorPartyId, input.now ?? null],
   );
   if (inserted.rows.length === 0) return { ok: false, reason: 'already_exists' };

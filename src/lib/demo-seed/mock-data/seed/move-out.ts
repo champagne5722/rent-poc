@@ -106,7 +106,7 @@ async function readState(ctx: SeedCtx, rec: MoveOutRec, caseId: string): Promise
   return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
     const { rows } = await tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [caseId]);
     const { rows: inspections } = await tx.query<{ id: string; state: string }>(
-      `SELECT id, state FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_out' AND org_id = current_setting('app.org_id', true)`,
+      `SELECT id, state FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_out' AND state <> 'withdrawn' AND org_id = current_setting('app.org_id', true)`,
       [caseId],
     );
     const { rows: tenants } = await tx.query<{ party_id: string }>(
