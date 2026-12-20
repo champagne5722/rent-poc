@@ -133,10 +133,10 @@ describe('loadContractDoc', () => {
     expect(plain.kind === 'ok' && plain.doc.listingId).toBeNull();
   });
 
-  it('操作區：草稿只有預覽 PDF，繼續編輯等 #949 才接上（#941、#955）', async () => {
+  it('操作區：草稿有繼續編輯與預覽 PDF；唯讀的只有預覽（#941、#949）', async () => {
     const { contractId } = await newDraft();
     const admin = await loadContractDoc(contractId);
-    expect(admin.kind === 'ok' && admin.doc.actions).toEqual(['preview_pdf']);
+    expect(admin.kind === 'ok' && admin.doc.actions).toEqual(['edit', 'preview_pdf']);
     actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
     const viewer = await loadContractDoc(contractId);
     expect(viewer.kind === 'ok' && viewer.doc.actions).toEqual(['preview_pdf']);
@@ -178,7 +178,7 @@ describe('loadContractDoc', () => {
       expect(source.actions).toEqual(['copy', 'preview_pdf']);
       expect(draft.derivedFromId).toBe(contractId);
       expect(draft.derivedContracts).toEqual([]);
-      expect(draft.actions).toEqual(['preview_pdf']);
+      expect(draft.actions).toEqual(['edit', 'preview_pdf']);
     });
 
     it('拒簽後複製：兩頁都不顯示衍生關聯', async () => {

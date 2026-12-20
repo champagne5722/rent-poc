@@ -239,10 +239,9 @@ describe('新版文件頁的操作區（#941）', () => {
   const dbDoc = (actions: ContractDocView['actions']): ContractDocView => ({ ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', actions });
   const html = (actions: ContractDocView['actions']) => renderToStaticMarkup(createElement(ContractDocNext, { doc: dbDoc(actions) }));
 
-  it('草稿：預覽 PDF 連到 API；繼續編輯在 #949 之前沒有頁面可去，不畫連結（#955）', () => {
+  it('草稿：預覽 PDF 連到 API；繼續編輯連到草稿續編頁（#949）', () => {
     const out = html(['edit', 'preview_pdf']);
-    expect(out).not.toContain('繼續編輯');
-    expect(out).not.toContain('/edit');
+    expect(out).toMatch(/<a[^>]*href="\/contracts\/01JABCDEFGHJKMNPQRSTVWXYZ0\/edit"[^>]*>繼續編輯<\/a>/);
     expect(out).toMatch(/<a[^>]*href="\/api\/contracts\/01JABCDEFGHJKMNPQRSTVWXYZ0\/pdf"[^>]*>預覽 PDF<\/a>/);
   });
 
@@ -418,5 +417,17 @@ describe('新版文件頁的送簽（#945）', () => {
     for (const keys of [['send', 'preview_pdf'], ['copy', 'preview_pdf'], ['void', 'preview_pdf']] as ContractDocView['actions'][]) {
       expect(html(draft(keys, plan)).match(/data-variant="default"/g)?.length ?? 0).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('草稿能送簽時，送簽是主要動作，繼續編輯是次要（每個畫面至多一顆主要按鈕）', () => {
+    const out = html(draft(['edit', 'send', 'preview_pdf'], plan));
+    const edit = out.match(/<a[^>]*>繼續編輯<\/a>/)?.[0] ?? '';
+    expect(edit).not.toMatch(/data-variant="default"/);
+  });
+
+  it('草稿還差項目時，缺項區每項有「繼續編輯」連結帶到欄位（#949）', () => {
+    const doc = { ...draft(['edit'], plan), sendPlan: { blockers: ['租金還沒填'], links: ['/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/edit#f-rent'], signers: [] } };
+    const out = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
+    expect(out).toContain('href="/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/edit#f-rent"');
   });
 });

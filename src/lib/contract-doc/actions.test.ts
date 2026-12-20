@@ -70,8 +70,8 @@ describe('visibleDocActionKeys：畫面接得上的操作', () => {
     }
   });
 
-  it('草稿沒有繼續編輯：舊的建約頁已不再有路由，新版草稿續編（#949）接上前不顯示（#955）', () => {
-    expect(visibleDocActionKeys('draft', base)).toEqual(['preview_pdf']);
+  it('草稿有繼續編輯：連到新版草稿續編（#949）', () => {
+    expect(visibleDocActionKeys('draft', base)).toEqual(['edit', 'preview_pdf']);
   });
 });
 
@@ -110,9 +110,9 @@ describe('送簽與案件詳情的主要動作（#945）', () => {
   const ready = { ...base, sendable: true };
 
   it('草稿填完、可簽日已到才有送簽；沒填完或沒給旗標時沒有，不讓人按了才被擋', () => {
-    expect(visibleDocActionKeys('draft', ready)).toEqual(['send', 'preview_pdf']);
-    expect(visibleDocActionKeys('draft', { ...base, sendable: false })).toEqual(['preview_pdf']);
-    expect(visibleDocActionKeys('draft', base)).toEqual(['preview_pdf']);
+    expect(visibleDocActionKeys('draft', ready)).toEqual(['edit', 'send', 'preview_pdf']);
+    expect(visibleDocActionKeys('draft', { ...base, sendable: false })).toEqual(['edit', 'preview_pdf']);
+    expect(visibleDocActionKeys('draft', base)).toEqual(['edit', 'preview_pdf']);
   });
 
   it('只有草稿有送簽；送簽是寫入操作，viewer 與案件成員看不到', () => {

@@ -368,8 +368,8 @@ describe('contractDocOf：操作區（#941）', () => {
   const actions = (over: Partial<ContractDocInput>) => contractDocOf(input(over)).actions;
 
   it('草稿、已拒簽、已撤回、已完成各出現該狀態接得上的操作', () => {
-    // 繼續編輯在新版草稿續編（#949）做好前不顯示（#955）
-    expect(actions({})).toEqual(['preview_pdf']);
+    // 草稿有繼續編輯（#949）
+    expect(actions({})).toEqual(['edit', 'preview_pdf']);
     expect(actions({ contract: contract({ status: 'declined' }) })).toEqual(['copy', 'preview_pdf']);
     expect(actions({ contract: contract({ status: 'voided' }) })).toEqual(['copy', 'preview_pdf']);
     expect(actions({ contract: contract({ status: 'completed' }) })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
@@ -450,14 +450,14 @@ describe('contractDocOf：草稿的送簽前判斷（#945）', () => {
 
   it('草稿填齊、可簽日已到、有寫入權限：操作有送簽，帶簽署順序給確認視窗，沒有缺項', () => {
     const doc = contractDocOf(input(ready));
-    expect(doc.actions).toEqual(['send', 'preview_pdf']);
+    expect(doc.actions).toEqual(['edit', 'send', 'preview_pdf']);
     expect(doc.sendPlan?.blockers).toEqual([]);
     expect(doc.sendPlan?.signers.map((s) => `${s.order}.${s.role}.${s.name}`)).toEqual(['1.承租人.林小華', '2.出租人.陳大明']);
   });
 
   it('沒填完：沒有送簽，缺項列在 sendPlan，讓畫面寫出還差哪幾項', () => {
     const doc = contractDocOf(input({ contract: contract({ review_delivered_on: '2026-12-10', fields: { ...leaseFields, rent: null } as never }) }));
-    expect(doc.actions).toEqual(['preview_pdf']);
+    expect(doc.actions).toEqual(['edit', 'preview_pdf']);
     expect(doc.sendPlan?.blockers.join('|')).toContain('租金');
   });
 

@@ -1,0 +1,143 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { initialFieldsFor } from '@/lib/contract-types';
+import { blankLettingMandate } from '@/lib/letting-mandate';
+import type { MandateItem } from '@/lib/mandate-schedule';
+import type { Contract } from '@/lib/types';
+import ContractDraftForm from './ContractDraftForm';
+
+// 新版草稿續編的畫面（#949）：五種業務的欄位、唯讀的當事人、缺項清單、草稿以外唯讀。
+// 只排版與初始狀態，存檔流程在 draft-api.test.ts 與 lib/contract-draft。
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => undefined }),
+  usePathname: () => '/contracts/C1/edit',
+}));
+
+const PROPERTY = {
+  name: '大安區兩房',
+  address: '台北市大安區某路 1 號',
+  type: 'apartment',
+  size: 20,
+  default_rent: null,
+} as never;
+const ITEMS: MandateItem[] = [
+  {
+    propertyId: 'P1',
+    propertyName: '一號房',
+    propertyAddress: '某路 1 號',
+    scopes: [],
+  },
+];
+const ROUTING = { brokerMediated: false };
+
+function contract(type: Contract['contract_type'], over: Partial<Contract> = {}, fieldOver: Record<string, unknown> = {}): Contract {
+  const base =
+    type === 'letting_mandate'
+      ? { ...blankLettingMandate(), extra: '' }
+      : initialFieldsFor(type, ['lease', 'master_lease', 'sublease'].includes(type) ? { property: PROPERTY, routing: ROUTING as never } : {});
+  return {
+    id: '01HZ0000000000000000ABCDEF',
+    contract_type: type,
+    status: 'draft',
+    fields: { ...base, ...fieldOver },
+    review_delivered_on: null,
+    signature_fields: [],
+    ...over,
+  } as unknown as Contract;
+}
+
+const render = (c: Contract, items: MandateItem[] | null = null) =>
+  renderToStaticMarkup(
+    createElement(ContractDraftForm, {
+      contract: c,
+      documentName: '文件',
+      statusLabel: c.status === 'draft' ? '草稿' : '待簽署',
+      mandateItems: items,
+      caseId: 'K1',
+      caseTitle: '案件',
+      caseName: '租賃案件',
+    }),
+  );
+const text = (html: string) => html.replace(/<[^>]+>/g, '|');
+
+describe('草稿續編：租賃', () => {
+  const html = render(contract('lease'));
+
+  it('租金、押金、租期、付款日有可填的欄位，標籤一直看得到', () => {
+    for (const label of ['月租金', '租期起日', '租期迄日', '押金', '每月付款日']) expect(text(html)).toContain(label);
+    expect(html).toMatch(/<input[^>]*id="f-rent"[^>]*type="number"|<input[^>]*type="number"[^>]*id="f-rent"/);
+    expect(html).toMatch(/<label[^>]*for="f-rent"/);
+  });
+
+  it('當事人是唯讀，沒有輸入框；寫明由建立案件時帶入', () => {
+    expect(html).not.toMatch(/id="f-landlordName"|id="f-tenantName"/);
+    expect(text(html)).toContain('當事人由建立案件時帶入，草稿不能修改');
+  });
+
+  it('缺項清單列出還差的項目，連到欄位錨點', () => {
+    expect(text(html)).toContain('送簽前還差');
+    expect(html).toContain('href="#f-rent"');
+  });
+
+  it('有自動存檔的說明，沒有提交表單的 form 與 antd', () => {
+    expect(text(html)).toContain('變更會自動儲存');
+  });
+});
+
+describe('草稿續編：其他四種業務', () => {
+  it('轉租：承租人通訊地址必填；包租期間唯讀', () => {
+    const html = render(contract('sublease', {}, { masterLeaseStart: '2026-01-01', masterLeaseEnd: '2028-12-31' }));
+    expect(text(html)).toContain('通訊地址');
+    expect(text(html)).toContain('2026-01-01 至 2028-12-31');
+  });
+
+  it('包租：沒有當事人輸入框；附件缺項連到附件頁', () => {
+    const html = render(contract('master_lease'));
+    expect(html).toMatch(/href="\/contracts\/01HZ0000000000000000ABCDEF\/attachments\/(condition|repair)"/);
+  });
+
+  it('委託管理：期間、報酬、給付、項目、每個租賃單位的標示與現況確認書', () => {
+    const html = render(contract('management'), ITEMS);
+    for (const label of ['委託期間起日', '報酬約定', '報酬給付週期', '選配項目', '租賃單位：一號房', '委託管理標的現況確認書']) expect(text(html)).toContain(label);
+    expect(text(html)).toContain('由平台帶入的資料');
+    expect(text(html)).toContain('委託人填寫的資料');
+    expect(html).not.toMatch(/id="f-mandatorName"/);
+  });
+
+  it('委託租賃：房屋標示、租金條件、服務報酬等欄位；經紀人姓名由平台帶入', () => {
+    const html = render(contract('letting_mandate'));
+    for (const label of ['房屋地址', '主建物面積', '服務報酬', '出租用途', '是否同意張貼租賃廣告']) expect(text(html)).toContain(label);
+    expect(html).not.toMatch(/id="f-broker-name"/);
+    expect(text(html)).toContain('經紀人姓名');
+  });
+});
+
+describe('草稿以外的狀態唯讀', () => {
+  const html = render(contract('lease', { status: 'awaiting_tenant' }));
+
+  it('欄位全部停用，沒有缺項清單，也不寫自動儲存', () => {
+    const inputs = html.match(/<(input|select|textarea)\b[^>]*>/g) ?? [];
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const input of inputs) expect(input).toMatch(/disabled/);
+    expect(text(html)).not.toContain('送簽前還差');
+    expect(text(html)).not.toContain('變更會自動儲存');
+  });
+
+  it('說明內容不能再改，只有回到文件頁', () => {
+    expect(text(html)).toContain('內容不能再修改');
+    expect(html).toContain('href="/contracts/01HZ0000000000000000ABCDEF"');
+    expect(html).not.toContain('儲存並回到文件頁');
+  });
+});
+
+describe('不用 antd', () => {
+  it('草稿續編的程式不引用 antd 與 @ant-design', () => {
+    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', 'draft-api.ts']) {
+      expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/from 'antd|@ant-design/);
+    }
+  });
+});

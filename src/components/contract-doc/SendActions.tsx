@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
@@ -24,6 +25,7 @@ export const SEND_TEXT = {
   confirm: '確認送簽',
   cancel: '取消',
   blockersHeading: '送簽前還差',
+  continueEdit: '繼續編輯',
 } as const;
 
 /** 確認視窗的內容：合約名稱與簽署順序。 */
@@ -54,7 +56,7 @@ export function SendConfirmSummary({ documentName, signers }: { documentName: st
 }
 
 /** 草稿還不能送簽時，列出還差哪幾項。沒有缺項時不畫。 */
-export function SendBlockersNote({ blockers }: { blockers: readonly string[] }) {
+export function SendBlockersNote({ blockers, links }: { blockers: readonly string[]; links?: readonly (string | null)[] }) {
   if (blockers.length === 0) return null;
   return (
     <div className="basis-full text-sm">
@@ -63,6 +65,11 @@ export function SendBlockersNote({ blockers }: { blockers: readonly string[] }) 
         {blockers.map((b, i) => (
           <li key={`${i}-${b}`} className="break-words">
             {b}
+            {links?.[i] && (
+              <Link href={links[i]} aria-label={`${SEND_TEXT.continueEdit}：${b}`} className="ml-2 inline-flex min-h-6 items-center font-medium text-foreground underline underline-offset-2">
+                {SEND_TEXT.continueEdit}
+              </Link>
+            )}
           </li>
         ))}
       </ul>

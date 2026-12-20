@@ -59,3 +59,23 @@ describe('確認視窗的文字', () => {
     expect(SEND_TEXT.cancel).toBe('取消');
   });
 });
+
+describe('SendBlockersNote 的「繼續編輯」連結（#949）', () => {
+  const render = (links: (string | null)[]) => renderToStaticMarkup(createElement(SendBlockersNote, { blockers: ['租金還沒填', '簽署順序算不出來'], links }));
+
+  it('有連結的缺項在同一列放「繼續編輯」，連到對應欄位', () => {
+    const html = render(['/contracts/C1/edit#f-rent', null]);
+    expect(html).toContain('href="/contracts/C1/edit#f-rent"');
+    expect(text(html)).toContain('繼續編輯');
+    expect((html.match(/href=/g) ?? []).length).toBe(1);
+  });
+
+  it('連結有完整的名稱，讀螢幕的人知道是哪一項', () => {
+    expect(render(['/contracts/C1/edit#f-rent', null])).toContain('aria-label="繼續編輯：租金還沒填"');
+  });
+
+  it('沒給連結時維持原本只列文字', () => {
+    const html = renderToStaticMarkup(createElement(SendBlockersNote, { blockers: ['租金還沒填'] }));
+    expect(html).not.toContain('href=');
+  });
+});
