@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { downloadCaseDocument, sendCaseDocument } from './case-documents-api';
+import { downloadCaseDocument, sendCaseDocument, voidCaseDocument } from './case-documents-api';
 
 // 附件二重送、不動產說明書送簽與已簽檔下載的請求（#1047）。檢查都在 API，這裡送出並把結果換成給使用者看的一句話。
 
@@ -40,5 +40,20 @@ describe('downloadCaseDocument', () => {
     expect(await downloadCaseDocument('C1', 'D1', async () => json(502, { error: '簽署服務商暫時無法使用' }), save)).toEqual({ ok: false, message: '簽署服務商暫時無法使用' });
     expect(await downloadCaseDocument('C1', 'D1', down, save)).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe('voidCaseDocument（#1084）', () => {
+  it('打既有的 documents/[documentId]/void，不帶內容', async () => {
+    const fetcher = vi.fn(async () => json(200, { data: { id: 'D1' } }));
+    expect(await voidCaseDocument('C1', 'D1', fetcher)).toEqual({ ok: true, message: '已撤回送簽' });
+    expect(fetcher).toHaveBeenCalledWith('/api/cases/C1/documents/D1/void', { method: 'POST' });
+  });
+
+  it('被擋下或簽署服務商失敗：API 的原因原文交給畫面；沒有原因與網路中斷各有說明', async () => {
+    expect(await voidCaseDocument('C1', 'D1', async () => json(409, { error: '僅簽署中的不動產說明書可撤回' }))).toEqual({ ok: false, message: '僅簽署中的不動產說明書可撤回' });
+    expect(await voidCaseDocument('C1', 'D1', async () => json(502, { error: '撤回失敗：簽署服務商沒有回應' }))).toEqual({ ok: false, message: '撤回失敗：簽署服務商沒有回應' });
+    expect(await voidCaseDocument('C1', 'D1', async () => new Response('x', { status: 500 }))).toEqual({ ok: false, message: '撤回失敗，請再試一次' });
+    expect(await voidCaseDocument('C1', 'D1', down)).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });
   });
 });

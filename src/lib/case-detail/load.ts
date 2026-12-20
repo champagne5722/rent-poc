@@ -8,6 +8,7 @@ import { loadBrokeringView, loadCaseDocumentViews } from '../case-documents/view
 import { prepareDisclosure } from '../case-documents/property-disclosure';
 import { subleaseConsentBlockReason } from '../case-documents/sublease-consent';
 import { REQUIREMENT_OF } from '../case-documents/repository';
+import { findSignTask } from '../signing-module/sign-task-store';
 import { documentActionOf } from './document-actions';
 import { shortUlid } from '../pg/ulid';
 import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '../leasing-authority/preconditions';
@@ -237,7 +238,7 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
 }
 
 /**
- * 文件項目列上的操作（#1047）：包租的附件二單獨重送、仲介成交的不動產說明書送簽、已簽檔下載。
+ * 文件項目列上的操作（#1047、#1084）：包租的附件二單獨重送、仲介成交的不動產說明書送簽、已簽檔下載、簽署中的撤回。
  * 判斷用送簽 API 的同一份檢查（prepareDisclosure、subleaseConsentBlockReason），所以按鈕停用的原因就是 API 會擋下的原因。
  * 有沒有權限由呼叫端傳入的合約操作權限決定；沒有時只給下載。
  */
@@ -246,7 +247,9 @@ async function readDocumentActions(tx: OrgTx, record: CaseRecord, now: Date, can
   const inProgress = record.state === 'draft' || record.state === 'signing';
   for (const view of await loadCaseDocumentViews(tx, record)) {
     const key = REQUIREMENT_OF[view.type];
-    const base = { type: view.type, documentId: view.id, status: view.status, canWrite };
+    // 撤回的確認視窗要寫已收到簽署通知的對象，只在簽署中才讀簽署任務
+    const task = view.status === 'signing' && view.id !== null ? await findSignTask(tx, { type: view.type, id: view.id }) : null;
+    const base = { type: view.type, documentId: view.id, status: view.status, canWrite, caseSigning: record.state === 'signing', signers: task?.signers ?? [] };
     if (view.type === 'sublease_consent') {
       const contract = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
       const blocked = view.canSend && contract?.contract_type === 'master_lease' ? subleaseConsentBlockReason(contract) : null;

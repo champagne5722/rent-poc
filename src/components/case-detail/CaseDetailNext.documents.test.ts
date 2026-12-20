@@ -6,7 +6,7 @@ import type { CaseDetailDocumentAction, CaseDetailItem, CaseDetailView } from '@
 import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import CaseDetailNext from './CaseDetailNext';
-import { SendDocumentConfirmSummary } from './CaseDocumentActions';
+import { SendDocumentConfirmSummary, WithdrawConfirmSummary } from './CaseDocumentActions';
 
 // 新版案件詳情文件項目列上的操作（#1047）：重送附件二、送簽不動產說明書、下載已簽檔。
 // 判斷由 lib/case-detail/document-actions 給出；這裡檢查畫面：按鈕出現的位置、停用原因、確認內容、主要按鈕數量。
@@ -22,12 +22,14 @@ const consent = (over: Partial<CaseDetailDocumentAction> = {}): CaseDetailDocume
   type: 'sublease_consent',
   send: { label: '重送附件二', enabled: true, disabledReason: null, recipients: [{ role: '出租人', name: '陳大明' }], documentName: '附件二 轉租同意確認書' },
   download: null,
+  withdraw: null,
   ...over,
 });
 const disclosure = (over: Partial<CaseDetailDocumentAction> = {}): CaseDetailDocumentAction => ({
   type: 'property_disclosure',
   send: { label: '送簽不動產說明書', enabled: true, disabledReason: null, recipients: [{ role: '經紀人', name: '周經紀' }], documentName: '不動產說明書' },
   download: null,
+  withdraw: null,
   ...over,
 });
 const render = (key: string, title: string, action: CaseDetailDocumentAction | undefined, over: Partial<CaseDetailView> = {}, itemOver: Partial<CaseDetailItem> = {}) =>
@@ -90,5 +92,51 @@ describe('送簽前的再次確認', () => {
     expect(source).toMatch(/AlertDialog/);
     expect(source).toMatch(/DownloadLink/);
     expect(source).not.toMatch(/from 'antd'/);
+  });
+});
+
+describe('撤回簽署中的文件（#1084）', () => {
+  const withdraw = { label: '撤回' as const, documentId: 'D1', documentName: '不動產說明書', notified: [{ role: '經紀人', name: '周經紀', signed: true }, { role: '出租人', name: '陳大明', signed: false }] };
+  const signingItem = { status: 'signing' as const, statusLabel: '簽署中', next: null, tone: 'current' as const };
+
+  it('簽署中：該列出現「撤回」按鈕，危險樣式（框線加危險色字），不是主要按鈕；確認視窗在按下之前不出現', () => {
+    const html = render('lease.property_disclosure', '不動產說明書', disclosure({ send: null, withdraw }), {}, signingItem);
+    const button = html.match(/<button[^>]*>撤回<\/button>/)?.[0] ?? '';
+    expect(button).toContain('text-destructive');
+    expect(button).toContain('data-variant="outline"');
+    expect(primaries(html)).toHaveLength(0);
+    expect(html).not.toContain('role="alertdialog"');
+  });
+
+  it('沒有撤回操作時列上沒有「撤回」', () => {
+    const html = render('lease.property_disclosure', '不動產說明書', disclosure({ send: null }), {}, signingItem);
+    expect(text(html)).not.toContain('撤回');
+  });
+
+  it('案件成員（scope 是 member）看不到撤回，即使資料裡帶了', () => {
+    const html = render('lease.property_disclosure', '不動產說明書', disclosure({ send: null, withdraw }), { scope: 'member' }, signingItem);
+    expect(text(html)).not.toContain('撤回');
+  });
+
+  it('確認內容寫出文件名稱與已收到簽署通知的對象，並說明後果', () => {
+    const t = text(renderToStaticMarkup(createElement(WithdrawConfirmSummary, { documentName: withdraw.documentName, notified: withdraw.notified })));
+    expect(t).toContain('不動產說明書');
+    expect(t).toContain('周經紀');
+    expect(t).toContain('已簽');
+    expect(t).toContain('陳大明');
+    expect(t).toContain('待簽');
+  });
+
+  it('查不到已通知的對象時，寫通用說明，不顯示空清單', () => {
+    const t = text(renderToStaticMarkup(createElement(WithdrawConfirmSummary, { documentName: '附件二 轉租同意確認書', notified: [] })));
+    expect(t).toContain('附件二 轉租同意確認書');
+    expect(t).toContain('已收到簽署通知的對象');
+    expect(t).not.toContain('<ol');
+  });
+
+  it('危險按鈕不用預設的 destructive 變體當觸發鈕（對比不足），確認鍵用實心紅底白字，沿用 AlertDialog', () => {
+    const source = readRepoFile('src/components/case-detail/CaseDocumentActions.tsx');
+    expect(source).toMatch(/border-destructive\/50 text-destructive/);
+    expect(source).toMatch(/bg-destructive text-white/);
   });
 });

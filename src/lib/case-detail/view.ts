@@ -103,7 +103,7 @@ export interface CaseDetailBrokering {
 }
 
 /**
- * 文件項目列上的操作（#1047）：附件二單獨重送、不動產說明書送簽、已簽檔下載。
+ * 文件項目列上的操作（#1047、#1084）：附件二單獨重送、不動產說明書送簽、已簽檔下載、簽署中的撤回。
  * send 是 null 時不畫按鈕；enabled 是 false 時按鈕停用，旁邊寫 disabledReason。
  * 確認視窗用 documentName 與 recipients（依簽署順序）。
  */
@@ -111,6 +111,8 @@ export interface CaseDetailDocumentAction {
   type: 'sublease_consent' | 'property_disclosure';
   send: { label: string; enabled: boolean; disabledReason: string | null; recipients: { role: string; name: string }[]; documentName: string } | null;
   download: { documentId: string; label: string } | null;
+  /** 簽署中的撤回（#1084）。notified 是已收到簽署通知的對象：已簽的與輪到的那一位，還沒輪到的不列。null 時不畫按鈕。 */
+  withdraw: { label: '撤回'; documentId: string; documentName: string; notified: { role: string; name: string; signed: boolean }[] } | null;
 }
 
 /**

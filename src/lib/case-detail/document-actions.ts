@@ -1,4 +1,6 @@
 import type { CaseDocumentType } from '../case-documents/repository';
+import { partyLabels, practitionerTitle } from '../labels';
+import type { SignerRole } from '../types';
 import type { CaseDetailDocumentAction } from './view';
 
 // 案件詳情文件項目列上的操作（#1047）。純函式：輸入是載入時讀到的事實，輸出是畫面要的形狀。
@@ -21,6 +23,26 @@ export interface DocumentActionInput {
   /** 現在不能送的原因；能送是 null。原因來自送簽 API 用的同一份檢查。 */
   blockedReason: string | null;
   recipients: readonly { role: string; name: string }[];
+  /** 案件在簽署中。撤回 API 只在這個狀態放行（`contract.void`）。 */
+  caseSigning: boolean;
+  /** 簽署任務的簽署人，依簽署順序；沒有簽署任務是空陣列。 */
+  signers: readonly { role: SignerRole; name: string; status: 'pending' | 'signed' | 'declined' }[];
+}
+
+const LEASE_PARTIES = partyLabels('lease');
+const SIGNER_ROLE_LABEL: Readonly<Record<SignerRole, string>> = {
+  practitioner: practitionerTitle('real_estate_broker'),
+  party_a: LEASE_PARTIES.partyA,
+  party_b: LEASE_PARTIES.partyB,
+  co_owner: '共有人',
+};
+
+/** 已收到簽署通知的簽署人：簽署依序進行，已簽的與輪到的那一位已收到通知，後面還沒輪到的沒有。 */
+function notifiedOf(signers: DocumentActionInput['signers']) {
+  const turn = signers.findIndex((s) => s.status === 'pending');
+  return signers
+    .filter((s, i) => s.status === 'signed' || i === turn)
+    .map((s) => ({ role: SIGNER_ROLE_LABEL[s.role], name: s.name, signed: s.status === 'signed' }));
 }
 
 export function documentActionOf(input: DocumentActionInput): CaseDetailDocumentAction {
@@ -36,5 +58,9 @@ export function documentActionOf(input: DocumentActionInput): CaseDetailDocument
         }
       : null;
   const download = input.status === 'completed' && input.documentId !== null ? { documentId: input.documentId, label: DOWNLOAD_LABEL[type] } : null;
-  return { type, send, download };
+  const withdraw =
+    input.canWrite && input.caseSigning && input.status === 'signing' && input.documentId !== null
+      ? { label: '撤回' as const, documentId: input.documentId, documentName: DOC_ACTION_NAMES[type], notified: notifiedOf(input.signers) }
+      : null;
+  return { type, send, download, withdraw };
 }

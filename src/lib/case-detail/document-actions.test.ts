@@ -6,11 +6,11 @@ import { documentActionOf, type DocumentActionInput } from './document-actions';
 
 const LANDLORD = [{ role: '出租人', name: '陳大明' }];
 const consent = (over: Partial<DocumentActionInput> = {}): DocumentActionInput => ({
-  type: 'sublease_consent', documentId: null, status: null, canWrite: true, shown: true, blockedReason: null, recipients: LANDLORD, ...over,
+  type: 'sublease_consent', documentId: null, status: null, canWrite: true, shown: true, blockedReason: null, recipients: LANDLORD, caseSigning: true, signers: [], ...over,
 });
 const disclosure = (over: Partial<DocumentActionInput> = {}): DocumentActionInput => ({
   type: 'property_disclosure', documentId: 'D1', status: 'draft', canWrite: true, shown: true, blockedReason: null,
-  recipients: [{ role: '經紀人', name: '周經紀' }, { role: '出租人', name: '陳大明' }, { role: '承租人', name: '林小華' }], ...over,
+  recipients: [{ role: '經紀人', name: '周經紀' }, { role: '出租人', name: '陳大明' }, { role: '承租人', name: '林小華' }], caseSigning: true, signers: [], ...over,
 });
 
 describe('附件二單獨重送', () => {
@@ -58,5 +58,46 @@ describe('下載已簽檔', () => {
   });
   it('沒有寫入權限仍能下載（讀取）', () => {
     expect(documentActionOf(consent({ status: 'completed', documentId: 'C1', canWrite: false })).download).toEqual({ documentId: 'C1', label: '下載附件二' });
+  });
+});
+
+describe('撤回簽署中的文件（#1084）', () => {
+  const SIGNERS = [
+    { role: 'practitioner', name: '周經紀', status: 'signed' },
+    { role: 'party_a', name: '陳大明', status: 'pending' },
+    { role: 'party_b', name: '林小華', status: 'pending' },
+  ] as const;
+  const signing = (over: Partial<DocumentActionInput> = {}) => disclosure({ status: 'signing', shown: false, signers: SIGNERS, ...over });
+
+  it('簽署中：出現「撤回」，確認視窗寫出文件名稱與已收到簽署通知的對象（已簽的與輪到的，後面還沒輪到的不列）', () => {
+    const a = documentActionOf(signing());
+    expect(a.withdraw).toEqual({
+      label: '撤回',
+      documentId: 'D1',
+      documentName: '不動產說明書',
+      notified: [
+        { role: '不動產經紀人', name: '周經紀', signed: true },
+        { role: '出租人', name: '陳大明', signed: false },
+      ],
+    });
+  });
+  it('附件二簽署中也出現', () => {
+    const a = documentActionOf(consent({ status: 'signing', documentId: 'C1', shown: false, signers: [{ role: 'party_a', name: '陳大明', status: 'pending' }] }));
+    expect(a.withdraw).toMatchObject({ label: '撤回', documentName: '附件二 轉租同意確認書', notified: [{ role: '出租人', name: '陳大明', signed: false }] });
+  });
+  it('其他狀態都不出現', () => {
+    for (const status of ['draft', 'completed', 'declined', 'voided', null] as const) {
+      expect(documentActionOf(signing({ status })).withdraw).toBeNull();
+    }
+  });
+  it('沒有送簽權限，或案件已不在簽署中：不出現', () => {
+    expect(documentActionOf(signing({ canWrite: false })).withdraw).toBeNull();
+    expect(documentActionOf(signing({ caseSigning: false })).withdraw).toBeNull();
+  });
+  it('還沒有文件編號：不出現', () => {
+    expect(documentActionOf(signing({ documentId: null })).withdraw).toBeNull();
+  });
+  it('查不到簽署任務：仍出現，已通知的對象是空的，視窗改寫通用說明', () => {
+    expect(documentActionOf(signing({ signers: [] })).withdraw).toMatchObject({ notified: [] });
   });
 });
