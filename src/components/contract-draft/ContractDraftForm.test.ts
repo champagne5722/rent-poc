@@ -9,6 +9,19 @@ import type { MandateItem } from '@/lib/mandate-schedule';
 import type { Contract } from '@/lib/types';
 import ContractDraftForm from './ContractDraftForm';
 
+// 簽名框存檔的測試（#1075）要拿到簽署區的 onChange：包住真實的元件，渲染時記下收到的 props。
+const captured = vi.hoisted(() => ({ onChange: null as null | ((next: unknown[]) => void) }));
+vi.mock('./SignatureArea', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./SignatureArea')>();
+  return {
+    ...actual,
+    default: (props: { onChange: (next: unknown[]) => void }) => {
+      captured.onChange = props.onChange;
+      return null;
+    },
+  };
+});
+
 // 新版草稿續編的畫面（#949）：五種業務的欄位、唯讀的當事人、缺項清單、草稿以外唯讀。
 // 只排版與初始狀態，存檔流程在 draft-api.test.ts 與 lib/contract-draft。
 
@@ -134,9 +147,107 @@ describe('草稿以外的狀態唯讀', () => {
   });
 });
 
+describe('簽署區與預覽（#950）', () => {
+  const box = (signer: string, id: string) => ({ id, signer, page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 });
+
+  it('每位簽署人一列，沒有簽名框的寫「還沒有簽名框」；缺項清單同一份，連到簽署區', () => {
+    const html = render(contract('lease', {}, { routing: undefined }));
+    expect(html).toContain('id="signature-area"');
+    expect(text(html)).toContain('簽署區與預覽');
+    expect(text(html)).toMatch(/承租人\|+還沒有簽名框/);
+    expect(text(html)).toMatch(/出租人\|+還沒有簽名框/);
+    expect(html).toMatch(/<a[^>]*href="#signature-area"[^>]*>承租人還沒有簽名框/);
+  });
+
+  it('每位簽署人都有框：沒有簽名框的缺項', () => {
+    const html = render(contract('lease', { signature_fields: [box('party_a', 'a'), box('party_b', 'b')] as never }, { routing: undefined }));
+    expect(text(html)).not.toContain('還沒有簽名框');
+    expect(text(html)).toContain('1 個簽名框');
+  });
+
+  it('紙本簽署不需要簽名框，缺項不列，寫明預覽就是列印版面', () => {
+    const html = render(contract('lease', { signing_method: 'paper' } as never, { routing: undefined }));
+    expect(text(html)).not.toContain('還沒有簽名框');
+    expect(text(html)).toContain('紙本不用放簽名框');
+  });
+
+  it('草稿以外的狀態只有預覽：沒有簽名框清單與缺項', () => {
+    const html = render(contract('lease', { status: 'awaiting_tenant' }));
+    expect(html).toContain('id="signature-area"');
+    expect(text(html)).not.toContain('還沒有簽名框');
+  });
+});
+
+describe('簽名框不清空交付日（#1075，資料庫規則見 #1071）', () => {
+  const DELIVERED = '2026-12-01';
+  const box = { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
+  const draft = () => contract('lease', { review_delivered_on: DELIVERED } as never, { routing: undefined });
+
+  it('簽署區不再提醒「放置或移動簽名框會清除已記錄的交付日」', () => {
+    const html = text(render(draft()));
+    expect(html).not.toContain('會清除已記錄的交付日');
+    expect(html).not.toContain('放置或移動簽名框');
+  });
+
+  it('移動簽名框後只送一次存檔，不再讀回交付日；畫面的交付日仍是原值', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { review_delivered_on: null } }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const html = render(draft());
+      expect(html).toContain(`value="${DELIVERED}"`);
+      captured.onChange?.([box]);
+      await vi.advanceTimersByTimeAsync(2000);
+      const calls = fetchMock.mock.calls as unknown as [string, RequestInit | undefined][];
+      expect(calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['PUT']);
+      expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ signature_fields: [box] });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('說明寫明改簽名框不會清空交付日；欄位存檔後仍讀回', () => {
+    const source = readFileSync(new URL('ContractDraftForm.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('改簽名框不會清空交付日');
+    expect(source.match(/fetchReviewDelivered\(/g)).toHaveLength(1);
+  });
+});
+
+describe('簽署方式與紙本列印說明（#951）', () => {
+  const radio = (html: string, value: string) => html.match(new RegExp(`<input[^>]*type="radio"[^>]*value="${value}"[^>]*>`))?.[0] ?? '';
+  it('草稿有簽署方式的選擇：線上與紙本兩個選項，預設線上', () => {
+    const html = render(contract('lease', {}, { routing: undefined }));
+    expect(html).toMatch(/role="radiogroup"[^>]*aria-label="簽署方式"|aria-label="簽署方式"[^>]*role="radiogroup"/);
+    expect(text(html)).toContain('線上簽署');
+    expect(text(html)).toContain('紙本簽署');
+    expect(radio(html, 'online')).toContain('checked');
+    expect(radio(html, 'paper')).not.toContain('checked');
+    expect(text(html)).not.toContain('列印與簽章說明');
+  });
+
+  it('選了紙本：寫出三步（列印、簽章、上傳掃描檔）與平台不寄信', () => {
+    const html = render(contract('lease', { signing_method: 'paper' } as never, { routing: undefined }));
+    expect(text(html)).toContain('列印與簽章說明');
+    expect(text(html)).toContain('上傳掃描檔');
+    expect(text(html)).toContain('平台不寄信');
+    expect(radio(html, 'paper')).toContain('checked');
+  });
+
+  it('紙本不受審閱期管：缺項清單不列交付日；線上才列', () => {
+    expect(text(render(contract('lease', { signing_method: 'paper' } as never, { routing: undefined })))).not.toContain('還沒記錄交付契約全文的日期');
+    expect(text(render(contract('lease', {}, { routing: undefined })))).toContain('還沒記錄交付契約全文的日期');
+  });
+
+  it('草稿以外的狀態不能改簽署方式：沒有選擇', () => {
+    const html = render(contract('lease', { status: 'awaiting_tenant' }));
+    expect(html).not.toContain('role="radiogroup"');
+  });
+});
+
 describe('不用 antd', () => {
   it('草稿續編的程式不引用 antd 與 @ant-design', () => {
-    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', 'draft-api.ts']) {
+    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', 'draft-api.ts', 'SignatureArea.tsx']) {
       expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/from 'antd|@ant-design/);
     }
   });

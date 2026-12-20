@@ -77,7 +77,7 @@ function DocActions({ id, documentName, keys, sendPlan }: { id: string; document
   const middle = keys.filter((key) => key !== 'send' && key !== 'copy' && key !== 'void');
   return (
     <>
-      {keys.includes('send') && <SendButton id={id} documentName={documentName} signers={sendPlan?.signers ?? []} />}
+      {keys.includes('send') && <SendButton id={id} documentName={documentName} signers={sendPlan?.signers ?? []} method={sendPlan?.method} />}
       {keys.includes('copy') && <CopyButton id={id} />}
       {middle.map((key) => {
         if (key === 'refetch_files') return <RefetchButton key={key} id={id} />;

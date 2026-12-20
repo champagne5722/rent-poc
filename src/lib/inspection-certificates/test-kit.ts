@@ -109,6 +109,8 @@ export async function seedCertificateCase(kit: RouteDb, opts: CertificateSeedOpt
     await tx.query(`UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`, [recordId, TEST_PARTY_ID]);
     if (record === 'pending') return;
     for (const [i, partyId] of Object.values(lessees).entries()) {
+      // 確認列的寫入者必須是承租人本人（migration 0341）：交易內把行為者換成這位承租人
+      await tx.query(`SELECT set_config('app.party_id', $1, true)`, [partyId]);
       await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [
         newUlid(),
         kit.orgA,
@@ -118,6 +120,7 @@ export async function seedCertificateCase(kit: RouteDb, opts: CertificateSeedOpt
         i === 0 ? 'lessee' : 'co_lessee',
       ]);
     }
+    await tx.query(`SELECT set_config('app.party_id', '', true)`);
     await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [recordId]);
   });
   return { caseId, recordId, contractId, lessees };

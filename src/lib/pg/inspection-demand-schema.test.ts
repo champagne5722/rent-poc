@@ -98,8 +98,10 @@ describe('退租點交的催告與視為完成', () => {
       [recordId, lessor, noticeId],
     );
 
-  const confirm = (tx: OrgTx, recordId: string, partyId: string, relation = 'lessee') =>
-    tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [
+  // 確認列的寫入者必須是承租人本人（migration 0341）：交易內把行為者換成這位承租人，寫成功後還原
+  const confirm = async (tx: OrgTx, recordId: string, partyId: string, relation = 'lessee') => {
+    await tx.query(`SELECT set_config('app.party_id', $1, true)`, [partyId]);
+    const result = await tx.query(`INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`, [
       newUlid(),
       orgA,
       CASE_A,
@@ -107,6 +109,9 @@ describe('退租點交的催告與視為完成', () => {
       partyId,
       relation,
     ]);
+    await tx.query(`SELECT set_config('app.party_id', '', true)`);
+    return result;
+  };
 
   /** 送出的退租點交，加一筆催告，所定期限在今天之後。 */
   async function pendingWithNotice(deadlineOn = '2026-12-15', caseId = CASE_A): Promise<{ id: string; noticeId: string }> {

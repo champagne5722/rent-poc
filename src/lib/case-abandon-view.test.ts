@@ -44,16 +44,16 @@ describe('顯示條件', () => {
 });
 
 describe('文字', () => {
-  it('名稱是「放棄案件」，確認視窗寫明唯讀、不能復原、合約不刪除、從物件建立新案件', () => {
+  it('名稱是「放棄案件」，確認視窗寫明唯讀、不能復原、從物件建立新案件；合約不終止也不刪除另寫（#1049）', () => {
     expect(ABANDON_ACTION_LABEL).toBe('放棄案件');
     expect(CASE_ABANDON_TEXT.confirmBody).toContain('唯讀');
     expect(CASE_ABANDON_TEXT.confirmBody).toContain('不能復原');
-    expect(CASE_ABANDON_TEXT.confirmBody).toContain('合約不會刪除');
+    expect(CASE_ABANDON_TEXT.notTerminate).toBe('放棄案件不終止合約，也不刪除案件底下的合約。');
     expect(CASE_ABANDON_TEXT.confirmBody).toContain('從物件建立新的案件');
   });
 
   it('還有文件在簽的說明寫明順序：先撤回，才能放棄', () => {
-    expect(CASE_ABANDON_TEXT.signingOrder).toContain('先撤回簽署中的文件');
+    expect(CASE_ABANDON_TEXT.signingOrder).toContain('先撤回送簽');
   });
 
   it('每一句不超過 40 字', () => {

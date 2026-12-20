@@ -7,27 +7,27 @@ export const ABANDON_ACTION_LABEL = '放棄案件';
 
 export const CASE_ABANDON_TEXT = {
   title: ABANDON_ACTION_LABEL,
-  /** 草稿的說明，兩句。 */
+  /** 草稿的說明。 */
   draftLead: '這個案件還在草稿。放棄後，案件不再進行。',
-  draftContracts: '案件下的合約不會刪除，仍然能查看。',
+  /** 放棄案件對合約的影響：頁面與確認視窗都寫，不只放在確認視窗（#1049）。 */
+  notTerminate: '放棄案件不終止合約，也不刪除案件底下的合約。',
   submit: ABANDON_ACTION_LABEL,
   confirmTitle: ABANDON_ACTION_LABEL,
-  /** 確認視窗寫明後果：唯讀、不能復原、合約保留、要重來從物件建立新案件。 */
-  confirmBody: '放棄後案件變成唯讀，不能復原。案件下的合約不會刪除。要重新開始時，從物件建立新的案件。',
+  /** 確認視窗寫明後果：唯讀、不能復原、要重來從物件建立新案件。合約的影響用 notTerminate。 */
+  confirmBody: '放棄後案件變成唯讀，不能復原。要重新開始時，從物件建立新的案件。',
   confirmOk: '確認放棄',
+  confirmBusy: '放棄中…',
   confirmCancel: '再想一下',
-  abandoned: '案件已放棄。',
   /** 還有文件在簽的說明：先撤回送簽，才能放棄。 */
-  signingLead: '還有文件在簽署中，不能直接放棄案件。',
-  signingOrder: '先撤回簽署中的文件，才能放棄。',
+  signingLead: '還有文件在簽署中，不能放棄案件。',
+  signingOrder: '請先撤回送簽，撤回後才能放棄案件。',
   /** 簽署中，沒有文件在簽。 */
   signingIdleLead: '目前沒有文件在簽署中。放棄後，案件不再進行。',
   /** 契約已簽完、另一份必要文件沒有完成（#855）。契約在雙方之間仍然有效（民法第 153 條），平台不能讓它失效。 */
-  completedLead: '契約已由雙方簽署完成，在雙方之間仍然有效。放棄案件不會終止契約。',
+  completedLead: '契約已由雙方簽署完成，在雙方之間仍然有效。',
   completedOrder: '請先和對方談妥終止這份契約，並留下書面。已完成的文件會保留。',
   agreed: '雙方已同意終止這份契約',
-  reasonLabel: '放棄的原因',
-  reasonHint: '最多 200 字',
+  reasonLabel: '放棄的原因（必填）',
 } as const;
 
 const ABANDON_FALLBACK = '放棄失敗，請稍後再試。';

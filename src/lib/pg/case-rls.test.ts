@@ -348,10 +348,12 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
          VALUES ($1, $2, $3, $4, $5, 'lessor_side', '矩陣補充')`,
         [newUlid(), host, caseId, inspectionId, partyOf.lessor],
       );
+      await tx.query(`SELECT set_config('app.party_id', $1, true)`, [partyOf.lessee]); // 寫入者必須是承租人本人（0341）
       await tx.query(
         `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`,
         [newUlid(), host, caseId, inspectionId, partyOf.lessee],
       );
+      await tx.query(`SELECT set_config('app.party_id', '', true)`);
       // 退租點交的催告（MIL-136）：退租點交送出後記一筆催告，所定期限用資料庫的今天加 5 天
       const moveOutId = newUlid();
       await tx.query(
@@ -369,10 +371,12 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       );
       // 點交證明（MIL-138 段二）：同一筆退租點交全部確認後產出一列，再送簽（承租人讀得到已送簽的）。只種 caseId
       for (const [party, relation] of [[partyOf.lessee, 'lessee'], [partyOf.co_lessee, 'co_lessee']] as const) {
+        await tx.query(`SELECT set_config('app.party_id', $1, true)`, [party]);
         await tx.query(
           `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`,
           [newUlid(), host, caseId, moveOutId, party, relation],
         );
+        await tx.query(`SELECT set_config('app.party_id', '', true)`);
       }
       await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [moveOutId]);
       const certificateId = newUlid();

@@ -14,7 +14,6 @@ import ListTable from '@/components/page/ListTable';
 import EmptyState from '@/components/page/EmptyState';
 import type { CaseContractRow, CaseEventRecord, CaseMemberRecord } from '@/lib/case-store';
 import type { CaseDetailData } from '@/lib/case-detail-load';
-import { abandonPanelView } from '@/lib/case-abandon-view';
 import { caseNextStep } from '@/lib/case-next-step';
 import { CASE_TAB, caseTabsPlan, type CaseTabKey } from '@/lib/case-detail-tabs';
 import { ownerCaseOperateLink } from '@/lib/owner-case-operate-link';
@@ -32,9 +31,6 @@ import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
 import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
-import BrokeringPanel from './case-documents/BrokeringPanel';
-import CaseDocumentsPanel from './case-documents/CaseDocumentsPanel';
-import CaseAbandonPanel from './case-abandon/CaseAbandonPanel';
 import CaseReleasePanel from './mandate-end/CaseReleasePanel';
 import MandateTerminatePanel from './mandate-end/MandateTerminatePanel';
 import CaseSettlementPanel from './settlement/CaseSettlementPanel';
@@ -115,8 +111,6 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
     previousState.current = record.state;
   }, [record.state]);
   const releaseView = releasePanelView(endView);
-  // 放棄案件（MIL-253）：草稿與簽署中的按鈕或順序說明。條件在 POST /abandon 再判定一次
-  const abandonView = abandonPanelView({ state: record.state, isHost: detail.isHost, readOnly, canAbandon: detail.canAbandon, abandonBlocker: detail.abandonBlocker });
   const showMasterLeaseDownload = showMasterLeaseDownloadColumn({ caseKind: record.caseKind, isHost: detail.isHost });
   // 前往操作（MIL-268）：屋主端的唯讀頁，屋主的組織是主辦組織時，連到後台能操作的案件頁
   const operateLink = ownerCaseOperateLink({ caseId, readOnly, isHost: detail.isHost });
@@ -314,21 +308,12 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
         </Card>
       )}
 
-      {/* 契約書以外的簽署文件、仲介成交的租約（#855）。只給主辦組織 */}
-      {!readOnly && (detail.documents?.length ?? 0) > 0 && (
-        <CaseDocumentsPanel caseId={caseId} documents={detail.documents!} canEdit={detail.canSendDocuments === true} />
-      )}
-      {!readOnly && detail.brokering && <BrokeringPanel caseId={caseId} view={detail.brokering} canEdit={detail.canBroker === true} />}
-
       {/* 危險動作排在概況的最後，確認的方式不變 */}
       {/* 終止委託（MIL-245 畫面段）：委託管理案件生效中，受託的管理員與委託人都有。授權在 POST /terminate */}
       {showTerminatePanel(endView) && <MandateTerminatePanel caseId={caseId} />}
 
       {/* 結束此案件（MIL-246 畫面段）：代管租賃案件的委託已無效，屋主頁與主辦組織頁各有說明。條件在 POST /release 再判定一次 */}
       {releaseView && <CaseReleasePanel caseId={caseId} view={releaseView} />}
-
-      {/* 放棄案件（MIL-253）：還有文件在簽時說明要先撤回送簽。委託已無效的代管租賃案件也一樣能放棄 */}
-      {abandonView && <CaseAbandonPanel caseId={caseId} view={abandonView} />}
     </>
   );
 

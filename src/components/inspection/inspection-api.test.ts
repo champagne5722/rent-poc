@@ -170,7 +170,7 @@ describe('tenantConfirmationRows', () => {
   ];
 
   it('只列有效的承租人與共同承租人，尚未確認的 confirmedAt 是 null', () => {
-    const rows = tenantConfirmationRows(members, [{ partyId: 'A', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-29T02:00:00.000Z' }]);
+    const rows = tenantConfirmationRows(members, [{ partyId: 'A', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-29T02:00:00.000Z', method: 'link', recordedByName: null }]);
     expect(rows.map((r) => [r.name, r.confirmedAt])).toEqual([
       ['王承租', '2026-11-29T02:00:00.000Z'],
       ['林共同', null],
@@ -178,7 +178,7 @@ describe('tenantConfirmationRows', () => {
   });
 
   it('已確認但不在目前成員裡的人仍然列出', () => {
-    const rows = tenantConfirmationRows([], [{ partyId: 'Z', partyName: '前承租人', relation: 'lessee', confirmedAt: '2026-11-29T02:00:00.000Z' }]);
+    const rows = tenantConfirmationRows([], [{ partyId: 'Z', partyName: '前承租人', relation: 'lessee', confirmedAt: '2026-11-29T02:00:00.000Z', method: 'link', recordedByName: null }]);
     expect(rows).toHaveLength(1);
     expect(rows[0].name).toBe('前承租人');
   });

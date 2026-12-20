@@ -1,4 +1,5 @@
 import type { MandateScope } from '@/lib/mandate-schedule';
+import type { SignatureField } from '@/lib/types';
 
 // 草稿續編的請求（#949）。打既有的 API：PUT /api/contracts/[id]、PUT /api/contracts/[id]/mandate-items、
 // POST /api/contracts/[id]/review-delivery、GET /api/contracts/[id]。權限、狀態與格式的檢查都在 API，
@@ -33,6 +34,30 @@ export async function saveDraftFields(id: string, fields: Record<string, unknown
     return {
       ok: false,
       message: typeof sent.json.error === 'string' ? sent.json.error : '儲存失敗，請再試一次',
+    };
+  return { ok: true };
+}
+
+/** 簽名框（#950）：只送 signature_fields，API 沿用草稿原本的欄位。 */
+export async function saveSignatureFields(id: string, signatureFields: SignatureField[], fetcher: typeof fetch = fetch): Promise<Result> {
+  const sent = await send(`/api/contracts/${enc(id)}`, 'PUT', { signature_fields: signatureFields }, fetcher);
+  if (!sent) return { ok: false, message: '網路連線失敗，簽名框還沒有存下來' };
+  if (!sent.response.ok)
+    return {
+      ok: false,
+      message: typeof sent.json.error === 'string' ? sent.json.error : '簽名框儲存失敗，請再試一次',
+    };
+  return { ok: true };
+}
+
+/** 簽署方式（#951）：只送 signing_method，不動欄位與簽名框，所以不會清掉交付日。 */
+export async function saveSigningMethod(id: string, method: 'online' | 'paper', fetcher: typeof fetch = fetch): Promise<Result> {
+  const sent = await send(`/api/contracts/${enc(id)}`, 'PUT', { signing_method: method }, fetcher);
+  if (!sent) return { ok: false, message: '網路連線失敗，簽署方式還沒有存下來' };
+  if (!sent.response.ok)
+    return {
+      ok: false,
+      message: typeof sent.json.error === 'string' ? sent.json.error : '簽署方式儲存失敗，請再試一次',
     };
   return { ok: true };
 }

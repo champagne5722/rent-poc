@@ -212,21 +212,34 @@ async function loadCase(tx: OrgTx, caseId: string): Promise<CaseRow> {
 /** 委託管理案件沒有承租人，不適用修繕紀錄。 */
 const isApplicable = (kase: CaseRow) => !isEntrustmentCaseKind(kase.case_kind as StatutoryCaseKind);
 
-interface RequiredLessee {
+export interface RequiredLessee {
   partyId: string;
   relation: 'lessee' | 'co_lessee';
 }
 
-/** 案件目前有效的承租人與共同承租人。 */
-async function activeLessees(tx: OrgTx, caseId: string): Promise<RequiredLessee[]> {
-  const { rows } = await tx.query<{ party_id: string; relation: 'lessee' | 'co_lessee' }>(
-    `SELECT DISTINCT ON (m.party_id) m.party_id, m.relation
-       FROM org.case_members m
+export interface LesseeContact extends RequiredLessee {
+  displayName: string;
+  email: string;
+}
+
+/**
+ * 案件目前有效的承租人與共同承租人，含姓名與 email（同一個人只出現一次）。
+ * 報修人的檢查（activeLessees）與匯出修繕紀錄的收件人（export.ts）共用這一個查詢，「有效」的定義只寫在這裡。
+ */
+export async function activeLesseeContacts(tx: OrgTx, caseId: string): Promise<LesseeContact[]> {
+  const { rows } = await tx.query<{ party_id: string; relation: 'lessee' | 'co_lessee'; display_name: string; email: string }>(
+    `SELECT DISTINCT ON (m.party_id) m.party_id, m.relation, p.display_name, p.email
+       FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.org_id = ${ORG} AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()
       ORDER BY m.party_id, m.relation`,
     [caseId],
   );
-  return rows.map((r) => ({ partyId: r.party_id, relation: r.relation }));
+  return rows.map((r) => ({ partyId: r.party_id, relation: r.relation, displayName: r.display_name, email: r.email }));
+}
+
+/** 案件目前有效的承租人與共同承租人。 */
+async function activeLessees(tx: OrgTx, caseId: string): Promise<RequiredLessee[]> {
+  return (await activeLesseeContacts(tx, caseId)).map(({ partyId, relation }) => ({ partyId, relation }));
 }
 
 export type AnnexFailure = 'no_completed_contract' | 'unknown_annex_row';

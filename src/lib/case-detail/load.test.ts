@@ -221,6 +221,56 @@ describe('簽署中的附件二（#969、#982）', () => {
   });
 });
 
+describe('文件項目列上的操作（#1047）', () => {
+  const can = (canWrite: boolean) => ({ contractActions: async () => ({ canWrite, canSign: canWrite, canRefetch: false }) });
+  const CONSENT = 'master_lease.sublease_consent';
+  /** 契約書已送簽，附件二另有一份處於指定狀態。 */
+  async function consentCase(status: 'declined' | 'signing' | 'completed'): Promise<{ caseId: string; documentId: string }> {
+    return inA(async (tx) => {
+      const caseId = await newCase(tx, 'master_lease', { unitId: await unit(tx), state: 'signing' });
+      await contract(tx, caseId, 'master_lease', 'awaiting_tenant');
+      const saved = await saveDocumentDraft(tx, caseId, 'sublease_consent', {});
+      if (!saved.ok) throw new Error('附件二建不起來');
+      await moveDocument(tx, saved.id, 'signing', NOW);
+      if (status !== 'signing') await moveDocument(tx, saved.id, status, NOW);
+      return { caseId, documentId: saved.id };
+    });
+  }
+  const read = (caseId: string, canWrite: boolean) => inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can(canWrite) }));
+
+  it('附件二被拒簽：有權限的人看到重送，內容有缺時停用並寫原因（和送簽 API 同一份檢查）', async () => {
+    const { caseId } = await consentCase('declined');
+    const action = (await read(caseId, true))?.documentActions?.[CONSENT];
+    expect(action?.send).toMatchObject({ label: '重送附件二', enabled: false, disabledReason: '請先填包租契約書的立約日', documentName: '附件二 轉租同意確認書' });
+    expect(action?.download).toBeNull();
+  });
+
+  it('沒有寫入權限：沒有重送', async () => {
+    const { caseId } = await consentCase('declined');
+    expect((await read(caseId, false))?.documentActions?.[CONSENT]?.send).toBeNull();
+  });
+
+  it('附件二簽署中：沒有失敗，不出現重送', async () => {
+    const { caseId } = await consentCase('signing');
+    expect((await read(caseId, true))?.documentActions?.[CONSENT]?.send).toBeNull();
+  });
+
+  it('附件二已完成：有下載，沒有重送；沒有寫入權限也能下載', async () => {
+    const { caseId, documentId } = await consentCase('completed');
+    for (const canWrite of [true, false]) {
+      const action = (await read(caseId, canWrite))?.documentActions?.[CONSENT];
+      expect(action?.send).toBeNull();
+      expect(action?.download).toEqual({ documentId, label: '下載附件二' });
+    }
+  });
+
+  it('別的組織的案件成員不帶這一區', async () => {
+    const { caseId } = await consentCase('declined');
+    const view = await inB((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can(true) }));
+    expect(view?.documentActions).toBeUndefined();
+  });
+});
+
 describe('案件成員（#966）', () => {
   async function addMember(tx: OrgTx, caseId: string, relation: string, name: string, email: string): Promise<void> {
     const partyId = newUlid();
@@ -375,6 +425,12 @@ describe('案件詳情的主要動作（#945）', () => {
 
   it('草稿合約填齊、可簽日已到：主要動作是送簽，帶合約名稱與簽署順序，和文件頁同一份判斷', async () => {
     const { caseId, contractId } = await draftCase();
+    // 每位簽署人都有簽名框，送簽前才沒有缺項（#950）。簽名框改動會清掉交付日，所以先放框再記錄交付日
+    const boxes = [
+      { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 },
+      { id: 'b', signer: 'party_b', page: 0, x: 0.1, y: 0.2, w: 0.2, h: 0.05 },
+    ];
+    await inA((tx) => tx.query(`UPDATE org.contracts SET signature_fields = $2::jsonb WHERE id = $1`, [contractId, JSON.stringify(boxes)]));
     await deliver(caseId, '2026-12-01');
     const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: new Date('2026-12-18T04:00:00Z'), can: can() })))!;
     expect(view.mainAction).toMatchObject({ contractId, documentName: '住宅租賃契約', keys: ['send'], primary: 'send' });
@@ -435,5 +491,77 @@ describe('案件詳情的主要動作（#945）', () => {
     const { caseId } = await draftCase();
     const view = await inB((tx) => readCaseDetail(tx, { caseId, now: NOW, can: can() }));
     expect(view === null || view.mainAction === undefined).toBe(true);
+  });
+});
+
+describe('放棄案件的入口（#1049）', () => {
+  const allow = { contractActions: async () => ({ canWrite: true, canSign: true, canRefetch: false }), addCoLessee: true, brokering: true };
+  const read = (caseId: string, abandon: boolean | undefined) => inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { ...allow, ...(abandon === undefined ? {} : { abandon }) } }));
+
+  it('草稿：呼叫端說能放棄時帶出入口，標明是草稿', async () => {
+    const caseId = await inA(async (tx) => newCase(tx, 'lease', { unitId: await unit(tx) }));
+    expect((await read(caseId, true))?.abandon).toEqual({ mode: 'abandon', draft: true });
+  });
+
+  it('沒有權限，或呼叫端沒說：不帶入口', async () => {
+    const caseId = await inA(async (tx) => newCase(tx, 'lease', { unitId: await unit(tx) }));
+    expect((await read(caseId, false))?.abandon).toBeUndefined();
+    expect((await read(caseId, undefined))?.abandon).toBeUndefined();
+  });
+
+  it('簽署中，還有文件在簽：入口只說要先撤回送簽', async () => {
+    const caseId = await inA(async (tx) => {
+      const id = await newCase(tx, 'lease', { unitId: await unit(tx), state: 'signing' });
+      await contract(tx, id, 'lease', 'awaiting_tenant');
+      return id;
+    });
+    expect((await read(caseId, true))?.abandon).toEqual({ mode: 'withdraw_first' });
+  });
+
+  it('簽署中，沒有文件在簽（合約已被撤回）：能直接放棄，不是草稿', async () => {
+    const caseId = await inA(async (tx) => {
+      const id = await newCase(tx, 'lease', { unitId: await unit(tx), state: 'signing' });
+      await contract(tx, id, 'lease', 'voided');
+      return id;
+    });
+    expect((await read(caseId, true))?.abandon).toEqual({ mode: 'abandon', draft: false });
+  });
+
+  it('合約已簽完、附件二被拒簽：入口要求確認雙方已同意終止並填原因', async () => {
+    const caseId = await inA(async (tx) => {
+      const id = await newCase(tx, 'master_lease', { unitId: await unit(tx), state: 'signing' });
+      await contract(tx, id, 'master_lease', 'completed');
+      const saved = await saveDocumentDraft(tx, id, 'sublease_consent', {});
+      if (!saved.ok) throw new Error('附件二建不起來');
+      await moveDocument(tx, saved.id, 'signing', NOW);
+      await moveDocument(tx, saved.id, 'declined', NOW);
+      return id;
+    });
+    expect((await read(caseId, true))?.abandon).toEqual({ mode: 'abandon_completed' });
+  });
+
+  it('已放棄的案件：沒有入口，也沒有任何寫入操作（主要動作與文件列的送簽都不帶）', async () => {
+    const caseId = await inA(async (tx) => {
+      const id = await newCase(tx, 'master_lease', { unitId: await unit(tx), state: 'aborted' });
+      await contract(tx, id, 'master_lease', 'declined');
+      const saved = await saveDocumentDraft(tx, id, 'sublease_consent', {});
+      if (!saved.ok) throw new Error('附件二建不起來');
+      await moveDocument(tx, saved.id, 'signing', NOW);
+      await moveDocument(tx, saved.id, 'declined', NOW);
+      return id;
+    });
+    const view = (await read(caseId, true))!;
+    // 呼叫端（server）依 case.abandon 授權判斷；已放棄時授權不過，所以這裡傳 false 才是真實情形，再確認其他操作也都沒有
+    const closed = (await read(caseId, false))!;
+    expect(closed.abandon).toBeUndefined();
+    expect(closed.mainAction).toBeUndefined();
+    expect(Object.values(closed.documentActions ?? {}).every((a) => a.send === null)).toBe(true);
+    expect(view.mainAction).toBeUndefined();
+  });
+
+  it('別的組織的案件成員不帶入口', async () => {
+    const caseId = await inA(async (tx) => newCase(tx, 'lease', { unitId: await unit(tx) }));
+    const view = await inB((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { ...allow, abandon: true } }));
+    expect(view?.abandon).toBeUndefined();
   });
 });

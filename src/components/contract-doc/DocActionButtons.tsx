@@ -8,7 +8,7 @@ import { Textarea } from '@/components/reui/ui/textarea';
 import { Label } from '@/components/reui/ui/label';
 import { cn } from '@/lib/utils';
 import { parseVoidReason, VOID_REASON_MAX_LENGTH } from '@/lib/contracts/void-reason';
-import { copyContract, downloadSignedFile, refetchFiles, voidContract } from './doc-actions-api';
+import { copyContract, downloadSignedFile, refetchFiles, voidContract, type DownloadResult } from './doc-actions-api';
 
 // 文件頁操作區的「複製為新草稿」與「撤回」（#943，規格 #993）。
 // 複製：可逆（新草稿能放棄），不確認；按下後按鈕停用到完成，避免連點建出多份草稿；成功後導到新草稿的文件頁。
@@ -171,7 +171,10 @@ export function VoidButton({ id, documentName }: { id: string; documentName: str
   );
 }
 
-export function DownloadLink({ id, kind, href, label }: { id: string; kind: 'signed_pdf' | 'audit_trail'; href: string; label: string }) {
+type DownloadLinkProps = { href: string; label: string } & ({ id: string; kind: 'signed_pdf' | 'audit_trail'; download?: undefined } | { download: () => Promise<DownloadResult>; id?: undefined; kind?: undefined });
+
+/** 下載連結。合約的已簽 PDF 與稽核軌跡傳 id 與 kind；案件的附件二與不動產說明書（#1047）傳 download，攔截與錯誤顯示是同一套。 */
+export function DownloadLink({ id, kind, href, label, download }: DownloadLinkProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -182,7 +185,7 @@ export function DownloadLink({ id, kind, href, label }: { id: string; kind: 'sig
     if (busy) return;
     setBusy(true);
     setError(null);
-    const result = await downloadSignedFile(id, kind);
+    const result = download ? await download() : await downloadSignedFile(id!, kind!);
     setBusy(false);
     if (!result.ok) setError(result.message);
   };

@@ -243,7 +243,7 @@ describe('審閱期閘門：線上送簽', () => {
     expect((await contractOf(id)).status).toBe('awaiting_tenant');
   });
 
-  it('草稿內容改動後交付日清空：要重新交付，不能直接送簽', async () => {
+  it('草稿的契約內容改動後交付日清空：要重新交付，不能直接送簽；只改簽名框不清空', async () => {
     const id = await readyDraft();
     await deliverOn(id, '2026-01-01');
     expect((await contractOf(id)).review_delivered_on).toBe('2026-01-01');
@@ -256,10 +256,11 @@ describe('審閱期閘門：線上送簽', () => {
     expect(await rowOf(id)).toEqual({ on: null, at: null, by: null });
     const blocked = await send(req('POST'), ctx(id));
     expect(reasonCodes(await json(blocked))).toEqual(['review_not_delivered']);
-    // 重新交付之後，改簽署欄位也清空
+    // 重新交付之後，只改簽名框不清空（#1071：簽名框的位置不是契約條款內容）
     await deliverOn(id, '2026-01-01');
     expect((await PUT(req('PUT', { signature_fields: [...SIGNATURE_FIELDS, { id: 'f3', signer: 'party_a', page: 0, x: 0.3, y: 0.5, w: 0.1, h: 0.05 }] }), ctx(id))).status).toBe(200);
-    expect((await contractOf(id)).review_delivered_on).toBeNull();
+    expect((await contractOf(id)).review_delivered_on).toBe('2026-01-01');
+    expect(await rowOf(id)).toMatchObject({ on: '2026-01-01', at: expect.anything(), by: expect.anything() });
   });
 
   it('草稿存檔時 fields 裡帶交付日的鍵：丟掉，也不會讓送簽通過', async () => {

@@ -23,16 +23,25 @@ export type PreparedConsent =
   | { ok: false; message: string };
 
 /**
+ * 附件二現在不能送的原因；能送是 null。只讀，不寫資料。
+ * 送簽（prepareSubleaseConsent）與案件詳情的按鈕停用原因（#1047）用同一份，畫面不會讓人按了才被擋下。
+ */
+export function subleaseConsentBlockReason(contract: MasterLeaseContract, env: Partial<Record<string, string | undefined>> = process.env): string | null {
+  if (!isCalendarDate(contract.fields.contractDate)) return '請先填包租契約書的立約日';
+  const issues = subleaseConsentIssues(subleaseConsentFromMasterLease(contract.fields, { masterLeaseContractDate: contract.fields.contractDate }));
+  if (issues.length > 0) return `附件二：${issues.join('、')}`;
+  return templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, env)?.message ?? null;
+}
+
+/**
  * 由包租契約書產生附件二的草稿（還沒送簽的改內容，已結束的另建一份）。
  * 上一份已完成而內容沒有變時沿用（`done`）：契約書被拒簽後重送，出租人不必重簽。內容變了就另建一份，要重簽。
  */
 export async function prepareSubleaseConsent(tx: OrgTx, caseId: string, contract: MasterLeaseContract, options: { now?: Date; env?: Partial<Record<string, string | undefined>> } = {}): Promise<PreparedConsent> {
-  if (!isCalendarDate(contract.fields.contractDate)) return { ok: false, message: '請先填包租契約書的立約日' };
-  const consent = subleaseConsentFromMasterLease(contract.fields, { masterLeaseContractDate: contract.fields.contractDate });
-  const issues = subleaseConsentIssues(consent);
-  if (issues.length > 0) return { ok: false, message: `附件二：${issues.join('、')}` };
-  const block = templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, options.env ?? process.env);
-  if (block) return { ok: false, message: block.message };
+  const blocked = subleaseConsentBlockReason(contract, options.env ?? process.env);
+  if (blocked) return { ok: false, message: blocked };
+  // blocked 為 null 代表立約日已通過 isCalendarDate
+  const consent = subleaseConsentFromMasterLease(contract.fields, { masterLeaseContractDate: contract.fields.contractDate! });
   const signer = { name: contract.fields.landlordName, email: contract.fields.landlordEmail };
   const current = await currentDocument(tx, caseId, 'sublease_consent');
   if (current?.status === 'completed' && isDeepStrictEqual(current.fieldValues, JSON.parse(JSON.stringify(consent)))) return { ok: true, done: true, documentId: current.id, consent, signer };

@@ -1,7 +1,15 @@
-import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, type CaseRecord } from '../case-store';
+import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, loadCaseSnapshot, type CaseRecord } from '../case-store';
+import { abandonPanelView } from '../case-abandon-view';
+import { abandonBlocker } from '../cases';
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
+import { loadBrokeringView, loadCaseDocumentViews } from '../case-documents/view';
+import { prepareDisclosure } from '../case-documents/property-disclosure';
+import { subleaseConsentBlockReason } from '../case-documents/sublease-consent';
+import { REQUIREMENT_OF } from '../case-documents/repository';
+import { documentActionOf } from './document-actions';
+import { shortUlid } from '../pg/ulid';
 import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '../leasing-authority/preconditions';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { getSubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
@@ -21,8 +29,9 @@ import { contractStatusLabel } from '../status-presentation';
 import type { ContractType } from '../labels';
 import { caseMainActionKeys, primaryDocAction, visibleDocActionKeys } from '../contract-doc/actions';
 import type { DocPermissions } from '../contract-doc/permissions';
+import { draftStatusAnnexPages } from '../contract-doc/annex-pages';
 import { draftSendPlan } from '../contract-doc/send-plan';
-import type { CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
+import type { CaseDetailBrokering, CaseDetailDocumentAction, CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -211,7 +220,7 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
   const permissions = await read(tx, contract.id);
   if (!permissions.canWrite) return undefined;
   const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : null;
-  const sendPlan = draftSendPlan({ contract, mandateItems, now });
+  const sendPlan = draftSendPlan({ contract, mandateItems, now, pages: await draftStatusAnnexPages(contract, mandateItems) });
   const shown = visibleDocActionKeys(contract.status, {
     canWrite: permissions.canWrite,
     canSign: permissions.canSign,
@@ -227,6 +236,80 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
   return { contractId: contract.id, documentName: documentNameOfBound(contract.contract_type, contract.fields), keys, primary: primaryDocAction(shown), sendPlan };
 }
 
+/**
+ * 文件項目列上的操作（#1047）：包租的附件二單獨重送、仲介成交的不動產說明書送簽、已簽檔下載。
+ * 判斷用送簽 API 的同一份檢查（prepareDisclosure、subleaseConsentBlockReason），所以按鈕停用的原因就是 API 會擋下的原因。
+ * 有沒有權限由呼叫端傳入的合約操作權限決定；沒有時只給下載。
+ */
+async function readDocumentActions(tx: OrgTx, record: CaseRecord, now: Date, canWrite: boolean): Promise<Record<string, CaseDetailDocumentAction>> {
+  const out: Record<string, CaseDetailDocumentAction> = {};
+  const inProgress = record.state === 'draft' || record.state === 'signing';
+  for (const view of await loadCaseDocumentViews(tx, record)) {
+    const key = REQUIREMENT_OF[view.type];
+    const base = { type: view.type, documentId: view.id, status: view.status, canWrite };
+    if (view.type === 'sublease_consent') {
+      const contract = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
+      const blocked = view.canSend && contract?.contract_type === 'master_lease' ? subleaseConsentBlockReason(contract) : null;
+      const recipients = contract?.contract_type === 'master_lease' ? [{ role: '出租人', name: contract.fields.landlordName }] : [];
+      out[key] = documentActionOf({ ...base, shown: view.canSend, blockedReason: blocked, recipients });
+      continue;
+    }
+    const open = view.status === 'signing' || view.status === 'completed';
+    const shown = inProgress && !open;
+    const prepared = shown && canWrite ? await prepareDisclosure(tx, record.id, now) : null;
+    out[key] = documentActionOf({
+      ...base,
+      shown,
+      blockedReason: prepared && !prepared.ok ? prepared.message : null,
+      recipients: prepared?.ok ? prepared.signers.map((s) => ({ role: s.title, name: s.name })) : [],
+    });
+  }
+  return out;
+}
+
+/** 委託租賃案件的仲介成交區（#1048）。只有主辦的委託租賃案件、而且已有成交的租約時才帶。 */
+async function readBrokering(tx: OrgTx, record: CaseRecord, now: Date, canEdit: boolean): Promise<{ brokering?: CaseDetailBrokering }> {
+  const view = await loadBrokeringView(tx, record, now);
+  if (!view) return {};
+  return {
+    brokering: {
+      tasks: view.tasks.map((t) => ({
+        leaseCaseId: t.leaseCaseId,
+        label: shortUlid(t.leaseCaseId),
+        draft: t.state === 'draft',
+        brokerEmploymentId: t.brokerEmploymentId,
+        brokerName: t.brokerName,
+        disclosureStatus: t.disclosureStatus,
+        disclosureFileName: t.disclosureFileName,
+      })),
+      candidates: view.candidates,
+      canEdit,
+    },
+  };
+}
+
+/**
+ * 放棄案件的入口（#1049）。樣子和舊版同一個函式（abandonPanelView）：還差什麼由 abandonBlocker 從案件的文件狀態算出。
+ * 有沒有權限由呼叫端傳入（`case.abandon`）；這裡只決定畫面要不要給入口，真正的檢查在 POST /api/cases/[id]/abandon。
+ */
+async function readAbandon(tx: OrgTx, record: CaseRecord, canAbandon: boolean): Promise<{ abandon?: NonNullable<ReturnType<typeof abandonPanelView>> }> {
+  if (!canAbandon) return {};
+  const view = abandonPanelView({
+    state: record.state,
+    isHost: true,
+    readOnly: false,
+    canAbandon,
+    abandonBlocker: abandonBlocker(await loadCaseSnapshot(tx, record), {}),
+  });
+  return view ? { abandon: view } : {};
+}
+
+/** 登入者能不能送簽這件案件的合約（和送簽 API 的 `contract.draft_send` 同一個身分判斷）。呼叫端沒傳權限函式時視為不能。 */
+async function readCanWriteContract(tx: OrgTx, record: CaseRecord, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<boolean> {
+  if (!read || record.currentContractId === null) return false;
+  return (await read(tx, record.currentContractId)).canWrite;
+}
+
 export interface ReadCaseDetailInput {
   caseId: string;
   /** 現在。審閱期與契約期間都以它判斷；呼叫端傳入，這裡不讀時鐘。 */
@@ -237,6 +320,10 @@ export interface ReadCaseDetailInput {
    */
   can?: {
     addCoLessee?: boolean;
+    /** 指派經紀人與上傳不動產說明書（`mandate.broker_lease`，#1048）。不傳視為不能：仍看得到租約的狀態，沒有按鈕。 */
+    brokering?: boolean;
+    /** 放棄案件（`case.abandon`，#1049）：主辦組織的管理員與業務人員，案件在草稿或簽署中。不傳視為不能：不帶入口。 */
+    abandon?: boolean;
     /**
      * 登入者對一份合約的操作權限（#945）。和文件頁同一個函式（readDocPermissions），由呼叫端在已綁定身分的交易內傳入。
      * 不傳視為都不能：不帶主要動作。
@@ -377,6 +464,9 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     scope: 'host',
     members: memberRows,
     canAddCoLessee,
+    ...(await readBrokering(tx, record, now, can?.brokering === true)),
+    ...(await readAbandon(tx, record, can?.abandon === true)),
+    documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions)),
     // 下一步那一項：和 nextStepOf 同一個挑法
     ...(await readMainAction(tx, signingItems.find((i) => i.status !== 'done' && i.next), parts.waiting.length > 0 || record.state === 'aborted' || record.state === 'active' || parts.step === 'ended', now, can?.contractActions).then((a) => (a ? { mainAction: a } : {}))),
   };

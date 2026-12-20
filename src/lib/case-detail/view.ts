@@ -3,6 +3,7 @@ import type { MyTodoBasis } from '../my-todo/row';
 import type { StatusTone } from '../status-presentation';
 import type { DocActionKey } from '../contract-doc/actions';
 import type { DraftSendPlan } from '../contract-doc/send-plan';
+import type { AbandonView } from '../case-abandon-view';
 import type { DocumentTone } from './words';
 
 // 新版案件詳情的資料形狀（#874，規格 docs/ui/daily-tasks.md 的 T7、docs/ui/linear-patterns.md 的 L9 到 L12）。
@@ -78,6 +79,47 @@ export interface CaseMainAction {
   sendPlan?: DraftSendPlan | null;
 }
 
+/** 委託租賃案件底下，一件仲介成交的租約（#1048）。經紀業者只看得到租約的狀態與自己做的兩件事，看不到承租人。 */
+export interface CaseDetailBrokeringTask {
+  leaseCaseId: string;
+  /** 租約案件編號的短碼，畫面用來區分多件租約。 */
+  label: string;
+  /** 租約還是草稿，才能指派與上傳。 */
+  draft: boolean;
+  brokerEmploymentId: string | null;
+  brokerName: string | null;
+  disclosureStatus: 'draft' | 'signing' | 'completed' | 'declined' | 'voided' | null;
+  disclosureFileName: string | null;
+}
+
+/**
+ * 經紀業者的委託租賃案件頁（#1048）：指派經紀人與上傳不動產說明書。只給主辦的經紀業者；
+ * canEdit 是登入者有沒有 `mandate.broker_lease` 權限，沒有時只看狀態，沒有按鈕。
+ */
+export interface CaseDetailBrokering {
+  tasks: CaseDetailBrokeringTask[];
+  candidates: { employmentId: string; name: string }[];
+  canEdit: boolean;
+}
+
+/**
+ * 文件項目列上的操作（#1047）：附件二單獨重送、不動產說明書送簽、已簽檔下載。
+ * send 是 null 時不畫按鈕；enabled 是 false 時按鈕停用，旁邊寫 disabledReason。
+ * 確認視窗用 documentName 與 recipients（依簽署順序）。
+ */
+export interface CaseDetailDocumentAction {
+  type: 'sublease_consent' | 'property_disclosure';
+  send: { label: string; enabled: boolean; disabledReason: string | null; recipients: { role: string; name: string }[]; documentName: string } | null;
+  download: { documentId: string; label: string } | null;
+}
+
+/**
+ * 概況最後的「放棄案件」入口（#1049）：樣子由 lib/case-abandon-view 決定。
+ * abandon 是能直接放棄（draft 標示案件還是草稿）；withdraw_first 是還有文件在簽，只說明先撤回送簽；
+ * abandon_completed 是契約已簽完，要確認雙方已同意終止契約並填原因。
+ */
+export type CaseDetailAbandon = NonNullable<AbandonView>;
+
 export interface CaseDetailView {
   id: string;
   /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
@@ -115,6 +157,12 @@ export interface CaseDetailView {
   memberDocuments?: CaseDetailMemberDocument[];
   /** 能加入共同承租人：主辦組織的管理員與業務人員，租賃案件，案件還沒結束（`case_member.manage`）。 */
   canAddCoLessee?: boolean;
+  /** 文件項目列上的操作（#1047），鍵是文件項目的 requirementKey。只有主辦組織的案件帶。 */
+  documentActions?: Record<string, CaseDetailDocumentAction>;
   /** 主要動作（#945）。沒有時不帶。 */
   mainAction?: CaseMainAction;
+  /** 放棄案件的入口（#1049）。只有主辦組織的管理員與業務人員、案件在草稿或簽署中才帶。 */
+  abandon?: CaseDetailAbandon;
+  /** 仲介成交的租約要做的事（#1048）。只有主辦的委託租賃案件，而且已有成交的租約時才帶。 */
+  brokering?: CaseDetailBrokering;
 }

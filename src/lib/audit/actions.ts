@@ -165,7 +165,8 @@ export const AUDIT_ACTIONS = [
   'inspection.photo_add', // 草稿或補充紀錄新增照片，payload 放照片 ID 與位元組數，不放檔名
   'inspection.photo_remove', // 草稿刪除照片，payload 放照片 ID
   'inspection.confirm', // 承租人確認，寫在案件所在組織的鏈，行為者是承租人。payload 放紀錄 ID、已確認人數與必須確認的人數
-  'inspection.complete', // 全部承租人確認，紀錄進入已確認。與最後一筆 inspection.confirm 同一個交易
+  'inspection.confirm_on_site', // 出租方或主辦組織記錄承租人的現場確認（R6）。行為者是記錄的人。payload 放紀錄 ID、已確認人數、必須確認的人數與確認的承租人 party ID
+  'inspection.complete', // 全部承租人確認，紀錄進入已確認。與最後一筆 inspection.confirm 或 inspection.confirm_on_site 同一個交易
   'inspection.supplement', // 補充紀錄（含承租人不同意）。payload 放紀錄 ID、補充紀錄 ID、作者一方與立場
 
   // 退租點交（MIL-136）：payload 只放 ID、種類與送達方式，不放催告內容與日期
@@ -189,6 +190,8 @@ export const AUDIT_ACTIONS = [
   'repair.forward', // 代管業者記「已轉知屋主」。payload 放紀錄 ID 與關聯的修繕紀錄 ID
   'repair.photo_add', // 新增照片。payload 放紀錄 ID、照片 ID 與位元組數，不放檔名
   'repair.note_add', // 新增內部備註。payload 放紀錄 ID 與備註 ID，不放內容
+  'repair.export_prepare', // 轉租的修繕紀錄匯出 PDF：寄信前的準備紀錄（#1036）。payload 放 attemptId、案件 ID、紀錄筆數、收件人數、PDF 的 SHA-256 與位元組數
+  'repair.export_send', // 轉租的修繕紀錄匯出 PDF 寄給承租人的結果（#1036，ADR-0100 決議 5）。payload 放 attemptId、案件 ID、寄出與失敗的人數、SHA-256；sent 為 0 代表全部失敗。不放收件地址與內容
 
   // 轉租簽約後通知屋主（MIL-211 資料段二甲，條例第 29 條第 3 項）：payload 只放 ID 與來源，不放收件地址、次承租人的姓名與地址
   'sublease_owner_notice.queue', // 排入通知屋主的 email（合約簽完自動排入，或業者補寄）。payload 放通知 ID、合約 ID 與來源

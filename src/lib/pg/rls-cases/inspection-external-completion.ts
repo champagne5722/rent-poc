@@ -40,10 +40,13 @@ export async function seedInspectionExternalCompletion(tx: OrgTx, orgId: string)
     `UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`,
     [inspectionId, PENETRATION_EXTERNAL_COMPLETION_PARTY],
   );
+  const priorActor = (await tx.query<{ p: string | null }>(`SELECT current_setting('app.party_id', true) AS p`)).rows[0].p ?? '';
+  await tx.query(`SELECT set_config('app.party_id', $1, true)`, [PENETRATION_EXTERNAL_COMPLETION_PARTY]); // 寫入者必須是承租人本人（0341）
   await tx.query(
     `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`,
     [newUlid(), orgId, caseId, inspectionId, PENETRATION_EXTERNAL_COMPLETION_PARTY],
   );
+  await tx.query(`SELECT set_config('app.party_id', $1, true)`, [priorActor]);
   await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [inspectionId]);
   const id = newUlid();
   await tx.query(

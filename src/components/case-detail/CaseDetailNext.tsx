@@ -7,7 +7,10 @@ import { Badge } from '@/components/reui/ui/badge';
 import DeadlineBasis, { BASIS_LIST, BasisItem } from '@/components/my-todo/DeadlineBasis';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import CaseAbandon from './CaseAbandon';
+import CaseBrokering from './CaseBrokering';
 import CaseDetailTabs from './CaseDetailTabs';
+import CaseDocumentActions from './CaseDocumentActions';
 import CaseMainActions from './CaseMainActions';
 import CaseMembers from './CaseMembers';
 import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
@@ -24,6 +27,7 @@ import { cn } from '@/lib/utils';
 // 步驟、前提、文件項目與進度由案件模型推導後放在 detail 上（lib/case-detail），這裡不自己判斷。
 // 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
 // 看得到什麼由登入者與案件的關係決定（#913）。
+// 放棄案件（#1049）：概況最後一區，danger 樣式，確認視窗寫明不終止合約。
 // 主要動作（#945）：下一步那一項合約的送簽、複製為新草稿、撤回，放在屬性欄上方的動作區；和文件頁同一份判斷與同一組按鈕。非主辦的成員沒有。
 
 const ITEM_ICON: Record<DocumentTone, { icon: LucideIcon; className: string }> = {
@@ -42,7 +46,7 @@ function SectionHead({ title, count }: { title: string; count?: string }) {
   );
 }
 
-function ItemList({ title, count, items }: { title: string; count?: string; items: readonly CaseDetailItem[] }) {
+function ItemList({ title, count, items, caseId, actions }: { title: string; count?: string; items: readonly CaseDetailItem[]; caseId: string; actions?: CaseDetailView['documentActions'] }) {
   return (
     <section aria-label={title}>
       <SectionHead title={title} count={count} />
@@ -73,6 +77,7 @@ function ItemList({ title, count, items }: { title: string; count?: string; item
               ) : (
                 <div className={rowClass}>{body}</div>
               )}
+              {actions?.[item.requirementKey] && <CaseDocumentActions caseId={caseId} action={actions[item.requirementKey]} />}
             </li>
           );
         })}
@@ -167,17 +172,23 @@ export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextPro
   const plan = caseDetailTabs({ kind: detail.kind, state: detail.state, scope, available });
   const gotoLabel = plan.linkToTab ? plan.tabs.find((t) => t.key === plan.linkToTab)?.label : undefined;
 
+  // 文件項目列上的操作只給主辦組織（#1047）；案件成員即使資料裡帶了也不畫
+  const documentActions = scope === 'host' ? detail.documentActions : undefined;
+
   const overview = (
     <>
       {detail.deadlines.length > 0 && <Deadlines items={detail.deadlines} />}
       {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} />}
-      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} />}
-      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} />}
+      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} caseId={detail.id} actions={documentActions} />}
+      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} caseId={detail.id} actions={documentActions} />}
       {detail.memberDocuments && detail.memberDocuments.length > 0 && <MemberDocuments items={detail.memberDocuments} />}
       {detail.signingItems.length + detail.otherItems.length === 0 && !(detail.memberDocuments && detail.memberDocuments.length > 0) && (
         <p className="text-sm text-muted-foreground">{scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>
       )}
+      {scope === 'host' && detail.brokering && <CaseBrokering caseId={detail.id} brokering={detail.brokering} />}
       {detail.members && <CaseMembers caseId={detail.id} members={detail.members} canAddCoLessee={detail.canAddCoLessee === true} />}
+      {/* 危險動作放概況最後（#1049）：danger 樣式，不是 primary；只給主辦組織 */}
+      {scope === 'host' && detail.abandon && <CaseAbandon caseId={detail.id} view={detail.abandon} />}
     </>
   );
 

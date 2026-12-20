@@ -36,6 +36,14 @@ describe('SendConfirmSummary', () => {
     expect(text(html)).toContain(SEND_TEXT.assignedAtSend);
   });
 
+  it('紙本簽署：寫明列印簽章、之後上傳掃描檔，平台不寄通知', () => {
+    const paper = renderToStaticMarkup(createElement(SendConfirmSummary, { documentName: '住宅租賃契約', signers: [], method: 'paper' }));
+    expect(text(paper)).toContain(SEND_TEXT.methodHeading);
+    expect(text(paper)).toContain('紙本簽署');
+    expect(text(paper)).toContain('上傳掃描檔');
+    expect(text(html)).toContain('線上簽署');
+  });
+
   it('簽署人清單是空的（規則算不出來）時不畫空清單', () => {
     const empty = renderToStaticMarkup(createElement(SendConfirmSummary, { documentName: '住宅租賃契約', signers: [] }));
     expect(empty).not.toMatch(/<ol\b/);

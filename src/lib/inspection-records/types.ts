@@ -100,11 +100,18 @@ export interface InspectionSupplement {
   createdAt: string;
 }
 
+/** 確認的方式（R6，ADR-0100 決議 5）：link 是承租人自己從點交確認連結確認，on_site 是出租方或主辦組織記錄的現場確認。 */
+export const CONFIRMATION_METHODS = ['link', 'on_site'] as const;
+export type ConfirmationMethod = (typeof CONFIRMATION_METHODS)[number];
+
 export interface InspectionConfirmation {
   partyId: string;
   partyName: string;
   relation: 'lessee' | 'co_lessee';
   confirmedAt: string;
+  method: ConfirmationMethod;
+  /** 現場確認時記錄的人。link 時是 null。 */
+  recordedByName: string | null;
 }
 
 export interface InspectionProgress {
