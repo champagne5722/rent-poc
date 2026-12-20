@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import InfoSkeleton from './InfoSkeleton';
-import InfoTemplate, { type InfoAside, type InfoTemplateProps } from './InfoTemplate';
+import InfoTemplate, { showsRecordPager, type InfoAside, type InfoTemplateProps } from './InfoTemplate';
 
 // 資訊頁版型的結構（#1131，#1128 的 G7、G8、G14、G17、G18 的伺服器端部分）。
 // 尺寸、右欄收起與從列表點進後的「第 n／共 m」由渲染後量測驗（e2e/flows/design-system-info.e2e.ts）。
@@ -169,5 +169,18 @@ describe('右欄的型別只收唯讀與導覽資料（G7）', () => {
     const header = out.slice(out.indexOf('<header'), out.indexOf('</header>'));
     expect(header).toMatch(/data-size="default"/);
     expect(header).not.toMatch(/data-size="sm"[^>]*>核對完成/);
+  });
+
+  it('內容欄的區塊標題比內文高一級而且加粗（區段標題 15px／600），區塊之間的間距大於區塊內', () => {
+    const out = html();
+    const heading = /<h2 id="[^"]*-title" class="([^"]*)"/.exec(out)?.[1] ?? '';
+    expect(heading).toContain('text-base');
+    expect(heading).toContain('font-semibold');
+    expect(out).toContain('gap-(--section-gap)');
+  });
+
+  it('「第 n／共 m」只在詳情：引導式建立不顯示上一筆、下一筆', () => {
+    expect(showsRecordPager('detail')).toBe(true);
+    expect(showsRecordPager('guided')).toBe(false);
   });
 });

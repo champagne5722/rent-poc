@@ -93,3 +93,11 @@ describe('三個示範頁的頁首是「設計系統 › 版型 › 版型名稱
     }
   });
 });
+
+describe('示範文字用 GLOSSARY.md 的詞', () => {
+  it('合約的分類寫「合約類型」，不寫「業務種類」', () => {
+    const all = JSON.stringify([demoSingleView(), demoListView(), demoDetailView(), demoGuidedView(EMPTY_GUIDED, false, noop)]);
+    expect(all).not.toContain('業務種類');
+    expect(all).toContain('合約類型');
+  });
+});

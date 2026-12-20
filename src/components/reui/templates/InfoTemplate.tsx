@@ -156,6 +156,11 @@ const STEP_ICON: Record<InfoListItem['state'], ReactNode> = {
   todo: <CircleDashed aria-hidden className="size-4 shrink-0 text-muted-foreground" />,
 };
 
+/** 「第 n／共 m」與上一筆、下一筆只在詳情顯示：引導式建立是在做一筆新的，沒有上一筆、下一筆（#1132）。 */
+export function showsRecordPager(mode: 'detail' | 'guided'): boolean {
+  return mode === 'detail';
+}
+
 /** 「第 n／共 m」與上一筆、下一筆。順序是使用者離開列表時看到的那一份；直接開網址時沒有順序，整組不顯示（G18）。 */
 function Pager({ listHref }: { listHref: string }) {
   const [position, setPosition] = useState<RecordPosition | null>(null);
@@ -351,7 +356,8 @@ function FormField({ formId, field }: { formId: string; field: InfoField }) {
 function Section({ section, onSubmitted }: { section: InfoSection; onSubmitted: () => void }) {
   return (
     <section aria-labelledby={`${section.id}-title`} className="flex flex-col gap-3">
-      <h2 id={`${section.id}-title`} className="text-sm font-medium">
+      {/* 區塊標題比內文高一級而且加粗（區段標題 15px／600），區塊的主從一眼看得出來（#1132） */}
+      <h2 id={`${section.id}-title`} className="text-base font-semibold">
         {section.title}
       </h2>
       {section.kind === 'facts' && (
@@ -451,7 +457,7 @@ export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb,
 
   const tools = notice ? null : (
     <>
-      <Pager listHref={list.href} />
+      {showsRecordPager(mode) && <Pager listHref={list.href} />}
       {hasAside && (
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
           <SheetTrigger asChild>

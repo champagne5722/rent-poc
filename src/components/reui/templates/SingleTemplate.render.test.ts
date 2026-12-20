@@ -138,10 +138,37 @@ describe('單欄版型的結構', () => {
       expect(showcase({ specimen: { id: 'textarea', part: 'sizes' } })).toContain('這個元件沒有這種選項');
     });
 
-    it('區段標出它在哪個檔、由哪幾項檢查守住', () => {
-      const out = showcase({ source: { file: 'src/components/reui/ui/button.tsx', guards: ['G3', 'G11'] } });
-      expect(out).toContain('src/components/reui/ui/button.tsx');
-      expect(out).toContain('G3、G11');
+    it('區段寫出由哪些自動檢查守住（白話）；檔案位置與檢查代號只在滑過提示', () => {
+      const out = showcase({ source: { text: '由自動檢查守住：元件原樣使用，不改寫', detail: 'src/components/reui/ui/button.tsx · G3、G11' } });
+      const line = /<p[^>]*data-slot="section-source"[^>]*>([^<]*)<\/p>/.exec(out);
+      expect(line?.[1]).toBe('由自動檢查守住：元件原樣使用，不改寫');
+      expect(line?.[0]).toContain('title="src/components/reui/ui/button.tsx · G3、G11"');
+    });
+
+    it('範例段的名稱在範例上方，名稱與說明不擠在窄欄（CI 截圖：一字一行）', () => {
+      const out = showcase({ specimen: { id: 'button', part: 'variants' } });
+      const label = out.indexOf('data-slot="specimen-label"');
+      expect(label).toBeGreaterThan(-1);
+      expect(label).toBeLessThan(out.indexOf('data-slot="specimen"'));
+      expect(out).not.toContain('w-40');
+    });
+
+    it('卡片區段：每張卡片有真的元件範例與連到元件頁的連結，範例不能操作', () => {
+      const out = showcase({ gallery: [{ id: 'button', title: '按鈕', description: '觸發一個動作', href: '/settings/design-system/components/button', specimen: 'button' }] });
+      expect(out).toContain('data-slot="gallery-card"');
+      expect(out).toMatch(/<a[^>]*href="\/settings\/design-system\/components\/button"[^>]*>按鈕<\/a>/);
+      expect(out).toMatch(/inert=""[^>]*data-slot="specimen"|data-slot="specimen"[^>]*inert=""/);
+      expect(out).toMatch(/data-slot="button"/);
+    });
+
+    it('間距與圓角畫出實際的樣子，旁邊寫數值', () => {
+      const out = showcase({ rows: [
+        { id: 'gap', label: '區段之間的間距', value: { kind: 'measure', shape: 'width', px: 32, text: '32px' } },
+        { id: 'r', label: '卡片圓角', value: { kind: 'measure', shape: 'radius', px: 12, text: '12px' } },
+      ] });
+      expect(out).toMatch(/data-slot="measure"[^>]*>[\s\S]*?<rect[^>]*width="32"/);
+      expect(out).toMatch(/<rect[^>]*rx="12"/);
+      expect(out).toContain('>32px<');
     });
 
     it('連結列：值是連到另一頁的連結', () => {
@@ -150,9 +177,9 @@ describe('單欄版型的結構', () => {
     });
 
     it('有上一層時頁首是麵包屑，內容欄仍有唯一的 h1', () => {
-      const out = html({ crumb: { label: '設計系統', href: '/settings/design-system' }, title: '按鈕 Button' });
+      const out = html({ crumb: { label: '設計系統', href: '/settings/design-system' }, title: '按鈕' });
       expect(headerOf(out)).toMatch(/<a[^>]*href="\/settings\/design-system"[^>]*>設計系統/);
-      expect(headerOf(out)).toContain('按鈕 Button');
+      expect(headerOf(out)).toContain('按鈕');
       expect(out.match(/<h1/g)).toHaveLength(1);
     });
 

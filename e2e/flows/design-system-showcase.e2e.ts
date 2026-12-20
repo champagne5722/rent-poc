@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
@@ -81,10 +82,14 @@ test('總覽：四層架構、代號、元件與版型，各連到自己的頁�
   await operator.goto(BASE);
   const root = operator.locator('[data-template="single"]');
   await expect(root).toHaveAttribute('data-variant', 'showcase');
-  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '代號', '表單與輸入', '版面與結構', '導覽', '疊層', '回饋與載入', '顯示', '組合元件', '版型', '檢查']);
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '代號', '表單與輸入', '版面與結構', '導覽', '疊層', '回饋與載入', '顯示', '組合元件', '版型', '版型的共用部分', '自動檢查']);
+  // 每個元件是一張卡片，卡片上是真的元件範例（不能操作）
+  await expect(root.locator('[data-slot="gallery-card"] [data-slot="specimen"][inert]')).toHaveCount(49);
+  // 畫面上的字沒有程式檔位置與檢查代號
+  expect(await root.innerText()).not.toMatch(/src\/components|\bG\d+\b/);
   await expect(root.locator(`a[href^="${BASE}/components/"]`)).toHaveCount(49);
   for (const kind of ['single', 'list', 'info']) await expect(root.locator(`a[href="${BASE}/templates/${kind}"]`)).toHaveCount(1);
-  expect(await frameProblems(operator, '')).toEqual([]);
+  expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('overview') });
 });
@@ -92,7 +97,12 @@ test('總覽：四層架構、代號、元件與版型，各連到自己的頁�
 test('代號：值來自主題檔，截圖：代號', async () => {
   await operator.goto(`${BASE}/tokens`);
   await expect(operator.locator('[data-template="single"]')).toHaveAttribute('data-variant', 'settings');
-  await expect(operator.getByText('src/components/reui/theme-linear.css').first()).toBeVisible();
+  // 品牌色的實際值讀真的主題檔；畫面上看得到它，而且沒有程式檔位置與檢查代號
+  const theme = readFileSync('src/components/reui/theme-linear.css', 'utf8');
+  const brandHover = theme.match(/--brand-hover:\s*(#[0-9a-fA-F]{6})/)?.[1];
+  expect(brandHover).toBeTruthy();
+  await expect(operator.getByText(brandHover!).first()).toBeVisible();
+  expect(await operator.locator('[data-template="single"]').innerText()).not.toMatch(/src\/|\bG\d+\b/);
   expect(await frameProblems(operator, '[data-slot="setting-control"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('tokens') });
@@ -108,6 +118,18 @@ test('元件頁（按鈕）：固定段落、真的元件、量出來的高度�
   const sizes = root.locator('section', { has: operator.getByRole('heading', { name: '尺寸' }) });
   await expect(sizes.locator('[data-slot="measured"]').nth(1)).toHaveText(`高 ${METRICS.buttonHeight}px`);
   await expect(root.getByText('第二批補上')).toHaveCount(2);
+  // 範例的名稱在範例上方，名稱一行寫完，不擠成一字一行（CI 截圖 design-system-component-button.png 的退回）
+  const squeezed = await root.locator('[data-slot="specimen-label"]').evaluateAll((labels) =>
+    labels.flatMap((label) => {
+      const title = label.firstElementChild as HTMLElement | null;
+      const line = title ? parseFloat(getComputedStyle(title).lineHeight) : 0;
+      const tooTall = title && title.getBoundingClientRect().height > line * 1.5;
+      const tooNarrow = label.getBoundingClientRect().width < 300;
+      return tooTall || tooNarrow ? [`${title?.textContent}：寬 ${label.getBoundingClientRect().width}px、名稱高 ${title?.getBoundingClientRect().height}px`] : [];
+    }),
+  );
+  expect(squeezed).toEqual([]);
+  expect(await root.innerText()).not.toMatch(/src\/components|\bG\d+\b/);
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('component-button') });
@@ -150,6 +172,8 @@ test('資訊頁示範（引導式建立）：必填沒填時寫出原因，截�
   await expect(operator.locator('[data-template="info"] [data-slot="page-content"]')).toHaveAttribute('data-mode', 'guided');
   await operator.locator('[data-slot="page-header"]').getByRole('button', { name: '下一步' }).click();
   await expect(operator.getByText('這一項必須填寫').first()).toBeVisible();
+  // 引導式建立不顯示「第 n／共 m」：前一項測試從列表點進資訊頁，這個分頁已記下「從列表打開」
+  await expect(operator.locator('[data-slot="record-pager"]')).toHaveCount(0);
   expect(await frameProblems(operator, '[data-slot="page-content"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('demo-guided') });

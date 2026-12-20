@@ -1,6 +1,7 @@
-import type { SingleAction, SingleRow, SingleSection, SingleTemplateProps, TypeLevel } from '@/components/reui/templates/SingleTemplate';
+import type { SingleAction, SingleRow, SingleSection, SingleTemplateProps, SingleValue, TypeLevel } from '@/components/reui/templates/SingleTemplate';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { NAV_LABEL } from '@/lib/nav/labels';
+import { guardSource } from './catalog';
 import { BRAND_MESSAGE, CHECK_NAME, brandPasses, checkBrand, checkText, deriveBrand, failureLines, parseHex, type BrandSurfaces, type Hex } from './brand';
 
 // 設計系統的代號頁（#1132，/settings/design-system/tokens）：把主題檔的值與品牌色的狀態換成單欄版型（設定變體）的資料。畫面上的字都在這個檔與 brand.ts。
@@ -60,19 +61,19 @@ const STATUS_ROWS: readonly (readonly [label: string, variable: string])[] = [
 ];
 
 /** 版面寬度與間距的列。 */
-const LAYOUT_ROWS: readonly (readonly [label: string, variable: string])[] = [
+const LAYOUT_ROWS: readonly (readonly [label: string, variable: string, shape?: Shape])[] = [
   ['單欄與列表的內容欄最寬', '--content-max-width'],
   ['資訊頁的內容欄最寬', '--guided-content-max-width'],
   ['資訊頁的右欄寬度', '--aside-width'],
   ['左側選單寬度', '--shell-sidebar-width'],
-  ['內容欄上方的間距', '--content-padding-top'],
-  ['表單欄位之間的間距', '--field-gap'],
+  ['內容欄上方的間距', '--content-padding-top', 'width'],
+  ['表單欄位之間的間距', '--field-gap', 'width'],
 ];
 
 /** 每個區段的出處：主題檔，與守住它的檢查（規格 #1128 的 G 編號）。 */
 const THEME_FILE = 'src/components/reui/theme-linear.css';
-const COLOR_SOURCE = { file: THEME_FILE, guards: ['G1', 'G2', 'G13'] } as const;
-const SIZE_SOURCE = { file: THEME_FILE, guards: ['G1', 'G2', 'G9'] } as const;
+const COLOR_SOURCE = guardSource(THEME_FILE, ['G1', 'G2', 'G13']);
+const SIZE_SOURCE = guardSource(THEME_FILE, ['G1', 'G2', 'G9']);
 
 /** 代號頁的標題。 */
 export const TOKENS_TITLE = '代號';
@@ -89,20 +90,28 @@ const TYPE_ROWS: readonly (readonly [label: string, level: TypeLevel, size: stri
 ];
 
 /** 尺寸的列：名稱與主題變數。 */
-const SIZE_ROWS: readonly (readonly [label: string, variable: string])[] = [
-  ['按鈕與輸入框的高度', '--control-height'],
-  ['頁首列高度', '--shell-header-height'],
-  ['列表的列高', '--row-height'],
-  ['控制項圓角', '--radius-control'],
-  ['卡片與面板圓角', '--radius-surface'],
-  ['區段之間的間距', '--section-gap'],
-  ['內容欄左右的間距', '--content-padding-x'],
+type Shape = 'width' | 'height' | 'radius';
+const SIZE_ROWS: readonly (readonly [label: string, variable: string, shape?: Shape])[] = [
+  ['按鈕與輸入框的高度', '--control-height', 'height'],
+  ['頁首列高度', '--shell-header-height', 'height'],
+  ['列表的列高', '--row-height', 'height'],
+  ['控制項圓角', '--radius-control', 'radius'],
+  ['卡片與面板圓角', '--radius-surface', 'radius'],
+  ['區段之間的間距', '--section-gap', 'width'],
+  ['內容欄左右的間距', '--content-padding-x', 'width'],
 ];
 
 function themeValue(vars: Readonly<Record<string, string>>, name: string): string {
   const value = vars[name];
   if (value === undefined) throw new Error(`主題檔沒有 ${name}`);
   return value;
+}
+
+/** 尺寸的值：有形狀的畫出實際的樣子（間距是橫條、高度是直條、圓角是方塊），寬度太大的只寫數值。 */
+function sizeValue(vars: Readonly<Record<string, string>>, variable: string, shape?: Shape): SingleValue {
+  const text = themeValue(vars, variable);
+  const px = Number.parseFloat(text);
+  return shape && Number.isFinite(px) ? { kind: 'measure', shape, px, text } : { kind: 'text', text };
 }
 
 /** 目前輸入的品牌色能不能存：格式合法、對比合格、而且和已生效的值不同。 */
@@ -170,13 +179,13 @@ export function designSystemView(input: DesignSystemViewInput, state: DesignSyst
       id: 'size',
       title: '尺寸',
       source: SIZE_SOURCE,
-      rows: SIZE_ROWS.map(([label, variable]) => ({ id: variable, label, value: { kind: 'text', text: themeValue(vars, variable) } })),
+      rows: SIZE_ROWS.map(([label, variable, shape]) => ({ id: variable, label, value: sizeValue(vars, variable, shape) })),
     },
     {
       id: 'layout',
       title: '版面寬度與間距',
       source: SIZE_SOURCE,
-      rows: LAYOUT_ROWS.map(([label, variable]) => ({ id: variable, label, value: { kind: 'text', text: themeValue(vars, variable) } })),
+      rows: LAYOUT_ROWS.map(([label, variable, shape]) => ({ id: variable, label, value: sizeValue(vars, variable, shape) })),
     },
   ];
 
