@@ -23,6 +23,8 @@ export interface DocumentActionInput {
   /** 現在不能送的原因；能送是 null。原因來自送簽 API 用的同一份檢查。 */
   blockedReason: string | null;
   recipients: readonly { role: string; name: string }[];
+  /** 登入者能不能撤回（`contract.void`）。和送簽權限分開，委託無效時仍能撤回。 */
+  canVoid: boolean;
   /** 案件在簽署中。撤回 API 只在這個狀態放行（`contract.void`）。 */
   caseSigning: boolean;
   /** 簽署任務的簽署人，依簽署順序；沒有簽署任務是空陣列。 */
@@ -59,7 +61,7 @@ export function documentActionOf(input: DocumentActionInput): CaseDetailDocument
       : null;
   const download = input.status === 'completed' && input.documentId !== null ? { documentId: input.documentId, label: DOWNLOAD_LABEL[type] } : null;
   const withdraw =
-    input.canWrite && input.caseSigning && input.status === 'signing' && input.documentId !== null
+    input.canVoid && input.caseSigning && input.status === 'signing' && input.documentId !== null
       ? { label: '撤回' as const, documentId: input.documentId, documentName: DOC_ACTION_NAMES[type], notified: notifiedOf(input.signers) }
       : null;
   return { type, send, download, withdraw };

@@ -131,7 +131,8 @@ describe('撤回簽署中的文件（#1084）', () => {
     const t = text(renderToStaticMarkup(createElement(WithdrawConfirmSummary, { documentName: '附件二 轉租同意確認書', notified: [] })));
     expect(t).toContain('附件二 轉租同意確認書');
     expect(t).toContain('已收到簽署通知的對象');
-    expect(t).not.toContain('<ol');
+    expect(t).not.toContain('已簽');
+    expect(t).not.toContain('待簽');
   });
 
   it('危險按鈕不用預設的 destructive 變體當觸發鈕（對比不足），確認鍵用實心紅底白字，沿用 AlertDialog', () => {

@@ -137,10 +137,10 @@ export const WITHDRAW_TEXT = {
   title: (documentName: string) => `撤回「${documentName}」？`,
   warning: '撤回後，這份文件的簽署作廢，已簽的簽名也不再有效，無法恢復。要再簽署，必須重新送簽。',
   notifiedHeading: '已收到簽署通知的對象',
-  notifiedFallback: '已收到簽署通知的對象會在撤回後收到通知失效。',
+  notifiedFallback: '已收到簽署通知的對象，撤回後無法再簽署這份文件。',
   signed: '已簽',
   pending: '待簽',
-  confirm: '確認撤回',
+  confirm: '撤回送簽',
   busy: '撤回中…',
   cancel: '取消',
 } as const;

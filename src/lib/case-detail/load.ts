@@ -242,14 +242,14 @@ async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiti
  * 判斷用送簽 API 的同一份檢查（prepareDisclosure、subleaseConsentBlockReason），所以按鈕停用的原因就是 API 會擋下的原因。
  * 有沒有權限由呼叫端傳入的合約操作權限決定；沒有時只給下載。
  */
-async function readDocumentActions(tx: OrgTx, record: CaseRecord, now: Date, canWrite: boolean): Promise<Record<string, CaseDetailDocumentAction>> {
+async function readDocumentActions(tx: OrgTx, record: CaseRecord, now: Date, canWrite: boolean, canVoid: boolean): Promise<Record<string, CaseDetailDocumentAction>> {
   const out: Record<string, CaseDetailDocumentAction> = {};
   const inProgress = record.state === 'draft' || record.state === 'signing';
   for (const view of await loadCaseDocumentViews(tx, record)) {
     const key = REQUIREMENT_OF[view.type];
     // 撤回的確認視窗要寫已收到簽署通知的對象，只在簽署中才讀簽署任務
     const task = view.status === 'signing' && view.id !== null ? await findSignTask(tx, { type: view.type, id: view.id }) : null;
-    const base = { type: view.type, documentId: view.id, status: view.status, canWrite, caseSigning: record.state === 'signing', signers: task?.signers ?? [] };
+    const base = { type: view.type, documentId: view.id, status: view.status, canWrite, canVoid, caseSigning: record.state === 'signing', signers: task?.signers ?? [] };
     if (view.type === 'sublease_consent') {
       const contract = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
       const blocked = view.canSend && contract?.contract_type === 'master_lease' ? subleaseConsentBlockReason(contract) : null;
@@ -327,6 +327,8 @@ export interface ReadCaseDetailInput {
     brokering?: boolean;
     /** 放棄案件（`case.abandon`，#1049）：主辦組織的管理員與業務人員，案件在草稿或簽署中。不傳視為不能：不帶入口。 */
     abandon?: boolean;
+    /** 撤回簽署中的附件二與不動產說明書（`contract.void`，#1084）。和送簽權限分開：委託無效時仍能撤回，才放棄得了案件。不傳視為不能：不帶撤回。 */
+    voidDocument?: boolean;
     /**
      * 登入者對一份合約的操作權限（#945）。和文件頁同一個函式（readDocPermissions），由呼叫端在已綁定身分的交易內傳入。
      * 不傳視為都不能：不帶主要動作。
@@ -469,7 +471,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     canAddCoLessee,
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),
-    documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions)),
+    documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),
     // 下一步那一項：和 nextStepOf 同一個挑法
     ...(await readMainAction(tx, signingItems.find((i) => i.status !== 'done' && i.next), parts.waiting.length > 0 || record.state === 'aborted' || record.state === 'active' || parts.step === 'ended', now, can?.contractActions).then((a) => (a ? { mainAction: a } : {}))),
   };

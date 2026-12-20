@@ -223,7 +223,7 @@ describe('簽署中的附件二（#969、#982）', () => {
 });
 
 describe('文件項目列上的操作（#1047）', () => {
-  const can = (canWrite: boolean) => ({ contractActions: async () => ({ canWrite, canSign: canWrite, canRefetch: false }) });
+  const can = (canWrite: boolean) => ({ voidDocument: canWrite, contractActions: async () => ({ canWrite, canSign: canWrite, canRefetch: false }) });
   const CONSENT = 'master_lease.sublease_consent';
   /** 契約書已送簽，附件二另有一份處於指定狀態。 */
   async function consentCase(status: 'declined' | 'signing' | 'completed'): Promise<{ caseId: string; documentId: string }> {

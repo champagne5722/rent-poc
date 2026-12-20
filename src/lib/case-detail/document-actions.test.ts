@@ -6,11 +6,11 @@ import { documentActionOf, type DocumentActionInput } from './document-actions';
 
 const LANDLORD = [{ role: '出租人', name: '陳大明' }];
 const consent = (over: Partial<DocumentActionInput> = {}): DocumentActionInput => ({
-  type: 'sublease_consent', documentId: null, status: null, canWrite: true, shown: true, blockedReason: null, recipients: LANDLORD, caseSigning: true, signers: [], ...over,
+  type: 'sublease_consent', documentId: null, status: null, canWrite: true, shown: true, blockedReason: null, recipients: LANDLORD, canVoid: true, caseSigning: true, signers: [], ...over,
 });
 const disclosure = (over: Partial<DocumentActionInput> = {}): DocumentActionInput => ({
   type: 'property_disclosure', documentId: 'D1', status: 'draft', canWrite: true, shown: true, blockedReason: null,
-  recipients: [{ role: '經紀人', name: '周經紀' }, { role: '出租人', name: '陳大明' }, { role: '承租人', name: '林小華' }], caseSigning: true, signers: [], ...over,
+  recipients: [{ role: '經紀人', name: '周經紀' }, { role: '出租人', name: '陳大明' }, { role: '承租人', name: '林小華' }], canVoid: true, caseSigning: true, signers: [], ...over,
 });
 
 describe('附件二單獨重送', () => {
@@ -91,7 +91,9 @@ describe('撤回簽署中的文件（#1084）', () => {
     }
   });
   it('沒有送簽權限，或案件已不在簽署中：不出現', () => {
-    expect(documentActionOf(signing({ canWrite: false })).withdraw).toBeNull();
+    expect(documentActionOf(signing({ canVoid: false })).withdraw).toBeNull();
+    // 撤回權限和送簽權限分開：委託無效時不能送簽，仍能撤回
+    expect(documentActionOf(signing({ canWrite: false })).withdraw).not.toBeNull();
     expect(documentActionOf(signing({ caseSigning: false })).withdraw).toBeNull();
   });
   it('還沒有文件編號：不出現', () => {

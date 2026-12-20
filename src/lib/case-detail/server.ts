@@ -26,7 +26,9 @@ export async function loadCaseDetailNext(id: string, now: Date = new Date()): Pr
       const brokering = (await checkAccess(tx, 'mandate.broker_lease', { type: 'case', id })).allowed;
       // 放棄案件：和 POST /api/cases/[id]/abandon 同一個動作（主辦組織的管理員與業務人員，草稿或簽署中）
       const abandon = (await checkAccess(tx, 'case.abandon', { type: 'case', id })).allowed;
-      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, brokering, abandon, contractActions: readDocPermissions } });
+      // 撤回簽署中的附件二與不動產說明書：和 POST .../documents/[documentId]/void 同一個動作
+      const voidDocument = (await checkAccess(tx, 'contract.void', { type: 'case', id })).allowed;
+      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, brokering, abandon, voidDocument, contractActions: readDocPermissions } });
     });
     return detail ? { kind: 'ok', detail } : { kind: 'not_found' };
   } catch (error) {
