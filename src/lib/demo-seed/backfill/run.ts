@@ -78,15 +78,18 @@ async function pendingDrafts(org: OrgHandle): Promise<string[]> {
 
 /** 撤回簽署中的合約，再複製為新草稿。複製的規則與 POST /api/contracts/[id]/copy 相同。回傳新草稿，不能複製時回原因。 */
 async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contractId: string): Promise<{ ok: true; newId: string } | { ok: false; reason: string }> {
+  // 撤回不可逆，所以先確認複製得出來（只讀，不撥時鐘）：轉租合約的包租已失效時不撤回，留在簽署中，回報跳過
+  const blocked = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+    const source = await getContract(tx, contractId);
+    if (source?.contract_type !== 'sublease') return false;
+    const facts = await loadMasterLeaseSendFacts(tx, source);
+    return Boolean(facts && masterLeaseProblem(facts.master, facts.sublease, taipeiToday(ctx.now)));
+  });
+  if (blocked) return { ok: false, reason: '轉租的包租已失效，不能複製，沒有撤回' };
   await s.signing.voidTask(contractSubject(contractId), { reason: BACKFILL_VOID_REASON });
   return s.inOrg(async (tx) => {
     const source = await getContract(tx, contractId, 'share');
     if (!source || source.status !== 'voided') return { ok: false as const, reason: '撤回後的合約不是已撤回' };
-    if (source.contract_type === 'sublease') {
-      const facts = await loadMasterLeaseSendFacts(tx, source);
-      const problem = facts ? masterLeaseProblem(facts.master, facts.sublease, taipeiToday(ctx.now)) : null;
-      if (problem) return { ok: false as const, reason: '轉租的包租已失效，不能複製' };
-    }
     const newId = await copyContractAsDraft(tx, contractId, ctx.now);
     if (!newId) return { ok: false as const, reason: '複製不出新草稿' };
     const caseId = await getContractCaseId(tx, contractId);
