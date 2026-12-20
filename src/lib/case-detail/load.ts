@@ -24,6 +24,7 @@ import { taipeiDateOf } from '../review-period';
 import { draftDeadline } from '../my-todo/real-todo';
 import { statusPresentation } from '../status-presentation';
 import { caseNameOf, deriveDetailParts } from './derive';
+import { mandateEndFact, mandateEndView } from './mandate-end';
 import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
 import { documentNameOfBound } from '../contract-clauses';
 import { memberReadsContractDoc } from '../contract-doc/member-view';
@@ -185,6 +186,11 @@ function nextStepOf(state: CaseRecord['state'], step: SpineStep, waiting: readon
   return open ? { headline: `${open.title}：${open.next}`, owner: null, tone: 'progress' } : { headline: '沒有待處理的項目', owner: null, tone: 'neutral' };
 }
 
+/** 委託管理與委託租賃結束後的「下一步」一行（#1044）：已到期與已終止各寫自己的說法，不用泛稱的「案件已結束」。 */
+function mandateNextStep(phase: 'expired' | 'terminated'): CaseDetailView['nextStep'] {
+  return { headline: phase === 'expired' ? '委託已到期，案件已結束' : '委託已終止，案件已結束', owner: null, tone: 'neutral' };
+}
+
 /**
  * 草稿案件的待辦期限（#900）：和「我的待辦」同一個函式（draftDeadline）。
  * 送簽之後、進行中與已結案的待辦還沒有資料庫的事實來源（見 lib/my-todo/real-todo.ts 檔頭），所以只有草稿有。
@@ -333,6 +339,8 @@ export interface ReadCaseDetailInput {
     brokering?: boolean;
     /** 放棄案件（`case.abandon`，#1049）：主辦組織的管理員與業務人員，案件在草稿或簽署中。不傳視為不能：不帶入口。 */
     abandon?: boolean;
+    /** 終止委託（`mandate.terminate`，#1044）：主辦組織的管理員，委託管理或委託租賃案件在生效中。不傳視為不能：不帶終止入口。 */
+    terminate?: boolean;
     /** 撤回簽署中的附件二與不動產說明書（`contract.void`，#1084）。和送簽權限分開：委託無效時仍能撤回，才放棄得了案件。不傳視為不能：不帶撤回。 */
     voidDocument?: boolean;
     /** 重寄轉租通知（`sublease_owner_notice.send`，#1050）與記錄書面通知（`sublease_owner_notice.record`）。不傳視為不能：看得到狀態，沒有按鈕。 */
@@ -420,6 +428,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     };
   }
 
+  const mandate = mandateEndView({ kind, state: record.state, canTerminate: can?.terminate === true });
+  const endFact = mandate ? mandateEndFact({ state: record.state, termEnd: record.termEnd, today }) : null;
   const links = await readPrerequisites(tx, caseId, today);
   const documents = await readDocuments(tx, record, now);
   const facts: CaseFacts = {
@@ -469,7 +479,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     step: parts.step,
     stepNumber: parts.stepNumber,
     host,
-    nextStep: nextStepOf(record.state, parts.step, parts.waiting, signingItems),
+    nextStep: mandate && mandate.phase !== 'active' ? mandateNextStep(mandate.phase) : nextStepOf(record.state, parts.step, parts.waiting, signingItems),
     prerequisites,
     progress: parts.progress,
     signingItems,
@@ -479,6 +489,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       baseFacts[0],
       { label: '步驟', value: `${SPINE_STEP_LABELS[parts.step]}（第 ${parts.stepNumber}／${SPINE_STEPS.length} 步）` },
       ...baseFacts.slice(1),
+      ...(endFact ? [endFact] : []),
       { label: '到簽約的進度', value: parts.progress.total > 0 ? `${parts.progress.done}/${parts.progress.total}` : '沒有要算的項目' },
       created,
     ],
@@ -486,6 +497,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     members: memberRows,
     businessType: record.businessType ?? null,
     canAddCoLessee,
+    ...(mandate ? { mandateEnd: mandate } : {}),
     ...(lessorNotice ? { lessorNotice } : {}),
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),
