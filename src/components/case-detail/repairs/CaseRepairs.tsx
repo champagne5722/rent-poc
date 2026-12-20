@@ -2,10 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
-import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { Badge } from '@/components/reui/ui/badge';
-import { Button } from '@/components/reui/ui/button';
-import { listRepairs, repairPhotoUrl, transitionRepair, type RepairListData } from '@/components/repairs/repair-api';
+import { listRepairs, repairPhotoUrl, type RepairListData } from '@/components/repairs/repair-api';
 import { completionItems, processItems, reporterText } from '@/components/repairs/RepairDetail';
 import { repairActions, repairExportMode } from '@/lib/case-detail/repairs';
 import type { CaseDetailMember } from '@/lib/case-detail/view';
@@ -15,6 +13,7 @@ import RepairCancelDialog from './RepairCancelDialog';
 import RepairCompleteDialog from './RepairCompleteDialog';
 import RepairCreateDialog from './RepairCreateDialog';
 import RepairExport from './RepairExport';
+import RepairStartDialog from './RepairStartDialog';
 
 // 新版案件詳情「點交與修繕」頁籤的修繕部分（#1041，規格 #1028 的 R3、R4、R6）。
 // 看報修、代承租人建立、往前推進狀態或取消、完成時填費用與付款方、轉租匯出修繕紀錄。
@@ -51,23 +50,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function RepairItem({ caseId, view, canManage, onReload }: { caseId: string; view: RepairView; canManage: boolean; onReload: () => Promise<void> }) {
   const { record } = view;
   const actions = repairActions(view, { canManage });
-  const [starting, setStarting] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
   const process = processItems(record);
   const completion = record.state === 'completed' ? completionItems(record) : [];
-
-  const onStart = async () => {
-    if (starting) return;
-    setStarting(true);
-    setFailure(null);
-    const result = await transitionRepair(caseId, record.id, { type: 'start' });
-    setStarting(false);
-    if (!result.ok) {
-      setFailure(result.message);
-      return;
-    }
-    await onReload();
-  };
 
   return (
     <li className="flex flex-col gap-3 border-b px-1 py-3 text-sm">
@@ -103,18 +87,9 @@ function RepairItem({ caseId, view, canManage, onReload }: { caseId: string; vie
           ))}
         </ul>
       )}
-      {failure && (
-        <Alert variant="destructive">
-          <AlertDescription className="break-words">{failure}</AlertDescription>
-        </Alert>
-      )}
       {actions.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          {actions.includes('start') && (
-            <Button size="sm" variant="outline" disabled={starting} aria-busy={starting} onClick={() => void onStart()}>
-              {REPAIR_TEXT.startButton}
-            </Button>
-          )}
+          {actions.includes('start') && <RepairStartDialog caseId={caseId} repairId={record.id} onDone={onReload} />}
           {actions.includes('complete') && <RepairCompleteDialog caseId={caseId} record={record} onDone={onReload} />}
           {actions.includes('cancel') && <RepairCancelDialog caseId={caseId} repairId={record.id} onDone={onReload} />}
         </div>

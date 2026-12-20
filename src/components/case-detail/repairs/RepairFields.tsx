@@ -33,7 +33,7 @@ function Shell({ scope, name, label, required, hint, error, children }: BaseProp
   );
 }
 
-export function TextRow(props: BaseProps & { value: string; onChange: (v: string) => void; type?: 'text' | 'date'; inputMode?: 'numeric'; suffix?: string }) {
+export function TextRow(props: BaseProps & { value: string; onChange: (v: string) => void; type?: 'text' | 'date'; inputMode?: 'numeric' }) {
   const { scope, name, value, onChange, type = 'text', inputMode, required, error } = props;
   return (
     <Shell {...props}>
