@@ -26,7 +26,7 @@ describe('終止委託', () => {
   });
 
   it('409 wrong_state：固定文字', async () => {
-    mockFetch(409, { error: '委託管理案件不在生效中，不能終止', code: 'wrong_state' });
+    mockFetch(409, { error: '委託案件不在生效中，不能終止', code: 'wrong_state' });
     const result = await postTerminate(CASE_ID, 'x');
     expect(result).toMatchObject({ ok: false, status: 409, code: 'wrong_state' });
     expect(!result.ok && result.message).toBe('案件不在生效中，不能終止。請重新整理頁面確認案件狀態。');

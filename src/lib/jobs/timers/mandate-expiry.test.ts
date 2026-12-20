@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listUnitCaseHistory } from '../../case-history';
 import { createCaseFromProperty, dispatch, listCaseMembers } from '../../case-store';
 import { expireMandateCase } from '../../case-store/mandate-expiry';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '../../case-store/entry-test-kit';
@@ -129,5 +130,14 @@ describe('scan-timers 端到端', () => {
     expect({ fired: second.fired, failed: second.failed }).toEqual({ fired: 0, failed: 0 });
     expect(await ownerNotices()).toHaveLength(1);
     expect((await inPractice((tx) => listCaseMembers(tx, leaseCaseId))).filter((m) => m.relation === 'mandatary')).toHaveLength(1);
+  });
+
+  it('到期的結束原因寫進租賃單位的履歷（#1039）：到期，期間的最後一天是委託期間的最後一天', async () => {
+    const { granted } = await seed('2026-10-01');
+    const registry = createTimerRegistry();
+    registry.register(mandateExpiryTimer);
+    await runScanTimers(registry, { today: TODAY, limit: 100 });
+    const history = await withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG }, (tx) => listUnitCaseHistory(tx, granted.unitId));
+    expect(history).toEqual([expect.objectContaining({ caseKind: 'management', periodEnd: '2026-10-01', endReason: 'expiry', endReasonText: null })]);
   });
 });

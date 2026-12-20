@@ -35,6 +35,7 @@ export const managementMandatorActions = {
   // 終止委託管理（MIL-245）：案件在生效中才能終止，終止立刻生效，沒有終止日。
   // 受託的業者只有管理員能終止（終止是重大動作）。委託人（屋主）是案件成員，走 withCaseMemberTx。
   // 平台只記錄終止，不判斷事由合不合法。不是委託管理案件的變體沒有列，所以不允許（回應與案件不存在相同）。
+  // 委託租賃案件的授權事實載入成委託管理（src/lib/authorize/load-facts.ts），所以同一列也給委託租賃（#1039，民法第 549 條第 1 項）。
   'mandate.terminate': {
     scope: 'case',
     effect: 'write',

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveMandate, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
+import { listUnitCaseHistory } from '@/lib/case-history';
 import { dispatch, findOrCreateParty, insertCaseMember, listCaseMembers } from '@/lib/case-store';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
@@ -145,6 +146,16 @@ describe('終止：受託業者的管理員', () => {
     expect((await auditPayloads('case.mandate_terminate')).map((a) => a.payload)).toEqual([{ by: 'host_org' }]);
     expect(JSON.stringify(await auditPayloads('case.mandate_terminate'))).not.toContain('雙方合意');
     expect(await ownerNotices()).toEqual([{ kind: 'mandate.ended', recipient_party_id: WANG, link_path: `/owner/cases/${mandate.caseId}` }]);
+  });
+
+  it('結束原因寫進租賃單位的履歷（#1039）：提前終止與終止原因，屋主與業者都看得到', async () => {
+    const { mandate, granted } = await seedManaged();
+    asPractice('admin');
+    expect((await terminate(mandate.caseId, { reason: '業者歇業' })).status).toBe(200);
+    const history = (orgId: string, partyId: string) => withTx({ kind: 'org', orgId, partyId }, (tx) => listUnitCaseHistory(tx, granted.unitId));
+    const expected = expect.objectContaining({ caseKind: 'management', endReason: 'early_termination', endReasonText: '業者歇業' });
+    expect(await history(kit.orgA, TEST_PARTY_ID)).toEqual([expected]);
+    expect(await history(kit.orgB, WANG)).toEqual([expected]);
   });
 
   it('終止之後：受託人成員關閉、屋主不受影響、代操作被拒', async () => {

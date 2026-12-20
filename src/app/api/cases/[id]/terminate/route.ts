@@ -6,10 +6,13 @@ import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { parseTerminateReason, type ParsedTerminateReason } from '@/lib/mandate-terminate-rules';
 import { Unauthenticated } from '@/lib/request-context';
 
-// 終止委託管理（MIL-245，事實檔 3.3）。一個 route、一個資料函式、兩條路徑：
+// 終止委託管理與委託租賃（MIL-245，事實檔 3.3；委託租賃 #1039）。一個 route、一個資料函式、兩條路徑：
 // - 受託的業者（主辦組織）的管理員：在組織脈絡內寫。
 // - 委託人（屋主）：是案件成員，寫的是業者組織的案件，走 withCaseMemberTx，與 mandator-contact 相同。
 // 動作是 `mandate.terminate`：案件在生效中（`active`）才能終止，業者只有 `admin`，委託人是 `mandator` 關係。
+// 委託租賃案件的授權事實與委託管理相同（src/lib/authorize/load-facts.ts），規則不另訂。
+// 依據：民法第 549 條第 1 項，委任的任何一方得隨時終止。委託租賃終止時，經紀業者憑它的刊登在同一個交易下架
+// （觸發器 case_terms_unlist，ADR-0106 決議 9），租賃單位的履歷記提前終止與原因（migration 0401）。
 //
 // 請求：POST，本文 `{ reason }`，1 到 200 個字（字元）。原因會寫進案件事件而且刪不掉，兩邊的案件頁都看得到。
 //   畫面必須在原因欄提示不要填個人資料，文字與規則在 `src/lib/mandate-terminate-rules.ts`（畫面段與伺服器共用）。
@@ -17,10 +20,10 @@ import { Unauthenticated } from '@/lib/request-context';
 //   200 `{ data: { state: 'terminated' } }`。終止立刻生效，沒有終止日。受託人在連結案件的成員有效期關閉，代操作被拒，屋主收到站內通知。
 //   400 原因格式有誤。只有通過授權的人看得到，所以不洩漏案件存在。
 //   409 `wrong_state`：案件不在生效中（草稿、簽署中，或已經終止、到期）。只有通過授權的人看得到。
-//   404：案件不存在、不是委託管理案件、不是成員、承租人、別的屋主、viewer 與 staff，回應逐位元相同。
+//   404：案件不存在、不是委託管理或委託租賃案件、不是成員、承租人、別的屋主、viewer 與 staff，回應逐位元相同。
 // 平台只記錄終止，不判斷終止的事由合不合法。
 
-const wrongState = () => jsonError(409, '委託管理案件不在生效中，不能終止', 'wrong_state');
+const wrongState = () => jsonError(409, '委託案件不在生效中，不能終止', 'wrong_state');
 
 /** 已通過授權（或只差案件狀態）的人：先看請求格式，再看狀態。 */
 function stateDenialResponse(parsed: ParsedTerminateReason): Response {

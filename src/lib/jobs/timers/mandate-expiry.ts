@@ -5,9 +5,12 @@ import type { OrgTx } from '../../pg/with-tx';
 import type { OrgTimer, TimerFire } from './registry';
 
 // 委託到期的計時器，委託管理與委託租賃共用（MIL-212 資料段二，ADR-0016 決議 18，MIL-100 計時器表第 1 條）。
-// 組織層級：scan-timers 逐組織開組織交易，所以 scan 與 fire 只看得到該組織的委託管理案件。
+// 委託租賃到期自動轉換的定案（#1039，法律題）：法律沒有明文規定委託租賃期滿的效果。民法的委任（第 528 條起）沒有
+// 類似租賃第 451 條的默示更新，不動產經紀業管理條例第 21 條第 1 項規定簽訂委託契約書後才得刊登廣告。
+// 所以委託期間過後由這個計時器轉已到期，刊登在同一個交易下架（ADR-0106 決議 9），不等業者操作。續委託由雙方另簽新案件。
+// 組織層級：scan-timers 逐組織開組織交易，所以 scan 與 fire 只看得到該組織的委託管理與委託租賃案件。
 //
-// scan：列出該組織 active 而且有期限的委託管理案件，交給純函式 `decideMandateExpiry`（C 線，registry-rules/timers.ts）決定哪些到期。
+// scan：列出該組織 active 而且有期限的委託管理與委託租賃案件，交給純函式 `decideMandateExpiry`（C 線，registry-rules/timers.ts）決定哪些到期。
 //   期限的最後一天含，隔天起屆滿。冪等鍵 = 案件、事件、期滿日的隔天，補跑多日是同一把鍵。
 // fire：呼叫案件模組的到期入口 `expireMandateCase`。案件轉 `expired`，同一個交易關閉受託人在連結案件的成員有效期，並通知屋主。
 //   這裡不做外部呼叫。
