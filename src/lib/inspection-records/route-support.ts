@@ -133,7 +133,7 @@ export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' |
     case 'wrong_state':
       return jsonError(409, action === 'start' ? '案件必須在生效中，才能發起退租' : '案件不在退租中，不能取消退租', 'wrong_state');
     case 'inspection_submitted':
-      return jsonError(409, '退租點交已經送出，不能取消退租', 'inspection_submitted');
+      return jsonError(409, '退租點交已經確認完成，不能取消退租', 'inspection_submitted');
     case 'out_of_term':
       return jsonError(400, '終止日不得早於租期開始，也不得晚於租期結束', 'out_of_term');
     case 'terminated_by_required':

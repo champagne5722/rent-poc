@@ -119,8 +119,11 @@ export async function startMoveOut(
 }
 
 /**
- * 取消退租：案件從 move_out 回 active。退租點交已經送出（待承租人確認、已確認或視為完成）時不能取消：
- * 承租人可能已經確認，或出租方已經記了催告，案件回到 active 會讓這些事實懸空。草稿可以留著，重新發起退租後沿用。
+ * 取消退租：案件從 move_out 回 active（R10，ADR-0016 決議 7：退租點交雙方確認前，發起者得取消）。
+ * - 退租點交是草稿：草稿留著，重新發起退租後沿用。
+ * - 退租點交待承租人確認：撤回這筆紀錄（migration 0400），承租人不能再確認，重新發起退租後建新的退租點交。
+ *   部分承租人的確認與已記的催告留在撤回的紀錄上，當作歷史。
+ * - 退租點交已確認或視為完成：雙方已確認，不能取消（inspection_submitted）。
  */
 export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
   const kase = await getCase(tx, input.caseId);
@@ -128,7 +131,16 @@ export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPar
   if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
   if (kase.state !== 'move_out') return { ok: false, reason: 'wrong_state' };
   const record = await findRecord(tx, input.caseId, { kind: 'move_out' }, 'lessor', true);
-  if (record && record.state !== 'draft') return { ok: false, reason: 'inspection_submitted' };
+  if (record && record.state !== 'draft' && record.state !== 'pending_lessee_confirmation') return { ok: false, reason: 'inspection_submitted' };
+  if (record?.state === 'pending_lessee_confirmation') {
+    // 先撤回再轉移：資料庫要求撤回時案件仍在退租中
+    await tx.query(
+      `UPDATE org.inspection_records SET state = 'withdrawn', withdrawn_at = now(), withdrawn_by_party_id = $3
+        WHERE id = $1 AND case_id = $2 AND org_id = current_setting('app.org_id', true)`,
+      [record.id, input.caseId, input.actorPartyId],
+    );
+    await appendAudit(tx, { action: 'inspection.withdraw', object: { type: 'inspection', id: record.id }, payload: { caseId: input.caseId } });
+  }
   const result = await dispatch(tx, input.caseId, { type: 'cancel_move_out' }, { actor: { partyId: input.actorPartyId } });
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.cancel', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });

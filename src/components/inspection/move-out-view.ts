@@ -27,7 +27,9 @@ export function awaitsCertificate(caseKind: string, businessType: string | null)
 export const hasCertificate = awaitsCertificate;
 
 /** 退租點交已送出就不能取消退租。沒有退租點交或還是草稿時能取消。 */
-export const isCancelBlocked = (moveOut: InspectionView | undefined): boolean => moveOut !== undefined && moveOut.record.state !== 'draft';
+/** 退租點交已確認或視為完成時不能取消退租。草稿與待承租人確認都能取消（R10，ADR-0016 決議 7）。 */
+export const isCancelBlocked = (moveOut: InspectionView | undefined): boolean =>
+  moveOut !== undefined && (moveOut.record.state === 'confirmed' || moveOut.record.state === 'deemed_completed');
 
 export interface DeemState {
   enabled: boolean;

@@ -115,7 +115,7 @@ describe('isCancelBlocked 與 deltaText', () => {
   it('沒有退租點交與草稿能取消，送出之後不能', () => {
     expect(isCancelBlocked(undefined)).toBe(false);
     expect(isCancelBlocked(rec('draft'))).toBe(false);
-    expect(isCancelBlocked(rec('pending_lessee_confirmation'))).toBe(true);
+    expect(isCancelBlocked(rec('pending_lessee_confirmation'))).toBe(false);
     expect(isCancelBlocked(rec('confirmed'))).toBe(true);
     expect(isCancelBlocked(rec('deemed_completed'))).toBe(true);
   });
