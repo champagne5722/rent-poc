@@ -13,9 +13,10 @@ import { taipeiDateOf } from '@/lib/review-period';
 import { loadContractDoc } from '@/lib/contract-doc/load';
 import { isUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
+import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
 import ForbiddenDetail from './ForbiddenDetail';
 
-const NOTICES: Record<string, string | undefined> = { copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', sent: '已送簽，合約進入簽署流程，內容不能再修改', sent_paper: '已用紙本方式送出。請列印合約，雙方簽章後上傳掃描檔。', '': undefined };
+const NOTICES: Record<string, string | undefined> = { copied: '已複製為新草稿', voided: '合約已撤回。要修改內容，請複製為新草稿', sent: '已送簽，合約進入簽署流程，內容不能再修改', sent_paper: SIGNING_METHOD_TEXT.paperSent, '': undefined };
 
 export const metadata: Metadata = { title: '合約詳情｜租房雲端管理平台' };
 

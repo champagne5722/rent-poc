@@ -86,8 +86,6 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         listing,
         documents,
         now: new Date(),
-        // 附件頁的簽名框缺漏要和其他缺項一起列（#951）；只有能送簽的人看得到缺項，所以沒有寫入權限不算
-        statusAnnexPages: canWrite ? await draftStatusAnnexPages(contract, mandateItems) : null,
       };
     });
   } catch (error) {
@@ -102,5 +100,8 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
   const progress = await signing.getProgress(contractSubject(id));
   // 簽署文件有沒有缺只有補抓按鈕要用：已完成、而且登入者能補抓時才查
   const filesMissing = read.canRefetch && read.contract.status === 'completed' ? filesNeedRefetch(await signing.listFiles(contractSubject(id))) : false;
-  return { kind: 'ok', doc: contractDocOf({ ...read, progress, filesMissing }) };
+  // 附件頁的簽名框缺漏要和其他缺項一起列（#951）。算頁碼要產出 PDF，所以放在交易外，不佔著資料庫連線；
+  // 只有能送簽的人看得到缺項，沒有寫入權限不算
+  const statusAnnexPages = read.canWrite ? await draftStatusAnnexPages(read.contract, read.mandateItems) : null;
+  return { kind: 'ok', doc: contractDocOf({ ...read, progress, filesMissing, statusAnnexPages }) };
 }

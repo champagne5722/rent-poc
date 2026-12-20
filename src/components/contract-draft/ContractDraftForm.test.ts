@@ -185,6 +185,11 @@ describe('簽署方式與紙本列印說明（#951）', () => {
     expect(radio(html, 'paper')).toContain('checked');
   });
 
+  it('紙本不受審閱期管：缺項清單不列交付日；線上才列', () => {
+    expect(text(render(contract('lease', { signing_method: 'paper' } as never, { routing: undefined })))).not.toContain('還沒記錄交付契約全文的日期');
+    expect(text(render(contract('lease', {}, { routing: undefined })))).toContain('還沒記錄交付契約全文的日期');
+  });
+
   it('草稿以外的狀態不能改簽署方式：沒有選擇', () => {
     const html = render(contract('lease', { status: 'awaiting_tenant' }));
     expect(html).not.toContain('role="radiogroup"');

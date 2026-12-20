@@ -98,6 +98,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [sigSave, setSigSave] = useState<SaveState>({ kind: 'idle' });
   const [pageMap, setPageMap] = useState<PdfPageMap | null>(null);
   const [method, setMethod] = useState<SigningMethodChoice>(contract.signing_method === 'paper' ? 'paper' : 'online');
+  const [methodBusy, setMethodBusy] = useState(false);
   const [methodError, setMethodError] = useState<string | null>(null);
   const [pdfVersion, setPdfVersion] = useState(0);
 
@@ -148,7 +149,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     });
     // 簽名框：和頁首「送簽前還差」同一個函式（draftSendPlan 也用它）
     for (const text of signatureBoxBlockers(current, pageMap)) list.push({ text, href: `#${SIGNATURE_ANCHOR}` });
-    if (!reviewDate) {
+    // 紙本不受審閱期的閘門管（和頁首的送簽前判斷一致），不列交付日
+    if (!reviewDate && method !== 'paper') {
       ids.add(REVIEW_ANCHOR);
       list.push({
         text: '還沒記錄交付契約全文的日期',
@@ -156,7 +158,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       });
     }
     return { ids, list };
-  }, [readOnly, current, items, reviewDate, pageMap, contract.contract_type, contract.id]);
+  }, [readOnly, current, items, reviewDate, method, pageMap, contract.contract_type, contract.id]);
 
   // 存檔的排程在 draft-saver（可單獨測試），存什麼在 saveOf。合約與委託標的在這個頁面的生命週期內不變（整頁載入），所以只建一次
   const [saver] = useState(() =>
@@ -317,7 +319,11 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     const before = method;
     setMethod(next);
     setMethodError(null);
+    setMethodBusy(true);
     const result = await saveSigningMethod(contract.id, next);
+    // 預覽讀資料庫的簽署方式：存完重新載入，紙本與線上的版面才會對
+    setMethodBusy(false);
+    if (result.ok) setPdfVersion((v) => v + 1);
     if (!result.ok) {
       // 沒存成功就退回原本的選擇，畫面和資料庫一致
       setMethod(before);
@@ -413,7 +419,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
               ).map(([value, label, hint]) => (
                 <div key={value}>
                   <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-                    <input type="radio" name="signing-method" value={value} checked={method === value} aria-describedby={`signing-method-${value}-hint`} onChange={() => void chooseMethod(value)} className="size-4" />
+                    <input type="radio" name="signing-method" value={value} checked={method === value} aria-describedby={`signing-method-${value}-hint`} disabled={methodBusy} onChange={() => void chooseMethod(value)} className="size-4" />
                     <span className="font-medium">{label}</span>
                   </label>
                   <p id={`signing-method-${value}-hint`} className="pl-6 text-sm text-muted-foreground">
