@@ -116,3 +116,7 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 ### 操作手冊的圖
 
 畫或修改操作手冊（`docs/manual/`）的圖前，先讀 `docs/agents/manual-diagrams.md`：用 `diagram-design` skill 畫，套用品牌設定檔 `rent-cloud-admin`，匯出 GitBook 用的 SVG。
+
+## 雲端對話
+
+雲端對話不寫程式、不 commit 要合併的變更：雲端的閘門不會跑，要經過閘門的工作一律在本機做。雲端能做與不能做見共用流程的 `docs/cloud.md`。
