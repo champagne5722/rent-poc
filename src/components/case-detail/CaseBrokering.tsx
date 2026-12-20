@@ -13,7 +13,7 @@ import { assignBroker, uploadDisclosure } from './brokering-api';
 import { UploadDisclosureForm } from './UploadDisclosureForm';
 
 // 經紀業者的委託租賃案件頁：仲介成交的租約（#1048，ADR-0106 決議 7、8，ADR-0112 決議 6，docs/data-model.md 4.4）。
-// 兩件事：指派自家的經紀人、上傳不動產說明書。每件事只有一個欄位，不到 5 個，所以用對話框（Modal）；沒有拆成獨立頁，操作步驟和舊面板相同。
+// 兩件事：指派自家的經紀人、上傳不動產說明書。每件事只有一個欄位，不到 5 個，所以用對話框（Modal），沒有拆成獨立頁。舊面板是就地選人、就地選檔；新版改成按鈕開對話框、再送出，多一步確認，這是票指定的容器規則（5 個欄位以下用 Modal）。
 // 不顯示承租人、租金與出租人那一邊的資料。能不能操作由載入時判斷（canEdit），真正的檢查在 API。
 // 兩顆按鈕都是 outline：這一頁的主要按鈕歸「下一步」區，區塊內的操作不搶它。
 // 內容未完成（沒選人、沒選檔、檔案不合格）時送出鈕停用；失敗時原因寫在欄位旁。
@@ -27,6 +27,7 @@ export function AssignBrokerForm({
   error,
   onSubmit,
   onCancel,
+  onEdit,
 }: {
   candidates: CaseDetailBrokering['candidates'];
   current: string | null;
@@ -34,6 +35,7 @@ export function AssignBrokerForm({
   error: string | null;
   onSubmit: (employmentId: string) => void;
   onCancel: () => void;
+  onEdit: () => void;
 }) {
   const [selected, setSelected] = useState(current ?? '');
   const none = candidates.length === 0;
@@ -49,12 +51,16 @@ export function AssignBrokerForm({
         <Label htmlFor="broker-select">簽章的經紀人</Label>
         <NativeSelect
           id="broker-select"
+          name="employment_id"
           className="w-full"
           value={selected}
           disabled={busy || none}
           required
           {...errorProps(error !== null, ASSIGN_ERROR_ID)}
-          onChange={(e) => setSelected(e.target.value)}
+          onChange={(e) => {
+            setSelected(e.target.value);
+            onEdit();
+          }}
         >
           <NativeSelectOption value="">請選自家的經紀人</NativeSelectOption>
           {candidates.map((c) => (
@@ -90,7 +96,7 @@ export default function CaseBrokering({ caseId, brokering }: { caseId: string; b
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const [refreshing, startRefresh] = useTransition();
+  const [, startRefresh] = useTransition();
 
   const close = () => {
     setActive(null);
@@ -127,7 +133,7 @@ export default function CaseBrokering({ caseId, brokering }: { caseId: string; b
                 <span className="w-28 shrink-0 text-muted-foreground">簽章的經紀人</span>
                 <span className="min-w-0 flex-1 break-words">{t.brokerName ?? '沒有指派'}</span>
                 {editable && (
-                  <Button size="sm" variant="outline" onClick={() => setActive({ kind: 'assign', task: t })}>
+                  <Button size="sm" variant="outline" aria-label={`${t.brokerName ? '改派經紀人' : '指派經紀人'}（租賃案件 ${t.label}）`} onClick={() => setActive({ kind: 'assign', task: t })}>
                     {t.brokerName ? '改派經紀人' : '指派經紀人'}
                   </Button>
                 )}
@@ -138,7 +144,7 @@ export default function CaseBrokering({ caseId, brokering }: { caseId: string; b
                   {t.disclosureFileName ? `${t.disclosureFileName}（${documentStatusText({ type: 'property_disclosure', status: t.disclosureStatus })}）` : '還沒上傳'}
                 </span>
                 {editable && !locked && (
-                  <Button size="sm" variant="outline" onClick={() => setActive({ kind: 'upload', task: t })}>
+                  <Button size="sm" variant="outline" aria-label={`${t.disclosureFileName ? '換一份不動產說明書' : '上傳不動產說明書'}（租賃案件 ${t.label}）`} onClick={() => setActive({ kind: 'upload', task: t })}>
                     {t.disclosureFileName ? '換一份不動產說明書' : '上傳不動產說明書'}
                   </Button>
                 )}
@@ -148,7 +154,7 @@ export default function CaseBrokering({ caseId, brokering }: { caseId: string; b
         })}
       </ul>
       <p role="status" className="mt-2 text-sm text-muted-foreground empty:hidden">
-        {refreshing ? '重新讀取中…' : notice}
+        {notice}
       </p>
       {brokering.canEdit && (
         <Dialog open={active !== null} onOpenChange={(next) => !next && close()}>
@@ -165,6 +171,7 @@ export default function CaseBrokering({ caseId, brokering }: { caseId: string; b
                   busy={busy}
                   error={error}
                   onCancel={close}
+                  onEdit={() => setError(null)}
                   onSubmit={(employmentId) => void run(() => assignBroker(caseId, active.task.leaseCaseId, employmentId))}
                 />
               </>
@@ -180,6 +187,7 @@ export default function CaseBrokering({ caseId, brokering }: { caseId: string; b
                   busy={busy}
                   error={error}
                   onCancel={close}
+                  onEdit={() => setError(null)}
                   onSubmit={(file) => void run(() => uploadDisclosure(caseId, active.task.leaseCaseId, file))}
                 />
               </>

@@ -19,12 +19,14 @@ export function UploadDisclosureForm({
   error,
   onSubmit,
   onCancel,
+  onEdit,
 }: {
   replacing: boolean;
   busy: boolean;
   error: string | null;
   onSubmit: (file: File) => void;
   onCancel: () => void;
+  onEdit: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const problem = file ? disclosureFileProblem(file) : null;
@@ -41,12 +43,16 @@ export function UploadDisclosureForm({
         <Label htmlFor="disclosure-file">不動產說明書（PDF）</Label>
         <Input
           id="disclosure-file"
+          name="file"
           type="file"
           accept="application/pdf"
           required
           disabled={busy}
           {...errorProps(shown !== null, UPLOAD_ERROR_ID)}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            onEdit();
+          }}
         />
         <p className="text-sm text-muted-foreground">只收 PDF，10 MB 以內。經紀人、出租人、承租人依序簽完後，租賃合約才能送簽。</p>
         {replacing && <p className="text-sm text-muted-foreground">換檔會取代目前這一份。</p>}

@@ -32,7 +32,7 @@ const primaries = (html: string) => html.match(/data-slot="button"[^>]*data-vari
 describe('委託租賃案件頁的仲介成交區', () => {
   it('有權限、租約是草稿：看到「指派經紀人」與「上傳不動產說明書」，兩個都不是主要按鈕', () => {
     const html = render(brokering());
-    expect(html).toMatch(/<button[^>]*>指派經紀人<\/button>/);
+    expect(html).toMatch(/<button[^>]*aria-label="指派經紀人（租賃案件 VWXYZ0）"[^>]*>指派經紀人<\/button>/);
     expect(html).toMatch(/<button[^>]*>上傳不動產說明書<\/button>/);
     expect(text(html)).toContain('沒有指派');
     expect(text(html)).toContain('還沒上傳');
@@ -72,7 +72,7 @@ describe('委託租賃案件頁的仲介成交區', () => {
 
 describe('指派經紀人的對話框內容', () => {
   const form = (candidates = [{ employmentId: 'E1', name: '周經紀' }]) =>
-    renderToStaticMarkup(createElement(AssignBrokerForm, { candidates, current: null, busy: false, error: null, onSubmit: () => undefined, onCancel: () => undefined }));
+    renderToStaticMarkup(createElement(AssignBrokerForm, { candidates, current: null, busy: false, error: null, onSubmit: () => undefined, onCancel: () => undefined, onEdit: () => undefined }));
 
   it('還沒選人：送出鈕停用；欄位有看得到的標籤', () => {
     const html = form();
@@ -88,7 +88,7 @@ describe('指派經紀人的對話框內容', () => {
   });
 
   it('送出失敗：原因顯示在欄位旁並標示欄位錯誤', () => {
-    const html = renderToStaticMarkup(createElement(AssignBrokerForm, { candidates: [{ employmentId: 'E1', name: '周經紀' }], current: 'E1', busy: false, error: '租約已送簽，不能改派經紀人', onSubmit: () => undefined, onCancel: () => undefined }));
+    const html = renderToStaticMarkup(createElement(AssignBrokerForm, { candidates: [{ employmentId: 'E1', name: '周經紀' }], current: 'E1', busy: false, error: '租約已送簽，不能改派經紀人', onSubmit: () => undefined, onCancel: () => undefined, onEdit: () => undefined }));
     expect(html).toMatch(/role="alert"[^>]*>租約已送簽，不能改派經紀人/);
     expect(html).toContain('aria-invalid="true"');
   });
@@ -96,7 +96,7 @@ describe('指派經紀人的對話框內容', () => {
 
 describe('上傳不動產說明書的對話框內容', () => {
   const form = (error: string | null = null) =>
-    renderToStaticMarkup(createElement(UploadDisclosureForm, { replacing: false, busy: false, error, onSubmit: () => undefined, onCancel: () => undefined }));
+    renderToStaticMarkup(createElement(UploadDisclosureForm, { replacing: false, busy: false, error, onSubmit: () => undefined, onCancel: () => undefined, onEdit: () => undefined }));
 
   it('還沒選檔：送出鈕停用；寫出只收 PDF 與 10 MB 的限制和簽署順序', () => {
     const html = form();

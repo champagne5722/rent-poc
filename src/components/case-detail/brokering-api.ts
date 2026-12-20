@@ -35,7 +35,9 @@ export async function assignBroker(caseId: string, leaseCaseId: string, employme
 /** 檔案不合格的原因；合格回 null。 */
 export function disclosureFileProblem(file: File | null): string | null {
   if (!file || file.size === 0) return '請選要上傳的不動產說明書';
-  if (file.type !== 'application/pdf') return '不動產說明書只收 PDF';
+  // 部分系統選 PDF 時瀏覽器給空的檔案類型：改看副檔名，內容由 API 檢查
+  const isPdf = file.type === 'application/pdf' || (file.type === '' && file.name.toLowerCase().endsWith('.pdf'));
+  if (!isPdf) return '不動產說明書只收 PDF';
   if (file.size > DISCLOSURE_MAX_BYTES) return '不動產說明書不得超過 10 MB';
   return null;
 }

@@ -33,6 +33,9 @@ describe('disclosureFileProblem', () => {
     expect(disclosureFileProblem(pdf(10, 'a.docx', 'application/msword'))).toBe('不動產說明書只收 PDF');
     expect(disclosureFileProblem(pdf(10 * 1024 * 1024 + 1))).toBe('不動產說明書不得超過 10 MB');
     expect(disclosureFileProblem(pdf())).toBeNull();
+    // 部分系統選 PDF 時檔案類型是空的：看副檔名
+    expect(disclosureFileProblem(pdf(10, '說明書.PDF', ''))).toBeNull();
+    expect(disclosureFileProblem(pdf(10, '說明書.docx', ''))).toBe('不動產說明書只收 PDF');
   });
 });
 
