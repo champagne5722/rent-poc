@@ -11,6 +11,7 @@ import CaseAbandon from './CaseAbandon';
 import CaseBrokering from './CaseBrokering';
 import CaseDetailTabs from './CaseDetailTabs';
 import CaseDocumentActions from './CaseDocumentActions';
+import CaseLessorNotice from './CaseLessorNotice';
 import CaseMainActions from './CaseMainActions';
 import CaseMembers from './CaseMembers';
 import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
@@ -28,6 +29,7 @@ import { cn } from '@/lib/utils';
 // 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
 // 看得到什麼由登入者與案件的關係決定（#913）。
 // 放棄案件（#1049）：概況最後一區，danger 樣式，確認視窗寫明不終止合約。
+// 通知出租人（#1050）：轉租案件概況的一區，顯示寄送結果，失敗或未寄出時重寄，也能記錄書面通知；只給主辦組織。
 // 主要動作（#945）：下一步那一項合約的送簽、複製為新草稿、撤回，放在屬性欄上方的動作區；和文件頁同一份判斷與同一組按鈕。非主辦的成員沒有。
 
 const ITEM_ICON: Record<DocumentTone, { icon: LucideIcon; className: string }> = {
@@ -185,6 +187,8 @@ export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextPro
       {detail.signingItems.length + detail.otherItems.length === 0 && !(detail.memberDocuments && detail.memberDocuments.length > 0) && (
         <p className="text-sm text-muted-foreground">{scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>
       )}
+      {/* 轉租案件生效後通知出租人（#1050）。放在文件項目之後；錨點給待辦連結（#1086） */}
+      {scope === 'host' && detail.lessorNotice && <CaseLessorNotice caseId={detail.id} notice={detail.lessorNotice} />}
       {scope === 'host' && detail.brokering && <CaseBrokering caseId={detail.id} brokering={detail.brokering} />}
       {detail.members && <CaseMembers caseId={detail.id} members={detail.members} canAddCoLessee={detail.canAddCoLessee === true} />}
       {/* 危險動作放概況最後（#1049）：danger 樣式，不是 primary；只給主辦組織 */}

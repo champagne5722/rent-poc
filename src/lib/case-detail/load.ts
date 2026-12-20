@@ -13,7 +13,8 @@ import { documentActionOf } from './document-actions';
 import { shortUlid } from '../pg/ulid';
 import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '../leasing-authority/preconditions';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
-import { getSubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
+import { getSubleaseOwnerNoticeStatus, type SubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
+import { lessorNoticeItemWords, lessorNoticeView } from './lessor-notice';
 import { missingFieldsForSendOf } from '../contract-types';
 import type { CaseMemberRelation } from '../cases';
 import type { Contract, ContractStatus } from '../types';
@@ -67,8 +68,7 @@ async function documentFacts(tx: OrgTx, documentId: string, state: DocumentSubje
 }
 
 /** 通知出租人沒有簽署標的：業者或平台已通知（寄出 email，或記錄了系統外的書面通知）就是完成。 */
-async function lessorNoticeFacts(tx: OrgTx, caseId: string, now: Date): Promise<DocumentSubjectFacts | null> {
-  const status = await getSubleaseOwnerNoticeStatus(tx, caseId, now);
+function lessorNoticeFacts(status: SubleaseOwnerNoticeStatus): DocumentSubjectFacts | null {
   return status.notified ? { state: 'completed', contentReady: true, deliveredOn: null } : null;
 }
 
@@ -76,6 +76,8 @@ interface DocumentsRead {
   facts: DocumentFacts[];
   /** 契約項目的合約編號：新版文件頁用它當網址參數。 */
   contractIds: Map<string, string>;
+  /** 轉租案件通知出租人的狀態（#1050）。不是轉租案件是 null。 */
+  noticeStatus: SubleaseOwnerNoticeStatus | null;
 }
 
 async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<DocumentsRead> {
@@ -96,11 +98,12 @@ async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<
   const has = (key: string) => facts.some((f) => f.requirementKey === key);
   const noticeKey = 'sublease.lessor_notice';
   // 共有人同意書的簽署狀態沒有以案件為鍵的讀取入口（org.consent_sign_requests 只經要求成員身分的函式），先讀成還沒開始
-  if (record.caseKind === 'sublease' && !has(noticeKey)) {
-    const subject = await lessorNoticeFacts(tx, record.id, now);
+  const noticeStatus = record.caseKind === 'sublease' ? await getSubleaseOwnerNoticeStatus(tx, record.id, now) : null;
+  if (noticeStatus && !has(noticeKey)) {
+    const subject = lessorNoticeFacts(noticeStatus);
     if (subject) facts.push({ requirementKey: noticeKey, completionMethod: 'auto', subject });
   }
-  return { facts, contractIds };
+  return { facts, contractIds, noticeStatus };
 }
 
 interface LinkRow {
@@ -329,6 +332,9 @@ export interface ReadCaseDetailInput {
     abandon?: boolean;
     /** 撤回簽署中的附件二與不動產說明書（`contract.void`，#1084）。和送簽權限分開：委託無效時仍能撤回，才放棄得了案件。不傳視為不能：不帶撤回。 */
     voidDocument?: boolean;
+    /** 重寄轉租通知（`sublease_owner_notice.send`，#1050）與記錄書面通知（`sublease_owner_notice.record`）。不傳視為不能：看得到狀態，沒有按鈕。 */
+    sendOwnerNotice?: boolean;
+    recordOwnerNotice?: boolean;
     /**
      * 登入者對一份合約的操作權限（#945）。和文件頁同一個函式（readDocPermissions），由呼叫端在已綁定身分的交易內傳入。
      * 不傳視為都不能：不帶主要動作。
@@ -442,8 +448,11 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     prerequisites.push({ own: true, caseName: caseNameOf(b.caseKind), effective: false, stateLabel: '還沒有連結前提案件', caseId: null });
   }
 
-  const signingItems = parts.signingItems.map(withDocument);
-  const otherItems = parts.otherItems.map(withDocument);
+  // 轉租案件的「通知出租人」項目：狀態字、下一步與圖示換成寄送結果（#1050）
+  const lessorNotice = documents.noticeStatus ? lessorNoticeView(documents.noticeStatus, { send: can?.sendOwnerNotice === true, record: can?.recordOwnerNotice === true }, today) : null;
+  const withNotice = (i: CaseDetailItem): CaseDetailItem => (lessorNotice && i.requirementKey === 'sublease.lessor_notice' ? { ...i, ...lessorNoticeItemWords(lessorNotice) } : i);
+  const signingItems = parts.signingItems.map(withDocument).map(withNotice);
+  const otherItems = parts.otherItems.map(withDocument).map(withNotice);
   return {
     id: record.id,
     title: record.title,
@@ -472,6 +481,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     members: memberRows,
     businessType: record.businessType ?? null,
     canAddCoLessee,
+    ...(lessorNotice ? { lessorNotice } : {}),
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),
