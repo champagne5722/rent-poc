@@ -405,6 +405,27 @@ describe('webhook 簽章', () => {
   });
 });
 
+describe('主動查任務狀態（#1126）', () => {
+  it('GET /v1/sign_tasks?task_id=，completed 轉成 completed 事件，事件時間用 last_modified_at（Unix 秒數）', async () => {
+    const { calls, provider } = capture({ data: { status: 'completed', last_modified_at: 1797217910 } });
+    await expect(provider.fetchTerminalEvent!('930')).resolves.toEqual({ type: 'completed', occurredAt: new Date(1797217910 * 1000).toISOString() });
+    expect(calls).toEqual([{ path: '/v1/sign_tasks?task_id=930', method: undefined, body: undefined }]);
+  });
+
+  it('declined、voided 也是終局狀態', async () => {
+    await expect(capture({ data: { status: 'declined' } }).provider.fetchTerminalEvent!('1')).resolves.toEqual({ type: 'declined' });
+    await expect(capture({ data: { status: 'voided' } }).provider.fetchTerminalEvent!('1')).resolves.toEqual({ type: 'voided' });
+  });
+
+  it.each(['draft', 'waiting', 'expired', 'deleted', undefined])('%s 不是要套用的終局狀態，回 null', async (status) => {
+    await expect(capture({ data: { status } }).provider.fetchTerminalEvent!('1')).resolves.toBeNull();
+  });
+
+  it('請求失敗時往外拋，由呼叫端記錄', async () => {
+    await expect(failing('點點簽 429').fetchTerminalEvent!('1')).rejects.toThrow('點點簽 429');
+  });
+});
+
 describe('簽署連結、重寄與撤回', () => {
   it('簽署連結的 query 用 task_ids，帶編碼後的 email 與導回網址', async () => {
     const { calls, provider } = capture({ data: { share_link: 'https://sandbox.dottedsign.com/task?code=abc' } });

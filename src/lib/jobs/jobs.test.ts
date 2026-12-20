@@ -96,7 +96,7 @@ async function sentThenVoidFailed(orgId: string, taskRef: string) {
 const statusOf = async (orgId: string, id: string) => (await inOrg(orgId, (tx) => getContract(tx, id)))?.status;
 const timers = createTimerRegistry();
 const noEmails: JobNotifications = { drainEmails: async () => [] };
-const jobsWith = (signing: JobSigning, limits?: { inbox?: number; outbox?: number }) =>
+const jobsWith = (signing: JobSigning, limits?: { inbox?: number; outbox?: number; reconcile?: number }) =>
   createJobs({ signing, notifications: noEmails, timers, limits });
 
 describe('drain-outbox', () => {
@@ -133,6 +133,7 @@ describe('drain-outbox', () => {
     const real = moduleFor(kit.orgB);
     const flaky: JobSigning = {
       drainInbox: real.drainInbox,
+      reconcileStalled: real.reconcileStalled,
       drainOutbox: async (orgId, limit) => {
         if (orgId === kit.orgA) throw new Error('A 組織的 drain 出錯');
         return real.drainOutbox(orgId, limit);
@@ -160,6 +161,34 @@ describe('drain-outbox', () => {
     const dead = await inOrg(kit.orgA, (tx) => listDeadOutbox(tx));
     expect(dead.map((r) => r.subject.id)).toEqual([subject.id]);
     expect(await jobs['drain-outbox']({ now: NOW })).toMatchObject({ processed: 0 });
+  });
+});
+
+describe('reconcile-signing（#1126）', () => {
+  const fakeSigning = (reconcile: JobSigning['reconcileStalled']): JobSigning => ({ drainInbox: async () => [], drainOutbox: async () => [], reconcileStalled: reconcile });
+
+  it('逐組織查，跨組織合計不超過上限，用完就停，結果寫出筆數', async () => {
+    const asked: Array<[string, number]> = [];
+    const jobs = jobsWith(fakeSigning(async (orgId, limit) => {
+      asked.push([orgId, limit]);
+      return Array.from({ length: Math.min(limit, 3) }, () => ({ kind: 'waiting' as const }));
+    }), { reconcile: 4 });
+
+    const result = await jobs['reconcile-signing']({ now: NOW });
+
+    expect(result).toMatchObject({ queried: 4, waiting: 4, applied: 0, failed: 0, limit: 4, truncated: true });
+    expect(asked.map(([, limit]) => limit)).toEqual([4, 1]);
+  });
+
+  it('一個組織出錯不影響其他組織；套用成功與查詢失敗各自計數', async () => {
+    const jobs = jobsWith(fakeSigning(async (orgId) => {
+      if (orgId === kit.orgA) throw new Error('A 組織出錯');
+      return [{ kind: 'applied', event: 'completed', result: { kind: 'done' } }, { kind: 'failed', error: '點點簽 429' }];
+    }));
+
+    const result = await jobs['reconcile-signing']({ now: NOW });
+
+    expect(result).toMatchObject({ orgErrors: 1, applied: 1, failed: 1, queried: 2 });
   });
 });
 

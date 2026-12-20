@@ -4,7 +4,7 @@ import type { AnchorProviders } from '../audit/anchor/providers-from-env';
 import { runVerifyAudit } from '../audit/anchor/verify-audit';
 import type { DispatchResult as EmailDispatchResult } from '../notifications';
 import { withTx } from '../pg/database';
-import type { DispatchResult, InboxResult } from '../signing-module/module';
+import type { DispatchResult, InboxResult, ReconcileResult } from '../signing-module/module';
 import { taipeiToday } from './dates';
 import { listWorkOrgIds } from './orgs';
 import { runScanTimers } from './scan-timers';
@@ -22,6 +22,8 @@ import type { TimerRegistry } from './timers/registry';
 export const DRAIN_INBOX_LIMIT = 100;
 /** drain-outbox 一次處理的筆數。每筆要呼叫點點簽，比較慢。 */
 export const DRAIN_OUTBOX_LIMIT = 50;
+/** reconcile-signing 一次向點點簽查詢的任務數上限（跨組織合計）。每個任務一次呼叫，上限讓大量任務不會打爆點點簽的頻率限制（#1126）。 */
+export const RECONCILE_SIGNING_LIMIT = 20;
 /** scan-timers 一次執行的項目數。當日觸發的提醒漏掉就沒了，所以上限訂寬。 */
 export const SCAN_TIMERS_LIMIT = 500;
 
@@ -38,6 +40,7 @@ export type JobTable = Readonly<Record<string, JobHandler>>;
 export interface JobSigning {
   drainInbox(limit: number): Promise<InboxResult[]>;
   drainOutbox(orgId: string, limit: number): Promise<DispatchResult[]>;
+  reconcileStalled(orgId: string, limit: number): Promise<ReconcileResult[]>;
 }
 
 /** anchor-audit 與 verify-audit 需要的錨定服務（MIL-88）。沒有提供時，這兩個 job 不註冊，呼叫回 404。 */
@@ -57,7 +60,7 @@ export interface JobDeps {
   notifications: JobNotifications;
   timers: TimerRegistry;
   audit?: JobAudit;
-  limits?: { inbox?: number; outbox?: number; timers?: number };
+  limits?: { inbox?: number; outbox?: number; timers?: number; reconcile?: number };
 }
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -127,6 +130,7 @@ export function createJobs(deps: JobDeps): JobTable {
     inbox: deps.limits?.inbox ?? DRAIN_INBOX_LIMIT,
     outbox: deps.limits?.outbox ?? DRAIN_OUTBOX_LIMIT,
     timers: deps.limits?.timers ?? SCAN_TIMERS_LIMIT,
+    reconcile: deps.limits?.reconcile ?? RECONCILE_SIGNING_LIMIT,
   };
 
   return {
@@ -178,6 +182,35 @@ export function createJobs(deps: JobDeps): JobTable {
         orgErrors,
         limit: limits.outbox,
         truncated: results.length >= limits.outbox || emails.length >= limits.outbox,
+      };
+    },
+
+    // 簽完到生效的主動查詢補償（#1126）：webhook 的完成通知遺失時，向點點簽查狀態，終局狀態經 inbox 套用。
+    // 逐組織查，全部組織合計最多 limit 個任務，用完就停，剩下的留給下一次排程
+    async 'reconcile-signing'() {
+      const orgIds = await withTx({ kind: 'control' }, listWorkOrgIds);
+      const results: ReconcileResult[] = [];
+      let orgErrors = 0;
+      for (const orgId of orgIds) {
+        const remaining = limits.reconcile - results.length;
+        if (remaining <= 0) break;
+        try {
+          results.push(...(await deps.signing.reconcileStalled(orgId, remaining)));
+        } catch (e) {
+          orgErrors++;
+          console.error(`[jobs] reconcile-signing 組織 ${orgId} 失敗：${errorMessage(e)}`);
+        }
+      }
+      const count = (kind: ReconcileResult['kind']) => results.filter((r) => r.kind === kind).length;
+      return {
+        queried: results.length,
+        applied: results.filter((r) => r.kind === 'applied' && r.result.kind === 'done').length,
+        waiting: count('waiting'),
+        failed: count('failed'),
+        orgs: orgIds.length,
+        orgErrors,
+        limit: limits.reconcile,
+        truncated: results.length >= limits.reconcile,
       };
     },
 
