@@ -258,3 +258,16 @@ export async function checkContractSend(facts: SendFacts, method: SigningMethod,
     caseId: facts.caseId,
   };
 }
+
+/**
+ * 畫面用的送簽前檢查：判斷失敗（PDF 版面、登錄查詢等例外）時回 null，不讓整頁壞掉。
+ * 回 null 時畫面不給送簽按鈕也不列缺項；送簽 API 在送出時照常檢查。
+ */
+export async function checkContractSendForView(facts: SendFacts, method: SigningMethod, now: Date): Promise<ContractSendCheck | null> {
+  try {
+    return await checkContractSend(facts, method, now);
+  } catch (e) {
+    console.error(`[send-check] 合約 ${facts.contract.id} 的送簽前檢查失敗：${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
