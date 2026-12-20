@@ -130,8 +130,9 @@ describe('POST /api/contracts/[id]/send', () => {
     const missing = await send(req('POST'), ctx(empty));
     expect(missing.status).toBe(400);
     // 自營租賃的出租人建立時已帶入（#1125），所以缺的是承租人與租期、租金
-    expect((await json(missing)).error).toContain('承租人姓名');
-    expect((await json(missing)).error).not.toContain('出租人');
+    const missingMessage = (await json(missing)).error as string;
+    expect(missingMessage).toContain('承租人姓名');
+    expect(missingMessage).not.toContain('出租人');
 
     const id = await readyDraft();
     await send(req('POST'), ctx(id));
