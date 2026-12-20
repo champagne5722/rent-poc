@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import LoginForm from '@/components/LoginForm';
 import { SESSION_COOKIE } from '@/lib/auth/config';
+import { demoLoginAccountsFor } from '@/lib/demo-seed/login-accounts';
 import { listSessionIdentities } from '@/lib/auth/login-flow';
 import { safeNextPath } from '@/lib/auth/safe-next';
 import { requestContext } from '@/lib/current-request-context';
@@ -32,5 +33,5 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     redirect(list ? landingPath(list.options) : '/');
   }
 
-  return <LoginForm next={next} noIdentity={noIdentity} />;
+  return <LoginForm next={next} noIdentity={noIdentity} demoAccounts={demoLoginAccountsFor()} />;
 }

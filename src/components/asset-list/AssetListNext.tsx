@@ -127,7 +127,10 @@ export function assetListConfig(rows: readonly AssetListRow[], onInitiate: (row:
     create: { label: '新增物件', href: '/properties/new', allowed: canRegister },
     rowMenu: { label: '發起流動' },
     rowActions: (row) => (isProperty(row) ? row.actions.map((a) => ({ id: a.kind, label: a.label, onSelect: () => onInitiate(row, a) })) : []),
-    empty: { reason: '目前沒有資產。你的物件與動產，或你受託的物件，會出現在這裡。' },
+    // 空狀態寫下一步（#1088）：有 property.manage 時放到新增物件的動作（default 樣式，ListWorkspace 的 EmptyState）；沒有時只寫原因與找誰
+    empty: canRegister
+      ? { reason: '目前沒有資產。先登錄第一個物件，你的物件與動產，或你受託的物件，都會出現在這裡。', action: { label: '新增物件', href: '/properties/new' } }
+      : { reason: '目前沒有資產。你的物件與動產，或你受託的物件，會出現在這裡。你的角色不能登錄物件，請向你所屬組織的管理員確認。' },
   };
 }
 
