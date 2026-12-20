@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
+import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { LETTING } from '@/lib/letting-mandate/fixtures';
@@ -52,7 +53,8 @@ const params = <T extends Record<string, string>>(value: T) => ({ params: Promis
 const req = (method: string, payload?: unknown) =>
   new NextRequest('http://localhost/api/x', { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const asBrokerage = () => actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+const asBrokerageAs = (role: 'admin' | 'staff' | 'viewer') => actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+const asBrokerage = () => asBrokerageAs('admin');
 const asOwner = () => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: OWNER, role: 'admin', requestId: 't' });
 const employmentId = () =>
   kit.asOwner(async (db) => (await db.query<{ id: string }>(`SELECT id FROM registry.practitioner_employments WHERE certificate_kind = 'real_estate_broker'`)).rows[0].id);
@@ -174,11 +176,12 @@ describe('仲介成交的租約', () => {
 
     // 經紀業者只看到租約的狀態，看不到承租人
     asBrokerage();
-    const detail = await loadCaseDetail(mandate.caseId);
+    const detail = await loadCaseDetailNext(mandate.caseId);
     if (detail.kind !== 'ok') throw new Error('讀不到委託租賃案件');
-    expect(detail.brokering?.tasks).toEqual([
-      { leaseCaseId: lease.caseId, state: 'draft', brokerEmploymentId: null, brokerName: null, disclosureStatus: null, disclosureFileName: null },
-    ]);
+    expect(detail.detail.brokering).toMatchObject({
+      canEdit: true,
+      tasks: [{ leaseCaseId: lease.caseId, draft: true, brokerEmploymentId: null, brokerName: null, disclosureStatus: null, disclosureFileName: null }],
+    });
     expect(JSON.stringify(detail)).not.toContain('王租客');
 
     const target = params({ id: mandate.caseId, leaseCaseId: lease.caseId });
@@ -240,6 +243,18 @@ describe('仲介成交的租約', () => {
     const target = params({ id: mandate.caseId, leaseCaseId: lease.caseId });
     asOwner();
     expect((await putBroker(req('PUT', { employment_id: await employmentId() }), target)).status).toBe(404);
+    expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(404);
+    // 屋主是委託人，只看到案件概況（scope 是 member），新版案件頁沒有指派與上傳這一區
+    const ownerView = await loadCaseDetailNext(mandate.caseId);
+    if (ownerView.kind !== 'ok') throw new Error('委託人讀不到委託租賃案件');
+    expect({ scope: ownerView.detail.scope, brokering: ownerView.detail.brokering }).toEqual({ scope: 'member', brokering: undefined });
+    // 經紀業者的唯讀成員：看得到租約的狀態，沒有按鈕；兩個 API 都擋下
+    asBrokerageAs('viewer');
+    const readOnly = await loadCaseDetailNext(mandate.caseId);
+    if (readOnly.kind !== 'ok') throw new Error('讀不到委託租賃案件');
+    expect(readOnly.detail.brokering?.canEdit).toBe(false);
+    expect((await putBroker(req('PUT', { employment_id: await employmentId() }), target)).status).toBe(404);
+    expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(404);
     asBrokerage();
     expect((await putBroker(req('PUT', { employment_id: newUlid() }), target)).status).toBe(409);
     expect((await putBroker(req('PUT', { employment_id: await employmentId() }), target)).status).toBe(200);
