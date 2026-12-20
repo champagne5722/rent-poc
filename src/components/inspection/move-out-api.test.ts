@@ -67,11 +67,11 @@ describe('API 呼叫', () => {
     });
   });
 
-  it('取消退租：POST /move-out/cancel；已送出時回 inspection_submitted', async () => {
+  it('取消退租：POST /move-out/cancel；已確認或視為完成時回 inspection_submitted，顯示伺服器訊息（R10）', async () => {
     const fn = mockFetch(409, { error: '伺服器訊息', code: 'inspection_submitted' });
     const result = await cancelMoveOut(CASE_ID);
     expect((fn.mock.calls[0] as unknown as [string])[0]).toBe(`/api/cases/${CASE_ID}/move-out/cancel`);
-    expect(result).toMatchObject({ ok: false, code: 'inspection_submitted', message: '退租點交已經送出，不能取消退租。' });
+    expect(result).toMatchObject({ ok: false, code: 'inspection_submitted', message: '伺服器訊息' });
   });
 
   it('發起退租失敗：wrong_state 說案件必須在生效中，不寫成建立入住點交', async () => {

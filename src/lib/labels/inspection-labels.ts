@@ -164,7 +164,6 @@ export const MOVE_OUT_ACTION_ERROR_TEXT = {
   },
   cancel: {
     wrong_state: '案件不在退租中，不能取消退租。請重新整理頁面。',
-    inspection_submitted: '退租點交已經送出，不能取消退租。',
     not_applicable: '委託管理案件沒有退租。',
   },
 } as const;
@@ -230,6 +229,8 @@ export const MOVE_OUT_TEXT = {
   cancelConfirmTitle: '取消退租',
   cancelConfirmBody: '取消後，案件回到生效中。退租點交還是草稿時會保留，重新發起退租後沿用；已送出、等承租人確認的會撤回，承租人不能再確認。',
   cancelConfirmOk: '確認取消退租',
+  cancelBusy: '取消中…',
+  cancelHint: '取消後案件回到生效中，之後能再次發起。',
   cancelDone: '已取消退租',
   cancelBlocked: '退租點交已確認完成，不能取消退租。',
   keepButton: '先不要',
