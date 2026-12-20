@@ -292,6 +292,8 @@ export default function CaseSettlement(props: CaseSettlementProps) {
   const [subleases, setSubleases] = useState<{ ids: string[]; total: number } | null>(null);
   const [reasonRequiredByServer, setReasonRequiredByServer] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // 連點時狀態還沒更新，用 ref 擋住第二次送出
+  const sending = useRef(false);
   const [, startRefresh] = useTransition();
 
   const reload = useCallback(async () => {
@@ -304,10 +306,13 @@ export default function CaseSettlement(props: CaseSettlementProps) {
   }, [reload]);
 
   const onSubmit = async (data: FormData): Promise<boolean> => {
+    if (sending.current) return false;
+    sending.current = true;
     setBusy(true);
     setFailure(null);
     setSubleases(null);
     const result = await recordSettlement(caseId, data);
+    sending.current = false;
     setBusy(false);
     if (!result.ok) {
       setFailure(result.message);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, useTransition } from 'react';
+import { useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import {
@@ -164,6 +164,8 @@ export default function CaseMoveOutStart({ caseId, caseKind }: CaseMoveOutStartP
   const [form, setForm] = useState<MoveOutForm>(emptyMoveOutForm);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
+  // 連點時狀態還沒更新，用 ref 擋住第二次送出
+  const sending = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<StartMoveOutNotice | null>(null);
   const [refreshing, startRefresh] = useTransition();
@@ -198,10 +200,12 @@ export default function CaseMoveOutStart({ caseId, caseKind }: CaseMoveOutStartP
   };
 
   const onSend = async () => {
-    if (busy) return;
+    if (busy || sending.current) return;
+    sending.current = true;
     setBusy(true);
     const result = await startMoveOut(caseId, toMoveOutBody(form, caseKind));
     setBusy(false);
+    sending.current = false;
     setConfirmOpen(false);
     if (!result.ok) {
       // 表單維持開啟並保留輸入，讓使用者看到哪裡被擋下
