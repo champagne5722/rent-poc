@@ -57,10 +57,19 @@ export const LOG_ONLY_BY_DESIGN = {
  * CI 只記錄的工作（#1110）。工作先只記錄，結束碼一律是 0，所以不是對照表的檢查，也不在 BLOCK_CASES。
  * 每個工作登記一個以上判定不合格的案例：測試檔與名稱的一段字，完整名稱必須有「不合格」。
  * ci-flow-check-1110.test.mjs 驗證登記的案例在測試檔找得到。工作改成擋下時，改登記到 BLOCK_CASES。
+ * skill-flow-commit-records 已依 #1110 留言 7886755363改成擋下，移到 CI_BLOCK_JOBS。
  */
+
 export const CI_LOG_ONLY_JOBS = {
-  'skill-flow-commit-records': [{ file: 'ci-flow-check-1110.test.mjs', name: '流程紀錄：沒有 trailer 的 commit 判定不合格' }],
   'skill-flow-spec-audit': [{ file: 'ci-flow-check-1110.test.mjs', name: '追到地圖：不合格' }],
+};
+
+/**
+ * CI 擋下的工作（#1110）。工作不是對照表的檢查，所以不放 BLOCK_CASES（那裡的編號必須在對照表）。
+ * 每個工作登記一個以上會被擋下的案例：完整名稱必須有「擋」。ci-flow-check-1110.test.mjs 驗證登記的案例在測試檔找得到。
+ */
+export const CI_BLOCK_JOBS = {
+  'skill-flow-commit-records': [{ file: 'ci-flow-check-1110.test.mjs', name: '流程紀錄：沒有 trailer 的 commit 判定不合格並擋下' }],
 };
 
 const NAME_AT_LINE_START = /^\s*test\((['"`])((?:\\.|(?!\1)[^\\])*)\1/;
