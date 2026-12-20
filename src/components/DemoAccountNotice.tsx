@@ -16,9 +16,9 @@ export default function DemoAccountNotice({ accounts }: { accounts: readonly Dem
       title="這是示範站"
       description={
         <Flex vertical gap="small">
-          <Typography.Text>
-            可以用下列任一個示範帳號登入，看已準備好資料的業務流程。示範站不寄信：輸入 email 後，開啟<Typography.Link href="/demo/otp">示範驗證碼頁</Typography.Link>，找收件人是這個 email 的那一列，取 6 碼驗證碼。
-          </Typography.Text>
+          <Typography.Text>可以用下列任一個示範帳號登入，看已準備好資料的業務流程。示範站不寄信：輸入 email 後，到示範驗證碼頁找收件人是這個 email 的那一列，取 6 碼驗證碼。</Typography.Text>
+          {/* 連結獨立成一行：夾在句子裡的連結會被 axe 的 link-in-text-block 判違規 */}
+          <Typography.Link href="/demo/otp">開啟示範驗證碼頁</Typography.Link>
           <Table<DemoLoginAccount>
             size="small"
             pagination={false}

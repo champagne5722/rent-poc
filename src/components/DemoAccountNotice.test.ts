@@ -19,7 +19,7 @@ describe('示範帳號說明', () => {
     expect(html).toContain('lin@example.com');
     expect(html).toContain('a.admin@example.com');
     // 畫面不顯示網址（ui.md 使用者定的 UI 規則 1）：用連結文字，網址只在 href
-    expect(html).toMatch(/<a[^>]*href="\/demo\/otp"[^>]*>示範驗證碼頁<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/demo\/otp"[^>]*>開啟示範驗證碼頁<\/a>/);
     expect(html.replace(/href="[^"]*"/g, '')).not.toContain('/demo/otp');
   });
 
