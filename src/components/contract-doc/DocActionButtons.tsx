@@ -229,6 +229,8 @@ export function PreviewLink({ id, href, label }: { id: string; href: string; lab
     const url = URL.createObjectURL(result.blob);
     if (tab) tab.location.href = url;
     else window.open(url, '_blank');
+    // 新分頁載入完成後就不再需要這個暫時網址
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
   return (
