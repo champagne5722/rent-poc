@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
 import { Input } from '@/components/reui/ui/input';
@@ -62,6 +63,7 @@ function SupplementForm({ caseId, inspectionId, onAdded }: Pick<HandoverNotesPro
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const bodyId = `${scope}-body`;
   const fileId = `${scope}-file`;
 
@@ -82,7 +84,8 @@ function SupplementForm({ caseId, inspectionId, onAdded }: Pick<HandoverNotesPro
     setFiles(list);
   };
 
-  const onSubmit = async () => {
+  // 補充紀錄新增後不能修改或刪除，所以通過檢查才開確認視窗
+  const onAsk = () => {
     if (busy) return;
     setFailure(null);
     const text = body.trim();
@@ -97,9 +100,15 @@ function SupplementForm({ caseId, inspectionId, onAdded }: Pick<HandoverNotesPro
       return;
     }
     setFieldError(null);
+    setConfirmOpen(true);
+  };
+
+  const onSend = async () => {
+    if (busy) return;
     setBusy(true);
-    const result = await addSupplement(caseId, inspectionId, text, files);
+    const result = await addSupplement(caseId, inspectionId, body.trim(), files);
     setBusy(false);
+    setConfirmOpen(false);
     if (!result.ok) {
       setFailure(result.message);
       return;
@@ -117,7 +126,7 @@ function SupplementForm({ caseId, inspectionId, onAdded }: Pick<HandoverNotesPro
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSubmit();
+        onAsk();
       }}
     >
       <p className="break-words text-sm text-muted-foreground">{INSPECTION_TEXT.supplementHint}</p>
@@ -150,6 +159,27 @@ function SupplementForm({ caseId, inspectionId, onAdded }: Pick<HandoverNotesPro
           {notice}
         </p>
       </div>
+      <AlertDialog open={confirmOpen} onOpenChange={(next) => !busy && setConfirmOpen(next)}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{INSPECTION_TEXT.supplementTitle}</AlertDialogTitle>
+            <AlertDialogDescription className="break-words">{INSPECTION_TEXT.supplementHint}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{INSPECTION_TEXT.submitConfirmCancel}</AlertDialogCancel>
+            <AlertDialogAction
+              aria-busy={busy}
+              disabled={busy}
+              onClick={(e) => {
+                e.preventDefault();
+                void onSend();
+              }}
+            >
+              {INSPECTION_TEXT.supplementSubmit}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }
@@ -170,7 +200,7 @@ export default function HandoverNotes({ caseId, inspectionId, recordState, canWr
         ) : (
           <ul className="border-t">
             {supplements.map((s) => {
-              const own = photos.filter((p) => p.supplementId === s.id);
+              const mine = photos.filter((p) => p.supplementId === s.id);
               return (
                 <li key={s.id} className="flex flex-col gap-2 border-b px-1 py-3 text-sm">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
@@ -180,7 +210,7 @@ export default function HandoverNotes({ caseId, inspectionId, recordState, canWr
                     {s.stance === 'disagree' && <Badge variant="secondary">不同意</Badge>}
                   </p>
                   <p className="whitespace-pre-wrap break-words">{s.body}</p>
-                  {own.length > 0 && <PhotoList caseId={caseId} inspectionId={inspectionId} photos={own} rows={rows} label={`${INSPECTION_TEXT.photosTitle}（${s.authorName}的補充）`} />}
+                  {mine.length > 0 && <PhotoList caseId={caseId} inspectionId={inspectionId} photos={mine} rows={rows} label={`${INSPECTION_TEXT.photosTitle}（${s.authorName}的補充）`} />}
                 </li>
               );
             })}

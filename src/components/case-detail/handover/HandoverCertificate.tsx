@@ -372,6 +372,7 @@ export default function HandoverCertificate({ caseId, inspectionId, kind, caseKi
         </p>
       ))}
       {signingId && signerName && <SignLinkRow name={signerName} busy={link.busy} outcome={link.outcome} onGet={onGetLink} />}
+      {kind === 'move_out' && canWrite && external.status === 'unavailable' && <p className="break-words text-sm text-muted-foreground">讀不到「證明在系統外完成」的狀態，目前無法記錄。請重新整理頁面。</p>}
       {entryKind && (
         <ExternalCompletionEntry
           kind={entryKind}
