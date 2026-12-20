@@ -15,17 +15,15 @@ export interface CaseDetailMandateEnd {
   canTerminate: boolean;
 }
 
-export interface MandateEndViewInput {
+export interface MandateEndInput {
   kind: CaseKind;
   state: CaseState;
-  termEnd: string | null;
   canTerminate: boolean;
-  today: string;
 }
 
 const CASE_NAME: Partial<Record<CaseKind, string>> = { management: '委託管理', letting_mandate: '委託租賃' };
 
-export function mandateEndView({ kind, state, canTerminate }: MandateEndViewInput): CaseDetailMandateEnd | null {
+export function mandateEndView({ kind, state, canTerminate }: MandateEndInput): CaseDetailMandateEnd | null {
   const caseName = CASE_NAME[kind];
   if (!caseName) return null;
   if (state !== 'active' && state !== 'expired' && state !== 'terminated') return null;

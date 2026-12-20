@@ -26,7 +26,7 @@ export const MANDATE_TERMINATE_TEXT = {
 export const MANDATE_END_NEXT_TEXT = {
   title: MANDATE_TERMINATE_TEXT.submit,
   /** 生效中的說明。委託租賃另寫刊登。 */
-  activeLead: '平台只記錄終止，不判斷終止的事由。終止立刻生效，沒有終止日。',
+  activeLead: MANDATE_TERMINATE_TEXT.intro,
   activeDelist: '委託租賃終止後，這個租賃單位的刊登立刻下架。',
   reasonLabel: '終止原因（必填）',
   reasonCounter: (length: number, max: number) => `${length} / ${max} 字`,
@@ -44,7 +44,7 @@ export const MANDATE_END_NEXT_TEXT = {
   expired: '委託期間已到，案件已轉成已到期，不能再操作。',
   terminated: '委託已終止，案件不能再操作。終止原因記在案件紀錄。',
   endedDelist: '這個租賃單位的刊登已下架。要繼續委託時，雙方另簽新的委託租賃案件。',
-  endedKeep: '要繼續委託時，雙方另簽新的委託案件。',
+  endedKeep: '要繼續委託時，雙方另簽新的委託管理案件。',
 } as const;
 
 export const CASE_RELEASE_TEXT = {

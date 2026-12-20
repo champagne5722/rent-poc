@@ -3,7 +3,7 @@ import { mandateEndFact, mandateEndView } from './mandate-end';
 
 // 新版案件詳情的委託到期與終止（#1044，規格 #1028 R13）：什麼案件、什麼狀態顯示什麼。
 
-const base = { kind: 'letting_mandate', state: 'active', termEnd: '2027-01-31', canTerminate: true, today: '2027-01-20' } as const;
+const base = { kind: 'letting_mandate', state: 'active', canTerminate: true } as const;
 
 describe('mandateEndView', () => {
   it('只給委託管理與委託租賃', () => {

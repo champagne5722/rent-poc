@@ -428,7 +428,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     };
   }
 
-  const mandate = mandateEndView({ kind, state: record.state, termEnd: record.termEnd, canTerminate: can?.terminate === true, today });
+  const mandate = mandateEndView({ kind, state: record.state, canTerminate: can?.terminate === true });
   const endFact = mandate ? mandateEndFact({ state: record.state, termEnd: record.termEnd, today }) : null;
   const links = await readPrerequisites(tx, caseId, today);
   const documents = await readDocuments(tx, record, now);
