@@ -48,12 +48,14 @@ function Section({ title, count, children }: { title: string; count?: string; ch
 }
 
 /**
- * 操作區的連結：下載與預覽連到既有的 API。「繼續編輯」在新版草稿續編（#949）做好前沒有頁面可去，不給連結（#955）。
+ * 操作區的連結：下載與預覽連到既有的 API，繼續編輯連到草稿續編頁（#949）。
  * 繼續編輯是待辦時才是主要動作，下載與預覽是次要（backoffice-ui：沒有待辦時沒有主要動作）。
  */
 function actionHref(id: string, key: DocActionKey): { href: string; page: boolean } | null {
   const enc = encodeURIComponent(id);
   switch (key) {
+    case 'edit':
+      return { href: `/contracts/${enc}/edit`, page: true };
     case 'preview_pdf':
       return { href: `/api/contracts/${enc}/pdf`, page: false };
     case 'signed_pdf':
@@ -83,7 +85,7 @@ function DocActions({ id, documentName, keys, sendPlan }: { id: string; document
         if (!target) return null;
         if (key === 'signed_pdf' || key === 'audit_trail') return <DownloadLink key={key} id={id} kind={key} href={target.href} label={DOC_ACTION_LABELS[key]} />;
         return (
-          <Button key={key} asChild size="sm" variant={key === 'edit' ? 'default' : 'outline'}>
+          <Button key={key} asChild size="sm" variant={key === 'edit' && !keys.includes('send') ? 'default' : 'outline'}>
             {target.page ? (
               <Link href={target.href}>{DOC_ACTION_LABELS[key]}</Link>
             ) : (
@@ -136,7 +138,7 @@ export default function ContractDocNext({ doc, notice }: ContractDocNextProps) {
         <>
           <SignActionButtons signer={sign.signer} busy={sign.busy} onOpenConfirm={sign.onOpenConfirm} onGetLink={sign.onGetLink} />
           <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} sendPlan={doc.sendPlan} />
-          <SendBlockersNote blockers={blockers} />
+          <SendBlockersNote blockers={blockers} links={doc.sendPlan?.links} />
           <SignFeedbackView feedback={sign.feedback} busy={sign.busy} canRetry={sign.signer !== null} onGetLink={sign.onGetLink} />
           <ResendConfirm signer={sign.signer} open={sign.confirmOpen} onClose={sign.onCloseConfirm} onConfirm={sign.onConfirmResend} />
         </>

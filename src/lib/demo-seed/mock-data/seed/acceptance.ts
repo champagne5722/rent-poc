@@ -1,0 +1,212 @@
+import { createAccount, type Account } from '../../../auth/account-service';
+import { currentNotice, NOTICE_CATALOG } from '../../../consent';
+import { appendAudit } from '../../../audit';
+import { setReviewDelivery } from '../../../contracts';
+import { createCaseDraftFromProperty } from '../../../contracts/create-draft';
+import { getFileStore } from '../../../file-store';
+import { createOwnerOrg } from '../../../orgs/onboarding';
+import { decideOwnershipFlow } from '../../../ownership/desk';
+import { submitTranscriptFlow } from '../../../ownership/flows';
+import { getOwnershipGate, recordTranscriptConsent } from '../../../ownership/repository';
+import { withTx } from '../../../pg/database';
+import { listQueue } from '../../../practice-entities/desk';
+import { deskTicket } from '../../../practice-entities/ticket';
+import { createSubletUnit, parsePropertyCreateInput, registerProperty } from '../../../properties';
+import { addDays, type SpecDate } from '../dates';
+import { contractIdOfCase, fillAndDeliver } from './contract-flow';
+import { record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
+import { anchorKeyFor } from './properties';
+import { seedSigningFor } from './signing';
+import { createOrgFor } from './support';
+
+// 部署後驗收專用的組織（#1059）。驗收要在點點簽沙盒真的簽完一份合約，而線上送簽要等審閱期滿三日，
+// 所以驗收無法在同一次執行內新建合約再簽完。這個組織在清空重建時先備好一批「審閱期已滿、待送簽」的租賃合約，
+// 每次部署後驗收取一份：送簽、簽完、等網站收到完成通知。
+//
+// 它是照正式介面註冊的一般屋主組織（建帳號、建組織、登錄物件、送謄本、營運者核對、建案件、擬約），
+// 和示範組織用同一組函式，只是不在規格的組織代碼表內：示範帳號因組織隔離看不到它，
+// 畫面上沒有任何示範或驗收專用的標示（名稱、物件、承租人都是一般的名字）。
+// 登入比照示範帳號：email 驗證碼，從 /demo/otp 取。
+
+export const ACCEPTANCE_ORG_NAME = '周先生';
+export const ACCEPTANCE_EMAIL = 'chou@example.com';
+/** 待送簽的合約數。每次部署後驗收用掉一份，用完時驗收記為略過，下次清空重建時補。 */
+export const ACCEPTANCE_CONTRACT_COUNT = 20;
+
+const HOLDER = '周○生';
+const ADDRESS = { city: '臺北市', district: '大安區', line: '和平東路三段 66 號', buildingNo: '98001' } as const;
+const PHONE = '0900000000';
+const TENANTS = ['陳雅婷', '林志豪', '黃淑芬', '張家豪', '李欣怡', '王建宏', '吳佩珊', '劉冠宇', '蔡宜君', '楊承翰', '許雅雯', '鄭宇軒', '謝佳穎', '郭俊傑', '洪詩涵', '曾柏諺', '邱怡君', '廖家銘', '賴思妤', '徐嘉豪'] as const;
+const DAY = 86_400_000;
+
+const taipeiDate = (at: Date) => new Date(at.getTime() + 8 * 3_600_000).toISOString().slice(0, 10) as SpecDate;
+const TRANSCRIPT = { fileName: '謄本.pdf', contentType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。') } as const;
+
+async function orgIdByName(name: string): Promise<string | null> {
+  return withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [name])).rows[0]?.id ?? null);
+}
+
+async function ensureOrg(ctx: SeedCtx): Promise<OrgHandle> {
+  const admin: Account = await withTx({ kind: 'control' }, async (tx) => (await createAccount(tx, { email: ACCEPTANCE_EMAIL, now: ctx.now })).account);
+  let orgId = await orgIdByName(ACCEPTANCE_ORG_NAME);
+  const orgExisted = orgId !== null;
+  if (!orgId) {
+    await createOrgFor(admin, ctx.now, (token) => createOwnerOrg(token, { name: ACCEPTANCE_ORG_NAME }, { now: ctx.now }));
+    orgId = await orgIdByName(ACCEPTANCE_ORG_NAME);
+    if (!orgId) throw new Error('建不出驗收組織');
+    const { assignOrgForm } = await import('../../../org-form/test-kit');
+    await withTx({ kind: 'org', orgId, partyId: admin.partyId }, (tx) => assignOrgForm(tx, 'individual'));
+  }
+  record(ctx, '組織：（一般屋主）', !orgExisted);
+  return { orgId, admin };
+}
+
+/** 物件登錄、謄本與營運者核對，通過後物件成立。回傳物件編號。 */
+async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle): Promise<string> {
+  const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
+  const name = `${ADDRESS.city}${ADDRESS.district}${ADDRESS.line}`;
+  const find = () => withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE name = $1 ORDER BY created_at LIMIT 1', [name])).rows[0]?.id ?? null);
+  let propertyId = await find();
+  const existed = propertyId !== null;
+  if (!propertyId) {
+    const parsed = parsePropertyCreateInput({ name, address: name, type: '整層住家', size: 32, default_rent: null, note: '', anchor: { key: anchorKeyFor('驗收組織的物件', ADDRESS.city, ADDRESS.district, ADDRESS.buildingNo) } });
+    if (!parsed.ok) throw new Error(`物件內容不合格：${parsed.error}`);
+    await withTx(orgCtx, async (tx) => {
+      const result = await registerProperty(tx, parsed.value);
+      if (result.kind !== 'created') throw new Error(`物件登錄失敗：${JSON.stringify(result)}`);
+    });
+    propertyId = await find();
+  }
+  if (!propertyId) throw new Error('找不到驗收組織的物件');
+  const gateOf = () => withTx(orgCtx, async (tx) => {
+    const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
+    return getOwnershipGate(tx, rows[0].rental_unit_id);
+  });
+  let gate = await gateOf();
+  if (gate.nodeStatus !== 'verified') {
+    if (gate.nodeStatus !== 'pending_verification') {
+      const notice = currentNotice(NOTICE_CATALOG, 'transcript_id_pii').version;
+      await withTx(orgCtx, (tx) => recordTranscriptConsent(tx, propertyId!, org.admin.partyId, 'agree', 'in_app', notice));
+      const submitted = await submitTranscriptFlow(
+        { orgId: org.orgId, partyId: org.admin.partyId },
+        propertyId,
+        { claimedOwner: HOLDER, acquiredAt: taipeiDate(ctx.now) },
+        TRANSCRIPT,
+        { store: ctx.deps.store ?? getFileStore('general'), now: () => ctx.now },
+      );
+      if (submitted.status !== 'submitted') throw new Error(`謄本送出失敗：${submitted.status}`);
+    }
+    const runs = ctx.operator!.runs;
+    gate = await gateOf();
+    const items = await runs.platform(deskTicket('queue'), (tx) => listQueue(tx, 'open', ctx.now));
+    const item = items.find((i) => i.type === 'leasing_authority' && i.subjectId === gate.node?.id);
+    if (!item) throw new Error('找不到驗收組織物件待核對的審核項目');
+    const decided = await decideOwnershipFlow(runs, item.id, {
+      keyMatch: true,
+      holderMatch: true,
+      holderMasked: HOLDER,
+      reason: '種子判定通過',
+      roster: { printed_on: taipeiDate(new Date(ctx.now.getTime() - 3 * DAY)), ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: HOLDER, share_num: null, share_den: null, is_applicant: true }] },
+    });
+    if (decided.status !== 'recorded' || decided.outcome !== 'verified') throw new Error(`驗收組織的物件核對失敗：${decided.status}`);
+  }
+  record(ctx, '物件核對：（一般屋主）', !existed);
+  return propertyId;
+}
+
+/** 租賃單位：一間一份合約。回傳每個單位的物件編號（照單位後綴排序）。 */
+async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: string): Promise<{ unitId: string; propertyId: string }[]> {
+  const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
+  const siblings = () => withTx(orgCtx, async (tx) => {
+    const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
+    return (await tx.query<{ property_id: string | null; unit_id: string; suffix: string }>('SELECT property_id, unit_id, suffix FROM registry.get_sibling_units($1)', [rows[0].rental_unit_id])).rows.filter((r) => r.suffix !== '0000');
+  });
+  let units = await siblings();
+  let created = false;
+  for (let i = units.length; i < ACCEPTANCE_CONTRACT_COUNT; i += 1) {
+    const result = await withTx(orgCtx, (tx) => createSubletUnit(tx, propertyId, { label: `${i + 1} 號房`, floor: null, name: null, type: '雅房', confirmed: true }));
+    if (result.kind !== 'created') throw new Error(`新增租賃單位失敗：${result.kind}`);
+    created = true;
+  }
+  if (created) units = await siblings();
+  const handles = [];
+  for (const unit of units.sort((a, b) => a.suffix.localeCompare(b.suffix))) {
+    const unitPropertyId = unit.property_id ?? (await withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE rental_unit_id = $1 ORDER BY created_at LIMIT 1', [unit.unit_id])).rows[0].id));
+    handles.push({ unitId: unit.unit_id, propertyId: unitPropertyId });
+  }
+  record(ctx, '租賃單位：（一般屋主）', created);
+  return handles.slice(0, ACCEPTANCE_CONTRACT_COUNT);
+}
+
+/**
+ * 一份待送簽的租賃合約。組織、物件、案件與合約都用現在的時間建立（不回溯時鐘），只有交付日記成 9 天前：
+ * 交付日起滿三個曆日才能線上送簽，所以種子執行時審閱期已滿，之後任何一天都送得出去。
+ * 記交付日的方式與 POST /api/contracts/[id]/review-delivery 相同：setReviewDelivery 加稽核事件 contract.review_delivery。
+ */
+async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: string; propertyId: string }, index: number): Promise<boolean> {
+  const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
+  const existing = await withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'lease' AND rental_unit_id = $1 ORDER BY created_at LIMIT 1`, [unit.unitId])).rows[0]?.id);
+  let created = false;
+  let caseId = existing;
+  if (!caseId) {
+    caseId = await withTx(orgCtx, async (tx) => {
+      const result = await createCaseDraftFromProperty(tx, { orgId: org.orgId, partyId: org.admin.partyId, hasPracticeEntity: false }, { propertyId: unit.propertyId, caseKind: 'lease' });
+      if (result.kind !== 'created') throw new Error(`驗收組織建案件失敗：${JSON.stringify(result)}`);
+      return result.caseId;
+    });
+    created = true;
+  }
+  const s = seedSigningFor(ctx, org);
+  const contractId = await contractIdOfCase(s, caseId);
+  const state = await s.inOrg(async (tx) => (await tx.query<{ boxes: number; delivered: string | null }>(`SELECT jsonb_array_length(signature_fields)::int AS boxes, review_delivered_on::text AS delivered FROM org.contracts WHERE id = $1`, [contractId])).rows[0]);
+  if (state.boxes === 0) {
+    const start = addDays(taipeiDate(ctx.now), 30) as SpecDate;
+    const end = addDays(start, 364) as SpecDate;
+    const rent = 15000 + (index % 5) * 1000;
+    s.useRegistry();
+    try {
+      await fillAndDeliver(
+        s,
+        contractId,
+        {
+          tenantName: TENANTS[index % TENANTS.length],
+          tenantEmail: `tenant${String(index + 1).padStart(2, '0')}@example.com`,
+          partyB: { phone: PHONE },
+          landlordName: HOLDER,
+          landlordEmail: ACCEPTANCE_EMAIL,
+          rent,
+          deposit: rent * 2,
+          startDate: start,
+          endDate: end,
+        },
+        { sentAt: ctx.now, signedAt: [] },
+        ctx.now,
+      );
+    } finally {
+      s.releaseRegistry();
+    }
+    created = true;
+  }
+  // 欄位一動資料庫會清掉交付日，所以交付日排在最後
+  if (state.boxes === 0 || state.delivered === null) {
+    const deliveredOn = taipeiDate(new Date(ctx.now.getTime() - 9 * DAY));
+    await s.inOrg(async (tx) => {
+      if (!(await setReviewDelivery(tx, contractId, deliveredOn))) throw new Error('驗收組織的合約記不了交付日');
+      await appendAudit(tx, { action: 'contract.review_delivery', object: { type: 'contract', id: contractId }, payload: { deliveredOn } });
+    });
+    created = true;
+  }
+  return created;
+}
+
+/** 驗收組織的種子。回傳這個組織自己的步驟，連跑兩次第二次全是已存在。 */
+export async function seedAcceptance(ctx: SeedCtx): Promise<SeedStepResult[]> {
+  const from = ctx.steps.length;
+  const org = await ensureOrg(ctx);
+  const propertyId = await ensureVerifiedProperty(ctx, org);
+  const units = await ensureUnits(ctx, org, propertyId);
+  let made = 0;
+  for (let i = 0; i < units.length; i += 1) if (await ensureContract(ctx, org, units[i], i)) made += 1;
+  record(ctx, '待送簽的合約：（一般屋主）', made > 0);
+  return ctx.steps.slice(from);
+}

@@ -193,7 +193,7 @@ export default function Loading() {
 - 「下一步」的文字由 `src/lib/case-detail/load.ts` 的 `nextStepOf` 推導
 - 舊的 `ContractDetail`、`contract-detail-load.ts`、`contract-next-step.ts` 在 #903 移除
 
-路由群組 `(detail)` 的用意與列表相同：骨架只套用在詳情，不套用到其他路由。舊的建約精靈（`/contracts/[id]/edit`）在 #903 移除，新版的建立與編輯由 issue #946 到 #951 補上。
+路由群組 `(detail)` 的用意與列表相同：骨架只套用在詳情，不套用到其他路由。舊的建約精靈在 #903 移除。新版草稿續編在 `/contracts/[id]/edit`（#949，填寫欄位；簽署區與預覽是 #950，確認送簽是 #951）。
 
 ### 資料載入與操作
 

@@ -1,0 +1,85 @@
+import type { MandateScope } from '@/lib/mandate-schedule';
+
+// 草稿續編的請求（#949）。打既有的 API：PUT /api/contracts/[id]、PUT /api/contracts/[id]/mandate-items、
+// POST /api/contracts/[id]/review-delivery、GET /api/contracts/[id]。權限、狀態與格式的檢查都在 API，
+// 這裡只送出並把結果換成給使用者看的一句話。
+
+export type Result = { ok: true } | { ok: false; message: string };
+
+const NETWORK_FAILED = '網路連線失敗，變更還沒有存下來';
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+const enc = encodeURIComponent;
+
+async function send(url: string, method: string, body: unknown, fetcher: typeof fetch): Promise<{ response: Response; json: Record<string, unknown> } | null> {
+  try {
+    const response = await fetcher(url, {
+      method,
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body),
+    });
+    return {
+      response,
+      json: (await response.json().catch(() => ({}))) as Record<string, unknown>,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveDraftFields(id: string, fields: Record<string, unknown>, fetcher: typeof fetch = fetch): Promise<Result> {
+  const sent = await send(`/api/contracts/${enc(id)}`, 'PUT', { fields }, fetcher);
+  if (!sent) return { ok: false, message: NETWORK_FAILED };
+  if (!sent.response.ok)
+    return {
+      ok: false,
+      message: typeof sent.json.error === 'string' ? sent.json.error : '儲存失敗，請再試一次',
+    };
+  return { ok: true };
+}
+
+/** 委託管理：委託範圍由選配項目推導，欄位存完後把每個租賃單位的範圍同步到委託標的清單。 */
+export async function saveMandateScopes(id: string, items: { propertyId: string; scopes: MandateScope[] }[], fetcher: typeof fetch = fetch): Promise<Result> {
+  const sent = await send(`/api/contracts/${enc(id)}/mandate-items`, 'PUT', { items }, fetcher);
+  if (!sent) return { ok: false, message: NETWORK_FAILED };
+  if (!sent.response.ok)
+    return {
+      ok: false,
+      message: typeof sent.json.error === 'string' ? sent.json.error : '委託範圍儲存失敗，請再試一次',
+    };
+  return { ok: true };
+}
+
+export type ReviewResult = { ok: true; deliveredOn: string; signableOn: string | null } | { ok: false; message: string };
+
+export async function recordReviewDelivery(id: string, deliveredOn: string, fetcher: typeof fetch = fetch): Promise<ReviewResult> {
+  const sent = await send(`/api/contracts/${enc(id)}/review-delivery`, 'POST', { delivered_on: deliveredOn }, fetcher);
+  if (!sent) return { ok: false, message: '網路連線失敗，交付日還沒有記錄' };
+  if (!sent.response.ok)
+    return {
+      ok: false,
+      message: typeof sent.json.error === 'string' ? sent.json.error : '交付日記錄失敗，請再試一次',
+    };
+  const data = (sent.json.data ?? {}) as {
+    review_delivered_on?: string;
+    review_signable_on?: string | null;
+  };
+  return {
+    ok: true,
+    deliveredOn: data.review_delivered_on ?? deliveredOn,
+    signableOn: data.review_signable_on ?? null,
+  };
+}
+
+/** 存檔之後讀回交付日：內容改動時資料庫會清掉交付日，畫面要和資料庫一致。讀不到回 undefined。 */
+export async function fetchReviewDelivered(id: string, fetcher: typeof fetch = fetch): Promise<string | null | undefined> {
+  try {
+    const response = await fetcher(`/api/contracts/${enc(id)}`);
+    if (!response.ok) return undefined;
+    const body = (await response.json()) as {
+      data?: { review_delivered_on?: string | null };
+    };
+    return body.data?.review_delivered_on ?? null;
+  } catch {
+    return undefined;
+  }
+}

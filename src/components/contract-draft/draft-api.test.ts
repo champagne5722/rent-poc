@@ -1,0 +1,68 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import { recordReviewDelivery, saveDraftFields, saveMandateScopes } from './draft-api';
+
+// 草稿續編打既有 API 的請求（#949）。檢查全在 API，這裡只確認送出的內容與錯誤換成一句話。
+
+const ok = (body: unknown = {}) => ({ ok: true, json: async () => body }) as Response;
+const fail = (error: string) => ({ ok: false, json: async () => ({ error }) }) as Response;
+
+describe('saveDraftFields', () => {
+  it('PUT /api/contracts/[id]，body 是 { fields }', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok());
+    expect(await saveDraftFields('C1', { rent: 25000 }, fetcher)).toEqual({
+      ok: true,
+    });
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/contracts/C1',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ fields: { rent: 25000 } }),
+      }),
+    );
+  });
+  it('被擋下時回 API 的原因', async () => {
+    expect(await saveDraftFields('C1', {}, vi.fn().mockResolvedValue(fail('僅草稿可編輯；已送簽的合約請先撤回')))).toEqual({ ok: false, message: '僅草稿可編輯；已送簽的合約請先撤回' });
+  });
+  it('網路失敗時說明可以再試', async () => {
+    const result = await saveDraftFields('C1', {}, vi.fn().mockRejectedValue(new Error('x')));
+    expect(result).toEqual({
+      ok: false,
+      message: '網路連線失敗，變更還沒有存下來',
+    });
+  });
+});
+
+describe('saveMandateScopes', () => {
+  it('PUT mandate-items，只送租賃單位編號與範圍', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok());
+    await saveMandateScopes('C1', [{ propertyId: 'P1', scopes: ['repair'] }], fetcher);
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/contracts/C1/mandate-items',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          items: [{ propertyId: 'P1', scopes: ['repair'] }],
+        }),
+      }),
+    );
+  });
+});
+
+describe('recordReviewDelivery', () => {
+  it('POST review-delivery，body 是 { delivered_on }，回可簽日', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      ok({
+        data: {
+          review_delivered_on: '2026-12-10',
+          review_signable_on: '2026-12-14',
+        },
+      }),
+    );
+    expect(await recordReviewDelivery('C1', '2026-12-10', fetcher)).toEqual({
+      ok: true,
+      deliveredOn: '2026-12-10',
+      signableOn: '2026-12-14',
+    });
+  });
+});

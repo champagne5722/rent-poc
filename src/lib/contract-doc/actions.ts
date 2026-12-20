@@ -31,12 +31,12 @@ export const WRITE_ACTION_KEYS: readonly DocActionKey[] = ['edit', 'send', 'void
 /**
  * 文件頁目前接得上的操作（沒有列在這裡的，狀態對照有定義，但畫面還不顯示，避免出現按了會失敗的按鈕）。
  * 預覽與下載是連到既有 API 的連結。
- * 繼續編輯由 #949（新版草稿續編）接上：舊的建約頁已不再有路由（#955），在那之前不顯示。
+ * 繼續編輯由 #949（新版草稿續編）接上，連到 /contracts/[id]/edit。
  * 補抓已簽文件由 #942 接上：已完成且簽署服務商保存的檔案有缺時，才給有補抓權限的人。
  * 送簽由 #945 接上：只有草稿填完、可簽日已到才給（ctx.sendable），按下去先開確認視窗，按鈕在 DocActionButtons 的 SendButton。
  * 撤回與複製為新草稿已由 #943 接上。重寄與簽署連結由 #944 接上，按鈕在 SignActions 元件（有確認視窗與回饋，不是連結；簽署人資料在 currentSigner）。
  */
-export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['send', 'void', 'copy', 'resend', 'sign_link', 'signed_pdf', 'audit_trail', 'refetch_files', 'preview_pdf'];
+export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['edit', 'send', 'void', 'copy', 'resend', 'sign_link', 'signed_pdf', 'audit_trail', 'refetch_files', 'preview_pdf'];
 
 export interface DocActionContext {
   /** 登入者能不能寫這份合約（身分與關係通過，不看案件狀態）。 */
