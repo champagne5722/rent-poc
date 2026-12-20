@@ -310,9 +310,9 @@ describe('待承租人確認', () => {
     expect(html).toContain(INSPECTION_TEXT.confirmationPending);
   });
 
-  it('不能取消退租，說明退租點交已送出', () => {
-    expect(has(html, MOVE_OUT_TEXT.cancelButton)).toBe(false);
-    expect(html).toContain(MOVE_OUT_TEXT.cancelBlocked);
+  it('承租人還沒全部確認：可以取消退租（R10，ADR-0016 決議 7）', () => {
+    expect(has(html, MOVE_OUT_TEXT.cancelButton)).toBe(true);
+    expect(html).not.toContain(MOVE_OUT_TEXT.cancelBlocked);
   });
 
   it('沒有代為確認的按鈕', () => {

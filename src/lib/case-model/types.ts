@@ -94,7 +94,11 @@ export type EstablishmentCondition =
   /** 屋主的申請已由主辦組織接受。 */
   | 'request_accepted';
 
-/** 案件結束時寫回資產的內容（ADR-0094 決議 3）。這裡只有清單，執行是第二步。放棄的案件不寫回。 */
+/**
+ * 案件結束時寫回資產的內容（ADR-0094 決議 3）。放棄的案件不寫回。
+ * 執行在資料庫：case_history 與 movable_condition 由 migration 0401 的 registry.write_back_on_case_end（#1038），
+ * sublease_authority_lapsed 由 cases_lapse_sublease_consent，listing_unlisted 由 case_terms_unlist 與每日計時器。
+ */
 export type AssetWriteBack =
   /** 租賃單位的履歷多一筆：業務、期間與結束的原因。 */
   | 'case_history'

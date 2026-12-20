@@ -19,6 +19,8 @@ import { PATCH as patchDraft } from './[id]/inspections/[inspectionId]/route';
 import { POST as postSubmit } from './[id]/inspections/[inspectionId]/submit/route';
 import { POST as postNotice } from './[id]/inspections/[inspectionId]/demand-notices/route';
 import { POST as postDeem } from './[id]/inspections/[inspectionId]/deem-complete/route';
+import { POST as postSettlement } from './[id]/settlement/route';
+import { GET as getCaseHistory } from '../properties/[id]/case-history/route';
 import { POST as tenantSupplement } from '../tenant/cases/[id]/inspections/[inspectionId]/supplements/route';
 import { GET as tenantList } from '../tenant/cases/[id]/inspections/route';
 import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
@@ -591,5 +593,69 @@ describe('標記視為完成', () => {
     const deemed = await json(await postDeem(jsonReq('POST'), rec(caseId, id)));
     expect(deemed.data.view.supplements).toHaveLength(1);
     expect(deemed.data.view.supplements[0]).toMatchObject({ stance: 'disagree', authorSide: 'lessee_side' });
+  });
+});
+
+describe('結案時寫回資產（ADR-0094「結束：把結果寫回資產」，data-model 4.1，#1038）', () => {
+  /** 物件上兩件動產、合約附件、租賃自管案件。走到退租點交送出，回傳案件、點交、動產與物件。 */
+  async function moveOutSubmitted() {
+    const propertyId = await createVerifiedProperty(kit);
+    const placed = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => [await placeMovable(tx, propertyId, '冷氣'), await placeMovable(tx, propertyId, '冰箱')]);
+    const annex = placed.map((m) => annexRowOf({ movableId: m.id, provider: 'host', kindName: m.kind_name, model: null, quantity: 1, nature: 'physical' }));
+    const { caseId, lessees } = await seedCase({ annex, rentalUnitId: placed[0].rental_unit_id! });
+    await inA((tx) => tx.query(`UPDATE org.cases SET term_start = '2026-01-01', term_end = '2027-12-31' WHERE id = $1`, [caseId]));
+    expect((await postStart(jsonReq('POST', { endReason: 'early_termination', terminationDate: '2027-03-31', reason: '承租人工作調動' }), ids(caseId))).status).toBe(200);
+    const id = await submitted(caseId, 'move_out');
+    return { caseId, lessees, id, placed, propertyId };
+  }
+  const conditionNotes = (movableIds: string[]) =>
+    inA(async (tx) => (await tx.query<{ id: string; condition_note: string | null }>(`SELECT id, condition_note FROM org.movables WHERE id = ANY($1::text[])`, [movableIds])).rows);
+  const settle = (caseId: string) => postSettlement(jsonReq('POST', { settledOn: '2026-01-15', note: '已在系統外結清' }), ids(caseId));
+  const history = async (propertyId: string) => (await json(await getCaseHistory(jsonReq('GET'), ids(propertyId)))).data;
+
+  it('結案：退租點交每一列的狀況寫到對應的動產，履歷多一筆（業務、期間、結束原因）', async () => {
+    const { caseId, lessees, id, placed, propertyId } = await moveOutSubmitted();
+    asTenant(lessees[0]);
+    expect((await tenantConfirm(jsonReq('POST'), rec(caseId, id))).status).toBe(200);
+    asOrg();
+    expect(await caseState(caseId)).toBe('settling');
+    // 結算中還沒寫回
+    expect(await history(propertyId)).toEqual([]);
+    expect((await settle(caseId)).status).toBe(201);
+
+    const notes = Object.fromEntries((await conditionNotes(placed.map((m) => m.id))).map((r) => [r.id, r.condition_note]));
+    expect(notes).toEqual({ [placed[0].id]: '正常', [placed[1].id]: '損壞：門板脫落' });
+
+    const rows = await history(propertyId);
+    expect(rows).toEqual([
+      {
+        caseId,
+        own: true,
+        caseKind: 'lease',
+        periodStart: '2026-01-01',
+        periodEnd: '2027-03-31',
+        endedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        endReason: 'early_termination',
+        endReasonText: '承租人工作調動',
+      },
+    ]);
+  });
+
+  it('退租點交還沒完成的案件放棄或還在進行：不寫回', async () => {
+    const { caseId, placed, propertyId } = await moveOutSubmitted();
+    expect(await caseState(caseId)).toBe('move_out');
+    expect(await history(propertyId)).toEqual([]);
+    expect((await conditionNotes(placed.map((m) => m.id))).every((r) => r.condition_note === null)).toBe(true);
+  });
+
+  it('別的組織讀不到這個物件的履歷：回應與物件不存在相同', async () => {
+    const { propertyId } = await moveOutSubmitted();
+    asOrg();
+    const own = await getCaseHistory(jsonReq('GET'), ids(propertyId));
+    expect(own.status).toBe(200);
+    actAs(kit.orgB);
+    const other = await getCaseHistory(jsonReq('GET'), ids(propertyId));
+    const missing = await getCaseHistory(jsonReq('GET'), ids(newUlid()));
+    expect(await snap(other)).toEqual(await snap(missing));
   });
 });

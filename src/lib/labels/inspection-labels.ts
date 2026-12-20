@@ -228,10 +228,10 @@ export const MOVE_OUT_TEXT = {
   noRecord: '這個案件沒有退租點交。',
   cancelButton: '取消退租',
   cancelConfirmTitle: '取消退租',
-  cancelConfirmBody: '取消後，案件回到生效中。退租點交草稿會保留，重新發起退租後沿用。',
+  cancelConfirmBody: '取消後，案件回到生效中。退租點交還是草稿時會保留，重新發起退租後沿用；已送出、等承租人確認的會撤回，承租人不能再確認。',
   cancelConfirmOk: '確認取消退租',
   cancelDone: '已取消退租',
-  cancelBlocked: '退租點交已送出，不能取消退租。',
+  cancelBlocked: '退租點交已確認完成，不能取消退租。',
   keepButton: '先不要',
   // 催告
   demandTitle: '催告紀錄',

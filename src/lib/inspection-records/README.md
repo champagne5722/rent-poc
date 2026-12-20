@@ -68,7 +68,7 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 
 ### 流程
 
-1. `POST /api/cases/[id]/move-out`：發起退租（`move_out.start`）。案件 `active` 進 `move_out`，走 `dispatch()` 的 `start_move_out`。`POST .../move-out/cancel` 取消（`move_out.cancel`）：退租點交已送出時不能取消。
+1. `POST /api/cases/[id]/move-out`：發起退租（`move_out.start`）。案件 `active` 進 `move_out`，走 `dispatch()` 的 `start_move_out`。`POST .../move-out/cancel` 取消（`move_out.cancel`）：退租點交是草稿時保留；待承租人確認時撤回（`state` 是 `withdrawn`，migration 0400，R10），之後讀不到、不能確認，重新發起退租能建新的；已確認或視為完成時不能取消。
 2. `POST /api/cases/[id]/inspections` 帶 `{ kind: 'move_out' }`：建立退租點交草稿。案件必須在 `move_out`，目前合約已完成。設備列從合約凍結的設備附件快照，與入住點交用動產編號對照。每列預填現在的那一件（`current`），找不到時標 `notInUnit`。草稿用 `rows[].currentMovableId` 改選，只收候選集合（`current-movables.ts`）。
 3. 改草稿、送出、承租人確認與補充，與入住點交相同。送出時通知承租人的信，標題與本文寫「退租點交」。
 4. 全部承租人確認（`confirmInspection`）：租賃自管案件的案件進 `settling`（`complete_move_out_inspection`）。租賃代管、包租與轉租案件要等點交證明完成（MIL-138，條例第 32 條第 1 項第 4 款），確認完成但案件仍在 `move_out`，回應的 `caseAdvanced` 是 `false`。
