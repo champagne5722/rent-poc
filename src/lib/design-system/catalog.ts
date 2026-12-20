@@ -38,7 +38,7 @@ export const GUARD_TEXT: Record<string, string> = {
   G1: '不寫色碼、px 與任意值，只用主題檔的代號（eslint rent/ds-no-raw-values）',
   G2: '用到的代號必須在主題檔裡（token-whitelist.guard.test.ts）',
   G3: '原始碼和登記的雜湊一致，不改寫（base-components.guard.test.ts）',
-  G4: '只匯入基礎元件與語意類別（eslint rent/ds-layer-imports）',
+  G4: '組合元件只匯入基礎元件與語意類別；版型另可匯入組合元件與展示站的範例（eslint rent/ds-layer-imports）',
   G5: '頁面只組合：不寫樣式、類別與原生元素（eslint rent/ds-page-composes-only）',
   G6: '每個路由登記版型，主元件真的用了它（route-registry.guard.test.ts）',
   G7: '右欄只收唯讀與導覽資料（型別測試）',

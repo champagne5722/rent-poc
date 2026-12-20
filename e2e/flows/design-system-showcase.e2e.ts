@@ -93,6 +93,7 @@ test('代號：值來自主題檔，截圖：代號', async () => {
   await operator.goto(`${BASE}/tokens`);
   await expect(operator.locator('[data-template="single"]')).toHaveAttribute('data-variant', 'settings');
   await expect(operator.getByText('src/components/reui/theme-linear.css').first()).toBeVisible();
+  expect(await frameProblems(operator, '[data-slot="setting-control"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('tokens') });
 });
@@ -101,12 +102,12 @@ test('元件頁（按鈕）：固定段落、真的元件、量出來的高度�
   await operator.goto(`${BASE}/components/button`);
   const root = operator.locator('[data-template="single"]');
   await expect(root).toHaveAttribute('data-variant', 'showcase');
-  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['說明', '使用時機與禁止事項', '範例', '變體', '尺寸', '狀態', '屬性', '無障礙']);
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['說明', '使用時機與禁止事項', '範例', '變體', '尺寸', '狀態', '屬性', '無障礙', '相關元件']);
   await expect(root.locator('[data-slot="specimen"] [data-slot="button"][data-variant="destructive"]')).toHaveCount(1);
   // 預設尺寸的按鈕：瀏覽器量出來的高度和主題檔的 --control-height 一樣（G9）
   const sizes = root.locator('section', { has: operator.getByRole('heading', { name: '尺寸' }) });
   await expect(sizes.locator('[data-slot="measured"]').nth(1)).toHaveText(`高 ${METRICS.buttonHeight}px`);
-  await expect(root.getByText('第二批補上')).toHaveCount(1);
+  await expect(root.getByText('第二批補上')).toHaveCount(2);
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('component-button') });
@@ -156,7 +157,7 @@ test('資訊頁示範（引導式建立）：必填沒填時寫出原因，截�
 
 test('不是平台營運者：展示站每一頁只顯示原因', async ({ page }) => {
   // page 是 flows 專案預設登入的使用者（e2e/setup），不是平台營運者
-  for (const path of [BASE, `${BASE}/components/button`, `${BASE}/templates/list`, `${BASE}/templates/info`]) {
+  for (const path of [BASE, `${BASE}/tokens`, `${BASE}/components/button`, `${BASE}/templates/single`, `${BASE}/templates/list`, `${BASE}/templates/info`]) {
     await page.goto(path);
     await expect(page.getByText('只有平台營運者身分能開啟設計系統')).toBeVisible();
     await expect(page.locator('[data-slot="specimen"]')).toHaveCount(0);

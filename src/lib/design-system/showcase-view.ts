@@ -77,6 +77,7 @@ export function componentView(id: string): SingleTemplateProps | null {
     specimen('states', '狀態'),
     { id: 'api', title: '屬性', rows: later() },
     { id: 'a11y', title: '無障礙', rows: e.a11y?.length ? lines('a11y', e.a11y) : later() },
+    { id: 'related', title: '相關元件', rows: later() },
   ];
   return { title: entryTitle(e), crumb: CRUMB, variant: 'showcase', sections };
 }

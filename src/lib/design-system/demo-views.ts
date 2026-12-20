@@ -53,11 +53,11 @@ export function demoSingleView(): SingleTemplateProps {
 const row = (id: string, title: string, details: string[], status: ListRowData['status'], trailing?: ListRowData['trailing']): ListRowData => ({ id, href: INFO_DEMO_HREF, title, details, status, trailing });
 
 const ROWS: readonly ListRowData[] = [
-  row('c1', '信義路三段 120 號 5 樓', ['住宅租賃契約', '屋主 王小明'], { label: '簽署中', tone: 'progress' }, { text: '等 2 天' }),
-  row('c2', '民生東路二段 88 號 3 樓之 2', ['包租契約', '屋主 陳美玲'], { label: '簽署中', tone: 'progress' }, { text: '等 6 天', warn: true }),
-  row('c3', '中山北路一段 33 號 7 樓', ['委託管理契約', '屋主 張家豪'], { label: '已完成', tone: 'success' }),
-  row('c4', '新北市板橋區文化路一段 188 巷 25 弄 7 號 12 樓之 3', ['轉租契約', '屋主 歐陽志明'], { label: '草稿', tone: 'neutral' }),
-  row('c5', '復興南路一段 250 號 9 樓', ['住宅租賃契約', '屋主 林淑芬'], { label: '已退回', tone: 'error' }),
+  row('c1', '信義路三段 120 號 5 樓', ['租賃合約', '屋主 王小明'], { label: '簽署中', tone: 'progress' }, { text: '等 2 天' }),
+  row('c2', '民生東路二段 88 號 3 樓之 2', ['包租合約', '屋主 陳美玲'], { label: '簽署中', tone: 'progress' }, { text: '等 6 天', warn: true }),
+  row('c3', '中山北路一段 33 號 7 樓', ['委託管理合約', '屋主 張家豪'], { label: '已完成', tone: 'success' }),
+  row('c4', '新北市板橋區文化路一段 188 巷 25 弄 7 號 12 樓之 3', ['轉租合約', '承租人 歐陽志明'], { label: '草稿', tone: 'neutral' }),
+  row('c5', '復興南路一段 250 號 9 樓', ['租賃合約', '屋主 林淑芬'], { label: '已退回', tone: 'error' }),
 ];
 
 export function demoListView(): ListTemplateProps {
@@ -121,7 +121,7 @@ export function demoDetailView(): InfoTemplateProps {
       facts: [
         { label: '合約編號', value: 'C-2026-0012' },
         { label: '業務種類', value: '租賃' },
-        { label: '負責人', value: '陳建宏' },
+        { label: '執業人員', value: '陳建宏' },
         { label: '建立日期', value: '2026-12-01' },
       ],
       list: {

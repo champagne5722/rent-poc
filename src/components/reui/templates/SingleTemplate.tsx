@@ -10,7 +10,7 @@ import { SpecimenRows } from '@/components/reui/showcase/specimens';
 import type { SpecimenPart } from '@/components/reui/showcase/specimen-ids';
 import PageFrame from './PageFrame';
 
-// 版型：單欄（#1132、#1128 第三節）。用在總覽與設定；這一版只有設定變體（data-variant="settings"），總覽變體由重做資產總覽的票加。
+// 版型：單欄（#1132、#1128 第三節）。用在總覽與設定；目前有設定變體（data-variant="settings"）與設計系統展示站用的展示變體（showcase），總覽變體由重做資產總覽的票加。
 // 區域固定：頁首列（頁面名稱、至多一個主要動作在右端，#1128 D10）、置中內容欄（最寬 --content-max-width）。沒有右欄。
 // 內容欄由上而下是幾個區段：一個 h2 標題（右端至多一個次要動作）、一張白底面板，面板裡一列一項設定。
 // 可填元素只在設定變體出現（G8）；主要動作只在頁首（G14），區段的動作一律是次要按鈕。

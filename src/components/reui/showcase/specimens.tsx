@@ -92,7 +92,7 @@ function Measured({ children, what = 'height' }: { children: ReactNode; what?: '
         {children}
       </span>
       <span data-slot="measured" className="text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums">
-        {size === null ? '' : `${what === 'height' ? '高' : '寬'} ${size}px`.replace('px', ' px').replace(' ', '')}
+        {size === null ? '' : `${what === 'height' ? '高' : '寬'} ${size}px`}
       </span>
     </span>
   );
@@ -101,9 +101,9 @@ function Measured({ children, what = 'height' }: { children: ReactNode; what?: '
 const item = (label: string, node: ReactNode, note?: string): SpecimenItem => ({ label, node, note });
 
 const ROWS: readonly ListRowData[] = [
-  { id: 'c1', href: '#c1', title: '信義路三段 120 號 5 樓', details: ['住宅租賃契約', '屋主 王小明'], status: { label: '簽署中', tone: 'progress' }, trailing: { text: '2 天' } },
-  { id: 'c2', href: '#c2', title: '民生東路二段 88 號 3 樓之 2', details: ['包租契約'], status: { label: '待審核', tone: 'warning' }, trailing: { text: '6 天', warn: true } },
-  { id: 'c3', href: '#c3', title: '中山北路一段 33 號', details: ['委託管理契約', '屋主 陳美玲'], status: { label: '已完成', tone: 'success' } },
+  { id: 'c1', href: '#c1', title: '信義路三段 120 號 5 樓', details: ['租賃合約', '屋主 王小明'], status: { label: '簽署中', tone: 'progress' }, trailing: { text: '2 天' } },
+  { id: 'c2', href: '#c2', title: '民生東路二段 88 號 3 樓之 2', details: ['包租合約'], status: { label: '待審核', tone: 'warning' }, trailing: { text: '6 天', warn: true } },
+  { id: 'c3', href: '#c3', title: '中山北路一段 33 號', details: ['委託管理合約', '屋主 陳美玲'], status: { label: '已完成', tone: 'success' } },
 ];
 
 export const SPECIMENS: Record<SpecimenId, Specimen> = {
@@ -473,7 +473,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
       <Item variant="outline" className="w-96">
         <ItemContent>
           <ItemTitle>信義路三段 120 號 5 樓</ItemTitle>
-          <ItemDescription>住宅租賃契約 · 屋主 王小明</ItemDescription>
+          <ItemDescription>租賃合約 · 屋主 王小明</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm">開啟</Button>
@@ -959,6 +959,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     sizes: NONE,
     states: [
       item('載入中', <span className="block w-full rounded-(--radius-control) border"><RowGroup label="載入中"><ListRow row={ROWS[0]} loading /><ListRow row={ROWS[1]} loading /></RowGroup></span>),
+      item('沒有資料', <Empty className="w-96 border"><EmptyHeader><EmptyDescription>沒有等待簽署的合約。</EmptyDescription></EmptyHeader></Empty>, '沒有列時列表版型不放清單，改用空狀態寫原因'),
     ],
   },
   'list-row': {
@@ -978,7 +979,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     ],
     sizes: [item('列高', <Measured><span className="block w-full"><RowGroup label="列高"><ListRow row={ROWS[2]} /></RowGroup></span></Measured>)],
     states: [
-      item('長文字', <span className="block w-96 rounded-(--radius-control) border"><RowGroup label="長文字"><ListRow row={{ id: 'long', href: '#long', title: '新北市板橋區文化路一段 188 巷 25 弄 7 號 12 樓之 3', details: ['住宅租賃契約', '屋主 歐陽志明', '承租人 司馬美華'], status: { label: '簽署中', tone: 'progress' } }} /></RowGroup></span>),
+      item('長文字', <span className="block w-96 rounded-(--radius-control) border"><RowGroup label="長文字"><ListRow row={{ id: 'long', href: '#long', title: '新北市板橋區文化路一段 188 巷 25 弄 7 號 12 樓之 3', details: ['租賃合約', '屋主 歐陽志明', '承租人 司馬美華'], status: { label: '簽署中', tone: 'progress' } }} /></RowGroup></span>),
       item('缺項', <span className="block w-96 rounded-(--radius-control) border"><RowGroup label="缺項"><ListRow row={{ id: 'bare', title: '中山北路一段 33 號' }} /></RowGroup></span>, '沒有次要文字、狀態與網址'),
       item('超過時限', <span className="block w-96 rounded-(--radius-control) border"><RowGroup label="超過時限"><ListRow row={ROWS[1]} /></RowGroup></span>, '最右邊的天數用警示色'),
       item('載入中', <span className="block w-96 rounded-(--radius-control) border"><RowGroup label="載入中"><ListRow row={ROWS[0]} loading /></RowGroup></span>),
