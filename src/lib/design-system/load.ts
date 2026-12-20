@@ -32,6 +32,15 @@ export interface DesignSystemData {
 
 export type DesignSystemLoad = ({ kind: 'ok' } & DesignSystemData) | { kind: 'forbidden' };
 
+/**
+ * 設計系統展示站（總覽、元件頁、版型示範頁）能不能開：只有平台營運者身分。
+ * 沒登入時丟 Unauthenticated，由頁面導向登入。示範頁的資料是固定的，不讀資料庫。
+ */
+export async function designSystemAccess(): Promise<'ok' | 'forbidden'> {
+  const rc = await requestContext();
+  return rc.kind === 'operator' ? 'ok' : 'forbidden';
+}
+
 /** 設定頁的資料。沒登入時丟 Unauthenticated，由頁面導向登入；不是平台營運者身分回 forbidden。 */
 export async function loadDesignSystem(): Promise<DesignSystemLoad> {
   const rc = await requestContext();

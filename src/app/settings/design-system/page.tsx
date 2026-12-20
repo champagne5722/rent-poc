@@ -1,23 +1,13 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import DesignSystemSettings from '@/components/design-system-settings/DesignSystemSettings';
-import { loadDesignSystem, type DesignSystemLoad } from '@/lib/design-system/load';
+import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
+import { openDesignSystem } from '@/lib/design-system/access';
 import { NAV_LABEL, documentTitle } from '@/lib/nav/labels';
-import { Unauthenticated } from '@/lib/request-context';
 
 export const metadata: Metadata = { title: documentTitle(NAV_LABEL.designSystem) };
 
-// 設計系統（設定 › 設計系統，#1132）。只有平台營運者身分能開啟；權限在伺服器端判斷（loadDesignSystem 與 /api/settings/design-system）。
-// 資料在 server component 載入：主題檔的值與已存的品牌色。DesignSystemSettings 只選版型、管存檔。
-export default async function DesignSystemPage() {
-  let result: DesignSystemLoad;
-  try {
-    result = await loadDesignSystem();
-  } catch (error) {
-    // layout 只在整頁載入時檢查登入，client 端換頁時 session 可能已失效
-    if (!(error instanceof Unauthenticated)) throw error;
-    redirect('/login?next=%2Fsettings%2Fdesign-system');
-  }
-  if (result.kind === 'forbidden') return <DesignSystemSettings kind="forbidden" />;
-  return <DesignSystemSettings vars={result.vars} defaultBrand={result.defaultBrand} saved={result.override} surfaces={result.surfaces} />;
+// 設計系統展示站的總覽（設定 › 設計系統，#1132）。只有平台營運者身分能開啟；權限在伺服器端判斷。
+// 這個檔只選主元件並傳資料（G5，路由登記表 src/lib/ui-structure/route-registry.mjs）。
+export default async function DesignSystemOverviewPage() {
+  const access = await openDesignSystem('/settings/design-system');
+  return <DesignSystemOverview forbidden={access === 'forbidden'} />;
 }

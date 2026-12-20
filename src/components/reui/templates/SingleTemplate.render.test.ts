@@ -117,4 +117,48 @@ describe('單欄版型的結構', () => {
     expect(out).not.toContain('<input');
     expect(out.match(PRIMARY)).toBeNull();
   });
+
+  describe('展示變體（設計系統展示站，#1132）', () => {
+    const showcase = (extra: Partial<SingleSection>) =>
+      html({ variant: 'showcase', action: undefined, sections: [{ id: 's', title: '變體', rows: [], ...extra }] });
+
+    it('寫出 data-variant="showcase"', () => {
+      expect(showcase({})).toContain('data-variant="showcase"');
+    });
+
+    it('範例段：一項一列，右邊是真的元件，放在 data-slot="specimen" 裡', () => {
+      const out = showcase({ specimen: { id: 'button', part: 'variants' } });
+      expect(out).toContain('data-slot="specimen"');
+      expect(out).toContain('>危險<');
+      expect(out).toMatch(/data-slot="button"[^>]*data-variant="destructive"|data-variant="destructive"[^>]*data-slot="button"/);
+    });
+
+    it('還沒做的段落寫「第二批補上」，元件本身沒有的選項寫明沒有', () => {
+      expect(showcase({ specimen: { id: 'sidebar', part: 'variants' } })).toContain('第二批補上');
+      expect(showcase({ specimen: { id: 'textarea', part: 'sizes' } })).toContain('這個元件沒有這種選項');
+    });
+
+    it('區段標出它在哪個檔、由哪幾項檢查守住', () => {
+      const out = showcase({ source: { file: 'src/components/reui/ui/button.tsx', guards: ['G3', 'G11'] } });
+      expect(out).toContain('src/components/reui/ui/button.tsx');
+      expect(out).toContain('G3、G11');
+    });
+
+    it('連結列：值是連到另一頁的連結', () => {
+      const out = showcase({ rows: [{ id: 'b', label: '按鈕', description: '觸發一個動作', value: { kind: 'link', href: '/settings/design-system/components/button', text: '查看' } }] });
+      expect(out).toMatch(/<a[^>]*href="\/settings\/design-system\/components\/button"[^>]*>查看/);
+    });
+
+    it('有上一層時頁首是麵包屑，內容欄仍有唯一的 h1', () => {
+      const out = html({ crumb: { label: '設計系統', href: '/settings/design-system' }, title: '按鈕 Button' });
+      expect(headerOf(out)).toMatch(/<a[^>]*href="\/settings\/design-system"[^>]*>設計系統/);
+      expect(headerOf(out)).toContain('按鈕 Button');
+      expect(out.match(/<h1/g)).toHaveLength(1);
+    });
+
+    it('只有文字的列：沒有值', () => {
+      const out = showcase({ rows: [{ id: 'u', label: '每個畫面至多一個主要按鈕' }] });
+      expect(out).toContain('每個畫面至多一個主要按鈕');
+    });
+  });
 });

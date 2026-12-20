@@ -30,7 +30,7 @@ describe('畫面上的值來自主題檔', () => {
     expect(section(v, 'color').rows.map((r) => [r.id, r.value])).toEqual(
       ['--sidebar', '--background', '--card', '--border', '--input', '--foreground', '--muted-foreground', '--tertiary-foreground'].map((name) => [name, { kind: 'color', hex: vars[name] }]),
     );
-    expect(section(v, 'type').rows.map((r) => (r.value.kind === 'type' ? r.value.text : ''))).toEqual([
+    expect(section(v, 'type').rows.map((r) => (r.value?.kind === 'type' ? r.value.text : ''))).toEqual([
       '24px／32px／600',
       '20px／28px／600',
       '15px／24px／600',
@@ -39,7 +39,7 @@ describe('畫面上的值來自主題檔', () => {
       '13px／20px／400',
       '12px／16px／500',
     ]);
-    expect(section(v, 'size').rows.map((r) => [r.id, r.value.kind === 'text' ? r.value.text : ''])).toEqual([
+    expect(section(v, 'size').rows.map((r) => [r.id, r.value?.kind === 'text' ? r.value.text : ''])).toEqual([
       ['--control-height', '28px'],
       ['--shell-header-height', '44px'],
       ['--row-height', '44px'],
@@ -50,8 +50,30 @@ describe('畫面上的值來自主題檔', () => {
     ]);
   });
 
-  it('區段由上而下：品牌色、顏色、字級、尺寸', () => {
-    expect(view().sections.map((s) => s.title)).toEqual(['品牌色', '顏色', '字級', '尺寸']);
+  it('區段由上而下：品牌色、顏色、狀態色、字級、尺寸、版面寬度與間距', () => {
+    expect(view().sections.map((s) => s.title)).toEqual(['品牌色', '顏色', '狀態色', '字級', '尺寸', '版面寬度與間距']);
+  });
+
+  it('狀態色與版面寬度也是主題檔的值', () => {
+    const v = view();
+    expect(section(v, 'status').rows.map((r) => r.id)).toEqual(['--success', '--warning', '--destructive', '--success-subtle', '--warning-subtle']);
+    expect(section(v, 'status').rows.every((r) => r.value?.kind === 'color' && r.value.hex === vars[r.id])).toBe(true);
+    expect(section(v, 'layout').rows.map((r) => [r.id, r.value?.kind === 'text' ? r.value.text : ''])).toEqual([
+      ['--content-max-width', '960px'],
+      ['--guided-content-max-width', '760px'],
+      ['--aside-width', '320px'],
+      ['--shell-sidebar-width', '244px'],
+      ['--content-padding-top', '48px'],
+      ['--field-gap', '24px'],
+    ]);
+  });
+
+  it('每個區段標出主題檔與守住它的檢查；頁首麵包屑回到設計系統總覽', () => {
+    const v = view();
+    for (const s of v.sections) expect(s.source?.file).toBe('src/components/reui/theme-linear.css');
+    expect(section(v, 'color').source?.guards).toEqual(['G1', 'G2', 'G13']);
+    expect(v.title).toBe('代號');
+    expect(v.crumb).toEqual({ label: '設計系統', href: '/settings/design-system' });
   });
 
   it('沒有覆寫時，滑過色、淡底與邊線顯示主題檔的原值；改了輸入時顯示跟著品牌色的值', () => {
@@ -78,8 +100,8 @@ describe('品牌色能不能存', () => {
     const v = view(base, { input: '#1F6F5C', lastValid: '#1f6f5c' });
     expect(save(v).disabled).toBe(false);
     expect(section(v, 'brand').error).toBeUndefined();
-    const checks = section(v, 'brand').rows.filter((r) => r.value.kind === 'check');
-    expect(checks.map((r) => (r.value.kind === 'check' ? [r.value.pass, r.value.status] : []))).toEqual([
+    const checks = section(v, 'brand').rows.filter((r) => r.value?.kind === 'check');
+    expect(checks.map((r) => (r.value?.kind === 'check' ? [r.value.pass, r.value.status] : []))).toEqual([
       [true, '通過'],
       [true, '通過'],
       [true, '通過'],

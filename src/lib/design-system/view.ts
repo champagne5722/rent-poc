@@ -1,8 +1,9 @@
 import type { SingleAction, SingleRow, SingleSection, SingleTemplateProps, TypeLevel } from '@/components/reui/templates/SingleTemplate';
+import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { BRAND_MESSAGE, CHECK_NAME, brandPasses, checkBrand, checkText, deriveBrand, failureLines, parseHex, type BrandSurfaces, type Hex } from './brand';
 
-// 設計系統設定頁（#1132）：把主題檔的值與品牌色的狀態換成單欄版型（設定變體）的資料。畫面上的字都在這個檔與 brand.ts。
+// 設計系統的代號頁（#1132，/settings/design-system/tokens）：把主題檔的值與品牌色的狀態換成單欄版型（設定變體）的資料。畫面上的字都在這個檔與 brand.ts。
 // 值一律從主題變數（vars，來源是 theme-linear.css）取，這裡只寫名稱與要讀哪一個變數，不寫數值。
 
 export interface DesignSystemViewInput {
@@ -49,6 +50,33 @@ const COLOR_ROWS: readonly (readonly [label: string, variable: string])[] = [
   ['第三級文字', '--tertiary-foreground'],
 ];
 
+/** 狀態色的列：只當圖示色、圓點、文字色與提示底。 */
+const STATUS_ROWS: readonly (readonly [label: string, variable: string])[] = [
+  ['成功', '--success'],
+  ['警示', '--warning'],
+  ['錯誤與危險', '--destructive'],
+  ['成功的提示底', '--success-subtle'],
+  ['警示的提示底', '--warning-subtle'],
+];
+
+/** 版面寬度與間距的列。 */
+const LAYOUT_ROWS: readonly (readonly [label: string, variable: string])[] = [
+  ['單欄與列表的內容欄最寬', '--content-max-width'],
+  ['資訊頁的內容欄最寬', '--guided-content-max-width'],
+  ['資訊頁的右欄寬度', '--aside-width'],
+  ['左側選單寬度', '--shell-sidebar-width'],
+  ['內容欄上方的間距', '--content-padding-top'],
+  ['表單欄位之間的間距', '--field-gap'],
+];
+
+/** 每個區段的出處：主題檔，與守住它的檢查（規格 #1128 的 G 編號）。 */
+const THEME_FILE = 'src/components/reui/theme-linear.css';
+const COLOR_SOURCE = { file: THEME_FILE, guards: ['G1', 'G2', 'G13'] } as const;
+const SIZE_SOURCE = { file: THEME_FILE, guards: ['G1', 'G2', 'G9'] } as const;
+
+/** 代號頁的標題。 */
+export const TOKENS_TITLE = '代號';
+
 /** 字級的七級：名稱、版型的字級代號、尺寸與行高的主題變數、字重。 */
 const TYPE_ROWS: readonly (readonly [label: string, level: TypeLevel, size: string, weight: number])[] = [
   ['大標題', 'title-1', '--text-2xl', 600],
@@ -62,7 +90,7 @@ const TYPE_ROWS: readonly (readonly [label: string, level: TypeLevel, size: stri
 
 /** 尺寸的列：名稱與主題變數。 */
 const SIZE_ROWS: readonly (readonly [label: string, variable: string])[] = [
-  ['控制項高度', '--control-height'],
+  ['按鈕與輸入框的高度', '--control-height'],
   ['頁首列高度', '--shell-header-height'],
   ['列表的列高', '--row-height'],
   ['控制項圓角', '--radius-control'],
@@ -115,15 +143,23 @@ export function designSystemView(input: DesignSystemViewInput, state: DesignSyst
 
   const reset: SingleAction = { label: '還原成預設', disabled: state.busy || input.saved === null, onClick: handlers.onReset };
   const sections: SingleSection[] = [
-    { id: 'brand', title: '品牌色', action: reset, rows: brandRows, error, notice: state.notice ? NOTICE_TEXT[state.notice] : '' },
+    { id: 'brand', title: '品牌色', source: COLOR_SOURCE, action: reset, rows: brandRows, error, notice: state.notice ? NOTICE_TEXT[state.notice] : '' },
     {
       id: 'color',
       title: '顏色',
+      source: COLOR_SOURCE,
       rows: COLOR_ROWS.map(([label, variable]) => ({ id: variable, label, value: { kind: 'color', hex: themeValue(vars, variable) } })),
+    },
+    {
+      id: 'status',
+      title: '狀態色',
+      source: COLOR_SOURCE,
+      rows: STATUS_ROWS.map(([label, variable]) => ({ id: variable, label, value: { kind: 'color', hex: themeValue(vars, variable) } })),
     },
     {
       id: 'type',
       title: '字級',
+      source: SIZE_SOURCE,
       rows: TYPE_ROWS.map(([label, level, size, weight]) => ({
         id: level,
         label,
@@ -133,12 +169,20 @@ export function designSystemView(input: DesignSystemViewInput, state: DesignSyst
     {
       id: 'size',
       title: '尺寸',
+      source: SIZE_SOURCE,
       rows: SIZE_ROWS.map(([label, variable]) => ({ id: variable, label, value: { kind: 'text', text: themeValue(vars, variable) } })),
+    },
+    {
+      id: 'layout',
+      title: '版面寬度與間距',
+      source: SIZE_SOURCE,
+      rows: LAYOUT_ROWS.map(([label, variable]) => ({ id: variable, label, value: { kind: 'text', text: themeValue(vars, variable) } })),
     },
   ];
 
   return {
-    title: NAV_LABEL.designSystem,
+    title: TOKENS_TITLE,
+    crumb: { label: NAV_LABEL.designSystem, href: DESIGN_SYSTEM_HREF },
     variant: 'settings',
     action: { label: '儲存', disabled: state.busy || !draft.valid || !draft.dirty, onClick: handlers.onSave },
     sections,

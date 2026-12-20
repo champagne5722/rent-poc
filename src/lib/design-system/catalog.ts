@@ -1,0 +1,248 @@
+// 設計系統展示站的清單（#1132）：後台用到的每一個基礎元件、組合元件與版型各一筆。
+// 展示站的總覽與元件頁都從這裡產生；src/lib/ui-structure/showcase-catalog.guard.test.ts 拿它和實際檔案比對，
+// 新增元件或版型而沒有登記時測試失敗。實際的範例（真的元件）在 src/components/reui/showcase/specimens.tsx。
+// 守住每一筆的檢查用規格 #1128 第四節的 G 編號：說明在 GUARD_TEXT。
+
+export type CatalogLayer = 'ui' | 'patterns' | 'templates';
+export type CatalogGroup = 'form' | 'layout' | 'navigation' | 'overlay' | 'feedback' | 'display' | 'pattern' | 'template';
+
+export interface CatalogEntry {
+  /** 網址代號：/settings/design-system/components/<id>。 */
+  id: string;
+  /** 元件名稱：程式裡的名稱。 */
+  name: string;
+  /** 中文名稱。 */
+  label?: string;
+  file: string;
+  layer: CatalogLayer;
+  group: CatalogGroup;
+  /** 一句話講用途。 */
+  summary: string;
+  /** 什麼時候用。 */
+  use?: readonly string[];
+  /** 什麼時候不要用，改用什麼。 */
+  avoid?: readonly string[];
+  /** 鍵盤、名稱、點擊範圍的要求。 */
+  a11y?: readonly string[];
+  /** 守住它的檢查（G 編號）。 */
+  guards: readonly string[];
+  /** 版型的示範頁網址。 */
+  demo?: string;
+}
+
+/** 展示站比對的三個目錄。 */
+export const CATALOG_DIRS = ['src/components/reui/ui', 'src/components/reui/patterns', 'src/components/reui/templates'] as const;
+
+/** 檢查的說明（規格 #1128 第四節）。 */
+export const GUARD_TEXT: Record<string, string> = {
+  G1: '不寫色碼、px 與任意值，只用主題檔的代號（eslint rent/ds-no-raw-values）',
+  G2: '用到的代號必須在主題檔裡（token-whitelist.guard.test.ts）',
+  G3: '原始碼和登記的雜湊一致，不改寫（base-components.guard.test.ts）',
+  G4: '只匯入基礎元件與語意類別（eslint rent/ds-layer-imports）',
+  G5: '頁面只組合：不寫樣式、類別與原生元素（eslint rent/ds-page-composes-only）',
+  G6: '每個路由登記版型，主元件真的用了它（route-registry.guard.test.ts）',
+  G7: '右欄只收唯讀與導覽資料（型別測試）',
+  G8: '可填欄位只在允許的區域（渲染後量測）',
+  G9: '尺寸與字級和主題檔一致（渲染後量測）',
+  G10: '外框的捲動結構（usability.e2e.ts）',
+  G11: '可用性基準：axe、焦點、點擊範圍（usability.e2e.ts、jsx-a11y）',
+  G13: 'DESIGN.md 與主題檔的值一致（theme-sync.guard.test.ts）',
+  G14: '每頁至多一個主要動作，而且在頁首（渲染後量測）',
+  G15: '組合元件至少被兩個版型或頁面用到（patterns.guard.test.ts）',
+  G16: '列表點一列直接進詳情（渲染後量測）',
+  G17: '資訊頁內容欄的順序固定，提示只有一行字（型別測試、渲染後量測）',
+  G18: '「第 n／共 m」只在從列表打開時出現（渲染後量測）',
+};
+
+export const GROUP_LABEL: Record<CatalogGroup, string> = {
+  form: '表單與輸入',
+  layout: '版面與結構',
+  navigation: '導覽',
+  overlay: '疊層',
+  feedback: '回饋與載入',
+  display: '顯示',
+  pattern: '組合元件',
+  template: '版型',
+};
+
+const UI = 'src/components/reui/ui';
+const BASE = ['G3', 'G11'] as const;
+
+function ui(id: string, name: string, label: string, group: CatalogGroup, summary: string, more: Partial<CatalogEntry> = {}): CatalogEntry {
+  return { id, name, label, file: `${UI}/${id}.tsx`, layer: 'ui', group, summary, guards: BASE, ...more };
+}
+
+export const CATALOG: readonly CatalogEntry[] = [
+  // 表單與輸入
+  ui('button', 'Button', '按鈕', 'form', '觸發一個動作，例如儲存、送出或取消。', {
+    use: ['每個畫面至多一個主要按鈕，放在頁首右端；其他動作用外框或淡色按鈕。', '會讓資料消失或失效的動作用危險樣式，並先確認。'],
+    avoid: ['換到另一頁用連結，不用按鈕。', '開與關的設定用開關，不用按鈕。'],
+    a11y: ['只有圖示的按鈕必須有名稱（aria-label）。', '停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。'],
+  }),
+  ui('button-group', 'ButtonGroup', '按鈕組', 'form', '把同一件事的幾個按鈕排成一組。', { avoid: ['在幾個選項中選一個用切換組。'] }),
+  ui('input', 'Input', '輸入框', 'form', '輸入一行文字、數字或日期。', {
+    use: ['每個輸入框都要有標籤，寫在輸入框上方。'],
+    a11y: ['有錯時標上 aria-invalid，並用 aria-describedby 指到錯誤說明。'],
+  }),
+  ui('input-group', 'InputGroup', '輸入框組', 'form', '輸入框前後加上單位、圖示或按鈕。'),
+  ui('textarea', 'Textarea', '多行輸入框', 'form', '輸入多行文字，例如備註或退回原因。'),
+  ui('label', 'Label', '標籤', 'form', '輸入元件的名稱，點標籤會聚焦到元件。'),
+  ui('field', 'Field', '欄位', 'form', '把標籤、輸入元件、提示與錯誤排成一個欄位。', { use: ['欄位旁的提示至多一句。'] }),
+  ui('checkbox', 'Checkbox', '核取方塊', 'form', '可以複選的選項，或同意某件事。'),
+  ui('radio-group', 'RadioGroup', '單選', 'form', '在少數幾個選項中選一個，選項全部攤開。', { avoid: ['選項超過五個時改用下拉選單。'] }),
+  ui('switch', 'Switch', '開關', 'form', '立即生效的開與關。', { avoid: ['要按儲存才生效的選項用核取方塊。'] }),
+  ui('native-select', 'NativeSelect', '下拉選單', 'form', '在很多選項中選一個，用瀏覽器原生的選單。'),
+  ui('select', 'Select', '自訂下拉選單', 'form', '在很多選項中選一個，選單樣式和後台一致。'),
+  ui('slider', 'Slider', '滑桿', 'form', '在一個範圍內拖曳選值。'),
+  ui('toggle', 'Toggle', '切換鈕', 'form', '可以按下與彈起的單一按鈕。'),
+  ui('toggle-group', 'ToggleGroup', '切換組', 'form', '幾個切換鈕排成一組，選一個或多個。'),
+  // 版面與結構
+  ui('card', 'Card', '卡片', 'layout', '有標題的白底面板，裝同一個主題的內容。', { avoid: ['卡片不放在卡片裡。'] }),
+  ui('separator', 'Separator', '分隔線', 'layout', '在同一張卡片裡分開兩組內容。'),
+  ui('scroll-area', 'ScrollArea', '捲動區', 'layout', '內容超過高度時在區域內捲動。'),
+  ui('aspect-ratio', 'AspectRatio', '固定比例', 'layout', '讓圖片或預覽維持固定的長寬比。'),
+  ui('table', 'Table', '表格', 'layout', '多筆資料的欄位並排比較。'),
+  ui('item', 'Item', '列', 'layout', '清單裡的一列：標題、次要文字與動作。列表版型的每一列都是它。'),
+  ui('sidebar', 'Sidebar', '側欄', 'layout', '後台左側的選單。整個後台共用一份，在外框裡。'),
+  // 導覽
+  ui('breadcrumb', 'Breadcrumb', '麵包屑', 'navigation', '寫出這一頁在哪一層，點上一層回去。'),
+  ui('tabs', 'Tabs', '分頁', 'navigation', '在同一頁切換並列的幾組內容。', { avoid: ['有先後順序的步驟不用分頁。'] }),
+  ui('pagination', 'Pagination', '分頁碼', 'navigation', '資料太多時分成幾頁。'),
+  ui('navigation-menu', 'NavigationMenu', '導覽選單', 'navigation', '橫向的導覽連結，可展開下一層。'),
+  ui('menubar', 'Menubar', '選單列', 'navigation', '橫向的選單列，每一項展開一組指令。'),
+  ui('dropdown-menu', 'DropdownMenu', '下拉指令選單', 'navigation', '按一下按鈕展開一組指令。'),
+  ui('context-menu', 'ContextMenu', '右鍵選單', 'navigation', '在一個區域按右鍵展開一組指令。'),
+  // 疊層
+  ui('dialog', 'Dialog', '對話框', 'overlay', '需要使用者專心處理的一小段工作。', { avoid: ['看詳情不開對話框，直接進詳情頁。'] }),
+  ui('alert-dialog', 'AlertDialog', '確認視窗', 'overlay', '不能復原的動作送出前再確認一次。', { use: ['確認鍵寫出動作的名稱，例如「退回」，不寫「確定」。'] }),
+  ui('sheet', 'Sheet', '抽屜', 'overlay', '從畫面側邊滑出的面板。資訊頁在窄視窗時用它放右欄。'),
+  ui('popover', 'Popover', '浮出面板', 'overlay', '按一下後在旁邊浮出的小面板。'),
+  ui('tooltip', 'Tooltip', '提示', 'overlay', '滑過或聚焦時出現的補充說明。', { avoid: ['使用者必須知道的事不放在提示裡。'] }),
+  ui('hover-card', 'HoverCard', '滑過卡片', 'overlay', '滑過連結時預覽對象的摘要。'),
+  // 回饋與載入
+  ui('alert', 'Alert', '警示', 'feedback', '影響整頁動作的限制或錯誤，一頁至多一個。'),
+  ui('progress', 'Progress', '進度條', 'feedback', '顯示完成的比例。'),
+  ui('skeleton', 'Skeleton', '骨架', 'feedback', '載入中的佔位，外形和載入後相同，畫面不跳動。'),
+  ui('spinner', 'Spinner', '載入圖示', 'feedback', '短暫的等待，例如按下送出後。'),
+  ui('empty', 'Empty', '空狀態', 'feedback', '沒有資料、沒有權限或找不到時，寫原因與接下來會發生什麼。'),
+  ui('badge', 'Badge', '標籤', 'feedback', '狀態或分類的短字。', { use: ['狀態一律用組合元件「狀態標籤」，色調只有五種。'] }),
+  // 顯示
+  ui('avatar', 'Avatar', '頭像', 'display', '代表一個人或組織的圖或字。'),
+  ui('accordion', 'Accordion', '摺疊清單', 'display', '一次展開一段的長清單。', { avoid: ['頁面的主結構不用摺疊。'] }),
+  ui('collapsible', 'Collapsible', '可收合區', 'display', '展開或收起一段次要內容。'),
+  ui('kbd', 'Kbd', '按鍵', 'display', '寫出鍵盤上的按鍵。'),
+  ui('icon-placeholder', 'IconPlaceholder', '圖示轉接', 'display', 'ReUI 原始碼用來選圖示庫的轉接元件，後台固定用 lucide 圖示，頁面不直接用。'),
+  // 組合元件
+  {
+    id: 'filter-bar',
+    name: 'FilterBar',
+    label: '篩選列',
+    file: 'src/components/reui/patterns/FilterBar.tsx',
+    layer: 'patterns',
+    group: 'pattern',
+    summary: '列表頁首下面的一列，放檢視分頁與篩選條件。列表裡只有這一列能放可填元素。',
+    guards: ['G1', 'G2', 'G4', 'G8', 'G15'],
+  },
+  {
+    id: 'row-group',
+    name: 'RowGroup',
+    label: '列的清單',
+    file: 'src/components/reui/patterns/RowGroup.tsx',
+    layer: 'patterns',
+    group: 'pattern',
+    summary: '列表的清單，固定清單的語意與名稱，裡面放「列表的一列」。',
+    guards: ['G1', 'G2', 'G4', 'G15'],
+  },
+  {
+    id: 'list-row',
+    name: 'ListRow',
+    label: '列表的一列',
+    file: 'src/components/reui/patterns/ListRow.tsx',
+    layer: 'patterns',
+    group: 'pattern',
+    summary: '整列連到詳情：標題、次要文字、狀態標籤與最右邊的短欄位。另匯出狀態標籤，五種色調。',
+    guards: ['G1', 'G2', 'G4', 'G9', 'G15', 'G16'],
+  },
+  // 版型
+  {
+    id: 'single-template',
+    name: 'SingleTemplate',
+    label: '單欄',
+    file: 'src/components/reui/templates/SingleTemplate.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '置中的一欄，由上而下是幾個區段。用在總覽與設定。',
+    guards: ['G1', 'G2', 'G4', 'G6', 'G8', 'G9', 'G14'],
+    demo: '/settings/design-system/templates/single',
+  },
+  {
+    id: 'list-template',
+    name: 'ListTemplate',
+    label: '列表',
+    file: 'src/components/reui/templates/ListTemplate.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '頁首、篩選列與一個捲動的列表。用在列表、收件與我的待辦。',
+    guards: ['G1', 'G2', 'G4', 'G6', 'G8', 'G9', 'G14', 'G16'],
+    demo: '/settings/design-system/templates/list',
+  },
+  {
+    id: 'info-template',
+    name: 'InfoTemplate',
+    label: '資訊頁',
+    file: 'src/components/reui/templates/InfoTemplate.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '置中的內容欄加右欄。用在詳情與引導式建立；右欄只放唯讀與導覽資料。',
+    guards: ['G1', 'G2', 'G4', 'G6', 'G7', 'G8', 'G9', 'G14', 'G17', 'G18'],
+    demo: '/settings/design-system/templates/info',
+  },
+  {
+    id: 'page-frame',
+    name: 'PageFrame',
+    label: '版型外框',
+    file: 'src/components/reui/templates/PageFrame.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '三種版型共用的外框：頁首列、捲動區，資訊頁另有右欄。',
+    guards: ['G1', 'G2', 'G9', 'G10', 'G14'],
+  },
+  {
+    id: 'list-skeleton',
+    name: 'ListSkeleton',
+    label: '列表載入中',
+    file: 'src/components/reui/templates/ListSkeleton.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '列表版型載入中的畫面，外形和載入後相同。',
+    guards: ['G1', 'G2', 'G4'],
+  },
+  {
+    id: 'info-skeleton',
+    name: 'InfoSkeleton',
+    label: '資訊頁載入中',
+    file: 'src/components/reui/templates/InfoSkeleton.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '資訊頁版型載入中的畫面，外形和載入後相同。',
+    guards: ['G1', 'G2', 'G4'],
+  },
+  {
+    id: 'info-layout',
+    name: 'info-layout',
+    label: '資訊頁內容欄',
+    file: 'src/components/reui/templates/info-layout.ts',
+    layer: 'templates',
+    group: 'template',
+    summary: '資訊頁與它的載入畫面共用的內容欄寬度與間距。',
+    guards: ['G1', 'G2'],
+  },
+];
+
+/** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */
+export function catalogDiff(files: readonly string[], catalog: readonly Pick<CatalogEntry, 'file'>[]) {
+  const listed = catalog.map((e) => e.file);
+  return { missing: files.filter((f) => !listed.includes(f)), stale: listed.filter((f) => !files.includes(f)) };
+}
+
+export const catalogEntry = (id: string) => CATALOG.find((e) => e.id === id);

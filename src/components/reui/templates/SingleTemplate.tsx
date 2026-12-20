@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Check, CircleAlert, X } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/ui/alert';
 import { Badge } from '@/components/reui/ui/badge';
@@ -5,6 +6,8 @@ import { Button } from '@/components/reui/ui/button';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
+import { SpecimenRows } from '@/components/reui/showcase/specimens';
+import type { SpecimenPart } from '@/components/reui/showcase/specimen-ids';
 import PageFrame from './PageFrame';
 
 // 版型：單欄（#1132、#1128 第三節）。用在總覽與設定；這一版只有設定變體（data-variant="settings"），總覽變體由重做資產總覽的票加。
@@ -13,6 +16,8 @@ import PageFrame from './PageFrame';
 // 可填元素只在設定變體出現（G8）；主要動作只在頁首（G14），區段的動作一律是次要按鈕。
 // 存不了的原因寫在區段面板底部的 Alert，輸入框用 aria-describedby 指到它；動作完成的回饋寫在 role="status"。
 // 頁面只傳資料（下面的型別），不傳樣式、類別或任意的節點；外觀只在這裡與主題檔決定，尺寸讀主題檔的代號。
+// 展示變體（data-variant="showcase"，#1132）：設計系統展示站用。區段可以是一段元件範例（specimen），右邊是真的元件，
+// 可填元素只在範例裡（data-slot="specimen"）；區段可標出它的檔案與守住它的檢查（source）。
 // 沒有權限看這一頁時傳 notice，只顯示原因。
 // 元件來源：shadcn/ui 的 Field、Input、Button、Badge、Alert、Empty。
 
@@ -51,14 +56,17 @@ export type SingleValue =
   /** 一項檢查的結果：通過或沒通過（圖示加文字），加上實際的值。 */
   | { kind: 'check'; pass: boolean; status: string; text: string }
   /** 字級的樣本：用那一級的字寫 sample，右邊是尺寸。 */
-  | { kind: 'type'; level: TypeLevel; sample: string; text: string };
+  | { kind: 'type'; level: TypeLevel; sample: string; text: string }
+  /** 連到另一頁。 */
+  | { kind: 'link'; href: string; text: string };
 
 export interface SingleRow {
   id: string;
   label: string;
   /** 至多一句。 */
   description?: string;
-  value: SingleValue;
+  /** 沒有值時整列只有名稱與說明，例如一條規則。 */
+  value?: SingleValue;
 }
 
 /** 按鈕型的動作：頁首的主要動作，或區段的次要動作。 */
@@ -74,6 +82,10 @@ export interface SingleSection {
   /** 區段標題右端的次要動作，至多一個。 */
   action?: SingleAction;
   rows: readonly SingleRow[];
+  /** 展示變體：這一段是元件的範例（範例、變體、尺寸或狀態），一項一列，右邊是真的元件。有它時不看 rows。 */
+  specimen?: { id: string; part: SpecimenPart };
+  /** 這一段在哪個檔、由哪幾項檢查守住（G 編號）。 */
+  source?: { file: string; guards: readonly string[] };
   /** 存不了的原因：標題一句，下面一行一項。 */
   error?: { title: string; lines: readonly string[] };
   /** 動作完成後的一句回饋。傳了（含空字串）就保留 role="status" 的容器，報讀器才讀得到後來出現的內容。 */
@@ -83,8 +95,10 @@ export interface SingleSection {
 export interface SingleTemplateProps {
   /** 頁面名稱，和側欄的名稱相同。 */
   title: string;
-  /** settings：設定頁，內容欄可以有可填欄位（G8）。 */
-  variant: 'settings';
+  /** 上一層。有它時頁首是麵包屑「上一層 › 頁面名稱」。 */
+  crumb?: { label: string; href: string };
+  /** settings：設定頁，內容欄可以有可填欄位（G8）。showcase：設計系統展示站，可填元素只在元件範例裡。 */
+  variant: 'settings' | 'showcase';
   /** 頁首右端的主要動作，至多一個。 */
   action?: SingleAction;
   sections: readonly SingleSection[];
@@ -106,6 +120,12 @@ function Swatch({ hex }: { hex: string }) {
 
 function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
   switch (value.kind) {
+    case 'link':
+      return (
+        <Link href={value.href} className="shrink-0 font-medium whitespace-nowrap text-primary underline-offset-4 hover:underline">
+          {value.text}
+        </Link>
+      );
     case 'text':
       return <span className={VALUE_TEXT}>{value.text}</span>;
     case 'color':
@@ -159,6 +179,7 @@ function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
   }
 }
 
+const SOURCE_GUARDS = '守住它的檢查：';
 function Section({ section }: { section: SingleSection }) {
   const headingId = `single-${section.id}`;
   const errorId = section.error ? `${headingId}-error` : undefined;
@@ -174,16 +195,26 @@ function Section({ section }: { section: SingleSection }) {
           </Button>
         )}
       </div>
+      {section.source && (
+        <p data-slot="section-source" className="mb-2 text-xs font-medium text-muted-foreground">
+          {section.source.file}
+          {section.source.guards.length > 0 && ` · ${SOURCE_GUARDS}${section.source.guards.join('、')}`}
+        </p>
+      )}
       <div className="overflow-hidden rounded-(--radius-surface) border bg-card">
-        {section.rows.map((row) => (
-          <Field key={row.id} orientation="horizontal" data-slot="setting-row" className="min-h-12 items-center gap-6 px-4 py-2 not-first:border-t">
-            <FieldContent>
-              <FieldTitle>{row.label}</FieldTitle>
-              {row.description && <FieldDescription>{row.description}</FieldDescription>}
-            </FieldContent>
-            <Value value={row.value} errorId={errorId} />
-          </Field>
-        ))}
+        {section.specimen ? (
+          <SpecimenRows id={section.specimen.id} part={section.specimen.part} />
+        ) : (
+          section.rows.map((row) => (
+            <Field key={row.id} orientation="horizontal" data-slot="setting-row" className="min-h-12 items-center gap-6 px-4 py-2 not-first:border-t">
+              <FieldContent>
+                <FieldTitle>{row.label}</FieldTitle>
+                {row.description && <FieldDescription>{row.description}</FieldDescription>}
+              </FieldContent>
+              {row.value && <Value value={row.value} errorId={errorId} />}
+            </Field>
+          ))
+        )}
         {section.error && (
           <div className="border-t p-4">
             <Alert id={errorId} variant="destructive">
@@ -209,7 +240,7 @@ function Section({ section }: { section: SingleSection }) {
   );
 }
 
-export default function SingleTemplate({ title, variant, action, sections, notice }: SingleTemplateProps) {
+export default function SingleTemplate({ title, crumb, variant, action, sections, notice }: SingleTemplateProps) {
   const actionNode =
     action && !notice ? (
       <Button type="button" disabled={action.disabled} onClick={action.onClick}>
@@ -217,15 +248,18 @@ export default function SingleTemplate({ title, variant, action, sections, notic
       </Button>
     ) : null;
   return (
-    <PageFrame template="single" variant={variant} title={title} action={actionNode}>
+    <PageFrame template="single" variant={variant} title={title} breadcrumb={crumb} action={actionNode}>
       {notice ? (
         <Empty>
           <EmptyHeader>
+            {crumb && <h1 className="sr-only">{title}</h1>}
             <EmptyDescription>{notice}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <div className={COLUMN}>
+          {/* 頁首是麵包屑時沒有 h1：頁面標題給報讀器 */}
+          {crumb && <h1 className="sr-only">{title}</h1>}
           {sections.map((section) => (
             <Section key={section.id} section={section} />
           ))}

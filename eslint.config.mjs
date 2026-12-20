@@ -43,6 +43,9 @@ export const uiStructureExempt = [
   // 設計頁與元件展示：內部用，刻意展示各種寫法。
   "src/app/design/**",
   "src/components/DesignShowcase.tsx",
+  // 設計系統展示站的元件範例（#1132）：刻意把每種變體並排（主要按鈕、摺疊清單等），不是頁面。
+  // 頁面規則改由展示站自己的渲染後量測守：範例以外的主要按鈕只能在頁首（e2e/flows/design-system-*.e2e.ts）。G1、G2、G4 照常檢查。
+  "src/components/reui/showcase/**",
   // demo 頁：展示用，不是產品畫面。
   "src/app/demo/**",
   "src/components/DemoOtpList.tsx",
@@ -63,7 +66,8 @@ export const uiStructureExempt = [
 // 組合元件與版型可以匯入的基礎元件與工具（G4）。
 const baseImports = ["react", "next/link", "lucide-react", "class-variance-authority", "@/lib/utils", "@/components/reui/ui/", "@/components/reui/filters/", "@/components/reui/cascader/"];
 
-export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**"];
+// showcase：設計系統展示站的範例（#1132），和組合元件同一層：只排真的元件，不寫原始值。
+export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**", "src/components/reui/showcase/**"];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -169,12 +173,20 @@ const eslintConfig = defineConfig([
     rules: { "rent/ds-layer-imports": ["error", { allow: [...baseImports] }] },
   },
   {
+    // 展示站的範例（#1132）：匯入基礎元件與組合元件，排出每個元件的範例、變體、尺寸與狀態。
+    files: ["src/components/reui/showcase/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/patterns/", "./"] }] },
+  },
+  {
     files: ["src/components/reui/templates/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { rent: rentPlugin },
     rules: {
       // @/lib/record-order：列表存順序、資訊頁讀「第 n／共 m」（#1131，G18）。只讀寫瀏覽器分頁的網址順序，不是業務模組或資料讀取
-      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/lib/record-order", "./"] }],
+      // @/components/reui/showcase/：單欄版型的展示變體讀範例（#1132）
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/components/reui/showcase/", "@/lib/record-order", "./"] }],
     },
   },
   // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。
