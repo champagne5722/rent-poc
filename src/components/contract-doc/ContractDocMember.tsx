@@ -6,6 +6,7 @@ import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { ContractDocMemberView } from '@/lib/contract-doc/member-view';
 import type { SignStatus } from '@/lib/contract-doc/view';
 import { NAV_LABEL } from '@/lib/nav/labels';
+import { OWNER_ROOT_HREF } from '@/lib/nav/shared';
 import { cn } from '@/lib/utils';
 
 // 案件成員（屋主、委託人）的文件頁縮減檢視（#952，規格 #992，ADR-0117）。
@@ -28,8 +29,8 @@ export default function ContractDocMember({ doc }: { doc: ContractDocMemberView 
     <WorkspaceFrame
       title={doc.documentName}
       trail={[
-        { label: NAV_LABEL.cases, href: '/cases' },
-        { label: doc.caseTitle, href: `/cases/${encodeURIComponent(doc.caseId)}` },
+        { label: NAV_LABEL.overview, href: OWNER_ROOT_HREF },
+        { label: doc.caseTitle, href: `/owner/cases/${encodeURIComponent(doc.caseId)}` },
       ]}
       tag={<Badge variant="outline">{doc.statusLabel}</Badge>}
       actions={

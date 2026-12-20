@@ -260,7 +260,7 @@ describe('新版文件頁的操作區（#941）', () => {
   it('補抓是按鈕，不是連結；沒有補抓時不出現（#942）', () => {
     const withFix = html(['signed_pdf', 'audit_trail', 'refetch_files', 'preview_pdf']);
     expect(withFix).toMatch(/<button[^>]*>補抓已簽文件<\/button>/);
-    expect(withFix.indexOf('下載 Audit Trail File')).toBeLessThan(withFix.indexOf('補抓已簽文件'));
+    expect(withFix.indexOf('下載 簽署紀錄檔')).toBeLessThan(withFix.indexOf('補抓已簽文件'));
     expect(withFix.indexOf('補抓已簽文件')).toBeLessThan(withFix.indexOf('預覽 PDF'));
     expect(html(['signed_pdf', 'audit_trail', 'preview_pdf'])).not.toContain('補抓');
   });

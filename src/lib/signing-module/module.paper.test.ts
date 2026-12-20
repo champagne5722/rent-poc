@@ -388,7 +388,7 @@ describe('紙本任務收到完成事件後，下游與線上相同', () => {
     expect(progress?.signers.map((s) => s.status)).toEqual(['signed', 'signed']);
 
     const rows = (await fileRows()).filter((r) => r.object_key?.includes('/sign-tasks/'));
-    // 線上有已簽的 PDF 與 Audit Trail File，紙本只有已簽的 PDF
+    // 線上有已簽的 PDF 與 簽署紀錄檔，紙本只有已簽的 PDF
     expect(rows.map((r) => r.kind).sort()).toEqual(['audit_trail', 'signed_pdf', 'signed_pdf']);
     const paperDownload = await signing.downloadFile(paper, 'signed_pdf');
     expect(textOf(paperDownload.bytes)).toBe('紙本掃描檔');
@@ -543,7 +543,7 @@ describe('補抓與下載依任務的服務商分派', () => {
     expect(await fileRows()).toEqual(before);
   });
 
-  it('補抓要求兩種文件時，Audit Trail File 因紙本不支援而略過，不產生失敗紀錄', async () => {
+  it('補抓要求兩種文件時，簽署紀錄檔 因紙本不支援而略過，不產生失敗紀錄', async () => {
     const { subject, signing, taskRef } = await sentOnPaper();
     await direct(signing, taskRef, 'completed');
 
@@ -566,7 +566,7 @@ describe('補抓與下載依任務的服務商分派', () => {
     expect((await fileRows())[0]).toMatchObject({ status: 'saved', sha256: sha256Hex(scan) });
   });
 
-  it('下載 Audit Trail File 回 409 與固定訊息', async () => {
+  it('下載 簽署紀錄檔 回 409 與固定訊息', async () => {
     const { subject, signing, taskRef } = await sentOnPaper();
     await direct(signing, taskRef, 'completed');
 

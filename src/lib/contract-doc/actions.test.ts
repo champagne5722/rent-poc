@@ -26,7 +26,7 @@ describe('docActionKeys：合約狀態與權限對照', () => {
     expect(visibleDocActionKeys('awaiting_landlord', { ...base, canWrite: false })).toEqual(['preview_pdf']);
   });
 
-  it('已完成：下載已簽 PDF、Audit Trail File 與預覽 PDF，不依簽署模式分支（#982）', () => {
+  it('已完成：下載已簽 PDF、簽署紀錄檔 與預覽 PDF，不依簽署模式分支（#982）', () => {
     expect(keys('completed')).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
   });
 
@@ -75,7 +75,7 @@ describe('visibleDocActionKeys：畫面接得上的操作', () => {
   });
 });
 
-describe('補抓已簽文件與紙本的 Audit Trail File（#942）', () => {
+describe('補抓已簽文件與紙本的 簽署紀錄檔（#942）', () => {
   const files = { ...base, canRefetch: true, filesMissing: true };
 
   it('已完成、已簽檔有缺、能補抓的人：補抓出現在下載之後、預覽 PDF 之前', () => {
@@ -101,7 +101,7 @@ describe('補抓已簽文件與紙本的 Audit Trail File（#942）', () => {
     expect(visibleDocActionKeys('completed', { ...files, canWrite: false, canRefetch: false })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
   });
 
-  it('紙本簽署沒有 Audit Trail File，不出現下載，不讓使用者點到 409', () => {
+  it('紙本簽署沒有 簽署紀錄檔，不出現下載，不讓使用者點到 409', () => {
     expect(keys('completed', { paper: true })).toEqual(['signed_pdf', 'preview_pdf']);
   });
 });
