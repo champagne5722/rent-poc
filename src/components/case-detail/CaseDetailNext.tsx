@@ -7,6 +7,7 @@ import { Badge } from '@/components/reui/ui/badge';
 import DeadlineBasis, { BASIS_LIST, BasisItem } from '@/components/my-todo/DeadlineBasis';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import CaseAbandon from './CaseAbandon';
 import CaseBrokering from './CaseBrokering';
 import CaseDetailTabs from './CaseDetailTabs';
 import CaseDocumentActions from './CaseDocumentActions';
@@ -26,6 +27,7 @@ import { cn } from '@/lib/utils';
 // 步驟、前提、文件項目與進度由案件模型推導後放在 detail 上（lib/case-detail），這裡不自己判斷。
 // 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
 // 看得到什麼由登入者與案件的關係決定（#913）。
+// 放棄案件（#1049）：概況最後一區，danger 樣式，確認視窗寫明不終止合約。
 // 主要動作（#945）：下一步那一項合約的送簽、複製為新草稿、撤回，放在屬性欄上方的動作區；和文件頁同一份判斷與同一組按鈕。非主辦的成員沒有。
 
 const ITEM_ICON: Record<DocumentTone, { icon: LucideIcon; className: string }> = {
@@ -185,6 +187,8 @@ export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextPro
       )}
       {scope === 'host' && detail.brokering && <CaseBrokering caseId={detail.id} brokering={detail.brokering} />}
       {detail.members && <CaseMembers caseId={detail.id} members={detail.members} canAddCoLessee={detail.canAddCoLessee === true} />}
+      {/* 危險動作放概況最後（#1049）：danger 樣式，不是 primary；只給主辦組織 */}
+      {scope === 'host' && detail.abandon && <CaseAbandon caseId={detail.id} view={detail.abandon} />}
     </>
   );
 

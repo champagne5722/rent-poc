@@ -1,4 +1,6 @@
-import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, type CaseRecord } from '../case-store';
+import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, loadCaseSnapshot, type CaseRecord } from '../case-store';
+import { abandonPanelView } from '../case-abandon-view';
+import { abandonBlocker } from '../cases';
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
@@ -286,6 +288,22 @@ async function readBrokering(tx: OrgTx, record: CaseRecord, now: Date, canEdit: 
   };
 }
 
+/**
+ * 放棄案件的入口（#1049）。樣子和舊版同一個函式（abandonPanelView）：還差什麼由 abandonBlocker 從案件的文件狀態算出。
+ * 有沒有權限由呼叫端傳入（`case.abandon`）；這裡只決定畫面要不要給入口，真正的檢查在 POST /api/cases/[id]/abandon。
+ */
+async function readAbandon(tx: OrgTx, record: CaseRecord, canAbandon: boolean): Promise<{ abandon?: NonNullable<ReturnType<typeof abandonPanelView>> }> {
+  if (!canAbandon) return {};
+  const view = abandonPanelView({
+    state: record.state,
+    isHost: true,
+    readOnly: false,
+    canAbandon,
+    abandonBlocker: abandonBlocker(await loadCaseSnapshot(tx, record), {}),
+  });
+  return view ? { abandon: view } : {};
+}
+
 /** 登入者能不能送簽這件案件的合約（和送簽 API 的 `contract.draft_send` 同一個身分判斷）。呼叫端沒傳權限函式時視為不能。 */
 async function readCanWriteContract(tx: OrgTx, record: CaseRecord, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<boolean> {
   if (!read || record.currentContractId === null) return false;
@@ -304,6 +322,8 @@ export interface ReadCaseDetailInput {
     addCoLessee?: boolean;
     /** 指派經紀人與上傳不動產說明書（`mandate.broker_lease`，#1048）。不傳視為不能：仍看得到租約的狀態，沒有按鈕。 */
     brokering?: boolean;
+    /** 放棄案件（`case.abandon`，#1049）：主辦組織的管理員與業務人員，案件在草稿或簽署中。不傳視為不能：不帶入口。 */
+    abandon?: boolean;
     /**
      * 登入者對一份合約的操作權限（#945）。和文件頁同一個函式（readDocPermissions），由呼叫端在已綁定身分的交易內傳入。
      * 不傳視為都不能：不帶主要動作。
@@ -445,6 +465,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     members: memberRows,
     canAddCoLessee,
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
+    ...(await readAbandon(tx, record, can?.abandon === true)),
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions)),
     // 下一步那一項：和 nextStepOf 同一個挑法
     ...(await readMainAction(tx, signingItems.find((i) => i.status !== 'done' && i.next), parts.waiting.length > 0 || record.state === 'aborted' || record.state === 'active' || parts.step === 'ended', now, can?.contractActions).then((a) => (a ? { mainAction: a } : {}))),

@@ -219,25 +219,3 @@ describe('前往操作（MIL-268）', () => {
     expect(render(detail({ isHost: true }), false)).not.toContain('前往操作');
   });
 });
-
-describe('放棄案件區段（MIL-253）', () => {
-  const host = { isHost: true, canAbandon: true, case: { state: 'draft' as CaseState } };
-
-  it('草稿、主辦組織、有權限：顯示「放棄案件」按鈕', () => {
-    const html = render(detail(host), false);
-    expect(html).toContain('data-confirm="放棄案件"');
-  });
-
-  it('簽署中、有權限的人：只顯示撤回送簽的順序說明，沒有按鈕', () => {
-    const html = render(detail({ isHost: true, canAbandon: true, abandonBlocker: 'document_in_signing', case: { state: 'signing' as CaseState } }), false);
-    expect(html).toContain('還有文件在簽署中，不能直接放棄案件。');
-    expect(html).not.toContain('data-confirm="放棄案件"');
-  });
-
-  it('沒有權限、唯讀的案件成員版本、其他狀態：不顯示', () => {
-    expect(render(detail({ ...host, canAbandon: false }), false)).not.toContain('data-confirm="放棄案件"');
-    expect(render(detail({ ...host, isHost: false }), true)).not.toContain('data-confirm="放棄案件"');
-    expect(render(detail({ isHost: true, canAbandon: true, abandonBlocker: 'wrong_state', case: { state: 'active' as CaseState } }), false)).not.toContain('data-confirm="放棄案件"');
-    expect(render(detail({ isHost: true, canAbandon: false, case: { state: 'signing' as CaseState } }), false)).not.toContain('還有文件在簽署中，不能直接放棄案件。');
-  });
-});
