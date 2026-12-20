@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { SendCheckReason } from '../contracts/send-check';
 import type { Contract } from '../types';
 import { draftSendPlan } from './send-plan';
 
-// 草稿的送簽前判斷（#945）：還差哪些項目，與送簽確認視窗要列的簽署順序。純函式，和送簽 API 用同一組檢查函式。
-
-const NOW = new Date('2026-12-20T04:00:00.000Z');
+// 草稿的送簽前判斷（#945、#1116）：還差哪些項目，與送簽確認視窗要列的簽署順序。
+// 還差的項目是送簽前檢查（lib/contracts/send-check）的原因，判斷本身的測試在 send-check.test.ts 與送簽前檢查 API 的 route 測試；
+// 這裡測原因怎麼換成畫面的一條一條、各連到哪裡。
 
 const fields = {
   landlordName: '陳大明',
@@ -45,13 +46,18 @@ function lease(over: Partial<Contract> = {}, f: Record<string, unknown> = {}): C
   } as Contract;
 }
 
+const ID = '01HZ00000000000000ABCDEF00';
+const base = `/contracts/${ID}`;
+const ready = { reasons: [], caseId: 'CASE1' };
+const blocked = (...reasons: SendCheckReason[]) => ({ reasons, caseId: 'CASE1' });
+
 describe('draftSendPlan', () => {
   it('不是草稿沒有送簽前判斷', () => {
-    expect(draftSendPlan({ contract: lease({ status: 'awaiting_tenant' }), mandateItems: null, now: NOW })).toBeNull();
+    expect(draftSendPlan({ contract: lease({ status: 'awaiting_tenant' }), mandateItems: null, check: ready })).toBeNull();
   });
 
-  it('填齊且可簽日已到：沒有缺項；簽署順序依規則表，姓名取合約欄位（承租人先簽，出租人後簽）', () => {
-    const plan = draftSendPlan({ contract: lease(), mandateItems: null, now: NOW })!;
+  it('送簽前檢查沒有原因：沒有缺項；簽署順序依規則表，姓名取合約欄位（承租人先簽，出租人後簽）', () => {
+    const plan = draftSendPlan({ contract: lease(), mandateItems: null, check: ready })!;
     expect(plan.blockers).toEqual([]);
     expect(plan.signers.map((s) => [s.order, s.role, s.name])).toEqual([
       [1, '承租人', '林小華'],
@@ -59,92 +65,75 @@ describe('draftSendPlan', () => {
     ]);
   });
 
-  it('欄位沒填齊：列出缺的欄位，一項一條', () => {
-    const plan = draftSendPlan({ contract: lease({}, { tenantName: '', rent: null }), mandateItems: null, now: NOW })!;
-    expect(plan.blockers.length).toBeGreaterThanOrEqual(2);
-    expect(plan.blockers.join('|')).toContain('租金還沒填');
+  it('缺項就是送簽前檢查的原因，一項一條，順序不變', () => {
+    const plan = draftSendPlan({
+      contract: lease(),
+      mandateItems: null,
+      check: blocked({ code: 'fields_missing', message: '租金還沒填', field: '租金' }, { code: 'practitioner_not_assigned', message: '尚未指派執業人員' }, { code: 'review_not_delivered', message: '請先記錄交付契約全文的日期' }),
+    })!;
+    expect(plan.blockers).toEqual(['租金還沒填', '尚未指派執業人員', '請先記錄交付契約全文的日期']);
+    expect(plan.links).toHaveLength(3);
+    expect(plan.linkLabels).toHaveLength(3);
   });
 
-  it('還沒記錄交付日，或交付後還沒滿三個曆日：列為還差一項，並寫出可簽日', () => {
-    const notDelivered = draftSendPlan({ contract: lease({ review_delivered_on: null }), mandateItems: null, now: NOW })!;
-    expect(notDelivered.blockers.some((b) => b.includes('交付'))).toBe(true);
-    const open = draftSendPlan({ contract: lease({ review_delivered_on: '2026-12-19' }), mandateItems: null, now: NOW })!;
-    expect(open.blockers.some((b) => b.includes('2026-12-23'))).toBe(true);
+  it('沒設定簽署方式是線上；草稿設為紙本時 method 是 paper，確認視窗據此寫列印簽章', () => {
+    expect(draftSendPlan({ contract: lease(), mandateItems: null, check: ready })!.method).toBe('online');
+    expect(draftSendPlan({ contract: lease({ signing_method: 'paper' } as never), mandateItems: null, check: ready })!.method).toBe('paper');
   });
 
-  it('欄位形狀壞掉時當成沒填完，不讓整頁壞掉', () => {
+  it('欄位形狀壞掉時不讓整頁壞掉', () => {
     const broken = lease({ contract_type: 'management' } as Partial<Contract>, {});
-    expect(() => draftSendPlan({ contract: broken, mandateItems: null, now: NOW })).not.toThrow();
+    expect(() => draftSendPlan({ contract: broken, mandateItems: null, check: blocked({ code: 'fields_missing', message: '合約欄位還沒填', field: '合約欄位' }) })).not.toThrow();
   });
 
-  describe('缺項的「繼續編輯」連結（#949）', () => {
-    it('每個缺項有一個連結，帶到草稿續編頁對應的欄位', () => {
-      const plan = draftSendPlan({ contract: lease({}, { rent: null }), mandateItems: null, now: NOW })!;
-      const index = plan.blockers.findIndex((b) => b === '租金還沒填');
-      expect(plan.links![index]).toBe('/contracts/01HZ00000000000000ABCDEF00/edit#f-rent');
-      expect(plan.links!).toHaveLength(plan.blockers.length);
+  describe('每一項連到哪裡（#949、#1116）：有對應位置的才連', () => {
+    const one = (reason: SendCheckReason, contract = lease()) => {
+      const plan = draftSendPlan({ contract, mandateItems: null, check: blocked(reason) })!;
+      return { href: plan.links![0], label: plan.linkLabels![0] };
+    };
+
+    it('缺的欄位：連到草稿續編頁對應的欄位', () => {
+      expect(one({ code: 'fields_missing', message: '租金還沒填', field: '租金' })).toEqual({ href: `${base}/edit#f-rent`, label: '繼續編輯' });
     });
 
-    it('審閱期的缺項帶到記錄交付日的欄位', () => {
-      const plan = draftSendPlan({ contract: lease({ review_delivered_on: null }), mandateItems: null, now: NOW })!;
-      expect(plan.links!).toEqual(['/contracts/01HZ00000000000000ABCDEF00/edit#f-review-delivery']);
-    });
-
-    it('找不到對應欄位的缺項，連結帶到續編頁頂端，不帶錨點', () => {
-      const plan = draftSendPlan({ contract: lease({}, { propertyAddress: '' }), mandateItems: null, now: NOW })!;
-      expect(plan.links!.every((l) => l === null || l.startsWith('/contracts/01HZ00000000000000ABCDEF00/edit'))).toBe(true);
+    it('找不到對應欄位：連到續編頁頂端，不帶錨點', () => {
+      expect(one({ code: 'fields_missing', message: '不存在的欄位還沒填', field: '不存在的欄位' }).href).toBe(`${base}/edit`);
     });
 
     it('包租契約書附件的缺項連到附件頁', () => {
-      const contract = lease({ contract_type: 'master_lease' as never }, { templateId: 'master-lease-agreement', templateVersion: 4, contractDate: '' });
-      const plan = draftSendPlan({ contract, mandateItems: null, now: NOW })!;
-      const annex = plan.blockers.findIndex((b) => b.startsWith('現況確認書第'));
-      expect(annex).toBeGreaterThanOrEqual(0);
-      expect(plan.links![annex]).toBe('/contracts/01HZ00000000000000ABCDEF00/attachments/condition');
-    });
-  });
-
-  describe('簽名框缺項（#950）', () => {
-    it('沒有簽名框：每位簽署人一條缺項，連結帶到簽署區', () => {
-      const plan = draftSendPlan({ contract: lease({ signature_fields: [] }), mandateItems: null, now: NOW })!;
-      expect(plan.blockers).toEqual(['承租人還沒有簽名框', '出租人還沒有簽名框']);
-      expect(plan.links).toEqual(['/contracts/01HZ00000000000000ABCDEF00/edit#signature-area', '/contracts/01HZ00000000000000ABCDEF00/edit#signature-area']);
+      const contract = lease({ contract_type: 'master_lease' as never }, { templateId: 'master-lease-agreement', templateVersion: 4 });
+      expect(one({ code: 'fields_missing', message: '現況確認書第 1 項還沒填', field: '現況確認書第 1 項' }, contract).href).toBe(`${base}/attachments/condition`);
     });
 
-    it('簽名框缺項排在欄位缺項之後、審閱期之前', () => {
-      const plan = draftSendPlan({ contract: lease({ signature_fields: [], review_delivered_on: null }, { rent: null }), mandateItems: null, now: NOW })!;
-      expect(plan.blockers.slice(0, 3)).toEqual(['租金還沒填', '承租人還沒有簽名框', '出租人還沒有簽名框']);
-      expect(plan.blockers.at(-1)).toContain('交付');
-    });
-  });
-
-  describe('簽署方式與現況確認附件頁的簽名框（#951）', () => {
-    const base = '/contracts/01HZ00000000000000ABCDEF00';
-    const box = (signer: string, id: string, page = 0) => ({ id, signer, page, x: 0.1, y: 0.1, w: 0.2, h: 0.05 });
-    const sublease = (over: Partial<Contract> = {}) =>
-      lease({ contract_type: 'sublease' as never, signature_fields: [box('party_a', 'a'), box('party_b', 'b'), box('practitioner', 'p')] as never, ...over }, { routing: { caseKind: 'sublease', brokerMediated: false } });
-
-    it('沒設定簽署方式是線上；草稿設為紙本時 method 是 paper，確認視窗據此寫列印簽章', () => {
-      expect(draftSendPlan({ contract: lease(), mandateItems: null, now: NOW })!.method).toBe('online');
-      expect(draftSendPlan({ contract: lease({ signing_method: 'paper' } as never), mandateItems: null, now: NOW })!.method).toBe('paper');
+    it('簽署區域與附件頁的簽名框：連到簽署區', () => {
+      expect(one({ code: 'signature_field_missing', message: '請至少為承租人設定一個簽署區域' }).href).toBe(`${base}/edit#signature-area`);
+      expect(one({ code: 'status_annex_signature_missing', message: '現況確認附件頁沒有簽名框' }).href).toBe(`${base}/edit#signature-area`);
     });
 
-    it('紙本不擋審閱期、不需要簽名框（和送簽 API 一致）', () => {
-      const plan = draftSendPlan({ contract: lease({ signing_method: 'paper', signature_fields: [], review_delivered_on: null } as never), mandateItems: null, now: NOW })!;
-      expect(plan.blockers).toEqual([]);
+    it('審閱期：連到記錄交付日的欄位', () => {
+      expect(one({ code: 'review_not_delivered', message: '請先記錄交付契約全文的日期' }).href).toBe(`${base}/edit#f-review-delivery`);
+      expect(one({ code: 'review_period_open', message: '可簽日是 2026-12-23' }).href).toBe(`${base}/edit#f-review-delivery`);
     });
 
-    it('傳入頁面地圖時，附件頁缺簽名框列為缺項，連結帶到簽署區（預覽就在那裡）', () => {
-      const plan = draftSendPlan({ contract: sublease(), mandateItems: null, now: NOW, pages: { statusAnnexPage: 3 } })!;
-      const i = plan.blockers.findIndex((b) => b.includes('現況確認') && b.includes('簽名框'));
-      expect(i).toBeGreaterThanOrEqual(0);
-      expect(plan.links![i]).toBe(`${base}/edit#signature-area`);
+    it('期間重疊：連到租期起日', () => {
+      expect(one({ code: 'term_overlap', message: '期間重疊' }).href).toBe(`${base}/edit#f-startDate`);
     });
 
-    it('附件頁也有框就沒有這一項', () => {
-      const withAnnex = sublease({ signature_fields: [box('party_a', 'a'), box('party_b', 'b'), box('practitioner', 'p'), box('practitioner', 'q', 3), box('party_a', 'r', 3), box('party_b', 's', 3)] as never });
-      const plan = draftSendPlan({ contract: withAnnex, mandateItems: null, now: NOW, pages: { statusAnnexPage: 3 } })!;
-      expect(plan.blockers.filter((b) => b.includes('簽名框'))).toEqual([]);
+    it('出租權源與物件核對：連到物件頁', () => {
+      const contract = lease({ property_id: 'PROP1' } as Partial<Contract>);
+      expect(one({ code: 'property_not_verified', message: '物件尚未通過平台的文件核對' }, contract)).toEqual({ href: '/properties/PROP1', label: '查看物件' });
+      expect(one({ code: 'primary_authority_lapsed', message: '出租權源已失效' }, contract).href).toBe('/properties/PROP1');
+    });
+
+    it('不動產說明書與附件二：連到案件頁', () => {
+      expect(one({ code: 'disclosure_required', message: '請先完成不動產說明書的簽署' })).toEqual({ href: '/cases/CASE1', label: '前往案件' });
+      expect(one({ code: 'consent_not_sendable', message: '上一份附件二還在簽署中，請先撤回' }).href).toBe('/cases/CASE1');
+    });
+
+    it('畫面上沒有業者能補的位置：不連（執業人員資格、委託人自己填的聯絡資料、共有人同意）', () => {
+      expect(one({ code: 'credential_not_signable', message: '證書已過期' })).toEqual({ href: null, label: null });
+      expect(one({ code: 'mandator_contact_required', message: '委託人戶籍地址還沒填，請委託人填寫', field: '委託人戶籍地址' }).href).toBeNull();
+      expect(one({ code: 'co_owner_consent_below_threshold', message: '共有人同意未達門檻' }).href).toBeNull();
     });
   });
 });

@@ -239,6 +239,10 @@ describe('簽署方式與紙本列印說明（#951）', () => {
     expect(text(render(contract('lease', {}, { routing: undefined })))).toContain('還沒記錄交付契約全文的日期');
   });
 
+  it('包租不受審閱期管：沒有交付日也不列入缺項（#1164）', () => {
+    expect(text(render(contract('master_lease', {}, { routing: undefined }))).match(/還沒記錄交付契約全文的日期/)).toBeNull();
+  });
+
   it('草稿以外的狀態不能改簽署方式：沒有選擇', () => {
     const html = render(contract('lease', { status: 'awaiting_tenant' }));
     expect(html).not.toContain('role="radiogroup"');

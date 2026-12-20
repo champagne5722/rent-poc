@@ -143,7 +143,7 @@ export default function ContractDocNext({ doc, notice }: ContractDocNextProps) {
         <>
           <SignActionButtons signer={sign.signer} busy={sign.busy} onOpenConfirm={sign.onOpenConfirm} onGetLink={sign.onGetLink} />
           <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} sendPlan={doc.sendPlan} paper={doc.paper} />
-          <SendBlockersNote blockers={blockers} links={doc.sendPlan?.links} />
+          <SendBlockersNote blockers={blockers} links={doc.sendPlan?.links} linkLabels={doc.sendPlan?.linkLabels} />
           <SignFeedbackView feedback={sign.feedback} busy={sign.busy} canRetry={sign.signer !== null} onGetLink={sign.onGetLink} />
           <ResendConfirm signer={sign.signer} open={sign.confirmOpen} onClose={sign.onCloseConfirm} onConfirm={sign.onConfirmResend} />
         </>

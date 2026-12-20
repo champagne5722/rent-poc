@@ -56,11 +56,21 @@ export function prepareContractSigners(
     return refuse(`請先指派${[...new Set(roles)].join('、')}`);
   }
 
-  // 每個席位都要有簽署區域。合併後一位簽署人對應多個席位，所以逐席位檢查，不逐簽署人。紙本不檢查（見 method）
+  // 每個席位都要有簽署區域。紙本不檢查（見 method）。送簽前檢查已列出全部缺的席位（prepareContractSend），這裡用同一個函式擋第一個
   if (method === 'paper') return { ok: true, signers: built.signers, plan: route.plan };
-  const missingSeat = route.plan.seats.find((seat) => fieldsOfSeat(route.plan, seat.ruleId, contract.signature_fields).length === 0);
-  if (missingSeat) return refuse(`請至少為${seatLabel(route.plan.seats, missingSeat, contract.contract_type)}設定一個簽署區域`);
+  const [missing] = missingSignatureFields(contract, route.plan);
+  if (missing) return refuse(missing.message);
   return { ok: true, signers: built.signers, plan: route.plan };
+}
+
+/**
+ * 線上送簽時沒有簽署區域的席位，依簽署順序列出（ADR-0021 決議 5）。合併後一位簽署人對應多個席位，所以逐席位檢查，不逐簽署人。
+ * 送簽前檢查（prepareContractSend）列出全部，prepareContractSigners 擋第一個，兩處用同一個函式。
+ */
+export function missingSignatureFields(contract: Pick<Contract, 'contract_type' | 'signature_fields'>, plan: SignaturePlan): { seatRuleId: string; message: string }[] {
+  return plan.seats
+    .filter((seat) => fieldsOfSeat(plan, seat.ruleId, contract.signature_fields).length === 0)
+    .map((seat) => ({ seatRuleId: seat.ruleId, message: `請至少為${seatLabel(plan.seats, seat, contract.contract_type)}設定一個簽署區域` }));
 }
 
 /** 席位的稱謂。有兩位執業人員時（居間加包租）加上法定稱謂，才分得出是哪一席。 */

@@ -20,6 +20,7 @@ import { PUT as putMandatorContact } from '../cases/[id]/mandator-contact/route'
 import { POST } from './route';
 import { deliverDraft, DELIVERED_LONG_AGO } from './review-delivery-test-kit';
 import { POST as deliver } from './[id]/review-delivery/route';
+import { checkThenSend } from './send-check-test-kit';
 
 // 簽署模組把文件寫在 DATA_DIR。換成暫存目錄，測試不碰 repo 的 data/
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -219,7 +220,8 @@ describe('送簽到完成', () => {
 
   it('委託人還沒填戶籍地址、通訊地址與電話：送簽被擋下，原因碼指出要請委託人填（業者填不了）', async () => {
     const { id } = await ready({ mandatorFills: false });
-    const res = await send(req('POST'), ctx(id));
+    // 送簽前檢查 API 與送簽一致（#1116）
+    const { res } = await checkThenSend(id);
     expect(res.status).toBe(400);
     const body = await json(res);
     expect(body.code).toBe('mandator_contact_required');
@@ -248,7 +250,7 @@ describe('送簽到完成', () => {
 
   it('缺簽署區域時送簽被擋下，原因含附件頁的簽名框', async () => {
     const { id } = await ready();
-    const res = await send(req('POST'), ctx(id));
+    const { res } = await checkThenSend(id);
     expect(res.status).toBe(400);
   });
 

@@ -10,7 +10,10 @@ import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
 import { Button } from '@/components/reui/ui/button';
 import { hasCreateScreen } from '@/lib/case-create/entries';
 import type { NewCaseKind } from '@/lib/property-case-entry';
+import AddSubletUnitDialog from './AddSubletUnitDialog';
+import ArchiveAssetButton from './ArchiveAssetButton';
 import HostedListings from './HostedListings';
+import OwnershipRosterSection from './OwnershipRosterSection';
 import ListingSection from './ListingSection';
 import { Section } from './shared';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
@@ -51,6 +54,7 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
   // 對話框關閉時只把 open 關掉、留著內容，淡出的過程中字才不會消失
   const [creating, setCreating] = useState<{ kind: NewCaseKind; requestId?: string }>(create ?? { kind: 'lease' });
   const creatable = detail.actions.filter((a) => hasCreateScreen(a.kind));
+  const manage = detail.management;
 
   return (
     <>
@@ -73,25 +77,36 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
       <WorkspaceFrame
         title={detail.title}
         trail={[{ label: NAV_LABEL.properties, href: '/properties' }]}
-        tag={<Badge variant="outline">{detail.healthLabel}</Badge>}
+        tag={
+          <>
+            <Badge variant="outline">{detail.healthLabel}</Badge>
+            {detail.management?.archived && <Badge variant="outline">已封存</Badge>}
+          </>
+        }
         context={
           <>
             {detail.units.length} 個租賃單位・{detail.caseCount} 件案件
           </>
         }
         aside={{ facts: detail.facts }}
-        actions={creatable.map((a) => (
-          <Button
-            key={a.kind}
-            size="sm"
-            onClick={() => {
-              setCreating({ kind: a.kind as NewCaseKind });
-              setCreateOpen(true);
-            }}
-          >
-            {a.label}
-          </Button>
-        ))}
+        actions={
+          <>
+            {creatable.map((a) => (
+              <Button
+                key={a.kind}
+                size="sm"
+                onClick={() => {
+                  setCreating({ kind: a.kind as NewCaseKind });
+                  setCreateOpen(true);
+                }}
+              >
+                {a.label}
+              </Button>
+            ))}
+            {manage?.canManage && !manage.archived && <AddSubletUnitDialog propertyId={detail.id} title={detail.title} />}
+            {manage?.canArchive && <ArchiveAssetButton id={detail.id} title={detail.title} archived={manage.archived} />}
+          </>
+        }
       >
         {detail.healthReasons.length > 0 && (
           <Section title="需要處理">
@@ -163,6 +178,8 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
                 </ul>
               )}
             </Section>
+
+            {manage && <OwnershipRosterSection roster={manage.ownershipRoster} />}
           </TabsContent>
 
           <TabsContent value="cases" className="flex flex-col gap-8">

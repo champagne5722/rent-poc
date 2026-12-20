@@ -16,7 +16,7 @@ export const DOC_ACTION_LABELS: Record<DocActionKey, string> = {
   resend: '重寄簽署通知',
   sign_link: '取得簽署連結',
   signed_pdf: '下載已簽 PDF',
-  audit_trail: '下載 簽署紀錄檔',
+  audit_trail: '下載簽署紀錄檔',
   refetch_files: '補抓已簽文件',
   copy: '複製為新草稿',
   preview_pdf: '預覽 PDF',

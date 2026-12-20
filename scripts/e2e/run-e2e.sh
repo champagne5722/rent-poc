@@ -16,9 +16,10 @@
 # 這兩件事讓長流程（例如五種業務）每次隨機失敗一題。next start 不編譯，也沒有記憶體重啟。
 # 要測 next dev 專有的行為（熱更新，e2e/flows/dev-server-reload.e2e.ts）時用 E2E_SERVER=dev。
 #
-# 正式建置的伺服器是 NODE_ENV=production，所以外殼另外設定兩個值，都只在這次執行有效：
+# 正式建置的伺服器是 NODE_ENV=production，所以外殼另外設定三個值，都只在這次執行有效：
 #   AUTH_SECRET     正式環境沒有它就停用登入。每次執行隨機產生，不寫進任何檔案。
 #   MAILER_ADAPTER  正式環境必須明寫。設成 log，測試才能從 /demo/otp 取驗證碼（開發環境本來就是 log）。
+#   E2E_DEMO_DATA   設成 1。正式建置預設關閉示範資料，測試會用到（src/lib/demo-seed/enabled.ts，#1131）。
 #
 # 簽署走 mock 模式：外殼清掉 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET，不呼叫點點簽。
 # 登入走 email 驗證碼：Mailer 用 log adapter，測試從 /demo/otp 取碼。應用程式碼沒有為測試開後門。
@@ -85,7 +86,7 @@ done
 # 正式建置在 PGlite 啟動前跑完：建置不連資料庫，也不需要登入的金鑰。兩者錯開，記憶體尖峰才不會疊加
 if [ "$SERVER" = start ]; then
   echo "正式建置中（log：$BUILD_LOG）"
-  if ! env NEXT_DIST_DIR=$DIST NEXT_TELEMETRY_DISABLED=1 npx next build > "$BUILD_LOG" 2>&1; then
+  if ! env NEXT_DIST_DIR=$DIST NEXT_TELEMETRY_DISABLED=1 E2E_DEMO_DATA=1 npx next build > "$BUILD_LOG" 2>&1; then
     echo "正式建置失敗" >&2; tail -40 "$BUILD_LOG" >&2; exit 1
   fi
 fi
@@ -108,9 +109,12 @@ if [ "${CI:-}" = true ] && [ "${MEM_KB:-0}" -ge $((15 * 1024 * 1024)) ]; then
   DEV_NODE_OPTIONS="$DEV_NODE_OPTIONS --max-old-space-size=10240"
 fi
 
+# E2E_DEMO_DATA=1：正式建置的 NODE_ENV 是 production，示範資料（網址的 account、示範代號的案件與物件、登入頁的示範帳號）預設關閉。
+# E2E 是測試環境，用到示範資料（例如 usability.e2e.ts 的「我的待辦（帶 account）」），所以宣告開啟（src/lib/demo-seed/enabled.ts，#1131）。
+# 建置也帶它：預先產生的靜態頁面在建置時就決定有沒有示範資料。
 SERVER_ENV=(env -u DOTTEDSIGN_CLIENT_ID -u DOTTEDSIGN_CLIENT_SECRET $OPERATOR_ENV
   NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1
-  MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1)
+  MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1 E2E_DEMO_DATA=1)
 
 if [ "$SERVER" = start ]; then
   # next start 會印「does not work with output: standalone」的警告：部署用 standalone 的 server.js，

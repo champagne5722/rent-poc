@@ -21,8 +21,8 @@ import { POST as copyContract } from './[id]/copy/route';
 import { PUT as putContract } from './[id]/route';
 import { GET as getPdf } from './[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
-import { POST as send } from './[id]/send/route';
 import { POST as postContract } from './route';
+import { checkThenSend } from './send-check-test-kit';
 
 // 包租契約書與附件二（#855，ADR-0112 決議 4、5）：同一個動作送出，兩份都完成案件才生效。接縫是 route handler 的 response。
 
@@ -91,8 +91,9 @@ const detailOf = async (caseId: string) => {
   if (detail.kind !== 'ok') throw new Error('讀不到案件');
   return detail;
 };
-const sendOk = async (id: string, payload?: unknown) => {
-  const res = await send(req('POST', payload), params({ id }));
+// 送簽前先問送簽前檢查 API，斷言兩者一致（#1116）
+const sendOk = async (id: string, payload?: { method: 'online' | 'paper' }) => {
+  const { res } = await checkThenSend(id, payload?.method);
   expect({ status: res.status, body: await json(res) }).toMatchObject({ status: 200, body: { data: { id } } });
 };
 const advanceContract = (id: string, event: string) => advance(req('POST', { contract_id: id, event }));
@@ -120,7 +121,8 @@ describe('線上簽署', () => {
   it('缺立約日或附件：兩份都不送', async () => {
     const { id, caseId } = await readyDraft();
     expect((await putContract(req('PUT', { fields: { contractDate: '' } }), params({ id }))).status).toBe(200);
-    const res = await send(req('POST'), params({ id }));
+    // 送簽前檢查 API 與送簽一致（#1116）
+    const { res } = await checkThenSend(id);
     expect(res.status).toBe(400);
     expect((await json(res)).error).toContain('立約日');
     expect((await detailOf(caseId)).case.state).toBe('draft');

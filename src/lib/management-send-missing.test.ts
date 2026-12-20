@@ -7,8 +7,8 @@ import { MANDATOR_CONTACT_REQUIRED_CODE, mandatorContactFilled, splitSendMissing
 // 送簽前缺漏欄位的分組（MIL-212 畫面段甲）。畫面用的原因碼必須與送簽 route 回的碼相同。
 
 describe('原因碼', () => {
-  it('與送簽回的碼相同（送簽的核心在 lib/contracts/send.ts，route 與種子共用）', () => {
-    const send = readFileSync(join(process.cwd(), 'src/lib/contracts/send.ts'), 'utf8');
+  it('與送簽回的碼相同（擋下條件在 lib/contracts/send-check.ts，送簽與送簽前檢查共用，#1116）', () => {
+    const send = readFileSync(join(process.cwd(), 'src/lib/contracts/send-check.ts'), 'utf8');
     expect(send).toContain(`'${MANDATOR_CONTACT_REQUIRED_CODE}'`);
   });
 });

@@ -37,16 +37,29 @@ export function subleaseConsentBlockReason(contract: MasterLeaseContract, env: P
  * 由包租契約書產生附件二的草稿（還沒送簽的改內容，已結束的另建一份）。
  * 上一份已完成而內容沒有變時沿用（`done`）：契約書被拒簽後重送，出租人不必重簽。內容變了就另建一份，要重簽。
  */
+export const CONSENT_IN_SIGNING_MESSAGE = '上一份附件二還在簽署中，請先撤回';
+
+/**
+ * 包租契約書送簽時，附件二擋下的原因；能送是 null。只讀，不寫資料。
+ * 送簽前檢查（lib/contracts/send-check.ts，#1116）與 prepareSubleaseConsent 用同一份：內容的缺漏，加上上一份還在簽署中。
+ */
+export function subleaseConsentSendBlock(contract: MasterLeaseContract, current: { status: string } | null, env: Partial<Record<string, string | undefined>> = process.env): string | null {
+  const blocked = subleaseConsentBlockReason(contract, env);
+  if (blocked) return blocked;
+  return current?.status === 'signing' ? CONSENT_IN_SIGNING_MESSAGE : null;
+}
+
 export async function prepareSubleaseConsent(tx: OrgTx, caseId: string, contract: MasterLeaseContract, options: { now?: Date; env?: Partial<Record<string, string | undefined>> } = {}): Promise<PreparedConsent> {
-  const blocked = subleaseConsentBlockReason(contract, options.env ?? process.env);
+  const current = await currentDocument(tx, caseId, 'sublease_consent');
+  const blocked = subleaseConsentSendBlock(contract, current, options.env ?? process.env);
   if (blocked) return { ok: false, message: blocked };
   // blocked 為 null 代表立約日已通過 isCalendarDate
   const consent = subleaseConsentFromMasterLease(contract.fields, { masterLeaseContractDate: contract.fields.contractDate! });
   const signer = { name: contract.fields.landlordName, email: contract.fields.landlordEmail };
-  const current = await currentDocument(tx, caseId, 'sublease_consent');
   if (current?.status === 'completed' && isDeepStrictEqual(current.fieldValues, JSON.parse(JSON.stringify(consent)))) return { ok: true, done: true, documentId: current.id, consent, signer };
   const saved = await saveDocumentDraft(tx, caseId, 'sublease_consent', { sourceContractId: contract.id, fieldValues: consent }, { now: options.now, replaceCompleted: true });
-  if (!saved.ok) return { ok: false, message: '上一份附件二還在簽署中，請先撤回' };
+  // 讀取之後狀態被改動時的最後防線，原因同上
+  if (!saved.ok) return { ok: false, message: CONSENT_IN_SIGNING_MESSAGE };
   return { ok: true, done: false, documentId: saved.id, consent, signer };
 }
 

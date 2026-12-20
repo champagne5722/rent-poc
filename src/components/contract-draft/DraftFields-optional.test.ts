@@ -31,10 +31,7 @@ function view(type: Contract['contract_type'], over: Record<string, unknown> = {
       disabled,
       onChange: () => undefined,
       onTouch: () => undefined,
-      reviewDate: null,
-      reviewMessage: null,
-      reviewBusy: false,
-      onReviewDate: () => undefined,
+      review: { on: null, at: null, cleared: false, message: null, error: null, busy: false, today: '2026-12-21', now: new Date('2026-12-21T12:00:00+08:00'), onRecord: () => undefined, onEdit: () => undefined },
     }),
   );
 }

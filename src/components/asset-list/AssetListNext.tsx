@@ -120,11 +120,11 @@ export function assetListConfig(rows: readonly AssetListRow[], onInitiate: (row:
         label: '流動狀況',
         defaultOn: true,
         hideBelow: 'lg',
-        widthClass: 'w-44',
+        widthClass: 'w-60',
         interactive: true,
         render: (row, cell) =>
           isProperty(row) && row.established ? (
-            <span className="flex min-w-0 items-center gap-x-1 truncate">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1">
               {FLOW_STATUS_ORDER.filter((s) => row.flowCounts[s] > 0).flatMap((s, i) => [
                 ...(i > 0 ? [<span key={`${s}-sep`} aria-hidden>・</span>] : []),
                 <Button key={s} type="button" variant="ghost" size="xs" aria-label={`${FLOW_STATUS_LABEL[s]} ${row.flowCounts[s]}，只看這個狀況的租賃單位：${row.title}`} onClick={() => cell.openPeek(s)}>

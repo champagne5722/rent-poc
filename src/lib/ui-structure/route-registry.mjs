@@ -35,7 +35,7 @@ export const ROUTE_REGISTRY = [
   { route: '/contracts/[id]/edit', page: 'src/app/contracts/[id]/edit/page.tsx', mains: [], template: 'info', status: 'pending', kind: '引導式建立' },
   { route: '/contracts/new', page: 'src/app/contracts/new/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '重導', reason: REDIRECT },
   { route: '/desk', page: 'src/app/desk/(list)/page.tsx', mains: ['src/components/DeskQueue.tsx'], template: 'list', status: 'migrated', kind: '列表' },
-  { route: '/desk/co-owner-consents/[id]', page: 'src/app/desk/co-owner-consents/[id]/page.tsx', mains: ['src/components/CoOwnerConsentReviewPanel.tsx'], template: 'info', status: 'pending', kind: '詳情' },
+  { route: '/desk/co-owner-consents/[id]', page: 'src/app/desk/co-owner-consents/[id]/page.tsx', mains: ['src/components/CoOwnerConsentReviewPanel.tsx'], template: 'info', status: 'migrated', kind: '詳情' },
   { route: '/desk/items/[id]', page: 'src/app/desk/items/[id]/page.tsx', mains: ['src/components/CredentialReviewPanel.tsx', 'src/components/DeskItemPanel.tsx'], template: 'info', status: 'pending', kind: '詳情' },
   { route: '/desk/ownership/[id]', page: 'src/app/desk/ownership/[id]/page.tsx', mains: ['src/components/OwnershipReviewPanel.tsx'], template: 'info', status: 'pending', kind: '詳情' },
   { route: '/inquiries', page: 'src/app/inquiries/(list)/page.tsx', mains: ['src/components/InquiryList.tsx'], template: 'list', status: 'pending', kind: '列表' },

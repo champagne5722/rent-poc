@@ -20,6 +20,8 @@ import type { Contract, ManagementContractFields, SignatureField } from '@/lib/t
 import DraftFormView from './DraftFields';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
+import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewMissingItem, type ReviewRecord } from '@/lib/contract-draft/review-field';
+import { taipeiDateOf } from '@/lib/review-period';
 import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
@@ -54,7 +56,7 @@ function itemsWithScopes(contract: Contract, fields: Record<string, unknown>, it
 }
 
 /** 一次存檔做的事：欄位、委託範圍（委託管理，範圍有變才送），再讀回交付日。同步過的範圍記在這個函式的閉包裡。 */
-function saveOf(contract: Contract, mandateItems: MandateItem[] | null, onReviewDate: (date: string | null) => void) {
+function saveOf(contract: Contract, mandateItems: MandateItem[] | null, onReviewReadback: (date: string | null) => void, recordRevision: { get: () => number }) {
   let syncedScopes = JSON.stringify(mandateItems?.map((i) => i.scopes) ?? null);
   return async (snapshot: Record<string, unknown>): Promise<{ ok: true } | { ok: false; message: string }> => {
     const snapshotContract = {
@@ -78,8 +80,10 @@ function saveOf(contract: Contract, mandateItems: MandateItem[] | null, onReview
         syncedScopes = scopes;
       }
     }
+    // 讀回期間若記錄了新的交付日，這份讀回已過期，不能蓋掉剛記錄的日期
+    const revision = recordRevision.get();
     const delivered = await fetchReviewDelivered(contract.id);
-    if (delivered !== undefined) onReviewDate(delivered);
+    if (delivered !== undefined && revision === recordRevision.get()) onReviewReadback(delivered);
     return { ok: true };
   };
 }
@@ -90,7 +94,15 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [fields, setFields] = useState<Record<string, unknown>>(() => (readOnly ? (contract.fields as unknown as Record<string, unknown>) : initialDraftFields(contract)));
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
-  const [reviewDate, setReviewDate] = useState<string | null>(contract.review_delivered_on ?? null);
+  const [review, setReview] = useState<ReviewRecord>({ on: contract.review_delivered_on ?? null, at: contract.review_delivered_at ?? null, cleared: false });
+  const reviewDate = review.on;
+  const [today] = useState(() => taipeiDateOf(new Date()));
+  // 記錄交付日的次數：欄位存檔的讀回比對它，期間有新記錄就丟掉過期的讀回
+  const [recordRevision] = useState(() => {
+    let count = 0;
+    return { get: () => count, bump: () => void (count += 1) };
+  });
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewMessage, setReviewMessage] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -150,15 +162,14 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     // 簽名框：和頁首「送簽前還差」同一個函式（draftSendPlan 也用它）
     for (const text of signatureBoxBlockers(current, pageMap)) list.push({ text, href: `#${SIGNATURE_ANCHOR}` });
     // 紙本不受審閱期的閘門管（和頁首的送簽前判斷一致），不列交付日
-    if (!reviewDate && method !== 'paper') {
+    // 審閱期的判斷用送簽 API 的同一個函式（reviewPeriodSendReasons），包租不套審閱期（#1164、#910）
+    const reviewItem = reviewMissingItem(current, method, new Date());
+    if (reviewItem) {
       ids.add(REVIEW_ANCHOR);
-      list.push({
-        text: '還沒記錄交付契約全文的日期',
-        href: `#${REVIEW_ANCHOR}`,
-      });
+      list.push({ text: reviewItem.text, href: `#${REVIEW_ANCHOR}` });
     }
     return { ids, list };
-  }, [readOnly, current, items, reviewDate, method, pageMap, contract.contract_type, contract.id]);
+  }, [readOnly, current, items, method, pageMap, contract.contract_type, contract.id]);
 
   // 存檔的排程在 draft-saver（可單獨測試），存什麼在 saveOf。合約與委託標的在這個頁面的生命週期內不變（整頁載入），所以只建一次
   const [saver] = useState(() =>
@@ -169,7 +180,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         // 欄位存完，預覽重新讀 PDF：預覽和送出的 PDF 用同一份內容
         if (state.kind === 'saved') setPdfVersion((v) => v + 1);
       },
-      save: saveOf(contract, mandateItems, setReviewDate),
+      save: saveOf(contract, mandateItems, (date) => setReview((prev) => afterReviewReadback(prev, date)), recordRevision),
     }),
   );
 
@@ -207,23 +218,31 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     [saver],
   );
 
+  // 欄位離開或輸入完成才呼叫（DraftFields 的 ReviewDeliveryField 先檢查過格式與「不得晚於今天」；這裡再檢查一次，檢查用時點是現在）
   const onReviewDate = useCallback(
     async (date: string) => {
+      const decision = decideReviewCommit({ draft: date, recorded: null, today: taipeiDateOf(new Date()) });
+      if (decision.kind === 'error') {
+        setReviewError(decision.message);
+        return;
+      }
       setReviewBusy(true);
       setReviewMessage(null);
+      setReviewError(null);
       // 先把還沒存的內容存完：欄位存檔會清掉交付日，順序反了就白記錄；簽名框存檔不清，一併存完是讓送簽前的資料齊全
       await saver.flush();
       await sigSaver.flush();
       const result = await recordReviewDelivery(contract.id, date);
       setReviewBusy(false);
       if (!result.ok) {
-        setReviewMessage(result.message);
+        setReviewError(result.message);
         return;
       }
-      setReviewDate(result.deliveredOn);
+      recordRevision.bump();
+      setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
       setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
     },
-    [contract.id, saver, sigSaver],
+    [contract.id, saver, sigSaver, recordRevision],
   );
 
   // 必附現況確認附件還沒有內容時，畫面帶入預設清單；存下來，送簽前的檢查與畫面才看到同一份資料
@@ -391,10 +410,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           disabled={readOnly}
           onChange={onChange}
           onTouch={onTouch}
-          reviewDate={reviewDate}
-          reviewMessage={reviewMessage}
-          reviewBusy={reviewBusy}
-          onReviewDate={(d) => void onReviewDate(d)}
+          review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>
       <section id={SIGNATURE_ANCHOR} tabIndex={-1} aria-labelledby="sec-signature" className="flex flex-col gap-3">

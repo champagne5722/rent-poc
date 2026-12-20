@@ -100,7 +100,7 @@ export interface ColumnDef<Row> {
   /** 預設是否顯示。 */
   defaultOn: boolean;
   render: (row: Row, cell: CellContext) => ReactNode;
-  /** 儲存格裡有按鈕或連結時設 true。整列的點擊區改成蓋在列底下的一顆按鈕，儲存格的內容浮在上面，避免按鈕裡面再放按鈕。 */
+  /** 儲存格裡有按鈕或連結時設 true。整列的點擊區（開摘要的按鈕或換頁的連結）改成蓋在列底下，儲存格的內容浮在上面，避免互動元素裡面再放互動元素。這欄也不截斷，按鈕不會被裁掉。 */
   interactive?: boolean;
   /** 窄螢幕是否隱藏（只影響元件的排版，不影響純函式）。 */
   hideBelow?: 'sm' | 'md' | 'lg' | 'xl';

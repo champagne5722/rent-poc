@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import ReuiRoot from '@/components/reui/ReuiRoot';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/reui/ui/breadcrumb';
 
-// 所有版型共用的外框內層（#1130）：工作區卡片頂端一列頁首，下面一個捲動區。
-// 頁首只放頁面名稱與至多一個主要動作（右端，#1128 D10）；主要動作由版型傳進 action，這裡不另外提供別的動作位置。
-// 列表與單欄用它，沒有右欄。資訊頁加右欄時再加一個參數（#1128 第三節）。
+// 所有版型共用的外框內層（#1130、#1131）：工作區卡片頂端一列頁首，下面一個捲動區；資訊頁另有右欄。
+// 頁首左邊是頁面名稱；資訊頁改成麵包屑「列表名稱 › 這一筆」，頁面標題（h1）在內容欄。
+// 頁首右端依序是工具（資訊頁的「第 n／共 m」與右欄開關）與至多一個主要動作（#1128 D10）。主要動作由版型傳進 action，這裡不另外提供別的動作位置。
+// 右欄只有資訊頁有（#1128 第三節）：寬度是主題的 --aside-width，視窗窄於 lg 時收起，由版型提供開關。
 // data-ds="linear" 讓主題檔的值生效（theme-linear.css），data-template 讓渲染後量測知道這是哪一種版型。
 // data-variant 是版型的變體（單欄的 settings，#1132）：渲染後量測用它判斷這一頁能不能有可填元素（G8）。
 // frame-fill：後台外框看到這個類別就把自己的頂部列讓給這一列，只留側欄開關（AppShell.module.css）。它要求頁首是它的直接子層。
@@ -14,31 +17,81 @@ export interface PageFrameProps {
   /** 版型的變體。單欄的設定頁傳 settings。 */
   variant?: string;
   title: string;
+  /** 有值時頁首左邊是麵包屑「列表名稱 › 這一筆」（current，沒傳時用 title），不寫 h1（資訊頁的 h1 在內容欄）。 */
+  breadcrumb?: { label: string; href: string; current?: string };
+  /** 頁首右端、主要動作之前的工具，例如「第 n／共 m」。 */
+  tools?: ReactNode;
   /** 頁首右端的主要動作。至多一個。 */
   action?: ReactNode;
+  /** 右欄。只有資訊頁傳。 */
+  aside?: ReactNode;
+  /** 右欄的內容還在載入（骨架）：標上 aria-busy，報讀器知道這一份還沒有內容。 */
+  asideBusy?: boolean;
   children: ReactNode;
 }
 
-export default function PageFrame({ template, variant, title, action, children }: PageFrameProps) {
+export default function PageFrame({ template, variant, title, breadcrumb, tools, action, aside, asideBusy, children }: PageFrameProps) {
+  const region = (
+    <div
+      role="region"
+      aria-label={title}
+      // 捲動區是這條規則的例外：會捲動的區域必須能用鍵盤聚焦（axe 的 scrollable-region-focusable）
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={0}
+      data-scroll-region="workspace"
+      className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+    >
+      {children}
+    </div>
+  );
   return (
     <ReuiRoot data-ds="linear" data-template={template} data-variant={variant} className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
       <header data-slot="page-header" className="flex h-(--shell-header-height) shrink-0 items-center gap-2 border-b pr-2.5">
-        <h1 data-slot="page-name" className="truncate text-sm font-medium">
-          {title}
-        </h1>
-        {action && <div className="ml-auto flex shrink-0 items-center gap-2">{action}</div>}
+        {breadcrumb ? (
+          <Breadcrumb className="min-w-0 flex-1">
+            <BreadcrumbList className="flex-nowrap">
+              <BreadcrumbItem className="shrink-0">
+                <BreadcrumbLink asChild>
+                  <Link href={breadcrumb.href}>{breadcrumb.label}</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem className="min-w-0">
+                <BreadcrumbPage data-slot="page-name" className="truncate">
+                  {breadcrumb.current ?? title}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        ) : (
+          <h1 data-slot="page-name" className="truncate text-sm font-medium">
+            {title}
+          </h1>
+        )}
+        {(tools || action) && (
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {tools}
+            {action}
+          </div>
+        )}
       </header>
-      <div
-        role="region"
-        aria-label={title}
-        // 捲動區是這條規則的例外：會捲動的區域必須能用鍵盤聚焦（axe 的 scrollable-region-focusable）
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        tabIndex={0}
-        data-scroll-region="workspace"
-        className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-      >
-        {children}
-      </div>
+      {aside ? (
+        <div className="flex min-h-0 flex-1">
+          {region}
+          {/* data-placement="inline"：原位的右欄。窄於 lg 時收起，內容改在頁首按鈕打開的抽屜（data-placement="sheet"，只在打開時掛上） */}
+          <aside
+            data-slot="page-aside"
+            data-placement="inline"
+            aria-label="屬性"
+            aria-busy={asideBusy || undefined}
+            className="hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block"
+          >
+            {aside}
+          </aside>
+        </div>
+      ) : (
+        region
+      )}
     </ReuiRoot>
   );
 }

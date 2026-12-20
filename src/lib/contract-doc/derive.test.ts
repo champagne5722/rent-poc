@@ -64,7 +64,6 @@ function input(overrides: Partial<ContractDocInput> = {}): ContractDocInput {
     documents: [],
     canWrite: true,
     canSign: true,
-    now: new Date('2026-12-20T04:00:00.000Z'),
     ...overrides,
   };
 }
@@ -451,37 +450,28 @@ describe('補抓已簽文件（#942）', () => {
   });
 });
 
-describe('contractDocOf：草稿的送簽前判斷（#945）', () => {
-  const boxes = [
-    { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 },
-    { id: 'b', signer: 'party_b', page: 0, x: 0.1, y: 0.2, w: 0.2, h: 0.05 },
-  ] as never;
-  const ready = { contract: contract({ review_delivered_on: '2026-12-10', signature_fields: boxes }) };
+describe('contractDocOf：草稿的送簽前判斷（#945、#1116）', () => {
+  // 判斷是送簽前檢查（lib/contracts/send-check）的結果，由載入函式傳入；這裡測它怎麼決定送簽按鈕與缺項
+  const ready = { contract: contract(), sendCheck: { reasons: [], caseId: CASE_ID } };
 
-  it('草稿填齊、可簽日已到、有寫入權限：操作有送簽，帶簽署順序給確認視窗，沒有缺項', () => {
+  it('送簽前檢查沒有原因、有寫入權限：操作有送簽，帶簽署順序給確認視窗，沒有缺項', () => {
     const doc = contractDocOf(input(ready));
     expect(doc.actions).toEqual(['edit', 'send', 'preview_pdf']);
     expect(doc.sendPlan?.blockers).toEqual([]);
     expect(doc.sendPlan?.signers.map((s) => `${s.order}.${s.role}.${s.name}`)).toEqual(['1.承租人.林小華', '2.出租人.陳大明']);
   });
 
-  it('沒填完：沒有送簽，缺項列在 sendPlan，讓畫面寫出還差哪幾項', () => {
-    const doc = contractDocOf(input({ contract: contract({ review_delivered_on: '2026-12-10', fields: { ...leaseFields, rent: null } as never }) }));
+  it('送簽前檢查有原因：沒有送簽，原因列在 sendPlan，讓畫面寫出還差哪幾項（含要讀資料庫才知道的出租權源）', () => {
+    const sendCheck = { reasons: [{ code: 'fields_missing' as const, message: '租金還沒填', field: '租金' }, { code: 'property_not_verified' as const, message: '物件尚未通過平台的文件核對' }], caseId: CASE_ID };
+    const doc = contractDocOf(input({ ...ready, sendCheck }));
     expect(doc.actions).toEqual(['edit', 'preview_pdf']);
-    expect(doc.sendPlan?.blockers.join('|')).toContain('租金');
+    expect(doc.sendPlan?.blockers).toEqual(['租金還沒填', '物件尚未通過平台的文件核對']);
   });
 
-  it('還沒到可簽日：沒有送簽，缺項寫出可簽日', () => {
-    const doc = contractDocOf(input({ contract: contract({ review_delivered_on: '2026-12-19' }) }));
+  it('沒有送簽前檢查的結果：不給送簽，不讓人按了才被擋下', () => {
+    const doc = contractDocOf(input({ contract: contract() }));
     expect(doc.actions).not.toContain('send');
-    expect(doc.sendPlan?.blockers.join('|')).toContain('2026-12-23');
-  });
-
-  it('帶頁面地圖時，附件頁缺簽名框和其他缺項同一份：不能送簽，列出缺什麼（#951）', () => {
-    const sub = contract({ contract_type: 'sublease', review_delivered_on: '2026-12-10', fields: { ...leaseFields, routing: { caseKind: 'sublease', brokerMediated: false } } as never, signature_fields: [...(boxes as never[]), { id: 'p', signer: 'practitioner', page: 0, x: 0.1, y: 0.3, w: 0.2, h: 0.05 }] as never });
-    const doc = contractDocOf(input({ contract: sub, statusAnnexPages: { statusAnnexPage: 3 } }));
-    expect(doc.actions).not.toContain('send');
-    expect(doc.sendPlan?.blockers.join('|')).toContain('現況確認');
+    expect(doc.sendPlan ?? null).toBeNull();
   });
 
   it('沒有寫入權限的人：沒有送簽，也不帶 sendPlan（簽署人姓名與缺項不給唯讀的人）', () => {
