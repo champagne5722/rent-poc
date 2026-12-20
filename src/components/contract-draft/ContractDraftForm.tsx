@@ -27,7 +27,7 @@ import { fetchReviewDelivered, recordReviewDelivery, saveDraftFields, saveMandat
 // - 停在上次的位置：記住最後聚焦的欄位（瀏覽器本機），重開時捲到那裡；缺項連結帶 #錨點時以錨點為準。
 // - 草稿以外的狀態唯讀：欄位全部停用、不存檔，合約送簽之後不得改寫（data-model 2.2、ADR-0006）。API 也會擋（409）。
 // - 當事人與標的由建立時帶入，不能改（#948）；平台帶入與委託人自己填的欄位列在唯讀區。
-// - 審閱期的交付日走自己的 API（記錄時檢查日期）；內容改動時資料庫會清掉交付日，所以每次存檔後讀回。
+// - 審閱期的交付日走自己的 API（記錄時檢查日期）；只有契約內容（欄位）改動時資料庫會清掉交付日，所以欄位存檔後讀回；簽名框存檔不讀回（#1071、#1075）。
 // 簽署區（每位簽署人的簽名框）與 PDF 預覽是 #950：簽名框自己一個存檔排程（只送 signature_fields），欄位存完後預覽重新讀 PDF。
 // 簽名框缺漏和欄位缺項是同一份送簽前缺項（lib/contract-doc/signature-blockers）。確認送簽是 #951。
 
@@ -173,18 +173,12 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     }),
   );
 
-  // 簽名框的存檔：只送 signature_fields。存完讀回交付日（資料庫在內容改動時清掉它）
+  // 簽名框的存檔：只送 signature_fields。改簽名框不會清空交付日：審閱對象是條款內容，簽名框位置不是（#1071），所以存完不讀回。
   const [sigSaver] = useState(() =>
     createDraftSaver<SignatureField[]>({
       delayMs: SAVE_DELAY_MS,
       onState: setSigSave,
-      save: async (snapshot) => {
-        const result = await saveSignatureFields(contract.id, snapshot);
-        if (!result.ok) return result;
-        const delivered = await fetchReviewDelivered(contract.id);
-        if (delivered !== undefined) setReviewDate(delivered);
-        return { ok: true };
-      },
+      save: (snapshot) => saveSignatureFields(contract.id, snapshot),
     }),
   );
 
@@ -217,7 +211,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     async (date: string) => {
       setReviewBusy(true);
       setReviewMessage(null);
-      // 先把還沒存的內容存完：存檔會清掉交付日，順序反了就白記錄
+      // 先把還沒存的內容存完：欄位存檔會清掉交付日，順序反了就白記錄；簽名框存檔不清，一併存完是讓送簽前的資料齊全
       await saver.flush();
       await sigSaver.flush();
       const result = await recordReviewDelivery(contract.id, date);
@@ -450,7 +444,6 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         ) : !readOnly && signing.seats ? (
           <SeatSummary seats={signing.seats} fields={sigFields} pages={pageMap} />
         ) : null}
-        {!readOnly && !signing.paper && <p className="text-xs text-muted-foreground">放置或移動簽名框會清除已記錄的交付日，要重新記錄。</p>}
         {!signing.seats && !readOnly && <p className="text-sm text-destructive">{signing.reason}。調整後才能放簽名框。</p>}
         <SignatureArea contractId={contract.id} fields={sigFields} seats={signing.seats} readOnly={readOnly} paper={signing.paper} version={pdfVersion} onChange={onSignatureChange} onPageMap={setPageMap} />
       </section>
