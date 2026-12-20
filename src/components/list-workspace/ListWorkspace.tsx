@@ -333,8 +333,9 @@ function ListRow<Row>({
   const direct = config.rowMenu ? undefined : actions[0];
   const menuActions = config.rowMenu ? actions : actions.slice(1);
   const menuLabel = config.rowMenu?.label ?? '更多操作';
-  const cellClass = (c: ColumnDef<Row>) => cn('shrink-0 items-center gap-1 truncate text-xs text-muted-foreground', c.hideBelow ? HIDE_BELOW[c.hideBelow] : 'flex', c.widthClass, c.align === 'end' && 'justify-end text-right');
-  // 有儲存格裡放按鈕時，整列的點擊區是蓋在底下的一顆按鈕，內容浮在上面且不吃點擊，只有互動的儲存格吃點擊
+  // 互動欄不截斷：按鈕被裁掉時仍在 Tab 順序裡，焦點外框看不到（#1158）
+  const cellClass = (c: ColumnDef<Row>) => cn('shrink-0 items-center gap-1 text-xs text-muted-foreground', !c.interactive && 'truncate', c.hideBelow ? HIDE_BELOW[c.hideBelow] : 'flex', c.widthClass, c.align === 'end' && 'justify-end text-right');
+  // 有儲存格裡放按鈕時，整列的點擊區是蓋在底下的一顆按鈕或連結，內容浮在上面且不吃點擊，只有互動的儲存格吃點擊
   const overlay = columns.some((c) => c.interactive);
   const body = (
     <>
@@ -342,7 +343,7 @@ function ListRow<Row>({
       <span className="min-w-0 shrink truncate font-medium">{config.primary(row)}</span>
       <span className="flex-1" />
       {columns.map((c) => (
-        <span key={c.id} className={cn(cellClass(c), overlay && c.interactive && 'pointer-events-auto relative')}>
+        <span key={c.id} className={cn(cellClass(c), overlay && c.interactive && 'relative [&>*]:pointer-events-auto')}>
           {c.render(row, { openPeek: onOpen })}
         </span>
       ))}
@@ -353,7 +354,14 @@ function ListRow<Row>({
   const rowClass = 'flex min-h-11 min-w-0 flex-1 items-center gap-3 px-6 text-left text-sm';
   return (
     <div data-list-row className={cn('relative flex items-center border-b hover:bg-accent/60', active && 'bg-accent', archived && 'text-muted-foreground')}>
-      {href !== null ? (
+      {href !== null && overlay ? (
+        <>
+          <Link href={href} aria-current={active || undefined} className="absolute inset-0 focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="sr-only">{config.rowName(row)}</span>
+          </Link>
+          <div className={cn(rowClass, 'pointer-events-none relative')}>{body}</div>
+        </>
+      ) : href !== null ? (
         <Link href={href} className={rowClass}>
           {body}
         </Link>
