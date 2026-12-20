@@ -149,15 +149,18 @@ function MenuItems({ items, selected, unread }: { items: readonly AdminMenuEntry
 function SettingsMenu({ items, selected }: { items: readonly AdminMenuEntry[]; selected: AdminMenuKey | undefined }) {
   const inSettings = items.some((item) => item.key === selected);
   const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? inSettings;
+  // 箭頭直接依開合畫出方向，不用旋轉動畫：轉到一半時看起來像換行符號（#1132 的截圖）
+  const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <Collapsible open={toggled ?? inSettings} onOpenChange={setToggled}>
+    <Collapsible open={open} onOpenChange={setToggled}>
       <SidebarMenu>
         <SidebarMenuItem>
           <CollapsibleTrigger asChild>
-            <SidebarMenuButton size="sm" tooltip={NAV_GROUP_LABEL.settings} className="group/settings text-sm">
+            <SidebarMenuButton size="sm" tooltip={NAV_GROUP_LABEL.settings} className="text-sm">
               <Settings aria-hidden />
               <span>{NAV_GROUP_LABEL.settings}</span>
-              <ChevronRight className="ml-auto transition-transform group-data-[state=open]/settings:rotate-90" aria-hidden />
+              <Chevron className="ml-auto" aria-hidden />
             </SidebarMenuButton>
           </CollapsibleTrigger>
         </SidebarMenuItem>

@@ -11,11 +11,12 @@ export const SINGLE_DEMO_HREF = `${DESIGN_SYSTEM_HREF}/templates/single`;
 export const LIST_DEMO_HREF = `${DESIGN_SYSTEM_HREF}/templates/list`;
 export const INFO_DEMO_HREF = `${DESIGN_SYSTEM_HREF}/templates/info`;
 
-const CRUMB = { label: NAV_LABEL.designSystem, href: DESIGN_SYSTEM_HREF };
+/** 三個示範頁的頁首：設計系統 › 版型 › 版型名稱。「版型」連到總覽的版型區段。 */
+const CRUMB = { label: NAV_LABEL.designSystem, href: DESIGN_SYSTEM_HREF, trail: [{ label: '版型', href: `${DESIGN_SYSTEM_HREF}#single-templates` }] };
 
 export function demoSingleView(): SingleTemplateProps {
   return {
-    title: '示範：組織設定',
+    title: '單欄',
     crumb: CRUMB,
     variant: 'settings',
     sections: [
@@ -62,7 +63,8 @@ const ROWS: readonly ListRowData[] = [
 
 export function demoListView(): ListTemplateProps {
   return {
-    title: '示範：合約',
+    title: '列表',
+    crumb: CRUMB,
     action: { label: '建立合約', href: `${INFO_DEMO_HREF}?mode=guided` },
     views: [
       { id: 'all', label: '全部', rows: ROWS, emptyText: '還沒有合約。物件通過審核後，就能從物件建立第一份合約。' },
@@ -72,12 +74,14 @@ export function demoListView(): ListTemplateProps {
   };
 }
 
-const LIST = { label: '示範：合約', href: LIST_DEMO_HREF };
+const LIST = { label: '列表', href: LIST_DEMO_HREF };
 
 export function demoDetailView(): InfoTemplateProps {
   return {
     mode: 'detail',
     list: LIST,
+    breadcrumb: CRUMB,
+    crumb: '資訊頁',
     title: '信義路三段 120 號 5 樓',
     owner: '屋主 王小明 · 承租人 林志豪',
     status: { label: '簽署中', tone: 'progress' },
@@ -152,7 +156,8 @@ export function demoGuidedView(draft: GuidedDraft, submitted: boolean, handlers:
   return {
     mode: 'guided',
     list: LIST,
-    crumb: '建立合約',
+    breadcrumb: CRUMB,
+    crumb: '資訊頁',
     title: '建立合約',
     owner: '物件 信義路三段 120 號 5 樓',
     progress: { done: 2, total: 4 },

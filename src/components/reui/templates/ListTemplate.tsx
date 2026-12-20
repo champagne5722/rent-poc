@@ -9,7 +9,7 @@ import FilterBar from '@/components/reui/patterns/FilterBar';
 import ListRow, { type ListRowData } from '@/components/reui/patterns/ListRow';
 import RowGroup from '@/components/reui/patterns/RowGroup';
 import { markOpenedFromList, rememberListOrder } from '@/lib/record-order';
-import PageFrame from './PageFrame';
+import PageFrame, { type Breadcrumb } from './PageFrame';
 
 // 版型：列表（#1130、#1128 第三節）。用在列表、收件、我的待辦。
 // 區域固定：頁首列（頁面名稱，主要動作在右端，至多一個）、篩選列、一個捲動的列表。沒有右欄。
@@ -32,6 +32,8 @@ export interface ListView {
 export interface ListTemplateProps {
   /** 頁面名稱，和側欄的名稱相同。 */
   title: string;
+  /** 上一層。有它時頁首是麵包屑「上一層 › 頁面名稱」，h1 只給報讀器。一般的列表是一級頁面，不傳。 */
+  crumb?: Omit<Breadcrumb, 'current'>;
   /** 主要動作，只在這一頁能建立東西時才傳。 */
   action?: { label: string; href: string };
   views: readonly ListView[];
@@ -41,7 +43,7 @@ export interface ListTemplateProps {
   notice?: string;
 }
 
-export default function ListTemplate({ title, action, views, filterLabel = '檢視', notice }: ListTemplateProps) {
+export default function ListTemplate({ title, crumb, action, views, filterLabel = '檢視', notice }: ListTemplateProps) {
   const [viewId, setViewId] = useState(views[0]?.id ?? '');
   const view = views.find((v) => v.id === viewId) ?? views[0];
   const order = notice || !view ? [] : view.rows.flatMap((row) => (row.href ? [row.href] : []));
@@ -68,7 +70,9 @@ export default function ListTemplate({ title, action, views, filterLabel = '檢�
   ) : null;
 
   return (
-    <PageFrame template="list" title={title} action={actionNode}>
+    <PageFrame template="list" title={title} breadcrumb={crumb} action={actionNode}>
+      {/* 頁首是麵包屑時沒有 h1：頁面標題給報讀器 */}
+      {crumb && <h1 className="sr-only">{title}</h1>}
       {notice || !view ? (
         <Empty>
           <EmptyHeader>

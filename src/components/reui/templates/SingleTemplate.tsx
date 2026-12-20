@@ -8,7 +8,7 @@ import { Field, FieldContent, FieldDescription, FieldTitle } from '@/components/
 import { Input } from '@/components/reui/ui/input';
 import { SpecimenRows } from '@/components/reui/showcase/specimens';
 import type { SpecimenPart } from '@/components/reui/showcase/specimen-ids';
-import PageFrame from './PageFrame';
+import PageFrame, { type Breadcrumb } from './PageFrame';
 
 // 版型：單欄（#1132、#1128 第三節）。用在總覽與設定；目前有設定變體（data-variant="settings"）與設計系統展示站用的展示變體（showcase），總覽變體由重做資產總覽的票加。
 // 區域固定：頁首列（頁面名稱、至多一個主要動作在右端，#1128 D10）、置中內容欄（最寬 --content-max-width）。沒有右欄。
@@ -95,8 +95,8 @@ export interface SingleSection {
 export interface SingleTemplateProps {
   /** 頁面名稱，和側欄的名稱相同。 */
   title: string;
-  /** 上一層。有它時頁首是麵包屑「上一層 › 頁面名稱」。 */
-  crumb?: { label: string; href: string };
+  /** 上一層。有它時頁首是麵包屑「上一層 › 頁面名稱」；trail 是中間的層。 */
+  crumb?: Omit<Breadcrumb, 'current'>;
   /** settings：設定頁，內容欄可以有可填欄位（G8）。showcase：設計系統展示站，可填元素只在元件範例裡。 */
   variant: 'settings' | 'showcase';
   /** 頁首右端的主要動作，至多一個。 */

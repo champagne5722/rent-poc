@@ -151,4 +151,16 @@ describe('右欄的型別只收唯讀與導覽資料（G7）', () => {
     const heading: InfoTemplateProps['sections'][number] = { kind: 'title', id: 't', title: '標題' };
     expect([ok, node, field, action, heading]).toHaveLength(5);
   });
+
+  describe('多層的麵包屑（設計系統的版型示範頁，#1132）', () => {
+    const header = (out: string) => out.slice(out.indexOf('<header'), out.indexOf('</header>'));
+    const crumb = { label: '設計系統', href: '/settings/design-system', trail: [{ label: '版型', href: '/settings/design-system#single-templates' }] };
+    it('頁首依序是第一層、中間層、這一頁，前兩層是連結', () => {
+      const out = header(html({ breadcrumb: crumb, crumb: '資訊頁' }));
+      expect(out).toMatch(/href="\/settings\/design-system"[^>]*>設計系統<[\s\S]*href="\/settings\/design-system#single-templates"[^>]*>版型<[\s\S]*>資訊頁</);
+    });
+    it('頁面仍有唯一的 h1', () => {
+      expect(html({ breadcrumb: crumb, crumb: '資訊頁' }).match(/<h1/g)).toHaveLength(1);
+    });
+  });
 });

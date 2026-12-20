@@ -33,7 +33,7 @@ describe('資訊頁示範：詳情', () => {
   const v = demoDetailView();
 
   it('麵包屑回到列表示範；標題、屬於誰、狀態是版型的參數', () => {
-    expect(v.list).toEqual({ label: '示範：合約', href: LIST_DEMO_HREF });
+    expect(v.list).toEqual({ label: '列表', href: LIST_DEMO_HREF });
     expect(v.mode).toBe('detail');
     expect(v.owner).toBeTruthy();
     expect(v.status).toBeDefined();
@@ -74,5 +74,22 @@ describe('資訊頁示範：引導式建立', () => {
   it('必填都填了就沒有錯誤', () => {
     const form = demoGuidedView({ cycle: 'monthly', payDay: '5', start: '2027-01-01', note: '' }, true, noop).sections[0];
     expect(form.kind === 'form' && form.fields.filter((f) => f.error)).toEqual([]);
+  });
+});
+
+describe('三個示範頁的頁首是「設計系統 › 版型 › 版型名稱」，第一層回到展示站', () => {
+  const trail = [{ label: '版型', href: '/settings/design-system#single-templates' }];
+  it('單欄', () => {
+    const v = demoSingleView();
+    expect([v.crumb, v.title]).toEqual([{ label: '設計系統', href: '/settings/design-system', trail }, '單欄']);
+  });
+  it('列表', () => {
+    const v = demoListView();
+    expect([v.crumb, v.title]).toEqual([{ label: '設計系統', href: '/settings/design-system', trail }, '列表']);
+  });
+  it('資訊頁（詳情與引導式建立）', () => {
+    for (const v of [demoDetailView(), demoGuidedView(EMPTY_GUIDED, false, noop)]) {
+      expect([v.breadcrumb, v.crumb]).toEqual([{ label: '設計系統', href: '/settings/design-system', trail }, '資訊頁']);
+    }
   });
 });

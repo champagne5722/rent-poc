@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { FIXED_ENVIRONMENT, muteDevServerReload, signIn } from '../baseline/session';
+import { newUserContext, signIn } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
 
 // 「設定 › 設計系統 › 代號」的渲染後量測與截圖（#1132，#1128 的 G8、G9、G14，加上 G11 的 axe）。
@@ -30,13 +30,11 @@ test.describe.configure({ mode: 'serial' });
 let context: BrowserContext;
 let operator: Page;
 
-/** 營運者的瀏覽器：1440 寬、2 倍，時間固定，與其他截圖一致。 */
-async function operatorContext(browser: Browser): Promise<BrowserContext> {
-  const ctx = await browser.newContext({ ...FIXED_ENVIRONMENT, deviceScaleFactor: 2 });
-  await ctx.clock.setFixedTime(new Date('2026-11-10T10:00:00+08:00'));
-  await muteDevServerReload(ctx);
-  return ctx;
-}
+/**
+ * 營運者的瀏覽器：沒有登入狀態的新 context，1440 寬、2 倍，時間固定，與其他截圖一致。
+ * 必須用 newUserContext：flows 專案預設帶屋主的登入狀態，直接 browser.newContext 會沿用它，營運者登不進來（CI run 50656811380）。
+ */
+const operatorContext = (browser: Browser): Promise<BrowserContext> => newUserContext(browser, { deviceScaleFactor: 2 });
 
 const brandOf = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().toLowerCase());
 const brandInput = (page: Page) => page.getByLabel('品牌色的色碼');

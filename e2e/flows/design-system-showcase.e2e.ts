@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { FIXED_ENVIRONMENT, muteDevServerReload, signIn } from '../baseline/session';
+import { newUserContext, signIn } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
 import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
 
@@ -21,13 +21,11 @@ test.describe.configure({ mode: 'serial' });
 let context: BrowserContext;
 let operator: Page;
 
-/** 營運者的瀏覽器：1440 寬、2 倍，時間固定，與其他截圖一致。 */
-async function operatorContext(browser: Browser): Promise<BrowserContext> {
-  const ctx = await browser.newContext({ ...FIXED_ENVIRONMENT, deviceScaleFactor: 2 });
-  await ctx.clock.setFixedTime(new Date('2026-11-10T10:00:00+08:00'));
-  await muteDevServerReload(ctx);
-  return ctx;
-}
+/**
+ * 營運者的瀏覽器：沒有登入狀態的新 context，1440 寬、2 倍，時間固定，與其他截圖一致。
+ * 必須用 newUserContext：flows 專案預設帶屋主的登入狀態，直接 browser.newContext 會沿用它，營運者登不進來（CI run 50656811380）。
+ */
+const operatorContext = (browser: Browser): Promise<BrowserContext> => newUserContext(browser, { deviceScaleFactor: 2 });
 
 /** 版型共用的量測：頁首高度、主要按鈕至多一個而且在頁首（範例除外）、可填元素只在允許的區域、按鈕高度。回傳違規說明。 */
 async function frameProblems(page: Page, allowFillableIn: string): Promise<string[]> {

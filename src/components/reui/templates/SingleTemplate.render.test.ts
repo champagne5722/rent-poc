@@ -161,4 +161,16 @@ describe('單欄版型的結構', () => {
       expect(out).toContain('每個畫面至多一個主要按鈕');
     });
   });
+
+  describe('多層的麵包屑（設計系統的版型示範頁，#1132）', () => {
+    const header = (out: string) => out.slice(out.indexOf('<header'), out.indexOf('</header>'));
+    const crumb: SingleTemplateProps['crumb'] = { label: '設計系統', href: '/settings/design-system', trail: [{ label: '版型', href: '/settings/design-system#single-templates' }] };
+    it('頁首依序是第一層、中間層、這一頁，前兩層是連結', () => {
+      const out = header(html({ crumb, title: '單欄' }));
+      expect(out).toMatch(/href="\/settings\/design-system"[^>]*>設計系統<[\s\S]*href="\/settings\/design-system#single-templates"[^>]*>版型<[\s\S]*>單欄</);
+    });
+    it('頁面仍有唯一的 h1', () => {
+      expect(html({ crumb, title: '單欄' }).match(/<h1/g)).toHaveLength(1);
+    });
+  });
 });
