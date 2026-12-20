@@ -59,6 +59,6 @@ reason 沒有空格，只用小寫英文與連字號。CI 可依 reason 決定�
 | `ci-protected-check.mjs`（#311） | `Skill-Flow-Record`、`Skill-Loaded`、`Skill-Flow-Pass` | 受保護檔案有載入紀錄或放行紀錄 |
 | `ci-commit-records.mjs`（#1110，工作 `skill-flow-commit-records`） | `Skill-Flow-Record` | `BASE_SHA..HEAD_SHA` 的每個非合併 commit 必須有這個 trailer |
 
-`ci-commit-records.mjs` 沿用 `ci-protected-check.mjs` 的 `parseTrailers`。沒有 `Skill-Flow-Record` 的 commit 一律記為不合格並列出，先只記錄，不讓 PR 失敗（結束碼 0）。
+`ci-commit-records.mjs` 沿用 `ci-protected-check.mjs` 的 `parseTrailers`。沒有 `Skill-Flow-Record` 的 commit 一律記為不合格並列出，結束碼 1，工作失敗（擋下，依據 #1110 留言 7886755363）。全部都有時結束碼 0；檢查自身出錯時結束碼 1。工作不是 `dev` 的必要檢查，分支保護不變。
 
 「不寫紀錄的情況」裡 hook 出錯、逾時而沒有寫 trailer 的 commit，也會被列出。CI 看不出沒有 trailer 的原因，所以輸出只寫「沒有 Skill-Flow-Record」。要查原因，到本機的 `.claude/skill-flow-loads/errors.jsonl` 找那次 commit 的錯誤紀錄。

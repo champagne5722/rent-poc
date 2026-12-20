@@ -19,10 +19,12 @@
 # 第三個工作 skill-flow-commit-titles（#732）檢查 PR 內每個 commit 的標題，必須以 #<票號> 或「合併」開頭。
 # 原因：rebase 時 git 會把 # 開頭的標題行當成註解刪掉。它同樣跑 PR 自己的程式。要不要設成必要檢查，由使用者決定。
 #
-# 第四、五個工作 skill-flow-commit-records 與 skill-flow-spec-audit（#1110）先只記錄：
-#   skill-flow-commit-records：PR 內每個非合併 commit 必須有 Skill-Flow-Record trailer，缺的用 warning 與 job summary 列出。
-#   skill-flow-spec-audit：PR 的票必須追到一張規格，規格上有晚於本文最後修改的【決定查核】留言。標籤 small-fix 豁免。
-# 兩個工作一律成功結束（continue-on-error，步驟結束碼 0），不加進 dev 的必要檢查，不改分支保護。是否改成擋下由使用者另外決定。
+# 第四、五個工作 skill-flow-commit-records 與 skill-flow-spec-audit（#1110）：
+#   skill-flow-commit-records：PR 內每個非合併 commit 必須有 Skill-Flow-Record trailer。缺的用 error 與 job summary 列出，工作失敗（擋下，依據 #1110 留言 7886755363）。
+#     這個工作不設 continue-on-error，檢查程式的結束碼直接傳出來；檢查自身出錯也失敗。base 還沒有檢查程式時只留 notice，成功結束。
+#   skill-flow-spec-audit：先只記錄。PR 的票必須追到一張規格，規格上有晚於本文最後修改的【決定查核】留言。標籤 small-fix 豁免。
+#     這個工作一律成功結束（continue-on-error，步驟結束碼 0）。是否改成擋下由使用者另外決定。
+# 兩個工作都不加進 dev 的必要檢查，不改分支保護。
 # 檢查程式從 base 取（git archive），做法同 skill-flow-protected-files；base 還沒有程式時只留 notice。
 # 區段標記用 trusted-run-records 與 trusted-run-audit，不和第一個工作的 trusted-run 混用（gate-fixes.test.mjs 取第一個 trusted-run 區段）。
 # skill-flow-spec-audit 用 GITHUB_TOKEN 讀 issue 與 PR，權限只有讀取。標籤變動不另外觸發，避免既有的必要檢查重跑。
@@ -108,16 +110,14 @@ jobs:
     name: skill-flow-commit-records
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: 記錄缺少 Skill-Flow-Record 的 commit（檢查程式取自 base）
-        continue-on-error: true
+      - name: 擋下缺少 Skill-Flow-Record 的 commit（檢查程式取自 base）
         run: |
           # trusted-run-records:begin
-          # 先只記錄：這一步一律以結束碼 0 結束。程式從 base 取，PR 不能靠改檢查程式讓自己合格。
+          # 擋下：檢查程式的結束碼直接成為這一步的結束碼。程式從 base 取，PR 不能靠改檢查程式讓自己合格。
           set -uo pipefail
           trusted="${RUNNER_TEMP:-/tmp}/skill-flow-commit-records-trusted"
           rm -rf "$trusted"
@@ -128,8 +128,7 @@ jobs:
             exit 0
           fi
           echo "使用的檢查程式來自 base $BASE_SHA"
-          node "$trusted/$check" || echo "::warning::檢查程式非預期結束，結束碼 $?，這個工作只記錄，不讓 PR 失敗"
-          exit 0
+          node "$trusted/$check"
           # trusted-run-records:end
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
