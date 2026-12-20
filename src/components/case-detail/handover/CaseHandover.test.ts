@@ -123,6 +123,16 @@ describe('已送出的點交與現場確認（R6）', () => {
   });
 });
 
+describe('退租點交的入住對照（#1100）', () => {
+  const comparison = { baseline: 'move_in_record', moveInRecordId: 'I-in', comparison: { rows: [{ kind: 'unchanged', rowNo: 0, name: '冷氣', condition: '正常' }], meters: [], hasRowDifferences: false, counts: { unchanged: 1, changed: 0, added: 0, missing: 0 } } } as InspectionView['comparison'];
+  it('退租點交（草稿與已確認）有對照；入住點交沒有', () => {
+    for (const state of ['draft', 'confirmed'] as const) {
+      expect(text(render({ caseState: 'move_out', load: ready([inspection('confirmed'), inspection(state, { comparison }, 'move_out')]) })), state).toContain('與入住點交對照');
+    }
+    expect(text(render({ load: ready([inspection('confirmed')]) }))).not.toContain('與入住點交對照');
+  });
+});
+
 describe('點交證明的簽署進度與簽署連結（R5、R9）', () => {
   it('進度寫目前輪到誰與還有幾位，不寫 email', () => {
     const html = renderToStaticMarkup(createElement(SigningProgress, { info: { currentSigner: { role: 'party_b', name: '李承租' }, pendingCount: 2 } }));
@@ -145,7 +155,7 @@ describe('點交證明的簽署進度與簽署連結（R5、R9）', () => {
   });
 
   it('證明區讀取中先寫狀態', () => {
-    const html = renderToStaticMarkup(createElement(HandoverCertificate, { caseId: 'C1', inspectionId: 'I', kind: 'move_out', caseState: 'move_out', canWrite: true, onChangedCase: () => undefined }));
+    const html = renderToStaticMarkup(createElement(HandoverCertificate, { caseId: 'C1', inspectionId: 'I', kind: 'move_out', caseKind: 'lease', caseState: 'move_out', canWrite: true, onChangedCase: () => undefined }));
     expect(text(html)).toContain('正在讀取點交證明');
   });
 });
