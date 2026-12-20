@@ -160,7 +160,7 @@ describe('POST /api/cases/[id]/move-out：發起退租', () => {
     const { caseId } = await seedCase();
     const res = await postStart(jsonReq('POST'), ids(caseId));
     expect(res.status).toBe(200);
-    expect((await json(res)).data).toEqual({ state: 'move_out' });
+    expect((await json(res)).data).toEqual({ state: 'move_out', subleaseNotice: null });
     expect(await caseState(caseId)).toBe('move_out');
     expect(await caseEvents(caseId)).toContain('move_out_started');
     expect(await auditActions()).toContain('move_out.start');
