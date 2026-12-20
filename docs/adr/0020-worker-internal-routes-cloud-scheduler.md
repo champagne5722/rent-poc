@@ -18,7 +18,6 @@ ADR-0016 把 worker 的觸發方式留給 A 線。Cloud Run 的 `min-instances=0
    |---|---|---|---|
    | `drain-inbox` | 重試未處理的 inbox 列 | 每 60 分鐘 | 每 5 分鐘 |
    | `drain-outbox` | 重試未完成的 outbox 列 | 每 60 分鐘 | 每 5 分鐘 |
-   | `reconcile-signing`（#1126 加入） | 簽署補償：向點點簽查「都已簽但還沒完成」的任務 | 每 10 分鐘 | 每 5 分鐘 |
    | `scan-timers` | ADR-0016 決議 18 的 7 條計時器 | 每日 | 每日 |
    | `anchor-audit` | 稽核鏈錨定（ADR-0019） | 每日 | 每日 |
    | `verify-audit` | `verifyChain()`（ADR-0019） | 每日 | 每日 |
