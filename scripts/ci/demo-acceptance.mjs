@@ -1,4 +1,4 @@
-// 部署後驗收示範站（#1009）。用「驗證用」的第二組 Basic Auth 帳密通過第一層保護，以三個示範帳號登入並檢查主要畫面。
+// 部署後驗收示範站（#1009），含點點簽沙盒的簽署連結與重寄（#1026）與簽完到合約生效（#1059）。用「驗證用」的第二組 Basic Auth 帳密通過第一層保護，以三個示範帳號登入並檢查主要畫面。
 // 結果寫在 $GITHUB_STEP_SUMMARY，有任何一項失敗時結束碼是 1。不回滾部署。
 //
 // 環境變數：DEMO_ORIGIN（示範站網址）、DEMO_VERIFY_USER、DEMO_VERIFY_PASSWORD。密碼只存在這個行程的記憶體：
@@ -9,7 +9,7 @@
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { authHeadersFor, basicAuthHeader, failedItems, installOriginAuth, isPdf, parseOtpCode, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
 const USER = process.env.DEMO_VERIFY_USER ?? '';
@@ -25,6 +25,8 @@ const ACCOUNTS = {
   admin: 'a.admin@example.com',
   haoju: 'haoju.admin@example.com',
   lin: 'lin@example.com',
+  // 驗收專用組織的管理員（#1059）：種子在清空重建時建的一般屋主組織，示範帳號看不到它。登入方式與上面三個相同
+  acceptance: 'chou@example.com',
 };
 const AUTH = { origin: ORIGIN, user: USER, password: PASSWORD };
 // 密碼、帳密組合與完整的標頭值都不得印出或寫檔；redact 另外會遮掉每一項的 base64。
@@ -35,7 +37,8 @@ const ULID = /^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/i;
 const browser = await chromium.launch();
 const results = [];
 const sessions = {}; // 登入成功的帳號 -> { context, page }
-const state = { caseLinks: [], propertyLinks: [] };
+// signLink：簽署連結只在記憶體，給「讀得到任務編號」那一項解析，不印出
+const state = { caseLinks: [], propertyLinks: [], signLink: null };
 
 const newContext = async () => {
   const context = await browser.newContext({
@@ -50,7 +53,9 @@ const newContext = async () => {
 
 /** page.request 不經 context.route，所以呼叫同一個 helper 補標頭。 */
 const apiGet = (page, path) => page.request.get(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH) });
-const apiPost = (page, path) => page.request.post(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH) });
+// 送簽要產 PDF 並呼叫點點簽，可能超過 Playwright 預設的 30 秒
+const apiPost = (page, path) => page.request.post(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH), timeout: 120_000 });
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 回 { status, body }。body 不是 JSON 時是 null。 */
 const asJson = async (response) => ({ status: response.status(), body: await response.json().catch(() => null) });
 
@@ -192,7 +197,8 @@ await check('下載已簽 PDF', async () => {
 
 // #1026：示範站必須連到點點簽沙盒。找一份簽署中的合約，取得簽署連結（任務真的建在沙盒），再重寄簽署通知。
 // 三個帳號各試一遍，因為簽署中的合約分屬不同組織。「簽完到合約生效」不在這裡：見 docs/deployment.md 的「部署後驗收」。
-await check('點點簽沙盒：簽署連結與重寄', async () => {
+const SANDBOX_CHECK = '點點簽沙盒：簽署連結與重寄';
+await check(SANDBOX_CHECK, async () => {
   const errors = [];
   for (const key of ['admin', 'haoju', 'lin']) {
     const { page } = sessions[key];
@@ -207,6 +213,7 @@ await check('點點簽沙盒：簽署連結與重寄', async () => {
         getSignLink: async (id) => asJson(await apiGet(page, `/api/contracts/${id}/sign-link`)),
         resend: async (id) => asJson(await apiPost(page, `/api/contracts/${id}/resend`)),
       });
+      state.signLink = outcome.link ?? null;
       return outcome.skip ? { skip: outcome.skip } : undefined;
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error));
@@ -215,6 +222,45 @@ await check('點點簽沙盒：簽署連結與重寄', async () => {
   // 「沒有簽署中的合約」只代表這個帳號沒有，不蓋過其他帳號的真正原因
   throw new Error(errors.find((m) => !m.startsWith('沒有簽署中的合約')) ?? errors[0]);
 }, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
+
+// #1059：簽署連結讀得到任務編號。「簽完到合約生效」靠它讀任務編號（官方文件沒載明連結內容，是假設，見 docs/dottedsign-integration.md），
+// 所以先確認：只解析上一項拿到的連結，不呼叫點點簽、不同意 Quick Sign。失敗時下一項不執行，不會送簽、不會用掉驗收合約。
+const LINK_CHECK = '簽署連結讀得到任務編號';
+await check(LINK_CHECK, async () => {
+  if (!state.signLink) throw new Error('上一項沒有取得簽署連結');
+  parseSignLink(state.signLink);
+}, [SANDBOX_CHECK]);
+
+// 審閱期要滿三日才能線上送簽，所以不在這一次執行內新建合約：用種子在驗收專用組織備好的合約，先接著簽簽署中的，沒有才取待送簽的草稿，
+// 用完時記為略過。簽署連結只在記憶體裡，不印出。驗收帳號還沒建立（示範站還沒清空重建）時記為略過。
+await check('點點簽沙盒：簽完到合約生效', async () => {
+  await login('acceptance');
+  const { page } = sessions.acceptance;
+  return contractToEffectFlow({
+    now: Date.now,
+    sleep,
+    // 沒有驗收組織的帳號（還沒重建）登入後沒有組織身分，列表回 401 或 403
+    accountPresent: async () => ![401, 403].includes((await apiGet(page, '/api/contracts')).status()),
+    meta: async () => asJson(await apiGet(page, '/api/meta')),
+    listContracts: async () => {
+      const { status, body } = await asJson(await apiGet(page, '/api/contracts'));
+      if (status !== 200) throw new Error(`合約列表回應 ${status}`);
+      return body?.data ?? [];
+    },
+    send: async (id) => asJson(await apiPost(page, `/api/contracts/${id}/send`)),
+    getSignLink: async (id) => asJson(await apiGet(page, `/api/contracts/${id}/sign-link`)),
+    quickSign,
+    getContract: async (id) => asJson(await apiGet(page, `/api/contracts/${id}`)),
+    caseOfContract: async (id) => {
+      const list = await asJson(await apiGet(page, '/api/cases'));
+      for (const row of (list.body?.data ?? []).filter((c) => c.contractStatus && c.contractStatus !== 'draft')) {
+        const detail = await asJson(await apiGet(page, `/api/cases/${row.id}`));
+        if ((detail.body?.data?.contracts ?? []).some((c) => c.id === id)) return { id: row.id, state: detail.body.data.case?.state };
+      }
+      return null;
+    },
+  });
+}, [SANDBOX_CHECK, LINK_CHECK, FIRST_LAYER]);
 
 await check('前台租屋頁的地圖載入完成', async () => {
   const context = await newContext();

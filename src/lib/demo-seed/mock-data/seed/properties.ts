@@ -25,14 +25,19 @@ export function nameOf(property: PropertyRec): string {
   return `${property.city}${property.district}${property.address}`;
 }
 
+/** 縣市與行政區換成段碼表的代碼，取該區第一個未廢止的段。label 只用在錯誤訊息。 */
+export function anchorKeyFor(label: string, cityName: string, districtName: string, buildingNo: string) {
+  const city = SECTION_CODE_SEED.cities.find((c) => c.name === cityName);
+  const town = city ? SECTION_CODE_SEED.towns.find((t) => t.cityCode === city.code && t.name === districtName) : undefined;
+  const section = town ? SECTION_CODE_SEED.sections.find((s) => s.cityCode === town.cityCode && s.townCode === town.code && !s.canceled) : undefined;
+  if (!city || !town || !section) throw new Error(`${label} 的行政區不在段碼表：${cityName}${districtName}`);
+  return { city: city.code, town: town.code, section: section.code, buildingNo, subNo: '' };
+}
+
 export function anchorKeyOf(property: PropertyRec) {
   // 登錄申請（RA-）還沒有成立的物件，規格沒給建號；正式的登錄一定要建號，所以用代號的編號補一個示範建號
   const buildingNo = property.anchor?.buildingNo ?? String(99000 + Number(property.code.slice(3)));
-  const city = SECTION_CODE_SEED.cities.find((c) => c.name === property.city);
-  const town = city ? SECTION_CODE_SEED.towns.find((t) => t.cityCode === city.code && t.name === property.district) : undefined;
-  const section = town ? SECTION_CODE_SEED.sections.find((s) => s.cityCode === town.cityCode && s.townCode === town.code && !s.canceled) : undefined;
-  if (!city || !town || !section) throw new Error(`${property.code} 的行政區不在段碼表：${property.city}${property.district}`);
-  return { city: city.code, town: town.code, section: section.code, buildingNo, subNo: '' };
+  return anchorKeyFor(property.code, property.city, property.district, buildingNo);
 }
 
 const TYPE_OF_LAYOUT: Record<string, PropertyType> = { 套房: '套房', 雅房: '雅房' };
