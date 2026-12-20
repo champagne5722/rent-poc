@@ -45,6 +45,8 @@ export default function CaseMoveOutCancel({ caseId, onCancelled }: CaseMoveOutCa
     setOpen(false);
     if (!result.ok) {
       setFailure(result.message);
+      // 案件已不在退租中（別人先取消了）：重新讀取，讓這一區消失
+      if (result.code === 'wrong_state') await onCancelled();
       return;
     }
     setFailure(null);
@@ -60,7 +62,7 @@ export default function CaseMoveOutCancel({ caseId, onCancelled }: CaseMoveOutCa
             <AlertDescription className="break-words">{failure}</AlertDescription>
           </Alert>
         )}
-        <p className="break-words text-muted-foreground">取消後案件回到生效中，之後能再次發起。</p>
+        <p className="break-words text-muted-foreground">{MOVE_OUT_TEXT.cancelHint}</p>
         <div>
           <Button size="sm" variant="destructive" disabled={busy} onClick={() => setOpen(true)}>
             {MOVE_OUT_TEXT.cancelButton}
@@ -84,7 +86,7 @@ export default function CaseMoveOutCancel({ caseId, onCancelled }: CaseMoveOutCa
                 void onSend();
               }}
             >
-              {busy ? '取消中…' : MOVE_OUT_TEXT.cancelConfirmOk}
+              {busy ? MOVE_OUT_TEXT.cancelBusy : MOVE_OUT_TEXT.cancelConfirmOk}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

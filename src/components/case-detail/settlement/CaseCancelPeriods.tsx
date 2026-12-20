@@ -77,6 +77,7 @@ export default function CaseCancelPeriods({ caseId }: { caseId: string }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [cancelled, setCancelled] = useState(false);
   const sending = useRef(false);
 
   useEffect(() => {
@@ -105,13 +106,14 @@ export default function CaseCancelPeriods({ caseId }: { caseId: string }) {
       return;
     }
     setFailure(null);
+    setCancelled(true);
     setNotice(CANCEL_PERIODS_TEXT.done(result.cancelledPeriods));
   };
 
   return (
     <CancelPeriodsView
       terminationDate={terminationDate}
-      busy={busy}
+      busy={busy || cancelled}
       notice={notice}
       failure={failure}
       confirmOpen={confirmOpen}
