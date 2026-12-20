@@ -28,6 +28,7 @@ import { mandateRequestsRls } from './rls-cases/mandate-requests';
 import { movablesRls } from './rls-cases/movables';
 import { notificationsRls } from './rls-cases/notifications';
 import { opsRbacRls } from './rls-cases/ops-rbac';
+import { platformThemeRls } from './rls-cases/platform-theme';
 import { outboxRls } from './rls-cases/outbox';
 import { ownershipRls } from './rls-cases/ownership';
 import { paperSigningRls } from './rls-cases/paper-signing';
@@ -108,6 +109,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   movablesRls,
   notificationsRls,
   opsRbacRls,
+  platformThemeRls,
   outboxRls,
   ownershipRls,
   paperSigningRls,
