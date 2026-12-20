@@ -317,7 +317,7 @@ await lifecycle('案件生命週期：退租到結案', moveOutFlow, [MOVE_IN_CH
 // 委託終止與「業者不能代為處理修繕時，屋主推進同一筆修繕」（#1083）都需要驗收專用的委託案件：委託管理（或委託租賃）生效中，
 // 而且有一位能登入的屋主。種子目前沒有備這種案件，示範站的委託案件是示範敘事的一部分（終止會讓底下的租賃案件被凍結），不拿來驗收。
 // 兩項先記為略過並寫原因，不判失敗；種子備好驗收專用的委託案件後，在這裡接上畫面步驟。
-const NEEDS_MANDATE_FIXTURE = '種子還沒有驗收專用的委託案件（#1045 回報：缺資料，需要主控決定）';
+const NEEDS_MANDATE_FIXTURE = '種子還沒有驗收專用的委託案件，這一項尚未能驗收';
 await check('案件生命週期：委託終止', async () => ({ skip: NEEDS_MANDATE_FIXTURE }), [FIRST_LAYER]);
 await check('案件生命週期：業者不能代為處理修繕時，屋主推進同一筆修繕', async () => ({ skip: NEEDS_MANDATE_FIXTURE }), [FIRST_LAYER]);
 

@@ -134,12 +134,12 @@ export async function moveInFlow({ page, api, caseId, today, poll }) {
   await onSite.click();
   await page.getByRole('alertdialog').getByRole('button', { name: UI.moveIn.onSite, exact: true }).click();
   await area.getByText(UI.moveIn.onSiteDone).first().waitFor({ timeout: 20_000 });
-  const record = await waitUntil(
+  await waitUntil(
     async () => inspectionOf(ok(await api.inspections(caseId), '點交列表'), 'move_in')?.state === 'confirmed',
     () => '畫面顯示已記錄現場確認，但點交列表的入住點交不是已確認',
     poll,
   );
-  return { detail: record ? '入住點交已確認' : '' };
+  return { detail: '入住點交已確認' };
 }
 
 /** 報修處理：代承租人登錄報修、開始處理、完成（費用 0、付款方出租人）。完成條件是修繕紀錄已完成。 */
@@ -172,7 +172,7 @@ export async function repairFlow({ page, api, caseId, poll }) {
 
 /**
  * 收租登錄：必要時先備好收款帳戶（現金收取，驗收組織只備一次），再在帳務頁籤登錄一筆租金。完成條件是入帳紀錄多一筆。
- * api.ensureAccount() 回收款帳戶的清單長度（沒有時由呼叫端建立）。
+ * api.ensureAccount() 確保有可用的收款帳戶（沒有時由呼叫端建立），沒有回傳值。
  */
 export async function receiptFlow({ page, api, caseId, poll }) {
   await api.ensureAccount();
@@ -203,7 +203,7 @@ export async function receiptFlow({ page, api, caseId, poll }) {
  */
 export async function moveOutFlow({ page, api, caseId, today, poll }) {
   await openTab(page, caseId, UI.tabs.handover);
-  await page.getByRole('region', { name: UI.moveOut.start, exact: true }).getByRole('button', { name: UI.moveOut.start, exact: true }).click();
+  await region(page, UI.moveOut.start).getByRole('button', { name: UI.moveOut.start, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: UI.moveOut.start, exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: UI.moveOut.startConfirm, exact: true }).click();
   const area = region(page, UI.moveOut.region);
@@ -224,7 +224,8 @@ export async function moveOutFlow({ page, api, caseId, today, poll }) {
   const tab = page.getByRole('tab', { name: UI.tabs.settlement, exact: true });
   await tab.waitFor({ timeout: 30_000 });
   await tab.click();
-  await page.getByLabel(UI.settlement.note, { exact: true }).fill('驗收：系統外結算，押金已結清');
+  // 必填欄的標籤帶 aria-hidden 的星號，用可存取名稱比對
+  await page.getByRole('textbox', { name: UI.settlement.note, exact: true }).fill('驗收：系統外結算，押金已結清');
   // 押金餘額不是 0 時多一欄未結原因（必填）
   const reason = page.getByLabel(UI.settlement.reason);
   if ((await reason.count()) > 0) await reason.fill('驗收：示範資料，押金不實際收付');
