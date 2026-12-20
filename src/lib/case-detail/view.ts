@@ -126,6 +126,35 @@ export interface CaseDetailDocumentAction {
  */
 export type CaseDetailAbandon = NonNullable<AbandonView>;
 
+/** 轉租案件「通知出租人」的狀態（#1050）。寄送中是已排入、等寄出結果。 */
+export type CaseDetailLessorNoticeKind = 'not_sent' | 'sending' | 'sent' | 'failed' | 'recorded';
+
+/**
+ * 轉租案件生效後的「通知出租人」區（#1050，ADR-0112 決議 7）。只有主辦組織的轉租案件、轉租合約已簽完才帶。
+ * 判斷在 lib/case-detail/lessor-notice；寄送結果與收件人來自 getSubleaseOwnerNoticeStatus（#1086）。
+ */
+export interface CaseDetailLessorNotice {
+  kind: CaseDetailLessorNoticeKind;
+  /** 已過通知期限而且還沒通知。 */
+  overdue: boolean;
+  completedOn: string | null;
+  dueOn: string | null;
+  /** 寄送失敗時的整理過的原因（固定句子，不含收件人與錯誤原文）。 */
+  failureReason: string | null;
+  /** 最近一封寄送失敗。狀態是寄送失敗，或先前已寄出、最近一封重寄失敗（狀態仍是已寄出）。 */
+  latestFailed: boolean;
+  /** 最近一次寄出的日期（台北）。 */
+  lastSentOn: string | null;
+  /** 重寄時信會寄到的地址（目前的出租人）。沒有能收 email 的出租人時是 null。 */
+  recipient: string | null;
+  canResend: boolean;
+  canRecord: boolean;
+  /** 已記錄的書面通知。憑證另走下載連結。 */
+  record: { notifiedOn: string; methodLabel: string; note: string | null; hasEvidence: boolean; evidenceName: string | null; recordedOn: string } | null;
+  /** 寄送紀錄，新的在前。 */
+  history: { id: string; originLabel: string; delivery: 'sent' | 'sending' | 'failed'; on: string; recipient: string; failureReason: string | null }[];
+}
+
 export interface CaseDetailView {
   id: string;
   /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
@@ -171,6 +200,8 @@ export interface CaseDetailView {
   mainAction?: CaseMainAction;
   /** 放棄案件的入口（#1049）。只有主辦組織的管理員與業務人員、案件在草稿或簽署中才帶。 */
   abandon?: CaseDetailAbandon;
+  /** 轉租案件的「通知出租人」區（#1050）。沒有時不帶。 */
+  lessorNotice?: CaseDetailLessorNotice;
   /** 仲介成交的租約要做的事（#1048）。只有主辦的委託租賃案件，而且已有成交的租約時才帶。 */
   brokering?: CaseDetailBrokering;
 }
