@@ -130,6 +130,8 @@ export const INSPECTION_ERROR_TEXT: Record<string, string> = {
   unknown_row: '有一列設備不在這份點交紀錄裡，請重新整理頁面。',
   incomplete: '還有必填欄位沒有填。',
   invalid_transition: '這份點交紀錄已經送出了。',
+  party_required: '案件有多位承租人，請指定要記錄哪一位。',
+  not_a_lessee: '這個人不是案件目前有效的承租人，請重新整理頁面。',
   no_lessee: '案件沒有有效的承租人，沒有人能確認。',
   record_is_draft: '草稿不接受補充紀錄，請直接修改內容。',
   too_many: '照片張數已達上限。',

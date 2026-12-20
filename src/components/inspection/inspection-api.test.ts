@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INSPECTION_ERROR_TEXT, INSPECTION_TEXT, createBlockedCode, inspectionErrorText } from '@/lib/labels/inspection-labels';
-import { addSupplement, createMoveIn, listInspections, photoUrl, saveDraft, submitInspection, uploadDraftPhoto } from './inspection-api';
+import { addSupplement, confirmOnSite, createMoveIn, listInspections, photoUrl, saveDraft, submitInspection, uploadDraftPhoto } from './inspection-api';
 import { checkPhotoFile, PHOTO_MAX_BYTES } from './photo-check';
 import { tenantConfirmationRows } from './confirmation-status';
 
@@ -41,6 +41,23 @@ describe('API 呼叫', () => {
     expect(url).toBe(`/api/cases/${CASE_ID}/inspections/${REC_ID}`);
     expect(init.method).toBe('PATCH');
     expect(JSON.parse(init.body as string)).toEqual({ note: 'x' });
+  });
+
+  it('現場確認：POST .../on-site-confirm，body 帶 partyId，回 view 與是否完成', async () => {
+    const fn = mockFetch(200, { data: { view: { record: { id: REC_ID } }, alreadyConfirmed: false, completed: true, caseAdvanced: false } });
+    const result = await confirmOnSite(CASE_ID, REC_ID, 'P1');
+    const [url, init] = fn.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`/api/cases/${CASE_ID}/inspections/${REC_ID}/on-site-confirm`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({ partyId: 'P1' });
+    expect(result).toMatchObject({ ok: true, data: { completed: true, caseAdvanced: false } });
+  });
+
+  it('現場確認失敗：不是承租人、要指定承租人，各寫一句人話', async () => {
+    mockFetch(400, { error: 'x', code: 'not_a_lessee' });
+    expect(await confirmOnSite(CASE_ID, REC_ID, 'P1')).toMatchObject({ ok: false, status: 400, message: INSPECTION_ERROR_TEXT.not_a_lessee });
+    mockFetch(400, { error: 'x', code: 'party_required' });
+    expect(await confirmOnSite(CASE_ID, REC_ID, 'P1')).toMatchObject({ ok: false, message: INSPECTION_ERROR_TEXT.party_required });
   });
 
   it('送出：POST .../submit', async () => {

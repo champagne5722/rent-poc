@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import CaseDetailNext from '@/components/case-detail/CaseDetailNext';
+import { casePanes } from '@/components/case-detail/case-panes';
 import { requestContext } from '@/lib/current-request-context';
 import { demoDataEnabled } from '@/lib/demo-seed/enabled';
 import { demoCaseDetail, detailAccountsFor, resolveDemoDetailAccount } from '@/lib/demo-seed/mock-data/case-detail';
@@ -43,7 +44,7 @@ async function CaseDetailBody({ id, account }: { id: string; account: string | u
     }
     if (result.kind === 'not_found') notFound();
     if (result.kind === 'forbidden') return <ForbiddenDetail />;
-    return <CaseDetailNext detail={result.detail} />;
+    return <CaseDetailNext detail={result.detail} panes={casePanes(result.detail)} />;
   }
   try {
     await requestContext();
