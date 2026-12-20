@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
@@ -96,7 +97,12 @@ test('總覽：四層架構、代號、元件與版型，各連到自己的頁�
 test('代號：值來自主題檔，截圖：代號', async () => {
   await operator.goto(`${BASE}/tokens`);
   await expect(operator.locator('[data-template="single"]')).toHaveAttribute('data-variant', 'settings');
-  await expect(operator.getByText('src/components/reui/theme-linear.css').first()).toBeVisible();
+  // 品牌色的實際值讀真的主題檔；畫面上看得到它，而且沒有程式檔位置與檢查代號
+  const theme = readFileSync('src/components/reui/theme-linear.css', 'utf8');
+  const brandHover = theme.match(/--brand-hover:\s*(#[0-9a-fA-F]{6})/)?.[1];
+  expect(brandHover).toBeTruthy();
+  await expect(operator.getByText(brandHover!).first()).toBeVisible();
+  expect(await operator.locator('[data-template="single"]').innerText()).not.toMatch(/src\/|\bG\d+\b/);
   expect(await frameProblems(operator, '[data-slot="setting-control"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('tokens') });
