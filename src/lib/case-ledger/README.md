@@ -11,7 +11,8 @@
 | 檔案 | 函式 | 作用 |
 |---|---|---|
 | `open.ts` | `openCaseLedger(tx, caseId, terms)` | 合約全員完成時建立押金台帳與全部應收期別。已存在回 `already_open`。欄位不足以切期別時台帳照建、期別跳過並回報原因，不丟錯 |
-| `open.ts` | `cancelPeriodsAfterTermination(tx, caseId, terminationDate)` | 提前終止：終止日之後才開始的期別改 `cancelled`，回傳期別鍵。現在沒有呼叫端，退租與終止的票接線（MIL-136） |
+| `open.ts` | `cancelPeriodsAfterTermination(tx, caseId, terminationDate)` | 提前終止：終止日之後才開始的期別改 `cancelled`，回傳期別鍵。呼叫端是 `terminateCasePeriods` |
+| `terminate.ts` | `terminateCasePeriods(tx, caseId, terminationDate)` | R14（#1037）：案件在結算中才做（取消不能復原），檢查終止日後呼叫 `cancelPeriodsAfterTermination`。route 是 `POST /api/cases/[id]/ledger/cancel-periods`，動作 `ledger.cancel_periods` |
 | `reads.ts` | `getDepositLedger`、`getDepositBalance`、`listPeriods` | 讀取。餘額由 view `org.deposit_balances` 加總 |
 | `remitters.ts` | `addRemitterId`、`listRemitterIds`、`removeRemitterId` | 匯款識別。戶名與末五碼先正規化再存（`remitter-input.ts`） |
 | `default-accounts.ts` | `getDefaultAccounts`、`setDefaultAccounts` | 租金與押金的預設收款帳戶。帳戶必須屬於本組織且啟用中 |
