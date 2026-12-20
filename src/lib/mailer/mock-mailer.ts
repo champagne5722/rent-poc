@@ -1,17 +1,20 @@
 import { newUlid } from '../pg/ulid';
-import { assertValidMessage, type Mailer, type SentMail } from './types';
+import { assertValidMessage, attachmentInfo, type MailAttachment, type Mailer, type SentMail } from './types';
 
 // Mock adapter：測試用，不寫 log，把寄出的信留在陣列裡讓測試檢查。
 
+/** 測試要讀附件內容時用 files。SentMail 本身只留附件的檔名、類型與大小。 */
+export type MockSentMail = SentMail & { files: MailAttachment[] };
+
 export interface MockMailer extends Mailer {
-  readonly sent: readonly SentMail[];
+  readonly sent: readonly MockSentMail[];
   /** 讓下一次 send 丟指定的錯，用來測寄信失敗。 */
   failNext(error?: Error): void;
   reset(): void;
 }
 
 export function createMockMailer(): MockMailer {
-  const sent: SentMail[] = [];
+  const sent: MockSentMail[] = [];
   let pendingFailure: Error | null = null;
   return {
     sent,
@@ -23,7 +26,8 @@ export function createMockMailer(): MockMailer {
         throw error;
       }
       const id = newUlid();
-      sent.push({ ...message, id, sentAt: new Date() });
+      const { attachments, ...rest } = message;
+      sent.push({ ...rest, id, sentAt: new Date(), files: attachments ?? [], ...(attachments ? { attachments: attachmentInfo(attachments) } : {}) });
       return { id };
     },
     async listSent() {

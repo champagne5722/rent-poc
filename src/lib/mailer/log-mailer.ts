@@ -1,5 +1,5 @@
 import { newUlid } from '../pg/ulid';
-import { assertValidMessage, type Mailer, type SentMail } from './types';
+import { assertValidMessage, attachmentInfo, type Mailer, type SentMail } from './types';
 
 // log adapter：本機與 demo 用。寫 server log，並在記憶體留最近幾封，供 demo 的驗證碼頁讀取（ADR-0022 決議 3）。
 // 只因 demo 只放測試資料才可接受，pilot 前必須換成真實寄信服務。信件不寫進資料庫。
@@ -28,10 +28,11 @@ export function createLogMailer(options: LogMailerOptions = {}): LogMailer {
   return {
     async send(message) {
       assertValidMessage(message);
-      const mail: LoggedMail = { ...message, id: newUlid(), sentAt: now() };
+      const { attachments, ...rest } = message;
+      const mail: LoggedMail = { ...rest, id: newUlid(), sentAt: now(), ...(attachments ? { attachments: attachmentInfo(attachments) } : {}) };
       mails.unshift(mail);
       if (mails.length > capacity) mails.length = capacity;
-      sink(`[mailer:log] ${mail.kind} -> ${mail.to}${mail.from ? ` (寄件名義：${mail.from})` : ''} | ${mail.subject}\n${mail.text}`);
+      sink(`[mailer:log] ${mail.kind} -> ${mail.to}${mail.from ? ` (寄件名義：${mail.from})` : ''}${mail.attachments?.length ? ` [附件：${mail.attachments.map((a) => `${a.filename} ${a.byteSize} bytes`).join('、')}]` : ''} | ${mail.subject}\n${mail.text}`);
       return { id: mail.id };
     },
     recent: () => [...mails],
