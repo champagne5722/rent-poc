@@ -191,8 +191,10 @@ jobs:
       # E2E_TMP：外殼在失敗時保留建置、伺服器與 PGlite 的完整 log（成功時刪掉），放在這個目錄才會跟著失敗的結果上傳。
       # 失敗時 CI 輸出只有伺服器的最後 40 行，查不出是哪個請求先失敗（#1131）。
       # 不放在 e2e-results：Playwright 開跑時會清空它的輸出目錄。
+      # --trace retain-on-failure：失敗的測試留下 trace（網路、主控台、DOM 快照），放在 e2e-results 跟著上傳；通過的測試不留。
+      # 截圖與 error-context 看不出換頁後畫面為什麼是空的（#1131，run 50649429841 的資訊頁截圖測試）。
       - name: 渲染檢查
-        run: mkdir -p "$RUNNER_TEMP/e2e-logs" && E2E_TMP="$RUNNER_TEMP/e2e-logs" scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts 'e2e/flows/design-system-.*\.e2e\.ts' --trace off
+        run: mkdir -p "$RUNNER_TEMP/e2e-logs" && E2E_TMP="$RUNNER_TEMP/e2e-logs" scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts 'e2e/flows/design-system-.*\.e2e\.ts' --trace retain-on-failure
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:

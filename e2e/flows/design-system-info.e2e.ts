@@ -30,7 +30,9 @@ test.describe('資訊頁版型 共有人同意書核對', () => {
     expect(ROUTE_REGISTRY.find((e) => e.route === ROUTE)).toMatchObject({ template: 'info', status: 'migrated' });
     owner = await newUserContext(browser, { storageState: OWNER_STATE });
     const ownerPage = await owner.newPage();
-    const property = await seedProperty(ownerPage, `資訊頁量測物件 ${uniqueSuffix()}`);
+    // 地址不得用 seedProperty 的預設值：同一個屋主帳號之後跑 usability.e2e.ts，它的「新版資產列表的摘要（資料庫）」
+    // 用預設地址找唯一的一列（#912），同地址的物件多一筆就點不到（run 50649429841）。列表量測也用自己的地址（松仁路）
+    const property = await seedProperty(ownerPage, `資訊頁量測物件 ${uniqueSuffix()}`, '台北市中山區南京東路三段 8 號 2 樓');
     await verifyPropertyViaApi(ownerPage, browser, property, { roster: TWO_HALVES_ROSTER });
     const contractId = await seedDraft(ownerPage, property.id);
     await seedCoOwnerConsent(ownerPage, contractId);
