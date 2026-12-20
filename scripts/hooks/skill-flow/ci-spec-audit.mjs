@@ -60,28 +60,35 @@ export function auditProblem(spec) {
   return null;
 }
 
-/** 追一張票。回傳 { ok, path: string[], reason }。 */
+/** 追一張票。回傳 { ok, path: string[], reason, notes: string[] }。 */
 export function traceTicket(number, fetchTicket) {
   const route = [];
+  const notes = [];
   const seen = new Set();
   let cur = number;
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
-    if (seen.has(cur)) return { ok: false, path: route, reason: `追到重複的票 #${cur}，停止` };
+    if (seen.has(cur)) return { ok: false, path: route, reason: `追到重複的票 #${cur}，停止`, notes };
     seen.add(cur);
-    const t = fetchTicket(cur);
-    if (!t) return { ok: false, path: route, reason: `查不到 #${cur}` };
+    let t;
+    try {
+      t = fetchTicket(cur);
+    } catch (err) {
+      return { ok: false, path: route, reason: `讀不到 #${cur}：${err?.message ?? err}`, notes };
+    }
+    if (!t) return { ok: false, path: route, reason: `查不到 #${cur}`, notes };
     const kind = isSpecIssue(t) ? '規格' : isMapIssue(t) ? '地圖' : '一般票';
     route.push(`#${cur}（${kind}）`);
     if (kind === '規格') {
       const problem = auditProblem(t);
-      return problem ? { ok: false, path: route, reason: problem } : { ok: true, path: route, reason: `規格 #${cur} 有晚於本文修改的${AUDIT_MARK}留言` };
+      return problem ? { ok: false, path: route, reason: problem, notes } : { ok: true, path: route, notes, reason: `規格 #${cur} 有晚於本文修改的${AUDIT_MARK}留言` };
     }
-    if (kind === '地圖') return { ok: false, path: route, reason: `追到地圖 #${cur}，沒有規格` };
+    if (kind === '地圖') return { ok: false, path: route, reason: `追到地圖 #${cur}，沒有規格`, notes };
+    if (t.parentError) notes.push(`查上層票失敗：${t.parentError}，改讀本文`);
     const parent = t.parent ?? parentFromBody(t.body);
-    if (!parent) return { ok: false, path: route, reason: `#${cur} 沒有上層票，沒有追到規格` };
+    if (!parent) return { ok: false, path: route, reason: `#${cur} 沒有上層票，沒有追到規格`, notes };
     cur = parent;
   }
-  return { ok: false, path: route, reason: `往上追超過 ${MAX_HOPS} 層，沒有追到規格` };
+  return { ok: false, path: route, reason: `往上追超過 ${MAX_HOPS} 層，沒有追到規格`, notes };
 }
 
 /** 判斷整個 PR。回傳 { ok, exempt, results: [{ number, from, ...trace }], notes }。 */
@@ -90,7 +97,12 @@ export function judge({ pr, commitTitles, fetchTicket }) {
   const notes = [];
   const results = [];
   for (const { number, from } of extractTickets({ title: pr.title, body: pr.body, commitTitles })) {
-    const t = fetchTicket(number);
+    let t = null;
+    try {
+      t = fetchTicket(number);
+    } catch {
+      // 讀不到：交給 traceTicket 判定這一張票不合格
+    }
     if (t?.type === 'pr') {
       notes.push(`#${number}（來源：${from}）是 PR，略過`);
       continue;
@@ -105,7 +117,10 @@ export function formatReport(j) {
   const lines = [];
   if (j.exempt) return `規格與決定查核：豁免。PR 帶標籤 ${EXEMPT_LABEL}。`;
   lines.push(j.ok ? '規格與決定查核：合格。' : `規格與決定查核：不合格。${j.reason ? j.reason : ''}`.trim());
-  for (const r of j.results) lines.push(`- #${r.number}（來源：${r.from}）：${r.ok ? '合格' : '不合格'}。路徑：${r.path.join(' -> ') || '無'}。${r.reason}`);
+  for (const r of j.results) {
+    lines.push(`- #${r.number}（來源：${r.from}）：${r.ok ? '合格' : '不合格'}。路徑：${r.path.join(' -> ') || '無'}。${r.reason}`);
+    for (const n of r.notes ?? []) lines.push(`  - ${n}`);
+  }
   for (const n of j.notes) lines.push(`- ${n}`);
   return lines.join('\n');
 }
@@ -113,6 +128,17 @@ export function formatReport(j) {
 // ---- 正式的縫：gh 與 git ----
 
 const TICKET_QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$n){__typename ... on Issue{number body createdAt lastEditedAt labels(first:50){nodes{name}} comments(last:100){nodes{body createdAt}}}}}}`;
+
+/** 解讀查上層票的 REST 結果。404 是沒有上層票；其他失敗帶錯誤訊息，呼叫端改讀本文。 */
+export function parentFromRest(r) {
+  if (!r.error && r.status === 0) {
+    const out = String(r.stdout ?? '').trim();
+    return /^\d+$/.test(out) ? { parent: Number(out), error: null } : { parent: null, error: null };
+  }
+  const err = String(r.stderr ?? '');
+  if (!r.error && /HTTP 404|Not Found/i.test(err)) return { parent: null, error: null };
+  return { parent: null, error: `${r.error?.code ?? `結束碼 ${r.status}`} ${err.trim().slice(0, 200)}`.trim() };
+}
 
 export function ghFetchPr(n, repo = REPO) {
   const r = ghJson(['pr', 'view', String(n), '-R', repo, '--json', 'title,body,labels'], { timeoutMs: 30000 });
@@ -126,8 +152,7 @@ export function ghFetchTicket(n, repo = REPO) {
   if (!node) return null;
   if (node.__typename !== 'Issue') return { type: 'pr', number: n };
   // 上層票：GitHub 的 sub-issue parent。沒有時 REST 回 404，改讀本文（呼叫端處理）。
-  const p = runGh(['api', `repos/${repo}/issues/${n}/parent`, '--jq', '.number'], { timeoutMs: 30000 });
-  const parent = !p.error && p.status === 0 && /^\d+$/.test(p.stdout.trim()) ? Number(p.stdout.trim()) : null;
+  const { parent, error: parentError } = parentFromRest(runGh(['api', `repos/${repo}/issues/${n}/parent`, '--jq', '.number'], { timeoutMs: 30000 }));
   return {
     type: 'issue',
     number: node.number,
@@ -136,6 +161,7 @@ export function ghFetchTicket(n, repo = REPO) {
     createdAt: node.createdAt,
     lastEditedAt: node.lastEditedAt,
     parent,
+    parentError,
     comments: node.comments.nodes,
   };
 }

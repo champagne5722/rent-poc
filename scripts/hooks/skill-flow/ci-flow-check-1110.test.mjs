@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { SPEC_SECTIONS } from './completion-checks.mjs';
-import { extractTickets, judge, main as auditMain, parentFromBody } from './ci-spec-audit.mjs';
+import { extractTickets, judge, main as auditMain, parentFromBody, parentFromRest, formatReport as auditReport } from './ci-spec-audit.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
@@ -190,6 +190,56 @@ test('main：檢查自身出錯（讀 GitHub 丟錯、缺 PR_NUMBER）時結束�
   const r = spawnSync('node', [AUDIT_CLI], { cwd: tmp('y'), encoding: 'utf8', env });
   assert.equal(r.status, 0);
   assert.match(r.stdout, /::warning::規格與決定查核：檢查自身出錯/);
+});
+
+test('審查修正 1：讀某一張票丟例外，只有那張票不合格，原因寫「讀不到 #n：訊息」，其他票照常列出路徑', () => {
+  const t = { 1: spec(1) };
+  const fetchTicket = (n) => {
+    if (n === 2) throw new Error('GraphQL 失敗');
+    return t[n] ?? null;
+  };
+  const j = judge({ pr: pr({ title: '#1 #2' }), commitTitles: [], fetchTicket });
+  assert.deepEqual(j.results.map((r) => r.ok), [true, false]);
+  assert.equal(j.results[1].reason, '讀不到 #2：GraphQL 失敗');
+  assert.match(auditReport(j), /#1（規格）/);
+  const out = [];
+  const code = auditMain({ BASE_SHA: 'a', HEAD_SHA: 'b', PR_NUMBER: '7' }, { log: (l) => out.push(l), fetchPr: () => pr({ title: '#1 #2' }), listCommitTitles: () => [], fetchTicket });
+  assert.equal(code, 0);
+  assert.ok(!out.some((l) => /檢查自身出錯/.test(l)));
+  assert.ok(out.some((l) => /^::warning::#2 .*讀不到 #2：GraphQL 失敗/.test(l)));
+});
+
+test('審查修正 1：上層票讀不到時，路徑上那張上層票不合格，原因寫讀不到', () => {
+  const fetchTicket = (n) => {
+    if (n === 9) throw new Error('逾時');
+    return plain(1, '', { parent: 9 });
+  };
+  const j = judge({ pr: pr({ title: '#1' }), commitTitles: [], fetchTicket });
+  assert.equal(j.results[0].ok, false);
+  assert.match(j.results[0].reason, /讀不到 #9：逾時/);
+});
+
+test('審查修正 2：查上層票的 REST，404 是沒有上層，其他失敗要帶錯誤訊息', () => {
+  assert.deepEqual(parentFromRest({ status: 0, stdout: '1028\n', stderr: '' }), { parent: 1028, error: null });
+  assert.deepEqual(parentFromRest({ status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' }), { parent: null, error: null });
+  const e500 = parentFromRest({ status: 1, stdout: '', stderr: 'HTTP 502: Bad Gateway' });
+  assert.equal(e500.parent, null);
+  assert.match(e500.error, /502/);
+  const timeout = parentFromRest({ status: null, stdout: '', stderr: '', error: { code: 'ETIMEDOUT' } });
+  assert.match(timeout.error, /ETIMEDOUT/);
+});
+
+test('審查修正 2：上層票查詢失敗時，改讀本文「## Parent」，結果加一句「查上層票失敗：訊息，改讀本文」', () => {
+  const t = { 1103: plain(1103, '## Parent\n\n#1028', { parentError: 'HTTP 502' }), 1028: spec(1028) };
+  const j = judge({ pr: pr({ title: '#1103' }), commitTitles: [], fetchTicket: fake(t) });
+  assert.equal(j.results[0].ok, true);
+  assert.deepEqual(j.results[0].notes, ['查上層票失敗：HTTP 502，改讀本文']);
+  assert.match(auditReport(j), /查上層票失敗：HTTP 502，改讀本文/);
+});
+
+test('審查修正 3：COMMIT-RECORDS.md 寫出新的讀取者與只記錄的規則', () => {
+  const doc = fs.readFileSync(path.join(here, 'COMMIT-RECORDS.md'), 'utf8');
+  for (const w of ['ci-commit-records.mjs', '#1110', 'hook 出錯']) assert.ok(doc.includes(w), w);
 });
 
 // ---- workflow ----
