@@ -1,7 +1,8 @@
+import { repairHandlerOf } from '../access';
 import { isEntrustmentCaseKind, type StatutoryCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { Forbidden } from '../authorize';
-import { accessScopesOfStored } from '../authorize/on-behalf-facts';
+import { loadOnBehalfFacts } from '../authorize/on-behalf-facts';
 import { isTenantRelation } from '../cases';
 import type { CaseMemberTx } from '../case-store';
 import { contractEquipmentAnnex } from '../equipment';
@@ -491,6 +492,8 @@ async function createRecord(
     report: ReportInput;
     photos: RepairPhotoInput[];
     onBehalf?: boolean;
+    /** 紀錄寫入後、稽核前呼叫。回報修通知送給誰（owner 或 host），記進 repair.create 的 payload（不放個資）。 */
+    notifyAfterInsert?: (recordId: string) => Promise<'owner' | 'host'>;
   },
 ): Promise<CreateResult> {
   const kase = await loadCase(tx, input.caseId);
@@ -518,11 +521,19 @@ async function createRecord(
     actorPartyId: input.actorPartyId,
   });
   for (const photo of input.photos) await insertPhotoRow(tx, { id, caseId: input.caseId }, input.actorPartyId, photo.stored, photo.caption);
+  const notifiedTo = input.notifyAfterInsert ? await input.notifyAfterInsert(id) : undefined;
   await appendAudit(tx, {
     action: 'repair.create',
     object: { type: 'repair', id },
     payload: payload(
-      { caseId: input.caseId, reporterRelation: input.reporter.relation, annexRowNo: annex ? annex.rowNo : null, photoCount: input.photos.length, channel: input.report.channel },
+      {
+        caseId: input.caseId,
+        reporterRelation: input.reporter.relation,
+        annexRowNo: annex ? annex.rowNo : null,
+        photoCount: input.photos.length,
+        channel: input.report.channel,
+        ...(notifiedTo ? { notifiedTo } : {}),
+      },
       input.onBehalf,
     ),
   });
@@ -814,8 +825,9 @@ export const REPORTED_NOTICE = { kind: 'repair.reported', title: '有一筆新�
 /**
  * 承租人報修（固定的 repository 方法，經 withCaseMemberTx）。承租人與共同承租人在任何案件變體、任何委託範圍下都能報修。
  * 報修人固定是本人，管道固定是平台，報修日是今天。輸入裡的管道、報修日與報修人一律忽略。
- * 狀態是已報修。通知不放報修內容。代管案件、委託有效而且範圍不含修繕時，通知寫進屋主的組織（ADR-0100 的 2026-12-12 修訂），
- * 主辦組織不收；其餘情形（含委託無效，沒有屋主可通知）寫進主辦組織，報修不會沒人收到。屋主另靠總覽的未完成修繕數看到（決定 10）。
+ * 狀態是已報修。通知不放報修內容。代管案件由屋主處理時（repairHandlerOf：範圍不含修繕、委託無效，或範圍含修繕但業者不符代操作條件），
+ * 通知寫進出租人（屋主）所屬的組織，主辦組織不收；其餘寫進主辦組織。找不到屋主可通知時退回主辦組織，報修不會沒人收到。
+ * 通知送給誰記進 repair.create 的稽核 payload（notifiedTo）。屋主另靠總覽的未完成修繕數看到（決定 10）。
  * 稽核事件與紀錄在同一個交易。承租人不能改狀態、不能改紀錄、讀不到內部備註。
  * id 選填：route 要先用紀錄 ID 組照片的 key 時，先產生 ULID 再傳進來。
  */
@@ -833,46 +845,65 @@ export async function reportRepairByLessee(tx: CaseMemberTx, input: { id?: strin
     reporter: { partyId: me.partyId, relation: me.relation },
     report: { ...input.report, channel: 'platform', reportedOn: null, reporterPartyId: null },
     photos: input.photos,
-  });
-  if (!created.ok) return created;
-  // 代管案件、委託範圍不含修繕時，通知送屋主，由屋主處理（#1080）。其餘照舊通知主辦組織
-  if ((await notifyOwnerOfReport(tx)) === 'notified') return created;
-  await notify(tx, {
-    ...REPORTED_NOTICE,
-    body: '承租人提出了報修。請到案件的「修繕」查看。',
-    linkPath: `/cases/${tx.caseId}`,
+    // 由屋主處理的案件，通知送屋主，其餘通知主辦組織（#1080）。送給誰記進稽核
+    notifyAfterInsert: async (recordId) => {
+      if ((await notifyOwnerOfReport(tx, recordId)) === 'owner') return 'owner';
+      await notify(tx, {
+        ...REPORTED_NOTICE,
+        body: '承租人提出了報修。請到案件的「修繕」查看。',
+        linkPath: `/cases/${tx.caseId}`,
+      });
+      return 'host';
+    },
   });
   return created;
 }
 
 /**
- * 通知屋主有新的報修。只有代管租賃案件、委託有效而且範圍不含修繕時寫通知（資料庫函式 registry.notify_repair_to_owner 判定，
- * 跨組織寫入只能經它）。回 notified 代表屋主組織已有通知，呼叫端不必再通知主辦組織。
+ * 通知屋主有新的報修。只有由屋主處理的案件才通知（repairHandler 是 owner），而且資料庫函式 registry.notify_repair_to_owner 找得到收件人：
+ * 跨組織寫入只能經它，它只核對伺服器端事實，不判斷誰處理。同一筆紀錄只通知一次。
+ * 回 owner 代表屋主已有通知（本次寫入，或先前已寫），呼叫端不必再通知主辦組織。
+ * 其餘回 host：不是屋主處理、或找不到收件人（出租人沒有任何組織），退回通知主辦組織，報修不會沒人收到。
  */
-async function notifyOwnerOfReport(tx: CaseMemberTx): Promise<'notified' | 'not_needed'> {
-  const { rows } = await tx.query<{ outcome: string }>('SELECT outcome FROM registry.notify_repair_to_owner($1, $2)', [tx.caseId, newUlid()]);
-  return rows[0]?.outcome === 'notified' ? 'notified' : 'not_needed';
+async function notifyOwnerOfReport(tx: CaseMemberTx, recordId: string): Promise<'owner' | 'host'> {
+  if ((await repairHandler(tx)) !== 'owner') return 'host';
+  const { rows } = await tx.query<{ outcome: string }>('SELECT outcome FROM registry.notify_repair_to_owner($1, $2)', [tx.caseId, recordId]);
+  const outcome = rows[0]?.outcome;
+  return outcome === 'notified' || outcome === 'already_notified' ? 'owner' : 'host';
 }
 
-// --- 屋主（代管案件，委託範圍不含修繕，#1080）------------------------------------------------------------------
+// --- 屋主（代管案件，由屋主處理的修繕，#1080）-----------------------------------------------------------------
 
 /**
- * 屋主能不能處理這個案件的修繕（ADR-0100 的 2026-12-12 修訂，ADR-0051 決議 10）。
- * 三個條件都成立：目前身分是案件的出租人（lessor，authorize() 已載入）、案件是代管租賃案件而且委託有效、委託範圍不含修繕。
- * 委託範圍來自 registry.on_behalf_mandate（完成時的快照，業者與屋主都寫不到）。第 3 步之後的交易在案件主辦組織的脈絡內，函式才查得到。
- * 範圍含修繕時由代管業者處理，屋主不能寫。委託無效（沒有可以處理的業者，也不確定範圍）時屋主也不能寫：寧可拒絕，不放行。
+ * 這個案件的修繕由誰處理。代管租賃案件看代操作事實（repairHandlerOf，與業者的 repair.manage 同一個判斷），其餘案件是主辦組織。
+ * 事實來自 loadOnBehalfFacts：委託範圍是完成時的快照（業者與屋主都寫不到），業者資格由案件主辦組織的脈絡查詢。
+ * 第 3 步之後的 CaseMemberTx 就在案件主辦組織的脈絡內，所以查得到。
+ */
+async function repairHandler(tx: CaseMemberTx): Promise<'host' | 'owner'> {
+  const { rows } = await tx.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM org.cases WHERE id = $1 AND org_id = ${ORG} AND case_kind = 'lease' AND business_type = 'managed'`,
+    [tx.caseId],
+  );
+  if (rows[0].n === 0) return 'host';
+  return repairHandlerOf(await loadOnBehalfFacts(tx, tx.caseId, new Date(), 'case_member'));
+}
+
+/**
+ * 屋主能不能處理這個案件的修繕（ADR-0100 的 2026-12-12 修訂，ADR-0051 決議 10，民法第 429 條第 1 項）。
+ * 兩個條件都成立：目前身分是案件的出租人（lessor，authorize() 已載入），而且修繕由屋主處理（repairHandler 是 owner）。
+ * 租賃物的修繕除契約另有訂定外由出租人負擔，所以業者不能合法代操作時一律由屋主處理：
+ * 委託範圍不含修繕、委託無效（到期、終止、未生效）、範圍含修繕但業者的代管業別未驗證或沒有可簽章的專任管理人員。
+ * 只有委託有效、範圍含修繕、業者符合 ADR-0023 決議 7 的條件時由業者處理，屋主不能寫。
  */
 export async function canOwnerHandleRepairs(tx: CaseMemberTx): Promise<boolean> {
   if (!tx.relations.includes('lessor')) return false;
-  const { rows } = await tx.query<{ scopes: string[] | null }>('SELECT scopes FROM registry.on_behalf_mandate($1)', [tx.caseId]);
-  if (rows.length === 0) return false;
-  return !accessScopesOfStored(rows[0].scopes ?? []).includes('repair');
+  return (await repairHandler(tx)) === 'owner';
 }
 
 /**
  * 屋主推進同一筆修繕紀錄（開始處理、完成、取消），經 withCaseMemberTx（action 是 repair.manage）。
- * 規則與主辦組織相同（decideRepairTransition）：只能往前，完成時必須有費用與付款方，費用得為 0。稽核標示 byOwner。
- * 不能處理時（不是出租人、範圍含修繕、委託無效、不是代管案件）丟 Forbidden，route 轉成與案件不存在相同的回應。
+ * 規則與主辦組織相同（decideRepairTransition）：只能往前，完成時必須有費用與付款方，費用得為 0。稽核標示 byOwner，執行者是屋主本人。
+ * 不能處理時（不是出租人、業者處理、不是代管案件）丟 Forbidden，route 轉成與案件不存在相同的回應。
  * 回傳的 view 是屋主能讀的範圍（沒有內部備註）。屋主不能改處理過程的欄位、加照片與內部備註。
  */
 export async function transitionRepairByOwner(tx: CaseMemberTx, input: { repairId: string; transition: TransitionRequest }): Promise<TransitionResult> {

@@ -108,7 +108,7 @@ function checkMandateValid(facts: OnBehalfFacts | null): AccessDenyReason | null
 }
 
 /** 代操作四個條件（ADR-0023 決議 7）。依條件 1、2、3、4 的順序回傳第一個不成立的原因。 */
-function checkOnBehalf(
+export function checkOnBehalf(
   facts: OnBehalfFacts | null,
   scope: NonNullable<CaseActionRule['onBehalfScope']>,
 ): AccessDenyReason | null {

@@ -46,7 +46,7 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 ## 動作
 
 - `repair.read`：讀。主辦組織全部角色與 `lessor`、`lessee`、`co_lessee`。所有案件狀態。
-- `repair.manage`（既有）：建立、改處理過程、狀態轉移、照片、內部備註。主辦組織的寫入角色與 `lessor` 關係。代管案件是代操作，範圍 `repair`。屋主寫入別的組織的資料走 `withCaseMemberTx`，只開狀態轉移，條件見「屋主處理修繕」。動作表對代管案件的 `lessor` 關係不查委託範圍，所以「範圍不含修繕才能寫」由 repository 的 `canOwnerHandleRepairs` 檢查，不靠動作表。
+- `repair.manage`（既有）：建立、改處理過程、狀態轉移、照片、內部備註。主辦組織的寫入角色與 `lessor` 關係。代管案件是代操作，範圍 `repair`。屋主寫入別的組織的資料走 `withCaseMemberTx`，只開狀態轉移，條件見「屋主處理修繕」。動作表對代管案件的 `lessor` 關係不查委託範圍，所以「業者不能處理時才能寫」由 repository 的 `canOwnerHandleRepairs` 檢查，不靠動作表。
 - `repair.forward`：記「已轉知屋主」。只有代管案件的主辦組織寫入角色，不查委託範圍。
 - `repair.report`（既有）：承租人與共同承租人報修。任何案件變體、任何委託範圍。
 
@@ -94,7 +94,7 @@ party 脈絡，經 `withCaseMemberTx`。回應經白名單 mapper `toTenantRepai
 
 - 報修後不能補照片（承租人沒有 `addRepairPhoto`），所以照片在報修同一次請求送出。
 - 報修的順序：先過成員、動作與案件狀態檢查，再讀請求本文。非成員的回應與案件不存在逐位元相同，不管請求本文對不對。
-- 通知不放報修內容與承租人聯絡方式。代管案件、委託有效而且範圍不含修繕時，通知寫進屋主的組織（#1080），主辦組織不收；其餘情形寫進主辦組織（見下一節）。
+- 通知不放報修內容與承租人聯絡方式。代管案件由屋主處理時，通知寫進屋主所屬的組織（#1080），主辦組織不收；其餘情形寫進主辦組織（見「屋主處理修繕」）。
 
 ## Repository（`repository.ts`）
 
@@ -108,22 +108,34 @@ party 脈絡，經 `withCaseMemberTx`。回應經白名單 mapper `toTenantRepai
 `reportRepairByLessee` 的規則：
 
 - 報修人固定是本人，管道固定是平台，報修日是今天。輸入裡的管道、報修日與報修人一律忽略。
-- 通知（站內，不放報修內容）：代管案件、委託有效而且範圍不含修繕時，由資料庫函式 `registry.notify_repair_to_owner`（migration 0370）寫進屋主的組織，收件人是屋主組織全部成員，連結是 `/owner/cases/[id]`，主辦組織不收。範圍含修繕、委託無效、自管、包租與轉租案件，照舊只寫進主辦組織。委託無效時沒有屋主可通知，所以退回主辦組織，報修不會沒人收到。屋主另靠總覽的未完成修繕數看到（決定 10）。
+- 通知（站內，不放報修內容）：代管案件由屋主處理時，通知寫進屋主所屬的組織，主辦組織不收；其餘照舊只寫進主辦組織（細節見「屋主處理修繕」）。屋主另靠總覽的未完成修繕數看到（決定 10）。
 - 照片：route 先呼叫 `prepareLesseeRepairReport` 取得 `orgId`，用先產生的紀錄 ID 組 key（`storePhoto(store, orgId, 'repair', recordId, upload)`），寫進 `FileStore`，再把 `id` 與 `StoredPhoto` 傳進 `reportRepairByLessee`。交易內沒有 I/O。交易失敗時 route 用 `discardPhoto` 刪檔。
 
-## 屋主處理修繕（代管案件、委託範圍不含修繕，#1080）
+## 屋主處理修繕（代管案件，#1080）
 
-依據 ADR-0100 的 2026-12-12 修訂、ADR-0051 決議 10、ADR-0023 決議 7。委託範圍不含修繕時，報修的通知送屋主，屋主在同一筆修繕紀錄上往前推進。
+依據 ADR-0100 的 2026-12-12 修訂、ADR-0051 決議 10、ADR-0023 決議 7、民法第 429 條第 1 項（租賃物的修繕除契約另有訂定外由出租人負擔）。業者不能代為處理修繕時，由屋主（出租人）處理，報修的通知送屋主，屋主在同一筆修繕紀錄上往前推進。
 
-- 條件（`canOwnerHandleRepairs`，三個都成立）：目前身分是案件的出租人（`lessor`）；案件是代管租賃案件，委託有效；委託範圍不含修繕。範圍來自 `registry.on_behalf_mandate`（完成時的快照，業者與屋主都寫不到）。委託無效時屋主也不能寫：不確定範圍，寧可拒絕。
-- 範圍含修繕時屋主不能寫，業者處理。範圍不含修繕時業者照舊只能讀（`repair.manage` 回 `scope_not_covered`）。
+- 誰處理（`repairHandlerOf`，`src/lib/access/repair-handler.ts`，與業者的 `repair.manage` 共用 `checkOnBehalf`，範圍與代操作條件只寫在那一處）：
+  - 業者：委託有效、範圍含修繕、業者的代管業別已驗證而且有可簽章的專任管理人員，四個條件都成立。
+  - 屋主：其餘。包含範圍不含修繕、委託無效（到期、終止、未生效）、範圍含修繕但業者不符代操作條件。
+  - 自管、包租、轉租案件的出租人就是主辦組織，沒有這條路徑。
+- 屋主的處理資格（`canOwnerHandleRepairs`）：目前身分是案件的出租人（`lessor`，`authorize()` 已載入），而且處理者是屋主。事實由 `loadOnBehalfFacts(tx, caseId, now, 'case_member')` 載入：委託範圍來自 `registry.on_behalf_mandate`（完成時的快照，業者與屋主都寫不到），任職清單來自 `registry.on_behalf_employments`（屋主不是業者組織的成員，不能用 `registry.org_employments`，函式只回判定用的欄位，沒有姓名與證號）。
 - 屋主只能做狀態轉移（`transitionRepairByOwner`，收 `CaseMemberTx`）：開始處理、完成、取消。規則同主辦組織：只能往前，完成必填費用與付款方，費用得為 0。不能改處理過程的欄位、加照片與內部備註。
-- 稽核動作同主辦組織（`repair.start`、`complete`、`cancel`），payload 多 `byOwner: true`。屋主不是代操作，沒有 `onBehalf`。
+- 稽核動作同主辦組織（`repair.start`、`complete`、`cancel`），payload 多 `byOwner: true`，執行者是屋主本人（party）。屋主不是代操作，沒有 `onBehalf`。承租人報修的 `repair.create` payload 多 `notifiedTo`：`owner` 或 `host`。
 - 屋主讀到的 view 沒有內部備註（`lessor_external`）。
+
+### 報修通知屋主
+
+處理者是屋主時，`reportRepairByLessee` 呼叫 `registry.notify_repair_to_owner(案件, 紀錄)`（migration 0370）：
+
+- 函式只核對伺服器端事實，不判斷誰處理：案件是呼叫者組織的代管租賃案件、紀錄是這個案件已報修的修繕紀錄。收件人從案件目前有效的 `lessor` 成員推出，通知寫進他所屬的每個組織，收件人是他本人，連結 `/owner/cases/[id]?repair=[紀錄 ID]`，內容固定「承租人報修，請查看。」，不含報修內容與個資。
+- 同一筆紀錄只通知一次（`already_notified`）。
+- 找不到收件人（出租人沒有任何組織成員資格）時退回通知主辦組織，報修不會沒人收到。
+- 處理者是業者時照舊只通知主辦組織。
 
 | 方法與路徑 | 動作 | 用途 |
 | -- | -- | -- |
-| `GET /api/cases/[id]/repairs` | `repair.read` | 屋主讀列表（既有）。`meta.canOwnerHandle` 為真才顯示處理的按鈕 |
+| `GET /api/cases/[id]/repairs` | `repair.read` | 屋主讀列表（既有）。`meta.canOwnerHandle` 為真代表屋主能處理（屋主端畫面的處理按鈕還沒做，由後台那條接） |
 | `POST /api/owner/cases/[id]/repairs/[repairId]/transition` | `repair.manage` | body 同主辦組織的 transition：`{ type: 'start' }`、`{ type: 'complete', cost, payer, ... }`、`{ type: 'cancel', reason? }`。回 200 `{ data: RepairView }`。不能處理、不是成員、案件或紀錄不存在一律 404（逐位元相同）。紀錄是「已轉知屋主」或狀態不能這樣轉 409，完成缺費用或付款方 422 |
 
 ## 未完成修繕數（給屋主總覽，MIL-99 的接點）

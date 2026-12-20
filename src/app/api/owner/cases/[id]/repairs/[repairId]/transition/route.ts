@@ -6,8 +6,9 @@ import { canOwnerHandleRepairs, parseTransition, transitionRepairByOwner } from 
 import { idsOf, inOwnerCaseTx, transitionFailureResponse, type RepairRouteCtx } from '@/lib/repairs/route-support';
 
 // 屋主處理修繕：狀態轉移（#1080，ADR-0100 的 2026-12-12 修訂，ADR-0051 決議 10）。
-// 代管案件、委託有效而且範圍不含修繕時，承租人報修的通知送到屋主，屋主在同一筆修繕紀錄上往前推進。
-// 範圍含修繕時由代管業者處理，屋主不能寫。範圍不含修繕時，代管業者照舊只能讀。
+// 代管案件中，業者不能代為處理修繕時，由屋主（出租人）處理（民法第 429 條第 1 項），承租人報修的通知送到屋主，屋主在同一筆修繕紀錄上往前推進。
+// 屋主處理：範圍不含修繕、委託無效、範圍含修繕但業者不符代操作條件（ADR-0023 決議 7）。只有委託有效、範圍含修繕、業者符合條件時由業者處理，屋主不能寫。
+// 業者不能處理時照舊只能讀。誰處理只有一份判斷：repairHandlerOf（src/lib/access/repair-handler.ts）。
 //
 // 呼叫者是案件的出租人（lessor 關係），在屋主自己的組織或 party 脈絡。案件在代管業者的組織，所以經 withCaseMemberTx（動作 repair.manage）。
 // body 與主辦組織的 POST /api/cases/[id]/repairs/[repairId]/transition 相同：

@@ -11,11 +11,12 @@ import { POST as hostTransition } from './[id]/repairs/[repairId]/transition/rou
 import { POST as ownerTransition } from '../owner/cases/[id]/repairs/[repairId]/transition/route';
 import { POST as tenantReport } from '../tenant/cases/[id]/repairs/route';
 
-// 代管案件、委託範圍不含修繕時，屋主處理同一筆修繕紀錄（#1080，R3）。接縫是 route handler 的回應。
+// 代管案件由屋主處理時，屋主處理同一筆修繕紀錄（#1080，R3）。接縫是 route handler 的回應。
+// 誰處理：委託有效、範圍含修繕、業者符合代操作條件時是業者，其餘（範圍不含修繕、委託無效、業者不符條件）是屋主（民法第 429 條第 1 項）。
 // 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。屋主在 orgB，案件與業者在 orgA。
 // 三件事：
-// 1. 承租人報修時通知送到屋主（範圍不含修繕），範圍含修繕或委託無效時照舊通知業者。
-// 2. 屋主能把修繕紀錄往前推進，完成時必填費用與付款方，寫稽核。範圍含修繕時屋主不能寫。
+// 1. 承租人報修時通知送到屋主（屋主處理的三種情況），業者處理與自管時照舊通知業者。
+// 2. 屋主能把修繕紀錄往前推進，完成時必填費用與付款方，寫稽核（執行者是屋主本人）。業者處理時屋主不能寫。
 // 3. 跨組織滲透：別的組織、別的案件的出租人、承租人、自管案件都寫不進，回應與案件不存在逐位元相同。
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -49,6 +50,19 @@ const asTenant = (partyId: string) => actAsContext({ kind: 'party', userId: TEST
 
 type Mandate = 'no_repair' | 'full' | 'none';
 
+/** 讓屋主 party 成為 orgB 的成員（有帳號與組織成員資格）。通知寫進出租人所屬的組織，要靠這個找到收件人。 */
+async function joinOrgB(partyId: string): Promise<void> {
+  const userId = newUlid();
+  await kit.asOwner(async (db) => {
+    await db.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [userId, partyId]);
+    await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), kit.orgB, userId]);
+  });
+}
+
+/** 讓代管業者不符代操作條件：專任管理人員的任職失效，沒有可簽章的人（ADR-0023 決議 7 第 4 點）。 */
+const lapseManager = () =>
+  kit.asOwner((db) => db.query(`UPDATE registry.practitioner_employments SET state = 'lapsed', ended_on = '2026-02-01' WHERE certificate_kind = 'rental_housing_manager'`));
+
 interface Seeded {
   caseId: string;
   ownerParty: string;
@@ -61,7 +75,7 @@ interface Seeded {
  * mandate：no_repair 是有效的委託、範圍不含修繕；full 是範圍含修繕；none 是沒有委託。
  * businessType 傳 self_managed 時是自管案件（用來證明屋主的路徑只開給代管案件）。
  */
-async function seedManaged(opts: { mandate?: Mandate; businessType?: 'managed' | 'self_managed' } = {}): Promise<Seeded> {
+async function seedManaged(opts: { mandate?: Mandate; businessType?: 'managed' | 'self_managed'; ownerHasOrg?: boolean } = {}): Promise<Seeded> {
   const caseId = newUlid();
   const ownerParty = newUlid();
   const businessType = opts.businessType ?? 'managed';
@@ -74,6 +88,7 @@ async function seedManaged(opts: { mandate?: Mandate; businessType?: 'managed' |
     lesseeParty = await findOrCreateParty(tx, 'lessee@example.com', '承租人');
     await insertCaseMember(tx, caseId, { partyId: lesseeParty, relation: 'lessee' }, PAST);
   });
+  if (opts.ownerHasOrg !== false) await joinOrgB(ownerParty);
   let unitId: string | null = null;
   if (businessType === 'managed' && opts.mandate !== 'none') {
     const scopes = opts.mandate === 'full' ? ['repair', 'handover', 'rent_collection', 'deposit_management'] : ['handover', 'rent_collection', 'deposit_management'];
@@ -105,37 +120,58 @@ const auditOf = () =>
 const ownerPost = (caseId: string, repairId: string, body: unknown) => ownerTransition(jsonReq('POST', body), rec(caseId, repairId));
 
 describe('承租人報修的通知：範圍不含修繕送屋主，其餘照舊送業者', () => {
-  async function report(s: Seeded) {
+  async function report(s: Seeded): Promise<string> {
     asTenant(s.lesseeParty);
     const res = await tenantReport(jsonReq('POST', { description: '水龍頭漏水' }), ids(s.caseId));
     expect(res.status).toBe(201);
     actAs(kit.orgA);
+    return (await json(res)).data.record.id as string;
   }
+  const createAudit = async () => (await auditOf()).filter((a) => a.action === 'repair.create').map((a) => a.payload.notifiedTo);
 
-  it('範圍不含修繕：屋主組織收到固定內容的站內通知，業者不收；通知不含報修內容與個資', async () => {
+  it('範圍不含修繕：出租人在自己的組織收到固定內容的站內通知，業者不收；通知不含報修內容與個資；稽核記送給屋主', async () => {
     const s = await seedManaged({ mandate: 'no_repair' });
-    await report(s);
+    const recordId = await report(s);
     const owner = await notificationsOf(kit.orgB);
     expect(owner).toEqual([
-      expect.objectContaining({ kind: 'repair.reported', title: '有一筆新的報修', link_path: `/owner/cases/${s.caseId}`, recipient_party_id: null }),
+      expect.objectContaining({ kind: 'repair.reported', title: '有一筆新的報修', body: '承租人報修，請查看。', link_path: `/owner/cases/${s.caseId}?repair=${recordId}`, recipient_party_id: s.ownerParty }),
     ]);
     expect(JSON.stringify(owner)).not.toContain('水龍頭漏水');
     expect(JSON.stringify(owner)).not.toContain('lessee@example.com');
     expect(await notificationsOf(kit.orgA)).toEqual([]);
+    expect(await createAudit()).toEqual(['owner']);
   });
 
-  it('範圍含修繕：照舊通知業者，屋主不收', async () => {
+  it('範圍含修繕而且業者符合代操作條件：業者處理，照舊通知業者，屋主不收', async () => {
     const s = await seedManaged({ mandate: 'full' });
     await report(s);
     expect(await notificationsOf(kit.orgB)).toEqual([]);
     expect(await notificationsOf(kit.orgA)).toHaveLength(1);
+    expect(await createAudit()).toEqual(['host']);
   });
 
-  it('委託無效：沒有屋主可通知，退回通知業者，報修不會沒人收到', async () => {
+  it('範圍含修繕但業者沒有可簽章的專任管理人員：業者不能代操作，由屋主處理，通知送屋主', async () => {
+    const s = await seedManaged({ mandate: 'full' });
+    await lapseManager();
+    await report(s);
+    expect(await notificationsOf(kit.orgB)).toHaveLength(1);
+    expect(await notificationsOf(kit.orgA)).toEqual([]);
+    expect(await createAudit()).toEqual(['owner']);
+  });
+
+  it('委託無效（沒有有效的委託）：由屋主（出租人）處理，通知送屋主', async () => {
     const s = await seedManaged({ mandate: 'none' });
+    await report(s);
+    expect(await notificationsOf(kit.orgB)).toHaveLength(1);
+    expect(await notificationsOf(kit.orgA)).toEqual([]);
+  });
+
+  it('出租人沒有任何組織成員資格（找不到收件人）：退回通知業者，報修不會沒人收到', async () => {
+    const s = await seedManaged({ mandate: 'no_repair', ownerHasOrg: false });
     await report(s);
     expect(await notificationsOf(kit.orgB)).toEqual([]);
     expect(await notificationsOf(kit.orgA)).toHaveLength(1);
+    expect(await createAudit()).toEqual(['host']);
   });
 
   it('自管案件：照舊通知主辦組織', async () => {
@@ -143,6 +179,7 @@ describe('承租人報修的通知：範圍不含修繕送屋主，其餘照舊�
     await report(s);
     expect(await notificationsOf(kit.orgB)).toEqual([]);
     expect(await notificationsOf(kit.orgA)).toHaveLength(1);
+    expect(await createAudit()).toEqual(['host']);
   });
 });
 
@@ -176,6 +213,12 @@ describe('屋主處理修繕紀錄（範圍不含修繕）', () => {
     expect((await auditOf()).map((a) => [a.action, a.payload])).toEqual([
       ['repair.start', expect.objectContaining({ caseId: s.caseId, byOwner: true })],
       ['repair.complete', expect.objectContaining({ caseId: s.caseId, cost: 3200, payer: 'owner', byOwner: true })],
+    ]);
+    // 稽核的執行者是屋主本人（party），不是業者
+    const actors = await kit.asAudit(async (db) => (await db.query<{ actor_type: string; actor_id: string }>(`SELECT actor_type, actor_id FROM audit.events WHERE action IN ('repair.start', 'repair.complete')`)).rows);
+    expect(actors).toEqual([
+      { actor_type: 'party', actor_id: s.ownerParty },
+      { actor_type: 'party', actor_id: s.ownerParty },
     ]);
     // 屋主不是代操作：稽核沒有 onBehalf
     expect((await auditOf()).some((a) => 'onBehalf' in a.payload)).toBe(false);
@@ -226,7 +269,7 @@ describe('屋主處理修繕紀錄（範圍不含修繕）', () => {
 });
 
 describe('屋主不能寫入的情況（逐位元與案件不存在相同）', () => {
-  it('範圍含修繕：屋主不能寫，業者處理', async () => {
+  it('範圍含修繕而且業者符合代操作條件：屋主不能寫，業者處理', async () => {
     const s = await seedManaged({ mandate: 'full' });
     const repairId = await insertReported(s);
     asOrg(kit.orgB, s.ownerParty);
@@ -249,13 +292,23 @@ describe('屋主不能寫入的情況（逐位元與案件不存在相同）', (
     expect(await stateOf(repairId)).toBe('reported');
   });
 
-  it('委託無效（沒有有效的委託）：屋主的路徑關閉', async () => {
+  it('委託無效（沒有有效的委託）：業者不能代操作，屋主能處理', async () => {
     const s = await seedManaged({ mandate: 'none' });
     const repairId = await insertReported(s);
     asOrg(kit.orgB, s.ownerParty);
-    expect(await snap(await ownerPost(s.caseId, repairId, { type: 'start' }))).toEqual(NOT_FOUND);
-    expect((await json(await getList(getReq(), ids(s.caseId)))).meta.canOwnerHandle).toBe(false);
-    expect(await stateOf(repairId)).toBe('reported');
+    expect((await json(await getList(getReq(), ids(s.caseId)))).meta.canOwnerHandle).toBe(true);
+    expect((await ownerPost(s.caseId, repairId, { type: 'start' })).status).toBe(200);
+    expect(await stateOf(repairId)).toBe('in_progress');
+  });
+
+  it('範圍含修繕但業者沒有可簽章的專任管理人員：屋主能處理；業者不能', async () => {
+    const s = await seedManaged({ mandate: 'full' });
+    await lapseManager();
+    const repairId = await insertReported(s);
+    asOrg(kit.orgA, TEST_PARTY_ID);
+    expect(await snap(await hostTransition(jsonReq('POST', { type: 'start' }), rec(s.caseId, repairId)))).toEqual(NOT_FOUND);
+    asOrg(kit.orgB, s.ownerParty);
+    expect((await ownerPost(s.caseId, repairId, { type: 'start' })).status).toBe(200);
   });
 
   it('自管案件：出租人在別的組織也不能走屋主的路徑（路徑只開給代管案件）', async () => {
