@@ -36,10 +36,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
       case 'invalid_date':
         return jsonError(400, '終止日必須是存在的日期，格式 YYYY-MM-DD');
       case 'out_of_term':
-        return Response.json(
-          { error: '終止日不得早於租期開始，也不得晚於租期結束', code: 'out_of_term', termStart: result.termStart, termEnd: result.termEnd },
-          { status: 400 },
-        );
+        return jsonOk({ error: '終止日不得早於租期開始，也不得晚於租期結束', code: 'out_of_term', termStart: result.termStart, termEnd: result.termEnd }, { status: 400 });
       case 'wrong_state':
         return jsonError(409, '案件不在結算中，不能取消應收期別', 'wrong_state');
       case 'not_found':
