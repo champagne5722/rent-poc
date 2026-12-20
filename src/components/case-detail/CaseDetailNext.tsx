@@ -9,6 +9,7 @@ import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import CaseBrokering from './CaseBrokering';
 import CaseDetailTabs from './CaseDetailTabs';
+import CaseDocumentActions from './CaseDocumentActions';
 import CaseMainActions from './CaseMainActions';
 import CaseMembers from './CaseMembers';
 import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
@@ -43,7 +44,7 @@ function SectionHead({ title, count }: { title: string; count?: string }) {
   );
 }
 
-function ItemList({ title, count, items }: { title: string; count?: string; items: readonly CaseDetailItem[] }) {
+function ItemList({ title, count, items, caseId, actions }: { title: string; count?: string; items: readonly CaseDetailItem[]; caseId: string; actions?: CaseDetailView['documentActions'] }) {
   return (
     <section aria-label={title}>
       <SectionHead title={title} count={count} />
@@ -74,6 +75,7 @@ function ItemList({ title, count, items }: { title: string; count?: string; item
               ) : (
                 <div className={rowClass}>{body}</div>
               )}
+              {actions?.[item.requirementKey] && <CaseDocumentActions caseId={caseId} action={actions[item.requirementKey]} />}
             </li>
           );
         })}
@@ -168,12 +170,15 @@ export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextPro
   const plan = caseDetailTabs({ kind: detail.kind, state: detail.state, scope, available });
   const gotoLabel = plan.linkToTab ? plan.tabs.find((t) => t.key === plan.linkToTab)?.label : undefined;
 
+  // 文件項目列上的操作只給主辦組織（#1047）；案件成員即使資料裡帶了也不畫
+  const documentActions = scope === 'host' ? detail.documentActions : undefined;
+
   const overview = (
     <>
       {detail.deadlines.length > 0 && <Deadlines items={detail.deadlines} />}
       {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} />}
-      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} />}
-      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} />}
+      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} caseId={detail.id} actions={documentActions} />}
+      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} caseId={detail.id} actions={documentActions} />}
       {detail.memberDocuments && detail.memberDocuments.length > 0 && <MemberDocuments items={detail.memberDocuments} />}
       {detail.signingItems.length + detail.otherItems.length === 0 && !(detail.memberDocuments && detail.memberDocuments.length > 0) && (
         <p className="text-sm text-muted-foreground">{scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>
