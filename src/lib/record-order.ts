@@ -45,3 +45,23 @@ export function recallPosition(list: OrderedList, id: string): RecordPosition | 
     return null;
   }
 }
+
+// 列表版型（#1131、#1128 G18）：列表存每一列的詳情網址，鍵是列表的網址。詳情頁用自己的網址找位置，
+// 上一筆、下一筆直接是網址，所以一個列表混了不同種類的詳情頁（審核台）也能連看。
+const listKey = (listPath: string) => `rent-poc:order:list:${listPath}`;
+
+export function rememberListOrder(listPath: string, hrefs: readonly string[]): void {
+  try {
+    sessionStorage.setItem(listKey(listPath), JSON.stringify(hrefs));
+  } catch {
+    // 上一筆、下一筆只是輔助，存不了就不顯示
+  }
+}
+
+export function recallListPosition(listPath: string, href: string): RecordPosition | null {
+  try {
+    return positionIn(parseOrder(sessionStorage.getItem(listKey(listPath))), href);
+  } catch {
+    return null;
+  }
+}

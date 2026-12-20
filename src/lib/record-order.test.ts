@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseOrder, positionIn } from './record-order';
 
 describe('positionIn（這一筆在清單的第幾筆）', () => {
@@ -20,5 +20,38 @@ describe('parseOrder（讀回瀏覽器存的順序）', () => {
   it('認得字串陣列；壞掉或型別不對時當作沒有', () => {
     expect(parseOrder('["a","b"]')).toEqual(['a', 'b']);
     for (const raw of [null, '', '{oops', '{"a":1}', '[1,2]']) expect(parseOrder(raw)).toEqual([]);
+  });
+});
+
+// 列表版型（#1131）：列表存的是每一列的詳情網址，詳情頁用自己的網址找位置。上一筆、下一筆直接是網址，
+// 所以同一個列表裡混了不同種類的詳情頁（例如審核台）也能連看。
+describe('rememberListOrder 與 recallListPosition（列表版型存的順序）', () => {
+  const store = new Map<string, string>();
+  const fakeStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+
+  it('從列表存的順序找得到這一筆；上一筆、下一筆是網址', async () => {
+    vi.stubGlobal('sessionStorage', fakeStorage);
+    const { rememberListOrder, recallListPosition } = await import('./record-order');
+    rememberListOrder('/desk', ['/desk/items/a', '/desk/co-owner-consents/b', '/desk/ownership/c']);
+    expect(recallListPosition('/desk', '/desk/co-owner-consents/b')).toEqual({ index: 2, total: 3, prev: '/desk/items/a', next: '/desk/ownership/c' });
+    vi.unstubAllGlobals();
+  });
+
+  it('沒有從這個列表打開（沒有存過、或不在清單裡）：沒有位置', async () => {
+    store.clear();
+    vi.stubGlobal('sessionStorage', fakeStorage);
+    const { rememberListOrder, recallListPosition } = await import('./record-order');
+    expect(recallListPosition('/desk', '/desk/items/a')).toBeNull();
+    rememberListOrder('/cases', ['/desk/items/a']);
+    expect(recallListPosition('/desk', '/desk/items/a')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('瀏覽器停用儲存時當作沒有位置，不拋出例外', async () => {
+    vi.stubGlobal('sessionStorage', { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } });
+    const { rememberListOrder, recallListPosition } = await import('./record-order');
+    expect(() => rememberListOrder('/desk', ['/x'])).not.toThrow();
+    expect(recallListPosition('/desk', '/x')).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

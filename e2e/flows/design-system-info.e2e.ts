@@ -1,0 +1,123 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { newUserContext, signIn } from '../baseline/session';
+import { TWO_HALVES_ROSTER, seedCoOwnerConsent, seedDraft, seedProperty, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
+
+// 資訊頁版型的渲染後量測（#1131，#1128 的 G8、G9、G14、G17、G18）。共有人同意書核對是第一個用資訊頁版型的路由（登記表 src/lib/ui-structure/route-registry.mjs）。
+// 期望值來自主題檔 src/components/reui/theme-linear.css：頁首 44px、右欄 320px、資訊頁內容欄最寬 760px。
+// 這支測試由 CI 的 usability 工作跑；開發機不跑（#1006）。截圖上傳成 CI 的 design-system-screenshots。
+// 審核台只有平台營運者能開，所以用營運者登入（BASELINE_OPERATOR_EMAIL，PLATFORM_OPERATOR_EMAILS 由 scripts/e2e/run-e2e.sh 設定）。
+// 測試開始前用屋主走既有的 API 備一筆共有人同意書：登記兩人各二分之一的共有物件並通過核對、建一份草稿合約、
+// 同意共有人同意書的個資告知、上傳涵蓋第 2 列的同意書。審核台因此有一筆共有人同意書待核對。
+
+import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
+
+const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
+const OWNER_STATE = 'e2e-results/.auth/state.json';
+const ROUTE = '/desk/co-owner-consents/[id]';
+const FILLABLE = 'input, select, textarea, [contenteditable], [role=combobox], [role=textbox], [role=radio], [role=checkbox]';
+
+test.describe('資訊頁版型 共有人同意書核對', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+
+  let owner: BrowserContext;
+  let operator: BrowserContext;
+  let page: Page;
+  let detailHref = '';
+
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(240_000);
+    expect(ROUTE_REGISTRY.find((e) => e.route === ROUTE)).toMatchObject({ template: 'info', status: 'migrated' });
+    owner = await newUserContext(browser, { storageState: OWNER_STATE });
+    const ownerPage = await owner.newPage();
+    const property = await seedProperty(ownerPage, `資訊頁量測物件 ${uniqueSuffix()}`);
+    await verifyPropertyViaApi(ownerPage, browser, property, { roster: TWO_HALVES_ROSTER });
+    const contractId = await seedDraft(ownerPage, property.id);
+    await seedCoOwnerConsent(ownerPage, contractId);
+    operator = await newUserContext(browser);
+    page = await operator.newPage();
+    await signIn(page, OPERATOR_EMAIL);
+  });
+
+  test.afterAll(async () => {
+    await owner?.close();
+    await operator?.close();
+  });
+
+  test('從列表點進看得到「第 n／共 m」與上一筆、下一筆（G18）', async () => {
+    await page.goto('/desk');
+    const row = page.locator('[data-template="list"] a[href^="/desk/co-owner-consents/"]').first();
+    await expect(row).toBeVisible();
+    detailHref = (await row.getAttribute('href')) ?? '';
+    await row.click();
+    await page.waitForURL((url) => url.pathname === detailHref);
+    const pager = page.locator('[data-template="info"] [data-slot="record-pager"]');
+    await expect(pager).toBeVisible();
+    await expect(pager).toContainText(/第 \d+／共 \d+/);
+    await expect(pager.getByRole('button', { name: '上一筆' }).or(pager.getByRole('link', { name: '上一筆' }))).toHaveCount(1);
+    await expect(pager.getByRole('button', { name: '下一筆' }).or(pager.getByRole('link', { name: '下一筆' }))).toHaveCount(1);
+  });
+
+  test('直接開網址看不到「第 n／共 m」（G18）', async () => {
+    expect(detailHref).not.toBe('');
+    // 新分頁：沒有從列表打開過
+    const direct = await operator.newPage();
+    await direct.goto(detailHref);
+    await expect(direct.locator('[data-template="info"] h1')).toBeVisible();
+    await expect(direct.locator('[data-slot="record-pager"]')).toHaveCount(0);
+    await direct.close();
+  });
+
+  test('結構與尺寸（G8、G9、G14、G17）', async () => {
+    await page.goto(detailHref);
+    const root = page.locator('[data-template="info"]');
+    await expect(root).toHaveCount(1);
+    // G9：頁首、右欄與內容欄寬對照主題檔
+    expect((await page.locator('[data-slot="page-header"]').boundingBox())?.height).toBe(44);
+    const aside = page.locator('[data-slot="page-aside"]');
+    await expect(aside).toBeVisible();
+    expect((await aside.boundingBox())?.width).toBe(320);
+    const content = page.locator('[data-slot="page-content"]');
+    expect((await content.boundingBox())?.width).toBeLessThanOrEqual(760);
+    // G8：右欄內沒有可填元素與按鈕；可填元素都在內容欄
+    expect(await aside.locator(`${FILLABLE}, button`).count()).toBe(0);
+    const fillable = await root.locator(FILLABLE).evaluateAll((els) => els.filter((el) => !el.closest('[data-slot="page-content"]')).length);
+    expect(fillable).toBe(0);
+    expect(await content.locator(FILLABLE).count()).toBeGreaterThan(0);
+    // G14：主要動作至多一個，而且在頁首內
+    const primaries = page.locator('[data-slot="button"][data-variant="default"]');
+    expect(await primaries.count()).toBeLessThanOrEqual(1);
+    expect(await primaries.evaluateAll((els) => els.filter((el) => !el.closest('[data-slot="page-header"]')).length)).toBe(0);
+    // G17：內容欄順序固定是標題、屬於誰（狀態列）、狀態文字、內容；提示沒有帶底色的框
+    const order = await content.evaluate((el) => {
+      const top = (selector: string) => el.querySelector(selector)?.getBoundingClientRect().top ?? -1;
+      return [top('h1'), top('[data-slot="badge"]'), top('[role="status"], [role="alert"]'), top('section')];
+    });
+    expect(order.every((y) => y >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const boxed = await content.evaluate((el) => {
+      const base = getComputedStyle(el).backgroundColor;
+      return Array.from(el.querySelectorAll('[role="alert"], [role="status"]')).filter((n) => {
+        const bg = getComputedStyle(n).backgroundColor;
+        return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && bg !== base;
+      }).length;
+    });
+    expect(boxed).toBe(0);
+  });
+
+  test('截圖：詳情（1440 寬、2 倍）', async () => {
+    await page.goto('/desk');
+    await page.locator(`[data-template="list"] a[href="${detailHref}"]`).click();
+    await page.waitForURL((url) => url.pathname === detailHref);
+    await expect(page.locator('[data-slot="record-pager"]')).toBeVisible();
+    await page.screenshot({ path: 'e2e/screenshots/design-system-info-detail.png', fullPage: false });
+  });
+
+  test('截圖：窄螢幕右欄收起，頁首有打開右欄的按鈕', async () => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.goto(detailHref);
+    await expect(page.locator('aside[data-slot="page-aside"]')).toBeHidden();
+    await expect(page.getByRole('button', { name: '查看屬性' })).toBeVisible();
+    await page.screenshot({ path: 'e2e/screenshots/design-system-info-narrow.png', fullPage: false });
+  });
+});
