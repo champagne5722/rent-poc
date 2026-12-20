@@ -2,12 +2,14 @@ import type { ReactNode } from 'react';
 import { handoverKinds } from '@/lib/case-detail/handover';
 import type { CaseTabKey } from '@/lib/case-detail-tabs';
 import type { CaseDetailView } from '@/lib/case-detail/view';
+import { ledgerPaneVisible } from '@/lib/case-detail/ledger';
 import { repairsPaneVisible } from '@/lib/case-detail/repairs';
 import CaseHandover from './handover/CaseHandover';
+import CaseLedger from './ledger/CaseLedger';
 import CaseRepairs from './repairs/CaseRepairs';
 
 // 新版案件詳情的頁籤內容（#1046 的 panes）：每個頁籤有內容才傳，沒有傳的頁籤不顯示也不掛載。
-// 這裡集中決定「哪個頁籤有內容」，頁面只呼叫一次。帳務、結算與事件做好之後各自加進來（#1042 到 #1044、#966）。
+// 這裡集中決定「哪個頁籤有內容」，頁面只呼叫一次。結算與事件做好之後各自加進來（#1043、#1044、#966）。
 // 只有主辦組織（host）有：別的組織的成員讀不到點交。示範資料不呼叫 API，所以只在真實案件的頁面用。
 
 export type CasePanes = Partial<Record<Exclude<CaseTabKey, 'overview'>, ReactNode>>;
@@ -15,6 +17,8 @@ export type CasePanes = Partial<Record<Exclude<CaseTabKey, 'overview'>, ReactNod
 export function casePanes(detail: CaseDetailView): CasePanes {
   if ((detail.scope ?? 'host') !== 'host') return {};
   const panes: CasePanes = {};
+  // 帳務（#1042）：租賃類案件生效中以後。應收期別自動建立，業者登錄收租、看出未收
+  if (ledgerPaneVisible(detail.kind, detail.state)) panes.billing = <CaseLedger caseId={detail.id} />;
   const hasHandover = handoverKinds(detail.kind, detail.state, []).length > 0;
   const hasRepairs = repairsPaneVisible(detail.kind, detail.state);
   // 點交與修繕在同一個頁籤：上面點交（#1040），下面修繕（#1041），兩區各自讀自己的 API
