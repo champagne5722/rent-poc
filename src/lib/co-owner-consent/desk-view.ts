@@ -53,14 +53,18 @@ export interface CheckItem {
 
 const NO_ID_NUMBER: CheckItem = { key: 'no_id_number', label: '不含身分證字號與身分證影本' };
 
-/** 通過前必須逐項確認的核對項，依同意書的種類不同。每一項都必須勾選才能通過。 */
+/**
+ * 通過前必須逐項確認的核對項，依同意書的種類不同。每一項都必須勾選才能通過。
+ * sign_lease：法定代理關係（#483）完成之前，系統沒有核對過的代理關係，所以未成年人、受監護或輔助宣告的人，
+ * 以及法定代理人或輔助人代簽一律不通過（#484 的驗收條件）。法人由代表人簽名不屬於代簽。
+ */
 export function checkItems(kind: CoOwnerConsentKind): CheckItem[] {
   if (kind === 'management_agreement') {
     return [{ key: 'grants_lease', label: '明文授權簽約人出租這個租賃單位' }, NO_ID_NUMBER];
   }
   return [
     { key: 'is_template', label: '是平台提供的同意書範本' },
-    { key: 'sign_lease', label: '有共有人同意出租的簽名' },
+    { key: 'sign_lease', label: '有共有人本人同意出租的簽名（未成年人、受監護宣告人、受輔助宣告人，以及法定代理人或輔助人代簽，一律不勾；法人由代表人簽名不在此限）' },
     { key: 'sign_pii', label: '有共有人同意平台處理個人資料的簽名' },
     NO_ID_NUMBER,
   ];

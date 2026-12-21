@@ -36,9 +36,11 @@ export interface DbCaseInput {
   createdOn: string;
   targetCount: number;
   coOwned: boolean;
+  /** 共有人同意有沒有完成（#484）。沒有答案是 null。false 代表需要共有人處理，業者讀不到所有權部時靠它知道。 */
+  coOwnerConsentMet: boolean | null;
   /** 現在有效的成員。 */
   members: readonly DbCaseMember[];
-  /** 已連結的前提。只有主辦組織讀得到是否生效；其他身分傳空陣列。 */
+  /** 讀得到的前提與是否生效。承租人與轉租案件的屋主讀不到，是空陣列。 */
   prerequisites: CaseFacts['prerequisites'];
   documents: readonly DbCaseDocument[];
 }
@@ -65,13 +67,17 @@ const caseNameOf = (kind: string) => (isKnownKind(kind) ? BUSINESS_DEFINITIONS[k
 /**
  * 資料庫的案件換成案件模型的輸入。
  * 授權文件：案件建立前已通過所有權核對與申請接受（`establishment`），所以出面的人視為已確認。
- * 不是主辦組織時讀不到前提是否生效，不當成被擋住：把這份業務要的前提都當成已生效。
+ * 不是主辦組織時，讀不到的前提不當成被擋住，當成已生效。讀得到的照實算（#484）。
+ * 共有人同意沒有簽署標的，用讀到的完成狀態換成同一組值（DocumentSubjectFacts 的說明）。
  */
 export function factsOfDbCase(input: DbCaseInput): CaseFacts {
   const def = BUSINESS_DEFINITIONS[input.caseKind as CaseKind];
-  const conditions = { businessType: input.businessType, brokered: input.prerequisites.some((p) => p.link === 'brokered_under'), coOwned: input.coOwned };
+  const conditions = { businessType: input.businessType, brokered: input.prerequisites.some((p) => p.link === 'brokered_under'), coOwned: input.coOwned || input.coOwnerConsentMet === false };
   const required = caseModel.requirementsOf(input.caseKind, conditions).prerequisites;
-  const prerequisites = input.isHost ? input.prerequisites : required.map((p) => ({ link: p.link, effective: true }));
+  const prerequisites = input.isHost
+    ? input.prerequisites
+    : [...input.prerequisites, ...required.filter((p) => !input.prerequisites.some((x) => x.link === p.link)).map((p) => ({ link: p.link, effective: true }))];
+  const consentKey = `${input.caseKind}.co_owner_consent`;
   const known = new Set(def.documents.map((d) => d.key));
   return {
     caseKind: input.caseKind,
@@ -81,21 +87,28 @@ export function factsOfDbCase(input: DbCaseInput): CaseFacts {
     filledSeats: [...new Set(input.members.map((m) => m.relation))],
     authorityConfirmed: true,
     prerequisites,
-    documents: input.documents
-      .filter((d) => known.has(d.requirementKey))
-      .map((d) => ({
-        requirementKey: d.requirementKey,
-        completionMethod: d.completionMethod,
-        // 內容是否填齊讀不到時，草稿當作還沒備好，不顯示成「待送簽」
-        subject: d.state === null ? null : { state: d.state, contentReady: d.state !== 'draft', deliveredOn: d.deliveredOn },
-      })),
+    documents: [
+      ...input.documents
+        .filter((d) => known.has(d.requirementKey) && d.requirementKey !== consentKey)
+        .map((d) => ({
+          requirementKey: d.requirementKey,
+          completionMethod: d.completionMethod,
+          // 內容是否填齊讀不到時，草稿當作還沒備好，不顯示成「待送簽」
+          subject: d.state === null ? null : { state: d.state, contentReady: d.state !== 'draft', deliveredOn: d.deliveredOn },
+        })),
+      ...(conditions.coOwned && input.coOwnerConsentMet === true && known.has(consentKey)
+        ? [{ requirementKey: consentKey, completionMethod: 'auto' as const, subject: { state: 'completed' as const, contentReady: true, deliveredOn: null } }]
+        : []),
+    ],
   };
 }
 
 /** 每份有簽署標的的文件的簽署狀態。別組織主辦的案件讀不到文件資料，不放任何狀態。 */
 function documentStatesOf(input: DbCaseInput, facts: CaseFacts): DocumentSignState[] {
   if (!input.isHost) return [];
-  return facts.documents.flatMap((d) => (d.subject ? [d.subject.state] : []));
+  // 共有人同意沒有簽署標的，factsOfDbCase 為了算完成度才放入 completed，不算一份已簽署的文件（#484）
+  const consentKey = `${input.caseKind}.co_owner_consent`;
+  return facts.documents.flatMap((d) => (d.subject && d.requirementKey !== consentKey ? [d.subject.state] : []));
 }
 
 export function caseListRowOf(input: DbCaseInput, now: Date): CaseListRow {

@@ -47,6 +47,13 @@ describe('核對項依種類不同', () => {
     expect(checkItems('consent_letter').map((i) => i.key)).toEqual(['is_template', 'sign_lease', 'sign_pii', 'no_id_number']);
   });
 
+  it('同意出租的簽名項提醒營運者：未成年人、受監護或輔助宣告的人與法定代理人、輔助人代簽一律不勾，法人由代表人簽名不在此限（#484）', () => {
+    const label = checkItems('consent_letter').find((i) => i.key === 'sign_lease')?.label ?? '';
+    for (const word of ['本人', '未成年人', '受監護', '受輔助', '法定代理人', '輔助人代簽', '一律不勾', '法人由代表人簽名不在此限']) expect(label, word).toContain(word);
+    // 法定代理關係（#483）完成之前沒有核對過的代理關係，所以不提供例外
+    expect(label).not.toContain('除非');
+  });
+
   it('管理約定：明文授權簽約人出租、不含身分證字號與影本', () => {
     expect(checkItems('management_agreement').map((i) => i.key)).toEqual(['grants_lease', 'no_id_number']);
   });

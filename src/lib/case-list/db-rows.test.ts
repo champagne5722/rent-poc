@@ -3,9 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
+import { loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
 import { withTx } from '../pg/database';
+import type { OrgTx } from '../pg/with-tx';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
+import { taipeiDateOf } from '../review-period';
 import { loadCaseListRows } from './db-rows';
 import type { CaseListRow } from './row';
 
@@ -26,15 +29,16 @@ afterAll(async () => {
 });
 
 /** 示範帳號登入後的身分：帳號的 party 與它所屬的組織。 */
-async function rowsOf(email: string): Promise<CaseListRow[]> {
+async function inOrgOf<T>(email: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
   const who = await kit.asOwner(async (db) =>
     (await db.query<{ party_id: string; org_id: string }>(
       `SELECT u.party_id, m.org_id FROM control.users u JOIN control.parties p ON p.id = u.party_id JOIN control.org_memberships m ON m.user_id = u.id WHERE p.email = $1 ORDER BY m.id LIMIT 1`,
       [email],
     )).rows[0],
   );
-  return withTx({ kind: 'org', orgId: who.org_id, partyId: who.party_id }, (tx) => loadCaseListRows(tx, NOW));
+  return withTx({ kind: 'org', orgId: who.org_id, partyId: who.party_id }, fn);
 }
+const rowsOf = (email: string): Promise<CaseListRow[]> => inOrgOf(email, (tx) => loadCaseListRows(tx, NOW));
 
 describe('loadCaseListRows：看得到的範圍由登入者和資料的關係決定', () => {
   it('主辦的業者看自己主辦的案件，看不到別家的', async () => {
@@ -79,5 +83,22 @@ describe('loadCaseListRows：看得到的範圍由登入者和資料的關係決
   it('放棄的案件是已結束，進度 0/0', async () => {
     const lin = await rowsOf('lin@example.com');
     expect(lin.find((r) => r.state === 'aborted')).toMatchObject({ statusClass: 'ended', step: 'ended', progress: { done: 0, total: 0 } });
+  });
+});
+
+describe('別組織主辦的案件（#484）', () => {
+  it('屋主讀到的前提與共有人同意，和主辦的業者讀到的相同；看不到案件的人沒有答案', async () => {
+    const read = (email: string, ids: string[]) => inOrgOf(email, async (tx) => ({
+      prerequisites: await loadPrerequisites(tx, ids, taipeiDateOf(NOW)),
+      consent: await loadCoOwnerConsentMet(tx, ids),
+    }));
+    const hosted = (await rowsOf('chen.ming@example.com')).filter((r) => r.host !== '陳家').map((r) => r.id);
+    const mine = (await rowsOf('a.admin@example.com')).map((r) => r.id).filter((id) => hosted.includes(id));
+    expect(mine.length).toBeGreaterThan(0);
+    const [host, member, stranger] = [await read('a.admin@example.com', mine), await read('chen.ming@example.com', mine), await read('lin@example.com', mine)];
+    expect(member).toEqual(host);
+    expect([...host.consent.values()].every((v) => typeof v === 'boolean')).toBe(true);
+    expect(stranger.prerequisites.size).toBe(0);
+    expect([...stranger.consent.values()].every((v) => v === null)).toBe(true);
   });
 });
