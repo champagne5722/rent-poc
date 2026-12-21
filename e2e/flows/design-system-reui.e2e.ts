@@ -107,18 +107,15 @@ function controlProblems(page: Page): Promise<string[]> {
         if (!near(el.offsetHeight, control)) out.push(`輸入群組高 ${el.offsetHeight}px，應為 ${control}px`);
       }
       const targets = 'button, [role="button"], a[href], select, [role="tab"], [role="combobox"], input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=file])';
-      const accessibleName = (el: Element) => (el.getAttribute('aria-label') ?? (el.textContent ?? '')).trim();
-      // WCAG 2.5.8 的例外「同頁有等效控制項」：這個元素的 tabindex 是 -1（不在 Tab 順序、只給滑鼠拖拉或點擊），
-      // 而且同頁有另一個可見、同一個可存取名稱、至少 minTarget 見方、可用鍵盤到達（tabindex 不是 -1）的按鈕做同一件事。
-      // 例：側欄邊緣的細條 SidebarRail（16x900，tabindex -1）與頂部列的收合按鈕。兩個條件缺一個都不跳過。
-      const hasEquivalent = (el: HTMLElement) => {
-        if (el.getAttribute('tabindex') !== '-1') return false;
-        const name = accessibleName(el);
-        if (!name) return false;
-        return Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"]')).some(
-          (other) => other !== el && visible(other) && live(other) && other.getAttribute('tabindex') !== '-1' && accessibleName(other) === name && other.offsetWidth >= minTarget - 0.5 && other.offsetHeight >= minTarget - 0.5,
+      // WCAG 2.5.8 的例外「同頁有等效控制項」，只對一組明確的對應成立：側欄邊緣的拖拉細條 SidebarRail
+      // （data-slot="sidebar-rail"，tabindex -1，16x900）與頂部列的收合按鈕（data-slot="sidebar-trigger"），兩者都呼叫 toggleSidebar。
+      // 細條小於 24px、tabindex 是 -1，而且同頁有可見、至少 minTarget 見方、tabindex 不是 -1 的收合按鈕時才跳過。其他小目標一律不跳過。
+      const hasEquivalent = (el: HTMLElement) =>
+        el.getAttribute('data-slot') === 'sidebar-rail' &&
+        el.getAttribute('tabindex') === '-1' &&
+        Array.from(document.querySelectorAll<HTMLElement>('[data-slot="sidebar-trigger"]')).some(
+          (trigger) => visible(trigger) && live(trigger) && trigger.getAttribute('tabindex') !== '-1' && trigger.offsetWidth >= minTarget - 0.5 && trigger.offsetHeight >= minTarget - 0.5,
         );
-      };
       for (const el of Array.from(document.querySelectorAll<HTMLElement>(targets)).filter((t) => visible(t) && live(t))) {
         // 段落裡的行內連結是 WCAG 2.5.8 的例外
         if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.closest('p, li, td, [data-slot="card-description"]')) continue;
@@ -495,22 +492,26 @@ test.describe('自我檢查', () => {
     expect.soft(await tiny(), '小於 24px 的點擊目標沒被抓到').toBe(true);
     await removeTarget();
 
-    // 例外「同頁有等效控制項」：tabindex -1，而且同頁有同名、至少 24x24、可用鍵盤到達的按鈕
-    const triggerName = await operator.locator('[data-slot="sidebar-trigger"]').first().getAttribute('aria-label');
-    expect.soft(triggerName, '頁首的側欄開關有可存取名稱（細條的等效控制項）').toBeTruthy();
-    await addTarget({ tabindex: '-1', 'aria-label': triggerName ?? '', label: '' });
-    expect.soft(await tiny(), 'tabindex -1 又有同名的等效按鈕，應該跳過').toBe(false);
+    // 例外「同頁有等效控制項」：只有 data-slot="sidebar-rail" 且 tabindex -1，同頁有可見、至少 24x24 的 sidebar-trigger 才跳過
+    const trigger = operator.locator('[data-slot="sidebar-trigger"]').first();
+    await addTarget({ 'data-slot': 'sidebar-rail', tabindex: '-1', 'aria-label': '細條', label: '' });
+    expect.soft(await tiny(), '細條有等效的收合按鈕，應該跳過').toBe(false);
     await removeTarget();
-    await addTarget({ tabindex: '-1', 'aria-label': '沒有等效按鈕的名稱', label: '' });
-    expect.soft(await tiny(), 'tabindex -1 但沒有等效按鈕的小目標沒被抓到').toBe(true);
+    await addTarget({ tabindex: '-1', 'aria-label': '其他小按鈕', label: '' });
+    expect.soft(await tiny(), '其他 tabindex -1 的小按鈕沒被抓到').toBe(true);
     await removeTarget();
-    await addTarget({ tabindex: '0', 'aria-label': triggerName ?? '', label: '' });
-    expect.soft(await tiny(), 'tabindex 不是 -1 的小目標不該因為有同名按鈕而跳過').toBe(true);
+    await addTarget({ tabindex: '0', 'data-slot': 'sidebar-rail', 'aria-label': '細條', label: '' });
+    expect.soft(await tiny(), 'tabindex 不是 -1 的細條不該跳過').toBe(true);
     await removeTarget();
-    // 等效按鈕本身也要夠大：把頁首的開關縮到 16px，細條與這個小目標都沒有等效控制項
-    await addTarget({ tabindex: '-1', 'aria-label': triggerName ?? '', label: '' });
-    await operator.locator('[data-slot="sidebar-trigger"]').first().evaluate((el) => el.setAttribute('style', 'width:16px;height:16px;min-width:0;padding:0'));
-    expect.soft((await controlProblems(operator)).filter((p) => p.includes('點擊目標 16x16')).length, '等效按鈕小於 24px 時，兩個都該被抓到').toBeGreaterThanOrEqual(2);
+    // 沒有收合按鈕（藏起來）：細條沒有等效控制項
+    await addTarget({ 'data-slot': 'sidebar-rail', tabindex: '-1', 'aria-label': '細條', label: '' });
+    await trigger.evaluate((el) => el.setAttribute('style', 'display:none'));
+    expect.soft(await tiny(), '沒有收合按鈕時，細條沒被抓到').toBe(true);
+    await removeTarget();
+    // 收合按鈕縮到 16px：它自己與細條都沒達標
+    await addTarget({ 'data-slot': 'sidebar-rail', tabindex: '-1', 'aria-label': '細條', label: '' });
+    await trigger.evaluate((el) => el.setAttribute('style', 'width:16px;height:16px;min-width:0;padding:0'));
+    expect.soft((await controlProblems(operator)).filter((p) => p.includes('點擊目標 16x16')).length, '收合按鈕小於 24px 時，兩個都該被抓到').toBeGreaterThanOrEqual(2);
     await removeTarget();
   });
 

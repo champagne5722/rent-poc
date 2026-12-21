@@ -210,8 +210,7 @@ export default function AdminSidebar({
           <SettingsMenu items={menu.bottom} selected={selected} />
         </SidebarFooter>
       )}
-      {/* 側欄邊緣的拖拉細條（tabIndex -1），和頂部列的收合按鈕是同一個動作。名稱與按鈕相同，報讀器與渲染後量測才知道它有等效的控制項（AppShell.tsx） */}
-      <SidebarRail aria-label="收合或展開側欄" title="收合或展開側欄" />
+      <SidebarRail />
     </Sidebar>
   );
 }
