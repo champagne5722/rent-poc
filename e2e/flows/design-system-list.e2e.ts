@@ -15,6 +15,9 @@ import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
 const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
 const OWNER_STATE = 'e2e-results/.auth/state.json';
 
+/** 一列：一列一筆的清單（item），或資料表的資料列（#1222）。 */
+const ROW = '[data-template="list"] :is([data-slot="item"], tbody [data-slot="table-row"])';
+
 const listRoutes = ROUTE_REGISTRY.filter((e) => e.status === 'migrated' && e.template === 'list' && !e.route.includes('['));
 
 for (const entry of listRoutes) {
@@ -54,9 +57,10 @@ for (const entry of listRoutes) {
       // G9：頁首與列高對照主題檔（theme-linear.css）。測試開始前已留下待核對的一筆，所以一定有列
       const header = await page.locator('[data-slot="page-header"]').boundingBox();
       expect(header?.height).toBe(44);
-      const firstRow = page.locator('[data-slot="item"]').first();
+      const firstRow = page.locator(ROW).first();
       await expect(firstRow).toBeVisible();
-      expect((await firstRow.boundingBox())?.height).toBe(44);
+      // 資料表的列高含合併邊框的半條線，容許 1px
+      expect(Math.abs((await firstRow.boundingBox())!.height - 44)).toBeLessThanOrEqual(1);
       // G9：頁首有文字的按鈕高 28px，與單欄、資訊頁同一個值（只有圖示的按鈕另有尺寸）
       const headerButtons = await page
         .locator('[data-slot="page-header"] [data-slot="button"]')
@@ -70,7 +74,7 @@ for (const entry of listRoutes) {
 
     test('點一列直接進詳情，沒有開出對話框（G16）', async () => {
       await page.goto(entry.route);
-      const firstRow = page.locator('[data-template="list"] [data-slot="item"]').first();
+      const firstRow = page.locator(ROW).first();
       await expect(firstRow).toBeVisible();
       const from = page.url();
       await firstRow.click();

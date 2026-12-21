@@ -1,7 +1,7 @@
 import type { SingleGalleryItem, SingleRow, SingleSection, SingleTemplateProps } from '@/components/reui/templates/SingleTemplate';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
-import { CATALOG, GROUP_LABEL, GUARD_PLAIN, GUARD_WHEN, catalogEntry, type CatalogEntry, type CatalogGroup } from './catalog';
+import { CATALOG, COMPOSITIONS, GROUP_LABEL, GUARD_PLAIN, GUARD_WHEN, catalogEntry, type CatalogEntry, type CatalogGroup } from './catalog';
 
 // 設計系統展示站（#1132）的總覽與元件頁：把展示站清單（catalog.ts）換成單欄版型展示變體的資料。畫面上的字都在這個檔與 catalog.ts。
 // 元件的範例本身是真的元件，在 src/components/reui/showcase/specimens.tsx；這裡只指定要放哪一段。
@@ -33,16 +33,11 @@ export function overviewView(): SingleTemplateProps {
       id: 'layers',
       title: '四層架構',
       rows: [
-        { id: 'tokens', label: '代號', description: '顏色、字級、間距、圓角與高度。整個後台只有一份，品牌色在這裡調整。', value: { kind: 'link', href: TOKENS_HREF, text: '查看' } },
+        { id: 'tokens', label: '設計變數（Design Token）', description: '幫顏色、字級、間距取好名字並集中在一處，改一處整個系統跟著變。品牌色也在這裡調整。', value: { kind: 'link', href: TOKENS_HREF, text: '查看' } },
         { id: 'base', label: '基礎元件', description: '按鈕、輸入框、表格等，來自公開的元件庫（ReUI 與 shadcn/ui），原樣使用不改寫。', value: { kind: 'link', href: '#single-form', text: '查看' } },
         { id: 'patterns', label: '組合元件', description: '把基礎元件排在一起的固定區塊，至少兩個頁面在用才建立。', value: { kind: 'link', href: '#single-patterns', text: '查看' } },
         { id: 'templates', label: '版型', description: '單欄、列表、資訊頁三種。每一頁選一種版型，只傳資料。', value: { kind: 'link', href: '#single-templates', text: '查看' } },
       ],
-    },
-    {
-      id: 'tokens',
-      title: '代號',
-      rows: [{ id: 'tokens', label: '顏色、字級、尺寸與品牌色', description: '值直接讀主題檔，畫面上看到的就是後台正在用的值。', value: { kind: 'link', href: TOKENS_HREF, text: '查看' } }],
     },
     ...BASE_GROUPS.map(
       (group): SingleSection => ({
@@ -54,6 +49,7 @@ export function overviewView(): SingleTemplateProps {
     ),
     { id: 'patterns', title: GROUP_LABEL.pattern, rows: [], gallery: patterns.map(card) },
     { id: 'templates', title: GROUP_LABEL.template, rows: [], gallery: templates.map(card) },
+    { id: 'compositions', title: '應用組合', rows: [], gallery: COMPOSITIONS.map((c) => ({ id: c.id, title: c.label, description: c.summary, href: c.href })) },
     { id: 'template-parts', title: '版型的共用部分', rows: templateParts.map((e) => ({ id: e.id, label: entryTitle(e), description: e.summary })) },
     { id: 'guards', title: '自動檢查', rows: Object.entries(GUARD_PLAIN).map(([id, text]) => ({ id, label: text, description: GUARD_WHEN[id] })) },
   ];

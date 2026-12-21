@@ -112,7 +112,7 @@ test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
-  assert.equal(PAGES.length, 8);
+  assert.equal(PAGES.length, 10);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 

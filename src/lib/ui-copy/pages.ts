@@ -1,0 +1,431 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createElement, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import CoOwnerConsentReviewPanel, { confirmText, reviewFields } from '@/components/CoOwnerConsentReviewPanel';
+import DeskQueue from '@/components/DeskQueue';
+import DemoInfo from '@/components/design-system-settings/DemoInfo';
+import DemoList from '@/components/design-system-settings/DemoList';
+import DemoSingle from '@/components/design-system-settings/DemoSingle';
+import DesignSystemComponent from '@/components/design-system-settings/DesignSystemComponent';
+import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
+import ShellComposition from '@/components/design-system-settings/ShellComposition';
+import ListComposition from '@/components/design-system-settings/ListComposition';
+import DesignSystemSettings from '@/components/design-system-settings/DesignSystemSettings';
+import InfoSkeleton from '@/components/reui/templates/InfoSkeleton';
+import InfoTemplate from '@/components/reui/templates/InfoTemplate';
+import ListSkeleton from '@/components/reui/templates/ListSkeleton';
+import ListTemplate from '@/components/reui/templates/ListTemplate';
+import SingleTemplate from '@/components/reui/templates/SingleTemplate';
+import { SidebarProvider } from '@/components/reui/ui/sidebar';
+import { CATALOG } from '@/lib/design-system/catalog';
+import { demoGuidedView, demoListView, EMPTY_GUIDED } from '@/lib/design-system/demo-views';
+import { demoListComposition } from '@/lib/design-system/demo-list';
+import { DEMO_STATES } from '@/lib/design-system/demo-state';
+import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
+import { designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
+import { componentView } from '@/lib/design-system/showcase-view';
+import { DECISION_DONE_TEXT, endDoneText, postDecision, postEnd, recheckText, validateEndFormValues, validateReviewForm, type ReviewFormValues } from '@/lib/co-owner-consent/desk-view';
+import { CHECK_FAILED_MESSAGES, END_REASONS, RECHECK_MESSAGES, REJECT_REASONS } from '@/lib/co-owner-consent/review';
+import { NAV_LABEL } from '@/lib/nav/labels';
+import type { CoOwnerPreview, CoOwnerReviewHeader } from '@/lib/ownership/co-owner-desk';
+import type { CoOwnerConsentKind } from '@/lib/types';
+import type { QueueItem } from '@/lib/practice-entities/desk';
+import { ROUTE_REGISTRY } from '../ui-structure/route-registry.mjs';
+
+// 受文字檢查的頁面。只給測試用。
+// 清單不在這裡：已遷移的路由（status 是 migrated）取自路由登記表（src/lib/ui-structure/route-registry.mjs），不另立清單。
+// 路由登記成 migrated 之後，在 RENDERERS 加一筆它的畫面；沒加的話 registry.guard.test.ts 失敗。
+//   RENDERERS      路由對到它的各種畫面：用示範資料，加上把每一種寫法都走到的資料。畫面上的每一段字都要在 terms.json 有登記
+//   COPY_SOURCES   頁面檔與範本以外，產生這一頁文字的原始檔（例如 display.ts）。禁用詞的檢查會掃它們
+//   userData       畫面裡使用者自己的資料（名稱、地址），不算畫面的用詞，不比對登記表
+//   extra          靜態畫面看不到、但使用者會讀到的字（確認視窗、送出後的結果與錯誤訊息）。照畫面上的字一樣檢查
+//   derivedFrom    展示站的字寫在資料檔（catalog.ts 等）。畫面上的字對得到這些檔裡寫的字，就算有來源，不逐句抄進 terms.json（一個事實只放一處）。
+//                  禁用詞的檢查照樣套用在每一段字上。真實頁面（審核台等）沒有這一項（空陣列），每一段字都必須登記
+//   files          頁面檔、主元件、COPY_SOURCES，加上頁面檔同目錄的 error.tsx、not-found.tsx、loading.tsx（自動納入，不手寫）
+
+export interface CopyRender {
+  name: string;
+  html: string;
+  userData: readonly string[];
+  extra?: readonly string[];
+}
+
+export interface CopyPage {
+  route: string;
+  /** 要掃原始碼的檔：頁面檔、主元件、產生文字的檔。 */
+  files: string[];
+  /** 畫面上的字有來源的資料檔（字寫在那裡的，不必登記）。沒有是空陣列。 */
+  derivedFrom: string[];
+  renders: () => CopyRender[] | Promise<CopyRender[]>;
+}
+
+/** 頁面範本與組合元件所在的目錄。每個已遷移的頁面都用，所以每一頁的禁用詞檢查都掃（G4 的範圍，eslint.config.mjs 的 designSystemScope）。 */
+export const DESIGN_SYSTEM_DIRS = ['src/components/reui/templates', 'src/components/reui/patterns'] as const;
+
+/** 頁面檔同目錄的錯誤、找不到、載入中畫面。這三種檔放在頁面檔旁邊，Next.js 自己接上，登記表不會列它們，所以自動找。 */
+export const STATE_FILE_NAMES = ['error.tsx', 'not-found.tsx', 'loading.tsx'] as const;
+
+export function stateFilesOf(pageFile: string, exists: (path: string) => boolean = (p) => existsSync(join(process.cwd(), p))): string[] {
+  return STATE_FILE_NAMES.map((name) => join(dirname(pageFile), name).split('\\').join('/')).filter(exists);
+}
+
+/** 登記表裡已遷移的路由。 */
+export const migratedRoutes = (): string[] => ROUTE_REGISTRY.filter((e) => e.status === 'migrated').map((e) => e.route);
+
+const html = (element: ReactElement) => renderToStaticMarkup(element);
+
+/** 列表版型一次只畫第一個檢視。把每個檢視輪流放到第一個，各畫一次，每個檢視的字都走到。 */
+function eachViewFirst(element: ReactElement): { view: string; html: string }[] {
+  const props = element.props as { views: { id: string; label: string }[] };
+  return props.views.map((v) => ({ view: v.label, html: html(createElement(ListTemplate as never, { ...props, views: [v, ...props.views.filter((o) => o.id !== v.id)] })) }));
+}
+
+// 審核台（/desk）的示範資料。名稱、鍵與證號是使用者的資料，列在 DESK_USER_DATA。
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const deskItem = (over: Partial<QueueItem> & Pick<QueueItem, 'id' | 'type'>): QueueItem => ({
+  subjectType: 'x',
+  subjectId: 'x',
+  status: 'open',
+  createdAt: '2026-12-01T00:00:00Z',
+  resolvedAt: null,
+  resolution: null,
+  waitingMs: 5 * HOUR,
+  waitingBusinessMs: 5 * HOUR,
+  overdue: false,
+  summary: {},
+  ...over,
+});
+const CLAIMED = { cityCode: 'A', townCode: '01', sectionCode: '0001', buildingNo: '00100', subNo: '000' };
+const CLAIMED_NAMES = { cityName: '臺北市', townName: '大安區', sectionName: '某某段', sectionSubName: '一小段' };
+const DESK_USER_DATA = ['甲租賃公司', '乙代管公司', '丙某某', '12345', 'permit-1', '臺北市 大安區 某某段 一小段　建號 00100-000'] as const;
+
+const deskOpen: QueueItem[] = [
+  deskItem({ id: 'o1', type: 'license', summary: { entityName: '甲租賃公司', taxId: '12345', kinds: ['management', 'master_lease', 'brokerage'], permitNo: 'permit-1' }, waitingMs: 20 * 60_000 }),
+  deskItem({ id: 'o2', type: 'license', summary: { entityName: '甲租賃公司', kind: 'management' }, waitingMs: 10_000 }),
+  deskItem({ id: 'o3', type: 'certificate', summary: { partyName: '丙某某', entityName: '乙代管公司', certificateKind: 'rental_housing_manager' }, waitingMs: 2 * DAY }),
+  deskItem({ id: 'o4', type: 'employment', summary: { partyName: '丙某某', entityName: '乙代管公司', certificateKind: 'real_estate_broker' }, waitingMs: 4 * DAY }),
+  deskItem({ id: 'o5', type: 'consent', summary: { partyName: '丙某某', entityName: '乙代管公司', certificateKind: 'real_estate_sales_agent' } }),
+  deskItem({ id: 'o6', type: 'entity_recheck', summary: { entityName: '乙代管公司', taxId: '12345', kind: 'master_lease' } }),
+  deskItem({ id: 'o7', type: 'employment_recheck', summary: { partyName: '丙某某', entityName: '乙代管公司', kind: 'brokerage' } }),
+  deskItem({ id: 'o8', type: 'entity_claim', summary: { entityName: '乙代管公司', taxId: '12345' } }),
+  deskItem({ id: 'o9', type: 'leasing_authority', summary: { claimantOrgName: '甲租賃公司', claimedKey: CLAIMED, claimedKeyNames: CLAIMED_NAMES }, waitingBusinessMs: 3 * HOUR }),
+  deskItem({ id: 'o10', type: 'leasing_authority', overdue: true, summary: { claimantOrgName: '甲租賃公司', claimedKey: CLAIMED, claimedKeyNames: CLAIMED_NAMES }, waitingBusinessMs: 2 * DAY }),
+  deskItem({ id: 'o11', type: 'leasing_authority', summary: { claimantOrgName: '甲租賃公司', claimedKey: CLAIMED, claimedKeyNames: CLAIMED_NAMES, held: true } }),
+  deskItem({ id: 'o12', type: 'anchor_rekey', summary: { claimantOrgName: '甲租賃公司', claimedKey: CLAIMED, claimedKeyNames: CLAIMED_NAMES } }),
+  deskItem({ id: 'o13', type: 'co_owner_consent', summary: { partyName: '丙某某' } }),
+];
+const resolved = (id: string, type: string, resolution: string, summary: QueueItem['summary']): QueueItem => deskItem({ id, type, status: 'resolved', resolution, resolvedAt: '2026-12-02T00:00:00Z', summary });
+const deskResolved: QueueItem[] = [
+  ...['match', 'mismatch', 'not_found', 'revoked', 'claim_to_claimant', 'claim_keep_registrant', 'superseded', 'withdrawn'].map((r, i) => resolved(`r${i}`, 'license', r, { entityName: '甲租賃公司', kind: 'management' })),
+  resolved('ra', 'leasing_authority', 'match', { claimantOrgName: '甲租賃公司', claimedKey: CLAIMED, claimedKeyNames: CLAIMED_NAMES }),
+  resolved('rb', 'leasing_authority', 'mismatch', { claimantOrgName: '甲租賃公司', claimedKey: CLAIMED, claimedKeyNames: CLAIMED_NAMES }),
+  resolved('rc', 'leasing_authority', 'superseded', { claimantOrgName: '甲租賃公司', claimedKey: CLAIMED, claimedKeyNames: CLAIMED_NAMES }),
+];
+
+// ---- 共有人同意書核對（/desk/co-owner-consents/[id]） ----
+
+const CONSENT_ID = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
+const CONSENT_HEADER: CoOwnerReviewHeader = { id: CONSENT_ID, status: 'open', resolution: null, consentId: 'c1', createdAt: '2026-12-01T02:00:00Z', resolvedAt: null, claimantOrgId: 'o1', claimantOrgName: '甲租賃公司' };
+const CONSENT_ENTRIES = [
+  { recordedRowNo: 1, currentRowNo: 1, holderMasked: '王○明', registrationSeq: '0001', share: { num: 1, den: 2 } },
+  { recordedRowNo: 2, currentRowNo: null, holderMasked: '陳○玲', registrationSeq: null, share: null },
+];
+// ZZZZZZ 是項目編號的末碼（shortUlid），資料
+const CONSENT_USER_DATA = ['甲租賃公司', '王○明', '陳○玲', '臺北市大安區某路 1 號', '0001', 'ZZZZZZ'] as const;
+const consentPreview = (over: Partial<CoOwnerPreview> = {}): CoOwnerPreview => ({
+  consentId: 'c1',
+  contractId: 'k1',
+  requestId: null,
+  rentalUnitId: null,
+  kind: 'consent_letter',
+  seq: 1,
+  uploadedAt: '2026-12-01T01:00:00Z',
+  resolution: null,
+  ended: false,
+  rejectReason: null,
+  endedReason: null,
+  problem: null,
+  address: '臺北市大安區某路 1 號',
+  entries: CONSENT_ENTRIES,
+  fileUrl: '/api/files/x',
+  ...over,
+});
+
+/** 送出判定與記錄撤回時，伺服器回的每一種失敗，畫面顯示的固定訊息。 */
+async function consentFailureTexts(): Promise<string[]> {
+  const reply = (status: number, body: Record<string, unknown>): typeof fetch => async () => new Response(JSON.stringify(body), { status });
+  const decisions: [number, Record<string, unknown>][] = [
+    [400, { field: 'verdict', error: '請選擇通過或退回' }],
+    [400, { field: 'scope_note', error: 'scope_note 必須是文字' }],
+    [401, {}],
+    [403, {}],
+    [404, {}],
+    [409, {}],
+    [500, {}],
+    ...Object.keys(CHECK_FAILED_MESSAGES).map((detail): [number, Record<string, unknown>] => [422, { code: 'checks_failed', detail }]),
+    ...Object.keys(RECHECK_MESSAGES).map((problem): [number, Record<string, unknown>] => [422, { code: 'recheck_failed', problem }]),
+    [422, { code: 'checks_failed' }],
+    [422, { code: 'recheck_failed' }],
+  ];
+  const texts: string[] = [];
+  for (const [status, body] of decisions) {
+    const r = await postDecision(reply(status, body), 'x', {});
+    if (r.kind === 'failure') texts.push(r.failure.message);
+  }
+  for (const [status, body] of [[409, { code: 'already_ended' }], [409, {}], [403, {}]] as [number, Record<string, unknown>][]) {
+    const r = await postEnd(reply(status, body), 'x', { reason: 'lease_consent_withdrawn', requested_on: '2026-12-01' });
+    if (r.kind === 'failure') texts.push(r.failure.message);
+  }
+  const offline = (async () => {
+    throw new Error('offline');
+  }) as typeof fetch;
+  for (const r of [await postDecision(offline, 'x', {}), await postEnd(offline, 'x', { reason: 'lease_consent_withdrawn', requested_on: '2026-12-01' })]) if (r.kind === 'failure') texts.push(r.failure.message);
+  return texts;
+}
+
+/** 表單檢查的每一種錯誤訊息。 */
+function consentValidationTexts(): string[] {
+  const out: string[] = [];
+  const review = (kind: CoOwnerConsentKind, values: ReviewFormValues) => {
+    const r = validateReviewForm(kind, values);
+    if (!r.ok) out.push(r.error.message);
+  };
+  review('consent_letter', {});
+  review('consent_letter', { verdict: 'reject' });
+  review('consent_letter', { verdict: 'verify', checks: [] });
+  review('consent_letter', { verdict: 'verify', checks: ['is_template', 'sign_lease', 'sign_pii', 'no_id_number'] });
+  review('consent_letter', { verdict: 'verify', checks: ['is_template', 'sign_lease', 'sign_pii', 'no_id_number'], templateVersion: 'v1', periodStart: '2026-12-31', periodEnd: '2026-01-01' });
+  review('consent_letter', { verdict: 'verify', checks: ['is_template', 'sign_lease', 'sign_pii', 'no_id_number'], templateVersion: 'v1', scopeNote: 'A123456789' });
+  review('management_agreement', { verdict: 'verify', checks: ['grants_lease'] });
+  for (const values of [{}, { endReason: 'lease_consent_withdrawn' }, { endReason: 'lease_consent_withdrawn', requestedOn: '2999-01-01' }, { endReason: 'lease_consent_withdrawn', requestedOn: '1999-01-01' }]) {
+    const r = validateEndFormValues(values, '2026-12-21');
+    if (!r.ok) out.push(r.error.message);
+  }
+  return out;
+}
+
+async function consentFailureRenders(): Promise<CopyRender[]> {
+  return [{ name: '送出失敗的訊息', html: '', userData: [], extra: await consentFailureTexts() }];
+}
+
+function consentRenders(): CopyRender[] {
+  const userData = [...CONSENT_USER_DATA];
+  const panel = (name: string, preview: CoOwnerPreview, header = CONSENT_HEADER, extra: readonly string[] = []): CopyRender => ({
+    name,
+    html: html(createElement(CoOwnerConsentReviewPanel, { header, preview, today: '2026-12-21' })),
+    userData,
+    extra,
+  });
+  const done = (resolution: 'verified' | 'rejected' | 'withdrawn', over: Partial<CoOwnerPreview> = {}) => consentPreview({ resolution, ...over });
+  const resolvedHeader: CoOwnerReviewHeader = { ...CONSENT_HEADER, status: 'resolved', resolvedAt: '2026-12-02T02:00:00Z' };
+  const templateFields = reviewFields('consent_letter', { verdict: 'verify', checks: [] }, {}, false, () => undefined);
+  const agreementFields = reviewFields('management_agreement', { verdict: 'verify', checks: [] }, {}, false, () => undefined);
+  const rejectFields = reviewFields('consent_letter', { verdict: 'reject' }, {}, true, () => undefined);
+  const fieldTexts = (fields: ReturnType<typeof reviewFields>): string[] =>
+    fields.flatMap((f) => [f.label, ...('hint' in f && f.hint ? [f.hint] : []), ...('placeholder' in f && f.placeholder ? [f.placeholder] : []), ...('options' in f ? f.options.map((o) => o.label) : [])]);
+  const confirms = [
+    confirmText({ form: 'review', body: {}, verdict: 'verify', rejectReason: null }),
+    confirmText({ form: 'review', body: {}, verdict: 'reject', rejectReason: 'unreadable' }),
+    confirmText({ form: 'end', body: { reason: 'lease_consent_withdrawn', requested_on: '2026-12-01' } }),
+  ].flatMap((c) => [c.title, c.body, c.okText]);
+  const results = [DECISION_DONE_TEXT.verified, DECISION_DONE_TEXT.rejected, endDoneText(true), endDoneText(false), '返回修改'];
+  return [
+    panel('待核對（同意書）', consentPreview(), CONSENT_HEADER, [...confirms, ...results, ...fieldTexts(templateFields), ...fieldTexts(agreementFields), ...fieldTexts(rejectFields), ...consentValidationTexts()]),
+    panel('待核對（管理約定）', consentPreview({ kind: 'management_agreement' })),
+    panel('待核對（申請加租賃單位的同意書）', consentPreview({ contractId: null, requestId: 'r1', rentalUnitId: 'u1' })),
+    ...Object.keys(RECHECK_MESSAGES).map((problem) => panel(`待核對（重驗不過：${problem}）`, consentPreview({ problem }), CONSENT_HEADER, [recheckText(problem)])),
+    panel('待核對（沒有所有權人資料）', consentPreview({ entries: [], address: null }), { ...CONSENT_HEADER, claimantOrgName: null }),
+    panel('已通過', done('verified'), resolvedHeader),
+    panel('已通過後失效', done('verified', { ended: true, endedReason: 'lease_consent_withdrawn' }), resolvedHeader),
+    ...REJECT_REASONS.map((reason) => panel(`已退回（${reason}）`, done('rejected', { rejectReason: reason }), resolvedHeader)),
+    ...END_REASONS.map((reason) => panel(`已失效（${reason}）`, done('verified', { ended: true, endedReason: reason }), resolvedHeader)),
+    panel('已撤下', done('withdrawn'), resolvedHeader),
+    // 與 src/app/desk/co-owner-consents/[id]/page.tsx 傳給畫面的 notice 相同
+    { name: '不是平台營運者', html: html(createElement(CoOwnerConsentReviewPanel, { notice: '只有平台營運者身分能開啟審核台。請從左上角切換身分。' })), userData },
+    { name: '載入中', html: html(createElement(InfoSkeleton, { title: '共有人同意書核對', list: { label: NAV_LABEL.desk, href: '/desk' } })), userData },
+  ];
+}
+
+// ---- 設計系統展示站（/settings/design-system 底下） ----
+
+const noop = () => undefined;
+
+function tokensRenders(): CopyRender[] {
+  const out: CopyRender[] = [];
+  for (const theme of ['linear', 'reui'] as const) {
+    const vars = loadThemeVars(theme);
+    const base: DesignSystemViewInput = { vars, defaultBrand: defaultBrandOf(vars), saved: null, surfaces: brandSurfacesOf(vars), theme };
+    const state = (input: DesignSystemViewInput, over: Partial<DesignSystemViewState> = {}): DesignSystemViewState => {
+      const effective = input.saved ?? input.defaultBrand;
+      return { input: effective, lastValid: effective, busy: false, ...over };
+    };
+    const view = (name: string, input: DesignSystemViewInput, over: Partial<DesignSystemViewState> = {}) => {
+      const v = designSystemView(input, state(input, over), { onInput: noop, onSave: noop, onReset: noop });
+      out.push({ name: `代號（${theme}）${name}`, html: html(createElement(SingleTemplate, { ...v, theme })), userData: [] });
+    };
+    view('預設', base);
+    view('已存的品牌色', { ...base, saved: '#7a1f1f' });
+    view('色碼格式不對', base, { input: 'xyz' });
+    view('對比不足', base, { input: '#ffffcc', lastValid: '#ffffcc' });
+    view('存檔被拒', base, { serverError: '沒有存成功，請再試一次' });
+    view('已儲存', base, { notice: 'saved' });
+    view('已還原', base, { notice: 'reset' });
+    view('處理中', base, { busy: true });
+    out.push({ name: `代號（${theme}）完整頁面`, html: html(createElement(DesignSystemSettings, { ...base })), userData: [] });
+  }
+  out.push({ name: '代號 不是平台營運者', html: html(createElement(DesignSystemSettings, { kind: 'forbidden' })), userData: [] });
+  return out;
+}
+
+/** 外框示範的側欄元件要讀側欄狀態，頁面上由 AppShell 的 SidebarProvider 提供，這裡自己包一層。 */
+const inShell = (element: ReactElement) => html(createElement(SidebarProvider, null, element));
+
+const SHOWCASE_RENDERERS: Record<string, () => CopyRender[]> = {
+  '/settings/design-system': () => [
+    { name: '總覽', html: html(createElement(DesignSystemOverview, {})), userData: [] },
+    { name: '總覽（reui）', html: html(createElement(DesignSystemOverview, { theme: 'reui' })), userData: [] },
+    { name: '總覽 不是平台營運者', html: html(createElement(DesignSystemOverview, { forbidden: true })), userData: [] },
+  ],
+  '/settings/design-system/tokens': tokensRenders,
+  '/settings/design-system/components/[id]': () => [
+    ...CATALOG.filter((e) => componentView(e.id)).map((e) => ({ name: `元件頁 ${e.id}`, html: html(createElement(DesignSystemComponent, { id: e.id })), userData: [] as string[] })),
+    { name: '元件頁（reui）button', html: html(createElement(DesignSystemComponent, { id: 'button', theme: 'reui' })), userData: [] },
+    { name: '元件頁 不是平台營運者', html: html(createElement(DesignSystemComponent, { id: 'button', forbidden: true })), userData: [] },
+    { name: '元件頁 找不到的代號', html: html(createElement(DesignSystemComponent, { id: 'no-such-component' })), userData: [] },
+  ],
+  '/settings/design-system/templates/single': () => [
+    { name: '單欄示範', html: html(createElement(DemoSingle, {})), userData: [] },
+    { name: '單欄示範 不是平台營運者', html: html(createElement(DemoSingle, { forbidden: true })), userData: [] },
+  ],
+  '/settings/design-system/templates/list': () => [
+    ...eachViewFirst(createElement(ListTemplate as never, demoListView() as never) as ReactElement).map((r) => ({ name: `列表示範（${r.view}）`, html: r.html, userData: [] as string[] })),
+    { name: '列表示範（reui）', html: html(createElement(DemoList, { theme: 'reui' })), userData: [] },
+    { name: '列表示範 不是平台營運者', html: html(createElement(DemoList, { forbidden: true })), userData: [] },
+    { name: '列表示範 載入中', html: html(createElement(ListSkeleton, { title: NAV_LABEL.designSystem })), userData: [] },
+  ],
+  '/settings/design-system/templates/info': () => {
+    const guided = (name: string, draft: typeof EMPTY_GUIDED, submitted: boolean): CopyRender => ({
+      name,
+      html: html(createElement(InfoTemplate, demoGuidedView(draft, submitted, { onChange: noop, onSubmit: noop }))),
+      userData: [],
+    });
+    return [
+      { name: '資訊頁示範（詳情）', html: html(createElement(DemoInfo, { mode: 'detail' })), userData: [] },
+      { name: '資訊頁示範（引導式建立）', html: html(createElement(DemoInfo, { mode: 'guided' })), userData: [] },
+      guided('資訊頁示範（引導式建立，送出後缺欄位）', EMPTY_GUIDED, true),
+      guided('資訊頁示範（引導式建立，填好）', { cycle: 'monthly', payDay: '5', start: '2027-01-01', note: '無' }, true),
+      { name: '資訊頁示範 不是平台營運者', html: html(createElement(DemoInfo, { mode: 'detail', forbidden: true })), userData: [] },
+      { name: '資訊頁示範 載入中', html: html(createElement(InfoSkeleton, { title: '資訊頁', list: { label: '列表', href: '/x' } })), userData: [] },
+    ];
+  },
+};
+
+const COMPOSITION_RENDERERS: Record<string, () => CopyRender[]> = {
+  '/settings/design-system/compositions/shell': () => [
+    ...(['linear', 'reui'] as const).map((theme) => ({ name: `外框（${theme}）`, html: inShell(createElement(ShellComposition, { theme })), userData: [] as string[] })),
+    ...DEMO_STATES.map((state) => ({ name: `外框（${state}）`, html: inShell(createElement(ShellComposition, { theme: 'reui', state })), userData: [] as string[] })),
+    { name: '外框 不是平台營運者', html: inShell(createElement(ShellComposition, { forbidden: true })), userData: [] },
+  ],
+  // 每個情境輪流放到第一個；找不到結果與批次操作要操作後才出現，字由原始碼掃描涵蓋（registry.guard.test.ts）
+  '/settings/design-system/compositions/list': () => {
+    const { tables = [], ...rest } = demoListComposition({ params: {} });
+    return [
+      ...tables.map((t) => ({ name: `資料列表（${t.label}）`, html: html(createElement(ListTemplate, { ...rest, tables: [t, ...tables.filter((o) => o !== t)], theme: 'reui' })), userData: [] as string[] })),
+      ...[{}, { select: 'multi' }, ...DEMO_STATES.map((state) => ({ state }))].map((params) => ({ name: `資料列表 ${JSON.stringify(params)}`, html: html(createElement(ListComposition, { params, theme: 'reui' })), userData: [] as string[] })),
+      { name: '資料列表 不是平台營運者', html: html(createElement(ListComposition, { forbidden: true })), userData: [] },
+    ];
+  },
+};
+
+/** 每個已遷移的路由要掃的原始碼，與它的渲染。登記表有、RENDERERS 沒有的路由，registry.guard.test.ts 會失敗。 */
+const COPY_SOURCES: Record<string, string[]> = {
+  '/desk': ['src/lib/practice-entities/display.ts'],
+  '/desk/co-owner-consents/[id]': ['src/lib/co-owner-consent/desk-view.ts', 'src/lib/co-owner-consent/review.ts'],
+};
+
+/** 展示站的資料檔：畫面上的字寫在這些檔，來源就是它們（CopyPage 的 derivedFrom）。掃禁用詞時也掃它們。 */
+const SHOWCASE_DATA = [
+  'src/lib/design-system/catalog.ts',
+  'src/lib/design-system/showcase-view.ts',
+  'src/lib/design-system/demo-views.ts',
+  'src/lib/design-system/demo-shell.ts',
+  'src/lib/design-system/demo-list.ts',
+  'src/lib/design-system/view.ts',
+  'src/lib/design-system/brand.ts',
+  'src/components/reui/showcase/specimens.tsx',
+  'src/components/reui/showcase/ShellPreview.tsx',
+  'src/components/reui/showcase/token-demos.tsx',
+] as const;
+/** 畫面上的字來自這些檔，但它們是全站共用的，不掃禁用詞（狀態名稱與選單名稱的改動是各自的票）：寫在這裡的字有來源，檢查仍然套用在畫面上。 */
+const SHOWCASE_SOURCE_ONLY = ['src/lib/status-presentation.ts', 'src/lib/types.ts', 'src/lib/nav/labels.ts'] as const;
+const SHOWCASE_PREFIX = '/settings/design-system';
+const isShowcase = (route: string) => route.startsWith(SHOWCASE_PREFIX);
+
+export const RENDERERS: Record<string, () => CopyRender[] | Promise<CopyRender[]>> = {
+  '/desk': () => {
+    const userData = [...DESK_USER_DATA];
+    // DeskQueue 只把資料整理成 ListTemplate 的屬性，直接呼叫它取得屬性
+    const named = (name: string, props: Parameters<typeof DeskQueue>[0]) => eachViewFirst(DeskQueue(props)).map((r) => ({ name: `${name}（${r.view}）`, html: r.html, userData }));
+    return [
+      ...named('有項目', { open: deskOpen, resolved: deskResolved }),
+      ...named('沒有項目', { open: [], resolved: [] }),
+      // 與 src/app/desk/(list)/page.tsx 傳給 DeskQueue 的 notice 相同
+      ...named('不是平台營運者', { open: [], resolved: [], notice: '只有平台營運者身分能開啟審核台。請從左上角切換身分。' }),
+      { name: '載入中', html: html(createElement(ListSkeleton, { title: NAV_LABEL.desk })), userData },
+    ];
+  },
+  '/desk/co-owner-consents/[id]': async () => [...consentRenders(), ...(await consentFailureRenders())],
+  ...SHOWCASE_RENDERERS,
+  ...COMPOSITION_RENDERERS,
+};
+
+
+export function copyPages(): CopyPage[] {
+  return ROUTE_REGISTRY.filter((e) => e.status === 'migrated').map((e) => ({
+    route: e.route,
+    files: [e.page, ...e.mains, ...stateFilesOf(e.page), ...(COPY_SOURCES[e.route] ?? []), ...(isShowcase(e.route) ? SHOWCASE_DATA : [])],
+    derivedFrom: isShowcase(e.route) ? [...SHOWCASE_DATA, ...SHOWCASE_SOURCE_ONLY] : [],
+    renders: RENDERERS[e.route] ?? (() => []),
+  }));
+}
+
+const UI_DIR = 'src/components/reui/ui';
+
+/**
+ * 每個已遷移的頁面共用的版型原始碼：頁面範本與組合元件（DESIGN_SYSTEM_DIRS），加上它們匯入的基礎元件（src/components/reui/ui，連同基礎元件之間的匯入）。
+ * 基礎元件裡寫死的字（例如給報讀器讀的名稱）也是使用者會讀到的字。
+ */
+export function sharedTemplateFiles(): string[] {
+  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+  const own = DESIGN_SYSTEM_DIRS.flatMap((dir) => readdirTsx(dir));
+  const seen = new Set<string>();
+  const queue = [...own];
+  while (queue.length > 0) {
+    const file = queue.pop()!;
+    const inUi = file.startsWith(`${UI_DIR}/`);
+    for (const m of read(file).matchAll(/from '(@\/components\/reui\/ui\/|\.\/)([\w-]+)'/g)) {
+      if (m[1] === './' && !inUi) continue;
+      const target = `${UI_DIR}/${m[2]}.tsx`;
+      if (existsSync(join(process.cwd(), target)) && !seen.has(target)) {
+        seen.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  return [...own, ...[...seen].sort()];
+}
+
+function readdirTsx(dir: string): string[] {
+  const out: string[] = [];
+  const visit = (rel: string) => {
+    for (const entry of readdirSync(join(process.cwd(), rel), { withFileTypes: true })) {
+      const path = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) visit(path);
+      else if (/\.tsx?$/.test(entry.name) && !/\.(test|fixture)\.tsx?$/.test(entry.name)) out.push(path);
+    }
+  };
+  visit(dir);
+  return out.sort();
+}

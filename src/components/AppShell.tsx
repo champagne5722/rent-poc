@@ -12,10 +12,11 @@ import {
   BreadcrumbPage,
 } from '@/components/reui/ui/breadcrumb';
 import { Separator } from '@/components/reui/ui/separator';
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/reui/ui/sidebar';
+import { SidebarInset, SidebarProvider } from '@/components/reui/ui/sidebar';
 import { isAuthScreen } from '@/lib/auth/auth-screens';
 import { adminMenuFor, resolveIdentityNavKey, resolvePersonalNavKey, resolveNavKey, resolveRegionName, shellFor, type AdminMenu, type AdminMenuKey } from '@/lib/nav';
 import AdminSidebar from './shell/AdminSidebar';
+import SidebarToggle from './shell/SidebarToggle';
 import { useIdentities, useUnreadCount } from './shell/shell-data';
 import styles from './AppShell.module.css';
 
@@ -52,7 +53,7 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
         <AdminSidebar menu={menu} selected={selected} unread={unread} identities={identities} />
         <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
           <header className={`${styles.bar} flex h-12 shrink-0 items-center gap-2 px-4`}>
-            <SidebarTrigger className="-ml-1" aria-label="收合或展開側欄" />
+            <SidebarToggle className="-ml-1" />
             <div className={`${styles.barTrail} flex items-center gap-2`}>
               <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
               <ShellBreadcrumb pathname={pathname} menu={menu} selected={selected} />

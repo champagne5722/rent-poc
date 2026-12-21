@@ -41,7 +41,7 @@ describe('資訊頁示範：詳情', () => {
 
   it('內容欄有主從：先合約內容，再簽署進度表，最後物件；沒有表單', () => {
     expect(v.sections.map((s) => [s.kind, s.title])).toEqual([
-      ['facts', '租約內容'],
+      ['facts', '合約內容'],
       ['table', '簽署進度'],
       ['facts', '物件'],
     ]);

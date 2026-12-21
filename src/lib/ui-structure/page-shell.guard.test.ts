@@ -13,8 +13,9 @@ import { readRepoFile, stripComments } from './source-scan';
  * 新框架（shadcn/ui 加 ReUI）的頁面用 WorkspaceFrame（工作區加屬性欄）或 ReuiRoot（自己的列表外框，例如物件列表）當最外層（#832）。
  * 列表用共用的列表工作區 ListWorkspace（#849、#871）。
  * 設計系統的三種版型（#1128）：ListTemplate、InfoTemplate、SingleTemplate。已遷移的頁面用它們，由 G6 檢查登記的是哪一種。
+ * ShellTemplate 只給展示站的外框示範頁（#1132）。
  */
-const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot', 'ListWorkspace', 'ListTemplate', 'InfoTemplate', 'SingleTemplate'] as const;
+const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot', 'ListWorkspace', 'ListTemplate', 'InfoTemplate', 'SingleTemplate', 'ShellTemplate'] as const;
 
 /** 有主元件、版型不是「不適用」的登記項目。沒有權限與找不到的分支用 NoAccess 等元件，不在這裡檢查。 */
 const ADMIN_PAGES = ROUTE_REGISTRY.filter((e) => e.template !== 'n/a' && e.mains.length > 0);

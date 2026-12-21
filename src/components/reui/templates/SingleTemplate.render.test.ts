@@ -25,7 +25,7 @@ const sections: SingleSection[] = [
     id: 'color',
     title: '顏色',
     rows: [
-      { id: '--card', label: '浮起的白', value: { kind: 'color', hex: '#ffffff' } },
+      { id: '--card', label: '卡片底色', value: { kind: 'color', hex: '#ffffff' } },
       { id: '--row-height', label: '列表的列高', value: { kind: 'text', text: '44px' } },
       { id: 'title-1', label: '大標題', value: { kind: 'type', level: 'title-1', sample: '設計系統', text: '24px／32px／600' } },
     ],

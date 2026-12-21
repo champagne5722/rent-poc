@@ -1,0 +1,2238 @@
+{
+  "about": "後台畫面的用詞登記表。已遷移的路由（路由登記表 src/lib/ui-structure/route-registry.mjs）渲染出來的每個標題、標籤、狀態、單位與空狀態說明，都要在這裡有一筆，寫出這個詞從哪裡來。沒登記的字出現在畫面上，registry.guard.test.ts 會失敗。 展示站（/settings/design-system 底下）的字寫在資料檔，pages.ts 的 derivedFrom 列出那些檔，畫面上對得到檔裡寫的字就算有來源，不必登記在這裡。",
+  "howToAdd": "路由登記成 migrated 後，在 pages.ts 的 RENDERERS 加一筆它的畫面，再把畫面用到的詞登記在這裡。kind 是 page、heading、stat、unit、fact、status、detail 的詞，來源只能是 glossary（GLOSSARY.md 的詞條，quote 是定義裡的原文）、product（同類產品畫面上的用詞與網址）或 code（這個 repo 已經在用的名稱來源）；generic 只給 action、empty、aria、message（說明、結果與錯誤的句子）這四種一般介面用語。kind 是 fact 的事實標籤必須帶數字，寫成 {n} 這類位置。使用者自己的資料（名稱、地址）不登記，在 pages.ts 的 userData 列出。 exceptions 是明確登記的例外：某一段字得用某幾條禁用規則擋的詞（規則名見 banned.json，詞彙表 _Avoid_ 欄的詞寫成 avoid:詞），必須寫理由；只對整段字一模一樣的文字有效，不整頁放行。",
+  "placeholders": {
+    "n": "\\d+",
+    "title": ".{1,30}",
+    "any": ".+?",
+    "date": "\\d{4}-\\d{2}-\\d{2}",
+    "datetime": "\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}",
+    "code": "[A-Z0-9]{1,12}",
+    "px": "\\d+(?:\\.\\d+)?px",
+    "hex": "#[0-9a-f]{6}",
+    "ratio": "\\d+(?:\\.\\d+)?:1"
+  },
+  "terms": [
+    {
+      "text": "審核台",
+      "kind": "page",
+      "source": {
+        "type": "glossary",
+        "term": "審核台"
+      }
+    },
+    {
+      "text": "檢視",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的檢視分頁組，給報讀器的名稱（ListTemplate 的 filterLabel 預設值）。"
+      }
+    },
+    {
+      "text": "載入中",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "載入中的骨架畫面給報讀器的名稱（ListSkeleton）。"
+      }
+    },
+    {
+      "text": "待核對",
+      "kind": "status",
+      "source": {
+        "type": "glossary",
+        "term": "審核台",
+        "quote": "待核對項目"
+      }
+    },
+    {
+      "text": "已結案",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "已結案"
+      }
+    },
+    {
+      "text": "沒有待核對的項目。",
+      "kind": "empty",
+      "source": {
+        "type": "generic",
+        "reason": "空狀態：只寫現況，不描述畫面自己。"
+      }
+    },
+    {
+      "text": "還沒有結案的項目。",
+      "kind": "empty",
+      "source": {
+        "type": "generic",
+        "reason": "空狀態：只寫現況，不描述畫面自己。"
+      }
+    },
+    {
+      "text": "只有平台營運者身分能開啟審核台。請從左上角切換身分。",
+      "kind": "empty",
+      "source": {
+        "type": "generic",
+        "reason": "沒有權限時的原因與下一步。"
+      }
+    },
+    {
+      "text": "業別核對",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "業別核對"
+      }
+    },
+    {
+      "text": "證書核對",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "證書核對"
+      }
+    },
+    {
+      "text": "任職核對",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "任職核對"
+      }
+    },
+    {
+      "text": "同意書核對",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "同意書核對"
+      }
+    },
+    {
+      "text": "執業主體重查",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "執業主體重查"
+      },
+      "keepsAvoided": {
+        "words": [
+          "業主"
+        ],
+        "reason": "「執業主體」是 GLOSSARY.md 的詞條名稱，「業主」是它的子字串，不是被禁的那個詞。"
+      }
+    },
+    {
+      "text": "任職重驗",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "任職重驗"
+      }
+    },
+    {
+      "text": "統編認領",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "統編認領"
+      }
+    },
+    {
+      "text": "出租權源",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "出租權源"
+      }
+    },
+    {
+      "text": "修正建號",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "審核台",
+        "quote": "修正建號"
+      }
+    },
+    {
+      "text": "共有人同意書",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "共有人同意書"
+      }
+    },
+    {
+      "text": "租賃住宅代管業者",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "法定稱謂",
+        "quote": "租賃住宅代管業者"
+      }
+    },
+    {
+      "text": "租賃住宅包租業者",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "法定稱謂",
+        "quote": "租賃住宅包租業者"
+      }
+    },
+    {
+      "text": "不動產經紀業者",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "法定稱謂",
+        "quote": "不動產經紀業者"
+      }
+    },
+    {
+      "text": "租賃住宅管理人員",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "法定稱謂",
+        "quote": "租賃住宅管理人員"
+      }
+    },
+    {
+      "text": "不動產經紀人",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "法定稱謂",
+        "quote": "不動產經紀人"
+      }
+    },
+    {
+      "text": "不動產經紀營業員",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "法定稱謂",
+        "quote": "不動產經紀營業員"
+      }
+    },
+    {
+      "text": "{n} 分鐘",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "formatWaiting"
+      }
+    },
+    {
+      "text": "{n} 小時",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "formatWaiting"
+      }
+    },
+    {
+      "text": "{n} 天",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "formatWaiting"
+      }
+    },
+    {
+      "text": "不到 1 分鐘",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "不到 1 分鐘"
+      }
+    },
+    {
+      "text": "{n} 天（超過 3 日）",
+      "kind": "fact",
+      "source": {
+        "type": "code",
+        "file": "src/components/DeskQueue.tsx",
+        "symbol": "超過 3 日"
+      }
+    },
+    {
+      "text": "超過 1 個工作日",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "超過 1 個工作日"
+      }
+    },
+    {
+      "text": "待處理",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "待處理"
+      }
+    },
+    {
+      "text": "已通過",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/status-presentation.ts",
+        "symbol": "已通過"
+      }
+    },
+    {
+      "text": "相符",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "相符"
+      }
+    },
+    {
+      "text": "不符",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "不符"
+      }
+    },
+    {
+      "text": "查無資料",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "查無資料"
+      }
+    },
+    {
+      "text": "廢止",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "廢止"
+      }
+    },
+    {
+      "text": "改歸認領方",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "改歸認領方"
+      }
+    },
+    {
+      "text": "維持原登錄者",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "維持原登錄者"
+      }
+    },
+    {
+      "text": "已被取代",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "已被取代"
+      }
+    },
+    {
+      "text": "屋主已撤下",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "屋主已撤下"
+      }
+    },
+    {
+      "text": "查看屬性",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/reui/templates/InfoTemplate.tsx",
+        "symbol": "查看屬性"
+      }
+    },
+    {
+      "text": "送出判定",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "送出判定"
+      }
+    },
+    {
+      "text": "共有人同意書核對",
+      "kind": "page",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "共有人同意書核對"
+      }
+    },
+    {
+      "text": "開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。"
+      }
+    },
+    {
+      "text": "同意書資訊",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "同意書資訊"
+      }
+    },
+    {
+      "text": "種類",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "種類"
+      }
+    },
+    {
+      "text": "序號",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "序號"
+      }
+    },
+    {
+      "text": "上傳時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "上傳時間"
+      }
+    },
+    {
+      "text": "物件地址（核對房屋門牌）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "物件地址（核對房屋門牌）"
+      }
+    },
+    {
+      "text": "原檔",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "原檔"
+      }
+    },
+    {
+      "text": "在新分頁開啟原檔",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "在新分頁開啟原檔"
+      }
+    },
+    {
+      "text": "每次開啟原檔都會留下稽核紀錄。畫面不內嵌原檔。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "每次開啟原檔都會留下稽核紀錄。畫面不內嵌原檔。"
+      }
+    },
+    {
+      "text": "涵蓋的共有人",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "涵蓋的共有人"
+      }
+    },
+    {
+      "text": "上傳時的列號",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "上傳時的列號"
+      }
+    },
+    {
+      "text": "現在的列號",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "現在的列號"
+      }
+    },
+    {
+      "text": "登記次序",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "登記次序"
+      }
+    },
+    {
+      "text": "遮罩姓名",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "遮罩姓名"
+      }
+    },
+    {
+      "text": "應有部分",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "應有部分"
+      }
+    },
+    {
+      "text": "已對不上最新所有權部",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "已對不上最新所有權部"
+      }
+    },
+    {
+      "text": "判定",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "判定"
+      }
+    },
+    {
+      "text": "通過核對",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "通過核對"
+      }
+    },
+    {
+      "text": "退回",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "退回"
+      }
+    },
+    {
+      "text": "屬性",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/types.ts",
+        "symbol": "屬性"
+      }
+    },
+    {
+      "text": "類型",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "類型"
+      }
+    },
+    {
+      "text": "項目編號末碼",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "項目編號末碼"
+      }
+    },
+    {
+      "text": "登錄方組織",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "登錄方組織"
+      }
+    },
+    {
+      "text": "排進審核台",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "排進審核台"
+      }
+    },
+    {
+      "text": "摘要",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/types.ts",
+        "symbol": "摘要"
+      }
+    },
+    {
+      "text": "下一步",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "下一步"
+      }
+    },
+    {
+      "text": "核對同意書原檔並判定",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "核對同意書原檔並判定"
+      }
+    },
+    {
+      "text": "由誰處理",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "由誰處理"
+      }
+    },
+    {
+      "text": "平台營運者",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "平台營運者"
+      }
+    },
+    {
+      "text": "確認通過核對",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "確認通過核對"
+      }
+    },
+    {
+      "text": "通過後，這份同意書開始計入共有人同意的門檻，不能改回待核對。之後共有人撤回同意時，用「記錄撤回同意」處理。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "通過後，這份同意書開始計入共有人同意的門檻，不能改回待核對。之後共有人撤回同意時，用「記錄撤回同意」處理。"
+      }
+    },
+    {
+      "text": "確認通過",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "確認通過"
+      }
+    },
+    {
+      "text": "確認退回這份同意書",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "確認退回這份同意書"
+      }
+    },
+    {
+      "text": "確認退回",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "確認退回"
+      }
+    },
+    {
+      "text": "確認記錄撤回同意",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "確認記錄撤回同意"
+      }
+    },
+    {
+      "text": "確認記錄",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "確認記錄"
+      }
+    },
+    {
+      "text": "已通過核對。這份同意書開始計入共有人同意的門檻",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "已通過核對。這份同意書開始計入共有人同意的門檻"
+      }
+    },
+    {
+      "text": "已退回。這份同意書不計入門檻，屋主能重新上傳",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "已退回。這份同意書不計入門檻，屋主能重新上傳"
+      }
+    },
+    {
+      "text": "已記錄撤回同意。合約已經簽署，已簽的合約不受影響，這裡只記錄。續約必須重新取得同意書",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "已記錄撤回同意。合約已經簽署，已簽的合約不受影響，這裡只記錄。續約必須重新取得同意書"
+      }
+    },
+    {
+      "text": "已記錄撤回同意。這份同意書不再計入共有人同意的門檻",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "已記錄撤回同意。這份同意書不再計入共有人同意的門檻"
+      }
+    },
+    {
+      "text": "返回修改",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "返回修改"
+      }
+    },
+    {
+      "text": "核對項（每一項都符合才能通過）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "核對項（每一項都符合才能通過）"
+      }
+    },
+    {
+      "text": "是平台提供的同意書範本",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "是平台提供的同意書範本"
+      }
+    },
+    {
+      "text": "有共有人本人同意出租的簽名（未成年人、受監護宣告人、受輔助宣告人，以及法定代理人或輔助人代簽，一律不勾；法人由代表人簽名不在此限）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "有共有人本人同意出租的簽名（未成年人、受監護宣告人、受輔助宣告人，以及法定代理人或輔助人代簽，一律不勾；法人由代表人簽名不在此限）"
+      }
+    },
+    {
+      "text": "有共有人同意平台處理個人資料的簽名",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "有共有人同意平台處理個人資料的簽名"
+      }
+    },
+    {
+      "text": "不含身分證字號與身分證影本",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "不含身分證字號與身分證影本"
+      }
+    },
+    {
+      "text": "文件上印的範本版本",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "文件上印的範本版本"
+      }
+    },
+    {
+      "text": "請選擇範本版本",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "請選擇範本版本"
+      }
+    },
+    {
+      "text": "文件期間的開始日（選填）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "文件期間的開始日（選填）"
+      }
+    },
+    {
+      "text": "文件上寫了期間才填，沒寫就留空。文件期間若短於租期，請記在範圍備註",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "文件上寫了期間才填，沒寫就留空。文件期間若短於租期，請記在範圍備註"
+      }
+    },
+    {
+      "text": "文件期間的結束日（選填）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "文件期間的結束日（選填）"
+      }
+    },
+    {
+      "text": "範圍備註（選填）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "範圍備註（選填）"
+      }
+    },
+    {
+      "text": "明文授權簽約人出租這個租賃單位",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "明文授權簽約人出租這個租賃單位"
+      }
+    },
+    {
+      "text": "退回原因",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "退回原因"
+      }
+    },
+    {
+      "text": "屋主端只會看到這個固定的原因，不會看到其他說明。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "屋主端只會看到這個固定的原因，不會看到其他說明。"
+      }
+    },
+    {
+      "text": "請選擇退回原因",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "請選擇退回原因"
+      }
+    },
+    {
+      "text": "不是平台範本",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "不是平台範本"
+      }
+    },
+    {
+      "text": "缺同意出租的簽名",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "缺同意出租的簽名"
+      }
+    },
+    {
+      "text": "缺同意平台處理個人資料的簽名",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "缺同意平台處理個人資料的簽名"
+      }
+    },
+    {
+      "text": "含身分證字號或影本，請遮蔽後重傳",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "含身分證字號或影本，請遮蔽後重傳"
+      }
+    },
+    {
+      "text": "房屋門牌不符",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "房屋門牌不符"
+      }
+    },
+    {
+      "text": "涵蓋的列不符",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "涵蓋的列不符"
+      }
+    },
+    {
+      "text": "無法辨識",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "無法辨識"
+      }
+    },
+    {
+      "text": "管理約定沒有明文授權簽約人出租",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "管理約定沒有明文授權簽約人出租"
+      }
+    },
+    {
+      "text": "請選擇通過或退回",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "請選擇通過或退回"
+      }
+    },
+    {
+      "text": "請選擇文件上印的範本版本",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "請選擇文件上印的範本版本"
+      }
+    },
+    {
+      "text": "期間的結束日不得早於開始日",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "期間的結束日不得早於開始日"
+      }
+    },
+    {
+      "text": "範圍備註不得含身分證字號的格式",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "範圍備註不得含身分證字號的格式"
+      }
+    },
+    {
+      "text": "請選擇撤回的原因",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "請選擇撤回的原因"
+      }
+    },
+    {
+      "text": "請填當事人通知平台的日期",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "請填當事人通知平台的日期"
+      }
+    },
+    {
+      "text": "請求日期不得晚於今天",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "請求日期不得晚於今天"
+      }
+    },
+    {
+      "text": "管理約定",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "管理約定"
+      }
+    },
+    {
+      "text": "同意書資訊（委託申請的同意書）",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "同意書資訊（委託申請的同意書）"
+      }
+    },
+    {
+      "text": "租賃單位地址（核對房屋門牌）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "租賃單位地址（核對房屋門牌）"
+      }
+    },
+    {
+      "text": "合約已送簽，同意書不能再通過",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "合約已送簽，同意書不能再通過"
+      }
+    },
+    {
+      "text": "申請已不是已接受，或合約已送出，同意書不能再通過",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "申請已不是已接受，或合約已送出，同意書不能再通過"
+      }
+    },
+    {
+      "text": "簽約的組織不是這個物件已核對的所有權人",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "簽約的組織不是這個物件已核對的所有權人"
+      }
+    },
+    {
+      "text": "物件沒有所有權部",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "物件沒有所有權部"
+      }
+    },
+    {
+      "text": "最新的所有權部沒有簽約人的對應",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "最新的所有權部沒有簽約人的對應"
+      }
+    },
+    {
+      "text": "涵蓋的列有對不上最新所有權部的：所有權部已換新，或同名同次序的列無法分辨",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "涵蓋的列有對不上最新所有權部的：所有權部已換新，或同名同次序的列無法分辨"
+      }
+    },
+    {
+      "text": "涵蓋的列包含簽約人自己那一列",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "涵蓋的列包含簽約人自己那一列"
+      }
+    },
+    {
+      "text": "記錄撤回同意",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "記錄撤回同意"
+      }
+    },
+    {
+      "text": "共有人通知撤回同意時，在下方記錄。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "共有人通知撤回同意時，在下方記錄。"
+      }
+    },
+    {
+      "text": "共有人通知平台撤回同意時，在這裡記錄。記錄後，這份同意書不再計入門檻，也不能改回已通過。合約已經簽署的，已簽的合約不受影響，只記錄。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "共有人通知平台撤回同意時，在這裡記錄。記錄後，這份同意書不再計入門檻，也不能改回已通過。合約已經簽署的，已簽的合約不受影響，只記錄。"
+      }
+    },
+    {
+      "text": "撤回的原因",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "撤回的原因"
+      }
+    },
+    {
+      "text": "共有人撤回出租同意",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "共有人撤回出租同意"
+      }
+    },
+    {
+      "text": "共有人撤回個人資料處理的同意",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "共有人撤回個人資料處理的同意"
+      }
+    },
+    {
+      "text": "當事人通知平台的日期",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "當事人通知平台的日期"
+      }
+    },
+    {
+      "text": "不得晚於今天。",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "不得晚於今天。"
+      }
+    },
+    {
+      "text": "結案時間",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "結案時間"
+      }
+    },
+    {
+      "text": "已通過核對，不需要處理",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "已通過核對，不需要處理"
+      }
+    },
+    {
+      "text": "已失效",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "已失效"
+      }
+    },
+    {
+      "text": "這份同意書不再計入門檻。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "這份同意書不再計入門檻。"
+      }
+    },
+    {
+      "text": "失效原因",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "失效原因"
+      }
+    },
+    {
+      "text": "已記錄撤回同意，不需要處理",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "已記錄撤回同意，不需要處理"
+      }
+    },
+    {
+      "text": "已退回",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "已退回"
+      }
+    },
+    {
+      "text": "退回的同意書不計入門檻。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "退回的同意書不計入門檻。"
+      }
+    },
+    {
+      "text": "已退回，等待屋主重新上傳",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "已退回，等待屋主重新上傳"
+      }
+    },
+    {
+      "text": "屋主",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "屋主"
+      }
+    },
+    {
+      "text": "已撤下",
+      "kind": "status",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "已撤下"
+      }
+    },
+    {
+      "text": "撤下的同意書不計入門檻，原檔不能開啟。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "撤下的同意書不計入門檻，原檔不能開啟。"
+      }
+    },
+    {
+      "text": "屋主已撤下，原檔不能開啟",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "屋主已撤下，原檔不能開啟"
+      }
+    },
+    {
+      "text": "屋主已撤下，不需要處理",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "屋主已撤下，不需要處理"
+      }
+    },
+    {
+      "text": "範圍備註不正確",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "範圍備註不正確"
+      }
+    },
+    {
+      "text": "登入已過期，請重新登入後再送出",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "登入已過期，請重新登入後再送出"
+      }
+    },
+    {
+      "text": "只有平台營運者身分能執行這個動作",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "只有平台營運者身分能執行這個動作"
+      }
+    },
+    {
+      "text": "審核項目不存在，請回審核台重新選擇",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "審核項目不存在，請回審核台重新選擇"
+      }
+    },
+    {
+      "text": "這份同意書已經判定過，畫面已更新",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "這份同意書已經判定過，畫面已更新"
+      }
+    },
+    {
+      "text": "送出失敗，請稍後再試一次。仍然失敗時請回報給工程團隊",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "送出失敗，請稍後再試一次。仍然失敗時請回報給工程團隊"
+      }
+    },
+    {
+      "text": "必須填文件上印的範本版本",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "必須填文件上印的範本版本"
+      }
+    },
+    {
+      "text": "不是平台範本不能通過，請退回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "不是平台範本不能通過，請退回"
+      }
+    },
+    {
+      "text": "同意出租處沒有共有人本人的簽名不能通過，請退回。未成年人、受監護宣告人、受輔助宣告人，以及法定代理人或輔助人代簽，因為還沒有核對過的代理關係，一律退回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "同意出租處沒有共有人本人的簽名不能通過，請退回。未成年人、受監護宣告人、受輔助宣告人，以及法定代理人或輔助人代簽，因為還沒有核對過的代理關係，一律退回"
+      }
+    },
+    {
+      "text": "同意平台處理個人資料處沒有簽名不能通過，請退回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "同意平台處理個人資料處沒有簽名不能通過，請退回"
+      }
+    },
+    {
+      "text": "文件含身分證字號或影本不能通過，請退回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "文件含身分證字號或影本不能通過，請退回"
+      }
+    },
+    {
+      "text": "管理約定沒有明文授權簽約人出租這個租賃單位不能通過，請退回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "管理約定沒有明文授權簽約人出租這個租賃單位不能通過，請退回"
+      }
+    },
+    {
+      "text": "期間的日期不正確",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "期間的日期不正確"
+      }
+    },
+    {
+      "text": "通過的條件沒有滿足，請改選退回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "通過的條件沒有滿足，請改選退回"
+      }
+    },
+    {
+      "text": "重新核對沒有通過，請改選退回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "重新核對沒有通過，請改選退回"
+      }
+    },
+    {
+      "text": "這份同意書已經記錄過撤回，畫面已更新",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "這份同意書已經記錄過撤回，畫面已更新"
+      }
+    },
+    {
+      "text": "只有已通過核對的同意書能記錄撤回，畫面已更新",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "只有已通過核對的同意書能記錄撤回，畫面已更新"
+      }
+    },
+    {
+      "text": "網路連線失敗，請檢查連線後再送出",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "網路連線失敗，請檢查連線後再送出"
+      }
+    },
+    {
+      "text": "共有人同意書 {code}",
+      "kind": "page",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "共有人同意書 ${"
+      }
+    },
+    {
+      "text": "這份合約的第 {n} 份",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "這份合約"
+      }
+    },
+    {
+      "text": "這個租賃單位的第 {n} 份",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "這個租賃單位"
+      }
+    },
+    {
+      "text": "{datetime}",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/format.ts",
+        "symbol": "formatTaipeiDateTime"
+      }
+    },
+    {
+      "text": "同意書涵蓋的共有人（共 {n} 位）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "同意書涵蓋的共有人"
+      }
+    },
+    {
+      "text": "第 {n} 列",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "第 ${"
+      }
+    },
+    {
+      "text": "{n}/{n}",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/ownership/roster-form.ts",
+        "symbol": "formatShare"
+      }
+    },
+    {
+      "text": "—",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "'—'"
+      }
+    },
+    {
+      "text": "退回原因：{any}。退回後不能改判，屋主要重新上傳才能再核對。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "退回原因："
+      }
+    },
+    {
+      "text": "記錄後不能還原。原因：{any}。當事人通知平台的日期：{date}。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "記錄後不能還原"
+      }
+    },
+    {
+      "text": "v{n}（目前的版本）",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "目前的版本"
+      }
+    },
+    {
+      "text": "v{n}",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "CONSENT_TEMPLATE_VERSIONS"
+      }
+    },
+    {
+      "text": "文件寫了更長的範圍或期間時，照文件記錄。不得含身分證字號，最多 {n} 字",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "SCOPE_NOTE_HINT"
+      }
+    },
+    {
+      "text": "還有 {n} 項沒有確認。每一項都符合才能通過，不符合時請改選退回",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
+        "symbol": "項沒有確認"
+      }
+    },
+    {
+      "text": "現在只能退回這份同意書：{any}。通過的選項已關閉。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "symbol": "現在只能退回這份同意書"
+      }
+    },
+    {
+      "text": "範圍備註不得空白、超過 200 字或含身分證字號的格式",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/co-owner-consent/review.ts",
+        "symbol": "範圍備註不得空白"
+      }
+    },
+    {
+      "text": "目前位置",
+      "kind": "aria",
+      "source": {
+        "type": "code",
+        "file": "src/components/reui/templates/PageFrame.tsx",
+        "symbol": "aria-label"
+      }
+    },
+    {
+      "text": "尺寸主題",
+      "kind": "aria",
+      "source": {
+        "type": "code",
+        "file": "src/components/reui/templates/ThemeSwitch.tsx",
+        "symbol": "尺寸主題"
+      }
+    },
+    {
+      "text": "Linear 尺寸",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/reui/templates/ThemeSwitch.tsx",
+        "symbol": "Linear 尺寸"
+      }
+    },
+    {
+      "text": "ReUI 預設",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/reui/templates/ThemeSwitch.tsx",
+        "symbol": "ReUI 預設"
+      }
+    },
+    {
+      "text": "完成 {n}/{n}",
+      "kind": "aria",
+      "source": {
+        "type": "code",
+        "file": "src/components/reui/templates/InfoTemplate.tsx",
+        "symbol": "完成 ${"
+      }
+    },
+    {
+      "text": "More pages",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "基礎元件 PaginationEllipsis 內建的報讀名稱，原始碼不得改寫（G3 基礎元件雜湊不變），所以登記這一個英文名稱。"
+      }
+    },
+    {
+      "text": "More",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "基礎元件 BreadcrumbEllipsis 內建的報讀名稱，原始碼不得改寫（G3 基礎元件雜湊不變），所以登記這一個英文名稱。"
+      }
+    },
+    {
+      "text": "{px}",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/view.ts",
+        "symbol": "themeValue"
+      }
+    },
+    {
+      "text": "{hex}",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/view.ts",
+        "symbol": "hexVar"
+      }
+    },
+    {
+      "text": "{px}／{px}／{n}",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/view.ts",
+        "symbol": "typeText"
+      }
+    },
+    {
+      "text": "在{any}（{hex}）上 {ratio}",
+      "kind": "unit",
+      "source": {
+        "type": "code",
+        "file": "src/lib/design-system/view.ts",
+        "symbol": "contrastRow"
+      }
+    },
+    {
+      "text": "換一筆",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "詳情頁首「第 n／共 m」與上一筆、下一筆這一組的報讀名稱（InfoTemplate 的 Pager）。使用者從列表進來才顯示。"
+      }
+    },
+    {
+      "text": "第 {n}／共 {n}",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "詳情頁首的位置，用列表上看到的順序（InfoTemplate 的 Pager）。使用者從列表進來才顯示。一般介面的分頁寫法。"
+      }
+    },
+    {
+      "text": "上一筆",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "詳情頁首切到列表上前一筆的按鈕（InfoTemplate 的 Pager）。"
+      }
+    },
+    {
+      "text": "下一筆",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "詳情頁首切到列表上後一筆的按鈕（InfoTemplate 的 Pager）。"
+      }
+    },
+    {
+      "text": "{title}的屬性",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "屬性抽屜的說明，只給報讀器讀（InfoTemplate 的 SheetDescription，sr-only）。抽屜打開才出現，靜態渲染看不到。"
+      }
+    },
+    {
+      "text": "Close",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "基礎元件 SheetContent 內建的關閉按鈕報讀名稱（sr-only），基礎元件原始碼不得改寫（G3 基礎元件雜湊不變），所以登記這個英文名稱。 屬性抽屜打開時報讀器讀到的是英文，是否改成中文是產品決定，列在票的回報。"
+      }
+    },
+    {
+      "text": "breadcrumb",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "基礎元件 Breadcrumb 內建的預設報讀名稱。PageFrame 一律傳「目前位置」覆寫它，使用者讀不到這個英文；基礎元件原始碼不得改寫（G3 基礎元件雜湊不變），所以登記這個英文名稱。"
+      }
+    },
+    {
+      "text": "{title} | 租房雲端管理平台",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "瀏覽器分頁標題，格式是「頁名 | 系統名稱」，全站同一格式（exceptions 登記了系統名稱的舊名）。"
+      }
+    },
+    {
+      "text": "審核項目載入失敗。請按「重新載入」，仍然失敗時請回審核台，稍後再開啟這個項目。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "共有人同意書核對載入失敗時的說明（error.tsx）。一般介面的錯誤句子。"
+      }
+    },
+    {
+      "text": "重新載入",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "載入失敗畫面的按鈕（error.tsx），一般介面用語。"
+      }
+    },
+    {
+      "text": "找不到審核項目",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "找不到共有人同意書核對項目時的標題（not-found.tsx）。一般介面用語。"
+      }
+    },
+    {
+      "text": "這個審核項目不存在。請回審核台，從佇列選擇項目。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "找不到共有人同意書核對項目時的說明（not-found.tsx）。一般介面的錯誤句子。"
+      }
+    },
+    {
+      "text": "重新核對沒有通過",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "重新核對的問題碼對不到固定訊息時的預設說明（desk-view.ts 的 recheckText）。"
+      }
+    },
+    {
+      "text": "核對項沒有填寫完整",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端回報核對項錯誤、訊息含技術名稱時，畫面改用的固定訊息（desk-view.ts 的 FIELD_FALLBACK）。"
+      }
+    },
+    {
+      "text": "開始日不正確",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端回報期間開始日錯誤、訊息含技術名稱時，畫面改用的固定訊息（desk-view.ts 的 FIELD_FALLBACK）。"
+      }
+    },
+    {
+      "text": "結束日不正確",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端回報期間結束日錯誤、訊息含技術名稱時，畫面改用的固定訊息（desk-view.ts 的 FIELD_FALLBACK）。"
+      }
+    },
+    {
+      "text": "退回只收原因碼，不收核對結果、期間與範圍備註",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端驗證訊息（review.ts 的 validateDecisionForm）：訊息是中文，不含英文欄位名稱，所以畫面直接顯示（desk-view.ts 的 READABLE）。"
+      }
+    },
+    {
+      "text": "通過不帶退回原因",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端驗證訊息（review.ts 的 validateDecisionForm）：訊息是中文，不含英文欄位名稱，所以畫面直接顯示（desk-view.ts 的 READABLE）。"
+      }
+    },
+    {
+      "text": "範圍備註不得超過 {n} 字",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端驗證訊息（review.ts 的 validateDecisionForm）：訊息是中文，不含英文欄位名稱，所以畫面直接顯示（desk-view.ts 的 READABLE）。"
+      }
+    },
+    {
+      "text": "請求日期不正確",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端驗證訊息（review.ts 的 validateEndForm）：訊息是中文，不含英文欄位名稱，所以畫面直接顯示（desk-view.ts 的 READABLE）。"
+      }
+    },
+    {
+      "text": "這個租賃單位",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "租賃單位"
+      }
+    },
+    {
+      "text": "這份合約",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "合約"
+      }
+    },
+    {
+      "text": "{any}　建號 {n}-{n}",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "claimedKeyText"
+      }
+    },
+    {
+      "text": "清除",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：篩選面板的按鈕，清掉這一個篩選。"
+      }
+    },
+    {
+      "text": "清除篩選",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：搜尋與篩選有條件時出現，全部清掉。"
+      }
+    },
+    {
+      "text": "已選 {n} 項",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：篩選按鈕上寫選了幾個選項，超過兩個時用。"
+      }
+    },
+    {
+      "text": "等 {n} 天",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：等待天數。與展示站列表示範同一個寫法。"
+      }
+    },
+    {
+      "text": "{n} 元",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：金額。千分位的數字加單位。"
+      }
+    },
+    {
+      "text": "選取",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：勾選欄的欄位名稱，載入中時給報讀器。"
+      }
+    },
+    {
+      "text": "選取這一頁",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：整頁勾選框的報讀名稱。"
+      }
+    },
+    {
+      "text": "選取 {any}",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：一列的勾選框的報讀名稱，後面是物件名稱。"
+      }
+    },
+    {
+      "text": "每頁 {n} 筆",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：選每頁筆數的按鈕。"
+      }
+    },
+    {
+      "text": "每頁筆數",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：每頁筆數選單的報讀名稱。"
+      }
+    },
+    {
+      "text": "{n} 筆",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：每頁筆數選單的選項。"
+      }
+    },
+    {
+      "text": "第 {n}／共 {n} 頁",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：目前在第幾頁。"
+      }
+    },
+    {
+      "text": "上一頁",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：換頁按鈕。"
+      }
+    },
+    {
+      "text": "下一頁",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：換頁按鈕。"
+      }
+    },
+    {
+      "text": "共 {n} 筆，第 {n} 到 {n} 筆",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：符合條件的筆數與這一頁的範圍。"
+      }
+    },
+    {
+      "text": "共 {n} 筆",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：沒有符合條件的列時的筆數。"
+      }
+    },
+    {
+      "text": "批次操作",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：勾選後出現的一組動作的報讀名稱。只有開啟勾選多筆時才有。"
+      }
+    },
+    {
+      "text": "已選 {n} 筆",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：勾選了幾筆。只有開啟勾選多筆時才有。"
+      }
+    },
+    {
+      "text": "取消選取",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：把勾選的列全部放開。只有開啟勾選多筆時才有。"
+      }
+    },
+    {
+      "text": "搜尋",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：搜尋框看得見的標籤。"
+      }
+    },
+    {
+      "text": "關閉",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：關掉篩選面板的按鈕。"
+      }
+    }
+  ],
+  "exceptions": [
+    {
+      "text": "{title} | 租房雲端管理平台",
+      "rules": [
+        "avoid:租房雲端管理平台"
+      ],
+      "reason": "瀏覽器分頁標題全站都用這個舊系統名稱（GLOSSARY.md「系統名稱」列為舊名）。改名動到每一頁的標題，是另一張票的範圍，這一張只放行已遷移頁面檔裡的這個格式。"
+    },
+    {
+      "text": "停用",
+      "rules": [
+        "avoid:停用"
+      ],
+      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
+    },
+    {
+      "text": "停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。",
+      "rules": [
+        "avoid:停用"
+      ],
+      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
+    },
+    {
+      "text": "其中一顆停用",
+      "rules": [
+        "avoid:停用"
+      ],
+      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
+    },
+    {
+      "text": "停用的選項",
+      "rules": [
+        "avoid:停用"
+      ],
+      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
+    },
+    {
+      "text": "其中一項停用",
+      "rules": [
+        "avoid:停用"
+      ],
+      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
+    },
+    {
+      "text": "其中一頁停用",
+      "rules": [
+        "avoid:停用"
+      ],
+      "reason": "GLOSSARY.md 把「停用」列為「封存」的 _Avoid_ 詞，指租賃單位的封存。這裡是元件的停用狀態（暫時不能操作），不是封存；展示站寫的是元件狀態的通用說法。"
+    },
+    {
+      "text": "觸發一個動作，例如儲存、送出或取消。",
+      "rules": [
+        "avoid:取消"
+      ],
+      "reason": "GLOSSARY.md 把「取消」列為撤回、放棄案件、終止與解除的 _Avoid_ 詞，指合約的效力。這裡是一般介面的取消按鈕（關閉視窗、放棄這次輸入），不是合約動作。"
+    },
+    {
+      "text": "取消",
+      "rules": [
+        "avoid:取消"
+      ],
+      "reason": "GLOSSARY.md 把「取消」列為撤回、放棄案件、終止與解除的 _Avoid_ 詞，指合約的效力。這裡是一般介面的取消按鈕（關閉視窗、放棄這次輸入），不是合約動作。"
+    },
+    {
+      "text": "已取消",
+      "rules": [
+        "avoid:取消"
+      ],
+      "reason": "「已取消」是狀態呈現表（src/lib/status-presentation.ts）裡款項期別的狀態名稱，全站共用。GLOSSARY.md 把「取消」列為合約動作的 _Avoid_ 詞。改這個名稱是產品決定，這一張票不改，列在回報等使用者決定。"
+    },
+    {
+      "text": "顯示完成的比例。",
+      "rules": [
+        "avoid:比例"
+      ],
+      "reason": "GLOSSARY.md 的「應有部分」註明「比例（口語可）」。這裡是長寬比與完成比例，不是持分。"
+    },
+    {
+      "text": "物件地址（核對房屋門牌）",
+      "rules": [
+        "avoid:房屋"
+      ],
+      "reason": "「房屋門牌」是核對謄本上的建物門牌，地址用語，不是在稱呼物件（GLOSSARY.md「物件」的 _Avoid_ 欄列了「房屋」）。"
+    },
+    {
+      "text": "租賃單位地址（核對房屋門牌）",
+      "rules": [
+        "avoid:房屋"
+      ],
+      "reason": "「房屋門牌」是核對謄本上的建物門牌，地址用語，不是在稱呼物件（GLOSSARY.md「物件」的 _Avoid_ 欄列了「房屋」）。"
+    },
+    {
+      "text": "房屋門牌不符",
+      "rules": [
+        "avoid:房屋"
+      ],
+      "reason": "「房屋門牌」是核對謄本上的建物門牌，地址用語，不是在稱呼物件（GLOSSARY.md「物件」的 _Avoid_ 欄列了「房屋」）。這是退回原因的固定名稱（REJECT_REASON_LABELS），改名要連同屋主端與稽核紀錄，是產品決定。"
+    },
+    {
+      "text": "—",
+      "rules": [
+        "dash"
+      ],
+      "reason": "欄位沒有值時的佔位符，不是句子裡的破折號。"
+    },
+    {
+      "text": "已退回。這份同意書不計入門檻，屋主能重新上傳",
+      "rules": [
+        "counting-rule"
+      ],
+      "reason": "這句話在說同意書的效力：退回、撤下的同意書不納入共有人同意的門檻。它不是統計數字的算法說明，所以不適用「不計入」的系統自述規則。同意書與門檻的規則是產品規則，這一張票不改字，列在回報等使用者決定。"
+    },
+    {
+      "text": "退回的同意書不計入門檻。",
+      "rules": [
+        "counting-rule"
+      ],
+      "reason": "這句話在說同意書的效力：退回、撤下的同意書不納入共有人同意的門檻。它不是統計數字的算法說明，所以不適用「不計入」的系統自述規則。同意書與門檻的規則是產品規則，這一張票不改字，列在回報等使用者決定。"
+    },
+    {
+      "text": "撤下的同意書不計入門檻，原檔不能開啟。",
+      "rules": [
+        "counting-rule"
+      ],
+      "reason": "這句話在說同意書的效力：退回、撤下的同意書不納入共有人同意的門檻。它不是統計數字的算法說明，所以不適用「不計入」的系統自述規則。同意書與門檻的規則是產品規則，這一張票不改字，列在回報等使用者決定。"
+    },
+    {
+      "text": "取消選取",
+      "rules": [
+        "avoid:取消"
+      ],
+      "reason": "GLOSSARY.md 把「取消」列為「撤回」的 _Avoid_ 詞，指中止簽署任務。這裡是放開勾選的列，不是撤回，清單介面的通用說法。"
+    },
+    {
+      "text": "有共有人本人同意出租的簽名（未成年人、受監護宣告人、受輔助宣告人，以及法定代理人或輔助人代簽，一律不勾；法人由代表人簽名不在此限）",
+      "rules": [
+        "semicolon",
+        "avoid:代理",
+        "avoid:代簽"
+      ],
+      "reason": "共有人同意書的法律核對條件（#484）：哪些簽名不能算數，與法人的例外，要在同一個勾選項裡一起讀完，原文不改寫、不拆句。「法定代理人」是法律用語，「代簽」指由別人代替共有人簽名，都不是 GLOSSARY.md「代操作」「代辦申請」指的平台功能。"
+    },
+    {
+      "text": "同意出租處沒有共有人本人的簽名不能通過，請退回。未成年人、受監護宣告人、受輔助宣告人，以及法定代理人或輔助人代簽，因為還沒有核對過的代理關係，一律退回",
+      "rules": [
+        "avoid:代理",
+        "avoid:代簽"
+      ],
+      "reason": "共有人同意書的法律核對條件（#484）沒有滿足時的說明，原文不改寫。「法定代理人」是法律用語，「代簽」指由別人代替共有人簽名，都不是 GLOSSARY.md「代操作」「代辦申請」指的平台功能。"
+    }
+  ]
+}
