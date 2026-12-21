@@ -22,17 +22,19 @@ vi.mock('../contract-types', async (original) => ({ ...(await original<typeof im
 
 let kit: RouteDb;
 const NOW = new Date();
+let allowRead = true;
 beforeAll(async () => {
   kit = await setupRouteDb();
 });
 afterAll(() => kit.close());
 beforeEach(async () => {
+  allowRead = true;
   await kit.reset();
   await seedPracticeOrg(kit, { orgId: kit.orgA });
 });
 
 const asOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, fn);
-const detailOf = (orgId: string, caseId: string) => asOrg(orgId, (tx) => readCaseDetail(tx, { caseId, now: NOW }));
+const detailOf = (orgId: string, caseId: string) => asOrg(orgId, (tx) => readCaseDetail(tx, { caseId, now: NOW, can: { coOwnerConsentRead: async () => allowRead } }));
 const listRowOf = async (orgId: string, caseId: string) => (await asOrg(orgId, (tx) => loadCaseListRows(tx, NOW))).find((r) => r.id === caseId);
 const post = (body: Record<string, unknown>) => createContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify(body) }));
 const actAs = (orgId: string, practice: boolean) => actAsContext({ kind: 'org', orgId, hasPracticeEntity: practice, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
@@ -93,6 +95,15 @@ describe('屋主主辦的案件：標的有多位所有權人', () => {
     });
     const view = await detailOf(kit.orgA, caseId);
     expect(view!.coOwnerConsent).toMatchObject({ mode: 'manage', draft: false });
+  });
+});
+
+describe('唯讀成員', () => {
+  it('不能讀同意書摘要的身分：不丟錯，這一區只顯示完成了沒有與原因，沒有票數', async () => {
+    const { caseId } = await ownerLease(twoHalves(1));
+    allowRead = false;
+    const view = await detailOf(kit.orgA, caseId);
+    expect(view!.coOwnerConsent).toEqual({ mode: 'status', met: false, gap: 'consent_missing' });
   });
 });
 

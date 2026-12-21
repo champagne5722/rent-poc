@@ -87,9 +87,9 @@ export const CASE_CO_OWNER_TEXT = {
   notMetBadge: '還沒完成',
   metText: '共有人的同意已完成。',
   /** 業者主辦的案件，業者看到的說明。 */
-  statusNote: '共有人的同意書由屋主補上。這裡只顯示有沒有完成。',
+  statusNote: '共有人的同意書由屋主補上。',
   /** 屋主在業者主辦的案件看到的說明與連結。 */
-  ownerMemberNote: '共有人的同意書在申請詳情上傳與撤下。這裡只顯示有沒有完成。',
+  ownerMemberNote: '共有人的同意書在申請詳情上傳與撤下。',
   requestLink: '到申請詳情補同意書',
   requestListLink: '到申請列表',
   /** 合約送簽之後，同意書不能再改。 */
@@ -97,11 +97,10 @@ export const CASE_CO_OWNER_TEXT = {
   rowsTitle: '共有人',
   consentsTitle: '已上傳的同意書',
   coveredRequired: '請選這份文件涵蓋的共有人。',
-  fileLabelHint: '選擇檔案後才能上傳。',
   uploading: '上傳中…',
   withdrawing: '撤下中…',
   cancel: '取消',
-  loadFailed: '讀不到共有人同意書的狀態。請重新讀取。',
+  unknownBadge: '無法判斷',
 } as const;
 
 export interface UploadErrors {

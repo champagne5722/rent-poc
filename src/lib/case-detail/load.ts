@@ -172,12 +172,12 @@ async function readSourceRequestId(tx: OrgTx, caseId: string): Promise<string | 
  * 主辦組織是屋主（出面的所有權人）而且案件有租賃合約時，屋主在案件詳情處理（manage），畫面自己讀同意書 API 取票數與每位共有人；
  * 其他主辦（業者）只給完成了沒有與原因，這個形狀沒有票數、姓名與列號。出面的屋主不在最新所有權部上，只有屋主端的摘要讀得到。
  */
-async function readCoOwnerConsentView(tx: OrgTx, record: CaseRecord, met: boolean | null): Promise<CaseDetailCoOwnerConsent | undefined> {
+async function readCoOwnerConsentView(tx: OrgTx, record: CaseRecord, met: boolean | null, canRead: NonNullable<ReadCaseDetailInput['can']>['coOwnerConsentRead']): Promise<CaseDetailCoOwnerConsent | undefined> {
   if (record.caseKind === 'sublease') return undefined;
   const contract = record.caseKind === 'lease' && record.currentContractId !== null ? await getContract(tx, record.currentContractId) : null;
   const propertyId = contract?.property_id ?? null;
-  const summary = contract && propertyId ? await getConsentSummary(tx, contract.id) : null;
-  const mode = ownerCaseConsentMode({ caseKind: record.caseKind, hasContract: contract !== null && propertyId !== null, summaryStatus: summary?.status ?? null, total: summary?.total });
+  const summary = contract && propertyId && canRead && (await canRead(tx, contract.id)) ? await getConsentSummary(tx, contract.id) : null;
+  const mode = ownerCaseConsentMode({ caseKind: record.caseKind, hasContract: contract !== null && propertyId !== null && summary !== null, summaryStatus: summary?.status ?? null, total: summary?.total });
   if (mode === null) return undefined;
   const gap = coOwnerGapOf(met, summary?.status === 'signer_not_on_roster');
   if (mode === 'manage' && contract && propertyId) return { mode, met, gap, contractId: contract.id, propertyId, draft: contract.status === 'draft' };
@@ -387,6 +387,11 @@ export interface ReadCaseDetailInput {
      * 不傳視為都不能：不帶主要動作。
      */
     contractActions?: (tx: OrgTx, contractId: string) => Promise<DocPermissions>;
+    /**
+     * 能不能讀這份合約的共有人同意書與摘要（`co_owner_consent.read`，管理員與業務人員，#1052）。唯讀成員不能，資料庫函式會拒絕，所以不能直接讀。
+     * 不傳視為不能：這一區只顯示完成了沒有與原因。
+     */
+    coOwnerConsentRead?: (tx: OrgTx, contractId: string) => Promise<boolean>;
   };
 }
 
@@ -499,8 +504,10 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
         : []),
     ],
   };
-  // 沒有答案（null）時也要顯示：來源申請已經無效時，畫面寫出原因，不能只是不顯示
-  const coOwnerConsent = coOwned || consentMet === null ? await readCoOwnerConsentView(tx, record, consentMet) : undefined;
+  // 沒有答案（null）而且案件有來源申請時也要顯示：來源申請已經無效，畫面寫出原因，不能只是不顯示。
+  // 單獨所有或沒有來源申請的案件，null 不代表需要共有人同意，不顯示（讀不到的原因分不出時，見 PR 說明）
+  const showConsent = coOwned || (consentMet === null && (await readSourceRequestId(tx, caseId)) !== null);
+  const coOwnerConsent = showConsent ? await readCoOwnerConsentView(tx, record, consentMet, can?.coOwnerConsentRead) : undefined;
   const otherOperator = new Set(links.filter((l) => l.own_case_kind === null).map((l) => l.kind));
   const parts = deriveDetailParts({ facts, now, day: (d) => d, otherOperator });
   const withDocument = (i: CaseDetailItem): CaseDetailItem => ({

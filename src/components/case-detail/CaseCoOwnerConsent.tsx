@@ -28,6 +28,7 @@ import {
   NOTICE_OBJECT_LABEL,
   NO_COVER_OPTIONS_TEXT,
   PANEL_ANCHOR_ID,
+  PANEL_LOAD_FAILED_TEXT,
   PENDING_BLOCK_TEXT,
   RELOAD_LABEL,
   ROSTER_LOADING_TEXT,
@@ -50,7 +51,7 @@ import {
   templateDownload,
   type ConsentRowView,
 } from '@/lib/co-owner-consent/panel-text';
-import { NOTICE_STALE_TEXT, hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
+import { hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { CoOwnerConsentKind, CoOwnerConsentList, PropertyOwnershipRoster } from '@/lib/types';
@@ -68,7 +69,7 @@ function SectionHead({ met }: { met: boolean | null }) {
   return (
     <div className="flex min-h-9 items-center gap-2 text-sm">
       <h2 className="font-medium">{CASE_CO_OWNER_TEXT.title}</h2>
-      <Badge variant="outline">{met === true ? CASE_CO_OWNER_TEXT.metBadge : CASE_CO_OWNER_TEXT.notMetBadge}</Badge>
+      <Badge variant="outline">{met === true ? CASE_CO_OWNER_TEXT.metBadge : met === null ? CASE_CO_OWNER_TEXT.unknownBadge : CASE_CO_OWNER_TEXT.notMetBadge}</Badge>
     </div>
   );
 }
@@ -173,14 +174,23 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
     };
   }, [needRoster, propertyId]);
 
-  if (status === 'loading') return null;
+  if (status === 'loading') {
+    return (
+      <section id={PANEL_ANCHOR_ID} aria-label={CASE_CO_OWNER_TEXT.title} aria-busy="true">
+        <SectionHead met={view.met} />
+        <div className="flex flex-col gap-2 border-t py-3 text-sm">
+          <GapLine met={view.met} gap={view.gap} />
+        </div>
+      </section>
+    );
+  }
   if (status === 'hidden') return <StatusOnly view={{ mode: 'status', met: view.met, gap: view.gap }} />;
   if (status === 'failed' || list === null) {
     return (
       <section id={PANEL_ANCHOR_ID} aria-label={CASE_CO_OWNER_TEXT.title}>
         <SectionHead met={view.met} />
         <div className="flex flex-col items-start gap-2 border-t py-3 text-sm">
-          <p role="alert" className="text-destructive">{CASE_CO_OWNER_TEXT.loadFailed}</p>
+          <p role="alert" className="text-destructive">{PANEL_LOAD_FAILED_TEXT}</p>
           <Button size="sm" variant="outline" onClick={() => void load()}>
             {RELOAD_LABEL}
           </Button>
@@ -214,7 +224,7 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
         setAnswer('none');
         await load();
       }
-      setNoticeError(result.text === NOTICE_STALE_TEXT || result.stale ? NOTICE_STALE_TEXT : result.text);
+      setNoticeError(result.text);
       return;
     }
     setAnswer(decision);
@@ -259,6 +269,8 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
     // 所有權部換新：只清掉已選的列，檔案與種類留著
     if (failure.rereadRoster) {
       setCovered([]);
+      setFile(null);
+      setFileKey((n) => n + 1);
       setRoster(null);
     }
     if (failure.field === 'file' || failure.field === 'covered') {
@@ -381,7 +393,6 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
             <p className="break-words text-muted-foreground">{list.requirements}</p>
             {list.has_pending && <p role="status" className="break-words">{PENDING_BLOCK_TEXT}</p>}
             {formError && <p role="alert" className="break-words text-destructive">{formError}</p>}
-            {roster === null && !rosterFailed && <p className="text-muted-foreground">{ROSTER_LOADING_TEXT}</p>}
             {roster !== null && (
               <>
                 <fieldset className="flex flex-col gap-1.5" disabled={list.has_pending || busy}>
@@ -427,9 +438,9 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
                   {errors.file && <p id={ids.fileError} role="alert" className="break-words text-destructive">{errors.file}</p>}
                 </div>
 
-                <fieldset className="flex flex-col gap-1.5" disabled={list.has_pending || busy}>
+                <fieldset id={ids.covered} tabIndex={-1} className="flex flex-col gap-1.5" disabled={list.has_pending || busy} {...errorProps(Boolean(errors.covered), ids.coveredError)}>
                   <legend className="mb-1 font-medium">{COVERED_FIELD_LABEL}</legend>
-                  <div id={ids.covered} tabIndex={-1} className="flex flex-col gap-1" {...errorProps(Boolean(errors.covered), ids.coveredError)}>
+                  <div className="flex flex-col gap-1">
                     {options.map((option) => (
                       <div key={option.value} className="flex min-h-6 items-start gap-2">
                         <Checkbox id={`${ids.covered}-${option.value}`} checked={covered.includes(option.value)} onCheckedChange={(next) => toggleCovered(option.value, next === true)} />
@@ -449,14 +460,6 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
                   </Button>
                 </div>
               </>
-            )}
-            {rosterFailed && (
-              <div className="flex flex-col items-start gap-2">
-                <p role="alert" className="text-destructive">{ROSTER_LOAD_FAILED_TEXT}</p>
-                <Button size="sm" variant="outline" onClick={() => setRosterFailed(false)}>
-                  {RELOAD_LABEL}
-                </Button>
-              </div>
             )}
           </form>
         )}
