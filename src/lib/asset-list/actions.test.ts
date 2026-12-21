@@ -139,12 +139,40 @@ describe('flowActionsOf：兩頁共用', () => {
     });
 
     it('整戶已有進行中的同種案件：該種不列，分租單位空著也不補上', () => {
-      expect(flowActionsOf(viewer, subdivided([open('management'), open('letting_mandate'), open('master_lease')]), covered)).toEqual(['lease']);
+      // 整戶上生效的包租案件讓轉租可列（#1255）
+      expect(flowActionsOf(viewer, subdivided([open('management'), open('letting_mandate'), open('master_lease')]), covered)).toEqual(['lease', 'sublease']);
       expect(flowActionsOf(viewer, subdivided([open('management')]), covered)).toEqual(['lease', 'letting_mandate', 'master_lease']);
     });
 
     it('整戶的案件已結束：照列', () => {
       expect(flowActionsOf(viewer, subdivided([{ kind: 'management', state: 'closed', hostOrg: 'X' }]), covered)).toContain('management');
+    });
+  });
+
+  describe('代管租賃與轉租的來源（#1255）', () => {
+    const viewer = { orgId: 'X', capabilities: ['rental_management', 'master_lease_business'] as const, today: '2026-12-21' };
+    const master = (over: Partial<FlowActionCase> = {}): FlowActionCase => ({ kind: 'master_lease', state: 'active', hostOrg: 'X', termStart: '2026-01-01', termEnd: '2027-12-31', ...over });
+
+    it('代表單位沒有委託管理申請涵蓋（只靠包租或委託租賃申請持有）：不列代管租賃', () => {
+      expect(flowActionsOf(viewer, asset({ owned: false, repUnitId: 'U1' }), { lease: new Set() })).toEqual([]);
+      expect(flowActionsOf(viewer, asset({ owned: false, repUnitId: 'U1' }), { lease: new Set(['U1']) })).toEqual(['lease']);
+    });
+
+    it('沒給代表單位時不判斷代管租賃的來源', () => {
+      expect(flowActionsOf(viewer, asset({ owned: false }), {})).toEqual(['lease']);
+    });
+
+    it('整戶上有生效的包租案件，分租單位取代整戶後仍列轉租', () => {
+      const subdivided = asset({ owned: false, units: [{ rentalUnitId: 'S1', cases: [] as FlowActionCase[] }], retiredUnits: [{ rentalUnitId: 'W', cases: [master()] }] });
+      expect(flowActionsOf(viewer, subdivided, {})).toEqual(['lease', 'sublease']);
+    });
+
+    it('包租案件租期已屆滿、還沒生效、不是自己主辦：不列轉租', () => {
+      const on = (c: FlowActionCase) => asset({ owned: false, units: [{ rentalUnitId: 'U1', cases: [c] }] });
+      expect(flowActionsOf(viewer, on(master({ termEnd: '2026-12-20' })), {})).toEqual(['lease']);
+      expect(flowActionsOf(viewer, on(master({ state: 'signing' })), {})).toEqual(['lease']);
+      expect(flowActionsOf(viewer, on(master({ hostOrg: 'Y' })), {})).toEqual(['lease']);
+      expect(flowActionsOf(viewer, on(master({ termEnd: '2026-12-21' })), {})).toEqual(['lease', 'sublease']);
     });
   });
 });

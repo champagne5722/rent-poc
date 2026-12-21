@@ -435,3 +435,56 @@ export function availableCaseKinds(facts: CaseEntryFacts): NewLeaseCaseKind[] {
     ).ok;
   });
 }
+
+/** 使用者自己能排除的原因（#1255）：補上可簽章人員、先建立委託管理案件、先有生效的包租案件。其他原因（組織種類、業務類型）不是。 */
+const FIXABLE_BLOCK_CODES: ReadonlySet<CreationBlockCode> = new Set<CreationBlockCode>([
+  'practice_entity_not_verified',
+  'no_signable_manager',
+  'no_signable_broker',
+  'no_valid_mandate',
+  'no_valid_master_lease',
+]);
+
+/** `caseKindBlocks` 的案件種類：資產建得出的五種。 */
+export type BlockableCaseKind = NewLeaseCaseKind | EntrustmentCaseKind;
+
+/**
+ * 業者在這個物件上，各種案件「現在建不成、但使用者自己能排除」的第一個原因（#1255）。
+ * 用 `decideCaseCreation` 與 `practiceBlockCodes` 試算，與伺服端建立時同一份規則；沒有被擋下的種類不在結果裡。
+ * 只給執業主體組織、物件已通過核對時用，其他情況回空物件。畫面在送出前寫出原因與去處，不等伺服端回 409。
+ * 與 `availableCaseKinds` 不同，這裡用真實的現在時間：委託與包租的期限看台北日期。
+ */
+export function caseKindBlocks(facts: CaseEntryFacts, now: Date): Partial<Record<BlockableCaseKind, CreationBlockReason>> {
+  const out: Partial<Record<BlockableCaseKind, CreationBlockReason>> = {};
+  if (!facts.verified || facts.hostRole !== 'practice' || facts.practice === null) return out;
+  const firstFixable = (codes: readonly CreationBlockCode[]) => {
+    const code = codes.find((c) => FIXABLE_BLOCK_CODES.has(c));
+    return code ? { code, message: MESSAGES[code] } : null;
+  };
+  for (const caseKind of PROPERTY_CASE_KINDS) {
+    const result = decideCaseCreation(
+      {
+        type: 'new_lease',
+        caseId: 'probe',
+        rentalUnitId: 'probe',
+        hostOrg: { orgId: facts.orgId, role: facts.hostRole },
+        caseKind,
+        businessType: businessTypeForNewCase(facts.hostRole, caseKind),
+        lessorPartyId: 'probe',
+        ownerPartyId: null,
+        brokerPartyId: null,
+        practice: practiceFactsFor(caseKind, facts.practice),
+        mandateCase: facts.mandateCase,
+        masterLeaseCase: facts.masterLeaseCase,
+      },
+      now,
+    );
+    const reason = result.ok ? null : firstFixable(result.reasons.map((r) => r.code));
+    if (reason) out[caseKind] = reason;
+  }
+  for (const caseKind of ['management', 'letting_mandate'] as const) {
+    const reason = firstFixable(practiceBlockCodes(practiceFactsFor(caseKind, facts.practice), caseKind));
+    if (reason) out[caseKind] = reason;
+  }
+  return out;
+}

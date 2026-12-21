@@ -230,3 +230,23 @@ describe('業者自己新增的分租單位不是來源（#1255）', () => {
     expect(mandateSources('letting_mandate', [req('R2', ['A'], { kind: 'letting_mandate' })], ['A']).map((s) => s.rentalUnitId)).toEqual(['RU-A']);
   });
 });
+
+describe('使用者自己能排除的原因，送出前寫在選項上（#1255）', () => {
+  const ctx = { requests: [], assetId: 'A1', unitIds: ['A1'], availableKinds: ['lease', 'sublease'], hostRole: 'practice' as const };
+  const block = (code: string) => ({ code, message: `原因 ${code}` });
+
+  it('沒有可簽章的人員：每種案件寫原因，去處是執業人員頁', () => {
+    const options = businessOptions({ ...ctx, requests: [req('R1', ['A1'], { kind: 'master_lease' })], caseBlocks: { lease: block('no_signable_manager'), master_lease: block('no_signable_manager'), management: block('no_signable_manager') } });
+    for (const kind of ['lease', 'master_lease']) expect(options.find((o) => o.kind === kind)?.blocked).toEqual({ message: '原因 no_signable_manager', next: { href: '/practice', label: '前往執業人員頁' } });
+  });
+
+  it('代管租賃沒有生效的委託管理案件：去處是申請', () => {
+    const lease = businessOptions({ ...ctx, caseBlocks: { lease: block('no_valid_mandate') } }).find((o) => o.kind === 'lease');
+    expect(lease?.blocked).toEqual({ message: '原因 no_valid_mandate', next: { href: '/requests', label: '前往申請' } });
+  });
+
+  it('沒有原因，或還不知道資產時：不寫（反例）', () => {
+    expect(businessOptions({ ...ctx }).every((o) => o.kind === 'management' || o.kind === 'letting_mandate' || o.blocked === null)).toBe(true);
+    expect(businessOptions({ ...ctx, assetId: null, unitIds: null, availableKinds: null, caseBlocks: { lease: block('no_valid_mandate') } }).find((o) => o.kind === 'lease')?.blocked).toBeNull();
+  });
+});

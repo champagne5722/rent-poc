@@ -57,6 +57,8 @@ export interface LiveProperty {
   units: LiveUnit[];
   /** 被分租單位取代、不單獨出租的整戶的租賃單位編號。不列成租賃單位，但申請原本涵蓋它，「發起流動」的來源要看它（#1255）。 */
   retiredUnitIds?: string[];
+  /** 代表單位的租賃單位編號：建立案件送出的單位（#1255）。 */
+  repUnitId?: string;
   /** 是呼叫者自己持有的物件；受託管理的物件是 false。 */
   owned: boolean;
   /** 代表單位（列的編號對應的那一列）已封存。分租單位可能還在出租，但建立案件送的是代表單位的編號，伺服端會拒絕，所以不列可新增的案件（#1216）。 */
@@ -118,6 +120,8 @@ export interface LiveAssetInput {
    */
   sourceRequestUnitIds?: FlowSourceUnitIds;
 }
+
+const flowCaseOf = (c: LiveCase) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId, termStart: c.termStart, termEnd: c.termEnd });
 
 const RENTAL_MODE_LABEL: Record<RentalMode, string> = {
   self: '自己出租',
@@ -276,20 +280,21 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
   );
   const flowUnits = p.units.map((u) => ({
     rentalUnitId: u.rentalUnitId,
-    cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),
+    cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map(flowCaseOf),
   }));
   // 整戶被取代後的案件不在「這件物件的租賃單位」上，直接從讀得到的案件找
   const retiredUnits = (p.retiredUnitIds ?? []).map((rentalUnitId) => ({
     rentalUnitId,
-    cases: input.cases.filter((c) => c.unitIds.includes(rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),
+    cases: input.cases.filter((c) => c.unitIds.includes(rentalUnitId)).map(flowCaseOf),
   }));
   const actions = flowActionsOf(
-    { orgId: input.viewer.orgId, capabilities: input.viewer.capabilities, canCreate: input.viewer.canCreate },
+    { orgId: input.viewer.orgId, capabilities: input.viewer.capabilities, canCreate: input.viewer.canCreate, today: input.today },
     {
       owned: p.owned,
       archived: p.archived === true,
       units: flowUnits,
       retiredUnits,
+      repUnitId: p.repUnitId,
     },
     input.sourceRequestUnitIds ?? {},
   ).map((kind) => ({ kind, label: `新增${caseNameOf(kind)}` }));

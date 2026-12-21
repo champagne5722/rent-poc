@@ -573,6 +573,8 @@ export type PropertyCaseKind = 'lease' | 'master_lease' | 'sublease';
 /** `GET /api/properties/[id]` 的 `data`：物件加上目前組織能建立的案件種類。未核對是空陣列。 */
 export interface PropertyDetail extends Property {
   available_case_kinds: PropertyCaseKind[];
+  /** 業者在這個物件上，各種案件現在建不成、但使用者自己能排除的第一個原因（#1255）。沒被擋下的種類沒有。 */
+  case_blocks?: Partial<Record<'lease' | 'management' | 'letting_mandate' | 'master_lease' | 'sublease', { code: string; message: string }>>;
 }
 
 export const CONTRACT_STATUSES = [

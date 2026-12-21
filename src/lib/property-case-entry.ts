@@ -129,6 +129,9 @@ export function creationBlockedNext(code: string | undefined, propertyId: string
     case 'no_signable_broker':
     case 'no_signable_manager':
       return { href: PRACTICE_PAGE_HREF, label: '前往執業人員頁' };
+    case 'no_valid_mandate':
+      // 代管租賃必須連到生效中的委託管理案件，那件案件從已接受的委託管理申請建立
+      return { href: '/requests', label: '前往申請' };
     case 'no_valid_master_lease':
       return { href: `${PROPERTY_LIST_HREF}/${propertyId}?tab=cases`, label: '查看這件資產的案件' };
     case 'host_org_not_allowed':

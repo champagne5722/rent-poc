@@ -1,5 +1,5 @@
 import { BUSINESS_DEFINITIONS } from '../case-model';
-import type { CreationBlockedNext, NewCaseKind } from '../property-case-entry';
+import { creationBlockedNext, type CreationBlockedNext, type NewCaseKind } from '../property-case-entry';
 
 // 新版建立案件的業務選項與來源申請（#947 包租與轉租，ADR-0116、MIL-211；#948 委託管理與委託租賃，ADR-0112 決議 10）。純函式，沒有 I/O。
 // 規則只決定畫面列哪些選項、寫什麼原因；能不能建立由伺服端（POST /api/contracts）再檢查一次。
@@ -102,6 +102,8 @@ export interface BusinessContext {
   availableKinds: readonly string[] | null;
   /** 這個組織在這件資產上的角色（GET /api/properties/[id] 的 host_role）；還不知道時不給。 */
   hostRole?: 'owner' | 'practice' | null;
+  /** `GET /api/properties/[id]` 的 case_blocks：使用者自己能排除、但現在建不成的原因（沒有可簽章的人員、還沒有生效的委託管理案件等，#1255）。 */
+  caseBlocks?: Partial<Record<NewCaseKind, { code: string; message: string }>> | null;
 }
 
 const labelOf = (kind: NewCaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
@@ -124,13 +126,18 @@ export function businessOptions(ctx: BusinessContext): BusinessOption[] {
     ctx.assetId !== null && ctx.availableKinds !== null && !ctx.availableKinds.includes('sublease')
       ? { message: SUBLEASE_BLOCKED_MESSAGE, next: { href: `/properties/${ctx.assetId}?tab=cases`, label: '查看這件資產的案件' } }
       : null;
+  // 送出前就寫出使用者自己能排除的原因與去處；伺服端建立時仍會再檢查一次（#1255）
+  const fixable = (kind: NewCaseKind): BusinessOption['blocked'] => {
+    const reason = ctx.assetId !== null ? ctx.caseBlocks?.[kind] : undefined;
+    return reason ? { message: reason.message, next: creationBlockedNext(reason.code, ctx.assetId ?? '') } : null;
+  };
   const options: BusinessOption[] = [
-    { kind: 'lease', label: labelOf('lease'), blocked: null },
-    { kind: 'management', label: labelOf('management'), blocked: mandateBlocked('management') },
-    { kind: 'letting_mandate', label: labelOf('letting_mandate'), blocked: mandateBlocked('letting_mandate') },
+    { kind: 'lease', label: labelOf('lease'), blocked: fixable('lease') },
+    { kind: 'management', label: labelOf('management'), blocked: mandateBlocked('management') ?? fixable('management') },
+    { kind: 'letting_mandate', label: labelOf('letting_mandate'), blocked: mandateBlocked('letting_mandate') ?? fixable('letting_mandate') },
   ];
-  if (hasSource) options.push({ kind: 'master_lease', label: labelOf('master_lease'), blocked: null });
-  options.push({ kind: 'sublease', label: labelOf('sublease'), blocked: subleaseBlocked });
+  if (hasSource) options.push({ kind: 'master_lease', label: labelOf('master_lease'), blocked: fixable('master_lease') });
+  options.push({ kind: 'sublease', label: labelOf('sublease'), blocked: subleaseBlocked ?? fixable('sublease') });
   return options;
 }
 

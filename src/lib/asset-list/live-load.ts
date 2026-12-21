@@ -120,13 +120,18 @@ export async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
 export async function readSourceRequestUnits(tx: OrgTx, now: Date, capabilities: readonly OrgCapability[]): Promise<FlowSourceUnitIds> {
   const wanted = (['master_lease_business', 'rental_management', 'brokerage'] as const).some((c) => capabilities.includes(c));
   if (!wanted) return {};
-  const accepted = (await listPracticeRequests(tx, now)).filter((r) => r.status === 'accepted');
+  const all = await listPracticeRequests(tx, now);
+  const accepted = all.filter((r) => r.status === 'accepted');
   const unitsOf = (kind: string, capability: OrgCapability) =>
     capabilities.includes(capability) ? new Set(accepted.filter((r) => r.kind === kind).flatMap((r) => r.units.filter((u) => u.added_by_practice !== true).map((u) => u.rental_unit_id))) : new Set<string>();
   return {
     masterLease: unitsOf('master_lease', 'master_lease_business'),
     management: unitsOf('management', 'rental_management'),
     lettingMandate: unitsOf('letting_mandate', 'brokerage'),
+    // 代管租賃從委託管理申請建立；委託管理案件生效後申請轉成已完成，所以已完成的也算（#1255）
+    lease: capabilities.includes('rental_management')
+      ? new Set(all.filter((r) => r.kind === 'management' && (r.status === 'accepted' || r.status === 'completed')).flatMap((r) => r.units.filter((u) => u.added_by_practice !== true).map((u) => u.rental_unit_id)))
+      : new Set<string>(),
   };
 }
 
@@ -163,6 +168,7 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
         failed: g.verification_status === 'failed',
         type: rep.type,
         size: rep.size,
+        repUnitId: g.units[0]?.rental_unit_id,
         retiredUnitIds: g.units.filter((u) => u.archived_at === null && !live.includes(u)).map((u) => u.rental_unit_id),
         units: live.map((u) => ({ rentalUnitId: u.rental_unit_id, label: u.unit?.unit_type === 'sublet' ? (u.unit.label ?? u.unit.suffix) : '整戶' })),
         owned,

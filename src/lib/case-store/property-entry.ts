@@ -1,5 +1,8 @@
 import {
   availableCaseKinds,
+  caseKindBlocks,
+  type BlockableCaseKind,
+  type CreationBlockReason,
   businessTypeForNewCase,
   canHostCaseKind,
   practiceFactsFor,
@@ -124,6 +127,20 @@ export async function listAvailableCaseKinds(
     if ((await findSourceRequest(tx, candidates, property.rental_unit_id, kind, businessTypeForNewCase(rc.hostRole, kind))) !== null) allowed.push(kind);
   }
   return allowed;
+}
+
+/**
+ * 各種案件現在建不成、但使用者自己能排除的原因（#1255）：業者沒有可簽章的人員、代管租賃還沒有生效的委託管理案件、轉租還沒有生效的包租案件。
+ * 只給建立對話框在送出前寫原因與去處。伺服端建立時的檢查不變，仍會再做一次。
+ */
+export async function listCaseKindBlocks(
+  tx: OrgTx,
+  rc: { orgId: string; hostRole: HostRole },
+  property: EntryProperty,
+  now: Date = new Date(),
+): Promise<Partial<Record<BlockableCaseKind, CreationBlockReason>>> {
+  if (rc.hostRole !== 'practice') return {};
+  return caseKindBlocks(await loadCaseEntryFacts(tx, rc, property, now), now);
 }
 
 export interface CreateCaseFromPropertyInput {
