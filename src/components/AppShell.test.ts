@@ -70,6 +70,15 @@ describe('後台側邊選單', () => {
     expect(mark).not.toContain('font-semibold');
   });
 
+  it('收合側欄的按鈕與側欄邊緣的細條都是中文，沒有元件庫內建的英文（#1222）', () => {
+    const out = render('/contracts');
+    expect(out).not.toContain('Toggle Sidebar');
+    const tag = (slot: string) => new RegExp(`<button[^>]*data-slot="${slot}"[^>]*>`).exec(out)?.[0] ?? '';
+    expect(tag('sidebar-trigger')).toContain('aria-label="收合或展開側欄"');
+    expect(tag('sidebar-rail')).toContain('aria-label="收合或展開側欄"');
+    expect(tag('sidebar-rail')).toContain('title="收合或展開側欄"');
+  });
+
   it('工作區是頁面唯一的 main 地標', () => {
     expect(render('/contracts').match(/<main/g)?.length).toBe(1);
   });

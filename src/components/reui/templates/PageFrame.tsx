@@ -3,6 +3,7 @@ import Link from 'next/link';
 import ReuiRoot from '@/components/reui/ReuiRoot';
 import ThemeSwitch from './ThemeSwitch';
 import type { DsTheme } from './theme';
+import { Separator } from '@/components/reui/ui/separator';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/reui/ui/breadcrumb';
 
 // 所有版型共用的外框內層（#1130、#1131）：工作區卡片頂端一列頁首，下面一個捲動區；資訊頁另有右欄。
@@ -14,7 +15,10 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 // 頁首右端到卡片右緣的距離讀代號 --header-edge-x：預設 10px（theme-linear.css），reui 是 12px，與左端的側欄開關一致（theme-reui.css）。
 // reui 的頁面標題（h1）用 data-type="page-title"，字級與字重在主題檔的標題三級（頁面 20px／600、區塊 16px／600、內文 14px／400）。
 // frame-fill：後台外框看到這個類別就把自己的頂部列讓給這一列，只留側欄開關（AppShell.module.css）。它要求頁首是它的直接子層。
-export type TemplateKind = 'list' | 'info' | 'single';
+// reui 的頁首照 shadcn/ui 的 sidebar-08（MIT，Copyright (c) 2023 shadcn）：側欄開關與頁面名稱之間有一條直的分隔線。開關由後台外框（AppShell）提供。
+//   https://github.com/shadcn-ui/ui/tree/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/registry/new-york-v4/blocks/sidebar-08
+// shell 是展示站的外框示範頁（ShellTemplate），不是產品頁的版型。
+export type TemplateKind = 'list' | 'info' | 'single' | 'shell';
 
 /** 麵包屑：第一層、中間的層（trail）與這一頁（current）。 */
 export interface Breadcrumb {
@@ -61,8 +65,9 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
   return (
     <ReuiRoot data-ds="linear" data-theme={theme === 'reui' ? 'reui' : undefined} data-template={template} data-variant={variant} className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
       <header data-slot="page-header" className="flex h-(--shell-header-height) shrink-0 items-center gap-2 border-b pr-(--header-edge-x)">
+        {theme === 'reui' && <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />}
         {breadcrumb ? (
-          <Breadcrumb className="min-w-0 flex-1">
+          <Breadcrumb aria-label="目前位置" className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap">
               <BreadcrumbItem className="shrink-0">
                 <BreadcrumbLink asChild>

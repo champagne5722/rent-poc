@@ -109,6 +109,7 @@ const asBoolean = (value: unknown): boolean | null | undefined => (value === und
  */
 export function validateDecisionForm(raw: Record<string, unknown>): { ok: true; value: DecisionForm } | { ok: false; error: DecisionFormError } {
   const verdict = raw.verdict;
+  // copy-ok: 訊息含英文欄位名稱，畫面一律改用固定訊息（desk-view.ts 的 READABLE 與 FIELD_FALLBACK），使用者看不到
   if (verdict !== 'verify' && verdict !== 'reject') return { ok: false, error: { field: 'verdict', message: 'verdict 必須是 verify 或 reject' } };
   const empty: DecisionForm = {
     verdict,
@@ -125,6 +126,7 @@ export function validateDecisionForm(raw: Record<string, unknown>): { ok: true; 
   };
   const extra = ['is_template', 'sign_lease', 'sign_pii', 'no_id_number', 'grants_lease', 'template_version', 'period_start', 'period_end', 'scope_note'];
   if (verdict === 'reject') {
+    // copy-ok: 訊息含英文欄位名稱，畫面一律改用固定訊息（desk-view.ts 的 READABLE 與 FIELD_FALLBACK），使用者看不到
     if (!isRejectReason(raw.reject_reason)) return { ok: false, error: { field: 'reject_reason', message: `reject_reason 必須是 ${REJECT_REASONS.join('、')} 之一` } };
     const stray = extra.find((k) => raw[k] !== undefined && raw[k] !== null);
     if (stray) return { ok: false, error: { field: stray, message: '退回只收原因碼，不收核對結果、期間與範圍備註' } };
@@ -140,11 +142,13 @@ export function validateDecisionForm(raw: Record<string, unknown>): { ok: true; 
   };
   for (const key of Object.keys(flags) as Array<keyof typeof flags>) {
     const value = asBoolean(raw[key]);
+    // copy-ok: 訊息含英文欄位名稱，畫面一律改用固定訊息（desk-view.ts 的 READABLE 與 FIELD_FALLBACK），使用者看不到
     if (value === undefined) return { ok: false, error: { field: key, message: `${key} 必須是布林值` } };
     flags[key] = value;
   }
   let templateVersion: ConsentTemplateVersion | null = null;
   if (raw.template_version !== undefined && raw.template_version !== null) {
+    // copy-ok: 訊息含英文欄位名稱，畫面一律改用固定訊息（desk-view.ts 的 READABLE 與 FIELD_FALLBACK），使用者看不到
     if (!isTemplateVersion(raw.template_version)) return { ok: false, error: { field: 'template_version', message: `template_version 必須是 ${CONSENT_TEMPLATE_VERSIONS.join('、')} 之一` } };
     templateVersion = raw.template_version;
   }
@@ -152,12 +156,14 @@ export function validateDecisionForm(raw: Record<string, unknown>): { ok: true; 
   for (const key of Object.keys(dates) as Array<keyof typeof dates>) {
     const value = raw[key];
     if (value === undefined || value === null || value === '') continue;
+    // copy-ok: 訊息含英文欄位名稱，畫面一律改用固定訊息（desk-view.ts 的 READABLE 與 FIELD_FALLBACK），使用者看不到
     if (!isIsoDate(value)) return { ok: false, error: { field: key, message: `${key} 必須是 YYYY-MM-DD` } };
     dates[key] = value;
   }
   if (dates.period_start && dates.period_end && dates.period_start > dates.period_end) return { ok: false, error: { field: 'period_end', message: '期間的結束日不得早於開始日' } };
   let scopeNote: string | null = null;
   if (raw.scope_note !== undefined && raw.scope_note !== null) {
+    // copy-ok: 訊息含英文欄位名稱，畫面一律改用固定訊息（desk-view.ts 的 READABLE 與 FIELD_FALLBACK），使用者看不到
     if (typeof raw.scope_note !== 'string') return { ok: false, error: { field: 'scope_note', message: 'scope_note 必須是文字' } };
     const trimmed = raw.scope_note.trim();
     if (trimmed.length > SCOPE_NOTE_MAX) return { ok: false, error: { field: 'scope_note', message: `範圍備註不得超過 ${SCOPE_NOTE_MAX} 字` } };
@@ -188,7 +194,9 @@ export interface EndForm {
 
 /** 撤回同意的表單。請求日期不得晚於今天（臺北時間），資料庫也會檢查。 */
 export function validateEndForm(raw: Record<string, unknown>, today: string): { ok: true; value: EndForm } | { ok: false; error: DecisionFormError } {
+  // copy-ok: 訊息含英文欄位名稱，畫面一律改用固定訊息（desk-view.ts 的 READABLE 與 FIELD_FALLBACK），使用者看不到
   if (!isEndReason(raw.reason)) return { ok: false, error: { field: 'reason', message: `reason 必須是 ${END_REASONS.join('、')} 之一` } };
+  // copy-ok: 訊息含英文欄位名稱，畫面一律改用固定訊息（desk-view.ts 的 READABLE 與 FIELD_FALLBACK），使用者看不到
   if (!isIsoDate(raw.requested_on)) return { ok: false, error: { field: 'requested_on', message: 'requested_on 必須是 YYYY-MM-DD' } };
   if (raw.requested_on < '2000-01-01') return { ok: false, error: { field: 'requested_on', message: '請求日期不正確' } };
   if (raw.requested_on > today) return { ok: false, error: { field: 'requested_on', message: '請求日期不得晚於今天' } };

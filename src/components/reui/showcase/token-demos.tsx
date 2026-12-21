@@ -23,7 +23,7 @@ function Layers() {
       <div data-layer="page" className="flex gap-4 rounded-xl border p-6">
         <div data-layer="card" className="flex flex-1 flex-col gap-1 rounded-xl border p-4">
           <p data-type="title">卡片</p>
-          <p data-type="hint">放在頁面底上的白色面，內容都在這一層。</p>
+          <p data-type="hint">放在頁面底色上的白色面，內容都在這一層。</p>
         </div>
         <div data-layer="aside" className="flex w-56 flex-col gap-1 rounded-xl border p-4">
           <p data-type="title">右欄</p>

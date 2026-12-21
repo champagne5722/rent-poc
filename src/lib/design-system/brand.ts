@@ -146,8 +146,8 @@ export function brandOverrideCss(brand: unknown): string {
 /** 每一項對比檢查的名稱：什麼放在什麼上面。 */
 export const CHECK_NAME: Record<BrandCheckId, string> = {
   'text-on-brand': '品牌色上的白色文字',
-  'brand-on-window': '視窗與側欄上的品牌色',
-  'brand-on-workspace': '工作區卡片上的品牌色',
+  'brand-on-window': '側欄底色上的品牌色',
+  'brand-on-workspace': '頁面底色上的品牌色',
   'brand-on-raised': '白底上的品牌色',
 };
 

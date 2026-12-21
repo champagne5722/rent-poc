@@ -88,7 +88,7 @@ export function pageImpact({ root, changes, graph = createGraph(root) }) {
 }
 
 // 用 fs 讀專案原始檔的共用程式。用到它們的測試檢查的是檔案內容，匯入語句看不出和哪個檔有關，所以一律跑。
-export const SOURCE_READERS = ['src/lib/ui-structure/source-scan.ts', 'src/lib/design-system/theme-source.ts', 'src/lib/design-theme-loader.ts'];
+export const SOURCE_READERS = ['src/lib/ui-structure/source-scan.ts', 'src/lib/design-system/theme-source.ts', 'src/lib/design-theme-loader.ts', 'src/lib/ui-copy/pages.ts'];
 // 用 fs、但讀的不是畫面原始檔：migration、上傳的檔案、測試用的樣本
 export const OTHER_FS_MODULES = [
   'src/lib/audit/anchor/fake-tsa-test-kit.ts', 'src/lib/file-store/local-file-store.ts', 'src/lib/pdf.ts', 'src/lib/pg/migrate.ts',
