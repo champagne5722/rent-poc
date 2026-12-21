@@ -32,12 +32,14 @@ describe('parseInput', () => {
 });
 
 describe('draftPayload', () => {
-  it('租賃只送可填的欄位，不送當事人與物件快照', () => {
+  it('租賃只送可填的欄位（含承租人姓名與 Email），不送出租人與物件快照', () => {
     const contract = lease({ rent: 25000 });
     const payload = draftPayload(buildDraftSpec(contract, null), contract.fields as never);
-    expect(Object.keys(payload).sort()).toEqual(['deposit', 'endDate', 'extra', 'payDay', 'rent', 'startDate']);
+    expect(Object.keys(payload).sort()).toEqual(['deposit', 'endDate', 'extra', 'payDay', 'rent', 'startDate', 'tenantEmail', 'tenantName']);
     expect(payload.rent).toBe(25000);
+    expect(payload).toMatchObject({ tenantName: 'B', tenantEmail: 'b@x.com' });
     expect(payload).not.toHaveProperty('landlordName');
+    expect(payload).not.toHaveProperty('landlordEmail');
   });
 
   it('委託租賃的押租金沒有金額也沒有選項時送 null，不留空物件', () => {

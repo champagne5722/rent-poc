@@ -29,12 +29,12 @@ describe('草稿欄位清單', () => {
     expect(unplaced).toEqual([]);
   });
 
-  it('租賃：租金、租期有可填的欄位，當事人是唯讀', () => {
+  it('租賃：租金、租期有可填的欄位，出租人是唯讀', () => {
     const spec = buildDraftSpec(draft('lease'), null);
     const ids = specFields(spec).map((f) => f.path.join('.'));
     expect(ids).toEqual(expect.arrayContaining(['rent', 'deposit', 'startDate', 'endDate', 'payDay', 'extra']));
     expect(ids).not.toContain('landlordName');
-    expect(spec.readouts.flatMap((r) => r.rows.map((x) => x.label)).join('|')).toContain('承租人');
+    expect(spec.readouts.flatMap((r) => r.rows.map((x) => x.label)).join('|')).toContain('出租人');
   });
 
   it('同一個缺漏項指到正確的欄位', () => {
@@ -61,5 +61,54 @@ describe('草稿欄位清單', () => {
     expect(missing.join('|')).toContain('報酬轉帳的帳號');
     const unplaced = missing.filter((label) => blockerAnchor(contract, ITEMS, `${label}還沒填`) === null);
     expect(unplaced).toEqual([]);
+  });
+});
+
+// 承租人的姓名與 Email 在草稿能填（#1281）。出租人、屋主與受託業者仍由平台帶入，唯讀。
+describe('承租人欄位（#1281）', () => {
+  const partyRows = (c: Contract) => buildDraftSpec(c, null).readouts.find((r) => r.id === 'parties')!.rows.map((r) => r.label);
+
+  it.each(['lease', 'sublease'] as const)('%s：草稿有承租人姓名與 Email 兩個欄位，Email 是 email 型', (type) => {
+    const fields = specFields(buildDraftSpec(draft(type), null));
+    const name = fields.find((f) => f.id === 'f-tenantName');
+    const email = fields.find((f) => f.id === 'f-tenantEmail');
+    expect(name).toMatchObject({ path: ['tenantName'], label: '承租人姓名', kind: 'text' });
+    expect(email).toMatchObject({ path: ['tenantEmail'], label: '承租人 Email', kind: 'email' });
+  });
+
+  it.each(['lease', 'sublease'] as const)('%s：唯讀區只剩甲方，說明文字和可改的範圍一致', (type) => {
+    const c = draft(type);
+    const rows = partyRows(c);
+    expect(rows.join('|')).not.toContain('承租人');
+    expect(rows).toHaveLength(2);
+    const note = buildDraftSpec(c, null).readouts.find((r) => r.id === 'parties')!.note!;
+    expect(note).toContain('不能修改');
+    expect(note).toContain('承租人');
+    expect(note).not.toBe('當事人由建立案件時帶入，草稿不能修改。');
+  });
+
+  it.each(['lease', 'sublease'] as const)('%s：送簽前缺承租人姓名與 Email 時，連到欄位', (type) => {
+    const c = draft(type);
+    expect(blockerAnchor(c, null, '承租人姓名還沒填')).toBe('f-tenantName');
+    expect(blockerAnchor(c, null, '承租人 Email還沒填')).toBe('f-tenantEmail');
+  });
+
+  it('轉租：承租人欄位和通訊地址在同一區', () => {
+    const section = buildDraftSpec(draft('sublease'), null).sections.find((s) => s.fields.some((f) => f.id === 'f-tenantName'))!;
+    expect(section.fields.map((f) => f.id)).toEqual(['f-tenantName', 'f-tenantEmail', 'f-terms-partyB-mailingAddress']);
+  });
+
+  it('包租：乙方是業者自己，維持唯讀，四列都在', () => {
+    const c = draft('master_lease');
+    expect(specFields(buildDraftSpec(c, null)).map((f) => f.path[0])).not.toContain('tenantName');
+    expect(partyRows(c)).toHaveLength(4);
+    expect(blockerAnchor(c, null, '包租業姓名還沒填')).toBe('r-b-name');
+  });
+
+  it('離開草稿後：承租人回到唯讀列，沒有欄位', () => {
+    const c = { ...draft('lease'), status: 'awaiting_tenant' } as Contract;
+    expect(specFields(buildDraftSpec(c, null)).map((f) => f.path[0])).not.toContain('tenantName');
+    expect(partyRows(c)).toHaveLength(4);
+    expect(buildDraftSpec(c, null).readouts.find((r) => r.id === 'parties')!.note).toBe('當事人由建立案件時帶入，草稿不能修改。');
   });
 });

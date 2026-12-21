@@ -18,8 +18,10 @@ import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contra
 // 必填集合不在這裡重寫：缺漏的判斷仍是各合約類型的 missingFieldsForSend（和送簽 API 同一組函式）。
 // 這裡只回答「缺的那一項，使用者去哪一格填」：欄位的 match 列出送簽前檢核用的標籤。
 // 當事人與標的由建立時帶入（#948），草稿不能改，所以只放在唯讀區。平台帶入的與委託人自己填的欄位也是唯讀。
+// 例外：租賃與轉租的承租人建立案件時不一定有（只有從詢問擬約的租賃會帶入），草稿階段由業者或屋主填姓名與 Email（#1281）。
+// 草稿以外的狀態，承租人回到唯讀區。包租的乙方是業者自己，由平台帶入，不開放。
 
-export type FieldKind = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'bool' | 'check' | 'checks' | 'period' | 'status-annex'
+export type FieldKind = 'text' | 'email' | 'textarea' | 'number' | 'date' | 'select' | 'bool' | 'check' | 'checks' | 'period' | 'status-annex'
   // 有或沒有一組子欄位（委託租賃的車位）：勾選時值是物件，取消是 null
   | 'presence'
   // 名稱加數量的清單（委託租賃的附屬設備）
@@ -95,6 +97,14 @@ export const getAt = (fields: Fields, path: readonly string[]): unknown => path.
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const filled = (value: string): string => (value.trim() === '' ? '尚未填寫' : value);
 
+/** 租賃與轉租的草稿，承租人（乙方）能在草稿填。其他類型與草稿以外的狀態都不能。 */
+const tenantEditable = (contract: Contract): boolean => contract.status === 'draft' && (contract.contract_type === 'lease' || contract.contract_type === 'sublease');
+
+function tenantFields(contract: Contract): FieldSpec[] {
+  const [nameLabel, emailLabel] = partyFieldLabels(contract.contract_type, 'party_b');
+  return [field(['tenantName'], nameLabel, 'text', { match: [nameLabel] }), field(['tenantEmail'], emailLabel, 'email', { match: [emailLabel] })];
+}
+
 function leaseFamilySections(contract: Contract): SectionSpec[] {
   const type = contract.contract_type;
   const fields = contract.fields as unknown as Fields;
@@ -107,13 +117,15 @@ function leaseFamilySections(contract: Contract): SectionSpec[] {
     field(['deposit'], '押金', 'number', { unit: '元', min: 0, hint: '最高不得超過二個月租金。', match: ['押金'], optional: true }),
     field(['payDay'], '每月付款日', 'number', { unit: '日', min: 1, max: 31, optional: true }),
   ];
-  const sections: SectionSpec[] = [
-    { id: 'term', title: '租賃期間', fields: terms },
-    { id: 'money', title: '租金與押金', fields: money },
-  ];
+  const sections: SectionSpec[] = [];
+  const editable = tenantEditable(contract);
   if (type === 'sublease') {
-    sections.push({ id: 'subtenant', title: '承租人聯絡資料', fields: [field(['terms', 'partyB', 'mailingAddress'], SUBLEASE_MAILING_ADDRESS_LABEL, 'text', { match: [SUBLEASE_MAILING_ADDRESS_LABEL] })] });
+    const mailing = field(['terms', 'partyB', 'mailingAddress'], SUBLEASE_MAILING_ADDRESS_LABEL, 'text', { match: [SUBLEASE_MAILING_ADDRESS_LABEL] });
+    sections.push({ id: 'subtenant', title: '承租人聯絡資料', fields: [...(editable ? tenantFields(contract) : []), mailing] });
+  } else if (editable) {
+    sections.push({ id: 'tenant', title: '承租人', fields: tenantFields(contract) });
   }
+  sections.push({ id: 'term', title: '租賃期間', fields: terms }, { id: 'money', title: '租金與押金', fields: money });
   if (type === 'master_lease' && usesConditionAnnex(contract.fields as never)) {
     sections.push({ id: 'contract-date', title: '立約日', fields: [field(['contractDate'], '立約日', 'date', { match: ['立約日'] })] });
   }
@@ -448,17 +460,16 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null): R
   const [aName, aEmail] = partyFieldLabels(type, 'party_a');
   const [bName, bEmail] = partyFieldLabels(type, 'party_b');
   const row = (key: string, label: string, value: string, match: string[] = [label]): ReadoutRow => ({ id: `r-${key}`, label, value: filled(value), match });
+  const partyA = [row('a-name', `${def.labels.partyA}`, a.name, [aName]), row('a-email', `${def.labels.partyA} Email`, a.email, [aEmail])];
+  const partyB = [row('b-name', `${def.labels.partyB}`, b.name, [bName]), row('b-email', `${def.labels.partyB} Email`, b.email, [bEmail])];
+  // 承租人能在草稿填的類型：唯讀區只剩甲方，說明寫明承租人在哪裡填（#1281）
+  const editable = tenantEditable(contract);
   const readouts: ReadoutSpec[] = [
     {
       id: 'parties',
       title: '當事人',
-      note: '當事人由建立案件時帶入，草稿不能修改。',
-      rows: [
-        row('a-name', `${def.labels.partyA}`, a.name, [aName]),
-        row('a-email', `${def.labels.partyA} Email`, a.email, [aEmail]),
-        row('b-name', `${def.labels.partyB}`, b.name, [bName]),
-        row('b-email', `${def.labels.partyB} Email`, b.email, [bEmail]),
-      ],
+      note: editable ? `${def.labels.partyA}由建立案件時帶入，草稿不能修改。${def.labels.partyB}請在下方填寫。` : '當事人由建立案件時帶入，草稿不能修改。',
+      rows: editable ? partyA : [...partyA, ...partyB],
     },
   ];
   const fields = contract.fields as unknown as Fields;

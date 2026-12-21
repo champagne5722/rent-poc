@@ -462,6 +462,8 @@ function Control({
           <StatusAnnexEditor spec={f} annex={value as StatusAnnex} contractType={contractType} disabled={disabled} onChange={onChange} onTouch={onTouch} />
         </div>
       );
+    case 'email':
+      return <Input {...common} type="email" inputMode="email" autoComplete="off" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
     default:
       return <Input {...common} type="text" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
   }
@@ -560,6 +562,12 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
   );
 }
 
+/** 欄位旁的原因。缺不缺由送簽前檢查決定；Email 已經填了卻還缺，代表格式不符，說明格式。 */
+function missingReason(f: FieldSpec, value: unknown): string {
+  if (f.kind === 'email' && typeof value === 'string' && value.trim() !== '') return `${f.label}格式不符，請填完整的 Email，例如 name@example.com`;
+  return `${f.label}還沒填`;
+}
+
 export default function DraftFormView({ spec, fields, contractType, missingIds, touchedIds, disabled, onChange, onTouch, review }: DraftFormViewProps) {
   return (
     <div className="flex flex-col gap-6">
@@ -604,7 +612,7 @@ export default function DraftFormView({ spec, fields, contractType, missingIds, 
                   )}
                   {missing && (
                     <p id={`${f.id}-msg`} className="text-xs text-destructive">
-                      {f.label}還沒填
+                      {missingReason(f, value)}
                     </p>
                   )}
                 </div>

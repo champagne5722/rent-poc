@@ -87,9 +87,29 @@ describe('草稿續編：租賃', () => {
     expect(html).toMatch(/<label[^>]*for="f-rent"/);
   });
 
-  it('當事人是唯讀，沒有輸入框；寫明由建立案件時帶入', () => {
-    expect(html).not.toMatch(/id="f-landlordName"|id="f-tenantName"/);
-    expect(text(html)).toContain('當事人由建立案件時帶入，草稿不能修改');
+  it('出租人是唯讀，沒有輸入框；寫明哪些由建立案件時帶入、承租人在哪裡填', () => {
+    expect(html).not.toMatch(/id="f-landlordName"|id="f-landlordEmail"/);
+    expect(text(html)).toContain('出租人由建立案件時帶入，草稿不能修改');
+    expect(text(html)).toContain('承租人請在下方填寫');
+  });
+
+  it('承租人姓名與 Email 有輸入框，標籤一直看得到；Email 用 email 型', () => {
+    expect(html).toMatch(/<input[^>]*id="f-tenantName"[^>]*type="text"|<input[^>]*type="text"[^>]*id="f-tenantName"/);
+    expect(html).toMatch(/<input[^>]*id="f-tenantEmail"[^>]*type="email"|<input[^>]*type="email"[^>]*id="f-tenantEmail"/);
+    expect(html).toMatch(/<label[^>]*for="f-tenantName"[^>]*>承租人姓名/);
+    expect(html).toMatch(/<label[^>]*for="f-tenantEmail"[^>]*>承租人 Email/);
+  });
+
+  it('送簽前還差列出承租人，連到欄位', () => {
+    expect(html).toContain('href="#f-tenantName"');
+    expect(html).toContain('href="#f-tenantEmail"');
+  });
+
+  it('從詢問帶入的承租人照舊顯示在欄位裡', () => {
+    const filled = render(contract('lease', {}, { tenantName: '陳小姐', tenantEmail: 'chen@example.com' }));
+    expect(filled).toMatch(/<input[^>]*id="f-tenantName"[^>]*value="陳小姐"|<input[^>]*value="陳小姐"[^>]*id="f-tenantName"/);
+    expect(filled).toMatch(/<input[^>]*id="f-tenantEmail"[^>]*value="chen@example.com"|<input[^>]*value="chen@example.com"[^>]*id="f-tenantEmail"/);
+    expect(text(filled)).not.toContain('承租人姓名還沒填');
   });
 
   it('缺項清單列出還差的項目，連到欄位錨點', () => {
@@ -150,8 +170,19 @@ describe('草稿續編：其他四種業務', () => {
     expect(text(html)).toContain('2026-01-01 至 2028-12-31');
   });
 
+  it('轉租：承租人姓名與 Email 能填，轉租人唯讀', () => {
+    const html = render(contract('sublease'));
+    expect(html).toMatch(/<input[^>]*id="f-tenantName"/);
+    expect(html).toMatch(/<input[^>]*id="f-tenantEmail"[^>]*type="email"|<input[^>]*type="email"[^>]*id="f-tenantEmail"/);
+    expect(html).not.toMatch(/id="f-landlordName"|id="f-landlordEmail"/);
+    expect(text(html)).toContain('包租業由建立案件時帶入，草稿不能修改');
+    expect(html).toContain('href="#f-tenantEmail"');
+  });
+
   it('包租：沒有當事人輸入框；附件缺項連到附件頁', () => {
     const html = render(contract('master_lease'));
+    expect(html).not.toMatch(/id="f-tenantName"|id="f-tenantEmail"/);
+    expect(text(html)).toContain('當事人由建立案件時帶入，草稿不能修改');
     expect(html).toMatch(/href="\/contracts\/01HZ0000000000000000ABCDEF\/attachments\/(condition|repair)"/);
   });
 
@@ -180,6 +211,11 @@ describe('草稿以外的狀態唯讀', () => {
     for (const input of inputs) expect(input).toMatch(/disabled/);
     expect(text(html)).not.toContain('送簽前還差');
     expect(text(html)).not.toContain('變更會自動儲存');
+  });
+
+  it('承租人回到唯讀列：沒有姓名與 Email 的輸入框，說明維持原句', () => {
+    expect(html).not.toMatch(/id="f-tenantName"|id="f-tenantEmail"/);
+    expect(text(html)).toContain('當事人由建立案件時帶入，草稿不能修改');
   });
 
   it('說明內容不能再改，只有回到文件頁', () => {
