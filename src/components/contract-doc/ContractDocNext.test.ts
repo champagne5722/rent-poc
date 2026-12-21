@@ -451,7 +451,7 @@ describe('法務審閱標示（#1195）', () => {
     expect(text(renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...doc, legalNotice: null } })))).not.toContain('未經法務審閱');
   });
 
-  it('示範資料的包租合約文件頁也顯示標示', () => {
-    expect(text(render('P-04'))).toContain('未經法務審閱，不得用於正式簽約');
+  it('示範資料每一種合約的文件頁都顯示標示', () => {
+    for (const code of ['L-05b', 'M-05b', 'P-04', 'S-03', 'R-05b']) expect(text(render(code)), code).toContain('未經法務審閱，不得用於正式簽約');
   });
 });

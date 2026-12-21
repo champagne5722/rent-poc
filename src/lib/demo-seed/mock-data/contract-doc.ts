@@ -149,7 +149,7 @@ function docOf(c: CaseRec, rec: ContractRec, day: (d: SpecDate) => SpecDate): Co
       ...termsOf(c, day),
       ...(moveIn?.status === 'confirmed' ? [{ label: '入住點交', value: `已確認（${day(moveIn.on)}）` }] : []),
     ],
-    legalNotice: c.kind === 'master_lease' ? unreviewedNotice(currentTemplate('master_lease')) : null,
+    legalNotice: unreviewedNotice(currentTemplate(c.kind)),
     equipment: rec.equipment
       ? rec.equipment.map((e) => {
           const mv = MOVABLES.find((m) => m.code === e.movable)!;

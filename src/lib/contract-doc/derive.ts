@@ -234,7 +234,8 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
             provider: row.provider,
             providerLabel: row.provider === 'owner' ? '產權擁有方' : `主辦組織：${hostName}`,
           })),
-    legalNotice: hasAnnexPages(contract) ? unreviewedNotice(boundTemplateOf(contract.contract_type, contract.fields)) : null,
+    // 所有合約類型：綁定的範本沒經法務審閱就顯示（查不到範本視為未審閱），和 PDF 同一個函式
+    legalNotice: unreviewedNotice(boundTemplateOf(contract.contract_type, contract.fields)),
     attachments: hasAnnexPages(contract) ? ANNEX_LINKS.map((link) => ({ ...link })) : null,
     targets: input.mandateItems ? input.mandateItems.map((item) => ({ unit: item.propertyName, scope: item.scopes.map((s) => MANDATE_SCOPE_LABELS[s]) })) : null,
     conditionReport: null,
