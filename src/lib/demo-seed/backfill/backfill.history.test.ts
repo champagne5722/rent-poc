@@ -2,12 +2,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { verifyChain } from '../../audit';
+import { appendAudit, verifyChain } from '../../audit';
+import { assignBroker, brokerCandidates } from '../../brokering';
+import { addRemitterId, cancelPeriodsAfterTermination, changeSocialHousing, setDefaultAccounts } from '../../case-ledger';
 import { abandonCase } from '../../case-store';
-import { getContract, saveDraft } from '../../contracts';
-import type { FileStore } from '../../file-store';
+import { dispatch } from '../../case-store/dispatch';
+import { getContract, saveDraft, setReviewDelivery } from '../../contracts';
+import { parseObjectKey, type FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { createInspection } from '../../inspection-records';
+import { registerPaymentAccount } from '../../payment-accounts';
 import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { OrgTx } from '../../pg/with-tx';
@@ -15,7 +19,7 @@ import { createDottedSignProvider, type DottedSignRequest } from '../../signing-
 import type { CaseCode } from '../mock-data/codes';
 import { addDays, type SpecDate } from '../mock-data/dates';
 import type { CaseRec } from '../mock-data/cases';
-import { advanceContract, planOf } from '../mock-data/seed/case-flow';
+import { advanceContract, planOf, type CasePlan } from '../mock-data/seed/case-flow';
 import { leasePatch } from '../mock-data/seed/contract-fields';
 import type { SeedCtx } from '../mock-data/seed/ctx';
 import { seedSigning } from '../mock-data/seed/signing';
@@ -111,6 +115,10 @@ describe('示範案件：建置日之後的另一天補資料', () => {
     await kit.reset();
     await quietly(async () => {
       old = await kit.asSeed(() => buildOldDemo({ now: BUILT, store, signingProvider }));
+      // 使用者只看過：讀取的稽核紀錄不算改動
+      await inHost(old, 'L-05e', async (tx, id) => {
+        for (const action of ['repair.export_prepare', 'repair.export_send', 'inspection_certificate.external_scan_read', 'sublease_owner_notice.evidence_read'] as const) await appendAudit(tx, { action, object: { type: 'case', id }, payload: {} });
+      });
       before = await rowsOf();
       first = await backfill(NOW);
       after = await rowsOf();
@@ -276,48 +284,187 @@ describe('使用者在示範站上改動過的示範案件', () => {
   });
 });
 
-describe('上一次執行停在一半', () => {
+/** 案件的每一列（含合約與子表），排序後比對。 */
+const rowsOfCases = (rows: Map<string, string>, ids: ReadonlySet<string>) => [...rows.values()].filter((row) => {
+  const r = JSON.parse(row) as { id?: string; case_id?: string };
+  return ids.has(r.id ?? '') || ids.has(r.case_id ?? '');
+}).sort();
+
+describe('使用者的其他寫入也算改動過', () => {
   let old: SeedCtx;
-  let failedRun: BackfillReport;
-  let resumed: BackfillReport;
-  let third: BackfillReport;
+  let report: BackfillReport;
+  let before: Map<string, string>;
+  let after: Map<string, string>;
+  const TOUCHES: Record<string, { code: CaseCode; write: (tx: OrgTx, caseId: string) => Promise<unknown> }> = {
+    '設定社宅旗標': { code: 'L-05e', write: async (tx, caseId) => expect((await changeSocialHousing(tx, { caseId, value: true, reason: '加入社會住宅', actorPartyId: null })).ok).toBe(true) },
+    '設定預設收款帳戶': {
+      code: 'L-05a',
+      write: async (tx, caseId) => {
+        const partyId = old.orgs.get('OW-LIN')!.admin.partyId;
+        const account = await registerPaymentAccount(tx, { name: '我的帳戶', holderKind: 'lessor', holderName: '林小姐', holderPartyId: partyId, method: 'bank', bankCode: '812', accountLast4: '1234' }, null);
+        if (!account.ok) throw new Error(account.error);
+        expect((await setDefaultAccounts(tx, caseId, { rentAccountId: account.id })).ok).toBe(true);
+      },
+    },
+    '取消應收期別': { code: 'S-05', write: async (tx, caseId) => expect((await cancelPeriodsAfterTermination(tx, caseId, taipeiDate(NOW))).length).toBeGreaterThan(0) },
+    '登錄匯款識別': { code: 'L-06d', write: async (tx, caseId) => expect((await addRemitterId(tx, caseId, { kind: 'account_last5', value: '12345' })).ok).toBe(true) },
+    '登錄承租人': { code: 'L-06e', write: (tx, caseId) => appendAudit(tx, { action: 'case_member.replace_email', object: { type: 'case', id: caseId }, payload: {} }) },
+    '填契約交付日': {
+      code: 'L-05d',
+      write: async (tx, caseId) => {
+        const id = (await tx.query<{ id: string }>('SELECT id FROM org.contracts WHERE case_id = $1', [caseId])).rows[0].id;
+        await setReviewDelivery(tx, id, addDays(taipeiDate(NOW), -1));
+        await appendAudit(tx, { action: 'contract.review_delivery', object: { type: 'contract', id }, payload: {} });
+      },
+    },
+  };
+  const codes: CaseCode[] = [...Object.values(TOUCHES).map((t) => t.code), 'L-05c'];
 
   beforeAll(async () => {
     await kit.reset();
     await quietly(async () => {
       old = await kit.asSeed(() => buildOldDemo({ now: BUILT, store, signingProvider }));
-      // L-05c 停在租約已送簽、還沒有人簽
-      const rec = (old.data.cases as readonly CaseRec[]).find((c) => c.code === 'L-05c')! as Extract<CaseRec, { kind: 'lease' }>;
-      const drive = { ctx: old, rec, caseId: old.cases.get('L-05c')!, patch: (s: Parameters<typeof leasePatch>[2], id: string) => leasePatch(old, rec, s, id), target: 'completed' as const };
-      await kit.asSeed(() => advanceContract(seedSigning(old, rec.host), drive, planOf(old, rec).sentAt));
-      // 這一次寫第三個入帳證明檔時失敗
+      for (const { code, write } of Object.values(TOUCHES)) await inHost(old, code, write);
+      // 經紀業者（大城）替 L-05c 指派經紀人
+      const c = old.orgs.get('C')!;
+      await withTx({ kind: 'org', orgId: c.orgId, partyId: c.admin.partyId }, async (tx) => {
+        const now = new Date();
+        const [candidate] = await brokerCandidates(tx, now);
+        expect(await assignBroker(tx, { leaseCaseId: old.cases.get('L-05c')!, mandateCaseId: old.cases.get('R-05c')!, employmentId: candidate.employmentId, actorPartyId: c.admin.partyId, now })).toBe(true);
+      });
+      before = await rowsOf();
+      report = await backfill(NOW);
+      after = await rowsOf();
+    });
+  }, 600_000);
+
+  it.each([...Object.entries(TOUCHES).map(([what, t]) => [what, t.code] as const), ['經紀業者指派經紀人', 'L-05c'] as const])('%s（%s）：整件略過', (_what, code) => {
+    const ids = new Set([old.cases.get(code)!]);
+    expect(rowsOfCases(after, ids)).toEqual(rowsOfCases(before, ids));
+  });
+
+  it('回報件數與類別', () => {
+    expect(codes).toHaveLength(7);
+    expect(report.failed).toBe(0);
+    expect(report.skipped).toMatchObject({ '入住點交（使用者已改動案件）': 7, '入帳確認（使用者已改動案件）': 7, '仲介成交的租約（使用者已改動案件）': 2, '修繕紀錄（使用者已改動案件）': 3 });
+  });
+});
+
+/** 每份已完成簽署的文件，和它的已簽 PDF 紀錄。檔案要真的在儲存區。 */
+async function unsavedSigned(ctx: SeedCtx): Promise<string[]> {
+  const out: string[] = [];
+  let completed = 0;
+  for (const [code, org] of ctx.orgs) {
+    const rows = await withTx({ kind: 'org', orgId: org.orgId }, async (tx) => (await tx.query<{ type: string; status: string | null; key: string | null }>(
+      `SELECT t.subject_type AS type, f.status, f.object_key AS key FROM org.sign_tasks t LEFT JOIN org.sign_task_files f ON f.org_id = t.org_id AND f.sign_task_id = t.id AND f.kind = 'signed_pdf'
+        WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'completed'`)).rows);
+    completed += rows.length;
+    for (const r of rows) if (r.status !== 'saved' || !(await store.exists(parseObjectKey(r.key!)))) out.push(`${code} ${r.type}`);
+  }
+  expect(completed).toBeGreaterThan(0);
+  return out;
+}
+
+/** 補資料走到一半就停住的行程：脈絡是全新的，模擬服務商的記憶體不留給下一次執行。 */
+async function stopAt(old: SeedCtx, code: 'L-05c' | 'L-05d', until: (plan: CasePlan) => Date): Promise<void> {
+  const ctx: SeedCtx = { ...old, keepSentPdf: true };
+  const rec = (ctx.data.cases as readonly CaseRec[]).find((c) => c.code === code)! as Extract<CaseRec, { kind: 'lease' }>;
+  const input = { ctx, rec, caseId: ctx.cases.get(code)!, patch: (s: Parameters<typeof leasePatch>[2], id: string) => leasePatch(ctx, rec, s, id), target: 'completed' as const };
+  await kit.asSeed(() => advanceContract(seedSigning(ctx, rec.host), input, until(planOf(ctx, rec))));
+}
+
+describe('上一次執行停在送簽與完成之間', () => {
+  let old: SeedCtx;
+  let failedRun: BackfillReport;
+  let resumed: BackfillReport;
+  let third: BackfillReport;
+  let leftovers: string[];
+
+  beforeAll(async () => {
+    await kit.reset();
+    await quietly(async () => {
+      old = await kit.asSeed(() => buildOldDemo({ now: BUILT, store, signingProvider }));
+      await stopAt(old, 'L-05c', (plan) => plan.sentAt);
+      await stopAt(old, 'L-05d', (plan) => plan.disclosure!.sentAt);
+      // 停住之後，兩件居間的委託租賃結束（終止與到期之後，經紀業者都不能再寫入）
+      const c = old.orgs.get('C')!;
+      for (const code of ['R-05c', 'R-05a'] as const) {
+        await withTx({ kind: 'org', orgId: c.orgId, partyId: c.admin.partyId }, async (tx) => {
+          expect((await dispatch(tx, old.cases.get(code)!, { type: 'terminate_mandate', reason: '到期前先終止' }, { now: new Date(), actor: { partyId: c.admin.partyId } as never })).ok).toBe(true);
+        });
+      }
+      // 這一次寫第三個入帳證明檔時失敗，寫 L-05c 的已簽 PDF 也失敗
       let evidence = 0;
+      let signed = 0;
       const broken: FileStore = { ...store, write: async (key, bytes, meta) => {
         if (key.includes('receipt-evidence') && (evidence += 1) === 3) throw new Error('寫不進去');
+        if (key.includes('/sign-tasks/') && key.includes('signed') && (signed += 1) <= 2) throw new Error('寫不進去');
         return store.write(key, bytes, meta);
       } };
       failedRun = await kit.asSeed(() => runDemoBackfill({ now: NOW, store: broken, signingProvider, acceptanceMandates: mandates }));
       resumed = await backfill(new Date(NOW.getTime() + DAY));
       third = await backfill(new Date(NOW.getTime() + 2 * DAY));
+      leftovers = fs.readdirSync(storeRoot, { recursive: true, encoding: 'utf8' }).filter((f) => f.includes('demo-seed-sent') && f.endsWith('.pdf'));
     });
   }, 600_000);
 
   it('失敗的項目記失敗，輸出不含例外訊息，其他項目照做', () => {
-    expect(failedRun.failed).toBe(1);
+    expect(failedRun.failed).toBeGreaterThanOrEqual(2);
     expect(renderBackfillReport(failedRun)).toContain('入帳確認（失敗：Error）：1');
+    expect(renderBackfillReport(failedRun)).toContain('仲介成交的租約（失敗：');
     expect(renderBackfillReport(failedRun)).not.toContain('寫不進去');
-    expect(failedRun.seeded).toMatchObject({ 入住點交: 5, 代辦申請: 2 });
+    expect(failedRun.seeded).toMatchObject({ 代辦申請: 2 });
   });
 
-  it('送簽後停住的租約接著簽到生效，不改送沙盒', async () => {
-    expect(await stateOf(old, 'L-05c')).toBe('active');
+  it('委託租賃已結束，已送簽的租約仍接著簽到生效，不改送沙盒', async () => {
+    expect([await stateOf(old, 'L-05c'), await stateOf(old, 'L-05d')]).toEqual(['active', 'active']);
     expect(failedRun.rerouted.contract).toBe(0);
+  });
+
+  it('重跑後每份已完成的合約與說明書都有已簽 PDF，暫存的送簽 PDF 都清掉', async () => {
+    expect(await unsavedSigned(old)).toEqual([]);
+    expect(leftovers).toEqual([]);
   });
 
   it('再執行一次只補缺的，不把自己補過的當成使用者的改動；第三次沒有任何寫入', () => {
     expect(resumed.failed).toBe(0);
-    expect(Object.keys(resumed.seeded)).toEqual(['入帳確認']);
     expect(Object.keys(resumed.skipped).filter((k) => k.includes('使用者'))).toEqual([]);
     expect(third.empty).toBe(true);
+  });
+});
+
+describe('停在簽署中，接不下去', () => {
+  let old: SeedCtx;
+  let before: Map<string, string>;
+  let after: Map<string, string>;
+  let report: BackfillReport;
+
+  beforeAll(async () => {
+    await kit.reset();
+    await quietly(async () => {
+      old = await kit.asSeed(() => buildOldDemo({ now: BUILT, store, signingProvider }));
+      await stopAt(old, 'L-05c', (plan) => plan.sentAt);
+      await stopAt(old, 'L-05d', (plan) => plan.sentAt);
+      // L-05c 之後被使用者改動；L-05d 的送簽 PDF 不見了
+      await inHost(old, 'L-05c', (tx, caseId) => addRemitterId(tx, caseId, { kind: 'account_last5', value: '12345' }));
+      const huang = old.orgs.get('OW-HUANG')!.orgId;
+      for (const f of fs.readdirSync(storeRoot, { recursive: true, encoding: 'utf8' })) if (f.includes(huang) && f.includes('demo-seed-sent') && f.endsWith('.pdf')) fs.rmSync(path.join(storeRoot, f));
+      before = await rowsOf();
+      report = await backfill(NOW);
+      after = await rowsOf();
+    });
+  }, 600_000);
+
+  it('使用者改動過的簽署中租約只略過，不撤回、不改送沙盒', () => {
+    const ids = new Set([old.cases.get('L-05c')!]);
+    expect(rowsOfCases(after, ids)).toEqual(rowsOfCases(before, ids));
+    expect(report.rerouted.contract).toBe(0);
+    expect(report.skipped['仲介成交的租約（使用者已改動案件）']).toBe(1);
+  });
+
+  it('送簽 PDF 拿不回來時記失敗，不推到完成', async () => {
+    expect(report.failed).toBe(1);
+    expect(await stateOf(old, 'L-05d')).toBe('signing');
+    expect(await unsavedSigned(old)).toEqual([]);
   });
 });

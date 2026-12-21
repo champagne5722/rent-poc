@@ -79,19 +79,38 @@ function kept(beforePath, afterPath) {
   console.log(`通過：既有的 ${Object.keys(before).length} 列都還在；內容有變的 ${changed.length} 列，只屬於走到生效的仲介成交租約 ${finished.size} 件與自動下架的刊登 ${changed.filter(delisted).length} 則`);
 }
 
+const EXPECTED = { moveIns: 4, deposits: 6, disclosures: 2, repairs: 3, consents: 1, proxies: 2, mandateDrafts: 1, partners: 2, unpaid: 1 };
+
+/**
+ * 補上的示範案件資料，逐項和預期的件數比。演練由使用者改動林小姐的案件，所以入住點交與押金各少一件。
+ * 租金的筆數隨建置日變，改看「建置日為止到期、還沒付的期別」：有押金入帳的案件只剩一期（規格留著逾期的那一期）。
+ */
 const history = () => admin(async (query) => {
-  const [r] = await query(`SELECT
-    (SELECT count(*)::int FROM org.inspection_records WHERE kind = 'move_in' AND state = 'confirmed') AS move_ins,
-    (SELECT count(*)::int FROM org.inspection_records r JOIN org.cases c ON c.id = r.case_id WHERE r.kind = 'move_in' AND r.state = 'confirmed' AND r.inspected_on <> c.term_start) AS move_in_off,
-    (SELECT count(*)::int FROM org.receipt_confirmations) AS receipts,
-    (SELECT count(*)::int FROM org.receipt_confirmations r JOIN org.cases c ON c.id = r.case_id WHERE r.value_date < c.term_start OR r.value_date > c.term_end) AS receipt_off,
+  const [r] = await query(`WITH paid AS (SELECT DISTINCT case_id FROM org.receipt_confirmations WHERE purpose = 'security_deposit')
+    SELECT
+    (SELECT count(*)::int FROM org.inspection_records WHERE kind = 'move_in' AND state = 'confirmed') AS "moveIns",
+    (SELECT count(*)::int FROM org.inspection_records r JOIN org.cases c ON c.id = r.case_id WHERE r.kind = 'move_in' AND r.state = 'confirmed' AND r.inspected_on <> c.term_start) AS "moveInOff",
+    (SELECT count(*)::int FROM org.receipt_confirmations WHERE purpose = 'security_deposit') AS deposits,
+    (SELECT count(*)::int FROM org.receipt_confirmations WHERE purpose = 'rent') AS rents,
+    (SELECT count(*)::int FROM org.receipt_confirmations r JOIN org.cases c ON c.id = r.case_id WHERE r.value_date < c.term_start OR r.value_date > c.term_end) AS "receiptOff",
+    (SELECT count(*)::int FROM org.receivable_periods p JOIN paid ON paid.case_id = p.case_id JOIN control.orgs o ON o.id = p.org_id
+      WHERE p.state = 'active' AND p.due_date <= (o.created_at AT TIME ZONE 'Asia/Taipei')::date
+        AND p.amount > coalesce((SELECT sum(a.amount) FROM org.receipt_allocations a WHERE a.period_id = p.id AND a.active), 0)) AS unpaid,
     (SELECT count(*)::int FROM org.documents WHERE document_type = 'property_disclosure' AND status = 'completed') AS disclosures,
     (SELECT count(*)::int FROM org.repair_records WHERE report_channel = 'platform' AND record_kind = 'repair') AS repairs,
-    (SELECT count(*)::int FROM org.co_owner_consents WHERE contract_id IS NOT NULL AND request_id IS NULL) AS consents`);
-  if (r.move_in_off > 0) fail(`入住點交日和案件的租期開始日不同：${r.move_in_off} 件`);
-  if (r.receipt_off > 0) fail(`入帳日不在案件的租期內：${r.receipt_off} 筆`);
-  for (const key of ['move_ins', 'receipts', 'disclosures', 'repairs', 'consents']) if (r[key] === 0) fail(`沒有補上：${key}`);
-  console.log(`通過：承租人已確認的入住點交 ${r.move_ins} 件，點交日都是租期開始日；入帳 ${r.receipts} 筆，入帳日都在租期內；完成的不動產說明書 ${r.disclosures} 份；承租人回報的修繕 ${r.repairs} 筆；租約的共有人同意書 ${r.consents} 份`);
+    (SELECT count(*)::int FROM org.co_owner_consents WHERE contract_id IS NOT NULL AND request_id IS NULL) AS consents,
+    (SELECT count(*)::int FROM audit.events WHERE action = 'request.proxy_create') AS proxies,
+    (SELECT count(*)::int FROM org.cases c JOIN control.orgs o ON o.id = c.org_id WHERE o.name = '小日子租賃工作室' AND c.case_kind = 'management' AND c.state = 'draft') AS "mandateDrafts",
+    (SELECT count(*)::int FROM audit.events e JOIN control.orgs o ON o.id = e.chain_id WHERE o.name = '小日子租賃工作室' AND e.action = 'titleholder.create') AS partners,
+    (SELECT count(*)::int FROM org.sign_tasks WHERE status = 'completed') AS completed,
+    (SELECT count(*)::int FROM org.sign_tasks t WHERE t.status = 'completed' AND NOT EXISTS (SELECT 1 FROM org.sign_task_files f WHERE f.sign_task_id = t.id AND f.kind = 'signed_pdf' AND f.status = 'saved')) AS "noPdf"`);
+  if (r.moveInOff > 0) fail(`入住點交日和案件的租期開始日不同：${r.moveInOff} 件`);
+  if (r.receiptOff > 0) fail(`入帳日不在案件的租期內：${r.receiptOff} 筆`);
+  const wrong = Object.entries(EXPECTED).filter(([key, n]) => r[key] !== n);
+  if (wrong.length > 0) fail(`補上的件數和預期不同：${wrong.map(([key, n]) => `${key} 是 ${r[key]}，預期 ${n}`).join('；')}`);
+  if (r.completed === 0 || r.noPdf > 0) fail(`已完成的文件 ${r.completed} 份，沒有已簽 PDF 的 ${r.noPdf} 份`);
+  console.log(`通過：件數都和預期相同。入住點交 ${r.moveIns} 件，點交日都是租期開始日；押金 ${r.deposits} 筆、租金 ${r.rents} 筆，入帳日都在租期內，到期未付只有 ${r.unpaid} 期；不動產說明書 ${r.disclosures} 份；承租人回報的修繕 ${r.repairs} 筆；租約的同意書 ${r.consents} 份；代辦申請 ${r.proxies} 筆與委託管理草稿 ${r.mandateDrafts} 件；合夥人 ${r.partners} 位`);
+  console.log(`通過：已完成的文件 ${r.completed} 份都有已簽 PDF`);
 });
 
 if (command === 'snapshot') await snapshot(a);

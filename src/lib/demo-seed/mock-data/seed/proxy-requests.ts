@@ -77,7 +77,8 @@ export function proxyDraftOf(ctx: SeedCtx, rq: RequestRec): MandateRequestDraft 
 }
 
 /**
- * 業者看到的這一筆申請。用建立時間認，建立時間依執行日平移，所以只有同一個執行日的重跑接得下去；換一天執行會認不出來，當成還沒建。
+ * 業者看到的這一筆申請。用建立時間認，建立時間依脈絡的位移平移：位移相同時哪一天執行都認得出來。
+ * 整份重跑種子時位移跟著執行日變，換一天就當成還沒建；補示範資料固定用示範站建置日的位移（RQ-07 用第一次補的那天），所以換一天也接得下去（#1214）。
  * 狀態以 when 的時間判斷：同一個執行日裡隔多久重跑，結果都相同。
  */
 async function findProxy(ctx: SeedCtx, rq: RequestRec, when: Date) {

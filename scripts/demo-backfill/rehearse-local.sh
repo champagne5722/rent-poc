@@ -11,7 +11,7 @@
 # 每一次：
 #   A. 建舊版示範站，另建使用者自己的帳號與組織，再由使用者（app_rw）改動一件示範案件
 #   B. 跑補資料程式：簽署中的文件都是點點簽任務、取得得到沙盒連結、驗收專用組織存在、稽核鏈驗證通過、
-#      沒有任何筆數減少、使用者自己的組織完全不變；示範案件的點交、入帳、仲介成交的租約、修繕與同意書補上，日期和租期一致；
+#      沒有任何筆數減少、使用者自己的組織完全不變；示範案件的資料補上，件數和預期相同，日期和租期一致，每份已完成的文件都有已簽 PDF；
 #      sandbox 另外逐列比對內容：既有的列沒有被改或刪（走到生效的仲介成交租約與自動下架的刊登除外）
 #   C. 跑第二次：輸出「沒有要補的項目」，每個組織每張表與稽核鏈的筆數、每一列的內容完全相同，不再向沙盒建任務
 #
@@ -87,7 +87,9 @@ rehearse() { # rehearse mock|sandbox
   echo "沙盒收到的呼叫（補資料之前）：$(stats)"
 
   banner "$mode B. 第一次補資料"
+  local started=$SECONDS
   env "${DS_ENV[@]}" DATABASE_URL="$seeder_url" npm run --silent db:backfill 2>&1 | quiet | tee "$out/first.txt"
+  echo "第一次補資料執行了 $((SECONDS - started)) 秒"
   check snapshot "$out/after-first.json"
   check grow "$out/before.json" "$out/after-first.json"
   check history
@@ -102,7 +104,9 @@ rehearse() { # rehearse mock|sandbox
   echo "沙盒收到的呼叫（第一次補資料之後）：$calls_first"
 
   banner "$mode C. 第二次補資料：沒有要補的項目，沒有任何寫入"
+  started=$SECONDS
   env "${DS_ENV[@]}" DATABASE_URL="$seeder_url" npm run --silent db:backfill 2>&1 | quiet | tee "$out/second.txt"
+  echo "第二次補資料執行了 $((SECONDS - started)) 秒"
   grep -qx '沒有要補的項目' "$out/second.txt" || { echo "失敗：第二次沒有回報「沒有要補的項目」" >&2; exit 1; }
   check snapshot "$out/after-second.json"
   check same "$out/after-first.json" "$out/after-second.json"
