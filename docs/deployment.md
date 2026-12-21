@@ -8,11 +8,13 @@ demo 環境跑在 GCP Cloud Run（asia-east1），服務名稱 `rent-poc-demo`�
 
 | 分支 | 用途 | 觸發 |
 |---|---|---|
-| `dev` | 開發主幹。所有功能分支從這裡開，PR 合併到這裡 | push 與 PR 只跑 `check` 與 `image`，不部署 |
-| `demo` | demo 環境的部署來源 | push 才跑 `deploy` |
+| `dev` | 開發主幹。所有功能分支從這裡開，PR 合併到這裡 | push 與 PR 只跑 `check` 與 `image`，不部署。自動更新打開時，push 的檢查通過後更新 `demo` |
+| `demo` | demo 環境的部署來源 | push 或在 `demo` 手動啟動 `ci-deploy` 才跑 `deploy` |
 | `main` | 留給未來的正式環境 | 不觸發任何事 |
 
-- 主控在功能做到一個斷點時，把 `dev` 快轉推到 `demo`，並回報使用者。子對話不推 `demo`。
+- 更新 `demo` 有兩種方式，由 repo 變數 `AUTO_DEPLOY_DEMO` 決定，預設關閉：
+  - 關閉時：主控在功能做到一個斷點時，把 `dev` 快轉推到 `demo`，並回報使用者。子對話不推 `demo`。
+  - 打開時：`dev` 的檢查通過後，`auto-deploy-demo` 自動快轉 `demo`、部署並驗收，沒有人需要手動推。見「自動更新示範站」。
 - `demo` 只接受 `dev` 的快轉。不在 `demo` 上直接提交。
 - Workload Identity 的條件只接受 `refs/heads/demo`。其他分支即使改了 workflow，也拿不到 GCP 權限。
 
@@ -78,6 +80,65 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 | `acceptance` | `deploy` 成功之後 | 部署後驗收（#1009，見「部署後驗收」）。失敗時 workflow 失敗，不回滾 |
 
 如果沒有設定 `GCP_PROJECT_ID`，`deploy` 會略過，`demo` 不會失敗。
+
+### 自動更新示範站（#1245）
+
+`.github/workflows/auto-deploy-demo.yml` 在 `dev` 的 `ci-deploy` 每次跑完時觸發。程式在 `scripts/ci/auto-deploy-demo.mjs`。
+
+**開關：** repo 變數 `AUTO_DEPLOY_DEMO`，預設沒有設定，也就是關閉。只有值是 `true` 才執行。關閉時三個工作都略過，`demo` 不變，合併後的行為和沒有這個 workflow 時相同。
+
+**警告：** 打開開關等於開始對示範站持續部署。打開之前必須先有使用者本人的同意，並把同意的訊息 id 與原文記錄在 #1245。沒有這筆記錄時不得打開。
+
+打開的步驟：
+
+1. 確認 #1245 有使用者本人同意的訊息 id 與原文。
+2. 確認 `demo` 沒有 `dev` 沒有的 commit。下面的指令必須印出 `0`：
+
+   ```bash
+   gh api repos/{owner}/{repo}/compare/demo...dev --jq .behind_by
+   ```
+
+3. 確認 `demo` 沒有擋下 GitHub Actions 推送的分支規則（2026-12-21 查過，`demo` 沒有分支保護）。
+4. 打開：
+
+   ```bash
+   gh variable set AUTO_DEPLOY_DEMO --body true
+   ```
+
+打開的當下不會部署。下一次合併到 `dev` 而且檢查跑完時，第一次更新。第一次會把 `demo` 落後的合併一次帶上去，看著它跑完。
+
+關閉：
+
+```bash
+gh variable set AUTO_DEPLOY_DEMO --body false
+```
+
+關閉後不再開始新的更新。已經在跑的那一次會跑完；要立刻停，在 Actions 頁籤取消 `auto-deploy-demo` 與 `demo` 上的 `ci-deploy`。
+
+流程：
+
+| 工作 | 做什麼 | 權限與理由 |
+|---|---|---|
+| `promote` | 從新到舊看 `dev` 的 push 執行，挑出最新而且通過的版本：執行的結論、`check` 與 `image` 都成功，而且真的跑過測試或有沿用的依據。`demo` 能快轉到它才推送 | `contents: write` 推 `demo`，`actions: read` 查檢查結果 |
+| `deploy` | 在 `demo` 啟動 `ci-deploy`，等檢查、部署與部署後驗收全部跑完 | `actions: write` 啟動並查結果，`contents: read` 取出程式 |
+| `report` | 前兩個工作有問題時才執行。開票，或在已開的票留言，附執行紀錄的連結 | `issues: write` 開票與留言，`contents: read` 取出程式 |
+
+- 內建 token 只有這些權限，沒有新增 GitHub secret 或長期金鑰。這個 workflow 不登入 GCP，部署仍由 `demo` 分支上的 `ci-deploy` 用 Workload Identity 執行。
+- 只快轉。`demo` 已是同一版或更新時不推送。`demo` 有 `dev` 沒有的 commit 時停下並開票，不強制推送。
+- 一次只更新一個版本。更新期間又有合併時，等這一次驗收完，再部署當時最新而且通過的版本，中間的版本不單獨部署。
+- 最新的合併檢查失敗時，部署前一個通過的版本。
+- 不回滾，不動資料，不補示範資料。補資料照「補示範資料」手動觸發。
+- 失敗之後不會自己停下來，下一次合併會再部署。要停就關閉開關。
+- 票用固定的句子、版本與連結，不含錯誤原文。同一種問題同時最多一張開著的票，關閉後再發生會開新的票。
+- 手動推 `demo` 或手動啟動 `ci-deploy` 仍然可以做，但它們失敗時不會開票。
+
+推送含 workflow 改動的版本：內建 token 沒有修改 workflow 檔的權限。GitHub 文件寫明，同一個檔（路徑與內容都相同）已在同一個 repo 的另一個分支時，沒有這個權限也能推送，但那段文字寫的是 OAuth 的 `workflow` 範圍，沒有寫明內建 token 是否相同（[OAuth 範圍](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)）。這一點還沒有實測。GitHub 拒絕時，`demo` 不變，並開一張「GitHub 拒絕內建 token 推送含 workflow 改動的版本」的票。這時由主控用自己的登入身分快轉推送，推送會觸發 `ci-deploy`：
+
+```bash
+git fetch origin && git push origin <票上寫的版本>:refs/heads/demo
+```
+
+不得為了這件事新增個人存取金鑰。
 
 ### 依改動類別略過測試與映像（#713、#714）
 
@@ -207,6 +268,7 @@ GitHub repo variables：
 
 | 名稱 | 內容 |
 |---|---|
+| `AUTO_DEPLOY_DEMO` | `true` 時自動更新示範站。沒有設定或其他值都是關閉。打開前的條件見「自動更新示範站」 |
 | `GCP_PROJECT_ID` | GCP 專案 ID |
 | `GCP_PROJECT_NUMBER` | GCP 專案編號 |
 | `WIF_PROVIDER` | Workload Identity provider 的完整名稱 |
