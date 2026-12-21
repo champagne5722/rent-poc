@@ -4,6 +4,7 @@ import type { StatusTone } from '../status-presentation';
 import type { DocActionKey } from '../contract-doc/actions';
 import type { DraftSendPlan } from '../contract-doc/send-plan';
 import type { AbandonView } from '../case-abandon-view';
+import type { CoOwnerGap } from './co-owner-consent';
 import type { CaseDetailMandateEnd } from './mandate-end';
 import type { DocumentTone } from './words';
 
@@ -156,6 +157,18 @@ export interface CaseDetailLessorNotice {
   history: { id: string; originLabel: string; delivery: 'sent' | 'sending' | 'failed'; on: string; recipient: string; failureReason: string | null }[];
 }
 
+/**
+ * 案件詳情的共有人同意區（#1052）。三種樣子，資料形狀就決定了誰看得到什麼：
+ * manage：屋主主辦的案件。畫面自己讀 /api/contracts/[id]/co-owner-consents，顯示票數與每位共有人一列，草稿時能上傳與撤下。
+ * status：業者主辦的案件。只有完成了沒有與原因，這個形狀沒有票數、共有人姓名與列號的欄位（#957 的個資限制）。
+ * owner_member：屋主在業者主辦的案件。看到完成了沒有與原因，補同意書到申請詳情。
+ * met 是 registry.case_co_owner_consent_met 的答案，和案件列表同一個讀取（case-store/gate-facts）。
+ */
+export type CaseDetailCoOwnerConsent =
+  | { mode: 'manage'; met: boolean | null; gap: CoOwnerGap | null; contractId: string; propertyId: string; draft: boolean }
+  | { mode: 'status'; met: boolean | null; gap: CoOwnerGap | null }
+  | { mode: 'owner_member'; met: boolean | null; gap: CoOwnerGap | null; requestId: string | null };
+
 export interface CaseDetailView {
   id: string;
   /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
@@ -205,6 +218,8 @@ export interface CaseDetailView {
   mandateEnd?: CaseDetailMandateEnd;
   /** 轉租案件的「通知出租人」區（#1050）。沒有時不帶。 */
   lessorNotice?: CaseDetailLessorNotice;
+  /** 共有人同意區（#1052）。單獨所有、轉租案件與不適用的案件不帶。 */
+  coOwnerConsent?: CaseDetailCoOwnerConsent;
   /** 仲介成交的租約要做的事（#1048）。只有主辦的委託租賃案件，而且已有成交的租約時才帶。 */
   brokering?: CaseDetailBrokering;
 }

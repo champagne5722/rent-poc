@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { expect, test, type Page } from '@playwright/test';
-import { seedInquiry, seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
+import { seedCoOwnerConsent, seedInquiry, seedProperty, seedPublishedListing, seedVerifiedProperty, TWO_HALVES_ROSTER, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 import { clickUntil } from '../helpers/ui';
@@ -33,6 +33,8 @@ interface Target {
   waitForButton?: string;
   /** 載入後點列表的這一列，量右側摘要開著的樣子。值是列的文字 */
   openRow?: RegExp;
+  /** 量之前先把資料推到這個狀態（依清單的順序執行，前一個狀態的結果會留著）。共有人同意的各個狀態用 */
+  prepare?: (page: Page, seeded: Seeded) => Promise<void>;
 }
 
 /** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件、一筆還沒約看屋的詢問 */
@@ -43,6 +45,9 @@ interface Seeded {
   /** 有照片的刊登 */
   listingId: string;
   inquiryId: string;
+  /** 兩位共有人（各二分之一）的物件所屬的草稿案件（#1052）。測試建立的共有物件，不是種子資料 */
+  coOwnedCaseId: string;
+  coOwnedContractId: string;
 }
 
 const BACKOFFICE = { frame: true };
@@ -54,6 +59,14 @@ async function seedDraftWithCase(page: Page, propertyId: string): Promise<{ cont
   const { data } = (await response.json()) as { data: { id: string; case_id: string } };
   return { contractId: data.id, caseId: data.case_id };
 }
+
+/** 同意共有人同意書的個資告知（帶讀到的告知版本）。上傳表單要同意後才出現 */
+async function agreeCoOwnerNotice(page: Page, contractId: string): Promise<void> {
+  const listed = (await (await page.request.get(`/api/contracts/${contractId}/co-owner-consents`)).json()) as { data: { notice: { version: number } } };
+  const response = await page.request.post(`/api/contracts/${contractId}/co-owner-consents/notice`, { data: { decision: 'agree', version: listed.data.notice.version } });
+  if (!response.ok()) throw new Error(`同意共有人同意書的個資告知失敗：${response.status()} ${await response.text()}`);
+}
+
 const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: true };
 
 const TARGETS: Target[] = [
@@ -66,6 +79,23 @@ const TARGETS: Target[] = [
   { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
+  // 共有人同意區（#1052）：用測試建立的共有物件，依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
+  // 業者主辦與送簽後的樣子沒有量：沒有互動元件，結構與下面這三個狀態共用同一組元素
+  { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...BACKOFFICE, waitForButton: '不同意' },
+  {
+    name: '新版案件詳情的共有人同意（上傳表單）',
+    path: (s) => `/cases/${s.coOwnedCaseId}`,
+    ...BACKOFFICE,
+    prepare: (p, s) => agreeCoOwnerNotice(p, s.coOwnedContractId),
+    waitForButton: '上傳同意書',
+  },
+  {
+    name: '新版案件詳情的共有人同意（待核對）',
+    path: (s) => `/cases/${s.coOwnedCaseId}`,
+    ...BACKOFFICE,
+    prepare: (p, s) => seedCoOwnerConsent(p, s.coOwnedContractId),
+    waitForButton: '撤下',
+  },
   { name: '新版文件頁', path: '/contracts/L-05b', ...BACKOFFICE },
   { name: '新版附件一現況確認書', path: '/contracts/P-03/attachments/condition', ...BACKOFFICE },
   { name: '新版附件一現況確認書（送簽後）', path: '/contracts/P-04/attachments/condition', ...BACKOFFICE },
@@ -171,10 +201,18 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`, '台北市大安區和平東路二段 101 號 3 樓');
   const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#8aa' } }).png().toBuffer();
   const listingId = await seedPublishedListing(page, listed.id, [photo, photo, photo]);
-  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId) };
+  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId), coOwnedCaseId: '', coOwnedContractId: '' };
+
+  // 共有物件：第 2 列（王○華）是共有人。每次執行都新建，名稱帶隨機尾碼
+  const coOwned = await seedProperty(page, `E2E 共有 ${uniqueSuffix()}`, '台北市大安區和平東路二段 102 號 3 樓');
+  await verifyPropertyViaApi(page, browser, coOwned, { roster: TWO_HALVES_ROSTER });
+  const coOwnedDraft = await seedDraftWithCase(page, coOwned.id);
+  seeded.coOwnedCaseId = coOwnedDraft.caseId;
+  seeded.coOwnedContractId = coOwnedDraft.contractId;
 
   const actual: Counts = {};
   for (const target of TARGETS) {
+    if (target.prepare) await target.prepare(page, seeded);
     if (target.anonymous) {
       const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
       await muteDevServerReload(context);
