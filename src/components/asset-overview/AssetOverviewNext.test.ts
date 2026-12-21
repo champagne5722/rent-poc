@@ -11,7 +11,7 @@ import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import AssetOverviewNext from './AssetOverviewNext';
 
-// 新版資產總覽的畫面（#889）。件數與連結在 derive.test.ts 與 asset-overview.test.ts，這裡檢查畫面有沒有把它們寫出來。
+// 新版資產總覽的畫面（#889）。件數與連結在 derive.test.ts 與 load.test.ts，這裡檢查畫面有沒有把它們寫出來。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 

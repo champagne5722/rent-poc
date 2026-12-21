@@ -3,7 +3,6 @@ import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssetManagement } from '@/lib/asset-detail/view';
-import { demoAssetDetail } from '@/lib/demo-seed/mock-data/asset-detail';
 import type { PropertyOwnershipRoster } from '@/lib/types';
 
 // 資產詳情的物件管理入口（#1123 第 2、3、4 項）：封存、新增分租單位、所有權部。
@@ -39,8 +38,8 @@ vi.mock('@/components/reui/ui/alert-dialog', () => {
 });
 
 import AssetDetailNext from './AssetDetailNext';
+import { assetDetail } from './test-fixtures';
 
-const TODAY = '2026-12-17';
 const ROSTER: PropertyOwnershipRoster = {
   ownership_type: 'common',
   printed_on: '2026-11-20',
@@ -54,7 +53,7 @@ const ROSTER: PropertyOwnershipRoster = {
 const MANAGE: AssetManagement = { archived: false, canManage: true, canArchive: true, ownershipRoster: ROSTER };
 
 const render = (management?: AssetManagement) => {
-  const base = demoAssetDetail('lin@example.com' as never, 'RE-01', TODAY)!;
+  const base = assetDetail();
   return renderToStaticMarkup(createElement(AssetDetailNext, { detail: { ...base, ...(management ? { management } : {}) } as never }));
 };
 

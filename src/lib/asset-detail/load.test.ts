@@ -2,10 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { holdingFacts } from './derive';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { PROPERTIES } from '../demo-seed/mock-data/properties';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
+import { readLiveAssetInput } from '../asset-list/live-load';
+import { buildLiveAssetRows } from '../asset-list/live-rows';
+import type { PropertyAssetRow } from '../asset-list/row';
 import { withTx } from '../pg/database';
+import { readRepoFile } from '../ui-structure/source-scan';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { taipeiDateOf } from '../review-period';
 import { toDbContext, type RequestContext } from '../request-context';
@@ -195,5 +200,161 @@ describe('看不到的資產', () => {
     expect(await load(chen, linsId)).toEqual({ kind: 'not_found' });
     expect(await load(chen, '01ARZ3NDEKTSV4RRFFQ69G5FAV')).toEqual({ kind: 'not_found' });
     expect(await load(chen, 'RE-01')).toEqual({ kind: 'not_found' });
+  });
+});
+
+// 以下從示範資料的 asset-detail.test.ts 搬來（#986 第二段）：示範資料的資產詳情刪除後，仍有意義的檢查改讀種子資料庫。
+// 搬走的對照：資產列表的每個物件都打得開、案件時間軸的內容與範圍、持有與可新增案件和列表相同、文字沒有內部代號、出租方式不在這一層判斷。
+describe('資產詳情與資產列表、案件的對照（讀種子資料庫）', () => {
+  const ORGS = [
+    '林小姐',
+    '陳家',
+    '好居投資股份有限公司',
+    '張先生',
+    '黃小姐',
+    '王先生',
+    '安家租賃管理股份有限公司',
+    '大城不動產經紀股份有限公司',
+    '全方位租賃股份有限公司',
+  ];
+
+  /** 這個組織的資產列表（資料庫版）與列表的來源，以及列表上每個已成立物件的詳情。 */
+  async function surveyOf(orgName: string) {
+    const rc = await rcOf(orgName);
+    const input = await withTx(toDbContext(rc), (tx) => readLiveAssetInput(tx, rc.orgId, new Date(), { cases: true, movables: true }));
+    const properties = buildLiveAssetRows(input).filter((r): r is PropertyAssetRow => r.view === 'property' && r.established);
+    const details = new Map<string, Awaited<ReturnType<typeof detailOf>>>();
+    for (const row of properties) {
+      const result = await load(rc, row.id);
+      if (result.kind !== 'ok') throw new Error(`${orgName} 列表上的物件 ${row.id} 打不開：${result.kind}`);
+      details.set(row.id, result.detail);
+    }
+    return { rc, input, properties, details };
+  }
+
+  it('資產列表上每個已成立的物件，這個帳號都打得開', async () => {
+    for (const orgName of ORGS) {
+      const { properties, details } = await surveyOf(orgName);
+      expect(properties.length, orgName).toBeGreaterThan(0);
+      for (const row of properties) expect(details.get(row.id)!.id, `${orgName} ${row.id}`).toBe(row.id);
+    }
+  });
+
+  it('案件時間軸：順序是進行中、即將開始、已結束；每一筆有案件種類、狀態、標的單位', async () => {
+    const order = ['in_progress', 'upcoming', 'ended'];
+    let entries = 0;
+    for (const orgName of ORGS) {
+      const { details } = await surveyOf(orgName);
+      for (const [id, d] of details) {
+        const groups = d.timeline.map((g) => g.group);
+        expect(groups, `${orgName} ${id}`).toEqual(order.filter((g) => groups.includes(g as never)));
+        for (const e of d.timeline.flatMap((g) => g.entries)) {
+          entries += 1;
+          expect(e.caseName, e.id).toMatch(/案件$/);
+          expect(e.stateLabel, e.id).not.toBe('');
+          expect(e.units.length, e.id).toBeGreaterThan(0);
+        }
+        expect(d.caseCount, `${orgName} ${id}`).toBe(d.timeline.reduce((n, g) => n + g.entries.length, 0));
+      }
+    }
+    expect(entries).toBeGreaterThan(0);
+  });
+
+  it('時間軸是這個帳號讀得到的案件：屋主看得到自己資產上全部案件（含已結束），業者只看得到自己主辦的', async () => {
+    let ended = 0;
+    for (const orgName of ['林小姐', '陳家', '好居投資股份有限公司', '王先生', '黃小姐']) {
+      const { input, details } = await surveyOf(orgName);
+      const shown = new Set([...details.values()].flatMap((d) => d.timeline.flatMap((g) => g.entries.map((e) => e.id))));
+      const visible = new Set(input.cases.filter((c) => c.unitIds.length > 0).map((c) => c.id));
+      // 列表讀到的案件都出現在某件資產的時間軸上（詳情另外含已結束的案件，所以時間軸比列表的案件多）
+      for (const id of visible) expect(shown.has(id), `${orgName} ${id} 沒有出現在任何資產的時間軸`).toBe(true);
+      ended += [...details.values()].filter((d) => d.timeline.some((g) => g.group === 'ended')).length;
+    }
+    expect(ended).toBeGreaterThan(0);
+    // 業者看不到別家業者的案件
+    for (const orgName of ['安家租賃管理股份有限公司', '大城不動產經紀股份有限公司']) {
+      const { details } = await surveyOf(orgName);
+      for (const d of details.values()) for (const e of d.timeline.flatMap((g) => g.entries)) expect(e.host, `${orgName} ${e.id}`).toBe(orgName);
+    }
+  });
+
+  it('一件案件有好幾個租賃單位時，時間軸只寫這件資產底下的那幾個', async () => {
+    let checked = 0;
+    for (const orgName of ORGS) {
+      const { input, properties, details } = await surveyOf(orgName);
+      const caseById = new Map(input.cases.map((c) => [c.id, c]));
+      for (const row of properties) {
+        const listed = new Set(input.properties.find((p) => p.id === row.id)!.units.map((u) => u.rentalUnitId));
+        for (const e of details.get(row.id)!.timeline.flatMap((g) => g.entries)) {
+          const c = caseById.get(e.id);
+          if (!c || !c.unitIds.every((u) => listed.has(u))) continue;
+          checked += 1;
+          expect(e.units.length, `${orgName} ${e.id}`).toBe(c.unitIds.length);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  // 示範資料的詳情與列表同一份；資料庫版的詳情用 listAvailableCaseKinds 判定，列表用 asset-list/actions.ts，兩者目前不相等（列表較多），已寫進 #986 第二段的 PR 本文。
+  it('可新增的案件是列表「發起流動」的子集，新增的名稱照案件種類，資產資訊不另外輸入', async () => {
+    const { properties, details } = await surveyOf('林小姐');
+    for (const row of properties) {
+      const kinds = row.actions.map((a) => a.kind);
+      for (const a of details.get(row.id)!.actions) {
+        expect(kinds, `${row.id} ${a.kind}`).toContain(a.kind);
+        expect(a.label).toMatch(/^新增.+案件$/);
+      }
+    }
+  });
+
+  // 列表的所有權人寫潛在應有部分，詳情寫所有權部的人名，兩者的所有權人文字不同；持有方式（單獨所有、分別共有、公同共有）是同一個詞。
+  // 信託的物件兩邊不同（列表寫單獨所有，詳情寫信託），已寫進 #986 第二段的 PR 本文，這裡不檢查信託（詳情的信託寫法在「信託」那一則）。
+  it('持有方式與列表同一個詞', async () => {
+    for (const orgName of ['林小姐', '陳家']) {
+      const { properties, details } = await surveyOf(orgName);
+      for (const row of properties) {
+        const d = details.get(row.id)!;
+        for (const f of holdingFacts(row.holding).filter((x) => x.label === '持有方式')) expect(d.facts, `${orgName} ${row.id}`).toContainEqual(f);
+      }
+    }
+  });
+
+  it('動產分開：屋主與業者各看到自己組織放在同一件資產裡的動產', async () => {
+    const owner = await detailOf('陳家', 'RE-03');
+    const operator = await detailOf('全方位租賃股份有限公司', 'RE-03');
+    expect(owner.movables.length).toBeGreaterThan(0);
+    expect(operator.movables.length).toBeGreaterThan(0);
+    const names = (d: typeof owner) => d.movables.map((m) => m.name);
+    for (const n of names(operator)) expect(names(owner), n).not.toContain(n);
+    for (const m of [...owner.movables, ...operator.movables]) expect(m.holding.length).toBeGreaterThan(0);
+  });
+
+  it('出租方式取自 case-model 的推導，不在資料庫版的組裝程式寫死', () => {
+    expect(readRepoFile('src/lib/asset-detail/live.ts')).not.toMatch(/'letting_only'|'management_only'|'master_lease'\s*\)/);
+  });
+
+  it('出租方式：好居投資整批包租是包租包管，陳家的分租物件有出租方式', async () => {
+    const { properties, details } = await surveyOf('好居投資股份有限公司');
+    expect(properties.some((r) => details.get(r.id)!.facts.some((f) => f.label === '出租方式' && f.value.includes('包租包管')))).toBe(true);
+    expect(fact(await detailOf('陳家', 'RE-03'), '出租方式')[0]).toBeTruthy();
+  });
+
+  it('業者打不開別人的、沒有案件的物件：找不到', async () => {
+    const lin = await rcOf('林小姐');
+    const id = await propertyIdOf(lin, addressOf('RE-01'));
+    expect(await load(await rcOf('大城不動產經紀股份有限公司'), id)).toEqual({ kind: 'not_found' });
+  });
+
+  it('文字不出現示範資料的內部代號', async () => {
+    for (const orgName of ORGS) {
+      const { details } = await surveyOf(orgName);
+      for (const [id, d] of details) {
+        const { id: _id, ...rest } = d;
+        void _id;
+        const text = JSON.stringify(rest, (k, v) => (k === 'id' || k === 'propertyId' ? undefined : v));
+        expect(text, `${orgName} ${id}`).not.toMatch(/\b(?:RE-\d{2}|RA-\d{2}|MV-\d{2}|[LMPSR]-\d{2}[a-z]?)\b/);
+      }
+    }
   });
 });
