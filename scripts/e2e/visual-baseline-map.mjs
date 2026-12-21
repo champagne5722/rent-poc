@@ -2,7 +2,7 @@
 // 更新腳本（update-visual-baseline.mjs）與守門測試共用，所以是 .mjs。
 //
 // 兩種檔：
-// - 候選圖：每次 CI 執行都拍，1 倍（scale: 'css'），放在 e2e/screenshots/design-system-baseline-<主題>-<頁名>.png，
+// - 候選圖：每次 CI 執行都拍，1 倍（由 2 倍截圖縮小），放在 e2e/screenshots/design-system-baseline-<主題>-<頁名>.png，
 //   由 CI 的 design-system-screenshots 產物上傳，不進版控。
 // - 基準：進版控，位置由 playwright.config.ts 的 snapshotPathTemplate（'{testDir}/screenshots/{testFilePath}/{arg}{ext}'）決定。
 // 基準只能取自 CI 的候選圖（Linux 字型），不得在開發機產生。

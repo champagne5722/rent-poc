@@ -5,7 +5,7 @@ import { baselineFileName, candidateFileName } from '../../scripts/e2e/visual-ba
 import { decideBaseline } from './visual-baseline-decision';
 
 // 設計系統展示站的截圖比對（#1132）。使用者的要求是「只確認界面是正確的」，所以只比畫面，不看後端。
-// - 基準是 1 倍（scale: 'css'）的整頁或視窗截圖，進版控；位置由 playwright.config.ts 的 snapshotPathTemplate 決定。
+// - 基準是 1 倍的整頁或視窗截圖，由 2 倍截圖縮小而來（toCssScale），進版控；位置由 playwright.config.ts 的 snapshotPathTemplate 決定。
 // - 基準只能取自 CI（Linux 字型）。開發機（非 Linux）不比對，印出原因並在測試記錄留下 baseline-skipped，不算比對通過。
 // - 每次執行都把 1 倍候選圖存成 e2e/screenshots/design-system-baseline-<主題>-<頁名>.png，由 CI 的 design-system-screenshots 產物上傳。
 //   沒有基準時測試失敗；更新基準用 npm run e2e:baseline:update -- <run id>（見 docs/agents/ui.md）。
@@ -14,18 +14,26 @@ import { decideBaseline } from './visual-baseline-decision';
 /** 容許的差異：只留給文字邊緣的抗鋸齒雜訊。同一台機器的同一頁連拍兩次必須一致。 */
 export const BASELINE_COMPARE = { threshold: 0.1, maxDiffPixels: 100 } as const;
 
-/** 關掉轉場與動畫：元件有 transition-all，改了樣式或切換密度後立刻拍，拍到的是轉場的起點。 */
-const FREEZE_MOTION = '*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; caret-color: transparent !important; }';
+/**
+ * 拍比對圖前注入的樣式。
+ * - 關掉轉場與動畫：元件有 transition-all，改了樣式或切換密度後立刻拍，拍到的是轉場的起點。
+ * - 捲動區元件的捲動層改成 hidden：拍整頁時，這一層和它後面的卡片可能沒有畫出來（run 50757604883 的總覽少了捲動區的內容與「列」卡片）。
+ *   原生捲軸本來就不顯示，而且停在最上面，所以畫面不變。
+ */
+const FREEZE_STYLE = [
+  '*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; caret-color: transparent !important; }',
+  '[data-slot="scroll-area-viewport"] { overflow: hidden !important; }',
+].join('\n');
 
-type ShotOptions = { path?: string; scale?: 'css' | 'device'; fullPage?: boolean };
+type ShotOptions = { path?: string; fullPage?: boolean };
 
 /**
  * 截圖。fullPage 為真時，外殼只有工作區會捲動，所以先把視窗拉到內容那麼高再拍，拍完還原。
- * 給人看的 2 倍截圖（scale 預設 device）與進版控的 1 倍基準（scale: 'css'）共用。
+ * 給人看的 2 倍截圖直接用它；進版控的 1 倍基準再經過 toCssScale。
  */
 export async function pageShot(page: Page, options: ShotOptions = {}): Promise<Buffer> {
-  const { path, scale = 'device', fullPage = true } = options;
-  if (!fullPage) return page.screenshot({ path, scale, animations: 'disabled', caret: 'hide' });
+  const { path, fullPage = true } = options;
+  if (!fullPage) return page.screenshot({ path, animations: 'disabled', caret: 'hide' });
   const original = page.viewportSize();
   const total = await page.evaluate(() => {
     const scrollers = Array.from(document.querySelectorAll<HTMLElement>('*')).filter((el) => el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY));
@@ -33,10 +41,40 @@ export async function pageShot(page: Page, options: ShotOptions = {}): Promise<B
     return Math.max(document.documentElement.scrollHeight, window.innerHeight + extra);
   });
   if (original) await page.setViewportSize({ width: original.width, height: Math.min(total, 16000) });
+  // 等瀏覽器用新的視窗大小畫完兩格再拍
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   try {
-    return await page.screenshot({ path, fullPage: true, scale, animations: 'disabled', caret: 'hide' });
+    return await page.screenshot({ path, fullPage: true, animations: 'disabled', caret: 'hide' });
   } finally {
     if (original) await page.setViewportSize(original);
+  }
+}
+
+/**
+ * 把 2 倍截圖縮成 1 倍（CSS 像素）。不用 Playwright 的 scale: 'css'：它拍總覽時會漏畫捲動區的內容與後面的卡片，2 倍的同一頁是完整的（#1132）。
+ */
+export async function toCssScale(page: Page, shot: Buffer): Promise<Buffer> {
+  const ratio = await page.evaluate(() => window.devicePixelRatio);
+  if (ratio === 1) return shot;
+  const tab = await page.context().newPage();
+  try {
+    const data = await tab.evaluate(
+      async ({ png, by }) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(image.width / by);
+        canvas.height = Math.round(image.height / by);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('縮圖失敗：瀏覽器沒有提供 2D 畫布');
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/png').split(',')[1];
+      },
+      { png: shot.toString('base64'), by: ratio },
+    );
+    return Buffer.from(data, 'base64');
+  } finally {
+    await tab.close();
   }
 }
 
@@ -61,8 +99,8 @@ type CheckOptions = {
 export async function checkBaseline(page: Page, info: TestInfo, theme: 'reui' | 'linear', name: string, options: CheckOptions = {}): Promise<string[]> {
   const label = `${theme}/${name}`;
   await page.evaluate(() => document.fonts.ready).catch(() => undefined);
-  await page.addStyleTag({ content: FREEZE_MOTION }).catch(() => undefined);
-  const buffer = await pageShot(page, { scale: 'css', fullPage: options.fullPage ?? true });
+  await page.addStyleTag({ content: FREEZE_STYLE }).catch(() => undefined);
+  const buffer = await toCssScale(page, await pageShot(page, { fullPage: options.fullPage ?? true }));
   // 候選圖每次都存：沒有基準時它就是要放進基準位置的圖，有差異時它是新的樣子
   const candidate = `e2e/screenshots/${candidateFileName(theme, name)}`;
   mkdirSync(dirname(candidate), { recursive: true });

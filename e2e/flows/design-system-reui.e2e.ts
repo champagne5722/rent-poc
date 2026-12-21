@@ -4,7 +4,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { newUserContext, signIn } from '../baseline/session';
 import AxeBuilder from '@axe-core/playwright';
 import { infoLayoutProblems } from '../helpers/info-layout';
-import { checkBaseline, compareToSnapshot, pageShot } from '../helpers/visual-baseline';
+import { checkBaseline, compareToSnapshot, pageShot, toCssScale } from '../helpers/visual-baseline';
 import { copyHitsIn } from '../../src/lib/ui-copy/check';
 
 // 設計系統展示站的 ReUI 版（?theme=reui）的渲染後量測與整頁截圖（#1132）。
@@ -1015,12 +1015,12 @@ test.describe('自我檢查', () => {
     mkdirSync(dirname(path), { recursive: true });
     const failure = async (buffer: Buffer): Promise<string> => compareToSnapshot(buffer, file).then(() => '', (error: Error) => error.message.split('\n')[0]);
     try {
-      const before = await pageShot(operator, { scale: 'css' });
+      const before = await toCssScale(operator, await pageShot(operator));
       writeFileSync(path, before);
       expect.soft(await failure(before), '同一張圖比對不該有差異').toBe('');
       // 改一個元素的樣式：標題放大、變紅。比對必須抓得到
       await setStyle('[data-slot="card-title"] h2', 'font-size:28px;color:#ff0000');
-      expect.soft(await failure(await pageShot(operator, { scale: 'css' })), '樣式改了沒被抓到').not.toBe('');
+      expect.soft(await failure(await toCssScale(operator, await pageShot(operator))), '樣式改了沒被抓到').not.toBe('');
     } finally {
       rmSync(path, { force: true });
     }
