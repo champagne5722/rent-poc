@@ -845,7 +845,7 @@ service account 的授權對象另外限定同一個 `workflow_ref`。部署用�
 3. 推送暫時分支並啟動。推送被拒絕、訊息說缺少 `workflow` 範圍時，不要增加登入的範圍，改在 GitHub 網頁上建立同名的分支與內容，再執行最後一行：
 
    ```bash
-   git commit --trailer 'Skill-Flow-Record: v1' --trailer 'Skill-Loaded: code-review, implement, tdd' -am '實測補示範資料的身分條件'
+   git commit -am '#1252 實測補示範資料的身分條件'
    git push origin probe/backfill-identity
    gh workflow run demo-backfill.yml --ref probe/backfill-identity
    ```
