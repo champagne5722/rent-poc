@@ -74,6 +74,13 @@ describe.skipIf(!adminUrl)('補示範資料的登入閘門（真實 PostgreSQL�
         await expect(loginAs(again)).rejects.toMatchObject({ code: '28P01' });
         expect(check()).toBe(0);
 
+        // 入口程式開門之後才失敗（這裡缺點點簽金鑰），一樣要關門
+        const entry = spawnSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', fileURLToPath(new URL('../../../scripts/demo-backfill.mjs', import.meta.url))], {
+          env: { ...process.env, DATABASE_URL: '', DOTTEDSIGN_CLIENT_ID: '', DOTTEDSIGN_CLIENT_SECRET: '', BACKFILL_GATE_URL: gateUrl, BACKFILL_DATABASE: business }, encoding: 'utf8',
+        });
+        expect([entry.status, entry.stderr]).toEqual([1, expect.stringContaining('補示範資料失敗：缺少點點簽沙盒的金鑰')]);
+        expect((await admin.query(`SELECT rolcanlogin AS open FROM pg_roles WHERE rolname = 'demo_seeder'`)).rows).toEqual([{ open: false }]);
+
         await admin.query('GRANT EXECUTE ON FUNCTION demo_backfill.open_seeder_login() TO app_rw');
         expect(check(), '別的身分也能開門').toBe(3);
         await admin.query('REVOKE EXECUTE ON FUNCTION demo_backfill.open_seeder_login() FROM app_rw');
