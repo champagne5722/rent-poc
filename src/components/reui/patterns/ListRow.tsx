@@ -35,7 +35,7 @@ const BADGE: Record<RowTone, { variant: 'secondary' | 'outline' | 'destructive';
 export function StatusBadge({ status }: { status: NonNullable<ListRowData['status']> }) {
   const badge = BADGE[status.tone];
   return (
-    <Badge variant={badge.variant} className={cn('shrink-0', badge.className)}>
+    <Badge variant={badge.variant} data-tone={status.tone} className={cn('shrink-0', badge.className)}>
       {status.label}
     </Badge>
   );

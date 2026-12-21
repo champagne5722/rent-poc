@@ -107,7 +107,8 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
             data-placement="inline"
             aria-label="屬性"
             aria-busy={asideBusy || undefined}
-            className={`hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block${theme === 'reui' ? ' bg-card' : ''}`}
+            className={`hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block`}
+            data-layer={theme === 'reui' ? 'aside' : undefined}
           >
             {aside}
           </aside>

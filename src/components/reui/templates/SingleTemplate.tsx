@@ -8,6 +8,8 @@ import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
 import { SpecimenPreview, SpecimenRows } from '@/components/reui/showcase/specimens';
+import TokenDemo, { type TokenDemoId } from '@/components/reui/showcase/token-demos';
+import { StatusBadge } from '@/components/reui/patterns/ListRow';
 import type { SpecimenPart } from '@/components/reui/showcase/specimen-ids';
 import PageFrame, { type Breadcrumb } from './PageFrame';
 import type { DsTheme } from './theme';
@@ -62,7 +64,11 @@ export type SingleValue =
   /** 連到另一頁。 */
   | { kind: 'link'; href: string; text: string }
   /** 間距、高度或圓角：畫出實際的樣子，旁邊寫數值。px 來自主題檔的值。 */
-  | { kind: 'measure'; shape: 'width' | 'height' | 'radius'; px: number; text: string };
+  | { kind: 'measure'; shape: 'width' | 'height' | 'radius'; px: number; text: string }
+  /** 業務狀態：真的狀態標籤，旁邊寫它對到哪一種狀態色。名稱與色調來自狀態呈現表。 */
+  | { kind: 'status'; label: string; tone: 'neutral' | 'progress' | 'success' | 'warning' | 'error'; maps: string }
+  /** 色票加對比：色塊、色碼、對底色的對比值與通過與否。 */
+  | { kind: 'contrast'; hex: string; text: string; pass: boolean; status: string };
 
 /** 卡片區段的一張卡片：上半是元件的真實範例（不能操作），下半是名稱與一句說明，整張卡片連到 href。 */
 export interface SingleGalleryItem {
@@ -99,6 +105,10 @@ export interface SingleSection {
   /** 展示變體：這一段是元件的範例（範例、變體、尺寸或狀態），一項一列，右邊是真的元件。有它時不看 rows。 */
   specimen?: { id: string; part: SpecimenPart };
   /** 這一段由哪些自動檢查守住：text 是畫面上的白話，detail（檔案位置與檢查代號）只放在滑過提示。 */
+  /** 代號頁：這一段是一組語意代號的實際外觀示範。有它時 rows 顯示在示範下面。 */
+  demo?: TokenDemoId;
+  /** 區段開頭的一句白話說明。 */
+  note?: string;
   /** 展示變體：一格一張卡片。有它時不看 rows。 */
   gallery?: readonly SingleGalleryItem[];
   /** 存不了的原因：標題一句，下面一行一項。 */
@@ -251,6 +261,25 @@ function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
           </Badge>
         </span>
       );
+    case 'status':
+      return (
+        <span data-slot="status-value" className="flex items-center gap-3">
+          <StatusBadge status={{ label: value.label, tone: value.tone }} />
+          <span className={VALUE_TEXT}>{value.maps}</span>
+        </span>
+      );
+    case 'contrast':
+      return (
+        <span className="flex items-center gap-3">
+          <Swatch hex={value.hex} />
+          <span className={VALUE_TEXT}>{value.hex}</span>
+          <span className={VALUE_TEXT}>{value.text}</span>
+          <Badge variant="outline" className={value.pass ? 'text-muted-foreground' : 'text-destructive'}>
+            {value.pass ? <Check aria-hidden className="text-success" /> : <X aria-hidden />}
+            {value.status}
+          </Badge>
+        </span>
+      );
     case 'type':
       return (
         <span className="flex min-w-0 items-baseline gap-4">
@@ -265,6 +294,12 @@ function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
 function SectionBody({ section, errorId, theme }: { section: SingleSection; errorId?: string; theme?: DsTheme }) {
   return (
     <>
+      {section.note && (
+        <p data-type="hint" className="px-4 pt-3 pb-1">
+          {section.note}
+        </p>
+      )}
+      {section.demo && <TokenDemo id={section.demo} />}
       {section.specimen ? (
         <SpecimenRows id={section.specimen.id} part={section.specimen.part} />
       ) : (
@@ -352,7 +387,7 @@ function Section({ section, theme }: { section: SingleSection; theme?: DsTheme }
 export default function SingleTemplate({ title, crumb, variant, action, sections, notice, theme }: SingleTemplateProps) {
   const actionNode =
     action && !notice ? (
-      <Button type="button" disabled={action.disabled} onClick={action.onClick}>
+      <Button type="button" size={theme === 'reui' ? 'lg' : undefined} disabled={action.disabled} onClick={action.onClick}>
         {action.label}
       </Button>
     ) : null;

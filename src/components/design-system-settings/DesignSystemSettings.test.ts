@@ -173,3 +173,40 @@ describe('頁面', () => {
     expect(html).not.toContain('<input');
   });
 });
+
+describe('ReUI 主題的五組語意代號（#1132）', () => {
+  const reuiVars = loadThemeVars('reui');
+  const reuiInput: DesignSystemViewInput = { ...base, vars: reuiVars, theme: 'reui' };
+  const reuiView = () => view(reuiInput);
+
+  it('linear 主題沒有新區段', () => {
+    expect(view().sections.map((s) => s.id)).not.toContain('layers');
+  });
+
+  it('ReUI：層次、文字、狀態、業務狀態、按鈕、密度、黑白灰的對比，舊的狀態色區段由新的狀態取代', () => {
+    const ids = reuiView().sections.map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(['layers', 'text', 'state', 'status-contract', 'status-receivable', 'status-case', 'controls', 'density', 'contrast']));
+    expect(ids).not.toContain('status');
+  });
+
+  it('業務狀態的列來自狀態呈現表：每個合約狀態一列，名稱與色調和表一致', () => {
+    const rows = section(reuiView(), 'status-contract').rows;
+    expect(rows.every((r) => r.value?.kind === 'status' && r.value.label === r.label)).toBe(true);
+    expect(rows).toHaveLength(7);
+    const done = rows.find((r) => r.value?.kind === 'status' && r.value.tone === 'success');
+    expect(done?.value).toMatchObject({ kind: 'status', maps: '對到「成功」' });
+    const declined = rows.find((r) => r.value?.kind === 'status' && r.value.tone === 'error');
+    expect(declined?.value).toMatchObject({ maps: '對到「危險」' });
+  });
+
+  it('密度的緊密值來自主題檔的緊密區塊', () => {
+    expect(reuiVars['--density-row-height--compact']).toBe('36px');
+    expect(reuiVars['--density-row-height']).toBe('44px');
+  });
+
+  it('文字對底色的對比列：數值與通過與否同時給出', () => {
+    const rows = section(reuiView(), 'contrast').rows;
+    expect(rows.length).toBeGreaterThan(3);
+    for (const row of rows) expect(row.value).toMatchObject({ kind: 'contrast', pass: true, status: '通過' });
+  });
+});

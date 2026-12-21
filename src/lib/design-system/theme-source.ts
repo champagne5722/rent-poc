@@ -23,7 +23,7 @@ export function parseThemeVars(css: string, reuiCss?: string): ThemeVars {
   const raw: Record<string, string> = {};
   for (const m of block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) raw[m[1]] = m[2].trim();
   // ReUI 預設尺寸：覆寫區塊的值蓋過 linear 的值，顏色不在覆寫區塊，所以不變（#1132）
-  if (reuiCss) Object.assign(raw, parseReuiOverrides(reuiCss));
+  if (reuiCss) Object.assign(raw, parseReuiOverrides(reuiCss), parseReuiCompact(reuiCss));
   const resolve = (value: string, depth = 0): string => {
     const ref = /^var\((--[a-z0-9-]+)\)$/.exec(value)?.[1];
     if (!ref || depth > 5) return value;
@@ -42,6 +42,18 @@ export function parseReuiOverrides(css: string): Record<string, string> {
   const block = css.slice(open + 1, close).replace(/\/\*[\s\S]*?\*\//g, '');
   const out: Record<string, string> = {};
   for (const m of block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+
+/** 緊密密度的值（:root:has([data-theme='reui']) [data-density='compact'] 區塊）：名稱後面加 --compact，例如 --density-row-height--compact。 */
+export function parseReuiCompact(css: string): Record<string, string> {
+  const start = css.indexOf("[data-density='compact'] {");
+  if (start < 0) return {};
+  const open = css.indexOf('{', start);
+  const close = css.indexOf('\n}', open);
+  const block = css.slice(open + 1, close).replace(/\/\*[\s\S]*?\*\//g, '');
+  const out: Record<string, string> = {};
+  for (const m of block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) out[`${m[1]}--compact`] = m[2].trim();
   return out;
 }
 

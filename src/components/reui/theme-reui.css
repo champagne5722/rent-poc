@@ -5,7 +5,17 @@
  * :not([data-theme='reui']) 排除掉這個主題，元件回到 reui-style-nova.css 的預設值（按鈕高 32px、輸入框高 32px、卡片 16px 內距、表格列高 40px）。
  * 值的來源：reui-style-nova.css 與 reui.css 的 :root（radius 10px、字級 12／14／16／20／24px、頁首 48px），
  * 版面寬度與間距取 shadcn/ui 的 dashboard-01 與 ReUI 範例的寫法（內容欄 px-6、區塊間距 gap-6、欄位間距 gap-5）。
- * 這個檔只放代號的值。版型的結構差異（卡片、區塊標題）在 src/components/reui/templates/，不在這裡寫樣式。
+ * 這個檔放兩種東西（#1132 語意代號）：代號的值，與 Alert、對話框、Badge、卡片、表格在 ReUI 主題下的外觀。
+ * 外觀規則只引用代號（var(--…)），不寫色碼、色彩函式與 px；自動檢查是 src/lib/ui-structure/reui-tokens.guard.test.ts。
+ * 版型的結構差異（卡片、區塊標題）在 src/components/reui/templates/，不在這裡寫樣式。
+ *
+ * 五組語意代號，值沿用 ReUI 與 shadcn 的預設（顏色是目前後台已經在用的同一組，所以其他頁面與 ReUI 主題的外觀都不變）：
+ * 1. 層次  --layer-*：頁面底、卡片、右欄、邊框。
+ * 2. 文字  --type-*、--ink-*：標題、內文、輔助說明三級，字級與顏色各一組。
+ * 3. 狀態  --state-{success,warning,danger,info}-{fg,bg,border}：文字色、底色、邊框色，文字對底色至少 4.5:1（測試會算）。
+ * 4. 業務狀態：不另外放值。合約、款項等狀態對應到第 3 組的對照表只有一份，在 src/lib/status-presentation.ts，
+ *    狀態標籤的 data-tone 對到下面的 --tone-* 規則；兩邊是否一致由測試檢查。
+ * 5. 密度  --density-*：寬鬆（預設，ReUI 的值）與緊密，控制列高、控制項高度與間距。放 data-density="compact" 的區塊內改成緊密。
  */
 
 :root:has([data-theme='reui']) {
@@ -15,8 +25,9 @@
   --radius-surface: 14px;
 
   /* 字級：ReUI 的 12／14／16／20／24px，行高是 Tailwind 預設比例換算成 px（16／20／24／28／32px） */
-  --text-xs: 12px;
-  --text-xs--line-height: 16px;
+  /* 輔助說明與標籤最小 13px，不用 12px（#1132） */
+  --text-xs: 13px;
+  --text-xs--line-height: 20px;
   --text-sm: 14px;
   --text-sm--line-height: 20px;
   --text-base: 16px;
@@ -30,11 +41,12 @@
   --ui-font-weight: initial;
   --ui-numeric: normal;
 
-  /* 外框：頁首 48px（reui.css 的原值）、側欄 256px（shadcn 的 16rem）、列表的列 40px（表格的列高） */
-  --shell-header-height: 48px;
+  /* 外框：頁首 56px（容得下 40px 的按鈕，上下各留 8px）、側欄 256px（shadcn 的 16rem）、列表的列 44px（寬鬆密度的列高，和表格相同） */
+  --shell-header-height: 56px;
   --shell-sidebar-width: 256px;
-  --row-height: 40px;
-  --control-height: 32px;
+  --row-height: 44px;
+  --control-height: 36px;
+  --control-height-lg: 40px;
 
   /* 內容欄：最寬 896px（max-w-4xl），左右 24px、上下 24px，區塊之間 24px（dashboard-01 的 px-6、gap-6） */
   --content-max-width: 896px;
@@ -47,4 +59,249 @@
   --aside-width: 320px;
   --stat-padding-x: 16px;
   --stat-padding-y: 16px;
+
+  /* 1 層次：頁面底、卡片、右欄、邊框。值是目前三層底色與邊線 */
+  --layer-page: var(--background);
+  --layer-card: var(--card);
+  --layer-aside: var(--card);
+  --layer-border: var(--border);
+
+  /*
+   * 文字主色是 Apple 網頁用的 #1d1d1f（接近黑的深灰，不是 #000）。次要文字 #59595b 與輔助文字 #69696c 沿用主題的值。
+   * 卡片底 #ffffff、頁面底 #f9f9fa 沿用。--foreground 一併改，讓元件用的 text-foreground 也是這個色。
+   */
+  --foreground: #1d1d1f;
+  --card-foreground: #1d1d1f;
+  --popover-foreground: #1d1d1f;
+  --accent-foreground: #1d1d1f;
+  --secondary-foreground: #1d1d1f;
+  --sidebar-accent-foreground: #1d1d1f;
+
+  /*
+   * 2 文字：字重只用 400 與 600。標題 16px，內文 14px，輔助說明 13px 起、不用 12px。
+   * 多行段落與說明的行高是 1.6；單行的控制項與表格列依高度置中，不套 1.6。輔助說明用次要文字色。
+   */
+  --type-title-size: var(--text-base);
+  --type-title-line: var(--text-base--line-height);
+  --type-title-weight: 600;
+  --type-body-size: var(--text-sm);
+  --type-body-line: 1.6;
+  --type-body-weight: 400;
+  --weight-strong: 600;
+  --weight-regular: 400;
+  --type-hint-size: var(--text-xs);
+  --type-hint-line: 1.6;
+  --type-hint-weight: 400;
+  --ink-title: var(--foreground);
+  --ink-body: var(--foreground);
+  --ink-hint: var(--muted-foreground);
+
+  /*
+   * 3 狀態：成功與警告沿用主題已有的值；危險是 ReUI Badge 的做法（--destructive 疊 10% 的底、25% 的邊）；
+   * 資訊用品牌色的深一階（--brand-hover，在白底 5.2:1）加品牌淡底，邊線是品牌色疊 30%。
+   */
+  --state-success-fg: var(--success);
+  --state-success-bg: var(--success-subtle);
+  --state-success-border: var(--success-border);
+  --state-warning-fg: var(--warning);
+  --state-warning-bg: var(--warning-subtle);
+  --state-warning-border: var(--warning-border);
+  --state-danger-fg: var(--destructive);
+  --state-danger-bg: #f9e9ea;
+  --state-danger-border: #efc9cc;
+  --state-info-fg: var(--brand-hover);
+  --state-info-bg: var(--brand-subtle);
+  --state-info-border: #cfd2f2;
+
+  /* 5 密度：寬鬆是預設。表頭 40px、資料列 44px、表格內的預設按鈕 36px、儲存格左右 12px、工具列間距 12px */
+  --density-head-height: 40px;
+  --density-row-height: 44px;
+  --density-control-height: 36px;
+  --density-cell-padding-x: 12px;
+  --density-gap: 12px;
+}
+
+/* 5 密度：緊密。放在 data-density="compact" 的區塊裡，區塊內的表格與按鈕改用這一組 */
+:root:has([data-theme='reui']) [data-density='compact'] {
+  --density-head-height: 40px;
+  --density-row-height: 36px;
+  --density-control-height: 28px;
+  --density-cell-padding-x: 8px;
+  --density-gap: 8px;
+}
+
+/* 狀態的色組：同一組三個值，下面的元件規則讀它。success、warning、danger、info 是 Alert 與確認視窗的寫法，
+   progress、error 是狀態標籤的寫法（src/lib/status-presentation.ts 的 STATUS_TONES），對到 info 與 danger */
+:root:has([data-theme='reui']) :is([data-tone='success']) {
+  --tone-fg: var(--state-success-fg);
+  --tone-bg: var(--state-success-bg);
+  --tone-border: var(--state-success-border);
+}
+:root:has([data-theme='reui']) :is([data-tone='warning']) {
+  --tone-fg: var(--state-warning-fg);
+  --tone-bg: var(--state-warning-bg);
+  --tone-border: var(--state-warning-border);
+}
+:root:has([data-theme='reui']) :is([data-tone='danger'], [data-tone='error']) {
+  --tone-fg: var(--state-danger-fg);
+  --tone-bg: var(--state-danger-bg);
+  --tone-border: var(--state-danger-border);
+}
+:root:has([data-theme='reui']) :is([data-tone='info'], [data-tone='progress']) {
+  --tone-fg: var(--state-info-fg);
+  --tone-bg: var(--state-info-bg);
+  --tone-border: var(--state-info-border);
+}
+
+/* 元件在 ReUI 主題下的外觀：只引用代號 */
+
+/* 層次 */
+:root:has([data-theme='reui']) [data-theme='reui'] {
+  background-color: var(--layer-page);
+}
+:root:has([data-theme='reui']) [data-slot='card'],
+:root:has([data-theme='reui']) [data-slot='dialog-content'],
+:root:has([data-theme='reui']) [data-slot='alert-dialog-content'] {
+  background-color: var(--layer-card);
+}
+:root:has([data-theme='reui']) [data-layer='page'] {
+  background-color: var(--layer-page);
+  border-color: var(--layer-border);
+}
+:root:has([data-theme='reui']) [data-layer='card'] {
+  background-color: var(--layer-card);
+  border-color: var(--layer-border);
+}
+:root:has([data-theme='reui']) [data-layer='aside'] {
+  background-color: var(--layer-aside);
+  border-color: var(--layer-border);
+}
+:root:has([data-theme='reui']) [data-slot='table-row'] {
+  border-color: var(--layer-border);
+}
+
+/* 文字 */
+:root:has([data-theme='reui']) [data-slot='card-title'],
+:root:has([data-theme='reui']) [data-type='title'] {
+  color: var(--ink-title);
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-line);
+  font-weight: var(--type-title-weight);
+}
+:root:has([data-theme='reui']) [data-type='body'] {
+  color: var(--ink-body);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+}
+:root:has([data-theme='reui']) [data-slot='card-description'],
+:root:has([data-theme='reui']) [data-slot='field-description'],
+:root:has([data-theme='reui']) [data-type='hint'] {
+  color: var(--ink-hint);
+  font-size: var(--type-hint-size);
+  line-height: var(--type-hint-line);
+  font-weight: var(--type-hint-weight);
+}
+
+/* 狀態：Alert。預設的提示維持卡片的外觀；帶 data-tone 的提示與危險變體用狀態色 */
+:root:has([data-theme='reui']) [data-slot='alert']:is([data-tone='success'], [data-tone='warning'], [data-tone='danger'], [data-tone='info']),
+:root:has([data-theme='reui']) .cn-alert-variant-destructive {
+  background-color: var(--tone-bg, var(--state-danger-bg));
+  border-color: var(--tone-border, var(--state-danger-border));
+  color: var(--tone-fg, var(--state-danger-fg));
+}
+:root:has([data-theme='reui']) [data-slot='alert']:is([data-tone='success'], [data-tone='warning'], [data-tone='danger'], [data-tone='info']) [data-slot='alert-description'],
+:root:has([data-theme='reui']) .cn-alert-variant-destructive [data-slot='alert-description'] {
+  color: var(--ink-body);
+}
+
+/* 狀態：Badge。中性的標籤維持 ReUI 的淡灰；其他用狀態色。危險變體也用危險色組 */
+:root:has([data-theme='reui']) [data-slot='badge']:is([data-tone='success'], [data-tone='warning'], [data-tone='error'], [data-tone='progress']),
+:root:has([data-theme='reui']) .cn-badge-variant-destructive {
+  background-color: var(--tone-bg, var(--state-danger-bg));
+  border-color: var(--tone-border, var(--state-danger-border));
+  color: var(--tone-fg, var(--state-danger-fg));
+}
+
+/* 狀態：確認視窗。帶 data-tone 的視窗，圖示底用狀態色 */
+:root:has([data-theme='reui']) [data-slot='alert-dialog-content']:is([data-tone='success'], [data-tone='warning'], [data-tone='danger'], [data-tone='info']) [data-slot='alert-dialog-media'] {
+  background-color: var(--tone-bg);
+  color: var(--tone-fg);
+}
+
+/* 按鈕與輸入框：預設同高（--control-height），頁首最重要的按鈕（size="lg"）高一階。下拉選單與輸入群組同高 */
+:root:has([data-theme='reui']) .cn-button-size-default,
+:root:has([data-theme='reui']) [data-slot='input'],
+:root:has([data-theme='reui']) [data-slot='native-select'],
+:root:has([data-theme='reui']) [data-slot='input-group'],
+:root:has([data-theme='reui']) [data-slot='select-trigger'][data-size='default'] {
+  height: var(--control-height);
+}
+:root:has([data-theme='reui']) .cn-button-size-lg {
+  height: var(--control-height-lg);
+}
+
+/* 小按鈕與小選項的字級：nova 寫 0.8rem（11.2px），ReUI 版最小 13px */
+:root:has([data-theme='reui']) .cn-button-size-sm,
+:root:has([data-theme='reui']) .cn-button-size-xs,
+:root:has([data-theme='reui']) .cn-toggle-size-sm {
+  font-size: var(--text-xs);
+}
+
+/*
+ * 字重只用 400 與 600，不用 500（微軟正黑體沒有 500，會落到 400）。主從分明：
+ * 標題、表頭、最重要與主要的按鈕、選中的分頁用 600；欄位名稱、選單、標籤、次要按鈕用 400，靠顏色分主從。
+ */
+:root:has([data-theme='reui']) .font-medium,
+:root:has([data-theme='reui']) [data-slot='field-title'],
+:root:has([data-theme='reui']) [data-slot='field-label'],
+:root:has([data-theme='reui']) [data-slot='badge'],
+:root:has([data-theme='reui']) .cn-button,
+:root:has([data-theme='reui']) [data-slot='toggle-group-item'],
+:root:has([data-theme='reui']) [data-slot='item-title'],
+:root:has([data-theme='reui']) [data-slot='theme-switch'] a,
+:root:has([data-theme='reui']) .cn-sidebar-menu-button,
+:root:has([data-theme='reui']) .cn-sidebar-group-label,
+:root:has([data-theme='reui']) [data-slot='tabs-trigger'],
+:root:has([data-theme='reui']) [data-slot='dropdown-menu-item'],
+:root:has([data-theme='reui']) [data-slot='select-item'],
+:root:has([data-theme='reui']) [data-slot='breadcrumb-page'] {
+  font-weight: var(--weight-regular);
+}
+:root:has([data-theme='reui']) [data-slot='card-title'],
+:root:has([data-theme='reui']) [data-slot='alert-title'],
+:root:has([data-theme='reui']) [data-slot='alert-dialog-title'],
+:root:has([data-theme='reui']) [data-slot='dialog-title'],
+:root:has([data-theme='reui']) [data-slot='table-head'],
+:root:has([data-theme='reui']) .cn-button-variant-default,
+:root:has([data-theme='reui']) .cn-button-variant-destructive,
+:root:has([data-theme='reui']) [data-slot='field-legend'],
+:root:has([data-theme='reui']) [data-slot='toggle-group-item'][data-state='on'],
+:root:has([data-theme='reui']) [data-slot='theme-switch'] a[aria-current],
+:root:has([data-theme='reui']) [data-slot='sidebar-menu-button'][data-active='true'],
+:root:has([data-theme='reui']) [data-slot='tabs-trigger'][data-state='active'],
+:root:has([data-theme='reui']) [data-slot='breadcrumb-page'],
+:root:has([data-theme='reui']) [data-type='title'] {
+  font-weight: var(--weight-strong);
+}
+
+/* 表格：表頭 40px，資料列 44px（寬鬆）或 36px（緊密）。清單的列照資料列的高度。data-density="compact" 的區塊內改用緊密的值 */
+:root:has([data-theme='reui']) [data-slot='table-head'] {
+  height: var(--density-head-height);
+  padding-inline: var(--density-cell-padding-x);
+}
+:root:has([data-theme='reui']) [data-slot='table-cell'] {
+  height: var(--density-row-height);
+  padding-block: 0;
+  padding-inline: var(--density-cell-padding-x);
+}
+:root:has([data-theme='reui']) [data-slot='item'] {
+  min-height: var(--density-row-height);
+  padding-block: 0;
+}
+:root:has([data-theme='reui']) [data-density] .cn-button-size-default {
+  height: var(--density-control-height);
+}
+:root:has([data-theme='reui']) [data-slot='density-toolbar'] {
+  gap: var(--density-gap);
 }
