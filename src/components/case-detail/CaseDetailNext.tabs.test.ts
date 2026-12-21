@@ -4,9 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaseTabKey } from '@/lib/case-detail-tabs';
 import type { CaseDetailView } from '@/lib/case-detail/view';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import CaseDetailNext from './CaseDetailNext';
+import { signingLease } from './test-fixtures';
 
 // 新版案件詳情的頂層頁籤骨架（#1046）。頁籤的規則在 lib/case-detail/tabs.test.ts，這裡檢查畫面：
 // 沒有內容的頁籤不顯示、預設開哪一個、網址參數、下一步的連結、別的組織的成員看到什麼。
@@ -14,9 +14,8 @@ import CaseDetailNext from './CaseDetailNext';
 const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), useSearchParams: () => nav.params }));
 
-const TODAY = '2026-12-17';
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-const base = demoCaseDetail(detailAccountsFor('L-04')[0].email, 'L-04', TODAY)!;
+const base = signingLease();
 const view = (over: Partial<CaseDetailView> = {}): CaseDetailView => ({ ...base, scope: 'host', ...over });
 
 const pane = (name: string): ReactNode => createElement('p', null, `內容：${name}`);

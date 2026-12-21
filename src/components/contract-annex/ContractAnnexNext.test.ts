@@ -1,8 +1,7 @@
 // @vitest-environment node
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-import { annexAccountsFor, demoContractAnnex } from '@/lib/contract-annex/demo';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AnnexKind } from '@/lib/contract-annex/view';
 import { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_ITEMS, blankConditionAnnex, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
 import { OFFICIAL_CONDITION_ITEMS } from '@/lib/master-lease-annex/official.fixture';
@@ -11,18 +10,15 @@ import { REPAIR_ANNEX_ITEMS, blankRepairAnnex, renderRepairAnnex, repairAnnexSig
 import { canonical, withDeviations } from '@/lib/official-forms/verbatim-kit';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import ConditionAnnexForm from './ConditionAnnexForm';
-import ContractAnnexNext from './ContractAnnexNext';
+import ContractAnnexNext, { saveToContract } from './ContractAnnexNext';
 import RepairAnnexForm, { contactOptionLabels } from './RepairAnnexForm';
+import { annexView, type AnnexFixtureState } from './test-fixtures';
 
-// 附件一、附件三的畫面（#862）。資料在 lib/contract-annex/demo.test.ts，這裡檢查畫面有沒有把官方條文與欄位寫出來，以及送簽之後有沒有改寫的入口。
+// 附件一、附件三的畫面（#862）。資料庫的合約換成畫面的形狀在 lib/contract-annex/from-contract.test.ts，這裡檢查畫面有沒有把官方條文與欄位寫出來，以及送簽之後有沒有改寫的入口。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
-const open = (code: string, kind: AnnexKind) => demoContractAnnex(annexAccountsFor(code)[0].email, code, kind, '2026-12-17')!;
-const render = (code: string, kind: AnnexKind) => {
-  const view = open(code, kind);
-  return renderToStaticMarkup(createElement(ContractAnnexNext, { view, demo: true }));
-};
+const render = (kind: AnnexKind, state: AnnexFixtureState) => renderToStaticMarkup(createElement(ContractAnnexNext, { view: annexView(kind, state) }));
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 /** 只留文字：拿掉標籤、勾選框、底線與空白。 */
 const plain = (html: string) => canonical(html.replace(/<[^>]+>/g, '').replace(/[□■]/g, ''));
@@ -59,7 +55,7 @@ describe('附件一：條文逐字等於範本', () => {
 });
 
 describe('附件三：條文逐字等於範本', () => {
-  const view = open('P-03', 'repair');
+  const view = annexView('repair');
   const doc = renderRepairAnnex(blankRepairAnnex(), { lessorName: '', operatorName: '', contractDate: null });
   const html = renderToStaticMarkup(createElement(RepairAnnexForm, { annex: blankRepairAnnex(), doc, editable: true, onChange: () => undefined }));
 
@@ -87,30 +83,30 @@ describe('附件三：條文逐字等於範本', () => {
 
 describe('送簽之後不得改寫', () => {
   it.each([
-    ['P-04', 'condition'],
-    ['P-04', 'repair'],
-    ['P-05', 'condition'],
-    ['P-06', 'repair'],
-  ] as const)('%s 的 %s：沒有輸入欄、選項與儲存，說明不能改寫，內容是送簽時的文字', (code, kind) => {
-    const html = render(code, kind);
+    ['signing', 'condition'],
+    ['signing', 'repair'],
+    ['completed', 'condition'],
+    ['completed', 'repair'],
+  ] as const)('%s 的 %s：沒有輸入欄、選項與儲存，說明不能改寫，內容是送簽時的文字', (state, kind) => {
+    const html = render(kind, state);
     expect(html).not.toMatch(/<textarea|role="radio"|role="checkbox"/);
     expect(count(html, VISIBLE_INPUT)).toBe(0);
     expect(html).not.toContain('>儲存<');
     expect(html).not.toContain('新增設備或設施');
     expect(count(html, VISIBLE_SELECT)).toBe(0);
     expect(text(html)).toContain('不能改寫');
-    expect(text(html)).toContain('已完成' === open(code, kind).statusLabel ? '已完成' : '簽署中');
+    expect(text(html)).toContain(state === 'completed' ? '已完成' : '簽署中');
   });
 
   it('唯讀的內容印實心勾選與填的字', () => {
-    expect(text(render('P-04', 'condition'))).toContain('建物型態：華廈');
-    expect(text(render('P-04', 'condition'))).toContain('■有□無隔間');
-    expect(text(render('P-04', 'repair'))).toContain('■現狀');
-    expect(text(render('P-04', 'repair'))).toContain('大門×1');
+    expect(text(render('condition', 'signing'))).toContain('建物型態：華廈');
+    expect(text(render('condition', 'signing'))).toContain('■有□無隔間');
+    expect(text(render('repair', 'signing'))).toContain('■現狀');
+    expect(text(render('repair', 'signing'))).toContain('大門×1');
   });
 
   it('草稿可以填：有儲存、輸入欄，並列出還差的項目', () => {
-    const html = render('P-03', 'condition');
+    const html = render('condition', 'draft');
     expect(html).toContain('>儲存<');
     expect(count(html, VISIBLE_INPUT)).toBeGreaterThan(50);
     expect(text(html)).toMatch(/還差 \d+ 項才能隨契約書送簽/);
@@ -121,7 +117,7 @@ describe('送簽之後不得改寫', () => {
 
 describe('簽章欄的日期句', () => {
   const html = (kind: AnnexKind, signingMethod: 'online' | 'paper') =>
-    text(renderToStaticMarkup(createElement(ContractAnnexNext, { view: { ...open('P-03', kind), signingMethod }, demo: false })));
+    text(renderToStaticMarkup(createElement(ContractAnnexNext, { view: { ...annexView(kind), signingMethod } })));
 
   it('日期句取自 lib，依合約的簽署方式：電子簽署以完成日為準，紙本簽署印空白日期', () => {
     expect(html('condition', 'online')).toContain(conditionAnnexSigningDateLine('online'));
@@ -132,10 +128,6 @@ describe('簽章欄的日期句', () => {
     expect(html('repair', 'paper')).not.toContain('電子簽署完成日');
   });
 
-  it('示範資料預設電子簽署', () => {
-    expect(open('P-03', 'condition').signingMethod).toBe('online');
-  });
-
   it('畫面不自己寫日期句', () => {
     expect(readRepoFile('src/components/contract-annex/ContractAnnexNext.tsx')).not.toContain('電子簽署完成日');
   });
@@ -143,21 +135,23 @@ describe('簽章欄的日期句', () => {
 
 describe('版型與連結', () => {
   it('麵包屑是「案件 › 案件名稱 › 法定文件名」，標題是附件名，沒有示範資料標示，屬性欄寫簽章人', () => {
-    const html = render('P-04', 'condition');
-    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-04"/);
+    const view = annexView('condition', 'signing');
+    const html = render('condition', 'signing');
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/contracts/${view.id}"`));
     expect(html).toContain('>附件一　租賃標的現況確認書</h1>');
     expect(text(html)).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
     expect(html).not.toContain('account=');
     const aside = text(html.slice(html.indexOf('<aside')));
     expect(aside).toContain('出租人、包租業、租賃住宅管理人員');
-    expect(text(render('P-04', 'repair'))).toContain('簽章：出租人。');
+    expect(text(render('repair', 'signing'))).toContain('簽章：出租人。');
   });
 
   it('兩份附件互相連得到，目前這份不是連結', () => {
-    const html = render('P-03', 'condition');
-    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-03\/attachments\/repair/);
-    expect(html).not.toMatch(/<a[^>]*href="\/contracts\/P-03\/attachments\/condition[^>]*>附件一/);
+    const { id } = annexView('condition');
+    const html = render('condition', 'draft');
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/contracts/${id}/attachments/repair`));
+    expect(html).not.toMatch(new RegExp(`<a[^>]*href="/contracts/${id}/attachments/condition[^>]*>附件一`));
   });
 
   it('畫面不寫死官方文字：條文只來自 lib/master-lease-annex', () => {
@@ -167,20 +161,20 @@ describe('版型與連結', () => {
     }
   });
 
-  it('漏傳 demo 時不當成示範：沒有示範標示與帳號切換，連結不帶 account，儲存走合約欄位（#981）', () => {
-    const view = open('P-03', 'condition');
+  it('沒有示範標示與帳號切換，連結不帶 account（#981）', () => {
+    const view = annexView('condition');
     const html = renderToStaticMarkup(createElement(ContractAnnexNext, { view }));
     expect(text(html)).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
     expect(html).not.toContain('account=');
-    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-03"/);
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/contracts/${view.id}"`));
     expect(html).toMatch(/aria-live="polite"[^>]*>還沒有變更</);
   });
 });
 
 describe('唯讀成員與法務審閱標示（#1195）', () => {
   const NOTICE = '住宅包租契約書範本 v4 未經法務審閱，不得用於正式簽約';
-  const readOnly = (kind: AnnexKind) => ({ ...open('P-03', kind), editable: false, lockedReason: '你沒有編輯草稿的權限，只能查看內容。', legalNotice: NOTICE });
+  const readOnly = (kind: AnnexKind) => ({ ...annexView(kind), editable: false, lockedReason: '你沒有編輯草稿的權限，只能查看內容。', legalNotice: NOTICE });
 
   it.each(['condition', 'repair'] as const)('草稿但沒有編輯權限的成員看附件%s：沒有輸入欄、選項與儲存，說明原因', (kind) => {
     const html = renderToStaticMarkup(createElement(ContractAnnexNext, { view: readOnly(kind) }));
@@ -193,11 +187,32 @@ describe('唯讀成員與法務審閱標示（#1195）', () => {
 
   it('有 legalNotice 時畫面顯示同一句；沒有時不顯示', () => {
     expect(text(renderToStaticMarkup(createElement(ContractAnnexNext, { view: readOnly('condition') })))).toContain(NOTICE);
-    const none = renderToStaticMarkup(createElement(ContractAnnexNext, { view: { ...open('P-03', 'condition'), legalNotice: null } }));
+    const none = renderToStaticMarkup(createElement(ContractAnnexNext, { view: { ...annexView('condition'), legalNotice: null } }));
     expect(text(none)).not.toContain('未經法務審閱');
   });
+});
 
-  it('示範資料的附件頁也顯示標示（示範站與正式站相同）', () => {
-    expect(text(render('P-03', 'condition'))).toContain('未經法務審閱，不得用於正式簽約');
+// 附件頁的儲存一律寫進資料庫（#986）：沒有只更新畫面的示範儲存。
+describe('儲存寫回合約欄位', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('附件一與附件三各自 PUT 到這份合約，欄位是 conditionAnnex 與 repairAnnex', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const condition = annexView('condition');
+    const repair = annexView('repair');
+    await saveToContract(condition.id, 'condition', condition.conditionAnnex);
+    await saveToContract(repair.id, 'repair', repair.repairAnnex);
+    const [first, second] = fetchMock.mock.calls as unknown as [string, { method: string; body: string }][];
+    expect(first[0]).toBe(`/api/contracts/${condition.id}`);
+    expect(first[1].method).toBe('PUT');
+    expect(JSON.parse(first[1].body)).toEqual({ fields: { conditionAnnex: condition.conditionAnnex } });
+    expect(JSON.parse(second[1].body)).toEqual({ fields: { repairAnnex: repair.repairAnnex } });
+  });
+
+  it('伺服器不收（例如送簽之後）時拋出例外，畫面顯示儲存失敗', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 409 })));
+    const view = annexView('condition');
+    await expect(saveToContract(view.id, 'condition', view.conditionAnnex)).rejects.toThrow('儲存失敗（409）');
   });
 });

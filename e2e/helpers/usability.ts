@@ -8,8 +8,18 @@ import type { Page } from '@playwright/test';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** axe 的違規：規則 id → 節點數（U2、U3、U8 的自動化條目）。 */
-export async function axeCounts(page: Page): Promise<Record<string, number>> {
+export async function axeCounts(page: Page, findings?: string[]): Promise<Record<string, number>> {
   const result = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  // 失敗訊息要看得出是哪個元素：節點的選擇器，color-contrast 另附前景色、背景色與對比值（和 focus-not-visible 的元素清單同一個用意）
+  if (findings) {
+    for (const v of result.violations) {
+      for (const node of v.nodes) {
+        const data = node.any.map((check) => check.data as { fgColor?: string; bgColor?: string; contrastRatio?: number; expectedContrastRatio?: string } | null).find((d) => d?.fgColor);
+        const detail = data ? `（前景 ${data.fgColor}，背景 ${data.bgColor}，對比 ${data.contrastRatio}，要求 ${data.expectedContrastRatio}）` : '';
+        findings.push(`axe:${v.id} ${node.target.join(' ')}${detail}`);
+      }
+    }
+  }
   return Object.fromEntries(result.violations.map((v) => [`axe:${v.id}`, v.nodes.length]));
 }
 

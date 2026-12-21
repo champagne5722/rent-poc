@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { FILLED_MASTER_ANNEXES } from '../../src/lib/master-lease-annex/filled.fixture';
 import { resetCoOwnerNotice, seedCoOwnerConsent, seedInquiry, seedProperty, seedPublishedListing, seedVerifiedProperty, TWO_HALVES_ROSTER, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
+import { acceptedRequest, addPractitioner, assignPractitioner, createDraft, managerEmploymentId, must, ownerProperty, practitionerSeat, sendContract, signBox, startOwner, startPractice, taipeiDate, type Actor, type PracticeActor } from '../helpers/business';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 import { clickUntil } from '../helpers/ui';
@@ -31,8 +33,12 @@ interface Target {
   frame?: boolean;
   /** 等這個名稱的按鈕出現才量。給頁面載入後才出現的內容用，例如地圖的租金標籤 */
   waitForButton?: string;
+  /** 等這段文字出現才量。給用測試資料組網址的頁用：開到「找不到」的頁不會有這段文字，所以量到零違規也不會被當成通過 */
+  waitForText?: string | RegExp;
   /** 載入後點列表的這一列，量右側摘要開著的樣子。值是列的文字 */
   openRow?: RegExp;
+  /** 用業者的身分開（包租合約屬於業者組織，預設登入的組織看不到）。沒寫是預設登入的組織 */
+  as?: 'practice';
   /** 量之前先把資料推到這個狀態（依清單的順序執行，前一個狀態的結果會留著）。共有人同意的各個狀態用 */
   prepare?: (page: Page, seeded: Seeded) => Promise<void>;
 }
@@ -48,6 +54,10 @@ interface Seeded {
   /** 兩位共有人（各二分之一）的物件所屬的草稿案件（#1052）。測試建立的共有物件，不是種子資料 */
   coOwnedCaseId: string;
   coOwnedContractId: string;
+  /** 業者的包租合約（#986）：草稿，附件一與附件三可填。測試建立的，不是種子資料 */
+  masterLeaseDraftId: string;
+  /** 業者的包租合約：已送簽，內容固定 */
+  masterLeaseSentId: string;
 }
 
 const BACKOFFICE = { frame: true };
@@ -67,6 +77,35 @@ async function agreeCoOwnerNotice(page: Page, contractId: string): Promise<void>
   if (!response.ok()) throw new Error(`同意共有人同意書的個資告知失敗：${response.status()} ${await response.text()}`);
 }
 
+/**
+ * 業者組織的包租合約：屋主與業者各一個身分，業者接受申請後建立草稿，補齊欄位與簽署區；send 為 true 時再送簽。
+ * 做法和 five-businesses.e2e.ts 的 masterLeaseUntilConsentPending 相同（建立入口 #946 做好前走與畫面相同的 API，#955）。
+ */
+async function seedMasterLease(browser: Browser, owner: Actor, practice: PracticeActor, managerId: string, label: string, send: boolean): Promise<string> {
+  // 草稿留一個必填項沒填（現況確認書第 4 項的其他消防設施），附件頁才量得到「還差的項目」清單；送簽的合約必須填齊
+  const choices = Object.fromEntries(Object.entries(FILLED_MASTER_ANNEXES.conditionAnnex?.choices ?? {}).filter(([key]) => key !== 'fireEquipment'));
+  const annexes = send ? FILLED_MASTER_ANNEXES : { ...FILLED_MASTER_ANNEXES, conditionAnnex: { ...FILLED_MASTER_ANNEXES.conditionAnnex, choices } };
+  const pp = practice.page;
+  const property = await ownerProperty(browser, owner, `E2E 可用性 ${label} ${uniqueSuffix()}`);
+  const { requestId, practicePropertyId } = await acceptedRequest(owner, practice, { kind: 'master_lease', property, employmentId: managerId });
+  const { contractId } = await createDraft(pp, { case_kind: 'master_lease', property_id: practicePropertyId, request_id: requestId });
+  const seat = await practitionerSeat(pp, contractId);
+  await assignPractitioner(pp, contractId, seat);
+  const box = { page: 0, x: 0.1, y: 0.1, ...signBox };
+  await must(pp, '補包租契約欄位', 'PUT', `/api/contracts/${contractId}`, {
+    data: {
+      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...annexes, contractDate: taipeiDate(0) },
+      signature_fields: [
+        { id: 'a', signer: 'party_a', ...box },
+        { id: 'b', signer: 'party_b', ...box, y: 0.3 },
+        { id: 'p', signer: 'practitioner', slot: seat.ruleId, ...box, y: 0.5 },
+      ],
+    },
+  });
+  if (send) await sendContract(pp, contractId);
+  return contractId;
+}
+
 const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: true };
 
 const TARGETS: Target[] = [
@@ -78,7 +117,7 @@ const TARGETS: Target[] = [
   { name: '新版案件列表', path: '/cases', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
-  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
+  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   // 共有人同意區（#1052）：用測試建立的共有物件。個資告知記在當事人上，別的測試可能已同意過，所以告知前要先退回再量。依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
   // 業者主辦與送簽後的樣子沒有量：沒有互動元件，結構與下面這三個狀態共用同一組元素
   { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...BACKOFFICE, prepare: (p, s) => resetCoOwnerNotice(p, s.coOwnedContractId), waitForButton: '不同意' },
@@ -96,36 +135,38 @@ const TARGETS: Target[] = [
     prepare: (p, s) => seedCoOwnerConsent(p, s.coOwnedContractId),
     waitForButton: '撤下',
   },
-  { name: '新版文件頁', path: '/contracts/L-05b', ...BACKOFFICE },
-  { name: '新版附件一現況確認書', path: '/contracts/P-03/attachments/condition', ...BACKOFFICE },
-  { name: '新版附件一現況確認書（送簽後）', path: '/contracts/P-04/attachments/condition', ...BACKOFFICE },
-  { name: '新版附件三修繕費用確認書', path: '/contracts/P-03/attachments/repair', ...BACKOFFICE },
-  { name: '新版附件三修繕費用確認書（送簽後）', path: '/contracts/P-04/attachments/repair', ...BACKOFFICE },
+  // 文件頁與附件頁一律讀資料庫（#986）：示範代號的網址已是找不到。原本的 /contracts/L-05b（生效中的租賃合約）、P-03 與 P-04
+  // 改開測試開頭建立的業者包租合約：文件頁開送簽後的合約，附件頁開草稿與送簽後各一份
+  { name: '新版文件頁', path: (s) => `/contracts/${s.masterLeaseSentId}`, as: 'practice', ...BACKOFFICE, waitForText: /包租契約書/ },
+  { name: '新版附件一現況確認書', path: (s) => `/contracts/${s.masterLeaseDraftId}/attachments/condition`, as: 'practice', ...BACKOFFICE, waitForText: /附件一/ },
+  { name: '新版附件一現況確認書（送簽後）', path: (s) => `/contracts/${s.masterLeaseSentId}/attachments/condition`, as: 'practice', ...BACKOFFICE, waitForText: /附件一/ },
+  { name: '新版附件三修繕費用確認書', path: (s) => `/contracts/${s.masterLeaseDraftId}/attachments/repair`, as: 'practice', ...BACKOFFICE, waitForText: /附件三/ },
+  { name: '新版附件三修繕費用確認書（送簽後）', path: (s) => `/contracts/${s.masterLeaseSentId}/attachments/repair`, as: 'practice', ...BACKOFFICE, waitForText: /附件三/ },
   // 資料庫的合約（#914）：網址是合約的 ID，草稿沒有簽署人
-  { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE },
+  { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE, waitForText: /住宅租賃契約書/ },
   // 新版草稿續編（#949）：租賃草稿的欄位、缺項清單與審閱期
-  { name: '新版草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
+  { name: '新版草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE, waitForText: /契約書/ },
   // 我的待辦、資產列表與資產總覽一律讀資料庫（#986）：原本帶 account 的示範網址與不帶的網址相同，已合併
   { name: '新版資產列表（資料庫）', path: '/properties', ...BACKOFFICE },
   // 資產詳情一律讀資料庫（#915、#986）：示範代號的網址已是找不到，原本的 /properties/RE-05 與它的案件分頁併入下面兩筆（開測試開頭建立的物件）
-  { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
-  { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?tab=cases`, ...BACKOFFICE },
+  { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
+  { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?tab=cases`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   { name: '新版資產列表的摘要（資料庫）', path: '/properties', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
   { name: '新版資產總覽', path: '/owner' },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
   // 舊的合約網址導到新頁（#955）：列表導到案件列表，建立合約導到資產的案件分頁，量的是導向後的頁面
   { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },
-  { name: '舊網址：建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE },
+  { name: '舊網址：建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   { name: '詢問', path: '/inquiries', ...BACKOFFICE },
-  { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE },
+  { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE, waitForText: '詢問內容' },
   { name: '通知', path: '/notifications', ...BACKOFFICE },
   { name: '成員', path: '/settings/members', ...BACKOFFICE },
   { name: '前台首頁', path: '/rent', ...FRONT },
   { name: '前台搜尋', path: '/rent/search', ...FRONT, waitForButton: 'NT$ 18,000' },
   { name: '前台搜尋（桌機）', path: '/rent/search', ...FRONT, viewport: { width: 1440, height: 900 }, waitForButton: 'NT$ 18,000' },
-  { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT },
-  { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 } },
+  { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, waitForText: /NT\$\s?18,000/ },
+  { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 }, waitForText: /NT\$\s?18,000/ },
 ];
 
 /** 地圖的圖資改成空的，結果才不受外部服務影響。標籤、按鈕與說明都是頁面自己的元素，照常量得到。 */
@@ -162,6 +203,8 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
 
 /** 焦點不可見的元素清單（依頁面名稱）。失敗訊息附上，讓人不用開 trace 就知道是哪個元件 */
 const focusFindings: Record<string, string[]> = {};
+/** axe 違規的元素清單（依頁面名稱）：多於基準時附在失敗訊息上 */
+const axeFindings: Record<string, string[]> = {};
 
 async function measure(page: Page, target: Target, seeded: Seeded): Promise<Record<string, number>> {
   if (target.viewport) await page.setViewportSize(target.viewport);
@@ -171,6 +214,18 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
   };
   await load();
   if (target.waitForButton) await waitForButtonOrReload(page, { pageName: target.name, button: target.waitForButton, reload: load });
+  if (target.waitForText) {
+    const wait = () => page.getByText(target.waitForText as string | RegExp).first().waitFor({ timeout: 30_000 });
+    try {
+      await wait();
+    } catch {
+      // 開發伺服器重啟後資料可能還沒恢復：重新載入一次，仍等不到才失敗
+      await load();
+      await wait().catch((error: unknown) => {
+        throw new Error(`「${target.name}」等不到文字 ${String(target.waitForText)}：開到的可能不是這一頁。${String(error)}`, { cause: error });
+      });
+    }
+  }
   if (target.openRow) {
     const row = page.getByRole('button', { name: target.openRow });
     const panel = page.getByRole('dialog');
@@ -180,7 +235,9 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
     // 清單保持可見：摘要開著時，點的那一列還在畫面上
     await expect(row).toBeVisible();
   }
-  const counts: Record<string, number> = await axeCounts(page);
+  const axeFound: string[] = [];
+  const counts: Record<string, number> = await axeCounts(page, axeFound);
+  if (axeFound.length > 0) axeFindings[target.name] = axeFound;
   if (target.touch) {
     const small = await smallTouchTargetCount(page);
     if (small > 0) counts['touch-target-under-44px'] = small;
@@ -206,7 +263,7 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`, '台北市大安區和平東路二段 101 號 3 樓');
   const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#8aa' } }).png().toBuffer();
   const listingId = await seedPublishedListing(page, listed.id, [photo, photo, photo]);
-  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId), coOwnedCaseId: '', coOwnedContractId: '' };
+  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId), coOwnedCaseId: '', coOwnedContractId: '', masterLeaseDraftId: '', masterLeaseSentId: '' };
 
   // 共有物件：第 2 列（王○華）是共有人。每次執行都新建，名稱帶隨機尾碼
   const coOwned = await seedProperty(page, `E2E 共有 ${uniqueSuffix()}`, '台北市大安區和平東路二段 102 號 3 樓');
@@ -215,6 +272,22 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   seeded.coOwnedCaseId = coOwnedDraft.caseId;
   seeded.coOwnedContractId = coOwnedDraft.contractId;
 
+  // 業者的包租合約：屋主與業者各開一個身分，業者的身分給 as: 'practice' 的頁面用
+  const owner = await startOwner(browser, 'usability');
+  const practice = await startPractice(browser, { tag: 'usability', kinds: ['management', 'master_lease'] });
+  try {
+    await addPractitioner(browser, practice, 'rental_housing_manager');
+    const managerId = await managerEmploymentId(practice);
+    seeded.masterLeaseDraftId = await seedMasterLease(browser, owner, practice, managerId, '包租草稿', false);
+    seeded.masterLeaseSentId = await seedMasterLease(browser, owner, practice, managerId, '包租送簽', true);
+
+    await measureAll(page, practice.page, browser, seeded);
+  } finally {
+    for (const actor of [owner, practice]) await actor.context.close().catch(() => undefined);
+  }
+});
+
+async function measureAll(page: Page, practicePage: Page, browser: Browser, seeded: Seeded): Promise<void> {
   const actual: Counts = {};
   for (const target of TARGETS) {
     if (target.prepare) await target.prepare(page, seeded);
@@ -226,8 +299,9 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
       actual[target.name] = await measure(anon, target, seeded);
       await context.close();
     } else {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      actual[target.name] = await measure(page, target, seeded);
+      const who = target.as === 'practice' ? practicePage : page;
+      await who.setViewportSize({ width: 1440, height: 900 });
+      actual[target.name] = await measure(who, target, seeded);
     }
   }
 
@@ -244,9 +318,9 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
     for (const key of new Set([...Object.keys(now), ...Object.keys(before)])) {
       const a = now[key] ?? 0;
       const b = before[key] ?? 0;
-      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : ''}`);
+      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : key.startsWith('axe:') ? `。元素：${(axeFindings[target.name] ?? []).filter((x) => x.startsWith(key)).join('；')}` : ''}`);
       if (a < b) diffs.push(`${target.name}：${key} 從 ${b} 降到 ${a}，請把基準降下來`);
     }
   }
   expect(diffs, diffs.join('\n')).toEqual([]);
-});
+}

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { demoDataEnabled } from './enabled';
 import { ACCOUNTS } from './mock-data/organizations';
-import { demoLoginAccounts, demoLoginAccountsFor, manualAccountsTable } from './login-accounts';
+import { DEMO_SERVICE_NAME, demoAccountsEnabled, demoLoginAccounts, demoLoginAccountsFor, manualAccountsTable } from './login-accounts';
 
 // 登入頁與無組織畫面的示範帳號清單（#1088）。清單只由示範資料的帳號定義產生，示範站以外不產生。
 
@@ -33,12 +32,39 @@ describe('示範帳號清單', () => {
     expect(demoLoginAccountsFor({ NODE_ENV: 'production', K_SERVICE: 'rent-poc-demo' })).not.toBeNull();
     expect(demoLoginAccountsFor({ NODE_ENV: 'production' })).toBeNull();
     expect(demoLoginAccountsFor({ NODE_ENV: 'production', K_SERVICE: 'rent-poc' })).toBeNull();
-    expect(demoDataEnabled({ NODE_ENV: 'production' })).toBe(false);
   });
 
   it('手冊用的表每個帳號一列，不含代辦帳號', () => {
     const table = manualAccountsTable();
     for (const a of ACCOUNTS.filter((x) => x.canLogin)) expect(table).toContain(`\`${a.email}\``);
     expect(table).not.toContain('lee.proxy@example.com');
+  });
+});
+
+describe('demoAccountsEnabled（#955）：示範帳號只在示範或測試環境出現', () => {
+  it('開發與測試（NODE_ENV 不是 production）啟用', () => {
+    expect(demoAccountsEnabled({ NODE_ENV: 'development' })).toBe(true);
+    expect(demoAccountsEnabled({ NODE_ENV: 'test' })).toBe(true);
+    expect(demoAccountsEnabled({})).toBe(true);
+  });
+
+  it('示範站（Cloud Run 服務 rent-poc-demo）啟用', () => {
+    expect(demoAccountsEnabled({ NODE_ENV: 'production', K_SERVICE: DEMO_SERVICE_NAME })).toBe(true);
+  });
+
+  it('其他正式環境不啟用：production 建置、不是示範站的服務', () => {
+    expect(demoAccountsEnabled({ NODE_ENV: 'production' })).toBe(false);
+    expect(demoAccountsEnabled({ NODE_ENV: 'production', K_SERVICE: 'rent-poc' })).toBe(false);
+  });
+
+  // E2E 在正式建置上跑（#1131，scripts/e2e/run-e2e.sh）：NODE_ENV 一定是 production，靠外殼設定 E2E_DEMO_DATA 宣告自己是測試環境。
+  // 只在不是 Cloud Run 時有效：部署的環境一定有 K_SERVICE，設錯這個變數也不會讓正式站出現示範帳號。
+  it('正式建置的 E2E（E2E_DEMO_DATA=1、不在 Cloud Run）啟用', () => {
+    expect(demoAccountsEnabled({ NODE_ENV: 'production', E2E_DEMO_DATA: '1' })).toBe(true);
+  });
+
+  it('在 Cloud Run 上 E2E_DEMO_DATA 無效；值不是 1 也無效', () => {
+    expect(demoAccountsEnabled({ NODE_ENV: 'production', K_SERVICE: 'rent-poc', E2E_DEMO_DATA: '1' })).toBe(false);
+    expect(demoAccountsEnabled({ NODE_ENV: 'production', E2E_DEMO_DATA: 'true' })).toBe(false);
   });
 });

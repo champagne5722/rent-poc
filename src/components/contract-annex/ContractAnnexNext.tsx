@@ -18,22 +18,20 @@ import RepairAnnexForm from './RepairAnnexForm';
 // 版型是工作區加屬性欄（WorkspaceFrame）：標題是附件名，內容是照官方範本排的表單。
 // 草稿可以填，缺漏用和送簽前檢核同一個函式列出；送簽之後內容固定，畫面沒有任何輸入與儲存（data-model 2.2）。
 // 條文與欄位都來自 lib/master-lease-annex，這裡只排版。附件二由契約帶出，不在這裡填。
-// 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
-// 儲存：預設經 PUT /api/contracts/[id] 寫回合約欄位；資料還沒寫進資料庫的案件（案件代號）由頁面傳 demo，儲存只更新這個畫面，重新整理會還原。
+// 沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=（#981）。
+// 儲存：預設經 PUT /api/contracts/[id] 寫回合約欄位（#986）。
 // 簽章欄的日期句來自 lib，依合約的簽署方式（電子簽署以完成日為準，紙本簽署印空白日期）。
 
 export interface ContractAnnexNextProps {
   view: ContractAnnexView;
-  /** 資料還沒寫進資料庫（網址是案件代號）時才傳 true：儲存只更新這個畫面。預設是 false：儲存寫回合約欄位，漏傳時不會變成示範。 */
-  demo?: boolean;
-  /** 儲存草稿。沒給時：資料庫的合約用 PUT /api/contracts/[id]，示範資料只在畫面上標示已儲存。 */
+  /** 儲存草稿。沒給時用 PUT /api/contracts/[id] 寫回合約欄位。 */
   onSave?: (annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']) => void | Promise<void>;
 }
 
 const ROW = 'flex min-h-9 items-start gap-2 border-b px-1 py-2 text-sm';
 
 /** 資料庫的合約：寫回合約欄位。API 只收草稿，送簽之後回錯誤。 */
-async function saveToContract(id: string, kind: ContractAnnexView['kind'], annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']): Promise<void> {
+export async function saveToContract(id: string, kind: ContractAnnexView['kind'], annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']): Promise<void> {
   const response = await fetch(`/api/contracts/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
@@ -42,8 +40,8 @@ async function saveToContract(id: string, kind: ContractAnnexView['kind'], annex
   if (!response.ok) throw new Error(`儲存失敗（${response.status}）`);
 }
 
-export default function ContractAnnexNext({ view, demo = false, onSave: onSaveProp }: ContractAnnexNextProps) {
-  const onSave = onSaveProp ?? (demo ? undefined : (annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']) => saveToContract(view.id, view.kind, annex));
+export default function ContractAnnexNext({ view, onSave: onSaveProp }: ContractAnnexNextProps) {
+  const onSave = onSaveProp ?? ((annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']) => saveToContract(view.id, view.kind, annex));
   const [condition, setCondition] = useState(view.conditionAnnex);
   const [repair, setRepair] = useState(view.repairAnnex);
   const [saved, setSaved] = useState({ condition: view.conditionAnnex, repair: view.repairAnnex });
@@ -60,7 +58,7 @@ export default function ContractAnnexNext({ view, demo = false, onSave: onSavePr
     const snapshot = current;
     setSaveError(null);
     try {
-      await onSave?.(snapshot);
+      await onSave(snapshot);
     } catch {
       setSaveError('儲存失敗，內容還沒有存下來。請再按一次儲存。');
       return;
@@ -91,7 +89,7 @@ export default function ContractAnnexNext({ view, demo = false, onSave: onSavePr
       ]}
       tag={<Badge variant="outline">{view.statusLabel}</Badge>}
       context={<>{view.documentName}，主辦：{view.host}</>}
-      status={view.editable ? (dirty ? '有尚未儲存的變更' : !savedOnce ? '還沒有變更' : demo && !onSaveProp ? '已儲存在這個畫面，重新整理後還原' : '已儲存') : undefined}
+      status={view.editable ? (dirty ? '有尚未儲存的變更' : !savedOnce ? '還沒有變更' : '已儲存') : undefined}
       error={saveError}
       actions={
         <>

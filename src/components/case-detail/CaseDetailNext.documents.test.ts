@@ -3,10 +3,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailDocumentAction, CaseDetailItem, CaseDetailView } from '@/lib/case-detail/view';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import CaseDetailNext from './CaseDetailNext';
 import { SendDocumentConfirmSummary, WithdrawConfirmSummary } from './CaseDocumentActions';
+import { signingLease } from './test-fixtures';
 
 // 新版案件詳情文件項目列上的操作（#1047）：重送附件二、送簽不動產說明書、下載已簽檔。
 // 判斷由 lib/case-detail/document-actions 給出；這裡檢查畫面：按鈕出現的位置、停用原因、確認內容、主要按鈕數量。
@@ -14,7 +14,7 @@ import { SendDocumentConfirmSummary, WithdrawConfirmSummary } from './CaseDocume
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-const base = demoCaseDetail(detailAccountsFor('L-04')[0].email, 'L-04', '2026-12-17')!;
+const base = signingLease();
 const item = (requirementKey: string, title: string, over: Partial<CaseDetailItem> = {}): CaseDetailItem => ({
   requirementKey, title, required: true, status: 'todo', statusLabel: '還沒送簽', next: '送簽', tone: 'current', documentId: null, ...over,
 });
@@ -137,7 +137,8 @@ describe('撤回簽署中的文件（#1084）', () => {
 
   it('危險按鈕不用預設的 destructive 變體當觸發鈕（對比不足），確認鍵用實心紅底白字，沿用 AlertDialog', () => {
     const source = readRepoFile('src/components/case-detail/CaseDocumentActions.tsx');
-    expect(source).toMatch(/border-destructive\/50 text-destructive/);
+    expect(source).toMatch(/className=\{DANGER_TRIGGER\}/);
+    expect(readRepoFile('src/components/workspace/danger-trigger.ts')).toMatch(/border-destructive\/50 text-destructive/);
     expect(source).toMatch(/bg-destructive text-white/);
   });
 });

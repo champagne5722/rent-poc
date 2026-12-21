@@ -4,10 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailMember, CaseDetailView } from '@/lib/case-detail/view';
 import type { InspectionConfirmation, InspectionView } from '@/lib/inspection-records/types';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import { casePanes } from '../case-panes';
 import { HandoverBody, type HandoverBodyProps, type HandoverLoad } from './CaseHandover';
 import HandoverCertificate, { SignLinkRow, SigningProgress } from './HandoverCertificate';
+import { signingLease } from '../test-fixtures';
 
 // 新版案件詳情「點交與修繕」頁籤的點交部分（#1040）：畫什麼、誰能按什麼、不顯示網址。網路呼叫的形狀在 inspection-api.test.ts。
 
@@ -162,7 +162,7 @@ describe('點交證明的簽署進度與簽署連結（R5、R9）', () => {
 });
 
 describe('頁籤內容的掛載（#1046 的 panes）', () => {
-  const base = demoCaseDetail(detailAccountsFor('L-04')[0].email, 'L-04', '2026-12-17')!;
+  const base = signingLease();
   const view = (over: Partial<CaseDetailView>): CaseDetailView => ({ ...base, scope: 'host', ...over });
 
   it('主辦組織的租賃類案件有點交與修繕的內容', () => {
