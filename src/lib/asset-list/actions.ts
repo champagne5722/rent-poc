@@ -67,6 +67,12 @@ export function availableFlowActions(viewer: FlowActionViewer, units: readonly (
   if (viewer.canCreate === false) return [];
   const open = (unit: readonly FlowActionCase[], kind: CaseKind) => unit.some((c) => c.kind === kind && isOpenCaseState(c.state));
   const candidates: CaseKind[] = [];
+  // 從申請建立的種類，已在 sourced 確認來源單位空著，不再用「任一單位空著」重複判斷
+  const fromSource = new Set<CaseKind>();
+  const addFromSource = (kind: CaseKind) => {
+    candidates.push(kind);
+    fromSource.add(kind);
+  };
   if (viewer.side === 'owner') candidates.push(...OWNER_ORDER);
   else {
     // 業者的租賃案件是代管：伺服端要求代管業別，只有經紀業別的不列（#1249）
@@ -75,13 +81,13 @@ export function availableFlowActions(viewer: FlowActionViewer, units: readonly (
     // 整戶被分租單位取代後，申請原本涵蓋的整戶仍是伺服端接受的來源（#1255），所以一併看
     const sourced = (kind: CaseKind, requested: readonly boolean[] | undefined, key: keyof FlowSources) =>
       units.some((u, i) => requested?.[i] === true && !open(u, kind)) || retired.some((r) => r.sources[key] === true && !open(r.cases, kind));
-    if (viewer.capabilities.includes('rental_management') && sourced('management', sources.management, 'management')) candidates.push('management');
-    if (viewer.capabilities.includes('brokerage') && sourced('letting_mandate', sources.lettingMandate, 'lettingMandate')) candidates.push('letting_mandate');
-    if (viewer.capabilities.includes('master_lease_business') && sourced('master_lease', sources.masterLease, 'masterLease')) candidates.push('master_lease');
+    if (viewer.capabilities.includes('rental_management') && sourced('management', sources.management, 'management')) addFromSource('management');
+    if (viewer.capabilities.includes('brokerage') && sourced('letting_mandate', sources.lettingMandate, 'lettingMandate')) addFromSource('letting_mandate');
+    if (viewer.capabilities.includes('master_lease_business') && sourced('master_lease', sources.masterLease, 'masterLease')) addFromSource('master_lease');
     const masterLeasing = units.some((u) => u.some((c) => c.kind === 'master_lease' && c.state === 'active' && c.hostOrg === viewer.orgId));
     if (viewer.capabilities.includes('master_lease_business') && masterLeasing) candidates.push('sublease');
   }
-  return candidates.filter((kind) => !EXCLUSIVE.has(kind) || units.some((u) => !open(u, kind)) || retired.some((r) => !open(r.cases, kind)));
+  return candidates.filter((kind) => fromSource.has(kind) || !EXCLUSIVE.has(kind) || units.some((u) => !open(u, kind)));
 }
 
 /** 一件資產的事實：資產列表與資產詳情用同一份輸入，各自讀資料庫後組出來。 */
