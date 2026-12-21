@@ -108,13 +108,13 @@ async function readMovables(tx: OrgTx, assets: readonly Asset[]): Promise<LiveMo
 
 const CAPABILITY_OF_LICENSE: Record<string, OrgCapability> = { management: 'rental_management', master_lease: 'master_lease_business', brokerage: 'brokerage' };
 
-async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
+export async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
   const registration = await getMyRegistration(tx);
   return (registration?.licenses ?? []).filter((l) => l.state === 'verified' && CAPABILITY_OF_LICENSE[l.kind]).map((l) => CAPABILITY_OF_LICENSE[l.kind]!);
 }
 
 /** 已接受的住宅包租申請涵蓋的租賃單位（#947）。只有包租業者讀；申請的單位只在申請現在有效時才有。 */
-async function readMasterLeaseRequestUnits(tx: OrgTx, now: Date, capabilities: readonly OrgCapability[]): Promise<Set<string>> {
+export async function readMasterLeaseRequestUnits(tx: OrgTx, now: Date, capabilities: readonly OrgCapability[]): Promise<Set<string>> {
   if (!capabilities.includes('master_lease_business')) return new Set();
   const requests = await listPracticeRequests(tx, now);
   return new Set(requests.filter((r) => r.kind === 'master_lease' && r.status === 'accepted').flatMap((r) => r.units.map((u) => u.rental_unit_id)));

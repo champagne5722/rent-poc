@@ -10,7 +10,7 @@ import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/reui/ui/radio-group';
 import { errorProps } from '@/components/field-error';
-import { loadConsentList, loadRoster, postNotice, postUpload, postWithdraw } from './co-owner-consent-api';
+import { loadConsentList, loadRoster, postNotice, postUpload, postWithdraw, rereadRoster } from './co-owner-consent-api';
 import { CASE_CO_OWNER_TEXT, CO_OWNER_GAP_TEXT, coOwnerRowsOf, uploadErrorsOf, type UploadErrors } from '@/lib/case-detail/co-owner-consent';
 import type { CaseDetailCoOwnerConsent } from '@/lib/case-detail/view';
 import {
@@ -238,6 +238,13 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
     setTimeout(() => document.getElementById(target)?.focus(), 0);
   };
 
+  // 重讀所有權部。讀到就換掉名單並清掉錯誤；讀不到時留著舊名單與錯誤，已選的檔案與種類都不動
+  const reread = async () => {
+    const result = await rereadRoster(propertyId);
+    if (result.roster) setRoster(result.roster);
+    setRosterFailed(result.failed);
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy || !roster) return;
@@ -271,10 +278,7 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
     // 所有權部換新：只清掉已選的列，檔案與種類留著。重讀期間表單不卸載（roster 留著舊的，讀到新的再換）
     if (failure.rereadRoster) {
       setCovered([]);
-      void loadRoster(propertyId).then((fresh) => {
-        if (fresh) setRoster(fresh);
-        else setRosterFailed(true);
-      });
+      void reread();
     }
     if (failure.field === 'file' || failure.field === 'covered') {
       setErrors({ [failure.field]: failure.text });
@@ -348,7 +352,7 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
             {rosterFailed && (
               <div className="flex flex-col items-start gap-2">
                 <p role="alert" className="text-destructive">{ROSTER_LOAD_FAILED_TEXT}</p>
-                <Button size="sm" variant="outline" onClick={() => setRosterFailed(false)}>
+                <Button size="sm" variant="outline" onClick={() => void reread()}>
                   {RELOAD_LABEL}
                 </Button>
               </div>

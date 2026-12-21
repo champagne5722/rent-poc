@@ -45,3 +45,27 @@ export function availableFlowActions(viewer: FlowActionViewer, units: readonly (
   }
   return candidates.filter((kind) => !EXCLUSIVE.has(kind) || units.some((u) => !open(u, kind)));
 }
+
+/** 一件資產的事實：資產列表與資產詳情用同一份輸入，各自讀資料庫後組出來。 */
+export interface FlowActionAsset {
+  /** 是呼叫者自己持有的資產；受託管理的是 false。 */
+  owned: boolean;
+  /** 已封存的資產不列任何可新增的案件。 */
+  archived: boolean;
+  /** 這件資產列出的租賃單位，每個帶讀得到的全部案件。 */
+  units: readonly { rentalUnitId: string; cases: readonly FlowActionCase[] }[];
+}
+
+/**
+ * 「這件資產能新增哪幾種案件」的唯一判定（#1216）。資產列表的「發起流動」與資產詳情的動作都呼叫它，
+ * 同一個帳號、同一件資產，兩頁列出相同的種類與順序。伺服端建立案件時的檢查另有一份，這裡不放寬它。
+ * @param masterLeaseUnitIds 有已接受的住宅包租申請涵蓋的租賃單位（#947）。
+ */
+export function flowActionsOf(viewer: Omit<FlowActionViewer, 'side'>, asset: FlowActionAsset, masterLeaseUnitIds: ReadonlySet<string>): CaseKind[] {
+  if (asset.archived) return [];
+  return availableFlowActions(
+    { ...viewer, side: asset.owned ? 'owner' : 'operator' },
+    asset.units.map((u) => u.cases),
+    asset.units.map((u) => masterLeaseUnitIds.has(u.rentalUnitId)),
+  );
+}

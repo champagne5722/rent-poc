@@ -1,7 +1,7 @@
 import { BUSINESS_DEFINITIONS, caseModel, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts, type RentalMode } from '../case-model';
 import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
-import { availableFlowActions, ENDED_CASE_STATES, type FlowActionViewer, type OrgCapability } from './actions';
+import { ENDED_CASE_STATES, flowActionsOf, type OrgCapability } from './actions';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from './flow';
 import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
@@ -267,11 +267,17 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
       unconfirmedOf: (id) => (unitMovables.get(id) ?? []).filter((m) => m.unconfirmed).length,
     }),
   );
-  const viewer: FlowActionViewer = { side: p.owned ? 'owner' : 'operator', orgId: input.viewer.orgId, capabilities: input.viewer.capabilities };
-  const actions = availableFlowActions(
-    viewer,
-    p.units.map((u) => onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId }))),
-    p.units.map((u) => input.masterLeaseRequestUnitIds?.has(u.rentalUnitId) === true),
+  const actions = flowActionsOf(
+    { orgId: input.viewer.orgId, capabilities: input.viewer.capabilities },
+    {
+      owned: p.owned,
+      archived: false,
+      units: p.units.map((u) => ({
+        rentalUnitId: u.rentalUnitId,
+        cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),
+      })),
+    },
+    input.masterLeaseRequestUnitIds ?? new Set(),
   ).map((kind) => ({ kind, label: `新增${caseNameOf(kind)}` }));
 
   const layoutText = p.size === null ? p.type : `${p.type} ${p.size} 坪`;

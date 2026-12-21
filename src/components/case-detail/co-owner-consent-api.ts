@@ -33,6 +33,15 @@ export async function loadRoster(propertyId: string): Promise<PropertyOwnershipR
   }
 }
 
+/**
+ * 重讀所有權部（#1216）。讀到時回新名單並清掉失敗；讀不到時 roster 是 null、failed 是 true，呼叫端留著畫面上的舊名單。
+ * 「重新讀取」按鈕與上傳被擋下後的重讀都走這裡：畫面還留著舊名單時，只改失敗旗標不會再讀，所以必須明確呼叫。
+ */
+export async function rereadRoster(propertyId: string): Promise<{ roster: PropertyOwnershipRoster | null; failed: boolean }> {
+  const roster = await loadRoster(propertyId);
+  return { roster, failed: roster === null };
+}
+
 export type NoticeResult = { ok: true; list: CoOwnerConsentList } | { ok: false; text: string; stale: boolean };
 
 export async function postNotice(contractId: string, decision: 'agree' | 'object', version: number): Promise<NoticeResult> {

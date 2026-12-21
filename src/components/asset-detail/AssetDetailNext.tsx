@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
+import { ChevronDown, CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
 import { Button } from '@/components/reui/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/reui/ui/dropdown-menu';
 import { hasCreateScreen } from '@/lib/case-create/entries';
 import type { NewCaseKind } from '@/lib/property-case-entry';
 import AddSubletUnitDialog from './AddSubletUnitDialog';
@@ -38,6 +39,9 @@ const GROUP_ICON: Record<TimelineGroup, { icon: LucideIcon; className: string }>
   upcoming: { icon: CircleDashed, className: 'text-muted-foreground' },
   ended: { icon: CircleCheck, className: 'text-muted-foreground' },
 };
+
+/** 資產列表的列選單與資產詳情的動作選單同一個名稱。 */
+const FLOW_MENU_LABEL = '發起流動';
 
 const ROW = 'flex min-h-11 items-start gap-2.5 border-b px-1 py-2 text-sm';
 
@@ -92,18 +96,31 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
         aside={{ facts: detail.facts }}
         actions={
           <>
-            {creatable.map((a) => (
-              <Button
-                key={a.kind}
-                size="sm"
-                onClick={() => {
-                  setCreating({ kind: a.kind as NewCaseKind });
-                  setCreateOpen(true);
-                }}
-              >
-                {a.label}
-              </Button>
-            ))}
+            {creatable.length > 0 && (
+              // 和資產列表的列選單同一個名稱與做法（ADR-0113 決議 4）：能新增的案件種類收進一個選單，主要動作只有這一顆
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm">
+                    {FLOW_MENU_LABEL}
+                    <ChevronDown aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuLabel>{FLOW_MENU_LABEL}</DropdownMenuLabel>
+                  {creatable.map((a) => (
+                    <DropdownMenuItem
+                      key={a.kind}
+                      onSelect={() => {
+                        setCreating({ kind: a.kind as NewCaseKind });
+                        setCreateOpen(true);
+                      }}
+                    >
+                      {a.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {manage?.canManage && !manage.archived && <AddSubletUnitDialog propertyId={detail.id} title={detail.title} />}
             {manage?.canArchive && <ArchiveAssetButton id={detail.id} title={detail.title} archived={manage.archived} />}
           </>
