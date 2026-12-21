@@ -17,15 +17,15 @@ import { caseListFor, movablesFor, propertiesFor, propertyHealth, propertyOfUnit
 
 /** 示範資料規格 4.4 的八個帳號。 */
 export const SPEC_ASSET_ACCOUNTS = [
-  { email: 'lin@example.com', label: '林小姐（屋主）：lin' },
-  { email: 'chen.ming@example.com', label: '陳家（屋主）：chen.ming' },
-  { email: 'haoju.admin@example.com', label: '好居投資（屋主）：haoju.admin' },
-  { email: 'chang@example.com', label: '張先生（屋主）：chang' },
-  { email: 'huang@example.com', label: '黃小姐（屋主）：huang' },
-  { email: 'e.partner1@example.com', label: '小日子租賃工作室：e.partner1' },
-  { email: 'd.admin@example.com', label: '全方位租賃：d.admin' },
-  { email: 'c.admin@example.com', label: '大城不動產經紀：c.admin' },
-] as const satisfies readonly { email: AccountEmail; label: string }[];
+  { email: 'lin@example.com' },
+  { email: 'chen.ming@example.com' },
+  { email: 'haoju.admin@example.com' },
+  { email: 'chang@example.com' },
+  { email: 'huang@example.com' },
+  { email: 'e.partner1@example.com' },
+  { email: 'd.admin@example.com' },
+  { email: 'c.admin@example.com' },
+] as const satisfies readonly { email: AccountEmail }[];
 
 const CASE_LIST: readonly CaseRec[] = CASES;
 const PROPERTY_LIST: readonly PropertyRec[] = PROPERTIES;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ADDRESS, fixtureRows, movableRowOf, propertyRowOf } from './test-fixtures';
+import { buildLiveAssetRows } from './live-rows';
+import { ADDRESS, FIXTURE_OPERATOR_ORG, fixtureInput, fixtureRows, movableRowOf, propertyRowOf } from './test-fixtures';
 
 // 資產列表的列上的文字與動作（#1242）。原本由示範資產列的測試（asset-list-rows.test.ts）守住的產品規則，
 // 現在由真實資料的列（buildLiveAssetRows）守住；事實是 test-fixtures.ts 的虛構資料，期望值由事實手算。
@@ -22,7 +23,7 @@ describe('不動產的列', () => {
 
   it('進行中的案件寫種類與狀態；同種有好幾件時寫件數與各狀態；沒有時寫沒有進行中的案件', () => {
     expect(property(ADDRESS.heping).currentFlow).toBe('租賃案件（生效中）');
-    expect(property(ADDRESS.minsheng).currentFlow).toBe('租賃案件 2 件（草稿、生效中）・委託管理案件（生效中）・委託租賃案件（生效中）');
+    expect(property(ADDRESS.minsheng).currentFlow).toBe('租賃案件 4 件（草稿、簽署中、生效中、結算中）・委託管理案件（生效中）・委託租賃案件（生效中）');
     expect(property(ADDRESS.roosevelt).currentFlow).toBe('沒有進行中的案件');
   });
 
@@ -30,7 +31,18 @@ describe('不動產的列', () => {
     const common = property(ADDRESS.minsheng).holding;
     expect(common.text).toBe('分別共有');
     expect(common.lines.map((l) => l.value)).toEqual(['陳○明 1/2', '陳○華 1/2']);
-    expect(property(ADDRESS.muzha).holding.text).toBe('公同共有');
+    const joint = property(ADDRESS.muzha).holding;
+    expect(joint.text).toBe('公同共有');
+    expect(joint.lines).toEqual([
+      { label: '共有人', value: '黃○芳（潛在應有部分 1/2）' },
+      { label: '共有人', value: '黃○偉（潛在應有部分 1/2）' },
+    ]);
+  });
+
+  it('業者的「目前的流動」只含自己主辦的案件；屋主主辦的租賃案件不列', () => {
+    const input = fixtureInput({ viewer: { orgId: FIXTURE_OPERATOR_ORG, capabilities: ['rental_management'] }, properties: fixtureInput().properties.filter((p) => p.id === 'P-MINSHENG').map((p) => ({ ...p, owned: false, holders: null })) });
+    const [row] = buildLiveAssetRows(input);
+    expect((row as typeof row & { currentFlow: string }).currentFlow).toBe('委託管理案件（生效中）・委託租賃案件（生效中）');
   });
 
   it('流動狀況的統計與租賃單位上的狀況一致', () => {
@@ -77,6 +89,15 @@ describe('動產的列', () => {
     expect(movableRowOf(rows, 'M-OLD-AC').stateText).toBe('不再使用');
     expect(movableRowOf(rows, 'M-UNCLAIMED').stateText).toBe('歸屬待確認');
     expect(movableRowOf(rows, 'M-NET')).toMatchObject({ view: 'service', content: '服務／網路' });
+  });
+
+  it('歸屬待確認的動產，持有文字寫歸屬待確認', () => {
+    expect(movableRowOf(rows, 'M-UNCLAIMED').holding).toMatchObject({ form: 'unknown', text: '歸屬待確認' });
+    expect(movableRowOf(rows, 'M-UNCLAIMED').facts.find((f) => f.label === '持有')!.value).toBe('歸屬待確認');
+  });
+
+  it('位置說明顯示在摘要的位置：沒有放在單位的動產寫位置說明', () => {
+    expect(movableRowOf(rows, 'M-SHELF').facts.find((f) => f.label === '位置')!.value).toBe('倉庫');
   });
 
   it('摘要的持有：單獨所有帶所有權人', () => {

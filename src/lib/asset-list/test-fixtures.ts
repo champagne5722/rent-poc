@@ -57,6 +57,8 @@ const cases: LiveCase[] = [
   lcase({ id: 'K-HEPING', kind: 'lease', state: 'active', unitIds: ['U-HEPING'], termStart: '2026-01-01', termEnd: '2027-12-31' }),
   lcase({ id: 'K-M1', kind: 'lease', state: 'active', unitIds: ['U-M1'], termStart: '2026-02-01', termEnd: '2027-01-31' }),
   lcase({ id: 'K-M2', kind: 'lease', state: 'draft', unitIds: ['U-M2'] }),
+  lcase({ id: 'K-M3', kind: 'lease', state: 'signing', unitIds: ['U-M3'] }),
+  lcase({ id: 'K-M4', kind: 'lease', state: 'settling', unitIds: ['U-M4'], termStart: '2025-01-01', termEnd: '2026-12-10' }),
   lcase({ id: 'K-MGMT', kind: 'management', state: 'active', unitIds: ['U-M1', 'U-M2', 'U-M3', 'U-M4'], ...operator }),
   lcase({ id: 'K-LET', kind: 'letting_mandate', state: 'active', unitIds: ['U-M2', 'U-M3', 'U-M4'], ...operator }),
   lcase({ id: 'K-ROOSEVELT', kind: 'lease', state: 'closed', unitIds: ['U-ROOSEVELT'], termStart: '2025-10-01', termEnd: '2026-10-01' }),

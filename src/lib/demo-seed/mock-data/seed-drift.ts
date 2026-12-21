@@ -1,8 +1,8 @@
 import { ASSET_HEALTH_LABEL, type AssetHealth, type PropertyAssetRow } from '../../asset-list/row';
 import type { AccountEmail } from './codes';
 
-// 畫面版（mock-data）與資料庫種子推導的物件狀態比對（#937）。純函式：兩邊的資產列表列（同一個帳號看到的）逐物件比對
-// 健康度與各租賃單位的案件狀態，回傳不一致的項目。畫面版的列 id 是物件代號，用地址對到資料庫的列。
+// 畫面版（mock-data）與資料庫種子推導的物件狀態比對（#937）。純函式：規格那一邊（seed-drift-spec.ts 由示範資料規格推導的物件）與資料庫的資產列表列（同一個帳號看到的）逐物件比對
+// 健康度與各租賃單位的案件狀態，回傳不一致的項目。規格那一邊的 id 是物件代號，用地址對到資料庫的列。
 
 export interface AssetDrift {
   /** 比對項目的識別：帳號、物件代號與比對的欄位。KNOWN_SEED_DRIFT 用它登記。 */

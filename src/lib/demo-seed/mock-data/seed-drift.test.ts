@@ -8,13 +8,14 @@ import type { PropertyAssetRow } from '../../asset-list/row';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
-import { ACCOUNTS } from './organizations';
+import { ACCOUNTS, ORGANIZATIONS } from './organizations';
 import { assetDriftOf, KNOWN_SEED_DRIFT, type AssetDrift } from './seed-drift';
-import { SPEC_ASSET_ACCOUNTS, specEstablishedProperties } from './seed-drift-spec';
+import { PROPERTIES } from './properties';
+import { SPEC_ASSET_ACCOUNTS, specEstablishedProperties, specUnitFlow } from './seed-drift-spec';
 import { createSeedCtx, runMockSeedWith } from './seed/run';
 import type { SeedCtx } from './seed/ctx';
 import type { CaseRec } from './cases';
-import type { AccountEmail, OrgCode } from './codes';
+import type { AccountEmail, OrgCode, UnitCode } from './codes';
 
 // 畫面版（示範資料規格，由 seed-drift-spec.ts 推導）與資料庫種子推導的狀態一致（#937）：種子建好後，用每個示範帳號讀資料庫的資產列表，
 // 和規格同一個帳號的物件逐物件比對健康度與各租賃單位的案件狀態。不一致時列出物件代號與兩邊的值。
@@ -127,6 +128,26 @@ describe('畫面版與資料庫種子的物件狀態一致（#937）', () => {
     const seen = new Set(drift.map((d) => d.key));
     const stale = KNOWN_SEED_DRIFT.filter((d) => !seen.has(d.key)).map((d) => d.key);
     expect(stale, '登記為暫時不同、但兩邊已一致的項目（從 KNOWN_SEED_DRIFT 移除）').toEqual([]);
+  });
+
+  // 只比對屋主組織：流動狀況由租賃單位上的全部案件推導，屋主讀得到全部案件；業者只讀得到自己主辦的案件，
+  // 推導結果和規格不同（a.admin 的 RE-08、c.admin 的 RE-05、RE-06、RE-08：規格出租中，業者讀到的是閒置或招租中），
+  // 這是還沒決定怎麼處理的既有差異（#1242 回報），沒有登記進 KNOWN_SEED_DRIFT。
+  it('每個屋主看到的每個租賃單位：流動狀況和規格推導的相同（#1242）', async () => {
+    const ownerSide = (email: AccountEmail) => ORGANIZATIONS.find((o) => o.code === orgOfAccount(email))!.side === 'owner';
+    const codeOf = new Map<string, UnitCode>(PROPERTIES.flatMap((p) => p.units.map((u) => [`${p.city}${p.district}${p.address}|${u.label}`, u.code as UnitCode] as const)));
+    const diffs: string[] = [];
+    for (const email of ORG_ADMINS.filter(ownerSide)) {
+      for (const row of (await liveRowsOf(email)) ?? []) {
+        for (const u of row.units) {
+          const code = codeOf.get(`${row.title}|${u.label}`);
+          if (!code) continue;
+          const expected = specUnitFlow(code);
+          if (u.flow !== expected) diffs.push(`${email} ${code}：規格 ${expected}，資料庫 ${u.flow}`);
+        }
+      }
+    }
+    expect(diffs, '租賃單位的流動狀況，資料庫和規格不一致').toEqual([]);
   });
 
   it('RE-02 的需要注意來自空置，RE-01 的需要注意來自修繕（林小姐的帳號）', async () => {

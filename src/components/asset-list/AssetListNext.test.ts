@@ -54,7 +54,7 @@ describe('新版資產列表', () => {
   it('每一列看得到流動狀況、目前的流動、狀況、內容與持有', () => {
     const t = page();
     expect(t).toMatch(/\|出租中 \|1\|+・\|+招租中 \|3\|/);
-    expect(t).toContain('|租賃案件 2 件（草稿、生效中）・委託管理案件（生效中）・委託租賃案件（生效中）|');
+    expect(t).toContain('|租賃案件 4 件（草稿、簽署中、生效中、結算中）・委託管理案件（生效中）・委託租賃案件（生效中）|');
     expect(t).toContain('|4 個租賃單位・分租 32 坪|');
     expect(t).toContain('|公同共有|');
     expect(t).toContain('|分別共有|');

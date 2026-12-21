@@ -76,6 +76,21 @@ describe('健康度與原因', () => {
     expect(r.reasons.length).toBeGreaterThan(0);
   });
 
+  it('原因是空陣列時補文字：正常與沒有業務各補一句，不留空白', () => {
+    const base = { view: 'property' as const, established: true, currentFlow: '沒有進行中的案件', flowCounts: { renting: 0, letting: 0, idle: 0 }, healthReasons: [] };
+    const o = deriveAssetOverview(
+      [
+        { ...base, id: 'A', title: 'A', health: 'on_track' as const },
+        { ...base, id: 'B', title: 'B', health: 'no_business' as const },
+      ],
+      () => null,
+    );
+    const [a, b] = o.sections[0]!.rows;
+    expect(a!.reasons).toEqual(['沒有逾期、空置、修繕或到期的問題']);
+    expect(b!.reasons).toHaveLength(1);
+    expect(b!.reasons[0]).not.toBe(a!.reasons[0]);
+  });
+
   it('每一列都有原因', () => {
     for (const r of section('property').rows) expect(r.reasons.length, r.title).toBeGreaterThan(0);
   });

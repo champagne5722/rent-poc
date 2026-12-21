@@ -2,9 +2,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { getRule, type RuleKey } from '@/lib/my-todo/deadline-rules';
-import { buildRealTodoRows } from '@/lib/my-todo/real-todo';
-import type { MyTodoBasis, MyTodoRow } from '@/lib/my-todo/row';
+import { basisOf, buildRealTodoRows } from '@/lib/my-todo/real-todo';
+import type { MyTodoRow } from '@/lib/my-todo/row';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import MyTodo from './MyTodo';
 import MyTodoPeek from './MyTodoPeek';
@@ -16,18 +15,6 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 
 const TODAY = '2026-12-17';
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-
-function basisOf(key: RuleKey): MyTodoBasis {
-  const rule = getRule(key);
-  return {
-    label: rule.label,
-    origin: rule.origin,
-    originLabel: rule.originLabel,
-    legalBasis: rule.origin === 'statutory' ? rule.legalBasis : [],
-    startPoint: rule.startPoint,
-    note: (rule.origin === 'org-default' ? rule.rationale : rule.note) ?? null,
-  };
-}
 
 const todoRow = (over: Partial<MyTodoRow> & Pick<MyTodoRow, 'id' | 'group' | 'action'>): MyTodoRow => ({
   caseId: null,

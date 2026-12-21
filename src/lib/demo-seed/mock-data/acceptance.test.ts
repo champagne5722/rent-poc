@@ -45,6 +45,12 @@ describe('4.1 我的待辦', () => {
     expect(todoFor('a.pm1@example.com', SPEC_BASE_DATE).some((i) => i.ref.code === 'L-05c')).toBe(false);
   });
 
+  it('租約到期前 60 日內才提醒決定續約：所有帳號只有 d.pm 的 L-05b，剩 45 天；更早的不進清單（#1242）', () => {
+    const accounts: AccountEmail[] = [...expectations.map(([email]) => email), 'accountant@example.com', 'ops.admin@example.com'];
+    const found = accounts.flatMap((email) => todoFor(email, SPEC_BASE_DATE).filter((i) => i.reason === 'lease_expiring').map((i) => [email, i.ref.code, i.deadline?.remainingDays]));
+    expect(found).toEqual([['d.pm@example.com', 'L-05b', 45]]);
+  });
+
   it('排序：已逾期、期限將到、輪到我、等別人', () => {
     for (const [email] of expectations) {
       const order = todoFor(email, SPEC_BASE_DATE).map((i) => TODO_GROUP_ORDER.indexOf(i.bucket));

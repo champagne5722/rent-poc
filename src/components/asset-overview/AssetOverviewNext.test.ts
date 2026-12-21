@@ -18,7 +18,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 const overviewOf = (rows: AssetListRow[] = fixtureRows()) => {
   const hrefOf = (row: AssetListRow): string | null => {
     if (row.view === 'property') return row.established ? `/properties/${row.id}` : null;
-    return row.location !== '沒有位置' ? `/properties/${rows.find((r) => r.view === 'property' && row.location.startsWith(r.title))?.id ?? ''}` : null;
+    const property = row.location !== '沒有位置' ? rows.find((r) => r.view === 'property' && row.location.startsWith(r.title)) : undefined;
+    return property ? `/properties/${property.id}` : null;
   };
   return deriveAssetOverview(rows, hrefOf);
 };
