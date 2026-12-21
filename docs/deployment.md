@@ -276,6 +276,8 @@ GitHub repo variables：
 | `WIF_PROVIDER` | Workload Identity provider 的完整名稱 |
 | `DEPLOY_SA` | 部署用 service account |
 | `RUNTIME_SA` | Cloud Run 執行用 service account |
+| `BACKFILL_WIF_PROVIDER` | 補示範資料專用的 Workload Identity provider 完整名稱。由設定腳本寫入，見「補示範資料的權限設定」 |
+| `BACKFILL_SA_ID` | 補示範資料專用 service account 的數字編號，不是 email（email 含專案 ID，repo 變數不會被 Actions 遮蔽）。同上 |
 | `CLOUDSQL_INSTANCE` | Cloud SQL 的連線名稱，格式 `<專案 ID>:asia-east1:rent-poc-demo-pg` |
 | `PLATFORM_OPERATOR_EMAILS` | 平台營運者的 email（單一個） |
 | `DOTTEDSIGN_ENABLED` | `true` 時掛載點點簽 secrets，否則是 mock 模式 |
@@ -287,10 +289,11 @@ repo 只剩 `ANTHROPIC_API_KEY` 一個 GitHub secret（供 PR 審查用，與部
 | `database-url` | `app_rw` 的連線字串（Unix socket） | 執行用 service account |
 | `migrate-database-url` | `app_owner` 的連線字串（經 Auth Proxy，`127.0.0.1:5432`） | 部署用 service account |
 | `auth-secret` | 登入驗證碼雜湊的金鑰 | 執行用 service account |
-| `cloudsql-postgres-password` | `postgres` 管理者密碼，break-glass 與清空資料用 | 只有操作者本人 |
+| `cloudsql-postgres-password` | `postgres` 管理者密碼。用途有三個：break-glass、清空資料，以及補示範資料的設定腳本 `scripts/demo-backfill/setup-access.mjs`（查核與安裝種子登入的開關函式，不帶參數與 `--verify` 也會讀） | 只有操作者本人。設定腳本用操作者自己的 `gcloud` 登入讀它，workflow 與 service account 都讀不到 |
 | `demo-basic-auth-password` | Basic Auth 密碼（使用者保管的那一組） | 執行用 service account |
 | `demo-verify-auth-password` | 第二組 Basic Auth 密碼（驗證用，#1009）。隨機產生，使用者不需要知道 | 執行用 service account 與部署用 service account（讀）；部署用 service account 另可新增版本（#1020） |
-| `dottedsign-client-id`、`dottedsign-client-secret` | 點點簽 demo Application | 執行用 service account |
+| `dottedsign-client-id`、`dottedsign-client-secret` | 點點簽 demo Application | 執行用 service account 與補示範資料專用的 service account |
+| `demo-backfill-project-id` | 專案 ID。放在這裡是為了讓 `demo-backfill` 的公開執行紀錄自動遮蔽它 | 補示範資料專用的 service account |
 
 ## 資料庫
 
@@ -442,7 +445,7 @@ DATABASE_URL=postgres://demo_seeder:<隨機密碼>@127.0.0.1:5432/rentpoc npm ru
    ```bash
    for name in signed general; do
      gcloud storage buckets add-iam-policy-binding "gs://$PROJECT-files-$name" \
-       --member "serviceAccount:$RUNTIME_SA" --role roles/storage.objectUser
+       --member "serviceAccount:$RUNTIME_SA" --role roles/storage.objectUser --condition=None
    done
    ```
 
@@ -661,8 +664,8 @@ gcloud secrets add-iam-policy-binding demo-verify-auth-password --project "$PROJ
   - 沒有稽核紀錄的寫入：建置之後改過合約內容、執業人員、案件歷程、點交或文件；有取消的應收期別；有不是種子寫的報修或入帳；重寄或補記過轉租通知；同一個租賃單位另建了案件。
   - 仲介成交的租約另看經紀業者：指派過經紀人、上傳過說明書，或改過同一個租賃單位公開中的刊登。
 - **`L-05c`、`L-05d` 要在居間的委託租賃到期之前補。** 委託租賃到期後（示範資料的 12 月 31 日加上建置日的位移），經紀業者不能再補說明書，這兩件和它們的點交、入帳與修繕都補不上。說明書已經送簽的不受影響，到期後執行仍會簽完。`L-05c` 另外要委託管理（`M-05c`）還在進行中，租約才送得出去。
-- **執行時間**：第一次補約 2 萬次資料庫往返（2026-12-21 本機量測 19,530 次、19 秒）。時間由執行機到 Cloud SQL 的延遲決定：每次往返超過約 90 毫秒，就會超過 workflow 的 30 分鐘上限。
-- **中途中斷**（含超過時間上限）：重跑會接著做。送簽的 PDF 暫存一份在 signed bucket 的 `demo-seed-sent`，已簽 PDF 存好後刪掉；中斷留下的，重跑會蓋掉或刪掉。清不到的只有一種：租約之後沒有走到完成（使用者改動過、委託已結束，或送簽 PDF 補不回來），暫存會留著，每份文件最多一個檔。內容是示範資料，得手動刪除，但案件還停在簽署中時不得刪。下列情況補不回來，會記失敗或略過：
+- **執行時間**：第一次補約 2 萬次資料庫往返（2026-12-21 本機量測 19,530 次、19 秒）。從 GitHub 的執行機推估 46 到 67 分鐘，上限 150 分鐘，依據見「補示範資料的權限設定」的「執行位置與時間」。
+- **中途中斷**（含超過時間上限）：重跑會接著做。種子的登入由收尾步驟收回；連收尾步驟都沒跑到時，密碼在開門後 3 小時失效。送簽的 PDF 暫存一份在 signed bucket 的 `demo-seed-sent`，已簽 PDF 存好後刪掉；中斷留下的，重跑會蓋掉或刪掉。清不到的只有一種：租約之後沒有走到完成（使用者改動過、委託已結束，或送簽 PDF 補不回來），暫存會留著，每份文件最多一個檔。內容是示範資料，得手動刪除，但案件還停在簽署中時不得刪。下列情況補不回來，會記失敗或略過：
 
 | 情況 | 結果與處理 |
 |---|---|
@@ -683,12 +686,7 @@ gcloud secrets add-iam-policy-binding demo-verify-auth-password --project "$PROJ
 
 輸出只有筆數與類別（寫在步驟摘要），不含 ID、姓名、email 或地址。有項目失敗時 workflow 失敗，摘要列出失敗的類別與筆數。
 
-一次性的設定（由有權限的人做一次，部署用 service account 不能自己做）：
-
-1. 種子角色要能登入：用管理者身分（break-glass，見「break-glass」）執行 `scripts/db/create-demo-seeder.mjs`，`DEMO_SEEDER_PASSWORD` 用隨機產生的十六進位字串（`openssl rand -hex 24`）。
-2. 把種子角色的連線字串存進 Secret Manager 的 `demo-seed-database-url`：`postgres://<種子角色>:<上面的密碼>@127.0.0.1:5432/rentpoc`。主機是 Cloud SQL Auth Proxy 的本機位址（workflow 在 5432 啟動它），資料庫名稱 `rentpoc`。不貼進 issue、PR 或對話。
-3. 授權部署用 service account：對 `demo-seed-database-url`、`dottedsign-client-id`、`dottedsign-client-secret` 有 `roles/secretmanager.secretAccessor`；對 `<專案 ID>-files-general` bucket 有 `roles/storage.objectUser`（驗收組織的謄本寫進這裡）。沒設定時，workflow 在讀 secret 或寫檔案那一步失敗，資料庫沒動。
-4. 取捨：清空腳本跑完會收回種子角色的登入能力；補資料需要它能登入，所以這個角色在示範站持續可以登入，直到你把它改回不能登入。不用時執行 `ALTER ROLE <種子角色> NOLOGIN PASSWORD NULL`，下次補資料前再做第 1 步。這個角色的權限等同 `app_rw`，只能經 Cloud SQL Auth Proxy 連線，部署用 service account 以外的身分讀不到連線字串。
+一次性的權限設定見下面的「補示範資料的權限設定」。
 
 本機演練（不連任何真實環境，兩個一次性元件：PostgreSQL 18 容器、假的點點簽沙盒）：
 
@@ -697,6 +695,291 @@ scripts/demo-backfill/rehearse-local.sh
 ```
 
 最後一行必須是「演練全部完成」。演練用 `git archive` 取出舊版 commit（`OLD_SEED_REF`，預設是 2026-12-20 重建時的版本）的 migration 與種子建前一天的示範站，套用現在的 migration，再加一組使用者自己的帳號與組織，並由網站的身分改動一件示範案件。簽署中的文件掛在模擬服務商與已是點點簽任務兩種情境各跑兩次補資料，檢查：簽署中的文件都是點點簽任務且取得得到沙盒連結、驗收專用組織存在、示範案件的資料件數和預期相同且日期在租期內、每份已完成的文件都有已簽 PDF、既有的列沒有被改或刪、使用者自己的組織完全不變、稽核鏈驗證通過、第二次沒有任何寫入。`OLD_SEED_DAYS_AGO` 改建置日。自動化測試是 `src/lib/demo-seed/backfill/backfill.test.ts`、`backfill.history.test.ts`（PGlite）與 `scripts/ci/workflows-backfill.test.mjs`。
+
+#### 補示範資料的權限設定（#1252，一次性）
+
+**警告：** 這一節的指令會改真實環境的權限。必須先有使用者本人的同意才能執行。截至 2026-12-21，還沒有取得同意，也還沒有在真實環境執行過。
+
+設定只做一次。之後每次補資料不用開權限，也不用收權限。設定沒做完時，repo 沒有兩個 `BACKFILL_` 變數，`demo-backfill` 整個略過。
+
+**身分：** `rent-poc-backfill`，補資料專用的 service account。部署用的 service account 不增加任何權限，也不參與補資料。
+
+##### 授權清單
+
+「執行期間」指 `demo-backfill` 執行時。授權本身一直存在，但只有這個 workflow 能取得專用 service account 的短期憑證，沒有執行時沒有人在使用它。
+
+| 給誰 | 單一資源 | 角色 | 為什麼需要 | 什麼時候有效 |
+|---|---|---|---|---|
+| `demo` 分支上手動啟動的 `demo-backfill.yml` | service account `rent-poc-backfill` | `roles/iam.workloadIdentityUser` | 換取短期憑證，每份最長 1 小時 | 執行期間 |
+| `rent-poc-backfill` | secret `dottedsign-client-id` | `roles/secretmanager.secretAccessor` | 向點點簽沙盒送簽 | 執行期間 |
+| `rent-poc-backfill` | secret `dottedsign-client-secret` | `roles/secretmanager.secretAccessor` | 同上 | 執行期間 |
+| `rent-poc-backfill` | secret `demo-backfill-project-id` | `roles/secretmanager.secretAccessor` | 組出 bucket 與執行個體的名稱，並在公開紀錄遮蔽專案 ID | 執行期間 |
+| `rent-poc-backfill` | bucket `<專案 ID>-files-general` | `roles/storage.objectViewer` | 讀謄本等檔案，並分辨「不存在」與「沒有權限」 | 執行期間 |
+| `rent-poc-backfill` | bucket `<專案 ID>-files-general` | `roles/storage.objectCreator` | 新增謄本、入帳證明、同意書與不動產說明書的附件。不能覆寫或刪除；登記沒成功的檔案因此會留下，沒有紀錄指到它 | 執行期間 |
+| `rent-poc-backfill` | bucket `<專案 ID>-files-signed` | `roles/storage.objectViewer` | 讀暫存的送簽 PDF，確認已簽 PDF 存在 | 執行期間 |
+| `rent-poc-backfill` | bucket `<專案 ID>-files-signed` | `roles/storage.objectCreator` | 新增送簽 PDF 的暫存與已簽 PDF。不能覆寫或刪除 | 執行期間 |
+| `rent-poc-backfill` | bucket `<專案 ID>-files-signed`，條件：只限 `org/<組織>/demo-seed-sent/` | `roles/storage.objectUser` | 已簽 PDF 存好後刪掉暫存，中斷後重跑會覆寫暫存。Cloud Storage 的覆寫需要刪除權限 | 執行期間 |
+| `rent-poc-backfill` | 執行個體 `rent-poc-demo-pg`（授權寫在專案，條件只限這一個執行個體） | `roles/cloudsql.client` | 經 Cloud SQL Auth Proxy 連線 | 執行期間 |
+| `rent-poc-backfill` | 執行個體 `rent-poc-demo-pg`（同上） | `roles/cloudsql.instanceUser` | 用 service account 的身分登入資料庫，不用密碼。**條件對這個角色是否生效還沒有實測**，見「第一次執行：確認登得進資料庫」 | 執行期間 |
+| 資料庫使用者 `rent-poc-backfill@<專案 ID>.iam` | `postgres` 資料庫的 `demo_backfill` 的兩個函式 | `EXECUTE` | 開放與收回種子的登入。沒有任何業務資料的權限 | 執行期間 |
+| 種子的角色（`demo_seeder`） | 業務資料庫 `rentpoc` | 等同 `app_rw`，另能寫回溯的時間（ADR-0115） | 寫示範資料 | 開門到關門。每次開門的密碼 3 小時後失效；身分被盜用時沒有這個上限，見「剩下的風險」 |
+
+workflow 沒有任何修改權限設定的能力：專用 service account 不能改 IAM、不能管理資料庫使用者、不能部署。它唯一能改的是種子角色「現在能不能登入」，而且只能經固定內容的兩個函式。
+
+##### 誰拿得到這個身分
+
+專用的身分池只有一個提供者。下列條件全部成立才發憑證，條件寫在提供者的設定裡（`scripts/demo-backfill/setup-access.mjs` 的 `condition`）：
+
+- repo 與擁有者的編號相符。用編號，不用名稱：名稱在刪除後能被別人註冊。
+- 分支是 `demo`，觸發方式是手動啟動。
+- 執行的 workflow 檔是 `demo` 分支上的 `demo-backfill.yml`（`workflow_ref`）。
+- 工作不是由別的可重用 workflow 執行（`job_workflow_ref`）。所以 `demo-backfill` 呼叫的驗收 workflow 也拿不到這個身分。
+
+service account 的授權對象另外限定同一個 `workflow_ref`。部署用的身分池不改。
+
+官方文件：[部署流程的 Workload Identity Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)、[提供者的條件欄位](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools.providers)、[GitHub OIDC 的欄位](https://docs.github.com/en/actions/reference/security/oidc)、[可重用 workflow 的 `job_workflow_ref`](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)。
+
+##### 種子的資料庫登入
+
+種子不使用長期密碼。平常 `demo_seeder` 不能登入、沒有密碼。開關它的是資料庫的兩個函式 `demo_backfill.open_seeder_login()` 與 `demo_backfill.close_seeder_login()`，這一節與腳本稱為「種子登入的閘門」，和流程檢查的閘門無關。每次補資料時：
+
+1. 補資料的程式用專用 service account 的身分登入資料庫（IAM 登入，沒有密碼），呼叫 `demo_backfill.open_seeder_login()`。資料庫產生一組隨機密碼，3 小時後失效。
+2. 程式用這組密碼以 `demo_seeder` 連線，寫資料。密碼只在程式的記憶體。
+3. 結束時呼叫 `demo_backfill.close_seeder_login()`。workflow 的收尾步驟不論成敗再呼叫一次。
+
+為什麼不讓 service account 直接當種子：時間規則只認登入身分 `demo_seeder`（ADR-0115），而 Cloud SQL 的 IAM 登入名稱必須是 service account 的名稱（[官方文件](https://docs.cloud.google.com/sql/docs/postgres/add-manage-iam-users)）。要直接用就得放寬時間規則，影響比兩個固定的函式大。
+
+剩下的風險：
+
+| 情況 | 影響 | 現在的限制 |
+|---|---|---|
+| 有 `demo` 推送權限的人改掉 `demo-backfill.yml` 或補資料的程式，再手動啟動 | 能用種子的身分寫示範站的資料，也能讀兩個 bucket。能做多久和下一列相同 | 只有示範站。每一筆帶入時間的寫入都記在稽核鏈。`demo` 沒有分支保護（2026-12-21） |
+| 執行機在執行中被入侵，例如安裝的套件或下載的工具有惡意內容 | 攻擊者能用種子的身分登入，**不只 3 小時**。拿到專用 service account 憑證的人能重複開門，每次換一組密碼並重新計算 3 小時；收尾步驟關門之後也能再開。已建立的資料庫連線不會因為密碼失效或關門而中斷，包含能開門的那條連線 | 從執行機建立的連線，在執行機結束時中斷。攻擊者把憑證帶到別處時，新的連線要到憑證過期後才建不起來（每份最長 1 小時，工作執行期間能換新的），已建立的連線沒有固定的結束時間。種子能改自己的密碼，改不了失效時間。要立刻切斷，照「懷疑身分被盜用」做 |
+| 專案的擁有者或管理者 | 本來就能改任何設定 | 不在這份設定的範圍 |
+
+##### 執行位置與時間
+
+在 GitHub 的執行機執行，加長時間上限，用能自動更新的憑證。
+
+| 做法 | 好處 | 壞處 | 結論 |
+|---|---|---|---|
+| GitHub 執行機，加長上限 | 沒有新的雲端資源。身分只綁一個 workflow | 每次資料庫往返要跨太平洋，第一次補要約 1 小時，這段時間部署會排隊 | 採用 |
+| 在資料庫同一個區域執行（Cloud Run job） | 推估數分鐘內跑完 | 要多一個映像與一個 job。更新 job 的身分必須能使用專用 service account，部署用的 service account 因此要增加權限，和這次的目的相反 | 不採用 |
+
+- **預估時間：** 46 到 67 分鐘。算法是 19,530 次往返乘以 141 到 205 毫秒。這是 Azure 公布的美國各區到東亞（香港）的往返時間中位數（[2026-12-16 版](https://learn.microsoft.com/en-us/azure/networking/azure-network-latency)），用來代替 GitHub 執行機到台灣的時間。GitHub 沒有公布執行機的位置，所以這是推估，還沒有實測。第二次以後要補的少，時間短得多。
+- **時間上限：** 補資料步驟 150 分鐘，種子密碼 180 分鐘，整個工作 180 分鐘。每次往返平均到 460 毫秒才會超過 150 分鐘。GitHub 的單一工作上限是 6 小時（[官方文件](https://docs.github.com/en/actions/reference/limits)）。
+- **憑證時效：** service account 的短期憑證是 1 小時。workflow 用憑證檔登入，Google 的函式庫與 Auth Proxy 需要新憑證時，會再向 GitHub 取一次身分證明（[官方文件](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-providers)）。GitHub 沒有寫明工作執行超過 1 小時後能否繼續取得身分證明，這一點還沒有實測。
+- **取不到新憑證時：** 補資料失敗，重跑會接著做。種子的登入在 3 小時內失效。
+
+`demo-backfill` 與部署共用併發群組。執行期間的部署會排隊，同時只保留一個排隊中的工作。
+
+##### 設定步驟
+
+由有專案管理權限的人在自己的電腦執行，不在 workflow 裡執行。
+
+1. 確認已有使用者本人的同意，並把同意的訊息 id 與原文記錄在 #1252。
+2. 確認沒有正在執行的 `demo-backfill`、清空重建與切換 wizard。安裝種子登入的閘門會收回種子的登入。
+3. 用自己的帳號登入 `gcloud` 與 `gh`，並安裝 `cloud-sql-proxy`。
+4. 列出會做的變更。這一步不改任何東西：
+
+   ```bash
+   PROJECT=<專案 ID> node scripts/demo-backfill/setup-access.mjs
+   ```
+
+5. 逐項看過，再執行：
+
+   ```bash
+   PROJECT=<專案 ID> node scripts/demo-backfill/setup-access.mjs --apply
+   ```
+
+   腳本只新增，不刪除資源，也不收回任何身分的權限。它最後才寫 repo 變數，所以中途失敗時 workflow 保持略過。修正原因後重跑同一個指令，已完成的項目不會重做。
+6. 最後一行必須是「查核通過」。有「不符」時照那一行處理。有「注意」時由人判斷。通過只代表設定相符：腳本沒有實際登入資料庫，也沒有實測身分條件。
+7. 之後任何時候都能只查核：
+
+   ```bash
+   PROJECT=<專案 ID> node scripts/demo-backfill/setup-access.mjs --verify
+   ```
+
+8. 第一次設定完成後，做下面的「實測拒絕情境」，再做「第一次執行：確認登得進資料庫」。
+
+##### 實測拒絕情境
+
+自動化測試把提供者的條件轉成 JavaScript 執行，不是由 Google 判斷。所以首次設定後，或 `condition` 改過之後，要用真的身分證明測一次。這個測試不增加任何權限：暫時分支上的 workflow 只向 GitHub 取自己的身分證明，拿去換憑證，預期被拒絕。
+
+1. 另外取出一份 `demo` 分支，建立暫時分支：
+
+   ```bash
+   REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+   git clone --depth 1 --branch demo "https://github.com/$REPO.git" ../rent-poc-identity-probe
+   cd ../rent-poc-identity-probe
+   git switch -c probe/backfill-identity
+   ```
+
+2. 把 `.github/workflows/demo-backfill.yml` 的內容整個換成下面這一段。檔名不能改：手動啟動只認預設分支上已有的 workflow 檔名。
+
+   ```yaml
+   name: demo-backfill
+   on:
+     workflow_dispatch:
+   permissions:
+     id-token: write
+   jobs:
+     probe:
+       runs-on: ubuntu-latest
+       timeout-minutes: 5
+       steps:
+         - name: 預期被拒絕
+           env:
+             PROVIDER: ${{ vars.BACKFILL_WIF_PROVIDER }}
+           run: |
+             set -euo pipefail
+             jwt=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://iam.googleapis.com/$PROVIDER" | jq -r .value)
+             status=$(jq -n --arg jwt "$jwt" --arg audience "//iam.googleapis.com/$PROVIDER" '{audience: $audience, subjectToken: $jwt, grantType: "urn:ietf:params:oauth:grant-type:token-exchange", requestedTokenType: "urn:ietf:params:oauth:token-type:access_token", subjectTokenType: "urn:ietf:params:oauth:token-type:jwt", scope: "https://www.googleapis.com/auth/cloud-platform"}' \
+               | curl -sS -o "$RUNNER_TEMP/answer.json" -w '%{http_code}' -H 'Content-Type: application/json' --data @- https://sts.googleapis.com/v1/token)
+             if [ "$status" = 200 ]; then echo '::error::不符：暫時分支拿到了憑證'; exit 1; fi
+             jq -r '.error_description' "$RUNNER_TEMP/answer.json"
+             jq -e '.error_description | test("attribute condition")' "$RUNNER_TEMP/answer.json" > /dev/null
+             echo '通過：被身分條件拒絕'
+   ```
+
+3. 推送暫時分支並啟動。推送被拒絕、訊息說缺少 `workflow` 範圍時，不要增加登入的範圍，改在 GitHub 網頁上建立同名的分支與內容，再執行最後一行：
+
+   ```bash
+   git commit -am '#1252 實測補示範資料的身分條件'
+   git push origin probe/backfill-identity
+   gh workflow run demo-backfill.yml --ref probe/backfill-identity
+   ```
+
+4. 看執行結果（`gh run list --branch probe/backfill-identity`，再用 `gh run view <編號> --log`）：
+
+   | 結果 | 意思與處理 |
+   |---|---|
+   | 工作成功，寫「通過：被身分條件拒絕」 | 符合預期 |
+   | 「不符：暫時分支拿到了憑證」 | 條件沒有擋住。立刻做「收回」的停用指令，並在 #1252 回報 |
+   | 工作失敗，錯誤說明沒有提到 attribute condition | 被別的原因擋下（例如提供者的名稱不對，或設定還沒傳到），不算測過。等幾分鐘重跑；仍相同時查 repo 變數 |
+
+5. 刪除暫時分支與那份目錄，並把結果與執行編號記在 #1252：
+
+   ```bash
+   git push origin --delete probe/backfill-identity
+   cd - && rm -rf ../rent-poc-identity-probe
+   ```
+
+這個測試只證明「`demo` 以外的分支」會被拒絕，而且是整個條件一起判斷，分不出是哪一項擋下的。`demo` 分支上的其他 workflow，以及 `demo-backfill` 呼叫的驗收 workflow，沒有實測：要測就得改 `demo` 分支上的檔案。這兩種情況只有自動化測試的替代判斷，以及 `--verify` 比對設定的文字。`job_workflow_ref` 在一般工作的值也沒有實測；和預期不同時，結果是 `demo-backfill` 自己被拒絕，不會放行別人。
+
+##### 第一次執行：確認登得進資料庫
+
+`roles/cloudsql.instanceUser` 的授權帶了「只限這一個執行個體」的條件。官方文件只寫這種條件適用於連線的權限（`cloudsql.instances.connect`，在 `roles/cloudsql.client`），沒有寫是否適用於登入的權限（`cloudsql.instances.login`）（[官方文件](https://docs.cloud.google.com/sql/docs/postgres/iam-conditions)）。這一點還沒有實測。
+
+`--verify` 驗不到這件事：真的登入要有專用 service account 的憑證，只有 `demo` 分支上的 workflow 拿得到。讓操作者也能取得，就得多給一項冒用它的權限，所以不做。第一次驗到的地方是第一次執行 `demo-backfill` 的「補示範資料」步驟。它的第一個動作就是登入並開門，登入失敗時還沒有寫入任何資料。
+
+1. 確認已有使用者本人對補資料的同意，再照「補示範資料」的執行方式啟動。
+2. 看「補示範資料」與「收回種子的登入」兩個步驟。「收回種子的登入」寫「種子的登入已收回」，代表登得進去，條件可用。
+3. 兩個步驟都失敗，而且錯誤碼是 `28` 開頭（PostgreSQL 的登入失敗）時，先等 10 分鐘再重跑一次，排除權限還沒傳到。其他錯誤碼不是這個原因，不要用下面的退路。
+4. 仍然相同時用退路，拿掉登入這一項的條件。這會放寬授權，必須先有使用者本人的同意：
+
+   1. 開 PR：在 `scripts/demo-backfill/setup-access.mjs` 的 `GRANTS`，刪掉 `roles/cloudsql.instanceUser` 那一項的 `condition: instanceOnly`，並更新上面的授權清單與測試。
+   2. 收回帶條件的授權。不先收回時，查核會把它列為清單以外的權限：
+
+      ```bash
+      gcloud projects remove-iam-policy-binding "$PROJECT" --member="serviceAccount:rent-poc-backfill@${PROJECT}.iam.gserviceaccount.com" --role=roles/cloudsql.instanceUser --all
+      ```
+
+   3. 用改過的腳本執行 `--apply`，再重跑 `demo-backfill`。
+
+   退路的影響：登入的權限變成涵蓋專案內所有執行個體。`roles/cloudsql.client` 的條件仍在，所以它仍只能連到 `rent-poc-demo-pg`；別的執行個體也沒有它的資料庫使用者。
+
+##### 設定的其他事實
+
+腳本打開執行個體的 `cloudsql.iam_authentication` 旗標，並保留既有的旗標。官方文件的旗標表寫明這個旗標不需要重新啟動執行個體（[官方文件](https://docs.cloud.google.com/sql/docs/postgres/flags)）。
+
+不會產生固定費用的常駐資源：service account、身分池與資料庫使用者都沒有執行中的機器。多一個 Secret Manager 的 secret。
+
+種子登入的閘門裝在 `postgres` 資料庫，不在業務資料庫，所以清空重建不會刪掉它。`db/demo-backfill-gate.sql` 改過之後，要重跑設定腳本。
+
+專案與兩個 bucket 的權限設定有了帶條件的授權之後，手動用 `gcloud ... add-iam-policy-binding` 加無條件的授權時，必須加 `--condition=None`。
+
+##### 收回
+
+先停用。停用能復原。IAM 的變更要幾分鐘才傳到所有服務，之後 workflow 拿不到新的憑證。已發出的憑證最長 1 小時失效。執行前確認沒有正在執行的 `demo-backfill`。
+
+```bash
+PROJECT=<專案 ID>
+SA="rent-poc-backfill@${PROJECT}.iam.gserviceaccount.com"
+gh variable delete BACKFILL_SA_ID
+gh variable delete BACKFILL_WIF_PROVIDER
+gcloud iam workload-identity-pools update rent-poc-backfill --location=global --project "$PROJECT" --disabled
+gcloud iam service-accounts disable "$SA" --project "$PROJECT"
+```
+
+復原：重跑設定腳本。它會寫出啟用身分池與 service account 的指令並停下；執行那些指令後再加 `--apply` 重跑，repo 變數會寫回去。
+
+###### 懷疑身分被盜用
+
+停用之後，已建立的連線還在，已發出的憑證也還有最長 1 小時。要立刻切斷，在上面的停用指令之後接著做：
+
+1. 用管理者身分連到 `postgres` 資料庫（連線方式見下面的完全移除第 1 步），先收回開門的權限，再關門：
+
+   ```sql
+   REVOKE EXECUTE ON FUNCTION demo_backfill.open_seeder_login() FROM "rent-poc-backfill@<專案 ID>.iam";
+   SELECT demo_backfill.close_seeder_login();
+   ```
+
+2. 重新啟動執行個體，中斷所有連線。示範站會短暫不能用：
+
+   ```bash
+   gcloud sql instances restart rent-poc-demo-pg --project "$PROJECT"
+   ```
+
+3. 查稽核鏈的 `demo_seed.write`，確認停用前後寫了什麼。
+
+復原方式和停用相同。設定腳本會發現開門的權限不見了，並重新安裝種子登入的閘門。
+
+###### 完全移除
+
+要完全移除時，依序做下列步驟。刪除不能全部復原，必須先有使用者說「刪」。
+
+1. 用管理者身分連到 `postgres` 資料庫（身分是 `postgres`，密碼在 `cloudsql-postgres-password`，連線方式見「連到 Cloud SQL」），確認種子不能登入，並移除種子登入的閘門：
+
+   ```sql
+   ALTER ROLE demo_seeder NOLOGIN PASSWORD NULL;
+   DROP SCHEMA demo_backfill CASCADE;
+   ```
+
+2. 刪除資料庫使用者：
+
+   ```bash
+   gcloud sql users delete "rent-poc-backfill@${PROJECT}.iam" --instance=rent-poc-demo-pg --project "$PROJECT"
+   ```
+
+3. 收回授權。先刪 service account 會在權限設定裡留下失效的項目，所以先做這一步：
+
+   ```bash
+   for name in dottedsign-client-id dottedsign-client-secret demo-backfill-project-id; do
+     gcloud secrets remove-iam-policy-binding "$name" --project "$PROJECT" --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor --all
+   done
+   for bucket in general signed; do
+     for role in objectViewer objectCreator; do
+       gcloud storage buckets remove-iam-policy-binding "gs://${PROJECT}-files-${bucket}" --member="serviceAccount:$SA" --role="roles/storage.${role}" --all
+     done
+   done
+   gcloud storage buckets remove-iam-policy-binding "gs://${PROJECT}-files-signed" --member="serviceAccount:$SA" --role=roles/storage.objectUser --all
+   for role in client instanceUser; do
+     gcloud projects remove-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role="roles/cloudsql.${role}" --all
+   done
+   ```
+
+4. 刪除身分池、service account 與 secret。身分池刪除後 30 天內能還原，這段時間不能用同一個名稱重建（[官方文件](https://docs.cloud.google.com/iam/docs/manage-workload-identity-pools-providers)）：
+
+   ```bash
+   gcloud iam workload-identity-pools delete rent-poc-backfill --location=global --project "$PROJECT"
+   gcloud iam service-accounts delete "$SA" --project "$PROJECT"
+   gcloud secrets delete demo-backfill-project-id --project "$PROJECT"
+   ```
+
+5. 查核：不帶參數執行設定腳本。除了 `cloudsql.iam_authentication` 旗標，每一項都必須列在「會做的變更」；沒列出的就是還沒收回的。30 天內要重新設定時，腳本會寫出還原身分池的指令。旗標得留著，沒有 IAM 使用者時它沒有作用。
+
+**舊做法（#1091）的設定：** 如果曾經把種子的長期密碼存進 `demo-seed-database-url`，或授權部署用 service account 讀點點簽的 secret、寫 general bucket，設定腳本會列出「注意」，但不會代為收回。種子登入的閘門安裝後，那組長期密碼已經失效。收回的指令是對部署用 service account 用 `remove-iam-policy-binding`，做之前先確認沒有別的用途。
 
 ### 清空 demo 資料
 
@@ -725,6 +1008,8 @@ scripts/demo-backfill/rehearse-local.sh
 **警告：** break-glass 繞過組織隔離。每次使用都必須寫稽核紀錄，沒有例外。
 
 平台營運者看組織資料，走審核台的 `operator` 脈絡。系統會自動留下存取紀錄。break-glass 只用於應用程式本身修不了的事故。
+
+補示範資料的設定腳本（`scripts/demo-backfill/setup-access.mjs`）也用 `postgres` 管理者密碼，但不是 break-glass：它只連 `postgres` 資料庫，只查核與安裝種子登入的開關函式，不連業務資料庫 `rentpoc`，看不到組織資料，所以不寫 break-glass 紀錄。用同一組密碼連進 `rentpoc` 處理事故時，下面的規定全部適用。
 
 資料庫無法強迫維運人員先寫紀錄，因為授權與切換角色都由管理者操作。所以第 8 步的對帳不能省。
 

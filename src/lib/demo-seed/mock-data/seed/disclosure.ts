@@ -17,7 +17,7 @@ import { FlowBlocked } from './contract-flow';
 import { orgContextOf, type SeedCtx } from './ctx';
 import { at } from './move-out';
 import type { SeedSigning } from './signing';
-import { allowed, asOrg } from './support';
+import { allowed, asOrg, discardFile } from './support';
 
 // 仲介成交租約的不動產說明書（#1206，ADR-0112 決議 6）。每一步都是正式的函式，和 route 呼叫同一組，先過同一個權限檢查：
 // 1. 經紀業者指派自家的經紀人（PUT /api/cases/[id]/brokering/[leaseCaseId]/broker）。
@@ -101,7 +101,7 @@ async function upload(ctx: SeedCtx, rec: CaseRec, leaseCaseId: string, when: Dat
       if (!saved) throw new FlowBlocked('不動產說明書簽署中或已完成，不能換檔');
     });
   } catch (error) {
-    await store.delete(key);
+    await discardFile(store, key);
     throw error;
   }
 }
