@@ -2122,12 +2122,12 @@
       }
     },
     {
-      "text": "這是出租人同意{any}轉租的書面文件，請下載後保存。",
+      "text": "這是出租人（屋主）同意{any}轉租的書面文件，請下載後保存。",
       "kind": "message",
       "source": {
         "type": "code",
         "file": "src/components/sublease-consent-link/ConsentLinkScreen.tsx",
-        "symbol": "這是出租人同意{practice}轉租的書面文件，請下載後保存。"
+        "symbol": "這是出租人（屋主）同意{practice}轉租的書面文件，請下載後保存。"
       }
     },
     {
@@ -2211,12 +2211,12 @@
       }
     },
     {
-      "text": "正在開啟確認頁",
+      "text": "正在載入頁面",
       "kind": "aria",
       "source": {
         "type": "code",
         "file": "src/components/public-confirm/PublicScreens.tsx",
-        "symbol": "正在開啟確認頁"
+        "symbol": "正在載入頁面"
       }
     },
     {

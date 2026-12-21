@@ -65,6 +65,7 @@ interface Person {
 
 /**
  * 這份合約的承租人，與有效的共同承租人。
+ * 「誰是收件人」的規則同時寫在 db/migrations/0420 的 before_insert 觸發器與 org.sublease_consent_delivery_valid，改規則時三處一起改。
  * 承租人不能只看有效的 `lessee` 成員：合約被拒簽或撤回後改了乙方 email 再送簽時，上一位承租人的成員列沒有關閉，案件會有兩位。
  * 所以從合約的乙方 email 出發；這個人已經不是有效的承租人時，沿著更正 email 的紀錄（member_replaced 事件）找到現在的人。
  */

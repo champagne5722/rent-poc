@@ -12,7 +12,7 @@
 -- 設計原則（照紙本簽署的確認連結，0050 的第 1 到 6 點）：
 -- 1. 連結碼 32 位元組隨機，資料庫只存 SHA-256。信的內文存在 org.notification_emails，所以內文只放代號，
 --    派送當下才產生連結碼並換進要寄出的文字。明碼不進資料庫。
--- 2. 連結 7 天有效，每位收件人各自一份。業者取得新的連結時，這位收件人先前的連結立刻作廢。
+-- 2. 連結 7 天有效（兩處 interval '7 days'；交付信 src/lib/sublease-consent-delivery/content.ts 也寫 7 天，改天數三處一起改，delivery-suite.ts 有比對的測試），每位收件人各自一份。業者取得新的連結時，這位收件人先前的連結立刻作廢。
 --    重寄時，信真的寄出之後才作廢先前的連結：寄送失敗時，收件人手上的連結仍能用。
 --    收件人更換、合約被拒簽或撤回、案件放棄時，連結失效。重新送簽是另一份合約，要重新交付。
 -- 3. 查無、過期、已作廢、已達下載上限，一律回零列，不回應原因。
@@ -111,6 +111,8 @@ CREATE TABLE control.sublease_consent_link_routes (
 REVOKE ALL ON control.sublease_consent_link_routes FROM PUBLIC, app_rw;
 
 -- 寫入前。以呼叫者的身分執行，讀到的列受呼叫者組織的 RLS 限制。資料庫不信任呼叫端給的收件人與文件。訊息不放 ID 與個資。
+-- 「誰是收件人」（有效的承租人與共同承租人）的規則寫在三處，改規則時三處一起改：
+--   1. 這個觸發器的收件人檢查  2. org.sublease_consent_delivery_valid  3. src/lib/sublease-consent-delivery/target.ts 的 recipientsOf
 CREATE FUNCTION org.sublease_consent_deliveries_before_insert() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -240,6 +242,7 @@ CREATE TRIGGER sublease_consent_deliveries_route_update AFTER UPDATE ON org.subl
 
 -- org.sublease_consent_delivery_valid：這次交付還算不算數。以呼叫者的身分執行，只讀，別的組織的交付回 false。
 -- 合約仍是案件目前的那一份，而且在簽署中或已完成；案件沒有放棄；收件人沒有更換，仍是有效的承租人或共同承租人，email 也相同。
+-- 收件人的規則同時寫在 before_insert 觸發器與 src/lib/sublease-consent-delivery/target.ts 的 recipientsOf，改規則時三處一起改。
 -- 不看連結的期限與作廢，也不看有沒有寄出。
 CREATE FUNCTION org.sublease_consent_delivery_valid(p_org_id text, p_delivery_id text) RETURNS boolean
 LANGUAGE sql STABLE

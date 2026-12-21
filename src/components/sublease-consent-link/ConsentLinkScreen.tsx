@@ -16,7 +16,7 @@ export default function ConsentLinkScreen({ code, load, onReload }: { code: stri
     <PublicFrame>
       <Flex vertical gap="small">
         <h1 className="type-page-title">{SUBLEASE_CONSENT_TEMPLATE.name}</h1>
-        <Typography.Paragraph>這是出租人同意{practice}轉租的書面文件，請下載後保存。</Typography.Paragraph>
+        <Typography.Paragraph>這是出租人（屋主）同意{practice}轉租的書面文件，請下載後保存。</Typography.Paragraph>
       </Flex>
       <Descriptions
         bordered

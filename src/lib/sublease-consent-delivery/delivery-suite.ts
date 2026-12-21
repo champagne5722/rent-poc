@@ -150,6 +150,7 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       expect(mail.body_text).not.toContain('/sublease-consent/');
       const text = (await compose(mail))!;
       expect(text).toContain('https://rent.example.com/sublease-consent/');
+      expect(text).toContain('把出租人（屋主）同意轉租的書面文件交給您');
       const code = codeOf(text);
       expect(await view(code)).toEqual({ practiceName: expect.any(String), propertyAddress: ADDRESS });
       expect(await locate(code)).toMatchObject({ fileName: 'signed_pdf.pdf' });
@@ -157,6 +158,15 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       const stored = JSON.stringify([await mails(s.caseId), await inHost('SELECT * FROM org.sublease_consent_deliveries WHERE case_id = $1', [s.caseId])]);
       expect(stored).not.toContain(code);
       expect(stored).toContain(hashDeliveryCode(code));
+    });
+
+    it('信裡寫的有效天數，和資料庫給連結的期限一致', async () => {
+      const s = await seed();
+      await activate(s.caseId);
+      const [mail] = await mails(s.caseId);
+      const text = (await compose(mail))!;
+      const [row] = await inHost<{ days: number }>(`SELECT extract(epoch FROM link_expires_at - link_issued_at)::int / 86400 AS days FROM org.sublease_consent_deliveries WHERE case_id = $1 AND code_hash IS NOT NULL`, [s.caseId]);
+      expect(text).toContain(`請在 ${row.days} 天內開啟這個連結`);
     });
 
     it('連結 7 天有效，過期後打不開，狀態不再列出期限', async () => {

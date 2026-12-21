@@ -14,6 +14,7 @@ export const LINK_PLACEHOLDER = '{{合約交付連結}}';
 
 const oneLine = (value: string, max: number): string => value.replace(/\s+/g, ' ').trim().slice(0, max);
 
+/** 信裡的「7 天」必須等於資料庫給連結的期限（db/migrations/0420 的 interval '7 days'）。delivery-suite.ts 有比對的測試，改天數兩處一起改。 */
 export function buildConsentDeliveryMail(input: { operatorName: string; propertyAddress: string }): { subject: string; text: string } {
   const operator = oneLine(input.operatorName, 100) || '包租業者';
   const address = oneLine(input.propertyAddress, 150) || '合約尚未載明';
@@ -21,7 +22,7 @@ export function buildConsentDeliveryMail(input: { operatorName: string; property
     subject: `轉租同意確認書：${address}`,
     text: [
       '您好。',
-      `${operator}與您簽訂住宅轉租契約書，依法把出租人同意轉租的書面文件交給您。`,
+      `${operator}與您簽訂住宅轉租契約書，依法把出租人（屋主）同意轉租的書面文件交給您。`,
       '',
       `文件：${SUBLEASE_CONSENT_TEMPLATE.name}`,
       `租賃標的：${address}`,
