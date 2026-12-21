@@ -69,6 +69,15 @@ export const MANDATE_BLOCKED_MESSAGE: Readonly<Record<MandateKind, string>> = {
   letting_mandate: '這件資產沒有已接受的委託租賃申請。委託租賃案件由受託的經紀業者從已接受的申請建立。',
 };
 
+/**
+ * 屋主看到的文字（#1216）。委託管理與委託租賃由受託業者從已接受的申請建立，屋主不能自己建立。
+ * 屋主端讀到的申請資料沒有租賃單位，對不出「有沒有已接受的申請涵蓋這件資產」，所以文字不寫這一點。
+ */
+export const OWNER_MANDATE_BLOCKED_MESSAGE: Readonly<Record<MandateKind, string>> = {
+  management: '委託管理案件由受託的業者從已接受的申請建立，屋主不能自己建立。申請的進度請到申請頁查看。',
+  letting_mandate: '委託租賃案件由受託的經紀業者從已接受的申請建立，屋主不能自己建立。申請的進度請到申請頁查看。',
+};
+
 export const SUBLEASE_BLOCKED_MESSAGE = '這件資產沒有生效的包租案件。轉租必須連到已生效、包租合約已簽完的包租案件。';
 
 export interface BusinessOption {
@@ -85,6 +94,8 @@ export interface BusinessContext {
   unitIds: readonly string[] | null;
   /** `GET /api/properties/[id]` 的 available_case_kinds；還在查時是 null。 */
   availableKinds: readonly string[] | null;
+  /** 這個組織在這件資產上的角色（GET /api/properties/[id] 的 host_role）；還不知道時不給。 */
+  hostRole?: 'owner' | 'practice' | null;
 }
 
 const labelOf = (kind: NewCaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
@@ -100,7 +111,9 @@ export function businessOptions(ctx: BusinessContext): BusinessOption[] {
       ? ctx.requests.some((r) => r.kind === 'master_lease' && r.status === 'accepted' && (r.units ?? []).length > 0)
       : masterLeaseSources(ctx.requests, ctx.unitIds).length > 0;
   const mandateBlocked = (kind: MandateKind): BusinessOption['blocked'] =>
-    ctx.unitIds !== null && mandateSources(kind, ctx.requests, ctx.unitIds).length === 0 ? { message: MANDATE_BLOCKED_MESSAGE[kind], next: { href: '/requests', label: '前往申請' } } : null;
+    ctx.hostRole === 'owner'
+      ? { message: OWNER_MANDATE_BLOCKED_MESSAGE[kind], next: { href: '/requests', label: '前往申請' } }
+      : ctx.unitIds !== null && mandateSources(kind, ctx.requests, ctx.unitIds).length === 0 ? { message: MANDATE_BLOCKED_MESSAGE[kind], next: { href: '/requests', label: '前往申請' } } : null;
   const subleaseBlocked =
     ctx.assetId !== null && ctx.availableKinds !== null && !ctx.availableKinds.includes('sublease')
       ? { message: SUBLEASE_BLOCKED_MESSAGE, next: { href: `/properties/${ctx.assetId}?tab=cases`, label: '查看這件資產的案件' } }

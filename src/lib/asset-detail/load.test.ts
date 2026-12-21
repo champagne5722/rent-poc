@@ -107,6 +107,22 @@ describe('屋主讀自己的資產', () => {
     expect(d.management?.ownershipRoster?.rows.filter((r) => r.is_mine)).toHaveLength(1);
   });
 
+  it('已封存的資產不列任何可新增的案件（#1216）', async () => {
+    const rc = await rcOf('林小姐');
+    const id = await propertyIdOf(rc, addressOf('RE-01'));
+    expect((await load(rc, id).then((r) => (r.kind === 'ok' ? r.detail.actions.length : 0)))).toBeGreaterThan(0);
+    const setArchived = (on: boolean) => withTx(toDbContext(rc), (tx) => tx.query(`UPDATE org.properties SET archived_at = ${on ? 'now()' : 'NULL'} WHERE id = $1`, [id]));
+    await setArchived(true);
+    try {
+      const after = await load(rc, id);
+      if (after.kind === 'ok') expect(after.detail.actions).toEqual([]);
+      else expect(after.kind).toBe('not_found');
+    } finally {
+      // 其他測試共用同一份種子資料，還原
+      await setArchived(false);
+    }
+  });
+
   it('動產：讀組織登記的動產與它的持有關係，沒有持有關係的是歸屬待確認', async () => {
     const lin = await detailOf('林小姐', 'RE-01');
     expect(lin.movables.length).toBeGreaterThan(0);
@@ -296,16 +312,34 @@ describe('資產詳情與資產列表、案件的對照（讀種子資料庫）'
     expect(checked).toBeGreaterThan(0);
   });
 
-  // 示範資料的詳情與列表同一份；資料庫版的詳情用 listAvailableCaseKinds 判定，列表用 asset-list/actions.ts，兩者目前不相等（列表較多），已寫進 #986 第二段的 PR 本文。
-  it('可新增的案件是列表「發起流動」的子集，新增的名稱照案件種類，資產資訊不另外輸入', async () => {
-    const { properties, details } = await surveyOf('林小姐');
-    for (const row of properties) {
-      const kinds = row.actions.map((a) => a.kind);
-      for (const a of details.get(row.id)!.actions) {
-        expect(kinds, `${row.id} ${a.kind}`).toContain(a.kind);
-        expect(a.label).toMatch(/^新增.+案件$/);
+  // 同一個帳號、同一件資產，詳情與列表的「發起流動」列出完全相同的案件種類（#1216）。
+  it('可新增的案件與列表「發起流動」完全相同（種類與順序），新增的名稱照案件種類，資產資訊不另外輸入', async () => {
+    let checked = 0;
+    for (const orgName of ORGS) {
+      const { properties, details } = await surveyOf(orgName);
+      for (const row of properties) {
+        const d = details.get(row.id)!;
+        expect(d.actions.map((a) => a.kind), `${orgName} ${row.id}`).toEqual(row.actions.map((a) => a.kind));
+        for (const a of d.actions) expect(a.label).toMatch(/^新增.+案件$/);
+        checked += 1;
       }
     }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  // 整戶（代表單位）已封存、分租單位還在出租：建立案件送的是代表單位的編號，伺服端會以「物件已封存」拒絕，所以兩頁都不列（#1216）
+  it('代表單位已封存的資產：兩頁都不列任何可新增的案件', async () => {
+    let archivedRoots = 0;
+    for (const orgName of ORGS) {
+      const { properties, details, input } = await surveyOf(orgName);
+      for (const row of properties) {
+        if (!input.properties.find((p) => p.id === row.id)?.archived) continue;
+        archivedRoots += 1;
+        expect(row.actions, `${orgName} ${row.id} 列表`).toEqual([]);
+        expect(details.get(row.id)!.actions, `${orgName} ${row.id} 詳情`).toEqual([]);
+      }
+    }
+    expect(archivedRoots, '種子資料裡有代表單位已封存、分租單位還在的資產').toBeGreaterThan(0);
   });
 
   // 列表的所有權人寫潛在應有部分，詳情寫所有權部的人名，兩者的所有權人文字不同；持有方式（單獨所有、分別共有、公同共有）是同一個詞。

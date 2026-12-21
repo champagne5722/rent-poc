@@ -162,20 +162,20 @@ describe('新版資產詳情（資料庫版）', () => {
     expect(t).toContain('主辦：安家租賃');
   });
 
-  it('有「新增租賃案件」動作，沒有舊版物件頁（#946）；五種案件都有建立入口（#948）', () => {
+  it('能新增的案件收進「發起流動」選單，和資產列表同一個名稱；沒有舊版物件頁（#946、#1216）', () => {
     const html = live();
-    expect(text(html)).toContain('新增租賃案件');
+    expect(text(html)).toContain('發起流動');
     expect(html).not.toContain('舊版物件頁');
-    const other = { ...detail, actions: [{ kind: 'management', label: '新增委託管理案件' }, { kind: 'letting_mandate', label: '新增委託租賃案件' }] } as never;
-    const otherText = text(renderToStaticMarkup(createElement(AssetDetailNext, { detail: other })));
-    expect(otherText).toContain('新增委託管理案件');
-    expect(otherText).toContain('新增委託租賃案件');
+    // 選單收起來時不直接顯示各案件的按鈕，只有一顆動作
+    expect(text(html)).not.toContain('新增租賃案件');
+    const none = { ...detail, actions: [] } as never;
+    expect(text(renderToStaticMarkup(createElement(AssetDetailNext, { detail: none })))).not.toContain('發起流動');
+    const src = readRepoFile('src/components/asset-detail/AssetDetailNext.tsx');
+    expect(src).toContain('<DropdownMenuItem');
+    expect(src).toContain('{a.label}');
   });
 
-  it('包租與轉租（#947）：各有自己的動作，開對話框時帶入案件種類', () => {
-    const more = { ...detail, actions: [{ kind: 'lease', label: '新增租賃案件' }, { kind: 'master_lease', label: '新增包租案件' }, { kind: 'sublease', label: '新增轉租案件' }] } as never;
-    const t = text(renderToStaticMarkup(createElement(AssetDetailNext, { detail: more })));
-    for (const label of ['新增租賃案件', '新增包租案件', '新增轉租案件']) expect(t).toContain(label);
+  it('包租與轉租（#947）：選單的每個項目開對話框時帶入案件種類', () => {
     const src = readRepoFile('src/components/asset-detail/AssetDetailNext.tsx');
     expect(src).toContain('initialKind={creating.kind}');
     expect(src).toContain('initialRequestId');

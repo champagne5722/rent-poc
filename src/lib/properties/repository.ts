@@ -864,11 +864,11 @@ export async function listSiblingUnits(tx: OrgTx, propertyId: string): Promise<S
     tx,
     found.map((r) => r.unit_id),
   );
-  // 業者因為有效的申請持有的單位，定義者函式看不到它的物件列（property_id 是空值）。由這裡用 RLS 看得到的列補，同一個單位有多列時取最早建立的
+  // 業者因為有效的申請持有的單位，定義者函式看不到它的物件列（property_id 是空值）。由這裡用 RLS 看得到的列補，同一個單位有多列時，未封存的優先（續約後舊來源列已封存、新的沒封存），其次取最早建立的，和 listPropertyGroups 同一個順序（#1216）
   const { rows: props } = await tx.query<{ id: string; rental_unit_id: string; name: string; archived_at: Date | null }>(
     `SELECT id, rental_unit_id, name, archived_at FROM org.properties
       WHERE id = ANY($1::text[]) OR rental_unit_id = ANY($2::text[])
-      ORDER BY created_at, id`,
+      ORDER BY (archived_at IS NOT NULL), created_at, id`,
     [found.flatMap((r) => (r.property_id === null ? [] : [r.property_id])), found.filter((r) => r.property_id === null).map((r) => r.unit_id)],
   );
   const propById = new Map(props.map((p) => [p.id, p]));
