@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COOKIE_NAME, FORBIDDEN_TEXTS, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected, measureDetail, measureProblems, openOverview, pageProblems, readThemeTokens, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected, measureDetail, measureProblems, openOverview, pageProblems, readThemeTokens, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -96,6 +96,18 @@ test('visitPage 反例：每一種不通過的情況都丟出說明', async () =
   await assert.rejects(visitPage(fakePage({ theme: false }), PAGES[0], {}), /ReUI 主題/);
   await assert.rejects(visitPage(fakePage({ heading: false }), PAGES[0], {}), /h1 或麵包屑/);
   await assert.rejects(visitPage(fakePage({ text: FORBIDDEN_TEXTS[0] }), PAGES[0], {}), /沒有權限/);
+});
+
+// 部署 run 50766463035：後台外框的麵包屑（被版型藏起來）排在前面，沒限定範圍的選擇器等它出現，7 頁都逾時
+test('找頁面名稱只在版型的頁首裡找，不會等到後台外框藏起來的麵包屑', () => {
+  for (const part of HEADING_SELECTOR.split(',')) assert.match(part.trim(), /^\[data-slot="page-header"\] /, part);
+  const frame = readFileSync(join(ROOT, 'src/components/reui/templates/PageFrame.tsx'), 'utf8');
+  assert.match(frame, /<header data-slot="page-header"/);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/ui/breadcrumb.tsx'), 'utf8'), /data-slot="breadcrumb"/);
+});
+
+test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
+  await assert.rejects(visitPage(fakePage({ measured: { ...GOOD_M, headerHeight: 44 } }), PAGES[0], { expected: EXPECTED }), /頁首高 44px.*量到：頁首 44px/);
 });
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
