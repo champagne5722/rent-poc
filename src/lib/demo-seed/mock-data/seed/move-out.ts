@@ -26,10 +26,10 @@ import { blocked, orgOf, record, type SeedCtx } from './ctx';
 // 所以委託已經到期、業者被凍結之後的寫入會被擋下，記成 blocked，不會靜默寫入。
 // 時間：每個正式函式都收可選的 now，種子傳規格的回溯日期（ADR-0115）。能重複執行：每一步先看案件與點交紀錄現在的狀態。
 
-const at = (date: string, hour: number, minute = 0) => new Date(`${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+08:00`);
-const METER = { electricity: 12_480, gas: 3_120 } as const;
+export const at = (date: string, hour: number, minute = 0) => new Date(`${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+08:00`);
+export const METER = { electricity: 12_480, gas: 3_120 } as const;
 
-type MoveOutRec = LeaseCase | SubleaseCase;
+export type MoveOutRec = LeaseCase | SubleaseCase;
 export type MoveOutTarget = 'settling' | 'closed';
 
 /** 這件案件要走退租點交的路到哪一步。不走這條路的回 null。 */
@@ -62,10 +62,10 @@ export function moveOutAt(rec: MoveOutRec): Date {
   return at(moveOutDateOf(rec), 20);
 }
 
-class StepBlocked extends Error {}
+export class StepBlocked extends Error {}
 
 /** 業者端每一步用的交易：撥時鐘、記稽核、綁請求脈絡，再呼叫 route 用的權限檢查。 */
-async function asHost<T>(ctx: SeedCtx, rec: MoveOutRec, when: Date, what: string, check: (tx: OrgTx, rc: HostRc) => Promise<void>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
+export async function asHost<T>(ctx: SeedCtx, rec: MoveOutRec, when: Date, what: string, check: (tx: OrgTx, rc: HostRc) => Promise<unknown>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
   const org = orgOf(ctx, rec.host);
   const rc: HostRc = { kind: 'org', orgId: org.orgId, hasPracticeEntity: true, userId: org.admin.userId, partyId: org.admin.partyId, role: 'admin', requestId: 'seed' };
   return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
@@ -77,20 +77,21 @@ async function asHost<T>(ctx: SeedCtx, rec: MoveOutRec, when: Date, what: string
   });
 }
 
-type HostRc = Extract<Parameters<typeof bindAccessContext>[1], { kind: 'org' }>;
+export type HostRc = Extract<Parameters<typeof bindAccessContext>[1], { kind: 'org' }>;
 
 /** route 的 inHostOrgTx 同一段：權限通過，而且是主辦組織的路徑。被拒絕時丟 StepBlocked。 */
-const hostAuthorize = (action: ActionId, caseId: string) => async (tx: OrgTx) => {
+export const hostAuthorize = (action: ActionId, caseId: string) => async (tx: OrgTx): Promise<{ onBehalf: boolean }> => {
   try {
     const grant = await authorize(tx, action, { type: 'case', id: caseId });
     if (grant.via !== 'host_org') throw new StepBlocked(`${action} 不是主辦組織的路徑（${grant.via}）`);
+    return { onBehalf: grant.onBehalf };
   } catch (error) {
     if (error instanceof Forbidden) throw new StepBlocked(`${action} 被權限檢查擋下（${error.reason}）`);
     throw error;
   }
 };
 
-function failed(what: string, reason: string): never {
+export function failed(what: string, reason: string): never {
   throw new StepBlocked(`${what}被擋下（${reason}）`);
 }
 
@@ -118,7 +119,7 @@ async function readState(ctx: SeedCtx, rec: MoveOutRec, caseId: string): Promise
 }
 
 /** 承租人的使用者編號：登入過就有。種子的承租人沒有帳號，沒有時用 party 編號（權限檢查只看 party）。 */
-async function userIdOfParty(partyId: string): Promise<string> {
+export async function userIdOfParty(partyId: string): Promise<string> {
   const rows = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.users WHERE party_id = $1', [partyId])).rows);
   return rows[0]?.id ?? partyId;
 }
