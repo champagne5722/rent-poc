@@ -7,6 +7,7 @@ import { Button } from '@/components/reui/ui/button';
 import { DownloadLink } from '@/components/contract-doc/DocActionButtons';
 import type { CaseDetailDocumentAction } from '@/lib/case-detail/view';
 import { downloadCaseDocument, sendCaseDocument, voidCaseDocument } from './case-documents-api';
+import { DANGER_TRIGGER } from '@/components/workspace/danger-trigger';
 
 // 案件詳情文件項目列上的操作（#1047）：重送附件二、送簽不動產說明書、下載已簽檔。
 // 確認視窗與送簽按鈕的做法和合約送簽同一套（contract-doc/SendActions）：AlertDialog、焦點預設在「取消」、送出中不能關閉、
@@ -129,7 +130,6 @@ function SendDocumentButton({ caseId, action, send, onDone }: { caseId: string; 
 }
 
 // 危險色字的框線按鈕與實心確認鍵：同放棄案件（CaseAbandon）的做法。
-const DANGER_TRIGGER = 'border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive';
 const DANGER_CONFIRM = 'bg-destructive text-white hover:bg-destructive/90';
 
 export const WITHDRAW_TEXT = {

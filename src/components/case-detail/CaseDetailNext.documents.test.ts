@@ -137,7 +137,8 @@ describe('撤回簽署中的文件（#1084）', () => {
 
   it('危險按鈕不用預設的 destructive 變體當觸發鈕（對比不足），確認鍵用實心紅底白字，沿用 AlertDialog', () => {
     const source = readRepoFile('src/components/case-detail/CaseDocumentActions.tsx');
-    expect(source).toMatch(/border-destructive\/50 text-destructive/);
+    expect(source).toMatch(/className=\{DANGER_TRIGGER\}/);
+    expect(readRepoFile('src/components/workspace/danger-trigger.ts')).toMatch(/border-destructive\/50 text-destructive/);
     expect(source).toMatch(/bg-destructive text-white/);
   });
 });

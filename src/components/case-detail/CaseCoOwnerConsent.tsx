@@ -55,6 +55,7 @@ import { hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { CoOwnerConsentKind, CoOwnerConsentList, PropertyOwnershipRoster } from '@/lib/types';
+import { DANGER_TRIGGER } from '@/components/workspace/danger-trigger';
 
 // 案件詳情概況的「共有人同意」區（#1052，規格 #1029，#957 的畫面部分，ADR-0097）。三種樣子由載入時的資料形狀決定（lib/case-detail/view 的 CaseDetailCoOwnerConsent）：
 // - manage：屋主主辦的案件。讀告知並表態、選文件種類與涵蓋的共有人、上傳、撤下，看票數與每位共有人一列（遮罩姓名），看平台核對的結果。
@@ -482,7 +483,7 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
                   </span>
                   <Badge variant="outline">{statusPresentation('coOwnerConsent', r.status).label}</Badge>
                   {r.canWithdraw && editable && (
-                    <Button size="sm" variant="outline" className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setWithdrawTarget(r.id)}>
+                    <Button size="sm" variant="outline" className={DANGER_TRIGGER} onClick={() => setWithdrawTarget(r.id)}>
                       {WITHDRAW_LABEL}
                     </Button>
                   )}

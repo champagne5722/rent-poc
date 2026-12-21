@@ -39,7 +39,7 @@ describe('案件詳情的主要動作', () => {
 
   it('簽署中：只有撤回，是危險樣式的次要按鈕，不是主要按鈕', () => {
     const html = render(action({ keys: ['void'], primary: null, sendPlan: null }));
-    expect(html).toMatch(/<button[^>]*data-variant="destructive"[^>]*>撤回<\/button>/);
+    expect(html).toMatch(/<button[^>]*data-variant="outline"[^>]*class="[^"]*text-destructive[^"]*"[^>]*>撤回<\/button>/);
     expect(primaries(html)).toHaveLength(0);
   });
 

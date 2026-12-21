@@ -262,7 +262,9 @@ describe('新版文件頁的操作區（#941）', () => {
   it('撤回排在操作區最後，不佔主要動作的位置', () => {
     const out = html(['void', 'preview_pdf']);
     expect(out.indexOf('預覽 PDF')).toBeLessThan(out.indexOf('>撤回<'));
-    expect(out).toMatch(/data-variant="destructive"[^>]*>撤回</);
+    // 危險動作的觸發按鈕：outline 加危險色的邊線與字色（和案件詳情相同），不用 destructive 變體（淡紅底的字只有 4:1，axe color-contrast）
+    expect(out).toMatch(/data-variant="outline"[^>]*class="[^"]*text-destructive[^"]*"[^>]*>撤回</);
+    expect(out).not.toMatch(/data-variant="destructive"[^>]*>撤回</);
   });
 
   it('衍生鏈：草稿連到已撤回的前身；已撤回的來源連到衍生的新草稿；兩者都沒有就不出現（#943）', () => {
