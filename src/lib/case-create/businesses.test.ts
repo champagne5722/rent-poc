@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { businessOptions, MANDATE_BLOCKED_MESSAGE, masterLeaseSources, mandateSources, SUBLEASE_BLOCKED_MESSAGE, type RequestLite } from './businesses';
+import { businessOptions, MANDATE_BLOCKED_MESSAGE, masterLeaseSources, mandateSources, OWNER_MANDATE_BLOCKED_MESSAGE, SUBLEASE_BLOCKED_MESSAGE, type RequestLite } from './businesses';
 
 // 新版建立案件的業務選項與來源申請（#947，ADR-0116、MIL-211；#948 加委託管理與委託租賃）。
 const req = (id: string, units: string[], over: Partial<RequestLite> = {}): RequestLite => ({
@@ -70,6 +70,26 @@ describe('businessOptions', () => {
   it('有已接受的申請涵蓋這件資產時列包租', () => {
     expect(kinds(businessOptions({ ...base, requests: [req('R1', ['U1'])] }))).toEqual(['lease', 'management', 'letting_mandate', 'master_lease', 'sublease']);
     expect(kinds(businessOptions({ ...base, requests: [req('R1', ['OTHER'])] }))).toEqual(['lease', 'management', 'letting_mandate', 'sublease']);
+  });
+
+  it('屋主：委託管理與委託租賃由受託業者建立，屋主不能自己建；文字不寫有沒有已接受的申請，去處是申請頁（#1216，ADR-0112 決議 10）', () => {
+    const of = (requests: RequestLite[], kind: string) => businessOptions({ ...base, hostRole: 'owner', requests }).find((o) => o.kind === kind)!;
+    for (const kind of ['management', 'letting_mandate'] as const) {
+      // 屋主端的申請資料沒有 units，有沒有已接受的申請都一樣
+      for (const requests of [[], [req('R1', [], { kind, status: 'accepted' })]]) {
+        const blocked = of(requests, kind).blocked!;
+        expect(blocked.message).toBe(OWNER_MANDATE_BLOCKED_MESSAGE[kind]);
+        expect(blocked.message).not.toMatch(/沒有已接受/);
+        expect(blocked.message).toContain('受託');
+        expect(blocked.next).toEqual({ href: '/requests', label: '前往申請' });
+      }
+    }
+  });
+
+  it('業者端與還不知道身分時，文字不變', () => {
+    const op = businessOptions({ ...base, hostRole: 'practice', requests: [] }).find((o) => o.kind === 'management')!;
+    expect(op.blocked?.message).toBe(MANDATE_BLOCKED_MESSAGE.management);
+    expect(businessOptions({ ...base, requests: [] }).find((o) => o.kind === 'management')!.blocked?.message).toBe(MANDATE_BLOCKED_MESSAGE.management);
   });
 
   it('委託管理與委託租賃：沒有已接受的對應申請涵蓋這件資產時列出並寫明原因與去處；有申請時不擋', () => {

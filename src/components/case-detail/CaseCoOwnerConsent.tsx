@@ -10,7 +10,8 @@ import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/reui/ui/radio-group';
 import { errorProps } from '@/components/field-error';
-import { loadConsentList, loadRoster, postNotice, postUpload, postWithdraw, rereadRoster } from './co-owner-consent-api';
+import { loadConsentList, loadRoster, postNotice, postUpload, postWithdraw } from './co-owner-consent-api';
+import { createRosterReader, ROSTER_RELOADING_TEXT, ROSTER_RETRY_FAILED_TEXT, rosterRereadEffect } from './roster-reread';
 import { CASE_CO_OWNER_TEXT, CO_OWNER_GAP_TEXT, coOwnerRowsOf, uploadErrorsOf, type UploadErrors } from '@/lib/case-detail/co-owner-consent';
 import type { CaseDetailCoOwnerConsent } from '@/lib/case-detail/view';
 import {
@@ -128,6 +129,11 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
   const [status, setStatus] = useState<PanelStatus>(initial ? 'ready' : 'loading');
   const [roster, setRoster] = useState<PropertyOwnershipRoster | null>(initial?.roster ?? null);
   const [rosterFailed, setRosterFailed] = useState(false);
+  // 重讀所有權部（#1216）：讀取中、連續失敗次數、名單有變的提示；讀取器負責丟掉較晚回來的舊結果
+  const [reader] = useState(() => createRosterReader());
+  const [rereading, setRereading] = useState(false);
+  const [rereadAttempts, setRereadAttempts] = useState(0);
+  const [rosterNotice, setRosterNotice] = useState<string | null>(null);
   const [answer, setAnswer] = useState<NoticeAnswer>('none');
   const [noticeBusy, setNoticeBusy] = useState<NoticeAnswer | null>(null);
   const [noticeError, setNoticeError] = useState<string | null>(null);
@@ -238,11 +244,19 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
     setTimeout(() => document.getElementById(target)?.focus(), 0);
   };
 
-  // 重讀所有權部。讀到就換掉名單並清掉錯誤；讀不到時留著舊名單與錯誤，已選的檔案與種類都不動
+  // 重讀所有權部。名單有變時換掉名單、清掉勾選並提示重新勾選；沒變時勾選保留；讀不到時留著舊名單與勾選。已選的檔案與種類一律不動
   const reread = async () => {
-    const result = await rereadRoster(propertyId);
-    if (result.roster) setRoster(result.roster);
-    setRosterFailed(result.failed);
+    setRereading(true);
+    const result = await reader.reread(propertyId, roster);
+    const effect = rosterRereadEffect(result, [], rereadAttempts);
+    // 較晚回來的舊結果不改任何東西，讀取中的狀態交給較新的那一次
+    if (!effect) return;
+    setRereading(false);
+    if (effect.roster) setRoster(effect.roster);
+    setCovered((current) => rosterRereadEffect(result, current, rereadAttempts)?.covered ?? current);
+    setRosterFailed(effect.failed);
+    setRosterNotice(effect.notice);
+    setRereadAttempts(effect.attempts);
   };
 
   const submit = async (event: FormEvent) => {
@@ -271,13 +285,13 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
       setCovered([]);
       setErrors({});
       setDone(UPLOADED_TEXT);
+      setRosterNotice(null);
       await load();
       return;
     }
     const { failure } = result;
-    // 所有權部換新：只清掉已選的列，檔案與種類留著。重讀期間表單不卸載（roster 留著舊的，讀到新的再換）
+    // 所有權部換新：重讀後名單有變才清掉已選的列（reread），檔案與種類留著。重讀期間表單不卸載（roster 留著舊的，讀到新的再換）
     if (failure.rereadRoster) {
-      setCovered([]);
       void reread();
     }
     if (failure.field === 'file' || failure.field === 'covered') {
@@ -349,11 +363,13 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
           <div className="flex flex-col gap-1">
             <h3 className="font-medium">{CASE_CO_OWNER_TEXT.rowsTitle}</h3>
             {roster === null && !rosterFailed && <p className="text-muted-foreground">{ROSTER_LOADING_TEXT}</p>}
+            {rereading && !rosterFailed && <p role="status" className="text-muted-foreground">{ROSTER_RELOADING_TEXT}</p>}
+            {rosterNotice && <p role="status" className="break-words">{rosterNotice}</p>}
             {rosterFailed && (
               <div className="flex flex-col items-start gap-2">
-                <p role="alert" className="text-destructive">{ROSTER_LOAD_FAILED_TEXT}</p>
-                <Button size="sm" variant="outline" onClick={() => void reread()}>
-                  {RELOAD_LABEL}
+                <p role="alert" className="text-destructive">{rereadAttempts > 0 ? ROSTER_RETRY_FAILED_TEXT(rereadAttempts) : ROSTER_LOAD_FAILED_TEXT}</p>
+                <Button size="sm" variant="outline" disabled={rereading} onClick={() => void reread()}>
+                  {rereading ? ROSTER_RELOADING_TEXT : RELOAD_LABEL}
                 </Button>
               </div>
             )}

@@ -327,6 +327,21 @@ describe('資產詳情與資產列表、案件的對照（讀種子資料庫）'
     expect(checked).toBeGreaterThan(0);
   });
 
+  // 整戶（代表單位）已封存、分租單位還在出租：建立案件送的是代表單位的編號，伺服端會以「物件已封存」拒絕，所以兩頁都不列（#1216）
+  it('代表單位已封存的資產：兩頁都不列任何可新增的案件', async () => {
+    let archivedRoots = 0;
+    for (const orgName of ORGS) {
+      const { properties, details, input } = await surveyOf(orgName);
+      for (const row of properties) {
+        if (!input.properties.find((p) => p.id === row.id)?.archived) continue;
+        archivedRoots += 1;
+        expect(row.actions, `${orgName} ${row.id} 列表`).toEqual([]);
+        expect(details.get(row.id)!.actions, `${orgName} ${row.id} 詳情`).toEqual([]);
+      }
+    }
+    expect(archivedRoots, '種子資料裡有代表單位已封存、分租單位還在的資產').toBeGreaterThan(0);
+  });
+
   // 列表的所有權人寫潛在應有部分，詳情寫所有權部的人名，兩者的所有權人文字不同；持有方式（單獨所有、分別共有、公同共有）是同一個詞。
   // 信託的物件兩邊不同（列表寫單獨所有，詳情寫信託），已寫進 #986 第二段的 PR 本文，這裡不檢查信託（詳情的信託寫法在「信託」那一則）。
   it('持有方式與列表同一個詞', async () => {

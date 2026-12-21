@@ -57,6 +57,8 @@ export interface LiveProperty {
   units: LiveUnit[];
   /** 是呼叫者自己持有的物件；受託管理的物件是 false。 */
   owned: boolean;
+  /** 代表單位（列的編號對應的那一列）已封存。分租單位可能還在出租，但建立案件送的是代表單位的編號，伺服端會拒絕，所以不列可新增的案件（#1216）。 */
+  archived?: boolean;
   /** 持有人。讀不到時是 null（受託的物件），讀得到但沒有有效的持有關係是空陣列。 */
   holders: LiveHolder[] | null;
 }
@@ -271,7 +273,7 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
     { orgId: input.viewer.orgId, capabilities: input.viewer.capabilities },
     {
       owned: p.owned,
-      archived: false,
+      archived: p.archived === true,
       units: p.units.map((u) => ({
         rentalUnitId: u.rentalUnitId,
         cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),

@@ -25,8 +25,10 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     const property = await getProperty(tx, id);
     if (!property) return propertyNotFound();
     // 主辦的角色由關係決定（#855 丙段）
-    const available = await listAvailableCaseKinds(tx, { orgId: rc.orgId, hostRole: await hostRoleOn(tx, property.rental_unit_id) }, property);
-    return jsonOk({ data: { ...property, available_case_kinds: available } });
+    const hostRole = await hostRoleOn(tx, property.rental_unit_id);
+    const available = await listAvailableCaseKinds(tx, { orgId: rc.orgId, hostRole }, property);
+    // host_role 給建立案件的對話框決定委託管理與委託租賃的說明文字（#1216）
+    return jsonOk({ data: { ...property, available_case_kinds: available, host_role: hostRole } });
   });
 }
 

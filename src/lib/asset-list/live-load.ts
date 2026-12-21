@@ -155,6 +155,8 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
         size: rep.size,
         units: live.map((u) => ({ rentalUnitId: u.rental_unit_id, label: u.unit?.unit_type === 'sublet' ? (u.unit.label ?? u.unit.suffix) : '整戶' })),
         owned,
+        // 組的代表單位是第一個（整戶在前）。它封存時，列的編號指向封存的物件列
+        archived: g.units[0]?.archived_at != null,
         holders: owned ? (live.map((u) => holders.get(u.rental_unit_id)).find((h) => h !== undefined) ?? []) : null,
       },
     ];

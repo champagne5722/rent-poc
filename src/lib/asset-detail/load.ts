@@ -132,7 +132,10 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
     const property = await getProperty(tx, id);
     // 登錄申請不是資產，導向由舊版頁面處理；這裡當成找不到
     if (!property || property.stage === 'registration') return { kind: 'not_found' };
-    const siblings = ((await listSiblingUnits(tx, id)) ?? []).filter((u) => u.archived_at === null);
+    const allSiblings = (await listSiblingUnits(tx, id)) ?? [];
+    const siblings = allSiblings.filter((u) => u.archived_at === null);
+    // 代表單位：和資產列表的組同一個排序（後綴，再編號），整戶在前
+    const rep = [...allSiblings].sort((a, b) => a.suffix.localeCompare(b.suffix) || a.property_id.localeCompare(b.property_id))[0];
     const ownership = await getPropertyOwnership(tx, id, rc.partyId);
     if (!ownership) return { kind: 'not_found' };
     const { rows: own } = await tx.query<{ id: string; rental_unit_id: string }>('SELECT id, rental_unit_id FROM org.properties WHERE id = ANY($1::text[])', [siblings.map((u) => u.property_id)]);
@@ -161,8 +164,8 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
       { orgId: rc.orgId, capabilities },
       {
         owned: property.source === null,
-        // 已封存：這件資產的單位全部封存（siblings 已濾掉封存的單位）。整戶封存但分租單位還在出租的資產，物件列本身有封存日，但列表也列它，所以不算
-        archived: siblings.length === 0,
+        // 已封存：單位全部封存，或代表單位已封存（建立案件送的是它的編號，伺服端會拒絕；列表同一個判定）
+        archived: siblings.length === 0 || (rep !== undefined && rep.archived_at !== null),
         units: unitIds
           .filter((u) => rentableIds.has(u))
           .map((rentalUnitId) => ({
