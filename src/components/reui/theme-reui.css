@@ -342,7 +342,7 @@
 :root:has([data-theme='reui']) .cn-button-variant-destructive,
 :root:has([data-theme='reui']) [data-slot='field-legend'],
 :root:has([data-theme='reui']) [data-slot='toggle-group-item'][data-state='on'],
-:root:has([data-theme='reui']) [data-slot='theme-switch'] a[aria-current],
+:root:has([data-theme='reui']) :is([data-slot='theme-switch'], [data-slot='mode-switch']) a[aria-current],
 :root:has([data-theme='reui']) [data-slot='sidebar-menu-button'][data-active='true'],
 :root:has([data-theme='reui']) [data-slot='tabs-trigger'][data-state='active'],
 :root:has([data-theme='reui']) [data-slot='breadcrumb-page'],
@@ -358,6 +358,11 @@
 :root:has([data-theme='reui']) [data-slot='table-head']:last-child,
 :root:has([data-theme='reui']) [data-slot='table-cell']:last-child {
   padding-inline-end: var(--card-inset-x);
+}
+
+/* 資料表上方的工具列：左右內縮與表格第一格、頁尾相同（16px），工具列、表格文字與頁尾的左右緣才在同一條線（#1222） */
+:root:has([data-theme='reui']) [data-slot='filter-bar'][data-inset='table'] {
+  padding-inline: var(--card-inset-x);
 }
 
 /* 內文的加粗：字級與內文相同，字重用加粗代號（屬性選擇器比 font-semibold 這類類別的權重高，示範不能靠類別加粗） */

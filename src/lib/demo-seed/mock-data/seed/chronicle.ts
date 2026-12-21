@@ -12,7 +12,7 @@ import { ownerRequests, requestSettledAt, seedRequest } from './requests';
 import { proxyRequests, seedProxyRequest } from './proxy-requests';
 import { paperConsentAtOf, pendingPaperConsentRecs, uploadPaperConsent } from './consents';
 import { seedSigning } from './signing';
-import { seedHostMovables } from './movables';
+import { replacedAtOf, replacementPlans, seedFirmPartners, seedHostMovables, seedReplacement } from './movables';
 import { addDays, shiftDate, type SpecDate } from '../dates';
 import { lifecycleOf, runLifecycle } from './lifecycle';
 import { draftFillAtOf, draftFillRecs, fillDraft } from './draft-fill';
@@ -146,8 +146,13 @@ export function buildOps(ctx: SeedCtx): Op[] {
       const at = noon(shiftDate('2026-01-05' as SpecDate, ctx.offsetDays));
       await seedHostMovables(ctx, new Date(at.getTime() + 3_600_000));
       ctx.clockAt = null;
+      await seedFirmPartners(ctx);
     },
   });
+  // 動產的汰換排在退租點交之後、下一件租約建立之前
+  for (const plan of replacementPlans(ctx)) {
+    ops.push({ at: replacedAtOf(plan), rank: RANK.after, label: `汰換 ${plan.source.code}`, run: () => seedReplacement(ctx, plan) });
+  }
   return ops;
 }
 

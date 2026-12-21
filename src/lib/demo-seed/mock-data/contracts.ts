@@ -51,7 +51,7 @@ export interface ContractRec {
   history: readonly { on: SpecDate; event: HistoryEvent }[];
   equipment?: readonly EquipmentRow[];
   /** 衍生自已拒簽的前一份合約。 */
-  derivedFrom?: { rejectedBy: TenantCode; rejectedOn: SpecDate; reason: string };
+  derivedFrom?: { rejectedBy: TenantCode; rejectedOn: SpecDate; reason: string; /** 前一份寫錯的租金。 */ rent: number };
   signingRecordDownloadable: boolean;
   /** 委託標的清單（委託管理）：每個租賃單位的委託範圍。 */
   targets?: readonly { unit: UnitCode; scope: readonly ManagementScopeItem[] }[];
@@ -107,7 +107,7 @@ export const CONTRACTS = [
       { on: '2026-11-20', event: 'created' }, { on: '2026-11-25', event: 'sent_for_signing' }, { on: '2026-12-08', event: 'rejected' },
       { on: '2026-12-10', event: 'copied_as_new_draft' }, { on: '2026-12-10', event: 'delivered' }, { on: '2026-12-14', event: 'sent_for_signing' },
     ],
-    derivedFrom: { rejectedBy: 'T04', rejectedOn: '2026-12-08', reason: '租金打錯成 15,000' },
+    derivedFrom: { rejectedBy: 'T04', rejectedOn: '2026-12-08', reason: '租金打錯成 15,000', rent: 15000 },
     equipment: [{ movable: 'MV-21', provider: 'owner' }, { movable: 'MV-41', provider: 'host' }],
   },
   {

@@ -12,7 +12,7 @@ export interface DemoLoginAccount {
 const ORG_ROLE: Record<OrgRole, string> = { admin: '管理員', staff: '業務人員', readonly: '唯讀成員' };
 const CAPABILITY: Record<Capability, string> = { rental_management: '代管業者', master_lease_business: '包租業者', brokerage: '經紀業者' };
 const PRACTITIONER: Record<PractitionerKind, string> = { rental_manager: '租賃住宅管理人員', broker: '不動產經紀人', sales_agent: '不動產營業員' };
-const OPERATOR_ROLE: Record<OperatorRole, string> = { reviewer: '審核員', review_lead: '審核主管', support: '客服', sysadmin: '系統管理員' };
+const OPERATOR_ROLE: Record<OperatorRole, string> = { reviewer: '審核人員', review_lead: '審核主管', support: '客服人員', sysadmin: '系統管理員' };
 
 function identityOf(account: AccountRec): string {
   if (account.operator) return `平台營運者（${account.operator.dept}，${OPERATOR_ROLE[account.operator.role]}）`;

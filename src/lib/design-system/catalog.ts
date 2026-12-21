@@ -46,7 +46,7 @@ export const GUARD_PLAIN: Record<string, string> = {
   G7: '右欄只放查看與切換用的資料',
   G8: '能填寫的欄位只放在規定的位置',
   G9: '尺寸與字級和主題一致',
-  G10: '只有工作區會捲動',
+  G10: '只有內容區會捲動',
   G11: '符合無障礙要求',
   G13: '設計規範與主題的值一致',
   G14: '每頁至多一個主要按鈕，放在頁首',
@@ -68,7 +68,7 @@ export const GROUP_LABEL: Record<CatalogGroup, string> = {
   form: '表單與輸入',
   layout: '版面與結構',
   navigation: '導覽',
-  overlay: '疊層',
+  overlay: '浮層',
   feedback: '回饋與載入',
   display: '顯示',
   pattern: '組合元件',
@@ -85,39 +85,39 @@ function ui(id: string, name: string, label: string, group: CatalogGroup, summar
 export const CATALOG: readonly CatalogEntry[] = [
   // 表單與輸入
   ui('button', 'Button', '按鈕', 'form', '觸發一個動作，例如儲存、送出或取消。', {
-    use: ['每個畫面至多一個主要按鈕，放在頁首右端；其他動作用外框或淡色按鈕。', '會讓資料消失或失效的動作用危險樣式，並先確認。'],
+    use: ['每個畫面至多一個主要按鈕，放在頁首右端。其他動作用外框或淡色按鈕。', '會讓資料消失或失效的動作用危險樣式，並先確認。'],
     avoid: ['換到另一頁用連結，不用按鈕。', '開與關的設定用開關，不用按鈕。'],
     a11y: ['只有圖示的按鈕必須有名稱，報讀器才讀得出它的用途。', '停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。'],
   }),
-  ui('button-group', 'ButtonGroup', '按鈕組', 'form', '把同一件事的幾個按鈕排成一組。', { avoid: ['在幾個選項中選一個用切換組。'] }),
+  ui('button-group', 'ButtonGroup', '按鈕組', 'form', '把同一件事的幾個按鈕排成一組。', { avoid: ['在幾個選項中選一個用切換按鈕組。'] }),
   ui('input', 'Input', '輸入框', 'form', '輸入一行文字、數字或日期。', {
     use: ['每個輸入框都要有標籤，寫在輸入框上方。'],
     a11y: ['有錯時標示這個欄位有錯，並把錯誤說明連到欄位，報讀器才讀得到。'],
   }),
   ui('input-group', 'InputGroup', '輸入框組', 'form', '輸入框前後加上單位、圖示或按鈕。'),
   ui('textarea', 'Textarea', '多行輸入框', 'form', '輸入多行文字，例如備註或退回原因。'),
-  ui('label', 'Label', '標籤', 'form', '輸入元件的名稱，點標籤會聚焦到元件。'),
+  ui('label', 'Label', '欄位標籤', 'form', '輸入元件的名稱，點標籤會聚焦到元件。'),
   ui('field', 'Field', '欄位', 'form', '把標籤、輸入元件、提示與錯誤排成一個欄位。', { use: ['欄位旁的提示至多一句。'] }),
   ui('checkbox', 'Checkbox', '核取方塊', 'form', '可以複選的選項，或同意某件事。'),
   ui('radio-group', 'RadioGroup', '單選', 'form', '在少數幾個選項中選一個，選項全部攤開。', { avoid: ['選項超過五個時改用下拉選單。'] }),
   ui('switch', 'Switch', '開關', 'form', '立即生效的開與關。', { avoid: ['要按儲存才生效的選項用核取方塊。'] }),
   ui('native-select', 'NativeSelect', '下拉選單', 'form', '在很多選項中選一個，用瀏覽器原生的選單。'),
-  ui('select', 'Select', '自訂下拉選單', 'form', '在很多選項中選一個，選單樣式和後台一致。'),
+  ui('select', 'Select', '自訂下拉選單', 'form', '在很多選項中選一個，選單樣式和其他元件一致。'),
   ui('slider', 'Slider', '滑桿', 'form', '在一個範圍內拖曳選值。'),
-  ui('toggle', 'Toggle', '切換鈕', 'form', '可以按下與彈起的單一按鈕。'),
-  ui('toggle-group', 'ToggleGroup', '切換組', 'form', '幾個切換鈕排成一組，選一個或多個。'),
+  ui('toggle', 'Toggle', '切換按鈕', 'form', '可以按下與彈起的單一按鈕。'),
+  ui('toggle-group', 'ToggleGroup', '切換按鈕組', 'form', '幾個切換按鈕排成一組，選一個或多個。'),
   // 版面與結構
   ui('card', 'Card', '卡片', 'layout', '有標題的白底面板，裝同一個主題的內容。', { avoid: ['卡片不放在卡片裡。'] }),
   ui('separator', 'Separator', '分隔線', 'layout', '在同一張卡片裡分開兩組內容。'),
-  ui('scroll-area', 'ScrollArea', '捲動區', 'layout', '內容超過高度時在區域內捲動。'),
-  ui('aspect-ratio', 'AspectRatio', '固定比例', 'layout', '讓圖片或預覽維持固定的長寬比。'),
+  ui('scroll-area', 'ScrollArea', '捲動區域', 'layout', '內容超過高度時在區域內捲動。'),
+  ui('aspect-ratio', 'AspectRatio', '固定長寬比', 'layout', '讓圖片或預覽維持固定的長寬比。'),
   ui('table', 'Table', '表格', 'layout', '多筆資料的欄位並排比較。'),
-  ui('item', 'Item', '列', 'layout', '清單裡的一列：標題、次要文字與動作。列表版型的每一列都是它。'),
-  ui('sidebar', 'Sidebar', '側欄', 'layout', '後台左側的選單。整個後台共用一份，在外框裡。', { use: ['整個後台共用一份，由外框提供，頁面不自己做側欄。'] }),
+  ui('item', 'Item', '清單項目', 'layout', '清單裡的一筆：標題、次要文字與動作。列表版型的每一筆都是它。'),
+  ui('sidebar', 'Sidebar', '側欄', 'layout', '左側的選單。整個系統共用一份，在外框裡。', { use: ['整個系統共用一份，由外框提供，頁面不自己做側欄。'] }),
   // 導覽
   ui('breadcrumb', 'Breadcrumb', '麵包屑', 'navigation', '寫出這一頁在哪一層，點上一層回去。'),
-  ui('tabs', 'Tabs', '分頁', 'navigation', '在同一頁切換並列的幾組內容。', { avoid: ['有先後順序的步驟不用分頁。'] }),
-  ui('pagination', 'Pagination', '分頁碼', 'navigation', '資料太多時分成幾頁。'),
+  ui('tabs', 'Tabs', '頁籤', 'navigation', '在同一頁切換並列的幾組內容。', { avoid: ['有先後順序的步驟不用頁籤。'] }),
+  ui('pagination', 'Pagination', '分頁', 'navigation', '資料太多時分成幾頁。'),
   ui('navigation-menu', 'NavigationMenu', '導覽選單', 'navigation', '橫向的導覽連結，可展開下一層。'),
   ui('menubar', 'Menubar', '選單列', 'navigation', '橫向的選單列，每一項展開一組指令。'),
   ui('dropdown-menu', 'DropdownMenu', '下拉指令選單', 'navigation', '按一下按鈕展開一組指令。'),
@@ -127,20 +127,20 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('alert-dialog', 'AlertDialog', '確認視窗', 'overlay', '不能復原的動作送出前再確認一次。', { use: ['確認鍵寫出動作的名稱，例如「退回」，不寫「確定」。'] }),
   ui('sheet', 'Sheet', '抽屜', 'overlay', '從畫面側邊滑出的面板。資訊頁在窄視窗時用它放右欄。'),
   ui('popover', 'Popover', '浮出面板', 'overlay', '按一下後在旁邊浮出的小面板。'),
-  ui('tooltip', 'Tooltip', '提示', 'overlay', '滑過或聚焦時出現的補充說明。', { avoid: ['使用者必須知道的事不放在提示裡。'] }),
-  ui('hover-card', 'HoverCard', '滑過卡片', 'overlay', '滑過連結時預覽對象的摘要。'),
+  ui('tooltip', 'Tooltip', '提示', 'overlay', '滑鼠移到或鍵盤聚焦時出現的補充說明。', { avoid: ['使用者必須知道的事不放在提示裡。'] }),
+  ui('hover-card', 'HoverCard', '懸停卡片', 'overlay', '滑鼠停在連結上時，預覽對象的摘要。'),
   // 回饋與載入
   ui('alert', 'Alert', '警示', 'feedback', '影響整頁動作的限制或錯誤，一頁至多一個。'),
   ui('progress', 'Progress', '進度條', 'feedback', '顯示完成的比例。'),
-  ui('skeleton', 'Skeleton', '骨架', 'feedback', '載入中的佔位，外形和載入後相同，畫面不跳動。'),
+  ui('skeleton', 'Skeleton', '骨架畫面', 'feedback', '載入中的佔位，外形和載入後相同，畫面不跳動。'),
   ui('spinner', 'Spinner', '載入圖示', 'feedback', '短暫的等待，例如按下送出後。'),
   ui('empty', 'Empty', '空狀態', 'feedback', '沒有資料、沒有權限或找不到時，寫原因與接下來會發生什麼。'),
   ui('badge', 'Badge', '標籤', 'feedback', '狀態或分類的短字。', { use: ['狀態一律用組合元件「狀態標籤」，色調只有五種。'] }),
   // 顯示
   ui('avatar', 'Avatar', '頭像', 'display', '代表一個人或組織的圖或字。'),
-  ui('accordion', 'Accordion', '摺疊清單', 'display', '一次展開一段的長清單。', { avoid: ['頁面的主結構不用摺疊。'] }),
-  ui('collapsible', 'Collapsible', '可收合區', 'display', '展開或收起一段次要內容。'),
-  ui('kbd', 'Kbd', '按鍵', 'display', '寫出鍵盤上的按鍵。'),
+  ui('accordion', 'Accordion', '摺疊面板', 'display', '把長內容分成幾段，一次展開一段。', { avoid: ['頁面的主結構不用摺疊。'] }),
+  ui('collapsible', 'Collapsible', '收合區塊', 'display', '展開或收起一段次要內容。'),
+  ui('kbd', 'Kbd', '鍵盤按鍵', 'display', '寫出鍵盤上的按鍵。'),
   ui('icon-placeholder', 'IconPlaceholder', '圖示', 'display', '元件裡放圖示的位置。頁面不直接用它，要放圖示時用元件提供的圖示欄位。'),
   // 組合元件
   {
@@ -156,17 +156,17 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     id: 'row-group',
     name: 'RowGroup',
-    label: '列的清單',
+    label: '列表項目群組',
     file: 'src/components/reui/patterns/RowGroup.tsx',
     layer: 'patterns',
     group: 'pattern',
-    summary: '列表的清單，每一份清單都有名稱，報讀器讀得出來。裡面放「列表的一列」。',
+    summary: '列表的清單，每一份清單都有名稱，報讀器讀得出來。裡面放「列表項目」。',
     guards: ['G1', 'G2', 'G4', 'G15'],
   },
   {
     id: 'list-row',
     name: 'ListRow',
-    label: '列表的一列',
+    label: '列表項目',
     file: 'src/components/reui/patterns/ListRow.tsx',
     layer: 'patterns',
     group: 'pattern',
@@ -192,7 +192,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/templates/ListTemplate.tsx',
     layer: 'templates',
     group: 'template',
-    summary: '頁首、篩選列與一個捲動的列表。用在列表、收件與我的待辦。',
+    summary: '頁首、篩選列與一個捲動的列表。用在列表、收件與我的待辦。資料多、要比較欄位時用資料表。',
     guards: ['G1', 'G2', 'G4', 'G6', 'G8', 'G9', 'G14', 'G16'],
     demo: '/settings/design-system/templates/list',
   },
@@ -203,18 +203,70 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/templates/InfoTemplate.tsx',
     layer: 'templates',
     group: 'template',
-    summary: '置中的內容欄加右欄。用在詳情與引導式建立；右欄只放唯讀與導覽資料。',
+    summary: '置中的內容欄加右欄。用在詳情與引導式建立。右欄只放唯讀與導覽資料。',
     guards: ['G1', 'G2', 'G4', 'G6', 'G7', 'G8', 'G9', 'G14', 'G17', 'G18'],
     demo: '/settings/design-system/templates/info',
   },
   {
+    id: 'list-table',
+    name: 'ListTable',
+    label: '資料表',
+    file: 'src/components/reui/templates/ListTable.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '列表版型裡的表格：搜尋、篩選、排序、分頁，另有可勾選多筆的樣子。',
+    guards: ['G1', 'G2', 'G4', 'G8', 'G9', 'G16', 'G18'],
+  },
+  {
+    id: 'list-table-rules',
+    name: 'list-table',
+    label: '資料表的規則',
+    file: 'src/components/reui/templates/list-table.ts',
+    layer: 'templates',
+    group: 'template',
+    summary: '搜尋、篩選、排序、分頁與選取的規則。',
+    guards: ['G1', 'G2', 'G4'],
+    hidden: true,
+  },
+  {
+    id: 'use-list-order',
+    name: 'use-list-order',
+    label: '列表的順序',
+    file: 'src/components/reui/templates/use-list-order.ts',
+    layer: 'templates',
+    group: 'template',
+    summary: '記下列表的順序，打開一筆之後能看上一筆與下一筆。',
+    guards: ['G4', 'G18'],
+    hidden: true,
+  },
+  {
+    id: 'mode-switch',
+    name: 'ModeSwitch',
+    label: '樣子切換',
+    file: 'src/components/reui/templates/ModeSwitch.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '在頁首切換同一頁的幾種樣子，只在展示站出現。',
+    guards: ['G1', 'G2', 'G4'],
+  },
+  {
+    id: 'shell-template',
+    name: 'ShellTemplate',
+    label: '外框示範',
+    file: 'src/components/reui/templates/ShellTemplate.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '把側欄、頁首、內容區與右欄畫在同一頁，只在應用組合的外框頁出現。',
+    guards: ['G1', 'G2', 'G4', 'G6', 'G9', 'G14'],
+  },
+  {
     id: 'page-frame',
     name: 'PageFrame',
-    label: '版型外框',
+    label: '頁面外框',
     file: 'src/components/reui/templates/PageFrame.tsx',
     layer: 'templates',
     group: 'template',
-    summary: '三種版型共用的外框：頁首列、捲動區，資訊頁另有右欄。',
+    summary: '三種版型共用的外框：頁首列、捲動區域，資訊頁另有右欄。',
     guards: ['G1', 'G2', 'G9', 'G10', 'G14'],
   },
   {
@@ -268,6 +320,22 @@ export const CATALOG: readonly CatalogEntry[] = [
     guards: ['G1', 'G2'],
     hidden: true,
   },
+];
+
+/**
+ * 應用組合（#1132）：用設計變數、基礎元件、組合元件與版型組成的完整示範頁。不是第五層，所以沒有自己的檔案目錄，也不參加檔案比對。
+ * 每一頁要符合的細節列在 docs/agents/ui.md 的「應用組合的自查表」。
+ */
+export interface Composition {
+  id: string;
+  label: string;
+  summary: string;
+  href: string;
+}
+
+export const COMPOSITIONS: readonly Composition[] = [
+  { id: 'shell', label: '外框', summary: '側欄、頁首、內容區與右欄放在一起的樣子，側欄有展開與收合兩種。', href: '/settings/design-system/compositions/shell' },
+  { id: 'list', label: '資料列表', summary: '合約與應收款項的表格，有搜尋、篩選、排序與分頁，也能勾選多筆。', href: '/settings/design-system/compositions/list' },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */

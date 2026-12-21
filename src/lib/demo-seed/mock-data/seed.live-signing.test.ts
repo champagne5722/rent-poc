@@ -136,18 +136,23 @@ describe('live 模式的種子：簽署中的文件改建點點簽任務（#973�
     expect(orgIds.size).toBeGreaterThan(0);
   });
 
-  it('沙盒做不到的狀態不建出來：點點簽任務沒有任何簽署人已簽，要求前面的人已簽的案件逐項列在 blocked', async () => {
+  it('沙盒的任務沒有任何簽署人已簽；簽署中的案件輪到的都是第一位，沒有沙盒做不到的項目', async () => {
     const tasks = (await taskRows()).filter((r) => r.status === 'in_progress');
     expect(tasks.filter((t) => t.signed !== 0)).toEqual([]);
     const sandboxBlocked = first.filter((s) => s.result === 'blocked' && s.reason?.includes(SANDBOX_REASON));
-    expect(sandboxBlocked.length).toBeGreaterThan(0);
-    // 每一項寫明案件與原因
-    for (const item of sandboxBlocked) expect(item.step).toMatch(/[A-Z]-\d{2}/);
-    // R-04、M-04、P-04 輪到的組織本來就是第一位簽署人（#937），沙盒做得到，不列
-    for (const code of ['R-04', 'M-04', 'P-04']) expect(sandboxBlocked.filter((s) => s.step.includes(code)), code).toEqual([]);
-    // L-04、S-04 輪到的是第二位以後，前面的人沙盒簽不了，逐項列出
-    for (const code of ['L-04', 'S-04']) expect(sandboxBlocked.some((s) => s.step.includes(code)), code).toBe(true);
-    expect(sandboxBlocked).toHaveLength(2);
+    // R-04、M-04、P-04 輪到的組織（#937），L-04、S-04 輪到的承租人與次承租人（#1231），都是第一位簽署人，沙盒做得到
+    expect(sandboxBlocked).toEqual([]);
+  });
+
+  it('L-04：被拒簽的第一份是歷史，用模擬服務商；重送的那一份是點點簽任務，只建一次（#1231）', async () => {
+    const rows = await inEveryOrg<{ provider: string; status: string; reason: string | null }>(
+      `SELECT t.provider, t.status, c.declined_reason AS reason FROM org.sign_tasks t JOIN org.contracts c ON c.id = t.subject_id
+        WHERE c.org_id = current_setting('app.org_id', true) AND c.fields->>'tenantName' = '許志偉' ORDER BY t.created_at`,
+    );
+    expect(rows.map(({ provider, status, reason }) => ({ provider, status, reason }))).toEqual([
+      { provider: 'mock', status: 'declined', reason: '租金打錯成 15,000' },
+      { provider: 'dottedsign', status: 'in_progress', reason: null },
+    ]);
   });
 
   it('種子跑兩次，第二次不重複建立點點簽任務，也不新增任何資料', () => {

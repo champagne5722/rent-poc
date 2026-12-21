@@ -37,7 +37,8 @@ export default defineConfig({
     // 同一台機器連跑兩次要一致，所以容許值只留給文字邊緣的抗鋸齒雜訊
     toHaveScreenshot: { threshold: 0.1, maxDiffPixels: 50, animations: 'disabled', caret: 'hide' },
   },
-  reporter: [['list']],
+  // failure-reporter：失敗的測試一結束就印錯誤訊息。list 把錯誤留到最後才印，工作被逾時中止時就看不到（#1222）
+  reporter: [['list'], ['./e2e/helpers/failure-reporter.ts']],
   // 基準檔不帶作業系統名稱，路徑固定
   snapshotPathTemplate: '{testDir}/screenshots/{testFilePath}/{arg}{ext}',
   projects: [

@@ -63,13 +63,13 @@ export default function DeskQueue({ open, resolved, notice }: { open: QueueItem[
           id: 'open',
           label: '待核對',
           rows: open.map((item) => toRow(item, waitingOf(item))),
-          emptyText: '沒有待核對的項目。有新的送件時，項目會出現在這裡。',
+          emptyText: '沒有待核對的項目。',
         },
         {
           id: 'resolved',
           label: '已結案',
           rows: resolved.map((item) => toRow(item, { text: resolutionLabel(item.resolution) })),
-          emptyText: '還沒有結案的項目。判定送出後，項目會移到這裡。',
+          emptyText: '還沒有結案的項目。',
         },
       ]}
     />

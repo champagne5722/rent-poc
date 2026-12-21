@@ -117,7 +117,7 @@ describe('存檔的檢查', () => {
 
     const pale = await json(await put({ brand: '#f5d90a' }));
     expect(pale.error).toBe(
-      '對比不足，不能儲存。品牌色上的白色文字 1.41:1，至少要 4.5:1。視窗與側欄上的品牌色 1.23:1，至少要 3:1。工作區卡片上的品牌色 1.34:1，至少要 3:1。白底上的品牌色 1.41:1，至少要 3:1。',
+      '對比不足，不能儲存。品牌色上的白色文字 1.41:1，至少要 4.5:1。側欄底色上的品牌色 1.23:1，至少要 3:1。頁面底色上的品牌色 1.34:1，至少要 3:1。白底上的品牌色 1.41:1，至少要 3:1。',
     );
     expect(await loadBrandOverrideCss()).toBe('');
     expect(await themeEvents()).toEqual([]);

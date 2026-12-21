@@ -72,7 +72,7 @@
 
 設計系統展示站（`/settings/design-system`）的每一頁，CI 會拍 1 倍的截圖，和進版控的基準比對（#1132）。使用者 2026-12-21 的要求是展示站只確認畫面正確，所以只比畫面，不看後端。
 
-- 範圍：ReUI 版 10 頁（`e2e/flows/design-system-reui.e2e.ts`）、Linear 版 7 頁（`e2e/flows/design-system-showcase.e2e.ts`）。頁名清單在 `scripts/e2e/visual-baseline-map.mjs` 的 `EXPECTED_BASELINES`。
+- 範圍：ReUI 版 17 頁（`e2e/flows/design-system-reui.e2e.ts`）、Linear 版 7 頁（`e2e/flows/design-system-showcase.e2e.ts`）。頁名清單在 `scripts/e2e/visual-baseline-map.mjs` 的 `EXPECTED_BASELINES`。
 - 基準位置：`e2e/screenshots/flows/<測試檔名>/<主題>-<頁名>.png`。基準只能取自 CI（Linux 字型），不得在開發機產生。
 - 開發機（非 Linux）不比對，印出原因並在測試記錄留下 `baseline-skipped`，這不算比對通過。
 - 基準還沒有時，測試必須失敗，訊息寫出哪一頁。候選圖（1 倍）在 CI 產物 `design-system-screenshots`，檔名 `design-system-baseline-<主題>-<頁名>.png`。
@@ -85,6 +85,24 @@
 3. 執行 `npm run e2e:baseline:update -- <run id>`。腳本用 `gh` 下載產物並放到基準位置。已有基準而且內容會變的頁，腳本拒絕覆蓋並列出是哪幾頁，不寫入任何檔案。
 4. 看過列出的頁之後，才加 `--force` 重跑：`npm run e2e:baseline:update -- <run id> --force`。
 5. 把變動的基準檔連同原因放進 commit。
+
+### 應用組合的自查表
+
+「應用組合」是用現有四層組成的完整示範頁，在 `/settings/design-system/compositions/` 底下（#1222）。它不是第五層，清單在 `src/lib/design-system/catalog.ts` 的 `COMPOSITIONS`。新增或修改一頁應用組合時，逐項確認下表。「自動檢查」欄的量測在 `e2e/flows/design-system-reui.e2e.ts`，每一項都要有故意寫錯會失敗的自我檢查。
+
+| 要確認的事 | 自動檢查 |
+| -- | -- |
+| 空、載入中、錯誤、停用四種狀態都有示範。前三種用網址參數 `state=empty`、`state=loading`、`state=error` 切換（`src/lib/design-system/demo-state.ts`，只有展示站的示範頁讀它） | `listStateProblems`、`shellStateProblems`，每個狀態一個測試，含停用的控制項 |
+| 超長文字與 200 筆資料不破版，沒有橫向捲動。被截短的字，滑鼠移過或鍵盤聚焦時看得到全文 | `overflowProblems`、`dataTableProblems`、`shellProblems` |
+| 1280 與 1440 寬都正常 | `atWidths` 包住上一列的量測 |
+| 金額靠右、有千分位、用等寬數字。日期是 YYYY-MM-DD。欄位名稱與內容同一邊對齊 | `dataTableProblems`；資料本身由 `src/lib/design-system/demo-list.test.ts` 檢查 |
+| 焦點看得見 | `focusProblems` |
+| 只用鍵盤就能操作。按鈕消失或停用後，焦點有去處 | 操作流程的測試（列表示範、勾選多筆） |
+| 同一個業務狀態在每一頁都是同一種顏色。名稱與色調取自 `src/lib/status-presentation.ts`，不另寫 | `statusColorProblems` |
+| 每頁至多一個主要動作，在頁首右端 | `primaryProblems`；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts` 檢查 |
+| 文字、字重、按鈕高度、點擊目標、對比 | `commonProblems`（展示站每一頁共用） |
+
+列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，預設關閉，只有展示站開啟（`docs/ui/list-spec.md`「刻意不做」）。
 
 ### 使用者定的 UI 規則
 

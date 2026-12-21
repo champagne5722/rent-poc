@@ -55,6 +55,7 @@ import {
 import type { AdminMenu, AdminMenuEntry, AdminMenuKey } from '@/lib/nav';
 import { NAV_GROUP_LABEL } from '@/lib/nav/labels';
 import { identityOptionLabel, logout, sameIdentity, useAccountName, type useIdentities } from './shell-data';
+import { SIDEBAR_TOGGLE_LABEL } from './SidebarToggle';
 
 export const BRAND_NAME = '租房雲端管理平台';
 
@@ -210,7 +211,7 @@ export default function AdminSidebar({
           <SettingsMenu items={menu.bottom} selected={selected} />
         </SidebarFooter>
       )}
-      <SidebarRail />
+      <SidebarRail aria-label={SIDEBAR_TOGGLE_LABEL} title={SIDEBAR_TOGGLE_LABEL} />
     </Sidebar>
   );
 }

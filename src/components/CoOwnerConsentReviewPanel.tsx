@@ -79,9 +79,9 @@ const TEMPLATE_OPTIONS = CONSENT_TEMPLATE_VERSIONS.map((value) => ({ value, labe
 const END_OPTIONS = END_REASONS.map((value) => ({ value, label: END_REASON_LABELS[value] }));
 
 type Errors<F extends string> = Partial<Record<F, string>>;
-type Pending = { form: 'review'; body: Record<string, unknown>; verdict: 'verify' | 'reject'; rejectReason: string | null } | { form: 'end'; body: { reason: EndReason; requested_on: string } };
+export type Pending = { form: 'review'; body: Record<string, unknown>; verdict: 'verify' | 'reject'; rejectReason: string | null } | { form: 'end'; body: { reason: EndReason; requested_on: string } };
 
-function confirmText(pending: Pending): Pick<InfoConfirm, 'title' | 'body' | 'okText'> {
+export function confirmText(pending: Pending): Pick<InfoConfirm, 'title' | 'body' | 'okText'> {
   if (pending.form === 'end') {
     return {
       title: '確認記錄撤回同意',
@@ -100,7 +100,7 @@ function confirmText(pending: Pending): Pick<InfoConfirm, 'title' | 'body' | 'ok
   };
 }
 
-function reviewFields(kind: CoOwnerConsentKind, values: ReviewFormValues, errors: Errors<ReviewFormField>, verifyBlocked: boolean, set: (patch: ReviewFormValues, field: ReviewFormField) => void): InfoField[] {
+export function reviewFields(kind: CoOwnerConsentKind, values: ReviewFormValues, errors: Errors<ReviewFormField>, verifyBlocked: boolean, set: (patch: ReviewFormValues, field: ReviewFormField) => void): InfoField[] {
   const fields: InfoField[] = [
     {
       type: 'radio',

@@ -69,6 +69,14 @@ describe('ReUI 預設尺寸', () => {
     expect(render(createElement(SingleTemplate, single))).toContain('pr-(--header-edge-x)');
   });
 
+  it('頁首的側欄開關與頁面名稱之間有一條直的分隔線（sidebar-08 的頁首），麵包屑與 h1 都有；Linear 版沒有', () => {
+    const header = (out: string) => out.slice(out.indexOf('<header'), out.indexOf('</header>'));
+    for (const props of [single, { ...single, crumb: { label: '上層', href: '/u' } }]) {
+      expect(header(render(createElement(SingleTemplate, { ...props, theme: 'reui' })))).toMatch(/^<header[^>]*><div[^>]*data-orientation="vertical"[^>]*data-slot="separator"|^<header[^>]*><div[^>]*data-slot="separator"[^>]*data-orientation="vertical"/);
+      expect(header(render(createElement(SingleTemplate, props)))).not.toContain('data-slot="separator"');
+    }
+  });
+
   it('單欄的連結帶 data-slot="setting-link"，主題檔補到點擊目標的最小邊長', () => {
     const linked: SingleTemplateProps = { ...single, sections: [{ id: 'l', title: '連結', rows: [{ id: 'r', label: '代號', value: { kind: 'link', href: '/t', text: '查看' } }] }] };
     expect(render(createElement(SingleTemplate, { ...linked, theme: 'reui' }))).toMatch(/<a[^>]*data-slot="setting-link"[^>]*>查看<\/a>/);

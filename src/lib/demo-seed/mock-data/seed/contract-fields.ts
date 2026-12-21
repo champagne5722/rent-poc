@@ -60,14 +60,15 @@ export async function leasePatch(ctx: SeedCtx, rec: LeaseCase | SubleaseCase, s?
   return patch;
 }
 
-export function managementPatch(rec: Pick<ManagementCase, 'scope' | 'termStart' | 'termEnd' | 'feePercent'>): Record<string, unknown> {
+export function managementPatch(rec: Pick<ManagementCase, 'scope' | 'termStart' | 'termEnd' | 'originalTermEnd' | 'feePercent'>): Record<string, unknown> {
   const optionalItems = [
     ...(rec.scope.includes('rent_collection') ? (['rent_collection', 'deposit_collection'] as const) : []),
     ...(rec.scope.includes('deposit_management') ? (['deposit_management'] as const) : []),
   ];
   return {
     termStart: rec.termStart,
-    termEnd: rec.termEnd,
+    // 提前終止的案件：合約寫的是原訂的結束日，終止那天由案件的轉移改
+    termEnd: rec.originalTermEnd ?? rec.termEnd,
     feeMode: 'rent_percentage',
     feeValue: rec.feePercent,
     mandatorContact: { registeredAddress: DEMO_ADDRESS, mailingAddress: DEMO_ADDRESS, phone: DEMO_PHONE },

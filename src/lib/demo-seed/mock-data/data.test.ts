@@ -4,7 +4,7 @@ import {
   REPAIR_CODES, REQUEST_CODES, REVIEW_ITEM_CODES, TENANT_CODES, UNIT_CODES,
   type CaseCode, type OrgCode, type UnitCode,
 } from './codes';
-import { CASES, CONTRACT_NAMES, contractNameOf, type CaseRec, type CaseState, type LeaseCase, type LettingMandateCase } from './cases';
+import { CASES, CONTRACT_NAMES, contractNameOf, type CaseRec, type CaseState, type LeaseCase, type LettingMandateCase, type ManagementCase } from './cases';
 import { CONTRACTS, type ContractRec } from './contracts';
 import { daysBetween, isSpecDate, SPEC_BASE_DATE } from './dates';
 import { MOCK_DATA } from './index';
@@ -828,6 +828,26 @@ describe('刊登與詢問', () => {
     expect(booked.map((i) => [i.code, i.status, i.viewing.on > SPEC_BASE_DATE])).toEqual([['IQ-02', 'contacted', true]]);
   });
 
+  it('刊登標題像真的刊登：不帶「示範」與規格代號，彼此不重複，60 字以內（#1231）', () => {
+    for (const l of LISTINGS) {
+      expect(l.title, l.code).not.toMatch(/示範|[A-Z]{2}-\d|\d{4}/);
+      expect(l.title.length, l.code).toBeLessThanOrEqual(60);
+      const property = properties.find((p) => p.units.some((u) => u.code === l.unit))!;
+      expect(l.title, l.code).toContain(`${property.district}${property.address.split('（')[0]}`);
+    }
+    expect(new Set(LISTINGS.map((l) => l.title)).size).toBe(LISTINGS.length);
+  });
+
+  it('詢問者的 email 不含內部代號，彼此不重複；成交的承租人用承租人的 email（#1231）', () => {
+    for (const i of INQUIRIES) {
+      expect(i.email, i.code).toMatch(/^[a-z][a-z.0-9]*@example\.com$/);
+      expect(i.email, i.code).not.toMatch(/iq|\d{2}/);
+      const tenant = TENANTS.find((t) => t.name === i.name);
+      if (tenant) expect(i.email, i.code).toBe(tenant.email);
+    }
+    expect(new Set(INQUIRIES.map((i) => i.email)).size).toBe(INQUIRIES.length);
+  });
+
   it('D 的兩則詢問來自同一支手機（示範「重複」）', () => {
     const phones = INQUIRIES.filter((i) => i.listing === 'LS-02').map((i) => i.phone);
     expect(new Set(phones).size).toBe(1);
@@ -850,19 +870,21 @@ describe('修繕與帳務', () => {
     }
   });
 
-  it('委託範圍不含修繕時，報修轉給屋主（RP-04）', () => {
-    for (const r of REPAIRS) {
+  it('代管案件的報修由代管業者處理；只有業者記了轉知屋主的（RP-04）由屋主處理，業者仍看得到', () => {
+    const managed = REPAIRS.filter((r) => { const c = caseOf(r.case); return c.kind === 'lease' && c.operatingMode === 'managed'; });
+    expect(managed.filter((r) => r.forwardedToOwner).map((r) => r.code)).toEqual(['RP-04']);
+    for (const r of managed) {
       const c = caseOf(r.case);
-      if (c.kind !== 'lease' || c.operatingMode !== 'managed') continue;
-      const mgmt = caseOf(c.links.find((l) => l.kind === 'managed_under')!.prerequisite);
-      if (mgmt.kind !== 'management') continue;
-      const handlesRepair = mgmt.scope.includes('repair');
-      if (!handlesRepair) {
-        expect(r.handler).toBe(unitOwner(c.units[0]!));
-        expect(r.forwardedToOwner).toBe(true);
-        expect(r.visibleTo).toContain(c.host);
-      } else expect(r.handler).toBe(c.host);
+      const mandate = caseOf(c.links.find((l) => l.kind === 'managed_under')!.prerequisite) as ManagementCase;
+      expect(mandate.scope, `${mandate.code} 的委託範圍`).toContain('repair');
+      expect(r.handler, r.code).toBe(r.forwardedToOwner ? unitOwner(c.units[0]!) : c.host);
+      expect(r.visibleTo, r.code).toContain(c.host);
     }
+  });
+
+  it('M-05c 的委託範圍四項都有：修繕是委託管理契約的固定項目（規格 3.2，#1206）', () => {
+    expect((caseOf('M-05c') as ManagementCase).scope).toEqual(['rent_collection', 'deposit_management', 'repair', 'handover']);
+    expect(caseOf('M-05c').summary).not.toContain('不含修繕');
   });
 
   it('RP-01 的屋主摘要經由動產 MV-70；RP-05 開了超過 14 天', () => {
