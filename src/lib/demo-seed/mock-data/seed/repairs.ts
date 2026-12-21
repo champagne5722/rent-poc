@@ -6,7 +6,8 @@ import { setSeedClock } from '../../../pg/seed-clock';
 import type { CaseCode, OrgCode } from '../codes';
 import type { RepairRec } from '../repairs';
 import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
-import { asHost, at, failed, hostAuthorize, StepBlocked, userIdOfParty, type MoveOutRec } from './move-out';
+import { asHost, at, failed, userIdOfParty, type MoveOutRec } from './move-out';
+import { hostAuthorize, StepBlocked } from './support';
 
 // 修繕紀錄（規格 3.4，#937）。主辦組織用電話代建的報修走正式的寫入函式 createRepair（與 POST /api/cases/[id]/repairs 同一個函式）：
 // 報修日是使用者在網站上也能填的欄位（電話報修事後登錄），所以種子照規格的日期填，不用帶入過去的時間。

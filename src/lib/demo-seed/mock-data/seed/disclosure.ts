@@ -1,6 +1,4 @@
 import { displayNameFromEmail } from '../../../auth/email';
-import { authorize, Forbidden } from '../../../authorize';
-import type { ActionId } from '../../../access';
 import { assignBroker, brokerCandidates, brokeredCaseOrg, submitDisclosure } from '../../../brokering';
 import { disclosureFileProblem } from '../../../case-documents/disclosure-pdf';
 import { prepareDisclosure, sendDisclosure } from '../../../case-documents/property-disclosure';
@@ -8,7 +6,6 @@ import { currentDocument } from '../../../case-documents/repository';
 import { buildObjectKey, getFileStore, sha256Hex } from '../../../file-store';
 import { createPdfWriter } from '../../../pdf';
 import { withTx } from '../../../pg/database';
-import type { OrgTx } from '../../../pg/with-tx';
 import { newUlid } from '../../../pg/ulid';
 import { getAssignments } from '../../../practitioner-assignment/repository';
 import { BROKER_SLOT } from '../../../practitioner-assignment/broker-slot';
@@ -18,8 +15,9 @@ import type { CaseCode } from '../codes';
 import type { SpecDate } from '../dates';
 import { FlowBlocked } from './contract-flow';
 import { orgContextOf, type SeedCtx } from './ctx';
-import { asOrg, at } from './move-out';
+import { at } from './move-out';
 import type { SeedSigning } from './signing';
+import { allowed, asOrg } from './support';
 
 // 仲介成交租約的不動產說明書（#1206，ADR-0112 決議 6）。每一步都是正式的函式，和 route 呼叫同一組，先過同一個權限檢查：
 // 1. 經紀業者指派自家的經紀人（PUT /api/cases/[id]/brokering/[leaseCaseId]/broker）。
@@ -54,16 +52,6 @@ export function disclosurePlanOf(rec: CaseRec): DisclosurePlan | null {
     completedOn: tenant,
   };
 }
-
-/** route 的權限檢查。被拒絕時丟 FlowBlocked，記成做不到。 */
-const allowed = (action: ActionId, object: { type: 'case' | 'contract'; id: string }) => async (tx: OrgTx) => {
-  try {
-    await authorize(tx, action, object);
-  } catch (error) {
-    if (error instanceof Forbidden) throw new FlowBlocked(`${action} 被權限檢查擋下（${error.reason}）`);
-    throw error;
-  }
-};
 
 /** 居間的經紀業者、簽章的經紀人與委託租賃案件。 */
 function brokerageOf(ctx: SeedCtx, rec: CaseRec) {

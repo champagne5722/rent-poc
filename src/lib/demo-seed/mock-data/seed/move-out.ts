@@ -1,4 +1,3 @@
-import { authorize, bindAccessContext, Forbidden } from '../../../authorize';
 import { releaseCase, withCaseMemberTx } from '../../../case-store';
 import { recordSettlement } from '../../../case-settlement/record';
 import { addDays, daysBetween, shiftDate, type SpecDate } from '../dates';
@@ -9,11 +8,11 @@ import { assertClock } from '../../../pg/clock';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgTx } from '../../../pg/with-tx';
-import type { ActionId } from '../../../access';
 import type { LeaseCase, MasterLeaseCase, SubleaseCase } from '../cases';
 import type { CaseRec } from '../cases';
-import type { CaseCode, OrgCode } from '../codes';
+import type { CaseCode } from '../codes';
 import { blocked, orgOf, record, type SeedCtx } from './ctx';
+import { asOrg, hostAuthorize, StepBlocked, type HostRc } from './support';
 
 // 案件走到結束：退租、點交、結算與結案（#1022）。每一步都是正式的寫入函式，和後台、承租人端、屋主端的 route 呼叫同一組。
 //
@@ -70,42 +69,10 @@ export function moveOutAt(rec: MoveOutRec): Date {
   return at(moveOutDateOf(rec), 20);
 }
 
-export class StepBlocked extends Error {}
-
-/**
- * 業者端每一步用的交易：撥時鐘、記稽核、綁請求脈絡，再呼叫 route 用的權限檢查。
- * kind 是稽核鏈記的寫入種類（ADR-0115 決議 3），呼叫端寫全名，例如 move_out.create、move_in.create、receipt.confirm。
- */
+/** 案件的主辦組織做一步（asOrg）。 */
 export async function asHost<T>(ctx: SeedCtx, rec: MoveOutRec, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<unknown>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
   return asOrg(ctx, rec.host, when, kind, check, fn);
 }
-
-/** 同 asHost，組織直接給代碼：仲介成交的租約有兩個組織要寫（經紀業者與主辦組織）。 */
-export async function asOrg<T>(ctx: SeedCtx, orgCode: OrgCode, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<unknown>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
-  const org = orgOf(ctx, orgCode);
-  const rc: HostRc = { kind: 'org', orgId: org.orgId, hasPracticeEntity: true, userId: org.admin.userId, partyId: org.admin.partyId, role: 'admin', requestId: 'seed' };
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
-    await setSeedClock(tx, when);
-    await assertClock(tx, kind, when);
-    bindAccessContext(tx, rc);
-    await check(tx, rc);
-    return fn(tx);
-  });
-}
-
-export type HostRc = Extract<Parameters<typeof bindAccessContext>[1], { kind: 'org' }>;
-
-/** route 的 inHostOrgTx 同一段：權限通過，而且是主辦組織的路徑。被拒絕時丟 StepBlocked。 */
-export const hostAuthorize = (action: ActionId, caseId: string) => async (tx: OrgTx): Promise<{ onBehalf: boolean }> => {
-  try {
-    const grant = await authorize(tx, action, { type: 'case', id: caseId });
-    if (grant.via !== 'host_org') throw new StepBlocked(`${action} 不是主辦組織的路徑（${grant.via}）`);
-    return { onBehalf: grant.onBehalf };
-  } catch (error) {
-    if (error instanceof Forbidden) throw new StepBlocked(`${action} 被權限檢查擋下（${error.reason}）`);
-    throw error;
-  }
-};
 
 export function failed(what: string, reason: string): never {
   throw new StepBlocked(`${what}被擋下（${reason}）`);

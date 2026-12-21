@@ -110,7 +110,7 @@ export function signedBeforeAwaited(ctx: SeedCtx, rec: CaseRec, emails: readonly
   return Math.min(Math.max(specSigned, count > 1 ? 1 : 0), Math.max(count - 1, 0));
 }
 
-/** 執業人員席位：自家的執業主體與案件承辦人（找不到同名時取第一位）。經紀人席位由經紀業者自己指派，不在這裡。 */
+/** 執業人員席位：自家的執業主體與案件承辦人（找不到同名時取第一位）。經紀人席位由經紀業者自己指派，不在這裡。席位都已指派時不動。 */
 export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contractId: string, rec: CaseRec, at: Date): Promise<void> {
   const loaded = await s.inOrg((tx) => loadContractRoutingFacts(tx, contractId));
   if (!loaded.ok) throw new FlowBlocked(loaded.reason);
@@ -127,8 +127,8 @@ export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contract
     if (!practitioner) throw new FlowBlocked(`席位 ${seat.label} 沒有可簽署的執業人員`);
     assignments.push({ slot: seat.ruleId, entityId: entity.id, practitionerId: practitioner.id, partySignerId: seat.partyRole ? (entity.partySigners[0]?.id ?? null) : null });
   }
-  if (assignments.length === 0) return;
   const stored = await s.inOrg((tx) => getAssignments(tx, contractId));
+  if (assignments.every((a) => stored.some((x) => x.slot === a.slot))) return;
   const error = await validateAssignments(loaded.facts, assignments, resolution, stored);
   if (error) throw new FlowBlocked(error);
   const resolved = await resolveAssignmentFacts(loaded.facts, assignments, resolution);
@@ -199,13 +199,15 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
         s.setClock(prepareAtOf(plan));
         await ensureCoOwnerConsents(ctx, rec, new Date(prepareAtOf(plan).getTime() - 3_600_000));
         await fillAndDeliver(s, contractId, await input.patch(s, contractId), { deliveredOn: plan.deliveredOn, sentAt: plan.sentAt, signedAt: [] }, prepareAtOf(plan));
-        await assignPractitioners(ctx, s, contractId, rec, prepareAtOf(plan));
-        // 指派改了欄位，交付日被資料庫清空：重記
-        await s.inOrg((tx) => setReviewDelivery(tx, contractId, plan.deliveredOn));
         acted = true;
       }
+      // 指派不和填欄位綁在一起：上次停在兩者之間時，重跑要補得上
+      s.setClock(prepareAtOf(plan));
+      await assignPractitioners(ctx, s, contractId, rec, prepareAtOf(plan));
+      // 指派改了欄位，交付日被資料庫清空：重記
+      const redelivered = await s.inOrg(async (tx) => (await getContract(tx, contractId))!.review_delivered_on === null && (await setReviewDelivery(tx, contractId, plan.deliveredOn), true));
+      acted ||= redelivered;
       if (plan.disclosure) {
-        // 指派不和填欄位綁在一起：上次停在兩者之間時，重跑要補得上
         acted = (await assignDisclosureBroker(ctx, s, rec, caseId, contractId, prepareAtOf(plan))) || acted;
         acted = (await driveDisclosure(ctx, s, rec, { caseId, contractId }, plan.disclosure, until)) || acted;
       }
