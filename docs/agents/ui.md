@@ -55,15 +55,16 @@
 
 ### 換主題的步驟（DESIGN.md 與主題檔）
 
-`DESIGN.md` 的 `colors` 與 `rounded.lg` 由現行主題檔產生（#1132）。數值的正本是主題檔，`DESIGN.md` 裡有 `design-sync` 標記的區塊不手改。其他欄位（`typography`、`spacing`、`components`、`rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。
+`DESIGN.md` 的 `colors` 與 `rounded.lg` 由現行主題檔產生（#1132）。數值的正本是主題檔，`DESIGN.md` 裡有 `design-sync` 標記的區塊不手改。`typography` 的字級與行高、`components.Layout.headerHeight` 在主題檔有對應代號，但使用者確認 ReUI 版之前不改 `DESIGN.md` 的值；現行主題下的差異逐項登記在 `src/lib/ui-structure/design-typography.ts` 的 `KNOWN_DESIGN_DIFFS`。其他欄位（`spacing`、`components` 的其餘項、`rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。
 
 現行主題是 `theme-linear.css`。使用者確認 ReUI 版之後，才做下列步驟：
 
-1. 在 `src/lib/ui-structure/design-sync.ts` 把 `DESIGN_THEME_FILES` 改成 `DESIGN_THEME_FILES_REUI`（即 linear 加 `theme-reui.css`，後者疊在前者之上）。這是唯一要改的常數。
+1. 在 `src/lib/ui-structure/design-sync.ts` 把 `DESIGN_THEME_FILES` 改成 `DESIGN_THEME_FILES_REUI`（即 linear 加 `theme-reui.css`，後者疊在前者之上）。常數只改這一處，字級與頁首高另有第 3 步。
 2. 執行 `npm run design:sync`，重新產生 `DESIGN.md`。
-3. 檢查 `DESIGN.md` 的差異，確認只有預期的值變動；`DESIGN.md` 的文字說明裡沒有色碼，不必另外改。
-4. 這些檢查必須通過：`npm test -- src/lib/ui-structure/theme-sync.guard.test.ts`、`src/lib/design-theme.test.ts`、`src/lib/ui-structure/theme-contrast.guard.test.ts`，以及 `npm run typecheck` 與 `npm run lint`。
-5. `DESIGN.md` 驅動 antd 頁面，值變動會改變 antd 頁面外觀；交付前要讓使用者看到變動的值。
+3. 執行 `npm test -- src/lib/ui-structure/design-typography.guard.test.ts`。換成 ReUI 版時不接受任何已知差異，測試會列出每一個要手改的欄位與新值（例如 `typography.caption.fontSize` 與 `components.Layout.headerHeight`）。逐項改 `DESIGN.md`，並把 `KNOWN_DESIGN_DIFFS` 清空。
+4. 檢查 `DESIGN.md` 的差異，確認只有預期的值變動；`DESIGN.md` 的文字說明裡沒有色碼，不必另外改。
+5. 這些檢查必須通過：`npm test -- src/lib/ui-structure/theme-sync.guard.test.ts`、`src/lib/design-theme.test.ts`、`src/lib/ui-structure/theme-contrast.guard.test.ts`，以及 `npm run typecheck` 與 `npm run lint`。
+6. `DESIGN.md` 驅動 antd 頁面，值變動會改變 antd 頁面外觀；交付前要讓使用者看到變動的值。
 
 `DESIGN.md` 與產生結果不一致時，`npm test` 會失敗（G13），訊息寫要執行 `npm run design:sync`。
 
