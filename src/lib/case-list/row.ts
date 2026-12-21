@@ -1,7 +1,7 @@
 import type { CaseKind, CaseState, DocumentStatus, DocumentSubjectFacts, SpineStep } from '../case-model';
 
 // 新版案件列表的一列（#872，規格 docs/ui/list-spec.md 列表 6）。只有型別與狀態類的對照：
-// 畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。步驟、前提與進度由 case-model 推導，頁面不自己判斷。
+// 畫面吃這個形狀，資料來自資料庫。步驟、前提與進度由 case-model 推導，頁面不自己判斷。
 
 /** 狀態類：列表依它分組與預設檢視；看板才用個別狀態。 */
 export type CaseStatusClass = 'not_started' | 'in_progress' | 'ended';
@@ -51,10 +51,8 @@ export interface CaseListDocument {
 }
 
 export interface CaseListRow {
-  /** 資料庫的案件編號；示範資料的列是示範代號。 */
+  /** 資料庫的案件編號。 */
   id: string;
-  /** 示範資料的列。資料庫還沒有這件案件（第二批：送簽之後的案件）時，由示範資料補上；沒有這個欄位是資料庫的列。 */
-  source?: 'demo';
   /** 資產名稱：物件地址，一個租賃單位時寫到單位（ADR-0113 決議 6）。 */
   title: string;
   /** 物件地址，分組與篩選用。 */
