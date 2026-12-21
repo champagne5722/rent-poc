@@ -78,6 +78,7 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
         asset={{ id: detail.id, title: detail.title }}
         initialKind={creating.kind}
         initialRequestId={creating.requestId}
+        canCreate={detail.canCreateCase}
       />
       <WorkspaceFrame
         title={detail.title}

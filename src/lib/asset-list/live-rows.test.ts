@@ -296,13 +296,34 @@ describe('包租的建立入口（#947）：已接受的住宅包租申請涵蓋
   const kindsOf = (over: Partial<LiveAssetInput>) => props(buildLiveAssetRows(input({ viewer, properties: [p], ...over })))[0]!.actions.map((a) => a.kind);
 
   it('申請涵蓋其中一個單位就列包租與它的名稱', () => {
-    expect(kindsOf({ masterLeaseRequestUnitIds: new Set(['U2']) })).toEqual(['master_lease']);
-    const [row] = props(buildLiveAssetRows(input({ viewer, properties: [p], masterLeaseRequestUnitIds: new Set(['U2']) })));
+    expect(kindsOf({ sourceRequestUnitIds: { masterLease: new Set(['U2']) } })).toEqual(['master_lease']);
+    const [row] = props(buildLiveAssetRows(input({ viewer, properties: [p], sourceRequestUnitIds: { masterLease: new Set(['U2']) } })));
     expect(row.actions[0]).toEqual({ kind: 'master_lease', label: '新增包租案件' });
   });
 
   it('沒有申請，或申請不涵蓋這件資產，不列包租', () => {
     expect(kindsOf({})).toEqual([]);
-    expect(kindsOf({ masterLeaseRequestUnitIds: new Set(['OTHER']) })).toEqual([]);
+    expect(kindsOf({ sourceRequestUnitIds: { masterLease: new Set(['OTHER']) } })).toEqual([]);
+  });
+});
+
+describe('委託管理與委託租賃的建立入口（#1249）：已接受的申請涵蓋的受託物件才列', () => {
+  const p = property({ id: 'P8', owned: false, holders: null, units: [unit('U1'), unit('U2', '分租 2')] });
+  const kindsOf = (viewer: LiveAssetInput['viewer'], over: Partial<LiveAssetInput> = {}) => props(buildLiveAssetRows(input({ viewer, properties: [p], ...over })))[0]!.actions.map((a) => a.kind);
+  const mgr = { orgId: OPERATOR, capabilities: ['rental_management' as const] };
+  const brk = { orgId: OPERATOR, capabilities: ['brokerage' as const] };
+
+  it('申請涵蓋其中一個單位就列，名稱照案件種類', () => {
+    expect(kindsOf(mgr, { sourceRequestUnitIds: { management: new Set(['U2']) } })).toEqual(['lease', 'management']);
+    expect(kindsOf(brk, { sourceRequestUnitIds: { lettingMandate: new Set(['U1']) } })).toEqual(['letting_mandate']);
+    const [row] = props(buildLiveAssetRows(input({ viewer: brk, properties: [p], sourceRequestUnitIds: { lettingMandate: new Set(['U1']) } })));
+    expect(row.actions[0]).toEqual({ kind: 'letting_mandate', label: '新增委託租賃案件' });
+  });
+
+  it('沒有申請、申請不涵蓋這件資產、業別不符、唯讀成員，都不列', () => {
+    expect(kindsOf(brk)).toEqual([]);
+    expect(kindsOf(brk, { sourceRequestUnitIds: { lettingMandate: new Set(['OTHER']) } })).toEqual([]);
+    expect(kindsOf(brk, { sourceRequestUnitIds: { management: new Set(['U1']) } })).toEqual([]);
+    expect(kindsOf({ ...mgr, canCreate: false }, { sourceRequestUnitIds: { management: new Set(['U1']) } })).toEqual([]);
   });
 });

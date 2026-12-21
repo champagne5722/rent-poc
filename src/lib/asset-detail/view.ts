@@ -61,6 +61,8 @@ export interface AssetDetailView {
   movables: AssetDetailMovable[];
   /** 「新增案件」：這件資產能新增哪幾種案件，資產自動帶入。 */
   actions: AssetFlowAction[];
+  /** 這個成員能不能建立案件（contract.draft_send）。唯讀成員是 false，建立對話框寫出權限不足（#1249）。沒給時當作可以。 */
+  canCreateCase?: boolean;
   /**
    * 刊登區（#965）：這個租賃單位的刊登狀態與能做的動作。資料來自資料庫，示範資料不寫入，所以沒有這一段。
    */

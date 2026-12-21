@@ -130,9 +130,11 @@ export function caseListConfig(rows: readonly CaseListRow[]): ListConfig<CaseLis
 
 export interface CaseListNextProps {
   rows: readonly CaseListRow[];
+  /** 能不能建立案件。唯讀成員是 false：頁首的「新增案件」仍在，對話框寫出權限不足（#1249）。 */
+  canCreate?: boolean;
 }
 
-export default function CaseListNext({ rows }: CaseListNextProps) {
+export default function CaseListNext({ rows, canCreate }: CaseListNextProps) {
   const config = useMemo(() => caseListConfig(rows), [rows]);
   const [createOpen, setCreateOpen] = useState(false);
   return (
@@ -147,7 +149,7 @@ export default function CaseListNext({ rows }: CaseListNextProps) {
           </Button>
         }
       />
-      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} canCreate={canCreate} />
     </>
   );
 }

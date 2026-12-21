@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { businessOptions, MANDATE_BLOCKED_MESSAGE, masterLeaseSources, mandateSources, OWNER_MANDATE_BLOCKED_MESSAGE, SUBLEASE_BLOCKED_MESSAGE, type RequestLite } from './businesses';
+import { businessOptions, chooseSource, creationPermissionNotice, READ_ONLY_CREATE_MESSAGE, sourceKeyOf, MANDATE_BLOCKED_MESSAGE, masterLeaseSources, mandateSources, OWNER_MANDATE_BLOCKED_MESSAGE, SUBLEASE_BLOCKED_MESSAGE, type RequestLite } from './businesses';
 
 // 新版建立案件的業務選項與來源申請（#947，ADR-0116、MIL-211；#948 加委託管理與委託租賃）。
 const req = (id: string, units: string[], over: Partial<RequestLite> = {}): RequestLite => ({
@@ -121,5 +121,57 @@ describe('businessOptions', () => {
 
   it('選項的名稱是案件種類名稱', () => {
     expect(businessOptions({ ...base, requests: [req('R1', ['U1'])] }).map((o) => o.label)).toEqual(['租賃案件', '委託管理案件', '委託租賃案件', '包租案件', '轉租案件']);
+  });
+});
+
+// 一件資產有好幾份已接受的申請，或申請涵蓋好幾個租賃單位時，選單選了之後帶入哪一份（#1249）。
+describe('chooseSource：帶入哪一份來源申請', () => {
+  const mgmt = (id: string, at: string, units: string[]) => req(id, units, { kind: 'management', accepted_at: at });
+  const requests = [mgmt('R-LATE', '2026-12-10T00:00:00Z', ['U1']), mgmt('R-EARLY', '2026-12-01T00:00:00Z', ['U1', 'U2'])];
+
+  it('沒有指定時，帶入最早接受的那一份', () => {
+    const sources = mandateSources('management', requests, ['U1', 'U2']);
+    expect(chooseSource(sources, '', undefined)?.requestId).toBe('R-EARLY');
+  });
+
+  it('入口帶了申請編號（申請詳情的擬約連結）時，用那一份；使用者在對話框改選的值優先', () => {
+    const sources = mandateSources('management', requests, ['U1', 'U2']);
+    expect(chooseSource(sources, '', 'R-LATE')?.requestId).toBe('R-LATE');
+    expect(chooseSource(sources, 'R-EARLY', 'R-LATE')?.requestId).toBe('R-EARLY');
+  });
+
+  it('入口帶的申請不涵蓋這件資產時，退回最早的一份，不帶入別人的申請', () => {
+    const sources = mandateSources('management', requests, ['U1', 'U2']);
+    expect(chooseSource(sources, '', 'R-NOT-MINE')?.requestId).toBe('R-EARLY');
+  });
+
+  it('委託租賃一個租賃單位一個來源：預設是最早接受的申請的第一個單位，改選用「申請編號/租賃單位編號」', () => {
+    const lettings = [
+      req('L1', ['U1', 'U2'], { kind: 'letting_mandate', accepted_at: '2026-12-01T00:00:00Z' }),
+      req('L2', ['U3'], { kind: 'letting_mandate', accepted_at: '2026-12-05T00:00:00Z' }),
+    ];
+    const sources = mandateSources('letting_mandate', lettings, ['U1', 'U2', 'U3']);
+    expect(sources.map(sourceKeyOf)).toEqual(['L1/RU-U1', 'L1/RU-U2', 'L2/RU-U3']);
+    expect(chooseSource(sources, '', undefined)).toMatchObject({ requestId: 'L1', rentalUnitId: 'RU-U1' });
+    expect(chooseSource(sources, 'L1/RU-U2', undefined)).toMatchObject({ requestId: 'L1', rentalUnitId: 'RU-U2' });
+    expect(chooseSource(sources, '', 'L2')).toMatchObject({ requestId: 'L2', rentalUnitId: 'RU-U3' });
+  });
+
+  it('沒有來源時是 null', () => {
+    expect(chooseSource([], '', 'R1')).toBeNull();
+  });
+});
+
+describe('creationPermissionNotice：唯讀成員（#1249）', () => {
+  it('不能建立案件時，寫出權限不足與去處，不寫「不存在」', () => {
+    const notice = creationPermissionNotice(false);
+    expect(notice?.message).toBe(READ_ONLY_CREATE_MESSAGE);
+    expect(READ_ONLY_CREATE_MESSAGE).toContain('唯讀');
+    expect(READ_ONLY_CREATE_MESSAGE).not.toContain('不存在');
+  });
+
+  it('可以建立，或還不知道時沒有提示', () => {
+    expect(creationPermissionNotice(true)).toBeNull();
+    expect(creationPermissionNotice(undefined)).toBeNull();
   });
 });

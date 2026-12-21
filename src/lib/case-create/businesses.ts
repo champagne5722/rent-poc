@@ -127,3 +127,23 @@ export function businessOptions(ctx: BusinessContext): BusinessOption[] {
   options.push({ kind: 'sublease', label: labelOf('sublease'), blocked: subleaseBlocked });
   return options;
 }
+
+/** 來源的選單值：委託租賃一個租賃單位一個來源，其餘一份申請一個來源。 */
+export const sourceKeyOf = (s: MandateSource) => (s.rentalUnitId ? `${s.requestId}/${s.rentalUnitId}` : s.requestId);
+
+/**
+ * 選單選了案件種類之後，帶入哪一份來源申請（#1249）：
+ * 1. 使用者在對話框改選的那一份（sourceKey）。
+ * 2. 入口帶來的申請編號（申請詳情的擬約連結），而且它涵蓋這件資產。
+ * 3. 最早接受的那一份（sources 已依接受時間由早到晚排序）。
+ */
+export function chooseSource(sources: readonly MandateSource[], sourceKey: string, initialRequestId: string | undefined): MandateSource | null {
+  return sources.find((s) => sourceKeyOf(s) === sourceKey) ?? sources.find((s) => s.requestId === initialRequestId) ?? sources[0] ?? null;
+}
+
+export const READ_ONLY_CREATE_MESSAGE = '你的角色是唯讀，沒有新增案件的權限。需要新增時，請洽組織管理員調整角色。';
+
+/** 沒有建立案件的權限（唯讀成員）時，對話框建立前就寫出的原因。可以建立或還不知道時是 null。 */
+export function creationPermissionNotice(canCreate: boolean | undefined): { message: string } | null {
+  return canCreate === false ? { message: READ_ONLY_CREATE_MESSAGE } : null;
+}

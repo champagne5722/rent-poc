@@ -9,6 +9,18 @@ export interface FlowActionViewer {
   side: 'owner' | 'operator';
   orgId: string;
   capabilities: readonly OrgCapability[];
+  /** 這個成員能不能建立案件（伺服端的 contract.draft_send）。唯讀成員是 false。沒給時當作可以。 */
+  canCreate?: boolean;
+}
+
+/** 與租賃單位同順序：這個租賃單位有沒有已接受、涵蓋它的對應申請。沒給的種類都是沒有。 */
+export interface FlowSources {
+  /** 住宅包租申請（#947）。 */
+  masterLease?: readonly boolean[];
+  /** 委託管理申請（ADR-0112 決議 10）。 */
+  management?: readonly boolean[];
+  /** 委託租賃申請（ADR-0112 決議 10）。 */
+  lettingMandate?: readonly boolean[];
 }
 
 /** 一個租賃單位上的一件案件。 */
@@ -29,17 +41,23 @@ const OWNER_ORDER: readonly CaseKind[] = ['lease', 'management', 'letting_mandat
 
 /**
  * @param units 這件資產每個租賃單位上的全部案件（含別組織主辦的，因為專屬期間看的是單位本身）。
- * @param requested 與 units 同順序：這個租賃單位有沒有已接受的住宅包租申請涵蓋（#947）。沒給時都是沒有。
+ * @param sources 各種來源申請涵蓋的租賃單位（與 units 同順序）。包租、委託管理、委託租賃都從已接受的申請建立。
  */
-export function availableFlowActions(viewer: FlowActionViewer, units: readonly (readonly FlowActionCase[])[], requested: readonly boolean[] = []): CaseKind[] {
+export function availableFlowActions(viewer: FlowActionViewer, units: readonly (readonly FlowActionCase[])[], sources: FlowSources = {}): CaseKind[] {
   if (units.length === 0) return [];
+  // 唯讀成員不能建立案件，不列（伺服端的 contract.draft_send 會拒絕）
+  if (viewer.canCreate === false) return [];
   const open = (unit: readonly FlowActionCase[], kind: CaseKind) => unit.some((c) => c.kind === kind && !ENDED_CASE_STATES.has(c.state));
   const candidates: CaseKind[] = [];
   if (viewer.side === 'owner') candidates.push(...OWNER_ORDER);
   else {
-    if (viewer.capabilities.includes('rental_management') || viewer.capabilities.includes('brokerage')) candidates.push('lease');
-    const sourced = units.some((u, i) => requested[i] === true && !open(u, 'master_lease'));
-    if (viewer.capabilities.includes('master_lease_business') && sourced) candidates.push('master_lease');
+    // 業者的租賃案件是代管：伺服端要求代管業別，只有經紀業別的不列（#1249）
+    if (viewer.capabilities.includes('rental_management')) candidates.push('lease');
+    // 來源申請涵蓋的那個單位還沒有進行中的同種案件，才列
+    const sourced = (kind: CaseKind, requested: readonly boolean[] | undefined) => units.some((u, i) => requested?.[i] === true && !open(u, kind));
+    if (viewer.capabilities.includes('rental_management') && sourced('management', sources.management)) candidates.push('management');
+    if (viewer.capabilities.includes('brokerage') && sourced('letting_mandate', sources.lettingMandate)) candidates.push('letting_mandate');
+    if (viewer.capabilities.includes('master_lease_business') && sourced('master_lease', sources.masterLease)) candidates.push('master_lease');
     const masterLeasing = units.some((u) => u.some((c) => c.kind === 'master_lease' && c.state === 'active' && c.hostOrg === viewer.orgId));
     if (viewer.capabilities.includes('master_lease_business') && masterLeasing) candidates.push('sublease');
   }
@@ -56,16 +74,26 @@ export interface FlowActionAsset {
   units: readonly { rentalUnitId: string; cases: readonly FlowActionCase[] }[];
 }
 
+/** 有已接受的對應申請涵蓋的租賃單位：住宅包租（#947）、委託管理與委託租賃（#1249）。 */
+export interface FlowSourceUnitIds {
+  masterLease?: ReadonlySet<string>;
+  management?: ReadonlySet<string>;
+  lettingMandate?: ReadonlySet<string>;
+}
+
 /**
  * 「這件資產能新增哪幾種案件」的唯一判定（#1216）。資產列表的「發起流動」與資產詳情的動作都呼叫它，
  * 同一個帳號、同一件資產，兩頁列出相同的種類與順序。伺服端建立案件時的檢查另有一份，這裡不放寬它。
- * @param masterLeaseUnitIds 有已接受的住宅包租申請涵蓋的租賃單位（#947）。
  */
-export function flowActionsOf(viewer: Omit<FlowActionViewer, 'side'>, asset: FlowActionAsset, masterLeaseUnitIds: ReadonlySet<string>): CaseKind[] {
+export function flowActionsOf(viewer: Omit<FlowActionViewer, 'side'>, asset: FlowActionAsset, sourceUnitIds: FlowSourceUnitIds): CaseKind[] {
   if (asset.archived) return [];
   return availableFlowActions(
     { ...viewer, side: asset.owned ? 'owner' : 'operator' },
     asset.units.map((u) => u.cases),
-    asset.units.map((u) => masterLeaseUnitIds.has(u.rentalUnitId)),
+    {
+      masterLease: asset.units.map((u) => sourceUnitIds.masterLease?.has(u.rentalUnitId) === true),
+      management: asset.units.map((u) => sourceUnitIds.management?.has(u.rentalUnitId) === true),
+      lettingMandate: asset.units.map((u) => sourceUnitIds.lettingMandate?.has(u.rentalUnitId) === true),
+    },
   );
 }
