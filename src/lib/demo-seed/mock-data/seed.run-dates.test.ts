@@ -7,13 +7,16 @@ import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { CaseRec, LeaseCase, ManagementCase, SubleaseCase } from './cases';
 import type { CaseCode } from './codes';
+import { addDays, type SpecDate } from './dates';
 import { buildOps, runOps } from './seed/chronicle';
 import type { SeedCtx } from './seed/ctx';
 import { runMoveIn, startedRentRecs } from './seed/move-in';
-import { createSeedCtx, runMockSeedWith } from './seed/run';
+import { createSeedCtx, runMockSeedWith, taipeiDate } from './seed/run';
 
 // 示範種子在不同的執行日各跑一次（#1205）。示範資料的日期依執行日平移，資料庫的應收期別照日曆月切，
-// 所以只在今天執行會漏掉期別對不上的錯。每個執行日驗：到期未付的只有 L-05e 最後一期、押金與租金的收款帳戶持有人、度數與時間。
+// 所以只在今天執行會漏掉期別對不上的錯。
+// 執行日不得早於真實的今天超過 160 天：種子的執業證書效期到執行日加 160 天，權限檢查用真實的今天比對，太早的執行日業者端的寫入會全部被擋。
+// 所以執行日從今天往回找，不寫死。每個執行日驗：到期未付的只有 L-05e 最後一期、押金與租金的收款帳戶持有人、度數與時間。
 
 type Rent = LeaseCase | SubleaseCase;
 const BROKERED: readonly string[] = ['L-05b', 'L-05c', 'L-05d'];
@@ -24,12 +27,26 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => kit.close());
 
+const TODAY = taipeiDate(new Date());
+
+/** 從今天往回找最近一個符合條件的日期。 */
+function latest(match: (day: SpecDate) => boolean): SpecDate {
+  let day = TODAY;
+  while (!match(day)) day = addDays(day, -1);
+  return day;
+}
+const dayOfMonth = (day: SpecDate) => Number(day.slice(8));
+/** 付款日是每月 5 日：執行日當天或之前最近的 5 日。 */
+const lastDueOf = (day: SpecDate): string => (dayOfMonth(day) >= 5 ? `${day.slice(0, 7)}-05` : `${addDays(`${day.slice(0, 7)}-01` as SpecDate, -1).slice(0, 7)}-05`);
+
 describe.each([
-  { day: '2026-11-01', what: '月初', lastDue: '2026-10-05' },
-  { day: '2026-11-30', what: '月底', lastDue: '2026-11-05' },
-  { day: '2026-12-05', what: '付款日當天', lastDue: '2026-12-05' },
-  { day: '2026-12-17', what: '規格的基準日', lastDue: '2026-12-05' },
-])('執行日 $day（$what）', ({ day, lastDue }) => {
+  { day: latest((d) => dayOfMonth(d) === 1), what: '月初' },
+  { day: latest((d) => dayOfMonth(addDays(d, 1)) === 1), what: '月底' },
+  { day: latest((d) => dayOfMonth(d) === 5), what: '付款日當天' },
+  // 規格的退租日在執行日前 17 天，所以 20 日執行時租期結束在 3 日，早於當月付款日
+  { day: latest((d) => dayOfMonth(d) === 20), what: '租期結束日早於當月付款日' },
+])('執行日 $day（$what）', ({ day }) => {
+  const lastDue = lastDueOf(day);
   let ctx: SeedCtx;
   let storeRoot: string;
 
@@ -146,7 +163,7 @@ describe('案件已經過了生效中、卻沒有入住點交', () => {
     await kit.reset();
     const storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-no-move-in-'));
     try {
-      const ctx = createSeedCtx({ now: new Date('2026-12-17T18:00:00+08:00'), store: createLocalFileStore(storeRoot) });
+      const ctx = createSeedCtx({ now: new Date(), store: createLocalFileStore(storeRoot) });
       const rec = startedRentRecs(ctx.data.cases as readonly CaseRec[]).find((c) => c.code === 'L-06d')!;
       const audits = () => {
         const org = ctx.orgs.get(rec.host)!;
