@@ -10,14 +10,31 @@ import type { CaseDetailMember } from '@/lib/case-detail/view';
 import { cn } from '@/lib/utils';
 import { errorProps } from '@/components/field-error';
 import { addCoLessee } from './members-api';
+import CorrectEmailDialog, { CORRECT_EMAIL_TEXT } from './CorrectEmailDialog';
 
 // 案件詳情的「案件成員」區（#966，ADR-0023 決議 5）：列出這件案件的當事人與關係；主辦組織的管理員與業務人員得加入共同承租人。
 // 能不能加入由載入時判斷（canAddCoLessee），真正的檢查在 POST /api/cases/[id]/members。別的組織的成員只看到關係與姓名。
 // 加入的欄位只有姓名與 email 兩個，用對話框；結果寫在區塊裡的狀態文字，成功後重新讀取頁面。
+// 更正 Email（#1051）：有效的承租人與共同承租人各有「更正 Email」，條件和加入共同承租人相同（case_member.manage，案件還沒結案或放棄）。
+// 舊 Email 立即失效，所以送出前先再次確認（對話框在 CorrectEmailDialog）；轉租案件已送簽時，確認文字另寫明先前的轉租同意確認書連結會立刻失效。
 
 const ERROR_ID = 'co-lessee-error';
 
-export default function CaseMembers({ caseId, members, canAddCoLessee }: { caseId: string; members: readonly CaseDetailMember[]; canAddCoLessee: boolean }) {
+export default function CaseMembers({
+  caseId,
+  members,
+  canAddCoLessee,
+  canCorrectEmail = false,
+  consentLinkAffected = false,
+}: {
+  caseId: string;
+  members: readonly CaseDetailMember[];
+  canAddCoLessee: boolean;
+  /** 能更正承租人與共同承租人的 Email（#1051）。 */
+  canCorrectEmail?: boolean;
+  /** 轉租契約書已送簽：更正 Email 會讓先前的轉租同意確認書連結立刻失效，確認文字要寫明。 */
+  consentLinkAffected?: boolean;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -26,6 +43,7 @@ export default function CaseMembers({ caseId, members, canAddCoLessee }: { caseI
   const [refreshing, startRefresh] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [correcting, setCorrecting] = useState<CaseDetailMember | null>(null);
   const active = members.filter((m) => m.active).length;
 
   if (members.length === 0 && !canAddCoLessee) return null;
@@ -66,10 +84,21 @@ export default function CaseMembers({ caseId, members, canAddCoLessee }: { caseI
               <p className={cn('break-words', !m.active && 'text-muted-foreground')}>{m.name}</p>
               {m.email && <p className="break-all text-xs text-muted-foreground">{m.email}</p>}
             </div>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {m.joinedOn}
-              {!m.active && '・已結束'}
-            </span>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <span className="text-xs text-muted-foreground">
+                {m.joinedOn}
+                {!m.active && '・已結束'}
+              </span>
+              {canCorrectEmail && m.tenant && m.active && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setCorrecting(m)}
+                >
+                  {CORRECT_EMAIL_TEXT.button(m.name)}
+                </Button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
@@ -115,6 +144,19 @@ export default function CaseMembers({ caseId, members, canAddCoLessee }: { caseI
             </form>
           </DialogContent>
         </Dialog>
+      )}
+      {canCorrectEmail && (
+        <CorrectEmailDialog
+          caseId={caseId}
+          member={correcting}
+          consentLinkAffected={consentLinkAffected}
+          onClose={() => setCorrecting(null)}
+          onDone={(message) => {
+            setNotice(message);
+            setCorrecting(null);
+            startRefresh(() => router.refresh());
+          }}
+        />
       )}
     </section>
   );

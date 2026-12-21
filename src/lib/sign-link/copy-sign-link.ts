@@ -64,7 +64,7 @@ export function createBrowserClipboard(): SignLinkClipboard {
   };
 }
 
-function causeOf(e: unknown): CopyBlockedCause {
+export function causeOf(e: unknown): CopyBlockedCause {
   if (e instanceof ClipboardUnsupportedError) return 'unsupported';
   if (e instanceof Error && e.name === 'NotAllowedError') return 'denied';
   return 'unknown';

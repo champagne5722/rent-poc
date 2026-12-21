@@ -10,6 +10,7 @@ import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import CaseAbandon from './CaseAbandon';
 import CaseBrokering from './CaseBrokering';
 import CaseCoOwnerConsent from './CaseCoOwnerConsent';
+import CaseConsentDelivery from './CaseConsentDelivery';
 import CaseDetailTabs from './CaseDetailTabs';
 import CaseDocumentActions from './CaseDocumentActions';
 import CaseLessorNotice from './CaseLessorNotice';
@@ -33,6 +34,7 @@ import { cn } from '@/lib/utils';
 // 放棄案件（#1049）：概況最後一區，danger 樣式，確認視窗寫明不終止合約。
 // 終止委託與到期（#1044）：委託管理與委託租賃概況的一區；生效中填原因並再次確認，結束後寫結果，屬性欄有到期日。
 // 通知出租人（#1050）：轉租案件概況的一區，顯示寄送結果，失敗或未寄出時重寄，也能記錄書面通知；只給主辦組織。
+// 轉租同意確認書的交付（#1051）：轉租案件概況的一區，送簽後一人一列寫出交付狀態，能重寄或取得連結；案件成員區的承租人與共同承租人能更正 Email；只給主辦組織。
 // 共有人同意（#1052）：概況的一區，三種樣子由 detail.coOwnerConsent 的形狀決定（屋主處理、只看狀態、屋主在業者主辦的案件）。
 // 主要動作（#945）：下一步那一項合約的送簽、複製為新草稿、撤回，放在屬性欄上方的動作區；和文件頁同一份判斷與同一組按鈕。非主辦的成員沒有。
 
@@ -193,10 +195,20 @@ export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextPro
       )}
       {/* 共有人同意（#1052）：屋主主辦的案件在這裡處理，業者主辦的案件只顯示有沒有完成與原因。放在文件項目之後；上傳按鈕在下一步沒有別的主要動作時才是 primary */}
       {detail.coOwnerConsent && <CaseCoOwnerConsent view={detail.coOwnerConsent} primary={!detail.mainAction} />}
+      {/* 轉租同意確認書的交付（#1051）：轉租契約書送簽時交給每一位承租人與共同承租人。放在通知出租人之前：送簽時先交給承租人，簽完生效後才通知出租人；只給主辦組織 */}
+      {scope === 'host' && detail.consentDelivery && <CaseConsentDelivery caseId={detail.id} view={detail.consentDelivery} />}
       {/* 轉租案件生效後通知出租人（#1050）。放在文件項目之後；錨點給待辦連結（#1086） */}
       {scope === 'host' && detail.lessorNotice && <CaseLessorNotice caseId={detail.id} notice={detail.lessorNotice} />}
       {scope === 'host' && detail.brokering && <CaseBrokering caseId={detail.id} brokering={detail.brokering} />}
-      {detail.members && <CaseMembers caseId={detail.id} members={detail.members} canAddCoLessee={detail.canAddCoLessee === true} />}
+      {detail.members && (
+        <CaseMembers
+          caseId={detail.id}
+          members={detail.members}
+          canAddCoLessee={detail.canAddCoLessee === true}
+          canCorrectEmail={detail.canCorrectMemberEmail === true}
+          consentLinkAffected={detail.consentDelivery?.applicable === true}
+        />
+      )}
       {/* 委託管理與委託租賃的到期與終止（#1044）：生效中是 danger 的終止入口，結束後是結果說明；只給主辦組織 */}
       {scope === 'host' && detail.mandateEnd && <CaseMandateEnd caseId={detail.id} view={detail.mandateEnd} />}
       {/* 危險動作放概況最後（#1049）：danger 樣式，不是 primary；只給主辦組織 */}

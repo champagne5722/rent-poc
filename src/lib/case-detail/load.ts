@@ -17,6 +17,8 @@ import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '.
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { getSubleaseOwnerNoticeStatus, type SubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
 import { lessorNoticeItemWords, lessorNoticeView } from './lessor-notice';
+import { getConsentDeliveryStatus } from '../sublease-consent-delivery/reads';
+import { consentDeliveryView } from './consent-delivery';
 import { missingFieldsForSendOf } from '../contract-types';
 import type { CaseMemberRelation } from '../cases';
 import type { Contract, ContractStatus } from '../types';
@@ -383,6 +385,12 @@ export interface ReadCaseDetailInput {
     sendOwnerNotice?: boolean;
     recordOwnerNotice?: boolean;
     /**
+     * 讀轉租同意確認書的交付狀態（`sublease_consent_delivery.read`，#1051）。不傳視為不能：不帶這一區。
+     * 重寄與取得連結（`sublease_consent_delivery.send`）另外判斷。不傳視為不能：看得到狀態，沒有操作。
+     */
+    readConsentDelivery?: boolean;
+    sendConsentDelivery?: boolean;
+    /**
      * 登入者對一份合約的操作權限（#945）。和文件頁同一個函式（readDocPermissions），由呼叫端在已綁定身分的交易內傳入。
      * 不傳視為都不能：不帶主要動作。
      */
@@ -469,6 +477,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       memberDocuments: await readMemberDocuments(tx, record),
       members: memberRows,
       canAddCoLessee: false,
+      canCorrectMemberEmail: false,
       ...(ownerConsent ? { coOwnerConsent: ownerConsent } : {}),
     };
   }
@@ -526,6 +535,11 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   }
 
   // 轉租案件的「通知出租人」項目：狀態字、下一步與圖示換成寄送結果（#1050）
+  // 轉租案件的「轉租同意確認書的交付」區（#1051）：送簽之後，每位承租人與共同承租人各一列。先查案件種類，其他案件不讀
+  const consentDelivery =
+    record.caseKind === 'sublease' && can?.readConsentDelivery === true
+      ? consentDeliveryView(await getConsentDeliveryStatus(tx, caseId), { send: can.sendConsentDelivery === true, correctEmail: canAddCoLessee, caseState: record.state })
+      : null;
   const lessorNotice = documents.noticeStatus && can?.readOwnerNotice === true ? lessorNoticeView(documents.noticeStatus, { send: can?.sendOwnerNotice === true, record: can?.recordOwnerNotice === true }, today) : null;
   const withNotice = (i: CaseDetailItem): CaseDetailItem => (lessorNotice && i.requirementKey === 'sublease.lessor_notice' ? { ...i, ...lessorNoticeItemWords(lessorNotice) } : i);
   // 共有人同意書那一項：還沒完成時，下一步寫出原因（還缺同意、出面的屋主不在所有權部上、來源申請已經無效）
@@ -561,8 +575,11 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     members: memberRows,
     businessType: record.businessType ?? null,
     canAddCoLessee,
+    // 更正 Email 和加入共同承租人是同一個動作（case_member.manage）與同一個案件條件
+    canCorrectMemberEmail: canAddCoLessee,
     ...(mandate ? { mandateEnd: mandate } : {}),
     ...(lessorNotice ? { lessorNotice } : {}),
+    ...(consentDelivery ? { consentDelivery } : {}),
     ...(coOwnerConsent ? { coOwnerConsent } : {}),
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),
