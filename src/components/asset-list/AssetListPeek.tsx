@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { FLOW_STATUS_LABEL, FLOW_STATUS_ORDER, nextFlowFilter, onlyWithFlow, type FlowStatus } from '@/lib/asset-list/flow';
 import type { AssetFact, AssetListRow, AssetUnit, MovableAssetRow, PropertyAssetRow } from '@/lib/asset-list/row';
 import { cn } from '@/lib/utils';
+import WholeCases from './WholeCases';
 
 // 資產列表的右側摘要（#873）。物件：基本資料、持有、健康度與原因、租賃單位（每個單位的流動狀況、出租方式、案件與放在那裡的動產）。
 // 動產：類別、數量、位置、持有、使用狀態。文字都由列帶來，這裡只排版；唯一的狀態是「租賃單位」段的流動狀況篩選。
@@ -121,6 +122,11 @@ function PropertyPeek({ row, timelineHref, initialFlow }: { row: PropertyAssetRo
               <UnitItem key={u.label} unit={u} />
             ))}
           </ul>
+          {row.wholeCases && row.wholeCases.length > 0 && (
+            <div className="mt-6">
+              <WholeCases cases={row.wholeCases} />
+            </div>
+          )}
           {timelineHref && (
             <Link href={timelineHref} className="mt-3 inline-flex min-h-6 items-center text-sm underline underline-offset-2">
               看這件資產的全部案件（時間軸）

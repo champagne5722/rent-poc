@@ -2,6 +2,7 @@ import { BUSINESS_DEFINITIONS, caseModel, type CaseKind, type CaseState, type Ow
 import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
 import { ENDED_CASE_STATES, flowActionsOf, openUnitIdsOf, type FlowSourceUnitIds, type OrgCapability } from './actions';
+import { isWholeCaseVisible } from './whole-cases';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from './flow';
 import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
@@ -16,6 +17,7 @@ import {
   type AssetHolding,
   type AssetListRow,
   type AssetUnit,
+  type AssetWholeCase,
   type MovableAssetRow,
   type PropertyAssetRow,
 } from './row';
@@ -215,6 +217,9 @@ function lineOf(c: LiveCase): AssetCaseLine {
   };
 }
 
+/** 整戶上的案件（#1258）：一行，附案件編號。 */
+const wholeLineOf = (c: LiveCase): AssetWholeCase => ({ id: c.id, ...lineOf(c) });
+
 const byKind = (a: LiveCase, b: LiveCase) => CASE_KIND_ORDER.indexOf(a.kind) - CASE_KIND_ORDER.indexOf(b.kind) || a.id.localeCompare(b.id);
 
 /** 「目前的流動」欄：每種案件一段，同種有好幾件時寫件數與各狀態。 */
@@ -283,6 +288,9 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
     cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map(flowCaseOf),
   }));
   // 整戶被取代後的案件不在「這件物件的租賃單位」上，直接從讀得到的案件找
+  const retiredIds = new Set(p.retiredUnitIds ?? []);
+  // 整戶上還沒結束的案件（#1258）：可見範圍與租賃單位上的案件相同（自己的物件讀得到的全部，受託的只有自己主辦的）
+  const whole = input.cases.filter((c) => isOpen(c) && isWholeCaseVisible(c, { orgId: input.viewer.orgId, owned: p.owned }) && c.unitIds.some((id) => retiredIds.has(id))).sort(byKind);
   const retiredUnits = (p.retiredUnitIds ?? []).map((rentalUnitId) => ({
     rentalUnitId,
     cases: input.cases.filter((c) => c.unitIds.includes(rentalUnitId)).map(flowCaseOf),
@@ -308,13 +316,14 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
     healthReasons: health.reasons,
     stateText: ASSET_HEALTH_LABEL[health.level],
     content: `${p.units.length} 個租賃單位・${layoutText}`,
-    currentFlow: currentFlowText(mine),
+    currentFlow: currentFlowText([...mine, ...whole.filter((c) => !mine.includes(c))]),
     basics: [
       { label: '地址', value: p.address },
       { label: '型態與坪數', value: layoutText },
     ],
     units,
     flowCounts: flowSummaryOf(flows),
+    ...(whole.length > 0 ? { wholeCases: whole.map(wholeLineOf) } : {}),
     occupiedUnitIds: { management: openUnitIdsOf([...flowUnits, ...retiredUnits], 'management'), letting_mandate: openUnitIdsOf([...flowUnits, ...retiredUnits], 'letting_mandate') },
     actions,
   };

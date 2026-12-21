@@ -1,5 +1,5 @@
 import type { CaseKind, CaseState } from '../case-model';
-import type { AssetFact, AssetFlowAction, AssetUnit } from '../asset-list/row';
+import type { AssetFact, AssetFlowAction, AssetUnit, AssetWholeCase } from '../asset-list/row';
 import type { StatusTone } from '../status-presentation';
 import type { HostedListing } from '../listings/hosted-read';
 import type { AssetListingView } from './listing';
@@ -55,6 +55,8 @@ export interface AssetDetailView {
   /** 右側屬性欄。 */
   facts: AssetFact[];
   units: AssetUnit[];
+  /** 整戶被分租單位取代之後，掛在整戶上、還沒結束的案件（#1258）。與資產列表同一種寫法。沒有時省略。 */
+  wholeCases?: AssetWholeCase[];
   /** 這件資產的全部案件：進行中、即將開始、已結束。 */
   timeline: AssetDetailTimelineGroup[];
   caseCount: number;

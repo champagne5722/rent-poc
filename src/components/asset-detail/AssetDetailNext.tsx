@@ -17,6 +17,7 @@ import HostedListings from './HostedListings';
 import OwnershipRosterSection from './OwnershipRosterSection';
 import ListingSection from './ListingSection';
 import CaseHistorySection from './CaseHistorySection';
+import WholeCases from '@/components/asset-list/WholeCases';
 import { Section } from './shared';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
 import type { TimelineGroup } from '@/lib/asset-detail/timeline';
@@ -173,6 +174,8 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
                 ))}
               </ul>
             </Section>
+
+            {detail.wholeCases && <WholeCases cases={detail.wholeCases} />}
 
             {detail.listing && <ListingSection view={detail.listing} />}
 
