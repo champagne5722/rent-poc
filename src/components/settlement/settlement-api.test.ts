@@ -55,8 +55,8 @@ describe('讀取', () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
-  it('終止日不是字串時當作 null（防禦）', async () => {
-    mockFetch(200, { data: null, meta: { canCancelPeriods: true, terminationDate: 20261210 } });
+  it('終止日不是 YYYY-MM-DD 時當作 null（防禦）', async () => {
+    mockFetch(200, { data: null, meta: { canCancelPeriods: true, terminationDate: 'abc' } });
     expect(await getSettlement(CASE_ID)).toMatchObject({ ok: true, data: { canCancelPeriods: true, terminationDate: null } });
   });
 

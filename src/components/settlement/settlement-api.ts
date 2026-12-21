@@ -50,7 +50,7 @@ export async function getSettlement(caseId: string): Promise<GetSettlementResult
         canClose: meta?.canClose === true,
         unsettledReasonRequired: meta?.unsettledReasonRequired === true,
         canCancelPeriods: meta?.canCancelPeriods === true,
-        terminationDate: typeof meta?.terminationDate === 'string' ? meta.terminationDate : null,
+        terminationDate: typeof meta?.terminationDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(meta.terminationDate) ? meta.terminationDate : null,
       },
     };
   } catch {
