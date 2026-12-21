@@ -1,0 +1,197 @@
+import { readFileSync } from 'node:fs';
+
+// 部署後驗收：設計系統展示站（#1132）。展示站只開給平台營運者，所以用示範站的平台營運者 admin@example.com 登入（登入與其他帳號相同：email 驗證碼，
+// 見 demo-acceptance.mjs 的 login）。每次展示站更新後都要確認：8 頁都開得起來、有 ReUI 主題、不是沒有權限的畫面，並存整頁截圖給人看。
+// 只看展示站：除了頁首的尺寸切換（「Linear 尺寸」「ReUI 預設」），不按任何會寫入的動作；品牌色不儲存。
+// 不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）。證據改成上線後真的量到的值：每頁量頁首高、標題字級與字重、
+// 內文字級、預設按鈕高與文字主色，和 src/components/reui/theme-reui.css 的值比對，寫進步驟摘要那一列。預期值從那個檔讀，不另抄數字。
+// 切換記在 cookie（ds-theme）與網址參數 theme（src/components/reui/templates/ThemeSwitch.tsx、src/lib/design-system/ds-theme.ts）：
+// 點一次「ReUI 預設」之後，換到其他頁不必再帶參數，所以下面逐頁開啟時網址都不帶 theme。
+// 本檔是獨立的 Node 模組，不 import 應用程式碼。page 由呼叫端傳入，所以單元測試能用假的。
+// 畫面字串由 demo-acceptance-design-system.test.mjs 對照 src 的原始檔：畫面改字時測試先失敗，同步改 UI。
+
+/** 示範站的平台營運者。 */
+export const OPERATOR_EMAIL = 'admin@example.com';
+
+/** 畫面上的字與 cookie 名稱。 */
+export const UI = {
+  switchNav: '尺寸主題',
+  reui: 'ReUI 預設',
+  linear: 'Linear 尺寸',
+};
+export const COOKIE_NAME = 'ds-theme';
+
+/** 沒有權限的畫面上會出現的字：展示站的提示（src/lib/design-system/view.ts 的 FORBIDDEN_NOTICE）與 API 的 401 訊息（src/proxy.ts）。 */
+export const FORBIDDEN_TEXTS = ['只有平台營運者身分能開啟設計系統', '尚未登入或沒有存取權'];
+
+const BASE = '/settings/design-system';
+/** 要開的 8 頁。key 是截圖檔名的一部分。 */
+export const PAGES = [
+  { key: 'overview', label: '總覽', path: BASE },
+  { key: 'tokens', label: '代號', path: `${BASE}/tokens` },
+  { key: 'components-button', label: '元件頁（按鈕）', path: `${BASE}/components/button` },
+  { key: 'components-input', label: '元件頁（輸入框）', path: `${BASE}/components/input` },
+  { key: 'templates-single', label: '單欄版型', path: `${BASE}/templates/single` },
+  { key: 'templates-list', label: '列表版型', path: `${BASE}/templates/list` },
+  { key: 'templates-info', label: '資訊頁版型（詳情）', path: `${BASE}/templates/info` },
+  { key: 'templates-info-guided', label: '資訊頁版型（引導式建立）', path: `${BASE}/templates/info?mode=guided` },
+];
+
+const THEME_SELECTOR = '[data-theme="reui"]';
+const HEADING_SELECTOR = 'h1, [data-slot="breadcrumb"]';
+/** 被導向登入頁或 /demo/otp 時，不量也不當成展示站的內容。 */
+const NOT_SHOWCASE = (pathname) => pathname.startsWith('/login') || pathname.startsWith('/demo/otp');
+
+/** 一頁的判定。回傳不通過的原因（空陣列代表通過）。純函式。 */
+export function pageProblems({ path, status, finalPath, hasTheme, hasHeading, bodyText }) {
+  const problems = [];
+  if (!(typeof status === 'number' && status < 400)) problems.push(`${path} 回應 ${status ?? '無'}`);
+  if (String(finalPath).startsWith('/login')) problems.push(`${path} 被導向登入頁`);
+  if (!hasTheme) problems.push(`${path} 沒有 ReUI 主題（找不到 ${THEME_SELECTOR}）`);
+  if (!hasHeading) problems.push(`${path} 沒有 h1 或麵包屑`);
+  const hit = FORBIDDEN_TEXTS.find((text) => String(bodyText).includes(text));
+  if (hit) problems.push(`${path} 顯示沒有權限的畫面：「${hit}」`);
+  return problems;
+}
+
+/** 不帶任何參數開總覽（切換前的狀態）。被導向登入頁或回應失敗時丟出說明。 */
+export async function openOverview(page) {
+  const response = await page.goto(PAGES[0].path);
+  if (!response || !response.ok()) throw new Error(`${PAGES[0].path} 回應 ${response?.status() ?? '無'}`);
+  if (new URL(page.url()).pathname.startsWith('/login')) throw new Error(`${PAGES[0].path} 被導向登入頁`);
+  await page.locator(HEADING_SELECTOR).first().waitFor({ timeout: 20_000 });
+}
+
+/** 按頁首的尺寸切換，等網址帶上 theme，再確認 [data-theme="reui"] 的有無。這是唯一會按的東西，只改這個瀏覽器的 cookie，不寫入伺服器。 */
+export async function switchTheme(page, theme) {
+  const label = theme === 'reui' ? UI.reui : UI.linear;
+  await page.getByRole('navigation', { name: UI.switchNav }).getByRole('link', { name: label }).click();
+  await page.waitForURL((url) => url.searchParams.get('theme') === theme, { timeout: 20_000 });
+  const has = (await page.locator(THEME_SELECTOR).count()) > 0;
+  if (theme === 'reui' && !has) throw new Error(`切到「${UI.reui}」後，頁面沒有 ${THEME_SELECTOR}`);
+  if (theme === 'linear' && has) throw new Error(`切回「${UI.linear}」後，頁面還有 ${THEME_SELECTOR}`);
+}
+
+const REUI_CSS = new URL('../../src/components/reui/theme-reui.css', import.meta.url);
+
+/** 讀 theme-reui.css 第一個 :root:has([data-theme='reui']) 區塊的代號，解開 var() 的參照。回傳 { 代號: 值 }。 */
+export function readThemeTokens(css) {
+  const text = String(css).replace(/\/\*[\s\S]*?\*\//g, '');
+  const start = text.indexOf(":root:has([data-theme='reui']) {");
+  if (start < 0) throw new Error("theme-reui.css 找不到 :root:has([data-theme='reui']) 區塊");
+  const block = text.slice(text.indexOf('{', start) + 1, text.indexOf('\n}', start));
+  const raw = {};
+  for (const m of block.matchAll(/(--[\w-]+):\s*([^;]+);/g)) raw[m[1]] = m[2].trim();
+  const resolve = (value, depth = 0) => (depth > 5 ? value : value.replace(/var\((--[\w-]+)\)/g, (_m, name) => (raw[name] === undefined ? _m : resolve(raw[name], depth + 1))));
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, resolve(v)]));
+}
+
+const px = (value, name) => {
+  const n = Number.parseFloat(value);
+  if (!/^[\d.]+px$/.test(String(value ?? '')) || Number.isNaN(n)) throw new Error(`theme-reui.css 的 ${name} 不是 px 值：${value}`);
+  return n;
+};
+
+/** 預期值，全部從 theme-reui.css 的代號來：頁首高、標題字級與字重、內文字級、預設按鈕高、文字主色。 */
+export function expectedFromCss(css) {
+  const t = readThemeTokens(css);
+  const color = String(t['--foreground'] ?? '').toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(color)) throw new Error(`theme-reui.css 的 --foreground 不是色碼：${t['--foreground']}`);
+  return {
+    headerHeight: px(t['--shell-header-height'], '--shell-header-height'),
+    titleSize: px(t['--type-page-size'], '--type-page-size'),
+    titleWeight: Number(t['--type-page-weight']),
+    bodySize: px(t['--type-body-size'], '--type-body-size'),
+    buttonHeight: px(t['--control-height'], '--control-height'),
+    color,
+  };
+}
+
+export function loadExpected() {
+  return expectedFromCss(readFileSync(REUI_CSS, 'utf8'));
+}
+
+const hexToRgb = (hex) => `rgb(${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+const TOLERANCE = 1;
+const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
+/** 字級取小數的計算值，差 0.1px 內才算相同（不套用高度的 1px 容差）。 */
+const sameSize = (a, b) => Math.abs(a - b) < 0.1;
+
+/**
+ * 在瀏覽器裡量這一頁（交給 page.evaluate）。回傳可序列化的量測值。
+ * 標題：頁首的 h1 優先；頁首是麵包屑時取內容欄的 h1；都沒有就是 null（麵包屑頁沒有可比對的頁面標題）。
+ * 內文：第一個可見的卡片內容，沒有就用工作區。按鈕：可見的預設按鈕，不含頁首、密度區塊與 inert 預覽。
+ */
+export function measureInBrowser() {
+  const visible = (el) => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && style.display !== 'none';
+  };
+  const header = document.querySelector('[data-slot="page-header"]');
+  const headerH1 = header ? Array.from(header.querySelectorAll('h1')).find(visible) : null;
+  const contentH1 = Array.from(document.querySelectorAll('h1')).find((el) => visible(el) && !el.closest('[inert]') && !(header && header.contains(el)));
+  const title = headerH1 ?? contentH1 ?? null;
+  const titleStyle = title ? getComputedStyle(title) : null;
+  const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]')) ?? document.querySelector('[data-scroll-region="workspace"]');
+  const bodyStyle = body ? getComputedStyle(body) : null;
+  const buttons = Array.from(document.querySelectorAll('.cn-button-size-default'))
+    .filter((el) => visible(el) && !el.closest('[inert], nextjs-portal, [data-density]') && !(header && header.contains(el)))
+    .map((el) => el.offsetHeight);
+  return {
+    headerHeight: header ? header.offsetHeight : null,
+    title: titleStyle ? { inHeader: Boolean(headerH1), size: Number.parseFloat(titleStyle.fontSize), weight: Number(titleStyle.fontWeight) } : null,
+    bodySize: bodyStyle ? Number.parseFloat(bodyStyle.fontSize) : null,
+    bodyColor: bodyStyle ? bodyStyle.color : null,
+    buttons,
+  };
+}
+
+/** 量到的值和預期值比對。回傳不符的說明（空陣列代表通過）。純函式。 */
+export function measureProblems(m, expected) {
+  const out = [];
+  if (m.headerHeight === null) out.push('量不到頁首');
+  else if (!near(m.headerHeight, expected.headerHeight)) out.push(`頁首高 ${m.headerHeight}px，應為 ${expected.headerHeight}px`);
+  if (m.title) {
+    if (m.title.inHeader) {
+      if (!sameSize(m.title.size, expected.titleSize)) out.push(`頁面標題字級 ${m.title.size}px，應為 ${expected.titleSize}px`);
+    } else if (!(m.title.size >= expected.titleSize)) out.push(`內容欄的 h1 字級 ${m.title.size}px，不得小於頁面標題 ${expected.titleSize}px`);
+    if (m.title.weight !== expected.titleWeight) out.push(`標題字重 ${m.title.weight}，應為 ${expected.titleWeight}`);
+  }
+  if (m.bodySize === null) out.push('量不到內文');
+  else if (!sameSize(m.bodySize, expected.bodySize)) out.push(`內文字級 ${m.bodySize}px，應為 ${expected.bodySize}px`);
+  if (m.bodyColor !== null && m.bodyColor.replace(/\s+/g, '') !== hexToRgb(expected.color).replace(/\s+/g, '')) out.push(`文字主色 ${m.bodyColor}，應為 ${expected.color}`);
+  for (const h of new Set(m.buttons)) if (!near(h, expected.buttonHeight)) out.push(`預設按鈕高 ${h}px，應為 ${expected.buttonHeight}px`);
+  return out;
+}
+
+/** 寫進步驟摘要那一列的量測值。只有數字與色值，不含帳密與網址參數。 */
+export function measureDetail(m) {
+  const heights = [...new Set(m.buttons)];
+  return [
+    `頁首 ${m.headerHeight ?? '無'}px`,
+    m.title ? `標題 ${m.title.size}px／${m.title.weight}${m.title.inHeader ? '' : '（內容欄）'}` : '標題 無（麵包屑）',
+    `內文 ${m.bodySize ?? '無'}px`,
+    heights.length > 0 ? `按鈕 ${heights.join('、')}px（${m.buttons.length} 個）` : '按鈕 無',
+    `文字色 ${m.bodyColor ?? '無'}`,
+  ].join('；');
+}
+
+/** 開一頁（網址不帶 theme，靠 cookie），逐條判定並量測。不通過時丟出所有原因；通過時回傳 { detail }，寫進步驟摘要。 */
+export async function visitPage(page, spec, { expected } = {}) {
+  const response = await page.goto(spec.path);
+  const finalPath = new URL(page.url()).pathname;
+  const redirected = NOT_SHOWCASE(finalPath);
+  let hasHeading = false;
+  if (!redirected) hasHeading = await page.locator(HEADING_SELECTOR).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  const hasTheme = (await page.locator(THEME_SELECTOR).count()) > 0;
+  const bodyText = redirected ? '' : await page.locator('body').innerText();
+  const problems = pageProblems({ path: spec.path, status: response?.status(), finalPath, hasTheme, hasHeading, bodyText });
+  let measured = null;
+  if (!redirected && expected) {
+    measured = await page.evaluate(measureInBrowser);
+    problems.push(...measureProblems(measured, expected).map((p) => `${spec.path} ${p}`));
+  }
+  if (problems.length > 0) throw new Error(problems.join('；'));
+  return { detail: measured ? measureDetail(measured) : '' };
+}

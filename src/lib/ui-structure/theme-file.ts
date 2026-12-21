@@ -1,7 +1,5 @@
 // 設計系統主題檔（src/components/reui/theme-linear.css）的守門測試共用工具（#1129）。只給測試用，不被頁面匯入。
-// G1 的 CSS 部分、G2（代號白名單）、G13（DESIGN.md 與主題檔一致）都從這裡讀主題檔。
-
-import { parse as parseYaml } from 'yaml';
+// G1 的 CSS 部分、G2（代號白名單）、G13（DESIGN.md 與主題檔一致，見 design-sync.ts）都從這裡讀主題檔。
 
 export const THEME_FILE = 'src/components/reui/theme-linear.css';
 export const DESIGN_FILE = 'DESIGN.md';
@@ -39,7 +37,7 @@ export function resolveThemeVar(value: string, vars: Record<string, string>): st
 }
 
 /**
- * DESIGN.md 的 colors 對主題檔的代號。DESIGN.md 驅動 antd，主題檔驅動新版頁面，兩邊的值必須一樣（G13）。
+ * DESIGN.md 的 colors 對主題檔的代號。DESIGN.md 驅動 antd，主題檔驅動新版頁面，DESIGN.md 的值由主題檔依這張表產生（design-sync.ts，G13）。
  * semantic-info 對 --brand-hover：antd 的連結色跟著資訊色，強調色在畫布底只有 4.47:1，hover 色有 5.2:1。
  */
 export const DESIGN_THEME_COLOR_MAP: Record<string, string> = {
@@ -72,56 +70,6 @@ export const DESIGN_THEME_COLOR_MAP: Record<string, string> = {
 export const DESIGN_THEME_ROUNDED_MAP: Record<string, string> = {
   lg: '--radius-control',
 };
-
-interface DesignValues {
-  colors?: Record<string, string>;
-  rounded?: Record<string, string>;
-}
-
-function readDesign(content: string): DesignValues {
-  const match = content.match(/^---\n([\s\S]*?)\n---/);
-  return match ? (parseYaml(match[1]) as DesignValues) : {};
-}
-
-const norm = (value: string) => value.trim().toLowerCase();
-
-/** 比對 DESIGN.md 與主題檔。回傳每一處不同的說明，全部相同時回傳空陣列。 */
-export function compareDesignToTheme(designContent: string, themeCss: string): string[] {
-  const design = readDesign(designContent);
-  const vars = parseThemeVars(themeCss);
-  const diffs: string[] = [];
-
-  const check = (label: string, themeVar: string, designValue: string) => {
-    if (!(themeVar in vars)) {
-      diffs.push(`${label} 對的 ${themeVar} 在主題檔沒有定義`);
-      return;
-    }
-    const themeValue = resolveThemeVar(vars[themeVar], vars);
-    if (norm(themeValue) !== norm(designValue)) {
-      diffs.push(`${label}（DESIGN.md：${designValue}）與主題檔的 ${themeVar}（${themeValue}）不同`);
-    }
-  };
-
-  const colors = design.colors ?? {};
-  for (const [key, value] of Object.entries(colors)) {
-    const themeVar = DESIGN_THEME_COLOR_MAP[key];
-    if (!themeVar) {
-      diffs.push(`DESIGN.md 的 colors.${key} 不在對照表（src/lib/ui-structure/theme-file.ts 的 DESIGN_THEME_COLOR_MAP）：先在主題檔加代號，再加進對照表`);
-      continue;
-    }
-    check(`colors.${key}`, themeVar, value);
-  }
-  for (const key of Object.keys(DESIGN_THEME_COLOR_MAP)) {
-    if (!(key in colors)) diffs.push(`對照表有 colors.${key}，DESIGN.md 沒有`);
-  }
-
-  const rounded = design.rounded ?? {};
-  for (const [key, themeVar] of Object.entries(DESIGN_THEME_ROUNDED_MAP)) {
-    if (!(key in rounded)) diffs.push(`對照表有 rounded.${key}，DESIGN.md 沒有`);
-    else check(`rounded.${key}`, themeVar, rounded[key]);
-  }
-  return diffs;
-}
 
 const HEX_VALUE = /^#[0-9a-fA-F]{3,8}$/;
 
