@@ -1,0 +1,102 @@
+# 自動更新示範站（#1245）：dev 的 ci-deploy 跑完後，把 demo 快轉到 dev 上最新而且檢查通過的版本，部署並驗收。
+# 開關是 repo 變數 AUTO_DEPLOY_DEMO，只有值是 true 才執行，沒設就是關閉。打開前必須有使用者本人的同意，見 docs/deployment.md 的「自動更新示範站」。
+# 流程：promote 推 demo -> deploy 在 demo 啟動 ci-deploy 並等它跑完（檢查、部署、部署後驗收）-> 有問題時 report 開票或留言。
+# 為什麼要明確啟動：用內建 token 推送不會觸發其他 workflow，workflow_dispatch 是例外。
+#   https://docs.github.com/en/actions/concepts/security/github_token
+# 不登入 GCP，不使用 GitHub secret。GCP 的權限仍然只有 demo 分支上的 ci-deploy 拿得到。
+# 程式在 scripts/ci/auto-deploy-demo.mjs。
+name: auto-deploy-demo
+
+on:
+  workflow_run:
+    workflows: [ci-deploy]
+    types: [completed]
+    branches: [dev]
+
+# 整條流程一次只跑一個，所以較舊的部署不會晚於較新的部署完成。
+# 等待的位置只有一個，較新的會取代較舊的。每次真的會執行的更新都重新挑最新而且通過的版本，所以被另一次更新取代不會漏掉版本。
+# 會被略過的執行（開關關閉，或不是 push，例如在 dev 手動啟動 ci-deploy、fork 的同名分支）不挑版本，
+# 所以各自一組，不得取代排隊中的更新。括號裡的條件必須和 promote 的 if 相同（workflows-auto-deploy.test.mjs 會檢查）。
+concurrency:
+  group: ${{ (vars.AUTO_DEPLOY_DEMO == 'true' && github.event.workflow_run.event == 'push') && 'auto-deploy-demo' || format('auto-deploy-demo-skipped-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  promote:
+    if: ${{ vars.AUTO_DEPLOY_DEMO == 'true' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # contents: write 推 demo，actions: read 查 dev 的檢查結果
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      sha: ${{ steps.promote.outputs.sha }}
+      problem: ${{ steps.promote.outputs.problem }}
+    steps:
+      # 排隊期間 dev 可能又前進，所以取 dev 現在的內容，不取觸發當時的 commit。完整歷史才能確認是快轉
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          fetch-depth: 0
+      - id: promote
+        run: node scripts/ci/auto-deploy-demo.mjs promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          AUTO_DEPLOY_DEMO: ${{ vars.AUTO_DEPLOY_DEMO }}
+
+  deploy:
+    needs: promote
+    if: ${{ needs.promote.outputs.sha != '' }}
+    runs-on: ubuntu-latest
+    # 必須比腳本的等待上限（180 分鐘）長，腳本才有機會寫下問題的種類
+    timeout-minutes: 200
+    # actions: write 啟動 ci-deploy 並查它的結果，contents: read 取出腳本
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      problem: ${{ steps.deploy.outputs.problem }}
+      run_id: ${{ steps.deploy.outputs.runId }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - id: deploy
+        run: node scripts/ci/auto-deploy-demo.mjs deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.promote.outputs.sha }}
+
+  report:
+    needs: [promote, deploy]
+    # 開關關閉或沒有要部署的版本時，前兩個工作是「略過」或「成功」，這個工作不執行
+    if: ${{ always() && (needs.promote.result == 'failure' || needs.promote.result == 'cancelled' || needs.deploy.result == 'failure' || needs.deploy.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # issues: write 開票與留言，contents: read 取出腳本
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - run: node scripts/ci/auto-deploy-demo.mjs report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          RUN_ID: ${{ github.run_id }}
+          SHA: ${{ needs.promote.outputs.sha }}
+          PROMOTE_RESULT: ${{ needs.promote.result }}
+          PROMOTE_PROBLEM: ${{ needs.promote.outputs.problem }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          DEPLOY_PROBLEM: ${{ needs.deploy.outputs.problem }}
+          DEPLOY_RUN_ID: ${{ needs.deploy.outputs.run_id }}
