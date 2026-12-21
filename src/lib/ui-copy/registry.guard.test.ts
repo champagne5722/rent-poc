@@ -1,21 +1,35 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import InfoTemplate from '@/components/reui/templates/InfoTemplate';
+import { Sheet, SheetContent, SheetTitle } from '@/components/reui/ui/sheet';
+import { NAV_LABEL } from '@/lib/nav/labels';
+import { queueTypeLabel } from '@/lib/practice-entities/display';
 import { ROUTE_REGISTRY } from '../ui-structure/route-registry.mjs';
-import { bannedHitsIn, bareFactTerms, copyHitsIn, DOMAIN_KINDS, EXCEPTIONS, glossaryAvoidEntries, glossaryAvoidWords, hasException, isRegisteredCopy, registeredTermOf, routesWithoutRenderer, TERMS, termPattern, visibleCopyOf } from './check';
-import { copyPages, migratedRoutes, RENDERERS } from './pages';
-import { copyStringsOf, sourceLiterals } from './source-copy';
+import { matchesTermText, bannedHitsIn, bareFactTerms, copyHitsIn, staleExceptionRules, DOMAIN_KINDS, EXCEPTIONS, glossaryAvoidEntries, glossaryAvoidWords, hasException, isRegisteredCopy, registeredTermOf, routesWithoutRenderer, TERMS, termPattern, visibleCopyOf } from './check';
+import { copyPages, migratedRoutes, RENDERERS, sharedTemplateFiles, stateFilesOf } from './pages';
+import { copyOkReason, copyStringsOf, sourceLiterals, visibleSourceCopy } from './source-copy';
 
 // 畫面上的用詞必須登記（#1133、G12）。
 // 把登記表（route-registry.mjs）裡每個已遷移的路由渲染出來，取出畫面上的字（標題、標籤、空狀態、給報讀器的名稱），逐段比對 terms.json。
 // 沒登記的字讓測試失敗；登記時必須寫來源，來源在下面逐筆查證。使用者自己的資料（名稱、地址）與純數字不比對。
-// 展示站的字寫在資料檔（catalog.ts 等）：畫面上對得到資料檔裡寫的字就算有來源（pages.ts 的 DERIVED_FROM），不逐句抄進 terms.json。
+// 展示站的字寫在資料檔（catalog.ts 等）：畫面上對得到資料檔裡寫的字就算有來源（pages.ts 的 derivedFrom），不逐句抄進 terms.json。
 // 兩種來源的字都照樣查禁用詞：程式用語、檢查代號、詞彙表 _Avoid_ 欄的詞（GLOSSARY.md）。
 // 修正方式：先看這個詞是不是使用者會講的詞。是，就在 terms.json 登記並寫來源（GLOSSARY.md 的詞條、同類產品的用詞加網址，或既有的名稱來源）；
 // 不是，就改用登記表裡已經有的詞。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
+
+// 「第 n／共 m」與上一筆、下一筆（InfoTemplate 的 Pager）在載入後才讀瀏覽器存的列表順序：靜態渲染不跑 effect，也沒有 sessionStorage。
+// 渲染「從列表進來」的畫面時，把 Pager 的初始狀態（唯一一個 useState(null)）換成列表順序。只在 listPosition.armed 時生效。
+const listPosition = vi.hoisted(() => ({ armed: false, value: { index: 2, total: 5, prev: '/desk/items/a', next: '/desk/items/b' } }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react')>();
+  return { ...actual, useState: ((init: unknown) => (listPosition.armed && init === null ? [listPosition.value, () => undefined] : actual.useState(init as never))) as unknown as typeof actual.useState };
+});
 
 const ROOT = process.cwd();
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
@@ -35,7 +49,24 @@ const AVOID = glossaryAvoidEntries(GLOSSARY);
 /** 每一頁資料檔裡寫的字（比對式）。 */
 const literalsOf = new Map(copyPages().map((page) => [page.route, page.derivedFrom.flatMap((f) => sourceLiterals(f, read(f)))] as const));
 
-const rendered = (
+/** 「從列表進來」：詳情頁首有「第 n／共 m」與上一筆、下一筆。用審核台詳情頁的版型與標籤，只開版型的這一塊。 */
+function listEntryRenders(): { route: string; name: string; html: string; userData: readonly string[]; extra?: readonly string[] }[] {
+  listPosition.armed = true;
+  try {
+    const props = { list: { label: NAV_LABEL.desk, href: '/desk' }, title: '共有人同意書核對', sections: [], aside: { facts: [{ label: '類型', value: queueTypeLabel('co_owner_consent') }] } };
+    return [
+      { route: '/desk/co-owner-consents/[id]', name: '從列表進來（上一筆、下一筆）', html: renderToStaticMarkup(createElement(InfoTemplate, props)), userData: [] },
+      // 引導式建立是在做一筆新的，沒有上一筆、下一筆
+      { route: '/desk/co-owner-consents/[id]', name: '引導式建立不顯示上一筆、下一筆', html: renderToStaticMarkup(createElement(InfoTemplate, { ...props, mode: 'guided' })), userData: [] },
+    ];
+  } finally {
+    listPosition.armed = false;
+  }
+}
+
+const rendered = [
+  ...listEntryRenders().map((r) => ({ ...r, copy: visibleCopyOf(r.html) })),
+  ...(
   await Promise.all(
     copyPages().map(async (page) =>
       (await page.renders()).map((r) => ({
@@ -46,7 +77,8 @@ const rendered = (
       })),
     ),
   )
-).flat();
+  ).flat(),
+];
 
 describe('畫面上的用詞都有登記', () => {
   it('檢查器取得到字，也分得出使用者的資料（自我測試）', () => {
@@ -89,20 +121,60 @@ describe('畫面上的用詞都有登記', () => {
     expect([...new Set(hits)], [...new Set(hits)].join('\n')).toEqual([]);
   });
 
-  it('登記的每一筆都真的出現在畫面上（沒有用不到的登記）', () => {
+  it('登記的每一筆都真的出現在畫面上，或寫在真實頁面的原始碼裡（沒有用不到的登記）', () => {
     const all = new Set(rendered.flatMap((r) => r.copy));
-    const unused = TERMS.filter((term) => ![...all].some((text) => termPattern(term.text).test(text))).map((term) => term.text);
-    expect(unused, `這些登記沒有任何畫面用到。拿掉，或在 pages.ts 補上會顯示它的畫面：${unused.join('、')}`).toEqual([]);
+    const unused = TERMS.filter((term) => ![...all].some((text) => termPattern(term.text).test(text)) && ![...sourceTexts].some((text) => matchesTermText(text, term.text, true))).map((term) => term.text);
+    expect(unused, `這些登記沒有任何畫面或原始碼用到。拿掉，或在 pages.ts 補上會顯示它的畫面：${unused.join('、')}`).toEqual([]);
   });
 
-  it('例外都寫了理由與規則，而且真的用得到（沒有過期的例外）', () => {
-    const all = new Set(rendered.flatMap((r) => r.copy));
-    const strings = copyPages().flatMap((p) => p.files.flatMap((f) => copyStringsOf(f, read(f))));
+  it('例外都寫了理由與規則，而且每一條放行的規則不套例外時真的會命中（沒有過期的例外）', () => {
+    const all = [...new Set(rendered.flatMap((r) => r.copy))];
     for (const e of EXCEPTIONS) {
       expect(e.reason.trim(), `例外「${e.text}」必須寫理由`).not.toBe('');
       expect(e.rules.length, `例外「${e.text}」必須寫它放行的規則`).toBeGreaterThan(0);
-      const used = [...all, ...strings].some((text) => termPattern(e.text).test(text));
-      expect(used, `例外「${e.text}」沒有任何畫面或原始碼用到。拿掉它`).toBe(true);
+    }
+    const stale = staleExceptionRules(EXCEPTIONS, [...all, ...sourceTexts], AVOID);
+    expect(stale, `這些例外放行的規則，不套例外時沒有任何畫面或原始碼的字會命中（字改掉了，或規則改了）。拿掉那條規則或整筆例外：\n${stale.join('\n')}`).toEqual([]);
+  });
+});
+
+/** 每個真實頁面（沒有 derivedFrom 的）要掃的原始碼：頁面自己的檔，加上共用的版型與基礎元件。 */
+const realPages = copyPages().filter((p) => p.derivedFrom.length === 0);
+const sharedFiles = sharedTemplateFiles();
+const sourceCopyOf = (file: string) => visibleSourceCopy(file, read(file));
+/** 所有頁面檔、共用版型與產生文字的檔裡，使用者看得到的字（含中文字串與給報讀器的英文）。例外與登記用得到沒有，要看這些。 */
+const sourceTexts = new Set([...copyPages().flatMap((p) => p.files), ...sharedFiles].flatMap((f) => [...sourceCopyOf(f).map((s) => s.text), ...copyStringsOf(f, read(f))]));
+
+describe('真實頁面原始碼裡使用者看得到的字都有登記（不靠手寫的渲染清單）', () => {
+  it('每個真實頁面的檔、共用版型與它們用的基礎元件，原始碼裡的字都在登記表有來源', () => {
+    expect(realPages.length, '沒有真實頁面可檢查').toBeGreaterThan(0);
+    expect(sharedFiles.some((f) => f.endsWith('reui/ui/sheet.tsx')), '共用版型用到的基礎元件沒有納入掃描').toBe(true);
+    const missing = realPages.flatMap((page) => [...new Set([...page.files, ...sharedFiles])].flatMap((f) => sourceCopyOf(f).filter((s) => registeredTermOf(s.text, true) === null).map((s) => `${f}:${s.line} 「${s.text}」`)));
+    expect([...new Set(missing)], `原始碼裡有沒登記的字。在 src/lib/ui-copy/terms.json 登記並寫來源，或改用已登記的詞：\n${[...new Set(missing)].join('\n')}`).toEqual([]);
+  });
+
+  it('「從列表進來」的畫面有第 n／共 m 與上一筆、下一筆；引導式建立沒有', () => {
+    const [detail, guided] = listEntryRenders().map((r) => visibleCopyOf(r.html));
+    expect(detail).toEqual(expect.arrayContaining(['換一筆', '第 2／共 5', '上一筆', '下一筆', '查看屬性']));
+    expect(guided).not.toContain('第 2／共 5');
+    expect(guided).not.toContain('下一筆');
+  });
+
+  it('屬性抽屜打開後的字（屬性、{標題}的屬性、Close）靜態渲染看不到，只能靠原始碼掃描涵蓋', () => {
+    // 抽屜的內容經 portal 掛到 document.body，伺服器端渲染（vitest 的 node 環境，沒有 DOM 套件）不輸出。
+    // 這個測試一旦失敗，代表抽屜可以渲染了：把抽屜打開的畫面加進 listEntryRenders，不再只靠原始碼掃描。
+    expect(renderToStaticMarkup(createElement(Sheet, { open: true }, createElement(SheetContent, null, createElement(SheetTitle, null, '屬性'))))).toBe('');
+    const texts = sharedFiles.flatMap((f) => sourceCopyOf(f).map((s) => s.text));
+    expect(texts).toEqual(expect.arrayContaining(['屬性', '◯的屬性', 'Close']));
+  });
+
+  it('頁面檔同目錄的 error、not-found、loading 自動納入掃描，不靠手寫', () => {
+    const files = Object.fromEntries(copyPages().map((p) => [p.route, p.files]));
+    expect(files['/desk/co-owner-consents/[id]']).toEqual(expect.arrayContaining(['src/app/desk/co-owner-consents/[id]/error.tsx', 'src/app/desk/co-owner-consents/[id]/not-found.tsx', 'src/app/desk/co-owner-consents/[id]/loading.tsx']));
+    expect(files['/desk']).toContain('src/app/desk/(list)/loading.tsx');
+    // 每個頁面檔旁邊真的存在的，都在清單裡
+    for (const page of copyPages()) {
+      for (const state of stateFilesOf(page.files[0], (p) => existsSync(join(ROOT, p)))) expect(page.files, `${page.route} 漏了 ${state}`).toContain(state);
     }
   });
 });
@@ -156,6 +228,54 @@ describe('每一條檢查故意寫錯時會失敗', () => {
   it('事實標籤沒有數字被抓到', () => {
     expect(bareFactTerms([{ kind: 'fact', text: '空置很久' }, { kind: 'fact', text: '空置 {n} 天' }, { kind: 'status', text: '簽署中' }])).toEqual(['空置很久']);
     expect(() => termPattern('空置 {nope} 天')).toThrow();
+  });
+
+  it('事實標籤的位置必須代表數字：空置 {any} 這種什麼字都收的位置被抓到（自我測試）', () => {
+    expect(bareFactTerms([{ kind: 'fact', text: '空置 {any}' }, { kind: 'fact', text: '空置 {title} 天' }, { kind: 'fact', text: '空置 {date}' }])).toEqual(['空置 {any}', '空置 {title} 天', '空置 {date}']);
+    expect(bareFactTerms([{ kind: 'fact', text: '空置 {n} 天' }, { kind: 'fact', text: '寬 {px}' }, { kind: 'fact', text: '{any}：空置 {n} 天' }])).toEqual([]);
+  });
+
+  it('過期的例外被抓到：放行的規則在那段字上不會命中（自我測試）', () => {
+    const live = [{ text: '退回的同意書不計入門檻。', rules: ['counting-rule'], reason: '測試' }];
+    expect(staleExceptionRules(live, ['退回的同意書不計入門檻。'], [])).toEqual([]);
+    // 字還在、規則已經不擋它：放行的規則過期
+    const staleRule = [{ text: '照常寫的一句話', rules: ['counting-rule'], reason: '測試' }];
+    expect(staleExceptionRules(staleRule, ['照常寫的一句話'], [])).toEqual(['照常寫的一句話／counting-rule']);
+    // 一筆例外放行兩條規則，只有一條還在擋：另一條被抓到
+    const half = [{ text: '退回的同意書不計入門檻。', rules: ['counting-rule', 'dash'], reason: '測試' }];
+    expect(staleExceptionRules(half, ['退回的同意書不計入門檻。'], [])).toEqual(['退回的同意書不計入門檻。／dash']);
+    // 字已經不在畫面與原始碼：也算過期
+    expect(staleExceptionRules(live, ['別的字'], [])).toEqual(['退回的同意書不計入門檻。／counting-rule']);
+  });
+
+  it('頁面檔同目錄的 error、not-found、loading 自動找出來（自我測試）', () => {
+    const exists = (p: string) => ['src/app/x/error.tsx', 'src/app/x/loading.tsx', 'src/app/y/page.tsx'].includes(p);
+    expect(stateFilesOf('src/app/x/page.tsx', exists)).toEqual(['src/app/x/error.tsx', 'src/app/x/loading.tsx']);
+    expect(stateFilesOf('src/app/y/page.tsx', exists)).toEqual([]);
+  });
+
+  it('原始碼的字：文字與 {…} 夾在一起合成一段，報讀器的英文名稱抓得到，className 不算（自我測試）', () => {
+    const texts = (code: string) => visibleSourceCopy('x.tsx', code).map((s) => s.text);
+    expect(texts('const a = <p>第 {i}／共 {n}</p>;')).toEqual(['第 ◯／共 ◯']);
+    expect(texts('const a = <p>{title}的屬性</p>;')).toEqual(['◯的屬性']);
+    expect(texts('const a = <span className="sr-only">Close</span>;')).toEqual(['Close']);
+    expect(texts('const a = <b aria-label="Close" className="cn-sheet-close" data-slot="x" />;')).toEqual(['Close']);
+    expect(texts('const a = `共 ${n} 筆`; const b = "換一筆";')).toEqual(['共 ◯ 筆', '換一筆']);
+    expect(texts('const a = <p className="p-4 flex">{label}</p>;')).toEqual([]);
+    // 沒登記的字抓得到，登記過的抓不到
+    expect(registeredTermOf('隨便寫的新字', true)).toBeNull();
+    expect(registeredTermOf('第 ◯／共 ◯', true)).not.toBeNull();
+  });
+
+  it('copy-ok: 標記要有理由：沒有理由的標記不放行（自我測試）', () => {
+    expect(copyOkReason('// copy-ok: 引用舊畫面的字當測試資料')).toBe('引用舊畫面的字當測試資料');
+    expect(copyOkReason('{/* copy-ok: 法定文件名 */}')).toBe('法定文件名');
+    expect(copyOkReason('// copy-ok:')).toBeNull();
+    expect(copyOkReason('// copy-ok:   ')).toBeNull();
+    expect(copyOkReason('{/* copy-ok: */}')).toBeNull();
+    expect(copyOkReason('const a = 1;')).toBeNull();
+    const source = ['// copy-ok:', "const a = '進行中的流動';", '// copy-ok: 理由', "const b = '進行中的流動';"].join('\n');
+    expect(visibleSourceCopy('x.ts', source).map((s) => s.line)).toEqual([2]);
   });
 
   it('已遷移的路由沒有渲染設定被抓到', () => {

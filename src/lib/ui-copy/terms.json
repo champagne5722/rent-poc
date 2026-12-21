@@ -1,5 +1,5 @@
 {
-  "about": "後台畫面的用詞登記表。已遷移的路由（路由登記表 src/lib/ui-structure/route-registry.mjs）渲染出來的每個標題、標籤、狀態、單位與空狀態說明，都要在這裡有一筆，寫出這個詞從哪裡來。沒登記的字出現在畫面上，registry.guard.test.ts 會失敗。 展示站（/settings/design-system 底下）的字寫在資料檔，pages.ts 的 DERIVED_FROM 列出那些檔，畫面上對得到檔裡寫的字就算有來源，不必登記在這裡。",
+  "about": "後台畫面的用詞登記表。已遷移的路由（路由登記表 src/lib/ui-structure/route-registry.mjs）渲染出來的每個標題、標籤、狀態、單位與空狀態說明，都要在這裡有一筆，寫出這個詞從哪裡來。沒登記的字出現在畫面上，registry.guard.test.ts 會失敗。 展示站（/settings/design-system 底下）的字寫在資料檔，pages.ts 的 derivedFrom 列出那些檔，畫面上對得到檔裡寫的字就算有來源，不必登記在這裡。",
   "howToAdd": "路由登記成 migrated 後，在 pages.ts 的 RENDERERS 加一筆它的畫面，再把畫面用到的詞登記在這裡。kind 是 page、heading、stat、unit、fact、status、detail 的詞，來源只能是 glossary（GLOSSARY.md 的詞條，quote 是定義裡的原文）、product（同類產品畫面上的用詞與網址）或 code（這個 repo 已經在用的名稱來源）；generic 只給 action、empty、aria、message（說明、結果與錯誤的句子）這四種一般介面用語。kind 是 fact 的事實標籤必須帶數字，寫成 {n} 這類位置。使用者自己的資料（名稱、地址）不登記，在 pages.ts 的 userData 列出。 exceptions 是明確登記的例外：某一段字得用某幾條禁用規則擋的詞（規則名見 banned.json，詞彙表 _Avoid_ 欄的詞寫成 avoid:詞），必須寫理由；只對整段字一模一樣的文字有效，不整頁放行。",
   "placeholders": {
     "n": "\\d+",
@@ -1727,6 +1727,191 @@
         "type": "code",
         "file": "src/lib/design-system/view.ts",
         "symbol": "contrastRow"
+      }
+    },
+    {
+      "text": "換一筆",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "詳情頁首「第 n／共 m」與上一筆、下一筆這一組的報讀名稱（InfoTemplate 的 Pager）。使用者從列表進來才顯示。"
+      }
+    },
+    {
+      "text": "第 {n}／共 {n}",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "詳情頁首的位置，用列表上看到的順序（InfoTemplate 的 Pager）。使用者從列表進來才顯示。一般介面的分頁寫法。"
+      }
+    },
+    {
+      "text": "上一筆",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "詳情頁首切到列表上前一筆的按鈕（InfoTemplate 的 Pager）。"
+      }
+    },
+    {
+      "text": "下一筆",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "詳情頁首切到列表上後一筆的按鈕（InfoTemplate 的 Pager）。"
+      }
+    },
+    {
+      "text": "{title}的屬性",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "屬性抽屜的說明，只給報讀器讀（InfoTemplate 的 SheetDescription，sr-only）。抽屜打開才出現，靜態渲染看不到。"
+      }
+    },
+    {
+      "text": "Close",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "基礎元件 SheetContent 內建的關閉按鈕報讀名稱（sr-only），基礎元件原始碼不得改寫（G3 基礎元件雜湊不變），所以登記這個英文名稱。 屬性抽屜打開時報讀器讀到的是英文，是否改成中文是產品決定，列在票的回報。"
+      }
+    },
+    {
+      "text": "breadcrumb",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "基礎元件 Breadcrumb 內建的預設報讀名稱。PageFrame 一律傳「目前位置」覆寫它，使用者讀不到這個英文；基礎元件原始碼不得改寫（G3 基礎元件雜湊不變），所以登記這個英文名稱。"
+      }
+    },
+    {
+      "text": "{title} | 租房雲端管理平台",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "瀏覽器分頁標題，格式是「頁名 | 系統名稱」，全站同一格式（exceptions 登記了系統名稱的舊名）。"
+      }
+    },
+    {
+      "text": "審核項目載入失敗。請按「重新載入」，仍然失敗時請回審核台，稍後再開啟這個項目。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "共有人同意書核對載入失敗時的說明（error.tsx）。一般介面的錯誤句子。"
+      }
+    },
+    {
+      "text": "重新載入",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "載入失敗畫面的按鈕（error.tsx），一般介面用語。"
+      }
+    },
+    {
+      "text": "找不到審核項目",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "找不到共有人同意書核對項目時的標題（not-found.tsx）。一般介面用語。"
+      }
+    },
+    {
+      "text": "這個審核項目不存在。請回審核台，從佇列選擇項目。",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "找不到共有人同意書核對項目時的說明（not-found.tsx）。一般介面的錯誤句子。"
+      }
+    },
+    {
+      "text": "重新核對沒有通過",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "重新核對的問題碼對不到固定訊息時的預設說明（desk-view.ts 的 recheckText）。"
+      }
+    },
+    {
+      "text": "核對項沒有填寫完整",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端回報核對項錯誤、訊息含技術名稱時，畫面改用的固定訊息（desk-view.ts 的 FIELD_FALLBACK）。"
+      }
+    },
+    {
+      "text": "開始日不正確",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端回報期間開始日錯誤、訊息含技術名稱時，畫面改用的固定訊息（desk-view.ts 的 FIELD_FALLBACK）。"
+      }
+    },
+    {
+      "text": "結束日不正確",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端回報期間結束日錯誤、訊息含技術名稱時，畫面改用的固定訊息（desk-view.ts 的 FIELD_FALLBACK）。"
+      }
+    },
+    {
+      "text": "退回只收原因碼，不收核對結果、期間與範圍備註",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端驗證訊息（review.ts 的 validateDecisionForm）：訊息是中文，不含英文欄位名稱，所以畫面直接顯示（desk-view.ts 的 READABLE）。"
+      }
+    },
+    {
+      "text": "通過不帶退回原因",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端驗證訊息（review.ts 的 validateDecisionForm）：訊息是中文，不含英文欄位名稱，所以畫面直接顯示（desk-view.ts 的 READABLE）。"
+      }
+    },
+    {
+      "text": "範圍備註不得超過 {n} 字",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端驗證訊息（review.ts 的 validateDecisionForm）：訊息是中文，不含英文欄位名稱，所以畫面直接顯示（desk-view.ts 的 READABLE）。"
+      }
+    },
+    {
+      "text": "請求日期不正確",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "伺服端驗證訊息（review.ts 的 validateEndForm）：訊息是中文，不含英文欄位名稱，所以畫面直接顯示（desk-view.ts 的 READABLE）。"
+      }
+    },
+    {
+      "text": "這個租賃單位",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "租賃單位"
+      }
+    },
+    {
+      "text": "這份合約",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "合約"
+      }
+    },
+    {
+      "text": "{any}　建號 {n}-{n}",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/practice-entities/display.ts",
+        "symbol": "claimedKeyText"
       }
     }
   ],

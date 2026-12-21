@@ -53,11 +53,24 @@ export function termPattern(text: string): RegExp {
   return new RegExp(`^${source}$`);
 }
 
+/** 掃原始碼時，樣板字串的 ${...} 與 JSX 的 {...} 換成這個字（source-copy.ts）。 */
+export const SOURCE_HOLE = '◯';
+
+/**
+ * 這段字對得到登記的這一筆嗎。fromSource 是原始碼裡的字：◯（程式算出來的部分）可以是任何字，
+ * 所以「◯（超過 3 日）」對得到「{n} 天（超過 3 日）」，「第 ◯／共 ◯」對得到「第 {n}／共 {n}」。固定的字一個都不能差。
+ */
+export function matchesTermText(text: string, termText: string, fromSource = false): boolean {
+  if (termPattern(termText).test(text)) return true;
+  if (!fromSource || !text.includes(SOURCE_HOLE)) return false;
+  return new RegExp(`^${text.split(SOURCE_HOLE).map(escape).join('.+?')}$`).test(termText);
+}
+
 const COMPILED = TERMS.map((term) => ({ term, pattern: termPattern(term.text) }));
 
 /** 這段字對到登記表的哪一筆；沒登記是 null。用頓號連起來的清單（例如業別稱謂），每一項各自對得到才算登記。 */
-export function registeredTermOf(text: string): Term | null {
-  const whole = COMPILED.find((c) => c.pattern.test(text))?.term;
+export function registeredTermOf(text: string, fromSource = false): Term | null {
+  const whole = fromSource ? TERMS.find((t) => matchesTermText(text, t.text, true)) : COMPILED.find((c) => c.pattern.test(text))?.term;
   if (whole) return whole;
   const items = text.split('、');
   if (items.length < 2) return null;
@@ -188,8 +201,26 @@ export function copyHitsIn(text: string, avoid: readonly AvoidEntry[], group?: B
   return hits.filter((h) => !hasException(text, h.rule, exceptions));
 }
 
-/** kind 是 fact（事實標籤）卻沒有數字位置的登記。事實標籤必須帶數字，例如「空置 {n} 天」。 */
-export const bareFactTerms = (terms: readonly Pick<Term, 'kind' | 'text'>[]): string[] => terms.filter((t) => t.kind === 'fact' && !/\{[a-z]+\}/.test(t.text)).map((t) => t.text);
+/** 代表數字的位置：{n} 是件數與天數，{px} 是像素，{ratio} 是對比。{any}、{title} 這類什麼字都收的位置不算。 */
+export const NUMERIC_PLACEHOLDERS = ['n', 'px', 'ratio'] as const;
+
+/** kind 是 fact（事實標籤）卻沒有數字位置的登記。事實標籤必須帶代表數字的位置，例如「空置 {n} 天」；「空置 {any}」不算。 */
+export const bareFactTerms = (terms: readonly Pick<Term, 'kind' | 'text'>[]): string[] =>
+  terms.filter((t) => t.kind === 'fact' && !(t.text.match(/\{([a-z]+)\}/g) ?? []).some((h) => (NUMERIC_PLACEHOLDERS as readonly string[]).includes(h.slice(1, -1)))).map((t) => t.text);
+
+/**
+ * 登記的例外裡，放行的某一條規則「不套例外時沒有任何一段字會命中」的（過期的放行）。回傳「字／規則」。
+ * 例外存在是因為某段字會被某條規則擋下；那段字改掉或規則改了，放行就沒有用，必須拿掉，不然例外會悄悄放行以後的字。
+ */
+export function staleExceptionRules(exceptions: readonly CopyException[], texts: readonly string[], avoid: readonly AvoidEntry[]): string[] {
+  const out: string[] = [];
+  for (const e of exceptions) {
+    const mine = texts.filter((t) => matchesTermText(t.trim(), e.text, true));
+    const hit = new Set(mine.flatMap((t) => copyHitsIn(t, avoid, undefined, []).map((h) => h.rule)));
+    for (const rule of e.rules) if (!hit.has(rule)) out.push(`${e.text}／${rule}`);
+  }
+  return out;
+}
 
 /** 登記表有已遷移的路由、pages.ts 的 RENDERERS 卻沒有它的畫面。 */
 export const routesWithoutRenderer = (migrated: readonly string[], renderers: Readonly<Record<string, unknown>>): string[] => migrated.filter((r) => !(r in renderers));

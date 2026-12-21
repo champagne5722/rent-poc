@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CoOwnerConsentReviewPanel, { confirmText, reviewFields } from '@/components/CoOwnerConsentReviewPanel';
@@ -33,8 +35,9 @@ import { ROUTE_REGISTRY } from '../ui-structure/route-registry.mjs';
 //   COPY_SOURCES   頁面檔與範本以外，產生這一頁文字的原始檔（例如 display.ts）。禁用詞的檢查會掃它們
 //   userData       畫面裡使用者自己的資料（名稱、地址），不算畫面的用詞，不比對登記表
 //   extra          靜態畫面看不到、但使用者會讀到的字（確認視窗、送出後的結果與錯誤訊息）。照畫面上的字一樣檢查
-//   DERIVED_FROM   展示站的字寫在資料檔（catalog.ts 等）。畫面上的字對得到這些檔裡寫的字，就算有來源，不逐句抄進 terms.json（一個事實只放一處）。
-//                  禁用詞的檢查照樣套用在每一段字上。真實頁面（審核台等）沒有這一項，每一段字都必須登記
+//   derivedFrom    展示站的字寫在資料檔（catalog.ts 等）。畫面上的字對得到這些檔裡寫的字，就算有來源，不逐句抄進 terms.json（一個事實只放一處）。
+//                  禁用詞的檢查照樣套用在每一段字上。真實頁面（審核台等）沒有這一項（空陣列），每一段字都必須登記
+//   files          頁面檔、主元件、COPY_SOURCES，加上頁面檔同目錄的 error.tsx、not-found.tsx、loading.tsx（自動納入，不手寫）
 
 export interface CopyRender {
   name: string;
@@ -54,6 +57,13 @@ export interface CopyPage {
 
 /** 頁面範本與組合元件所在的目錄。每個已遷移的頁面都用，所以每一頁的禁用詞檢查都掃（G4 的範圍，eslint.config.mjs 的 designSystemScope）。 */
 export const DESIGN_SYSTEM_DIRS = ['src/components/reui/templates', 'src/components/reui/patterns'] as const;
+
+/** 頁面檔同目錄的錯誤、找不到、載入中畫面。這三種檔放在頁面檔旁邊，Next.js 自己接上，登記表不會列它們，所以自動找。 */
+export const STATE_FILE_NAMES = ['error.tsx', 'not-found.tsx', 'loading.tsx'] as const;
+
+export function stateFilesOf(pageFile: string, exists: (path: string) => boolean = (p) => existsSync(join(process.cwd(), p))): string[] {
+  return STATE_FILE_NAMES.map((name) => join(dirname(pageFile), name).split('\\').join('/')).filter(exists);
+}
 
 /** 登記表裡已遷移的路由。 */
 export const migratedRoutes = (): string[] => ROUTE_REGISTRY.filter((e) => e.status === 'migrated').map((e) => e.route);
@@ -309,7 +319,7 @@ const COPY_SOURCES: Record<string, string[]> = {
   '/desk/co-owner-consents/[id]': ['src/lib/co-owner-consent/desk-view.ts', 'src/lib/co-owner-consent/review.ts'],
 };
 
-/** 展示站的資料檔：畫面上的字寫在這些檔，來源就是它們（DERIVED_FROM）。掃禁用詞時也掃它們。 */
+/** 展示站的資料檔：畫面上的字寫在這些檔，來源就是它們（CopyPage 的 derivedFrom）。掃禁用詞時也掃它們。 */
 const SHOWCASE_DATA = [
   'src/lib/design-system/catalog.ts',
   'src/lib/design-system/showcase-view.ts',
@@ -345,8 +355,47 @@ export const RENDERERS: Record<string, () => CopyRender[] | Promise<CopyRender[]
 export function copyPages(): CopyPage[] {
   return ROUTE_REGISTRY.filter((e) => e.status === 'migrated').map((e) => ({
     route: e.route,
-    files: [e.page, ...e.mains, ...(COPY_SOURCES[e.route] ?? []), ...(isShowcase(e.route) ? SHOWCASE_DATA : [])],
+    files: [e.page, ...e.mains, ...stateFilesOf(e.page), ...(COPY_SOURCES[e.route] ?? []), ...(isShowcase(e.route) ? SHOWCASE_DATA : [])],
     derivedFrom: isShowcase(e.route) ? [...SHOWCASE_DATA, ...SHOWCASE_SOURCE_ONLY] : [],
     renders: RENDERERS[e.route] ?? (() => []),
   }));
+}
+
+const UI_DIR = 'src/components/reui/ui';
+
+/**
+ * 每個已遷移的頁面共用的版型原始碼：頁面範本與組合元件（DESIGN_SYSTEM_DIRS），加上它們匯入的基礎元件（src/components/reui/ui，連同基礎元件之間的匯入）。
+ * 基礎元件裡寫死的字（例如給報讀器讀的名稱）也是使用者會讀到的字。
+ */
+export function sharedTemplateFiles(): string[] {
+  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+  const own = DESIGN_SYSTEM_DIRS.flatMap((dir) => readdirTsx(dir));
+  const seen = new Set<string>();
+  const queue = [...own];
+  while (queue.length > 0) {
+    const file = queue.pop()!;
+    const inUi = file.startsWith(`${UI_DIR}/`);
+    for (const m of read(file).matchAll(/from '(@\/components\/reui\/ui\/|\.\/)([\w-]+)'/g)) {
+      if (m[1] === './' && !inUi) continue;
+      const target = `${UI_DIR}/${m[2]}.tsx`;
+      if (existsSync(join(process.cwd(), target)) && !seen.has(target)) {
+        seen.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  return [...own, ...[...seen].sort()];
+}
+
+function readdirTsx(dir: string): string[] {
+  const out: string[] = [];
+  const visit = (rel: string) => {
+    for (const entry of readdirSync(join(process.cwd(), rel), { withFileTypes: true })) {
+      const path = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) visit(path);
+      else if (/\.tsx?$/.test(entry.name) && !/\.(test|fixture)\.tsx?$/.test(entry.name)) out.push(path);
+    }
+  };
+  visit(dir);
+  return out.sort();
 }

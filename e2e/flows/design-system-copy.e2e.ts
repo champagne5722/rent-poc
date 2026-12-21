@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
 import { seedProperty, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
 import { copyHitsIn, glossaryAvoidEntries, registeredTermOf, visibleCopyOf } from '../../src/lib/ui-copy/check';
@@ -15,10 +15,15 @@ import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
 // 路由清單從路由登記表（src/lib/ui-structure/route-registry.mjs）讀：status 是 migrated、網址沒有參數的路由。以後每個遷移的路由加進來，不用改這支測試。
 // 登入沿用 e2e/helpers/api.ts 的做法，不開後門：審核台只有平台營運者能開，營運者的 email 取自 BASELINE_OPERATOR_EMAIL，
 // PLATFORM_OPERATOR_EMAILS 由 scripts/e2e/run-e2e.sh 設定。測試開始前用屋主登記一個物件並送出謄本，讓審核台至少有一筆待核對。
+// 開到「只有平台營運者身分能開啟」的畫面（沒登入成營運者、權限壞掉）必須失敗，不能把那個提示畫面當成頁面檢查過。
+// /desk 必須真的有一列資料；切換檢視分頁後必須確認已切過去。這兩項不成立時，檢查看到的是空畫面，會讓檢查空轉。
+// 整個檔只登入營運者一次：同一個 email 60 秒只能寄一次驗證碼（src/lib/auth/config.ts 的 otpResendIntervalMs），每條路由各登入一次會被擋。
 // 這支測試由 CI 的 usability 工作跑（design-system-*.e2e.ts）；開發機不跑（#1006）。
 
 const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
 const OWNER_STATE = 'e2e-results/.auth/state.json';
+/** 沒有營運者身分時，審核台與展示站顯示的提示。出現這句，代表這次登入沒有營運者身分，檢查看到的不是頁面本身。 */
+const FORBIDDEN_NOTICE = '只有平台營運者身分能開啟';
 
 /** 只有平台營運者開得了的路由：審核台與設計系統展示站。新增營運端的已遷移路由時加在這裡；其餘用屋主身分。 */
 const isOperatorRoute = (route: string) => route === '/desk' || route.startsWith('/desk/') || route.startsWith('/settings/design-system');
@@ -31,50 +36,67 @@ const AVOID = glossaryAvoidEntries(readFileSync('GLOSSARY.md', 'utf8'));
 
 const routes = ROUTE_REGISTRY.filter((e) => e.status === 'migrated' && (!e.route.includes('[') || e.route in SAMPLE_ID)).map((e) => ({ ...e, url: e.route in SAMPLE_ID ? e.route.replace('[id]', SAMPLE_ID[e.route]) : e.route }));
 
+// 整個檔共用兩個登入狀態：營運者登入一次（每條路由各登入會撞到寄信間隔），屋主只用來種資料與開屋主端的路由
+let operator: BrowserContext;
+let owner: BrowserContext;
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(180_000);
+  owner = await newUserContext(browser, { storageState: OWNER_STATE });
+  // 審核台要有一筆待核對的項目；展示站的資料是固定的，不用種資料
+  if (routes.some((r) => r.route === '/desk')) {
+    const ownerPage = await owner.newPage();
+    // 地址不用預設值：usability.e2e.ts 與 design-system-list.e2e.ts 的種子各用自己的地址，同址會讓 getByRole 比對到多個元素
+    const property = await seedProperty(ownerPage, `文字檢查物件 ${uniqueSuffix()}`, '台北市大安區復興南路一段 9 號 4 樓');
+    await verifyPropertyViaApi(ownerPage, browser, property, { submitOnly: true });
+    await ownerPage.close();
+  }
+  operator = await newUserContext(browser);
+  const login = await operator.newPage();
+  await signIn(login, OPERATOR_EMAIL);
+  await login.close();
+});
+
+test.afterAll(async () => {
+  await owner?.close();
+  await operator?.close();
+});
+
+/** 開頁並確認是真的頁面：只有一個版型根元素，而且不是「只有平台營運者身分能開啟」的提示畫面。 */
+async function openRoute(page: Page, url: string): Promise<Locator> {
+  await page.goto(url);
+  const root = page.locator('[data-template]');
+  await expect(root).toHaveCount(1);
+  await expect(page.getByText(FORBIDDEN_NOTICE), `${url} 顯示「${FORBIDDEN_NOTICE}…」：這次登入沒有營運者身分，檢查看到的不是頁面本身`).toHaveCount(0);
+  return root;
+}
+
 for (const entry of routes) {
   test.describe(`畫面文字 ${entry.url}`, () => {
-    test.describe.configure({ mode: 'serial' });
-    test.use({ viewport: { width: 1440, height: 900 } });
-
-    let owner: BrowserContext;
-    let viewer: BrowserContext;
     let page: Page;
 
-    test.beforeAll(async ({ browser }) => {
-      test.setTimeout(180_000);
-      owner = await newUserContext(browser, { storageState: OWNER_STATE });
-      const ownerPage = await owner.newPage();
-      // 審核台要有一筆待核對的項目；展示站的資料是固定的，不用種資料
-      if (entry.route === '/desk') {
-        // 地址不用預設值：usability.e2e.ts 與 design-system-list.e2e.ts 的種子各用自己的地址，同址會讓 getByRole 比對到多個元素
-        const property = await seedProperty(ownerPage, `文字檢查物件 ${uniqueSuffix()}`, '台北市大安區復興南路一段 9 號 4 樓');
-        await verifyPropertyViaApi(ownerPage, browser, property, { submitOnly: true });
-      }
-      if (isOperatorRoute(entry.route)) {
-        viewer = await newUserContext(browser);
-        page = await viewer.newPage();
-        await signIn(page, OPERATOR_EMAIL);
-      } else {
-        viewer = owner;
-        page = ownerPage;
-      }
+    test.beforeEach(async () => {
+      page = await (isOperatorRoute(entry.route) ? operator : owner).newPage();
     });
 
-    test.afterAll(async () => {
-      await owner?.close();
-      if (viewer !== owner) await viewer?.close();
+    test.afterEach(async () => {
+      await page?.close();
     });
 
     /** 把頁面的每個檢視分頁各看一次，回傳「整頁 HTML」與「去掉列之後的 HTML」。沒有分頁時只看一次。 */
     async function snapshots(): Promise<{ all: string; chrome: string }[]> {
-      await page.goto(entry.url);
-      const root = page.locator('[data-template]');
-      await expect(root).toHaveCount(1);
+      const root = await openRoute(page, entry.url);
+      // 審核台必須真的有一列資料：沒有列，列以外的檢查看到的是空畫面
+      if (entry.route === '/desk') await expect(root.locator('[data-slot="item"]').first(), '審核台沒有任何一列資料，種子資料沒有進佇列').toBeVisible();
       const tabs = root.locator('[role="tab"]');
       const count = await tabs.count();
       const out: { all: string; chrome: string }[] = [];
       for (let i = 0; i < Math.max(count, 1); i++) {
-        if (count > 0) await tabs.nth(i).click();
+        if (count > 0) {
+          await tabs.nth(i).click();
+          // 點了不等於切過去：確認這個分頁真的被選取，下面取到的才是這個檢視的畫面
+          await expect(tabs.nth(i), `第 ${i + 1} 個檢視分頁點了之後沒有被選取`).toHaveAttribute('aria-selected', 'true');
+        }
         out.push(
           await root.evaluate((el) => {
             const clone = el.cloneNode(true) as HTMLElement;
@@ -107,9 +129,7 @@ for (const entry of routes) {
 
     // 故意寫錯：在真實畫面塞進三類不得出現的字與一段沒登記的字，上面兩項檢查必須抓得到
     test('自我檢查：塞進程式用語、檢查代號、詞彙表 _Avoid_ 欄的詞與沒登記的字，抓得到', async () => {
-      await page.goto(entry.url);
-      const root = page.locator('[data-template]');
-      await expect(root).toHaveCount(1);
+      const root = await openRoute(page, entry.url);
       const html = await root.evaluate((el) => {
         const p = document.createElement('p');
         p.textContent = '見 src/lib/x.ts｜由 G5 守住｜租約到期｜ListRow｜隨便寫的新字';

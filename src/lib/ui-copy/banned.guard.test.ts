@@ -65,6 +65,11 @@ describe('給使用者看的字串沒有禁用的詞與句型', () => {
     expect(scanSourceCopy('x.tsx', "const t = '別的頁面 | 租房雲端管理平台，請看 src/';", AVOID).length).toBeGreaterThan(0);
   });
 
+  it('copy-ok: 後面沒有理由時不放行；有理由才放行（自我測試）', () => {
+    const bare = ['// copy-ok:', "const a = '進行中的流動';", '// copy-ok: 引用舊畫面的字當測試資料', "const b = '進行中的流動';", "const c = '進行中的流動'; // copy-ok:"].join('\n');
+    expect(scanSourceCopy('x.ts', bare).map((h) => h.line)).toEqual([2, 5]);
+  });
+
   it('頁面範本與組合元件', () => {
     const files = DESIGN_SYSTEM_DIRS.flatMap((dir) => listFiles(dir, isSource));
     expect(files.length, '沒有掃到範本與組合元件').toBeGreaterThan(5);
