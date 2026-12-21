@@ -62,9 +62,6 @@ const TARGETS: Target[] = [
   // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦（詢問）量
   { name: '我的待辦', path: '/', ...BACKOFFICE },
   { name: '我的待辦的摘要', path: '/', ...BACKOFFICE, openRow: /回覆詢問/ },
-  // 帶 account 的我的待辦：路由還在（刪除由另一張票處理），仍要量；畫面與不帶時的頁首相同（#981）
-  { name: '我的待辦（帶 account）', path: '/?account=a.pm1@example.com', ...BACKOFFICE },
-  { name: '我的待辦的摘要（帶 account）', path: '/?account=a.pm1@example.com', ...BACKOFFICE, openRow: /回應報修/ },
   { name: '新版案件列表', path: '/cases', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
   { name: '新版案件詳情', path: '/cases/L-05c', ...BACKOFFICE },
@@ -79,19 +76,16 @@ const TARGETS: Target[] = [
   { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE },
   // 新版草稿續編（#949）：租賃草稿的欄位、缺項清單與審閱期
   { name: '新版草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
-  // 帶示範帳號是示範資料（第二批資料還沒寫進資料庫，#912）；不帶是資料庫的資料
-  { name: '新版資產列表', path: '/properties?account=lin%40example.com', ...BACKOFFICE },
+  // 我的待辦、資產列表與資產總覽一律讀資料庫（#986）：原本帶 account 的示範網址與不帶的網址相同，已合併
   { name: '新版資產列表（資料庫）', path: '/properties', ...BACKOFFICE },
   { name: '新版資產詳情', path: '/properties/RE-05', ...BACKOFFICE },
   { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?tab=cases', ...BACKOFFICE },
   // 網址的編號是物件的營運資料編號時讀資料庫（#915）
   { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
   { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?tab=cases`, ...BACKOFFICE },
-  { name: '新版資產列表的摘要', path: '/properties?account=lin%40example.com', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
   { name: '新版資產列表的摘要（資料庫）', path: '/properties', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
   { name: '新版資產總覽', path: '/owner' },
-  { name: '新版資產總覽（帶 account）', path: '/owner?account=lin%40example.com' },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
   // 舊的合約網址導到新頁（#955）：列表導到案件列表，建立合約導到資產的案件分頁，量的是導向後的頁面
   { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },

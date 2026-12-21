@@ -109,8 +109,8 @@ if [ "${CI:-}" = true ] && [ "${MEM_KB:-0}" -ge $((15 * 1024 * 1024)) ]; then
   DEV_NODE_OPTIONS="$DEV_NODE_OPTIONS --max-old-space-size=10240"
 fi
 
-# E2E_DEMO_DATA=1：正式建置的 NODE_ENV 是 production，示範資料（網址的 account、示範代號的案件與物件、登入頁的示範帳號）預設關閉。
-# E2E 是測試環境，用到示範資料（例如 usability.e2e.ts 的「我的待辦（帶 account）」），所以宣告開啟（src/lib/demo-seed/enabled.ts，#1131）。
+# E2E_DEMO_DATA=1：正式建置的 NODE_ENV 是 production，示範資料（示範代號的案件、物件與合約、登入頁的示範帳號）預設關閉。我的待辦、資產列表與資產總覽已一律讀資料庫（#986）。
+# E2E 是測試環境，用到示範資料（例如 usability.e2e.ts 的示範代號案件詳情 /cases/L-05c），所以宣告開啟（src/lib/demo-seed/enabled.ts，#1131）。
 # 建置也帶它：預先產生的靜態頁面在建置時就決定有沒有示範資料。
 SERVER_ENV=(env -u DOTTEDSIGN_CLIENT_ID -u DOTTEDSIGN_CLIENT_SECRET $OPERATOR_ENV
   NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1
