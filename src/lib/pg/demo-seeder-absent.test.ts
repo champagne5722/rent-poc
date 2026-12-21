@@ -55,10 +55,26 @@ describe('正式環境沒有 demo_seeder', () => {
         'scripts/demo-reset/rehearse-local.sh', // #860 示範站清空的本機演練，在演練用的容器建立它
         'scripts/demo-reset/reset-demo.sh', // #860 示範站清空腳本的 seeder 階段，只對示範站執行
         'scripts/seed.mjs', // 示範資料的種子：用 demo_seeder 連線，說明裡指向建立它的腳本（只在示範站與本機開發執行）
+        'src/lib/pg/demo-backfill-gate.pg.test.ts', // #1252 補示範資料的登入閘門，在測試用的 PostgreSQL 建立它
         'src/lib/pg/demo-seeder-absent.test.ts', // 本檔
         'src/lib/pg/test-harness.ts', // 測試的建置步驟
       ].sort(),
     );
+  });
+
+  it('補示範資料的登入閘門（#1252）只由設定腳本安裝：migration、deploy/、workflow 與映像都不安裝它', () => {
+    const holders = ['src', 'scripts', 'db', 'deploy', '.github']
+      .flatMap((r) => walk(r))
+      .filter((f) => !f.includes('node_modules') && !/\.test\.(ts|mjs)$/.test(f) && /demo-backfill-gate\.(sql|mjs)/.test(read(f)))
+      .sort();
+    expect(holders).toEqual([
+      'db/demo-backfill-gate.sql', // 說明裡寫安裝它的腳本
+      'scripts/db/create-demo-backfill-gate.mjs', // 安裝腳本
+      'scripts/demo-backfill/seeder-login.mjs', // 說明裡指向函式的位置
+      'scripts/demo-backfill/setup-access.mjs', // 示範站的一次性設定
+      'src/lib/pg/demo-backfill-gate-suite.ts', // 測試共用
+    ]);
+    expect(read('Dockerfile')).not.toMatch(/demo-backfill-gate/);
   });
 
   it('migration 之後、建置步驟之前，資料庫裡沒有 demo_seeder：角色的存在完全來自建置步驟', async () => {
