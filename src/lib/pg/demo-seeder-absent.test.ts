@@ -72,7 +72,7 @@ describe('正式環境沒有 demo_seeder', () => {
       'scripts/db/create-demo-backfill-gate.mjs', // 安裝腳本
       'scripts/demo-backfill/seeder-login.mjs', // 說明裡指向函式的位置
       'scripts/demo-backfill/setup-access.mjs', // 示範站的一次性設定
-      'src/lib/pg/demo-backfill-gate-suite.ts', // 測試共用
+      'src/lib/pg/demo-backfill-gate-kit.ts', // 測試用的常數
     ]);
     expect(read('Dockerfile')).not.toMatch(/demo-backfill-gate/);
   });

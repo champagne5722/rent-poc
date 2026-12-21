@@ -1,10 +1,10 @@
 # 補示範資料（#1091）。示範站不清空，補齊新版種子有、示範站沒有的資料，並把簽署中、掛在模擬服務商的合約與附件二改送點點簽沙盒。
 # 手動觸發，只在 demo 分支的內容執行，只在示範站使用點點簽沙盒（repo 變數 DOTTEDSIGN_ENABLED 是 true）時執行。
 # 只新增、不改不刪；能重複執行，第二次輸出「沒有要補的項目」。使用時機與清空重建的分別見 docs/deployment.md 的「補示範資料」。
-# 身分（#1252）：用補資料專用的服務帳號，只有 demo 分支上的這個 workflow 檔能取得它的短期憑證；部署用的服務帳號不參與。
-# 種子的資料庫登入平常是關的。補資料的程式向資料庫的閘門換一組 3 小時失效的密碼，結束時收回。
-# 點點簽金鑰與專案識別碼從 Secret Manager 讀，get-secretmanager-secrets 自動遮蔽輸出。值只放在步驟的環境變數，不印出、不寫檔、不進摘要。
-# repo 變數不會被遮蔽，所以服務帳號用數字編號、secret 用專案編號指定，不用含專案識別碼的變數。
+# 身分（#1252）：用補資料專用的 service account，只有 demo 分支上的這個 workflow 檔能取得它的短期憑證；部署用的 service account 不參與。
+# 種子的資料庫登入平常是關的。補資料的程式向種子登入的閘門（資料庫的兩個開關函式）換一組 3 小時失效的密碼，結束時收回。
+# 點點簽金鑰與專案 ID 從 Secret Manager 讀，get-secretmanager-secrets 自動遮蔽輸出。值只放在步驟的環境變數，不印出、不寫檔、不進摘要。
+# repo 變數不會被遮蔽，所以 service account 用數字編號、secret 用專案編號指定，不用含專案 ID 的變數。
 # 程式的輸出只有筆數與類別，不含 ID、姓名、email 或地址。
 # 時間（#1252）：第一次補推估 46 到 67 分鐘，還沒有實測。步驟上限 150 分鐘 < 種子密碼 180 分鐘 <= 工作上限 180 分鐘。憑證用檔案登入，函式庫到期前自動換新。
 # 授權清單、一次性設定與收回步驟見 docs/deployment.md 的「補示範資料的權限設定」。設定沒做完時（兩個 BACKFILL_ 變數沒有值）整個 workflow 略過。
@@ -40,20 +40,20 @@ jobs:
           package-manager-cache: false
       # 安裝套件在登入之前：套件安裝時碰不到憑證
       - run: npm ci --ignore-scripts
-      - name: 用 Workload Identity Federation 登入 GCP（補資料專用的服務帳號）
+      - name: 用 Workload Identity Federation 登入 GCP（補資料專用的 service account）
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.BACKFILL_WIF_PROVIDER }}
           service_account: ${{ vars.BACKFILL_SA_ID }}
       - id: secrets
-        name: 從 Secret Manager 讀金鑰與專案識別碼
+        name: 從 Secret Manager 讀金鑰與專案 ID
         uses: google-github-actions/get-secretmanager-secrets@v3
         with:
           secrets: |-
             ds_id:${{ vars.GCP_PROJECT_NUMBER }}/dottedsign-client-id/latest
             ds_secret:${{ vars.GCP_PROJECT_NUMBER }}/dottedsign-client-secret/latest
             project:${{ vars.GCP_PROJECT_NUMBER }}/demo-backfill-project-id/latest
-      # 兩個連線：5432 給種子用密碼登入業務資料庫；GATE_PORT 用服務帳號的身分登入（IAM），只用來開門與關門
+      # 兩個連線：5432 給種子用密碼登入業務資料庫；GATE_PORT 用 service account 的身分登入（IAM），只用來開門與關門
       - id: proxy
         name: 啟動 Cloud SQL Auth Proxy
         env:

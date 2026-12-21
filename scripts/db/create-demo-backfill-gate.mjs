@@ -1,8 +1,9 @@
-// 安裝補示範資料的登入閘門（#1252，db/demo-backfill-gate.sql）。只對示範站執行，正式環境的部署不得呼叫它。
+// 安裝補示範資料的登入閘門（#1252，db/demo-backfill-gate.sql）：開關種子登入的兩個資料庫函式，和流程檢查的閘門無關。
+// 只對示範站執行，正式環境的部署不得呼叫它。
 // 由 scripts/demo-backfill/setup-access.mjs 呼叫。可重複執行。
 // 帶 --check 時只查不改：已安裝而且內容、權限都符合時結束碼 0，不符合時 3。
 //   ADMIN_DATABASE_URL  建立種子角色的管理者，連到 postgres 資料庫（不是業務資料庫）
-//   BACKFILL_DB_LOGIN   補資料專用身分的資料庫登入名稱。含專案識別碼，不印出
+//   BACKFILL_DB_LOGIN   補資料專用身分的資料庫登入名稱。含專案 ID，不印出
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
@@ -38,10 +39,10 @@ try {
     await client.query(`SELECT set_config('demo_backfill.login_role', $1, false)`, [login]);
     await client.query(sql);
     await client.query(`COMMENT ON SCHEMA demo_backfill IS ${client.escapeLiteral(version)}`);
-    console.log('閘門已安裝，種子的角色目前不能登入');
+    console.log('種子登入的閘門已安裝，種子的角色目前不能登入');
   }
 } catch (error) {
-  console.error(`閘門安裝失敗：${String(error?.message ?? error).replaceAll(login, '<專用使用者>')}（錯誤碼 ${error?.code ?? '無'}）`);
+  console.error(`種子登入的閘門安裝失敗：${String(error?.message ?? error).replaceAll(login, '<專用使用者>')}（錯誤碼 ${error?.code ?? '無'}）`);
   process.exitCode = 1;
 } finally {
   await client.end().catch(() => {});

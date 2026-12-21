@@ -1,6 +1,6 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { CLOSE_SQL, GATE_LOGIN, GATE_SQL, OPEN_SQL } from './demo-backfill-gate-suite';
+import { CLOSE_SQL, GATE_LOGIN, GATE_SQL, OPEN_SQL } from './demo-backfill-gate-kit';
 import { createTestDb, type TestDb } from './test-harness';
 
 // #1252：種子的角色平常不能登入。補資料的專用身分只能經兩個函式開門與關門，開門後的密碼 3 小時失效。

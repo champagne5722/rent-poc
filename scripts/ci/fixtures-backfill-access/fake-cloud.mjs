@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gcloud、gh 與閘門安裝腳本的替身（#1252 的設定腳本測試）。狀態存在 FAKE_STATE 指的 JSON 檔，每次呼叫記在 FAKE_LOG。
+// gcloud、gh 與種子登入閘門（開關種子登入的兩個資料庫函式）安裝腳本的替身（#1252 的設定腳本測試）。狀態存在 FAKE_STATE 指的 JSON 檔，每次呼叫記在 FAKE_LOG。
 // 只認得設定腳本用到的指令；不認得的一律失敗，腳本多做了別的事測試會發現。
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

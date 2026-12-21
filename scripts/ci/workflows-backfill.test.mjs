@@ -61,13 +61,13 @@ test('workflow 沒有出現種子角色的名稱（正式環境的部署設定�
   assert.doesNotMatch(await read(FILE), /demo_seeder|demo-seeder/i);
 });
 
-/** backfill 工作的內容，不含呼叫驗收的工作（它用部署用的服務帳號讀驗證用密碼，是另一個工作）。 */
+/** backfill 工作的內容，不含呼叫驗收的工作（它用部署用的 service account 讀驗證用密碼，是另一個工作）。 */
 const backfillJob = async () => {
   const text = code(await read(FILE));
   return text.slice(text.indexOf('\n  backfill:'), text.indexOf('\n  acceptance:'));
 };
 
-test('補資料用專用的服務帳號與專用的身分提供者，不用部署用的（#1252）', async () => {
+test('補資料用專用的 service account 與專用的身分提供者，不用部署用的（#1252）', async () => {
   const job = await backfillJob();
   assert.match(job, /service_account: \$\{\{ vars\.BACKFILL_SA_ID \}\}/);
   assert.match(job, /workload_identity_provider: \$\{\{ vars\.BACKFILL_WIF_PROVIDER \}\}/);
@@ -82,7 +82,7 @@ test('專用身分只有這個 workflow 引用（#1252）', async () => {
   }
 });
 
-test('沒有長期的資料庫密碼：種子的登入經閘門開關，收尾步驟一定執行（#1252）', async () => {
+test('沒有長期的資料庫密碼：種子的登入經資料庫的兩個函式開關，收尾步驟一定執行（#1252）', async () => {
   const job = await backfillJob();
   assert.doesNotMatch(job, /demo-seed-database-url|DATABASE_URL:/);
   assert.match(job, /BACKFILL_GATE_URL:/);
@@ -101,7 +101,7 @@ test('時間上限：補資料步驟 < 種子密碼的 180 分鐘 <= 工作 < Gi
   assert.doesNotMatch(job, /token_format|--token|create_credentials_file: false/);
 });
 
-test('workflow 不能修改權限設定，專案識別碼只從遮蔽的 secret 取（#1252）', async () => {
+test('workflow 不能修改權限設定，專案 ID 只從遮蔽的 secret 取（#1252）', async () => {
   const job = await backfillJob();
   assert.doesNotMatch(job, /gcloud|iam-policy|sql users|sql instances/);
   // repo 變數不會被 GitHub 遮蔽，步驟的環境變數與輸入會印在公開的紀錄。判斷式（if）不會印

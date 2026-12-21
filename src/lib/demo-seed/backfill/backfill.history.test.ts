@@ -55,7 +55,7 @@ afterAll(async () => {
 });
 
 /**
- * 示範站上專用服務帳號的檔案權限（#1252，scripts/demo-backfill/setup-access.mjs）：能讀、能新增；
+ * 示範站上專用 service account 的檔案權限（#1252，scripts/demo-backfill/setup-access.mjs）：能讀、能新增；
  * 覆寫與刪除（Cloud Storage 的覆寫也要刪除權限）只限送簽 PDF 的暫存區。
  */
 const withBackfillAccess = (base: FileStore): FileStore => {

@@ -1,4 +1,4 @@
-// 補示範資料的權限設定腳本（#1252）。gcloud、gh、cloud-sql-proxy 與閘門安裝都是替身，不連任何真實環境。
+// 補示範資料的權限設定腳本（#1252）。gcloud、gh、cloud-sql-proxy 與種子登入閘門（開關種子登入的兩個資料庫函式）的安裝都是替身，不連任何真實環境。
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -95,7 +95,7 @@ test('--apply 做完設定並通過查核；第二次沒有要做的變更', () 
   ]);
   for (const name of ['dottedsign-client-id', 'dottedsign-client-secret', 'demo-backfill-project-id']) assert.deepEqual(roles(`secret:${name}`), [['roles/secretmanager.secretAccessor', null]]);
   assert.deepEqual(Object.keys(s.policies).filter((k) => k.startsWith('secret:')).length, 3);
-  // 部署用的服務帳號沒有增加任何權限
+  // 部署用的 service account 沒有增加任何權限
   assert.deepEqual(Object.values(s.policies).flatMap((p) => p.bindings).filter((b) => b.members.includes(`serviceAccount:${DEPLOYER}`)).length, 1);
   // 既有的資料庫旗標保留
   assert.deepEqual(s.flags, [{ name: 'log_min_duration_statement', value: '500' }, { name: 'cloudsql.iam_authentication', value: 'on' }]);
@@ -133,7 +133,7 @@ test('只有 demo 分支上手動啟動的 demo-backfill 拿得到身分', () =>
   }]);
 });
 
-test('輸出不含專案識別碼、專案編號與密碼', () => {
+test('輸出不含專案 ID、專案編號與密碼', () => {
   const c = cloud();
   for (const args of [[], ['--apply'], ['--verify']]) assert.doesNotMatch(c.run(...args).text, /secret-project-42|987654321|admin-pw-9/);
 });
@@ -149,13 +149,13 @@ test('最後才寫 repo 變數：前面任何一步失敗，workflow 保持略�
 test('--verify 找得出設定不符，而且不修改', () => {
   const cases = {
     身分提供者的條件被放寬: (s) => { s.provider.attributeCondition = "assertion.repository_id == '111'"; },
-    別的身分能使用服務帳號: (s) => s.policies.sa.bindings.push({ role: 'roles/iam.serviceAccountTokenCreator', members: [`serviceAccount:${DEPLOYER}`] }),
-    專用服務帳號多了專案角色: (s) => s.policies.project.bindings.push({ role: 'roles/editor', members: [`serviceAccount:${SA}`] }),
-    專用服務帳號對已簽文件多了刪除權限: (s) => s.policies[`bucket:gs://${PROJECT}-files-signed`].bindings.push({ role: 'roles/storage.objectUser', members: [`serviceAccount:${SA}`] }),
-    部署用服務帳號在專案層級能使用所有服務帳號: (s) => s.policies.project.bindings.push({ role: 'roles/iam.serviceAccountUser', members: [`serviceAccount:${DEPLOYER}`] }),
+    '別的身分能使用 service account': (s) => s.policies.sa.bindings.push({ role: 'roles/iam.serviceAccountTokenCreator', members: [`serviceAccount:${DEPLOYER}`] }),
+    '專用 service account 多了專案角色': (s) => s.policies.project.bindings.push({ role: 'roles/editor', members: [`serviceAccount:${SA}`] }),
+    '專用 service account 對已簽文件多了刪除權限': (s) => s.policies[`bucket:gs://${PROJECT}-files-signed`].bindings.push({ role: 'roles/storage.objectUser', members: [`serviceAccount:${SA}`] }),
+    '部署用 service account 在專案層級能使用所有 service account': (s) => s.policies.project.bindings.push({ role: 'roles/iam.serviceAccountUser', members: [`serviceAccount:${DEPLOYER}`] }),
     有長期金鑰: (s) => { s.keys = [{ name: 'k' }]; },
     身分池多了別的提供者: (s) => { s.extraProviders = [{ name: 'x/providers/other' }]; },
-    服務帳號被停用: (s) => { s.sa.disabled = true; },
+    'service account 被停用': (s) => { s.sa.disabled = true; },
     身分池被停用: (s) => { s.pool.disabled = true; },
     閘門不見了: (s) => { delete s.gate; },
   };
@@ -171,7 +171,14 @@ test('--verify 找得出設定不符，而且不修改', () => {
   }
 });
 
-test('舊做法的長期密碼與部署用服務帳號的讀取權還在時提醒，不代為收回', () => {
+test('查核通過時寫明沒有實際登入，以及哪一步第一次驗到（執行個體條件對資料庫登入是否生效，官方文件沒有寫）', () => {
+  const r = ready().run('--verify');
+  assert.equal(r.status, 0, r.text);
+  assert.match(r.text, /注意：查核只比對設定，沒有實際登入資料庫。.*第一次執行 demo-backfill/);
+  assert.match(r.text.trimEnd(), /\n查核通過$/);
+});
+
+test('舊做法的長期密碼與部署用 service account 的讀取權還在時提醒，不代為收回', () => {
   const c = cloud();
   c.change((s) => {
     s.secrets['demo-seed-database-url'] = { value: 'postgres://old' };
@@ -192,7 +199,7 @@ test('讀不到現況（例如沒有權限）時停下，不當成「不存在�
   assert.deepEqual(writes(c), []);
 });
 
-test('gcloud 的錯誤原文也遮蔽專案識別碼與專案編號', () => {
+test('gcloud 的錯誤原文也遮蔽專案 ID 與專案編號', () => {
   const c = cloud();
   c.change((s) => { s.secrets = { boom: 1 }; s.failWith = `denied on projects/987654321 and ${PROJECT}`; });
   const r = c.run('--apply');
@@ -215,7 +222,7 @@ test('身分池刪除後（30 天內名稱保留）仍列得出其餘還沒收�
   assert.equal(writes(c).length, count);
 });
 
-test('服務帳號或身分池被停用時，--apply 停下並寫出啟用指令', () => {
+test('service account 或身分池被停用時，--apply 停下並寫出啟用指令', () => {
   for (const [breakIt, command] of [
     [(s) => { s.sa.disabled = true; }, /service-accounts enable/],
     [(s) => { s.pool.disabled = true; }, /workload-identity-pools update rent-poc-backfill .*--no-disabled/],

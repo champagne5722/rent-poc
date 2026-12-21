@@ -69,9 +69,15 @@ export function flowDepsOf(deps: MockSeedDeps): FlowDeps {
 /**
  * 最佳努力刪除沒登記成功的檔案。刪不掉時留下孤兒檔，沒有紀錄指到它，不蓋掉原本的原因：
  * 示範站上補資料的身分對 general 檔案區沒有刪除權限（#1252）。
+ * 留一行紀錄。Actions 的紀錄是公開的，所以只寫錯誤碼，不寫檔案位置、ID 或例外訊息。
+ * 寫到 stderr 而不是 console：補資料的入口關掉 console（scripts/demo-backfill.mjs）。
  */
 export async function discardFile(store: FileStore, key: ObjectKey): Promise<void> {
-  await store.delete(key).catch(() => {});
+  await store.delete(key).catch((error: unknown) => {
+    const code = String((error as { code?: unknown } | null)?.code ?? '');
+    // 只收像錯誤碼的值（403、ENOENT）。長度上限比 ULID 短，ID 不會被當成錯誤碼印出來
+    process.stderr.write(`沒登記成功的檔案刪不掉，留在檔案區（錯誤碼 ${/^[A-Z0-9_]{1,20}$/.test(code) ? code : '未知'}）\n`);
+  });
 }
 
 /** 正式的寫入路徑擋下這一步。呼叫端記成做不到，不中斷整批。合約流程的迴圈只認 FlowBlocked，所以繼承它。 */
