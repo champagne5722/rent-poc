@@ -157,6 +157,43 @@ export interface CaseDetailLessorNotice {
   history: { id: string; originLabel: string; delivery: 'sent' | 'sending' | 'failed'; on: string; recipient: string; failureReason: string | null }[];
 }
 
+/** 轉租同意確認書交給一位承租人或共同承租人的樣子（#1051）。文字與可用的操作由 lib/case-detail/consent-delivery 決定。 */
+export interface CaseDetailConsentRecipient {
+  /** 重寄與取得連結時指定收件人用，取自交付狀態。null 是合約上沒有 Email 的承租人。 */
+  partyId: string | null;
+  name: string;
+  relationLabel: string;
+  /** 可寄的 Email。沒有時是 null。 */
+  email: string | null;
+  /** 交付信排隊中。取得連結時排隊中的信不會再寄，確認視窗要寫明。 */
+  queued: boolean;
+  /** 先前真的寄出過信，或業者取得過連結。更正 Email 時才有「先前的連結會失效」可寫。 */
+  hadLink: boolean;
+  statusLabel: string;
+  tone: 'done' | 'current' | 'error';
+  /** 狀態的原因與業者的下一步。 */
+  help: string;
+  canResend: boolean;
+  canIssueLink: boolean;
+}
+
+/**
+ * 轉租案件的「轉租同意確認書的交付」區（#1051，#1053 的交付狀態）。只有主辦組織的轉租案件、而且讀得到交付狀態才帶。
+ * applicable 是 false 時（被拒簽、撤回或案件放棄）沒有收件人，只寫連結已失效。
+ */
+export interface CaseDetailConsentDelivery {
+  applicable: boolean;
+  /** 更正 Email 後系統會自動對新收件人交付：有電子檔，而且平台寄信。 */
+  autoRedelivery: boolean;
+  recipients: CaseDetailConsentRecipient[];
+  /** 不適用時寫明原因與連結已失效。適用時是 null。 */
+  note: string | null;
+  /** 先前的交付（更正 Email 前、被拒簽或撤回的合約）連結已失效。沒有先前的交付是 null。 */
+  formerNote: string | null;
+  /** 還有人沒交付時的提醒。提醒，不擋簽署。 */
+  reminder: string | null;
+}
+
 /**
  * 案件詳情的共有人同意區（#1052）。三種樣子，資料形狀就決定了誰看得到什麼：
  * manage：屋主主辦的案件。畫面自己讀 /api/contracts/[id]/co-owner-consents，顯示票數與每位共有人一列，草稿時能上傳與撤下。
@@ -218,6 +255,10 @@ export interface CaseDetailView {
   mandateEnd?: CaseDetailMandateEnd;
   /** 轉租案件的「通知出租人」區（#1050）。沒有時不帶。 */
   lessorNotice?: CaseDetailLessorNotice;
+  /** 轉租案件的「轉租同意確認書的交付」區（#1051）。沒有時不帶。 */
+  consentDelivery?: CaseDetailConsentDelivery;
+  /** 能更正承租人與共同承租人的 Email（`case_member.manage`，#1051）：條件和 canAddCoLessee 相同。 */
+  canCorrectMemberEmail?: boolean;
   /** 共有人同意區（#1052）。單獨所有、轉租案件與不適用的案件不帶。 */
   coOwnerConsent?: CaseDetailCoOwnerConsent;
   /** 仲介成交的租約要做的事（#1048）。只有主辦的委託租賃案件，而且已有成交的租約時才帶。 */

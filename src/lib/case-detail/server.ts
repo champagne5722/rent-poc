@@ -34,7 +34,10 @@ export async function loadCaseDetailNext(id: string, now: Date = new Date()): Pr
       const readOwnerNotice = (await checkAccess(tx, 'sublease_owner_notice.read', { type: 'case', id })).allowed;
       const sendOwnerNotice = (await checkAccess(tx, 'sublease_owner_notice.send', { type: 'case', id })).allowed;
       const recordOwnerNotice = (await checkAccess(tx, 'sublease_owner_notice.record', { type: 'case', id })).allowed;
-      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, brokering, abandon, terminate, voidDocument, readOwnerNotice, sendOwnerNotice, recordOwnerNotice, contractActions: readDocPermissions, coOwnerConsentRead: async (t, contractId) => (await checkAccess(t, 'co_owner_consent.read', { type: 'contract', id: contractId })).allowed } });
+      // 轉租同意確認書的交付（#1051）：和 GET 與兩個 POST 同一個動作（轉租案件的主辦組織，重寄與取得連結在送簽之後、結案之前）
+      const readConsentDelivery = (await checkAccess(tx, 'sublease_consent_delivery.read', { type: 'case', id })).allowed;
+      const sendConsentDelivery = (await checkAccess(tx, 'sublease_consent_delivery.send', { type: 'case', id })).allowed;
+      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, readConsentDelivery, sendConsentDelivery, brokering, abandon, terminate, voidDocument, readOwnerNotice, sendOwnerNotice, recordOwnerNotice, contractActions: readDocPermissions, coOwnerConsentRead: async (t, contractId) => (await checkAccess(t, 'co_owner_consent.read', { type: 'contract', id: contractId })).allowed } });
     });
     return detail ? { kind: 'ok', detail } : { kind: 'not_found' };
   } catch (error) {

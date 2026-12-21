@@ -65,6 +65,8 @@ interface Seeded {
   masterLeaseSentId: string;
   /** 附件二的下載頁（#1053）：業者替次承租人取得的連結 */
   consentLinkPath: string;
+  /** 附件二交付的案件詳情（#1051）：同一件轉租案件，業者身分開 */
+  consentCaseId: string;
 }
 
 const BACKOFFICE = { frame: true };
@@ -117,7 +119,7 @@ async function seedMasterLease(browser: Browser, owner: Actor, practice: Practic
  * 附件二的下載頁（#1053）：包租契約書與附件二都簽完、轉租契約書送簽之後，業者替次承租人取得連結。回傳連結的站內路徑。
  * 欄位與簽署區的填法和 five-businesses.e2e.ts 的 subleaseSent 相同。
  */
-async function seedConsentLink(browser: Browser, owner: Actor, practice: PracticeActor, managerId: string): Promise<string> {
+async function seedConsentLink(browser: Browser, owner: Actor, practice: PracticeActor, managerId: string): Promise<{ linkPath: string; caseId: string }> {
   const pp = practice.page;
   const master = await seedMasterLease(browser, owner, practice, managerId, '包租生效', true);
   await advanceContract(pp, master.contractId, 'completed');
@@ -152,7 +154,7 @@ async function seedConsentLink(browser: Browser, owner: Actor, practice: Practic
   const link = await must<{ data: { link_path: string } }>(pp, '取得附件二的連結', 'POST', `/api/cases/${caseId}/sublease-consent-delivery/link`, {
     data: { recipient_party_id: status.data.recipients[0].partyId },
   });
-  return link.data.link_path;
+  return { linkPath: link.data.link_path, caseId };
 }
 
 const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: true };
@@ -216,6 +218,8 @@ const TARGETS: Target[] = [
   { name: '前台搜尋（桌機）', path: '/rent/search', ...FRONT, viewport: { width: 1440, height: 900 }, waitForButton: 'NT$ 18,000' },
   { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, waitForText: /NT\$\s?18,000/ },
   { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 }, waitForText: /NT\$\s?18,000/ },
+  // 轉租案件詳情的「轉租同意確認書的交付」區（#1051）：轉租契約書送簽後、業者取得了承租人的連結。測試環境不寄信，狀態是已取得連結，能再取得連結；案件成員區有更正 Email 的入口
+  { name: '新版案件詳情的轉租同意確認書交付', path: (s) => `/cases/${s.consentCaseId}`, as: 'practice', ...BACKOFFICE, waitForText: '轉租同意確認書的交付' },
   // 附件二的公開下載頁（#1053）：次承租人用手機開，不必登入，所以量觸控目標
   { name: '轉租同意確認書下載頁', path: (s) => s.consentLinkPath, ...FRONT, waitForText: '下載文件（PDF）' },
   { name: '轉租同意確認書下載頁（連結失效）', path: `/sublease-consent/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
@@ -328,7 +332,7 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`, '台北市大安區和平東路二段 101 號 3 樓');
   const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#8aa' } }).png().toBuffer();
   const listingId = await seedPublishedListing(page, listed.id, [photo, photo, photo]);
-  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId), coOwnedCaseId: '', coOwnedContractId: '', masterLeaseDraftId: '', masterLeaseSentId: '', consentLinkPath: '' };
+  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId), coOwnedCaseId: '', coOwnedContractId: '', masterLeaseDraftId: '', masterLeaseSentId: '', consentLinkPath: '', consentCaseId: '' };
 
   // 共有物件：第 2 列（王○華）是共有人。每次執行都新建，名稱帶隨機尾碼
   const coOwned = await seedProperty(page, `E2E 共有 ${uniqueSuffix()}`, '台北市大安區和平東路二段 102 號 3 樓');
@@ -345,7 +349,9 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
     const managerId = await managerEmploymentId(practice);
     seeded.masterLeaseDraftId = (await seedMasterLease(browser, owner, practice, managerId, '包租草稿', false)).contractId;
     seeded.masterLeaseSentId = (await seedMasterLease(browser, owner, practice, managerId, '包租送簽', true)).contractId;
-    seeded.consentLinkPath = await seedConsentLink(browser, owner, practice, managerId);
+    const consent = await seedConsentLink(browser, owner, practice, managerId);
+    seeded.consentLinkPath = consent.linkPath;
+    seeded.consentCaseId = consent.caseId;
 
     await measureAll(targets, page, practice.page, browser, seeded);
   } finally {
