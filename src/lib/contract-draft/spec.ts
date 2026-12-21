@@ -20,6 +20,7 @@ import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contra
 // 當事人與標的由建立時帶入（#948），草稿不能改，所以只放在唯讀區。平台帶入的與委託人自己填的欄位也是唯讀。
 // 例外：租賃與轉租的承租人建立案件時不一定有（只有從詢問擬約的租賃會帶入），草稿階段由業者或屋主填姓名與 Email（#1281）。
 // 草稿以外的狀態，承租人回到唯讀區。包租的乙方是業者自己，由平台帶入，不開放。
+// 租賃的不動產說明書已在簽署或已完成時，後端不接受換承租人（409 disclosure_locked），承租人也留在唯讀區（tenantLock）。
 
 export type FieldKind = 'text' | 'email' | 'textarea' | 'number' | 'date' | 'select' | 'bool' | 'check' | 'checks' | 'period' | 'status-annex'
   // 有或沒有一組子欄位（委託租賃的車位）：勾選時值是物件，取消是 null
@@ -56,6 +57,20 @@ export interface FieldSpec {
   optional?: boolean;
   /** 要向伺服器載入候選資料的欄位帶合約編號（設備附件載入可挑的動產）。 */
   contractId?: string;
+  /** 瀏覽器的 autocomplete 值。填的是別人的資料時用區段名稱，瀏覽器不把操作者自己的資料填進去。 */
+  autoComplete?: string;
+}
+
+/** 不動產說明書的狀態讓承租人不能改的原因（#1281）。後端 PUT 以 409 disclosure_locked 拒絕，說法和後端相同。 */
+export type TenantLock = 'signing' | 'completed';
+export const TENANT_LOCK_TEXT: Record<TenantLock, string> = {
+  signing: '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書',
+  completed: '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約',
+};
+
+export interface DraftSpecOptions {
+  /** 草稿頁讀到的說明書狀態。有值時承租人留在唯讀區。 */
+  tenantLock?: TenantLock | null;
 }
 
 export interface SectionSpec {
@@ -98,14 +113,18 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const filled = (value: string): string => (value.trim() === '' ? '尚未填寫' : value);
 
 /** 租賃與轉租的草稿，承租人（乙方）能在草稿填。其他類型與草稿以外的狀態都不能。 */
-const tenantEditable = (contract: Contract): boolean => contract.status === 'draft' && (contract.contract_type === 'lease' || contract.contract_type === 'sublease');
+const tenantEditable = (contract: Contract, lock: TenantLock | null | undefined): boolean => contract.status === 'draft' && !lock && (contract.contract_type === 'lease' || contract.contract_type === 'sublease');
 
 function tenantFields(contract: Contract): FieldSpec[] {
   const [nameLabel, emailLabel] = partyFieldLabels(contract.contract_type, 'party_b');
-  return [field(['tenantName'], nameLabel, 'text', { match: [nameLabel] }), field(['tenantEmail'], emailLabel, 'email', { match: [emailLabel] })];
+  // 填的是承租人的資料：autocomplete 用區段名稱，瀏覽器不把操作者自己的姓名與 Email 填進去（做法同加入共同承租人）
+  return [
+    field(['tenantName'], nameLabel, 'text', { match: [nameLabel], autoComplete: 'section-tenant name' }),
+    field(['tenantEmail'], emailLabel, 'email', { match: [emailLabel], autoComplete: 'section-tenant email' }),
+  ];
 }
 
-function leaseFamilySections(contract: Contract): SectionSpec[] {
+function leaseFamilySections(contract: Contract, lock: TenantLock | null | undefined): SectionSpec[] {
   const type = contract.contract_type;
   const fields = contract.fields as unknown as Fields;
   const terms: FieldSpec[] = [
@@ -117,15 +136,17 @@ function leaseFamilySections(contract: Contract): SectionSpec[] {
     field(['deposit'], '押金', 'number', { unit: '元', min: 0, hint: '最高不得超過二個月租金。', match: ['押金'], optional: true }),
     field(['payDay'], '每月付款日', 'number', { unit: '日', min: 1, max: 31, optional: true }),
   ];
-  const sections: SectionSpec[] = [];
-  const editable = tenantEditable(contract);
+  const sections: SectionSpec[] = [
+    { id: 'term', title: '租賃期間', fields: terms },
+    { id: 'money', title: '租金與押金', fields: money },
+  ];
+  const editable = tenantEditable(contract, lock);
   if (type === 'sublease') {
     const mailing = field(['terms', 'partyB', 'mailingAddress'], SUBLEASE_MAILING_ADDRESS_LABEL, 'text', { match: [SUBLEASE_MAILING_ADDRESS_LABEL] });
     sections.push({ id: 'subtenant', title: '承租人聯絡資料', fields: [...(editable ? tenantFields(contract) : []), mailing] });
   } else if (editable) {
     sections.push({ id: 'tenant', title: '承租人', fields: tenantFields(contract) });
   }
-  sections.push({ id: 'term', title: '租賃期間', fields: terms }, { id: 'money', title: '租金與押金', fields: money });
   if (type === 'master_lease' && usesConditionAnnex(contract.fields as never)) {
     sections.push({ id: 'contract-date', title: '立約日', fields: [field(['contractDate'], '立約日', 'date', { match: ['立約日'] })] });
   }
@@ -452,7 +473,7 @@ function lettingSections(contract: Contract): SectionSpec[] {
   ];
 }
 
-function readoutsOf(contract: Contract, items: readonly MandateItem[] | null): ReadoutSpec[] {
+function readoutsOf(contract: Contract, items: readonly MandateItem[] | null, lock: TenantLock | null | undefined): ReadoutSpec[] {
   const type = contract.contract_type;
   const def = contractTypeDefinition(type);
   const a = partyOf(contract, 'party_a');
@@ -463,12 +484,18 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null): R
   const partyA = [row('a-name', `${def.labels.partyA}`, a.name, [aName]), row('a-email', `${def.labels.partyA} Email`, a.email, [aEmail])];
   const partyB = [row('b-name', `${def.labels.partyB}`, b.name, [bName]), row('b-email', `${def.labels.partyB} Email`, b.email, [bEmail])];
   // 承租人能在草稿填的類型：唯讀區只剩甲方，說明寫明承租人在哪裡填（#1281）
-  const editable = tenantEditable(contract);
+  const editable = tenantEditable(contract, lock);
   const readouts: ReadoutSpec[] = [
     {
       id: 'parties',
       title: '當事人',
-      note: editable ? `${def.labels.partyA}由建立案件時帶入，草稿不能修改。${def.labels.partyB}請在下方填寫。` : '當事人由建立案件時帶入，草稿不能修改。',
+      note: editable
+        ? `${def.labels.partyA}由建立案件時帶入，草稿不能修改。${def.labels.partyB}請在下方填寫。`
+        : contract.status !== 'draft'
+          ? '合約已離開草稿，當事人不能修改。'
+          : lock
+            ? `${def.labels.partyA}由建立案件時帶入，草稿不能修改。${def.labels.partyB}也不能在這裡改：${TENANT_LOCK_TEXT[lock]}。`
+            : '當事人由建立案件時帶入，草稿不能修改。',
       rows: editable ? partyA : [...partyA, ...partyB],
     },
   ];
@@ -527,12 +554,12 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null): R
 }
 
 /** 這份草稿要顯示的區塊與欄位。委託管理合約要帶委託標的清單；其他類型傳 null。 */
-export function buildDraftSpec(contract: Contract, items: readonly MandateItem[] | null): DraftSpec {
+export function buildDraftSpec(contract: Contract, items: readonly MandateItem[] | null, options: DraftSpecOptions = {}): DraftSpec {
   const type = contract.contract_type;
   let sections: SectionSpec[];
   if (type === 'management') sections = managementSections(contract, items ?? []);
   else if (type === 'letting_mandate') sections = lettingSections(contract);
-  else sections = leaseFamilySections(contract);
+  else sections = leaseFamilySections(contract, options.tenantLock);
   // 審閱期：租賃、轉租、委託管理受閘門管，包租不套審閱期（#910），交付日選填。是否受管用 reviewGateApplies，和送簽 API 同一個函式（#1164）
   const gated = reviewGateApplies(type);
   sections.push({
@@ -549,7 +576,7 @@ export function buildDraftSpec(contract: Contract, items: readonly MandateItem[]
       },
     ],
   });
-  return { readouts: readoutsOf(contract, items), sections };
+  return { readouts: readoutsOf(contract, items, options.tenantLock), sections };
 }
 
 export const specFields = (spec: DraftSpec): FieldSpec[] => spec.sections.flatMap((s) => s.fields);
@@ -570,9 +597,9 @@ export function annexKindOfBlocker(blocker: string): 'condition' | 'repair' | nu
  * 送簽前缺漏項對應的欄位錨點（沒有 `#`）。對不上回 null。
  * 委託租賃的檢核訊息不是欄位標籤，用 lettingMandateIssues 的鍵對回欄位。
  */
-export function blockerAnchor(contract: Contract, items: readonly MandateItem[] | null, blocker: string): string | null {
+export function blockerAnchor(contract: Contract, items: readonly MandateItem[] | null, blocker: string, options: DraftSpecOptions = {}): string | null {
   const label = labelOfBlocker(blocker);
-  const spec = buildDraftSpec(contract, items);
+  const spec = buildDraftSpec(contract, items, options);
   const labels = [label, stripNote(label)];
   for (const f of specFields(spec)) {
     if (f.match?.some((m) => labels.includes(m)) || f.matchPrefix?.some((p) => label.startsWith(p))) return f.id;

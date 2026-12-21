@@ -93,9 +93,34 @@ describe('承租人欄位（#1281）', () => {
     expect(blockerAnchor(c, null, '承租人 Email還沒填')).toBe('f-tenantEmail');
   });
 
-  it('轉租：承租人欄位和通訊地址在同一區', () => {
-    const section = buildDraftSpec(draft('sublease'), null).sections.find((s) => s.fields.some((f) => f.id === 'f-tenantName'))!;
-    expect(section.fields.map((f) => f.id)).toEqual(['f-tenantName', 'f-tenantEmail', 'f-terms-partyB-mailingAddress']);
+  it('轉租：承租人欄位和通訊地址在同一區，區塊維持原位置', () => {
+    const sections = buildDraftSpec(draft('sublease'), null).sections;
+    expect(sections.slice(0, 3).map((s) => s.id)).toEqual(['term', 'money', 'subtenant']);
+    expect(sections[2].fields.map((f) => f.id)).toEqual(['f-tenantName', 'f-tenantEmail', 'f-terms-partyB-mailingAddress']);
+  });
+
+  it('租賃：租賃期間、租金與押金在前，承租人區接在租金與押金之後', () => {
+    expect(buildDraftSpec(draft('lease'), null).sections.slice(0, 3).map((s) => s.id)).toEqual(['term', 'money', 'tenant']);
+  });
+
+  it('姓名與 Email 有具體的 autocomplete，用區段名稱避免帶入操作者自己的資料', () => {
+    const fields = specFields(buildDraftSpec(draft('lease'), null));
+    expect(fields.find((f) => f.id === 'f-tenantName')?.autoComplete).toBe('section-tenant name');
+    expect(fields.find((f) => f.id === 'f-tenantEmail')?.autoComplete).toBe('section-tenant email');
+  });
+
+  it.each([
+    ['signing', '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書'],
+    ['completed', '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約'],
+  ] as const)('不動產說明書%s：承租人留在唯讀區，說明寫出原因與做法，存檔內容不含承租人', (tenantLock, sentence) => {
+    const c = draft('lease');
+    const spec = buildDraftSpec(c, null, { tenantLock });
+    expect(specFields(spec).map((f) => f.path[0])).not.toContain('tenantName');
+    expect(specFields(spec).map((f) => f.path[0])).not.toContain('tenantEmail');
+    const parties = spec.readouts.find((r) => r.id === 'parties')!;
+    expect(parties.rows).toHaveLength(4);
+    expect(parties.note).toContain(sentence);
+    expect(blockerAnchor(c, null, '承租人姓名還沒填', { tenantLock })).toBe('r-b-name');
   });
 
   it('包租：乙方是業者自己，維持唯讀，四列都在', () => {
@@ -109,6 +134,6 @@ describe('承租人欄位（#1281）', () => {
     const c = { ...draft('lease'), status: 'awaiting_tenant' } as Contract;
     expect(specFields(buildDraftSpec(c, null)).map((f) => f.path[0])).not.toContain('tenantName');
     expect(partyRows(c)).toHaveLength(4);
-    expect(buildDraftSpec(c, null).readouts.find((r) => r.id === 'parties')!.note).toBe('當事人由建立案件時帶入，草稿不能修改。');
+    expect(buildDraftSpec(c, null).readouts.find((r) => r.id === 'parties')!.note).toBe('合約已離開草稿，當事人不能修改。');
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 草稿續編打既有 API 的請求（#949）。檢查全在 API，這裡只確認送出的內容與錯誤換成一句話。
 
@@ -107,5 +107,20 @@ describe('fetchSendCheck（#1167）', () => {
     expect(await fetchSendCheck('C1', 'online', vi.fn().mockResolvedValue(fail('x')))).toBeNull();
     expect(await fetchSendCheck('C1', 'online', vi.fn().mockRejectedValue(new Error('x')))).toBeNull();
     expect(await fetchSendCheck('C1', 'online', vi.fn().mockResolvedValue(ok({ data: {} })))).toBeNull();
+  });
+});
+
+describe('fetchDraftReadback', () => {
+  it('讀回交付日與承租人 Email（後端可能換成案件更正後的）', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok({ data: { review_delivered_on: '2026-12-01', fields: { tenantEmail: 'fixed@x.com' } } }));
+    expect(await fetchDraftReadback('C1', fetcher)).toEqual({ reviewDeliveredOn: '2026-12-01', tenantEmail: 'fixed@x.com' });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1');
+  });
+  it('沒有交付日、沒有承租人欄位：交付日 null、Email undefined', async () => {
+    expect(await fetchDraftReadback('C1', vi.fn().mockResolvedValue(ok({ data: { fields: {} } })))).toEqual({ reviewDeliveredOn: null, tenantEmail: undefined });
+  });
+  it('讀不到回 undefined', async () => {
+    expect(await fetchDraftReadback('C1', vi.fn().mockResolvedValue(fail('x')))).toBeUndefined();
+    expect(await fetchDraftReadback('C1', vi.fn().mockRejectedValue(new Error('x')))).toBeUndefined();
   });
 });

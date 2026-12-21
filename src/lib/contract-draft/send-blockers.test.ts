@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SendCheckReason } from '../contracts/send-check';
 import { initialFieldsFor } from '../contract-types';
 import type { Contract } from '../types';
-import { draftSendState, localDraftReasons, mergeDraftBlockers } from './send-blockers';
+import { draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from './send-blockers';
 
 // 草稿續編頁的「送簽前還差」（#1167）：送簽前檢查（send-check）的原因，與畫面即時算的缺項（欄位、簽名框、審閱期）合併成同一份清單。
 // 原因相同以送簽前檢查為準、不重複列；有送簽前檢查回的原因就不是「可以送簽」。
@@ -130,5 +130,46 @@ describe('localDraftReasons', () => {
   it('席位沒有簽名框：signature_field_missing', () => {
     const reasons = localDraftReasons({ contract: lease({}, { routing: undefined }), mandateItems: null, method: 'online', pages: null, now: new Date() });
     expect(reasons.filter((r) => r.code === 'signature_field_missing').map((r) => r.message)).toEqual(expect.arrayContaining([expect.stringMatching(/還沒有簽名框$/)]));
+  });
+});
+
+// 欄位旁的標記（#1281）：檢查結果不是最新時，只採畫面即時算的缺項；清單照舊以檢查為準。
+describe('draftFieldAnchors', () => {
+  const staleCheck = { reasons: [reason('fields_missing', '承租人 Email還沒填', '承租人 Email')] };
+  const input = (contract: Contract, fresh: boolean) => ({
+    contract,
+    mandateItems: null,
+    caseId: 'CASE1',
+    check: staleCheck,
+    local: localDraftReasons({ contract, mandateItems: null, method: 'online', pages: null, now: new Date('2026-12-21T12:00:00+08:00') }),
+    fresh,
+  });
+  const fixed = lease({}, { tenantName: '陳小姐', tenantEmail: 'chen@example.com' });
+  const broken = lease({}, { tenantName: '陳小姐', tenantEmail: 'chen-at-example' });
+
+  it('檢查結果過期而畫面的值已正確：欄位旁不標，清單仍列檢查的項目', () => {
+    expect(draftFieldAnchors(input(fixed, false)).has('f-tenantEmail')).toBe(false);
+    const list = mergeDraftBlockers({ contract: fixed, mandateItems: null, caseId: 'CASE1', check: staleCheck, local: input(fixed, false).local });
+    expect(list.items.map((i) => i.text)).toContain('承租人 Email還沒填');
+  });
+
+  it('檢查結果過期，畫面算出仍然不對：欄位旁標出', () => {
+    expect(draftFieldAnchors(input(broken, false)).has('f-tenantEmail')).toBe(true);
+  });
+
+  it('檢查結果是最新的：照檢查的結果標', () => {
+    expect(draftFieldAnchors(input(fixed, true)).has('f-tenantEmail')).toBe(true);
+  });
+});
+
+describe('draftFieldAnchors：承租人 Email 格式不對', () => {
+  it('送簽前的檢查規則放行、但不會存進草稿的值（含空白），欄位旁也標出', () => {
+    const contract = lease({}, { tenantName: '陳小姐', tenantEmail: 'chen a@example.com' });
+    const local = localDraftReasons({ contract, mandateItems: null, method: 'online', pages: null, now: new Date('2026-12-21T12:00:00+08:00') });
+    expect(draftFieldAnchors({ contract, mandateItems: null, caseId: 'CASE1', check: null, local, fresh: true }).has('f-tenantEmail')).toBe(true);
+  });
+  it('說明書鎖定時承租人不在表單上，不標', () => {
+    const contract = lease({}, { tenantName: '陳小姐', tenantEmail: 'chen a@example.com' });
+    expect(draftFieldAnchors({ contract, mandateItems: null, caseId: 'CASE1', check: null, local: [], fresh: true, tenantLock: 'signing' }).has('f-tenantEmail')).toBe(false);
   });
 });

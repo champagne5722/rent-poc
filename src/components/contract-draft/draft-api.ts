@@ -98,18 +98,30 @@ export async function recordReviewDelivery(id: string, deliveredOn: string, fetc
   };
 }
 
-/** 存檔之後讀回交付日：內容改動時資料庫會清掉交付日，畫面要和資料庫一致。讀不到回 undefined。 */
-export async function fetchReviewDelivered(id: string, fetcher: typeof fetch = fetch): Promise<string | null | undefined> {
+export interface DraftReadback {
+  reviewDeliveredOn: string | null;
+  /** 後端可能把承租人 Email 換成案件更正後的值（#1268）。合約沒有這個欄位時是 undefined。 */
+  tenantEmail: string | undefined;
+}
+
+/** 存檔之後讀回：內容改動時資料庫會清掉交付日，承租人 Email 可能被換成案件更正後的值，畫面要和資料庫一致。讀不到回 undefined。 */
+export async function fetchDraftReadback(id: string, fetcher: typeof fetch = fetch): Promise<DraftReadback | undefined> {
   try {
     const response = await fetcher(`/api/contracts/${enc(id)}`);
     if (!response.ok) return undefined;
     const body = (await response.json()) as {
-      data?: { review_delivered_on?: string | null };
+      data?: { review_delivered_on?: string | null; fields?: { tenantEmail?: unknown } };
     };
-    return body.data?.review_delivered_on ?? null;
+    const email = body.data?.fields?.tenantEmail;
+    return { reviewDeliveredOn: body.data?.review_delivered_on ?? null, tenantEmail: typeof email === 'string' ? email : undefined };
   } catch {
     return undefined;
   }
+}
+
+/** 存檔之後讀回交付日。讀不到回 undefined。 */
+export async function fetchReviewDelivered(id: string, fetcher: typeof fetch = fetch): Promise<string | null | undefined> {
+  return (await fetchDraftReadback(id, fetcher))?.reviewDeliveredOn;
 }
 
 /** 送簽前檢查（#1167）：唯讀，回目前全部擋下送簽的原因。讀不到回 null，畫面不說可以送簽。 */
