@@ -75,7 +75,7 @@ async function identityKindOf(email: string): Promise<LoginIdentityKind> {
   }
 }
 
-const expectations = () => demoLoginAccounts().map((a) => ({ email: a.email, operator: Boolean(ACCOUNTS.find((x) => x.email === a.email)?.operator) }));
+const expectations = () => demoLoginAccounts().map((a) => ({ email: a.email, operator: ACCOUNTS.some((x) => x.email === a.email && 'operator' in x && Boolean(x.operator)) }));
 
 describe('登入頁示範帳號清單與種子建好的帳號一致', () => {
   it('清單上每個帳號都能登入、有身分，身分種類和帳號定義相符', async () => {
