@@ -43,10 +43,11 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
     await authorize(tx, 'contract.read', { type: 'contract', id });
     const found = await getContract(tx, id);
     // 代辦申請的屋主填的三項（MIL-265）：草稿讀取時帶入，業者請屋主補填之後不必先存檔就看得到
+    // 乙方在案件更正過 email 時也帶入更正後的（#1268），編輯畫面才和預覽、送簽的相同
     const contract =
       found && found.status === 'draft' && found.contract_type === 'management'
         ? { ...found, fields: await withProxyMandatorContact(tx, id, found.fields) }
-        : found;
+        : found && (await withCorrectedTenantEmail(tx, found));
     return contract ? { contract, relations: await getContractRelations(tx, contract) } : null;
   });
   if (!read.ok) return read.response;
@@ -163,7 +164,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
     }
     // 乙方在案件更正過 email 時帶入更正後的（#1268）。同一個人，所以放在換人的檢查之後
-    fields = await withCorrectedTenantEmail(tx, caseId, { ...contract, fields } as Contract);
+    fields = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
     if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== (contract.signing_method ?? 'online')) {

@@ -125,7 +125,7 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
 
 /** 送簽前重新帶入的欄位：平台的欄位（業者與執業人員的登記資料），與乙方在案件更正過的 email（#1268）。送簽 API 與唯讀的檢查共用。 */
 export async function refreshFieldsForSend(tx: OrgTx, contract: Contract): Promise<ContractFields> {
-  return refreshPracticeFields(tx, contract, await withCorrectedTenantEmail(tx, await getContractCaseId(tx, contract.id), contract));
+  return refreshPracticeFields(tx, contract, (await withCorrectedTenantEmail(tx, contract)).fields);
 }
 
 /**

@@ -1,8 +1,12 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listCaseEvents, listCaseMembers } from '@/lib/case-store';
+import { createAccount } from '@/lib/auth/account-service';
+import { findOrCreateParty, insertCaseMember, listCaseEvents, listCaseMembers } from '@/lib/case-store';
+import { closeMemberPeriod } from '@/lib/case-store/repository';
 import { createContractSubscriber } from '@/lib/contract-signing';
+import { loadDraftEdit } from '@/lib/contract-draft/load';
+import { loadContractWizard } from '@/lib/contract-wizard-load';
 import { getContract } from '@/lib/contracts';
 import { DATA_DIR } from '@/lib/db';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
@@ -12,10 +16,10 @@ import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { contractSubject } from '@/lib/signing-module';
-import type { LeaseContract } from '@/lib/types';
+import type { Contract, LeaseContract } from '@/lib/types';
 import { POST as copy } from '../contracts/[id]/copy/route';
 import { GET as pdf } from '../contracts/[id]/pdf/route';
-import { PUT } from '../contracts/[id]/route';
+import { GET as getContractRoute, PUT } from '../contracts/[id]/route';
 import { POST as voidContract } from '../contracts/[id]/void/route';
 import { deliverDraft } from '../contracts/review-delivery-test-kit';
 import { POST as create } from '../contracts/route';
@@ -276,6 +280,42 @@ describe('更正同一位承租人的 Email 之後', () => {
     expect(text).not.toContain(A);
   });
 
+  const DRAFT_READS: Record<string, (id: string) => Promise<Contract>> = {
+    '讀合約的 API': async (id) => (await json(await getContractRoute(req(), ctx(id)))).data,
+    草稿續編頁: async (id) => {
+      const load = await loadDraftEdit(id);
+      if (load.kind !== 'ok') throw new Error(load.kind);
+      return load.view.contract;
+    },
+    建約精靈: async (id) => {
+      const load = await loadContractWizard(id);
+      if (load.kind !== 'ok') throw new Error(load.kind);
+      return load.contract;
+    },
+  };
+  it.each(Object.entries(DRAFT_READS))('%s：草稿讀出更正後的 Email，和預覽相同；只在讀取時帶入，不寫資料庫', async (_label, read) => {
+    const { next } = await copiedThenCorrected();
+    expect((await read(next)).fields).toMatchObject({ tenantName: '王租客', tenantEmail: B });
+    expect((await fieldsOf(next)).tenantEmail).toBe(A);
+  });
+
+  it.each(Object.entries(DRAFT_READS))('%s：已撤回的合約仍是送簽時的 Email', async (_label, read) => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'voided');
+    await correctOk(caseId, A, B);
+    expect((await read(contractId)).fields).toMatchObject({ tenantEmail: A });
+  });
+
+  it('記錄交付日之後才更正：草稿續編頁的送簽前檢查仍提示要重新交付', async () => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await deliverDraft(next);
+    await correctOk(caseId, A, B);
+    const load = await loadDraftEdit(next);
+    expect(load.kind === 'ok' && load.view.sendCheck?.reasons.map((r) => r.code)).toEqual(['review_not_delivered']);
+  });
+
   it('存檔也帶入更正後的 Email：請求裡帶更正前的 Email 會被換掉', async () => {
     const { next } = await copiedThenCorrected();
     await edit(next, { ...FIELDS, rent: 22000 });
@@ -314,7 +354,11 @@ describe('更正同一位承租人的 Email 之後', () => {
 });
 
 describe('換人之後複製更早的合約', () => {
-  it('新草稿的乙方是案件現在的承租人，不帶前一位的姓名、Email 與聯絡資料', async () => {
+  it.each([
+    ['從沒登入過平台', false],
+    ['自己登入過平台，帳號的顯示名稱是 Email 的前半段', true],
+  ])('新的承租人%s：新草稿的乙方是案件現在的承租人，姓名取自合約，不帶前一位的姓名、Email 與聯絡資料', async (_label, loggedIn) => {
+    if (loggedIn) await withTx({ kind: 'control' }, (tx) => createAccount(tx, { email: C, now: new Date() }));
     const { caseId, contractId } = await sentToA();
     await stop(contractId, 'declined');
     const next = await copyOf(contractId);
@@ -330,5 +374,21 @@ describe('換人之後複製更早的合約', () => {
     expect(again).toMatchObject({ tenantName: '周先生', tenantEmail: C });
     expect(again.partyB).toBeUndefined();
     await expectShutOut(A, caseId);
+  });
+
+  it('案件的合約都對不到現在的承租人：姓名留空，送簽前檢查擋下', async () => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'declined');
+    // 建立不出合約的成員資料：直接換掉有效的承租人
+    await inA(async (tx) => {
+      const former = (await listCaseMembers(tx, caseId)).find((m) => m.relation === 'lessee')!;
+      await closeMemberPeriod(tx, former.id);
+      await insertCaseMember(tx, caseId, { partyId: await findOrCreateParty(tx, D, '帳號的顯示名稱'), relation: 'lessee' }, new Date());
+    });
+    const next = await copyOf(contractId);
+    expect(await fieldsOf(next)).toMatchObject({ tenantName: '', tenantEmail: D });
+    const { check } = await send(next);
+    expect(check.reasons).toContainEqual(expect.objectContaining({ code: 'fields_missing', field: expect.stringContaining('姓名') }));
+    expect(await invited(next)).toEqual([]);
   });
 });

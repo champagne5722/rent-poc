@@ -74,6 +74,15 @@ export async function listContracts(tx: OrgTx): Promise<Contract[]> {
   return rows.map(toContract);
 }
 
+/** 案件的全部合約，新的在前，含草稿與已撤回、已拒簽的。 */
+export async function listCaseContracts(tx: OrgTx, caseId: string): Promise<Contract[]> {
+  const { rows } = await tx.query<ContractRow>(
+    `SELECT ${COLUMNS} FROM org.contracts WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) ORDER BY id DESC`,
+    [caseId],
+  );
+  return rows.map(toContract);
+}
+
 /** 合約所屬的案件 ID。沒有案件（遷移前、執業主體組織的合約、委託管理合約）或找不到回 null。 */
 export async function getContractCaseId(tx: OrgTx, contractId: string): Promise<string | null> {
   const { rows } = await tx.query<{ case_id: string | null }>(
