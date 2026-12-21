@@ -322,10 +322,10 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     ],
   },
   slider: {
-    example: <Slider aria-label="租期（月）" defaultValue={[12]} min={1} max={36} className="w-64" />,
-    variants: [item('範圍', <Slider aria-label="租金範圍" defaultValue={[15000, 30000]} min={5000} max={60000} step={1000} className="w-64" />)],
+    example: <Slider aria-label="租期（月）" defaultValue={[12]} min={1} max={36} className="w-64 py-2" />,
+    variants: [item('範圍', <Slider aria-label="租金範圍" defaultValue={[15000, 30000]} min={5000} max={60000} step={1000} className="w-64 py-2" />)],
     sizes: NONE,
-    states: [item('停用', <Slider aria-label="停用" defaultValue={[12]} max={36} disabled className="w-64" />)],
+    states: [item('停用', <Slider aria-label="停用" defaultValue={[12]} max={36} disabled className="w-64 py-2" />)],
   },
   toggle: {
     example: (
@@ -930,7 +930,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
   },
   'filter-bar': {
     example: (
-      <span className="block w-full rounded-(--radius-control) border">
+      <span className="block w-full rounded-(--radius-control) border [&>[data-slot=filter-bar]]:border-b-0">
         <FilterBar label="檢視">
           <Tabs defaultValue="all">
             <TabsList aria-label="檢視">
@@ -1040,15 +1040,18 @@ function FitToBox({ children }: { children: ReactNode }) {
       const style = getComputedStyle(outer);
       const availW = outer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const availH = outer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      // offsetWidth／offsetHeight 是縮放前的大小
-      const w = content.offsetWidth;
-      const h = content.offsetHeight;
+      // 先拿掉縮放，量縮放前的實際大小。不用 offsetWidth／offsetHeight：它們四捨五入成整數，
+      // 差不到 1px 的小數會讓外框比範例矮一截，範例底下的邊線被 overflow-clip 裁掉
+      content.style.transform = '';
+      const natural = content.getBoundingClientRect();
+      const w = natural.width;
+      const h = natural.height;
       const ratio = Math.min(1, availW / w, availH / h);
       const next = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
-      // 縮放值與縮放後的大小是量出來的，直接寫在元素上，不經 JSX 的 style
+      // 縮放值與縮放後的大小是量出來的，直接寫在元素上，不經 JSX 的 style；外框的寬高進位到整數，不裁掉小數的部分
       content.style.transform = next < 1 ? `scale(${next})` : '';
-      sized.style.width = `${w * next}px`;
-      sized.style.height = `${h * next}px`;
+      sized.style.width = `${Math.ceil(w * next)}px`;
+      sized.style.height = `${Math.ceil(h * next)}px`;
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -1065,12 +1068,14 @@ function FitToBox({ children }: { children: ReactNode }) {
   );
 }
 
-/** 總覽卡片上的範例：元件的範例段，不能操作（inert），只給人看，寬的元件縮小到完整顯示。沒有範例時寫「第二批補上」。 */
-export function SpecimenPreview({ id }: { id: string }) {
+/** 總覽卡片上的範例：元件的範例段，不能操作（inert），只給人看，寬的元件縮小到完整顯示。沒有範例時放一句使用說明。 */
+export function SpecimenPreview({ id, usage }: { id: string; usage?: string }) {
   const rows = specimenItems(id, 'example');
+  // 沒有範例時放一句使用說明；說明也沒有就不出現預覽區，卡片只有名稱與說明
+  if (rows.kind !== 'items' && !usage) return null;
   return (
     <div inert data-slot="specimen" className="flex h-36 items-center justify-center overflow-hidden border-b bg-background p-4">
-      {rows.kind === 'items' ? <FitToBox>{rows.items[0].node}</FitToBox> : <span className="text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</span>}
+      {rows.kind === 'items' ? <FitToBox>{rows.items[0].node}</FitToBox> : <span className="text-center text-muted-foreground">{usage}</span>}
     </div>
   );
 }

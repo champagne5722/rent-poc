@@ -7,7 +7,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
 import { Field, FieldContent, FieldDescription, FieldTitle } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
-import { SpecimenPreview, SpecimenRows } from '@/components/reui/showcase/specimens';
+import { SpecimenPreview, SpecimenRows, specimenItems } from '@/components/reui/showcase/specimens';
 import TokenDemo, { type TokenDemoId } from '@/components/reui/showcase/token-demos';
 import { StatusBadge } from '@/components/reui/patterns/ListRow';
 import type { SpecimenPart } from '@/components/reui/showcase/specimen-ids';
@@ -78,6 +78,8 @@ export interface SingleGalleryItem {
   href: string;
   /** 範例的元件代號。沒有時卡片只有文字。 */
   specimen?: string;
+  /** 沒有範例時，預覽區改放的一句使用說明。 */
+  usage?: string;
 }
 
 export interface SingleRow {
@@ -168,8 +170,8 @@ function Gallery({ items, theme }: { items: readonly SingleGalleryItem[]; theme?
       <ul className="grid grid-cols-3 gap-4">
         {items.map((item) => (
           <li key={item.id} className="flex">
-            <Card data-slot="gallery-card" className="relative w-full py-0 hover:ring-(--brand-border)">
-              {item.specimen && <SpecimenPreview id={item.specimen} />}
+            <Card data-slot="gallery-card" className="relative w-full gap-0 py-0 hover:ring-(--brand-border)">
+              {item.specimen && <SpecimenPreview id={item.specimen} usage={item.usage} />}
               <CardHeader className="py-4">
                 <CardTitle>
                   {/* 連結蓋滿整張卡片：點卡片任何地方都進元件頁 */}
@@ -189,7 +191,7 @@ function Gallery({ items, theme }: { items: readonly SingleGalleryItem[]; theme?
     <ul className="grid grid-cols-3 gap-4">
       {items.map((item) => (
         <li key={item.id} data-slot="gallery-card" className="relative flex flex-col overflow-hidden rounded-(--radius-surface) border bg-card hover:border-(--brand-border)">
-          {item.specimen && <SpecimenPreview id={item.specimen} />}
+          {item.specimen && <SpecimenPreview id={item.specimen} usage={item.usage} />}
           <div className="flex flex-col gap-1 p-4">
             {/* 連結蓋滿整張卡片：點卡片任何地方都進元件頁 */}
             <Link href={item.href} className="font-medium after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:rounded-(--radius-surface) after:focus-visible:ring-3 after:focus-visible:ring-ring/50">
@@ -295,7 +297,7 @@ function SectionBody({ section, errorId, theme }: { section: SingleSection; erro
   return (
     <>
       {section.note && (
-        <p data-type="hint" className="px-4 pt-3 pb-1">
+        <p data-type="hint" className={theme === 'reui' ? 'px-4 py-3' : 'px-4 pt-3 pb-1'}>
           {section.note}
         </p>
       )}
@@ -333,6 +335,8 @@ function SectionBody({ section, errorId, theme }: { section: SingleSection; erro
 }
 
 function Section({ section, theme }: { section: SingleSection; theme?: DsTheme }) {
+  // 元件頁的範例段沒有內容（還沒寫、或元件沒有這種選項）時整段不顯示，不寫「還沒做」這類內部說明
+  if (section.specimen && specimenItems(section.specimen.id, section.specimen.part).kind !== 'items') return null;
   const headingId = `single-${section.id}`;
   const errorId = section.error ? `${headingId}-error` : undefined;
   const actionNode = section.action && (
@@ -341,7 +345,7 @@ function Section({ section, theme }: { section: SingleSection; theme?: DsTheme }
     </Button>
   );
   const notice = section.notice !== undefined && (
-    <p role="status" className="mt-2 min-h-5 text-muted-foreground">
+    <p role="status" className={theme === 'reui' && !section.notice ? 'sr-only' : 'mt-2 min-h-5 text-muted-foreground'}>
       {section.notice}
     </p>
   );

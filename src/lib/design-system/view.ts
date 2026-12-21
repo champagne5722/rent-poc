@@ -77,14 +77,16 @@ const LAYOUT_ROWS: readonly (readonly [label: string, variable: string, shape?: 
 export const TOKENS_TITLE = '代號';
 
 /** 字級的七級：名稱、版型的字級代號、尺寸與行高的主題變數、字重。 */
-const TYPE_ROWS: readonly (readonly [label: string, level: TypeLevel, size: string, weight: number])[] = [
+// 字重寫數字，或寫 'medium'：版型的樣本用 Tailwind 的 font-medium，值是主題的 --font-weight-medium（Linear 500、ReUI 400），
+// 所以表上的數字讀主題變數，不寫死（#1132）。
+const TYPE_ROWS: readonly (readonly [label: string, level: TypeLevel, size: string, weight: number | 'medium'])[] = [
   ['大標題', 'title-1', '--text-2xl', 600],
   ['章節標題', 'title-2', '--text-xl', 600],
   ['區段標題', 'heading', '--text-base', 600],
   ['長段落', 'body-lg', '--text-base', 400],
-  ['介面文字', 'ui', '--text-sm', 500],
+  ['介面文字', 'ui', '--text-sm', 'medium'],
   ['次要欄位', 'ui-regular', '--text-sm', 400],
-  ['標籤與時間', 'caption', '--text-xs', 500],
+  ['標籤與時間', 'caption', '--text-xs', 'medium'],
 ];
 
 /** 尺寸的列：名稱與主題變數。 */
@@ -127,24 +129,27 @@ const STATE_NAME: Record<DesignState, string> = { success: '成功', warning: '�
 const STATE_VARS: readonly DesignState[] = ['success', 'warning', 'danger', 'info'];
 
 /** 業務狀態的示範：合約、款項與案件。名稱與色調讀狀態呈現表，每個值一列。 */
-const BUSINESS_STATUS: readonly (readonly [id: string, title: string, kind: StatusKind, note: string])[] = [
-  ['contract', '業務狀態：合約', 'contract', '合約的七種狀態。標籤的顏色由狀態呈現表決定，換一個狀態的顏色只改那一處。'],
-  ['receivable', '業務狀態：款項', 'receivablePeriod', '每一期應收款項的入帳狀態。逾期用危險色，部分入帳用警告色。'],
-  ['case', '業務狀態：案件', 'case', '租賃與委託管理案件的狀態。'],
+// 說明裡的數量由資料算出來（count 是畫面上的列數，名稱與色調相同的狀態合成一列），不寫死
+const BUSINESS_STATUS: readonly (readonly [id: string, title: string, kind: StatusKind, note: (count: number) => string])[] = [
+  ['contract', '業務狀態：合約', 'contract', (n) => `合約的 ${n} 種狀態。標籤的顏色由狀態呈現表決定，換一個狀態的顏色只改那一處。`],
+  ['receivable', '業務狀態：款項', 'receivablePeriod', () => '每一期應收款項的入帳狀態。逾期用危險色，部分入帳用警告色。'],
+  ['case', '業務狀態：案件', 'case', () => '租賃與委託管理案件的狀態。'],
 ];
 
-function statusSection(id: string, title: string, kind: StatusKind, note: string): SingleSection {
+function statusSection(id: string, title: string, kind: StatusKind, note: (count: number) => string): SingleSection {
   const values = statusValues(kind) as StatusValues[StatusKind][];
-  return {
-    id: `status-${id}`,
-    title,
-    note,
-    rows: values.map((value) => {
-      const view = statusPresentation(kind, value as never);
-      const state = TONE_STATE[view.tone];
-      return { id: `${kind}-${String(value)}`, label: view.label, value: { kind: 'status', label: view.label, tone: view.tone, maps: state ? `對到「${STATE_NAME[state]}」` : '中性，不屬於四種狀態' } };
-    }),
-  };
+  // 畫面上同名同色的標籤只列一次（例如合約的三種待簽署狀態都叫「簽署中」）
+  const seen = new Set<string>();
+  const rows: SingleRow[] = [];
+  for (const value of values) {
+    const view = statusPresentation(kind, value as never);
+    const key = `${view.label}／${view.tone}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const state = TONE_STATE[view.tone];
+    rows.push({ id: `${kind}-${String(value)}`, label: view.label, value: { kind: 'status', label: view.label, tone: view.tone, maps: state ? `對到「${STATE_NAME[state]}」` : '中性，不屬於四種狀態' } });
+  }
+  return { id: `status-${id}`, title, note: note(rows.length), rows };
 }
 
 /** 主題檔的色碼變數；不是 #rrggbb 時丟錯。 */
@@ -290,7 +295,7 @@ export function designSystemView(input: DesignSystemViewInput, state: DesignSyst
       rows: TYPE_ROWS.map(([label, level, size, weight]) => ({
         id: level,
         label,
-        value: { kind: 'type', level, sample: NAV_LABEL.designSystem, text: `${themeValue(vars, size)}／${themeValue(vars, `${size}--line-height`)}／${weight}` },
+        value: { kind: 'type', level, sample: NAV_LABEL.designSystem, text: `${themeValue(vars, size)}／${themeValue(vars, `${size}--line-height`)}／${weight === 'medium' ? themeValue(vars, '--font-weight-medium') : weight}` },
       })),
     },
     {

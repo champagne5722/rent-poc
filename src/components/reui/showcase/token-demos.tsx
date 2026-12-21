@@ -19,14 +19,16 @@ export type TokenDemoId = 'layers' | 'text' | 'state' | 'controls' | 'density';
 
 function Layers() {
   return (
-    <div data-slot="token-demo" data-layer="page" className="flex gap-4 rounded-xl border p-6">
-      <div data-layer="card" className="flex flex-1 flex-col gap-1 rounded-xl border p-4">
-        <p data-type="title">卡片</p>
-        <p data-type="hint">放在頁面底上的白色面，內容都在這一層。</p>
-      </div>
-      <div data-layer="aside" className="flex w-56 flex-col gap-1 rounded-xl border p-4">
-        <p data-type="title">右欄</p>
-        <p data-type="hint">資訊頁右側的屬性。</p>
+    <div data-slot="token-demo" className="p-4">
+      <div data-layer="page" className="flex gap-4 rounded-xl border p-6">
+        <div data-layer="card" className="flex flex-1 flex-col gap-1 rounded-xl border p-4">
+          <p data-type="title">卡片</p>
+          <p data-type="hint">放在頁面底上的白色面，內容都在這一層。</p>
+        </div>
+        <div data-layer="aside" className="flex w-56 flex-col gap-1 rounded-xl border p-4">
+          <p data-type="title">右欄</p>
+          <p data-type="hint">資訊頁右側的屬性。</p>
+        </div>
       </div>
     </div>
   );
@@ -42,7 +44,7 @@ function TextLevels() {
       </div>
       <div className="flex flex-col gap-1 border-t pt-4">
         <p data-type="body">一般字重：租期從 2027 年 1 月 1 日開始，為期 12 個月。</p>
-        <p data-type="body" className="font-semibold">加粗字重：租期從 2027 年 1 月 1 日開始，為期 12 個月。</p>
+        <p data-type="body-strong">加粗字重：租期從 2027 年 1 月 1 日開始，為期 12 個月。</p>
       </div>
     </div>
   );
@@ -130,18 +132,20 @@ function Controls() {
   );
 }
 
-const DENSITY_ROWS = [
-  { id: 'c1', name: '信義路三段 120 號 5 樓', kind: '租賃合約', status: { tone: 'progress', label: '待承租人簽' } },
-  { id: 'c2', name: '民生東路二段 88 號 3 樓之 2', kind: '包租合約', status: { tone: 'success', label: '已完成' } },
-  { id: 'c3', name: '中山北路一段 33 號', kind: '委託管理合約', status: { tone: 'neutral', label: '草稿' } },
-  { id: 'c4', name: '復興南路一段 9 號 2 樓', kind: '租賃合約', status: { tone: 'warning', label: '已作廢' } },
+// 狀態的名稱與色調是狀態呈現表的既有合約狀態（簽署中、已完成、草稿、已撤回）。這一層不得匯入 lib，
+// 所以寫在這裡，由 DesignSystemSettings.test.ts 對照狀態呈現表，不一致時測試失敗
+export const DENSITY_ROWS = [
+  { id: 'c1', name: '信義路三段 120 號 5 樓', kind: '租賃合約', contractStatus: 'awaiting_tenant', status: { tone: 'progress', label: '簽署中' } },
+  { id: 'c2', name: '民生東路二段 88 號 3 樓之 2', kind: '包租合約', contractStatus: 'completed', status: { tone: 'success', label: '已完成' } },
+  { id: 'c3', name: '中山北路一段 33 號', kind: '委託管理合約', contractStatus: 'draft', status: { tone: 'neutral', label: '草稿' } },
+  { id: 'c4', name: '復興南路一段 9 號 2 樓', kind: '租賃合約', contractStatus: 'voided', status: { tone: 'warning', label: '已撤回' } },
 ] as const;
 
 function Density() {
   const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable');
   return (
-    <div data-slot="token-demo" data-density={density} className="flex flex-col gap-3 p-4">
-      <div data-slot="density-toolbar" className="flex items-center">
+    <div data-slot="token-demo" data-density={density} className="flex flex-col gap-3 py-4">
+      <div data-slot="density-toolbar" className="flex items-center px-4">
         <ToggleGroup type="single" variant="outline" value={density} aria-label="表格密度" onValueChange={(value) => value && setDensity(value as 'comfortable' | 'compact')}>
           <ToggleGroupItem value="comfortable">寬鬆</ToggleGroupItem>
           <ToggleGroupItem value="compact">緊密</ToggleGroupItem>

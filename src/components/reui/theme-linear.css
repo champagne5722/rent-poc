@@ -86,6 +86,8 @@
   --ui-font-size: 13px;
   --ui-line-height: 20px;
   --ui-font-weight: 500;
+  /* Tailwind 的 font-medium 的字重（與 Tailwind 預設相同）。代號頁的字級表讀它；reui 主題改成一般字重，見 theme-reui.css */
+  --font-weight-medium: 500;
   --ui-numeric: tabular-nums;
 
   /* 外框：頁首列 44px、側欄 244px、列表的列 44px */
@@ -96,6 +98,8 @@
   --control-height: 28px;
   /* 頁首右端到卡片右緣的距離（reui 主題改成與左端的側欄開關一致，見 theme-reui.css） */
   --header-edge-x: 10px;
+  /* 列表（列的清單）左右的留白；reui 主題扣掉列自己的內縮，見 theme-reui.css */
+  --list-padding-x: var(--content-padding-x);
 
   /* 頁面範本的內容欄：最寬 960px，左右 32px，上 48px，下 32px；區段之間 32px */
   --content-max-width: 960px;

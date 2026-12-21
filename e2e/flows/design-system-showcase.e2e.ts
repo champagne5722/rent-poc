@@ -167,12 +167,13 @@ test('元件頁（按鈕）：固定段落、真的元件、量出來的高度�
   await operator.goto(`${BASE}/components/button`);
   const root = operator.locator('[data-template="single"]');
   await expect(root).toHaveAttribute('data-variant', 'showcase');
-  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['說明', '使用時機與禁止事項', '範例', '變體', '尺寸', '狀態', '屬性', '無障礙', '相關元件']);
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['說明', '使用時機與禁止事項', '範例', '變體', '尺寸', '狀態', '無障礙']);
   await expect(root.locator('[data-slot="specimen"] [data-slot="button"][data-variant="destructive"]')).toHaveCount(1);
   // 預設尺寸的按鈕：瀏覽器量出來的高度和主題檔的 --control-height 一樣（G9）
   const sizes = root.locator('section', { has: operator.getByRole('heading', { name: '尺寸' }) });
   await expect(sizes.locator('[data-slot="measured"]').nth(1)).toHaveText(`高 ${METRICS.buttonHeight}px`);
-  await expect(root.getByText('第二批補上')).toHaveCount(2);
+  // 沒有內容的段落不顯示，畫面上沒有「第二批補上」
+  await expect(root.getByText('第二批補上')).toHaveCount(0);
   // 範例的名稱在範例上方，名稱一行寫完，不擠成一字一行（CI 截圖 design-system-component-button.png 的退回）
   const squeezed = await root.locator('[data-slot="specimen-label"]').evaluateAll((labels) =>
     labels.flatMap((label) => {

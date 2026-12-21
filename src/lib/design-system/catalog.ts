@@ -28,6 +28,8 @@ export interface CatalogEntry {
   guards: readonly string[];
   /** 版型的示範頁網址。 */
   demo?: string;
+  /** 純程式檔（沒有畫面可看）：照樣登記，總覽不列出。 */
+  hidden?: boolean;
 }
 
 /** 展示站比對的三個目錄。 */
@@ -55,7 +57,7 @@ export const GUARD_PLAIN: Record<string, string> = {
 };
 
 /** 什麼時候檢查：改程式時（原始碼檢查）或打開畫面後（渲染後量測）。 */
-const ON_CODE = '每次改程式時自動檢查';
+const ON_CODE = '每次修改時自動檢查';
 const ON_SCREEN = '打開畫面後自動量測';
 export const GUARD_WHEN: Record<string, string> = {
   G1: ON_CODE, G2: ON_CODE, G3: ON_CODE, G4: ON_CODE, G5: ON_CODE, G6: ON_CODE, G7: ON_CODE, G8: ON_SCREEN, G9: ON_SCREEN,
@@ -85,12 +87,12 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('button', 'Button', '按鈕', 'form', '觸發一個動作，例如儲存、送出或取消。', {
     use: ['每個畫面至多一個主要按鈕，放在頁首右端；其他動作用外框或淡色按鈕。', '會讓資料消失或失效的動作用危險樣式，並先確認。'],
     avoid: ['換到另一頁用連結，不用按鈕。', '開與關的設定用開關，不用按鈕。'],
-    a11y: ['只有圖示的按鈕必須有名稱（aria-label）。', '停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。'],
+    a11y: ['只有圖示的按鈕必須有名稱，報讀器才讀得出它的用途。', '停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。'],
   }),
   ui('button-group', 'ButtonGroup', '按鈕組', 'form', '把同一件事的幾個按鈕排成一組。', { avoid: ['在幾個選項中選一個用切換組。'] }),
   ui('input', 'Input', '輸入框', 'form', '輸入一行文字、數字或日期。', {
     use: ['每個輸入框都要有標籤，寫在輸入框上方。'],
-    a11y: ['有錯時標上 aria-invalid，並用 aria-describedby 指到錯誤說明。'],
+    a11y: ['有錯時標示這個欄位有錯，並把錯誤說明連到欄位，報讀器才讀得到。'],
   }),
   ui('input-group', 'InputGroup', '輸入框組', 'form', '輸入框前後加上單位、圖示或按鈕。'),
   ui('textarea', 'Textarea', '多行輸入框', 'form', '輸入多行文字，例如備註或退回原因。'),
@@ -111,7 +113,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('aspect-ratio', 'AspectRatio', '固定比例', 'layout', '讓圖片或預覽維持固定的長寬比。'),
   ui('table', 'Table', '表格', 'layout', '多筆資料的欄位並排比較。'),
   ui('item', 'Item', '列', 'layout', '清單裡的一列：標題、次要文字與動作。列表版型的每一列都是它。'),
-  ui('sidebar', 'Sidebar', '側欄', 'layout', '後台左側的選單。整個後台共用一份，在外框裡。'),
+  ui('sidebar', 'Sidebar', '側欄', 'layout', '後台左側的選單。整個後台共用一份，在外框裡。', { use: ['整個後台共用一份，由外框提供，頁面不自己做側欄。'] }),
   // 導覽
   ui('breadcrumb', 'Breadcrumb', '麵包屑', 'navigation', '寫出這一頁在哪一層，點上一層回去。'),
   ui('tabs', 'Tabs', '分頁', 'navigation', '在同一頁切換並列的幾組內容。', { avoid: ['有先後順序的步驟不用分頁。'] }),
@@ -139,7 +141,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('accordion', 'Accordion', '摺疊清單', 'display', '一次展開一段的長清單。', { avoid: ['頁面的主結構不用摺疊。'] }),
   ui('collapsible', 'Collapsible', '可收合區', 'display', '展開或收起一段次要內容。'),
   ui('kbd', 'Kbd', '按鍵', 'display', '寫出鍵盤上的按鍵。'),
-  ui('icon-placeholder', 'IconPlaceholder', '圖示轉接', 'display', '元件內部用來放圖示的轉接元件，頁面不直接用。'),
+  ui('icon-placeholder', 'IconPlaceholder', '圖示', 'display', '元件裡放圖示的位置。頁面不直接用它，要放圖示時用元件提供的圖示欄位。'),
   // 組合元件
   {
     id: 'filter-bar',
@@ -148,7 +150,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/patterns/FilterBar.tsx',
     layer: 'patterns',
     group: 'pattern',
-    summary: '列表頁首下面的一列，放檢視分頁與篩選條件。列表裡只有這一列能放可填元素。',
+    summary: '列表頁首下面的一列，放檢視分頁與篩選條件。列表裡只有這一列能放可以填寫的欄位。',
     guards: ['G1', 'G2', 'G4', 'G8', 'G15'],
   },
   {
@@ -158,7 +160,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/patterns/RowGroup.tsx',
     layer: 'patterns',
     group: 'pattern',
-    summary: '列表的清單，固定清單的語意與名稱，裡面放「列表的一列」。',
+    summary: '列表的清單，每一份清單都有名稱，報讀器讀得出來。裡面放「列表的一列」。',
     guards: ['G1', 'G2', 'G4', 'G15'],
   },
   {
@@ -168,7 +170,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/patterns/ListRow.tsx',
     layer: 'patterns',
     group: 'pattern',
-    summary: '整列連到詳情：標題、次要文字、狀態標籤與最右邊的短欄位。另匯出狀態標籤，五種色調。',
+    summary: '整列連到詳情：標題、次要文字、狀態標籤與最右邊的短欄位。狀態標籤也能單獨使用，色調只有五種。',
     guards: ['G1', 'G2', 'G4', 'G9', 'G15', 'G16'],
   },
   // 版型
@@ -264,6 +266,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     group: 'template',
     summary: '尺寸切換用的主題名稱與網址寫法，展示站頁面與版型共用。',
     guards: ['G1', 'G2'],
+    hidden: true,
   },
 ];
 

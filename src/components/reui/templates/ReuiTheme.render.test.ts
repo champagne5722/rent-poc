@@ -74,6 +74,33 @@ describe('ReUI 預設尺寸', () => {
     expect(render(createElement(SingleTemplate, { ...linked, theme: 'reui' }))).toMatch(/<a[^>]*data-slot="setting-link"[^>]*>查看<\/a>/);
   });
 
+  it('Linear 版的目前步驟與原本相同：沒有品牌色的底與文字，項目名稱 font-medium；reui 版由主題檔上色，項目名稱 font-semibold', () => {
+    const linear = render(createElement(InfoTemplate, info));
+    expect(linear).not.toContain('bg-primary');
+    expect(linear).not.toContain('text-primary');
+    expect(linear).not.toContain('data-current');
+    expect(linear).toMatch(/<span class="[^"]*font-medium[^"]*">第一步<\/span>/);
+    expect(linear).not.toContain('font-semibold">第一步');
+    const reui = render(createElement(InfoTemplate, { ...info, theme: 'reui' }));
+    expect(reui).not.toContain('bg-primary/10');
+    expect(reui).toMatch(/data-current="true"/);
+    expect(reui).toMatch(/<span class="[^"]*font-semibold[^"]*">第一步<\/span>/);
+  });
+
+  it('單欄的區段說明：Linear 版的內距維持原樣（pt-3 pb-1），reui 版上下一致（py-3）', () => {
+    const note: SingleTemplateProps = { ...single, sections: [{ id: 'n', title: '說明', note: '一句話', rows: [{ id: 'r', label: '一列' }] }] };
+    expect(render(createElement(SingleTemplate, note))).toMatch(/data-type="hint" class="px-4 pt-3 pb-1"/);
+    expect(render(createElement(SingleTemplate, { ...note, theme: 'reui' }))).toMatch(/data-type="hint" class="px-4 py-3"/);
+  });
+
+  it('單欄的動作完成回饋：reui 沒有內容時不佔版面（區段之間的間距才一致），Linear 維持原樣；總覽卡片沒有多餘的間距', () => {
+    const quiet: SingleTemplateProps = { ...single, sections: [{ id: 'q', title: '安靜', rows: [], notice: '' }] };
+    expect(render(createElement(SingleTemplate, { ...quiet, theme: 'reui' }))).toMatch(/<p role="status" class="sr-only"><\/p>/);
+    expect(render(createElement(SingleTemplate, quiet))).toMatch(/<p role="status" class="mt-2 min-h-5 text-muted-foreground"><\/p>/);
+    const gallery: SingleTemplateProps = { ...single, sections: [{ id: 'g', title: '群組', rows: [], gallery: [{ id: 'x', title: '按鈕', description: '說明', href: '/x', specimen: 'button' }] }] };
+    expect(render(createElement(SingleTemplate, { ...gallery, theme: 'reui' }))).toMatch(/data-slot="gallery-card"[^>]*class="[^"]*\bgap-0\b/);
+  });
+
   it('列表：列放在一張卡片裡', () => {
     const out = render(createElement(ListTemplate, { title: '列表', theme: 'reui', views: [{ id: 'v', label: '全部', emptyText: '沒有', rows: [{ id: '1', title: '甲' }] }] }));
     expect(out).toContain('data-theme="reui"');
