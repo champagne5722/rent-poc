@@ -249,7 +249,7 @@ await check(LINK_CHECK, async () => {
 });
 
 // 審閱期要滿三日才能線上送簽，所以不在這一次執行內新建合約：用種子在驗收專用組織備好的合約，先接著簽簽署中的，沒有才取待送簽的草稿，
-// 用完時記為略過。簽署連結只在記憶體裡，不印出。驗收帳號還沒建立（示範站還沒清空重建）時記為略過。
+// 用完時判失敗，訊息寫出補法。簽署連結只在記憶體裡，不印出。驗收帳號還沒建立（示範站還沒補驗收組織）時同樣判失敗。
 await check('點點簽沙盒：簽完到合約生效', async () => {
   await login('acceptance');
   const { page } = sessions.acceptance;
@@ -282,11 +282,11 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
 }, [LINK_CHECK, FIRST_LAYER]);
 
 // #1045：租期中與結束的每一步經畫面走一遍。案件是上一項剛生效的驗收案件（租賃自管，驗收專用組織），每次驗收用一份新的，所以重跑不衝突，
-// 也不碰示範資料與使用者自己建立的資料。上一項略過（驗收合約用完、驗收帳號還沒建立）時，這四項跟著略過並寫原因。
+// 也不碰示範資料與使用者自己建立的資料。上一項失敗（驗收合約用完、驗收帳號還沒建立）時，這四項判失敗，不算通過。
 const LIFECYCLE_REQUIRES = ['點點簽沙盒：簽完到合約生效'];
 const lifecycle = (name, flow, extra = []) =>
   check(name, async () => {
-    if (!state.leaseCase) return { skip: ACCEPTANCE_NO_CASE };
+    if (!state.leaseCase) throw new Error(ACCEPTANCE_NO_CASE);
     const { page } = sessions.acceptance;
     const caseId = state.leaseCase;
     const get = async (path) => asJson(await apiGet(page, path));
