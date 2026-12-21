@@ -204,21 +204,32 @@ describe('沒完成的原因分開寫', () => {
 });
 
 describe('業者主辦的案件：只有完成了沒有與原因', () => {
-  const html = render({ mode: 'status', met: false, gap: 'consent_missing' });
+  const html = render({ mode: 'status', met: false, gap: 'unclear' });
   it('沒有票數、姓名、列號、上傳與撤下', () => {
     const t = text(html);
-    expect(t).toContain(CASE_CO_OWNER_TEXT.statusNote);
-    expect(t).toContain(CO_OWNER_GAP_TEXT.consent_missing);
+    expect(t).toContain(CO_OWNER_GAP_TEXT.unclear);
+    // 原因不明時，不得斷定同意書由屋主補上
+    expect(t).not.toContain(CASE_CO_OWNER_TEXT.statusNote);
     expect(html).not.toMatch(/type="file"|role="checkbox"|data-row=/);
     expect(t).not.toMatch(/\d+ 位|門檻|應有部分|王|李/);
     expect(html).not.toContain(UPLOAD_LABEL);
   });
   it('屋主在這種案件：看到狀態，加到申請詳情的連結', () => {
-    const owner = render({ mode: 'owner_member', met: false, gap: 'consent_missing', requestId: 'R1' });
+    const owner = render({ mode: 'owner_member', met: false, gap: 'unclear', requestId: 'R1' });
     expect(owner).toContain('href="/requests/R1"');
-    expect(text(owner)).toContain(CASE_CO_OWNER_TEXT.requestLink);
+    expect(text(owner)).toContain(CASE_CO_OWNER_TEXT.requestCheckLink);
+    expect(text(owner)).not.toContain(CASE_CO_OWNER_TEXT.requestLink);
+    expect(text(owner)).not.toContain(CASE_CO_OWNER_TEXT.ownerMemberNote);
     expect(owner).not.toMatch(/type="file"|role="checkbox"/);
-    expect(render({ mode: 'owner_member', met: false, gap: 'consent_missing', requestId: null })).toContain('href="/requests"');
+    expect(render({ mode: 'owner_member', met: false, gap: 'unclear', requestId: null })).toContain('href="/requests"');
+  });
+});
+
+describe('原因確定是缺同意書時才寫補同意書', () => {
+  it('屋主在業者主辦的案件、確定缺同意書：寫同意書在申請詳情補，連結是補同意書', () => {
+    const owner = render({ mode: 'owner_member', met: false, gap: 'consent_missing', requestId: 'R1' });
+    expect(text(owner)).toContain(CASE_CO_OWNER_TEXT.ownerMemberNote);
+    expect(text(owner)).toContain(CASE_CO_OWNER_TEXT.requestLink);
   });
 });
 

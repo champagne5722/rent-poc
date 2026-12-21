@@ -179,7 +179,7 @@ async function readCoOwnerConsentView(tx: OrgTx, record: CaseRecord, met: boolea
   const summary = contract && propertyId && canRead && (await canRead(tx, contract.id)) ? await getConsentSummary(tx, contract.id) : null;
   const mode = ownerCaseConsentMode({ caseKind: record.caseKind, hasContract: contract !== null && propertyId !== null && summary !== null, summaryStatus: summary?.status ?? null, total: summary?.total });
   if (mode === null) return undefined;
-  const gap = coOwnerGapOf(met, summary?.status === 'signer_not_on_roster');
+  const gap = coOwnerGapOf(met, summary?.status ?? null);
   if (mode === 'manage' && contract && propertyId) return { mode, met, gap, contractId: contract.id, propertyId, draft: contract.status === 'draft' };
   return { mode: 'status', met, gap };
 }
@@ -189,7 +189,7 @@ async function readOwnerMemberConsent(tx: OrgTx, record: CaseRecord, relations: 
   if (record.caseKind === 'sublease' || !relations.some((r) => r === 'lessor' || r === 'mandator')) return undefined;
   const met = (await loadCoOwnerConsentMet(tx, [record.id])).get(record.id) ?? null;
   if (met !== false && !(await readCoOwned(tx, record.id))) return undefined;
-  return { mode: 'owner_member', met, gap: coOwnerGapOf(met, false), requestId: await readSourceRequestId(tx, record.id) };
+  return { mode: 'owner_member', met, gap: coOwnerGapOf(met, null), requestId: await readSourceRequestId(tx, record.id) };
 }
 
 async function targetCount(tx: OrgTx, record: CaseRecord): Promise<number> {
@@ -505,8 +505,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     ],
   };
   // 沒有答案（null）而且案件有來源申請時也要顯示：來源申請已經無效，畫面寫出原因，不能只是不顯示。
-  // 單獨所有或沒有來源申請的案件，null 不代表需要共有人同意，不顯示（讀不到的原因分不出時，見 PR 說明）
-  const showConsent = coOwned || (consentMet === null && (await readSourceRequestId(tx, caseId)) !== null);
+  // 來源申請無效只在送簽前才擋下操作：標的不是多位所有權人時，只有草稿才顯示。已放棄與已結束的案件，申請本來就會無效
+  const showConsent = coOwned || (consentMet === null && record.state === 'draft' && (await readSourceRequestId(tx, caseId)) !== null);
   const coOwnerConsent = showConsent ? await readCoOwnerConsentView(tx, record, consentMet, can?.coOwnerConsentRead) : undefined;
   const otherOperator = new Set(links.filter((l) => l.own_case_kind === null).map((l) => l.kind));
   const parts = deriveDetailParts({ facts, now, day: (d) => d, otherOperator });

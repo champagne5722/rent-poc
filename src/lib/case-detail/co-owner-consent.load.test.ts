@@ -98,12 +98,42 @@ describe('屋主主辦的案件：標的有多位所有權人', () => {
   });
 });
 
+describe('來源申請無效，標的不是多位所有權人（單獨所有、業者主辦）', () => {
+  async function soleRequestCase(state: string) {
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
+    actAs(kit.orgA, true);
+    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId });
+    expect(created.status).toBe(201);
+    const contractId = ((await created.json()) as { data: { id: string } }).data.id;
+    const caseId = await caseOf(kit.orgA, contractId);
+    await kit.asOwner(async (db) => {
+      await db.query(`UPDATE registry.mandate_requests SET status = 'ended', closed_at = now(), closed_by = 'owner' WHERE id = $1`, [granted.requestId]);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`ALTER TABLE org.cases DISABLE TRIGGER USER`);
+      await db.query(`UPDATE org.cases SET state = $2 WHERE id = $1`, [caseId, state]);
+      await db.query(`ALTER TABLE org.cases ENABLE TRIGGER USER`);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    return caseId;
+  }
+
+  it('草稿：寫出來源申請已經無效', async () => {
+    const view = await detailOf(kit.orgA, await soleRequestCase('draft'));
+    expect(view!.coOwnerConsent).toEqual({ mode: 'status', met: null, gap: 'source_invalid' });
+  });
+
+  it.each(['aborted', 'closed', 'active'])('%s：申請本來就會無效，不顯示這一區', async (state) => {
+    const view = await detailOf(kit.orgA, await soleRequestCase(state));
+    expect(view!.coOwnerConsent).toBeUndefined();
+  });
+});
+
 describe('唯讀成員', () => {
   it('不能讀同意書摘要的身分：不丟錯，這一區只顯示完成了沒有與原因，沒有票數', async () => {
     const { caseId } = await ownerLease(twoHalves(1));
     allowRead = false;
     const view = await detailOf(kit.orgA, caseId);
-    expect(view!.coOwnerConsent).toEqual({ mode: 'status', met: false, gap: 'consent_missing' });
+    expect(view!.coOwnerConsent).toEqual({ mode: 'status', met: false, gap: 'unclear' });
   });
 });
 
@@ -126,7 +156,7 @@ describe('業者主辦的案件：只有完成了沒有與原因', () => {
   it('業者：狀態與原因，序列化後沒有票數、共有人姓名與列號', async () => {
     const { caseId } = await practiceCase();
     const view = await detailOf(kit.orgA, caseId);
-    expect(view!.coOwnerConsent).toEqual({ mode: 'status', met: false, gap: 'consent_missing' });
+    expect(view!.coOwnerConsent).toEqual({ mode: 'status', met: false, gap: 'unclear' });
     expect(view!.scope).toBe('host');
     const json = JSON.stringify(view);
     expect(json).not.toMatch(/王|holder|row_no|rowNo|agreed_count|verified_count|required_count|agreed_share|share_num/);
@@ -146,7 +176,7 @@ describe('業者主辦的案件：只有完成了沒有與原因', () => {
     const { caseId, requestId } = await practiceCase();
     const view = await detailOf(kit.orgB, caseId);
     expect(view!.scope).toBe('member');
-    expect(view!.coOwnerConsent).toEqual({ mode: 'owner_member', met: false, gap: 'consent_missing', requestId });
+    expect(view!.coOwnerConsent).toEqual({ mode: 'owner_member', met: false, gap: 'unclear', requestId });
     expect(JSON.stringify(view)).not.toMatch(/王|holder|row_no|rowNo|agreed_count|verified_count|required_count|agreed_share|share_num/);
   });
 });

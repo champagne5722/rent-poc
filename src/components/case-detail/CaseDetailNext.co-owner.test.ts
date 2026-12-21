@@ -37,11 +37,11 @@ const text = (html: string) => html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|'
 
 describe('案件詳情概況的共有人同意區', () => {
   it('業者主辦：這一區只有完成了沒有與原因；整頁 HTML 沒有票數、姓名、列號與上傳', () => {
-    const status: CaseDetailCoOwnerConsent = { mode: 'status', met: false, gap: 'consent_missing' };
+    const status: CaseDetailCoOwnerConsent = { mode: 'status', met: false, gap: 'unclear' };
     const html = render({ coOwnerConsent: status });
     expect(html).toContain('id="co-owner-consent"');
-    expect(text(html)).toContain(CASE_CO_OWNER_TEXT.statusNote);
-    expect(text(html)).toContain(CO_OWNER_GAP_TEXT.consent_missing);
+    expect(text(html)).not.toContain(CASE_CO_OWNER_TEXT.statusNote);
+    expect(text(html)).toContain(CO_OWNER_GAP_TEXT.unclear);
     expect(html).not.toMatch(/data-row=|role="checkbox"|type="file"|應有部分|agreed|row_no/);
     expect(text(html)).not.toMatch(/\d+ 位/);
   });
@@ -51,7 +51,7 @@ describe('案件詳情概況的共有人同意區', () => {
   });
 
   it('屋主在業者主辦的案件（案件成員）：看到狀態與申請詳情的連結', () => {
-    const html = render({ scope: 'member', coOwnerConsent: { mode: 'owner_member', met: false, gap: 'consent_missing', requestId: 'R1' } });
+    const html = render({ scope: 'member', coOwnerConsent: { mode: 'owner_member', met: false, gap: 'unclear', requestId: 'R1' } });
     expect(html).toContain('href="/requests/R1"');
   });
 

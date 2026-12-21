@@ -9,23 +9,26 @@ import type { CoOwnerConsentSummary, CoOwnerConsentView, PropertyOwnershipRoster
 // 文字與規則沿用 lib/co-owner-consent/panel-text.ts，不另寫一份。每句 40 字以內。
 
 /** 沒完成的三種原因。出面的屋主不在所有權部上時，不得請屋主去找共有人簽名。 */
-export type CoOwnerGap = 'consent_missing' | 'signer_not_on_roster' | 'source_invalid';
+export type CoOwnerGap = 'consent_missing' | 'signer_not_on_roster' | 'source_invalid' | 'unclear';
 
 export const CO_OWNER_GAP_TEXT: Record<CoOwnerGap, string> = {
   consent_missing: '還缺共有人同意。',
   signer_not_on_roster: '出面的屋主不在最新的所有權部上。請屋主向平台確認所有權登記是否已變更。',
   source_invalid: '來源申請已經無效，讀不到共有人同意的狀態。請與屋主確認申請。',
+  // 讀取只回布林（業者端、唯讀成員、屋主在業者主辦的案件）：false 可能是兩種原因，不得斷定缺同意書
+  unclear: '共有人同意還沒完成。可能還缺共有人同意，或出面的屋主不在最新的所有權部上。',
 };
 
 /**
  * 共有人同意沒完成的原因。met 是 `registry.case_co_owner_consent_met` 的答案（true 完成、false 沒完成、null 沒有答案）。
- * signerNotOnRoster 只有屋主端讀得到（所有權部的摘要）；業者端分不出這一種，false 一律當成還缺同意。
+ * summaryStatus 是屋主端的所有權部摘要狀態，只有屋主主辦而且讀得到摘要時才有；沒有（業者端、唯讀成員、屋主在業者主辦的案件）是 null。
+ * 只有摘要是 evaluated 才能斷定「還缺共有人同意」；沒有摘要時 false 可能是缺同意，也可能是出面的屋主不在所有權部上，寫成 unclear。
  */
-export function coOwnerGapOf(met: boolean | null, signerNotOnRoster: boolean): CoOwnerGap | null {
+export function coOwnerGapOf(met: boolean | null, summaryStatus: CoOwnerConsentSummary['status'] | null): CoOwnerGap | null {
   if (met === true) return null;
-  if (signerNotOnRoster) return 'signer_not_on_roster';
+  if (summaryStatus === 'signer_not_on_roster') return 'signer_not_on_roster';
   if (met === null) return 'source_invalid';
-  return 'consent_missing';
+  return summaryStatus === 'evaluated' ? 'consent_missing' : 'unclear';
 }
 
 /**
@@ -88,6 +91,7 @@ export const CASE_CO_OWNER_TEXT = {
   metText: '共有人的同意已完成。',
   /** 業者主辦的案件，業者看到的說明。 */
   statusNote: '共有人的同意書由屋主補上。',
+  requestCheckLink: '到申請詳情確認',
   /** 屋主在業者主辦的案件看到的說明與連結。 */
   ownerMemberNote: '共有人的同意書在申請詳情上傳與撤下。',
   requestLink: '到申請詳情補同意書',

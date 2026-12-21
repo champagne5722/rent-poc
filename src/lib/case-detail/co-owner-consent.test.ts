@@ -25,24 +25,29 @@ const consent = (over: Partial<CoOwnerConsentView> & { seq: number }): CoOwnerCo
   ...over,
 });
 
-describe('coOwnerGapOf：沒完成的三種原因分開', () => {
+describe('coOwnerGapOf：沒完成的原因分開，分不出時不斷定', () => {
   it('完成時沒有原因', () => {
-    expect(coOwnerGapOf(true, false)).toBeNull();
+    expect(coOwnerGapOf(true, 'evaluated')).toBeNull();
   });
-  it('還缺共有人同意', () => {
-    expect(coOwnerGapOf(false, false)).toBe('consent_missing');
+  it('屋主端的摘要是 evaluated 而且沒達標：才斷定還缺共有人同意', () => {
+    expect(coOwnerGapOf(false, 'evaluated')).toBe('consent_missing');
+  });
+  it('沒有摘要（業者端、唯讀成員、屋主在業者主辦的案件）：false 分不出原因，寫成原因不明，不斷定缺同意', () => {
+    expect(coOwnerGapOf(false, null)).toBe('unclear');
+    expect(coOwnerGapOf(false, 'not_applicable')).toBe('unclear');
+    expect(CO_OWNER_GAP_TEXT.unclear).toBe('共有人同意還沒完成。可能還缺共有人同意，或出面的屋主不在最新的所有權部上。');
   });
   it('出面的屋主不在最新的所有權部上：和缺同意分開，優先於缺同意', () => {
-    expect(coOwnerGapOf(false, true)).toBe('signer_not_on_roster');
+    expect(coOwnerGapOf(false, 'signer_not_on_roster')).toBe('signer_not_on_roster');
   });
   it('沒有答案（來源申請已經無效）：不當成還缺同意', () => {
-    expect(coOwnerGapOf(null, false)).toBe('source_invalid');
+    expect(coOwnerGapOf(null, null)).toBe('source_invalid');
   });
-  it('三種原因的文字各不相同，只有缺同意那一種叫人取得共有人的同意', () => {
+  it('四種原因的文字各不相同，只有缺同意那一種叫人取得共有人的同意', () => {
     const texts = Object.values(CO_OWNER_GAP_TEXT);
-    expect(new Set(texts).size).toBe(3);
+    expect(new Set(texts).size).toBe(4);
     expect(CO_OWNER_GAP_TEXT.consent_missing).toContain('共有人同意');
-    for (const other of [CO_OWNER_GAP_TEXT.signer_not_on_roster, CO_OWNER_GAP_TEXT.source_invalid]) expect(other).not.toMatch(/簽名|上傳同意書/);
+    for (const other of [CO_OWNER_GAP_TEXT.signer_not_on_roster, CO_OWNER_GAP_TEXT.source_invalid, CO_OWNER_GAP_TEXT.unclear]) expect(other).not.toMatch(/簽名|上傳同意書/);
     expect(CO_OWNER_GAP_TEXT.signer_not_on_roster).toContain('所有權部');
     expect(CO_OWNER_GAP_TEXT.source_invalid).toContain('來源申請');
   });

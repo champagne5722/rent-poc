@@ -90,11 +90,12 @@ function StatusOnly({ view }: { view: Exclude<CaseDetailCoOwnerConsent, { mode: 
       <SectionHead met={view.met} />
       <div className="flex flex-col gap-2 border-t py-3 text-sm">
         <GapLine met={view.met} gap={view.gap} />
-        <p className="break-words text-muted-foreground">{view.mode === 'owner_member' ? CASE_CO_OWNER_TEXT.ownerMemberNote : CASE_CO_OWNER_TEXT.statusNote}</p>
+        {/* 說明只在斷定缺同意書時才寫：原因不明或不是缺同意書時，不得斷定同意書由屋主補上 */}
+        {view.gap === 'consent_missing' && <p className="break-words text-muted-foreground">{view.mode === 'owner_member' ? CASE_CO_OWNER_TEXT.ownerMemberNote : CASE_CO_OWNER_TEXT.statusNote}</p>}
         {view.mode === 'owner_member' && view.met !== true && (
           <div>
             <Link href={view.requestId ? `/requests/${encodeURIComponent(view.requestId)}` : '/requests'} className="inline-flex min-h-6 items-center underline underline-offset-2">
-              {view.requestId ? CASE_CO_OWNER_TEXT.requestLink : CASE_CO_OWNER_TEXT.requestListLink}
+              {view.requestId ? (view.gap === 'consent_missing' ? CASE_CO_OWNER_TEXT.requestLink : CASE_CO_OWNER_TEXT.requestCheckLink) : CASE_CO_OWNER_TEXT.requestListLink}
             </Link>
           </div>
         )}
@@ -266,12 +267,13 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
       return;
     }
     const { failure } = result;
-    // 所有權部換新：只清掉已選的列，檔案與種類留著
+    // 所有權部換新：只清掉已選的列，檔案與種類留著。重讀期間表單不卸載（roster 留著舊的，讀到新的再換）
     if (failure.rereadRoster) {
       setCovered([]);
-      setFile(null);
-      setFileKey((n) => n + 1);
-      setRoster(null);
+      void loadRoster(propertyId).then((fresh) => {
+        if (fresh) setRoster(fresh);
+        else setRosterFailed(true);
+      });
     }
     if (failure.field === 'file' || failure.field === 'covered') {
       setErrors({ [failure.field]: failure.text });
