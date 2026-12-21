@@ -3,8 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { demoAssetRows } from '../demo-seed/mock-data/asset-list-rows';
-import type { SpecDate } from '../demo-seed/mock-data/dates';
+import { specAssetsOf } from '../demo-seed/mock-data/seed-drift-spec';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
 import { loadAssetDetailIn } from '../asset-detail/load';
 import { withTx } from '../pg/database';
@@ -18,7 +17,7 @@ import { loadAssetOverviewSource } from './load';
 // 看得到的範圍由登入者的組織脈絡決定：這裡逐一用不同組織的脈絡讀，確認互相看不到對方的資產。
 
 const NOW = new Date();
-const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(NOW) as SpecDate;
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(NOW);
 
 let kit: RouteDb;
 let storeRoot: string;
@@ -50,17 +49,17 @@ describe('loadAssetOverviewSource：資料庫已有的資料', () => {
     expect(overview.sections.map((s) => [s.category, s.count])).toEqual([['property', 3], ['movable', 7]]);
     expect(overview.total).toBe(10);
     expect(overview.notCounted).toEqual({ retired: 2, service: 2, notEstablished: 0 });
-    // 與示範資料推導的件數相同：第一批寫進資料庫的資產，數量沒有走樣
-    const demo = deriveAssetOverview(demoAssetRows('lin@example.com', TODAY), () => null);
-    expect(overview.sections.map((s) => s.count)).toEqual(demo.sections.map((s) => s.count));
-    expect(overview.notCounted).toEqual(demo.notCounted);
+    // 與示範資料規格 4.4 的筆數相同：寫進資料庫的資產，數量沒有走樣（不動產 3 筆，動產與服務 11 筆含不再使用的）
+    const spec = specAssetsOf('lin@example.com');
+    expect(overview.sections[0].rows).toHaveLength(spec.properties.length);
+    expect(overview.sections[1].rows).toHaveLength(spec.movableCount);
   });
 
   it('不動產的標題是地址，每一列有原因，可開到資產詳情', async () => {
     const { overview } = await overviewOf('林小姐');
     const property = overview.sections[0];
-    const demoTitles = demoAssetRows('lin@example.com', TODAY).filter((r) => r.view === 'property').map((r) => r.title).sort();
-    expect(property.rows.map((r) => r.title).sort()).toEqual(demoTitles);
+    const specTitles = specAssetsOf('lin@example.com').properties.map((p) => p.title).sort();
+    expect(property.rows.map((r) => r.title).sort()).toEqual(specTitles);
     for (const row of property.rows) {
       expect(row.reasons.length).toBeGreaterThan(0);
       expect(row.href).toMatch(/^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/);

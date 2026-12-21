@@ -2,79 +2,80 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { AssetListRow, PropertyAssetRow } from '@/lib/asset-list/row';
-import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
-import { DEMO_ASSET_ACCOUNTS, demoAssetRows } from '@/lib/demo-seed/mock-data/asset-list-rows';
+import { buildLiveAssetRows } from '@/lib/asset-list/live-rows';
+import type { AssetListRow } from '@/lib/asset-list/row';
+import { ADDRESS, fixtureInput, fixtureRows, movableRowOf, propertyRowOf } from '@/lib/asset-list/test-fixtures';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import AssetListNext, { assetListConfig } from './AssetListNext';
 import AssetListPeek from './AssetListPeek';
 
-// 新版資產列表的畫面（#873）。看得到哪些資產在 asset-list-rows.test.ts，這裡檢查畫面有沒有把它們寫出來。
+// 新版資產列表的畫面（#873）。列怎麼推導在 lib/asset-list/live-rows.test.ts，這裡檢查畫面有沒有把列寫出來。
+// 列由 lib/asset-list/test-fixtures.ts 的虛構事實經 buildLiveAssetRows 產生（#1242）。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
-const TODAY = '2026-12-17';
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-const rowsOf = (email: AccountEmail) => demoAssetRows(email, TODAY);
-const html = (email: AccountEmail) => renderToStaticMarkup(createElement(AssetListNext, { rows: rowsOf(email) }));
-const page = (email: AccountEmail) => text(html(email));
+const rowsOf = () => fixtureRows();
+const html = () => renderToStaticMarkup(createElement(AssetListNext, { rows: rowsOf() }));
+const page = () => text(html());
 const peek = (row: AssetListRow) => text(renderToStaticMarkup(createElement(AssetListPeek, { row })));
-const property = (email: AccountEmail, id: string) => rowsOf(email).find((r) => r.id === id) as PropertyAssetRow;
+const property = (address: string) => propertyRowOf(rowsOf(), address);
 
 describe('新版資產列表', () => {
   it('標題是選單名稱，頁首沒有示範資料標示（#981）；檢視分頁是不動產、動產、服務，預設不動產', () => {
-    const t = page('lin@example.com');
+    const t = page();
     // 頁首標題和選單名稱相同（NAV_LABEL.properties）
-    expect(html('lin@example.com')).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.properties}</h1>`));
+    expect(html()).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.properties}</h1>`));
     expect(t).not.toContain('示範資料');
     expect(t).not.toContain('示範帳號');
     const at = ['不動產', '動產', '服務'].map((label) => t.indexOf(`|${label}|`));
     expect(at.every((i) => i > -1)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(html('lin@example.com')).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>不動產/);
+    expect(html()).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>不動產/);
   });
 
   it('分頁的筆數：服務不計入動產；動產預設只算使用中', () => {
-    const t = page('lin@example.com');
-    expect(t).toMatch(/\|不動產\|\|?\s*\|?3\|/);
-    expect(t).toMatch(/\|動產\|+7\|/);
+    const t = page();
+    // 不動產 5 筆（4 筆成立、1 筆登錄申請）；動產使用中 4 筆（2 筆不再使用不算）；服務 2 筆
+    expect(t).toMatch(/\|不動產\|+5\|/);
+    expect(t).toMatch(/\|動產\|+4\|/);
     expect(t).toMatch(/\|服務\|+2\|/);
   });
 
   it('不動產預設依健康度分組：有風險、需要注意、正常', () => {
-    const t = page('lin@example.com');
-    const at = ['有風險', '需要注意'].map((label) => t.indexOf(`|${label}|`));
+    const t = page();
+    const at = ['有風險', '需要注意', '正常'].map((label) => t.indexOf(`|${label}|`));
     expect(at.every((i) => i > -1)).toBe(true);
-    expect(at[0]).toBeLessThan(at[1]!);
-    expect(t).toContain('羅斯福路三段（示範）11 號 8 樓');
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(t).toContain(ADDRESS.roosevelt);
   });
 
   it('每一列看得到流動狀況、目前的流動、狀況、內容與持有', () => {
-    const t = page('chen.ming@example.com');
+    const t = page();
     expect(t).toMatch(/\|出租中 \|1\|+・\|+招租中 \|3\|/);
     expect(t).toContain('|租賃案件 4 件（草稿、簽署中、生效中、結算中）・委託管理案件（生效中）・委託租賃案件（生效中）|');
     expect(t).toContain('|4 個租賃單位・分租 32 坪|');
-    expect(t).toContain('|公同共有（繼承）|');
+    expect(t).toContain('|公同共有|');
     expect(t).toContain('|分別共有|');
   });
 
   it('審核中的登錄申請在不動產分頁，標尚未成立，沒有動作選單', () => {
-    const h = html('huang@example.com');
+    const h = html();
     expect(text(h)).toContain('辛亥路三段');
     expect(text(h)).toContain('|尚未成立|');
-    expect(h).toContain('aria-label="發起流動：臺北市文山區木柵路一段（示範）77 號 3 樓"');
+    expect(h).toContain(`aria-label="發起流動：${ADDRESS.muzha}"`);
     expect(h).not.toContain('發起流動：臺北市大安區辛亥路三段');
   });
 
   it('每一列的動作都在「發起流動」選單裡，沒有直接顯示的按鈕', () => {
-    const h = html('lin@example.com');
-    expect(h).toContain('aria-label="發起流動：臺北市大安區和平東路二段（示範）18 號 5 樓"');
+    const h = html();
+    expect(h).toContain(`aria-label="發起流動：${ADDRESS.heping}"`);
     expect(h).not.toContain('aria-label="新增租賃案件：');
   });
 
-  it('列的文字不出現示範資料的內部代號', () => {
-    for (const a of DEMO_ASSET_ACCOUNTS) expect(page(a.email)).not.toMatch(/\b(?:RE-\d{2}|RA-\d{2}|MV-\d{2}|[LMPSR]-\d{2}[a-z]?)\b/);
+  it('列的文字不出現資料的編號', () => {
+    expect(page()).not.toMatch(/\b(?:P|U|K|M)-[A-Z0-9]+\b/);
   });
 
   it('篩選欄位有流動狀況；元件不自己判斷流動與健康度', () => {
@@ -86,29 +87,29 @@ describe('新版資產列表', () => {
 });
 
 describe('流動狀況的數字可以點（#873 補充需求、#1111）', () => {
-  const rowHtml = (email: AccountEmail) => html(email);
+  const minsheng = () => property(ADDRESS.minsheng);
 
   it('每個狀況的數字是按鈕，名稱寫明哪一列、哪個狀況', () => {
-    const h = rowHtml('chen.ming@example.com');
-    const re03 = property('chen.ming@example.com', 'RE-03');
-    expect(h).toContain(`aria-label="出租中 1，只看這個狀況的租賃單位：${re03.title}"`);
-    expect(h).toContain(`aria-label="招租中 3，只看這個狀況的租賃單位：${re03.title}"`);
+    const h = html();
+    const row = minsheng();
+    expect(h).toContain(`aria-label="出租中 1，只看這個狀況的租賃單位：${row.title}"`);
+    expect(h).toContain(`aria-label="招租中 3，只看這個狀況的租賃單位：${row.title}"`);
     // 沒有的狀況不給按鈕
-    expect(h).not.toContain(`aria-label="閒置 0，只看這個狀況的租賃單位：${re03.title}"`);
+    expect(h).not.toContain(`aria-label="閒置 0，只看這個狀況的租賃單位：${row.title}"`);
   });
 
   it('按鈕不放在按鈕裡面：整列的點擊區是蓋在底下的另一顆按鈕', () => {
-    const h = rowHtml('chen.ming@example.com');
+    const h = html();
     expect(h).not.toMatch(/<button\b(?:(?!<\/button>)[\s\S])*<button\b/);
     expect(h).toMatch(/data-list-row[^>]*><button type="button" class="absolute inset-0/);
   });
 
   it('設定裡這欄標明有互動；按鈕的點擊把狀況交給摘要', () => {
-    const c = assetListConfig(rowsOf('chen.ming@example.com'), () => undefined);
+    const c = assetListConfig(rowsOf(), () => undefined);
     const col = c.columns.find((x) => x.id === 'flow')!;
     expect(col.interactive).toBe(true);
     const opened: (string | undefined)[] = [];
-    const cell = col.render(property('chen.ming@example.com', 'RE-03'), { openPeek: (hint) => opened.push(hint) }) as { props: { children: unknown } };
+    const cell = col.render(minsheng(), { openPeek: (hint) => opened.push(hint) }) as { props: { children: unknown } };
     const buttons: { props: { onClick: () => void } }[] = [];
     const walk = (n: unknown): void => {
       if (Array.isArray(n)) return n.forEach(walk);
@@ -125,25 +126,25 @@ describe('流動狀況的數字可以點（#873 補充需求、#1111）', () => 
   });
 
   it('三種狀況都有時，按鈕可換行，不被截斷，欄寬容得下三顆（#1158）', () => {
-    const c = assetListConfig(rowsOf('chen.ming@example.com'), () => undefined);
+    const c = assetListConfig(rowsOf(), () => undefined);
     const col = c.columns.find((x) => x.id === 'flow')!;
     expect(col.widthClass).toBe('w-60');
-    const cell = col.render(property('chen.ming@example.com', 'RE-03'), { openPeek: () => undefined }) as { props: { className: string } };
+    const cell = col.render(minsheng(), { openPeek: () => undefined }) as { props: { className: string } };
     expect(cell.props.className).toContain('flex-wrap');
     expect(cell.props.className).not.toContain('truncate');
   });
 
   it('登錄申請與動產沒有這一欄的內容', () => {
-    const c = assetListConfig(rowsOf('huang@example.com'), () => undefined);
+    const c = assetListConfig(rowsOf(), () => undefined);
     const col = c.columns.find((x) => x.id === 'flow')!;
-    const unestablished = rowsOf('huang@example.com').find((r) => r.view === 'property' && !r.established)!;
+    const unestablished = rowsOf().find((r) => r.view === 'property' && !r.established)!;
     expect(col.render(unestablished, { openPeek: () => undefined })).toBeNull();
   });
 });
 
 describe('物件的摘要', () => {
   it('摘要帶入「招租中」時，只留招租中的租賃單位，按鈕是按下的', () => {
-    const row = property('chen.ming@example.com', 'RE-03');
+    const row = property(ADDRESS.minsheng);
     const h = renderToStaticMarkup(createElement(AssetListPeek, { row, initialFlow: 'letting' }));
     expect(h).toMatch(/<button[^>]*aria-pressed="true"[^>]*>招租中 <span[^>]*>3<\/span>/);
     expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*>出租中 <span/);
@@ -152,41 +153,45 @@ describe('物件的摘要', () => {
   });
 
   it('依序是基本資料、持有、健康度、租賃單位', () => {
-    const t = peek(property('chen.ming@example.com', 'RE-04'));
+    const t = peek(property(ADDRESS.minsheng));
     const at = ['基本資料', '持有', '健康度', '租賃單位'].map((h) => t.indexOf(`|${h}|`));
     expect(at.every((i) => i > -1)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(t).toContain('依據');
-    expect(t).toContain('繼承');
-    expect(t).toContain('確認當事人卡住超過 7 天');
+    expect(t).toContain('分別共有');
+    expect(t).toContain('租約 60 天內到期，還沒有續約或新的案件');
   });
 
   it('租賃單位段首的狀況數字是按鈕，預設都沒按下', () => {
-    const h = renderToStaticMarkup(createElement(AssetListPeek, { row: property('chen.ming@example.com', 'RE-03') }));
+    const h = renderToStaticMarkup(createElement(AssetListPeek, { row: property(ADDRESS.minsheng) }));
     expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*>出租中 <span[^>]*>1<\/span>/);
     expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*>招租中 <span[^>]*>3<\/span>/);
     expect(h).not.toMatch(/>閒置 <span/);
   });
 
   it('每個單位寫流動狀況、出租方式、案件與放在那裡的動產', () => {
-    const t = peek(property('lin@example.com', 'RE-01'));
+    const t = peek(property(ADDRESS.heping));
     expect(t).toContain('整戶');
     expect(t).toContain('出租中');
     expect(t).toContain('自己出租');
     expect(t).toContain('租賃案件（生效中）');
-    expect(t).toContain('變頻冷氣 2.8kW');
+    expect(t).toContain('冷氣（變頻冷氣 2.8kW）');
   });
 
-  it('信託的持有寫受託人與關係人', () => {
-    const t = peek(property('chang@example.com', 'RE-09'));
+  it('信託的持有寫受託人', () => {
+    const trust = buildLiveAssetRows(
+      fixtureInput({
+        properties: [{ id: 'P-TRUST', address: '臺北市信義區信義路五段（範例）7 號 9 樓', stage: 'property', failed: false, type: '整層住家', size: 30, owned: true, units: [{ rentalUnitId: 'U-TRUST', label: '整戶' }], holders: [{ name: '示範信託商業銀行股份有限公司', mode: 'trust', shareNum: null, shareDen: null, presumed: false }] }],
+        cases: [],
+        movables: [],
+      }),
+    );
+    const t = peek(trust[0]!);
     expect(t).toContain('受託人');
     expect(t).toContain('示範信託商業銀行股份有限公司');
-    expect(t).toContain('關係人');
-    expect(t).toContain('張○德');
   });
 
   it('尚未成立的登錄申請：只有基本資料與原因，沒有租賃單位', () => {
-    const t = peek(property('huang@example.com', 'RA-19'));
+    const t = peek(property(ADDRESS.xinhai));
     expect(t).toContain('登錄申請審核中');
     expect(t).not.toContain('|租賃單位|');
   });
@@ -194,37 +199,35 @@ describe('物件的摘要', () => {
 
 describe('動產的摘要', () => {
   it('類別、數量、位置、持有、使用狀態', () => {
-    const row = rowsOf('lin@example.com').find((r) => r.id === 'MV-02')!;
-    const t = peek(row);
+    const t = peek(movableRowOf(rowsOf(), 'M-OLD-AC'));
     for (const label of ['類別', '數量', '位置', '持有', '使用狀態']) expect(t).toContain(`|${label}|`);
     expect(t).toContain('不再使用：2026-08-31，汰換');
   });
 });
 
 describe('開到資產詳情（#888）', () => {
-  const config = (email: AccountEmail) => assetListConfig(rowsOf(email), () => undefined);
+  const config = () => assetListConfig(rowsOf(), () => undefined);
 
   it('摘要的「開啟完整頁」開到資產詳情，連結不帶 ?account=（#981）', () => {
-    const c = config('lin@example.com');
-    const row = property('lin@example.com', 'RE-01');
-    expect(c.open.href!(row)).toBe('/properties/RE-01');
+    const c = config();
+    const row = property(ADDRESS.heping);
+    expect(c.open.href!(row)).toBe(`/properties/${row.id}`);
     const peekHtml = renderToStaticMarkup(createElement('div', null, c.open.peek!(row)));
     expect(peekHtml).not.toContain('account=');
   });
 
   it('還沒成立的登錄申請與動產沒有詳情頁，摘要沒有連結', () => {
-    const c = config('huang@example.com');
-    const rows = rowsOf('huang@example.com');
-    const unestablished = rows.find((r) => r.view === 'property' && !r.established)!;
+    const c = config();
+    const unestablished = rowsOf().find((r) => r.view === 'property' && !r.established)!;
     expect(c.open.href!(unestablished)).toBeNull();
-    const movable = rowsOf('lin@example.com').find((r) => r.view !== 'property')!;
-    expect(config('lin@example.com').open.href!(movable)).toBeNull();
+    const movable = rowsOf().find((r) => r.view !== 'property')!;
+    expect(c.open.href!(movable)).toBeNull();
   });
 });
 
 
 describe('列表的畫面（#912、#981）：示範站與正式站相同，沒有示範帳號', () => {
-  const live = rowsOf('lin@example.com');
+  const live = rowsOf();
   const liveHtml = () => renderToStaticMarkup(createElement(AssetListNext, { rows: live }));
 
   it('沒有示範資料標記與示範帳號切換，頁首說明健康度的依據', () => {
@@ -247,12 +250,12 @@ describe('列表的畫面（#912、#981）：示範站與正式站相同，沒�
 
   it('列與摘要開到物件詳情（資料庫的編號），不帶示範帳號；沒有案件時間軸的連結', () => {
     const c = assetListConfig(live, () => undefined);
-    const row = property('lin@example.com', 'RE-01');
-    expect(c.open.href!(row)).toBe('/properties/RE-01');
+    const row = propertyRowOf(live, ADDRESS.heping);
+    expect(c.open.href!(row)).toBe(`/properties/${row.id}`);
     const peekHtml = renderToStaticMarkup(createElement('div', null, c.open.peek!(row)));
     expect(peekHtml).not.toContain('tab=cases');
     expect(peekHtml).not.toContain('account=');
-    const unestablished = rowsOf('huang@example.com').find((r) => r.view === 'property' && !r.established)!;
+    const unestablished = live.find((r) => r.view === 'property' && !r.established)!;
     expect(c.open.href!(unestablished)).toBeNull();
   });
 });

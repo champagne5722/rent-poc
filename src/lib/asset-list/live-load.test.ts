@@ -3,12 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
-import { demoAssetRows } from '../demo-seed/mock-data/asset-list-rows';
 import type { AccountEmail } from '../demo-seed/mock-data/codes';
-import type { SpecDate } from '../demo-seed/mock-data/dates';
+import { specAssetsOf } from '../demo-seed/mock-data/seed-drift-spec';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
 import { withTx } from '../pg/database';
-import { taipeiDateOf } from '../review-period';
 import { actAsContext, actAsParty, setupRouteDb, stubRequestContext, type RouteDb } from '../pg/route-test-kit';
 import { loadAssetList, readLiveAssetInput } from './live-load';
 import { buildLiveAssetRows } from './live-rows';
@@ -23,7 +21,6 @@ vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await i
 void stubRequestContext;
 
 const NOW = new Date();
-const TODAY = taipeiDateOf(NOW) as SpecDate;
 
 let kit: RouteDb;
 let storeRoot: string;
@@ -57,7 +54,8 @@ async function rowsOf(email: string): Promise<AssetListRow[]> {
 
 const titlesOf = (rows: readonly AssetListRow[], view: 'property' | 'other') => rows.filter((r) => (r.view === 'property') === (view === 'property')).map((r) => r.title).sort();
 const propertiesOf = (rows: readonly AssetListRow[]) => rows.filter((r): r is PropertyAssetRow => r.view === 'property');
-const demoRows = (email: string) => demoAssetRows(email as AccountEmail, TODAY);
+const specOf = (email: string) => specAssetsOf(email as AccountEmail);
+const specTitles = (email: string) => specOf(email).properties.map((p) => p.title).sort();
 
 describe('看得到的範圍：登入者和資料的關係', () => {
   it('屋主只看到自己的物件與動產；兩位屋主互相看不到', async () => {
@@ -111,30 +109,29 @@ describe('看得到的範圍：登入者和資料的關係', () => {
 });
 
 describe('資料庫已有的資料和示範資料規格 4.4 一致', () => {
+  // 規格那一邊由 seed-drift-spec.ts 從示範資料推導（#1242：原本拿示範資產列比對）
   it.each(['lin@example.com', 'chen.ming@example.com', 'haoju.admin@example.com', 'chang@example.com', 'huang@example.com', 'd.admin@example.com'])(
     '%s：物件與動產的筆數與名稱和示範資料相同',
     async (email) => {
       const real = await rowsOf(email);
-      const demo = demoRows(email);
-      expect(titlesOf(real, 'property')).toEqual(titlesOf(demo, 'property'));
-      expect(real.filter((r) => r.view !== 'property')).toHaveLength(demo.filter((r) => r.view !== 'property').length);
+      expect(titlesOf(real, 'property')).toEqual(specTitles(email));
+      expect(real.filter((r) => r.view !== 'property')).toHaveLength(specOf(email).movableCount);
     },
   );
 
   it.each(['e.partner1@example.com', 'c.admin@example.com'])('%s：代辦申請還寫不進去，資料庫的物件是示範資料的子集', async (email) => {
     const real = titlesOf(await rowsOf(email), 'property');
-    const demo = titlesOf(demoRows(email), 'property');
-    expect(real.every((t) => demo.includes(t))).toBe(true);
-    expect(real.length).toBeLessThanOrEqual(demo.length);
+    const spec = specTitles(email);
+    expect(real.every((t) => spec.includes(t))).toBe(true);
+    expect(real.length).toBeLessThanOrEqual(spec.length);
   });
 
   it('持有、型態與租賃單位數與示範資料相同（屋主的物件）', async () => {
     const real = propertiesOf(await rowsOf('chen.ming@example.com'));
-    const demo = propertiesOf(demoRows('chen.ming@example.com'));
-    for (const d of demo) {
+    for (const d of specOf('chen.ming@example.com').properties) {
       const r = real.find((x) => x.title === d.title)!;
-      expect(r.holding.form).toBe(d.holding.form);
-      expect(r.units.map((u) => u.label)).toEqual(d.units.map((u) => u.label));
+      expect(r.holding.form).toBe(d.holdingForm);
+      expect(r.units.map((u) => u.label)).toEqual(d.unitLabels);
       expect(r.established).toBe(d.established);
     }
   });

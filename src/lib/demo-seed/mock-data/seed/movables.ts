@@ -24,7 +24,7 @@ import type { OrgRec } from '../organizations';
 import { setSeedClock } from '../../../pg/seed-clock';
 import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
-import { withAddresses } from '../asset-list-rows';
+import { withAddresses } from '../addresses';
 
 // 動產：類別與種類、登記、拆分與汰換、退場、持有關係（build-order：movable_catalog、movables）。
 // 管理方（D、B、E）的動產要放進受託的租賃單位，位置的閘要求有效的委託，所以排在委託案件之後（seedHostMovables）。

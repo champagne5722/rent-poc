@@ -5,9 +5,9 @@ import { ASSET_HEALTH_LABEL, ASSET_HEALTH_ORDER, type AssetHealth, type MovableA
 // 資產總覽的清冊（#889，ADR-0113）：最上方是總數，下面依資產分類分段（不動產、動產），每段有小計，每一列有健康度與目前的流動。
 // 件數規則：總數＝各分類小計加總。小計只算「成立的不動產」與「使用中的實體動產」，每一筆記錄算一件，不加總數量欄。
 // 不計入件數的有三種，都列出但不計入：未成立的登錄申請、服務類（網路、第四台；data-model 的資產清冊：服務類列出，不計入件數）、不再使用的動產（#889 結案留言「採用的決定」，#1111）。不顯示估值、報酬率與投資建議（P0-20 規則 5）。
-// 輸入是資產列表的列（asset-list/row.ts）裡總覽用得到的欄位，健康度與流動狀況不在這裡重算。示範資料與資料庫（load.ts）各自產生同樣形狀的列。
+// 輸入是資產列表的列（asset-list/row.ts）裡總覽用得到的欄位，健康度與流動狀況不在這裡重算。列由資料庫（load.ts）產生。
 
-/** 總覽用得到的欄位。資產列表的列（AssetListRow）是它的子型別，所以示範資料的列直接可用。 */
+/** 總覽用得到的欄位。資產列表的列（AssetListRow）是它的子型別，所以資產列表的列直接可用。 */
 export type OverviewSourceRow =
   | Pick<PropertyAssetRow, 'view' | 'id' | 'title' | 'established' | 'health' | 'healthReasons' | 'currentFlow' | 'flowCounts'>
   | Pick<MovableAssetRow, 'view' | 'id' | 'title' | 'usage' | 'stateText' | 'currentFlow' | 'location'>;

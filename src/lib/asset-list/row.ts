@@ -2,7 +2,7 @@ import type { CaseKind, CaseState } from '../case-model';
 import type { FlowStatus } from './flow';
 
 // 新版資產列表的一列（#873，規格 docs/ui/list-spec.md 列表 1、3，ADR-0113 決議 2 到 4）。
-// 只有型別與名稱對照：畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。流動狀況由 flow.ts 推導。
+// 只有型別與名稱對照：畫面吃這個形狀，資料來自資料庫（live-rows.ts）。流動狀況由 flow.ts 推導。
 
 /** 檢視分頁：不動產、動產、服務。服務類（網路、第四台）不計入動產的筆數。 */
 export type AssetView = 'property' | 'movable' | 'service';
