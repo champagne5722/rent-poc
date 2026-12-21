@@ -94,6 +94,7 @@ describe('物件詳情頁', () => {
       expect(el.type).toBe(AssetDetailNext);
       expect(el.props.detail).toBe(DETAIL);
       expect(el.props.tab).toBe('cases');
+      expect((await openNext(ID)).props.tab).toBe('units');
       expect(state.loadedWith).toMatchObject({ id: ID });
       expect((state.loadedWith as { today: string }).today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });

@@ -91,7 +91,7 @@ describe('案件詳情頁：真實案件（#913）', () => {
     const el = await openNext(REAL_ID);
     expect(el.type).toBe(CaseDetailNext);
     expect(el.props.detail.id).toBe(REAL_ID);
-    // 頁籤內容（#1040）：真實案件帶 panes，示範案件不帶（不呼叫 API）
+    // 頁籤內容（#1040）：真實案件帶 panes
     expect(Object.keys(el.props)).toEqual(['detail', 'panes']);
   });
 

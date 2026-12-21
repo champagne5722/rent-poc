@@ -296,7 +296,7 @@ describe('資產詳情與資產列表、案件的對照（讀種子資料庫）'
     expect(checked).toBeGreaterThan(0);
   });
 
-  // 示範資料的詳情與列表同一份；資料庫版的詳情用 listAvailableCaseKinds 判定，列表用 asset-list/actions.ts，兩者目前不相等（列表較多），已寫進 PR 本文。
+  // 示範資料的詳情與列表同一份；資料庫版的詳情用 listAvailableCaseKinds 判定，列表用 asset-list/actions.ts，兩者目前不相等（列表較多），已寫進 #986 第二段的 PR 本文。
   it('可新增的案件是列表「發起流動」的子集，新增的名稱照案件種類，資產資訊不另外輸入', async () => {
     const { properties, details } = await surveyOf('林小姐');
     for (const row of properties) {
@@ -309,7 +309,7 @@ describe('資產詳情與資產列表、案件的對照（讀種子資料庫）'
   });
 
   // 列表的所有權人寫潛在應有部分，詳情寫所有權部的人名，兩者的所有權人文字不同；持有方式（單獨所有、分別共有、公同共有）是同一個詞。
-  // 信託的物件兩邊不同（列表寫單獨所有，詳情寫信託），已寫進 PR 本文，這裡不檢查信託（詳情的信託寫法在「信託」那一則）。
+  // 信託的物件兩邊不同（列表寫單獨所有，詳情寫信託），已寫進 #986 第二段的 PR 本文，這裡不檢查信託（詳情的信託寫法在「信託」那一則）。
   it('持有方式與列表同一個詞', async () => {
     for (const orgName of ['林小姐', '陳家']) {
       const { properties, details } = await surveyOf(orgName);
@@ -323,6 +323,7 @@ describe('資產詳情與資產列表、案件的對照（讀種子資料庫）'
   it('動產分開：屋主與業者各看到自己組織放在同一件資產裡的動產', async () => {
     const owner = await detailOf('陳家', 'RE-03');
     const operator = await detailOf('全方位租賃股份有限公司', 'RE-03');
+    expect(owner.movables.length).toBeGreaterThan(0);
     expect(operator.movables.length).toBeGreaterThan(0);
     const names = (d: typeof owner) => d.movables.map((m) => m.name);
     for (const n of names(operator)) expect(names(owner), n).not.toContain(n);
@@ -331,6 +332,18 @@ describe('資產詳情與資產列表、案件的對照（讀種子資料庫）'
 
   it('出租方式取自 case-model 的推導，不在資料庫版的組裝程式寫死', () => {
     expect(readRepoFile('src/lib/asset-detail/live.ts')).not.toMatch(/'letting_only'|'management_only'|'master_lease'\s*\)/);
+  });
+
+  it('出租方式：好居投資整批包租是包租包管，陳家的分租物件有出租方式', async () => {
+    const { properties, details } = await surveyOf('好居投資股份有限公司');
+    expect(properties.some((r) => details.get(r.id)!.facts.some((f) => f.label === '出租方式' && f.value.includes('包租包管')))).toBe(true);
+    expect(fact(await detailOf('陳家', 'RE-03'), '出租方式')[0]).toBeTruthy();
+  });
+
+  it('業者打不開別人的、沒有案件的物件：找不到', async () => {
+    const lin = await rcOf('林小姐');
+    const id = await propertyIdOf(lin, addressOf('RE-01'));
+    expect(await load(await rcOf('大城不動產經紀股份有限公司'), id)).toEqual({ kind: 'not_found' });
   });
 
   it('文字不出現示範資料的內部代號', async () => {
