@@ -3,7 +3,7 @@
 # push main 不觸發任何事：main 留給未來的正式環境。
 #
 # 省用量（issue 239、#713、#714）：`plan` 工作先判斷這次要不要跑 `static`、`test` 與 `image`
-# （8 片 test 約佔全部工作分鐘的 88%，image 約 4 分鐘）。
+# （分片的 test 約佔全部工作分鐘的 88%，image 約 4 分鐘）。
 # 判斷邏輯在 scripts/ci/plan.mjs，單元測試在 scripts/ci/plan.test.mjs。
 # 檔分三類：後台程式、工作習慣環境（.claude/、scripts/hooks/、docs/agents/、AGENTS.md 等）、文件。
 # 工作習慣環境與文件的規則都沒登記的路徑一律當成後台程式，所以忘了登記只會多跑，不會漏跑。情況如下：
@@ -12,7 +12,7 @@
 # 3. 【新增的略過條件 1】只改工作習慣環境、base 是 dev 的 PR：略過 test 與 image，static 照跑。
 #    它們的測試是 test:scripts，由 skill-flow workflow 的 skill-flow-tests 負責，而 skill-flow-tests 只在 base 是 dev 的 PR 執行。
 #    base 不是 dev 時跑全部。
-# 4. 有後台程式改動的 ready PR：跑全部，與以前相同。混合後台程式與工作習慣環境的 PR 也跑全部。
+# 4. 有後台程式改動的 ready PR：test 跑全部，只改畫面的除外（見下面的「依風險分級」）。混合後台程式與工作習慣環境的 PR 也一樣。
 # 5. push dev、push demo 與手動重跑：image 一律跑（deploy 的條件不變）。static 與 test 這樣判斷：
 #    a. 這個 commit 自己或它的某個 parent，tree 與它相同而且有一次成功的 `check`，
 #       而且那次 run 真的跑過測試，就略過 static 與 test。
@@ -22,10 +22,15 @@
 #       draft、只改文件與只改工作習慣環境的 PR 的 `check` 沒有這兩者，所以不會被當成依據。
 #    b. 【新增的略過條件 3】只有推 dev：找不到 a 的依據時，取這個 commit 的第一個 parent，用比較 API 列出兩者之間改的檔。
 #       全部是工作習慣環境或文件，而且第一個 parent 有依據（判斷同 a），就沿用。
-#       檔案清單被截斷、查詢失敗或有後台程式改動時，跑全部。
+#       只改畫面時也能沿用，條件見下面的「依風險分級」。檔案清單被截斷、查詢失敗或有其他後台程式改動時，跑全部。
 #    找不到依據就跑全部（例如有人直接推 dev）。
 # 【新增的略過條件 2】`image` 工作依賴 plan 的 `image` 輸出。只有 PR 會輸出 false（情況 1、2、3：draft、只改文件、base 是 dev 且只改工作習慣環境），
 # 推 dev、推 demo、手動重跑與判斷失敗時一律輸出 true。
+# 【依風險分級，#1239】有後台程式改動的 PR 再分兩種，規則在 plan.mjs 的 isUiPath（正面清單）與 affected.mjs：
+# - 只改畫面、base 是 dev：test-related 取代分片的 test，只跑和改動有關的測試與會讀原始檔的守門測試。
+#   推 dev 時，第一個 parent 有依據而且相同內容的 PR 通過就沿用。只缺後者時，補跑畫面的部分（static、test-related、usability、slop）。
+# - 其他（合約、金額、資料、法規、伺服器端，或沒登記的路徑）：test 跑全部，一片都不少。
+# 兩種 PR 的 usability 都只量受影響的畫面，判斷不了時量全站。推 demo 時必須有全站通過的紀錄，沒有就在部署前量全站。
 # 部署用 Workload Identity Federation，repo 內沒有長期金鑰。設定值與步驟見 docs/deployment.md。
 # push demo 部署成功後，`acceptance` 工作用驗證用帳密跑冒煙（#1009），失敗只讓 workflow 失敗，不回滾。密碼從 Secret Manager 讀（#1020）。
 name: ci-deploy
@@ -42,12 +47,18 @@ on:
 permissions:
   contents: read
 
+# 同一個 PR 推了新的 commit，舊的那次就取消：結果已經用不到，還會佔掉同時執行的名額（免費方案 20 個），讓別的 PR 排隊（#1239）。
+# 推 dev、推 demo 與手動重跑各自一組，不互相取消。
+concurrency:
+  group: ci-deploy-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   REGION: asia-east1
   SERVICE: rent-poc-demo
 
 jobs:
-  # 前置判斷：輸出 static、test、image、reuse 四個布林值。查詢失敗時一律跑全部（見 scripts/ci/plan.mjs）。
+  # 前置判斷：輸出 static、test、related、usability、slop、image、reuse。查詢失敗時一律跑全部（見 scripts/ci/plan.mjs）。
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -59,6 +70,9 @@ jobs:
     outputs:
       static: ${{ steps.plan.outputs.static }}
       test: ${{ steps.plan.outputs.test }}
+      related: ${{ steps.plan.outputs.related }}
+      usability: ${{ steps.plan.outputs.usability }}
+      slop: ${{ steps.plan.outputs.slop }}
       image: ${{ steps.plan.outputs.image }}
       reuse: ${{ steps.plan.outputs.reuse }}
     steps:
@@ -89,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: echo "static 與 test 沿用已通過的結果，依據見 plan 工作的輸出"
+      - run: echo "沿用已通過的結果，依據與這次補跑的工作見 plan 工作的輸出"
 
   # 型別檢查與 ESLint 只跑一次，不放進每一片（MIL-228）。
   # plan 判斷略過時（draft 的 PR、沿用已通過的結果），這個工作是「略過」。
@@ -114,10 +128,10 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: npm run lint
 
-  # vitest 分 8 片平行跑（MIL-228）。每一片有自己的 PostgreSQL service，各自輸出一份 JSON 報告。
+  # vitest 分 12 片平行跑（MIL-228、#1239：最慢的一片到 12 分鐘，照 docs/deployment.md 的規則加 4 片）。每一片有自己的 PostgreSQL service，各自輸出一份 JSON 報告。
   # 片數寫在三個地方，改的時候必須一起改：matrix 的 shard 清單、matrix 的 total、`check` 工作的 --expect-reports。
   # 三者不一致時，`check` 會因為報告份數不對而失敗。
-  # plan 判斷略過時（draft 的 PR、只改文件或工作習慣環境的 PR、沿用已通過的結果），這個工作是「略過」。
+  # plan 判斷略過時（draft 的 PR、只改文件、工作習慣環境或畫面的 PR、沿用已通過的結果），這個工作是「略過」。
   test:
     name: test (${{ matrix.shard }}/${{ matrix.total }})
     needs: plan
@@ -128,8 +142,8 @@ jobs:
       # 一片失敗時，其他片照樣跑完，才看得到所有失敗與各片的時間
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-        total: [8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        total: [12]
     # 真實 PostgreSQL，跑 pg 驅動、advisory lock 與角色檢查（ADR-0012 決議 13）。
     # 主版本必須與 PGlite 回報的一致，pg-integration.test.ts 會檢查。Cloud SQL 也用 18（2026-11-08）。
     services:
@@ -165,9 +179,51 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # 只改畫面的 PR（#1239）：只跑和改動有關的測試，加上會讀原始檔的守門測試（清單由 affected.mjs 算）。
+  # 名稱不得改：plan.mjs 的 isUiRun 靠它辨認。有 PostgreSQL，所以被選到的 *.pg.test.ts 也會真的執行。
+  test-related:
+    needs: plan
+    if: ${{ needs.plan.outputs.related == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      # fetch-depth: 2 才有第一個 parent，affected.mjs 用它列出改了哪些檔
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 和改動有關的測試
+        run: |
+          set -euo pipefail
+          node scripts/ci/affected.mjs tests > "$RUNNER_TEMP/related.txt"
+          mapfile -t files < "$RUNNER_TEMP/related.txt"
+          echo "輸入 ${#files[@]} 個檔"
+          npx vitest related --run --reporter=default "${files[@]}"
+        env:
+          TEST_DATABASE_URL: postgres://postgres:ci-password@localhost:5432/postgres
+          VITEST_MAX_WORKERS: 4
+
   # 可用性基準的渲染檢查（#792，usability-baseline skill）。啟動 PGlite 與正式建置的伺服器，跑 e2e/flows/usability.e2e.ts 與 e2e/flows/design-system-*.e2e.ts（版型量測，#1130）：
   # axe 的 WCAG 2.2 A 與 AA、前台 44px 觸控目標、焦點可見，結果和 e2e/flows/usability-baseline.json 比對。
-  # 和 test 同一個條件：有後台程式改動時才跑。直接呼叫 run-e2e.sh，不經 heavy.sh（runner 上只有這一個重工作）。
+  # 範圍由 plan 的 usability 決定（#1239）：all 是全站，affected 由 affected.mjs 依改到的檔算出受影響的畫面，算不出來就是全站。
+  # 「全站」與「受影響的畫面」是兩個步驟：plan.mjs 靠「渲染檢查（全站）」這個步驟名稱認出全站通過的紀錄，名稱不得改。
+  # 直接呼叫 run-e2e.sh，不經 heavy.sh（runner 上只有這一個重工作）。
   # 用外殼的預設：先正式建置，再用 next start 跑（#940、#1131）。原因：
   # - next dev 的路由閒置 60 秒就卸載，再用到時在同一個行程重新編譯。design-system 的量測排在前面，usability 準備資料時路由正在重新編譯。
   # - 編譯期間 Node 送不出下一個查詢，交易停在 PGlite 裡超過 10 秒的閒置上限（idle_in_transaction_session_timeout）就被終止。
@@ -176,25 +232,50 @@ jobs:
   # 正式建置不會在測試中途編譯，所以不會發生。
   usability:
     needs: plan
-    if: ${{ needs.plan.outputs.test == 'true' }}
+    if: ${{ needs.plan.outputs.usability != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
-      - run: npm ci --ignore-scripts
+      - name: 決定要量哪些畫面
+        id: scope
+        run: |
+          if [ "$PLAN_USABILITY" = "affected" ]; then
+            node scripts/ci/affected.mjs pages
+          else
+            echo "mode=all" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          PLAN_USABILITY: ${{ needs.plan.outputs.usability }}
+      - if: ${{ steps.scope.outputs.mode != 'none' }}
+        run: npm ci --ignore-scripts
       - name: 安裝 Chromium
+        if: ${{ steps.scope.outputs.mode != 'none' }}
         run: npx playwright install --with-deps chromium
       # E2E_TMP：外殼在失敗時保留建置、伺服器與 PGlite 的完整 log（成功時刪掉），放在這個目錄才會跟著失敗的結果上傳。
       # 失敗時 CI 輸出只有伺服器的最後 40 行，查不出是哪個請求先失敗（#1131）。
       # 不放在 e2e-results：Playwright 開跑時會清空它的輸出目錄。
       # --trace retain-on-failure：失敗的測試留下 trace（網路、主控台、DOM 快照），放在 e2e-results 跟著上傳；通過的測試不留。
       # 截圖與 error-context 看不出換頁後畫面為什麼是空的（#1131，run 50649429841 的資訊頁截圖測試）。
-      - name: 渲染檢查
+      - name: 渲染檢查（全站）
+        if: ${{ steps.scope.outputs.mode == 'all' }}
         run: mkdir -p "$RUNNER_TEMP/e2e-logs" && E2E_TMP="$RUNNER_TEMP/e2e-logs" scripts/e2e/run-e2e.sh flows e2e/flows/usability.e2e.ts 'e2e/flows/design-system-.*\.e2e\.ts' --trace retain-on-failure
+      - name: 渲染檢查（受影響的畫面）
+        if: ${{ steps.scope.outputs.mode == 'some' }}
+        # SPECS 是 affected.mjs 印的固定字串，以空白分隔。set -f 讓樣式裡的 * 不被 shell 展開
+        run: |
+          set -f
+          mkdir -p "$RUNNER_TEMP/e2e-logs"
+          E2E_TMP="$RUNNER_TEMP/e2e-logs" scripts/e2e/run-e2e.sh flows $SPECS --trace retain-on-failure
+        env:
+          SPECS: ${{ steps.scope.outputs.specs }}
+          USABILITY_ONLY: ${{ steps.scope.outputs.names }}
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
@@ -205,7 +286,7 @@ jobs:
           retention-days: 3
       # 版型量測的截圖（#1130），不論成敗都留，讓審閱的人看得到有資料與空狀態各一張。
       - uses: actions/upload-artifact@v7
-        if: ${{ always() }}
+        if: ${{ always() && steps.scope.outputs.mode != 'none' }}
         with:
           name: design-system-screenshots
           path: e2e/screenshots/design-system-*.png
@@ -215,10 +296,10 @@ jobs:
   # 去 AI 味檢查（#800，impeccable detect 的 slop 類 31 條）。掃 src，結果和 scripts/ci/impeccable-slop-baseline.json 比對：
   # 新增違規失敗，違規減少而沒降基準也失敗。quality 類只印報告。引擎第一次執行時從 GitHub releases 下載並驗證
   # 雜湊（.claude/skills/impeccable/scripts/engine-checksums.txt），不需要 npm 套件，所以不跑 npm ci。
-  # 引擎下載失敗或輸出壞掉時檢查本身失敗，不會當成沒有違規。和 test 同一個條件：有後台程式改動時才跑。
+  # 引擎下載失敗或輸出壞掉時檢查本身失敗，不會當成沒有違規。有後台程式改動時才跑（含只改畫面）。
   slop:
     needs: plan
-    if: ${{ needs.plan.outputs.test == 'true' }}
+    if: ${{ needs.plan.outputs.slop == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -230,11 +311,11 @@ jobs:
         run: node scripts/ci/check-impeccable-slop.mjs
 
   # 彙整工作。名稱必須維持 `check`：派工單、文件、`gh pr checks` 與 `deploy` 的 needs 都用這個名稱。
-  # 通過的條件：plan 成功，而且 static、test、usability、slop 與 reuse 各自符合 plan 的決定（usability 與 slop 跟 test 的決定）。
+  # 通過的條件：plan 成功，而且 static、test、test-related、usability、slop 與 reuse 各自符合 plan 的決定。usability 的決定不是 none 就要跑。
   # plan 決定要跑的工作，必須是 success。plan 決定略過的工作，必須是 skipped（略過視為通過）。
   # 失敗與取消都不是 success，plan 本身失敗時也會失敗，所以 `check` 不會因為上游壞掉而變成綠燈。
   check:
-    needs: [plan, static, test, usability, slop, reuse]
+    needs: [plan, static, test, test-related, usability, slop, reuse]
     # 上游失敗時它也要執行並回報失敗，不能停在「略過」
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -245,16 +326,21 @@ jobs:
           PLAN_RESULT: ${{ needs.plan.result }}
           PLAN_STATIC: ${{ needs.plan.outputs.static }}
           PLAN_TEST: ${{ needs.plan.outputs.test }}
+          PLAN_RELATED: ${{ needs.plan.outputs.related }}
+          PLAN_USABILITY: ${{ needs.plan.outputs.usability != 'none' }}
+          PLAN_SLOP: ${{ needs.plan.outputs.slop }}
           PLAN_REUSE: ${{ needs.plan.outputs.reuse }}
           STATIC_RESULT: ${{ needs.static.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          RELATED_RESULT: ${{ needs.test-related.result }}
           USABILITY_RESULT: ${{ needs.usability.result }}
           SLOP_RESULT: ${{ needs.slop.result }}
           REUSE_RESULT: ${{ needs.reuse.result }}
         run: |
-          echo "plan: $PLAN_RESULT（static=$PLAN_STATIC test=$PLAN_TEST reuse=$PLAN_REUSE）"
+          echo "plan: $PLAN_RESULT（static=$PLAN_STATIC test=$PLAN_TEST related=$PLAN_RELATED usability=$PLAN_USABILITY slop=$PLAN_SLOP reuse=$PLAN_REUSE）"
           echo "static: $STATIC_RESULT"
           echo "test: $TEST_RESULT"
+          echo "test-related: $RELATED_RESULT"
           echo "usability: $USABILITY_RESULT"
           echo "slop: $SLOP_RESULT"
           echo "reuse: $REUSE_RESULT"
@@ -272,8 +358,9 @@ jobs:
           bad=0
           expect static "$PLAN_STATIC" "$STATIC_RESULT" || bad=1
           expect test "$PLAN_TEST" "$TEST_RESULT" || bad=1
-          expect usability "$PLAN_TEST" "$USABILITY_RESULT" || bad=1
-          expect slop "$PLAN_TEST" "$SLOP_RESULT" || bad=1
+          expect test-related "$PLAN_RELATED" "$RELATED_RESULT" || bad=1
+          expect usability "$PLAN_USABILITY" "$USABILITY_RESULT" || bad=1
+          expect slop "$PLAN_SLOP" "$SLOP_RESULT" || bad=1
           expect reuse "$PLAN_REUSE" "$REUSE_RESULT" || bad=1
           [ "$bad" = 0 ] || exit 1
       # 以下三步只在有跑測試時需要。略過測試時沒有報告可看。
@@ -291,11 +378,11 @@ jobs:
           path: reports
       # *.pg.test.ts 在沒有 TEST_DATABASE_URL 時整組靜默跳過，vitest 仍然綠燈（MIL-89）。
       # 這一步合併所有分片的報告，確認：每個 pg 測試檔都有執行、沒有任何測試被跳過、通過數量不低於下限，
-      # 而且報告剛好有 8 份。這個工作不連資料庫。TEST_DATABASE_URL 只是讓腳本的第 1 條規則通過，
+      # 而且報告剛好有 12 份。這個工作不連資料庫。TEST_DATABASE_URL 只是讓腳本的第 1 條規則通過，
       # 各片有沒有真的連上資料庫，由第 2 到 4 條規則從報告判斷。
       - name: 確認真實 PostgreSQL 的測試有執行
         if: ${{ needs.plan.outputs.test == 'true' }}
-        run: node scripts/ci/check-pg-tests-ran.mjs reports/*.json --min 100 --expect-reports 8
+        run: node scripts/ci/check-pg-tests-ran.mjs reports/*.json --min 100 --expect-reports 12
         env:
           TEST_DATABASE_URL: postgres://postgres:ci-password@localhost:5432/postgres
 

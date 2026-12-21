@@ -26,6 +26,7 @@
 
 ## 這個專案的落地
 
+- 新增量測畫面時，除了 `e2e/flows/usability.e2e.ts` 的清單，必須在 `e2e/flows/usability-pages.json` 寫它的 `page.tsx`。CI 靠它只量受影響的畫面（#1239，`docs/deployment.md` 的「依風險分級」）。
 - `jsx-a11y` 的規則在 `eslint.config.mjs` 的可用性基準區塊。
 - 後台用 antd 時，非同步結果訊息與欄位錯誤的朗讀由 `message`、`notification`、`Form.Item` 內建，自製元件要人工檢查。
 - 頁面語言是 `zh-Hant` 或 `zh-TW`。
@@ -41,7 +42,7 @@
 | 判定 | slop 類 31 條（含 advisory）全部擋。每個檔每條規則的違規數和基準比對：多於基準失敗；少於基準也失敗，要用 `npm run slop:update` 降基準。做法同 `e2e/flows/usability.e2e.ts` |
 | 例外 | 只能放基準檔。掃描加 `--no-config` 與 `--no-inline-ignores`，所以程式裡的 `impeccable-disable` 註解與 `.impeccable/config.json` 的忽略清單都不算。更新基準要在 PR 寫明原因 |
 | quality 類 | 同一個指令另掃一次（帶專案設定與 `DESIGN.md`），只印報告，不擋 |
-| CI | `ci-deploy.yml` 的 `slop` 工作，條件和 `test`、`usability` 相同（有後台程式改動的 ready PR）。失敗讓 `check` 失敗。只改文件、只改工作習慣環境與 draft 的 PR 略過 |
+| CI | `ci-deploy.yml` 的 `slop` 工作，有後台程式改動的 ready PR 都跑，含只改畫面的 PR。失敗讓 `check` 失敗。只改文件、只改工作習慣環境與 draft 的 PR 略過 |
 | 引擎 | `.claude/skills/impeccable/scripts/impeccable`。第一次執行時從 GitHub releases 下載平台執行檔，用 `engine-checksums.txt` 驗證，不需要 npm 套件。本機與 CI 的快取在 `~/.impeccable/bin/<版本>` |
 | 檢查壞掉時 | 結束碼 2，不當成沒有違規：引擎沒裝好或下載失敗（引擎結束碼 127）、有目標掃不到（結束碼 1）、JSON 解析失敗、基準檔壞掉，都讓檢查失敗並寫出排查步驟 |
 
