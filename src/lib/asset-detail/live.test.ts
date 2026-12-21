@@ -171,3 +171,31 @@ describe('公同共有與信託', () => {
     expect(fact(d, '所有權人')).toEqual(['陳○明、陳○華']);
   });
 });
+
+describe('整戶被分租單位取代之後，整戶上的案件（#1258）', () => {
+  const S1 = { rentalUnitId: 'U1', suffix: '0001', label: '301' };
+  const S2 = { rentalUnitId: 'U2', suffix: '0002', label: '302' };
+  const base = (cases: LiveCase[]) => input({ units: [WHOLE, S1, S2], retiredUnitIds: ['U0'], cases });
+  const mk = (over: Partial<LiveCase> = {}) => kase('KW', 'master_lease', 'active', { hostOrgName: '小日子', termStart: '2026-01-01', termEnd: '2028-12-31', ...over });
+
+  it('整戶上的案件列在「整戶上的案件」，與資產列表同一種寫法，帶案件編號', () => {
+    const d = buildLiveAssetDetail(base([mk()]), TODAY);
+    expect(d.wholeCases).toEqual([{ id: 'KW', kind: 'master_lease', caseName: '包租案件', state: 'active', stateLabel: '生效中', host: '小日子', term: '2026-01-01 至 2028-12-31' }]);
+  });
+
+  it('租賃單位分頁照舊列出整戶（本來就看得到），案件仍在時間軸與案件數裡，屬性欄的出租方式不變', () => {
+    const d = buildLiveAssetDetail(base([mk()]), TODAY);
+    const without = buildLiveAssetDetail(base([]), TODAY);
+    expect(d.units.map((u) => u.label)).toEqual(['整戶', '301', '302']);
+    expect(d.units.slice(1)).toEqual(without.units.slice(1));
+    expect(d.caseCount).toBe(1);
+    expect(d.timeline.flatMap((g) => g.entries.map((e) => e.id))).toEqual(['KW']);
+    expect(fact(d, '出租方式')).toEqual(['包租包管（1 個租賃單位）、還沒有出租安排（2 個租賃單位）']); // 與整戶仍列出時相同
+  });
+
+  it('已結束的案件、沒有被取代的整戶：整戶上的案件是空的', () => {
+    expect(buildLiveAssetDetail(base([mk({ state: 'closed' })]), TODAY).wholeCases ?? []).toEqual([]);
+    expect(buildLiveAssetDetail(input({ cases: [mk()] }), TODAY).wholeCases ?? []).toEqual([]);
+    expect(buildLiveAssetDetail(input({ cases: [mk()] }), TODAY).units.map((u) => u.label)).toEqual(['整戶']);
+  });
+});

@@ -1,7 +1,7 @@
 import { BUSINESS_DEFINITIONS, caseModel, RENTAL_MODE_LABEL, type CaseConditions, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts } from '../case-model';
 import { ENDED_CASE_STATES } from '../asset-list/actions';
 import { deriveFlowStatus } from '../asset-list/flow';
-import { ASSET_HEALTH_LABEL, type AssetCaseLine, type AssetFact, type AssetHolding, type AssetUnit } from '../asset-list/row';
+import { ASSET_HEALTH_LABEL, type AssetCaseLine, type AssetFact, type AssetHolding, type AssetUnit, type AssetWholeCase } from '../asset-list/row';
 import { statusPresentation } from '../status-presentation';
 import { holdingFacts, managersText, movableHoldingText, movablesText, rentalModeSummary, type LiveMovableHolder } from './derive';
 import { groupTimeline } from './timeline';
@@ -50,6 +50,8 @@ export interface LiveAssetInput {
   /** 持有方式。呼叫者讀不到所有權資料（受託的業者）時是 null。 */
   holding: AssetHolding | null;
   movables: readonly LiveMovable[];
+  /** 被分租單位取代、不單獨出租的整戶的租賃單位編號（#1258）。不列成租賃單位，案件列在「整戶上的案件」。 */
+  retiredUnitIds?: readonly string[];
   /** 這件資產能新增的案件種類。 */
   availableKinds: readonly CaseKind[];
 }
@@ -104,6 +106,7 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
   const onUnits = input.cases.filter((c) => c.rentalUnitIds.some((id) => labelOf.has(id)));
   const open = (c: LiveCase) => !ENDED_CASE_STATES.has(c.state);
 
+  const retired = new Set(input.retiredUnitIds ?? []);
   const assetUnits: AssetUnit[] = units.map((u) => {
     const here = onUnits.filter((c) => c.rentalUnitIds.includes(u.rentalUnitId));
     const view = caseModel.deriveOwnerUnitView(
@@ -121,6 +124,12 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
       movables: input.movables.filter((m) => m.rentalUnitId === u.rentalUnitId && !m.service).map((m) => ({ name: m.name, quantity: m.quantity })),
     };
   });
+
+  // 詳情的租賃單位分頁照舊列出被取代的整戶（本來就看得到，#1258 不改）；它上面的案件另外列在「整戶上的案件」
+  const wholeCases: AssetWholeCase[] = onUnits
+    .filter((c) => open(c) && c.rentalUnitIds.some((id) => retired.has(id)))
+    .sort((a, b) => CASE_KIND_ORDER.indexOf(a.caseKind) - CASE_KIND_ORDER.indexOf(b.caseKind) || a.id.localeCompare(b.id))
+    .map((c) => ({ id: c.id, ...lineOf(c) }));
 
   const entries: AssetDetailEntry[] = onUnits.map((c) => {
     const state = statusPresentation('case', c.state);
@@ -165,6 +174,7 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
     healthReasons: [],
     facts,
     units: assetUnits,
+    ...(wholeCases.length > 0 ? { wholeCases } : {}),
     timeline: groupTimeline(entries, today),
     caseCount: entries.length,
     movables,

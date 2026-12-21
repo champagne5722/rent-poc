@@ -186,6 +186,7 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
       type: property.type,
       size: property.size,
       units,
+      retiredUnitIds: retiredUnits.map((u) => u.rentalUnitId),
       cases,
       publicListingUnitIds: await publicListingUnits(tx, unitIds),
       holding,

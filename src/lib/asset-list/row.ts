@@ -58,6 +58,15 @@ export interface AssetCaseLine {
   term: string | null;
 }
 
+/** 整戶上的案件（#1258）：整戶被分租單位取代、不再列成租賃單位之後，掛在整戶上的案件。id 是案件詳情網址上的代號。 */
+export interface AssetWholeCase extends AssetCaseLine {
+  id: string;
+}
+
+/** 資產列表的摘要與資產詳情共用的字，兩頁說法一致。 */
+export const WHOLE_CASES_TITLE = '整戶上的案件';
+export const WHOLE_CASES_NOTE = '涵蓋整戶。整戶已由分租單位取代，不計入租賃單位。';
+
 export interface AssetUnitMovable {
   name: string;
   quantity: number | null;
@@ -105,6 +114,8 @@ export interface PropertyAssetRow extends AssetRowBase {
   flowCounts: Record<FlowStatus, number>;
   /** 已經有進行中的同種案件的租賃單位編號。建立對話框預設帶入的來源跳過這些單位（#1249）。 */
   occupiedUnitIds?: { management: string[]; letting_mandate: string[] };
+  /** 整戶被分租單位取代之後，掛在整戶上、還沒結束的案件（#1258）。沒有時省略。不計入租賃單位數與流動狀況。 */
+  wholeCases?: AssetWholeCase[];
   actions: AssetFlowAction[];
 }
 
