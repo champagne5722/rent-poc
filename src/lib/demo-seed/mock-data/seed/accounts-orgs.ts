@@ -210,14 +210,14 @@ export async function seedDemoLogins(ctx: SeedCtx): Promise<void> {
 }
 
 /** 業別證明的文件字號：每家組織、每個業別各一個，值是明顯的示範字號。 */
-function permitNoOf(org: OrgRec, kind: LicenseKind): string {
+function permitNoOf(org: Pick<OrgRec, 'code'>, kind: LicenseKind): string {
   const nn = String(ORGANIZATIONS.findIndex((o) => o.code === org.code) + 1).padStart(4, '0');
   const name = kind === 'management' ? '代管' : kind === 'master_lease' ? '包租' : '經紀';
   return `示範${name}字第 ${nn} 號`;
 }
 
-async function ensureLicenseVerified(ctx: SeedCtx, org: OrgRec, kind: LicenseKind): Promise<boolean> {
-  const handle = orgOf(ctx, org.code);
+export async function ensureLicenseVerified(ctx: SeedCtx, org: Pick<OrgRec, 'code' | 'taxId'>, kind: LicenseKind, orgHandle?: OrgHandle): Promise<boolean> {
+  const handle = orgHandle ?? orgOf(ctx, org.code);
   const operator = ctx.operator!;
   const flowDeps = flowDepsOf({ now: ctx.now, store: ctx.deps.store, mailer: ctx.deps.mailer });
   const orgCtx = { kind: 'org', orgId: handle.orgId, partyId: handle.admin.partyId } as const;

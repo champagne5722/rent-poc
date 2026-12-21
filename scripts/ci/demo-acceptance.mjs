@@ -9,6 +9,7 @@
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
@@ -28,6 +29,9 @@ const ACCOUNTS = {
   lin: 'lin@example.com',
   // 驗收專用組織的管理員（#1059）：種子在清空重建時建的一般屋主組織，示範帳號看不到它。登入方式與上面三個相同
   acceptance: 'chou@example.com',
+  // 委託終止與屋主推進修繕用的驗收專用組織（#1188）：代管業者的管理員與委託人（屋主）。種子在補示範資料或清空重建時建
+  mandateHost: 'xu.manager@example.com',
+  mandateOwner: 'su@example.com',
 };
 const AUTH = { origin: ORIGIN, user: USER, password: PASSWORD };
 // 密碼、帳密組合與完整的標頭值都不得印出或寫檔；redact 另外會遮掉每一項的 base64。
@@ -314,12 +318,37 @@ await lifecycle('案件生命週期：收租登錄', receiptFlow);
 // 退租點交對照入住點交，所以入住點交沒有通過時不走
 await lifecycle('案件生命週期：退租到結案', moveOutFlow, [MOVE_IN_CHECK]);
 
-// 委託終止與「業者不能代為處理修繕時，屋主推進同一筆修繕」（#1083）都需要驗收專用的委託案件：委託管理（或委託租賃）生效中，
-// 而且有一位能登入的屋主。種子目前沒有備這種案件，示範站的委託案件是示範敘事的一部分（終止會讓底下的租賃案件被凍結），不拿來驗收。
-// 兩項先記為略過並寫原因，不判失敗；種子備好驗收專用的委託案件後，在這裡接上畫面步驟。
-const NEEDS_MANDATE_FIXTURE = '種子還沒有驗收專用的委託案件，這一項尚未能驗收';
-await check('案件生命週期：委託終止', async () => ({ skip: NEEDS_MANDATE_FIXTURE }), [FIRST_LAYER]);
-await check('案件生命週期：業者不能代為處理修繕時，屋主推進同一筆修繕', async () => ({ skip: NEEDS_MANDATE_FIXTURE }), [FIRST_LAYER]);
+// 委託終止與「業者不能代為處理修繕時，屋主推進同一筆修繕」（#1083）用種子備好的驗收專用組織（#1188）：
+// 代管業者名下一批生效中的委託管理案件（每次終止一件），以及一件已終止委託之下的代管租賃案件與數筆報修（每次由屋主推進一筆）。
+// 備好的資料用完或驗收帳號還沒建時判失敗，不略過：訊息寫出補資料的做法。示範代號的案件與使用者自己建立的資料不碰。
+async function loginForMandate(key) {
+  if (sessions[key]) return;
+  try {
+    await login(key);
+  } catch (error) {
+    const reason = String(error instanceof Error ? error.message : error).split('\n')[0];
+    throw new Error(`驗收專用的帳號登入失敗（${reason}）：示範站可能還沒補驗收專用的委託案件。${FIXTURE_HINT}`);
+  }
+}
+const getJson = (page) => async (path) => asJson(await apiGet(page, path));
+
+await check('案件生命週期：委託終止', async () => {
+  await loginForMandate('mandateHost');
+  const { page } = sessions.mandateHost;
+  const get = getJson(page);
+  return terminateFlow({ page, api: { cases: () => get('/api/cases'), caseDetail: (id) => get(`/api/cases/${id}`) } });
+}, [FIRST_LAYER]);
+
+await check('案件生命週期：業者不能代為處理修繕時，屋主推進同一筆修繕', async () => {
+  await loginForMandate('mandateHost');
+  await loginForMandate('mandateOwner');
+  const host = getJson(sessions.mandateHost.page);
+  const owner = getJson(sessions.mandateOwner.page);
+  return ownerRepairFlow({
+    ownerPage: sessions.mandateOwner.page,
+    api: { cases: () => host('/api/cases'), hostRepairs: (id) => host(`/api/cases/${id}/repairs`), ownerRepairs: (id) => owner(`/api/cases/${id}/repairs`) },
+  });
+}, [FIRST_LAYER]);
 
 await check('前台租屋頁的地圖載入完成', async () => {
   const context = await newContext();
