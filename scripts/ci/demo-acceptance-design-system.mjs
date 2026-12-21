@@ -38,7 +38,11 @@ export const PAGES = [
 ];
 
 const THEME_SELECTOR = '[data-theme="reui"]';
-const HEADING_SELECTOR = 'h1, [data-slot="breadcrumb"]';
+/**
+ * 頁首的頁面名稱（h1）或麵包屑。必須限定在版型的頁首（page-header）裡：後台外框（AppShell.tsx）在二級以下的頁面另有一條麵包屑，
+ * 用版型的頁面把它藏起來，而它排在前面。不限定時會等那條藏起來的，逾時後判失敗（部署 run 50766463035 的 7 頁）。
+ */
+export const HEADING_SELECTOR = '[data-slot="page-header"] h1, [data-slot="page-header"] [data-slot="breadcrumb"]';
 /** 被導向登入頁或 /demo/otp 時，不量也不當成展示站的內容。 */
 const NOT_SHOWCASE = (pathname) => pathname.startsWith('/login') || pathname.startsWith('/demo/otp');
 
@@ -192,6 +196,7 @@ export async function visitPage(page, spec, { expected } = {}) {
     measured = await page.evaluate(measureInBrowser);
     problems.push(...measureProblems(measured, expected).map((p) => `${spec.path} ${p}`));
   }
-  if (problems.length > 0) throw new Error(problems.join('；'));
+  // 失敗時也寫出量到的值，不必重跑才知道
+  if (problems.length > 0) throw new Error([...problems, ...(measured ? [`量到：${measureDetail(measured)}`] : [])].join('；'));
   return { detail: measured ? measureDetail(measured) : '' };
 }
