@@ -81,7 +81,7 @@ const TARGETS: Target[] = [
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
   // 共有人同意區（#1052）：用測試建立的共有物件，依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
   // 業者主辦與送簽後的樣子沒有量：沒有互動元件，結構與下面這三個狀態共用同一組元素
-  { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...BACKOFFICE, waitForButton: '不同意' },
+  { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...BACKOFFICE, prepare: (p, s) => resetCoOwnerNotice(p, s.coOwnedContractId), waitForButton: '不同意' },
   {
     name: '新版案件詳情的共有人同意（上傳表單）',
     path: (s) => `/cases/${s.coOwnedCaseId}`,
