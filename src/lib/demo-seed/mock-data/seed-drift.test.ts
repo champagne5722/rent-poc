@@ -8,16 +8,16 @@ import type { PropertyAssetRow } from '../../asset-list/row';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
-import { DEMO_ASSET_ACCOUNTS, demoAssetRows } from './asset-list-rows';
 import { ACCOUNTS } from './organizations';
 import { assetDriftOf, KNOWN_SEED_DRIFT, type AssetDrift } from './seed-drift';
-import { createSeedCtx, runMockSeedWith, taipeiDate } from './seed/run';
+import { SPEC_ASSET_ACCOUNTS, specEstablishedProperties } from './seed-drift-spec';
+import { createSeedCtx, runMockSeedWith } from './seed/run';
 import type { SeedCtx } from './seed/ctx';
 import type { CaseRec } from './cases';
 import type { AccountEmail, OrgCode } from './codes';
 
-// 畫面版（mock-data）與資料庫種子推導的狀態一致（#937）：種子建好後，用每個示範帳號讀資料庫的資產列表，
-// 和畫面版同一個帳號的列逐物件比對健康度與各租賃單位的案件狀態。不一致時列出物件代號與兩邊的值。
+// 畫面版（示範資料規格，由 seed-drift-spec.ts 推導）與資料庫種子推導的狀態一致（#937）：種子建好後，用每個示範帳號讀資料庫的資產列表，
+// 和規格同一個帳號的物件逐物件比對健康度與各租賃單位的案件狀態。不一致時列出物件代號與兩邊的值。
 // 種子做不到、畫面版已標明暫時不同的項目，登記在 seed-drift.ts 的 KNOWN_SEED_DRIFT；登記了卻已一致，也算失敗。
 
 const NOW = new Date();
@@ -111,9 +111,9 @@ describe('畫面版與資料庫種子的物件狀態一致（#937）', () => {
   it('每個示範帳號看到的每個物件：健康度與各租賃單位的案件狀態兩邊相同', async () => {
     const drift: AssetDrift[] = [];
     // 規格 4.4 的八個帳號都是組織的管理員，所以都在 ORG_ADMINS 裡
-    expect(DEMO_ASSET_ACCOUNTS.every((a) => ORG_ADMINS.includes(a.email))).toBe(true);
+    expect(SPEC_ASSET_ACCOUNTS.every((a) => ORG_ADMINS.includes(a.email))).toBe(true);
     for (const email of ORG_ADMINS) {
-      const mock = demoAssetRows(email, taipeiDate(NOW)).filter((r): r is PropertyAssetRow => r.view === 'property' && r.established);
+      const mock = specEstablishedProperties(email);
       const live = await liveRowsOf(email);
       if (live === null) {
         if (mock.length > 0) drift.push({ key: `${email} 帳號`, text: `${email}：畫面版看得到 ${mock.length} 個物件，種子沒有建立這個帳號或組織` });

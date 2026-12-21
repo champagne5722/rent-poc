@@ -1,4 +1,4 @@
-import { ASSET_HEALTH_LABEL, type AssetUnit, type PropertyAssetRow } from '../../asset-list/row';
+import { ASSET_HEALTH_LABEL, type AssetHealth, type PropertyAssetRow } from '../../asset-list/row';
 import type { AccountEmail } from './codes';
 
 // 畫面版（mock-data）與資料庫種子推導的物件狀態比對（#937）。純函式：兩邊的資產列表列（同一個帳號看到的）逐物件比對
@@ -11,9 +11,18 @@ export interface AssetDrift {
   text: string;
 }
 
-const casesText = (u: AssetUnit | undefined) => (u ? u.cases.map((c) => `${c.caseName}（${c.stateLabel}）`).sort().join('、') || '沒有進行中的案件' : '沒有這個租賃單位');
+/** 規格那一邊的物件（seed-drift-spec.ts 由示範資料規格推導）：只有比對用到的欄位。 */
+export interface SpecProperty {
+  /** 物件代號。 */
+  id: string;
+  title: string;
+  health: AssetHealth;
+  units: { label: string; cases: { caseName: string; stateLabel: string }[] }[];
+}
 
-export function assetDriftOf(email: AccountEmail, mock: readonly PropertyAssetRow[], live: readonly PropertyAssetRow[]): AssetDrift[] {
+const casesText = (u: { cases: readonly { caseName: string; stateLabel: string }[] } | undefined) => (u ? u.cases.map((c) => `${c.caseName}（${c.stateLabel}）`).sort().join('、') || '沒有進行中的案件' : '沒有這個租賃單位');
+
+export function assetDriftOf(email: AccountEmail, mock: readonly SpecProperty[], live: readonly PropertyAssetRow[]): AssetDrift[] {
   const out: AssetDrift[] = [];
   const liveByTitle = new Map(live.map((r) => [r.title, r]));
   for (const m of mock) {
