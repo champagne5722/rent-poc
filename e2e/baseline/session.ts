@@ -87,14 +87,24 @@ function hmrMessageType(message: string): string {
   return '';
 }
 
+/** 開登入頁，等到「登入表單出現」或「已登入而被導走」其中一個（各最多 10 秒）。登入頁對已登入的人用 redirect()，goto 先回來、網址還是 /login，之後才轉走（#1222）。 */
+async function openLogin(page: Page): Promise<'form' | 'away'> {
+  await page.goto('/login');
+  if (!new URL(page.url()).pathname.startsWith('/login')) return 'away';
+  return Promise.race([
+    page.getByLabel('email').waitFor({ state: 'visible', timeout: 10_000 }).then(() => 'form' as const),
+    page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 10_000, waitUntil: 'commit' }).then(() => 'away' as const),
+  ]);
+}
+
 /** 用 email 驗證碼登入。回傳登入後的網址。第一次登入的 email 會停在 /login?notice=no-identity。 */
 export async function signIn(page: Page, email: string): Promise<string> {
   await expect(async () => {
-    await page.goto('/login');
     // 已經登入的 context 會被導走
-    if (!new URL(page.url()).pathname.startsWith('/login')) return;
-    await page.getByLabel('email').fill(email);
-    await page.getByRole('button', { name: '寄送驗證碼' }).click();
+    if ((await openLogin(page)) === 'away') return;
+    // 每一步都有短逾時：表單在填寫途中被導走時丟出錯誤，讓 toPass 重試，不等到整個測試逾時
+    await page.getByLabel('email').fill(email, { timeout: 5_000 });
+    await page.getByRole('button', { name: '寄送驗證碼' }).click({ timeout: 5_000 });
     await expect(page.getByText('驗證碼已寄出')).toBeVisible({ timeout: 5_000 });
     const code = await readOtpFor(page, email);
     await page.keyboard.type(code);
@@ -118,9 +128,12 @@ export async function signInCached(page: Page, email: string): Promise<string> {
     try {
       const state = JSON.parse(fs.readFileSync(file, 'utf8')) as { cookies: Parameters<BrowserContext['addCookies']>[0] };
       await page.context().addCookies(state.cookies);
+      // 帶著 cookie 開登入頁：被導走就是真的已登入，直接回來；還看得到登入表單就是 cookie 失效，清掉再走完整登入
+      if ((await openLogin(page)) === 'away') return page.url();
     } catch {
-      // 檔案壞掉就當作沒有快取，走完整登入
+      // 檔案壞掉或登入頁沒有反應：當作沒有快取
     }
+    await page.context().clearCookies();
   }
   const url = await signIn(page, email);
   fs.mkdirSync(SIGNIN_CACHE_DIR, { recursive: true });
