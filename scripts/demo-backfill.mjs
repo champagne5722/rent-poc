@@ -24,10 +24,10 @@ const out = { log: console.log.bind(console), error: console.error.bind(console)
 for (const level of ['log', 'info', 'warn', 'error', 'debug']) console[level] = () => {};
 
 let exitCode = 0;
-let connected = false;
+let opened = false;
 try {
   if (gateUrl) process.env.DATABASE_URL = await openSeederLogin(gateUrl, process.env.BACKFILL_DATABASE);
-  connected = true;
+  opened = true;
   const who = (await getPgPool().query('SELECT session_user AS u')).rows[0]?.u;
   if (who !== 'demo_seeder') throw new BackfillError('連線身分必須是 demo_seeder');
   const report = await runDemoBackfill({ now: new Date(), env: process.env });
@@ -39,8 +39,8 @@ try {
   else out.error(`補示範資料失敗：${error instanceof Error ? error.constructor.name : '未知例外'}${error?.code ? `（錯誤碼 ${error.code}）` : ''}`);
   exitCode = 1;
 } finally {
-  if (connected) await getPgPool().end();
-  if (gateUrl && connected) {
+  if (opened) await getPgPool().end();
+  if (gateUrl && opened) {
     await closeSeederLogin(gateUrl).catch((error) => {
       out.error(`種子的登入收不回${error?.code ? `（錯誤碼 ${error.code}）` : ''}`);
       exitCode = 1;

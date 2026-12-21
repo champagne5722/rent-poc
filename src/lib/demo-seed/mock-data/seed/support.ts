@@ -4,7 +4,7 @@ import { logout } from '../../../auth/login-flow';
 import { openSession } from '../../../auth/session-service';
 import type { ActionId } from '../../../access';
 import { authorize, bindAccessContext, Forbidden } from '../../../authorize';
-import { getFileStore } from '../../../file-store';
+import { getFileStore, type FileStore, type ObjectKey } from '../../../file-store';
 import type { Mailer } from '../../../mailer';
 import type { OperatorRuns } from '../../../ownership/desk';
 import { assertClock } from '../../../pg/clock';
@@ -64,6 +64,14 @@ export const noMailMailer: Mailer = {
 
 export function flowDepsOf(deps: MockSeedDeps): FlowDeps {
   return { store: deps.store ?? getFileStore('general'), mailer: deps.mailer ?? noMailMailer, now: () => deps.now };
+}
+
+/**
+ * 最佳努力刪除沒登記成功的檔案。刪不掉時留下孤兒檔，沒有紀錄指到它，不蓋掉原本的原因：
+ * 示範站上補資料的身分對 general 檔案區沒有刪除權限（#1252）。
+ */
+export async function discardFile(store: FileStore, key: ObjectKey): Promise<void> {
+  await store.delete(key).catch(() => {});
 }
 
 /** 正式的寫入路徑擋下這一步。呼叫端記成做不到，不中斷整批。合約流程的迴圈只認 FlowBlocked，所以繼承它。 */

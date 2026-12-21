@@ -90,7 +90,7 @@ async function main(mode, project) {
   const pool = `projects/${projectNumber}/locations/global/workloadIdentityPools/${NAME}`;
   const workflowRef = `${github.full_name}/${WORKFLOW}@${REF}`;
   const principal = `principalSet://iam.googleapis.com/${pool}/attribute.workflow_ref/${workflowRef}`;
-  const mapping = 'google.subject=assertion.sub,attribute.workflow_ref=assertion.workflow_ref';
+  const mapping = { 'google.subject': 'assertion.sub', 'attribute.workflow_ref': 'assertion.workflow_ref' };
   // job_workflow_ref 是「實際執行這個工作的 workflow 檔」：demo-backfill 呼叫的驗收 workflow 會是別的檔，因此拿不到這個身分
   const condition = [
     `assertion.repository_id == '${github.id}'`,
@@ -108,16 +108,21 @@ async function main(mode, project) {
     gcloud(...POLICY_COMMAND[on], 'add-iam-policy-binding', resource, `--member=${who}`, `--role=${role}`, `--condition=${cond ? `expression=${cond.of(project)},title=${cond.title}` : 'None'}`, '--quiet');
 
   const poolArgs = ['--location=global', `--workload-identity-pool=${NAME}`];
+  /** 曾被人收回（停用或刪除）的資源。還原由人決定，--apply 遇到時停下。 */
+  const recalled = new Set();
   const readPool = () => {
     const found = readG(['iam', 'workload-identity-pools', 'describe', NAME, '--location=global'], { missingOk: true });
-    if (found?.state === 'DELETED') throw new SetupError('身分池曾被刪除，30 天內名稱不能重用。先照文件的收回步驟還原它，再重跑');
-    if (found?.disabled) throw new SetupError('身分池已停用。先照文件的收回步驟重新啟用它，再重跑');
+    if (found?.state === 'DELETED') {
+      recalled.add(`身分池已刪除，30 天內名稱不能重用。要重新設定，先還原：gcloud iam workload-identity-pools undelete ${NAME} --location=global --project ${project}`);
+      return null;
+    }
+    if (found?.disabled) recalled.add(`身分池已停用。要重新設定，先啟用：gcloud iam workload-identity-pools update ${NAME} --location=global --project ${project} --no-disabled`);
     return found;
   };
   const readProvider = () => readG(['iam', 'workload-identity-pools', 'providers', 'describe', PROVIDER, ...poolArgs], { missingOk: true });
   const providerOk = (p) =>
     p?.state === 'ACTIVE' && !p.disabled && p.attributeCondition === condition && p.oidc?.issuerUri === ISSUER &&
-    Object.keys(p.attributeMapping ?? {}).length === 2 && p.attributeMapping['google.subject'] === 'assertion.sub' && p.attributeMapping['attribute.workflow_ref'] === 'assertion.workflow_ref';
+    Object.keys(p.attributeMapping ?? {}).length === Object.keys(mapping).length && Object.entries(mapping).every(([k, v]) => p.attributeMapping[k] === v);
   const readFlags = () => readG(['sql', 'instances', 'describe', INSTANCE]).settings?.databaseFlags ?? [];
   const readDbUser = () => readG(['sql', 'users', 'list', `--instance=${INSTANCE}`]).some((u) => u.name === dbLogin && u.type === 'CLOUD_IAM_SERVICE_ACCOUNT');
   const readSecretInfo = (name) => readG(['secrets', 'describe', name], { missingOk: true });
@@ -160,16 +165,20 @@ async function main(mode, project) {
   }
 
   const variables = () => new Map(read('gh', ['variable', 'list', '--json', 'name,value']).map((v) => [v.name, v.value]));
-  const saInfo = () => readG(['iam', 'service-accounts', 'describe', sa], { missingOk: true });
+  const saInfo = () => {
+    const found = readG(['iam', 'service-accounts', 'describe', sa], { missingOk: true });
+    if (found?.disabled) recalled.add(`專用服務帳號已停用。要重新設定，先啟用：gcloud iam service-accounts enable ${sa} --project ${project}`);
+    return found;
+  };
 
   /** 每一步：done 查現況，commands 是要執行的指令（列出與執行用同一份）。順序就是執行順序，repo 變數最後寫。 */
   const steps = [
-    { title: '建立補資料專用的服務帳號', done: () => saInfo() !== null, commands: () => [['gcloud', gcloud('iam', 'service-accounts', 'create', NAME, '--display-name=rent-poc demo backfill', '--quiet')]] },
-    { title: '建立專用的身分池', done: () => readPool() !== null, commands: () => [['gcloud', gcloud('iam', 'workload-identity-pools', 'create', NAME, '--location=global', '--display-name=rent-poc demo backfill', '--quiet')]] },
+    { title: '建立補資料專用的服務帳號', done: () => { const found = saInfo(); return found !== null && !found.disabled; }, commands: () => [['gcloud', gcloud('iam', 'service-accounts', 'create', NAME, '--display-name=rent-poc demo backfill', '--quiet')]] },
+    { title: '建立專用的身分池', done: () => { const found = readPool(); return found !== null && !found.disabled; }, commands: () => [['gcloud', gcloud('iam', 'workload-identity-pools', 'create', NAME, '--location=global', '--display-name=rent-poc demo backfill', '--quiet')]] },
     {
       title: '身分提供者只接受 demo 分支上手動啟動的 demo-backfill',
       done: () => readPool() !== null && providerOk(readProvider()),
-      commands: () => [['gcloud', gcloud('iam', 'workload-identity-pools', 'providers', readPool() !== null && readProvider() ? 'update-oidc' : 'create-oidc', PROVIDER, ...poolArgs, `--issuer-uri=${ISSUER}`, `--attribute-mapping=${mapping}`, `--attribute-condition=${condition}`, '--quiet')]],
+      commands: () => [['gcloud', gcloud('iam', 'workload-identity-pools', 'providers', readPool() !== null && readProvider() ? 'update-oidc' : 'create-oidc', PROVIDER, ...poolArgs, `--issuer-uri=${ISSUER}`, `--attribute-mapping=${Object.entries(mapping).map((e) => e.join('=')).join(',')}`, `--attribute-condition=${condition}`, '--quiet')]],
     },
     {
       title: '讓這個 workflow 能使用專用服務帳號',
@@ -232,6 +241,9 @@ async function main(mode, project) {
   const pending = [];
   // 先查完全部現況再動手：讀不到現況時一個變更都不做
   for (const step of steps) if (!(await step.done())) pending.push(step);
+
+  for (const r of recalled) say(`注意：${r}`);
+  if (mode === 'apply' && recalled.size > 0) throw new SetupError('有資源曾被收回。還原由人決定，沒有執行任何變更');
 
   if (mode !== 'verify') {
     if (pending.length === 0) say('沒有要做的變更：每一項都已符合。');

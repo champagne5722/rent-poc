@@ -9,6 +9,10 @@ const argv = process.argv.slice(2);
 appendFileSync(process.env.FAKE_LOG, `${JSON.stringify([tool, ...argv])}\n`);
 const state = JSON.parse(readFileSync(process.env.FAKE_STATE, 'utf8'));
 const save = () => writeFileSync(process.env.FAKE_STATE, JSON.stringify(state));
+const set = (change) => {
+  change();
+  save();
+};
 const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v));
 const fail = (m) => {
   console.error(m);
@@ -63,10 +67,10 @@ if (state.failWith && !cmd.startsWith('projects describe')) fail(state.failWith)
 const provider = 'iam workload-identity-pools providers';
 if (cmd.startsWith('projects describe')) out({ projectId: words[2], projectNumber: '987654321' });
 else if (cmd.startsWith('iam service-accounts describe')) out(found(state.sa));
-else if (cmd.startsWith('iam service-accounts create')) (state.sa = { uniqueId: '100000000000000000001' }), save();
+else if (cmd.startsWith('iam service-accounts create')) set(() => (state.sa = { uniqueId: '100000000000000000001' }));
 else if (cmd.startsWith('iam service-accounts keys list')) out(state.keys ?? []);
 else if (cmd.startsWith('iam workload-identity-pools describe')) out(found(state.pool));
-else if (cmd.startsWith('iam workload-identity-pools create')) (state.pool = { state: 'ACTIVE' }), save();
+else if (cmd.startsWith('iam workload-identity-pools create')) set(() => (state.pool = { state: 'ACTIVE' }));
 else if (cmd.startsWith(`${provider} list`)) out(state.provider ? [state.provider, ...(state.extraProviders ?? [])] : []);
 else if (cmd.startsWith(`${provider} describe`)) out(found(state.provider));
 else if (cmd.startsWith(`${provider} create-oidc`) || cmd.startsWith(`${provider} update-oidc`)) {
@@ -74,13 +78,13 @@ else if (cmd.startsWith(`${provider} create-oidc`) || cmd.startsWith(`${provider
   state.provider = { name: 'x/providers/github-demo-backfill', state: 'ACTIVE', attributeCondition: flag('attribute-condition'), attributeMapping: mapping, oidc: { issuerUri: flag('issuer-uri') } };
   save();
 } else if (cmd.startsWith('secrets describe')) out(found(state.secrets[words[2]]));
-else if (cmd.startsWith('secrets create')) (state.secrets[words[2]] = { value: null }), save();
-else if (cmd.startsWith('secrets versions add')) (state.secrets[words[3]].value = stdin()), save();
+else if (cmd.startsWith('secrets create')) set(() => (state.secrets[words[2]] = { value: null }));
+else if (cmd.startsWith('secrets versions add')) set(() => (state.secrets[words[3]].value = stdin()));
 else if (cmd.startsWith('secrets versions access')) out(found(state.secrets[flag('secret')]?.value ?? undefined));
 else if (cmd.startsWith('sql instances describe')) out({ settings: { databaseFlags: state.flags } });
 else if (cmd.startsWith('sql instances patch')) {
   state.flags = flag('database-flags').replace(/^\^~\^/, '').split('~').map((p) => ({ name: p.split('=')[0], value: p.split('=')[1] }));
   save();
 } else if (cmd.startsWith('sql users list')) out(state.sqlUsers);
-else if (cmd.startsWith('sql users create')) state.sqlUsers.push({ name: words[3], type: 'CLOUD_IAM_SERVICE_ACCOUNT' }), save();
+else if (cmd.startsWith('sql users create')) set(() => state.sqlUsers.push({ name: words[3], type: 'CLOUD_IAM_SERVICE_ACCOUNT' }));
 else fail(`gcloud 替身不認得：${cmd}`);
