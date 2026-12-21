@@ -5,11 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { actAsContext, setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
+import { isUlid } from '../pg/ulid';
 import { loadCaseListNext } from './load';
 
-vi.mock('@/lib/current-request-context', async () => ({
-  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
-}));
 vi.mock('../current-request-context', async () => ({
   requestContext: (await import('./../pg/route-test-kit')).stubRequestContext,
 }));
@@ -50,7 +48,7 @@ describe('loadCaseListNext：資料只來自資料庫（#987）', () => {
       if (result.kind !== 'ok') return;
       expect(Object.keys(result)).toEqual(['kind', 'rows']);
       expect(result.rows.length).toBeGreaterThan(0);
-      expect(result.rows.every((r) => !('source' in r))).toBe(true);
+      expect(result.rows.every((r) => !('source' in r) && isUlid(r.id))).toBe(true);
     } finally {
       vi.unstubAllEnvs();
     }
