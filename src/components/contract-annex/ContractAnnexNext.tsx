@@ -10,6 +10,7 @@ import type { ContractAnnexView } from '@/lib/contract-annex/view';
 import { conditionAnnexIssues, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
 import { renderRepairAnnex, repairAnnexIssues, repairAnnexSigningDateLine } from '@/lib/master-lease-annex/repair';
 import { NAV_LABEL } from '@/lib/nav/labels';
+import LegalReviewNotice from '@/components/contract-doc/LegalReviewNotice';
 import ConditionAnnexForm from './ConditionAnnexForm';
 import RepairAnnexForm from './RepairAnnexForm';
 
@@ -103,6 +104,7 @@ export default function ContractAnnexNext({ view, demo = false, onSave: onSavePr
       }
       aside={{ facts: view.facts }}
     >
+      <LegalReviewNotice notice={view.legalNotice} />
       {view.lockedReason ? (
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />

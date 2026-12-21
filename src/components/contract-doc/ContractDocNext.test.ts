@@ -442,3 +442,16 @@ describe('新版文件頁的送簽（#945）', () => {
     expect(text(online)).not.toContain('下載掃描檔');
   });
 });
+
+describe('法務審閱標示（#1195）', () => {
+  it('doc 帶 legalNotice 時文件頁顯示；沒有時不顯示', () => {
+    const doc = open('P-04');
+    const notice = '住宅包租契約書範本 v4 未經法務審閱，不得用於正式簽約';
+    expect(text(renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...doc, legalNotice: notice } })))).toContain(notice);
+    expect(text(renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...doc, legalNotice: null } })))).not.toContain('未經法務審閱');
+  });
+
+  it('示範資料每一種合約的文件頁都顯示標示', () => {
+    for (const code of ['L-05b', 'M-05b', 'P-04', 'S-03', 'R-05b']) expect(text(render(code)), code).toContain('未經法務審閱，不得用於正式簽約');
+  });
+});

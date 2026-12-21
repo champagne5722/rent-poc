@@ -1,6 +1,7 @@
 import { authorize, bindAccessContext, Forbidden } from '../authorize';
 import { getCase, getOrgName } from '../case-store';
 import { getContract, getContractCaseId } from '../contracts';
+import { readDocPermissions } from '../contract-doc/permissions';
 import { requestContext } from '../current-request-context';
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
@@ -28,7 +29,9 @@ export async function loadContractAnnex(id: string, kind: AnnexKind): Promise<Co
       const caseRecord = caseId ? await getCase(tx, caseId) : null;
       if (!caseRecord) return null;
       const hostName = (await getOrgName(tx, caseRecord.orgId)) ?? '';
-      return annexViewOfContract(contract, { id: caseRecord.id, title: caseRecord.title }, hostName, kind);
+      // 能不能編輯和儲存 API（PUT /api/contracts/[id]）用同一份規則：contract.draft_send，不看案件狀態
+      const { canWrite } = await readDocPermissions(tx, id);
+      return annexViewOfContract(contract, { id: caseRecord.id, title: caseRecord.title }, hostName, kind, { canWrite });
     });
     return view ? { kind: 'ok', view } : { kind: 'not_found' };
   } catch (error) {

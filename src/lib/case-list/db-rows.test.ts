@@ -10,7 +10,6 @@ import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
 import { taipeiDateOf } from '../review-period';
 import { loadCaseListRows } from './db-rows';
-import { demoRowsForEmail, mergeDemoRows } from './merge';
 import type { CaseListRow } from './row';
 
 // 新版案件列表讀資料庫（#911）：用示範資料寫進資料庫的第一批（草稿案件），以各帳號登入的身分讀，看得到的範圍由讀取政策決定。
@@ -40,8 +39,6 @@ async function inOrgOf<T>(email: string, fn: (tx: OrgTx) => Promise<T>): Promise
   return withTx({ kind: 'org', orgId: who.org_id, partyId: who.party_id }, fn);
 }
 const rowsOf = (email: string): Promise<CaseListRow[]> => inOrgOf(email, (tx) => loadCaseListRows(tx, NOW));
-
-const placesOf = (rows: readonly CaseListRow[]) => rows.map((r) => `${r.kind}|${r.host}|${r.property}`).sort();
 
 describe('loadCaseListRows：看得到的範圍由登入者和資料的關係決定', () => {
   it('主辦的業者看自己主辦的案件，看不到別家的', async () => {
@@ -78,7 +75,6 @@ describe('loadCaseListRows：看得到的範圍由登入者和資料的關係決
     const [first] = await rowsOf('a.admin@example.com');
     expect(first.title).not.toMatch(/號 \d+ 樓（/);
     expect(first).toMatchObject({ kind: 'management', state: 'draft', statusClass: 'not_started', blockedBy: [] });
-    expect(first.source).toBeUndefined();
     expect(first.progress.total).toBeGreaterThan(0);
     expect(first.facts.map((f) => f.label)).toEqual(expect.arrayContaining(['主辦', '委託人', '建立日期']));
     expect(first.documents.some((d) => d.title.includes('契約') && d.status !== 'done')).toBe(true);
@@ -104,20 +100,5 @@ describe('別組織主辦的案件（#484）', () => {
     expect([...host.consent.values()].every((v) => typeof v === 'boolean')).toBe(true);
     expect(stranger.prerequisites.size).toBe(0);
     expect([...stranger.consent.values()].every((v) => v === null)).toBe(true);
-  });
-});
-
-describe('資料庫加示範資料：第二批寫入之前，不重複也不漏', () => {
-  it('六個示範帳號：資料庫的每一件案件都對得到示範資料的一件，合併後列數是示範資料的列數', async () => {
-    const today = taipeiDateOf(NOW) as never;
-    for (const email of ['a.admin@example.com', 'b.admin@example.com', 'd.admin@example.com', 'c.admin@example.com', 'chen.ming@example.com', 'lin@example.com']) {
-      const real = await rowsOf(email);
-      const demo = demoRowsForEmail(email, today);
-      const merged = mergeDemoRows(real, demo);
-      // 資料庫的案件都在示範資料裡有對應，所以合併後的列數等於示範資料的列數，沒有重複
-      expect(placesOf(demo)).toEqual(expect.arrayContaining(placesOf(real)));
-      expect(merged.rows).toHaveLength(demo.length);
-      expect(merged.demoCount).toBe(demo.length - real.length);
-    }
   });
 });

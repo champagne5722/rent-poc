@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { boundTemplateOf, currentTemplate, unreviewedNotice } from '../template-registry';
 import type { Contract, ContractEvent } from '../types';
 import { contractDocOf, type ContractDocInput } from './derive';
+
+// 只有「已審閱」那一題要換掉範本查詢，其餘照真實登錄
+vi.mock('../template-registry', async (original) => {
+  const actual = await original<typeof import('../template-registry')>();
+  return { ...actual, boundTemplateOf: vi.fn(actual.boundTemplateOf) };
+});
 
 // 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀。純函式，不連資料庫。
 // 對映的 11 處（#875 結案留言）：網址 id、文件名、狀態、當事人稱謂、簽署人角色、簽署狀態、簽署日、下一步、設備提供者、歷程事件、關聯文件。
@@ -482,5 +489,35 @@ describe('contractDocOf：草稿的送簽前判斷（#945、#1116）', () => {
 
   it('送簽之後的合約沒有 sendPlan', () => {
     expect(contractDocOf(input({ contract: contract({ status: 'awaiting_tenant' }) })).sendPlan ?? null).toBeNull();
+  });
+});
+
+describe('contractDocOf：法務審閱標示（#1195）', () => {
+  const NAMES = { lease: '住宅租賃契約書', management: '住宅租賃委託管理契約書', master_lease: '住宅包租契約書', sublease: '住宅轉租契約書', letting_mandate: '房屋委託租賃契約書' } as const;
+  const bound = (type: Contract['contract_type'], templateId: string | undefined, templateVersion: number | undefined) =>
+    contract({ contract_type: type, fields: { ...leaseFields, templateId, templateVersion } as unknown as Contract['fields'] } as unknown as Partial<Contract>);
+  const latest = (type: Contract['contract_type']) => currentTemplate(type)!;
+
+  it.each(Object.keys(NAMES) as (keyof typeof NAMES)[])('%s：綁定的範本未經法務審閱時顯示，文字和 PDF 同一個函式', (type) => {
+    const t = latest(type);
+    const doc = contractDocOf(input({ contract: bound(type, t.id, t.version) }));
+    expect(doc.legalNotice).toBe(unreviewedNotice(t));
+    expect(doc.legalNotice).toContain('未經法務審閱，不得用於正式簽約');
+  });
+
+  it('包租契約書範本 v4 的句子帶範本名稱與版本', () => {
+    expect(contractDocOf(input({ contract: bound('master_lease', 'master-lease-agreement', 4) })).legalNotice).toBe('住宅包租契約書範本 v4 未經法務審閱，不得用於正式簽約');
+  });
+
+  it('綁定的範本查不到（沒綁、或版本不在登錄）：顯示通用句', () => {
+    const generic = '本文件的範本未經法務審閱，不得用於正式簽約';
+    expect(contractDocOf(input({ contract: bound('lease', undefined, undefined) })).legalNotice).toBe(generic);
+    expect(contractDocOf(input({ contract: bound('master_lease', 'master-lease-agreement', 999) })).legalNotice).toBe(generic);
+  });
+
+  it('範本已審閱：不顯示', () => {
+    const reviewed = { ...latest('lease'), legalReviewed: true };
+    vi.mocked(boundTemplateOf).mockReturnValueOnce(reviewed);
+    expect(contractDocOf(input()).legalNotice).toBeNull();
   });
 });

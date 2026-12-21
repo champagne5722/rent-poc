@@ -56,6 +56,8 @@ export interface ContractDocView {
    * 沒有附件頁的合約是 null 或不帶。
    */
   attachments?: { kind: 'condition' | 'repair'; label: string }[] | null;
+  /** 範本還沒經法務審閱時，畫面要寫的標示，和 PDF 每頁印的是同一句。已審閱的範本是 null（#1195）。 */
+  legalNotice?: string | null;
   /** 委託標的清單：每個租賃單位的委託範圍。 */
   targets: { unit: string; scope: string[] }[] | null;
   conditionReport: string | null;

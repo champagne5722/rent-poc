@@ -10,6 +10,7 @@ import { ResendConfirm, SignActionButtons, SignFeedbackView, useSignActions } fr
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import { CopyButton, DownloadLink, PreviewLink, RefetchButton, VoidButton } from './DocActionButtons';
+import LegalReviewNotice from './LegalReviewNotice';
 import PaperSigning from './PaperSigning';
 import { SendBlockersNote, SendButton } from './SendActions';
 import { DOC_ACTION_LABELS, type DocActionKey } from '@/lib/contract-doc/actions';
@@ -156,6 +157,7 @@ export default function ContractDocNext({ doc, notice }: ContractDocNextProps) {
           {notice}
         </p>
       )}
+      <LegalReviewNotice notice={doc.legalNotice} />
       <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone} />
 
       <Section title="當事人">
