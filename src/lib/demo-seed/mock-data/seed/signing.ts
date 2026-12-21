@@ -3,7 +3,7 @@ import { createCertificateSubscriber } from '../../../inspection-certificates/su
 import { createCaseDocumentSubscriber } from '../../../case-documents/subscriber';
 import { createCoOwnerConsentSubscriber } from '../../../co-owner-consent/signing-subscriber';
 import { createDsFetch, verifySignersEnabled } from '../../../dottedsign';
-import { buildObjectKey, getFileStore, type FileStore } from '../../../file-store';
+import { buildObjectKey, getFileStore, sha256Hex, type FileStore } from '../../../file-store';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgContext, OrgTx } from '../../../pg/with-tx';
@@ -57,6 +57,21 @@ function keepingSentPdf(base: SigningProvider, files: FileStore, orgId: string):
   };
 }
 
+/**
+ * 已簽 PDF 的位置固定。檔案寫好、資料庫還沒記下就中斷時，重跑會再寫同一個位置。
+ * 內容相同就不重寫：Cloud Storage 的覆寫需要刪除權限，補資料的身分對已簽文件沒有這個權限（#1252）。
+ */
+function skippingSameContent(files: FileStore): FileStore {
+  return {
+    ...files,
+    write: async (key, bytes, meta) => {
+      const existing = await files.read(key);
+      if (existing && Buffer.from(existing).equals(Buffer.from(bytes))) return { sha256: sha256Hex(bytes), byteSize: bytes.length };
+      return files.write(key, bytes, meta);
+    },
+  };
+}
+
 const liveProviders = new WeakMap<SeedCtx, SigningProvider | null>();
 
 /**
@@ -96,7 +111,8 @@ export function seedSigningFor(ctx: SeedCtx, org: OrgHandle): SeedSigning {
   const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
   let clock = ctx.now;
   const now = () => clock;
-  const files = ctx.deps.store ?? getFileStore('signed-document');
+  const stored = ctx.deps.store ?? getFileStore('signed-document');
+  const files = ctx.keepSentPdf ? skippingSameContent(stored) : stored;
   // 每個交易都把資料庫的「現在」撥到種子的時鐘：業別核對、申請有效、物件核對這些在讀取當下判定的規則，才會用當時的狀態（ADR-0115 第 4 點）
   const atClock = <R,>(c: OrgContext, fn: (tx: OrgTx) => Promise<R>) =>
     withTx(c, async (tx) => {

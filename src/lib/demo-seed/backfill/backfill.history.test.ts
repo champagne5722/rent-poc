@@ -54,8 +54,28 @@ afterAll(async () => {
   fs.rmSync(storeRoot, { recursive: true, force: true });
 });
 
+/**
+ * 示範站上專用服務帳號的檔案權限（#1252，scripts/demo-backfill/setup-access.mjs）：能讀、能新增；
+ * 覆寫與刪除（Cloud Storage 的覆寫也要刪除權限）只限送簽 PDF 的暫存區。
+ */
+const withBackfillAccess = (base: FileStore): FileStore => {
+  const deletable = (key: string) => /^org\/[^/]+\/demo-seed-sent\//.test(key);
+  const refuse = () => Object.assign(new Error('沒有 storage.objects.delete'), { code: 403 });
+  return {
+    ...base,
+    write: async (key, bytes, meta) => {
+      if (!deletable(key) && (await base.exists(key))) throw refuse();
+      return base.write(key, bytes, meta);
+    },
+    delete: async (key) => {
+      if (!deletable(key)) throw refuse();
+      return base.delete(key);
+    },
+  };
+};
+
 const mandates = { terminations: 1, repairs: 1 };
-const backfill = (now: Date) => kit.asSeed(() => runDemoBackfill({ now, store, signingProvider, acceptanceMandates: mandates }));
+const backfill = (now: Date) => kit.asSeed(() => runDemoBackfill({ now, store: withBackfillAccess(store), signingProvider, acceptanceMandates: mandates }));
 
 async function quietly<T>(fn: () => Promise<T>): Promise<T> {
   const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -402,13 +422,21 @@ describe('上一次執行停在送簽與完成之間', () => {
       await endMandate(old, 'R-05a');
       // 這一次寫第三個入帳證明檔時失敗，寫 L-05c 的已簽 PDF 也失敗
       let evidence = 0;
-      let signed = 0;
+      let signed: string | null = null;
       const broken: FileStore = { ...store, write: async (key, bytes, meta) => {
         if (key.includes('receipt-evidence') && (evidence += 1) === 3) throw new Error('寫不進去');
-        if (key.includes('/sign-tasks/') && key.includes('signed') && (signed += 1) <= 2) throw new Error('寫不進去');
+        // 檔案已經寫進檔案區，資料庫還沒記下來，這個檔就連不上了：重跑時同一個位置已經有內容相同的檔
+        if (key.includes('/sign-tasks/') && key.includes('signed') && signed === null) {
+          await store.write(key, bytes, meta);
+          signed = key;
+          throw new Error('寫不進去');
+        }
         return store.write(key, bytes, meta);
+      }, read: async (key) => {
+        if (key === signed) throw new Error('寫不進去');
+        return store.read(key);
       } };
-      failedRun = await kit.asSeed(() => runDemoBackfill({ now: NOW, store: broken, signingProvider, acceptanceMandates: mandates }));
+      failedRun = await kit.asSeed(() => runDemoBackfill({ now: NOW, store: withBackfillAccess(broken), signingProvider, acceptanceMandates: mandates }));
       resumed = await backfill(new Date(NOW.getTime() + DAY));
       third = await backfill(new Date(NOW.getTime() + 2 * DAY));
       leftovers = sentPdfs();
