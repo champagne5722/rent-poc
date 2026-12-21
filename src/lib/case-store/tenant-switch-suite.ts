@@ -131,7 +131,7 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       expect((await read(tenantSignedPdf, caseId)).body).toContain('已簽合約暫時無法下載');
     });
 
-    it.each(['', '沒有填 email'])('乙方 email 是「%s」，找不到新承租人：前一位也失去讀取權', async (bad) => {
+    it.each(['', '沒有填 email'])('合約上承租人的 email 是「%s」，找不到新承租人：前一位也失去讀取權', async (bad) => {
       const { caseId, a } = await declinedByA();
       await send(await draft(caseId, bad));
       expect(await activeLessees(caseId)).toEqual([]);
@@ -190,7 +190,7 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       await expectShutOut(a, caseId);
     });
 
-    it('案件目前的合約在簽署中，又送出另一份：成員不變，另一份的乙方讀不到案件', async () => {
+    it('案件目前的合約在簽署中，又送出另一份：成員不變，另一份的承租人讀不到案件', async () => {
       const { caseId, a } = await declinedByA();
       const c = freshEmail('c');
       const stale = await draft(caseId, c);

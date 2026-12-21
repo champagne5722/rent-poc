@@ -286,7 +286,7 @@ describe('更正同一位承租人的 Email 之後', () => {
     const { next } = await copiedThenCorrected();
     const beforeSend = createContractSubscriber().beforeSend!;
     for (const method of ['online', 'paper'] as const) {
-      await expect(inA((tx) => beforeSend(tx, contractSubject(next), { method }))).rejects.toMatchObject({ status: 409, message: expect.stringContaining('乙方的 Email 剛更正') });
+      await expect(inA((tx) => beforeSend(tx, contractSubject(next), { method }))).rejects.toMatchObject({ status: 409, message: expect.stringContaining('承租人的 Email 剛更正') });
     }
   });
 

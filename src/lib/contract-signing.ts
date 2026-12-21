@@ -20,7 +20,7 @@ import { normalizeEmail } from './signing-module/progress';
 import type { SigningSubject } from './signing-module/provider';
 import { SigningRefusal, type SigningSubscriber } from './signing-module/subscriber';
 import { applySigningResult } from './transitions';
-import { signerRoleTitle } from './labels';
+import { partyLabels, signerRoleTitle } from './labels';
 import type { Contract } from './types';
 
 // prepareOutcome 的產出：簽署事件時間的證書判定，以席位 rule_id 為鍵（MIL-70）
@@ -86,7 +86,7 @@ export function createContractSubscriber({
       if (contract.status !== 'draft') throw new SigningRefusal(409, '僅草稿可送簽');
       // 乙方的 email 在產出 PDF 的期間被更正（#1268）：送簽一開始帶入過一次，這裡是最後防線，不把邀請寄到失效的地址。重新送簽會帶入更正後的
       if ((await withCorrectedTenantEmail(tx, await getContractCaseId(tx, subject.id), contract)) !== contract.fields) {
-        throw new SigningRefusal(409, '乙方的 Email 剛更正，請重新送簽');
+        throw new SigningRefusal(409, `${partyLabels(contract.contract_type).partyB}的 Email 剛更正，請重新送簽`);
       }
       // 審閱期閘門（MIL-242）：全部的線上送簽路徑都經過這裡。租賃、轉租、委託管理要有交付日並滿三個曆日。
       // 紙本只警示，不擋（MIL-207）：紙本的送出不經閘門，上傳掃描檔時才比對簽署日與可簽日（MIL-249）。
