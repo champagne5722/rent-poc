@@ -92,6 +92,7 @@ export {
   createCaseFromProperty,
   hostRoleOn,
   listAvailableCaseKinds,
+  listCaseKindBlocks,
   loadCaseEntryFacts,
   loadPracticeEligibility,
   routingForNewCase,

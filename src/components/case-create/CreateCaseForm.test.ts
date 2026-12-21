@@ -114,4 +114,14 @@ describe('CreateCaseForm', () => {
     expect(text(render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'lease' }))).not.toContain('由申請帶入');
     expect(text(render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'sublease' }))).not.toContain('由申請帶入');
   });
+
+  it('讀取中不是錯誤的外框；讀取失敗有重新讀取的按鈕，錯誤的外框（#1255）', () => {
+    const pending = render({ fixedAsset: { id: 'P1', title: '信義路 1 號' }, notice: { message: '正在讀取這件資產的資料。', pending: true } });
+    expect(pending).toContain('role="status"');
+    expect(pending).not.toContain('border-destructive');
+    const failed = render({ fixedAsset: { id: 'P1', title: '信義路 1 號' }, notice: { message: '讀取這件資產的資料失敗。', retry: () => undefined } });
+    expect(failed).toContain('role="alert"');
+    expect(text(failed)).toContain('重新讀取');
+    expect(text(failed)).not.toContain('包租');
+  });
 });

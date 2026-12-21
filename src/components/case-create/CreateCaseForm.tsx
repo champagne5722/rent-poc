@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Button } from '@/components/reui/ui/button';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Label } from '@/components/reui/ui/label';
 import type { BusinessOption } from '@/lib/case-create/businesses';
@@ -31,6 +32,10 @@ export interface RequestSourceView {
 export interface BlockedNotice {
   message: string;
   next?: CreationBlockedNext;
+  /** 讀取失敗時的重試。 */
+  retry?: () => void;
+  /** 正在讀取：不是錯誤，不用錯誤的外框。 */
+  pending?: boolean;
 }
 
 export interface CreateCaseFormProps {
@@ -110,8 +115,13 @@ export default function CreateCaseForm({ fixedAsset, choices, selectedId, onSele
       {kind === 'letting_mandate' && source && <p className="text-sm text-muted-foreground">{`委託租賃案件針對租賃單位「${source.unitName ?? '這個單位'}」。${FROM_REQUEST_NOTE}`}</p>}
       {kind === 'sublease' && <p className="text-sm text-muted-foreground">包租案件的租期會帶入轉租合約，在草稿不能修改。</p>}
       {notice && (
-        <div role="alert" className="flex flex-col gap-1 rounded-md border border-destructive/40 px-3 py-2 text-sm">
+        <div role={notice.pending ? 'status' : 'alert'} className={`flex flex-col gap-1 rounded-md border px-3 py-2 text-sm ${notice.pending ? 'border-border text-muted-foreground' : 'border-destructive/40'}`}>
           <p className="break-words">{notice.message}</p>
+          {notice.retry && (
+            <Button type="button" size="sm" variant="outline" className="self-start" onClick={notice.retry}>
+              重新讀取
+            </Button>
+          )}
           {notice.next && (
             <Link href={notice.next.href} className="inline-flex min-h-9 items-center font-medium underline underline-offset-2">
               {notice.next.label}

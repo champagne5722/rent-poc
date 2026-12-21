@@ -41,7 +41,8 @@ export interface RequestUnitRow {
 /** 受託的租賃單位逐列。建號與權利範圍依租賃單位 ID 對應，沒有對應時顯示未核對。 */
 export function unitRows(units: readonly PracticeRequestUnit[], marks: readonly PracticeRequestUnitMark[]): RequestUnitRow[] {
   const byUnit = new Map(marks.map((mark) => [mark.rental_unit_id, mark]));
-  return units.map((unit) => {
+  // 業者自己新增的分租單位不是屋主交給業者的單位，也不能當包租與委託租賃的擬約標的（伺服端只接受申請原本涵蓋的單位，#1255）
+  return units.filter((unit) => unit.added_by_practice !== true).map((unit) => {
     const mark = byUnit.get(unit.rental_unit_id);
     return {
       propertyId: unit.property_id,
@@ -138,7 +139,7 @@ export function lettingEntry(
 ): LettingEntry {
   if (input.request.kind !== 'letting_mandate') return { state: 'none', rows: [] };
   const state = draftState(input);
-  const unitIdOf = new Map(input.request.units.map((unit) => [unit.property_id, unit.rental_unit_id]));
+  const unitIdOf = new Map(input.request.units.filter((unit) => unit.added_by_practice !== true).map((unit) => [unit.property_id, unit.rental_unit_id]));
   const rows = unitRows(input.request.units, input.marks).map((row) => {
     const caseId = input.cases.find((kase) => kase.case_kind === CASE_KIND_OF.letting_mandate && kase.property_id === row.propertyId && isOpenCase(kase))?.id ?? null;
     return { ...row, caseId, unitId: unitIdOf.get(row.propertyId) ?? '', canDraft: state === 'ready' && caseId === null };

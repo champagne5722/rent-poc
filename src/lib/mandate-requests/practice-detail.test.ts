@@ -3,6 +3,7 @@ import type { PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrinci
 import {
   draftFailure,
   draftState,
+  lettingEntry,
   managementEntry,
   masterLeaseEntry,
   PRINCIPAL_UNAVAILABLE_TEXT,
@@ -173,5 +174,17 @@ describe('擬約失敗的去向', () => {
   it('不認得的碼或沒有訊息：只有文字，沒有連結', () => {
     expect(draftFailure(undefined, undefined, REQUEST_ID)).toEqual({ message: '擬約失敗。請稍後再試。', reloads: false, next: null });
     expect(draftFailure('unknown', 'x', REQUEST_ID).next).toBeNull();
+  });
+});
+
+describe('業者自己新增的分租單位（#1255）', () => {
+  const added: PracticeRequestUnit = { ...unit(2), added_by_practice: true };
+
+  it('不列在受託的租賃單位，也沒有擬約入口：伺服端只接受申請原本涵蓋的單位', () => {
+    expect(unitRows([unit(1), added], []).map((r) => r.name)).toEqual(['地址 1']);
+    const entry = masterLeaseEntry({ request: request({ kind: 'master_lease', units: [unit(1), added] }), cases: [], marks: [], canDraft: true, principal: GRANTED });
+    expect(entry.rows.map((r) => r.propertyId)).toEqual([unit(1).property_id]);
+    const letting = lettingEntry({ request: request({ kind: 'letting_mandate', units: [unit(1), added] }), cases: [], marks: [], canDraft: true, principal: GRANTED });
+    expect(letting.rows.map((r) => r.propertyId)).toEqual([unit(1).property_id]);
   });
 });

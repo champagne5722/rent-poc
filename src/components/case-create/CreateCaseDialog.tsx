@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/reui/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/reui/ui/dialog';
-import { businessOptions, chooseSource, creationPermissionNotice, mandateSources, masterLeaseSources, sourceKeyOf as keyOf, type MandateSource, type RequestLite } from '@/lib/case-create/businesses';
+import { businessOptions, chooseSource, type BusinessContext, creationPermissionNotice, mandateSources, masterLeaseSources, sourceKeyOf as keyOf, type MandateSource, type RequestLite } from '@/lib/case-create/businesses';
 import { assetChoices, submitNewCase, type AssetChoice, type PropertyGroupLite } from '@/lib/case-create/submit';
 import { isRequestSourcedKind, type NewCaseKind } from '@/lib/property-case-entry';
 import CreateCaseForm, { type BlockedNotice, type RequestSourceView } from './CreateCaseForm';
@@ -48,7 +48,9 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState<NewCaseKind>(initialKind);
   const [sourceKey, setSourceKey] = useState('');
-  const [kindsOf, setKindsOf] = useState<{ id: string; kinds: string[]; hostRole?: 'owner' | 'practice' } | null>(null);
+  const [kindsOf, setKindsOf] = useState<{ id: string; kinds: string[]; hostRole?: 'owner' | 'practice'; blocks?: BusinessContext['caseBlocks']; failed?: boolean } | null>(null);
+  // 讀這件資產的資料失敗後重試：改變它就重讀
+  const [kindsTry, setKindsTry] = useState(0);
   const [serverNotice, setServerNotice] = useState<BlockedNotice | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -118,24 +120,27 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
     let cancelled = false;
     fetch(`/api/properties/${encodeURIComponent(targetId)}`)
       .then(async (res) => {
-        const body = (await res.json().catch(() => ({}))) as { data?: { available_case_kinds?: string[]; host_role?: 'owner' | 'practice' } };
-        if (!cancelled) setKindsOf({ id: targetId, kinds: res.ok ? (body.data?.available_case_kinds ?? []) : [], hostRole: res.ok ? body.data?.host_role : undefined });
+        const body = (await res.json().catch(() => ({}))) as { data?: { available_case_kinds?: string[]; host_role?: 'owner' | 'practice'; case_blocks?: BusinessContext['caseBlocks'] } };
+        if (cancelled) return;
+        // HTTP 錯誤也是讀取失敗：不能當成「這件資產沒有能建的案件」（#1255）
+        setKindsOf(res.ok ? { id: targetId, kinds: body.data?.available_case_kinds ?? [], hostRole: body.data?.host_role, blocks: body.data?.case_blocks } : { id: targetId, kinds: [], failed: true });
       })
       .catch(() => {
-        // 讀不到時不擋：伺服端建立時會再檢查一次
-        if (!cancelled) setKindsOf({ id: targetId, kinds: ['sublease'] });
+        if (!cancelled) setKindsOf({ id: targetId, kinds: [], failed: true });
       });
     return () => {
       cancelled = true;
     };
-  }, [open, targetId]);
+  }, [open, targetId, kindsTry]);
 
   const ready = choices !== null && requests !== null;
-  const availableKinds = kindsOf && kindsOf.id === targetId ? kindsOf.kinds : null;
+  const kindsFailed = kindsOf !== null && kindsOf.id === targetId && kindsOf.failed === true;
+  const availableKinds = kindsOf && kindsOf.id === targetId && !kindsOf.failed ? kindsOf.kinds : null;
   const hostRole = kindsOf && kindsOf.id === targetId ? (kindsOf.hostRole ?? null) : null;
+  const caseBlocks = kindsOf && kindsOf.id === targetId ? (kindsOf.blocks ?? null) : null;
   const options = useMemo(
-    () => (ready ? businessOptions({ requests: requests ?? [], assetId: targetId || null, unitIds, availableKinds, hostRole }) : businessOptions({ requests: [], assetId: null, unitIds: null, availableKinds: null }).slice(0, 1)),
-    [ready, requests, targetId, unitIds, availableKinds, hostRole],
+    () => (ready ? businessOptions({ requests: requests ?? [], assetId: targetId || null, unitIds, availableKinds, hostRole, caseBlocks }) : businessOptions({ requests: [], assetId: null, unitIds: null, availableKinds: null }).slice(0, 1)),
+    [ready, requests, targetId, unitIds, availableKinds, hostRole, caseBlocks],
   );
   const option = options.find((o) => o.kind === kind) ?? options[0]!;
   const effectiveKind = option.kind;
@@ -181,8 +186,14 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
   const known = effectiveKind === 'lease' || effectiveKind === 'master_lease' ? (!asset ? (target?.blocked ?? null) : null) : null;
   const mandateLoadFailed = requestsFailed && (effectiveKind === 'management' || effectiveKind === 'letting_mandate');
   const preBlocked = creationPermissionNotice(canCreate) ?? (mandateLoadFailed ? { message: '載入申請失敗，請關閉後再試一次。' } : (option.blocked ?? known));
-  const notice: BlockedNotice | null = serverNotice ?? (loadError ? { message: loadError } : preBlocked);
-  const waitingForKinds = effectiveKind === 'sublease' && !!targetId && availableKinds === null;
+  const retryKinds = () => {
+    setKindsOf(null);
+    setKindsTry((n) => n + 1);
+  };
+  // 讀取中與讀取失敗都在送出前寫出來，不讓使用者看到別的原因（例如沒有生效的包租案件）
+  const waitingForKinds = !!targetId && availableKinds === null && !kindsFailed;
+  const kindsNotice: BlockedNotice | null = kindsFailed ? { message: '讀取這件資產的資料失敗。', retry: retryKinds } : waitingForKinds ? { message: '正在讀取這件資產的資料。', pending: true } : null;
+  const notice: BlockedNotice | null = serverNotice ?? (loadError ? { message: loadError } : (kindsNotice ?? preBlocked));
   const needsSource = isRequestSourcedKind(effectiveKind) && source === null;
 
   const submit = async () => {
@@ -239,7 +250,7 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
               取消
             </Button>
           </DialogClose>
-          <Button size="sm" disabled={!ready || !targetId || pending || preBlocked !== null || waitingForKinds || needsSource} onClick={() => void submit()}>
+          <Button size="sm" disabled={!ready || !targetId || pending || preBlocked !== null || waitingForKinds || kindsFailed || needsSource} onClick={() => void submit()}>
             {pending ? '新增中' : newCaseLabel(option.label)}
           </Button>
         </DialogFooter>

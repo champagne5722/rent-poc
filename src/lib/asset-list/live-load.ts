@@ -5,7 +5,6 @@ import type { BusinessType } from '../cases/transitions';
 import { listAssets, listMovableRows, type Asset, type AssetHolder } from '../movables';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
-import { listPracticeRequests } from '../mandate-requests/repository';
 import { getMyRegistration } from '../practice-entities/applicant';
 import { listPropertyGroups } from '../properties';
 import { toDbContext } from '../request-context';
@@ -114,19 +113,31 @@ export async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
 }
 
 /**
- * 已接受的申請涵蓋的租賃單位（住宅包租 #947、委託管理與委託租賃 #1249）。只有對應業別的業者讀；申請的單位只在申請現在有效時才有。
- * 申請的種類對應的業別：包租對包租業別、委託管理對代管業別、委託租賃對經紀業別。
+ * 業者能從申請建立各種案件的租賃單位（住宅包租 #947、委託管理與委託租賃 #1249、代管租賃 #1255）。
+ * 不讀申請清單：它只回最新 200 筆，較舊的申請會漏掉。改問資料庫自己的來源判定 `registry.request_may_source_case`，
+ * 與伺服端建立案件的檢查同一個函式，逐一詢問業者每一列有來源申請的物件列，所以業者自己新增的分租單位、已結束與已失效的申請自然不算。
+ * 先後接受兩種申請時，先接受那份的物件列會被封存（根因 #1221），它不能當委託管理、委託租賃與包租的來源；代管租賃保留封存列。
+ * 只有對應業別的業者讀。
  */
-export async function readSourceRequestUnits(tx: OrgTx, now: Date, capabilities: readonly OrgCapability[]): Promise<FlowSourceUnitIds> {
+export async function readSourceRequestUnits(tx: OrgTx, _now: Date, capabilities: readonly OrgCapability[]): Promise<FlowSourceUnitIds> {
   const wanted = (['master_lease_business', 'rental_management', 'brokerage'] as const).some((c) => capabilities.includes(c));
   if (!wanted) return {};
-  const accepted = (await listPracticeRequests(tx, now)).filter((r) => r.status === 'accepted');
-  const unitsOf = (kind: string, capability: OrgCapability) =>
-    capabilities.includes(capability) ? new Set(accepted.filter((r) => r.kind === kind).flatMap((r) => r.units.map((u) => u.rental_unit_id))) : new Set<string>();
+  const { rows } = await tx.query<{ rental_unit_id: string; archived: boolean; master_lease: boolean; management: boolean; letting_mandate: boolean; lease: boolean }>(
+    `SELECT p.rental_unit_id, p.archived_at IS NOT NULL AS archived,
+            registry.request_may_source_case(p.source_request_id, p.rental_unit_id, 'master_lease', NULL) AS master_lease,
+            registry.request_may_source_case(p.source_request_id, p.rental_unit_id, 'management', NULL) AS management,
+            registry.request_may_source_case(p.source_request_id, p.rental_unit_id, 'letting_mandate', NULL) AS letting_mandate,
+            registry.request_may_source_case(p.source_request_id, p.rental_unit_id, 'lease', 'managed') AS lease
+       FROM org.properties p
+      WHERE p.source_request_id IS NOT NULL`,
+  );
+  const unitsOf = (capability: OrgCapability, key: 'master_lease' | 'management' | 'letting_mandate' | 'lease', withArchived: boolean) =>
+    new Set(capabilities.includes(capability) ? rows.filter((r) => r[key] && (withArchived || !r.archived)).map((r) => r.rental_unit_id) : []);
   return {
-    masterLease: unitsOf('master_lease', 'master_lease_business'),
-    management: unitsOf('management', 'rental_management'),
-    lettingMandate: unitsOf('letting_mandate', 'brokerage'),
+    masterLease: unitsOf('master_lease_business', 'master_lease', false),
+    management: unitsOf('rental_management', 'management', false),
+    lettingMandate: unitsOf('brokerage', 'letting_mandate', false),
+    lease: unitsOf('rental_management', 'lease', true),
   };
 }
 
@@ -163,6 +174,8 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
         failed: g.verification_status === 'failed',
         type: rep.type,
         size: rep.size,
+        repUnitId: (g.units.find((u) => u.id === g.id) ?? g.units[0])?.rental_unit_id,
+        retiredUnitIds: g.units.filter((u) => u.archived_at === null && !live.includes(u)).map((u) => u.rental_unit_id),
         units: live.map((u) => ({ rentalUnitId: u.rental_unit_id, label: u.unit?.unit_type === 'sublet' ? (u.unit.label ?? u.unit.suffix) : '整戶' })),
         owned,
         // 組的代表單位是第一個（整戶在前）。它封存時，列的編號指向封存的物件列
