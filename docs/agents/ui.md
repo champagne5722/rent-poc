@@ -62,7 +62,7 @@
 1. 在 `src/lib/ui-structure/design-sync.ts` 把 `DESIGN_THEME_FILES` 改成 `DESIGN_THEME_FILES_REUI`（即 linear 加 `theme-reui.css`，後者疊在前者之上）。常數只改這一處，字級與頁首高另有第 3 步。
 2. 執行 `npm run design:sync`，重新產生 `DESIGN.md`。
 3. 執行 `npm test -- src/lib/ui-structure/design-typography.guard.test.ts`。換成 ReUI 版時不接受任何已知差異，測試會列出每一個要手改的欄位與新值（例如 `typography.caption.fontSize` 與 `components.Layout.headerHeight`）。逐項改 `DESIGN.md`，並把 `KNOWN_DESIGN_DIFFS` 清空。
-4. 檢查 `DESIGN.md` 的差異，確認只有預期的值變動；`DESIGN.md` 的文字說明裡沒有色碼，不必另外改。
+4. 檢查 `DESIGN.md` 的差異，確認只有預期的值變動；`DESIGN.md` 的文字說明只准出現 `src/lib/ui-structure/design-sync.ts` 的 `PROSE_HEX_ALLOWED` 列的色碼（不是主題的色票），不必另外改。
 5. 這些檢查必須通過：`npm test -- src/lib/ui-structure/theme-sync.guard.test.ts`、`src/lib/design-theme.test.ts`、`src/lib/ui-structure/theme-contrast.guard.test.ts`，以及 `npm run typecheck` 與 `npm run lint`。
 6. `DESIGN.md` 驅動 antd 頁面，值變動會改變 antd 頁面外觀；交付前要讓使用者看到變動的值。
 

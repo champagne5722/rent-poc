@@ -1,4 +1,4 @@
-// 部署後驗收的設計系統展示站（#1132）：判定規則、流程（只切換尺寸、不寫入）、整頁截圖，以及「驗收腳本的字串對得上畫面的字串」。
+// 部署後驗收的設計系統展示站（#1132）：判定規則、流程（只切換尺寸、不寫入、不存截圖），以及「驗收腳本的字串對得上畫面的字串」。
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,7 +62,7 @@ function fakePage({ theme = true, heading = true, text = '設計系統', status 
 }
 
 // ---- 只看展示站：除了切換尺寸，不按任何會寫入的動作 ----
-test('visitPage：只開頁面與截圖，不點任何東西、不填表', async () => {
+test('visitPage：只開頁面，不點任何東西、不填表', async () => {
   const page = fakePage();
   await visitPage(page, PAGES[0], {});
   assert.deepEqual(page.log.filter((l) => l.startsWith('click:') || l.startsWith('fill')), []);
