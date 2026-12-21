@@ -19,14 +19,16 @@ export type TokenDemoId = 'layers' | 'text' | 'state' | 'controls' | 'density';
 
 function Layers() {
   return (
-    <div data-slot="token-demo" data-layer="page" className="flex gap-4 rounded-xl border p-6">
-      <div data-layer="card" className="flex flex-1 flex-col gap-1 rounded-xl border p-4">
-        <p data-type="title">卡片</p>
-        <p data-type="hint">放在頁面底上的白色面，內容都在這一層。</p>
-      </div>
-      <div data-layer="aside" className="flex w-56 flex-col gap-1 rounded-xl border p-4">
-        <p data-type="title">右欄</p>
-        <p data-type="hint">資訊頁右側的屬性。</p>
+    <div data-slot="token-demo" className="p-4">
+      <div data-layer="page" className="flex gap-4 rounded-xl border p-6">
+        <div data-layer="card" className="flex flex-1 flex-col gap-1 rounded-xl border p-4">
+          <p data-type="title">卡片</p>
+          <p data-type="hint">放在頁面底上的白色面，內容都在這一層。</p>
+        </div>
+        <div data-layer="aside" className="flex w-56 flex-col gap-1 rounded-xl border p-4">
+          <p data-type="title">右欄</p>
+          <p data-type="hint">資訊頁右側的屬性。</p>
+        </div>
       </div>
     </div>
   );
@@ -42,7 +44,7 @@ function TextLevels() {
       </div>
       <div className="flex flex-col gap-1 border-t pt-4">
         <p data-type="body">一般字重：租期從 2027 年 1 月 1 日開始，為期 12 個月。</p>
-        <p data-type="body" className="font-semibold">加粗字重：租期從 2027 年 1 月 1 日開始，為期 12 個月。</p>
+        <p data-type="body-strong">加粗字重：租期從 2027 年 1 月 1 日開始，為期 12 個月。</p>
       </div>
     </div>
   );

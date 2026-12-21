@@ -116,7 +116,7 @@ describe('ReUI 主題：字級、字重與控制項尺寸', () => {
     expect(linearVars['--font-weight-medium']).toBe('500');
     expect(readRepoFile('src/components/reui/patterns/RowGroup.tsx')).toContain('px-(--list-padding-x)');
     const selectors = reuiRules.filter((r) => !isTokenRule(r)).map((r) => r.selector).join('\n');
-    for (const needle of ["[data-slot='item-group']", "[data-slot='table-cell']:first-child", '.cn-button-size-icon', "[data-slot='field-label']", "[data-slot='tabs-trigger']:not([data-state='active'])", "[data-current='true']"]) expect(selectors, needle).toContain(needle);
+    for (const needle of ["[data-type='body-strong']", "[data-slot='table']", "[data-slot='card-header']:has([data-slot='card-action'])", "[data-slot='item-group']", "[data-slot='table-cell']:first-child", '.cn-button-size-icon', "[data-slot='field-label']", "[data-slot='tabs-trigger']:not([data-state='active'])", "[data-current='true']"]) expect(selectors, needle).toContain(needle);
   });
 
   it('頁首右緣與左緣同距：代號 12px，頁首用它', () => {

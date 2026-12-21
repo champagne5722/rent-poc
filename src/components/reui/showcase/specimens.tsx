@@ -1040,15 +1040,18 @@ function FitToBox({ children }: { children: ReactNode }) {
       const style = getComputedStyle(outer);
       const availW = outer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const availH = outer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      // offsetWidth／offsetHeight 是縮放前的大小
-      const w = content.offsetWidth;
-      const h = content.offsetHeight;
+      // 先拿掉縮放，量縮放前的實際大小。不用 offsetWidth／offsetHeight：它們四捨五入成整數，
+      // 差不到 1px 的小數會讓外框比範例矮一截，範例底下的邊線被 overflow-clip 裁掉
+      content.style.transform = '';
+      const natural = content.getBoundingClientRect();
+      const w = natural.width;
+      const h = natural.height;
       const ratio = Math.min(1, availW / w, availH / h);
       const next = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
-      // 縮放值與縮放後的大小是量出來的，直接寫在元素上，不經 JSX 的 style
+      // 縮放值與縮放後的大小是量出來的，直接寫在元素上，不經 JSX 的 style；外框的寬高進位到整數，不裁掉小數的部分
       content.style.transform = next < 1 ? `scale(${next})` : '';
-      sized.style.width = `${w * next}px`;
-      sized.style.height = `${h * next}px`;
+      sized.style.width = `${Math.ceil(w * next)}px`;
+      sized.style.height = `${Math.ceil(h * next)}px`;
     };
     fit();
     const observer = new ResizeObserver(fit);

@@ -27,7 +27,7 @@ export function overviewView(): SingleTemplateProps {
   const base = CATALOG.filter((e) => e.layer === 'ui');
   const patterns = CATALOG.filter((e) => e.layer === 'patterns');
   const templates = CATALOG.filter((e) => e.layer === 'templates' && e.demo);
-  const templateParts = CATALOG.filter((e) => e.layer === 'templates' && !e.demo);
+  const templateParts = CATALOG.filter((e) => e.layer === 'templates' && !e.demo && !e.hidden);
   const sections: SingleSection[] = [
     {
       id: 'layers',

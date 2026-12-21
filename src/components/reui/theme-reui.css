@@ -218,7 +218,8 @@
   line-height: var(--type-page-line);
   font-weight: var(--type-page-weight);
 }
-:root:has([data-theme='reui']) [data-type='body'] {
+:root:has([data-theme='reui']) [data-type='body'],
+:root:has([data-theme='reui']) [data-type='body-strong'] {
   color: var(--ink-body);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
@@ -275,7 +276,6 @@
 :root:has([data-theme='reui']) [data-current='true'] > :is(a, div) {
   background-color: var(--state-info-bg);
   color: var(--state-info-fg);
-  font-weight: var(--weight-strong);
 }
 
 /* 欄位標籤：點標籤也會選取單選鈕與核取方塊，標籤列本身補到點擊目標的最小邊長（WCAG 2.5.8） */
@@ -358,6 +358,25 @@
 :root:has([data-theme='reui']) [data-slot='table-head']:last-child,
 :root:has([data-theme='reui']) [data-slot='table-cell']:last-child {
   padding-inline-end: var(--card-inset-x);
+}
+
+/* 內文的加粗：字級與內文相同，字重用加粗代號（屬性選擇器比 font-semibold 這類類別的權重高，示範不能靠類別加粗） */
+:root:has([data-theme='reui']) [data-type='body-strong'] {
+  font-weight: var(--weight-strong);
+}
+
+/* 表格：後台沒有載入 Tailwind 的 preflight，瀏覽器預設是 border-collapse: separate 加 2px 的 border-spacing，
+   第一格會比卡片的文字內縮多 2px，列的 border-b 也畫不出來。reui 的表格合併邊框 */
+:root:has([data-theme='reui']) [data-slot='table'] {
+  border-collapse: collapse;
+}
+
+/* 卡片標題列有動作按鈕時，標題與按鈕垂直置中（元件預設是靠上對齊，36px 的按鈕比 24px 的標題高） */
+:root:has([data-theme='reui']) [data-slot='card-header']:has([data-slot='card-action']) {
+  align-items: center;
+}
+:root:has([data-theme='reui']) [data-slot='card-action'] {
+  align-self: center;
 }
 
 /* 表格：表頭 40px，資料列 44px（寬鬆）或 36px（緊密）。清單的列照資料列的高度。data-density="compact" 的區塊內改用緊密的值 */

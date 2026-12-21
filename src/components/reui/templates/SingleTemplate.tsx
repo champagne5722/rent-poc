@@ -170,7 +170,7 @@ function Gallery({ items, theme }: { items: readonly SingleGalleryItem[]; theme?
       <ul className="grid grid-cols-3 gap-4">
         {items.map((item) => (
           <li key={item.id} className="flex">
-            <Card data-slot="gallery-card" className="relative w-full py-0 hover:ring-(--brand-border)">
+            <Card data-slot="gallery-card" className="relative w-full gap-0 py-0 hover:ring-(--brand-border)">
               {item.specimen && <SpecimenPreview id={item.specimen} usage={item.usage} />}
               <CardHeader className="py-4">
                 <CardTitle>
@@ -297,7 +297,7 @@ function SectionBody({ section, errorId, theme }: { section: SingleSection; erro
   return (
     <>
       {section.note && (
-        <p data-type="hint" className="px-4 py-3">
+        <p data-type="hint" className={theme === 'reui' ? 'px-4 py-3' : 'px-4 pt-3 pb-1'}>
           {section.note}
         </p>
       )}
@@ -345,7 +345,7 @@ function Section({ section, theme }: { section: SingleSection; theme?: DsTheme }
     </Button>
   );
   const notice = section.notice !== undefined && (
-    <p role="status" className="mt-2 min-h-5 text-muted-foreground">
+    <p role="status" className={theme === 'reui' && !section.notice ? 'sr-only' : 'mt-2 min-h-5 text-muted-foreground'}>
       {section.notice}
     </p>
   );

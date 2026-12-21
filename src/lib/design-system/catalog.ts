@@ -28,6 +28,8 @@ export interface CatalogEntry {
   guards: readonly string[];
   /** 版型的示範頁網址。 */
   demo?: string;
+  /** 純程式檔（沒有畫面可看）：照樣登記，總覽不列出。 */
+  hidden?: boolean;
 }
 
 /** 展示站比對的三個目錄。 */
@@ -55,7 +57,7 @@ export const GUARD_PLAIN: Record<string, string> = {
 };
 
 /** 什麼時候檢查：改程式時（原始碼檢查）或打開畫面後（渲染後量測）。 */
-const ON_CODE = '每次改程式時自動檢查';
+const ON_CODE = '每次修改時自動檢查';
 const ON_SCREEN = '打開畫面後自動量測';
 export const GUARD_WHEN: Record<string, string> = {
   G1: ON_CODE, G2: ON_CODE, G3: ON_CODE, G4: ON_CODE, G5: ON_CODE, G6: ON_CODE, G7: ON_CODE, G8: ON_SCREEN, G9: ON_SCREEN,
@@ -264,6 +266,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     group: 'template',
     summary: '尺寸切換用的主題名稱與網址寫法，展示站頁面與版型共用。',
     guards: ['G1', 'G2'],
+    hidden: true,
   },
 ];
 

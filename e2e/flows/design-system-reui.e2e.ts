@@ -27,6 +27,8 @@ const CONTROL = 36;
 const MIN_TARGET = 24;
 const HEAD_ROW = 40;
 const ROW = { comfortable: 44, compact: 36 } as const;
+/** 表格內預設按鈕的高度：寬鬆 36px、緊密 28px。 */
+const DENSITY_BUTTON = { comfortable: 36, compact: 28 } as const;
 /** 版面尺寸的容許誤差：表格列的邊線算進列高時差 1px。 */
 const TOLERANCE = 1;
 /** 畫面上不得出現的字：程式檔路徑、檢查代號、內部流程文字。 */
@@ -143,9 +145,10 @@ function controlProblems(page: Page): Promise<string[]> {
 /** 表格的表頭 40px、資料列依密度（寬鬆 44px、緊密 36px）。density 是目前的密度；只量沒有被縮放預覽包住的表格。 */
 function tableRowProblems(page: Page, density: 'comfortable' | 'compact'): Promise<string[]> {
   return page.evaluate(
-    ([head, rows, tolerance, mode]) => {
+    ([head, rows, buttons, tolerance, mode]) => {
       const out: string[] = [];
       const want = rows[mode as 'comfortable' | 'compact'];
+      const wantButton = buttons[mode as 'comfortable' | 'compact'];
       const tables = Array.from(document.querySelectorAll<HTMLElement>('[data-density] table')).filter((t) => t.getBoundingClientRect().width > 1);
       if (tables.length === 0) return ['找不到密度示範的表格'];
       for (const table of tables) {
@@ -156,9 +159,12 @@ function tableRowProblems(page: Page, density: 'comfortable' | 'compact'): Promi
           if (Math.abs(row.getBoundingClientRect().height - want) > tolerance) out.push(`${mode === 'compact' ? '緊密' : '寬鬆'}資料列高 ${row.getBoundingClientRect().height}px，應為 ${want}px：「${(row.textContent ?? '').trim().slice(0, 12)}」`);
         }
       }
+      for (const button of Array.from(document.querySelectorAll<HTMLElement>('[data-density] table .cn-button-size-default')).filter((b) => b.getBoundingClientRect().width > 1)) {
+        if (Math.abs(button.offsetHeight - wantButton) > tolerance) out.push(`${mode === 'compact' ? '緊密' : '寬鬆'}的表格內按鈕高 ${button.offsetHeight}px，應為 ${wantButton}px：「${(button.textContent ?? '').trim().slice(0, 8)}」`);
+      }
       return out;
     },
-    [HEAD_ROW, ROW, TOLERANCE, density] as const,
+    [HEAD_ROW, ROW, DENSITY_BUTTON, TOLERANCE, density] as const,
   );
 }
 
@@ -385,9 +391,117 @@ function tableAlignProblems(page: Page): Promise<string[]> {
       const left = cell.getBoundingClientRect().left + parseFloat(getComputedStyle(cell).paddingLeft);
       const delta = Math.abs(left - title.getBoundingClientRect().left);
       if (delta > tolerance) out.push(`表格第一格的文字左緣與卡片標題差 ${delta}px：「${(title.textContent ?? '').trim().slice(0, 12)}」`);
+      // 後台沒有 preflight：表格預設是 border-collapse: separate 加 2px 的 border-spacing，第一格多內縮 2px，列的底線也畫不出來
+      const table = cell.closest('table');
+      if (table && getComputedStyle(table).borderCollapse !== 'collapse') out.push(`表格沒有合併邊框（${getComputedStyle(table).borderCollapse}，間距 ${getComputedStyle(table).borderSpacing}）：「${(title.textContent ?? '').trim().slice(0, 12)}」`);
     }
     return out;
   }, TOLERANCE);
+}
+
+/** 代號頁「文字」的示範：寫「一般字重」的那行是 400、寫「加粗字重」的那行是 600（示範標示的字重等於渲染值）。 */
+function weightLabelProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const wanted: Record<string, number> = { 一般字重: 400, 加粗字重: 600 };
+    let found = 0;
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="token-demo"] p[data-type]'))) {
+      const label = Object.keys(wanted).find((name) => (el.textContent ?? '').startsWith(name));
+      if (!label) continue;
+      found += 1;
+      const actual = Number(getComputedStyle(el).fontWeight);
+      if (actual !== wanted[label]) out.push(`示範寫「${label}」，渲染出來字重是 ${actual}，應為 ${wanted[label]}`);
+    }
+    if (found < 2) out.push('找不到「一般字重」與「加粗字重」的示範');
+    return out;
+  });
+}
+
+/** 代號頁的示範區塊：有邊框的示範方塊離卡片四邊至少 16px（不貼邊、不和卡片的邊框疊成雙線）。 */
+function demoInsetProblems(page: Page): Promise<string[]> {
+  return page.evaluate(
+    ([inset, tolerance]) => {
+      const out: string[] = [];
+      for (const demo of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="token-demo"]'))) {
+        const d = demo.getBoundingClientRect();
+        if (d.width <= 1 || demo.closest('[inert]')) continue;
+        for (const child of Array.from(demo.children) as HTMLElement[]) {
+          const style = getComputedStyle(child);
+          if (!(parseFloat(style.borderTopWidth) > 0)) continue;
+          const c = child.getBoundingClientRect();
+          const gaps = { 左: c.left - d.left, 右: d.right - c.right, 上: c.top - d.top, 下: d.bottom - c.bottom };
+          for (const [side, gap] of Object.entries(gaps)) if (gap < inset - tolerance) out.push(`示範方塊離卡片${side}緣 ${gap}px，至少 ${inset}px`);
+        }
+      }
+      return out;
+    },
+    [16, TOLERANCE] as const,
+  );
+}
+
+/** 同一欄相鄰的區塊（單欄的 section）間距相同，而且等於版型的區段間距（--section-gap）。 */
+function sectionGapProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="single-section"]')).filter((s) => s.getBoundingClientRect().width > 1);
+    if (sections.length < 2) return [];
+    const column = sections[0].parentElement as HTMLElement;
+    const want = parseFloat(getComputedStyle(column).rowGap);
+    const out: string[] = [];
+    sections.slice(1).forEach((section, i) => {
+      const gap = section.getBoundingClientRect().top - sections[i].getBoundingClientRect().bottom;
+      if (Math.abs(gap - want) > tolerance) out.push(`區塊「${(sections[i].querySelector('h2')?.textContent ?? '').trim()}」與「${(section.querySelector('h2')?.textContent ?? '').trim()}」之間 ${gap}px，應為 ${want}px`);
+    });
+    return out;
+  }, TOLERANCE);
+}
+
+/** 卡片標題列有動作按鈕、沒有說明時：標題與按鈕垂直置中（中心差不超過 1px）。 */
+function cardHeaderAlignProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const out: string[] = [];
+    for (const header of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="card-header"]'))) {
+      const action = header.querySelector<HTMLElement>('[data-slot="card-action"]');
+      const title = header.querySelector<HTMLElement>('[data-slot="card-title"]');
+      if (!action || !title || header.querySelector('[data-slot="card-description"]') || action.getBoundingClientRect().width <= 1 || header.closest('[inert]')) continue;
+      const mid = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+      if (Math.abs(mid(title) - mid(action)) > tolerance) out.push(`卡片標題的中心 ${mid(title)}px，右側按鈕的中心 ${mid(action)}px：「${(title.textContent ?? '').trim().slice(0, 12)}」`);
+    }
+    return out;
+  }, TOLERANCE);
+}
+
+/** 總覽的元件卡片：預覽區下方到標題，與說明到卡片底，留白相同（差 1px 內）。 */
+function galleryCardSpacingProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const out: string[] = [];
+    for (const card of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"]'))) {
+      const preview = card.querySelector<HTMLElement>('[data-slot="specimen"]');
+      const title = card.querySelector<HTMLElement>('[data-slot="card-title"]');
+      const description = card.querySelector<HTMLElement>('[data-slot="card-description"]');
+      if (!preview || !title || !description || card.getBoundingClientRect().width <= 1) continue;
+      const above = title.getBoundingClientRect().top - preview.getBoundingClientRect().bottom;
+      const below = card.getBoundingClientRect().bottom - description.getBoundingClientRect().bottom;
+      if (Math.abs(above - below) > tolerance) out.push(`預覽區到標題 ${above}px，說明到卡片底 ${below}px：「${(title.textContent ?? '').trim().slice(0, 8)}」`);
+    }
+    return out;
+  }, TOLERANCE);
+}
+
+/** 總覽卡片的預覽（縮小的範例）沒有被外框裁掉：範例縮放後的範圍不超出外框。 */
+function previewClipProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const preview of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"] [data-slot="specimen"]'))) {
+      const frame = preview.querySelector<HTMLElement>(':scope > div');
+      const inner = frame?.firstElementChild as HTMLElement | null | undefined;
+      if (!frame || !inner || frame.getBoundingClientRect().width <= 1) continue;
+      const f = frame.getBoundingClientRect();
+      const i = inner.getBoundingClientRect();
+      const over = Math.max(i.bottom - f.bottom, i.right - f.right);
+      if (over > 0.5) out.push(`預覽超出外框 ${over.toFixed(1)}px，邊線被裁掉：「${(preview.closest('[data-slot="gallery-card"]')?.querySelector('[data-slot="card-title"]')?.textContent ?? '').trim().slice(0, 8)}」`);
+    }
+    return out;
+  });
 }
 
 /** 代號頁字級表：每一列寫的「字級／行高／字重」都與樣本實際渲染的值一致。 */
@@ -469,6 +583,11 @@ async function commonProblems(page: Page): Promise<Record<string, unknown>> {
     說明文字的上下留白: await noteSpacingProblems(page),
     表格與卡片文字對齊: await tableAlignProblems(page),
     尺寸示範的圖形: await measureShapeProblems(page),
+    示範方塊的內縮: await demoInsetProblems(page),
+    區塊之間的間距: await sectionGapProblems(page),
+    卡片標題與按鈕的對齊: await cardHeaderAlignProblems(page),
+    總覽卡片的留白: await galleryCardSpacingProblems(page),
+    預覽被裁掉: await previewClipProblems(page),
     控制項尺寸: await controlProblems(page),
     內部文字: await internalTextProblems(page),
     溢出: await overflowProblems(page),
@@ -498,6 +617,8 @@ async function open(page: Page, route: string, ready: () => Promise<unknown>, fo
     return [];
   });
   await page.evaluate(() => document.fonts.ready).catch(() => undefined);
+  // 關掉所有轉場與動畫（只在測試端）：元件有 transition-all，改了樣式或切換密度後立刻量，量到的是轉場的起點，截圖也會拍到轉場中的畫面
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }' }).catch(() => undefined);
 }
 
 /** 一頁的流程：先截圖，再跑共同量測與這一頁的量測，最後一次比對。截圖失敗也記成違規。 */
@@ -547,6 +668,7 @@ test('代號（ReUI 版）：寬鬆、緊密、確認視窗的量測與截圖', 
     async (f) => {
       await gather(f, '寬鬆的列高', () => tableRowProblems(operator, 'comfortable'));
       await gather(f, '字級表的數值與渲染值', () => typeRowProblems(operator));
+      await gather(f, '文字示範標示的字重', () => weightLabelProblems(operator));
     },
   );
   await gather(found, '緊密', async () => {
@@ -730,6 +852,41 @@ test.describe('自我檢查', () => {
     expect.soft((await controlProblems(operator)).some((p) => p.includes('只有圖示')), '只有圖示的按鈕高度不對沒被抓到').toBe(true);
   });
 
+  test('代號頁的版面細節：字重標示、示範方塊內縮、區塊間距、標題與按鈕對齊、表格合併邊框', async () => {
+    await openTokens();
+    expect.soft(await weightLabelProblems(operator), '正常的字重示範不該有違規').toEqual([]);
+    expect.soft(await demoInsetProblems(operator), '正常的示範方塊不該有違規').toEqual([]);
+    expect.soft(await sectionGapProblems(operator), '正常的區塊間距不該有違規').toEqual([]);
+    expect.soft(await cardHeaderAlignProblems(operator), '正常的卡片標題列不該有違規').toEqual([]);
+    expect.soft(await tableAlignProblems(operator), '正常的表格不該有違規').toEqual([]);
+
+    await setStyle('p[data-type="body-strong"]', 'font-weight:400');
+    expect.soft((await weightLabelProblems(operator)).length, '寫加粗卻渲染成一般字重沒被抓到').toBeGreaterThan(0);
+    await setStyle('[data-layer="page"]', 'margin:-16px');
+    expect.soft((await demoInsetProblems(operator)).length, '示範方塊貼著卡片邊緣沒被抓到').toBeGreaterThan(0);
+    await setStyle('[data-slot="single-section"]', 'margin-bottom:30px');
+    expect.soft((await sectionGapProblems(operator)).length, '區塊間距不一致沒被抓到').toBeGreaterThan(0);
+    await setStyle('[data-slot="card-action"]', 'margin-top:12px');
+    expect.soft((await cardHeaderAlignProblems(operator)).length, '標題與按鈕沒有垂直置中沒被抓到').toBeGreaterThan(0);
+    await setStyle('[data-density] table', 'border-collapse:separate;border-spacing:2px');
+    expect.soft((await tableAlignProblems(operator)).some((p) => p.includes('合併邊框')), '表格沒有合併邊框沒被抓到').toBe(true);
+  });
+
+  test('總覽卡片的留白與預覽不被裁掉', async () => {
+    await openOverview();
+    expect.soft(await galleryCardSpacingProblems(operator), '正常的卡片留白不該有違規').toEqual([]);
+    expect.soft(await previewClipProblems(operator), '正常的預覽不該有違規').toEqual([]);
+    await setStyle('[data-slot="gallery-card"] [data-slot="card-header"]', 'padding-top:40px');
+    expect.soft((await galleryCardSpacingProblems(operator)).length, '卡片上下留白不一致沒被抓到').toBeGreaterThan(0);
+    const clipped = await operator.evaluate(() => {
+      const frame = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"] [data-slot="specimen"] > div')).find((el) => el.getBoundingClientRect().width > 1);
+      frame?.setAttribute('style', 'height:2px');
+      return Boolean(frame);
+    });
+    expect.soft(clipped, '總覽找不到縮放預覽的外框（自我檢查的前提）').toBe(true);
+    expect.soft((await previewClipProblems(operator)).length, '預覽被外框裁掉沒被抓到').toBeGreaterThan(0);
+  });
+
   test('頁首的垂直中線', async () => {
     await openTokens();
     expect.soft(await headerAlignProblems(operator), '正常的頁首不該有違規').toEqual([]);
@@ -766,7 +923,12 @@ test.describe('自我檢查', () => {
     await clearStyle('[data-density] tbody td');
     await operator.getByRole('radio', { name: '緊密' }).click();
     expect.soft((await tableRowProblems(operator, 'comfortable')).length, '緊密的列高被當成寬鬆沒被抓到').toBeGreaterThan(0);
+    expect.soft(await tableRowProblems(operator, 'compact'), '緊密時的列高與表格內按鈕（28px）不該有違規').toEqual([]);
+    await setStyle('[data-density] table .cn-button-size-default', 'height:40px');
+    expect.soft((await tableRowProblems(operator, 'compact')).some((p) => p.includes('按鈕')), '緊密時表格內按鈕高度不對沒被抓到').toBe(true);
+    await clearStyle('[data-density] table .cn-button-size-default');
     await operator.getByRole('radio', { name: '寬鬆' }).click();
+    expect.soft((await tableRowProblems(operator, 'comfortable')).filter((p) => p.includes('按鈕')), '寬鬆時表格內按鈕（36px）不該有違規').toEqual([]);
 
     await operator.evaluate(() => {
       const p = document.createElement('p');

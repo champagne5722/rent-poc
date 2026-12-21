@@ -245,13 +245,14 @@ function AsideBody({ aside, theme }: { aside: InfoAside; theme?: DsTheme }) {
               const body = (
                 <>
                   {theme === 'reui' && item.state === 'current' ? <CircleDot aria-hidden className="size-4 shrink-0 text-primary" /> : STEP_ICON[item.state]}
-                  <span className={cn('min-w-0 flex-1 truncate', item.state === 'current' && theme !== 'reui' && 'font-medium')}>{item.title}</span>
+                  <span className={cn('min-w-0 flex-1 truncate', item.state === 'current' && (theme === 'reui' ? 'font-semibold' : 'font-medium'))}>{item.title}</span>
                   {item.note && <span className="shrink-0 text-xs text-muted-foreground">{item.note}</span>}
                 </>
               );
-              // reui：目前這一步有資訊色的淡底、文字與加粗（主題檔的 [data-current]），一眼看得出在哪一步；文字對底色 5:1 以上
+              // reui：目前這一步有資訊色的淡底與文字（主題檔的 [data-current]），項目名稱加粗，一眼看得出在哪一步；文字對底色 5:1 以上。
+              // 其他主題沒有這個底色，與原本相同
               const current = theme === 'reui' && item.state === 'current';
-              const rowClass = cn('flex min-h-8 items-center gap-2 rounded-md px-2 text-sm', theme !== 'reui' && item.state === 'current' && 'bg-primary/10 font-medium text-primary');
+              const rowClass = 'flex min-h-8 items-center gap-2 rounded-md px-2 text-sm';
               return (
                 <li key={item.key} aria-current={item.state === 'current' ? 'step' : undefined} data-current={current || undefined}>
                   {item.href ? (

@@ -53,7 +53,7 @@ describe('總覽', () => {
   it('自動檢查區段一項一列，用白話寫檢查什麼與什麼時候檢查', () => {
     const rules = v.sections.find((s) => s.id === 'guards')!.rows;
     expect(rules.map((r) => r.label)).toContain('頁面只套用版型，不自己畫');
-    expect(rules.find((r) => r.label === '頁面只套用版型，不自己畫')!.description).toBe('每次改程式時自動檢查');
+    expect(rules.find((r) => r.label === '頁面只套用版型，不自己畫')!.description).toBe('每次修改時自動檢查');
   });
 });
 
@@ -92,6 +92,11 @@ describe('元件頁', () => {
       for (const s of v.sections) expect(s.specimen !== undefined || s.rows.length > 0, `${e.id} 的 ${s.title} 是空的`).toBe(true);
       expect(visibleText(v), e.id).not.toMatch(/第一批|第二批|轉接元件/);
     }
+  });
+
+  it('純程式檔（尺寸主題名稱）照樣登記，但總覽不列出', () => {
+    expect(CATALOG.some((e) => e.id === 'theme')).toBe(true);
+    expect(visibleText(overviewView())).not.toContain('尺寸主題名稱');
   });
 
   it('沒有範例的元件（側欄）在總覽卡片上放一句使用說明', () => {
