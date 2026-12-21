@@ -192,7 +192,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/templates/ListTemplate.tsx',
     layer: 'templates',
     group: 'template',
-    summary: '頁首、篩選列與一個捲動的列表。用在列表、收件與我的待辦。',
+    summary: '頁首、篩選列與一個捲動的列表。用在列表、收件與我的待辦。資料多、要比較欄位時用資料表。',
     guards: ['G1', 'G2', 'G4', 'G6', 'G8', 'G9', 'G14', 'G16'],
     demo: '/settings/design-system/templates/list',
   },
@@ -206,6 +206,48 @@ export const CATALOG: readonly CatalogEntry[] = [
     summary: '置中的內容欄加右欄。用在詳情與引導式建立。右欄只放唯讀與導覽資料。',
     guards: ['G1', 'G2', 'G4', 'G6', 'G7', 'G8', 'G9', 'G14', 'G17', 'G18'],
     demo: '/settings/design-system/templates/info',
+  },
+  {
+    id: 'list-table',
+    name: 'ListTable',
+    label: '資料表',
+    file: 'src/components/reui/templates/ListTable.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '列表版型裡的表格：搜尋、篩選、排序、分頁，另有可勾選多筆的樣子。',
+    guards: ['G1', 'G2', 'G4', 'G8', 'G9', 'G16', 'G18'],
+  },
+  {
+    id: 'list-table-rules',
+    name: 'list-table',
+    label: '資料表的規則',
+    file: 'src/components/reui/templates/list-table.ts',
+    layer: 'templates',
+    group: 'template',
+    summary: '搜尋、篩選、排序、分頁與選取的規則。',
+    guards: ['G1', 'G2', 'G4'],
+    hidden: true,
+  },
+  {
+    id: 'use-list-order',
+    name: 'use-list-order',
+    label: '列表的順序',
+    file: 'src/components/reui/templates/use-list-order.ts',
+    layer: 'templates',
+    group: 'template',
+    summary: '記下列表的順序，打開一筆之後能看上一筆與下一筆。',
+    guards: ['G4', 'G18'],
+    hidden: true,
+  },
+  {
+    id: 'mode-switch',
+    name: 'ModeSwitch',
+    label: '樣子切換',
+    file: 'src/components/reui/templates/ModeSwitch.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '在頁首切換同一頁的幾種樣子，只在展示站出現。',
+    guards: ['G1', 'G2', 'G4'],
   },
   {
     id: 'shell-template',
@@ -293,6 +335,7 @@ export interface Composition {
 
 export const COMPOSITIONS: readonly Composition[] = [
   { id: 'shell', label: '外框', summary: '側欄、頁首、內容區與右欄放在一起的樣子，側欄有展開與收合兩種。', href: '/settings/design-system/compositions/shell' },
+  { id: 'list', label: '資料列表', summary: '合約與應收款項的表格，有搜尋、篩選、排序與分頁，也能勾選多筆。', href: '/settings/design-system/compositions/list' },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */

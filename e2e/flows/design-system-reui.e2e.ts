@@ -172,39 +172,107 @@ function tableRowProblems(page: Page, density: 'comfortable' | 'compact'): Promi
 }
 
 /**
- * 清單的列（寬鬆）：每列 44px；相鄰兩列的頂端距離等於列高（列與列之間沒有空隙，容許 1px）；除了最後一列，每列底下有可見的分隔線；
- * 列的文字左緣與上方分頁列的左緣同一條線（沒有分頁列時不比）。
+ * 資料表（#1222）：表頭 40px、資料列 44px、列底下有分隔線；沒有橫向捲動；欄位名稱和內容同一邊對齊（金額靠右，其他靠左）；
+ * 日期一律 YYYY-MM-DD，金額有千分位與「元」，兩種都用等寬數字；每列只有一個連結，點這一列最右邊也是點到它。
  */
-function listRowProblems(page: Page): Promise<string[]> {
+function dataTableProblems(page: Page): Promise<string[]> {
   return page.evaluate(
-    ([want, tolerance]) => {
-      const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-template="list"] [data-slot="item"]')).filter((r) => r.getBoundingClientRect().width > 1);
-      if (rows.length === 0) return ['找不到清單的列'];
-      const out: string[] = [];
-      for (const row of rows) {
-        const h = row.getBoundingClientRect().height;
-        if (Math.abs(h - want) > tolerance) out.push(`清單的列高 ${h}px，應為 ${want}px：「${(row.textContent ?? '').trim().slice(0, 12)}」`);
-      }
+    ([head, rowHeight, tolerance]) => {
+      const out = new Set<string>();
+      const table = document.querySelector<HTMLElement>('[data-template="list"] [data-slot="table"]');
+      const region = document.querySelector<HTMLElement>('[data-scroll-region="workspace"] [data-scroll-region="workspace"]') ?? document.querySelector<HTMLElement>('[data-template="list"] [data-scroll-region="workspace"]');
+      if (!table || !region) return ['找不到資料表'];
+      const box = table.parentElement as HTMLElement;
+      if (box.scrollWidth > box.clientWidth + 1) out.add(`表格比容器寬 ${box.scrollWidth}px > ${box.clientWidth}px`);
+      const headRow = table.querySelector<HTMLElement>('thead tr')!;
+      if (Math.abs(headRow.getBoundingClientRect().height - head) > tolerance) out.add(`表頭高 ${headRow.getBoundingClientRect().height}px，應為 ${head}px`);
+      // 看得到的字（狀態是標籤的外框）的左右緣
+      const edges = (cell: Element): DOMRect | null => {
+        const badge = cell.querySelector('[data-slot="badge"]');
+        if (badge) return badge.getBoundingClientRect();
+        const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode();
+        if (!text) return null;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return range.getBoundingClientRect();
+      };
+      const heads = new Map(Array.from(table.querySelectorAll<HTMLTableCellElement>('thead th[data-kind]')).map((th) => [th.cellIndex, th]));
+      const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody tr'));
+      if (rows.length === 0) out.add('資料表沒有任何一列');
+      const bottom = region.getBoundingClientRect().bottom;
       rows.forEach((row, i) => {
-        if (i === 0) return;
-        const step = row.getBoundingClientRect().top - rows[i - 1].getBoundingClientRect().top;
-        if (Math.abs(step - want) > tolerance) out.push(`相鄰兩列的頂端距離 ${step}px，應等於列高 ${want}px（列與列之間不留空隙）：「${(row.textContent ?? '').trim().slice(0, 12)}」`);
+        const r = row.getBoundingClientRect();
+        const name = `第 ${i + 1} 列`;
+        if (Math.abs(r.height - rowHeight) > tolerance) out.add(`${name}高 ${r.height}px，應為 ${rowHeight}px`);
+        if (i < rows.length - 1 && !(parseFloat(getComputedStyle(row).borderBottomWidth) > 0)) out.add(`${name}底下沒有分隔線`);
+        for (const cell of Array.from(row.querySelectorAll<HTMLTableCellElement>('td[data-kind]'))) {
+          const kind = cell.dataset.kind!;
+          const text = (cell.textContent ?? '').trim();
+          const th = heads.get(cell.cellIndex);
+          const [a, b] = [th && edges(th), edges(cell)];
+          if (a && b) {
+            const delta = kind === 'amount' ? a.right - b.right : a.left - b.left;
+            // 按鈕有 1px 的透明邊框
+            if (Math.abs(delta) > tolerance + 0.5) out.add(`「${(th!.textContent ?? '').trim()}」欄的名稱與內容差 ${delta.toFixed(1)}px`);
+          }
+          if (kind === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(text)) out.add(`日期格式不是 YYYY-MM-DD：「${text}」`);
+          if (kind === 'amount' && !/^\d{1,3}(,\d{3})* 元$/.test(text)) out.add(`金額沒有千分位或單位：「${text}」`);
+          if ((kind === 'date' || kind === 'amount') && !getComputedStyle(cell.firstElementChild ?? cell).fontVariantNumeric.includes('tabular-nums')) out.add(`「${text}」不是等寬數字`);
+        }
+        const links = row.querySelectorAll('a[href]');
+        if (links.length !== 1) out.add(`${name}有 ${links.length} 個連結，應為 1 個`);
+        // 捲到畫面外的列點不到，不量
+        if (r.bottom <= bottom) {
+          const hit = document.elementFromPoint(r.right - 20, r.top + r.height / 2);
+          if (!hit || hit.closest('a') !== links[0]) out.add(`${name}的右邊點到的不是這一列的連結`);
+        }
       });
-      const clear = (color: string) => color === 'transparent' || /rgba\(.*,\s*0\)$/.test(color);
-      rows.slice(0, -1).forEach((row) => {
-        const style = getComputedStyle(row);
-        if (!(parseFloat(style.borderBottomWidth) > 0) || style.borderBottomStyle === 'none' || clear(style.borderBottomColor)) out.push(`列底下沒有分隔線：「${(row.textContent ?? '').trim().slice(0, 12)}」`);
-      });
-      const tabs = document.querySelector<HTMLElement>('[data-template="list"] [data-slot="tabs-list"]');
-      const title = rows[0].querySelector<HTMLElement>('[data-slot="item-title"]');
-      if (tabs && title) {
-        const delta = Math.abs(title.getBoundingClientRect().left - tabs.getBoundingClientRect().left);
-        if (delta > tolerance) out.push(`列的文字左緣與分頁列的左緣差 ${delta}px`);
-      }
-      return out;
+      return Array.from(out).slice(0, 20);
     },
-    [ROW.comfortable, TOLERANCE] as const,
+    [HEAD_ROW, ROW.comfortable, TOLERANCE] as const,
   );
+}
+
+/** 畫面上每個狀態標籤的「名稱、顏色」。 */
+function statusColors(page: Page): Promise<[string, string][]> {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-slot="badge"][data-tone]'))
+      .filter((el) => el.getBoundingClientRect().width > 1)
+      .map((el): [string, string] => {
+        const style = getComputedStyle(el);
+        return [(el.textContent ?? '').trim(), `${el.dataset.tone} ${style.color} ${style.backgroundColor}`];
+      }),
+  );
+}
+/** 同一個狀態名稱只能有一種顏色。給幾頁合起來的結果，就是跨頁比對。 */
+function statusColorProblems(colors: readonly [string, string][]): string[] {
+  const seen = new Map<string, Set<string>>();
+  for (const [label, color] of colors) seen.set(label, (seen.get(label) ?? new Set<string>()).add(color));
+  return [...seen].filter(([, set]) => set.size > 1).map(([label, set]) => `「${label}」有 ${set.size} 種顏色：${[...set].join('、')}`);
+}
+
+/** 鍵盤焦點看得見：每個控制項聚焦後，自己、外框（輸入群組）或 ::after 的陰影與外框線，要和沒有聚焦時不同。 */
+async function focusProblems(page: Page, selectors: readonly string[]): Promise<string[]> {
+  const out: string[] = [];
+  // 先按一次鍵盤，之後用程式聚焦也算鍵盤的焦點（:focus-visible）
+  await page.keyboard.press('Tab');
+  for (const selector of selectors) {
+    const problem = await page.evaluate((sel) => {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (!el) return `找不到 ${sel}`;
+      const frame = el.closest('[data-slot="input-group"]') ?? el;
+      const look = () => [getComputedStyle(frame).boxShadow, getComputedStyle(el).boxShadow, getComputedStyle(el, '::after').boxShadow, getComputedStyle(el).outlineStyle].join('|');
+      (document.activeElement as HTMLElement | null)?.blur();
+      const before = look();
+      el.focus();
+      if (document.activeElement !== el) return `${sel} 不能聚焦`;
+      const after = look();
+      el.blur();
+      return before === after ? `${sel} 聚焦時看不出來` : '';
+    }, selector);
+    if (problem) out.push(problem);
+  }
+  return out;
 }
 
 /** 畫面文字與所有 title 沒有程式檔路徑、檢查代號與其他程式用語。規則只有一份：src/lib/ui-copy/banned.json 的 internal 組（#1133）。 */
@@ -755,9 +823,13 @@ test('單欄示範（ReUI 版）：量測與截圖', async () => {
   expect(found).toEqual({});
 });
 
+const TABLE_ROW = '[data-template="list"] tbody [data-slot="table-row"]';
+const TABLE_CONTROLS = ['[data-slot="filter-bar"] input', '[data-facet="status"]', 'thead button', 'tbody a', '[aria-label="下一頁"]'] as const;
+
 test('列表示範（ReUI 版）：量測與截圖', async () => {
-  const found = await checkPage(operator, `${BASE}/templates/list?${THEME}`, () => operator.locator('[data-template="list"] [data-slot="item"]').first().waitFor(), 'list', async (f) => {
-    await gather(f, '清單的列高', () => listRowProblems(operator));
+  const found = await checkPage(operator, `${BASE}/templates/list?${THEME}`, () => operator.locator(TABLE_ROW).first().waitFor(), 'list', async (f) => {
+    await gather(f, '資料表', () => atWidths(operator, () => dataTableProblems(operator)));
+    await gather(f, '鍵盤焦點', () => focusProblems(operator, TABLE_CONTROLS));
   });
   expect(found).toEqual({});
 });
@@ -807,6 +879,191 @@ for (const [state, slot] of [
     expect(found).toEqual({});
   });
 }
+
+const LIST = `${BASE}/compositions/list`;
+const footer = () => operator.locator('[data-slot="list-footer"] [role="status"]');
+const titles = () => operator.locator(`${TABLE_ROW} td[data-kind="title"]`).allTextContents();
+const openList = (query = ''): Promise<void> => open(operator, `${LIST}?${query}${query && '&'}${THEME}`, () => operator.locator(TABLE_ROW).first().waitFor());
+
+test('列表示範（ReUI 版）：搜尋、篩選、排序、換頁、兩種空狀態、點列進詳情', async () => {
+  await open(operator, `${BASE}/templates/list?${THEME}`, () => operator.locator(TABLE_ROW).first().waitFor());
+  await expect(footer()).toHaveText('共 26 筆，第 1 到 10 筆');
+  const first = await titles();
+  expect(first[0]).toBe('信義路三段 120 號 5 樓');
+
+  // 換頁：第 3 頁是最後一頁，下一頁停用，焦點仍在按鈕上
+  const next = operator.getByRole('button', { name: '下一頁' });
+  await next.click();
+  await expect(footer()).toHaveText('共 26 筆，第 11 到 20 筆');
+  await next.click();
+  await expect(operator.locator(TABLE_ROW)).toHaveCount(6);
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await expect(next).toBeFocused();
+
+  // 排序：回到第 1 頁，再按一次反過來
+  const byDate = operator.locator('thead th[data-kind="date"]');
+  await expect(byDate).toHaveAttribute('aria-sort', 'descending');
+  await byDate.getByRole('button').click();
+  await expect(byDate).toHaveAttribute('aria-sort', 'ascending');
+  await expect(footer()).toHaveText('共 26 筆，第 1 到 10 筆');
+  const dates = await operator.locator(`${TABLE_ROW} td[data-kind="date"]`).allTextContents();
+  expect(dates).toEqual([...dates].sort());
+  await byDate.getByRole('button').click();
+  await expect(byDate).toHaveAttribute('aria-sort', 'descending');
+  expect(await titles()).toEqual(first);
+
+  // 篩選：只用鍵盤打開、勾選、關閉，焦點回到按鈕
+  const status = operator.locator('[data-facet="status"]');
+  await status.focus();
+  await operator.keyboard.press('Enter');
+  const panel = operator.getByRole('dialog', { name: '狀態' });
+  await expect(panel).toBeVisible();
+  // 面板前後的焦點哨兵是元件庫加的，不是畫面內容
+  expect((await axeProblems(operator)).filter((p) => !p.includes('focus-guard'))).toEqual([]);
+  await panel.getByRole('checkbox', { name: /^草稿/ }).focus();
+  await operator.keyboard.press('Space');
+  await operator.keyboard.press('Escape');
+  await expect(status).toBeFocused();
+  await expect(status).toContainText('草稿');
+  await expect(footer()).toHaveText('共 4 筆，第 1 到 4 筆');
+  expect(new Set(await operator.locator(`${TABLE_ROW} td[data-kind="status"]`).allTextContents())).toEqual(new Set(['草稿']));
+
+  // 搜尋沒有結果：寫原因，清除篩選後焦點到搜尋框，全部的列回來
+  const search = operator.getByRole('searchbox', { name: '搜尋物件或對象' });
+  await search.fill('找不到的物件');
+  await expect(operator.getByText('找不到符合的合約。')).toBeVisible();
+  await expect(footer()).toHaveText('共 0 筆');
+  await operator.locator('[data-slot="empty"]').getByRole('button', { name: '清除篩選' }).click();
+  await expect(search).toBeFocused();
+  await expect(footer()).toHaveText('共 26 筆，第 1 到 10 筆');
+  await expect(operator.getByRole('button', { name: '清除篩選' })).toHaveCount(0);
+
+  // 本來就沒有資料：寫原因與接下來做什麼，沒有清除篩選
+  await operator.getByRole('tab', { name: /待審核/ }).click();
+  await expect(operator.getByText('沒有等待審核的合約。')).toBeVisible();
+  await expect(operator.getByRole('button', { name: '清除篩選' })).toHaveCount(0);
+  await operator.getByRole('tab', { name: /全部/ }).click();
+
+  // 記下的順序是符合條件的全部列，不只這一頁
+  const stored = () => operator.evaluate(() => (JSON.parse(sessionStorage.getItem(`rent-poc:order:list:${location.pathname}`) ?? '[]') as string[]).length);
+  await expect.poll(stored).toBe(26);
+  await search.fill('信義路');
+  await expect.poll(stored).toBe(1);
+
+  // 點列的最右邊進詳情，不開對話框
+  const row = (await operator.locator(TABLE_ROW).first().boundingBox())!;
+  await operator.mouse.click(row.x + row.width - 20, row.y + row.height / 2);
+  await operator.waitForURL((url) => url.pathname === `${BASE}/templates/info`);
+  await expect(operator.locator('[role="dialog"]')).toHaveCount(0);
+});
+
+test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量測與截圖', async () => {
+  const found = await checkPage(operator, `${LIST}?${THEME}`, () => operator.locator(TABLE_ROW).first().waitFor(), 'composition-list', async (f) => {
+    await gather(f, '資料表', () => atWidths(operator, () => dataTableProblems(operator)));
+    await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
+    await gather(f, '鍵盤焦點', () => focusProblems(operator, [...TABLE_CONTROLS, '[data-slot="mode-switch"] a']));
+  });
+  const colors = await statusColors(operator);
+  await gather(found, '應收款項', async () => {
+    await operator.getByRole('tab', { name: /應收款項/ }).click();
+    await expect(footer()).toHaveText('共 200 筆，第 1 到 10 筆');
+    const inner: Found = {};
+    await gather(inner, '截圖失敗', async () => (await fullPageShot(operator, SHOT('composition-receivables')), []));
+    await baselineCheck(inner, operator, 'composition-receivables');
+    await gather(inner, '資料表', () => atWidths(operator, () => dataTableProblems(operator)));
+    // 一次看 50 筆：不破版
+    await operator.getByRole('button', { name: /^每頁/ }).click();
+    await operator.getByRole('menuitemradio', { name: '50 筆' }).click();
+    await expect(operator.locator(TABLE_ROW)).toHaveCount(50);
+    await gather(inner, '一頁 50 筆的資料表', () => atWidths(operator, () => dataTableProblems(operator)));
+    await gather(inner, '一頁 50 筆的溢出', () => atWidths(operator, () => overflowProblems(operator)));
+    return inner;
+  });
+  await gather(found, '同一個狀態同一種顏色', async () => {
+    // 資訊頁也有狀態標籤，一起比
+    const both = [...colors, ...(await statusColors(operator))];
+    await open(operator, `${BASE}/templates/info?${THEME}`, () => operator.locator('[data-slot="badge"][data-tone]').first().waitFor());
+    return statusColorProblems([...both, ...(await statusColors(operator))]);
+  });
+  expect(found).toEqual({});
+});
+
+for (const [state, shot, ready] of [
+  ['loading', 'composition-list-loading', '[data-slot="skeleton"]'],
+  ['error', 'composition-list-error', '[role="alert"]'],
+  ['empty', 'composition-list-empty', '[data-slot="empty"]'],
+] as const) {
+  test(`應用組合「資料列表」的狀態 ${state}（ReUI 版）：量測與截圖`, async () => {
+    const found = await checkPage(operator, `${LIST}?state=${state}&${THEME}`, () => operator.locator(`[data-template="list"] ${ready}`).first().waitFor(), shot, async (f) => {
+      // 停用：載入中與錯誤時，搜尋與篩選不能操作
+      await gather(f, '工具列的停用', async () => {
+        const disabled = await operator.locator('[data-slot="filter-bar"] :is(input, [data-facet])').evaluateAll((els) => els.map((el) => (el as HTMLInputElement).disabled));
+        return disabled.length > 0 && disabled.every((d) => d === (state !== 'empty')) ? [] : [JSON.stringify(disabled)];
+      });
+      await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
+    });
+    expect(found).toEqual({});
+  });
+}
+
+test('應用組合「資料列表」：勾選多筆的切換、全選、批次操作與截圖', async () => {
+  const boxes = operator.locator('[data-template="list"] [data-slot="checkbox"]');
+  await openList();
+  await expect(boxes).toHaveCount(0);
+  // 切換寫在網址，重新整理後不變
+  await operator.getByRole('navigation', { name: '勾選方式' }).getByRole('link', { name: '可勾選多筆' }).click();
+  await operator.waitForURL((url) => url.searchParams.get('select') === 'multi' && url.searchParams.get('theme') === 'reui');
+  await operator.reload();
+  await expect(boxes).toHaveCount(11);
+  // 重新開一次：open 會關掉轉場，下面的量測才準
+  await openList('select=multi');
+
+  const all = operator.getByRole('checkbox', { name: '選取這一頁' });
+  const bar = operator.getByRole('group', { name: '批次操作' });
+  const one = operator.getByRole('checkbox', { name: '選取 信義路三段 120 號 5 樓' });
+  const topBefore = (await operator.locator(TABLE_ROW).first().boundingBox())!.y;
+  await one.click();
+  // 點勾選框不進詳情；批次操作列出現時表格不往下跳
+  expect(new URL(operator.url()).pathname).toBe(LIST);
+  await expect(bar).toContainText('已選 1 筆');
+  await expect(all).toHaveAttribute('aria-checked', 'mixed');
+  expect(Math.abs((await operator.locator(TABLE_ROW).first().boundingBox())!.y - topBefore)).toBeLessThanOrEqual(1);
+
+  const found: Found = {};
+  await gather(found, '截圖失敗', async () => (await fullPageShot(operator, SHOT('composition-list-select')), []));
+  await baselineCheck(found, operator, 'composition-list-select');
+  await gather(found, '共同量測', () => commonProblems(operator));
+  await gather(found, '資料表', () => atWidths(operator, () => dataTableProblems(operator)));
+  await gather(found, '鍵盤焦點', () => focusProblems(operator, ['thead [data-slot="checkbox"]', 'tbody [data-slot="checkbox"]', '[data-slot="batch-bar"] button']));
+  expect(found).toEqual({});
+
+  // 全選這一頁、換頁保留、篩選後看不到的拿掉
+  await all.click();
+  await expect(bar).toContainText('已選 10 筆');
+  await expect(all).toHaveAttribute('aria-checked', 'true');
+  await operator.getByRole('button', { name: '下一頁' }).click();
+  await expect(bar).toContainText('已選 10 筆');
+  await expect(all).toHaveAttribute('aria-checked', 'false');
+  await operator.getByRole('searchbox').fill('信義路');
+  await expect(bar).toContainText('已選 1 筆');
+
+  // 批次動作只顯示這是示範
+  await bar.getByRole('button', { name: '下載' }).click();
+  await expect(bar.getByRole('status')).toContainText('這是示範');
+  // 鍵盤也能勾選；取消選取後焦點回到整頁勾選框
+  await one.focus();
+  await operator.keyboard.press('Space');
+  await expect(one).toHaveAttribute('aria-checked', 'false');
+  await operator.keyboard.press('Space');
+  await bar.getByRole('button', { name: '取消選取' }).click();
+  await expect(all).toBeFocused();
+  await expect(bar.getByRole('button')).toHaveCount(0);
+  // 切換情境後清空
+  await one.click();
+  await expect(bar).toContainText('已選 1 筆');
+  await operator.getByRole('tab', { name: /應收款項/ }).click();
+  await expect(bar.getByRole('button')).toHaveCount(0);
+});
 
 // ---- 自我檢查：故意寫錯時，每個量測都抓得到。獨立的測試，用 expect.soft：一項沒抓到不擋住其他項，測試仍然失敗 ----
 
@@ -1100,26 +1357,63 @@ test.describe('自我檢查', () => {
     expect.soft((await headerEdgeProblems(operator)).length, '頁首右端間距與左端不一致沒被抓到').toBeGreaterThan(0);
   });
 
-  test('清單的列高', async () => {
-    await open(operator, `${BASE}/templates/list?${THEME}`, () => operator.locator('[data-template="list"] [data-slot="item"]').first().waitFor());
-    expect.soft(await listRowProblems(operator), '正常的清單列高不該有違規').toEqual([]);
+  test('列的內距', async () => {
+    await open(operator, `${BASE}/components/item?${THEME}`, () => operator.locator('[data-slot="item"]').first().waitFor());
+    const marked = await operator.evaluate(() => {
+      const el = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="item"]')).find((i) => i.getBoundingClientRect().width > 1 && !i.closest('[inert]') && i.querySelector('[data-slot="item-content"]'));
+      el?.setAttribute('data-selfcheck', 'item');
+      return Boolean(el);
+    });
+    expect.soft(marked, '找不到可以量測的列（自我檢查的前提）').toBe(true);
     expect.soft(await itemPaddingProblems(operator), '正常的列內距不該有違規').toEqual([]);
-    await setStyle('[data-template="list"] [data-slot="item"]', 'min-height:90px');
-    expect.soft((await listRowProblems(operator)).length, '清單的列高不對沒被抓到').toBeGreaterThan(0);
-    await clearStyle('[data-template="list"] [data-slot="item"]');
-
-    await setStyle('[data-slot="item-group"]', 'gap:16px');
-    expect.soft((await listRowProblems(operator)).some((p) => p.includes('頂端距離')), '列與列之間有空隙沒被抓到').toBe(true);
-    await clearStyle('[data-slot="item-group"]');
-    await setStyle('[data-template="list"] [data-slot="item"]', 'border-bottom-color:transparent');
-    expect.soft((await listRowProblems(operator)).some((p) => p.includes('分隔線')), '沒有分隔線沒被抓到').toBe(true);
-    await clearStyle('[data-template="list"] [data-slot="item"]');
-    await setStyle('[data-template="list"] [data-slot="item-title"]', 'margin-left:10px');
-    expect.soft((await listRowProblems(operator)).some((p) => p.includes('左緣')), '列的文字左緣沒對齊分頁列沒被抓到').toBe(true);
-    await clearStyle('[data-template="list"] [data-slot="item-title"]');
-
-    await setStyle('[data-template="list"] [data-slot="item"]', 'padding:0;min-height:0;height:20px');
+    await setStyle('[data-selfcheck="item"]', 'padding:0;min-height:0;height:20px');
     expect.soft((await itemPaddingProblems(operator)).length, '文字貼著列的邊框沒被抓到').toBeGreaterThan(0);
+  });
+
+  test('資料表：高度、分隔線、對齊、格式、連結、溢出', async () => {
+    await openList();
+    expect.soft(await dataTableProblems(operator), '正常的資料表不該有違規').toEqual([]);
+    /** 改壞一個地方，確認抓得到，再改回來。 */
+    const broken = async (selector: string, css: string, needle: string) => {
+      await setStyle(selector, css);
+      expect.soft((await dataTableProblems(operator)).some((p) => p.includes(needle)), `${selector} 改成 ${css} 沒被抓到`).toBe(true);
+      await clearStyle(selector);
+    };
+    const cell = (kind: string) => `${TABLE_ROW} td[data-kind="${kind}"]`;
+    await broken(`${TABLE_ROW} td`, 'height:90px', '應為 44px');
+    await broken('thead th[data-kind]', 'height:70px', '應為 40px');
+    await broken(TABLE_ROW, 'border-bottom-width:0', '分隔線');
+    await broken(cell('amount'), 'text-align:left', '「月租金」欄');
+    await broken(cell('text'), 'padding-left:40px', '「合約類型」欄');
+    await broken(`${cell('amount')} span`, 'font-variant-numeric:normal', '等寬數字');
+    await broken('[data-template="list"] [data-slot="table"]', 'min-width:3000px', '表格比容器寬');
+    await broken(`${TABLE_ROW} a`, 'position:relative', '點到的不是');
+    const wrongText = async (selector: string, text: string, needle: string) => {
+      const el = operator.locator(selector).first();
+      const original = (await el.textContent()) ?? '';
+      const write = (value: string) => el.evaluate((node, v) => { node.textContent = v; }, value);
+      await write(text);
+      expect.soft((await dataTableProblems(operator)).some((p) => p.includes(needle)), `「${text}」沒被抓到`).toBe(true);
+      await write(original);
+    };
+    await wrongText(`${cell('date')} time`, '2026/12/19', '日期格式');
+    await wrongText(`${cell('amount')} span`, '25000 元', '千分位');
+    expect.soft(await dataTableProblems(operator), '改回來之後不該有違規').toEqual([]);
+  });
+
+  test('同一個狀態同一種顏色、鍵盤焦點看得見', async () => {
+    await openList();
+    expect.soft(statusColorProblems(await statusColors(operator)), '正常的頁面不該有違規').toEqual([]);
+    const badges = operator.locator('[data-slot="badge"][data-tone]');
+    const label = (await badges.allTextContents()).find((text, i, list) => list.indexOf(text) !== i) ?? '';
+    expect.soft(label, '這一頁沒有重複的狀態（自我檢查的前提）').not.toBe('');
+    await badges.filter({ hasText: label }).first().evaluate((el) => { el.style.color = '#ff0000'; });
+    expect.soft(statusColorProblems(await statusColors(operator)).length, '同一個狀態兩種顏色沒被抓到').toBe(1);
+
+    expect.soft(await focusProblems(operator, TABLE_CONTROLS), '正常的控制項不該有違規').toEqual([]);
+    expect.soft((await focusProblems(operator, ['[data-slot="page-name"]'])).length, '不能聚焦沒被抓到').toBe(1);
+    await operator.addStyleTag({ content: '*, *::before, *::after { box-shadow: none !important; outline: none !important; }' });
+    expect.soft((await focusProblems(operator, TABLE_CONTROLS)).length, '焦點看不見沒被抓到').toBe(TABLE_CONTROLS.length);
   });
 
   test('資訊頁：容器、右欄、標題字級', async () => {

@@ -10,6 +10,7 @@ import DemoSingle from '@/components/design-system-settings/DemoSingle';
 import DesignSystemComponent from '@/components/design-system-settings/DesignSystemComponent';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
+import ListComposition from '@/components/design-system-settings/ListComposition';
 import DesignSystemSettings from '@/components/design-system-settings/DesignSystemSettings';
 import InfoSkeleton from '@/components/reui/templates/InfoSkeleton';
 import InfoTemplate from '@/components/reui/templates/InfoTemplate';
@@ -19,6 +20,7 @@ import SingleTemplate from '@/components/reui/templates/SingleTemplate';
 import { SidebarProvider } from '@/components/reui/ui/sidebar';
 import { CATALOG } from '@/lib/design-system/catalog';
 import { demoGuidedView, demoListView, EMPTY_GUIDED } from '@/lib/design-system/demo-views';
+import { demoListComposition } from '@/lib/design-system/demo-list';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
 import { designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
@@ -299,6 +301,7 @@ const SHOWCASE_RENDERERS: Record<string, () => CopyRender[]> = {
   ],
   '/settings/design-system/templates/list': () => [
     ...eachViewFirst(createElement(ListTemplate as never, demoListView() as never) as ReactElement).map((r) => ({ name: `列表示範（${r.view}）`, html: r.html, userData: [] as string[] })),
+    { name: '列表示範（reui）', html: html(createElement(DemoList, { theme: 'reui' })), userData: [] },
     { name: '列表示範 不是平台營運者', html: html(createElement(DemoList, { forbidden: true })), userData: [] },
     { name: '列表示範 載入中', html: html(createElement(ListSkeleton, { title: NAV_LABEL.designSystem })), userData: [] },
   ],
@@ -325,6 +328,15 @@ const COMPOSITION_RENDERERS: Record<string, () => CopyRender[]> = {
     ...DEMO_STATES.map((state) => ({ name: `外框（${state}）`, html: inShell(createElement(ShellComposition, { theme: 'reui', state })), userData: [] as string[] })),
     { name: '外框 不是平台營運者', html: inShell(createElement(ShellComposition, { forbidden: true })), userData: [] },
   ],
+  // 每個情境輪流放到第一個；找不到結果與批次操作要操作後才出現，字由原始碼掃描涵蓋（registry.guard.test.ts）
+  '/settings/design-system/compositions/list': () => {
+    const { tables = [], ...rest } = demoListComposition({ params: {} });
+    return [
+      ...tables.map((t) => ({ name: `資料列表（${t.label}）`, html: html(createElement(ListTemplate, { ...rest, tables: [t, ...tables.filter((o) => o !== t)], theme: 'reui' })), userData: [] as string[] })),
+      ...[{}, { select: 'multi' }, ...DEMO_STATES.map((state) => ({ state }))].map((params) => ({ name: `資料列表 ${JSON.stringify(params)}`, html: html(createElement(ListComposition, { params, theme: 'reui' })), userData: [] as string[] })),
+      { name: '資料列表 不是平台營運者', html: html(createElement(ListComposition, { forbidden: true })), userData: [] },
+    ];
+  },
 };
 
 /** 每個已遷移的路由要掃的原始碼，與它的渲染。登記表有、RENDERERS 沒有的路由，registry.guard.test.ts 會失敗。 */
@@ -339,6 +351,7 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/showcase-view.ts',
   'src/lib/design-system/demo-views.ts',
   'src/lib/design-system/demo-shell.ts',
+  'src/lib/design-system/demo-list.ts',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',
   'src/components/reui/showcase/specimens.tsx',

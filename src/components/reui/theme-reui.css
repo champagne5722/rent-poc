@@ -342,7 +342,7 @@
 :root:has([data-theme='reui']) .cn-button-variant-destructive,
 :root:has([data-theme='reui']) [data-slot='field-legend'],
 :root:has([data-theme='reui']) [data-slot='toggle-group-item'][data-state='on'],
-:root:has([data-theme='reui']) [data-slot='theme-switch'] a[aria-current],
+:root:has([data-theme='reui']) :is([data-slot='theme-switch'], [data-slot='mode-switch']) a[aria-current],
 :root:has([data-theme='reui']) [data-slot='sidebar-menu-button'][data-active='true'],
 :root:has([data-theme='reui']) [data-slot='tabs-trigger'][data-state='active'],
 :root:has([data-theme='reui']) [data-slot='breadcrumb-page'],

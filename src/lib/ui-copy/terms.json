@@ -1913,6 +1913,158 @@
         "file": "src/lib/practice-entities/display.ts",
         "symbol": "claimedKeyText"
       }
+    },
+    {
+      "text": "清除",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：篩選面板的按鈕，清掉這一個篩選。"
+      }
+    },
+    {
+      "text": "清除篩選",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：搜尋與篩選有條件時出現，全部清掉。"
+      }
+    },
+    {
+      "text": "已選 {n} 項",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：篩選按鈕上寫選了幾個選項，超過兩個時用。"
+      }
+    },
+    {
+      "text": "等 {n} 天",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：等待天數。與展示站列表示範同一個寫法。"
+      }
+    },
+    {
+      "text": "{n} 元",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：金額。千分位的數字加單位。"
+      }
+    },
+    {
+      "text": "選取",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：勾選欄的欄位名稱，載入中時給報讀器。"
+      }
+    },
+    {
+      "text": "選取這一頁",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：整頁勾選框的報讀名稱。"
+      }
+    },
+    {
+      "text": "選取 {any}",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：一列的勾選框的報讀名稱，後面是物件名稱。"
+      }
+    },
+    {
+      "text": "每頁 {n} 筆",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：選每頁筆數的按鈕。"
+      }
+    },
+    {
+      "text": "每頁筆數",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：每頁筆數選單的報讀名稱。"
+      }
+    },
+    {
+      "text": "{n} 筆",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：每頁筆數選單的選項。"
+      }
+    },
+    {
+      "text": "第 {n}／共 {n} 頁",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：目前在第幾頁。"
+      }
+    },
+    {
+      "text": "上一頁",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：換頁按鈕的報讀名稱。"
+      }
+    },
+    {
+      "text": "下一頁",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：換頁按鈕的報讀名稱。"
+      }
+    },
+    {
+      "text": "共 {n} 筆，第 {n} 到 {n} 筆",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：符合條件的筆數與這一頁的範圍。"
+      }
+    },
+    {
+      "text": "共 {n} 筆",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：沒有符合條件的列時的筆數。"
+      }
+    },
+    {
+      "text": "批次操作",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：勾選後出現的一組動作的報讀名稱。只有開啟勾選多筆時才有。"
+      }
+    },
+    {
+      "text": "已選 {n} 筆",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：勾選了幾筆。只有開啟勾選多筆時才有。"
+      }
+    },
+    {
+      "text": "取消選取",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：把勾選的列全部放開。只有開啟勾選多筆時才有。"
+      }
     }
   ],
   "exceptions": [
@@ -2041,6 +2193,13 @@
         "counting-rule"
       ],
       "reason": "這句話在說同意書的效力：退回、撤下的同意書不納入共有人同意的門檻。它不是統計數字的算法說明，所以不適用「不計入」的系統自述規則。同意書與門檻的規則是產品規則，這一張票不改字，列在回報等使用者決定。"
+    },
+    {
+      "text": "取消選取",
+      "rules": [
+        "avoid:取消"
+      ],
+      "reason": "GLOSSARY.md 把「取消」列為「撤回」的 _Avoid_ 詞，指中止簽署任務。這裡是放開勾選的列，不是撤回，清單介面的通用說法。"
     }
   ]
 }

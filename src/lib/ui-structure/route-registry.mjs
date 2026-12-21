@@ -83,6 +83,7 @@ export const ROUTE_REGISTRY = [
   { route: '/settings/design-system/templates/info', page: 'src/app/settings/design-system/templates/info/page.tsx', mains: ['src/components/design-system-settings/DemoInfo.tsx'], template: 'info', status: 'migrated', kind: '詳情' },
   // 應用組合：用現有四層組成的完整示範頁
   { route: '/settings/design-system/compositions/shell', page: 'src/app/settings/design-system/compositions/shell/page.tsx', mains: ['src/components/design-system-settings/ShellComposition.tsx'], template: 'shell', status: 'migrated', kind: '總覽' },
+  { route: '/settings/design-system/compositions/list', page: 'src/app/settings/design-system/compositions/list/page.tsx', mains: ['src/components/design-system-settings/ListComposition.tsx'], template: 'list', status: 'migrated', kind: '列表' },
   { route: '/settings/members', page: 'src/app/settings/members/(list)/page.tsx', mains: ['src/components/MembersPanel.tsx'], template: 'single', status: 'pending', kind: '設定' },
   // 屋主端：用同一個後台外框（#1128 D6），頁面待遷移
   { route: '/owner', page: 'src/app/owner/(overview)/page.tsx', mains: ['src/components/asset-overview/AssetOverviewNext.tsx'], template: 'single', status: 'pending', kind: '總覽' },

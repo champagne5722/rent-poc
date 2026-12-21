@@ -113,7 +113,7 @@ async function baselineCheck(name: string, fullPage = true): Promise<void> {
 }
 
 test.beforeAll(async ({ browser }) => {
-  for (const route of ['/settings/design-system', '/settings/design-system/components/[id]', '/settings/design-system/templates/single', '/settings/design-system/templates/list', '/settings/design-system/templates/info', '/settings/design-system/compositions/shell']) {
+  for (const route of ['/settings/design-system', '/settings/design-system/components/[id]', '/settings/design-system/templates/single', '/settings/design-system/templates/list', '/settings/design-system/templates/info', '/settings/design-system/compositions/shell', '/settings/design-system/compositions/list']) {
     expect(ROUTE_REGISTRY.find((e) => e.route === route)?.status, route).toBe('migrated');
   }
   context = await operatorContext(browser);
@@ -138,7 +138,7 @@ test('總覽：四層架構、元件與版型，各連到自己的頁面，截�
   expect(await croppedCards(operator)).toEqual([]);
   await expect(root.locator(`a[href^="${BASE}/components/"]`)).toHaveCount(49);
   for (const kind of ['single', 'list', 'info']) await expect(root.locator(`a[href="${BASE}/templates/${kind}"]`)).toHaveCount(1);
-  for (const kind of ['shell']) await expect(root.locator(`a[href="${BASE}/compositions/${kind}"]`)).toHaveCount(1);
+  for (const kind of ['shell', 'list']) await expect(root.locator(`a[href="${BASE}/compositions/${kind}"]`)).toHaveCount(1);
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await fullPageShot(operator, SHOT('overview'));
@@ -259,9 +259,17 @@ test('應用組合「外框」：Linear 版也正常顯示', async () => {
   await operator.screenshot({ path: SHOT('composition-shell') });
 });
 
+test('應用組合「資料列表」：Linear 版也正常顯示', async () => {
+  await operator.goto(`${BASE}/compositions/list`);
+  await expect(operator.locator('[data-template="list"] tbody [data-slot="table-row"]')).toHaveCount(10);
+  expect(await frameProblems(operator, '[data-slot="filter-bar"]')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('composition-list') });
+});
+
 test('不是平台營運者：展示站每一頁只顯示原因', async ({ page }) => {
   // page 是 flows 專案預設登入的使用者（e2e/setup），不是平台營運者
-  for (const path of [BASE, `${BASE}/tokens`, `${BASE}/components/button`, `${BASE}/templates/single`, `${BASE}/templates/list`, `${BASE}/templates/info`, `${BASE}/compositions/shell`]) {
+  for (const path of [BASE, `${BASE}/tokens`, `${BASE}/components/button`, `${BASE}/templates/single`, `${BASE}/templates/list`, `${BASE}/templates/info`, `${BASE}/compositions/shell`, `${BASE}/compositions/list`]) {
     await page.goto(path);
     await expect(page.getByText('只有平台營運者身分能開啟設計系統')).toBeVisible();
     await expect(page.locator('[data-slot="specimen"]')).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 // 部署後驗收：設計系統展示站（#1132）。展示站只開給平台營運者，所以用示範站的平台營運者 admin@example.com 登入（登入與其他帳號相同：email 驗證碼，
-// 見 demo-acceptance.mjs 的 login）。每次展示站更新後都要確認：9 頁都開得起來、有 ReUI 主題、不是沒有權限的畫面。
+// 見 demo-acceptance.mjs 的 login）。每次展示站更新後都要確認：10 頁都開得起來、有 ReUI 主題、不是沒有權限的畫面。
 // 只看展示站：除了頁首的尺寸切換（「Linear 尺寸」「ReUI 預設」），不按任何會寫入的動作；品牌色不儲存。
 // 不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）。證據改成上線後真的量到的值：每頁量頁首高、標題字級與字重、
 // 內文字級、預設按鈕高與文字主色，和 src/components/reui/theme-reui.css 的值比對，寫進步驟摘要那一列。預期值從那個檔讀，不另抄數字。
@@ -25,7 +25,7 @@ export const COOKIE_NAME = 'ds-theme';
 export const FORBIDDEN_TEXTS = ['只有平台營運者身分能開啟設計系統', '尚未登入或沒有存取權'];
 
 const BASE = '/settings/design-system';
-/** 要開的 9 頁。key 是截圖檔名的一部分。 */
+/** 要開的 10 頁。key 是截圖檔名的一部分。 */
 export const PAGES = [
   { key: 'overview', label: '總覽', path: BASE },
   { key: 'tokens', label: '設計變數', path: `${BASE}/tokens` },
@@ -36,6 +36,7 @@ export const PAGES = [
   { key: 'templates-info', label: '資訊頁版型（詳情）', path: `${BASE}/templates/info` },
   { key: 'templates-info-guided', label: '資訊頁版型（引導式建立）', path: `${BASE}/templates/info?mode=guided` },
   { key: 'compositions-shell', label: '應用組合（外框）', path: `${BASE}/compositions/shell` },
+  { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list` },
 ];
 
 const THEME_SELECTOR = '[data-theme="reui"]';
