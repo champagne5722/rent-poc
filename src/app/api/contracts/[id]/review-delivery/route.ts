@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server';
 import { authorizeIgnoringState } from '@/lib/authorize';
 import { appendAudit } from '@/lib/audit';
-import { getContract, setReviewDelivery } from '@/lib/contracts';
+import { getContract, saveDraft, setReviewDelivery } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
+import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTx, readJson } from '@/lib/org-route';
 import { reviewDeliveryDateIssue, reviewSignableOn } from '@/lib/review-period';
@@ -32,9 +33,13 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     const locked = await getContract(tx, id, 'update');
     if (!locked) return contractNotFound();
     if (locked.status !== 'draft') return jsonError(409, NOT_DRAFT);
+    // 乙方在案件更正過 email 時先帶入（#1268）：預覽的 PDF 已是更正後的。送簽時才帶入會清空交付日，業者要再交付一次
+    const corrected = await withCorrectedTenantEmail(tx, locked);
+    const emailChanged = corrected !== locked;
+    if (emailChanged) await saveDraft(tx, id, { fields: corrected.fields, signature_fields: locked.signature_fields });
     if (!(await setReviewDelivery(tx, id, deliveredOn))) return jsonError(409, NOT_DRAFT);
     // 同一天再填一次是空操作，不重複寫稽核事件
-    if (locked.review_delivered_on !== deliveredOn) {
+    if (emailChanged || locked.review_delivered_on !== deliveredOn) {
       // payload 不放姓名、地址、租金：canonical 寫入後刪不掉（ADR-0019 決議 5）
       await appendAudit(tx, {
         action: 'contract.review_delivery',

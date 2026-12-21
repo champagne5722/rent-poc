@@ -144,6 +144,18 @@ describe.each(RUN_DATES)('執行日 $day（$what）', ({ day }) => {
     expect(types).toEqual(['contract_attached', 'contract_sent', 'contract_declined', 'contract_attached', 'contract_sent']);
   });
 
+  it('每件案件至多一位有效的承租人（#1268）', async () => {
+    let cases = 0;
+    for (const org of await orgIds()) {
+      const { rows } = await withTx({ kind: 'org', orgId: org.id }, (tx) =>
+        tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.case_members WHERE org_id = current_setting('app.org_id', true) AND relation = 'lessee' AND upper_inf(valid_period) GROUP BY case_id`),
+      );
+      cases += rows.length;
+      expect(rows.filter((r) => r.n > 1), org.name).toEqual([]);
+    }
+    expect(cases).toBeGreaterThan(0);
+  });
+
   it('L-03：草稿有當事人、租金、押金與期間，內容填齊，只差交付日', async () => {
     const rec = recOf<LeaseCase>('L-03');
     const [draft, ...rest] = await contractsOf('L-03');

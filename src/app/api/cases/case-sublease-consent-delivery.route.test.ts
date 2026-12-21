@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { eventDescription } from '@/lib/case-display';
 import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-store/contract-subscription';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
-import { listCaseEvents } from '@/lib/case-store/repository';
+import { listCaseEvents, listCaseMembers } from '@/lib/case-store/repository';
 import { getContract } from '@/lib/contracts';
 import { hashDeliveryCode } from '@/lib/sublease-consent-delivery/link';
 import { buildObjectKey, sha256Hex, type FileStore } from '@/lib/file-store';
@@ -281,7 +281,8 @@ describe('收件人', () => {
     expect(consentMails().map((m) => m.to)).toEqual([TENANT_EMAIL, 'chou@example.com']);
     expect((await getFile(req(), codeCtx(old))).status).toBe(404);
     expect((await getFile(req(), codeCtx(codeIn(consentMails()[1].text)))).status).toBe(200);
-    // 上一位承租人的成員列沒有關閉，但他不是這份契約的承租人
+    // 上一位承租人在重新送簽時失去成員資格（#1268）
+    expect((await inPractice((tx) => listCaseMembers(tx, caseId))).filter((m) => m.relation === 'lessee').map((m) => [m.email, m.validUntil === null])).toEqual([['chou@example.com', true], [TENANT_EMAIL, false]]);
     expect((await statusOf(caseId)).recipients).toMatchObject([{ name: '周先生', email: 'chou@example.com', state: 'sent' }]);
     // 簽署中更正 email 之後，收件人仍跟著這份契約
     expect((await correctEmail(caseId, await partyIdOf(caseId), 'chou.new@example.com')).status).toBe(200);
@@ -299,6 +300,19 @@ describe('收件人', () => {
     for (const mail of consentMails()) statuses.push((await getFile(req(), codeCtx(codeIn(mail.text)))).status);
     expect(statuses).toEqual([404, 200]);
     expect((await lesseeOf(caseId)).deliveries).toMatchObject([{ origin: 'contract_sent', result: 'sent' }]);
+  });
+
+  it('簽署中更正 email 再撤回、複製、送簽：附件二寄給更正後的 email，更正前的不再收到（#1268）', async () => {
+    const { caseId, contractId } = await sentSublease();
+    await drain();
+    expect((await correctEmail(caseId, await partyIdOf(caseId), 'li.new@example.com')).status).toBe(200);
+    await settle(contractId, 'voided');
+    const next = (await json(await copyContract(req('POST'), ctx(contractId)))).data.id as string;
+    const before = consentMails().length;
+    await send(next);
+    await drain();
+    expect(consentMails().slice(before).map((m) => m.to)).toEqual(['li.new@example.com']);
+    expect((await statusOf(caseId)).recipients).toMatchObject([{ relation: 'lessee', email: 'li.new@example.com', state: 'sent' }]);
   });
 
   it('撤回後放棄案件：連結維持失效，不能再重寄或取得連結', async () => {

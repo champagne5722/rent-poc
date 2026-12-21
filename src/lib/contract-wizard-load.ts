@@ -2,6 +2,7 @@ import { authorize, bindAccessContext, Forbidden } from './authorize';
 import { getCaseSourceRequestId } from './case-store/repository';
 import { lockedPartyRolesOf } from './contract-locked-parties';
 import { getContract, getContractCase, getContractCaseId } from './contracts';
+import { withCorrectedTenantEmail } from './contracts/tenant-email';
 import { requestContext } from './current-request-context';
 import { getMandateItems } from './mandate-schedule/repository';
 import type { MandateItem } from './mandate-schedule';
@@ -53,8 +54,10 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
     read = await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);
       await authorize(tx, 'contract.read', { type: 'contract', id });
-      const contract = await getContract(tx, id);
-      if (!contract) return null;
+      const found = await getContract(tx, id);
+      if (!found) return null;
+      // 乙方在案件更正過 email 時帶入更正後的（#1268），和 GET /api/contracts/[id] 相同
+      const contract = await withCorrectedTenantEmail(tx, found);
       const routing = await loadContractRoutingFacts(tx, id);
       const caseId = contract.contract_type === 'master_lease' ? await getContractCaseId(tx, id) : null;
       return {

@@ -13,6 +13,7 @@ import {
 import { resolveAnnexInput } from '@/lib/contracts/equipment-annex';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { selfManagedLessorOf } from '@/lib/contracts/self-managed-lessor';
+import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
 import { lockedPartyRolesOf } from '@/lib/contract-locked-parties';
 import { partyOf, withParty } from '@/lib/contract-types';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
@@ -28,7 +29,7 @@ import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError } from '@/lib/status-annex';
-import type { ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
+import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -42,10 +43,11 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
     await authorize(tx, 'contract.read', { type: 'contract', id });
     const found = await getContract(tx, id);
     // 代辦申請的屋主填的三項（MIL-265）：草稿讀取時帶入，業者請屋主補填之後不必先存檔就看得到
+    // 乙方在案件更正過 email 時也帶入更正後的（#1268），編輯畫面才和預覽、送簽的相同
     const contract =
       found && found.status === 'draft' && found.contract_type === 'management'
         ? { ...found, fields: await withProxyMandatorContact(tx, id, found.fields) }
-        : found;
+        : found && (await withCorrectedTenantEmail(tx, found));
     return contract ? { contract, relations: await getContractRelations(tx, contract) } : null;
   });
   if (!read.ok) return read.response;
@@ -155,8 +157,11 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     }
     // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
     if (contract.contract_type !== 'management') fields = await refreshPracticeFields(tx, contract, fields);
-    // 仲介成交：不動產說明書由這兩位當事人簽（經紀業條例第 23 條第 2 項、第 24 條第 1 項），送簽之後契約不能換成別人
-    if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged(contract.fields, fields as typeof contract.fields)) {
+    // 乙方在案件更正過 email 時帶入更正後的（#1268）
+    fields = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
+    // 仲介成交：不動產說明書由這兩位當事人簽（經紀業條例第 23 條第 2 項、第 24 條第 1 項），送簽之後契約不能換成別人。
+    // 更正 email 是同一個人，所以存著的那一份也先帶入更正後的再比
+    if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged((await withCorrectedTenantEmail(tx, contract)).fields, fields as typeof contract.fields)) {
       const disclosure = await currentDocument(tx, caseId, 'property_disclosure');
       if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
       if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');

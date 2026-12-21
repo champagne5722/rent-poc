@@ -13,6 +13,7 @@ import type {
   ContractStatus,
   SignatureField,
 } from '@/lib/types';
+import { fieldsForCopy } from './tenant-email';
 
 // 合約與合約歷程的 repository（MIL-83）。形狀照 src/lib/properties/repository.ts：
 // - 第一個參數是 withTx 給的 tx，型別 OrgTx。不傳 org_id：INSERT 取交易的 app.org_id，查詢靠 RLS 篩選。
@@ -69,6 +70,15 @@ function toContract(row: ContractRow): Contract {
 export async function listContracts(tx: OrgTx): Promise<Contract[]> {
   const { rows } = await tx.query<ContractRow>(
     `SELECT ${COLUMNS} FROM org.contracts WHERE org_id = current_setting('app.org_id', true) ORDER BY id DESC`,
+  );
+  return rows.map(toContract);
+}
+
+/** 案件的全部合約，新的在前，含草稿與已撤回、已拒簽的。 */
+export async function listCaseContracts(tx: OrgTx, caseId: string): Promise<Contract[]> {
+  const { rows } = await tx.query<ContractRow>(
+    `SELECT ${COLUMNS} FROM org.contracts WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) ORDER BY id DESC`,
+    [caseId],
   );
   return rows.map(toContract);
 }
@@ -233,6 +243,7 @@ export async function setReviewDelivery(tx: OrgTx, id: string, deliveredOn: stri
 
 /**
  * 複製為新草稿，回傳新合約 ID。來源不存在（含別的組織的合約）回 null。
+ * 欄位沿用來源；乙方是案件現在的承租人（#1268，fieldsForCopy）。來源契約不改。
  * 新約記「建立」、來源記「被複製為新草稿」，與稽核事件同交易寫入。
  * 衍生關聯（derived_from 欄位加建立事件附註）只在撤回修約路徑記錄；
  * 拒簽後的複製是純省時便利，不記衍生關聯（ADR-0006）。
@@ -246,10 +257,11 @@ export async function copyContractAsDraft(tx: OrgTx, sourceId: string, now: Date
   const id = newUlid();
   // 新草稿留在同一個案件（P0-09 AC7）。案件的目前合約改指向它，由呼叫端的 attachContract 在同交易處理
   const caseId = await getContractCaseId(tx, source.id);
+  const fields = await fieldsForCopy(tx, caseId, source);
   await tx.query(
     `INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields, derived_from, case_id, created_at)
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8)`,
-    [id, source.property_id, source.contract_type, JSON.stringify(source.fields), JSON.stringify(source.signature_fields), derivedFrom, caseId, now.toISOString()],
+    [id, source.property_id, source.contract_type, JSON.stringify(fields), JSON.stringify(source.signature_fields), derivedFrom, caseId, now.toISOString()],
   );
   await appendContractEvent(tx, id, {
     type: 'created',

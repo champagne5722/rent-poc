@@ -44,6 +44,7 @@ export const CASE_EVENT_LABELS: Record<CaseEventType, string> = {
   member_added: '加入案件成員',
   contract_attached: '掛上合約草稿',
   member_replaced: '更新成員的 email',
+  member_ended: '結束案件成員',
   document_sent: '文件送簽',
   document_completed: '文件簽署完成',
   document_declined: '文件被拒簽',

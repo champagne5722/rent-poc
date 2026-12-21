@@ -22,14 +22,18 @@ import {
 } from '../ownership/gate';
 import { getOwnershipGate } from '../ownership/repository';
 import { readRequestPrincipal, type RequestPrincipal } from '../mandate-requests/link-repository';
+import { getContract } from '../contracts/repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { isSigningStatus } from '../types';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
 import { endRecipientDeliveries, lockCase } from '../sublease-consent-delivery/store';
+import { findCurrentLessee, listActiveLessees } from './current-lessee';
 import {
   closeMemberPeriod,
   findCoveringMasterLeaseCase,
   findOrCreateParty,
+  getCase,
   getMandatorPartyId,
   insertCase,
   insertCaseEvent,
@@ -372,6 +376,45 @@ export async function addCaseMember(
   // 轉租契約書送簽後才加入的共同承租人，加入時交付附件二（#1053）。還沒送簽時什麼都不做，送簽時一起交付
   if (member.relation === 'co_lessee') await deliverMissingConsents(tx, caseId, 'member_added', now);
   return true;
+}
+
+/**
+ * 送簽時，讓案件的承租人和這份合約的乙方一致（#1268，ADR-0023 決議 5）。呼叫端已把合約改成送簽，並已呼叫 lockCase：和更正 email 依序進行。
+ *
+ * - 乙方是現在的承租人（含更正過 email 的同一個人）：成員不變，不寫事件。
+ * - 乙方換人：關閉前一位的成員列（不刪列），加入新的承租人，各寫一筆案件事件與稽核。前一位的下一個請求就讀不到案件。
+ * - 乙方的 email 格式不符，對不到人：只關閉前一位。簽署以服務商寄的連結為準。
+ * 共同承租人不動。案件目前的合約是另一份，而且在簽署中或已完成時，什麼都不改：承租人端讀的是目前的合約，換人會讓這份合約的承租人讀到別人的。
+ */
+export async function settleContractLessee(
+  tx: OrgTx,
+  caseId: string,
+  contract: { id: string; fields: { tenantName: string; tenantEmail: string } },
+  options: { now: Date },
+): Promise<void> {
+  const { tenantName, tenantEmail } = contract.fields;
+  const currentId = (await getCase(tx, caseId))?.currentContractId ?? null;
+  if (currentId !== null && currentId !== contract.id) {
+    const other = await getContract(tx, currentId);
+    if (other && (isSigningStatus(other.status) || other.status === 'completed')) return;
+  }
+  const current = await findCurrentLessee(tx, caseId, tenantEmail);
+  const email = normalizePartyEmail(tenantEmail ?? '');
+  const partyId = current?.partyId ?? (email === null ? null : await findOrCreateParty(tx, email, tenantName));
+  for (const former of await listActiveLessees(tx, caseId)) {
+    if (former.partyId === partyId) continue;
+    await closeMemberPeriod(tx, former.memberId);
+    await insertCaseEvent(tx, caseId, {
+      event: buildCaseEvent('member_ended', options.now, { relation: 'lessee', partyId: former.partyId }),
+      actorPartyId: null,
+    });
+    await appendAudit(tx, {
+      action: 'case_member.end',
+      object: { type: 'case', id: caseId },
+      payload: { relation: 'lessee', party_id: former.partyId },
+    });
+  }
+  if (partyId !== null) await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now: options.now });
 }
 
 export type ReplaceMemberEmailResult =
