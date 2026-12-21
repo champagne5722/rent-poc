@@ -1,9 +1,13 @@
 # 補示範資料（#1091）。示範站不清空，補齊新版種子有、示範站沒有的資料，並把簽署中、掛在模擬服務商的合約與附件二改送點點簽沙盒。
 # 手動觸發，只在 demo 分支的內容執行，只在示範站使用點點簽沙盒（repo 變數 DOTTEDSIGN_ENABLED 是 true）時執行。
 # 只新增、不改不刪；能重複執行，第二次輸出「沒有要補的項目」。使用時機與清空重建的分別見 docs/deployment.md 的「補示範資料」。
-# 金鑰（點點簽、種子角色的連線字串）都從 Secret Manager 讀，GitHub 的 secrets 不存任何值：get-secretmanager-secrets 自動遮蔽輸出，
-# 值只放在步驟的環境變數，不印出、不寫檔、不進摘要。程式的輸出只有筆數與類別，不含 ID、姓名、email 或地址。
-# 部署用 service account 需要的一次性權限與 Secret Manager 設定見 docs/deployment.md 的「補示範資料的權限設定」。
+# 身分（#1252）：用補資料專用的服務帳號，只有 demo 分支上的這個 workflow 檔能取得它的短期憑證；部署用的服務帳號不參與。
+# 種子的資料庫登入平常是關的。補資料的程式向資料庫的閘門換一組 3 小時失效的密碼，結束時收回。
+# 點點簽金鑰與專案識別碼從 Secret Manager 讀，get-secretmanager-secrets 自動遮蔽輸出。值只放在步驟的環境變數，不印出、不寫檔、不進摘要。
+# repo 變數不會被遮蔽，所以服務帳號用數字編號、secret 用專案編號指定，不用含專案識別碼的變數。
+# 程式的輸出只有筆數與類別，不含 ID、姓名、email 或地址。
+# 時間（#1252）：第一次補推估 46 到 67 分鐘，還沒有實測。步驟上限 150 分鐘 < 種子密碼 180 分鐘 <= 工作上限 180 分鐘。憑證用檔案登入，函式庫到期前自動換新。
+# 授權清單、一次性設定與收回步驟見 docs/deployment.md 的「補示範資料的權限設定」。設定沒做完時（兩個 BACKFILL_ 變數沒有值）整個 workflow 略過。
 # 補完之後接著跑部署後驗收（demo-acceptance.yml），確認示範站簽署連結與重寄通過。
 name: demo-backfill
 
@@ -15,9 +19,9 @@ permissions:
 
 jobs:
   backfill:
-    if: ${{ github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != '' && vars.DOTTEDSIGN_ENABLED == 'true' }}
+    if: ${{ github.ref == 'refs/heads/demo' && vars.BACKFILL_SA_ID != '' && vars.BACKFILL_WIF_PROVIDER != '' && vars.DOTTEDSIGN_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 180
     # 與 ci-deploy 的 deploy 共用群組，避免補資料與部署同時改同一個示範站
     concurrency:
       group: deploy-demo
@@ -26,53 +30,61 @@ jobs:
       contents: read
       id-token: write
     env:
-      CLOUDSQL_INSTANCE: ${{ vars.CLOUDSQL_INSTANCE }}
+      GATE_PORT: 5433
     steps:
       - uses: actions/checkout@v7
-      - id: auth
-        name: 用 Workload Identity Federation 登入 GCP
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOY_SA }}
-          token_format: access_token
-      - id: secrets
-        name: 從 Secret Manager 讀金鑰
-        uses: google-github-actions/get-secretmanager-secrets@v3
-        with:
-          secrets: |-
-            ds_id:${{ vars.GCP_PROJECT_ID }}/dottedsign-client-id/latest
-            ds_secret:${{ vars.GCP_PROJECT_ID }}/dottedsign-client-secret/latest
-            db_url:${{ vars.GCP_PROJECT_ID }}/demo-seed-database-url/latest
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
+      # 安裝套件在登入之前：套件安裝時碰不到憑證
       - run: npm ci --ignore-scripts
-      - name: 啟動 Cloud SQL Auth Proxy
+      - name: 用 Workload Identity Federation 登入 GCP（補資料專用的服務帳號）
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.BACKFILL_WIF_PROVIDER }}
+          service_account: ${{ vars.BACKFILL_SA_ID }}
+      - id: secrets
+        name: 從 Secret Manager 讀金鑰與專案識別碼
+        uses: google-github-actions/get-secretmanager-secrets@v3
+        with:
+          secrets: |-
+            ds_id:${{ vars.GCP_PROJECT_NUMBER }}/dottedsign-client-id/latest
+            ds_secret:${{ vars.GCP_PROJECT_NUMBER }}/dottedsign-client-secret/latest
+            project:${{ vars.GCP_PROJECT_NUMBER }}/demo-backfill-project-id/latest
+      # 兩個連線：5432 給種子用密碼登入業務資料庫；GATE_PORT 用服務帳號的身分登入（IAM），只用來開門與關門
+      - id: proxy
+        name: 啟動 Cloud SQL Auth Proxy
         env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PROJECT_ID: ${{ steps.secrets.outputs.project }}
           PROXY_VERSION: v2.18.0
         run: |
           set -euo pipefail
-          curl -fsSL -o cloud-sql-proxy "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/${PROXY_VERSION}/cloud-sql-proxy.linux.amd64"
-          chmod +x cloud-sql-proxy
-          ./cloud-sql-proxy --token "$ACCESS_TOKEN" --address 127.0.0.1 --port 5432 "$CLOUDSQL_INSTANCE" > proxy.log 2>&1 &
-          for _ in $(seq 1 30); do
-            if (echo > /dev/tcp/127.0.0.1/5432) 2>/dev/null; then exit 0; fi
-            sleep 1
+          PROXY="$RUNNER_TEMP/cloud-sql-proxy"
+          curl -fsSL -o "$PROXY" "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/${PROXY_VERSION}/cloud-sql-proxy.linux.amd64"
+          chmod +x "$PROXY"
+          "$PROXY" --address 127.0.0.1 --port 5432 "${PROJECT_ID}:asia-east1:rent-poc-demo-pg" > "$RUNNER_TEMP/proxy.log" 2>&1 &
+          "$PROXY" --auto-iam-authn --address 127.0.0.1 --port "$GATE_PORT" "${PROJECT_ID}:asia-east1:rent-poc-demo-pg" > "$RUNNER_TEMP/proxy-gate.log" 2>&1 &
+          for port in 5432 "$GATE_PORT"; do
+            ready=0
+            for _ in $(seq 1 30); do
+              if (echo > "/dev/tcp/127.0.0.1/$port") 2>/dev/null; then ready=1; break; fi
+              sleep 1
+            done
+            if [ "$ready" != 1 ]; then echo "::error::Cloud SQL Auth Proxy 在 30 秒內沒有就緒（port $port）"; exit 1; fi
           done
-          echo "::error::Cloud SQL Auth Proxy 在 30 秒內沒有就緒"
-          exit 1
       - name: 補示範資料
+        timeout-minutes: 150
         env:
-          DATABASE_URL: ${{ steps.secrets.outputs.db_url }}
+          BACKFILL_GATE_URL: postgres://rent-poc-backfill%40${{ steps.secrets.outputs.project }}.iam@127.0.0.1:${{ env.GATE_PORT }}/postgres
+          BACKFILL_DATABASE: 127.0.0.1:5432/rentpoc
           DOTTEDSIGN_CLIENT_ID: ${{ steps.secrets.outputs.ds_id }}
           DOTTEDSIGN_CLIENT_SECRET: ${{ steps.secrets.outputs.ds_secret }}
-          # 驗收組織的謄本寫進 general 檔案儲存區；種子的送簽與簽署事件不寫檔案
+          GOOGLE_CLOUD_PROJECT: ${{ steps.secrets.outputs.project }}
+          # 驗收組織的謄本、入帳證明等寫進 general；送簽時的暫存與已簽 PDF 寫進 signed（#1214）
           FILE_STORE: gcs
-          GCS_BUCKET_SIGNED: ${{ vars.GCP_PROJECT_ID }}-files-signed
-          GCS_BUCKET_GENERAL: ${{ vars.GCP_PROJECT_ID }}-files-general
+          GCS_BUCKET_SIGNED: ${{ steps.secrets.outputs.project }}-files-signed
+          GCS_BUCKET_GENERAL: ${{ steps.secrets.outputs.project }}-files-general
           PLATFORM_OPERATOR_EMAILS: ${{ vars.PLATFORM_OPERATOR_EMAILS }}
         run: |
           set -uo pipefail
@@ -86,6 +98,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           cat backfill-output.txt
           exit "$rc"
+      # 補資料的程式自己會收回。這一步給它被逾時或取消中斷的情況用；連這一步都沒跑到時，密碼在開門後 3 小時失效
+      - name: 收回種子的登入
+        if: ${{ always() && steps.proxy.outcome == 'success' }}
+        env:
+          BACKFILL_GATE_URL: postgres://rent-poc-backfill%40${{ steps.secrets.outputs.project }}.iam@127.0.0.1:${{ env.GATE_PORT }}/postgres
+        run: node scripts/demo-backfill/seeder-login.mjs
 
   acceptance:
     needs: backfill

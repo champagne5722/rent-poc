@@ -2,7 +2,7 @@
 // 前例：workflows-secret.test.mjs。不解析 YAML，只用文字比對。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 
 const read = (name) => readFile(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8');
 // 去掉整行註解，避免註解裡的說明文字被當成設定
@@ -32,7 +32,7 @@ test('用 Workload Identity Federation 登入，金鑰從 Secret Manager 讀，�
   assert.match(text, /google-github-actions\/auth@/);
   assert.match(text, /id-token: write/);
   assert.match(text, /get-secretmanager-secrets@/);
-  for (const name of ['dottedsign-client-id', 'dottedsign-client-secret', 'demo-seed-database-url']) assert.match(text, new RegExp(`${name}/latest`));
+  for (const name of ['dottedsign-client-id', 'dottedsign-client-secret', 'demo-backfill-project-id']) assert.match(text, new RegExp(`${name}/latest`));
   assert.doesNotMatch(text, /\$\{\{\s*secrets\./);
 });
 
@@ -42,7 +42,7 @@ test('金鑰與連線字串只放步驟的環境變數：不印出、不寫檔�
   assert.doesNotMatch(text, /GITHUB_ENV|GITHUB_OUTPUT/);
   assert.doesNotMatch(text, /upload-artifact/);
   for (const line of text.split('\n')) {
-    if (/\b(echo|printf|cat)\b/.test(line)) assert.doesNotMatch(line, /DOTTEDSIGN_CLIENT|DATABASE_URL|steps\.secrets|ds_secret|db_url/, `不得印出金鑰：${line.trim()}`);
+    if (/\b(echo|printf|cat)\b/.test(line)) assert.doesNotMatch(line, /DOTTEDSIGN_CLIENT|GATE_URL|DATABASE_URL|PROJECT_ID|steps\.secrets|ds_secret/, `不得印出金鑰：${line.trim()}`);
   }
   // 三個值只出現在 env 的指派，不出現在 run 的命令列
   const run = text.slice(text.indexOf('npm run --silent db:backfill'));
@@ -59,4 +59,52 @@ test('補資料之後才驗收，驗收用既有的 demo-acceptance.yml', async 
 
 test('workflow 沒有出現種子角色的名稱（正式環境的部署設定不得引用它，demo-seeder-absent.test.ts）', async () => {
   assert.doesNotMatch(await read(FILE), /demo_seeder|demo-seeder/i);
+});
+
+/** backfill 工作的內容，不含呼叫驗收的工作（它用部署用的服務帳號讀驗證用密碼，是另一個工作）。 */
+const backfillJob = async () => {
+  const text = code(await read(FILE));
+  return text.slice(text.indexOf('\n  backfill:'), text.indexOf('\n  acceptance:'));
+};
+
+test('補資料用專用的服務帳號與專用的身分提供者，不用部署用的（#1252）', async () => {
+  const job = await backfillJob();
+  assert.match(job, /service_account: \$\{\{ vars\.BACKFILL_SA_ID \}\}/);
+  assert.match(job, /workload_identity_provider: \$\{\{ vars\.BACKFILL_WIF_PROVIDER \}\}/);
+  assert.equal(job.match(/google-github-actions\/auth@/g).length, 1, '只登入一次');
+  assert.doesNotMatch(job, /DEPLOY_SA|RUNTIME_SA|vars\.WIF_PROVIDER|rent-poc-deployer|rent-poc-runtime/);
+});
+
+test('專用身分只有這個 workflow 引用（#1252）', async () => {
+  const dir = new URL('../../.github/workflows/', import.meta.url);
+  for (const name of (await readdir(dir)).filter((n) => /\.ya?ml$/.test(n) && n !== FILE)) {
+    assert.doesNotMatch(await read(name), /BACKFILL_|rent-poc-backfill/, name);
+  }
+});
+
+test('沒有長期的資料庫密碼：種子的登入經閘門開關，收尾步驟一定執行（#1252）', async () => {
+  const job = await backfillJob();
+  assert.doesNotMatch(job, /demo-seed-database-url|DATABASE_URL:/);
+  assert.match(job, /BACKFILL_GATE_URL:/);
+  assert.match(job, /--auto-iam-authn/);
+  const close = job.slice(job.indexOf('- name: 收回種子的登入'));
+  assert.match(close, /if: \$\{\{ always\(\)/);
+  assert.match(close, /node scripts\/demo-backfill\/seeder-login\.mjs/);
+});
+
+test('時間上限：補資料步驟 < 種子密碼的 180 分鐘 <= 工作 < GitHub 的 6 小時；憑證用能更新的檔案，不用固定 1 小時的 token（#1252）', async () => {
+  const job = await backfillJob();
+  const [jobLimit, stepLimit] = [...job.matchAll(/timeout-minutes: (\d+)/g)].map((m) => Number(m[1]));
+  const gate = await readFile(new URL('../../db/demo-backfill-gate.sql', import.meta.url), 'utf8');
+  assert.match(gate, /interval '3 hours'/);
+  assert.ok(stepLimit >= 120 && stepLimit < 180 && jobLimit >= 180 && jobLimit < 360, `${stepLimit}、${jobLimit}`);
+  assert.doesNotMatch(job, /token_format|--token|create_credentials_file: false/);
+});
+
+test('workflow 不能修改權限設定，專案識別碼只從遮蔽的 secret 取（#1252）', async () => {
+  const job = await backfillJob();
+  assert.doesNotMatch(job, /gcloud|iam-policy|sql users|sql instances/);
+  // repo 變數不會被 GitHub 遮蔽，步驟的環境變數與輸入會印在公開的紀錄。判斷式（if）不會印
+  const printed = job.split('\n').filter((l) => !/^\s*if:/.test(l)).join('\n');
+  assert.doesNotMatch(printed, /vars\.(GCP_PROJECT_ID|CLOUDSQL_INSTANCE)/);
 });
