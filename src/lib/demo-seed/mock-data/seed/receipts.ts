@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { authorize, Forbidden } from '../../../authorize';
 import { buildObjectKey, getFileStore, sha256Hex, type ObjectKey } from '../../../file-store';
@@ -25,6 +26,9 @@ import { asHost, at, hostAuthorize, StepBlocked, type MoveOutRec } from './move-
 /** 示範的收款帳戶名稱。每個主辦組織一個，銀行代碼與末四碼是示範值。 */
 export const DEMO_PAYMENT_ACCOUNT_NAME = '示範收款帳戶';
 
+/** 入帳確認的去重鍵與證明檔名：由案件代碼與用途算出的固定字串，不含規格代號（使用者看得到 external_id）。 */
+const opaqueId = (seed: string): string => `demo-${createHash('sha256').update(seed).digest('hex').slice(0, 24)}`;
+
 export interface ReceiptItem {
   rec: MoveOutRec;
   purpose: 'security_deposit' | 'rent';
@@ -43,10 +47,10 @@ export interface ReceiptItem {
 export function receiptItemsOf(ctx: SeedCtx, rec: MoveOutRec): ReceiptItem[] {
   const items: ReceiptItem[] = [];
   for (const entry of ctx.data.depositLedger.filter((d) => d.case === rec.code && d.kind === 'received')) {
-    items.push({ rec, purpose: 'security_deposit', valueDate: entry.on, depositAmount: entry.amount, externalId: `seed:${rec.code}:deposit`, label: `入帳確認：${rec.code} 押金` });
+    items.push({ rec, purpose: 'security_deposit', valueDate: entry.on, depositAmount: entry.amount, externalId: opaqueId(`${rec.code}:deposit`), label: `入帳確認：${rec.code} 押金` });
   }
   for (const due of ctx.data.receivables.filter((r) => r.case === rec.code && r.status === 'paid' && r.paidOn).sort((a, b) => a.index - b.index)) {
-    items.push({ rec, purpose: 'rent', periodIndex: due.index, valueDate: due.paidOn!, externalId: `seed:${rec.code}:rent:${due.index}`, label: `入帳確認：${rec.code} 第 ${due.index} 期租金` });
+    items.push({ rec, purpose: 'rent', periodIndex: due.index, valueDate: due.paidOn!, externalId: opaqueId(`${rec.code}:rent:${due.index}`), label: `入帳確認：${rec.code} 第 ${due.index} 期租金` });
   }
   return items;
 }
@@ -135,7 +139,7 @@ export async function runReceipt(ctx: SeedCtx, item: ReceiptItem): Promise<void>
   const org = orgOf(ctx, rec.host);
   // 證明檔寫在交易外（與 route 相同）。入帳沒成功時刪掉，不留孤兒檔
   const bytes = await receiptEvidencePng(item.externalId);
-  const key: ObjectKey = buildObjectKey(org.orgId, 'ledger', 'receipt-evidence', `seed-${item.externalId.replace(/^seed:/, '').replace(/:/g, '-')}.png`);
+  const key: ObjectKey = buildObjectKey(org.orgId, 'ledger', 'receipt-evidence', `${item.externalId}.png`);
   const store = ctx.deps.store ?? getFileStore('general');
   await store.write(key, bytes, { contentType: 'image/png' });
   const evidence: ReceiptEvidence = { objectKey: key, sha256: sha256Hex(bytes), fileName: `匯款證明-${item.purpose === 'rent' ? `第${item.periodIndex}期` : '押金'}.png`, contentType: 'image/png' };
