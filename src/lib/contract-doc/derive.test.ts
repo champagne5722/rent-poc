@@ -484,3 +484,17 @@ describe('contractDocOf：草稿的送簽前判斷（#945、#1116）', () => {
     expect(contractDocOf(input({ contract: contract({ status: 'awaiting_tenant' }) })).sendPlan ?? null).toBeNull();
   });
 });
+
+describe('contractDocOf：法務審閱標示（#1195）', () => {
+  const masterLease = (templateVersion: number) =>
+    contract({ contract_type: 'master_lease', fields: { ...leaseFields, templateId: 'master-lease-agreement', templateVersion } as unknown as Contract['fields'] } as unknown as Partial<Contract>);
+
+  it('包租契約書範本 v4 起未經法務審閱：帶 PDF 上同一句標示', () => {
+    expect(contractDocOf(input({ contract: masterLease(4) })).legalNotice).toBe('住宅包租契約書範本 v4 未經法務審閱，不得用於正式簽約');
+  });
+
+  it('PDF 不印標示的合約（沒有附件頁）不帶', () => {
+    expect(contractDocOf(input({ contract: masterLease(3) })).legalNotice).toBeNull();
+    expect(contractDocOf(input()).legalNotice).toBeNull();
+  });
+});

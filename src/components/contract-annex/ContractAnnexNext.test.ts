@@ -177,3 +177,27 @@ describe('版型與連結', () => {
     expect(html).toMatch(/aria-live="polite"[^>]*>還沒有變更</);
   });
 });
+
+describe('唯讀成員與法務審閱標示（#1195）', () => {
+  const NOTICE = '住宅包租契約書範本 v4 未經法務審閱，不得用於正式簽約';
+  const readOnly = (kind: AnnexKind) => ({ ...open('P-03', kind), editable: false, lockedReason: '你沒有編輯草稿的權限，只能查看內容。', legalNotice: NOTICE });
+
+  it.each(['condition', 'repair'] as const)('草稿但沒有編輯權限的成員看附件%s：沒有輸入欄、選項與儲存，說明原因', (kind) => {
+    const html = renderToStaticMarkup(createElement(ContractAnnexNext, { view: readOnly(kind) }));
+    expect(html).not.toContain('>儲存<');
+    expect(count(html, VISIBLE_INPUT)).toBe(0);
+    expect(count(html, VISIBLE_SELECT)).toBe(0);
+    expect(html).not.toContain('<textarea');
+    expect(text(html)).toContain('你沒有編輯草稿的權限，只能查看內容。');
+  });
+
+  it('有 legalNotice 時畫面顯示同一句；沒有時不顯示', () => {
+    expect(text(renderToStaticMarkup(createElement(ContractAnnexNext, { view: readOnly('condition') })))).toContain(NOTICE);
+    const none = renderToStaticMarkup(createElement(ContractAnnexNext, { view: { ...open('P-03', 'condition'), legalNotice: null } }));
+    expect(text(none)).not.toContain('未經法務審閱');
+  });
+
+  it('示範資料的附件頁也顯示標示（示範站與正式站相同）', () => {
+    expect(text(render('P-03', 'condition'))).toContain('未經法務審閱，不得用於正式簽約');
+  });
+});
