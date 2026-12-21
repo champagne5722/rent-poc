@@ -109,6 +109,16 @@ describe('ReUI 主題：字級、字重與控制項尺寸', () => {
     expect(page?.declarations.map((d) => `${d.name}: ${d.value}`)).toEqual(expect.arrayContaining(['font-size: var(--type-page-size)', 'font-weight: var(--type-page-weight)']));
   });
 
+  it('列與卡片內縮的代號：列左右 12px、上下 8px，列表左右留白扣掉列的內縮，表格第一格補 16px', () => {
+    expect([own['--item-padding-x'], own['--item-padding-y'], own['--card-inset-x'], own['--hairline']]).toEqual(['12px', '8px', '16px', '1px']);
+    expect(own['--list-padding-x']).toContain('--item-padding-x');
+    expect(linearVars['--list-padding-x']).toBe('var(--content-padding-x)');
+    expect(linearVars['--font-weight-medium']).toBe('500');
+    expect(readRepoFile('src/components/reui/patterns/RowGroup.tsx')).toContain('px-(--list-padding-x)');
+    const selectors = reuiRules.filter((r) => !isTokenRule(r)).map((r) => r.selector).join('\n');
+    for (const needle of ["[data-slot='item-group']", "[data-slot='table-cell']:first-child", '.cn-button-size-icon', "[data-slot='field-label']", "[data-slot='tabs-trigger']:not([data-state='active'])", "[data-current='true']"]) expect(selectors, needle).toContain(needle);
+  });
+
   it('頁首右緣與左緣同距：代號 12px，頁首用它', () => {
     expect(own['--header-edge-x']).toBe('12px');
     expect(linearVars['--header-edge-x']).toBe('10px');

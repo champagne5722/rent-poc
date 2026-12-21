@@ -51,6 +51,15 @@
   --target-size-min: 24px;
   /* 頁首左右兩端到卡片邊緣的距離：左端是外框頂部列的側欄開關（px-4 的 16px 減 -ml-1 的 4px = 12px），右端的按鈕用同一個值 */
   --header-edge-x: 12px;
+  /* 卡片內文字的左右內縮（nova 卡片的 px-4）：表格的第一格與最後一格補到這個值，文字左緣才和卡片的其他文字對齊 */
+  --card-inset-x: 16px;
+  /* 1px 的線：列與列之間的分隔線 */
+  --hairline: 1px;
+  /* 列（Item）：左右內縮 12px，上下內距 8px（兩行內容的列，文字不貼邊框；一行的列由最小高 --density-row-height 撐到 44px）。
+     列表的左右留白扣掉列自己的內縮，列的文字左緣才與上方分頁列的左緣同一條線 */
+  --item-padding-x: 12px;
+  --item-padding-y: 8px;
+  --list-padding-x: calc(var(--content-padding-x) - var(--item-padding-x));
 
   /* 內容欄：最寬 896px（max-w-4xl），左右 24px、上下 24px，區塊之間 24px（dashboard-01 的 px-6、gap-6） */
   --content-max-width: 896px;
@@ -257,11 +266,34 @@
   min-height: var(--target-size-min);
 }
 
+/* 未選的分頁：次要文字色。元件原本是 60% 的主要文字色，在分頁列的底上只有 4.31:1（axe color-contrast） */
+:root:has([data-theme='reui']) [data-slot='tabs-trigger']:not([data-state='active']) {
+  color: var(--ink-hint);
+}
+
+/* 右欄與步驟清單裡「目前這一步」：資訊色的文字與淡底，文字對底色 5:1 以上（品牌色在淡紫底上只有 4.07:1） */
+:root:has([data-theme='reui']) [data-current='true'] > :is(a, div) {
+  background-color: var(--state-info-bg);
+  color: var(--state-info-fg);
+  font-weight: var(--weight-strong);
+}
+
+/* 欄位標籤：點標籤也會選取單選鈕與核取方塊，標籤列本身補到點擊目標的最小邊長（WCAG 2.5.8） */
+:root:has([data-theme='reui']) [data-slot='field-label'] {
+  min-height: var(--target-size-min);
+  align-items: center;
+}
+
 /* 單欄列右端「查看」這類連到別頁的連結：行高 20px 不足，補到點擊目標的最小邊長 */
 :root:has([data-theme='reui']) [data-slot='setting-link'] {
   display: inline-flex;
   align-items: center;
   min-height: var(--target-size-min);
+}
+
+/* 外框頂部列（側欄開關所在的列）與頁首同高：開關的垂直中心才與頁首的麵包屑、標題同一條線 */
+:root:has([data-theme='reui']) header:has(> [data-slot='sidebar-trigger']) {
+  height: var(--shell-header-height);
 }
 
 /* 按鈕與輸入框：預設同高（--control-height），頁首最重要的按鈕（size="lg"）高一階。下拉選單與輸入群組同高 */
@@ -274,6 +306,12 @@
 }
 :root:has([data-theme='reui']) .cn-button-size-lg {
   height: var(--control-height-lg);
+}
+
+/* 只有圖示的按鈕：與預設按鈕同一個高度代號。icon-xs、icon-sm 等小尺寸不動 */
+:root:has([data-theme='reui']) .cn-button-size-icon {
+  width: var(--control-height);
+  height: var(--control-height);
 }
 
 /* 小按鈕與小選項的字級：nova 寫 0.8rem（11.2px），ReUI 版最小 13px */
@@ -312,6 +350,16 @@
   font-weight: var(--weight-strong);
 }
 
+/* 表格的第一格與最後一格：左右內縮與卡片內的文字相同，文字左緣才對齊 */
+:root:has([data-theme='reui']) [data-slot='table-head']:first-child,
+:root:has([data-theme='reui']) [data-slot='table-cell']:first-child {
+  padding-inline-start: var(--card-inset-x);
+}
+:root:has([data-theme='reui']) [data-slot='table-head']:last-child,
+:root:has([data-theme='reui']) [data-slot='table-cell']:last-child {
+  padding-inline-end: var(--card-inset-x);
+}
+
 /* 表格：表頭 40px，資料列 44px（寬鬆）或 36px（緊密）。清單的列照資料列的高度。data-density="compact" 的區塊內改用緊密的值 */
 :root:has([data-theme='reui']) [data-slot='table-head'] {
   height: var(--density-head-height);
@@ -324,7 +372,21 @@
 }
 :root:has([data-theme='reui']) [data-slot='item'] {
   min-height: var(--density-row-height);
-  padding-block: 0;
+  padding-block: var(--item-padding-y);
+  padding-inline: var(--item-padding-x);
+}
+/* 列表裡的列：列與列之間沒有空隙，每列佔列高，用一條細線分隔（最後一列不畫） */
+:root:has([data-theme='reui']) [data-slot='item-group'] {
+  gap: 0;
+}
+:root:has([data-theme='reui']) [data-slot='item-group'] [data-slot='item'] {
+  border-width: 0 0 var(--hairline);
+  border-style: solid;
+  border-color: var(--layer-border);
+  border-radius: 0;
+}
+:root:has([data-theme='reui']) [data-slot='item-group'] [role='listitem']:last-child [data-slot='item'] {
+  border-color: transparent;
 }
 :root:has([data-theme='reui']) [data-density] .cn-button-size-default {
   height: var(--density-control-height);

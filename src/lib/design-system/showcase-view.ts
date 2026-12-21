@@ -10,21 +10,17 @@ export const SHOWCASE_HREF = DESIGN_SYSTEM_HREF;
 export const TOKENS_HREF = `${SHOWCASE_HREF}/tokens`;
 export const componentHref = (id: string) => `${SHOWCASE_HREF}/components/${id}`;
 
-/** 還沒寫的段落。 */
-export const LATER = '第二批補上';
-
 const CRUMB = { label: NAV_LABEL.designSystem, href: SHOWCASE_HREF };
 const BASE_GROUPS: readonly CatalogGroup[] = ['form', 'layout', 'navigation', 'overlay', 'feedback', 'display'];
 
 /** 畫面上的名稱：中文名稱。程式裡的名稱不放在畫面上。 */
 const entryTitle = (e: CatalogEntry) => e.label ?? e.name;
-const later = (): SingleRow[] => [{ id: 'later', label: LATER }];
 const lines = (id: string, items: readonly string[] | undefined): SingleRow[] => (items?.length ? items.map((text, i) => ({ id: `${id}-${i}`, label: text })) : []);
 
 /** 總覽的一張卡片：元件卡片上是它的真實範例，版型卡片連到示範頁。 */
 function card(e: CatalogEntry): SingleGalleryItem {
   if (e.layer === 'templates') return { id: e.id, title: entryTitle(e), description: e.summary, href: e.demo ?? SHOWCASE_HREF };
-  return { id: e.id, title: entryTitle(e), description: e.summary, href: componentHref(e.id), specimen: e.id };
+  return { id: e.id, title: entryTitle(e), description: e.summary, href: componentHref(e.id), specimen: e.id, usage: e.use?.[0] };
 }
 
 export function overviewView(): SingleTemplateProps {
@@ -70,16 +66,15 @@ export function componentView(id: string): SingleTemplateProps | null {
   if (!e || e.layer === 'templates') return null;
   const usage = [...lines('use', e.use), ...lines('avoid', e.avoid)];
   const specimen = (part: 'example' | 'variants' | 'sizes' | 'states', title: string): SingleSection => ({ id: part, title, rows: [], specimen: { id: e.id, part } });
+  // 沒有內容的段落不顯示（範例、變體、尺寸、狀態由版型在沒有範例時略過）
   const sections: SingleSection[] = [
     { id: 'about', title: '說明', rows: [{ id: 'summary', label: e.summary }] },
-    { id: 'usage', title: '使用時機與禁止事項', rows: usage.length ? usage : later() },
+    ...(usage.length ? [{ id: 'usage', title: '使用時機與禁止事項', rows: usage }] : []),
     specimen('example', '範例'),
     specimen('variants', '變體'),
     specimen('sizes', '尺寸'),
     specimen('states', '狀態'),
-    { id: 'api', title: '屬性', rows: later() },
-    { id: 'a11y', title: '無障礙', rows: e.a11y?.length ? lines('a11y', e.a11y) : later() },
-    { id: 'related', title: '相關元件', rows: later() },
+    ...(e.a11y?.length ? [{ id: 'a11y', title: '無障礙', rows: lines('a11y', e.a11y) }] : []),
   ];
   return { title: entryTitle(e), crumb: CRUMB, variant: 'showcase', sections };
 }

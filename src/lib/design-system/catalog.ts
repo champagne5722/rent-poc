@@ -111,7 +111,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('aspect-ratio', 'AspectRatio', '固定比例', 'layout', '讓圖片或預覽維持固定的長寬比。'),
   ui('table', 'Table', '表格', 'layout', '多筆資料的欄位並排比較。'),
   ui('item', 'Item', '列', 'layout', '清單裡的一列：標題、次要文字與動作。列表版型的每一列都是它。'),
-  ui('sidebar', 'Sidebar', '側欄', 'layout', '後台左側的選單。整個後台共用一份，在外框裡。'),
+  ui('sidebar', 'Sidebar', '側欄', 'layout', '後台左側的選單。整個後台共用一份，在外框裡。', { use: ['整個後台共用一份，由外框提供，頁面不自己做側欄。'] }),
   // 導覽
   ui('breadcrumb', 'Breadcrumb', '麵包屑', 'navigation', '寫出這一頁在哪一層，點上一層回去。'),
   ui('tabs', 'Tabs', '分頁', 'navigation', '在同一頁切換並列的幾組內容。', { avoid: ['有先後順序的步驟不用分頁。'] }),
@@ -139,7 +139,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('accordion', 'Accordion', '摺疊清單', 'display', '一次展開一段的長清單。', { avoid: ['頁面的主結構不用摺疊。'] }),
   ui('collapsible', 'Collapsible', '可收合區', 'display', '展開或收起一段次要內容。'),
   ui('kbd', 'Kbd', '按鍵', 'display', '寫出鍵盤上的按鍵。'),
-  ui('icon-placeholder', 'IconPlaceholder', '圖示轉接', 'display', '元件內部用來放圖示的轉接元件，頁面不直接用。'),
+  ui('icon-placeholder', 'IconPlaceholder', '圖示', 'display', '元件裡放圖示的位置，換圖示庫時只改這一處。頁面不直接用它，要放圖示時用元件提供的圖示欄位。'),
   // 組合元件
   {
     id: 'filter-bar',

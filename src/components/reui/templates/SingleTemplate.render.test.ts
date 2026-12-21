@@ -133,9 +133,12 @@ describe('單欄版型的結構', () => {
       expect(out).toMatch(/data-slot="button"[^>]*data-variant="destructive"|data-variant="destructive"[^>]*data-slot="button"/);
     });
 
-    it('還沒做的段落寫「第二批補上」，元件本身沒有的選項寫明沒有', () => {
-      expect(showcase({ specimen: { id: 'sidebar', part: 'variants' } })).toContain('第二批補上');
-      expect(showcase({ specimen: { id: 'textarea', part: 'sizes' } })).toContain('這個元件沒有這種選項');
+    it('沒有內容的範例段（還沒寫、或元件沒有這種選項）整段不顯示', () => {
+      for (const specimen of [{ id: 'sidebar', part: 'variants' as const }, { id: 'textarea', part: 'sizes' as const }]) {
+        const out = showcase({ specimen });
+        expect(out).not.toContain('<section');
+        expect(out).not.toMatch(/第二批|這個元件沒有這種選項/);
+      }
     });
 
     it('範例段的單一項不再寫一次「範例」，段標題已經是範例', () => {

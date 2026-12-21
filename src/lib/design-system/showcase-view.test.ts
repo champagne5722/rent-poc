@@ -25,7 +25,7 @@ describe('總覽', () => {
   it('元件是卡片，卡片上是這個元件的真實範例，點卡片進元件頁', () => {
     const form = v.sections.find((s) => s.id === 'form')!;
     expect(form.rows).toEqual([]);
-    expect(form.gallery?.find((g) => g.id === 'button')).toEqual({ id: 'button', title: '按鈕', description: '觸發一個動作，例如儲存、送出或取消。', href: `${SHOWCASE_HREF}/components/button`, specimen: 'button' });
+    expect(form.gallery?.find((g) => g.id === 'button')).toEqual({ id: 'button', title: '按鈕', description: '觸發一個動作，例如儲存、送出或取消。', href: `${SHOWCASE_HREF}/components/button`, specimen: 'button', usage: '每個畫面至多一個主要按鈕，放在頁首右端；其他動作用外框或淡色按鈕。' });
     for (const card of v.sections.find((s) => s.id === 'patterns')!.gallery ?? []) expect(card.specimen).toBe(card.id);
   });
 
@@ -58,8 +58,12 @@ describe('總覽', () => {
 });
 
 describe('元件頁', () => {
-  it('固定段落：說明、使用時機與禁止事項、範例、變體、尺寸、狀態、屬性、無障礙、相關元件', () => {
-    expect(componentView('button')!.sections.map((s) => s.title)).toEqual(['說明', '使用時機與禁止事項', '範例', '變體', '尺寸', '狀態', '屬性', '無障礙', '相關元件']);
+  it('段落：說明、使用時機與禁止事項、範例、變體、尺寸、狀態、無障礙；沒有內容的段落不在資料裡', () => {
+    const titles = componentView('button')!.sections.map((s) => s.title);
+    expect(titles.slice(0, 2)).toEqual(['說明', '使用時機與禁止事項']);
+    expect(titles).toEqual(expect.arrayContaining(['範例', '變體', '尺寸', '狀態']));
+    expect(titles).not.toContain('屬性');
+    expect(titles).not.toContain('相關元件');
   });
 
   it('標題是中文名稱，麵包屑回到總覽', () => {
@@ -82,11 +86,17 @@ describe('元件頁', () => {
     expect(parts).toEqual(['example', 'variants', 'sizes', 'states'].map((part) => ({ id: 'list-row', part })));
   });
 
-  it('還沒寫的段落寫「第二批補上」，不留空白', () => {
-    const v = componentView('kbd')!;
-    expect(v.sections.find((s) => s.id === 'usage')!.rows.map((r) => r.label)).toEqual(['第二批補上']);
-    expect(v.sections.find((s) => s.id === 'api')!.rows.map((r) => r.label)).toEqual(['第二批補上']);
-    for (const s of v.sections) expect(s.specimen !== undefined || s.rows.length > 0).toBe(true);
+  it('沒有內容的段落不顯示，畫面上沒有「第二批」這類內部流程的字', () => {
+    for (const e of CATALOG.filter((x) => x.layer !== 'templates')) {
+      const v = componentView(e.id)!;
+      for (const s of v.sections) expect(s.specimen !== undefined || s.rows.length > 0, `${e.id} 的 ${s.title} 是空的`).toBe(true);
+      expect(visibleText(v), e.id).not.toMatch(/第一批|第二批|轉接元件/);
+    }
+  });
+
+  it('沒有範例的元件（側欄）在總覽卡片上放一句使用說明', () => {
+    const card = overviewView().sections.flatMap((s) => s.gallery ?? []).find((g) => g.id === 'sidebar')!;
+    expect(card.usage).toBe('整個後台共用一份，由外框提供，頁面不自己做側欄。');
   });
 
   it('使用時機與禁止事項：寫了的逐條列出', () => {

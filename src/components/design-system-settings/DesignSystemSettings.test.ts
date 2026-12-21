@@ -192,11 +192,27 @@ describe('ReUI 主題的五組語意代號（#1132）', () => {
   it('業務狀態的列來自狀態呈現表：每個合約狀態一列，名稱與色調和表一致', () => {
     const rows = section(reuiView(), 'status-contract').rows;
     expect(rows.every((r) => r.value?.kind === 'status' && r.value.label === r.label)).toBe(true);
-    expect(rows).toHaveLength(7);
+    // 同名同色的狀態只列一次：承租人與出租人待簽都叫「簽署中」，所以七種狀態在畫面上是六列
+    expect(rows.map((r) => r.label)).toEqual([...new Set(rows.map((r) => r.label))]);
+    expect(rows).toHaveLength(6);
+    expect(section(reuiView(), 'status-contract').note).toContain('6 種');
     const done = rows.find((r) => r.value?.kind === 'status' && r.value.tone === 'success');
     expect(done?.value).toMatchObject({ kind: 'status', maps: '對到「成功」' });
     const declined = rows.find((r) => r.value?.kind === 'status' && r.value.tone === 'error');
     expect(declined?.value).toMatchObject({ maps: '對到「危險」' });
+  });
+
+  it('字級表的字重讀主題：ReUI 的介面文字與標籤是 400，沒有 500；Linear 仍是 500', () => {
+    const texts = (v: ReturnType<typeof view>) => Object.fromEntries(section(v, 'type').rows.map((r) => [r.id, r.value?.kind === 'type' ? r.value.text : '']));
+    expect(texts(reuiView())).toMatchObject({ ui: '14px／20px／400', caption: '13px／20px／400' });
+    expect(Object.values(texts(reuiView())).join(' ')).not.toContain('／500');
+    expect(texts(view())).toMatchObject({ ui: '13px／20px／500', caption: '12px／16px／500' });
+  });
+
+  it('密度示範表的狀態與狀態呈現表的合約狀態一致（名稱與色調）', async () => {
+    const { DENSITY_ROWS } = await import('@/components/reui/showcase/token-demos');
+    const { statusPresentation } = await import('@/lib/status-presentation');
+    for (const row of DENSITY_ROWS) expect(row.status, row.contractStatus).toEqual({ label: statusPresentation('contract', row.contractStatus).label, tone: statusPresentation('contract', row.contractStatus).tone });
   });
 
   it('密度的緊密值來自主題檔的緊密區塊', () => {

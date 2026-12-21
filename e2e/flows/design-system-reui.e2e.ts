@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
-import { axeCounts } from '../helpers/usability';
+import AxeBuilder from '@axe-core/playwright';
 
 // 設計系統展示站的 ReUI 版（?theme=reui）的渲染後量測與整頁截圖（#1132）。
 // 量測的目標值來自 docs/research/ui-size-and-contrast-1132.md 與 src/components/reui/theme-reui.css：
@@ -30,7 +30,7 @@ const ROW = { comfortable: 44, compact: 36 } as const;
 /** 版面尺寸的容許誤差：表格列的邊線算進列高時差 1px。 */
 const TOLERANCE = 1;
 /** 畫面上不得出現的字：程式檔路徑、檢查代號、內部流程文字。 */
-const INTERNAL_TEXT = /src\/|\bG\d+\b|由自動檢查守住/;
+const INTERNAL_TEXT = /src\/|\bG\d+\b|由自動檢查守住|第一批|第二批|轉接元件/;
 
 let context: BrowserContext;
 let operator: Page;
@@ -99,6 +99,9 @@ function controlProblems(page: Page): Promise<string[]> {
       for (const el of Array.from(document.querySelectorAll<HTMLElement>('.cn-button-size-default')).filter((b) => visible(b) && live(b) && !header.contains(b) && !inDensity(b))) {
         if (!near(el.offsetHeight, control)) out.push(`預設按鈕高 ${el.offsetHeight}px，應為 ${control}px：${name(el)}`);
       }
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('.cn-button-size-icon')).filter((b) => visible(b) && live(b))) {
+        if (!near(el.offsetHeight, control) || !near(el.offsetWidth, control)) out.push(`只有圖示的按鈕 ${el.offsetWidth}x${el.offsetHeight}px，應為 ${control}px 見方：${name(el)}`);
+      }
       const fields = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=file]), [data-slot="native-select"], [data-slot="select-trigger"][data-size="default"]';
       for (const el of Array.from(document.querySelectorAll<HTMLElement>(fields)).filter((f) => visible(f) && live(f) && !f.closest('[data-slot="input-group"]'))) {
         if (!near(el.offsetHeight, control)) out.push(`${el.getAttribute('data-slot') ?? 'input'} 高 ${el.offsetHeight}px，應為 ${control}px：${el.getAttribute('aria-label') ?? el.getAttribute('name') ?? ''}`);
@@ -120,6 +123,15 @@ function controlProblems(page: Page): Promise<string[]> {
         // 段落裡的行內連結是 WCAG 2.5.8 的例外
         if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.closest('p, li, td, [data-slot="card-description"]')) continue;
         if ((el.offsetWidth < minTarget - 0.5 || el.offsetHeight < minTarget - 0.5) && hasEquivalent(el)) continue;
+        // 單選鈕與核取方塊：點它的標籤也會選取（label[for] 或包住它的 label），可點的區域是標籤。標籤本身必須至少 minTarget 見方
+        if ((el.getAttribute('role') === 'radio' || el.getAttribute('role') === 'checkbox') && (el.offsetWidth < minTarget - 0.5 || el.offsetHeight < minTarget - 0.5)) {
+          const label = (el.id ? document.querySelector<HTMLElement>(`label[for="${el.id}"]`) : null) ?? el.closest('label');
+          if (label && visible(label) && label.offsetHeight >= minTarget - 0.5 && label.offsetWidth >= minTarget - 0.5) continue;
+          if (label && visible(label)) {
+            out.push(`${el.getAttribute('role') === 'radio' ? '單選鈕' : '核取方塊'}的標籤 ${label.offsetWidth}x${label.offsetHeight}px，可點的區域至少 ${minTarget}px：${name(label)}`);
+            continue;
+          }
+        }
         if (el.offsetWidth < minTarget - 0.5 || el.offsetHeight < minTarget - 0.5) out.push(`點擊目標 ${el.offsetWidth}x${el.offsetHeight}px，至少 ${minTarget}px：${name(el)}`);
       }
       return Array.from(new Set(out)).slice(0, 30);
@@ -150,13 +162,37 @@ function tableRowProblems(page: Page, density: 'comfortable' | 'compact'): Promi
   );
 }
 
-/** 清單的列（寬鬆）44px。 */
+/**
+ * 清單的列（寬鬆）：每列 44px；相鄰兩列的頂端距離等於列高（列與列之間沒有空隙，容許 1px）；除了最後一列，每列底下有可見的分隔線；
+ * 列的文字左緣與上方分頁列的左緣同一條線（沒有分頁列時不比）。
+ */
 function listRowProblems(page: Page): Promise<string[]> {
   return page.evaluate(
     ([want, tolerance]) => {
       const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-template="list"] [data-slot="item"]')).filter((r) => r.getBoundingClientRect().width > 1);
       if (rows.length === 0) return ['找不到清單的列'];
-      return rows.flatMap((row) => (Math.abs(row.getBoundingClientRect().height - want) > tolerance ? [`清單的列高 ${row.getBoundingClientRect().height}px，應為 ${want}px：「${(row.textContent ?? '').trim().slice(0, 12)}」`] : []));
+      const out: string[] = [];
+      for (const row of rows) {
+        const h = row.getBoundingClientRect().height;
+        if (Math.abs(h - want) > tolerance) out.push(`清單的列高 ${h}px，應為 ${want}px：「${(row.textContent ?? '').trim().slice(0, 12)}」`);
+      }
+      rows.forEach((row, i) => {
+        if (i === 0) return;
+        const step = row.getBoundingClientRect().top - rows[i - 1].getBoundingClientRect().top;
+        if (Math.abs(step - want) > tolerance) out.push(`相鄰兩列的頂端距離 ${step}px，應等於列高 ${want}px（列與列之間不留空隙）：「${(row.textContent ?? '').trim().slice(0, 12)}」`);
+      });
+      const clear = (color: string) => color === 'transparent' || /rgba\(.*,\s*0\)$/.test(color);
+      rows.slice(0, -1).forEach((row) => {
+        const style = getComputedStyle(row);
+        if (!(parseFloat(style.borderBottomWidth) > 0) || style.borderBottomStyle === 'none' || clear(style.borderBottomColor)) out.push(`列底下沒有分隔線：「${(row.textContent ?? '').trim().slice(0, 12)}」`);
+      });
+      const tabs = document.querySelector<HTMLElement>('[data-template="list"] [data-slot="tabs-list"]');
+      const title = rows[0].querySelector<HTMLElement>('[data-slot="item-title"]');
+      if (tabs && title) {
+        const delta = Math.abs(title.getBoundingClientRect().left - tabs.getBoundingClientRect().left);
+        if (delta > tolerance) out.push(`列的文字左緣與分頁列的左緣差 ${delta}px`);
+      }
+      return out;
     },
     [ROW.comfortable, TOLERANCE] as const,
   );
@@ -173,7 +209,9 @@ function infoLayoutProblems(page: Page): Promise<string[]> {
     const sections = Array.from(root.querySelectorAll<HTMLElement>('section[aria-labelledby]')).filter((s) => s.getBoundingClientRect().width > 1);
     if (sections.length === 0) out.push('找不到區塊');
     for (const section of sections) {
-      const container = (section.closest('[data-slot="card"]') ?? section) as HTMLElement;
+      // 版型有兩種寫法：card 包住 section，或 section 包住 card。標題一定在 card 裡，所以從標題往上找包住它的 card
+      const heading = section.getAttribute('aria-labelledby') ? document.getElementById(section.getAttribute('aria-labelledby') as string) : null;
+      const container = (heading?.closest('[data-slot="card"]') ?? section.closest('[data-slot="card"]') ?? section) as HTMLElement;
       const style = getComputedStyle(container);
       const hasBorder = ['Top', 'Right', 'Bottom', 'Left'].some((side) => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0 && style.getPropertyValue(`border-${side.toLowerCase()}-style`) !== 'none');
       const hasRing = style.boxShadow !== 'none';
@@ -282,6 +320,130 @@ function headerEdgeProblems(page: Page): Promise<string[]> {
   }, TOLERANCE);
 }
 
+/** 側欄開關（頁首最左）與頁面名稱（麵包屑的這一頁或 h1）在同一條水平中線，中心差不超過 1px。 */
+function headerAlignProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const header = document.querySelector<HTMLElement>('[data-slot="page-header"]');
+    const trigger = document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]');
+    const name = document.querySelector<HTMLElement>('[data-slot="page-name"]');
+    if (!header || !trigger || !name) return ['找不到頁首、側欄開關或頁面名稱'];
+    const mid = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+    const out: string[] = [];
+    if (Math.abs(mid(trigger) - mid(name)) > tolerance) out.push(`側欄開關的垂直中心 ${mid(trigger)}px，頁面名稱 ${mid(name)}px`);
+    if (Math.abs(mid(trigger) - mid(header)) > tolerance) out.push(`側欄開關的垂直中心 ${mid(trigger)}px，頁首的中線 ${mid(header)}px`);
+    return out;
+  }, TOLERANCE);
+}
+
+/** 列（Item）的文字不貼邊框：內容區離列的上緣與下緣至少 8px（容許 1px）。縮放預覽（inert）不量。 */
+function itemPaddingProblems(page: Page): Promise<string[]> {
+  return page.evaluate(
+    ([min, tolerance]) => {
+      const out: string[] = [];
+      for (const item of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="item"]'))) {
+        const rect = item.getBoundingClientRect();
+        if (rect.width <= 1 || rect.height <= 1 || item.closest('[inert], nextjs-portal')) continue;
+        const content = item.querySelector<HTMLElement>('[data-slot="item-content"]');
+        if (!content) continue;
+        const c = content.getBoundingClientRect();
+        const top = c.top - rect.top;
+        const bottom = rect.bottom - c.bottom;
+        if (top < min - tolerance || bottom < min - tolerance) out.push(`列的內容離上緣 ${top}px、離下緣 ${bottom}px，至少 ${min}px：「${(item.textContent ?? '').trim().slice(0, 12)}」`);
+      }
+      return out;
+    },
+    [8, TOLERANCE] as const,
+  );
+}
+
+/** 區塊開頭的說明文字，離上方（卡片標題的分隔線）與離下方（第一列的分隔線）的距離一致（差 1px 內）。 */
+function noteSpacingProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const out: string[] = [];
+    for (const note of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="card-content"] > p[data-type="hint"]'))) {
+      const rect = note.getBoundingClientRect();
+      const next = note.nextElementSibling;
+      if (rect.width <= 1 || !next || note.closest('[inert]')) continue;
+      // 文字上下各有 py-3 的內距：離上方 = 說明在內容區裡的位置加上內距，離下方 = 到下一列的距離加上內距
+      const style = getComputedStyle(note);
+      const above = rect.top - (note.parentElement as HTMLElement).getBoundingClientRect().top + parseFloat(style.paddingTop);
+      const below = next.getBoundingClientRect().top - rect.bottom + parseFloat(style.paddingBottom);
+      if (Math.abs(above - below) > tolerance) out.push(`說明文字離上方 ${above}px、離下方 ${below}px：「${(note.textContent ?? '').trim().slice(0, 12)}」`);
+    }
+    return out;
+  }, TOLERANCE);
+}
+
+/** 卡片裡的表格：第一格的文字左緣與卡片標題的文字左緣對齊（差 1px 內）。 */
+function tableAlignProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const out: string[] = [];
+    for (const card of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="card"]'))) {
+      const title = card.querySelector<HTMLElement>('[data-slot="card-title"]');
+      const cell = card.querySelector<HTMLElement>('table th, table td');
+      if (!title || !cell || card.closest('[inert]') || cell.closest('[data-slot="specimen"]') || cell.getBoundingClientRect().width <= 1) continue;
+      const left = cell.getBoundingClientRect().left + parseFloat(getComputedStyle(cell).paddingLeft);
+      const delta = Math.abs(left - title.getBoundingClientRect().left);
+      if (delta > tolerance) out.push(`表格第一格的文字左緣與卡片標題差 ${delta}px：「${(title.textContent ?? '').trim().slice(0, 12)}」`);
+    }
+    return out;
+  }, TOLERANCE);
+}
+
+/** 代號頁字級表：每一列寫的「字級／行高／字重」都與樣本實際渲染的值一致。 */
+function typeRowProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('section[aria-labelledby="single-type"] [data-slot="setting-row"]'));
+    if (rows.length === 0) return ['找不到字級表'];
+    const out: string[] = [];
+    for (const row of rows) {
+      const spans = Array.from(row.querySelectorAll<HTMLElement>('span.truncate, span.tabular-nums')).filter((el) => el.textContent);
+      const sample = row.querySelector<HTMLElement>('span.truncate');
+      const text = (spans.find((el) => /px／/.test(el.textContent ?? ''))?.textContent ?? '').trim();
+      const m = /^(\d+(?:\.\d+)?)px／(\d+(?:\.\d+)?)px／(\d+)$/.exec(text);
+      if (!sample || !m) {
+        out.push(`字級表的一列讀不出數值：「${(row.textContent ?? '').trim().slice(0, 20)}」`);
+        continue;
+      }
+      const style = getComputedStyle(sample);
+      const actual = [parseFloat(style.fontSize), parseFloat(style.lineHeight), Number(style.fontWeight)];
+      const wanted = [Number(m[1]), Number(m[2]), Number(m[3])];
+      if (actual.some((v, i) => Math.abs(v - wanted[i]) > tolerance)) out.push(`字級表寫 ${text}，渲染出來是 ${actual[0]}px／${actual[1]}px／${actual[2]}：「${(row.textContent ?? '').trim().slice(0, 12)}」`);
+    }
+    return out;
+  }, TOLERANCE);
+}
+
+/** 代號頁的尺寸示範（橫條、直條）：圖形的實際尺寸與旁邊寫的數值一致。圓角方塊固定 48px，不比。 */
+function measureShapeProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const out: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="measure"]'))) {
+      const svg = el.querySelector('svg');
+      const text = (el.textContent ?? '').trim();
+      if (!svg || el.closest('[inert]') || el.getBoundingClientRect().width <= 1) continue;
+      const box = svg.getBoundingClientRect();
+      if (svg.querySelector('rect[rx]')) continue;
+      const px = parseFloat(text);
+      if (!Number.isFinite(px)) continue;
+      if (Math.abs(box.width - px) > tolerance && Math.abs(box.height - px) > tolerance) out.push(`寫 ${text}，圖形實際 ${box.width}x${box.height}px`);
+    }
+    return out;
+  }, TOLERANCE);
+}
+
+/** axe 的違規，逐一寫出元素的選擇器；對比不足時寫出對比值與前景、背景色。 */
+async function axeProblems(page: Page): Promise<string[]> {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  return result.violations.flatMap((v) =>
+    v.nodes.map((node) => {
+      const data = (node.any[0]?.data ?? {}) as { contrastRatio?: number; fgColor?: string; bgColor?: string; expectedContrastRatio?: string };
+      const extra = data.contrastRatio ? `（對比 ${data.contrastRatio}，需要 ${data.expectedContrastRatio}；前景 ${data.fgColor}，背景 ${data.bgColor}）` : '';
+      return `axe:${v.id} ${node.target.join(' ')}${extra}`;
+    }),
+  );
+}
+
 /** 整頁截圖：外殼只有工作區會捲動，所以先把視窗拉到內容那麼高再拍，拍完還原。 */
 async function fullPageShot(page: Page, path: string): Promise<void> {
   const original = page.viewportSize();
@@ -302,10 +464,15 @@ async function commonProblems(page: Page): Promise<Record<string, unknown>> {
     字重不是400或600: await fontWeightProblems(page),
     標題三級: await headingProblems(page),
     頁首右端的間距: await headerEdgeProblems(page),
+    頁首的對齊: await headerAlignProblems(page),
+    列的內距: await itemPaddingProblems(page),
+    說明文字的上下留白: await noteSpacingProblems(page),
+    表格與卡片文字對齊: await tableAlignProblems(page),
+    尺寸示範的圖形: await measureShapeProblems(page),
     控制項尺寸: await controlProblems(page),
     內部文字: await internalTextProblems(page),
     溢出: await overflowProblems(page),
-    axe: await axeCounts(page),
+    axe: await axeProblems(page),
   };
   return Object.fromEntries(Object.entries(result).filter(([, value]) => (Array.isArray(value) ? value.length > 0 : Object.keys(value as object).length > 0)));
 }
@@ -379,6 +546,7 @@ test('代號（ReUI 版）：寬鬆、緊密、確認視窗的量測與截圖', 
     'tokens-comfortable',
     async (f) => {
       await gather(f, '寬鬆的列高', () => tableRowProblems(operator, 'comfortable'));
+      await gather(f, '字級表的數值與渲染值', () => typeRowProblems(operator));
     },
   );
   await gather(found, '緊密', async () => {
@@ -467,7 +635,13 @@ test.describe('自我檢查', () => {
     // 預設按鈕：第一個在內容區、不在密度區塊與縮放預覽裡的
     const marked = await operator.evaluate(() => {
       const header = document.querySelector('[data-slot="page-header"]');
-      const el = Array.from(document.querySelectorAll<HTMLElement>('.cn-button-size-default')).find((b) => b.getBoundingClientRect().width > 1 && !b.closest('[inert], [data-density], nextjs-portal') && !header?.contains(b));
+      // 條件與 controlProblems 的完全相同（可見：寬高大於 1、不是 visibility:hidden 或 display:none），否則挑到量測不看的按鈕，改了高度也抓不到
+      const shown = (b: HTMLElement) => {
+        const rect = b.getBoundingClientRect();
+        const style = getComputedStyle(b);
+        return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && style.display !== 'none';
+      };
+      const el = Array.from(document.querySelectorAll<HTMLElement>('.cn-button-size-default')).find((b) => shown(b) && !b.closest('[inert], [data-density], nextjs-portal') && !header?.contains(b));
       el?.setAttribute('data-selfcheck', 'button');
       return Boolean(el);
     });
@@ -513,6 +687,75 @@ test.describe('自我檢查', () => {
     await trigger.evaluate((el) => el.setAttribute('style', 'width:16px;height:16px;min-width:0;padding:0'));
     expect.soft((await controlProblems(operator)).filter((p) => p.includes('點擊目標 16x16')).length, '收合按鈕小於 24px 時，兩個都該被抓到').toBeGreaterThanOrEqual(2);
     await removeTarget();
+    await trigger.evaluate((el) => el.removeAttribute('style'));
+
+    // 單選鈕：點標籤也會選取，可點的區域算標籤；標籤至少 24px 見方才通過
+    const addRadio = (labelCss: string | null) =>
+      operator.evaluate((css) => {
+        const box = document.createElement('div');
+        box.id = 'selfcheck-radio';
+        const radio = document.createElement('button');
+        radio.setAttribute('role', 'radio');
+        radio.setAttribute('aria-checked', 'false');
+        radio.id = 'selfcheck-radio-control';
+        radio.setAttribute('style', 'width:16px;height:16px;padding:0');
+        box.append(radio);
+        if (css !== null) {
+          const label = document.createElement('label');
+          label.htmlFor = radio.id;
+          label.textContent = '選項';
+          label.setAttribute('style', `display:flex;align-items:center;${css}`);
+          box.append(label);
+        }
+        document.querySelector('[data-slot="single-section"]')!.append(box);
+      }, labelCss);
+    const removeRadio = () => operator.evaluate(() => document.getElementById('selfcheck-radio')?.remove());
+    await addRadio('height:20px;width:60px');
+    expect.soft((await controlProblems(operator)).some((p) => p.includes('單選鈕的標籤')), '標籤只有 20px 高時沒被抓到').toBe(true);
+    await removeRadio();
+    await addRadio('height:24px;width:60px');
+    expect.soft((await controlProblems(operator)).some((p) => p.includes('單選鈕') || p.includes('點擊目標 16x16')), '標籤 24px 高的單選鈕不該被抓').toBe(false);
+    await removeRadio();
+    await addRadio(null);
+    expect.soft((await controlProblems(operator)).some((p) => p.includes('點擊目標 16x16')), '沒有標籤的 16px 單選鈕沒被抓到').toBe(true);
+    await removeRadio();
+  });
+
+  test('只有圖示的按鈕與預設按鈕同高', async () => {
+    await open(operator, `${BASE}/components/button?${THEME}`, () => operator.getByRole('heading', { level: 2, name: '尺寸' }).waitFor());
+    expect.soft((await controlProblems(operator)).filter((p) => p.includes('只有圖示')), '正常的頁面不該有違規').toEqual([]);
+    const count = await operator.locator('.cn-button-size-icon').count();
+    expect.soft(count, '按鈕的尺寸段找不到只有圖示的按鈕（自我檢查的前提）').toBeGreaterThan(0);
+    await setStyle('.cn-button-size-icon', 'height:30px;width:30px');
+    expect.soft((await controlProblems(operator)).some((p) => p.includes('只有圖示')), '只有圖示的按鈕高度不對沒被抓到').toBe(true);
+  });
+
+  test('頁首的垂直中線', async () => {
+    await openTokens();
+    expect.soft(await headerAlignProblems(operator), '正常的頁首不該有違規').toEqual([]);
+    await setStyle('[data-slot="sidebar-trigger"]', 'transform:translateY(4px)');
+    expect.soft((await headerAlignProblems(operator)).length, '側欄開關偏離中線沒被抓到').toBeGreaterThan(0);
+  });
+
+  test('區塊說明的上下留白、表格與卡片文字對齊、字級表的數值、尺寸示範的圖形', async () => {
+    await openTokens();
+    expect.soft(await noteSpacingProblems(operator), '正常的說明留白不該有違規').toEqual([]);
+    expect.soft(await tableAlignProblems(operator), '正常的表格不該有違規').toEqual([]);
+    expect.soft(await typeRowProblems(operator), '正常的字級表不該有違規').toEqual([]);
+    expect.soft(await measureShapeProblems(operator), '正常的尺寸示範不該有違規').toEqual([]);
+
+    await setStyle('[data-slot="card-content"] > p[data-type="hint"]', 'padding-bottom:2px');
+    expect.soft((await noteSpacingProblems(operator)).length, '說明離下方比離上方近沒被抓到').toBeGreaterThan(0);
+    await setStyle('[data-density] th', 'padding-left:50px');
+    expect.soft((await tableAlignProblems(operator)).length, '表格第一格的文字左緣沒對齊沒被抓到').toBeGreaterThan(0);
+    await setStyle('section[aria-labelledby="single-type"] span.truncate', 'font-size:40px');
+    expect.soft((await typeRowProblems(operator)).length, '字級表的數值與渲染值不一致沒被抓到').toBeGreaterThan(0);
+    await operator.evaluate(() => {
+      const svg = document.querySelector('[data-slot="measure"] svg:not(:has(rect[rx]))');
+      svg?.setAttribute('width', '99');
+      svg?.setAttribute('height', '99');
+    });
+    expect.soft((await measureShapeProblems(operator)).length, '尺寸示範的圖形與數值不一致沒被抓到').toBeGreaterThan(0);
   });
 
   test('表格列高、內部文字、溢出、axe', async () => {
@@ -550,7 +793,9 @@ test.describe('自我檢查', () => {
       img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
       document.querySelector('[data-slot="single-section"]')!.append(img);
     });
-    expect.soft(Object.keys(await axeCounts(operator)).length, 'axe 違規沒被抓到').toBeGreaterThan(0);
+    const axe = await axeProblems(operator);
+    expect.soft(axe.length, 'axe 違規沒被抓到').toBeGreaterThan(0);
+    expect.soft(axe.some((line) => line.includes('axe:image-alt') && line.includes('#noalt')), 'axe 的結果要寫出元素的選擇器').toBe(true);
   });
 
   test('標題三級：頁面標題大於區塊標題、區塊標題同級並大於內文', async () => {
@@ -584,8 +829,23 @@ test.describe('自我檢查', () => {
   test('清單的列高', async () => {
     await open(operator, `${BASE}/templates/list?${THEME}`, () => operator.locator('[data-template="list"] [data-slot="item"]').first().waitFor());
     expect.soft(await listRowProblems(operator), '正常的清單列高不該有違規').toEqual([]);
+    expect.soft(await itemPaddingProblems(operator), '正常的列內距不該有違規').toEqual([]);
     await setStyle('[data-template="list"] [data-slot="item"]', 'min-height:90px');
     expect.soft((await listRowProblems(operator)).length, '清單的列高不對沒被抓到').toBeGreaterThan(0);
+    await clearStyle('[data-template="list"] [data-slot="item"]');
+
+    await setStyle('[data-slot="item-group"]', 'gap:16px');
+    expect.soft((await listRowProblems(operator)).some((p) => p.includes('頂端距離')), '列與列之間有空隙沒被抓到').toBe(true);
+    await clearStyle('[data-slot="item-group"]');
+    await setStyle('[data-template="list"] [data-slot="item"]', 'border-bottom-color:transparent');
+    expect.soft((await listRowProblems(operator)).some((p) => p.includes('分隔線')), '沒有分隔線沒被抓到').toBe(true);
+    await clearStyle('[data-template="list"] [data-slot="item"]');
+    await setStyle('[data-template="list"] [data-slot="item-title"]', 'margin-left:10px');
+    expect.soft((await listRowProblems(operator)).some((p) => p.includes('左緣')), '列的文字左緣沒對齊分頁列沒被抓到').toBe(true);
+    await clearStyle('[data-template="list"] [data-slot="item-title"]');
+
+    await setStyle('[data-template="list"] [data-slot="item"]', 'padding:0;min-height:0;height:20px');
+    expect.soft((await itemPaddingProblems(operator)).length, '文字貼著列的邊框沒被抓到').toBeGreaterThan(0);
   });
 
   test('資訊頁：容器、右欄、標題字級', async () => {
