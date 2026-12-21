@@ -19,7 +19,7 @@
 # 正式建置的伺服器是 NODE_ENV=production，所以外殼另外設定三個值，都只在這次執行有效：
 #   AUTH_SECRET     正式環境沒有它就停用登入。每次執行隨機產生，不寫進任何檔案。
 #   MAILER_ADAPTER  正式環境必須明寫。設成 log，測試才能從 /demo/otp 取驗證碼（開發環境本來就是 log）。
-#   E2E_DEMO_DATA   設成 1。正式建置預設關閉示範資料，測試會用到（文件頁、附件頁與登入頁；src/lib/demo-seed/enabled.ts，#1131）。
+#   E2E_DEMO_DATA   設成 1。正式建置預設不列示範帳號，登入頁的測試會用到（src/lib/demo-seed/login-accounts.ts 的 demoAccountsEnabled，#1131）。
 #
 # 簽署走 mock 模式：外殼清掉 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET，不呼叫點點簽。
 # 登入走 email 驗證碼：Mailer 用 log adapter，測試從 /demo/otp 取碼。應用程式碼沒有為測試開後門。
@@ -109,9 +109,9 @@ if [ "${CI:-}" = true ] && [ "${MEM_KB:-0}" -ge $((15 * 1024 * 1024)) ]; then
   DEV_NODE_OPTIONS="$DEV_NODE_OPTIONS --max-old-space-size=10240"
 fi
 
-# E2E_DEMO_DATA=1：正式建置的 NODE_ENV 是 production，示範資料（示範代號的合約、登入頁的示範帳號）預設關閉。我的待辦、資產列表、資產總覽、案件詳情與資產詳情已一律讀資料庫（#986）。
-# E2E 是測試環境，用到示範資料（例如 usability.e2e.ts 的示範代號文件頁 /contracts/L-05b 與登入頁），所以宣告開啟（src/lib/demo-seed/enabled.ts，#1131）。
-# 建置也帶它：預先產生的靜態頁面在建置時就決定有沒有示範資料。
+# E2E_DEMO_DATA=1：正式建置的 NODE_ENV 是 production，登入頁的示範帳號清單預設關閉。所有畫面一律讀資料庫（#986），示範資料只剩這份帳號清單。
+# E2E 是測試環境，登入頁要列示範帳號，所以宣告開啟（src/lib/demo-seed/login-accounts.ts 的 demoAccountsEnabled，#1131）。
+# 建置也帶它：預先產生的靜態頁面在建置時就決定有沒有示範帳號清單。
 SERVER_ENV=(env -u DOTTEDSIGN_CLIENT_ID -u DOTTEDSIGN_CLIENT_SECRET $OPERATOR_ENV
   NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1
   MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1 E2E_DEMO_DATA=1)

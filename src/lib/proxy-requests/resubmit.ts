@@ -1,6 +1,6 @@
 import { appendAudit } from '../audit';
 import { latestConsent } from '../consent';
-import { getFileStore } from '../file-store';
+import { getFileStore, type FileStore } from '../file-store';
 import { deleteTranscriptFiles } from '../mandate-requests/files';
 import { submitMandateRequest } from '../mandate-requests/owner-repository';
 import { isUlid } from '../pg/ulid';
@@ -39,9 +39,10 @@ export async function listReadyProxyRequestIds(tx: OrgTx, now: Date): Promise<st
 /**
  * 在代辦帳號的組織脈絡內，替屋主送出一份代辦申請。tx 必須是 { kind: 'org', orgId }（沒有成員身分）。
  * 同交易寫送出函式的稽核與通知，以及 request.proxy_submit。
+ * store 是代傳謄本所在的檔案儲存，排程與 route 不傳，用正式設定的 general 用途。
  * 資料有問題時丟例外，整個交易回滾，下一次掃描再試：沒有屋主同意紀錄、送出函式回「物件尚未成立」或「租賃單位不存在」。
  */
-export async function resubmitProxyRequest(tx: OrgTx, requestId: string, now: Date): Promise<ResubmitResult> {
+export async function resubmitProxyRequest(tx: OrgTx, requestId: string, now: Date, store?: FileStore): Promise<ResubmitResult> {
   const { rows } = await tx.query<{ party_id: string; unit_id: string }>(
     'SELECT party_id, unit_id FROM registry.proxy_requests_ready_to_submit($1, $2)',
     [requestId, now],
@@ -78,7 +79,7 @@ export async function resubmitProxyRequest(tx: OrgTx, requestId: string, now: Da
         kind: 'submitted',
         unitCount,
         afterCommit: async () => {
-          if (releasedKey) await deleteTranscriptFiles(getFileStore('general'), [releasedKey]);
+          if (releasedKey) await deleteTranscriptFiles(store ?? getFileStore('general'), [releasedKey]);
         },
       };
     }

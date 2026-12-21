@@ -2,28 +2,25 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { demoAnnexLinks } from '@/lib/contract-annex/demo';
-import { CONTRACTS } from '@/lib/demo-seed/mock-data/contracts';
-import { contractDocAccountsFor, demoContractDoc } from '@/lib/demo-seed/mock-data/contract-doc';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import type { ContractDocView } from '@/lib/contract-doc/view';
 import ContractDocNext from './ContractDocNext';
 import { SignActionButtons, SignFeedbackView } from './SignActions';
+import { ANNEX_LINKS, contractDoc, masterLeaseDoc } from './test-fixtures';
 
-// 新版文件頁的畫面（#875）。資料在 contract-doc.test.ts，這裡檢查畫面有沒有把規格 4.6 的內容寫出來。
+// 新版文件頁的畫面（#875）。資料庫的合約怎麼換成畫面的形狀在 lib/contract-doc 的測試，這裡檢查畫面有沒有把內容寫出來；資料用 test-fixtures.ts。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
-const open = (code: string) => demoContractDoc(contractDocAccountsFor(code)[0].email, code, '2026-12-17')!;
-const render = (code: string) => renderToStaticMarkup(createElement(ContractDocNext, { doc: open(code) }));
+const render = (doc: ContractDocView) => renderToStaticMarkup(createElement(ContractDocNext, { doc }));
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 
 describe('新版文件頁', () => {
   it('麵包屑是「案件 › 這一件案件 › 法定文件名」，標題是法定文件名；沒有示範資料標示與 ?account=（#981）', () => {
-    const doc = open('L-05b');
-    const html = render('L-05b');
+    const doc = contractDoc();
+    const html = render(doc);
     expect(html).toMatch(/<a[^>]*href="\/cases"[^>]*>案件<\/a>/);
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/L-05b"[^>]*>${doc.caseTitle}</a>`));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/${doc.caseId}"[^>]*>${doc.caseTitle}</a>`));
     expect(html).toContain('>住宅租賃契約書</h1>');
     expect(text(html)).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
@@ -31,7 +28,7 @@ describe('新版文件頁', () => {
   });
 
   it('當事人用法定稱謂，簽署序列寫出每個人簽了沒、輪到誰', () => {
-    const t = text(render('L-04'));
+    const t = text(render(contractDoc()));
     expect(t).toContain('|出租人|');
     expect(t).toContain('|承租人|');
     expect(t).toContain('等承租人簽署');
@@ -42,65 +39,51 @@ describe('新版文件頁', () => {
   });
 
   it('設備附件寫動產編號與提供者，並說明提供者不會印在文件上', () => {
-    const t = text(render('L-05b'));
-    for (const code of ['MV-20', 'MV-24', 'MV-27', 'MV-40']) expect(t).toContain(code);
+    const equipment: ContractDocView['equipment'] = [
+      { movableId: 'MV-20', kind: '冷氣', name: '冷氣×2', provider: 'owner', providerLabel: '產權擁有方：陳家' },
+      { movableId: 'MV-24', kind: '冰箱', name: '冰箱×1', provider: 'host', providerLabel: '主辦組織：甲管理公司' },
+    ];
+    const t = text(render(contractDoc({ equipment })));
+    for (const code of ['MV-20', 'MV-24']) expect(t).toContain(code);
     expect(t).toContain('產權擁有方：陳家');
     expect(t).toContain('主辦組織：');
     expect(t).toContain('提供者只在這個畫面顯示，不會印在合約文件上');
     // 沒有附件的合約不寫這句
-    expect(text(render('M-05b'))).not.toContain('不會印在合約文件上');
+    expect(text(render(contractDoc()))).not.toContain('不會印在合約文件上');
   });
 
-  it('七份合約都畫得出來，各自的區塊寫出規格列的內容', () => {
-    expect(text(render('M-05b'))).toContain('委託標的');
-    expect(text(render('M-05b'))).toContain('押金管理');
-    expect(text(render('R-05b'))).toContain('公開中');
-    expect(text(render('S-03'))).toContain('現況確認書：已填');
-    const l06 = text(render('L-06a'));
-    for (const title of ['點交證明', '押金結算單', '押金退還證明']) expect(l06).toContain(title);
-    expect(text(render('P-04'))).toContain('代表好居投資股份有限公司簽署');
-    expect(text(render('L-05b'))).toContain('簽署紀錄檔可下載');
+  it('各種合約的區塊寫出資料帶的內容：委託標的、刊登、現況確認書、相關文件、簽署紀錄檔', () => {
+    const management = text(render(contractDoc({ caseKind: 'management', documentName: '住宅委託管理契約書', targets: [{ unit: '0002 套房', scope: ['收租', '修繕'] }] })));
+    expect(management).toContain('委託標的');
+    expect(management).toContain('委託範圍：收租、修繕');
+    expect(text(render(contractDoc({ listing: '公開中' })))).toContain('連到的刊登：公開中');
+    expect(text(render(contractDoc({ conditionReport: '現況確認書：已填' })))).toContain('現況確認書：已填');
+    const closed = text(render(contractDoc({ linkedDocuments: [{ title: '點交證明', statusLabel: '已完成' }, { title: '押金結算單', statusLabel: '已完成' }, { title: '押金退還證明', statusLabel: '已完成' }] })));
+    for (const title of ['點交證明', '押金結算單', '押金退還證明']) expect(closed).toContain(title);
+    expect(text(render(masterLeaseDoc()))).toContain('由代表人簽署');
+    expect(text(render(contractDoc({ signingRecord: { downloadable: true, label: '簽署紀錄檔可下載' } })))).toContain('簽署紀錄檔可下載');
   });
 
-  it('右側屬性欄有狀態、案件種類、主辦與合約條件', () => {
-    const html = render('L-05b');
+  it('右側屬性欄寫出資料帶的合約條件', () => {
+    const html = render(contractDoc());
     const aside = text(html.slice(html.indexOf('<aside')));
     for (const label of ['狀態', '案件種類', '主辦', '月租金', '押金', '租期', '入住點交']) expect(aside).toContain(`|${label}|`);
   });
 
-  it('當事人由和案件的關係推導：稱謂取自業務定義，不看組織種類', () => {
-    expect(open('L-05b').parties.map((p) => [p.relation, p.title])).toEqual([['lessor', '出租人'], ['lessee', '承租人']]);
-    expect(open('M-05b').parties.map((p) => [p.relation, p.title])).toEqual([['mandator', '委託人'], ['mandatary', '受託人']]);
-    // 同一家業者在包租案件是承租的一方，在轉租案件是出租的一方
-    expect(open('P-04').parties.find((p) => p.names[0] === open('P-04').host)!.relation).toBe('lessee');
-    expect(open('S-03').parties.find((p) => p.names[0] === open('S-03').host)!.relation).toBe('lessor');
-    const src = readRepoFile('src/lib/demo-seed/mock-data/contract-doc.ts');
-    expect(src).not.toMatch(/\.kind === 'owner'|orgKind|org\.kind/);
-  });
-
-  it('設備附件的每一列指到一件動產，提供者是 host 或 owner', () => {
-    for (const rec of CONTRACTS.filter((r) => 'equipment' in r)) {
-      for (const e of open(rec.case).equipment!) {
-        expect(e.movableId).toMatch(/^MV-\d+$/);
-        expect(['host', 'owner']).toContain(e.provider);
-      }
-    }
-  });
-
-  it('合約送簽之後不得改寫、退回草稿或刪除：文件頁與案件頁都沒有這些動作', () => {
+  it('合約送簽之後不得改寫、退回草稿或刪除：文件頁沒有這些動作', () => {
     const FORBIDDEN = /編輯|修改|改寫|退回草稿|刪除|撤回|複製為新草稿|繼續編輯/;
-    for (const rec of CONTRACTS) {
-      const html = render(rec.case);
+    for (const doc of [contractDoc(), masterLeaseDoc(), contractDoc({ statusLabel: '已完成', signingRecord: { downloadable: false, label: '簽署紀錄檔可下載' } })]) {
+      const html = render(doc);
       // 歷程會寫「複製為新草稿」這類已發生的事，不是動作；動作是連結與按鈕
       const controls = (html.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join('');
-      expect(text(controls), rec.case).not.toMatch(FORBIDDEN);
-      expect(html, rec.case).not.toMatch(/href="[^"]*\/edit/);
-      expect(html, rec.case).not.toMatch(/<form\b|<input\b|<textarea\b/);
+      expect(text(controls), doc.documentName).not.toMatch(FORBIDDEN);
+      expect(html, doc.documentName).not.toMatch(/href="[^"]*\/edit/);
+      expect(html, doc.documentName).not.toMatch(/<form\b|<input\b|<textarea\b/);
       // 唯一的 button 是屬性欄的開關
-      for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, rec.case).toMatch(/aria-label="查看屬性"/);
+      for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, doc.documentName).toMatch(/aria-label="查看屬性"/);
     }
     const lib = readRepoFile('src/lib/contract-doc/view.ts');
-    // 操作區的 actions（#941）是狀態與權限對照的結果，示範資料是空陣列；其他旗標仍不得出現
+    // 操作區的 actions（#941）是狀態與權限對照的結果；其他旗標不得出現
     expect(lib).not.toMatch(/\b(canEdit|canDelete|editable)\b/);
   });
 
@@ -164,12 +147,9 @@ describe('新版文件頁：資料庫的合約', () => {
     expect(t).toContain('2026-12-15');
   });
 
-  it('資料庫的刊登連到前台的刊登頁；示範資料的刊登只有文字', () => {
+  it('資料庫的刊登連到前台的刊登頁', () => {
     expect(html).toMatch(/<a[^>]*href="\/rent\/listings\/01HZ0000000000000000LST001"[^>]*>前台的刊登頁/);
     expect(text(html)).not.toContain('連到的刊登：');
-    const demoHtml = render('R-05b');
-    expect(text(demoHtml)).toContain('連到的刊登：公開中');
-    expect(demoHtml).not.toContain('/rent/listings/');
   });
 
   it('刊登已下架時不連過去（前台只讀刊登中的），只寫文字', () => {
@@ -196,9 +176,8 @@ describe('新版文件頁：附件區段（#862）', () => {
   const sectionOf = (html: string) => html.slice(html.indexOf('<section aria-label="附件">'), html.indexOf('</section>', html.indexOf('<section aria-label="附件">')));
 
   it('資料庫的包租合約：附件區段有兩個連結，用合約的 ID，網址不帶示範帳號', () => {
-    const base = open('P-04');
     const doc: ContractDocView = {
-      ...base,
+      ...masterLeaseDoc(),
       id: '01HZ0000000000000000ABCDEF',
       attachments: [
         { kind: 'condition', label: '附件一　租賃標的現況確認書' },
@@ -213,21 +192,13 @@ describe('新版文件頁：附件區段（#862）', () => {
   });
 
   it('沒有附件的合約不顯示附件區段', () => {
-    expect(render('L-05b')).not.toContain('aria-label="附件"');
-    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...open('P-04'), attachments: null } }));
+    expect(render(contractDoc())).not.toContain('aria-label="附件"');
+    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...masterLeaseDoc(), attachments: null } }));
     expect(html).not.toContain('aria-label="附件"');
   });
 
-  it('示範資料的連結用案件代號，網址不帶示範帳號（#981）', () => {
-    const doc = { ...open('P-04'), attachments: demoAnnexLinks('P-04') };
-    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
-    expect(link(sectionOf(html), 'condition')).toBe('/contracts/P-04/attachments/condition');
-    expect(link(sectionOf(html), 'repair')).toBe('/contracts/P-04/attachments/repair');
-  });
-
   it('附件區段排在設備附件之後、委託標的與相關內容之前，且不放改寫、退回或刪除的動作', () => {
-    const base = open('P-04');
-    const doc: ContractDocView = { ...base, equipment: [{ movableId: 'M1', kind: '冷氣', name: '冷氣×1', provider: 'owner', providerLabel: '產權擁有方' }], attachments: demoAnnexLinks('P-04') };
+    const doc: ContractDocView = { ...masterLeaseDoc(), equipment: [{ movableId: 'M1', kind: '冷氣', name: '冷氣×1', provider: 'owner', providerLabel: '產權擁有方' }], attachments: ANNEX_LINKS };
     const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
     expect(html.indexOf('aria-label="設備附件"')).toBeLessThan(html.indexOf('aria-label="附件"'));
     expect(html.indexOf('aria-label="附件"')).toBeLessThan(html.indexOf('aria-label="相關內容"'));
@@ -236,7 +207,7 @@ describe('新版文件頁：附件區段（#862）', () => {
 });
 
 describe('新版文件頁的操作區（#941）', () => {
-  const dbDoc = (actions: ContractDocView['actions']): ContractDocView => ({ ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', actions });
+  const dbDoc = (actions: ContractDocView['actions']): ContractDocView => ({ ...contractDoc(), actions });
   const html = (actions: ContractDocView['actions']) => renderToStaticMarkup(createElement(ContractDocNext, { doc: dbDoc(actions) }));
 
   it('草稿：預覽 PDF 連到 API；繼續編輯連到草稿續編頁（#949）', () => {
@@ -291,7 +262,9 @@ describe('新版文件頁的操作區（#941）', () => {
   it('撤回排在操作區最後，不佔主要動作的位置', () => {
     const out = html(['void', 'preview_pdf']);
     expect(out.indexOf('預覽 PDF')).toBeLessThan(out.indexOf('>撤回<'));
-    expect(out).toMatch(/data-variant="destructive"[^>]*>撤回</);
+    // 危險動作的觸發按鈕：outline 加危險色的邊線與字色（和案件詳情相同），不用 destructive 變體（淡紅底的字只有 4:1，axe color-contrast）
+    expect(out).toMatch(/data-variant="outline"[^>]*class="[^"]*text-destructive[^"]*"[^>]*>撤回</);
+    expect(out).not.toMatch(/data-variant="destructive"[^>]*>撤回</);
   });
 
   it('衍生鏈：草稿連到已撤回的前身；已撤回的來源連到衍生的新草稿；兩者都沒有就不出現（#943）', () => {
@@ -314,11 +287,6 @@ describe('新版文件頁的操作區（#941）', () => {
     expect(text(renderToStaticMarkup(createElement(ContractDocNext, { doc: dbDoc([]), notice: '已複製為新草稿' })))).toContain('已複製為新草稿');
     expect(text(html([]))).not.toContain('已複製為新草稿');
   });
-
-  it('示範資料沒有操作', () => {
-    const out = render('L-04');
-    for (const label of ['繼續編輯', '預覽 PDF', '下載已簽 PDF']) expect(out).not.toContain(label);
-  });
 });
 
 
@@ -326,7 +294,7 @@ describe('新版文件頁的操作區（#941）', () => {
 describe('新版文件頁：重寄簽署通知與取得簽署連結（#944）', () => {
   const signer = { name: '林小華', email: 'lin@example.com' };
   const page = (over: Partial<ContractDocView>) =>
-    renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', ...over } }));
+    renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...contractDoc(), ...over } }));
   const buttons = (html: string) => (html.match(/<button\b[^>]*>.*?<\/button>/g) ?? []).map((b) => text(b).replace(/\|+/g, '')).filter(Boolean);
 
   it('有目前簽署人時，兩個按鈕在預覽 PDF 之前；按鈕寫簽署人姓名，頁面沒有 email 與網址', () => {
@@ -374,8 +342,7 @@ describe('新版文件頁：重寄簽署通知與取得簽署連結（#944）', 
 describe('新版文件頁的送簽（#945）', () => {
   const plan = { blockers: [], signers: [{ order: 1, role: '承租人', name: '林小華' }, { order: 2, role: '出租人', name: '陳大明' }] };
   const draft = (actions: ContractDocView['actions'], sendPlan: ContractDocView['sendPlan']): ContractDocView => ({
-    ...open('L-04'),
-    id: '01JABCDEFGHJKMNPQRSTVWXYZ0',
+    ...contractDoc(),
     statusLabel: '草稿',
     signing: [],
     actions,
@@ -433,7 +400,7 @@ describe('新版文件頁的送簽（#945）', () => {
   });
 
   it('紙本簽署已送出的合約：已簽 PDF 的按鈕寫「下載掃描檔」，線上簽署照舊（#1085）', () => {
-    const base: ContractDocView = { ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', actions: ['signed_pdf'], statusLabel: '已完成' };
+    const base: ContractDocView = { ...contractDoc(), actions: ['signed_pdf'], statusLabel: '已完成' };
     const paper = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...base, paper: true } }));
     expect(text(paper)).toContain('下載掃描檔');
     expect(text(paper)).not.toContain('下載已簽 PDF');
@@ -445,13 +412,9 @@ describe('新版文件頁的送簽（#945）', () => {
 
 describe('法務審閱標示（#1195）', () => {
   it('doc 帶 legalNotice 時文件頁顯示；沒有時不顯示', () => {
-    const doc = open('P-04');
+    const doc = masterLeaseDoc();
     const notice = '住宅包租契約書範本 v4 未經法務審閱，不得用於正式簽約';
     expect(text(renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...doc, legalNotice: notice } })))).toContain(notice);
     expect(text(renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...doc, legalNotice: null } })))).not.toContain('未經法務審閱');
-  });
-
-  it('示範資料每一種合約的文件頁都顯示標示', () => {
-    for (const code of ['L-05b', 'M-05b', 'P-04', 'S-03', 'R-05b']) expect(text(render(code)), code).toContain('未經法務審閱，不得用於正式簽約');
   });
 });

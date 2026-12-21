@@ -10,6 +10,7 @@ import { postTerminate } from '@/components/mandate-end/mandate-end-api';
 import type { CaseDetailMandateEnd } from '@/lib/case-detail/mandate-end';
 import { MANDATE_END_NEXT_TEXT } from '@/lib/labels/mandate-end-labels';
 import { parseTerminateReason, TERMINATE_REASON_MAX_LENGTH, TERMINATE_REASON_PRIVACY_HINT } from '@/lib/mandate-terminate-rules';
+import { DANGER_TRIGGER } from '@/components/workspace/danger-trigger';
 
 // 新版案件詳情概況的「終止委託」與已結束說明（#1044，規格 #1028 R13）。委託管理與委託租賃共用。
 // 要不要出現由載入時決定（lib/case-detail/mandate-end）；真正的授權與狀態檢查在 POST /api/cases/[id]/terminate。
@@ -19,7 +20,6 @@ import { parseTerminateReason, TERMINATE_REASON_MAX_LENGTH, TERMINATE_REASON_PRI
 // 危險動作放概況最後，不設 primary（backoffice-ui）。
 
 // danger 樣式用框線加危險色字：預設的 destructive 變體是淡紅底加紅字，對比低於 4.5:1（可用性檢查 axe:color-contrast，#1049）。
-const DANGER_TRIGGER = 'border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive';
 
 /** 確認鍵能不能按：原因去掉前後空白後必須是 1 到 200 個字，規則與伺服器同一份。 */
 export function terminateConfirmReady(reason: string): boolean {

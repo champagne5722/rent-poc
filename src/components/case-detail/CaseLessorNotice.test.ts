@@ -3,11 +3,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailLessorNotice, CaseDetailView } from '@/lib/case-detail/view';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import { buildRealTodoRows } from '@/lib/my-todo/real-todo';
 import { SUBLEASE_OWNER_NOTICE_ANCHOR } from '@/lib/sublease-owner-notice/anchor';
 import CaseDetailNext from './CaseDetailNext';
 import CaseLessorNotice, { LESSOR_NOTICE_TEXT, RecordNoticeFields, ResendConfirmSummary } from './CaseLessorNotice';
+import { signingLease } from './test-fixtures';
 
 // 新版案件詳情的「通知出租人」區（#1050）：三種狀態（未寄出、已寄出、寄送失敗）、待辦入口的錨點、重寄的確認內容與記錄書面通知的欄位。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面；確認視窗與表單欄位拆出來單獨檢查。
@@ -96,7 +96,7 @@ describe('待辦入口', () => {
   });
 
   it('案件詳情的概況放這一區，只給主辦組織', () => {
-    const base = demoCaseDetail(detailAccountsFor('L-04')[0].email, 'L-04', '2026-12-17')!;
+    const base = signingLease();
     const page = (over: Partial<CaseDetailView>) => renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...base, mainAction: undefined, lessorNotice: notice(), ...over } }));
     expect(page({ scope: 'host' })).toContain(`id="${SUBLEASE_OWNER_NOTICE_ANCHOR}"`);
     expect(page({ scope: 'member' })).not.toContain(`id="${SUBLEASE_OWNER_NOTICE_ANCHOR}"`);

@@ -23,10 +23,10 @@ import { cn } from '@/lib/utils';
 // 版型是工作區加屬性欄（WorkspaceFrame，#877）：中間由上而下是標題、下一步、當事人、簽署進度、附件與歷程，右側是屬性與合約條件。
 // 合約送簽之後不得改寫、退回草稿或刪除（data-model 2.2），所以只有草稿有「繼續編輯」，沒有刪除，也沒有把非草稿改回草稿的入口。
 // 屬性欄上方的操作區（#941，#944 加上重寄簽署通知與取得簽署連結，行為在 SignActions）依合約狀態與登入者的權限顯示，對照在 lib/contract-doc/actions.ts；doc.actions 是已經濾過、接得上的操作，
-// 沒有寫入權限的人（viewer、案件成員）拿到的只有讀取操作。示範資料沒有對應的 API，操作區是空的。
+// 沒有寫入權限的人（viewer、案件成員）拿到的只有讀取操作。
 // 送簽（#945）：草稿填齊、可簽日已到才有按鈕（doc.actions 帶 send），按下先開確認視窗（SendActions）；還不能送簽時不畫按鈕，列出還差哪幾項（doc.sendPlan）。
 // 案件詳情的主要動作用同一份判斷與同一組按鈕。
-// 簽署狀態、當事人稱謂與推導都在 lib/contract-doc 與示範資料，這裡只排版。
+// 簽署狀態、當事人稱謂與推導都在 lib/contract-doc，這裡只排版。
 // 資料庫的合約（網址是 org.contracts 的 id，#914）照實顯示，只有合約所屬組織的成員讀得到。
 // 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
 
@@ -123,7 +123,7 @@ export default function ContractDocNext({ doc, notice }: ContractDocNextProps) {
   const { nextStep } = doc;
   // 草稿還不能送簽（沒填完、還沒到可簽日）：不畫送簽按鈕，列出還差哪幾項。sendPlan 只給有寫入權限的人
   const blockers = doc.actions.includes('send') ? [] : (doc.sendPlan?.blockers ?? []);
-  // 刊登中的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；前台只讀刊登中的，下架與草稿連過去是 404，所以只寫文字。示範資料的刊登沒有對應的頁面可開，同樣只寫文字
+  // 刊登中的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；前台只讀刊登中的，下架與草稿連過去是 404，所以只寫文字。沒有刊登 ID 的刊登同樣只寫文字
   const related = [doc.derivedFromId ? null : doc.derivedFrom, doc.conditionReport, doc.listing && !(doc.listingId && doc.listingPublished) && `連到的刊登：${doc.listing}`, doc.signingRecord.label].filter((x): x is string => Boolean(x));
 
   return (

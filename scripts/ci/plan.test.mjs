@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { CODE, DOCS, HARNESS, classifyPath, classifyPaths, decidePullRequest, findEvidence, judgeRunJobs, plan, summarize } from './plan.mjs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { importSpecifiers } from './import-graph.mjs';
+import { CODE, DOCS, FULL_USABILITY_STEP, HARNESS, UI_EXCEPT, classifyPath, classifyPaths, decidePullRequest, findEvidence, isFullUsabilityRun, isUiOnly, isUiPath, isUiRun, judgeRunJobs, plan, summarize } from './plan.mjs';
 
 const repo = 'o/r';
 const job = (name, conclusion) => ({ name, conclusion });
@@ -355,34 +360,186 @@ test('image 工作依賴 plan，並依 plan 的 image 輸出執行', async () =>
 test('check 工作的名稱與 needs 不變，也不檢查 image', async () => {
   const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
   const check = yml.slice(yml.indexOf('\n  check:\n'), yml.indexOf('\n  image:\n'));
-  assert.match(check, /\n    needs: \[plan, static, test, usability, slop, reuse\]\n/);
+  assert.match(check, /\n    needs: \[plan, static, test, test-related, usability, slop, reuse\]\n/);
   assert.doesNotMatch(check, /needs\.image/);
 });
 
-test('usability 工作（#792）跟 test 用同一個 plan 決定，check 依同一個決定檢查它', async () => {
+test('usability 工作（#792、#1239）依 plan 的 usability 決定，check 依同一個決定檢查它', async () => {
   const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
-  const usability = yml.slice(yml.indexOf('\n  usability:\n'), yml.indexOf('\n  check:\n'));
+  const usability = yml.slice(yml.indexOf('\n  usability:\n'), yml.indexOf('\n  slop:\n'));
   assert.match(usability, /\n    needs: plan\n/);
-  assert.match(usability, /\n    if: \$\{\{ needs\.plan\.outputs\.test == 'true' \}\}\n/);
+  assert.match(usability, /\n    if: \$\{\{ needs\.plan\.outputs\.usability != 'none' \}\}\n/);
+  // 全站通過的紀錄靠這個步驟名稱辨認
+  assert.ok(usability.includes(`- name: ${FULL_USABILITY_STEP}\n        if: \${{ steps.scope.outputs.mode == 'all' }}\n`));
   assert.match(usability, /run-e2e\.sh flows e2e\/flows\/usability\.e2e\.ts/);
   const check = yml.slice(yml.indexOf('\n  check:\n'), yml.indexOf('\n  image:\n'));
-  assert.match(check, /expect usability "\$PLAN_TEST" "\$USABILITY_RESULT"/);
+  assert.match(check, /expect usability "\$PLAN_USABILITY" "\$USABILITY_RESULT"/);
 });
 
-test('slop 工作（#800）跟 test 用同一個 plan 決定，check 依同一個決定檢查它，只跑檢查腳本', async () => {
+test('slop 工作（#800）依 plan 的 slop 決定，check 依同一個決定檢查它，只跑檢查腳本', async () => {
   const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
   const slop = yml.slice(yml.indexOf('\n  slop:\n'), yml.indexOf('\n  # 彙整工作'));
   assert.match(slop, /\n    needs: plan\n/);
-  assert.match(slop, /\n    if: \$\{\{ needs\.plan\.outputs\.test == 'true' \}\}\n/);
+  assert.match(slop, /\n    if: \$\{\{ needs\.plan\.outputs\.slop == 'true' \}\}\n/);
   assert.match(slop, /run: node scripts\/ci\/check-impeccable-slop\.mjs\n/);
   const check = yml.slice(yml.indexOf('\n  check:\n'), yml.indexOf('\n  image:\n'));
   assert.match(check, /SLOP_RESULT: \$\{\{ needs\.slop\.result \}\}/);
-  assert.match(check, /expect slop "\$PLAN_TEST" "\$SLOP_RESULT"/);
+  assert.match(check, /expect slop "\$PLAN_SLOP" "\$SLOP_RESULT"/);
 });
 
 test('workflow 檔用註解說明三個新增的略過條件', async () => {
   const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
   for (const part of ['新增的略過條件 1', '新增的略過條件 2', '新增的略過條件 3', 'skill-flow-tests', '第一個 parent']) {
     assert.ok(yml.includes(part), part);
+  }
+});
+
+// ---- #1239：依風險分級 ----
+
+const decisions = (r) => [r.static, r.test, r.related, r.usability, r.slop, r.image, r.reuse];
+const FULL = [true, true, false, 'all', true, true, false];
+const UI = [true, false, true, 'affected', true, true, false];
+const uiRun = [job('plan', 'success'), job('static', 'success'), job(matrixName, 'skipped'), job('test-related', 'success'), job('usability', 'success'), job('check', 'success')];
+const withFull = (jobs, conclusion = 'success') => [...jobs.filter((j) => j.name !== 'usability'), { ...job('usability', 'success'), steps: [{ name: FULL_USABILITY_STEP, conclusion }] }];
+
+test('只改畫面的 PR：只跑有關的測試，畫面只量受影響的，映像與去 AI 味照跑', async () => {
+  const r = await plan({ env: prEnv, api: filesApi('src/components/reui/ui/button.tsx', 'src/app/globals.css', 'docs/a.md', 'AGENTS.md') });
+  assert.deepEqual(decisions(r), UI);
+});
+
+test('高風險的改動一項都不少：混到任何一個不在正面清單的檔就跑全部的測試', async () => {
+  for (const risky of [
+    'src/app/api/contracts/route.ts', 'src/lib/ledger/post.ts', 'src/lib/deposit-rules/index.ts', 'src/lib/pg/with-tx.ts', 'db/migrations/0300_x.sql',
+    'docs/research/asset-mgmt-platform/legal-sources/a.md', 'GLOSSARY.md', 'package.json', 'src/proxy.ts', 'src/app/cases/(list)/page.tsx',
+    'src/components/contract-doc/A.tsx', 'src/components/settlement/A.tsx', 'src/components/case-detail/A.tsx', 'src/components/front/A.tsx', 'src/components/tenant/A.tsx',
+    'src/components/CaseLedgerPanel.tsx', 'src/components/new-dir/A.tsx', 'src/lib/design-system/store.ts', 'src/lib/design-system/brand.ts', 'src/lib/design-system/load.ts',
+    'src/components/design-system-settings/DesignSystemSettings.tsx', 'src/components/my-todo/DeadlineBasis.tsx', 'scripts/ci/plan.mjs', 'newdir/a.ts',
+  ]) {
+    const r = await plan({ env: prEnv, api: filesApi('src/components/reui/ui/button.tsx', risky) });
+    assert.deepEqual([r.static, r.test, r.related, r.slop, r.image], [true, true, false, true, true], risky);
+    assert.notEqual(r.usability, 'none', risky);
+  }
+});
+
+test('改名：從高風險的位置搬進畫面目錄仍然跑全部的測試', async () => {
+  const api = async () => [{ filename: 'src/components/page/a.tsx', previous_filename: 'src/lib/ledger/a.tsx' }];
+  assert.equal((await plan({ env: prEnv, api })).test, true);
+});
+
+test('只改畫面、base 不是 dev：跑全部', async () => {
+  const r = await plan({ env: { ...prEnv, PR_BASE: 'demo' }, api: filesApi('src/components/reui/ui/button.tsx') });
+  assert.deepEqual(decisions(r), FULL);
+});
+
+test('isUiOnly：只有文件或空清單不算只改畫面', () => {
+  assert.equal(isUiOnly([]), false);
+  assert.equal(isUiOnly(['docs/a.md']), false);
+  assert.equal(isUiOnly(['src/components/page/EmptyState.tsx', 'docs/a.md']), true);
+});
+
+test('正面清單裡的檔不含伺服器動作、資料庫存取與寫入請求', () => {
+  const root = new URL('../../', import.meta.url);
+  const tracked = execFileSync('git', ['ls-files', '-z', 'src'], { encoding: 'utf8', cwd: root, maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean);
+  const files = tracked.filter((p) => isUiPath(p) && /\.(ts|tsx|mjs)$/.test(p) && !/\.test\.ts$/.test(p));
+  assert.ok(files.length > 100, '正面清單應該涵蓋上百個檔，數量不對代表規則失效');
+  const banned = /['"]use server['"]|\bserver-only\b|\bfetch\s*\(|['"](POST|PUT|PATCH|DELETE)['"]|\bwithTx\b/;
+  // 伺服器端、合約、金額與法規的模組。只看會執行的匯入，型別不算
+  const risky = /(^|\/)lib\/(pg|authorize|auth|case-store|cases|ledger|case-ledger|case-settlement|contracts|contract-[a-z]+|deposit-rules|receivables|registry-rules|audit|jobs|signing-module)(\/|$)/;
+  const bad = files.filter((p) => {
+    const source = readFileSync(new URL(p, root), 'utf8');
+    return banned.test(source) || importSpecifiers(source, p).some((s) => risky.test(s));
+  });
+  assert.deepEqual(bad, [], `這些檔會寫資料或碰伺服器端，不能算只改畫面。把它們加進 plan.mjs 的 UI_EXCEPT，或從 UI_PATHS 移除：${bad.join('、')}`);
+  for (const p of UI_EXCEPT) assert.ok(tracked.includes(p), `UI_EXCEPT 的 ${p} 已不存在，請移除`);
+});
+
+test('只改畫面的 run 自己不算依據', () => {
+  assert.equal(judgeRunJobs(uiRun), null);
+  assert.equal(isUiRun(uiRun), true);
+  assert.equal(isUiRun(tested), false);
+  assert.equal(isUiRun(uiRun.map((j) => (j.name === 'test-related' ? job('test-related', 'failure') : j))), false);
+});
+
+// M 是合併 commit，P 是原本的 dev，Q 是 PR 的 head（tree 與 M 相同）
+const uiMerge = ({ files = ['src/components/reui/ui/button.tsx'], parentRuns = [{ id: 1, jobs: tested }], headRuns = [{ id: 2, jobs: uiRun }], headTree = 'T' } = {}) => {
+  const base = fakeApi({ commits: { M: { tree: 'T', parents: ['P', 'Q'] }, P: { tree: 'TP' }, Q: { tree: headTree } }, runs: { P: parentRuns, Q: headRuns } });
+  return async (path) => (path.includes('/compare/') ? { files: files.map((filename) => ({ filename })) } : base(path));
+};
+
+test('推 dev：只改畫面，原本的 dev 有依據、PR 有畫面的結果：沿用', async () => {
+  const r = await plan({ env: devPush, api: uiMerge() });
+  assert.deepEqual(decisions(r), [false, false, false, 'none', false, true, true]);
+});
+
+test('推 dev：只改畫面，但 PR 的內容和合併結果不同：補跑畫面的部分，仍標記沿用', async () => {
+  const r = await plan({ env: devPush, api: uiMerge({ headTree: 'OLD' }) });
+  assert.deepEqual(decisions(r), [true, false, true, 'affected', true, true, true]);
+});
+
+test('推 dev：只改畫面，但原本的 dev 沒有依據（包含它自己也只是畫面的 run）：跑全部', async () => {
+  for (const parentRuns of [[], [{ id: 1, jobs: uiRun }]]) {
+    assert.deepEqual(decisions(await plan({ env: devPush, api: uiMerge({ parentRuns }) })), FULL);
+  }
+});
+
+test('推 dev：混到高風險的檔，PR 只有畫面的結果：跑全部', async () => {
+  assert.deepEqual(decisions(await plan({ env: devPush, api: uiMerge({ files: ['src/components/reui/ui/button.tsx', 'src/lib/ledger/post.ts'] }) })), FULL);
+});
+
+test('依據不必等整個 run 結束：查詢不限已完成的 run', async () => {
+  const urls = [];
+  const inner = uiMerge();
+  await plan({ env: devPush, api: async (path) => { urls.push(path); return inner(path); } });
+  assert.ok(urls.some((u) => u.includes('/runs?head_sha=')));
+  assert.ok(urls.every((u) => !u.includes('status=completed')));
+});
+
+const demoApi = (jobs) => fakeApi({ commits: { M: { tree: 'T', parents: [] } }, runs: { M: [{ id: 5, jobs }] } });
+test('推 demo：沒有全站畫面的紀錄就在部署前量全站，有紀錄才沿用', async () => {
+  const env = { ...pushEnv('M'), REF_NAME: 'demo' };
+  assert.deepEqual(decisions(await plan({ env, api: demoApi(tested) })), [false, false, false, 'all', false, true, true]);
+  assert.deepEqual(decisions(await plan({ env, api: demoApi(withFull(tested)) })), [false, false, false, 'none', false, true, true]);
+  // 步驟被略過（只量了受影響的畫面）不算
+  assert.equal((await plan({ env, api: demoApi(withFull(tested, 'skipped')) })).usability, 'all');
+  assert.equal((await plan({ env: { ...env, EVENT_NAME: 'workflow_dispatch' }, api: demoApi(tested) })).usability, 'all');
+});
+
+test('全站紀錄：check 失敗的 run 不算', () => {
+  assert.equal(isFullUsabilityRun(withFull(tested)), true);
+  assert.equal(isFullUsabilityRun(withFull(tested).map((j) => (j.name === 'check' ? job('check', 'failure') : j))), false);
+  assert.equal(isFullUsabilityRun(tested), false);
+});
+
+test('workflow：test 的片數三處一致；test-related 跟 related 決定，check 檢查它', async () => {
+  const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
+  const shards = yml.match(/\n        shard: \[(.+)\]\n/)[1].split(',').length;
+  assert.equal(Number(yml.match(/\n        total: \[(\d+)\]\n/)[1]), shards);
+  assert.equal(Number(yml.match(/--expect-reports (\d+)/)[1]), shards);
+  const related = yml.slice(yml.indexOf('\n  test-related:\n'), yml.indexOf('\n  usability:\n'));
+  assert.match(related, /\n    if: \$\{\{ needs\.plan\.outputs\.related == 'true' \}\}\n/);
+  assert.match(yml, /expect test-related "\$PLAN_RELATED" "\$RELATED_RESULT"/);
+  for (const key of ['related', 'usability', 'slop']) assert.ok(yml.includes(`      ${key}: \${{ steps.plan.outputs.${key} }}\n`), key);
+});
+
+test('workflow：只有 PR 會取消舊的執行，推送與部署不會', async () => {
+  const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
+  assert.match(yml, /\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/);
+  assert.match(yml, /\|\| github\.run_id \}\}\n/);
+});
+
+test('輸出的理由只有一行：查詢失敗的訊息含換行時，寫入 $GITHUB_OUTPUT 才不會壞掉', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'plan-output-'));
+  try {
+    const gh = path.join(dir, 'gh');
+    writeFileSync(gh, '#!/bin/sh\necho "第一行" >&2\necho "第二行" >&2\nexit 1\n', { mode: 0o755 });
+    const output = path.join(dir, 'out');
+    execFileSync(process.execPath, [fileURLToPath(new URL('./plan.mjs', import.meta.url))], {
+      env: { PATH: `${dir}:/usr/bin:/bin`, GITHUB_OUTPUT: output, EVENT_NAME: 'push', REPO: repo, SHA: 'M', RUN_ID: '1', REF_NAME: 'dev' }, stdio: 'pipe',
+    });
+    const lines = readFileSync(output, 'utf8').trimEnd().split('\n');
+    assert.ok(lines.every((l) => /^[a-z]+=/.test(l)), lines.join('\n'));
+    assert.ok(lines.includes('test=true') && lines.includes('usability=all'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

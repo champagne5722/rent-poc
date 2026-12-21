@@ -8,8 +8,18 @@ import type { Page } from '@playwright/test';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** axe 的違規：規則 id → 節點數（U2、U3、U8 的自動化條目）。 */
-export async function axeCounts(page: Page): Promise<Record<string, number>> {
+export async function axeCounts(page: Page, findings?: string[]): Promise<Record<string, number>> {
   const result = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  // 失敗訊息要看得出是哪個元素：節點的選擇器，color-contrast 另附前景色、背景色與對比值（和 focus-not-visible 的元素清單同一個用意）
+  if (findings) {
+    for (const v of result.violations) {
+      for (const node of v.nodes) {
+        const data = node.any.map((check) => check.data as { fgColor?: string; bgColor?: string; contrastRatio?: number; expectedContrastRatio?: string } | null).find((d) => d?.fgColor);
+        const detail = data ? `（前景 ${data.fgColor}，背景 ${data.bgColor}，對比 ${data.contrastRatio}，要求 ${data.expectedContrastRatio}）` : '';
+        findings.push(`axe:${v.id} ${node.target.join(' ')}${detail}`);
+      }
+    }
+  }
   return Object.fromEntries(result.violations.map((v) => [`axe:${v.id}`, v.nodes.length]));
 }
 
@@ -40,7 +50,15 @@ export async function smallTouchTargetCount(page: Page, min = 44): Promise<numbe
  * 另外，焦點元素的中心被別的元素蓋住（固定的頂部列、底部按鈕列）也算看不到。
  * 同一個元素只算一次（焦點少的頁面 Tab 會繞回來）。next dev 的開發工具按鈕（nextjs-portal）不是頁面的一部分，不算。
  */
-export async function invisibleFocusCount(page: Page, limit = 30): Promise<number> {
+export async function invisibleFocusCount(page: Page, limit = 30, found?: string[]): Promise<number> {
+  /** 把目前焦點元素寫成一行字（標籤、名稱、class 前段），給 found 收集。只用在失敗時指出是哪個元件，不影響計數 */
+  const describe = (reason: string) =>
+    page.evaluate((why) => {
+      const el = (window as unknown as { __uFocus?: HTMLElement | null }).__uFocus;
+      if (!el) return `${why}：（沒有焦點元素）`;
+      const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30);
+      return `${why}：<${el.tagName.toLowerCase()}> 「${name}」 class=${(el.getAttribute('class') ?? '').slice(0, 80)}`;
+    }, reason);
   const snapshot = () =>
     page.evaluate(() => {
       const w = window as unknown as { __uFocus?: HTMLElement | null };
@@ -88,13 +106,17 @@ export async function invisibleFocusCount(page: Page, limit = 30): Promise<numbe
     if (state === 'none') continue;
     if (state === 'covered') {
       count += 1;
+      found?.push(await describe('被別的元素蓋住'));
       continue;
     }
     const focused = await snapshot();
     await page.keyboard.press('Shift+Tab');
     const unfocused = await snapshot();
     await page.keyboard.press('Tab');
-    if (focused === unfocused) count += 1;
+    if (focused === unfocused) {
+      count += 1;
+      found?.push(await describe('聚焦前後樣式相同'));
+    }
   }
   return count;
 }

@@ -7,7 +7,7 @@ import type { TimelineGroup } from './timeline';
 import type { PropertyOwnershipRoster } from '../types';
 
 // 新版資產詳情的資料形狀（#888，規格 docs/ui/daily-tasks.md 的 T8、docs/ui/linear-patterns.md 的 L9，ADR-0113 決議 5）。
-// 畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。出租方式與流動狀況由 case-model 推導，頁面不自己判斷。
+// 畫面吃這個形狀，資料來自資料庫（#986）。出租方式與流動狀況由 case-model 推導，頁面不自己判斷。
 // 一家組織是哪一方，看它和這件案件的關係；這裡沒有「屋主」「業者」的欄位。
 
 /** 時間軸的一筆：一件案件。點了開到案件詳情。 */
@@ -46,7 +46,7 @@ export interface AssetDetailMovable {
 }
 
 export interface AssetDetailView {
-  /** 網址上的代號。示範資料用物件代號，資料庫接上後換成物件的 ID。 */
+  /** 網址上的代號：物件的 ID。 */
   id: string;
   /** 物件地址。 */
   title: string;

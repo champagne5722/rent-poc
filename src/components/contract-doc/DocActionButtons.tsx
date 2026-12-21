@@ -9,6 +9,7 @@ import { Label } from '@/components/reui/ui/label';
 import { cn } from '@/lib/utils';
 import { parseVoidReason, VOID_REASON_MAX_LENGTH } from '@/lib/contracts/void-reason';
 import { copyContract, downloadSignedFile, fetchPreviewPdf, refetchFiles, voidContract, type DownloadResult } from './doc-actions-api';
+import { DANGER_TRIGGER } from '@/components/workspace/danger-trigger';
 
 // 文件頁操作區的「複製為新草稿」與「撤回」（#943，規格 #993）。
 // 複製：可逆（新草稿能放棄），不確認；按下後按鈕停用到完成，避免連點建出多份草稿；成功後導到新草稿的文件頁。
@@ -103,7 +104,7 @@ export function VoidButton({ id, documentName }: { id: string; documentName: str
 
   return (
     <>
-      <Button size="sm" variant="destructive" onClick={() => setOpen(true)}>
+      <Button size="sm" variant="outline" className={DANGER_TRIGGER} onClick={() => setOpen(true)}>
         撤回
       </Button>
       <Dialog

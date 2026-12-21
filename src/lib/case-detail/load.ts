@@ -4,6 +4,8 @@ import { abandonBlocker, isTenantRelation } from '../cases';
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
+import { loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
+import { getConsentSummary } from '../co-owner-consent/repository';
 import { loadBrokeringView, loadCaseDocumentViews } from '../case-documents/view';
 import { prepareDisclosure } from '../case-documents/property-disclosure';
 import { subleaseConsentBlockReason } from '../case-documents/sublease-consent';
@@ -23,6 +25,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { taipeiDateOf } from '../review-period';
 import { draftDeadline } from '../my-todo/real-todo';
 import { statusPresentation } from '../status-presentation';
+import { CO_OWNER_GAP_TEXT, coOwnerGapOf, ownerCaseConsentMode } from './co-owner-consent';
 import { caseNameOf, deriveDetailParts } from './derive';
 import { mandateEndFact, mandateEndView } from './mandate-end';
 import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
@@ -34,7 +37,7 @@ import { caseMainActionKeys, primaryDocAction, visibleDocActionKeys } from '../c
 import type { DocPermissions } from '../contract-doc/permissions';
 import { checkContractSendForView, contractAsSent, defaultSendMethod, loadSendFacts } from '../contracts/send-check';
 import { draftSendPlan } from '../contract-doc/send-plan';
-import type { CaseDetailBrokering, CaseDetailDocumentAction, CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
+import type { CaseDetailBrokering, CaseDetailCoOwnerConsent, CaseDetailDocumentAction, CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -116,18 +119,18 @@ interface LinkRow {
 }
 
 /**
- * 前提關係。生不生效問資料庫函式（只回生效與否，不回別家業者的資料）；
- * 前提案件屬於同一個主辦組織時，另讀它的種類與狀態。別家業者的前提讀不到這些，只有生效與否（ADR-0106 決議 3）。
+ * 前提關係。生不生效由 case-store/gate-facts 的 loadPrerequisites 讀（和案件列表同一個讀取，#484、#1052），
+ * 它只回生效與否，不回別家業者的資料；這裡另讀每個連結的前提案件編號，前提案件屬於同一個主辦組織時再讀它的種類與狀態。
+ * 別家業者的前提讀不到這些，只有生效與否（ADR-0106 決議 3）。
  */
-async function readPrerequisites(tx: OrgTx, caseId: string, today: string): Promise<LinkRow[]> {
+async function readLinkedPrerequisites(tx: OrgTx, caseId: string): Promise<LinkRow[]> {
   const { rows } = await tx.query<LinkRow>(
-    `SELECT l.kind, l.prerequisite_case_id, e.effective, k.case_kind AS own_case_kind, k.state AS own_state
+    `SELECT l.kind, l.prerequisite_case_id, NULL::boolean AS effective, k.case_kind AS own_case_kind, k.state AS own_state
        FROM org.case_links l
        LEFT JOIN org.cases k ON k.org_id = l.org_id AND k.id = l.prerequisite_case_id
-       LEFT JOIN registry.case_prerequisites(l.case_id, $2::date) e ON e.kind = l.kind
       WHERE l.case_id = $1 AND l.org_id = current_setting('app.org_id', true)
       ORDER BY l.kind`,
-    [caseId, today],
+    [caseId],
   );
   return rows;
 }
@@ -156,6 +159,37 @@ async function readCoOwned(tx: OrgTx, caseId: string): Promise<boolean> {
     [caseId],
   );
   return rows.some((r) => r.n > 1);
+}
+
+/** 案件的來源申請編號。案件成員（屋主）也讀得到案件列。 */
+async function readSourceRequestId(tx: OrgTx, caseId: string): Promise<string | null> {
+  const { rows } = await tx.query<{ source_request_id: string | null }>('SELECT source_request_id FROM org.cases WHERE id = $1', [caseId]);
+  return rows[0]?.source_request_id ?? null;
+}
+
+/**
+ * 共有人同意區（#1052）。完成了沒有（met）讀 case-store/gate-facts，和案件列表同一個讀取。
+ * 主辦組織是屋主（出面的所有權人）而且案件有租賃合約時，屋主在案件詳情處理（manage），畫面自己讀同意書 API 取票數與每位共有人；
+ * 其他主辦（業者）只給完成了沒有與原因，這個形狀沒有票數、姓名與列號。出面的屋主不在最新所有權部上，只有屋主端的摘要讀得到。
+ */
+async function readCoOwnerConsentView(tx: OrgTx, record: CaseRecord, met: boolean | null, canRead: NonNullable<ReadCaseDetailInput['can']>['coOwnerConsentRead']): Promise<CaseDetailCoOwnerConsent | undefined> {
+  if (record.caseKind === 'sublease') return undefined;
+  const contract = record.caseKind === 'lease' && record.currentContractId !== null ? await getContract(tx, record.currentContractId) : null;
+  const propertyId = contract?.property_id ?? null;
+  const summary = contract && propertyId && canRead && (await canRead(tx, contract.id)) ? await getConsentSummary(tx, contract.id) : null;
+  const mode = ownerCaseConsentMode({ caseKind: record.caseKind, hasContract: contract !== null && propertyId !== null && summary !== null, summaryStatus: summary?.status ?? null, total: summary?.total });
+  if (mode === null) return undefined;
+  const gap = coOwnerGapOf(met, summary?.status ?? null);
+  if (mode === 'manage' && contract && propertyId) return { mode, met, gap, contractId: contract.id, propertyId, draft: contract.status === 'draft' };
+  return { mode: 'status', met, gap };
+}
+
+/** 屋主在業者主辦的案件看到的共有人同意（#1052）：完成了沒有、原因，與補同意書的申請。 */
+async function readOwnerMemberConsent(tx: OrgTx, record: CaseRecord, relations: readonly CaseMemberRelation[]): Promise<CaseDetailCoOwnerConsent | undefined> {
+  if (record.caseKind === 'sublease' || !relations.some((r) => r === 'lessor' || r === 'mandator')) return undefined;
+  const met = (await loadCoOwnerConsentMet(tx, [record.id])).get(record.id) ?? null;
+  if (met !== false && !(await readCoOwned(tx, record.id))) return undefined;
+  return { mode: 'owner_member', met, gap: coOwnerGapOf(met, null), requestId: await readSourceRequestId(tx, record.id) };
 }
 
 async function targetCount(tx: OrgTx, record: CaseRecord): Promise<number> {
@@ -353,6 +387,11 @@ export interface ReadCaseDetailInput {
      * 不傳視為都不能：不帶主要動作。
      */
     contractActions?: (tx: OrgTx, contractId: string) => Promise<DocPermissions>;
+    /**
+     * 能不能讀這份合約的共有人同意書與摘要（`co_owner_consent.read`，管理員與業務人員，#1052）。唯讀成員不能，資料庫函式會拒絕，所以不能直接讀。
+     * 不傳視為不能：這一區只顯示完成了沒有與原因。
+     */
+    coOwnerConsentRead?: (tx: OrgTx, contractId: string) => Promise<boolean>;
   };
 }
 
@@ -403,6 +442,11 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   // 不是主辦組織：讀不到前提與別的組織的文件，推導不出文件項目，只給概況
   if (!isHost) {
     const step = MEMBER_STEP[record.state];
+    const { rows: mine } = await tx.query<{ relation: CaseMemberRelation }>(
+      `SELECT DISTINCT relation FROM org.case_members WHERE case_id = $1 AND party_id = current_setting('app.party_id', true) AND valid_period @> now()`,
+      [record.id],
+    );
+    const ownerConsent = await readOwnerMemberConsent(tx, record, mine.map((r) => r.relation));
     return {
       id: record.id,
       title: record.title,
@@ -425,27 +469,45 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       memberDocuments: await readMemberDocuments(tx, record),
       members: memberRows,
       canAddCoLessee: false,
+      ...(ownerConsent ? { coOwnerConsent: ownerConsent } : {}),
     };
   }
 
   const mandate = mandateEndView({ kind, state: record.state, canTerminate: can?.terminate === true });
   const endFact = mandate ? mandateEndFact({ state: record.state, termEnd: record.termEnd, today }) : null;
-  const links = await readPrerequisites(tx, caseId, today);
+  // 前提是否生效與共有人同意有沒有完成：和案件列表同一個讀取（case-store/gate-facts，#484、#1052），步驟與下一步才會一致
+  // 資料庫函式要求 today 是資料庫的今天，所以沒有連結的案件不呼叫它（沒有連結時它也回空）
+  const linked = await readLinkedPrerequisites(tx, caseId);
+  const prerequisiteFacts = linked.length === 0 ? [] : ((await loadPrerequisites(tx, [caseId], today)).get(caseId) ?? []);
+  const consentMet = (await loadCoOwnerConsentMet(tx, [caseId])).get(caseId) ?? null;
+  const links = linked.map((r) => ({ ...r, effective: prerequisiteFacts.find((p) => p.link === r.kind)?.effective ?? null }));
   const documents = await readDocuments(tx, record, now);
+  const consentKey = `${kind}.co_owner_consent`;
+  const coOwned = kind !== 'sublease' && ((await readCoOwned(tx, caseId)) || documents.facts.some((d) => d.requirementKey === consentKey) || consentMet === false);
   const facts: CaseFacts = {
     caseKind: kind,
     state: record.state,
     conditions: {
       businessType: kind === 'lease' ? record.businessType : null,
       brokered: kind === 'lease' && (await isBrokeredCase(tx, caseId)),
-      coOwned: kind !== 'sublease' && (await readCoOwned(tx, caseId)),
+      coOwned,
     },
     targetCount: await targetCount(tx, record),
     filledSeats: members.map((m) => m.relation),
     authorityConfirmed: await readAuthorityConfirmed(tx, record),
-    prerequisites: links.map((l) => ({ link: l.kind, effective: l.effective === true })),
-    documents: documents.facts,
+    prerequisites: prerequisiteFacts,
+    // 共有人同意沒有簽署標的：用讀到的完成狀態換成同一組值（DocumentSubjectFacts 的說明），和案件列表相同
+    documents: [
+      ...documents.facts.filter((d) => d.requirementKey !== consentKey),
+      ...(coOwned && consentMet === true && definition.documents.some((d) => d.key === consentKey)
+        ? [{ requirementKey: consentKey, completionMethod: 'auto' as const, subject: { state: 'completed' as const, contentReady: true, deliveredOn: null } }]
+        : []),
+    ],
   };
+  // 沒有答案（null）而且案件有來源申請時也要顯示：來源申請已經無效，畫面寫出原因，不能只是不顯示。
+  // 來源申請無效只在送簽前才擋下操作：標的不是多位所有權人時，只有草稿才顯示。已放棄與已結束的案件，申請本來就會無效
+  const showConsent = coOwned || (consentMet === null && record.state === 'draft' && (await readSourceRequestId(tx, caseId)) !== null);
+  const coOwnerConsent = showConsent ? await readCoOwnerConsentView(tx, record, consentMet, can?.coOwnerConsentRead) : undefined;
   const otherOperator = new Set(links.filter((l) => l.own_case_kind === null).map((l) => l.kind));
   const parts = deriveDetailParts({ facts, now, day: (d) => d, otherOperator });
   const withDocument = (i: CaseDetailItem): CaseDetailItem => ({
@@ -466,8 +528,10 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   // 轉租案件的「通知出租人」項目：狀態字、下一步與圖示換成寄送結果（#1050）
   const lessorNotice = documents.noticeStatus && can?.readOwnerNotice === true ? lessorNoticeView(documents.noticeStatus, { send: can?.sendOwnerNotice === true, record: can?.recordOwnerNotice === true }, today) : null;
   const withNotice = (i: CaseDetailItem): CaseDetailItem => (lessorNotice && i.requirementKey === 'sublease.lessor_notice' ? { ...i, ...lessorNoticeItemWords(lessorNotice) } : i);
-  const signingItems = parts.signingItems.map(withDocument).map(withNotice);
-  const otherItems = parts.otherItems.map(withDocument).map(withNotice);
+  // 共有人同意書那一項：還沒完成時，下一步寫出原因（還缺同意、出面的屋主不在所有權部上、來源申請已經無效）
+  const withConsentGap = (i: CaseDetailItem): CaseDetailItem => (coOwnerConsent?.gap && i.requirementKey === consentKey && i.status === 'todo' ? { ...i, next: CO_OWNER_GAP_TEXT[coOwnerConsent.gap] } : i);
+  const signingItems = parts.signingItems.map(withDocument).map(withNotice).map(withConsentGap);
+  const otherItems = parts.otherItems.map(withDocument).map(withNotice).map(withConsentGap);
   return {
     id: record.id,
     title: record.title,
@@ -499,6 +563,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     canAddCoLessee,
     ...(mandate ? { mandateEnd: mandate } : {}),
     ...(lessorNotice ? { lessorNotice } : {}),
+    ...(coOwnerConsent ? { coOwnerConsent } : {}),
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),
