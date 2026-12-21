@@ -62,15 +62,17 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 
 ## CI/CD
 
-`.github/workflows/ci-deploy.yml` 有 7 個 job：`plan`、`static`、`test (N/8)`、`check`、`image`、`deploy`、`acceptance`，另有只在沿用時出現的 `reuse`。`plan` 先決定這次要跑哪些工作（見下一節）。`check` 是彙整工作，上游是 `static`、`test`、`usability` 與 `slop`：
+`.github/workflows/ci-deploy.yml` 的 job：`plan`、`static`、`test (N/12)`、`test-related`、`usability`、`slop`、`check`、`image`、`deploy`、`acceptance`，另有只在沿用時出現的 `reuse`。`plan` 先決定這次要跑哪些工作（見下一節）。`check` 是彙整工作，上游是 `static`、`test`、`test-related`、`usability` 與 `slop`：
 
 | Job | 觸發時機 | 內容 |
 |---|---|---|
-| `plan` | 每次 | 前置判斷。輸出 `static`、`test`、`image`、`reuse`，步驟摘要寫出類別、各工作的決定與理由。程式在 `scripts/ci/plan.mjs` |
+| `plan` | 每次 | 前置判斷。輸出 `static`、`test`、`related`、`usability`、`slop`、`image`、`reuse`，步驟摘要寫出類別、各工作的決定與理由。程式在 `scripts/ci/plan.mjs` |
 | `static` | 依 `plan`：draft 的 PR 與沿用時略過，其餘都跑 | `tsc` 與 ESLint，只跑一次 |
-| `test (N/8)` | 依 `plan`：後台程式的 PR、base 不是 dev 的 PR、沒有依據的 push 與手動重跑才跑 | vitest 分 8 片平行跑，每片有自己的 PostgreSQL 18（含真實 PostgreSQL 的測試），輸出一份 JSON 報告 |
-| `slop` | 和 `test` 同一個決定（後台程式的 PR 與沒有依據的 push 才跑） | impeccable detect 的 slop 類 31 條，和 `scripts/ci/impeccable-slop-baseline.json` 比對，新增違規失敗（#800）。不需要 npm 套件，說明見 `docs/agents/usability.md` |
-| `check` | 每次 | 彙整。`plan` 決定略過的工作視為通過。`static` 與 8 片都成功，且 `scripts/ci/check-pg-tests-ran.mjs` 合併 8 份報告後通過，才成功。名稱固定，`deploy` 與 `gh pr checks` 都用它 |
+| `test (N/12)` | 依 `plan`：後台程式的 PR（只改畫面的除外）、base 不是 dev 的 PR、沒有依據的 push 與手動重跑才跑 | vitest 分 12 片平行跑，每片有自己的 PostgreSQL 18（含真實 PostgreSQL 的測試），輸出一份 JSON 報告 |
+| `test-related` | 依 `plan`：只改畫面、base 是 `dev` 的 PR（見「依風險分級」） | vitest 只跑和改動有關的測試，加上所有會讀原始檔的守門測試。也有 PostgreSQL 18 |
+| `usability` | 依 `plan`：後台程式的 PR 量受影響的畫面。push `demo` 沒有全站通過的紀錄時量全站 | 正式建置加瀏覽器，量可用性基準與設計系統的版型（#792、#1130） |
+| `slop` | 後台程式的 PR（含只改畫面）與沒有依據的 push 才跑 | impeccable detect 的 slop 類 31 條，和 `scripts/ci/impeccable-slop-baseline.json` 比對，新增違規失敗（#800）。不需要 npm 套件，說明見 `docs/agents/usability.md` |
+| `check` | 每次 | 彙整。`plan` 決定略過的工作視為通過。決定要跑的工作都成功才成功。有跑 `test` 時，`scripts/ci/check-pg-tests-ran.mjs` 合併 12 份報告後也要通過。名稱固定，`deploy` 與 `gh pr checks` 都用它 |
 | `image` | 依 `plan` 的 `image` 輸出。只有 PR 會略過（draft、只改文件、base 是 dev 且只改工作習慣環境）。push `dev`、push `demo`、手動與 `plan` 失敗時一律跑 | 建置映像，執行 `deploy/smoke-test.sh` |
 | `deploy` | push `demo`、手動（選 `demo` 分支）。`check` 與 `image` 通過，且已設定 `GCP_PROJECT_ID` | 推送映像，用 `app_owner` 跑 migration，部署 Cloud Run，檢查 `/api/health` |
 | `acceptance` | `deploy` 成功之後 | 部署後驗收（#1009，見「部署後驗收」）。失敗時 workflow 失敗，不回滾 |
@@ -92,7 +94,7 @@ PR 的決定：
 | 情況 | static | test | image |
 |---|---|---|---|
 | draft | 略過 | 略過 | 略過 |
-| 後台程式（含混合） | 跑 | 跑 | 跑 |
+| 後台程式（含混合） | 跑 | 跑（只改畫面時改跑 `test-related`） | 跑 |
 | 工作習慣環境，base 是 `dev` | 跑 | 略過 | 略過 |
 | 工作習慣環境，base 不是 `dev` | 跑 | 跑 | 跑 |
 | 文件 | 跑 | 略過 | 略過 |
@@ -103,24 +105,42 @@ PR 的決定：
 - 判斷失敗時一律跑全部，`image` 也是 `true`。
 - `deploy` 的條件不變：`check` 與 `image` 都必須是 success。
 
+### 依風險分級（#1239）
+
+目的是縮短等待，高風險改動的檢查不減少。規則在 `scripts/ci/plan.mjs`（`isUiPath`）與 `scripts/ci/affected.mjs`，這裡只寫結果。
+
+| 改動 | 業務規則測試 | 畫面 |
+|---|---|---|
+| 只改畫面（正面清單，base 是 `dev`） | `test-related`：和改動有關的測試，加上會讀原始檔的守門測試 | 受影響的畫面 |
+| 其他後台程式：合約、金額、資料、法規、伺服器端、沒登記的路徑 | `test`：全部 | 受影響的畫面 |
+| push `dev` | 沿用 PR 的結果。沒有依據時跑全部 | 沿用。沒有依據時量全站 |
+| push `demo` | 同上 | 相同內容沒有全站通過的紀錄時量全站，失敗不部署 |
+
+- 受影響的畫面從匯入關係算出。改到 API、設定、migration、量測工具或算不出來的檔時，量全站。改動不影響任何有量測的畫面時，`usability` 不啟動瀏覽器，直接成功。
+- 只改畫面的 PR 併入 `dev` 時，沿用的條件有兩個：合併前的 `dev` 有依據，而且相同內容的 PR 結果通過。缺第二個時，push `dev` 補跑畫面的部分。只改畫面的結果自己不算依據。
+- 正面清單新增目錄時改 `plan.mjs` 的 `UI_PATHS`。`plan.test.mjs` 會擋下含寫入請求、資料庫或伺服器動作的檔。
+- push `dev` 不量全站：跨頁的影響在 push `demo` 部署前擋下。要找出是哪一次合併造成的，看那段期間的合併。
+- 同一個 PR 推了新的 commit 時，舊的執行會取消，不佔同時執行的名額。
+- push `dev` 仍然重建映像，不沿用 PR 建好的：GitHub 的建置快取依分支隔離，PR 建的快取 `dev` 與 `demo` 讀不到。`dev` 不建，部署時的建置與之後每個 PR 的建置就沒有新的快取可用，反而變慢。這個工作不擋 `check`，下一個合併與推 `demo` 都不必等它。
+
 ### 測試分片（MIL-228）
 
-分片前，`check` 一個工作要 22.7 分鐘（2026-11-12 量測，上限 30 分鐘）。分片後，`check` 從開始到有結果約 5 到 6 分鐘（2 次量測：4.9 與 5.8 分鐘）。
+分片前，`check` 一個工作要 22.7 分鐘（2026-11-12 量測，上限 30 分鐘）。分成 8 片後約 5 到 6 分鐘（2 次量測：4.9 與 5.8 分鐘）。2026-12-21 最慢的一片到 11.9 分鐘，照下面的規則加到 12 片（#1239）。
 
-- `test` 工作用 matrix 加 vitest 的 `--shard=N/8`。vitest 依檔案路徑分片，每片的檔案數相同，執行時間不同。
-- 8 片各自輸出 `vitest-report-N.json`，上傳成 artifact。`check` 下載全部報告，交給 `scripts/ci/check-pg-tests-ran.mjs` 合併檢查。
-- 檢查腳本的 `--expect-reports 8` 確認剛好有 8 份報告。少一份代表某一片沒有跑完，`check` 失敗。
+- `test` 工作用 matrix 加 vitest 的 `--shard=N/12`。vitest 依檔案路徑分片，每片的檔案數相同，執行時間不同。
+- 12 片各自輸出 `vitest-report-N.json`，上傳成 artifact。`check` 下載全部報告，交給 `scripts/ci/check-pg-tests-ran.mjs` 合併檢查。
+- 檢查腳本的 `--expect-reports 12` 確認剛好有 12 份報告。少一份代表某一片沒有跑完，`check` 失敗。
 - 改片數時，必須同時改三個地方：matrix 的 `shard` 清單、matrix 的 `total`、`check` 工作的 `--expect-reports`。
 - 每一片的 `timeout-minutes` 是 20。
 
 什麼時候要加片數：
 
-1. 看最慢的一片。在 Actions 的 run 頁面，比較 8 個 `test (N/8)` 工作的時間。
-2. 最慢的一片超過 8 分鐘，就把片數加 4，也就是改成 12 片。
+1. 看最慢的一片。在 Actions 的 run 頁面，比較 12 個 `test (N/12)` 工作的時間。
+2. 最慢的一片超過 8 分鐘，就把片數加 4，也就是改成 16 片。先看最慢的測試檔：同時執行的上限是 20 個工作，片數太多時排隊會抵銷縮短的時間。
 3. 單一測試檔自己就超過 4 分鐘時，加片數沒有用。把那個檔案拆成兩個。
 4. `static`（型別檢查與 ESLint）超過 5 分鐘時，它會變成瓶頸。分片幫不上它。
 
-每一個工作都要重跑 `npm ci`（約 1 分鐘），所以片數越多，總工作分鐘數越多。這個 repo 是公開的，Actions 分鐘數不計費。同時執行的工作數有上限（免費方案 20 個）。一次完整的 CI 用 11 個工作（`plan`、`static`、8 片、`image`），所以同時有兩個以上的 PR 在跑時，後面的工作會排隊。
+每一個工作都要重跑 `npm ci`（約 1 分鐘），所以片數越多，總工作分鐘數越多。這個 repo 是公開的，Actions 分鐘數不計費。同時執行的工作數有上限（免費方案 20 個）。一次完整的 CI 用 17 個工作（`plan`、`static`、12 片、`usability`、`slop`、`image`），所以同時有兩個以上的 PR 在跑時，後面的工作會排隊。只改畫面的 PR 用 6 個。
 
 PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於上表的 job，也不是必要檢查。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
 

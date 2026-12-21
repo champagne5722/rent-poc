@@ -1,3 +1,4 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 // 現況基準（MIL-170）的登入與多身分工具。
@@ -85,8 +86,19 @@ function hmrMessageType(message: string): string {
   return '';
 }
 
-/** 用 email 驗證碼登入。回傳登入後的網址。第一次登入的 email 會停在 /login?notice=no-identity。 */
+// 登入過的 email 記住 session（#1239）。同一個 email 60 秒內不能重寄驗證碼（src/lib/auth/otp-rules.ts），
+// 每個測試檔各自用營運者登入時，每次都要空等約 60 秒，CI 一輪合計約 6 分鐘。
+// 放在 Playwright 的輸出目錄：每次執行開始時會清空，不會帶到下一次的資料庫。
+const SESSION_DIR = 'e2e-results/.auth/sessions';
+const sessionFile = (email: string) => `${SESSION_DIR}/${encodeURIComponent(email)}.json`;
+type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>;
+
+/**
+ * 登入。這次執行登入過同一個 email 時沿用它的 session，否則用 email 驗證碼登入。
+ * 回傳登入後的網址。第一次登入的 email 會停在 /login?notice=no-identity，這種 session 不記，因為之後會建立身分。
+ */
 export async function signIn(page: Page, email: string): Promise<string> {
+  if (existsSync(sessionFile(email))) await page.context().addCookies(JSON.parse(readFileSync(sessionFile(email), 'utf8')) as Cookies);
   await expect(async () => {
     await page.goto('/login');
     // 已經登入的 context 會被導走
@@ -99,6 +111,10 @@ export async function signIn(page: Page, email: string): Promise<string> {
     // 網址換掉就算登入完成，不等落地頁載入：落地頁第一次編譯時 load 事件會超過 15 秒（例如承租人端 /tenant）
     await page.waitForURL((url) => !url.pathname.startsWith('/login') || url.search.includes('notice=no-identity'), { timeout: 15_000, waitUntil: 'commit' });
   }).toPass({ timeout: 150_000 });
+  if (!page.url().includes('notice=no-identity')) {
+    mkdirSync(SESSION_DIR, { recursive: true });
+    writeFileSync(sessionFile(email), JSON.stringify(await page.context().cookies()));
+  }
   return page.url();
 }
 

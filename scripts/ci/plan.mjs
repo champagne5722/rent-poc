@@ -1,15 +1,21 @@
-// ci-deploy 的前置判斷（issue 239、#713、#714）：決定要不要跑 `static`、`test`、`image`，以及這次是不是沿用已通過的結果。
+// ci-deploy 的前置判斷（issue 239、#713、#714、#1239）：決定這次要跑哪些工作，以及是不是沿用已通過的結果。
 //
-// 輸出（寫入 $GITHUB_OUTPUT）：static、test、image、reuse（都是 'true' 或 'false'）與 reason（一行說明）。類別只寫進步驟摘要。
-// 保守原則：任何一步查詢失敗、資料不完整或判斷不了，一律輸出 static=true、test=true、image=true，照常跑全部。
+// 輸出（寫入 $GITHUB_OUTPUT）：
+// - static、test、related、slop、image、reuse：'true' 或 'false'。test 是全部的 vitest（分片），related 是只跑和改動有關的 vitest。
+// - usability：'all'（全站畫面）、'affected'（只量受影響的畫面，範圍由 affected.mjs 算）或 'none'。
+// - reason：一行說明。類別只寫進步驟摘要。
+// 保守原則：任何一步查詢失敗、資料不完整或判斷不了，一律跑全部。
 //
 // 檔分三類（見 classifyPath）：後台程式、工作習慣環境、文件。一個 PR 的類別取最高的一類。
-// 1. draft 的 PR：略過 static、test 與 image。
-// 2. 只改文件的 PR：略過 test 與 image，static 照跑。
-// 3. 只改工作習慣環境、base 是 dev 的 PR：略過 test 與 image，static 照跑。它們的測試是 test:scripts，由 skill-flow-tests 負責。
+// 後台程式裡再分出「只改畫面」（見 isUiPath 的正面清單）。
+// 1. draft 的 PR：全部略過。
+// 2. 只改文件的 PR：只跑 static。
+// 3. 只改工作習慣環境、base 是 dev 的 PR：只跑 static。它們的測試是 test:scripts，由 skill-flow-tests 負責。
 //    base 不是 dev 時 skill-flow-tests 不會執行，所以跑全部。
-// 4. 有後台程式改動的 ready PR：三者都跑，與以前相同。
-// 5. push dev、push demo 與手動重跑：image 一律跑。static 與 test 找得到依據就略過（見 findEvidence 與 findMergeEvidence）。
+// 4. 只改畫面、base 是 dev 的 PR：related 取代 test，畫面只量受影響的，其餘照跑。
+// 5. 其他有後台程式改動的 ready PR：test 全部跑，畫面只量受影響的，其餘照跑。
+// 6. push dev、push demo 與手動重跑：image 一律跑。static 與 test 找得到依據就略過（見 findEvidence 與 findMergeEvidence）。
+// 7. push demo 與在 demo 手動重跑：另外要求全站畫面量過。相同內容沒有全站通過的紀錄就跑全站，失敗時 check 失敗，不部署。
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -66,6 +72,40 @@ export function classifyPaths(paths) {
   return top;
 }
 
+// 只改畫面（#1239）：正面清單。沒列在這裡的後台程式一律跑全部的測試。
+// 列入的條件：只負責呈現，不含伺服器動作、資料庫存取、寫入請求，也不屬於合約、金額計算、資料與法規。plan.test.mjs 檢查清單內的檔符合條件。
+// 刻意不列：合約、結算、委託、點交、修繕、權源、確認連結、承租人與前台（刊登有法規限制）的元件目錄、page.tsx（伺服器端讀資料與權限）。
+const UI_COMPONENT_DIRS = ['asset-list', 'asset-overview', 'case-list', 'design-system-settings', 'desk', 'list-workspace', 'my-todo', 'page', 'property-list', 'reui', 'shell', 'workspace'];
+// 上面目錄裡會送出請求或讀伺服器資料的檔，照樣跑全部
+export const UI_EXCEPT = new Set(['src/components/design-system-settings/DesignSystemSettings.tsx', 'src/components/shell/shell-data.ts']);
+const UI_PATHS = [
+  new RegExp(`^src/components/(${UI_COMPONENT_DIRS.join('|')})/`),
+  /^src\/.*\.css$/,
+  // 展示站的示範內容與目錄。brand、load、store 與 access 不列：它們讀寫資料庫或被 API 使用
+  /^src\/lib\/design-system\/(catalog|demo-[a-z]+|ds-theme|showcase-view|view)(\.test)?\.ts$/,
+  // 版面結構的守門測試與登記表
+  /^src\/lib\/ui-structure\//,
+  // 畫面測試本身與截圖基準
+  /^e2e\//,
+  /^DESIGN\.md$/,
+];
+export const isUiPath = (path) => !UI_EXCEPT.has(path) && UI_PATHS.some((re) => re.test(path));
+
+// 後台程式的改動是不是都屬於畫面。文件與工作習慣環境的檔不影響判斷
+export function isUiOnly(paths) {
+  const code = paths.filter((p) => classifyPath(p).category === CODE);
+  return code.length > 0 && code.every(isUiPath);
+}
+
+const JOBS = {
+  none: { static: false, test: false, related: false, usability: 'none', slop: false, image: false, reuse: false },
+  staticOnly: { static: true, test: false, related: false, usability: 'none', slop: false, image: false, reuse: false },
+  ui: { static: true, test: false, related: true, usability: 'affected', slop: true, image: true, reuse: false },
+  code: { static: true, test: true, related: false, usability: 'affected', slop: true, image: true, reuse: false },
+  all: { static: true, test: true, related: false, usability: 'all', slop: true, image: true, reuse: false },
+  reuse: { static: false, test: false, related: false, usability: 'none', slop: false, image: true, reuse: true },
+};
+
 const SKIP_REASON = {
   [DOCS]: (n) => `只改文件（${n} 個檔）：略過 test 與 image，static 照跑`,
   [HARNESS]: (n) => `只改工作習慣環境或文件（${n} 個檔），base 是 dev：略過 test 與 image，static 照跑。測試由 skill-flow-tests 負責`,
@@ -73,19 +113,17 @@ const SKIP_REASON = {
 
 export function decidePullRequest({ draft, paths, base }) {
   if (draft) {
-    return { static: false, test: false, image: false, reuse: false, category: null, reason: 'draft PR：略過 static、test 與 image，轉成 ready 時會依類別判斷' };
+    return { ...JOBS.none, category: null, reason: 'draft PR：全部略過，轉成 ready 時會依類別判斷' };
   }
   const category = classifyPaths(paths);
-  if (category === DOCS) {
-    return { static: true, test: false, image: false, reuse: false, category, reason: SKIP_REASON[DOCS](paths.length) };
-  }
+  if (category === DOCS) return { ...JOBS.staticOnly, category, reason: SKIP_REASON[DOCS](paths.length) };
   if (category === HARNESS) {
-    if (base === 'dev') {
-      return { static: true, test: false, image: false, reuse: false, category, reason: SKIP_REASON[HARNESS](paths.length) };
-    }
-    return { static: true, test: true, image: true, reuse: false, category, reason: `只改工作習慣環境，但 base 是 ${base || '未知'}，不是 dev（skill-flow-tests 不會執行）：跑全部` };
+    if (base === 'dev') return { ...JOBS.staticOnly, category, reason: SKIP_REASON[HARNESS](paths.length) };
+    return { ...JOBS.all, category, reason: `只改工作習慣環境，但 base 是 ${base || '未知'}，不是 dev（skill-flow-tests 不會執行）：跑全部` };
   }
-  return { static: true, test: true, image: true, reuse: false, category, reason: 'ready 的 PR 有後台程式改動：跑全部' };
+  if (base !== 'dev') return { ...JOBS.all, category, reason: `base 是 ${base || '未知'}，不是 dev：跑全部` };
+  if (isUiOnly(paths)) return { ...JOBS.ui, category, ui: true, reason: `只改畫面（${paths.length} 個檔）：測試只跑和改動有關的與守門測試，畫面只量受影響的` };
+  return { ...JOBS.code, category, reason: 'ready 的 PR 有後台程式改動：測試跑全部，畫面只量受影響的' };
 }
 
 // 依據：一次 ci-deploy 的 run，`check` 成功，而且下列兩者之一成立。
@@ -102,14 +140,29 @@ export function judgeRunJobs(jobs) {
   return null;
 }
 
-// 一個 commit 上有沒有依據的 run。findEvidence 與 findMergeEvidence 共用。
-async function findRunEvidence({ repo, sha, runId, api }) {
-  const runs = await api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?head_sha=${sha}&status=completed&per_page=100`);
+// 只改畫面的 run：check、static 與 test-related 都成功。它沒跑全部的測試，所以自己不算依據，
+// 只有第一個 parent 另有依據時才能合起來用（見 findMergeEvidence）。
+export function isUiRun(jobs) {
+  const ok = (name) => jobs.some((j) => j.name === name && j.conclusion === 'success');
+  return ok('check') && ok('static') && ok('test-related');
+}
+
+// 全站畫面量過：check 成功，而且 usability 工作裡「全站」那一步真的執行並成功。步驟名稱必須和 ci-deploy.yml 相同
+export const FULL_USABILITY_STEP = '渲染檢查（全站）';
+export function isFullUsabilityRun(jobs) {
+  const step = jobs.find((j) => j.name === 'usability' && j.conclusion === 'success')?.steps?.find((s) => s.name === FULL_USABILITY_STEP);
+  return step?.conclusion === 'success' && jobs.some((j) => j.name === 'check' && j.conclusion === 'success');
+}
+
+// 一個 commit 上有沒有符合 judge 的 run。judge 收到工作清單，回傳 null 或 false 代表不算。
+// 不要求整個 run 已結束：check 成功時它的上游都已經成功，還在跑的只剩 image。只等 check，下一個合併才不會因為 image 還沒建完而重跑全部（#1239）。
+async function findRun({ repo, sha, runId, api, judge }) {
+  const runs = await api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?head_sha=${sha}&per_page=100`);
   for (const run of runs.workflow_runs ?? []) {
     if (run.id === runId) continue;
     if (run.head_repository?.full_name !== repo) continue;
     const { jobs } = await api(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
-    const kind = judgeRunJobs(jobs ?? []);
+    const kind = judge(jobs ?? []);
     if (kind) return { runId: run.id, kind };
   }
   return null;
@@ -118,7 +171,7 @@ async function findRunEvidence({ repo, sha, runId, api }) {
 // 候選：commit 自己（同一個 commit 先推 dev 再推 demo）與它的每一個 parent
 // （`--no-ff` 合併 commit 的第二個 parent 是 PR 的 head，tree 相同）。候選的 tree 必須與這個 commit 相同。
 // PR 的 run 跑在 PR 與 base 的合併結果上。收票腳本要求 PR head 已含最新的 dev，這時合併結果的 tree 等於 head 的 tree。
-export async function findEvidence({ repo, sha, runId, api }) {
+export async function findEvidence({ repo, sha, runId, api, judge = judgeRunJobs }) {
   const self = await api(`repos/${repo}/git/commits/${sha}`);
   const tree = self.tree.sha;
   const candidates = [sha];
@@ -128,7 +181,7 @@ export async function findEvidence({ repo, sha, runId, api }) {
       const commit = await api(`repos/${repo}/git/commits/${candidate}`);
       if (commit.tree.sha !== tree) continue;
     }
-    const found = await findRunEvidence({ repo, sha: candidate, runId, api });
+    const found = await findRun({ repo, sha: candidate, runId, api, judge });
     if (found) return { candidate, ...found };
   }
   return null;
@@ -147,11 +200,11 @@ async function listPullRequestPaths({ repo, number, api }) {
   throw new Error('檔案數超過 3000，無法判斷');
 }
 
-const RUN_ALL = { static: true, test: true, image: true, reuse: false, category: null };
+const RUN_ALL = { ...JOBS.all, category: null };
 // GitHub 的比較 API 最多列出 300 個檔。列滿代表清單可能被截斷。
 const COMPARE_FILE_CAP = 300;
 
-// 推 dev 的第二條沿用規則（#713）：這次合併相對第一個 parent 只改了工作習慣環境或文件，
+// 推 dev 的第二條沿用規則（#713、#1239）：這次合併相對第一個 parent 只改了工作習慣環境、文件或畫面，
 // 而且第一個 parent 有依據，就沿用它的依據。檔案清單被截斷、查詢失敗或有後台程式改動時回傳 null，由呼叫端跑全部。
 // 第一個 parent 的依據用 judgeRunJobs 判斷，所以沿用的鏈條最後回到真的跑過測試的 run。
 export async function findMergeEvidence({ repo, sha, runId, api }) {
@@ -168,37 +221,53 @@ export async function findMergeEvidence({ repo, sha, runId, api }) {
     if (file.previous_filename) paths.push(file.previous_filename);
   }
   const category = classifyPaths(paths);
-  if (category === CODE) return null;
-  const found = await findRunEvidence({ repo, sha: parent, runId, api });
-  return found ? { parent, category, fileCount: paths.length, ...found } : null;
+  const ui = category === CODE && isUiOnly(paths);
+  if (category === CODE && !ui) return null;
+  const found = await findRun({ repo, sha: parent, runId, api, judge: judgeRunJobs });
+  if (!found) return null;
+  // 只改畫面：除了第一個 parent 的依據，還要有這份內容「只改畫面」的檢查結果。沒有時由這次 run 補跑
+  const uiRun = ui ? await findEvidence({ repo, sha, runId, api, judge: isUiRun }) : null;
+  return { parent, category, ui, uiRunId: uiRun?.runId ?? null, fileCount: paths.length, ...found };
 }
 
 const describeKind = (kind) => (kind === 'tested' ? '真的跑過測試' : '本身也是沿用結果（鏈條最後是真的跑過測試的 run）');
 
+async function planPush({ event, repo, sha, ref, runId, api }) {
+  // 推 dev、推 demo 與手動重跑：image 一律跑，只有 static 與測試可能沿用
+  const evidence = await findEvidence({ repo, sha, runId, api });
+  if (evidence) {
+    const from = evidence.candidate === sha ? '同一個 commit' : `tree 相同的 parent ${evidence.candidate}`;
+    return { ...JOBS.reuse, category: null, reason: `沿用 ${from} 的 run ${evidence.runId}：check 成功，${describeKind(evidence.kind)}。image 照跑` };
+  }
+  if (event === 'push' && ref === 'dev') {
+    const merged = await findMergeEvidence({ repo, sha, runId, api });
+    if (merged) {
+      const base = `沿用第一個 parent ${merged.parent} 的 run ${merged.runId}，check 成功，${describeKind(merged.kind)}`;
+      if (!merged.ui) return { ...JOBS.reuse, category: merged.category, reason: `這次合併只改${CATEGORY_LABEL[merged.category]}（${merged.fileCount} 個檔）：${base}。image 照跑` };
+      if (merged.uiRunId) return { ...JOBS.reuse, category: merged.category, ui: true, reason: `這次合併只改畫面（${merged.fileCount} 個檔）：${base}，畫面的部分沿用 run ${merged.uiRunId}。image 照跑` };
+      return { ...JOBS.ui, reuse: true, category: merged.category, ui: true, reason: `這次合併只改畫面（${merged.fileCount} 個檔）：${base}，畫面的部分沒有相同內容的結果，在這次補跑` };
+    }
+  }
+  return { ...RUN_ALL, reason: '找不到可沿用的依據（tree 相同的 commit，或只改工作習慣環境、文件與畫面的合併）：跑全部' };
+}
+
 export async function plan({ env, api }) {
-  const { EVENT_NAME: event, REPO: repo, SHA: sha, PR_NUMBER: number, PR_DRAFT: draft, PR_BASE: base, REF_NAME: ref, RUN_ID: runId } = env;
+  const { EVENT_NAME: event, REPO: repo, SHA: sha, PR_NUMBER: number, PR_DRAFT: draft, PR_BASE: base, REF_NAME: ref, RUN_ID } = env;
+  const runId = Number(RUN_ID);
   try {
     if (event === 'pull_request') {
       if (draft === 'true') return decidePullRequest({ draft: true, paths: [], base });
       const paths = await listPullRequestPaths({ repo, number, api });
       return decidePullRequest({ draft: false, paths, base });
     }
-    // 推 dev、推 demo 與手動重跑：image 一律跑，只有 static 與 test 可能沿用
-    const evidence = await findEvidence({ repo, sha, runId: Number(runId), api });
-    if (evidence) {
-      const from = evidence.candidate === sha ? '同一個 commit' : `tree 相同的 parent ${evidence.candidate}`;
-      return { static: false, test: false, image: true, reuse: true, category: null, reason: `沿用 ${from} 的 run ${evidence.runId}：check 成功，${describeKind(evidence.kind)}。image 照跑` };
+    const result = await planPush({ event, repo, sha, ref, runId, api });
+    // 上示範站之前，全站畫面必須量過（#1239）。PR 只量受影響的畫面，所以在這裡補一輪完整的
+    if (ref === 'demo' && result.usability !== 'all') {
+      const full = await findEvidence({ repo, sha, runId, api, judge: (jobs) => (isFullUsabilityRun(jobs) ? 'full' : null) });
+      if (full) return { ...result, reason: `${result.reason}。全站畫面沿用 run ${full.runId}` };
+      return { ...result, usability: 'all', reason: `${result.reason}。部署前量全站畫面` };
     }
-    if (event === 'push' && ref === 'dev') {
-      const merged = await findMergeEvidence({ repo, sha, runId: Number(runId), api });
-      if (merged) {
-        return {
-          static: false, test: false, image: true, reuse: true, category: merged.category,
-          reason: `這次合併只改${CATEGORY_LABEL[merged.category]}（${merged.fileCount} 個檔）：沿用第一個 parent ${merged.parent} 的 run ${merged.runId}，check 成功，${describeKind(merged.kind)}。image 照跑`,
-        };
-      }
-    }
-    return { ...RUN_ALL, reason: '找不到可沿用的依據（tree 相同的 commit，或只改工作習慣環境與文件的合併）：跑全部' };
+    return result;
   } catch (error) {
     return { ...RUN_ALL, reason: `判斷失敗，跑全部：${error.message}` };
   }
@@ -214,9 +283,12 @@ export function summarize(result) {
   return [
     '### ci-deploy 前置判斷',
     '',
-    `- 類別：${result.category ? CATEGORY_LABEL[result.category] : '不適用'}`,
+    `- 類別：${result.category ? CATEGORY_LABEL[result.category] : '不適用'}${result.ui ? '（只改畫面）' : ''}`,
     `- static：${decide(result.static)}`,
     `- test：${decide(result.test)}`,
+    `- test-related：${decide(result.related)}`,
+    `- usability：${{ all: '全站', affected: '受影響的畫面', none: '略過' }[result.usability]}`,
+    `- slop：${decide(result.slop)}`,
     `- image：${decide(result.image)}`,
     `- 沿用已通過的結果：${result.reuse ? '是' : '否'}`,
     `- 理由：${result.reason}`,
@@ -225,7 +297,7 @@ export function summarize(result) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = await plan({ env: process.env, api: async (path) => ghApi(path) });
-  const lines = [`static=${result.static}`, `test=${result.test}`, `image=${result.image}`, `reuse=${result.reuse}`, `reason=${result.reason}`];
+  const lines = [...['static', 'test', 'related', 'usability', 'slop', 'image', 'reuse'].map((key) => `${key}=${result[key]}`), `reason=${result.reason}`];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summarize(result)}\n`);
