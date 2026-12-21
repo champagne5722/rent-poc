@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROUTE_REGISTRY, TEMPLATE_TAGS, diffRegistry, migratedSources, templateProblems } from './route-registry.mjs';
+import { PENDING_LIMIT, ROUTE_REGISTRY, TEMPLATE_TAGS, diffRegistry, migratedSources, pendingLimitProblems, templateProblems } from './route-registry.mjs';
 import { listFiles, readRepoFile, stripComments } from './source-scan';
 
 // G6（#1130、#1128 第四節）：每個後台路由都在登記表，已遷移的主元件真的用了登記的版型。
@@ -50,7 +50,31 @@ describe('G6 路由版型登記表', () => {
     expect(migratedSources()).toContain('src/app/desk/co-owner-consents/[id]/page.tsx');
   });
 
+  it('待遷移的頁面數只減不增：等於 PENDING_LIMIT（#1132）', () => {
+    const problems = pendingLimitProblems(ROUTE_REGISTRY, PENDING_LIMIT);
+    expect(problems, `G6：${problems.join('；')}`).toEqual([]);
+  });
+
   describe('判斷：抓得到該抓的', () => {
+    it('待遷移多於上限時失敗，訊息寫「新頁面必須直接用版型」', () => {
+      const registry = [entry({ status: 'pending' }), entry({ route: '/y', page: 'src/app/y/page.tsx', status: 'pending' })];
+      const problems = pendingLimitProblems(registry, 1);
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain('新頁面必須直接用版型');
+    });
+
+    it('待遷移少於上限而上限沒降時失敗，訊息寫要改成多少', () => {
+      const registry = [entry({ status: 'pending' }), entry({ route: '/y', page: 'src/app/y/page.tsx', status: 'migrated' })];
+      const problems = pendingLimitProblems(registry, 3);
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain('PENDING_LIMIT 改成 1');
+    });
+
+    it('待遷移剛好等於上限時通過；已遷移的不算', () => {
+      const registry = [entry({ status: 'pending' }), entry({ route: '/y', page: 'src/app/y/page.tsx', status: 'migrated' })];
+      expect(pendingLimitProblems(registry, 1)).toEqual([]);
+    });
+
     it('漏登記的頁面與過期的項目都回報', () => {
       const registry = [entry({ page: 'src/app/a/page.tsx' }), entry({ route: '/old', page: 'src/app/old/page.tsx' })];
       const diff = diffRegistry(['src/app/a/page.tsx', 'src/app/new/page.tsx', 'src/app/rent/page.tsx'], registry);
