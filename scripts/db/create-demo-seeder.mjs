@@ -18,7 +18,8 @@ const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
   await client.query(sql);
-  if (password) await client.query(`ALTER ROLE demo_seeder LOGIN PASSWORD ${client.escapeLiteral(password)}`);
+  // 效期一併重設：補示範資料中斷時（#1252）會留下已過期的效期，只換密碼仍登入不了
+  if (password) await client.query(`ALTER ROLE demo_seeder LOGIN PASSWORD ${client.escapeLiteral(password)} VALID UNTIL 'infinity'`);
   console.log(password ? 'demo_seeder 已建立，可登入' : 'demo_seeder 已建立，不能登入（沒有設定 DEMO_SEEDER_PASSWORD）');
 } finally {
   await client.end();

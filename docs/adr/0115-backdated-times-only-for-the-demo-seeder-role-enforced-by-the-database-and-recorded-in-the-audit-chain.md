@@ -50,6 +50,15 @@ status: accepted
    - 文件（`org.documents`）的 `created_at`、`updated_at` 用 5 分鐘規則；`completed_at` 用服務商事件的界線，下界取文件的簽署任務、文件、案件三者最晚的建立時間，沒有自己簽署任務的文件（紙本附件二）取文件與案件中較晚的（`org.guard_document_time`）。種子帶入的時間記稽核。
    - `clock-window.test.ts` 的系統目錄檢查逐一比對每個時間參數的位置，沒有掃到任何函式時判定失敗。
 
+## 補示範資料的登入（#1252）
+
+種子的角色在示範站平常不能登入，也沒有長期密碼。決議：每次補資料時，專用的 service account 用 IAM 身分登入資料庫，呼叫 `demo_backfill.open_seeder_login()` 換一組 3 小時失效的密碼，結束時呼叫 `demo_backfill.close_seeder_login()`。
+
+- 時間規則不變：仍只認 `session_user = 'demo_seeder'`。專用 service account 的資料庫使用者沒有回溯時間的能力，也沒有業務資料的權限。
+- 不讓 service account 直接當種子。Cloud SQL 的 IAM 登入名稱必須是 service account 的名稱，不能是 `demo_seeder`。要直接用，時間規則就得認第二個名稱，而且用 `current_user` 判斷的觸發器也要逐一改。
+- 不讓 workflow 用 Cloud SQL 的管理功能重設密碼。那個權限也能改管理者的密碼。
+- 兩個函式放在 `postgres` 資料庫的 `demo_backfill`，由 `scripts/demo-backfill/setup-access.mjs` 安裝。migration 不建立它，正式環境沒有它。`src/lib/pg/demo-seeder-absent.test.ts` 掃描確認。
+
 ## 例外
 
 - **`registry.record_ownership_contact` 的 `p_contacted_at`** 是營運者事後補登的聯絡時間，不適用「現在前後 5 分鐘」。界線：不得早於衝突個案建立，不得晚於資料庫時間 300 秒。函式內檢查，種子的身分也適用並記稽核。

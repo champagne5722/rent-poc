@@ -16,7 +16,7 @@ import { addDays, shiftDate, SPEC_BASE_DATE, type SpecDate } from '../dates';
 import { blocked, orgOf, record, type SeedCtx } from './ctx';
 import { readyAtOf } from './move-in';
 import { asHost, at, moveOutDateOf, type MoveOutRec } from './move-out';
-import { hostAuthorize, StepBlocked } from './support';
+import { discardFile, hostAuthorize, StepBlocked } from './support';
 
 // 租賃與轉租案件的入帳確認（#1205）。呼叫正式的入帳確認函式（confirmReceipt），和 POST /api/cases/[id]/receipts 同一個入口：
 // 先過 ledger.record_payment 的權限檢查，收款帳戶用正式的登錄函式建立，證明檔寫進 FileStore，押金的入帳日用規格的日期，租金的入帳日由期別的到期日推算（見下）。
@@ -239,10 +239,10 @@ export async function runReceipt(ctx: SeedCtx, item: ReceiptItem): Promise<void>
         return confirmed;
       },
     );
-    if (result.duplicate) await store.delete(key);
+    if (result.duplicate) await discardFile(store, key);
     record(ctx, item.label, !result.duplicate);
   } catch (error) {
-    await store.delete(key);
+    await discardFile(store, key);
     if (error instanceof StepBlocked) {
       blockCase(error.message);
       return;
