@@ -215,10 +215,14 @@ test('列表示範：點一列直接進詳情（G16），截圖：列表', async
 });
 
 test('資訊頁示範（詳情）：右欄只有唯讀與導覽資料，截圖：資訊頁', async () => {
+  // 直接開網址的樣子，沒有「第 n／共 m」。共用同一個分頁，前一項從列表點進來會留下順序，先清掉，截圖才不受前一項影響
+  await operator.goto(`${BASE}/templates/list`);
+  await operator.evaluate(() => sessionStorage.clear());
   await operator.goto(`${BASE}/templates/info`);
   await expect(operator.locator('[data-template="info"] [data-slot="page-content"] h1')).toBeVisible();
   const aside = operator.locator('[data-slot="page-aside"][data-placement="inline"]');
   await expect(aside).toBeVisible();
+  await expect(operator.locator('[data-slot="record-pager"]')).toHaveCount(0);
   expect(Math.round((await aside.boundingBox())!.width)).toBe(METRICS.asideWidth);
   expect(await frameProblems(operator, '[data-slot="page-content"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
@@ -227,11 +231,15 @@ test('資訊頁示範（詳情）：右欄只有唯讀與導覽資料，截圖�
 });
 
 test('資訊頁示範（引導式建立）：必填沒填時寫出原因，截圖：引導式建立', async () => {
+  // 先從列表點進資訊頁，讓這個分頁記下「從列表打開」：下面確認引導式建立仍不顯示「第 n／共 m」
+  await operator.goto(`${BASE}/templates/list`);
+  await operator.locator(`[data-template="list"] a[href="${BASE}/templates/info"]`).first().click();
+  await expect(operator.locator('[data-slot="record-pager"]')).toBeVisible();
   await operator.goto(`${BASE}/templates/info?mode=guided`);
   await expect(operator.locator('[data-template="info"] [data-slot="page-content"]')).toHaveAttribute('data-mode', 'guided');
   await operator.locator('[data-slot="page-header"]').getByRole('button', { name: '下一步' }).click();
   await expect(operator.getByText('這一項必須填寫').first()).toBeVisible();
-  // 引導式建立不顯示「第 n／共 m」：前一項測試從列表點進資訊頁，這個分頁已記下「從列表打開」
+  // 引導式建立不顯示「第 n／共 m」
   await expect(operator.locator('[data-slot="record-pager"]')).toHaveCount(0);
   expect(await frameProblems(operator, '[data-slot="page-content"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
