@@ -135,6 +135,8 @@ describe.each(KINDS)('整戶上的案件已生效，新增分租單位之後：%
     expect(row!.units.map((u) => u.label)).toEqual(['301']);
     expect(detail!.units.map((u) => u.label)).toEqual(['301']);
     expect(detail!.units).toHaveLength(row!.units.length);
+    // 詳情的「出租方式」先寫整戶的安排，再寫各租賃單位的；列表沒有物件層級的出租方式，整戶的案件寫在「整戶上的案件」
+    expect(detail!.facts.find((f) => f.label === '出租方式')!.value).toMatch(/^整戶：.+；各租賃單位：還沒有出租安排$/);
   });
 });
 

@@ -183,15 +183,27 @@ describe('整戶被分租單位取代之後，整戶上的案件（#1258）', ()
     expect(d.wholeCases).toEqual([{ id: 'KW', kind: 'master_lease', caseName: '包租案件', state: 'active', stateLabel: '生效中', host: '小日子', term: '2026-01-01 至 2028-12-31' }]);
   });
 
-  it('被取代的整戶不列成租賃單位，也不算進租賃單位數與出租方式；案件仍在時間軸與案件數裡', () => {
+  it('被取代的整戶不列成租賃單位，也不算進租賃單位數；案件仍在時間軸與案件數裡', () => {
     const d = buildLiveAssetDetail(base([mk()]), TODAY);
     const without = buildLiveAssetDetail(base([]), TODAY);
     expect(d.units.map((u) => u.label)).toEqual(['301', '302']);
     expect(d.units).toEqual(without.units);
     expect(d.caseCount).toBe(1);
     expect(d.timeline.flatMap((g) => g.entries.map((e) => [e.id, e.units]))).toEqual([['KW', ['整戶']]]);
-    expect(fact(d, '出租方式')).toEqual(['還沒有出租安排']);
+    expect(fact(d, '出租方式')).toEqual(['整戶：包租包管；各租賃單位：還沒有出租安排']); // 整戶不計入單位數
     expect(d.wholeCases).toHaveLength(1);
+  });
+
+  it('出租方式：整戶有安排時先寫整戶的安排，再寫分租單位的；整戶不計入單位數；整戶沒有安排時不寫整戶', () => {
+    const modeOf = (cases: LiveCase[], viewer?: { orgId: string; owned: boolean }) => fact(buildLiveAssetDetail({ ...base(cases), ...(viewer ? { viewer } : {}) }, TODAY), '出租方式');
+    expect(modeOf([mk()])).toEqual(['整戶：包租包管；各租賃單位：還沒有出租安排']);
+    expect(modeOf([mk({ caseKind: 'management' })])).toEqual(['整戶：純代管；各租賃單位：還沒有出租安排']);
+    expect(modeOf([])).toEqual(['還沒有出租安排']);
+    // 分租單位有自己的安排時，單位數只算分租單位
+    const room = kase('KR', 'lease', 'active', { rentalUnitIds: ['U1'] });
+    expect(modeOf([mk(), room])).toEqual(['整戶：包租包管；各租賃單位：自己出租（1 個租賃單位）、還沒有出租安排（1 個租賃單位）']);
+    // 可見範圍同「整戶上的案件」：受託的物件看不到別家主辦的案件，就不寫整戶的安排
+    expect(modeOf([mk({ hostOrgId: 'ORG-ELSE' })], { orgId: 'ORG-ME', owned: false })).toEqual(['還沒有出租安排']);
   });
 
   it('整戶原本能做的事沒有消失：放在整戶的動產仍列在動產區（位置寫整戶）；管理方照舊', () => {

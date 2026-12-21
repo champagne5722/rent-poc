@@ -140,6 +140,21 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
     .sort((a, b) => CASE_KIND_ORDER.indexOf(a.caseKind) - CASE_KIND_ORDER.indexOf(b.caseKind) || a.id.localeCompare(b.id))
     .map((c) => ({ id: c.id, ...lineOf(c) }));
 
+  // 被取代的整戶自己的出租方式（和「整戶上的案件」同一個可見範圍）：先寫整戶的安排，再寫各租賃單位的；沒有安排時不寫整戶
+  const wholeModes = [
+    ...new Set(
+      units.flatMap((u) => {
+        if (!retired.has(u.rentalUnitId)) return [];
+        const here = onUnits.filter((c) => c.rentalUnitIds.includes(u.rentalUnitId) && isWholeCaseVisible(c, input.viewer));
+        const view = caseModel.deriveOwnerUnitView(
+          { rentalUnitId: u.rentalUnitId, cases: here.filter((c) => c.caseKind !== 'sublease').map(ownerFacts), subleases: here.filter((c) => c.caseKind === 'sublease').map((c) => subleaseFacts(c, u.rentalUnitId)) },
+          new Date(`${today}T04:00:00Z`),
+        );
+        return view.rentalMode ? [RENTAL_MODE_LABEL[view.rentalMode]] : [];
+      }),
+    ),
+  ];
+
   const entries: AssetDetailEntry[] = onUnits.map((c) => {
     const state = statusPresentation('case', c.state);
     return {
@@ -172,7 +187,7 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
     ...holdingLines,
     { label: '管理方', value: managersText(managers) },
     // legacy-term-ok: 「出租方式」是 ADR-0104 決議 1 的詞，不是舊用詞「出租方」
-    { label: '出租方式', value: rentalModeSummary(assetUnits) },
+    { label: '出租方式', value: wholeModes.length > 0 ? `整戶：${wholeModes.join('、')}；各租賃單位：${rentalModeSummary(assetUnits)}` : rentalModeSummary(assetUnits) },
     { label: '動產', value: movablesText(movables) },
   ];
 
