@@ -80,7 +80,7 @@ async function snapshot(): Promise<Record<string, number>> {
       for (const table of tables) out[`${org.name}/${table}`] = (await tx.query<{ n: number }>(`SELECT count(id)::int AS n FROM org.${table} WHERE org_id = current_setting('app.org_id', true)`)).rows[0].n;
       // 別的步驟重跑時會撥時鐘，各記一筆 demo_seed.write；這三項的寫入種類不得增加
       const { rows } = await tx.query<{ k: string; n: number }>(
-        `SELECT coalesce(payload->>'kind', action) AS k, count(*)::int AS n FROM audit.events
+        `SELECT CASE action WHEN 'demo_seed.write' THEN 'seed:' || (payload->>'kind') ELSE action END AS k, count(*)::int AS n FROM audit.events
           WHERE action <> 'demo_seed.write' OR payload->>'kind' ~ 'proxy|^repair\\.|^co_owner_consent\\.|^request\\.' GROUP BY 1`,
       );
       for (const r of rows) out[`${org.name}/audit/${r.k}`] = r.n;
@@ -181,6 +181,8 @@ describe.each(RUN_DATES)('執行日 $day（$what）', ({ day }) => {
     expect(taipeiDay(rows[0].created_at)).toBe(spec.submittedOn);
     expect(rows[0].link_expires_at.getTime()).toBeGreaterThan(ctx.now.getTime());
     expect((await orgIds()).filter((o) => o.name.startsWith('羅○雄'))).toEqual([]);
+    const accounts = await withTx({ kind: 'control' }, async (tx) => (await tx.query('SELECT 1 FROM control.parties WHERE display_name = $1', ['羅○雄'])).rows);
+    expect(accounts).toEqual([]);
     const e = ctx.orgs.get('E')!;
     const views = await kit.asSeed(() => withTx({ kind: 'org', orgId: e.orgId, partyId: e.admin.partyId }, (tx) => listProxyRequests(tx, ctx.now)));
     expect(views.map((v) => [v.owner_name, v.stage, v.status]).sort()).toEqual([['李○妹', 'submitted', 'accepted'], ['羅○雄', 'awaiting_owner', 'pending_owner']].sort());
@@ -232,7 +234,7 @@ describe.each(RUN_DATES)('執行日 $day（$what）', ({ day }) => {
     expect(second.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
     expect(after).toEqual(before);
     // 這三項的寫入在第一次確實有記稽核，上面的比對不是空的
-    for (const key of ['小日子租賃工作室/audit/proxy_request.create', '安家租賃管理股份有限公司/audit/repair.complete', '陳家/audit/co_owner_consent.upload']) expect(before[key], key).toBeGreaterThan(0);
+    for (const key of ['小日子租賃工作室/audit/request.proxy_create', '安家租賃管理股份有限公司/audit/repair.complete', '陳家/audit/co_owner_consent.upload']) expect(before[key], key).toBeGreaterThan(0);
   });
 
   it('每個組織與平台的稽核鏈驗證通過', async () => {

@@ -11,7 +11,7 @@ import { listQueue } from '../../../practice-entities/desk';
 import { deskTicket } from '../../../practice-entities/ticket';
 import type { CaseRec, LeaseCase } from '../cases';
 import { createAtOf } from './case-flow';
-import { allowed, asOrg, operatorRunsAt, StepBlocked } from './support';
+import { allowed, asOrgNow, operatorRunsAt, StepBlocked } from './support';
 import { accountOf, blocked, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
@@ -77,7 +77,7 @@ export function pendingPaperConsentRecs(ctx: SeedCtx): LeaseCase[] {
   return (ctx.data.cases as readonly CaseRec[]).filter((c): c is LeaseCase => c.kind === 'lease' && c.state === 'draft' && Boolean(c.consents?.some((x) => x.method === 'paper' && x.status === 'pending_review')));
 }
 
-/** 上傳的時間：建案後一小時。規格沒有給日期。 */
+/** 這一步在時間序裡的位置：建案之後。上傳時間由資料庫取執行種子的當下，正式的登記函式沒有時間參數。 */
 export function paperConsentAtOf(ctx: SeedCtx, rec: LeaseCase): Date {
   return new Date(createAtOf(ctx, rec).getTime() + 3_600_000);
 }
@@ -106,12 +106,11 @@ export async function uploadPaperConsent(ctx: SeedCtx, rec: LeaseCase): Promise<
   }
   const { contractId } = current;
   const contract = { type: 'contract', id: contractId } as const;
-  const when = paperConsentAtOf(ctx, rec);
   try {
-    await asOrg(ctx, rec.host, when, 'co_owner_consent.consent_notice', allowed('co_owner_consent.consent_notice', contract), async (tx) => {
+    await asOrgNow(ctx, rec.host, allowed('co_owner_consent.consent_notice', contract), async (tx) => {
       if (!(await noticeState(tx, actor.partyId)).agreed) await recordNoticeConsent(tx, actor.partyId, 'agree', currentNotice(NOTICE_CATALOG, 'co_owner_consent_pii').version);
     });
-    await asOrg(ctx, rec.host, when, 'co_owner_consent.upload', allowed('co_owner_consent.upload', contract), async () => undefined);
+    await asOrgNow(ctx, rec.host, allowed('co_owner_consent.upload', contract), async () => undefined);
     const uploaded = await uploadConsentFlow(
       actor,
       contractId,

@@ -16,9 +16,10 @@ import type { PropertyRec } from '../properties';
 import type { RequestRec } from '../requests';
 import { DEMO_ADDRESS, DEMO_PHONE } from './contract-fields';
 import { blocked, orgContextOf, record, type OrgHandle, type SeedCtx } from './ctx';
+import { at } from './move-out';
 import { anchorKeyFor, anchorKeyOf, approveOwnership, nameOf, nodeStatusOf, TRANSCRIPT } from './properties';
 import { acceptAs } from './requests';
-import { allowed, asOrg, operatorRunsAt, StepBlocked } from './support';
+import { allowed, asOrg, asOrgNow, operatorRunsAt, StepBlocked } from './support';
 
 // 代辦申請（RQ-03、RQ-07，#1207）。先後照正式流程（ADR-0033、migration 0090_proxy_requests）：
 // 1. 業者建立申請（代填物件資料與屋主姓名），代傳謄本。
@@ -28,9 +29,9 @@ import { allowed, asOrg, operatorRunsAt, StepBlocked } from './support';
 // RQ-07 停在第 1 步。每一步的權限檢查與 route 相同。
 // 確認連結的碼只在記憶體用一次：不進步驟紀錄、不進錯誤訊息。
 // 能重複執行：用建立時間認出已建的申請，從停下的那一步接著做。
+// 例外：確認的交易提交之後、謄本轉給屋主組織之前中斷時，正式流程沒有重轉的函式，這一筆記成做不到。
 
 const ORG = { type: 'org' } as const;
-const at = (date: string, hour: number, minute = 0) => new Date(`${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+08:00`);
 
 /** RQ-07 的標的還沒有成立物件，規格沒有給地址。這是代填資料用的示範值，建號避開規格物件用的 99001 到 99020。 */
 const UNREGISTERED = { city: '新北市', district: '中和區', address: '景平路（示範）210 號 3 樓', areaPing: 26, buildingNo: '99107' } as const;
@@ -101,7 +102,7 @@ async function proxyOwnerOf(ctx: SeedCtx, rq: RequestRec, requestId: string, whe
 /** 業者代傳謄本：權限先過，再寫檔登記。 */
 async function attachTranscript(ctx: SeedCtx, rq: RequestRec, requestId: string): Promise<void> {
   const when = proxyTimesOf(rq).attached;
-  await asOrg(ctx, rq.to, when, 'request.attach_file', allowed('request.attach_file', ORG), async () => undefined);
+  await asOrgNow(ctx, rq.to, allowed('request.attach_file', ORG), async () => undefined);
   const { orgId, partyId } = orgContextOf(ctx, rq.to);
   const result = await attachTranscriptFlow({ orgId, partyId }, requestId, { claimedOwner: ownerNameOf(ctx, rq), acquiredAt: rq.submittedOn }, TRANSCRIPT, { store: storeOf(ctx), now: when });
   if (result.status !== 'attached') throw new StepBlocked(`代傳謄本被擋下（${result.status}）`);

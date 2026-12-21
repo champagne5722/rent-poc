@@ -122,7 +122,8 @@ async function reportAsLessee(ctx: SeedCtx, rec: RepairRec, caseId: string, less
     await setSeedClock(tx, reportedAt);
     await assertClock(tx, 'repair.report', reportedAt);
     const movableId = rec.movable ? ctx.movables.get(rec.movable) : undefined;
-    const annexRowNo = movableId ? ((await listAnnexRows(tx, caseId)).find((row) => row.movableId === movableId)?.rowNo ?? null) : null;
+    const annexRowNo = rec.movable ? ((await listAnnexRows(tx, caseId)).find((row) => row.movableId === movableId)?.rowNo ?? null) : null;
+    if (rec.movable && annexRowNo === null) failed('承租人報修', `合約的設備附件沒有 ${rec.movable}`);
     return reportRepairByLessee(tx, { report: { description: rec.description, location: '', annexRowNo, channel: 'platform', reportedOn: null, reporterPartyId: null }, photos: [] });
   });
   if (!reported.ok) failed('承租人報修', reported.reason);
