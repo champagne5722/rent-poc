@@ -22,7 +22,7 @@ echo "$*" >> "$s/calls"
 touch "$s/containers"
 case "$1" in
   info) exit 0 ;;
-  ps) cat "$s/containers" ;;
+  ps) [ -n "${FAKE_DOCKER_PS_FAIL:-}" ] && exit 1; cat "$s/containers" ;;
   rm) name=${*: -1}; grep -vx "$name" "$s/containers" > "$s/containers.new"; mv "$s/containers.new" "$s/containers" ;;
   run) shift; while [ $# -gt 0 ]; do [ "$1" = "--name" ] && { echo "$2" >> "$s/containers"; break; }; shift; done ;;
   exec) exit 0 ;;
@@ -42,9 +42,9 @@ new_case() {
 }
 containers() { tr '\n' ' ' < "$FAKE_DOCKER_STATE/containers" 2>/dev/null | sed 's/ $//'; }
 # 呼叫 pg-test.sh：略過排程（HEAVY_HELD）與 vitest（PG_TEST_RUN_CMD 取代 vitest 與數量檢查）。
-# PATH 最前面是替身 docker；腳本自己加的路徑只能排在後面。
+# 替身 docker 經 PG_TEST_PATH_PREFIX 排在 PATH 最前面（腳本自己的 Homebrew 路徑排在它後面）。
 run_script() { # [環境變數...]
-  env -u CI HEAVY_HELD=$$ PATH="$FAKEBIN:$PATH" PG_TEST_RUN_CMD="${RUN_CMD:-true}" "$@" "$SCRIPT"
+  env -u CI HEAVY_HELD=$$ PG_TEST_PATH_PREFIX="$FAKEBIN" PG_TEST_RUN_CMD="${RUN_CMD:-true}" "$@" "$SCRIPT"
 }
 # 在子 shell 載入函式庫，用指定的行程編號當「使用者」。
 lib() { # <使用者 pid> <函式> [參數...]
@@ -186,6 +186,39 @@ kill "$A" "$B" 2>/dev/null
 ROOT=$(cd "$HERE/.." && pwd)
 grep "PG_TEST_KEEP=1" "$ROOT/docs/agents/implementing.md" | grep -q "不得" && ok "implementing.md 寫明派工不得用 PG_TEST_KEEP=1" || bad "implementing.md 寫明派工不得用 PG_TEST_KEEP=1"
 grep "PG_TEST_KEEP=1" "$ROOT/scripts/hooks/skill-flow/dispatch-template.md" | grep -q "不得" && ok "dispatch-template.md 寫明派工不得用 PG_TEST_KEEP=1" || bad "dispatch-template.md 寫明派工不得用 PG_TEST_KEEP=1"
+
+# --- 13 審閱後補的案例 ---
+# 語系與時區不同的兩個執行：活著的登記不得被當成已死
+new_case
+A=$(live_pid); B=$(live_pid)
+LC_ALL=C TZ=UTC lib "$A" pgc_acquire c1 54399 >/dev/null
+LC_ALL=en_US.UTF-8 TZ=Asia/Tokyo lib "$B" pgc_acquire c1 54399 >/dev/null
+LC_ALL=en_US.UTF-8 TZ=Asia/Tokyo lib "$B" pgc_release c1 0 >/dev/null
+expect_eq "語系與時區不同：不誤刪還在用的容器" "c1" "$(containers)"
+kill "$A" "$B" 2>/dev/null
+# docker ps 失敗：不得 rm
+new_case
+A=$(live_pid)
+echo c1 > "$FAKE_DOCKER_STATE/containers"
+FAKE_DOCKER_PS_FAIL=1 lib "$A" pgc_acquire c1 54399 >/dev/null 2>&1; rc=$?
+expect_eq "docker ps 失敗：回傳 70" 70 "$rc"
+grep -q "^rm " "$FAKE_DOCKER_STATE/calls" && bad "docker ps 失敗：不得 rm" || ok "docker ps 失敗：沒有 rm"
+kill "$A" 2>/dev/null
+# 殘留的鎖（持有者已死）：自動失效
+new_case
+A=$(live_pid); X=$(live_pid); kill -9 "$X"; wait "$X" 2>/dev/null
+mkdir -p "$PG_TEST_STATE_DIR"; ln -s "$X" "$PG_TEST_STATE_DIR/c1.lock"
+lib "$A" pgc_acquire c1 54399 >/dev/null; rc=$?
+expect_eq "持有者已死的鎖：自動失效，取得成功" 0 "$rc"
+lib "$A" pgc_release c1 0 >/dev/null
+kill "$A" 2>/dev/null
+# 持鎖期間收到訊號後的清理（鎖的持有者就是自己）：不等逾時，直接刪除
+new_case
+echo c1 > "$FAKE_DOCKER_STATE/containers"
+start=$SECONDS
+PATH="$FAKEBIN:$PATH" PGC_LOCK_WAIT_SEC=5 bash -c '. "$1"; _pgc_lock "$(_pgc_dir)/c1.lock"; pgc_release c1 0' _ "$LIB" >/dev/null 2>&1
+expect_eq "持鎖時清理：容器已刪除" "" "$(containers)"
+[ $((SECONDS - start)) -lt 3 ] && ok "持鎖時清理：沒有等鎖逾時" || bad "持鎖時清理：沒有等鎖逾時"
 
 echo
 echo "通過 $passed，失敗 $failed"

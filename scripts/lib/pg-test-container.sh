@@ -3,19 +3,21 @@
 #
 # 為什麼：舊版只刪除「這一次自己啟動」的容器。有人用 PG_TEST_KEEP=1 跑過一次之後，後來重用它的執行都不刪，
 # 容器在 2026-12-20 起沒人負責地跑了 27 小時（#1006 留言、#1191）。
-# 做法：每次執行開始時，在名額目錄登記自己；結束時取消登記，剩下沒有別人在用才刪除容器。
+# 做法：每次執行開始時，在登記目錄登記自己；結束時取消登記，剩下沒有別人在用才刪除容器。
 # 不看「誰啟動的」，所以重用既有容器（包含這次修改之前留下的）也會在最後一個使用者結束時刪除。
 #
-# 登記：名額目錄 <名稱>.users/<行程編號>，內容是該行程的啟動時間。
+# 登記：登記目錄 <名稱>.users/<行程編號>，內容是該行程的啟動時間。
 #   使用者還在 = 行程還活著，而且啟動時間與登記的相同（行程編號被別的行程重用時，啟動時間不同，不算）。
 #   被 kill -9 或當機的執行來不及取消登記，下一次執行會把已死的登記清掉，所以不會擋住刪除。
 #   代價：被 kill -9 的執行留下的容器，要等下一次不設 PG_TEST_KEEP=1 的執行結束才會被刪。
-# 鎖：<名稱>.lock 目錄（mkdir 是原子操作）。登記、啟動容器、取消登記並決定刪除，都在鎖裡做，
+# 鎖：<名稱>.lock 符號連結，連結目標是持有者的行程編號（ln -s 是原子操作，建立與寫入持有者同時完成）。登記、啟動容器、取消登記並決定刪除，都在鎖裡做，
 #   所以兩個執行同時結束時不會都認為對方還在用（沒人刪），也不會有人在對方剛登記時刪掉容器。
-#   鎖的持有者死了會自動失效。拿不到鎖時不刪除（寧可留下容器，也不誤刪別人在用的）。
+#   持有者死了鎖會自動失效；持有者就是自己時（持鎖期間收到 Ctrl-C 或 TERM，清理要再拿鎖）直接視為已取得。
+#   已知極小的窗口：兩個等待者同時清除同一個已死持有者的鎖。鎖只在幾個 docker 指令的時間內持有。
+#   拿不到鎖時不刪除（寧可留下容器，也不誤刪別人在用的）。
 #
 # 環境變數：
-#   PG_TEST_STATE_DIR  名額目錄。預設 ${XDG_STATE_HOME:-$HOME/.local/state}/rent-poc/pg-test，所有 worktree 共用。
+#   PG_TEST_STATE_DIR  登記目錄。預設 ${XDG_STATE_HOME:-$HOME/.local/state}/rent-poc/pg-test，所有 worktree 共用。
 #   PGC_ME             自己的行程編號，預設 $$（測試用）
 #   PGC_LOCK_WAIT_SEC  等鎖的上限（秒），預設 60
 #
@@ -25,7 +27,8 @@ PGC_PROTECTED_NAMES="rentpoc-pg-verify"
 
 _pgc_dir() { echo "${PG_TEST_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/rent-poc/pg-test}"; }
 _pgc_me() { echo "${PGC_ME:-$$}"; }
-_pgc_started_at() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
+# 固定語系與時區：ps 的輸出會隨它們改變，兩個執行設定不同時會被誤判為已死
+_pgc_started_at() { LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
 
 # 使用者登記檔 $1 是否還活著（行程在，且啟動時間相同）
 _pgc_user_alive() {
@@ -37,17 +40,17 @@ _pgc_user_alive() {
 }
 
 _pgc_lock() {
-  local dir=$1 wait=${PGC_LOCK_WAIT_SEC:-60} n=0 holder
-  mkdir -p "$(dirname "$dir")"
-  while ! mkdir "$dir" 2>/dev/null; do
-    holder=$(cat "$dir/pid" 2>/dev/null)
-    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then rm -rf "$dir"; continue; fi
+  local lock=$1 wait=${PGC_LOCK_WAIT_SEC:-60} n=0 holder
+  mkdir -p "$(dirname "$lock")"
+  while ! ln -s "$$" "$lock" 2>/dev/null; do
+    holder=$(readlink "$lock" 2>/dev/null)
+    [ "$holder" = "$$" ] && return 0
+    if [ -z "$holder" ] || ! kill -0 "$holder" 2>/dev/null; then rm -f "$lock"; continue; fi
     n=$((n + 1)); [ "$n" -gt $((wait * 10)) ] && return 1
     sleep 0.1
   done
-  echo "$$" > "$dir/pid"
 }
-_pgc_unlock() { rm -rf "$1"; }
+_pgc_unlock() { rm -f "$1"; }
 
 # 清掉已死的登記
 _pgc_prune() {
@@ -59,7 +62,7 @@ _pgc_prune() {
 }
 
 pgc_acquire() {
-  local name=$1 port=$2 base users me
+  local name=$1 port=$2 base users me running
   case " $PGC_PROTECTED_NAMES " in *" $name "*)
     echo "容器名稱 $name 是驗證者共用的，不得當成測試容器（會被刪除）。請改用別的 PG_TEST_CONTAINER。" >&2
     return 2 ;;
@@ -69,7 +72,12 @@ pgc_acquire() {
   mkdir -p "$users"
   _pgc_prune "$users"
   _pgc_started_at "$me" > "$users/$me"
-  if docker ps --format '{{.Names}}' | grep -qx "$name"; then
+  # docker ps 失敗時不能當成「容器不存在」：那會走到 rm -f，可能刪掉別人在用的容器
+  if ! running=$(docker ps --format '{{.Names}}'); then
+    echo "docker ps 失敗，不啟動也不刪除容器 $name" >&2
+    rm -f "$users/$me"; _pgc_unlock "$base.lock"; return 70
+  fi
+  if echo "$running" | grep -qx "$name"; then
     echo "重用執行中的容器 $name"
   else
     docker rm -f "$name" >/dev/null 2>&1
@@ -96,8 +104,11 @@ pgc_release() {
   elif [ "$others" -gt 0 ]; then
     echo "還有 $others 個執行在用容器 $name，不刪除"
   else
-    docker rm -f "$name" >/dev/null 2>&1
-    echo "已刪除容器 $name"
+    if docker rm -f "$name" >/dev/null 2>&1; then
+      echo "已刪除容器 $name"
+    else
+      echo "刪除容器 $name 失敗。請手動移除：docker rm -f $name" >&2
+    fi
   fi
   _pgc_unlock "$base.lock"
 }

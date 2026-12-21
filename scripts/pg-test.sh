@@ -19,10 +19,12 @@
 #                      派工不得使用，除非派工指令寫明由誰在什麼時候移除（docs/agents/implementing.md）。
 #   PG_TEST_MIN        通過數量下限，預設 100
 #   PG_TEST_STATE_DIR  「誰在用容器」的登記目錄，預設 ~/.local/state/rent-poc/pg-test，所有 worktree 共用
+#   PG_TEST_PATH_PREFIX 測試用：放在 PATH 最前面的目錄（替身 docker）
 #   PG_TEST_RUN_CMD    測試用：取代 vitest 與數量檢查的命令（scripts/pg-test.test.sh 用）
 # 之後新增 `*.pg.test.ts` 的人不用改這個檔：它用檔名 `.pg.test.ts` 當 vitest 的篩選字串。
 set -u
-export PATH=$PATH:/opt/homebrew/bin:/usr/local/bin
+export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
+[ -n "${PG_TEST_PATH_PREFIX:-}" ] && export PATH=$PG_TEST_PATH_PREFIX:$PATH   # 測試用：放替身 docker
 here=$(cd "$(dirname "$0")" && pwd)
 if [ -z "${HEAVY_HELD:-}" ] && [ "${CI:-}" != "true" ]; then
   HEAVY_COST=${HEAVY_COST:-4} exec "$here/heavy.sh" test-pg "$here/pg-test.sh" "$@"
@@ -64,6 +66,7 @@ if [ -z "${TEST_DATABASE_URL:-}" ]; then
 fi
 
 if [ -n "${PG_TEST_RUN_CMD:-}" ]; then
+  echo "警告：PG_TEST_RUN_CMD 已設定，略過 vitest 與數量檢查（只有 scripts/pg-test.test.sh 該設它）" >&2
   bash -c "$PG_TEST_RUN_CMD"
   rc=$?
   [ "$rc" = 0 ] || echo "RESULT pg-test=$rc (測試用命令)"

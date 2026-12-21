@@ -54,7 +54,7 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 - `CI=true` 時直接放行。
 - 名額目錄在所有 worktree 共用的位置。用 `HEAVY_DIR` 覆寫。
 - Docker 虛擬機在跑時，預算扣掉它的常駐記憶體 5 GB（`HEAVY_DOCKER_GB`）。預算 8 GB 時剩 3 GB，重命令一次只能跑一個，成本超過可用預算的命令降到可用預算。
-- 放行前檢查資料磁碟可用空間。低於 10 GB（`HEAVY_DISK_MIN_GB`）先等最多 2 分鐘；仍不足回傳 77，命令不執行。看到 77 時，先清掉已合併的 worktree、`data/` 底下可重建的檔案與自己啟動的容器的建置快取，再重試或改由 CI 跑。不得停止或刪除不是自己啟動的程式、容器或 volume。
+- 放行前檢查資料磁碟可用空間。低於 10 GB（`HEAVY_DISK_MIN_GB`）先等最多 2 分鐘；仍不足回傳 77，命令不執行。看到 77 時，先清掉已合併的 worktree、`data/` 底下可重建的檔案與自己啟動的容器的建置快取，再重試或改由 CI 跑。不得停止或刪除不是自己啟動的程式、容器或 volume。例外：`npm run test:pg` 依登記管理自己的測試容器（見「真實 PostgreSQL 測試」），那個容器由它刪除。
 
 使用規則：
 
