@@ -31,7 +31,7 @@ gcloud run services describe rent-poc-demo --region asia-east1 --format='value(s
 - 專案 ID 從 `gcloud config get-value project` 或 `gcloud projects list` 取得。
 - demo 有 Basic Auth。帳密由使用者保管，主控與工人不讀也不寫。
 - 部署來源是 `demo` 分支。目前部署的版本用 `gh run list --branch demo --limit 1` 看。
-- 示範資料（網址的 `account` 參數、案件、合約與資產的示範代號）只在示範與測試環境出現（#955）。判斷在 `src/lib/demo-seed/enabled.ts`：`NODE_ENV` 不是 `production`（本機、vitest、`next dev` 的 e2e），或 `K_SERVICE` 是 `rent-poc-demo`（示範站）。其他環境忽略 `account`，示範代號是找不到。目前只有示範站一個部署；日後新增正式站時，服務名稱必須不同於 `rent-poc-demo`。
+- 示範資料（登入頁的示範帳號、合約與文件頁的示範代號；案件詳情、資產詳情、我的待辦、資產列表與資產總覽已一律讀資料庫，#986）只在示範與測試環境出現（#955）。判斷在 `src/lib/demo-seed/enabled.ts`：`NODE_ENV` 不是 `production`（本機、vitest、`next dev` 的 e2e），或 `K_SERVICE` 是 `rent-poc-demo`（示範站）。其他環境忽略 `account`，示範代號是找不到。目前只有示範站一個部署；日後新增正式站時，服務名稱必須不同於 `rent-poc-demo`。
 
 ## 圖的匯出環境
 

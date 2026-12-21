@@ -229,6 +229,25 @@ describe.skipIf(!adminUrl)('業者主辦的合約計入共有人的同意書（�
     expect(out).toEqual({ before: practiceOrg, result: true, after: practiceOrg });
   });
 
+  it('真實 RLS 下：以案件讀完成狀態，業者與出租人得到同一個布林，共有人的組織得到空值，回傳之後脈絡還原（#484）', async () => {
+    const { requestId, unitId } = await wangRequest('9703');
+    const caseId = newUlid();
+    await asPractice(async (tx) => {
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title, rental_unit_id, source_request_id) VALUES ($1, $2, 'master_lease', 'draft', '案件', $3, $4)`, [caseId, practiceOrg, unitId, requestId]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), practiceOrg, caseId, parties[0]]);
+    });
+    const read = async (tx: OrgTx) =>
+      (await tx.query<Row>(`SELECT registry.case_co_owner_consent_met($1) AS met`, [caseId])).rows[0].met;
+    const orgAfter = async (tx: OrgTx) => {
+      await read(tx);
+      return (await tx.query<{ o: string }>(`SELECT current_setting('app.org_id', true) AS o`)).rows[0].o;
+    };
+    expect([await asPractice(read), await asMember(0, read), await asMember(1, read)]).toEqual([false, false, null]);
+    await decide((await upload(requestId, unitId)).id);
+    expect([await asPractice(read), await asMember(0, read), await asMember(1, read)]).toEqual([true, true, null]);
+    expect([await asPractice(orgAfter), await asMember(0, orgAfter)]).toEqual([practiceOrg, orgs[0]]);
+  });
+
   it('同時操作：撤下、通過、退回同時進行，只有一個成功，不丟錯、不死結，項目與事件一致', async () => {
     for (let round = 0; round < 3; round += 1) {
       const { requestId, unitId } = await wangRequest(`98${round}1`);

@@ -3,14 +3,11 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AssetDetailNext, { type AssetDetailNextProps } from '@/components/asset-detail/AssetDetailNext';
-import { assetDetailAccountsFor, demoAssetDetail } from '@/lib/demo-seed/mock-data/asset-detail';
-import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { Unauthenticated } from '@/lib/request-context';
-import { taipeiDateOf } from '@/lib/review-period';
 import ForbiddenDetail from './ForbiddenDetail';
 import PropertyDetailPage from './page';
 
-// 資產詳情（#888、#955）：新版是唯一的畫面（不帶 ui=next），要登入。示範代號的資產只在示範與測試環境有效。
+// 資產詳情（#888、#955、#986）：新版是唯一的畫面（不帶 ui=next），要登入。一律讀資料庫，不讀示範資料，也不讀 ?account=。
 
 const state = vi.hoisted(() => ({ error: null as Error | null, notFound: false, load: { kind: 'not_found' } as { kind: string; detail?: unknown }, loadedWith: null as unknown, property: { kind: 'ok' } as { kind: string } }));
 vi.mock('@/lib/asset-detail/load', () => ({
@@ -54,44 +51,21 @@ beforeEach(() => {
   state.property = { kind: 'ok' };
 });
 
-describe('物件詳情頁', () => {
-  it('account 選示範帳號，帶出這件資產；畫面沒有示範標示（#981）', async () => {
-    const el = await openNext('RE-05', 'c.admin@example.com');
-    expect(el.type).toBe(AssetDetailNext);
-    expect(el.props.detail).toEqual(demoAssetDetail('c.admin@example.com', 'RE-05', taipeiDateOf(new Date()) as SpecDate));
-    expect(Object.keys(el.props).sort()).toEqual(['detail', 'tab']);
-    expect(el.props.tab).toBe('units');
-    const html = renderToStaticMarkup(createElement(AssetDetailNext, el.props));
-    expect(html).not.toContain('示範資料');
-    expect(html).not.toContain('示範帳號');
+describe('物件詳情頁：編號不是資料庫的物件編號（#986）', () => {
+  // 示範代號不再有示範資料可讀：沒登入導向登入，已登入是找不到；不得送進資料庫查詢
+  it('已登入時，示範代號與任意字串都是找不到，不查資料庫；帶 ?account= 或 tab 也一樣', async () => {
+    for (const id of ['RE-05', 'RA-19', 'nope']) {
+      for (const searchParams of [{}, { account: 'c.admin@example.com' }, { account: 'nobody@example.com' }, { tab: 'cases' }]) {
+        state.notFound = false;
+        state.loadedWith = null;
+        await expect(openNext(id, searchParams.account, searchParams.tab), `${id} ${JSON.stringify(searchParams)}`).rejects.toThrow('not-found');
+        expect(state.notFound).toBe(true);
+        expect(state.loadedWith).toBeNull();
+      }
+    }
   });
 
-  it('tab=cases 先開案件分頁', async () => {
-    expect((await openNext('RE-05', undefined, 'cases')).props.tab).toBe('cases');
-  });
-
-  it('帳號看不到這件資產、或物件不存在、或還沒成立，是找不到', async () => {
-    await expect(openNext('RE-05', 'lin@example.com')).rejects.toThrow('not-found');
-    expect(state.notFound).toBe(true);
-    await expect(openNext('nope')).rejects.toThrow('not-found');
-    await expect(openNext('RA-19', 'huang@example.com')).rejects.toThrow('not-found');
-  });
-
-  it('帶了不存在的示範帳號，是找不到，不退回預設帳號', async () => {
-    await expect(openNext('RE-05', 'nobody@example.com')).rejects.toThrow('not-found');
-  });
-
-  it('沒帶 account 時，用第一個看得到的帳號', async () => {
-    const el = await openNext('RE-05');
-    expect(el.props.detail).toEqual(demoAssetDetail(assetDetailAccountsFor('RE-05')[0].email as never, 'RE-05', taipeiDateOf(new Date()) as SpecDate));
-  });
-
-  it('沒有登入時導向登入頁，登入後回到同一件資產', async () => {
-    state.error = new Unauthenticated();
-    await expect(openNext('RE-05')).rejects.toThrow('redirect:/login?next=%2Fproperties%2FRE-05');
-  });
-
-  it('示範環境以外，示範代號的資產是找不到（#955）', async () => {
+  it('示範環境以外也是找不到', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     try {
       await expect(openNext('RE-05', 'c.admin@example.com')).rejects.toThrow('not-found');
@@ -101,7 +75,15 @@ describe('物件詳情頁', () => {
     }
   });
 
-  // 網址的編號是物件的營運資料編號（ULID）時讀資料庫；示範代號仍走示範資料
+  it('沒有登入時導向登入頁，登入後回到同一個網址（不帶 account）', async () => {
+    state.error = new Unauthenticated();
+    await expect(openNext('RE-05')).rejects.toThrow('redirect:/login?next=%2Fproperties%2FRE-05');
+    await expect(openNext('RE-05', 'c.admin@example.com')).rejects.toThrow('redirect:/login?next=%2Fproperties%2FRE-05');
+    expect(state.loadedWith).toBeNull();
+  });
+});
+
+describe('物件詳情頁', () => {
   describe('資料庫版（編號是 ULID）', () => {
     const ID = '01JABCDEFGHJKMNPQRSTVWXYZ0';
     const DETAIL = { id: ID, title: '臺北市大安區和平東路二段 18 號 5 樓', healthLabel: '正常', healthReasons: [], facts: [], units: [], timeline: [], caseCount: 0, movables: [], actions: [] };
@@ -112,8 +94,19 @@ describe('物件詳情頁', () => {
       expect(el.type).toBe(AssetDetailNext);
       expect(el.props.detail).toBe(DETAIL);
       expect(el.props.tab).toBe('cases');
+      expect((await openNext(ID)).props.tab).toBe('units');
       expect(state.loadedWith).toMatchObject({ id: ID });
       expect((state.loadedWith as { today: string }).today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+
+    it('帶 ?account= 與沒帶的結果相同；畫面沒有示範標示（#981）', async () => {
+      state.load = { kind: 'ok', detail: DETAIL };
+      const plain = await openNext(ID);
+      const withAccount = await openNext(ID, 'lin@example.com');
+      expect(withAccount.props).toEqual(plain.props);
+      const html = renderToStaticMarkup(createElement(AssetDetailNext, withAccount.props));
+      expect(html).not.toContain('示範資料');
+      expect(html).not.toContain('示範帳號');
     });
 
     it('create 帶案件種類與來源申請時，進頁就開建立對話框（#947）；種類不認得時忽略', async () => {

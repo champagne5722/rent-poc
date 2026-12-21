@@ -187,14 +187,13 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
     const lister = (name: string) => inOrg<{ status: string; unlisted_reason: string | null }>(name, `SELECT status, unlisted_reason FROM org.listings ORDER BY created_at`);
     expect((await lister('全方位租賃股份有限公司')).map((l) => l.status)).toContain('published');
     const c = await lister('大城不動產經紀股份有限公司');
-    // LS-08：委託租賃到期自動下架。LS-06、LS-07 要租約送簽才下架，租約卡在不動產說明書（見做不到的項目）
-    expect(c.filter((l) => l.status === 'unlisted').map((l) => l.unlisted_reason)).toContain('case_ended');
-    expect(c.map((l) => l.status)).toContain('published');
+    // LS-08：委託租賃到期自動下架。LS-06、LS-07：仲介成交的租約進入簽署時自動下架（#1206）
+    expect(c.map((l) => [l.status, l.unlisted_reason])).toEqual([['unlisted', 'case_ended'], ['unlisted', 'case_signing'], ['unlisted', 'case_signing']]);
   });
 
-  it('仍做不到的項目列出原因：代辦、仲介成交說明書、點交、修繕、入帳', () => {
+  it('仍做不到的項目列出原因：代辦、點交、修繕、入帳', () => {
     const steps = first.filter((s) => s.result === 'blocked').map((s) => s.step);
-    for (const word of ['代辦申請', '不動產說明書', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
+    for (const word of ['代辦申請', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
   });
 
   it('包租與轉租（ADR-0116）：包租、轉租與 RE-10 的刊登都沒有列在做不到的項目', () => {
@@ -363,7 +362,7 @@ describe('runMockSeed：退租、結算與已結案（#1022 第三批）', () =>
     expect(at('move_out_started')).toBe(timeOf(dayBefore(day, 30), 10));
     expect(at('move_out_inspection_completed')).toBe(timeOf(day, 11));
     expect(at('closed')).toBe(timeOf(day, 15));
-    const [rec] = await inOrg<{ submitted_at: Date; confirmed_at: Date; created_at: Date }>('好室包租股份有限公司', `SELECT submitted_at, confirmed_at, created_at FROM org.inspection_records WHERE case_id = $1`, [sub.id]);
+    const [rec] = await inOrg<{ submitted_at: Date; confirmed_at: Date; created_at: Date }>('好室包租股份有限公司', `SELECT submitted_at, confirmed_at, created_at FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_out'`, [sub.id]);
     expect([rec.created_at.getTime(), rec.submitted_at.getTime(), rec.confirmed_at.getTime()]).toEqual([timeOf(day, 8), timeOf(day, 9), timeOf(day, 10)]);
     const [done] = await inOrg<{ created_at: Date }>('好室包租股份有限公司', `SELECT created_at FROM org.inspection_external_completions WHERE case_id = $1`, [sub.id]);
     expect(done.created_at.getTime()).toBe(timeOf(day, 11));

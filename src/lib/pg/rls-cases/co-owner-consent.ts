@@ -72,6 +72,12 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
         '只回人數與分數：已核對的共有人數、同意的人數與應有部分合計、所有權部的列數、人數門檻、是否達標。不回遮罩姓名、列號、候選的列與任何組織、節點、同意書、所有權部的 ID。其他共有人在不在平台上，回應逐位元相同',
     },
   },
+  'registry.case_co_owner_consent_met': {
+    probe: (tx) => tx.query('SELECT registry.case_co_owner_consent_met($1) AS r', [newUlid()]).then((r) => r.rows),
+    reason:
+      '以案件讀共有人同意有沒有完成（#484）。看得到案件的人（主辦組織與有效的案件成員）才有答案，看不到與不存在都是空值。參數是案件 ID，不是物件或租賃單位的 ID。跨組織與跨角色的測試在 co-owner-consent-review.test.ts 與 co-owner-consent-request.test.ts',
+    disclosure: { kind: 'none', reason: '只回布林或空值。不回人數、應有部分、姓名、列號、有沒有上傳同意書，也不回組織與申請' },
+  },
   'registry.co_owner_consent_review_item': {
     probe: null,
     reason: '營運者專用，app.org_id 必須是平台組織且 app.operator_id 是平台組織的成員（registry.assert_operator）。項目 ID 是不可猜的 ULID，沒有可探測的別人的 ID（MIL-227）',

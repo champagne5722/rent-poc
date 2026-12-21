@@ -2,18 +2,34 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { DEMO_ASSET_ACCOUNTS } from '@/lib/demo-seed/mock-data/asset-list-rows';
-import { demoAssetOverview } from '@/lib/demo-seed/mock-data/asset-overview';
+import { DEMO_ASSET_ACCOUNTS, demoAssetRows } from '@/lib/demo-seed/mock-data/asset-list-rows';
+import { MOVABLES } from '@/lib/demo-seed/mock-data/movables';
+import { propertyOfUnit } from '@/lib/demo-seed/mock-data/views';
+import { deriveAssetOverview } from '@/lib/asset-overview/derive';
+import type { AssetListRow } from '@/lib/asset-list/row';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import AssetOverviewNext from './AssetOverviewNext';
 
-// 新版資產總覽的畫面（#889）。件數與連結在 derive.test.ts 與 asset-overview.test.ts，這裡檢查畫面有沒有把它們寫出來。
+// 新版資產總覽的畫面（#889）。件數與連結在 derive.test.ts 與 load.test.ts，這裡檢查畫面有沒有把它們寫出來。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
 const TODAY = '2026-12-17';
-const html = (email: AccountEmail) => renderToStaticMarkup(createElement(AssetOverviewNext, { overview: demoAssetOverview(email, TODAY) }));
+// 畫面的輸入：示範的資產列加上「點一列開到哪裡」（成立的不動產開到詳情；動產開到它放的物件，沒有位置的沒有連結）。
+// 頁面讀資料庫，連結由 lib/asset-overview/load.ts 決定；這裡只檢查畫面把它們寫出來。
+const overviewOf = (email: AccountEmail) => {
+  const rows = demoAssetRows(email, TODAY);
+  const propertyIds = new Set(rows.filter((r) => r.view === 'property' && r.established).map((r) => r.id));
+  const hrefOf = (row: AssetListRow): string | null => {
+    if (row.view === 'property') return row.established ? `/properties/${row.id}` : null;
+    const unit = MOVABLES.find((m) => m.code === row.id)?.unit;
+    const property = unit ? propertyOfUnit(unit) : null;
+    return property && propertyIds.has(property) ? `/properties/${property}` : null;
+  };
+  return deriveAssetOverview(rows, hrefOf);
+};
+const html = (email: AccountEmail) => renderToStaticMarkup(createElement(AssetOverviewNext, { overview: overviewOf(email) }));
 const text = (email: AccountEmail) => html(email).replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
 
 describe('新版資產總覽', () => {

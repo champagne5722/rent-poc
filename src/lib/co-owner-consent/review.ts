@@ -54,7 +54,7 @@ export const isEndReason = (value: unknown): value is EndReason => (END_REASONS 
 export const CHECK_FAILED_MESSAGES: Record<string, string> = {
   template_version: '必須填文件上印的範本版本',
   not_template: '不是平台範本不能通過，請退回',
-  sign_lease: '同意出租處沒有簽名不能通過，請退回',
+  sign_lease: '同意出租處沒有共有人本人的簽名不能通過，請退回。未成年人、受監護宣告人、受輔助宣告人，以及法定代理人或輔助人代簽，因為還沒有核對過的代理關係，一律退回',
   sign_pii: '同意平台處理個人資料處沒有簽名不能通過，請退回',
   id_number: '文件含身分證字號或影本不能通過，請退回',
   no_lease_grant: '管理約定沒有明文授權簽約人出租這個租賃單位不能通過，請退回',

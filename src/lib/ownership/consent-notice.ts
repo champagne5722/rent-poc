@@ -5,6 +5,8 @@
 // 不寫「契約無效」「租約無效」，也不寫其他共有人有沒有使用平台。每句 40 字以內。
 
 import {
+  CONSENT_BEYOND_THRESHOLD_LINE,
+  needsMoreThanThreshold,
   CONSENT_STATUTE,
   CO_OWNER_CONSENT_NOT_MET_MESSAGE,
   CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
@@ -73,6 +75,7 @@ function gapLines(e: ConsentEvaluation): string[] {
   if (!isZero(e.shareGapToTwoThirds)) {
     lines.push(`只看應有部分時，要增加逾 ${fractionLabel(e.shareGapToTwoThirds)}，才逾 2/3。`);
   }
+  if (needsMoreThanThreshold(e)) lines.push(CONSENT_BEYOND_THRESHOLD_LINE);
   return lines;
 }
 

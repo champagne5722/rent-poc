@@ -4,10 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AssetListNext, { type AssetListNextProps } from '@/components/asset-list/AssetListNext';
 import type { AssetListRow } from '@/lib/asset-list/row';
-import { demoAssetRows } from '@/lib/demo-seed/mock-data/asset-list-rows';
-import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { Unauthenticated } from '@/lib/request-context';
-import { taipeiDateOf } from '@/lib/review-period';
 import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
 import RegistrationsPage from '@/components/RegistrationsPage';
 import type { PropertyListLoad } from '@/lib/property-list-load';
@@ -15,7 +12,7 @@ import PropertiesPage from './page';
 import ForbiddenList from './ForbiddenList';
 
 // 資產列表頁（#832、#873、#955）：打開就是新版的資產列表，不帶任何參數；tab=registrations 打開登錄申請頁。
-// 沒有帶 account 時讀資料庫（#912），帶了 account 是示範資料（八個示範帳號），只在示範與測試環境有效。
+// 一律讀資料庫（#912、#986）：網址帶 account 時，結果與沒帶相同。
 
 const load = vi.hoisted(() => ({ result: null as unknown, authError: null as Error | null, assets: null as unknown, canRegister: true }));
 vi.mock('@/lib/property-register-load', () => ({ loadCanRegisterProperty: async () => load.canRegister }));
@@ -48,7 +45,7 @@ const ok: PropertyListLoad = {
 
 /** 頁面包在 async 元件裡，直接呼叫它取得結果。 */
 const open = async (searchParams: { tab?: string | string[]; account?: string }) => {
-  const wrapper = (await PropertiesPage({ searchParams: Promise.resolve(searchParams) })) as unknown as { type: (p: unknown) => Promise<ReactElement>; props: unknown };
+  const wrapper = (await (PropertiesPage as (p: unknown) => Promise<unknown>)({ searchParams: Promise.resolve(searchParams) })) as unknown as { type: (p: unknown) => Promise<ReactElement>; props: unknown };
   return (await wrapper.type(wrapper.props)) as unknown as { type: unknown; props: Record<string, unknown> };
 };
 const openNext = async (account?: string) => (await open({ account })) as unknown as ReactElement<AssetListNextProps>;
@@ -81,19 +78,18 @@ beforeEach(() => {
 });
 
 describe('物件列表頁', () => {
-  it('帶示範帳號是示範資料：account 選示範帳號，不認得的用第一個；畫面不標示範資料（#981）', async () => {
-    const el = await openNext('chen.ming@example.com');
-    expect(el.type).toBe(AssetListNext);
-    const today = taipeiDateOf(new Date()) as SpecDate;
-    expect(el.props.rows).toEqual(demoAssetRows('chen.ming@example.com', today));
-    expect((await openNext('nobody')).props.rows).toEqual(demoAssetRows('lin@example.com', today));
-    const html = renderToStaticMarkup(createElement(AssetListNext, el.props));
-    expect(html).not.toContain('示範資料');
-    expect(html).not.toContain('示範帳號');
-    expect(html).toContain('民生東路三段');
+  it('帶 account 與沒帶的結果相同：讀資料庫，不讀示範資料（#986）', async () => {
+    const plain = await openNext();
+    for (const account of ['chen.ming@example.com', 'nobody']) {
+      const el = await openNext(account);
+      expect(el.type).toBe(AssetListNext);
+      expect(el.props.rows).toBe(liveRows);
+      expect(el.props.rows).toBe(plain.props.rows);
+      expect(el.props.canRegister).toBe(plain.props.canRegister);
+    }
   });
 
-  it('沒有帶示範帳號是資料庫的資料：沒有示範標記與帳號切換', async () => {
+  it('資料庫的資料：沒有示範標記與帳號切換', async () => {
     const el = await openNext();
     expect(el.type).toBe(AssetListNext);
     expect(el.props.rows).toBe(liveRows);
@@ -104,13 +100,12 @@ describe('物件列表頁', () => {
     expect(html).toContain('帳務的資料還沒有寫入');
   });
 
-  it('資料庫的資產列表與示範資料都把登錄物件的權限傳給列表（#903、#981）', async () => {
+  it('資產列表把登錄物件的權限傳給列表，帶不帶 account 都相同（#903、#986）', async () => {
     expect((await openNext()).props.canRegister).toBe(true);
     load.canRegister = false;
     expect((await openNext()).props.canRegister).toBe(false);
     expect((await openNext('chen.ming@example.com')).props.canRegister).toBe(false);
     load.canRegister = true;
-    expect((await openNext('chen.ming@example.com')).props.canRegister).toBe(true);
   });
 
   it('資料庫的資產列表沒有權限時，顯示沒有權限的畫面', async () => {
@@ -123,19 +118,9 @@ describe('物件列表頁', () => {
     await expect(openNext()).rejects.toThrow('redirect:/login?next=%2Fproperties');
   });
 
-  it('示範資料要登入，登入後回到同一個帳號', async () => {
+  it('帶 account 時要登入，登入後回到的網址不帶 account', async () => {
     load.authError = new Unauthenticated();
-    await expect(openNext('chen.ming@example.com')).rejects.toThrow('redirect:/login?next=%2Fproperties%3Faccount%3Dchen.ming%2540example.com');
-  });
-
-  it('示範環境以外忽略 account，讀資料庫（#955）', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    try {
-      const el = await openNext('chen.ming@example.com');
-      expect(el.props.rows).toBe(liveRows);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    await expect(openNext('chen.ming@example.com')).rejects.toThrow('redirect:/login?next=%2Fproperties');
   });
 
   it('tab=registrations 打開登錄申請頁，申請與權限照原樣傳入', async () => {

@@ -4,8 +4,10 @@ import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
+import { prepareDisclosure, sendDisclosure as sendDisclosureWith } from '@/lib/case-documents/property-disclosure';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { DATA_DIR } from '@/lib/db';
+import { getFileStore } from '@/lib/file-store';
 import { LETTING } from '@/lib/letting-mandate/fixtures';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -236,6 +238,52 @@ describe('仲介成交的租約', () => {
     // 說明書的條件已過，租約接著檢查自己的缺漏
     const { res: next } = await checkThenSend(lease.contractId);
     expect((await json(next)).code).not.toBe('disclosure_required');
+  });
+
+  /** 說明書已上傳、經紀人已指派、租約當事人已填，等主辦組織送簽。 */
+  async function readyToSend(): Promise<{ caseId: string }> {
+    const mandate = await createMandate();
+    await activateCase(kit, kit.orgA, mandate.caseId, { startDate: '2026-01-01', endDate: '2029-12-31' });
+    const lease = await createLease();
+    const target = params({ id: mandate.caseId, leaseCaseId: lease.caseId });
+    asBrokerage();
+    expect((await putBroker(req('PUT', { employment_id: await employmentId() }), target)).status).toBe(200);
+    expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(201);
+    asOwner();
+    return lease;
+  }
+
+  it('呼叫端能傳入簽署模組、時間與檔案儲存（種子用）：說明書交給傳入的模組，時間原樣帶過去（#1206）', async () => {
+    const { caseId } = await readyToSend();
+    const at = new Date('2026-01-18T01:00:00Z');
+    const prepared = await withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, (tx) => prepareDisclosure(tx, caseId, new Date()));
+    if (!prepared.ok) throw new Error(prepared.message);
+    const send = vi.fn(async () => ({}) as never);
+    const read = vi.fn((key: Parameters<ReturnType<typeof getFileStore>['read']>[0]) => getFileStore('general').read(key));
+    await sendDisclosureWith(prepared, { signing: { send }, at, files: { read } });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [subject, , signers, options] = send.mock.calls[0] as unknown as [unknown, unknown, { role: string }[], { at?: Date }];
+    expect(subject).toEqual({ type: 'property_disclosure', id: prepared.document.id });
+    expect(signers.map((s) => s.role)).toEqual(['practitioner', 'party_a', 'party_b']);
+    expect(options.at).toBe(at);
+    // 網站的簽署模組沒有被用到：說明書還是草稿，沒有簽署任務
+    const [row] = await withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, async (tx) =>
+      (await tx.query<{ status: string; tasks: number }>(`SELECT d.status, (SELECT count(*)::int FROM org.sign_tasks t WHERE t.subject_id = d.id) AS tasks FROM org.documents d WHERE d.id = $1`, [prepared.document.id])).rows,
+    );
+    expect(row).toEqual({ status: 'draft', tasks: 0 });
+  });
+
+  it('網站送簽不讀請求內容：本文帶時間與簽署模組也沒有作用，送簽時間是資料庫的現在（#1206）', async () => {
+    const { caseId } = await readyToSend();
+    const before = Date.now();
+    const sent = await sendDisclosure(req('POST', { at: '2026-01-18T01:00:00Z', now: '2026-01-18T01:00:00Z', signing: { send: 'x' }, files: 'x' }), params({ id: caseId }));
+    expect(sent.status).toBe(200);
+    const [task] = await withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, async (tx) =>
+      (await tx.query<{ created_at: Date; provider: string; status: string }>(`SELECT t.created_at, t.provider, d.status FROM org.sign_tasks t JOIN org.documents d ON d.id = t.subject_id WHERE d.case_id = $1`, [caseId])).rows,
+    );
+    expect(task).toMatchObject({ provider: 'mock', status: 'signing' });
+    expect(Math.abs(task.created_at.getTime() - before)).toBeLessThan(60_000);
   });
 
   it('撤回說明書後，經紀業者要重新上傳；別家業者與屋主不能指派', async () => {
