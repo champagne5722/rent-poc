@@ -94,6 +94,8 @@
   --row-height: 44px;
   /* 控制項（按鈕、區段標題列）的高度 */
   --control-height: 28px;
+  /* 頁首右端到卡片右緣的距離（reui 主題改成與左端的側欄開關一致，見 theme-reui.css） */
+  --header-edge-x: 10px;
 
   /* 頁面範本的內容欄：最寬 960px，左右 32px，上 48px，下 32px；區段之間 32px */
   --content-max-width: 960px;

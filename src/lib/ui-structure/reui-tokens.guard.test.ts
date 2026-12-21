@@ -85,9 +85,34 @@ describe('ReUI 主題：字級、字重與控制項尺寸', () => {
   it('最小字級 13px，字重只有 400 與 600', () => {
     expect(parseFloat(all['--text-xs'])).toBeGreaterThanOrEqual(13);
     expect(parseFloat(hex('--type-hint-size'))).toBeGreaterThanOrEqual(13);
-    for (const name of ['--type-title-weight', '--type-body-weight', '--type-hint-weight', '--weight-strong', '--weight-regular']) expect(['400', '600'], name).toContain(all[name]);
+    for (const name of ['--type-page-weight', '--type-title-weight', '--type-body-weight', '--type-hint-weight', '--weight-strong', '--weight-regular']) expect(['400', '600'], name).toContain(all[name]);
     const declared = reuiRules.flatMap((r) => r.declarations).filter((d) => d.name === 'font-weight');
-    expect(declared.filter((d) => !/^var\(--(weight-(strong|regular)|type-(title|body|hint)-weight)\)$/.test(d.value))).toEqual([]);
+    expect(declared.filter((d) => !/^var\(--(weight-(strong|regular)|type-(page|title|body|hint)-weight)\)$/.test(d.value))).toEqual([]);
+  });
+
+  it('Tailwind 的 font-medium 在這個主題解析成一般字重：沒列舉的元件也不會是 500', () => {
+    expect(hex('--font-weight-medium')).toBe('400');
+    expect(hex('--font-weight-medium')).toBe(hex('--weight-regular'));
+  });
+
+  it('標題三級：頁面標題 20px／600、區塊與群組標題 16px／600、內文 14px／400', () => {
+    expect([hex('--type-page-size'), all['--type-page-weight']]).toEqual(['20px', '600']);
+    expect([hex('--type-title-size'), all['--type-title-weight']]).toEqual(['16px', '600']);
+    expect([hex('--type-body-size'), all['--type-body-weight']]).toEqual(['14px', '400']);
+  });
+
+  it('加粗名單有 empty-title 與頁面標題，並用代號', () => {
+    const strong = reuiRules.filter((r) => !isTokenRule(r) && r.declarations.some((d) => d.name === 'font-weight' && d.value === 'var(--weight-strong)'));
+    const selectors = strong.map((r) => r.selector).join('\n');
+    expect(selectors).toContain("[data-slot='empty-title']");
+    const page = reuiRules.find((r) => r.selector.includes("[data-type='page-title']") && !isTokenRule(r));
+    expect(page?.declarations.map((d) => `${d.name}: ${d.value}`)).toEqual(expect.arrayContaining(['font-size: var(--type-page-size)', 'font-weight: var(--type-page-weight)']));
+  });
+
+  it('頁首右緣與左緣同距：代號 12px，頁首用它', () => {
+    expect(own['--header-edge-x']).toBe('12px');
+    expect(linearVars['--header-edge-x']).toBe('10px');
+    expect(readRepoFile('src/components/reui/templates/PageFrame.tsx')).toContain('pr-(--header-edge-x)');
   });
 
   it('按鈕與輸入框 36px，頁首最重要的按鈕 40px，頁首列容得下 40px 的按鈕', () => {

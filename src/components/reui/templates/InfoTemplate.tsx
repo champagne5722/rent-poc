@@ -222,7 +222,9 @@ function FactList({ facts }: { facts: readonly (InfoFact & { href?: string; exte
 function AsideBlock({ title, children, theme }: { title: string; children: ReactNode; theme?: DsTheme }) {
   return (
     <section aria-label={title} className={cn('flex flex-col gap-1 border-b p-4 last:border-b-0', theme === 'reui' && 'gap-2')}>
-      <h2 className={cn(theme === 'reui' ? 'text-sm font-medium' : 'text-xs font-medium text-muted-foreground')}>{title}</h2>
+      <h2 data-type={theme === 'reui' ? 'title' : undefined} className={cn(theme !== 'reui' && 'text-xs font-medium text-muted-foreground')}>
+        {title}
+      </h2>
       {children}
     </section>
   );

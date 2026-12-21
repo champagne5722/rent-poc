@@ -214,7 +214,7 @@ function Value({ value, errorId }: { value: SingleValue; errorId?: string }) {
       );
     case 'link':
       return (
-        <Link href={value.href} className="shrink-0 font-medium whitespace-nowrap text-primary underline-offset-4 hover:underline">
+        <Link href={value.href} data-slot="setting-link" className="shrink-0 font-medium whitespace-nowrap text-primary underline-offset-4 hover:underline">
           {value.text}
         </Link>
       );
@@ -367,7 +367,7 @@ function Section({ section, theme }: { section: SingleSection; theme?: DsTheme }
   return (
     <section aria-labelledby={headingId} data-slot="single-section">
       <div className="mb-2 flex min-h-(--control-height) items-center gap-2">
-        <h2 id={headingId} className={theme === 'reui' ? 'text-base font-medium' : 'text-base font-semibold'}>
+        <h2 id={headingId} data-type={theme === 'reui' ? 'title' : undefined} className={theme === 'reui' ? undefined : 'text-base font-semibold'}>
           {section.title}
         </h2>
         {actionNode}

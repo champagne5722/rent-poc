@@ -49,6 +49,8 @@
   --control-height-lg: 40px;
   /* 點擊目標的最小邊長（WCAG 2.5.8）：麵包屑的連結高度不足時補到這個值 */
   --target-size-min: 24px;
+  /* 頁首左右兩端到卡片邊緣的距離：左端是外框頂部列的側欄開關（px-4 的 16px 減 -ml-1 的 4px = 12px），右端的按鈕用同一個值 */
+  --header-edge-x: 12px;
 
   /* 內容欄：最寬 896px（max-w-4xl），左右 24px、上下 24px，區塊之間 24px（dashboard-01 的 px-6、gap-6） */
   --content-max-width: 896px;
@@ -80,9 +82,13 @@
   --sidebar-accent-foreground: #1d1d1f;
 
   /*
-   * 2 文字：字重只用 400 與 600。標題 16px，內文 14px，輔助說明 13px 起、不用 12px。
+   * 2 文字：字重只用 400 與 600。標題分三級：頁面標題 20px／600、區塊與群組標題 16px／600、內文 14px／400，輔助說明 13px 起、不用 12px。
+   * 資訊頁內容欄的 h1 是 24px／600，由版型自己寫（InfoTemplate），比頁面標題更大一級。
    * 多行段落與說明的行高是 1.6；單行的控制項與表格列依高度置中，不套 1.6。輔助說明用次要文字色。
    */
+  --type-page-size: var(--text-xl);
+  --type-page-line: var(--text-xl--line-height);
+  --type-page-weight: 600;
   --type-title-size: var(--text-base);
   --type-title-line: var(--text-base--line-height);
   --type-title-weight: 600;
@@ -91,6 +97,12 @@
   --type-body-weight: 400;
   --weight-strong: 600;
   --weight-regular: 400;
+  /*
+   * Tailwind 的 font-medium（nova 元件與版型都用 @apply font-medium）讀 var(--font-weight-medium)，預設 500。
+   * 在這個主題下改成一般字重：沒有一一列舉的元件（導覽選單、選單列、空狀態標題、手風琴、kbd、label 等）也不會落到 500。
+   * 要加粗的元件在下面的規則明寫 var(--weight-strong)。
+   */
+  --font-weight-medium: var(--weight-regular);
   --type-hint-size: var(--text-xs);
   --type-hint-line: 1.6;
   --type-hint-weight: 400;
@@ -190,6 +202,13 @@
   line-height: var(--type-title-line);
   font-weight: var(--type-title-weight);
 }
+/* 頁面標題：頁首的 h1。比區塊標題大一級（20px 對 16px），字重不低於區塊標題 */
+:root:has([data-theme='reui']) [data-type='page-title'] {
+  color: var(--ink-title);
+  font-size: var(--type-page-size);
+  line-height: var(--type-page-line);
+  font-weight: var(--type-page-weight);
+}
 :root:has([data-theme='reui']) [data-type='body'] {
   color: var(--ink-body);
   font-size: var(--type-body-size);
@@ -238,6 +257,13 @@
   min-height: var(--target-size-min);
 }
 
+/* 單欄列右端「查看」這類連到別頁的連結：行高 20px 不足，補到點擊目標的最小邊長 */
+:root:has([data-theme='reui']) [data-slot='setting-link'] {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-size-min);
+}
+
 /* 按鈕與輸入框：預設同高（--control-height），頁首最重要的按鈕（size="lg"）高一階。下拉選單與輸入群組同高 */
 :root:has([data-theme='reui']) .cn-button-size-default,
 :root:has([data-theme='reui']) [data-slot='input'],
@@ -259,28 +285,20 @@
 
 /*
  * 字重只用 400 與 600，不用 500（微軟正黑體沒有 500，會落到 400）。主從分明：
- * 標題、表頭、最重要與主要的按鈕、選中的分頁用 600；欄位名稱、選單、標籤、次要按鈕用 400，靠顏色分主從。
+ * 一般字重由上面的 --font-weight-medium 一次處理，不在這裡逐一列舉；下面只列要加粗的：
+ * 標題、表頭、最重要與主要的按鈕、選中的分頁用 600，其餘（欄位名稱、選單、標籤、次要按鈕）靠顏色分主從。
+ * 欄位標籤與兩種選單列不是 font-medium 的字重，明寫一般字重，不依賴上層。
  */
-:root:has([data-theme='reui']) .font-medium,
-:root:has([data-theme='reui']) [data-slot='field-title'],
 :root:has([data-theme='reui']) [data-slot='field-label'],
-:root:has([data-theme='reui']) [data-slot='badge'],
-:root:has([data-theme='reui']) .cn-button,
-:root:has([data-theme='reui']) [data-slot='toggle-group-item'],
-:root:has([data-theme='reui']) [data-slot='item-title'],
-:root:has([data-theme='reui']) [data-slot='theme-switch'] a,
-:root:has([data-theme='reui']) .cn-sidebar-menu-button,
-:root:has([data-theme='reui']) .cn-sidebar-group-label,
-:root:has([data-theme='reui']) [data-slot='tabs-trigger'],
 :root:has([data-theme='reui']) [data-slot='dropdown-menu-item'],
-:root:has([data-theme='reui']) [data-slot='select-item'],
-:root:has([data-theme='reui']) [data-slot='breadcrumb-page'] {
+:root:has([data-theme='reui']) [data-slot='select-item'] {
   font-weight: var(--weight-regular);
 }
 :root:has([data-theme='reui']) [data-slot='card-title'],
 :root:has([data-theme='reui']) [data-slot='alert-title'],
 :root:has([data-theme='reui']) [data-slot='alert-dialog-title'],
 :root:has([data-theme='reui']) [data-slot='dialog-title'],
+:root:has([data-theme='reui']) [data-slot='empty-title'],
 :root:has([data-theme='reui']) [data-slot='table-head'],
 :root:has([data-theme='reui']) .cn-button-variant-default,
 :root:has([data-theme='reui']) .cn-button-variant-destructive,

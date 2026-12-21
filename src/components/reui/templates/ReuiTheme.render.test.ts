@@ -52,6 +52,28 @@ describe('ReUI 預設尺寸', () => {
     expect(out).toContain('data-slot="progress"');
   });
 
+  it('標題三級：頁首的 h1 是頁面標題、群組與右欄的 h2 是區塊標題，都由主題檔的代號決定字級', () => {
+    const gallery: SingleTemplateProps = { ...single, sections: [{ id: 'g', title: '表單與輸入', rows: [], gallery: [{ id: 'x', title: '按鈕', description: '說明', href: '/x' }] }] };
+    const out = render(createElement(SingleTemplate, { ...gallery, theme: 'reui' }));
+    expect(out).toMatch(/<h1[^>]*data-type="page-title"[^>]*>設計系統<\/h1>/);
+    expect(out).toMatch(/<h2[^>]*data-type="title"[^>]*>表單與輸入<\/h2>/);
+    expect(out).not.toMatch(/<h[12][^>]*class="[^"]*font-medium/);
+    const infoOut = render(createElement(InfoTemplate, { ...info, theme: 'reui' }));
+    expect(infoOut).toMatch(/<h2[^>]*data-type="title"[^>]*>步驟<\/h2>/);
+    // 其他主題維持原樣
+    expect(render(createElement(SingleTemplate, gallery))).not.toContain('data-type="page-title"');
+  });
+
+  it('頁首右端的間距讀代號：預設值 10px 在 theme-linear.css，reui 是 12px', () => {
+    expect(render(createElement(SingleTemplate, { ...single, theme: 'reui' }))).toContain('pr-(--header-edge-x)');
+    expect(render(createElement(SingleTemplate, single))).toContain('pr-(--header-edge-x)');
+  });
+
+  it('單欄的連結帶 data-slot="setting-link"，主題檔補到點擊目標的最小邊長', () => {
+    const linked: SingleTemplateProps = { ...single, sections: [{ id: 'l', title: '連結', rows: [{ id: 'r', label: '代號', value: { kind: 'link', href: '/t', text: '查看' } }] }] };
+    expect(render(createElement(SingleTemplate, { ...linked, theme: 'reui' }))).toMatch(/<a[^>]*data-slot="setting-link"[^>]*>查看<\/a>/);
+  });
+
   it('列表：列放在一張卡片裡', () => {
     const out = render(createElement(ListTemplate, { title: '列表', theme: 'reui', views: [{ id: 'v', label: '全部', emptyText: '沒有', rows: [{ id: '1', title: '甲' }] }] }));
     expect(out).toContain('data-theme="reui"');
