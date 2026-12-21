@@ -4,7 +4,8 @@ import { contractStatusLabel } from '../status-presentation';
 import type { Contract } from '../types';
 import { blankConditionAnnex } from '../master-lease-annex';
 import { blankRepairAnnex } from '../master-lease-annex/repair';
-import { ANNEX_LOCKED_REASON, ANNEX_META, type AnnexKind, type ContractAnnexView } from './view';
+import { boundTemplateOf, unreviewedNotice } from '../template-registry';
+import { ANNEX_LOCKED_REASON, ANNEX_META, ANNEX_NO_EDIT_REASON, type AnnexKind, type ContractAnnexView } from './view';
 
 // 資料庫的合約換成附件頁的資料形狀（#862）。純函式，載入在 load.ts。
 // 附件在合約欄位：fields.conditionAnnex、fields.repairAnnex；包租契約書範本 v4 起才有附件（v3 以下不印），沒有附件的合約回 null。
@@ -23,10 +24,13 @@ export function annexViewOfContract(
   caseRecord: { id: string; title: string },
   hostName: string,
   kind: AnnexKind,
+  /** 登入者能不能編輯這份草稿（readDocPermissions().canWrite，和儲存 API 的授權同一份規則）。 */
+  access: { canWrite: boolean },
 ): ContractAnnexView | null {
   if (contract.contract_type !== 'master_lease' || !hasAnnexPages(contract)) return null;
   const { fields } = contract;
-  const editable = contract.status === 'draft';
+  const isDraft = contract.status === 'draft';
+  const editable = isDraft && access.canWrite;
   const statusLabel = contractStatusLabel(contract.status, contract.contract_type);
   const lessorName = partyOf(contract, 'party_a').name;
   const operatorName = partyOf(contract, 'party_b').name;
@@ -46,7 +50,9 @@ export function annexViewOfContract(
     operatorName,
     contractDate: fields.contractDate ?? null,
     editable,
-    lockedReason: editable ? null : ANNEX_LOCKED_REASON,
+    lockedReason: editable ? null : isDraft ? ANNEX_NO_EDIT_REASON : ANNEX_LOCKED_REASON,
+    // 和 PDF（pdf-lease-family.ts）同一個函式、同一個範本
+    legalNotice: unreviewedNotice(boundTemplateOf(contract.contract_type, fields)),
     conditionAnnex: fields.conditionAnnex ?? blankConditionAnnex(),
     repairAnnex: fields.repairAnnex ?? blankRepairAnnex(),
     facts: [
