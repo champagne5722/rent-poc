@@ -18,10 +18,11 @@ import { SETTLEMENT_NOTE_MAX, UNSETTLED_REASON_MAX, UNSETTLED_REASON_PRIVACY_HIN
 import { SETTLEMENT_TEXT, settlementMethodLabel } from '@/lib/labels/case-settlement-labels';
 import { shortUlid } from '@/lib/pg/ulid';
 import CaseCancelPeriods from './CaseCancelPeriods';
+import { cancelPeriodsTerminationDate } from './cancel-periods';
 import { emptyCloseForm, firstCloseError, toCloseFormData, validateClose, type CloseForm } from './settlement-close';
 
 // 新版案件詳情「結算」頁籤（#1043，規格 #1028 R2，API 在 #1038）。業者在系統外結算與返還押金，回這裡記一筆紀錄，案件就結案。
-// 讀 GET /api/cases/[id]/settlement：meta.canClose 決定顯示表單，meta.unsettledReasonRequired 決定顯示「未結原因」欄。
+// 讀 GET /api/cases/[id]/settlement：meta.canClose 決定顯示結案表單，meta.canCancelPeriods 加 meta.terminationDate 決定顯示取消應收期別，meta.unsettledReasonRequired 決定顯示「未結原因」欄。
 // 押金餘額不是 0 時未結原因必填（最多 200 字），欄位旁必須顯示 UNSETTLED_REASON_PRIVACY_HINT：原因寫進案件事件，之後刪不掉。
 // 結案是重大操作：檢查通過後先開確認視窗，確認前不呼叫 API；結案後案件變成唯讀。
 // 伺服器回 422 unsettled_reason_required（讀取之後押金餘額變了）時，補顯示未結原因欄並保留已填的內容。
@@ -77,14 +78,19 @@ export function SettlementBody({ caseId, caseState, load, submit, today, notice 
       </>
     );
   }
+  // 提前終止的案件：結案前取消終止日之後的應收期別（#1043，R14）。取消的權限與結案分開判斷（#1196）：
+  // canCancelPeriods 是 true 而且有終止日才顯示；到期的案件沒有終止日，這一區不出現。
+  const cancelDate = cancelPeriodsTerminationDate(load);
   if (load.canClose) {
     return (
       <div className="flex flex-col gap-8">
-        {/* 提前終止的案件：結案前取消終止日之後的應收期別（#1043，R14）。不是提前終止時這一區不出現 */}
-        {caseState === 'settling' && <CaseCancelPeriods caseId={caseId} />}
+        {cancelDate && <CaseCancelPeriods key={cancelDate} caseId={caseId} terminationDate={cancelDate} />}
         <CloseForm submit={submit} reasonRequired={load.unsettledReasonRequired === true || submit.reasonRequiredByServer} today={today} />
       </div>
     );
+  }
+  if (cancelDate) {
+    return <CaseCancelPeriods key={cancelDate} caseId={caseId} terminationDate={cancelDate} />;
   }
   const reason = caseState === 'settling' ? SETTLEMENT_TEXT.noPermission : caseState === 'closed' ? SETTLEMENT_TEXT.closedWithoutRecord : SETTLEMENT_TEXT.notYetSettling;
   return (

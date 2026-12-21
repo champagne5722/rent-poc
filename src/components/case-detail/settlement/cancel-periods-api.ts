@@ -1,7 +1,7 @@
-// 取消應收期別的 API 呼叫（#1043）。畫面只透過這裡呼叫 /api/cases/[id]/ledger/cancel-periods 與讀終止日。
+// 取消應收期別的 API 呼叫（#1043）。畫面只透過這裡呼叫 /api/cases/[id]/ledger/cancel-periods。終止日由結算的讀取結果提供（#1196）。
 // 回 { ok: true, ... } 或 { ok: false, ... }，不丟例外。網路失敗時 status 是 0。
 
-import { cancelPeriodsErrorText, CANCEL_PERIODS_TEXT, terminationDateOf, type CaseEventLike } from './cancel-periods';
+import { cancelPeriodsErrorText, CANCEL_PERIODS_TEXT } from './cancel-periods';
 
 export type CancelPeriodsResult = { ok: true; cancelledPeriods: string[] } | { ok: false; status: number; code: string | null; message: string };
 
@@ -25,16 +25,4 @@ export async function cancelPeriods(caseId: string, terminationDate: string): Pr
     return { ok: false, status: res.status, code, message: cancelPeriodsErrorText(code, json.error, json) };
   }
   return { ok: true, cancelledPeriods: json.data?.cancelledPeriods ?? [] };
-}
-
-/** 讀終止日。讀不到、或不是提前終止時回 null。 */
-export async function getTerminationDate(caseId: string): Promise<string | null> {
-  try {
-    const res = await fetch(`/api/cases/${caseId}`);
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data?: { events?: CaseEventLike[] } };
-    return terminationDateOf(json.data?.events ?? []);
-  } catch {
-    return null;
-  }
 }

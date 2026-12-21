@@ -76,6 +76,49 @@ describe('其他狀態', () => {
   });
 });
 
+describe('取消應收期別的顯示條件（#1196）', () => {
+  const ready = (over: Partial<Extract<SettlementLoad, { status: 'ready' }>>): SettlementLoad => ({ status: 'ready', record: null, canClose: true, ...over });
+  const CANCEL = '取消終止日之後的應收期別';
+
+  it('canCancelPeriods 是 true 而且有終止日：顯示，帶出終止日與按鈕', () => {
+    const html = render(ready({ canCancelPeriods: true, terminationDate: '2026-12-10' }));
+    expect(text(html)).toContain(CANCEL);
+    expect(html).toContain('終止日是 2026-12-10');
+    expect(html).toMatch(/<button[^>]*>取消應收期別<\/button>/);
+  });
+  it('到期的案件（true 與 null）：不顯示', () => {
+    expect(text(render(ready({ canCancelPeriods: true, terminationDate: null })))).not.toContain(CANCEL);
+  });
+  it('沒有權限（false 與有值）：不顯示', () => {
+    expect(text(render(ready({ canCancelPeriods: false, terminationDate: '2026-12-10' })))).not.toContain(CANCEL);
+  });
+  it('兩者都沒有：不顯示', () => {
+    expect(text(render(ready({ canCancelPeriods: false, terminationDate: null })))).not.toContain(CANCEL);
+    expect(text(render(ready({})))).not.toContain(CANCEL);
+  });
+  it('能取消期別但不能結案：看得到取消應收期別，看不到結案表單', () => {
+    const html = render(ready({ canClose: false, canCancelPeriods: true, terminationDate: '2026-12-10' }));
+    expect(text(html)).toContain(CANCEL);
+    expect(html).toContain('終止日是 2026-12-10');
+    expect(html).not.toContain('<form');
+    expect(html).not.toContain('name="settledOn"');
+  });
+  it('能結案也能取消期別：兩區都在', () => {
+    const html = render(ready({ canCancelPeriods: true, terminationDate: '2026-12-10' }));
+    expect(text(html)).toContain(CANCEL);
+    expect(html).toContain('name="settledOn"');
+  });
+  it('已結案的紀錄頁：不顯示取消應收期別', () => {
+    expect(text(render({ status: 'ready', record: RECORD, canClose: false, canCancelPeriods: true, terminationDate: '2026-12-10' }, { caseState: 'closed' }))).not.toContain(CANCEL);
+  });
+  it('終止日取自結算的讀取結果：畫面不再為了終止日另讀案件', () => {
+    const src = readRepoFile('src/components/case-detail/settlement/CaseCancelPeriods.tsx');
+    expect(src).not.toContain('getTerminationDate');
+    expect(src).not.toContain('fetch(');
+    expect(readRepoFile('src/components/case-detail/settlement/cancel-periods-api.ts')).not.toContain('/api/cases/${caseId}`');
+  });
+});
+
 describe('再次確認與頁籤', () => {
   it('結案是重大操作：送出只開確認視窗，API 在確認鍵的處理函式裡；視窗寫明結案後唯讀、不能修改刪除', () => {
     const src = readRepoFile('src/components/case-detail/settlement/CaseSettlement.tsx');
