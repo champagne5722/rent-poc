@@ -8,7 +8,7 @@ import { addDays } from '../dates';
 import type { RepairRec } from '../repairs';
 import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
 import { asHost, at, failed, userIdOfParty, type MoveOutRec } from './move-out';
-import { hostAuthorize, StepBlocked } from './support';
+import { asOrgNow, hostAuthorize, StepBlocked } from './support';
 
 // 修繕紀錄（規格 3.4，#937）。主辦組織用電話代建的報修走正式的寫入函式 createRepair（與 POST /api/cases/[id]/repairs 同一個函式）：
 // 報修日是使用者在網站上也能填的欄位（電話報修事後登錄），所以種子照規格的日期填，不用帶入過去的時間。
@@ -32,7 +32,8 @@ async function seedRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
     return;
   }
   const host = caseRec.host as OrgCode;
-  const outcome = await withTx(orgContextOf(ctx, host), async (tx) => {
+  // 權限檢查與 route 相同（repair.manage），結果帶代操作的標示：代管業者替出租人登錄與處理時，稽核要標示
+  const write = () => asOrgNow(ctx, host, hostAuthorize('repair.manage', caseId), async (tx, { onBehalf }) => {
     const { rows: kase } = await tx.query<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [caseId]);
     if (kase[0]?.state !== 'active') return { kind: 'not_active' as const, state: kase[0]?.state ?? '不存在' };
     const { rows: found } = await tx.query<{ id: string; state: string }>(
@@ -47,6 +48,7 @@ async function seedRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
       const result = await createRepair(tx, {
         caseId,
         actorPartyId,
+        onBehalf,
         report: { description: rec.description, location: '', annexRowNo: null, channel: 'phone', reportedOn: rec.reportedOn, reporterPartyId: null },
       });
       if (!result.ok) return { kind: 'refused' as const, reason: result.reason };
@@ -54,12 +56,20 @@ async function seedRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
       state = 'reported';
     }
     if (rec.status === 'processing' && state === 'reported') {
-      const started = await transitionRepair(tx, { caseId, repairId, actorPartyId: orgContextOf(ctx, host).partyId, transition: { input: { type: 'start' }, extras: START_EXTRAS } });
+      const started = await transitionRepair(tx, { caseId, repairId, actorPartyId: orgContextOf(ctx, host).partyId, transition: { input: { type: 'start' }, extras: START_EXTRAS }, onBehalf });
       if (!started.ok) return { kind: 'refused' as const, reason: started.reason };
       return { kind: 'done' as const, created: true };
     }
     return { kind: 'done' as const, created };
   });
+  let outcome: Awaited<ReturnType<typeof write>>;
+  try {
+    outcome = await write();
+  } catch (error) {
+    if (!(error instanceof StepBlocked)) throw error;
+    blocked(ctx, label, `登錄被擋下：${error.message}。`);
+    return;
+  }
   if (outcome.kind === 'not_active') blocked(ctx, label, `案件 ${rec.case} 在資料庫是「${outcome.state}」，還沒生效，不能登錄修繕。`);
   else if (outcome.kind === 'refused') blocked(ctx, label, `登錄被擋下：${outcome.reason}。`);
   else record(ctx, label, outcome.created);

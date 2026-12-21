@@ -43,9 +43,9 @@
 | `d.broker@example.com` | 全方位租賃股份有限公司（代管業者、經紀業者，業務人員），不動產經紀人 |
 | `e.partner1@example.com` | 小日子租賃工作室（代管業者，管理員），租賃住宅管理人員 |
 | `e.partner2@example.com` | 小日子租賃工作室（代管業者，業務人員） |
-| `ops.reviewer@example.com` | 平台營運者（審核部，審核員） |
+| `ops.reviewer@example.com` | 平台營運者（審核部，審核人員） |
 | `ops.lead@example.com` | 平台營運者（審核部，審核主管） |
-| `ops.support@example.com` | 平台營運者（客服部，客服） |
+| `ops.support@example.com` | 平台營運者（客服部，客服人員） |
 | `ops.admin@example.com` | 平台營運者（資訊部，系統管理員） |
 <!-- demo-accounts:end -->
 

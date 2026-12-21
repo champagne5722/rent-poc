@@ -20,6 +20,7 @@ import { withTx } from '../../../pg/database';
 import type { OrgTx } from '../../../pg/with-tx';
 import type { OrgCode, PartyCode } from '../codes';
 import type { MovableRec } from '../movables';
+import type { OrgRec } from '../organizations';
 import { setSeedClock } from '../../../pg/seed-clock';
 import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
@@ -184,31 +185,9 @@ async function registerOne(ctx: SeedCtx, rec: MovableRec): Promise<void> {
   const unfail = (result: { ok: false; reason: MovableFailure | string }) => new Error(`${rec.code} 登記失敗：${result.reason}`);
   const retiredOn = rec.retired ? noon(rec.retired.on) : null;
 
-  // 拆分與汰換：MV-01 一次登記 3 台，拆出 1 台汰換成 MV-03，拆出的那一筆就是 MV-02
-  if (rec.code === 'MV-02' || rec.code === 'MV-03') return;
-  if (rec.code === 'MV-01') {
-    const replacement = ctx.data.movables.find((m) => m.code === 'MV-03')!;
-    const retired = ctx.data.movables.find((m) => m.code === 'MV-02')!;
-    const result = await inOrg(ctx, rec.org, async (tx) => {
-      const reg = await registerMovable(tx, { kindId, ...fields, quantity: rec.originalQuantity ?? rec.quantity ?? 1 }, clock);
-      if (!reg.ok) throw unfail(reg);
-      const done = await replaceMovable(
-        tx,
-        reg.movable.id,
-        { quantity: 1, replacement: { kind: 'register', name: replacement.name, rentalUnitId: unitId } },
-        { now: noon(retired.retired!.on) },
-      );
-      if (!done.ok) throw new Error(`MV-01 汰換失敗：${done.reason}`);
-      return { first: reg.movable.id, retired: done.retired.id, replacement: done.replacement.id };
-    });
-    ctx.movables.set('MV-01', result.first);
-    ctx.movables.set('MV-02', result.retired);
-    ctx.movables.set('MV-03', result.replacement);
-    return;
-  }
-
   const id = await inOrg(ctx, rec.org, async (tx) => {
-    const reg = await registerMovable(tx, { kindId, ...fields, quantity: rec.quantity ?? 1 }, clock);
+    // 之後會拆出一部分汰換的（MV-01），先登記原本的數量
+    const reg = await registerMovable(tx, { kindId, ...fields, quantity: rec.originalQuantity ?? rec.quantity ?? 1 }, clock);
     if (!reg.ok) throw unfail(reg);
     return reg.movable.id;
   });
@@ -253,7 +232,6 @@ async function seedMovableGroup(ctx: SeedCtx, recs: readonly MovableRec[]): Prom
       ).rows[0].n,
     );
     const order = sameGroup.findIndex((r) => r.code === rec.code);
-    // MV-01、MV-02、MV-03 一起建，其中 MV-01 的名稱與 MV-02 相同：整組算一次
     const alreadyBuilt = existingCount > order;
     if (!alreadyBuilt) {
       try {
@@ -303,9 +281,68 @@ async function applyHoldings(ctx: SeedCtx, recs: readonly MovableRec[]): Promise
 
 const OWNER_SIDE = (ctx: SeedCtx) => new Set<OrgCode>(ctx.data.organizations.filter((o) => o.side === 'owner').map((o) => o.code));
 
+export interface ReplacementPlan {
+  /** 原本登記的那一筆，汰換後留下其餘的數量。 */
+  source: MovableRec;
+  /** 拆出來不再使用的。 */
+  retired: MovableRec;
+  /** 換上的。 */
+  replacement: MovableRec;
+}
+
+/** 使用中拆出一部分汰換的動產：MV-01 的 3 台拆出 1 台（MV-02），換成 MV-03。 */
+export function replacementPlans(ctx: SeedCtx): ReplacementPlan[] {
+  const all = ctx.data.movables as readonly MovableRec[];
+  const byCode = (code: MovableRec['code']) => all.find((m) => m.code === code)!;
+  return all.flatMap((m) => (m.splitFrom && m.replacedBy ? [{ source: byCode(m.splitFrom), retired: m, replacement: byCode(m.replacedBy) }] : []));
+}
+
+/** 汰換的時間：不再使用那天的晚上 9 點，排在同一天的退租點交（move-out.ts）之後。點交先記故障，之後才換。 */
+export const replacedAtOf = (plan: ReplacementPlan): Date => new Date(`${plan.retired.retired!.on}T21:00:00+08:00`);
+
+/** 汰換：走正式的 replaceMovable。已換過的沿用。在時間序裡做（chronicle.ts），所以退租的合約附件是汰換前的數量，之後的新合約是汰換後的。 */
+export async function seedReplacement(ctx: SeedCtx, plan: ReplacementPlan): Promise<void> {
+  const { source, retired, replacement } = plan;
+  const sourceId = ctx.movables.get(source.code);
+  if (!sourceId) throw new Error(`${source.code} 還沒登記，不能汰換`);
+  const done = await inOrg(ctx, source.org, async (tx) => {
+    const { rows } = await tx.query<{ retired: string; replacement: string }>(
+      `SELECT o.id AS retired, n.id AS replacement FROM org.movables o JOIN org.movables n ON n.org_id = o.org_id AND n.replaces_id = o.id WHERE o.split_from_id = $1 ORDER BY o.id LIMIT 1`,
+      [sourceId],
+    );
+    if (rows[0]) return { ...rows[0], created: false };
+    const result = await replaceMovable(tx, sourceId, { quantity: retired.quantity ?? 1, replacement: { kind: 'register', name: replacement.name } }, { now: replacedAtOf(plan) });
+    if (!result.ok) throw new Error(`${source.code} 汰換失敗：${result.reason}`);
+    return { retired: result.retired.id, replacement: result.replacement.id, created: true };
+  });
+  ctx.movables.set(retired.code, done.retired);
+  ctx.movables.set(replacement.code, done.replacement);
+  for (const rec of [retired, replacement]) record(ctx, `動產：${rec.code}`, done.created);
+  await applyHoldings(ctx, [retired, replacement]);
+}
+
+/**
+ * 合夥商號的合夥人：組織自己的所有權人（組織 E，規格 1.2）。排在組織的動產登記之後：
+ * 商號以公司型態登錄，先有合夥人的話，登記動產會自動帶入分別共有，規格要的是歸屬待確認（MV-61）。
+ */
+export async function seedFirmPartners(ctx: SeedCtx): Promise<void> {
+  for (const org of ctx.data.organizations as readonly OrgRec[]) {
+    if (org.firm?.basis !== 'partnership') continue;
+    for (const code of org.ownerParties) {
+      const party = ctx.data.parties.find((p) => p.code === code)!;
+      const before = await inOrg(ctx, org.code, async (tx) => (await listOrgTitleholders(tx)).some((x) => x.name === party.name));
+      const found = await ensureTitleholder(ctx, org.code, { name: party.name, kind: 'natural_person', relation: 'own' });
+      ctx.titleholders.set(`${org.code}:${code}`, found.titleholder_id);
+      record(ctx, `所有權人：${org.code} ${party.name}`, !before);
+    }
+  }
+}
+
 export async function seedOwnerMovables(ctx: SeedCtx): Promise<void> {
   const owners = OWNER_SIDE(ctx);
-  const recs = ctx.data.movables.filter((m) => owners.has(m.org));
+  // 汰換產生的兩筆由 seedReplacement 建
+  const later = new Set(replacementPlans(ctx).flatMap((p) => [p.retired.code, p.replacement.code]));
+  const recs = ctx.data.movables.filter((m) => owners.has(m.org) && !later.has(m.code));
   await seedOrgTitleholders(ctx);
   await seedMovableGroup(ctx, recs);
   await applyHoldings(ctx, recs);

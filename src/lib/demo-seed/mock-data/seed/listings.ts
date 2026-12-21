@@ -19,20 +19,12 @@ import { unitHandle } from './properties';
 
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 
-const TITLES: Record<string, string> = {};
-function titleOf(ctx: SeedCtx, rec: ListingRec): string {
-  const property = ctx.data.properties.find((p) => p.units.some((u) => u.code === rec.unit))!;
-  const unit = property.units.find((u) => u.code === rec.unit)!;
-  const kind = property.layout === '分租' || property.layout === '' ? unit.label.replace(/^\d{4}\s*/, '') : property.layout;
-  return (TITLES[rec.code] ??= `${property.district}${property.address.split('（')[0]}${kind}出租（示範）`.slice(0, 60));
-}
-
 function listingInputOf(ctx: SeedCtx, rec: ListingRec) {
   // 下架的刊登不再有條件欄（規格），但它公開過：公開當時的條件用租賃單位的預設租金補
   const unitRec = (ctx.data.properties.flatMap((p) => [...p.units]) as Array<{ code: string; defaultRent: number }>).find((u) => u.code === rec.unit)!;
   const terms = rec.terms ?? { rent: unitRec.defaultRent, deposit: unitRec.defaultRent * 2, managementFee: 0, availableFrom: 'immediate' as const };
   const parsed = parseListingInput({
-    title: titleOf(ctx, rec),
+    title: rec.title,
     description: '示範資料，不是真實租屋。照片是程式產生的平面示意圖。',
     rent: terms.rent,
     deposit: terms.deposit,
@@ -107,12 +99,11 @@ export async function seedInquiry(ctx: SeedCtx, rec: InquiryRec): Promise<void> 
   }
   const listingRec = ctx.data.listings.find((l) => l.code === rec.listing)!;
   const org = orgOf(ctx, listingRec.lister);
-  const tenant = ctx.data.tenants.find((t) => t.name === rec.name);
-  const email = tenant?.email ?? `iq.${rec.code.toLowerCase()}@example.com`;
+  const { email } = rec;
   const phone = rec.phone.replace(/-/g, '');
   const receivedAt = new Date(`${rec.receivedOn}T${String(9 + (Number(rec.code.slice(3)) % 8)).padStart(2, '0')}:00:00+08:00`);
   const existing = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
-    (await tx.query<{ id: string }>('SELECT id FROM org.listing_inquiries WHERE listing_id = $1 AND lower(email) = lower($2) AND created_at = $3 LIMIT 1', [listingId, email, receivedAt.toISOString()])).rows[0]?.id ?? null,
+    (await tx.query<{ id: string }>('SELECT id FROM org.listing_inquiries WHERE listing_id = $1 AND phone = $2 AND created_at = $3 LIMIT 1', [listingId, phone, receivedAt.toISOString()])).rows[0]?.id ?? null,
   );
   let inquiryId = existing;
   if (!inquiryId) inquiryId = await submitListingInquiryForSeed(listingId, { name: rec.name, phone, email, viewingNote: '', message: rec.message }, receivedAt);
