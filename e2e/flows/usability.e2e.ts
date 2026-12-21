@@ -64,8 +64,7 @@ const TARGETS: Target[] = [
   { name: '我的待辦的摘要', path: '/', ...BACKOFFICE, openRow: /回覆詢問/ },
   { name: '新版案件列表', path: '/cases', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
-  { name: '新版案件詳情', path: '/cases/L-05c', ...BACKOFFICE },
-  // 網址是資料庫的案件編號時讀真實資料（#913）
+  // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b', ...BACKOFFICE },
   { name: '新版附件一現況確認書', path: '/contracts/P-03/attachments/condition', ...BACKOFFICE },
@@ -78,9 +77,7 @@ const TARGETS: Target[] = [
   { name: '新版草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
   // 我的待辦、資產列表與資產總覽一律讀資料庫（#986）：原本帶 account 的示範網址與不帶的網址相同，已合併
   { name: '新版資產列表（資料庫）', path: '/properties', ...BACKOFFICE },
-  { name: '新版資產詳情', path: '/properties/RE-05', ...BACKOFFICE },
-  { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?tab=cases', ...BACKOFFICE },
-  // 網址的編號是物件的營運資料編號時讀資料庫（#915）
+  // 資產詳情一律讀資料庫（#915、#986）：示範代號的網址已是找不到，原本的 /properties/RE-05 與它的案件分頁併入下面兩筆（開測試開頭建立的物件）
   { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
   { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?tab=cases`, ...BACKOFFICE },
   { name: '新版資產列表的摘要（資料庫）', path: '/properties', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
