@@ -1066,7 +1066,9 @@ describe('同意只來自申請人列、核對通過的同意書與管理約定�
     expect(JSON.parse(before)).toMatchObject({ met: false, agreed_count: 1 });
   });
 
-  it('法定代理人或輔助人代簽：共有人本人的簽名欄不成立，不能通過，直接寫入的通過事件也不計入', async () => {
+  // 只驗證營運者把簽名項判為不成立時不能通過。系統還不能記錄由誰出具，也沒有核對過的代理關係（#483），
+  // 所以「是不是法定代理人或輔助人代簽」靠營運者看文件判斷，這裡沒有也不能驗證那個判斷。
+  it('簽名項判為不成立（含營運者判定為法定代理人或輔助人代簽）：不能通過，直接寫入的通過事件也不計入', async () => {
     const { contractId } = await wangReady();
     const u = await upload(orgA, contractId);
     expect(await decide(orgA, u.id, { ...VERIFY_OK, lease: false })).toMatchObject({ outcome: 'checks_failed', detail: 'sign_lease' });
