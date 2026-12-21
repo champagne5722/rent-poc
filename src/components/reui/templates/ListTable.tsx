@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useReducer, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useReducer, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CirclePlus, Minus, Search, X } from 'lucide-react';
 import FilterBar from '@/components/reui/patterns/FilterBar';
@@ -173,11 +173,23 @@ function RowCheckbox({ name, checked, onChange, inputRef }: { name: string; chec
 /** 這一列裡被截短的字的全文。 */
 const clippedTexts = (row: HTMLElement | null): string[] => Array.from(row?.querySelectorAll<HTMLElement>('[data-clip]') ?? []).flatMap((el) => (el.scrollWidth > el.clientWidth ? [el.textContent ?? ''] : []));
 
+/** 滑鼠離開後多久收起提示：夠從列移到提示上（中間會經過上一列的邊緣）。 */
+const TIP_CLOSE_DELAY = 300;
+
 function DataRow({ table, row, selected, dispatch }: { table: ListTableData; row: ListTableRow; /** 沒有開啟勾選時不傳。 */ selected?: boolean; dispatch: Dispatch }) {
   const title = titleOf(table, row);
   const rowRef = useRef<HTMLTableRowElement>(null);
   // 連結蓋滿整列，所以提示掛在連結上，一次寫出這一列所有被截短的字；沒有被截短的列不出現提示
   const [clipped, setClipped] = useState<readonly string[]>([]);
+  // 元件庫在滑鼠離開後要等下一次移動才判斷要不要收起；滑鼠很快移到別列就停住時，沒有下一次移動，提示會一直留著（#1222）。
+  // 所以離開列或提示後自己計時收起，移回列或移到提示上就取消
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const keepTip = () => clearTimeout(closeTimer.current);
+  const closeTipSoon = () => {
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setClipped([]), TIP_CLOSE_DELAY);
+  };
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   return (
     <TableRow ref={rowRef} data-state={selected ? 'selected' : undefined} className="relative translate-0">
       {selected !== undefined && (
@@ -189,14 +201,14 @@ function DataRow({ table, row, selected, dispatch }: { table: ListTableData; row
         <TableCell key={column.key} data-kind={column.kind} className={cn('h-(--row-height) py-0', isNumeric(column.kind) && 'text-right')}>
           {column.kind === 'title' ? (
             <Tooltip open={clipped.length > 0} onOpenChange={(open) => setClipped(open ? clippedTexts(rowRef.current) : [])}>
-              <TooltipTrigger asChild>
+              <TooltipTrigger asChild onPointerEnter={keepTip} onPointerLeave={closeTipSoon}>
                 <Link href={row.href} prefetch={false} className="flex h-9 items-center outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset">
                   <span data-clip className="truncate">
                     {title}
                   </span>
                 </Link>
               </TooltipTrigger>
-              <TooltipContent align="start">
+              <TooltipContent align="start" onPointerEnter={keepTip} onPointerLeave={closeTipSoon}>
                 <span className="flex flex-col">
                   {clipped.map((text) => (
                     <span key={text}>{text}</span>

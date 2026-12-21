@@ -174,6 +174,7 @@ function tableRowProblems(page: Page, density: 'comfortable' | 'compact'): Promi
 /**
  * 資料表（#1222）：表頭 40px、資料列 44px、列底下有分隔線；沒有橫向捲動；欄位名稱和內容同一邊對齊（金額靠右，其他靠左）；
  * 日期一律 YYYY-MM-DD，金額有千分位與「元」，兩種都用等寬數字；每列只有一個連結，點這一列最右邊也是點到它。
+ * 最後一項每一列都先捲進畫面再量：畫面外的點 elementFromPoint 一律回傳 null，不能當成點不到（一頁 50 筆時頁面停在底部，前 33 列在畫面上方）。量完捲回原位。
  */
 function dataTableProblems(page: Page): Promise<string[]> {
   return page.evaluate(
@@ -211,7 +212,7 @@ function dataTableProblems(page: Page): Promise<string[]> {
         const inner = (el: HTMLElement) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight);
         if (Math.abs(inner(bar) - inner(foot)) > tolerance) out.add(`工具列右緣 ${inner(bar)}px，頁尾右緣 ${inner(foot)}px，差 ${(inner(bar) - inner(foot)).toFixed(1)}px`);
       }
-      const bottom = region.getBoundingClientRect().bottom;
+      const scrolled = region.scrollTop;
       rows.forEach((row, i) => {
         const r = row.getBoundingClientRect();
         const name = `第 ${i + 1} 列`;
@@ -233,12 +234,12 @@ function dataTableProblems(page: Page): Promise<string[]> {
         }
         const links = row.querySelectorAll('a[href]');
         if (links.length !== 1) out.add(`${name}有 ${links.length} 個連結，應為 1 個`);
-        // 捲到畫面外的列點不到，不量
-        if (r.bottom <= bottom) {
-          const hit = document.elementFromPoint(r.right - 20, r.top + r.height / 2);
-          if (!hit || hit.closest('a') !== links[0]) out.add(`${name}的右邊點到的不是這一列的連結`);
-        }
+        row.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const shown = row.getBoundingClientRect();
+        const hit = document.elementFromPoint(shown.right - 20, shown.top + shown.height / 2);
+        if (!hit || hit.closest('a') !== links[0]) out.add(`${name}的右邊點到的不是這一列的連結`);
       });
+      region.scrollTop = scrolled;
       return Array.from(out).slice(0, 20);
     },
     [HEAD_ROW, ROW.comfortable, TOLERANCE] as const,
@@ -971,7 +972,15 @@ test('列表示範（ReUI 版）：搜尋、篩選、排序、換頁、兩種空
   const long = operator.locator(TABLE_ROW).filter({ hasText: '平面車位編號 137' });
   await operator.setViewportSize({ width: 1280, height: 900 });
   await long.hover();
-  await expect(operator.getByRole('tooltip')).toContainText('平面車位編號 137');
+  const tip = operator.getByRole('tooltip');
+  await expect(tip).toContainText('平面車位編號 137');
+  // 滑鼠移到提示上時提示留著（WCAG 1.4.13），比離開後收起的等待久
+  const tipBox = (await operator.locator('[data-slot="tooltip-content"]').boundingBox())!;
+  await operator.mouse.move(tipBox.x + tipBox.width / 2, tipBox.y + tipBox.height / 2, { steps: 10 });
+  await operator.waitForTimeout(600);
+  await expect(tip).toContainText('平面車位編號 137');
+  // 滑鼠一步就移到別列、之後不動：提示也要消失
+  await long.hover();
   await operator.locator(TABLE_ROW).first().hover();
   await expect(operator.getByRole('tooltip')).toHaveCount(0);
   await operator.setViewportSize({ width: 1440, height: 900 });
@@ -1464,6 +1473,23 @@ test.describe('自我檢查', () => {
     await wrongText(`${cell('date')} time`, '2026/12/19', '日期格式');
     await wrongText(`${cell('amount')} span`, '25000 元', '千分位');
     expect.soft(await dataTableProblems(operator), '改回來之後不該有違規').toEqual([]);
+
+    // 一頁 50 筆：畫面上方與下方的列點不到時，都要抓得到；量完停在原來的捲動位置
+    await openList();
+    await operator.getByRole('tab', { name: /應收款項/ }).click();
+    await operator.getByRole('button', { name: /^每頁/ }).click();
+    await operator.getByRole('menuitemradio', { name: '50 筆' }).click();
+    await expect(operator.locator(TABLE_ROW)).toHaveCount(50);
+    const scrollTops = () => operator.evaluate(() => Array.from(document.querySelectorAll('[data-scroll-region="workspace"]')).map((el) => el.scrollTop));
+    const scrolledTo = await scrollTops();
+    expect.soft(await dataTableProblems(operator), '正常的 50 筆不該有違規').toEqual([]);
+    expect.soft(await scrollTops(), '量完沒有捲回原位').toEqual(scrolledTo);
+    for (const index of [0, 24, 49]) {
+      const link = operator.locator(TABLE_ROW).nth(index).locator('a');
+      await link.evaluate((el) => el.setAttribute('style', 'pointer-events:none'));
+      expect.soft(await dataTableProblems(operator), `第 ${index + 1} 列點不到沒被抓到`).toEqual([`第 ${index + 1} 列的右邊點到的不是這一列的連結`]);
+      await link.evaluate((el) => el.removeAttribute('style'));
+    }
   });
 
   test('四種狀態與主要動作', async () => {
