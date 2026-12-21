@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { newUserContext, signIn } from '../baseline/session';
+import { newUserContext, signInCached } from '../baseline/session';
 import { infoLayoutProblems } from '../helpers/info-layout';
 import { TWO_HALVES_ROSTER, seedCoOwnerConsent, seedDraft, seedProperty, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
 
@@ -51,7 +51,7 @@ test.describe('資訊頁版型 共有人同意書核對', () => {
     await seedCoOwnerConsent(ownerPage, contractId);
     operator = await newUserContext(browser, { deviceScaleFactor: 2 });
     page = await operator.newPage();
-    await signIn(page, OPERATOR_EMAIL);
+    await signInCached(page, OPERATOR_EMAIL);
   });
 
   test.afterAll(async () => {

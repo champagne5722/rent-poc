@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { newUserContext, signIn } from '../baseline/session';
+import { newUserContext, signInCached } from '../baseline/session';
 import { seedProperty, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
 
 // 列表版型的渲染後量測（#1130，#1128 的 G8、G9、G14、G16）。審核台列表是第一個用列表版型的路由（登記表 src/lib/ui-structure/route-registry.mjs）。
@@ -38,7 +38,7 @@ for (const entry of listRoutes) {
       await verifyPropertyViaApi(ownerPage, browser, property, { submitOnly: true });
       operator = await newUserContext(browser, { deviceScaleFactor: 2 });
       page = await operator.newPage();
-      await signIn(page, OPERATOR_EMAIL);
+      await signInCached(page, OPERATOR_EMAIL);
     });
 
     test.afterAll(async () => {

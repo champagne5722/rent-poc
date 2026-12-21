@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { newUserContext, signIn } from '../baseline/session';
+import { newUserContext, signInCached } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
 import { checkBaseline, pageShot } from '../helpers/visual-baseline';
 import { copyHitsIn } from '../../src/lib/ui-copy/check';
@@ -118,7 +118,7 @@ test.beforeAll(async ({ browser }) => {
   }
   context = await operatorContext(browser);
   operator = await context.newPage();
-  await signIn(operator, OPERATOR_EMAIL);
+  await signInCached(operator, OPERATOR_EMAIL);
 });
 
 test.afterAll(async () => {

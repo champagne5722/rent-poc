@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { newUserContext, signIn } from '../baseline/session';
+import { newUserContext, signInCached } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
 
 // 「設定 › 設計系統 › 代號」的渲染後量測與截圖（#1132，#1128 的 G8、G9、G14，加上 G11 的 axe）。
@@ -48,7 +48,7 @@ async function restoreDefault(): Promise<void> {
 test.beforeAll(async ({ browser }) => {
   context = await operatorContext(browser);
   operator = await context.newPage();
-  await signIn(operator, OPERATOR_EMAIL);
+  await signInCached(operator, OPERATOR_EMAIL);
   // 前一次執行中途失敗時可能留著覆寫，先還原
   await restoreDefault();
 });

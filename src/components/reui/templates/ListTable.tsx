@@ -402,7 +402,7 @@ export default function ListTable({ tables, filterLabel, selection, status }: Li
   })();
 
   const toolbar = (
-    <FilterBar label={filterLabel}>
+    <FilterBar label={filterLabel} inset="table">
       {(tables.length > 1 || selection) && (
         <div className="flex min-h-(--control-height) w-full flex-wrap items-center gap-2">
           {tables.length > 1 && (

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 // 現況基準（MIL-170）的登入與多身分工具。
@@ -100,6 +102,30 @@ export async function signIn(page: Page, email: string): Promise<string> {
     await page.waitForURL((url) => !url.pathname.startsWith('/login') || url.search.includes('notice=no-identity'), { timeout: 15_000, waitUntil: 'commit' });
   }).toPass({ timeout: 150_000 });
   return page.url();
+}
+
+/** 登入狀態的快取目錄。Playwright 只在整次執行開始時清空 e2e-results，所以同一次執行的各個 worker 共用。 */
+const SIGNIN_CACHE_DIR = path.join('e2e-results', '.auth');
+
+/**
+ * 同 signIn，但同一次執行內只走一次驗證碼流程（#1222）。
+ * 原因：Playwright 在測試失敗後會換掉整個 worker，新 worker 重跑 beforeAll；每次都重新登入，一個失敗的測試後面就多一段登入時間，
+ * 失敗多時整個工作被逾時中止。第一次登入後把 cookie 存起來，之後的 worker 直接載入並確認還在登入狀態，失效才重新登入。
+ */
+export async function signInCached(page: Page, email: string): Promise<string> {
+  const file = path.join(SIGNIN_CACHE_DIR, `signin-${email.replace(/[^a-z0-9]/gi, '_')}.json`);
+  if (fs.existsSync(file)) {
+    try {
+      const state = JSON.parse(fs.readFileSync(file, 'utf8')) as { cookies: Parameters<BrowserContext['addCookies']>[0] };
+      await page.context().addCookies(state.cookies);
+    } catch {
+      // 檔案壞掉就當作沒有快取，走完整登入
+    }
+  }
+  const url = await signIn(page, email);
+  fs.mkdirSync(SIGNIN_CACHE_DIR, { recursive: true });
+  await page.context().storageState({ path: file });
+  return url;
 }
 
 /** 第一次登入的帳號建屋主組織。 */
