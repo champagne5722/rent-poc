@@ -340,3 +340,51 @@ describe('預設帶入來源要跳過的單位（#1249）：列帶出已有進�
     expect(row.occupiedUnitIds).toEqual({ management: ['U3'], letting_mandate: ['U1'] });
   });
 });
+
+describe('整戶被分租單位取代之後，整戶上的案件仍列在列上（#1258）', () => {
+  // 整戶 W 被分租單位 S1、S2 取代：不列成租賃單位，但整戶上的案件仍有效
+  const split = (over: Partial<LiveProperty> = {}) => property({ id: 'PW', units: [unit('S1', '分租 301'), unit('S2', '分租 302')], retiredUnitIds: ['W'], ...over });
+  const onWhole = lcase({ id: 'KW', kind: 'master_lease', state: 'active', unitIds: ['W'], hostOrgId: OPERATOR, hostOrgName: '小日子', termStart: '2026-01-01', termEnd: '2028-12-31' });
+  const rowOf = (over: Partial<LiveAssetInput> = {}, p: LiveProperty = split()) => props(buildLiveAssetRows(input({ viewer: { orgId: OPERATOR, capabilities: [] }, properties: [p], ...over })))[0]!;
+
+  it('整戶上有生效的包租、委託管理、委託租賃案件：列出案件，寫明涵蓋整戶，帶案件編號供點進詳情', () => {
+    for (const [kind, caseName] of [['master_lease', '包租案件'], ['management', '委託管理案件'], ['letting_mandate', '委託租賃案件']] as const) {
+      const row = rowOf({ cases: [{ ...onWhole, kind }] });
+      expect(row.wholeCases).toEqual([{ id: 'KW', kind, caseName, state: 'active', stateLabel: '生效中', host: '小日子', term: '2026-01-01 至 2028-12-31' }]);
+      expect(row.currentFlow).toContain(caseName);
+    }
+  });
+
+  it('不改租賃單位數、流動狀況與出租方式的計數：整戶不算進去', () => {
+    const without = rowOf({ cases: [] });
+    const withCase = rowOf({ cases: [onWhole] });
+    expect(withCase.flowCounts).toEqual(without.flowCounts);
+    expect(withCase.units).toEqual(without.units);
+    expect(withCase.content).toBe(without.content);
+    expect(withCase.content).toContain('2 個租賃單位');
+    expect(withCase.health).toBe(without.health);
+    expect(withCase.occupiedUnitIds).toEqual(without.occupiedUnitIds);
+  });
+
+  it('沒有案件、案件已結束、案件標的是分租單位：整戶上的案件是空的', () => {
+    expect(rowOf({ cases: [] }).wholeCases ?? []).toEqual([]);
+    expect(rowOf({ cases: [{ ...onWhole, state: 'closed' }] }).wholeCases ?? []).toEqual([]);
+    expect(rowOf({ cases: [{ ...onWhole, unitIds: ['S1'] }] }).wholeCases ?? []).toEqual([]);
+  });
+
+  it('沒有被取代的整戶（一般物件）：沒有整戶上的案件', () => {
+    const plain = property({ id: 'PX', units: [unit('A')] });
+    expect(rowOf({ cases: [lcase({ id: 'K1', kind: 'lease', state: 'active', unitIds: ['A'] })] }, plain).wholeCases ?? []).toEqual([]);
+  });
+
+  it('可見範圍沿用既有的讀取：受託的物件只列自己主辦的；自己的物件列出讀得到的全部', () => {
+    const byOther = { ...onWhole, hostOrgId: 'ORG-ELSE', hostOrgName: '別家業者' };
+    expect(rowOf({ cases: [byOther] }, split({ owned: false, holders: null })).wholeCases ?? []).toEqual([]);
+    expect(rowOf({ cases: [onWhole] }, split({ owned: false, holders: null })).wholeCases).toHaveLength(1);
+    expect(rowOf({ viewer: { orgId: OWNER, capabilities: [] }, cases: [byOther] }).wholeCases).toHaveLength(1);
+  });
+
+  it('沒有讀到案件（沒有查看案件的權限，cases 是空的）：不列', () => {
+    expect(rowOf({ cases: [] }).wholeCases ?? []).toEqual([]);
+  });
+});
