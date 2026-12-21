@@ -168,8 +168,11 @@ async function stepInspection(ctx: SeedCtx, rec: MoveOutRec, caseId: string, now
   if (now.inspection.state === 'draft') {
     // 先填內容：點交日、電與瓦斯度數、每一列設備的狀態。再送出
     await asHost(ctx, rec, times.create, 'move_out.update', authorizeRecord, async (tx) => {
-      const current = await tx.query<{ equipment_rows: { rowNo: number }[] }>(`SELECT equipment_rows FROM org.inspection_records WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [recordId]);
-      const rows = (current.rows[0]?.equipment_rows ?? []).map((r) => ({ rowNo: r.rowNo, condition: '使用正常' }));
+      const current = await tx.query<{ equipment_rows: { rowNo: number; movableId: string }[] }>(`SELECT equipment_rows FROM org.inspection_records WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [recordId]);
+      const equipment = current.rows[0]?.equipment_rows ?? [];
+      const faults = new Map((rec.moveOut?.faults ?? []).map((f) => [ctx.movables.get(f.movable), f]));
+      for (const [movableId, fault] of faults) if (!equipment.some((r) => r.movableId === movableId)) failed('填寫退租點交', `合約的設備附件沒有 ${fault.movable}`);
+      const rows = equipment.map((r) => ({ rowNo: r.rowNo, condition: faults.get(r.movableId)?.condition ?? '使用正常' }));
       const updated = await updateDraft(tx, { caseId, recordId, patch: { inspectedOn: moveOutDateOf(rec), meters: meterOn(ctx, moveOutDateOf(rec)), rows, note: rec.moveOut?.note ?? '' } });
       if (!updated.ok) failed('填寫退租點交', updated.reason);
     });

@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { verifyChain } from '../../audit';
+import { getConsentSummary, listConsents } from '../../co-owner-consent/repository';
+import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { hostedMovableRepairs } from '../../movables';
 import { withTx } from '../../pg/database';
@@ -20,7 +22,10 @@ import type { RequestRec } from './requests';
 import type { SeedCtx, SeedStepResult } from './seed/ctx';
 import { proxyDraftOf, proxyTimesOf, seedProxyRequest } from './seed/proxy-requests';
 import { nameOf } from './seed/properties';
+import { seedRepairs } from './seed/repairs';
 import { createSeedCtx, runMockSeedWith, taipeiDate } from './seed/run';
+import { transitionRepair } from '../../repairs';
+import { setSeedClock } from '../../pg/seed-clock';
 
 // 示範種子：代辦申請（RQ-03、RQ-07）、承租人回報的修繕（RP-01、RP-02）、待核對的紙本同意書（L-02）（#1207）。
 // 執行日從今天往回找，不寫死，理由見 seed.run-dates.test.ts。
@@ -81,7 +86,7 @@ async function snapshot(): Promise<Record<string, number>> {
       // 別的步驟重跑時會撥時鐘，各記一筆 demo_seed.write；這三項的寫入種類不得增加
       const { rows } = await tx.query<{ k: string; n: number }>(
         `SELECT CASE action WHEN 'demo_seed.write' THEN 'seed:' || (payload->>'kind') ELSE action END AS k, count(*)::int AS n FROM audit.events
-          WHERE action <> 'demo_seed.write' OR payload->>'kind' ~ 'proxy|^repair\\.|^co_owner_consent\\.|^request\\.' GROUP BY 1`,
+          WHERE action <> 'demo_seed.write' OR payload->>'kind' ~ 'proxy|transcript|^repair\\.|^co_owner_consent\\.|^request\\.' GROUP BY 1`,
       );
       for (const r of rows) out[`${org.name}/audit/${r.k}`] = r.n;
     });
@@ -228,13 +233,19 @@ describe.each(RUN_DATES)('執行日 $day（$what）', ({ day }) => {
     expect(rows).toEqual([expect.objectContaining({ kind: 'consent_letter', covered: [3] })]);
     const queue = await kit.asSeed(() => ctx.operator!.runs.platform(deskTicket('queue'), (tx) => listQueue(tx, 'open', ctx.now)));
     expect(queue.filter((i) => i.type === 'co_owner_consent').map((i) => i.subjectId)).toEqual([rows[0].id]);
+    // 還在待核對，不計入已核對的合計
+    const [{ contract_id }] = await inOrg<{ contract_id: string }>(ctx, 'OW-CHEN', 'SELECT contract_id FROM org.co_owner_consents WHERE id = $1', [rows[0].id]);
+    const chen = ctx.orgs.get('OW-CHEN')!;
+    const [views, summary] = await withTx({ kind: 'org', orgId: chen.orgId, partyId: chen.admin.partyId }, async (tx) => [await listConsents(tx, contract_id), await getConsentSummary(tx, contract_id)] as const);
+    expect(views.map((v) => v.status)).toEqual(['pending_review']);
+    expect(summary).toMatchObject({ status: 'evaluated', verified_count: 0 });
   });
 
   it('第二次執行不新增任何資料，也不多寫稽核', () => {
     expect(second.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
     expect(after).toEqual(before);
     // 這三項的寫入在第一次確實有記稽核，上面的比對不是空的
-    for (const key of ['小日子租賃工作室/audit/request.proxy_create', '安家租賃管理股份有限公司/audit/repair.complete', '陳家/audit/co_owner_consent.upload']) expect(before[key], key).toBeGreaterThan(0);
+    for (const key of ['小日子租賃工作室/audit/request.proxy_create', '小日子租賃工作室/audit/request.attach_file', '小日子租賃工作室/audit/seed:registry.attach_mandate_request_transcript', '安家租賃管理股份有限公司/audit/repair.complete', '陳家/audit/co_owner_consent.upload']) expect(before[key], key).toBeGreaterThan(0);
   });
 
   it('每個組織與平台的稽核鏈驗證通過', async () => {
@@ -280,6 +291,79 @@ describe('代辦申請中途中斷後重跑', () => {
       await kit.asSeed(() => seedProxyRequest(ctx, rq));
       expect((await proxyRows('李○妹')).map((r) => r.status)).toEqual(['accepted']);
       expect(ctx.steps.at(-1)).toEqual({ step: '代辦申請：RQ-03', result: 'created' });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
+});
+
+describe('屋主確認之後，謄本轉不進他的組織（#1231）', () => {
+  it('RQ-03 與 M-01 記成做不到，其他資料照樣建完；重跑的結果相同，不另建申請或帳號', async () => {
+    await kit.reset();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-proxy-forward-'));
+    const silent = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const store = createLocalFileStore(root);
+      let ctx: SeedCtx;
+      // 屋主的組織由確認當下建立，不在種子建好的組織裡。寫進它底下的檔案一律失敗
+      const failing: FileStore = {
+        ...store,
+        write: async (key, ...rest) => {
+          if (![...ctx.orgs.values()].some((o) => key.includes(o.orgId))) throw new Error('檔案儲存暫時不能寫');
+          return store.write(key, ...rest);
+        },
+      };
+      const now = new Date();
+      ctx = createSeedCtx({ now, store: failing });
+      const blockedOf = (steps: SeedStepResult[]) => steps.filter((s) => s.result === 'blocked').map((s) => s.step);
+      const first = await kit.asSeed(() => runMockSeedWith(ctx, { skipAcceptance: true }));
+      expect(first.find((s) => s.step === '代辦申請：RQ-03')).toMatchObject({ result: 'blocked', reason: expect.stringContaining('不能送出') });
+      expect(blockedOf(first).filter((s) => /^(案件|合約簽署|刊登|入住點交|退租與結案)/.test(s))).toEqual(['案件：M-01']);
+      const before = { requests: (await proxyRows('李○妹')).length, orgs: (await orgIds()).length };
+      expect(before.requests).toBe(1);
+      ctx = createSeedCtx({ now, store });
+      const second = await kit.asSeed(() => runMockSeedWith(ctx, { skipAcceptance: true }));
+      expect(second.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
+      expect(blockedOf(second)).toEqual(blockedOf(first));
+      expect({ requests: (await proxyRows('李○妹')).length, orgs: (await orgIds()).length }).toEqual(before);
+    } finally {
+      silent.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 180_000);
+});
+
+describe('RP-01 開始處理之後中斷（#1231）', () => {
+  it('重跑只補完成，不再開始一次，也不另建報修', async () => {
+    await kit.reset();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-repair-resume-'));
+    try {
+      const ctx = createSeedCtx({ now: new Date(), store: createLocalFileStore(root) });
+      const { data } = ctx;
+      const spec = (data.repairs as readonly RepairRec[]).find((r) => r.code === 'RP-01')!;
+      const startedAt = new Date(`${addDays(spec.reportedOn, 1)}T10:00:00+08:00`);
+      // 停在承租人已回報，再由 A 開始處理，還沒完成
+      ctx.data = { ...data, repairs: (data.repairs as readonly RepairRec[]).map((r) => (r.code === 'RP-01' ? { ...r, status: 'reported' } : r)) } as unknown as typeof data;
+      await kit.asSeed(() => runMockSeedWith(ctx, { skipAcceptance: true }));
+      const caseId = ctx.cases.get('L-05e')!;
+      const a = ctx.orgs.get('A')!;
+      const read = () => inOrg<{ id: string; state: string; started_at: Date | null; completed: string | null }>(ctx, 'A', `SELECT id, state, started_at, to_char(completed_on, 'YYYY-MM-DD') AS completed FROM org.repair_records WHERE case_id = $1 AND description = $2`, [caseId, spec.description]);
+      const [reported] = await read();
+      expect(reported.state).toBe('reported');
+      await kit.asSeed(() =>
+        withTx({ kind: 'org', orgId: a.orgId, partyId: a.admin.partyId }, async (tx) => {
+          await setSeedClock(tx, startedAt);
+          const extras = { completedOn: null, repairedBy: '', advancedBy: null, settlementMethod: null, settlementOn: null, reason: '' };
+          expect(await transitionRepair(tx, { caseId, repairId: reported.id, actorPartyId: a.admin.partyId, onBehalf: true, transition: { input: { type: 'start' }, extras } })).toMatchObject({ ok: true });
+        }),
+      );
+      ctx.data = data;
+      ctx.steps = [];
+      await kit.asSeed(() => seedRepairs(ctx));
+      expect(ctx.steps.filter((s) => s.result !== 'exists')).toEqual([{ step: '修繕紀錄：RP-01', result: 'created' }]);
+      expect(await read()).toEqual([{ id: reported.id, state: 'completed', started_at: startedAt, completed: spec.completedOn }]);
+      const audits = await inOrg<{ action: string }>(ctx, 'A', `SELECT action FROM audit.events WHERE object_id = $1 AND action LIKE 'repair.%' ORDER BY seq`, [reported.id]);
+      expect(audits.map((r) => r.action)).toEqual(['repair.create', 'repair.start', 'repair.complete']);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

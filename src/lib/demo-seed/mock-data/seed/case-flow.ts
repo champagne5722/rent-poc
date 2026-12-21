@@ -16,6 +16,7 @@ import { contractIdOfCase, FlowBlocked, sendAndSign, fillAndDeliver } from './co
 import type { SeedSigning } from './signing';
 import { ensureCoOwnerConsents } from './consents';
 import { driveSubleaseConsent } from './sublease-consent';
+import { driveRejection, type RejectionPlan } from './rejection';
 import { assignDisclosureBroker, disclosurePlanOf, driveDisclosure, type DisclosurePlan } from './disclosure';
 
 // 一件案件的合約，從草稿走到規格要的狀態（送簽、簽署中、完成）。時間照規格的日期推：
@@ -30,8 +31,8 @@ export interface CasePlan {
   signedOn: string[];
   /** 簽署人簽完後合約完成的日期。沒有時只推進到 signedOn。 */
   completedOn?: string;
-  /** 規格的合約歷程有拒簽：第一份合約送簽、被拒簽，複製成新草稿後再送簽。 */
-  rejection?: { firstSentOn: string; rejectedOn: string; copiedOn: string };
+  /** 規格的合約歷程有拒簽：第一份合約送簽、被拒簽，複製成新草稿後再送簽（rejection.ts）。全部早於 deliveredOn 那一天的填寫時間。 */
+  rejection?: RejectionPlan;
   /** 仲介成交的租約：不動產說明書的時間。全部早於 sentAt。 */
   disclosure?: DisclosurePlan;
 }
@@ -82,8 +83,20 @@ export function planOf(ctx: SeedCtx, rec: CaseRec): CasePlan {
     ...(completed ? { completedOn: completed } : {}),
     ...(disclosure ? { disclosure } : {}),
   };
-  if (history.some((h) => h.event === 'rejected')) {
-    plan.rejection = { firstSentOn: on('sent_for_signing', false)!, rejectedOn: on('rejected')!, copiedOn: on('copied_as_new_draft')! };
+  const previous = contract && 'derivedFrom' in contract ? contract.derivedFrom : undefined;
+  if (previous) {
+    const firstDelivered = addDays(createdTaipei, 1);
+    const firstSent = [on('sent_for_signing', false)!, addDays(firstDelivered, 4)].sort().at(-1)!;
+    plan.rejection = {
+      deliveredOn: firstDelivered,
+      prepareAt: taipei(firstDelivered, 12),
+      sentAt: taipei(firstSent, 10),
+      rejectedAt: taipei(previous.rejectedOn, 11),
+      copiedAt: taipei(on('copied_as_new_draft')!, 10),
+      rejectedBy: ctx.data.tenants.find((t) => t.code === previous.rejectedBy)!.email,
+      reason: previous.reason,
+      rent: previous.rent,
+    };
   }
   return plan;
 }
@@ -97,6 +110,7 @@ async function signerEmailsOf(s: SeedSigning, contractId: string): Promise<strin
 
 /**
  * 只送到簽署中的合約要先簽幾位。規格寫了「輪到某個組織簽」時，簽到那個組織的第一位簽署人之前為止（#937：R-04 輪到委託人簽，委託人是第一位）。
+ * 規格寫了輪到承租人或次承租人簽時，簽到他之前為止（#1231：L-04 的承租人、S-04 的次承租人都是第一位）。
  * 沒寫時照規格已簽的人數，至少一位、最多到最後一位之前。
  */
 export function signedBeforeAwaited(ctx: SeedCtx, rec: CaseRec, emails: readonly string[], specSigned: number): number {
@@ -104,6 +118,11 @@ export function signedBeforeAwaited(ctx: SeedCtx, rec: CaseRec, emails: readonly
   if (awaiting?.kind === 'org' && awaiting.action === 'sign') {
     const members = new Set(ctx.data.accounts.filter((a) => a.memberships.some((m) => m.org === awaiting.org)).map((a) => a.email as string));
     const index = emails.findIndex((e) => members.has(e));
+    if (index >= 0) return index;
+  }
+  if (awaiting?.kind === 'party' && awaiting.action === 'sign') {
+    const tenant = ctx.data.tenants.find((t) => t.code === awaiting.party);
+    const index = emails.findIndex((e) => e === tenant?.email);
     if (index >= 0) return index;
   }
   const count = emails.length;
@@ -175,6 +194,7 @@ export function completeAtOf(plan: CasePlan): Date {
 /** 這件案件的合約在哪些時間點有事要做。 */
 export function contractMoments(plan: CasePlan, target: 'signing' | 'completed'): Date[] {
   const times = [prepareAtOf(plan), plan.sentAt];
+  if (plan.rejection) times.push(plan.rejection.prepareAt, plan.rejection.sentAt, plan.rejection.rejectedAt, plan.rejection.copiedAt);
   if (plan.disclosure) times.push(plan.disclosure.uploadAt, plan.disclosure.sentAt, ...plan.disclosure.signAt, plan.disclosure.completedAt);
   const signers = target === 'completed' ? 5 : Math.max(plan.signedOn.length, 1);
   for (let i = 0; i < signers; i += 1) times.push(signAtOf(plan, i));
@@ -185,17 +205,25 @@ export function contractMoments(plan: CasePlan, target: 'signing' | 'completed')
 /** 把合約推進到「直到 until 為止該做的事」。能重複呼叫：每一步先看合約現在的狀態。 */
 export async function advanceContract(s: SeedSigning, input: DriveInput, until: Date): Promise<'advanced' | 'exists'> {
   const { ctx, rec, caseId, target } = input;
+  const rejection = planOf(ctx, rec).rejection;
+  let acted = false;
+  if (rejection) {
+    const previous = await driveRejection(ctx, s, input, rejection, until);
+    acted = previous.acted;
+    if (!previous.done) return acted ? 'advanced' : 'exists';
+  }
   const contractId = await contractIdOfCase(s, caseId);
   const contract = await s.inOrg((tx) => getContract(tx, contractId));
   if (!contract) throw new FlowBlocked(`${rec.code} 讀不到合約 ${contractId}`);
   if (contract.status === 'completed') return 'exists';
   const plan = planOf(ctx, rec);
-  let acted = false;
   s.useRegistry();
   try {
     if (contract.status === 'draft') {
-      if (until.getTime() < prepareAtOf(plan).getTime()) return 'exists';
-      if (contract.signature_fields.length === 0) {
+      if (until.getTime() < prepareAtOf(plan).getTime()) return acted ? 'advanced' : 'exists';
+      // 從拒簽的合約複製來的草稿帶著舊的簽名框與寫錯的租金，要改正
+      const copied = plan.rejection && (contract.fields as { rent?: unknown }).rent === plan.rejection.rent;
+      if (contract.signature_fields.length === 0 || copied) {
         s.setClock(prepareAtOf(plan));
         await ensureCoOwnerConsents(ctx, rec, new Date(prepareAtOf(plan).getTime() - 3_600_000));
         await fillAndDeliver(s, contractId, await input.patch(s, contractId), { deliveredOn: plan.deliveredOn, sentAt: plan.sentAt, signedAt: [] }, prepareAtOf(plan));

@@ -2,7 +2,7 @@ import type { CaseCode, MovableCode, OrgCode, RepairCode } from './codes';
 import type { SpecDate } from './dates';
 
 // 修繕紀錄（規格 3.4）。回報與處理是兩個節點（ADR-0100 決議 5、6）：
-// 處理由出租人或主辦組織做；代管案件的委託範圍不含修繕時，代管業者只能讀（#587 查核）。
+// 處理由出租人或主辦組織做。修繕是委託管理契約的固定項目，所以代管案件由代管業者處理；業者記了「已轉知屋主」的（RP-04），handler 寫屋主（#1206）。
 
 export type RepairStatus = 'reported' | 'processing' | 'completed';
 

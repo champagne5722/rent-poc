@@ -76,7 +76,10 @@ export function proxyDraftOf(ctx: SeedCtx, rq: RequestRec): MandateRequestDraft 
   return parsed.draft;
 }
 
-/** 業者看到的這一筆申請。狀態以 when 的時間判斷，所以中斷很久之後重跑也接得下去。 */
+/**
+ * 業者看到的這一筆申請。用建立時間認，建立時間依執行日平移，所以只有同一個執行日的重跑接得下去；換一天執行會認不出來，當成還沒建。
+ * 狀態以 when 的時間判斷：同一個執行日裡隔多久重跑，結果都相同。
+ */
 async function findProxy(ctx: SeedCtx, rq: RequestRec, when: Date) {
   const created = proxyTimesOf(rq).created.toISOString();
   return withTx(orgContextOf(ctx, rq.to), async (tx) => (await listProxyRequests(tx, when)).find((r) => r.created_at === created) ?? null);

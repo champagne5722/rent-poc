@@ -526,7 +526,13 @@ describe('runMockSeed：刊登、照片、詢問與看屋時間（規格 3.4 與
 
 describe('runMockSeed：使用者看得到的字串不帶規格代號', () => {
   // 規格用 RE-03、S-01、LS-04 這類代號互相指稱，種子寫進資料庫的字串會直接顯示在畫面上，必須換成使用者看得懂的名稱
-  const SPEC_CODE = /(?<![A-Za-z0-9])(?:RE|LS|RQ|RP|IQ|MV|PT|OW|S|P|M|R|L|T)-\d/;
+  // 不分大小寫：email 這類字串會把代號轉成小寫（#1231 的 iq.iq-01@example.com）
+  const SPEC_CODE = /(?<![A-Za-z0-9])(?:RE|LS|RQ|RP|IQ|MV|PT|OW|S|P|M|R|L|T)-\d/i;
+  it('比對的規則擋得住小寫代號', () => {
+    expect(SPEC_CODE.test('iq.iq-01@example.com')).toBe(true);
+    expect(SPEC_CODE.test('RE-03 公共陽台')).toBe(true);
+    expect(SPEC_CODE.test('t.cai@example.com')).toBe(false);
+  });
   it('org、registry、control 的每一列都沒有規格代號', async () => {
     const found = await kit.asOwner(async (db) => {
       const { rows: tables } = await db.query<{ t: string }>(

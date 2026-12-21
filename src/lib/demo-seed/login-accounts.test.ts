@@ -22,6 +22,15 @@ describe('示範帳號清單', () => {
     expect(identityOf('ops.reviewer@example.com')).toContain('平台營運者');
   });
 
+  it('營運者的角色名稱照術語表：審核人員、審核主管、客服人員、系統管理員（#1231）', () => {
+    expect(['reviewer', 'lead', 'support', 'admin'].map((who) => identityOf(`ops.${who}@example.com`))).toEqual([
+      '平台營運者（審核部，審核人員）',
+      '平台營運者（審核部，審核主管）',
+      '平台營運者（客服部，客服人員）',
+      '平台營運者（資訊部，系統管理員）',
+    ]);
+  });
+
   it('身分帶組織名稱', () => {
     expect(identityOf('lin@example.com')).toContain('林小姐');
     expect(identityOf('a.admin@example.com')).toContain('安家租賃管理股份有限公司');
