@@ -44,12 +44,17 @@ class EarlyResponse extends Error {
   }
 }
 
+/** 送簽已經提交，所以這裡的任何錯誤都只寫 log，不得讓業者看到送簽失敗。沒派送的信由排程寄。 */
 async function dispatchAfterSend(contractId: string): Promise<void> {
-  const at = await readInOrgTx(async (tx) => ({
-    caseId: await getContractCaseId(tx, contractId),
-    orgId: (await tx.query<{ id: string }>(`SELECT current_setting('app.org_id', true) AS id`)).rows[0].id,
-  }));
-  if (at.ok && at.value.caseId !== null) await dispatchConsentMails(at.value.orgId, at.value.caseId);
+  try {
+    const at = await readInOrgTx(async (tx) => ({
+      caseId: await getContractCaseId(tx, contractId),
+      orgId: (await tx.query<{ id: string }>(`SELECT current_setting('app.org_id', true) AS id`)).rows[0].id,
+    }));
+    if (at.ok && at.value.caseId !== null) await dispatchConsentMails(at.value.orgId, at.value.caseId);
+  } catch (error) {
+    console.error('[sublease-consent-delivery] 送簽後派送交付信失敗', error);
+  }
 }
 
 export async function POST(request: NextRequest, { params }: ContractRouteCtx) {

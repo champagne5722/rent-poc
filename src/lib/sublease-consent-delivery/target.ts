@@ -7,6 +7,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { isMailableOwnerEmail } from '../sublease-owner-notice/recipient';
 import { enclosedCopySources } from '../tenant/enclosed-copies';
 import { selectEnclosedCopies } from '../tenant/queries';
+import { IN_ORG } from './store';
 import { isSigningStatus, type Contract } from '../types';
 
 // 附件二現在要交給誰、能不能交付、怎麼交付（#1053）。只讀。自動交付、重寄、取得連結與讀狀態都用這一份，答案才會相同。
@@ -15,7 +16,7 @@ import { isSigningStatus, type Contract } from '../types';
 export type DeliveryBlock = 'no_file' | 'no_email' | 'mail_off';
 
 export interface ConsentRecipient {
-  /** 空的代表契約上的承租人沒有 email，所以沒有當事人資料，也不是案件成員。只能取得連結轉交。 */
+  /** 空的代表合約上的承租人沒有 email，所以沒有當事人資料，也不是案件成員。只能取得連結轉交。 */
   partyId: string | null;
   relation: TenantRelation;
   name: string;
@@ -63,9 +64,9 @@ interface Person {
 }
 
 /**
- * 這份契約的承租人，與有效的共同承租人。
- * 承租人不能只看有效的 `lessee` 成員：契約被拒簽或撤回後改了乙方 email 再送簽時，上一位承租人的成員列沒有關閉，案件會有兩位。
- * 所以從契約的乙方 email 出發；這個人已經不是有效的承租人時，沿著更正 email 的紀錄（member_replaced 事件）找到現在的人。
+ * 這份合約的承租人，與有效的共同承租人。
+ * 承租人不能只看有效的 `lessee` 成員：合約被拒簽或撤回後改了乙方 email 再送簽時，上一位承租人的成員列沒有關閉，案件會有兩位。
+ * 所以從合約的乙方 email 出發；這個人已經不是有效的承租人時，沿著更正 email 的紀錄（member_replaced 事件）找到現在的人。
  */
 async function recipientsOf(tx: OrgTx, caseId: string, fields: { tenantName: string; tenantEmail: string }): Promise<Person[]> {
   const { rows: members } = await tx.query<{ party_id: string; relation: TenantRelation; name: string; email: string }>(
@@ -89,7 +90,7 @@ async function contractLesseeId(tx: OrgTx, caseId: string, tenantEmail: string, 
   const { rows } = await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email]);
   const { rows: replaced } = await tx.query<{ from: string; to: string }>(
     `SELECT payload ->> 'fromPartyId' AS "from", payload ->> 'toPartyId' AS "to" FROM org.case_events
-      WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND type = 'member_replaced' AND payload ->> 'relation' = 'lessee' ORDER BY id`,
+      WHERE case_id = $1 AND org_id = ${IN_ORG} AND type = 'member_replaced' AND payload ->> 'relation' = 'lessee' ORDER BY id`,
     [caseId],
   );
   // 同一個人被更正過兩次時取最後一次，所以後面的蓋掉前面的

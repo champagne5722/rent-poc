@@ -19,7 +19,7 @@ const STATUS: Partial<Record<DeliveryRefusal, number>> = { rate_limited: 429, re
 
 export const deliveryRefused = (reason: DeliveryRefusal): Response => jsonError(STATUS[reason] ?? 409, REFUSALS[reason], `sublease_consent_${reason}`);
 
-/** 請求本文指定的收件人：`{ "recipient_party_id": string | null }`。null 是契約上沒有 email 的承租人。沒帶或格式不對時回 400。 */
+/** 請求本文指定的收件人：`{ "recipient_party_id": string | null }`。null 是合約上沒有 email 的承租人。沒帶或格式不對時回 400。 */
 export async function readRecipient(request: Request): Promise<{ partyId: string | null } | Response> {
   const body = await readJson(request);
   const value = typeof body === 'object' && body !== null ? (body as { recipient_party_id?: unknown }).recipient_party_id : undefined;

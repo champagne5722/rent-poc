@@ -14,7 +14,7 @@
 --    派送當下才產生連結碼並換進要寄出的文字。明碼不進資料庫。
 -- 2. 連結 7 天有效，每位收件人各自一份。業者取得新的連結時，這位收件人先前的連結立刻作廢。
 --    重寄時，信真的寄出之後才作廢先前的連結：寄送失敗時，收件人手上的連結仍能用。
---    收件人更換、契約被拒簽或撤回、案件放棄時，連結失效。重新送簽是另一份契約，要重新交付。
+--    收件人更換、合約被拒簽或撤回、案件放棄時，連結失效。重新送簽是另一份合約，要重新交付。
 -- 3. 查無、過期、已作廢、已達下載上限，一律回零列，不回應原因。
 -- 4. 每次下載在業者的稽核鏈寫一筆。每次交付最多下載 20 次，避免持有連結的人放大寫入（同 org.read_paper_scan）。
 -- 5. 附件二不含包租的租金（ADR-0112 決議 5）。函式只回附件二，不回轉租契約書、包租契約書與稽核軌跡檔。
@@ -34,7 +34,7 @@ ALTER TABLE org.case_events ADD CONSTRAINT case_events_type_check CHECK (type IN
 -- origin：系統自動產生的有四種：contract_sent 送簽時，case_activated 生效時補漏，member_added 送簽後加入共同承租人，member_replaced 更正 email。
 --   resend 業者重寄，link 業者取得連結自己轉交。
 -- reason：系統產生時沒有排入 email 的原因。no_file 沒有已簽的電子檔，no_email 收件人沒有可寄的 email，mail_off 平台目前不寄信。
--- recipient_party_id：收件人。空的代表契約上的承租人沒有 email，所以沒有當事人資料，也不是案件成員。
+-- recipient_party_id：收件人。空的代表合約上的承租人沒有 email，所以沒有當事人資料，也不是案件成員。
 -- recipient_ended_at：收件人的 email 更正了。之後這次交付的連結與還沒寄出的信都作廢，改回同一個地址也不會復活。
 -- code_hash 與 link_*：這次交付的連結。email 的連結在派送當下才產生，重試時換成新的。
 CREATE TABLE org.sublease_consent_deliveries (
@@ -85,7 +85,7 @@ CREATE POLICY org_isolation ON org.sublease_consent_deliveries
   USING (org_id = current_setting('app.org_id', true))
   WITH CHECK (org_id = current_setting('app.org_id', true));
 
--- 同一份契約、同一位收件人，送簽時與生效時各至多一筆
+-- 同一份合約、同一位收件人，送簽時與生效時各至多一筆
 CREATE UNIQUE INDEX sublease_consent_deliveries_one_auto ON org.sublease_consent_deliveries (org_id, contract_id, (coalesce(recipient_party_id, '')), origin)
   WHERE origin IN ('contract_sent', 'case_activated');
 -- 業者取得的連結，每位收件人同時只有一個。信裡的連結不受這個限制：寄出之前，先前的連結還要能用
@@ -239,7 +239,7 @@ CREATE TRIGGER sublease_consent_deliveries_route_update AFTER UPDATE ON org.subl
   FOR EACH ROW WHEN (NEW.code_hash IS DISTINCT FROM OLD.code_hash) EXECUTE FUNCTION org.sublease_consent_deliveries_route();
 
 -- org.sublease_consent_delivery_valid：這次交付還算不算數。以呼叫者的身分執行，只讀，別的組織的交付回 false。
--- 契約仍是案件目前的那一份，而且在簽署中或已完成；案件沒有放棄；收件人沒有更換，仍是有效的承租人或共同承租人，email 也相同。
+-- 合約仍是案件目前的那一份，而且在簽署中或已完成；案件沒有放棄；收件人沒有更換，仍是有效的承租人或共同承租人，email 也相同。
 -- 不看連結的期限與作廢，也不看有沒有寄出。
 CREATE FUNCTION org.sublease_consent_delivery_valid(p_org_id text, p_delivery_id text) RETURNS boolean
 LANGUAGE sql STABLE
@@ -303,7 +303,8 @@ BEGIN
     JOIN org.documents d ON d.org_id = v.org_id AND d.id = v.document_id AND d.status = 'completed'
     JOIN org.sign_tasks t ON t.org_id = d.org_id AND t.subject_type = d.document_type AND t.subject_id = d.id
     JOIN org.sign_task_files f ON f.org_id = t.org_id AND f.sign_task_id = t.id
-   WHERE v.org_id = v_org AND v.id = v_id AND v.code_hash = p_code_hash
+   -- 收件人是否更換直接比對這一列：等鎖的時候業者更正了 email，取得鎖之後會重新比對，不給舊收件人檔案
+   WHERE v.org_id = v_org AND v.id = v_id AND v.code_hash = p_code_hash AND v.recipient_ended_at IS NULL
      AND org.sublease_consent_delivery_valid(v.org_id, v.id)
      AND v.link_revoked_at IS NULL AND now() < v.link_expires_at AND v.download_count < v_limit
      AND f.kind = 'signed_pdf' AND f.status = 'saved' AND f.object_key IS NOT NULL AND f.sha256 IS NOT NULL

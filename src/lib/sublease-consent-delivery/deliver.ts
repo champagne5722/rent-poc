@@ -61,8 +61,9 @@ async function deliverTo(tx: OrgTx, target: DeliveryTarget, recipient: ConsentRe
 /** 這位收件人這時要不要由系統交付。還沒有交付的一律要。生效時另外補「送簽時沒寄成，現在能寄」的，每人至多補一次。 */
 function needsDelivery(recipient: ConsentRecipientStatus, origin: AutoDeliveryOrigin): boolean {
   if (recipient.deliveries.length === 0) return true;
-  if (origin !== 'case_activated' || recipient.mailBlock !== null) return false;
-  return (recipient.state === 'failed' || recipient.state === 'not_delivered') && !recipient.deliveries.some((d) => d.origin === 'case_activated');
+  if (origin !== 'case_activated' || recipient.mailBlock !== null || recipient.state === 'sending') return false;
+  // 看每一次交付，不只看最近一次：曾經寄達或取得連結的人已經拿到，之後的重寄失敗也不補
+  return !recipient.deliveries.some((d) => d.result === 'sent' || d.result === 'link_issued' || d.origin === 'case_activated');
 }
 
 /** 在 SAVEPOINT 內執行，失敗時只回滾這一段並寫伺服器 log。 */
@@ -80,6 +81,16 @@ async function contained(tx: OrgTx, caseId: string, fn: () => Promise<void>): Pr
   }
 }
 
+/** 產生交付出錯的紀錄。讀收件人就出錯時也要記，所以自己查案件的種類與合約，不靠 target。 */
+async function recordFailure(tx: OrgTx, caseId: string, now: Date): Promise<void> {
+  const { rows } = await tx.query<{ contract_id: string }>(
+    `SELECT c.id AS contract_id FROM org.cases k JOIN org.contracts c ON c.org_id = k.org_id AND c.id = org.case_contract_id(k.org_id, k.id)
+      WHERE k.id = $1 AND k.org_id = ${IN_ORG} AND k.case_kind = 'sublease' AND c.status <> 'draft'`,
+    [caseId],
+  );
+  if (rows[0]) await recordDeliveryEvent(tx, caseId, { status: 'failed', contractId: rows[0].contract_id, now });
+}
+
 /**
  * 交付給還沒有交付的收件人。重複呼叫不會重複交付。不是轉租案件，或契約書還沒送簽時，什麼都不做。
  * 送簽、簽完、加入成員與更正 email 是主要的事，交付失敗不得讓它們回滾：每一位各自包在 SAVEPOINT 內，一位失敗不影響其他人。
@@ -88,7 +99,7 @@ async function contained(tx: OrgTx, caseId: string, fn: () => Promise<void>): Pr
 export async function deliverMissingConsents(tx: OrgTx, caseId: string, origin: AutoDeliveryOrigin, now: Date): Promise<void> {
   let target: DeliveryTarget | null = null;
   let missing: ConsentRecipient[] = [];
-  await contained(tx, caseId, async () => {
+  const read = await contained(tx, caseId, async () => {
     target = await deliveryTargetOf(tx, caseId);
     if (!target) return;
     await lockCase(tx, caseId);
@@ -97,10 +108,10 @@ export async function deliverMissingConsents(tx: OrgTx, caseId: string, origin: 
   });
   // 上面的 callback 指定過值，TypeScript 看不出來
   const at = target as DeliveryTarget | null;
-  if (!at) return;
-  let failed = false;
-  for (const recipient of missing) failed = !(await contained(tx, caseId, () => deliverTo(tx, at, recipient, origin, now))) || failed;
-  if (failed) await contained(tx, caseId, () => recordDeliveryEvent(tx, caseId, { status: 'failed', contractId: at.contract.id, now }));
+  if (read && !at) return;
+  let failed = !read;
+  for (const recipient of missing) failed = !(await contained(tx, caseId, () => deliverTo(tx, at!, recipient, origin, now))) || failed;
+  if (failed) await contained(tx, caseId, () => recordFailure(tx, caseId, now));
 }
 
 /** 業者對一位收件人重寄交付信。信真的寄出之後，他先前的連結才作廢。 */

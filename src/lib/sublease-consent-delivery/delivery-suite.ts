@@ -108,18 +108,23 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
         await recordConsentMailSent(tx, mail.id);
       });
     const memberIdOf = async (caseId: string, partyId: string) => (await inHost<{ id: string }>('SELECT id FROM org.case_members WHERE case_id = $1 AND party_id = $2 AND upper_inf(valid_period)', [caseId, partyId]))[0].id;
-    const correctEmail = async (caseId: string, partyId: string, email: string) => {
-      const memberId = await memberIdOf(caseId, partyId);
+    const correctMember = async (caseId: string, memberId: string, email: string) => {
       const result = await env.as(env.practice, async (tx) => replaceTenantMemberEmail(tx, caseId, memberId, { email }, { now: await dbNow(tx) }));
       if (!result.ok) throw new Error(result.reason);
       return result.newPartyId;
     };
-    const addCoLessee = async (caseId: string) => {
+    const correctEmail = async (caseId: string, partyId: string, email: string) => correctMember(caseId, await memberIdOf(caseId, partyId), email);
+    const newParty = async () => {
       const partyId = newUlid();
       const email = `co-${partyId.toLowerCase()}@example.com`;
       await inHost(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '陳先生')`, [partyId, email]);
-      await env.as(env.practice, async (tx) => addCaseMember(tx, caseId, { partyId, relation: 'co_lessee' }, { now: await dbNow(tx) }));
       return { partyId, email };
+    };
+    const joinCase = (caseId: string, partyId: string) => env.as(env.practice, async (tx) => addCaseMember(tx, caseId, { partyId, relation: 'co_lessee' }, { now: await dbNow(tx) }));
+    const addCoLessee = async (caseId: string) => {
+      const party = await newParty();
+      await joinCase(caseId, party.partyId);
+      return party;
     };
     const freshEmail = () => `new-${newUlid().toLowerCase()}@example.com`;
 
@@ -382,7 +387,7 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       for (const s of [ended, changed]) expect(await compose((await mails(s.caseId))[0])).toBeNull();
     });
 
-    it.each(['declined', 'voided', 'aborted'])('契約 %s：連結失效，排隊中的信不寄，不能再交付', async (outcome) => {
+    it.each(['declined', 'voided', 'aborted'])('合約 %s：連結失效，排隊中的信不寄，不能再交付', async (outcome) => {
       const s = await seed({ state: 'signing' });
       await send(s.caseId);
       const [mail] = await mails(s.caseId);
@@ -423,7 +428,7 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       expect(await view(code)).not.toBeNull();
     });
 
-    it('契約沒有承租人的 email：列出契約上的姓名，記沒有寄信，業者取得連結轉交', async () => {
+    it('合約沒有承租人的 email：列出合約上的姓名，記沒有寄信，業者取得連結轉交', async () => {
       const s = await seed({ state: 'signing', member: false });
       await send(s.caseId);
       expect(await lessee(s.caseId)).toMatchObject({ partyId: null, relation: 'lessee', name: '李小姐', email: null, state: 'not_delivered', mailBlock: 'no_email' });
@@ -444,6 +449,57 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       );
       await inHost(`UPDATE org.documents SET status = 'completed', completed_at = now() + interval '1 second' WHERE id = $1`, [documentId]);
       expect(await locate(await issue(s))).toMatchObject({ fileName: '重簽.pdf' });
+    });
+
+    it('生效時不補已經拿到的人：信寄達或取得連結之後，業者重寄失敗，仍不再寄，手上的連結有效', async () => {
+      const mailed = await seed();
+      await send(mailed.caseId);
+      const [first] = await mails(mailed.caseId);
+      const mailedCode = codeOf((await compose(first))!);
+      await markSent(first);
+      const handed = await seed();
+      const handedCode = await issue(handed);
+      for (const s of [mailed, handed]) {
+        await resend(s);
+        const failing = (await mails(s.caseId)).at(-1)!;
+        await inHost(`UPDATE org.outbox SET status = 'dead' WHERE subject_id = $1`, [failing.id]);
+        const before = (await mails(s.caseId)).length;
+        await activate(s.caseId);
+        expect(await mails(s.caseId)).toHaveLength(before);
+      }
+      expect([await view(mailedCode), await view(handedCode)]).not.toContain(null);
+    });
+
+    it('讀收件人就出錯：記成交付出錯，不當成上線前的舊案件', async () => {
+      const s = await seed();
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await inHost('ALTER FUNCTION org.sublease_consent_delivery_valid(text, text) RENAME TO sublease_consent_delivery_valid_off');
+      try {
+        await send(s.caseId);
+      } finally {
+        await inHost('ALTER FUNCTION org.sublease_consent_delivery_valid_off(text, text) RENAME TO sublease_consent_delivery_valid');
+        log.mockRestore();
+      }
+      expect((await lessee(s.caseId)).state).toBe('delivery_error');
+    });
+
+    it('同時加入多位共同承租人：不會互相等待而失敗，每一位都有交付', async () => {
+      const s = await seed({ state: 'signing' });
+      const parties = [];
+      for (let i = 0; i < 5; i += 1) parties.push(await newParty());
+      await Promise.all(parties.map((p) => joinCase(s.caseId, p.partyId)));
+      const added = (await status(s.caseId)).recipients.filter((r) => r.relation === 'co_lessee');
+      expect(added.map((r) => r.deliveries.length)).toEqual([1, 1, 1, 1, 1]);
+    });
+
+    it('舊收件人下載的同時更正 email：更正一定成立，之後舊連結打不開', async () => {
+      for (let i = 0; i < 5; i += 1) {
+        const s = await seed({ state: 'signing' });
+        const code = await issue(s);
+        const memberId = await memberIdOf(s.caseId, s.partyId);
+        await Promise.all([download(code), correctMember(s.caseId, memberId, freshEmail()), download(code)]);
+        expect(await view(code)).toBeNull();
+      }
     });
 
     it('公開函式只收沒有身分的 control 交易；格式錯誤與查無都是零列', async () => {

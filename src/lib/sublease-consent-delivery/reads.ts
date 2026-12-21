@@ -9,11 +9,11 @@ import { deliveryTargetOf, type DeliveryBlock, type DeliveryTarget } from './tar
 /** 系統自動產生的四種時機：送簽時、生效時補漏、送簽後加入共同承租人、更正 email。 */
 export type AutoDeliveryOrigin = 'contract_sent' | 'case_activated' | 'member_added' | 'member_replaced';
 
-/** 一次交付的結果。cancelled：信還沒寄出就不再寄，因為已有後來的交付、收件人或契約已更換，或平台改成不寄信。not_sent：系統產生時沒有排信。 */
+/** 一次交付的結果。cancelled：信還沒寄出就不再寄，因為已有後來的交付、收件人或合約已更換，或平台改成不寄信。not_sent：系統產生時沒有排信。 */
 export type ConsentDeliveryResult = 'sent' | 'sending' | 'failed' | 'cancelled' | 'link_issued' | 'not_sent';
 
 /**
- * 一位收件人目前的狀態，取自他在這份契約最近一次的交付。
+ * 一位收件人目前的狀態，取自他在這份合約最近一次的交付。
  * not_delivered：系統處理過，但沒有寄信，業者還沒取得連結。
  * delivery_error：系統產生交付時出錯，沒有留下交付。業者要重寄或取得連結。
  * no_record：系統沒有處理過。只有這個功能上線前就送簽的案件會這樣。
@@ -37,7 +37,7 @@ export interface ConsentDeliveryRecord {
 }
 
 export interface ConsentRecipientStatus {
-  /** 重寄與取得連結時用它指定收件人。null 是契約上沒有 email 的承租人。 */
+  /** 重寄與取得連結時用它指定收件人。null 是合約上沒有 email 的承租人。 */
   partyId: string | null;
   relation: TenantRelation;
   name: string;
@@ -48,9 +48,9 @@ export interface ConsentRecipientStatus {
   mailBlock: DeliveryBlock | null;
   /** 收件人手上有效的連結的期限。沒有有效的連結（還沒產生、已過期）是 null。明碼不在這裡，要轉交時取得新的連結。 */
   linkExpiresAt: string | null;
-  /** 這位收件人第一次下載的時間，不分這份契約的哪一次交付。還沒下載是 null。 */
+  /** 這位收件人第一次下載的時間，不分這份合約的哪一次交付。還沒下載是 null。 */
   firstDownloadedAt: string | null;
-  /** 這份契約對這位收件人的交付，新的在前。 */
+  /** 這份合約對這位收件人的交付，新的在前。 */
   deliveries: ConsentDeliveryRecord[];
 }
 
@@ -61,7 +61,7 @@ export interface ConsentDeliveryStatus {
   linkAvailable: boolean;
   /** 承租人在前，共同承租人在後。 */
   recipients: ConsentRecipientStatus[];
-  /** 不算數的交付：給更正前的 email 的，或屬於被拒簽、撤回的契約的。新的在前。連結都已失效。 */
+  /** 不算數的交付：給更正前的 email 的，或屬於被拒簽、撤回的合約的。新的在前。連結都已失效。 */
   formerDeliveries: ConsentDeliveryRecord[];
 }
 
@@ -128,7 +128,7 @@ export async function readDeliveries(tx: OrgTx, caseId: string, target: Delivery
   );
   if (!target) return { applicable: false, linkAvailable: false, recipients: [], formerDeliveries: rows.map(toRecord) };
 
-  // 事件不記是哪一位：沒有交付的收件人，在這份契約出過錯就當成出錯
+  // 事件不記是哪一位：沒有交付的收件人，在這份合約出過錯就當成出錯
   const { rows: errors } = await tx.query(
     `SELECT 1 FROM org.case_events
       WHERE case_id = $1 AND org_id = ${IN_ORG} AND type = 'sublease_consent_delivery' AND payload ->> 'status' = 'failed' AND payload ->> 'contractId' = $2 LIMIT 1`,

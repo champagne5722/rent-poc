@@ -25,7 +25,7 @@ import { readRequestPrincipal, type RequestPrincipal } from '../mandate-requests
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
-import { endRecipientDeliveries } from '../sublease-consent-delivery/store';
+import { endRecipientDeliveries, lockCase } from '../sublease-consent-delivery/store';
 import {
   closeMemberPeriod,
   findCoveringMasterLeaseCase,
@@ -356,6 +356,8 @@ export async function addCaseMember(
   options: { now?: Date; actor?: CaseActor } = {},
 ): Promise<boolean> {
   const now = options.now ?? new Date();
+  // 後面會交付附件二（#1053），所以先鎖案件：同時加入兩位時依序進行，不會互等
+  if (member.relation === 'co_lessee') await lockCase(tx, caseId);
   const added = await insertCaseMember(tx, caseId, member, now);
   if (!added) return false;
   await insertCaseEvent(tx, caseId, {
@@ -395,6 +397,7 @@ export async function replaceTenantMemberEmail(
   options: { now?: Date; actor?: CaseActor } = {},
 ): Promise<ReplaceMemberEmailResult> {
   const now = options.now ?? new Date();
+  await lockCase(tx, caseId); // 理由同 addCaseMember
   const old = await lockMemberForReplacement(tx, caseId, memberId);
   if (!old) return { ok: false, reason: 'member_not_found' };
   if (!isTenantRelation(old.relation)) return { ok: false, reason: 'not_tenant' };
@@ -411,6 +414,9 @@ export async function replaceTenantMemberEmail(
   const added = await insertCaseMember(tx, caseId, { partyId: newPartyId, relation: old.relation }, now);
   if (!added) return { ok: false, reason: 'already_member' };
   await closeMemberPeriod(tx, memberId);
+  // 轉租的附件二（#1053）：舊收件人的連結與排隊中的信同一個交易作廢，作廢失敗時更正也不成立。
+  // 必須在寫稽核之前：下載也是先鎖交付、再寫稽核，順序相反會互等
+  await endRecipientDeliveries(tx, caseId, old.partyId);
   await insertCaseEvent(tx, caseId, {
     event: buildCaseEvent('member_replaced', now, { relation: old.relation, fromPartyId: old.partyId, toPartyId: newPartyId }),
     actorPartyId: options.actor?.partyId ?? null,
@@ -420,8 +426,7 @@ export async function replaceTenantMemberEmail(
     object: { type: 'case', id: caseId },
     payload: { relation: old.relation, from_party_id: old.partyId, to_party_id: newPartyId },
   });
-  // 轉租的附件二（#1053）：舊收件人的連結與排隊中的信同一個交易作廢，作廢失敗時更正也不成立。再交付給新的收件人
-  await endRecipientDeliveries(tx, caseId, old.partyId);
+  // 轉租：把附件二交付給新的收件人（#1053）
   await deliverMissingConsents(tx, caseId, 'member_replaced', now);
   return { ok: true, newPartyId, relation: old.relation };
 }

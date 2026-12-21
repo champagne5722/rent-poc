@@ -8,8 +8,14 @@ import { generateDeliveryCode, hashDeliveryCode } from './link';
 
 export const IN_ORG = `current_setting('app.org_id', true)`;
 
-/** 鎖住案件列：同一件案件的交付、派送、重寄與取得連結依序進行，才不會重複交付或留下多餘的有效連結。 */
+/**
+ * 鎖住案件列：同一件案件的交付、派送、重寄與取得連結依序進行，才不會重複交付或留下多餘的有效連結。
+ * 上鎖順序固定是合約、案件、稽核鏈，和簽署結果進來時相同，否則兩個交易會互等：
+ * - 會產生交付的寫入（加入共同承租人、更正 email）必須在寫任何東西之前就呼叫。
+ * - 合約先鎖，因為寫入交付時外鍵會鎖合約列。
+ */
 export async function lockCase(tx: OrgTx, caseId: string): Promise<void> {
+  await tx.query(`SELECT 1 FROM org.contracts WHERE org_id = ${IN_ORG} AND id = org.case_contract_id(${IN_ORG}, $1) FOR KEY SHARE`, [caseId]);
   await tx.query(`SELECT 1 FROM org.cases WHERE id = $1 AND org_id = ${IN_ORG} FOR UPDATE`, [caseId]);
 }
 
@@ -38,7 +44,7 @@ export async function endRecipientDeliveries(tx: OrgTx, caseId: string, recipien
   );
 }
 
-/** 交付的案件事件。案件停在原本的狀態。payload 只放結果與編號，不放收件人的姓名與 email。`failed` 沒有交付編號，改放契約的編號。 */
+/** 交付的案件事件。案件停在原本的狀態。payload 只放結果與編號，不放收件人的姓名與 email。`failed` 沒有交付編號，改放合約的編號。 */
 export async function recordDeliveryEvent(
   tx: OrgTx,
   caseId: string,
