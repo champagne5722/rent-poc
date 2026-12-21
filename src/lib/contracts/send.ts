@@ -5,7 +5,6 @@ import { contractPdfRenderer } from '../contract-pdf';
 import { ReviewPeriodRefusal } from '../contract-signing';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import type { OrgTx } from '../pg/with-tx';
-import { refreshPracticeFields } from '../practice-platform-fields';
 import { ProxyOwnerSignRefusal } from '../send-preconditions/proxy-owner';
 import { contractDocumentFileName } from '../signing';
 import { appendPdf } from '../pdf-append';
@@ -16,7 +15,7 @@ import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
-import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, type SendEvaluation } from './send-check';
+import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, type SendEvaluation } from './send-check';
 
 // 合約送簽的核心（route 與種子共用）。驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組
 // （建立簽署任務，合約進入「待乙方簽」）。紙本送出與線上送簽用同一組檢查（MIL-249）。
@@ -70,13 +69,14 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   if (read.contract.status !== 'draft') return NOT_DRAFT_BLOCK.response;
   // 平台帶入的欄位（業者與執業人員的登記資料，委託管理與委託租賃另有建號與權利範圍）送簽前重新帶入（MIL-212、#855）：
   // 草稿存檔之後所有權部或登錄有變時以最新的為準。使用者填的值不會被蓋掉。
+  // 乙方在案件更正過 email 時也在這裡帶入，簽署邀請才不會寄到失效的地址（#1268）。
   // 重新帶入改動了內容時，資料庫的觸發器會清空交付日（MIL-242）。送簽前檢查要看清空後的合約，所以寫入後重讀，再讀判斷要的事實
   const facts = await inOrg(async (tx) => {
     const locked = await getContract(tx, id, 'update');
     if (!locked || locked.status !== 'draft') return null;
     // 這一次選的簽署方式記在合約上，之後列印的 PDF 才和送出的相同
     if (method !== (locked.signing_method ?? 'online')) await setDraftSigningMethod(tx, id, method, now);
-    const fields = await refreshPracticeFields(tx, locked, locked.fields);
+    const fields = await refreshFieldsForSend(tx, locked);
     if (JSON.stringify(fields) !== JSON.stringify(locked.fields)) await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields }, now);
     const contract = await getContract(tx, id);
     return contract ? loadSendFacts(tx, contract) : null;

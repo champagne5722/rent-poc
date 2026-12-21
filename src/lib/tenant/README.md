@@ -31,7 +31,11 @@ route 把 `Forbidden` 轉成 `caseNotFound()`：別人的案件、不存在的�
 
 ## 承租人換 email
 
-出租人或受託人所屬組織在後台案件詳情的成員分頁按「更新 email」，呼叫 `PATCH /api/cases/[id]/members/[memberId]`，經 `authorize(case_member.manage)`。`replaceTenantMemberEmail`（`src/lib/case-store/commands.ts`）在同一個交易內：關閉舊成員列的 `valid_period`（不刪列）、以新 email 找或建 party、加一列同關係的新成員、寫案件事件 `member_replaced` 與稽核 `case_member.replace_email`（payload 只放 ID）。不改 `control.parties.email`，不改合約內的乙方 email。舊 email 的 party 下一個請求就失去成員資格，沒有其他承租人案件時 session 失效。
+出租人或受託人所屬組織在後台案件詳情的成員分頁按「更新 email」，呼叫 `PATCH /api/cases/[id]/members/[memberId]`，經 `authorize(case_member.manage)`。`replaceTenantMemberEmail`（`src/lib/case-store/commands.ts`）在同一個交易內：關閉舊成員列的 `valid_period`（不刪列）、以新 email 找或建 party、加一列同關係的新成員、寫案件事件 `member_replaced` 與稽核 `case_member.replace_email`（payload 只放 ID）。不改 `control.parties.email`，不改合約內的乙方 email。舊 email 的 party 下一個請求就失去成員資格，沒有其他承租人案件時 session 失效。更正之後，草稿的乙方 email 由 `src/lib/contracts/tenant-email.ts` 帶入更正後的（#1268）。
+
+## 換承租人（#1268）
+
+契約被拒簽或撤回後換了乙方再送簽，`settleContractLessee`（`src/lib/case-store/commands.ts`）在送簽的交易內關閉前一位的成員列、加入新的承租人，寫案件事件 `member_ended` 與稽核 `case_member.end`。「契約上的乙方是現在的哪一位承租人」只有 `findCurrentLessee`（`src/lib/case-store/current-lessee.ts`）一份判斷：沿著 `member_replaced` 找更正後的人，所以更正 email 不會被當成換人。
 
 ## 承租人端回應的白名單（MIL-141，安全相關）
 

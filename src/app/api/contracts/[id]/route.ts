@@ -13,6 +13,7 @@ import {
 import { resolveAnnexInput } from '@/lib/contracts/equipment-annex';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { selfManagedLessorOf } from '@/lib/contracts/self-managed-lessor';
+import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
 import { lockedPartyRolesOf } from '@/lib/contract-locked-parties';
 import { partyOf, withParty } from '@/lib/contract-types';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
@@ -28,7 +29,7 @@ import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError } from '@/lib/status-annex';
-import type { ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
+import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -161,6 +162,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
       if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
     }
+    // 乙方在案件更正過 email 時帶入更正後的（#1268）。同一個人，所以放在換人的檢查之後
+    fields = await withCorrectedTenantEmail(tx, caseId, { ...contract, fields } as Contract);
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
     if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== (contract.signing_method ?? 'online')) {

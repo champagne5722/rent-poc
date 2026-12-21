@@ -2,6 +2,8 @@
 status: accepted
 ---
 
+> 2026-12-22 修訂（#1268）：決議 5 補上換人的規則。契約被拒簽或撤回後，乙方換了人再送簽，系統在送簽的同一個交易關閉前一位 `lessee` 的 `valid_period`，不刪列，並加入新的承租人。案件事件是 `member_ended` 與 `member_added`，稽核是 `case_member.end` 與 `case_member.add`。乙方的 email 格式不符、對不到人時，也關閉前一位。更正過 email 的同一位承租人不是換人，成員不變。`co_lessee` 不受影響。送簽的不是案件目前的契約時，成員不變。草稿的乙方跟著案件現在的承租人：複製新草稿時帶入他的 email；草稿存的是更正前的 email 時，存檔、記錄交付日與送簽前換成更正後的。已送簽的契約內容不改（ADR-0006）。原文保留。
+
 # 案件從建約流程長出，代操作以委託範圍授權
 
 > 2026-12-09 修訂（#587）：決議 5 的 `broker` 成員多一個來源。租賃單位有生效的委託租賃案件時，由平台帶入那家經紀業者，經紀人由經紀業者自己指派。Consequences 的「經紀業者在 Phase 1 不能自己指派經紀人，也不能開案件」同步修訂：經紀業者是委託租賃案件的主辦組織。見 [ADR-0106](0106-letting-and-management-may-go-to-two-operators-no-cross-operator-collaboration.md) 決議 1、8。原文保留。

@@ -17,8 +17,9 @@ import { isCalendarDate } from '../review-period';
 import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
 import type { SigningMethod } from '../signing-module/provider';
 import { statusAnnexPageMap } from '../status-annex/server';
-import type { Contract } from '../types';
+import type { Contract, ContractFields } from '../types';
 import { getContractCaseId } from './repository';
+import { withCorrectedTenantEmail } from './tenant-email';
 
 // 送簽前檢查（#1116）：送簽 API（POST /api/contracts/[id]/send）與唯讀的檢查 API（GET /api/contracts/[id]/send-check）
 // 共用的同一份判斷。擋下送簽的條件只寫在這裡（與這裡呼叫的檢查函式），送簽不另寫一份。
@@ -122,13 +123,18 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, consentDocument };
 }
 
+/** 送簽前重新帶入的欄位：平台的欄位（業者與執業人員的登記資料），與乙方在案件更正過的 email（#1268）。送簽 API 與唯讀的檢查共用。 */
+export async function refreshFieldsForSend(tx: OrgTx, contract: Contract): Promise<ContractFields> {
+  return refreshPracticeFields(tx, contract, await withCorrectedTenantEmail(tx, await getContractCaseId(tx, contract.id), contract));
+}
+
 /**
- * 唯讀的檢查要看「送簽當下」的合約：送簽前會重新帶入平台的欄位（業者與執業人員的登記資料），內容有變時資料庫清空審閱期的交付日（MIL-242）。
+ * 唯讀的檢查要看「送簽當下」的合約：送簽前會重新帶入欄位（refreshFieldsForSend），內容有變時資料庫清空審閱期的交付日（MIL-242）。
  * 這裡只在記憶體套用同樣的改動，不寫資料庫。送簽 API 則真的寫入後再讀（send.ts）。
  */
 export async function contractAsSent(tx: OrgTx, contract: Contract): Promise<Contract> {
   if (contract.status !== 'draft') return contract;
-  const fields = await refreshPracticeFields(tx, contract, contract.fields);
+  const fields = await refreshFieldsForSend(tx, contract);
   if (JSON.stringify(fields) === JSON.stringify(contract.fields)) return contract;
   return { ...contract, fields, review_delivered_on: null } as Contract;
 }

@@ -1,0 +1,324 @@
+import { NextRequest } from 'next/server';
+import fs from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listCaseEvents, listCaseMembers } from '@/lib/case-store';
+import { getContract } from '@/lib/contracts';
+import { DATA_DIR } from '@/lib/db';
+import { createVerifiedProperty } from '@/lib/ownership/test-kit';
+import { withTx } from '@/lib/pg/database';
+import { actAs, actAsContext, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
+import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import type { OrgTx } from '@/lib/pg/with-tx';
+import type { LeaseContract } from '@/lib/types';
+import { POST as copy } from '../contracts/[id]/copy/route';
+import { GET as pdf } from '../contracts/[id]/pdf/route';
+import { PUT } from '../contracts/[id]/route';
+import { POST as voidContract } from '../contracts/[id]/void/route';
+import { deliverDraft } from '../contracts/review-delivery-test-kit';
+import { POST as create } from '../contracts/route';
+import { checkThenSend } from '../contracts/send-check-test-kit';
+import { POST as advance } from '../mock/advance/route';
+import { GET as tenantInspections } from '../tenant/cases/[id]/inspections/route';
+import { GET as tenantCertificates } from '../tenant/cases/[id]/inspection-certificates/route';
+import { GET as tenantRepairs } from '../tenant/cases/[id]/repairs/route';
+import { GET as tenantCase } from '../tenant/cases/[id]/route';
+import { GET as tenantSignedPdf } from '../tenant/cases/[id]/signed-pdf/route';
+import { GET as tenantCases } from '../tenant/cases/route';
+import { PATCH as patchMember } from './[id]/members/[memberId]/route';
+import { POST as addMember } from './[id]/members/route';
+
+// #1268：契約被拒簽或撤回後換承租人再送簽，前一位承租人讀不到案件、新的契約與已簽的檔案（ADR-0023 決議 5、ADR-0006）。
+// 更正同一位承租人的 Email 不是換人。接縫是 route：建約、送簽、模擬簽署、撤回、複製、更正成員，再用承租人的身分讀。
+// 真實 PostgreSQL 的讀取拒絕在 src/lib/case-store/tenant-switch-suite.ts。
+
+vi.mock('@/lib/db', async (importOriginal) => {
+  const os = await import('node:os');
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'tenant-switch-')) };
+});
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  kit = await setupRouteDb();
+});
+afterAll(async () => {
+  await kit.close();
+  fs.rmSync(DATA_DIR, { recursive: true, force: true });
+});
+beforeEach(async () => {
+  await kit.reset();
+  actAs(kit.orgA);
+});
+
+const A = 'tenant-a@example.com';
+const B = 'tenant-b@example.com';
+const C = 'tenant-c@example.com';
+const D = 'tenant-d@example.com';
+
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const req = (method = 'GET', body?: unknown) => new NextRequest('http://localhost/api/x', { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
+
+const SIGNATURE_FIELDS = [
+  { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
+  { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
+];
+const FIELDS = { landlordName: '林房東', landlordEmail: 'landlord@example.com', tenantName: '王租客', tenantEmail: A, startDate: '2026-09-01', endDate: '2027-08-31', rent: 21000 };
+
+const edit = async (contractId: string, fields: Record<string, unknown>) =>
+  expect((await PUT(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS }), ctx(contractId))).status).toBe(200);
+const send = async (contractId: string) => {
+  await deliverDraft(contractId);
+  return checkThenSend(contractId);
+};
+const sendOk = async (contractId: string) => expect((await send(contractId)).res.status).toBe(200);
+
+/** 建約並送簽給 A。 */
+async function sentToA(): Promise<{ caseId: string; contractId: string }> {
+  const res = await create(req('POST', { property_id: await createVerifiedProperty(kit), case_kind: 'lease' }));
+  expect(res.status).toBe(201);
+  const { id: contractId, case_id: caseId } = (await json(res)).data;
+  await edit(contractId, FIELDS);
+  await sendOk(contractId);
+  return { caseId, contractId };
+}
+
+const advanceTo = async (contractId: string, event: string) =>
+  expect((await advance(req('POST', { contract_id: contractId, event, reason: event === 'declined' ? '不租了' : undefined }))).status).toBe(200);
+const stop = async (contractId: string, how: 'declined' | 'voided') => {
+  if (how === 'declined') await advanceTo(contractId, 'declined');
+  else expect((await voidContract(req('POST', { reason: '換承租人' }), ctx(contractId))).status).toBe(200);
+};
+const copyOf = async (contractId: string): Promise<string> => {
+  const res = await copy(req('POST'), ctx(contractId));
+  expect(res.status).toBe(201);
+  return (await json(res)).data.id;
+};
+const fieldsOf = async (contractId: string) => (await inA((tx) => getContract(tx, contractId)) as LeaseContract).fields;
+
+const membersOf = (caseId: string) => inA((tx) => listCaseMembers(tx, caseId));
+/** 每一位承租人的 Email 與現在有沒有效，依加入順序。 */
+const lessees = async (caseId: string) =>
+  (await membersOf(caseId)).filter((m) => m.relation === 'lessee').sort((x, y) => x.id.localeCompare(y.id)).map((m) => [m.email, m.validUntil === null]);
+const memberEvents = async (caseId: string) => (await inA((tx) => listCaseEvents(tx, caseId))).filter((e) => e.type.startsWith('member_')).map((e) => ({ type: e.type, payload: e.payload }));
+const memberAudits = async () =>
+  (await inA((tx) => tx.query<{ action: string; payload: unknown }>(`SELECT action, payload FROM audit.events WHERE action LIKE 'case_member.%' ORDER BY seq`))).rows;
+/** 簽署邀請寄給誰：這份契約的簽署任務上，乙方的 Email。 */
+const invited = async (contractId: string) =>
+  (await inA((tx) => tx.query<{ email: string }>(`SELECT s.email FROM org.signers s JOIN org.sign_tasks t ON t.id = s.sign_task_id WHERE t.subject_id = $1 AND s.role = 'party_b'`, [contractId]))).rows.map((r) => r.email);
+const correct = async (caseId: string, from: string, to: string) => {
+  const member = (await membersOf(caseId)).find((m) => m.email === from && m.relation === 'lessee' && m.validUntil === null)!;
+  return patchMember(req('PATCH', { email: to }), { params: Promise.resolve({ id: caseId, memberId: member.id }) });
+};
+const correctOk = async (caseId: string, from: string, to: string) => expect((await correct(caseId, from, to)).status).toBe(200);
+
+const READS = { 案件: tenantCase, 已簽檔案: tenantSignedPdf, 點交: tenantInspections, 點交證書: tenantCertificates, 報修: tenantRepairs };
+/** 用這個 Email 的承租人身分讀，讀完換回業者。 */
+async function asTenant<T>(email: string, fn: () => Promise<T>): Promise<T> {
+  const partyId = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email])).rows[0].id);
+  actAsContext({ kind: 'party', userId: newUlid(), partyId, requestId: 't' });
+  try {
+    return await fn();
+  } finally {
+    actAs(kit.orgA);
+  }
+}
+const statusFor = (email: string, caseId: string, route = tenantCase) => asTenant(email, async () => (await route(req(), ctx(caseId))).status);
+const snap = async (res: Response) => ({ status: res.status, body: await res.text(), headers: [...res.headers.entries()] });
+/** 每一個入口的回應都和案件不存在時完全相同，清單也沒有這件案件。 */
+const expectShutOut = (email: string, caseId: string) =>
+  asTenant(email, async () => {
+    for (const [name, route] of Object.entries(READS)) {
+      const answer = await snap(await route(req(), ctx(caseId)));
+      expect(answer.status, name).toBe(404);
+      expect(answer, name).toEqual(await snap(await route(req(), ctx(newUlid()))));
+    }
+    expect((await json(await tenantCases())).data).toEqual([]);
+  });
+
+describe('換承租人之後重新送簽', () => {
+  it.each(['declined', 'voided'] as const)('契約 %s 後換人：前一位讀不到案件、契約與已簽的檔案，新的承租人讀得到', async (how) => {
+    const { caseId, contractId } = await sentToA();
+    expect(await statusFor(A, caseId)).toBe(200);
+    await stop(contractId, how);
+    const next = await copyOf(contractId);
+    await edit(next, { ...FIELDS, tenantName: '周先生', tenantEmail: C });
+    await sendOk(next);
+
+    await expectShutOut(A, caseId);
+    expect(await statusFor(C, caseId)).toBe(200);
+    await advanceTo(next, 'signed');
+    await advanceTo(next, 'completed');
+    await expectShutOut(A, caseId);
+    expect(await statusFor(C, caseId, tenantSignedPdf)).toBe(200);
+  });
+
+  it('舊的成員列留著，換人與加入寫進案件事件與稽核紀錄，只放編號', async () => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'declined');
+    const next = await copyOf(contractId);
+    await edit(next, { ...FIELDS, tenantName: '周先生', tenantEmail: C });
+    await sendOk(next);
+
+    expect(await lessees(caseId)).toEqual([[A, false], [C, true]]);
+    const [a, c] = (await membersOf(caseId)).filter((m) => m.relation === 'lessee').sort((x, y) => x.id.localeCompare(y.id));
+    expect(await memberEvents(caseId)).toEqual([
+      { type: 'member_added', payload: { relation: 'lessee', partyId: a.partyId } },
+      { type: 'member_ended', payload: { relation: 'lessee', partyId: a.partyId } },
+      { type: 'member_added', payload: { relation: 'lessee', partyId: c.partyId } },
+    ]);
+    expect((await memberAudits()).slice(-2)).toEqual([
+      { action: 'case_member.end', payload: { relation: 'lessee', party_id: a.partyId } },
+      { action: 'case_member.add', payload: { relation: 'lessee', party_id: c.partyId } },
+    ]);
+  });
+
+  it.each(['declined', 'voided'] as const)('契約 %s 後沒有換人：成員不變，也不多寫事件與稽核', async (how) => {
+    const { caseId, contractId } = await sentToA();
+    const before = { members: await membersOf(caseId), events: await memberEvents(caseId), audits: await memberAudits() };
+    await stop(contractId, how);
+    await sendOk(await copyOf(contractId));
+    expect({ members: await membersOf(caseId), events: await memberEvents(caseId), audits: await memberAudits() }).toEqual(before);
+  });
+
+  it('換人時，共同承租人不受影響', async () => {
+    const { caseId, contractId } = await sentToA();
+    expect((await addMember(req('POST', { email: D, name: '陳先生' }), ctx(caseId))).status).toBe(201);
+    await stop(contractId, 'declined');
+    const next = await copyOf(contractId);
+    await edit(next, { ...FIELDS, tenantName: '周先生', tenantEmail: C });
+    await sendOk(next);
+    expect((await membersOf(caseId)).find((m) => m.relation === 'co_lessee')).toMatchObject({ email: D, validUntil: null });
+    expect(await statusFor(D, caseId)).toBe(200);
+    await expectShutOut(A, caseId);
+  });
+});
+
+describe('更正同一位承租人的 Email 之後', () => {
+  it('簽署中更正再撤回：新草稿帶更正後的 Email，邀請與成員都是同一個人，更正前的 Email 讀不到；舊契約的內容不改', async () => {
+    const { caseId, contractId } = await sentToA();
+    await correctOk(caseId, A, B);
+    await stop(contractId, 'voided');
+    const old = await fieldsOf(contractId);
+    const before = { members: await membersOf(caseId), events: await memberEvents(caseId) };
+
+    const next = await copyOf(contractId);
+    expect(await fieldsOf(next)).toEqual({ ...old, tenantEmail: B });
+    await sendOk(next);
+    expect(await invited(next)).toEqual([B]);
+    expect({ members: await membersOf(caseId), events: await memberEvents(caseId) }).toEqual(before);
+    await expectShutOut(A, caseId);
+    expect(await statusFor(B, caseId)).toBe(200);
+    expect(old.tenantEmail).toBe(A);
+    expect(await fieldsOf(contractId)).toEqual(old);
+  });
+
+  it('連續更正兩次、拒簽後複製：帶最後一次更正的 Email，前兩個都讀不到', async () => {
+    const { caseId, contractId } = await sentToA();
+    await correctOk(caseId, A, B);
+    await correctOk(caseId, B, D);
+    await stop(contractId, 'declined');
+    const next = await copyOf(contractId);
+    expect((await fieldsOf(next)).tenantEmail).toBe(D);
+    await sendOk(next);
+    expect(await invited(next)).toEqual([D]);
+    expect(await lessees(caseId)).toEqual([[A, false], [B, false], [D, true]]);
+    for (const email of [A, B]) await expectShutOut(email, caseId);
+    expect(await fieldsOf(contractId)).toMatchObject({ tenantEmail: A });
+  });
+
+  /** 撤回後先複製，再更正：草稿存的是更正前的 Email。 */
+  async function copiedThenCorrected() {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await correctOk(caseId, A, B);
+    return { caseId, next, before: { members: await membersOf(caseId), events: await memberEvents(caseId) } };
+  }
+
+  it('複製之後才更正：記錄交付日時草稿帶入更正後的 Email，邀請寄給更正後的 Email，成員不變', async () => {
+    const { caseId, next, before } = await copiedThenCorrected();
+    expect((await fieldsOf(next)).tenantEmail).toBe(A);
+    await sendOk(next);
+    expect((await fieldsOf(next)).tenantEmail).toBe(B);
+    expect(await invited(next)).toEqual([B]);
+    expect({ members: await membersOf(caseId), events: await memberEvents(caseId) }).toEqual(before);
+    await expectShutOut(A, caseId);
+  });
+
+  it('記錄交付日之後才更正：契約內容變了，要重新交付才能送簽，不會寄給更正前的 Email', async () => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await deliverDraft(next);
+    await correctOk(caseId, A, B);
+    const { check } = await checkThenSend(next);
+    expect(check.reasons.map((r) => r.code)).toEqual(['review_not_delivered']);
+    expect(await invited(next)).toEqual([]);
+    await sendOk(next);
+    expect(await invited(next)).toEqual([B]);
+    await expectShutOut(A, caseId);
+  });
+
+  it('預覽的 PDF 印更正後的 Email：業者交付的契約和送簽的相同', async () => {
+    const { next } = await copiedThenCorrected();
+    const pages = await readPdfItems(new Uint8Array(await (await pdf(req(), ctx(next))).arrayBuffer()));
+    const text = squash(pages.map(pageText).join(''));
+    expect(text).toContain(B);
+    expect(text).not.toContain(A);
+  });
+
+  it('存檔也帶入更正後的 Email：請求裡帶更正前的 Email 會被換掉', async () => {
+    const { next } = await copiedThenCorrected();
+    await edit(next, { ...FIELDS, rent: 22000 });
+    expect(await fieldsOf(next)).toMatchObject({ rent: 22000, tenantEmail: B });
+  });
+
+  it('更正錯了要改回原本的 Email：先在案件更正回去，草稿就能用原本的 Email 送簽', async () => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await correctOk(caseId, A, B);
+    await correctOk(caseId, B, A);
+    await sendOk(next);
+    expect(await invited(next)).toEqual([A]);
+    await expectShutOut(B, caseId);
+  });
+
+  it('更正之後才換人：更正後的承租人也讀不到', async () => {
+    const { caseId, contractId } = await sentToA();
+    await correctOk(caseId, A, B);
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await edit(next, { ...FIELDS, tenantName: '周先生', tenantEmail: C });
+    await sendOk(next);
+    for (const email of [A, B]) await expectShutOut(email, caseId);
+    expect(await lessees(caseId)).toEqual([[A, false], [B, false], [C, true]]);
+  });
+});
+
+describe('換人之後複製更早的契約', () => {
+  it('新草稿的乙方是案件現在的承租人，不帶前一位的姓名、Email 與聯絡資料', async () => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'declined');
+    const next = await copyOf(contractId);
+    await edit(next, { ...FIELDS, partyB: { phone: '0912345678' } });
+    await sendOk(next);
+    await stop(next, 'declined');
+    const third = await copyOf(next);
+    await edit(third, { ...FIELDS, tenantName: '周先生', tenantEmail: C, partyB: { phone: '0987654321' } });
+    await sendOk(third);
+    await stop(third, 'declined');
+
+    const again = await fieldsOf(await copyOf(next));
+    expect(again).toMatchObject({ tenantName: '周先生', tenantEmail: C });
+    expect(again.partyB).toBeUndefined();
+    await expectShutOut(A, caseId);
+  });
+});

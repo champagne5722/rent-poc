@@ -8,10 +8,10 @@ import { isLeaseFamilyContract, type Contract } from '../types';
 import { settlePaperConsent } from '../case-documents/paper';
 import { isCalendarDate } from '../review-period';
 import { justActivated, onCaseActivated } from './activation';
-import { addCaseMember } from './commands';
+import { settleContractLessee } from './commands';
 import { dispatch } from './dispatch';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
-import { findOrCreateParty, getCaseSourceRequestId, normalizePartyEmail, setMandateTerm, updateLeaseTerms } from './repository';
+import { getCaseSourceRequestId, setMandateTerm, updateLeaseTerms } from './repository';
 
 // 案件對合約的訂閱（ADR-0016 決議 11，MIL-115）：送簽、全員完成、拒簽、撤回。
 // 由 contract-signing.ts 的合約訂閱者在自己的方法內呼叫，用簽署模組給的 tx，與合約轉移、簽署進度同一個交易。
@@ -22,7 +22,7 @@ import { findOrCreateParty, getCaseSourceRequestId, normalizePartyEmail, setMand
 // - state_version 衝突時丟 CaseVersionConflict，整個交易回滾，由 webhook 的 inbox 重試。
 // - 合約沒有案件（遷移前、執業主體組織的合約）時什麼都不做。
 
-/** 合約送簽成功：案件 draft → signing，同步租期，承租人依乙方 email 找或建 party 並加為 lessee。 */
+/** 合約送簽成功：案件 draft → signing，同步租期，承租人依乙方 email 找或建 party 並加為 lessee，換人時關閉前一位。 */
 export async function onContractSentForCase(tx: OrgTx, contract: Contract, at?: Date): Promise<void> {
   // 沒指定時間時由資料庫在寫入當下取，不用應用伺服器的時鐘（#856）
   const now = at ?? (await dbNow(tx));
@@ -55,12 +55,8 @@ export async function onContractSentForCase(tx: OrgTx, contract: Contract, at?: 
   // 租賃、包租、轉租合約的兩方、租金與租期欄位相同（MIL-199），案件的處理也相同。委託管理合約沒有這些欄位
   if (!isLeaseFamilyContract(contract)) return;
 
-  const { fields } = contract;
-  // 乙方 email 格式不符時不建 party，也不擋送簽：合約已經送出，簽署以服務商寄的連結為準
-  if (normalizePartyEmail(fields.tenantEmail) !== null) {
-    const partyId = await findOrCreateParty(tx, fields.tenantEmail, fields.tenantName);
-    await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now });
-  }
+  // 換了承租人時，前一位在同一個交易失去成員資格（#1268）
+  await settleContractLessee(tx, caseId, contract, { now });
   // 轉租：簽訂契約書時就要把附件二交給承租人（條例第 29 條第 2 項，#1053）。承租人加入之後才知道交給誰。交付失敗不讓送簽回滾
   await deliverMissingConsents(tx, caseId, 'contract_sent', now);
 }

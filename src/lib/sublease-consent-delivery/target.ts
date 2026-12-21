@@ -1,4 +1,5 @@
-import { getCase, normalizePartyEmail } from '../case-store/repository';
+import { findCurrentLessee } from '../case-store/current-lessee';
+import { getCase } from '../case-store/repository';
 import type { CaseRecord } from '../case-store/types';
 import type { TenantRelation } from '../cases';
 import { getContract } from '../contracts';
@@ -7,7 +8,6 @@ import type { OrgTx } from '../pg/with-tx';
 import { isMailableOwnerEmail } from '../sublease-owner-notice/recipient';
 import { enclosedCopySources } from '../tenant/enclosed-copies';
 import { selectEnclosedCopies } from '../tenant/queries';
-import { IN_ORG } from './store';
 import { isSigningStatus, type Contract } from '../types';
 
 // 附件二現在要交給誰、能不能交付、怎麼交付（#1053）。只讀。自動交付、重寄、取得連結與讀狀態都用這一份，答案才會相同。
@@ -66,8 +66,8 @@ interface Person {
 /**
  * 這份合約的承租人，與有效的共同承租人。
  * 「誰是收件人」的規則同時寫在 db/migrations/0420 的 before_insert 觸發器與 org.sublease_consent_delivery_valid，改規則時三處一起改。
- * 承租人不能只看有效的 `lessee` 成員：合約被拒簽或撤回後改了乙方 email 再送簽時，上一位承租人的成員列沒有關閉，案件會有兩位。
- * 所以從合約的乙方 email 出發；這個人已經不是有效的承租人時，沿著更正 email 的紀錄（member_replaced 事件）找到現在的人。
+ * 承租人不能只看有效的 `lessee` 成員：#1268 之前換過承租人的案件，上一位的成員列沒有關閉，案件會有兩位。
+ * 所以從合約的乙方 email 出發找現在的人（findCurrentLessee）。
  */
 async function recipientsOf(tx: OrgTx, caseId: string, fields: { tenantName: string; tenantEmail: string }): Promise<Person[]> {
   const { rows: members } = await tx.query<{ party_id: string; relation: TenantRelation; name: string; email: string }>(
@@ -76,31 +76,11 @@ async function recipientsOf(tx: OrgTx, caseId: string, fields: { tenantName: str
       WHERE m.case_id = $1 AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period) ORDER BY m.id`,
     [caseId],
   );
-  const lesseeId = await contractLesseeId(tx, caseId, fields.tenantEmail, new Set(members.filter((m) => m.relation === 'lessee').map((m) => m.party_id)));
+  const lesseeId = (await findCurrentLessee(tx, caseId, fields.tenantEmail))?.partyId ?? null;
   const person = (m: (typeof members)[number]): Person => ({ partyId: m.party_id, relation: m.relation, name: m.name, email: m.email });
   const lessee = members.find((m) => m.relation === 'lessee' && m.party_id === lesseeId);
   return [
     lessee ? person(lessee) : { partyId: null, relation: 'lessee', name: fields.tenantName, email: null },
     ...members.filter((m) => m.relation === 'co_lessee' && m.party_id !== lesseeId).map(person),
   ];
-}
-
-async function contractLesseeId(tx: OrgTx, caseId: string, tenantEmail: string, active: ReadonlySet<string>): Promise<string | null> {
-  const email = normalizePartyEmail(tenantEmail ?? '');
-  if (email === null) return null;
-  const { rows } = await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email]);
-  const { rows: replaced } = await tx.query<{ from: string; to: string }>(
-    `SELECT payload ->> 'fromPartyId' AS "from", payload ->> 'toPartyId' AS "to" FROM org.case_events
-      WHERE case_id = $1 AND org_id = ${IN_ORG} AND type = 'member_replaced' AND payload ->> 'relation' = 'lessee' ORDER BY id`,
-    [caseId],
-  );
-  // 同一個人被更正過兩次時取最後一次，所以後面的蓋掉前面的
-  const next = new Map(replaced.map((r) => [r.from, r.to]));
-  const seen = new Set<string>();
-  let current: string | undefined = rows[0]?.id;
-  while (current !== undefined && !active.has(current) && !seen.has(current)) {
-    seen.add(current);
-    current = next.get(current);
-  }
-  return current !== undefined && active.has(current) ? current : null;
 }

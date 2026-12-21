@@ -8,6 +8,7 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { ContractFields } from '../types';
 import { attachContract } from './commands';
+import { listCaseMembers } from './repository';
 import { onContractOutcomeForCase, onContractSentForCase } from './contract-subscription';
 
 // 案件對合約的訂閱（MIL-115）認得三種租賃類合約：租賃、包租、轉租（MIL-199）。
@@ -79,6 +80,20 @@ describe.each(CASES)('%s 合約的案件訂閱', (type, caseKind, businessType) 
       tx.query<{ relation: string }>(`SELECT relation FROM org.case_members WHERE case_id = $1`, [caseId]),
     );
     expect(members.rows.map((m) => m.relation)).toContain('lessee');
+  });
+
+  it('拒簽後換乙方再送簽：前一位的成員資格結束，只剩新的承租人（#1268）', async () => {
+    const { caseId, contractId } = await setup(type, caseKind, businessType);
+    await inA(async (tx) => onContractSentForCase(tx, (await getContract(tx, contractId))!));
+    await inA((tx) => tx.query(`UPDATE org.contracts SET status = 'declined' WHERE id = $1`, [contractId]));
+    await inA((tx) => onContractOutcomeForCase(tx, contractId, { type: 'declined', signerIndex: 0, reason: null } as never));
+    await inA(async (tx) => {
+      const next = await createContract(tx, { property_id: null, contract_type: type, fields: { ...FIELDS, tenantEmail: 'party-c@example.com' } as ContractFields, case_id: caseId });
+      await attachContract(tx, caseId, next, { actor: { partyId: TEST_PARTY_ID } });
+      await onContractSentForCase(tx, (await getContract(tx, next))!);
+    });
+    const members = await inA((tx) => listCaseMembers(tx, caseId));
+    expect(members.filter((m) => m.relation === 'lessee').map((m) => [m.email, m.validUntil === null])).toEqual([['party-c@example.com', true], ['party-b@example.com', false]]);
   });
 
   it('全員完成：案件生效，建立押金台帳與三個應收期別', async () => {
