@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableFlowActions, type FlowActionCase, type FlowActionViewer } from './actions';
+import { availableFlowActions, flowActionsOf, type FlowActionCase, type FlowActionViewer } from './actions';
 
 // 資產列的「發起流動」選單（#873 決定 10）：列出這件資產能新增的案件，不列出售。
 
@@ -58,5 +58,26 @@ describe('發起流動', () => {
 
   it('沒有租賃單位（登錄申請還沒成立）時沒有動作', () => {
     expect(availableFlowActions(owner, [])).toEqual([]);
+  });
+});
+
+// 資產列表與資產詳情共用的判定（#1216）。
+describe('flowActionsOf：兩頁共用', () => {
+  const asset = (over: Partial<Parameters<typeof flowActionsOf>[1]> = {}) => ({ owned: true, archived: false, units: [{ rentalUnitId: 'U1', cases: [] as FlowActionCase[] }], ...over });
+
+  it('屋主的資產：租賃、委託管理、委託租賃；業者受託的資產：依業別', () => {
+    expect(flowActionsOf({ orgId: 'OW', capabilities: [] }, asset(), new Set())).toEqual(['lease', 'management', 'letting_mandate']);
+    expect(flowActionsOf({ orgId: 'X', capabilities: ['rental_management'] }, asset({ owned: false }), new Set())).toEqual(['lease']);
+  });
+
+  it('已封存的資產不列任何可新增的案件', () => {
+    expect(flowActionsOf({ orgId: 'OW', capabilities: [] }, asset({ archived: true }), new Set())).toEqual([]);
+    expect(flowActionsOf({ orgId: 'X', capabilities: ['master_lease_business', 'rental_management'] }, asset({ owned: false, archived: true }), new Set(['U1']))).toEqual([]);
+  });
+
+  it('有已接受的住宅包租申請涵蓋的單位才列包租', () => {
+    const viewer = { orgId: 'X', capabilities: ['master_lease_business'] as const };
+    expect(flowActionsOf(viewer, asset({ owned: false }), new Set())).toEqual([]);
+    expect(flowActionsOf(viewer, asset({ owned: false }), new Set(['U1']))).toEqual(['master_lease']);
   });
 });

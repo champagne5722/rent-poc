@@ -1,7 +1,7 @@
 import { BUSINESS_DEFINITIONS, caseModel, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts, type RentalMode } from '../case-model';
 import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
-import { availableFlowActions, ENDED_CASE_STATES, type FlowActionViewer, type OrgCapability } from './actions';
+import { ENDED_CASE_STATES, flowActionsOf, type OrgCapability } from './actions';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from './flow';
 import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
@@ -57,6 +57,8 @@ export interface LiveProperty {
   units: LiveUnit[];
   /** 是呼叫者自己持有的物件；受託管理的物件是 false。 */
   owned: boolean;
+  /** 代表單位（列的編號對應的那一列）已封存。分租單位可能還在出租，但建立案件送的是代表單位的編號，伺服端會拒絕，所以不列可新增的案件（#1216）。 */
+  archived?: boolean;
   /** 持有人。讀不到時是 null（受託的物件），讀得到但沒有有效的持有關係是空陣列。 */
   holders: LiveHolder[] | null;
 }
@@ -267,11 +269,17 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
       unconfirmedOf: (id) => (unitMovables.get(id) ?? []).filter((m) => m.unconfirmed).length,
     }),
   );
-  const viewer: FlowActionViewer = { side: p.owned ? 'owner' : 'operator', orgId: input.viewer.orgId, capabilities: input.viewer.capabilities };
-  const actions = availableFlowActions(
-    viewer,
-    p.units.map((u) => onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId }))),
-    p.units.map((u) => input.masterLeaseRequestUnitIds?.has(u.rentalUnitId) === true),
+  const actions = flowActionsOf(
+    { orgId: input.viewer.orgId, capabilities: input.viewer.capabilities },
+    {
+      owned: p.owned,
+      archived: p.archived === true,
+      units: p.units.map((u) => ({
+        rentalUnitId: u.rentalUnitId,
+        cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),
+      })),
+    },
+    input.masterLeaseRequestUnitIds ?? new Set(),
   ).map((kind) => ({ kind, label: `新增${caseNameOf(kind)}` }));
 
   const layoutText = p.size === null ? p.type : `${p.type} ${p.size} 坪`;

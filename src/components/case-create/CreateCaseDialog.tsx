@@ -46,7 +46,7 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
   const [selectedId, setSelectedId] = useState('');
   const [kind, setKind] = useState<NewCaseKind>(initialKind);
   const [sourceKey, setSourceKey] = useState('');
-  const [kindsOf, setKindsOf] = useState<{ id: string; kinds: string[] } | null>(null);
+  const [kindsOf, setKindsOf] = useState<{ id: string; kinds: string[]; hostRole?: 'owner' | 'practice' } | null>(null);
   const [serverNotice, setServerNotice] = useState<BlockedNotice | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -116,8 +116,8 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
     let cancelled = false;
     fetch(`/api/properties/${encodeURIComponent(targetId)}`)
       .then(async (res) => {
-        const body = (await res.json().catch(() => ({}))) as { data?: { available_case_kinds?: string[] } };
-        if (!cancelled) setKindsOf({ id: targetId, kinds: res.ok ? (body.data?.available_case_kinds ?? []) : [] });
+        const body = (await res.json().catch(() => ({}))) as { data?: { available_case_kinds?: string[]; host_role?: 'owner' | 'practice' } };
+        if (!cancelled) setKindsOf({ id: targetId, kinds: res.ok ? (body.data?.available_case_kinds ?? []) : [], hostRole: res.ok ? body.data?.host_role : undefined });
       })
       .catch(() => {
         // 讀不到時不擋：伺服端建立時會再檢查一次
@@ -130,9 +130,10 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
 
   const ready = choices !== null && requests !== null;
   const availableKinds = kindsOf && kindsOf.id === targetId ? kindsOf.kinds : null;
+  const hostRole = kindsOf && kindsOf.id === targetId ? (kindsOf.hostRole ?? null) : null;
   const options = useMemo(
-    () => (ready ? businessOptions({ requests: requests ?? [], assetId: targetId || null, unitIds, availableKinds }) : businessOptions({ requests: [], assetId: null, unitIds: null, availableKinds: null }).slice(0, 1)),
-    [ready, requests, targetId, unitIds, availableKinds],
+    () => (ready ? businessOptions({ requests: requests ?? [], assetId: targetId || null, unitIds, availableKinds, hostRole }) : businessOptions({ requests: [], assetId: null, unitIds: null, availableKinds: null }).slice(0, 1)),
+    [ready, requests, targetId, unitIds, availableKinds, hostRole],
   );
   const option = options.find((o) => o.kind === kind) ?? options[0]!;
   const effectiveKind = option.kind;

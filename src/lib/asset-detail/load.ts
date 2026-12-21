@@ -1,6 +1,8 @@
 import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authorize';
-import { hostRoleOn, listAvailableCaseKinds } from '../case-store';
 import type { CaseConditions, CaseKind, CaseState } from '../case-model';
+import { flowActionsOf } from '../asset-list/actions';
+import { rentableUnitsOf } from '../asset-list/health-facts';
+import { readCapabilities, readMasterLeaseRequestUnits } from '../asset-list/live-load';
 import { requestContext } from '../current-request-context';
 import { getPropertyOwnership } from '../ownership';
 import { getPropertyRoster } from '../ownership/roster-repository';
@@ -39,25 +41,30 @@ interface CaseRow {
   term_start: string | null;
   term_end: string | null;
   unit_ids: string[];
+  host_org_id: string;
 }
 
+/** 讀出的案件，加上主辦組織的編號：可新增的案件種類要看專屬期間是誰主辦（asset-list/actions.ts）。 */
+type LoadedCase = LiveCase & { hostOrgId: string };
+
 /** 這些租賃單位上看得到的案件，含屋主是當事人的、別的組織主辦的。 */
-async function casesOnUnits(tx: OrgTx, unitIds: readonly string[]): Promise<LiveCase[]> {
+async function casesOnUnits(tx: OrgTx, unitIds: readonly string[]): Promise<LoadedCase[]> {
   if (unitIds.length === 0) return [];
   const { rows } = await tx.query<CaseRow>(
-    `SELECT k.id, k.case_kind, k.state, k.business_type, o.name AS host_org_name,
+    `SELECT k.id, k.org_id AS host_org_id, k.case_kind, k.state, k.business_type, o.name AS host_org_name,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
             array_agg(DISTINCT t.rental_unit_id ORDER BY t.rental_unit_id) AS unit_ids
        FROM org.cases k
        JOIN control.orgs o ON o.id = k.org_id
        JOIN org.case_targets t ON t.org_id = k.org_id AND t.case_id = k.id AND t.asset_type = 'property'
       WHERE t.rental_unit_id = ANY($1::text[])
-      GROUP BY k.id, k.case_kind, k.state, k.business_type, o.name, k.term_start, k.term_end
+      GROUP BY k.id, k.org_id, k.case_kind, k.state, k.business_type, o.name, k.term_start, k.term_end
       ORDER BY k.id`,
     [[...unitIds]],
   );
   return rows.map((r) => ({
     id: r.id,
+    hostOrgId: r.host_org_id,
     caseKind: r.case_kind,
     state: r.state,
     businessType: r.business_type,
@@ -125,7 +132,10 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
     const property = await getProperty(tx, id);
     // 登錄申請不是資產，導向由舊版頁面處理；這裡當成找不到
     if (!property || property.stage === 'registration') return { kind: 'not_found' };
-    const siblings = ((await listSiblingUnits(tx, id)) ?? []).filter((u) => u.archived_at === null);
+    const allSiblings = (await listSiblingUnits(tx, id)) ?? [];
+    const siblings = allSiblings.filter((u) => u.archived_at === null);
+    // 代表單位：和資產列表的組同一個排序（後綴，再編號），整戶在前
+    const rep = [...allSiblings].sort((a, b) => a.suffix.localeCompare(b.suffix) || a.property_id.localeCompare(b.property_id))[0];
     const ownership = await getPropertyOwnership(tx, id, rc.partyId);
     if (!ownership) return { kind: 'not_found' };
     const { rows: own } = await tx.query<{ id: string; rental_unit_id: string }>('SELECT id, rental_unit_id FROM org.properties WHERE id = ANY($1::text[])', [siblings.map((u) => u.property_id)]);
@@ -145,8 +155,26 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
         })
       : null;
 
-    const hostRole = await hostRoleOn(tx, property.rental_unit_id);
-    const availableKinds = property.archived_at ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, hostRole }, property);
+    // 可新增的案件種類與資產列表同一個判定（flowActionsOf，#1216）：事實也照列表的讀法，沒有查看案件的權限時不看案件
+    const cases = await casesOnUnits(tx, unitIds);
+    const canListCases = (await checkAccess(tx, 'case.list', { type: 'org' })).allowed;
+    const capabilities = await readCapabilities(tx);
+    const rentableIds = new Set(rentableUnitsOf(siblings.map((u) => ({ property_id: u.property_id, archived_at: u.archived_at, unit: { unit_type: u.unit_type } }))).flatMap((u) => (unitOf.has(u.property_id) ? [unitOf.get(u.property_id)!] : [])));
+    const availableKinds = flowActionsOf(
+      { orgId: rc.orgId, capabilities },
+      {
+        owned: property.source === null,
+        // 已封存：單位全部封存，或代表單位已封存（建立案件送的是它的編號，伺服端會拒絕；列表同一個判定）
+        archived: siblings.length === 0 || (rep !== undefined && rep.archived_at !== null),
+        units: unitIds
+          .filter((u) => rentableIds.has(u))
+          .map((rentalUnitId) => ({
+            rentalUnitId,
+            cases: canListCases ? cases.filter((c) => c.rentalUnitIds.includes(rentalUnitId)).map((c) => ({ kind: c.caseKind as CaseKind, state: c.state, hostOrg: c.hostOrgId })) : [],
+          })),
+      },
+      await readMasterLeaseRequestUnits(tx, new Date(), capabilities),
+    );
 
     const input: LiveAssetInput = {
       id,
@@ -154,11 +182,11 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
       type: property.type,
       size: property.size,
       units,
-      cases: await casesOnUnits(tx, unitIds),
+      cases,
       publicListingUnitIds: await publicListingUnits(tx, unitIds),
       holding,
       movables: await movablesOnUnits(tx, unitIds),
-      availableKinds: availableKinds as CaseKind[],
+      availableKinds,
     };
     const listing = await readListing(tx, property);
     const hostedListings = await listHostedListings(tx, property.rental_unit_id);
