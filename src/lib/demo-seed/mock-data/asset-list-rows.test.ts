@@ -258,9 +258,14 @@ describe('發起流動（決定 10）', () => {
     expect(kinds('chen.ming@example.com', 'RE-03')).toEqual(['lease', 'letting_mandate']);
   });
 
-  it('業者：代管或經紀只新增租賃', () => {
+  it('代管業者新增租賃', () => {
     expect(kinds('d.admin@example.com', 'RE-03')).toEqual(['lease']);
-    expect(kinds('c.admin@example.com', 'RE-05')).toEqual(['lease']);
+  });
+
+  // 伺服端的代管租賃案件看代管業別（practiceFactsFor），只有經紀業別的業者不列租賃（#1249）。
+  // c.admin 只有經紀業別，RE-05 的單位已有進行中的委託租賃案件（R-05c），也沒有可新增的委託租賃
+  it('只有經紀業別的業者不列租賃', () => {
+    expect(kinds('c.admin@example.com', 'RE-05')).toEqual([]);
   });
 
   it('包租業者在自己包租中的物件新增轉租', () => {

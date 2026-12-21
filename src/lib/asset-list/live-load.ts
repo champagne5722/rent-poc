@@ -10,7 +10,7 @@ import { getMyRegistration } from '../practice-entities/applicant';
 import { listPropertyGroups } from '../properties';
 import { toDbContext } from '../request-context';
 import { taipeiDateOf } from '../review-period';
-import type { OrgCapability } from './actions';
+import type { FlowSourceUnitIds, OrgCapability } from './actions';
 import { readListedSince, readOpenRepairs, rentableUnitsOf } from './health-facts';
 import {
   buildLiveAssetRows,
@@ -113,11 +113,21 @@ export async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
   return (registration?.licenses ?? []).filter((l) => l.state === 'verified' && CAPABILITY_OF_LICENSE[l.kind]).map((l) => CAPABILITY_OF_LICENSE[l.kind]!);
 }
 
-/** 已接受的住宅包租申請涵蓋的租賃單位（#947）。只有包租業者讀；申請的單位只在申請現在有效時才有。 */
-export async function readMasterLeaseRequestUnits(tx: OrgTx, now: Date, capabilities: readonly OrgCapability[]): Promise<Set<string>> {
-  if (!capabilities.includes('master_lease_business')) return new Set();
-  const requests = await listPracticeRequests(tx, now);
-  return new Set(requests.filter((r) => r.kind === 'master_lease' && r.status === 'accepted').flatMap((r) => r.units.map((u) => u.rental_unit_id)));
+/**
+ * 已接受的申請涵蓋的租賃單位（住宅包租 #947、委託管理與委託租賃 #1249）。只有對應業別的業者讀；申請的單位只在申請現在有效時才有。
+ * 申請的種類對應的業別：包租對包租業別、委託管理對代管業別、委託租賃對經紀業別。
+ */
+export async function readSourceRequestUnits(tx: OrgTx, now: Date, capabilities: readonly OrgCapability[]): Promise<FlowSourceUnitIds> {
+  const wanted = (['master_lease_business', 'rental_management', 'brokerage'] as const).some((c) => capabilities.includes(c));
+  if (!wanted) return {};
+  const accepted = (await listPracticeRequests(tx, now)).filter((r) => r.status === 'accepted');
+  const unitsOf = (kind: string, capability: OrgCapability) =>
+    capabilities.includes(capability) ? new Set(accepted.filter((r) => r.kind === kind).flatMap((r) => r.units.map((u) => u.rental_unit_id))) : new Set<string>();
+  return {
+    masterLease: unitsOf('master_lease', 'master_lease_business'),
+    management: unitsOf('management', 'rental_management'),
+    lettingMandate: unitsOf('letting_mandate', 'brokerage'),
+  };
 }
 
 /** 資產清冊的物件，用租賃單位對到物件列。清冊的編號不得放進列（共有人加入既有物件時，編號是別人的錨點）。 */
@@ -135,7 +145,7 @@ function holdersByUnit(assets: readonly Asset[]): Map<string, LiveHolder[]> {
  * 在目前組織的交易內讀出資產列表要的全部事實。呼叫端負責開交易與 authorize()。
  * 查詢數固定，不隨資產數增加：物件 3 次（列表、分組、核對）加資產清冊 1 次、動產 1 次、案件 1 次、刊登 1 次、修繕 1 次、業別 1 次。
  */
-export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, access: { cases: boolean; movables: boolean }): Promise<LiveAssetInput> {
+export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, access: { cases: boolean; movables: boolean; canCreate?: boolean }): Promise<LiveAssetInput> {
   const groups = await listPropertyGroups(tx, { scope: 'all' });
   const assets = access.movables ? await listAssets(tx, { usageStatus: 'all' }) : [];
   const holders = holdersByUnit(assets);
@@ -164,7 +174,7 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
   const { publishedUnitIds, listedSince } = await readListedSince(tx);
   const capabilities = await readCapabilities(tx);
   return {
-    viewer: { orgId, capabilities },
+    viewer: { orgId, capabilities, canCreate: access.canCreate },
     today: taipeiDateOf(now),
     properties,
     movables: access.movables ? await readMovables(tx, assets) : [],
@@ -172,7 +182,7 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
     publishedUnitIds,
     listedSince,
     openRepairs: access.cases ? await readOpenRepairs(tx) : new Map(),
-    masterLeaseRequestUnitIds: await readMasterLeaseRequestUnits(tx, now, capabilities),
+    sourceRequestUnitIds: await readSourceRequestUnits(tx, now, capabilities),
   };
 }
 
@@ -192,7 +202,11 @@ export async function loadAssetList(now: Date = new Date()): Promise<AssetListLo
     return await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);
       await authorize(tx, 'property.read', { type: 'org' });
-      const access = { cases: (await checkAccess(tx, 'case.list', { type: 'org' })).allowed, movables: (await checkAccess(tx, 'movable.read', { type: 'org' })).allowed };
+      const access = {
+        cases: (await checkAccess(tx, 'case.list', { type: 'org' })).allowed,
+        movables: (await checkAccess(tx, 'movable.read', { type: 'org' })).allowed,
+        canCreate: (await checkAccess(tx, 'contract.draft_send', { type: 'org' })).allowed,
+      };
       return { kind: 'ok' as const, rows: buildLiveAssetRows(await readLiveAssetInput(tx, rc.orgId, now, access)) };
     });
   } catch (error) {

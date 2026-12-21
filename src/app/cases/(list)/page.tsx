@@ -2,6 +2,7 @@ import { NAV_LABEL, documentTitle } from '@/lib/nav/labels';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import CaseListNext from '@/components/case-list/CaseListNext';
+import { loadCanCreateCase } from '@/lib/case-create/can-create';
 import { loadCaseListNext, type CaseListNextLoad } from '@/lib/case-list/load';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenList from './ForbiddenList';
@@ -22,5 +23,5 @@ export default async function CasesPage() {
     redirect('/login?next=%2Fcases');
   }
   if (result.kind === 'forbidden') return <ForbiddenList />;
-  return <CaseListNext rows={result.rows} />;
+  return <CaseListNext rows={result.rows} canCreate={await loadCanCreateCase()} />;
 }

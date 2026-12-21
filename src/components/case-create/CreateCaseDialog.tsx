@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/reui/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/reui/ui/dialog';
-import { businessOptions, mandateSources, masterLeaseSources, type MandateSource, type RequestLite } from '@/lib/case-create/businesses';
+import { businessOptions, chooseSource, creationPermissionNotice, mandateSources, masterLeaseSources, sourceKeyOf as keyOf, type MandateSource, type RequestLite } from '@/lib/case-create/businesses';
 import { assetChoices, submitNewCase, type AssetChoice, type PropertyGroupLite } from '@/lib/case-create/submit';
 import { isRequestSourcedKind, type NewCaseKind } from '@/lib/property-case-entry';
 import CreateCaseForm, { type BlockedNotice, type RequestSourceView } from './CreateCaseForm';
@@ -28,13 +28,15 @@ export interface CreateCaseDialogProps {
   initialKind?: NewCaseKind;
   /** 打開時先選的來源申請（包租、委託管理、委託租賃）。 */
   initialRequestId?: string;
+  /** 這個成員能不能建立案件。唯讀成員是 false：對話框寫出權限不足，按鈕停用（#1249）。沒給時當作可以，送出時伺服端仍會檢查。 */
+  canCreate?: boolean;
+  /** 已經有進行中的同種案件的租賃單位編號。預設帶入的來源跳過這些單位（#1249）。入口沒有資產資料（案件列表）時不給。 */
+  occupiedUnitIds?: { management?: readonly string[]; letting_mandate?: readonly string[] };
 }
 
 const dateOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
-/** 來源的選單值：委託租賃一個租賃單位一個來源，其餘一份申請一個來源。 */
-const keyOf = (s: MandateSource) => (s.rentalUnitId ? `${s.requestId}/${s.rentalUnitId}` : s.requestId);
 
-export default function CreateCaseDialog({ open, onOpenChange, asset, initialKind = 'lease', initialRequestId }: CreateCaseDialogProps) {
+export default function CreateCaseDialog({ open, onOpenChange, asset, initialKind = 'lease', initialRequestId, canCreate, occupiedUnitIds }: CreateCaseDialogProps) {
   const router = useRouter();
   const [choices, setChoices] = useState<AssetChoice[] | null>(null);
   const [requests, setRequests] = useState<RequestLite[] | null>(null);
@@ -144,7 +146,8 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
     if (effectiveKind === 'management' || effectiveKind === 'letting_mandate') return mandateSources(effectiveKind, requests ?? [], unitIds);
     return [];
   }, [effectiveKind, requests, unitIds]);
-  const source = sources.find((s) => keyOf(s) === sourceKey) ?? sources.find((s) => s.requestId === initialRequestId) ?? sources[0] ?? null;
+  const occupied = useMemo(() => new Set(effectiveKind === 'management' || effectiveKind === 'letting_mandate' ? (occupiedUnitIds?.[effectiveKind] ?? []) : []), [effectiveKind, occupiedUnitIds]);
+  const source = chooseSource(sources, sourceKey, initialRequestId, occupied);
   const sourceViews: RequestSourceView[] = sources.map((s) => {
     const date = `${dateOf((requests ?? []).find((r) => r.id === s.requestId)?.accepted_at) ?? '已'} 接受`;
     return { key: keyOf(s), unitCount: s.unitCount, ...(s.unitName ? { unitName: s.unitName } : {}), label: s.unitName ? `${date}・${s.unitName}` : date };
@@ -177,7 +180,7 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
   // 建立前就知道會被擋下的原因：轉租沒有生效的包租；要選資產時，未核對的資產
   const known = effectiveKind === 'lease' || effectiveKind === 'master_lease' ? (!asset ? (target?.blocked ?? null) : null) : null;
   const mandateLoadFailed = requestsFailed && (effectiveKind === 'management' || effectiveKind === 'letting_mandate');
-  const preBlocked = mandateLoadFailed ? { message: '載入申請失敗，請關閉後再試一次。' } : (option.blocked ?? known);
+  const preBlocked = creationPermissionNotice(canCreate) ?? (mandateLoadFailed ? { message: '載入申請失敗，請關閉後再試一次。' } : (option.blocked ?? known));
   const notice: BlockedNotice | null = serverNotice ?? (loadError ? { message: loadError } : preBlocked);
   const waitingForKinds = effectiveKind === 'sublease' && !!targetId && availableKinds === null;
   const needsSource = isRequestSourcedKind(effectiveKind) && source === null;
