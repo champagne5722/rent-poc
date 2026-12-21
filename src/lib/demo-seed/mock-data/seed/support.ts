@@ -71,24 +71,35 @@ export class StepBlocked extends FlowBlocked {}
 
 /**
  * 業者端每一步用的交易：撥時鐘、記稽核、綁請求脈絡，再呼叫 route 用的權限檢查。
- * kind 是稽核鏈記的寫入種類（ADR-0115 決議 3），呼叫端寫全名，例如 move_out.create、move_in.create、receipt.confirm。
+ * 權限檢查的結果傳給 fn（例如代操作的 onBehalf）。kind 是稽核鏈記的寫入種類（ADR-0115 決議 3），呼叫端寫全名，例如 move_out.create、move_in.create、receipt.confirm。
  */
-export async function asOrg<T>(ctx: SeedCtx, orgCode: OrgCode, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<unknown>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
+export async function asOrg<T, C = unknown>(ctx: SeedCtx, orgCode: OrgCode, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<C>, fn: (tx: OrgTx, checked: C) => Promise<T>): Promise<T> {
+  return asOrgNow(
+    ctx,
+    orgCode,
+    async (tx, rc) => {
+      await setSeedClock(tx, when);
+      await assertClock(tx, kind, when);
+      return check(tx, rc);
+    },
+    fn,
+  );
+}
+
+/** 同 asOrg，但不撥時鐘也不記回溯：只檢查權限，或寫入的時間由資料庫取當下的步驟。 */
+export async function asOrgNow<T, C = unknown>(ctx: SeedCtx, orgCode: OrgCode, check: (tx: OrgTx, rc: HostRc) => Promise<C>, fn: (tx: OrgTx, checked: C) => Promise<T>): Promise<T> {
   const org = orgOf(ctx, orgCode);
   const rc: HostRc = { kind: 'org', orgId: org.orgId, hasPracticeEntity: true, userId: org.admin.userId, partyId: org.admin.partyId, role: 'admin', requestId: 'seed' };
   return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
-    await setSeedClock(tx, when);
-    await assertClock(tx, kind, when);
     bindAccessContext(tx, rc);
-    await check(tx, rc);
-    return fn(tx);
+    return fn(tx, await check(tx, rc));
   });
 }
 
 export type HostRc = Extract<Parameters<typeof bindAccessContext>[1], { kind: 'org' }>;
 
 /** route 的權限檢查。被拒絕時丟 StepBlocked。 */
-export const allowed = (action: ActionId, object: { type: 'case' | 'contract'; id: string }) => async (tx: OrgTx) => {
+export const allowed = (action: ActionId, object: { type: 'case' | 'contract'; id: string } | { type: 'org' }) => async (tx: OrgTx) => {
   try {
     return await authorize(tx, action, object);
   } catch (error) {

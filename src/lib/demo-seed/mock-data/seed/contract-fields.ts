@@ -15,8 +15,8 @@ import type { SeedSigning } from './signing';
 // 各案件種類的合約欄位。當事人、租金與租期用規格的值；平台帶入的欄位（出租人、受託人、執業人員、建號與權利範圍）不在這裡填，
 // 送簽前由平台重新帶入（refreshPracticeFields）。示範資料的聯絡方式一律是示範值，不含真實個資。
 
-const DEMO_PHONE = '0900000000';
-const DEMO_ADDRESS = '臺北市（示範）中正區測試路 1 號';
+export const DEMO_PHONE = '0900000000';
+export const DEMO_ADDRESS = '臺北市（示範）中正區測試路 1 號';
 
 /** 自管租賃與包租的出租人：屋主組織的管理員。 */
 async function ownerIdentity(ctx: SeedCtx, hostOrOwner: CaseRec['host']): Promise<{ name: string; email: string }> {

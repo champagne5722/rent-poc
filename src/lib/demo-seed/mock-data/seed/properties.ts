@@ -1,6 +1,6 @@
 import { currentNotice, NOTICE_CATALOG } from '../../../consent';
 import { getFileStore } from '../../../file-store';
-import { decideOwnershipFlow } from '../../../ownership/desk';
+import { decideOwnershipFlow, type OperatorRuns } from '../../../ownership/desk';
 import { submitTranscriptFlow } from '../../../ownership/flows';
 import type { RosterInput } from '../../../ownership/roster';
 import { getOwnershipGate, recordTranscriptConsent } from '../../../ownership/repository';
@@ -70,7 +70,7 @@ export function rosterOf(ctx: SeedCtx, property: PropertyRec, printedOn: string)
   };
 }
 
-const TRANSCRIPT = { fileName: '示範謄本.pdf', contentType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。') } as const;
+export const TRANSCRIPT = { fileName: '示範謄本.pdf', contentType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。') } as const;
 
 async function findPropertyId(ctx: SeedCtx, property: PropertyRec): Promise<string | null> {
   return withTx(orgContextOf(ctx, property.org), async (tx) => {
@@ -79,16 +79,39 @@ async function findPropertyId(ctx: SeedCtx, property: PropertyRec): Promise<stri
   });
 }
 
-async function nodeStatusOf(ctx: SeedCtx, property: PropertyRec, propertyId: string) {
+export async function nodeStatusOf(ctx: SeedCtx, property: PropertyRec, propertyId: string) {
   return withTx(orgContextOf(ctx, property.org), async (tx) => {
     const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
     return getOwnershipGate(tx, rows[0].rental_unit_id);
   });
 }
 
+/** 物件待核對的審核項目。 */
+async function reviewItemOf(ctx: SeedCtx, property: PropertyRec, propertyId: string, runs: OperatorRuns) {
+  const fresh = await nodeStatusOf(ctx, property, propertyId);
+  const items = await runs.platform(deskTicket('queue'), (tx) => listQueue(tx, 'open', ctx.now));
+  const item = items.find((i) => i.type === 'leasing_authority' && i.subjectId === fresh.node?.id);
+  if (!item) throw new Error(`${property.code} 找不到待核對的審核項目`);
+  return item;
+}
+
+/** 平台營運者判定謄本相符，物件成立。謄本的列印日是 at 的三天前。 */
+export async function approveOwnership(ctx: SeedCtx, property: PropertyRec, propertyId: string, runs: OperatorRuns, at: Date): Promise<void> {
+  const item = await reviewItemOf(ctx, property, propertyId, runs);
+  const roster = rosterOf(ctx, property, new Date(at.getTime() - 3 * 86_400_000).toISOString().slice(0, 10));
+  const decided = await decideOwnershipFlow(runs, item.id, {
+    keyMatch: true,
+    holderMatch: true,
+    holderMasked: roster.rows.find((r) => r.is_applicant)!.holder_masked,
+    reason: '示範資料，種子判定通過',
+    roster,
+  });
+  if (decided.status !== 'recorded' || decided.outcome !== 'verified') throw new Error(`${property.code} 核對失敗：${decided.status}`);
+}
+
 export async function seedProperties(ctx: SeedCtx): Promise<void> {
   for (const property of ctx.data.properties) {
-    // 代辦帳號的物件由代辦申請建立
+    // 代辦帳號的物件由代辦申請建立（proxy-requests.ts）
     if (property.org === 'OW-LEE') continue;
     const org = orgOf(ctx, property.org);
     const name = nameOf(property);
@@ -152,26 +175,14 @@ export async function seedProperties(ctx: SeedCtx): Promise<void> {
       continue;
     }
     const runs = ctx.operator!.runs;
-    const fresh = await nodeStatusOf(ctx, property, propertyId);
-    const items = await runs.platform(deskTicket('queue'), (tx) => listQueue(tx, 'open', ctx.now));
-    const item = items.find((i) => i.type === 'leasing_authority' && i.subjectId === fresh.node?.id);
-    if (!item) throw new Error(`${property.code} 找不到待核對的審核項目`);
     if (property.status === 'returned_for_supplement') {
+      const item = await reviewItemOf(ctx, property, propertyId, runs);
       const decided = await decideOwnershipFlow(runs, item.id, { keyMatch: false, holderMatch: true, holderMasked: applicantName, reason: '示範資料：建號與謄本不符，退回補件' });
       if (decided.status !== 'recorded') throw new Error(`${property.code} 退回失敗：${decided.status}`);
       record(ctx, `物件核對：${property.code}（退回補件）`, true);
       continue;
     }
-    const printedOn = new Date(ctx.now.getTime() - 3 * 86_400_000).toISOString().slice(0, 10);
-    const roster = rosterOf(ctx, property, printedOn);
-    const decided = await decideOwnershipFlow(runs, item.id, {
-      keyMatch: true,
-      holderMatch: true,
-      holderMasked: applicantName,
-      reason: '示範資料，種子判定通過',
-      roster,
-    });
-    if (decided.status !== 'recorded' || decided.outcome !== 'verified') throw new Error(`${property.code} 核對失敗：${decided.status}`);
+    await approveOwnership(ctx, property, propertyId, runs, ctx.now);
     record(ctx, `物件核對：${property.code}`, true);
   }
 }

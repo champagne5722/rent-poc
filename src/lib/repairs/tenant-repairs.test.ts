@@ -7,6 +7,7 @@ import { withTx } from '@/lib/pg/database';
 import { setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { setSeedClock } from '@/lib/pg/seed-clock';
 import { newUlid } from '@/lib/pg/ulid';
+import type { RepairInput } from '@/lib/tenancy-records';
 import {
   createForwardRecord,
   findRepairPhotoFileForLessee,
@@ -15,6 +16,7 @@ import {
   parseForwardInput,
   prepareLesseeRepairReport,
   reportRepairByLessee,
+  transitionRepair,
   type RepairPhotoInput,
 } from './index';
 import { parseReportInput } from './content';
@@ -139,6 +141,33 @@ describe('reportRepairByLessee：承租人報修', () => {
     });
     const today = (await inA((tx) => tx.query<{ d: string }>(`SELECT ((now() AT TIME ZONE 'Asia/Taipei')::date)::text AS d`))).rows[0].d;
     expect(result.ok && result.view.record.reportedOn).toBe(today);
+  });
+
+  it('開始處理與完成的時間讀種子的時鐘；網站的身分撥了沒有作用，仍是資料庫的現在（#1207）', async () => {
+    const startAt = new Date('2026-01-19T02:00:00Z');
+    const completeAt = new Date('2026-01-20T08:00:00Z');
+    const extras = { completedOn: null, repairedBy: '', advancedBy: null, settlementMethod: null, settlementOn: null, reason: '' };
+    const run = async () => {
+      const { caseId, lessees } = await seedCase();
+      const reported = await report(lessees['lessee1@example.com'], caseId, async (tx) => {
+        await setSeedClock(tx, new Date('2026-01-18T04:00:00Z'));
+        return reportRepairByLessee(tx, { report: parsed({ description: '水龍頭滴水' }), photos: [] });
+      });
+      if (!reported.ok) throw new Error(reported.reason);
+      const step = (at: Date, input: RepairInput) =>
+        inA(async (tx) => {
+          await setSeedClock(tx, at);
+          return transitionRepair(tx, { caseId, repairId: reported.view.record.id, actorPartyId: TEST_PARTY_ID, transition: { input, extras } });
+        });
+      const started = await step(startAt, { type: 'start' });
+      const completed = await step(completeAt, { type: 'complete', cost: 3200, payer: 'lessor' });
+      if (!started.ok || !completed.ok) throw new Error('轉移被擋下');
+      return completed.view.record;
+    };
+    const site = await run();
+    expect(Math.abs(Date.now() - Date.parse(site.startedAt!))).toBeLessThan(300_000);
+    expect(Math.abs(Date.now() - Date.parse(site.completedAt!))).toBeLessThan(300_000);
+    expect(await kit.asSeed(run)).toMatchObject({ startedAt: startAt.toISOString(), completedAt: completeAt.toISOString(), completedOn: '2026-01-20' });
   });
 
   it('共同承租人報修，關係記為 co_lessee', async () => {

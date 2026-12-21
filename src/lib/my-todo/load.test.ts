@@ -152,10 +152,14 @@ describe('資料變動後，列跟著變', () => {
 
   it('業者代辦的申請送出後，等屋主確認的列出現在代辦的業者那邊', async () => {
     const rc = await rcOf('e.partner1@example.com');
-    expect(await rowsOf('e.partner1@example.com')).toEqual([]);
+    // 種子已有的兩筆（規格 4.1，#1207）：RQ-07 等屋主確認，M-01 準備契約
+    const seeded = await rowsOf('e.partner1@example.com');
+    expect(seeded.map((r) => [r.group, r.kind, r.waitingFor])).toEqual([['myTurn', 'case', null], ['waiting', 'request', '羅○雄']]);
     const created = await inOrg(rc, (tx) => createProxyRequest(tx, { kind: 'management', draft: { name: '示範住處', address: '臺北市示範區示範路 1 號', anchor: { key: nextAnchorKey() } }, ownerName: '羅先生', now: new Date() }));
     expect(created).not.toBeNull();
-    expect(await rowsOf('e.partner1@example.com')).toMatchObject([{ group: 'waiting', kind: 'request', waitingFor: '羅先生', subject: '委託管理申請' }]);
+    const waiting = (await rowsOf('e.partner1@example.com')).filter((r) => r.group === 'waiting');
+    expect(waiting).toHaveLength(2);
+    expect(waiting.find((r) => r.waitingFor === '羅先生')).toMatchObject({ kind: 'request', subject: '委託管理申請' });
   });
 });
 
