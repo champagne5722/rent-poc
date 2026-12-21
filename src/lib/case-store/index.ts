@@ -46,6 +46,7 @@ export {
   type CaseSummary,
 } from './repository';
 export { justActivated, onCaseActivated } from './activation';
+export { loadCoOwnerConsentMet, loadPrerequisites } from './gate-facts';
 export {
   attachDocument,
   isBrokeredCase,

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import seedJson from '../registry/section-code/seed.json';
 import type { SectionCodeSeed } from '../registry/section-code/types';
 import { PLATFORM_ORG_ID } from '../auth/config';
+import { ATTACH_CONTRACT_SQL } from '../case-store/link-sql';
 import { LAPSED_NOTIFICATION } from '../ownership/messages';
 import { HALF, row, roster as makeRoster, twoHalves } from '../ownership/outcome-cases';
 import type { RosterInput } from '../ownership/roster';
@@ -1032,5 +1033,189 @@ describe('不洩漏：弟弟在王先生上傳、核對、撤回前後得到逐�
     const { contractId } = await wangReady();
     expect(await forContract(orgC, contractId)).toEqual({ status: 'not_applicable' });
     await expect(summaryOf(orgC, contractId)).resolves.toEqual({ status: 'not_applicable' });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #484：同意只來自三種來源，信託的數位受託人必須全體同意
+
+const TRUST = { registration_reason: '信託' } as const;
+
+describe('同意只來自申請人列、核對通過的同意書與管理約定（#484）', () => {
+  it('陳家：父親 1/2 有同意書，大兒子 1/4 是申請人列，二兒子 1/4 沒有表示。同意的應有部分是 3/4，通過', async () => {
+    const chen = makeRoster('common', [row('陳○父', '0001', HALF), row('陳○大', '0002', [1, 4], true), row('陳○二', '0003', [1, 4])]);
+    const { contractId } = await wangReady(chen);
+    expect(await forContract(orgA, contractId)).toMatchObject({ signer_row_no: 2, met: false, agreed_count: 1, agreed_share: { num: '1', den: '4' } });
+    await uploadAndVerify(orgA, contractId, [BY(1, '陳○父')]);
+    expect(await forContract(orgA, contractId)).toMatchObject({ met: true, agreed_count: 2, total: 3, agreed_share: { num: '3', den: '4' }, share_over_two_thirds: true });
+  });
+
+  it('同一個組織認領的其他所有權人沒有同意書時不算同意：認領前後回應逐位元相同', async () => {
+    const { contractId } = await wangReady();
+    const before = JSON.stringify(await forContract(orgA, contractId));
+    // 弟弟也由甲方認領（家族的另一位所有權人）
+    await owner(async () => {
+      const id = newUlid();
+      await db.exec('BEGIN'); // 所有權人與第一版在同一個交易（延遲檢查）
+      await db.query(`INSERT INTO registry.titleholders (id, source) VALUES ($1, 'transcript')`, [id]);
+      await db.query(`SELECT registry.append_titleholder_version($1, 'transcript', 'natural_person', '王○華', NULL, NULL, NULL)`, [id]);
+      await db.query('INSERT INTO registry.titleholder_claims (titleholder_id, org_id, claimed_by) VALUES ($1, $2, NULL)', [id, orgA]);
+      await db.exec('COMMIT');
+    });
+    expect(JSON.stringify(await forContract(orgA, contractId))).toBe(before);
+    expect(JSON.parse(before)).toMatchObject({ met: false, agreed_count: 1 });
+  });
+
+  it('法定代理人或輔助人代簽：共有人本人的簽名欄不成立，不能通過，直接寫入的通過事件也不計入', async () => {
+    const { contractId } = await wangReady();
+    const u = await upload(orgA, contractId);
+    expect(await decide(orgA, u.id, { ...VERIFY_OK, lease: false })).toMatchObject({ outcome: 'checks_failed', detail: 'sign_lease' });
+    expect((await forContract(orgA, contractId)).met).toBe(false);
+    const other = await wangReady();
+    await plant(orgA, other.contractId, { nos: [2], holders: ['王○華'], seqs: ['0002'], event: { check_sign_lease: false } });
+    expect((await forContract(orgA, other.contractId)).met).toBe(false);
+  });
+
+  it('公同共有沒有填應有部分：推定均等的潛在應有部分，全體同意才通過', async () => {
+    const { contractId } = await wangReady(makeRoster('joint', [row('王○明', '0001', null, true), row('王○華', '0002', null), row('王○珍', '0003', null)]));
+    await uploadAndVerify(orgA, contractId, [R2]);
+    expect(await forContract(orgA, contractId)).toMatchObject({ met: false, agreed_share: { num: '2', den: '3' }, minimal_rows: [{ row_no: 3 }] });
+    await uploadAndVerify(orgA, contractId, [R2, R3]);
+    expect(await forContract(orgA, contractId)).toMatchObject({ met: true, by_rule: 'all' });
+  });
+});
+
+describe('信託有數位受託人：必須全體受託人同意（信託法第 28 條，#484）', () => {
+  it('兩位受託人各 3/4 與 1/4：一位出面已逾三分之二，仍然不通過；另一位同意之後通過', async () => {
+    const { contractId } = await wangReady(makeRoster('common', [{ ...row('王○明', '0001', [3, 4], true), ...TRUST }, { ...row('王○華', '0002', [1, 4]), ...TRUST }]));
+    expect(await forContract(orgA, contractId)).toMatchObject({
+      status: 'evaluated', met: false, by_rule: null, share_over_two_thirds: true, minimal_more: 1, candidates: [{ row_no: 2 }], minimal_rows: [{ row_no: 2 }],
+    });
+    await uploadAndVerify(orgA, contractId);
+    expect(await forContract(orgA, contractId)).toMatchObject({ met: true, candidates: [], minimal_rows: [] });
+  });
+
+  it('不是受託人的共有人出面：受託人還沒到齊時不通過，差的人是受託人加上達到門檻需要的人', async () => {
+    const input = makeRoster('common', [
+      row('王○明', '0001', [1, 10], true),
+      { ...row('王○華', '0002', [1, 10]), ...TRUST },
+      { ...row('王○珍', '0003', [1, 10]), ...TRUST },
+      row('王○英', '0004', [6, 10]),
+      row('王○芳', '0005', [1, 10]),
+    ]);
+    const { contractId } = await wangReady(input);
+    // 兩位受託人加王○明是 3 人、3/10：還要第 4 列（6/10）才過半
+    const r = await forContract(orgA, contractId);
+    expect(r).toMatchObject({ met: false, minimal_more: 3 });
+    expect(r.minimal_rows.map((x: Row) => x.row_no)).toEqual([2, 3, 4]);
+    // 7/10 已逾三分之二，但是受託人沒有同意
+    await uploadAndVerify(orgA, contractId, [R4]);
+    expect(await forContract(orgA, contractId)).toMatchObject({ met: false, minimal_more: 2, share_over_two_thirds: true });
+    await uploadAndVerify(orgA, contractId, [R2, R4]);
+    expect((await forContract(orgA, contractId)).minimal_rows.map((x: Row) => x.row_no)).toEqual([3]);
+    await uploadAndVerify(orgA, contractId, [R2, R3, R4]);
+    expect(await forContract(orgA, contractId)).toMatchObject({ met: true });
+  });
+
+  it('只有一位受託人：照原本的門檻，不多要同意。欄位與沒有信託時相同', async () => {
+    const shares = (reason: object) => makeRoster('common', [{ ...row('王○明', '0001', [3, 4], true), ...reason }, row('王○華', '0002', [1, 4])]);
+    const trust = await wangReady(shares(TRUST));
+    const plainOne = await wangReady(shares({}));
+    expect(await forContract(orgA, trust.contractId)).toMatchObject({ met: true, by_rule: 'two_thirds' });
+    expect(JSON.stringify(await forContract(orgA, trust.contractId))).toBe(JSON.stringify(await forContract(orgA, plainOne.contractId)));
+    const two = await wangReady(makeRoster('common', [{ ...row('王○明', '0001', [3, 4], true), ...TRUST }, { ...row('王○華', '0002', [1, 4]), ...TRUST }]));
+    expect(Object.keys(await forContract(orgA, two.contractId)).sort()).toEqual(Object.keys(await forContract(orgA, plainOne.contractId)).sort());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #484：以案件讀共有人同意有沒有完成（主辦組織是出面的屋主）
+
+describe('registry.case_co_owner_consent_met：屋主主辦的租賃案件', () => {
+  const caseMet = (orgId: string, caseId: string, partyId = PARTY_OF[orgId]) =>
+    asMember(orgId, async (tx) => (await tx.query<{ r: unknown }>('SELECT registry.case_co_owner_consent_met($1) AS r', [caseId])).rows[0].r, partyId);
+
+  /** 王先生主辦的租賃案件，連到他的草稿合約。承租人是丙方成員。 */
+  async function wangCase(input: RosterInput | null = twoHalves(1)) {
+    const ready = await wangReady(input);
+    const caseId = newUlid();
+    await asMember(orgA, async (tx) => {
+      await tx.query(
+        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '案件', $3)`,
+        [caseId, orgA, ready.a.unitId],
+      );
+      await tx.query('UPDATE org.contracts SET case_id = $1 WHERE id = $2', [caseId, ready.contractId]);
+      await tx.query(ATTACH_CONTRACT_SQL, [caseId, ready.contractId]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), orgA, caseId, partyC]);
+    });
+    return { ...ready, caseId };
+  }
+
+  it('上傳與待核對時是 false，核對通過是 true，共有人撤回之後是 false', async () => {
+    const { caseId, contractId } = await wangCase();
+    expect(await caseMet(orgA, caseId)).toBe(false);
+    const u = await upload(orgA, contractId);
+    expect(await caseMet(orgA, caseId)).toBe(false);
+    await decide(orgA, u.id);
+    expect(await caseMet(orgA, caseId)).toBe(true);
+    await endConsent(orgA, u.id);
+    expect(await caseMet(orgA, caseId)).toBe(false);
+  });
+
+  it('契約簽完之後是 true：之後的撤回不影響已簽的契約', async () => {
+    const { caseId, contractId } = await wangCase();
+    const id = await uploadAndVerify(orgA, contractId);
+    await asMember(orgA, (tx) => tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]));
+    expect(await endConsent(orgA, id)).toMatchObject({ outcome: 'ended', after_signing: true });
+    expect(await caseMet(orgA, caseId)).toBe(true);
+  });
+
+  it('單獨所有與沒有所有權部的舊物件：true，不需要別人同意', async () => {
+    expect(await caseMet(orgA, (await wangCase(makeRoster('sole', [row('王○明', '0001', [1, 1], true)]))).caseId)).toBe(true);
+    expect(await caseMet(orgA, (await wangCase(null)).caseId)).toBe(true);
+  });
+
+  it('承租人只得到布林，讀不到同意書、人數與名單', async () => {
+    const { caseId, contractId } = await wangCase();
+    expect(await caseMet(orgC, caseId)).toBe(false);
+    await uploadAndVerify(orgA, contractId);
+    expect(await caseMet(orgC, caseId)).toBe(true);
+    await asMember(orgC, async (tx) => {
+      expect((await tx.query('SELECT id FROM org.co_owner_consents')).rows).toEqual([]);
+      expect((await tx.query<{ r: Row }>('SELECT registry.check_co_owner_consent_for_contract($1) AS r', [contractId])).rows[0].r).toEqual({ status: 'not_applicable' });
+    });
+    expect(await summaryOf(orgC, contractId)).toEqual({ status: 'not_applicable' });
+  });
+
+  it('弟弟（同物件的共有人，不是案件成員）與不存在的案件相同：上傳、核對前後都是空值', async () => {
+    const { caseId, contractId, buildingNo } = await wangCase();
+    await joins(orgB, buildingNo, twoHalves(2));
+    expect(await caseMet(orgB, caseId)).toBeNull();
+    await uploadAndVerify(orgA, contractId);
+    expect(await caseMet(orgB, caseId)).toBeNull();
+    expect(await caseMet(orgB, newUlid())).toBeNull();
+  });
+
+  it('呼叫前後 app.org_id 相同：主辦組織、承租人與看不到案件的組織', async () => {
+    const { caseId } = await wangCase();
+    for (const org of [orgA, orgB, orgC]) {
+      const after = await asMember(org, async (tx) => {
+        await tx.query('SELECT registry.case_co_owner_consent_met($1)', [caseId]);
+        return (await tx.query<{ o: string }>(`SELECT current_setting('app.org_id', true) AS o`)).rows[0].o;
+      });
+      expect(after).toBe(org);
+    }
+  });
+
+  it('只回布林，app_rw 能執行、PUBLIC 不能，固定 search_path。排序用的內部函式 app_rw 不能執行', async () => {
+    const rows = await ownerRows(
+      `SELECT p.proname, p.prosecdef, pg_get_function_result(p.oid) AS result, p.proconfig::text AS config,
+              has_function_privilege('app_rw', p.oid, 'EXECUTE') AS rw, has_function_privilege('public', p.oid, 'EXECUTE') AS pub
+         FROM pg_proc p WHERE p.pronamespace = 'registry'::regnamespace AND p.proname IN ('case_co_owner_consent_met', 'sort_consent_rows') ORDER BY 1`,
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ prosecdef: true, result: 'boolean', rw: true, pub: false });
+    expect(rows[1]).toMatchObject({ rw: false, pub: false });
+    for (const r of rows) expect(r.config).toMatch(/search_path=.*pg_temp/);
   });
 });

@@ -184,6 +184,41 @@ describe('前提案件是否生效', () => {
     expect(await prerequisites(operator, lease)).toEqual([]);
   });
 
+  it('別組織主辦的案件：出租人與委託人讀得到前提是否生效，只有種類與布林（#484）', async () => {
+    const mandate = await newCase(operator, 'management');
+    const lease = await newCase(operator, 'lease', { state: 'draft', businessType: 'managed' });
+    await inOrg(operator, (tx) => tx.query(LINK_CASE_SQL, [lease, 'managed_under', mandate]));
+    const as = (partyId: string) =>
+      asSeed(db, () => withTx({ kind: 'org', orgId: owner, partyId }, (tx) => tx.query('SELECT * FROM registry.case_prerequisites($1, $2)', [lease, TODAY]))).then((r) => r.rows);
+    const join = async (relation: string) => {
+      const partyId = newUlid();
+      await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '成員')`, [partyId, `${partyId.toLowerCase()}@example.com`]));
+      await inOrg(operator, (tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`, [newUlid(), operator, lease, partyId, relation]));
+      return partyId;
+    };
+    const lessor = await join('lessor');
+    const lessee = await join('lessee');
+    expect(await as(lessor)).toEqual([{ kind: 'managed_under', effective: true }]);
+    await setState(operator, mandate, 'terminated');
+    expect(await as(lessor)).toEqual([{ kind: 'managed_under', effective: false }]);
+    // 承租人、同一個組織裡不是成員的人、別的組織：和不存在的案件相同
+    expect(await as(lessee)).toEqual([]);
+    expect(await as(newUlid())).toEqual([]);
+    expect(await prerequisites(broker, lease)).toEqual([]);
+    expect(await prerequisites(broker, newUlid())).toEqual([]);
+  });
+
+  it('轉租案件的屋主讀不到包租案件的前提（P0-09 AC5，#484）', async () => {
+    const master = await newCase(operator, 'master_lease');
+    const sub = await newCase(operator, 'sublease', { state: 'draft' });
+    await inOrg(operator, (tx) => tx.query(LINK_CASE_SQL, [sub, 'sublet_under', master]));
+    const partyId = newUlid();
+    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '屋主')`, [partyId, `${partyId.toLowerCase()}@example.com`]));
+    await inOrg(operator, (tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'owner')`, [newUlid(), operator, sub, partyId]));
+    const rows = await asSeed(db, () => withTx({ kind: 'org', orgId: owner, partyId }, (tx) => tx.query('SELECT * FROM registry.case_prerequisites($1, $2)', [sub, TODAY])));
+    expect(rows.rows).toEqual([]);
+  });
+
   it('沒有生效的委託租賃，或案件不是自己的草稿：不帶入', async () => {
     const lease = await newCase(owner, 'lease', { state: 'draft' });
     const link = (orgId: string) => asSeed(db, () => inOrg(orgId, (tx) => tx.query<{ ok: boolean }>('SELECT registry.link_brokering_case($1, $2) AS ok', [lease, TODAY]))).then((r) => r.rows[0]!.ok);

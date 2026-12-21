@@ -98,7 +98,7 @@ const NO_OBJECT_ID = '參數是案件 ID，不是物件或租賃單位的 ID。�
 const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.case_prerequisites': {
     probe: (tx) => tx.query(`SELECT * FROM registry.case_prerequisites($1, (now() AT TIME ZONE 'Asia/Taipei')::date)`, [newUlid()]).then((r) => r.rows),
-    reason: `只回呼叫者組織自己的案件的前提：種類與有沒有生效。${NO_OBJECT_ID}`,
+    reason: `主辦組織，與讀得到 org.case_links 的案件成員（出租人、委託人、受託人）才有列：前提的種類與有沒有生效（#484）。${NO_OBJECT_ID}`,
     disclosure: { kind: 'none', reason: '只回前提的種類與布林。不回前提案件的編號、組織、期間與任何個資（ADR-0112 決議 3）' },
   },
   'registry.brokered_case_org': {

@@ -1,4 +1,5 @@
 import { subjectStateOfContract } from '../case-store/documents';
+import { loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
 import type { DocumentSubjectFacts } from '../case-model';
 import type { CaseMemberRelation, CaseState, BusinessType } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
@@ -10,9 +11,8 @@ import type { CaseListRow } from './row';
 // 新版案件列表讀資料庫（#911）。看得到的範圍交給資料庫的讀取政策（RLS）：
 // 目前組織主辦的案件，加上目前身分是成員（出租人、委託人、受託人等）的別組織案件。這裡不另外篩選。
 // 每種資料各一次查詢，不逐案查：案件、標的、成員、文件項目、前提、共有。再交給 `caseListRowOf` 組成列。
-// 還讀不到的兩件事（列在 #911）：
-// - 共有人同意：資料庫的文件項目只有合約、轉租同意與說明書三種簽署標的，共有人同意（org.co_owner_consents）沒有接到項目的狀態，所以一律當作還沒完成。
-// - 別組織主辦的案件的前提是否生效：定義者函式只回主辦組織自己的案件，屋主那一側當作沒有被擋住（見 db-row.ts）。
+// 共有人同意有沒有完成與前提是否生效，由 `case-store/gate-facts.ts` 讀（#484）：看得到案件的人只得到布林。
+// 別組織主辦的案件，承租人與轉租案件的屋主讀不到前提，當作沒有被擋住（見 db-row.ts）。
 
 interface CaseRow {
   id: string;
@@ -73,13 +73,8 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
       WHERE d.case_id = ANY($1::text[])`,
     [ids],
   );
-  // 前提是否生效只有主辦組織讀得到（定義者函式只回判斷結果，不回別組織是誰）
-  const { rows: links } = await tx.query<{ case_id: string; kind: 'managed_under' | 'sublet_under' | 'brokered_under'; effective: boolean }>(
-    `SELECT k.id AS case_id, p.kind, p.effective
-       FROM org.cases k CROSS JOIN LATERAL registry.case_prerequisites(k.id, $1::date) p
-      WHERE k.org_id = current_setting('app.org_id', true)`,
-    [today],
-  );
+  const prerequisitesBy = await loadPrerequisites(tx, ids, today);
+  const consentMetBy = await loadCoOwnerConsentMet(tx, ids);
   const { rows: hostOrg } = await tx.query<{ org_id: string }>(`SELECT current_setting('app.org_id', true) AS org_id`);
   const myOrg = hostOrg[0]?.org_id ?? null;
 
@@ -97,7 +92,6 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
   const targetsBy = group(targets);
   const membersBy = group(members);
   const documentsBy = group(documents);
-  const linksBy = group(links);
 
   return cases.filter((c) => c.case_kind in BUSINESS_DEFINITIONS).map((c) => {
     const own = targetsBy.get(c.id) ?? [];
@@ -116,7 +110,8 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
       targetCount: own.length,
       coOwned: own.some((t) => t.rental_unit_id !== null && coOwnedUnits.has(t.rental_unit_id)) || docs.some((d) => d.requirement_key.endsWith('.co_owner_consent')),
       members: (membersBy.get(c.id) ?? []).map((m) => ({ relation: m.relation, name: m.name })),
-      prerequisites: (linksBy.get(c.id) ?? []).map((l) => ({ link: l.kind, effective: l.effective })),
+      coOwnerConsentMet: consentMetBy.get(c.id) ?? null,
+      prerequisites: prerequisitesBy.get(c.id) ?? [],
       documents: docs.map((d) => ({
         requirementKey: d.requirement_key,
         completionMethod: d.completion_method,

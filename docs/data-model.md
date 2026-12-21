@@ -76,7 +76,7 @@
 | 起日 | 原因發生日期，沒有則登記日期，再沒有則核對通過的日期（臺北日期） | `registry.record_holding` |
 | 結束 | 不覆寫。節點失效（已驗證的鍵被刪掉）時新增結束紀錄 `node_lapsed`。所有權變更時留下來的共有人，舊的持有關係結束（`superseded`），帶到新所有權部的另開一筆（`carried`） | `holding_endings`、觸發器 `verified_ownership_keys_end_holdings` |
 | 同一列、同一組織 | 一列最多一筆有效的持有關係，一個組織在同一份所有權部最多一筆有效的 | 觸發器 `holdings_guard` |
-| 共有人同意門檻 | 分別共有照民法第 820 條第 1 項（人數與應有部分都過半，或應有部分逾三分之二）。公同共有必須全體同意，依據民法第 828 條第 3 項。契約另有約定不在這次範圍 | `registry.evaluate_consent`、`evaluateConsent` |
+| 共有人同意門檻 | 分別共有照民法第 820 條第 1 項（人數與應有部分都過半，或應有部分逾三分之二）。公同共有必須全體同意，依據民法第 828 條第 3 項。所有權部有兩列以上的登記原因是信託時，另外必須全體受託人同意（信託法第 28 條，#484）。契約另有約定不在這次範圍 | `registry.evaluate_consent`、`evaluateConsent`；信託在 `registry.co_owner_consent_basis` |
 | 資產清冊的持有摘要 | 讀有效的持有關係 | `registry.owned_property_assets` |
 
 不在這次範圍：名單裡有多位所有權人與申請人不在名單內（#416 的名單主張）、動產的預設持有人改讀物件的持有關係、法定代理關係與關係人。
@@ -422,7 +422,7 @@
 | 資產總覽 | 資產健康度 | 指標另定 | 第二步 |
 | 案件的文件狀態 | 從資料庫讀出輸入 | `loadCaseSnapshot`（`src/lib/case-store/dispatch.ts`） | 已實作 |
 | 刊登 | 從資料庫讀出輸入 | `loadListingEligibility`（`src/lib/listings/eligibility.ts`） | 已實作 |
-| 六步骨幹、簽約清單、我的待辦 | 從資料庫讀出完整的 `CaseFacts` | 讀取程式 | 第二步，和畫面一起做。案件列表已做：`loadCaseListRows`（`src/lib/case-list/db-rows.ts`，#911）。共有人同意的完成狀態與別組織前提是否生效還讀不到，見該檔的註解 |
+| 六步骨幹、簽約清單、我的待辦 | 從資料庫讀出完整的 `CaseFacts` | 讀取程式 | 第二步，和畫面一起做。案件列表已做：`loadCaseListRows`（`src/lib/case-list/db-rows.ts`，#911）。共有人同意有沒有完成與別組織主辦的案件的前提是否生效由 `loadCoOwnerConsentMet`、`loadPrerequisites`（`src/lib/case-store/gate-facts.ts`，#484）讀出，只有布林。案件詳情（`src/lib/case-detail/load.ts`）還沒接，由 #1052 做 |
 
 ## 6. 新增一種業務
 

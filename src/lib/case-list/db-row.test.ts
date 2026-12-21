@@ -19,12 +19,34 @@ const base: DbCaseInput = {
   createdOn: '2026-12-10',
   targetCount: 1,
   coOwned: false,
+  coOwnerConsentMet: null,
   members: [{ relation: 'mandator', name: '陳大明' }],
   prerequisites: [],
   documents: [],
 };
 
 describe('caseListRowOf', () => {
+  it('共有人同意的完成狀態讀自資料庫（#484）：沒達到停在確認當事人，達到之後項目是已完成', () => {
+    const seats = [{ relation: 'mandator' as const, name: '陳大明' }, { relation: 'mandatary' as const, name: '王小華' }];
+    const consent = (row: ReturnType<typeof caseListRowOf>) => row.documents.find((d) => d.title === '共有人同意書');
+    const waiting = caseListRowOf({ ...base, members: seats, coOwned: true, coOwnerConsentMet: false }, NOW);
+    expect(waiting.step).toBe('parties');
+    expect(consent(waiting)).toMatchObject({ status: 'todo' });
+    const done = caseListRowOf({ ...base, members: seats, coOwned: true, coOwnerConsentMet: true }, NOW);
+    expect(done.step).toBe('documents');
+    expect(consent(done)).toMatchObject({ status: 'done' });
+    // 業者讀不到所有權部：沒達到就代表需要共有人同意，照樣列出來
+    expect(consent(caseListRowOf({ ...base, members: seats, coOwnerConsentMet: false }, NOW))).toMatchObject({ status: 'todo' });
+    expect(consent(caseListRowOf({ ...base, members: seats, coOwnerConsentMet: true }, NOW))).toBeUndefined();
+  });
+
+  it('別組織主辦的案件：讀得到的前提照實顯示，讀不到的不當成被擋住（#484）', () => {
+    const lease: DbCaseInput = { ...base, isHost: false, caseKind: 'lease', businessType: 'managed', members: [{ relation: 'lessor', name: '陳大明' }] };
+    expect(caseListRowOf({ ...lease, prerequisites: [{ link: 'managed_under', effective: false }] }, NOW).blockedBy).toEqual(['委託管理案件']);
+    expect(caseListRowOf({ ...lease, prerequisites: [{ link: 'managed_under', effective: true }] }, NOW).blockedBy).toEqual([]);
+    expect(caseListRowOf(lease, NOW).blockedBy).toEqual([]);
+  });
+
   it('草稿的委託管理案件：標題是資產名稱，步驟、進度由案件模型推導', () => {
     const row = caseListRowOf(base, NOW);
     expect(row).toMatchObject({ id: base.id, title: '忠孝東路七段 1 號', kind: 'management', state: 'draft', statusClass: 'not_started', host: base.hostName, termEnd: null });

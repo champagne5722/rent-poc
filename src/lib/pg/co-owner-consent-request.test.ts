@@ -194,6 +194,7 @@ async function seedManager(): Promise<string> {
 }
 
 interface RequestOptions {
+  kind?: 'master_lease' | 'management';
   practice?: string;
   acceptedHoursAgo?: number;
   contractSent?: boolean;
@@ -212,7 +213,7 @@ async function request(ownerOrg: string, unitIds: string[], options: RequestOpti
       `INSERT INTO registry.mandate_requests
          (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at, owner_org_id, claimed_at, submitted_at,
           accepted_at, manager_employment_id, contract_sent_at, closed_at, closed_by)
-       VALUES ($1, 'master_lease', $2, $3, $4, $5, $6, $7, $8, $9, $7, $7, $10, $11, $12, $13, $14)`,
+       VALUES ($1, $15, $2, $3, $4, $5, $6, $7, $8, $9, $7, $7, $10, $11, $12, $13, $14)`,
       [
         id,
         options.practice ?? practiceOrg,
@@ -228,6 +229,7 @@ async function request(ownerOrg: string, unitIds: string[], options: RequestOpti
         options.contractSent ? new Date(now - 60_000) : null,
         status === 'ended' ? new Date(now - 60_000) : null,
         status === 'ended' ? 'practice' : null,
+        options.kind ?? 'master_lease',
       ],
     );
     for (const u of unitIds) await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [id, u]);
@@ -947,5 +949,69 @@ describe('合約路徑不受影響', () => {
     expect(defs).toContain('org.co_owner_consents: UNIQUE (org_id, subject_id, seq)');
     expect(defs).toContain('registry.co_owner_consent_resolutions: UNIQUE (org_id, subject_id, seq)');
     expect(defs.filter((d) => d.includes('contract_id') && !/REFERENCES (org\.)?contracts\(/.test(d))).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #484：以案件讀共有人同意有沒有完成（主辦組織是業者）
+
+describe('registry.case_co_owner_consent_met：業者主辦的案件', () => {
+  const caseMet = (orgId: string, caseId: string, partyId = PARTY_OF[orgId]) =>
+    asMember(orgId, async (tx) => (await tx.query<{ r: unknown }>('SELECT registry.case_co_owner_consent_met($1) AS r', [caseId])).rows[0].r, partyId);
+
+  /** 業者主辦的案件。屋主是出租人。 */
+  async function practiceCase(requestId: string, unitId: string, kind = 'master_lease') {
+    const caseId = newUlid();
+    await asMember(practiceOrg, async (tx) => {
+      await tx.query(
+        `INSERT INTO org.cases (id, org_id, case_kind, state, title, rental_unit_id, source_request_id) VALUES ($1, $2, $3, 'draft', '案件', $4, $5)`,
+        [caseId, practiceOrg, kind, unitId, kind === 'sublease' ? null : requestId],
+      );
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), practiceOrg, caseId, partyA]);
+    });
+    return caseId;
+  }
+
+  it('業者與屋主得到同一個布林，等於送簽用的判定；共有人撤回之後回到 false', async () => {
+    const { requestId, unitId } = await wangRequest();
+    const caseId = await practiceCase(requestId, unitId);
+    expect(await caseMet(practiceOrg, caseId)).toBe(false);
+    expect(await caseMet(orgA, caseId)).toBe(false);
+    const consentId = await uploadAndVerify(requestId, unitId);
+    expect(await caseMet(practiceOrg, caseId)).toBe(true);
+    expect(await caseMet(practiceOrg, caseId)).toBe(await met(practiceOrg, requestId, unitId));
+    expect(await caseMet(orgA, caseId)).toBe(true);
+    await endConsent(orgA, consentId);
+    expect(await caseMet(practiceOrg, caseId)).toBe(false);
+  });
+
+  it('委託管理的多個標的：任何一個單位沒達到就是 false；來源申請結束之後也是 false', async () => {
+    const one = await wangEstablished();
+    const two = await wangEstablished();
+    const requestId = await request(orgA, [one.a.unitId, two.a.unitId], { kind: 'management' });
+    const caseId = await practiceCase(requestId, one.a.unitId, 'management');
+    await asMember(practiceOrg, (tx) =>
+      tx.query(`INSERT INTO org.case_targets (id, org_id, case_id, asset_type, asset_id, rental_unit_id) VALUES ($1, $2, $3, 'property', $4, $5)`, [newUlid(), practiceOrg, caseId, two.a.anchorId, two.a.unitId]));
+    await uploadAndVerify(requestId, one.a.unitId);
+    expect(await caseMet(practiceOrg, caseId)).toBe(false);
+    await uploadAndVerify(requestId, two.a.unitId);
+    expect(await caseMet(practiceOrg, caseId)).toBe(true);
+    await owner(() => db.query(`UPDATE registry.mandate_requests SET status = 'ended', closed_at = now(), closed_by = 'practice' WHERE id = $1`, [requestId]));
+    expect(await caseMet(practiceOrg, caseId)).toBe(false);
+  });
+
+  it('別的業者、弟弟的組織、同一個屋主組織裡不是案件成員的人：空值，和不存在的案件相同', async () => {
+    const { requestId, unitId } = await wangRequest();
+    const caseId = await practiceCase(requestId, unitId);
+    await uploadAndVerify(requestId, unitId);
+    expect(await caseMet(otherPracticeOrg, caseId)).toBeNull();
+    expect(await caseMet(orgB, caseId)).toBeNull();
+    expect(await caseMet(orgA, caseId, partyAViewer)).toBeNull();
+    expect(await caseMet(practiceOrg, newUlid())).toBeNull();
+  });
+
+  it('轉租案件不檢查共有人同意：空值', async () => {
+    const { requestId, unitId } = await wangRequest();
+    expect(await caseMet(practiceOrg, await practiceCase(requestId, unitId, 'sublease'))).toBeNull();
   });
 });

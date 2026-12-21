@@ -22,6 +22,9 @@ export const CONSENT_STATUTE = '民法第 820 條第 1 項';
 /** 公同共有的條文名稱（必須全體同意）。 */
 export const CO_OWNER_JOINT_STATUTE = '民法第 828 條第 3 項';
 
+/** 信託有數位受託人的條文名稱（必須全體受託人同意）。 */
+export const CO_TRUSTEE_STATUTE = '信託法第 28 條';
+
 /** 所有權部的一列。 */
 export interface ConsentRow {
   rowNo: number;
@@ -312,6 +315,8 @@ export function consentShortfallMessage(evaluation: ConsentEvaluation, options: 
         : '應有部分合計剛好 1/2，必須逾 1/2。'
       : `應有部分合計還要增加逾 ${fractionLabel(e.shareGapToHalf)}，才逾 1/2。`,
   ];
+  // 門檻已經達到卻沒有通過，只有一種情形：信託的受託人還沒全體同意（#484，資料庫的 co_owner_consent_basis）
+  if (e.shareOverTwoThirds || (e.countGap === 0 && e.shareOverHalf)) sentences.push(`${CO_TRUSTEE_STATUTE}：信託有數位受託人時，必須全體受託人同意。`);
   if (e.minimalRows) {
     sentences.push(`需要你與${e.minimalRows.map(rowLabel).join('、')}同意。`);
   } else if (e.candidates.length > 0) {
