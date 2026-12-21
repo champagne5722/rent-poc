@@ -9,6 +9,8 @@ import { blocked, record, type SeedCtx } from './ctx';
 import { FlowBlocked } from './contract-flow';
 import { seedInquiry, seedListing } from './listings';
 import { ownerRequests, requestSettledAt, seedRequest } from './requests';
+import { proxyRequests, seedProxyRequest } from './proxy-requests';
+import { paperConsentAtOf, pendingPaperConsentRecs, uploadPaperConsent } from './consents';
 import { seedSigning } from './signing';
 import { seedHostMovables } from './movables';
 import { addDays, shiftDate, type SpecDate } from '../dates';
@@ -62,6 +64,10 @@ export function buildOps(ctx: SeedCtx): Op[] {
 
   for (const rq of ownerRequests(ctx)) {
     ops.push({ at: requestSettledAt(rq), rank: RANK.request, label: `申請 ${rq.code}`, run: () => seedRequest(ctx, rq) });
+  }
+
+  for (const rq of proxyRequests(ctx)) {
+    ops.push({ at: requestSettledAt(rq), rank: RANK.request, label: `代辦申請 ${rq.code}`, run: () => seedProxyRequest(ctx, rq) });
   }
 
   const addContract = (rec: CaseRec, patch: DriveInput['patch']) => {
@@ -121,6 +127,9 @@ export function buildOps(ctx: SeedCtx): Op[] {
   }
   for (const rec of draftFillRecs(ctx)) {
     ops.push({ at: draftFillAtOf(ctx, rec), rank: RANK.after, label: `草稿 ${rec.code}`, run: guard(rec, () => fillDraft(ctx, rec)) });
+  }
+  for (const rec of pendingPaperConsentRecs(ctx)) {
+    ops.push({ at: paperConsentAtOf(ctx, rec), rank: RANK.after, label: `紙本同意書 ${rec.code}`, run: () => uploadPaperConsent(ctx, rec) });
   }
   for (const rec of ctx.data.listings as readonly ListingRec[]) {
     ops.push({ at: noon(rec.publishedOn), rank: RANK.listing, label: `刊登 ${rec.code}`, run: () => seedListing(ctx, rec) });

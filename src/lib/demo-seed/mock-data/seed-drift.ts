@@ -58,11 +58,8 @@ export const KNOWN_SEED_DRIFT: ReadonlyArray<{ key: string; reason: string }> = 
   // 同一家業者先受託管理、再受託招租，招租到期之後讀不到租賃單位
   { key: 'd.admin@example.com RE-03 健康度', reason: `${UNIT_0001_ARCHIVED}所以算不出「租約 60 天內到期」。` },
   { key: 'd.admin@example.com RE-03 0001 套房 案件', reason: UNIT_0001_ARCHIVED },
-  // 共有人同意（case_consents）與健康度訊號（health）
-  { key: 'chen.ming@example.com RE-04 健康度', reason: '「確認當事人卡住超過 7 天」來自 L-02；資料庫的健康度推導還沒有這個訊號，L-02 的紙本同意書與法定代理也還寫不進去（共有人同意）。' },
+  // 健康度訊號（blocked.ts 的 health）
+  { key: 'chen.ming@example.com RE-04 健康度', reason: '「確認當事人卡住超過 7 天」來自 L-02；資料庫的健康度推導還沒有這個訊號（#1113）。L-02 的紙本同意書已在待核對（#1207）。' },
   ...sameDriftFor(['lin@example.com', 'd.admin@example.com'], 'RE-17 健康度', VACANCY_RE17),
   ...sameDriftFor(['wang@example.com', 'a.admin@example.com'], 'RE-07 健康度', OVERDUE_L05E),
-  // 代辦申請（blocked.ts 的 proxy）
-  { key: 'e.partner1@example.com RE-14 物件', reason: 'RE-14 屬代辦帳號，由代辦申請建立；代辦申請做不到（代辦申請）。' },
-  { key: 'lee.proxy@example.com 帳號', reason: '代辦帳號與它的組織由代辦申請建立；代辦申請做不到（代辦申請）。' },
 ];

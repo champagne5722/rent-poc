@@ -70,7 +70,7 @@ export function moveOutAt(rec: MoveOutRec): Date {
 }
 
 /** 案件的主辦組織做一步（asOrg）。 */
-export async function asHost<T>(ctx: SeedCtx, rec: MoveOutRec, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<unknown>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
+export async function asHost<T, C = unknown>(ctx: SeedCtx, rec: MoveOutRec, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<C>, fn: (tx: OrgTx, checked: C) => Promise<T>): Promise<T> {
   return asOrg(ctx, rec.host, when, kind, check, fn);
 }
 

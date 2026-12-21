@@ -53,8 +53,9 @@ import type {
 // 稽核事件與業務資料在同一個交易。代操作時（onBehalf 為真）payload 多一個 onBehalf: true。
 
 const ORG = `current_setting('app.org_id', true)`;
-// 資料庫的今天。control.clock_now() 對網站的身分永遠是 now()，只有種子在交易內撥過時鐘時是撥的值（ADR-0115 第 4 點，#1206）
-const TODAY = `(control.clock_now() AT TIME ZONE 'Asia/Taipei')::date`;
+// 資料庫的現在與今天。control.clock_now() 對網站的身分永遠是 now()，只有種子在交易內撥過時鐘時是撥的值（ADR-0115 第 4 點，#1206）
+const NOW = 'control.clock_now()';
+const TODAY = `(${NOW} AT TIME ZONE 'Asia/Taipei')::date`;
 
 const OPEN_STATES: readonly RepairState[] = ['reported', 'in_progress'];
 
@@ -689,7 +690,7 @@ export async function transitionRepair(
   const base: [string, string] = [record.id, record.caseId];
 
   if (input.transition.input.type === 'start') {
-    await tx.query(`UPDATE org.repair_records SET state = $3, started_at = now(), handler_party_id = COALESCE(handler_party_id, $4), updated_at = now() ${where}`, [
+    await tx.query(`UPDATE org.repair_records SET state = $3, started_at = ${NOW}, handler_party_id = COALESCE(handler_party_id, $4), updated_at = now() ${where}`, [
       ...base,
       decision.state,
       input.actorPartyId,
@@ -702,7 +703,7 @@ export async function transitionRepair(
     if (completedOn < record.reportedOn) return { ok: false, reason: 'completed_before_reported' };
     await tx.query(
       `UPDATE org.repair_records
-          SET state = $3, completed_at = now(), completed_on = $4::date, repaired_by = $5, cost = $6, payer = $7, advanced_by = $8,
+          SET state = $3, completed_at = ${NOW}, completed_on = $4::date, repaired_by = $5, cost = $6, payer = $7, advanced_by = $8,
               settlement_method = $9, settlement_on = $10::date, handler_party_id = COALESCE(handler_party_id, $11), updated_at = now()
         ${where}`,
       [...base, decision.state, completedOn, extras.repairedBy, cost, payer, extras.advancedBy, extras.settlementMethod, extras.settlementOn, input.actorPartyId],

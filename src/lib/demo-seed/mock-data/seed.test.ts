@@ -67,7 +67,7 @@ describe('runMockSeed：連續執行', () => {
 });
 
 describe('runMockSeed：帳號、組織與核對', () => {
-  it('30 個可登入帳號、14 個組織（含部署後驗收專用的 3 個）、7 個業別、9 位執業人員任職核對通過加 1 位待核對', async () => {
+  it('30 個可登入帳號加 1 個代辦帳號、15 個組織（含代辦帳號的 1 個、部署後驗收專用的 3 個）、7 個業別、9 位執業人員任職核對通過加 1 位待核對', async () => {
     const n = await kit.asOwner(async (db) => {
       const q = async (sql: string) => (await db.query<{ n: number }>(sql)).rows[0].n;
       return {
@@ -80,10 +80,10 @@ describe('runMockSeed：帳號、組織與核對', () => {
         liveHoldings: await q('SELECT count(*)::int AS n FROM registry.live_holdings'),
       };
     });
-    // 組織多 2 個是測試環境本來就有的 A、B 組織；規格的 28 個帳號扣掉代辦帳號（由代辦申請建立），再加部署後驗收專用組織的 1 個帳號與 1 個組織（#1059），以及委託案件用的代管業者與屋主各 1 個帳號與 1 個組織，業者多 1 個代管業別與 1 位執業人員（#1188）
-    expect(n).toMatchObject({ users: 30, orgs: 16, licenses: 7, employments: 9, pendingEmployments: 1 });
-    // 規格有 18 個已成立的物件；RE-14 屬代辦帳號，由代辦申請建立，這裡是 17 個；再加部署後驗收專用組織的 1 棟（#1059）與委託案件屋主的 1 棟（#1188）
-    expect(n.establishedAnchors).toBe(19);
+    // 組織多 2 個是測試環境本來就有的 A、B 組織；規格的 28 個帳號（代辦帳號由代辦申請建立，#1207），再加部署後驗收專用組織的 1 個帳號與 1 個組織（#1059），以及委託案件用的代管業者與屋主各 1 個帳號與 1 個組織，業者多 1 個代管業別與 1 位執業人員（#1188）
+    expect(n).toMatchObject({ users: 31, orgs: 17, licenses: 7, employments: 9, pendingEmployments: 1 });
+    // 規格有 18 個已成立的物件（RE-14 屬代辦帳號，由代辦申請建立，#1207）；再加部署後驗收專用組織的 1 棟（#1059）與委託案件屋主的 1 棟（#1188）
+    expect(n.establishedAnchors).toBe(20);
     expect(n.liveHoldings).toBeGreaterThanOrEqual(17);
   });
 
@@ -191,9 +191,9 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
     expect(c.map((l) => [l.status, l.unlisted_reason])).toEqual([['unlisted', 'case_ended'], ['unlisted', 'case_signing'], ['unlisted', 'case_signing']]);
   });
 
-  it('仍做不到的項目列出原因：代辦、點交、修繕、入帳', () => {
+  it('仍做不到的項目列出原因：共有人同意、點交、修繕、帳務', () => {
     const steps = first.filter((s) => s.result === 'blocked').map((s) => s.step);
-    for (const word of ['代辦申請', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
+    for (const word of ['共有人同意', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
   });
 
   it('包租與轉租（ADR-0116）：包租、轉租與 RE-10 的刊登都沒有列在做不到的項目', () => {

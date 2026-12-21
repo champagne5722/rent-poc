@@ -13,7 +13,7 @@ import { unitHandle } from './properties';
 
 // 申請（build-order：requests）。正式的順序：業者建連結，屋主組織領取、送出，業者接受或不接受。
 // 時間用規格的日期（中午）注入，申請的狀態與期限才會是規格要的樣子。
-// 代辦申請（RQ-03、RQ-07）走代辦流程，另外處理。
+// 代辦申請（RQ-03、RQ-07）走代辦流程，在 proxy-requests.ts。
 
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 
@@ -40,7 +40,7 @@ export function assigneeOfRequest(ctx: SeedCtx, code: RequestCode): AccountEmail
   return practiceActorEmail(rq, email?.email);
 }
 
-async function acceptAs(ctx: SeedCtx, tx: OrgTx, rq: RequestRec, requestId: string, at: Date): Promise<void> {
+export async function acceptAs(ctx: SeedCtx, tx: OrgTx, rq: RequestRec, requestId: string, at: Date): Promise<void> {
   const assignee = assigneeOfRequest(ctx, rq.code);
   const wanted = displayNameFromEmail(assignee);
   const candidates = await listManagerCandidates(tx, at, rq.kind);
