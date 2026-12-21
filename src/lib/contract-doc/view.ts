@@ -4,7 +4,7 @@ import type { DocActionKey } from './actions';
 import type { DraftSendPlan } from './send-plan';
 
 // 新版文件頁的資料形狀（#875，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md 的 4.6）。
-// 合約是案件底下的文件，沒有自己的列表。畫面吃這個形狀；資料庫的資料由 derive.ts 換成這個形狀（#914），還沒寫入資料庫的部分仍由示範資料換成。
+// 合約是案件底下的文件，沒有自己的列表。畫面吃這個形狀；資料庫的資料由 derive.ts 換成這個形狀（#914、#986）。
 
 export type SignStatus = 'signed' | 'current' | 'waiting' | 'declined';
 
@@ -30,7 +30,7 @@ export interface ContractDocSigner {
 }
 
 export interface ContractDocView {
-  /** 網址上的代號。資料庫的合約是合約的 ID（org.contracts.id）；示範資料是案件代號。 */
+  /** 網址上的代號：合約的 ID（org.contracts.id）。 */
   id: string;
   caseId: string;
   /** 麵包屑的案件名稱：資產名稱。 */

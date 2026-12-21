@@ -3,9 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailView, CaseMainAction } from '@/lib/case-detail/view';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import CaseDetailNext from './CaseDetailNext';
+import { signingLease } from './test-fixtures';
 
 // 新版案件詳情的主要動作（#945）。動作由 lib/contract-doc/actions 的同一份判斷給出（load.test.ts 與 actions.test.ts 驗證），
 // 這裡檢查畫面：按鈕種類與順序、每個畫面至多一顆主要按鈕、缺項的說明、案件成員與沒有權限的人看不到。
@@ -13,7 +13,7 @@ import CaseDetailNext from './CaseDetailNext';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-const base = demoCaseDetail(detailAccountsFor('L-04')[0].email, 'L-04', '2026-12-17')!;
+const base = signingLease();
 const SIGNERS = [{ order: 1, role: '承租人', name: '林小華' }, { order: 2, role: '出租人', name: '陳大明' }];
 const action = (over: Partial<CaseMainAction> = {}): CaseMainAction => ({ contractId: '01JABCDEFGHJKMNPQRSTVWXYZ0', documentName: '住宅租賃契約', keys: ['send'], primary: 'send', sendPlan: { blockers: [], signers: SIGNERS }, ...over });
 const render = (mainAction?: CaseMainAction, over: Partial<CaseDetailView> = {}) => renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...base, scope: 'host', ...over, ...(mainAction ? { mainAction } : {}) } }));

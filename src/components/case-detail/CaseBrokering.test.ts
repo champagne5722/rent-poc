@@ -3,10 +3,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailBrokering, CaseDetailView } from '@/lib/case-detail/view';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import CaseDetailNext from './CaseDetailNext';
 import { AssignBrokerForm } from './CaseBrokering';
 import { UploadDisclosureForm } from './UploadDisclosureForm';
+import { signingLease } from './test-fixtures';
 
 // 經紀業者在委託租賃案件頁的兩個操作（#1048）：指派經紀人、上傳不動產說明書。
 // 欄位各 1 個，不到 5 個，所以用對話框（Modal）；容器在按下之前不出現。
@@ -14,7 +14,7 @@ import { UploadDisclosureForm } from './UploadDisclosureForm';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-const base = demoCaseDetail(detailAccountsFor('L-04')[0].email, 'L-04', '2026-12-17')!;
+const base = signingLease();
 const task = (over: Partial<CaseDetailBrokering['tasks'][number]> = {}): CaseDetailBrokering['tasks'][number] => ({
   leaseCaseId: '01JABCDEFGHJKMNPQRSTVWXYZ0',
   label: 'VWXYZ0',

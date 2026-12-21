@@ -1,6 +1,5 @@
 // @vitest-environment node
-import { createElement, type ReactElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ContractDocNext, { type ContractDocNextProps } from '@/components/contract-doc/ContractDocNext';
 import type { ContractDocLoad } from '@/lib/contract-doc/load';
@@ -8,17 +7,11 @@ import { Unauthenticated } from '@/lib/request-context';
 import ContractDetailPage from './page';
 import ForbiddenDetail from './ForbiddenDetail';
 
-// 文件頁（#875、#914、#955）：新版是唯一的畫面（不帶 ui=next），要登入。
-// 網址是合約的 ID 時讀資料庫，是示範資料的案件代號時是示範資料（只在示範與測試環境）。
+// 文件頁（#875、#914、#955、#986）：新版是唯一的畫面（不帶 ui=next），要登入，一律讀資料庫。
+// 網址是合約的 ID；不是 ID 的網址是找不到，網址上的 ?account= 不理它。
 
 const state = vi.hoisted(() => ({ error: null as Error | null, notFound: false, doc: { kind: 'not_found' } as ContractDocLoad, loaded: [] as string[] }));
 const CONTRACT_ID = '01HZ0000000000000000ABCDEF';
-vi.mock('@/lib/current-request-context', () => ({
-  requestContext: async () => {
-    if (state.error) throw state.error;
-    return { kind: 'org' };
-  },
-}));
 vi.mock('@/lib/contract-doc/load', () => ({
   loadContractDoc: async (id: string) => {
     state.loaded.push(id);
@@ -39,11 +32,7 @@ vi.mock('next/navigation', () => ({
 
 type AnyElement = ReactElement<Record<string, unknown>>;
 const params = (id: string) => Promise.resolve({ id });
-const open = async (id: string, searchParams: { account?: string } = {}) => (await ContractDetailPage({ params: params(id), searchParams: Promise.resolve(searchParams) })) as AnyElement;
-const openNext = async (id: string, account?: string) => {
-  const wrapper = await open(id, { account });
-  return (await (wrapper.type as (p: unknown) => Promise<AnyElement>)(wrapper.props)) as unknown as ReactElement<ContractDocNextProps>;
-};
+const open = async (id: string, searchParams: { notice?: string } = {}) => (await ContractDetailPage({ params: params(id), searchParams: Promise.resolve(searchParams) })) as AnyElement;
 
 beforeEach(() => {
   state.error = null;
@@ -52,57 +41,15 @@ beforeEach(() => {
   state.loaded = [];
 });
 
-describe('合約詳情頁', () => {
-  it('account 選示範帳號，帶出這份合約；畫面沒有示範標示（#981）', async () => {
-    const el = await openNext('L-04', 'd.admin@example.com');
-    expect(el.type).toBe(ContractDocNext);
-    expect(el.props.doc.documentName).toBe('住宅租賃契約書');
-    expect(Object.keys(el.props).sort()).toEqual(['doc']);
-    const html = renderToStaticMarkup(createElement(ContractDocNext, el.props));
-    expect(html).not.toContain('示範資料');
-    expect(html).not.toContain('示範帳號');
-  });
-
-  it('示範資料的包租案件帶附件區段的兩個連結；其他案件不帶', async () => {
-    expect((await openNext('P-04')).props.doc.attachments?.map((a) => a.kind)).toEqual(['condition', 'repair']);
-    expect((await openNext('L-04', 'd.admin@example.com')).props.doc.attachments).toBeNull();
-  });
-
-  it('帳號看不到這件案件、或案件沒有合約時，是找不到', async () => {
-    await expect(openNext('L-04', 'a.admin@example.com')).rejects.toThrow('not-found');
-    expect(state.notFound).toBe(true);
-    await expect(openNext('L-01', 'lin@example.com')).rejects.toThrow('not-found');
-    await expect(openNext('nope')).rejects.toThrow('not-found');
-  });
-
-  it('帶了不存在的示範帳號，是找不到，不退回預設帳號', async () => {
-    await expect(openNext('L-04', 'nobody@example.com')).rejects.toThrow('not-found');
-    expect(state.notFound).toBe(true);
-  });
-
-  it('沒帶 account 時，預設帳號看不到的案件改用第一個看得到的帳號', async () => {
-    const el = await openNext('L-04');
-    expect(el.props.doc.id).toBe('L-04');
-  });
-
-  it('沒有登入時導向登入頁，登入後回到同一份文件', async () => {
-    state.error = new Unauthenticated();
-    await expect(openNext('L-04')).rejects.toThrow('redirect:/login?next=%2Fcontracts%2FL-04');
-  });
-
-  it('示範環境以外，示範資料的案件代號是找不到（#955）', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    try {
-      await expect(openNext('L-04', 'd.admin@example.com')).rejects.toThrow('not-found');
-      expect(state.notFound).toBe(true);
-    } finally {
-      vi.unstubAllEnvs();
+describe('合約詳情頁：不是合約 ID 的網址（#986）', () => {
+  it('舊的示範代號是找不到，不讀資料庫，也不分登入與否', async () => {
+    for (const code of ['L-04', 'P-04', 'nope']) {
+      await expect(open(code)).rejects.toThrow('not-found');
     }
-  });
-
-  it('示範資料的案件代號不讀資料庫', async () => {
-    await openNext('L-04', 'd.admin@example.com');
+    expect(state.notFound).toBe(true);
     expect(state.loaded).toEqual([]);
+    state.error = new Unauthenticated();
+    await expect(open('L-04')).rejects.toThrow('not-found');
   });
 });
 
@@ -117,10 +64,11 @@ describe('文件頁：網址是合約的 ID（#914）', () => {
     expect(el.props.doc).toBe(view);
   });
 
-  it('帶了 account 也不理它：資料庫的合約不看示範帳號', async () => {
+  it('網址帶了 account 也不理它：不看示範帳號，頁面不接這個參數', async () => {
     state.doc = { kind: 'ok', doc: view };
-    const el = (await open(CONTRACT_ID, { account: 'd.admin@example.com' })) as unknown as ReactElement<ContractDocNextProps>;
-    expect(el.props.doc).toBe(view);
+    const wrapper = (await ContractDetailPage({ params: params(CONTRACT_ID), searchParams: Promise.resolve({ account: 'd.admin@example.com' } as never) })) as unknown as ReactElement<ContractDocNextProps>;
+    expect(wrapper.props.doc).toBe(view);
+    expect(Object.keys(wrapper.props).sort()).toEqual(['doc', 'notice']);
   });
 
   it('讀不到（別的組織、不存在、沒有權限）是找不到', async () => {

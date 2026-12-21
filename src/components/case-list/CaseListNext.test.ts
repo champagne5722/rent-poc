@@ -2,28 +2,26 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import { buildListView, defaultViewState } from '@/lib/list-workspace/view';
 import { subjectStateOfContract } from '@/lib/case-store/documents';
 import type { CaseListRow } from '@/lib/case-list/row';
 import type { ListRule } from '@/lib/list-workspace/types';
-import { DEMO_CASE_ACCOUNTS, demoCaseRows } from '@/lib/demo-seed/mock-data/case-list-rows';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import CaseListNext, { caseListConfig } from './CaseListNext';
 import CaseListPeek from './CaseListPeek';
+import { CASE_ROWS, caseRow } from './test-fixtures';
 
-// 新版案件列表的畫面（#872）。看得到哪些案件在 case-list-rows.test.ts，這裡檢查畫面有沒有把它們寫出來。
+// 新版案件列表的畫面（#872）。列怎麼組出來在 lib/case-list 的測試，這裡檢查畫面有沒有把它們寫出來；資料用 test-fixtures.ts，不依賴示範資料。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
-const TODAY = '2026-12-17';
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-const rowsOf = (email: AccountEmail) => demoCaseRows(email, TODAY);
-const page = (email: AccountEmail) => text(renderToStaticMarkup(createElement(CaseListNext, { rows: rowsOf(email) })));
+const rows = [...CASE_ROWS];
+const page = () => text(renderToStaticMarkup(createElement(CaseListNext, { rows })));
 
 describe('新版案件列表', () => {
   it('標題是選單名稱，頁首沒有示範資料標示與帳號切換（#981）；檢視分頁是進行中、全部、已結束', () => {
-    const t = page('a.admin@example.com');
+    const t = page();
     expect(t).toContain('|案件|');
     expect(t).not.toContain('示範資料');
     expect(t).not.toContain('示範帳號');
@@ -31,17 +29,16 @@ describe('新版案件列表', () => {
     expect(at.every((i) => i > -1)).toBe(true);
   });
 
-  it('預設不顯示已結束的案件：林小姐的已放棄案件不在預設的列裡', () => {
-    const rows = rowsOf('lin@example.com');
+  it('預設不顯示已結束的案件：已放棄的案件不在預設的列裡', () => {
     const ended = rows.filter((r) => r.statusClass === 'ended');
     expect(ended.length).toBeGreaterThan(0);
-    const t = page('lin@example.com');
+    const t = page();
     // 預設檢視的列數加已結束的列數等於全部
     expect(t).toContain(`|${rows.length - ended.length} / ${rows.length}|`);
   });
 
   it('每一列看得到案件種類、狀態與到簽約的進度', () => {
-    const t = page('d.admin@example.com');
+    const t = page();
     expect(t).toContain('|委託管理案件|');
     expect(t).toContain('|租賃案件|');
     expect(t).toContain('|簽署中|');
@@ -49,13 +46,13 @@ describe('新版案件列表', () => {
   });
 
   it('列的標題是資產名稱，不是案件代號', () => {
-    const t = page('b.admin@example.com');
-    for (const r of rowsOf('b.admin@example.com').filter((x) => x.statusClass !== 'ended')) expect(t).toContain(`|${r.title}|`);
+    const t = page();
+    for (const r of rows.filter((x) => x.statusClass !== 'ended')) expect(t).toContain(`|${r.title}|`);
     expect(t).not.toMatch(/\b[PS]-\d{2}[a-z]?\b/);
   });
 
   it('摘要：六步的位置、到簽約的文件項目與狀態', () => {
-    const row = rowsOf('d.admin@example.com').find((r) => r.state === 'signing')!;
+    const row = rows.find((r) => r.state === 'signing')!;
     const t = text(renderToStaticMarkup(createElement(CaseListPeek, { row, caseName: '租賃案件' })));
     for (const step of ['建立', '確認當事人', '準備合約與文件', '簽署', '進行中', '結束']) expect(t).toContain(`|${step}|`);
     expect(t).toContain('簽署中');
@@ -63,21 +60,19 @@ describe('新版案件列表', () => {
   });
 
   it('摘要的「開啟完整頁」開到這一件的詳情，連結不帶 ?account=（#981）', () => {
-    const rows = rowsOf('d.admin@example.com');
     const config = caseListConfig(rows);
     expect(config.open.href?.(rows[0])).toBe(`/cases/${rows[0].id}`);
     expect(config.open.href?.({ ...rows[0], id: '01JDBCASE' })).toBe('/cases/01JDBCASE');
   });
 
   it('頁首沒有示範資料標示，也沒有示範帳號切換（#981）', () => {
-    const rows = rowsOf('d.admin@example.com');
     const html = renderToStaticMarkup(createElement(CaseListNext, { rows }));
     expect(html).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
   });
 
   it('摘要不寫示範資料與還沒寫進資料庫（#981）', () => {
-    const [row] = rowsOf('d.admin@example.com');
+    const [row] = rows;
     const note = text(renderToStaticMarkup(createElement(CaseListPeek, { row, caseName: '租賃案件' })));
     expect(note).not.toContain('示範資料');
     expect(note).not.toContain('還沒寫進資料庫');
@@ -91,7 +86,7 @@ describe('新版案件列表', () => {
 
 // 文件狀態篩選（#953，規格 #994）。測試縫是篩選的純函式：給定列與條件，哪些列被留下。
 describe('文件狀態篩選', () => {
-  const [template] = rowsOf('d.admin@example.com');
+  const template = caseRow();
   const mk = (id: string, documentStates: CaseListRow['documentStates'], over: Partial<CaseListRow> = {}): CaseListRow => ({ ...template, id, documentStates, ...over });
   const config = caseListConfig([template]);
   const docRule = (value: string[]): ListRule => ({ path: ['documentState'], operator: 'is_any_of', value });
@@ -178,7 +173,7 @@ describe('只看合約文件時，文件狀態的結果與舊合約列表一致'
   const oldFilter = (status: string, filter: 'signing' | 'draft' | 'completed' | 'declined' | 'voided') =>
     filter === 'signing' ? ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'].includes(status) : status === filter;
 
-  const [template] = rowsOf('d.admin@example.com');
+  const template = caseRow();
   const config = caseListConfig([template]);
   const rows: CaseListRow[] = CONTRACT_STATUSES.map((status) => ({ ...template, id: status, documentStates: [subjectStateOfContract(status)] }));
 
@@ -190,32 +185,9 @@ describe('只看合約文件時，文件狀態的結果與舊合約列表一致'
   });
 });
 
-describe('列帶著文件簽署狀態與案件起日（#953）', () => {
-  it('示範列：每一列都有 termStart 與 documentStates，沒有簽署標的的項目不出現', () => {
-    for (const { email } of DEMO_CASE_ACCOUNTS) {
-      for (const r of rowsOf(email)) {
-        expect(r).toHaveProperty('termStart');
-        expect(Array.isArray(r.documentStates)).toBe(true);
-        for (const s of r.documentStates) expect(['draft', 'signing', 'completed', 'declined', 'voided']).toContain(s);
-      }
-    }
-    const all = DEMO_CASE_ACCOUNTS.flatMap((a) => rowsOf(a.email));
-    expect(all.some((r) => r.documentStates.length > 0)).toBe(true);
-    expect(all.some((r) => r.termStart !== null)).toBe(true);
-  });
-
-  it('示範列：別組織主辦的列（屋主帳號看到的）沒有文件資料', () => {
-    const owner = rowsOf('chen.ming@example.com');
-    const foreign = owner.filter((r) => r.host !== '陳家');
-    expect(foreign.length).toBeGreaterThan(0);
-    for (const r of foreign) expect(r.documentStates).toEqual([]);
-  });
-});
-
-
 // 租期篩選（#954，規格 #994）。重疊的各種情形在 src/lib/list-workspace/date-range.test.ts；這裡驗案件列表的設定。
 describe('租期篩選', () => {
-  const [template] = rowsOf('d.admin@example.com');
+  const template = caseRow();
   const config = caseListConfig([template]);
   const termRule = (value: unknown): ListRule => ({ path: ['term'], operator: 'overlaps', value });
   const idsOf = (rows: CaseListRow[], filters: ListRule[]) =>
@@ -244,7 +216,7 @@ describe('租期篩選', () => {
 
 describe('新版案件列表的建立入口（#946）', () => {
   it('頁首右側有「新增案件」：案件在資產底下建立，所以從這裡選資產（ADR-0113）', () => {
-    const t = page('a.admin@example.com');
+    const t = page();
     expect(t).toContain('新增案件');
   });
 });

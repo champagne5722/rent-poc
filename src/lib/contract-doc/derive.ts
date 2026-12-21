@@ -22,7 +22,7 @@ import type { ContractDocParty, ContractDocSigner, ContractDocView, SignStatus }
 // 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀（view.ts）。
 // 純函式，沒有 I/O，不讀時鐘。載入在 load.ts。
 //
-// 和示範資料的對映（#875 結案留言列的 11 處）：
+// 和示範資料的對映（#875 結案留言列的 11 處）。示範資料已在 #986 刪除，「示範資料」的說明只當歷史對照：
 //   1 網址的 id            示範資料是案件代號；資料庫是 org.contracts.id（ULID）
 //   2 文件名               合約類型加範本版本（documentNameOfBound），舊範本維持舊名
 //   3 文件狀態             示範資料用文件項目的狀態；資料庫用合約狀態（草稿、待某方簽、已完成、已拒簽、已撤回）

@@ -3,23 +3,20 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailView } from '@/lib/case-detail/view';
-import { CASES } from '@/lib/demo-seed/mock-data/cases';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import CaseDetailNext from './CaseDetailNext';
+import { CASE_KINDS, caseDetail, signingLease } from './test-fixtures';
 
-// 新版案件詳情的畫面（#874）。資料與推導在 case-detail.test.ts，這裡檢查畫面有沒有把它們寫出來。
+// 新版案件詳情的畫面（#874）。資料與推導在 lib/case-detail 的測試，這裡檢查畫面有沒有把它們寫出來。資料用 test-fixtures.ts，不依賴示範資料。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
-const TODAY = '2026-12-17';
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-const open = (code: string, email = detailAccountsFor(code)[0].email) => demoCaseDetail(email, code, TODAY)!;
 const render = (detail: CaseDetailView) => renderToStaticMarkup(createElement(CaseDetailNext, { detail }));
 
 describe('新版案件詳情', () => {
   it('麵包屑是「案件 › 這一件」，標題是資產名稱；沒有示範資料標示與示範帳號切換（#981）', () => {
-    const detail = open('L-04');
+    const detail = signingLease();
     const html = render(detail);
     expect(html).toMatch(/<a[^>]*href="\/cases"[^>]*>案件<\/a>/);
     expect(html).toContain(`>${detail.title}</h1>`);
@@ -30,17 +27,17 @@ describe('新版案件詳情', () => {
   });
 
   it('五種業務的案件都畫得出來：狀態、案件種類、主辦與文件項目', () => {
-    for (const c of CASES) {
-      const detail = open(c.code);
+    for (const kind of CASE_KINDS) {
+      const detail = caseDetail(kind, 'signing');
       const t = text(render(detail));
-      expect(t, c.code).toContain(`|${detail.stateLabel}|`);
-      expect(t, c.code).toContain(detail.caseName);
-      for (const item of detail.signingItems) expect(t, `${c.code} ${item.title}`).toContain(item.title);
+      expect(t, kind).toContain(`|${detail.stateLabel}|`);
+      expect(t, kind).toContain(detail.caseName);
+      for (const item of detail.signingItems) expect(t, `${kind} ${item.title}`).toContain(item.title);
     }
   });
 
   it('文件項目像子議題一列一項：寫出狀態與下一步，進度 n/m 寫在標題旁', () => {
-    const detail = open('L-04', 'd.admin@example.com');
+    const detail = signingLease();
     const t = text(render(detail));
     expect(t).toContain('到簽約的文件項目');
     expect(t).toContain(`|${detail.progress.done}/${detail.progress.total}|`);
@@ -51,39 +48,45 @@ describe('新版案件詳情', () => {
   });
 
   it('有文件頁的項目一列連到文件頁，沒有文件頁的項目不能點（#875）', () => {
-    const html = render(open('L-04', 'd.admin@example.com'));
+    const lease = signingLease();
+    const html = render(lease);
     const list = html.slice(html.indexOf('aria-label="到簽約的文件項目"'));
     const items = list.slice(0, list.indexOf('</section>'));
     const links = items.match(/<a\b[^>]*href="[^"]+"/g) ?? [];
     expect(links).toHaveLength(1);
-    expect(links[0]).toContain('href="/contracts/L-04"');
+    expect(links[0]).toContain(`href="/contracts/${lease.id}"`);
     // 共有人同意書還沒有文件頁，一列不是連結
     expect(items.match(/<li\b/g)!.length).toBeGreaterThan(1);
     // 沒有合約詳情資料的案件，一列都不是連結
-    const plain = render(open('L-03', 'd.admin@example.com'));
+    const plain = render(caseDetail('lease', 'draft'));
     expect(plain.slice(plain.indexOf('aria-label="到簽約的文件項目"'))).not.toMatch(/href="\/contracts\//);
   });
 
   it('送簽之後的合約不得改寫、退回草稿或刪除：案件頁沒有這些動作，也沒有編輯的連結', () => {
-    for (const c of CASES.filter((x) => ['signing', 'active', 'move_out', 'settling', 'closed', 'terminated', 'expired'].includes(x.state))) {
-      const html = render(open(c.code));
+    for (const state of ['signing', 'active', 'move_out', 'settling', 'closed', 'terminated', 'expired'] as const) {
+      const html = render(caseDetail('lease', state));
       const controls = (html.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join('');
-      expect(text(controls), c.code).not.toMatch(/編輯|修改|改寫|退回草稿|刪除|撤回|繼續編輯/);
-      expect(html, c.code).not.toMatch(/href="[^"]*\/edit/);
-      for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, c.code).toMatch(/role="combobox"|aria-label="查看屬性"|aria-label="完成/);
+      expect(text(controls), state).not.toMatch(/編輯|修改|改寫|退回草稿|刪除|撤回|繼續編輯/);
+      expect(html, state).not.toMatch(/href="[^"]*\/edit/);
+      for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, state).toMatch(/role="combobox"|aria-label="查看屬性"|aria-label="完成/);
     }
   });
 
   it('包租案件的結束狀態寫已結案', () => {
-    expect(text(render(open('P-06')))).toContain('|已結案|');
+    expect(text(render(caseDetail('master_lease', 'closed')))).toContain('|已結案|');
   });
 
   it('前提：同一家業者的前提寫案件名稱、狀態與生效與否並附連結；別家業者只寫生效與否', () => {
-    const detail = open('L-05c', 'a.admin@example.com');
+    const detail = caseDetail('lease', 'active', {
+      prerequisites: [
+        { own: true, caseName: '委託管理案件', effective: true, stateLabel: '生效中', caseId: 'C-OWN-PRE' },
+        { own: false, caseName: '委託租賃案件', effective: true },
+      ],
+    });
     const html = render(detail);
     const t = text(html);
     expect(t).toContain('前提案件');
-    expect(html).toMatch(/<a[^>]*href="\/cases\/M-05c"/);
+    expect(html).toMatch(/<a[^>]*href="\/cases\/C-OWN-PRE"/);
     expect(t).toContain('|委託租賃案件|');
     expect(t).not.toContain('大城不動產經紀');
     // 別家業者的前提沒有連結
@@ -91,7 +94,7 @@ describe('新版案件詳情', () => {
   });
 
   it('被前提擋住的案件，標題下與項目都寫出等哪一件', () => {
-    const base = open('L-03', 'd.admin@example.com');
+    const base = caseDetail('lease', 'draft');
     const blocked: CaseDetailView = {
       ...base,
       nextStep: { headline: '等委託管理案件生效', owner: null, tone: 'warning' },
@@ -104,13 +107,13 @@ describe('新版案件詳情', () => {
   });
 
   it('沒有要處理的文件項目時寫原因（已放棄的案件）', () => {
-    const t = text(render(open('L-90')));
+    const t = text(render(caseDetail('lease', 'aborted')));
     expect(t).toContain('案件已放棄');
     expect(t).toContain('沒有要處理的文件項目');
   });
 
   it('右側屬性欄有狀態、步驟、案件種類、物件與主辦', () => {
-    const html = render(open('L-04', 'd.admin@example.com'));
+    const html = render(signingLease());
     const aside = html.slice(html.indexOf('<aside'));
     for (const label of ['狀態', '步驟', '案件種類', '物件', '主辦', '到簽約的進度']) expect(text(aside)).toContain(`|${label}|`);
     expect(text(aside)).toContain('簽署（第 4／6 步）');
@@ -135,7 +138,7 @@ describe('新版案件詳情', () => {
       ...over,
     });
     const real = (over: Partial<CaseDetailView> = {}): CaseDetailView => ({
-      ...open('L-04', 'd.admin@example.com'),
+      ...signingLease(),
       id: '01HZX0000000000000000000AB',
       prerequisites: [{ own: true, caseName: '委託管理案件', effective: false, stateLabel: '草稿', caseId: '01HZX0000000000000000000CD' }],
       signingItems: [item({ documentId: '01HZX0000000000000000000EF' })],
@@ -237,7 +240,7 @@ describe('新版案件詳情', () => {
     const deadlines = [{ dueLabel: '可簽日' as const, dueDate: '2026-12-20', dueText: '2 天後可簽', basis }];
 
     it('有待辦期限時，寫出期限、來源、規則、起算點、條文與說明，字樣和我的待辦摘要相同', () => {
-      const t = text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines } })));
+      const t = text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...signingLease(), deadlines } })));
       expect(t).toContain('期限的依據');
       for (const s of ['可簽日', '2026-12-20，2 天後可簽', '來源', '依法規', '規則', '簽約前審閱期', '起算點', basis.startPoint, '條文', '消費者保護法第 11-1 條', '民法第 120 條第 2 項', '說明', '用曆日，始日不算入']) {
         expect(t, s).toContain(s);
@@ -246,14 +249,14 @@ describe('新版案件詳情', () => {
 
     it('組織預設的期限標「理由」，不寫成法定', () => {
       const org = { ...basis, origin: 'org-default' as const, originLabel: '組織預設' as const, legalBasis: [], note: '法律沒有寬限' };
-      const t = text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines: [{ ...deadlines[0], dueLabel: '期限' as const, basis: org }] } })));
+      const t = text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...signingLease(), deadlines: [{ ...deadlines[0], dueLabel: '期限' as const, basis: org }] } })));
       expect(t).toContain('組織預設');
       expect(t).toContain('理由');
       expect(t).not.toContain('條文');
     });
 
     it('沒有期限的案件不顯示這一段', () => {
-      expect(text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines: [] } })))).not.toContain('期限的依據');
+      expect(text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...signingLease(), deadlines: [] } })))).not.toContain('期限的依據');
     });
   });
 });

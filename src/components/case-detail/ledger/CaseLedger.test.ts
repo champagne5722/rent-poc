@@ -3,9 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailView } from '@/lib/case-detail/view';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import { casePanes } from '../case-panes';
 import { LedgerBody, type LedgerBodyProps, type LedgerLoad, type LedgerSetup } from './CaseLedger';
+import { signingLease } from '../test-fixtures';
 
 // 新版案件詳情「帳務」頁籤（#1042，規格 #1028 R7）：畫什麼、誰能按什麼。網路呼叫的形狀在 ledger-api.test.ts。
 
@@ -89,7 +89,7 @@ describe('入帳紀錄', () => {
 });
 
 describe('接進頁籤', () => {
-  const base = demoCaseDetail(detailAccountsFor('L-04')[0].email, 'L-04', '2026-12-17')!;
+  const base = signingLease();
   const view = (over: Partial<CaseDetailView>): CaseDetailView => ({ ...base, scope: 'host', ...over });
   it('租賃類、生效中：帳務頁籤有內容', () => {
     const html = renderToStaticMarkup(createElement('div', null, casePanes(view({ kind: 'lease', state: 'active' })).billing));

@@ -3,14 +3,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailAbandon, CaseDetailView } from '@/lib/case-detail/view';
-import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
 import CaseDetailNext from './CaseDetailNext';
+import { signingLease } from './test-fixtures';
 
 // 新版案件詳情的放棄案件（#1049）：位置在概況最後，只給主辦組織，每個頁籤至多一顆 primary。
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
-const base = demoCaseDetail(detailAccountsFor('L-04')[0].email, 'L-04', '2026-12-17')!;
+const base = signingLease();
 const render = (abandon: CaseDetailAbandon | undefined, over: Partial<CaseDetailView> = {}) =>
   renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...base, scope: 'host', ...(abandon ? { abandon } : {}), ...over } }));
 const primaries = (html: string) => html.match(/data-slot="button"[^>]*data-variant="default"/g) ?? [];

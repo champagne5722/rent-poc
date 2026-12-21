@@ -3,7 +3,7 @@ import { REPAIR_ANNEX_TITLE } from '../master-lease-annex/repair';
 import type { AnnexSigningMethod, ConditionAnnex, RepairAnnex } from '../master-lease-annex/types';
 
 // 包租契約書附件一與附件三的畫面資料形狀（#862）。
-// 畫面吃這個形狀；資料來自兩處：資料庫的合約欄位（from-contract.ts：fields.conditionAnnex、fields.repairAnnex）與示範資料（demo.ts）。
+// 畫面吃這個形狀；資料來自資料庫的合約欄位（from-contract.ts：fields.conditionAnnex、fields.repairAnnex）。
 
 export type AnnexKind = 'condition' | 'repair';
 
@@ -12,7 +12,7 @@ export const ANNEX_KINDS: readonly AnnexKind[] = ['condition', 'repair'];
 export const isAnnexKind = (value: string): value is AnnexKind => (ANNEX_KINDS as readonly string[]).includes(value);
 
 export interface ContractAnnexView {
-  /** 網址上的代號。示範資料用案件代號，資料庫的合約用合約的 ID。 */
+  /** 網址上的代號：合約的 ID。 */
   id: string;
   caseId: string;
   caseTitle: string;
