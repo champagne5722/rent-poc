@@ -145,6 +145,7 @@ async function listUnitsOfRequests(tx: OrgTx, requestIds: readonly string[]): Pr
             registry.created_sublet_request(rental_unit_id) IS NOT NULL AS added_by_practice
        FROM org.properties
       WHERE source_request_id = ANY($1::text[])
+        AND archived_at IS NULL -- 先後接受兩種申請時，先接受那份的列已封存，申請不能再建案件（#1221）
       ORDER BY source_request_id, id`,
     [[...requestIds]],
   );

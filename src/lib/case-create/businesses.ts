@@ -55,9 +55,12 @@ export function mandateSources(kind: MandateKind, requests: readonly RequestLite
     .filter((r) => r.kind === kind && r.status === 'accepted')
     .sort((a, b) => (a.accepted_at ?? '').localeCompare(b.accepted_at ?? '') || a.id.localeCompare(b.id))
     .flatMap((r): MandateSource[] => {
+      const all = (r.units ?? []).filter((u) => mine.has(u.property_id));
       const covered = coveredUnits(r).filter((u) => mine.has(u.property_id));
       if (covered.length === 0) return [];
-      if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: covered.length, rentalUnitIds: covered.flatMap((u) => (u.rental_unit_id ? [u.rental_unit_id] : [])) }];
+      // 委託管理只送申請，伺服端把申請在這件資產的每個單位都帶進案件與合約清單，含業者新增的分租單位，所以畫面寫的數量要算它們（#1255）。
+      // 帶入的物件與判斷「進行中」用的單位仍是申請原本涵蓋的
+      if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: all.length, rentalUnitIds: covered.flatMap((u) => (u.rental_unit_id ? [u.rental_unit_id] : [])) }];
       // 沒有租賃單位編號就送不出去，不列（同一份申請的兩個單位也會共用同一個選單值）
       return covered.filter((u) => u.rental_unit_id).map((u) => ({
         requestId: r.id,

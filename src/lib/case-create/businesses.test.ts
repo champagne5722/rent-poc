@@ -216,8 +216,8 @@ describe('業者自己新增的分租單位不是來源（#1255）', () => {
     expect(masterLeaseSources([withSublet('master_lease')], ['S'])).toEqual([]);
   });
 
-  it('委託管理：涵蓋的單位不含分租單位', () => {
-    expect(mandateSources('management', [withSublet('management')], ['W', 'S']).map((s) => [s.propertyId, s.unitCount, s.rentalUnitIds])).toEqual([['W', 1, ['RU-W']]]);
+  it('委託管理：帶入與進行中判斷只用原本涵蓋的單位，涵蓋數照伺服端算（含分租單位）', () => {
+    expect(mandateSources('management', [withSublet('management')], ['W', 'S']).map((s) => [s.propertyId, s.unitCount, s.rentalUnitIds])).toEqual([['W', 2, ['RU-W']]]);
   });
 
   it('委託租賃：選單與預設都沒有分租單位', () => {

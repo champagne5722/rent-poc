@@ -3,8 +3,9 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateCase, activateMandate, grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
 import { businessOptions, type RequestLite } from '../case-create/businesses';
+import { twoHalves } from '../ownership/outcome-cases';
 import { withTx } from '../pg/database';
-import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
+import { actAsContext, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { taipeiDateOf } from '../review-period';
 import { toDbContext, type RequestContext } from '../request-context';
@@ -65,6 +66,14 @@ async function bothPages(propertyId: string) {
   const kinds = row!.actions.map((a) => a.kind) as string[];
   expect(detail.detail.actions.map((a) => a.kind)).toEqual(kinds);
   return kinds;
+}
+
+/** 只有詳情：列表把同一物件的單位合成一列，列的編號是代表單位。 */
+async function detailKinds(propertyId: string) {
+  const context = rc();
+  const detail = await withTx(toDbContext(context), (tx) => loadAssetDetailIn(tx, context, propertyId, taipeiDateOf(new Date())));
+  if (detail.kind !== 'ok') throw new Error(`詳情打不開：${detail.kind}`);
+  return detail.detail.actions.map((a) => a.kind) as string[];
 }
 
 /** 對話框打開後看到的：`GET /api/properties/[id]` 的原因，加上業務選項的 blocked。 */
@@ -247,3 +256,87 @@ describe('屋主自己分割出的單位', () => {
     expect((await post({ property_id: g.propertyId, case_kind: 'lease' })).status).toBe(201);
   });
 });
+
+describe('判斷不受申請清單筆數上限影響（#1255）', () => {
+  it('申請超過 200 筆之後，較舊資產的委託管理案件仍生效、伺服端仍接受，兩頁照列代管租賃', async () => {
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
+    await activateMandate(kit, { practiceOrgId: kit.orgA, granted: g, mandatorPartyId: WANG, scopes: ['repair'] });
+    // 之後又接受 201 份別的申請（申請清單只回最新 200 筆）
+    await kit.asOwner((db) =>
+      db.query(
+        `INSERT INTO registry.mandate_requests
+           (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at,
+            owner_org_id, claimed_at, submitted_at, accepted_at, manager_employment_id, submitted_by_party_id, principal_notice_version, principal_notice_at)
+         SELECT registry.new_ulid(), kind, practice_org_id, entity_id, created_by_party_id, encode(sha256(convert_to(g::text, 'UTF8')), 'hex'), status,
+                created_at + interval '1 day', link_expires_at + interval '1 day', owner_org_id, claimed_at, submitted_at, accepted_at, manager_employment_id, submitted_by_party_id,
+                principal_notice_version, principal_notice_at
+           FROM registry.mandate_requests, generate_series(1, 201) g WHERE id = $1`,
+        [g.requestId],
+      ),
+    );
+    actAsContext(rc());
+    const list = (await json(await getRequests(new NextRequest('http://localhost/api/mandate-requests')))).data as { id: string }[];
+    expect(list).toHaveLength(200);
+    expect(list.map((r) => r.id)).not.toContain(g.requestId);
+    expect((await post({ property_id: g.propertyId, case_kind: 'lease' })).status).toBe(201);
+    expect(await bothPages(g.propertyId)).toContain('lease');
+  });
+});
+
+describe('同一物件的兩個單位來源不同（#1255）', () => {
+  it('A 單位只有包租申請、B 單位有生效的委託管理：B 的詳情列出代管租賃，A 不列，兩頁各自一致', async () => {
+    const a = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG });
+    // 屋主在同一棟新增分租單位，業者因為委託管理申請持有它
+    await addSublet(a.ownerPropertyId, 'owner');
+    const ownerSublet = await withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.properties WHERE id <> $1`, [a.ownerPropertyId])).rows[0]!.id);
+    const b = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG, ownerPropertyId: ownerSublet });
+    await activateMandate(kit, { practiceOrgId: kit.orgA, granted: b, mandatorPartyId: WANG, scopes: ['repair'] });
+    // 對話框送出的是打開的那一列：B 建得出、A 建不出
+    expect((await post({ property_id: b.propertyId, case_kind: 'lease' })).status).toBe(201);
+    expect((await post({ property_id: a.propertyId, case_kind: 'lease' })).status).toBe(409);
+    expect(await detailKinds(b.propertyId)).toContain('lease');
+    expect(await bothPages(a.propertyId)).not.toContain('lease');
+  });
+});
+
+describe('先後接受兩種申請：先接受那份的物件列已封存（根因由 #1221 處理）', () => {
+  it('選單不把它當成委託管理的來源，也不在申請詳情列出；代管租賃仍保留封存列的來源', async () => {
+    const first = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
+    await activateMandate(kit, { practiceOrgId: kit.orgA, granted: first, mandatorPartyId: WANG, scopes: ['repair'] });
+    const second = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'letting_mandate', submittedByPartyId: WANG, ownerPropertyId: first.ownerPropertyId });
+    // 先接受的委託管理申請：伺服端建不出新的委託管理案件
+    expect((await post({ case_kind: 'management', request_id: first.requestId })).status).toBe(409);
+    const kinds = await bothPages(second.propertyId);
+    expect(kinds).not.toContain('management');
+    expect(kinds).toContain('letting_mandate');
+    actAsContext(rc());
+    const requests = (await json(await getRequests(new NextRequest('http://localhost/api/mandate-requests')))).data as { id: string; units: unknown[] }[];
+    expect(requests.find((r) => r.id === first.requestId)!.units).toEqual([]);
+    // 代管租賃：委託管理案件仍生效，伺服端接受，選單照列
+    expect((await post({ property_id: second.propertyId, case_kind: 'lease' })).status).toBe(201);
+    expect(kinds).toContain('lease');
+  });
+});
+
+describe('兩位共有人各送申請給同一家業者', () => {
+  it('列表合併成一列；詳情從列的編號與從另一份申請的物件列打開，動作都相同', async () => {
+    const orgC = newUlid();
+    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '弟弟')`, [orgC]));
+    const key = nextAnchorKey();
+    const first = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG, roster: twoHalves(1), anchorKey: key });
+    const second = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, ownerOrgId: orgC, kind: 'management', submittedByPartyId: WANG, roster: twoHalves(2), anchorKey: key });
+    const context = rc();
+    const input = await withTx(toDbContext(context), (tx) => readLiveAssetInput(tx, context.orgId, new Date(), { cases: true, movables: true, canCreate: true }));
+    const rows = buildLiveAssetRows(input).filter((r): r is PropertyAssetRow => r.view === 'property' && r.established);
+    expect(rows).toHaveLength(1);
+    const listKinds = rows[0]!.actions.map((a) => a.kind);
+    expect(listKinds).toContain('management');
+    for (const id of [rows[0]!.id, first.propertyId, second.propertyId]) {
+      const detail = await withTx(toDbContext(context), (tx) => loadAssetDetailIn(tx, context, id, taipeiDateOf(new Date())));
+      // 封存的列詳情打不開（not_found）是同一件事：列表不會列它
+      if (detail.kind === 'ok') expect(detail.detail.actions.map((a) => a.kind)).toEqual(listKinds);
+      else expect(id).not.toBe(rows[0]!.id);
+    }
+  });
+});
+

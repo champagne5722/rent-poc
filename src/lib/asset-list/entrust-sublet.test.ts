@@ -115,7 +115,8 @@ describe.each(KINDS)('整戶上的已接受申請，業者新增分租單位之�
     expect(sources.flatMap((s) => s.rentalUnitIds ?? [])).not.toContain(sublet.rental_unit_id);
     expect(source).not.toBeNull();
     // 申請在這件資產涵蓋的單位數只算原本的整戶，不把業者新增的分租單位算進去
-    expect(sources.every((s) => s.unitCount === 1)).toBe(true);
+    // 委託管理：伺服端把申請在這件資產的每個單位都帶進案件，含分租單位（見「涵蓋單位數」）
+    expect(sources.every((s) => s.unitCount === (kind === 'management' ? 2 : 1))).toBe(true);
     if (kind !== 'management') expect(source!.propertyId).toBe(whole.id);
     // 使用者在對話框的選單裡找不到分租單位，所以不會改選它
     expect(sources.map(sourceKeyOf).join()).not.toContain(sublet.rental_unit_id);
@@ -130,5 +131,19 @@ describe.each(KINDS)('整戶上的已接受申請，業者新增分租單位之�
     const { row, kinds } = await bothPages(whole.id);
     expect(kinds).not.toContain(kind);
     if (kind !== 'master_lease') expect(row.occupiedUnitIds?.[kind]).toContain(first.source!.rentalUnitIds?.[0] ?? first.source!.rentalUnitId ?? '');
+  });
+});
+
+describe.each(KINDS)('對話框寫的涵蓋單位數等於伺服端實際帶入的數量：%s', (kind) => {
+  it('新增分租單位之後，畫面的數量 = 案件標的數；帶入的物件仍是申請原本涵蓋的單位', async () => {
+    const { whole, sublet } = await setup(kind);
+    const { source, body } = await dialogSources(whole.id, kind);
+    expect((await postBody(body)).status).toBe(201);
+    const targets = await withTx(toDbContext(rc()), async (tx) => (await tx.query<{ rental_unit_id: string }>('SELECT t.rental_unit_id FROM org.case_targets t JOIN org.cases k ON k.org_id = t.org_id AND k.id = t.case_id WHERE k.case_kind = $1', [kind])).rows);
+    const items = await withTx(toDbContext(rc()), async (tx) => (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.contract_mandate_items')).rows);
+    const serverUnits = kind === 'management' ? items.map((r) => r.rental_unit_id) : targets.map((r) => r.rental_unit_id);
+    expect(source!.unitCount).toBe(serverUnits.length);
+    expect(source!.unitCount).toBe(kind === 'management' && serverUnits.includes(sublet.rental_unit_id) ? 2 : 1);
+    expect(serverUnits).toContain(whole.rental_unit_id);
   });
 });

@@ -175,7 +175,7 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
         archived: siblings.length === 0 || (rep !== undefined && rep.archived_at !== null),
         units: flowUnits,
         retiredUnits,
-        repUnitId: rep ? unitOf.get(rep.property_id) : undefined,
+        repUnitId: property.rental_unit_id,
       },
       await readSourceRequestUnits(tx, new Date(), capabilities),
     );
