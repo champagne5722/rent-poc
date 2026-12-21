@@ -186,7 +186,7 @@ export default function AssetListNext({ rows, canRegister = false }: AssetListNe
   return (
     <>
       <ListWorkspace config={config} rows={rows} headerExtra={<span className="ml-auto min-w-0 text-right text-xs text-muted-foreground">{LIVE_HEALTH_NOTE}</span>} />
-      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} asset={creating ? { id: creating.row.id, title: creating.row.title } : undefined} initialKind={creating?.kind} />
+      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} asset={creating ? { id: creating.row.id, title: creating.row.title } : undefined} initialKind={creating?.kind} occupiedUnitIds={creating?.row.occupiedUnitIds} />
     </>
   );
 }

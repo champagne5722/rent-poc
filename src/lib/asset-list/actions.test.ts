@@ -26,9 +26,9 @@ describe('發起流動', () => {
     expect(availableFlowActions(owner, [[c('management', 'active')], [c('management', 'signing')]])).not.toContain('management');
   });
 
-  it('代管業者或經紀業者：只能新增租賃', () => {
+  it('代管業者：能新增租賃。只有經紀業別的業者不列租賃：伺服端的代管租賃案件要求代管業別（#1249）', () => {
     expect(availableFlowActions(op(['rental_management']), [[]])).toEqual(['lease']);
-    expect(availableFlowActions(op(['brokerage']), [[]])).toEqual(['lease']);
+    expect(availableFlowActions(op(['brokerage']), [[]])).toEqual([]);
     expect(availableFlowActions(op(['rental_management', 'brokerage']), [[]])).toEqual(['lease']);
   });
 
@@ -41,15 +41,51 @@ describe('發起流動', () => {
 
   it('包租業者：有已接受的住宅包租申請涵蓋的單位，且那個單位還沒有進行中的包租案件時列包租（#947）', () => {
     const mlb = op(['master_lease_business']);
-    expect(availableFlowActions(mlb, [[]], [true])).toEqual(['master_lease']);
-    expect(availableFlowActions(mlb, [[]], [false])).toEqual([]);
-    expect(availableFlowActions(mlb, [[c('master_lease', 'signing')]], [true])).toEqual([]);
-    expect(availableFlowActions(mlb, [[c('master_lease', 'aborted')]], [true])).toEqual(['master_lease']);
-    expect(availableFlowActions(mlb, [[c('master_lease', 'active')], []], [true, true])).toEqual(['master_lease', 'sublease']);
+    expect(availableFlowActions(mlb, [[]], { masterLease: [true] })).toEqual(['master_lease']);
+    expect(availableFlowActions(mlb, [[]], { masterLease: [false] })).toEqual([]);
+    expect(availableFlowActions(mlb, [[c('master_lease', 'signing')]], { masterLease: [true] })).toEqual([]);
+    expect(availableFlowActions(mlb, [[c('master_lease', 'aborted')]], { masterLease: [true] })).toEqual(['master_lease']);
+    expect(availableFlowActions(mlb, [[c('master_lease', 'active')], []], { masterLease: [true, true] })).toEqual(['master_lease', 'sublease']);
   });
 
   it('沒有包租業別的業者，申請再多也不列包租', () => {
-    expect(availableFlowActions(op(['rental_management']), [[]], [true])).toEqual(['lease']);
+    expect(availableFlowActions(op(['rental_management']), [[]], { masterLease: [true] })).toEqual(['lease']);
+  });
+
+  // 委託管理與委託租賃：業者從已接受、涵蓋這個租賃單位的申請建立（ADR-0112 決議 10，#1249）
+  describe('業者的委託管理與委託租賃', () => {
+    const mgr = op(['rental_management']);
+    const brk = op(['brokerage']);
+    it('有對應業別，且有已接受的對應申請涵蓋的單位才列；順序是租賃、委託管理、委託租賃、包租、轉租', () => {
+      expect(availableFlowActions(mgr, [[]], { management: [true] })).toEqual(['lease', 'management']);
+      expect(availableFlowActions(brk, [[]], { lettingMandate: [true] })).toEqual(['letting_mandate']);
+      expect(availableFlowActions(op(['rental_management', 'brokerage', 'master_lease_business']), [[c('master_lease', 'active')]], { management: [true], lettingMandate: [true], masterLease: [true] })).toEqual(['lease', 'management', 'letting_mandate', 'sublease']);
+    });
+    it('沒有這種申請不列', () => {
+      expect(availableFlowActions(mgr, [[]], { management: [false] })).toEqual(['lease']);
+      expect(availableFlowActions(mgr, [[]])).toEqual(['lease']);
+      expect(availableFlowActions(brk, [[]], { lettingMandate: [false] })).toEqual([]);
+    });
+    it('缺業別時，申請再多也不列', () => {
+      expect(availableFlowActions(brk, [[]], { management: [true] })).toEqual([]);
+      expect(availableFlowActions(mgr, [[]], { lettingMandate: [true] })).toEqual(['lease']);
+    });
+    it('同一個租賃單位已有進行中的同種案件不列；已結束的不擋；別家業者主辦的也算', () => {
+      expect(availableFlowActions(mgr, [[c('management', 'draft')]], { management: [true] })).toEqual(['lease']);
+      expect(availableFlowActions(mgr, [[c('management', 'active', 'OTHER')]], { management: [true] })).toEqual(['lease']);
+      expect(availableFlowActions(mgr, [[c('management', 'terminated')]], { management: [true] })).toEqual(['lease', 'management']);
+      expect(availableFlowActions(brk, [[c('letting_mandate', 'signing')]], { lettingMandate: [true] })).toEqual([]);
+    });
+    it('申請涵蓋的單位與沒有進行中案件的單位必須是同一個：申請涵蓋的單位已有案件時，別的單位空著也不列', () => {
+      expect(availableFlowActions(brk, [[c('letting_mandate', 'active')], []], { lettingMandate: [true, false] })).toEqual([]);
+      expect(availableFlowActions(brk, [[c('letting_mandate', 'active')], []], { lettingMandate: [true, true] })).toEqual(['letting_mandate']);
+    });
+  });
+
+  it('唯讀成員（沒有建立案件的權限）：不列任何動作，不論業別與身分', () => {
+    expect(availableFlowActions({ ...owner, canCreate: false }, [[]])).toEqual([]);
+    expect(availableFlowActions({ ...op(['rental_management']), canCreate: false }, [[]], { management: [true] })).toEqual([]);
+    expect(availableFlowActions({ ...owner, canCreate: true }, [[]])).toEqual(['lease', 'management', 'letting_mandate']);
   });
 
   it('業者沒有業別時沒有動作', () => {
@@ -66,18 +102,25 @@ describe('flowActionsOf：兩頁共用', () => {
   const asset = (over: Partial<Parameters<typeof flowActionsOf>[1]> = {}) => ({ owned: true, archived: false, units: [{ rentalUnitId: 'U1', cases: [] as FlowActionCase[] }], ...over });
 
   it('屋主的資產：租賃、委託管理、委託租賃；業者受託的資產：依業別', () => {
-    expect(flowActionsOf({ orgId: 'OW', capabilities: [] }, asset(), new Set())).toEqual(['lease', 'management', 'letting_mandate']);
-    expect(flowActionsOf({ orgId: 'X', capabilities: ['rental_management'] }, asset({ owned: false }), new Set())).toEqual(['lease']);
+    expect(flowActionsOf({ orgId: 'OW', capabilities: [] }, asset(), {})).toEqual(['lease', 'management', 'letting_mandate']);
+    expect(flowActionsOf({ orgId: 'X', capabilities: ['rental_management'] }, asset({ owned: false }), {})).toEqual(['lease']);
+  });
+
+  it('兩頁共用的輸入：委託申請涵蓋的單位與唯讀成員（#1249）', () => {
+    const viewer = { orgId: 'X', capabilities: ['rental_management', 'brokerage'] as const };
+    expect(flowActionsOf(viewer, asset({ owned: false }), { management: new Set(['U1']), lettingMandate: new Set(['U1']) })).toEqual(['lease', 'management', 'letting_mandate']);
+    expect(flowActionsOf(viewer, asset({ owned: false }), { management: new Set(['U2']) })).toEqual(['lease']);
+    expect(flowActionsOf({ ...viewer, canCreate: false }, asset({ owned: false }), { management: new Set(['U1']) })).toEqual([]);
   });
 
   it('已封存的資產不列任何可新增的案件', () => {
-    expect(flowActionsOf({ orgId: 'OW', capabilities: [] }, asset({ archived: true }), new Set())).toEqual([]);
-    expect(flowActionsOf({ orgId: 'X', capabilities: ['master_lease_business', 'rental_management'] }, asset({ owned: false, archived: true }), new Set(['U1']))).toEqual([]);
+    expect(flowActionsOf({ orgId: 'OW', capabilities: [] }, asset({ archived: true }), {})).toEqual([]);
+    expect(flowActionsOf({ orgId: 'X', capabilities: ['master_lease_business', 'rental_management'] }, asset({ owned: false, archived: true }), { masterLease: new Set(['U1']) })).toEqual([]);
   });
 
   it('有已接受的住宅包租申請涵蓋的單位才列包租', () => {
     const viewer = { orgId: 'X', capabilities: ['master_lease_business'] as const };
-    expect(flowActionsOf(viewer, asset({ owned: false }), new Set())).toEqual([]);
-    expect(flowActionsOf(viewer, asset({ owned: false }), new Set(['U1']))).toEqual(['master_lease']);
+    expect(flowActionsOf(viewer, asset({ owned: false }), {})).toEqual([]);
+    expect(flowActionsOf(viewer, asset({ owned: false }), { masterLease: new Set(['U1']) })).toEqual(['master_lease']);
   });
 });

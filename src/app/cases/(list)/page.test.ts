@@ -8,13 +8,14 @@ import ForbiddenList from './ForbiddenList';
 
 // 案件列表（#872、#955、#987）：新版是唯一的畫面（不帶 ui=next），資料只來自資料庫（#911）；網址的 account 不再切換成示範資料。要登入。
 
-const state = vi.hoisted(() => ({ error: null as Error | null, next: { kind: 'ok', rows: [{ id: 'DB1' }] } as unknown }));
+const state = vi.hoisted(() => ({ canCreate: true, error: null as Error | null, next: { kind: 'ok', rows: [{ id: 'DB1' }] } as unknown }));
 vi.mock('@/lib/case-list/load', () => ({
   loadCaseListNext: async () => {
     if (state.error) throw state.error;
     return state.next;
   },
 }));
+vi.mock('@/lib/case-create/can-create', () => ({ loadCanCreateCase: async () => state.canCreate }));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`redirect:${to}`);
@@ -28,6 +29,7 @@ const open = async (account?: string) =>
 
 beforeEach(() => {
   state.error = null;
+  state.canCreate = true;
   state.next = { kind: 'ok', rows: [{ id: 'DB1' }] };
 });
 
@@ -36,7 +38,7 @@ describe('案件列表頁', () => {
     const el = await open();
     expect(el.type).toBe(CaseListNext);
     expect(el.props.rows).toEqual([{ id: 'DB1' }]);
-    expect(Object.keys(el.props)).toEqual(['rows']);
+    expect(Object.keys(el.props)).toEqual(['rows', 'canCreate']);
   });
 
   it('網址帶 account 也讀資料庫，不顯示示範資料，示範環境與其他環境一樣（#987）', async () => {
@@ -46,11 +48,16 @@ describe('案件列表頁', () => {
         const el = await open('lin@example.com');
         expect(el.type).toBe(CaseListNext);
         expect(el.props.rows).toEqual([{ id: 'DB1' }]);
-        expect(Object.keys(el.props)).toEqual(['rows']);
+        expect(Object.keys(el.props)).toEqual(['rows', 'canCreate']);
       } finally {
         vi.unstubAllEnvs();
       }
     }
+  });
+
+  it('唯讀成員：把「不能建立案件」交給列表，對話框寫出權限不足（#1249）', async () => {
+    state.canCreate = false;
+    expect((await open()).props.canCreate).toBe(false);
   });
 
   it('不是組織身分或沒有權限時顯示沒有權限', async () => {
