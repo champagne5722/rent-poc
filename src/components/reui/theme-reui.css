@@ -47,6 +47,8 @@
   --row-height: 44px;
   --control-height: 36px;
   --control-height-lg: 40px;
+  /* 點擊目標的最小邊長（WCAG 2.5.8）：麵包屑的連結高度不足時補到這個值 */
+  --target-size-min: 24px;
 
   /* 內容欄：最寬 896px（max-w-4xl），左右 24px、上下 24px，區塊之間 24px（dashboard-01 的 px-6、gap-6） */
   --content-max-width: 896px;
@@ -227,6 +229,13 @@
 :root:has([data-theme='reui']) [data-slot='alert-dialog-content']:is([data-tone='success'], [data-tone='warning'], [data-tone='danger'], [data-tone='info']) [data-slot='alert-dialog-media'] {
   background-color: var(--tone-bg);
   color: var(--tone-fg);
+}
+
+/* 麵包屑的連結：行高 20px，補到點擊目標的最小邊長 */
+:root:has([data-theme='reui']) [data-slot='breadcrumb-link'] {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-size-min);
 }
 
 /* 按鈕與輸入框：預設同高（--control-height），頁首最重要的按鈕（size="lg"）高一階。下拉選單與輸入群組同高 */
