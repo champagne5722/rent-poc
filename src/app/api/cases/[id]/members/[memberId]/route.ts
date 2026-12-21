@@ -4,6 +4,7 @@ import { getCase, normalizePartyEmail, replaceTenantMemberEmail } from '@/lib/ca
 import { caseIdOf, caseNotFound } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
+import { dispatchConsentMails } from '@/lib/sublease-consent-delivery/dispatch';
 import { isUlid } from '@/lib/pg/ulid';
 
 // 更新承租人或共同承租人的 email（MIL-121，ADR-0023 決議 5，P0-21 AC5）。
@@ -15,7 +16,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!id) return caseNotFound();
   const body = await readJson(request);
   const input = typeof body === 'object' && body !== null ? (body as { email?: unknown; name?: unknown }) : {};
-  return inOrgTxAs(async (tx, rc) => {
+  let orgId: string | null = null;
+  const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'case_member.manage', { type: 'case', id });
     const record = await getCase(tx, id);
     if (!record || record.kind !== 'lease') return caseNotFound();
@@ -26,7 +28,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const displayName = typeof input.name === 'string' ? input.name : undefined;
 
     const result = await replaceTenantMemberEmail(tx, id, memberId, { email, displayName }, { actor: { partyId: rc.partyId } });
-    if (result.ok) return jsonOk({ data: { partyId: result.newPartyId } });
+    if (result.ok) {
+      orgId = rc.orgId;
+      return jsonOk({ data: { partyId: result.newPartyId } });
+    }
     switch (result.reason) {
       case 'member_not_found':
         return jsonError(404, '成員不存在');
@@ -39,4 +44,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         return jsonError(409, '只有有效的承租人或共同承租人能更新 email');
     }
   });
+  // 轉租：給新收件人的附件二交付信馬上派送（#1053）
+  if (orgId !== null) await dispatchConsentMails(orgId, id);
+  return response;
 }

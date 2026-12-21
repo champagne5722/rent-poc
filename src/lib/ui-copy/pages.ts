@@ -12,6 +12,8 @@ import DesignSystemOverview from '@/components/design-system-settings/DesignSyst
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
 import ListComposition from '@/components/design-system-settings/ListComposition';
 import DesignSystemSettings from '@/components/design-system-settings/DesignSystemSettings';
+import type { PageLoad } from '@/components/sublease-consent-link/api';
+import ConsentLinkScreen from '@/components/sublease-consent-link/ConsentLinkScreen';
 import InfoSkeleton from '@/components/reui/templates/InfoSkeleton';
 import InfoTemplate from '@/components/reui/templates/InfoTemplate';
 import ListSkeleton from '@/components/reui/templates/ListSkeleton';
@@ -28,6 +30,7 @@ import { componentView } from '@/lib/design-system/showcase-view';
 import { DECISION_DONE_TEXT, endDoneText, postDecision, postEnd, recheckText, validateEndFormValues, validateReviewForm, type ReviewFormValues } from '@/lib/co-owner-consent/desk-view';
 import { CHECK_FAILED_MESSAGES, END_REASONS, RECHECK_MESSAGES, REJECT_REASONS } from '@/lib/co-owner-consent/review';
 import { NAV_LABEL } from '@/lib/nav/labels';
+import { DELIVERY_LINK_INVALID_MESSAGE } from '@/lib/sublease-consent-delivery/texts';
 import type { CoOwnerPreview, CoOwnerReviewHeader } from '@/lib/ownership/co-owner-desk';
 import type { CoOwnerConsentKind } from '@/lib/types';
 import type { QueueItem } from '@/lib/practice-entities/desk';
@@ -343,6 +346,7 @@ const COMPOSITION_RENDERERS: Record<string, () => CopyRender[]> = {
 const COPY_SOURCES: Record<string, string[]> = {
   '/desk': ['src/lib/practice-entities/display.ts'],
   '/desk/co-owner-consents/[id]': ['src/lib/co-owner-consent/desk-view.ts', 'src/lib/co-owner-consent/review.ts'],
+  '/sublease-consent/[code]': ['src/components/sublease-consent-link/ConsentLinkScreen.tsx', 'src/lib/sublease-consent-delivery/texts.ts'],
 };
 
 /** 展示站的資料檔：畫面上的字寫在這些檔，來源就是它們（CopyPage 的 derivedFrom）。掃禁用詞時也掃它們。 */
@@ -377,6 +381,15 @@ export const RENDERERS: Record<string, () => CopyRender[] | Promise<CopyRender[]
     ];
   },
   '/desk/co-owner-consents/[id]': async () => [...consentRenders(), ...(await consentFailureRenders())],
+  '/sublease-consent/[code]': () => {
+    const screen = (name: string, load: PageLoad | null): CopyRender => ({ name, html: html(createElement(ConsentLinkScreen, { code: 'A'.repeat(43), load, onReload: () => undefined })), userData: ['甲租賃公司', '臺北市某路 1 號'] });
+    return [
+      screen('有效的連結', { kind: 'ready', view: { practice_name: '甲租賃公司', property_address: '臺北市某路 1 號' } }),
+      screen('無效的連結', { kind: 'invalid', message: DELIVERY_LINK_INVALID_MESSAGE }),
+      screen('載入失敗', { kind: 'failed' }),
+      screen('載入中', null),
+    ];
+  },
   ...SHOWCASE_RENDERERS,
   ...COMPOSITION_RENDERERS,
 };

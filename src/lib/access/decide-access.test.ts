@@ -443,6 +443,15 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: hostReaders('self', 'managed', 'sublease'),
     states: { lease: ALL_LEASE_STATES, management: [] },
   },
+  // 附件二交給次承租人（#1053）：只有轉租案件的主辦組織。次承租人用免登入連結，不經這兩個動作
+  'sublease_consent_delivery.read': {
+    personas: hostReaders('sublease'),
+    states: { lease: ALL_LEASE_STATES, management: [] },
+  },
+  'sublease_consent_delivery.send': {
+    personas: hostWriters('sublease'),
+    states: { lease: ['signing', ...OPERATING], management: [] },
+  },
   // 轉租簽約後通知屋主（MIL-211 資料段二甲）：只有轉租案件的主辦組織。屋主、承租人與其他成員一律否
   'sublease_owner_notice.read': {
     personas: hostReaders('sublease'),

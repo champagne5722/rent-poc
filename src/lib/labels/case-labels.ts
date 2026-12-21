@@ -50,8 +50,20 @@ export const CASE_EVENT_LABELS: Record<CaseEventType, string> = {
   document_voided: '文件撤回',
   document_attached: '建立文件草稿',
   lessor_notified: '已通知出租人轉租',
+  sublease_consent_delivery: '轉租同意確認書交付次承租人',
   assignee_changed: '改派承辦人',
 };
+
+/** `sublease_consent_delivery` 事件的 payload.status（#1053）：這一筆發生了什麼。 */
+export const SUBLEASE_CONSENT_DELIVERY_EVENT_LABELS = {
+  queued: '已排入寄送',
+  sent: '已寄出交付信',
+  awaiting_link: '沒有寄信，待業者取得連結轉交',
+  link_issued: '業者已取得連結轉交',
+  no_file: '沒有電子檔，待業者交付紙本',
+  failed: '系統沒有產生交付，待業者重寄或取得連結轉交',
+} as const;
+export type SubleaseConsentDeliveryEventStatus = keyof typeof SUBLEASE_CONSENT_DELIVERY_EVENT_LABELS;
 
 /** `input_rejected` 事件的 payload 帶被拒絕的輸入種類，畫面用這張表說明是哪一種操作。 */
 export const CASE_INPUT_LABELS: Record<CaseInputType, string> = {
