@@ -5,6 +5,7 @@ import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/rout
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { dispatchConsentMails } from '@/lib/sublease-consent-delivery/dispatch';
+import { lockCase } from '@/lib/sublease-consent-delivery/store';
 
 // 出租人加入共同承租人（MIL-115，ADR-0023 決議 5）。權限是 case_member.manage：主辦組織的 admin、staff。
 // 本票只開放共同承租人。簽章人員與經紀業者的指派屬 MIL-116。
@@ -24,6 +25,8 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (!name) return jsonError(400, '請填寫共同承租人的姓名');
 
+    // 寫入會交付附件二（#1053）：先鎖案件，再建當事人。同時加入的請求依序進行，不會各自先建了當事人才互等
+    await lockCase(tx, id);
     const partyId = await findOrCreateParty(tx, email, name);
     const added = await addCaseMember(tx, id, { partyId, relation: 'co_lessee' }, { actor: { partyId: rc.partyId } });
     if (!added) return jsonError(409, '這位共同承租人已經在案件中');

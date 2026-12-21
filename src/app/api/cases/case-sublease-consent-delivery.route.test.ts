@@ -5,6 +5,7 @@ import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-stor
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { listCaseEvents } from '@/lib/case-store/repository';
 import { getContract } from '@/lib/contracts';
+import { hashDeliveryCode } from '@/lib/sublease-consent-delivery/link';
 import { buildObjectKey, sha256Hex, type FileStore } from '@/lib/file-store';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer, type MockMailer } from '@/lib/mailer/mock-mailer';
@@ -66,6 +67,8 @@ beforeEach(async () => {
 
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
+/** 公開入口的回應：狀態、本文與全部標頭（依名稱排序）。 */
+const publicSnap = async (res: Response) => ({ status: res.status, body: await res.text(), headers: Object.fromEntries([...res.headers.entries()].sort(([a], [b]) => a.localeCompare(b))) });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const codeCtx = (code: string) => ({ params: Promise.resolve({ code }) });
 const req = (method = 'GET', body?: unknown) => new NextRequest('http://localhost/api/x', { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -338,14 +341,35 @@ describe('誰讀得到、操作得到', () => {
     expect((await lesseeOf(caseId)).deliveries).toHaveLength(1);
   });
 
-  it('無效的連結：格式錯誤、查無、已作廢，兩個公開 route 的回應逐位元相同', async () => {
-    const { caseId } = await sentSublease();
-    const old = await issueCode(caseId);
-    await issueCode(caseId);
-    const answers = [];
-    for (const code of ['short', 'A'.repeat(43), old]) for (const route of [getLink, getFile]) answers.push(await snap(await route(req(), codeCtx(code))));
+  it('無效的連結：格式錯誤、查無、已作廢、過期、更正 email 後、拒簽後，兩個公開 route 的狀態、本文與標頭逐位元相同', async () => {
+    const { caseId, contractId } = await sentSublease();
+    const answers: Awaited<ReturnType<typeof publicSnap>>[] = [];
+    /** 每個原因各用一個本來有效的連結：先確認打得開，原因發生之後兩個公開 route 都回無效的 404。 */
+    const invalidated = async (code: string, cause: () => Promise<void>) => {
+      expect((await getLink(req(), codeCtx(code))).status).toBe(200);
+      await cause();
+      for (const route of [getLink, getFile]) answers.push(await publicSnap(await route(req(), codeCtx(code))));
+    };
+    for (const code of ['short', 'A'.repeat(43)]) for (const route of [getLink, getFile]) answers.push(await publicSnap(await route(req(), codeCtx(code))));
+    // 作廢：同一位收件人取得新的連結，舊的作廢
+    await invalidated(await issueCode(caseId), async () => void (await issueCode(caseId)));
+    // 過期：觸發器擋下改期限，測試關掉觸發器把時間往前撥
+    const expired = await issueCode(caseId);
+    await invalidated(expired, async () => {
+      await asOwnerOf('ALTER TABLE org.sublease_consent_deliveries DISABLE TRIGGER sublease_consent_deliveries_before_update', []);
+      await asOwnerOf(`UPDATE org.sublease_consent_deliveries SET link_issued_at = now() - interval '8 days', link_expires_at = now() - interval '1 second' WHERE code_hash = $1`, [hashDeliveryCode(expired)]);
+      await asOwnerOf('ALTER TABLE org.sublease_consent_deliveries ENABLE TRIGGER sublease_consent_deliveries_before_update', []);
+    });
+    // 更正 email 後：舊收件人的連結失效
+    await invalidated(await issueCode(caseId), async () => {
+      expect((await correctEmail(caseId, await partyIdOf(caseId), 'li.new@example.com')).status).toBe(200);
+    });
+    // 拒簽後：合約不再有效，連結失效
+    await invalidated(await issueCode(caseId), () => settle(contractId, 'declined'));
+    expect(answers).toHaveLength(12);
     expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
     expect(answers[0].status).toBe(404);
+    expect(answers[0].headers).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
   });
 
   it('檔案遺失或內容不符：同一個 404，不回內容，也不算下載', async () => {

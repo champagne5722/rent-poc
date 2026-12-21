@@ -6,6 +6,6 @@ import { describeConsentDelivery } from './delivery-suite';
 const adminUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
-  describeConsentDelivery('附件二交給次承租人', () => openPgMovableEnv(adminUrl!));
+  describeConsentDelivery('附件二交給次承租人', () => openPgMovableEnv(adminUrl!), { concurrentConnections: true });
   it('有連線資料庫', () => expect(adminUrl).toBeTruthy());
 });

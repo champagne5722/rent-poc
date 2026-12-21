@@ -11,6 +11,7 @@ import { deliverMissingConsents, issueConsentLink, resendConsent } from './deliv
 import { hashDeliveryCode, locateConsentFile, recordConsentDownload, viewConsentLink } from './link';
 import { composeConsentMail, recordConsentMailSent } from './mail';
 import { getConsentDeliveryStatus } from './reads';
+import { lockCase, recordDeliveryEvent } from './store';
 
 // 附件二的交付與公開下載連結（#1053，migration 0420）。安全相關：不登入的讀取。
 // PGlite 與真實 PostgreSQL 共用這一份：連結的期限、作廢、下載上限、觸發器與稽核都在資料庫。
@@ -19,7 +20,20 @@ import { getConsentDeliveryStatus } from './reads';
 const ADDRESS = '臺北市大安區和平東路一段 1 號 3 樓';
 const codeOf = (url: string) => url.split('/sublease-consent/')[1].split(/\s/)[0];
 
-export function describeConsentDelivery(label: string, open: () => Promise<MovableEnv>): void {
+/** 等到至少有一個連線在等鎖。pg_locks 任何角色都讀得到。 */
+async function waitUntilSomeoneWaits(count: () => Promise<number>): Promise<void> {
+  for (let i = 0; i < 200; i += 1) {
+    if ((await count()) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error('等了 5 秒，沒有連線在等鎖');
+}
+
+/**
+ * `concurrentConnections`：這個環境的每個交易是不是各自一條連線。真實 PostgreSQL 是，PGlite 只有一條，
+ * 一個交易持鎖等另一個交易時會卡死，所以兩條連線互相等待的案例只在真實 PostgreSQL 執行。
+ */
+export function describeConsentDelivery(label: string, open: () => Promise<MovableEnv>, options: { concurrentConnections?: boolean } = {}): void {
   describe(label, () => {
     let env: MovableEnv;
     beforeAll(async () => {
@@ -500,6 +514,71 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
         await Promise.all([download(code), correctMember(s.caseId, memberId, freshEmail()), download(code)]);
         expect(await view(code)).toBeNull();
       }
+    });
+
+    describe.skipIf(!options.concurrentConnections)('兩條連線固定順序', () => {
+      const waiters = () => inHost<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted').then(([row]) => row.n);
+
+      /** 開一個交易，在裡面做 `work`，做完之後不提交，直到呼叫 release。 */
+      function holdTx(work: (tx: Parameters<Parameters<typeof env.as>[1]>[0]) => Promise<void>) {
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let ready!: () => void;
+        const worked = new Promise<void>((resolve) => {
+          ready = resolve;
+        });
+        const done = env.as(env.practice, async (tx) => {
+          await work(tx);
+          ready();
+          await gate;
+        });
+        return { worked, release, done };
+      }
+      const settled = (promise: Promise<unknown>) => Promise.race([promise.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 300))]);
+
+      it('案件鎖彼此互斥，但不擋外鍵檢查：持鎖時別人仍能寫指向案件的列，第二個要鎖的人等到放鎖', async () => {
+        const s = await seed({ state: 'signing' });
+        const holder = holdTx((tx) => lockCase(tx, s.caseId));
+        await holder.worked;
+        // 寫案件事件會對案件列做外鍵檢查（FOR KEY SHARE）。案件鎖若是 FOR UPDATE，這裡會等到放鎖
+        const event = env.as(env.practice, async (tx) => recordDeliveryEvent(tx, s.caseId, { status: 'failed', now: await dbNow(tx), contractId: s.contractId }));
+        expect(await settled(event)).toBe(true);
+        // 第二個要鎖案件的人必須等
+        let second = false;
+        const waiting = env.as(env.practice, async (tx) => {
+          await lockCase(tx, s.caseId);
+          second = true;
+        });
+        await waitUntilSomeoneWaits(waiters);
+        expect(second).toBe(false);
+        holder.release();
+        await Promise.all([holder.done, waiting]);
+        expect(second).toBe(true);
+      });
+
+      it('下載等鎖的時候收件人被更正：取得鎖之後重新比對，不給檔案、不算下載', async () => {
+        const s = await seed({ state: 'signing' });
+        const code = await issue(s);
+        const memberId = await memberIdOf(s.caseId, s.partyId);
+        // 連線一：更正 email，寫了舊收件人的 recipient_ended_at 但還沒提交
+        const correcting = holdTx(async (tx) => {
+          const result = await replaceTenantMemberEmail(tx, s.caseId, memberId, { email: freshEmail() }, { now: await dbNow(tx) });
+          if (!result.ok) throw new Error(result.reason);
+        });
+        await correcting.worked;
+        // 連線二：下載。先看到的是還沒更正的列（收件人沒有更換），要鎖交付列時等連線一
+        const downloading = download(code);
+        await waitUntilSomeoneWaits(waiters);
+        correcting.release();
+        await correcting.done;
+        // 取得鎖之後必須重新比對 recipient_ended_at：舊收件人拿不到檔案
+        expect(await downloading).toBe(false);
+        expect(await view(code)).toBeNull();
+        const [row] = await inHost<{ n: number }>('SELECT sum(download_count)::int AS n FROM org.sublease_consent_deliveries WHERE case_id = $1', [s.caseId]);
+        expect(row.n).toBe(0);
+      });
     });
 
     it('公開函式只收沒有身分的 control 交易；格式錯誤與查無都是零列', async () => {
