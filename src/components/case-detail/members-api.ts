@@ -20,3 +20,22 @@ export async function addCoLessee(caseId: string, input: { name: string; email: 
     return { ok: false, message: '網路連線失敗，請檢查連線後再試' };
   }
 }
+
+/**
+ * 更正承租人或共同承租人的 Email（#1051）。打既有的 PATCH /api/cases/[id]/members/[memberId]（`case_member.manage`）。
+ * 舊成員列關閉，舊 Email 立即失效；轉租案件的附件二連結同一個交易作廢，並交付給新的收件人（#1053）。
+ */
+export async function correctMemberEmail(caseId: string, memberId: string, email: string, fetcher: typeof fetch = fetch): Promise<MemberAddResult> {
+  try {
+    const response = await fetcher(`/api/cases/${encodeURIComponent(caseId)}/members/${encodeURIComponent(memberId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim() }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) return { ok: false, message: body.error ?? '更正失敗，請再試一次' };
+    return { ok: true, message: '已更正 Email' };
+  } catch {
+    return { ok: false, message: '網路連線失敗，請檢查連線後再試' };
+  }
+}

@@ -8,6 +8,7 @@
   "新版案件詳情的共有人同意（告知前）": ["src/app/cases/[id]/(detail)/page.tsx"],
   "新版案件詳情的共有人同意（上傳表單）": ["src/app/cases/[id]/(detail)/page.tsx"],
   "新版案件詳情的共有人同意（待核對）": ["src/app/cases/[id]/(detail)/page.tsx"],
+  "新版案件詳情的轉租同意確認書交付": ["src/app/cases/[id]/(detail)/page.tsx"],
   "新版文件頁": ["src/app/contracts/[id]/(detail)/page.tsx"],
   "新版附件一現況確認書": ["src/app/contracts/[id]/attachments/[annex]/page.tsx"],
   "新版附件一現況確認書（送簽後）": ["src/app/contracts/[id]/attachments/[annex]/page.tsx"],

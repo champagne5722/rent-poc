@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Badge } from '@/components/reui/ui/badge';
@@ -28,6 +28,7 @@ import { NOTICE_METHOD_LABELS } from '@/lib/labels/lease-family-labels';
 import { NOTICE_METHODS, NOTICE_RECORD_NOTE_MAX } from '@/lib/sublease-owner-notice/external-record-types';
 import { SUBLEASE_OWNER_NOTICE_ANCHOR } from '@/lib/sublease-owner-notice/anchor';
 import { cn } from '@/lib/utils';
+import { BADGE_VARIANT, Row } from './section-parts';
 
 // 轉租案件概況的「通知出租人」區（#1050，ADR-0112 決議 7、8，條例第 29 條第 3 項）。
 // 顯示平台寄給出租人的書面通知的結果：未寄出、寄送中、已寄出、寄送失敗，與業者記錄的系統外書面通知。
@@ -82,17 +83,6 @@ export const LESSOR_NOTICE_TEXT = {
   recordNoEvidence: '沒有附憑證',
   deliveryLabel: { sent: '已寄出', sending: '寄送中', failed: '寄送失敗' } as const,
 } as const;
-
-const BADGE_VARIANT = { done: 'secondary', current: 'outline', todo: 'outline', error: 'destructive' } as const;
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-9 items-baseline gap-3 border-b px-1 py-1.5 text-sm">
-      <dt className="w-28 shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 flex-1 break-words">{children}</dd>
-    </div>
-  );
-}
 
 /** 重寄確認視窗的內容：寫出收件人。 */
 export function ResendConfirmSummary({ recipient }: { recipient: string }) {
