@@ -103,6 +103,8 @@ export interface PropertyAssetRow extends AssetRowBase {
   units: AssetUnit[];
   /** 各流動狀況的租賃單位數。 */
   flowCounts: Record<FlowStatus, number>;
+  /** 已經有進行中的同種案件的租賃單位編號。建立對話框預設帶入的來源跳過這些單位（#1249）。 */
+  occupiedUnitIds?: { management: string[]; letting_mandate: string[] };
   actions: AssetFlowAction[];
 }
 

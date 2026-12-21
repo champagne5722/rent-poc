@@ -1,7 +1,7 @@
 import { BUSINESS_DEFINITIONS, caseModel, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts, type RentalMode } from '../case-model';
 import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
-import { ENDED_CASE_STATES, flowActionsOf, type OrgCapability } from './actions';
+import { ENDED_CASE_STATES, flowActionsOf, openUnitIdsOf, type FlowSourceUnitIds, type OrgCapability } from './actions';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from './flow';
 import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
@@ -97,7 +97,7 @@ export interface LiveMovable {
 }
 
 export interface LiveAssetInput {
-  viewer: { orgId: string; capabilities: readonly OrgCapability[] };
+  viewer: { orgId: string; capabilities: readonly OrgCapability[]; /** 能不能建立案件（contract.draft_send）。唯讀成員是 false，不列「發起流動」（#1249）。沒給時當作可以。 */ canCreate?: boolean };
   /** 臺北日期 YYYY-MM-DD。 */
   today: string;
   properties: readonly LiveProperty[];
@@ -110,8 +110,11 @@ export interface LiveAssetInput {
   listedSince?: ReadonlyMap<string, string>;
   /** 租賃單位上未完成的修繕紀錄的報修日（#937）。只含呼叫者讀得到的紀錄。 */
   openRepairs?: ReadonlyMap<string, readonly string[]>;
-  /** 呼叫者有已接受的住宅包租申請涵蓋的租賃單位（#947）。包租案件從這份申請建立，所以只有這些單位的物件列「新增包租案件」。 */
-  masterLeaseRequestUnitIds?: ReadonlySet<string>;
+  /**
+   * 呼叫者有已接受的對應申請涵蓋的租賃單位：住宅包租（#947）、委託管理與委託租賃（#1249，ADR-0112 決議 10）。
+   * 這三種案件都從申請建立，所以只有這些單位的物件列對應的「新增」。
+   */
+  sourceRequestUnitIds?: FlowSourceUnitIds;
 }
 
 const RENTAL_MODE_LABEL: Record<RentalMode, string> = {
@@ -269,17 +272,18 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
       unconfirmedOf: (id) => (unitMovables.get(id) ?? []).filter((m) => m.unconfirmed).length,
     }),
   );
+  const flowUnits = p.units.map((u) => ({
+    rentalUnitId: u.rentalUnitId,
+    cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),
+  }));
   const actions = flowActionsOf(
-    { orgId: input.viewer.orgId, capabilities: input.viewer.capabilities },
+    { orgId: input.viewer.orgId, capabilities: input.viewer.capabilities, canCreate: input.viewer.canCreate },
     {
       owned: p.owned,
       archived: p.archived === true,
-      units: p.units.map((u) => ({
-        rentalUnitId: u.rentalUnitId,
-        cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),
-      })),
+      units: flowUnits,
     },
-    input.masterLeaseRequestUnitIds ?? new Set(),
+    input.sourceRequestUnitIds ?? {},
   ).map((kind) => ({ kind, label: `新增${caseNameOf(kind)}` }));
 
   const layoutText = p.size === null ? p.type : `${p.type} ${p.size} 坪`;
@@ -298,6 +302,7 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
     ],
     units,
     flowCounts: flowSummaryOf(flows),
+    occupiedUnitIds: { management: openUnitIdsOf(flowUnits, 'management'), letting_mandate: openUnitIdsOf(flowUnits, 'letting_mandate') },
     actions,
   };
 }

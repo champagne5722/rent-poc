@@ -327,6 +327,43 @@ describe('資產詳情與資產列表、案件的對照（讀種子資料庫）'
     expect(checked).toBeGreaterThan(0);
   });
 
+  // 委託管理與委託租賃的來源：已接受的申請涵蓋的租賃單位，只算對應業別的業者（#1249）
+  it('來源申請涵蓋的租賃單位依業別讀出：代管業者讀委託管理，經紀業者讀委託租賃，別的種類是空的', async () => {
+    const sourcesOf = async (orgName: string) => {
+      const rc = await rcOf(orgName);
+      return (await withTx(toDbContext(rc), (tx) => readLiveAssetInput(tx, rc.orgId, new Date(), { cases: true, movables: true }))).sourceRequestUnitIds!;
+    };
+    const mgr = await sourcesOf('安家租賃管理股份有限公司');
+    expect(mgr.management!.size).toBeGreaterThan(0);
+    expect(mgr.lettingMandate!.size).toBe(0);
+    const brk = await sourcesOf('大城不動產經紀股份有限公司');
+    expect(brk.lettingMandate!.size).toBeGreaterThan(0);
+    expect(brk.management!.size).toBe(0);
+    // 屋主沒有業別，不讀申請
+    expect(await sourcesOf('林小姐')).toEqual({});
+  });
+
+  // 唯讀成員沒有建立案件的權限：兩頁都不列「發起流動」，詳情另外帶出「不能建立」讓對話框寫出權限不足（#1249）
+  it('唯讀成員：兩頁都不列可新增的案件；管理員照列', async () => {
+    let listed = 0;
+    for (const orgName of ['林小姐', '陳家', '安家租賃管理股份有限公司']) {
+      const admin = await rcOf(orgName);
+      const viewer: OrgRc = { ...admin, role: 'viewer' };
+      const input = await withTx(toDbContext(viewer), (tx) => readLiveAssetInput(tx, viewer.orgId, new Date(), { cases: true, movables: true, canCreate: false }));
+      for (const row of buildLiveAssetRows(input).filter((r): r is PropertyAssetRow => r.view === 'property' && r.established)) {
+        expect(row.actions, `${orgName} ${row.id} 列表`).toEqual([]);
+        const asViewer = await load(viewer, row.id);
+        const asAdmin = await load(admin, row.id);
+        if (asViewer.kind !== 'ok' || asAdmin.kind !== 'ok') continue;
+        expect(asViewer.detail.actions, `${orgName} ${row.id} 詳情`).toEqual([]);
+        expect(asViewer.detail.canCreateCase).toBe(false);
+        expect(asAdmin.detail.canCreateCase).toBe(true);
+        listed += asAdmin.detail.actions.length;
+      }
+    }
+    expect(listed, '管理員在同樣的資產上有可新增的案件，才證明不列是權限造成的').toBeGreaterThan(0);
+  });
+
   // 整戶（代表單位）已封存、分租單位還在出租：建立案件送的是代表單位的編號，伺服端會以「物件已封存」拒絕，所以兩頁都不列（#1216）
   it('代表單位已封存的資產：兩頁都不列任何可新增的案件', async () => {
     let archivedRoots = 0;
