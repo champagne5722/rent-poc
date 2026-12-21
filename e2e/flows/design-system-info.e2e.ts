@@ -1,11 +1,14 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
+import { infoLayoutProblems } from '../helpers/info-layout';
 import { TWO_HALVES_ROSTER, seedCoOwnerConsent, seedDraft, seedProperty, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
 
 // 資訊頁版型的渲染後量測（#1131，#1128 的 G8、G9、G14、G17、G18）。共有人同意書核對是第一個用資訊頁版型的路由（登記表 src/lib/ui-structure/route-registry.mjs）。
 // 期望值來自主題檔 src/components/reui/theme-linear.css：頁首 44px、右欄 320px、資訊頁內容欄最寬 760px。
 // 這支測試由 CI 的 usability 工作跑；開發機不跑（#1006）。截圖上傳成 CI 的 design-system-screenshots。
 // 審核台只有平台營運者能開，所以用營運者登入（BASELINE_OPERATOR_EMAIL，PLATFORM_OPERATOR_EMAILS 由 scripts/e2e/run-e2e.sh 設定）。
+// 區塊主從（容器、右欄與內容區可分、標題字級）用 e2e/helpers/info-layout.ts 的 infoLayoutProblems 量，和展示站的資訊頁同一份（#1132）。
+// 已遷移的資訊頁都必須有這項量測，守門測試是 src/lib/ui-structure/info-layout.guard.test.ts。
 // 測試開始前用屋主走既有的 API 備一筆共有人同意書：登記兩人各二分之一的共有物件並通過核對、建一份草稿合約、
 // 同意共有人同意書的個資告知、上傳涵蓋第 2 列的同意書。審核台因此有一筆共有人同意書待核對。
 
@@ -124,6 +127,37 @@ test.describe('資訊頁版型 共有人同意書核對', () => {
       }).length;
     });
     expect(boxed).toBe(0);
+  });
+
+  test('區塊主從：區塊在容器內、右欄可分、標題字級有主從（#1132）', async () => {
+    await page.goto(detailHref);
+    await waitForDetail(page);
+    expect(await infoLayoutProblems(page)).toEqual([]);
+  });
+
+  test('區塊主從的量測抓得到故意寫錯的版面（#1132）', async () => {
+    await page.goto(detailHref);
+    await waitForDetail(page);
+    expect.soft(await infoLayoutProblems(page), '正常的頁面不該有違規').toEqual([]);
+    // 區塊的容器去掉邊框、底色與陰影
+    await page.evaluate(() => {
+      for (const card of Array.from(document.querySelectorAll<HTMLElement>('[data-template="info"] [data-slot="card"]'))) card.setAttribute('style', 'background:transparent;box-shadow:none;border:0');
+    });
+    expect.soft((await infoLayoutProblems(page)).some((p) => p.includes('容器')), '區塊不在容器內沒被抓到').toBe(true);
+    // 頁首標題縮到比區塊標題小
+    await page.goto(detailHref);
+    await waitForDetail(page);
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-template="info"] h1:not(.sr-only)')?.setAttribute('style', 'font-size:14px'));
+    expect.soft((await infoLayoutProblems(page)).some((p) => p.includes('頁首標題')), '頁首標題字級不夠大沒被抓到').toBe(true);
+    // 右欄與內容區沒有邊界
+    await page.goto(detailHref);
+    await waitForDetail(page);
+    await page.evaluate(() => {
+      const aside = document.querySelector<HTMLElement>('[data-slot="page-aside"][data-placement="inline"]');
+      const region = document.querySelector<HTMLElement>('[data-template="info"] [data-scroll-region="workspace"]');
+      if (aside && region) aside.setAttribute('style', `border:0;background-color:${getComputedStyle(region).backgroundColor}`);
+    });
+    expect.soft((await infoLayoutProblems(page)).some((p) => p.includes('右欄')), '右欄分不出來沒被抓到').toBe(true);
   });
 
   test('截圖：詳情（1440 寬、2 倍）', async () => {

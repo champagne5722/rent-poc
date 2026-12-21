@@ -1,6 +1,10 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
 import AxeBuilder from '@axe-core/playwright';
+import { infoLayoutProblems } from '../helpers/info-layout';
+import { checkBaseline, compareToSnapshot, pageShot } from '../helpers/visual-baseline';
 
 // 設計系統展示站的 ReUI 版（?theme=reui）的渲染後量測與整頁截圖（#1132）。
 // 量測的目標值來自 docs/research/ui-size-and-contrast-1132.md 與 src/components/reui/theme-reui.css：
@@ -202,46 +206,6 @@ function listRowProblems(page: Page): Promise<string[]> {
     },
     [ROW.comfortable, TOLERANCE] as const,
   );
-}
-
-/** 資訊頁：每個區塊在有邊框或底色與頁面底不同的容器內；右欄與內容區可分；頁首標題字級大於區塊標題，區塊標題大於內文。 */
-function infoLayoutProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    const root = document.querySelector<HTMLElement>('[data-template="info"]');
-    if (!root) return ['找不到資訊頁'];
-    const transparent = (color: string) => color === 'transparent' || /rgba\(.*,\s*0\)$/.test(color);
-    const pageBg = getComputedStyle(root).backgroundColor;
-    const sections = Array.from(root.querySelectorAll<HTMLElement>('section[aria-labelledby]')).filter((s) => s.getBoundingClientRect().width > 1);
-    if (sections.length === 0) out.push('找不到區塊');
-    for (const section of sections) {
-      // 版型有兩種寫法：card 包住 section，或 section 包住 card。標題一定在 card 裡，所以從標題往上找包住它的 card
-      const heading = section.getAttribute('aria-labelledby') ? document.getElementById(section.getAttribute('aria-labelledby') as string) : null;
-      const container = (heading?.closest('[data-slot="card"]') ?? section.closest('[data-slot="card"]') ?? section) as HTMLElement;
-      const style = getComputedStyle(container);
-      const hasBorder = ['Top', 'Right', 'Bottom', 'Left'].some((side) => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0 && style.getPropertyValue(`border-${side.toLowerCase()}-style`) !== 'none');
-      const hasRing = style.boxShadow !== 'none';
-      const differentBg = !transparent(style.backgroundColor) && style.backgroundColor !== pageBg;
-      if (!hasBorder && !hasRing && !differentBg) out.push(`區塊「${section.getAttribute('aria-labelledby')}」不在有邊框或底色的容器內`);
-    }
-    const aside = root.querySelector<HTMLElement>('[data-slot="page-aside"][data-placement="inline"]');
-    const region = root.querySelector<HTMLElement>('[data-scroll-region="workspace"]');
-    if (aside && aside.getBoundingClientRect().width > 1 && region) {
-      const a = getComputedStyle(aside);
-      const separated = parseFloat(a.borderLeftWidth) > 0 || a.backgroundColor !== getComputedStyle(region).backgroundColor;
-      if (!separated) out.push('右欄與內容區沒有邊界，底色也相同');
-    }
-    const h1 = Array.from(root.querySelectorAll<HTMLElement>('h1')).find((h) => h.getBoundingClientRect().width > 1);
-    const h2 = sections[0]?.querySelector<HTMLElement>('h2');
-    const body = root.querySelector<HTMLElement>('[data-slot="card-content"]');
-    if (!h1) out.push('找不到頁首標題（h1）');
-    if (h1 && h2 && body) {
-      const [t, s, b] = [h1, h2, body].map((el) => parseFloat(getComputedStyle(el).fontSize));
-      if (!(t > s)) out.push(`頁首標題 ${t}px 不大於區塊標題 ${s}px`);
-      if (!(s > b)) out.push(`區塊標題 ${s}px 不大於內文 ${b}px`);
-    }
-    return out;
-  });
 }
 
 /** 畫面文字與所有 title 沒有程式檔路徑、檢查代號。 */
@@ -574,17 +538,14 @@ async function axeProblems(page: Page): Promise<string[]> {
   );
 }
 
-/** 整頁截圖：外殼只有工作區會捲動，所以先把視窗拉到內容那麼高再拍，拍完還原。 */
+/** 整頁截圖（2 倍，給人看）：做法在 e2e/helpers/visual-baseline.ts。 */
 async function fullPageShot(page: Page, path: string): Promise<void> {
-  const original = page.viewportSize();
-  const total = await page.evaluate(() => {
-    const scrollers = Array.from(document.querySelectorAll<HTMLElement>('*')).filter((el) => el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY));
-    const extra = scrollers.reduce((max, el) => Math.max(max, el.scrollHeight - el.clientHeight), 0);
-    return Math.max(document.documentElement.scrollHeight, window.innerHeight + extra);
-  });
-  if (original) await page.setViewportSize({ width: original.width, height: Math.min(total, 16000) });
-  await page.screenshot({ path, fullPage: true });
-  if (original) await page.setViewportSize(original);
+  await pageShot(page, { path });
+}
+
+/** 進版控的基準是 1 倍的截圖（#1132）：一頁的比對失敗記進 found，不擋住同一頁的其他量測。 */
+async function baselineCheck(found: Found, page: Page, name: string, fullPage = true): Promise<void> {
+  await gather(found, '截圖比對', () => checkBaseline(page, test.info(), 'reui', name, { fullPage }));
 }
 
 /** 每一頁共有的量測。 */
@@ -645,6 +606,7 @@ async function checkPage(page: Page, route: string, ready: () => Promise<unknown
     await fullPageShot(page, SHOT(shot));
     return [];
   });
+  await baselineCheck(found, page, shot);
   await gather(found, '共同量測', () => commonProblems(page));
   if (extra) await gather(found, '這一頁的量測', async () => (await extra(found), []));
   return found;
@@ -692,6 +654,7 @@ test('代號（ReUI 版）：寬鬆、緊密、確認視窗的量測與截圖', 
     await expect(operator.locator('[data-density="compact"]')).toHaveCount(1);
     const inner: Found = {};
     await gather(inner, '截圖失敗', async () => (await fullPageShot(operator, SHOT('tokens-compact')), []));
+    await baselineCheck(inner, operator, 'tokens-compact');
     await gather(inner, '緊密的列高', () => tableRowProblems(operator, 'compact'));
     await gather(inner, '文字小於13px', () => textSizeProblems(operator));
     await gather(inner, '字重不是400或600', () => fontWeightProblems(operator));
@@ -703,6 +666,7 @@ test('代號（ReUI 版）：寬鬆、緊密、確認視窗的量測與截圖', 
     await expect(operator.getByRole('alertdialog')).toBeVisible();
     const inner: Found = {};
     await gather(inner, '截圖失敗', async () => (await operator.screenshot({ path: SHOT('confirm-dialog') }), []));
+    await baselineCheck(inner, operator, 'confirm-dialog', false);
     await gather(inner, '文字小於13px', () => textSizeProblems(operator));
     await gather(inner, '字重不是400或600', () => fontWeightProblems(operator));
     await gather(inner, '內部文字', () => internalTextProblems(operator));
@@ -712,12 +676,12 @@ test('代號（ReUI 版）：寬鬆、緊密、確認視窗的量測與截圖', 
   expect(found).toEqual({});
 });
 
-for (const [id, name] of [
-  ['button', '按鈕'],
-  ['input', '輸入框'],
+for (const [id, name, shot] of [
+  ['button', '按鈕', 'component-button'],
+  ['input', '輸入框', 'component-input'],
 ] as const) {
   test(`元件頁（${name}，ReUI 版）：量測與截圖`, async () => {
-    const found = await checkPage(operator, `${BASE}/components/${id}?${THEME}`, () => operator.getByRole('heading', { level: 2, name: '說明' }).waitFor(), `component-${id}`);
+    const found = await checkPage(operator, `${BASE}/components/${id}?${THEME}`, () => operator.getByRole('heading', { level: 2, name: '說明' }).waitFor(), shot);
     expect(found).toEqual({});
   });
 }
@@ -1045,5 +1009,32 @@ test.describe('自我檢查', () => {
       if (aside && region) aside.setAttribute('style', `border:0;background-color:${getComputedStyle(region).backgroundColor}`);
     });
     expect.soft((await infoLayoutProblems(operator)).some((p) => p.includes('右欄')), '右欄分不出來沒被抓到').toBe(true);
+  });
+
+  test('截圖比對：樣式改了抓得到，沒有基準會失敗，開發機不比對', async () => {
+    await openTokens();
+    const file = 'selfcheck-baseline.png';
+    const path = test.info().snapshotPath(file);
+    mkdirSync(dirname(path), { recursive: true });
+    const failure = async (buffer: Buffer): Promise<string> => compareToSnapshot(buffer, file).then(() => '', (error: Error) => error.message.split('\n')[0]);
+    try {
+      const before = await pageShot(operator, { scale: 'css' });
+      writeFileSync(path, before);
+      expect.soft(await failure(before), '同一張圖比對不該有差異').toBe('');
+      // 改一個元素的樣式：標題放大、變紅。比對必須抓得到
+      await setStyle('[data-slot="card-title"] h2', 'font-size:28px;color:#ff0000');
+      expect.soft(await failure(await pageShot(operator, { scale: 'css' })), '樣式改了沒被抓到').not.toBe('');
+    } finally {
+      rmSync(path, { force: true });
+    }
+    // Linux 沒有基準：失敗並指出哪一頁
+    const missing = await checkBaseline(operator, test.info(), 'reui', 'selfcheck-no-such-page', { platform: 'linux' });
+    expect.soft(missing.length, '沒有基準沒有失敗').toBe(1);
+    expect.soft(missing[0] ?? '', '訊息要說出哪一頁').toContain('reui/selfcheck-no-such-page');
+    // 非 Linux：不比對、不算通過（留下 baseline-skipped）
+    const before = test.info().annotations.length;
+    expect.soft(await checkBaseline(operator, test.info(), 'reui', 'selfcheck-no-such-page', { platform: 'darwin' })).toEqual([]);
+    expect.soft(test.info().annotations.slice(before).some((a) => a.type === 'baseline-skipped'), '開發機沒有留下略過的記錄').toBe(true);
+    rmSync('e2e/screenshots/design-system-baseline-reui-selfcheck-no-such-page.png', { force: true });
   });
 });
