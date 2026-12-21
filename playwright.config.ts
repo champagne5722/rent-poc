@@ -55,6 +55,13 @@ export default defineConfig({
       dependencies: ['setup'],
       use: { ...fixedEnvironment, storageState: 'e2e-results/.auth/state.json' },
     },
+    // 五種業務走查（#1278）：每個業務從入口走到合約生效，每一步留截圖，失敗記下停在哪一步。
+    // 不在 npm run e2e（flows）與 e2e:visual 裡，不依賴 setup。啟動方式見 e2e/walkthrough/five-businesses.walk.ts 與 .github/workflows/walkthrough.yml。
+    {
+      name: 'walkthrough',
+      testMatch: 'walkthrough/*.walk.ts',
+      use: fixedEnvironment,
+    },
     // 現況基準（MIL-170）：全站頁面的截圖、量測與 impeccable audit。只量測與記錄，沒有斷言，
     // 不在 npm run e2e 與 e2e:visual 裡。副檔名用 .baseline.ts，flows 與 visual 的 testMatch 不會撿到。
     // 執行方式見 docs/ui/baseline/README.md。

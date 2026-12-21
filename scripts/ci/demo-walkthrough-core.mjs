@@ -1,0 +1,123 @@
+import { redact, scrubLinks } from './demo-acceptance-core.mjs';
+
+// 五種業務走查（#1278）的純邏輯：步驟紀錄、停在哪一步、必備截圖的對照與摘要。不碰網路與瀏覽器。
+// 走查的步驟在 e2e/walkthrough/，這裡只管紀錄。規則：
+// - 一個業務的某一步失敗，記成失敗並停在那一步，不改用 API 繞過；其他業務照走。
+// - 失敗的那一步也留一張截圖，看得出停在哪個畫面。
+// - 失敗原因與摘要不得含密碼、驗證碼、token 與簽署連結的完整網址。
+
+export const BUSINESSES = [
+  { key: 'lease', label: '租賃' },
+  { key: 'management', label: '委託管理' },
+  { key: 'master_lease', label: '包租' },
+  { key: 'sublease', label: '轉租' },
+  { key: 'letting_mandate', label: '委託租賃' },
+];
+
+/** 票 #1278 驗收條件要求的截圖。步驟以 shotId 登記，通過而且有截圖才算有。 */
+export const REQUIRED_SHOTS = [
+  { id: 'asset-list-flow-menu', business: 'lease', description: '資產列表的「發起流動」' },
+  { id: 'asset-detail-flow-menu', business: 'lease', description: '資產詳情的「發起流動」' },
+  { id: 'management-created-by-practice', business: 'management', description: '業者直接建立委託管理案件' },
+  { id: 'letting-mandate-created-by-practice', business: 'letting_mandate', description: '業者直接建立委託租賃案件' },
+  { id: 'sublet-asset-list', business: 'sublease', description: '整戶分租後的資產列表' },
+  { id: 'sublet-asset-detail', business: 'sublease', description: '整戶分租後的資產詳情' },
+  { id: 'sublease-consent-delivery', business: 'sublease', description: '轉租送簽時每位承租人的附件二交付狀態' },
+];
+
+/** 截圖檔名：業務代號/兩位序號-步驟名稱。步驟名稱的符號與路徑字元換成連字號。 */
+export function shotFileName(businessKey, n, label) {
+  const slug = String(label)
+    .replace(/[\s/\\:：，,。.、「」『』()（）"'?？*<>|]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return `${businessKey}/${String(n).padStart(2, '0')}-${slug || 'step'}.png`;
+}
+
+/**
+ * @param shoot 拍一張截圖到指定的相對檔名（由呼叫端綁定頁面與輸出目錄）。
+ * @param secrets 失敗原因寫進紀錄前先遮掉的值。
+ */
+export function createRecorder({ shoot, secrets = [] }) {
+  const businesses = [];
+  const steps = [];
+  const clean = (text) => scrubLinks(redact(text, secrets)).slice(0, 300);
+
+  async function takeShot(key, n, label) {
+    try {
+      const file = shotFileName(key, n, label);
+      await shoot(file);
+      return file;
+    } catch {
+      return null; // 截圖失敗不讓步驟失敗；紀錄裡 shot 是 null，必備截圖的對照會發現
+    }
+  }
+
+  async function business(key, fn) {
+    const info = BUSINESSES.find((b) => b.key === key);
+    if (!info) throw new Error(`未知的業務：${key}`);
+    const record = { key, label: info.label, ok: true, stoppedAt: null };
+    businesses.push(record);
+    let n = 0;
+    class Stop extends Error {}
+    const b = {
+      async step(label, mode, run, { shot = false, shotId = null } = {}) {
+        n += 1;
+        const started = Date.now();
+        try {
+          await run();
+        } catch (error) {
+          const first = String(error instanceof Error ? error.message : error).split('\n')[0];
+          const failShot = await takeShot(key, n, `${label}-失敗`);
+          const step = { business: key, n, label, mode, ok: false, detail: clean(first), shot: failShot, shotId: null, ms: Date.now() - started };
+          steps.push(step);
+          record.ok = false;
+          record.stoppedAt = step;
+          throw new Stop(step.detail);
+        }
+        const file = shot ? await takeShot(key, n, label) : null;
+        steps.push({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotId, ms: Date.now() - started });
+      },
+    };
+    try {
+      await fn(b);
+    } catch (error) {
+      if (!(error instanceof Stop)) {
+        // 步驟以外的例外（程式錯誤）也算這個業務失敗，不拖垮其他業務
+        const step = { business: key, n: n + 1, label: '（步驟之外）', mode: 'api', ok: false, detail: clean(String(error instanceof Error ? error.message : error).split('\n')[0]), shot: null, shotId: null, ms: 0 };
+        steps.push(step);
+        record.ok = false;
+        record.stoppedAt = step;
+      }
+    }
+  }
+
+  return { business, steps: () => steps, businesses: () => businesses };
+}
+
+/** 必備截圖裡，沒有「通過而且有截圖」的步驟對應的項目。 */
+export function missingShots(steps) {
+  return REQUIRED_SHOTS.filter((req) => !steps.some((s) => s.ok && s.shot && s.shotId === req.id));
+}
+
+const cell = (text) => String(text).replaceAll('|', '\\|');
+
+/** workflow 的步驟摘要（Markdown）。target 是 local（PR 當下的程式）或 demo（示範站）。 */
+export function renderWalkthroughSummary(recorder, { target, commit }) {
+  const done = new Map(recorder.businesses().map((b) => [b.key, b]));
+  const lines = [`## 五種業務走查（對象：${target === 'demo' ? '示範站' : 'PR 當下的程式，簽署走 mock'}，commit：${commit || '未知'}）`, '', '| 業務 | 結果 | 說明 |', '|---|---|---|'];
+  for (const { key, label } of BUSINESSES) {
+    const b = done.get(key);
+    if (!b) lines.push(`| ${label} | 未執行 | |`);
+    else if (b.ok) lines.push(`| ${label} | 通過 | 從入口走到合約生效 |`);
+    else lines.push(`| ${label} | 失敗 | 停在第 ${b.stoppedAt.n} 步「${cell(b.stoppedAt.label)}」（${b.stoppedAt.mode}）：${cell(b.stoppedAt.detail)} |`);
+  }
+  lines.push('', '### 步驟', '', '| 業務 | 步驟 | 方式 | 結果 | 截圖 |', '|---|---|---|---|---|');
+  for (const s of recorder.steps()) {
+    const label = BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business;
+    lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${s.ok ? '通過' : '失敗'} | ${s.shot ?? ''} |`);
+  }
+  const missing = missingShots(recorder.steps());
+  if (missing.length > 0) lines.push('', '### 缺少的必備截圖', '', ...missing.map((m) => `- ${m.description}（${m.id}）`));
+  return `${lines.join('\n')}\n`;
+}

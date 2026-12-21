@@ -29,6 +29,12 @@ async function readOtpFor(page: Page, email: string): Promise<string> {
   return code as string;
 }
 
+/**
+ * 每個新 context 開好後要做的事。走查對示範站執行時，在這裡補第一層保護的標頭（e2e/walkthrough/target-demo.ts）。
+ * 預設是空的，其他測試不受影響。
+ */
+export const contextInitializers: Array<(context: BrowserContext) => Promise<void>> = [];
+
 /** 開一個新的 context，瀏覽器端時間固定在 2026-11-10 10:00（台北），與 E2E 截圖基準一致。 */
 export async function newUserContext(
   browser: Browser,
@@ -41,8 +47,10 @@ export async function newUserContext(
     deviceScaleFactor: options.deviceScaleFactor ?? FIXED_ENVIRONMENT.deviceScaleFactor,
     storageState: options.storageState,
   });
-  await context.clock.setFixedTime(FIXED_NOW);
+  // 走查對示範站執行時（WALK_TARGET=demo）用真實時間：示範站的資料與審閱期都以今天計算
+  if (process.env.WALK_TARGET !== 'demo') await context.clock.setFixedTime(FIXED_NOW);
   await muteDevServerReload(context);
+  for (const init of contextInitializers) await init(context);
   return context;
 }
 

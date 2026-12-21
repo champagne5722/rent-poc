@@ -3,7 +3,7 @@
 # 整段包成一個腳本，dev server 與瀏覽器都不會留在背景。寫法參考 scripts/smoke/run-smoke.sh。
 #
 # 用法（在 worktree 根目錄，必須經排程；日常請用 npm run e2e 與 npm run e2e:visual）：
-#   scripts/heavy.sh e2e scripts/e2e/run-e2e.sh <flows|visual|baseline> [Playwright 參數...]
+#   scripts/heavy.sh e2e scripts/e2e/run-e2e.sh <flows|visual|baseline|walkthrough> [Playwright 參數...]
 #
 # 環境變數：
 #   E2E_PORT      dev server port，預設 3410。
@@ -27,14 +27,14 @@
 #
 # baseline（MIL-170）專用：平台營運者沒有自助註冊，由環境變數建立，所以外殼替 dev server 設
 # PLATFORM_OPERATOR_EMAILS（BASELINE_OPERATOR_EMAIL，預設 e2e-operator@example.com）。
-# flows 與 visual 也會設：MIL-201 的出租權源核對流程要平台營運者登入，MIL-205 起建立合約前要先核對物件，
+# flows、visual 與 walkthrough（五種業務走查，#1278）也會設：MIL-201 的出租權源核對流程要平台營運者登入，MIL-205 起建立合約前要先核對物件，
 # 資料準備由營運者判定通過（e2e/helpers/api.ts 的 seedVerifiedProperty）。baseline 要開 CDP port 給 impeccable detect，
 # port 由 BASELINE_CDP_PORT 指定（預設 9333），瀏覽器由測試自己啟動，結束時跟著測試關閉。
 set -u
 export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
-if [ $# -lt 1 ]; then echo "用法：run-e2e.sh <flows|visual|baseline> [Playwright 參數...]" >&2; exit 64; fi
+if [ $# -lt 1 ]; then echo "用法：run-e2e.sh <flows|visual|baseline|walkthrough> [Playwright 參數...]" >&2; exit 64; fi
 PROJECT=$1; shift
-case "$PROJECT" in flows|visual|baseline) ;; *) echo "第一個參數必須是 flows、visual 或 baseline，收到「$PROJECT」" >&2; exit 64 ;; esac
+case "$PROJECT" in flows|visual|baseline|walkthrough) ;; *) echo "第一個參數必須是 flows、visual、baseline 或 walkthrough，收到「$PROJECT」" >&2; exit 64 ;; esac
 SERVER=${E2E_SERVER:-start}
 case "$SERVER" in start|dev) ;; *) echo "E2E_SERVER 必須是 start 或 dev，收到「$SERVER」" >&2; exit 64 ;; esac
 
@@ -96,7 +96,7 @@ PG_PID=$!
 wait_for "$PG_LOG" ready 120 || exit 1
 
 OPERATOR_ENV=""
-[ "$PROJECT" = baseline ] || [ "$PROJECT" = flows ] || [ "$PROJECT" = visual ] && OPERATOR_ENV="PLATFORM_OPERATOR_EMAILS=${BASELINE_OPERATOR_EMAIL:-e2e-operator@example.com}"
+[ "$PROJECT" = baseline ] || [ "$PROJECT" = flows ] || [ "$PROJECT" = visual ] || [ "$PROJECT" = walkthrough ] && OPERATOR_ENV="PLATFORM_OPERATOR_EMAILS=${BASELINE_OPERATOR_EMAIL:-e2e-operator@example.com}"
 
 # CI 提高 next dev 的堆積上限（#834）。next dev 的預設上限是實體記憶體的一半（next/dist/cli/next-dev.js），
 # 已用堆積超過上限的 80% 就自行重啟（next/dist/server/lib/start-server.js），重啟中的請求會失敗。
