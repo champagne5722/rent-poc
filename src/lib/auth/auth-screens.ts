@@ -42,11 +42,22 @@ export function isProxyConfirmLinkPage(pathname: string): boolean {
   return PROXY_CONFIRM_LINK_PAGE.test(pathname);
 }
 
+/**
+ * 附件二的合約交付連結頁（#1053，ADR-0100）：次承租人沒有帳號，打開連結時沒有登入，
+ * 頁面不能套後台殼層。碼的格式同申請連結，格式不合的碼也算連結頁。
+ */
+const SUBLEASE_CONSENT_LINK_PAGE = new RegExp(`^/sublease-consent/${LINK_CODE_SEGMENT}$`);
+
+export function isSubleaseConsentLinkPage(pathname: string): boolean {
+  return SUBLEASE_CONSENT_LINK_PAGE.test(pathname);
+}
+
 export function isAuthScreen(pathname: string): boolean {
   return (
     AUTH_SCREEN_PATHS.includes(pathname) ||
     isRequestLinkPage(pathname) ||
     isConfirmLinkPage(pathname) ||
-    isProxyConfirmLinkPage(pathname)
+    isProxyConfirmLinkPage(pathname) ||
+    isSubleaseConsentLinkPage(pathname)
   );
 }

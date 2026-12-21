@@ -1,3 +1,5 @@
+import { CONSENT_DELIVERY_KIND } from '../sublease-consent-delivery/content';
+import { composeConsentMail, recordConsentMailSent } from '../sublease-consent-delivery/mail';
 import { SUBLEASE_OWNER_NOTICE_KIND } from '../sublease-owner-notice/content';
 import { recordLessorNotifiedByEmail } from '../sublease-owner-notice/event';
 import { isReservedEmail } from '../auth/reserved-email';
@@ -72,6 +74,15 @@ export async function dispatchNotificationEmail(
       await completeOutbox(tx, row.id, { status: 'skipped', note: '收件人是保留網域，沒有信箱' });
       return null;
     }
+    // 附件二的交付信：連結的明碼不進資料庫，寄出前才產生並換進內文（#1053）
+    if (email.kind === CONSENT_DELIVERY_KIND) {
+      const text = await composeConsentMail(tx, email.id, email.body_text);
+      if (text === null) {
+        await completeOutbox(tx, row.id, { status: 'skipped', note: '已有新的交付，或平台不寄信，這封信不再寄' });
+        return null;
+      }
+      return { row, email: { ...email, body_text: text } };
+    }
     return { row, email };
   });
   if (!claimed) return { kind: 'skipped' };
@@ -97,6 +108,7 @@ export async function dispatchNotificationEmail(
     await tx.query(`UPDATE org.notification_emails SET sent_at = now(), mailer_message_id = $2 WHERE id = $1`, [email.id, mailId]);
     // 轉租通知出租人的 email：寄出寫進案件事件（ADR-0112 決議 7）
     if (email.kind === SUBLEASE_OWNER_NOTICE_KIND) await recordLessorNotifiedByEmail(tx, email.id);
+    if (email.kind === CONSENT_DELIVERY_KIND) await recordConsentMailSent(tx, email.id);
     await completeOutbox(tx, row.id, { status: 'done' });
   });
   return { kind: 'sent', mailId };

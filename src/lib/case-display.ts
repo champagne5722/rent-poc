@@ -1,6 +1,6 @@
 import type { CaseEventRecord } from './case-store/types';
 import { BUSINESS_TYPE_LABELS } from './labels';
-import { CASE_EVENT_LABELS, CASE_INPUT_LABELS, CASE_STATE_LABELS } from './labels/case-labels';
+import { CASE_EVENT_LABELS, CASE_INPUT_LABELS, CASE_STATE_LABELS, SUBLEASE_CONSENT_DELIVERY_EVENT_LABELS, type SubleaseConsentDeliveryEventStatus } from './labels/case-labels';
 import type { BusinessType, CaseInputType, CaseState, StatutoryCaseKind } from './cases';
 import { statusPresentation } from './status-presentation';
 
@@ -43,6 +43,10 @@ export function eventDescription(event: Pick<CaseEventRecord, 'type' | 'fromStat
     const inputLabel = CASE_INPUT_LABELS[input] ?? '操作';
     const stateLabel = CASE_STATE_LABELS[state] ?? '';
     return stateLabel ? `${base}：${inputLabel}（案件目前是${stateLabel}）` : `${base}：${inputLabel}`;
+  }
+  if (event.type === 'sublease_consent_delivery') {
+    const detail = SUBLEASE_CONSENT_DELIVERY_EVENT_LABELS[String(event.payload.status ?? '') as SubleaseConsentDeliveryEventStatus];
+    return detail ? `${base}：${detail}` : base;
   }
   if (event.fromState && event.toState && event.fromState !== event.toState) {
     return `${base}（${CASE_STATE_LABELS[event.fromState]} → ${CASE_STATE_LABELS[event.toState]}）`;

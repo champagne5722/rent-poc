@@ -25,6 +25,10 @@ const PAPER_CONFIRM_API = new RegExp(`^/api/paper-confirm/${LINK_CODE_SEGMENT}(/
 // 連結頁本身（/proxy-confirm/<碼>）由 isAuthScreen 判斷。
 const PROXY_CONFIRM_API = new RegExp(`^/api/proxy-confirm/${LINK_CODE_SEGMENT}(/(confirm|decline))?$`);
 
+// 附件二的合約交付連結（#1053，ADR-0100）：次承租人沒有帳號。頁面資料與下載兩個 API 登入前就要能開，碼的格式由 route 自己檢查（同上）。
+// 連結頁本身（/sublease-consent/<碼>）由 isAuthScreen 判斷。業者端的 /api/cases/... 需要 session。
+const SUBLEASE_CONSENT_API = new RegExp(`^/api/sublease-consent/${LINK_CODE_SEGMENT}(/file)?$`);
+
 // 租屋前台（#570 定案）：小林找房與送出詢問不必登入。頁面在 /rent 底下，資料 API 在 /api/rent 底下。
 // 前台的 API 只讀發布快照與經定義者函式送出詢問，讀不到組織的資料。
 const FRONT_SITE = /^\/(api\/)?rent(\/|$)/;
@@ -37,6 +41,7 @@ export function isSessionExemptPath(pathname: string): boolean {
     REQUEST_LINK_API.test(pathname) ||
     PAPER_CONFIRM_API.test(pathname) ||
     PROXY_CONFIRM_API.test(pathname) ||
+    SUBLEASE_CONSENT_API.test(pathname) ||
     FRONT_SITE.test(pathname)
   );
 }

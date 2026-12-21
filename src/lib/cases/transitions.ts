@@ -154,6 +154,8 @@ export const CASE_EVENT_TYPES = [
   'document_attached',
   /** 平台寄出或業者記錄了轉租的書面通知（ADR-0112 決議 7）。 */
   'lessor_notified',
+  /** 轉租生效時把附件二交給次承租人（#1053，條例第 29 條第 2 項）。payload 放 status（labels 的 SUBLEASE_CONSENT_DELIVERY_EVENT_LABELS）與交付編號。 */
+  'sublease_consent_delivery',
   /** 承辦人改派。payload 只放成員 ID。 */
   'assignee_changed',
 ] as const;

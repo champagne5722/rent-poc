@@ -97,6 +97,7 @@ export const ROUTE_REGISTRY = [
   { route: '/login', page: 'src/app/login/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: NO_SHELL_PUBLIC },
   { route: '/confirm/[code]', page: 'src/app/confirm/[code]/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: NO_SHELL_PUBLIC },
   { route: '/proxy-confirm/[code]', page: 'src/app/proxy-confirm/[code]/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: NO_SHELL_PUBLIC },
+  { route: '/sublease-consent/[code]', page: 'src/app/sublease-consent/[code]/page.tsx', mains: [], template: 'n/a', status: 'migrated', kind: '其他', reason: NO_SHELL_PUBLIC },
   { route: '/request/[code]', page: 'src/app/request/[code]/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: NO_SHELL_PUBLIC },
   // 示範與內部工具
   { route: '/demo/mail', page: 'src/app/demo/mail/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: DEMO },

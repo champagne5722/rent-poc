@@ -200,6 +200,13 @@ export const AUDIT_ACTIONS = [
   'sublease_owner_notice.record_external', // 業者記錄系統外的書面通知（MIL-259）。payload 放通知 ID、合約 ID、通知方式與是否附憑證，不放備註、檔名與憑證的 key
   'sublease_owner_notice.evidence_read', // 主辦組織的成員讀憑證，在讀檔之前寫入（MIL-259）。payload 放案件 ID 與通知 ID
 
+  // 轉租生效時把附件二交給次承租人（#1053，條例第 29 條第 2 項）：payload 只放 ID 與方式，不放收件地址、姓名與連結碼
+  'sublease_consent_delivery.create', // 案件生效時產生交付。payload 放交付 ID、文件 ID 與 status（queued、awaiting_link、no_file）
+  'sublease_consent_delivery.resend', // 業者重寄交付信。payload 放交付 ID 與文件 ID
+  'sublease_consent_delivery.link_issue', // 業者取得連結自己轉交。payload 放交付 ID 與文件 ID
+  'sublease_consent_delivery.send', // 交付信已寄出。payload 放交付 ID
+  'sublease_consent_delivery.download', // 持有連結的人下載附件二（由資料庫函式 org.open_sublease_consent_link 寫入）。payload 放交付 ID
+
   // 系統外結算紀錄（MIL-243）：payload 只放案件 ID 與方式（method），不放備註、檔名與證明檔的 key
   'case.settlement_record', // 業者記錄系統外結算並結案。與 case.unsettled_close 不同：這筆是結算紀錄，那筆是有未結事項仍結案
 
