@@ -117,7 +117,8 @@ test('只有 demo 分支上手動啟動的 demo-backfill 拿得到身分', () =>
   const allowed = (claims) => new Function('assertion', `return ${s.provider.attributeCondition.replace(/has\(assertion\.(\w+)\)/g, "('$1' in assertion)").replaceAll('==', '===')}`)(claims);
   const ok = { repository_id: '111', repository_owner_id: '222', ref: 'refs/heads/demo', event_name: 'workflow_dispatch', workflow_ref: ref, job_workflow_ref: ref };
   assert.equal(allowed(ok), true);
-  const { job_workflow_ref: _omitted, ...withoutJobRef } = ok;
+  const withoutJobRef = { ...ok };
+  delete withoutJobRef.job_workflow_ref;
   assert.equal(allowed(withoutJobRef), true);
   for (const change of [
     { repository_id: '112' }, { repository_owner_id: '223' }, { ref: 'refs/heads/dev' }, { event_name: 'push' },
@@ -154,6 +155,8 @@ test('--verify 找得出設定不符，而且不修改', () => {
     部署用服務帳號在專案層級能使用所有服務帳號: (s) => s.policies.project.bindings.push({ role: 'roles/iam.serviceAccountUser', members: [`serviceAccount:${DEPLOYER}`] }),
     有長期金鑰: (s) => { s.keys = [{ name: 'k' }]; },
     身分池多了別的提供者: (s) => { s.extraProviders = [{ name: 'x/providers/other' }]; },
+    服務帳號被停用: (s) => { s.sa.disabled = true; },
+    身分池被停用: (s) => { s.pool.disabled = true; },
     閘門不見了: (s) => { delete s.gate; },
   };
   assert.equal(ready().run('--verify').status, 0);
@@ -197,8 +200,40 @@ test('gcloud 的錯誤原文也遮蔽專案識別碼與專案編號', () => {
   assert.match(r.text, /denied on projects\/<專案編號> and <專案 ID>/);
 });
 
-test('不認得的參數與缺 PROJECT 時停下', () => {
+test('身分池刪除後（30 天內名稱保留）仍列得出其餘還沒收回的項目；--apply 停下並寫出還原指令，不做任何變更', () => {
+  const c = ready();
+  c.change((s) => { s.pool.state = 'DELETED'; delete s.gate; });
+  const plan = c.run();
+  assert.equal(plan.status, 0, plan.text);
+  assert.match(plan.text, /身分池已刪除/);
+  assert.match(plan.text, /會做的變更（3 項）/); // 身分池、身分提供者、閘門
+  assert.equal(c.run('--verify').status, 1);
+  const count = writes(c).length;
+  const apply = c.run('--apply');
+  assert.equal(apply.status, 1);
+  assert.match(apply.text, /workload-identity-pools undelete rent-poc-backfill/);
+  assert.equal(writes(c).length, count);
+});
+
+test('服務帳號或身分池被停用時，--apply 停下並寫出啟用指令', () => {
+  for (const [breakIt, command] of [
+    [(s) => { s.sa.disabled = true; }, /service-accounts enable/],
+    [(s) => { s.pool.disabled = true; }, /workload-identity-pools update rent-poc-backfill .*--no-disabled/],
+  ]) {
+    const c = ready();
+    c.change(breakIt);
+    const r = c.run('--apply');
+    assert.equal(r.status, 1);
+    assert.match(r.text, command);
+  }
+});
+
+test('不認得的參數時停下，結束碼 2', () => {
   assert.equal(cloud().run('--aply').status, 2);
+});
+
+test('缺 PROJECT 時停下，結束碼 2', () => {
+  assert.equal(spawnSync(process.execPath, [SETUP], { env: { ...process.env, PROJECT: '' } }).status, 2);
 });
 
 test('文件的授權清單與腳本相同', async () => {

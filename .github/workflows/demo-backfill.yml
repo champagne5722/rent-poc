@@ -36,7 +36,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-          cache: npm
+          # 不還原快取：dev 上執行的程式能寫入快取，內容會進到接著要登入的這台執行機（#1252）
+          package-manager-cache: false
       # 安裝套件在登入之前：套件安裝時碰不到憑證
       - run: npm ci --ignore-scripts
       - name: 用 Workload Identity Federation 登入 GCP（補資料專用的服務帳號）

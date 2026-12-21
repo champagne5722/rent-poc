@@ -715,7 +715,7 @@ scripts/demo-backfill/rehearse-local.sh
 | `rent-poc-backfill` | secret `dottedsign-client-secret` | `roles/secretmanager.secretAccessor` | 同上 | 執行期間 |
 | `rent-poc-backfill` | secret `demo-backfill-project-id` | `roles/secretmanager.secretAccessor` | 組出 bucket 與執行個體的名稱，並在公開紀錄遮蔽專案 ID | 執行期間 |
 | `rent-poc-backfill` | bucket `<專案 ID>-files-general` | `roles/storage.objectViewer` | 讀謄本等檔案，並分辨「不存在」與「沒有權限」 | 執行期間 |
-| `rent-poc-backfill` | bucket `<專案 ID>-files-general` | `roles/storage.objectCreator` | 新增謄本、入帳證明、同意書與說明書附件。不能覆寫或刪除 | 執行期間 |
+| `rent-poc-backfill` | bucket `<專案 ID>-files-general` | `roles/storage.objectCreator` | 新增謄本、入帳證明、同意書與說明書附件。不能覆寫或刪除；登記沒成功的檔案因此會留下，沒有紀錄指到它 | 執行期間 |
 | `rent-poc-backfill` | bucket `<專案 ID>-files-signed` | `roles/storage.objectViewer` | 讀暫存的送簽 PDF，確認已簽 PDF 存在 | 執行期間 |
 | `rent-poc-backfill` | bucket `<專案 ID>-files-signed` | `roles/storage.objectCreator` | 新增送簽 PDF 的暫存與已簽 PDF。不能覆寫或刪除 | 執行期間 |
 | `rent-poc-backfill` | bucket `<專案 ID>-files-signed`，條件：只限 `org/<組織>/demo-seed-sent/` | `roles/storage.objectUser` | 已簽 PDF 存好後刪掉暫存，中斷後重跑會覆寫暫存。Cloud Storage 的覆寫需要刪除權限 | 執行期間 |
@@ -754,7 +754,7 @@ service account 的授權對象另外限定同一個 `workflow_ref`。部署用�
 | 情況 | 影響 | 現在的限制 |
 |---|---|---|
 | 有 `demo` 推送權限的人改掉 `demo-backfill.yml` 或補資料的程式，再手動啟動 | 能用種子的身分寫示範站的資料，也能讀兩個檔案區 | 只有示範站。每一筆帶入時間的寫入都記在稽核鏈。`demo` 沒有分支保護（2026-12-21） |
-| 執行機在執行中被入侵 | 攻擊者在 3 小時內能用種子的身分登入 | 種子能改自己的密碼，但改不了失效時間。失效只擋新的登入，不會切斷已開著的連線；執行機結束時連線跟著斷 |
+| 執行機在執行中被入侵，例如安裝的套件或下載的工具有惡意內容 | 攻擊者在 3 小時內能用種子的身分登入 | 種子能改自己的密碼，但改不了失效時間。失效只擋新的登入，不會切斷已開著的連線；執行機結束時連線跟著斷 |
 | 專案的擁有者或管理者 | 本來就能改任何設定 | 不在這份設定的範圍 |
 
 ##### 執行位置與時間
@@ -821,11 +821,11 @@ gcloud iam workload-identity-pools update rent-poc-backfill --location=global --
 gcloud iam service-accounts disable "$SA" --project "$PROJECT"
 ```
 
-復原：對身分池加 `--no-disabled`，對 service account 用 `enable`，再重跑設定腳本。
+復原：重跑設定腳本。它會寫出啟用身分池與 service account 的指令並停下；執行那些指令後再加 `--apply` 重跑，repo 變數會寫回去。
 
 要完全移除時，依序做下列步驟。刪除不能全部復原，必須先有使用者說「刪」。
 
-1. 用管理者身分連到 `postgres` 資料庫（連線方式見「break-glass」），確認種子不能登入，並移除閘門：
+1. 用管理者身分連到 `postgres` 資料庫（身分是 `postgres`，密碼在 `cloudsql-postgres-password`，連線方式見「連到 Cloud SQL」），確認種子不能登入，並移除閘門：
 
    ```sql
    ALTER ROLE demo_seeder NOLOGIN PASSWORD NULL;
@@ -863,7 +863,7 @@ gcloud iam service-accounts disable "$SA" --project "$PROJECT"
    gcloud secrets delete demo-backfill-project-id --project "$PROJECT"
    ```
 
-5. 查核：不帶參數執行設定腳本。除了 `cloudsql.iam_authentication` 旗標，每一項都必須列在「會做的變更」。身分池已刪除時，腳本會停在「身分池曾被刪除」，這也代表它已移除。旗標得留著，沒有 IAM 使用者時它沒有作用。
+5. 查核：不帶參數執行設定腳本。除了 `cloudsql.iam_authentication` 旗標，每一項都必須列在「會做的變更」；沒列出的就是還沒收回的。30 天內要重新設定時，腳本會寫出還原身分池的指令。旗標得留著，沒有 IAM 使用者時它沒有作用。
 
 **舊做法（#1091）的設定：** 如果曾經把種子的長期密碼存進 `demo-seed-database-url`，或授權部署用 service account 讀點點簽的 secret、寫 general bucket，設定腳本會列出「注意」，但不會代為收回。閘門安裝後，那組長期密碼已經失效。收回的指令是對部署用 service account 用 `remove-iam-policy-binding`，做之前先確認沒有別的用途。
 

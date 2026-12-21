@@ -89,7 +89,7 @@ describe.skipIf(!adminUrl)('補示範資料的登入閘門（真實 PostgreSQL�
         expect(check(), '專用身分多了別的角色').toBe(3);
       });
     } finally {
-      await cleanup(admin);
+      await withClusterLock(adminUrl!, () => cleanup(admin));
       await admin.end();
     }
   }, 120_000);

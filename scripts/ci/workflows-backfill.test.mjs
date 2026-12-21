@@ -108,3 +108,9 @@ test('workflow 不能修改權限設定，專案識別碼只從遮蔽的 secret 
   const printed = job.split('\n').filter((l) => !/^\s*if:/.test(l)).join('\n');
   assert.doesNotMatch(printed, /vars\.(GCP_PROJECT_ID|CLOUDSQL_INSTANCE)/);
 });
+
+test('不還原快取：別的分支能寫入的快取會進到拿得到專用身分的執行機（#1252）', async () => {
+  const job = await backfillJob();
+  assert.doesNotMatch(job, /^\s*cache: |actions\/cache/m);
+  assert.match(job, /package-manager-cache: false/);
+});
