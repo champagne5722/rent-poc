@@ -327,7 +327,7 @@ async function loginForMandate(key) {
     await login(key);
   } catch (error) {
     const reason = String(error instanceof Error ? error.message : error).split('\n')[0];
-    throw new Error(`驗收專用的帳號登入失敗（${reason}）：示範站可能還沒補驗收專用的委託案件。${FIXTURE_HINT}`);
+    throw new Error(`驗收專用的帳號登入失敗：${reason}。如果原因是示範站還沒補驗收專用的委託案件（帳號沒建）：${FIXTURE_HINT}`);
   }
 }
 const getJson = (page) => async (path) => asJson(await apiGet(page, path));

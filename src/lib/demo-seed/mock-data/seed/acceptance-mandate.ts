@@ -336,19 +336,21 @@ export async function seedAcceptanceMandates(ctx: SeedCtx, counts: AcceptanceMan
   const host = await ensureHostOrg(ctx);
   const owner = await ensureOrg(ctx, OWNER);
   const propertyId = await ensureVerifiedProperty(ctx, owner, OWNER);
-  // 一個單位給報修用的案件，其餘每個單位一件委託終止用的案件
+  // 第 0 個單位給報修用的案件，其餘每個單位一件委託終止用的案件。報修用的單位固定是第 0 個：加大數量補資料時，
+  // 新增的是後面的單位，同一件代管租賃案件再補報修，驗收程式不必換案件。單位照後綴順序排，一次只有一份申請停在「已接受、還沒有案件」，
+  // 而且一定是第一個還沒有案件的單位，所以 ensureAcceptedRequest 沿用的申請必定屬於目前的單位。
   const units = await ensureUnits(ctx, owner, propertyId, counts.terminations + 1);
-  let made = 0;
-  for (let i = 0; i < counts.terminations; i += 1) {
-    const result = await ensureMandateCase(ctx, host, owner, units[i], `驗收專用的委託管理 ${i + 1}`);
-    if (result.created) made += 1;
-  }
-  record(ctx, '委託管理案件：（代管業者）', made > 0);
-  const repairUnit = units[counts.terminations];
+  const repairUnit = units[0];
   const mandate = await ensureMandateCase(ctx, host, owner, repairUnit, '驗收專用的委託管理（修繕用）');
   const lease = await ensureManagedLease(ctx, host, repairUnit);
   const repaired = await ensureRepairs(ctx, host, lease.caseId, counts.repairs);
   const ended = await ensureMandateEnded(ctx, host, mandate.caseId);
   record(ctx, '代管租賃案件與報修：（代管業者）', mandate.created || lease.created || repaired || ended);
+  let made = 0;
+  for (let i = 0; i < counts.terminations; i += 1) {
+    const result = await ensureMandateCase(ctx, host, owner, units[i + 1], `驗收專用的委託管理 ${i + 1}`);
+    if (result.created) made += 1;
+  }
+  record(ctx, '委託管理案件：（代管業者）', made > 0);
   return ctx.steps.slice(from);
 }

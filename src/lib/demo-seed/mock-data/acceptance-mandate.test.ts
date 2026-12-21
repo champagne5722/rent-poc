@@ -23,8 +23,8 @@ let first: Awaited<ReturnType<typeof run>>;
 let second: Awaited<ReturnType<typeof run>>;
 
 /** 只做到組織與成員（營運者核對業別與執業人員要用），再跑驗收專用的委託案件。 */
-async function run(now: Date) {
-  const ctx = createSeedCtx({ now, store, acceptanceMandates: COUNTS });
+async function run(now: Date, counts = COUNTS) {
+  const ctx = createSeedCtx({ now, store, acceptanceMandates: counts });
   return kit.asSeed(async () => {
     await runMockSeedWith(ctx, { upTo: 'memberships' });
     return seedAcceptanceMandates(ctx);
@@ -107,6 +107,17 @@ describe('驗收專用的委託案件（#1188）', () => {
     expect(third.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
     const states = await inHost<{ state: string }>(`SELECT state FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'management' ORDER BY state`);
     expect(states.map((s) => s.state)).toEqual(['active', 'terminated', 'terminated']);
+  });
+
+  it('補資料：加大數量再跑，新增的是後面的單位與同一件代管租賃案件的報修，用掉的案件不補回', async () => {
+    const refill = await run(new Date(NOW.getTime() + 180_000), { terminations: 3, repairs: 5 });
+    expect(refill.filter((s) => s.result === 'created').map((s) => s.step).sort()).toEqual(['代管租賃案件與報修：（代管業者）', '委託管理案件：（代管業者）', '租賃單位：（一般屋主）'].sort());
+    const states = await inHost<{ state: string }>(`SELECT state FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'management' ORDER BY state`);
+    expect(states.map((s) => s.state)).toEqual(['active', 'active', 'terminated', 'terminated']);
+    const leases = await inHost<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'lease'`);
+    expect(leases).toHaveLength(1);
+    const repairs = await inHost<{ state: string }>(`SELECT state FROM org.repair_records WHERE case_id = $1 AND record_kind = 'repair' ORDER BY state`, [leases[0].id]);
+    expect(repairs.map((r) => r.state)).toEqual(['in_progress', 'reported', 'reported', 'reported', 'reported']);
   });
 
   it('畫面上看得到的名稱沒有示範或驗收專用的字樣（組織、物件、承租人）', async () => {
