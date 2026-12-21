@@ -17,9 +17,9 @@ import CaseListPeek from './CaseListPeek';
 // 五種業務的案件在同一張清單：列的標題是資產名稱，並列案件種類、狀態與到簽約的進度 n/m。
 // 預設看進行中（未開始加進行中）；已結束的案件切到「全部」或「已結束」才看得到。
 // 步驟、前提與進度由 case-model 推導後放在列上（lib/case-list/row.ts），這裡不自己判斷。
-// 資料來自資料庫（#911）。資料庫還沒有的示範案件（第二批）由示範資料補上，那幾列的摘要開到示範的詳情。
+// 資料只來自資料庫（#911、#987）。
 // 頁首右側的「新增案件」開建立對話框：案件在資產底下建立，所以先選資產（ADR-0113 決議 1、#946）。
-// 示範站與正式站用同一套畫面（#981）：頁首沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
+// 示範站與正式站用同一套畫面（#981）：頁首沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=（#981）。
 
 const KINDS = Object.keys(BUSINESS_DEFINITIONS) as CaseKind[];
 const caseName = (kind: CaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
