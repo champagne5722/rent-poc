@@ -12,7 +12,7 @@ import {
   type SettlementFailure,
 } from '@/lib/case-settlement';
 import { checkCloseAccess, readSettlementBody, settlementFailureResponse } from '@/lib/case-settlement/route-support';
-import { getDepositBalance } from '@/lib/case-ledger';
+import { canCancelPeriods, getDepositBalance, getTerminationDate } from '@/lib/case-ledger';
 import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -143,11 +143,14 @@ function created(result: Extract<RecordSettlementResult, { ok: true }>): Respons
 }
 
 // 讀這個案件的系統外結算紀錄（MIL-243）。權限是 case.read_settlement：只有主辦組織的成員，含 viewer。
-// 回應：200 { data: SettlementRecord | null, meta: { canClose, unsettledReasonRequired } }。案件還沒結案時 data 是 null。
+// 回應：200 { data: SettlementRecord | null, meta: { canClose, unsettledReasonRequired, canCancelPeriods, terminationDate } }。案件還沒結案時 data 是 null。
 // canClose 是呼叫者現在能不能記錄（case.close，含案件狀態），給畫面決定要不要顯示表單。
+// canCancelPeriods（boolean，#1182）是呼叫者現在能不能取消應收期別（ledger.cancel_periods，含案件狀態），與 POST cancel-periods 用同一份授權判斷（hasCancelPeriodsAccess()），再加案件必須在結算中（不在結算中時 POST 回 409）。
+// 只有主辦組織有寫入權限的人才是 true；代管業者要委託範圍含收租；屋主路徑一律 false。
+// terminationDate（string | null，YYYY-MM-DD，#1182）是最新一筆發起退租記下的終止日。提前終止才有值；到期、沒有記錄結束原因或沒有發起退租時是 null。
 // unsettledReasonRequired 是押金餘額不是 0：畫面必須顯示未結原因欄並要求填寫（R2，#1038）。
 // 屋主（代管租賃案件的 lessor，MIL-246 畫面段）走第二條路徑，只在案件結算中時讀得到：data 一律是 null，不給結算紀錄與證明檔，
-// canClose 在「委託已無效」時才是 true，與 POST 屋主路徑的條件相同。委託是否有效在案件所在的組織內判定。
+// canClose 在「委託已無效」時才是 true，與 POST 屋主路徑的條件相同。canCancelPeriods 是 false，terminationDate 照案件的記錄回（屋主讀得到案件事件）。委託是否有效在案件所在的組織內判定。
 // 其他人與其他狀態（承租人、別的屋主、別的案件變體的 lessor、不是成員、案件不在結算中）回 404，與案件不存在逐位元相同。
 export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
   const id = await caseIdOf(params);
@@ -172,14 +175,29 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
       const record = await getSettlementRecord(tx, id);
       const canClose = (await checkCloseAccess(tx, id)).kind === 'allowed';
       const unsettledReasonRequired = (await getDepositBalance(tx, id)) !== 0;
-      return jsonOk({ data: record, meta: { canClose, unsettledReasonRequired } });
+      const meta = {
+        canClose,
+        unsettledReasonRequired,
+        canCancelPeriods: await canCancelPeriods(tx, id),
+        terminationDate: await getTerminationDate(tx, id),
+      };
+      return jsonOk({ data: record, meta });
     });
     if (host) return host;
   }
 
   try {
     return await withCaseMemberTx(rc, { caseId: id, action: 'case.close' }, async (tx) =>
-      jsonOk({ data: null, meta: { canClose: !(await hasValidMandate(tx, tx.caseId)), unsettledReasonRequired: (await getDepositBalance(tx, tx.caseId)) !== 0 } }),
+      jsonOk({
+        data: null,
+        meta: {
+          canClose: !(await hasValidMandate(tx, tx.caseId)),
+          unsettledReasonRequired: (await getDepositBalance(tx, tx.caseId)) !== 0,
+          // 取消應收期別只有主辦組織的路徑能做（POST cancel-periods 擋下案件成員）
+          canCancelPeriods: false,
+          terminationDate: await getTerminationDate(tx, tx.caseId),
+        },
+      }),
     );
   } catch (error) {
     if (!(error instanceof Forbidden)) throw error;

@@ -1,9 +1,8 @@
 import { NextRequest } from 'next/server';
-import { terminateCasePeriods } from '@/lib/case-ledger';
+import { hasCancelPeriodsAccess, terminateCasePeriods } from '@/lib/case-ledger';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
-import { authorize } from '@/lib/authorize';
 
 // 提前終止後取消應收期別（R14，ADR-0050 決議 5，#1037）。終止日之後才開始的期別改為已取消，終止日所在的期別不調整金額。
 // 權限是 ledger.cancel_periods：與登錄入帳同一批人（自管與轉租的出租人、主辦組織的 admin 與 staff；
@@ -26,9 +25,9 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     typeof payload === 'object' && payload !== null && 'terminationDate' in payload && typeof payload.terminationDate === 'string' ? payload.terminationDate : null;
 
   return inOrgTxAs(async (tx) => {
-    const grant = await authorize(tx, 'ledger.cancel_periods', { type: 'case', id: caseId });
-    // 以案件成員身分（別的組織的出租人）通過動作表也不放行：交易的組織脈絡不是案件的組織，回應與沒有權限相同
-    if (grant.via !== 'host_org') return caseNotFound();
+    // 與 GET settlement 的 canCancelPeriods 用同一份授權判斷（hasCancelPeriodsAccess）。以案件成員身分（別的組織的出租人）通過動作表也不放行：
+    // 交易的組織脈絡不是案件的組織，回應與沒有權限相同
+    if (!(await hasCancelPeriodsAccess(tx, caseId))) return caseNotFound();
     if (terminationDate === null) return jsonError(400, '請填終止日（YYYY-MM-DD）');
     const result = await terminateCasePeriods(tx, caseId, terminationDate);
     if (result.ok) return jsonOk({ data: { cancelledPeriods: result.cancelledPeriods } });
