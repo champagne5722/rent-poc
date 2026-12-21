@@ -9,6 +9,7 @@ import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
 import { GET as getEvidence } from './[id]/settlement/evidence/route';
+import { POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
 import { GET as getSettlement, POST as postSettlement } from './[id]/settlement/route';
 
 // 系統外結算紀錄的 route（MIL-243 資料段）：記錄後結案、證明檔、權限與資料庫守門。
@@ -550,16 +551,16 @@ describe('GET /api/cases/[id]/settlement', () => {
   it('結案前 data 是 null，canClose 看角色；結案後回紀錄，canClose 是 false', async () => {
     const caseId = await seedCase();
     let body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body).toEqual({ data: null, meta: { canClose: true, unsettledReasonRequired: false } });
+    expect(body).toEqual({ data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: true, terminationDate: null } });
 
     asOrg('viewer');
     body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body).toEqual({ data: null, meta: { canClose: false, unsettledReasonRequired: false } });
+    expect(body).toEqual({ data: null, meta: { canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } });
 
     asOrg('admin');
     await postSettlement(formReq(OK_BODY, { name: 'a.pdf', bytes: PDF }), ids(caseId));
     body = await json(await getSettlement(getReq(), ids(caseId)));
-    expect(body.meta).toEqual({ canClose: false, unsettledReasonRequired: false });
+    expect(body.meta).toEqual({ canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null });
     expect(body.data).toMatchObject({ caseId, settledOn: '2026-01-15', note: OK_BODY.note, method: 'external', hasEvidence: true, evidenceName: 'a.pdf' });
   });
 
@@ -579,6 +580,98 @@ describe('GET /api/cases/[id]/settlement', () => {
     asTenant(lessee);
     // 承租人（party 脈絡）走案件成員路徑，沒有 case.close 的關係，回應與案件不存在相同（MIL-246 畫面段：原本是 403）
     expect(await snap(await getSettlement(getReq(), ids(caseId)))).toEqual(NOT_FOUND);
+  });
+
+  describe('canCancelPeriods 與 terminationDate（#1182）', () => {
+    const meta = async (caseId: string) => (await json(await getSettlement(getReq(), ids(caseId)))).meta;
+    /** 寫一筆發起退租事件。agoSeconds 是幾秒前發生，數字小的最新。資料庫只收前後 5 分鐘內的時間。 */
+    const startMoveOut = (caseId: string, payload: Record<string, unknown>, agoSeconds: number) =>
+      inA((tx) =>
+        tx.query(
+          `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at)
+           VALUES ($1, $2, $3, 'move_out_started', 'active', 'move_out', $4::jsonb, now() - $5 * interval '1 second')`,
+          [newUlid(), kit.orgA, caseId, JSON.stringify(payload), agoSeconds],
+        ),
+      );
+
+    it.each([['admin', true], ['staff', true], ['viewer', false]] as const)('自管案件結算中：%s 的 canCancelPeriods 是 %s', async (role, expected) => {
+      const caseId = await seedCase();
+      asOrg(role);
+      expect((await meta(caseId)).canCancelPeriods).toBe(expected);
+    });
+
+    it.each(['active', 'move_out', 'closed'])('案件在 %s：canCancelPeriods 是 false（取消只在結算中）', async (state) => {
+      const caseId = await seedCase({ state });
+      expect((await meta(caseId)).canCancelPeriods).toBe(false);
+    });
+
+    it('代管案件沒有生效中的委託（範圍不含收租）：canCancelPeriods 是 false，POST 也拒絕', async () => {
+      const caseId = await seedCase({ variant: 'managed' });
+      expect((await meta(caseId)).canCancelPeriods).toBe(false);
+      expect(await snap(await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ids(caseId)))).toEqual(NOT_FOUND);
+    });
+
+    it('包租與轉租案件的主辦組織：canCancelPeriods 看動作表的角色', async () => {
+      for (const variant of ['master_lease', 'sublease'] as const) {
+        const caseId = await seedCase({ variant });
+        asOrg('admin');
+        expect((await meta(caseId)).canCancelPeriods).toBe(true);
+        asOrg('viewer');
+        expect((await meta(caseId)).canCancelPeriods).toBe(false);
+      }
+    });
+
+    it('與 POST cancel-periods 同一份判斷：canCancelPeriods 是 false 的人，POST 回 404', async () => {
+      const caseId = await seedCase();
+      asOrg('viewer');
+      expect((await meta(caseId)).canCancelPeriods).toBe(false);
+      expect(await snap(await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ids(caseId)))).toEqual(NOT_FOUND);
+      asOrg('staff');
+      expect((await meta(caseId)).canCancelPeriods).toBe(true);
+      // 通過授權：POST 不是 404（這個案件沒有開帳，所以是別的錯誤碼，不重測取消本身）
+      expect((await postCancelPeriods(jsonReq({ terminationDate: '2026-12-10' }), ids(caseId))).status).not.toBe(404);
+    });
+
+    it('提前終止：terminationDate 是發起退租記下的終止日', async () => {
+      const caseId = await seedCase();
+      await startMoveOut(caseId, { endReason: 'early_termination', terminationDate: '2026-12-10', endReasonText: '搬家' }, 60);
+      expect((await meta(caseId)).terminationDate).toBe('2026-12-10');
+    });
+
+    it('到期：terminationDate 是 null', async () => {
+      const caseId = await seedCase();
+      await startMoveOut(caseId, { endReason: 'expiry' }, 60);
+      expect((await meta(caseId)).terminationDate).toBeNull();
+    });
+
+    it('沒有記錄結束原因，或沒有發起退租事件：terminationDate 是 null', async () => {
+      const noReason = await seedCase();
+      await startMoveOut(noReason, { endReason: null }, 60);
+      expect((await meta(noReason)).terminationDate).toBeNull();
+      const noEvent = await seedCase();
+      expect((await meta(noEvent)).terminationDate).toBeNull();
+    });
+
+    it.each(['2026-13-45', '2026/12/10', '', 20261210])('事件裡的終止日格式不合法（%s）：terminationDate 是 null，不回傳壞值', async (bad) => {
+      const caseId = await seedCase();
+      await startMoveOut(caseId, { endReason: 'early_termination', terminationDate: bad }, 60);
+      expect((await meta(caseId)).terminationDate).toBeNull();
+    });
+
+    it('多次發起退租：取最新一筆，最新一筆是到期時是 null', async () => {
+      const caseId = await seedCase();
+      await startMoveOut(caseId, { endReason: 'early_termination', terminationDate: '2026-12-10' }, 60);
+      await startMoveOut(caseId, { endReason: 'early_termination', terminationDate: '2026-12-20' }, 30);
+      expect((await meta(caseId)).terminationDate).toBe('2026-12-20');
+      await startMoveOut(caseId, { endReason: 'expiry' }, 10);
+      expect((await meta(caseId)).terminationDate).toBeNull();
+    });
+
+    it('別的案件的終止日不會混進來', async () => {
+      const other = await seedCase();
+      await startMoveOut(other, { endReason: 'early_termination', terminationDate: '2026-12-10' }, 60);
+      expect((await meta(await seedCase())).terminationDate).toBeNull();
+    });
   });
 
   it('委託管理案件回 404（沒有結算，也沒有讀取權限）', async () => {

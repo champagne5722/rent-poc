@@ -15,6 +15,7 @@ import type { OrgRole } from '@/lib/request-context';
 import { POST as createContract } from '../contracts/route';
 import { GET as getCase } from './[id]/route';
 import { POST as postMember } from './[id]/members/route';
+import { POST as postCancelPeriods } from './[id]/ledger/cancel-periods/route';
 import { POST as postMoveOut } from './[id]/move-out/route';
 import { POST as postRelease } from './[id]/release/route';
 import { GET as getSettlementRoute, POST as postSettlement } from './[id]/settlement/route';
@@ -110,11 +111,11 @@ interface Managed {
 }
 
 /** 與 mandate-terminate.route.test.ts 相同：委託生效（屋主是 WANG）、業者在受託的單位上建代管的租賃案件，推到 active，有一位承租人。 */
-async function seedManaged(): Promise<Managed> {
+async function seedManaged(scopes: Array<'repair' | 'handover' | 'rent_collection' | 'deposit_management'> = ['repair', 'handover', 'rent_collection', 'deposit_management']): Promise<Managed> {
   await seedParties();
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
-  const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes: ['repair', 'handover', 'rent_collection', 'deposit_management'] });
+  const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes });
   asPractice();
   const res = await createContract(jsonReq('POST', { case_kind: 'lease', property_id: granted.propertyId }));
   const body = await json(res);
@@ -762,7 +763,7 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     await endMandate(mandate.caseId);
     for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
       as();
-      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false } } });
+      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: true, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } } });
     }
   });
 
@@ -771,7 +772,7 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     await setState(leaseCaseId, 'settling');
     for (const as of [() => asOwnerOrg(WANG), () => asParty(WANG)]) {
       as();
-      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: false, unsettledReasonRequired: false } } });
+      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } } });
     }
   });
 
@@ -781,8 +782,46 @@ describe('屋主讀系統外結算（GET /api/cases/[id]/settlement 的案件成
     await endMandate(mandate.caseId);
     for (const [role, canClose] of [['admin', true], ['staff', true], ['viewer', false]] as const) {
       asPractice(role);
-      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose, unsettledReasonRequired: false } } });
+      expect(await read(leaseCaseId)).toEqual({ status: 200, body: { data: null, meta: { canClose, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } } });
     }
+  });
+
+  it('結算中，委託仍然有效：主辦組織 admin 與 staff 的 canCancelPeriods 是 true，viewer 是 false；屋主一律 false（#1182）', async () => {
+    const { leaseCaseId } = await seedManaged();
+    await setState(leaseCaseId, 'settling');
+    for (const [role, canCancelPeriods] of [['admin', true], ['staff', true], ['viewer', false]] as const) {
+      asPractice(role);
+      expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods });
+    }
+    asOwnerOrg(WANG);
+    expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods: false });
+  });
+
+  it('委託範圍不含收租：主辦組織 admin 的 canCancelPeriods 是 false，POST cancel-periods 也拒絕（#1182）', async () => {
+    const { leaseCaseId } = await seedManaged(['repair', 'handover']);
+    await setState(leaseCaseId, 'settling');
+    asPractice('admin');
+    expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods: false });
+    expect(await snap(await postCancelPeriods(jsonReq('POST', { terminationDate: '2026-12-10' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('屋主讀到案件的終止日（提前終止才有值，#1182）', async () => {
+    const { mandate, leaseCaseId } = await seedManaged();
+    await setState(leaseCaseId, 'settling');
+    await endMandate(mandate.caseId);
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(
+        `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at)
+         VALUES ($1, $2, $3, 'move_out_started', 'active', 'move_out', $4::jsonb, now())`,
+        [newUlid(), kit.orgA, leaseCaseId, JSON.stringify({ endReason: 'early_termination', terminationDate: '2026-12-10' })],
+      );
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    asOwnerOrg(WANG);
+    expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods: false, terminationDate: '2026-12-10' });
+    asParty(WANG);
+    expect((await read(leaseCaseId)).body.meta).toMatchObject({ canCancelPeriods: false, terminationDate: '2026-12-10' });
   });
 
   it.each(['active', 'move_out', 'closed'])('案件在 %s：屋主讀到的是 404，與案件不存在相同', async (state) => {

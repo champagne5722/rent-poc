@@ -11,6 +11,7 @@ import { masterLeaseProblem } from '../../master-lease-validity/rules';
 import { copyMandateItems } from '../../mandate-schedule/repository';
 import { contractSubject, documentSubject } from '../../signing-module';
 import { seedAcceptance } from '../mock-data/seed/acceptance';
+import { seedAcceptanceMandates } from '../mock-data/seed/acceptance-mandate';
 import { createSeedCtx, runMockSeedWith } from '../mock-data/seed/run';
 import type { MockSeedDeps, OrgHandle, SeedCtx, SeedStepResult } from '../mock-data/seed/ctx';
 import { liveProviderOf, seedSigningFor, type SeedSigning } from '../mock-data/seed/signing';
@@ -164,6 +165,7 @@ async function rerouteOrg(ctx: SeedCtx, org: OrgHandle, report: BackfillReport):
 async function backfillSeed(ctx: SeedCtx): Promise<SeedStepResult[]> {
   await runMockSeedWith(ctx, { upTo: 'organizations' });
   await seedAcceptance(ctx);
+  await seedAcceptanceMandates(ctx);
   return ctx.steps;
 }
 

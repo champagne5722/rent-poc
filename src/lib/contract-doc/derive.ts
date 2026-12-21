@@ -16,6 +16,7 @@ import { visibleDocActionKeys } from './actions';
 import { fieldNames } from './party-names';
 import type { ContractSendCheck } from '../contracts/send-check';
 import { draftSendPlan } from './send-plan';
+import { boundTemplateOf, unreviewedNotice } from '../template-registry';
 import type { ContractDocParty, ContractDocSigner, ContractDocView, SignStatus } from './view';
 
 // 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀（view.ts）。
@@ -233,6 +234,8 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
             provider: row.provider,
             providerLabel: row.provider === 'owner' ? '產權擁有方' : `主辦組織：${hostName}`,
           })),
+    // 所有合約類型：綁定的範本沒經法務審閱就顯示（查不到範本視為未審閱），和 PDF 同一個函式
+    legalNotice: unreviewedNotice(boundTemplateOf(contract.contract_type, contract.fields)),
     attachments: hasAnnexPages(contract) ? ANNEX_LINKS.map((link) => ({ ...link })) : null,
     targets: input.mandateItems ? input.mandateItems.map((item) => ({ unit: item.propertyName, scope: item.scopes.map((s) => MANDATE_SCOPE_LABELS[s]) })) : null,
     conditionReport: null,

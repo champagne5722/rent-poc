@@ -66,22 +66,21 @@ describe('新版案件列表', () => {
     const rows = rowsOf('d.admin@example.com');
     const config = caseListConfig(rows);
     expect(config.open.href?.(rows[0])).toBe(`/cases/${rows[0].id}`);
-    expect(config.open.href?.({ ...rows[0], source: 'demo' })).toBe(`/cases/${rows[0].id}`);
     expect(config.open.href?.({ ...rows[0], id: '01JDBCASE' })).toBe('/cases/01JDBCASE');
   });
 
-  it('頁首沒有示範資料標示，也沒有示範帳號切換，不論列是否含示範案件（#981）', () => {
+  it('頁首沒有示範資料標示，也沒有示範帳號切換（#981）', () => {
     const rows = rowsOf('d.admin@example.com');
-    const html = renderToStaticMarkup(createElement(CaseListNext, { rows: rows.map((r) => ({ ...r, source: 'demo' as const })) }));
+    const html = renderToStaticMarkup(createElement(CaseListNext, { rows }));
     expect(html).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
   });
 
-  it('摘要不寫示範資料：示範補上的列與資料庫的列相同（#981）', () => {
+  it('摘要不寫示範資料與還沒寫進資料庫（#981）', () => {
     const [row] = rowsOf('d.admin@example.com');
-    const note = (r: typeof row) => text(renderToStaticMarkup(createElement(CaseListPeek, { row: r, caseName: '租賃案件' })));
-    expect(note({ ...row, source: 'demo' })).not.toContain('示範資料');
-    expect(note({ ...row, source: 'demo' })).not.toContain('還沒寫進資料庫');
+    const note = text(renderToStaticMarkup(createElement(CaseListPeek, { row, caseName: '租賃案件' })));
+    expect(note).not.toContain('示範資料');
+    expect(note).not.toContain('還沒寫進資料庫');
   });
 
   it('步驟與進度不在畫面判斷：元件只讀列上推導好的值', () => {

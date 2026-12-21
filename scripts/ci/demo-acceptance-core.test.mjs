@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, isPdf, parseOtpCode, parseSignLink, quickSign, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signaturePngBase64, signingContractIds } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, contractToEffectFlow, EXHAUSTED, NO_ACCOUNT, failedItems, isPdf, parseOtpCode, parseSignLink, quickSign, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signaturePngBase64, signingContractIds } from './demo-acceptance-core.mjs';
 
 const row = (to, code) => `<tr><td>10:00</td><td>${to}</td><td>login</td><td>${code}</td></tr>`;
 
@@ -364,13 +364,12 @@ test('contractToEffectFlow：同一位簽署人簽完、網站還沒收到通知
   assert.equal(state.quick.length, 2);
 });
 
-test('contractToEffectFlow：待送簽的合約用完時略過並寫原因；只取已記錄交付日的草稿', async () => {
+test('contractToEffectFlow：待送簽的合約用完時判失敗並寫出補法；只取已記錄交付日的草稿', async () => {
   const none = fakeSite({ drafts: [] });
-  const out = await contractToEffectFlow(none.steps);
-  assert.equal(out.skip, '驗收合約已用完，下次清空重建時補');
+  await assert.rejects(contractToEffectFlow(none.steps), (e) => e.message === EXHAUSTED && /demo-backfill/.test(e.message) && /ACCEPTANCE_CONTRACT_COUNT/.test(e.message));
   assert.deepEqual(none.state.sent, []);
   const undelivered = fakeSite({ drafts: [{ id: 'D', status: 'draft', review_delivered_on: null }, { id: 'S', status: 'completed', review_delivered_on: '2026-12-01' }] });
-  assert.equal((await contractToEffectFlow(undelivered.steps)).skip, '驗收合約已用完，下次清空重建時補');
+  await assert.rejects(contractToEffectFlow(undelivered.steps), /驗收合約已用完/);
 });
 
 test('contractToEffectFlow：示範站是 mock 模式、送簽被拒、簽署連結不是沙盒網址時失敗，且不外洩連結', async () => {
@@ -411,10 +410,9 @@ test('contractToEffectFlow：先接著簽「簽署中」的合約，不再送簽
   assert.ok(state.quick.length > 0);
 });
 
-test('contractToEffectFlow：驗收帳號還沒建立時略過並寫原因，不送簽、不碰沙盒', async () => {
+test('contractToEffectFlow：驗收帳號還沒建立時判失敗並寫出補法，不送簽、不碰沙盒', async () => {
   const { steps, state } = fakeSite();
-  const out = await contractToEffectFlow({ ...steps, accountPresent: async () => false });
-  assert.equal(out.skip, '驗收帳號尚未建立（下次清空重建時建立）');
+  await assert.rejects(contractToEffectFlow({ ...steps, accountPresent: async () => false }), (e) => e.message === NO_ACCOUNT && /demo-backfill/.test(e.message));
   assert.deepEqual(state.sent, []);
   assert.equal(state.quick.length, 0);
 });
@@ -481,4 +479,10 @@ test('contractToEffectFlow（#1126）：等待超過 4 分鐘後放慢輪詢，3
   const site = delayedSite(40 * 60 * 1000);
   await assert.rejects(contractToEffectFlow(site.steps));
   assert.ok(site.state.sleeps <= 160, `輪詢 ${site.state.sleeps} 次`);
+});
+
+test('驗收腳本：驗收資料用完或帳號沒建時，生命週期各項判失敗，不回傳 { skip }（#1188）', () => {
+  const script = readFileSync(new URL('./demo-acceptance.mjs', import.meta.url), 'utf8');
+  assert.ok(!/skip:\s*ACCEPTANCE_NO_CASE/.test(script));
+  assert.ok(/throw new Error\(ACCEPTANCE_NO_CASE\)/.test(script));
 });

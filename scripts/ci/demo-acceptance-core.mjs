@@ -300,15 +300,17 @@ export async function quickSign(link, { fetchImpl = fetch } = {}) {
   });
 }
 
-const EXHAUSTED = '驗收合約已用完，下次清空重建時補';
-const NO_ACCOUNT = '驗收帳號尚未建立（下次清空重建時建立）';
+// 補法：demo-backfill 只補不刪；合約用完時先加大 ACCEPTANCE_CONTRACT_COUNT（新增的是後面的租賃單位與合約），再補
+const REFILL = '到 GitHub Actions 執行 demo-backfill（分支 demo）補驗收組織；合約用完時先加大 src/lib/demo-seed/mock-data/seed/acceptance.ts 的 ACCEPTANCE_CONTRACT_COUNT 再補（docs/deployment.md「補示範資料」）';
+export const EXHAUSTED = `驗收合約已用完：${REFILL}`;
+export const NO_ACCOUNT = `驗收帳號還沒建立（示範站還沒補驗收組織）：${REFILL}`;
 // 簽署中的狀態，同 SIGNING_STATUSES（見上方）
 const failureOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.message ?? '').slice(0, 160)}`.trim();
 
 /**
  * 部署後驗收的「簽完到生效」（#1059）：從驗收組織取一份合約，送簽、每位簽署人以簽署連結簽完、
  * 等網站收到點點簽的完成通知，確認合約已完成、案件生效中。
- * 先接著簽「簽署中」的合約（上一次中斷的），沒有才取待送簽的草稿（已記錄交付日）送簽；兩者都沒有時回傳 { skip }，不算失敗。
+ * 先接著簽「簽署中」的合約（上一次中斷的），沒有才取待送簽的草稿（已記錄交付日）送簽；兩者都沒有（合約用完）或驗收帳號還沒建立時丟出例外，判失敗，訊息寫出補法。
  * 前置項目（簽署連結讀得到任務編號）沒有通過時，呼叫端不得執行這個函式：那時送簽會白白用掉一份合約。
  * steps：now()、sleep(ms)、accountPresent()（選填，驗收帳號還沒建立時回 false）、meta()、listContracts()、send(id)、getSignLink(id)、
  *   quickSign(link)、getContract(id)、caseOfContract(id)，由呼叫端接到示範站與沙盒。
@@ -320,13 +322,13 @@ const FAST_POLL_MS = 4 * 60 * 1000;
 const SLOW_INTERVAL_MS = 15_000;
 
 export async function contractToEffectFlow(steps, { timeoutMs = EFFECT_TIMEOUT_MS, intervalMs = 5_000 } = {}) {
-  if (steps.accountPresent && !(await steps.accountPresent())) return { skip: NO_ACCOUNT };
+  if (steps.accountPresent && !(await steps.accountPresent())) throw new Error(NO_ACCOUNT);
   await requireLiveMode(steps.meta);
   const contracts = await steps.listContracts();
   const inProgress = contracts.find((c) => SIGNING_STATUSES.includes(c.status));
   const waiting = inProgress ? null : contracts.find((c) => c.status === 'draft' && c.review_delivered_on);
   const target = inProgress ?? waiting;
-  if (!target) return { skip: EXHAUSTED };
+  if (!target) throw new Error(EXHAUSTED);
   const id = target.id;
   if (waiting) {
     const sent = await steps.send(id);

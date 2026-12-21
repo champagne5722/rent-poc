@@ -9,6 +9,7 @@
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
@@ -31,6 +32,9 @@ const ACCOUNTS = {
   acceptance: 'chou@example.com',
   // 示範站的平台營運者（#1132）：只用來看設計系統展示站
   operator: OPERATOR_EMAIL,
+  // 委託終止與屋主推進修繕用的驗收專用組織（#1188）：代管業者的管理員與委託人（屋主）。種子在補示範資料或清空重建時建
+  mandateHost: 'xu.manager@example.com',
+  mandateOwner: 'su@example.com',
 };
 const AUTH = { origin: ORIGIN, user: USER, password: PASSWORD };
 // 密碼、帳密組合與完整的標頭值都不得印出或寫檔；redact 另外會遮掉每一項的 base64。
@@ -265,7 +269,7 @@ await check(LINK_CHECK, async () => {
 });
 
 // 審閱期要滿三日才能線上送簽，所以不在這一次執行內新建合約：用種子在驗收專用組織備好的合約，先接著簽簽署中的，沒有才取待送簽的草稿，
-// 用完時記為略過。簽署連結只在記憶體裡，不印出。驗收帳號還沒建立（示範站還沒清空重建）時記為略過。
+// 用完時判失敗，訊息寫出補法。簽署連結只在記憶體裡，不印出。驗收帳號還沒建立（示範站還沒補驗收組織）時同樣判失敗。
 await check('點點簽沙盒：簽完到合約生效', async () => {
   await login('acceptance');
   const { page } = sessions.acceptance;
@@ -298,11 +302,11 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
 }, [LINK_CHECK, FIRST_LAYER]);
 
 // #1045：租期中與結束的每一步經畫面走一遍。案件是上一項剛生效的驗收案件（租賃自管，驗收專用組織），每次驗收用一份新的，所以重跑不衝突，
-// 也不碰示範資料與使用者自己建立的資料。上一項略過（驗收合約用完、驗收帳號還沒建立）時，這四項跟著略過並寫原因。
+// 也不碰示範資料與使用者自己建立的資料。上一項失敗（驗收合約用完、驗收帳號還沒建立）時，這四項判失敗，不算通過。
 const LIFECYCLE_REQUIRES = ['點點簽沙盒：簽完到合約生效'];
 const lifecycle = (name, flow, extra = []) =>
   check(name, async () => {
-    if (!state.leaseCase) return { skip: ACCEPTANCE_NO_CASE };
+    if (!state.leaseCase) throw new Error(ACCEPTANCE_NO_CASE);
     const { page } = sessions.acceptance;
     const caseId = state.leaseCase;
     const get = async (path) => asJson(await apiGet(page, path));
@@ -334,12 +338,37 @@ await lifecycle('案件生命週期：收租登錄', receiptFlow);
 // 退租點交對照入住點交，所以入住點交沒有通過時不走
 await lifecycle('案件生命週期：退租到結案', moveOutFlow, [MOVE_IN_CHECK]);
 
-// 委託終止與「業者不能代為處理修繕時，屋主推進同一筆修繕」（#1083）都需要驗收專用的委託案件：委託管理（或委託租賃）生效中，
-// 而且有一位能登入的屋主。種子目前沒有備這種案件，示範站的委託案件是示範敘事的一部分（終止會讓底下的租賃案件被凍結），不拿來驗收。
-// 兩項先記為略過並寫原因，不判失敗；種子備好驗收專用的委託案件後，在這裡接上畫面步驟。
-const NEEDS_MANDATE_FIXTURE = '種子還沒有驗收專用的委託案件，這一項尚未能驗收';
-await check('案件生命週期：委託終止', async () => ({ skip: NEEDS_MANDATE_FIXTURE }), [FIRST_LAYER]);
-await check('案件生命週期：業者不能代為處理修繕時，屋主推進同一筆修繕', async () => ({ skip: NEEDS_MANDATE_FIXTURE }), [FIRST_LAYER]);
+// 委託終止與「業者不能代為處理修繕時，屋主推進同一筆修繕」（#1083）用種子備好的驗收專用組織（#1188）：
+// 代管業者名下一批生效中的委託管理案件（每次終止一件），以及一件已終止委託之下的代管租賃案件與數筆報修（每次由屋主推進一筆）。
+// 備好的資料用完或驗收帳號還沒建時判失敗，不略過：訊息寫出補資料的做法。示範代號的案件與使用者自己建立的資料不碰。
+async function loginForMandate(key) {
+  if (sessions[key]) return;
+  try {
+    await login(key);
+  } catch (error) {
+    const reason = String(error instanceof Error ? error.message : error).split('\n')[0];
+    throw new Error(`驗收專用的帳號登入失敗：${reason}。如果原因是示範站還沒補驗收專用的委託案件（帳號沒建）：${FIXTURE_HINT}`);
+  }
+}
+const getJson = (page) => async (path) => asJson(await apiGet(page, path));
+
+await check('案件生命週期：委託終止', async () => {
+  await loginForMandate('mandateHost');
+  const { page } = sessions.mandateHost;
+  const get = getJson(page);
+  return terminateFlow({ page, api: { cases: () => get('/api/cases'), caseDetail: (id) => get(`/api/cases/${id}`) } });
+}, [FIRST_LAYER]);
+
+await check('案件生命週期：業者不能代為處理修繕時，屋主推進同一筆修繕', async () => {
+  await loginForMandate('mandateHost');
+  await loginForMandate('mandateOwner');
+  const host = getJson(sessions.mandateHost.page);
+  const owner = getJson(sessions.mandateOwner.page);
+  return ownerRepairFlow({
+    ownerPage: sessions.mandateOwner.page,
+    api: { cases: () => host('/api/cases'), hostRepairs: (id) => host(`/api/cases/${id}/repairs`), ownerRepairs: (id) => owner(`/api/cases/${id}/repairs`) },
+  });
+}, [FIRST_LAYER]);
 
 await check('前台租屋頁的地圖載入完成', async () => {
   const context = await newContext();

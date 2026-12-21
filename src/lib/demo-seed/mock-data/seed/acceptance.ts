@@ -33,8 +33,16 @@ export const ACCEPTANCE_EMAIL = 'chou@example.com';
 /** 待送簽的合約數。每次部署後驗收用掉一份，用完時驗收記為略過，下次清空重建時補。 */
 export const ACCEPTANCE_CONTRACT_COUNT = 20;
 
-const HOLDER = '周○生';
-const ADDRESS = { city: '臺北市', district: '大安區', line: '和平東路三段 66 號', buildingNo: '98001' } as const;
+/** 一位屋主組織的種子規格：登入 email、組織名稱、所有權人姓名（遮罩）與物件地址。部署後驗收有兩位：簽約的周先生（#1059），以及委託案件的屋主（#1188）。 */
+export interface OwnerSpec {
+  email: string;
+  orgName: string;
+  holder: string;
+  address: { city: string; district: string; line: string; buildingNo: string };
+}
+
+const CHOU: OwnerSpec = { email: ACCEPTANCE_EMAIL, orgName: ACCEPTANCE_ORG_NAME, holder: '周○生', address: { city: '臺北市', district: '大安區', line: '和平東路三段 66 號', buildingNo: '98001' } };
+const HOLDER = CHOU.holder;
 const PHONE = '0900000000';
 const TENANTS = ['陳雅婷', '林志豪', '黃淑芬', '張家豪', '李欣怡', '王建宏', '吳佩珊', '劉冠宇', '蔡宜君', '楊承翰', '許雅雯', '鄭宇軒', '謝佳穎', '郭俊傑', '洪詩涵', '曾柏諺', '邱怡君', '廖家銘', '賴思妤', '徐嘉豪'] as const;
 const DAY = 86_400_000;
@@ -46,13 +54,13 @@ async function orgIdByName(name: string): Promise<string | null> {
   return withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [name])).rows[0]?.id ?? null);
 }
 
-async function ensureOrg(ctx: SeedCtx): Promise<OrgHandle> {
-  const admin: Account = await withTx({ kind: 'control' }, async (tx) => (await createAccount(tx, { email: ACCEPTANCE_EMAIL, now: ctx.now })).account);
-  let orgId = await orgIdByName(ACCEPTANCE_ORG_NAME);
+export async function ensureOrg(ctx: SeedCtx, spec: OwnerSpec = CHOU): Promise<OrgHandle> {
+  const admin: Account = await withTx({ kind: 'control' }, async (tx) => (await createAccount(tx, { email: spec.email, now: ctx.now })).account);
+  let orgId = await orgIdByName(spec.orgName);
   const orgExisted = orgId !== null;
   if (!orgId) {
-    await createOrgFor(admin, ctx.now, (token) => createOwnerOrg(token, { name: ACCEPTANCE_ORG_NAME }, { now: ctx.now }));
-    orgId = await orgIdByName(ACCEPTANCE_ORG_NAME);
+    await createOrgFor(admin, ctx.now, (token) => createOwnerOrg(token, { name: spec.orgName }, { now: ctx.now }));
+    orgId = await orgIdByName(spec.orgName);
     if (!orgId) throw new Error('建不出驗收組織');
     const { assignOrgForm } = await import('../../../org-form/test-kit');
     await withTx({ kind: 'org', orgId, partyId: admin.partyId }, (tx) => assignOrgForm(tx, 'individual'));
@@ -62,14 +70,15 @@ async function ensureOrg(ctx: SeedCtx): Promise<OrgHandle> {
 }
 
 /** 物件登錄、謄本與營運者核對，通過後物件成立。回傳物件編號。 */
-async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle): Promise<string> {
+export async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle, spec: OwnerSpec = CHOU): Promise<string> {
   const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
-  const name = `${ADDRESS.city}${ADDRESS.district}${ADDRESS.line}`;
+  const address = spec.address;
+  const name = `${address.city}${address.district}${address.line}`;
   const find = () => withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE name = $1 ORDER BY created_at LIMIT 1', [name])).rows[0]?.id ?? null);
   let propertyId = await find();
   const existed = propertyId !== null;
   if (!propertyId) {
-    const parsed = parsePropertyCreateInput({ name, address: name, type: '整層住家', size: 32, default_rent: null, note: '', anchor: { key: anchorKeyFor('驗收組織的物件', ADDRESS.city, ADDRESS.district, ADDRESS.buildingNo) } });
+    const parsed = parsePropertyCreateInput({ name, address: name, type: '整層住家', size: 32, default_rent: null, note: '', anchor: { key: anchorKeyFor('驗收組織的物件', address.city, address.district, address.buildingNo) } });
     if (!parsed.ok) throw new Error(`物件內容不合格：${parsed.error}`);
     await withTx(orgCtx, async (tx) => {
       const result = await registerProperty(tx, parsed.value);
@@ -90,7 +99,7 @@ async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle): Promise<str
       const submitted = await submitTranscriptFlow(
         { orgId: org.orgId, partyId: org.admin.partyId },
         propertyId,
-        { claimedOwner: HOLDER, acquiredAt: taipeiDate(ctx.now) },
+        { claimedOwner: spec.holder, acquiredAt: taipeiDate(ctx.now) },
         TRANSCRIPT,
         { store: ctx.deps.store ?? getFileStore('general'), now: () => ctx.now },
       );
@@ -104,9 +113,9 @@ async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle): Promise<str
     const decided = await decideOwnershipFlow(runs, item.id, {
       keyMatch: true,
       holderMatch: true,
-      holderMasked: HOLDER,
+      holderMasked: spec.holder,
       reason: '種子判定通過',
-      roster: { printed_on: taipeiDate(new Date(ctx.now.getTime() - 3 * DAY)), ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: HOLDER, share_num: null, share_den: null, is_applicant: true }] },
+      roster: { printed_on: taipeiDate(new Date(ctx.now.getTime() - 3 * DAY)), ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: spec.holder, share_num: null, share_den: null, is_applicant: true }] },
     });
     if (decided.status !== 'recorded' || decided.outcome !== 'verified') throw new Error(`驗收組織的物件核對失敗：${decided.status}`);
   }
@@ -115,7 +124,7 @@ async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle): Promise<str
 }
 
 /** 租賃單位：一間一份合約。回傳每個單位的物件編號（照單位後綴排序）。 */
-async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: string): Promise<{ unitId: string; propertyId: string }[]> {
+export async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: string, count: number = ACCEPTANCE_CONTRACT_COUNT): Promise<{ unitId: string; propertyId: string }[]> {
   const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
   const siblings = () => withTx(orgCtx, async (tx) => {
     const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
@@ -123,7 +132,7 @@ async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: string): Pr
   });
   let units = await siblings();
   let created = false;
-  for (let i = units.length; i < ACCEPTANCE_CONTRACT_COUNT; i += 1) {
+  for (let i = units.length; i < count; i += 1) {
     const result = await withTx(orgCtx, (tx) => createSubletUnit(tx, propertyId, { label: `${i + 1} 號房`, floor: null, name: null, type: '雅房', confirmed: true }));
     if (result.kind !== 'created') throw new Error(`新增租賃單位失敗：${result.kind}`);
     created = true;
@@ -135,7 +144,7 @@ async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: string): Pr
     handles.push({ unitId: unit.unit_id, propertyId: unitPropertyId });
   }
   record(ctx, '租賃單位：（一般屋主）', created);
-  return handles.slice(0, ACCEPTANCE_CONTRACT_COUNT);
+  return handles.slice(0, count);
 }
 
 /**

@@ -36,6 +36,8 @@ export interface ContractAnnexView {
   editable: boolean;
   /** 不能改寫時的說明。 */
   lockedReason: string | null;
+  /** 範本還沒經法務審閱時，畫面要寫的標示，和 PDF 每頁印的是同一句（unreviewedNotice）。已審閱是 null。 */
+  legalNotice: string | null;
   conditionAnnex: ConditionAnnex;
   repairAnnex: RepairAnnex;
   facts: { label: string; value: string }[];
@@ -47,6 +49,9 @@ export const ANNEX_META: Record<AnnexKind, { number: string; title: string; sign
 };
 
 export const ANNEX_LOCKED_REASON = '這份附件已隨契約書送簽，內容固定，不能改寫。撤回或拒簽之後，複製為新草稿才能重新填寫。';
+
+/** 草稿，但登入者沒有編輯草稿的權限（#1195）。 */
+export const ANNEX_NO_EDIT_REASON = '你沒有編輯草稿的權限，只能查看內容。';
 
 /** 文件頁「附件」區段的兩列：附件一、附件三。附件二由契約帶出，不在這裡。 */
 export const ANNEX_LINKS: readonly { kind: AnnexKind; label: string }[] = ANNEX_KINDS.map((kind) => ({

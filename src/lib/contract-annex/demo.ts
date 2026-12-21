@@ -6,6 +6,7 @@ import { offsetForRunDate, shiftDate, type SpecDate } from '../demo-seed/mock-da
 import { orgName, personName, unitsPlace } from '../demo-seed/mock-data/my-todo-rows';
 import { CONDITION_ANNEX_VERSION } from '../master-lease-annex';
 import type { ConditionAnnex, RepairAnnex } from '../master-lease-annex/types';
+import { currentTemplate, unreviewedNotice } from '../template-registry';
 import type { ContractDocView } from '../contract-doc/view';
 import { ANNEX_LINKS, ANNEX_LOCKED_REASON, ANNEX_META, type AnnexKind, type ContractAnnexView } from './view';
 
@@ -101,6 +102,7 @@ export function demoContractAnnex(email: AccountEmail, code: string, kind: Annex
     contractDate: sentOn ? day(sentOn) : null,
     editable,
     lockedReason: editable ? null : ANNEX_LOCKED_REASON,
+    legalNotice: unreviewedNotice(currentTemplate('master_lease')),
     conditionAnnex,
     repairAnnex: editable ? DRAFT_REPAIR : SIGNED_REPAIR,
     facts: [

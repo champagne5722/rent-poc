@@ -1,20 +1,17 @@
 // 新版案件詳情「結算」頁籤的「取消終止日之後的應收期別」（#1043，規格 #1028 R14，API 在 #1037、#1038）。純函式，沒有 I/O。
 // 提前終止的案件進入結算中之後，業者得取消終止日之後才開始的應收期別。取消不能復原，所以畫面必須二次確認。
-// 終止日取自 GET /api/cases/[id] 的 move_out_started 事件（endReason 是 early_termination）。
+// 顯示與送出的終止日都取自 GET /api/cases/[id]/settlement 的 meta（#1196，後端在 #1182），不另外讀案件事件。
 
-export interface CaseEventLike {
-  type: string;
-  payload?: Record<string, string | boolean | number | null> | null;
-  occurredAt?: string;
+/** 結算讀取結果裡，跟取消應收期別有關的兩個欄位。 */
+export interface CancelPeriodsMeta {
+  canCancelPeriods?: boolean;
+  terminationDate?: string | null;
 }
 
-/** 提前終止的終止日。沒有提前終止（到期、沒填結束原因）時回 null。取最新的一筆 move_out_started 事件。 */
-export function terminationDateOf(events: readonly CaseEventLike[]): string | null {
-  const started = events.filter((e) => e.type === 'move_out_started');
-  const last = started.reduce<CaseEventLike | null>((acc, e) => (acc === null || (e.occurredAt ?? '') >= (acc.occurredAt ?? '') ? e : acc), null);
-  const p = last?.payload;
-  if (!p || p.endReason !== 'early_termination') return null;
-  return typeof p.terminationDate === 'string' && p.terminationDate !== '' ? p.terminationDate : null;
+/** 要顯示取消應收期別時回終止日，否則回 null。必須兩個欄位一起判斷：到期的案件可能能取消（true）但沒有終止日（null）。 */
+export function cancelPeriodsTerminationDate(meta: CancelPeriodsMeta): string | null {
+  if (meta.canCancelPeriods !== true) return null;
+  return typeof meta.terminationDate === 'string' && meta.terminationDate !== '' ? meta.terminationDate : null;
 }
 
 export const CANCEL_PERIODS_TEXT = {

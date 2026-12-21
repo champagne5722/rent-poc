@@ -29,6 +29,8 @@ export interface MockSeedDeps {
    * 測試用假的服務商，不連真的沙盒。
    */
   signingProvider?: SigningProvider;
+  /** 驗收專用委託案件的數量（#1188）。沒給時用完整數量（seed/acceptance-mandate.ts）。只有測試縮小它，節省建資料的時間。 */
+  acceptanceMandates?: { terminations: number; repairs: number };
 }
 
 export interface OrgHandle {

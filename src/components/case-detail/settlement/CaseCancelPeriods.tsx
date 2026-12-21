@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
-import { cancelPeriods, getTerminationDate } from './cancel-periods-api';
+import { cancelPeriods } from './cancel-periods-api';
 import { CANCEL_PERIODS_TEXT } from './cancel-periods';
 
-// 結算頁籤的「取消終止日之後的應收期別」（#1043，R14）。案件在結算中、而且是提前終止時才有這一區。
+// 結算頁籤的「取消終止日之後的應收期別」（#1043，R14）。是否顯示與終止日都由呼叫端依結算的讀取結果決定（#1196）。
 // 取消不能復原：確認視窗寫明，確認前不呼叫 API。終止日不在租期內（400 out_of_term）時顯示租期起訖。
-// 權限與狀態的檢查在 API；呼叫端只在能操作結算（meta.canClose）時掛載。
+// 權限與狀態的檢查在 API；呼叫端只在 canCancelPeriods 是 true 而且有終止日時掛載。
 
 export interface CancelPeriodsViewProps {
   terminationDate: string;
@@ -71,26 +71,13 @@ export function CancelPeriodsView({ terminationDate, busy, notice, failure, conf
   );
 }
 
-export default function CaseCancelPeriods({ caseId }: { caseId: string }) {
-  const [terminationDate, setTerminationDate] = useState<string | null>(null);
+export default function CaseCancelPeriods({ caseId, terminationDate }: { caseId: string; terminationDate: string }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const sending = useRef(false);
-
-  useEffect(() => {
-    let alive = true;
-    void getTerminationDate(caseId).then((d) => {
-      if (alive) setTerminationDate(d);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [caseId]);
-
-  if (terminationDate === null) return null;
 
   const onConfirm = async () => {
     if (sending.current) return;

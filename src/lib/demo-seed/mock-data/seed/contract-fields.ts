@@ -60,7 +60,7 @@ export async function leasePatch(ctx: SeedCtx, rec: LeaseCase | SubleaseCase, s?
   return patch;
 }
 
-function managementPatch(rec: ManagementCase): Record<string, unknown> {
+export function managementPatch(rec: Pick<ManagementCase, 'scope' | 'termStart' | 'termEnd' | 'feePercent'>): Record<string, unknown> {
   const optionalItems = [
     ...(rec.scope.includes('rent_collection') ? (['rent_collection', 'deposit_collection'] as const) : []),
     ...(rec.scope.includes('deposit_management') ? (['deposit_management'] as const) : []),
@@ -79,14 +79,13 @@ function managementPatch(rec: ManagementCase): Record<string, unknown> {
 }
 
 /** 委託管理合約的委託標的清單與每個單位的標示：標示的建號與權利範圍由平台帶入，其餘是委託人擬約時填的。 */
-async function writeManagementUnits(s: SeedSigning, contractId: string, rec: ManagementCase, patch: Record<string, unknown>): Promise<void> {
+export async function writeManagementUnits(s: SeedSigning, contractId: string, patch: Record<string, unknown>): Promise<void> {
   const scopes = mandateScopesForItems({ managementTerms: patch.managementTerms as never });
   const items = await s.inOrg((tx) => getMandateItems(tx, contractId));
   await s.inOrg((tx) => replaceMandateItems(tx, contractId, items.map((item) => ({ ...item, scopes }))));
   patch.units = Object.fromEntries(
     items.map((item) => [item.propertyId, { lotNo: '示範段 1 地號', hasEncumbrance: false, hasSeizure: false, range: 'whole' as const, platformVerified: true }]),
   );
-  void rec;
 }
 
 function lettingPatch(rec: LettingMandateCase): Record<string, unknown> {
@@ -130,7 +129,7 @@ export async function upstreamPatch(ctx: SeedCtx, rec: CaseRec, s: SeedSigning, 
   switch (rec.kind) {
     case 'management': {
       const patch = managementPatch(rec);
-      await writeManagementUnits(s, contractId, rec, patch);
+      await writeManagementUnits(s, contractId, patch);
       return patch;
     }
     case 'letting_mandate':
