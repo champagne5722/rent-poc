@@ -6,7 +6,10 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { demoAssetRows } from '../demo-seed/mock-data/asset-list-rows';
 import type { SpecDate } from '../demo-seed/mock-data/dates';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
+import { loadAssetDetailIn } from '../asset-detail/load';
 import { withTx } from '../pg/database';
+import { listRegistrations } from '../properties';
+import { toDbContext, type RequestContext } from '../request-context';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { deriveAssetOverview } from './derive';
 import { loadAssetOverviewSource } from './load';
@@ -124,4 +127,51 @@ describe('loadAssetOverviewSource：資料庫已有的資料', () => {
     const keys = new Set(source.rows.flatMap((r) => Object.keys(r)));
     for (const bad of ['value', 'valuation', 'roi', 'yield', 'price']) expect(keys.has(bad)).toBe(false);
   });
+});
+
+// 資產總覽每個連結的目的地，這個帳號都打得開（#986 第二段：原本在示範資料的 asset-overview.test.ts，示範資料刪除後改用種子資料庫）。
+// 連結都開到 /properties/<編號>：已成立的物件與放在物件裡的動產開到資產詳情（loadAssetDetailIn 讀得到）；
+// 登錄申請沒有資產詳情，資產詳情頁（properties/[id]/(detail)/page.tsx）會導到申請詳情，所以它必須是這個組織自己的登錄申請。
+describe('每個連結的目的地，這個帳號都打得開', () => {
+  type OrgRc = Extract<RequestContext, { kind: 'org' }>;
+  const ACCOUNTS = [
+    '林小姐',
+    '陳家',
+    '好居投資股份有限公司',
+    '張先生',
+    '黃小姐',
+    '王先生',
+    '全方位租賃股份有限公司',
+    '大城不動產經紀股份有限公司',
+    '安家租賃管理股份有限公司',
+  ];
+
+  async function rcOf(orgName: string): Promise<OrgRc> {
+    return kit.asOwner(async (db) => {
+      const { rows } = await db.query<{ org_id: string; user_id: string; party_id: string; role: OrgRc['role'] }>(
+        `SELECT m.org_id, u.id AS user_id, u.party_id, m.role FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
+          WHERE o.name = $1 ORDER BY (m.role = 'admin') DESC, m.created_at LIMIT 1`,
+        [orgName],
+      );
+      return { kind: 'org', orgId: rows[0].org_id, hasPracticeEntity: false, userId: rows[0].user_id, partyId: rows[0].party_id, role: rows[0].role, requestId: 'test' };
+    });
+  }
+
+  for (const orgName of ACCOUNTS) {
+    it(`${orgName}：總覽的每個連結開得到資產詳情，或是自己的登錄申請`, async () => {
+      const rc = await rcOf(orgName);
+      const { source, overview } = await overviewOfOrgId(rc.orgId);
+      const linked = overview.sections.flatMap((s) => s.rows).filter((r) => r.href !== null);
+      expect(linked.length, orgName).toBeGreaterThan(0);
+      const registrationIds = await withTx(toDbContext(rc), async (tx) => new Set((await listRegistrations(tx)).map((r) => r.id)));
+      for (const r of linked) {
+        const id = decodeURIComponent(r.href!.split('?')[0]!.split('/')[2]!);
+        const result = await withTx(toDbContext(rc), (tx) => loadAssetDetailIn(tx, rc, id, TODAY));
+        if (result.kind === 'ok') continue;
+        expect(result.kind, `${orgName} ${r.title}`).toBe('not_found');
+        expect(registrationIds.has(id), `${orgName} ${r.title} 不是這個組織的登錄申請`).toBe(true);
+      }
+      expect(source.hrefs.size).toBeGreaterThan(0);
+    });
+  }
 });

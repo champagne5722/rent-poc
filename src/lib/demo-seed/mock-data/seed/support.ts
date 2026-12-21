@@ -2,15 +2,20 @@ import type { Account } from '../../../auth/account-service';
 import { PLATFORM_ORG_ID } from '../../../auth/config';
 import { logout } from '../../../auth/login-flow';
 import { openSession } from '../../../auth/session-service';
+import type { ActionId } from '../../../access';
+import { authorize, bindAccessContext, Forbidden } from '../../../authorize';
 import { getFileStore } from '../../../file-store';
 import type { Mailer } from '../../../mailer';
 import type { OperatorRuns } from '../../../ownership/desk';
+import { assertClock } from '../../../pg/clock';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgTx } from '../../../pg/with-tx';
 // 種子在 Next 之外用 node 執行，不得 import practice-entities 的 index：它帶進 next/headers，node 解析不到。
 import type { FlowDeps } from '../../../practice-entities/flows';
-import type { MockSeedDeps } from './ctx';
+import type { OrgCode } from '../codes';
+import { FlowBlocked } from './contract-flow';
+import { orgOf, type MockSeedDeps, type SeedCtx } from './ctx';
 
 // 種子用的小工具：以帳號身分建組織、營運者的交易、核對流程的依賴。
 
@@ -60,3 +65,41 @@ export const noMailMailer: Mailer = {
 export function flowDepsOf(deps: MockSeedDeps): FlowDeps {
   return { store: deps.store ?? getFileStore('general'), mailer: deps.mailer ?? noMailMailer, now: () => deps.now };
 }
+
+/** 正式的寫入路徑擋下這一步。呼叫端記成做不到，不中斷整批。合約流程的迴圈只認 FlowBlocked，所以繼承它。 */
+export class StepBlocked extends FlowBlocked {}
+
+/**
+ * 業者端每一步用的交易：撥時鐘、記稽核、綁請求脈絡，再呼叫 route 用的權限檢查。
+ * kind 是稽核鏈記的寫入種類（ADR-0115 決議 3），呼叫端寫全名，例如 move_out.create、move_in.create、receipt.confirm。
+ */
+export async function asOrg<T>(ctx: SeedCtx, orgCode: OrgCode, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<unknown>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
+  const org = orgOf(ctx, orgCode);
+  const rc: HostRc = { kind: 'org', orgId: org.orgId, hasPracticeEntity: true, userId: org.admin.userId, partyId: org.admin.partyId, role: 'admin', requestId: 'seed' };
+  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+    await setSeedClock(tx, when);
+    await assertClock(tx, kind, when);
+    bindAccessContext(tx, rc);
+    await check(tx, rc);
+    return fn(tx);
+  });
+}
+
+export type HostRc = Extract<Parameters<typeof bindAccessContext>[1], { kind: 'org' }>;
+
+/** route 的權限檢查。被拒絕時丟 StepBlocked。 */
+export const allowed = (action: ActionId, object: { type: 'case' | 'contract'; id: string }) => async (tx: OrgTx) => {
+  try {
+    return await authorize(tx, action, object);
+  } catch (error) {
+    if (error instanceof Forbidden) throw new StepBlocked(`${action} 被權限檢查擋下（${error.reason}）`);
+    throw error;
+  }
+};
+
+/** route 的 inHostOrgTx 同一段：權限通過，而且是主辦組織的路徑。 */
+export const hostAuthorize = (action: ActionId, caseId: string) => async (tx: OrgTx): Promise<{ onBehalf: boolean }> => {
+  const grant = await allowed(action, { type: 'case', id: caseId })(tx);
+  if (grant.via !== 'host_org') throw new StepBlocked(`${action} 不是主辦組織的路徑（${grant.via}）`);
+  return { onBehalf: grant.onBehalf };
+};
