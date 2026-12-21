@@ -145,6 +145,8 @@ export const CASE_EVENT_TYPES = [
   'contract_attached',
   /** 承租人或共同承租人換 email：舊成員列關閉，新 party 加一列（MIL-121，P0-21 AC5）。payload 只放 ID。 */
   'member_replaced',
+  /** 換承租人之後重新送簽，前一位承租人的成員列關閉（#1268）。payload 只放 ID。 */
+  'member_ended',
   // #855：合約以外的簽署文件。狀態不變時也寫，案件頁才看得到每一份文件走到哪裡。
   'document_sent',
   'document_completed',

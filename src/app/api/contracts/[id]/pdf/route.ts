@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { getContract } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
+import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
 import { jsonError } from '@/lib/http';
 import { readInOrgTx } from '@/lib/org-route';
 import { contractPdfRenderer } from '@/lib/contract-pdf';
@@ -27,7 +28,8 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
     const found = await getContract(tx, id);
     if (!found) return null;
     return {
-      contract: found,
+      // 草稿的乙方在案件更正過 email 時，印更正後的（#1268）：業者照這份 PDF 交付，要和送簽的相同
+      contract: await withCorrectedTenantEmail(tx, found),
       routing: await loadContractRoutingFacts(tx, id),
       assignments: await getAssignments(tx, id),
       mandateItems: await getMandateItems(tx, id),

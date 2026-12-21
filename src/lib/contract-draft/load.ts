@@ -13,6 +13,7 @@ import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { withProxyMandatorContact } from '../management-platform';
 import { checkContractSendForView, contractAsSent, defaultSendMethod, loadSendFacts, type SendCheckReason, type SendFacts } from '../contracts/send-check';
+import { withCorrectedTenantEmail } from '../contracts/tenant-email';
 import { dbNow } from '../pg/clock';
 import type { Contract } from '../types';
 
@@ -62,7 +63,9 @@ export async function loadDraftEdit(id: string): Promise<DraftEditLoad> {
       const load: DraftEditLoad = {
         kind: 'ok',
         view: {
-          contract,
+          // 乙方在案件更正過 email 時帶入更正後的（#1268），畫面才和預覽、送簽的相同。
+          // 送簽前檢查用的是帶入之前的 contract：contractAsSent 自己帶入，才看得出內容變了、要重新交付
+          contract: await withCorrectedTenantEmail(tx, contract),
           documentName: documentNameOfBound(contract.contract_type, contract.fields),
           statusLabel: contractStatusLabel(contract.status, contract.contract_type),
           mandateItems,
