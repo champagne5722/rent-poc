@@ -240,6 +240,7 @@ create_if_missing() {
 }
 
 # grant_quiet：加 IAM 綁定，不把整份 policy 印到畫面
+# 專案與檔案 bucket 的權限設定有帶條件的授權（#1252 補示範資料）之後，gcloud 在非互動模式要求寫明 --condition=None
 grant_quiet() {
   "$@" --quiet >/dev/null
 }
@@ -405,9 +406,9 @@ create_if_missing "Cloud Scheduler 用的 service account $SCHEDULER_SA_NAME" \
 say "等待新的 service account 生效（15 秒）。"
 sleep 15
 grant_quiet gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
-  --member="serviceAccount:${RUNTIME_SA}" --role=roles/cloudsql.client
+  --member="serviceAccount:${RUNTIME_SA}" --role=roles/cloudsql.client --condition=None
 grant_quiet gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
-  --member="serviceAccount:${DEPLOY_SA}" --role=roles/cloudsql.client
+  --member="serviceAccount:${DEPLOY_SA}" --role=roles/cloudsql.client --condition=None
 printf '  %s✓ 執行用與部署用 service account 都有 Cloud SQL Client%s\n' "$GREEN" "$RESET"
 say "部署只在 demo 分支。把 Workload Identity 的條件從 main 改成 demo。"
 GITHUB_REPO_ID=$(gh api "repos/${GITHUB_REPO}" --jq .id)
@@ -517,7 +518,7 @@ for kind in signed general; do
     "gcloud storage buckets describe 'gs://${bucket}'" \
     "gcloud storage buckets create 'gs://${bucket}' --location='${REGION}' --uniform-bucket-level-access --public-access-prevention --quiet"
   gcloud storage buckets add-iam-policy-binding "gs://${bucket}" \
-    --member="serviceAccount:${RUNTIME_SA}" --role=roles/storage.objectUser --quiet >/dev/null
+    --member="serviceAccount:${RUNTIME_SA}" --role=roles/storage.objectUser --condition=None --quiet >/dev/null
 done
 gcloud storage buckets update "gs://${GCP_PROJECT_ID}-files-signed" --versioning --quiet >/dev/null
 printf '  %s✓ 已簽文件的 bucket 開啟版本控制，只授權執行身分%s\n' "$GREEN" "$RESET"
