@@ -38,6 +38,10 @@ async function passed({ repo, run, api }) {
   return succeeded(jobs, 'image') && judgeRunJobs(jobs) !== null;
 }
 
+// GitHub API 的錯誤：訊息只有路徑與 HTTP 狀態碼，可以印進公開的紀錄。其他例外的訊息來源不明，只印類別
+class ApiError extends Error {}
+const safeReason = (error) => (error instanceof ApiError ? error.message : `程式例外 ${error?.name ?? ''}`);
+
 function pushProblem(stderr) {
   if (/without `?workflows?`? (permission|scope)/.test(stderr)) return 'workflow-permission';
   if (/non-fast-forward|fetch first/.test(stderr)) return 'diverged';
@@ -46,7 +50,7 @@ function pushProblem(stderr) {
 
 // 每次都重新挑「dev 上最新而且通過檢查的版本」，不看是哪一次合併觸發的。
 // 所以排隊中的執行被較新的取代時，不會漏掉版本；最新的合併檢查失敗時，部署前一個通過的版本。
-export async function promote({ env, api, push }) {
+export async function promote({ env, api, push, log = console.error }) {
   if (env.AUTO_DEPLOY_DEMO !== 'true') return NOTHING;
   const repo = env.REPO;
   const compare = (base, head) => api(`repos/${repo}/compare/${base}...${head}`);
@@ -62,8 +66,18 @@ export async function promote({ env, api, push }) {
     try {
       push(run.head_sha);
     } catch (error) {
+      let problem = pushProblem(String(error.stderr ?? ''));
+      log(`推送 demo 被拒絕，分類：${problem}`);
+      // 查完之後 demo 可能被別人更新了，所以重查一次再判斷是不是分岔
+      if (problem === 'diverged' && (await compare('demo', 'dev')).behind_by === 0) {
+        if ((await compare('demo', run.head_sha)).ahead_by === 0) {
+          log('重查：demo 已是同一版或較新的 dev 版本，不用推送');
+          return NOTHING;
+        }
+        problem = 'push';
+      }
       // 版本寫進票裡，讓人知道是哪一版。這個工作會失敗，所以 deploy 工作不會執行
-      return { sha: run.head_sha, problem: pushProblem(String(error.stderr ?? '')) };
+      return { sha: run.head_sha, problem };
     }
     return { sha: run.head_sha, problem: '' };
   }
@@ -85,9 +99,11 @@ function deployProblem(jobs) {
 
 // 內建 token 推送 demo 不會觸發 ci-deploy，所以明確啟動它。
 // 等到整次執行結束才返回：workflow 的併發群組因此一次只放行一個版本，較舊的部署不會晚於較新的部署完成。
-export async function deploy({ env, api, sleep = wait, now = Date.now }) {
+export async function deploy({ env, api, sleep = wait, now = Date.now, log = console.error }) {
   const { REPO: repo, SHA: sha } = env;
   const list = async () => (await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=demo&head_sha=${sha}&event=workflow_dispatch&per_page=100`)).workflow_runs;
+
+  const failed = (error) => log(`查詢或啟動失敗：${safeReason(error)}`);
 
   let run;
   try {
@@ -96,10 +112,10 @@ export async function deploy({ env, api, sleep = wait, now = Date.now }) {
     // 啟動之後，執行要幾秒才會出現在列表
     for (let i = 0; i < 12 && !run; i += 1) {
       await sleep(10_000);
-      run = (await list().catch(() => [])).find((r) => !before.has(r.id));
+      run = (await list().catch((error) => (failed(error), []))).find((r) => !before.has(r.id));
     }
-  } catch {
-    run = undefined;
+  } catch (error) {
+    failed(error);
   }
   if (!run) return { runId: '', problem: 'dispatch' };
 
@@ -111,8 +127,8 @@ export async function deploy({ env, api, sleep = wait, now = Date.now }) {
         const { jobs } = await api(`repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100`);
         return { runId, problem: deployProblem(jobs) };
       }
-    } catch {
-      // 查詢暫時失敗：下一輪再查，超過期限才算問題
+    } catch (error) {
+      failed(error); // 下一輪再查，超過期限才算問題
     }
     await sleep(MINUTE);
   }
@@ -121,7 +137,8 @@ export async function deploy({ env, api, sleep = wait, now = Date.now }) {
 
 function findProblem(env) {
   const known = (kind, fallback) => (Object.hasOwn(PROBLEMS, kind) ? kind : fallback);
-  if (env.PROMOTE_RESULT === 'failure') return known(env.PROMOTE_PROBLEM, 'promote');
+  // 工作逾時的結果是 cancelled，所以和 failure 一樣要開票
+  if (['failure', 'cancelled'].includes(env.PROMOTE_RESULT)) return known(env.PROMOTE_PROBLEM, 'promote');
   if (['failure', 'cancelled'].includes(env.DEPLOY_RESULT)) return known(env.DEPLOY_PROBLEM, 'wait');
   return null;
 }
@@ -168,7 +185,7 @@ function ghApi(path, body) {
     return out.trim() ? JSON.parse(out) : null;
   } catch (error) {
     const status = String(error.stderr ?? '').match(/HTTP (\d{3})/)?.[1] ?? '未知';
-    throw new Error(`GitHub API ${path.split('?')[0]} 失敗，HTTP ${status}`);
+    throw new ApiError(`GitHub API ${path.split('?')[0]} 失敗，HTTP ${status}`);
   }
 }
 

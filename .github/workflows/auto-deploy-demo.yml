@@ -14,9 +14,11 @@ on:
     branches: [dev]
 
 # 整條流程一次只跑一個，所以較舊的部署不會晚於較新的部署完成。
-# 等待的位置只有一個，較新的會取代較舊的。每次執行都重新挑最新而且通過的版本，所以被取代不會漏掉版本。
+# 等待的位置只有一個，較新的會取代較舊的。每次真的會執行的更新都重新挑最新而且通過的版本，所以被另一次更新取代不會漏掉版本。
+# 會被略過的執行（開關關閉，或不是 push，例如在 dev 手動啟動 ci-deploy、fork 的同名分支）不挑版本，
+# 所以各自一組，不得取代排隊中的更新。括號裡的條件必須和 promote 的 if 相同（workflows-auto-deploy.test.mjs 會檢查）。
 concurrency:
-  group: auto-deploy-demo
+  group: ${{ (vars.AUTO_DEPLOY_DEMO == 'true' && github.event.workflow_run.event == 'push') && 'auto-deploy-demo' || format('auto-deploy-demo-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 
 permissions: {}
@@ -74,7 +76,7 @@ jobs:
   report:
     needs: [promote, deploy]
     # 開關關閉或沒有要部署的版本時，前兩個工作是「略過」或「成功」，這個工作不執行
-    if: ${{ always() && (needs.promote.result == 'failure' || needs.deploy.result == 'failure' || needs.deploy.result == 'cancelled') }}
+    if: ${{ always() && (needs.promote.result == 'failure' || needs.promote.result == 'cancelled' || needs.deploy.result == 'failure' || needs.deploy.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # issues: write 開票與留言，contents: read 取出腳本

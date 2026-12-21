@@ -21,11 +21,11 @@ test('只由 dev 的 ci-deploy 跑完觸發，名稱與 ci-deploy 相同', () =>
 test('開關：只有 AUTO_DEPLOY_DEMO 是 true 才開始，後面的工作都靠第一個工作', () => {
   assert.match(jobOf(text, 'promote'), /\n {4}if: \$\{\{ vars\.AUTO_DEPLOY_DEMO == 'true' && github\.event\.workflow_run\.event == 'push' \}\}\n/);
   assert.match(jobOf(text, 'deploy'), /needs: promote\n {4}if: \$\{\{ needs\.promote\.outputs\.sha != '' \}\}/);
-  assert.match(jobOf(text, 'report'), /if: \$\{\{ always\(\) && \(needs\.promote\.result == 'failure' \|\| needs\.deploy\.result == 'failure' \|\| needs\.deploy\.result == 'cancelled'\) \}\}/);
+  assert.match(jobOf(text, 'report'), /if: \$\{\{ always\(\) && \(needs\.promote\.result == 'failure' \|\| needs\.promote\.result == 'cancelled' \|\| needs\.deploy\.result == 'failure' \|\| needs\.deploy\.result == 'cancelled'\) \}\}/);
 });
 
 test('整條流程一次只跑一個，不取消執行中的，也不和部署共用群組', () => {
-  assert.match(text, /\nconcurrency:\n {2}group: auto-deploy-demo\n {2}cancel-in-progress: false\n/);
+  assert.match(text, /\nconcurrency:\n {2}group: .+\n {2}cancel-in-progress: false\n/);
   assert.doesNotMatch(text, /group: deploy-demo/);
 });
 
@@ -67,4 +67,13 @@ test('文件：寫明開關、打開與關閉的指令、打開前要有使用�
   assert.match(section, /gh variable set AUTO_DEPLOY_DEMO --body false/);
   assert.match(section, /使用者本人的同意/);
   assert.match(section, /#1245/);
+  assert.match(section, /截至 2026-12-21，還沒有取得使用者本人的同意/);
+  assert.match(section, /預設分支/);
+});
+
+test('會被略過的執行（非 push、開關關閉）各自一組，不取代排隊中的更新', () => {
+  const start = jobOf(text, 'promote').match(/\n {4}if: \$\{\{ (.+) \}\}\n/)[1];
+  const group = text.match(/\n {2}group: (.+)\n/)[1];
+  // 進共用群組的條件和 promote 的開始條件是同一個式子，其餘的執行用自己的執行編號
+  assert.equal(group, `\${{ (${start}) && 'auto-deploy-demo' || format('auto-deploy-demo-skipped-{0}', github.run_id) }}`);
 });

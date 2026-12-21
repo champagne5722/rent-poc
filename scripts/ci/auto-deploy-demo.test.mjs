@@ -133,8 +133,6 @@ test('通過檢查的 commit 已不在 dev 的歷史裡：跳過它', async () =
 
 for (const [stderr, problem] of [
   ["! [remote rejected] demo (refusing to allow a GitHub App to create or update workflow `.github/workflows/ci-deploy.yml` without `workflows` permission)", 'workflow-permission'],
-  ['! [rejected] demo (non-fast-forward)', 'diverged'],
-  ['! [rejected] demo (fetch first)', 'diverged'],
   ['fatal: unable to access', 'push'],
 ]) {
   test(`推送被拒絕（${problem}：${stderr.slice(0, 40)}）：回報種類與沒推成的版本`, async () => {
@@ -285,6 +283,7 @@ test('別人開的票抄了辨認用的標記：不當成原來的票', async ()
 for (const [name, env, title] of [
   ['demo 有 dev 沒有的 commit', { PROMOTE_RESULT: 'failure', PROMOTE_PROBLEM: 'diverged', DEPLOY_RESULT: 'skipped', DEPLOY_PROBLEM: '' }, /demo 有 dev 沒有的 commit/],
   ['推送的工作異常結束，沒有留下種類', { PROMOTE_RESULT: 'failure', PROMOTE_PROBLEM: '', DEPLOY_RESULT: 'skipped', DEPLOY_PROBLEM: '' }, /挑選版本/],
+  ['推送的工作被取消或逾時，沒有留下種類', { PROMOTE_RESULT: 'cancelled', PROMOTE_PROBLEM: '', DEPLOY_RESULT: 'skipped', DEPLOY_PROBLEM: '' }, /挑選版本/],
   ['等待的工作被取消或逾時，沒有留下種類', { DEPLOY_RESULT: 'cancelled', DEPLOY_PROBLEM: '' }, /等不到/],
 ]) {
   test(`${name}：也會開票`, async () => {
@@ -348,6 +347,10 @@ case "$2" in
   *jobs*) echo '${JSON.stringify({ jobs: REUSED })}' ;;
   *runs\\?*) echo '${JSON.stringify({ workflow_runs: [{ ...run(2), head_sha: latest }] })}' ;;
   */compare/${latest}...dev) echo '{"ahead_by":0,"behind_by":0}' ;;
+  */compare/demo...dev)
+    # 第一次查時 demo 還沒被更新，推送被拒之後重查才看得到實際狀態
+    if [ -e "${dir}/asked" ]; then echo '{"ahead_by":1,"behind_by":${demoMovedElsewhere ? 1 : 0}}'; else echo '{"ahead_by":1,"behind_by":0}'; fi
+    touch "${dir}/asked" ;;
   *) echo '{"ahead_by":1,"behind_by":0}' ;;
 esac
 `);
@@ -380,4 +383,53 @@ test('命令列：推送前一刻 demo 變成 dev 沒有的 commit，git 拒絕�
   assert.equal(r.status, 1);
   assert.equal(r.after, r.before);
   assert.match(r.output, /^problem=diverged$/m);
+});
+
+// 查完之後、推送之前，demo 被別人更新。推送被拒時替身才把 demo 換成 moved
+for (const reject of ['! [rejected] demo (non-fast-forward)', '! [rejected] demo (fetch first)']) {
+  for (const [name, moved, expected] of [
+    ['已是同一版', { demo: 3 }, { sha: '', problem: '' }],
+    ['已是較新的 dev 版本', { demo: 4 }, { sha: '', problem: '' }],
+    ['有 dev 沒有的 commit', { demo: 2, extra: true }, { sha: sha(3), problem: 'diverged' }],
+  ]) {
+    test(`推送被拒（${reject.slice(18)}），重查發現 demo ${name}：${expected.problem || '不算問題'}`, async () => {
+      let repo = fakeRepo({ dev: 4, runs: [run(3)] });
+      const result = await promote({
+        env: { AUTO_DEPLOY_DEMO: 'true', REPO },
+        api: (path) => repo.api(path),
+        push: () => {
+          repo = fakeRepo({ dev: 4, runs: [run(3)], ...moved });
+          throw Object.assign(new Error('git push 失敗'), { stderr: reject });
+        },
+        log: () => {},
+      });
+      assert.deepEqual(result, expected);
+    });
+  }
+}
+
+// 外部程式的錯誤原文帶有機密時，紀錄只能有狀態碼與固定分類
+test('命令列：API 失敗時印出 HTTP 狀態碼，不印錯誤原文', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'auto-deploy-demo-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "gh: leak-secret user@example.com (HTTP 403)" >&2\necho leak-secret\nexit 1\n');
+  chmodSync(join(dir, 'gh'), 0o755);
+  for (const step of ['promote', 'deploy']) {
+    const done = spawnSync(process.execPath, [fileURLToPath(new URL('./auto-deploy-demo.mjs', import.meta.url)), step], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, AUTO_DEPLOY_DEMO: 'true', REPO, SHA: sha(3), GITHUB_OUTPUT: '' },
+    });
+    const log = done.stdout + done.stderr;
+    assert.equal(done.status, 1, step);
+    assert.match(log, /HTTP 403/, step);
+    assert.doesNotMatch(log, /leak-secret|user@example/, step);
+  }
+});
+
+test('推送失敗時，紀錄印出固定分類，不印錯誤原文', async () => {
+  const lines = [];
+  const { api } = fakeRepo({ runs: [run(3)] });
+  const push = () => { throw Object.assign(new Error('leak-secret'), { stderr: 'fatal: leak-secret' }); };
+  await promote({ env: { AUTO_DEPLOY_DEMO: 'true', REPO }, api, push, log: (line) => lines.push(line) });
+  assert.deepEqual(lines, ['推送 demo 被拒絕，分類：push']);
 });
