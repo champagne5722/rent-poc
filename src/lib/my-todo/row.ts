@@ -1,6 +1,6 @@
 import type { TodoGroup } from './sort';
 
-// 「我的待辦」頁的一列（#871）。只有型別：畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。
+// 「我的待辦」頁的一列（#871）。只有型別：畫面吃這個形狀，資料來自資料庫（real-todo.ts）。
 
 export type MyTodoKind = 'case' | 'request' | 'inquiry' | 'repair';
 

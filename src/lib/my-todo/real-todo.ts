@@ -69,7 +69,7 @@ function signableText(signableOn: string, today: string): string {
   return `${days} 天後可簽`;
 }
 
-function basisOf(key: RuleKey): MyTodoBasis {
+export function basisOf(key: RuleKey): MyTodoBasis {
   const rule = getRule(key);
   return {
     label: rule.label,

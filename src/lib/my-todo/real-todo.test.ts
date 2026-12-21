@@ -203,3 +203,22 @@ describe('轉租通知出租人待處理（#1086）', () => {
     expect(row.facts).toContainEqual({ label: '寄送失敗原因', value: '收件信箱無法投遞' });
   });
 });
+
+describe('等誰（#1242：原本由示範列的測試守住）', () => {
+  it('等別人的每一列都寫出等誰；其他分組不寫', () => {
+    const facts: RealTodoFact[] = [
+      { type: 'request_pending', id: 'R2', kindLabel: '住宅包租申請', practiceName: '好室包租股份有限公司', place: 'x', submittedOn: '2026-12-13' },
+      { type: 'request_waiting_owner', id: 'R3', kindLabel: '委託管理申請', ownerName: '羅先生', createdOn: '2026-12-15' },
+      { type: 'request_inbox', id: 'R1', kindLabel: '委託管理申請', place: 'x', submittedOn: '2026-12-12' },
+      { type: 'inquiry', id: 'Q1', listingTitle: 'L', name: null, message: null, receivedOn: '2026-12-17' },
+      draftCase({ id: 'C1' }),
+      draftCase({ id: 'C2', deliveredOn: '2026-12-16' }),
+    ];
+    const rows = buildRealTodoRows(facts, TODAY);
+    expect(rows.filter((r) => r.group === 'waiting')).toHaveLength(2);
+    for (const row of rows) {
+      if (row.group === 'waiting') expect(row.waitingFor, row.id).toBeTruthy();
+      else expect(row.waitingFor, row.id).toBeNull();
+    }
+  });
+});
