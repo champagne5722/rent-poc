@@ -55,12 +55,16 @@ describe('consentNoticeOfEvaluation：唯一的最小集合', () => {
     expect(CONSENT_CLOSING).toBe('取得同意後，請上傳共有人同意書。');
   });
 
-  it('門檻已達到仍沒有通過（信託受託人還沒全體同意）：寫平台另外要求，不寫是信託；一般情形沒有這一句（#484）', () => {
+  it('門檻已達到仍沒有通過（信託受託人還沒全體同意）：寫還必須取得誰的同意，不寫是信託，也不寫已達門檻；一般情形沒有這一句（#484）', () => {
     const missing = { rowNo: 2, holderMasked: '共有人○2', shareNum: 1, shareDen: 4 };
     const n = consentNoticeOfEvaluation({ ...evaluation([[3, 4], [1, 4]]), met: false, byRule: null, minimalMore: 1, candidates: [missing], minimalRows: [missing] });
-    expect(n.gaps.at(-1)).toContain('平台另外要求下列共有人也要同意');
-    expect(allLines(n).join('')).not.toContain('信託');
-    expect(notice.gaps.join('')).not.toContain('平台另外要求');
+    expect(n.gaps.at(-1)).toBe('除了人數與應有部分的條件，還必須取得下列共有人的同意。');
+    expect(allLines(n).join('')).not.toMatch(/信託|已達門檻|平台另外要求/);
+    // 公同共有 4 人有 3 人同意：全體同意是法律的要求，同一句話也成立
+    const joint = consentNoticeOfEvaluation(evaluateConsent({ rows: consentRows([[1, 4], [1, 4], [1, 4], [1, 4]]), signerRowNo: 1, coveredRowNos: [2, 3], allRequired: true }));
+    expect(joint.gaps.at(-1)).toBe('除了人數與應有部分的條件，還必須取得下列共有人的同意。');
+    expect(allLines(joint).join('')).not.toMatch(/已達門檻|平台另外要求/);
+    expect(notice.gaps.join('')).not.toContain('還必須取得');
   });
 
   it('標題是未達門檻', () => {

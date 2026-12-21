@@ -1037,7 +1037,7 @@ describe('不洩漏：弟弟在王先生上傳、核對、撤回前後得到逐�
 });
 
 // ---------------------------------------------------------------------------
-// #484：同意只來自三種來源，信託的數位受託人必須全體同意
+// #484：同意只來自三種來源，數位信託受託人必須全體同意
 
 const TRUST = { registration_reason: '信託' } as const;
 
@@ -1086,7 +1086,7 @@ describe('同意只來自申請人列、核對通過的同意書與管理約定�
 });
 
 describe('有數位信託受託人：必須全體同意（信託法第 28 條的保守作法，#484）', () => {
-  it('兩位受託人各 3/4 與 1/4：一位出面已逾三分之二，仍然不通過；另一位同意之後通過', async () => {
+  it('兩位信託受託人各 3/4 與 1/4：一位出面已逾三分之二，仍然不通過；另一位同意之後通過', async () => {
     const { contractId } = await wangReady(makeRoster('common', [{ ...row('王○明', '0001', [3, 4], true), ...TRUST }, { ...row('王○華', '0002', [1, 4]), ...TRUST }]));
     expect(await forContract(orgA, contractId)).toMatchObject({
       status: 'evaluated', met: false, by_rule: null, share_over_two_thirds: true, minimal_more: 1, candidates: [{ row_no: 2 }], minimal_rows: [{ row_no: 2 }],
@@ -1095,7 +1095,7 @@ describe('有數位信託受託人：必須全體同意（信託法第 28 條的
     expect(await forContract(orgA, contractId)).toMatchObject({ met: true, candidates: [], minimal_rows: [] });
   });
 
-  it('不是受託人的共有人出面：受託人還沒到齊時不通過，差的人是受託人加上達到門檻需要的人', async () => {
+  it('不是信託受託人的共有人出面：信託受託人還沒到齊時不通過，差的人是信託受託人加上達到門檻需要的人', async () => {
     const input = makeRoster('common', [
       row('王○明', '0001', [1, 10], true),
       { ...row('王○華', '0002', [1, 10]), ...TRUST },
@@ -1104,11 +1104,11 @@ describe('有數位信託受託人：必須全體同意（信託法第 28 條的
       row('王○芳', '0005', [1, 10]),
     ]);
     const { contractId } = await wangReady(input);
-    // 兩位受託人加王○明是 3 人、3/10：還要第 4 列（6/10）才過半
+    // 兩位信託受託人加王○明是 3 人、3/10：還要第 4 列（6/10）才過半
     const r = await forContract(orgA, contractId);
     expect(r).toMatchObject({ met: false, minimal_more: 3 });
     expect(r.minimal_rows.map((x: Row) => x.row_no)).toEqual([2, 3, 4]);
-    // 7/10 已逾三分之二，但是受託人沒有同意
+    // 7/10 已逾三分之二，但是信託受託人沒有同意
     await uploadAndVerify(orgA, contractId, [R4]);
     expect(await forContract(orgA, contractId)).toMatchObject({ met: false, minimal_more: 2, share_over_two_thirds: true });
     await uploadAndVerify(orgA, contractId, [R2, R4]);
@@ -1117,7 +1117,7 @@ describe('有數位信託受託人：必須全體同意（信託法第 28 條的
     expect(await forContract(orgA, contractId)).toMatchObject({ met: true });
   });
 
-  it('只有一位受託人：照原本的門檻，不多要同意。欄位與沒有信託時相同', async () => {
+  it('只有一位信託受託人：照原本的門檻，不多要同意。欄位與沒有信託時相同', async () => {
     const shares = (reason: object) => makeRoster('common', [{ ...row('王○明', '0001', [3, 4], true), ...reason }, row('王○華', '0002', [1, 4])]);
     const trust = await wangReady(shares(TRUST));
     const plainOne = await wangReady(shares({}));

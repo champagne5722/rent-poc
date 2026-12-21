@@ -278,10 +278,11 @@ export const CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE =
   '最新核對的所有權部沒有你的資料，無法送簽。請確認物件的所有權登記是否已變更。';
 
 /**
- * 門檻已經達到卻沒有通過：信託受託人還沒全體同意（#484，資料庫的 co_owner_consent_basis）。只用在分別共有。
+ * 第 820 條的條件已經達到卻沒有通過：信託受託人還沒全體同意（#484，資料庫的 co_owner_consent_basis），或公同共有還沒全體同意。
+ * 這句話對兩種情形都成立，因為說明元件分不出共有的類型。
  * 句子不寫是信託：登記原因只給自己那一列的所有權人讀（GLOSSARY.md「所有權部」）。
  */
-export const CONSENT_BEYOND_THRESHOLD_LINE = '人數與應有部分已達門檻，平台另外要求下列共有人也要同意。';
+export const CONSENT_BEYOND_THRESHOLD_LINE = '除了人數與應有部分的條件，還必須取得下列共有人的同意。';
 export const needsMoreThanThreshold = (e: ConsentEvaluation): boolean => !e.met && (e.shareOverTwoThirds || (e.countGap === 0 && e.shareOverHalf));
 
 const fractionLabel = (f: FractionText): string => (f.den === '1' ? f.num : `${f.num}/${f.den}`);

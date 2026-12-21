@@ -101,10 +101,11 @@ describe('consentShortfallMessage', () => {
     const missing = { rowNo: 2, holderMasked: '共有人○2', shareNum: 1, shareDen: 4 };
     const reached = evaluateConsent({ rows: consentRows([[3, 4], [1, 4]]), signerRowNo: 1, coveredRowNos: [] });
     const message = consentShortfallMessage({ ...reached, met: false, byRule: null, minimalMore: 1, candidates: [missing], minimalRows: [missing] });
-    expect(message).toContain('平台另外要求下列共有人也要同意。');
+    expect(message).toContain('除了人數與應有部分的條件，還必須取得下列共有人的同意。');
+    expect(message).not.toContain('已達門檻');
     expect(message).not.toContain('信託');
     expect(message).toContain('需要你與共有人○2（1/4）同意。');
-    for (const c of CONSENT_CASES.filter((x) => !x.expected.met)) expect(consentShortfallMessage(evaluate(c), { allRequired: c.allRequired })).not.toContain('平台另外要求');
+    for (const c of CONSENT_CASES.filter((x) => !x.expected.met)) expect(consentShortfallMessage(evaluate(c), { allRequired: c.allRequired })).not.toContain('還必須取得');
   });
 
   it('兩人各 1/2：最小集合只有一種，寫那一位的遮罩姓名與人數差距', () => {
