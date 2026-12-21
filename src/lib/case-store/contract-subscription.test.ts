@@ -96,6 +96,19 @@ describe.each(CASES)('%s 合約的案件訂閱', (type, caseKind, businessType) 
     expect(members.filter((m) => m.relation === 'lessee').map((m) => [m.email, m.validUntil === null])).toEqual([['party-c@example.com', true], ['party-b@example.com', false]]);
   });
 
+  it('送簽：寫案件之前先鎖案件，兩份合約同時送簽才不會互等（#1268）', async () => {
+    const { contractId } = await setup(type, caseKind, businessType);
+    const statements: string[] = [];
+    await inA(async (tx) => {
+      const recording = { ...tx, query: (text: string, params?: unknown[]) => (statements.push(text), tx.query(text, params)) } as OrgTx;
+      await onContractSentForCase(recording, (await getContract(tx, contractId))!);
+    });
+    const lock = statements.findIndex((text) => /FROM org\.cases .*FOR NO KEY UPDATE/.test(text));
+    const firstWrite = statements.findIndex((text) => /^\s*(INSERT|UPDATE|DELETE)\b/.test(text));
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(firstWrite).toBeGreaterThan(lock);
+  });
+
   it('全員完成：案件生效，建立押金台帳與三個應收期別', async () => {
     const { caseId, contractId } = await setup(type, caseKind, businessType);
     await inA(async (tx) => onContractSentForCase(tx, (await getContract(tx, contractId))!));

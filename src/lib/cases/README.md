@@ -130,7 +130,8 @@
 | 檔案 | 內容 |
 |---|---|
 | `dispatch.ts` | `dispatch(tx, caseId, input, options)`：呼叫 `decideCaseTransition`，同交易寫狀態與案件事件，以 `state_version` 樂觀鎖 |
-| `commands.ts` | `createLeaseCase`、`attachContract`、`addCaseMember`：建案件、掛合約、加成員，各自寫事件與稽核 |
+| `commands.ts` | `createLeaseCase`、`attachContract`、`addCaseMember`：建案件、掛合約、加成員，各自寫事件與稽核。`replaceTenantMemberEmail` 更正同一位承租人的 email，`settleContractLessee` 在送簽時換承租人（#1268） |
+| `current-lessee.ts` | 合約上的乙方是案件現在的哪一位承租人（`findCurrentLessee`），與有效的承租人、共同承租人（`listActiveTenants`）。只讀 |
 | `repository.ts` | 讀寫三張表的 SQL，`findOrCreateParty` |
 | `contract-subscription.ts` | 案件訂閱合約的送簽、完成、拒簽、撤回。由 `contract-signing.ts` 的合約訂閱者呼叫 |
 | `member-tx.ts` | `withCaseMemberTx`：成員寫入別的組織資料的唯一入口 |
@@ -178,7 +179,15 @@ try {
 
 ## 承租人端（MIL-121）
 
-承租人登入、我的案件、已簽 PDF 下載與承租人換 email，見 `src/lib/tenant/README.md`。成員 email 更新新增案件事件 `member_replaced`，由 `replaceTenantMemberEmail` 寫入。
+承租人登入、我的案件、已簽 PDF 下載與承租人換 email，見 `src/lib/tenant/README.md`。成員異動的案件事件有下列幾種，payload 只放關係與 party 編號：
+
+| 事件 | 何時寫 | 由誰寫 |
+|---|---|---|
+| `member_added` | 加入成員 | `addCaseMember` |
+| `member_replaced` | 更正同一位承租人或共同承租人的 email | `replaceTenantMemberEmail` |
+| `member_ended` | 合約被拒簽或撤回後換了承租人再送簽，前一位的成員列關閉（#1268） | `settleContractLessee` |
+
+`member_replaced` 代表同一個人，`findCurrentLessee` 會沿著它找現在的人。換人不得寫成 `member_replaced`。
 
 ## 從物件建立案件的入口（MIL-209）
 

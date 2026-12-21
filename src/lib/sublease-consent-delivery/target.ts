@@ -1,4 +1,4 @@
-import { findCurrentLessee } from '../case-store/current-lessee';
+import { findCurrentLessee, listActiveTenants, type ActiveTenant } from '../case-store/current-lessee';
 import { getCase } from '../case-store/repository';
 import type { CaseRecord } from '../case-store/types';
 import type { TenantRelation } from '../cases';
@@ -70,17 +70,11 @@ interface Person {
  * 所以從合約的乙方 email 出發找現在的人（findCurrentLessee）。
  */
 async function recipientsOf(tx: OrgTx, caseId: string, fields: { tenantName: string; tenantEmail: string }): Promise<Person[]> {
-  const { rows: members } = await tx.query<{ party_id: string; relation: TenantRelation; name: string; email: string }>(
-    `SELECT m.party_id, m.relation, p.display_name AS name, p.email
-       FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-      WHERE m.case_id = $1 AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period) ORDER BY m.id`,
-    [caseId],
-  );
-  const lesseeId = (await findCurrentLessee(tx, caseId, fields.tenantEmail))?.partyId ?? null;
-  const person = (m: (typeof members)[number]): Person => ({ partyId: m.party_id, relation: m.relation, name: m.name, email: m.email });
-  const lessee = members.find((m) => m.relation === 'lessee' && m.party_id === lesseeId);
+  const lessee = await findCurrentLessee(tx, caseId, fields.tenantEmail);
+  const coLessees = await listActiveTenants(tx, caseId, 'co_lessee');
+  const person = (relation: TenantRelation, { partyId, name, email }: ActiveTenant): Person => ({ partyId, relation, name, email });
   return [
-    lessee ? person(lessee) : { partyId: null, relation: 'lessee', name: fields.tenantName, email: null },
-    ...members.filter((m) => m.relation === 'co_lessee' && m.party_id !== lesseeId).map(person),
+    lessee ? person('lessee', lessee) : { partyId: null, relation: 'lessee', name: fields.tenantName, email: null },
+    ...coLessees.filter((m) => m.partyId !== lessee?.partyId).map((m) => person('co_lessee', m)),
   ];
 }

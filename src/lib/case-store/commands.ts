@@ -379,7 +379,7 @@ export async function addCaseMember(
 }
 
 /**
- * 送簽時，讓案件的承租人和這份合約的乙方一致（#1268，ADR-0023 決議 5）。呼叫端已把合約改成送簽。
+ * 送簽時，讓案件的承租人和這份合約的乙方一致（#1268，ADR-0023 決議 5）。呼叫端已把合約改成送簽，並已呼叫 lockCase：和更正 email 依序進行。
  *
  * - 乙方是現在的承租人（含更正過 email 的同一個人）：成員不變，不寫事件。
  * - 乙方換人：關閉前一位的成員列（不刪列），加入新的承租人，各寫一筆案件事件與稽核。前一位的下一個請求就讀不到案件。
@@ -393,7 +393,6 @@ export async function settleContractLessee(
   options: { now: Date },
 ): Promise<void> {
   const { tenantName, tenantEmail } = contract.fields;
-  await lockCase(tx, caseId); // 和更正 email 依序進行，理由同 addCaseMember
   const currentId = (await getCase(tx, caseId))?.currentContractId ?? null;
   if (currentId !== null && currentId !== contract.id) {
     const other = await getContract(tx, currentId);

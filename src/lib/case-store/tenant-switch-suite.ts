@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GET as tenantCase } from '@/app/api/tenant/cases/[id]/route';
 import { GET as tenantSignedPdf } from '@/app/api/tenant/cases/[id]/signed-pdf/route';
 import { GET as tenantCases } from '@/app/api/tenant/cases/route';
-import { createContract, getContract } from '../contracts';
+import { copyContractAsDraft, createContract, getContract } from '../contracts';
 import { withTx } from '../pg/database';
 import { actAsContext } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
@@ -12,6 +12,7 @@ import { applySigningResult } from '../transitions';
 import type { ContractFields } from '../types';
 import { addCaseMember, attachContract, findOrCreateParty, insertCaseMember, listCaseEvents, listCaseMembers, replaceTenantMemberEmail } from './index';
 import { onContractOutcomeForCase, onContractSentForCase } from './contract-subscription';
+import { listActiveTenants } from './current-lessee';
 
 // 換承租人之後重新送簽的成員與讀取（#1268）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
 // 接縫是送簽的訂閱（onContractSentForCase）、更正 email，與承租人端的讀取 route。讀取拒絕靠成員有效期、authorize() 與資料庫的讀取政策。
@@ -180,6 +181,17 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       expect((await inOrg((tx) => listCaseMembers(tx, caseId))).filter((m) => m.email === a).map((m) => [m.relation, m.validUntil === null])).toEqual([['co_lessee', true], ['lessee', false]]);
     });
 
+    it('依關係列出有效的承租人與共同承租人，已結束的不列', async () => {
+      const { caseId, a } = await declinedByA();
+      const [c, d] = [freshEmail('c'), freshEmail('d')];
+      await inOrg(async (tx) => addCaseMember(tx, caseId, { partyId: await findOrCreateParty(tx, d, '共同承租人'), relation: 'co_lessee' }));
+      await send(await draft(caseId, c));
+      const emails = (relation: 'lessee' | 'co_lessee') => inOrg(async (tx) => (await listActiveTenants(tx, caseId, relation)).map((m) => m.email));
+      expect(await emails('lessee')).toEqual([c]);
+      expect(await emails('co_lessee')).toEqual([d]);
+      expect(await activeLessees(caseId)).not.toContain(a);
+    });
+
     it('案件目前的合約還是草稿，送出的是另一份：照樣換人，前一位讀不到', async () => {
       const { caseId, a } = await declinedByA();
       const c = freshEmail('c');
@@ -209,6 +221,75 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
         expect(await activeLessees(caseId)).toEqual([c]);
         await expectShutOut(a, caseId);
       }
+    });
+
+    /** 開一個交易，做完 `before` 之後停住，叫 release 才做 `after` 並提交。 */
+    function holdTx<T>(before: (tx: OrgTx) => Promise<void>, after: (tx: OrgTx) => Promise<T>) {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let ready!: () => void;
+      const held = new Promise<void>((resolve) => (ready = resolve));
+      const done = inOrg(async (tx) => {
+        await before(tx);
+        ready();
+        await gate;
+        return after(tx);
+      });
+      // before 失敗時不要停在 held
+      return { held: Promise.race([held, done.then(() => undefined)]), release, done };
+    }
+    async function untilSomeoneWaits(): Promise<void> {
+      for (let i = 0; i < 200; i += 1) {
+        const { rows } = await inOrg((tx) => tx.query<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'));
+        if (rows[0].n > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error('等了 5 秒，沒有連線在等鎖');
+    }
+
+    it.runIf(options.concurrentConnections)('同一件案件的兩份合約同時送簽：不互等，兩份都送出，承租人是目前合約上的那一位', async () => {
+      const { caseId, a } = await declinedByA();
+      const [c, d] = [freshEmail('c'), freshEmail('d')];
+      const older = await draft(caseId, c);
+      const current = await draft(caseId, d);
+      const sending = (contractId: string) =>
+        holdTx(
+          async (tx) => {
+            await applySigningResult(tx, contractId, { type: 'sent', first: { role: 'party_b', name: '承租人', email: 'x@example.com' } });
+          },
+          async (tx) => onContractSentForCase(tx, (await getContract(tx, contractId))!),
+        );
+      // 兩個交易各自鎖住自己的合約，再通知案件。先走的是較早的那一份：它要等目前的合約，這時不得已經握有案件
+      const [first, second] = [sending(older), sending(current)];
+      await Promise.all([first.held, second.held]);
+      first.release();
+      await untilSomeoneWaits();
+      second.release();
+      await Promise.all([first.done, second.done]);
+
+      const statuses = await inOrg(async (tx) => [(await getContract(tx, older))!.status, (await getContract(tx, current))!.status]);
+      expect(statuses).toEqual(['awaiting_tenant', 'awaiting_tenant']);
+      expect(await activeLessees(caseId)).toEqual([d]);
+      await expectShutOut(a, caseId);
+    });
+
+    it.runIf(options.concurrentConnections)('更正 email 還沒提交時複製：複製等它完成，新草稿帶更正後的 email', async () => {
+      const { caseId, contractId, a } = await declinedByA();
+      const b = freshEmail('b');
+      const correcting = holdTx(
+        async (tx) => {
+          const member = (await listCaseMembers(tx, caseId)).find((m) => m.email === a)!;
+          expect(await replaceTenantMemberEmail(tx, caseId, member.id, { email: b })).toMatchObject({ ok: true });
+        },
+        async () => undefined,
+      );
+      await correcting.held;
+      const copying = inOrg((tx) => copyContractAsDraft(tx, contractId));
+      await untilSomeoneWaits();
+      correcting.release();
+      const [, copyId] = await Promise.all([correcting.done, copying]);
+      const copied = (await inOrg((tx) => getContract(tx, copyId!)))!;
+      expect(copied.fields).toMatchObject({ tenantName: '承租人', tenantEmail: b });
     });
   });
 }

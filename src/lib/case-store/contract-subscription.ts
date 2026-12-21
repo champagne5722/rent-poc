@@ -11,6 +11,7 @@ import { justActivated, onCaseActivated } from './activation';
 import { settleContractLessee } from './commands';
 import { dispatch } from './dispatch';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
+import { lockCase } from '../sublease-consent-delivery/store';
 import { getCaseSourceRequestId, setMandateTerm, updateLeaseTerms } from './repository';
 
 // 案件對合約的訂閱（ADR-0016 決議 11，MIL-115）：送簽、全員完成、拒簽、撤回。
@@ -22,12 +23,15 @@ import { getCaseSourceRequestId, setMandateTerm, updateLeaseTerms } from './repo
 // - state_version 衝突時丟 CaseVersionConflict，整個交易回滾，由 webhook 的 inbox 重試。
 // - 合約沒有案件（遷移前、執業主體組織的合約）時什麼都不做。
 
-/** 合約送簽成功：案件 draft → signing，同步租期，承租人依乙方 email 找或建 party 並加為 lessee，換人時關閉前一位。 */
+/** 合約送簽成功：案件 draft → signing，同步租期，承租人依乙方 email 找或建 party 並加為 lessee，換人時關閉前一位。呼叫端必須先鎖住這份合約，上鎖順序才是合約、案件。 */
 export async function onContractSentForCase(tx: OrgTx, contract: Contract, at?: Date): Promise<void> {
   // 沒指定時間時由資料庫在寫入當下取，不用應用伺服器的時鐘（#856）
   const now = at ?? (await dbNow(tx));
   const caseId = await getContractCaseId(tx, contract.id);
   if (caseId === null) return;
+  // 寫案件之前先鎖（#1268）。合約已由呼叫端鎖住，這裡依序是目前的合約、案件。
+  // 先寫案件再鎖的話，同一件案件的兩份合約同時送簽會互等：一邊握有案件等合約，另一邊握有合約等案件
+  await lockCase(tx, caseId);
 
   // 期間必須在轉移之前寫（MIL-245）：案件離開草稿之後委託期間凍結，期間不得重疊也在轉移時檢查（0311）
   if (isLeaseFamilyContract(contract)) {

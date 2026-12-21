@@ -1,3 +1,4 @@
+import type { TenantRelation } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
 import { normalizePartyEmail } from './repository';
 
@@ -13,16 +14,21 @@ export interface CurrentLessee {
   corrected: boolean;
 }
 
-/** 案件現在有效的承租人，依加入順序。正常只有一位；#1268 之前換過人的案件可能有兩位。 */
-export async function listActiveLessees(tx: OrgTx, caseId: string): Promise<Omit<CurrentLessee, 'corrected'>[]> {
+export type ActiveTenant = Omit<CurrentLessee, 'corrected'>;
+
+/** 案件現在有效的承租人或共同承租人，依加入順序。「有效」的條件只寫在這裡。 */
+export async function listActiveTenants(tx: OrgTx, caseId: string, relation: TenantRelation): Promise<ActiveTenant[]> {
   const { rows } = await tx.query<{ id: string; party_id: string; name: string; email: string }>(
     `SELECT m.id, m.party_id, p.display_name AS name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-      WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND m.relation = 'lessee' AND upper_inf(m.valid_period) ORDER BY m.id`,
-    [caseId],
+      WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND m.relation = $2 AND upper_inf(m.valid_period) ORDER BY m.id`,
+    [caseId, relation],
   );
   return rows.map((r) => ({ memberId: r.id, partyId: r.party_id, name: r.name, email: r.email }));
 }
+
+/** 案件現在有效的承租人，依加入順序。正常只有一位；#1268 之前換過人的案件可能有兩位。 */
+export const listActiveLessees = (tx: OrgTx, caseId: string): Promise<ActiveTenant[]> => listActiveTenants(tx, caseId, 'lessee');
 
 /**
  * 從合約的乙方 email 出發，沿著更正 email 的紀錄（member_replaced 事件）找到現在的人。
@@ -42,7 +48,7 @@ export async function findCurrentLessee(tx: OrgTx, caseId: string, tenantEmail: 
   const next = new Map(replaced.map((r) => [r.from, r.to]));
   const seen = new Set<string>();
   const start = rows.at(0)?.id;
-  let lessee: Omit<CurrentLessee, 'corrected'> | null = null;
+  let lessee: ActiveTenant | null = null;
   // 走到底，取最後一位有效的：#1268 之前更正前與更正後的人可能都有效，這時留更正後的
   for (let id = start; id !== undefined && !seen.has(id); id = next.get(id)) {
     seen.add(id);
