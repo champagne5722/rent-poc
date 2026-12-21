@@ -1,5 +1,5 @@
 import { checkAccess } from '../authorize';
-import { getCase, listCaseEvents } from '../case-store';
+import { getCase } from '../case-store';
 import type { OrgTx } from '../pg/with-tx';
 import { parseDate } from '../receivables/dates';
 import { cancelPeriodsAfterTermination } from './open';
@@ -32,7 +32,7 @@ export function withinTerm(date: string, bounds: { termStart: string | null; ter
  * 提前終止後取消應收期別（R14，ADR-0050 決議 5）。案件必須在結算中：取消不能復原（資料庫觸發器擋 cancelled 回 active），
  * 而取消退租只在退租中，所以結算中之後才不會有「取消退租卻回不去」的情況。終止日格式或日期不合法回 invalid_date，什麼都不改。
  * 終止日不得早於租期開始，也不得晚於租期結束（#1038），超出時回 out_of_term，什麼都不改。
- * 權限由呼叫端先 authorize()。
+ * 權限由呼叫端先用 hasCancelPeriodsAccess() 確認（只放行主辦組織的路徑，不能用 authorize() 取代）。
  */
 export async function terminateCasePeriods(tx: OrgTx, caseId: string, terminationDate: string): Promise<TerminatePeriodsResult> {
   try {
@@ -75,8 +75,19 @@ export async function canCancelPeriods(tx: OrgTx, caseId: string): Promise<boole
  * 權限由呼叫端先確認。
  */
 export async function getTerminationDate(tx: OrgTx, caseId: string): Promise<string | null> {
-  const started = (await listCaseEvents(tx, caseId)).filter((event) => event.type === 'move_out_started');
-  const payload = started.at(-1)?.payload;
+  const { rows } = await tx.query<{ payload: Record<string, unknown> }>(
+    `SELECT payload FROM org.case_events WHERE case_id = $1 AND type = 'move_out_started' ORDER BY id DESC LIMIT 1`,
+    [caseId],
+  );
+  const payload = rows[0]?.payload;
   if (!payload || payload.endReason !== 'early_termination') return null;
-  return typeof payload.terminationDate === 'string' && payload.terminationDate !== '' ? payload.terminationDate : null;
+  const date = payload.terminationDate;
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  try {
+    parseDate(date);
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+  return date;
 }

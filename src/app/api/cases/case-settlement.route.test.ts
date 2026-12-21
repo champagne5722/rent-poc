@@ -652,6 +652,12 @@ describe('GET /api/cases/[id]/settlement', () => {
       expect((await meta(noEvent)).terminationDate).toBeNull();
     });
 
+    it.each(['2026-13-45', '2026/12/10', '', 20261210])('事件裡的終止日格式不合法（%s）：terminationDate 是 null，不回傳壞值', async (bad) => {
+      const caseId = await seedCase();
+      await startMoveOut(caseId, { endReason: 'early_termination', terminationDate: bad }, 60);
+      expect((await meta(caseId)).terminationDate).toBeNull();
+    });
+
     it('多次發起退租：取最新一筆，最新一筆是到期時是 null', async () => {
       const caseId = await seedCase();
       await startMoveOut(caseId, { endReason: 'early_termination', terminationDate: '2026-12-10' }, 60);
