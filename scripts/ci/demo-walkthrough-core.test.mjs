@@ -90,3 +90,22 @@ test('摘要：每個業務一列結果，失敗列寫出停在哪一步，附�
   assert.match(md, /\| 委託管理 \| 失敗.*第 1 步.*新增案件.*screen/);
   assert.match(md, /委託租賃 \| 未執行/);
 });
+
+test('失敗原因拿掉終端機色碼', async () => {
+  const rec = createRecorder({ shoot: async () => {} });
+  await rec.business('lease', async (b) => {
+    await b.step('找列', 'screen', async () => { throw new Error('\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m)\u001b[2m.toBeVisible()\u001b[22m'); });
+  });
+  assert.equal(rec.steps()[0].detail, 'expect(locator).toBeVisible()');
+});
+
+test('摘要列出目前用 API 代替、還沒走畫面的步驟', async () => {
+  const rec = createRecorder({ shoot: async () => {} });
+  await rec.business('lease', async (b) => {
+    await b.step('備草稿', 'api', async () => {}, { gap: '契約欄位、執業人員、簽名框、交付日' });
+    await b.step('備物件', 'api', async () => {});
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'x' });
+  assert.match(md, /目前用 API 代替、還沒走畫面的步驟[\s\S]*租賃：1\. 備草稿（契約欄位、執業人員、簽名框、交付日）/);
+  assert.doesNotMatch(md, /租賃：2\. 備物件/);
+});

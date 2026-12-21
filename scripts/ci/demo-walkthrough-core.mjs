@@ -41,7 +41,8 @@ export function shotFileName(businessKey, n, label) {
 export function createRecorder({ shoot, secrets = [] }) {
   const businesses = [];
   const steps = [];
-  const clean = (text) => scrubLinks(redact(text, secrets)).slice(0, 300);
+  // 終端機色碼（ESC[...m）會讓摘要的錯誤訊息變成亂碼，先拿掉
+  const clean = (text) => scrubLinks(redact(String(text).replace(/\u001b\[[0-9;]*m/g, ''), secrets)).slice(0, 300);
 
   async function takeShot(key, n, label) {
     try {
@@ -61,7 +62,7 @@ export function createRecorder({ shoot, secrets = [] }) {
     let n = 0;
     class Stop extends Error {}
     const b = {
-      async step(label, mode, run, { shot = false, shotId = null } = {}) {
+      async step(label, mode, run, { shot = false, shotId = null, gap = null } = {}) {
         n += 1;
         const started = Date.now();
         try {
@@ -76,7 +77,7 @@ export function createRecorder({ shoot, secrets = [] }) {
           throw new Stop(step.detail);
         }
         const file = shot ? await takeShot(key, n, label) : null;
-        steps.push({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotId, ms: Date.now() - started });
+        steps.push({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotId, gap, ms: Date.now() - started });
       },
     };
     try {
@@ -116,6 +117,13 @@ export function renderWalkthroughSummary(recorder, { target, commit }) {
   for (const s of recorder.steps()) {
     const label = BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business;
     lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${s.ok ? '通過' : '失敗'} | ${s.shot ?? ''} |`);
+  }
+  // 完成的定義（#1278 留言）：填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期都要走畫面。
+  // 目前用 API 代替的步驟列在這裡，避免把「通過」誤讀成全部走畫面。
+  const gaps = recorder.steps().filter((s) => s.gap);
+  if (gaps.length > 0) {
+    lines.push('', '### 目前用 API 代替、還沒走畫面的步驟', '');
+    for (const s of gaps) lines.push(`- ${BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.gap)}）`);
   }
   const missing = missingShots(recorder.steps());
   if (missing.length > 0) lines.push('', '### 缺少的必備截圖', '', ...missing.map((m) => `- ${m.description}（${m.id}）`));
