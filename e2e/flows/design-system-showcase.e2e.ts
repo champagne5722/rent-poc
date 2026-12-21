@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
+import { checkBaseline, pageShot } from '../helpers/visual-baseline';
 import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
 
 // 設計系統展示站的渲染後量測與截圖（#1132，#1128 的 G8、G9、G14、G16，加上 G11 的 axe）：
@@ -10,14 +11,13 @@ import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
 // 示範頁的資料寫在程式裡（src/lib/design-system/demo-views.ts），不讀資料庫，不需要 E2E_DEMO_DATA。
 // 元件範例（[data-slot="specimen"]）刻意並排每一種變體，所以「主要按鈕只在頁首」「可填元素的位置」不算範例裡的元件。
 // 這支測試由 CI 的 usability 工作跑，開發機不跑（#1006）。
+// 每頁另有 1 倍的截圖比對（baselineCheck，基準只取自 CI）；各頁互相獨立（不用 serial），一頁失敗不影響其他頁。每個測試自己 goto，不依賴前一個測試留下的頁面。
 
 const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
 const BASE = '/settings/design-system';
 const SHOT = (name: string) => `e2e/screenshots/design-system-${name}.png`;
 const FILLABLE = 'input, select, textarea, [contenteditable], [role=combobox], [role=textbox], [role=radio], [role=checkbox], [role=switch], [role=slider]';
 const METRICS = { headerHeight: 44, buttonHeight: 28, asideWidth: 320 } as const;
-
-test.describe.configure({ mode: 'serial' });
 
 let context: BrowserContext;
 let operator: Page;
@@ -105,17 +105,17 @@ async function croppedCards(page: Page): Promise<string[]> {
   );
 }
 
-/** 整頁截圖：外殼只有工作區會捲動，所以先把視窗拉到內容那麼高再拍，拍完還原。 */
+/** 整頁截圖（2 倍，給人看）：做法在 e2e/helpers/visual-baseline.ts。 */
 async function fullPageShot(page: Page, path: string): Promise<void> {
-  const original = page.viewportSize();
-  const total = await page.evaluate(() => {
-    const scrollers = Array.from(document.querySelectorAll<HTMLElement>('*')).filter((el) => el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY));
-    const extra = scrollers.reduce((max, el) => Math.max(max, el.scrollHeight - el.clientHeight), 0);
-    return Math.max(document.documentElement.scrollHeight, window.innerHeight + extra);
-  });
-  if (original) await page.setViewportSize({ width: original.width, height: Math.min(total, 16000) });
-  await page.screenshot({ path, fullPage: true });
-  if (original) await page.setViewportSize(original);
+  await pageShot(page, { path });
+}
+
+/**
+ * 進版控的基準是 1 倍的截圖（#1132）。用 expect.soft：比對失敗讓這個測試失敗，但不中斷同一頁後面的檢查。
+ * 這支測試不用 serial，一頁失敗不會讓後面的頁被略過，一次 CI 看得到全部有差異的頁。
+ */
+async function baselineCheck(name: string, fullPage = true): Promise<void> {
+  expect.soft(await checkBaseline(operator, test.info(), 'linear', name, { fullPage }), `截圖比對 linear/${name}`).toEqual([]);
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -147,6 +147,7 @@ test('總覽：四層架構、代號、元件與版型，各連到自己的頁�
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await fullPageShot(operator, SHOT('overview'));
+  await baselineCheck('overview');
 });
 
 test('代號：值來自主題檔，截圖：代號', async () => {
@@ -161,6 +162,7 @@ test('代號：值來自主題檔，截圖：代號', async () => {
   expect(await frameProblems(operator, '[data-slot="setting-control"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await fullPageShot(operator, SHOT('tokens'));
+  await baselineCheck('tokens');
 });
 
 test('元件頁（按鈕）：固定段落、真的元件、量出來的高度，截圖：元件頁', async () => {
@@ -192,6 +194,7 @@ test('元件頁（按鈕）：固定段落、真的元件、量出來的高度�
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('component-button') });
+  await baselineCheck('component-button', false);
 });
 
 test('單欄示範，截圖：單欄', async () => {
@@ -201,6 +204,7 @@ test('單欄示範，截圖：單欄', async () => {
   expect(await frameProblems(operator, '[data-slot="setting-control"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('demo-single') });
+  await baselineCheck('demo-single', false);
 });
 
 test('列表示範：點一列直接進詳情（G16），截圖：列表', async () => {
@@ -210,32 +214,43 @@ test('列表示範：點一列直接進詳情（G16），截圖：列表', async
   expect(await frameProblems(operator, '[data-slot="filter-bar"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('demo-list') });
+  await baselineCheck('demo-list', false);
   await root.locator(`a[href="${BASE}/templates/info"]`).first().click();
   await operator.waitForURL((url) => url.pathname === `${BASE}/templates/info`);
   await expect(operator.locator('[role="dialog"]')).toHaveCount(0);
 });
 
 test('資訊頁示範（詳情）：右欄只有唯讀與導覽資料，截圖：資訊頁', async () => {
+  // 直接開網址的樣子，沒有「第 n／共 m」。共用同一個分頁，前一項從列表點進來會留下順序，先清掉，截圖才不受前一項影響
+  await operator.goto(`${BASE}/templates/list`);
+  await operator.evaluate(() => sessionStorage.clear());
   await operator.goto(`${BASE}/templates/info`);
   await expect(operator.locator('[data-template="info"] [data-slot="page-content"] h1')).toBeVisible();
   const aside = operator.locator('[data-slot="page-aside"][data-placement="inline"]');
   await expect(aside).toBeVisible();
+  await expect(operator.locator('[data-slot="record-pager"]')).toHaveCount(0);
   expect(Math.round((await aside.boundingBox())!.width)).toBe(METRICS.asideWidth);
   expect(await frameProblems(operator, '[data-slot="page-content"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('demo-info') });
+  await baselineCheck('demo-info', false);
 });
 
 test('資訊頁示範（引導式建立）：必填沒填時寫出原因，截圖：引導式建立', async () => {
+  // 先從列表點進資訊頁，讓這個分頁記下「從列表打開」：下面確認引導式建立仍不顯示「第 n／共 m」
+  await operator.goto(`${BASE}/templates/list`);
+  await operator.locator(`[data-template="list"] a[href="${BASE}/templates/info"]`).first().click();
+  await expect(operator.locator('[data-slot="record-pager"]')).toBeVisible();
   await operator.goto(`${BASE}/templates/info?mode=guided`);
   await expect(operator.locator('[data-template="info"] [data-slot="page-content"]')).toHaveAttribute('data-mode', 'guided');
   await operator.locator('[data-slot="page-header"]').getByRole('button', { name: '下一步' }).click();
   await expect(operator.getByText('這一項必須填寫').first()).toBeVisible();
-  // 引導式建立不顯示「第 n／共 m」：前一項測試從列表點進資訊頁，這個分頁已記下「從列表打開」
+  // 引導式建立不顯示「第 n／共 m」
   await expect(operator.locator('[data-slot="record-pager"]')).toHaveCount(0);
   expect(await frameProblems(operator, '[data-slot="page-content"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await operator.screenshot({ path: SHOT('demo-guided') });
+  await baselineCheck('demo-guided', false);
 });
 
 test('不是平台營運者：展示站每一頁只顯示原因', async ({ page }) => {

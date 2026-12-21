@@ -72,3 +72,7 @@ vitest-report.json
 # 共用正本的固定檢查（#811）：本機草稿與個人筆記不進版控
 .scratch/
 CLAUDE.local.md
+
+# 展示站截圖比對的候選圖與自我檢查的暫存（#1132）：每次 CI 執行都產生，由 design-system-screenshots 產物上傳，不進版控。基準在 e2e/screenshots/flows/
+/e2e/screenshots/design-system-*.png
+/e2e/screenshots/flows/*/selfcheck-*.png

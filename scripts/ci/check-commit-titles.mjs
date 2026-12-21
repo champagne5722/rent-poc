@@ -1,8 +1,8 @@
-// CI：PR 內每個 commit 的標題必須以 `#<數字>` 或「合併」開頭（#732）。
+// CI：PR 內每個 commit 的標題必須以 `#<數字>` 或「合併」開頭，合併 commit 另得以 `Merge ` 開頭（#732）。
 // 原因：rebase 時 git 會把 `#` 開頭的標題行當成註解刪掉，commit 因此沒有標題（#719 的回顧留言 7462587841）。
 // 規則：
 //   只有一個上層 commit：標題以 `#<數字>` 或「合併」開頭。
-//   合併 commit（兩個以上上層）：標題以「合併」或 `Merge ` 開頭。
+//   合併 commit（兩個以上上層）：標題以「合併」、`Merge ` 或 `#<數字>` 開頭（2026-12-21 起得以票號開頭）。
 //   標題是空的：一律失敗。
 // 用法：BASE_SHA=<base> HEAD_SHA=<head> node scripts/ci/check-commit-titles.mjs
 // 失敗時列出每個不合格的 commit 與它的標題，結束碼 1。
@@ -17,7 +17,7 @@ const MERGE_TITLE = /^(?:合併|Merge )/;
 export function judgeTitle({ title, parents }) {
   const t = String(title ?? '').trim();
   if (!t) return '標題是空的';
-  if (parents >= 2) return MERGE_TITLE.test(t) ? null : '合併 commit 的標題必須以「合併」或 Merge 開頭';
+  if (parents >= 2) return MERGE_TITLE.test(t) || ISSUE_TITLE.test(t) ? null : '合併 commit 的標題必須以「合併」、Merge 或 #<票號> 開頭';
   return ISSUE_TITLE.test(t) || t.startsWith('合併') ? null : '標題必須以 #<票號> 或「合併」開頭';
 }
 
