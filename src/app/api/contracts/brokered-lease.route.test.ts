@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { loadCaseDetail } from '@/lib/case-detail-load';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { prepareDisclosure, sendDisclosure as sendDisclosureWith } from '@/lib/case-documents/property-disclosure';
+import { addCaseMember, findOrCreateParty, listCaseMembers, replaceTenantMemberEmail } from '@/lib/case-store';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { getFileStore } from '@/lib/file-store';
@@ -241,7 +242,7 @@ describe('仲介成交的租約', () => {
   });
 
   /** 說明書已上傳、經紀人已指派、租約當事人已填，等主辦組織送簽。 */
-  async function readyToSend(): Promise<{ caseId: string }> {
+  async function readyToSend(): Promise<{ caseId: string; contractId: string }> {
     const mandate = await createMandate();
     await activateCase(kit, kit.orgA, mandate.caseId, { startDate: '2026-01-01', endDate: '2029-12-31' });
     const lease = await createLease();
@@ -284,6 +285,23 @@ describe('仲介成交的租約', () => {
     );
     expect(task).toMatchObject({ provider: 'mock', status: 'signing' });
     expect(Math.abs(task.created_at.getTime() - before)).toBeLessThan(60_000);
+  });
+
+  it('說明書簽署中，承租人更正過 Email：讀出來的草稿原樣存回不算換人，換成別人仍擋下（#1268）', async () => {
+    const { caseId, contractId } = await readyToSend();
+    expect((await sendDisclosure(req('POST'), params({ id: caseId }))).status).toBe(200);
+    await withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, async (tx) => {
+      await addCaseMember(tx, caseId, { partyId: await findOrCreateParty(tx, 'tenant@example.com', '王租客'), relation: 'lessee' });
+      const member = (await listCaseMembers(tx, caseId)).find((m) => m.relation === 'lessee')!;
+      expect(await replaceTenantMemberEmail(tx, caseId, member.id, { email: 'fixed@example.com' })).toMatchObject({ ok: true });
+    });
+    const read = async () => (await json(await getContractRoute(req('GET'), params({ id: contractId })))).data.fields;
+    const fields = await read();
+    expect(fields.tenantEmail).toBe('fixed@example.com');
+    expect((await putContract(req('PUT', { fields }), params({ id: contractId }))).status).toBe(200);
+    expect(await read()).toMatchObject({ tenantName: '王租客', tenantEmail: 'fixed@example.com' });
+    const swapped = await putContract(req('PUT', { fields: { ...fields, tenantName: '別人', tenantEmail: 'other@example.com' } }), params({ id: contractId }));
+    expect({ status: swapped.status, code: (await json(swapped)).code }).toEqual({ status: 409, code: 'disclosure_locked' });
   });
 
   it('撤回說明書後，經紀業者要重新上傳；別家業者與屋主不能指派', async () => {

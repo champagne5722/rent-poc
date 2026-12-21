@@ -189,6 +189,8 @@ try {
 
 `member_replaced` 代表同一個人，`findCurrentLessee` 會沿著它找現在的人。換人不得寫成 `member_replaced`。
 
+複製前一位承租人的合約時，新草稿的乙方姓名與 email 換成現在的承租人，並清掉前一位的聯絡資料。姓名取自案件的合約，不取帳號的顯示名稱。做法在 `src/lib/contracts/tenant-email.ts` 的 `fieldsForCopy`，規則見 ADR-0023 的 2026-12-22 修訂。
+
 ## 從物件建立案件的入口（MIL-209）
 
 - 純函式在 `creation.ts`：`availableCaseKinds`（這個物件能建哪些案件，用 `decideCaseCreation` 逐種試算，規則只有一份）、`businessTypeForNewCase`、`practiceFactsFor`。

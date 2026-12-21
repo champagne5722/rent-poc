@@ -16,7 +16,7 @@ export interface CurrentLessee {
 
 export type ActiveTenant = Omit<CurrentLessee, 'corrected'>;
 
-/** 案件現在有效的承租人或共同承租人，依加入順序。「有效」的條件只寫在這裡。 */
+/** 案件現在有效的承租人或共同承租人，依加入順序。要這兩種人的名單時都用這一份，不另寫有效的條件。 */
 export async function listActiveTenants(tx: OrgTx, caseId: string, relation: TenantRelation): Promise<ActiveTenant[]> {
   const { rows } = await tx.query<{ id: string; party_id: string; name: string; email: string }>(
     `SELECT m.id, m.party_id, p.display_name AS name, p.email
