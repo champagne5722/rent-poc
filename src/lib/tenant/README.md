@@ -35,7 +35,7 @@ route 把 `Forbidden` 轉成 `caseNotFound()`：別人的案件、不存在的�
 
 ## 換承租人（#1268）
 
-契約被拒簽或撤回後換了乙方再送簽，`settleContractLessee`（`src/lib/case-store/commands.ts`）在送簽的交易內關閉前一位的成員列、加入新的承租人，寫案件事件 `member_ended` 與稽核 `case_member.end`。「契約上的乙方是現在的哪一位承租人」只有 `findCurrentLessee`（`src/lib/case-store/current-lessee.ts`）一份判斷：沿著 `member_replaced` 找更正後的人，所以更正 email 不會被當成換人。
+合約被拒簽或撤回後換了乙方再送簽，`settleContractLessee`（`src/lib/case-store/commands.ts`）在送簽的交易內關閉前一位的成員列、加入新的承租人，寫案件事件 `member_ended` 與稽核 `case_member.end`。「合約上的乙方是現在的哪一位承租人」只有 `findCurrentLessee`（`src/lib/case-store/current-lessee.ts`）一份判斷：沿著 `member_replaced` 找更正後的人，所以更正 email 不會被當成換人。
 
 ## 承租人端回應的白名單（MIL-141，安全相關）
 

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listCaseEvents, listCaseMembers } from '@/lib/case-store';
+import { createContractSubscriber } from '@/lib/contract-signing';
 import { getContract } from '@/lib/contracts';
 import { DATA_DIR } from '@/lib/db';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
@@ -10,6 +11,7 @@ import { actAs, actAsContext, setupRouteDb, type RouteDb } from '@/lib/pg/route-
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
+import { contractSubject } from '@/lib/signing-module';
 import type { LeaseContract } from '@/lib/types';
 import { POST as copy } from '../contracts/[id]/copy/route';
 import { GET as pdf } from '../contracts/[id]/pdf/route';
@@ -28,7 +30,7 @@ import { GET as tenantCases } from '../tenant/cases/route';
 import { PATCH as patchMember } from './[id]/members/[memberId]/route';
 import { POST as addMember } from './[id]/members/route';
 
-// #1268：契約被拒簽或撤回後換承租人再送簽，前一位承租人讀不到案件、新的契約與已簽的檔案（ADR-0023 決議 5、ADR-0006）。
+// #1268：合約被拒簽或撤回後換承租人再送簽，前一位承租人讀不到案件、新的合約與已簽的檔案（ADR-0023 決議 5、ADR-0006）。
 // 更正同一位承租人的 Email 不是換人。接縫是 route：建約、送簽、模擬簽署、撤回、複製、更正成員，再用承租人的身分讀。
 // 真實 PostgreSQL 的讀取拒絕在 src/lib/case-store/tenant-switch-suite.ts。
 
@@ -109,7 +111,7 @@ const lessees = async (caseId: string) =>
 const memberEvents = async (caseId: string) => (await inA((tx) => listCaseEvents(tx, caseId))).filter((e) => e.type.startsWith('member_')).map((e) => ({ type: e.type, payload: e.payload }));
 const memberAudits = async () =>
   (await inA((tx) => tx.query<{ action: string; payload: unknown }>(`SELECT action, payload FROM audit.events WHERE action LIKE 'case_member.%' ORDER BY seq`))).rows;
-/** 簽署邀請寄給誰：這份契約的簽署任務上，乙方的 Email。 */
+/** 簽署邀請寄給誰：這份合約的簽署任務上，乙方的 Email。 */
 const invited = async (contractId: string) =>
   (await inA((tx) => tx.query<{ email: string }>(`SELECT s.email FROM org.signers s JOIN org.sign_tasks t ON t.id = s.sign_task_id WHERE t.subject_id = $1 AND s.role = 'party_b'`, [contractId]))).rows.map((r) => r.email);
 const correct = async (caseId: string, from: string, to: string) => {
@@ -143,7 +145,7 @@ const expectShutOut = (email: string, caseId: string) =>
   });
 
 describe('換承租人之後重新送簽', () => {
-  it.each(['declined', 'voided'] as const)('契約 %s 後換人：前一位讀不到案件、契約與已簽的檔案，新的承租人讀得到', async (how) => {
+  it.each(['declined', 'voided'] as const)('合約 %s 後換人：前一位讀不到案件、合約與已簽的檔案，新的承租人讀得到', async (how) => {
     const { caseId, contractId } = await sentToA();
     expect(await statusFor(A, caseId)).toBe(200);
     await stop(contractId, how);
@@ -179,7 +181,7 @@ describe('換承租人之後重新送簽', () => {
     ]);
   });
 
-  it.each(['declined', 'voided'] as const)('契約 %s 後沒有換人：成員不變，也不多寫事件與稽核', async (how) => {
+  it.each(['declined', 'voided'] as const)('合約 %s 後沒有換人：成員不變，也不多寫事件與稽核', async (how) => {
     const { caseId, contractId } = await sentToA();
     const before = { members: await membersOf(caseId), events: await memberEvents(caseId), audits: await memberAudits() };
     await stop(contractId, how);
@@ -201,7 +203,7 @@ describe('換承租人之後重新送簽', () => {
 });
 
 describe('更正同一位承租人的 Email 之後', () => {
-  it('簽署中更正再撤回：新草稿帶更正後的 Email，邀請與成員都是同一個人，更正前的 Email 讀不到；舊契約的內容不改', async () => {
+  it('簽署中更正再撤回：新草稿帶更正後的 Email，邀請與成員都是同一個人，更正前的 Email 讀不到；舊合約的內容不改', async () => {
     const { caseId, contractId } = await sentToA();
     await correctOk(caseId, A, B);
     await stop(contractId, 'voided');
@@ -252,7 +254,7 @@ describe('更正同一位承租人的 Email 之後', () => {
     await expectShutOut(A, caseId);
   });
 
-  it('記錄交付日之後才更正：契約內容變了，要重新交付才能送簽，不會寄給更正前的 Email', async () => {
+  it('記錄交付日之後才更正：合約內容變了，要重新交付才能送簽，不會寄給更正前的 Email', async () => {
     const { caseId, contractId } = await sentToA();
     await stop(contractId, 'voided');
     const next = await copyOf(contractId);
@@ -266,7 +268,7 @@ describe('更正同一位承租人的 Email 之後', () => {
     await expectShutOut(A, caseId);
   });
 
-  it('預覽的 PDF 印更正後的 Email：業者交付的契約和送簽的相同', async () => {
+  it('預覽的 PDF 印更正後的 Email：業者交付的合約和送簽的相同', async () => {
     const { next } = await copiedThenCorrected();
     const pages = await readPdfItems(new Uint8Array(await (await pdf(req(), ctx(next))).arrayBuffer()));
     const text = squash(pages.map(pageText).join(''));
@@ -278,6 +280,14 @@ describe('更正同一位承租人的 Email 之後', () => {
     const { next } = await copiedThenCorrected();
     await edit(next, { ...FIELDS, rent: 22000 });
     expect(await fieldsOf(next)).toMatchObject({ rent: 22000, tenantEmail: B });
+  });
+
+  it('產出 PDF 的期間才更正：建立簽署任務之前擋下，不會寄給更正前的 Email', async () => {
+    const { next } = await copiedThenCorrected();
+    const beforeSend = createContractSubscriber().beforeSend!;
+    for (const method of ['online', 'paper'] as const) {
+      await expect(inA((tx) => beforeSend(tx, contractSubject(next), { method }))).rejects.toMatchObject({ status: 409, message: expect.stringContaining('乙方的 Email 剛更正') });
+    }
   });
 
   it('更正錯了要改回原本的 Email：先在案件更正回去，草稿就能用原本的 Email 送簽', async () => {
@@ -303,7 +313,7 @@ describe('更正同一位承租人的 Email 之後', () => {
   });
 });
 
-describe('換人之後複製更早的契約', () => {
+describe('換人之後複製更早的合約', () => {
   it('新草稿的乙方是案件現在的承租人，不帶前一位的姓名、Email 與聯絡資料', async () => {
     const { caseId, contractId } = await sentToA();
     await stop(contractId, 'declined');

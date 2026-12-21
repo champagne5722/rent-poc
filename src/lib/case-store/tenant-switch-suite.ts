@@ -36,7 +36,7 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
     const inOrg = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: env.orgId }, fn);
     const freshEmail = (name: string) => `${name}-${newUlid().toLowerCase()}@example.com`;
 
-    /** 在案件掛一份新草稿，成為目前的契約。 */
+    /** 在案件掛一份新草稿，成為目前的合約。 */
     const draft = (caseId: string, tenantEmail: string) =>
       inOrg(async (tx) => {
         const fields = { landlordName: '王出租', landlordEmail: 'landlord@example.com', tenantName: '承租人', tenantEmail, propertyName: '', propertyAddress: '', rent: 20000, deposit: 40000, startDate: '2027-01-01', endDate: '2027-12-31', payDay: 5, extra: '' };
@@ -49,7 +49,7 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       await inOrg((tx) => tx.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'draft', 'self_managed', 'lease', '測試案件')`, [caseId, env.orgId]));
       return caseId;
     };
-    /** 和簽署模組同一個順序：契約先轉移，再通知案件，同一個交易。 */
+    /** 和簽署模組同一個順序：合約先轉移，再通知案件，同一個交易。 */
     const send = (contractId: string) =>
       inOrg(async (tx) => {
         await applySigningResult(tx, contractId, { type: 'sent', first: { role: 'party_b', name: '承租人', email: 'x@example.com' } });
@@ -84,7 +84,7 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       const res = await route(new NextRequest('http://localhost/api/x'), { params: Promise.resolve({ id: caseId }) });
       return { status: res.status, body: await res.text(), headers: [...res.headers.entries()] };
     };
-    /** 案件、契約與已簽檔案的回應都和案件不存在時完全相同；清單沒有這件案件；資料庫的讀取政策也看不到列。 */
+    /** 案件、合約與已簽檔案的回應都和案件不存在時完全相同；清單沒有這件案件；資料庫的讀取政策也看不到列。 */
     async function expectShutOut(email: string, caseId: string) {
       await actAsTenant(email);
       for (const route of [tenantCase, tenantSignedPdf]) {
@@ -105,7 +105,7 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       expect((await read(tenantCase, caseId)).status).toBe(200);
     };
 
-    it.each(['declined', 'voided'] as const)('契約 %s 後換人：前一位讀不到，新的承租人讀得到', async (how) => {
+    it.each(['declined', 'voided'] as const)('合約 %s 後換人：前一位讀不到，新的承租人讀得到', async (how) => {
       const { caseId, a } = await declinedByA(how);
       await expectReads(a, caseId);
       const c = freshEmail('c');
@@ -139,7 +139,7 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       await expectShutOut(a, caseId);
     });
 
-    it('更正過 email 的同一位承租人不是換人，契約上仍是更正前的 email 也一樣', async () => {
+    it('更正過 email 的同一位承租人不是換人，合約上仍是更正前的 email 也一樣', async () => {
       const { caseId, a } = await declinedByA();
       const next = await draft(caseId, a);
       const [b, d] = [freshEmail('b'), freshEmail('d')];
@@ -151,13 +151,25 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       for (const email of [a, b]) await expectShutOut(email, caseId);
     });
 
-    it('既有的案件有兩位有效的承租人：下一次送簽只留契約上的那一位', async () => {
+    it('既有的案件有兩位有效的承租人：下一次送簽只留合約上的那一位', async () => {
       const { caseId, a } = await declinedByA();
       const c = freshEmail('c');
       await inOrg(async (tx) => insertCaseMember(tx, caseId, { partyId: await findOrCreateParty(tx, c, 'C'), relation: 'lessee' }, new Date()));
       expect(await activeLessees(caseId)).toEqual([a, c]);
       await send(await draft(caseId, c));
       expect(await activeLessees(caseId)).toEqual([c]);
+      await expectShutOut(a, caseId);
+    });
+
+    it('既有的案件裡更正前與更正後的 email 都有效：留更正後的，更正前的讀不到', async () => {
+      const { caseId, a } = await declinedByA();
+      const b = freshEmail('b');
+      expect(await correct(caseId, a, b)).toMatchObject({ ok: true });
+      // #1268 之前，照舊的 email 再送簽會把更正前的人加回來
+      await inOrg(async (tx) => insertCaseMember(tx, caseId, { partyId: await findOrCreateParty(tx, a, 'A'), relation: 'lessee' }, new Date()));
+      expect(await activeLessees(caseId)).toEqual([b, a]);
+      await send(await draft(caseId, a));
+      expect(await activeLessees(caseId)).toEqual([b]);
       await expectShutOut(a, caseId);
     });
 
@@ -168,17 +180,27 @@ export function describeTenantSwitch(label: string, open: () => Promise<TenantSw
       expect((await inOrg((tx) => listCaseMembers(tx, caseId))).filter((m) => m.email === a).map((m) => [m.relation, m.validUntil === null])).toEqual([['co_lessee', true], ['lessee', false]]);
     });
 
-    it('送簽的不是案件目前的契約：成員不變，別份契約的乙方讀不到案件', async () => {
+    it('案件目前的合約還是草稿，送出的是另一份：照樣換人，前一位讀不到', async () => {
+      const { caseId, a } = await declinedByA();
+      const c = freshEmail('c');
+      const other = await draft(caseId, c);
+      await draft(caseId, a);
+      await send(other);
+      expect(await activeLessees(caseId)).toEqual([c]);
+      await expectShutOut(a, caseId);
+    });
+
+    it('案件目前的合約在簽署中，又送出另一份：成員不變，另一份的乙方讀不到案件', async () => {
       const { caseId, a } = await declinedByA();
       const c = freshEmail('c');
       const stale = await draft(caseId, c);
-      await draft(caseId, a);
+      await send(await draft(caseId, a));
       await send(stale);
       expect(await activeLessees(caseId)).toEqual([a]);
       await expectReads(a, caseId);
     });
 
-    it.runIf(options.concurrentConnections)('換人送簽和更正 email 同時進行：不互等，最後只有契約上的那一位', async () => {
+    it.runIf(options.concurrentConnections)('換人送簽和更正 email 同時進行：不互等，最後只有合約上的那一位', async () => {
       for (let i = 0; i < 5; i += 1) {
         const { caseId, a } = await declinedByA();
         const c = freshEmail('c');

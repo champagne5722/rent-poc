@@ -1,5 +1,6 @@
 import { onContractOutcomeForCase, onContractSentForCase } from './case-store/contract-subscription';
-import { appendContractEvent, getContract } from './contracts';
+import { appendContractEvent, getContract, getContractCaseId } from './contracts';
+import { withCorrectedTenantEmail } from './contracts/tenant-email';
 import { dbNow } from './pg/clock';
 import type { OrgTx } from './pg/with-tx';
 import { reviewGate, type ReviewGateCode } from './review-period';
@@ -83,6 +84,10 @@ export function createContractSubscriber({
     beforeSend: async (tx, subject, sendInfo) => {
       const contract = await contractOf(tx, subject);
       if (contract.status !== 'draft') throw new SigningRefusal(409, '僅草稿可送簽');
+      // 乙方的 email 在產出 PDF 的期間被更正（#1268）：送簽一開始帶入過一次，這裡是最後防線，不把邀請寄到失效的地址。重新送簽會帶入更正後的
+      if ((await withCorrectedTenantEmail(tx, await getContractCaseId(tx, subject.id), contract)) !== contract.fields) {
+        throw new SigningRefusal(409, '乙方的 Email 剛更正，請重新送簽');
+      }
       // 審閱期閘門（MIL-242）：全部的線上送簽路徑都經過這裡。租賃、轉租、委託管理要有交付日並滿三個曆日。
       // 紙本只警示，不擋（MIL-207）：紙本的送出不經閘門，上傳掃描檔時才比對簽署日與可簽日（MIL-249）。
       // 在服務商建立任務之前執行，拒絕時不會多建任務

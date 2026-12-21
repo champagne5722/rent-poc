@@ -22,8 +22,10 @@ import {
 } from '../ownership/gate';
 import { getOwnershipGate } from '../ownership/repository';
 import { readRequestPrincipal, type RequestPrincipal } from '../mandate-requests/link-repository';
+import { getContract } from '../contracts/repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { isSigningStatus } from '../types';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
 import { endRecipientDeliveries, lockCase } from '../sublease-consent-delivery/store';
 import { findCurrentLessee, listActiveLessees } from './current-lessee';
@@ -377,12 +379,12 @@ export async function addCaseMember(
 }
 
 /**
- * 送簽時，讓案件的承租人和這份契約的乙方一致（#1268，ADR-0023 決議 5）。呼叫端已把契約改成送簽。
+ * 送簽時，讓案件的承租人和這份合約的乙方一致（#1268，ADR-0023 決議 5）。呼叫端已把合約改成送簽。
  *
  * - 乙方是現在的承租人（含更正過 email 的同一個人）：成員不變，不寫事件。
  * - 乙方換人：關閉前一位的成員列（不刪列），加入新的承租人，各寫一筆案件事件與稽核。前一位的下一個請求就讀不到案件。
  * - 乙方的 email 格式不符，對不到人：只關閉前一位。簽署以服務商寄的連結為準。
- * 共同承租人不動。這份契約不是案件目前的契約時什麼都不改：承租人端讀的是目前的契約，換人會讓另一份契約的承租人讀到它。
+ * 共同承租人不動。案件目前的合約是另一份，而且在簽署中或已完成時，什麼都不改：承租人端讀的是目前的合約，換人會讓這份合約的承租人讀到別人的。
  */
 export async function settleContractLessee(
   tx: OrgTx,
@@ -392,7 +394,11 @@ export async function settleContractLessee(
 ): Promise<void> {
   const { tenantName, tenantEmail } = contract.fields;
   await lockCase(tx, caseId); // 和更正 email 依序進行，理由同 addCaseMember
-  if ((await getCase(tx, caseId))?.currentContractId !== contract.id) return;
+  const currentId = (await getCase(tx, caseId))?.currentContractId ?? null;
+  if (currentId !== null && currentId !== contract.id) {
+    const other = await getContract(tx, currentId);
+    if (other && (isSigningStatus(other.status) || other.status === 'completed')) return;
+  }
   const current = await findCurrentLessee(tx, caseId, tenantEmail);
   const email = normalizePartyEmail(tenantEmail ?? '');
   const partyId = current?.partyId ?? (email === null ? null : await findOrCreateParty(tx, email, tenantName));
