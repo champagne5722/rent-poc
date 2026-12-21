@@ -110,7 +110,7 @@ async function signerEmailsOf(s: SeedSigning, contractId: string): Promise<strin
 
 /**
  * 只送到簽署中的合約要先簽幾位。規格寫了「輪到某個組織簽」時，簽到那個組織的第一位簽署人之前為止（#937：R-04 輪到委託人簽，委託人是第一位）。
- * 規格寫了輪到承租人或次承租人簽時，簽到他之前為止（#1231：L-04 的承租人是第一位）。
+ * 規格寫了輪到承租人或次承租人簽時，簽到他之前為止（#1231：L-04 的承租人、S-04 的次承租人都是第一位）。
  * 沒寫時照規格已簽的人數，至少一位、最多到最後一位之前。
  */
 export function signedBeforeAwaited(ctx: SeedCtx, rec: CaseRec, emails: readonly string[], specSigned: number): number {

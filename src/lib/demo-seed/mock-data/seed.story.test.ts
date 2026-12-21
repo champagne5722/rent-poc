@@ -15,6 +15,7 @@ import type { Contract, LeaseContractFields } from '../../types';
 import type { CaseRec, LeaseCase, ManagementCase } from './cases';
 import type { CaseCode, OrgCode } from './codes';
 import { addDays, type SpecDate } from './dates';
+import { buildOps, runOps } from './seed/chronicle';
 import type { SeedCtx, SeedStepResult } from './seed/ctx';
 import { createSeedCtx, runMockSeedWith, taipeiDate } from './seed/run';
 
@@ -252,4 +253,55 @@ describe.each(RUN_DATES)('執行日 $day（$what）', ({ day }) => {
   it('每個組織的稽核鏈驗證通過', async () => {
     for (const org of await orgIds()) expect(await withTx({ kind: 'org', orgId: org.id }, (tx) => verifyChain(tx)), org.name).toMatchObject({ ok: true });
   });
+});
+
+// 這一段重建資料庫，所以排在最後
+describe('重送的合約：中斷後重跑，與舊版種子建的資料', () => {
+  const contractsOf = async (ctx: SeedCtx) => {
+    const d = ctx.orgs.get('D')!;
+    return withTx({ kind: 'org', orgId: d.orgId, partyId: d.admin.partyId }, async (tx) =>
+      (await tx.query<{ status: string; rent: number }>(`SELECT status, (fields->>'rent')::int AS rent FROM org.contracts WHERE case_id = $1 ORDER BY created_at, id`, [ctx.cases.get('L-04')])).rows,
+    );
+  };
+  const withStore = async (fn: (store: ReturnType<typeof createLocalFileStore>) => Promise<void>) => {
+    await kit.reset();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-story-resume-'));
+    try {
+      await fn(createLocalFileStore(root));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it('在第一份送簽後、拒簽後、複製後中斷，重跑都接著做，最後只有兩份合約', async () => {
+    await withStore(async (store) => {
+      const ctx = createSeedCtx({ now: new Date(), store });
+      await kit.asSeed(() => runMockSeedWith(ctx, { upTo: 'movables' }));
+      const history = ctx.data.contracts.find((c) => c.case === 'L-04')!.history;
+      const day = (event: string) => history.find((h) => h.event === event)!.on;
+      const until = (at: string) => kit.asSeed(() => runOps(buildOps(ctx).filter((op) => op.at.getTime() < Date.parse(at))));
+      await until(`${day('sent_for_signing')}T23:00:00+08:00`);
+      expect(await contractsOf(ctx)).toEqual([{ status: 'awaiting_tenant', rent: 15000 }]);
+      await until(`${day('rejected')}T23:00:00+08:00`);
+      expect(await contractsOf(ctx)).toEqual([{ status: 'declined', rent: 15000 }]);
+      await until(`${day('copied_as_new_draft')}T11:00:00+08:00`);
+      expect(await contractsOf(ctx)).toEqual([{ status: 'declined', rent: 15000 }, { status: 'draft', rent: 15000 }]);
+      await kit.asSeed(() => runOps(buildOps(ctx)));
+      expect(await contractsOf(ctx)).toEqual([{ status: 'declined', rent: 15000 }, { status: 'awaiting_tenant', rent: 11500 }]);
+    });
+  }, 180_000);
+
+  it('舊版種子建的 L-04 只有一份簽署中的合約：重跑不拒簽、不改它', async () => {
+    await withStore(async (store) => {
+      const now = new Date();
+      const old = createSeedCtx({ now, store });
+      old.data = { ...old.data, contracts: old.data.contracts.map((c) => (c.case === 'L-04' ? { ...c, derivedFrom: undefined } : c)) } as unknown as typeof old.data;
+      await kit.asSeed(() => runMockSeedWith(old, { skipAcceptance: true }));
+      const before = await contractsOf(old);
+      expect(before).toEqual([{ status: 'awaiting_tenant', rent: 11500 }]);
+      const ctx = createSeedCtx({ now, store });
+      await kit.asSeed(() => runMockSeedWith(ctx, { skipAcceptance: true }));
+      expect(await contractsOf(ctx)).toEqual(before);
+    });
+  }, 180_000);
 });
