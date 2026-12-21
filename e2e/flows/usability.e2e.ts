@@ -298,13 +298,14 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
     seeded.masterLeaseDraftId = await seedMasterLease(browser, owner, practice, managerId, '包租草稿', false);
     seeded.masterLeaseSentId = await seedMasterLease(browser, owner, practice, managerId, '包租送簽', true);
 
-    await measureAll(page, practice.page, browser, seeded);
+    await measureAll(targets, page, practice.page, browser, seeded);
   } finally {
     for (const actor of [owner, practice]) await actor.context.close().catch(() => undefined);
   }
 });
 
-async function measureAll(page: Page, practicePage: Page, browser: Browser, seeded: Seeded): Promise<void> {
+/** targets 是這次要量的畫面（selectTargets）。沒選到的畫面仍執行 prepare，資料狀態才會和量全部時相同 */
+async function measureAll(targets: Target[], page: Page, practicePage: Page, browser: Browser, seeded: Seeded): Promise<void> {
   const actual: Counts = {};
   for (const target of TARGETS) {
     if (target.prepare) await target.prepare(page, seeded);
