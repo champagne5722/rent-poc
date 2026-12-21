@@ -64,3 +64,32 @@ test('git 自動產生的合併 commit（標題以 Merge 開頭）放行，一�
   assert.deepEqual(findBadCommits(commits), []);
   assert.equal(findBadCommits([{ sha: 'abcdef12', parents: 1, title: 'Merge foo' }]).length, 1);
 });
+
+// 2026-12-21：已部署的合併 commit 65efbddb9 以票號開頭，被當時的規則擋下
+function mergeRepo(title) {
+  const { repo, commit, base } = repoWith();
+  git(repo, 'checkout', '-q', '-b', 'side');
+  commit('#1 側枝', 's.txt');
+  git(repo, 'checkout', '-q', 'dev');
+  commit('#2 主線', 'm.txt');
+  git(repo, 'merge', '-q', '--no-ff', 'side', '-m', '合併 暫定');
+  git(repo, 'commit', '-q', '--amend', '--allow-empty-message', '--cleanup=verbatim', '-m', title);
+  assert.equal(listCommits(base, 'HEAD', repo)[0].parents, 2);
+  return run(repo, base);
+}
+
+test('合併 commit 以票號開頭：放行', () => {
+  assert.equal(mergeRepo('#1132 併入展示站的最新修正').status, 0);
+});
+
+test('合併 commit 的標題是空的：失敗', () => {
+  const r = mergeRepo('');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /標題是空的/);
+});
+
+test('合併 commit 不是「合併」「Merge 」也不是票號開頭：失敗，訊息寫出三種寫法', () => {
+  const r = mergeRepo('併入展示站的最新修正');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /「合併」、Merge 或 #<票號> 開頭/);
+});

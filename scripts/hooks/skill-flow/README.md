@@ -511,7 +511,8 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 ### commit 標題的 CI 檢查（#732）
 
 - workflow `skill-flow-check.yml` 的工作 `skill-flow-commit-titles` 執行 `scripts/ci/check-commit-titles.mjs`，檢查 PR 內 base 之後的每個 commit。它跑 PR 自己的程式，和 `skill-flow-tests` 相同。
-- 只有一個上層 commit 的 commit：標題必須以 `#<數字>` 或「合併」開頭。合併 commit（兩個以上上層）：標題以「合併」或 `Merge ` 開頭時放行。標題是空的時一律失敗。
+- 只有一個上層 commit 的 commit：標題必須以 `#<數字>` 或「合併」開頭。合併 commit（兩個以上上層）：標題以「合併」、`Merge ` 或 `#<數字>` 開頭時放行。標題是空的時一律失敗。
+- 2026-12-21 起，合併 commit 得以票號開頭。原因：已部署的合併 commit 65efbddb9 以票號開頭，被這項檢查擋下。這項檢查要擋的是 rebase 造成的空標題，票號開頭符合原意。
 - 失敗時列出每個不合格的 commit 與它的標題。
 - 原因：rebase 時 git 把 `#` 開頭的標題行當成註解刪掉，commit 因此沒有標題。這份檢查只在 CI 擋下結果，不處理 git 的註解字元設定。
 - 這個工作要不要設成 `dev` 的必要檢查，由使用者決定。這份規格不改分支保護。

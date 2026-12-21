@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
 import { REUI_THEME_FILE } from './reui-theme';
 import { DESIGN_FILE, DESIGN_THEME_COLOR_MAP, THEME_FILE } from './theme-file';
-import { DESIGN_SYNC_COMMAND, DESIGN_THEME_FILES, designSyncProblems, withGeneratedDesign } from './design-sync';
+import { DESIGN_SYNC_COMMAND, DESIGN_THEME_FILES, PROSE_HEX_ALLOWED, designSyncProblems, withGeneratedDesign } from './design-sync';
 
 // G13（#1129、#1132）：DESIGN.md 的 colors 與 rounded.lg 由主題檔產生，這個檢查確認兩者沒有差異。
 // ADR-0009 要求 DESIGN.md 是外觀的來源，主題檔是執行時的來源。數值唯一正本是主題檔，DESIGN.md 的對應區塊用腳本產生。
@@ -34,7 +34,7 @@ describe('G13 DESIGN.md 與主題檔的值一致', () => {
   it('文字說明裡沒有會過期的色碼：用色票名稱', () => {
     const outside = design.replace(/# design-sync:begin[\s\S]*?# design-sync:end [a-z.-]+\n/g, '');
     const hex = (outside.match(/#[0-9a-fA-F]{6}\b/g) ?? []).map((h) => h.toLowerCase());
-    expect([...new Set(hex)].filter((h) => !['#f5f5f5', '#bfbfbf'].includes(h))).toEqual([]);
+    expect([...new Set(hex)].filter((h) => !PROSE_HEX_ALLOWED.includes(h))).toEqual([]);
   });
 
   describe('故意寫錯時失敗', () => {

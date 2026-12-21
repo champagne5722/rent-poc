@@ -176,7 +176,7 @@ components:
 
 ## Overview
 
-這份檔案是後台視覺語言的來源之一（ADR-0009、ADR-0090、ADR-0118）：`colors` 與 `rounded.lg` 的值由現行主題檔產生（現在是 `src/components/reui/theme-linear.css`），數值的正本是主題檔，不手改 DESIGN.md 裡有 `design-sync` 標記的區塊。改主題檔後執行 `npm run design:sync`；守門測試 G13 在兩邊有差異時失敗。其他欄位（`typography`、`spacing`、`components` 與 `rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。兩層各有用途：
+這份檔案是後台視覺語言的來源之一（ADR-0009、ADR-0090、ADR-0118）：`colors` 與 `rounded.lg` 的值由現行主題檔產生（現在是 `src/components/reui/theme-linear.css`），數值的正本是主題檔，不手改 DESIGN.md 裡有 `design-sync` 標記的區塊。改主題檔後執行 `npm run design:sync`；守門測試 G13 在兩邊有差異時失敗。`typography` 的字級與行高、`components.Layout.headerHeight` 在主題檔有對應代號，但 antd 頁面用現在的值，使用者確認 ReUI 版之前不改；兩邊的差異逐項登記在 `src/lib/ui-structure/design-typography.ts`，守門測試在差異未登記、登記過期或換成 ReUI 版時失敗並列出要改的欄位。其他欄位（`spacing`、`components` 的其餘項與 `rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。兩層各有用途：
 
 - **YAML front matter**：機器可讀的 design token。由 `src/lib/design-theme.ts` 解析成三種輸出，注入畫面。改 token 存檔即生效，不改程式。
 - **本文（以下章節）**：給寫 UI 的人與 coding agent 讀的使用慣例。token 給精確值，本文說怎麼用。
