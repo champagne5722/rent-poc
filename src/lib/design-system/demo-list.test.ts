@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ListTableData } from '@/components/reui/templates/list-table';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
 import { INFO_DEMO_HREF } from './demo-views';
+import { runQuery, initialListState, queryOf } from '@/components/reui/templates/list-table';
 import { contractTables, demoListComposition } from './demo-list';
 
 // 資料列表的示範資料（#1222）：版型示範（templates/list）與應用組合（compositions/list）共用。
@@ -57,6 +58,19 @@ describe('應用組合的兩個情境', () => {
     expect(new Set(statusesOf(receivables).map((s) => s.label))).toEqual(new Set(views('receivablePeriod').map((x) => x.label)));
     expect(receivables.sort).toEqual({ key: 'status', direction: 'asc' });
     expect(receivables.columns.find((c) => c.key === 'status')!.order![0]).toBe('逾期');
+  });
+
+  it('應收款項照入帳狀態排序時，同一個狀態內的到期日由早到晚；合約的順序不變（#1222）', () => {
+    const state = initialListState([receivables]);
+    const result = runQuery(receivables, { ...queryOf(state, receivables), pageSize: 200 });
+    const dueOf = (r: (typeof result.rows)[number]) => r.values.dueOn as string;
+    const statusOf = (r: (typeof result.rows)[number]) => (r.values.status as { label: string }).label;
+    expect(statusOf(result.rows[0])).toBe('逾期');
+    for (let i = 1; i < result.rows.length; i++) {
+      if (statusOf(result.rows[i]) === statusOf(result.rows[i - 1])) expect(dueOf(result.rows[i]) >= dueOf(result.rows[i - 1])).toBe(true);
+    }
+    expect(result.rows.filter((r) => statusOf(r) === '逾期').map(dueOf)).toEqual(result.rows.filter((r) => statusOf(r) === '逾期').map(dueOf).sort());
+    expect(contracts.thenBy).toBeUndefined();
   });
 
   it('有一筆特別長的物件名稱', () => {

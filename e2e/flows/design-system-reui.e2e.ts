@@ -199,6 +199,18 @@ function dataTableProblems(page: Page): Promise<string[]> {
       const heads = new Map(Array.from(table.querySelectorAll<HTMLTableCellElement>('thead th[data-kind]')).map((th) => [th.cellIndex, th]));
       const rows = Array.from(table.querySelectorAll<HTMLElement>('tbody tr'));
       if (rows.length === 0) out.add('資料表沒有任何一列');
+      // 工具列與頁尾的左右緣和表格文字同一條線（#1222）：工具列最左的元素對齊第一欄標題的字，工具列與頁尾的內側右緣相同
+      const bar = document.querySelector<HTMLElement>('[data-template="list"] [data-slot="filter-bar"]');
+      const foot = document.querySelector<HTMLElement>('[data-template="list"] [data-slot="list-footer"]');
+      const firstHead = edges((headRow as HTMLTableRowElement).cells[0]);
+      if (bar && firstHead) {
+        const left = Math.min(...Array.from(bar.children).map((c) => c.getBoundingClientRect().left));
+        if (Math.abs(left - firstHead.left) > tolerance) out.add(`工具列左緣 ${left}px，表格文字左緣 ${firstHead.left}px，差 ${(left - firstHead.left).toFixed(1)}px`);
+      }
+      if (bar && foot) {
+        const inner = (el: HTMLElement) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight);
+        if (Math.abs(inner(bar) - inner(foot)) > tolerance) out.add(`工具列右緣 ${inner(bar)}px，頁尾右緣 ${inner(foot)}px，差 ${(inner(bar) - inner(foot)).toFixed(1)}px`);
+      }
       const bottom = region.getBoundingClientRect().bottom;
       rows.forEach((row, i) => {
         const r = row.getBoundingClientRect();
@@ -1439,6 +1451,8 @@ test.describe('自我檢查', () => {
     await broken(`${cell('amount')} span`, 'font-variant-numeric:normal', '等寬數字');
     await broken('[data-template="list"] [data-slot="table"]', 'min-width:3000px', '表格比容器寬');
     await broken(`${TABLE_ROW} a`, 'position:relative', '點到的不是');
+    await broken('[data-template="list"] [data-slot="filter-bar"]', 'padding-left:24px', '工具列左緣');
+    await broken('[data-template="list"] [data-slot="filter-bar"]', 'padding-right:24px', '工具列右緣');
     const wrongText = async (selector: string, text: string, needle: string) => {
       const el = operator.locator(selector).first();
       const original = (await el.textContent()) ?? '';

@@ -21,6 +21,16 @@ describe('資料表', () => {
     expect(out.replace(filterBar(out), '')).not.toMatch(/<(input|select|textarea)\b|role="(combobox|textbox|checkbox)"/);
   });
 
+  it('工具列的左右內縮與表格第一格、頁尾相同（16px），不用內容欄的 24px；規則在 theme-reui.css，Linear 版沒有，維持內容欄的內縮（#1222）', () => {
+    for (const out of [demo(), composition({ select: 'multi' })]) {
+      const bar = /<div[^>]*data-slot="filter-bar"[^>]*>/.exec(out)![0];
+      expect(bar).toContain('data-inset="table"');
+      expect(out).toMatch(/data-slot="list-footer"[^>]*\bpx-4\b/);
+      expect(readRepoFile('src/components/reui/theme-reui.css')).toMatch(/\[data-slot='filter-bar'\]\[data-inset='table'\]\s*\{\s*padding-inline: var\(--card-inset-x\)/);
+      expect(readRepoFile('src/components/reui/theme-linear.css')).not.toContain("data-inset='table'");
+    }
+  });
+
   it('搜尋框有看得見的標籤，用 for 與 id 對起來，並有 name（F1、F2）', () => {
     const bar = filterBar(demo());
     const id = /<input[^>]*\bid="([^"]+)"/.exec(bar)?.[1];

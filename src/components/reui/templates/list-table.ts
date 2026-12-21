@@ -55,6 +55,8 @@ export interface ListTableData {
   /** 搜尋或篩選沒有結果。 */
   noMatchText: string;
   sort?: ListSort;
+  /** 主要排序的值相同時的第二順序，不隨主要排序的方向改變（#1222）。沒有寫的表，值相同的列維持資料原本的順序。 */
+  thenBy?: ListSort;
 }
 
 export interface ListQuery {
@@ -114,7 +116,8 @@ export function runQuery(table: ListTableData, query: ListQuery): ListResult {
   const rows = found.filter((row) => passes(row));
   const { sort } = query;
   const column = sort && table.columns.find((c) => c.key === sort.key);
-  if (sort && column) rows.sort((a, b) => compare(column, a, b, sort.direction));
+  const second = table.thenBy && table.thenBy.key !== sort?.key ? table.columns.find((c) => c.key === table.thenBy?.key) : undefined;
+  if (sort && column) rows.sort((a, b) => compare(column, a, b, sort.direction) || (second && table.thenBy ? compare(second, a, b, table.thenBy.direction) : 0));
   const counts = Object.fromEntries(
     table.facets.map((facet) => {
       const others = found.filter((row) => passes(row, facet.key)).map((row) => cellText(row.values[facet.key]));

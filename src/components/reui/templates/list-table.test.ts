@@ -164,3 +164,21 @@ describe('金額', () => {
     expect([0, 950, 25000, 1250000].map(formatAmount)).toEqual(['0 元', '950 元', '25,000 元', '1,250,000 元']);
   });
 });
+
+describe('第二順序（thenBy，#1222）', () => {
+  const second: ListTableData = { ...table, id: 'second', sort: { key: 'status', direction: 'asc' }, thenBy: { key: 'on', direction: 'asc' } };
+  const order = (sort: { key: string; direction: 'asc' | 'desc' }) => runQuery(second, { ...queryOf(initialListState([second]), second), sort, pageSize: 50 }).rows.map((r) => r.id);
+
+  it('主要排序的值相同時，照第二順序；主要排序反過來，第二順序不跟著反', () => {
+    // 簽署中：1（12-18）、2（12-17）；已完成：3（12-16）、5（12-14）
+    expect(order({ key: 'status', direction: 'asc' })).toEqual(['4', '2', '1', '5', '3']);
+    expect(order({ key: 'status', direction: 'desc' })).toEqual(['5', '3', '2', '1', '4']);
+  });
+  it('主要排序就是第二順序的欄位時，只照主要排序', () => {
+    expect(order({ key: 'on', direction: 'desc' })).toEqual(['1', '2', '3', '4', '5']);
+  });
+  it('沒有寫第二順序的表，值相同的列維持資料原本的順序', () => {
+    const plain = runQuery(table, { ...queryOf(initialListState([table]), table), sort: { key: 'status', direction: 'asc' }, pageSize: 50 });
+    expect(plain.rows.map((r) => r.id)).toEqual(['4', '1', '2', '3', '5']);
+  });
+});

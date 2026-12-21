@@ -88,7 +88,8 @@ for (const entry of routes) {
       const root = await openRoute(page, entry.url);
       // 審核台必須真的有一列資料：沒有列，列以外的檢查看到的是空畫面
       if (entry.route === '/desk') await expect(root.locator('[data-slot="item"]').first(), '審核台沒有任何一列資料，種子資料沒有進佇列').toBeVisible();
-      const tabs = root.locator('[role="tab"]');
+      // 元件預覽放在 inert 的容器裡，裡面的分頁點不到（點擊會等到逾時，#1222）。預覽的字照樣在整頁 HTML 裡檢查，只是不去點它
+      const tabs = root.locator('[role="tab"]:not([inert] *)');
       const count = await tabs.count();
       const out: { all: string; chrome: string }[] = [];
       for (let i = 0; i < Math.max(count, 1); i++) {

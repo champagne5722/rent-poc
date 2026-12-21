@@ -147,6 +147,8 @@ const receivableTable = (rows: readonly ListTableRow[]): ListTableData => ({
   emptyText: '還沒有應收款項。租賃合約簽完後，每一期的租金會列出來。',
   noMatchText: '找不到符合的應收款項。換個關鍵字，或清除篩選。',
   sort: { key: 'status', direction: 'asc' },
+  // 同一個入帳狀態裡，到期日由早到晚（逾期的先看最久沒收到的）
+  thenBy: { key: 'dueOn', direction: 'asc' },
 });
 
 /** 網址參數。重複的參數不認得。 */
