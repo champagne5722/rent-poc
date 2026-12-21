@@ -161,19 +161,21 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
     const capabilities = await readCapabilities(tx);
     const rentableIds = new Set(rentableUnitsOf(siblings.map((u) => ({ property_id: u.property_id, archived_at: u.archived_at, unit: { unit_type: u.unit_type } }))).flatMap((u) => (unitOf.has(u.property_id) ? [unitOf.get(u.property_id)!] : [])));
     const canCreateCase = (await checkAccess(tx, 'contract.draft_send', { type: 'org' })).allowed;
+    const caseOf = (rentalUnitId: string) => (canListCases ? cases.filter((c) => c.rentalUnitIds.includes(rentalUnitId)).map((c) => ({ kind: c.caseKind as CaseKind, state: c.state, hostOrg: c.hostOrgId, termStart: c.termStart, termEnd: c.termEnd })) : []);
     const flowUnits = unitIds
       .filter((u) => rentableIds.has(u))
-      .map((rentalUnitId) => ({
-        rentalUnitId,
-        cases: canListCases ? cases.filter((c) => c.rentalUnitIds.includes(rentalUnitId)).map((c) => ({ kind: c.caseKind as CaseKind, state: c.state, hostOrg: c.hostOrgId })) : [],
-      }));
+      .map((rentalUnitId) => ({ rentalUnitId, cases: caseOf(rentalUnitId) }));
+    // 整戶被分租單位取代後不單獨出租，但申請原本涵蓋它（#1255）
+    const retiredUnits = unitIds.filter((u) => !rentableIds.has(u)).map((rentalUnitId) => ({ rentalUnitId, cases: caseOf(rentalUnitId) }));
     const availableKinds = flowActionsOf(
-      { orgId: rc.orgId, capabilities, canCreate: canCreateCase },
+      { orgId: rc.orgId, capabilities, canCreate: canCreateCase, today },
       {
         owned: property.source === null,
         // 已封存：單位全部封存，或代表單位已封存（建立案件送的是它的編號，伺服端會拒絕；列表同一個判定）
         archived: siblings.length === 0 || (rep !== undefined && rep.archived_at !== null),
         units: flowUnits,
+        retiredUnits,
+        repUnitId: property.rental_unit_id,
       },
       await readSourceRequestUnits(tx, new Date(), capabilities),
     );
@@ -195,7 +197,7 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
     const canManage = (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed;
     // 業者因為申請而看得到的物件是唯讀的，不能封存（SourcePropertyReadOnlyError），所以封存的入口只給自己登錄的物件
     const management = { archived: property.archived_at !== null, canManage, canArchive: canManage && property.source === null, ownershipRoster: roster };
-    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing, hostedListings, management, canCreateCase, occupiedUnitIds: { management: openUnitIdsOf(flowUnits, 'management'), letting_mandate: openUnitIdsOf(flowUnits, 'letting_mandate') } } };
+    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing, hostedListings, management, canCreateCase, occupiedUnitIds: { management: openUnitIdsOf([...flowUnits, ...retiredUnits], 'management'), letting_mandate: openUnitIdsOf([...flowUnits, ...retiredUnits], 'letting_mandate') } } };
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'not_found' };
     throw error;

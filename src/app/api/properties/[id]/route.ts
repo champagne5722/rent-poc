@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
-import { hostRoleOn, listAvailableCaseKinds } from '@/lib/case-store';
+import { hostRoleOn, listAvailableCaseKinds, listCaseKindBlocks } from '@/lib/case-store';
 import { jsonOk, jsonError } from '@/lib/http';
 import { inOrgTx, inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
@@ -28,7 +28,9 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     const hostRole = await hostRoleOn(tx, property.rental_unit_id);
     const available = await listAvailableCaseKinds(tx, { orgId: rc.orgId, hostRole }, property);
     // host_role 給建立案件的對話框決定委託管理與委託租賃的說明文字（#1216）
-    return jsonOk({ data: { ...property, available_case_kinds: available, host_role: hostRole } });
+    // case_blocks：使用者自己能排除的原因，對話框在送出前寫出（#1255）
+    const caseBlocks = await listCaseKindBlocks(tx, { orgId: rc.orgId, hostRole }, property);
+    return jsonOk({ data: { ...property, available_case_kinds: available, host_role: hostRole, case_blocks: caseBlocks } });
   });
 }
 

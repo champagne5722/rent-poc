@@ -1,5 +1,5 @@
 import { BUSINESS_DEFINITIONS } from '../case-model';
-import type { CreationBlockedNext, NewCaseKind } from '../property-case-entry';
+import { creationBlockedNext, type CreationBlockedNext, type NewCaseKind } from '../property-case-entry';
 
 // 新版建立案件的業務選項與來源申請（#947 包租與轉租，ADR-0116、MIL-211；#948 委託管理與委託租賃，ADR-0112 決議 10）。純函式，沒有 I/O。
 // 規則只決定畫面列哪些選項、寫什麼原因；能不能建立由伺服端（POST /api/contracts）再檢查一次。
@@ -10,8 +10,11 @@ export interface RequestLite {
   kind: string;
   status: string;
   accepted_at?: string | null;
-  units?: { property_id: string; rental_unit_id?: string; name?: string }[];
+  units?: { property_id: string; rental_unit_id?: string; name?: string; /** 業者自己新增的分租單位，不是申請原本涵蓋的單位（#1255）。 */ added_by_practice?: boolean }[];
 }
+
+/** 申請原本涵蓋的單位：不含業者自己新增的分租單位。伺服端建立包租與委託租賃案件只接受這些單位（#1255）。 */
+const coveredUnits = (r: RequestLite) => (r.units ?? []).filter((u) => u.added_by_practice !== true);
 
 export interface MasterLeaseSource {
   requestId: string;
@@ -27,7 +30,7 @@ export function masterLeaseSources(requests: readonly RequestLite[], unitIds: re
   return requests
     .filter((r) => r.kind === 'master_lease' && r.status === 'accepted')
     .flatMap((r) => {
-      const covered = (r.units ?? []).map((u) => u.property_id).filter((id) => mine.has(id));
+      const covered = coveredUnits(r).map((u) => u.property_id).filter((id) => mine.has(id));
       return covered.length > 0 ? [{ r, covered }] : [];
     })
     .sort((a, b) => (a.r.accepted_at ?? '').localeCompare(b.r.accepted_at ?? '') || a.r.id.localeCompare(b.r.id))
@@ -52,9 +55,12 @@ export function mandateSources(kind: MandateKind, requests: readonly RequestLite
     .filter((r) => r.kind === kind && r.status === 'accepted')
     .sort((a, b) => (a.accepted_at ?? '').localeCompare(b.accepted_at ?? '') || a.id.localeCompare(b.id))
     .flatMap((r): MandateSource[] => {
-      const covered = (r.units ?? []).filter((u) => mine.has(u.property_id));
+      const all = (r.units ?? []).filter((u) => mine.has(u.property_id));
+      const covered = coveredUnits(r).filter((u) => mine.has(u.property_id));
       if (covered.length === 0) return [];
-      if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: covered.length, rentalUnitIds: covered.flatMap((u) => (u.rental_unit_id ? [u.rental_unit_id] : [])) }];
+      // 委託管理只送申請，伺服端把申請在這件資產的每個單位都帶進案件與合約清單，含業者新增的分租單位，所以畫面寫的數量要算它們（#1255）。
+      // 帶入的物件與判斷「進行中」用的單位仍是申請原本涵蓋的
+      if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: all.length, rentalUnitIds: covered.flatMap((u) => (u.rental_unit_id ? [u.rental_unit_id] : [])) }];
       // 沒有租賃單位編號就送不出去，不列（同一份申請的兩個單位也會共用同一個選單值）
       return covered.filter((u) => u.rental_unit_id).map((u) => ({
         requestId: r.id,
@@ -99,6 +105,8 @@ export interface BusinessContext {
   availableKinds: readonly string[] | null;
   /** 這個組織在這件資產上的角色（GET /api/properties/[id] 的 host_role）；還不知道時不給。 */
   hostRole?: 'owner' | 'practice' | null;
+  /** `GET /api/properties/[id]` 的 case_blocks：使用者自己能排除、但現在建不成的原因（沒有可簽章的人員、還沒有生效的委託管理案件等，#1255）。 */
+  caseBlocks?: Partial<Record<NewCaseKind, { code: string; message: string }>> | null;
 }
 
 const labelOf = (kind: NewCaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
@@ -111,7 +119,7 @@ const labelOf = (kind: NewCaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
 export function businessOptions(ctx: BusinessContext): BusinessOption[] {
   const hasSource =
     ctx.unitIds === null
-      ? ctx.requests.some((r) => r.kind === 'master_lease' && r.status === 'accepted' && (r.units ?? []).length > 0)
+      ? ctx.requests.some((r) => r.kind === 'master_lease' && r.status === 'accepted' && coveredUnits(r).length > 0)
       : masterLeaseSources(ctx.requests, ctx.unitIds).length > 0;
   const mandateBlocked = (kind: MandateKind): BusinessOption['blocked'] =>
     ctx.hostRole === 'owner'
@@ -121,13 +129,18 @@ export function businessOptions(ctx: BusinessContext): BusinessOption[] {
     ctx.assetId !== null && ctx.availableKinds !== null && !ctx.availableKinds.includes('sublease')
       ? { message: SUBLEASE_BLOCKED_MESSAGE, next: { href: `/properties/${ctx.assetId}?tab=cases`, label: '查看這件資產的案件' } }
       : null;
+  // 送出前就寫出使用者自己能排除的原因與去處；伺服端建立時仍會再檢查一次（#1255）
+  const fixable = (kind: NewCaseKind): BusinessOption['blocked'] => {
+    const reason = ctx.assetId !== null ? ctx.caseBlocks?.[kind] : undefined;
+    return reason ? { message: reason.message, next: creationBlockedNext(reason.code, ctx.assetId ?? '') } : null;
+  };
   const options: BusinessOption[] = [
-    { kind: 'lease', label: labelOf('lease'), blocked: null },
-    { kind: 'management', label: labelOf('management'), blocked: mandateBlocked('management') },
-    { kind: 'letting_mandate', label: labelOf('letting_mandate'), blocked: mandateBlocked('letting_mandate') },
+    { kind: 'lease', label: labelOf('lease'), blocked: fixable('lease') },
+    { kind: 'management', label: labelOf('management'), blocked: mandateBlocked('management') ?? fixable('management') },
+    { kind: 'letting_mandate', label: labelOf('letting_mandate'), blocked: mandateBlocked('letting_mandate') ?? fixable('letting_mandate') },
   ];
-  if (hasSource) options.push({ kind: 'master_lease', label: labelOf('master_lease'), blocked: null });
-  options.push({ kind: 'sublease', label: labelOf('sublease'), blocked: subleaseBlocked });
+  if (hasSource) options.push({ kind: 'master_lease', label: labelOf('master_lease'), blocked: fixable('master_lease') });
+  options.push({ kind: 'sublease', label: labelOf('sublease'), blocked: subleaseBlocked ?? fixable('sublease') });
   return options;
 }
 

@@ -202,3 +202,51 @@ describe('creationPermissionNotice：唯讀成員（#1249）', () => {
     expect(creationPermissionNotice(undefined)).toBeNull();
   });
 });
+
+describe('業者自己新增的分租單位不是來源（#1255）', () => {
+  // 伺服端只接受申請原本涵蓋的單位：包租與委託租賃帶分租單位會回 source_request_invalid
+  const withSublet = (kind: string) =>
+    req('R1', ['W', 'S'], { kind, units: [{ property_id: 'W', rental_unit_id: 'RU-W', name: '整戶' }, { property_id: 'S', rental_unit_id: 'RU-S', name: '301', added_by_practice: true }] });
+
+  it('包租：來源只帶整戶，涵蓋數不算分租單位', () => {
+    expect(masterLeaseSources([withSublet('master_lease')], ['W', 'S'])).toEqual([{ requestId: 'R1', propertyId: 'W', unitCount: 1 }]);
+  });
+
+  it('包租：申請只剩分租單位在這件資產上時，沒有來源', () => {
+    expect(masterLeaseSources([withSublet('master_lease')], ['S'])).toEqual([]);
+  });
+
+  it('委託管理：帶入與進行中判斷只用原本涵蓋的單位，涵蓋數照伺服端算（含分租單位）', () => {
+    expect(mandateSources('management', [withSublet('management')], ['W', 'S']).map((s) => [s.propertyId, s.unitCount, s.rentalUnitIds])).toEqual([['W', 2, ['RU-W']]]);
+  });
+
+  it('委託租賃：選單與預設都沒有分租單位', () => {
+    const sources = mandateSources('letting_mandate', [withSublet('letting_mandate')], ['W', 'S']);
+    expect(sources.map((s) => s.rentalUnitId)).toEqual(['RU-W']);
+    expect(chooseSource(sources, '', undefined, new Set())?.rentalUnitId).toBe('RU-W');
+  });
+
+  it('沒有 added_by_practice 的舊資料照舊當作申請涵蓋的單位', () => {
+    expect(mandateSources('letting_mandate', [req('R2', ['A'], { kind: 'letting_mandate' })], ['A']).map((s) => s.rentalUnitId)).toEqual(['RU-A']);
+  });
+});
+
+describe('使用者自己能排除的原因，送出前寫在選項上（#1255）', () => {
+  const ctx = { requests: [], assetId: 'A1', unitIds: ['A1'], availableKinds: ['lease', 'sublease'], hostRole: 'practice' as const };
+  const block = (code: string) => ({ code, message: `原因 ${code}` });
+
+  it('沒有可簽章的人員：每種案件寫原因，去處是執業人員頁', () => {
+    const options = businessOptions({ ...ctx, requests: [req('R1', ['A1'], { kind: 'master_lease' })], caseBlocks: { lease: block('no_signable_manager'), master_lease: block('no_signable_manager'), management: block('no_signable_manager') } });
+    for (const kind of ['lease', 'master_lease']) expect(options.find((o) => o.kind === kind)?.blocked).toEqual({ message: '原因 no_signable_manager', next: { href: '/practice', label: '前往執業人員頁' } });
+  });
+
+  it('代管租賃沒有生效的委託管理案件：去處是申請', () => {
+    const lease = businessOptions({ ...ctx, caseBlocks: { lease: block('no_valid_mandate') } }).find((o) => o.kind === 'lease');
+    expect(lease?.blocked).toEqual({ message: '原因 no_valid_mandate', next: { href: '/requests', label: '前往申請' } });
+  });
+
+  it('沒有原因，或還不知道資產時：不寫（反例）', () => {
+    expect(businessOptions({ ...ctx }).every((o) => o.kind === 'management' || o.kind === 'letting_mandate' || o.blocked === null)).toBe(true);
+    expect(businessOptions({ ...ctx, assetId: null, unitIds: null, availableKinds: null, caseBlocks: { lease: block('no_valid_mandate') } }).find((o) => o.kind === 'lease')?.blocked).toBeNull();
+  });
+});

@@ -139,16 +139,19 @@ export async function reissueRequestLink(tx: OrgTx, id: string, now: Date): Prom
  */
 async function listUnitsOfRequests(tx: OrgTx, requestIds: readonly string[]): Promise<Map<string, PracticeRequestUnit[]>> {
   if (requestIds.length === 0) return new Map();
-  const { rows } = await tx.query<{ source_request_id: string; id: string; rental_unit_id: string; name: string; address: string }>(
-    `SELECT source_request_id, id, rental_unit_id, name, address
+  // added_by_practice：業者自己因為申請新增的分租單位（registry.created_sublet_request 只回呼叫者組織自己建的）。申請原本涵蓋的單位是 false
+  const { rows } = await tx.query<{ source_request_id: string; id: string; rental_unit_id: string; name: string; address: string; added_by_practice: boolean }>(
+    `SELECT source_request_id, id, rental_unit_id, name, address,
+            registry.created_sublet_request(rental_unit_id) IS NOT NULL AS added_by_practice
        FROM org.properties
       WHERE source_request_id = ANY($1::text[])
+        AND archived_at IS NULL -- 先後接受兩種申請時，先接受那份的列已封存，申請不能再建案件（#1221）
       ORDER BY source_request_id, id`,
     [[...requestIds]],
   );
   const grouped = new Map<string, PracticeRequestUnit[]>();
   for (const row of rows) {
-    const unit = { property_id: row.id, rental_unit_id: row.rental_unit_id, name: row.name, address: row.address };
+    const unit = { property_id: row.id, rental_unit_id: row.rental_unit_id, name: row.name, address: row.address, added_by_practice: row.added_by_practice };
     grouped.set(row.source_request_id, [...(grouped.get(row.source_request_id) ?? []), unit]);
   }
   return grouped;
