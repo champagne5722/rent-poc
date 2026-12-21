@@ -64,7 +64,7 @@ export const UI = {
   },
 };
 
-export const ACCEPTANCE_NO_CASE = '驗收案件沒有備好（「簽完到合約生效」這一項略過或沒有取得案件）';
+export const ACCEPTANCE_NO_CASE = '驗收案件沒有取得（「簽完到合約生效」這一項沒有通過）：該項失敗的訊息寫出補法';
 
 /** 台北日期 YYYY-MM-DD。表單的日期欄只收這個格式，而且「不能晚於今天」是用台北日期算。 */
 export function taipeiToday(now = Date.now()) {

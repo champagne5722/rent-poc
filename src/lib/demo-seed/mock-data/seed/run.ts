@@ -2,6 +2,7 @@ import { MOCK_DATA, shiftMockData } from '../index';
 import { offsetForRunDate, type SpecDate } from '../dates';
 import { resolveBuildOrder } from '../build-order';
 import { seedAcceptance } from './acceptance';
+import { seedAcceptanceMandates } from './acceptance-mandate';
 import { seedAccounts, seedDemoLogins, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
 import { recordBlockedLayer } from './blocked';
 import { buildOps, runOps } from './chronicle';
@@ -42,7 +43,11 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
     await runOps(buildOps(ctx));
     await seedRepairs(ctx);
     // 部署後驗收專用的組織與待送簽的合約（#1059）。不在規格的組織表內，所以和上面的資料沒有關聯
-    if (!ctx.skipAcceptance) await seedAcceptance(ctx);
+    if (!ctx.skipAcceptance) {
+      await seedAcceptance(ctx);
+      // 委託終止與屋主推進修繕的驗收專用案件（#1188）
+      await seedAcceptanceMandates(ctx);
+    }
     for (const key of ['proxy', 'case_consents', 'disclosure', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
 };
