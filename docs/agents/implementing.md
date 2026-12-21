@@ -200,12 +200,18 @@ HEAVY_COST=9 scripts/heavy.sh measure-e2e scripts/measure/measure-e2e.sh flows
 npm run test:pg
 ```
 
-- 它啟動自己的容器 `rentpoc-pg-test`（PostgreSQL 18，port 54399），跑所有 `*.pg.test.ts`，跑完刪除容器。
+- 它使用容器 `rentpoc-pg-test`（PostgreSQL 18，port 54399）。容器不存在就啟動，已存在就重用。跑所有 `*.pg.test.ts`。
+- 容器的移除由「還有沒有別的執行在用」決定，不看是誰啟動的（#1191）：每次執行開始時在 `~/.local/state/rent-poc/pg-test/`（所有 worktree 共用，環境變數 `PG_TEST_STATE_DIR` 可改）登記自己，結束時取消登記。取消後沒有別的執行在用，才刪除容器。
+  - 兩個 worktree 同時執行會共用同一個容器：先跑完的不刪除，最後跑完的刪除。
+  - 這次修改之前留下的同名容器，也在下一次沒設 `PG_TEST_KEEP=1` 的執行結束時移除。
+  - 登記以行程編號加啟動時間判斷還在不在。Ctrl-C 與 kill（TERM）會照常取消登記並刪除容器。`kill -9` 與當機來不及清理：容器會留下，已死的登記會在下一次執行清掉，容器在下一次沒設 `PG_TEST_KEEP=1` 的執行結束時移除；不會因此誤刪還有別的執行在用的容器。
 - 它不碰 `rentpoc-pg-verify`（port 54329），那是驗證者共用的。
 - 它用 `scripts/ci/check-pg-tests-ran.mjs` 確認每個 pg 測試檔都有執行，沒有被跳過，通過數量不低於 100。
 - 它經過 `scripts/heavy.sh` 排程，成本 4 GB。整組約 15 秒。
 - 已設定 `TEST_DATABASE_URL` 時，它直接用該資料庫，不啟動容器。
-- 設定 `PG_TEST_KEEP=1` 時，它保留容器，下次執行重用。
+- 設定 `PG_TEST_KEEP=1` 時，它跑完保留容器，並印出容器名稱與移除指令（`docker rm -f rentpoc-pg-test`）。下一次沒設 `PG_TEST_KEEP=1` 的執行結束時會移除它。
+- 派工不得使用 `PG_TEST_KEEP=1`，除非派工指令寫明由誰在什麼時候移除容器（2026-12-20 的容器因此多跑 27 小時，#1191）。
+- 它拒絕使用 `rentpoc-pg-verify` 當容器名稱（結束碼 2），也不碰以 `TEST_DATABASE_URL` 指定的資料庫。
 - 找不到可用的 Docker 時，它回傳 69，並說明原因。
 
 CI 的 `test (N/8)` 工作把同一組測試分成 8 片跑，每一片連自己的 PostgreSQL。`check` 工作合併 8 份報告，並用同一個檢查腳本。變數沒設、某個 pg 測試檔沒有執行或有測試被跳過、報告少於 8 份時，`check` 失敗。
