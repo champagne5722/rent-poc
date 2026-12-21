@@ -23,7 +23,7 @@ export function hostRegisteredRepairs(ctx: SeedCtx): RepairRec[] {
   return (ctx.data.repairs as readonly RepairRec[]).filter((r) => r.channel === 'phone' && r.createdBy !== undefined && r.status !== 'completed' && !r.forwardedToOwner);
 }
 
-async function seedRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
+export async function seedRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
   const label = `修繕紀錄：${rec.code}`;
   const caseId = ctx.cases.get(rec.case as CaseCode);
   const caseRec = ctx.data.cases.find((c) => c.code === rec.case);
@@ -85,7 +85,7 @@ export function lesseeReportedRepairs(ctx: SeedCtx): RepairRec[] {
 /** 承租人回報之後，主辦業者的每一步時間。規格沒有給開始處理的日期，用報修的隔天。 */
 const handleTimes = (rec: RepairRec) => ({ start: at(addDays(rec.reportedOn, 1), 10), complete: at(rec.completedOn ?? rec.reportedOn, 16) });
 
-async function seedLesseeRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
+export async function seedLesseeRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
   const label = `修繕紀錄：${rec.code}`;
   const caseId = ctx.cases.get(rec.case as CaseCode);
   const caseRec = ctx.data.cases.find((c) => c.code === rec.case) as MoveOutRec | undefined;

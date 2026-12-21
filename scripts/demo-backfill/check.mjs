@@ -2,8 +2,12 @@
 //   ADMIN_URL=... node check.mjs snapshot <輸出.json>          記下每個組織每張表與稽核鏈的筆數、帳號與組織的筆數
 //   ADMIN_URL=... node check.mjs same <前.json> <後.json>       兩份必須完全相同（第二次執行沒有任何寫入）
 //   ADMIN_URL=... node check.mjs grow <前.json> <後.json>       後面每一項都不得比前面少（只補不刪），使用者自己的組織必須完全相同
+//   ADMIN_URL=... node check.mjs rows <輸出.json>              記下每張組織表每一列的內容（雜湊）
+//   ADMIN_URL=... node check.mjs kept <前.json> <後.json>       前面的每一列都還在，內容有變的只有走到生效的仲介成交租約與它自動下架的刊登（#1214）
+//   ADMIN_URL=... node check.mjs history                        補上的示範案件資料：件數，以及日期和案件的租期一致（#1214）
 //   DATABASE_URL=...(種子身分) DOTTEDSIGN_API_BASE=... node check.mjs verify   簽署中的文件都是點點簽任務、取得得到簽署連結、稽核鏈驗證通過
 // ADMIN_URL 是資料庫的超級使用者，只用來數筆數（繞過 RLS），不寫任何資料。輸出只有筆數與類別。
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import pg from 'pg';
 
@@ -36,7 +40,64 @@ async function snapshot(path) {
   }
 }
 
+async function admin(fn) {
+  const client = new pg.Client({ connectionString: process.env.ADMIN_URL });
+  await client.connect();
+  try {
+    return await fn(async (sql) => (await client.query(sql)).rows);
+  } finally {
+    await client.end();
+  }
+}
+
+/** 每一列的內容雜湊，和它屬於哪一件案件。 */
+const rows = (path) => admin(async (query) => {
+  const out = {};
+  const tables = (await query(`SELECT c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'org' AND c.relkind = 'r' ORDER BY 1`)).map((r) => r.t);
+  for (const t of tables) {
+    for (const { row } of await query(`SELECT to_jsonb(x) AS row FROM org.${t} x`)) {
+      const text = JSON.stringify(row);
+      const hash = createHash('sha256').update(text).digest('hex');
+      out[`${t}/${row.id ?? hash}`] = { hash, caseId: t === 'cases' ? row.id : (row.case_id ?? null), state: t === 'cases' ? row.state : t === 'listings' ? row.status : null };
+    }
+  }
+  // 列的順序固定，兩份檔案才能直接比
+  writeFileSync(path, JSON.stringify(Object.fromEntries(Object.entries(out).sort(([x], [y]) => (x < y ? -1 : 1)))));
+  console.log(`已記下 ${Object.keys(out).length} 列的內容`);
+});
+
+function kept(beforePath, afterPath) {
+  const before = JSON.parse(readFileSync(beforePath, 'utf8'));
+  const after = JSON.parse(readFileSync(afterPath, 'utf8'));
+  const gone = Object.keys(before).filter((k) => !after[k]);
+  if (gone.length > 0) fail(`既有的列不見了 ${gone.length} 列，類別：${[...new Set(gone.map((k) => k.split('/')[0]))].join('、')}`);
+  const finished = new Set(Object.entries(before).filter(([k, v]) => k.startsWith('cases/') && v.state === 'draft' && after[k].state === 'active').map(([, v]) => v.caseId));
+  const changed = Object.keys(before).filter((k) => before[k].hash !== after[k].hash);
+  const delisted = (k) => k.startsWith('listings/') && before[k].state === 'published' && after[k].state === 'unlisted';
+  const outside = changed.filter((k) => !finished.has(before[k].caseId) && !delisted(k));
+  if (outside.length > 0) fail(`其他既有的列被改動 ${outside.length} 列，類別：${[...new Set(outside.map((k) => k.split('/')[0]))].join('、')}`);
+  console.log(`通過：既有的 ${Object.keys(before).length} 列都還在；內容有變的 ${changed.length} 列，只屬於走到生效的仲介成交租約 ${finished.size} 件與自動下架的刊登 ${changed.filter(delisted).length} 則`);
+}
+
+const history = () => admin(async (query) => {
+  const [r] = await query(`SELECT
+    (SELECT count(*)::int FROM org.inspection_records WHERE kind = 'move_in' AND state = 'confirmed') AS move_ins,
+    (SELECT count(*)::int FROM org.inspection_records r JOIN org.cases c ON c.id = r.case_id WHERE r.kind = 'move_in' AND r.state = 'confirmed' AND r.inspected_on <> c.term_start) AS move_in_off,
+    (SELECT count(*)::int FROM org.receipt_confirmations) AS receipts,
+    (SELECT count(*)::int FROM org.receipt_confirmations r JOIN org.cases c ON c.id = r.case_id WHERE r.value_date < c.term_start OR r.value_date > c.term_end) AS receipt_off,
+    (SELECT count(*)::int FROM org.documents WHERE document_type = 'property_disclosure' AND status = 'completed') AS disclosures,
+    (SELECT count(*)::int FROM org.repair_records WHERE report_channel = 'platform' AND record_kind = 'repair') AS repairs,
+    (SELECT count(*)::int FROM org.co_owner_consents WHERE contract_id IS NOT NULL AND request_id IS NULL) AS consents`);
+  if (r.move_in_off > 0) fail(`入住點交日和案件的租期開始日不同：${r.move_in_off} 件`);
+  if (r.receipt_off > 0) fail(`入帳日不在案件的租期內：${r.receipt_off} 筆`);
+  for (const key of ['move_ins', 'receipts', 'disclosures', 'repairs', 'consents']) if (r[key] === 0) fail(`沒有補上：${key}`);
+  console.log(`通過：承租人已確認的入住點交 ${r.move_ins} 件，點交日都是租期開始日；入帳 ${r.receipts} 筆，入帳日都在租期內；完成的不動產說明書 ${r.disclosures} 份；承租人回報的修繕 ${r.repairs} 筆；租約的共有人同意書 ${r.consents} 份`);
+});
+
 if (command === 'snapshot') await snapshot(a);
+else if (command === 'rows') await rows(a);
+else if (command === 'kept') kept(a, b);
+else if (command === 'history') await history();
 else if (command === 'same' || command === 'grow') {
   const before = JSON.parse(readFileSync(a, 'utf8'));
   const after = JSON.parse(readFileSync(b, 'utf8'));
@@ -92,4 +153,4 @@ else if (command === 'same' || command === 'grow') {
   } finally {
     await getPgPool().end();
   }
-} else fail('用法：check.mjs snapshot|same|grow|verify');
+} else fail('用法：check.mjs snapshot|same|grow|rows|kept|history|verify');
