@@ -130,9 +130,9 @@ describe('畫面版與資料庫種子的物件狀態一致（#937）', () => {
     expect(stale, '登記為暫時不同、但兩邊已一致的項目（從 KNOWN_SEED_DRIFT 移除）').toEqual([]);
   });
 
-  // 只比對屋主組織：流動狀況由租賃單位上的全部案件推導，屋主讀得到全部案件；業者只讀得到自己主辦的案件，
-  // 推導結果和規格不同（a.admin 的 RE-08、c.admin 的 RE-05、RE-06、RE-08：規格出租中，業者讀到的是閒置或招租中），
-  // 這是還沒決定怎麼處理的既有差異（#1242 回報），沒有登記進 KNOWN_SEED_DRIFT。
+  // 只比對屋主組織。規則：流動狀況是資產本身的事實，業者看到的也應該是全部案件推導的結果。
+  // 目前業者只讀得到自己主辦的案件，所以有 4 筆和規格不同（a.admin 的 RE-08、c.admin 的 RE-05、RE-06、RE-08：
+  // 規格是出租中，資料庫讀到閒置或招租中）。這 4 筆由 #1114 處理，修好後把比對擴大到業者。
   it('每個屋主看到的每個租賃單位：流動狀況和規格推導的相同（#1242）', async () => {
     const ownerSide = (email: AccountEmail) => ORGANIZATIONS.find((o) => o.code === orgOfAccount(email))!.side === 'owner';
     const codeOf = new Map<string, UnitCode>(PROPERTIES.flatMap((p) => p.units.map((u) => [`${p.city}${p.district}${p.address}|${u.label}`, u.code as UnitCode] as const)));
