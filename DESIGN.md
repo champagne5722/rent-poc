@@ -1,8 +1,9 @@
 ---
 version: alpha
 name: rent-cloud-admin-design
-description: "亮色後台介面：淺灰畫布（#f9f9fa）、純白面板（#ffffff）、近黑文字（#1b1b1b），強調色是 Linear 的靛藍（#5e6ad2），只用在主要動作、連結與選中態。版面取自 Linear 的設計語言（亮色版）。色票的值與主題檔 src/components/reui/theme-linear.css 相同，由測試綁定（G13）；antd 與 shadcn 元件共用同一組值。"
+description: "亮色後台介面：淺灰畫布（canvas）、純白面板（surface-1）、近黑文字（ink），強調色是 Linear 的靛藍（primary），只用在主要動作、連結與選中態。版面取自 Linear 的設計語言（亮色版）。色票與 rounded.lg 的值取自現行主題檔（docs/agents/ui.md 的「換主題的步驟」），由 npm run design:sync 產生，測試（G13）確認沒有差異；antd 與 shadcn 元件共用同一組值。"
 
+# design-sync:begin colors（由 npm run design:sync 從主題檔產生，不手改）
 colors:
   primary: "#5e6ad2"
   on-primary: "#ffffff"
@@ -27,6 +28,7 @@ colors:
   semantic-info: "#4f5ac4"
   semantic-info-subtle: "#eceefb"
   semantic-info-border: "#7f89dc"
+# design-sync:end colors
 
 typography:
   record-title:
@@ -54,7 +56,9 @@ typography:
 rounded:
   sm: 4px
   md: 6px
+  # design-sync:begin rounded.lg（由 npm run design:sync 從主題檔產生，不手改）
   lg: 8px
+  # design-sync:end rounded.lg
 
 motion:
   ease-out: "cubic-bezier(0.22, 1, 0.36, 1)"
@@ -172,7 +176,7 @@ components:
 
 ## Overview
 
-這份檔案是後台視覺語言的來源之一（ADR-0009、ADR-0090、ADR-0118）：色票的值與主題檔 `src/components/reui/theme-linear.css` 相同，兩者由守門測試 G13 綁成一個事實，改一邊必須改另一邊。兩層各有用途：
+這份檔案是後台視覺語言的來源之一（ADR-0009、ADR-0090、ADR-0118）：`colors` 與 `rounded.lg` 的值由現行主題檔產生（現在是 `src/components/reui/theme-linear.css`），數值的正本是主題檔，不手改 DESIGN.md 裡有 `design-sync` 標記的區塊。改主題檔後執行 `npm run design:sync`；守門測試 G13 在兩邊有差異時失敗。其他欄位（`typography`、`spacing`、`components` 與 `rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。兩層各有用途：
 
 - **YAML front matter**：機器可讀的 design token。由 `src/lib/design-theme.ts` 解析成三種輸出，注入畫面。改 token 存檔即生效，不改程式。
 - **本文（以下章節）**：給寫 UI 的人與 coding agent 讀的使用慣例。token 給精確值，本文說怎麼用。
@@ -191,11 +195,11 @@ components:
 
 ## Colors
 
-- 色票與主題檔（`src/components/reui/theme-linear.css`）同值，對照表在 `src/lib/ui-structure/theme-file.ts` 的 `DESIGN_THEME_COLOR_MAP`：`primary` 對 `--brand`、`ink` 對 `--foreground`、`ink-muted` 對 `--muted-foreground`、`ink-subtle` 對 `--tertiary-foreground`、`canvas` 對 `--background`、`hairline` 對 `--border`。值不同時測試失敗（G13）。
-- `primary` 是靛藍 `#5e6ad2`，是整個後台唯一的強調，只用於主要動作（primary Button）、連結、focus 與控制項選中態（Checkbox、Radio、Tabs）。不要拿它做裝飾、圖示上色或大面積填色。
+- 色票由現行主題檔產生，對照表在 `src/lib/ui-structure/theme-file.ts` 的 `DESIGN_THEME_COLOR_MAP`：`primary` 對 `--brand`、`ink` 對 `--foreground`、`ink-muted` 對 `--muted-foreground`、`ink-subtle` 對 `--tertiary-foreground`、`canvas` 對 `--background`、`hairline` 對 `--border`。值不同時測試失敗（G13），修正方式是執行 `npm run design:sync`。
+- `primary` 是靛藍，是整個後台唯一的強調，只用於主要動作（primary Button）、連結、focus 與控制項選中態（Checkbox、Radio、Tabs）。不要拿它做裝飾、圖示上色或大面積填色。
 - `primary-subtle` 是 `primary` 的淡色底，只用於「被選取的列」、選中的選項這類需要輕量強調的底色。它不是第二個強調色。`primary-border` 是選中與聚焦的邊線。antd 由 `primary` 自動派生的淡色與邊線和主題檔不同，所以這兩個值明確指定。
 - `semantic-info-subtle` 與 `semantic-info-border` 是資訊提示（Alert）的底色與邊線，理由同上。
-- `semantic-info` 與 `primary-hover` 同值（`#4f5ac4`）。antd 的資訊色與連結色因此是強調色的深一階，畫面上沒有 antd 預設藍；`primary` 在畫布底只有 4.47:1，這一階有 5.2:1。連結靠文字位置與游標辨識；在一段文字中間的連結必須加底線，不只靠顏色。
+- `semantic-info` 與 `primary-hover` 同值。antd 的資訊色與連結色因此是強調色的深一階，畫面上沒有 antd 預設藍；`primary` 在畫布底只有 4.47:1，這一階有 5.2:1。連結靠文字位置與游標辨識；在一段文字中間的連結必須加底線，不只靠顏色。
 - 頁面底是 `canvas`，卡片與容器是 `surface-1`，浮層（Dropdown、Modal）是 `surface-2`。層級靠亮度差與 `hairline` 邊線表達，不用陰影堆疊。
 - 導覽（側欄、頂部選單）的選中態用灰階：底色 `hairline`，文字 `ink`。導覽不用強調色。
 - 文字三級：`ink` 主文、`ink-muted` 次要說明、`ink-subtle` 佔位文字與第三級文字（欄位提示、統計標題、選單群組標題）。三級在白底、canvas 與 #f5f5f5 上都至少 4.5:1（WCAG 1.4.3），所以 `ink-subtle` 也能承載要讀的文字，停用狀態另外用 antd 的 disabled 樣式。不要自創第四級灰。`ink-subtle` 同時對到 antd 的 `colorTextPlaceholder`，下拉選單與輸入框的 placeholder 因此不再是 antd 預設的 #bfbfbf（1.83:1）。

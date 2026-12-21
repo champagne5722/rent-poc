@@ -133,3 +133,21 @@ export function templateProblems(entry, readSource) {
   if (entry.mains.length === 0) return [`${entry.route}：已遷移的路由必須有主元件`];
   return entry.mains.filter((m) => !new RegExp(`<${tag}[\\s/<>]`).test(readSource(m))).map((m) => `${entry.route}：${m} 沒有用登記的版型 <${tag}>`);
 }
+
+/**
+ * 待遷移（status 'pending'）頁面數的上限（#1132）。起點是 2026-12-21 的實際數字 40（含 14 個版型 n/a 的頁面）。
+ * 只減不增：遷移完一頁就把這個數字降成新的 pending 數，新頁面必須直接用版型（status 'migrated'）。
+ */
+export const PENDING_LIMIT = 40;
+
+/**
+ * 待遷移的頁面數和上限比對。回傳違規說明；多於上限是新增了待遷移的頁面，少於上限是上限沒有跟著降。
+ * @param {readonly RouteEntry[]} registry
+ * @param {number} limit
+ */
+export function pendingLimitProblems(registry, limit) {
+  const pending = registry.filter((e) => e.status === 'pending').length;
+  if (pending > limit) return [`待遷移的頁面有 ${pending} 個，多於上限 ${limit}。新頁面必須直接用版型（status 'migrated'），不得登記成 'pending'`];
+  if (pending < limit) return [`待遷移的頁面剩 ${pending} 個，少於上限 ${limit}。把 route-registry.mjs 的 PENDING_LIMIT 改成 ${pending}，讓遷移的成果不會悄悄退回去`];
+  return [];
+}

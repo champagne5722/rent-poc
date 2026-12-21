@@ -53,6 +53,20 @@
 - `antd`：寫 antd 程式碼前，查 props、semantic 欄位與 token。改完後用 `antd lint` 掃已棄用的 API。CLI 由主控安裝，agent 不得自行安裝或升級。
 - `react-best-practices`：資料改在 server component 載入，client component 只管互動。
 
+### 換主題的步驟（DESIGN.md 與主題檔）
+
+`DESIGN.md` 的 `colors` 與 `rounded.lg` 由現行主題檔產生（#1132）。數值的正本是主題檔，`DESIGN.md` 裡有 `design-sync` 標記的區塊不手改。其他欄位（`typography`、`spacing`、`components`、`rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。
+
+現行主題是 `theme-linear.css`。使用者確認 ReUI 版之後，才做下列步驟：
+
+1. 在 `src/lib/ui-structure/design-sync.ts` 把 `DESIGN_THEME_FILES` 改成 `DESIGN_THEME_FILES_REUI`（即 linear 加 `theme-reui.css`，後者疊在前者之上）。這是唯一要改的常數。
+2. 執行 `npm run design:sync`，重新產生 `DESIGN.md`。
+3. 檢查 `DESIGN.md` 的差異，確認只有預期的值變動；`DESIGN.md` 的文字說明裡沒有色碼，不必另外改。
+4. 這些檢查必須通過：`npm test -- src/lib/ui-structure/theme-sync.guard.test.ts`、`src/lib/design-theme.test.ts`、`src/lib/ui-structure/theme-contrast.guard.test.ts`，以及 `npm run typecheck` 與 `npm run lint`。
+5. `DESIGN.md` 驅動 antd 頁面，值變動會改變 antd 頁面外觀；交付前要讓使用者看到變動的值。
+
+`DESIGN.md` 與產生結果不一致時，`npm test` 會失敗（G13），訊息寫要執行 `npm run design:sync`。
+
 ### 使用者定的 UI 規則
 
 使用者 2026-12-19 在 #944 的【定案】留言定的規則，後台與前台都適用，正本只在這一節。依據：使用者原話稱這些是「基本的 UI/UX 準則」，沒有限定後台。

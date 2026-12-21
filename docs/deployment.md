@@ -485,6 +485,11 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
     - 委託終止：業者管理員開自己名下生效中的委託管理案件，在概況按「終止委託」、填原因、確認；案件狀態讀回必須是 `terminated`。終止不能復原，每次驗收用掉一件，種子預設備 30 件。
     - 屋主推進修繕：業者名下一件已終止委託之下的代管租賃案件，有 30 筆「已報修」的修繕。委託已經無效，業者不能代為處理，由屋主處理（修繕是委託管理合約的固定項目，正式路徑做不出「委託範圍不含修繕」，所以用「委託已經無效」這一種正式情形）。屋主登入，開自己的案件頁「點交與修繕」頁籤，開一筆修繕按「開始處理」並確認；屋主端與業者端讀到的同一筆修繕必須都是處理中。每次驗收用掉一筆。
     - 備好的資料用完，或驗收帳號還沒建（示範站還沒補），這兩項判失敗，不略過；失敗訊息寫出補資料的做法。補法：執行 `demo-backfill`（見「補示範資料」）；數量不夠時先加大 `ACCEPTANCE_TERMINATION_COUNT` 與 `ACCEPTANCE_REPAIR_COUNT` 再補，已用掉的案件不會補回，補的是新的租賃單位。
+- 設計系統展示站（#1132）：`acceptance` 在點點簽項目之前，另外以示範站的平台營運者 `admin@example.com` 登入（和其他帳號一樣走 email 驗證碼，帳號由 `PLATFORM_OPERATOR_EMAILS` 指定），只看 `/settings/design-system`。順序：不帶參數開總覽、按頁首的「ReUI 預設」、確認頁面有 `[data-theme="reui"]`；逐頁開總覽、`/tokens`、`/components/button`、`/components/input`、`/templates/single`、`/templates/list`、`/templates/info`、`/templates/info?mode=guided`，每頁一項，必須回應成功、沒被導向登入、有 ReUI 主題、有 h1 或麵包屑、沒有「沒有權限」的提示；最後切回「Linear 尺寸」，確認 ReUI 主題消失。
+  - 切換記在瀏覽器的 cookie（`ds-theme`）與網址參數 `theme`，所以逐頁開啟時網址不帶參數。
+  - 只看，不寫入：除了切換尺寸，不按任何動作，品牌色不儲存。
+  - 證據是上線後量到的值，不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）：每頁量頁首高、頁面標題（頁首的 h1，沒有時取內容欄的 h1；麵包屑頁沒有）的字級與字重、內文字級、可見的預設按鈕高（不含頁首、密度區塊與 inert 預覽）與文字主色，和 `src/components/reui/theme-reui.css` 的值比對（目前是 56px、20px／600、14px、36px、`#1d1d1f`）。預期值在執行時從那個檔讀，不另抄數字；不符就判失敗。量到的值寫在步驟摘要那一列，只有數字與色值。
+  - 畫面用字（切換鈕）寫死在 `scripts/ci/demo-acceptance-design-system.mjs` 的 `UI`，`demo-acceptance-design-system.test.mjs` 對照 `src/` 的原始檔：畫面改字時測試先失敗，同步改 `UI`。
 - 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
 - 第二組不影響第一組：服務沒有設定環境變數 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
 
