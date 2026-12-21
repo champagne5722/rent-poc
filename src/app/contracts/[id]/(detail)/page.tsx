@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import ContractDocMember from '@/components/contract-doc/ContractDocMember';
 import ContractDocNext from '@/components/contract-doc/ContractDocNext';
 import { loadContractDoc } from '@/lib/contract-doc/load';
+import { requestContext } from '@/lib/current-request-context';
 import { isUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
 import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
@@ -14,7 +15,7 @@ export const metadata: Metadata = { title: '合約詳情｜租房雲端管理平
 
 // 文件頁（MIL-175、#875、#914、#955）。合約是案件底下的文件，新版是唯一的畫面（舊的合約詳情不再有路由）。
 // 載入中的骨架畫面在同資料夾的 loading.tsx。這頁放在 (detail) 路由群組，讓骨架只套用在詳情，不套用到附件頁。
-// 一律讀資料庫（#914、#986）：id 是合約的 ID（org.contracts.id），不是 ID 的網址是找不到。網址不帶 ?account=。
+// 一律讀資料庫（#914、#986）：id 是合約的 ID（org.contracts.id），不是 ID 的網址：未登入導向登入，已登入是找不到。網址不帶 ?account=。
 export default async function ContractDetailPage({
   params,
   searchParams,
@@ -24,7 +25,16 @@ export default async function ContractDetailPage({
 }) {
   const { id } = await params;
   const { notice } = await searchParams;
-  if (!isUlid(id)) notFound();
+  if (!isUlid(id)) {
+    // 沒登入先導向登入，登入後才知道是不是找不到（做法同案件詳情）
+    try {
+      await requestContext();
+    } catch (error) {
+      if (!(error instanceof Unauthenticated)) throw error;
+      redirect(`/login?next=${encodeURIComponent(`/contracts/${id}`)}`);
+    }
+    notFound();
+  }
   const doc = await loadDoc(id);
   if (doc.kind === 'forbidden') return <ForbiddenDetail />;
   // 案件成員（屋主、委託人）的縮減檢視（#952）

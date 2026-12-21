@@ -33,6 +33,8 @@ interface Target {
   frame?: boolean;
   /** 等這個名稱的按鈕出現才量。給頁面載入後才出現的內容用，例如地圖的租金標籤 */
   waitForButton?: string;
+  /** 等這段文字出現才量。給用測試資料組網址的頁用：開到「找不到」的頁不會有這段文字，所以量到零違規也不會被當成通過 */
+  waitForText?: string | RegExp;
   /** 載入後點列表的這一列，量右側摘要開著的樣子。值是列的文字 */
   openRow?: RegExp;
   /** 用業者的身分開（包租合約屬於業者組織，預設登入的組織看不到）。沒寫是預設登入的組織 */
@@ -80,6 +82,9 @@ async function agreeCoOwnerNotice(page: Page, contractId: string): Promise<void>
  * 做法和 five-businesses.e2e.ts 的 masterLeaseUntilConsentPending 相同（建立入口 #946 做好前走與畫面相同的 API，#955）。
  */
 async function seedMasterLease(browser: Browser, owner: Actor, practice: PracticeActor, managerId: string, label: string, send: boolean): Promise<string> {
+  // 草稿留一個必填項沒填（現況確認書第 4 項的其他消防設施），附件頁才量得到「還差的項目」清單；送簽的合約必須填齊
+  const choices = Object.fromEntries(Object.entries(FILLED_MASTER_ANNEXES.conditionAnnex?.choices ?? {}).filter(([key]) => key !== 'fireEquipment'));
+  const annexes = send ? FILLED_MASTER_ANNEXES : { ...FILLED_MASTER_ANNEXES, conditionAnnex: { ...FILLED_MASTER_ANNEXES.conditionAnnex, choices } };
   const pp = practice.page;
   const property = await ownerProperty(browser, owner, `E2E 可用性 ${label} ${uniqueSuffix()}`);
   const { requestId, practicePropertyId } = await acceptedRequest(owner, practice, { kind: 'master_lease', property, employmentId: managerId });
@@ -89,7 +94,7 @@ async function seedMasterLease(browser: Browser, owner: Actor, practice: Practic
   const box = { page: 0, x: 0.1, y: 0.1, ...signBox };
   await must(pp, '補包租契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
-      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, contractDate: taipeiDate(0) },
+      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...annexes, contractDate: taipeiDate(0) },
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
         { id: 'b', signer: 'party_b', ...box, y: 0.3 },
@@ -112,7 +117,7 @@ const TARGETS: Target[] = [
   { name: '新版案件列表', path: '/cases', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
-  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
+  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   // 共有人同意區（#1052）：用測試建立的共有物件。個資告知記在當事人上，別的測試可能已同意過，所以告知前要先退回再量。依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
   // 業者主辦與送簽後的樣子沒有量：沒有互動元件，結構與下面這三個狀態共用同一組元素
   { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...BACKOFFICE, prepare: (p, s) => resetCoOwnerNotice(p, s.coOwnedContractId), waitForButton: '不同意' },
@@ -132,36 +137,36 @@ const TARGETS: Target[] = [
   },
   // 文件頁與附件頁一律讀資料庫（#986）：示範代號的網址已是找不到。原本的 /contracts/L-05b（生效中的租賃合約）、P-03 與 P-04
   // 改開測試開頭建立的業者包租合約：文件頁開送簽後的合約，附件頁開草稿與送簽後各一份
-  { name: '新版文件頁', path: (s) => `/contracts/${s.masterLeaseSentId}`, as: 'practice', ...BACKOFFICE },
-  { name: '新版附件一現況確認書', path: (s) => `/contracts/${s.masterLeaseDraftId}/attachments/condition`, as: 'practice', ...BACKOFFICE },
-  { name: '新版附件一現況確認書（送簽後）', path: (s) => `/contracts/${s.masterLeaseSentId}/attachments/condition`, as: 'practice', ...BACKOFFICE },
-  { name: '新版附件三修繕費用確認書', path: (s) => `/contracts/${s.masterLeaseDraftId}/attachments/repair`, as: 'practice', ...BACKOFFICE },
-  { name: '新版附件三修繕費用確認書（送簽後）', path: (s) => `/contracts/${s.masterLeaseSentId}/attachments/repair`, as: 'practice', ...BACKOFFICE },
+  { name: '新版文件頁', path: (s) => `/contracts/${s.masterLeaseSentId}`, as: 'practice', ...BACKOFFICE, waitForText: /包租契約書/ },
+  { name: '新版附件一現況確認書', path: (s) => `/contracts/${s.masterLeaseDraftId}/attachments/condition`, as: 'practice', ...BACKOFFICE, waitForText: /附件一/ },
+  { name: '新版附件一現況確認書（送簽後）', path: (s) => `/contracts/${s.masterLeaseSentId}/attachments/condition`, as: 'practice', ...BACKOFFICE, waitForText: /附件一/ },
+  { name: '新版附件三修繕費用確認書', path: (s) => `/contracts/${s.masterLeaseDraftId}/attachments/repair`, as: 'practice', ...BACKOFFICE, waitForText: /附件三/ },
+  { name: '新版附件三修繕費用確認書（送簽後）', path: (s) => `/contracts/${s.masterLeaseSentId}/attachments/repair`, as: 'practice', ...BACKOFFICE, waitForText: /附件三/ },
   // 資料庫的合約（#914）：網址是合約的 ID，草稿沒有簽署人
-  { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE },
+  { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE, waitForText: /住宅租賃契約書/ },
   // 新版草稿續編（#949）：租賃草稿的欄位、缺項清單與審閱期
-  { name: '新版草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
+  { name: '新版草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE, waitForText: /契約書/ },
   // 我的待辦、資產列表與資產總覽一律讀資料庫（#986）：原本帶 account 的示範網址與不帶的網址相同，已合併
   { name: '新版資產列表（資料庫）', path: '/properties', ...BACKOFFICE },
   // 資產詳情一律讀資料庫（#915、#986）：示範代號的網址已是找不到，原本的 /properties/RE-05 與它的案件分頁併入下面兩筆（開測試開頭建立的物件）
-  { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
-  { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?tab=cases`, ...BACKOFFICE },
+  { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
+  { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?tab=cases`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   { name: '新版資產列表的摘要（資料庫）', path: '/properties', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
   { name: '新版資產總覽', path: '/owner' },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
   // 舊的合約網址導到新頁（#955）：列表導到案件列表，建立合約導到資產的案件分頁，量的是導向後的頁面
   { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },
-  { name: '舊網址：建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE },
+  { name: '舊網址：建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   { name: '詢問', path: '/inquiries', ...BACKOFFICE },
-  { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE },
+  { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE, waitForText: '詢問內容' },
   { name: '通知', path: '/notifications', ...BACKOFFICE },
   { name: '成員', path: '/settings/members', ...BACKOFFICE },
   { name: '前台首頁', path: '/rent', ...FRONT },
   { name: '前台搜尋', path: '/rent/search', ...FRONT, waitForButton: 'NT$ 18,000' },
   { name: '前台搜尋（桌機）', path: '/rent/search', ...FRONT, viewport: { width: 1440, height: 900 }, waitForButton: 'NT$ 18,000' },
-  { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT },
-  { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 } },
+  { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, waitForText: /NT\$\s?18,000/ },
+  { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 }, waitForText: /NT\$\s?18,000/ },
 ];
 
 /** 地圖的圖資改成空的，結果才不受外部服務影響。標籤、按鈕與說明都是頁面自己的元素，照常量得到。 */
@@ -198,6 +203,8 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
 
 /** 焦點不可見的元素清單（依頁面名稱）。失敗訊息附上，讓人不用開 trace 就知道是哪個元件 */
 const focusFindings: Record<string, string[]> = {};
+/** axe 違規的元素清單（依頁面名稱）：多於基準時附在失敗訊息上 */
+const axeFindings: Record<string, string[]> = {};
 
 async function measure(page: Page, target: Target, seeded: Seeded): Promise<Record<string, number>> {
   if (target.viewport) await page.setViewportSize(target.viewport);
@@ -207,6 +214,18 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
   };
   await load();
   if (target.waitForButton) await waitForButtonOrReload(page, { pageName: target.name, button: target.waitForButton, reload: load });
+  if (target.waitForText) {
+    const wait = () => page.getByText(target.waitForText as string | RegExp).first().waitFor({ timeout: 30_000 });
+    try {
+      await wait();
+    } catch {
+      // 開發伺服器重啟後資料可能還沒恢復：重新載入一次，仍等不到才失敗
+      await load();
+      await wait().catch((error: unknown) => {
+        throw new Error(`「${target.name}」等不到文字 ${String(target.waitForText)}：開到的可能不是這一頁。${String(error)}`, { cause: error });
+      });
+    }
+  }
   if (target.openRow) {
     const row = page.getByRole('button', { name: target.openRow });
     const panel = page.getByRole('dialog');
@@ -216,7 +235,9 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
     // 清單保持可見：摘要開著時，點的那一列還在畫面上
     await expect(row).toBeVisible();
   }
-  const counts: Record<string, number> = await axeCounts(page);
+  const axeFound: string[] = [];
+  const counts: Record<string, number> = await axeCounts(page, axeFound);
+  if (axeFound.length > 0) axeFindings[target.name] = axeFound;
   if (target.touch) {
     const small = await smallTouchTargetCount(page);
     if (small > 0) counts['touch-target-under-44px'] = small;
@@ -297,7 +318,7 @@ async function measureAll(page: Page, practicePage: Page, browser: Browser, seed
     for (const key of new Set([...Object.keys(now), ...Object.keys(before)])) {
       const a = now[key] ?? 0;
       const b = before[key] ?? 0;
-      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : ''}`);
+      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : key.startsWith('axe:') ? `。元素：${(axeFindings[target.name] ?? []).filter((x) => x.startsWith(key)).join('；')}` : ''}`);
       if (a < b) diffs.push(`${target.name}：${key} 從 ${b} 降到 ${a}，請把基準降下來`);
     }
   }

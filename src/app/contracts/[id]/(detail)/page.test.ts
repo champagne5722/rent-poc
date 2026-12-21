@@ -12,6 +12,12 @@ import ForbiddenDetail from './ForbiddenDetail';
 
 const state = vi.hoisted(() => ({ error: null as Error | null, notFound: false, doc: { kind: 'not_found' } as ContractDocLoad, loaded: [] as string[] }));
 const CONTRACT_ID = '01HZ0000000000000000ABCDEF';
+vi.mock('@/lib/current-request-context', () => ({
+  requestContext: async () => {
+    if (state.error) throw state.error;
+    return { kind: 'org' };
+  },
+}));
 vi.mock('@/lib/contract-doc/load', () => ({
   loadContractDoc: async (id: string) => {
     state.loaded.push(id);
@@ -42,14 +48,14 @@ beforeEach(() => {
 });
 
 describe('合約詳情頁：不是合約 ID 的網址（#986）', () => {
-  it('舊的示範代號是找不到，不讀資料庫，也不分登入與否', async () => {
+  it('舊的示範代號：已登入是找不到，未登入先導向登入；都不讀資料庫', async () => {
     for (const code of ['L-04', 'P-04', 'nope']) {
       await expect(open(code)).rejects.toThrow('not-found');
     }
     expect(state.notFound).toBe(true);
     expect(state.loaded).toEqual([]);
     state.error = new Unauthenticated();
-    await expect(open('L-04')).rejects.toThrow('not-found');
+    await expect(open('L-04')).rejects.toThrow('redirect:/login?next=%2Fcontracts%2FL-04');
   });
 });
 

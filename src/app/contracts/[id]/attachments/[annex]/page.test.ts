@@ -13,6 +13,12 @@ vi.mock('@/lib/contract-annex/load', () => ({ loadContractAnnex: async () => {
     return state.load;
   },
 }));
+vi.mock('@/lib/current-request-context', () => ({
+  requestContext: async () => {
+    if (state.error) throw state.error;
+    return { kind: 'org' };
+  },
+}));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`redirect:${to}`);
@@ -54,6 +60,11 @@ describe('合約附件頁', () => {
     await expect(render(ID, 'repair')).rejects.toThrow('not-found');
     state.load = { kind: 'forbidden' };
     expect((await render(ID, 'repair')).type).not.toBe(ContractAnnexNext);
+  });
+
+  it('網址不是合約 ID 時，未登入先導向登入，登入後回到這一頁', async () => {
+    state.error = new Unauthenticated();
+    await expect(open('P-03', 'repair')).rejects.toThrow('redirect:/login?next=%2Fcontracts%2FP-03%2Fattachments%2Frepair');
   });
 
   it('沒登入時導到登入頁，登入後回到這一頁', async () => {

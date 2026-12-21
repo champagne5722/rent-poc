@@ -119,7 +119,7 @@ export function caseListConfig(rows: readonly CaseListRow[]): ListConfig<CaseLis
       { id: 'host', label: '主辦', defaultOn: false, hideBelow: 'xl', widthClass: 'w-40', render: (row) => <span className="truncate">{row.host}</span> },
       { id: 'termEnd', label: '迄日', defaultOn: false, hideBelow: 'lg', widthClass: 'w-24', render: (row) => <span className="tabular-nums">{row.termEnd ?? ''}</span> },
     ],
-    // 案件詳情的網址不帶示範帳號：示範代號的案件由詳情頁選看得到它的第一個帳號（#981）
+    // 案件詳情的網址不帶任何帳號參數
     open: {
       peek: (row) => <CaseListPeek row={row} caseName={caseName(row.kind)} />,
       href: (row) => `/cases/${encodeURIComponent(row.id)}`,

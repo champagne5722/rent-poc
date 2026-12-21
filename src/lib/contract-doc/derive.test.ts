@@ -151,6 +151,17 @@ describe('contractDocOf：當事人', () => {
     expect(doc.parties.map((p) => [p.title, p.names])).toEqual([['包租業', ['包租公司']], ['承租人', ['林小華']]]);
   });
 
+  it('包租：主辦業者是承租的一方，寫組織名稱；出租的一方取自合約欄位', () => {
+    const doc = contractDocOf(
+      input({
+        contract: contract({ contract_type: 'master_lease', fields: { ...leaseFields, landlordName: '陳大明', tenantName: '承辦個人' } } as Partial<Contract>),
+        caseRecord: { id: CASE_ID, title: 't', caseKind: 'master_lease', state: 'draft' },
+        hostName: '好居包租公司',
+      }),
+    );
+    expect(doc.parties.map((p) => [p.relation, p.names])).toEqual([['lessor', ['陳大明']], ['lessee', ['好居包租公司']]]);
+  });
+
   it('主辦組織是哪一方，就寫組織名稱，不寫承辦的個人', () => {
     const doc = contractDocOf(
       input({
