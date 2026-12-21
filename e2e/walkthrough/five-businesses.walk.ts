@@ -1,10 +1,10 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { FILLED_MASTER_ANNEXES } from '../../src/lib/master-lease-annex/filled.fixture';
 import { LETTING } from '../../src/lib/letting-mandate/fixtures';
 import { defaultManagementStatusAnnex, defaultStatusAnnex } from '../../src/lib/status-annex';
-import { createRecorder, missingShots, renderWalkthroughSummary } from '../../scripts/ci/demo-walkthrough-core.mjs';
+import { createRecorder, fromSnapshots, missingShots, renderWalkthroughSummary } from '../../scripts/ci/demo-walkthrough-core.mjs';
 import { READY_FIELDS, uniqueSuffix } from '../helpers/api';
 import {
   acceptedRequest,
@@ -42,8 +42,9 @@ test.describe.configure({ mode: 'default' });
 const OUT = process.env.WALK_OUT ?? 'walkthrough-out';
 const sfx = uniqueSuffix();
 // 帳號的顯示名稱取自 email 的前段（沒有改名的 API），所以給像人名的值，截圖才看得出是誰。
-// 本機每次是全新資料庫；示範站的帳號會留著，所以加尾碼避免重名。
-const nameTail = process.env.WALK_TARGET === 'demo' ? `.${sfx.toLowerCase()}` : '';
+// 示範站的帳號會留著，所以加尾碼避免重名。本機：Playwright 在測試失敗或逾時後會換行程（TEST_WORKER_INDEX 大於 0），
+// 同一個資料庫已經有第一個行程建的帳號，所以換行程後也加尾碼，建立帳號的準備才能重做。
+const nameTail = process.env.WALK_TARGET === 'demo' || process.env.TEST_WORKER_INDEX !== '0' ? `.${sfx.toLowerCase()}` : '';
 /** 每個物件各用一個地址：資產列表的列顯示地址，不顯示物件名稱，用地址才找得到列。 */
 const addressOf = (n: number) => `台北市大安區和平東路二段 ${100 + n} 號 3 樓`;
 
@@ -62,10 +63,20 @@ const NORMAL_VIEWPORT = { width: 1440, height: 900 };
 /** 等到載入中的骨架與忙碌標示都消失，再拍：骨架的截圖看不出畫面做了什麼。 */
 async function waitContentReady(page: Page): Promise<void> {
   await page.locator('h1').first().waitFor({ timeout: 30_000 }).catch(() => undefined);
-  await page.locator('.animate-pulse, [data-slot="skeleton"], [aria-busy="true"]').first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => undefined);
+  // 骨架等不到消失就拋出：這一步的截圖記成沒存到，列進缺少的截圖並讓彙整失敗
+  await page.locator('.animate-pulse, [data-slot="skeleton"], [aria-busy="true"]').first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {
+    throw new Error('載入中的骨架 20 秒內沒有消失，不拍截圖');
+  });
 }
 
+/** 每個業務的紀錄存在 OUT/results/<業務>.json：Playwright 在測試失敗或逾時後會換行程，記憶體裡的紀錄會消失，彙整從檔案讀。 */
+const RESULTS_DIR = path.join(OUT, 'results');
+
 const recorder = createRecorder({
+  onUpdate: (key: string, snapshot: unknown) => {
+    mkdirSync(RESULTS_DIR, { recursive: true });
+    writeFileSync(path.join(RESULTS_DIR, `${key}.json`), JSON.stringify(snapshot));
+  },
   shoot: async (file: string) => {
     const full = path.join(OUT, 'screens', file);
     mkdirSync(path.dirname(full), { recursive: true });
@@ -80,16 +91,23 @@ const recorder = createRecorder({
   },
 });
 
-test.beforeAll(async ({ browser }) => {
-  test.setTimeout(600_000);
-  target = await loadTarget();
-  owner = await startOwner(browser, 'walk', `lin.zhiming${nameTail}`);
-  practice = await startPractice(browser, { tag: 'walk', kinds: ['management', 'master_lease', 'brokerage'], emailLocal: `chen.daming${nameTail}` });
-  await addPractitioner(browser, practice, 'rental_housing_manager');
-  await addPractitioner(browser, practice, 'real_estate_broker');
-  managerId = await managerEmploymentId(practice);
-  brokerId = await brokerEmploymentId(practice);
-});
+/** 帳號與業者的準備。每個行程做一次（換行程後重做，帳號加尾碼），放在第一個用到的業務測試裡，彙整測試不需要它。 */
+let setup: Promise<void> | undefined;
+function ensureSetup(browser: Browser): Promise<void> {
+  setup ??= (async () => {
+    target = await loadTarget();
+    owner = await startOwner(browser, 'walk', `lin.zhiming${nameTail}`);
+    practice = await startPractice(browser, { tag: 'walk', kinds: ['management', 'master_lease', 'brokerage'], emailLocal: `chen.daming${nameTail}` });
+    await addPractitioner(browser, practice, 'rental_housing_manager');
+    await addPractitioner(browser, practice, 'real_estate_broker');
+    managerId = await managerEmploymentId(practice);
+    brokerId = await brokerEmploymentId(practice);
+  })();
+  return setup;
+}
+
+// 測試逾時：每個業務測試 600 秒（含這個行程的準備），彙整 60 秒。加總 51 分鐘，小於 workflow 逾時（70 分鐘）扣掉安裝與建置的 15 分鐘。
+// workflows-walkthrough.test.mjs 會檢查這個加總。
 
 test.afterAll(async () => {
   for (const actor of [owner, practice]) await actor?.context.close().catch(() => undefined);
@@ -98,12 +116,14 @@ test.afterAll(async () => {
 // ---------------------------------------------------------------------------
 // 共用的畫面操作。選擇器只用角色、文字與 label（畫面文字見各元件的原始檔）。
 
-const DRAFT_GAP = '填契約欄位、指派執業人員、放簽名框、記錄交付日期還沒走畫面（#1281、#1282）';
 
 /** 一個業務的步驟記錄器（scripts/ci/demo-walkthrough-core.mjs 的 business 回呼參數）。 */
 interface Walk {
-  step(label: string, mode: 'screen' | 'api', run: () => Promise<void>, options?: { shot?: boolean; shotId?: string; gap?: string }): Promise<void>;
+  step(label: string, mode: 'screen' | 'api', run: () => Promise<void>, options?: { shot?: boolean; shotId?: string; gap?: string; timeoutMs?: number }): Promise<void>;
 }
+
+/** 簽署步驟：在摘要列為「用 API 代替」，說明依對象而定；示範站的簽署最長等 30 分鐘。 */
+const signOptions = () => ({ gap: target.signingGap, ...(target.name === 'demo' ? { timeoutMs: 35 * 60_000 } : {}) });
 
 /** 讓步驟的截圖用這個頁面。 */
 const on = (page: Page) => {
@@ -187,7 +207,12 @@ async function confirmSend(page: Page, caseId: string): Promise<void> {
 async function expectActiveOnScreen(page: Page, caseId: string): Promise<void> {
   await expect.poll(() => caseState(page, caseId), { timeout: 60_000 }).toBe('active');
   await openCase(page, caseId);
-  await expect(page.getByText('生效中').first()).toBeVisible();
+  // 只比對案件自己的狀態標示（頁首的標籤，整段文字就是「生效中」）：全頁文字比對會被其他處的「生效中」蓋過，
+  // 例如轉租頁的前提案件。標籤必須在頁面上方，在「文件項目」之前。
+  const badge = page.getByText('生效中', { exact: true }).first();
+  await expect(badge).toBeVisible();
+  const [badgeBox, itemsBox] = [await badge.boundingBox(), await page.getByText('文件項目').first().boundingBox()];
+  expect(badgeBox && itemsBox && badgeBox.y < itemsBox.y, '案件自己的狀態標示在「文件項目」之前').toBe(true);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +337,8 @@ async function prepareLettingMandate(pp: Page, contractId: string): Promise<void
 // 1. 租賃（自管）：屋主從資產列表與資產詳情的「發起流動」建立案件
 
 test('租賃', async ({ browser }) => {
-  test.setTimeout(480_000);
+  test.setTimeout(600_000);
+  await ensureSetup(browser);
   const page = owner.page;
   await recorder.business('lease', async (b: Walk) => {
     on(page);
@@ -336,10 +362,10 @@ test('租賃', async ({ browser }) => {
       contractId = await submitCreate(page, '租賃案件');
     }, { shot: true });
     const caseId = await caseOfContract(page, contractId);
-    await b.step('備草稿：欄位、簽署區與審閱期', 'api', () => prepareLease(page, contractId), { gap: DRAFT_GAP });
+    await b.step('備草稿：欄位、簽署區與審閱期', 'api', () => prepareLease(page, contractId), { gap: '填契約欄位、放簽名框、記錄交付契約全文的日期（#1281、#1282）' });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(page, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(page, caseId), { shot: true });
-    await b.step('簽署：全員簽完', 'api', () => target.completeContract(page, contractId));
+    await b.step('簽署：模擬簽署完成', 'api', () => target.completeContract(page, contractId), signOptions());
     await b.step('案件頁：生效中', 'screen', () => expectActiveOnScreen(page, caseId), { shot: true });
   });
 });
@@ -349,6 +375,7 @@ test('租賃', async ({ browser }) => {
 
 test('委託管理', async ({ browser }) => {
   test.setTimeout(600_000);
+  await ensureSetup(browser);
   const pp = practice.page;
   await recorder.business('management', async (b: Walk) => {
     on(pp);
@@ -366,10 +393,10 @@ test('委託管理', async ({ browser }) => {
       contractId = await submitCreate(pp, '委託管理案件');
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
-    await b.step('備草稿：委託範圍、人員、欄位與簽署區', 'api', () => prepareManagement(pp, owner.page, contractId, caseId), { gap: DRAFT_GAP });
+    await b.step('備草稿：委託範圍、人員、欄位與簽署區', 'api', () => prepareManagement(pp, owner.page, contractId, caseId), { gap: '委託範圍、委託人聯絡資料、填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期（#1281、#1282）' });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(pp, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(pp, caseId), { shot: true });
-    await b.step('簽署：全員簽完', 'api', () => target.completeContract(pp, contractId));
+    await b.step('簽署：模擬簽署完成', 'api', () => target.completeContract(pp, contractId), signOptions());
     await b.step('案件頁：生效中', 'screen', () => expectActiveOnScreen(pp, caseId), { shot: true });
   });
 });
@@ -378,9 +405,9 @@ test('委託管理', async ({ browser }) => {
 // 3. 包租：契約書與附件二都完成才生效
 
 /** 包租案件走到生效（用在轉租的前置，走 API）。 */
-async function masterLeaseActiveViaApi(browser: import('@playwright/test').Browser, label: string) {
+async function masterLeaseActiveViaApi(browser: Browser, label: string, addressNo: number) {
   const pp = practice.page;
-  const property = await ownerProperty(browser, owner, `走查 ${label} ${sfx}`, addressOf(label.includes('轉租') ? 4 : 5));
+  const property = await ownerProperty(browser, owner, `走查 ${label} ${sfx}`, addressOf(addressNo));
   const request = await acceptedRequest(owner, practice, { kind: 'master_lease', property, employmentId: managerId });
   const { contractId, caseId } = await createDraft(pp, { case_kind: 'master_lease', property_id: request.practicePropertyId, request_id: request.requestId });
   await prepareMasterLease(pp, contractId);
@@ -393,6 +420,7 @@ async function masterLeaseActiveViaApi(browser: import('@playwright/test').Brows
 
 test('包租', async ({ browser }) => {
   test.setTimeout(600_000);
+  await ensureSetup(browser);
   const pp = practice.page;
   await recorder.business('master_lease', async (b: Walk) => {
     on(pp);
@@ -410,15 +438,15 @@ test('包租', async ({ browser }) => {
       contractId = await submitCreate(pp, '包租案件');
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
-    await b.step('備草稿：人員、欄位與簽署區', 'api', () => prepareMasterLease(pp, contractId), { gap: DRAFT_GAP });
+    await b.step('備草稿：人員、欄位與簽署區', 'api', () => prepareMasterLease(pp, contractId), { gap: '填契約欄位、指派執業人員、放簽名框（包租不記交付日期）（#1281、#1282）' });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(pp, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(pp, caseId), { shot: true });
-    await b.step('簽署：契約書簽完', 'api', () => target.completeContract(pp, contractId));
+    await b.step('簽署：契約書模擬簽署完成', 'api', () => target.completeContract(pp, contractId), signOptions());
     await b.step('案件頁：契約書完成、轉租同意確認書還在簽署中', 'screen', async () => {
       await openCase(pp, caseId);
       await expect(pp.getByRole('listitem').filter({ hasText: '出租人同意轉租範圍、租賃期間及終止租約事由確認書' })).toContainText('簽署中');
     }, { shot: true });
-    await b.step('簽署：附件二簽完', 'api', async () => void (await target.completeDocument(pp, caseId, 'sublease_consent')));
+    await b.step('簽署：附件二模擬簽署完成', 'api', async () => void (await target.completeDocument(pp, caseId, 'sublease_consent')), signOptions());
     await b.step('案件頁：生效中', 'screen', () => expectActiveOnScreen(pp, caseId), { shot: true });
   });
 });
@@ -427,14 +455,15 @@ test('包租', async ({ browser }) => {
 // 4. 轉租：附件二交給每一位承租人，整戶分租
 
 test('轉租', async ({ browser }) => {
-  test.setTimeout(720_000);
+  test.setTimeout(600_000);
+  await ensureSetup(browser);
   const pp = practice.page;
   await recorder.business('sublease', async (b: Walk) => {
     on(pp);
     let master: { practicePropertyId: string; caseId: string };
     await b.step('備包租：走到生效（含附件二）', 'api', async () => {
-      master = await masterLeaseActiveViaApi(browser, '轉租物件');
-    });
+      master = await masterLeaseActiveViaApi(browser, '轉租物件', 4);
+    }, { gap: '包租業務已另走畫面（轉租的前置條件，這裡用 API 備）' });
     let contractId = '';
     await b.step('業者在資產詳情選「新增轉租案件」：新增案件對話框', 'screen', async () => {
       await openDetailFlowMenu(pp, master.practicePropertyId);
@@ -455,17 +484,23 @@ test('轉租', async ({ browser }) => {
       await dialog.getByRole('button', { name: '加入', exact: true }).click();
       await expect(region.getByText(coLessee.name)).toBeVisible({ timeout: 30_000 });
     }, { shot: true });
-    await b.step('備草稿：次承租人、租期、人員與簽署區', 'api', () => prepareSublease(pp, contractId, `walk-sub-tenant-${sfx}@example.com`), { gap: DRAFT_GAP });
+    await b.step('備草稿：次承租人、租期、人員與簽署區', 'api', () => prepareSublease(pp, contractId, `walk-sub-tenant-${sfx}@example.com`), { gap: '填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期（#1281、#1282）' });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(pp, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(pp, caseId), { shot: true });
     await b.step('案件頁：轉租同意確認書的交付，每位承租人一列', 'screen', async () => {
       await openCase(pp, caseId);
       const region = pp.getByRole('region', { name: '轉租同意確認書的交付' });
       await expect(region).toBeVisible({ timeout: 60_000 });
-      await expect(region.getByText(TENANT_NAME)).toBeVisible();
-      await expect(region.getByText(coLessee.name)).toBeVisible();
+      // 每位承租人（次承租人與共同承租人）各自的那一列都要有狀態標示與能做的動作；預期值依對象而定（target.consentDelivery）
+      const expected = target.consentDelivery;
+      for (const name of [TENANT_NAME, coLessee.name]) {
+        const row = region.getByRole('listitem').filter({ hasText: name });
+        await expect(row, `「${name}」那一列`).toHaveCount(1);
+        await expect(row.getByText(expected.status, { exact: true }), `「${name}」的狀態標示`).toBeVisible();
+        await expect(row.getByRole('button', { name: new RegExp(`^${expected.action}`) }), `「${name}」的「${expected.action}」`).toBeVisible();
+      }
     }, { shot: true, shotId: 'sublease-consent-delivery' });
-    await b.step('簽署：全員簽完', 'api', () => target.completeContract(pp, contractId));
+    await b.step('簽署：模擬簽署完成', 'api', () => target.completeContract(pp, contractId), signOptions());
     await b.step('案件頁：生效中', 'screen', () => expectActiveOnScreen(pp, caseId), { shot: true });
     await b.step('資產詳情：新增分租單位（整戶分租）', 'screen', async () => {
       await visit(on(pp), `/properties/${master.practicePropertyId}`);
@@ -483,11 +518,15 @@ test('轉租', async ({ browser }) => {
         expect(await pp.getByRole('dialog').count()).toBe(0);
       }).toPass({ timeout: 60_000 });
       await expect(pp.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
-      await expect(pp.getByText('301').first()).toBeVisible({ timeout: 30_000 });
+      // 只看「租賃單位」這一區：新增的分租單位列在這裡
+      await expect(pp.getByRole('region', { name: '租賃單位' }).getByRole('listitem').filter({ hasText: '301' })).toHaveCount(1, { timeout: 30_000 });
     }, { shot: true, shotId: 'sublet-asset-detail' });
     await b.step('資產列表：整戶分租之後仍看得到整戶上的案件', 'screen', async () => {
       await visit(on(pp), '/properties');
-      await expect(pp.locator('[data-list-row]').first()).toBeVisible({ timeout: 60_000 });
+      // 用地址找到這件資產那一列，列內要看得到整戶上的案件（包租或轉租），不是只看有任一列
+      const row = pp.locator('[data-list-row]').filter({ hasText: addressOf(4) });
+      await expect(row).toHaveCount(1, { timeout: 60_000 });
+      await expect(row).toContainText(/包租|轉租/);
     }, { shot: true, shotId: 'sublet-asset-list' });
   });
 });
@@ -497,6 +536,7 @@ test('轉租', async ({ browser }) => {
 
 test('委託租賃', async ({ browser }) => {
   test.setTimeout(600_000);
+  await ensureSetup(browser);
   const pp = practice.page;
   await recorder.business('letting_mandate', async (b: Walk) => {
     on(pp);
@@ -514,10 +554,10 @@ test('委託租賃', async ({ browser }) => {
       contractId = await submitCreate(pp, '委託租賃案件');
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
-    await b.step('備草稿：人員、欄位與簽署區', 'api', () => prepareLettingMandate(pp, contractId), { gap: DRAFT_GAP });
+    await b.step('備草稿：人員、欄位與簽署區', 'api', () => prepareLettingMandate(pp, contractId), { gap: '填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期（#1281、#1282）' });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(pp, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(pp, caseId), { shot: true });
-    await b.step('簽署：全員簽完', 'api', () => target.completeContract(pp, contractId));
+    await b.step('簽署：模擬簽署完成', 'api', () => target.completeContract(pp, contractId), signOptions());
     await b.step('案件頁：生效中', 'screen', () => expectActiveOnScreen(pp, caseId), { shot: true });
   });
 });
@@ -525,14 +565,20 @@ test('委託租賃', async ({ browser }) => {
 // ---------------------------------------------------------------------------
 // 彙整：寫摘要與結果檔；任何業務失敗或缺必備截圖，這個測試失敗（CI 的結果就是失敗）
 
-test('彙整：五種業務都通過，必備截圖都在', async () => {
+test('彙整：五種業務都通過，截圖都在', async () => {
+  test.setTimeout(60_000);
   mkdirSync(OUT, { recursive: true });
-  const summary = renderWalkthroughSummary(recorder, { target: target?.name ?? 'local', commit: process.env.GITHUB_SHA?.slice(0, 9) ?? '' });
+  // 從檔案讀：業務測試失敗或逾時後 Playwright 會換行程，這個行程的記憶體裡沒有任何紀錄
+  const snapshots = existsSync(RESULTS_DIR)
+    ? readdirSync(RESULTS_DIR).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(RESULTS_DIR, f), 'utf8')))
+    : [];
+  const all = fromSnapshots(snapshots);
+  const summary = renderWalkthroughSummary(all, { target: process.env.WALK_TARGET === 'demo' ? 'demo' : 'local', commit: process.env.WALK_COMMIT?.slice(0, 9) ?? process.env.GITHUB_SHA?.slice(0, 9) ?? '' });
   writeFileSync(path.join(OUT, 'summary.md'), summary);
-  writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ businesses: recorder.businesses(), steps: recorder.steps() }, null, 2));
+  writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ businesses: all.businesses(), steps: all.steps() }, null, 2));
   console.log(summary);
-  const failed = recorder.businesses().filter((x: { ok: boolean }) => !x.ok).map((x: { label: string; stoppedAt: { n: number; label: string } }) => `${x.label}（第 ${x.stoppedAt.n} 步「${x.stoppedAt.label}」）`);
+  const failed = all.businesses().filter((x: { ok: boolean }) => !x.ok).map((x: { label: string; stoppedAt: { n: number; label: string } }) => `${x.label}（第 ${x.stoppedAt.n} 步「${x.stoppedAt.label}」）`);
   expect(failed, '停在這些步驟').toEqual([]);
-  expect(recorder.businesses().length, '五種業務都有執行').toBe(5);
-  expect(missingShots(recorder.steps()).map((m: { description: string }) => m.description), '缺少的必備截圖').toEqual([]);
+  expect(all.businesses().length, '五種業務都有執行').toBe(5);
+  expect(missingShots(all.steps()).map((m: { description: string }) => m.description), '缺少的截圖').toEqual([]);
 });

@@ -21,6 +21,8 @@
 #   MAILER_ADAPTER  正式環境必須明寫。設成 log，測試才能從 /demo/otp 取驗證碼（開發環境本來就是 log）。
 #   E2E_DEMO_DATA   設成 1。正式建置預設不列示範帳號，登入頁的測試會用到（src/lib/demo-seed/login-accounts.ts 的 demoAccountsEnabled，#1131）。
 #
+# 失敗時印出的伺服器 log 先經 filter-server-log.mjs：log mailer 會把信件內文（含登入驗證碼）印進 log，CI 輸出是公開的。
+#
 # 簽署走 mock 模式：外殼清掉 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET，不呼叫點點簽。
 # 登入走 email 驗證碼：Mailer 用 log adapter，測試從 /demo/otp 取碼。應用程式碼沒有為測試開後門。
 # 資料庫是這次啟動的記憶體 PGlite，每次執行都是全新的，不依賴既有資料。
@@ -74,7 +76,7 @@ wait_for() { # 檔案 關鍵字 秒數
   local n=0
   until grep -q "$2" "$1" 2>/dev/null; do
     sleep 2; n=$((n + 2))
-    if [ "$n" -ge "$3" ]; then echo "等不到「$2」（$1）" >&2; tail -20 "$1" >&2; return 1; fi
+    if [ "$n" -ge "$3" ]; then echo "等不到「$2」（$1）" >&2; tail -20 "$1" | node "$(dirname "$0")/filter-server-log.mjs" >&2; return 1; fi
   done
 }
 
@@ -128,10 +130,11 @@ NEXT_PID=$!
 wait_for "$NEXT_LOG" "Ready in" 180 || exit 1
 
 # 用 localhost：Next 預設只放行 localhost 的 dev 資源，127.0.0.1 會被擋
+[ "$PROJECT" = walkthrough ] && export WALK_REAL_TIME=1
 BASE_URL="http://localhost:$PORT" E2E_SERVER=$SERVER npx playwright test --project="$PROJECT" "$@"
 STATUS=$?
 # 通過時也印：下次要不要再調上限，看這個數字
 [ "$SERVER" = dev ] && echo "next dev 因記憶體重啟 $(grep -c 'used memory threshold, restarting' "$NEXT_LOG") 次"
 # 失敗時印出 dev server 的最後幾行，CI 才看得到伺服器是否當掉（例如記憶體不足）
-if [ "$STATUS" -ne 0 ]; then echo "---- next $SERVER 最後 40 行 ----" >&2; tail -40 "$NEXT_LOG" >&2; fi
+if [ "$STATUS" -ne 0 ]; then echo "---- next $SERVER 最後 40 行 ----" >&2; tail -40 "$NEXT_LOG" | node "$(dirname "$0")/filter-server-log.mjs" >&2; fi
 exit $STATUS

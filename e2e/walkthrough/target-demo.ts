@@ -10,7 +10,11 @@ import type { WalkTarget } from './target';
 //    瀏覽器經 context.route 補標頭（不用 httpCredentials：Playwright 1.65 設了它之後任何導覽都卡到逾時），page.request 經 authHeadersFor 補標頭。
 //    之後仍走 email 驗證碼（/demo/otp），和 local 相同。
 // 2. 簽署：點點簽沙盒。以簽署連結替每位簽署人 Quick Sign，等網站收到完成通知（最多 30 分鐘）。簽署連結只在記憶體，不印出。
-// 已知缺口：附件二與不動產說明書的簽署連結取得方式還沒有範例（部署後驗收只做契約書），completeDocument 先明確失敗，不假裝通過。
+// 已知缺口（這一輪只寫好，不執行）：
+// - 登入還缺第一層保護標頭：contextInitializers 只補到瀏覽器 context 的請求；e2e/baseline/session.ts 的 signIn 與 helpers 用 page.request 取
+//   /demo/otp 與打 API，不經 context.route，所以沒有 Authorization 標頭，對示範站會回 401。執行前要讓 page.request 也補標頭（例如在 newUserContext 之後
+//   對 context.request 設 extraHTTPHeaders，只給同一個 origin）。
+// - 附件二與不動產說明書的簽署連結取得方式還沒有範例（部署後驗收只做契約書），completeDocument 先明確失敗，不假裝通過。
 
 const TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -23,6 +27,9 @@ export function demoTarget(): WalkTarget {
 
   return {
     name: 'demo',
+    signingGap: '點點簽沙盒簽署（Quick Sign）',
+    // 示範站會寄交付信：預期是「已寄出」，能做的是重寄
+    consentDelivery: { status: '已寄出', action: '重寄' },
     async completeContract(page: Page, contractId: string) {
       const started = Date.now();
       const signed = new Set<string>();

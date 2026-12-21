@@ -60,7 +60,8 @@ export default defineConfig({
     {
       name: 'walkthrough',
       testMatch: 'walkthrough/*.walk.ts',
-      use: fixedEnvironment,
+      // 找不到按鈕時 20 秒就失敗，由步驟記成「停在第 N 步」（預設沒有上限，會一直等到測試逾時，什麼都沒留下）
+      use: { ...fixedEnvironment, actionTimeout: 20_000 },
     },
     // 現況基準（MIL-170）：全站頁面的截圖、量測與 impeccable audit。只量測與記錄，沒有斷言，
     // 不在 npm run e2e 與 e2e:visual 裡。副檔名用 .baseline.ts，flows 與 visual 的 testMatch 不會撿到。

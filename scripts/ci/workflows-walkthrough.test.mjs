@@ -60,3 +60,22 @@ test('走查的檔案不含密碼、驗證碼或簽署連結的輸出', async ()
     assert.doesNotMatch(code(text), /console\.(log|info|error)\([^)]*(password|PASSWORD|sign_link|sign-link|otp)/, path);
   }
 });
+
+test('測試逾時加總不超過 workflow 逾時（扣掉安裝與建置的 15 分鐘）', async () => {
+  const walk = await read('e2e/walkthrough/five-businesses.walk.ts');
+  const total = [...walk.matchAll(/test\.setTimeout\((\d+(?:_\d+)*)\)/g)].map((m) => Number(m[1].replaceAll('_', ''))).reduce((a, b) => a + b, 0) / 1000;
+  const minutes = Number((await read('.github/workflows/walkthrough.yml')).match(/timeout-minutes:\s*(\d+)/)[1]);
+  assert.ok(total > 0, '找不到 test.setTimeout');
+  assert.ok(total <= (minutes - 15) * 60, `測試逾時加總 ${total} 秒，workflow 只有 ${minutes} 分鐘`);
+});
+
+test('走查 workflow 的 paths 涵蓋它依賴的 helper、基準與設定檔，摘要寫 PR 的 head commit', async () => {
+  const text = code(await read('.github/workflows/walkthrough.yml'));
+  for (const path of ['e2e/walkthrough/**', 'e2e/helpers/**', 'e2e/baseline/**', 'playwright.config.ts', 'scripts/e2e/**', 'scripts/ci/demo-walkthrough*']) assert.ok(text.includes(`'${path}'`), path);
+  assert.match(text, /WALK_COMMIT:.*pull_request\.head\.sha/);
+});
+
+test('走查用真實時間：外殼設 WALK_REAL_TIME，專案設 actionTimeout', async () => {
+  assert.match(await read('scripts/e2e/run-e2e.sh'), /walkthrough \] && export WALK_REAL_TIME=1/);
+  assert.match(await read('playwright.config.ts'), /name: 'walkthrough'[\s\S]*actionTimeout: 20_000/);
+});

@@ -8,8 +8,20 @@ import { advanceContract, must } from '../helpers/business';
 
 export type WalkDocumentType = 'sublease_consent' | 'property_disclosure';
 
+/** 附件二交付區每位收件人那一列預期的狀態標示與能做的動作（畫面文字見 src/lib/case-detail/consent-delivery.ts 與 src/lib/sign-link/copy-consent-link.ts）。 */
+export interface ConsentDeliveryExpect {
+  /** 狀態標示（Badge）的文字。 */
+  status: string;
+  /** 按鈕的名稱（aria-label 以此開頭）。 */
+  action: string;
+}
+
 export interface WalkTarget {
   name: 'local' | 'demo';
+  /** 簽署步驟在摘要「用 API 代替」清單的說明。 */
+  signingGap: string;
+  /** 轉租送簽後，每位承租人那一列預期的狀態與動作。本機不寄信；示範站的信由點點簽沙盒外的郵件服務寄出。 */
+  consentDelivery: ConsentDeliveryExpect;
   /** 簽完一份契約書：每位簽署人簽完，直到網站記為已完成。 */
   completeContract(page: Page, contractId: string): Promise<void>;
   /** 簽完案件的其他簽署文件（附件二、不動產說明書），回傳文件編號。 */
@@ -22,6 +34,9 @@ interface CaseDocuments {
 
 const localTarget: WalkTarget = {
   name: 'local',
+  signingGap: '模擬簽署（POST /api/mock/advance）',
+  // 本機的郵件走 log adapter，平台不寄信：預期是「沒有寄出」，能做的是取得下載連結自行轉交
+  consentDelivery: { status: '沒有寄出', action: '取得下載連結' },
   async completeContract(page, contractId) {
     await advanceContract(page, contractId, 'completed');
   },

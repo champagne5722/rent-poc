@@ -12,7 +12,10 @@ on:
     paths:
       - 'e2e/walkthrough/**'
       - 'scripts/ci/demo-walkthrough*'
-      - 'scripts/e2e/run-e2e.sh'
+      - 'scripts/e2e/**'
+      - 'e2e/helpers/**'
+      - 'e2e/baseline/**'
+      - 'playwright.config.ts'
       - '.github/workflows/walkthrough.yml'
 
 permissions:
@@ -25,7 +28,8 @@ concurrency:
 jobs:
   walkthrough:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # 70 分鐘：安裝與建置約 15 分鐘，加上 5 個業務測試各 600 秒與彙整 60 秒（共 51 分鐘）。e2e/walkthrough/five-businesses.walk.ts 的加總由靜態測試檢查
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -41,6 +45,8 @@ jobs:
         run: scripts/e2e/run-e2e.sh walkthrough
         env:
           WALK_OUT: walkthrough-out
+          # 摘要寫 PR 的 head commit（pull_request 事件的 GITHUB_SHA 是合併用的暫時 commit）
+          WALK_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: 寫入步驟摘要
         if: ${{ always() }}
         run: '[ -f walkthrough-out/summary.md ] && cat walkthrough-out/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "沒有產生走查摘要" >> "$GITHUB_STEP_SUMMARY"'

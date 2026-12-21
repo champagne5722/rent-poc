@@ -47,8 +47,8 @@ export async function newUserContext(
     deviceScaleFactor: options.deviceScaleFactor ?? FIXED_ENVIRONMENT.deviceScaleFactor,
     storageState: options.storageState,
   });
-  // 走查對示範站執行時（WALK_TARGET=demo）用真實時間：示範站的資料與審閱期都以今天計算
-  if (process.env.WALK_TARGET !== 'demo') await context.clock.setFixedTime(FIXED_NOW);
+  // 走查（WALK_REAL_TIME=1，由 run-e2e.sh 的 walkthrough 設定；對示範站執行時 WALK_TARGET=demo）一律用真實時間：伺服器與資料都以今天計算
+  if (process.env.WALK_TARGET !== 'demo' && process.env.WALK_REAL_TIME !== '1') await context.clock.setFixedTime(FIXED_NOW);
   await muteDevServerReload(context);
   for (const init of contextInitializers) await init(context);
   return context;
