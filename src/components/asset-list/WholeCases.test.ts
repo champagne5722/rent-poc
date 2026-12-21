@@ -56,7 +56,8 @@ describe.each([
   it('有「整戶上的案件」一區：寫明涵蓋整戶、不計入租賃單位，案件種類、狀態、主辦與期間，點得進案件詳情', () => {
     const html = render();
     expect(text(html)).toContain('整戶上的案件');
-    expect(text(html)).toContain('涵蓋整戶。整戶已由分租單位取代，不計入租賃單位。');
+    expect(text(html)).toContain('涵蓋整戶・主辦：小日子');
+    expect(text(html)).not.toContain('不計入租賃單位');
     expect(text(html)).toMatch(/包租案件\|+生效中/);
     expect(html).toMatch(/<a[^>]*href="\/cases\/KW"/);
     expect(text(html)).toContain('小日子');
@@ -69,5 +70,28 @@ describe('沒有整戶上的案件', () => {
     const r = { ...row(), wholeCases: undefined };
     expect(renderToStaticMarkup(createElement(AssetListPeek, { row: r }))).not.toContain('整戶上的案件');
     expect(renderToStaticMarkup(createElement(AssetDetailNext, { detail: { ...detail(), wholeCases: undefined } }))).not.toContain('整戶上的案件');
+  });
+});
+
+describe('資產詳情：整戶被取代之後，整戶原本能做的事仍在', () => {
+  const VIEW = { propertyId: 'P1', listing: null, canEdit: true, canPublish: true, canRemovePhotos: true, blockedReason: null, brokers: null, place: { area: null, suggestion: null } };
+  const withExtras = () => ({ ...detail(), listing: VIEW, management: { archived: false, canManage: true, canArchive: true, ownershipRoster: null } }) as never;
+  const html = () => renderToStaticMarkup(createElement(AssetDetailNext, { detail: withExtras() }));
+
+  it('租賃單位分頁的單位只有分租單位，案件只出現一次（在「整戶上的案件」）', () => {
+    const h = html();
+    expect(h).toContain('分租 301');
+    expect(text(h)).toContain('1 個租賃單位');
+    expect(h.match(/href="\/cases\/KW"/g)).toHaveLength(1);
+    expect(h.match(/aria-label="租賃單位"/g)).toHaveLength(1);
+  });
+
+  it('新增分租單位的入口、整戶的刊登區都還在；案件分頁（時間軸）在「案件」分頁，列出整戶這個標的', () => {
+    const h = html();
+    expect(h).toContain('新增分租單位');
+    expect(h).toContain('aria-label="刊登"');
+    const cases = renderToStaticMarkup(createElement(AssetDetailNext, { detail: withExtras(), tab: 'cases' }));
+    expect(cases).toMatch(/href="\/cases\/KW"/);
+    expect(text(cases)).toContain('整戶');
   });
 });

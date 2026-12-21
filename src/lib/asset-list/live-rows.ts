@@ -2,6 +2,7 @@ import { BUSINESS_DEFINITIONS, caseModel, type CaseKind, type CaseState, type Ow
 import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
 import { ENDED_CASE_STATES, flowActionsOf, openUnitIdsOf, type FlowSourceUnitIds, type OrgCapability } from './actions';
+import { isWholeCaseVisible } from './whole-cases';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from './flow';
 import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
@@ -289,7 +290,7 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
   // 整戶被取代後的案件不在「這件物件的租賃單位」上，直接從讀得到的案件找
   const retiredIds = new Set(p.retiredUnitIds ?? []);
   // 整戶上還沒結束的案件（#1258）：可見範圍與租賃單位上的案件相同（自己的物件讀得到的全部，受託的只有自己主辦的）
-  const whole = input.cases.filter((c) => isOpen(c) && (p.owned || c.hostOrgId === input.viewer.orgId) && c.unitIds.some((id) => retiredIds.has(id))).sort(byKind);
+  const whole = input.cases.filter((c) => isOpen(c) && isWholeCaseVisible(c, { orgId: input.viewer.orgId, owned: p.owned }) && c.unitIds.some((id) => retiredIds.has(id))).sort(byKind);
   const retiredUnits = (p.retiredUnitIds ?? []).map((rentalUnitId) => ({
     rentalUnitId,
     cases: input.cases.filter((c) => c.unitIds.includes(rentalUnitId)).map(flowCaseOf),

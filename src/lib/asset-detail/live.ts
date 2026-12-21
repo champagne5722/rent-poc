@@ -1,6 +1,7 @@
 import { BUSINESS_DEFINITIONS, caseModel, RENTAL_MODE_LABEL, type CaseConditions, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts } from '../case-model';
 import { ENDED_CASE_STATES } from '../asset-list/actions';
 import { deriveFlowStatus } from '../asset-list/flow';
+import { isWholeCaseVisible } from '../asset-list/whole-cases';
 import { ASSET_HEALTH_LABEL, type AssetCaseLine, type AssetFact, type AssetHolding, type AssetUnit, type AssetWholeCase } from '../asset-list/row';
 import { statusPresentation } from '../status-presentation';
 import { holdingFacts, managersText, movableHoldingText, movablesText, rentalModeSummary, type LiveMovableHolder } from './derive';
@@ -27,6 +28,8 @@ export interface LiveCase {
   termStart: string | null;
   termEnd: string | null;
   rentalUnitIds: readonly string[];
+  /** 主辦組織的編號。「整戶上的案件」的可見範圍用（asset-list/whole-cases.ts）；沒給時不過濾。 */
+  hostOrgId?: string;
 }
 
 export interface LiveMovable {
@@ -50,8 +53,13 @@ export interface LiveAssetInput {
   /** 持有方式。呼叫者讀不到所有權資料（受託的業者）時是 null。 */
   holding: AssetHolding | null;
   movables: readonly LiveMovable[];
-  /** 被分租單位取代、不單獨出租的整戶的租賃單位編號（#1258）。不列成租賃單位，案件列在「整戶上的案件」。 */
+  /**
+   * 被分租單位取代、不單獨出租的整戶的租賃單位編號（#1258）。它仍在 units 裡（案件時間軸與動產的位置要用它的名稱），
+   * 但不列成租賃單位、不算進租賃單位數與出租方式；它上面還沒結束的案件列在「整戶上的案件」。
+   */
   retiredUnitIds?: readonly string[];
+  /** 看的人與這件物件的關係：「整戶上的案件」的可見範圍和資產列表同一個條件。沒給時不過濾。 */
+  viewer?: { orgId: string; owned: boolean };
   /** 這件資產能新增的案件種類。 */
   availableKinds: readonly CaseKind[];
 }
@@ -107,7 +115,7 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
   const open = (c: LiveCase) => !ENDED_CASE_STATES.has(c.state);
 
   const retired = new Set(input.retiredUnitIds ?? []);
-  const assetUnits: AssetUnit[] = units.map((u) => {
+  const assetUnits: AssetUnit[] = units.filter((u) => !retired.has(u.rentalUnitId)).map((u) => {
     const here = onUnits.filter((c) => c.rentalUnitIds.includes(u.rentalUnitId));
     const view = caseModel.deriveOwnerUnitView(
       { rentalUnitId: u.rentalUnitId, cases: here.filter((c) => c.caseKind !== 'sublease').map(ownerFacts), subleases: here.filter((c) => c.caseKind === 'sublease').map((c) => subleaseFacts(c, u.rentalUnitId)) },
@@ -125,9 +133,10 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
     };
   });
 
-  // 詳情的租賃單位分頁照舊列出被取代的整戶（本來就看得到，#1258 不改）；它上面的案件另外列在「整戶上的案件」
+  // 被取代的整戶不單獨出租，不列成租賃單位（GLOSSARY：租賃單位是可單獨出租的單位；與資產列表、資產總覽一致）。
+  // 它上面還沒結束的案件列在「整戶上的案件」，也仍在案件時間軸與案件數裡
   const wholeCases: AssetWholeCase[] = onUnits
-    .filter((c) => open(c) && c.rentalUnitIds.some((id) => retired.has(id)))
+    .filter((c) => open(c) && isWholeCaseVisible(c, input.viewer) && c.rentalUnitIds.some((id) => retired.has(id)))
     .sort((a, b) => CASE_KIND_ORDER.indexOf(a.caseKind) - CASE_KIND_ORDER.indexOf(b.caseKind) || a.id.localeCompare(b.id))
     .map((c) => ({ id: c.id, ...lineOf(c) }));
 

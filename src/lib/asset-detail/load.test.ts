@@ -77,13 +77,18 @@ describe('屋主讀自己的資產', () => {
     expect(d.units.map((u) => u.label)).toEqual(['整戶']);
   });
 
-  it('分別共有：每位所有權人寫應有部分；整戶與分租單位都列出來，整戶排第一', async () => {
+  it('分別共有：每位所有權人寫應有部分；被分租單位取代的整戶不列成租賃單位，詳情與列表的租賃單位相同', async () => {
     const d = await detailOf('陳家', 'RE-03');
     expect(fact(d, '持有方式')).toEqual(['分別共有']);
     expect(fact(d, '所有權人')[0]).toMatch(/1\/2/);
-    // 物件的整戶單位（後綴 0000）加四個分租單位，整戶排第一
-    expect(d.units).toHaveLength(5);
-    expect(d.units.map((u) => u.label)).toEqual(['整戶', '0001 套房', '0002 套房', '0003 雅房', '0004 雅房']);
+    // 物件的整戶單位（後綴 0000）已被四個分租單位取代：租賃單位是可單獨出租的單位（GLOSSARY），只列四個分租單位
+    expect(d.units.map((u) => u.label)).toEqual(['0001 套房', '0002 套房', '0003 雅房', '0004 雅房']);
+    // 兩頁的單位數相同：資產列表的同一件物件
+    const rc = await rcOf('陳家');
+    const input = await withTx(toDbContext(rc), (tx) => readLiveAssetInput(tx, rc.orgId, new Date(), { cases: true, movables: true }));
+    const row = buildLiveAssetRows(input).find((r): r is PropertyAssetRow => r.view === 'property' && r.established && r.id === d.id);
+    expect(row!.units).toHaveLength(d.units.length);
+    expect(row!.units.map((u) => u.label)).toEqual(d.units.map((u) => u.label));
   });
 
   it('公同共有：持有方式與依據寫得出來，資料沒記依據時寫未載明', async () => {

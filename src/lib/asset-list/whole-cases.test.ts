@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
+import { activateCase, activateMandate, grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
 import { withTx } from '../pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
@@ -46,17 +46,19 @@ type Kind = (typeof KINDS)[number];
 const CASE_NAME: Record<Kind, string> = { master_lease: '包租案件', management: '委託管理案件', letting_mandate: '委託租賃案件' };
 
 /** 業者持有申請涵蓋的整戶，在整戶上建好案件，再新增分租單位。回傳案件編號與物件編號。 */
-async function wholeWithCaseThenSublet(kind: Kind, { sublet = true } = {}) {
+async function wholeWithCaseThenSublet(kind: Kind, { sublet = true, active = false }: { sublet?: boolean; active?: boolean } = {}) {
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind, submittedByPartyId: WANG });
   actAsContext(rc());
   const body = kind === 'master_lease' ? { property_id: granted.propertyId, case_kind: kind, request_id: granted.requestId } : kind === 'management' ? { case_kind: kind, request_id: granted.requestId } : { case_kind: kind, request_id: granted.requestId, rental_unit_id: granted.unitId };
   const created = await postBody(body);
   expect(created.status).toBe(201);
   const id = await withTx(toDbContext(rc()), async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE case_kind = $1`, [kind])).rows[0]!.id);
+  if (active) await activateCase(kit, kit.orgA, id);
   if (sublet) {
     const res = await postSublet(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ label: '301', confirmed: true }) }), { params: Promise.resolve({ id: granted.propertyId }) });
     expect(res.status).toBe(201);
   }
+  actAsContext(rc());
   return { caseId: id, propertyId: granted.propertyId };
 }
 
@@ -121,5 +123,32 @@ describe('整戶沒有被分租單位取代', () => {
     expect(row!.units[0]!.cases).toHaveLength(1);
     expect(detail!.wholeCases ?? []).toEqual([]);
     expect(detail!.timeline.flatMap((g) => g.entries.map((e) => e.id))).toEqual([caseId]);
+  });
+});
+
+describe.each(KINDS)('整戶上的案件已生效，新增分租單位之後：%s', (kind) => {
+  it('兩頁都列出，狀態是生效中，且不算進租賃單位', async () => {
+    const { caseId, propertyId } = await wholeWithCaseThenSublet(kind, { active: true });
+    const { row, detail } = await pages(propertyId);
+    for (const whole of [row!.wholeCases, detail!.wholeCases]) expect(whole).toMatchObject([{ id: caseId, kind, state: 'active', stateLabel: '生效中' }]);
+    expect(row!.currentFlow).toContain('生效中');
+    expect(row!.units.map((u) => u.label)).toEqual(['301']);
+    expect(detail!.units.map((u) => u.label)).toEqual(['301']);
+    expect(detail!.units).toHaveLength(row!.units.length);
+  });
+});
+
+describe('屋主自己分租之後', () => {
+  it('屋主（案件的委託人）的兩頁看得到業者主辦的整戶案件：自己的物件列出讀得到的全部；租賃單位只有分租單位', async () => {
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
+    const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: TEST_PARTY_ID, scopes: ['repair'] });
+    actAsContext(rc(kit.orgB));
+    const res = await postSublet(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ label: '301', confirmed: true }) }), { params: Promise.resolve({ id: granted.ownerPropertyId }) });
+    expect(res.status).toBe(201);
+    const { row, detail } = await pages(granted.ownerPropertyId, kit.orgB);
+    expect(row!.wholeCases).toMatchObject([{ id: mandate.caseId, kind: 'management', state: 'active', stateLabel: '生效中' }]);
+    expect(detail!.wholeCases).toEqual(row!.wholeCases);
+    expect(row!.units.map((u) => u.label)).toEqual(['301']);
+    expect(detail!.units.map((u) => u.label)).toEqual(['301']);
   });
 });

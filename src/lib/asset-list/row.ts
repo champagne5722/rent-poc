@@ -65,7 +65,8 @@ export interface AssetWholeCase extends AssetCaseLine {
 
 /** 資產列表的摘要與資產詳情共用的字，兩頁說法一致。 */
 export const WHOLE_CASES_TITLE = '整戶上的案件';
-export const WHOLE_CASES_NOTE = '涵蓋整戶。整戶已由分租單位取代，不計入租賃單位。';
+/** 每一列寫明它涵蓋整戶（整戶已由分租單位取代，不計入租賃單位）。 */
+export const WHOLE_CASES_SCOPE = '涵蓋整戶';
 
 export interface AssetUnitMovable {
   name: string;

@@ -183,19 +183,36 @@ describe('整戶被分租單位取代之後，整戶上的案件（#1258）', ()
     expect(d.wholeCases).toEqual([{ id: 'KW', kind: 'master_lease', caseName: '包租案件', state: 'active', stateLabel: '生效中', host: '小日子', term: '2026-01-01 至 2028-12-31' }]);
   });
 
-  it('租賃單位分頁照舊列出整戶（本來就看得到），案件仍在時間軸與案件數裡，屬性欄的出租方式不變', () => {
+  it('被取代的整戶不列成租賃單位，也不算進租賃單位數與出租方式；案件仍在時間軸與案件數裡', () => {
     const d = buildLiveAssetDetail(base([mk()]), TODAY);
     const without = buildLiveAssetDetail(base([]), TODAY);
-    expect(d.units.map((u) => u.label)).toEqual(['整戶', '301', '302']);
-    expect(d.units.slice(1)).toEqual(without.units.slice(1));
+    expect(d.units.map((u) => u.label)).toEqual(['301', '302']);
+    expect(d.units).toEqual(without.units);
     expect(d.caseCount).toBe(1);
-    expect(d.timeline.flatMap((g) => g.entries.map((e) => e.id))).toEqual(['KW']);
-    expect(fact(d, '出租方式')).toEqual(['包租包管（1 個租賃單位）、還沒有出租安排（2 個租賃單位）']); // 與整戶仍列出時相同
+    expect(d.timeline.flatMap((g) => g.entries.map((e) => [e.id, e.units]))).toEqual([['KW', ['整戶']]]);
+    expect(fact(d, '出租方式')).toEqual(['還沒有出租安排']);
+    expect(d.wholeCases).toHaveLength(1);
+  });
+
+  it('整戶原本能做的事沒有消失：放在整戶的動產仍列在動產區（位置寫整戶）；管理方照舊', () => {
+    const movables = [{ name: '冷氣', quantity: 1, service: false, rentalUnitId: 'U0', holders: [] }];
+    const d = buildLiveAssetDetail({ ...base([mk({ caseKind: 'management' })]), movables }, TODAY);
+    expect(d.movables).toMatchObject([{ name: '冷氣', place: '整戶' }]);
+    expect(fact(d, '動產')[0]).toContain('1 項');
+    expect(fact(d, '管理方')[0]).toContain('小日子');
+  });
+
+  it('可見範圍和資產列表同一個條件：受託的物件只列自己主辦的案件，自己的物件列出讀得到的全部', () => {
+    const other = mk({ id: 'KO', hostOrgId: 'ORG-ELSE', hostOrgName: '別家業者' });
+    const mine = mk({ id: 'KM', hostOrgId: 'ORG-ME' });
+    const ids = (viewer: { orgId: string; owned: boolean }) => (buildLiveAssetDetail({ ...base([other, mine]), viewer }, TODAY).wholeCases ?? []).map((c) => c.id);
+    expect(ids({ orgId: 'ORG-ME', owned: false })).toEqual(['KM']);
+    expect(ids({ orgId: 'ORG-ME', owned: true })).toEqual(['KM', 'KO']);
   });
 
   it('已結束的案件、沒有被取代的整戶：整戶上的案件是空的', () => {
     expect(buildLiveAssetDetail(base([mk({ state: 'closed' })]), TODAY).wholeCases ?? []).toEqual([]);
     expect(buildLiveAssetDetail(input({ cases: [mk()] }), TODAY).wholeCases ?? []).toEqual([]);
-    expect(buildLiveAssetDetail(input({ cases: [mk()] }), TODAY).units.map((u) => u.label)).toEqual(['整戶']);
+    expect(buildLiveAssetDetail(input({ cases: [mk()] }), TODAY).units.map((u) => u.label)).toEqual(['整戶']); // 沒被取代的整戶照舊是租賃單位
   });
 });

@@ -187,6 +187,7 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
       size: property.size,
       units,
       retiredUnitIds: retiredUnits.map((u) => u.rentalUnitId),
+      viewer: { orgId: rc.orgId, owned: property.source === null },
       cases,
       publicListingUnitIds: await publicListingUnits(tx, unitIds),
       holding,
