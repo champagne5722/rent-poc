@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { ClipboardUnsupportedError, type SignLinkClipboard } from './copy-sign-link';
+import { issueConsentLink } from '@/components/case-detail/consent-delivery-api';
 import { CONSENT_LINK_TEXT, createConsentLinkCopy, type ConsentLinkFetch } from './copy-consent-link';
 
 // 取得轉租同意確認書的連結（#1051）。和簽署連結（#979）一樣不顯示網址、在點擊當下複製；
@@ -15,9 +16,10 @@ const denied = () => Object.assign(new Error('denied'), { name: 'NotAllowedError
 
 describe('文字', () => {
   it('按鈕、回饋與標題寫出收件人姓名', () => {
-    expect(CONSENT_LINK_TEXT.button('李小姐')).toBe('取得李小姐的連結');
-    expect(CONSENT_LINK_TEXT.copied('李小姐')).toBe('已複製李小姐的連結');
-    expect(CONSENT_LINK_TEXT.copyFailedTitle('李小姐')).toBe('無法複製李小姐的連結');
+    expect(CONSENT_LINK_TEXT.button).toBe('取得下載連結');
+    expect(CONSENT_LINK_TEXT.buttonLabel('李小姐')).toBe('取得下載連結：李小姐的轉租同意確認書');
+    expect(CONSENT_LINK_TEXT.copied('李小姐')).toBe('已複製李小姐的轉租同意確認書連結');
+    expect(CONSENT_LINK_TEXT.copyFailedTitle('李小姐')).toBe('無法複製李小姐的轉租同意確認書連結');
   });
 });
 
@@ -27,7 +29,7 @@ describe('複製成功', () => {
     const copy = createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink: found, clipboard: textOnly(writeText) });
     const outcome = await copy.run();
     expect(writeText).toHaveBeenCalledWith(LINK);
-    expect(outcome).toEqual({ kind: 'copied', message: '已複製李小姐的連結', expiresAt: '2026-12-29T02:00:00.000Z' });
+    expect(outcome).toEqual({ kind: 'copied', message: '已複製李小姐的轉租同意確認書連結', expiresAt: '2026-12-29T02:00:00.000Z' });
     expect(JSON.stringify(outcome)).not.toContain('sublease-consent');
   });
 
@@ -53,21 +55,56 @@ describe('複製成功', () => {
 });
 
 describe('取得連結失敗', () => {
-  it('回取得失敗與原因，不是複製失敗；沒有取得連結', async () => {
+  it('後端明確拒絕（4xx）：寫後端的原因，不再接「請稍後再按一次」；沒有取得連結', async () => {
     const writeLazy = vi.fn(async (text: Promise<string>) => void (await text));
-    const copy = createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink: async () => ({ ok: false, message: '同一位收件人 24 小時內最多重寄 3 次' }), clipboard: { writeLazy, writeText: vi.fn() } });
+    const copy = createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink: async () => ({ ok: false, unknown: false, message: '轉租同意確認書沒有電子檔，請交付紙本給這位收件人' }), clipboard: { writeLazy, writeText: vi.fn() } });
     const outcome = await copy.run();
-    expect(outcome).toEqual({ kind: 'fetch_failed', message: CONSENT_LINK_TEXT.fetchFailed('同一位收件人 24 小時內最多重寄 3 次') });
+    expect(outcome).toEqual({ kind: 'fetch_failed', unknown: false, message: '取得連結失敗：轉租同意確認書沒有電子檔，請交付紙本給這位收件人' });
     expect(copy.hasLink()).toBe(false);
   });
 
+  it('沒有原因：由固定句子補，只出現一次「請稍後再按一次」', async () => {
+    const copy = createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink: async () => ({ ok: false, unknown: false, message: '' }), clipboard: textOnly(vi.fn()) });
+    const outcome = await copy.run();
+    expect(outcome).toEqual({ kind: 'fetch_failed', unknown: false, message: '取得連結失敗：系統暫時無法回應。請稍後再按一次。' });
+  });
+
+  it('API 層與複製層接起來：4xx 的訊息只寫一次原因，5xx 與網路中斷寫結果不明', async () => {
+    const via = (fetcher: typeof fetch) => createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink: () => issueConsentLink('C1', 'P1', fetcher), clipboard: textOnly(vi.fn()) }).run();
+    const rejected = await via(async () => new Response(JSON.stringify({ error: '同一位收件人 24 小時內最多重寄 3 次' }), { status: 429 }));
+    expect(rejected).toEqual({ kind: 'fetch_failed', unknown: false, message: '取得連結失敗：同一位收件人 24 小時內最多重寄 3 次' });
+    const bare = await via(async () => new Response('x', { status: 403 }));
+    expect(bare).toEqual({ kind: 'fetch_failed', unknown: false, message: '取得連結失敗：系統暫時無法回應。請稍後再按一次。' });
+    for (const fetcher of [
+      async () => new Response('x', { status: 500 }),
+      async () => {
+        throw new TypeError('fetch failed');
+      },
+    ]) {
+      expect(await via(fetcher)).toEqual({ kind: 'fetch_failed', unknown: true, message: CONSENT_LINK_TEXT.fetchUnknown });
+    }
+    expect(CONSENT_LINK_TEXT.fetchUnknown).toContain('先前的連結可能已失效');
+    expect(CONSENT_LINK_TEXT.fetchUnknown).toContain('請再取得一次');
+  });
+
   it('取得失敗後再按一次，會再取得一次（連結還沒取得）', async () => {
-    const fetchLink = vi.fn<ConsentLinkFetch>().mockResolvedValueOnce({ ok: false, message: '' }).mockResolvedValueOnce({ ok: true, data: { linkPath: PATH, expiresAt: '2026-12-29T02:00:00.000Z' } });
+    const fetchLink = vi.fn<ConsentLinkFetch>().mockResolvedValueOnce({ ok: false, unknown: false, message: '' }).mockResolvedValueOnce({ ok: true, data: { linkPath: PATH, expiresAt: '2026-12-29T02:00:00.000Z' } });
     const writeText = vi.fn(async () => undefined);
     const copy = createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink, clipboard: textOnly(writeText) });
     expect((await copy.run()).kind).toBe('fetch_failed');
     expect((await copy.run()).kind).toBe('copied');
     expect(fetchLink).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('瀏覽器不支援剪貼簿', () => {
+  it('在取得連結之前就說明，不呼叫取得（取得會讓先前的連結作廢）', async () => {
+    const fetchLink = vi.fn(found);
+    const copy = createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink, clipboard: { writeText: vi.fn(), unsupported: true } });
+    const outcome = await copy.run();
+    expect(outcome).toMatchObject({ kind: 'unsupported' });
+    expect(outcome.kind === 'unsupported' && outcome.message).toContain('不支援');
+    expect(fetchLink).not.toHaveBeenCalled();
   });
 });
 
@@ -78,7 +115,7 @@ describe('複製失敗後再試一次', () => {
     });
     const copy = createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink: found, clipboard: textOnly(writeText) });
     const outcome = await copy.run();
-    expect(outcome).toMatchObject({ kind: 'copy_blocked', cause: 'denied', title: '無法複製李小姐的連結', expiresAt: '2026-12-29T02:00:00.000Z' });
+    expect(outcome).toMatchObject({ kind: 'copy_blocked', cause: 'denied', title: '無法複製李小姐的轉租同意確認書連結' });
     expect(JSON.stringify(outcome)).not.toContain('sublease-consent');
     expect(copy.hasLink()).toBe(true);
   });
@@ -89,7 +126,7 @@ describe('複製失敗後再試一次', () => {
     const copy = createConsentLinkCopy({ name: '李小姐', origin: ORIGIN, fetchLink, clipboard: textOnly(writeText) });
     expect((await copy.run()).kind).toBe('copy_blocked');
     const second = await copy.run();
-    expect(second).toEqual({ kind: 'copied', message: '已複製李小姐的連結', expiresAt: '2026-12-29T02:00:00.000Z' });
+    expect(second).toEqual({ kind: 'copied', message: '已複製李小姐的轉租同意確認書連結', expiresAt: '2026-12-29T02:00:00.000Z' });
     expect(fetchLink).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenNthCalledWith(1, LINK);

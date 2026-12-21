@@ -206,7 +206,7 @@ export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextPro
           members={detail.members}
           canAddCoLessee={detail.canAddCoLessee === true}
           canCorrectEmail={detail.canCorrectMemberEmail === true}
-          consentLinkAffected={detail.consentDelivery?.applicable === true}
+          consent={detail.consentDelivery?.applicable === true ? detail.consentDelivery : null}
         />
       )}
       {/* 委託管理與委託租賃的到期與終止（#1044）：生效中是 danger 的終止入口，結束後是結果說明；只給主辦組織 */}

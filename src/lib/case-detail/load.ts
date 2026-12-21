@@ -534,12 +534,12 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     prerequisites.push({ own: true, caseName: caseNameOf(b.caseKind), effective: false, stateLabel: '還沒有連結前提案件', caseId: null });
   }
 
-  // 轉租案件的「通知出租人」項目：狀態字、下一步與圖示換成寄送結果（#1050）
   // 轉租案件的「轉租同意確認書的交付」區（#1051）：送簽之後，每位承租人與共同承租人各一列。先查案件種類，其他案件不讀
   const consentDelivery =
     record.caseKind === 'sublease' && can?.readConsentDelivery === true
       ? consentDeliveryView(await getConsentDeliveryStatus(tx, caseId), { send: can.sendConsentDelivery === true, correctEmail: canAddCoLessee, caseState: record.state })
       : null;
+  // 轉租案件的「通知出租人」項目：狀態字、下一步與圖示換成寄送結果（#1050）
   const lessorNotice = documents.noticeStatus && can?.readOwnerNotice === true ? lessorNoticeView(documents.noticeStatus, { send: can?.sendOwnerNotice === true, record: can?.recordOwnerNotice === true }, today) : null;
   const withNotice = (i: CaseDetailItem): CaseDetailItem => (lessorNotice && i.requirementKey === 'sublease.lessor_notice' ? { ...i, ...lessorNoticeItemWords(lessorNotice) } : i);
   // 共有人同意書那一項：還沒完成時，下一步寫出原因（還缺同意、出面的屋主不在所有權部上、來源申請已經無效）

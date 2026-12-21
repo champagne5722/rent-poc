@@ -6,10 +6,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
 import type { CaseDetailConsentDelivery, CaseDetailConsentRecipient } from '@/lib/case-detail/view';
-import { taipeiDateOf } from '@/lib/review-period';
-import { CONSENT_LINK_TEXT, createConsentLinkCopy, type ConsentLinkCopy, type ConsentLinkOutcome } from '@/lib/sign-link/copy-consent-link';
+import { CONSENT_LINK_TEXT, createConsentLinkCopy, type ConsentLinkCopy } from '@/lib/sign-link/copy-consent-link';
 import { cn } from '@/lib/utils';
 import { issueConsentLink, resendConsentDelivery } from './consent-delivery-api';
+import { INITIAL_LINK_FLOW, linkFlowClosed, linkFlowSettled, linkFlowStarted, resendSettled, type LinkFlowView } from './consent-link-flow';
+import { BADGE_VARIANT, Row } from './section-parts';
 
 // 轉租案件概況的「轉租同意確認書的交付」區（#1051，條例第 29 條第 2 項，後端 #1053）。
 // 轉租契約書送簽時，系統把出租人同意轉租的文件交給每一位承租人與共同承租人，每人一份連結；這一區一人一列，寫出各自的狀態。
@@ -23,36 +24,56 @@ export const CONSENT_DELIVERY_TEXT = {
   title: '轉租同意確認書的交付',
   cancel: '取消',
   close: '關閉',
-  resendButton: (name: string) => `重寄給${name}`,
-  resendTitle: (name: string) => `重寄給${name}？`,
-  resendWarning: (name: string, email: string | null) => `會再寄一封交付信${email ? `到 ${email}` : ''}。信寄出後，先前寄給${name}的連結會失效。同一位收件人 24 小時內最多重寄 3 次。`,
+  resendButton: '重寄',
+  resendLabel: (name: string) => `重寄給${name}`,
   resendConfirm: '確認重寄',
   resendBusy: '重寄中…',
-  linkTitle: (name: string) => `取得${name}的連結？`,
-  linkWarning: (name: string) => `取得新連結後，先前交給${name}的連結會立刻失效，包括已寄出的信裡的連結。其他人的連結不受影響。`,
-  linkHow: '連結會複製到剪貼簿，畫面不顯示網址。這個連結之後不能再取得，要用時得重新取得。',
   linkConfirm: '取得並複製連結',
   linkBusy: '取得中…',
-  expires: (date: string) => `連結有效到 ${date}。`,
 } as const;
 
-const BADGE_VARIANT = { done: 'secondary', current: 'outline', error: 'destructive' } as const;
+/** 重寄確認視窗的標題與說明。說明只放在視窗的說明欄，讓輔助科技讀一次。 */
+export function resendWords(name: string): { title: string; description: string } {
+  return {
+    title: `重寄給${name}？`,
+    description: `會再寄一封交付信。信寄出後，先前交給${name}的連結（包括你自己轉交的）會失效，寄出後收不回。同一位收件人 24 小時內最多重寄 3 次。`,
+  };
+}
 
-/** 取得連結的確認視窗內容：先講失效，再講怎麼拿到連結。取得失敗時寫原因；複製被擋下時寫原因、下一步與連結取不回來。 */
-export function LinkDialogBody({ name, error, blocked }: { name: string; error: string | null; blocked: { title: string; message: string } | null }) {
-  if (blocked) {
-    return (
-      <div role="alert" className="flex flex-col gap-1.5 text-sm">
-        <p className="font-medium">{blocked.title}</p>
-        <p className="break-words">{blocked.message}</p>
-        <p className="text-muted-foreground">{CONSENT_LINK_TEXT.blockedNote}</p>
-      </div>
-    );
-  }
+/** 重寄確認視窗的本文：收件的 email（長地址能換行）與失敗的原因。 */
+export function ResendDialogBody({ name, email, error }: { name: string; email: string | null; error: string | null }) {
+  return (
+    <>
+      <dl className="border-t">
+        <Row label="收件人">
+          <span className="break-all">{email ?? name}</span>
+        </Row>
+      </dl>
+      {error && (
+        <p role="alert" className="break-words text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** 取得連結視窗的標題與說明。複製被擋下時換成無法複製與原因；說明只放在視窗的說明欄，讓輔助科技讀一次。 */
+export function linkDialogWords(name: string, blocked: { title: string; message: string } | null): { title: string; description: string } {
+  if (blocked) return { title: blocked.title, description: blocked.message };
+  return {
+    title: `取得${name}的轉租同意確認書連結？`,
+    description: `取得新連結後，先前交給${name}的連結會立刻失效，包括已寄出的信裡的連結，以及你自己轉交的。其他人的連結不受影響。`,
+  };
+}
+
+/** 取得連結視窗的本文：怎麼拿到連結；寄送中時寫排隊中的信不會再寄；取得失敗或結果不明時寫原因；複製被擋下時寫連結已取得與取不回來。 */
+export function LinkDialogBody({ error, blocked, queued }: { error: string | null; blocked: boolean; queued: boolean }) {
+  if (blocked) return <p className="text-sm text-muted-foreground">{CONSENT_LINK_TEXT.blockedNote}</p>;
   return (
     <div className="flex flex-col gap-1.5 text-sm">
-      <p>{CONSENT_DELIVERY_TEXT.linkWarning(name)}</p>
-      <p className="text-muted-foreground">{CONSENT_DELIVERY_TEXT.linkHow}</p>
+      <p className="text-muted-foreground">連結會複製到剪貼簿，畫面不顯示網址。這個連結之後不能再取得，要用時得重新取得。</p>
+      {queued && <p className="text-muted-foreground">這位的交付信還在排隊，取得連結後排隊中的信不會再寄。</p>}
       {error && (
         <p role="alert" className="break-words text-destructive">
           {error}
@@ -67,6 +88,7 @@ function ResendAction({ caseId, recipient, onDone }: { caseId: string; recipient
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const words = resendWords(recipient.name);
   const close = () => {
     setOpen(false);
     setError(null);
@@ -75,20 +97,17 @@ function ResendAction({ caseId, recipient, onDone }: { caseId: string; recipient
     if (busy) return;
     setBusy(true);
     setError(null);
-    const result = await resendConsentDelivery(caseId, recipient.partyId);
+    const settled = resendSettled(recipient.name, await resendConsentDelivery(caseId, recipient.partyId));
     setBusy(false);
-    if (!result.ok) {
-      setError(result.message);
-      return;
-    }
-    close();
-    onDone(`${recipient.name}：${result.message}`);
-    router.refresh();
+    setError(settled.error);
+    if (settled.close) close();
+    if (settled.feedback) onDone(settled.feedback);
+    if (settled.refresh) router.refresh();
   };
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        {CONSENT_DELIVERY_TEXT.resendButton(recipient.name)}
+      <Button size="sm" variant="outline" aria-label={CONSENT_DELIVERY_TEXT.resendLabel(recipient.name)} onClick={() => setOpen(true)}>
+        {CONSENT_DELIVERY_TEXT.resendButton}
       </Button>
       <AlertDialog
         open={open}
@@ -100,14 +119,10 @@ function ResendAction({ caseId, recipient, onDone }: { caseId: string; recipient
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{CONSENT_DELIVERY_TEXT.resendTitle(recipient.name)}</AlertDialogTitle>
-            <AlertDialogDescription>{CONSENT_DELIVERY_TEXT.resendWarning(recipient.name, recipient.email)}</AlertDialogDescription>
+            <AlertDialogTitle>{words.title}</AlertDialogTitle>
+            <AlertDialogDescription>{words.description}</AlertDialogDescription>
           </AlertDialogHeader>
-          {error && (
-            <p role="alert" className="break-words text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          <ResendDialogBody name={recipient.name} email={recipient.email} error={error} />
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>{CONSENT_DELIVERY_TEXT.cancel}</AlertDialogCancel>
             <AlertDialogAction
@@ -130,48 +145,36 @@ function ResendAction({ caseId, recipient, onDone }: { caseId: string; recipient
 function LinkAction({ caseId, recipient, onDone }: { caseId: string; recipient: CaseDetailConsentRecipient; onDone: (message: string) => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [blocked, setBlocked] = useState<{ title: string; message: string } | null>(null);
+  const [flow, setFlow] = useState<LinkFlowView>(INITIAL_LINK_FLOW);
   // 取得的連結只放在這個物件裡，不進 state、不進畫面。複製被擋下之後再試一次，用的是同一個物件，所以不會再取得一次
   const copier = useRef<ConsentLinkCopy | null>(null);
+  const words = linkDialogWords(recipient.name, flow.blocked);
 
-  const finish = () => {
-    const issued = copier.current?.hasLink() === true;
+  const finish = (view: LinkFlowView) => {
     copier.current = null;
     setOpen(false);
-    setError(null);
-    setBlocked(null);
-    // 連結已取得（先前的連結已失效）：重新讀取，狀態改成已取得連結
-    if (issued) router.refresh();
-  };
-
-  const handle = (outcome: ConsentLinkOutcome) => {
-    setBusy(false);
-    if (outcome.kind === 'copied') {
-      // finish 會重新讀取：連結已取得，狀態改成已取得連結
-      finish();
-      onDone(`${outcome.message}。${CONSENT_DELIVERY_TEXT.expires(taipeiDateOf(new Date(outcome.expiresAt)))}先前的連結已失效。`);
-      return;
-    }
-    if (outcome.kind === 'fetch_failed') {
-      setError(outcome.message);
-      return;
-    }
-    setBlocked({ title: outcome.title, message: outcome.message });
+    setFlow(INITIAL_LINK_FLOW);
+    // 連結已取得，或結果不明：先前的連結可能已失效，重新讀取頁面
+    if (linkFlowClosed(view).refresh) router.refresh();
   };
 
   // 必須在點擊的同一個同步動作裡開始複製（Safari）：這裡不得有 await
   const confirm = () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
+    if (flow.busy) return;
+    setFlow(linkFlowStarted(flow));
     copier.current ??= createConsentLinkCopy({
       name: recipient.name,
       origin: window.location.origin,
       fetchLink: () => issueConsentLink(caseId, recipient.partyId),
     });
-    void copier.current.run().then(handle);
+    const started = linkFlowStarted(flow);
+    void copier.current.run().then((outcome) => {
+      const settled = linkFlowSettled(started, outcome);
+      if (settled.close) {
+        finish(settled.view);
+        if (settled.feedback) onDone(settled.feedback);
+      } else setFlow(settled.view);
+    });
   };
 
   return (
@@ -179,38 +182,39 @@ function LinkAction({ caseId, recipient, onDone }: { caseId: string; recipient: 
       <Button
         size="sm"
         variant="outline"
+        aria-label={CONSENT_LINK_TEXT.buttonLabel(recipient.name)}
         onClick={() => {
-          setError(null);
+          setFlow(INITIAL_LINK_FLOW);
           setOpen(true);
         }}
       >
-        {CONSENT_LINK_TEXT.button(recipient.name)}
+        {CONSENT_LINK_TEXT.button}
       </Button>
       <AlertDialog
         open={open}
         onOpenChange={(next) => {
-          if (busy) return;
+          if (flow.busy) return;
           if (next) setOpen(true);
-          else finish();
+          else finish(flow);
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{CONSENT_DELIVERY_TEXT.linkTitle(recipient.name)}</AlertDialogTitle>
-            <AlertDialogDescription className="sr-only">{CONSENT_DELIVERY_TEXT.linkWarning(recipient.name)}</AlertDialogDescription>
+            <AlertDialogTitle>{words.title}</AlertDialogTitle>
+            <AlertDialogDescription>{words.description}</AlertDialogDescription>
           </AlertDialogHeader>
-          <LinkDialogBody name={recipient.name} error={error} blocked={blocked} />
+          <LinkDialogBody error={flow.error} blocked={flow.blocked !== null} queued={recipient.queued} />
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>{blocked ? CONSENT_DELIVERY_TEXT.close : CONSENT_DELIVERY_TEXT.cancel}</AlertDialogCancel>
+            <AlertDialogCancel disabled={flow.busy}>{flow.blocked ? CONSENT_DELIVERY_TEXT.close : CONSENT_DELIVERY_TEXT.cancel}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={busy}
-              aria-busy={busy}
+              disabled={flow.busy}
+              aria-busy={flow.busy}
               onClick={(event) => {
                 event.preventDefault();
                 confirm();
               }}
             >
-              {busy ? CONSENT_DELIVERY_TEXT.linkBusy : blocked ? CONSENT_LINK_TEXT.retry : CONSENT_DELIVERY_TEXT.linkConfirm}
+              {flow.busy ? CONSENT_DELIVERY_TEXT.linkBusy : flow.blocked ? CONSENT_LINK_TEXT.retry : CONSENT_DELIVERY_TEXT.linkConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

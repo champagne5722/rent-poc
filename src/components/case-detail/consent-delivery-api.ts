@@ -5,7 +5,11 @@
 const NETWORK_FAILED = '網路連線失敗，請檢查連線後再試';
 const RESEND_DONE = '已排入重寄，寄出後這裡會顯示結果。';
 
-export type IssueLinkResult = { ok: true; data: { linkPath: string; expiresAt: string } } | { ok: false; message: string };
+/**
+ * unknown 是 false：後端明確拒絕（4xx），沒有取得連結，message 是後端的原因（沒有時是空字串，由畫面補固定句子）。
+ * unknown 是 true：結果不明（網路中斷、逾時、5xx、201 缺欄位）。後端可能已提交，這位先前的連結可能已失效，但新連結沒有送到。
+ */
+export type IssueLinkResult = { ok: true; data: { linkPath: string; expiresAt: string } } | { ok: false; unknown: boolean; message: string };
 export type ResendResult = { ok: true; message: string } | { ok: false; message: string };
 
 const base = (caseId: string) => `/api/cases/${encodeURIComponent(caseId)}/sublease-consent-delivery`;
@@ -15,13 +19,16 @@ const body = (partyId: string | null) => JSON.stringify({ recipient_party_id: pa
 export async function issueConsentLink(caseId: string, partyId: string | null, fetcher: typeof fetch = fetch): Promise<IssueLinkResult> {
   try {
     const response = await fetcher(`${base(caseId)}/link`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body(partyId), cache: 'no-store' });
-    const payload = (await response.json().catch(() => ({}))) as { error?: string; data?: { link_path?: unknown; link_expires_at?: unknown } };
-    if (!response.ok) return { ok: false, message: payload.error ?? '取得連結失敗，請再試一次' };
+    if (response.status >= 400 && response.status < 500) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: unknown };
+      return { ok: false, unknown: false, message: typeof payload.error === 'string' ? payload.error : '' };
+    }
+    const payload = (await response.json().catch(() => ({}))) as { data?: { link_path?: unknown; link_expires_at?: unknown } };
     const { link_path: linkPath, link_expires_at: expiresAt } = payload.data ?? {};
-    if (typeof linkPath !== 'string' || typeof expiresAt !== 'string') return { ok: false, message: '取得連結失敗，請再試一次' };
+    if (!response.ok || typeof linkPath !== 'string' || typeof expiresAt !== 'string') return { ok: false, unknown: true, message: '' };
     return { ok: true, data: { linkPath, expiresAt } };
   } catch {
-    return { ok: false, message: NETWORK_FAILED };
+    return { ok: false, unknown: true, message: '' };
   }
 }
 

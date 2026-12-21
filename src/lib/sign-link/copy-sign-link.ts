@@ -38,6 +38,8 @@ export interface SignLinkClipboard {
   /** 在點擊當下同步呼叫，由瀏覽器等文字的 Promise 完成再寫入。沒有時退回 writeText。 */
   writeLazy?: (text: Promise<string>) => Promise<void>;
   writeText: (text: string) => Promise<void>;
+  /** 這個瀏覽器完全不能寫剪貼簿。呼叫端有代價的動作（例如取得連結會讓先前的連結作廢）要在動作之前檢查。 */
+  unsupported?: boolean;
 }
 
 export class ClipboardUnsupportedError extends Error {
@@ -54,6 +56,7 @@ export function createBrowserClipboard(): SignLinkClipboard {
   const clip = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
   const canLazy = !!clip && typeof clip.write === 'function' && typeof ClipboardItem !== 'undefined';
   return {
+    unsupported: !canLazy && (!clip || typeof clip.writeText !== 'function'),
     writeLazy: canLazy
       ? (text) => clip.write([new ClipboardItem({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) })])
       : undefined,
@@ -70,30 +73,59 @@ export function causeOf(e: unknown): CopyBlockedCause {
   return 'unknown';
 }
 
+/** 查詢的結果。F 是失敗時多帶的欄位（例如結果是否不明）。 */
+export type Lookup<D, F extends object = object> = { ok: true; data: D } | ({ ok: false; message: string } & F);
+
+export type LookedUpCopy<D, F extends object = object> = { kind: 'copied'; data: D } | { kind: 'lookup_failed'; failure: { message: string } & F } | { kind: 'blocked'; cause: unknown; data: D };
+
+/**
+ * 「現查再複製」的共用流程（簽署連結與轉租同意確認書的連結共用）。必須在點擊事件裡同步呼叫（呼叫前不得有 await）。
+ * 優先走 ClipboardItem：點擊當下就把「查詢結果的 Promise」交給剪貼簿，由瀏覽器等它；沒有時才查完再 writeText。
+ * `onFound` 在查到結果時呼叫（即使之後複製失敗也會呼叫），讓呼叫端留下查到的資料。
+ */
+export async function copyLookedUp<D, F extends object = object>(
+  clipboard: SignLinkClipboard,
+  fetchData: () => Promise<Lookup<D, F>>,
+  textOf: (data: D) => string,
+  onFound?: (data: D) => void,
+  /** 查詢本身丟出例外時的失敗內容。 */
+  thrown: { message: string } & F = { message: '' } as { message: string } & F,
+): Promise<LookedUpCopy<D, F>> {
+  const lookup = Promise.resolve()
+    .then(fetchData)
+    .catch((): Lookup<D, F> => ({ ok: false, ...thrown }) as Lookup<D, F>);
+  const text = lookup.then((r) => {
+    if (!r.ok) throw new LookupFailedError();
+    onFound?.(r.data);
+    return textOf(r.data);
+  });
+  text.catch(() => undefined);
+
+  let blocked: unknown = null;
+  let failed = false;
+  try {
+    if (clipboard.writeLazy) await clipboard.writeLazy(text);
+    else await clipboard.writeText(await text);
+  } catch (e) {
+    failed = true;
+    blocked = e;
+  }
+  const r = await lookup;
+  if (!r.ok) return { kind: 'lookup_failed', failure: r };
+  return failed ? { kind: 'blocked', cause: blocked, data: r.data } : { kind: 'copied', data: r.data };
+}
+
 /**
  * 現查連結並複製。必須在點擊事件裡同步呼叫（呼叫前不得有 await）。
  * 「再試一次」就是再呼叫一次：每次都重新現查（連結有時效）。
  */
 export async function copySignLink(fetchLink: SignLinkFetch, clipboard: SignLinkClipboard = createBrowserClipboard()): Promise<SignLinkOutcome> {
-  const lookup = Promise.resolve()
-    .then(fetchLink)
-    .catch((): Awaited<ReturnType<SignLinkFetch>> => ({ ok: false, message: '' }));
-  const text = lookup.then((r) => {
-    if (!r.ok) throw new LookupFailedError();
-    return r.data.signLink;
-  });
-  text.catch(() => undefined);
-
-  try {
-    if (clipboard.writeLazy) await clipboard.writeLazy(text);
-    else await clipboard.writeText(await text);
-  } catch (e) {
-    const r = await lookup;
-    if (!r.ok) return { kind: 'fetch_failed', message: SIGN_LINK_TEXT.fetchFailed(r.message) };
-    const cause = causeOf(e);
-    return { kind: 'copy_blocked', name: r.data.name, cause, title: SIGN_LINK_TEXT.copyFailedTitle(r.data.name), message: SIGN_LINK_TEXT.copyBlocked[cause] };
+  const result = await copyLookedUp<{ name: string; signLink: string }>(clipboard, fetchLink, (data) => data.signLink);
+  if (result.kind === 'lookup_failed') return { kind: 'fetch_failed', message: SIGN_LINK_TEXT.fetchFailed(result.failure.message) };
+  const { name } = result.data;
+  if (result.kind === 'blocked') {
+    const cause = causeOf(result.cause);
+    return { kind: 'copy_blocked', name, cause, title: SIGN_LINK_TEXT.copyFailedTitle(name), message: SIGN_LINK_TEXT.copyBlocked[cause] };
   }
-  const r = await lookup;
-  if (!r.ok) return { kind: 'fetch_failed', message: SIGN_LINK_TEXT.fetchFailed(r.message) };
-  return { kind: 'copied', name: r.data.name, message: SIGN_LINK_TEXT.copied(r.data.name) };
+  return { kind: 'copied', name, message: SIGN_LINK_TEXT.copied(name) };
 }

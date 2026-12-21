@@ -1,5 +1,4 @@
 import type { CaseKind, CaseState, DocumentStatus, SpineStep } from '../case-model';
-import type { ConsentDeliveryState } from '../sublease-consent-delivery/reads';
 import type { MyTodoBasis } from '../my-todo/row';
 import type { StatusTone } from '../status-presentation';
 import type { DocActionKey } from '../contract-doc/actions';
@@ -166,7 +165,10 @@ export interface CaseDetailConsentRecipient {
   relationLabel: string;
   /** 可寄的 Email。沒有時是 null。 */
   email: string | null;
-  state: ConsentDeliveryState;
+  /** 交付信排隊中。取得連結時排隊中的信不會再寄，確認視窗要寫明。 */
+  queued: boolean;
+  /** 先前真的寄出過信，或業者取得過連結。更正 Email 時才有「先前的連結會失效」可寫。 */
+  hadLink: boolean;
   statusLabel: string;
   tone: 'done' | 'current' | 'error';
   /** 狀態的原因與業者的下一步。 */
@@ -181,6 +183,8 @@ export interface CaseDetailConsentRecipient {
  */
 export interface CaseDetailConsentDelivery {
   applicable: boolean;
+  /** 更正 Email 後系統會自動對新收件人交付：有電子檔，而且平台寄信。 */
+  autoRedelivery: boolean;
   recipients: CaseDetailConsentRecipient[];
   /** 不適用時寫明原因與連結已失效。適用時是 null。 */
   note: string | null;

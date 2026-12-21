@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { CaseDetailMember } from '@/lib/case-detail/view';
 import CaseMembers from './CaseMembers';
-import { CORRECT_EMAIL_TEXT, CorrectEmailConfirm } from './CorrectEmailDialog';
+import { CORRECT_EMAIL_TEXT, CorrectEmailConfirm, CorrectEmailField } from './CorrectEmailDialog';
 
 // 案件成員區的「更正 Email」（#1051）：承租人與共同承租人各有入口；沒有權限、已結束的成員、非承租人沒有。
 // 送出前再次確認，寫出舊的與新的 Email；轉租案件已送簽時，寫明先前的轉租同意確認書連結會立刻失效。
@@ -20,11 +20,29 @@ const members: CaseDetailMember[] = [
   { id: 'M4', relationLabel: '共同承租人', name: '陳舊人', email: 'old@example.com', joinedOn: '2026-12-01', active: false, tenant: true },
 ];
 const render = (props: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(CaseMembers, { caseId: 'C1', members, canAddCoLessee: false, ...props }));
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
+// 按鈕的可見文字短，用 aria-label 帶是哪一位；沒有 aria-label 的按鈕用可見文字
+const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map((m) => m[1].match(/aria-label="([^"]*)"/)?.[1] ?? m[2]);
+const visibleTexts = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
 
 describe('更正 Email 的入口', () => {
   it('有權限：有效的承租人與共同承租人各有一個，按鈕寫出是哪一位', () => {
     expect(buttons(render({ canCorrectEmail: true }))).toEqual(['更正李承租的 Email', '更正張共同的 Email']);
+  });
+
+  it('按鈕的可見文字是短的「更正 Email」，姓名只在 aria-label：長姓名與長 email 不會被按鈕擠壓', () => {
+    const html = render({ canCorrectEmail: true });
+    expect(visibleTexts(html).filter((t) => t.includes('更正'))).toEqual(['更正 Email', '更正 Email']);
+    expect(html).toContain('aria-label="更正李承租的 Email"');
+  });
+
+  it('長姓名與長 email 在窄螢幕能換行，按鈕放在姓名與 email 下方，不佔右側欄', () => {
+    const long = { ...members[1], name: '歐陽非常非常長的姓名用來測試換行', email: 'an-extremely-long-address-for-testing-wrapping@very-long-company-name.example.com' };
+    const html = render({ members: [long], canCorrectEmail: true });
+    expect(html).toMatch(/class="[^"]*break-words[^"]*"[^>]*>歐陽/);
+    expect(html).toMatch(/class="[^"]*break-all[^"]*"[^>]*>an-extremely/);
+    // 按鈕在中間欄（姓名與 email 同一欄），不在右側 shrink-0 的欄
+    const mid = html.slice(html.indexOf('min-w-0 flex-1'), html.indexOf('shrink-0 text-xs'));
+    expect(mid).toContain('aria-label="更正歐陽非常非常長的姓名用來測試換行的 Email"');
   });
 
   it('沒有權限（或案件已結案、已放棄）：沒有入口', () => {
@@ -55,28 +73,57 @@ describe('更正 Email 的入口', () => {
 
 describe('再次確認的內容', () => {
   const confirm = (props: Partial<Parameters<typeof CorrectEmailConfirm>[0]> = {}) =>
-    text(renderToStaticMarkup(createElement(CorrectEmailConfirm, { name: '李承租', current: 'lessee@example.com', next: 'new@example.com', consentLinkAffected: false, ...props })));
+    text(renderToStaticMarkup(createElement(CorrectEmailConfirm, { current: 'lessee@example.com', next: 'new@example.com', consentNote: null, ...props })));
 
-  it('寫出舊的與新的 Email，與舊 Email 立刻不能再看這件案件', () => {
+  it('寫出舊的與新的 email，與舊 email 立刻不能再看這件案件', () => {
     const t = confirm();
     expect(t).toContain(CORRECT_EMAIL_TEXT.current);
     expect(t).toContain('lessee@example.com');
     expect(t).toContain(CORRECT_EMAIL_TEXT.next);
     expect(t).toContain('new@example.com');
-    expect(t).toContain('舊 Email 會立刻不能再看這件案件');
+    expect(t).toContain('舊 email 會立刻不能再看這件案件');
   });
 
-  it('轉租案件已送簽：寫明先前的轉租同意確認書連結會立刻失效，並對新的 Email 重新交付', () => {
-    const t = confirm({ consentLinkAffected: true });
-    expect(t).toContain('先前交給李承租的轉租同意確認書連結會立刻失效');
-    expect(t).toContain('重新交付');
+  it('所有租賃類案件都寫：合約上記載的 email 不會改變，重新送簽前要在合約草稿改成新的 email', () => {
+    const t = confirm();
+    expect(t).toContain('合約上記載的 email 不會改變');
+    expect(t).toContain('重新送簽前要在合約草稿改成新的 email');
   });
 
-  it('不是轉租案件，或轉租契約書還沒送簽：不提轉租同意確認書', () => {
-    expect(confirm({ consentLinkAffected: false })).not.toContain('轉租同意確認書');
+  it('轉租案件的說明：交付區的說明寫在確認內容裡', () => {
+    expect(confirm({ consentNote: '先前交給李承租的轉租同意確認書連結會立刻失效，系統會對新的 email 重新交付。' })).toContain('先前交給李承租的轉租同意確認書連結會立刻失效');
   });
 
-  it('目前沒有 Email：寫沒有', () => {
+  it('沒有說明（不是轉租案件，或還沒送簽）：不提轉租同意確認書', () => {
+    expect(confirm({ consentNote: null })).not.toContain('轉租同意確認書');
+  });
+
+  it('目前沒有 email：寫沒有', () => {
     expect(confirm({ current: null })).toContain('沒有');
+  });
+
+  it('長 email 能換行', () => {
+    const html = renderToStaticMarkup(createElement(CorrectEmailConfirm, { current: 'a-very-long-address-for-the-tenant@example-company-name.example.com', next: 'n@example.com', consentNote: null }));
+    expect(html).toMatch(/class="[^"]*break-all[^"]*"[^>]*>a-very-long/);
+  });
+});
+
+describe('新的 email 欄位', () => {
+  const field = (props: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(CorrectEmailField, { value: '', error: null, onChange: () => undefined, ...props }));
+
+  it('有 name、label、type 與 autocomplete', () => {
+    const html = field();
+    expect(html).toMatch(/<input[^>]*name="email"/);
+    expect(html).toMatch(/<input[^>]*type="email"/);
+    expect(html).toContain('for="correct-email"');
+    expect(html).toMatch(/autoComplete="section-cotenant email"|autocomplete="section-cotenant email"/);
+  });
+
+  it('有錯誤：aria-invalid 與錯誤文字相連；沒有錯誤：沒有 aria-invalid', () => {
+    const bad = field({ error: '新的 email 與目前相同' });
+    expect(bad).toContain('aria-invalid="true"');
+    expect(bad).toMatch(/aria-describedby="correct-email-error"/);
+    expect(bad).toMatch(/role="alert"[^>]*>新的 email 與目前相同/);
+    expect(field()).not.toContain('aria-invalid');
   });
 });

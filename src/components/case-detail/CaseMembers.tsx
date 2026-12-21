@@ -6,7 +6,7 @@ import { Button } from '@/components/reui/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/reui/ui/dialog';
 import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
-import type { CaseDetailMember } from '@/lib/case-detail/view';
+import type { CaseDetailConsentDelivery, CaseDetailMember } from '@/lib/case-detail/view';
 import { cn } from '@/lib/utils';
 import { errorProps } from '@/components/field-error';
 import { addCoLessee } from './members-api';
@@ -25,15 +25,15 @@ export default function CaseMembers({
   members,
   canAddCoLessee,
   canCorrectEmail = false,
-  consentLinkAffected = false,
+  consent = null,
 }: {
   caseId: string;
   members: readonly CaseDetailMember[];
   canAddCoLessee: boolean;
   /** 能更正承租人與共同承租人的 Email（#1051）。 */
   canCorrectEmail?: boolean;
-  /** 轉租契約書已送簽：更正 Email 會讓先前的轉租同意確認書連結立刻失效，確認文字要寫明。 */
-  consentLinkAffected?: boolean;
+  /** 轉租案件的交付區資料：更正 email 的確認文字依它寫先前的轉租同意確認書連結會不會失效。 */
+  consent?: CaseDetailConsentDelivery | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -83,22 +83,17 @@ export default function CaseMembers({
             <div className="min-w-0 flex-1">
               <p className={cn('break-words', !m.active && 'text-muted-foreground')}>{m.name}</p>
               {m.email && <p className="break-all text-xs text-muted-foreground">{m.email}</p>}
-            </div>
-            <div className="flex shrink-0 flex-col items-end gap-1">
-              <span className="text-xs text-muted-foreground">
-                {m.joinedOn}
-                {!m.active && '・已結束'}
-              </span>
+              {/* 按鈕放在姓名與 email 下方，不佔右側欄：長姓名與長 email 在窄螢幕能換行，不被按鈕擠壓 */}
               {canCorrectEmail && m.tenant && m.active && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setCorrecting(m)}
-                >
-                  {CORRECT_EMAIL_TEXT.button(m.name)}
+                <Button size="sm" variant="outline" className="mt-1.5" aria-label={CORRECT_EMAIL_TEXT.buttonLabel(m.name)} onClick={() => setCorrecting(m)}>
+                  {CORRECT_EMAIL_TEXT.button}
                 </Button>
               )}
             </div>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {m.joinedOn}
+              {!m.active && '・已結束'}
+            </span>
           </li>
         ))}
       </ul>
@@ -149,7 +144,7 @@ export default function CaseMembers({
         <CorrectEmailDialog
           caseId={caseId}
           member={correcting}
-          consentLinkAffected={consentLinkAffected}
+          consent={consent}
           onClose={() => setCorrecting(null)}
           onDone={(message) => {
             setNotice(message);
