@@ -42,3 +42,13 @@ jobs:
           DEMO_ORIGIN: https://rent-poc-demo-${{ vars.GCP_PROJECT_NUMBER }}.asia-east1.run.app
           DEMO_VERIFY_USER: verify
           DEMO_VERIFY_PASSWORD: ${{ steps.verify-secret.outputs.password }}
+          # 設計系統展示站每頁的整頁截圖（#1132），檔名 demo-design-system-<頁>.png
+          DEMO_SCREENSHOT_DIR: ${{ runner.temp }}/demo-design-system-screenshots
+      - name: 上傳設計系統展示站的截圖
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-design-system-screenshots
+          path: ${{ runner.temp }}/demo-design-system-screenshots/*.png
+          retention-days: 7
+          if-no-files-found: warn

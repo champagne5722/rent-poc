@@ -62,13 +62,22 @@ test('輪換 workflow：隨機產生、先遮蔽、用 stdin 寫成新版本、�
 
 // 兩個 workflow 都不得把密碼寫進摘要、檔案或標準輸出，也不得引用舊的 GitHub secret（#1147）
 for (const name of [ROTATE, ACCEPT]) {
-  test(`${name}：密碼不寫進摘要、檔案、環境檔或標準輸出，也不上傳成品`, async () => {
+  test(`${name}：密碼不寫進摘要、檔案、環境檔或標準輸出，也不上傳密碼相關的成品`, async () => {
     const text = code(await read(name));
     assert.doesNotMatch(text, /GITHUB_STEP_SUMMARY/);
     assert.doesNotMatch(text, /GITHUB_OUTPUT/);
     assert.doesNotMatch(text, /GITHUB_ENV/);
     assert.doesNotMatch(text, /set -x|set -[a-z]*x/);
-    assert.doesNotMatch(text, /upload-artifact/);
+    // 上傳成品：輪換 workflow 完全不得上傳；驗收 workflow 只得上傳設計系統展示站的截圖（#1132），而且那一步不得碰密碼
+    const uploads = text.split(/\n(?=\s*- )/).filter((step) => /upload-artifact/.test(step));
+    if (name === ACCEPT) {
+      for (const step of uploads) {
+        assert.match(step, /path:[^\n]*demo-design-system-screenshots\/\*\.png\s*$/m, '只得上傳展示站截圖資料夾的 png');
+        assert.doesNotMatch(step, /password|secret/i, '上傳那一步不得碰密碼');
+      }
+    } else {
+      assert.deepEqual(uploads, [], '不得上傳成品');
+    }
     assert.doesNotMatch(text, /\$\{\{\s*secrets\./, '不得引用任何 GitHub secret');
     const echoes = text.split('\n').filter((l) => /\becho\b/.test(l) && !l.includes('::add-mask::'));
     assert.doesNotMatch(echoes.join('\n'), /\$\{?\w*PASSWORD|outputs\.password/, '不得 echo 密碼（遮蔽用的 ::add-mask:: 除外）');

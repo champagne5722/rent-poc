@@ -10,6 +10,7 @@
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
+import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
@@ -28,6 +29,8 @@ const ACCOUNTS = {
   lin: 'lin@example.com',
   // 驗收專用組織的管理員（#1059）：種子在清空重建時建的一般屋主組織，示範帳號看不到它。登入方式與上面三個相同
   acceptance: 'chou@example.com',
+  // 示範站的平台營運者（#1132）：只用來看設計系統展示站
+  operator: OPERATOR_EMAIL,
 };
 const AUTH = { origin: ORIGIN, user: USER, password: PASSWORD };
 // 密碼、帳密組合與完整的標頭值都不得印出或寫檔；redact 另外會遮掉每一項的 base64。
@@ -42,12 +45,13 @@ const sessions = {}; // 登入成功的帳號 -> { context, page }
 // leaseCase：「簽完到合約生效」那一項剛生效的案件編號，給後面的生命週期項目走入住點交到結案（#1045）
 const state = { caseLinks: [], propertyLinks: [], signLink: null, leaseCase: null };
 
-const newContext = async () => {
+const newContext = async (extra = {}) => {
   const context = await browser.newContext({
     baseURL: ORIGIN,
     viewport: { width: 1440, height: 900 },
     locale: 'zh-TW',
     timezoneId: 'Asia/Taipei',
+    ...extra,
   });
   await installOriginAuth(context, AUTH);
   return context;
@@ -68,9 +72,9 @@ async function fetchLogin(withAuth) {
 }
 
 /** 驗證碼存在各實例自己的記憶體，/demo/otp 可能打到另一個實例，所以整段登入能重做。 */
-async function login(key) {
+async function login(key, contextOptions = {}) {
   const email = ACCOUNTS[key];
-  const context = await newContext();
+  const context = await newContext(contextOptions);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   let lastError;
@@ -203,6 +207,22 @@ await check('下載已簽 PDF', async () => {
   }
   throw new Error(tried.length > 0 ? `已簽 PDF 的下載回應 ${tried.join('、')}，內容不是 PDF` : '三個帳號的案件裡都找不到已簽 PDF 的下載連結');
 }, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
+
+// #1132：設計系統展示站。平台營運者 admin@example.com 登入後只看展示站：不帶參數開總覽，按頁首的「ReUI 預設」，逐頁開 8 頁，最後切回「Linear 尺寸」。
+// 除了切換尺寸不按任何會寫入的動作（品牌色不儲存）。有設 DEMO_SCREENSHOT_DIR 時每頁以 1440x900、deviceScaleFactor 2 存整頁截圖。排在點點簽等長時間項目之前。
+const SHOT_DIR = process.env.DEMO_SCREENSHOT_DIR ?? '';
+const DS_LOGIN = '設計系統展示站：平台營運者登入';
+const DS_SWITCH = `設計系統展示站：切到「ReUI 預設」`;
+await check(DS_LOGIN, () => login('operator', { deviceScaleFactor: 2 }), [FIRST_LAYER]);
+await check(DS_SWITCH, async () => {
+  const { page } = sessions.operator;
+  await openOverview(page);
+  await switchTheme(page, 'reui');
+}, [DS_LOGIN]);
+for (const spec of DESIGN_SYSTEM_PAGES) {
+  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { shotDir: SHOT_DIR }), [DS_SWITCH]);
+}
+await check('設計系統展示站：切回「Linear 尺寸」', () => switchTheme(sessions.operator.page, 'linear'), [DS_SWITCH]);
 
 // #1026：示範站必須連到點點簽沙盒。找一份簽署中的合約，取得簽署連結（任務真的建在沙盒），再重寄簽署通知。
 // 三個帳號各試一遍，因為簽署中的合約分屬不同組織。「簽完到合約生效」不在這裡：見 docs/deployment.md 的「部署後驗收」。
