@@ -90,7 +90,7 @@ export function createGraph(root) {
     }
     return seen;
   };
-  return { importsOf, closure };
+  return { closure };
 }
 
 export const isTest = (file) => /\.test\.(ts|tsx|mjs)$/.test(file);

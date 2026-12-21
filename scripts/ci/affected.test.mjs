@@ -53,7 +53,7 @@ test('載入中與找不到的畫面沒有被 page.tsx 匯入，也算到那一�
 });
 
 test('判斷不了就量全站：伺服器端、設定、量測工具、migration、沒看過的位置、刪檔、空清單', () => {
-  for (const p of ['src/app/api/contracts/route.ts', 'src/proxy.ts', 'package.json', 'next.config.ts', 'e2e/helpers/usability.ts', 'e2e/flows/usability.e2e.ts',
+  for (const p of ['src/app/api/contracts/route.ts', 'src/proxy.ts', 'src/app/demo/otp/page.tsx', 'src/components/DemoOtpList.tsx', 'src/components/LoginForm.tsx', 'package.json', 'next.config.ts', 'e2e/helpers/usability.ts', 'e2e/flows/usability.e2e.ts',
     'e2e/flows/usability-baseline.json', 'db/migrations/0010_accounts_and_audit.sql', 'DESIGN.md', 'public/a.png', 'newdir/a.ts', '.github/workflows/ci-deploy.yml']) {
     assert.equal(impact(p).mode, 'all', p);
     // 和小範圍的改動混在一起時，仍然是全站

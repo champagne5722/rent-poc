@@ -26,7 +26,7 @@
 
 ## 這個專案的落地
 
-- 新增量測畫面時，除了 `e2e/flows/usability.e2e.ts` 的清單，還要在 `e2e/flows/usability-pages.json` 寫它的 `page.tsx`。CI 靠它只量受影響的畫面（#1239，`docs/deployment.md` 的「依風險分級」）。
+- 新增量測畫面時，除了 `e2e/flows/usability.e2e.ts` 的清單，必須在 `e2e/flows/usability-pages.json` 寫它的 `page.tsx`。CI 靠它只量受影響的畫面（#1239，`docs/deployment.md` 的「依風險分級」）。
 - `jsx-a11y` 的規則在 `eslint.config.mjs` 的可用性基準區塊。
 - 後台用 antd 時，非同步結果訊息與欄位錯誤的朗讀由 `message`、`notification`、`Form.Item` 內建，自製元件要人工檢查。
 - 頁面語言是 `zh-Hant` 或 `zh-TW`。

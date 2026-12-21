@@ -1,7 +1,7 @@
 // 這次改動影響哪些畫面、哪些測試（#1239）。ci-deploy 的 usability 與 test-related 工作用。
 //
 // 用法（checkout 必須含第一個 parent：fetch-depth: 2）：
-//   node scripts/ci/affected.mjs pages    寫 $GITHUB_OUTPUT：mode（all、some、none）、specs、names、reason
+//   node scripts/ci/affected.mjs pages    寫 $GITHUB_OUTPUT：mode（all、some、none）、specs、names。理由寫進步驟摘要
 //   node scripts/ci/affected.mjs tests    每行印一個路徑，交給 vitest related
 //
 // 改動的檔取自 `git diff HEAD^1 HEAD`：PR 的 checkout 是「PR 併進 base 的結果」，推 dev 的是合併 commit，兩者的第一個 parent 都是原本的 base。
@@ -10,7 +10,7 @@
 // 1. 文件、工作習慣環境與測試檔：沒有影響。
 // 2. 設計系統的量測檔與基準圖：跑設計系統的量測。
 // 3. src 以外的其他檔（設定、套件、public、migration、量測用的工具）與刪掉的檔：判斷不了，跑全部。
-// 4. API、proxy 或量測工具用得到的檔：畫面經網路讀資料，匯入語句看不出是哪一頁，跑全部。
+// 4. API、proxy、登入或量測工具用得到的檔：畫面經網路讀資料，匯入語句看不出是哪一頁，跑全部。
 // 5. 頁面用得到的檔：跑那些頁面。
 // 6. 哪裡都用不到的檔（例如測試用的假資料）：沒有影響。
 // 判斷過程有任何例外：跑全部。
@@ -63,6 +63,9 @@ export function pageImpact({ root, changes, graph = createGraph(root) }) {
       ...listFiles(root, 'e2e/helpers').filter((f) => f.endsWith('.ts')),
       ...listFiles(root, 'e2e/setup').filter((f) => f.endsWith('.ts')),
       USABILITY_SPEC,
+      // 每個量測都要先登入：登入頁，與取驗證碼的頁
+      'src/app/login/page.tsx',
+      'src/app/demo/otp/page.tsx',
     ]);
     const names = new Set();
     let designSystem = false;

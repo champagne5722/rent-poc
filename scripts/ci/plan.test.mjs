@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { importSpecifiers } from './import-graph.mjs';
 import { CODE, DOCS, FULL_USABILITY_STEP, HARNESS, UI_EXCEPT, classifyPath, classifyPaths, decidePullRequest, findEvidence, isFullUsabilityRun, isUiOnly, isUiPath, isUiRun, judgeRunJobs, plan, summarize } from './plan.mjs';
 
 const repo = 'o/r';
@@ -392,7 +396,7 @@ test('workflow 檔用註解說明三個新增的略過條件', async () => {
 
 // ---- #1239：依風險分級 ----
 
-const allSix = (r) => [r.static, r.test, r.related, r.usability, r.slop, r.image, r.reuse];
+const decisions = (r) => [r.static, r.test, r.related, r.usability, r.slop, r.image, r.reuse];
 const FULL = [true, true, false, 'all', true, true, false];
 const UI = [true, false, true, 'affected', true, true, false];
 const uiRun = [job('plan', 'success'), job('static', 'success'), job(matrixName, 'skipped'), job('test-related', 'success'), job('usability', 'success'), job('check', 'success')];
@@ -400,7 +404,7 @@ const withFull = (jobs, conclusion = 'success') => [...jobs.filter((j) => j.name
 
 test('只改畫面的 PR：只跑有關的測試，畫面只量受影響的，映像與去 AI 味照跑', async () => {
   const r = await plan({ env: prEnv, api: filesApi('src/components/reui/ui/button.tsx', 'src/app/globals.css', 'docs/a.md', 'AGENTS.md') });
-  assert.deepEqual(allSix(r), UI);
+  assert.deepEqual(decisions(r), UI);
 });
 
 test('高風險的改動一項都不少：混到任何一個不在正面清單的檔就跑全部的測試', async () => {
@@ -409,7 +413,7 @@ test('高風險的改動一項都不少：混到任何一個不在正面清單�
     'docs/research/asset-mgmt-platform/legal-sources/a.md', 'GLOSSARY.md', 'package.json', 'src/proxy.ts', 'src/app/cases/(list)/page.tsx',
     'src/components/contract-doc/A.tsx', 'src/components/settlement/A.tsx', 'src/components/case-detail/A.tsx', 'src/components/front/A.tsx', 'src/components/tenant/A.tsx',
     'src/components/CaseLedgerPanel.tsx', 'src/components/new-dir/A.tsx', 'src/lib/design-system/store.ts', 'src/lib/design-system/brand.ts', 'src/lib/design-system/load.ts',
-    'src/components/design-system-settings/DesignSystemSettings.tsx', 'scripts/ci/plan.mjs', 'newdir/a.ts',
+    'src/components/design-system-settings/DesignSystemSettings.tsx', 'src/components/my-todo/DeadlineBasis.tsx', 'scripts/ci/plan.mjs', 'newdir/a.ts',
   ]) {
     const r = await plan({ env: prEnv, api: filesApi('src/components/reui/ui/button.tsx', risky) });
     assert.deepEqual([r.static, r.test, r.related, r.slop, r.image], [true, true, false, true, true], risky);
@@ -424,7 +428,7 @@ test('改名：從高風險的位置搬進畫面目錄仍然跑全部的測試',
 
 test('只改畫面、base 不是 dev：跑全部', async () => {
   const r = await plan({ env: { ...prEnv, PR_BASE: 'demo' }, api: filesApi('src/components/reui/ui/button.tsx') });
-  assert.deepEqual(allSix(r), FULL);
+  assert.deepEqual(decisions(r), FULL);
 });
 
 test('isUiOnly：只有文件或空清單不算只改畫面', () => {
@@ -438,8 +442,13 @@ test('正面清單裡的檔不含伺服器動作、資料庫存取與寫入請�
   const tracked = execFileSync('git', ['ls-files', '-z', 'src'], { encoding: 'utf8', cwd: root, maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean);
   const files = tracked.filter((p) => isUiPath(p) && /\.(ts|tsx|mjs)$/.test(p) && !/\.test\.ts$/.test(p));
   assert.ok(files.length > 100, '正面清單應該涵蓋上百個檔，數量不對代表規則失效');
-  const banned = /['"]use server['"]|\bserver-only\b|\bfetch\s*\(|['"](POST|PUT|PATCH|DELETE)['"]|lib\/(pg|authorize|case-store|ledger|contracts|deposit-rules|receivables)\/|\bwithTx\b/;
-  const bad = files.filter((p) => banned.test(readFileSync(new URL(p, root), 'utf8')));
+  const banned = /['"]use server['"]|\bserver-only\b|\bfetch\s*\(|['"](POST|PUT|PATCH|DELETE)['"]|\bwithTx\b/;
+  // 伺服器端、合約、金額與法規的模組。只看會執行的匯入，型別不算
+  const risky = /(^|\/)lib\/(pg|authorize|auth|case-store|cases|ledger|case-ledger|case-settlement|contracts|contract-[a-z]+|deposit-rules|receivables|registry-rules|audit|jobs|signing-module)(\/|$)/;
+  const bad = files.filter((p) => {
+    const source = readFileSync(new URL(p, root), 'utf8');
+    return banned.test(source) || importSpecifiers(source, p).some((s) => risky.test(s));
+  });
   assert.deepEqual(bad, [], `這些檔會寫資料或碰伺服器端，不能算只改畫面。把它們加進 plan.mjs 的 UI_EXCEPT，或從 UI_PATHS 移除：${bad.join('、')}`);
   for (const p of UI_EXCEPT) assert.ok(tracked.includes(p), `UI_EXCEPT 的 ${p} 已不存在，請移除`);
 });
@@ -459,22 +468,22 @@ const uiMerge = ({ files = ['src/components/reui/ui/button.tsx'], parentRuns = [
 
 test('推 dev：只改畫面，原本的 dev 有依據、PR 有畫面的結果：沿用', async () => {
   const r = await plan({ env: devPush, api: uiMerge() });
-  assert.deepEqual(allSix(r), [false, false, false, 'none', false, true, true]);
+  assert.deepEqual(decisions(r), [false, false, false, 'none', false, true, true]);
 });
 
 test('推 dev：只改畫面，但 PR 的內容和合併結果不同：補跑畫面的部分，仍標記沿用', async () => {
   const r = await plan({ env: devPush, api: uiMerge({ headTree: 'OLD' }) });
-  assert.deepEqual(allSix(r), [true, false, true, 'affected', true, true, true]);
+  assert.deepEqual(decisions(r), [true, false, true, 'affected', true, true, true]);
 });
 
 test('推 dev：只改畫面，但原本的 dev 沒有依據（包含它自己也只是畫面的 run）：跑全部', async () => {
   for (const parentRuns of [[], [{ id: 1, jobs: uiRun }]]) {
-    assert.deepEqual(allSix(await plan({ env: devPush, api: uiMerge({ parentRuns }) })), FULL);
+    assert.deepEqual(decisions(await plan({ env: devPush, api: uiMerge({ parentRuns }) })), FULL);
   }
 });
 
 test('推 dev：混到高風險的檔，PR 只有畫面的結果：跑全部', async () => {
-  assert.deepEqual(allSix(await plan({ env: devPush, api: uiMerge({ files: ['src/components/reui/ui/button.tsx', 'src/lib/ledger/post.ts'] }) })), FULL);
+  assert.deepEqual(decisions(await plan({ env: devPush, api: uiMerge({ files: ['src/components/reui/ui/button.tsx', 'src/lib/ledger/post.ts'] }) })), FULL);
 });
 
 test('依據不必等整個 run 結束：查詢不限已完成的 run', async () => {
@@ -488,8 +497,8 @@ test('依據不必等整個 run 結束：查詢不限已完成的 run', async ()
 const demoApi = (jobs) => fakeApi({ commits: { M: { tree: 'T', parents: [] } }, runs: { M: [{ id: 5, jobs }] } });
 test('推 demo：沒有全站畫面的紀錄就在部署前量全站，有紀錄才沿用', async () => {
   const env = { ...pushEnv('M'), REF_NAME: 'demo' };
-  assert.deepEqual(allSix(await plan({ env, api: demoApi(tested) })), [false, false, false, 'all', false, true, true]);
-  assert.deepEqual(allSix(await plan({ env, api: demoApi(withFull(tested)) })), [false, false, false, 'none', false, true, true]);
+  assert.deepEqual(decisions(await plan({ env, api: demoApi(tested) })), [false, false, false, 'all', false, true, true]);
+  assert.deepEqual(decisions(await plan({ env, api: demoApi(withFull(tested)) })), [false, false, false, 'none', false, true, true]);
   // 步驟被略過（只量了受影響的畫面）不算
   assert.equal((await plan({ env, api: demoApi(withFull(tested, 'skipped')) })).usability, 'all');
   assert.equal((await plan({ env: { ...env, EVENT_NAME: 'workflow_dispatch' }, api: demoApi(tested) })).usability, 'all');
@@ -516,4 +525,21 @@ test('workflow：只有 PR 會取消舊的執行，推送與部署不會', async
   const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
   assert.match(yml, /\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/);
   assert.match(yml, /\|\| github\.run_id \}\}\n/);
+});
+
+test('輸出的理由只有一行：查詢失敗的訊息含換行時，寫入 $GITHUB_OUTPUT 才不會壞掉', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'plan-output-'));
+  try {
+    const gh = path.join(dir, 'gh');
+    writeFileSync(gh, '#!/bin/sh\necho "第一行" >&2\necho "第二行" >&2\nexit 1\n', { mode: 0o755 });
+    const output = path.join(dir, 'out');
+    execFileSync(process.execPath, [fileURLToPath(new URL('./plan.mjs', import.meta.url))], {
+      env: { PATH: `${dir}:/usr/bin:/bin`, GITHUB_OUTPUT: output, EVENT_NAME: 'push', REPO: repo, SHA: 'M', RUN_ID: '1', REF_NAME: 'dev' }, stdio: 'pipe',
+    });
+    const lines = readFileSync(output, 'utf8').trimEnd().split('\n');
+    assert.ok(lines.every((l) => /^[a-z]+=/.test(l)), lines.join('\n'));
+    assert.ok(lines.includes('test=true') && lines.includes('usability=all'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

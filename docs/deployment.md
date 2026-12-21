@@ -67,11 +67,11 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 | Job | 觸發時機 | 內容 |
 |---|---|---|
 | `plan` | 每次 | 前置判斷。輸出 `static`、`test`、`related`、`usability`、`slop`、`image`、`reuse`，步驟摘要寫出類別、各工作的決定與理由。程式在 `scripts/ci/plan.mjs` |
-| `static` | 依 `plan`：draft 的 PR 與沿用時略過，其餘都跑 | `tsc` 與 ESLint，只跑一次 |
+| `static` | 依 `plan`：draft 的 PR 與沿用時略過，其餘都跑。推 `dev` 補跑畫面的部分時也跑 | `tsc` 與 ESLint，只跑一次 |
 | `test (N/12)` | 依 `plan`：後台程式的 PR（只改畫面的除外）、base 不是 dev 的 PR、沒有依據的 push 與手動重跑才跑 | vitest 分 12 片平行跑，每片有自己的 PostgreSQL 18（含真實 PostgreSQL 的測試），輸出一份 JSON 報告 |
-| `test-related` | 依 `plan`：只改畫面、base 是 `dev` 的 PR（見「依風險分級」） | vitest 只跑和改動有關的測試，加上所有會讀原始檔的守門測試。也有 PostgreSQL 18 |
-| `usability` | 依 `plan`：後台程式的 PR 量受影響的畫面。push `demo` 沒有全站通過的紀錄時量全站 | 正式建置加瀏覽器，量可用性基準與設計系統的版型（#792、#1130） |
-| `slop` | 後台程式的 PR（含只改畫面）與沒有依據的 push 才跑 | impeccable detect 的 slop 類 31 條，和 `scripts/ci/impeccable-slop-baseline.json` 比對，新增違規失敗（#800）。不需要 npm 套件，說明見 `docs/agents/usability.md` |
+| `test-related` | 依 `plan`：只改畫面、base 是 `dev` 的 PR，與推 `dev` 補跑畫面的部分（見「依風險分級」） | vitest 只跑和改動有關的測試，加上所有會讀原始檔的守門測試。也有 PostgreSQL 18 |
+| `usability` | 依 `plan`：後台程式的 PR 與推 `dev` 補跑時量受影響的畫面。沒有依據的 push，與沒有全站通過紀錄的 push `demo`，量全站 | 正式建置加瀏覽器，量可用性基準與設計系統的版型（#792、#1130） |
+| `slop` | 後台程式的 PR（含只改畫面）、推 `dev` 補跑畫面的部分與沒有依據的 push 才跑 | impeccable detect 的 slop 類 31 條，和 `scripts/ci/impeccable-slop-baseline.json` 比對，新增違規失敗（#800）。不需要 npm 套件，說明見 `docs/agents/usability.md` |
 | `check` | 每次 | 彙整。`plan` 決定略過的工作視為通過。決定要跑的工作都成功才成功。有跑 `test` 時，`scripts/ci/check-pg-tests-ran.mjs` 合併 12 份報告後也要通過。名稱固定，`deploy` 與 `gh pr checks` 都用它 |
 | `image` | 依 `plan` 的 `image` 輸出。只有 PR 會略過（draft、只改文件、base 是 dev 且只改工作習慣環境）。push `dev`、push `demo`、手動與 `plan` 失敗時一律跑 | 建置映像，執行 `deploy/smoke-test.sh` |
 | `deploy` | push `demo`、手動（選 `demo` 分支）。`check` 與 `image` 通過，且已設定 `GCP_PROJECT_ID` | 推送映像，用 `app_owner` 跑 migration，部署 Cloud Run，檢查 `/api/health` |
@@ -101,7 +101,7 @@ PR 的決定：
 
 - base 不是 `dev` 時，`skill-flow-tests` 不會執行，所以工作習慣環境的 PR 照常跑全部。
 - push `dev`、push `demo` 與手動重跑：`image` 一律跑。`static` 與 `test` 找得到依據就沿用（依據是 tree 相同而且 `check` 成功的 commit，見 `plan.mjs`）。
-- push `dev` 找不到上述依據時，`plan` 取這個 commit 的第一個 parent，用 GitHub 的比較 API 列出兩者之間改的檔。全部是工作習慣環境或文件，而且第一個 parent 有依據，就沿用。檔案清單被截斷（300 個檔）、查詢失敗或含後台程式時，跑全部。
+- push `dev` 找不到上述依據時，`plan` 取這個 commit 的第一個 parent，用 GitHub 的比較 API 列出兩者之間改的檔。全部是工作習慣環境或文件，而且第一個 parent 有依據，就沿用。只改畫面的條件見「依風險分級」。檔案清單被截斷（300 個檔）、查詢失敗或含其他後台程式時，跑全部。
 - 判斷失敗時一律跑全部，`image` 也是 `true`。
 - `deploy` 的條件不變：`check` 與 `image` 都必須是 success。
 

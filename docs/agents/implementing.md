@@ -89,7 +89,7 @@ scripts/heavy.sh smoke scripts/smoke/run-smoke.sh <port> <冒煙腳本.mjs> | te
 > - 既有的 `e2e/` 檔留著，壞了也不修。
 > - 畫面的驗證改成元件與頁面的單元測試、型別檢查與 lint。
 > - 下面各節是暫停前的做法，保留作為恢復時的參考。其中「必須」的要求在暫停期間不適用。
-> - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它。新增或改版頁面時，照 `usability-baseline` skill 的流程更新它的頁面清單與基準。
+> - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它與 `design-system-*.e2e.ts`，這兩者用到的 `e2e/helpers/` 與 `e2e/baseline/session.ts` 也照常維護。新增或改版頁面時，照 `usability-baseline` skill 的流程更新它的頁面清單與基準。
 
 E2E 是 UI 重構的安全網（MIL-167、ADR-0090）。它驗證使用者看得到的行為。E2E 不在 CI 的 `check` 工作裡，也不在 `npm run verify` 裡。
 
@@ -216,7 +216,7 @@ npm run test:pg
 
 CI 的 `test (N/12)` 工作把同一組測試分成 12 片跑，每一片連自己的 PostgreSQL。`check` 工作合併 12 份報告，並用同一個檢查腳本。變數沒設、某個 pg 測試檔沒有執行或有測試被跳過、報告少於 12 份時，`check` 失敗。
 
-`check` 從開始到有結果約 5 到 6 分鐘（分片前約 23 分鐘，MIL-228）。`gh pr checks <編號> --watch` 的 timeout 設 600000 毫秒就夠。工作名稱固定：`check` 是彙整工作，要等的是它。分片與加片數的做法見 `docs/deployment.md` 的「測試分片」。
+`check` 要多久看 `docs/deployment.md` 的「測試分片」。`gh pr checks <編號> --watch` 用背景指令執行，不設 10 分鐘以內的上限。工作名稱固定：`check` 是彙整工作，要等的是它。分片與加片數的做法見 `docs/deployment.md` 的「測試分片」。
 
 ### 只跑一個檔案
 

@@ -3,7 +3,7 @@
 # push main 不觸發任何事：main 留給未來的正式環境。
 #
 # 省用量（issue 239、#713、#714）：`plan` 工作先判斷這次要不要跑 `static`、`test` 與 `image`
-# （8 片 test 約佔全部工作分鐘的 88%，image 約 4 分鐘）。
+# （分片的 test 約佔全部工作分鐘的 88%，image 約 4 分鐘）。
 # 判斷邏輯在 scripts/ci/plan.mjs，單元測試在 scripts/ci/plan.test.mjs。
 # 檔分三類：後台程式、工作習慣環境（.claude/、scripts/hooks/、docs/agents/、AGENTS.md 等）、文件。
 # 工作習慣環境與文件的規則都沒登記的路徑一律當成後台程式，所以忘了登記只會多跑，不會漏跑。情況如下：
@@ -12,7 +12,7 @@
 # 3. 【新增的略過條件 1】只改工作習慣環境、base 是 dev 的 PR：略過 test 與 image，static 照跑。
 #    它們的測試是 test:scripts，由 skill-flow workflow 的 skill-flow-tests 負責，而 skill-flow-tests 只在 base 是 dev 的 PR 執行。
 #    base 不是 dev 時跑全部。
-# 4. 有後台程式改動的 ready PR：跑全部，與以前相同。混合後台程式與工作習慣環境的 PR 也跑全部。
+# 4. 有後台程式改動的 ready PR：test 跑全部，只改畫面的除外（見下面的「依風險分級」）。混合後台程式與工作習慣環境的 PR 也一樣。
 # 5. push dev、push demo 與手動重跑：image 一律跑（deploy 的條件不變）。static 與 test 這樣判斷：
 #    a. 這個 commit 自己或它的某個 parent，tree 與它相同而且有一次成功的 `check`，
 #       而且那次 run 真的跑過測試，就略過 static 與 test。
@@ -22,12 +22,13 @@
 #       draft、只改文件與只改工作習慣環境的 PR 的 `check` 沒有這兩者，所以不會被當成依據。
 #    b. 【新增的略過條件 3】只有推 dev：找不到 a 的依據時，取這個 commit 的第一個 parent，用比較 API 列出兩者之間改的檔。
 #       全部是工作習慣環境或文件，而且第一個 parent 有依據（判斷同 a），就沿用。
-#       檔案清單被截斷、查詢失敗或有後台程式改動時，跑全部。
+#       只改畫面時也能沿用，條件見下面的「依風險分級」。檔案清單被截斷、查詢失敗或有其他後台程式改動時，跑全部。
 #    找不到依據就跑全部（例如有人直接推 dev）。
 # 【新增的略過條件 2】`image` 工作依賴 plan 的 `image` 輸出。只有 PR 會輸出 false（情況 1、2、3：draft、只改文件、base 是 dev 且只改工作習慣環境），
 # 推 dev、推 demo、手動重跑與判斷失敗時一律輸出 true。
 # 【依風險分級，#1239】有後台程式改動的 PR 再分兩種，規則在 plan.mjs 的 isUiPath（正面清單）與 affected.mjs：
-# - 只改畫面、base 是 dev：test-related 取代 8 片以上的 test，只跑和改動有關的測試與會讀原始檔的守門測試。推 dev 時沿用第一個 parent 的依據。
+# - 只改畫面、base 是 dev：test-related 取代分片的 test，只跑和改動有關的測試與會讀原始檔的守門測試。
+#   推 dev 時，第一個 parent 有依據而且相同內容的 PR 通過就沿用。只缺後者時，補跑畫面的部分（static、test-related、usability、slop）。
 # - 其他（合約、金額、資料、法規、伺服器端，或沒登記的路徑）：test 跑全部，一片都不少。
 # 兩種 PR 的 usability 都只量受影響的畫面，判斷不了時量全站。推 demo 時必須有全站通過的紀錄，沒有就在部署前量全站。
 # 部署用 Workload Identity Federation，repo 內沒有長期金鑰。設定值與步驟見 docs/deployment.md。
@@ -102,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: echo "static 與 test 沿用已通過的結果，依據見 plan 工作的輸出"
+      - run: echo "沿用已通過的結果，依據與這次補跑的工作見 plan 工作的輸出"
 
   # 型別檢查與 ESLint 只跑一次，不放進每一片（MIL-228）。
   # plan 判斷略過時（draft 的 PR、沿用已通過的結果），這個工作是「略過」。
@@ -130,7 +131,7 @@ jobs:
   # vitest 分 12 片平行跑（MIL-228、#1239：最慢的一片到 12 分鐘，照 docs/deployment.md 的規則加 4 片）。每一片有自己的 PostgreSQL service，各自輸出一份 JSON 報告。
   # 片數寫在三個地方，改的時候必須一起改：matrix 的 shard 清單、matrix 的 total、`check` 工作的 --expect-reports。
   # 三者不一致時，`check` 會因為報告份數不對而失敗。
-  # plan 判斷略過時（draft 的 PR、只改文件或工作習慣環境的 PR、沿用已通過的結果），這個工作是「略過」。
+  # plan 判斷略過時（draft 的 PR、只改文件、工作習慣環境或畫面的 PR、沿用已通過的結果），這個工作是「略過」。
   test:
     name: test (${{ matrix.shard }}/${{ matrix.total }})
     needs: plan

@@ -76,10 +76,11 @@ export function classifyPaths(paths) {
 // 列入的條件：只負責呈現，不含伺服器動作、資料庫存取、寫入請求，也不屬於合約、金額計算、資料與法規。plan.test.mjs 檢查清單內的檔符合條件。
 // 刻意不列：合約、結算、委託、點交、修繕、權源、確認連結、承租人與前台（刊登有法規限制）的元件目錄、page.tsx（伺服器端讀資料與權限）。
 const UI_COMPONENT_DIRS = ['asset-list', 'asset-overview', 'case-list', 'design-system-settings', 'desk', 'list-workspace', 'my-todo', 'page', 'property-list', 'reui', 'shell', 'workspace'];
-// 上面目錄裡會送出請求或讀伺服器資料的檔，照樣跑全部
-export const UI_EXCEPT = new Set(['src/components/design-system-settings/DesignSystemSettings.tsx', 'src/components/shell/shell-data.ts']);
+// 上面目錄裡會送出請求、讀伺服器資料或決定法定期限怎麼寫的檔，照樣跑全部
+export const UI_EXCEPT = new Set(['src/components/design-system-settings/DesignSystemSettings.tsx', 'src/components/shell/shell-data.ts', 'src/components/my-todo/DeadlineBasis.tsx', 'src/components/my-todo/MyTodoPeek.tsx']);
 const UI_PATHS = [
   new RegExp(`^src/components/(${UI_COMPONENT_DIRS.join('|')})/`),
+  // 樣式只影響呈現，所以不分目錄全部列入，含合約與前台的樣式檔
   /^src\/.*\.css$/,
   // 展示站的示範內容與目錄。brand、load、store 與 access 不列：它們讀寫資料庫或被 API 使用
   /^src\/lib\/design-system\/(catalog|demo-[a-z]+|ds-theme|showcase-view|view)(\.test)?\.ts$/,
@@ -205,7 +206,7 @@ const RUN_ALL = { ...JOBS.all, category: null };
 const COMPARE_FILE_CAP = 300;
 
 // 推 dev 的第二條沿用規則（#713、#1239）：這次合併相對第一個 parent 只改了工作習慣環境、文件或畫面，
-// 而且第一個 parent 有依據，就沿用它的依據。檔案清單被截斷、查詢失敗或有後台程式改動時回傳 null，由呼叫端跑全部。
+// 而且第一個 parent 有依據，就沿用它的依據。檔案清單被截斷、查詢失敗或有畫面以外的後台程式改動時回傳 null，由呼叫端跑全部。
 // 第一個 parent 的依據用 judgeRunJobs 判斷，所以沿用的鏈條最後回到真的跑過測試的 run。
 export async function findMergeEvidence({ repo, sha, runId, api }) {
   const self = await api(`repos/${repo}/git/commits/${sha}`);
@@ -297,7 +298,7 @@ export function summarize(result) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = await plan({ env: process.env, api: async (path) => ghApi(path) });
-  const lines = [...['static', 'test', 'related', 'usability', 'slop', 'image', 'reuse'].map((key) => `${key}=${result[key]}`), `reason=${result.reason}`];
+  const lines = [...['static', 'test', 'related', 'usability', 'slop', 'image', 'reuse'].map((key) => `${key}=${result[key]}`), `reason=${result.reason.replace(/\s+/g, ' ')}`];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summarize(result)}\n`);
