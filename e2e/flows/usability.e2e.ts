@@ -16,9 +16,13 @@ import { muteDevServerReload } from '../baseline/session';
 // 後台頁另外量外框的捲動結構（frame: 開頭，對齊 Linear，docs/ui/linear-parity.md），基準是 0。
 // 結果和 usability-baseline.json 比對：多於基準報錯（新增的違規），少於基準也報錯（改好了要把基準降下來）。
 // 更新基準：USABILITY_UPDATE_BASELINE=1 npm run e2e -- e2e/flows/usability.e2e.ts，並在 PR 寫明原因。
-// 新頁面加進下面的清單。
+// 新頁面加進下面的清單，並在 usability-pages.json 寫它的 page.tsx。
+// USABILITY_ONLY（JSON 的名稱清單）：只量這些畫面，由 CI 依改動算出。沒設時量全部。沒量的畫面仍然執行 prepare，
+// 所以每個畫面量測時的資料狀態和量全部時相同，同一份基準通用。
 
 const BASELINE_FILE = path.join(__dirname, 'usability-baseline.json');
+// 每個量測畫面對應的 page.tsx（#1239）。CI 靠它算出一次改動影響哪些畫面（scripts/ci/affected.mjs）。新增畫面時一起加
+const PAGES_FILE = path.join(__dirname, 'usability-pages.json');
 
 interface Target {
   /** 基準檔裡的名稱 */
@@ -250,8 +254,21 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
   return counts;
 }
 
+/** 這次要量的畫面。名稱對不上清單時失敗，不會默默少量。 */
+function selectTargets(): Target[] {
+  if (!process.env.USABILITY_ONLY) return TARGETS;
+  const only = JSON.parse(process.env.USABILITY_ONLY) as string[];
+  const selected = TARGETS.filter((t) => only.includes(t.name));
+  expect(selected.map((t) => t.name).sort(), 'USABILITY_ONLY 的名稱必須都在清單裡，而且至少一個').toEqual([...only].sort());
+  expect(only.length).toBeGreaterThan(0);
+  return selected;
+}
+
 test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ page, browser }) => {
   test.setTimeout(600_000);
+  const pages = JSON.parse(fs.readFileSync(PAGES_FILE, 'utf8')) as Record<string, string[]>;
+  expect(Object.keys(pages).sort(), '量測清單與 usability-pages.json 的畫面必須相同').toEqual(TARGETS.map((t) => t.name).sort());
+  const targets = selectTargets();
   // 逐頁量測時，其他路由第一次編譯會讓 next dev 對開著的頁面送熱更新而整頁重載，
   // 打斷按 Tab 量焦點的 page.evaluate（Execution context was destroyed）。做法同五種業務（#940）。
   await muteDevServerReload(page.context());
@@ -291,6 +308,7 @@ async function measureAll(page: Page, practicePage: Page, browser: Browser, seed
   const actual: Counts = {};
   for (const target of TARGETS) {
     if (target.prepare) await target.prepare(page, seeded);
+    if (!targets.includes(target)) continue;
     if (target.anonymous) {
       const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
       await muteDevServerReload(context);
@@ -312,7 +330,7 @@ async function measureAll(page: Page, practicePage: Page, browser: Browser, seed
 
   const baseline: Counts = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'));
   const diffs: string[] = [];
-  for (const target of TARGETS) {
+  for (const target of targets) {
     const now = actual[target.name] ?? {};
     const before = baseline[target.name] ?? {};
     for (const key of new Set([...Object.keys(now), ...Object.keys(before)])) {
