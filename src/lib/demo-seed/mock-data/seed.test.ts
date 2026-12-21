@@ -363,7 +363,7 @@ describe('runMockSeed：退租、結算與已結案（#1022 第三批）', () =>
     expect(at('move_out_started')).toBe(timeOf(dayBefore(day, 30), 10));
     expect(at('move_out_inspection_completed')).toBe(timeOf(day, 11));
     expect(at('closed')).toBe(timeOf(day, 15));
-    const [rec] = await inOrg<{ submitted_at: Date; confirmed_at: Date; created_at: Date }>('好室包租股份有限公司', `SELECT submitted_at, confirmed_at, created_at FROM org.inspection_records WHERE case_id = $1`, [sub.id]);
+    const [rec] = await inOrg<{ submitted_at: Date; confirmed_at: Date; created_at: Date }>('好室包租股份有限公司', `SELECT submitted_at, confirmed_at, created_at FROM org.inspection_records WHERE case_id = $1 AND kind = 'move_out'`, [sub.id]);
     expect([rec.created_at.getTime(), rec.submitted_at.getTime(), rec.confirmed_at.getTime()]).toEqual([timeOf(day, 8), timeOf(day, 9), timeOf(day, 10)]);
     const [done] = await inOrg<{ created_at: Date }>('好室包租股份有限公司', `SELECT created_at FROM org.inspection_external_completions WHERE case_id = $1`, [sub.id]);
     expect(done.created_at.getTime()).toBe(timeOf(day, 11));

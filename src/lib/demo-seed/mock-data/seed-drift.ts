@@ -45,7 +45,7 @@ export function assetDriftOf(email: AccountEmail, mock: readonly PropertyAssetRo
 
 const LEASE_EXPIRING_L05B = '「租約 60 天內到期」來自 L-05b；L-05b 在資料庫停在草稿（仲介成交說明書），所以資料庫推導為正常。';
 const VACANCY_RE17 = '「空置 77 天」的起日 2026-10-01 在資料庫沒有來源：RE-17 沒有過去的租約，也沒有公開中的刊登（資產健康度的訊號）。';
-const OVERDUE_L05E = '「應收期別逾期」來自 L-05e；逾期要有未入帳的應收期別，入帳確認做不到（帳務），資料庫的健康度推導也還沒有這個訊號。';
+const OVERDUE_L05E = '「應收期別逾期」來自 L-05e；資料庫已有 L-05e 最後一個已到期、未入帳的期別，但資產健康度的推導（asset-list/live-health.ts）還沒有讀逾期的訊號（#1113）。';
 const L05D = 'L-05d 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。';
 const L05C = 'L-05c 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。';
 
@@ -66,7 +66,7 @@ export const KNOWN_SEED_DRIFT: ReadonlyArray<{ key: string; reason: string }> = 
   { key: 'huang@example.com RE-06 整戶 案件', reason: L05D },
   { key: 'huang@example.com RE-06 健康度', reason: `${L05D}舊約 L-06c 已結案，所以空置從它的結束日算起。` },
   { key: 'c.admin@example.com RE-06 健康度', reason: 'L-05d 停在草稿（仲介成交說明書），租約沒有送簽，C 的刊登 LS-06 沒有自動下架；資料庫從刊登的發布日算空置，推導為有風險。' },
-  // 共有人同意（case_consents）、帳務（ledger）與健康度訊號（health）
+  // 共有人同意（case_consents）與健康度訊號（health）
   { key: 'chen.ming@example.com RE-04 健康度', reason: '「確認當事人卡住超過 7 天」來自 L-02；資料庫的健康度推導還沒有這個訊號，L-02 的紙本同意書與法定代理也還寫不進去（共有人同意）。' },
   ...sameDriftFor(['lin@example.com', 'd.admin@example.com'], 'RE-17 健康度', VACANCY_RE17),
   ...sameDriftFor(['wang@example.com', 'a.admin@example.com'], 'RE-07 健康度', OVERDUE_L05E),
