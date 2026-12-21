@@ -81,7 +81,7 @@ const contractTable = (id: string, label: string, rows: readonly ListTableRow[],
     { key: 'status', label: '狀態', options: CONTRACT_STATUS_ORDER },
     { key: 'type', label: '合約類型', options: [LEASE, MANAGEMENT, MASTER, SUBLEASE, ENTRUSTED] },
   ],
-  search: { label: '搜尋物件或對象', keys: ['title', 'party'] },
+  search: { label: '搜尋物件或對象', placeholder: '物件或對象', keys: ['title', 'party'] },
   emptyText,
   noMatchText: '找不到符合的合約。換個關鍵字，或清除篩選。',
   sort: { key: 'updatedOn', direction: 'desc' },
@@ -143,7 +143,7 @@ const receivableTable = (rows: readonly ListTableRow[]): ListTableData => ({
   ],
   rows,
   facets: [{ key: 'status', label: '入帳狀態', options: PERIOD_ORDER }],
-  search: { label: '搜尋物件或承租人', keys: ['title', 'tenant'] },
+  search: { label: '搜尋物件或承租人', placeholder: '物件或承租人', keys: ['title', 'tenant'] },
   emptyText: '還沒有應收款項。租賃合約簽完後，每一期的租金會列出來。',
   noMatchText: '找不到符合的應收款項。換個關鍵字，或清除篩選。',
   sort: { key: 'status', direction: 'asc' },
@@ -159,8 +159,6 @@ function hrefWith(params: DemoListParams, change: Readonly<Record<string, string
   const query = next.toString();
   return query ? `${LIST_COMPOSITION_HREF}?${query}` : LIST_COMPOSITION_HREF;
 }
-
-const DONE = '這是示範，沒有真的執行。';
 
 export function demoListComposition({ params }: { params: DemoListParams }): ListTemplateProps {
   const state = demoStateOf(params.state);
@@ -182,7 +180,7 @@ export function demoListComposition({ params }: { params: DemoListParams }): Lis
         { label: '可勾選多筆', href: hrefWith(params, { select: 'multi' }), current: multi },
       ],
     },
-    selection: multi ? { actions: [{ id: 'download', label: '下載', doneText: DONE }, { id: 'assign', label: '指派執業人員', doneText: DONE }] } : undefined,
+    selection: multi ? { actions: [{ id: 'download', label: '下載', doneText: '這是示範，沒有真的下載。' }, { id: 'assign', label: '指派執業人員', doneText: '這是示範，沒有真的指派。' }] } : undefined,
     status: state === 'loading' ? { kind: 'loading' } : state === 'error' ? { kind: 'error', text: '資料讀取失敗。請重新載入，仍然讀不到時請聯絡管理員。', retry: { label: '重新載入', href: hrefWith(params, { state: null }) } } : undefined,
   };
 }

@@ -21,6 +21,23 @@ describe('資料表', () => {
     expect(out.replace(filterBar(out), '')).not.toMatch(/<(input|select|textarea)\b|role="(combobox|textbox|checkbox)"/);
   });
 
+  it('搜尋框有看得見的標籤，用 for 與 id 對起來，並有 name（F1、F2）', () => {
+    const bar = filterBar(demo());
+    const id = /<input[^>]*\bid="([^"]+)"/.exec(bar)?.[1];
+    expect(bar).toContain(`for="${id}"`);
+    expect(bar).toMatch(/<label[^>]*>搜尋<\/label>/);
+    expect(bar).toMatch(/<input[^>]*name="search"/);
+  });
+
+  it('不用 title 當提示（H18），每個欄位標題都有 scope（A13），列高不受儲存格的上下內距影響', () => {
+    for (const out of [demo(), composition({ select: 'multi' })]) {
+      const table = out.slice(out.indexOf('<table'), out.indexOf('</table>'));
+      expect(table).not.toMatch(/ title="/);
+      for (const th of table.match(/<th [^>]*>/g)!) expect(th).toContain('scope="col"');
+      for (const td of table.match(/<td [^>]*>/g)!) expect(td).toMatch(/\bpy-0\b/);
+    }
+  });
+
   it('每一欄都能排序：是按鈕，欄位標題寫出目前的方向，至多一欄有方向', () => {
     const heads = [...demo().matchAll(/<th [^>]*aria-sort="(\w+)"[^>]*><button/g)].map((m) => m[1]);
     expect(heads).toEqual(['none', 'none', 'none', 'none', 'none', 'descending']);
@@ -41,8 +58,9 @@ describe('資料表', () => {
     const total = contractTables()[0].rows.length;
     expect(out).toContain(`共 ${total} 筆，第 1 到 10 筆`);
     expect(out).toMatch(/每頁 (<!-- -->)?10(<!-- -->)? 筆/);
-    expect(out).toMatch(/aria-label="上一頁" aria-disabled="true"/);
-    expect(out).not.toMatch(/aria-label="下一頁" aria-disabled/);
+    expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-step="prev"[^>]*>.*?上一頁/);
+    expect(out).toMatch(/<button[^>]*data-step="next"[^>]*>.*?下一頁/);
+    expect(out.match(/aria-disabled="true"/g)).toHaveLength(1);
   });
 
   it('等太久用警示色，沒到的用次要文字色；金額靠右、日期是 time', () => {
@@ -69,6 +87,8 @@ describe('四種狀態', () => {
     expect(out).toContain('data-slot="skeleton"');
     expect(filterBar(out)).toMatch(/<input[^>]*disabled=""/);
     expect(out).not.toContain('data-slot="list-footer"');
+    // 載入中不用 live region 播報（A9）
+    expect(out).toMatch(/role="progressbar"[^>]*aria-label="載入中"/);
     expect(out).not.toContain('<a href="/settings/design-system/templates/info"');
   });
   it('錯誤：寫原因並能重新載入', () => {

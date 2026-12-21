@@ -90,6 +90,8 @@ describe('網址參數', () => {
     const { selection } = demoListComposition({ params: { select: 'multi' } });
     expect(selection!.actions).toHaveLength(2);
     for (const a of selection!.actions) expect(a.doneText).toContain('示範');
+    // 兩個動作的結果不同，接著按第二個時看得出有反應
+    expect(new Set(selection!.actions.map((a) => a.doneText)).size).toBe(2);
   });
   it('兩種的連結保留其他參數，並標出現在是哪一種', () => {
     const options = (params: Record<string, string>) => demoListComposition({ params }).modes!.options.map((o) => [o.label, o.href, o.current]);

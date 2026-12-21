@@ -49,7 +49,7 @@ export interface ListTableData {
   columns: readonly ListColumn[];
   rows: readonly ListTableRow[];
   facets: readonly ListFacet[];
-  search: { label: string; keys: readonly string[] };
+  search: { /** 給報讀器的完整名稱，開頭是看得見的標籤「搜尋」。 */ label: string; placeholder: string; keys: readonly string[] };
   /** 本來就沒有資料：寫原因與接下來做什麼。 */
   emptyText: string;
   /** 搜尋或篩選沒有結果。 */
@@ -147,10 +147,15 @@ export type ListAction =
   | { type: 'select-page'; checked: boolean }
   | { type: 'select-none' };
 
+const initialQuery = (table: ListTableData): ListQuery => ({ search: '', facets: {}, sort: table.sort, page: 1, pageSize: PAGE_SIZES[0] });
+
+/** 這張資料表目前的條件。資料換成另一張表時，還沒有條件的用預設。 */
+export const queryOf = (state: ListState, table: ListTableData): ListQuery => state.queries[table.id] ?? initialQuery(table);
+
 export function initialListState(tables: readonly ListTableData[]): ListState {
   return {
     tableId: tables[0]?.id ?? '',
-    queries: Object.fromEntries(tables.map((t): [string, ListQuery] => [t.id, { search: '', facets: {}, sort: t.sort, page: 1, pageSize: PAGE_SIZES[0] }])),
+    queries: Object.fromEntries(tables.map((t): [string, ListQuery] => [t.id, initialQuery(t)])),
     selected: [],
   };
 }
@@ -158,7 +163,7 @@ export function initialListState(tables: readonly ListTableData[]): ListState {
 export function listReducer(tables: readonly ListTableData[], state: ListState, action: ListAction): ListState {
   const table = tables.find((t) => t.id === state.tableId);
   if (!table) return state;
-  const query = state.queries[table.id];
+  const query = queryOf(state, table);
   /** 換條件：只換頁時停在那一頁，其他條件改變回到第 1 頁；看不到的列從選取拿掉。 */
   const withQuery = (patch: Partial<ListQuery>): ListState => {
     const next: ListQuery = { ...query, page: 1, ...patch };

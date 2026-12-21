@@ -2,7 +2,7 @@
 
 import { useId, useReducer, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CirclePlus, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CirclePlus, Minus, Search, X } from 'lucide-react';
 import FilterBar from '@/components/reui/patterns/FilterBar';
 import { StatusBadge } from '@/components/reui/patterns/ListRow';
 import { Badge } from '@/components/reui/ui/badge';
@@ -16,6 +16,7 @@ import { Separator } from '@/components/reui/ui/separator';
 import { Skeleton } from '@/components/reui/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/reui/ui/tooltip';
 import { cn } from '@/lib/utils';
 import {
   PAGE_SIZES,
@@ -24,6 +25,7 @@ import {
   initialListState,
   listReducer,
   pageSelection,
+  queryOf,
   runQuery,
   titleOf,
   type ListAction,
@@ -46,7 +48,7 @@ import { useListOrder } from './use-list-order';
 //   每頁筆數用選單，不用下拉欄位：可以填寫的欄位只在篩選列（G8）。
 // 整列都能點，但只有物件名稱是連結，連結的範圍用 ::after 蓋滿整列。
 //   列除了 relative 另加 translate-0：較舊的 Safari 不把 position: relative 的 <tr> 當成定位的基準，每一列都會連到最後一列。位移是 0，畫面不變。
-// 表格是固定欄寬（table-fixed），長的字截短並用 title 寫出全文，所以再長的資料也不會把表格撐寬。視窗很窄時表格自己橫向捲動。
+// 表格是固定欄寬（table-fixed），長的字截短，所以再長的資料也不會把表格撐寬；滑鼠移到那一列或鍵盤聚焦時，提示寫出被截短的全文。視窗很窄時表格自己橫向捲動。
 // 勾選多筆是選用的，預設關閉。只有設計系統展示站開啟，產品的列表要不要開由使用者決定（docs/ui/list-spec.md「刻意不做」）。
 
 /** 勾選多筆：批次操作的動作。沒有傳就沒有勾選欄。 */
@@ -105,22 +107,24 @@ function FacetFilter({ facet, picked, counts, disabled, onChange }: { facet: Lis
             </label>
           ))}
         </div>
-        {shown.length > 0 && (
-          <>
-            <Separator className="my-1" />
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                onChange([]);
-                // 關掉面板，鍵盤的焦點才會回到篩選按鈕
-                setOpen(false);
-              }}
-            >
-              清除
-            </Button>
-          </>
-        )}
+        <Separator className="my-1" />
+        <div className="flex justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={shown.length === 0}
+            onClick={() => {
+              onChange([]);
+              // 關掉面板，鍵盤的焦點才會回到篩選按鈕
+              setOpen(false);
+            }}
+          >
+            清除
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+            關閉
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -147,7 +151,7 @@ function CellValue({ column, value }: { column: ListColumn; value: ListCellValue
   if (column.kind === 'amount') return <span data-copy="data" className="tabular-nums">{formatAmount(Number(value))}</span>;
   if (column.kind === 'date') return <time data-copy="data" dateTime={String(value)} className="text-muted-foreground tabular-nums">{value}</time>;
   return (
-    <span className="block truncate" title={String(value)}>
+    <span data-clip className="block truncate">
       {value}
     </span>
   );
@@ -158,27 +162,48 @@ function RowCheckbox({ name, checked, onChange, inputRef }: { name: string; chec
   const id = useId();
   return (
     <label htmlFor={id} data-slot="row-select" className="relative z-10 flex h-9 w-6 cursor-pointer items-center">
-      <Checkbox ref={inputRef} id={id} aria-label={name} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
+      {/* 部分選取：基礎元件也畫打勾，容易看成全選。把打勾變透明，換成橫線 */}
+      <Checkbox ref={inputRef} id={id} aria-label={name} checked={checked} onCheckedChange={(next) => onChange(next === true)} className={cn(checked === 'indeterminate' && 'border-primary bg-primary text-transparent')} />
+      {checked === 'indeterminate' && <Minus aria-hidden className="pointer-events-none absolute left-0 size-4 p-0.5 text-primary-foreground" />}
       <span className="sr-only">{name}</span>
     </label>
   );
 }
 
+/** 這一列裡被截短的字的全文。 */
+const clippedTexts = (row: HTMLElement | null): string[] => Array.from(row?.querySelectorAll<HTMLElement>('[data-clip]') ?? []).flatMap((el) => (el.scrollWidth > el.clientWidth ? [el.textContent ?? ''] : []));
+
 function DataRow({ table, row, selected, dispatch }: { table: ListTableData; row: ListTableRow; /** 沒有開啟勾選時不傳。 */ selected?: boolean; dispatch: Dispatch }) {
   const title = titleOf(table, row);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  // 連結蓋滿整列，所以提示掛在連結上，一次寫出這一列所有被截短的字；沒有被截短的列不出現提示
+  const [clipped, setClipped] = useState<readonly string[]>([]);
   return (
-    <TableRow data-state={selected ? 'selected' : undefined} className="relative translate-0">
+    <TableRow ref={rowRef} data-state={selected ? 'selected' : undefined} className="relative translate-0">
       {selected !== undefined && (
-        <TableCell>
+        <TableCell className="py-0">
           <RowCheckbox name={`選取 ${title}`} checked={selected} onChange={() => dispatch({ type: 'select-row', id: row.id })} />
         </TableCell>
       )}
       {table.columns.map((column) => (
-        <TableCell key={column.key} data-kind={column.kind} className={cn('h-(--row-height)', isNumeric(column.kind) && 'text-right')}>
+        <TableCell key={column.key} data-kind={column.kind} className={cn('h-(--row-height) py-0', isNumeric(column.kind) && 'text-right')}>
           {column.kind === 'title' ? (
-            <Link href={row.href} prefetch={false} title={title} className="flex h-9 items-center outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset">
-              <span className="truncate">{title}</span>
-            </Link>
+            <Tooltip open={clipped.length > 0} onOpenChange={(open) => setClipped(open ? clippedTexts(rowRef.current) : [])}>
+              <TooltipTrigger asChild>
+                <Link href={row.href} prefetch={false} className="flex h-9 items-center outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset">
+                  <span data-clip className="truncate">
+                    {title}
+                  </span>
+                </Link>
+              </TooltipTrigger>
+              <TooltipContent align="start">
+                <span className="flex flex-col">
+                  {clipped.map((text) => (
+                    <span key={text}>{text}</span>
+                  ))}
+                </span>
+              </TooltipContent>
+            </Tooltip>
           ) : (
             <CellValue column={column} value={row.values[column.key]} />
           )}
@@ -189,12 +214,12 @@ function DataRow({ table, row, selected, dispatch }: { table: ListTableData; row
 }
 
 function Pager({ result, query, dispatch, onPage }: { result: ListResult; query: ListQuery; dispatch: Dispatch; onPage: (page: number) => void }) {
-  const step = (label: string, page: number, icon: React.ReactNode) => {
+  const step = (kind: 'prev' | 'next', page: number, children: React.ReactNode) => {
     const off = page < 1 || page > result.pageCount;
     // aria-disabled 而不是 disabled：翻到最後一頁時按鈕停用，鍵盤的焦點仍留在按鈕上
     return (
-      <Button type="button" variant="outline" size="icon" aria-label={label} aria-disabled={off || undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" onClick={() => !off && onPage(page)}>
-        {icon}
+      <Button type="button" variant="outline" aria-disabled={off || undefined} data-step={kind} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" onClick={() => !off && onPage(page)}>
+        {children}
       </Button>
     );
   };
@@ -221,8 +246,22 @@ function Pager({ result, query, dispatch, onPage }: { result: ListResult; query:
         第 {result.page}／共 {result.pageCount} 頁
       </span>
       <div className="flex items-center gap-2">
-        {step('上一頁', result.page - 1, <ChevronLeft aria-hidden />)}
-        {step('下一頁', result.page + 1, <ChevronRight aria-hidden />)}
+        {step(
+          'prev',
+          result.page - 1,
+          <>
+            <ChevronLeft aria-hidden />
+            上一頁
+          </>,
+        )}
+        {step(
+          'next',
+          result.page + 1,
+          <>
+            下一頁
+            <ChevronRight aria-hidden />
+          </>,
+        )}
       </div>
     </div>
   );
@@ -262,7 +301,9 @@ export default function ListTable({ tables, filterLabel, selection, status }: Li
   const searchRef = useRef<HTMLInputElement>(null);
   const selectAllRef = useRef<HTMLButtonElement>(null);
   const table = tables.find((t) => t.id === state.tableId) ?? tables[0];
-  const query = state.queries[table.id];
+  const searchId = useId();
+  const query = queryOf(state, table);
+  const selected = state.selected.filter((id) => table.rows.some((row) => row.id === id));
   const result = runQuery(table, query);
   useListOrder(status ? [] : result.rows.map((row) => row.href));
 
@@ -292,8 +333,8 @@ export default function ListTable({ tables, filterLabel, selection, status }: Li
       <TableHeader>
         <TableRow>
           {selection && (
-            <TableHead className="w-12">
-              {status ? <span className="sr-only">選取</span> : <RowCheckbox name="選取這一頁" inputRef={selectAllRef} checked={pageSelection(state.selected, result.pageRows)} onChange={(checked) => dispatch({ type: 'select-page', checked })} />}
+            <TableHead scope="col" className="w-12">
+              {status ? <span className="sr-only">選取</span> : <RowCheckbox name="選取這一頁" inputRef={selectAllRef} checked={pageSelection(selected, result.pageRows)} onChange={(checked) => dispatch({ type: 'select-page', checked })} />}
             </TableHead>
           )}
           {table.columns.map((column) => (
@@ -305,15 +346,15 @@ export default function ListTable({ tables, filterLabel, selection, status }: Li
         {status?.kind === 'loading'
           ? SKELETON_ROWS.map((id) => (
               <TableRow key={id}>
-                {selection && <TableCell />}
+                {selection && <TableCell className="py-0" />}
                 {table.columns.map((column) => (
-                  <TableCell key={column.key} className="h-(--row-height)">
+                  <TableCell key={column.key} className="h-(--row-height) py-0">
                     <Skeleton className={cn('h-4 w-3/4', isNumeric(column.kind) && 'ml-auto')} />
                   </TableCell>
                 ))}
               </TableRow>
             ))
-          : result.pageRows.map((row) => <DataRow key={row.id} table={table} row={row} selected={selection ? state.selected.includes(row.id) : undefined} dispatch={dispatch} />)}
+          : result.pageRows.map((row) => <DataRow key={row.id} table={table} row={row} selected={selection ? selected.includes(row.id) : undefined} dispatch={dispatch} />)}
       </TableBody>
     </Table>
   );
@@ -331,9 +372,7 @@ export default function ListTable({ tables, filterLabel, selection, status }: Li
     if (status?.kind === 'loading') {
       return (
         <>
-          <p role="status" className="sr-only">
-            載入中
-          </p>
+          <div role="progressbar" aria-label="載入中" className="sr-only" />
           {grid}
         </>
       );
@@ -379,7 +418,7 @@ export default function ListTable({ tables, filterLabel, selection, status }: Li
           {selection && !status && (
             <BatchBar
               selection={selection}
-              selected={state.selected}
+              selected={selected}
               onNone={() => {
                 dispatch({ type: 'select-none' });
                 selectAllRef.current?.focus();
@@ -388,15 +427,18 @@ export default function ListTable({ tables, filterLabel, selection, status }: Li
           )}
         </div>
       )}
-      <InputGroup className="w-64">
+      <InputGroup className="w-72">
         <InputGroupAddon>
           <Search aria-hidden />
+          <label htmlFor={searchId}>搜尋</label>
         </InputGroupAddon>
         <InputGroupInput
           ref={searchRef}
+          id={searchId}
+          name="search"
           type="search"
           aria-label={table.search.label}
-          placeholder={table.search.label}
+          placeholder={table.search.placeholder}
           autoComplete="off"
           value={query.search}
           disabled={blocked}

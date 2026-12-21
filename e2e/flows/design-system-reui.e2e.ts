@@ -251,6 +251,36 @@ function statusColorProblems(colors: readonly [string, string][]): string[] {
   return [...seen].filter(([, set]) => set.size > 1).map(([label, set]) => `「${label}」有 ${set.size} 種顏色：${[...set].join('、')}`);
 }
 
+/** 每頁至多一個主要動作，而且在頁首（示範預覽 inert 裡的不算）。 */
+function primaryProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-template] .cn-button-variant-default')).filter((el) => el.getBoundingClientRect().width > 1 && !el.closest('[inert]'));
+    return [
+      ...(shown.length > 1 ? [`主要動作有 ${shown.length} 個，至多 1 個`] : []),
+      ...shown.filter((el) => !el.closest('[data-slot="page-header"]')).map((el) => `主要動作不在頁首：「${(el.textContent ?? '').trim()}」`),
+    ];
+  });
+}
+
+type ListState = 'normal' | 'loading' | 'error' | 'empty';
+/** 資料列表的狀態：看得到這個狀態的內容，看不到別的狀態的內容；載入中與錯誤時搜尋與篩選停用。 */
+function listStateProblems(page: Page, state: ListState): Promise<string[]> {
+  return page.evaluate((want) => {
+    const root = document.querySelector('[data-template="list"]');
+    if (!root) return ['找不到列表'];
+    const out: string[] = [];
+    const has = { loading: '[data-slot="skeleton"]', error: '[data-slot="empty"][role="alert"]', empty: '[data-slot="empty"]:not([role="alert"])', normal: 'tbody a' };
+    for (const [state, selector] of Object.entries(has)) {
+      const found = root.querySelector(selector) !== null;
+      if (found !== (state === want)) out.push(`${found ? '出現' : '沒有'}「${state}」的內容，應為「${want}」`);
+    }
+    const controls = Array.from(root.querySelectorAll<HTMLInputElement | HTMLButtonElement>('[data-slot="filter-bar"] :is(input, [data-facet])'));
+    const off = want === 'loading' || want === 'error';
+    if (controls.length === 0 || controls.some((el) => el.disabled !== off)) out.push(`搜尋與篩選${off ? '應該停用' : '不該停用'}`);
+    return out;
+  }, state);
+}
+
 /** 鍵盤焦點看得見：每個控制項聚焦後，自己、外框（輸入群組）或 ::after 的陰影與外框線，要和沒有聚焦時不同。 */
 async function focusProblems(page: Page, selectors: readonly string[]): Promise<string[]> {
   const out: string[] = [];
@@ -418,6 +448,23 @@ function shellProblems(page: Page): Promise<string[]> {
     }
     return out;
   }, TOLERANCE);
+}
+
+/** 外框示範的狀態：兩個示範都是這個狀態的內容，沒有別的狀態；載入中與錯誤時示範裡的主要按鈕停用。 */
+function shellStateProblems(page: Page, state: 'normal' | 'loading' | 'error' | 'empty'): Promise<string[]> {
+  return page.evaluate((want) => {
+    const out: string[] = [];
+    for (const shell of Array.from(document.querySelectorAll('[data-specimen="shell"]'))) {
+      for (const [state, slot] of Object.entries({ loading: 'skeleton', error: 'alert', empty: 'empty' })) {
+        const found = shell.querySelector(`[data-slot="${slot}"]`) !== null;
+        if (found !== (state === want)) out.push(`${found ? '出現' : '沒有'}「${state}」的內容，應為「${want}」`);
+      }
+      const button = shell.querySelector<HTMLButtonElement>('[data-slot="shell-header"] [data-variant="default"]');
+      const off = want === 'loading' || want === 'error';
+      if (!button || button.disabled !== off) out.push(`示範的主要按鈕${off ? '應該停用' : '不該停用'}`);
+    }
+    return out;
+  }, state);
 }
 
 /** 在 1280 與 1440 寬各量一次，違規前面寫出是哪一個寬度。量完還原。 */
@@ -824,7 +871,7 @@ test('單欄示範（ReUI 版）：量測與截圖', async () => {
 });
 
 const TABLE_ROW = '[data-template="list"] tbody [data-slot="table-row"]';
-const TABLE_CONTROLS = ['[data-slot="filter-bar"] input', '[data-facet="status"]', 'thead button', 'tbody a', '[aria-label="下一頁"]'] as const;
+const TABLE_CONTROLS = ['[data-slot="filter-bar"] input', '[data-facet="status"]', 'thead button', 'tbody a', '[data-step="next"]'] as const;
 
 test('列表示範（ReUI 版）：量測與截圖', async () => {
   const found = await checkPage(operator, `${BASE}/templates/list?${THEME}`, () => operator.locator(TABLE_ROW).first().waitFor(), 'list', async (f) => {
@@ -855,6 +902,7 @@ const SHELL = `${BASE}/compositions/shell`;
 test('應用組合「外框」（ReUI 版）：量測與截圖', async () => {
   const found = await checkPage(operator, `${SHELL}?${THEME}`, () => operator.locator('[data-specimen="shell"]').first().waitFor(), 'composition-shell', async (f) => {
     await gather(f, '外框的四個部分', () => atWidths(operator, () => shellProblems(operator)));
+    await gather(f, '主要動作', () => primaryProblems(operator));
     await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
   });
   expect(found).toEqual({});
@@ -870,12 +918,7 @@ for (const [state, slot] of [
     await open(operator, `${SHELL}?state=${state}&${THEME}`, () => operator.locator(`[data-specimen="shell"] [data-slot="${slot}"]`).first().waitFor(), found);
     await gather(found, '共同量測', () => commonProblems(operator));
     await gather(found, '外框的四個部分', () => atWidths(operator, () => shellProblems(operator)));
-    // 停用：載入中與錯誤時，示範裡的主要按鈕不能按
-    await gather(found, '主要按鈕的停用', async () => {
-      const disabled = await operator.locator('[data-slot="shell-header"] [data-variant="default"]').evaluateAll((els) => els.map((el) => (el as HTMLButtonElement).disabled));
-      const want = state !== 'empty';
-      return disabled.length === 2 && disabled.every((d) => d === want) ? [] : [`停用 ${JSON.stringify(disabled)}，應為 ${want}`];
-    });
+    await gather(found, '狀態與停用', () => shellStateProblems(operator, state));
     expect(found).toEqual({});
   });
 }
@@ -911,6 +954,15 @@ test('列表示範（ReUI 版）：搜尋、篩選、排序、換頁、兩種空
   await byDate.getByRole('button').click();
   await expect(byDate).toHaveAttribute('aria-sort', 'descending');
   expect(await titles()).toEqual(first);
+
+  // 被截短的物件名稱：滑鼠移到那一列，提示寫出全文；沒有被截短的列沒有提示
+  const long = operator.locator(TABLE_ROW).filter({ hasText: '平面車位編號 137' });
+  await operator.setViewportSize({ width: 1280, height: 900 });
+  await long.hover();
+  await expect(operator.getByRole('tooltip')).toContainText('平面車位編號 137');
+  await operator.locator(TABLE_ROW).first().hover();
+  await expect(operator.getByRole('tooltip')).toHaveCount(0);
+  await operator.setViewportSize({ width: 1440, height: 900 });
 
   // 篩選：只用鍵盤打開、勾選、關閉，焦點回到按鈕
   const status = operator.locator('[data-facet="status"]');
@@ -962,6 +1014,8 @@ test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量
     await gather(f, '資料表', () => atWidths(operator, () => dataTableProblems(operator)));
     await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
     await gather(f, '鍵盤焦點', () => focusProblems(operator, [...TABLE_CONTROLS, '[data-slot="mode-switch"] a']));
+    await gather(f, '狀態與停用', () => listStateProblems(operator, 'normal'));
+    await gather(f, '主要動作', () => primaryProblems(operator));
   });
   const colors = await statusColors(operator);
   await gather(found, '應收款項', async () => {
@@ -995,11 +1049,8 @@ for (const [state, shot, ready] of [
 ] as const) {
   test(`應用組合「資料列表」的狀態 ${state}（ReUI 版）：量測與截圖`, async () => {
     const found = await checkPage(operator, `${LIST}?state=${state}&${THEME}`, () => operator.locator(`[data-template="list"] ${ready}`).first().waitFor(), shot, async (f) => {
-      // 停用：載入中與錯誤時，搜尋與篩選不能操作
-      await gather(f, '工具列的停用', async () => {
-        const disabled = await operator.locator('[data-slot="filter-bar"] :is(input, [data-facet])').evaluateAll((els) => els.map((el) => (el as HTMLInputElement).disabled));
-        return disabled.length > 0 && disabled.every((d) => d === (state !== 'empty')) ? [] : [JSON.stringify(disabled)];
-      });
+      await gather(f, '狀態與停用', () => listStateProblems(operator, state));
+      await gather(f, '主要動作', () => primaryProblems(operator));
       await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
     });
     expect(found).toEqual({});
@@ -1399,6 +1450,31 @@ test.describe('自我檢查', () => {
     await wrongText(`${cell('date')} time`, '2026/12/19', '日期格式');
     await wrongText(`${cell('amount')} span`, '25000 元', '千分位');
     expect.soft(await dataTableProblems(operator), '改回來之後不該有違規').toEqual([]);
+  });
+
+  test('四種狀態與主要動作', async () => {
+    await openList();
+    expect.soft(await listStateProblems(operator, 'normal'), '平常的頁面不該有違規').toEqual([]);
+    expect.soft(await primaryProblems(operator), '平常的頁面不該有違規').toEqual([]);
+    // 平常的頁面當成別的狀態來量，每一種都要抓得到
+    for (const state of ['loading', 'error', 'empty'] as const) expect.soft((await listStateProblems(operator, state)).length, `沒有「${state}」的內容沒被抓到`).toBeGreaterThan(0);
+    await operator.locator('[data-slot="filter-bar"] input').evaluate((el) => { (el as HTMLInputElement).disabled = true; });
+    expect.soft(await listStateProblems(operator, 'normal'), '搜尋框被停用沒被抓到').toEqual(['搜尋與篩選不該停用']);
+    await operator.evaluate(() => {
+      const extra = document.createElement('button');
+      extra.className = 'cn-button-variant-default';
+      extra.textContent = '多出來的';
+      document.querySelector('[data-slot="list-footer"]')!.append(extra);
+    });
+    expect.soft((await primaryProblems(operator)).length, '第二個主要動作沒被抓到').toBe(2);
+
+    await openList('state=loading');
+    await operator.locator('[data-facet]').first().evaluate((el) => { (el as HTMLButtonElement).disabled = false; });
+    expect.soft(await listStateProblems(operator, 'loading'), '載入中時篩選沒有停用沒被抓到').toEqual(['搜尋與篩選應該停用']);
+
+    await open(operator, `${SHELL}?${THEME}`, () => operator.locator('[data-specimen="shell"]').first().waitFor());
+    expect.soft(await shellStateProblems(operator, 'normal'), '平常的外框不該有違規').toEqual([]);
+    for (const state of ['loading', 'error', 'empty'] as const) expect.soft((await shellStateProblems(operator, state)).length, `外框沒有「${state}」的內容沒被抓到`).toBeGreaterThan(0);
   });
 
   test('同一個狀態同一種顏色、鍵盤焦點看得見', async () => {

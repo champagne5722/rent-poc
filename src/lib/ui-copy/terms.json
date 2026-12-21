@@ -2012,18 +2012,18 @@
     },
     {
       "text": "上一頁",
-      "kind": "aria",
+      "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：換頁按鈕的報讀名稱。"
+        "reason": "列表版型的資料表（ListTable）：換頁按鈕。"
       }
     },
     {
       "text": "下一頁",
-      "kind": "aria",
+      "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "列表版型的資料表（ListTable）：換頁按鈕的報讀名稱。"
+        "reason": "列表版型的資料表（ListTable）：換頁按鈕。"
       }
     },
     {
@@ -2064,6 +2064,22 @@
       "source": {
         "type": "generic",
         "reason": "列表版型的資料表（ListTable）：把勾選的列全部放開。只有開啟勾選多筆時才有。"
+      }
+    },
+    {
+      "text": "搜尋",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：搜尋框看得見的標籤。"
+      }
+    },
+    {
+      "text": "關閉",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "列表版型的資料表（ListTable）：關掉篩選面板的按鈕。"
       }
     }
   ],

@@ -32,7 +32,8 @@ describe('外框示範', () => {
     expect(strip(v.previews[1])).toEqual(strip(v.previews[0]));
   });
 
-  it('state 傳到每一個示範；載入中與錯誤時主要動作停用', () => {
+  it('state 傳到每一個示範，給報讀器的說明也寫出來；載入中與錯誤時主要動作停用', () => {
+    expect(demoShellView('error').previews[0].description).toContain('讀取失敗');
     for (const state of ['loading', 'error'] as const) for (const p of demoShellView(state).previews) expect([p.state, p.action.disabled]).toEqual([state, true]);
     for (const p of demoShellView('empty').previews) expect([p.state, p.action.disabled]).toEqual(['empty', false]);
     for (const p of v.previews) expect([p.state, p.action.disabled]).toEqual([undefined, false]);

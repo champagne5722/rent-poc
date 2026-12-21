@@ -24,7 +24,7 @@ export function demoShellView(state?: DemoState): ShellTemplateProps {
   const preview = (id: string, title: string, collapsed: boolean): ShellPreviewData => ({
     id,
     title,
-    description: `${title}時的外框：側欄、頁首、內容區與右欄。`,
+    description: state ? `${title}時的外框：側欄、頁首、內容區與右欄。${STATE_TEXT[state]}` : `${title}時的外框：側欄、頁首、內容區與右欄。`,
     collapsed,
     org: '安心租賃管理',
     menu: adminMenuFor('practice'),

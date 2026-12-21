@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, initialListState, listReducer, pageSelection, runQuery, type ListAction, type ListState, type ListTableData } from './list-table';
+import { formatAmount, initialListState, listReducer, pageSelection, queryOf, runQuery, type ListAction, type ListState, type ListTableData } from './list-table';
 
 // 資料表的搜尋、篩選、排序、分頁與選取（#1222）。畫面由 ListTemplate.render.test.ts 驗。
 
@@ -28,7 +28,7 @@ const table: ListTableData = {
     { key: 'status', label: '狀態', options: ['草稿', '簽署中', '已完成'] },
     { key: 'type', label: '合約類型', options: ['租賃合約', '包租合約', '轉租合約', '委託管理合約'] },
   ],
-  search: { label: '搜尋物件或對象', keys: ['title', 'party'] },
+  search: { label: '搜尋物件或對象', placeholder: '物件或對象', keys: ['title', 'party'] },
   emptyText: '沒有。',
   noMatchText: '找不到。',
   sort: { key: 'on', direction: 'desc' },
@@ -148,6 +148,14 @@ describe('選取', () => {
     expect(pageSelection(['1', '3'], page)).toBe('indeterminate');
     expect(pageSelection(['1', '2', '3'], page)).toBe(true);
     expect(pageSelection(['1'], [])).toBe(false);
+  });
+});
+
+describe('資料換了之後', () => {
+  it('新的資料表沒有條件時用預設條件，不會出錯', () => {
+    const state = initialListState([table]);
+    expect(queryOf(state, other)).toEqual(initialListState([other]).queries.other);
+    expect(listReducer([other], { ...state, tableId: 'other' }, { type: 'query', patch: { search: '信義' } }).queries.other.search).toBe('信義');
   });
 });
 
