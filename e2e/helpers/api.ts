@@ -237,6 +237,17 @@ export async function seedInquiry(page: Page, listingId: string): Promise<string
 }
 
 /**
+ * 把共有人同意書的個資告知退回「還沒同意」。個資告知記在使用者所屬的當事人上，不分合約，也不隨測試結束清掉：
+ * 同一個資料庫裡別的測試（例如 design-system-info）已同意過，之後新建的合約也直接是已同意，畫面不會出現「同意／不同意」。
+ * 再記一筆「不同意」（紀錄只增不改，取最後一筆）就回到告知前的樣子，之後的測試再同意即可。
+ */
+export async function resetCoOwnerNotice(page: Page, contractId: string): Promise<void> {
+  const listed = await okJson<{ data: { notice: { version: number } } }>(await page.request.get(`/api/contracts/${contractId}/co-owner-consents`), '讀取共有人同意書的個資告知');
+  const notice = await page.request.post(`/api/contracts/${contractId}/co-owner-consents/notice`, { data: { decision: 'object', version: listed.data.notice.version } });
+  if (!notice.ok()) throw new Error(`退回共有人同意書的個資告知失敗：${notice.status()} ${await notice.text()}`);
+}
+
+/**
  * 替已核對的共有物件的草稿合約上傳一份共有人同意書，讓審核台有一筆共有人同意書待核對（MIL-227 資料段一）。
  * `page` 是物件所屬組織的成員。先同意共有人同意書的個資告知（帶讀到的告知版本），再上傳涵蓋第 2 列（王○華）的同意書。
  */

@@ -34,7 +34,7 @@ export async function loadCaseDetailNext(id: string, now: Date = new Date()): Pr
       const readOwnerNotice = (await checkAccess(tx, 'sublease_owner_notice.read', { type: 'case', id })).allowed;
       const sendOwnerNotice = (await checkAccess(tx, 'sublease_owner_notice.send', { type: 'case', id })).allowed;
       const recordOwnerNotice = (await checkAccess(tx, 'sublease_owner_notice.record', { type: 'case', id })).allowed;
-      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, brokering, abandon, terminate, voidDocument, readOwnerNotice, sendOwnerNotice, recordOwnerNotice, contractActions: readDocPermissions } });
+      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, brokering, abandon, terminate, voidDocument, readOwnerNotice, sendOwnerNotice, recordOwnerNotice, contractActions: readDocPermissions, coOwnerConsentRead: async (t, contractId) => (await checkAccess(t, 'co_owner_consent.read', { type: 'contract', id: contractId })).allowed } });
     });
     return detail ? { kind: 'ok', detail } : { kind: 'not_found' };
   } catch (error) {

@@ -9,6 +9,7 @@ import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import CaseAbandon from './CaseAbandon';
 import CaseBrokering from './CaseBrokering';
+import CaseCoOwnerConsent from './CaseCoOwnerConsent';
 import CaseDetailTabs from './CaseDetailTabs';
 import CaseDocumentActions from './CaseDocumentActions';
 import CaseLessorNotice from './CaseLessorNotice';
@@ -32,6 +33,7 @@ import { cn } from '@/lib/utils';
 // 放棄案件（#1049）：概況最後一區，danger 樣式，確認視窗寫明不終止合約。
 // 終止委託與到期（#1044）：委託管理與委託租賃概況的一區；生效中填原因並再次確認，結束後寫結果，屬性欄有到期日。
 // 通知出租人（#1050）：轉租案件概況的一區，顯示寄送結果，失敗或未寄出時重寄，也能記錄書面通知；只給主辦組織。
+// 共有人同意（#1052）：概況的一區，三種樣子由 detail.coOwnerConsent 的形狀決定（屋主處理、只看狀態、屋主在業者主辦的案件）。
 // 主要動作（#945）：下一步那一項合約的送簽、複製為新草稿、撤回，放在屬性欄上方的動作區；和文件頁同一份判斷與同一組按鈕。非主辦的成員沒有。
 
 const ITEM_ICON: Record<DocumentTone, { icon: LucideIcon; className: string }> = {
@@ -189,6 +191,8 @@ export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextPro
       {detail.signingItems.length + detail.otherItems.length === 0 && !(detail.memberDocuments && detail.memberDocuments.length > 0) && (
         <p className="text-sm text-muted-foreground">{scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>
       )}
+      {/* 共有人同意（#1052）：屋主主辦的案件在這裡處理，業者主辦的案件只顯示有沒有完成與原因。放在文件項目之後；上傳按鈕在下一步沒有別的主要動作時才是 primary */}
+      {detail.coOwnerConsent && <CaseCoOwnerConsent view={detail.coOwnerConsent} primary={!detail.mainAction} />}
       {/* 轉租案件生效後通知出租人（#1050）。放在文件項目之後；錨點給待辦連結（#1086） */}
       {scope === 'host' && detail.lessorNotice && <CaseLessorNotice caseId={detail.id} notice={detail.lessorNotice} />}
       {scope === 'host' && detail.brokering && <CaseBrokering caseId={detail.id} brokering={detail.brokering} />}
