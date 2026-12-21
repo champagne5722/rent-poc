@@ -44,6 +44,12 @@ describe('固定原因碼與資料庫的 CHECK 一致', () => {
     }
   });
 
+  it('簽名項沒過的訊息說得通：沒有本人的簽名，以及未成年人、受監護或輔助宣告的人、法定代理人或輔助人代簽，一律退回（#484）', () => {
+    const message = CHECK_FAILED_MESSAGES.sign_lease;
+    for (const word of ['本人', '未成年人', '受監護', '受輔助', '法定代理人', '輔助人代簽', '請退回']) expect(message, word).toContain(word);
+    expect(message).not.toContain('法人');
+  });
+
   it('目前的範本版本在清單裡', () => {
     expect(CONSENT_TEMPLATE_VERSIONS).toContain(CURRENT_CONSENT_TEMPLATE_VERSION);
   });
