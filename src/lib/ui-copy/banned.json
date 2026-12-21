@@ -232,6 +232,12 @@
       "reason": "向使用者解釋系統內部怎麼把關。",
       "rewrite": "刪掉，或在「自動檢查」區段列出那一項檢查的白話名稱。",
       "group": "internal"
+    },
+    {
+      "word": "代號",
+      "from": "使用者 2026-12-21 看展示站時問「代號是什麼意思？」（#1133）",
+      "reason": "自己造的詞，業界與元件庫的文件都不這樣說，使用者看不懂。",
+      "rewrite": "指顏色、字級、間距的共用設定時寫「設計變數」；指一筆資料時寫它的名稱或編號。"
     }
   ],
   "patterns": [
@@ -341,7 +347,7 @@
       "example": "這個 props 傳給 component",
       "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
       "reason": "英文工程詞。",
-      "rewrite": "寫中文：元件、版型、代號、變體。",
+      "rewrite": "寫中文：元件、版型、設計變數、變體。",
       "group": "internal"
     }
   ]

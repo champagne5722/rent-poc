@@ -28,7 +28,7 @@ const BASE = '/settings/design-system';
 /** 要開的 8 頁。key 是截圖檔名的一部分。 */
 export const PAGES = [
   { key: 'overview', label: '總覽', path: BASE },
-  { key: 'tokens', label: '代號', path: `${BASE}/tokens` },
+  { key: 'tokens', label: '設計變數', path: `${BASE}/tokens` },
   { key: 'components-button', label: '元件頁（按鈕）', path: `${BASE}/components/button` },
   { key: 'components-input', label: '元件頁（輸入框）', path: `${BASE}/components/input` },
   { key: 'templates-single', label: '單欄版型', path: `${BASE}/templates/single` },

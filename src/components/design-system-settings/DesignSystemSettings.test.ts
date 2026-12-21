@@ -86,7 +86,7 @@ describe('畫面上的值來自主題檔', () => {
   it('區段沒有出處行；頁首麵包屑回到設計系統總覽', () => {
     const v = view();
     for (const s of v.sections) expect(s).not.toHaveProperty('source');
-    expect(v.title).toBe('代號');
+    expect(v.title).toBe('設計變數');
     expect(v.crumb).toEqual({ label: '設計系統', href: '/settings/design-system' });
   });
 
@@ -197,9 +197,9 @@ describe('ReUI 主題的五組語意代號（#1132）', () => {
     expect(rows).toHaveLength(6);
     expect(section(reuiView(), 'status-contract').note).toContain('6 種');
     const done = rows.find((r) => r.value?.kind === 'status' && r.value.tone === 'success');
-    expect(done?.value).toMatchObject({ kind: 'status', maps: '對到「成功」' });
+    expect(done?.value).toMatchObject({ kind: 'status', maps: '使用「成功」的顏色' });
     const declined = rows.find((r) => r.value?.kind === 'status' && r.value.tone === 'error');
-    expect(declined?.value).toMatchObject({ maps: '對到「危險」' });
+    expect(declined?.value).toMatchObject({ maps: '使用「危險」的顏色' });
   });
 
   it('字級表的字重讀主題：ReUI 的介面文字與標籤是 400，沒有 500；Linear 仍是 500', () => {

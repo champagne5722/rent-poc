@@ -44,11 +44,11 @@ export const FORBIDDEN_NOTICE = `只有平台營運者身分能開啟${NAV_LABEL
 
 /** 顏色的列：名稱與主題變數。 */
 const COLOR_ROWS: readonly (readonly [label: string, variable: string])[] = [
-  ['視窗與側欄', '--sidebar'],
-  ['工作區卡片', '--background'],
-  ['浮起的白', '--card'],
-  ['卡片與分隔線', '--border'],
-  ['白底控制項', '--input'],
+  ['側欄底色', '--sidebar'],
+  ['頁面底色', '--background'],
+  ['卡片底色', '--card'],
+  ['邊框與分隔線', '--border'],
+  ['輸入框邊框', '--input'],
   ['主要文字', '--foreground'],
   ['次要文字', '--muted-foreground'],
   ['第三級文字', '--tertiary-foreground'],
@@ -59,8 +59,8 @@ const STATUS_ROWS: readonly (readonly [label: string, variable: string])[] = [
   ['成功', '--success'],
   ['警示', '--warning'],
   ['錯誤與危險', '--destructive'],
-  ['成功的提示底', '--success-subtle'],
-  ['警示的提示底', '--warning-subtle'],
+  ['成功提示的底色', '--success-subtle'],
+  ['警示提示的底色', '--warning-subtle'],
 ];
 
 /** 版面寬度與間距的列。 */
@@ -74,7 +74,7 @@ const LAYOUT_ROWS: readonly (readonly [label: string, variable: string, shape?: 
 ];
 
 /** 代號頁的標題。 */
-export const TOKENS_TITLE = '代號';
+export const TOKENS_TITLE = '設計變數';
 
 /** 字級的七級：名稱、版型的字級代號、尺寸與行高的主題變數、字重。 */
 // 字重寫數字，或寫 'medium'：版型的樣本用 Tailwind 的 font-medium，值是主題的 --font-weight-medium（Linear 500、ReUI 400），
@@ -95,7 +95,7 @@ const SIZE_ROWS: readonly (readonly [label: string, variable: string, shape?: Sh
   ['按鈕與輸入框的高度', '--control-height', 'height'],
   ['頁首列高度', '--shell-header-height', 'height'],
   ['列表的列高', '--row-height', 'height'],
-  ['控制項圓角', '--radius-control', 'radius'],
+  ['按鈕與輸入框圓角', '--radius-control', 'radius'],
   ['卡片與面板圓角', '--radius-surface', 'radius'],
   ['區段之間的間距', '--section-gap', 'width'],
   ['內容欄左右的間距', '--content-padding-x', 'width'],
@@ -131,7 +131,7 @@ const STATE_VARS: readonly DesignState[] = ['success', 'warning', 'danger', 'inf
 /** 業務狀態的示範：合約、款項與案件。名稱與色調讀狀態呈現表，每個值一列。 */
 // 說明裡的數量由資料算出來（count 是畫面上的列數，名稱與色調相同的狀態合成一列），不寫死
 const BUSINESS_STATUS: readonly (readonly [id: string, title: string, kind: StatusKind, note: (count: number) => string])[] = [
-  ['contract', '業務狀態：合約', 'contract', (n) => `合約的 ${n} 種狀態。標籤的顏色只在狀態呈現表寫一次，換一個狀態的顏色只改那一處。`],
+  ['contract', '業務狀態：合約', 'contract', (n) => `合約的 ${n} 種狀態。每種狀態的標籤顏色只設定一次，改了之後整個系統跟著變。`],
   ['receivable', '業務狀態：款項', 'receivablePeriod', () => '每一期應收款項的入帳狀態。逾期用危險色，部分入帳用警告色。'],
   ['case', '業務狀態：案件', 'case', () => '租賃與委託管理案件的狀態。'],
 ];
@@ -147,7 +147,7 @@ function statusSection(id: string, title: string, kind: StatusKind, note: (count
     if (seen.has(key)) continue;
     seen.add(key);
     const state = TONE_STATE[view.tone];
-    rows.push({ id: `${kind}-${String(value)}`, label: view.label, value: { kind: 'status', label: view.label, tone: view.tone, maps: state ? `對到「${STATE_NAME[state]}」` : '中性，不屬於四種狀態' } });
+    rows.push({ id: `${kind}-${String(value)}`, label: view.label, value: { kind: 'status', label: view.label, tone: view.tone, maps: state ? `使用「${STATE_NAME[state]}」的顏色` : '中性，不屬於四種狀態' } });
   }
   return { id: `status-${id}`, title, note: note(rows.length), rows };
 }
@@ -174,10 +174,10 @@ function tokenSections(vars: Readonly<Record<string, string>>): SingleSection[] 
     {
       id: 'layers',
       title: '層次',
-      note: '頁面底最深，卡片是白色的面，右欄與卡片同色，用邊框分開。',
+      note: '頁面底色最深，卡片是白色的面，右欄與卡片同色，用邊框分開。',
       demo: 'layers',
       rows: [
-        ['頁面底', '--layer-page'],
+        ['頁面底色', '--layer-page'],
         ['卡片', '--layer-card'],
         ['右欄', '--layer-aside'],
         ['邊框', '--layer-border'],
@@ -212,10 +212,10 @@ function tokenSections(vars: Readonly<Record<string, string>>): SingleSection[] 
     {
       id: 'density',
       title: '密度',
-      note: '同一張表格可以切換寬鬆與緊密。寬鬆是預設，清單的列也用同樣的兩檔高度。',
+      note: '同一張表格可以切換寬鬆與緊密。寬鬆是預設，清單的列也用同樣的兩種高度。',
       demo: 'density',
       rows: [
-        measure('density-head', '表頭高度（兩檔相同）', '--density-head-height'),
+        measure('density-head', '表頭高度（兩種相同）', '--density-head-height'),
         measure('density-row', '寬鬆：資料列高', '--density-row-height'),
         measure('density-row-compact', '緊密：資料列高', '--density-row-height--compact'),
         measure('density-control', '寬鬆：表格內按鈕高度', '--density-control-height'),
@@ -227,16 +227,16 @@ function tokenSections(vars: Readonly<Record<string, string>>): SingleSection[] 
     {
       id: 'contrast',
       title: '黑白灰的對比',
-      note: '文字主色是接近黑的深灰，卡片底是白色，頁面底是淺灰。每一組文字對底色至少 4.5:1。',
+      note: '文字主色是接近黑的深灰，卡片底色是白色，頁面底色是淺灰。每一組文字對底色至少 4.5:1。',
       rows: [
         contrastRow('contrast-title', '標題在卡片上', vars, '--ink-title', '--layer-card', '卡片'),
-        contrastRow('contrast-title-page', '標題在頁面底上', vars, '--ink-title', '--layer-page', '頁面底'),
+        contrastRow('contrast-title-page', '標題在頁面底色上', vars, '--ink-title', '--layer-page', '頁面底色'),
         contrastRow('contrast-body', '內文在卡片上', vars, '--ink-body', '--layer-card', '卡片'),
         contrastRow('contrast-hint', '輔助說明在卡片上', vars, '--ink-hint', '--layer-card', '卡片'),
-        contrastRow('contrast-hint-page', '輔助說明在頁面底上', vars, '--ink-hint', '--layer-page', '頁面底'),
+        contrastRow('contrast-hint-page', '輔助說明在頁面底色上', vars, '--ink-hint', '--layer-page', '頁面底色'),
         contrastRow('contrast-tertiary', '編號與日期在卡片上', vars, '--tertiary-foreground', '--layer-card', '卡片'),
-        contrastRow('contrast-tertiary-page', '編號與日期在頁面底上', vars, '--tertiary-foreground', '--layer-page', '頁面底'),
-        contrastRow('contrast-body-info', '內文在資訊提示的底上', vars, '--ink-body', '--state-info-bg', '資訊底'),
+        contrastRow('contrast-tertiary-page', '編號與日期在頁面底色上', vars, '--tertiary-foreground', '--layer-page', '頁面底色'),
+        contrastRow('contrast-body-info', '內文在資訊提示的底色上', vars, '--ink-body', '--state-info-bg', '資訊提示的底色'),
       ],
     },
   ];
@@ -264,9 +264,9 @@ export function designSystemView(input: DesignSystemViewInput, state: DesignSyst
       label: '品牌色',
       value: { kind: 'colorInput', value: state.input, swatch: draft.brand ?? state.lastValid, invalid: !draft.valid, inputLabel: '品牌色的色碼', pickerLabel: '選擇品牌色', onChange: handlers.onInput },
     },
-    { id: 'hover', label: '滑過', value: { kind: 'color', hex: follow('--brand-hover', derived.hover) } },
-    { id: 'subtle', label: '淡底', value: { kind: 'color', hex: follow('--brand-subtle', derived.subtle) } },
-    { id: 'border', label: '選中的邊線', value: { kind: 'color', hex: follow('--brand-border', derived.border) } },
+    { id: 'hover', label: '滑鼠移過', value: { kind: 'color', hex: follow('--brand-hover', derived.hover) } },
+    { id: 'subtle', label: '淺色底', value: { kind: 'color', hex: follow('--brand-subtle', derived.subtle) } },
+    { id: 'border', label: '選取時的邊框', value: { kind: 'color', hex: follow('--brand-border', derived.border) } },
     ...draft.checks.map((check): SingleRow => ({ id: check.id, label: CHECK_NAME[check.id], value: { kind: 'check', pass: check.pass, status: check.pass ? '通過' : '未通過', text: checkText(check) } })),
   ];
 

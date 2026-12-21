@@ -483,10 +483,10 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     variants: [
       item('預設', <Item className="w-96"><ItemContent><ItemTitle>民生東路二段 88 號</ItemTitle></ItemContent></Item>),
       item('外框', <Item variant="outline" className="w-96"><ItemContent><ItemTitle>民生東路二段 88 號</ItemTitle></ItemContent></Item>),
-      item('淡底', <Item variant="muted" className="w-96"><ItemContent><ItemTitle>民生東路二段 88 號</ItemTitle></ItemContent></Item>),
+      item('淺色底', <Item variant="muted" className="w-96"><ItemContent><ItemTitle>民生東路二段 88 號</ItemTitle></ItemContent></Item>),
     ],
     sizes: [
-      item('預設', <Measured><Item variant="outline" className="w-96"><ItemContent><ItemTitle>列表的一列</ItemTitle></ItemContent></Item></Measured>, '列表版型的列高'),
+      item('預設', <Measured><Item variant="outline" className="w-96"><ItemContent><ItemTitle>列表項目</ItemTitle></ItemContent></Item></Measured>, '列表版型的列高'),
       item('小', <Measured><Item variant="outline" size="sm" className="w-96"><ItemContent><ItemTitle>小的列</ItemTitle></ItemContent></Item></Measured>),
     ],
     states: NONE,

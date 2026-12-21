@@ -125,11 +125,11 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test('總覽：四層架構、代號、元件與版型，各連到自己的頁面，截圖：總覽', async () => {
+test('總覽：四層架構、元件與版型，各連到自己的頁面，截圖：總覽', async () => {
   await operator.goto(BASE);
   const root = operator.locator('[data-template="single"]');
   await expect(root).toHaveAttribute('data-variant', 'showcase');
-  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '代號', '表單與輸入', '版面與結構', '導覽', '疊層', '回饋與載入', '顯示', '組合元件', '版型', '版型的共用部分', '自動檢查']);
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '表單與輸入', '版面與結構', '導覽', '浮層', '回饋與載入', '顯示', '組合元件', '版型', '版型的共用部分', '自動檢查']);
   // 每個元件是一張卡片，卡片上是真的元件範例（不能操作）
   await expect(root.locator('[data-slot="gallery-card"] [data-slot="specimen"][inert]')).toHaveCount(49);
   // 畫面上的字與滑鼠停留提示沒有程式檔位置、檢查代號與「由自動檢查守住」
@@ -144,7 +144,7 @@ test('總覽：四層架構、代號、元件與版型，各連到自己的頁�
   await baselineCheck('overview');
 });
 
-test('代號：值來自主題檔，截圖：代號', async () => {
+test('設計變數：值來自主題檔，截圖：設計變數', async () => {
   await operator.goto(`${BASE}/tokens`);
   await expect(operator.locator('[data-template="single"]')).toHaveAttribute('data-variant', 'settings');
   // 品牌色的實際值讀真的主題檔；畫面上看得到它，而且沒有程式檔位置與檢查代號

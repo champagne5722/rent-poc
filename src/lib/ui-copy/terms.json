@@ -1987,13 +1987,6 @@
       "reason": "「已取消」是狀態呈現表（src/lib/status-presentation.ts）裡款項期別的狀態名稱，全站共用。GLOSSARY.md 把「取消」列為合約動作的 _Avoid_ 詞。改這個名稱是產品決定，這一張票不改，列在回報等使用者決定。"
     },
     {
-      "text": "固定比例",
-      "rules": [
-        "avoid:比例"
-      ],
-      "reason": "GLOSSARY.md 的「應有部分」註明「比例（口語可）」。這裡是長寬比與完成比例，不是持分。"
-    },
-    {
       "text": "顯示完成的比例。",
       "rules": [
         "avoid:比例"
