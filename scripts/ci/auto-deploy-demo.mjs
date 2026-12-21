@@ -87,7 +87,7 @@ function deployProblem(jobs) {
 // 等到整次執行結束才返回：workflow 的併發群組因此一次只放行一個版本，較舊的部署不會晚於較新的部署完成。
 export async function deploy({ env, api, sleep = wait, now = Date.now }) {
   const { REPO: repo, SHA: sha } = env;
-  const list = async () => (await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?head_sha=${sha}&event=workflow_dispatch&per_page=100`)).workflow_runs;
+  const list = async () => (await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=demo&head_sha=${sha}&event=workflow_dispatch&per_page=100`)).workflow_runs;
 
   let run;
   try {

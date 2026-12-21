@@ -159,6 +159,7 @@ async function runDeploy({ dispatchFails = false, appears = true, progress = ['c
     if (path.includes('/runs?')) {
       assert.match(path, new RegExp(`head_sha=${sha(3)}`));
       assert.match(path, /event=workflow_dispatch/);
+      assert.match(path, /branch=demo/); // 同一個 commit 在 dev 手動啟動的執行不算
       return { workflow_runs: [...(dispatched.length > 0 && appears ? [{ id: 777 }] : []), ...existing] };
     }
     if (path.endsWith('/runs/777')) {
