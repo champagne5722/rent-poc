@@ -1,0 +1,330 @@
+// 讀 shell 指令的文字：引號、$( )、heredoc、變數與重導向（#1270，從 command-ops.mjs 搬出掃描的函式）。
+// 用途：不執行指令，算出一個參數、標準輸入或寫檔的內容。算不出來時回傳 null 或標出從哪裡開始算不出來，不猜。
+// 不依賴 Claude Code。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// heredoc 內文要略過，引號與 $( ) 內的分隔符不算分隔。
+export const HEREDOC = /^<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/;
+
+export function skipSingle(s, i) {
+  const j = s.indexOf("'", i + 1);
+  return j < 0 ? s.length : j + 1;
+}
+
+/** 從 i（指向開頭的 "）找到對應的結尾引號之後的位置。引號內的 $( ) 一併跳過。 */
+export function skipDouble(s, i) {
+  let j = i + 1;
+  while (j < s.length) {
+    const c = s[j];
+    if (c === '\\') j += 2;
+    else if (c === '"') return j + 1;
+    else if (c === '$' && s[j + 1] === '(') j = skipParen(s, j + 2);
+    else if (c === '`') {
+      const k = s.indexOf('`', j + 1);
+      j = k < 0 ? s.length : k + 1;
+    } else j += 1;
+  }
+  return s.length;
+}
+
+/** 從 `$(` 之後的位置找到對應的 `)` 之後的位置。處理巢狀引號與 heredoc。 */
+export function skipParen(s, i) {
+  let depth = 1;
+  let j = i;
+  let tag = null;
+  while (j < s.length) {
+    const c = s[j];
+    if (c === '\\') j += 2;
+    else if (c === "'") j = skipSingle(s, j);
+    else if (c === '"') j = skipDouble(s, j);
+    else if (c === '<' && s[j + 1] === '<' && s[j + 2] !== '<') {
+      const m = s.slice(j).match(HEREDOC);
+      if (m) {
+        tag = m[2] ?? m[3] ?? m[4];
+        j += m[0].length;
+      } else j += 2;
+    } else if (c === '\n' && tag) {
+      j = skipHeredocBody(s, j + 1, tag).end;
+      tag = null;
+    } else if (c === '(') {
+      depth += 1;
+      j += 1;
+    } else if (c === ')') {
+      depth -= 1;
+      j += 1;
+      if (depth === 0) return j;
+    } else j += 1;
+  }
+  return s.length;
+}
+
+/** 從 i（下一行開頭）讀 heredoc 內文，直到只含結尾標記的那一行。回傳內文與結束位置。 */
+export function skipHeredocBody(s, i, tag) {
+  let j = i;
+  const lines = [];
+  while (j < s.length) {
+    let k = s.indexOf('\n', j);
+    if (k < 0) k = s.length;
+    const line = s.slice(j, k);
+    j = Math.min(k + 1, s.length);
+    if (line.trim() === tag) return { body: lines.join('\n'), end: j };
+    lines.push(line);
+  }
+  return { body: lines.join('\n'), end: s.length };
+}
+
+
+const VAR = /^\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\})/;
+
+/** 讀 $ 開頭的一段。回傳 { part, end }，不是變數或 $( ) 時回傳 null。 */
+function readDollar(s, i) {
+  if (s[i + 1] === '(') {
+    const end = skipParen(s, i + 2);
+    return { part: { sub: s.slice(i + 2, end - 1), raw: s.slice(i, end) }, end };
+  }
+  const m = s.slice(i).match(VAR);
+  if (m) return { part: { name: m[1] ?? m[2], raw: m[0] }, end: i + m[0].length };
+  if (s[i + 1] === '{') {
+    const k = s.indexOf('}', i);
+    const end = k < 0 ? s.length : k + 1;
+    return { part: { raw: s.slice(i, end) }, end };
+  }
+  if (/[0-9@*#?$!]/.test(s[i + 1] ?? '')) return { part: { raw: s.slice(i, i + 2) }, end: i + 2 };
+  return null;
+}
+
+function readBacktick(s, i) {
+  const k = s.indexOf('`', i + 1);
+  const end = k < 0 ? s.length : k + 1;
+  return { part: { raw: s.slice(i, end) }, end };
+}
+
+/** 雙引號或不加引號的 heredoc 裡的文字，切成固定的字與要展開的部分。 */
+function expandable(s, escapes) {
+  const parts = [];
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '\\' && s[i + 1] === '\n') i += 2;
+    else if (c === '\\' && escapes.includes(s[i + 1])) {
+      parts.push({ text: s[i + 1] });
+      i += 2;
+    } else {
+      const r = c === '$' ? readDollar(s, i) : c === '`' ? readBacktick(s, i) : null;
+      if (r) {
+        parts.push(r.part);
+        i = r.end;
+      } else {
+        parts.push({ text: c });
+        i += 1;
+      }
+    }
+  }
+  return parts;
+}
+
+const ANSI = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"' };
+const ansi = (t) => t.replace(/\\([ntr\\'"])/g, (_, c) => ANSI[c]);
+
+/**
+ * 把一個陳述切成字。每個字是 { parts }，重導向是 { op, tag?, quoted? }（op：<、<<、<<<、>、>>）。
+ * parts 的每一項是 { text }（固定的字）、{ name, raw }（變數）、{ sub, raw }（$( )）或 { raw }（其他要展開的部分）。
+ */
+export function shellWords(statement) {
+  const s = String(statement);
+  const out = [];
+  let cur = null;
+  const add = (...parts) => (cur ??= { parts: [] }).parts.push(...parts);
+  const flush = () => {
+    if (cur) out.push(cur);
+    cur = null;
+  };
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '\\') {
+      if (s[i + 1] !== '\n' && i + 1 < s.length) add({ text: s[i + 1] });
+      i += 2;
+    } else if (/\s/.test(c)) {
+      flush();
+      i += 1;
+    } else if (c === "'") {
+      const j = skipSingle(s, i);
+      add({ text: s.slice(i + 1, s[j - 1] === "'" && j - 1 > i ? j - 1 : j) });
+      i = j;
+    } else if (c === '"') {
+      const j = skipDouble(s, i);
+      add({ text: '' }, ...expandable(s.slice(i + 1, s[j - 1] === '"' && j - 1 > i ? j - 1 : j), '"\\$`'));
+      i = j;
+    } else if (c === '$' && s[i + 1] === "'") {
+      let j = i + 2;
+      while (j < s.length && s[j] !== "'") j += s[j] === '\\' ? 2 : 1;
+      add({ text: ansi(s.slice(i + 2, j)) });
+      i = j + 1;
+    } else if (c === '$' || c === '`') {
+      const r = c === '$' ? readDollar(s, i) : readBacktick(s, i);
+      add(r ? r.part : { text: c });
+      i = r ? r.end : i + 1;
+    } else if (c === '<' || c === '>') {
+      // 2> 這類檔案代號只影響輸出的去處
+      const fd = c === '>' && cur && /^\d$/.test(cur.parts.map((p) => p.text ?? 'x').join('')) ? cur.parts[0].text : null;
+      if (fd !== null) cur = null;
+      flush();
+      if (s.startsWith('<<<', i)) {
+        out.push({ op: '<<<' });
+        i += 3;
+      } else if (s.startsWith('<<', i)) {
+        const m = s.slice(i).match(HEREDOC);
+        out.push({ op: '<<', tag: m ? (m[2] ?? m[3] ?? m[4]) : null, quoted: Boolean(m && !m[4]) });
+        i += m ? m[0].length : 2;
+      } else {
+        const op = s.startsWith('>>', i) ? '>>' : c;
+        out.push(fd === null || fd === '1' ? { op } : { op: 'fd' });
+        i += op.length;
+      }
+    } else {
+      add({ text: c });
+      i += 1;
+    }
+  }
+  flush();
+  return out;
+}
+
+/** 字的原樣（變數與 $( ) 不展開）。 */
+export const rawOf = (word) => (word?.parts ?? []).map((p) => p.text ?? p.raw).join('');
+
+/**
+ * 展開的結果是 { text, unknownAt }。unknownAt 是第一個算不出來的部分在 text 的位置，全部算得出來時是 -1。
+ * 算不出來的部分在 text 裡保留原樣。
+ * ctx：{ cwd, readFile, vars: Map(名稱 -> 展開的結果), written: Map(絕對路徑 -> 內容或 null), heredoc, piped }。
+ */
+function expandParts(parts, ctx) {
+  let text = '';
+  let unknownAt = -1;
+  for (const p of parts) {
+    let v = null;
+    if (p.text !== undefined) v = { text: p.text, unknownAt: -1 };
+    else if (p.name !== undefined) v = varOf(p.name, ctx);
+    else if (p.sub !== undefined) v = commandOutput(p.sub, ctx);
+    if (v === null) v = { text: p.raw, unknownAt: 0 };
+    else if (p.sub !== undefined) v = { ...v, text: v.text.replace(/\n+$/, '') };
+    if (v.unknownAt >= 0 && unknownAt < 0) unknownAt = text.length + v.unknownAt;
+    text += v.text;
+  }
+  return { text, unknownAt };
+}
+export const expandWord = (word, ctx) => expandParts(word.parts, ctx);
+
+function varOf(name, ctx) {
+  if (ctx.vars?.has(name)) return ctx.vars.get(name);
+  if (name === 'HOME') return { text: os.homedir(), unknownAt: -1 };
+  return null;
+}
+
+/** 一個路徑的字對應的絕對路徑。含算不出來的變數時，照原樣的字當路徑（同一個指令先寫後讀時對得上）。 */
+export function pathOfWord(word, ctx) {
+  const { text, unknownAt } = expandWord(word, ctx);
+  return { file: path.resolve(ctx.cwd ?? process.cwd(), text.replace(/^~(?=\/|$)/, os.homedir())), known: unknownAt < 0 };
+}
+
+/** 讀檔。同一個指令前面寫過的檔案以寫的內容為準。讀不到回傳 null。 */
+export function readTarget({ file, known }, ctx) {
+  if (ctx.written?.has(file)) {
+    const text = ctx.written.get(file);
+    return typeof text === 'string' ? { text, unknownAt: -1 } : null;
+  }
+  if (!known) return null;
+  try {
+    return { text: String((ctx.readFile ?? ((p) => fs.readFileSync(p, 'utf8')))(file)), unknownAt: -1 };
+  } catch {
+    return null;
+  }
+}
+
+const joinAll = (list) => {
+  if (list.some((x) => x === null)) return null;
+  return list.reduce((a, b) => ({ text: a.text + b.text, unknownAt: a.unknownAt >= 0 ? a.unknownAt : b.unknownAt >= 0 ? a.text.length + b.unknownAt : -1 }), { text: '', unknownAt: -1 });
+};
+
+/** 標準輸入的內容。words 是這個陳述的字。讀不到回傳 null。 */
+export function stdinOf(words, ctx) {
+  for (let i = words.length - 1; i >= 0; i -= 1) {
+    const { op, quoted } = words[i];
+    if (op === '<<<') return words[i + 1]?.parts ? expandWord(words[i + 1], ctx) : null;
+    if (op === '<') return words[i + 1]?.parts ? readTarget(pathOfWord(words[i + 1], ctx), ctx) : null;
+    if (op === '<<') {
+      if (typeof ctx.heredoc !== 'string') return null;
+      return quoted ? { text: ctx.heredoc, unknownAt: -1 } : expandParts(expandable(ctx.heredoc, '\\$`'), ctx);
+    }
+  }
+  if (ctx.piped !== undefined && ctx.piped !== null) return statementOutput(ctx.piped, ctx);
+  return typeof ctx.heredoc === 'string' ? { text: ctx.heredoc, unknownAt: -1 } : null;
+}
+
+/** 去掉重導向與它的目標，只留指令與參數。 */
+export function argsOf(words) {
+  const args = [];
+  for (let i = 0; i < words.length; i += 1) {
+    if (!words[i].op) args.push(words[i]);
+    else if (words[i].op !== '<<' && words[i + 1]?.parts) i += 1;
+  }
+  return args;
+}
+
+/** cat、echo、printf 的輸出。其他指令一律算不出來，回傳 null。 */
+export function outputOf(words, ctx) {
+  const args = argsOf(words);
+  const name = args[0] ? rawOf(args[0]) : '';
+  const rest = args.slice(1);
+  if (name === '' && words[0]?.op === '<') return stdinOf(words, ctx); // $(< 檔案)
+  if (name === 'cat') {
+    const files = rest.filter((w) => !/^-./.test(rawOf(w)));
+    if (files.length === 0) return stdinOf(words, ctx);
+    return joinAll(files.map((w) => (rawOf(w) === '-' ? stdinOf(words, ctx) : readTarget(pathOfWord(w, ctx), ctx))));
+  }
+  const values = rest.map((w) => expandWord(w, ctx));
+  if (name === 'echo') {
+    let k = 0;
+    while (/^-[neE]+$/.test(values[k]?.text ?? '')) k += 1;
+    const body = joinAll(values.slice(k).flatMap((v, i) => (i === 0 ? [v] : [{ text: ' ', unknownAt: -1 }, v])));
+    return { ...body, text: `${body.text}\n` };
+  }
+  if (name === 'printf' && values.length > 0) {
+    const fmt = values[0];
+    if (fmt.unknownAt >= 0) return fmt;
+    const queue = values.slice(1);
+    const out = [];
+    do {
+      for (const piece of ansi(fmt.text).split(/(%%|%[sb])/)) {
+        if (piece === '%s' || piece === '%b') out.push(queue.shift() ?? { text: '', unknownAt: -1 });
+        else if (/%[^%]/.test(piece)) return null;
+        else out.push({ text: piece === '%%' ? '%' : piece, unknownAt: -1 });
+      }
+    } while (queue.length > 0 && /%[sb]/.test(fmt.text));
+    return joinAll(out);
+  }
+  return null;
+}
+
+/** 管線前一個陳述的輸出。 */
+const statementOutput = (st, ctx) => outputOf(shellWords(st.text), { ...ctx, heredoc: st.heredoc ?? null, piped: st.pipedFrom ?? null });
+
+/** `$( )` 裡單一指令的輸出。含多個指令時算不出來。 */
+function commandOutput(inner, ctx) {
+  let text = inner;
+  let heredoc = null;
+  const nl = inner.indexOf('\n');
+  const m = inner.match(/<<-?\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/);
+  if (m && nl > m.index) {
+    const { body, end } = skipHeredocBody(inner, nl + 1, m[1] ?? m[2] ?? m[3]);
+    if (inner.slice(end).trim()) return null;
+    text = inner.slice(0, nl);
+    heredoc = body;
+  }
+  // 引號外有分隔符或換行：不只一個指令
+  if (/[;&|()\n]/.test(text.trim().replace(/'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g, ''))) return null;
+  return outputOf(shellWords(text), { ...ctx, heredoc, piped: null });
+}

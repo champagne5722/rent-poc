@@ -1,14 +1,13 @@
 // 檢查點閘門的函式（#315）：寫留言、關票、開 PR，加圖的檔案。規格是 #298。
 // 不依賴 Claude Code：輸入事件、對照表與載入狀態，輸出決策。檢查點的設定放在對照表的 `checkpoints` 欄位。
-import fs from 'node:fs';
 import path from 'node:path';
-import { findOperationsOrWhole } from './command-ops.mjs';
+import { findOperationsOrWhole, splitStatements } from './command-ops.mjs';
+import { hasCommentOperation, operationBody, startsWithMarker, stripDecoration } from './comment-lib.mjs';
 import { AUTO_MERGE_REQUIRED, parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
 
 const START = '(?:^|[;&|(\\n])\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*gh\\b';
-const GH_ISSUE_COMMENT = new RegExp(`${START}[^;&|\\n]*?\\bissue\\s+comment\\b`);
 const GH_ISSUE_CLOSE = new RegExp(`${START}[^;&|\\n]*?\\bissue\\s+close\\b`);
 const GH_PR_CREATE = new RegExp(`${START}[^;&|\\n]*?\\bpr\\s+create\\b`);
 const GH_PR_MERGE = new RegExp(`${START}[^;&|\\n]*?\\bpr\\s+merge\\b(?![^;&|\\n]*--disable-auto)`);
@@ -18,7 +17,6 @@ const WRITES = /(?:-X\s*(?:POST|PATCH)|--method[\s=](?:POST|PATCH)|\s-[fF]\s|\s-
 const REPO = '\\/?repos\\/[^\\s/"\']+\\/[^\\s/"\']+';
 const END = '(?=$|[\\s"\'])';
 const LEAD = '(?:^|[\\s"\'])';
-const API_COMMENT = new RegExp(`${LEAD}${REPO}\\/issues\\/\\d+\\/comments${END}`);
 const API_PULLS = new RegExp(`${LEAD}${REPO}\\/pulls${END}`);
 const API_MERGE = new RegExp(`${LEAD}${REPO}\\/pulls\\/\\d+\\/merge${END}`);
 const API_ISSUE = new RegExp(`${LEAD}${REPO}\\/issues\\/\\d+${END}`);
@@ -43,59 +41,35 @@ export function stripHeredocs(command) {
 export function detectCheckpoint(command) {
   if (typeof command !== 'string') return null;
   const c = stripHeredocs(command);
-  if (GH_ISSUE_COMMENT.test(c)) return 'comment';
+  if (hasCommentOperation(command)) return 'comment';
   if (GH_ISSUE_CLOSE.test(c)) return 'close';
   if (GH_PR_CREATE.test(c)) return 'pr';
   if (GH_PR_MERGE.test(c)) return 'merge';
   const api = c.match(GH_API)?.[1];
   if (api !== undefined && API_MERGE_WRITES.test(` ${api}`) && API_MERGE.test(api)) return 'merge';
   if (api !== undefined && WRITES.test(` ${api}`)) {
-    if (API_COMMENT.test(api)) return 'comment';
     if (API_PULLS.test(api)) return 'pr';
     if (API_ISSUE.test(api) && /state=closed?\b/.test(api)) return 'close';
   }
   return null;
 }
 
-/** 去掉開頭的引號與 `$(cat <<'EOF'` 這類包裝，取出內文開頭。 */
-function bodyHead(rest, limit = 120) {
-  let s = rest.replace(/^["']/, '');
-  s = s.replace(/^\$\(\s*cat\s*<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?[^\n]*\n?/, '');
-  return s.trimStart().slice(0, limit);
-}
-
 /**
- * 取出留言內文的開頭（預設只回傳開頭的 120 字，用來比對階段標記）。limit 設成 Infinity 時取全文（#665）。
- * 讀不到時回傳 null。readFile 可注入，單元測試不碰真實檔案。
+ * 取出留言（或建 issue）內文的開頭（預設只回傳開頭的 120 字，用來比對階段標記）。limit 設成 Infinity 時取全文（#665）。
+ * 讀不到時回傳 null。readFile 可注入，單元測試不碰真實檔案。讀法在 comment-lib.mjs 的 operationBody。
  */
-export function commentBodyHead(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8'), heredoc = null, written = null, limit = 120 } = {}) {
-  const inline = command.match(/(?:^|\s)(?:--body|-b)(?:=|\s+)([\s\S]*)/) ?? command.match(/(?:^|\s)(?:-f|-F|--field|--raw-field)\s+body=([\s\S]*)/);
-  if (inline) {
-    const head = bodyHead(inline[1], limit);
-    return /^\$(?!\()/.test(head) ? null : head; // 內文是變數時讀不到
-  }
-  const file = command.match(/(?:^|\s)(?:--body-file|-F)(?:=|\s+)(\S+)([\s\S]*)/);
-  if (!file) return null;
-  if (file[1] === '-') {
-    const doc = file[2].match(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?[^\n]*\n([\s\S]*)/);
-    if (doc) return doc[1].trimStart().slice(0, limit);
-    return typeof heredoc === 'string' ? heredoc.trimStart().slice(0, limit) : null;
-  }
-  const target = path.resolve(cwd, file[1].replace(/^["']|["']$/g, ''));
-  if (written?.has(target)) return written.get(target).trimStart().slice(0, limit);
-  try {
-    return readFile(target).trimStart().slice(0, limit);
-  } catch {
-    return null;
-  }
+export function commentBodyHead(command, { cwd = process.cwd(), readFile, heredoc, written = null, limit = 120, vars = null, piped = null } = {}) {
+  const st = heredoc === undefined ? splitStatements(command)[0] : null;
+  const body = operationBody({ text: st?.text ?? command, cwd, written, vars, heredoc: st ? st.heredoc : heredoc, piped: st?.pipedFrom ?? piped }, { readFile });
+  return body === null ? null : body.replace(/^\uFEFF/, '').trimStart().slice(0, limit);
 }
 
 /** 留言開頭的標記屬於哪個階段。回傳 { kind: 'stage'|'skip'|'none', stage, skipTargets }。 */
 export function classifyComment(head, comments) {
   if (typeof head !== 'string') return { kind: 'none' };
-  const skip = head.match(/^【略過[:：]\s*([^】]+)】/);
+  const skip = stripDecoration(head).match(/^【略過[:：]\s*([^】]+)】/);
   if (skip) return { kind: 'skip', skipTargets: skip[1].split(/[、,，\s]+/).filter(Boolean) };
-  const stage = (comments?.stages ?? []).find((s) => head.startsWith(s.marker));
+  const stage = (comments?.stages ?? []).find((s) => startsWithMarker(head, s.marker));
   return stage ? { kind: 'stage', stage } : { kind: 'none' };
 }
 
@@ -122,6 +96,14 @@ export function isOwnedFile(file, map, owner, cwd = process.cwd()) {
   return globs.some((g) => (!rel.startsWith('..') && globToRegex(g).test(rel)) || globToRegex(`**/${g}`).test(abs.replace(/^\/+/, '')));
 }
 
+const UNREADABLE_MESSAGE = [
+  '留言被擋下：檢查程式讀不到這則留言的內文，無從判斷是不是階段留言。',
+  '常見原因：內文或檔案路徑是別處指定的變數、檔案不存在、內文是其他指令的輸出。',
+  '補法：寫檔與送出分成兩個指令。先把內文寫進檔案，再用固定的路徑送出，例如 `gh issue comment <票號> --body-file /tmp/note.md`。',
+  '`gh pr comment` 與 `gh pr review` 同樣用 `--body-file`，`gh api` 用 `-F body=@<檔案>`。',
+  '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。',
+].join('\n');
+
 const SEVERITY = { allow: 0, note: 1, warn: 2, block: 3 };
 const worst = (results) => {
   const w = results.reduce((m, r) => (SEVERITY[r.action] > SEVERITY[m.action] ? r : m), { action: 'allow' });
@@ -130,9 +112,10 @@ const worst = (results) => {
 
 /**
  * 判斷一次工具呼叫。一個指令含多個操作（留言、關票、開 PR）時，各回傳一筆結果（#372）。
- * ctx：{ hasLoaded(skill), loadUnreadable(), readFile }。
+ * ctx：{ hasLoaded(skill), loadUnreadable(), readFile, written }。written 只有試跑用（前面指令寫過的檔案）。
  * 對照表的 enforce 是 true 時，違規回傳 action: 'block'。不是 true 時，同樣情況回傳 'warn'（只記錄，不擋下）。
- * 沒有違規但值得記錄的情況（沒有標記的留言、略過階段、內文讀不到、載入紀錄讀不到）回傳 action: 'note'，一律放行。
+ * 留言的內文讀不到時，無從判斷是不是階段留言，照違規處理（#1270），reason 是 body-unreadable。
+ * 沒有違規但值得記錄的情況（沒有標記的留言、略過階段、載入紀錄讀不到）回傳 action: 'note'，一律放行。
  * 放行的操作回傳 { action: 'allow', op: true, checkpoint, reason: 'loaded' }，閘門把它也寫成一筆紀錄。
  */
 export function decideCheckpoints(event, map, ctx = {}) {
@@ -194,9 +177,10 @@ export function decideCheckpoints(event, map, ctx = {}) {
       const owners = cp.pr?.owners ?? [];
       return owners.length === 0 || hasAny(owners) ? okLoaded('pr') : need('pr', owners, '開 PR');
     }
-    const head = commentBodyHead(op.text, { cwd: op.cwd, readFile: ctx.readFile, heredoc: op.heredoc, written: op.written });
+    const head = commentBodyHead(op.text, { cwd: op.cwd, readFile: ctx.readFile, heredoc: op.heredoc, written: op.written, vars: op.vars, piped: op.piped });
+    if (head === null) return { action: level, reason: 'body-unreadable', checkpoint: 'comment', message: UNREADABLE_MESSAGE };
     const c = classifyComment(head, cp.comment);
-    if (c.kind === 'none') return { action: 'note', reason: head === null ? 'body-unreadable' : 'no-stage-marker', checkpoint: 'comment' };
+    if (c.kind === 'none') return { action: 'note', reason: 'no-stage-marker', checkpoint: 'comment' };
     if (c.kind === 'skip') {
       const bad = c.skipTargets.filter((t) => !(cp.comment.stages ?? []).some((s) => s.name === t && s.skippable));
       if (bad.length === 0) return { action: 'note', reason: 'stage-skipped', checkpoint: 'comment', stage: c.skipTargets.join('、') };
@@ -214,7 +198,7 @@ export function decideCheckpoints(event, map, ctx = {}) {
   if (tool === 'Bash') {
     if (typeof input.command !== 'string') return [{ action: 'allow' }];
     const cwd = event.cwd || process.cwd();
-    const ops = findOperationsOrWhole(input.command, detectCheckpoint, { cwd });
+    const ops = findOperationsOrWhole(input.command, detectCheckpoint, { cwd, readFile: ctx.readFile, written: ctx.written });
     return ops.length === 0 ? [{ action: 'allow' }] : ops.map(decideOp);
   }
 

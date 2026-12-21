@@ -25,7 +25,7 @@ export function createOps(event) {
   const cwd = event.cwd || process.cwd();
   const classify = (t) => (detectIssueCreate(t) ? 'issue-create' : null);
   const ops = findOperationsOrWhole(command, classify, { cwd });
-  return ops.map((op) => ({ cwd: op.cwd, parent: parentOf(op.text), body: commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, limit: Infinity }) }));
+  return ops.map((op) => ({ cwd: op.cwd, parent: parentOf(op.text), body: commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, vars: op.vars, piped: op.piped, limit: Infinity }) }));
 }
 
 /** 建 issue 的指令帶 --parent <n> 時的上層票號。沒有回傳 null。 */

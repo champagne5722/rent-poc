@@ -111,10 +111,10 @@ test('decideCheckpoints：cd 開頭的關票有一筆結果；多個操作各一
   assert.equal(decideCheckpoint(bash('gh issue comment 1 --body "【定案】x" && gh issue close 1'), map, loaded('implement')).action, 'block');
 });
 
-test('decideCheckpoints：內文檔案讀不到時放行並記 body-unreadable', () => {
+test('decideCheckpoints：內文檔案讀不到時擋下，原因是 body-unreadable（#1270）', () => {
   const map = { ...REAL_MAP, enforce: true };
   const [r] = decideCheckpoints(bash('gh issue comment 1 --body-file /nope/x.md'), map, { ...loaded(), readFile: () => { throw new Error('ENOENT'); } });
-  assert.equal(r.action, 'note');
+  assert.equal(r.action, 'block');
   assert.equal(r.reason, 'body-unreadable');
 });
 

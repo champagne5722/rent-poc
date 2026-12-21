@@ -56,7 +56,7 @@ export function listTranscripts(dir, sinceMs) {
 export function eventsFromLine(line, sessionId, agentId = null, toolNames = new Map()) {
   const content = line?.message?.content;
   const agent = line?.isSidechain || agentId ? line?.agentId || agentId || 'sidechain' : null;
-  const base = { session_id: sessionId, ...(agent ? { agent_id: agent } : {}) };
+  const base = { session_id: sessionId, ...(typeof line?.cwd === 'string' ? { cwd: line.cwd } : {}), ...(agent ? { agent_id: agent } : {}) };
   // 提問工具的回答（#665）：工具結果對得到 AskUserQuestion 的呼叫、沒有出錯，算使用者的回答。
   if (line?.type === 'user' && !agent && Array.isArray(content)) {
     const answered = content.filter((b) => b?.type === 'tool_result' && !b.is_error && toolNames.get(b.tool_use_id) === 'AskUserQuestion');

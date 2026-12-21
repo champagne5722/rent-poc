@@ -430,13 +430,32 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 | 審查 | `【審查】` | `code-review` | 否 |
 | 回顧 | `【回顧】` | `retro` | 否 |
 
-- 落點是票上的一則留言（`gh issue comment`，或 `gh api` 對 `issues/<n>/comments` 的 POST）。
+- 落點是票上的一則留言，或 PR 的留言與審查。認得哪些寫法見「留言的辨認」。
+- 標記前面得有標題符號、粗體或引用符號，例如 `## 【定案】`，仍算同一種階段留言。標記在句子中間、引號或反引號裡、清單符號之後時不算。
 - 沒有階段標記的留言放行，判斷紀錄留一筆 `no-stage-marker`。主控的狀態留言屬於這一類。
 - 方向已確定時，得略過套框架與對打收斂。留言以 `【略過：<階段>】` 開頭並寫出理由，此時不要求載入 skill。其他階段不能略過。
 - 關票前，必須載入 `wayfinder`、`implement`、`implement-spec`、`code-review` 其中之一。
 - 開 PR 前，必須載入 `pr`。
 - 圖的來源檔或匯出檔（對照表 `protectedFiles` 中由 `diagram-design` 負責的樣式）被 Edit 或 Write 修改前，必須載入 `diagram-design`。成品或解釋內容用到圖，必須用 `diagram-design`。`eli5` 與它互補。
 - 載入以發出者自己為準，子代理不能借主控的載入。`enforce` 是 `false` 時只記錄。
+
+### 留言的辨認（#1270）
+
+程式在 `comment-lib.mjs`（指令、內文與標記）與 `shell-text.mjs`（引號、變數、heredoc 與重導向）。判斷「是不是階段留言」只有 `startsWithMarker` 一個函式。所有檢查都呼叫它，禁止各自比對標記。`comment-recognition-1270.test.mjs` 會查有沒有別的檔自己比對。
+
+| 項目 | 認得的寫法 |
+|---|---|
+| 送出留言 | `gh issue comment`、`gh pr comment`、`gh pr review`、`gh api` 對 `issues/<n>/comments`、`pulls/<n>/comments`、`pulls/<n>/reviews` 的寫入 |
+| 編輯既有留言 | `--edit-last`、`gh api` 對 `issues/comments/<id>`、`pulls/comments/<id>`、`pulls/<n>/reviews/<id>` 的寫入。刪除不算 |
+| 內文的來源 | `--body`、`--body-file`、`-F <檔案>`、標準輸入（heredoc、`<`、`<<<`、`cat`、`echo`、`printf` 的管線）、`$(cat <檔案>)`、`gh api` 的 `-f body=`、`-F body=@<檔案>`、`--input` |
+| 同一個指令前面的內容 | 用固定值指定的變數，用 heredoc、`cat`、`echo`、`printf`、`tee` 寫的檔案 |
+
+- 內文的開頭讀不到時擋下，原因是 `body-unreadable`。常見的情況：變數在別處指定、檔案不存在、內文或檔案由同一個指令裡的其他程式產生。變數只在內文中間時不擋。
+- 補法：寫檔與送出分成兩個指令，送出時用固定的路徑。
+- `gh pr review --approve` 沒有本文時不擋。
+- PR 的留言不算「票的留言」（活動 `comment-issue`）。S1-07 與 R-05 要求寫到票上的內容，寫在 PR 不算。
+- 看不到的寫法：GraphQL 的留言、`bash -c "…"` 裡的指令、雙引號裡 `$( )` 的指令、GitHub 的 MCP 工具，以及關票與關 PR 的 `--comment`（只有圖的答案檢查會讀關票的 `--comment`）。
+- 試跑的模組是 `trial-check-checkpoint-comment.mjs`。檔案在試跑時已經不在的留言無從判斷，另外計數，不算擋下。
 
 ### 合併前的 CI 檢查（#453）
 
@@ -526,7 +545,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 載入紀錄跨資料夾（#732）：產出物閘門、檢查點閘門與受保護檔案閘門查載入時，依序查 hook 執行處的資料夾、主要工作目錄的資料夾、主要工作目錄的每個 worktree 的資料夾（`sharedLogDirs`）。worktree 的清單讀主要工作目錄的 `.git/worktrees/*/gitdir`，不執行 git，資料夾不存在的 worktree 略過。這樣對話切換工作目錄之後，兩個方向都讀得到先前的載入。載入仍以發出者自己為準：同一個 `session_id` 與 `agent_id`（主控沒有 `agent_id`），子代理不能借主控的載入，別的對話在別的 worktree 的紀錄不算。角色標記不變，仍只讀自己的資料夾。
 - 一個 Bash 指令切成陳述（`command-ops.mjs`）：以分號、`&`、`|`、換行、括號與 `$(` 為界，引號內、反斜線之後與 heredoc 內文不切。`cd`、變數指定與 heredoc 之後的操作都找得到。
 - 每個受檢查的操作（留言、關票、開 PR、建 issue）各檢查一次，各留一筆判斷紀錄，包括放行的（`reason` 是 `loaded`）。紀錄有 `op_index` 與 `op_count`。指令裡沒有受檢查的操作時不記。指令有任一操作被擋下，整個指令被擋下。
-- 內文用檔案傳入（`--body-file`）時，程式讀該檔案判斷階段標記。相對路徑以指令內最近的 `cd` 為準。同一個指令先用 heredoc 寫檔再傳入時，用 heredoc 的內容。內文是變數或檔案讀不到時放行，留 `body-unreadable`。
+- 內文用檔案傳入（`--body-file`）時，程式讀該檔案判斷階段標記。相對路徑以指令內最近的 `cd` 為準。同一個指令先寫檔再傳入時，用寫入的內容。留言的內文讀不到時擋下（#1270，見「留言的辨認」）。建 issue 的內文讀不到時放行，留 `body-unreadable`。
 - 載入紀錄讀不到（檔案存在但讀取失敗）時放行，留 `load-log-unreadable`。檔案不存在算沒載入。
 - 程式出錯、讀不到對照表時放行，留 `errors.jsonl`。
 - CI 的受保護檔案檢查用 `git archive` 從 PR 的 base（`dev`）取 `scripts/hooks/skill-flow`，執行 base 的檢查程式與對照表，不用 PR 分支的版本。base 取不到時失敗，不退回 PR 的版本。輸出會寫「PR 修改了檢查程式：是或否」。限制：PR 仍能修改 workflow 檔本身，要防住需要分支保護或 CODEOWNERS。

@@ -109,9 +109,9 @@ for (const enforce of [true, false]) {
     assert.equal(r.reason, 'no-stage-marker');
   });
 
-  test(`${label}：留言內文讀不到時放行並記一筆 body-unreadable`, () => {
+  test(`${label}：留言內文讀不到時${enforce ? '擋下' : '只記錄'}，原因是 body-unreadable（#1270）`, () => {
     const r = decideCheckpoint(bash('gh issue comment 1 --body-file nofile.md'), map, { ...loaded(), readFile: () => { throw new Error('x'); } });
-    assert.equal(r.action, 'note');
+    assert.equal(r.action, blocked);
     assert.equal(r.reason, 'body-unreadable');
   });
 

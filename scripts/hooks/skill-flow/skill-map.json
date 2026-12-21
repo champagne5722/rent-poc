@@ -629,7 +629,7 @@
   ],
   "checkpoints": {
     "comment": {
-      "landing": "票上的一則留言（gh issue comment，或 gh api 對 issues/<n>/comments 的 POST）。每個階段結束時，結論必須寫成一則留言，留言必須以階段標記開頭。",
+      "landing": "票上的一則留言，或 PR 的留言與審查（gh issue comment、gh pr comment、gh pr review，或 gh api 對留言與審查端點的寫入，含編輯既有留言）。每個階段結束時，結論必須寫成一則留言，留言必須以階段標記開頭。標記前面得有標題符號、粗體或引用符號。",
       "unmarked": "allow",
       "unmarkedNote": "沒有階段標記的留言放行，只在判斷紀錄留一筆 no-stage-marker。主控的狀態留言、PR 連結留言都屬於這一類。",
       "skipMarker": "【略過：<階段>】",
