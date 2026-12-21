@@ -24,6 +24,15 @@ describe('saveDraftFields', () => {
   it('被擋下時回 API 的原因', async () => {
     expect(await saveDraftFields('C1', {}, vi.fn().mockResolvedValue(fail('僅草稿可編輯；已送簽的合約請先撤回')))).toEqual({ ok: false, message: '僅草稿可編輯；已送簽的合約請先撤回' });
   });
+  it('頁面開著時不動產說明書才送簽：寫出原因並提示重新整理，不寫成一般的儲存失敗', async () => {
+    const fetcher = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', code: 'disclosure_locked' }) } as Response);
+    const result = await saveDraftFields('C1', { tenantName: 'x' }, fetcher);
+    expect(result.ok).toBe(false);
+    const message = !result.ok ? result.message : '';
+    expect(message).toContain('不動產說明書還在簽署中');
+    expect(message).toContain('重新整理');
+    expect(message).not.toContain('儲存失敗');
+  });
   it('網路失敗時說明可以再試', async () => {
     const result = await saveDraftFields('C1', {}, vi.fn().mockRejectedValue(new Error('x')));
     expect(result).toEqual({

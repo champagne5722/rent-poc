@@ -8,8 +8,8 @@ import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { SendCheckReason } from '@/lib/contracts/send-check';
 import { draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from '@/lib/contract-draft/send-blockers';
-import { buildDraftSpec, SIGNATURE_ANCHOR, type FieldSpec, type TenantLock } from '@/lib/contract-draft/spec';
-import { leaveBlockedMessage, saveStatusText } from '@/lib/contract-draft/save-status';
+import { buildDraftSpec, SIGNATURE_ANCHOR, TENANT_EMAIL_ANCHOR, type FieldSpec, type TenantLock } from '@/lib/contract-draft/spec';
+import { saveStatusText } from '@/lib/contract-draft/save-status';
 import { tenantEmailCorrectedNotice, tenantEmailReadback } from '@/lib/contract-draft/tenant-email-readback';
 import { touchedAfterBlur, touchedAfterEdit } from '@/lib/contract-draft/touched';
 import { draftPayload, initialDraftFields, setAt, tenantEmailUnsaved } from '@/lib/contract-draft/values';
@@ -32,7 +32,7 @@ import { fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFiel
 // - 停在上次的位置：記住最後聚焦的欄位（瀏覽器本機），重開時捲到那裡；缺項連結帶 #錨點時以錨點為準。
 // - 草稿以外的狀態唯讀：欄位全部停用、不存檔，合約送簽之後不得改寫（data-model 2.2、ADR-0006）。API 也會擋（409）。
 // - 標的與平台帶入、委託人自己填的欄位不能改（#948），列在唯讀區。租賃與轉租的承租人姓名與 Email 例外，草稿階段能填（#1281）；
-//   Email 格式不對的值不存進草稿，只擋這一欄，狀態文字寫明還沒儲存，離開前不靜默丟掉。
+//   Email 格式不對時這一欄存成空白（草稿不留舊地址），畫面保留使用者打的字，狀態文字說草稿目前沒有承租人 Email，送簽前缺項也算它缺。
 // - 審閱期的交付日走自己的 API（記錄時檢查日期）；只有契約內容（欄位）改動時資料庫會清掉交付日，所以欄位存檔後讀回；簽名框存檔不讀回（#1071、#1075）。
 // 簽署區（每位簽署人的簽名框）與 PDF 預覽是 #950：簽名框自己一個存檔排程（只送 signature_fields），欄位存完後預覽重新讀 PDF。
 // 簽名框缺漏和欄位缺項是同一份送簽前缺項（lib/contract-doc/signature-blockers）。確認送簽是 #951。
@@ -70,7 +70,7 @@ function saveOf(
   contract: Contract,
   mandateItems: MandateItem[] | null,
   tenantLock: TenantLock | null,
-  onReadback: (readback: { reviewDeliveredOn: string | null; sentTenantEmail: string | undefined; tenantEmail: string | undefined }) => void,
+  onReadback: (readback: { reviewDeliveredOn: string | null | undefined; sentTenantEmail: string | undefined; tenantEmail: string | undefined }) => void,
   recordRevision: { get: () => number },
 ) {
   let syncedScopes = JSON.stringify(mandateItems?.map((i) => i.scopes) ?? null);
@@ -97,11 +97,11 @@ function saveOf(
         syncedScopes = scopes;
       }
     }
-    // 讀回期間若記錄了新的交付日，這份讀回已過期，不能蓋掉剛記錄的日期
+    // 讀回期間若記錄了新的交付日，交付日的讀回已過期，不能蓋掉剛記錄的日期；承租人 Email 的讀回仍要用
     const revision = recordRevision.get();
     const readback = await fetchDraftReadback(contract.id);
-    if (readback !== undefined && revision === recordRevision.get()) {
-      onReadback({ reviewDeliveredOn: readback.reviewDeliveredOn, sentTenantEmail: typeof payload.tenantEmail === 'string' ? payload.tenantEmail : undefined, tenantEmail: readback.tenantEmail });
+    if (readback !== undefined) {
+      onReadback({ reviewDeliveredOn: revision === recordRevision.get() ? readback.reviewDeliveredOn : undefined, sentTenantEmail: typeof payload.tenantEmail === 'string' ? payload.tenantEmail : undefined, tenantEmail: readback.tenantEmail });
     }
     return { ok: true };
   };
@@ -114,7 +114,6 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   // 後端把承租人 Email 換成案件更正後的值時，欄位旁的說明（#1268）。使用者再改 Email 就收掉
   const [emailNotice, setEmailNotice] = useState<{ email: string; notice: string } | null>(null);
-  const [leaveMessage, setLeaveMessage] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const [review, setReview] = useState<ReviewRecord>({ on: contract.review_delivered_on ?? null, at: contract.review_delivered_at ?? null, cleared: false });
   const reviewDate = review.on;
@@ -159,7 +158,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   // 送簽前檢查是最新的：沒有未存的變更、沒有檢查中（#1167）
   const checkFresh = checkedVersion === checkVersion && !methodBusy && merged.kind !== 'dirty' && merged.kind !== 'saving' && merged.kind !== 'error';
   // 承租人 Email 格式不對：不會存進草稿，狀態文字與離開前都要說（#1281）
-  const emailHeld = !readOnly && spec.sections.some((sec) => sec.fields.some((f) => f.id === 'f-tenantEmail')) && tenantEmailUnsaved(fields);
+  const emailHeld = !readOnly && spec.sections.some((sec) => sec.fields.some((f) => f.id === TENANT_EMAIL_ANCHOR)) && tenantEmailUnsaved(fields);
 
   // 還缺的項目（#1167）：送簽前檢查（和送簽 API 同一份判斷）加上畫面即時算的缺項，合併成同一份清單，原因相同以檢查為準。
   // 清單照檢查；欄位旁的標記在檢查不是最新時只採畫面即時算的缺項，檢查結果還停在使用者改之前，會把已填對的欄位標成錯（#1281）
@@ -187,12 +186,12 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         mandateItems,
         tenantLock,
         ({ reviewDeliveredOn, sentTenantEmail, tenantEmail }) => {
-          setReview((prev) => afterReviewReadback(prev, reviewDeliveredOn));
+          if (reviewDeliveredOn !== undefined) setReview((prev) => afterReviewReadback(prev, reviewDeliveredOn));
           // 後端換了承租人 Email（案件更正過）：使用者沒再改時，欄位跟著換；說明只在欄位顯示的就是換過的值時出現
-          if (sentTenantEmail === undefined || !tenantEmail || tenantEmail === sentTenantEmail) return;
+          if (!sentTenantEmail || !tenantEmail || tenantEmail === sentTenantEmail) return;
           setFields((prev) => {
             const swap = tenantEmailReadback({ sent: sentTenantEmail, readback: tenantEmail, current: String(prev.tenantEmail ?? '') });
-            return swap ? { ...prev, tenantEmail: swap.email } : prev;
+            return swap ? { ...prev, tenantEmail: swap } : prev;
           });
           setEmailNotice({ email: tenantEmail, notice: tenantEmailCorrectedNotice(tenantEmail) });
         },
@@ -228,7 +227,6 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       saver.changed(next);
       // 重新輸入時先收掉這一欄的錯誤，離開欄位後才顯示（#1281）
       if (['text', 'email', 'textarea', 'number'].includes(field.kind)) setTouched((prev) => touchedAfterEdit(prev, field.id));
-      setLeaveMessage(null);
     },
     [fields, saver],
   );
@@ -299,23 +297,18 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         void sigSaver.flush();
       }
     };
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (saver.isDirty() || saver.isBusy() || sigSaver.isDirty() || sigSaver.isBusy()) event.preventDefault();
+    };
     document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onUnload);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onUnload);
       void saver.flush();
       void sigSaver.flush();
     };
   }, [readOnly, saver, sigSaver]);
-
-  // 還有沒存的內容（含格式不對、沒存進草稿的承租人 Email）時，關閉分頁前讓瀏覽器提醒
-  useEffect(() => {
-    if (readOnly) return;
-    const onUnload = (event: BeforeUnloadEvent) => {
-      if (saver.isDirty() || saver.isBusy() || sigSaver.isDirty() || sigSaver.isBusy() || emailHeld) event.preventDefault();
-    };
-    window.addEventListener('beforeunload', onUnload);
-    return () => window.removeEventListener('beforeunload', onUnload);
-  }, [readOnly, saver, sigSaver, emailHeld]);
 
   // 回到上次的位置：網址有錨點（缺項連結）以錨點為準，沒有就用最後聚焦的欄位
   useEffect(() => {
@@ -345,11 +338,6 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   };
 
   const finish = async () => {
-    const blocked = leaveBlockedMessage(emailHeld);
-    if (blocked) {
-      setLeaveMessage(blocked);
-      return;
-    }
     setLeaving(true);
     await saver.flush();
     await sigSaver.flush();
@@ -520,11 +508,6 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           <Button onClick={() => void finish()} disabled={leaving}>
             {leaving ? '儲存中…' : '儲存並回到文件頁'}
           </Button>
-        )}
-        {leaveMessage && emailHeld && (
-          <p role="alert" className="text-sm text-destructive">
-            {leaveMessage}
-          </p>
         )}
       </div>
     </WorkspaceFrame>

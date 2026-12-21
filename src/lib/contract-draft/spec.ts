@@ -102,6 +102,8 @@ type Fields = Record<string, unknown>;
 
 export const anchorId = (path: readonly string[]): string => `f-${path.join('-')}`;
 export const REVIEW_ANCHOR = 'f-review-delivery';
+/** 承租人 Email 欄位的錨點（#1281）。 */
+export const TENANT_EMAIL_ANCHOR = anchorId(['tenantEmail']);
 /** 簽署區（簽名框與 PDF 預覽）的錨點（#950）。簽名框的缺項連結帶到這裡。 */
 export const SIGNATURE_ANCHOR = 'signature-area';
 

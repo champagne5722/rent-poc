@@ -42,11 +42,11 @@ describe('draftPayload', () => {
     expect(payload).not.toHaveProperty('landlordEmail');
   });
 
-  // 承租人 Email 格式不對的值不存進草稿（#1281）：只擋這一欄，其他欄位照常存
-  it.each(['chen a@example.com', 'chen', 'a@@b.com', '@example.com'])('承租人 Email 格式不對（%s）：不送這一欄，其他欄位照送', (bad) => {
+  // 承租人 Email 格式不對的值不存進草稿（#1281）：這一欄存成空白，不是略過，草稿不會留著先前的舊地址；其他欄位照常存
+  it.each(['chen a@example.com', 'chen', 'a@@b.com', '@example.com'])('承租人 Email 格式不對（%s）：這一欄送空白，其他欄位照送', (bad) => {
     const contract = lease({ rent: 25000, tenantEmail: bad });
     const payload = draftPayload(buildDraftSpec(contract, null), contract.fields as never);
-    expect(payload).not.toHaveProperty('tenantEmail');
+    expect(payload.tenantEmail).toBe('');
     expect(payload).toMatchObject({ rent: 25000, tenantName: 'B' });
   });
 

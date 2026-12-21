@@ -7,7 +7,7 @@ import type { PdfPageMap } from '../pdf-layout';
 import { reviewPeriodSendReasons } from '../send-preconditions';
 import { reviewMissingItem } from './review-field';
 import type { Contract } from '../types';
-import { buildDraftSpec, REVIEW_ANCHOR, SIGNATURE_ANCHOR, specFields, type TenantLock } from './spec';
+import { REVIEW_ANCHOR, SIGNATURE_ANCHOR, type TenantLock } from './spec';
 import { tenantEmailUnsaved } from './values';
 
 // 草稿續編頁的「送簽前還差」（#1167）。清單由兩份來源合併：
@@ -53,6 +53,16 @@ function keyOf(reason: SendCheckReason): string {
   return `${reason.code}:${reason.message}`;
 }
 
+/**
+ * 承租人 Email 格式不對時，存檔會把這一欄存成空白（draftPayload）。畫面即時算的缺項也當它是空白，
+ * 這段期間不會出現「可以送簽」，包括送簽前檢查結果還沒更新的空檔（#1281）。
+ */
+function withHeldEmailBlank(contract: Contract): Contract {
+  if (contract.contract_type !== 'lease' && contract.contract_type !== 'sublease') return contract;
+  const fields = contract.fields as unknown as Record<string, unknown>;
+  return tenantEmailUnsaved(fields) ? ({ ...contract, fields: { ...fields, tenantEmail: '' } } as unknown as Contract) : contract;
+}
+
 export interface LocalDraftInput {
   /** 畫面目前的合約（欄位、簽名框、審閱交付日、簽署方式都是畫面上的值）。 */
   contract: Contract;
@@ -66,7 +76,7 @@ export interface LocalDraftInput {
 export function localDraftReasons({ contract, mandateItems, method, pages, now }: LocalDraftInput): SendCheckReason[] {
   let labels: string[] = [];
   try {
-    labels = missingFieldsForSendOf(contract, mandateItems ? { mandateItems: [...mandateItems] } : undefined);
+    labels = missingFieldsForSendOf(withHeldEmailBlank(contract), mandateItems ? { mandateItems: [...mandateItems] } : undefined);
   } catch {
     labels = [];
   }
@@ -125,11 +135,7 @@ export function mergeDraftBlockers({ contract, mandateItems, caseId, check, loca
  * 只採畫面即時算的缺項：檢查結果還停在使用者改之前，會把已經填對的欄位標成錯。清單本身照舊以檢查為準。
  */
 export function draftFieldAnchors({ fresh, ...input }: MergeInput & { fresh: boolean }): Set<string> {
-  const anchors = mergeDraftBlockers(fresh ? input : { ...input, check: null }).anchors;
-  // 送簽前的檢查規則放行、但不會存進草稿的 Email（例如中間有空白）：欄位旁也要標出
-  const fields = input.contract.fields as unknown as Record<string, unknown>;
-  if (tenantEmailUnsaved(fields) && specFields(buildDraftSpec(input.contract, input.mandateItems, { tenantLock: input.tenantLock })).some((f) => f.id === 'f-tenantEmail')) anchors.add('f-tenantEmail');
-  return anchors;
+  return mergeDraftBlockers(fresh ? input : { ...input, check: null }).anchors;
 }
 
 /**

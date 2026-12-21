@@ -8,7 +8,7 @@ import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Textarea } from '@/components/reui/ui/textarea';
-import { getAt, REVIEW_ANCHOR, type DraftSpec, type FieldSpec, type ReadoutSpec } from '@/lib/contract-draft/spec';
+import { getAt, REVIEW_ANCHOR, TENANT_EMAIL_ANCHOR, type DraftSpec, type FieldSpec, type ReadoutSpec } from '@/lib/contract-draft/spec';
 import { taipeiDateOf } from '@/lib/review-period';
 import { decideReviewCommit } from '@/lib/contract-draft/review-field';
 import { parseInput } from '@/lib/contract-draft/values';
@@ -590,7 +590,7 @@ export default function DraftFormView({ spec, fields, contractType, missingIds, 
               if (f.id === REVIEW_ANCHOR) return <ReviewDeliveryField key={`${f.id}-${review.on ?? ''}`} field={f} contractType={contractType} disabled={disabled} review={review} />;
               const value = getAt(fields, f.path);
               const missing = missingIds.has(f.id) && touchedIds.has(f.id);
-              const notice = f.id === 'f-tenantEmail' ? tenantEmailNotice : null;
+              const notice = f.id === TENANT_EMAIL_ANCHOR ? tenantEmailNotice : null;
               const describedBy = [f.hint ? `${f.id}-hint` : null, missing ? `${f.id}-msg` : null, notice ? `${f.id}-notice` : null].filter(Boolean).join(' ') || undefined;
               return (
                 <div key={f.id} className={GRID}>

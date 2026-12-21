@@ -31,11 +31,12 @@ async function send(url: string, method: string, body: unknown, fetcher: typeof 
 export async function saveDraftFields(id: string, fields: Record<string, unknown>, fetcher: typeof fetch = fetch): Promise<Result> {
   const sent = await send(`/api/contracts/${enc(id)}`, 'PUT', { fields }, fetcher);
   if (!sent) return { ok: false, message: NETWORK_FAILED };
-  if (!sent.response.ok)
-    return {
-      ok: false,
-      message: typeof sent.json.error === 'string' ? sent.json.error : '儲存失敗，請再試一次',
-    };
+  if (!sent.response.ok) {
+    const error = typeof sent.json.error === 'string' ? sent.json.error : null;
+    // 頁面開著的時候不動產說明書才送簽：承租人從這一刻起不能改，要重新整理才會變成唯讀（#1281）
+    if (sent.json.code === 'disclosure_locked') return { ok: false, message: `${error ?? '不動產說明書已經送簽，承租人不能改'}。請重新整理頁面，承租人會改為唯讀` };
+    return { ok: false, message: error ?? '儲存失敗，請再試一次' };
+  }
   return { ok: true };
 }
 
@@ -117,11 +118,6 @@ export async function fetchDraftReadback(id: string, fetcher: typeof fetch = fet
   } catch {
     return undefined;
   }
-}
-
-/** 存檔之後讀回交付日。讀不到回 undefined。 */
-export async function fetchReviewDelivered(id: string, fetcher: typeof fetch = fetch): Promise<string | null | undefined> {
-  return (await fetchDraftReadback(id, fetcher))?.reviewDeliveredOn;
 }
 
 /** 送簽前檢查（#1167）：唯讀，回目前全部擋下送簽的原因。讀不到回 null，畫面不說可以送簽。 */

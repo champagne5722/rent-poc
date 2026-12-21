@@ -162,6 +162,24 @@ describe('draftFieldAnchors', () => {
   });
 });
 
+describe('承租人 Email 格式不對：草稿目前沒有承租人 Email（#1281）', () => {
+  const now = new Date('2026-12-21T12:00:00+08:00');
+  const bad = lease({}, { tenantName: '陳小姐', tenantEmail: 'chen a@example.com' });
+  const good = lease({}, { tenantName: '陳小姐', tenantEmail: 'chen@example.com' });
+  const localOf = (contract: Contract) => localDraftReasons({ contract, mandateItems: null, method: 'online', pages: null, now });
+
+  it('畫面即時算的缺項把它當成缺，和空白相同的項目', () => {
+    expect(localOf(bad).map((r) => r.message)).toContain('承租人 Email還沒填');
+    expect(localOf(good).map((r) => r.message)).not.toContain('承租人 Email還沒填');
+  });
+
+  it('檢查結果還是舊的（回可以送簽、沒有原因）的空檔，畫面不說可以送簽', () => {
+    const list = mergeDraftBlockers({ contract: bad, mandateItems: null, caseId: 'CASE1', check: { reasons: [] }, local: localOf(bad) });
+    expect(draftSendState({ items: list.items, check: { sendable: true, reasons: [] }, fresh: false })).toBe('blocked');
+    expect(draftSendState({ items: list.items, check: { sendable: true, reasons: [] }, fresh: true })).toBe('blocked');
+  });
+});
+
 describe('draftFieldAnchors：承租人 Email 格式不對', () => {
   it('送簽前的檢查規則放行、但不會存進草稿的值（含空白），欄位旁也標出', () => {
     const contract = lease({}, { tenantName: '陳小姐', tenantEmail: 'chen a@example.com' });
