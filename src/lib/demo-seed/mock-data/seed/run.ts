@@ -48,7 +48,7 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
       // 委託終止與屋主推進修繕的驗收專用案件（#1188）
       await seedAcceptanceMandates(ctx);
     }
-    for (const key of ['proxy', 'case_consents', 'disclosure', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
+    for (const key of ['proxy', 'case_consents', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
 };
 

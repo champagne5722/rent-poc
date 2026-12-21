@@ -16,6 +16,7 @@ import { contractIdOfCase, FlowBlocked, sendAndSign, fillAndDeliver } from './co
 import type { SeedSigning } from './signing';
 import { ensureCoOwnerConsents } from './consents';
 import { driveSubleaseConsent } from './sublease-consent';
+import { assignDisclosureBroker, disclosurePlanOf, driveDisclosure, type DisclosurePlan } from './disclosure';
 
 // 一件案件的合約，從草稿走到規格要的狀態（送簽、簽署中、完成）。時間照規格的日期推：
 // 規格的合約歷程有日期的用它，沒有的依案件建立日與審閱期（交付後滿三個曆日才能線上送簽）推。
@@ -31,6 +32,8 @@ export interface CasePlan {
   completedOn?: string;
   /** 規格的合約歷程有拒簽：第一份合約送簽、被拒簽，複製成新草稿後再送簽。 */
   rejection?: { firstSentOn: string; rejectedOn: string; copiedOn: string };
+  /** 仲介成交的租約：不動產說明書的時間。全部早於 sentAt。 */
+  disclosure?: DisclosurePlan;
 }
 
 function historyOf(ctx: SeedCtx, code: string) {
@@ -66,7 +69,10 @@ export function planOf(ctx: SeedCtx, rec: CaseRec): CasePlan {
   // 線上送簽要在交付全文後滿三個曆日（審閱期）。規格的送簽日早於這個日期時，順延到最早可送簽的那一天
   const earliest = addDays(delivered, 4) as SpecDate;
   const given = on('sent_for_signing') as SpecDate | undefined;
-  const sent = (given && given >= earliest ? given : earliest) as SpecDate;
+  let sent = (given && given >= earliest ? given : earliest) as SpecDate;
+  // 仲介成交的租約：說明書完成之後租約才送簽（經紀業條例第 23、24 條，ADR-0112 決議 6）。排在完成之前時順延到隔天
+  const disclosure = disclosurePlanOf(rec);
+  if (disclosure && taipei(sent, 10).getTime() <= disclosure.completedAt.getTime()) sent = addDays(disclosure.completedOn, 1);
   const signedDates = ((contract?.signing ?? []) as ReadonlyArray<{ status: string; signedOn?: string }>).filter((s) => s.status === 'signed' && s.signedOn).map((s) => s.signedOn!).sort();
   const completed = on('completed');
   const plan: CasePlan = {
@@ -74,6 +80,7 @@ export function planOf(ctx: SeedCtx, rec: CaseRec): CasePlan {
     sentAt: taipei(sent, 10),
     signedOn: signedDates,
     ...(completed ? { completedOn: completed } : {}),
+    ...(disclosure ? { disclosure } : {}),
   };
   if (history.some((h) => h.event === 'rejected')) {
     plan.rejection = { firstSentOn: on('sent_for_signing', false)!, rejectedOn: on('rejected')!, copiedOn: on('copied_as_new_draft')! };
@@ -103,7 +110,7 @@ export function signedBeforeAwaited(ctx: SeedCtx, rec: CaseRec, emails: readonly
   return Math.min(Math.max(specSigned, count > 1 ? 1 : 0), Math.max(count - 1, 0));
 }
 
-/** 執業人員席位：自家的執業主體與案件承辦人（找不到同名時取第一位）。經紀人席位由經紀業者自己指派，不在這裡。 */
+/** 執業人員席位：自家的執業主體與案件承辦人（找不到同名時取第一位）。經紀人席位由經紀業者自己指派，不在這裡。席位都已指派時不動。 */
 export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contractId: string, rec: CaseRec, at: Date): Promise<void> {
   const loaded = await s.inOrg((tx) => loadContractRoutingFacts(tx, contractId));
   if (!loaded.ok) throw new FlowBlocked(loaded.reason);
@@ -120,8 +127,8 @@ export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contract
     if (!practitioner) throw new FlowBlocked(`席位 ${seat.label} 沒有可簽署的執業人員`);
     assignments.push({ slot: seat.ruleId, entityId: entity.id, practitionerId: practitioner.id, partySignerId: seat.partyRole ? (entity.partySigners[0]?.id ?? null) : null });
   }
-  if (assignments.length === 0) return;
   const stored = await s.inOrg((tx) => getAssignments(tx, contractId));
+  if (assignments.every((a) => stored.some((x) => x.slot === a.slot))) return;
   const error = await validateAssignments(loaded.facts, assignments, resolution, stored);
   if (error) throw new FlowBlocked(error);
   const resolved = await resolveAssignmentFacts(loaded.facts, assignments, resolution);
@@ -168,6 +175,7 @@ export function completeAtOf(plan: CasePlan): Date {
 /** 這件案件的合約在哪些時間點有事要做。 */
 export function contractMoments(plan: CasePlan, target: 'signing' | 'completed'): Date[] {
   const times = [prepareAtOf(plan), plan.sentAt];
+  if (plan.disclosure) times.push(plan.disclosure.uploadAt, plan.disclosure.sentAt, ...plan.disclosure.signAt, plan.disclosure.completedAt);
   const signers = target === 'completed' ? 5 : Math.max(plan.signedOn.length, 1);
   for (let i = 0; i < signers; i += 1) times.push(signAtOf(plan, i));
   if (target === 'completed') times.push(completeAtOf(plan), new Date(signAtOf(plan, 4).getTime() + 3_600_000));
@@ -191,10 +199,17 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
         s.setClock(prepareAtOf(plan));
         await ensureCoOwnerConsents(ctx, rec, new Date(prepareAtOf(plan).getTime() - 3_600_000));
         await fillAndDeliver(s, contractId, await input.patch(s, contractId), { deliveredOn: plan.deliveredOn, sentAt: plan.sentAt, signedAt: [] }, prepareAtOf(plan));
-        await assignPractitioners(ctx, s, contractId, rec, prepareAtOf(plan));
-        // 指派改了欄位，交付日被資料庫清空：重記
-        await s.inOrg((tx) => setReviewDelivery(tx, contractId, plan.deliveredOn));
         acted = true;
+      }
+      // 指派不和填欄位綁在一起：上次停在兩者之間時，重跑要補得上
+      s.setClock(prepareAtOf(plan));
+      await assignPractitioners(ctx, s, contractId, rec, prepareAtOf(plan));
+      // 指派改了欄位，交付日被資料庫清空：重記
+      const redelivered = await s.inOrg(async (tx) => (await getContract(tx, contractId))!.review_delivered_on === null && (await setReviewDelivery(tx, contractId, plan.deliveredOn), true));
+      acted ||= redelivered;
+      if (plan.disclosure) {
+        acted = (await assignDisclosureBroker(ctx, s, rec, caseId, contractId, prepareAtOf(plan))) || acted;
+        acted = (await driveDisclosure(ctx, s, rec, { caseId, contractId }, plan.disclosure, until)) || acted;
       }
       if (until.getTime() < plan.sentAt.getTime()) return acted ? 'advanced' : 'exists';
       s.setClock(plan.sentAt);

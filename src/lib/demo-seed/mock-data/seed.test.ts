@@ -187,14 +187,13 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
     const lister = (name: string) => inOrg<{ status: string; unlisted_reason: string | null }>(name, `SELECT status, unlisted_reason FROM org.listings ORDER BY created_at`);
     expect((await lister('全方位租賃股份有限公司')).map((l) => l.status)).toContain('published');
     const c = await lister('大城不動產經紀股份有限公司');
-    // LS-08：委託租賃到期自動下架。LS-06、LS-07 要租約送簽才下架，租約卡在不動產說明書（見做不到的項目）
-    expect(c.filter((l) => l.status === 'unlisted').map((l) => l.unlisted_reason)).toContain('case_ended');
-    expect(c.map((l) => l.status)).toContain('published');
+    // LS-08：委託租賃到期自動下架。LS-06、LS-07：仲介成交的租約進入簽署時自動下架（#1206）
+    expect(c.map((l) => [l.status, l.unlisted_reason])).toEqual([['unlisted', 'case_ended'], ['unlisted', 'case_signing'], ['unlisted', 'case_signing']]);
   });
 
-  it('仍做不到的項目列出原因：代辦、仲介成交說明書、點交、修繕、入帳', () => {
+  it('仍做不到的項目列出原因：代辦、點交、修繕、入帳', () => {
     const steps = first.filter((s) => s.result === 'blocked').map((s) => s.step);
-    for (const word of ['代辦申請', '不動產說明書', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
+    for (const word of ['代辦申請', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
   });
 
   it('包租與轉租（ADR-0116）：包租、轉租與 RE-10 的刊登都沒有列在做不到的項目', () => {
