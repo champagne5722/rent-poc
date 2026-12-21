@@ -146,7 +146,7 @@ describe('caseListRowOf：文件簽署狀態與起日（#953）', () => {
     const lease: DbCaseInput = {
       ...base,
       caseKind: 'lease',
-      businessType: 'self',
+      businessType: 'self_managed',
       members: [{ relation: 'lessor', name: '陳大明' }, { relation: 'lessee', name: '王小華' }],
       coOwned: true,
       coOwnerConsentMet: true,
