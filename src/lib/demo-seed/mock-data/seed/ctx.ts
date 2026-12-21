@@ -67,6 +67,8 @@ export interface SeedCtx {
   inquiries: Map<InquiryCode, string>;
   /** 設定時，寫入的交易把資料庫的「現在」撥到這個時間（管理方的動產在案件進行時登記）。 */
   clockAt?: Date | null;
+  /** 送簽的 PDF 另存一份到檔案儲存區（補示範資料用，#1214）：行程中斷後，下一次執行才簽得完、存得到已簽 PDF（signing.ts）。 */
+  keepSentPdf?: boolean;
   /** 不建驗收專用的組織（測試用，見 MockSeedOptions.skipAcceptance）。 */
   skipAcceptance?: boolean;
 }

@@ -3,7 +3,7 @@ import { createCertificateSubscriber } from '../../../inspection-certificates/su
 import { createCaseDocumentSubscriber } from '../../../case-documents/subscriber';
 import { createCoOwnerConsentSubscriber } from '../../../co-owner-consent/signing-subscriber';
 import { createDsFetch, verifySignersEnabled } from '../../../dottedsign';
-import { getFileStore } from '../../../file-store';
+import { buildObjectKey, getFileStore, type FileStore } from '../../../file-store';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgContext, OrgTx } from '../../../pg/with-tx';
@@ -33,6 +33,28 @@ function mockProviderOf(ctx: SeedCtx): SigningProvider {
     mockProviders.set(ctx, provider);
   }
   return provider;
+}
+
+/**
+ * 送簽 PDF 的暫存位置。已簽 PDF 存好之後由補資料刪掉（backfill/brokered-lease.ts）。
+ * 檔名只用文件編號，不含任務編號的亂數尾碼：寫好暫存、任務還沒寫進資料庫就中斷時，重新送簽會蓋掉同一個檔，不留殘檔。
+ */
+export const sentPdfKey = (orgId: string, taskRef: string) => buildObjectKey(orgId, 'demo-seed-sent', `${taskRef.replace(/-[0-9a-f]{8}$/, '')}.pdf`);
+
+/**
+ * 模擬服務商加上送簽 PDF 的暫存（ctx.keepSentPdf，#1214）。送簽時另存一份，之後的行程沒有那次的記憶體也拿得到。
+ * 存不進去時送簽失敗，文件停在草稿，不會留下簽得完卻沒有已簽 PDF 的任務。
+ */
+function keepingSentPdf(base: SigningProvider, files: FileStore, orgId: string): SigningProvider {
+  return {
+    ...base,
+    createTask: async (input) => {
+      const task = await base.createTask(input);
+      await files.write(sentPdfKey(orgId, task.taskRef), input.document.pdf, { contentType: 'application/pdf' });
+      return task;
+    },
+    downloadFile: async (taskRef, kind) => (kind === 'signed_pdf' ? await files.read(sentPdfKey(orgId, taskRef)) : null) ?? base.downloadFile(taskRef, kind),
+  };
 }
 
 const liveProviders = new WeakMap<SeedCtx, SigningProvider | null>();
@@ -101,7 +123,7 @@ export function seedSigningFor(ctx: SeedCtx, org: OrgHandle): SeedSigning {
   const live = liveProviderOf(ctx);
   const installRegistry = () => registerLivePracticeRegistry(createLivePracticeRegistry({ run: (fn) => atClock(orgCtx, fn), now }));
   return {
-    signing: moduleOf(mockProviderOf(ctx)),
+    signing: moduleOf(ctx.keepSentPdf ? keepingSentPdf(mockProviderOf(ctx), files, org.orgId) : mockProviderOf(ctx)),
     sandbox: live ? moduleOf(live) : null,
     setClock: (at) => {
       clock = at;

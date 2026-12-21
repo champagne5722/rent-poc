@@ -59,8 +59,8 @@ export interface MockSeedOptions {
   skipAcceptance?: boolean;
 }
 
-export function createSeedCtx(deps: MockSeedDeps): SeedCtx {
-  const offsetDays = offsetForRunDate(taipeiDate(deps.now));
+/** offsetDays 預設由執行日算。補示範資料（#1214）傳示範站建置日的位移，補上的日期才會和既有案件的租期一致。 */
+export function createSeedCtx(deps: MockSeedDeps, offsetDays: number = offsetForRunDate(taipeiDate(deps.now))): SeedCtx {
   const data = shiftMockData(MOCK_DATA, offsetDays);
   const ctx: SeedCtx = {
     deps,
