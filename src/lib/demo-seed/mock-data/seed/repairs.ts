@@ -1,12 +1,18 @@
-import { createRepair, transitionRepair } from '../../../repairs';
+import { createForwardRecord, createRepair, reportRepairByLessee, transitionRepair } from '../../../repairs';
+import { withCaseMemberTx } from '../../../case-store';
+import { assertClock } from '../../../pg/clock';
 import { withTx } from '../../../pg/database';
+import { setSeedClock } from '../../../pg/seed-clock';
 import type { CaseCode, OrgCode } from '../codes';
 import type { RepairRec } from '../repairs';
 import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
+import { asHost, at, failed, hostAuthorize, StepBlocked, userIdOfParty, type MoveOutRec } from './move-out';
 
 // 修繕紀錄（規格 3.4，#937）。主辦組織用電話代建的報修走正式的寫入函式 createRepair（與 POST /api/cases/[id]/repairs 同一個函式）：
 // 報修日是使用者在網站上也能填的欄位（電話報修事後登錄），所以種子照規格的日期填，不用帶入過去的時間。
-// 處理中的再呼叫 transitionRepair 開始處理。承租人用報修連結報修、已完成與轉知屋主的報修還沒有可由種子做的路徑，記成做不到。
+// 處理中的再呼叫 transitionRepair 開始處理。
+// 承租人用報修連結回報、業者轉知屋主的報修（RP-04，#1206）：承租人端 route 同一個入口寫報修，報修日由撥好的時鐘決定，
+// 再由主辦業者記一筆「已轉知屋主」（權限 repair.forward）。承租人回報的 RP-01、RP-02 由 #1207 補，記成做不到。
 // 能重複執行：同一件案件已有同樣報修日與內容的紀錄時沿用。
 
 /** 種子做得到的報修：主辦組織用電話代建、還沒完成、沒有轉知屋主。 */
@@ -58,6 +64,79 @@ async function seedRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
 
 const START_EXTRAS = { completedOn: null, repairedBy: '', advancedBy: null, settlementMethod: null, settlementOn: null, reason: '' };
 
+/** 承租人用報修連結回報、已轉知屋主的報修（規格的 forwardedToOwner）。 */
+export function forwardedRepairs(ctx: SeedCtx): RepairRec[] {
+  return (ctx.data.repairs as readonly RepairRec[]).filter((r) => r.channel === 'link' && r.status === 'reported' && r.forwardedToOwner);
+}
+
+async function seedForwardedRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> {
+  const label = `修繕紀錄：${rec.code}`;
+  const caseId = ctx.cases.get(rec.case as CaseCode);
+  const caseRec = ctx.data.cases.find((c) => c.code === rec.case) as MoveOutRec | undefined;
+  if (!caseId || !caseRec) {
+    blocked(ctx, label, `案件 ${rec.case} 沒有建立。`);
+    return;
+  }
+  const actorPartyId = orgContextOf(ctx, caseRec.host).partyId;
+  const now = await withTx(orgContextOf(ctx, caseRec.host), async (tx) => {
+    const { rows: kase } = await tx.query<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [caseId]);
+    const { rows: lessees } = await tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' ORDER BY created_at LIMIT 1`, [caseId]);
+    const { rows: found } = await tx.query<{ id: string; forwarded: boolean }>(
+      `SELECT r.id, EXISTS (SELECT 1 FROM org.repair_records f WHERE f.case_id = r.case_id AND f.record_kind = 'forwarded_to_owner' AND f.related_record_id = r.id) AS forwarded
+         FROM org.repair_records r WHERE r.case_id = $1 AND r.record_kind = 'repair' AND r.reported_on = $2::date AND r.description = $3 ORDER BY r.created_at LIMIT 1`,
+      [caseId, rec.reportedOn, rec.description],
+    );
+    return { state: kase[0]?.state ?? '不存在', lesseePartyId: lessees[0]?.party_id ?? null, report: found[0] ?? null };
+  });
+  if (now.report?.forwarded) {
+    record(ctx, label, false);
+    return;
+  }
+  if (now.state !== 'active' || !now.lesseePartyId) {
+    blocked(ctx, label, now.lesseePartyId ? `案件 ${rec.case} 在資料庫是「${now.state}」，還沒生效，不能登錄修繕。` : `案件 ${rec.case} 沒有承租人，沒有人能報修。`);
+    return;
+  }
+  const lesseePartyId = now.lesseePartyId;
+  try {
+    let reportId = now.report?.id;
+    if (!reportId) {
+      const reportedAt = at(rec.reportedOn, 12);
+      const userId = await userIdOfParty(lesseePartyId);
+      const reported = await withCaseMemberTx({ kind: 'party', userId, partyId: lesseePartyId, requestId: 'seed' }, { caseId, action: 'repair.report' }, async (tx) => {
+        await setSeedClock(tx, reportedAt);
+        await assertClock(tx, 'repair.report', reportedAt);
+        return reportRepairByLessee(tx, { report: { description: rec.description, location: '', annexRowNo: null, channel: 'platform', reportedOn: null, reporterPartyId: null }, photos: [] });
+      });
+      if (!reported.ok) failed('承租人報修', reported.reason);
+      reportId = reported.view.record.id;
+    }
+    const relatedRecordId = reportId;
+    const forwarded = await asHost(ctx, caseRec, at(rec.reportedOn, 15), 'repair.forward', hostAuthorize('repair.forward', caseId), (tx) =>
+      createForwardRecord(tx, {
+        caseId,
+        actorPartyId,
+        forward: {
+          description: rec.description,
+          relatedRecordId,
+          reportedOn: rec.reportedOn,
+          reporterPartyId: lesseePartyId,
+          channel: 'platform',
+          lessorNotifiedOn: rec.reportedOn,
+          lessorNotifiedVia: 'phone',
+          lessorRespondedOn: rec.reportedOn,
+          lessorResponse: '由屋主處理',
+        },
+      }),
+    );
+    if (!forwarded.ok) failed('轉知屋主', forwarded.reason);
+    record(ctx, label, true);
+  } catch (error) {
+    if (!(error instanceof StepBlocked)) throw error;
+    blocked(ctx, label, error.message);
+  }
+}
+
 export async function seedRepairs(ctx: SeedCtx): Promise<void> {
   for (const rec of hostRegisteredRepairs(ctx)) await seedRepair(ctx, rec);
+  for (const rec of forwardedRepairs(ctx)) await seedForwardedRepair(ctx, rec);
 }

@@ -18,8 +18,6 @@ import type { SeedCtx, SeedStepResult } from './seed/ctx';
 // 已結案的案件有結算紀錄、重複執行不新增資料、每個組織的稽核鏈驗證通過。資料庫是 PGlite（app_rw，RLS 生效）。
 
 const NOW = new Date();
-/** 仲介成交的 L-05b、L-05c、L-05d 要先完成不動產說明書，屬 #1206：資料庫停在草稿，這裡不驗。 */
-const BROKERED: readonly string[] = ['L-05b', 'L-05c', 'L-05d'];
 
 let kit: RouteDb;
 let storeRoot: string;
@@ -34,7 +32,7 @@ let kindsSecond: Record<string, number>;
 type Rent = LeaseCase | SubleaseCase;
 const rentCases = (): Rent[] =>
   (ctx.data.cases as readonly CaseRec[]).filter(
-    (c): c is Rent => (c.kind === 'lease' || c.kind === 'sublease') && ['active', 'move_out', 'settling', 'closed'].includes(c.state) && c.termStart !== undefined && !BROKERED.includes(c.code),
+    (c): c is Rent => (c.kind === 'lease' || c.kind === 'sublease') && ['active', 'move_out', 'settling', 'closed'].includes(c.state) && c.termStart !== undefined,
   );
 
 const orgIds = async () => withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string; name: string }>('SELECT id, name FROM control.orgs WHERE NOT is_platform ORDER BY name')).rows);
@@ -100,7 +98,7 @@ afterAll(async () => {
 describe('入住點交（#1205）', () => {
   it('生效中、退租中、結算中與已結案的租賃與轉租案件，每件有一份承租人已確認的入住點交', async () => {
     const recs = rentCases();
-    expect(recs.map((r) => r.code).sort()).toEqual(['L-05a', 'L-05e', 'L-06a', 'L-06c', 'L-06d', 'L-06e', 'S-05', 'S-06a', 'S-06b']);
+    expect(recs.map((r) => r.code).sort()).toEqual(['L-05a', 'L-05b', 'L-05c', 'L-05d', 'L-05e', 'L-06a', 'L-06c', 'L-06d', 'L-06e', 'S-05', 'S-06a', 'S-06b']);
     for (const rec of recs) {
       const rows = await inCaseOrg(rec, async (tx, caseId) =>
         (await tx.query<{ state: string; confirmations: number; methods: string[] }>(
@@ -138,10 +136,8 @@ describe('入住點交（#1205）', () => {
     expect(late).toEqual(['L-06d', 'S-05']);
   });
 
-  it('仲介成交的 L-05b、L-05c、L-05d 還沒生效，入住點交列在做不到的項目（#1206 補齊後自動做）', () => {
-    const steps = first.filter((s) => s.result === 'blocked' && s.step.startsWith('入住點交')).map((s) => s.step.replace(/^入住點交：/, '')).sort();
-    expect(steps).toEqual([...BROKERED]);
-    expect(first.filter((s) => s.step.startsWith('入住點交') && s.result === 'blocked').every((s) => (s.reason ?? '').length > 0)).toBe(true);
+  it('入住點交沒有做不到的項目', () => {
+    expect(first.filter((s) => s.step.startsWith('入住點交')).map((s) => s.result)).not.toContain('blocked');
   });
 });
 

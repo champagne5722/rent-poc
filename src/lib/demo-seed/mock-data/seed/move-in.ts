@@ -75,7 +75,7 @@ const MAX_STEPS = 6;
 
 /**
  * 案件走完入住點交到承租人確認。已確認的不動。做不到的步驟記成 blocked，附權限檢查或正式函式回的原因。
- * 案件還沒生效（例如仲介成交的租約還停在草稿）時整件記成 blocked，案件生效之後下一次執行會補。
+ * 案件還沒生效（例如簽署被擋下、還停在草稿）時整件記成 blocked，案件生效之後下一次執行會補。
  */
 export async function runMoveIn(ctx: SeedCtx, rec: MoveOutRec): Promise<void> {
   const caseId = ctx.cases.get(rec.code as CaseCode);

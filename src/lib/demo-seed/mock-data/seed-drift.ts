@@ -43,11 +43,9 @@ export function assetDriftOf(email: AccountEmail, mock: readonly PropertyAssetRo
   return out;
 }
 
-const LEASE_EXPIRING_L05B = '「租約 60 天內到期」來自 L-05b；L-05b 在資料庫停在草稿（仲介成交說明書），所以資料庫推導為正常。';
 const VACANCY_RE17 = '「空置 77 天」的起日 2026-10-01 在資料庫沒有來源：RE-17 沒有過去的租約，也沒有公開中的刊登（資產健康度的訊號）。';
 const OVERDUE_L05E = '「應收期別逾期」來自 L-05e；資料庫已有 L-05e 最後一個已到期、未入帳的期別，但資產健康度的推導（asset-list/live-health.ts）還沒有讀逾期的訊號（#1113）。';
-const L05D = 'L-05d 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。';
-const L05C = 'L-05c 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。';
+const UNIT_0001_ARCHIVED = 'D 讀不到 0001 這個租賃單位：D 先受託管理（M-05b），再受託招租（R-06b），接受後一份申請時封存了前一份申請帶來的物件列；R-06b 到期之後，D 在 0001 只剩那一列封存的，資產列表不列。L-05b 本身已生效。';
 
 /** 同一個原因、好幾個帳號看到的同一個差異。 */
 const sameDriftFor = (emails: readonly string[], item: string, reason: string) => emails.map((email) => ({ key: `${email} ${item}`, reason }));
@@ -57,15 +55,9 @@ const sameDriftFor = (emails: readonly string[], item: string, reason: string) =
  * 種子補上後兩邊一致，比對測試會要求從這裡移除。
  */
 export const KNOWN_SEED_DRIFT: ReadonlyArray<{ key: string; reason: string }> = [
-  // 仲介成交的租約（blocked.ts 的 disclosure）：要先完成不動產說明書，資料庫停在草稿
-  { key: 'chen.ming@example.com RE-03 0001 套房 案件', reason: 'L-05b 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。' },
-  ...sameDriftFor(['chen.ming@example.com', 'd.admin@example.com'], 'RE-03 健康度', LEASE_EXPIRING_L05B),
-  { key: 'd.admin@example.com RE-03 0001 套房 案件', reason: 'L-05b 在資料庫停在草稿（仲介成交說明書）；D 在資料庫讀不到 0001 這個租賃單位（範圍外，見 #937 回報）。' },
-  ...sameDriftFor(['chen.ming@example.com', 'a.admin@example.com'], 'RE-05 整戶 案件', L05C),
-  { key: 'c.admin@example.com RE-05 健康度', reason: 'L-05c 停在草稿（仲介成交說明書），租約沒有送簽，C 的刊登 LS-07 沒有自動下架；資料庫從刊登的發布日算空置，推導為有風險。' },
-  { key: 'huang@example.com RE-06 整戶 案件', reason: L05D },
-  { key: 'huang@example.com RE-06 健康度', reason: `${L05D}舊約 L-06c 已結案，所以空置從它的結束日算起。` },
-  { key: 'c.admin@example.com RE-06 健康度', reason: 'L-05d 停在草稿（仲介成交說明書），租約沒有送簽，C 的刊登 LS-06 沒有自動下架；資料庫從刊登的發布日算空置，推導為有風險。' },
+  // 同一家業者先受託管理、再受託招租，招租到期之後讀不到租賃單位
+  { key: 'd.admin@example.com RE-03 健康度', reason: `${UNIT_0001_ARCHIVED}所以算不出「租約 60 天內到期」。` },
+  { key: 'd.admin@example.com RE-03 0001 套房 案件', reason: UNIT_0001_ARCHIVED },
   // 共有人同意（case_consents）與健康度訊號（health）
   { key: 'chen.ming@example.com RE-04 健康度', reason: '「確認當事人卡住超過 7 天」來自 L-02；資料庫的健康度推導還沒有這個訊號，L-02 的紙本同意書與法定代理也還寫不進去（共有人同意）。' },
   ...sameDriftFor(['lin@example.com', 'd.admin@example.com'], 'RE-17 健康度', VACANCY_RE17),

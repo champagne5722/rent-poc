@@ -7,7 +7,7 @@ import { getFileStore } from '../../../file-store';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgContext, OrgTx } from '../../../pg/with-tx';
-import { createLivePracticeRegistry, registerLivePracticeRegistry } from '../../../practice-registry';
+import { createLivePracticeRegistry, registerLivePracticeRegistry, txRunner } from '../../../practice-registry';
 import { createDottedSignProvider } from '../../../signing-module/dottedsign-adapter';
 import { createMockProvider } from '../../../signing-module/mock-adapter';
 import { createSigningModule, type SigningModule } from '../../../signing-module/module';
@@ -60,6 +60,8 @@ export interface SeedSigning {
   /** 執業人員登錄：送簽與簽署時查業別與證書的執業登錄，用這個組織的身分，判定時點是撥好的時鐘。呼叫端用完要 release。 */
   useRegistry(): void;
   releaseRegistry(): void;
+  /** 呼叫端已經在交易內、又要查登錄時用（交易不得巢狀）：fn 執行期間登錄改用這個 tx 查，結束後換回 useRegistry 的那一個。 */
+  withRegistryIn: <R>(tx: OrgTx, fn: () => Promise<R>) => Promise<R>;
   inOrg: <R>(fn: (tx: OrgTx) => Promise<R>) => Promise<R>;
 }
 
@@ -97,14 +99,23 @@ export function seedSigningFor(ctx: SeedCtx, org: OrgHandle): SeedSigning {
     now,
   });
   const live = liveProviderOf(ctx);
+  const installRegistry = () => registerLivePracticeRegistry(createLivePracticeRegistry({ run: (fn) => atClock(orgCtx, fn), now }));
   return {
     signing: moduleOf(mockProviderOf(ctx)),
     sandbox: live ? moduleOf(live) : null,
     setClock: (at) => {
       clock = at;
     },
-    useRegistry: () => registerLivePracticeRegistry(createLivePracticeRegistry({ run: (fn) => atClock(orgCtx, fn), now })),
+    useRegistry: installRegistry,
     releaseRegistry: () => registerLivePracticeRegistry(null),
+    withRegistryIn: async (tx, fn) => {
+      registerLivePracticeRegistry(createLivePracticeRegistry({ run: txRunner(tx), now }));
+      try {
+        return await fn();
+      } finally {
+        installRegistry();
+      }
+    },
     inOrg: (fn) => atClock(orgCtx, fn),
   };
 }

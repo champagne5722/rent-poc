@@ -53,7 +53,8 @@ import type {
 // 稽核事件與業務資料在同一個交易。代操作時（onBehalf 為真）payload 多一個 onBehalf: true。
 
 const ORG = `current_setting('app.org_id', true)`;
-const TODAY = `(now() AT TIME ZONE 'Asia/Taipei')::date`;
+// 資料庫的今天。control.clock_now() 對網站的身分永遠是 now()，只有種子在交易內撥過時鐘時是撥的值（ADR-0115 第 4 點，#1206）
+const TODAY = `(control.clock_now() AT TIME ZONE 'Asia/Taipei')::date`;
 
 const OPEN_STATES: readonly RepairState[] = ['reported', 'in_progress'];
 

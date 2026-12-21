@@ -12,7 +12,7 @@ import type { OrgTx } from '../../../pg/with-tx';
 import type { ActionId } from '../../../access';
 import type { LeaseCase, MasterLeaseCase, SubleaseCase } from '../cases';
 import type { CaseRec } from '../cases';
-import type { CaseCode } from '../codes';
+import type { CaseCode, OrgCode } from '../codes';
 import { blocked, orgOf, record, type SeedCtx } from './ctx';
 
 // 案件走到結束：退租、點交、結算與結案（#1022）。每一步都是正式的寫入函式，和後台、承租人端、屋主端的 route 呼叫同一組。
@@ -77,7 +77,12 @@ export class StepBlocked extends Error {}
  * kind 是稽核鏈記的寫入種類（ADR-0115 決議 3），呼叫端寫全名，例如 move_out.create、move_in.create、receipt.confirm。
  */
 export async function asHost<T>(ctx: SeedCtx, rec: MoveOutRec, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<unknown>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
-  const org = orgOf(ctx, rec.host);
+  return asOrg(ctx, rec.host, when, kind, check, fn);
+}
+
+/** 同 asHost，組織直接給代碼：仲介成交的租約有兩個組織要寫（經紀業者與主辦組織）。 */
+export async function asOrg<T>(ctx: SeedCtx, orgCode: OrgCode, when: Date, kind: string, check: (tx: OrgTx, rc: HostRc) => Promise<unknown>, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
+  const org = orgOf(ctx, orgCode);
   const rc: HostRc = { kind: 'org', orgId: org.orgId, hasPracticeEntity: true, userId: org.admin.userId, partyId: org.admin.partyId, role: 'admin', requestId: 'seed' };
   return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
     await setSeedClock(tx, when);
