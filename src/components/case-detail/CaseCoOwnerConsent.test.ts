@@ -146,6 +146,14 @@ describe('上傳表單', () => {
     expect(text(pending)).toContain(PENDING_BLOCK_TEXT);
     expect(pending).toMatch(/<button[^>]*disabled=""[^>]*>上傳同意書</);
   });
+  it('表單停用時，文件種類的單選組也交給 Radix 停用：外框不再是一個沒有作用的 Tab 停駐點', () => {
+    // fieldset 的 disabled 只讓原生按鈕不能聚焦，Radix 的 roving focus 不知道，仍把單選組外框設成 tabindex=0。
+    // 單選組自己收到 disabled，才會有 data-disabled 並把外框設成 tabindex=-1（可用性量測：焦點不可見）
+    const group = (html: string) => html.match(/<div[^>]*role="radiogroup"[^>]*>/)?.[0] ?? '';
+    const pending = group(render(manage(), { list: list({ has_pending: true, consents: [consent()] }), roster }));
+    expect(pending).toContain('data-disabled');
+    expect(group(render(manage(), { list: list(), roster }))).not.toContain('data-disabled');
+  });
   it('有主要動作時，上傳按鈕不是 primary；沒有時是 primary（每個畫面至多一顆）', () => {
     expect(render(manage(), { list: list(), roster }, { primary: false })).toMatch(/<button[^>]*data-variant="outline"[^>]*>上傳同意書</);
     expect(render(manage(), { list: list(), roster }, { primary: true })).toMatch(/<button[^>]*data-variant="default"[^>]*>上傳同意書</);

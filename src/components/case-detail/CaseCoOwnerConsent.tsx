@@ -399,7 +399,7 @@ function ManagePanel({ view, initial, primary }: { view: Extract<CaseDetailCoOwn
               <>
                 <fieldset className="flex flex-col gap-1.5" disabled={list.has_pending || busy}>
                   <legend id={ids.kind} className="mb-1 font-medium">{KIND_FIELD_LABEL}</legend>
-                  <RadioGroup aria-labelledby={ids.kind} value={kind} onValueChange={(next) => setKind(next as CoOwnerConsentKind)} className="flex flex-wrap gap-4">
+                  <RadioGroup aria-labelledby={ids.kind} disabled={list.has_pending || busy} value={kind} onValueChange={(next) => setKind(next as CoOwnerConsentKind)} className="flex flex-wrap gap-4">
                     {KIND_OPTIONS.map((option) => (
                       <div key={option.value} className="flex min-h-6 items-center gap-2">
                         <RadioGroupItem id={`${ids.kind}-${option.value}`} value={option.value} />
