@@ -25,7 +25,7 @@ describe('總覽', () => {
   it('元件是卡片，卡片上是這個元件的真實範例，點卡片進元件頁', () => {
     const form = v.sections.find((s) => s.id === 'form')!;
     expect(form.rows).toEqual([]);
-    expect(form.gallery?.find((g) => g.id === 'button')).toEqual({ id: 'button', title: '按鈕', description: '觸發一個動作，例如儲存、送出或取消。', href: `${SHOWCASE_HREF}/components/button`, specimen: 'button', usage: '每個畫面至多一個主要按鈕，放在頁首右端；其他動作用外框或淡色按鈕。' });
+    expect(form.gallery?.find((g) => g.id === 'button')).toEqual({ id: 'button', title: '按鈕', description: '觸發一個動作，例如儲存、送出或取消。', href: `${SHOWCASE_HREF}/components/button`, specimen: 'button', usage: '每個畫面至多一個主要按鈕，放在頁首右端。其他動作用外框或淡色按鈕。' });
     for (const card of v.sections.find((s) => s.id === 'patterns')!.gallery ?? []) expect(card.specimen).toBe(card.id);
   });
 
@@ -102,7 +102,7 @@ describe('元件頁', () => {
 
   it('沒有範例的元件（側欄）在總覽卡片上放一句使用說明', () => {
     const card = overviewView().sections.flatMap((s) => s.gallery ?? []).find((g) => g.id === 'sidebar')!;
-    expect(card.usage).toBe('整個後台共用一份，由外框提供，頁面不自己做側欄。');
+    expect(card.usage).toBe('整個系統共用一份，由外框提供，頁面不自己做側欄。');
   });
 
   it('使用時機與禁止事項：寫了的逐條列出', () => {

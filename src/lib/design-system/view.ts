@@ -131,7 +131,7 @@ const STATE_VARS: readonly DesignState[] = ['success', 'warning', 'danger', 'inf
 /** 業務狀態的示範：合約、款項與案件。名稱與色調讀狀態呈現表，每個值一列。 */
 // 說明裡的數量由資料算出來（count 是畫面上的列數，名稱與色調相同的狀態合成一列），不寫死
 const BUSINESS_STATUS: readonly (readonly [id: string, title: string, kind: StatusKind, note: (count: number) => string])[] = [
-  ['contract', '業務狀態：合約', 'contract', (n) => `合約的 ${n} 種狀態。標籤的顏色由狀態呈現表決定，換一個狀態的顏色只改那一處。`],
+  ['contract', '業務狀態：合約', 'contract', (n) => `合約的 ${n} 種狀態。標籤的顏色只在狀態呈現表寫一次，換一個狀態的顏色只改那一處。`],
   ['receivable', '業務狀態：款項', 'receivablePeriod', () => '每一期應收款項的入帳狀態。逾期用危險色，部分入帳用警告色。'],
   ['case', '業務狀態：案件', 'case', () => '租賃與委託管理案件的狀態。'],
 ];

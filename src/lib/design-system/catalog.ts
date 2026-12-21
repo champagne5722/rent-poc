@@ -85,7 +85,7 @@ function ui(id: string, name: string, label: string, group: CatalogGroup, summar
 export const CATALOG: readonly CatalogEntry[] = [
   // 表單與輸入
   ui('button', 'Button', '按鈕', 'form', '觸發一個動作，例如儲存、送出或取消。', {
-    use: ['每個畫面至多一個主要按鈕，放在頁首右端；其他動作用外框或淡色按鈕。', '會讓資料消失或失效的動作用危險樣式，並先確認。'],
+    use: ['每個畫面至多一個主要按鈕，放在頁首右端。其他動作用外框或淡色按鈕。', '會讓資料消失或失效的動作用危險樣式，並先確認。'],
     avoid: ['換到另一頁用連結，不用按鈕。', '開與關的設定用開關，不用按鈕。'],
     a11y: ['只有圖示的按鈕必須有名稱，報讀器才讀得出它的用途。', '停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。'],
   }),
@@ -102,7 +102,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('radio-group', 'RadioGroup', '單選', 'form', '在少數幾個選項中選一個，選項全部攤開。', { avoid: ['選項超過五個時改用下拉選單。'] }),
   ui('switch', 'Switch', '開關', 'form', '立即生效的開與關。', { avoid: ['要按儲存才生效的選項用核取方塊。'] }),
   ui('native-select', 'NativeSelect', '下拉選單', 'form', '在很多選項中選一個，用瀏覽器原生的選單。'),
-  ui('select', 'Select', '自訂下拉選單', 'form', '在很多選項中選一個，選單樣式和後台一致。'),
+  ui('select', 'Select', '自訂下拉選單', 'form', '在很多選項中選一個，選單樣式和其他元件一致。'),
   ui('slider', 'Slider', '滑桿', 'form', '在一個範圍內拖曳選值。'),
   ui('toggle', 'Toggle', '切換鈕', 'form', '可以按下與彈起的單一按鈕。'),
   ui('toggle-group', 'ToggleGroup', '切換組', 'form', '幾個切換鈕排成一組，選一個或多個。'),
@@ -113,7 +113,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('aspect-ratio', 'AspectRatio', '固定比例', 'layout', '讓圖片或預覽維持固定的長寬比。'),
   ui('table', 'Table', '表格', 'layout', '多筆資料的欄位並排比較。'),
   ui('item', 'Item', '列', 'layout', '清單裡的一列：標題、次要文字與動作。列表版型的每一列都是它。'),
-  ui('sidebar', 'Sidebar', '側欄', 'layout', '後台左側的選單。整個後台共用一份，在外框裡。', { use: ['整個後台共用一份，由外框提供，頁面不自己做側欄。'] }),
+  ui('sidebar', 'Sidebar', '側欄', 'layout', '左側的選單。整個系統共用一份，在外框裡。', { use: ['整個系統共用一份，由外框提供，頁面不自己做側欄。'] }),
   // 導覽
   ui('breadcrumb', 'Breadcrumb', '麵包屑', 'navigation', '寫出這一頁在哪一層，點上一層回去。'),
   ui('tabs', 'Tabs', '分頁', 'navigation', '在同一頁切換並列的幾組內容。', { avoid: ['有先後順序的步驟不用分頁。'] }),
@@ -203,7 +203,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/templates/InfoTemplate.tsx',
     layer: 'templates',
     group: 'template',
-    summary: '置中的內容欄加右欄。用在詳情與引導式建立；右欄只放唯讀與導覽資料。',
+    summary: '置中的內容欄加右欄。用在詳情與引導式建立。右欄只放唯讀與導覽資料。',
     guards: ['G1', 'G2', 'G4', 'G6', 'G7', 'G8', 'G9', 'G14', 'G17', 'G18'],
     demo: '/settings/design-system/templates/info',
   },

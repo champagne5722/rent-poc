@@ -43,7 +43,7 @@ export function demoSingleView(): SingleTemplateProps {
         id: 'notify',
         title: '通知',
         rows: [
-          { id: 'renew', label: '租約到期前通知屋主', value: { kind: 'text', text: '到期前 30 天' } },
+          { id: 'renew', label: '合約到期前通知屋主', value: { kind: 'text', text: '到期前 30 天' } },
           { id: 'rent', label: '租金逾期通知', value: { kind: 'text', text: '逾期 3 天' } },
         ],
       },
@@ -67,9 +67,9 @@ export function demoListView(): ListTemplateProps {
     crumb: CRUMB,
     action: { label: '建立合約', href: `${INFO_DEMO_HREF}?mode=guided` },
     views: [
-      { id: 'all', label: '全部', rows: ROWS, emptyText: '還沒有合約。物件通過審核後，就能從物件建立第一份合約。' },
+      { id: 'all', label: '全部', rows: ROWS, emptyText: '還沒有合約。物件通過審核後，就能建立第一份合約。' },
       { id: 'signing', label: '簽署中', rows: ROWS.filter((r) => r.status?.label === '簽署中'), emptyText: '沒有等待簽署的合約。' },
-      { id: 'review', label: '待審核', rows: [], emptyText: '沒有等待審核的合約。送出審核的合約會出現在這裡。' },
+      { id: 'review', label: '待審核', rows: [], emptyText: '沒有等待審核的合約。' },
     ],
   };
 }
@@ -90,7 +90,7 @@ export function demoDetailView(): InfoTemplateProps {
       {
         kind: 'facts',
         id: 'terms',
-        title: '租約內容',
+        title: '合約內容',
         facts: [
           { label: '月租金', value: '25,000 元' },
           { label: '押金', value: '50,000 元（兩個月）' },
@@ -105,7 +105,7 @@ export function demoDetailView(): InfoTemplateProps {
         caption: '依簽署順序排列',
         columns: ['簽署人', '身分', '狀態'],
         rows: [
-          { key: 'lessee', cells: [{ text: '林志豪' }, { text: '承租人' }, { text: '已寄出簽約信，還沒簽' }] },
+          { key: 'lessee', cells: [{ text: '林志豪' }, { text: '承租人' }, { text: '簽約信已送出，還沒簽' }] },
           { key: 'lessor', cells: [{ text: '王小明' }, { text: '出租人' }, { text: '等承租人簽完' }] },
         ],
       },
@@ -116,7 +116,7 @@ export function demoDetailView(): InfoTemplateProps {
         facts: [
           { label: '地址', value: '臺北市大安區信義路三段 120 號 5 樓' },
           { label: '建號', value: '01234-000' },
-          { label: '權狀坪數', value: '32.5 坪' },
+          { label: '登記坪數', value: '32.5 坪' },
         ],
         note: '物件資料來自已通過審核的登錄申請。',
       },
@@ -192,7 +192,7 @@ export function demoGuidedView(draft: GuidedDraft, submitted: boolean, handlers:
             onChange: (payDay) => handlers.onChange({ payDay }),
           },
           { type: 'date', name: 'start', label: '起租日', value: draft.start || undefined, error: missing(draft.start), onChange: (start) => handlers.onChange({ start }) },
-          { type: 'textarea', name: 'note', label: '備註', hint: '選填，會寫進合約的其他約定事項。', maxLength: 200, value: draft.note, onChange: (note) => handlers.onChange({ note }) },
+          { type: 'textarea', name: 'note', label: '備註', hint: '選填，會寫進補充合約。', maxLength: 200, value: draft.note, onChange: (note) => handlers.onChange({ note }) },
         ],
         onSubmit: handlers.onSubmit,
       },

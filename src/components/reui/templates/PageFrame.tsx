@@ -62,7 +62,7 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
     <ReuiRoot data-ds="linear" data-theme={theme === 'reui' ? 'reui' : undefined} data-template={template} data-variant={variant} className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
       <header data-slot="page-header" className="flex h-(--shell-header-height) shrink-0 items-center gap-2 border-b pr-(--header-edge-x)">
         {breadcrumb ? (
-          <Breadcrumb className="min-w-0 flex-1">
+          <Breadcrumb aria-label="目前位置" className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap">
               <BreadcrumbItem className="shrink-0">
                 <BreadcrumbLink asChild>

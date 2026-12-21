@@ -1,0 +1,348 @@
+{
+  "about": "後台畫面不得出現的詞與句型，全專案只有這一份清單（#1133）。三種東西會被擋：內部用詞或 AI 味的詞（使用者不這樣講、一件事有兩個名稱、行銷形容詞）、系統自述（向使用者解釋系統怎麼算、哪裡還沒做好），以及程式用語（檔案路徑、元件的程式名、英文工程詞）與檢查代號（group 是 internal 的那些）。詞彙表 GLOSSARY.md _Avoid_ 欄的詞另外由 check.ts 讀詞彙表比對，不在這個檔。banned.guard.test.ts 掃範本、組合元件、頁面與產生文字的檔的原始碼，registry.guard.test.ts 掃渲染出來的畫面，e2e 的 design-system-*.e2e.ts 掃真實瀏覽器裡的畫面。各處都讀這個檔。",
+  "howToAdd": "加一筆時必須寫 reason（為什麼擋）與 rewrite（怎麼改）。from 寫這個詞是從哪裡發現的，或沿用哪一條既有規則。group 寫 internal 表示是程式用語、檢查代號或內部流程文字。真的要用時（例如元件頁本來就要寫元件的英文名），在 terms.json 的 exceptions 登記那一段字、規則與理由；原始碼的字串也看同一份例外。",
+  "words": [
+    {
+      "word": "流動",
+      "from": "src/lib/asset-list/flow.ts、PRODUCT.md 的「資產流動」",
+      "reason": "內部對出租、委託、簽約的總稱，屋主不這樣講，看不出是哪一件事。",
+      "rewrite": "寫實際發生的事：出租中、空置幾天、哪一份契約等誰簽。"
+    },
+    {
+      "word": "健康度",
+      "from": "src/lib/asset-list/live-health.ts 的 AssetHealth",
+      "reason": "內部的分級名稱，使用者不知道它依什麼評。",
+      "rewrite": "寫造成這個分級的事實與數字，例如「空置 77 天」。"
+    },
+    {
+      "word": "有風險",
+      "from": "src/lib/asset-list/row.ts 的 ASSET_HEALTH_LABEL",
+      "reason": "只有形容詞，看不出發生什麼事。",
+      "rewrite": "寫事實與數字，例如「空置 77 天」。"
+    },
+    {
+      "word": "需要注意",
+      "from": "src/lib/asset-list/row.ts 的 ASSET_HEALTH_LABEL",
+      "reason": "只有形容詞，看不出要注意什麼。",
+      "rewrite": "區段名稱用「要處理」；每一列寫事實與數字。"
+    },
+    {
+      "word": "沒有業務",
+      "from": "src/lib/asset-list/row.ts 的 ASSET_HEALTH_LABEL",
+      "reason": "「業務」是內部對案件種類的稱呼。",
+      "rewrite": "寫「空置」，或不寫。"
+    },
+    {
+      "word": "閒置",
+      "from": "src/lib/asset-list/flow.ts 的 FLOW_STATUS_LABEL",
+      "reason": "同一件事有兩個名稱。GLOSSARY「資產總覽」的定義用「空置」。",
+      "rewrite": "空置"
+    },
+    {
+      "word": "推導",
+      "from": "上一版資產總覽的說明文字與程式註解",
+      "reason": "向使用者解釋系統怎麼算。",
+      "rewrite": "刪掉，只留算出來的事實。"
+    },
+    {
+      "word": "推算",
+      "from": "同上",
+      "reason": "向使用者解釋系統怎麼算。",
+      "rewrite": "刪掉，只留算出來的事實。"
+    },
+    {
+      "word": "清冊",
+      "from": "GLOSSARY.md「資產總覽」的 _Avoid_ 欄",
+      "reason": "資產清冊另有定義（資產的明細清單），不是這一頁。",
+      "rewrite": "資產總覽"
+    },
+    {
+      "word": "訊號",
+      "from": "src/lib/demo-seed/mock-data/views.ts 的 HealthSignal",
+      "reason": "內部對「造成分級的原因」的稱呼。",
+      "rewrite": "直接寫那件事。"
+    },
+    {
+      "word": "工單",
+      "from": "GLOSSARY.md「修繕紀錄」的 _Avoid_ 欄",
+      "reason": "領域詞是「修繕紀錄」。",
+      "rewrite": "修繕、修繕紀錄"
+    },
+    {
+      "word": "示範資料",
+      "from": "#981：示範站與正式站用同一套畫面",
+      "reason": "畫面不得有示範專用的標示。",
+      "rewrite": "刪掉。"
+    },
+    {
+      "word": "資料庫",
+      "from": "程式註解的用詞",
+      "reason": "實作的詞，使用者不需要知道資料存在哪裡。",
+      "rewrite": "刪掉，或寫使用者要做的事。"
+    },
+    {
+      "word": "數據",
+      "from": "共用正本 ste100 的 china-term",
+      "reason": "不是台灣用詞。",
+      "rewrite": "資料、數字"
+    },
+    {
+      "word": "用戶",
+      "from": "共用正本 ste100 的 china-term",
+      "reason": "不是台灣用詞。",
+      "rewrite": "使用者"
+    },
+    {
+      "word": "默認",
+      "from": "共用正本 ste100 的 china-term",
+      "reason": "不是台灣用詞。",
+      "rewrite": "預設"
+    },
+    {
+      "word": "信息",
+      "from": "共用正本 ste100 的 china-term",
+      "reason": "不是台灣用詞。",
+      "rewrite": "資訊"
+    },
+    {
+      "word": "優化",
+      "from": "共用正本 ste100 的 china-term",
+      "reason": "不是台灣用詞。",
+      "rewrite": "改善，或寫改了什麼。"
+    },
+    {
+      "word": "無縫",
+      "from": "共用正本 ste100 的 marketing",
+      "reason": "行銷形容詞。",
+      "rewrite": "刪掉，或換成量得到的事。"
+    },
+    {
+      "word": "輕鬆",
+      "from": "共用正本 ste100 的 marketing",
+      "reason": "行銷形容詞。",
+      "rewrite": "刪掉。"
+    },
+    {
+      "word": "強大",
+      "from": "共用正本 ste100 的 marketing",
+      "reason": "行銷形容詞。",
+      "rewrite": "刪掉。"
+    },
+    {
+      "word": "賦能",
+      "from": "#1133 使用者要求：畫面文字不能有 AI 味",
+      "reason": "行銷形容詞，AI 味。",
+      "rewrite": "刪掉，或寫實際能做的事。"
+    },
+    {
+      "word": "一站式",
+      "from": "#1133 使用者要求：畫面文字不能有 AI 味",
+      "reason": "行銷形容詞，AI 味。",
+      "rewrite": "刪掉，或寫實際能做的事。"
+    },
+    {
+      "word": "全方位",
+      "from": "#1133 使用者要求：畫面文字不能有 AI 味",
+      "reason": "行銷形容詞，AI 味。",
+      "rewrite": "刪掉，或換成量得到的事。"
+    },
+    {
+      "word": "智能",
+      "from": "#1133 使用者要求：畫面文字不能有 AI 味",
+      "reason": "行銷形容詞，AI 味。",
+      "rewrite": "刪掉，或寫系統實際做的事。"
+    },
+    {
+      "word": "洞察",
+      "from": "#1133 使用者要求：畫面文字不能有 AI 味",
+      "reason": "行銷形容詞，AI 味。",
+      "rewrite": "寫實際看到的數字或事實。"
+    },
+    {
+      "word": "解鎖",
+      "from": "#1133 使用者要求：畫面文字不能有 AI 味",
+      "reason": "行銷形容詞，AI 味。",
+      "rewrite": "刪掉。"
+    },
+    {
+      "word": "打造",
+      "from": "#1133 使用者要求：畫面文字不能有 AI 味",
+      "reason": "行銷動詞，AI 味。",
+      "rewrite": "寫做了什麼。"
+    },
+    {
+      "word": "第一批",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "內部的施工進度，使用者不知道有「批」。",
+      "rewrite": "刪掉，或寫這一段現在有沒有。",
+      "group": "internal"
+    },
+    {
+      "word": "第二批",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "內部的施工進度，使用者不知道有「批」。",
+      "rewrite": "刪掉，或寫這一段現在有沒有。",
+      "group": "internal"
+    },
+    {
+      "word": "轉接元件",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "程式用語。",
+      "rewrite": "寫使用者看得到的東西，例如「按鈕」。",
+      "group": "internal"
+    },
+    {
+      "word": "匯出",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "程式用語（匯出模組）；畫面要說的是下載或儲存。",
+      "rewrite": "寫實際發生的事，例如「下載」。",
+      "group": "internal"
+    },
+    {
+      "word": "語意",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "程式用語。",
+      "rewrite": "寫它在畫面上代表的事，例如「狀態」。",
+      "group": "internal"
+    },
+    {
+      "word": "元素",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "程式用語（網頁元素）。",
+      "rewrite": "寫使用者看得到的東西，例如「按鈕」「欄位」。",
+      "group": "internal"
+    },
+    {
+      "word": "圖示庫",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "程式用語。",
+      "rewrite": "刪掉，或寫「圖示」。",
+      "group": "internal"
+    },
+    {
+      "word": "aria-",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "程式用語（無障礙屬性名）。",
+      "rewrite": "寫給報讀器讀的名稱，不寫屬性名。",
+      "group": "internal"
+    },
+    {
+      "word": "由自動檢查守住",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "向使用者解釋系統內部怎麼把關。",
+      "rewrite": "刪掉，或在「自動檢查」區段列出那一項檢查的白話名稱。",
+      "group": "internal"
+    }
+  ],
+  "patterns": [
+    {
+      "id": "system-computes",
+      "regex": "由.{0,8}(算出|決定|判斷|產生)",
+      "example": "件數與狀態由資料算出",
+      "from": "上一版資產總覽大標題下的說明",
+      "reason": "系統自述：解釋數字怎麼來。使用者要的是數字。",
+      "rewrite": "刪掉這一句。"
+    },
+    {
+      "id": "system-scope",
+      "regex": "目前(只)?依.{1,30}判斷",
+      "example": "健康度目前依租約到期、空置與修繕判斷",
+      "from": "上一版資產總覽統計區後的註記",
+      "reason": "系統自述：解釋判斷的範圍。",
+      "rewrite": "刪掉；只顯示真的有資料的事實。"
+    },
+    {
+      "id": "not-ready",
+      "regex": "(還沒|尚未)(有)?(接上|串接|寫入|上線)",
+      "example": "租金逾期的資料還沒接上",
+      "from": "上一版資產總覽統計區後的註記",
+      "reason": "系統自述：告訴使用者哪裡還沒做好。",
+      "rewrite": "還沒有資料的那一段不放。"
+    },
+    {
+      "id": "will-appear-here",
+      "regex": "會(出現|顯示|列|放)在這(裡|邊|一頁)",
+      "example": "你受託的物件，會出現在這裡",
+      "from": "上一版資產總覽的空狀態",
+      "reason": "系統自述：描述畫面自己。",
+      "rewrite": "寫使用者下一步去哪裡做什麼，例如「到不動產登錄你的物件。」"
+    },
+    {
+      "id": "counting-rule",
+      "regex": "不計入",
+      "example": "不計入：不再使用的動產 2 件、服務 2 項",
+      "from": "上一版資產總覽統計區後的註記",
+      "reason": "系統自述：解釋數字的算法。",
+      "rewrite": "統計名稱寫清楚算的是什麼（例如「使用中」），不另外解釋。"
+    },
+    {
+      "id": "dash",
+      "regex": "——|—|－－",
+      "example": "空置——77 天",
+      "from": "共用正本 ste100 的 dash",
+      "reason": "不用破折號。",
+      "rewrite": "拆成兩個欄位或兩句。"
+    },
+    {
+      "id": "semicolon",
+      "regex": "[；;]",
+      "example": "空置 77 天；報修 14 天",
+      "from": "共用正本 ste100 的 semicolon",
+      "reason": "一列塞兩件事。",
+      "rewrite": "一列一件事，或拆成兩句。"
+    },
+    {
+      "id": "not-but",
+      "regex": "不是[^。！？\\n]{1,30}而是",
+      "example": "這不是錯誤而是提醒",
+      "from": "共用正本 ste100 的 not-but",
+      "reason": "先否定再肯定的句型。",
+      "rewrite": "直接寫後半句。"
+    },
+    {
+      "id": "code-path",
+      "regex": "src/|node_modules|[\\w-]+\\.(tsx?|mjs|jsx?|json|css|md)\\b",
+      "example": "規則寫在 src/lib/theme.css",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "程式檔路徑與檔名，使用者看不懂也用不到。",
+      "rewrite": "刪掉；要指出規則時寫它的白話名稱。",
+      "group": "internal"
+    },
+    {
+      "id": "check-code",
+      "regex": "\\bG\\d{1,2}\\b",
+      "example": "守住它的檢查 G5",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "檢查代號是內部編號。",
+      "rewrite": "寫那項檢查的白話名稱（展示站總覽的「自動檢查」區段）。",
+      "group": "internal"
+    },
+    {
+      "id": "decision-ref",
+      "regex": "\\b(ADR|MIL)-\\d+|(?<![\\w#])#\\d{3,4}(?!\\w)",
+      "example": "依據 ADR-0110",
+      "from": "#1133：票號與決策紀錄編號不得出現在畫面（規格 #1128 第四節）",
+      "reason": "決策紀錄與票號是內部編號。",
+      "rewrite": "刪掉，或寫那項決定的內容。",
+      "group": "internal"
+    },
+    {
+      "id": "code-name",
+      "regex": "\\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\\b|\\b[a-z]+[A-Z][A-Za-z]*\\b",
+      "example": "改用 ListRow 元件",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "程式裡的識別字（PascalCase 或 camelCase）。",
+      "rewrite": "寫元件或欄位的中文名稱。",
+      "group": "internal"
+    },
+    {
+      "id": "eng-jargon",
+      "regex": "\\b(props?|className|components?|templates?|tokens?|hooks?|render|DOM|CSS|HTML|JSON|API|URL|TypeScript|JavaScript|React|tsx|ESLint|eslint|lint|vitest|Tailwind|variants?)\\b",
+      "example": "這個 props 傳給 component",
+      "from": "e2e/flows/design-system-reui.e2e.ts 與 design-system-showcase.e2e.ts 原本各自寫的 INTERNAL_TEXT，合成這一處（#1133）",
+      "reason": "英文工程詞。",
+      "rewrite": "寫中文：元件、版型、代號、變體。",
+      "group": "internal"
+    }
+  ]
+}

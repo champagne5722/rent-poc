@@ -5,6 +5,7 @@ import { newUserContext, signIn } from '../baseline/session';
 import AxeBuilder from '@axe-core/playwright';
 import { infoLayoutProblems } from '../helpers/info-layout';
 import { checkBaseline, compareToSnapshot, pageShot } from '../helpers/visual-baseline';
+import { copyHitsIn } from '../../src/lib/ui-copy/check';
 
 // 設計系統展示站的 ReUI 版（?theme=reui）的渲染後量測與整頁截圖（#1132）。
 // 量測的目標值來自 docs/research/ui-size-and-contrast-1132.md 與 src/components/reui/theme-reui.css：
@@ -35,8 +36,6 @@ const ROW = { comfortable: 44, compact: 36 } as const;
 const DENSITY_BUTTON = { comfortable: 36, compact: 28 } as const;
 /** 版面尺寸的容許誤差：表格列的邊線算進列高時差 1px。 */
 const TOLERANCE = 1;
-/** 畫面上不得出現的字：程式檔路徑、檢查代號、內部流程文字。 */
-const INTERNAL_TEXT = /src\/|\bG\d+\b|由自動檢查守住|第一批|第二批|轉接元件|匯出|語意|元素|aria-|圖示庫/;
 
 let context: BrowserContext;
 let operator: Page;
@@ -208,18 +207,16 @@ function listRowProblems(page: Page): Promise<string[]> {
   );
 }
 
-/** 畫面文字與所有 title 沒有程式檔路徑、檢查代號。 */
-function internalTextProblems(page: Page): Promise<string[]> {
-  return page.evaluate((source) => {
-    const pattern = new RegExp(source);
-    const out: string[] = [];
-    for (const line of document.body.innerText.split('\n')) if (pattern.test(line)) out.push(`畫面文字：${line.slice(0, 60)}`);
-    for (const el of Array.from(document.querySelectorAll('[title]'))) {
-      const title = el.getAttribute('title') ?? '';
-      if (pattern.test(title)) out.push(`title：${title.slice(0, 60)}`);
-    }
-    return out;
-  }, INTERNAL_TEXT.source);
+/** 畫面文字與所有 title 沒有程式檔路徑、檢查代號與其他程式用語。規則只有一份：src/lib/ui-copy/banned.json 的 internal 組（#1133）。 */
+async function internalTextProblems(page: Page): Promise<string[]> {
+  const found = await page.evaluate(() => ({
+    lines: document.body.innerText.split('\n'),
+    titles: Array.from(document.querySelectorAll('[title]')).map((el) => el.getAttribute('title') ?? ''),
+  }));
+  return [
+    ...found.lines.flatMap((line) => copyHitsIn(line, [], 'internal').map((h) => `畫面文字：${line.slice(0, 60)}（${h.match}）`)),
+    ...found.titles.flatMap((title) => copyHitsIn(title, [], 'internal').map((h) => `title：${title.slice(0, 60)}（${h.match}）`)),
+  ];
 }
 
 /** 內容溢出：頁面橫向捲動，或被裁掉的文字（排除有省略號的與縮放預覽）。 */

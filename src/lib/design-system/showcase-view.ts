@@ -33,7 +33,7 @@ export function overviewView(): SingleTemplateProps {
       id: 'layers',
       title: '四層架構',
       rows: [
-        { id: 'tokens', label: '代號', description: '顏色、字級、間距、圓角與高度。整個後台只有一份，品牌色在這裡調整。', value: { kind: 'link', href: TOKENS_HREF, text: '查看' } },
+        { id: 'tokens', label: '代號', description: '顏色、字級、間距、圓角與高度。整個系統只有一份，品牌色在這裡調整。', value: { kind: 'link', href: TOKENS_HREF, text: '查看' } },
         { id: 'base', label: '基礎元件', description: '按鈕、輸入框、表格等，來自公開的元件庫（ReUI 與 shadcn/ui），原樣使用不改寫。', value: { kind: 'link', href: '#single-form', text: '查看' } },
         { id: 'patterns', label: '組合元件', description: '把基礎元件排在一起的固定區塊，至少兩個頁面在用才建立。', value: { kind: 'link', href: '#single-patterns', text: '查看' } },
         { id: 'templates', label: '版型', description: '單欄、列表、資訊頁三種。每一頁選一種版型，只傳資料。', value: { kind: 'link', href: '#single-templates', text: '查看' } },
@@ -42,7 +42,7 @@ export function overviewView(): SingleTemplateProps {
     {
       id: 'tokens',
       title: '代號',
-      rows: [{ id: 'tokens', label: '顏色、字級、尺寸與品牌色', description: '值直接讀主題檔，畫面上看到的就是後台正在用的值。', value: { kind: 'link', href: TOKENS_HREF, text: '查看' } }],
+      rows: [{ id: 'tokens', label: '顏色、字級、尺寸與品牌色', description: '值直接讀主題檔，畫面上看到的就是系統正在用的值。', value: { kind: 'link', href: TOKENS_HREF, text: '查看' } }],
     },
     ...BASE_GROUPS.map(
       (group): SingleSection => ({

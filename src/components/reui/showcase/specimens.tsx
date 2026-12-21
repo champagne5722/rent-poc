@@ -55,7 +55,7 @@ import type { SpecimenId, SpecimenPart } from './specimen-ids';
 // 設計系統展示站的範例（#1132）：每個基礎元件與組合元件的範例、變體、尺寸與狀態，全部是頁面實際在用的同一份元件（ui/、patterns/），不另外手寫。
 // 外觀只來自元件本身與主題檔；這裡只排版（間距、寬度），不寫色碼、px 與任意值（G1、G2）。
 // 單欄版型的展示變體（SingleTemplate variant="showcase"）用 specimenItems() 讀這裡，一項一列：左邊名稱，右邊真的元件。
-// 某一段還沒做時不寫假內容：回傳 undefined，元件頁寫「第二批補上」；元件本身沒有這種選項時用 NONE，元件頁寫明沒有。
+// 某一段還沒做時不寫假內容：回傳 undefined，元件頁略過那一段；元件本身沒有這種選項時用 NONE，元件頁寫明沒有。
 
 export interface SpecimenItem {
   label: string;
@@ -124,13 +124,13 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     ],
     sizes: [
       item('小', <Measured><Button size="sm">儲存</Button></Measured>),
-      item('預設', <Measured><Button>儲存</Button></Measured>, '後台的按鈕都用這一種'),
+      item('預設', <Measured><Button>儲存</Button></Measured>, '所有頁面的按鈕都用這一種'),
       item('大', <Measured><Button size="lg">儲存</Button></Measured>),
       item('只有圖示', <Measured><Button size="icon" variant="outline" aria-label="搜尋"><Search aria-hidden /></Button></Measured>),
     ],
     states: [
       item('停用', <Button disabled>送出審核</Button>, '原因寫在旁邊或表單的錯誤裡'),
-      item('處理中', <Button disabled><Spinner />送出中</Button>),
+      item('處理中', <Button disabled><Spinner aria-label="處理中" />送出中</Button>),
       item('帶圖示', <Button variant="outline"><FileText aria-hidden />下載合約</Button>),
     ],
   },
@@ -223,7 +223,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     example: (
       <Field orientation="horizontal">
         <Checkbox id="specimen-checkbox" />
-        <FieldLabel htmlFor="specimen-checkbox">已核對所有權狀</FieldLabel>
+        <FieldLabel htmlFor="specimen-checkbox">已核對謄本</FieldLabel>
       </Field>
     ),
     variants: NONE,
@@ -530,14 +530,14 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
       item('底線', <Tabs defaultValue="a"><TabsList variant="line" aria-label="底線"><TabsTrigger value="a">基本資料</TabsTrigger><TabsTrigger value="b">設備</TabsTrigger></TabsList></Tabs>),
     ],
     sizes: NONE,
-    states: [item('其中一頁停用', <Tabs defaultValue="a"><TabsList aria-label="停用"><TabsTrigger value="a">基本資料</TabsTrigger><TabsTrigger value="b" disabled>簽署紀錄</TabsTrigger></TabsList></Tabs>)],
+    states: [item('其中一頁停用', <Tabs defaultValue="a"><TabsList aria-label="停用"><TabsTrigger value="a">基本資料</TabsTrigger><TabsTrigger value="b" disabled>簽署進度</TabsTrigger></TabsList></Tabs>)],
   },
   pagination: {
     example: (
       <Pagination>
         <PaginationContent>
           <PaginationItem>
-            <PaginationPrevious href="#" text="上一頁" />
+            <PaginationPrevious href="#" text="上一頁" aria-label="上一頁" />
           </PaginationItem>
           <PaginationItem>
             <PaginationLink href="#">1</PaginationLink>
@@ -551,7 +551,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
             <PaginationEllipsis />
           </PaginationItem>
           <PaginationItem>
-            <PaginationNext href="#" text="下一頁" />
+            <PaginationNext href="#" text="下一頁" aria-label="下一頁" />
           </PaginationItem>
         </PaginationContent>
       </Pagination>
@@ -562,7 +562,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
   },
   'navigation-menu': {
     example: (
-      <NavigationMenu>
+      <NavigationMenu aria-label="導覽選單">
         <NavigationMenuList>
           <NavigationMenuItem>
             <NavigationMenuTrigger>資產</NavigationMenuTrigger>
@@ -777,7 +777,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     example: (
       <Alert className="w-96">
         <AlertTitle>這份合約還不能送簽</AlertTitle>
-        <AlertDescription>物件的所有權狀還在審核，通過後才能送簽。</AlertDescription>
+        <AlertDescription>物件的謄本還在審核，通過後才能送簽。</AlertDescription>
       </Alert>
     ),
     variants: [
@@ -812,12 +812,12 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
   spinner: {
     example: (
       <span className="flex items-center gap-2 text-muted-foreground">
-        <Spinner />
+        <Spinner aria-label="處理中" />
         正在產生合約
       </span>
     ),
     variants: NONE,
-    sizes: [item('預設', <Measured><Spinner /></Measured>)],
+    sizes: [item('預設', <Measured><Spinner aria-label="處理中" /></Measured>)],
     states: NONE,
   },
   empty: {
@@ -828,7 +828,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
             <FileText aria-hidden />
           </EmptyMedia>
           <EmptyTitle>還沒有合約</EmptyTitle>
-          <EmptyDescription>物件通過審核後，就能從物件建立第一份合約。</EmptyDescription>
+          <EmptyDescription>物件通過審核後，就能建立第一份合約。</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button variant="outline">前往物件</Button>
@@ -886,7 +886,7 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
     sizes: NONE,
     states: [
       item('展開', <Accordion type="single" defaultValue="a" collapsible className="w-96"><AccordionItem value="a"><AccordionTrigger>押金怎麼退還？</AccordionTrigger><AccordionContent>點交完成後 14 天內退還。</AccordionContent></AccordionItem></Accordion>),
-      item('停用', <Accordion type="single" collapsible className="w-96"><AccordionItem value="a" disabled><AccordionTrigger>簽署紀錄</AccordionTrigger><AccordionContent>無</AccordionContent></AccordionItem></Accordion>),
+      item('停用', <Accordion type="single" collapsible className="w-96"><AccordionItem value="a" disabled><AccordionTrigger>簽署進度</AccordionTrigger><AccordionContent>無</AccordionContent></AccordionItem></Accordion>),
     ],
   },
   collapsible: {
@@ -1000,13 +1000,15 @@ export function specimenItems(id: string, part: SpecimenPart): SpecimenRows {
   return { kind: 'items', items: value };
 }
 
-/** 範例段還沒做、或元件本身沒有這種選項時的說明。 */
-export const SPECIMEN_TEXT = { later: '第二批補上', none: '這個元件沒有這種選項' } as const;
+/** 元件本身沒有這種選項時的說明。 */
+export const SPECIMEN_TEXT = { none: '這個元件沒有這種選項' } as const;
 
 /** 元件的一段範例：一項一段，名稱與一句說明在上（「範例」段的單一項不寫名稱，段標題已是「範例」），真的元件在下（data-slot="specimen"）。單欄版型的展示變體用它。 */
 export function SpecimenRows({ id, part }: { id: string; part: SpecimenPart }) {
   const rows = specimenItems(id, part);
-  if (rows.kind !== 'items') return <p className="px-4 py-3 text-muted-foreground">{SPECIMEN_TEXT[rows.kind]}</p>;
+  // 還沒有範例的段落不寫假內容，也不寫「還沒做」：整段略過
+  if (rows.kind === 'later') return null;
+  if (rows.kind === 'none') return <p className="px-4 py-3 text-muted-foreground">{SPECIMEN_TEXT.none}</p>;
   return rows.items.map((entry) => (
     <div key={entry.label} className="flex flex-col gap-3 px-4 py-4 not-first:border-t">
       {(entry.label || entry.note) && (

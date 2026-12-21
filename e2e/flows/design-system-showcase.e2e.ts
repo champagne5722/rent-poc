@@ -3,6 +3,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { newUserContext, signIn } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
 import { checkBaseline, pageShot } from '../helpers/visual-baseline';
+import { copyHitsIn } from '../../src/lib/ui-copy/check';
 import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
 
 // 設計系統展示站的渲染後量測與截圖（#1132，#1128 的 G8、G9、G14、G16，加上 G11 的 axe）：
@@ -65,25 +66,18 @@ async function frameProblems(page: Page, allowFillableIn: string): Promise<strin
   );
 }
 
-/** 畫面上不得出現的字：程式檔路徑、檢查代號、內部流程文字。innerText 與所有 [title]（滑鼠停留提示）都要檢查。 */
-const INTERNAL_TEXT = /src\/|\bG\d+\b|由自動檢查守住/;
+/** 畫面上不得出現的字：程式檔路徑、檢查代號、內部流程文字。innerText 與所有 [title]（滑鼠停留提示）都要檢查。規則只有一份：src/lib/ui-copy/banned.json 的 internal 組（#1133）。 */
 async function internalTextProblems(page: Page, selector: string): Promise<string[]> {
-  return page.evaluate(
-    ([sel, source]) => {
-      const pattern = new RegExp(source);
-      const root = document.querySelector(sel);
-      if (!root) return ['找不到版型'];
-      const out: string[] = [];
-      const text = (root as HTMLElement).innerText;
-      for (const line of text.split('\n')) if (pattern.test(line)) out.push(`畫面文字：${line}`);
-      for (const el of Array.from(root.querySelectorAll('[title]'))) {
-        const title = el.getAttribute('title') ?? '';
-        if (pattern.test(title)) out.push(`title：${title}`);
-      }
-      return out;
-    },
-    [selector, INTERNAL_TEXT.source] as const,
-  );
+  const found = await page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    if (!root) return null;
+    return { lines: (root as HTMLElement).innerText.split('\n'), titles: Array.from(root.querySelectorAll('[title]')).map((el) => el.getAttribute('title') ?? '') };
+  }, selector);
+  if (!found) return ['找不到版型'];
+  return [
+    ...found.lines.flatMap((line) => copyHitsIn(line, [], 'internal').map((h) => `畫面文字：${line}（${h.match}）`)),
+    ...found.titles.flatMap((title) => copyHitsIn(title, [], 'internal').map((h) => `title：${title}（${h.match}）`)),
+  ];
 }
 
 /** 總覽每張元件卡片的範例完整可見：內容的外框在範例區裡，範例區沒有內容溢出。回傳被裁切的元件名。 */
