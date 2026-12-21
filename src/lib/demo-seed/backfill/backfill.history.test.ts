@@ -24,6 +24,9 @@ import { leasePatch } from '../mock-data/seed/contract-fields';
 import type { SeedCtx } from '../mock-data/seed/ctx';
 import { seedSigning } from '../mock-data/seed/signing';
 import { taipeiDate } from '../mock-data/seed/run';
+import { issueConsentLink } from '../../sublease-consent-delivery/deliver';
+import { getConsentDeliveryStatus } from '../../sublease-consent-delivery/reads';
+import { factsOf } from './case-facts';
 import { buildOldDemo } from './old-demo-kit';
 import { renderBackfillReport, runDemoBackfill, type BackfillReport } from './run';
 
@@ -341,12 +344,28 @@ describe('使用者的其他寫入也算改動過', () => {
       },
     },
   };
+  /** 附件二的交付（#1053）：種子送簽時產生的、下載的，與業者取得連結之後，案件算不算改動過。 */
+  const consentTouched: Record<string, boolean> = {};
   const codes: CaseCode[] = [...Object.values(TOUCHES).map((t) => t.code), 'L-05c'];
 
   beforeAll(async () => {
     await kit.reset();
     await quietly(async () => {
       old = await kit.asSeed(() => buildOldDemo({ now: BUILT, store, signingProvider }));
+      const touchedOf = async (code: CaseCode) => {
+        const rec = (old.data.cases as unknown as CaseRec[]).find((c) => c.code === code)!;
+        return (await factsOf(old, rec, old.cases.get(code)!, [rec.state])).touched;
+      };
+      consentTouched.seededSigning = await touchedOf('S-04');
+      consentTouched.seededActive = await touchedOf('S-05');
+      await inHost(old, 'S-04', (tx, caseId) => appendAudit(tx, { action: 'sublease_consent_delivery.download', object: { type: 'case', id: caseId }, payload: {} }));
+      consentTouched.downloaded = await touchedOf('S-04');
+      await inHost(old, 'S-04', async (tx, caseId) => {
+        const { recipients } = await getConsentDeliveryStatus(tx, caseId);
+        expect(recipients).toMatchObject([{ relation: 'lessee', state: 'not_delivered', deliveries: [{ origin: 'contract_sent' }] }]);
+        expect((await issueConsentLink(tx, caseId, recipients[0].partyId, old.orgs.get('B')!.admin.partyId)).ok).toBe(true);
+      });
+      consentTouched.linkIssued = await touchedOf('S-04');
       for (const { code, write } of Object.values(TOUCHES)) await inHost(old, code, write);
       // 經紀業者（大城）替 L-05c 指派經紀人
       const c = old.orgs.get('C')!;
@@ -364,6 +383,10 @@ describe('使用者的其他寫入也算改動過', () => {
   it.each([...Object.entries(TOUCHES).map(([what, t]) => [what, t.code] as const), ['經紀業者指派經紀人', 'L-05c'] as const])('%s（%s）：整件略過', (_what, code) => {
     const ids = new Set([old.cases.get(code)!]);
     expect(rowsOfCases(after, ids)).toEqual(rowsOfCases(before, ids));
+  });
+
+  it('附件二的交付：種子產生的與次承租人下載的不算改動，業者取得連結算（#1053）', () => {
+    expect(consentTouched).toEqual({ seededSigning: false, seededActive: false, downloaded: false, linkIssued: true });
   });
 
   it('回報件數與類別', () => {

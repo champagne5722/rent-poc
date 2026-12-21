@@ -157,6 +157,7 @@
 | 共有人同意 | `org.consent_sign_requests`、`org.co_owner_consents` | 每位共有人一個簽署任務 | 第一步後沿用 |
 | 簽署任務、簽署人 | `org.sign_tasks`、`org.signers` | `subject_type`、`subject_id`；順序、角色、狀態、簽署日 | 已實作，`subject_type` 有 `sublease_consent` 與 `property_disclosure` |
 | 轉租通知 | `org.sublease_owner_notices` | `notified_on`、`notice_method`、憑證 | 第一步後沿用 |
+| 附件二的交付 | `org.sublease_consent_deliveries` | `contract_id`、收件人、產生的時機、連結碼的雜湊與期限、第一次下載時間 | 已實作（0420，#1053）。每位承租人與共同承租人各一份。算不算數由 `org.sublease_consent_delivery_valid` 判斷 |
 
 ### 2.5 申請、刊登與營運
 

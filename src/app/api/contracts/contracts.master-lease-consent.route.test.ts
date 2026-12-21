@@ -6,13 +6,18 @@ import { loadCaseDetail } from '@/lib/case-detail-load';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { onContractOutcomeForCase } from '@/lib/case-store/contract-subscription';
 import { DATA_DIR } from '@/lib/db';
+import { setMailer } from '@/lib/mailer';
+import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { FILLED_MASTER_ANNEXES } from '@/lib/master-lease-annex/filled.fixture';
+import { defaultStatusAnnex } from '@/lib/status-annex';
 import { roster, row } from '@/lib/ownership/outcome-cases';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as advanceDocument } from '../cases/[id]/documents/[documentId]/advance/route';
 import { GET as documentFile } from '../cases/[id]/documents/[documentId]/file/route';
+import { GET as deliveryStatus } from '../cases/[id]/sublease-consent-delivery/route';
+import { POST as issueLink } from '../cases/[id]/sublease-consent-delivery/link/route';
 import { POST as resendConsent } from '../cases/[id]/documents/sublease-consent/send/route';
 import { POST as postAbandon } from '../cases/[id]/abandon/route';
 import { GET as getCase } from '../cases/[id]/route';
@@ -194,6 +199,63 @@ describe('紙本簽署', () => {
     expect(request.status).toBe('completed');
     const ledgers = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query('SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1', [caseId]));
     expect(ledgers.rows).toHaveLength(1);
+  });
+});
+
+describe('轉租契約書送簽時交付附件二（#1053）：走真正的送簽路徑', () => {
+  /** 包租案件生效之後建立轉租草稿，指派執業人員並填齊欄位。 */
+  async function readySublease(masterCaseId: string): Promise<{ id: string; caseId: string }> {
+    const [{ property_id: propertyId }] = (await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query<{ property_id: string }>('SELECT property_id FROM org.cases WHERE id = $1', [masterCaseId]))).rows;
+    const created = (await json(await postContract(req('POST', { property_id: propertyId, case_kind: 'sublease' })))).data as { id: string; case_id: string };
+    const { options } = (await json(await getPractitioners(req('GET'), params({ id: created.id })))).data;
+    const seat = options.seats[0];
+    const entity = seat.entities[0];
+    expect((await putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners[0].id, partySignerId: entity.partySigners[0].id }] }), params({ id: created.id }))).status).toBe(200);
+    const annex = defaultStatusAnnex();
+    const fields = {
+      tenantName: '李小姐', tenantEmail: 'miss-li@example.com', startDate: '2027-02-01', endDate: '2028-01-31', rent: 20000, deposit: 40000, payDay: 5,
+      terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } },
+      statusAnnex: { ...annex, rows: annex.rows.map((r) => ({ ...r, status: 'normal' as const })) },
+    };
+    expect((await putContract(req('PUT', { fields }), params({ id: created.id }))).status).toBe(200);
+    return { id: created.id, caseId: created.case_id };
+  }
+  const deliveryOf = async (caseId: string) => (await json(await deliveryStatus(req('GET'), params({ id: caseId })))).data;
+
+  it('包租與附件二都用紙本簽：沒有電子檔，轉租紙本送簽時照實記錄，不擋送簽，不能取得連結', async () => {
+    const master = await readyDraft();
+    await sendOk(master.id, { method: 'paper' });
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      await tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [master.id]);
+      await onContractOutcomeForCase(tx, master.id, { type: 'completed' });
+    });
+    const sub = await readySublease(master.caseId);
+    await sendOk(sub.id, { method: 'paper' });
+    const status = await deliveryOf(sub.caseId);
+    expect(status).toMatchObject({ applicable: true, linkAvailable: false, recipients: [{ relation: 'lessee', name: '李小姐', state: 'not_delivered', mailBlock: 'no_file', deliveries: [{ origin: 'contract_sent', result: 'not_sent' }] }] });
+    const refused = await issueLink(req('POST', { recipient_party_id: status.recipients[0].partyId }), params({ id: sub.caseId }));
+    expect({ status: refused.status, code: (await json(refused)).code }).toEqual({ status: 409, code: 'sublease_consent_no_file' });
+  });
+
+  it('附件二線上簽、轉租契約書紙本送簽：和線上送簽一樣，送簽時就交付', async () => {
+    const master = await readyDraft();
+    await sendOk(master.id);
+    expect((await advanceContract(master.id, 'completed')).status).toBe(200);
+    const consent = (await detailOf(master.caseId)).documents![0];
+    expect((await advanceDocument(req('POST', { event: 'signed' }), params({ id: master.caseId, documentId: consent.id! }))).status).toBe(200);
+    vi.stubEnv('APP_ORIGIN', 'https://rent.example.com');
+    const mailer = createMockMailer();
+    setMailer(mailer);
+    try {
+      const sub = await readySublease(master.caseId);
+      await sendOk(sub.id, { method: 'paper' });
+      // 送簽的回應之前就派送，不等排程
+      expect(mailer.sent.filter((m) => m.kind === 'sublease.consent_delivery').map((m) => m.to)).toEqual(['miss-li@example.com']);
+      expect(await deliveryOf(sub.caseId)).toMatchObject({ linkAvailable: true, recipients: [{ state: 'sent', deliveries: [{ origin: 'contract_sent', result: 'sent' }] }] });
+    } finally {
+      setMailer(undefined);
+      vi.stubEnv('APP_ORIGIN', undefined);
+    }
   });
 });
 

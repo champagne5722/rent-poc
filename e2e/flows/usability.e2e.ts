@@ -3,8 +3,9 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { FILLED_MASTER_ANNEXES } from '../../src/lib/master-lease-annex/filled.fixture';
+import { defaultStatusAnnex } from '../../src/lib/status-annex';
 import { resetCoOwnerNotice, seedCoOwnerConsent, seedInquiry, seedProperty, seedPublishedListing, seedVerifiedProperty, TWO_HALVES_ROSTER, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
-import { acceptedRequest, addPractitioner, assignPractitioner, createDraft, managerEmploymentId, must, ownerProperty, practitionerSeat, sendContract, signBox, startOwner, startPractice, taipeiDate, type Actor, type PracticeActor } from '../helpers/business';
+import { acceptedRequest, addPractitioner, advanceContract, assignPractitioner, createDraft, deliverReview, managerEmploymentId, must, ownerProperty, pdfPageCount, practitionerSeat, sendContract, signBox, startOwner, startPractice, taipeiDate, type Actor, type PracticeActor } from '../helpers/business';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 import { clickUntil } from '../helpers/ui';
@@ -62,6 +63,8 @@ interface Seeded {
   masterLeaseDraftId: string;
   /** 業者的包租合約：已送簽，內容固定 */
   masterLeaseSentId: string;
+  /** 附件二的下載頁（#1053）：業者替次承租人取得的連結 */
+  consentLinkPath: string;
 }
 
 const BACKOFFICE = { frame: true };
@@ -85,14 +88,14 @@ async function agreeCoOwnerNotice(page: Page, contractId: string): Promise<void>
  * 業者組織的包租合約：屋主與業者各一個身分，業者接受申請後建立草稿，補齊欄位與簽署區；send 為 true 時再送簽。
  * 做法和 five-businesses.e2e.ts 的 masterLeaseUntilConsentPending 相同（建立入口 #946 做好前走與畫面相同的 API，#955）。
  */
-async function seedMasterLease(browser: Browser, owner: Actor, practice: PracticeActor, managerId: string, label: string, send: boolean): Promise<string> {
+async function seedMasterLease(browser: Browser, owner: Actor, practice: PracticeActor, managerId: string, label: string, send: boolean): Promise<{ contractId: string; caseId: string; practicePropertyId: string }> {
   // 草稿留一個必填項沒填（現況確認書第 4 項的其他消防設施），附件頁才量得到「還差的項目」清單；送簽的合約必須填齊
   const choices = Object.fromEntries(Object.entries(FILLED_MASTER_ANNEXES.conditionAnnex?.choices ?? {}).filter(([key]) => key !== 'fireEquipment'));
   const annexes = send ? FILLED_MASTER_ANNEXES : { ...FILLED_MASTER_ANNEXES, conditionAnnex: { ...FILLED_MASTER_ANNEXES.conditionAnnex, choices } };
   const pp = practice.page;
   const property = await ownerProperty(browser, owner, `E2E 可用性 ${label} ${uniqueSuffix()}`);
   const { requestId, practicePropertyId } = await acceptedRequest(owner, practice, { kind: 'master_lease', property, employmentId: managerId });
-  const { contractId } = await createDraft(pp, { case_kind: 'master_lease', property_id: practicePropertyId, request_id: requestId });
+  const { contractId, caseId } = await createDraft(pp, { case_kind: 'master_lease', property_id: practicePropertyId, request_id: requestId });
   const seat = await practitionerSeat(pp, contractId);
   await assignPractitioner(pp, contractId, seat);
   const box = { page: 0, x: 0.1, y: 0.1, ...signBox };
@@ -107,7 +110,49 @@ async function seedMasterLease(browser: Browser, owner: Actor, practice: Practic
     },
   });
   if (send) await sendContract(pp, contractId);
-  return contractId;
+  return { contractId, caseId, practicePropertyId };
+}
+
+/**
+ * 附件二的下載頁（#1053）：包租契約書與附件二都簽完、轉租契約書送簽之後，業者替次承租人取得連結。回傳連結的站內路徑。
+ * 欄位與簽署區的填法和 five-businesses.e2e.ts 的 subleaseSent 相同。
+ */
+async function seedConsentLink(browser: Browser, owner: Actor, practice: PracticeActor, managerId: string): Promise<string> {
+  const pp = practice.page;
+  const master = await seedMasterLease(browser, owner, practice, managerId, '包租生效', true);
+  await advanceContract(pp, master.contractId, 'completed');
+  // 每次簽一位。附件二只有出租人簽，所以一次就完成
+  const detail = await must<{ data: { documents: { type: string; id: string }[] } }>(pp, '讀案件文件', 'GET', `/api/cases/${master.caseId}`);
+  const consent = detail.data.documents.find((d) => d.type === 'sublease_consent')!;
+  await must(pp, '簽完附件二', 'POST', `/api/cases/${master.caseId}/documents/${consent.id}/advance`, { data: { event: 'signed' } });
+
+  const { contractId, caseId } = await createDraft(pp, { case_kind: 'sublease', property_id: master.practicePropertyId });
+  const seat = await practitionerSeat(pp, contractId);
+  await assignPractitioner(pp, contractId, seat);
+  const annex = defaultStatusAnnex();
+  await must(pp, '補轉租欄位', 'PUT', `/api/contracts/${contractId}`, {
+    data: {
+      fields: {
+        tenantName: '李小姐', tenantEmail: `sub-tenant-${uniqueSuffix()}@example.com`, startDate: taipeiDate(1), endDate: taipeiDate(365), rent: 20000, deposit: 40000, payDay: 5,
+        terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } },
+        statusAnnex: { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const })) },
+      },
+    },
+  });
+  const lastPage = (await pdfPageCount(pp, contractId)) - 1;
+  const prefix = seat.ruleId.replace(/\.[^.]+$/, '');
+  const field = (signer: 'party_a' | 'party_b' | 'practitioner', pageNo: number, n: number) => ({ id: `${signer}-${pageNo}`, signer, slot: `${prefix}.${signer}`, page: pageNo, x: 0.1 + n * 0.2, y: 0.8, ...signBox });
+  await must(pp, '補簽署區', 'PUT', `/api/contracts/${contractId}`, {
+    data: { signature_fields: [field('party_a', 0, 0), field('practitioner', 0, 1), field('party_b', 0, 2), field('practitioner', lastPage, 1)] },
+  });
+  await deliverReview(pp, contractId);
+  await sendContract(pp, contractId);
+
+  const status = await must<{ data: { recipients: { partyId: string }[] } }>(pp, '讀附件二的交付狀態', 'GET', `/api/cases/${caseId}/sublease-consent-delivery`);
+  const link = await must<{ data: { link_path: string } }>(pp, '取得附件二的連結', 'POST', `/api/cases/${caseId}/sublease-consent-delivery/link`, {
+    data: { recipient_party_id: status.data.recipients[0].partyId },
+  });
+  return link.data.link_path;
 }
 
 const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: true };
@@ -171,6 +216,9 @@ const TARGETS: Target[] = [
   { name: '前台搜尋（桌機）', path: '/rent/search', ...FRONT, viewport: { width: 1440, height: 900 }, waitForButton: 'NT$ 18,000' },
   { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, waitForText: /NT\$\s?18,000/ },
   { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 }, waitForText: /NT\$\s?18,000/ },
+  // 附件二的公開下載頁（#1053）：次承租人用手機開，不必登入，所以量觸控目標
+  { name: '轉租同意確認書下載頁', path: (s) => s.consentLinkPath, ...FRONT, waitForText: '下載文件（PDF）' },
+  { name: '轉租同意確認書下載頁（連結失效）', path: `/sublease-consent/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
 ];
 
 /** 地圖的圖資改成空的，結果才不受外部服務影響。標籤、按鈕與說明都是頁面自己的元素，照常量得到。 */
@@ -280,7 +328,7 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`, '台北市大安區和平東路二段 101 號 3 樓');
   const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#8aa' } }).png().toBuffer();
   const listingId = await seedPublishedListing(page, listed.id, [photo, photo, photo]);
-  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId), coOwnedCaseId: '', coOwnedContractId: '', masterLeaseDraftId: '', masterLeaseSentId: '' };
+  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId), coOwnedCaseId: '', coOwnedContractId: '', masterLeaseDraftId: '', masterLeaseSentId: '', consentLinkPath: '' };
 
   // 共有物件：第 2 列（王○華）是共有人。每次執行都新建，名稱帶隨機尾碼
   const coOwned = await seedProperty(page, `E2E 共有 ${uniqueSuffix()}`, '台北市大安區和平東路二段 102 號 3 樓');
@@ -295,8 +343,9 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   try {
     await addPractitioner(browser, practice, 'rental_housing_manager');
     const managerId = await managerEmploymentId(practice);
-    seeded.masterLeaseDraftId = await seedMasterLease(browser, owner, practice, managerId, '包租草稿', false);
-    seeded.masterLeaseSentId = await seedMasterLease(browser, owner, practice, managerId, '包租送簽', true);
+    seeded.masterLeaseDraftId = (await seedMasterLease(browser, owner, practice, managerId, '包租草稿', false)).contractId;
+    seeded.masterLeaseSentId = (await seedMasterLease(browser, owner, practice, managerId, '包租送簽', true)).contractId;
+    seeded.consentLinkPath = await seedConsentLink(browser, owner, practice, managerId);
 
     await measureAll(targets, page, practice.page, browser, seeded);
   } finally {

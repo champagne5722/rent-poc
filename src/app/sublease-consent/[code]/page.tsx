@@ -4,7 +4,7 @@ import ConsentLinkPage from '@/components/sublease-consent-link/ConsentLinkPage'
 // 附件二的合約交付連結頁（#1053）。次承租人沒有帳號，打開連結時沒有登入，所以不套後台殼層（src/lib/auth/auth-screens.ts）。
 // server 端不讀資料，對所有的碼都回同一份外殼，不透露碼的狀態。碼在網址裡：不收錄、不送 Referer。
 export const metadata: Metadata = {
-  title: '轉租同意確認書｜租房雲端管理平台',
+  title: '轉租同意確認書｜不動產資產管理平台',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };

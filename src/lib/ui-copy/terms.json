@@ -2081,6 +2081,159 @@
         "type": "generic",
         "reason": "列表版型的資料表（ListTable）：關掉篩選面板的按鈕。"
       }
+    },
+    {
+      "text": "轉租同意確認書｜不動產資產管理平台",
+      "kind": "page",
+      "source": {
+        "type": "glossary",
+        "term": "系統名稱",
+        "quote": "不動產資產管理平台"
+      }
+    },
+    {
+      "text": "租房雲端管理平台",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/AuthPanel.tsx",
+        "symbol": "PRODUCT_NAME"
+      },
+      "keepsAvoided": {
+        "words": [
+          "租房雲端管理平台"
+        ],
+        "reason": "公開連結頁共用外殼（PublicFrame）的品牌字，和登入頁用同一個常數 PRODUCT_NAME。全站改名是另一張票的範圍，這裡只放行共用外殼現在的字。"
+      }
+    },
+    {
+      "text": "出租人同意轉租範圍、租賃期間及終止租約事由確認書",
+      "kind": "heading",
+      "source": {
+        "type": "code",
+        "file": "src/lib/clause-library.ts",
+        "symbol": "出租人同意轉租範圍、租賃期間及終止租約事由確認書"
+      },
+      "keepsAvoided": {
+        "words": [
+          "租約"
+        ],
+        "reason": "內政部範本附件二的法定名稱，照原文（ADR-0112 決議 12）。"
+      }
+    },
+    {
+      "text": "這是出租人同意{any}轉租的書面文件，請下載後保存。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/sublease-consent-link/ConsentLinkScreen.tsx",
+        "symbol": "這是出租人同意{practice}轉租的書面文件，請下載後保存。"
+      }
+    },
+    {
+      "text": "包租業者",
+      "kind": "detail",
+      "source": {
+        "type": "glossary",
+        "term": "次承租人",
+        "quote": "包租業者"
+      }
+    },
+    {
+      "text": "租賃標的地址",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/sublease-consent-link/ConsentLinkScreen.tsx",
+        "symbol": "租賃標的地址"
+      }
+    },
+    {
+      "text": "下載文件（PDF）",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "下載按鈕，寫明檔案格式，用手機的人才知道會打開什麼。"
+      }
+    },
+    {
+      "text": "連結過期或下載失敗時，請向{any}索取新的連結。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/sublease-consent-link/ConsentLinkScreen.tsx",
+        "symbol": "連結過期或下載失敗時，請向{practice}索取新的連結。"
+      }
+    },
+    {
+      "text": "這個連結已失效或不存在。請向包租業者索取新的連結。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/sublease-consent-delivery/texts.ts",
+        "symbol": "這個連結已失效或不存在。請向包租業者索取新的連結。"
+      }
+    },
+    {
+      "text": "連結無法使用",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "symbol": "連結無法使用"
+      }
+    },
+    {
+      "text": "暫時無法開啟",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "symbol": "暫時無法開啟"
+      }
+    },
+    {
+      "text": "頁面載入失敗，請稍後再試。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "symbol": "頁面載入失敗，請稍後再試。"
+      }
+    },
+    {
+      "text": "重新整理頁面",
+      "kind": "action",
+      "source": {
+        "type": "code",
+        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "symbol": "重新整理頁面"
+      }
+    },
+    {
+      "text": "正在開啟確認頁",
+      "kind": "aria",
+      "source": {
+        "type": "code",
+        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "symbol": "正在開啟確認頁"
+      }
+    },
+    {
+      "text": "exclamation-circle",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "antd 的 Alert 圖示自帶的名稱，元件自動產生，不是這個專案寫的字。"
+      }
+    },
+    {
+      "text": "close-circle",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "antd 的 Alert 圖示自帶的名稱，元件自動產生，不是這個專案寫的字。"
+      }
     }
   ],
   "exceptions": [
