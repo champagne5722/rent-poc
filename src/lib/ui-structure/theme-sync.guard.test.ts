@@ -1,81 +1,100 @@
 import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
-import { DESIGN_FILE, DESIGN_THEME_COLOR_MAP, THEME_FILE, compareDesignToTheme } from './theme-file';
+import { REUI_THEME_FILE } from './reui-theme';
+import { DESIGN_FILE, DESIGN_THEME_COLOR_MAP, THEME_FILE } from './theme-file';
+import { DESIGN_SYNC_COMMAND, DESIGN_THEME_FILES, designSyncProblems, withGeneratedDesign } from './design-sync';
 
-// G13（#1129、#1128 第四節）：DESIGN.md 與主題檔的值一致。
-// ADR-0009 要求 DESIGN.md 是外觀的來源，主題檔是執行時的來源。兩者用這個測試綁成一個事實：
-// DESIGN.md 驅動 antd 頁面，主題檔驅動新版頁面，值不同時這裡失敗。
+// G13（#1129、#1132）：DESIGN.md 的 colors 與 rounded.lg 由主題檔產生，這個檢查確認兩者沒有差異。
+// ADR-0009 要求 DESIGN.md 是外觀的來源，主題檔是執行時的來源。數值唯一正本是主題檔，DESIGN.md 的對應區塊用腳本產生。
+// 失敗時：執行 npm run design:sync，再提交 DESIGN.md。
 
 const design = readRepoFile(DESIGN_FILE);
-const theme = readRepoFile(THEME_FILE);
+const themes = DESIGN_THEME_FILES.map((file) => readRepoFile(file));
+const linear = readRepoFile(THEME_FILE);
+const reui = readRepoFile(REUI_THEME_FILE);
 
 describe('G13 DESIGN.md 與主題檔的值一致', () => {
-  it('兩份檔案的值相同', () => {
-    expect(
-      compareDesignToTheme(design, theme),
-      `G13：DESIGN.md 與 ${THEME_FILE} 的值不同。改法：兩邊改成同一個值（強調色是 #5e6ad2）。`,
-    ).toEqual([]);
+  it('DESIGN.md 與產生結果沒有差異', () => {
+    expect(designSyncProblems(design, themes), `失敗時執行 ${DESIGN_SYNC_COMMAND}`).toEqual([]);
   });
 
-  it('對照表涵蓋 DESIGN.md 的每一個色票', () => {
-    expect(Object.keys(DESIGN_THEME_COLOR_MAP).sort()).toEqual(Object.keys(parseColors(design)).sort());
+  it('現行主題是 theme-linear.css（使用者還沒確認 ReUI 版）', () => {
+    expect([...DESIGN_THEME_FILES]).toEqual([THEME_FILE]);
+  });
+
+  it('產生區塊涵蓋對照表的每一個色票', () => {
+    const generated = withGeneratedDesign(design, themes);
+    for (const key of Object.keys(DESIGN_THEME_COLOR_MAP)) expect(generated).toContain(`\n  ${key}: "#`);
   });
 
   it('強調色是 #5e6ad2', () => {
-    expect(parseColors(design).primary.toLowerCase()).toBe('#5e6ad2');
+    expect(design).toContain('  primary: "#5e6ad2"');
+  });
+
+  it('文字說明裡沒有會過期的色碼：用色票名稱', () => {
+    const outside = design.replace(/# design-sync:begin[\s\S]*?# design-sync:end [a-z.-]+\n/g, '');
+    const hex = (outside.match(/#[0-9a-fA-F]{6}\b/g) ?? []).map((h) => h.toLowerCase());
+    expect([...new Set(hex)].filter((h) => !['#f5f5f5', '#bfbfbf'].includes(h))).toEqual([]);
   });
 
   describe('故意寫錯時失敗', () => {
     it('DESIGN.md 的強調色改掉', () => {
       const broken = design.replace(/primary: "#5e6ad2"/, 'primary: "#1c1917"');
       expect(broken).not.toBe(design);
-      const diffs = compareDesignToTheme(broken, theme);
-      expect(diffs).toHaveLength(1);
-      expect(diffs[0]).toContain('primary');
-      expect(diffs[0]).toContain('--brand');
+      const problems = designSyncProblems(broken, themes);
+      expect(problems.some((p) => p.includes('primary') && p.includes('#1c1917'))).toBe(true);
+      expect(problems.join('\n')).toContain(DESIGN_SYNC_COMMAND);
     });
 
     it('主題檔的強調色改掉', () => {
-      const broken = theme.replace('--brand: #5e6ad2;', '--brand: #123456;');
-      expect(broken).not.toBe(theme);
-      const diffs = compareDesignToTheme(design, broken);
-      expect(diffs.some((d) => d.includes('--brand') && d.includes('#123456'))).toBe(true);
+      const broken = linear.replace('--brand: #5e6ad2;', '--brand: #123456;');
+      expect(broken).not.toBe(linear);
+      expect(designSyncProblems(design, [broken]).some((p) => p.includes('#123456'))).toBe(true);
     });
 
     it('十六進位的大小寫不算不同', () => {
-      const upper = theme.replace('--brand: #5e6ad2;', '--brand: #5E6AD2;');
-      expect(upper).not.toBe(theme);
-      expect(compareDesignToTheme(design, upper)).toEqual([]);
+      const upper = linear.replace('--brand: #5e6ad2;', '--brand: #5E6AD2;');
+      expect(upper).not.toBe(linear);
+      expect(designSyncProblems(design, [upper])).toEqual([]);
     });
 
     it('主題檔缺一個代號', () => {
-      const broken = theme.replace(/^\s*--tertiary-foreground:.*$/m, '');
-      expect(broken).not.toBe(theme);
-      const diffs = compareDesignToTheme(design, broken);
-      expect(diffs.some((d) => d.includes('--tertiary-foreground') && d.includes('沒有定義'))).toBe(true);
+      const broken = linear.replace(/^\s*--tertiary-foreground:.*$/m, '');
+      expect(broken).not.toBe(linear);
+      const problems = designSyncProblems(design, [broken]);
+      expect(problems.some((p) => p.includes('--tertiary-foreground') && p.includes('沒有定義'))).toBe(true);
     });
 
-    it('DESIGN.md 多一個色票而對照表沒有', () => {
+    it('DESIGN.md 多一個色票而主題檔沒有', () => {
       const broken = design.replace('colors:\n', 'colors:\n  brand-new: "#abcdef"\n');
       expect(broken).not.toBe(design);
-      const diffs = compareDesignToTheme(broken, theme);
-      expect(diffs.some((d) => d.includes('brand-new') && d.includes('對照表'))).toBe(true);
+      expect(designSyncProblems(broken, themes).some((p) => p.includes('brand-new'))).toBe(true);
     });
 
     it('圓角不同', () => {
       const broken = design.replace(/lg: 8px/, 'lg: 10px');
       expect(broken).not.toBe(design);
-      expect(compareDesignToTheme(broken, theme).some((d) => d.includes('rounded.lg'))).toBe(true);
+      expect(designSyncProblems(broken, themes).some((p) => p.includes('rounded.lg') || p.includes('lg: 10px'))).toBe(true);
+    });
+
+    it('標記被刪掉', () => {
+      const broken = design.replace(/# design-sync:begin colors.*\n/, '');
+      expect(designSyncProblems(broken, themes).some((p) => p.includes('標記'))).toBe(true);
+    });
+
+    it('文字說明寫了一個不在白名單的色碼', () => {
+      const outside = `${design}\n- 範例 #abcdef\n`;
+      const hex = (outside.replace(/# design-sync:begin[\s\S]*?# design-sync:end [a-z.-]+\n/g, '').match(/#[0-9a-fA-F]{6}\b/g) ?? []);
+      expect(hex).toContain('#abcdef');
+      expect(designSyncProblems(outside, themes).some((p) => p.includes('#abcdef'))).toBe(true);
+    });
+
+    it('現行主題指到 theme-reui.css 時，產生的內容會變（不寫檔）', () => {
+      const generated = withGeneratedDesign(design, [linear, reui]);
+      expect(generated).not.toBe(design);
+      expect(generated).toContain('  lg: 10px');
+      expect(generated).toContain('  ink: "#1d1d1f"');
+      expect(designSyncProblems(design, [linear, reui]).length).toBeGreaterThan(0);
     });
   });
 });
-
-function parseColors(content: string): Record<string, string> {
-  const block = content.match(/\ncolors:\n((?:  .+\n)+)/)?.[1] ?? '';
-  const out: Record<string, string> = {};
-  for (const line of block.split('\n')) {
-    const m = line.match(/^ {2}([a-z0-9-]+): "(#[0-9a-fA-F]{6})"/);
-    if (m) out[m[1]] = m[2];
-  }
-  return out;
-}
