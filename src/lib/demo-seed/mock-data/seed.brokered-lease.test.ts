@@ -10,8 +10,13 @@ import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { CaseRec, LeaseCase } from './cases';
 import type { CaseCode, OrgCode } from './codes';
 import type { ListingRec } from './listings';
+import { planOf, prepareAtOf } from './seed/case-flow';
+import { buildOps, runOps } from './seed/chronicle';
+import { leasePatch } from './seed/contract-fields';
+import { contractIdOfCase, fillAndDeliver } from './seed/contract-flow';
 import type { SeedCtx, SeedStepResult } from './seed/ctx';
 import { createSeedCtx, runMockSeedWith } from './seed/run';
+import { seedSigning } from './seed/signing';
 
 // 示範種子：仲介成交的租約 L-05b、L-05c、L-05d 走完不動產說明書、簽約到生效，含依附的修繕與刊登（#1206）。
 // 入住點交與入帳由 seed.handover-ledger.test.ts 與 seed.run-dates.test.ts 一起驗（後者用四個執行日）。
@@ -176,4 +181,32 @@ describe('缺口清單與重複執行（#1206）', () => {
     expect(orgs.length).toBeGreaterThanOrEqual(11);
     for (const org of orgs) expect(await withTx({ kind: 'org', orgId: org.id }, (tx) => verifyChain(tx)), org.name).toMatchObject({ ok: true });
   });
+});
+
+// 這一段重建資料庫，所以排在最後
+describe('中途中斷後重跑（#1206）', () => {
+  it('合約已填好欄位與簽名框、還沒指派經紀人就中斷：重跑會補指派，租約照樣生效', async () => {
+    await kit.reset();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-brokered-resume-'));
+    try {
+      ctx = createSeedCtx({ now: NOW, store: createLocalFileStore(root) });
+      const rec = recOf<LeaseCase>('L-05d');
+      const plan = planOf(ctx, rec);
+      const at = prepareAtOf(plan);
+      await kit.asSeed(async () => {
+        await runMockSeedWith(ctx, { upTo: 'movables' });
+        const ops = buildOps(ctx);
+        await runOps(ops.filter((op) => op.at.getTime() < at.getTime()));
+        const s = seedSigning(ctx, rec.host);
+        s.setClock(at);
+        const contractId = await contractIdOfCase(s, ctx.cases.get('L-05d')!);
+        await fillAndDeliver(s, contractId, await leasePatch(ctx, rec, s, contractId), { deliveredOn: plan.deliveredOn, sentAt: plan.sentAt, signedAt: [] }, at);
+        await runOps(ops.filter((op) => op.at.getTime() >= at.getTime()));
+      });
+      expect(ctx.steps.filter((x) => x.result === 'blocked' && x.step.includes('L-05d'))).toEqual([]);
+      expect(await inCase('L-05d', 'SELECT state FROM org.cases WHERE id = $1')).toEqual([{ state: 'active' }]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

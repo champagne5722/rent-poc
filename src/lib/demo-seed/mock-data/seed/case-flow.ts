@@ -200,12 +200,15 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
         await ensureCoOwnerConsents(ctx, rec, new Date(prepareAtOf(plan).getTime() - 3_600_000));
         await fillAndDeliver(s, contractId, await input.patch(s, contractId), { deliveredOn: plan.deliveredOn, sentAt: plan.sentAt, signedAt: [] }, prepareAtOf(plan));
         await assignPractitioners(ctx, s, contractId, rec, prepareAtOf(plan));
-        if (plan.disclosure) await assignDisclosureBroker(ctx, s, rec, caseId, contractId, prepareAtOf(plan));
         // 指派改了欄位，交付日被資料庫清空：重記
         await s.inOrg((tx) => setReviewDelivery(tx, contractId, plan.deliveredOn));
         acted = true;
       }
-      if (plan.disclosure) acted = (await driveDisclosure(ctx, s, rec, caseId, plan.disclosure, until)) || acted;
+      if (plan.disclosure) {
+        // 指派不和填欄位綁在一起：上次停在兩者之間時，重跑要補得上
+        acted = (await assignDisclosureBroker(ctx, s, rec, caseId, contractId, prepareAtOf(plan))) || acted;
+        acted = (await driveDisclosure(ctx, s, rec, { caseId, contractId }, plan.disclosure, until)) || acted;
+      }
       if (until.getTime() < plan.sentAt.getTime()) return acted ? 'advanced' : 'exists';
       s.setClock(plan.sentAt);
       const sent = await sendAndSign(s, contractId, { sentAt: plan.sentAt, signedAt: [] }, target);

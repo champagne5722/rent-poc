@@ -78,27 +78,27 @@ async function seedForwardedRepair(ctx: SeedCtx, rec: RepairRec): Promise<void> 
     return;
   }
   const actorPartyId = orgContextOf(ctx, caseRec.host).partyId;
-  const now = await withTx(orgContextOf(ctx, caseRec.host), async (tx) => {
-    const { rows: kase } = await tx.query<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [caseId]);
-    const { rows: lessees } = await tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee' ORDER BY created_at LIMIT 1`, [caseId]);
+  const current = await withTx(orgContextOf(ctx, caseRec.host), async (tx) => {
+    const { rows: kase } = await tx.query<{ state: string }>('SELECT state FROM org.cases WHERE id = $1 AND org_id = current_setting(\'app.org_id\', true)', [caseId]);
+    const { rows: lessees } = await tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND relation = 'lessee' ORDER BY created_at LIMIT 1`, [caseId]);
     const { rows: found } = await tx.query<{ id: string; forwarded: boolean }>(
       `SELECT r.id, EXISTS (SELECT 1 FROM org.repair_records f WHERE f.case_id = r.case_id AND f.record_kind = 'forwarded_to_owner' AND f.related_record_id = r.id) AS forwarded
-         FROM org.repair_records r WHERE r.case_id = $1 AND r.record_kind = 'repair' AND r.reported_on = $2::date AND r.description = $3 ORDER BY r.created_at LIMIT 1`,
+         FROM org.repair_records r WHERE r.case_id = $1 AND r.org_id = current_setting('app.org_id', true) AND r.record_kind = 'repair' AND r.reported_on = $2::date AND r.description = $3 ORDER BY r.created_at LIMIT 1`,
       [caseId, rec.reportedOn, rec.description],
     );
     return { state: kase[0]?.state ?? '不存在', lesseePartyId: lessees[0]?.party_id ?? null, report: found[0] ?? null };
   });
-  if (now.report?.forwarded) {
+  if (current.report?.forwarded) {
     record(ctx, label, false);
     return;
   }
-  if (now.state !== 'active' || !now.lesseePartyId) {
-    blocked(ctx, label, now.lesseePartyId ? `案件 ${rec.case} 在資料庫是「${now.state}」，還沒生效，不能登錄修繕。` : `案件 ${rec.case} 沒有承租人，沒有人能報修。`);
+  if (current.state !== 'active' || !current.lesseePartyId) {
+    blocked(ctx, label, current.lesseePartyId ? `案件 ${rec.case} 在資料庫是「${current.state}」，還沒生效，不能登錄修繕。` : `案件 ${rec.case} 沒有承租人，沒有人能報修。`);
     return;
   }
-  const lesseePartyId = now.lesseePartyId;
+  const lesseePartyId = current.lesseePartyId;
   try {
-    let reportId = now.report?.id;
+    let reportId = current.report?.id;
     if (!reportId) {
       const reportedAt = at(rec.reportedOn, 12);
       const userId = await userIdOfParty(lesseePartyId);

@@ -74,9 +74,9 @@ function brokerageOf(ctx: SeedCtx, rec: CaseRec) {
   return { ...brokerage, mandateCaseId };
 }
 
-/** 經紀業者指派規格的經紀人。已有經紀人的不動。 */
-export async function assignDisclosureBroker(ctx: SeedCtx, s: SeedSigning, rec: CaseRec, leaseCaseId: string, contractId: string, when: Date): Promise<void> {
-  if ((await s.inOrg((tx) => getAssignments(tx, contractId))).some((a) => a.slot === BROKER_SLOT)) return;
+/** 經紀業者指派規格的經紀人。已有經紀人的不動。回傳有沒有做事。 */
+export async function assignDisclosureBroker(ctx: SeedCtx, s: SeedSigning, rec: CaseRec, leaseCaseId: string, contractId: string, when: Date): Promise<boolean> {
+  if ((await s.inOrg((tx) => getAssignments(tx, contractId))).some((a) => a.slot === BROKER_SLOT)) return false;
   const { org, broker, mandateCaseId } = brokerageOf(ctx, rec);
   const actorPartyId = orgContextOf(ctx, org).partyId;
   await asOrg(ctx, org, when, 'brokering.assign', allowed('mandate.broker_lease', { type: 'case', id: mandateCaseId }), async (tx) => {
@@ -84,6 +84,7 @@ export async function assignDisclosureBroker(ctx: SeedCtx, s: SeedSigning, rec: 
     if (!candidate) throw new FlowBlocked('經紀業者沒有可簽章的指定經紀人');
     if (!(await assignBroker(tx, { leaseCaseId, mandateCaseId, employmentId: candidate.employmentId, actorPartyId, now: when }))) throw new FlowBlocked('指派經紀人被擋下');
   });
+  return true;
 }
 
 /** 示範的不動產說明書：一頁 PDF，沒有地址、姓名與其他個資。 */
@@ -102,7 +103,7 @@ async function upload(ctx: SeedCtx, rec: CaseRec, leaseCaseId: string, when: Dat
   if (problem) throw new Error(problem);
   const owner = await withTx(orgContextOf(ctx, org), (tx) => brokeredCaseOrg(tx, leaseCaseId));
   if (!owner) throw new FlowBlocked('租約已送簽，或不是居間這件案件的租約');
-  // 寫檔在交易外（與 route 相同）。登記沒成功時刪掉，不留孤兒檔
+  // 寫檔在交易外（與 route 相同）。權限在登記的交易檢查，被擋下或登記沒成功時刪掉檔案，不留孤兒檔
   const store = ctx.deps.store ?? getFileStore('general');
   const key = buildObjectKey(owner, 'case-documents', `${newUlid()}.pdf`);
   await store.write(key, bytes, { contentType: 'application/pdf' });
@@ -118,7 +119,7 @@ async function upload(ctx: SeedCtx, rec: CaseRec, leaseCaseId: string, when: Dat
 }
 
 /** 把說明書推進到「直到 until 為止該做的事」：上傳、送簽、三方簽章、完成。回傳有沒有做事。 */
-export async function driveDisclosure(ctx: SeedCtx, s: SeedSigning, rec: CaseRec, caseId: string, plan: DisclosurePlan, until: Date): Promise<boolean> {
+export async function driveDisclosure(ctx: SeedCtx, s: SeedSigning, rec: CaseRec, { caseId, contractId }: { caseId: string; contractId: string }, plan: DisclosurePlan, until: Date): Promise<boolean> {
   const due = (when: Date) => until.getTime() >= when.getTime();
   const load = () => s.inOrg((tx) => currentDocument(tx, caseId, 'property_disclosure'));
   let acted = false;
@@ -133,7 +134,6 @@ export async function driveDisclosure(ctx: SeedCtx, s: SeedSigning, rec: CaseRec
   if (document.status === 'draft') {
     if (!due(plan.sentAt)) return acted;
     s.setClock(plan.sentAt);
-    const contractId = await s.inOrg(async (tx) => (await tx.query<{ id: string }>('SELECT org.case_contract_id(org_id, id) AS id FROM org.cases WHERE id = $1', [caseId])).rows[0].id);
     const prepared = await asOrg(ctx, rec.host, plan.sentAt, 'disclosure.send', allowed('contract.draft_send', { type: 'contract', id: contractId }), (tx) => s.withRegistryIn(tx, () => prepareDisclosure(tx, caseId, plan.sentAt)));
     if (!prepared.ok) throw new FlowBlocked(`不動產說明書送不出去：${prepared.message}`);
     await sendDisclosure(prepared, { signing: s.signing, at: plan.sentAt, files: ctx.deps.store });
@@ -141,7 +141,7 @@ export async function driveDisclosure(ctx: SeedCtx, s: SeedSigning, rec: CaseRec
   }
   const documentId = document.id;
   const subject = documentSubject('property_disclosure', documentId);
-  const signed = await s.inOrg(async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id WHERE t.subject_id = $1 AND g.status = 'signed'`, [documentId])).rows[0].n);
+  const signed = await s.inOrg(async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id WHERE t.subject_id = $1 AND t.org_id = current_setting('app.org_id', true) AND g.status = 'signed'`, [documentId])).rows[0].n);
   for (const when of plan.signAt.slice(signed)) {
     if (!due(when)) return acted;
     s.setClock(when);
