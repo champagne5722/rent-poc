@@ -142,6 +142,23 @@ describe('caseListRowOf：文件簽署狀態與起日（#953）', () => {
     expect(caseListRowOf(base, NOW).documentStates).toEqual([]);
   });
 
+  it('共有人同意沒有簽署標的：同意已達門檻時，文件簽署狀態不含已完成，只有合約本身的狀態（#484）', () => {
+    const lease: DbCaseInput = {
+      ...base,
+      caseKind: 'lease',
+      businessType: 'self',
+      members: [{ relation: 'lessor', name: '陳大明' }, { relation: 'lessee', name: '王小華' }],
+      coOwned: true,
+      coOwnerConsentMet: true,
+    };
+    const withDraftContract = caseListRowOf({ ...lease, documents: [doc('lease.contract', 'draft')] }, NOW);
+    expect(withDraftContract.documentStates).toEqual(['draft']);
+    // 步驟與文件清單照舊：共有人同意仍顯示為已完成
+    expect(withDraftContract.documents.find((d) => d.title === '共有人同意書')).toMatchObject({ status: 'done' });
+    // 合約還沒有文件資料時，不放任何狀態
+    expect(caseListRowOf(lease, NOW).documentStates).toEqual([]);
+  });
+
   it('不認得的文件項目不放上列', () => {
     expect(caseListRowOf({ ...base, documents: [doc('nope.contract', 'draft')] }, NOW).documentStates).toEqual([]);
   });

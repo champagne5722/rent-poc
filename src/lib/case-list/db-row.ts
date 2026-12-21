@@ -106,7 +106,9 @@ export function factsOfDbCase(input: DbCaseInput): CaseFacts {
 /** 每份有簽署標的的文件的簽署狀態。別組織主辦的案件讀不到文件資料，不放任何狀態。 */
 function documentStatesOf(input: DbCaseInput, facts: CaseFacts): DocumentSignState[] {
   if (!input.isHost) return [];
-  return facts.documents.flatMap((d) => (d.subject ? [d.subject.state] : []));
+  // 共有人同意沒有簽署標的，factsOfDbCase 為了算完成度才放入 completed，不算一份已簽署的文件（#484）
+  const consentKey = `${input.caseKind}.co_owner_consent`;
+  return facts.documents.flatMap((d) => (d.subject && d.requirementKey !== consentKey ? [d.subject.state] : []));
 }
 
 export function caseListRowOf(input: DbCaseInput, now: Date): CaseListRow {
