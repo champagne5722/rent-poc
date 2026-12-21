@@ -59,9 +59,9 @@ export interface AssetDetailView {
   timeline: AssetDetailTimelineGroup[];
   caseCount: number;
   movables: AssetDetailMovable[];
-  /** 「新增案件」：這件資產能新增哪幾種案件，資產自動帶入。 */
   /** 已經有進行中的同種案件的租賃單位編號。建立對話框預設帶入的來源跳過這些單位（#1249）。 */
   occupiedUnitIds?: { management: string[]; letting_mandate: string[] };
+  /** 「新增案件」：這件資產能新增哪幾種案件，資產自動帶入。 */
   actions: AssetFlowAction[];
   /** 這個成員能不能建立案件（contract.draft_send）。唯讀成員是 false，建立對話框寫出權限不足（#1249）。沒給時當作可以。 */
   canCreateCase?: boolean;
