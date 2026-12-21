@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { appendAudit, verifyChain } from '../../audit';
 import { assignBroker, brokerCandidates } from '../../brokering';
 import { addRemitterId, cancelPeriodsAfterTermination, changeSocialHousing, setDefaultAccounts } from '../../case-ledger';
-import { abandonCase } from '../../case-store';
+import { abandonCase, replaceTenantMemberEmail } from '../../case-store';
 import { dispatch } from '../../case-store/dispatch';
 import { getContract, saveDraft, setReviewDelivery } from '../../contracts';
 import { parseObjectKey, type FileStore } from '../../file-store';
@@ -308,7 +308,10 @@ describe('使用者的其他寫入也算改動過', () => {
     },
     '取消應收期別': { code: 'S-05', write: async (tx, caseId) => expect((await cancelPeriodsAfterTermination(tx, caseId, taipeiDate(NOW))).length).toBeGreaterThan(0) },
     '登錄匯款識別': { code: 'L-06d', write: async (tx, caseId) => expect((await addRemitterId(tx, caseId, { kind: 'account_last5', value: '12345' })).ok).toBe(true) },
-    '登錄承租人': { code: 'L-06e', write: (tx, caseId) => appendAudit(tx, { action: 'case_member.replace_email', object: { type: 'case', id: caseId }, payload: {} }) },
+    '更新承租人的 email': { code: 'L-06e', write: async (tx, caseId) => {
+      const { rows } = await tx.query<{ id: string }>(`SELECT id FROM org.case_members WHERE case_id = $1 AND relation = 'lessee'`, [caseId]);
+      expect((await replaceTenantMemberEmail(tx, caseId, rows[0].id, { email: 'new.tenant@example.net' })).ok).toBe(true);
+    } },
     '填契約交付日': {
       code: 'L-05d',
       write: async (tx, caseId) => {
@@ -365,6 +368,14 @@ async function unsavedSigned(ctx: SeedCtx): Promise<string[]> {
   return out;
 }
 
+const sentPdfs = () => fs.readdirSync(storeRoot, { recursive: true, encoding: 'utf8' }).filter((f) => f.includes('demo-seed-sent') && f.endsWith('.pdf'));
+
+/** 結束一件委託案件（終止與到期之後，受託業者都不能再寫入）。 */
+const endMandate = async (old: SeedCtx, code: 'R-05a' | 'R-05c' | 'M-05c') =>
+  inHost(old, code, async (tx, id) => {
+    expect((await dispatch(tx, id, { type: 'terminate_mandate', reason: '到期前先終止' }, { now: new Date() })).ok).toBe(true);
+  });
+
 /** 補資料走到一半就停住的行程：脈絡是全新的，模擬服務商的記憶體不留給下一次執行。 */
 async function stopAt(old: SeedCtx, code: 'L-05c' | 'L-05d', until: (plan: CasePlan) => Date): Promise<void> {
   const ctx: SeedCtx = { ...old, keepSentPdf: true };
@@ -387,12 +398,8 @@ describe('上一次執行停在送簽與完成之間', () => {
       await stopAt(old, 'L-05c', (plan) => plan.sentAt);
       await stopAt(old, 'L-05d', (plan) => plan.disclosure!.sentAt);
       // 停住之後，兩件居間的委託租賃結束（終止與到期之後，經紀業者都不能再寫入）
-      const c = old.orgs.get('C')!;
-      for (const code of ['R-05c', 'R-05a'] as const) {
-        await withTx({ kind: 'org', orgId: c.orgId, partyId: c.admin.partyId }, async (tx) => {
-          expect((await dispatch(tx, old.cases.get(code)!, { type: 'terminate_mandate', reason: '到期前先終止' }, { now: new Date(), actor: { partyId: c.admin.partyId } as never })).ok).toBe(true);
-        });
-      }
+      await endMandate(old, 'R-05c');
+      await endMandate(old, 'R-05a');
       // 這一次寫第三個入帳證明檔時失敗，寫 L-05c 的已簽 PDF 也失敗
       let evidence = 0;
       let signed = 0;
@@ -404,7 +411,7 @@ describe('上一次執行停在送簽與完成之間', () => {
       failedRun = await kit.asSeed(() => runDemoBackfill({ now: NOW, store: broken, signingProvider, acceptanceMandates: mandates }));
       resumed = await backfill(new Date(NOW.getTime() + DAY));
       third = await backfill(new Date(NOW.getTime() + 2 * DAY));
-      leftovers = fs.readdirSync(storeRoot, { recursive: true, encoding: 'utf8' }).filter((f) => f.includes('demo-seed-sent') && f.endsWith('.pdf'));
+      leftovers = sentPdfs();
     });
   }, 600_000);
 
@@ -448,7 +455,7 @@ describe('停在簽署中，接不下去', () => {
       // L-05c 之後被使用者改動；L-05d 的送簽 PDF 不見了
       await inHost(old, 'L-05c', (tx, caseId) => addRemitterId(tx, caseId, { kind: 'account_last5', value: '12345' }));
       const huang = old.orgs.get('OW-HUANG')!.orgId;
-      for (const f of fs.readdirSync(storeRoot, { recursive: true, encoding: 'utf8' })) if (f.includes(huang) && f.includes('demo-seed-sent') && f.endsWith('.pdf')) fs.rmSync(path.join(storeRoot, f));
+      for (const f of sentPdfs().filter((x) => x.includes(huang))) fs.rmSync(path.join(storeRoot, f));
       before = await rowsOf();
       report = await backfill(NOW);
       after = await rowsOf();
@@ -466,5 +473,61 @@ describe('停在簽署中，接不下去', () => {
     expect(report.failed).toBe(1);
     expect(await stateOf(old, 'L-05d')).toBe('signing');
     expect(await unsavedSigned(old)).toEqual([]);
+  });
+});
+
+describe('停在說明書與租約送簽之間，委託管理被終止；暫存的送簽 PDF 有殘檔', () => {
+  let old: SeedCtx;
+  let report: BackfillReport;
+  let second: BackfillReport;
+  let resent: string[];
+  let leftovers: string[];
+
+  beforeAll(async () => {
+    await kit.reset();
+    for (const f of sentPdfs()) fs.rmSync(path.join(storeRoot, f));
+    await quietly(async () => {
+      old = await kit.asSeed(() => buildOldDemo({ now: BUILT, store, signingProvider }));
+      await stopAt(old, 'L-05c', (plan) => plan.disclosure!.signAt[0]);
+      await endMandate(old, 'M-05c');
+      // L-05d 送簽時寫好暫存就中斷，任務沒有寫進資料庫：第一次執行送簽的交易失敗
+      const crashing: FileStore = { ...store, write: async (key, bytes, meta) => {
+        const written = await store.write(key, bytes, meta);
+        if (key.includes('demo-seed-sent')) throw new Error('行程中斷');
+        return written;
+      } };
+      await kit.asSeed(() => runDemoBackfill({ now: NOW, store: crashing, signingProvider, acceptanceMandates: mandates }));
+      expect(sentPdfs().filter((f) => f.includes(old.orgs.get('OW-HUANG')!.orgId))).toHaveLength(1);
+      // 已簽 PDF 存好了，刪暫存時中斷
+      const keeping: FileStore = { ...store, delete: async (key) => {
+        if (key.includes('demo-seed-sent')) throw new Error('行程中斷');
+        return store.delete(key);
+      } };
+      report = await kit.asSeed(() => runDemoBackfill({ now: NOW, store: keeping, signingProvider, acceptanceMandates: mandates }));
+      expect(sentPdfs().length).toBeGreaterThan(0);
+      second = await backfill(new Date(NOW.getTime() + DAY));
+      leftovers = sentPdfs().filter((f) => f.includes(old.orgs.get('OW-HUANG')!.orgId));
+      resent = (await all<{ status: string }>(old, 'L-05c', 'SELECT status FROM org.contracts WHERE case_id = $1')).map((r) => r.status);
+    });
+  }, 600_000);
+
+  it('委託管理已終止：租約沒有送簽，有回報原因，沒有改送沙盒', async () => {
+    expect(resent).toEqual(['draft']);
+    expect(await stateOf(old, 'L-05c')).toBe('signing');
+    for (const r of [report, second]) {
+      expect(r.skipped['仲介成交的租約（失敗：委託管理已結束，代管業者不能再送簽）']).toBe(1);
+      expect(r.rerouted.contract).toBe(0);
+    }
+  });
+
+  it('已送簽的說明書簽完，網站因此放棄得了這件案件', async () => {
+    expect(await all(old, 'L-05c', 'SELECT status FROM org.documents WHERE case_id = $1')).toEqual([{ status: 'completed' }]);
+    expect(await unsavedSigned(old)).toEqual([]);
+    await inHost(old, 'L-05c', async (tx, caseId) => expect((await abandonCase(tx, caseId, { actorPartyId: old.orgs.get('A')!.admin.partyId, reason: '委託管理已終止' })).ok).toBe(true));
+  });
+
+  it('重跑清掉走到生效的租約留下的暫存', async () => {
+    expect(await stateOf(old, 'L-05d')).toBe('active');
+    expect(leftovers).toEqual([]);
   });
 });

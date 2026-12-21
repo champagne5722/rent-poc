@@ -1,3 +1,4 @@
+import type { CaseLinkKind } from '../../case-model';
 import { withTx } from '../../pg/database';
 import { listProxyRequests } from '../../proxy-requests/repository';
 import type { CaseRec, LeaseCase } from '../mock-data/cases';
@@ -17,7 +18,7 @@ import { proxyRequests, proxyTimesOf, seedProxyRequest } from '../mock-data/seed
 import { receiptItemsOf, runReceipt } from '../mock-data/seed/receipts';
 import { seedLesseeRepair, seedRepair } from '../mock-data/seed/repairs';
 import { createSeedCtx, taipeiDate } from '../mock-data/seed/run';
-import { finishBrokeredLease, lacksSignedPdf } from './brokered-lease';
+import { disclosureOpen, dropSentPdfs, finishBrokeredLease, lacksSignedPdf, leaseUnsent } from './brokered-lease';
 import { factsOf, type CaseFacts } from './case-facts';
 
 // 示範案件的補資料（#1214）：#1205、#1206、#1207、#1231 的種子新增、而既有的示範站沒有的資料。
@@ -178,10 +179,18 @@ function missingOf(ctx: SeedCtx, rec: MoveOutRec, facts: CaseFacts) {
 
 /** 把停住的仲介成交租約做到生效。做不到時回報原因。 */
 async function advanceLease(ctx: SeedCtx, tally: Tally, rec: LeaseCase, caseId: string, state: string): Promise<void> {
-  // 說明書送簽之後就不再需要經紀業者的寫入，委託結束了也要簽完，不能停在簽署中
-  const ended = state === 'draft' ? await endedMandateOf(ctx, rec) : null;
+  // 每一種委託只在還需要那家業者寫入時檢查：經紀業者到說明書送簽為止（案件還是草稿），代管業者到租約送簽為止（網站的送簽也會擋）。
+  // 租約送簽之後委託結束了也要簽完，不能停在簽署中
+  const needed: CaseLinkKind[] = [...(state === 'draft' ? (['brokered_under'] as const) : []), ...((await leaseUnsent(ctx, rec, caseId)) ? (['managed_under'] as const) : [])];
+  const ended = await endedMandateOf(ctx, rec, needed);
   if (ended) {
-    tally.skip(LEASE, ended);
+    // 停在簽署中的案件不會自己往下走，記失敗讓執行的人看到
+    if (state === 'draft') tally.skip(LEASE, ended);
+    else {
+      // 已送簽的說明書先簽完：有文件還在簽時，網站放棄不了案件，也撤回不了模擬服務商的任務
+      if (await disclosureOpen(ctx, rec, caseId)) await tally.attempt('不動產說明書', () => finishBrokeredLease(ctx, rec, caseId, 'disclosure'));
+      tally.fail(LEASE, ended);
+    }
     return;
   }
   const failedBefore = tally.failed;
@@ -193,6 +202,7 @@ async function advanceLease(ctx: SeedCtx, tally: Tally, rec: LeaseCase, caseId: 
 async function backfillRentCase(ctx: SeedCtx, tally: Tally, rec: MoveOutRec, caseId: string): Promise<{ unfinished: boolean }> {
   const brokered = BROKERED.includes(rec.code);
   const expected = brokered ? ['draft', 'signing', 'active'] : [rec.state];
+  if (brokered) await tally.attempt(LEASE, () => dropSentPdfs(ctx, rec as LeaseCase, caseId));
   let facts = await factsOf(ctx, rec, caseId, expected);
   let todo = missingOf(ctx, rec, facts);
   // 整件不補的原因。點交、入帳與修繕都要先有生效的租約
@@ -282,8 +292,8 @@ export async function backfillHistory(runCtx: SeedCtx): Promise<HistoryResult> {
 }
 
 /** 仲介成交的租約的前提案件已經結束時的原因。委託結束後，經紀業者與代管業者的寫入都會被權限檢查擋下。 */
-async function endedMandateOf(ctx: SeedCtx, rec: LeaseCase): Promise<string | null> {
-  for (const link of rec.links) {
+async function endedMandateOf(ctx: SeedCtx, rec: LeaseCase, kinds: readonly CaseLinkKind[]): Promise<string | null> {
+  for (const link of rec.links.filter((l) => kinds.includes(l.kind))) {
     if ((await stateOf(ctx, link.prerequisite)) === 'active') continue;
     return link.kind === 'brokered_under' ? '委託租賃已結束，經紀業者不能再補說明書' : '委託管理已結束，代管業者不能再送簽';
   }

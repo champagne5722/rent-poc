@@ -35,8 +35,11 @@ function mockProviderOf(ctx: SeedCtx): SigningProvider {
   return provider;
 }
 
-/** 送簽 PDF 的暫存位置。已簽 PDF 存好之後由補資料刪掉（backfill/brokered-lease.ts）。 */
-export const sentPdfKey = (orgId: string, taskRef: string) => buildObjectKey(orgId, 'demo-seed-sent', `${taskRef}.pdf`);
+/**
+ * 送簽 PDF 的暫存位置。已簽 PDF 存好之後由補資料刪掉（backfill/brokered-lease.ts）。
+ * 檔名只用文件編號，不含任務編號的亂數尾碼：寫好暫存、任務還沒寫進資料庫就中斷時，重新送簽會蓋掉同一個檔，不留殘檔。
+ */
+export const sentPdfKey = (orgId: string, taskRef: string) => buildObjectKey(orgId, 'demo-seed-sent', `${taskRef.replace(/-[0-9a-f]{8}$/, '')}.pdf`);
 
 /**
  * 模擬服務商加上送簽 PDF 的暫存（ctx.keepSentPdf，#1214）。送簽時另存一份，之後的行程沒有那次的記憶體也拿得到。
