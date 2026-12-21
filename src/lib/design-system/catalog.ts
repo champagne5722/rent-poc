@@ -208,6 +208,16 @@ export const CATALOG: readonly CatalogEntry[] = [
     demo: '/settings/design-system/templates/info',
   },
   {
+    id: 'shell-template',
+    name: 'ShellTemplate',
+    label: '外框示範',
+    file: 'src/components/reui/templates/ShellTemplate.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '把側欄、頁首、內容區與右欄畫在同一頁，只在應用組合的外框頁出現。',
+    guards: ['G1', 'G2', 'G4', 'G6', 'G9', 'G14'],
+  },
+  {
     id: 'page-frame',
     name: 'PageFrame',
     label: '頁面外框',
@@ -268,6 +278,21 @@ export const CATALOG: readonly CatalogEntry[] = [
     guards: ['G1', 'G2'],
     hidden: true,
   },
+];
+
+/**
+ * 應用組合（#1132）：用設計變數、基礎元件、組合元件與版型組成的完整示範頁。不是第五層，所以沒有自己的檔案目錄，也不參加檔案比對。
+ * 每一頁要符合的細節列在 docs/agents/ui.md 的「應用組合的自查表」。
+ */
+export interface Composition {
+  id: string;
+  label: string;
+  summary: string;
+  href: string;
+}
+
+export const COMPOSITIONS: readonly Composition[] = [
+  { id: 'shell', label: '外框', summary: '側欄、頁首、內容區與右欄放在一起的樣子，側欄有展開與收合兩種。', href: '/settings/design-system/compositions/shell' },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */

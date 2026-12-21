@@ -9,14 +9,17 @@ import DemoList from '@/components/design-system-settings/DemoList';
 import DemoSingle from '@/components/design-system-settings/DemoSingle';
 import DesignSystemComponent from '@/components/design-system-settings/DesignSystemComponent';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
+import ShellComposition from '@/components/design-system-settings/ShellComposition';
 import DesignSystemSettings from '@/components/design-system-settings/DesignSystemSettings';
 import InfoSkeleton from '@/components/reui/templates/InfoSkeleton';
 import InfoTemplate from '@/components/reui/templates/InfoTemplate';
 import ListSkeleton from '@/components/reui/templates/ListSkeleton';
 import ListTemplate from '@/components/reui/templates/ListTemplate';
 import SingleTemplate from '@/components/reui/templates/SingleTemplate';
+import { SidebarProvider } from '@/components/reui/ui/sidebar';
 import { CATALOG } from '@/lib/design-system/catalog';
 import { demoGuidedView, demoListView, EMPTY_GUIDED } from '@/lib/design-system/demo-views';
+import { DEMO_STATES } from '@/lib/design-system/demo-state';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
 import { designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
 import { componentView } from '@/lib/design-system/showcase-view';
@@ -274,6 +277,9 @@ function tokensRenders(): CopyRender[] {
   return out;
 }
 
+/** 外框示範的側欄元件要讀側欄狀態，頁面上由 AppShell 的 SidebarProvider 提供，這裡自己包一層。 */
+const inShell = (element: ReactElement) => html(createElement(SidebarProvider, null, element));
+
 const SHOWCASE_RENDERERS: Record<string, () => CopyRender[]> = {
   '/settings/design-system': () => [
     { name: '總覽', html: html(createElement(DesignSystemOverview, {})), userData: [] },
@@ -313,6 +319,14 @@ const SHOWCASE_RENDERERS: Record<string, () => CopyRender[]> = {
   },
 };
 
+const COMPOSITION_RENDERERS: Record<string, () => CopyRender[]> = {
+  '/settings/design-system/compositions/shell': () => [
+    ...(['linear', 'reui'] as const).map((theme) => ({ name: `外框（${theme}）`, html: inShell(createElement(ShellComposition, { theme })), userData: [] as string[] })),
+    ...DEMO_STATES.map((state) => ({ name: `外框（${state}）`, html: inShell(createElement(ShellComposition, { theme: 'reui', state })), userData: [] as string[] })),
+    { name: '外框 不是平台營運者', html: inShell(createElement(ShellComposition, { forbidden: true })), userData: [] },
+  ],
+};
+
 /** 每個已遷移的路由要掃的原始碼，與它的渲染。登記表有、RENDERERS 沒有的路由，registry.guard.test.ts 會失敗。 */
 const COPY_SOURCES: Record<string, string[]> = {
   '/desk': ['src/lib/practice-entities/display.ts'],
@@ -324,9 +338,11 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/catalog.ts',
   'src/lib/design-system/showcase-view.ts',
   'src/lib/design-system/demo-views.ts',
+  'src/lib/design-system/demo-shell.ts',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',
   'src/components/reui/showcase/specimens.tsx',
+  'src/components/reui/showcase/ShellPreview.tsx',
   'src/components/reui/showcase/token-demos.tsx',
 ] as const;
 /** 畫面上的字來自這些檔，但它們是全站共用的，不掃禁用詞（狀態名稱與選單名稱的改動是各自的票）：寫在這裡的字有來源，檢查仍然套用在畫面上。 */
@@ -349,6 +365,7 @@ export const RENDERERS: Record<string, () => CopyRender[] | Promise<CopyRender[]
   },
   '/desk/co-owner-consents/[id]': async () => [...consentRenders(), ...(await consentFailureRenders())],
   ...SHOWCASE_RENDERERS,
+  ...COMPOSITION_RENDERERS,
 };
 
 

@@ -10,9 +10,9 @@
 /** 主題對應的測試檔（e2e/flows 底下）。 */
 export const THEMES = { reui: 'design-system-reui.e2e.ts', linear: 'design-system-showcase.e2e.ts' };
 
-/** 每個主題要有基準的頁名。ReUI 版 10 頁，Linear 版 7 頁。 */
+/** 每個主題要有基準的頁名。ReUI 版 11 頁，Linear 版 7 頁。 */
 export const EXPECTED_BASELINES = {
-  reui: ['overview', 'tokens-comfortable', 'tokens-compact', 'confirm-dialog', 'component-button', 'component-input', 'single', 'list', 'info', 'guided'],
+  reui: ['overview', 'tokens-comfortable', 'tokens-compact', 'confirm-dialog', 'component-button', 'component-input', 'single', 'list', 'info', 'guided', 'composition-shell'],
   linear: ['overview', 'tokens', 'component-button', 'demo-single', 'demo-list', 'demo-info', 'demo-guided'],
 };
 

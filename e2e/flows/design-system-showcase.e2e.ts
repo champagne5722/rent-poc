@@ -113,7 +113,7 @@ async function baselineCheck(name: string, fullPage = true): Promise<void> {
 }
 
 test.beforeAll(async ({ browser }) => {
-  for (const route of ['/settings/design-system', '/settings/design-system/components/[id]', '/settings/design-system/templates/single', '/settings/design-system/templates/list', '/settings/design-system/templates/info']) {
+  for (const route of ['/settings/design-system', '/settings/design-system/components/[id]', '/settings/design-system/templates/single', '/settings/design-system/templates/list', '/settings/design-system/templates/info', '/settings/design-system/compositions/shell']) {
     expect(ROUTE_REGISTRY.find((e) => e.route === route)?.status, route).toBe('migrated');
   }
   context = await operatorContext(browser);
@@ -129,7 +129,7 @@ test('總覽：四層架構、元件與版型，各連到自己的頁面，截�
   await operator.goto(BASE);
   const root = operator.locator('[data-template="single"]');
   await expect(root).toHaveAttribute('data-variant', 'showcase');
-  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '表單與輸入', '版面與結構', '導覽', '浮層', '回饋與載入', '顯示', '組合元件', '版型', '版型的共用部分', '自動檢查']);
+  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '表單與輸入', '版面與結構', '導覽', '浮層', '回饋與載入', '顯示', '組合元件', '版型', '應用組合', '版型的共用部分', '自動檢查']);
   // 每個元件是一張卡片，卡片上是真的元件範例（不能操作）
   await expect(root.locator('[data-slot="gallery-card"] [data-slot="specimen"][inert]')).toHaveCount(49);
   // 畫面上的字與滑鼠停留提示沒有程式檔位置、檢查代號與「由自動檢查守住」
@@ -138,6 +138,7 @@ test('總覽：四層架構、元件與版型，各連到自己的頁面，截�
   expect(await croppedCards(operator)).toEqual([]);
   await expect(root.locator(`a[href^="${BASE}/components/"]`)).toHaveCount(49);
   for (const kind of ['single', 'list', 'info']) await expect(root.locator(`a[href="${BASE}/templates/${kind}"]`)).toHaveCount(1);
+  for (const kind of ['shell']) await expect(root.locator(`a[href="${BASE}/compositions/${kind}"]`)).toHaveCount(1);
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});
   await fullPageShot(operator, SHOT('overview'));
@@ -247,9 +248,20 @@ test('資訊頁示範（引導式建立）：必填沒填時寫出原因，截�
   await baselineCheck('demo-guided', false);
 });
 
+// 應用組合只在 ReUI 版比對截圖（design-system-reui.e2e.ts）；Linear 版只確認打得開、結構正確
+test('應用組合「外框」：Linear 版也正常顯示', async () => {
+  await operator.goto(`${BASE}/compositions/shell`);
+  await expect(operator.locator('[data-template="shell"]')).toHaveCount(1);
+  await expect(operator.locator('[data-specimen="shell"][inert]')).toHaveCount(2);
+  for (const slot of ['sidebar', 'shell-header', 'shell-content', 'shell-aside']) await expect(operator.locator(`[data-specimen="shell"] [data-slot="${slot}"]`).first()).toBeVisible();
+  expect(await frameProblems(operator, '')).toEqual([]);
+  expect(await axeCounts(operator)).toEqual({});
+  await operator.screenshot({ path: SHOT('composition-shell') });
+});
+
 test('不是平台營運者：展示站每一頁只顯示原因', async ({ page }) => {
   // page 是 flows 專案預設登入的使用者（e2e/setup），不是平台營運者
-  for (const path of [BASE, `${BASE}/tokens`, `${BASE}/components/button`, `${BASE}/templates/single`, `${BASE}/templates/list`, `${BASE}/templates/info`]) {
+  for (const path of [BASE, `${BASE}/tokens`, `${BASE}/components/button`, `${BASE}/templates/single`, `${BASE}/templates/list`, `${BASE}/templates/info`, `${BASE}/compositions/shell`]) {
     await page.goto(path);
     await expect(page.getByText('只有平台營運者身分能開啟設計系統')).toBeVisible();
     await expect(page.locator('[data-slot="specimen"]')).toHaveCount(0);

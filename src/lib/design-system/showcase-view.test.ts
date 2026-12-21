@@ -18,8 +18,8 @@ describe('總覽', () => {
     expect(v.action).toBeUndefined();
   });
 
-  it('區段順序：四層架構、代號、六組基礎元件、組合元件、版型（示範頁卡片與共用部分）、自動檢查', () => {
-    expect(v.sections.map((s) => s.title)).toEqual(['四層架構', '表單與輸入', '版面與結構', '導覽', '浮層', '回饋與載入', '顯示', '組合元件', '版型', '版型的共用部分', '自動檢查']);
+  it('區段順序：四層架構、代號、六組基礎元件、組合元件、版型、應用組合、版型的共用部分、自動檢查', () => {
+    expect(v.sections.map((s) => s.title)).toEqual(['四層架構', '表單與輸入', '版面與結構', '導覽', '浮層', '回饋與載入', '顯示', '組合元件', '版型', '應用組合', '版型的共用部分', '自動檢查']);
   });
 
   it('元件是卡片，卡片上是這個元件的真實範例，點卡片進元件頁', () => {
@@ -43,6 +43,11 @@ describe('總覽', () => {
     const hrefs = links(v);
     for (const kind of ['single', 'list', 'info']) expect(hrefs).toContain(`${SHOWCASE_HREF}/templates/${kind}`);
     expect(hrefs).toContain(`${SHOWCASE_HREF}/tokens`);
+  });
+
+  it('應用組合連到自己的示範頁；四層架構那一段仍是四層', () => {
+    expect(v.sections.find((s) => s.id === 'compositions')!.gallery!.map((g) => [g.title, g.href])).toEqual([['外框', `${SHOWCASE_HREF}/compositions/shell`]]);
+    expect(v.sections.find((s) => s.id === 'layers')!.rows).toHaveLength(4);
   });
 
   it('區段沒有「由自動檢查守住」這行，也沒有檔案位置與檢查代號的提示', () => {

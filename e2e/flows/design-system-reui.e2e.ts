@@ -302,6 +302,72 @@ function headerAlignProblems(page: Page): Promise<string[]> {
   }, TOLERANCE);
 }
 
+/** 頁首的分隔線（sidebar-08 的頁首）：在側欄開關與頁面名稱之間，直的一條，寬 1px、高 16px，與頁首同一條中線。 */
+function headerSeparatorProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const header = document.querySelector<HTMLElement>('[data-slot="page-header"]');
+    const trigger = document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]');
+    const line = document.querySelector<HTMLElement>('[data-slot="page-header"] > [data-slot="separator"]');
+    const name = header?.querySelector<HTMLElement>('h1, [data-slot="breadcrumb"]');
+    if (!header || !trigger || !name) return ['找不到頁首、側欄開關或頁面名稱'];
+    if (!line) return ['頁首沒有分隔線'];
+    const [h, t, l, n] = [header, trigger, line, name].map((el) => el.getBoundingClientRect());
+    const out: string[] = [];
+    if (Math.abs(l.width - 1) > 0.5 || Math.abs(l.height - 16) > tolerance) out.push(`分隔線 ${l.width}x${l.height}px，應為 1x16px`);
+    if (l.left < t.right || l.right > n.left) out.push(`分隔線在 ${l.left}px，應在側欄開關（到 ${t.right}px）與頁面名稱（從 ${n.left}px）之間`);
+    if (Math.abs(l.top + l.height / 2 - (h.top + h.height / 2)) > tolerance) out.push('分隔線沒有對齊頁首的中線');
+    return out;
+  }, TOLERANCE);
+}
+
+/**
+ * 外框示範：每一個示範都看得到側欄、頁首、內容區、右欄，由左而右不重疊、不超出外框；頁首 56px、右欄 320px；
+ * 收合的側欄 48px，展開的至少 200px，展開時每個選單項目的字完整。
+ */
+function shellProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const shells = Array.from(document.querySelectorAll<HTMLElement>('[data-specimen="shell"]'));
+    if (shells.length !== 2) return [`外框示範有 ${shells.length} 個，應為 2 個`];
+    const out: string[] = [];
+    for (const shell of shells) {
+      const collapsed = shell.getAttribute('data-state') === 'collapsed';
+      const name = collapsed ? '收合' : '展開';
+      const box = shell.getBoundingClientRect();
+      const rect = (slot: string) => shell.querySelector<HTMLElement>(`[data-slot="${slot}"]`)?.getBoundingClientRect();
+      const [side, header, content, aside] = ['sidebar', 'shell-header', 'shell-content', 'shell-aside'].map(rect);
+      if (!side || !header || !content || !aside || [side, header, content, aside].some((r) => r.width <= 1 || r.height <= 1)) {
+        out.push(`${name}：側欄、頁首、內容區、右欄沒有全部看得到`);
+        continue;
+      }
+      if (Math.abs(header.height - 56) > tolerance) out.push(`${name}：頁首高 ${header.height}px，應為 56px`);
+      if (Math.abs(aside.width - 320) > tolerance) out.push(`${name}：右欄寬 ${aside.width}px，應為 320px`);
+      if (collapsed ? Math.abs(side.width - 48) > tolerance : side.width < 200) out.push(`${name}：側欄寬 ${side.width}px`);
+      if (side.right > content.left + tolerance || content.right > aside.left + tolerance || aside.right > box.right + tolerance) out.push(`${name}：側欄、內容區、右欄互相重疊或超出外框`);
+      if (content.width < 280) out.push(`${name}：內容區只剩 ${content.width}px`);
+      if (!collapsed) {
+        for (const label of Array.from(shell.querySelectorAll<HTMLElement>('[data-slot="sidebar-menu-button"] > span'))) if (label.scrollWidth > label.clientWidth + 1) out.push(`選單的字被裁掉：「${label.textContent}」`);
+      }
+    }
+    return out;
+  }, TOLERANCE);
+}
+
+/** 在 1280 與 1440 寬各量一次，違規前面寫出是哪一個寬度。量完還原。 */
+async function atWidths(page: Page, measure: () => Promise<string[]>): Promise<string[]> {
+  const original = page.viewportSize();
+  const out: string[] = [];
+  try {
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: original?.height ?? 900 });
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      out.push(...(await measure()).map((p) => `${width} 寬：${p}`));
+    }
+  } finally {
+    if (original) await page.setViewportSize(original);
+  }
+  return out;
+}
+
 /** 列（Item）的文字不貼邊框：內容區離列的上緣與下緣至少 8px（容許 1px）。縮放預覽（inert）不量。 */
 function itemPaddingProblems(page: Page): Promise<string[]> {
   return page.evaluate(
@@ -553,6 +619,7 @@ async function commonProblems(page: Page): Promise<Record<string, unknown>> {
     標題三級: await headingProblems(page),
     頁首右端的間距: await headerEdgeProblems(page),
     頁首的對齊: await headerAlignProblems(page),
+    頁首的分隔線: await headerSeparatorProblems(page),
     列的內距: await itemPaddingProblems(page),
     說明文字的上下留白: await noteSpacingProblems(page),
     表格與卡片文字對齊: await tableAlignProblems(page),
@@ -708,6 +775,38 @@ test('引導式建立示範（ReUI 版）：量測與截圖', async () => {
   });
   expect(found).toEqual({});
 });
+
+// ---- 應用組合（#1222）：細節照 docs/agents/ui.md 的「應用組合的自查表」 ----
+
+const SHELL = `${BASE}/compositions/shell`;
+
+test('應用組合「外框」（ReUI 版）：量測與截圖', async () => {
+  const found = await checkPage(operator, `${SHELL}?${THEME}`, () => operator.locator('[data-specimen="shell"]').first().waitFor(), 'composition-shell', async (f) => {
+    await gather(f, '外框的四個部分', () => atWidths(operator, () => shellProblems(operator)));
+    await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
+  });
+  expect(found).toEqual({});
+});
+
+for (const [state, slot] of [
+  ['loading', 'skeleton'],
+  ['error', 'alert'],
+  ['empty', 'empty'],
+] as const) {
+  test(`應用組合「外框」的狀態 ${state}（ReUI 版）`, async () => {
+    const found: Found = {};
+    await open(operator, `${SHELL}?state=${state}&${THEME}`, () => operator.locator(`[data-specimen="shell"] [data-slot="${slot}"]`).first().waitFor(), found);
+    await gather(found, '共同量測', () => commonProblems(operator));
+    await gather(found, '外框的四個部分', () => atWidths(operator, () => shellProblems(operator)));
+    // 停用：載入中與錯誤時，示範裡的主要按鈕不能按
+    await gather(found, '主要按鈕的停用', async () => {
+      const disabled = await operator.locator('[data-slot="shell-header"] [data-variant="default"]').evaluateAll((els) => els.map((el) => (el as HTMLButtonElement).disabled));
+      const want = state !== 'empty';
+      return disabled.length === 2 && disabled.every((d) => d === want) ? [] : [`停用 ${JSON.stringify(disabled)}，應為 ${want}`];
+    });
+    expect(found).toEqual({});
+  });
+}
 
 // ---- 自我檢查：故意寫錯時，每個量測都抓得到。獨立的測試，用 expect.soft：一項沒抓到不擋住其他項，測試仍然失敗 ----
 
@@ -870,6 +969,41 @@ test.describe('自我檢查', () => {
     expect.soft(await headerAlignProblems(operator), '正常的頁首不該有違規').toEqual([]);
     await setStyle('[data-slot="sidebar-trigger"]', 'transform:translateY(4px)');
     expect.soft((await headerAlignProblems(operator)).length, '側欄開關偏離中線沒被抓到').toBeGreaterThan(0);
+  });
+
+  test('頁首的分隔線', async () => {
+    await openTokens();
+    const line = '[data-slot="page-header"] > [data-slot="separator"]';
+    expect.soft(await headerSeparatorProblems(operator), '正常的頁首不該有違規').toEqual([]);
+    await setStyle(line, 'height:30px');
+    expect.soft((await headerSeparatorProblems(operator)).some((p) => p.includes('1x16')), '分隔線高度不對沒被抓到').toBe(true);
+    await clearStyle(line);
+    await setStyle(line, 'transform:translateX(-60px)');
+    expect.soft((await headerSeparatorProblems(operator)).some((p) => p.includes('之間')), '分隔線不在中間沒被抓到').toBe(true);
+    await clearStyle(line);
+    await operator.evaluate((sel) => document.querySelector(sel)?.remove(), line);
+    expect.soft(await headerSeparatorProblems(operator), '少了分隔線沒被抓到').toEqual(['頁首沒有分隔線']);
+  });
+
+  test('外框示範：四個部分與寬度', async () => {
+    await open(operator, `${SHELL}?${THEME}`, () => operator.locator('[data-specimen="shell"]').first().waitFor());
+    expect.soft(await shellProblems(operator), '正常的外框不該有違規').toEqual([]);
+    const has = async (needle: string) => (await shellProblems(operator)).some((p) => p.includes(needle));
+    const part = (slot: string) => `[data-specimen="shell"] [data-slot="${slot}"]`;
+    await setStyle(part('shell-aside'), 'display:none');
+    expect.soft(await has('沒有全部看得到'), '少了右欄沒被抓到').toBe(true);
+    await clearStyle(part('shell-aside'));
+    await setStyle(part('shell-aside'), 'width:200px');
+    expect.soft(await has('右欄寬'), '右欄寬度不對沒被抓到').toBe(true);
+    await clearStyle(part('shell-aside'));
+    await setStyle(part('shell-header'), 'height:40px');
+    expect.soft(await has('頁首高'), '頁首高度不對沒被抓到').toBe(true);
+    await clearStyle(part('shell-header'));
+    await setStyle('[data-specimen="shell"][data-state="collapsed"] [data-slot="sidebar"]', 'width:120px');
+    expect.soft(await has('收合：側欄寬'), '收合的側欄沒有變窄沒被抓到').toBe(true);
+    await setStyle(part('shell-content'), 'margin-right:-80px;margin-left:80px');
+    expect.soft(await has('互相重疊'), '內容區蓋到右欄沒被抓到').toBe(true);
+    expect.soft((await atWidths(operator, () => shellProblems(operator))).some((p) => p.startsWith('1280 寬')), '沒有在 1280 寬量').toBe(true);
   });
 
   test('區塊說明的上下留白、表格與卡片文字對齊、字級表的數值、尺寸示範的圖形', async () => {
