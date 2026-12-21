@@ -101,9 +101,15 @@ export async function signIn(page: Page, email: string): Promise<string> {
   if (existsSync(sessionFile(email))) await page.context().addCookies(JSON.parse(readFileSync(sessionFile(email), 'utf8')) as Cookies);
   await expect(async () => {
     await page.goto('/login');
-    // 已經登入的 context 會被導走
+    // 已經登入的 context 會被導走。登入頁用串流回應，goto 完成時可能還停在 /login，之後才導走，
+    // 所以等「email 欄位出現」或「離開登入頁」其中一個，才判斷有沒有登入（run 50790326866）
+    const field = page.getByLabel('email');
+    await Promise.race([
+      field.waitFor({ timeout: 15_000 }),
+      page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000, waitUntil: 'commit' }),
+    ]);
     if (!new URL(page.url()).pathname.startsWith('/login')) return;
-    await page.getByLabel('email').fill(email);
+    await field.fill(email);
     await page.getByRole('button', { name: '寄送驗證碼' }).click();
     await expect(page.getByText('驗證碼已寄出')).toBeVisible({ timeout: 5_000 });
     const code = await readOtpFor(page, email);
