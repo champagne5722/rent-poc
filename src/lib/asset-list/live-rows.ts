@@ -1,7 +1,7 @@
 import { BUSINESS_DEFINITIONS, caseModel, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts, type RentalMode } from '../case-model';
 import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
-import { ENDED_CASE_STATES, flowActionsOf, type FlowSourceUnitIds, type OrgCapability } from './actions';
+import { ENDED_CASE_STATES, flowActionsOf, openUnitIdsOf, type FlowSourceUnitIds, type OrgCapability } from './actions';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from './flow';
 import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
@@ -272,15 +272,16 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
       unconfirmedOf: (id) => (unitMovables.get(id) ?? []).filter((m) => m.unconfirmed).length,
     }),
   );
+  const flowUnits = p.units.map((u) => ({
+    rentalUnitId: u.rentalUnitId,
+    cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),
+  }));
   const actions = flowActionsOf(
     { orgId: input.viewer.orgId, capabilities: input.viewer.capabilities, canCreate: input.viewer.canCreate },
     {
       owned: p.owned,
       archived: p.archived === true,
-      units: p.units.map((u) => ({
-        rentalUnitId: u.rentalUnitId,
-        cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId })),
-      })),
+      units: flowUnits,
     },
     input.sourceRequestUnitIds ?? {},
   ).map((kind) => ({ kind, label: `新增${caseNameOf(kind)}` }));
@@ -301,6 +302,7 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
     ],
     units,
     flowCounts: flowSummaryOf(flows),
+    occupiedUnitIds: { management: openUnitIdsOf(flowUnits, 'management'), letting_mandate: openUnitIdsOf(flowUnits, 'letting_mandate') },
     actions,
   };
 }

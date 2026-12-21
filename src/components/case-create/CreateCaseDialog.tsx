@@ -30,11 +30,13 @@ export interface CreateCaseDialogProps {
   initialRequestId?: string;
   /** 這個成員能不能建立案件。唯讀成員是 false：對話框寫出權限不足，按鈕停用（#1249）。沒給時當作可以，送出時伺服端仍會檢查。 */
   canCreate?: boolean;
+  /** 已經有進行中的同種案件的租賃單位編號。預設帶入的來源跳過這些單位（#1249）。入口沒有資產資料（案件列表）時不給。 */
+  occupiedUnitIds?: { management?: readonly string[]; letting_mandate?: readonly string[] };
 }
 
 const dateOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
 
-export default function CreateCaseDialog({ open, onOpenChange, asset, initialKind = 'lease', initialRequestId, canCreate }: CreateCaseDialogProps) {
+export default function CreateCaseDialog({ open, onOpenChange, asset, initialKind = 'lease', initialRequestId, canCreate, occupiedUnitIds }: CreateCaseDialogProps) {
   const router = useRouter();
   const [choices, setChoices] = useState<AssetChoice[] | null>(null);
   const [requests, setRequests] = useState<RequestLite[] | null>(null);
@@ -144,7 +146,8 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
     if (effectiveKind === 'management' || effectiveKind === 'letting_mandate') return mandateSources(effectiveKind, requests ?? [], unitIds);
     return [];
   }, [effectiveKind, requests, unitIds]);
-  const source = chooseSource(sources, sourceKey, initialRequestId);
+  const occupied = useMemo(() => new Set(effectiveKind === 'management' || effectiveKind === 'letting_mandate' ? (occupiedUnitIds?.[effectiveKind] ?? []) : []), [effectiveKind, occupiedUnitIds]);
+  const source = chooseSource(sources, sourceKey, initialRequestId, occupied);
   const sourceViews: RequestSourceView[] = sources.map((s) => {
     const date = `${dateOf((requests ?? []).find((r) => r.id === s.requestId)?.accepted_at) ?? '已'} 接受`;
     return { key: keyOf(s), unitCount: s.unitCount, ...(s.unitName ? { unitName: s.unitName } : {}), label: s.unitName ? `${date}・${s.unitName}` : date };

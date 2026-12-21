@@ -33,6 +33,14 @@ export interface FlowActionCase {
 /** 已結束的案件狀態：不算進行中。 */
 export const ENDED_CASE_STATES: ReadonlySet<CaseState> = new Set(['closed', 'terminated', 'expired', 'aborted']);
 
+/** 「進行中」的唯一判斷：選單決定列不列、建立對話框決定預設帶入哪個來源，都用它（#1249）。 */
+export const isOpenCaseState = (state: CaseState): boolean => !ENDED_CASE_STATES.has(state);
+
+/** 這些租賃單位裡，已經有進行中的這種案件的單位編號。 */
+export function openUnitIdsOf(units: readonly { rentalUnitId: string; cases: readonly FlowActionCase[] }[], kind: CaseKind): string[] {
+  return units.filter((u) => u.cases.some((c) => c.kind === kind && isOpenCaseState(c.state))).map((u) => u.rentalUnitId);
+}
+
 /** 同一個租賃單位同時最多一件進行中的案件：委託管理、委託租賃、包租（專屬期間）。 */
 const EXCLUSIVE: ReadonlySet<CaseKind> = new Set(['management', 'letting_mandate', 'master_lease']);
 
@@ -47,7 +55,7 @@ export function availableFlowActions(viewer: FlowActionViewer, units: readonly (
   if (units.length === 0) return [];
   // 唯讀成員不能建立案件，不列（伺服端的 contract.draft_send 會拒絕）
   if (viewer.canCreate === false) return [];
-  const open = (unit: readonly FlowActionCase[], kind: CaseKind) => unit.some((c) => c.kind === kind && !ENDED_CASE_STATES.has(c.state));
+  const open = (unit: readonly FlowActionCase[], kind: CaseKind) => unit.some((c) => c.kind === kind && isOpenCaseState(c.state));
   const candidates: CaseKind[] = [];
   if (viewer.side === 'owner') candidates.push(...OWNER_ORDER);
   else {

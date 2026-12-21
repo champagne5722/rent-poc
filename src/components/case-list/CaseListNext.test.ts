@@ -17,7 +17,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const rows = [...CASE_ROWS];
-const page = () => text(renderToStaticMarkup(createElement(CaseListNext, { rows })));
+const page = (canCreate?: boolean) => text(renderToStaticMarkup(createElement(CaseListNext, { rows, canCreate })));
 
 describe('新版案件列表', () => {
   it('標題是選單名稱，頁首沒有示範資料標示與帳號切換（#981）；檢視分頁是進行中、全部、已結束', () => {
@@ -218,5 +218,10 @@ describe('新版案件列表的建立入口（#946）', () => {
   it('頁首右側有「新增案件」：案件在資產底下建立，所以從這裡選資產（ADR-0113）', () => {
     const t = page();
     expect(t).toContain('新增案件');
+  });
+
+  it('唯讀成員不顯示「新增案件」（list-spec 建立動作：沒有權限時不顯示，#1249）；沒給權限時照顯示', () => {
+    expect(page(false)).not.toContain('新增案件');
+    expect(page(true)).toContain('新增案件');
   });
 });

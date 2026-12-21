@@ -36,14 +36,14 @@ describe('masterLeaseSources：已接受的住宅包租申請', () => {
 describe('mandateSources：已接受的委託管理與委託租賃申請（#948）', () => {
   it('委託管理：一份申請一個來源，propertyId 是被涵蓋的第一個單位，沒有租賃單位欄', () => {
     const requests = [req('R1', ['U1', 'U2', 'X'], { kind: 'management' }), req('R2', ['U1'], { kind: 'management', status: 'pending_owner' }), req('R3', ['U1'], { kind: 'letting_mandate' })];
-    expect(mandateSources('management', requests, ['U1', 'U2'])).toEqual([{ requestId: 'R1', propertyId: 'U1', unitCount: 2 }]);
+    expect(mandateSources('management', requests, ['U1', 'U2'])).toEqual([{ requestId: 'R1', propertyId: 'U1', unitCount: 2, rentalUnitIds: ['RU-U1', 'RU-U2'] }]);
   });
 
   it('委託租賃：被涵蓋的每個租賃單位各一個來源，帶租賃單位編號與名稱', () => {
     const requests = [req('R1', ['U1', 'U2', 'X'], { kind: 'letting_mandate' })];
     expect(mandateSources('letting_mandate', requests, ['U1', 'U2'])).toEqual([
-      { requestId: 'R1', propertyId: 'U1', unitCount: 1, rentalUnitId: 'RU-U1', unitName: '名稱 U1' },
-      { requestId: 'R1', propertyId: 'U2', unitCount: 1, rentalUnitId: 'RU-U2', unitName: '名稱 U2' },
+      { requestId: 'R1', propertyId: 'U1', unitCount: 1, rentalUnitIds: ['RU-U1'], rentalUnitId: 'RU-U1', unitName: '名稱 U1' },
+      { requestId: 'R1', propertyId: 'U2', unitCount: 1, rentalUnitIds: ['RU-U2'], rentalUnitId: 'RU-U2', unitName: '名稱 U2' },
     ]);
   });
 
@@ -155,6 +155,33 @@ describe('chooseSource：帶入哪一份來源申請', () => {
     expect(chooseSource(sources, '', undefined)).toMatchObject({ requestId: 'L1', rentalUnitId: 'RU-U1' });
     expect(chooseSource(sources, 'L1/RU-U2', undefined)).toMatchObject({ requestId: 'L1', rentalUnitId: 'RU-U2' });
     expect(chooseSource(sources, '', 'L2')).toMatchObject({ requestId: 'L2', rentalUnitId: 'RU-U3' });
+  });
+
+  // 預設帶入跳過已經有進行中同種案件的來源；使用者改選或入口指定時照指定（#1249 必改 1）
+  it('預設跳過單位已有進行中同種案件的來源，帶入第一個還空著的', () => {
+    const lettings = [req('L1', ['U1', 'U2'], { kind: 'letting_mandate' })];
+    const sources = mandateSources('letting_mandate', lettings, ['U1', 'U2']);
+    expect(chooseSource(sources, '', undefined, new Set(['RU-U1']))).toMatchObject({ rentalUnitId: 'RU-U2' });
+    const managements = [mgmt('M-EARLY', '2026-12-01T00:00:00Z', ['U1']), mgmt('M-LATE', '2026-12-10T00:00:00Z', ['U2'])];
+    expect(chooseSource(mandateSources('management', managements, ['U1', 'U2']), '', undefined, new Set(['RU-U1']))?.requestId).toBe('M-LATE');
+  });
+
+  it('委託管理一份申請涵蓋好幾個單位：只要還有一個單位空著就算空著', () => {
+    const sources = mandateSources('management', [mgmt('M1', '2026-12-01T00:00:00Z', ['U1', 'U2'])], ['U1', 'U2']);
+    expect(chooseSource(sources, '', undefined, new Set(['RU-U1']))?.requestId).toBe('M1');
+  });
+
+  it('使用者明確改選時，即使單位已有案件也照指定的帶入；入口帶了申請編號時，申請照指定', () => {
+    const sources = mandateSources('letting_mandate', [req('L1', ['U1', 'U2'], { kind: 'letting_mandate' })], ['U1', 'U2']);
+    const busy = new Set(['RU-U1']);
+    expect(chooseSource(sources, 'L1/RU-U1', undefined, busy)).toMatchObject({ rentalUnitId: 'RU-U1' });
+    // 入口帶的申請：申請照指定，申請裡的租賃單位仍先取空著的
+    expect(chooseSource(sources, '', 'L1', busy)).toMatchObject({ requestId: 'L1', rentalUnitId: 'RU-U2' });
+  });
+
+  it('全部都有案件時退回第一個，由伺服端說明原因', () => {
+    const sources = mandateSources('letting_mandate', [req('L1', ['U1'], { kind: 'letting_mandate' })], ['U1']);
+    expect(chooseSource(sources, '', undefined, new Set(['RU-U1']))).toMatchObject({ rentalUnitId: 'RU-U1' });
   });
 
   it('沒有來源時是 null', () => {

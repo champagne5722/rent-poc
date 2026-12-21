@@ -1,6 +1,6 @@
 import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authorize';
 import type { CaseConditions, CaseKind, CaseState } from '../case-model';
-import { flowActionsOf } from '../asset-list/actions';
+import { flowActionsOf, openUnitIdsOf } from '../asset-list/actions';
 import { rentableUnitsOf } from '../asset-list/health-facts';
 import { readCapabilities, readSourceRequestUnits } from '../asset-list/live-load';
 import { requestContext } from '../current-request-context';
@@ -161,18 +161,19 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
     const capabilities = await readCapabilities(tx);
     const rentableIds = new Set(rentableUnitsOf(siblings.map((u) => ({ property_id: u.property_id, archived_at: u.archived_at, unit: { unit_type: u.unit_type } }))).flatMap((u) => (unitOf.has(u.property_id) ? [unitOf.get(u.property_id)!] : [])));
     const canCreateCase = (await checkAccess(tx, 'contract.draft_send', { type: 'org' })).allowed;
+    const flowUnits = unitIds
+      .filter((u) => rentableIds.has(u))
+      .map((rentalUnitId) => ({
+        rentalUnitId,
+        cases: canListCases ? cases.filter((c) => c.rentalUnitIds.includes(rentalUnitId)).map((c) => ({ kind: c.caseKind as CaseKind, state: c.state, hostOrg: c.hostOrgId })) : [],
+      }));
     const availableKinds = flowActionsOf(
       { orgId: rc.orgId, capabilities, canCreate: canCreateCase },
       {
         owned: property.source === null,
         // 已封存：單位全部封存，或代表單位已封存（建立案件送的是它的編號，伺服端會拒絕；列表同一個判定）
         archived: siblings.length === 0 || (rep !== undefined && rep.archived_at !== null),
-        units: unitIds
-          .filter((u) => rentableIds.has(u))
-          .map((rentalUnitId) => ({
-            rentalUnitId,
-            cases: canListCases ? cases.filter((c) => c.rentalUnitIds.includes(rentalUnitId)).map((c) => ({ kind: c.caseKind as CaseKind, state: c.state, hostOrg: c.hostOrgId })) : [],
-          })),
+        units: flowUnits,
       },
       await readSourceRequestUnits(tx, new Date(), capabilities),
     );
@@ -194,7 +195,7 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
     const canManage = (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed;
     // 業者因為申請而看得到的物件是唯讀的，不能封存（SourcePropertyReadOnlyError），所以封存的入口只給自己登錄的物件
     const management = { archived: property.archived_at !== null, canManage, canArchive: canManage && property.source === null, ownershipRoster: roster };
-    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing, hostedListings, management, canCreateCase } };
+    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing, hostedListings, management, canCreateCase, occupiedUnitIds: { management: openUnitIdsOf(flowUnits, 'management'), letting_mandate: openUnitIdsOf(flowUnits, 'letting_mandate') } } };
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'not_found' };
     throw error;

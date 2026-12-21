@@ -41,6 +41,8 @@ export interface MandateSource extends MasterLeaseSource {
   /** 委託租賃：這件案件針對的租賃單位。 */
   rentalUnitId?: string;
   unitName?: string;
+  /** 這個來源涵蓋的租賃單位編號。選哪個來源時，用它看單位是不是已有進行中的同種案件（#1249）。沒有編號的單位不在內。 */
+  rentalUnitIds?: string[];
 }
 
 /** 已接受、涵蓋這件資產任一租賃單位的委託管理或委託租賃申請，依接受時間由早到晚。 */
@@ -52,12 +54,13 @@ export function mandateSources(kind: MandateKind, requests: readonly RequestLite
     .flatMap((r): MandateSource[] => {
       const covered = (r.units ?? []).filter((u) => mine.has(u.property_id));
       if (covered.length === 0) return [];
-      if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: covered.length }];
+      if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: covered.length, rentalUnitIds: covered.flatMap((u) => (u.rental_unit_id ? [u.rental_unit_id] : [])) }];
       // 沒有租賃單位編號就送不出去，不列（同一份申請的兩個單位也會共用同一個選單值）
       return covered.filter((u) => u.rental_unit_id).map((u) => ({
         requestId: r.id,
         propertyId: u.property_id,
         unitCount: 1,
+        rentalUnitIds: [u.rental_unit_id!],
         rentalUnitId: u.rental_unit_id,
         ...(u.name ? { unitName: u.name } : {}),
       }));
@@ -134,11 +137,18 @@ export const sourceKeyOf = (s: MandateSource) => (s.rentalUnitId ? `${s.requestI
 /**
  * 選單選了案件種類之後，帶入哪一份來源申請（#1249）：
  * 1. 使用者在對話框改選的那一份（sourceKey）。
- * 2. 入口帶來的申請編號（申請詳情的擬約連結），而且它涵蓋這件資產。
- * 3. 最早接受的那一份（sources 已依接受時間由早到晚排序）。
+ * 2. 入口帶來的申請編號（申請詳情的擬約連結），而且它涵蓋這件資產。申請照指定，申請裡的租賃單位仍先取空著的。
+ * 3. 最早接受的那一份（sources 已依接受時間由早到晚排序）。預設跳過單位已經有進行中同種案件的來源。
+ * occupied 是已經有進行中的這種案件的租賃單位；判斷「進行中」與選單同一份（actions.ts 的 isOpenCaseState）。
+ * 一個來源涵蓋好幾個單位時（委託管理），只要還有一個單位空著就算空著，與選單的規則相同。
  */
-export function chooseSource(sources: readonly MandateSource[], sourceKey: string, initialRequestId: string | undefined): MandateSource | null {
-  return sources.find((s) => sourceKeyOf(s) === sourceKey) ?? sources.find((s) => s.requestId === initialRequestId) ?? sources[0] ?? null;
+export function chooseSource(sources: readonly MandateSource[], sourceKey: string, initialRequestId: string | undefined, occupied: ReadonlySet<string> = new Set()): MandateSource | null {
+  const picked = sources.find((s) => sourceKeyOf(s) === sourceKey);
+  if (picked) return picked;
+  const free = (s: MandateSource) => (s.rentalUnitIds ?? []).length === 0 || s.rentalUnitIds!.some((id) => !occupied.has(id));
+  const fromEntry = sources.filter((s) => s.requestId === initialRequestId);
+  if (fromEntry.length > 0) return fromEntry.find(free) ?? fromEntry[0]!;
+  return sources.find(free) ?? sources[0] ?? null;
 }
 
 export const READ_ONLY_CREATE_MESSAGE = '你的角色是唯讀，沒有新增案件的權限。需要新增時，請洽組織管理員調整角色。';

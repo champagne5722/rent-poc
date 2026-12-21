@@ -327,3 +327,16 @@ describe('委託管理與委託租賃的建立入口（#1249）：已接受的�
     expect(kindsOf({ ...mgr, canCreate: false }, { sourceRequestUnitIds: { management: new Set(['U1']) } })).toEqual([]);
   });
 });
+
+describe('預設帶入來源要跳過的單位（#1249）：列帶出已有進行中同種案件的租賃單位', () => {
+  it('只算進行中的同種案件，已結束的不算', () => {
+    const p = property({ id: 'P9', units: [unit('U1'), unit('U2', '分租 2'), unit('U3', '分租 3')] });
+    const cases = [
+      lcase({ id: 'K1', kind: 'letting_mandate', state: 'active', unitIds: ['U1'] }),
+      lcase({ id: 'K2', kind: 'letting_mandate', state: 'closed', unitIds: ['U2'] }),
+      lcase({ id: 'K3', kind: 'management', state: 'draft', unitIds: ['U3'] }),
+    ];
+    const [row] = props(buildLiveAssetRows(input({ properties: [p], cases })));
+    expect(row.occupiedUnitIds).toEqual({ management: ['U3'], letting_mandate: ['U1'] });
+  });
+});

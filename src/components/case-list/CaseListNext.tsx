@@ -130,7 +130,7 @@ export function caseListConfig(rows: readonly CaseListRow[]): ListConfig<CaseLis
 
 export interface CaseListNextProps {
   rows: readonly CaseListRow[];
-  /** 能不能建立案件。唯讀成員是 false：頁首的「新增案件」仍在，對話框寫出權限不足（#1249）。 */
+  /** 能不能建立案件。唯讀成員是 false：頁首不顯示「新增案件」；用網址打開對話框時，對話框寫出權限不足（#1249）。 */
   canCreate?: boolean;
 }
 
@@ -143,10 +143,13 @@ export default function CaseListNext({ rows, canCreate }: CaseListNextProps) {
         config={config}
         rows={rows}
         headerExtra={
-          <Button size="sm" className="ml-auto" onClick={() => setCreateOpen(true)}>
-            <Plus />
-            新增案件
-          </Button>
+          // 唯讀成員不顯示建立動作（docs/ui/list-spec.md 的「建立動作」：沒有權限時不顯示）。直接用網址打開對話框時，對話框寫出權限不足
+          canCreate === false ? undefined : (
+            <Button size="sm" className="ml-auto" onClick={() => setCreateOpen(true)}>
+              <Plus />
+              新增案件
+            </Button>
+          )
         }
       />
       <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} canCreate={canCreate} />
