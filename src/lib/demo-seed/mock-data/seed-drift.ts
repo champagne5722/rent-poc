@@ -45,7 +45,7 @@ export function assetDriftOf(email: AccountEmail, mock: readonly PropertyAssetRo
 
 const LEASE_EXPIRING_L05B = '「租約 60 天內到期」來自 L-05b；L-05b 在資料庫停在草稿（仲介成交說明書），所以資料庫推導為正常。';
 const VACANCY_RE17 = '「空置 77 天」的起日 2026-10-01 在資料庫沒有來源：RE-17 沒有過去的租約，也沒有公開中的刊登（資產健康度的訊號）。';
-const OVERDUE_L05E = '「應收期別逾期」來自 L-05e；資料庫已有 L-05e 未入帳的 12 月期別（入帳確認已補），但資產健康度的推導（asset-list/live-health.ts）還沒有讀逾期的訊號。';
+const OVERDUE_L05E = '「應收期別逾期」來自 L-05e；資料庫已有 L-05e 最後一個已到期、未入帳的期別，但資產健康度的推導（asset-list/live-health.ts）還沒有讀逾期的訊號（#1113）。';
 const L05D = 'L-05d 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。';
 const L05C = 'L-05c 是仲介成交的租約，要先完成不動產說明書，資料庫停在草稿（仲介成交說明書）。';
 

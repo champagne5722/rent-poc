@@ -113,7 +113,7 @@ export function buildOps(ctx: SeedCtx): Op[] {
     if (rec.kind === 'lease' && rec.endedBy === 'owner_ended') ops.push({ at: releaseAt(rec), rank: RANK.after, label: `結束 ${rec.code}`, run: () => runReleaseAsOwner(ctx, rec, releaseAt(rec)) });
     if (rec.kind === 'master_lease' && rec.state === 'closed') ops.push({ at: releaseAt(rec), rank: RANK.after, label: `結束 ${rec.code}`, run: () => runReleaseAsOwner(ctx, rec, releaseAt(rec)) });
   }
-  // 入住點交與入帳（#1205）：租賃與轉租案件生效之後，租期開始時的入住點交，與規格已付的押金與租金。
+  // 入住點交與入帳（#1205）：租賃與轉租案件生效之後，租期開始時的入住點交，押金與到期的租金。
   // 每件事排在自己的時間，案件那時還在生效中（退租與結案排在它們之後）
   for (const rec of startedRentRecs(ctx.data.cases as readonly CaseRec[])) {
     ops.push({ at: moveInAt(ctx, rec), rank: RANK.after, label: `入住點交 ${rec.code}`, run: () => runMoveIn(ctx, rec) });

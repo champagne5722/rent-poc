@@ -6,9 +6,9 @@ import { setSeedClock } from '../../../pg/seed-clock';
 import type { CaseRec } from '../cases';
 import type { CaseCode } from '../codes';
 import type { SpecDate } from '../dates';
-import { completeAtOf, contractMoments, planOf } from './case-flow';
+import { completeAtOf, planOf } from './case-flow';
 import { blocked, orgOf, record, type SeedCtx } from './ctx';
-import { asHost, at, failed, hostAuthorize, METER, StepBlocked, userIdOfParty, type MoveOutRec } from './move-out';
+import { asHost, at, failed, hostAuthorize, meterOn, StepBlocked, userIdOfParty, type MoveOutRec } from './move-out';
 
 // 租賃與轉租案件的入住點交（#1205）。每一步都是正式的寫入函式，和後台、承租人端的 route 呼叫同一組：
 // 建立草稿、填寫、送出，再由承租人確認（點交確認連結），或由業者記錄現場確認（規格寫現場確認的，例如 S-05）。
@@ -37,9 +37,7 @@ export function moveInPlanOf(rec: MoveOutRec): MoveInPlan {
 
 /** 案件的合約全員完成之後一小時：入住點交與入帳最早能做的時間（合約完成才有點交設備與押金台帳）。 */
 export function readyAtOf(ctx: SeedCtx, rec: CaseRec): Date {
-  const plan = planOf(ctx, rec);
-  const last = Math.max(completeAtOf(plan).getTime(), ...contractMoments(plan, 'completed').map((d) => d.getTime()));
-  return new Date(last + 3_600_000);
+  return new Date(completeAtOf(planOf(ctx, rec)).getTime() + 3_600_000);
 }
 
 /** 入住點交每一步的時間：點交日上午 9 點起，間隔 10 分鐘。合約在點交日當天才完成時，順延到完成之後。 */
@@ -94,8 +92,10 @@ export async function runMoveIn(ctx: SeedCtx, rec: MoveOutRec): Promise<void> {
         record(ctx, label, changed);
         return;
       }
-      if (!now.inspection && !['active', 'move_out', 'settling', 'closed'].includes(now.caseState)) {
-        throw new StepBlocked(`案件在「${now.caseState}」，還沒生效，不能做入住點交（案件生效後再補）`);
+      // 與正式函式 createInspection 相同：只有生效中的案件能建立入住點交
+      if (!now.inspection && now.caseState !== 'active') {
+        const notYet = now.caseState === 'draft' || now.caseState === 'signing';
+        throw new StepBlocked(`案件在「${now.caseState}」，${notYet ? '還沒生效，不能做入住點交（案件生效後再補）' : '已經過了生效中，不能再建立入住點交'}`);
       }
       await stepInspection(ctx, rec, caseId, now, actor, plan, times);
       changed = true;
@@ -123,7 +123,7 @@ async function stepInspection(ctx: SeedCtx, rec: MoveOutRec, caseId: string, now
     await asHost(ctx, rec, times.create, 'move_in.update', authorizeRecord, async (tx) => {
       const current = await tx.query<{ equipment_rows: { rowNo: number }[] }>(`SELECT equipment_rows FROM org.inspection_records WHERE id = $1 AND org_id = current_setting('app.org_id', true)`, [recordId]);
       const rows = (current.rows[0]?.equipment_rows ?? []).map((r) => ({ rowNo: r.rowNo, condition: '使用正常' }));
-      const updated = await updateDraft(tx, { caseId, recordId, patch: { inspectedOn: plan.on, meters: METER, rows, note: plan.note } });
+      const updated = await updateDraft(tx, { caseId, recordId, patch: { inspectedOn: plan.on, meters: meterOn(ctx, plan.on), rows, note: plan.note } });
       if (!updated.ok) failed('填寫入住點交', updated.reason);
     });
     const submitted = await asHost(ctx, rec, times.submit, 'move_in.submit', authorizeRecord, (tx) => submitInspection(tx, { caseId, recordId, actorPartyId: actor, now: times.submit }));

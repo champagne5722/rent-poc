@@ -9,11 +9,12 @@ import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import type { CaseRec, LeaseCase, SubleaseCase } from './cases';
 import type { CaseCode } from './codes';
+import { rentPlanOf, runReceipt, type ReceiptItem, type RentDue } from './seed/receipts';
 import { createSeedCtx, runMockSeedWith } from './seed/run';
 import type { SeedCtx, SeedStepResult } from './seed/ctx';
 
 // 示範種子：生效中與已結案的租約補入住點交、入帳與結算（#1205）。種子只呼叫正式的寫入函式，
-// 這裡驗：每件租賃與轉租案件有承租人已確認的入住點交、已付的期別有入帳紀錄與證明檔、押金收取有入帳紀錄、
+// 這裡驗：每件租賃與轉租案件有承租人已確認的入住點交、到期的期別有入帳紀錄與證明檔（不同執行日的期別由 seed.run-dates.test.ts 驗）、押金收取有入帳紀錄、
 // 已結案的案件有結算紀錄、重複執行不新增資料、每個組織的稽核鏈驗證通過。資料庫是 PGlite（app_rw，RLS 生效）。
 
 const NOW = new Date();
@@ -27,6 +28,8 @@ let first: SeedStepResult[];
 let second: SeedStepResult[];
 let afterFirst: Record<string, number>;
 let afterSecond: Record<string, number>;
+let kindsFirst: Record<string, number>;
+let kindsSecond: Record<string, number>;
 
 type Rent = LeaseCase | SubleaseCase;
 const rentCases = (): Rent[] =>
@@ -49,10 +52,20 @@ async function snapshot(): Promise<Record<string, number>> {
         (await tx.query<{ n: string }>(
           `SELECT count(*) AS n FROM audit.events
             WHERE action IN ('inspection.create', 'inspection.update', 'inspection.submit', 'inspection.confirm', 'inspection.confirm_on_site', 'inspection.complete', 'payment_account.register', 'ledger.entry', 'deposit.confirm')
-               OR (action = 'demo_seed.write' AND (payload->>'kind' LIKE 'move_in.%' OR payload->>'kind' = 'receipt'))`,
+               OR (action = 'demo_seed.write' AND (payload->>'kind' LIKE 'move_in.%' OR payload->>'kind' LIKE 'receipt.%'))`,
         )).rows[0].n,
       );
     });
+  }
+  return out;
+}
+
+/** 全部組織的稽核鏈裡，種子帶入時間的寫入（demo_seed.write）依種類的筆數。 */
+async function seedWriteKinds(): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  for (const org of await orgIds()) {
+    const rows = await withTx({ kind: 'org', orgId: org.id }, async (tx) => (await tx.query<{ kind: string; n: number }>(`SELECT payload->>'kind' AS kind, count(*)::int AS n FROM audit.events WHERE action = 'demo_seed.write' GROUP BY 1`)).rows);
+    for (const r of rows) out[r.kind] = (out[r.kind] ?? 0) + r.n;
   }
   return out;
 }
@@ -73,9 +86,11 @@ beforeAll(async () => {
   ctx = createSeedCtx({ now: NOW, store: createLocalFileStore(storeRoot) });
   first = await kit.asSeed(() => runMockSeedWith(ctx));
   afterFirst = await snapshot();
+  kindsFirst = await seedWriteKinds();
   ctx.steps = [];
   second = await kit.asSeed(() => runMockSeedWith(ctx));
   afterSecond = await snapshot();
+  kindsSecond = await seedWriteKinds();
 }, 600_000);
 afterAll(async () => {
   await kit.close();
@@ -131,45 +146,48 @@ describe('入住點交（#1205）', () => {
 });
 
 describe('入帳（#1205）', () => {
-  it('規格的已付期別各有一筆入帳，金額等於期別的應收金額，入帳日是規格的日期，附證明檔', async () => {
+  it('每筆租金入帳剛好配滿一個期別，附證明檔；重跑之後證明檔都還在，每筆的檔名都不同', async () => {
     const store = createLocalFileStore(storeRoot);
-    const paidByCase = new Map<string, number>();
+    const keys: string[] = [];
     for (const rec of rentCases()) {
-      const specPaid = ctx.data.receivables.filter((r) => r.case === rec.code && r.status === 'paid').sort((a, b) => a.index - b.index);
-      paidByCase.set(rec.code, specPaid.length);
       const rows = await inCaseOrg(rec, async (tx, caseId) =>
-        (await tx.query<{ amount: string; value_date: string; evidence_key: string | null; allocated: string }>(
-          `SELECT c.amount::text AS amount, to_char(c.value_date, 'YYYY-MM-DD') AS value_date, c.evidence_key,
-                  (SELECT coalesce(sum(a.amount), 0)::text FROM org.receipt_allocations a WHERE a.source_id = c.id) AS allocated
-             FROM org.receipt_confirmations c WHERE c.case_id = $1 AND c.purpose = 'rent' AND c.org_id = current_setting('app.org_id', true) ORDER BY c.value_date, c.id`,
+        (await tx.query<{ amount: string; evidence_key: string | null; allocated: string; periods: number }>(
+          `SELECT c.amount::text AS amount, c.evidence_key, coalesce(sum(a.amount), 0)::text AS allocated, count(a.id)::int AS periods
+             FROM org.receipt_confirmations c LEFT JOIN org.receipt_allocations a ON a.source_id = c.id
+            WHERE c.case_id = $1 AND c.purpose = 'rent' AND c.org_id = current_setting('app.org_id', true) GROUP BY c.id`,
           [caseId],
         )).rows,
       );
-      expect(rows.map((r) => r.value_date), rec.code).toEqual(specPaid.map((r) => r.paidOn));
+      expect(rows.length, rec.code).toBeGreaterThan(0);
       for (const row of rows) {
+        expect(row, rec.code).toMatchObject({ allocated: row.amount, periods: 1 });
         expect(row.evidence_key, rec.code).not.toBeNull();
         expect(await store.exists(parseObjectKey(row.evidence_key!)), rec.code).toBe(true);
-        // 每筆都完整配到一個期別，沒有預收或零頭
-        expect(row.allocated, rec.code).toBe(row.amount);
+        keys.push(row.evidence_key!);
       }
     }
-    expect(paidByCase.get('L-05e')).toBeGreaterThan(0);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('L-05e 的 12 月期別維持未入帳，其餘期別已入帳', async () => {
-    const rec = rentCases().find((r) => r.code === 'L-05e')!;
-    const periods = await inCaseOrg(rec, async (tx, caseId) =>
-      (await tx.query<{ period_key: string; paid: string }>(
-        `SELECT p.period_key, coalesce((SELECT sum(a.amount) FROM org.receipt_allocations a WHERE a.period_id = p.id AND a.active), 0)::text AS paid
-           FROM org.receivable_periods p WHERE p.case_id = $1 AND p.org_id = current_setting('app.org_id', true) ORDER BY p.period_start`,
-        [caseId],
-      )).rows,
-    );
-    const unpaid = ctx.data.receivables.filter((r) => r.case === 'L-05e' && r.status === 'unpaid');
-    expect(unpaid).toHaveLength(1);
-    const paidCount = ctx.data.receivables.filter((r) => r.case === 'L-05e' && r.status === 'paid').length;
-    expect(periods.slice(0, paidCount).every((p) => Number(p.paid) > 0)).toBe(true);
-    expect(Number(periods[paidCount].paid), JSON.stringify(periods)).toBe(0);
+  it('到期未付的期別只有 L-05e 的一期', async () => {
+    const today = taipeiDay(NOW);
+    const unpaid: { code: string; key: string }[] = [];
+    const lastDue = new Map<string, string>();
+    for (const rec of rentCases()) {
+      const periods = await inCaseOrg(rec, async (tx, caseId) =>
+        (await tx.query<{ period_key: string; due: string; amount: string; paid: string }>(
+          `SELECT p.period_key, to_char(p.due_date, 'YYYY-MM-DD') AS due, p.amount::text AS amount,
+                  coalesce((SELECT sum(a.amount) FROM org.receipt_allocations a WHERE a.period_id = p.id AND a.active), 0)::text AS paid
+             FROM org.receivable_periods p WHERE p.case_id = $1 AND p.state = 'active' AND p.org_id = current_setting('app.org_id', true) ORDER BY p.period_start`,
+          [caseId],
+        )).rows,
+      );
+      const due = periods.filter((p) => p.due <= today);
+      expect(due.length, rec.code).toBeGreaterThan(0);
+      lastDue.set(rec.code, due.at(-1)!.period_key);
+      for (const p of due) if (p.paid !== p.amount) unpaid.push({ code: rec.code, key: p.period_key });
+    }
+    expect(unpaid).toEqual([{ code: 'L-05e', key: lastDue.get('L-05e') }]);
   });
 
   it('押金的收取有入帳紀錄：每件案件一筆，金額與入帳日照規格，附證明檔', async () => {
@@ -224,6 +242,18 @@ describe('缺口清單與重複執行（#1205）', () => {
     expect(afterSecond).toEqual(afterFirst);
   });
 
+  it('稽核鏈的寫入種類照實際的動作記：入住點交、退租與入帳各有紀錄，第二次執行不增加', () => {
+    const kinds = ['move_in.create', 'move_in.update', 'move_in.submit', 'move_in.confirm', 'move_in.on_site', 'receipt.confirm', 'move_out.start', 'move_out.create', 'move_out.update', 'move_out.submit', 'move_out.confirm', 'move_out.external', 'move_out.settle'];
+    for (const kind of kinds) {
+      expect(kindsFirst[kind] ?? 0, kind).toBeGreaterThan(0);
+      expect(kindsSecond[kind], kind).toBe(kindsFirst[kind]);
+    }
+    // 退租的前綴只給退租的步驟
+    expect(Object.keys(kindsSecond).filter((k) => k.startsWith('move_out.') && !kinds.includes(k))).toEqual([]);
+    // 上面的快照數的是同一批事件，不是 0 筆對 0 筆
+    expect(Object.entries(afterFirst).filter(([k]) => k.endsWith('/audit')).reduce((sum, [, n]) => sum + n, 0)).toBeGreaterThan(0);
+  });
+
   it('做不到的項目兩次相同', () => {
     const blockedOf = (steps: SeedStepResult[]) => steps.filter((s) => s.result === 'blocked').map((s) => s.step);
     expect(blockedOf(second)).toEqual(blockedOf(first));
@@ -236,5 +266,38 @@ describe('缺口清單與重複執行（#1205）', () => {
       const report = await withTx({ kind: 'org', orgId: org.id }, (tx) => verifyChain(tx));
       expect(report, org.name).toMatchObject({ ok: true });
     }
+  });
+});
+
+// 這一段會多寫一筆入帳，所以排在最後
+describe('入帳的邊界情況（#1205）', () => {
+  const unpaidItem = (over: Partial<RentDue> = {}): ReceiptItem => {
+    const rec = rentCases().find((r) => r.code === 'L-05e')!;
+    const period = { ...rentPlanOf(ctx, rec).unpaid[0], ...over };
+    return { rec, purpose: 'rent', period, valueDate: period.valueDate, externalId: `test-${period.periodKey}-${period.dueOn}`, label: '入帳確認：測試' };
+  };
+
+  it('同一案件有兩個不同的做不到原因時，兩個都留著；同一個原因只記一次', async () => {
+    ctx.steps = [];
+    const missing = unpaidItem({ periodKey: '1999-01' });
+    const mismatch = unpaidItem({ dueOn: '1999-01-05' });
+    await kit.asSeed(async () => {
+      for (const item of [missing, mismatch, missing]) await runReceipt(ctx, item);
+    });
+    const reasons = ctx.steps.map((s) => s.reason ?? '');
+    expect(ctx.steps.every((s) => s.result === 'blocked' && s.step === '入帳確認：L-05e')).toBe(true);
+    expect(reasons).toHaveLength(2);
+    expect(reasons[0]).toContain('沒有 1999-01 的應收期別');
+    expect(reasons[1]).toContain('到期日');
+  });
+
+  it('同一筆入帳同時送兩次：只入帳一筆，後到的只刪自己的檔，已入帳的證明還在', async () => {
+    const item = unpaidItem();
+    ctx.steps = [];
+    await kit.asSeed(() => Promise.all([runReceipt(ctx, item), runReceipt(ctx, item)]));
+    expect(ctx.steps.map((s) => s.result).sort()).toEqual(['created', 'exists']);
+    const rows = await inCaseOrg(item.rec, async (tx) => (await tx.query<{ evidence_key: string }>(`SELECT evidence_key FROM org.receipt_confirmations WHERE external_id = $1`, [item.externalId])).rows);
+    expect(rows).toHaveLength(1);
+    expect(await createLocalFileStore(storeRoot).exists(parseObjectKey(rows[0].evidence_key))).toBe(true);
   });
 });
