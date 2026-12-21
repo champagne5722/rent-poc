@@ -18,6 +18,7 @@ import { addDays, type SpecDate } from './dates';
 import { buildOps, runOps } from './seed/chronicle';
 import type { SeedCtx, SeedStepResult } from './seed/ctx';
 import { createSeedCtx, runMockSeedWith, taipeiDate } from './seed/run';
+import { seedSigning } from './seed/signing';
 
 // 示範種子和規格的故事一致（#1231）：重送的合約 L-04、草稿的內容 L-03、P-03、R-03、提前終止 M-06b、
 // 退租點交的冷氣故障與之後的汰換 L-06a、合夥人、詢問者與刊登的文字、代建報修的代操作標示。
@@ -302,6 +303,40 @@ describe('重送的合約：中斷後重跑，與舊版種子建的資料', () =
       const ctx = createSeedCtx({ now, store });
       await kit.asSeed(() => runMockSeedWith(ctx, { skipAcceptance: true }));
       expect(await contractsOf(ctx)).toEqual(before);
+    });
+  }, 180_000);
+
+  /** 示範站上有人替承租人按了拒簽：最新那一份簽署中的合約被拒簽。 */
+  const declineLatest = async (ctx: SeedCtx) => {
+    const d = ctx.orgs.get('D')!;
+    const id = await withTx({ kind: 'org', orgId: d.orgId, partyId: d.admin.partyId }, async (tx) =>
+      (await tx.query<{ id: string }>('SELECT id FROM org.contracts WHERE case_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1', [ctx.cases.get('L-04')])).rows[0].id,
+    );
+    await kit.asSeed(() => seedSigning(ctx, 'D').signing.simulateEvent({ type: 'contract', id }, 'declined', '改變主意', { at: ctx.now }));
+  };
+
+  it('重送的那一份在兩次執行之間被拒簽：重跑仍是兩份，不再複製', async () => {
+    await withStore(async (store) => {
+      const now = new Date();
+      const ctx = createSeedCtx({ now, store });
+      await kit.asSeed(() => runMockSeedWith(ctx, { skipAcceptance: true }));
+      await declineLatest(ctx);
+      const again = createSeedCtx({ now, store });
+      await kit.asSeed(() => runMockSeedWith(again, { skipAcceptance: true }));
+      expect(await contractsOf(again)).toEqual([{ status: 'declined', rent: 15000 }, { status: 'declined', rent: 11500 }]);
+    });
+  }, 180_000);
+
+  it('舊版種子建的單一合約被拒簽：重跑仍是一份，不複製', async () => {
+    await withStore(async (store) => {
+      const now = new Date();
+      const old = createSeedCtx({ now, store });
+      old.data = { ...old.data, contracts: old.data.contracts.map((c) => (c.case === 'L-04' ? { ...c, derivedFrom: undefined } : c)) } as unknown as typeof old.data;
+      await kit.asSeed(() => runMockSeedWith(old, { skipAcceptance: true }));
+      await declineLatest(old);
+      const ctx = createSeedCtx({ now, store });
+      await kit.asSeed(() => runMockSeedWith(ctx, { skipAcceptance: true }));
+      expect(await contractsOf(ctx)).toEqual([{ status: 'declined', rent: 11500 }]);
     });
   }, 180_000);
 });

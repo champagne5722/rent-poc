@@ -53,7 +53,7 @@ export function draftFillAtOf(ctx: SeedCtx, rec: CaseRec): Date {
   return deliveredOn ? noon(deliveredOn) : new Date(createAtOf(ctx, rec).getTime() + 3_600_000);
 }
 
-/** 一件草稿的內容。已填過（合約有次承租人）就不再動。 */
+/** 一件草稿的內容。已填過就不再動：轉租看有沒有次承租人，步驟 3 沒有交付日的看有沒有租金，其他看有沒有記交付日。 */
 export async function fillDraft(ctx: SeedCtx, rec: CaseRec): Promise<void> {
   const caseId = ctx.cases.get(rec.code as CaseCode);
   if (!caseId) return;

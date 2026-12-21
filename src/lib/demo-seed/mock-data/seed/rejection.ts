@@ -37,11 +37,10 @@ export async function driveRejection(ctx: SeedCtx, s: SeedSigning, input: DriveI
   let contract = await read();
   const subject = { type: 'contract', id: contractId } as const;
 
-  if (contract.status !== 'declined') {
-    const copies = await s.inOrg(async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.contracts WHERE case_id = $1', [input.caseId])).rows[0].n);
-    const untouched = contract.status === 'draft' && contract.signature_fields.length === 0;
-    if (copies > 1 || !(untouched || (contract.fields as { rent?: unknown }).rent === plan.rent)) return { done: true, acted };
-  }
+  // 只處理租金寫錯的第一份（或還沒填的空白草稿）。重送的那一份、舊版種子建的單一合約，不論現在是什麼狀態（含之後被拒簽）都不動
+  const count = await s.inOrg(async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.contracts WHERE case_id = $1', [input.caseId])).rows[0].n);
+  const untouched = contract.status === 'draft' && contract.signature_fields.length === 0;
+  if (count > 1 || !(untouched || (contract.fields as { rent?: unknown }).rent === plan.rent)) return { done: true, acted };
   if (contract.status === 'draft') {
     if (contract.signature_fields.length === 0) {
       if (!reached(plan.prepareAt)) return { done: false, acted };
