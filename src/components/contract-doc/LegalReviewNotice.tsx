@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 export default function LegalReviewNotice({ notice }: { notice: string | null | undefined }) {
   if (!notice) return null;
   return (
-    <Alert role="status">
+    <Alert role="note">
       <TriangleAlert aria-hidden />
       <AlertDescription>{notice}</AlertDescription>
     </Alert>
