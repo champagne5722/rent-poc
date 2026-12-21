@@ -200,8 +200,8 @@ export const AUDIT_ACTIONS = [
   'sublease_owner_notice.record_external', // 業者記錄系統外的書面通知（MIL-259）。payload 放通知 ID、合約 ID、通知方式與是否附憑證，不放備註、檔名與憑證的 key
   'sublease_owner_notice.evidence_read', // 主辦組織的成員讀憑證，在讀檔之前寫入（MIL-259）。payload 放案件 ID 與通知 ID
 
-  // 轉租生效時把附件二交給次承租人（#1053，條例第 29 條第 2 項）：payload 只放 ID 與方式，不放收件地址、姓名與連結碼
-  'sublease_consent_delivery.create', // 案件生效時產生交付。payload 放交付 ID、文件 ID 與 status（queued、awaiting_link、no_file）
+  // 把附件二交給轉租案件的承租人與共同承租人（#1053，條例第 29 條第 2 項）：payload 只放 ID 與方式，不放收件地址、姓名與連結碼
+  'sublease_consent_delivery.create', // 系統產生交付：送簽、生效時補漏、加入共同承租人、更正 email。payload 放交付 ID、文件 ID、origin 與 status（queued、awaiting_link、no_file）
   'sublease_consent_delivery.resend', // 業者重寄交付信。payload 放交付 ID 與文件 ID
   'sublease_consent_delivery.link_issue', // 業者取得連結自己轉交。payload 放交付 ID 與文件 ID
   'sublease_consent_delivery.send', // 交付信已寄出。payload 放交付 ID

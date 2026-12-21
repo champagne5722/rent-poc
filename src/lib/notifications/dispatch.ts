@@ -78,7 +78,7 @@ export async function dispatchNotificationEmail(
     if (email.kind === CONSENT_DELIVERY_KIND) {
       const text = await composeConsentMail(tx, email.id, email.body_text);
       if (text === null) {
-        await completeOutbox(tx, row.id, { status: 'skipped', note: '已有新的交付，或平台不寄信，這封信不再寄' });
+        await completeOutbox(tx, row.id, { status: 'skipped', note: '已有新的交付、收件人或契約已更換，或平台不寄信，這封信不再寄' });
         return null;
       }
       return { row, email: { ...email, body_text: text } };

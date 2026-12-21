@@ -4,6 +4,7 @@ import { addCaseMember, findOrCreateParty, getCase, normalizePartyEmail } from '
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
+import { dispatchConsentMails } from '@/lib/sublease-consent-delivery/dispatch';
 
 // 出租人加入共同承租人（MIL-115，ADR-0023 決議 5）。權限是 case_member.manage：主辦組織的 admin、staff。
 // 本票只開放共同承租人。簽章人員與經紀業者的指派屬 MIL-116。
@@ -12,7 +13,8 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   if (!id) return caseNotFound();
   const body = await readJson(request);
   const input = typeof body === 'object' && body !== null ? (body as { email?: unknown; name?: unknown }) : {};
-  return inOrgTxAs(async (tx, rc) => {
+  let orgId: string | null = null;
+  const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'case_member.manage', { type: 'case', id });
     const record = await getCase(tx, id);
     if (!record || record.kind !== 'lease') return caseNotFound();
@@ -25,6 +27,10 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     const partyId = await findOrCreateParty(tx, email, name);
     const added = await addCaseMember(tx, id, { partyId, relation: 'co_lessee' }, { actor: { partyId: rc.partyId } });
     if (!added) return jsonError(409, '這位共同承租人已經在案件中');
+    orgId = rc.orgId;
     return jsonOk({ data: { partyId } }, { status: 201 });
   });
+  // 轉租：加入時排入的附件二交付信馬上派送（#1053）
+  if (orgId !== null) await dispatchConsentMails(orgId, id);
+  return response;
 }

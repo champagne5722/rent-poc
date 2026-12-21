@@ -450,7 +450,7 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   },
   'sublease_consent_delivery.send': {
     personas: hostWriters('sublease'),
-    states: { lease: OPERATING, management: [] },
+    states: { lease: ['signing', ...OPERATING], management: [] },
   },
   // 轉租簽約後通知屋主（MIL-211 資料段二甲）：只有轉租案件的主辦組織。屋主、承租人與其他成員一律否
   'sublease_owner_notice.read': {

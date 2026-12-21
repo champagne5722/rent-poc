@@ -2,7 +2,7 @@ import { openCaseLedger } from '../case-ledger/open';
 import { getContract } from '../contracts';
 import { completeRequestForCase } from '../mandate-requests/link-repository';
 import type { OrgTx } from '../pg/with-tx';
-import { deliverConsentOnActivation } from '../sublease-consent-delivery/deliver';
+import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
 import { queueOwnerNoticeOnCompletion } from '../sublease-owner-notice/queue';
 import { isLeaseFamilyContract } from '../types';
 import { getCase, getCaseSourceRequestId } from './repository';
@@ -26,8 +26,8 @@ export async function onCaseActivated(tx: OrgTx, caseId: string, processedAt: Da
   // 轉租：排入「通知屋主」的 email（條例第 29 條第 3 項，30 日內）。通知失敗不讓簽完事件回滾（內有 SAVEPOINT）。
   // 包租到期與否不影響完成：送簽之後、簽完之前包租到期，照常完成（法律事實優先）
   await queueOwnerNoticeOnCompletion(tx, caseId, processedAt);
-  // 轉租：把附件二交給次承租人（條例第 29 條第 2 項，#1053）。同樣不讓簽完事件回滾
-  await deliverConsentOnActivation(tx, caseId, processedAt);
+  // 轉租：附件二在送簽時已經交付，這裡只補還沒有有效交付的收件人（條例第 29 條第 2 項，#1053）。同樣不讓簽完事件回滾
+  await deliverMissingConsents(tx, caseId, 'case_activated', processedAt);
   await openLedger(tx, caseId);
 }
 

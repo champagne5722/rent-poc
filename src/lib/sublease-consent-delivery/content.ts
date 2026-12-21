@@ -1,4 +1,5 @@
 // 附件二的交付信（#1053，條例第 29 條第 2 項、ADR-0100 決議 5）。純函式，沒有 I/O。
+// 送簽時就寄，之後也會重寄，所以內文不寫契約有沒有生效。
 // 信裡只有業者名稱、租賃標的地址與連結，不放次承租人與出租人的姓名、租金與契約的其他內容。
 
 import { SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
@@ -20,8 +21,7 @@ export function buildConsentDeliveryMail(input: { operatorName: string; property
     subject: `轉租同意確認書：${address}`,
     text: [
       '您好。',
-      `您與${operator}簽訂的住宅轉租契約書已生效。`,
-      `${operator}依法把出租人同意轉租的書面文件交給您。`,
+      `${operator}與您簽訂住宅轉租契約書，依法把出租人同意轉租的書面文件交給您。`,
       '',
       `文件：${SUBLEASE_CONSENT_TEMPLATE.name}`,
       `租賃標的：${address}`,

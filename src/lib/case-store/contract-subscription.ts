@@ -10,6 +10,7 @@ import { isCalendarDate } from '../review-period';
 import { justActivated, onCaseActivated } from './activation';
 import { addCaseMember } from './commands';
 import { dispatch } from './dispatch';
+import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
 import { findOrCreateParty, getCaseSourceRequestId, normalizePartyEmail, setMandateTerm, updateLeaseTerms } from './repository';
 
 // 案件對合約的訂閱（ADR-0016 決議 11，MIL-115）：送簽、全員完成、拒簽、撤回。
@@ -56,9 +57,12 @@ export async function onContractSentForCase(tx: OrgTx, contract: Contract, at?: 
 
   const { fields } = contract;
   // 乙方 email 格式不符時不建 party，也不擋送簽：合約已經送出，簽署以服務商寄的連結為準
-  if (normalizePartyEmail(fields.tenantEmail) === null) return;
-  const partyId = await findOrCreateParty(tx, fields.tenantEmail, fields.tenantName);
-  await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now });
+  if (normalizePartyEmail(fields.tenantEmail) !== null) {
+    const partyId = await findOrCreateParty(tx, fields.tenantEmail, fields.tenantName);
+    await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now });
+  }
+  // 轉租：簽訂契約書時就要把附件二交給承租人（條例第 29 條第 2 項，#1053）。承租人加入之後才知道交給誰。交付失敗不讓送簽回滾
+  await deliverMissingConsents(tx, caseId, 'contract_sent', now);
 }
 
 /** 格式不符不擋送簽：必填檢核在送簽前已經做過。 */

@@ -1,4 +1,4 @@
-// 轉租生效時把附件二交給次承租人的紀錄與連結（#1053，migration 0420）。
+// 把附件二交給轉租案件承租人與共同承租人的紀錄與連結（#1053，migration 0420）。
 import { createHash } from 'node:crypto';
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { newUlid } from '../ulid';
@@ -8,7 +8,7 @@ import type { CaseScopedRead, ControlTableException, OrgTableCase, RlsRegistrati
 // 編號不得與其他模組的滲透 party 相同（PEN1 到 PEN6 已被占用）
 const PENETRATION_PARTY = '0000000000000000000000PEN7';
 
-/** 包租案件有已簽完的附件二，轉租案件連到它並已生效，業者取得一次連結。觸發器逐項檢查這些條件。 */
+/** 包租案件有已簽完的附件二，轉租案件連到它，契約書已完成，業者取得一次連結。觸發器逐項檢查這些條件。 */
 async function seedDelivery(tx: OrgTx, orgId: string): Promise<string> {
   await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'penetration-consent@example.com', '滲透測試包租業者') ON CONFLICT DO NOTHING`, [PENETRATION_PARTY]);
   await tx.query(`SELECT set_config('app.party_id', $1, true)`, [PENETRATION_PARTY]);
@@ -28,8 +28,8 @@ async function seedDelivery(tx: OrgTx, orgId: string): Promise<string> {
   await tx.query(`UPDATE org.documents SET status = 'completed', completed_at = now() WHERE id = $1`, [documentId]);
   // 碼的雜湊在 control.sublease_consent_link_routes 全域唯一，所以含組織編號。兩個組織各寫一列都要成功
   await tx.query(
-    `INSERT INTO org.sublease_consent_deliveries (id, org_id, case_id, document_id, origin, requested_by_party_id, code_hash) VALUES ($1, $2, $3, $4, 'link', $5, $6)`,
-    [id, orgId, caseId, documentId, PENETRATION_PARTY, createHash('sha256').update(`penetration-consent:${orgId}`).digest('hex')],
+    `INSERT INTO org.sublease_consent_deliveries (id, org_id, case_id, contract_id, document_id, origin, requested_by_party_id, code_hash) VALUES ($1, $2, $3, $7, $4, 'link', $5, $6)`,
+    [id, orgId, caseId, documentId, PENETRATION_PARTY, createHash('sha256').update(`penetration-consent:${orgId}`).digest('hex'), contractId],
   );
   return id;
 }

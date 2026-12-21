@@ -61,6 +61,7 @@ export const SUBLEASE_CONSENT_DELIVERY_EVENT_LABELS = {
   awaiting_link: '沒有寄信，待業者取得連結轉交',
   link_issued: '業者已取得連結轉交',
   no_file: '沒有電子檔，待業者交付紙本',
+  failed: '系統沒有產生交付，待業者重寄或取得連結轉交',
 } as const;
 export type SubleaseConsentDeliveryEventStatus = keyof typeof SUBLEASE_CONSENT_DELIVERY_EVENT_LABELS;
 
