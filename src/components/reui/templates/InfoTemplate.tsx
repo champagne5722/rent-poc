@@ -222,7 +222,9 @@ function FactList({ facts }: { facts: readonly (InfoFact & { href?: string; exte
 function AsideBlock({ title, children, theme }: { title: string; children: ReactNode; theme?: DsTheme }) {
   return (
     <section aria-label={title} className={cn('flex flex-col gap-1 border-b p-4 last:border-b-0', theme === 'reui' && 'gap-2')}>
-      <h2 className={cn(theme === 'reui' ? 'text-sm font-medium' : 'text-xs font-medium text-muted-foreground')}>{title}</h2>
+      <h2 data-type={theme === 'reui' ? 'title' : undefined} className={cn(theme !== 'reui' && 'text-xs font-medium text-muted-foreground')}>
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -243,13 +245,14 @@ function AsideBody({ aside, theme }: { aside: InfoAside; theme?: DsTheme }) {
               const body = (
                 <>
                   {theme === 'reui' && item.state === 'current' ? <CircleDot aria-hidden className="size-4 shrink-0 text-primary" /> : STEP_ICON[item.state]}
-                  <span className={cn('min-w-0 flex-1 truncate', item.state === 'current' && 'font-medium')}>{item.title}</span>
+                  <span className={cn('min-w-0 flex-1 truncate', item.state === 'current' && (theme === 'reui' ? 'font-semibold' : 'font-medium'))}>{item.title}</span>
                   {item.note && <span className="shrink-0 text-xs text-muted-foreground">{item.note}</span>}
                 </>
               );
-              // reui：目前這一步有品牌色的淡底與品牌色的文字，一眼看得出在哪一步
+              // reui：目前這一步有資訊色的淡底與文字（主題檔的 [data-current]），項目名稱加粗，一眼看得出在哪一步；文字對底色 5:1 以上。
+              // 其他主題沒有這個底色，與原本相同
               const current = theme === 'reui' && item.state === 'current';
-              const rowClass = cn('flex min-h-8 items-center gap-2 rounded-md px-2 text-sm', current && 'bg-primary/10 font-medium text-primary');
+              const rowClass = 'flex min-h-8 items-center gap-2 rounded-md px-2 text-sm';
               return (
                 <li key={item.key} aria-current={item.state === 'current' ? 'step' : undefined} data-current={current || undefined}>
                   {item.href ? (
@@ -491,7 +494,7 @@ export default function InfoTemplate({ mode = 'detail', list, breadcrumb, crumb,
 
   // 一顆按鈕：有網址時是連結，有 form 時送出內容欄的那張表單
   const actionNode = action ? (
-    <Button asChild={Boolean(action.href)} type={action.href ? undefined : action.form ? 'submit' : 'button'} form={action.href ? undefined : action.form} onClick={action.onClick} disabled={action.disabled}>
+    <Button size={theme === 'reui' ? 'lg' : undefined} asChild={Boolean(action.href)} type={action.href ? undefined : action.form ? 'submit' : 'button'} form={action.href ? undefined : action.form} onClick={action.onClick} disabled={action.disabled}>
       {action.href ? <Link href={action.href}>{action.label}</Link> : action.label}
     </Button>
   ) : null;

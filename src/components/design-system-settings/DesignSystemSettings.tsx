@@ -51,7 +51,7 @@ function BrandEditor({ theme, ...initial }: DesignSystemViewInput & { theme?: Ds
   };
   const onReset = () => void send('DELETE', null, 'reset');
 
-  return <SingleTemplate {...designSystemView(props, state, { onInput, onSave, onReset })} theme={theme} />;
+  return <SingleTemplate {...designSystemView({ ...props, theme }, state, { onInput, onSave, onReset })} theme={theme} />;
 }
 
 export default function DesignSystemSettings(props: DesignSystemSettingsProps) {

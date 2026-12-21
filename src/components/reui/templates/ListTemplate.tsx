@@ -112,7 +112,7 @@ export default function ListTemplate({ title, crumb, action, views, filterLabel 
     return () => document.removeEventListener('click', onClick);
   }, [orderKey]);
   const actionNode: ReactNode = action ? (
-    <Button asChild>
+    <Button asChild size={theme === 'reui' ? 'lg' : undefined}>
       <Link href={action.href}>{action.label}</Link>
     </Button>
   ) : null;

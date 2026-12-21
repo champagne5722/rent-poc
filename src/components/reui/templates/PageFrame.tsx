@@ -11,6 +11,8 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 // 右欄只有資訊頁有（#1128 第三節）：寬度是主題的 --aside-width，視窗窄於 lg 時收起，由版型提供開關。
 // data-ds="linear" 讓主題檔的值生效（theme-linear.css），data-template 讓渲染後量測知道這是哪一種版型。
 // data-variant 是版型的變體（單欄的 settings，#1132）：渲染後量測用它判斷這一頁能不能有可填元素（G8）。
+// 頁首右端到卡片右緣的距離讀代號 --header-edge-x：預設 10px（theme-linear.css），reui 是 12px，與左端的側欄開關一致（theme-reui.css）。
+// reui 的頁面標題（h1）用 data-type="page-title"，字級與字重在主題檔的標題三級（頁面 20px／600、區塊 16px／600、內文 14px／400）。
 // frame-fill：後台外框看到這個類別就把自己的頂部列讓給這一列，只留側欄開關（AppShell.module.css）。它要求頁首是它的直接子層。
 export type TemplateKind = 'list' | 'info' | 'single';
 
@@ -58,7 +60,7 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
   );
   return (
     <ReuiRoot data-ds="linear" data-theme={theme === 'reui' ? 'reui' : undefined} data-template={template} data-variant={variant} className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
-      <header data-slot="page-header" className="flex h-(--shell-header-height) shrink-0 items-center gap-2 border-b pr-2.5">
+      <header data-slot="page-header" className="flex h-(--shell-header-height) shrink-0 items-center gap-2 border-b pr-(--header-edge-x)">
         {breadcrumb ? (
           <Breadcrumb className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap">
@@ -86,7 +88,7 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
             </BreadcrumbList>
           </Breadcrumb>
         ) : (
-          <h1 data-slot="page-name" className={theme === 'reui' ? 'truncate text-base font-medium' : 'truncate text-sm font-medium'}>
+          <h1 data-slot="page-name" data-type={theme === 'reui' ? 'page-title' : undefined} className={theme === 'reui' ? 'truncate' : 'truncate text-sm font-medium'}>
             {title}
           </h1>
         )}
@@ -107,7 +109,8 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
             data-placement="inline"
             aria-label="屬性"
             aria-busy={asideBusy || undefined}
-            className={`hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block${theme === 'reui' ? ' bg-card' : ''}`}
+            className={`hidden w-(--aside-width) shrink-0 overflow-y-auto border-l lg:block`}
+            data-layer={theme === 'reui' ? 'aside' : undefined}
           >
             {aside}
           </aside>

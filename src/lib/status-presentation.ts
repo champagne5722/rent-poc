@@ -32,6 +32,20 @@ import {
 export const STATUS_TONES = ['neutral', 'progress', 'success', 'warning', 'error'] as const;
 export type StatusTone = (typeof STATUS_TONES)[number];
 
+/**
+ * 色調對到後台設計系統的四種狀態色（#1132，ReUI 主題的語意代號第 3 組）：資訊、成功、警告、危險。中性（灰階）不屬於四種，維持 ReUI 的淡灰標籤。
+ * 這是業務狀態對到狀態色的唯一對照表：狀態標籤的 data-tone 照色調名稱寫出，src/components/reui/theme-reui.css 的 --tone-* 規則
+ * 照這張表接到 --state-*，兩邊是否一致由 src/lib/ui-structure/reui-tokens.guard.test.ts 檢查。
+ */
+export type DesignState = 'info' | 'success' | 'warning' | 'danger';
+export const TONE_STATE: Record<StatusTone, DesignState | null> = {
+  neutral: null,
+  progress: 'info',
+  success: 'success',
+  warning: 'warning',
+  error: 'danger',
+};
+
 /** 狀態種類與各自的狀態值。新增種類在這裡加一列，並在下方 PRESENTATION 補表。 */
 export interface StatusValues {
   /** 合約狀態。 */
@@ -272,6 +286,11 @@ const TONE_TAG_COLORS: Record<StatusTone, TagColor> = {
 };
 
 export const toneTagColor = (tone: StatusTone): TagColor => TONE_TAG_COLORS[tone];
+
+/** 某一種狀態有哪些值，依表中的順序。 */
+export function statusValues<K extends StatusKind>(kind: K): StatusValues[K][] {
+  return Object.keys(PRESENTATION[kind]) as StatusValues[K][];
+}
 
 /** 某一種狀態的「值 → 名稱」對照。給仍用舊 LABELS 常數的呼叫端，讓名稱只有一份定義。 */
 export function statusLabelMap<K extends StatusKind>(kind: K): Record<StatusValues[K], string> {
