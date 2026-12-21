@@ -10,7 +10,7 @@
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
-import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
@@ -45,13 +45,12 @@ const sessions = {}; // 登入成功的帳號 -> { context, page }
 // leaseCase：「簽完到合約生效」那一項剛生效的案件編號，給後面的生命週期項目走入住點交到結案（#1045）
 const state = { caseLinks: [], propertyLinks: [], signLink: null, leaseCase: null };
 
-const newContext = async (extra = {}) => {
+const newContext = async () => {
   const context = await browser.newContext({
     baseURL: ORIGIN,
     viewport: { width: 1440, height: 900 },
     locale: 'zh-TW',
     timezoneId: 'Asia/Taipei',
-    ...extra,
   });
   await installOriginAuth(context, AUTH);
   return context;
@@ -72,9 +71,9 @@ async function fetchLogin(withAuth) {
 }
 
 /** 驗證碼存在各實例自己的記憶體，/demo/otp 可能打到另一個實例，所以整段登入能重做。 */
-async function login(key, contextOptions = {}) {
+async function login(key) {
   const email = ACCOUNTS[key];
-  const context = await newContext(contextOptions);
+  const context = await newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   let lastError;
@@ -209,18 +208,19 @@ await check('下載已簽 PDF', async () => {
 }, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
 
 // #1132：設計系統展示站。平台營運者 admin@example.com 登入後只看展示站：不帶參數開總覽，按頁首的「ReUI 預設」，逐頁開 8 頁，最後切回「Linear 尺寸」。
-// 除了切換尺寸不按任何會寫入的動作（品牌色不儲存）。有設 DEMO_SCREENSHOT_DIR 時每頁以 1440x900、deviceScaleFactor 2 存整頁截圖。排在點點簽等長時間項目之前。
-const SHOT_DIR = process.env.DEMO_SCREENSHOT_DIR ?? '';
+// 除了切換尺寸不按任何會寫入的動作（品牌色不儲存）。不存截圖、不上傳成品；每頁量到的值（頁首高、標題、內文、按鈕高、文字色）和 theme-reui.css 比對，寫進摘要那一列。
+// 排在點點簽等長時間項目之前。
+const DS_EXPECTED = loadExpected();
 const DS_LOGIN = '設計系統展示站：平台營運者登入';
 const DS_SWITCH = `設計系統展示站：切到「ReUI 預設」`;
-await check(DS_LOGIN, () => login('operator', { deviceScaleFactor: 2 }), [FIRST_LAYER]);
+await check(DS_LOGIN, () => login('operator'), [FIRST_LAYER]);
 await check(DS_SWITCH, async () => {
   const { page } = sessions.operator;
   await openOverview(page);
   await switchTheme(page, 'reui');
 }, [DS_LOGIN]);
 for (const spec of DESIGN_SYSTEM_PAGES) {
-  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { shotDir: SHOT_DIR }), [DS_SWITCH]);
+  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { expected: DS_EXPECTED }), [DS_SWITCH]);
 }
 await check('設計系統展示站：切回「Linear 尺寸」', () => switchTheme(sessions.operator.page, 'linear'), [DS_SWITCH]);
 

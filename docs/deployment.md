@@ -485,7 +485,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 - 設計系統展示站（#1132）：`acceptance` 在點點簽項目之前，另外以示範站的平台營運者 `admin@example.com` 登入（和其他帳號一樣走 email 驗證碼，帳號由 `PLATFORM_OPERATOR_EMAILS` 指定），只看 `/settings/design-system`。順序：不帶參數開總覽、按頁首的「ReUI 預設」、確認頁面有 `[data-theme="reui"]`；逐頁開總覽、`/tokens`、`/components/button`、`/components/input`、`/templates/single`、`/templates/list`、`/templates/info`、`/templates/info?mode=guided`，每頁一項，必須回應成功、沒被導向登入、有 ReUI 主題、有 h1 或麵包屑、沒有「沒有權限」的提示；最後切回「Linear 尺寸」，確認 ReUI 主題消失。
   - 切換記在瀏覽器的 cookie（`ds-theme`）與網址參數 `theme`，所以逐頁開啟時網址不帶參數。
   - 只看，不寫入：除了切換尺寸，不按任何動作，品牌色不儲存。
-  - 截圖：環境變數 `DEMO_SCREENSHOT_DIR` 有設時，每頁以 1440x900、deviceScaleFactor 2 存整頁截圖，檔名 `demo-design-system-<頁>.png`，`demo-acceptance.yml` 把它們上傳成 artifact `demo-design-system-screenshots`（保留 7 天，沒有檔案時只警告）。`/demo/otp` 與登入頁不截圖。上傳的步驟只收這個資料夾的 png，不碰驗證用密碼（`workflows-secret.test.mjs` 檢查）。
+  - 證據是上線後量到的值，不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）：每頁量頁首高、頁面標題（頁首的 h1，沒有時取內容欄的 h1；麵包屑頁沒有）的字級與字重、內文字級、可見的預設按鈕高（不含頁首、密度區塊與 inert 預覽）與文字主色，和 `src/components/reui/theme-reui.css` 的值比對（目前是 56px、20px／600、14px、36px、`#1d1d1f`）。預期值在執行時從那個檔讀，不另抄數字；不符就判失敗。量到的值寫在步驟摘要那一列，只有數字與色值。
   - 畫面用字（切換鈕）寫死在 `scripts/ci/demo-acceptance-design-system.mjs` 的 `UI`，`demo-acceptance-design-system.test.mjs` 對照 `src/` 的原始檔：畫面改字時測試先失敗，同步改 `UI`。
 - 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
 - 第二組不影響第一組：服務沒有設定環境變數 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。

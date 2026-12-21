@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COOKIE_NAME, FORBIDDEN_TEXTS, OPERATOR_EMAIL, PAGES, UI, fullPageShot, openOverview, pageProblems, shotPath, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { COOKIE_NAME, FORBIDDEN_TEXTS, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected, measureDetail, measureProblems, openOverview, pageProblems, readThemeTokens, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -36,10 +36,9 @@ test('pageProblems 反例：畫面是沒有權限的提示時失敗', () => {
 });
 
 // ---- 流程用的假頁面 ----
-function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, viewport = { width: 1440, height: 900 }, scrollHeight = 2400 } = {}) {
+function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null } = {}) {
   const log = [];
   let current = '/';
-  let vp = { ...viewport };
   const locator = (selector) => ({
     count: async () => (selector.includes('data-theme') ? (theme ? 1 : 0) : heading ? 1 : 0),
     first: () => ({ waitFor: async () => { if (selector.includes('data-theme') ? !theme : !heading) throw new Error('timeout'); } }),
@@ -57,10 +56,7 @@ function fakePage({ theme = true, heading = true, text = '設計系統', status 
     locator,
     getByRole: (role, { name }) => (role === 'navigation' ? { getByRole: (_r, o) => link(`${name}>${o.name}`) } : link(name)),
     waitForURL: async () => {},
-    evaluate: async () => scrollHeight,
-    viewportSize: () => vp,
-    setViewportSize: async (size) => { vp = size; log.push(`viewport:${size.height}`); },
-    screenshot: async ({ path, fullPage }) => { log.push(`shot:${path}:${fullPage}`); },
+    evaluate: async () => measured,
     setDefaultTimeout: () => {},
   };
 }
@@ -68,7 +64,7 @@ function fakePage({ theme = true, heading = true, text = '設計系統', status 
 // ---- 只看展示站：除了切換尺寸，不按任何會寫入的動作 ----
 test('visitPage：只開頁面與截圖，不點任何東西、不填表', async () => {
   const page = fakePage();
-  await visitPage(page, PAGES[0], { shotDir: '/shots' });
+  await visitPage(page, PAGES[0], {});
   assert.deepEqual(page.log.filter((l) => l.startsWith('click:') || l.startsWith('fill')), []);
 });
 
@@ -102,45 +98,96 @@ test('visitPage 反例：每一種不通過的情況都丟出說明', async () =
   await assert.rejects(visitPage(fakePage({ text: FORBIDDEN_TEXTS[0] }), PAGES[0], {}), /沒有權限/);
 });
 
-// ---- 截圖 ----
-test('shotPath：檔名是 demo-design-system-<頁>.png；沒設資料夾不截', () => {
-  assert.equal(shotPath('/shots', PAGES[1]), '/shots/demo-design-system-tokens.png');
-  assert.equal(shotPath('', PAGES[1]), null);
-  assert.equal(shotPath(undefined, PAGES[1]), null);
-});
-
-test('visitPage：有資料夾時整頁截圖，沒有時不截', async () => {
-  const withDir = fakePage();
-  await visitPage(withDir, PAGES[2], { shotDir: '/shots' });
-  assert.ok(withDir.log.includes('shot:/shots/demo-design-system-components-button.png:true'));
-  const without = fakePage();
-  await visitPage(without, PAGES[2], {});
-  assert.deepEqual(without.log.filter((l) => l.startsWith('shot:')), []);
-});
-
-test('visitPage 反例：被導向登入頁或 /demo/otp 時不截圖', async () => {
-  for (const redirectTo of ['/login', '/demo/otp']) {
-    const page = fakePage({ redirectTo });
-    await assert.rejects(visitPage(page, PAGES[0], { shotDir: '/shots' }));
-    assert.deepEqual(page.log.filter((l) => l.startsWith('shot:')), [], redirectTo);
-  }
-});
-
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
   assert.equal(PAGES.length, 8);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 
-test('fullPageShot：視窗拉到內容那麼高再拍，拍完還原；截圖失敗也還原', async () => {
-  const page = fakePage({ scrollHeight: 2400 });
-  await fullPageShot(page, '/shots/a.png');
-  assert.deepEqual(page.log, ['viewport:2400', 'shot:/shots/a.png:true', 'viewport:900']);
-  const failing = fakePage({ scrollHeight: 99999 });
-  failing.screenshot = async () => { throw new Error('boom'); };
-  await assert.rejects(fullPageShot(failing, '/shots/b.png'), /boom/);
-  assert.equal(failing.viewportSize().height, 900);
-  assert.ok(failing.log.includes('viewport:16000'), '高度上限 16000');
+// ---- 上線後量到的值：預期值從 theme-reui.css 讀 ----
+const CSS = `/* 註解 --shell-header-height: 99px; */
+:root:has([data-theme='reui']) {
+  --text-xl: 20px;
+  --text-sm: 14px;
+  --shell-header-height: 56px;
+  --control-height: 36px;
+  --foreground: #1D1D1F;
+  --type-page-size: var(--text-xl);
+  --type-page-weight: 600;
+  --type-body-size: var(--text-sm);
+}
+:root:has([data-theme='reui']) [data-density='compact'] {
+  --shell-header-height: 10px;
+}`;
+const EXPECTED = { headerHeight: 56, titleSize: 20, titleWeight: 600, bodySize: 14, buttonHeight: 36, color: '#1d1d1f' };
+const GOOD_M = { headerHeight: 56, title: { inHeader: true, size: 20, weight: 600 }, bodySize: 14, bodyColor: 'rgb(29, 29, 31)', buttons: [36, 36] };
+
+test('readThemeTokens 與 expectedFromCss：只讀第一個區塊、略過註解、解開 var() 參照', () => {
+  assert.equal(readThemeTokens(CSS)['--shell-header-height'], '56px');
+  assert.deepEqual(expectedFromCss(CSS), EXPECTED);
+  assert.throws(() => expectedFromCss('body {}'), /找不到/);
+  assert.throws(() => expectedFromCss(CSS.replace('#1D1D1F', 'red')), /--foreground/);
+});
+
+test('預期值取自 repo 的 theme-reui.css，不另抄：頁首 56、標題 20／600、內文 14、按鈕 36、文字色 #1d1d1f', () => {
+  assert.deepEqual(loadExpected(), EXPECTED);
+});
+
+test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（沒有抄死的數字）', () => {
+  const changed = expectedFromCss(CSS.replace('--shell-header-height: 56px', '--shell-header-height: 64px').replace('#1D1D1F', '#000000'));
+  assert.equal(changed.headerHeight, 64);
+  assert.equal(changed.color, '#000000');
+});
+
+test('measureProblems：量到的值都符合時沒有問題', () => {
+  assert.deepEqual(measureProblems(GOOD_M, EXPECTED), []);
+  assert.deepEqual(measureProblems({ ...GOOD_M, title: null, buttons: [] }, EXPECTED), [], '麵包屑頁沒有頁面標題、沒有預設按鈕時不判失敗');
+  assert.deepEqual(measureProblems({ ...GOOD_M, title: { inHeader: false, size: 24, weight: 600 } }, EXPECTED), [], '內容欄的 h1 可以比頁面標題大');
+});
+
+test('measureProblems 反例：頁首高、標題字級、標題字重、內文字級、按鈕高、文字色不符各自失敗', () => {
+  const one = (patch, pattern) => {
+    const problems = measureProblems({ ...GOOD_M, ...patch }, EXPECTED);
+    assert.equal(problems.length, 1, JSON.stringify(problems));
+    assert.match(problems[0], pattern);
+  };
+  one({ headerHeight: 48 }, /頁首高 48px，應為 56px/);
+  one({ headerHeight: null }, /量不到頁首/);
+  one({ title: { inHeader: true, size: 24, weight: 600 } }, /頁面標題字級 24px，應為 20px/);
+  one({ title: { inHeader: true, size: 20, weight: 500 } }, /標題字重 500，應為 600/);
+  one({ title: { inHeader: false, size: 16, weight: 600 } }, /內容欄的 h1 字級 16px/);
+  one({ bodySize: 13 }, /內文字級 13px，應為 14px/);
+  one({ bodySize: null }, /量不到內文/);
+  one({ buttons: [36, 32] }, /預設按鈕高 32px，應為 36px/);
+  one({ bodyColor: 'rgb(0, 0, 0)' }, /文字主色 rgb\(0, 0, 0\)，應為 #1d1d1f/);
+});
+
+test('measureDetail：只有數字與色值，不含網址與帳密', () => {
+  const detail = measureDetail(GOOD_M);
+  assert.match(detail, /頁首 56px.*標題 20px／600.*內文 14px.*按鈕 36px（2 個）.*rgb\(29, 29, 31\)/);
+  assert.doesNotMatch(detail, /https?:|\?|@|password/i);
+});
+
+test('visitPage：通過時回傳量測值當說明；量到不符的值時失敗（頁面其他條件都通過）', async () => {
+  const ok = await visitPage(fakePage({ measured: GOOD_M }), PAGES[0], { expected: EXPECTED });
+  assert.match(ok.detail, /頁首 56px/);
+  await assert.rejects(visitPage(fakePage({ measured: { ...GOOD_M, headerHeight: 48 } }), PAGES[0], { expected: EXPECTED }), /頁首高 48px/);
+});
+
+test('visitPage：被導向登入頁時不量測', async () => {
+  const page = fakePage({ redirectTo: '/login', measured: GOOD_M });
+  let evaluated = false;
+  page.evaluate = async () => { evaluated = true; return GOOD_M; };
+  await assert.rejects(visitPage(page, PAGES[0], { expected: EXPECTED }));
+  assert.equal(evaluated, false);
+});
+
+test('不存截圖、不上傳成品：驗收腳本與 workflow 沒有截圖與上傳', () => {
+  for (const file of ['scripts/ci/demo-acceptance-design-system.mjs', 'scripts/ci/demo-acceptance.mjs']) {
+    assert.doesNotMatch(readFileSync(join(ROOT, file), 'utf8'), /screenshot|DEMO_SCREENSHOT_DIR|deviceScaleFactor/i, file);
+  }
+  const yml = readFileSync(join(ROOT, '.github/workflows/demo-acceptance.yml'), 'utf8');
+  assert.doesNotMatch(yml, /upload-artifact|DEMO_SCREENSHOT_DIR/);
 });
 
 // ---- 畫面字串必須出現在應用程式的原始檔 ----
@@ -198,24 +245,7 @@ test('驗收帳號是平台營運者 admin@example.com', () => {
   assert.equal(OPERATOR_EMAIL, 'admin@example.com');
 });
 
-// ---- workflow 與主腳本的接線 ----
-test('demo-acceptance.yml：設定 DEMO_SCREENSHOT_DIR，用 upload-artifact@v7 上傳、if always、保留 7 天、沒有檔案時 warn', () => {
-  const yml = readFileSync(join(ROOT, '.github/workflows/demo-acceptance.yml'), 'utf8');
-  assert.match(yml, /DEMO_SCREENSHOT_DIR:/);
-  assert.match(yml, /uses: actions\/upload-artifact@v7/);
-  assert.match(yml, /name: demo-design-system-screenshots/);
-  assert.match(yml, /if: always\(\)/);
-  assert.match(yml, /retention-days: 7/);
-  assert.match(yml, /if-no-files-found: warn/);
-});
-
-test('workflows-secret 的上傳規則有反例：上傳別的路徑或碰密碼的步驟，規則會抓到', () => {
-  const rule = (step) => /path:[^\n]*demo-design-system-screenshots\/\*\.png\s*$/m.test(step) && !/password|secret/i.test(step);
-  assert.equal(rule('uses: actions/upload-artifact@v7\n  path: ${{ runner.temp }}/demo-design-system-screenshots/*.png\n'), true);
-  assert.equal(rule('uses: actions/upload-artifact@v7\n  path: ${{ runner.temp }}/x.env\n'), false);
-  assert.equal(rule('uses: actions/upload-artifact@v7\n  path: ${{ runner.temp }}/demo-design-system-screenshots/*.png\n  with: ${{ steps.verify-secret.outputs.password }}'), false);
-});
-
+// ---- 主腳本的接線 ----
 test('demo-acceptance.mjs：展示站的項目排在點點簽沙盒之前，原有項目的順序不變', () => {
   const main = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8');
   const at = (needle) => main.indexOf(needle);
