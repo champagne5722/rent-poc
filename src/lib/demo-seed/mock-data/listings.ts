@@ -16,6 +16,7 @@ export interface ListingRec {
   brokerConfirmedOn?: SpecDate;
   status: ListingStatus;
   publishedOn: SpecDate;
+  /** 租賃案件進入簽署的那一天。仲介成交的租約先送簽不動產說明書，所以是說明書送簽日（#1206）。 */
   delistedOn?: SpecDate;
   delistReason?: DelistReason;
   /** 下架的刊登不再有條件欄。 */
@@ -32,7 +33,7 @@ export const LISTINGS = [
   { code: 'LS-03', unit: 'RE-08/0000', lister: 'OW-WANG', status: 'public', publishedOn: '2026-12-10', terms: { rent: 16000, deposit: 32000, managementFee: 1000, availableFrom: '2027-01-15' }, photoCount: 5, approxLocation: { lat: 25.0549, lng: 121.6075 }, note: '示範資料' },
   { code: 'LS-04', unit: 'RE-10/0004', lister: 'B', status: 'public', publishedOn: '2026-12-02', terms: { rent: 8500, deposit: 17000, managementFee: 500, availableFrom: 'immediate' }, photoCount: 4, approxLocation: { lat: 25.0143, lng: 121.4637 }, note: '示範資料' },
   { code: 'LS-05', unit: 'RE-10/0005', lister: 'B', status: 'public', publishedOn: '2026-12-02', terms: { rent: 9000, deposit: 18000, managementFee: 500, availableFrom: 'immediate' }, photoCount: 4, approxLocation: { lat: 25.0143, lng: 121.4637 }, note: '示範資料' },
-  { code: 'LS-06', unit: 'RE-06/0000', lister: 'C', designatedBroker: 'c.broker@example.com', brokerConfirmedOn: '2026-08-20', status: 'delisted', publishedOn: '2026-08-20', delistedOn: '2026-09-20', delistReason: 'lease_signing', terms: null, photoCount: 3, approxLocation: null, note: '示範資料' },
+  { code: 'LS-06', unit: 'RE-06/0000', lister: 'C', designatedBroker: 'c.broker@example.com', brokerConfirmedOn: '2026-08-20', status: 'delisted', publishedOn: '2026-08-20', delistedOn: '2026-09-18', delistReason: 'lease_signing', terms: null, photoCount: 3, approxLocation: null, note: '示範資料' },
   { code: 'LS-07', unit: 'RE-05/0000', lister: 'C', designatedBroker: 'c.broker@example.com', brokerConfirmedOn: '2026-09-05', status: 'delisted', publishedOn: '2026-09-05', delistedOn: '2026-10-20', delistReason: 'lease_signing', terms: null, photoCount: 3, approxLocation: null, note: '示範資料' },
   { code: 'LS-08', unit: 'RE-07/0000', lister: 'C', designatedBroker: 'c.broker@example.com', brokerConfirmedOn: '2025-12-05', status: 'delisted', publishedOn: '2025-12-05', delistedOn: '2026-02-28', delistReason: 'mandate_expired', terms: null, photoCount: 3, approxLocation: null, note: '示範資料' },
 ] as const satisfies readonly ListingRec[];

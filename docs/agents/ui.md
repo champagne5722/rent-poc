@@ -55,17 +55,36 @@
 
 ### 換主題的步驟（DESIGN.md 與主題檔）
 
-`DESIGN.md` 的 `colors` 與 `rounded.lg` 由現行主題檔產生（#1132）。數值的正本是主題檔，`DESIGN.md` 裡有 `design-sync` 標記的區塊不手改。其他欄位（`typography`、`spacing`、`components`、`rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。
+`DESIGN.md` 的 `colors` 與 `rounded.lg` 由現行主題檔產生（#1132）。數值的正本是主題檔，`DESIGN.md` 裡有 `design-sync` 標記的區塊不手改。`typography` 的字級與行高、`components.Layout.headerHeight` 在主題檔有對應代號，但使用者確認 ReUI 版之前不改 `DESIGN.md` 的值；現行主題下的差異逐項登記在 `src/lib/ui-structure/design-typography.ts` 的 `KNOWN_DESIGN_DIFFS`。其他欄位（`spacing`、`components` 的其餘項、`rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。
 
 現行主題是 `theme-linear.css`。使用者確認 ReUI 版之後，才做下列步驟：
 
-1. 在 `src/lib/ui-structure/design-sync.ts` 把 `DESIGN_THEME_FILES` 改成 `DESIGN_THEME_FILES_REUI`（即 linear 加 `theme-reui.css`，後者疊在前者之上）。這是唯一要改的常數。
+1. 在 `src/lib/ui-structure/design-sync.ts` 把 `DESIGN_THEME_FILES` 改成 `DESIGN_THEME_FILES_REUI`（即 linear 加 `theme-reui.css`，後者疊在前者之上）。常數只改這一處，字級與頁首高另有第 3 步。
 2. 執行 `npm run design:sync`，重新產生 `DESIGN.md`。
-3. 檢查 `DESIGN.md` 的差異，確認只有預期的值變動；`DESIGN.md` 的文字說明裡沒有色碼，不必另外改。
-4. 這些檢查必須通過：`npm test -- src/lib/ui-structure/theme-sync.guard.test.ts`、`src/lib/design-theme.test.ts`、`src/lib/ui-structure/theme-contrast.guard.test.ts`，以及 `npm run typecheck` 與 `npm run lint`。
-5. `DESIGN.md` 驅動 antd 頁面，值變動會改變 antd 頁面外觀；交付前要讓使用者看到變動的值。
+3. 執行 `npm test -- src/lib/ui-structure/design-typography.guard.test.ts`。換成 ReUI 版時不接受任何已知差異，測試會列出每一個要手改的欄位與新值（例如 `typography.caption.fontSize` 與 `components.Layout.headerHeight`）。逐項改 `DESIGN.md`，並把 `KNOWN_DESIGN_DIFFS` 清空。
+4. 檢查 `DESIGN.md` 的差異，確認只有預期的值變動；`DESIGN.md` 的文字說明只准出現 `src/lib/ui-structure/design-sync.ts` 的 `PROSE_HEX_ALLOWED` 列的色碼（不是主題的色票），不必另外改。
+5. 這些檢查必須通過：`npm test -- src/lib/ui-structure/theme-sync.guard.test.ts`、`src/lib/design-theme.test.ts`、`src/lib/ui-structure/theme-contrast.guard.test.ts`，以及 `npm run typecheck` 與 `npm run lint`。
+6. `DESIGN.md` 驅動 antd 頁面，值變動會改變 antd 頁面外觀；交付前要讓使用者看到變動的值。
 
 `DESIGN.md` 與產生結果不一致時，`npm test` 會失敗（G13），訊息寫要執行 `npm run design:sync`。
+
+### 展示站的截圖基準
+
+設計系統展示站（`/settings/design-system`）的每一頁，CI 會拍 1 倍的截圖，和進版控的基準比對（#1132）。使用者 2026-12-21 的要求是展示站只確認畫面正確，所以只比畫面，不看後端。
+
+- 範圍：ReUI 版 10 頁（`e2e/flows/design-system-reui.e2e.ts`）、Linear 版 7 頁（`e2e/flows/design-system-showcase.e2e.ts`）。頁名清單在 `scripts/e2e/visual-baseline-map.mjs` 的 `EXPECTED_BASELINES`。
+- 基準位置：`e2e/screenshots/flows/<測試檔名>/<主題>-<頁名>.png`。基準只能取自 CI（Linux 字型），不得在開發機產生。
+- 開發機（非 Linux）不比對，印出原因並在測試記錄留下 `baseline-skipped`，這不算比對通過。
+- 基準還沒有時，測試必須失敗，訊息寫出哪一頁。候選圖（1 倍）在 CI 產物 `design-system-screenshots`，檔名 `design-system-baseline-<主題>-<頁名>.png`。
+- 有差異時，測試失敗，訊息寫出哪一頁。
+
+更新基準的步驟：
+
+1. 取得 CI 的執行編號（run id）。必須是 CI 的執行。
+2. 在 CI 產物 `design-system-screenshots` 看過候選圖，確認新的樣子是對的。有差異時，必須先判斷是畫面改壞了還是預期的改動。
+3. 執行 `npm run e2e:baseline:update -- <run id>`。腳本用 `gh` 下載產物並放到基準位置。已有基準而且內容會變的頁，腳本拒絕覆蓋並列出是哪幾頁，不寫入任何檔案。
+4. 看過列出的頁之後，才加 `--force` 重跑：`npm run e2e:baseline:update -- <run id> --force`。
+5. 把變動的基準檔連同原因放進 commit。
 
 ### 使用者定的 UI 規則
 

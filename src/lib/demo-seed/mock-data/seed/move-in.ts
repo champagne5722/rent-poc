@@ -8,7 +8,8 @@ import type { CaseCode } from '../codes';
 import type { SpecDate } from '../dates';
 import { completeAtOf, planOf } from './case-flow';
 import { blocked, orgOf, record, type SeedCtx } from './ctx';
-import { asHost, at, failed, hostAuthorize, meterOn, StepBlocked, userIdOfParty, type MoveOutRec } from './move-out';
+import { asHost, at, failed, meterOn, userIdOfParty, type MoveOutRec } from './move-out';
+import { hostAuthorize, StepBlocked } from './support';
 
 // 租賃與轉租案件的入住點交（#1205）。每一步都是正式的寫入函式，和後台、承租人端的 route 呼叫同一組：
 // 建立草稿、填寫、送出，再由承租人確認（點交確認連結），或由業者記錄現場確認（規格寫現場確認的，例如 S-05）。
@@ -75,7 +76,7 @@ const MAX_STEPS = 6;
 
 /**
  * 案件走完入住點交到承租人確認。已確認的不動。做不到的步驟記成 blocked，附權限檢查或正式函式回的原因。
- * 案件還沒生效（例如仲介成交的租約還停在草稿）時整件記成 blocked，案件生效之後下一次執行會補。
+ * 案件還沒生效（例如簽署被擋下、還停在草稿）時整件記成 blocked，案件生效之後下一次執行會補。
  */
 export async function runMoveIn(ctx: SeedCtx, rec: MoveOutRec): Promise<void> {
   const caseId = ctx.cases.get(rec.code as CaseCode);

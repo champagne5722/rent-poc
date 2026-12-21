@@ -5,6 +5,7 @@ import { findOrCreateParty, insertCaseMember, withCaseMemberTx, type CaseMemberT
 import type { StoredPhoto } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
 import { setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { setSeedClock } from '@/lib/pg/seed-clock';
 import { newUlid } from '@/lib/pg/ulid';
 import {
   createForwardRecord,
@@ -128,6 +129,16 @@ describe('reportRepairByLessee：承租人報修', () => {
     const today = (await inA((tx) => tx.query<{ d: string }>(`SELECT ((now() AT TIME ZONE 'Asia/Taipei')::date)::text AS d`))).rows[0].d;
     expect(result.view.record.reportedOn).toBe(today);
     expect(await auditActions()).toEqual(['repair.create']);
+  });
+
+  it('網站的身分撥種子的時鐘沒有作用：報修日仍是資料庫的今天（#1206）', async () => {
+    const { caseId, lessees } = await seedCase();
+    const result = await report(lessees['lessee1@example.com'], caseId, async (tx) => {
+      await setSeedClock(tx, new Date('2026-01-18T04:00:00Z'));
+      return reportRepairByLessee(tx, { report: parsed({ description: '水龍頭滴水' }), photos: [] });
+    });
+    const today = (await inA((tx) => tx.query<{ d: string }>(`SELECT ((now() AT TIME ZONE 'Asia/Taipei')::date)::text AS d`))).rows[0].d;
+    expect(result.ok && result.view.record.reportedOn).toBe(today);
   });
 
   it('共同承租人報修，關係記為 co_lessee', async () => {

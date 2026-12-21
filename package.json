@@ -24,6 +24,7 @@
     "verify": "scripts/verify.sh",
     "e2e": "HEAVY_COST=9 scripts/heavy.sh e2e scripts/e2e/run-e2e.sh flows",
     "e2e:visual": "HEAVY_COST=9 scripts/heavy.sh e2e-visual scripts/e2e/run-e2e.sh visual",
+    "e2e:baseline:update": "node scripts/e2e/update-visual-baseline.mjs",
     "db:migrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrate.mjs",
     "heavy:orphans": "scripts/heavy-orphans.sh",
     "db:catalog": "HEAVY_COST=2 scripts/heavy.sh db-catalog node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db/catalog.mjs",

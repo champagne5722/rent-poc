@@ -2,7 +2,7 @@ import { getCase } from '../case-store';
 import { isBrokeredCase } from '../case-store/documents';
 import { getContract } from '../contracts';
 import { credentialStatusAt } from '../credential-status';
-import { getFileStore, parseObjectKey, sha256Hex } from '../file-store';
+import { getFileStore, parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { partyLabels, practitionerTitle } from '../labels';
 import type { OrgTx } from '../pg/with-tx';
 import { PDF_PAGE_SIZE } from '../pdf';
@@ -13,6 +13,7 @@ import { buildCredentialSnapshot } from '../signature-records/snapshot';
 import type { ContractSendRecord } from '../signature-records/types';
 import { SIGNATURE_RULES_VERSION } from '../signature-routing';
 import { documentSubject, signing } from '../signing-module';
+import type { SigningModule } from '../signing-module/module';
 import type { Signer } from '../signing-module/provider';
 import { BROKER_SLOT } from '../practitioner-assignment/broker-slot';
 import { appendDisclosureSignaturePage, type DisclosureSigner } from './disclosure-pdf';
@@ -80,17 +81,20 @@ export async function prepareDisclosure(tx: OrgTx, caseId: string, now: Date): P
   };
 }
 
-/** 讀檔、接上簽署頁並送簽。外部呼叫，不得在交易內。 */
-export async function sendDisclosure({ document, signers, record }: PreparedDisclosure): Promise<void> {
+/**
+ * 讀檔、接上簽署頁並送簽。外部呼叫，不得在交易內。
+ * deps 給種子與測試：換簽署模組、指定送簽時間、換讀檔的 FileStore。route 不傳，用預設的簽署模組、系統時鐘與正式的檔案儲存。
+ */
+export async function sendDisclosure({ document, signers, record }: PreparedDisclosure, deps: { signing?: Pick<SigningModule, 'send'>; at?: Date; files?: Pick<FileStore, 'read'> } = {}): Promise<void> {
   const file = document.file!;
-  const bytes = await getFileStore('general').read(parseObjectKey(file.key));
+  const bytes = await (deps.files ?? getFileStore('general')).read(parseObjectKey(file.key));
   // 檔案和登記的雜湊不同時不送：簽的必須是經紀業者上傳的那一份
   if (!bytes || sha256Hex(bytes) !== file.sha256) throw new Error(`不動產說明書 ${document.id} 的檔案和登記的雜湊不同`);
   const { pdf, fields } = await appendDisclosureSignaturePage(bytes, signers);
-  await signing.send(
+  await (deps.signing ?? signing).send(
     documentSubject('property_disclosure', document.id),
     { fileName: '不動產說明書', pdf, pageSize: PDF_PAGE_SIZE },
     signers.map((s): Signer => ({ role: s.role, name: s.name, email: s.email, signatureFields: fields.filter((f) => f.signer === s.role) })),
-    { context: { kind: 'document_send', records: [record] } satisfies DocumentSendContext },
+    { context: { kind: 'document_send', records: [record] } satisfies DocumentSendContext, ...(deps.at ? { at: deps.at } : {}) },
   );
 }

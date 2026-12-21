@@ -19,7 +19,6 @@ import { createSeedCtx, runMockSeedWith, taipeiDate } from './seed/run';
 // 所以執行日從今天往回找，不寫死。每個執行日驗：到期未付的只有 L-05e 最後一期、押金與租金的收款帳戶持有人、度數與時間。
 
 type Rent = LeaseCase | SubleaseCase;
-const BROKERED: readonly string[] = ['L-05b', 'L-05c', 'L-05d'];
 
 let kit: RouteDb;
 beforeAll(async () => {
@@ -58,7 +57,7 @@ describe.each([
   }, 300_000);
   afterAll(() => fs.rmSync(storeRoot, { recursive: true, force: true }));
 
-  const rents = () => (ctx.data.cases as readonly CaseRec[]).filter((c): c is Rent => (c.kind === 'lease' || c.kind === 'sublease') && ['active', 'move_out', 'settling', 'closed'].includes(c.state) && !BROKERED.includes(c.code));
+  const rents = () => (ctx.data.cases as readonly CaseRec[]).filter((c): c is Rent => (c.kind === 'lease' || c.kind === 'sublease') && ['active', 'move_out', 'settling', 'closed'].includes(c.state));
   const query = async <T extends Record<string, unknown>>(rec: CaseRec, sql: string): Promise<T[]> => {
     const org = ctx.orgs.get(rec.host)!;
     return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => (await tx.query<T>(sql, [ctx.cases.get(rec.code as CaseCode)!])).rows);
