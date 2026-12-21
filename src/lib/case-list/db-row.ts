@@ -36,7 +36,7 @@ export interface DbCaseInput {
   createdOn: string;
   targetCount: number;
   coOwned: boolean;
-  /** 共有人同意有沒有完成（#484）。沒有答案是 null。false 代表一定需要共有人同意，業者讀不到所有權部時靠它知道。 */
+  /** 共有人同意有沒有完成（#484）。沒有答案是 null。false 代表需要共有人處理，業者讀不到所有權部時靠它知道。 */
   coOwnerConsentMet: boolean | null;
   /** 現在有效的成員。 */
   members: readonly DbCaseMember[];

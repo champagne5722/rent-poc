@@ -1,19 +1,23 @@
--- 共有人同意：數位受託人全體同意，以案件讀完成狀態，案件成員讀前提是否生效（#484，規格 #416，ADR-0095）。
+-- 共有人同意：信託的數位受託人全體同意，以案件讀完成狀態，案件成員讀前提是否生效（#484，規格 #416，ADR-0095）。
 --
 -- 內容：
---   1. registry.co_owner_consent_basis：信託有數位受託人時，必須全體受託人同意。簽章與輸出形狀不變。
+--   1. registry.co_owner_consent_basis：信託有數位信託受託人時，必須全體同意。簽章與輸出形狀不變。
 --   2. registry.case_co_owner_consent_met：以案件讀共有人同意有沒有完成。只回布林或空值。
 --   3. registry.case_prerequisites：別組織主辦的案件，讀得到前提關係的案件成員也讀得到前提是否生效。簽章與輸出形狀不變。
 
 -- ============================================================================
--- 信託的數位受託人
+-- 數位信託受託人
 --
 -- 依據：信託法第 28 條第 1 項（信託財產是數位受託人的公同共有）、第 2 項（除經常事務、保存行為或信託行為另有訂定外，
---   由全體受託人共同為之）。出租是不是經常事務，條文沒有答案（法務清單 #209），所以採最保守的做法：一律要全體受託人同意。
--- 受託人的判斷：所有權部的登記原因是「信託」。這樣的列有兩列以上時，全部都必須同意，另外仍然要達到原本的門檻。
---   所有權部沒有記哪幾列屬於同一個信託，所以兩個各自只有一位受託人的信託也會被要求全體同意：只會多要同意，不會少要。
+--   由全體受託人共同為之）。出租是不是經常事務，條文沒有答案，還沒有確定（法務清單 #209）。先採最保守的做法：一律要全體同意。
+-- 信託受託人的判斷：所有權部的登記原因是「信託」。這樣的列有兩列以上時，全部都必須同意，另外仍然要達到原本的門檻。
+--   多要同意的情形：所有權部沒有記哪幾列屬於同一個信託，所以兩個各自只有一位信託受託人的信託，也要全體同意。
+--   已知限制，會少要同意的情形：登記原因可空，選單也沒有「受託人變更」。營運者沒有填，或填「其他」時認不出信託受託人，
+--   照原本的門檻算。規格 #416 的「是否信託登記」欄位還沒有建，建了之後改讀它。
+-- 不直接說出登記原因：登記原因只給自己那一列的所有權人讀。這裡只回還需要誰同意，不回原因，給人看的句子也不寫信託。
+--   出面的人仍可能從「已達門檻但沒有通過」推知，因為他必須知道要向誰取得同意。
 -- 公同共有本來就要全體同意（0100），不受影響。
--- 回傳 status 與其他欄位的意思見 0100。受託人沒有到齊時 met 是 false，by_rule 是空值，還沒同意的受託人一定在 candidates 與
+-- 回傳 status 與其他欄位的意思見 0100。信託受託人沒有到齊時 met 是 false，by_rule 是空值，還沒同意的信託受託人一定在 candidates 與
 --   minimal_rows 裡。人數與應有部分的欄位（agreed_*、*_gap、share_over_*）照原本的算法，不因信託改變。
 -- 誰能呼叫：只有其他定義者函式。app_rw 與 PUBLIC 沒有 EXECUTE（CREATE OR REPLACE 不改變既有的授權）。
 CREATE OR REPLACE FUNCTION registry.co_owner_consent_basis(p_signer_org text, p_unit_id text, p_covered integer[]) RETURNS jsonb
@@ -78,7 +82,7 @@ BEGIN
        AND (e.value ->> 'row_no')::integer <> v_signer
        AND NOT (e.value ->> 'row_no')::integer = ANY (v_covered);
     IF v_missing IS NOT NULL THEN
-      -- 任何一種最小集合都含還沒同意的受託人：先當作他們都同意，再算其他人還差幾位，兩邊相加
+      -- 任何一種最小集合都含還沒同意的信託受託人：先當作他們都同意，再算其他人還差幾位，兩邊相加
       v_eval := v_eval || (
         SELECT jsonb_build_object(
                  'met', false,
@@ -116,12 +120,14 @@ REVOKE ALL ON FUNCTION registry.sort_consent_rows(jsonb) FROM PUBLIC;
 -- 回什麼：只有 true、false 或空值。不回人數、應有部分、姓名、列號、有沒有上傳同意書，也不回任何組織與申請。
 --   true   達到門檻，或不需要別人同意（單獨所有、沒有所有權部的舊物件）。契約已簽完也是 true：送簽前已經檢查過，
 --          簽完之後共有人撤回或同意書的期間屆滿，不影響已簽的契約（0100 的 end_co_owner_consent）。
---   false  還沒達到門檻，或委託管理的來源申請已經無效。多個租賃單位時，任何一個沒達到就是 false。
+--   false  還沒達到門檻，或出面的屋主不在最新的所有權部上。多個租賃單位時，任何一個沒達到就是 false。
 --   空值   看不到案件、案件不存在、轉租案件（同意在上游的包租檢查，MIL-226 決定 7）、案件沒有租賃單位，
 --          或主辦組織對租賃單位沒有已核對的節點也沒有有效的申請。看不到與不存在的回應相同。
--- 判定和送簽用同一套（src/lib/ownership/consent-facts.ts 的 loadCoOwnerConsentFacts）：
---   主辦組織是出面的屋主：check_co_owner_consent_for_contract，案件還沒有合約時用 check_co_owner_consent。
---   主辦組織是業者：practice_co_owner_consent_met。委託管理只問案件的來源申請，其他問主辦組織對這個單位有效的每一份申請。
+-- 判定的順序和送簽相同（src/lib/ownership/consent-facts.ts 的 loadCoOwnerConsentFacts），改一邊時另一邊一起改：
+--   租賃案件先看主辦組織是不是出面的屋主：check_co_owner_consent_for_contract，案件還沒有合約時用 check_co_owner_consent。
+--   其他情形是業者主辦：practice_co_owner_consent_met。委託管理只問案件的來源申請，其他問主辦組織對這個單位有效的每一份申請。
+--   業者自己也是共有人時，包租與委託仍然只看申請的屋主，不看業者自己的應有部分。
+-- 和送簽不同的一點：申請已經無效時這裡回空值，送簽擋下。申請無效不代表需要共有人同意（單獨所有的物件也會無效）。
 -- 脈絡切換：同意書與申請只有主辦組織的脈絡讀得到，所以確認呼叫者看得到案件之後，把 app.org_id 換成案件的主辦組織，算完立刻還原。
 --   換成哪個組織由案件決定，呼叫者不能傳入。中途丟錯時沒有 EXCEPTION 區塊接住，整個交易（或呼叫端的子交易）回復，設定隨之回復。
 --   因為呼叫 set_config，函式是 VOLATILE。它不寫任何表。
@@ -158,19 +164,17 @@ BEGIN
   END IF;
 
   FOREACH v_unit IN ARRAY v_units LOOP
-    IF v_case.case_kind = 'management' THEN
-      v_one := registry.practice_co_owner_consent_met(v_case.source_request_id, v_unit);
-    ELSE
-      v_basis := CASE WHEN v_case.case_kind = 'lease' AND v_contract IS NOT NULL
-                      THEN registry.check_co_owner_consent_for_contract(v_contract)
-                      ELSE registry.check_co_owner_consent(v_unit) END;
-      v_one := CASE v_basis ->> 'status'
-                 WHEN 'evaluated' THEN (v_basis ->> 'met')::boolean
-                 WHEN 'no_roster' THEN true
-                 WHEN 'signer_not_on_roster' THEN false
-                 ELSE (SELECT bool_or(registry.practice_co_owner_consent_met(g.request_id, v_unit)) FROM registry.caller_unit_grants(v_unit) g)
-               END;
-    END IF;
+    v_basis := CASE WHEN v_case.case_kind <> 'lease' THEN NULL
+                    WHEN v_contract IS NOT NULL THEN registry.check_co_owner_consent_for_contract(v_contract)
+                    ELSE registry.check_co_owner_consent(v_unit) END;
+    v_one := CASE v_basis ->> 'status'
+               WHEN 'evaluated' THEN (v_basis ->> 'met')::boolean
+               WHEN 'no_roster' THEN true
+               WHEN 'signer_not_on_roster' THEN false
+               ELSE (SELECT bool_or(registry.practice_co_owner_consent_met(g.request_id, v_unit))
+                       FROM registry.caller_unit_grants(v_unit) g
+                      WHERE v_case.case_kind <> 'management' OR g.request_id = v_case.source_request_id)
+             END;
     IF v_one IS FALSE THEN
       v_result := false;
       EXIT;

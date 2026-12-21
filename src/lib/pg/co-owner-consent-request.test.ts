@@ -4,6 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import seedJson from '../registry/section-code/seed.json';
 import type { SectionCodeSeed } from '../registry/section-code/types';
 import { PLATFORM_ORG_ID } from '../auth/config';
+import { ATTACH_CONTRACT_SQL } from '../case-store/link-sql';
+import { loadCoOwnerConsentFacts } from '../ownership/consent-facts';
 import { LAPSED_NOTIFICATION } from '../ownership/messages';
 import { row, roster as makeRoster, twoHalves } from '../ownership/outcome-cases';
 import type { RosterInput } from '../ownership/roster';
@@ -985,7 +987,7 @@ describe('registry.case_co_owner_consent_met：業者主辦的案件', () => {
     expect(await caseMet(practiceOrg, caseId)).toBe(false);
   });
 
-  it('委託管理的多個標的：任何一個單位沒達到就是 false；來源申請結束之後也是 false', async () => {
+  it('委託管理的多個標的：任何一個單位沒達到就是 false；來源申請結束之後沒有答案，不當成還缺同意', async () => {
     const one = await wangEstablished();
     const two = await wangEstablished();
     const requestId = await request(orgA, [one.a.unitId, two.a.unitId], { kind: 'management' });
@@ -997,7 +999,7 @@ describe('registry.case_co_owner_consent_met：業者主辦的案件', () => {
     await uploadAndVerify(requestId, two.a.unitId);
     expect(await caseMet(practiceOrg, caseId)).toBe(true);
     await owner(() => db.query(`UPDATE registry.mandate_requests SET status = 'ended', closed_at = now(), closed_by = 'practice' WHERE id = $1`, [requestId]));
-    expect(await caseMet(practiceOrg, caseId)).toBe(false);
+    expect(await caseMet(practiceOrg, caseId)).toBeNull();
   });
 
   it('別的業者、弟弟的組織、同一個屋主組織裡不是案件成員的人：空值，和不存在的案件相同', async () => {
@@ -1008,6 +1010,44 @@ describe('registry.case_co_owner_consent_met：業者主辦的案件', () => {
     expect(await caseMet(orgB, caseId)).toBeNull();
     expect(await caseMet(orgA, caseId, partyAViewer)).toBeNull();
     expect(await caseMet(practiceOrg, newUlid())).toBeNull();
+  });
+
+  it.each(['master_lease', 'letting_mandate', 'lease'])('%s：和送簽的判定相同，核對前後都一致', async (kind) => {
+    const { requestId, unitId } = await wangRequest();
+    const caseId = newUlid();
+    const propertyId = newUlid();
+    const contractId = newUlid();
+    await owner(async () => {
+      await db.exec('ALTER TABLE org.cases DISABLE TRIGGER cases_source_guard');
+      await db.exec('ALTER TABLE org.properties DISABLE TRIGGER USER');
+    });
+    await asMember(practiceOrg, async (tx) => {
+      await tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '物件', '某地址')`, [propertyId, practiceOrg, unitId]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id) VALUES ($1, $2, $3, 'draft', $4, '案件', $5)`, [caseId, practiceOrg, kind, kind === 'lease' ? 'managed' : null, unitId]);
+      await tx.query(`INSERT INTO org.contracts (id, org_id, contract_type, property_id, case_id) VALUES ($1, $2, $3, $4, $5)`, [contractId, practiceOrg, kind, propertyId, caseId]);
+      await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
+    });
+    await owner(async () => {
+      await db.exec('ALTER TABLE org.cases ENABLE TRIGGER cases_source_guard');
+      await db.exec('ALTER TABLE org.properties ENABLE TRIGGER USER');
+    });
+    const send = () => asMember(practiceOrg, (tx) => loadCoOwnerConsentFacts(tx, { id: contractId, contract_type: kind as 'lease', property_id: propertyId }));
+    expect(await send()).toEqual({ status: 'practice', met: false });
+    expect(await caseMet(practiceOrg, caseId)).toBe(false);
+    await uploadAndVerify(requestId, unitId);
+    expect(await send()).toEqual({ status: 'practice', met: true });
+    expect(await caseMet(practiceOrg, caseId)).toBe(true);
+  });
+
+  it('業者自己也是共有人：包租仍然只看申請的屋主，不拿業者自己的應有部分算', async () => {
+    const shares = (applicant: number) => makeRoster('common', [row('王○明', '0001', [1, 4], applicant === 1), row('王○華', '0002', [3, 4], applicant === 2)]);
+    const { a, buildingNo } = await wangEstablished(shares(1));
+    const b = await applied(practiceOrg, buildingNo);
+    expect((await decideOwnership(practiceOrg, b.itemId, shares(2))).outcome).toBe('verified');
+    expect(await ownerCheck(practiceOrg, a.unitId)).toMatchObject({ status: 'evaluated', met: true });
+    const requestId = await request(orgA, [a.unitId]);
+    expect(await met(practiceOrg, requestId, a.unitId)).toBe(false);
+    expect(await caseMet(practiceOrg, await practiceCase(requestId, a.unitId))).toBe(false);
   });
 
   it('轉租案件不檢查共有人同意：空值', async () => {

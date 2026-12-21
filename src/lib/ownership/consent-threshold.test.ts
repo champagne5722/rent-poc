@@ -97,13 +97,14 @@ describe('consentShortfallMessage', () => {
     }
   });
 
-  it('門檻已達到但受託人沒有全體同意：寫信託法第 28 條與還沒同意的受託人。其他沒達標的訊息不出現這一句（#484）', () => {
+  it('門檻已達到但信託受託人沒有全體同意：寫還要誰同意，不寫是信託（登記原因不給別人讀）。其他沒達標的訊息不出現這一句（#484）', () => {
     const missing = { rowNo: 2, holderMasked: '共有人○2', shareNum: 1, shareDen: 4 };
     const reached = evaluateConsent({ rows: consentRows([[3, 4], [1, 4]]), signerRowNo: 1, coveredRowNos: [] });
     const message = consentShortfallMessage({ ...reached, met: false, byRule: null, minimalMore: 1, candidates: [missing], minimalRows: [missing] });
-    expect(message).toContain('信託法第 28 條：信託有數位受託人時，必須全體受託人同意。');
+    expect(message).toContain('平台另外要求下列共有人也要同意。');
+    expect(message).not.toContain('信託');
     expect(message).toContain('需要你與共有人○2（1/4）同意。');
-    for (const c of CONSENT_CASES.filter((x) => !x.expected.met)) expect(consentShortfallMessage(evaluate(c), { allRequired: c.allRequired })).not.toContain('信託');
+    for (const c of CONSENT_CASES.filter((x) => !x.expected.met)) expect(consentShortfallMessage(evaluate(c), { allRequired: c.allRequired })).not.toContain('平台另外要求');
   });
 
   it('兩人各 1/2：最小集合只有一種，寫那一位的遮罩姓名與人數差距', () => {

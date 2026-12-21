@@ -1085,7 +1085,7 @@ describe('同意只來自申請人列、核對通過的同意書與管理約定�
   });
 });
 
-describe('信託有數位受託人：必須全體受託人同意（信託法第 28 條，#484）', () => {
+describe('有數位信託受託人：必須全體同意（信託法第 28 條的保守作法，#484）', () => {
   it('兩位受託人各 3/4 與 1/4：一位出面已逾三分之二，仍然不通過；另一位同意之後通過', async () => {
     const { contractId } = await wangReady(makeRoster('common', [{ ...row('王○明', '0001', [3, 4], true), ...TRUST }, { ...row('王○華', '0002', [1, 4]), ...TRUST }]));
     expect(await forContract(orgA, contractId)).toMatchObject({

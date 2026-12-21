@@ -7,8 +7,8 @@ import type { OrgTx } from '../pg/with-tx';
 /**
  * 每一件案件的共有人同意有沒有完成。看得到案件的人都讀得到，只有布林。
  * - true：達到門檻，或不需要別人同意；契約已簽完也是 true。
- * - false：還沒達到，或委託管理的來源申請已經無效。
- * - null：看不到案件、轉租案件、案件沒有租賃單位，或主辦組織對租賃單位沒有權源，沒有答案。
+ * - false：需要共有人同意而且還沒達到，或出面的屋主不在最新的所有權部上。
+ * - null：看不到案件、轉租案件、案件沒有租賃單位，或主辦組織對租賃單位沒有權源（含來源申請已經無效），沒有答案。
  */
 export async function loadCoOwnerConsentMet(tx: OrgTx, caseIds: readonly string[]): Promise<Map<string, boolean | null>> {
   const { rows } = await tx.query<{ case_id: string; met: boolean | null }>(

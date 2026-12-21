@@ -55,6 +55,14 @@ describe('consentNoticeOfEvaluation：唯一的最小集合', () => {
     expect(CONSENT_CLOSING).toBe('取得同意後，請上傳共有人同意書。');
   });
 
+  it('門檻已達到仍沒有通過（信託受託人還沒全體同意）：寫平台另外要求，不寫是信託；一般情形沒有這一句（#484）', () => {
+    const missing = { rowNo: 2, holderMasked: '共有人○2', shareNum: 1, shareDen: 4 };
+    const n = consentNoticeOfEvaluation({ ...evaluation([[3, 4], [1, 4]]), met: false, byRule: null, minimalMore: 1, candidates: [missing], minimalRows: [missing] });
+    expect(n.gaps.at(-1)).toContain('平台另外要求下列共有人也要同意');
+    expect(allLines(n).join('')).not.toContain('信託');
+    expect(notice.gaps.join('')).not.toContain('平台另外要求');
+  });
+
   it('標題是未達門檻', () => {
     expect(notice.title).toBe(CONSENT_NOTICE_TITLE_BELOW_THRESHOLD);
   });

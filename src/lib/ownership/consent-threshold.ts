@@ -22,9 +22,6 @@ export const CONSENT_STATUTE = '民法第 820 條第 1 項';
 /** 公同共有的條文名稱（必須全體同意）。 */
 export const CO_OWNER_JOINT_STATUTE = '民法第 828 條第 3 項';
 
-/** 信託有數位受託人的條文名稱（必須全體受託人同意）。 */
-export const CO_TRUSTEE_STATUTE = '信託法第 28 條';
-
 /** 所有權部的一列。 */
 export interface ConsentRow {
   rowNo: number;
@@ -280,6 +277,13 @@ export const CO_OWNER_CONSENT_NOT_MET_MESSAGE =
 export const CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE =
   '最新核對的所有權部沒有你的資料，無法送簽。請確認物件的所有權登記是否已變更。';
 
+/**
+ * 門檻已經達到卻沒有通過：信託受託人還沒全體同意（#484，資料庫的 co_owner_consent_basis）。只用在分別共有。
+ * 句子不寫是信託：登記原因只給自己那一列的所有權人讀（GLOSSARY.md「所有權部」）。
+ */
+export const CONSENT_BEYOND_THRESHOLD_LINE = '人數與應有部分已達門檻，平台另外要求下列共有人也要同意。';
+export const needsMoreThanThreshold = (e: ConsentEvaluation): boolean => !e.met && (e.shareOverTwoThirds || (e.countGap === 0 && e.shareOverHalf));
+
 const fractionLabel = (f: FractionText): string => (f.den === '1' ? f.num : `${f.num}/${f.den}`);
 
 const isZero = (f: FractionText): boolean => f.num === '0';
@@ -315,8 +319,7 @@ export function consentShortfallMessage(evaluation: ConsentEvaluation, options: 
         : '應有部分合計剛好 1/2，必須逾 1/2。'
       : `應有部分合計還要增加逾 ${fractionLabel(e.shareGapToHalf)}，才逾 1/2。`,
   ];
-  // 門檻已經達到卻沒有通過，只有一種情形：信託的受託人還沒全體同意（#484，資料庫的 co_owner_consent_basis）
-  if (e.shareOverTwoThirds || (e.countGap === 0 && e.shareOverHalf)) sentences.push(`${CO_TRUSTEE_STATUTE}：信託有數位受託人時，必須全體受託人同意。`);
+  if (needsMoreThanThreshold(e)) sentences.push(CONSENT_BEYOND_THRESHOLD_LINE);
   if (e.minimalRows) {
     sentences.push(`需要你與${e.minimalRows.map(rowLabel).join('、')}同意。`);
   } else if (e.candidates.length > 0) {
