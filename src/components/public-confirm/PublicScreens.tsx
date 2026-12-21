@@ -52,7 +52,7 @@ export function FailedScreen({ onReload }: { onReload: () => void }) {
 export function LoadingScreen() {
   return (
     <PublicFrame>
-      <div role="progressbar" aria-label="正在開啟確認頁" aria-busy="true">
+      <div role="progressbar" aria-label="正在載入頁面" aria-busy="true">
         <Skeleton active />
       </div>
     </PublicFrame>

@@ -1,9 +1,11 @@
 import { NextRequest } from 'next/server';
 import { authorizeIgnoringState } from '@/lib/authorize';
+import { getContractCaseId } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { sendContractForSigning } from '@/lib/contracts/send';
 import { jsonError, jsonOk } from '@/lib/http';
 import { readInOrgTx } from '@/lib/org-route';
+import { dispatchConsentMails } from '@/lib/sublease-consent-delivery/dispatch';
 import { signing, signingErrorResponse } from '@/lib/signing-module';
 import { SIGNING_METHODS, type SigningMethod } from '@/lib/signing-module/provider';
 
@@ -42,6 +44,19 @@ class EarlyResponse extends Error {
   }
 }
 
+/** 送簽已經提交，所以這裡的任何錯誤都只寫 log，不得讓業者看到送簽失敗。沒派送的信由排程寄。 */
+async function dispatchAfterSend(contractId: string): Promise<void> {
+  try {
+    const at = await readInOrgTx(async (tx) => ({
+      caseId: await getContractCaseId(tx, contractId),
+      orgId: (await tx.query<{ id: string }>(`SELECT current_setting('app.org_id', true) AS id`)).rows[0].id,
+    }));
+    if (at.ok && at.value.caseId !== null) await dispatchConsentMails(at.value.orgId, at.value.caseId);
+  } catch (error) {
+    console.error('[sublease-consent-delivery] 送簽後派送交付信失敗', error);
+  }
+}
+
 export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
@@ -63,6 +78,8 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     );
     switch (result.kind) {
       case 'sent':
+        // 轉租：送簽時排入的附件二交付信馬上派送（#1053）。派送失敗不影響送簽的結果
+        await dispatchAfterSend(id);
         // 線上送簽的回應形狀不變（既有的呼叫端與測試依賴它），紙本多帶 method: 'paper'
         return jsonOk({ data: result.data });
       case 'not_found':

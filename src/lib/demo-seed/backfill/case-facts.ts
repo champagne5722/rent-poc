@@ -14,9 +14,9 @@ import { receiptItemsOf } from '../mock-data/seed/receipts';
 // 2. 沒有稽核事件，或種子不撥時鐘就寫的：合約內容、執業人員、報修、入帳、轉租通知、刊登，逐表看內容與時間。
 
 /** 只讀或只寄出文件，沒有改動案件。 */
-const READ_ACTIONS = ['repair.export_prepare', 'repair.export_send', 'sublease_owner_notice.evidence_read', 'inspection_certificate.external_scan_read'];
-/** 種子寫這幾種時不撥時鐘，稽核鏈分不出來：報修由 foreignRepair 看內容，轉租通知由 owner_notices 看來源。 */
-const JUDGED_BY_ROWS = ['repair.create', 'repair.start', 'sublease_owner_notice.queue'];
+const READ_ACTIONS = ['repair.export_prepare', 'repair.export_send', 'sublease_owner_notice.evidence_read', 'inspection_certificate.external_scan_read', 'sublease_consent_delivery.download'];
+/** 種子寫這幾種時不撥時鐘，稽核鏈分不出來：報修由 foreignRepair 看內容，轉租通知由 owner_notices 看來源；附件二的交付（#1053）由系統產生的不算改動（使用者加入共同承租人或更正 email 時，成員的稽核事件已經算了），重寄與取得連結是別的動作。 */
+const JUDGED_BY_ROWS = ['repair.create', 'repair.start', 'sublease_owner_notice.queue', 'sublease_consent_delivery.create'];
 
 const REPAIR_RANK: Record<string, number> = { reported: 0, in_progress: 1, completed: 2 };
 const SPEC_REPAIR_RANK: Record<RepairRec['status'], number> = { reported: 0, processing: 1, completed: 2 };

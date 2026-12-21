@@ -28,9 +28,11 @@ export const uiStructureExempt = [
   // 公開連結頁：給沒有帳號的人用，外框不是後台殼層。
   "src/app/confirm/**",
   "src/app/proxy-confirm/**",
+  "src/app/sublease-consent/**",
   "src/app/request/**",
   "src/components/paper-confirm/**",
   "src/components/proxy-confirm/**",
+  "src/components/sublease-consent-link/**",
   "src/components/public-confirm/**",
   "src/components/mandate-requests/RequestLinkPage.tsx",
   // 前台（/rent）：給找房的人用，有自己的版型與設計系統（ADR-0107，front-site-ui skill），不套後台的 backoffice-ui。

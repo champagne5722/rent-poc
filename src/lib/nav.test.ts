@@ -321,7 +321,7 @@ function adminPagePaths(): string[] {
   if (existsSync(join(root, 'page.tsx'))) paths.push('/');
   walk(root, []);
   // /request/x 是申請連結頁（MIL-206），/confirm/x 是紙本簽署的確認頁（MIL-250），/proxy-confirm/x 是代辦申請的確認頁（MIL-258）：登入前的獨立頁面，不套後台殼層，所以沒有區域名稱
-  return paths.filter((p) => !p.startsWith('/api') && !p.startsWith('/demo') && !p.startsWith('/request/') && !p.startsWith('/confirm/') && !p.startsWith('/proxy-confirm/') && !isAuthScreen(p) && shellFor(p) === 'admin');
+  return paths.filter((p) => !p.startsWith('/api') && !p.startsWith('/demo') && !p.startsWith('/request/') && !p.startsWith('/confirm/') && !p.startsWith('/proxy-confirm/') && !p.startsWith('/sublease-consent/') && !isAuthScreen(p) && shellFor(p) === 'admin');
 }
 
 describe('後台每一頁都屬於一個選單名稱（MIL-174、#249）', () => {

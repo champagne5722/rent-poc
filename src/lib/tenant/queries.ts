@@ -1,6 +1,6 @@
 import { TENANT_RELATIONS, type CaseState, type TenantRelation } from '../cases';
 import type { CaseMemberTx } from '../case-store';
-import type { PartyTx } from '../pg/with-tx';
+import type { OrgTx, PartyTx } from '../pg/with-tx';
 import type { ContractStatus } from '../types';
 import type { CaseDocumentType } from '../case-documents/repository';
 import { enclosedCopySources, type EnclosedCopySource } from './enclosed-copies';
@@ -106,9 +106,9 @@ export interface EnclosedCopyRecord {
 /**
  * 要附給承租人的文件（#929）：經這件案件的前提關係，到前提案件找已簽完的文件，每一種取最新完成的一份。
  * 前提案件和這件案件在同一個組織（前提關係的守門擋下跨組織的連結），所以 withCaseMemberTx 切到的組織讀得到。
- * 只從 tx.caseId 的前提關係出發，不接受呼叫端傳別的案件或文件。
+ * 只從 at.caseId 的前提關係出發。成員交易（CaseMemberTx）本身就帶 orgId 與 caseId，一律傳 tx，不接受呼叫端傳別的案件。
  */
-export async function selectEnclosedCopies(tx: CaseMemberTx, sources: readonly EnclosedCopySource[]): Promise<EnclosedCopyRecord[]> {
+export async function selectEnclosedCopies(tx: OrgTx, at: { orgId: string; caseId: string }, sources: readonly EnclosedCopySource[]): Promise<EnclosedCopyRecord[]> {
   const copies: EnclosedCopyRecord[] = [];
   for (const source of sources) {
     const { rows } = await tx.query<{ id: string; object_key: string | null; sha256: string | null; file_name: string | null; content_type: string | null }>(
@@ -125,7 +125,7 @@ export async function selectEnclosedCopies(tx: CaseMemberTx, sources: readonly E
         WHERE d.org_id = $1 AND d.case_id = org.case_prerequisite_id($1, $2, $3)
           AND d.document_type = $4 AND d.status = 'completed'
         ORDER BY d.completed_at DESC, d.id DESC LIMIT 1`,
-      [tx.orgId, tx.caseId, source.link, source.documentType],
+      [at.orgId, at.caseId, source.link, source.documentType],
     );
     const r = rows[0];
     if (!r) continue;
@@ -146,7 +146,7 @@ export async function findEnclosedCopy(tx: CaseMemberTx, documentId: string): Pr
   const { rows } = await tx.query<{ case_kind: string }>('SELECT case_kind FROM org.cases WHERE id = $1', [tx.caseId]);
   const kind = rows[0]?.case_kind;
   if (!kind) return null;
-  return (await selectEnclosedCopies(tx, enclosedCopySources(kind))).find((copy) => copy.id === documentId) ?? null;
+  return (await selectEnclosedCopies(tx, tx, enclosedCopySources(kind))).find((copy) => copy.id === documentId) ?? null;
 }
 
 /** 目前合約是否完成簽署，以及已簽 PDF 的紀錄。下載的第一步，在 withCaseMemberTx 內呼叫。 */
@@ -176,7 +176,7 @@ export async function readTenantCaseDetail(tx: CaseMemberTx): Promise<TenantCase
   const contract = await selectCurrentContract(tx);
   const signed = contract?.status === 'completed' ? await selectSignedPdf(tx, contract.id) : null;
   const relation: TenantRelation = tx.relations.includes('lessee') ? 'lessee' : 'co_lessee';
-  const enclosed = await selectEnclosedCopies(tx, enclosedCopySources(row.case_kind));
+  const enclosed = await selectEnclosedCopies(tx, tx, enclosedCopySources(row.case_kind));
 
   return {
     id: row.id,
