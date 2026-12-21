@@ -2,8 +2,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cancelPeriods, getTerminationDate } from './cancel-periods-api';
-import { cancelPeriodsErrorText, CANCEL_PERIODS_TEXT, terminationDateOf } from './cancel-periods';
+import { cancelPeriods } from './cancel-periods-api';
+import { cancelPeriodsErrorText, CANCEL_PERIODS_TEXT, cancelPeriodsTerminationDate } from './cancel-periods';
 import { CancelPeriodsView, type CancelPeriodsViewProps } from './CaseCancelPeriods';
 
 // 取消終止日之後的應收期別（#1043，R14）：何時出現、確認文字、錯誤、API 形狀。
@@ -15,22 +15,20 @@ const mockFetch = (status: number, body: unknown) => {
   return fn;
 };
 
-describe('terminationDateOf', () => {
-  it('提前終止：取終止日', () => {
-    expect(terminationDateOf([{ type: 'move_out_started', payload: { endReason: 'early_termination', terminationDate: '2026-12-10' } }])).toBe('2026-12-10');
+describe('cancelPeriodsTerminationDate：兩個欄位一起判斷', () => {
+  it('能取消而且有終止日：回終止日', () => {
+    expect(cancelPeriodsTerminationDate({ canCancelPeriods: true, terminationDate: '2026-12-10' })).toBe('2026-12-10');
   });
-  it('到期、沒填結束原因、沒有事件：null', () => {
-    expect(terminationDateOf([{ type: 'move_out_started', payload: { endReason: 'expiry' } }])).toBeNull();
-    expect(terminationDateOf([{ type: 'move_out_started', payload: { endReason: null } }])).toBeNull();
-    expect(terminationDateOf([])).toBeNull();
+  it('到期的案件（true 與 null）：null', () => {
+    expect(cancelPeriodsTerminationDate({ canCancelPeriods: true, terminationDate: null })).toBeNull();
   });
-  it('發起兩次（取消後重新發起）：取最新的一筆', () => {
-    expect(
-      terminationDateOf([
-        { type: 'move_out_started', occurredAt: '2026-12-01T00:00:00Z', payload: { endReason: 'early_termination', terminationDate: '2026-12-10' } },
-        { type: 'move_out_started', occurredAt: '2026-12-05T00:00:00Z', payload: { endReason: 'expiry' } },
-      ]),
-    ).toBeNull();
+  it('沒有權限（false 與有值）：null', () => {
+    expect(cancelPeriodsTerminationDate({ canCancelPeriods: false, terminationDate: '2026-12-10' })).toBeNull();
+  });
+  it('兩者都沒有、欄位缺漏、空字串：null', () => {
+    expect(cancelPeriodsTerminationDate({ canCancelPeriods: false, terminationDate: null })).toBeNull();
+    expect(cancelPeriodsTerminationDate({})).toBeNull();
+    expect(cancelPeriodsTerminationDate({ canCancelPeriods: true, terminationDate: '' })).toBeNull();
   });
 });
 
@@ -60,12 +58,6 @@ describe('API', () => {
   it('網路失敗：status 0', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('x'))));
     expect(await cancelPeriods('C1', '2026-12-10')).toMatchObject({ ok: false, status: 0 });
-  });
-  it('讀終止日：GET /api/cases/[id] 的事件', async () => {
-    mockFetch(200, { data: { events: [{ type: 'move_out_started', payload: { endReason: 'early_termination', terminationDate: '2026-12-10' } }] } });
-    expect(await getTerminationDate('C1')).toBe('2026-12-10');
-    mockFetch(404, { error: 'x' });
-    expect(await getTerminationDate('C1')).toBeNull();
   });
 });
 

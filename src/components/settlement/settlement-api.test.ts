@@ -30,23 +30,34 @@ afterEach(() => vi.unstubAllGlobals());
 describe('讀取', () => {
   it('呼叫 GET /api/cases/[id]/settlement，回紀錄與 canClose', async () => {
     const fn = mockFetch(200, { data: null, meta: { canClose: true } });
-    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: true, unsettledReasonRequired: false } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: true, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } });
     expect((fn.mock.calls[0] as unknown as [string])[0]).toBe(settlementUrl(CASE_ID));
   });
 
   it('已結案：回紀錄，canClose 是 false', async () => {
     mockFetch(200, { data: RECORD, meta: { canClose: false } });
-    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: RECORD, canClose: false, unsettledReasonRequired: false } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: RECORD, canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } });
   });
 
   it('押金餘額不是 0：回 unsettledReasonRequired（R2，#1038）', async () => {
-    mockFetch(200, { data: null, meta: { canClose: true, unsettledReasonRequired: true } });
-    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: true, unsettledReasonRequired: true } });
+    mockFetch(200, { data: null, meta: { canClose: true, unsettledReasonRequired: true, canCancelPeriods: false, terminationDate: null } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: true, unsettledReasonRequired: true, canCancelPeriods: false, terminationDate: null } });
   });
 
   it('meta 缺漏時 canClose 當作 false', async () => {
     mockFetch(200, { data: null });
-    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: false, unsettledReasonRequired: false } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: false, unsettledReasonRequired: false, canCancelPeriods: false, terminationDate: null } });
+  });
+
+  it('取消應收期別：回 canCancelPeriods 與終止日（#1196）', async () => {
+    const fn = mockFetch(200, { data: null, meta: { canClose: false, canCancelPeriods: true, terminationDate: '2026-12-10' } });
+    expect(await getSettlement(CASE_ID)).toEqual({ ok: true, data: { record: null, canClose: false, unsettledReasonRequired: false, canCancelPeriods: true, terminationDate: '2026-12-10' } });
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('終止日不是字串時當作 null（防禦）', async () => {
+    mockFetch(200, { data: null, meta: { canCancelPeriods: true, terminationDate: 20261210 } });
+    expect(await getSettlement(CASE_ID)).toMatchObject({ ok: true, data: { canCancelPeriods: true, terminationDate: null } });
   });
 
   it('404：回 ok false，畫面不顯示這一區', async () => {

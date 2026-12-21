@@ -18,6 +18,7 @@ import { SETTLEMENT_NOTE_MAX, UNSETTLED_REASON_MAX, UNSETTLED_REASON_PRIVACY_HIN
 import { SETTLEMENT_TEXT, settlementMethodLabel } from '@/lib/labels/case-settlement-labels';
 import { shortUlid } from '@/lib/pg/ulid';
 import CaseCancelPeriods from './CaseCancelPeriods';
+import { cancelPeriodsTerminationDate } from './cancel-periods';
 import { emptyCloseForm, firstCloseError, toCloseFormData, validateClose, type CloseForm } from './settlement-close';
 
 // 新版案件詳情「結算」頁籤（#1043，規格 #1028 R2，API 在 #1038）。業者在系統外結算與返還押金，回這裡記一筆紀錄，案件就結案。
@@ -77,12 +78,21 @@ export function SettlementBody({ caseId, caseState, load, submit, today, notice 
       </>
     );
   }
+  // 提前終止的案件：結案前取消終止日之後的應收期別（#1043，R14）。取消的權限與結案分開判斷（#1196）：
+  // canCancelPeriods 是 true 而且有終止日才顯示；到期的案件沒有終止日，這一區不出現。
+  const cancelDate = cancelPeriodsTerminationDate(load);
   if (load.canClose) {
     return (
       <div className="flex flex-col gap-8">
-        {/* 提前終止的案件：結案前取消終止日之後的應收期別（#1043，R14）。不是提前終止時這一區不出現 */}
-        {caseState === 'settling' && <CaseCancelPeriods caseId={caseId} />}
+        {cancelDate && <CaseCancelPeriods caseId={caseId} terminationDate={cancelDate} />}
         <CloseForm submit={submit} reasonRequired={load.unsettledReasonRequired === true || submit.reasonRequiredByServer} today={today} />
+      </div>
+    );
+  }
+  if (cancelDate) {
+    return (
+      <div className="flex flex-col gap-8">
+        <CaseCancelPeriods caseId={caseId} terminationDate={cancelDate} />
       </div>
     );
   }

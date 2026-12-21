@@ -9,6 +9,10 @@ export interface SettlementReadResult {
   canClose: boolean;
   /** 押金餘額不是 0：結案必須填未結原因（R2，#1038）。 */
   unsettledReasonRequired?: boolean;
+  /** 能不能取消應收期別：有授權而且案件在結算中（#1182）。要和 terminationDate 一起判斷。 */
+  canCancelPeriods?: boolean;
+  /** 提前終止的終止日（YYYY-MM-DD）；到期或沒有記錄是 null（#1182）。 */
+  terminationDate?: string | null;
 }
 
 /** 讀紀錄。404 與其他錯誤都回 { ok: false }，畫面不顯示這一區。 */
@@ -37,8 +41,18 @@ export async function getSettlement(caseId: string): Promise<GetSettlementResult
   }
   if (!res.ok) return { ok: false, status: res.status };
   try {
-    const json = (await res.json()) as { data?: SettlementRecord | null; meta?: { canClose?: boolean; unsettledReasonRequired?: boolean } };
-    return { ok: true, data: { record: json.data ?? null, canClose: json.meta?.canClose === true, unsettledReasonRequired: json.meta?.unsettledReasonRequired === true } };
+    const json = (await res.json()) as { data?: SettlementRecord | null; meta?: { canClose?: boolean; unsettledReasonRequired?: boolean; canCancelPeriods?: boolean; terminationDate?: unknown } };
+    const meta = json.meta;
+    return {
+      ok: true,
+      data: {
+        record: json.data ?? null,
+        canClose: meta?.canClose === true,
+        unsettledReasonRequired: meta?.unsettledReasonRequired === true,
+        canCancelPeriods: meta?.canCancelPeriods === true,
+        terminationDate: typeof meta?.terminationDate === 'string' ? meta.terminationDate : null,
+      },
+    };
   } catch {
     return { ok: false, status: res.status };
   }
