@@ -114,7 +114,7 @@ export async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
 }
 
 /**
- * 已接受的申請涵蓋的租賃單位（住宅包租 #947、委託管理與委託租賃 #1249）。只有對應業別的業者讀；申請的單位只在申請現在有效時才有。
+ * 已接受的申請原本涵蓋的租賃單位（住宅包租 #947、委託管理與委託租賃 #1249）。業者自己新增的分租單位不算：伺服端只接受申請原本涵蓋的單位（#1255）。只有對應業別的業者讀；申請的單位只在申請現在有效時才有。
  * 申請的種類對應的業別：包租對包租業別、委託管理對代管業別、委託租賃對經紀業別。
  */
 export async function readSourceRequestUnits(tx: OrgTx, now: Date, capabilities: readonly OrgCapability[]): Promise<FlowSourceUnitIds> {
@@ -122,7 +122,7 @@ export async function readSourceRequestUnits(tx: OrgTx, now: Date, capabilities:
   if (!wanted) return {};
   const accepted = (await listPracticeRequests(tx, now)).filter((r) => r.status === 'accepted');
   const unitsOf = (kind: string, capability: OrgCapability) =>
-    capabilities.includes(capability) ? new Set(accepted.filter((r) => r.kind === kind).flatMap((r) => r.units.map((u) => u.rental_unit_id))) : new Set<string>();
+    capabilities.includes(capability) ? new Set(accepted.filter((r) => r.kind === kind).flatMap((r) => r.units.filter((u) => u.added_by_practice !== true).map((u) => u.rental_unit_id))) : new Set<string>();
   return {
     masterLease: unitsOf('master_lease', 'master_lease_business'),
     management: unitsOf('management', 'rental_management'),
@@ -163,6 +163,7 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
         failed: g.verification_status === 'failed',
         type: rep.type,
         size: rep.size,
+        retiredUnitIds: g.units.filter((u) => u.archived_at === null && !live.includes(u)).map((u) => u.rental_unit_id),
         units: live.map((u) => ({ rentalUnitId: u.rental_unit_id, label: u.unit?.unit_type === 'sublet' ? (u.unit.label ?? u.unit.suffix) : '整戶' })),
         owned,
         // 組的代表單位是第一個（整戶在前）。它封存時，列的編號指向封存的物件列

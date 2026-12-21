@@ -1238,6 +1238,11 @@ export interface PracticeRequestUnit {
   rental_unit_id: string;
   name: string;
   address: string;
+  /**
+   * 這個單位是業者自己因為這份申請新增的分租單位，不是申請原本涵蓋的單位（#1255）。
+   * 伺服端建立包租與委託租賃案件只接受申請原本涵蓋的單位，所以來源與選單不得把它當來源。從資料庫讀出時一定有值。
+   */
+  added_by_practice?: boolean;
 }
 
 /**

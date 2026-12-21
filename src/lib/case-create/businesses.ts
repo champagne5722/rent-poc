@@ -10,8 +10,11 @@ export interface RequestLite {
   kind: string;
   status: string;
   accepted_at?: string | null;
-  units?: { property_id: string; rental_unit_id?: string; name?: string }[];
+  units?: { property_id: string; rental_unit_id?: string; name?: string; /** 業者自己新增的分租單位，不是申請原本涵蓋的單位（#1255）。 */ added_by_practice?: boolean }[];
 }
+
+/** 申請原本涵蓋的單位：不含業者自己新增的分租單位。伺服端建立包租與委託租賃案件只接受這些單位（#1255）。 */
+const coveredUnits = (r: RequestLite) => (r.units ?? []).filter((u) => u.added_by_practice !== true);
 
 export interface MasterLeaseSource {
   requestId: string;
@@ -27,7 +30,7 @@ export function masterLeaseSources(requests: readonly RequestLite[], unitIds: re
   return requests
     .filter((r) => r.kind === 'master_lease' && r.status === 'accepted')
     .flatMap((r) => {
-      const covered = (r.units ?? []).map((u) => u.property_id).filter((id) => mine.has(id));
+      const covered = coveredUnits(r).map((u) => u.property_id).filter((id) => mine.has(id));
       return covered.length > 0 ? [{ r, covered }] : [];
     })
     .sort((a, b) => (a.r.accepted_at ?? '').localeCompare(b.r.accepted_at ?? '') || a.r.id.localeCompare(b.r.id))
@@ -52,7 +55,7 @@ export function mandateSources(kind: MandateKind, requests: readonly RequestLite
     .filter((r) => r.kind === kind && r.status === 'accepted')
     .sort((a, b) => (a.accepted_at ?? '').localeCompare(b.accepted_at ?? '') || a.id.localeCompare(b.id))
     .flatMap((r): MandateSource[] => {
-      const covered = (r.units ?? []).filter((u) => mine.has(u.property_id));
+      const covered = coveredUnits(r).filter((u) => mine.has(u.property_id));
       if (covered.length === 0) return [];
       if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: covered.length, rentalUnitIds: covered.flatMap((u) => (u.rental_unit_id ? [u.rental_unit_id] : [])) }];
       // 沒有租賃單位編號就送不出去，不列（同一份申請的兩個單位也會共用同一個選單值）
@@ -111,7 +114,7 @@ const labelOf = (kind: NewCaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
 export function businessOptions(ctx: BusinessContext): BusinessOption[] {
   const hasSource =
     ctx.unitIds === null
-      ? ctx.requests.some((r) => r.kind === 'master_lease' && r.status === 'accepted' && (r.units ?? []).length > 0)
+      ? ctx.requests.some((r) => r.kind === 'master_lease' && r.status === 'accepted' && coveredUnits(r).length > 0)
       : masterLeaseSources(ctx.requests, ctx.unitIds).length > 0;
   const mandateBlocked = (kind: MandateKind): BusinessOption['blocked'] =>
     ctx.hostRole === 'owner'

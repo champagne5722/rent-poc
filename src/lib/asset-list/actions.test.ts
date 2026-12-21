@@ -123,4 +123,28 @@ describe('flowActionsOf：兩頁共用', () => {
     expect(flowActionsOf(viewer, asset({ owned: false }), {})).toEqual([]);
     expect(flowActionsOf(viewer, asset({ owned: false }), { masterLease: new Set(['U1']) })).toEqual(['master_lease']);
   });
+
+  describe('整戶被分租單位取代之後（#1255）', () => {
+    const viewer = { orgId: 'X', capabilities: ['master_lease_business', 'rental_management', 'brokerage'] as const };
+    const subdivided = (wholeCases: FlowActionCase[] = []) => asset({ owned: false, units: [{ rentalUnitId: 'S1', cases: [] as FlowActionCase[] }], retiredUnits: [{ rentalUnitId: 'W', cases: wholeCases }] });
+    const covered = { masterLease: new Set(['W']), management: new Set(['W']), lettingMandate: new Set(['W']) };
+    const open = (kind: FlowActionCase['kind']): FlowActionCase => ({ kind, state: 'active', hostOrg: 'X' });
+
+    it('申請原本涵蓋的整戶空著：三種都列', () => {
+      expect(flowActionsOf(viewer, subdivided(), covered)).toEqual(['lease', 'management', 'letting_mandate', 'master_lease']);
+    });
+
+    it('來源集合沒有整戶（讀申請時已把業者新增的分租單位排除）：不列', () => {
+      expect(flowActionsOf(viewer, subdivided(), { masterLease: new Set(), management: new Set(), lettingMandate: new Set() })).toEqual(['lease']);
+    });
+
+    it('整戶已有進行中的同種案件：該種不列，分租單位空著也不補上', () => {
+      expect(flowActionsOf(viewer, subdivided([open('management'), open('letting_mandate'), open('master_lease')]), covered)).toEqual(['lease']);
+      expect(flowActionsOf(viewer, subdivided([open('management')]), covered)).toEqual(['lease', 'letting_mandate', 'master_lease']);
+    });
+
+    it('整戶的案件已結束：照列', () => {
+      expect(flowActionsOf(viewer, subdivided([{ kind: 'management', state: 'closed', hostOrg: 'X' }]), covered)).toContain('management');
+    });
+  });
 });

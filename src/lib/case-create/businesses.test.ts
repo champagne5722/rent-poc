@@ -202,3 +202,31 @@ describe('creationPermissionNotice：唯讀成員（#1249）', () => {
     expect(creationPermissionNotice(undefined)).toBeNull();
   });
 });
+
+describe('業者自己新增的分租單位不是來源（#1255）', () => {
+  // 伺服端只接受申請原本涵蓋的單位：包租與委託租賃帶分租單位會回 source_request_invalid
+  const withSublet = (kind: string) =>
+    req('R1', ['W', 'S'], { kind, units: [{ property_id: 'W', rental_unit_id: 'RU-W', name: '整戶' }, { property_id: 'S', rental_unit_id: 'RU-S', name: '301', added_by_practice: true }] });
+
+  it('包租：來源只帶整戶，涵蓋數不算分租單位', () => {
+    expect(masterLeaseSources([withSublet('master_lease')], ['W', 'S'])).toEqual([{ requestId: 'R1', propertyId: 'W', unitCount: 1 }]);
+  });
+
+  it('包租：申請只剩分租單位在這件資產上時，沒有來源', () => {
+    expect(masterLeaseSources([withSublet('master_lease')], ['S'])).toEqual([]);
+  });
+
+  it('委託管理：涵蓋的單位不含分租單位', () => {
+    expect(mandateSources('management', [withSublet('management')], ['W', 'S']).map((s) => [s.propertyId, s.unitCount, s.rentalUnitIds])).toEqual([['W', 1, ['RU-W']]]);
+  });
+
+  it('委託租賃：選單與預設都沒有分租單位', () => {
+    const sources = mandateSources('letting_mandate', [withSublet('letting_mandate')], ['W', 'S']);
+    expect(sources.map((s) => s.rentalUnitId)).toEqual(['RU-W']);
+    expect(chooseSource(sources, '', undefined, new Set())?.rentalUnitId).toBe('RU-W');
+  });
+
+  it('沒有 added_by_practice 的舊資料照舊當作申請涵蓋的單位', () => {
+    expect(mandateSources('letting_mandate', [req('R2', ['A'], { kind: 'letting_mandate' })], ['A']).map((s) => s.rentalUnitId)).toEqual(['RU-A']);
+  });
+});
