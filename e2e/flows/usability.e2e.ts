@@ -160,6 +160,9 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
   }
 }
 
+/** 焦點不可見的元素清單（依頁面名稱）。失敗訊息附上，讓人不用開 trace 就知道是哪個元件 */
+const focusFindings: Record<string, string[]> = {};
+
 async function measure(page: Page, target: Target, seeded: Seeded): Promise<Record<string, number>> {
   if (target.viewport) await page.setViewportSize(target.viewport);
   const load = async () => {
@@ -183,7 +186,9 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
     if (small > 0) counts['touch-target-under-44px'] = small;
   }
   if (target.frame) Object.assign(counts, await frameViolations(page));
-  const focus = await invisibleFocusCount(page);
+  const focusFound: string[] = [];
+  const focus = await invisibleFocusCount(page, 30, focusFound);
+  if (focus > 0) focusFindings[target.name] = focusFound;
   if (focus > 0) counts['focus-not-visible'] = focus;
   return counts;
 }
@@ -239,7 +244,7 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
     for (const key of new Set([...Object.keys(now), ...Object.keys(before)])) {
       const a = now[key] ?? 0;
       const b = before[key] ?? 0;
-      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）`);
+      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : ''}`);
       if (a < b) diffs.push(`${target.name}：${key} 從 ${b} 降到 ${a}，請把基準降下來`);
     }
   }
