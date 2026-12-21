@@ -371,12 +371,16 @@
   border-collapse: collapse;
 }
 
-/* 卡片標題列有動作按鈕時，標題與按鈕垂直置中（元件預設是靠上對齊，36px 的按鈕比 24px 的標題高） */
+/* 卡片標題列有動作按鈕時，標題與按鈕垂直置中（元件預設是靠上對齊，36px 的按鈕比 24px 的標題高）。
+   元件的動作跨兩列（row-span-2），標題只在第一列置中，所以沒有說明文字的標題列讓動作只佔一列；有說明文字時維持跨兩列，與標題加說明整組置中 */
 :root:has([data-theme='reui']) [data-slot='card-header']:has([data-slot='card-action']) {
   align-items: center;
 }
 :root:has([data-theme='reui']) [data-slot='card-action'] {
   align-self: center;
+}
+:root:has([data-theme='reui']) [data-slot='card-header']:not(:has([data-slot='card-description'])) > [data-slot='card-action'] {
+  grid-row: 1;
 }
 
 /* 表格：表頭 40px，資料列 44px（寬鬆）或 36px（緊密）。清單的列照資料列的高度。data-density="compact" 的區塊內改用緊密的值 */

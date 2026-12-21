@@ -87,12 +87,12 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('button', 'Button', '按鈕', 'form', '觸發一個動作，例如儲存、送出或取消。', {
     use: ['每個畫面至多一個主要按鈕，放在頁首右端；其他動作用外框或淡色按鈕。', '會讓資料消失或失效的動作用危險樣式，並先確認。'],
     avoid: ['換到另一頁用連結，不用按鈕。', '開與關的設定用開關，不用按鈕。'],
-    a11y: ['只有圖示的按鈕必須有名稱（aria-label）。', '停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。'],
+    a11y: ['只有圖示的按鈕必須有名稱，報讀器才讀得出它的用途。', '停用的按鈕仍要讓使用者知道為什麼不能按：原因寫在旁邊或表單的錯誤裡。'],
   }),
   ui('button-group', 'ButtonGroup', '按鈕組', 'form', '把同一件事的幾個按鈕排成一組。', { avoid: ['在幾個選項中選一個用切換組。'] }),
   ui('input', 'Input', '輸入框', 'form', '輸入一行文字、數字或日期。', {
     use: ['每個輸入框都要有標籤，寫在輸入框上方。'],
-    a11y: ['有錯時標上 aria-invalid，並用 aria-describedby 指到錯誤說明。'],
+    a11y: ['有錯時標示這個欄位有錯，並把錯誤說明連到欄位，報讀器才讀得到。'],
   }),
   ui('input-group', 'InputGroup', '輸入框組', 'form', '輸入框前後加上單位、圖示或按鈕。'),
   ui('textarea', 'Textarea', '多行輸入框', 'form', '輸入多行文字，例如備註或退回原因。'),
@@ -141,7 +141,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   ui('accordion', 'Accordion', '摺疊清單', 'display', '一次展開一段的長清單。', { avoid: ['頁面的主結構不用摺疊。'] }),
   ui('collapsible', 'Collapsible', '可收合區', 'display', '展開或收起一段次要內容。'),
   ui('kbd', 'Kbd', '按鍵', 'display', '寫出鍵盤上的按鍵。'),
-  ui('icon-placeholder', 'IconPlaceholder', '圖示', 'display', '元件裡放圖示的位置，換圖示庫時只改這一處。頁面不直接用它，要放圖示時用元件提供的圖示欄位。'),
+  ui('icon-placeholder', 'IconPlaceholder', '圖示', 'display', '元件裡放圖示的位置。頁面不直接用它，要放圖示時用元件提供的圖示欄位。'),
   // 組合元件
   {
     id: 'filter-bar',
@@ -150,7 +150,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/patterns/FilterBar.tsx',
     layer: 'patterns',
     group: 'pattern',
-    summary: '列表頁首下面的一列，放檢視分頁與篩選條件。列表裡只有這一列能放可填元素。',
+    summary: '列表頁首下面的一列，放檢視分頁與篩選條件。列表裡只有這一列能放可以填寫的欄位。',
     guards: ['G1', 'G2', 'G4', 'G8', 'G15'],
   },
   {
@@ -160,7 +160,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/patterns/RowGroup.tsx',
     layer: 'patterns',
     group: 'pattern',
-    summary: '列表的清單，固定清單的語意與名稱，裡面放「列表的一列」。',
+    summary: '列表的清單，每一份清單都有名稱，報讀器讀得出來。裡面放「列表的一列」。',
     guards: ['G1', 'G2', 'G4', 'G15'],
   },
   {
@@ -170,7 +170,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/patterns/ListRow.tsx',
     layer: 'patterns',
     group: 'pattern',
-    summary: '整列連到詳情：標題、次要文字、狀態標籤與最右邊的短欄位。另匯出狀態標籤，五種色調。',
+    summary: '整列連到詳情：標題、次要文字、狀態標籤與最右邊的短欄位。狀態標籤也能單獨使用，色調只有五種。',
     guards: ['G1', 'G2', 'G4', 'G9', 'G15', 'G16'],
   },
   // 版型

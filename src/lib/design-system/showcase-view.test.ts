@@ -90,13 +90,14 @@ describe('元件頁', () => {
     for (const e of CATALOG.filter((x) => x.layer !== 'templates')) {
       const v = componentView(e.id)!;
       for (const s of v.sections) expect(s.specimen !== undefined || s.rows.length > 0, `${e.id} 的 ${s.title} 是空的`).toBe(true);
-      expect(visibleText(v), e.id).not.toMatch(/第一批|第二批|轉接元件/);
+      expect(visibleText(v), e.id).not.toMatch(/第一批|第二批|轉接元件|匯出|語意|元素|aria-|圖示庫/);
     }
   });
 
   it('純程式檔（尺寸主題名稱）照樣登記，但總覽不列出', () => {
     expect(CATALOG.some((e) => e.id === 'theme')).toBe(true);
     expect(visibleText(overviewView())).not.toContain('尺寸主題名稱');
+    expect(visibleText(overviewView())).not.toMatch(/匯出|語意|元素|aria-|圖示庫/);
   });
 
   it('沒有範例的元件（側欄）在總覽卡片上放一句使用說明', () => {

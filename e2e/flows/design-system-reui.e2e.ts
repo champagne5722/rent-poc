@@ -32,7 +32,7 @@ const DENSITY_BUTTON = { comfortable: 36, compact: 28 } as const;
 /** 版面尺寸的容許誤差：表格列的邊線算進列高時差 1px。 */
 const TOLERANCE = 1;
 /** 畫面上不得出現的字：程式檔路徑、檢查代號、內部流程文字。 */
-const INTERNAL_TEXT = /src\/|\bG\d+\b|由自動檢查守住|第一批|第二批|轉接元件/;
+const INTERNAL_TEXT = /src\/|\bG\d+\b|由自動檢查守住|第一批|第二批|轉接元件|匯出|語意|元素|aria-|圖示庫/;
 
 let context: BrowserContext;
 let operator: Page;
@@ -470,21 +470,36 @@ function cardHeaderAlignProblems(page: Page): Promise<string[]> {
   }, TOLERANCE);
 }
 
-/** 總覽的元件卡片：預覽區下方到標題，與說明到卡片底，留白相同（差 1px 內）。 */
+/**
+ * 總覽的元件卡片的留白：預覽區到標題必須 16px；說明到卡片底至少 16px（容許 1px）。
+ * 同一排的卡片等高，說明較短的卡片底部本來就會多留白，所以另外要求同一排至少有一張剛好 16px（說明最長的那張）。
+ * 只量卡片自己的標題列與預覽區，不量預覽區裡面的範例（範例裡也有卡片與標題）。
+ */
 function galleryCardSpacingProblems(page: Page): Promise<string[]> {
-  return page.evaluate((tolerance) => {
-    const out: string[] = [];
-    for (const card of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"]'))) {
-      const preview = card.querySelector<HTMLElement>('[data-slot="specimen"]');
-      const title = card.querySelector<HTMLElement>('[data-slot="card-title"]');
-      const description = card.querySelector<HTMLElement>('[data-slot="card-description"]');
-      if (!preview || !title || !description || card.getBoundingClientRect().width <= 1) continue;
-      const above = title.getBoundingClientRect().top - preview.getBoundingClientRect().bottom;
-      const below = card.getBoundingClientRect().bottom - description.getBoundingClientRect().bottom;
-      if (Math.abs(above - below) > tolerance) out.push(`預覽區到標題 ${above}px，說明到卡片底 ${below}px：「${(title.textContent ?? '').trim().slice(0, 8)}」`);
-    }
-    return out;
-  }, TOLERANCE);
+  return page.evaluate(
+    ([want, tolerance]) => {
+      const out: string[] = [];
+      const rows = new Map<number, { title: string; below: number }[]>();
+      for (const card of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"]'))) {
+        const preview = card.querySelector<HTMLElement>(':scope > [data-slot="specimen"]');
+        const title = card.querySelector<HTMLElement>(':scope > [data-slot="card-header"] [data-slot="card-title"]');
+        const description = card.querySelector<HTMLElement>(':scope > [data-slot="card-header"] [data-slot="card-description"]');
+        if (!preview || !title || !description || card.getBoundingClientRect().width <= 1) continue;
+        const name = (title.textContent ?? '').trim().slice(0, 8);
+        const above = title.getBoundingClientRect().top - preview.getBoundingClientRect().bottom;
+        const below = card.getBoundingClientRect().bottom - description.getBoundingClientRect().bottom;
+        if (Math.abs(above - want) > tolerance) out.push(`預覽區到標題 ${above}px，應為 ${want}px：「${name}」`);
+        if (below < want - tolerance) out.push(`說明到卡片底 ${below}px，至少 ${want}px：「${name}」`);
+        const key = Math.round(card.getBoundingClientRect().top);
+        rows.set(key, [...(rows.get(key) ?? []), { title: name, below }]);
+      }
+      for (const cards of rows.values()) {
+        if (!cards.some((c) => Math.abs(c.below - want) <= tolerance)) out.push(`同一排沒有一張的說明到卡片底剛好 ${want}px（最小 ${Math.min(...cards.map((c) => c.below))}px）：「${cards.map((c) => c.title).join('、')}」`);
+      }
+      return out;
+    },
+    [16, TOLERANCE] as const,
+  );
 }
 
 /** 總覽卡片的預覽（縮小的範例）沒有被外框裁掉：範例縮放後的範圍不超出外框。 */
@@ -498,7 +513,8 @@ function previewClipProblems(page: Page): Promise<string[]> {
       const f = frame.getBoundingClientRect();
       const i = inner.getBoundingClientRect();
       const over = Math.max(i.bottom - f.bottom, i.right - f.right);
-      if (over > 0.5) out.push(`預覽超出外框 ${over.toFixed(1)}px，邊線被裁掉：「${(preview.closest('[data-slot="gallery-card"]')?.querySelector('[data-slot="card-title"]')?.textContent ?? '').trim().slice(0, 8)}」`);
+      // 外框的寬高是縮放後的大小進位到整數，所以正常時內層不會超出；容許 0.05px 只吸收浮點誤差，半個像素的邊線被裁掉就要抓到
+      if (over > 0.05) out.push(`預覽超出外框 ${over.toFixed(2)}px，邊線被裁掉：「${(preview.closest('[data-slot="gallery-card"]')?.querySelector('[data-slot="card-title"]')?.textContent ?? '').trim().slice(0, 8)}」`);
     }
     return out;
   });
@@ -876,11 +892,12 @@ test.describe('自我檢查', () => {
     await openOverview();
     expect.soft(await galleryCardSpacingProblems(operator), '正常的卡片留白不該有違規').toEqual([]);
     expect.soft(await previewClipProblems(operator), '正常的預覽不該有違規').toEqual([]);
-    await setStyle('[data-slot="gallery-card"] [data-slot="card-header"]', 'padding-top:40px');
+    await setStyle('[data-slot="gallery-card"] > [data-slot="card-header"]', 'padding-top:40px');
     expect.soft((await galleryCardSpacingProblems(operator)).length, '卡片上下留白不一致沒被抓到').toBeGreaterThan(0);
     const clipped = await operator.evaluate(() => {
       const frame = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"] [data-slot="specimen"] > div')).find((el) => el.getBoundingClientRect().width > 1);
-      frame?.setAttribute('style', 'height:2px');
+      // 只改高度（外框的寬度是縮放時寫上去的，一起拿掉外框寬度會是 0，量測就略過它）
+      frame?.style.setProperty('height', '2px');
       return Boolean(frame);
     });
     expect.soft(clipped, '總覽找不到縮放預覽的外框（自我檢查的前提）').toBe(true);
