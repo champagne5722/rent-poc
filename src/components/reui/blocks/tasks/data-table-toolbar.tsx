@@ -5,7 +5,7 @@
 // 和原檔不同的地方（#1222）：
 //   import 改指 @/components/reui/ui。
 //   搜尋框與篩選從參數來（search、facets），不寫死 title、status、priority。搜尋框多 aria-label、name 與 type="search"。
-//   拿掉右邊的 Add Task：建立的動作在頁首（一頁只有一個主要動作）。右邊的 View 保留，改叫「顯示欄位」。
+//   右邊的 View 保留，改叫「顯示欄位」。Add Task 換成傳進來的主要動作（action），位置照原檔：工具列右端、「顯示欄位」的右邊。
 //   Reset 改叫「清除篩選」，也清掉搜尋；清除後焦點移到搜尋框（按鈕會消失，鍵盤才不會迷路）。
 //   外層多 data-slot="filter-bar"、role="group" 與 aria-label，給報讀器與渲染後量測找到這一列。
 //   disabled：資料載入中或讀取失敗時，搜尋與篩選停用。
@@ -27,6 +27,8 @@ interface DataTableToolbarProps<TData extends RowData> {
   search: { column: string; label: string; placeholder: string }
   facets: readonly { column: string; title: string; options: readonly string[] }[]
   disabled?: boolean
+  /** 工具列右端的主要動作（原檔的 Add Task，size="sm"）。 */
+  action?: React.ReactNode
 }
 
 export function DataTableToolbar<TData extends RowData>({
@@ -35,6 +37,7 @@ export function DataTableToolbar<TData extends RowData>({
   search,
   facets,
   disabled,
+  action,
 }: DataTableToolbarProps<TData>) {
   const searchRef = React.useRef<HTMLInputElement>(null)
   const isFiltered = table.state.columnFilters.length > 0
@@ -92,6 +95,7 @@ export function DataTableToolbar<TData extends RowData>({
       </div>
       <div className="flex items-center gap-2">
         <DataTableViewOptions table={table} disabled={disabled} />
+        {action}
       </div>
     </div>
   )

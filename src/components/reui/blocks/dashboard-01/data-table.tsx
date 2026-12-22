@@ -8,7 +8,7 @@
 //   分頁籤是傳進來的幾張資料表（合約、應收款項），每張有自己的工具列、排序、篩選、勾選與分頁；切換分頁不清掉另一張的條件。
 //   分頁籤上的筆數標籤原檔是 size-5（20px 見方），三位數會被裁掉，改成高 20px、最小寬 20px。
 //   拿掉的互動：拖曳排序（@dnd-kit）、列內的 Target 與 Limit 輸入框、Reviewer 的下拉指派、每列的「⋮」選單、
-//     點標題開的抽屜（Drawer 與圖表）、Add Section。建立的動作在頁首。
+//     點標題開的抽屜（Drawer 與圖表）、Add Section。建立的動作（action）照 Tasks 放在工具列右端。
 //   Customize Columns 換成 Tasks 工具列的「顯示欄位」選單（data-table-view-options），放在工具列右邊；欄位寫 hidden 的預設不顯示。
 //   欄位依種類畫：物件名稱照原檔 TableCellViewer 的外觀（variant="link" 的按鈕），但它是換頁的連結，範圍蓋滿整列，是這一列唯一的連結；狀態用狀態標籤（顏色和其他頁相同）；金額靠右、有千分位與「元」。
 //   物件名稱太長時截短（Tasks 範例的 max-w-[500px] truncate），滑鼠移到那一列或鍵盤聚焦時，提示寫出被截短的全文；離開後自己收起。
@@ -107,6 +107,8 @@ export interface DataTableProps {
   status?: DataTableStatus
   /** 目前分頁符合條件的全部列（不只這一頁）的網址，依目前的排序。詳情頁據此顯示「第 n／共 m」。 */
   onOrderChange?: (hrefs: readonly string[]) => void
+  /** 工具列右端的主要動作（Tasks 的 Add Task 的位置）。 */
+  action?: React.ReactNode
 }
 
 const PAGE_SIZES = [10, 20, 30, 40, 50]
@@ -335,6 +337,7 @@ function TableView({
   viewState,
   onViewState,
   onOrderChange,
+  action,
 }: {
   data: ListTableData
   label: string
@@ -343,6 +346,7 @@ function TableView({
   viewState: ViewState
   onViewState: (change: (old: ViewState) => ViewState) => void
   onOrderChange?: (hrefs: readonly string[]) => void
+  action?: React.ReactNode
 }) {
   const rootRef = React.useRef<HTMLDivElement>(null)
   const blocked = status !== undefined
@@ -405,12 +409,12 @@ function TableView({
   const from = filteredCount === 0 ? 0 : pageIndex * pageSize + 1
   const to = pageIndex * pageSize + pageRows.length
 
-  const message = (text: string, action?: React.ReactNode, alert = false) => (
+  const message = (text: string, next?: React.ReactNode, alert = false) => (
     <Empty role={alert ? "alert" : undefined}>
       <EmptyHeader>
         <EmptyDescription>{text}</EmptyDescription>
       </EmptyHeader>
-      {action && <EmptyContent>{action}</EmptyContent>}
+      {next && <EmptyContent>{next}</EmptyContent>}
     </Empty>
   )
 
@@ -519,6 +523,7 @@ function TableView({
           options: facet.options,
         }))}
         disabled={blocked}
+        action={action}
       />
       {status?.kind === "loading" && (
         <div role="progressbar" aria-label="載入中" className="sr-only" />
@@ -662,6 +667,7 @@ export function DataTable({
   selection,
   status,
   onOrderChange,
+  action,
 }: DataTableProps) {
   const [view, setView] = React.useState(tables[0]?.id ?? "")
   const [states, setStates] = React.useState<Readonly<Record<string, ViewState>>>({})
@@ -723,6 +729,7 @@ export function DataTable({
               setStates((old) => ({ ...old, [t.id]: change(old[t.id] ?? initialViewState(t)) }))
             }
             onOrderChange={onOrderChange}
+            action={action}
           />
         </TabsContent>
       ))}

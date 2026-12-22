@@ -3,16 +3,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import ListComposition from '@/components/design-system-settings/ListComposition';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
+import { sidebarFromPreview } from '@/components/reui/blocks/dashboard-01/dashboard-shell';
 import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';
-import { SidebarProvider } from '@/components/reui/ui/sidebar';
 import { demoListComposition } from '@/lib/design-system/demo-list';
+import { demoShellView } from '@/lib/design-system/demo-shell';
 import { adminMenuFor } from '@/lib/nav';
 
 // 應用組合的 ReUI 版（#1222）：外框與資料列表改用 shadcn/ui 官方的 dashboard-01 與 Tasks 原始碼（src/components/reui/blocks）。
 // 這裡驗結構與資料；點擊、捲動、尺寸與對齊由渲染後量測驗（e2e/flows/design-system-reui.e2e.ts）。
 
-// 展示站在後台外框裡，外框有自己的 SidebarProvider
-const html = (el: ReactElement) => renderToStaticMarkup(createElement(SidebarProvider, null, el));
+// ReUI 版整頁就是官方外框，自己有 SidebarProvider（後台外框在這兩頁讓出位置，src/lib/design-system/official-shell.ts）
+const html = (el: ReactElement) => renderToStaticMarkup(el);
 const list = (params: Record<string, string> = {}) => html(createElement(ListComposition, { params, theme: 'reui' }));
 const shell = (state?: 'loading' | 'error' | 'empty') => html(createElement(ShellComposition, { theme: 'reui', state }));
 /** 一個分頁的內容（tabs-content）。只有選中的分頁掛在畫面上。 */
@@ -21,7 +22,7 @@ const panels = (out: string) => out.split('data-slot="tabs-content"').slice(1);
 const receivables = () => {
   const view = demoListComposition({ params: {} });
   const tables = view.tables ?? [];
-  return panels(html(createElement(DashboardListTemplate, { ...view, tables: [tables[1], tables[0]], theme: 'reui' })))[0];
+  return panels(html(createElement(DashboardListTemplate, { ...view, tables: [tables[1], tables[0]], theme: 'reui', sidebar: sidebarFromPreview(demoShellView().previews[0]) })))[0];
 };
 const bodyRows = (panel: string) => panel.slice(panel.indexOf('<tbody')).split('data-slot="table-row"').slice(1);
 const cells = (row: string, kind: string) => [...row.matchAll(new RegExp(`data-kind="${kind}"[^>]*>(.*?)</td>`, 'g'))].map((m) => m[1].replace(/<[^>]+>/g, ''));
@@ -85,6 +86,29 @@ describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）',
     expect(multi).toContain('已選 0 筆，共 26 筆');
   });
 
+  // 主要動作照 Tasks 的 Add Task：工具列右端、「顯示欄位」的右邊，size="sm"；頁首只有標題（使用者 2026-12-22）
+  it('主要動作在工具列右端、顯示欄位之後；頁首沒有按鈕', () => {
+    const out = list();
+    const [contracts] = panels(out);
+    const bar = contracts.slice(contracts.indexOf('data-slot="filter-bar"'), contracts.indexOf('<table'));
+    expect(bar.indexOf('顯示欄位')).toBeGreaterThan(0);
+    expect(bar).toMatch(/顯示欄位[\s\S]*<a[^>]*data-variant="default"[^>]*data-size="sm"[^>]*href="[^"]+"[^>]*>建立合約<\/a>/);
+    const header = out.slice(out.indexOf('data-slot="shell-header"'), out.indexOf('</header>'));
+    expect(header).toContain('<h1');
+    expect(header).not.toContain('data-slot="button"');
+    expect(out.match(/cn-button-variant-default/g)).toHaveLength(1);
+  });
+
+  it('整頁是官方外框：一個側欄、頁首與捲動區；尺寸與勾選方式的切換在內容最下面', () => {
+    const out = list();
+    expect(out.match(/data-slot="sidebar-wrapper"/g)).toHaveLength(1);
+    expect(out).toMatch(/data-template="list"/);
+    expect(out).not.toContain('inert');
+    const bar = out.slice(out.indexOf('data-slot="showcase-bar"'));
+    expect(out.indexOf('data-slot="showcase-bar"')).toBeGreaterThan(out.indexOf('data-slot="list-footer"'));
+    for (const text of ['設計系統', '應用組合', 'Linear 尺寸', 'ReUI 預設', '一般', '可勾選多筆']) expect(bar).toContain(text);
+  });
+
   it('載入中是骨架，讀取失敗寫原因與重新載入，沒有資料寫原因；兩種時搜尋與篩選停用', () => {
     const loading = list({ state: 'loading' });
     expect(loading).toContain('data-slot="skeleton"');
@@ -97,11 +121,15 @@ describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）',
 });
 
 describe('外框（dashboard-01 整頁）', () => {
-  it('兩個示範：側欄展開與收合', () => {
+  it('整頁就是一個官方外框：一個側欄（inset、offcanvas）、頁首、內容區與右欄，不是縮小的示範', () => {
     const out = shell();
-    expect(out.match(/data-specimen="shell"/g)).toHaveLength(2);
-    expect(out).toMatch(/data-specimen="shell"[^>]*data-state="expanded"/);
-    expect(out).toMatch(/data-specimen="shell"[^>]*data-state="collapsed"/);
+    expect(out.match(/data-slot="sidebar-wrapper"/g)).toHaveLength(1);
+    expect(out).toMatch(/data-variant="inset"/);
+    expect(out).toMatch(/data-collapsible="(offcanvas)?"/);
+    expect(out).not.toContain('inert');
+    expect(out).not.toContain('data-specimen');
+    for (const slot of ['shell-header', 'shell-content', 'shell-aside']) expect(out.match(new RegExp(`data-slot="${slot}"`, 'g'))).toHaveLength(1);
+    expect(out).toMatch(/data-template="shell"/);
   });
 
   it('側欄用後台真實的選單，沒有官方範例的英文項目', () => {
@@ -112,16 +140,33 @@ describe('外框（dashboard-01 整頁）', () => {
     expect(out).not.toMatch(/Acme|Dashboard|Lifecycle|Quick Create|Get Help|Documents/);
   });
 
-  it('頁首、內容區與右側資訊欄；沒有統計卡與圖表', () => {
+  it('頁首依序是側欄開關、分隔線、標題（h1）、主要按鈕；沒有統計卡與圖表', () => {
     const out = shell();
-    for (const slot of ['shell-header', 'shell-content', 'shell-aside']) expect(out.match(new RegExp(`data-slot="${slot}"`, 'g'))).toHaveLength(2);
-    expect(out).toContain('王小明的租賃');
-    expect(out).toContain('建立合約');
+    const header = out.slice(out.indexOf('data-slot="shell-header"'), out.indexOf('</header>'));
+    const at = ['data-slot="sidebar-trigger"', 'data-slot="separator"', '<h1', 'data-variant="default"'].map((needle) => header.indexOf(needle));
+    expect(at.every((n) => n > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(header).toContain('王小明的租賃');
+    expect(header).toContain('建立合約');
     expect(out).not.toMatch(/Total Revenue|Total Visitors|recharts/);
+  });
+
+  it('回設計系統的路與尺寸切換在內容最下面', () => {
+    const out = shell();
+    const bar = out.slice(out.indexOf('data-slot="showcase-bar"'));
+    expect(out.indexOf('data-slot="showcase-bar"')).toBeGreaterThan(out.indexOf('data-slot="shell-aside"'));
+    expect(bar).toMatch(/<a[^>]*href="\/settings\/design-system"[^>]*>設計系統<\/a>/);
+    for (const text of ['Linear 尺寸', 'ReUI 預設']) expect(bar).toContain(text);
   });
 
   it('載入中與讀取失敗時主要按鈕停用', () => {
     for (const state of ['loading', 'error'] as const) expect(shell(state)).toMatch(/data-slot="shell-header"[\s\S]*?<button[^>]*data-variant="default"[^>]*\sdisabled=""/);
     expect(shell()).not.toMatch(/<button[^>]*data-variant="default"[^>]*\sdisabled=""/);
+  });
+
+  it('沒有權限時只有原因', () => {
+    const out = html(createElement(ShellComposition, { theme: 'reui', forbidden: true }));
+    expect(out).toContain('平台營運者');
+    expect(out).not.toContain('data-slot="shell-content"');
   });
 });
