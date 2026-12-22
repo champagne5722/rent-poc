@@ -5,6 +5,47 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+/** 巢狀的 $( ) 與雙引號超過這個深度時，當作讀不到（#1270 審查）。 */
+export const MAX_DEPTH = 64;
+export class TooDeep extends Error {}
+
+/** 讀檔只讀開頭的位元組數。階段標記與依據段都在開頭。 */
+export const READ_LIMIT = 256 * 1024;
+
+/** 只讀一般檔案的開頭。裝置檔、具名管道、資料夾與讀不到的檔回傳 null。 */
+export function readFileHead(file) {
+  let fd;
+  try {
+    if (!fs.statSync(file).isFile()) return null;
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
+    if (!fs.fstatSync(fd).isFile()) return null;
+    const buf = Buffer.alloc(READ_LIMIT);
+    const n = fs.readSync(fd, buf, 0, READ_LIMIT, 0);
+    return buf.subarray(0, n).toString('utf8');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/**
+ * 讀檔，同一個指令裡同一個檔只讀一次（ctx.cache）。ctx.readFile 可注入，測試不碰真實檔案。讀不到回傳 null。
+ */
+export function readFileOnce(file, ctx = {}) {
+  if (ctx.cache?.has(file)) return ctx.cache.get(file);
+  let text = null;
+  if (ctx.readFile) {
+    try {
+      text = String(ctx.readFile(file));
+    } catch {
+      text = null;
+    }
+  } else text = readFileHead(file);
+  ctx.cache?.set(file, text);
+  return text;
+}
+
 // heredoc 內文要略過，引號與 $( ) 內的分隔符不算分隔。
 export const HEREDOC = /^<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/;
 
@@ -14,13 +55,14 @@ export function skipSingle(s, i) {
 }
 
 /** 從 i（指向開頭的 "）找到對應的結尾引號之後的位置。引號內的 $( ) 一併跳過。 */
-export function skipDouble(s, i) {
+export function skipDouble(s, i, depth = 0) {
+  if (depth > MAX_DEPTH) throw new TooDeep('巢狀太深');
   let j = i + 1;
   while (j < s.length) {
     const c = s[j];
     if (c === '\\') j += 2;
     else if (c === '"') return j + 1;
-    else if (c === '$' && s[j + 1] === '(') j = skipParen(s, j + 2);
+    else if (c === '$' && s[j + 1] === '(') j = skipParen(s, j + 2, depth + 1);
     else if (c === '`') {
       const k = s.indexOf('`', j + 1);
       j = k < 0 ? s.length : k + 1;
@@ -30,7 +72,8 @@ export function skipDouble(s, i) {
 }
 
 /** 從 `$(` 之後的位置找到對應的 `)` 之後的位置。處理巢狀引號與 heredoc。 */
-export function skipParen(s, i) {
+export function skipParen(s, i, nest = 0) {
+  if (nest > MAX_DEPTH) throw new TooDeep('巢狀太深');
   let depth = 1;
   let j = i;
   let tag = null;
@@ -38,7 +81,7 @@ export function skipParen(s, i) {
     const c = s[j];
     if (c === '\\') j += 2;
     else if (c === "'") j = skipSingle(s, j);
-    else if (c === '"') j = skipDouble(s, j);
+    else if (c === '"') j = skipDouble(s, j, nest + 1);
     else if (c === '<' && s[j + 1] === '<' && s[j + 2] !== '<') {
       const m = s.slice(j).match(HEREDOC);
       if (m) {
@@ -81,7 +124,13 @@ const VAR = /^\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\})/;
 /** 讀 $ 開頭的一段。回傳 { part, end }，不是變數或 $( ) 時回傳 null。 */
 function readDollar(s, i) {
   if (s[i + 1] === '(') {
-    const end = skipParen(s, i + 2);
+    let end;
+    try {
+      end = skipParen(s, i + 2);
+    } catch (e) {
+      if (!(e instanceof TooDeep)) throw e;
+      return { part: { raw: s.slice(i) }, end: s.length }; // 太深：剩下的字當作讀不到
+    }
     return { part: { sub: s.slice(i + 2, end - 1), raw: s.slice(i, end) }, end };
   }
   const m = s.slice(i).match(VAR);
@@ -155,7 +204,14 @@ export function shellWords(statement) {
       add({ text: s.slice(i + 1, s[j - 1] === "'" && j - 1 > i ? j - 1 : j) });
       i = j;
     } else if (c === '"') {
-      const j = skipDouble(s, i);
+      let j;
+      try {
+        j = skipDouble(s, i);
+      } catch (e) {
+        if (!(e instanceof TooDeep)) throw e;
+        add({ raw: s.slice(i) }); // 太深：剩下的字當作讀不到
+        break;
+      }
       add({ text: '' }, ...expandable(s.slice(i + 1, s[j - 1] === '"' && j - 1 > i ? j - 1 : j), '"\\$`'));
       i = j;
     } else if (c === '$' && s[i + 1] === "'") {
@@ -237,11 +293,8 @@ export function readTarget({ file, known }, ctx) {
     return typeof text === 'string' ? { text, unknownAt: -1 } : null;
   }
   if (!known) return null;
-  try {
-    return { text: String((ctx.readFile ?? ((p) => fs.readFileSync(p, 'utf8')))(file)), unknownAt: -1 };
-  } catch {
-    return null;
-  }
+  const text = readFileOnce(file, ctx);
+  return text === null ? null : { text, unknownAt: -1 };
 }
 
 const joinAll = (list) => {
@@ -297,13 +350,18 @@ export function outputOf(words, ctx) {
     if (fmt.unknownAt >= 0) return fmt;
     const queue = values.slice(1);
     const out = [];
-    do {
+    // 格式重複套用到參數用完；格式沒有取用參數時只套一次（%% 是字面的 %，不取參數）
+    for (;;) {
+      let used = 0;
       for (const piece of ansi(fmt.text).split(/(%%|%[sb])/)) {
-        if (piece === '%s' || piece === '%b') out.push(queue.shift() ?? { text: '', unknownAt: -1 });
-        else if (/%[^%]/.test(piece)) return null;
+        if (piece === '%s' || piece === '%b') {
+          used += 1;
+          out.push(queue.shift() ?? { text: '', unknownAt: -1 });
+        } else if (/%[^%]/.test(piece)) return null;
         else out.push({ text: piece === '%%' ? '%' : piece, unknownAt: -1 });
       }
-    } while (queue.length > 0 && /%[sb]/.test(fmt.text));
+      if (used === 0 || queue.length === 0) break;
+    }
     return joinAll(out);
   }
   return null;

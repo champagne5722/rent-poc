@@ -2,7 +2,8 @@
 // 為什麼：一個指令常含 cd、變數指定、heredoc 與多個 gh 操作。只看整串文字的第一個比對，會漏掉後面的操作。
 // 不依賴 Claude Code。切不開時呼叫端退回整串比對。
 import fs from 'node:fs';
-import { HEREDOC, argsOf, expandWord, outputOf, pathOfWord, rawOf, shellWords, skipDouble, skipHeredocBody, skipSingle, stdinOf } from './shell-text.mjs';
+import path from 'node:path';
+import { HEREDOC, TooDeep, argsOf, expandWord, outputOf, pathOfWord, rawOf, shellWords, skipDouble, skipHeredocBody, skipSingle, stdinOf, readFileOnce } from './shell-text.mjs';
 
 /**
  * 切成陳述。每個陳述是 { text, heredoc, pipedFrom, cut }。heredoc 是同一行 `<<` 帶的內文（沒有時是 null）。
@@ -33,7 +34,13 @@ export function splitStatements(command) {
       cur.text += s.slice(i, j);
       i = j;
     } else if (c === '"') {
-      const j = skipDouble(s, i);
+      let j;
+      try {
+        j = skipDouble(s, i);
+      } catch (e) {
+        if (!(e instanceof TooDeep)) throw e;
+        j = s.length; // 巢狀太深：剩下的字留在這個陳述，讀內文時當作讀不到
+      }
       cur.text += s.slice(i, j);
       i = j;
     } else if (c === '`') {
@@ -123,18 +130,45 @@ function trackWrites(words, written, ctx) {
     if ((w.op === '>' || w.op === '>>') && words[i + 1]?.parts) store(words[i + 1], plain(outputOf(words, ctx)), w.op === '>>');
   });
   const args = argsOf(words);
-  if (args[0] && rawOf(args[0]) === 'tee') {
+  const name = args[0] ? rawOf(args[0]) : '';
+  if (name === 'tee') {
     const append = args.some((w) => rawOf(w) === '-a');
     for (const w of args.slice(1)) if (!rawOf(w).startsWith('-')) store(w, plain(stdinOf(words, ctx)), append);
   }
+  markRewritten(name, args.slice(1), written, ctx);
 }
 
-function readExisting(file, ctx) {
+const COPIERS = new Set(['cp', 'mv', 'ln', 'install', 'rsync']);
+const isDirWord = (text, file) => /(?:^|\/)\.{0,2}$/.test(text) || (() => {
   try {
-    return String((ctx.readFile ?? ((p) => fs.readFileSync(p, 'utf8')))(file));
+    return fs.statSync(file).isDirectory();
   } catch {
-    return '';
+    return false;
   }
+})();
+
+/**
+ * cp、mv、ln、install、rsync 的目的地，以及 sed -i、perl -i 改的檔，內容不明，記 null（#1270 審查）。
+ * 目的地是資料夾時，記資料夾底下同名的檔。mv 的來源也記 null，因為搬走之後就不在原處。
+ */
+function markRewritten(name, rest, written, ctx) {
+  const positional = rest.filter((w) => !rawOf(w).startsWith('-'));
+  if ((name === 'sed' || name === 'perl') && rest.some((w) => /^-[A-Za-z]*i/.test(rawOf(w)) || rawOf(w).startsWith('--in-place'))) {
+    for (const w of positional) written.set(pathOfWord(w, ctx).file, null);
+    return;
+  }
+  if (!COPIERS.has(name) || positional.length < 2) return;
+  const dest = positional.at(-1);
+  const sources = positional.slice(0, -1);
+  const { file } = pathOfWord(dest, ctx);
+  written.set(file, null);
+  if (isDirWord(rawOf(dest), file)) for (const src of sources) written.set(path.join(file, path.basename(pathOfWord(src, ctx).file)), null);
+  if (name === 'mv') for (const src of sources) written.set(pathOfWord(src, ctx).file, null);
+}
+
+/** 附加之前的內容。檔案不存在或不是一般檔案時當作空的。 */
+export function readExisting(file, ctx = {}) {
+  return readFileOnce(file, ctx) ?? '';
 }
 
 /**
@@ -149,16 +183,24 @@ function readExisting(file, ctx) {
 export function findOperations(command, classify, { cwd = process.cwd(), readFile, written = new Map() } = {}) {
   const ops = [];
   const vars = new Map();
+  const cache = new Map(); // 同一個指令裡同一個檔只讀一次
   let dir = cwd;
+  let assigning = null; // NAME=$( 被切斷時的變數名稱，值是下一個陳述的輸出
   for (const st of splitStatements(command)) {
     const text = st.text.trim();
-    const ctx = { cwd: dir, readFile, written, vars, heredoc: st.heredoc, piped: st.pipedFrom };
+    const ctx = { cwd: dir, readFile, written, vars, cache, heredoc: st.heredoc, piped: st.pipedFrom };
     const kind = classify(text);
     if (kind) {
-      ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, written: new Map(written), vars: new Map(vars), piped: st.pipedFrom });
+      ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, written: new Map(written), vars: new Map(vars), cache, piped: st.pipedFrom });
+      assigning = null;
       continue;
     }
     const words = shellWords(text);
+    if (assigning) {
+      const out = outputOf(words, ctx);
+      if (out) vars.set(assigning, { ...out, text: out.text.replace(/\n+$/, '') });
+      assigning = null;
+    }
     const cd = words.length > 1 && /^(?:cd|pushd)$/.test(rawOf(words[0])) ? words[1] : null;
     if (cd?.parts) {
       const target = pathOfWord(cd, ctx);
@@ -167,6 +209,7 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
     }
     trackVars(words, st, vars, ctx);
     trackWrites(words, written, ctx);
+    if (st.cut) assigning = text.match(/^(?:(?:export|local|declare|readonly)\s+)?([A-Za-z_][A-Za-z0-9_]*)=$/)?.[1] ?? null;
   }
   return ops;
 }
