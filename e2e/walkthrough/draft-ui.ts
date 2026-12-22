@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { CONDITION_ANNEX_ITEMS } from '../../src/lib/master-lease-annex/definition';
 import { annexTokens } from '../../src/lib/master-lease-annex/form-tokens';
+import { formatFullDate } from '../../src/lib/labels/review-period-labels';
 import type { ConditionAnnex } from '../../src/lib/master-lease-annex';
 import type { RepairAnnex } from '../../src/lib/master-lease-annex/types';
 import { fieldId } from '../../scripts/ci/walkthrough-fields.mjs';
@@ -205,11 +206,21 @@ export async function placeSignatureBoxes(page: Page): Promise<void> {
 // ---------------------------------------------------------------------------
 // 交付契約全文的日期、送簽前檢查、離開
 
+/**
+ * 填交付日並記錄。日期欄是 type="date"，Tab 只在年月日三段之間移動，欄位不會失焦（CI run 51051238079 的失敗截圖），
+ * 所以用使用者做得到的 Enter 記錄（DraftFields.tsx 的 ReviewDeliveryField，onKeyDown 的 Enter 呼叫 commit，第 516 到 521 行）。
+ * 只等「已記錄。」不夠：訊息存在 ContractDraftForm.tsx 的 reviewMessage（第 345 到 346 行設定），交付日被清空時不會消失，
+ * 第二次記錄（委託租賃）會讀到第一次留下的訊息而誤過。交付日記錄後才會出現「交付日」那一列（DraftFields.tsx 第 531 到 534 行，
+ * 只在 review.on 有值時畫），所以另外確認那一列寫的是這次填的日期。
+ */
 export async function recordReviewDate(page: Page, date: string): Promise<void> {
   const input = page.locator('#f-review-delivery');
+  const field = input.locator('xpath=..');
   await input.fill(date);
-  await input.press('Tab');
-  await expect(page.getByText(/已記錄。/).first()).toBeVisible({ timeout: 60_000 });
+  await input.press('Enter');
+  await expect(field.locator('dd').first(), `交付日記錄為 ${date}`).toHaveText(formatFullDate(date), { timeout: 60_000 });
+  await expect(field.getByText(/已記錄。/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(field.getByRole('alert'), '記錄交付日沒有錯誤提示').toHaveCount(0);
 }
 
 export async function expectSendable(page: Page): Promise<void> {
