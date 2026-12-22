@@ -319,3 +319,41 @@ describe('讀回的標記', () => {
     expect(revision).toBe(2);
   });
 });
+
+// 讀回並行時只採用最新一次發出的（#1282）：較早發出、較晚到的捨棄，不蓋掉較新的結果。
+describe('讀回並行：只採用最新一次', () => {
+  const deferred = <T,>() => {
+    let resolve: (v: T) => void = () => undefined;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+  const ready = (assignments: PractitionerAssignmentInput[]) => ({ ok: true as const, payload: payloadOf(OPTIONS.sublease, assignments) });
+
+  it('重新讀取與存檔後的讀回並行：較早發出的重新讀取較晚到，捨棄；狀態由較新的讀回決定', async () => {
+    const slow = deferred<ReturnType<typeof ready>>();
+    const { assigner, fetchPractitioners, loads, last } = setup('sublease');
+    fetchPractitioners.mockResolvedValueOnce({ ok: false, message: 'x' });
+    await assigner.assign([full('sub')]);
+    expect(last().kind).toBe('reread_failed');
+    fetchPractitioners.mockImplementationOnce(() => slow.promise);
+    const reread = assigner.retry();
+    await new Promise((r) => setTimeout(r, 0));
+    await assigner.assign([full('sub', { practitionerId: 'P2' })]);
+    slow.resolve(ready([full('sub')]));
+    await reread;
+    expect(loads.filter((l) => l.payload).map((l) => l.payload?.assignments.length)).toEqual([0]);
+    expect(last().kind).toBe('saved');
+  });
+
+  it('第一次載入較晚到：捨棄，不蓋掉存檔後的讀回', async () => {
+    const slow = deferred<ReturnType<typeof ready>>();
+    const { assigner, fetchPractitioners, loads } = setup('sublease');
+    fetchPractitioners.mockImplementationOnce(() => slow.promise);
+    const load = assigner.load();
+    await assigner.assign([full('sub')]);
+    slow.resolve(ready([]));
+    await load;
+    expect(loads).toHaveLength(1);
+    expect(loads[0].readback).not.toBeNull();
+  });
+});

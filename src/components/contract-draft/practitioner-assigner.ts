@@ -80,6 +80,8 @@ export function createPractitionerAssigner({ deps, getOptions, onState, onLoaded
   let running: Promise<void> | null = null;
   let reloading: Promise<void> | null = null;
   let emitted = '';
+  // 讀回的發出順序：只採用最新一次發出的，較早發出、較晚到的捨棄
+  let loadSeq = 0;
 
   const derive = (): AssignState => {
     if (selection.kind === 'error') return selection;
@@ -99,10 +101,12 @@ export function createPractitionerAssigner({ deps, getOptions, onState, onLoaded
   const options = (): SeatOptions => getOptions() ?? { available: false, reason: '' };
   const savable = (list: readonly PractitionerAssignmentInput[]) => assignmentsToSave(options(), list);
 
-  /** 讀候選清單與合約欄位。回傳是否兩邊都讀到。 */
-  async function reload(sinceVersion: number, withReadback: boolean): Promise<boolean> {
+  /** 讀候選清單與合約欄位。回傳是否兩邊都讀到；這次讀回已被較新的取代時回 null（結果捨棄，由較新的決定狀態）。 */
+  async function reload(sinceVersion: number, withReadback: boolean): Promise<boolean | null> {
+    const seq = (loadSeq += 1);
     const marked = mark?.();
     const [practitioners, back] = await Promise.all([deps.fetchPractitioners(), withReadback ? deps.fetchReadback() : Promise.resolve(undefined)]);
+    if (seq !== loadSeq) return null;
     onLoaded({
       payload: practitioners.ok ? practitioners.payload : null,
       readback: back ?? null,
@@ -142,7 +146,7 @@ export function createPractitionerAssigner({ deps, getOptions, onState, onLoaded
       readback = 'loading';
       emit();
       const ok = await reload(sent, true);
-      readback = ok ? 'ok' : 'failed';
+      if (ok !== null) readback = ok ? 'ok' : 'failed';
       emit();
     }
   }
@@ -164,7 +168,7 @@ export function createPractitionerAssigner({ deps, getOptions, onState, onLoaded
     const since = version;
     reloading = (async () => {
       const ok = await reload(since, true);
-      readback = ok ? 'ok' : 'failed';
+      if (ok !== null) readback = ok ? 'ok' : 'failed';
     })().finally(() => {
       reloading = null;
       emit();

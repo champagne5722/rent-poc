@@ -42,6 +42,11 @@ describe('PractitionerArea', () => {
     expect(html).toMatch(/role="status"[^>]*>[^<]*正在讀取執業人員的候選清單/);
   });
 
+  it('第一次讀不到、按「重新讀取」之後：即使不確定這份合約需要執業人員，也要有讀取中的回饋', () => {
+    const html = render({ status: 'loading', retry: true }, { expected: false });
+    expect(html).toMatch(/role="status"[^>]*>[^<]*正在讀取執業人員的候選清單/);
+  });
+
   it('只有經紀人席位（由經紀業者指派）：只寫說明，沒有選單', () => {
     const html = render(ready(payload([seat({ external: true, partyRole: null, entities: [], notice: '仲介成交的經紀人由經紀業者自己指派，這裡不能選。' })])));
     expect(text(html)).toContain('仲介成交的經紀人由經紀業者自己指派');

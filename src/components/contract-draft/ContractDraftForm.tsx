@@ -8,6 +8,7 @@ import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { SendCheckReason } from '@/lib/contracts/send-check';
 import { checkIsFresh, draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from '@/lib/contract-draft/send-blockers';
+import { shouldGuardLinkClick } from '@/lib/contract-draft/leave-guard';
 import { applyAssignmentReadback } from '@/lib/contract-draft/assignment-readback';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import type { SeatOptions } from '@/lib/practitioner-assignment/service';
@@ -24,6 +25,7 @@ import type { PdfPageMap } from '@/lib/pdf-layout';
 import { evaluateRouting, hasPractitionerSeat } from '@/lib/signature-routing';
 import type { Contract, ManagementContractFields, SignatureField } from '@/lib/types';
 import DraftFormView from './DraftFields';
+import LeaveNotice from './LeaveNotice';
 import PractitionerArea, { type PractitionerAreaMode, type PractitionerAreaState } from './PractitionerArea';
 import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
 import SignatureArea, { SeatSummary } from './SignatureArea';
@@ -152,7 +154,9 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [practState, setPractState] = useState<PractitionerAreaState>({ status: 'loading' });
   const [assignments, setAssignments] = useState<PractitionerAssignmentInput[]>([]);
   const [assignState, setAssignState] = useState<AssignState>({ kind: 'idle' });
-  const [leaveWarning, setLeaveWarning] = useState<string | null>(null);
+  // 離開提醒畫在使用者按下的位置旁：list 是「送簽前還差」的連結，footer 是底部的「回到文件頁」。n 讓重複提醒也會重新移入焦點
+  const [leaveWarning, setLeaveWarning] = useState<{ text: string; place: 'list' | 'footer'; n: number } | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const seatOptions = useRef<SeatOptions | null>(null);
   const leaveAcked = useRef(false);
 
@@ -389,6 +393,13 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     };
   }, [readOnly, saver, sigSaver, assigner]);
 
+  // 離開提醒出現時移入焦點與可見範圍（提醒在使用者按下的位置旁）
+  useEffect(() => {
+    if (!leaveWarning) return;
+    noticeRef.current?.focus({ preventScroll: true });
+    noticeRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [leaveWarning]);
+
   // 回到上次的位置：網址有錨點（缺項連結）以錨點為準，沒有就用最後聚焦的欄位
   useEffect(() => {
     const hash = window.location.hash.slice(1);
@@ -416,19 +427,20 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     }
   };
 
-  const warnLeave = () => {
+  const warnLeave = (place: 'list' | 'footer') => {
     leaveAcked.current = true;
-    setLeaveWarning(leaveWarningText(assigner.current()));
+    setLeaveWarning((prev) => ({ text: leaveWarningText(assigner.current()), place, n: (prev?.n ?? 0) + 1 }));
   };
 
   // 「送簽前還差」中離開這一頁的連結：指派沒存好時，提醒的做法和「回到文件頁」相同。同頁錨點不受影響
   const onLeaveLink = (event: React.MouseEvent<HTMLAnchorElement>, href: string) => {
-    if (!assigner.unsaved() || leaveAcked.current) return;
+    // 按修飾鍵或中鍵是要在新分頁開，這一頁留著，不攔
+    if (!shouldGuardLinkClick(event) || !assigner.unsaved() || leaveAcked.current) return;
     event.preventDefault();
     void (async () => {
       await assigner.flush();
       if (!assigner.unsaved()) router.push(href);
-      else warnLeave();
+      else warnLeave('list');
     })();
   };
 
@@ -443,7 +455,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     }
     // 執業人員還沒進資料庫（沒選完或儲存失敗）：先提醒，再按一次才離開，不無聲遺失（#1282）。提醒依儲存完成後的最新狀態寫
     if (assigner.unsaved() && !leaveAcked.current) {
-      warnLeave();
+      warnLeave('footer');
       setLeaving(false);
       return;
     }
@@ -531,6 +543,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
               </li>
             ))}
           </ul>
+          {leaveWarning?.place === 'list' && <LeaveNotice text={leaveWarning.text} noticeRef={noticeRef} />}
         </section>
       )}
       {!readOnly && sendState === 'sendable' && (
@@ -561,7 +574,10 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         mode={areaMode}
         assign={assignState}
         onRetry={() => void assigner.retry()}
-        onReload={() => void assigner.load()}
+        onReload={() => {
+          setPractState({ status: 'loading', retry: true });
+          void assigner.load();
+        }}
       />
       <section id={SIGNATURE_ANCHOR} tabIndex={-1} aria-labelledby="sec-signature" className="flex flex-col gap-3">
         <h2 id="sec-signature" className="min-h-9 border-b text-sm font-medium leading-9">
@@ -613,11 +629,6 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         {!signing.seats && !readOnly && <p className="text-sm text-destructive">{signing.reason}。調整後才能放簽名框。</p>}
         <SignatureArea contractId={contract.id} fields={sigFields} seats={signing.seats} readOnly={readOnly} paper={signing.paper} version={pdfVersion} onChange={onSignatureChange} onPageMap={setPageMap} />
       </section>
-      {leaveWarning && (
-        <p role="alert" className="text-sm text-destructive">
-          {leaveWarning}
-        </p>
-      )}
       <div className="flex items-center gap-3 border-t pt-4">
         {readOnly ? (
           <Button asChild variant="outline">
@@ -628,6 +639,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             {leaving ? '儲存中…' : '儲存並回到文件頁'}
           </Button>
         )}
+        {leaveWarning?.place === 'footer' && <LeaveNotice text={leaveWarning.text} noticeRef={noticeRef} />}
       </div>
     </WorkspaceFrame>
   );

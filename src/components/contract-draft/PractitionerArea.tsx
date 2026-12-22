@@ -14,7 +14,7 @@ import type { AssignState } from './practitioner-assigner';
 // 需要執業人員簽章的合約才有這一區；草稿以外的狀態與沒有指派權限的人只看已指派的人。什麼時候存、失敗怎麼辦在 practitioner-assigner。
 // 儲存中選單不停用：停用會讓鍵盤焦點掉出去，選擇改由 assigner 排隊。
 
-export type PractitionerAreaState = { status: 'loading' } | { status: 'unavailable'; message: string } | { status: 'ready'; payload: PractitionerPayload };
+export type PractitionerAreaState = { status: 'loading'; /** 讀不到之後重新讀取：不論合約是否需要執業人員，都要有讀取中的回饋。 */ retry?: boolean } | { status: 'unavailable'; message: string } | { status: 'ready'; payload: PractitionerPayload };
 
 /** edit：能選。left_draft：合約已離開草稿。no_permission：沒有指派執業人員的權限。 */
 export type PractitionerAreaMode = 'edit' | 'left_draft' | 'no_permission';
@@ -39,7 +39,7 @@ const HEADING = 'min-h-9 border-b text-sm font-medium leading-9';
 const HINT = 'break-words text-sm text-muted-foreground';
 
 export default function PractitionerArea({ contractType, state, expected, assignments, onChange, mode, assign, onRetry, onReload }: Props) {
-  if (state.status === 'loading' && !expected) return null;
+  if (state.status === 'loading' && !expected && !state.retry) return null;
   const frame = (children: React.ReactNode) => (
     <section id={PRACTITIONER_ANCHOR} tabIndex={-1} aria-labelledby="sec-practitioner" aria-busy={assign.kind === 'saving'} className="flex flex-col gap-3">
       <h2 id="sec-practitioner" className={HEADING}>
