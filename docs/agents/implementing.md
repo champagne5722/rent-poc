@@ -206,11 +206,12 @@ npm run test:pg
   - 兩個 worktree 同時執行會共用同一個容器：先跑完的不刪除，最後跑完的刪除。
   - 這次修改之前留下的同名容器，也在下一次沒設 `PG_TEST_KEEP=1` 的執行結束時移除。
   - 登記以行程編號加啟動時間判斷還在不在。Ctrl-C 與 kill（TERM）會照常取消登記並刪除容器。`kill -9` 與當機來不及清理：容器會留下，已死的登記會在下一次執行清掉，容器在下一次沒設 `PG_TEST_KEEP=1` 的執行結束時移除；不會因此誤刪還有別的執行在用的容器。
+- 移除容器一律帶 `-v`，匿名儲存區（postgres 映像的資料目錄）一起清，不然每跑一次多留一個，累積在磁碟上（#1308）。`-v` 不動有名稱的儲存區。補資料演練（`scripts/demo-backfill/rehearse-local.sh`）、重建演練（`scripts/demo-reset/rehearse-local.sh`）與映像冒煙測試（`deploy/smoke-test.sh`）的結束清理與中途失敗的清理也一樣。兩支演練先 `docker create`、成功後才記為自己的，再 `docker start`：撞名時不動對方的容器，啟動失敗時仍清掉自己建的。
 - 它不碰 `rentpoc-pg-verify`（port 54329），那是驗證者共用的。
 - 它用 `scripts/ci/check-pg-tests-ran.mjs` 確認每個 pg 測試檔都有執行，沒有被跳過，通過數量不低於 100。
 - 它經過 `scripts/heavy.sh` 排程，成本 4 GB。整組約 15 秒。
 - 已設定 `TEST_DATABASE_URL` 時，它直接用該資料庫，不啟動容器。
-- 設定 `PG_TEST_KEEP=1` 時，它跑完保留容器，並印出容器名稱與移除指令（`docker rm -f rentpoc-pg-test`）。下一次沒設 `PG_TEST_KEEP=1` 的執行結束時會移除它。
+- 設定 `PG_TEST_KEEP=1` 時，它跑完保留容器，並印出容器名稱與移除指令（`docker rm -f -v rentpoc-pg-test`）。下一次沒設 `PG_TEST_KEEP=1` 的執行結束時會移除它。
 - 派工不得使用 `PG_TEST_KEEP=1`，除非派工指令寫明由誰在什麼時候移除容器（2026-12-20 的容器因此多跑 27 小時，#1191）。
 - 它拒絕使用 `rentpoc-pg-verify` 當容器名稱（結束碼 2），也不碰以 `TEST_DATABASE_URL` 指定的資料庫。
 - 找不到可用的 Docker 時，它回傳 69，並說明原因。

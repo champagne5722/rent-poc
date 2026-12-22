@@ -51,3 +51,11 @@ export function reviewMissingItem(
   const on = contract.review_delivered_on;
   return { text: reviewBlockText('review_period_open', on ? reviewSignableOn(on) : null) };
 }
+
+/**
+ * 指派存檔後讀回的交付日能不能用（#1282）。讀回期間若使用者記錄了新的交付日（記錄次數變了），讀回的是舊的，不能蓋掉剛記錄的；
+ * 和欄位存檔的讀回同一個規則。回 undefined 代表這次讀回的交付日不採用。
+ */
+export function reviewDateFromReadback(input: { revisionAtStart: unknown; revisionNow: unknown; readback: string | null }): string | null | undefined {
+  return input.revisionAtStart === input.revisionNow ? input.readback : undefined;
+}

@@ -1,12 +1,15 @@
 'use client';
 
 import { useId } from 'react';
+import Link from 'next/link';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/ui/alert';
 import { Label } from '@/components/reui/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/reui/ui/native-select';
 import { assignmentOf, pickEntity, pickPartySigner, pickPractitioner } from '@/lib/case-detail/handover-practitioner';
 import { signerRoleTitle, type ContractType } from '@/lib/labels';
 import { CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
+import { NAV_LABEL } from '@/lib/nav/labels';
+import { PRACTICE_HREF } from '@/lib/nav/practice';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import type { SeatOption, SeatOptions } from '@/lib/practitioner-assignment/service';
 
@@ -25,7 +28,8 @@ export interface PractitionerPickerProps {
   disabled?: boolean;
 }
 
-function SeatPicker({ contractType, seat, assignments, onChange, disabled }: { contractType: ContractType; seat: SeatOption; assignments: readonly PractitionerAssignmentInput[]; onChange: PractitionerPickerProps['onChange']; disabled?: boolean }) {
+/** 選一個席位的人：執業主體、當事人簽署人、執業人員。點交證明與合約草稿共用（#1282），資格判斷都在後端的候選清單。 */
+export function SeatPicker({ contractType, seat, assignments, onChange, disabled }: { contractType: ContractType; seat: SeatOption; assignments: readonly PractitionerAssignmentInput[]; onChange: PractitionerPickerProps['onChange']; disabled?: boolean }) {
   const scope = useId();
   const current = assignmentOf(assignments, seat.ruleId);
   const entity = seat.entities.find((e) => e.id === current?.entityId);
@@ -86,9 +90,25 @@ function SeatPicker({ contractType, seat, assignments, onChange, disabled }: { c
         </Alert>
       )}
       {practitioner?.renewalWindow && <p className="break-words text-sm text-muted-foreground">{`${practitioner.name}的證書將於 ${practitioner.renewalWindow.validUntil} 期滿。換證窗口內仍可送簽，期滿後不能簽章。`}</p>}
-      {entity && entity.practitioners.length === 0 && <p className="break-words text-sm text-muted-foreground">這個執業主體目前沒有可簽章的執業人員。</p>}
+      {seat.entities.length === 0 && <NoCandidates reason="自家組織還沒有可以擔任這個席位的執業主體或執業人員。" />}
+      {seat.entities.length > 0 && seat.entities.every((e) => e.blockedReason) && <NoCandidates reason="目前沒有可以選的執業主體。" />}
+      {entity && seat.partyRole && entity.partySigners.length === 0 && !entity.blockedReason && <NoCandidates reason="這個執業主體目前沒有可選的當事人簽署人，當事人簽署人是執業主體登錄的成員。" />}
+      {entity && entity.practitioners.length === 0 && <NoCandidates reason="這個執業主體目前沒有可簽章的執業人員。候選清單只列業別、證書與任職都已驗證的人。" />}
       {seat.notice && <p className="break-words text-sm text-muted-foreground">{seat.notice}</p>}
     </div>
+  );
+}
+
+/** 沒有人可選時：原因，加上去哪裡加入人員（#1282）。 */
+function NoCandidates({ reason }: { reason: string }) {
+  return (
+    <p className="break-words text-sm text-muted-foreground">
+      {reason}請到
+      <Link href={PRACTICE_HREF} className="mx-0.5 inline-flex min-h-6 items-center underline underline-offset-2">
+        {NAV_LABEL.practice}
+      </Link>
+      頁登錄並加入人員。
+    </p>
   );
 }
 

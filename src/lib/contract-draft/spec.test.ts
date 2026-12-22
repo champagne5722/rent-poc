@@ -127,7 +127,8 @@ describe('承租人欄位（#1281）', () => {
     const c = draft('master_lease');
     expect(specFields(buildDraftSpec(c, null)).map((f) => f.path[0])).not.toContain('tenantName');
     expect(partyRows(c)).toHaveLength(4);
-    expect(blockerAnchor(c, null, '包租業姓名還沒填')).toBe('r-b-name');
+    // 乙方由執業人員簽章區選的當事人簽署人帶入，缺項連到那一區（#1282）
+    expect(blockerAnchor(c, null, '包租業姓名還沒填')).toBe('practitioner-area');
   });
 
   it('離開草稿後：承租人回到唯讀列，沒有欄位', () => {

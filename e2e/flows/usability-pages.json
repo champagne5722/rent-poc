@@ -16,6 +16,7 @@
   "新版附件三修繕費用確認書（送簽後）": ["src/app/contracts/[id]/attachments/[annex]/page.tsx"],
   "新版文件頁（資料庫）": ["src/app/contracts/[id]/(detail)/page.tsx"],
   "新版草稿續編": ["src/app/contracts/[id]/edit/page.tsx"],
+  "新版草稿續編（執業人員簽章區）": ["src/app/contracts/[id]/edit/page.tsx"],
   "新版資產列表（資料庫）": ["src/app/properties/(list)/page.tsx"],
   "新版資產詳情（資料庫）": ["src/app/properties/[id]/(detail)/page.tsx"],
   "新版資產詳情（資料庫）的案件分頁": ["src/app/properties/[id]/(detail)/page.tsx"],

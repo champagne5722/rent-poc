@@ -29,7 +29,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const view = (canWrite: boolean) =>
-  ({ kind: 'ok', view: { contract: { id: ID, contract_type: 'lease', status: 'draft', fields: {}, review_delivered_on: null }, documentName: '住宅租賃契約書', statusLabel: '草稿', mandateItems: null, caseId: 'K1', caseTitle: '大安套房', caseName: '租賃案件', canWrite } }) as unknown as DraftEditLoad;
+  ({ kind: 'ok', view: { contract: { id: ID, contract_type: 'lease', status: 'draft', fields: {}, review_delivered_on: null }, documentName: '住宅租賃契約書', statusLabel: '草稿', mandateItems: null, caseId: 'K1', caseTitle: '大安套房', caseName: '租賃案件', canWrite, canAssignPractitioners: canWrite } }) as unknown as DraftEditLoad;
 
 const open = (id = ID) => EditContractPage({ params: Promise.resolve({ id }) });
 
@@ -46,6 +46,8 @@ describe('草稿續編頁', () => {
     expect(el.type).toBe(ContractDraftForm);
     expect(el.props.documentName).toBe('住宅租賃契約書');
     expect(el.props.caseId).toBe('K1');
+    // 能不能指派執業人員由載入決定，頁面原樣交給表單（#1282）
+    expect(el.props.canAssignPractitioners).toBe(true);
   });
 
   it('沒有寫入權限（viewer、案件成員）：導回文件頁', async () => {
