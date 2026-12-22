@@ -281,7 +281,7 @@ export function decideArtifacts(event, map, ctx = {}) {
 /** 建 issue 的內文用 --body-file 傳入、而且讀不到時為 true。讀不到不影響判斷，只留紀錄。 */
 function bodyFileUnreadable(op, ctx) {
   if (!/(?:^|\s)(?:--body-file|-F)(?:=|\s)/.test(op.text)) return false;
-  return commentBodyHead(op.text, { cwd: op.cwd, readFile: ctx.readFile, heredoc: op.heredoc, written: op.written }) === null;
+  return commentBodyHead(op.text, { cwd: op.cwd, readFile: ctx.readFile, heredoc: op.heredoc, written: op.written, vars: op.vars, piped: op.piped }) === null;
 }
 
 /** 單一結果版：回傳最嚴重的一筆。 */

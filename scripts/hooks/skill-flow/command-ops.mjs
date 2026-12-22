@@ -1,94 +1,29 @@
 // 把一個 Bash 指令切成各個陳述，找出每個受檢查的操作（#372）。
 // 為什麼：一個指令常含 cd、變數指定、heredoc 與多個 gh 操作。只看整串文字的第一個比對，會漏掉後面的操作。
 // 不依賴 Claude Code。切不開時呼叫端退回整串比對。
+import fs from 'node:fs';
 import path from 'node:path';
-
-// heredoc 內文要略過，引號與 $( ) 內的分隔符不算分隔。
-const HEREDOC = /^<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/;
-
-function skipSingle(s, i) {
-  const j = s.indexOf("'", i + 1);
-  return j < 0 ? s.length : j + 1;
-}
-
-/** 從 i（指向開頭的 "）找到對應的結尾引號之後的位置。引號內的 $( ) 一併跳過。 */
-function skipDouble(s, i) {
-  let j = i + 1;
-  while (j < s.length) {
-    const c = s[j];
-    if (c === '\\') j += 2;
-    else if (c === '"') return j + 1;
-    else if (c === '$' && s[j + 1] === '(') j = skipParen(s, j + 2);
-    else if (c === '`') {
-      const k = s.indexOf('`', j + 1);
-      j = k < 0 ? s.length : k + 1;
-    } else j += 1;
-  }
-  return s.length;
-}
-
-/** 從 `$(` 之後的位置找到對應的 `)` 之後的位置。處理巢狀引號與 heredoc。 */
-function skipParen(s, i) {
-  let depth = 1;
-  let j = i;
-  let tag = null;
-  while (j < s.length) {
-    const c = s[j];
-    if (c === '\\') j += 2;
-    else if (c === "'") j = skipSingle(s, j);
-    else if (c === '"') j = skipDouble(s, j);
-    else if (c === '<' && s[j + 1] === '<' && s[j + 2] !== '<') {
-      const m = s.slice(j).match(HEREDOC);
-      if (m) {
-        tag = m[2] ?? m[3] ?? m[4];
-        j += m[0].length;
-      } else j += 2;
-    } else if (c === '\n' && tag) {
-      j = skipHeredocBody(s, j + 1, tag).end;
-      tag = null;
-    } else if (c === '(') {
-      depth += 1;
-      j += 1;
-    } else if (c === ')') {
-      depth -= 1;
-      j += 1;
-      if (depth === 0) return j;
-    } else j += 1;
-  }
-  return s.length;
-}
-
-/** 從 i（下一行開頭）讀 heredoc 內文，直到只含結尾標記的那一行。回傳內文與結束位置。 */
-function skipHeredocBody(s, i, tag) {
-  let j = i;
-  const lines = [];
-  while (j < s.length) {
-    let k = s.indexOf('\n', j);
-    if (k < 0) k = s.length;
-    const line = s.slice(j, k);
-    j = Math.min(k + 1, s.length);
-    if (line.trim() === tag) return { body: lines.join('\n'), end: j };
-    lines.push(line);
-  }
-  return { body: lines.join('\n'), end: s.length };
-}
+import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, expandWord, outputOf, pathOfWord, rawOf, readFileOnce, shellWords, skipDouble, skipHeredocBody, skipPrefix, skipSingle, stdinOf, underDirMark } from './shell-text.mjs';
 
 /**
- * 切成陳述。每個陳述是 { text, heredoc }。heredoc 是同一行 `<<` 帶的內文（沒有時是 null）。
+ * 切成陳述。每個陳述是 { text, heredoc, pipedFrom, cut, end }。heredoc 是同一行 `<<` 帶的內文（沒有時是 null）。
+ * pipedFrom 是管線的前一個陳述（沒有管線時是 null，#1270）。cut 是 true 時，這個陳述在沒有引號的 `$(` 被切斷。
+ * end 是結束這個陳述的字元：`)`、`;`、`&`、`|`、`(`、換行（換行之後緊接 `)` 時算 `)`），輸入結束時是空字串（#1270 複查）。
  * 分隔符：; & | 換行 ( ) 與 $( 。引號、反斜線之後的字元、heredoc 內文不切。
  */
 export function splitStatements(command) {
   const s = String(command);
   const stmts = [];
-  let cur = { text: '', heredoc: null };
+  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '' });
+  let cur = fresh();
   let line = []; // 這一行內的陳述，heredoc 內文給整行的陳述
   let pending = [];
-  const push = () => {
-    if (cur.text.trim()) {
-      stmts.push(cur);
-      line.push(cur);
-    }
-    cur = { text: '', heredoc: null };
+  const push = (end = '') => {
+    if (!cur.text.trim()) return; // 空的陳述不留，管線的來源留給下一個（管線之後換行）
+    cur.end = end;
+    stmts.push(cur);
+    line.push(cur);
+    cur = fresh();
   };
   let i = 0;
   while (i < s.length) {
@@ -101,7 +36,13 @@ export function splitStatements(command) {
       cur.text += s.slice(i, j);
       i = j;
     } else if (c === '"') {
-      const j = skipDouble(s, i);
+      let j;
+      try {
+        j = skipDouble(s, i);
+      } catch (e) {
+        if (!(e instanceof TooDeep)) throw e;
+        j = s.length; // 巢狀太深：剩下的字留在這個陳述，讀內文時當作讀不到
+      }
       cur.text += s.slice(i, j);
       i = j;
     } else if (c === '`') {
@@ -120,19 +61,29 @@ export function splitStatements(command) {
         i += 2;
       }
     } else if (c === '\n') {
-      push();
+      const last = stmts.length;
+      push('\n');
+      const ended = stmts.length > last ? stmts.at(-1) : null;
       i += 1;
       for (const tag of pending) {
         const { body, end } = skipHeredocBody(s, i, tag);
         for (const st of line) st.heredoc = st.heredoc === null ? body : `${st.heredoc}\n${body}`;
         i = end;
       }
+      if (ended && /^\s*\)/.test(s.slice(i))) ended.end = ')'; // $(cat <<EOF … EOF 換行 ) 的收尾
       pending = [];
       line = [];
+    } else if (c === '|' && s[i + 1] !== '|' && s[i - 1] !== '|') {
+      // 前一個陳述是空的（例如括號群組）時，來源當成算不出來的指令
+      const source = cur.text.trim() ? cur : { text: '', heredoc: null };
+      push('|');
+      cur = fresh(source);
+      i += 1;
     } else if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')') {
-      push();
+      push(c);
       i += 1;
     } else if (c === '$' && s[i + 1] === '(') {
+      cur.cut = true;
       push();
       i += 2;
     } else {
@@ -144,32 +95,219 @@ export function splitStatements(command) {
   return stmts;
 }
 
-const unquote = (t) => t.replace(/^["']|["']$/g, '');
+const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=/;
+
+/** 記下 `NAME=值`。值算不出來時記原樣，標成從頭就算不出來。for 與 read 指定的變數也算不出來。 */
+function trackVars(words, st, vars, ctx) {
+  const parted = skipPrefix(words.filter((w) => w.parts)); // do、then、{ 等前綴不影響指定（#1270 複查）
+  const names = parted.map(rawOf);
+  if (names[0] === 'for' || names[0] === 'read') {
+    for (const n of names.slice(1)) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) vars.delete(n);
+    return;
+  }
+  const items = ['export', 'local', 'declare', 'readonly'].includes(names[0]) ? parted.slice(1) : parted;
+  if (items.length === 0 || !items.every((w) => ASSIGN.test(rawOf(w)))) return;
+  items.forEach((w, i) => {
+    const name = rawOf(w).match(ASSIGN)[1];
+    if (st.cut && i === items.length - 1) {
+      vars.delete(name); // NAME=$(…) 的值在 $( 被切斷
+      return;
+    }
+    const v = expandWord(w, ctx);
+    const skip = name.length + 1;
+    vars.set(name, { text: v.text.slice(skip), unknownAt: v.unknownAt < 0 ? -1 : v.unknownAt - skip });
+  });
+}
+
+/** 記下這個陳述寫入的檔案。開頭就算不出來的內容記 null。 */
+function trackWrites(words, written, ctx) {
+  const store = (word, value, append) => {
+    const { file } = pathOfWord(word, ctx);
+    if (!append) {
+      written.set(file, value);
+      return;
+    }
+    // 附加：前面的內容在同一個指令寫過，或已經在磁碟上
+    // 在資料夾記號底下、又沒有較晚的寫入時，附加前的內容不明
+    const before = written.has(file) ? written.get(file) : underDirMark(file, written) ? null : readExisting(file, ctx);
+    written.set(file, before === null || (value === null && before.trim() === '') ? null : before + (value ?? ''));
+  };
+  const plain = (r) => (r === null || (r.unknownAt >= 0 && r.text.slice(0, r.unknownAt).trim() === '') ? null : r.text);
+  words.forEach((w, i) => {
+    if ((w.op === '>' || w.op === '>>') && words[i + 1]?.parts) store(words[i + 1], plain(outputOf(words, ctx)), w.op === '>>');
+  });
+  const args = skipPrefix(argsOf(words), true);
+  const name = commandName(args[0]);
+  if (name === 'tee') {
+    const append = args.some((w) => rawOf(w) === '-a');
+    for (const w of args.slice(1)) if (!rawOf(w).startsWith('-')) store(w, plain(stdinOf(words, ctx)), append);
+  }
+  markRewritten(name, args.slice(1), written, ctx);
+}
+
+/** perl 的旗標是不是 -i（-pi、-i.bak）。-M、-I、-e 等會吃掉字的其餘部分，之後的 i 不算。 */
+function perlInPlace(flag) {
+  if (!/^-[^-]/.test(flag)) return false;
+  for (const c of flag.slice(1)) {
+    if (c === 'i') return true;
+    if ('MmIdDVxCFeE'.includes(c)) return false;
+  }
+  return false;
+}
+
+/** 資料夾記號：先清掉底下較早的寫入記錄（它們已被蓋過），再記整個資料夾內容不明。 */
+function markDir(written, marker) {
+  for (const key of [...written.keys()]) if (key.startsWith(marker)) written.delete(key);
+  written.set(marker, null);
+}
+
+const COPIERS = new Set(['cp', 'mv', 'ln', 'install', 'rsync']);
+const isDirWord = (text, file) => /(?:^|\/)\.{0,2}$/.test(text) || (() => {
+  try {
+    return fs.statSync(file).isDirectory();
+  } catch {
+    return false;
+  }
+})();
+
+/**
+ * cp、mv、ln、install、rsync 的目的地，以及 sed -i、perl -i 改的檔，內容不明，記 null（#1270 審查）。
+ * 目的地是資料夾時，記資料夾底下同名的檔。mv 的來源也記 null，因為搬走之後就不在原處。
+ */
+function markRewritten(name, rest, written, ctx) {
+  const positional = rest.filter((w) => !rawOf(w).startsWith('-'));
+  if ((name === 'sed' && rest.some((w) => /^-[A-Za-z]*i/.test(rawOf(w)) || rawOf(w).startsWith('--in-place'))) || (name === 'perl' && rest.some((w) => perlInPlace(rawOf(w))))) {
+    for (const w of positional) written.set(pathOfWord(w, ctx).file, null);
+    return;
+  }
+  if (!COPIERS.has(name) || positional.length < 2) return;
+  const dest = positional.at(-1);
+  const sources = positional.slice(0, -1);
+  const { file } = pathOfWord(dest, ctx);
+  written.set(file, null);
+  const destIsDir = isDirWord(rawOf(dest), file);
+  if (destIsDir) for (const src of sources) written.set(path.join(file, path.basename(pathOfWord(src, ctx).file)), null);
+  // 來源有資料夾時，目的地底下的檔案都內容不明：用結尾是 / 的記號（readTarget 比對前綴）
+  // 帶遞迴旗標（-r、-R、-a、--recursive、--archive）時，來源不論存不存在都當資料夾
+  const recursive = rest.some((w) => /^-[A-Za-z]*[rRa]/.test(rawOf(w)) && !rawOf(w).startsWith('--')) || rest.some((w) => ['--recursive', '--archive'].includes(rawOf(w)));
+  const dirs = sources.filter((src) => recursive || isDirWord(rawOf(src), pathOfWord(src, ctx).file));
+  if (dirs.length > 0) markDir(written, `${file.replace(/\/+$/, '')}/`);
+  if (name === 'mv') {
+    for (const src of sources) written.set(pathOfWord(src, ctx).file, null);
+    for (const src of dirs) markDir(written, `${pathOfWord(src, ctx).file.replace(/\/+$/, '')}/`);
+  }
+}
+
+const CLOSER_OF = { fi: ['if'], done: ['while', 'until', 'for', 'select'], esac: ['case'] };
+
+/**
+ * 條件與迴圈區塊（#1270 第三輪）：區塊裡不一定每個分支都會跑，所以結束（fi、done、esac）之後，
+ * 區塊裡改過的變數與檔案都內容不明。同一個分支裡先改再讀仍照內容判斷。
+ * 回傳這個陳述的開頭關鍵字讓區塊開始、換分支或結束的動作。
+ */
+function blockSignal(words) {
+  const heads = [];
+  for (const w of words) {
+    if (!w.parts) break;
+    const t = rawOf(w);
+    if (BLOCK_OPENERS.has(t) || BLOCK_LEADERS.has(t)) heads.push(t);
+    else break;
+  }
+  const first = words.find((w) => w.parts);
+  return { opens: heads.filter((t) => BLOCK_OPENERS.has(t)), branch: heads.some((t) => t === 'else' || t === 'elif'), closer: first ? rawOf(first) : '' };
+}
+
+/** 兩份記錄之間，值不同或被刪掉的鍵。 */
+const changedKeys = (before, after) => {
+  const out = new Set();
+  for (const [k, v] of after) if (!before.has(k) || before.get(k) !== v) out.add(k);
+  for (const k of before.keys()) if (!after.has(k)) out.add(k);
+  return out;
+};
+
+/** NAME=$( 在 $( 被切斷時的變數名稱（前綴照 skipPrefix，與 export 等宣告字）。不是這種陳述時回傳 null。 */
+function cutAssignment(words) {
+  const parted = skipPrefix(words.filter((w) => w.parts)).map(rawOf);
+  if (['export', 'local', 'declare', 'readonly'].includes(parted[0])) parted.shift();
+  return parted.length === 1 ? parted[0].match(/^([A-Za-z_][A-Za-z0-9_]*)=$/)?.[1] ?? null : null;
+}
+
+/** 附加之前的內容。檔案不存在或不是一般檔案時當作空的。 */
+export function readExisting(file, ctx = {}) {
+  return readFileOnce(file, ctx) ?? '';
+}
 
 /**
  * 找出每個受檢查的操作。classify(陳述文字) 回傳操作種類或 null。
- * 回傳 [{ kind, text, heredoc, cwd, written }]。
+ * 回傳 [{ kind, text, heredoc, cwd, written, vars, piped }]。
  * cwd：這個操作執行時的目錄，依前面的 cd 或 pushd 推算（參數含變數或 ~ 時不更新）。
- * written：同一個指令前面用 heredoc 寫入的檔案（絕對路徑到內容），內文檔案讀得到時以它為準。
+ * written：同一個指令前面寫入的檔案（絕對路徑到內容），內文檔案讀得到時以它為準。
+ *   heredoc、cat、echo、printf 寫的內容算得出來。其他指令寫的檔案記 null，代表內容不明（#1270）。
+ * 呼叫端得傳入 written，把前面指令寫過的檔案帶進來（試跑用）。readFile 可注入。
+ * vars：同一個指令前面指定的變數。piped：管線的前一個陳述。
  */
-export function findOperations(command, classify, { cwd = process.cwd() } = {}) {
+export function findOperations(command, classify, { cwd = process.cwd(), readFile, written = new Map() } = {}) {
   const ops = [];
-  const written = new Map();
+  const vars = new Map();
+  const cache = new Map(); // 同一個指令裡同一個檔只讀一次
   let dir = cwd;
+  let assigning = null; // NAME=$( 被切斷時的變數名稱，值是下一個陳述的輸出
+  const frames = []; // 條件與迴圈區塊：每個區塊裡改過的變數與檔案
+  const forget = (frame) => {
+    for (const n of frame.vars) vars.delete(n);
+    for (const f of frame.files) written.set(f, null);
+  };
+  let prevCut = false; // 前一個陳述在 $( 被切斷：這個陳述結尾的 ) 屬於那個 $( )，不是 case 的樣式
   for (const st of splitStatements(command)) {
     const text = st.text.trim();
-    const cd = text.match(/^(?:cd|pushd)\s+("[^"]*"|'[^']*'|[^\s]+)/);
-    if (cd) {
-      const arg = unquote(cd[1]);
-      if (!/[$~`]/.test(arg)) dir = path.resolve(dir, arg);
+    const signal = blockSignal(shellWords(text));
+    const top = frames.at(-1);
+    // case 區塊裡以 ) 結束的陳述是樣式（done)、fi) 也是）：換分支，不開不關區塊
+    const isPattern = top?.kind === 'case' && st.end === ')' && !prevCut && signal.closer !== 'case';
+    prevCut = st.cut;
+    if (isPattern) forget(top);
+    else {
+      if (signal.branch && top) forget(top); // else、elif 的分支看不到前一個分支的值（先於同一行的 else if 開新區塊）
+      for (const kind of signal.opens) frames.push({ kind, vars: new Set(), files: new Set() });
+      if (CLOSER_OF[signal.closer]?.includes(frames.at(-1)?.kind)) {
+        const frame = frames.pop();
+        forget(frame);
+        if (frames.length > 0) {
+          for (const n of frame.vars) frames.at(-1).vars.add(n);
+          for (const f of frame.files) frames.at(-1).files.add(f);
+        }
+      }
+    }
+    const varsBefore = frames.length > 0 ? new Map(vars) : null;
+    const writtenBefore = frames.length > 0 ? new Map(written) : null;
+    const ctx = { cwd: dir, readFile, written, vars, cache, heredoc: st.heredoc, piped: st.pipedFrom };
+    const kind = classify(text);
+    if (kind) {
+      ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, written: new Map(written), vars: new Map(vars), cache, piped: st.pipedFrom });
+      assigning = null;
       continue;
     }
-    if (st.heredoc !== null) {
-      const w = text.match(/^(?:cat|tee)\b[^<]*?(?:>>?\s*|\btee\s+(?:-a\s+)?)("[^"]+"|'[^']+'|[^\s<]+)/);
-      if (w) written.set(path.resolve(dir, unquote(w[1])), st.heredoc);
+    const words = shellWords(text);
+    if (assigning) {
+      // $( ) 裡只有一個陳述時，它的輸出才是值。`A | B`、`A; B` 只取到 A 的輸出，不是全文（#1270 複查）
+      const out = st.end === ')' ? outputOf(words, ctx) : null;
+      if (out) vars.set(assigning, { ...out, text: out.text.replace(/\n+$/, '') });
+      assigning = null;
     }
-    const kind = classify(text);
-    if (kind) ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, written });
+    const cd = words.length > 1 && /^(?:cd|pushd)$/.test(rawOf(words[0])) ? words[1] : null;
+    if (cd?.parts) {
+      const target = pathOfWord(cd, ctx);
+      if (target.known) dir = target.file;
+      continue;
+    }
+    trackVars(words, st, vars, ctx);
+    trackWrites(words, written, ctx);
+    if (st.cut) assigning = cutAssignment(words);
+    if (frames.length > 0) {
+      const frame = frames.at(-1);
+      for (const n of changedKeys(varsBefore, vars)) frame.vars.add(n);
+      for (const f of changedKeys(writtenBefore, written)) frame.files.add(f);
+    }
   }
   return ops;
 }
@@ -179,11 +317,11 @@ export function findOperations(command, classify, { cwd = process.cwd() } = {}) 
  * 整串比對的結果只有一個操作，heredoc 內文與前面的 cd 都不處理。
  * 呼叫端不再各自寫備案。
  */
-export function findOperationsOrWhole(command, classify, { cwd = process.cwd() } = {}) {
+export function findOperationsOrWhole(command, classify, { cwd = process.cwd(), readFile, written } = {}) {
   try {
-    return findOperations(command, classify, { cwd });
+    return findOperations(command, classify, { cwd, readFile, written });
   } catch {
     const kind = classify(command);
-    return kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map() }] : [];
+    return kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null }] : [];
   }
 }

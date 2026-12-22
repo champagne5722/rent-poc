@@ -8,12 +8,13 @@
 // 使用者的回覆與文件的修改取自活動紀錄（activity.mjs）。程式只查有沒有回覆、有沒有那一段，不查內容對不對。
 import { runCheck, GithubUnavailable } from './check-lib.mjs';
 import { commentBodyHead, detectCheckpoint } from './checkpoint-lib.mjs';
+import { FINAL_MARKER, startsWithMarker } from './comment-lib.mjs';
 import { findOperationsOrWhole } from './command-ops.mjs';
 import { REPLY_KINDS } from './activity.mjs';
 import { DEFAULT_REPO, isMapIssue } from './completion-checks.mjs';
 import { fetchTicketWithGh } from './precondition-lib.mjs';
 
-export const FINAL_MARKER = '【定案】';
+export { FINAL_MARKER };
 export const GRILL_SKILLS = ['grilling', 'grill-with-docs'];
 const EXPLAIN = '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。補上之後必須整個指令重做。';
 
@@ -44,8 +45,8 @@ export function finalCommentOps(event) {
   const found = [];
   for (const op of ops) {
     if (op.kind !== 'comment') continue;
-    const body = commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, limit: Infinity });
-    if (typeof body === 'string' && body.startsWith(FINAL_MARKER)) found.push({ issue: issueNumberOf(op.text), body });
+    const body = commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, vars: op.vars, piped: op.piped, limit: Infinity });
+    if (startsWithMarker(body, FINAL_MARKER)) found.push({ issue: issueNumberOf(op.text), body });
   }
   return found;
 }

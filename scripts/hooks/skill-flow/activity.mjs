@@ -10,12 +10,12 @@ import { parseCloseTarget, parseCommentTarget, pendingBodyText, pendingComment }
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { detectCheckpoint, isOwnedFile } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
+import { RETRO_MARKER, commentOperation, startsWithMarker } from './comment-lib.mjs';
 import { NO_NEW_ERROR } from './error-log-checks.mjs';
 import { parseDispatch } from './dispatch-rules.mjs';
 import { parseEditTarget } from './spec-edit-checks.mjs';
 import { publishesAtlasPage } from './atlas-fresh-checks.mjs';
 
-const RETRO_MARKER = /(?:^|\n|["'=])\s*【回顧】/;
 /** 工具輸出裡留言網址的編號（gh issue comment 會印出網址）。讀不到回傳 null。 */
 function commentIdOf(event) {
   const r = event?.tool_response;
@@ -99,9 +99,9 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
         const target = parseCommentTarget(op.text);
         if (Number.isInteger(target)) out.push({ kind: 'comment-issue', issue: target });
         const body = pendingBodyText(op);
-        // 回顧留言（#686，S2-09）：內文有一行以「【回顧】」開頭。留言編號取自工具輸出的網址，PreToolUse 與輸出沒有網址時不記編號。
-        if (RETRO_MARKER.test(body)) {
-          const commentId = commentIdOf(event);
+        // 回顧留言（#686，S2-09）：留言編號取自工具輸出的網址，沒有時取自編輯留言的端點，兩者都沒有時不記編號。
+        if (startsWithMarker(body, RETRO_MARKER)) {
+          const commentId = commentIdOf(event) ?? commentOperation(op.text)?.commentId;
           out.push({ kind: 'retro-comment', ...(Number.isInteger(target) ? { issue: target } : {}), ...(commentId ? { commentId } : {}), ...(NO_NEW_ERROR.test(body) ? { noNewError: true } : {}) });
         }
         if (pendingComment(body)) {

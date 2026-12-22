@@ -8,11 +8,12 @@ import path from 'node:path';
 import { GithubUnavailable, REPO, ghJson, git } from './gh-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
+import { FINAL_MARKER as DECISION_MARKER, operationBody, startsWithMarker } from './comment-lib.mjs';
 import { isGitCommit } from './protected-files.mjs';
 
 export { REPO, git };
 export const ATLAS_README = 'docs/design-atlas/README.md';
-export const DECISION_MARKER = '【定案】';
+export { DECISION_MARKER };
 
 /** 圖的答案有三種。key 是程式用的代號，label 是寫在留言裡的字。 */
 export const ANSWERS = [
@@ -90,7 +91,7 @@ export function answerProblems(comments) {
 }
 
 /** 留言是不是定案留言。 */
-export const isDecisionComment = (c) => typeof c?.body === 'string' && c.body.trimStart().startsWith(DECISION_MARKER);
+export const isDecisionComment = (c) => startsWithMarker(c?.body, DECISION_MARKER);
 
 /** 只補記答案的固定句（整行，開頭可有清單符號）。 */
 const ANSWER_ONLY_LINE = /^[\s>*\-+]*這則留言只補記，不改任何決定。?\s*$/;
@@ -118,16 +119,17 @@ export function isAnswerOnlyComment(c) {
   for (const raw of String(c.body).split('\n')) {
     const line = raw.trim();
     if (EMPTY_LINE.test(line)) continue;
+    // 第一行是定案的標題行，得帶標題符號（#1270）
+    if (!sawTitle) {
+      sawTitle = true;
+      continue;
+    }
     if (BASIS_HEADING.test(line)) {
       inBasis = true;
       continue;
     }
     if (ANY_HEADING.test(line)) return false;
     if (inBasis) continue;
-    if (!sawTitle) {
-      sawTitle = true;
-      continue;
-    }
     if (parseAnswerLine(line)) answers += 1;
     else if (ANSWER_ONLY_LINE.test(line)) fixed += 1;
     else return false;
@@ -238,30 +240,13 @@ export function parseCommentTarget(text) {
   return null;
 }
 
-/**
- * 同一個指令裡這個操作要送出的內文：指令本身（含 --body、--comment）、heredoc，以及 --body-file 指到的檔案。
- * 讀不到的檔案略過。結果用來找「【定案】」與答案行，不要求是完整的留言。
- */
-export function pendingBodyText(op, readFile = (f) => fs.readFileSync(f, 'utf8')) {
-  const parts = [String(op.text)];
-  if (typeof op.heredoc === 'string') parts.push(op.heredoc);
-  const m = String(op.text).match(/(?:^|\s)(?:--body-file|-F)(?:=|\s+)(\S+)/);
-  if (m && m[1] !== '-') {
-    const file = path.resolve(op.cwd ?? process.cwd(), m[1].replace(/^["']|["']$/g, ''));
-    try {
-      parts.push(op.written?.has(file) ? op.written.get(file) : readFile(file));
-    } catch {
-      // 讀不到就略過
-    }
-  }
-  return parts.join('\n');
-}
+/** 這個操作要送出的內文：留言、建 issue 的本文，或關票的 --comment。讀不到或沒有內文時是空字串。讀法與檢查點閘門相同（comment-lib.mjs）。 */
+export const pendingBodyText = (op, readFile) => operationBody(op, { readFile }) ?? '';
 
-/** 把還沒上票的內文轉成假的留言，讓 answerOf 一起算。含【定案】時從標記起算。沒有標記但有答案行（關票的 --comment）也算定案。 */
+/** 把還沒上票的內文轉成假的留言，讓 answerOf 一起算。不是定案留言但有答案行（關票的 --comment）也算定案。 */
 export function pendingComment(text, { allowBare = false } = {}) {
-  const at = text.match(new RegExp(`(?:^|\\n|["'=])\\s*${DECISION_MARKER}`));
-  if (at) return { body: text.slice(text.indexOf(DECISION_MARKER, at.index)) };
-  return allowBare && findAnswer(text) ?{ body: `${DECISION_MARKER}${text}` } : null;
+  if (startsWithMarker(text, DECISION_MARKER)) return { body: text };
+  return allowBare && findAnswer(text) ? { body: `${DECISION_MARKER}${text}` } : null;
 }
 
 /** 預設的查詢：gh issue view。查不到一律丟 GithubUnavailable。 */
