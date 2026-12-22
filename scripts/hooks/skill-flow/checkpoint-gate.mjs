@@ -10,7 +10,7 @@
 // 紀錄不含指令全文與留言內容。逾時由 Claude Code 的 timeout 終止行程，視為放行，此時無法留紀錄。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readLoads } from './artifact-gate-lib.mjs';
+import { detectIssueCreate, readLoads } from './artifact-gate-lib.mjs';
 import { decideCheckpoints, detectCheckpoint } from './checkpoint-lib.mjs';
 import r02Check from './basis-checks.mjs';
 import spreadCheck from './adr-spread-checks.mjs';
@@ -34,8 +34,6 @@ function warn(message) {
     // 無處可寫，放行
   }
 }
-
-const GH_ISSUE_WRITE = /\bgh\b[\s\S]*\bissue\s+(?:comment|create)\b/;
 
 /** 指令是 Bash，而且有一個陳述符合 classify。heredoc 內文與引號內的字不算。 */
 const hasOperation = (event, classify) => {
@@ -125,7 +123,7 @@ export async function main(env = process.env) {
       }
     }
     // S2-07（#685）：決定查核留言的格式、「畫」的定案留言、建規格的子票，必須有不過期的查核報告。只在 gh 的留言與建票指令跑。
-    if (!blockedResult && hasOperation(event, (t) => (GH_ISSUE_WRITE.test(t) ? 'issue-write' : null))) {
+    if (!blockedResult && hasOperation(event, (t) => (detectCheckpoint(t) === 'comment' || detectIssueCreate(t) ? 'issue-write' : null))) {
       const s207 = await runCheck(createAuditCheck(), event, map, { env });
       if (s207.action === 'block') {
         blockMessage = s207.message;

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
+import { operationBody } from './comment-lib.mjs';
 import { findOperationsOrWhole } from './command-ops.mjs';
 import { sharedLogDirs } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, isFullRead, loadLogPath } from './lib.mjs';
@@ -131,31 +132,15 @@ export function fullyReadKeys(logDir, event) {
   return { keys, unreadable };
 }
 
-/** 留言的全文：指令本身、heredoc 內文，與 --body-file 指向的檔案。讀不到檔案時只用指令本身。 */
-export function commentTexts(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8') } = {}) {
-  const ops = findOperationsOrWhole(command, detectCheckpoint, { cwd });
-  return ops
+/** 留言的全文：指令本身與送出的內文（檔案、標準輸入、--input 都讀）。讀不到內文時只用指令本身。 */
+export function commentTexts(command, { cwd = process.cwd(), readFile } = {}) {
+  return findOperationsOrWhole(command, detectCheckpoint, { cwd })
     .filter((op) => op.kind === 'comment')
-    .map((op) => {
-      const parts = [op.text, op.heredoc ?? ''];
-      const file = op.text.match(/(?:^|\s)(?:--body-file|-F)(?:=|\s+)(\S+)/);
-      if (file && file[1] !== '-') {
-        const target = path.resolve(op.cwd ?? cwd, file[1].replace(/^["']|["']$/g, ''));
-        if (op.written?.has(target)) parts.push(op.written.get(target));
-        else {
-          try {
-            parts.push(readFile(target));
-          } catch {
-            // 讀不到就只看指令本身
-          }
-        }
-      }
-      return parts.join('\n');
-    });
+    .map((op) => [op.text, op.heredoc ?? '', operationBody(op, { readFile }) ?? ''].join('\n'));
 }
 
-/** 這個事件是不是可能含留言（呼叫端用它決定要不要跑 R-01，避免每個 Bash 指令都留一筆紀錄）。 */
-export const isCommentCommand = (event) => event?.tool_name === 'Bash' && typeof event?.tool_input?.command === 'string' && detectCheckpoint(event.tool_input.command) === 'comment';
+/** 這個事件有沒有任何一個操作送出留言（呼叫端用它決定要不要跑 R-01，避免每個 Bash 指令都留一筆紀錄）。 */
+export const isCommentCommand = (event) => event?.tool_name === 'Bash' && typeof event?.tool_input?.command === 'string' && findOperationsOrWhole(event.tool_input.command, detectCheckpoint, { cwd: event.cwd || process.cwd() }).some((op) => op.kind === 'comment');
 
 /** R-01 的判斷函式：{ id, evaluate }，與 runCheck、trial-run 收的檢查相同。 */
 const check = {
