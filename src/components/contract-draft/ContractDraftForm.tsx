@@ -1,13 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { SendCheckReason } from '@/lib/contracts/send-check';
-import { draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from '@/lib/contract-draft/send-blockers';
+import { checkIsFresh, draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from '@/lib/contract-draft/send-blockers';
+import { shouldGuardLinkClick } from '@/lib/contract-draft/leave-guard';
+import { applyAssignmentReadback } from '@/lib/contract-draft/assignment-readback';
+import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
+import type { SeatOptions } from '@/lib/practitioner-assignment/service';
 import { buildDraftSpec, SIGNATURE_ANCHOR, TENANT_EMAIL_ANCHOR, type FieldSpec, type TenantLock } from '@/lib/contract-draft/spec';
 import { saveStatusText } from '@/lib/contract-draft/save-status';
 import { tenantEmailCorrectedNotice, tenantEmailReadback } from '@/lib/contract-draft/tenant-email-readback';
@@ -18,14 +22,17 @@ import { normalizeScopes, type MandateItem } from '@/lib/mandate-schedule';
 import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import type { PdfPageMap } from '@/lib/pdf-layout';
-import { evaluateRouting } from '@/lib/signature-routing';
+import { evaluateRouting, hasPractitionerSeat } from '@/lib/signature-routing';
 import type { Contract, ManagementContractFields, SignatureField } from '@/lib/types';
 import DraftFormView from './DraftFields';
+import LeaveNotice from './LeaveNotice';
+import PractitionerArea, { type PractitionerAreaMode, type PractitionerAreaState } from './PractitionerArea';
+import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
-import { afterRecorded, afterReviewReadback, decideReviewCommit, type ReviewRecord } from '@/lib/contract-draft/review-field';
+import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewDateFromReadback, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
-import { fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
 // - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在動作旁（role=status）。
@@ -34,6 +41,8 @@ import { fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFiel
 // - 標的與平台帶入、委託人自己填的欄位不能改（#948），列在唯讀區。租賃與轉租的承租人姓名與 Email 例外，草稿階段能填（#1281）；
 //   Email 格式不對時這一欄存成空白（草稿不留舊地址），畫面保留使用者打的字，狀態文字說草稿目前沒有承租人 Email，送簽前缺項也算它缺。
 // - 審閱期的交付日走自己的 API（記錄時檢查日期）；只有契約內容（欄位）改動時資料庫會清掉交付日，所以欄位存檔後讀回；簽名框存檔不讀回（#1071、#1075）。
+// - 執業人員簽章區（#1282）：需要執業人員簽章的合約，在簽署區之前選執業主體、當事人簽署人與執業人員。三項選完立刻存（走自己的 API），
+//   存完重讀候選清單與合約欄位：包租業等由簽署人帶入的當事人姓名與 Email 由伺服端補，畫面讀回來，Email 不顯示。
 // 簽署區（每位簽署人的簽名框）與 PDF 預覽是 #950：簽名框自己一個存檔排程（只送 signature_fields），欄位存完後預覽重新讀 PDF。
 // 簽名框缺漏和欄位缺項是同一份送簽前缺項（lib/contract-doc/signature-blockers）。確認送簽是 #951。
 
@@ -52,6 +61,8 @@ export interface ContractDraftFormProps {
   initialCheck?: SendCheckResult | null;
   /** 不動產說明書簽署中或已完成時，承租人不能改（#1281）。 */
   tenantLock?: TenantLock | null;
+  /** 能不能指派執業人員（需要管理案件成員的權限）。沒有時簽章區只讀（#1282）。 */
+  canAssignPractitioners?: boolean;
 }
 
 type SendCheckResult = { sendable: boolean; reasons: SendCheckReason[] };
@@ -107,7 +118,7 @@ function saveOf(
   };
 }
 
-export default function ContractDraftForm({ contract, documentName, statusLabel, mandateItems, caseId, caseTitle, caseName, initialCheck = null, tenantLock = null }: ContractDraftFormProps) {
+export default function ContractDraftForm({ contract, documentName, statusLabel, mandateItems, caseId, caseTitle, caseName, initialCheck = null, tenantLock = null, canAssignPractitioners = true }: ContractDraftFormProps) {
   const router = useRouter();
   const readOnly = contract.status !== 'draft';
   const [fields, setFields] = useState<Record<string, unknown>>(() => (readOnly ? (contract.fields as unknown as Record<string, unknown>) : initialDraftFields(contract)));
@@ -139,6 +150,16 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [checkVersion, setCheckVersion] = useState(0);
   const [checkedVersion, setCheckedVersion] = useState(0);
 
+  // 執業人員簽章區（#1282）：候選清單與目前的指派在載入後讀；選完才存，存完讀回。流程在 practitioner-assigner
+  const [practState, setPractState] = useState<PractitionerAreaState>({ status: 'loading' });
+  const [assignments, setAssignments] = useState<PractitionerAssignmentInput[]>([]);
+  const [assignState, setAssignState] = useState<AssignState>({ kind: 'idle' });
+  // 離開提醒畫在使用者按下的位置旁：list 是「送簽前還差」的連結，footer 是底部的「回到文件頁」。n 讓重複提醒也會重新移入焦點
+  const [leaveWarning, setLeaveWarning] = useState<{ text: string; place: 'list' | 'footer'; n: number } | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const seatOptions = useRef<SeatOptions | null>(null);
+  const leaveAcked = useRef(false);
+
   const current = useMemo(
     () =>
       ({
@@ -156,7 +177,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   // 欄位與簽名框是兩個存檔排程，畫面只顯示一個狀態：錯誤優先，其次儲存中、還沒儲存、已儲存
   const merged: SaveState = [save, sigSave].find((x) => x.kind === 'error') ?? [save, sigSave].find((x) => x.kind === 'saving') ?? [save, sigSave].find((x) => x.kind === 'dirty') ?? [save, sigSave].find((x) => x.kind === 'saved') ?? save;
   // 送簽前檢查是最新的：沒有未存的變更、沒有檢查中（#1167）
-  const checkFresh = checkedVersion === checkVersion && !methodBusy && merged.kind !== 'dirty' && merged.kind !== 'saving' && merged.kind !== 'error';
+  const checkFresh = checkIsFresh({ checkedVersion, checkVersion, methodBusy, save: merged, assign: assignState });
   // 承租人 Email 格式不對：不會存進草稿，狀態文字與離開前都要說（#1281）
   const emailHeld = !readOnly && spec.sections.some((sec) => sec.fields.some((f) => f.id === TENANT_EMAIL_ANCHOR)) && tenantEmailUnsaved(fields);
 
@@ -239,6 +260,64 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     [saver],
   );
 
+  // 讀回的結果交給畫面。指派改到合約欄位：當事人與平台帶入的欄位換成讀回的，資料庫因此清掉的交付日也讀回來（#1282）
+  const onPractitionersLoaded = useCallback(
+    (outcome: LoadOutcome) => {
+      if (outcome.payload) {
+        seatOptions.current = outcome.payload.options;
+        setPractState({ status: 'ready', payload: outcome.payload });
+        // 使用者在儲存期間又選了別的：不用過期的讀回蓋掉畫面上的選擇
+        if (!outcome.stale) setAssignments(outcome.payload.assignments);
+      } else if (outcome.message) {
+        const message = outcome.message;
+        setPractState((prev) => (prev.status === 'ready' ? prev : { status: 'unavailable', message }));
+      }
+      if (outcome.readback) {
+        const { fields: remote, reviewDeliveredOn } = outcome.readback;
+        const options = seatOptions.current;
+        const roles = options?.available ? [...new Set(options.seats.flatMap((seat) => (seat.partyRole ? [seat.partyRole] : [])))] : [];
+        setFields((prev) => applyAssignmentReadback(contract.contract_type, prev, remote, roles));
+        // 讀回期間記錄了新的交付日：讀回的是舊的，不蓋掉剛記錄的（和欄位存檔的讀回同一個規則）
+        const date = reviewDateFromReadback({ revisionAtStart: outcome.mark, revisionNow: recordRevision.get(), readback: reviewDeliveredOn });
+        if (date !== undefined) setReview((prev) => afterReviewReadback(prev, date));
+        setPdfVersion((v) => v + 1);
+        setCheckVersion((v) => v + 1);
+      }
+    },
+    [contract.contract_type, recordRevision],
+  );
+
+  const [assigner] = useState(() =>
+    createPractitionerAssigner({
+      deps: {
+        save: (list) => savePractitioners(contract.id, list),
+        fetchPractitioners: () => fetchPractitioners(contract.id),
+        fetchReadback: () => fetchDraftReadback(contract.id),
+      },
+      getOptions: () => seatOptions.current,
+      mark: () => recordRevision.get(),
+      onState: (next) => {
+        setAssignState(next);
+        // 狀態變了，先前的離開提醒作廢
+        leaveAcked.current = false;
+        setLeaveWarning(null);
+      },
+      onLoaded: onPractitionersLoaded,
+    }),
+  );
+
+  useEffect(() => {
+    void assigner.load();
+  }, [assigner]);
+
+  const onAssign = useCallback(
+    (next: PractitionerAssignmentInput[]) => {
+      setAssignments(next);
+      void assigner.assign(next);
+    },
+    [assigner],
+  );
+
   // 欄位離開或輸入完成才呼叫（DraftFields 的 ReviewDeliveryField 先檢查過格式與「不得晚於今天」；這裡再檢查一次，檢查用時點是現在）
   const onReviewDate = useCallback(
     async (date: string) => {
@@ -253,6 +332,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       // 先把還沒存的內容存完：欄位存檔會清掉交付日，順序反了就白記錄；簽名框存檔不清，一併存完是讓送簽前的資料齊全
       await saver.flush();
       await sigSaver.flush();
+      // 指派存檔也會改到合約欄位而清掉交付日：先等它存完，免得它較晚存完時清掉剛記錄的日期（#1282）
+      await assigner.flush();
       const result = await recordReviewDelivery(contract.id, date);
       setReviewBusy(false);
       if (!result.ok) {
@@ -264,7 +345,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
       setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
     },
-    [contract.id, saver, sigSaver, recordRevision],
+    [contract.id, saver, sigSaver, assigner, recordRevision],
   );
 
   // 存檔完成後重新讀送簽前檢查。較舊的回應不蓋掉較新的
@@ -295,10 +376,11 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       if (document.visibilityState === 'hidden') {
         void saver.flush();
         void sigSaver.flush();
+        void assigner.flush();
       }
     };
     const onUnload = (event: BeforeUnloadEvent) => {
-      if (saver.isDirty() || saver.isBusy() || sigSaver.isDirty() || sigSaver.isBusy()) event.preventDefault();
+      if (saver.isDirty() || saver.isBusy() || sigSaver.isDirty() || sigSaver.isBusy() || assigner.unsaved()) event.preventDefault();
     };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('beforeunload', onUnload);
@@ -307,8 +389,16 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       window.removeEventListener('beforeunload', onUnload);
       void saver.flush();
       void sigSaver.flush();
+      void assigner.flush();
     };
-  }, [readOnly, saver, sigSaver]);
+  }, [readOnly, saver, sigSaver, assigner]);
+
+  // 離開提醒出現時移入焦點與可見範圍（提醒在使用者按下的位置旁）
+  useEffect(() => {
+    if (!leaveWarning) return;
+    noticeRef.current?.focus({ preventScroll: true });
+    noticeRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [leaveWarning]);
 
   // 回到上次的位置：網址有錨點（缺項連結）以錨點為準，沒有就用最後聚焦的欄位
   useEffect(() => {
@@ -337,11 +427,35 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     }
   };
 
+  const warnLeave = (place: 'list' | 'footer') => {
+    leaveAcked.current = true;
+    setLeaveWarning((prev) => ({ text: leaveWarningText(assigner.current()), place, n: (prev?.n ?? 0) + 1 }));
+  };
+
+  // 「送簽前還差」中離開這一頁的連結：指派沒存好時，提醒的做法和「回到文件頁」相同。同頁錨點不受影響
+  const onLeaveLink = (event: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    // 按修飾鍵或中鍵是要在新分頁開，這一頁留著，不攔
+    if (!shouldGuardLinkClick(event) || !assigner.unsaved() || leaveAcked.current) return;
+    event.preventDefault();
+    void (async () => {
+      await assigner.flush();
+      if (!assigner.unsaved()) router.push(href);
+      else warnLeave('list');
+    })();
+  };
+
   const finish = async () => {
     setLeaving(true);
     await saver.flush();
     await sigSaver.flush();
+    await assigner.flush();
     if (saver.isDirty() || sigSaver.isDirty()) {
+      setLeaving(false);
+      return;
+    }
+    // 執業人員還沒進資料庫（沒選完或儲存失敗）：先提醒，再按一次才離開，不無聲遺失（#1282）。提醒依儲存完成後的最新狀態寫
+    if (assigner.unsaved() && !leaveAcked.current) {
+      warnLeave('footer');
       setLeaving(false);
       return;
     }
@@ -350,7 +464,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
 
   // 畫面說「可以送簽」的條件（#1167）：檢查是最新的（沒有未存的變更、沒有檢查中）、檢查回可以送簽、畫面沒有任何缺項
   const sendState = draftSendState({ items: missing.list, check, fresh: checkFresh });
-  const saveText = saveStatusText({ readOnly, state: merged, emailHeld });
+  const saveText = saveStatusText({ readOnly, state: merged, emailHeld, assign: assignState });
   const routing = evaluateRouting((current.fields as { routing?: unknown }).routing, contract.contract_type);
   const signing = { paper: method === 'paper', seats: routing.ok ? routing.seats : null, reason: routing.ok ? '' : routing.reason };
   const chooseMethod = async (next: SigningMethodChoice) => {
@@ -373,6 +487,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     }
   };
   const docHref = `/contracts/${encodeURIComponent(contract.id)}`;
+  const areaMode: PractitionerAreaMode = readOnly ? 'left_draft' : canAssignPractitioners ? 'edit' : 'no_permission';
 
   return (
     <WorkspaceFrame
@@ -417,7 +532,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
                       {m.text}
                     </a>
                   ) : (
-                    <Link href={m.href} className="inline-flex min-h-6 items-center underline underline-offset-2">
+                    <Link href={m.href} onClick={(event) => onLeaveLink(event, m.href as string)} className="inline-flex min-h-6 items-center underline underline-offset-2">
                       {m.text}
                     </Link>
                   )
@@ -428,6 +543,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
               </li>
             ))}
           </ul>
+          {leaveWarning?.place === 'list' && <LeaveNotice text={leaveWarning.text} noticeRef={noticeRef} />}
         </section>
       )}
       {!readOnly && sendState === 'sendable' && (
@@ -449,6 +565,20 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>
+      <PractitionerArea
+        contractType={contract.contract_type}
+        state={practState}
+        expected={routing.ok && hasPractitionerSeat(routing.seats)}
+        assignments={assignments}
+        onChange={onAssign}
+        mode={areaMode}
+        assign={assignState}
+        onRetry={() => void assigner.retry()}
+        onReload={() => {
+          setPractState({ status: 'loading', retry: true });
+          void assigner.load();
+        }}
+      />
       <section id={SIGNATURE_ANCHOR} tabIndex={-1} aria-labelledby="sec-signature" className="flex flex-col gap-3">
         <h2 id="sec-signature" className="min-h-9 border-b text-sm font-medium leading-9">
           簽署區與預覽
@@ -509,6 +639,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             {leaving ? '儲存中…' : '儲存並回到文件頁'}
           </Button>
         )}
+        {leaveWarning?.place === 'footer' && <LeaveNotice text={leaveWarning.text} noticeRef={noticeRef} />}
       </div>
     </WorkspaceFrame>
   );

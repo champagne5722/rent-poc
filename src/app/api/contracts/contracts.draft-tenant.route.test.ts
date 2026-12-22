@@ -200,6 +200,15 @@ describe('租賃（從詢問建立）', () => {
   });
 });
 
+describe('能不能指派執業人員（#1282）', () => {
+  it('有寫入權限、案件的管理者：草稿的讀取回報能指派（和 PUT /practitioners 用同一個 case_member.manage 判斷）', async () => {
+    asRole(kit.orgB, 'admin');
+    const created = await post({ property_id: await createPropertyAt(kit, 'verified', { orgId: kit.orgB }), case_kind: 'lease' });
+    const id = (await json(created)).data.id as string;
+    expect((await load(id)).canAssignPractitioners).toBe(true);
+  });
+});
+
 describe('唯讀成員', () => {
   it('canWrite 是 false，PUT 被拒，承租人沒被改', async () => {
     asRole(kit.orgB, 'admin');
@@ -208,6 +217,8 @@ describe('唯讀成員', () => {
     asRole(kit.orgB, 'viewer');
     const view = await load(id);
     expect(view.canWrite).toBe(false);
+    // 唯讀成員也不能指派執業人員（#1282）
+    expect(view.canAssignPractitioners).toBe(false);
     const res = await PUT(req('PUT', { fields: TENANT }), ctx(id));
     // 沒有權限對外和不存在是同一個結果（404）
     expect(res.status).toBe(404);

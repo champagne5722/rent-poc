@@ -664,6 +664,13 @@ describe('decideAccess 拒絕原因', () => {
     });
   });
 
+  it('出租人關係人能編輯合約草稿，卻不能管理案件成員：草稿的執業人員簽章區對他們只讀（#1282）', () => {
+    for (const id of ['self.lessor', 'sublease.lessor']) {
+      expect(decideAccess(persona(id).make('draft'), 'contract.draft_send').allowed, id).toBe(true);
+      expect(decideAccess(persona(id).make('draft'), 'case_member.manage').allowed, id).toBe(false);
+    }
+  });
+
   it('viewer 讀取允許', () => {
     expect(decideAccess(persona('self.host_viewer').make('active'), 'contract.read').allowed).toBe(true);
   });

@@ -1,5 +1,7 @@
 import type { SendCheckReason } from '@/lib/contracts/send-check';
 import type { MandateScope } from '@/lib/mandate-schedule';
+import type { PractitionerPayload } from '@/lib/practitioner-assignment/payload';
+import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import type { SignatureField } from '@/lib/types';
 
 // 草稿續編的請求（#949）。打既有的 API：PUT /api/contracts/[id]、PUT /api/contracts/[id]/mandate-items、
@@ -103,18 +105,24 @@ export interface DraftReadback {
   reviewDeliveredOn: string | null;
   /** 後端可能把承租人 Email 換成案件更正後的值（#1268）。合約沒有這個欄位時是 undefined。 */
   tenantEmail: string | undefined;
+  /** 合約目前的欄位。指派執業人員之後，當事人與平台帶入的欄位由伺服端補，畫面讀回來才一致（#1282）。 */
+  fields: Record<string, unknown>;
 }
 
-/** 存檔之後讀回：內容改動時資料庫會清掉交付日，承租人 Email 可能被換成案件更正後的值，畫面要和資料庫一致。讀不到回 undefined。 */
+/**
+ * 存檔之後讀回：內容改動時資料庫會清掉交付日，承租人 Email 可能被換成案件更正後的值，畫面要和資料庫一致。讀不到回 undefined。
+ * 欄位存檔與指派存檔都讀這一支（指派改到合約欄位，資料庫同樣會清掉交付日，#1282）。
+ */
 export async function fetchDraftReadback(id: string, fetcher: typeof fetch = fetch): Promise<DraftReadback | undefined> {
   try {
     const response = await fetcher(`/api/contracts/${enc(id)}`);
     if (!response.ok) return undefined;
     const body = (await response.json()) as {
-      data?: { review_delivered_on?: string | null; fields?: { tenantEmail?: unknown } };
+      data?: { review_delivered_on?: string | null; fields?: Record<string, unknown> };
     };
-    const email = body.data?.fields?.tenantEmail;
-    return { reviewDeliveredOn: body.data?.review_delivered_on ?? null, tenantEmail: typeof email === 'string' ? email : undefined };
+    const fields = body.data?.fields ?? {};
+    const email = fields.tenantEmail;
+    return { reviewDeliveredOn: body.data?.review_delivered_on ?? null, tenantEmail: typeof email === 'string' ? email : undefined, fields };
   } catch {
     return undefined;
   }
@@ -130,5 +138,27 @@ export async function fetchSendCheck(id: string, method: 'online' | 'paper', fet
     return { sendable: body.data.sendable, reasons: body.data.reasons as SendCheckReason[] };
   } catch {
     return null;
+  }
+}
+
+/** 執業人員的指派（#1282）：整批取代。API 檢查人選與權限，這裡只把原因換成一句話。 */
+export async function savePractitioners(id: string, assignments: readonly PractitionerAssignmentInput[], fetcher: typeof fetch = fetch): Promise<Result> {
+  const sent = await send(`/api/contracts/${enc(id)}/practitioners`, 'PUT', { assignments }, fetcher);
+  if (!sent) return { ok: false, message: '網路連線失敗，執業人員的指派還沒有存下來' };
+  if (!sent.response.ok) return { ok: false, message: typeof sent.json.error === 'string' ? sent.json.error : '執業人員的指派儲存失敗，請再試一次' };
+  return { ok: true };
+}
+
+export type PractitionersResult = { ok: true; payload: PractitionerPayload } | { ok: false; message: string };
+
+/** 候選清單、目前的指派與兼任提示。候選清單只有姓名，不含 Email（API 保證）。 */
+export async function fetchPractitioners(id: string, fetcher: typeof fetch = fetch): Promise<PractitionersResult> {
+  try {
+    const response = await fetcher(`/api/contracts/${enc(id)}/practitioners`);
+    const body = (await response.json().catch(() => ({}))) as { data?: PractitionerPayload; error?: string };
+    if (!response.ok || !body.data) return { ok: false, message: typeof body.error === 'string' ? body.error : '讀不到執業人員的候選清單' };
+    return { ok: true, payload: body.data };
+  } catch {
+    return { ok: false, message: '網路連線失敗，讀不到執業人員的候選清單' };
   }
 }

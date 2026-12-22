@@ -40,6 +40,11 @@ export interface DraftEditView {
    * 只有租賃的草稿會有值；其他是 null。
    */
   tenantLock: TenantLock | null;
+  /**
+   * 這個人能不能指派執業人員（#1282）。指派存成案件成員，後端要求 case_member.manage（PUT /api/contracts/[id]/practitioners），
+   * 有合約編輯權卻沒有這個權限的人（例如轉租案件的出租人關係人），畫面只讀不選，免得選完才被拒絕。
+   */
+  canAssignPractitioners: boolean;
 }
 
 export type DraftEditLoad = { kind: 'ok'; view: DraftEditView } | { kind: 'not_found' } | { kind: 'forbidden' };
@@ -49,6 +54,18 @@ async function tenantLockOf(tx: OrgTx, contract: Contract, caseId: string | null
   if (contract.status !== 'draft' || contract.contract_type !== 'lease' || caseId === null) return null;
   const status = (await currentDocument(tx, caseId, 'property_disclosure'))?.status;
   return status === 'signing' || status === 'completed' ? status : null;
+}
+
+/** 能不能管理案件成員。用和指派 API 相同的權限判斷，沒有權限回 false，不丟例外。 */
+async function mayManageMembers(tx: OrgTx, caseId: string | null): Promise<boolean> {
+  if (!caseId) return true;
+  try {
+    await authorize(tx, 'case_member.manage', { type: 'case', id: caseId });
+    return true;
+  } catch (error) {
+    if (error instanceof Forbidden) return false;
+    throw error;
+  }
 }
 
 /** 沒登入時丟 Unauthenticated，由頁面導向登入。一次只執行一個查詢，依序等待（#832）。 */
@@ -73,6 +90,7 @@ export async function loadDraftEdit(id: string): Promise<DraftEditLoad> {
       const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, id) : null;
       const { canWrite } = await readDocPermissions(tx, id);
       const tenantLock = await tenantLockOf(tx, contract, caseId);
+      const canAssignPractitioners = canWrite && contract.status === 'draft' && (await mayManageMembers(tx, caseId));
       // 送簽前檢查（#1167）：交易內只讀事實，判斷（產 PDF 算附件頁頁碼、查執業人員登錄）在交易外。只有能送簽的人看得到原因
       const facts = canWrite && contract.status === 'draft' ? await loadSendFacts(tx, await contractAsSent(tx, contract)) : null;
       const now = facts ? await dbNow(tx) : null;
@@ -90,6 +108,7 @@ export async function loadDraftEdit(id: string): Promise<DraftEditLoad> {
           caseName: caseNameOf(caseRecord.caseKind),
           canWrite,
           tenantLock,
+          canAssignPractitioners,
         },
       };
       return { load, facts, now };
