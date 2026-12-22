@@ -708,7 +708,7 @@ scripts/demo-backfill/rehearse-local.sh
 
 `demo-backfill.yml` 的「從 Secret Manager 讀金鑰與專案 ID」步驟設了環境變數 `GOOGLE_CLOUD_PROJECT`，值是 `vars.GCP_PROJECT_NUMBER`（專案編號）。原因：取得權杖的函式庫沒有專案 ID 時，會先向 Cloud Resource Manager 查專案資料，專用 service account 沒有這個權限，所以在讀金鑰之前就失敗。不放寬任何權限。只設在這個步驟，後面的步驟要用真正的專案 ID。
 
-拿掉時的錯誤：該步驟失敗，訊息是 `the caller does not have permission`，看起來像金鑰的權限不足。實際上 Secret Manager 沒有收到呼叫，稽核紀錄只有專用 service account 的 `Projects.GetProject` 回 403。
+拿掉時的錯誤：該步驟失敗，訊息是 `the caller does not have permission`，看起來像金鑰的權限不足。實際上 Secret Manager 沒有收到呼叫，專案的 API 呼叫統計（Cloud Monitoring 的 `serviceruntime.googleapis.com/api/request_count`）看得到專用 service account 的 `Projects.GetProject` 回 403。
 
 ##### 授權清單
 
