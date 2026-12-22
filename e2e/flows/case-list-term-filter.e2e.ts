@@ -30,6 +30,7 @@ async function seedLease(browser: Parameters<typeof ownerProperty>[0], name: str
   await must(page, '補欄位與簽署區', 'PUT', `/api/contracts/${contractId}`, {
     data: {
       fields: { ...READY_FIELDS, startDate: taipeiDate(0), endDate: taipeiDate(endOffset) },
+      signing_method: 'online',
       signature_fields: [
         { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, ...signBox },
         { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, ...signBox },

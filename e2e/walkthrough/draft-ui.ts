@@ -6,7 +6,7 @@ import type { ConditionAnnex } from '../../src/lib/master-lease-annex';
 import type { RepairAnnex } from '../../src/lib/master-lease-annex/types';
 import { fieldId } from '../../scripts/ci/walkthrough-fields.mjs';
 
-// 五種業務走查（#1278）的草稿續編頁操作：填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期。
+// 五種業務走查（#1278）的草稿續編頁操作：選簽署方式、填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期。
 // 全部走畫面，選擇器依元件原始碼的角色、label 與 id（src/components/contract-draft/）。不呼叫任何寫入的 API。
 // 找不到欄位或畫面卡住時丟出錯誤，錯誤第一行帶「送簽前還差」的清單，摘要才看得出缺什麼。
 
@@ -38,6 +38,32 @@ export async function openEditor(page: Page, contractId: string): Promise<void> 
   await page.getByRole('link', { name: '繼續編輯' }).first().click();
   await page.waitForURL(new RegExp(`/contracts/${contractId}/edit`), { timeout: 60_000 });
   await expect(page.getByRole('heading', { name: '簽署區與預覽' })).toBeVisible({ timeout: 60_000 });
+}
+
+/** 只屬於線上簽署的缺項：簽名框（signature-blockers.ts）與交付契約全文的日期（review-field.ts）。 */
+const ONLINE_ONLY = /簽名框|簽署區域|交付契約全文/;
+
+/**
+ * 選線上簽署（#1137）。選之前：「送簽前還差」有「選簽署方式」，沒有簽名框與交付日的項目，兩個選項都沒勾。
+ * 選之後：「選簽署方式」消失，簽名框的項目出現；受審閱期管的業務也出現交付日的項目，包租不受管，所以沒有。
+ * 任一項不符就是失敗，不改走別的分支。
+ */
+export async function chooseOnline(page: Page, options: { reviewRequired: boolean }): Promise<void> {
+  const items = page.getByRole('region', { name: '送簽前還差' }).getByRole('listitem');
+  const choose = items.filter({ hasText: '選簽署方式' });
+  const online = page.getByRole('radio', { name: '線上簽署' });
+  await expect(choose, '選之前，「送簽前還差」有「選簽署方式」').toHaveCount(1, { timeout: 30_000 });
+  await expect(items.filter({ hasText: ONLINE_ONLY }), '選之前，沒有簽名框與交付日的項目').toHaveCount(0);
+  await expect(online, '選之前，線上簽署沒勾').not.toBeChecked();
+  await expect(page.getByRole('radio', { name: '紙本簽署' }), '選之前，紙本簽署沒勾').not.toBeChecked();
+  await online.click();
+  await expect(online, '線上簽署已勾').toBeChecked();
+  // 儲存期間兩個選項停用，存好才能再選
+  await expect(online, '簽署方式存好').toBeEnabled({ timeout: 30_000 });
+  await expect(choose, '選之後，「選簽署方式」消失').toHaveCount(0, { timeout: 30_000 });
+  await expect(items.filter({ hasText: /簽名框|簽署區域/ }).first(), '選之後，出現簽名框的項目').toBeVisible({ timeout: 30_000 });
+  const review = items.filter({ hasText: /交付契約全文/ });
+  await expect(review, options.reviewRequired ? '選之後，出現交付日的項目' : '包租不受審閱期管，沒有交付日的項目').toHaveCount(options.reviewRequired ? 1 : 0, { timeout: 30_000 });
 }
 
 async function setOne(page: Page, entry: FieldEntry): Promise<boolean> {

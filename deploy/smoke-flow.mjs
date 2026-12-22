@@ -134,10 +134,11 @@ const updated = await json('PUT', `/api/contracts/${contractId}`, {
     { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
     { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
   ],
+  signing_method: 'online', // 新草稿還沒選簽署方式，送簽前一定要選（#1137）
 });
 check(updated.data?.id === contractId, '儲存草稿欄位與簽署區');
 const reread = await json('GET', `/api/contracts/${contractId}`);
-check(reread.data?.fields?.tenantName === '示範承租人', '重新讀取，草稿欄位已儲存');
+check(reread.data?.fields?.tenantName === '示範承租人' && reread.data?.signing_method === 'online', '重新讀取，草稿欄位與簽署方式已儲存');
 
 // 5. 合約 PDF 帶字型，大小必須超過 1 MB
 const pdf = await call('GET', `/api/contracts/${contractId}/pdf`);

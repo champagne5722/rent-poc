@@ -104,6 +104,7 @@ async function seedMasterLease(browser: Browser, owner: Actor, practice: Practic
   await must(pp, '補包租契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
       fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...annexes, contractDate: taipeiDate(0) },
+      signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
         { id: 'b', signer: 'party_b', ...box, y: 0.3 },
@@ -145,7 +146,7 @@ async function seedConsentLink(browser: Browser, owner: Actor, practice: Practic
   const prefix = seat.ruleId.replace(/\.[^.]+$/, '');
   const field = (signer: 'party_a' | 'party_b' | 'practitioner', pageNo: number, n: number) => ({ id: `${signer}-${pageNo}`, signer, slot: `${prefix}.${signer}`, page: pageNo, x: 0.1 + n * 0.2, y: 0.8, ...signBox });
   await must(pp, '補簽署區', 'PUT', `/api/contracts/${contractId}`, {
-    data: { signature_fields: [field('party_a', 0, 0), field('practitioner', 0, 1), field('party_b', 0, 2), field('practitioner', lastPage, 1)] },
+    data: { signing_method: 'online', signature_fields: [field('party_a', 0, 0), field('practitioner', 0, 1), field('party_b', 0, 2), field('practitioner', lastPage, 1)] },
   });
   await deliverReview(pp, contractId);
   await sendContract(pp, contractId);

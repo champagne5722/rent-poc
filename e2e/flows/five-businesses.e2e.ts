@@ -87,6 +87,7 @@ test('租賃：屋主從物件建立案件、擬約、送簽，簽完後案件�
   await must(page, '補欄位與簽署區', 'PUT', `/api/contracts/${contractId}`, {
     data: {
       fields: { ...READY_FIELDS, startDate: taipeiDate(0), endDate: taipeiDate(364) },
+      signing_method: 'online',
       signature_fields: [
         { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, ...signBox },
         { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, ...signBox },
@@ -157,6 +158,7 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
   });
   await must(pp, '補簽署區', 'PUT', `/api/contracts/${contractId}`, {
     data: {
+      signing_method: 'online',
       signature_fields: [
         box('management.managed.party_a', 'party_a', pages - 2, 0),
         box('management.managed.practitioner', 'practitioner', pages - 2, 1),
@@ -280,6 +282,7 @@ async function masterLeaseUntilConsentPending(browser: Browser, label: string) {
   await must(pp, '補包租契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
       fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, contractDate: taipeiDate(0) },
+      signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
         { id: 'b', signer: 'party_b', ...box, y: 0.3 },
@@ -368,6 +371,7 @@ async function subleaseSent(browser: Browser, label: string) {
   });
   await must(pp, '補簽署區', 'PUT', `/api/contracts/${contractId}`, {
     data: {
+      signing_method: 'online',
       signature_fields: [
         field('party_a', 'party_a', 0, 0),
         field('practitioner', 'practitioner', 0, 1),
@@ -447,6 +451,7 @@ async function lettingMandateDrafted(browser: Browser, label: string) {
   await must(pp, '補委託租賃契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
       fields: { ...LETTING, termStart: taipeiDate(0), termEnd: taipeiDate(180) },
+      signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
         { id: 'p', signer: 'practitioner', slot: seat.ruleId, ...box, y: 0.3 },
@@ -556,6 +561,7 @@ test('租賃（仲介成交）：經紀人與出租人、承租人簽完不動�
   await must(op, '補租約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
       fields: { ...READY_FIELDS, landlordEmail: owner.email, startDate: taipeiDate(0), endDate: taipeiDate(364) },
+      signing_method: 'online',
       signature_fields: [
         { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, ...signBox },
         { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, ...signBox },
