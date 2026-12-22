@@ -27,7 +27,7 @@ SEED_OWNER="smoke-owner@example.com"
 COOKIE_FILE="$(mktemp)"
 
 cleanup() {
-  docker rm -f "$APP_CONTAINER" "$PG_CONTAINER" >/dev/null 2>&1 || true
+  docker rm -f -v "$APP_CONTAINER" "$PG_CONTAINER" >/dev/null 2>&1 || true
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
   rm -f "$COOKIE_FILE"
 }
@@ -126,7 +126,7 @@ APP_DATABASE_URL="postgres://app_rw:${RW_PASSWORD}@${PG_CONTAINER}:5432/postgres
 
 # 用法：start_app [額外的 docker 參數...]
 start_app() {
-  docker rm -f "$APP_CONTAINER" >/dev/null 2>&1 || true
+  docker rm -f -v "$APP_CONTAINER" >/dev/null 2>&1 || true
   docker run -d --name "$APP_CONTAINER" --network "$NETWORK" --memory=1g --cpus=1 -p "127.0.0.1:${PORT}:8080" \
     -e DATABASE_URL="$APP_DATABASE_URL" \
     -e MAILER_ADAPTER=log \

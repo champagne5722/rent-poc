@@ -48,7 +48,8 @@ case "$1" in
     shift; name=""
     while [ $# -gt 0 ]; do [ "$1" = "--name" ] && { name=$2; break; }; shift; done
     echo "$name" >> "$s/containers"; echo "$name" >> "$s/volumes"
-    [ "${FAKE_DOCKER_RUN_FAIL_NAME:-}" = "$name" ] && exit 125 ;;
+    [ "${FAKE_DOCKER_RUN_FAIL_NAME:-}" = "$name" ] && exit 125
+    [ -n "${FAKE_DOCKER_RUN_FAIL_GLOB:-}" ] && [[ "$name" == $FAKE_DOCKER_RUN_FAIL_GLOB ]] && exit 125 ;;
   exec) exit 0 ;;
 esac
 exit 0
@@ -319,6 +320,16 @@ echo rentpoc-860-src > "$FAKE_DOCKER_STATE/containers"; echo rentpoc-860-src > "
 REHEARSAL_DIR=$CASE/rehearsal-1308 "$HERE/demo-reset/rehearse-local.sh" > /dev/null 2>&1; rc=$?
 expect_eq "重建演練：同名容器已存在時停止（65）" 65 "$rc"
 expect_eq "重建演練：別人的容器與資料區不動" "rentpoc-860-src|rentpoc-860-src" "$(containers)|$(volumes)"
+# 映像冒煙測試（deploy/smoke-test.sh）：PostgreSQL 容器的 docker run 建了容器卻失敗（容器名稱含行程編號，用萬用字元比對），
+# 結束清理要把容器與資料區都清掉。不跑後面的 migration 與映像。
+new_case
+FAKE_DOCKER_RUN_FAIL_GLOB='rent-poc-smoke-pg-*' "$HERE/../deploy/smoke-test.sh" fake-image > "$CASE/out" 2>&1; rc=$?
+[ "$rc" != 0 ] && ok "冒煙測試：中途失敗，結束碼非 0" || bad "冒煙測試：中途失敗，結束碼非 0"
+grep -q "^run .*--name rent-poc-smoke-pg-" "$FAKE_DOCKER_STATE/calls" && ok "冒煙測試：有走到啟動 PostgreSQL 容器" || bad "冒煙測試：有走到啟動 PostgreSQL 容器" "$(tail -5 "$CASE/out")"
+expect_eq "冒煙測試：容器清掉" "" "$(containers)"
+expect_eq "冒煙測試：資料區清掉" "" "$(volumes)"
+# 靜態：腳本裡每個 docker rm 都帶 -v（映像容器的重啟前移除沒有資料區，但一律帶，避免日後有人照抄漏掉）
+grep -n "docker rm" "$HERE/../deploy/smoke-test.sh" | grep -v -e "docker rm -f -v" > "$CASE/bare" ; [ ! -s "$CASE/bare" ] && ok "冒煙測試：所有 docker rm 都帶 -v" || bad "冒煙測試：所有 docker rm 都帶 -v" "$(cat "$CASE/bare")"
 unset -f docker
 
 echo
