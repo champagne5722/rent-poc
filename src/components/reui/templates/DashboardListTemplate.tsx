@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import type { AppSidebarData } from '@/components/reui/blocks/dashboard-01/app-sidebar';
-import { DashboardShell } from '@/components/reui/blocks/dashboard-01/dashboard-shell';
+import { DashboardShell, sidebarFromPreview } from '@/components/reui/blocks/dashboard-01/dashboard-shell';
+import type { ShellPreviewData } from '@/components/reui/showcase/ShellPreview';
 import { DataTable } from '@/components/reui/blocks/dashboard-01/data-table';
 import { Button } from '@/components/reui/ui/button';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
@@ -20,11 +20,11 @@ import { useListOrder } from './use-list-order';
 // 和 ListTemplate 吃同一份資料（tables、selection、status、modes），只給設計系統展示站的應用組合用。
 
 export interface DashboardListTemplateProps extends ListTemplateProps {
-  /** 官方外框的側欄。 */
-  sidebar: AppSidebarData;
+  /** 官方外框的側欄用外框示範的同一份資料（組織、選單、使用者）。 */
+  shell: ShellPreviewData;
 }
 
-export default function DashboardListTemplate({ title, crumb, action, tables = [], selection, status, modes, filterLabel = '搜尋與篩選', notice, sidebar }: DashboardListTemplateProps) {
+export default function DashboardListTemplate({ title, crumb, action, tables = [], selection, status, modes, filterLabel = '搜尋與篩選', notice, shell }: DashboardListTemplateProps) {
   const [order, setOrder] = useState<readonly string[]>([]);
   useListOrder(notice || status ? [] : order);
   const actionNode = action ? (
@@ -34,7 +34,7 @@ export default function DashboardListTemplate({ title, crumb, action, tables = [
   ) : undefined;
   const bar = crumb ? <ShowcaseBar title={title} crumb={crumb} theme="reui" modes={notice ? undefined : modes} /> : undefined;
   return (
-    <DashboardShell sidebar={sidebar} title={title} template="list" footer={bar}>
+    <DashboardShell sidebar={sidebarFromPreview(shell)} title={title} template="list" footer={bar}>
       {notice || tables.length === 0 ? (
         <Empty>
           <EmptyHeader>

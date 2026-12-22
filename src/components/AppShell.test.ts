@@ -10,10 +10,12 @@ import AppShell from './AppShell';
 // 各身分的項目與順序由 src/lib/nav.test.ts 的 adminMenuFor 測試負責。
 
 let pathname = '/contracts';
+let search = '';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
   usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(search),
 }));
 
 const render = (path: string) => {
@@ -22,6 +24,7 @@ const render = (path: string) => {
 };
 
 beforeEach(() => {
+  search = '';
   pathname = '/contracts';
 });
 
@@ -121,6 +124,28 @@ describe('租屋前台（#763）', () => {
       expect(out).toContain('<p>頁面內容</p>');
       expect(out).not.toContain('租房雲端管理平台');
       expect(out).not.toContain('ant-layout');
+    }
+  });
+});
+
+// 應用組合的 ReUI 版自己就是整頁的官方外框（#1222）：後台外框讓出位置，只輸出頁面內容
+describe('應用組合的 ReUI 版', () => {
+  const shellOf = (path: string, query: string, cookie?: string) => {
+    pathname = path;
+    search = query;
+    return renderToStaticMarkup(createElement(AntApp, null, createElement(AppShell, { dsThemeCookie: cookie } as Parameters<typeof AppShell>[0], createElement('p', null, '頁面內容'))));
+  };
+
+  it('外框與資料列表的 ReUI 版不套後台外框（網址參數或 cookie）', () => {
+    for (const out of [shellOf('/settings/design-system/compositions/list', 'theme=reui'), shellOf('/settings/design-system/compositions/shell', '', 'reui')]) {
+      expect(out).toContain('頁面內容');
+      expect(out).not.toContain('data-slot="sidebar-wrapper"');
+    }
+  });
+
+  it('Linear 版與展示站其他頁照舊套後台外框', () => {
+    for (const out of [shellOf('/settings/design-system/compositions/list', 'theme=linear', 'reui'), shellOf('/settings/design-system/templates/list', 'theme=reui')]) {
+      expect(out).toContain('data-slot="sidebar-wrapper"');
     }
   });
 });

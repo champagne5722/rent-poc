@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import ListComposition from '@/components/design-system-settings/ListComposition';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
-import { sidebarFromPreview } from '@/components/reui/blocks/dashboard-01/dashboard-shell';
 import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';
 import { demoListComposition } from '@/lib/design-system/demo-list';
 import { demoShellView } from '@/lib/design-system/demo-shell';
@@ -22,7 +21,7 @@ const panels = (out: string) => out.split('data-slot="tabs-content"').slice(1);
 const receivables = () => {
   const view = demoListComposition({ params: {} });
   const tables = view.tables ?? [];
-  return panels(html(createElement(DashboardListTemplate, { ...view, tables: [tables[1], tables[0]], theme: 'reui', sidebar: sidebarFromPreview(demoShellView().previews[0]) })))[0];
+  return panels(html(createElement(DashboardListTemplate, { ...view, tables: [tables[1], tables[0]], theme: 'reui', shell: demoShellView().previews[0] })))[0];
 };
 const bodyRows = (panel: string) => panel.slice(panel.indexOf('<tbody')).split('data-slot="table-row"').slice(1);
 const cells = (row: string, kind: string) => [...row.matchAll(new RegExp(`data-kind="${kind}"[^>]*>(.*?)</td>`, 'g'))].map((m) => m[1].replace(/<[^>]+>/g, ''));

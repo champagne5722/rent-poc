@@ -1,6 +1,5 @@
 'use client';
 
-import { sidebarFromPreview } from '@/components/reui/blocks/dashboard-01/dashboard-shell';
 import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';
 import ListTemplate from '@/components/reui/templates/ListTemplate';
 import { demoListComposition, type DemoListParams } from '@/lib/design-system/demo-list';
@@ -13,8 +12,8 @@ import { FORBIDDEN_NOTICE } from '@/lib/design-system/view';
 export default function ListComposition({ forbidden = false, params = {}, theme }: { forbidden?: boolean; params?: DemoListParams; theme?: DsTheme }) {
   const view = demoListComposition({ params });
   // ReUI 版整頁就是官方 dashboard-01 的外框（#1222）：側欄用外框示範的同一份資料
-  const sidebar = sidebarFromPreview(demoShellView().previews[0]);
-  if (theme === 'reui') return forbidden ? <DashboardListTemplate title={view.title} crumb={view.crumb} views={[]} notice={FORBIDDEN_NOTICE} theme={theme} sidebar={sidebar} /> : <DashboardListTemplate {...view} theme={theme} sidebar={sidebar} />;
+  const shell = demoShellView().previews[0];
+  if (theme === 'reui') return forbidden ? <DashboardListTemplate title={view.title} crumb={view.crumb} views={[]} notice={FORBIDDEN_NOTICE} theme={theme} shell={shell} /> : <DashboardListTemplate {...view} theme={theme} shell={shell} />;
   if (forbidden) return <ListTemplate title={view.title} crumb={view.crumb} views={[]} notice={FORBIDDEN_NOTICE} theme={theme} />;
   return <ListTemplate {...view} theme={theme} />;
 }

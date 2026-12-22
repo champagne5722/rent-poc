@@ -11,7 +11,7 @@ import type { DsTheme } from './theme';
 export default function ShowcaseBar({ title, crumb, theme, modes }: { title: string; crumb: Omit<Crumb, 'current'>; theme: DsTheme; modes?: ModeSwitchProps }) {
   return (
     <div data-slot="showcase-bar" className="mt-auto flex flex-wrap items-center gap-2 border-t px-4 py-3 lg:px-6">
-      <Breadcrumb aria-label="展示站的位置" className="min-w-0 flex-1">
+      <Breadcrumb aria-label="目前位置" className="min-w-0 flex-1">
         <BreadcrumbList className="flex-nowrap">
           {[{ label: crumb.label, href: crumb.href }, ...(crumb.trail ?? [])].map((step) => (
             <Fragment key={step.href}>
