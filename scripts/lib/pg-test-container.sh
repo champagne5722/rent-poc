@@ -16,6 +16,9 @@
 #   已知極小的窗口：兩個等待者同時清除同一個已死持有者的鎖。鎖只在幾個 docker 指令的時間內持有。
 #   拿不到鎖時不刪除（寧可留下容器，也不誤刪別人在用的）。
 #
+# 移除容器一律帶 -v（#1308）：postgres 映像宣告了資料目錄的匿名儲存區，不帶 -v 時容器刪了、資料區留在磁碟上。
+#   -v 只刪匿名儲存區，不動有名稱的儲存區。
+#
 # 環境變數：
 #   PG_TEST_STATE_DIR  登記目錄。預設 ${XDG_STATE_HOME:-$HOME/.local/state}/rent-poc/pg-test，所有 worktree 共用。
 #   PGC_ME             自己的行程編號，預設 $$（測試用）
@@ -80,7 +83,7 @@ pgc_acquire() {
   if echo "$running" | grep -qx "$name"; then
     echo "重用執行中的容器 $name"
   else
-    docker rm -f "$name" >/dev/null 2>&1
+    docker rm -f -v "$name" >/dev/null 2>&1   # -v：舊容器的匿名資料區一起清（#1308）
     if ! docker run --name "$name" -d -p "$port:5432" -e POSTGRES_PASSWORD=pw postgres:18 >/dev/null; then
       rm -f "$users/$me"; _pgc_unlock "$base.lock"; return 70
     fi
@@ -93,21 +96,21 @@ pgc_release() {
   base="$(_pgc_dir)/$name"; users="$base.users"; me=$(_pgc_me)
   if ! _pgc_lock "$base.lock"; then
     rm -f "$users/$me"
-    echo "等不到容器 $name 的鎖，不刪除容器。需要時手動移除：docker rm -f $name" >&2
+    echo "等不到容器 $name 的鎖，不刪除容器。需要時手動移除：docker rm -f -v $name" >&2
     return 0
   fi
   rm -f "$users/$me"
   _pgc_prune "$users"
   others=$(find "$users" -type f 2>/dev/null | wc -l | tr -d ' ')
   if [ "$keep" = 1 ]; then
-    echo "保留容器 $name（PG_TEST_KEEP=1）。下一次不設 PG_TEST_KEEP=1 的執行結束時會移除它；要立刻移除：docker rm -f $name"
+    echo "保留容器 $name（PG_TEST_KEEP=1）。下一次不設 PG_TEST_KEEP=1 的執行結束時會移除它；要立刻移除：docker rm -f -v $name"
   elif [ "$others" -gt 0 ]; then
     echo "還有 $others 個執行在用容器 $name，不刪除"
   else
-    if docker rm -f "$name" >/dev/null 2>&1; then
+    if docker rm -f -v "$name" >/dev/null 2>&1; then
       echo "已刪除容器 $name"
     else
-      echo "刪除容器 $name 失敗。請手動移除：docker rm -f $name" >&2
+      echo "刪除容器 $name 失敗。請手動移除：docker rm -f -v $name" >&2
     fi
   fi
   _pgc_unlock "$base.lock"

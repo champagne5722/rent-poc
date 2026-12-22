@@ -42,7 +42,7 @@ if grep -qx "$NAME" <<<"$(docker ps -a --format '{{.Names}}')"; then echo "容�
 DS_PID=""
 cleanup() {
   if [ -n "$DS_PID" ]; then kill "$DS_PID" 2>/dev/null || true; wait "$DS_PID" 2>/dev/null || true; fi
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker rm -f -v "$NAME" >/dev/null 2>&1 || true   # -v：匿名資料區一起清（#1308）
   rm -rf "$WORK"
   echo "已清掉容器與暫存目錄"
 }
