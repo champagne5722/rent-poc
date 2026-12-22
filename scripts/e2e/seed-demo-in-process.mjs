@@ -13,7 +13,8 @@ export async function seedDemoInProcess(db, root) {
   const { registerTsHooks } = await import(at('scripts/ts-hooks.mjs'));
   registerTsHooks();
   await db.exec(readFileSync(path.join(root, 'db', 'demo-seeder.sql'), 'utf8'));
-  const { useTxDriver } = await import(at('src/lib/pg/database.ts'));
+  // 別名：eslint 的 react-hooks/rules-of-hooks 會把 use 開頭的名字當成 Hook（route-test-kit.ts 同一做法）
+  const { useTxDriver: installTxDriver } = await import(at('src/lib/pg/database.ts'));
   const { pgliteDriver } = await import(at('src/lib/pg/drivers.ts'));
   const { runMockSeed } = await import(at('src/lib/demo-seed/mock-data/seed/run.ts'));
 
@@ -23,7 +24,7 @@ export async function seedDemoInProcess(db, root) {
   delete env.DOTTEDSIGN_CLIENT_SECRET;
 
   const started = Date.now();
-  useTxDriver(pgliteDriver(db));
+  installTxDriver(pgliteDriver(db));
   await db.exec('SET SESSION AUTHORIZATION demo_seeder');
   try {
     const steps = await runMockSeed({ now: new Date(), env }, { skipAcceptance: true });
@@ -31,6 +32,6 @@ export async function seedDemoInProcess(db, root) {
   } finally {
     // PGlite 的 RESET SESSION AUTHORIZATION 不會回到原本的身分，所以明確指定登入時的 postgres
     await db.exec('SET SESSION AUTHORIZATION postgres');
-    useTxDriver(undefined);
+    installTxDriver(undefined);
   }
 }
