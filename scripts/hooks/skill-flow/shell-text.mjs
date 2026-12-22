@@ -288,6 +288,8 @@ export function pathOfWord(word, ctx) {
 
 /** 讀檔。同一個指令前面寫過的檔案以寫的內容為準。讀不到回傳 null。 */
 export function readTarget({ file, known }, ctx) {
+  // 資料夾記號（結尾是 /）：整個資料夾被複製或搬動過，底下的檔案內容不明
+  for (const [key, value] of ctx.written ?? []) if (value === null && key.endsWith('/') && file.startsWith(key)) return null;
   if (ctx.written?.has(file)) {
     const text = ctx.written.get(file);
     return typeof text === 'string' ? { text, unknownAt: -1 } : null;
@@ -317,6 +319,20 @@ export function stdinOf(words, ctx) {
   return typeof ctx.heredoc === 'string' ? { text: ctx.heredoc, unknownAt: -1 } : null;
 }
 
+// 指令名稱前面的字：複合指令的關鍵字、command、sudo 等。找 gh 與判斷寫檔、改檔、變數指定都用同一份（#1270 複查）。
+export const PREFIX_WORDS = new Set(['do', 'then', 'else', 'if', 'while', 'until', '!', '{', 'time', 'command', 'exec', 'env', 'nohup', 'sudo']);
+export const ASSIGN_WORD = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+/** 略過開頭的前綴字。withAssignments 為 true 時，開頭的 NAME=值 也略過（指令名稱之前的環境變數）。 */
+export function skipPrefix(args, withAssignments = false) {
+  let i = 0;
+  while (i < args.length && (PREFIX_WORDS.has(rawOf(args[i])) || (withAssignments && ASSIGN_WORD.test(rawOf(args[i]))))) i += 1;
+  return args.slice(i);
+}
+
+/** 指令名稱，取路徑的最後一段（/bin/cp 與 cp 相同）。 */
+export const commandName = (word) => (word ? rawOf(word).replace(/^.*\//, '') : '');
+
 /** 去掉重導向與它的目標，只留指令與參數。 */
 export function argsOf(words) {
   const args = [];
@@ -329,8 +345,8 @@ export function argsOf(words) {
 
 /** cat、echo、printf 的輸出。其他指令一律算不出來，回傳 null。 */
 export function outputOf(words, ctx) {
-  const args = argsOf(words);
-  const name = args[0] ? rawOf(args[0]) : '';
+  const args = skipPrefix(argsOf(words), true);
+  const name = commandName(args[0]);
   const rest = args.slice(1);
   if (name === '' && words[0]?.op === '<') return stdinOf(words, ctx); // $(< 檔案)
   if (name === 'cat') {

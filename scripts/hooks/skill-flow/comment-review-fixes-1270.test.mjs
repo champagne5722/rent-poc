@@ -132,3 +132,78 @@ test('#1270 審查 9：沒有傳 heredoc 時，內文取自送出的那個陳述
   assert.equal(commentBodyHead("cd /w\ngh issue comment 5 --body-file - <<'EOF'\n【回顧】z\nEOF"), '【回顧】z');
   assert.equal(findOperations('cd /w && gh issue comment 5 --body x', () => 'x').length, 2);
 });
+
+// ---------- #1270 複查（commit 2d8cefaf2）----------
+
+test('#1270 複查必改 1：$( ) 裡不只一個陳述或有管線、分號時，內文維持讀不到', () => {
+  const files = { '/w/note.json': '{"body":"## 【定案】x"}', '/w/draft.md': '說明\n說明\n## 【定案】z\n', '/w/n.md': '## 【定案】n' };
+  for (const sub of ['cat note.json | jq -r .body', "cat draft.md | sed '1,2d'", 'echo; cat n.md', 'cat n.md; echo', 'cat n.md && echo', 'cat n.md\necho']) {
+    const [r] = decide(`BODY=$(${sub})\ngh issue comment 5 --body "$BODY"`, { files });
+    assert.equal(r.reason, 'body-unreadable', sub);
+    assert.equal(r.action, 'block', sub);
+  }
+  // 單一陳述照常讀得到
+  for (const cmd of ['BODY=$(cat n.md)\ngh issue comment 5 --body "$BODY"', 'BODY=$(\ncat n.md\n)\ngh issue comment 5 --body "$BODY"', 'export BODY=$(cat n.md)\ngh issue comment 5 --body "$BODY"']) {
+    assert.equal(decide(cmd, { files })[0].reason, 'skill-not-loaded', cmd);
+  }
+});
+
+test('#1270 複查必改 2：do、then、{、sudo、command 與路徑開頭的 cp 同樣當作改寫檔案', () => {
+  const files = { '/w/body.md': '舊內容沒有標記', '/w/c-5.md': '## 【定案】x', '/w/n.md': '舊內容沒有標記' };
+  for (const cp of ['cp "c-$n.md" body.md', '/bin/cp "c-$n.md" body.md', 'command cp "c-$n.md" body.md', 'sudo cp "c-$n.md" body.md', 'env X=1 cp "c-$n.md" body.md', 'mv "c-$n.md" body.md']) {
+    const [r] = decide(`for n in 5 6; do ${cp}; gh issue comment "$n" --body-file body.md; done`, { files });
+    assert.equal(r.reason, 'body-unreadable', cp);
+  }
+  assert.equal(decide('for n in 5 6; do sed -i "" s/a/b/ n.md; gh issue comment "$n" --body-file n.md; done', { files })[0].reason, 'body-unreadable');
+  assert.equal(decide('{ cp c-5.md n.md; gh issue comment 5 --body-file n.md; }', { files })[0].reason, 'body-unreadable');
+});
+
+test('#1270 複查必改 2：do、then 之後的 echo 寫檔與變數指定讀得到，不誤擋', () => {
+  const files = {};
+  const a = decide('for n in 5 6; do echo "進度 $n" > n.md; gh issue comment "$n" --body-file n.md; done', { files });
+  assert.deepEqual([a[0].reason, a[0].action], ['no-stage-marker', 'note']);
+  const b = decide('if true; then BODY="已完成"; gh issue comment 5 --body "$BODY"; fi');
+  assert.deepEqual([b[0].reason, b[0].action], ['no-stage-marker', 'note']);
+  assert.equal(decide('if true; then BODY="## 【定案】x"; gh issue comment 5 --body "$BODY"; fi')[0].reason, 'skill-not-loaded');
+  assert.equal(decide('for n in 5; do printf "## 【定案】%s" "$n" > n.md; gh issue comment 5 --body-file n.md; done')[0].reason, 'skill-not-loaded');
+});
+
+test('#1270 複查建議 1：旗標與值黏在一起（-b"$BODY"）時不當作互動式', () => {
+  for (const cmd of ['gh issue comment 5 --edit-last -b"$BODY"', 'gh issue comment 5 --edit-last -F"$F"', 'gh issue comment 5 -w -b"$BODY"']) {
+    const [r] = decide(cmd);
+    assert.equal(r.reason, 'body-unreadable', cmd);
+  }
+  assert.equal(decide('gh issue comment 5 --edit-last')[0].reason, 'body-interactive');
+});
+
+test('#1270 複查建議 2：rsync、cp -r 複製資料夾之後，資料夾底下的檔案內容不明', (t) => {
+  const dir = tmp(t);
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.mkdirSync(path.join(dir, 'notes'));
+  const files = { [`${dir}/notes/n.md`]: '舊內容沒有標記', [`${dir}/src/n.md`]: '## 【定案】s' };
+  for (const cmd of ['rsync -a src/ notes/', 'cp -R src/ notes/', 'cp -r src notes', 'cp -r src fresh', 'mv src notes']) {
+    const target = cmd.endsWith('fresh') ? 'fresh/src/n.md' : cmd.startsWith('mv') ? 'notes/src/n.md' : 'notes/n.md';
+    const [r] = decide(`${cmd} && gh issue comment 5 --body-file ${target}`, { files, cwd: dir });
+    assert.equal(r.reason, 'body-unreadable', cmd);
+  }
+  // 沒有動到的資料夾照常讀
+  assert.equal(decide('rsync -a src/ other/ && gh issue comment 5 --body-file notes/n.md', { files, cwd: dir })[0].reason, 'no-stage-marker');
+});
+
+test('#1270 複查建議 3：perl 的 -M、-I、-e 等不是 -i，不當作改檔', () => {
+  const files = { '/w/n.md': '## 【定案】x' };
+  for (const cmd of ["perl -Mstrict -ne 'print' n.md", "perl -MList::Util -e 1 n.md", 'perl -I lib -ne 1 n.md', "perl -ne 'print' n.md"]) {
+    assert.equal(decide(`${cmd}; gh issue comment 5 --body-file n.md`, { files })[0].reason, 'skill-not-loaded', cmd);
+  }
+  for (const cmd of ["perl -pi -e 's/a/b/' n.md", "perl -i.bak -pe 's/a/b/' n.md", "perl -p -i -e 's/a/b/' n.md", "perl -Mstrict -pi -e 's/a/b/' n.md"]) {
+    assert.equal(decide(`${cmd}; gh issue comment 5 --body-file n.md`, { files })[0].reason, 'body-unreadable', cmd);
+  }
+});
+
+test('#1270 複查建議 4：擋下訊息的常見原因提到 cp、mv、sed -i', () => {
+  const [r] = decide('gh issue comment 5 --body "$X"');
+  assert.equal(r.reason, 'body-unreadable');
+  assert.match(r.message, /cp/);
+  assert.match(r.message, /mv/);
+  assert.match(r.message, /sed -i/);
+});

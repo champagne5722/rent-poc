@@ -2,7 +2,7 @@
 // 判斷「是不是階段留言」只有這裡的 startsWithMarker。其他檢查都呼叫它，不各自比對標記。
 // 不依賴 Claude Code，也不執行指令。
 import { splitStatements } from './command-ops.mjs';
-import { argsOf, expandWord, pathOfWord, rawOf, readTarget, shellWords, stdinOf } from './shell-text.mjs';
+import { argsOf, expandWord, pathOfWord, rawOf, readTarget, shellWords, skipPrefix, stdinOf } from './shell-text.mjs';
 
 export const FINAL_MARKER = '【定案】';
 export const RETRO_MARKER = '【回顧】';
@@ -29,7 +29,6 @@ export const startsWithMarker = (body, marker) => typeof body === 'string' && st
 
 // ---------- 送出留言的指令 ----------
 
-const PREFIX_WORDS = new Set(['do', 'then', 'else', 'if', 'while', 'until', '!', '{', 'time', 'command', 'exec', 'env', 'nohup']);
 const API_VALUE_FLAGS = new Set(['-X', '--method', '-f', '--raw-field', '-F', '--field', '-H', '--header', '--input', '-q', '--jq', '-t', '--template', '--hostname', '--cache', '-p', '--preview']);
 const REPO = '^/?repos/[^/]+/[^/]+';
 // [端點, 編輯既有留言時的留言編號在第幾組]
@@ -45,10 +44,8 @@ const API_COMMENTS = [
 /** 指令是 gh 時，回傳 gh 之後的參數（字的陣列）。不是時回傳 null。 */
 function ghArgs(text) {
   if (!/\bgh\b/.test(text)) return null;
-  const args = argsOf(shellWords(text));
-  let i = 0;
-  while (i < args.length && (PREFIX_WORDS.has(rawOf(args[i])) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(rawOf(args[i])))) i += 1;
-  return args[i] && /^(?:.*\/)?gh$/.test(rawOf(args[i])) ? args.slice(i + 1) : null;
+  const args = skipPrefix(argsOf(shellWords(text)), true);
+  return args[0] && /^(?:.*\/)?gh$/.test(rawOf(args[0])) ? args.slice(1) : null;
 }
 
 /** 前兩個子指令，例如 ['issue', 'comment']。 */
@@ -109,7 +106,7 @@ export function interactiveWithoutBody(text) {
   const args = ghArgs(String(text));
   if (!args || !commentOperation(text)) return false;
   const flags = args.map(rawOf);
-  if (flags.some((f) => /^(?:--body|-[acr]*b|--body-file|-[acr]*F)(?:=|$)/.test(f))) return false;
+  if (flags.some((f) => BODY_FLAGS.inline.test(f) || BODY_FLAGS.file.test(f))) return false;
   return flags.some((f) => ['--web', '-w', '--editor', '-e', '--edit-last'].includes(f));
 }
 

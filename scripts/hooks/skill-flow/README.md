@@ -451,7 +451,9 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 | 同一個指令前面的內容 | 用固定值指定的變數，用 heredoc、`cat`、`echo`、`printf`、`tee` 寫的檔案 |
 
 - 內文的開頭讀不到時擋下，原因是 `body-unreadable`。常見的情況：變數在別處指定、檔案不存在、內文或檔案由同一個指令裡的其他程式產生。變數只在內文中間時不擋。
-- 同一個指令裡用 `cp`、`mv`、`ln`、`install`、`rsync`、`sed -i`、`perl -i` 改寫的檔，內容算不出來，當作讀不到。
+- 同一個指令裡用 `cp`、`mv`、`ln`、`install`、`rsync`、`sed -i`、`perl -i` 改寫的檔，內容算不出來，當作讀不到。來源是資料夾（含結尾 `/`）時，目的地資料夾底下的檔案都當作讀不到；`mv` 的來源資料夾同理。`perl` 只有 `-i`、`-pi`、`-i.bak` 這類算改檔，`-Mstrict`、`-I`、`-e` 不算。
+- 指令名稱前面可以有 `do`、`then`、`else`、`if`、`while`、`until`、`!`、`{`、`time`、`command`、`exec`、`env`、`nohup`、`sudo` 與 `NAME=值`，指令名稱取路徑的最後一段（`/bin/cp` 同 `cp`）。找 `gh`、追蹤變數指定、寫檔與改檔用同一份前綴清單（`shell-text.mjs` 的 `skipPrefix`）。所以 `for … do cp a body.md; gh … --body-file body.md; done` 讀不到，`do echo "…" > n.md` 與 `then BODY="…"` 讀得到。
+- `NAME=$( … )` 的 `$( )` 裡只有一個陳述時，它的輸出才是變數的值。有管線、`;`、`&&` 或多個陳述（`$(cat a | jq …)`、`$(echo; cat n.md)`）時，只取到第一個陳述的輸出，不是全文，變數當作讀不到。
 - 讀檔只讀一般檔案的開頭 256 KiB。裝置檔、具名管道與資料夾不讀。同一個指令裡同一個檔只讀一次。
 - `$( )` 與雙引號的巢狀超過 64 層時，剩下的字當作讀不到。
 - 用瀏覽器（`--web`、`-w`）或編輯器（`--editor`、`-e`）寫內文，或只有 `--edit-last` 沒有內文時，內文不在指令裡。這種情況放行並記錄，原因是 `body-interactive`。

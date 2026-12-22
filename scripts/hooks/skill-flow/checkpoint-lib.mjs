@@ -100,7 +100,7 @@ export function isOwnedFile(file, map, owner, cwd = process.cwd()) {
 
 const UNREADABLE_MESSAGE = [
   '留言被擋下：檢查程式讀不到這則留言的內文，無從判斷是不是階段留言。',
-  '常見原因：內文或檔案路徑是別處指定的變數、檔案不存在、內文是其他指令的輸出。',
+  '常見原因：內文或檔案路徑是別處指定的變數、檔案不存在、內文是其他指令的輸出，或檔案在同一個指令裡被 cp、mv、sed -i 等改寫過（內容不明）。',
   '補法：寫檔與送出分成兩個指令。先把內文寫進檔案，再用固定的路徑送出，例如 `gh issue comment <票號> --body-file /tmp/note.md`。',
   '`gh pr comment` 與 `gh pr review` 同樣用 `--body-file`，`gh api` 用 `-F body=@<檔案>`。',
   '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。',
