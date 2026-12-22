@@ -12,6 +12,7 @@ on:
     paths:
       - 'e2e/walkthrough/**'
       - 'scripts/ci/demo-walkthrough*'
+      - 'scripts/ci/walkthrough-*.mjs'
       - 'scripts/e2e/**'
       - 'e2e/helpers/**'
       - 'e2e/baseline/**'
