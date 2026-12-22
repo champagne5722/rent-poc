@@ -146,6 +146,7 @@ describe('草稿續編：送簽前還差用送簽前檢查（#1167）', () => {
   const reasons = [
     { code: 'no_primary_authority', message: '這個物件還沒有出租權源' },
     { code: 'practitioner_not_assigned', message: '尚未指派執業人員' },
+    { code: 'credential_not_signable', message: '執業人員的證書已過期' },
     { code: 'disclosure_required', message: '請先完成不動產說明書的簽署' },
   ];
 
@@ -155,6 +156,7 @@ describe('草稿續編：送簽前還差用送簽前檢查（#1167）', () => {
     for (const r of reasons) expect(t).toContain(r.message);
     expect(html).toContain('href="/properties/');
     expect(html).toContain('href="/cases/K1"');
+    expect(html).toContain('href="#practitioner-area"');
     expect(t).toContain('執業人員或所屬組織的管理者');
   });
 

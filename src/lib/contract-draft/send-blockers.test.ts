@@ -28,7 +28,7 @@ describe('mergeDraftBlockers', () => {
     expect(items.map((i) => i.text)).toEqual(['沒有出租權源', '尚未指派執業人員', '請先完成不動產說明書']);
     expect(items.map((i) => [i.href, i.linkLabel, i.owner])).toEqual([
       ['/properties/PROP1', '查看物件', null],
-      [null, null, '執業人員或所屬組織的管理者'],
+      ['#practitioner-area', '繼續編輯', null],
       ['/cases/CASE1', '前往案件', null],
     ]);
   });

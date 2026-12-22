@@ -106,6 +106,8 @@ export const REVIEW_ANCHOR = 'f-review-delivery';
 export const TENANT_EMAIL_ANCHOR = anchorId(['tenantEmail']);
 /** 簽署區（簽名框與 PDF 預覽）的錨點（#950）。簽名框的缺項連結帶到這裡。 */
 export const SIGNATURE_ANCHOR = 'signature-area';
+/** 執業人員簽章區（指派執業主體、執業人員與當事人簽署人，#1282）的錨點。執業人員相關的缺項連結帶到這裡。 */
+export const PRACTITIONER_ANCHOR = 'practitioner-area';
 
 const field = (path: string[], label: string, kind: FieldKind, extra: Partial<FieldSpec> = {}): FieldSpec => ({ id: anchorId(path), path, label, kind, ...extra });
 
