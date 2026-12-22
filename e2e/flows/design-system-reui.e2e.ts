@@ -1046,10 +1046,19 @@ test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量
     await gather(inner, '截圖失敗', async () => (await fullPageShot(operator, SHOT('composition-receivables')), []));
     await baselineCheck(inner, operator, 'composition-receivables');
     await gather(inner, '資料表', () => atWidths(operator, () => dataTableProblems(operator)));
-    // 一次看 50 筆：不破版
-    await operator.getByRole('button', { name: /^每頁/ }).click();
-    await operator.getByRole('menuitemradio', { name: '50 筆' }).click();
+    // 一次看 50 筆：不破版。換筆數前先捲到清單底部，換完回到清單頂端（#1222）
+    const region = operator.locator('[data-template="list"] [data-scroll-region="workspace"]');
+    await region.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await operator.getByRole('combobox', { name: '每頁筆數' }).click();
+    await operator.getByRole('option', { name: '50' }).click();
     await expect(operator.locator(TABLE_ROW)).toHaveCount(50);
+    await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBe(0);
+    // 換頁也回到頂端
+    await region.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await operator.getByRole('button', { name: '下一頁' }).click();
+    await expect(footer()).toHaveText('共 200 筆，第 51 到 100 筆');
+    await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBe(0);
+    await operator.getByRole('button', { name: '上一頁' }).click();
     await gather(inner, '一頁 50 筆的資料表', () => atWidths(operator, () => dataTableProblems(operator)));
     await gather(inner, '一頁 50 筆的溢出', () => atWidths(operator, () => overflowProblems(operator)));
     return inner;
@@ -1091,13 +1100,14 @@ test('應用組合「資料列表」：勾選多筆的切換、全選、批次�
   await openList('select=multi');
 
   const all = operator.getByRole('checkbox', { name: '選取這一頁' });
+  // 已選幾筆寫在分頁列左邊（dashboard-01 的「n of m row(s) selected.」），批次動作接在後面，有選的時候才出現（#1222）
   const bar = operator.getByRole('group', { name: '批次操作' });
   const one = operator.getByRole('checkbox', { name: '選取 信義路三段 120 號 5 樓' });
   const topBefore = (await operator.locator(TABLE_ROW).first().boundingBox())!.y;
   await one.click();
   // 點勾選框不進詳情；批次操作列出現時表格不往下跳
   expect(new URL(operator.url()).pathname).toBe(LIST);
-  await expect(bar).toContainText('已選 1 筆');
+  await expect(footer()).toContainText('已選 1 筆');
   await expect(all).toHaveAttribute('aria-checked', 'mixed');
   expect(Math.abs((await operator.locator(TABLE_ROW).first().boundingBox())!.y - topBefore)).toBeLessThanOrEqual(1);
 
@@ -1111,17 +1121,18 @@ test('應用組合「資料列表」：勾選多筆的切換、全選、批次�
 
   // 全選這一頁、換頁保留、篩選後看不到的拿掉
   await all.click();
-  await expect(bar).toContainText('已選 10 筆');
+  await expect(footer()).toContainText('已選 10 筆');
   await expect(all).toHaveAttribute('aria-checked', 'true');
   await operator.getByRole('button', { name: '下一頁' }).click();
-  await expect(bar).toContainText('已選 10 筆');
+  await expect(footer()).toContainText('已選 10 筆');
   await expect(all).toHaveAttribute('aria-checked', 'false');
+  // 已選的筆數照官方只算符合目前條件的列
   await operator.getByRole('searchbox').fill('信義路');
-  await expect(bar).toContainText('已選 1 筆');
+  await expect(footer()).toContainText('已選 1 筆');
 
   // 批次動作只顯示這是示範
   await bar.getByRole('button', { name: '下載' }).click();
-  await expect(bar.getByRole('status')).toContainText('這是示範');
+  await expect(footer()).toContainText('這是示範');
   // 鍵盤也能勾選；取消選取後焦點回到整頁勾選框
   await one.focus();
   await operator.keyboard.press('Space');
@@ -1129,12 +1140,13 @@ test('應用組合「資料列表」：勾選多筆的切換、全選、批次�
   await operator.keyboard.press('Space');
   await bar.getByRole('button', { name: '取消選取' }).click();
   await expect(all).toBeFocused();
-  await expect(bar.getByRole('button')).toHaveCount(0);
-  // 切換情境後清空
+  await expect(bar).toHaveCount(0);
+  // 每個分頁有自己的勾選：換到應收款項沒有已選的列
   await one.click();
-  await expect(bar).toContainText('已選 1 筆');
+  await expect(footer()).toContainText('已選 1 筆');
   await operator.getByRole('tab', { name: /應收款項/ }).click();
-  await expect(bar.getByRole('button')).toHaveCount(0);
+  await expect(footer()).toContainText('已選 0 筆');
+  await expect(bar).toHaveCount(0);
 });
 
 // ---- 自我檢查：故意寫錯時，每個量測都抓得到。獨立的測試，用 expect.soft：一項沒抓到不擋住其他項，測試仍然失敗 ----
@@ -1457,7 +1469,7 @@ test.describe('自我檢查', () => {
     await broken(TABLE_ROW, 'border-bottom-width:0', '分隔線');
     await broken(cell('amount'), 'text-align:left', '「月租金」欄');
     await broken(cell('text'), 'padding-left:40px', '「合約類型」欄');
-    await broken(`${cell('amount')} span`, 'font-variant-numeric:normal', '等寬數字');
+    await broken(`${cell('amount')} > *`, 'font-variant-numeric:normal', '等寬數字');
     await broken('[data-template="list"] [data-slot="table"]', 'min-width:3000px', '表格比容器寬');
     await broken(`${TABLE_ROW} a`, 'position:relative', '點到的不是');
     await broken('[data-template="list"] [data-slot="filter-bar"]', 'padding-left:24px', '工具列左緣');
@@ -1471,14 +1483,14 @@ test.describe('自我檢查', () => {
       await write(original);
     };
     await wrongText(`${cell('date')} time`, '2026/12/19', '日期格式');
-    await wrongText(`${cell('amount')} span`, '25000 元', '千分位');
+    await wrongText(`${cell('amount')} > *`, '25000 元', '千分位');
     expect.soft(await dataTableProblems(operator), '改回來之後不該有違規').toEqual([]);
 
     // 一頁 50 筆：畫面上方與下方的列點不到時，都要抓得到；量完停在原來的捲動位置
     await openList();
     await operator.getByRole('tab', { name: /應收款項/ }).click();
-    await operator.getByRole('button', { name: /^每頁/ }).click();
-    await operator.getByRole('menuitemradio', { name: '50 筆' }).click();
+    await operator.getByRole('combobox', { name: '每頁筆數' }).click();
+    await operator.getByRole('option', { name: '50' }).click();
     await expect(operator.locator(TABLE_ROW)).toHaveCount(50);
     const scrollTops = () => operator.evaluate(() => Array.from(document.querySelectorAll('[data-scroll-region="workspace"]')).map((el) => el.scrollTop));
     const scrolledTo = await scrollTops();

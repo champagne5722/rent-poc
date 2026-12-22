@@ -21,6 +21,8 @@ export interface ListColumn {
   order?: readonly string[];
   /** 天數欄：從幾天起用警示色。 */
   warnFrom?: number;
+  /** 預設不顯示，使用者從「顯示欄位」選單打開。只有應用組合的 ReUI 版（blocks/dashboard-01 的資料表）看這一項。 */
+  hidden?: boolean;
 }
 
 export interface ListTableRow {

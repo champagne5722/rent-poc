@@ -351,6 +351,7 @@ const COPY_SOURCES: Record<string, string[]> = {
     'src/components/reui/blocks/tasks/data-table-column-header.tsx',
     'src/components/reui/blocks/tasks/data-table-faceted-filter.tsx',
     'src/components/reui/blocks/tasks/data-table-toolbar.tsx',
+    'src/components/reui/blocks/tasks/data-table-view-options.tsx',
   ],
   '/desk': ['src/lib/practice-entities/display.ts'],
   '/desk/co-owner-consents/[id]': ['src/lib/co-owner-consent/desk-view.ts', 'src/lib/co-owner-consent/review.ts'],

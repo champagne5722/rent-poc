@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import ListComposition from '@/components/design-system-settings/ListComposition';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
+import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';
 import { SidebarProvider } from '@/components/reui/ui/sidebar';
+import { demoListComposition } from '@/lib/design-system/demo-list';
 import { adminMenuFor } from '@/lib/nav';
 
 // 應用組合的 ReUI 版（#1222）：外框與資料列表改用 shadcn/ui 官方的 dashboard-01 與 Tasks 原始碼（src/components/reui/blocks）。
@@ -13,12 +15,22 @@ import { adminMenuFor } from '@/lib/nav';
 const html = (el: ReactElement) => renderToStaticMarkup(createElement(SidebarProvider, null, el));
 const list = (params: Record<string, string> = {}) => html(createElement(ListComposition, { params, theme: 'reui' }));
 const shell = (state?: 'loading' | 'error' | 'empty') => html(createElement(ShellComposition, { theme: 'reui', state }));
-/** 一個分頁的內容（tabs-content），依出現順序。 */
+/** 一個分頁的內容（tabs-content）。只有選中的分頁掛在畫面上。 */
 const panels = (out: string) => out.split('data-slot="tabs-content"').slice(1);
+/** 應收款項的分頁：把它排到第一個，預設就選中它。 */
+const receivables = () => {
+  const view = demoListComposition({ params: {} });
+  const tables = view.tables ?? [];
+  return panels(html(createElement(DashboardListTemplate, { ...view, tables: [tables[1], tables[0]], theme: 'reui' })))[0];
+};
 const bodyRows = (panel: string) => panel.slice(panel.indexOf('<tbody')).split('data-slot="table-row"').slice(1);
 const cells = (row: string, kind: string) => [...row.matchAll(new RegExp(`data-kind="${kind}"[^>]*>(.*?)</td>`, 'g'))].map((m) => m[1].replace(/<[^>]+>/g, ''));
 
 describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）', () => {
+  it('只掛選中的分頁（量測與報讀器只看到一張表）', () => {
+    expect(panels(list()).filter((p) => p.includes('<table'))).toHaveLength(1);
+  });
+
   it('分頁籤是合約與應收款項，各帶筆數', () => {
     const out = list();
     expect(out).toMatch(/data-slot="tabs-trigger"[^>]*>合約 <span[^>]*data-slot="badge"[^>]*>26<\/span>/);
@@ -26,11 +38,11 @@ describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）',
   });
 
   it('工具列：搜尋框與複選篩選（合約有狀態與合約類型兩個，應收款項有入帳狀態一個）', () => {
-    const [contracts, receivables] = panels(list());
+    const [contracts] = panels(list());
     expect(contracts).toMatch(/<input[^>]*placeholder="物件或對象"/);
     expect(contracts.match(/data-facet="/g)).toHaveLength(2);
-    expect(receivables).toMatch(/<input[^>]*placeholder="物件或承租人"/);
-    expect(receivables.match(/data-facet="/g)).toHaveLength(1);
+    expect(receivables()).toMatch(/<input[^>]*placeholder="物件或承租人"/);
+    expect(receivables().match(/data-facet="/g)).toHaveLength(1);
   });
 
   it('合約預設依更新日期由新到舊，一頁 10 筆', () => {
@@ -43,8 +55,7 @@ describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）',
   });
 
   it('應收款項先排逾期，同一個入帳狀態裡到期日由早到晚（第二順序）', () => {
-    const [, receivables] = panels(list());
-    const rows = bodyRows(receivables).map((r) => [cells(r, 'status')[0], cells(r, 'date')[0]] as const);
+    const rows = bodyRows(receivables()).map((r) => [cells(r, 'status')[0], cells(r, 'date')[0]] as const);
     expect(rows.slice(0, 5)).toEqual([
       ['逾期', '2026-11-20'],
       ['逾期', '2026-12-05'],

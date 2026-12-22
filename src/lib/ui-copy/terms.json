@@ -2314,6 +2314,22 @@
         "type": "generic",
         "reason": "應用組合「外框」的 ReUI 版（blocks/dashboard-01 的 nav-user，#1222）：使用者選單的項目。示範不能操作。"
       }
+    },
+    {
+      "text": "顯示欄位",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（Tasks 的 data-table-view-options，#1222）：打開欄位顯示選單的按鈕（官方的「View」）。"
+      }
+    },
+    {
+      "text": "顯示的欄位",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（Tasks 的 data-table-view-options，#1222）：欄位顯示選單的標題（官方的「Toggle columns」）。"
+      }
     }
   ],
   "exceptions": [

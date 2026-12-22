@@ -167,7 +167,10 @@ export function demoListComposition({ params }: { params: DemoListParams }): Lis
   const multi = params.select === 'multi';
   const empty = state === 'empty';
   const [updatedOn, ...rest] = [...CONTRACT_COLUMNS].reverse();
-  const columns = [...rest.reverse(), RENT, updatedOn];
+  // 應用組合的 ReUI 版（官方 dashboard-01 的資料表）預設不顯示合約類型與等待天數，從「顯示欄位」打開（#1222）：
+  // 列表用來找一份合約與看它的狀態，靠物件、對象、狀態、月租金與更新日期就夠；合約類型可以用篩選，等待天數只有簽署中的合約有值。
+  // 七欄全開時，1280 寬的表格比內容區寬。
+  const columns = [...rest.reverse(), RENT, updatedOn].map((c) => (c.key === 'type' || c.key === 'wait' ? { ...c, hidden: true } : c));
   return {
     title: '資料列表',
     crumb: COMPOSITION_CRUMB,

@@ -7,8 +7,9 @@
 //     側欄的容器原本是 fixed 並佔滿視窗高（h-svh），改成 absolute 與 h-full，貼在方塊裡；方塊用 relative 當定位的基準。
 //     原檔的 style 改寫成同值的 Tailwind 屬性（專案禁止 inline style）。
 //     SidebarProvider 用固定的 open：示範不能操作，展開與收合是兩個示範。收合照原檔是 offcanvas，整條側欄移出畫面。
-//   不放統計卡（SectionCards）與圖表（ChartAreaInteractive）。內容區改成一件案件的內容（合約的四個欄位），右邊加資訊欄（屬性）。
+//   不放統計卡（SectionCards）與圖表（ChartAreaInteractive）。內容區改成一件案件的內容（合約的四個欄位），右邊加資訊欄（屬性），兩者都用官方的 Card。
 //   頁首的標題與主要動作從參數來。
+//   連結的字色跟著外層（[&_a]:text-inherit）：後台的 antd 全域樣式把 <a> 染成主色，原檔的選單項目是一般字色。
 //   載入中、讀取失敗、沒有資料三種狀態：內容換成骨架、Alert、Empty，主要動作在載入中與讀取失敗時停用。
 import { CircleAlert } from "lucide-react"
 
@@ -92,7 +93,7 @@ export function DashboardPage({ data }: { data: ShellPreviewData }) {
       data-slot="specimen"
       data-specimen="shell"
       data-state={data.collapsed ? "collapsed" : "expanded"}
-      className="h-200 overflow-hidden rounded-(--radius-surface) border"
+      className="h-200 overflow-hidden rounded-(--radius-surface) border [&_a]:text-inherit"
     >
       <SidebarProvider
         open={!data.collapsed}
@@ -135,13 +136,20 @@ export function DashboardPage({ data }: { data: ShellPreviewData }) {
                 </div>
               </div>
             </div>
+            {/* 右側資訊欄：官方的 Card，外距與內容區相同（lg:px-6、py-4 md:py-6） */}
             <aside
               data-slot="shell-aside"
               aria-label={data.aside.title}
-              className="w-(--aside-width) shrink-0 border-l px-4 py-4 md:py-6 lg:px-6"
+              className="w-(--aside-width) shrink-0 py-4 pr-4 md:py-6 lg:pr-6"
             >
-              <p className="mb-4 text-base font-medium">{data.aside.title}</p>
-              <Facts facts={data.aside.facts} loading={loading} />
+              <Card>
+                <CardHeader>
+                  <CardTitle>{data.aside.title}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Facts facts={data.aside.facts} loading={loading} />
+                </CardContent>
+              </Card>
             </aside>
           </div>
         </SidebarInset>

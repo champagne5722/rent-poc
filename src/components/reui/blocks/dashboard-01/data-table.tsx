@@ -6,9 +6,11 @@
 //   import 改指 @/components/reui/ui；IconPlaceholder 換成同名的 lucide 圖示；不用 zod，資料的形狀是 templates/list-table.ts 的 ListTableData。
 //   features 用 Tasks 的那一份（多了篩選的選項筆數），工具列用 Tasks 的 data-table-toolbar，放在表格上面。
 //   分頁籤是傳進來的幾張資料表（合約、應收款項），每張有自己的工具列、排序、篩選、勾選與分頁；切換分頁不清掉另一張的條件。
+//   分頁籤上的筆數標籤原檔是 size-5（20px 見方），三位數會被裁掉，改成高 20px、最小寬 20px。
 //   拿掉的互動：拖曳排序（@dnd-kit）、列內的 Target 與 Limit 輸入框、Reviewer 的下拉指派、每列的「⋮」選單、
-//     點標題開的抽屜（Drawer 與圖表）、Customize Columns、Add Section。建立的動作在頁首。
-//   欄位依種類畫：物件名稱是這一列唯一的連結，連結的範圍蓋滿整列；狀態用狀態標籤（顏色和其他頁相同）；金額靠右、有千分位與「元」。
+//     點標題開的抽屜（Drawer 與圖表）、Add Section。建立的動作在頁首。
+//   Customize Columns 換成 Tasks 工具列的「顯示欄位」選單（data-table-view-options），放在工具列右邊；欄位寫 hidden 的預設不顯示。
+//   欄位依種類畫：物件名稱照原檔 TableCellViewer 的外觀（variant="link" 的按鈕），但它是換頁的連結，範圍蓋滿整列，是這一列唯一的連結；狀態用狀態標籤（顏色和其他頁相同）；金額靠右、有千分位與「元」。
 //   物件名稱太長時截短（Tasks 範例的 max-w-[500px] truncate），滑鼠移到那一列或鍵盤聚焦時，提示寫出被截短的全文；離開後自己收起。
 //   勾選欄只在可勾選多筆時有；分頁列左邊寫已選幾筆（照原檔只算符合目前條件的列），有選的時候接著放批次動作。沒有勾選時寫共幾筆、這一頁是第幾到第幾筆。
 //   排序：資料表寫了第二順序（thenBy）時，換排序後也一直排在最後。
@@ -21,6 +23,7 @@ import {
   useTable,
   type ColumnDef,
   type ColumnFiltersState,
+  type ColumnVisibilityState,
   type PaginationState,
   type RowSelectionState,
   type SortingState,
@@ -171,16 +174,18 @@ function TitleLink({ href, title }: { href: string; title: string }) {
         onPointerEnter={keepTip}
         onPointerLeave={closeTipSoon}
       >
-        <Link
-          ref={ref}
-          href={href}
-          prefetch={false}
-          className="flex outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+        {/* 外觀照原檔的 TableCellViewer（variant="link" 的按鈕），點了換頁到詳情，不開抽屜 */}
+        <Button
+          asChild
+          variant="link"
+          className="w-fit px-0 text-left text-foreground after:absolute after:inset-0 focus-visible:ring-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         >
-          <span data-clip className="max-w-[500px] truncate font-medium">
-            {title}
-          </span>
-        </Link>
+          <Link ref={ref} href={href} prefetch={false}>
+            <span data-clip className="max-w-[500px] truncate font-medium">
+              {title}
+            </span>
+          </Link>
+        </Button>
       </TooltipTrigger>
       <TooltipContent
         align="start"
@@ -267,7 +272,7 @@ function buildColumns(
       id: column.key,
       accessorFn: (row) =>
         row.values[column.key] === undefined ? undefined : cellText(row.values[column.key]),
-      meta: { kind: column.kind },
+      meta: { kind: column.kind, label: column.label },
       header: ({ column: c }) => (
         <DataTableColumnHeader
           column={c}
@@ -292,11 +297,34 @@ function buildColumns(
               return words.every((word) => haystack.includes(word))
             }
           : (row, id, value: string[]) => value.includes(row.getValue(id)),
-      enableHiding: false,
+      // 物件名稱是這一列的連結，一定顯示
+      enableHiding: column.kind !== "title",
     })
   )
   return selectable ? [select, ...columns] : columns
 }
+
+/** 一張資料表的條件。存在 DataTable，切換分頁時不清掉。 */
+interface ViewState {
+  columnVisibility: ColumnVisibilityState
+  rowSelection: RowSelectionState
+  columnFilters: ColumnFiltersState
+  sorting: SortingState
+  pagination: PaginationState
+}
+
+const initialViewState = (data: ListTableData): ViewState => ({
+  columnVisibility: Object.fromEntries(
+    data.columns.filter((c) => c.hidden).map((c) => [c.key, false])
+  ),
+  rowSelection: {},
+  columnFilters: [],
+  sorting: initialSorting(data),
+  pagination: { pageIndex: 0, pageSize: 10 },
+})
+
+const apply = <T,>(updater: Updater<T>, old: T): T =>
+  typeof updater === "function" ? (updater as (old: T) => T)(old) : updater
 
 /** 一張資料表：工具列、表格、分頁列。 */
 function TableView({
@@ -304,25 +332,26 @@ function TableView({
   label,
   selection,
   status,
-  active,
+  viewState,
+  onViewState,
   onOrderChange,
 }: {
   data: ListTableData
   label: string
   selection?: DataTableSelection
   status?: DataTableStatus
-  active: boolean
+  viewState: ViewState
+  onViewState: (change: (old: ViewState) => ViewState) => void
   onOrderChange?: (hrefs: readonly string[]) => void
 }) {
   const rootRef = React.useRef<HTMLDivElement>(null)
   const blocked = status !== undefined
-  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({})
-  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
-  const [sorting, setSorting] = React.useState<SortingState>(() => initialSorting(data))
-  const [pagination, setPagination] = React.useState<PaginationState>({
-    pageIndex: 0,
-    pageSize: 10,
-  })
+  const { columnVisibility, rowSelection, columnFilters, sorting, pagination } = viewState
+  const setColumnVisibility = (u: Updater<ColumnVisibilityState>) => onViewState((old) => ({ ...old, columnVisibility: apply(u, old.columnVisibility) }))
+  const setRowSelection = (u: Updater<RowSelectionState>) => onViewState((old) => ({ ...old, rowSelection: apply(u, old.rowSelection) }))
+  const setColumnFilters = (u: Updater<ColumnFiltersState>) => onViewState((old) => ({ ...old, columnFilters: apply(u, old.columnFilters) }))
+  const setSorting = (u: Updater<SortingState>) => onViewState((old) => ({ ...old, sorting: apply(u, old.sorting) }))
+  const setPagination = (u: Updater<PaginationState>) => onViewState((old) => ({ ...old, pagination: apply(u, old.pagination) }))
   const [done, setDone] = React.useState<{ key: string; text: string } | null>(null)
   const columns = React.useMemo(
     () => buildColumns(data, Boolean(selection), blocked),
@@ -335,6 +364,7 @@ function TableView({
     columns,
     state: {
       sorting,
+      columnVisibility,
       rowSelection,
       columnFilters,
       pagination,
@@ -343,10 +373,9 @@ function TableView({
     enableRowSelection: Boolean(selection),
     enableMultiSort: false,
     onRowSelectionChange: setRowSelection,
+    onColumnVisibilityChange: setColumnVisibility,
     onSortingChange: (updater: Updater<SortingState>) =>
-      setSorting((old) =>
-        withThenBy(data, typeof updater === "function" ? updater(old) : updater)
-      ),
+      setSorting((old) => withThenBy(data, apply(updater, old))),
     onColumnFiltersChange: (updater: Updater<ColumnFiltersState>) => {
       setColumnFilters(updater)
       // 篩選改變後回到第 1 頁；看不到的列從選取拿掉在下面的 effect
@@ -358,10 +387,10 @@ function TableView({
   const ordered = table.getPrePaginatedRowModel().rows
   const orderKey = ordered.map((row) => row.original.href + "#" + row.id).join("\n")
   React.useEffect(() => {
-    if (active && !blocked) onOrderChange?.(ordered.map((row) => row.original.href))
+    if (!blocked) onOrderChange?.(ordered.map((row) => row.original.href))
     // orderKey 已經代表 ordered 的內容
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, blocked, orderKey, onOrderChange])
+  }, [blocked, orderKey, onOrderChange])
 
   /** 換頁或換每頁筆數後，捲回清單的頂端。 */
   const toTop = () =>
@@ -461,7 +490,7 @@ function TableView({
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
+                <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24 text-center">
                   {data.noMatchText}
                 </TableCell>
               </TableRow>
@@ -510,7 +539,15 @@ function TableView({
             </p>
             {selection && selectedIds.length > 0 && (
               <div role="group" aria-label="批次操作" data-slot="batch-bar" className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={() => table.resetRowSelection()}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    table.resetRowSelection()
+                    // 按鈕會消失，焦點移到整頁勾選框，鍵盤才不會迷路
+                    rootRef.current?.querySelector<HTMLElement>('thead [role="checkbox"]')?.focus()
+                  }}
+                >
                   取消選取
                 </Button>
                 {selection.actions.map((action) => (
@@ -627,6 +664,7 @@ export function DataTable({
   onOrderChange,
 }: DataTableProps) {
   const [view, setView] = React.useState(tables[0]?.id ?? "")
+  const [states, setStates] = React.useState<Readonly<Record<string, ViewState>>>({})
   const selectorId = React.useId()
 
   return (
@@ -659,7 +697,7 @@ export function DataTable({
         </Select>
         <TabsList
           aria-label={label}
-          className="hidden **:data-[slot=badge]:size-5 **:data-[slot=badge]:rounded-full **:data-[slot=badge]:bg-muted-foreground/30 **:data-[slot=badge]:px-1 @4xl/main:flex"
+          className="hidden **:data-[slot=badge]:h-5 **:data-[slot=badge]:min-w-5 **:data-[slot=badge]:rounded-full **:data-[slot=badge]:bg-muted-foreground/30 **:data-[slot=badge]:px-1 @4xl/main:flex"
         >
           {tables.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>
@@ -669,19 +707,21 @@ export function DataTable({
         </TabsList>
       </div>
       {tables.map((t) => (
-        // 每張表一直掛著，切換分頁不清掉另一張的條件；看不到的那張用 hidden 收起
+        // 只掛目前的分頁；每張表的條件存在 states，切換分頁不清掉另一張的條件
         <TabsContent
           key={t.id}
           value={t.id}
-          forceMount
-          className="relative flex flex-col gap-4 overflow-auto px-4 data-[state=inactive]:hidden lg:px-6"
+          className="relative flex flex-col gap-4 overflow-auto px-4 lg:px-6"
         >
           <TableView
             data={t}
             label={label}
             selection={selection}
             status={status}
-            active={t.id === view}
+            viewState={states[t.id] ?? initialViewState(t)}
+            onViewState={(change) =>
+              setStates((old) => ({ ...old, [t.id]: change(old[t.id] ?? initialViewState(t)) }))
+            }
             onOrderChange={onOrderChange}
           />
         </TabsContent>
