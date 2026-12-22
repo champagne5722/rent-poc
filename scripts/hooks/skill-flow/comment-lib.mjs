@@ -17,6 +17,13 @@ const DECORATION = /^(?:[\s#>]|\*(?!\s)|_(?!\s))+/;
 /** 去掉留言開頭的排版符號。 */
 export const stripDecoration = (body) => String(body).replace(DECORATION, '');
 
+/** 略過標記（【略過：<階段>】）列出的階段。不是略過標記時回傳 null。 */
+export function skipTargets(body) {
+  if (!startsWithMarker(body, '【略過')) return null;
+  const m = stripDecoration(body).match(/^【略過[:：]\s*([^】]+)】/);
+  return m ? m[1].split(/[、,，\s]+/).filter(Boolean) : null;
+}
+
 /** 留言是不是以這個標記開頭。標記前面得有標題符號、粗體或引用符號。標記在句子中間、引號或反引號裡時不算。 */
 export const startsWithMarker = (body, marker) => typeof body === 'string' && stripDecoration(body).startsWith(marker);
 
@@ -97,6 +104,18 @@ export function commentOperation(text) {
   return via && !has('--delete-last', '--help', '-h') ? { via, commentId: null } : null;
 }
 
+/** 沒有寫內文，改用瀏覽器（--web、-w）、編輯器（--editor、-e）寫，或只有 --edit-last：內文由人在別處打，指令裡沒有。 */
+export function interactiveWithoutBody(text) {
+  const args = ghArgs(String(text));
+  if (!args || !commentOperation(text)) return false;
+  const flags = args.map(rawOf);
+  if (flags.some((f) => /^(?:--body|-[acr]*b|--body-file|-[acr]*F)(?:=|$)/.test(f))) return false;
+  return flags.some((f) => ['--web', '-w', '--editor', '-e', '--edit-last'].includes(f));
+}
+
+/** 指令開頭是 gh 時為 true（呼叫端用它找出送出內文的那個陳述）。 */
+export const isGhStatement = (text) => ghArgs(String(text)) !== null;
+
 /** 整個指令裡有沒有任何一個陳述送出留言。 */
 export const hasCommentOperation = (command) => splitStatements(command).some((st) => commentOperation(st.text) !== null);
 
@@ -171,11 +190,11 @@ function headIsKnown({ text, unknownAt }) {
  */
 export function operationBody(op, { readFile } = {}) {
   const words = shellWords(op.text);
-  const ctx = { cwd: op.cwd ?? process.cwd(), readFile, written: op.written, vars: op.vars, heredoc: op.heredoc ?? null, piped: op.piped ?? null };
+  const ctx = { cwd: op.cwd ?? process.cwd(), readFile, written: op.written, vars: op.vars, cache: op.cache, heredoc: op.heredoc ?? null, piped: op.piped ?? null };
   const args = ghArgs(op.text) ?? argsOf(words);
   const [group, action] = subcommand(args);
   const source = bodySource(args, action === 'close' ? CLOSE_FLAGS : BODY_FLAGS);
-  if (source === null) return group === 'api' || action === 'review' ? '' : null;
+  if (source === null) return (group === 'api' || action === 'review') && !interactiveWithoutBody(op.text) ? '' : null;
   const read = (s) => (s.word ? expandWord(s.word, ctx) : s.stdin ? stdinOf(words, ctx) : readTarget(pathOfWord(s.file, ctx), ctx));
   let value = read(source.json ?? source);
   if (value !== null && source.json) {

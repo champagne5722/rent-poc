@@ -1,8 +1,8 @@
 // 檢查點閘門的函式（#315）：寫留言、關票、開 PR，加圖的檔案。規格是 #298。
 // 不依賴 Claude Code：輸入事件、對照表與載入狀態，輸出決策。檢查點的設定放在對照表的 `checkpoints` 欄位。
 import path from 'node:path';
-import { findOperationsOrWhole, splitStatements } from './command-ops.mjs';
-import { hasCommentOperation, operationBody, startsWithMarker, stripDecoration } from './comment-lib.mjs';
+import { findOperations, findOperationsOrWhole } from './command-ops.mjs';
+import { hasCommentOperation, interactiveWithoutBody, isGhStatement, operationBody, skipTargets, startsWithMarker } from './comment-lib.mjs';
 import { AUTO_MERGE_REQUIRED, parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
@@ -58,17 +58,19 @@ export function detectCheckpoint(command) {
  * 取出留言（或建 issue）內文的開頭（預設只回傳開頭的 120 字，用來比對階段標記）。limit 設成 Infinity 時取全文（#665）。
  * 讀不到時回傳 null。readFile 可注入，單元測試不碰真實檔案。讀法在 comment-lib.mjs 的 operationBody。
  */
-export function commentBodyHead(command, { cwd = process.cwd(), readFile, heredoc, written = null, limit = 120, vars = null, piped = null } = {}) {
-  const st = heredoc === undefined ? splitStatements(command)[0] : null;
-  const body = operationBody({ text: st?.text ?? command, cwd, written, vars, heredoc: st ? st.heredoc : heredoc, piped: st?.pipedFrom ?? piped }, { readFile });
+export function commentBodyHead(command, { cwd = process.cwd(), readFile, heredoc, written = null, limit = 120, vars = null, piped = null, cache = null } = {}) {
+  // 沒有傳 heredoc 時，command 是整個指令：找出送出內文的 gh 陳述，前面的 cd、寫檔與變數一起算
+  const op = heredoc === undefined ? findOperations(command, (t) => (isGhStatement(t) ? 'gh' : null), { cwd, readFile })[0] : { text: command, cwd, written, vars, heredoc, piped, cache };
+  if (!op) return null;
+  const body = operationBody(op, { readFile });
   return body === null ? null : body.replace(/^\uFEFF/, '').trimStart().slice(0, limit);
 }
 
 /** 留言開頭的標記屬於哪個階段。回傳 { kind: 'stage'|'skip'|'none', stage, skipTargets }。 */
 export function classifyComment(head, comments) {
   if (typeof head !== 'string') return { kind: 'none' };
-  const skip = stripDecoration(head).match(/^【略過[:：]\s*([^】]+)】/);
-  if (skip) return { kind: 'skip', skipTargets: skip[1].split(/[、,，\s]+/).filter(Boolean) };
+  const targets = skipTargets(head);
+  if (targets) return { kind: 'skip', skipTargets: targets };
   const stage = (comments?.stages ?? []).find((s) => startsWithMarker(head, s.marker));
   return stage ? { kind: 'stage', stage } : { kind: 'none' };
 }
@@ -177,7 +179,8 @@ export function decideCheckpoints(event, map, ctx = {}) {
       const owners = cp.pr?.owners ?? [];
       return owners.length === 0 || hasAny(owners) ? okLoaded('pr') : need('pr', owners, '開 PR');
     }
-    const head = commentBodyHead(op.text, { cwd: op.cwd, readFile: ctx.readFile, heredoc: op.heredoc, written: op.written, vars: op.vars, piped: op.piped });
+    const head = commentBodyHead(op.text, { cwd: op.cwd, readFile: ctx.readFile, heredoc: op.heredoc, written: op.written, vars: op.vars, piped: op.piped, cache: op.cache });
+    if (head === null && interactiveWithoutBody(op.text)) return { action: 'note', reason: 'body-interactive', checkpoint: 'comment' };
     if (head === null) return { action: level, reason: 'body-unreadable', checkpoint: 'comment', message: UNREADABLE_MESSAGE };
     const c = classifyComment(head, cp.comment);
     if (c.kind === 'none') return { action: 'note', reason: 'no-stage-marker', checkpoint: 'comment' };
