@@ -16,6 +16,7 @@ const lease = (over: Partial<Contract> = {}, f: Record<string, unknown> = {}): C
     status: 'draft',
     fields: { ...initialFieldsFor('lease', { property: { name: '大安區兩房', address: '台北市大安區某路 1 號', type: 'apartment', size: 20, default_rent: null } as never, routing: { brokerMediated: false } as never }), ...f },
     review_delivered_on: null,
+    signing_method: 'online',
     signature_fields: [],
     ...over,
   }) as unknown as Contract;
@@ -206,5 +207,58 @@ describe('checkIsFresh：執業人員的指派（#1282）', () => {
     expect(checkIsFresh({ ...base, save: { kind: 'dirty' } })).toBe(false);
     expect(checkIsFresh({ ...base, checkedVersion: 2 })).toBe(false);
     expect(checkIsFresh({ ...base, methodBusy: true })).toBe(false);
+  });
+});
+
+// 簽署方式的三種狀態（#1137）。選了之後檢查要等存檔完成才更新，這段空檔的清單也必須是新選擇的。
+describe('簽署方式：還沒選、線上、紙本', () => {
+  const now = new Date('2026-12-21T12:00:00+08:00');
+  const REQUIRED = reason('signing_method_required', '選簽署方式');
+  const listOf = (method: 'online' | 'paper' | null, check: SendCheckReason[] | null) => {
+    const contract = lease({ signing_method: method }, { routing: undefined });
+    const local = localDraftReasons({ contract, mandateItems: null, method, pages: null, now });
+    return merge(check, local, contract).items;
+  };
+  const codesOf = (items: { code: string }[]) => [...new Set(items.map((i) => i.code))];
+
+  it('還沒選：第一項是選簽署方式，連到簽署區；不列簽名框與交付日', () => {
+    for (const check of [null, [REQUIRED, reason('term_overlap', '期間重疊')]]) {
+      const items = listOf(null, check);
+      expect(items[0]).toMatchObject({ code: 'signing_method_required', text: '選簽署方式', href: '#signature-area', owner: null });
+      expect(items.filter((i) => i.code === 'signing_method_required')).toHaveLength(1);
+      expect(codesOf(items)).toContain('fields_missing');
+      expect(codesOf(items)).not.toContain('signature_field_missing');
+      expect(codesOf(items)).not.toContain('review_not_delivered');
+    }
+  });
+
+  it('剛選線上，檢查還是還沒選時的結果：選簽署方式消失，簽名框與交付日立刻出現，兩種方式都有的留著', () => {
+    const codes = codesOf(listOf('online', [REQUIRED, reason('term_overlap', '期間重疊')]));
+    expect(codes).not.toContain('signing_method_required');
+    expect(codes).toEqual(expect.arrayContaining(['term_overlap', 'signature_field_missing', 'review_not_delivered']));
+  });
+
+  it('從線上改選紙本，檢查還是線上的結果：只屬於線上的項目立刻消失', () => {
+    const online = [
+      reason('signature_field_missing', '請至少為承租人設定一個簽署區域'),
+      reason('status_annex_signature_missing', '附件頁還沒有簽名框'),
+      reason('review_period_open', '審閱期還沒滿'),
+      reason('proxy_owner_online_sign_unavailable', '代辦帳號不能線上簽署'),
+      reason('term_overlap', '期間重疊'),
+    ];
+    const codes = codesOf(listOf('paper', online));
+    expect(codes).toContain('term_overlap');
+    for (const r of online.slice(0, 4)) expect(codes).not.toContain(r.code);
+  });
+
+  it('從紙本改選線上，檢查還是紙本的結果：只屬於紙本的項目立刻消失', () => {
+    const codes = codesOf(listOf('online', [reason('paper_not_supported', '不支援紙本簽署'), reason('paper_no_counterparty', '沒有需要確認的對方'), reason('term_overlap', '期間重疊')]));
+    expect(codes).toContain('term_overlap');
+    expect(codes).not.toContain('paper_not_supported');
+    expect(codes).not.toContain('paper_no_counterparty');
+  });
+
+  it('只剩選簽署方式一項：不說可以送簽', () => {
+    expect(draftSendState({ items: merge([REQUIRED], [], lease({ signing_method: null })).items, check: { sendable: false, reasons: [REQUIRED] }, fresh: true })).toBe('blocked');
   });
 });

@@ -13,7 +13,7 @@ import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { withProxyMandatorContact } from '../management-platform';
-import { checkContractSendForView, contractAsSent, defaultSendMethod, loadSendFacts, type SendCheckReason, type SendFacts } from '../contracts/send-check';
+import { checkContractSendForView, contractAsSent, loadSendFacts, type SendCheckReason, type SendFacts } from '../contracts/send-check';
 import { withCorrectedTenantEmail } from '../contracts/tenant-email';
 import { dbNow } from '../pg/clock';
 import type { OrgTx } from '../pg/with-tx';
@@ -114,7 +114,7 @@ export async function loadDraftEdit(id: string): Promise<DraftEditLoad> {
       return { load, facts, now };
     });
     if (read.load.kind === 'ok' && read.facts && read.now) {
-      const check = await checkContractSendForView(read.facts, defaultSendMethod(read.facts.contract), read.now);
+      const check = await checkContractSendForView(read.facts, null, read.now);
       read.load.view.sendCheck = check ? { sendable: check.sendable, reasons: check.reasons } : null;
     }
     return read.load;

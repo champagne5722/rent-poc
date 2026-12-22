@@ -25,8 +25,8 @@ export interface ContractAnnexView {
   /** 簽章欄的簽署人，照官方的簽章欄。 */
   signers: readonly string[];
   statusLabel: string;
-  /** 簽署方式，決定簽署欄印哪一句日期（照合約的 signing_method）。 */
-  signingMethod: AnnexSigningMethod;
+  /** 簽署方式，決定簽署欄印哪一句日期（照合約的 signing_method）。null 是還沒選，畫面說明選好之後才定（#1137）。 */
+  signingMethod: AnnexSigningMethod | null;
   host: string;
   lessorName: string;
   operatorName: string;

@@ -7,7 +7,7 @@ import { annexViewOfContract } from './from-contract';
 
 const CASE = { id: 'CASE1', title: '台北市大安區和平東路二段' };
 const WRITER = { canWrite: true };
-const contract = (over: { status?: string; templateVersion?: number; fields?: object; type?: string; signing_method?: 'online' | 'paper' }) =>
+const contract = (over: { status?: string; templateVersion?: number; fields?: object; type?: string; signing_method?: 'online' | 'paper' | null }) =>
   ({
     id: '01CONTRACT',
     contract_type: over.type ?? 'master_lease',
@@ -52,8 +52,9 @@ describe('annexViewOfContract', () => {
     expect(filled.caseId).toBe('CASE1');
   });
 
-  it('簽署方式取自合約：沒有紀錄時是電子簽署，紙本簽署的合約是 paper', () => {
-    expect(annexViewOfContract(contract({}), CASE, '好室包租', 'condition', WRITER)?.signingMethod).toBe('online');
+  it('簽署方式取自合約：線上、紙本，還沒選是 null（#1137）', () => {
+    expect(annexViewOfContract(contract({ signing_method: null }), CASE, '好室包租', 'condition', WRITER)?.signingMethod).toBeNull();
+    expect(annexViewOfContract(contract({ signing_method: 'online' }), CASE, '好室包租', 'condition', WRITER)?.signingMethod).toBe('online');
     expect(annexViewOfContract(contract({ signing_method: 'paper' }), CASE, '好室包租', 'repair', WRITER)?.signingMethod).toBe('paper');
   });
 

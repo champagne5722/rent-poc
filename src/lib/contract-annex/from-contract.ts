@@ -43,7 +43,7 @@ export function annexViewOfContract(
     kind,
     ...meta,
     statusLabel,
-    signingMethod: contract.signing_method ?? 'online',
+    signingMethod: contract.signing_method ?? null,
     host: hostName,
     lessorName,
     // 附件三本文的包租業與 PDF（pdf-repair-annex.ts 的 fields.tenantName）同一來源：合約上的包租業，不是組織名稱

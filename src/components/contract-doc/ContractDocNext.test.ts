@@ -340,7 +340,7 @@ describe('新版文件頁：重寄簽署通知與取得簽署連結（#944）', 
 });
 
 describe('新版文件頁的送簽（#945）', () => {
-  const plan = { blockers: [], signers: [{ order: 1, role: '承租人', name: '林小華' }, { order: 2, role: '出租人', name: '陳大明' }] };
+  const plan = { blockers: [], signers: [{ order: 1, role: '承租人', name: '林小華' }, { order: 2, role: '出租人', name: '陳大明' }], method: 'online' as const };
   const draft = (actions: ContractDocView['actions'], sendPlan: ContractDocView['sendPlan']): ContractDocView => ({
     ...contractDoc(),
     statusLabel: '草稿',
@@ -360,13 +360,22 @@ describe('新版文件頁的送簽（#945）', () => {
   });
 
   it('草稿還不能送簽：不畫送簽按鈕，列出還差哪幾項；沒有可按的主要按鈕', () => {
-    const out = html(draft(['preview_pdf'], { blockers: ['租金還沒填', '承租人姓名還沒填'], signers: plan.signers }));
+    const out = html(draft(['preview_pdf'], { blockers: ['租金還沒填', '承租人姓名還沒填'], signers: plan.signers, method: 'online' }));
     expect(out).not.toMatch(/<button[^>]*>送簽<\/button>/);
     const t = text(out);
     expect(t).toContain('送簽前還差');
     expect(t).toContain('租金還沒填');
     expect(t).toContain('承租人姓名還沒填');
     expect(out.match(/data-variant="default"/g) ?? []).toHaveLength(0);
+  });
+
+  it('還沒選簽署方式（#1137）：沒有送簽按鈕，第一項是選簽署方式，連到草稿續編頁的簽署區', () => {
+    const href = '/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/edit#signature-area';
+    const out = html(draft(['edit', 'preview_pdf'], { blockers: ['選簽署方式', '租金還沒填'], links: [href, null], signers: plan.signers, method: null }));
+    expect(out).not.toMatch(/<button[^>]*>送簽<\/button>/);
+    expect(out).toContain('aria-label="繼續編輯：選簽署方式"');
+    expect(out).toContain(`href="${href}"`);
+    expect(out.indexOf('選簽署方式')).toBeLessThan(out.indexOf('租金還沒填'));
   });
 
   it('沒有寫入權限（沒有 sendPlan）：沒有送簽，也不列缺項', () => {
@@ -394,7 +403,7 @@ describe('新版文件頁的送簽（#945）', () => {
   });
 
   it('草稿還差項目時，缺項區每項有「繼續編輯」連結帶到欄位（#949）', () => {
-    const doc = { ...draft(['edit'], plan), sendPlan: { blockers: ['租金還沒填'], links: ['/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/edit#f-rent'], signers: [] } };
+    const doc = { ...draft(['edit'], plan), sendPlan: { blockers: ['租金還沒填'], links: ['/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/edit#f-rent'], signers: [], method: 'online' as const } };
     const out = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
     expect(out).toContain('href="/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/edit#f-rent"');
   });

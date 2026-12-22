@@ -64,6 +64,8 @@ export interface ReviewFieldProps {
   /** 台北日期的今天，日期欄上限。 */
   today: string;
   now: Date;
+  /** 選了簽署方式沒有。還沒選時不寫可簽日與能不能送簽（#1137）。 */
+  methodChosen: boolean;
   /** 離開欄位或按 Enter 且通過檢查時呼叫。 */
   onRecord: (date: string) => void;
   /** 使用者重新輸入時，清掉上一次記錄失敗的原因。 */
@@ -491,7 +493,9 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
     else if (!draft) setDraft(review.on ?? '');
   };
   const showCleared = review.cleared && !review.on;
-  const status = state.status === 'waiting' ? state.blockReason : state.status === 'ready' ? (state.required ? REVIEW_DELIVERY_TEXT.ready : REVIEW_DELIVERY_TEXT.recorded) : state.required ? REVIEW_DELIVERY_TEXT.unrecorded : REVIEW_DELIVERY_TEXT.unrecordedOptional;
+  // 還沒選簽署方式（#1137）：審閱期只擋線上送簽，所以只說有沒有記錄，不寫可簽日與能不能送簽
+  const neutral = review.on ? REVIEW_DELIVERY_TEXT.recorded : REVIEW_DELIVERY_TEXT.unrecordedOptional;
+  const status = !review.methodChosen ? neutral : state.status === 'waiting' ? state.blockReason : state.status === 'ready' ? (state.required ? REVIEW_DELIVERY_TEXT.ready : REVIEW_DELIVERY_TEXT.recorded) : state.required ? REVIEW_DELIVERY_TEXT.unrecorded : REVIEW_DELIVERY_TEXT.unrecordedOptional;
   return (
     <div className={GRID}>
       <Label htmlFor={f.id}>
@@ -532,7 +536,7 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
         <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-sm">
           <dt className="text-muted-foreground">{REVIEW_DELIVERY_TEXT.deliveredOnLabel}</dt>
           <dd>{formatFullDate(review.on)}</dd>
-          {state.signableOn && (
+          {review.methodChosen && state.signableOn && (
             <>
               <dt className="text-muted-foreground">{REVIEW_DELIVERY_TEXT.signableOnLabel}</dt>
               <dd>{earliestSendText(state.signableOn)}</dd>

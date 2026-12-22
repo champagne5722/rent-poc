@@ -112,6 +112,12 @@ describe('fetchSendCheck（#1167）', () => {
     expect(await fetchSendCheck('C1', 'paper', fetcher)).toEqual({ sendable: false, reasons: [{ code: 'term_overlap', message: '期間重疊' }] });
     expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/send-check?method=paper');
   });
+  it('還沒選簽署方式：不帶 method，由 API 照草稿判斷（#1137）', async () => {
+    const reasons = [{ code: 'signing_method_required', message: '選簽署方式' }];
+    const fetcher = vi.fn().mockResolvedValue(ok({ data: { sendable: false, method: null, reasons, notices: [] } }));
+    expect(await fetchSendCheck('C1', null, fetcher)).toEqual({ sendable: false, reasons });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/send-check');
+  });
   it('API 失敗或網路失敗：回 null，畫面不說可以送簽', async () => {
     expect(await fetchSendCheck('C1', 'online', vi.fn().mockResolvedValue(fail('x')))).toBeNull();
     expect(await fetchSendCheck('C1', 'online', vi.fn().mockRejectedValue(new Error('x')))).toBeNull();

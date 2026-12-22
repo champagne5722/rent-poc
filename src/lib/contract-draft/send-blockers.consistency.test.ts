@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindTemplate } from '../clause-library';
-import { createContract, getContract } from '../contracts';
+import { createContract, getContract, setDraftSigningMethod } from '../contracts';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { checkContractSend, loadSendFacts, type SendFacts } from '../contracts/send-check';
 import { createVerifiedProperty } from '../ownership/test-kit';
@@ -30,16 +30,20 @@ afterEach(() => vi.unstubAllEnvs());
 
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 
-async function factsOf(fields: object, { deliver = true, signatureFields = BOXES } = {}): Promise<SendFacts> {
+type Method = 'online' | 'paper' | null;
+
+async function factsOf(fields: object, { deliver = true, signatureFields = BOXES, method = 'online' }: { deliver?: boolean; signatureFields?: SignatureField[]; method?: Method } = {}): Promise<SendFacts> {
   const propertyId = await createVerifiedProperty(kit);
   const id = await inA((tx) => createContract(tx, { property_id: propertyId, fields: { ...bindTemplate(), ...fields } as ContractFields, signature_fields: signatureFields }));
+  if (method) await inA((tx) => setDraftSigningMethod(tx, id, method));
   if (deliver) await deliverContractAs(kit.orgA, id);
   return inA(async (tx) => loadSendFacts(tx, (await getContract(tx, id))!));
 }
 
 async function screenAndCheck(facts: SendFacts) {
-  const check = await checkContractSend(facts, 'online', NOW);
-  const local = localDraftReasons({ contract: facts.contract, mandateItems: null, method: 'online', pages: null, now: NOW });
+  const method = facts.contract.signing_method ?? null;
+  const check = await checkContractSend(facts, null, NOW);
+  const local = localDraftReasons({ contract: facts.contract, mandateItems: null, method, pages: null, now: NOW });
   const { items } = mergeDraftBlockers({ contract: facts.contract, mandateItems: null, caseId: facts.caseId, check, local });
   const state = draftSendState({ items, check, fresh: true });
   return { check, items, state };
@@ -72,5 +76,17 @@ describe('畫面的送簽判斷與送簽前檢查對照', () => {
       const { check, state } = await screenAndCheck(await make());
       if (state === 'sendable') expect(check.reasons).toEqual([]);
     }
+  });
+
+  it.each([null, 'online', 'paper'] as const)('簽署方式 %s（#1137）：缺漏的草稿，畫面的清單和檢查同一批原因，沒有多也沒有少', async (method) => {
+    const facts = await factsOf({ ...READY, rent: null }, { deliver: false, signatureFields: [], method });
+    const { check, items } = await screenAndCheck({ ...facts, termAvailable: false });
+    expect(items.map((i) => i.text)).toEqual(check.reasons.map((r) => r.message));
+  });
+
+  it('還沒選簽署方式、其他都填好：畫面不說可以送簽，只差選簽署方式', async () => {
+    const { items, state } = await screenAndCheck(await factsOf(READY, { method: null }));
+    expect(state).toBe('blocked');
+    expect(items.map((i) => i.text)).toEqual(['選簽署方式']);
   });
 });

@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const base = signingLease();
 const SIGNERS = [{ order: 1, role: '承租人', name: '林小華' }, { order: 2, role: '出租人', name: '陳大明' }];
-const action = (over: Partial<CaseMainAction> = {}): CaseMainAction => ({ contractId: '01JABCDEFGHJKMNPQRSTVWXYZ0', documentName: '住宅租賃契約', keys: ['send'], primary: 'send', sendPlan: { blockers: [], signers: SIGNERS }, ...over });
+const action = (over: Partial<CaseMainAction> = {}): CaseMainAction => ({ contractId: '01JABCDEFGHJKMNPQRSTVWXYZ0', documentName: '住宅租賃契約', keys: ['send'], primary: 'send', sendPlan: { blockers: [], signers: SIGNERS, method: 'online' }, ...over });
 const render = (mainAction?: CaseMainAction, over: Partial<CaseDetailView> = {}) => renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...base, scope: 'host', ...over, ...(mainAction ? { mainAction } : {}) } }));
 const primaries = (html: string) => html.match(/data-slot="button"[^>]*data-variant="default"/g) ?? [];
 
@@ -28,13 +28,22 @@ describe('案件詳情的主要動作', () => {
   });
 
   it('草稿還不能送簽：沒有送簽按鈕，列出還差哪幾項', () => {
-    const html = render(action({ keys: [], primary: null, sendPlan: { blockers: ['租金還沒填', '契約全文最早可簽日是 2026-12-23'], signers: SIGNERS } }));
+    const html = render(action({ keys: [], primary: null, sendPlan: { blockers: ['租金還沒填', '契約全文最早可簽日是 2026-12-23'], signers: SIGNERS, method: 'online' } }));
     expect(html).not.toMatch(/<button[^>]*>送簽<\/button>/);
     const t = text(html);
     expect(t).toContain('送簽前還差');
     expect(t).toContain('租金還沒填');
     expect(t).toContain('2026-12-23');
     expect(primaries(html)).toHaveLength(0);
+  });
+
+  it('還沒選簽署方式（#1137）：沒有送簽按鈕，第一項是選簽署方式，連到草稿續編頁的簽署區', () => {
+    const href = '/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/edit#signature-area';
+    const html = render(action({ keys: [], primary: null, sendPlan: { blockers: ['選簽署方式', '租金還沒填'], links: [href, null], signers: SIGNERS, method: null } }));
+    expect(html).not.toMatch(/<button[^>]*>送簽<\/button>/);
+    expect(html).toContain(`aria-label="繼續編輯：選簽署方式"`);
+    expect(html).toContain(`href="${href}"`);
+    expect(html.indexOf('選簽署方式')).toBeLessThan(html.indexOf('租金還沒填'));
   });
 
   it('簽署中：只有撤回，是危險樣式的次要按鈕，不是主要按鈕', () => {

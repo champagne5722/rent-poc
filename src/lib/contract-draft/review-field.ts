@@ -38,13 +38,13 @@ export function afterRecorded(on: string, at: string | null): ReviewRecord {
   return { on, at, cleared: false };
 }
 
-/** 「送簽前還差」要列的審閱期項目。沒有（已滿、不受閘門管、紙本）回 null。 */
+/** 「送簽前還差」要列的審閱期項目。只擋線上簽署：紙本與還沒選簽署方式（null，#1137）、已滿、不受閘門管時回 null。 */
 export function reviewMissingItem(
   contract: Pick<Contract, 'contract_type' | 'review_delivered_on'>,
-  method: 'online' | 'paper',
+  method: 'online' | 'paper' | null,
   now: Date,
 ): { text: string } | null {
-  if (method === 'paper') return null;
+  if (method !== 'online') return null;
   const reason = reviewPeriodSendReasons(contract, now)[0];
   if (!reason) return null;
   if (reason.code === 'review_not_delivered') return { text: '還沒記錄交付契約全文的日期' };

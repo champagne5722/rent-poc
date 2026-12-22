@@ -39,6 +39,7 @@ describe('reviewMissingItem：和送簽 API 的審閱期判斷一致', () => {
   it('審閱期未滿：列入並寫可簽日', () => expect(reviewMissingItem(c('lease', '2026-12-20'), 'online', now)?.text).toBe('審閱期還沒滿，最早 12 月 24 日能送簽。'));
   it('審閱期已滿：不列入', () => expect(reviewMissingItem(c('lease', '2026-12-10'), 'online', now)).toBeNull());
   it('紙本不受審閱期管', () => expect(reviewMissingItem(c('lease', null), 'paper', now)).toBeNull());
+  it('還沒選簽署方式：審閱期只擋線上，不列入（#1137）', () => expect(reviewMissingItem(c('lease', null), null, now)).toBeNull());
   it('每一種合約種類的結果都和 reviewPeriodSendReasons 一致', () => {
     for (const type of ['lease', 'sublease', 'management', 'letting_mandate', 'master_lease'] as const)
       for (const on of [null, '2026-12-20', '2026-12-10'])

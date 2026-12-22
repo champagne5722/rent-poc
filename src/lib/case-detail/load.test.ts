@@ -6,6 +6,7 @@ import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
+import { setDraftSigningMethod } from '../contracts';
 import { moveDocument, saveDocumentDraft } from '../case-documents/repository';
 import { insertSignTask } from '../signing-module/sign-task-store';
 import { readCaseDetail } from './load';
@@ -455,10 +456,13 @@ describe('案件詳情的主要動作（#945）', () => {
     const requester = (await inA((tx) => tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 LIMIT 1`, [caseId]))).rows[0].party_id;
     await withTx({ kind: 'org', orgId: orgA, partyId: requester }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = $2 WHERE case_id = $1`, [caseId, on]));
   };
-  const draftCase = async () => {
+  /** method 是 null 時是剛建立、還沒選簽署方式的草稿（#1137）。 */
+  const draftCase = async (method: 'online' | 'paper' | null = 'online') => {
     const { caseId, contractId } = await inA(async (tx) => {
       const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
-      return { caseId, contractId: await contract(tx, caseId, 'lease') };
+      const contractId = await contract(tx, caseId, 'lease');
+      if (method) await setDraftSigningMethod(tx, contractId, method);
+      return { caseId, contractId };
     });
     return { caseId, contractId };
   };
@@ -484,6 +488,39 @@ describe('案件詳情的主要動作（#945）', () => {
     const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: new Date('2026-12-18T04:00:00Z'), can: can() })))!;
     expect(view.mainAction).toMatchObject({ keys: [], primary: null });
     expect(view.mainAction!.sendPlan?.blockers.join('|')).toContain('2026-12-21');
+  });
+
+  describe('送簽前還差：還沒選、線上、紙本（#1137）', () => {
+    const planOf = async (method: 'online' | 'paper' | null) => {
+      const { caseId, contractId } = await draftCase(method);
+      const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: new Date('2026-12-18T04:00:00Z'), can: can() })))!;
+      return { contractId, action: view.mainAction!, plan: view.mainAction!.sendPlan! };
+    };
+    const ONLINE_ONLY = /簽署區域|交付|審閱/;
+
+    it('還沒選：第一項是選簽署方式，連到續編頁的簽署區；不列簽名框與交付日；沒有送簽', async () => {
+      const { contractId, action, plan } = await planOf(null);
+      expect(action).toMatchObject({ keys: [], primary: null });
+      expect(plan.method).toBeNull();
+      expect(plan.blockers[0]).toBe('選簽署方式');
+      expect(plan.links?.[0]).toBe(`/contracts/${contractId}/edit#signature-area`);
+      expect(plan.blockers.join('|')).not.toMatch(ONLINE_ONLY);
+    });
+
+    it('選了線上：沒有選簽署方式，列出簽名框與交付日', async () => {
+      const { plan } = await planOf('online');
+      expect(plan.method).toBe('online');
+      expect(plan.blockers).not.toContain('選簽署方式');
+      expect(plan.blockers.join('|')).toMatch(/簽署區域/);
+      expect(plan.blockers.join('|')).toMatch(/交付/);
+    });
+
+    it('選了紙本：沒有選簽署方式，也不列簽名框與交付日', async () => {
+      const { plan } = await planOf('paper');
+      expect(plan.method).toBe('paper');
+      expect(plan.blockers).not.toContain('選簽署方式');
+      expect(plan.blockers.join('|')).not.toMatch(ONLINE_ONLY);
+    });
   });
 
   it('簽署中的合約：只有撤回，沒有主要動作', async () => {

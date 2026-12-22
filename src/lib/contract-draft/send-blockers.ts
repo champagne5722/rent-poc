@@ -2,6 +2,7 @@ import { blockerLinkOf, blockerOwnerOf } from '../contract-doc/send-plan';
 import { signatureBoxBlockers } from '../contract-doc/signature-blockers';
 import { missingFieldsForSendOf } from '../contract-types';
 import type { SendCheckReason } from '../contracts/send-check';
+import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
 import type { MandateItem } from '../mandate-schedule';
 import type { PdfPageMap } from '../pdf-layout';
 import { reviewPeriodSendReasons } from '../send-preconditions';
@@ -13,7 +14,7 @@ import { tenantEmailUnsaved } from './values';
 // 草稿續編頁的「送簽前還差」（#1167）。清單由兩份來源合併：
 // 1. 送簽前檢查（lib/contracts/send-check，GET /api/contracts/[id]/send-check）：和送簽 API 同一份判斷，含出租權源、執業人員、不動產說明書、期間重疊。
 // 2. 畫面即時算的缺項（欄位、簽名框、審閱期）：用送簽 API 的同一組檢查函式，讓使用者邊填邊看到變化；檢查要存檔後才重新讀。
-// 原因相同時以送簽前檢查為準，不重複列。畫面只有在送簽前檢查「已是最新、可以送簽」而且沒有任何缺項時才說可以送簽。
+// 原因相同時以送簽前檢查為準，不重複列。檢查是改選簽署方式之前的結果時，不屬於目前選擇的項目不列（#1137）。畫面只有在送簽前檢查「已是最新、可以送簽」而且沒有任何缺項時才說可以送簽。
 // 純函式，沒有 I/O。
 
 export interface DraftBlockerItem {
@@ -35,6 +36,17 @@ export interface DraftBlockerList {
 }
 
 const REVIEW_CODES: readonly string[] = ['review_not_delivered', 'review_period_open'];
+
+/** 只屬於一種簽署方式的原因碼。剛改選、檢查還沒更新時，用它去掉不屬於目前選擇的項目；檢查本身不看這兩份清單。 */
+const ONLINE_ONLY_CODES: readonly string[] = ['signature_field_missing', 'status_annex_signature_missing', 'proxy_owner_online_sign_unavailable', ...REVIEW_CODES];
+const PAPER_ONLY_CODES: readonly string[] = ['paper_not_supported', 'paper_no_counterparty'];
+
+function appliesToMethod(code: string, method: 'online' | 'paper' | null): boolean {
+  if (code === 'signing_method_required') return method === null;
+  if (ONLINE_ONLY_CODES.includes(code)) return method === 'online';
+  if (PAPER_ONLY_CODES.includes(code)) return method === 'paper';
+  return true;
+}
 
 /** 簽名框與審閱期：兩份來源的說明文字寫法不同，所以檢查只要列了這一類，畫面算的同類項目就整類不列（每個席位各一項，不互相吞掉）。 */
 function categoryOf(reason: SendCheckReason): string | null {
@@ -67,7 +79,8 @@ export interface LocalDraftInput {
   /** 畫面目前的合約（欄位、簽名框、審閱交付日、簽署方式都是畫面上的值）。 */
   contract: Contract;
   mandateItems: readonly MandateItem[] | null;
-  method: 'online' | 'paper';
+  /** null 是還沒選（#1137）：第一項列「選簽署方式」，不列只屬於線上的簽名框與審閱期。 */
+  method: 'online' | 'paper' | null;
   pages: Pick<PdfPageMap, 'statusAnnexPage'> | null | undefined;
   now: Date;
 }
@@ -80,9 +93,10 @@ export function localDraftReasons({ contract, mandateItems, method, pages, now }
   } catch {
     labels = [];
   }
-  const reasons: SendCheckReason[] = labels.map((field) => ({ code: 'fields_missing', message: `${field}還沒填`, field }));
+  const reasons: SendCheckReason[] = method === null ? [{ code: 'signing_method_required', message: SIGNING_METHOD_TEXT.required }] : [];
+  for (const field of labels) reasons.push({ code: 'fields_missing', message: `${field}還沒填`, field });
   for (const message of signatureBoxBlockers(contract, pages)) reasons.push({ code: message.endsWith('還沒有簽名框') ? 'signature_field_missing' : 'status_annex_signature_missing', message });
-  // 紙本不受審閱期的閘門管；包租不套審閱期（#1164、#910）
+  // 只有線上受審閱期的閘門管；包租不套審閱期（#1164、#910）
   const item = reviewMissingItem(contract, method, now);
   if (item) reasons.push({ code: reviewPeriodSendReasons(contract, now)[0]?.code ?? 'review_not_delivered', message: item.text } as SendCheckReason);
   return reasons;
@@ -100,7 +114,8 @@ export interface MergeInput {
 }
 
 export function mergeDraftBlockers({ contract, mandateItems, caseId, check, local, tenantLock }: MergeInput): DraftBlockerList {
-  const reasons: SendCheckReason[] = [...(check?.reasons ?? [])];
+  const method = contract.signing_method ?? null;
+  const reasons: SendCheckReason[] = (check?.reasons ?? []).filter((r) => appliesToMethod(r.code, method));
   const seen = new Set(reasons.map(keyOf));
   const checkedCategories = new Set(reasons.map(categoryOf).filter((c): c is string => c !== null));
   for (const r of local) {
