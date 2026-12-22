@@ -6,6 +6,17 @@ import { redact, scrubLinks } from './demo-acceptance-core.mjs';
 // - 失敗的那一步也留一張截圖，看得出停在哪個畫面。
 // - 失敗原因與摘要不得含密碼、驗證碼、token 與簽署連結的完整網址。
 
+/**
+ * 簽署連結之外，再遮 email 與六位數驗證碼。驗證碼只遮「有標示」的：驗證碼、OTP、code 後面的六位數字，或夾在標籤之間的六位數字（>123456<，/demo/otp 頁的樣子）。
+ * 不遮沒有標示的六位數字：金額（600000）、日期與地址裡的數字不能被誤遮。
+ */
+export function scrubWalkthroughText(text) {
+  return scrubLinks(text)
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '***')
+    .replace(/(驗證碼|otp|passcode|code)(\s*[:：=是為]?\s*["'「]?)\d{6}(?!\d)/gi, '$1$2***')
+    .replace(/(?<=>)\d{6}(?=<)/g, '***');
+}
+
 export const BUSINESSES = [
   { key: 'lease', label: '租賃' },
   { key: 'management', label: '委託管理' },
@@ -23,7 +34,23 @@ export const REQUIRED_SHOTS = [
   { id: 'sublet-asset-list', business: 'sublease', description: '整戶分租後的資產列表' },
   { id: 'sublet-asset-detail', business: 'sublease', description: '整戶分租後的資產詳情' },
   { id: 'sublease-consent-delivery', business: 'sublease', description: '轉租送簽時每位承租人的附件二交付狀態' },
+  // 執業人員簽章區（#1282）與交付日（#1164）：指派選到一半、存好、重新整理後還在；沒選完時離開的兩種提醒；指派使交付日被清空（包租）；改租期迄日使交付日被清空（委託租賃）
+  { id: 'practitioner-incomplete', business: 'master_lease', description: '指派選到一半：頁首狀態與「送簽前還差」（清單有尚未指派的項目）' },
+  { id: 'leave-notice-list', business: 'master_lease', description: '指派沒選完，點「送簽前還差」的離開連結：提醒在連結旁' },
+  { id: 'leave-notice-footer', business: 'management', description: '指派沒選完，按「儲存並回到文件頁」：提醒在按鈕旁' },
+  { id: 'practitioner-saved', business: 'master_lease', description: '指派選完並存好' },
+  { id: 'practitioner-after-reload', business: 'master_lease', description: '重新整理後指派還在' },
+  { id: 'review-cleared-after-assign', business: 'master_lease', description: '包租先記錄選填的交付日，再指派執業人員，交付日被清空，畫面跟著更新' },
+  { id: 'review-cleared-after-edit', business: 'letting_mandate', description: '改租期迄日後，交付日被清空，畫面跟著更新，重填後記錄' },
 ];
+
+/** 票 #1278 驗收條件：這四步必須走畫面，不得用 API 準備。步驟名稱含這些詞的，方式必須是 screen。 */
+export const DRAFT_PREPARATION = ['填契約欄位', '指派執業人員', '放簽名框', '記錄交付契約全文的日期'];
+
+/** 方式是 API、名稱卻屬於草稿四步的步驟。 */
+export function draftPrepOnApi(steps) {
+  return steps.filter((s) => s.mode === 'api' && DRAFT_PREPARATION.some((word) => s.label.includes(word)));
+}
 
 /** 截圖檔名：業務代號/兩位序號-步驟名稱。步驟名稱的符號與路徑字元換成連字號。 */
 export function shotFileName(businessKey, n, label) {
@@ -34,21 +61,21 @@ export function shotFileName(businessKey, n, label) {
   return `${businessKey}/${String(n).padStart(2, '0')}-${slug || 'step'}.png`;
 }
 
-/**
- * @param shoot 拍一張截圖到指定的相對檔名（由呼叫端綁定頁面與輸出目錄）。
- * @param secrets 失敗原因寫進紀錄前先遮掉的值。
- */
 /** 單步的時間上限：畫面步驟 120 秒，API 與簽署步驟 240 秒。步驟可用 timeoutMs 覆寫（示範站的簽署最長 30 分鐘）。 */
 export const STEP_TIMEOUT_MS = { screen: 120_000, api: 240_000 };
 
 /**
- * @param {{ shoot: (file: string) => Promise<void>, secrets?: string[], onUpdate?: (key: string, snapshot: any) => void, stepTimeoutMs?: { screen: number, api: number } }} options
+ * 步驟紀錄器。
+ * shoot：拍一張截圖到指定的相對檔名（由呼叫端綁定頁面與輸出目錄）。
+ * secrets：失敗原因寫進紀錄前先遮掉的值。傳入的陣列可以事後再加值（帳號建好之後才知道 email），每次遮罩都讀當下的內容。
+ * onTimeout：步驟逾時、失敗截圖拍完之後呼叫。逾時的操作還在原來的頁面上跑，呼叫端在這裡關掉那個頁面，後面的業務才不受干擾。
+ * @param {{ shoot: (file: string) => Promise<void>, secrets?: string[], onUpdate?: (key: string, snapshot: any) => void, stepTimeoutMs?: { screen: number, api: number }, onTimeout?: (key: string, step: any) => Promise<void> | void }} options
  */
-export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepTimeoutMs = STEP_TIMEOUT_MS }) {
+export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepTimeoutMs = STEP_TIMEOUT_MS, onTimeout = () => {} }) {
   const businesses = [];
   const steps = [];
   // 終端機色碼（ESC[...m）會讓摘要的錯誤訊息變成亂碼，先拿掉
-  const clean = (text) => scrubLinks(redact(String(text).replace(/\u001b\[[0-9;]*m/g, ''), secrets)).slice(0, 300);
+  const clean = (text) => scrubWalkthroughText(redact(String(text).replace(/\u001b\[[0-9;]*m/g, ''), secrets)).slice(0, 300);
 
   async function takeShot(key, n, label) {
     try {
@@ -74,11 +101,17 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
         n += 1;
         const started = Date.now();
         let timer;
+        let timedOut = false;
         try {
+          const running = Promise.resolve().then(run);
+          running.catch(() => {}); // 逾時之後原操作才失敗時，不讓它變成沒人接的例外
           await Promise.race([
-            run(),
+            running,
             new Promise((_, reject) => {
-              timer = setTimeout(() => reject(new Error(`逾時：這一步超過 ${Math.round(timeoutMs / 1000)} 秒`)), timeoutMs);
+              timer = setTimeout(() => {
+                timedOut = true;
+                reject(new Error(`逾時：這一步超過 ${Math.round(timeoutMs / 1000)} 秒`));
+              }, timeoutMs);
             }),
           ]);
           clearTimeout(timer);
@@ -91,6 +124,13 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
           record.ok = false;
           record.stoppedAt = step;
           publish(false);
+          if (timedOut) {
+            try {
+              await onTimeout(key, step);
+            } catch {
+              // 收拾失敗不改變這一步的結果
+            }
+          }
           throw new Stop(step.detail);
         }
         const file = shot ? await takeShot(key, n, label) : null;
@@ -149,8 +189,12 @@ export function fromSnapshots(snapshots) {
 
 const cell = (text) => String(text).replaceAll('|', '\\|');
 
-/** workflow 的步驟摘要（Markdown）。target 是 local（PR 當下的程式）或 demo（示範站）。 */
-export function renderWalkthroughSummary(recorder, { target, commit }) {
+/**
+ * workflow 的步驟摘要（Markdown）。target 是 local（PR 當下的程式）或 demo（示範站）。skipped 是畫面上沒有而略過的欄位，依業務。
+ * @param {any} recorder
+ * @param {{ target: string, commit: string, skipped?: Array<{ business: string, fields: string[] }> }} options
+ */
+export function renderWalkthroughSummary(recorder, { target, commit, skipped = [] }) {
   const done = new Map(recorder.businesses().map((b) => [b.key, b]));
   const lines = [`## 五種業務走查（對象：${target === 'demo' ? '示範站' : 'PR 當下的程式，簽署走 mock'}，commit：${commit || '未知'}）`, '', '| 業務 | 結果 | 說明 |', '|---|---|---|'];
   for (const { key, label } of BUSINESSES) {
@@ -173,6 +217,16 @@ export function renderWalkthroughSummary(recorder, { target, commit }) {
   if (gaps.length > 0) {
     lines.push('', '### 目前用 API 代替、還沒走畫面的步驟', '');
     for (const s of gaps) lines.push(`- ${BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.gap)}）`);
+  }
+  const onApi = draftPrepOnApi(recorder.steps());
+  if (onApi.length > 0) {
+    lines.push('', '### 草稿四步沒有走畫面', '');
+    for (const s of onApi) lines.push(`- ${BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}`);
+  }
+  const skippedLines = skipped.filter((x) => x.fields.length > 0);
+  if (skippedLines.length > 0) {
+    lines.push('', '### 畫面上沒有的欄位（略過）', '');
+    for (const x of skippedLines) lines.push(`- ${BUSINESSES.find((b) => b.key === x.business)?.label ?? x.business}：${x.fields.map(cell).join('、')}`);
   }
   const missing = missingShots(recorder.steps());
   if (missing.length > 0) lines.push('', '### 缺少的截圖', '', ...missing.map((m) => `- ${m.description}（${m.id}）`));

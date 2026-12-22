@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # scripts/pg-test.sh 與 scripts/lib/pg-test-container.sh 的測試（#1191）。
+# #1308 起也涵蓋兩支本機演練（scripts/demo-backfill/rehearse-local.sh、scripts/demo-reset/rehearse-local.sh）
+# 與映像冒煙測試（deploy/smoke-test.sh）的容器與匿名儲存區清理，都用同一個替身 docker。
 # 執行：scripts/pg-test.test.sh（npm run test:scripts 會跑）
 # 全程用替身的 docker 指令（放在暫存目錄、排在 PATH 最前面），不呼叫真的 docker，也不跑 vitest。
 set -u
@@ -14,17 +16,54 @@ bad() { failed=$((failed + 1)); echo "FAIL $1"; shift; [ $# -gt 0 ] && echo "   
 expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "預期「$2」，實際「$3」"; fi; }
 
 # 替身 docker：容器清單在 $FAKE_DOCKER_STATE/containers（一行一個名稱），所有呼叫記在 $FAKE_DOCKER_STATE/calls。
+# 匿名儲存區記在 $FAKE_DOCKER_STATE/volumes（一行「<容器名稱>」）：docker run 與 docker create 建立容器時一起建一個；
+# docker rm 只有帶 -v（含 -fv 這種合併旗標）或 --volumes 時才一起刪，沒帶就留下，和真的 docker 一樣。
+# 有名稱的儲存區替身不模擬；測試只斷言沒有任何 docker volume 與 prune 呼叫。
+# docker run 或 docker create 的名稱已存在時失敗（結束碼 125，不改任何狀態），和真的 docker 撞名時一樣。
+# FAKE_DOCKER_RUN_FAIL_GLOB=<萬用字元>：docker run 或 docker start 符合該名稱時，容器與匿名儲存區都已建立，
+#   但回傳 125（例如 port 被占用）。
+# FAKE_DOCKER_RACE_NAME=<名稱>：第一次 docker ps -a 回答完之後，容器 <名稱> 與它的匿名儲存區才出現，
+#   模擬別的執行在「檢查同名」與「建立容器」之間建了同名容器。
 FAKEBIN="$TMP/bin"; mkdir -p "$FAKEBIN"
 cat > "$FAKEBIN/docker" <<'DOCKER'
 #!/usr/bin/env bash
 s=$FAKE_DOCKER_STATE
 echo "$*" >> "$s/calls"
-touch "$s/containers"
+touch "$s/containers" "$s/volumes"
 case "$1" in
   info) exit 0 ;;
-  ps) [ -n "${FAKE_DOCKER_PS_FAIL:-}" ] && exit 1; cat "$s/containers" ;;
-  rm) name=${*: -1}; grep -vx "$name" "$s/containers" > "$s/containers.new"; mv "$s/containers.new" "$s/containers" ;;
-  run) shift; while [ $# -gt 0 ]; do [ "$1" = "--name" ] && { echo "$2" >> "$s/containers"; break; }; shift; done ;;
+  ps) [ -n "${FAKE_DOCKER_PS_FAIL:-}" ] && exit 1
+      # 沒有 -a 時只列執行中的容器（$s/stopped 裡的名稱視為已停止）；有 -a 全列
+      if [[ " $* " == *" -a "* ]]; then
+        cat "$s/containers"
+        if [ -n "${FAKE_DOCKER_RACE_NAME:-}" ] && [ ! -e "$s/raced" ]; then
+          touch "$s/raced"; echo "$FAKE_DOCKER_RACE_NAME" >> "$s/containers"; echo "$FAKE_DOCKER_RACE_NAME" >> "$s/volumes"
+        fi
+      else touch "$s/stopped"; grep -vxFf "$s/stopped" "$s/containers"; fi ;;
+  rm)
+    shift; withvol=0; names=()
+    for a in "$@"; do
+      case "$a" in
+        --volumes) withvol=1 ;;
+        --*) ;;
+        -*) case "$a" in *v*) withvol=1 ;; esac ;;
+        *) names+=("$a") ;;
+      esac
+    done
+    for name in "${names[@]}"; do
+      grep -qx "$name" "$s/containers" || continue
+      grep -vx "$name" "$s/containers" > "$s/containers.new"; mv "$s/containers.new" "$s/containers"
+      if [ "$withvol" = 1 ]; then grep -vx "$name" "$s/volumes" > "$s/volumes.new"; mv "$s/volumes.new" "$s/volumes"; fi
+    done ;;
+  run|create)
+    verb=$1; shift; name=""
+    while [ $# -gt 0 ]; do [ "$1" = "--name" ] && { name=$2; break; }; shift; done
+    grep -qx "$name" "$s/containers" && { echo "Conflict. The container name \"$name\" is already in use" >&2; exit 125; }
+    echo "$name" >> "$s/containers"; echo "$name" >> "$s/volumes"
+    [ "$verb" = run ] && [ -n "${FAKE_DOCKER_RUN_FAIL_GLOB:-}" ] && [[ "$name" == $FAKE_DOCKER_RUN_FAIL_GLOB ]] && exit 125 ;;
+  start)
+    name=${*: -1}
+    [ -n "${FAKE_DOCKER_RUN_FAIL_GLOB:-}" ] && [[ "$name" == $FAKE_DOCKER_RUN_FAIL_GLOB ]] && exit 125 ;;
   exec) exit 0 ;;
 esac
 exit 0
@@ -40,6 +79,7 @@ new_case() {
   export PG_TEST_STATE_DIR=$CASE/state
   unset TEST_DATABASE_URL PG_TEST_KEEP PG_TEST_CONTAINER PG_TEST_PORT
 }
+volumes() { tr '\n' ' ' < "$FAKE_DOCKER_STATE/volumes" 2>/dev/null | sed 's/ $//'; }
 containers() { tr '\n' ' ' < "$FAKE_DOCKER_STATE/containers" 2>/dev/null | sed 's/ $//'; }
 # 呼叫 pg-test.sh：略過排程（HEAVY_HELD）與 vitest（PG_TEST_RUN_CMD 取代 vitest 與數量檢查）。
 # 替身 docker 經 PG_TEST_PATH_PREFIX 排在 PATH 最前面（腳本自己的 Homebrew 路徑排在它後面）。
@@ -81,7 +121,7 @@ new_case
 run_script PG_TEST_CONTAINER=c1 PG_TEST_KEEP=1 > "$CASE/out" 2>&1; rc=$?
 expect_eq "KEEP：結束碼 0" 0 "$rc"
 expect_eq "KEEP：容器保留" "c1" "$(containers)"
-grep -q "docker rm -f c1" "$CASE/out" && ok "KEEP：印出容器名稱與移除指令" || bad "KEEP：印出容器名稱與移除指令" "$(cat "$CASE/out")"
+grep -q "docker rm -f -v c1" "$CASE/out" && ok "KEEP：印出容器名稱與連匿名儲存區一起移除的指令" || bad "KEEP：印出容器名稱與連匿名儲存區一起移除的指令" "$(cat "$CASE/out")"
 # 啟動前清同名舊容器的 rm 是允許的；啟動之後不得再有 rm
 sed -n '/^run /,$p' "$FAKE_DOCKER_STATE/calls" | grep -q "^rm " && bad "KEEP：啟動後不得呼叫 rm" || ok "KEEP：啟動後沒有呼叫 rm"
 # 保留的容器，下一次不設 KEEP 的執行會重用並移除
@@ -148,6 +188,7 @@ for sig in INT TERM; do
   # 外層函式的子 shell 先結束，腳本的清理可能還在跑：等整個群組都結束（最多 10 秒）
   n=0; while pgrep -g "$pid" >/dev/null 2>&1 && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
   expect_eq "收到 $sig：容器已刪除" "" "$(containers)"
+  expect_eq "收到 $sig：匿名儲存區也清掉" "" "$(volumes)"
   expect_eq "收到 $sig：名額目錄沒有殘留使用者" 0 "$(ls "$PG_TEST_STATE_DIR/c1.users" 2>/dev/null | wc -l | tr -d ' ')"
 done
 set +m
@@ -219,6 +260,122 @@ start=$SECONDS
 PATH="$FAKEBIN:$PATH" PGC_LOCK_WAIT_SEC=5 bash -c '. "$1"; _pgc_lock "$(_pgc_dir)/c1.lock"; pgc_release c1 0' _ "$LIB" >/dev/null 2>&1
 expect_eq "持鎖時清理：容器已刪除" "" "$(containers)"
 [ $((SECONDS - start)) -lt 3 ] && ok "持鎖時清理：沒有等鎖逾時" || bad "持鎖時清理：沒有等鎖逾時"
+
+# --- 14 匿名儲存區一起清掉（#1308） ---
+# 正常結束：執行前後匿名儲存區數量相同
+new_case
+run_script PG_TEST_CONTAINER=c1 > /dev/null 2>&1
+expect_eq "匿名儲存區：新啟動的容器跑完，匿名儲存區一起刪除" "" "$(volumes)"
+# 重用既有容器：跑完匿名儲存區一起刪除
+new_case
+echo c1 > "$FAKE_DOCKER_STATE/containers"; echo c1 > "$FAKE_DOCKER_STATE/volumes"
+run_script PG_TEST_CONTAINER=c1 > /dev/null 2>&1
+expect_eq "匿名儲存區：重用既有容器，跑完匿名儲存區一起刪除" "" "$(volumes)"
+# 測試失敗
+new_case
+RUN_CMD="exit 7" run_script PG_TEST_CONTAINER=c1 > /dev/null 2>&1
+expect_eq "匿名儲存區：測試失敗也清掉" "" "$(volumes)"
+# 啟動前清同名舊容器（已停止，所以 docker ps 看不到它）時，舊容器的匿名儲存區一起清掉
+new_case
+echo c1 > "$FAKE_DOCKER_STATE/containers"; echo c1 > "$FAKE_DOCKER_STATE/volumes"; echo c1 > "$FAKE_DOCKER_STATE/stopped"
+A=$(live_pid)
+lib "$A" pgc_acquire c1 54399 >/dev/null
+expect_eq "匿名儲存區：啟動前清舊容器，舊匿名儲存區不留下（只剩新的一個）" "c1" "$(volumes)"
+lib "$A" pgc_release c1 0 >/dev/null
+expect_eq "匿名儲存區：新容器結束後也清掉" "" "$(volumes)"
+kill "$A" 2>/dev/null
+# KEEP=1：匿名儲存區跟容器一起保留，下一次不設 KEEP 的執行清掉
+new_case
+run_script PG_TEST_CONTAINER=c1 PG_TEST_KEEP=1 > /dev/null 2>&1
+expect_eq "匿名儲存區：KEEP=1 時保留" "c1" "$(volumes)"
+run_script PG_TEST_CONTAINER=c1 > /dev/null 2>&1
+expect_eq "匿名儲存區：KEEP 之後不設 KEEP 的執行清掉" "" "$(volumes)"
+# docker run 建了容器卻啟動失敗（例如 port 被占用）：容器與匿名儲存區都不留下
+new_case
+FAKE_DOCKER_RUN_FAIL_GLOB=c1 run_script PG_TEST_CONTAINER=c1 > /dev/null 2>&1; rc=$?
+expect_eq "啟動失敗：結束碼 70" 70 "$rc"
+expect_eq "啟動失敗：容器不留下" "" "$(containers)"
+expect_eq "啟動失敗：匿名儲存區不留下" "" "$(volumes)"
+# 不動別人的容器、驗證容器與有名稱的儲存區：匿名儲存區只清自己的，也不呼叫 docker volume 與 prune
+new_case
+printf 'rentpoc-pg-verify\nother\n' > "$FAKE_DOCKER_STATE/containers"; printf 'rentpoc-pg-verify\nother\n' > "$FAKE_DOCKER_STATE/volumes"
+run_script PG_TEST_CONTAINER=c1 > /dev/null 2>&1
+expect_eq "不動別人：驗證容器與別人的容器、匿名儲存區都還在" "rentpoc-pg-verify other|rentpoc-pg-verify other" "$(containers)|$(volumes)"
+grep -q "^volume \|prune" "$FAKE_DOCKER_STATE/calls" && bad "不得呼叫 docker volume 或 prune" || ok "沒有呼叫 docker volume 或 prune"
+
+# 印出的移除指令：等不到鎖、刪除失敗兩處也要帶 -v
+new_case
+echo c1 > "$FAKE_DOCKER_STATE/containers"
+mkdir -p "$PG_TEST_STATE_DIR"; ln -s "$$" "$PG_TEST_STATE_DIR/c1.lock"   # 鎖的持有者是這支測試自己（活著），等鎖逾時
+PATH="$FAKEBIN:$PATH" PGC_LOCK_WAIT_SEC=0 PGC_ME=$$ bash -c '. "$1"; _pgc_unlock() { :; }; pgc_release c1 0' _ "$LIB" > "$CASE/out" 2>&1
+grep -q "docker rm -f -v c1" "$CASE/out" && ok "等不到鎖：印出的移除指令帶 -v" || bad "等不到鎖：印出的移除指令帶 -v" "$(cat "$CASE/out")"
+new_case
+echo c1 > "$FAKE_DOCKER_STATE/containers"
+cat > "$CASE/failrm" <<'FR'
+#!/usr/bin/env bash
+[ "$1" = rm ] && exit 1
+exec "$FAKEBIN/docker" "$@"
+FR
+mkdir -p "$CASE/bin2"; cp "$CASE/failrm" "$CASE/bin2/docker"; chmod +x "$CASE/bin2/docker"
+PATH="$CASE/bin2:$PATH" FAKEBIN=$FAKEBIN bash -c '. "$1"; pgc_release c1 0' _ "$LIB" > "$CASE/out" 2>&1
+grep -q "docker rm -f -v c1" "$CASE/out" && ok "刪除失敗：印出的移除指令帶 -v" || bad "刪除失敗：印出的移除指令帶 -v" "$(cat "$CASE/out")"
+
+# --- 15 兩支演練腳本：結束（含中途失敗）時容器與匿名儲存區都清掉 ---
+# 替身 docker 以匯出的函式提供，函式比 PATH 優先（腳本自己會把 /opt/homebrew/bin 放到 PATH 最前面）。
+# 先確認子行程的 docker 真的是替身；不是就整段不跑，避免碰到真的容器。
+export FAKEBIN
+docker() { "$FAKEBIN/docker" "$@"; }
+export -f docker
+[ "$(bash -c 'type -t docker')" = function ] || { echo "替身 docker 函式沒有匯出，停止"; exit 2; }
+# 補資料演練：容器啟動後，故意用不存在的 OLD_SEED_REF 讓它在 git archive 失敗，走中途失敗的清理
+new_case
+HEAVY_HELD=$$ OLD_SEED_REF=no-such-ref-1308 TMPDIR=$CASE "$HERE/demo-backfill/rehearse-local.sh" > "$CASE/out" 2>&1; rc=$?
+[ "$rc" != 0 ] && ok "補資料演練：中途失敗，結束碼非 0" || bad "補資料演練：中途失敗，結束碼非 0" "$(tail -5 "$CASE/out")"
+grep -q "^create .*--name rentpoc-1091-rehearsal" "$FAKE_DOCKER_STATE/calls" && ok "補資料演練：有走到啟動容器" || bad "補資料演練：有走到啟動容器" "$(tail -5 "$CASE/out")"
+expect_eq "補資料演練：容器清掉" "" "$(containers)"
+expect_eq "補資料演練：匿名儲存區清掉" "" "$(volumes)"
+# 重建演練：第一個容器啟動後，第二個 docker run 建了容器但失敗
+new_case
+FAKE_DOCKER_RUN_FAIL_GLOB=rentpoc-860-verify REHEARSAL_DIR=$CASE/rehearsal-1308 "$HERE/demo-reset/rehearse-local.sh" > "$CASE/out" 2>&1; rc=$?
+[ "$rc" != 0 ] && ok "重建演練：第二個容器啟動失敗，結束碼非 0" || bad "重建演練：第二個容器啟動失敗，結束碼非 0"
+expect_eq "重建演練：兩個容器都清掉" "" "$(containers)"
+expect_eq "重建演練：兩個匿名儲存區都清掉" "" "$(volumes)"
+# 重建演練：第一個容器就啟動失敗（docker create 已成功、docker start 失敗）
+new_case
+FAKE_DOCKER_RUN_FAIL_GLOB=rentpoc-860-src REHEARSAL_DIR=$CASE/rehearsal-1308 "$HERE/demo-reset/rehearse-local.sh" > "$CASE/out" 2>&1
+expect_eq "重建演練：第一個容器啟動失敗也清掉容器" "" "$(containers)"
+expect_eq "重建演練：第一個容器啟動失敗也清掉匿名儲存區" "" "$(volumes)"
+# 撞名：檢查同名之後、建立容器之前，別的執行建了同名容器。清理不得動對方的容器與匿名儲存區
+new_case
+FAKE_DOCKER_RACE_NAME=rentpoc-860-src REHEARSAL_DIR=$CASE/rehearsal-1308 "$HERE/demo-reset/rehearse-local.sh" > /dev/null 2>&1; rc=$?
+[ "$rc" != 0 ] && ok "重建演練：撞名時結束碼非 0" || bad "重建演練：撞名時結束碼非 0"
+expect_eq "重建演練：撞名時對方的容器與匿名儲存區不動" "rentpoc-860-src|rentpoc-860-src" "$(containers)|$(volumes)"
+# 別人的同名容器已存在：停止，不動它
+new_case
+echo rentpoc-860-src > "$FAKE_DOCKER_STATE/containers"; echo rentpoc-860-src > "$FAKE_DOCKER_STATE/volumes"
+REHEARSAL_DIR=$CASE/rehearsal-1308 "$HERE/demo-reset/rehearse-local.sh" > /dev/null 2>&1; rc=$?
+expect_eq "重建演練：同名容器已存在時停止（65）" 65 "$rc"
+expect_eq "重建演練：別人的容器與匿名儲存區不動" "rentpoc-860-src|rentpoc-860-src" "$(containers)|$(volumes)"
+# 補資料演練撞名：同上
+new_case
+FAKE_DOCKER_RACE_NAME=rentpoc-1091-rehearsal HEAVY_HELD=$$ OLD_SEED_REF=no-such-ref-1308 TMPDIR=$CASE "$HERE/demo-backfill/rehearse-local.sh" > /dev/null 2>&1; rc=$?
+[ "$rc" != 0 ] && ok "補資料演練：撞名時結束碼非 0" || bad "補資料演練：撞名時結束碼非 0"
+expect_eq "補資料演練：撞名時對方的容器與匿名儲存區不動" "rentpoc-1091-rehearsal|rentpoc-1091-rehearsal" "$(containers)|$(volumes)"
+# 補資料演練：docker start 失敗（create 已成功）也清掉
+new_case
+FAKE_DOCKER_RUN_FAIL_GLOB=rentpoc-1091-rehearsal HEAVY_HELD=$$ TMPDIR=$CASE "$HERE/demo-backfill/rehearse-local.sh" > /dev/null 2>&1
+expect_eq "補資料演練：啟動失敗也清掉容器與匿名儲存區" "|" "$(containers)|$(volumes)"
+# 映像冒煙測試（deploy/smoke-test.sh）：PostgreSQL 容器的 docker run 建了容器卻失敗（容器名稱含行程編號，用萬用字元比對），
+# 結束清理要把容器與匿名儲存區都清掉。不跑後面的 migration 與映像。
+new_case
+FAKE_DOCKER_RUN_FAIL_GLOB='rent-poc-smoke-pg-*' "$HERE/../deploy/smoke-test.sh" fake-image > "$CASE/out" 2>&1; rc=$?
+[ "$rc" != 0 ] && ok "冒煙測試：中途失敗，結束碼非 0" || bad "冒煙測試：中途失敗，結束碼非 0"
+grep -q "^run .*--name rent-poc-smoke-pg-" "$FAKE_DOCKER_STATE/calls" && ok "冒煙測試：有走到啟動 PostgreSQL 容器" || bad "冒煙測試：有走到啟動 PostgreSQL 容器" "$(tail -5 "$CASE/out")"
+expect_eq "冒煙測試：容器清掉" "" "$(containers)"
+expect_eq "冒煙測試：匿名儲存區清掉" "" "$(volumes)"
+# 靜態：腳本裡每個 docker rm 都帶 -v（映像容器的重啟前移除沒有匿名儲存區，但一律帶，避免日後有人照抄漏掉）
+grep -n "docker rm" "$HERE/../deploy/smoke-test.sh" | grep -v -e "docker rm -f -v" > "$CASE/bare" ; [ ! -s "$CASE/bare" ] && ok "冒煙測試：所有 docker rm 都帶 -v" || bad "冒煙測試：所有 docker rm 都帶 -v" "$(cat "$CASE/bare")"
+unset -f docker
 
 echo
 echo "通過 $passed，失敗 $failed"

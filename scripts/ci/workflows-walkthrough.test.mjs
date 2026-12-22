@@ -71,7 +71,7 @@ test('測試逾時加總不超過 workflow 逾時（扣掉安裝與建置的 15 
 
 test('走查 workflow 的 paths 涵蓋它依賴的 helper、基準與設定檔，摘要寫 PR 的 head commit', async () => {
   const text = code(await read('.github/workflows/walkthrough.yml'));
-  for (const path of ['e2e/walkthrough/**', 'e2e/helpers/**', 'e2e/baseline/**', 'playwright.config.ts', 'scripts/e2e/**', 'scripts/ci/demo-walkthrough*']) assert.ok(text.includes(`'${path}'`), path);
+  for (const path of ['e2e/walkthrough/**', 'e2e/helpers/**', 'e2e/baseline/**', 'playwright.config.ts', 'scripts/e2e/**', 'scripts/ci/demo-walkthrough*', 'scripts/ci/walkthrough-*.mjs']) assert.ok(text.includes(`'${path}'`), path);
   assert.match(text, /WALK_COMMIT:.*pull_request\.head\.sha/);
 });
 
