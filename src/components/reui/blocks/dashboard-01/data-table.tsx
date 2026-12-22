@@ -12,7 +12,7 @@
 //   Customize Columns 換成 Tasks 工具列的「顯示欄位」選單（data-table-view-options），放在工具列右邊；欄位寫 hidden 的預設不顯示。
 //   欄位依種類畫：物件名稱照原檔 TableCellViewer 的外觀（variant="link" 的按鈕），但它是換頁的連結，範圍蓋滿整列，是這一列唯一的連結；狀態用狀態標籤（顏色和其他頁相同）；金額靠右、有千分位與「元」。
 //   物件名稱太長時截短（Tasks 範例的 max-w-[500px] truncate），滑鼠移到那一列或鍵盤聚焦時，提示寫出被截短的全文；離開後自己收起。
-//   勾選欄只在可勾選多筆時有；分頁列左邊寫已選幾筆（照原檔只算符合目前條件的列），有選的時候接著放批次動作。沒有勾選時寫共幾筆、這一頁是第幾到第幾筆。
+//   勾選欄只在可勾選多筆時有，勾選框外包 24px 見方的 label（點擊範圍到 24px）；分頁列左邊寫已選幾筆（照原檔只算符合目前條件的列），有選的時候接著放批次動作。沒有勾選時寫共幾筆、這一頁是第幾到第幾筆。
 //   排序：資料表寫了第二順序（thenBy）時，換排序後也一直排在最後。
 //   換每頁筆數或換頁後，捲回清單的頂端（原本停在清單底部）。
 //   載入中是骨架列，讀取失敗與本來就沒有資料用 Empty；搜尋或篩選沒有結果用原檔的「No results.」那一列。
@@ -244,9 +244,11 @@ function buildColumns(
   const titleColumn = data.columns.find((c) => c.kind === "title")
   const select: ColumnDef<TasksTableFeatures, ListTableRow> = {
     id: "select",
+    // 勾選框外面包一個 24px 見方的 label：點勾選框周圍也會勾選，可點的範圍到 24px（WCAG 2.5.8），勾選框本身照原檔 16px
     header: ({ table }) => (
-      <div className="flex items-center justify-center">
+      <label htmlFor={`select-all-${data.id}`} className="mx-auto flex size-6 items-center justify-center">
         <Checkbox
+          id={`select-all-${data.id}`}
           checked={
             table.getIsAllPageRowsSelected() ||
             (table.getIsSomePageRowsSelected() && "indeterminate")
@@ -255,16 +257,17 @@ function buildColumns(
           aria-label="選取這一頁"
           disabled={disabled}
         />
-      </div>
+      </label>
     ),
     cell: ({ row }) => (
-      <div className="relative z-10 flex items-center justify-center">
+      <label htmlFor={`select-${data.id}-${row.id}`} className="relative z-10 mx-auto flex size-6 items-center justify-center">
         <Checkbox
+          id={`select-${data.id}-${row.id}`}
           checked={row.getIsSelected()}
           onCheckedChange={(value) => row.toggleSelected(!!value)}
           aria-label={`選取 ${titleColumn ? cellText(row.original.values[titleColumn.key]) : row.id}`}
         />
-      </div>
+      </label>
     ),
     enableSorting: false,
     enableHiding: false,

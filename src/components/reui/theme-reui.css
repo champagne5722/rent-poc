@@ -260,6 +260,12 @@
   color: var(--tone-fg);
 }
 
+/* 官方範例原樣的頁（data-official，#1222）：側欄群組標題的字色。元件原本是 70% 的側欄字色，在側欄底色上只有 3.16:1（axe color-contrast），
+   改用輔助文字色。後台外框的側欄另有自己的規則（theme-linear.css），不受影響 */
+:root:has([data-theme='reui']) [data-official] [data-slot='sidebar-group-label'] {
+  color: var(--ink-hint);
+}
+
 /* 麵包屑的連結：行高 20px，補到點擊目標的最小邊長 */
 :root:has([data-theme='reui']) [data-slot='breadcrumb-link'] {
   display: inline-flex;
@@ -296,9 +302,10 @@
   height: var(--shell-header-height);
 }
 
-/* 按鈕與輸入框：預設同高（--control-height），頁首最重要的按鈕（size="lg"）高一階。下拉選單與輸入群組同高 */
+/* 按鈕與輸入框：預設同高（--control-height），頁首最重要的按鈕（size="lg"）高一階。下拉選單與輸入群組同高。
+   官方範例原樣的頁（data-official，應用組合的 ReUI 版，#1222）的輸入框照官方程式寫的高度（Tasks 的搜尋框 h-8），不蓋掉 */
 :root:has([data-theme='reui']) .cn-button-size-default,
-:root:has([data-theme='reui']) [data-slot='input'],
+:root:has([data-theme='reui']) [data-slot='input']:not([data-official] *),
 :root:has([data-theme='reui']) [data-slot='native-select'],
 :root:has([data-theme='reui']) [data-slot='input-group'],
 :root:has([data-theme='reui']) [data-slot='select-trigger'][data-size='default'] {
@@ -308,8 +315,9 @@
   height: var(--control-height-lg);
 }
 
-/* 只有圖示的按鈕：與預設按鈕同一個高度代號。icon-xs、icon-sm 等小尺寸不動 */
-:root:has([data-theme='reui']) .cn-button-size-icon {
+/* 只有圖示的按鈕：與預設按鈕同一個高度代號。icon-xs、icon-sm 等小尺寸不動。
+   官方範例原樣的頁（data-official，#1222）不套：官方程式自己寫了尺寸（資料表分頁列的 size-8） */
+:root:has([data-theme='reui']) .cn-button-size-icon:not([data-official] *) {
   width: var(--control-height);
   height: var(--control-height);
 }
@@ -350,13 +358,14 @@
   font-weight: var(--weight-strong);
 }
 
-/* 表格的第一格與最後一格：左右內縮與卡片內的文字相同，文字左緣才對齊 */
-:root:has([data-theme='reui']) [data-slot='table-head']:first-child,
-:root:has([data-theme='reui']) [data-slot='table-cell']:first-child {
+/* 表格的第一格與最後一格：左右內縮與卡片內的文字相同，文字左緣才對齊。
+   官方範例原樣的頁（data-official，#1222）不套：表格的列高與內距照官方元件（表頭 h-10 px-2、儲存格 p-2） */
+:root:has([data-theme='reui']) [data-slot='table-head']:first-child:not([data-official] *),
+:root:has([data-theme='reui']) [data-slot='table-cell']:first-child:not([data-official] *) {
   padding-inline-start: var(--card-inset-x);
 }
-:root:has([data-theme='reui']) [data-slot='table-head']:last-child,
-:root:has([data-theme='reui']) [data-slot='table-cell']:last-child {
+:root:has([data-theme='reui']) [data-slot='table-head']:last-child:not([data-official] *),
+:root:has([data-theme='reui']) [data-slot='table-cell']:last-child:not([data-official] *) {
   padding-inline-end: var(--card-inset-x);
 }
 
@@ -388,12 +397,13 @@
   grid-row: 1;
 }
 
-/* 表格：表頭 40px，資料列 44px（寬鬆）或 36px（緊密）。清單的列照資料列的高度。data-density="compact" 的區塊內改用緊密的值 */
-:root:has([data-theme='reui']) [data-slot='table-head'] {
+/* 表格：表頭 40px，資料列 44px（寬鬆）或 36px（緊密）。清單的列照資料列的高度。data-density="compact" 的區塊內改用緊密的值。
+   官方範例原樣的頁（data-official，#1222）不套，照官方元件 */
+:root:has([data-theme='reui']) [data-slot='table-head']:not([data-official] *) {
   height: var(--density-head-height);
   padding-inline: var(--density-cell-padding-x);
 }
-:root:has([data-theme='reui']) [data-slot='table-cell'] {
+:root:has([data-theme='reui']) [data-slot='table-cell']:not([data-official] *) {
   height: var(--density-row-height);
   padding-block: 0;
   padding-inline: var(--density-cell-padding-x);

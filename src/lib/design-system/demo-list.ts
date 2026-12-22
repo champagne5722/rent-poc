@@ -167,17 +167,21 @@ export function demoListComposition({ params }: { params: DemoListParams }): Lis
   const multi = params.select === 'multi';
   const empty = state === 'empty';
   const [updatedOn, ...rest] = [...CONTRACT_COLUMNS].reverse();
-  // 應用組合的 ReUI 版（官方 dashboard-01 的資料表）預設不顯示合約類型與等待天數，從「顯示欄位」打開（#1222）：
-  // 列表用來找一份合約與看它的狀態，靠物件、對象、狀態、月租金與更新日期就夠；合約類型可以用篩選，等待天數只有簽署中的合約有值。
-  // 七欄全開時，1280 寬的表格比內容區寬。
-  const columns = [...rest.reverse(), RENT, updatedOn].map((c) => (c.key === 'type' || c.key === 'wait' ? { ...c, hidden: true } : c));
+  // 應用組合的 ReUI 版（官方 dashboard-01 的資料表）預設只顯示放得下的欄位，其他從「顯示欄位」打開（#1222）。
+  // 官方的側欄寬 288px，1280 寬時內容區只剩 934px；物件欄照官方最寬 500px。實測（勾選欄加上去時）：
+  //   合約五欄（物件、對象、狀態、月租金、更新日期）953px，超出 19px；拿掉對象後放得下。對象可以用搜尋找（搜尋框查物件與對象）。
+  //   合約類型可以用篩選，等待天數只有簽署中的合約有值，這兩欄原本就不顯示。
+  const columns = [...rest.reverse(), RENT, updatedOn].map((c) => (c.key === 'type' || c.key === 'wait' || c.key === 'party' ? { ...c, hidden: true } : c));
+  // 應收款項六欄全開 968px，超出 34px；拿掉期別後放得下。到期日已經寫出是哪一期
+  const allReceivables = receivableTable(empty ? [] : receivableRows());
+  const receivables = { ...allReceivables, columns: allReceivables.columns.map((c) => (c.key === 'period' ? { ...c, hidden: true } : c)) };
   return {
     title: '資料列表',
     crumb: COMPOSITION_CRUMB,
     action: { label: '建立合約', href: `${DETAIL_HREF}?mode=guided` },
     filterLabel: '搜尋與篩選',
     views: [],
-    tables: [contractTable('contracts', '合約', empty ? [] : CONTRACTS.map(contractRow), NO_CONTRACT, columns), receivableTable(empty ? [] : receivableRows())],
+    tables: [contractTable('contracts', '合約', empty ? [] : CONTRACTS.map(contractRow), NO_CONTRACT, columns), receivables],
     modes: {
       label: '勾選方式',
       options: [
