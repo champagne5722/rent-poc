@@ -357,3 +357,19 @@ describe('讀回並行：只採用最新一次', () => {
     expect(loads[0].readback).not.toBeNull();
   });
 });
+
+describe('第一次載入不影響進行中的讀回', () => {
+  it('存檔後的讀回進行中又呼叫 load：讀回照常完成，狀態不卡在讀取中', async () => {
+    let release: (v: { ok: true; payload: PractitionerPayload }) => void = () => undefined;
+    const { assigner, fetchPractitioners, loads, last } = setup('sublease');
+    fetchPractitioners.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    const saving = assigner.assign([full('sub')]);
+    await new Promise((r) => setTimeout(r, 0));
+    await assigner.load();
+    release({ ok: true, payload: payloadOf(OPTIONS.sublease) });
+    await saving;
+    expect(last().kind).toBe('saved');
+    expect(assigner.pending()).toBe(false);
+    expect(loads.some((l) => l.readback !== null)).toBe(true);
+  });
+});

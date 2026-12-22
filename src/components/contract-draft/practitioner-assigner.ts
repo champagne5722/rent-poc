@@ -103,7 +103,8 @@ export function createPractitionerAssigner({ deps, getOptions, onState, onLoaded
 
   /** 讀候選清單與合約欄位。回傳是否兩邊都讀到；這次讀回已被較新的取代時回 null（結果捨棄，由較新的決定狀態）。 */
   async function reload(sinceVersion: number, withReadback: boolean): Promise<boolean | null> {
-    const seq = (loadSeq += 1);
+    // 帶讀回的讀取才算「發出一次讀回」：第一次載入（不讀合約欄位）不取代進行中的讀回，免得讀回被丟掉、狀態卡在讀取中
+    const seq = withReadback ? (loadSeq += 1) : loadSeq;
     const marked = mark?.();
     const [practitioners, back] = await Promise.all([deps.fetchPractitioners(), withReadback ? deps.fetchReadback() : Promise.resolve(undefined)]);
     if (seq !== loadSeq) return null;
