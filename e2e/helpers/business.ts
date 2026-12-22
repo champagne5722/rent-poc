@@ -130,10 +130,11 @@ async function drainDesk(
 // ---------------------------------------------------------------------------
 // 登入與組織
 
-export async function startOwner(browser: Browser, tag: string): Promise<Actor> {
+/** emailLocal：email @ 之前的部分。帳號的顯示名稱取自它（沒有改名的 API），所以走查給像人名的值。 */
+export async function startOwner(browser: Browser, tag: string, emailLocal?: string): Promise<Actor> {
   const context = await newUserContext(browser);
   const page = await context.newPage();
-  const email = `e2e-biz-owner-${tag}-${uniqueSuffix()}@example.com`;
+  const email = `${emailLocal ?? `e2e-biz-owner-${tag}-${uniqueSuffix()}`}@example.com`;
   const orgName = `E2E 屋主 ${tag} ${uniqueSuffix()}`;
   await signIn(page, email);
   await createOwnerOrg(page, orgName);
@@ -147,10 +148,10 @@ function uniqueTaxId(): string {
 }
 
 /** 業者組織：登錄執業主體，送出業別的登錄，平台營運者核對相符。 */
-export async function startPractice(browser: Browser, options: { tag: string; kinds: LicenseKind[] }): Promise<PracticeActor> {
+export async function startPractice(browser: Browser, options: { tag: string; kinds: LicenseKind[]; emailLocal?: string }): Promise<PracticeActor> {
   const context = await newUserContext(browser);
   const page = await context.newPage();
-  const email = `e2e-biz-practice-${options.tag}-${uniqueSuffix()}@example.com`;
+  const email = `${options.emailLocal ?? `e2e-biz-practice-${options.tag}-${uniqueSuffix()}`}@example.com`;
   const orgName = `E2E 業者 ${options.tag} ${uniqueSuffix()}`;
   const taxId = uniqueTaxId();
   await signIn(page, email);
@@ -206,11 +207,11 @@ export async function brokerEmploymentId(practice: PracticeActor): Promise<strin
 // ---------------------------------------------------------------------------
 // 物件與申請
 
-export async function ownerProperty(browser: Browser, owner: Actor, name: string): Promise<SeededProperty> {
+export async function ownerProperty(browser: Browser, owner: Actor, name: string, address = '台北市大安區和平東路二段 100 號 3 樓'): Promise<SeededProperty> {
   // dev server 記憶體接近門檻時會自己重啟，seedVerifiedProperty 的直接請求會斷線（ECONNRESET）。斷線時等它重啟完，換個名字重做一次
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await seedVerifiedProperty(owner.page, browser, attempt === 1 ? name : `${name} 重試${attempt}`, '台北市大安區和平東路二段 100 號 3 樓');
+      return await seedVerifiedProperty(owner.page, browser, attempt === 1 ? name : `${name} 重試${attempt}`, address);
     } catch (error) {
       if (attempt >= 3 || !/ECONNRESET|socket hang up|ECONNREFUSED/.test(String(error))) throw error;
       await new Promise((resolve) => setTimeout(resolve, 15_000));

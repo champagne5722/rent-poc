@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BUSINESSES, REQUIRED_SHOTS, createRecorder, fromSnapshots, missingShots, renderWalkthroughSummary, shotFileName } from './demo-walkthrough-core.mjs';
+
+const shooter = () => {
+  const taken = [];
+  return { taken, shoot: async (file) => void taken.push(file) };
+};
+
+test('五種業務固定：租賃、委託管理、包租、轉租、委託租賃', () => {
+  assert.deepEqual(BUSINESSES.map((b) => b.label), ['租賃', '委託管理', '包租', '轉租', '委託租賃']);
+});
+
+test('shotFileName：業務代號加兩位序號加去掉符號的步驟名稱，不含路徑分隔字元', () => {
+  assert.equal(shotFileName('lease', 3, '資產詳情：發起流動 / 選單'), 'lease/03-資產詳情-發起流動-選單.png');
+  assert.doesNotMatch(shotFileName('lease', 1, '../../etc'), /\.\./);
+});
+
+test('一個業務的步驟失敗：停在那一步，之後的步驟不執行，其他業務照走', async () => {
+  const { shoot, taken } = shooter();
+  const rec = createRecorder({ shoot });
+  const ran = [];
+  await rec.business('lease', async (b) => {
+    await b.step('開資產列表', 'screen', async () => void ran.push('a'), { shot: true });
+    await b.step('新增案件', 'screen', async () => { throw new Error('找不到「新增租賃案件」'); });
+    await b.step('送簽', 'screen', async () => void ran.push('c'));
+  });
+  await rec.business('management', async (b) => {
+    await b.step('開資產詳情', 'screen', async () => void ran.push('m'), { shot: true });
+  });
+  assert.deepEqual(ran, ['a', 'm']);
+  const [lease, mgmt] = rec.businesses();
+  assert.equal(lease.ok, false);
+  assert.deepEqual({ n: lease.stoppedAt.n, label: lease.stoppedAt.label, mode: lease.stoppedAt.mode }, { n: 2, label: '新增案件', mode: 'screen' });
+  assert.match(lease.stoppedAt.detail, /找不到/);
+  assert.equal(mgmt.ok, true);
+  // 失敗的那一步也留一張截圖，看得出停在哪個畫面
+  assert.ok(taken.some((f) => f.startsWith('lease/02-')));
+});
+
+test('步驟名稱重複或 shot 缺席不影響序號；走 API 的步驟標明模式', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot });
+  await rec.business('sublease', async (b) => {
+    await b.step('備資料', 'api', async () => {});
+    await b.step('送簽', 'screen', async () => {}, { shot: true });
+  });
+  const steps = rec.steps();
+  assert.deepEqual(steps.map((s) => [s.n, s.mode, s.shot !== null]), [[1, 'api', false], [2, 'screen', true]]);
+});
+
+test('失敗原因寫進紀錄前遮掉簽署連結與祕密值', async () => {
+  const rec = createRecorder({ shoot: async () => {}, secrets: ['hunter2'] });
+  await rec.business('lease', async (b) => {
+    await b.step('簽署', 'api', async () => { throw new Error('連結 https://sign.example.com/x?code=abc 密碼 hunter2'); });
+  });
+  const detail = rec.steps()[0].detail;
+  assert.doesNotMatch(detail, /sign\.example|abc|hunter2/);
+});
+
+test('截圖失敗不讓步驟失敗，但記下沒有截圖', async () => {
+  const rec = createRecorder({ shoot: async () => { throw new Error('page closed'); } });
+  await rec.business('lease', async (b) => {
+    await b.step('開頁', 'screen', async () => {}, { shot: true });
+  });
+  assert.equal(rec.steps()[0].ok, true);
+  assert.equal(rec.steps()[0].shot, null);
+});
+
+test('missingShots：必備截圖有登記步驟代號而且通過才算有', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot });
+  await rec.business('lease', async (b) => {
+    await b.step('資產列表', 'screen', async () => {}, { shot: true, shotId: 'asset-list-flow-menu' });
+  });
+  const missing = missingShots(rec.steps()).map((m) => m.id);
+  assert.ok(!missing.includes('asset-list-flow-menu'));
+  assert.ok(missing.includes('sublease-consent-delivery'));
+  assert.equal(REQUIRED_SHOTS.length, new Set(REQUIRED_SHOTS.map((s) => s.id)).size);
+});
+
+test('摘要：每個業務一列結果，失敗列寫出停在哪一步，附版本與對象', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot });
+  await rec.business('lease', async (b) => { await b.step('開頁', 'screen', async () => {}, { shot: true }); });
+  await rec.business('management', async (b) => { await b.step('新增案件', 'screen', async () => { throw new Error('沒有按鈕'); }); });
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'abc1234' });
+  assert.match(md, /abc1234/);
+  assert.match(md, /\| 租賃 \| 通過/);
+  assert.match(md, /\| 委託管理 \| 失敗.*第 1 步.*新增案件.*screen/);
+  assert.match(md, /委託租賃 \| 未執行/);
+});
+
+test('失敗原因拿掉終端機色碼', async () => {
+  const rec = createRecorder({ shoot: async () => {} });
+  await rec.business('lease', async (b) => {
+    await b.step('找列', 'screen', async () => { throw new Error('\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m)\u001b[2m.toBeVisible()\u001b[22m'); });
+  });
+  assert.equal(rec.steps()[0].detail, 'expect(locator).toBeVisible()');
+});
+
+test('摘要列出目前用 API 代替、還沒走畫面的步驟', async () => {
+  const rec = createRecorder({ shoot: async () => {} });
+  await rec.business('lease', async (b) => {
+    await b.step('備草稿', 'api', async () => {}, { gap: '契約欄位、執業人員、簽名框、交付日' });
+    await b.step('備物件', 'api', async () => {});
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'x' });
+  assert.match(md, /目前用 API 代替、還沒走畫面的步驟[\s\S]*租賃：1\. 備草稿（契約欄位、執業人員、簽名框、交付日）/);
+  assert.doesNotMatch(md, /租賃：2\. 備物件/);
+});
+
+test('單步超過上限：記成失敗並停在那一步，其他業務照走', async () => {
+  const rec = createRecorder({ shoot: async () => {}, stepTimeoutMs: { screen: 30, api: 30 } });
+  await rec.business('lease', async (b) => {
+    await b.step('卡住的步驟', 'screen', () => new Promise(() => {}));
+    await b.step('不會執行', 'screen', async () => {});
+  });
+  await rec.business('management', async (b) => { await b.step('正常', 'screen', async () => {}); });
+  const [lease, mgmt] = rec.businesses();
+  assert.equal(lease.ok, false);
+  assert.match(lease.stoppedAt.detail, /逾時/);
+  assert.equal(lease.stoppedAt.n, 1);
+  assert.equal(mgmt.ok, true);
+});
+
+test('每一步與結束都通知存檔；沒收尾的紀錄還原成失敗並寫停在下一步', async () => {
+  const saved = new Map();
+  const rec = createRecorder({ shoot: async () => {}, onUpdate: (key, snap) => saved.set(key, structuredClone(snap)) });
+  await rec.business('lease', async (b) => {
+    await b.step('一', 'screen', async () => {});
+    await b.step('二', 'screen', async () => {});
+  });
+  assert.equal(saved.get('lease').finished, true);
+  assert.equal(saved.get('lease').steps.length, 2);
+  const midway = { ...saved.get('lease'), finished: false };
+  const restored = fromSnapshots([midway]);
+  assert.equal(restored.businesses()[0].ok, false);
+  assert.equal(restored.businesses()[0].stoppedAt.n, 3);
+  assert.equal(restored.steps().length, 2);
+  const md = renderWalkthroughSummary(restored, { target: 'local', commit: 'x' });
+  assert.match(md, /租賃 \| 失敗 \| 停在第 3 步/);
+  assert.match(md, /委託管理 \| 未執行/);
+});
+
+test('要求截圖卻沒存到的步驟列進缺少的截圖（含骨架等不到消失）', async () => {
+  const rec = createRecorder({ shoot: async () => { throw new Error('骨架沒有消失'); } });
+  await rec.business('lease', async (b) => { await b.step('進入草稿', 'screen', async () => {}, { shot: true }); });
+  assert.ok(missingShots(rec.steps()).some((m) => m.id === 'step:lease:1'));
+  assert.match(renderWalkthroughSummary(rec, { target: 'local', commit: 'x' }), /租賃第 1 步「進入草稿」沒有存到截圖/);
+});
+
+test('有 API 代替的步驟：結果寫「N 步用 API 代替」，失敗的步驟也留在清單', async () => {
+  const rec = createRecorder({ shoot: async () => {} });
+  await rec.business('lease', async (b) => {
+    await b.step('備草稿', 'api', async () => {}, { gap: '填契約欄位' });
+    await b.step('簽署', 'api', async () => {}, { gap: '模擬簽署' });
+  });
+  await rec.business('management', async (b) => {
+    await b.step('備草稿', 'api', async () => { throw new Error('壞了'); }, { gap: '委託範圍' });
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'x' });
+  assert.match(md, /租賃 \| 通過 \| 走到合約生效（2 步用 API 代替）/);
+  assert.match(md, /委託管理：1\. 備草稿（委託範圍）/);
+});

@@ -14,12 +14,15 @@ const TRUST_VIEW_KEYS: Record<TrustField, TrustViewKey> = {
 
 export const trustViewKey = (field: TrustField): TrustViewKey => TRUST_VIEW_KEYS[field];
 
+const RELATED_PARTIES_KEY: TrustViewKey = 'related_parties';
+
 /** 信託資料轉成 Descriptions 的項目。沒有信託登記時回空陣列。 */
 export function trustDescriptionItems(trust: Partial<Record<TrustViewKey, string>> | null | undefined): Array<{ key: string; label: string; children: string }> {
   if (!trust) return [];
-  return TRUST_FIELDS.map((field) => ({
+  return TRUST_FIELDS.filter((field) => field !== 'relatedParties' || RELATED_PARTIES_KEY in trust).map((field) => ({
     key: `trust-${field}`,
     label: `信託：${TRUST_FIELD_LABELS[field]}`,
-    children: trust[trustViewKey(field)] ?? '—',
+    // 關係人：欄位不存在代表唯讀成員不能看（#416、#1272），整列不顯示；存在但空白才寫「—」
+    children: (field === 'relatedParties' ? trust[trustViewKey(field)] || null : trust[trustViewKey(field)]) ?? '—',
   }));
 }
