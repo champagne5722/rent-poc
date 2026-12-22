@@ -3,7 +3,7 @@
 // 不依賴 Claude Code。切不開時呼叫端退回整串比對。
 import fs from 'node:fs';
 import path from 'node:path';
-import { HEREDOC, TooDeep, argsOf, commandName, expandWord, outputOf, pathOfWord, rawOf, readFileOnce, shellWords, skipDouble, skipHeredocBody, skipPrefix, skipSingle, stdinOf } from './shell-text.mjs';
+import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, expandWord, outputOf, pathOfWord, rawOf, readFileOnce, shellWords, skipDouble, skipHeredocBody, skipPrefix, skipSingle, stdinOf, underDirMark } from './shell-text.mjs';
 
 /**
  * 切成陳述。每個陳述是 { text, heredoc, pipedFrom, cut, end }。heredoc 是同一行 `<<` 帶的內文（沒有時是 null）。
@@ -128,7 +128,8 @@ function trackWrites(words, written, ctx) {
       return;
     }
     // 附加：前面的內容在同一個指令寫過，或已經在磁碟上
-    const before = written.has(file) ? written.get(file) : readExisting(file, ctx);
+    // 在資料夾記號底下、又沒有較晚的寫入時，附加前的內容不明
+    const before = written.has(file) ? written.get(file) : underDirMark(file, written) ? null : readExisting(file, ctx);
     written.set(file, before === null || (value === null && before.trim() === '') ? null : before + (value ?? ''));
   };
   const plain = (r) => (r === null || (r.unknownAt >= 0 && r.text.slice(0, r.unknownAt).trim() === '') ? null : r.text);
@@ -197,8 +198,7 @@ function markRewritten(name, rest, written, ctx) {
   }
 }
 
-const OPENERS = new Set(['if', 'while', 'until', 'for', 'select', 'case']);
-const LEADERS = new Set(['then', 'else', 'elif', 'do', '{', '!']);
+const CLOSER_OF = { fi: ['if'], done: ['while', 'until', 'for', 'select'], esac: ['case'] };
 
 /**
  * 條件與迴圈區塊（#1270 第三輪）：區塊裡不一定每個分支都會跑，所以結束（fi、done、esac）之後，
@@ -210,12 +210,11 @@ function blockSignal(words) {
   for (const w of words) {
     if (!w.parts) break;
     const t = rawOf(w);
-    if (OPENERS.has(t) || LEADERS.has(t)) heads.push(t);
+    if (BLOCK_OPENERS.has(t) || BLOCK_LEADERS.has(t)) heads.push(t);
     else break;
   }
   const first = words.find((w) => w.parts);
-  const firstText = first ? rawOf(first) : '';
-  return { opens: heads.filter((t) => OPENERS.has(t)).length, branch: heads.some((t) => t === 'else' || t === 'elif'), closes: ['fi', 'done', 'esac'].includes(firstText) };
+  return { opens: heads.filter((t) => BLOCK_OPENERS.has(t)), branch: heads.some((t) => t === 'else' || t === 'elif'), closer: first ? rawOf(first) : '' };
 }
 
 /** 兩份記錄之間，值不同或被刪掉的鍵。 */
@@ -225,6 +224,13 @@ const changedKeys = (before, after) => {
   for (const k of before.keys()) if (!after.has(k)) out.add(k);
   return out;
 };
+
+/** NAME=$( 在 $( 被切斷時的變數名稱（前綴照 skipPrefix，與 export 等宣告字）。不是這種陳述時回傳 null。 */
+function cutAssignment(words) {
+  const parted = skipPrefix(words.filter((w) => w.parts)).map(rawOf);
+  if (['export', 'local', 'declare', 'readonly'].includes(parted[0])) parted.shift();
+  return parted.length === 1 ? parted[0].match(/^([A-Za-z_][A-Za-z0-9_]*)=$/)?.[1] ?? null : null;
+}
 
 /** 附加之前的內容。檔案不存在或不是一般檔案時當作空的。 */
 export function readExisting(file, ctx = {}) {
@@ -251,17 +257,25 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
     for (const n of frame.vars) vars.delete(n);
     for (const f of frame.files) written.set(f, null);
   };
+  let prevCut = false; // 前一個陳述在 $( 被切斷：這個陳述結尾的 ) 屬於那個 $( )，不是 case 的樣式
   for (const st of splitStatements(command)) {
     const text = st.text.trim();
     const signal = blockSignal(shellWords(text));
-    for (let n = 0; n < signal.opens; n += 1) frames.push({ vars: new Set(), files: new Set() });
-    if (signal.branch && frames.length > 0) forget(frames.at(-1)); // else 的分支看不到 then 的值
-    if (signal.closes && frames.length > 0) {
-      const frame = frames.pop();
-      forget(frame);
-      if (frames.length > 0) {
-        for (const n of frame.vars) frames.at(-1).vars.add(n);
-        for (const f of frame.files) frames.at(-1).files.add(f);
+    const top = frames.at(-1);
+    // case 區塊裡以 ) 結束的陳述是樣式（done)、fi) 也是）：換分支，不開不關區塊
+    const isPattern = top?.kind === 'case' && st.end === ')' && !prevCut && signal.closer !== 'case';
+    prevCut = st.cut;
+    if (isPattern) forget(top);
+    else {
+      if (signal.branch && top) forget(top); // else、elif 的分支看不到前一個分支的值（先於同一行的 else if 開新區塊）
+      for (const kind of signal.opens) frames.push({ kind, vars: new Set(), files: new Set() });
+      if (CLOSER_OF[signal.closer]?.includes(frames.at(-1)?.kind)) {
+        const frame = frames.pop();
+        forget(frame);
+        if (frames.length > 0) {
+          for (const n of frame.vars) frames.at(-1).vars.add(n);
+          for (const f of frame.files) frames.at(-1).files.add(f);
+        }
       }
     }
     const varsBefore = frames.length > 0 ? new Map(vars) : null;
@@ -288,7 +302,7 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
     }
     trackVars(words, st, vars, ctx);
     trackWrites(words, written, ctx);
-    if (st.cut) assigning = text.match(/^(?:(?:do|then|else|elif|\{|!)\s+)*(?:(?:export|local|declare|readonly)\s+)?([A-Za-z_][A-Za-z0-9_]*)=$/)?.[1] ?? null;
+    if (st.cut) assigning = cutAssignment(words);
     if (frames.length > 0) {
       const frame = frames.at(-1);
       for (const n of changedKeys(varsBefore, vars)) frame.vars.add(n);

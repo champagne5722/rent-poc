@@ -286,11 +286,19 @@ export function pathOfWord(word, ctx) {
   return { file: path.resolve(ctx.cwd ?? process.cwd(), text.replace(/^~(?=\/|$)/, os.homedir())), known: unknownAt < 0 };
 }
 
+/**
+ * 檔案是不是在資料夾記號（結尾是 /）底下：整個資料夾被複製或搬動過，底下的檔案內容不明。
+ * 這個檔自己有較晚的寫入記錄時不算（資料夾記號設下的當下，會清掉底下比它早的記錄，見 command-ops 的 markDir）。
+ */
+export function underDirMark(file, written) {
+  if (!written || written.has(file)) return false;
+  for (const [key, value] of written) if (value === null && key.endsWith('/') && file.startsWith(key)) return true;
+  return false;
+}
+
 /** 讀檔。同一個指令前面寫過的檔案以寫的內容為準。讀不到回傳 null。 */
 export function readTarget({ file, known }, ctx) {
-  // 資料夾記號（結尾是 /）：整個資料夾被複製或搬動過，底下的檔案內容不明。
-  // 資料夾記號之後才寫入的檔案，以那次寫入為準（寫入的當下會清掉比它早的記錄，見 command-ops 的 markRewritten）
-  if (!ctx.written?.has(file)) for (const [key, value] of ctx.written ?? []) if (value === null && key.endsWith('/') && file.startsWith(key)) return null;
+  if (underDirMark(file, ctx.written)) return null;
   if (ctx.written?.has(file)) {
     const text = ctx.written.get(file);
     return typeof text === 'string' ? { text, unknownAt: -1 } : null;
@@ -321,7 +329,10 @@ export function stdinOf(words, ctx) {
 }
 
 // 指令名稱前面的字：複合指令的關鍵字、command、sudo 等。找 gh 與判斷寫檔、改檔、變數指定都用同一份（#1270 複查）。
-export const PREFIX_WORDS = new Set(['do', 'then', 'else', 'if', 'while', 'until', '!', '{', 'time', 'command', 'exec', 'env', 'nohup', 'sudo']);
+// 區塊的開頭字與分支字（#1270 第四輪）：前綴清單只有這一份，findOperations 的區塊追蹤也用它
+export const BLOCK_OPENERS = new Set(['if', 'while', 'until', 'for', 'select', 'case']);
+export const BLOCK_LEADERS = new Set(['then', 'else', 'elif', 'do', '{', '!']);
+export const PREFIX_WORDS = new Set([...BLOCK_LEADERS, 'if', 'while', 'until', 'time', 'command', 'exec', 'env', 'nohup', 'sudo']);
 export const ASSIGN_WORD = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /** 略過開頭的前綴字。withAssignments 為 true 時，開頭的 NAME=值 也略過（指令名稱之前的環境變數）。 */

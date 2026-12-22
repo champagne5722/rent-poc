@@ -237,3 +237,30 @@ test('#1270 第三輪建議 2：do 前綴的 NAME=$(cat 檔) 讀得到', () => {
   assert.equal(decide('for f in a; do BODY=$(cat c.md); gh issue comment 5 --body "$BODY"; done', { files })[0].reason, 'skill-not-loaded');
   assert.equal(decide('while true; do BODY=$(cat c.md); gh issue comment 5 --body "$BODY"; done', { files })[0].reason, 'skill-not-loaded');
 });
+
+test('#1270 第四輪必改：cp -r 之後用 >> 附加，附加前的內容讀不到；較晚的 > 寫入優先', (t) => {
+  const dir = tmp(t);
+  fs.mkdirSync(path.join(dir, 'tpl'));
+  const files = { [`${dir}/tpl/n.md`]: '## 【定案】x', [`${dir}/out/n.md`]: '## 【定案】舊' };
+  const run = (cmd) => decide(cmd, { files, cwd: dir })[0].reason;
+  assert.equal(run('cp -r tpl/. out; echo "補充" >> out/n.md; gh issue comment 5 --body-file out/n.md'), 'body-unreadable');
+  assert.equal(run('cp -r tpl out; echo "補充" | tee -a out/tpl/n.md >/dev/null; gh issue comment 5 --body-file out/tpl/n.md'), 'body-unreadable');
+  assert.equal(run('cp -r tpl/. out; echo "【定案】新" > out/n.md; echo "補充" >> out/n.md; gh issue comment 5 --body-file out/n.md'), 'skill-not-loaded');
+});
+
+test('#1270 第四輪 1：case 的樣式名稱叫 done、fi、esac 時不當作區塊結束', () => {
+  for (const name of ['done', 'fi']) {
+    const cmd = `case $s in open) BODY="A";; ${name}) BODY="B";; esac; gh pr comment 5 --body "$BODY"`;
+    assert.equal(decide(cmd)[0].reason, 'body-unreadable', name);
+  }
+});
+
+test('#1270 第四輪 2：同一行的 else if 清掉外層前一分支的值', () => {
+  assert.equal(decide('if a; then BODY="【定案】x"; else if b; then echo; fi; gh pr comment 5 --body "$BODY"; fi')[0].reason, 'body-unreadable');
+});
+
+test('#1270 第四輪 3：case 的後一個分支看不到前一個分支的值', () => {
+  assert.equal(decide('case $s in a) BODY="【定案】x";; b) gh pr comment 5 --body "$BODY";; esac')[0].reason, 'body-unreadable');
+  assert.equal(decide('case $s in a) BODY="【定案】x"; gh pr comment 5 --body "$BODY";; esac')[0].reason, 'skill-not-loaded');
+  assert.equal(decide('case $s in a) A=1; B=$(cat c.md); gh pr comment 5 --body "$B";; esac', { files: { '/w/c.md': '【定案】x' } })[0].reason, 'skill-not-loaded');
+});
