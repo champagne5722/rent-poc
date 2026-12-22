@@ -10,6 +10,14 @@
     "dottedsign-api": {
       "type": "http",
       "url": "https://developer.dottedsign.com/mcp"
+    },
+    "shadcn": {
+      "command": "npx",
+      "args": [
+        "--no-install",
+        "shadcn",
+        "mcp"
+      ]
     }
   }
 }

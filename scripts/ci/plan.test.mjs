@@ -163,7 +163,7 @@ test('分類：每一類各一個代表路徑', () => {
 test('分類：工作習慣環境清單', () => {
   for (const p of ['.claude/skills/x/SKILL.md', 'scripts/hooks/guard-heavy.mjs', 'scripts/hooks/skill-flow/skill-map.json',
     'scripts/ci/pr-review.mjs', 'scripts/ci/pr-review-core.mjs', 'scripts/ci/pr-review.test.mjs', 'scripts/ci/review-deps/a.mjs',
-    'docs/agents/implementing.md', 'AGENTS.md', 'CLAUDE.md', '.mcp.json', '.diagram-design',
+    'docs/agents/implementing.md', 'AGENTS.md', 'CLAUDE.md', '.mcp.json', 'skills-lock.json', '.diagram-design',
     '.github/workflows/skill-flow-check.yml', '.github/workflows/pr-review.yml', '.github/pr-review-prompt.md']) {
     assert.equal(classifyPath(p).category, HARNESS, p);
   }
