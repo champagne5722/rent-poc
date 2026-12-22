@@ -7,7 +7,8 @@ import type { PdfPageMap } from '../pdf-layout';
 import { reviewPeriodSendReasons } from '../send-preconditions';
 import { reviewMissingItem } from './review-field';
 import type { Contract } from '../types';
-import { REVIEW_ANCHOR, SIGNATURE_ANCHOR } from './spec';
+import { REVIEW_ANCHOR, SIGNATURE_ANCHOR, type TenantLock } from './spec';
+import { tenantEmailUnsaved } from './values';
 
 // 草稿續編頁的「送簽前還差」（#1167）。清單由兩份來源合併：
 // 1. 送簽前檢查（lib/contracts/send-check，GET /api/contracts/[id]/send-check）：和送簽 API 同一份判斷，含出租權源、執業人員、不動產說明書、期間重疊。
@@ -52,6 +53,16 @@ function keyOf(reason: SendCheckReason): string {
   return `${reason.code}:${reason.message}`;
 }
 
+/**
+ * 承租人 Email 格式不對時，存檔會把這一欄存成空白（draftPayload）。畫面即時算的缺項也當它是空白，
+ * 這段期間不會出現「可以送簽」，包括送簽前檢查結果還沒更新的空檔（#1281）。
+ */
+function withHeldEmailBlank(contract: Contract): Contract {
+  if (contract.contract_type !== 'lease' && contract.contract_type !== 'sublease') return contract;
+  const fields = contract.fields as unknown as Record<string, unknown>;
+  return tenantEmailUnsaved(fields) ? ({ ...contract, fields: { ...fields, tenantEmail: '' } } as unknown as Contract) : contract;
+}
+
 export interface LocalDraftInput {
   /** 畫面目前的合約（欄位、簽名框、審閱交付日、簽署方式都是畫面上的值）。 */
   contract: Contract;
@@ -65,7 +76,7 @@ export interface LocalDraftInput {
 export function localDraftReasons({ contract, mandateItems, method, pages, now }: LocalDraftInput): SendCheckReason[] {
   let labels: string[] = [];
   try {
-    labels = missingFieldsForSendOf(contract, mandateItems ? { mandateItems: [...mandateItems] } : undefined);
+    labels = missingFieldsForSendOf(withHeldEmailBlank(contract), mandateItems ? { mandateItems: [...mandateItems] } : undefined);
   } catch {
     labels = [];
   }
@@ -84,9 +95,11 @@ export interface MergeInput {
   /** 送簽前檢查的原因。檢查失敗或還沒有結果是 null。 */
   check: { reasons: readonly SendCheckReason[] } | null;
   local: readonly SendCheckReason[];
+  /** 說明書狀態讓承租人留在唯讀區時，缺項連到唯讀列。 */
+  tenantLock?: TenantLock | null;
 }
 
-export function mergeDraftBlockers({ contract, mandateItems, caseId, check, local }: MergeInput): DraftBlockerList {
+export function mergeDraftBlockers({ contract, mandateItems, caseId, check, local, tenantLock }: MergeInput): DraftBlockerList {
   const reasons: SendCheckReason[] = [...(check?.reasons ?? [])];
   const seen = new Set(reasons.map(keyOf));
   const checkedCategories = new Set(reasons.map(categoryOf).filter((c): c is string => c !== null));
@@ -101,20 +114,28 @@ export function mergeDraftBlockers({ contract, mandateItems, caseId, check, loca
   const base = `/contracts/${encodeURIComponent(contract.id)}/edit`;
   const anchors = new Set<string>();
   const items = reasons.map((reason): DraftBlockerItem => {
-    const link = blockerLinkOf(contract, mandateItems, caseId, reason);
+    const link = blockerLinkOf(contract, mandateItems, caseId, reason, { tenantLock });
     // 這一頁就是續編頁：連到續編頁的連結只留錨點；沒有錨點的（頁頂）等於沒有位置可去
     const same = link?.href === base ? '' : link?.href.startsWith(`${base}#`) ? link.href.slice(base.length) : null;
     const href = same === null ? (link?.href ?? null) : same || null;
     // 欄位旁的標記只給「還沒填」的欄位；期間重疊只連到起日，不標成沒填。委託人自己填的欄位沒有連結，但唯讀列要照舊標記
     if (reason.code === 'fields_missing' && href?.startsWith('#') && href !== `#${SIGNATURE_ANCHOR}`) anchors.add(href.slice(1));
     if (reason.code === 'mandator_contact_required') {
-      const as = blockerLinkOf(contract, mandateItems, caseId, { ...reason, code: 'fields_missing' });
+      const as = blockerLinkOf(contract, mandateItems, caseId, { ...reason, code: 'fields_missing' }, { tenantLock });
       if (as?.href.startsWith(`${base}#`)) anchors.add(as.href.slice(base.length + 1));
     }
     if (REVIEW_CODES.includes(reason.code)) anchors.add(REVIEW_ANCHOR);
     return { key: keyOf(reason), code: reason.code, text: reason.message, href, linkLabel: href ? (link?.label ?? null) : null, owner: href ? null : blockerOwnerOf(reason) };
   });
   return { items, anchors };
+}
+
+/**
+ * 要標在欄位旁的錨點（#1281）。送簽前檢查是最新的，照合併後的清單標；不是最新的（剛改過、還在存、檢查更新中），
+ * 只採畫面即時算的缺項：檢查結果還停在使用者改之前，會把已經填對的欄位標成錯。清單本身照舊以檢查為準。
+ */
+export function draftFieldAnchors({ fresh, ...input }: MergeInput & { fresh: boolean }): Set<string> {
+  return mergeDraftBlockers(fresh ? input : { ...input, check: null }).anchors;
 }
 
 /**
