@@ -362,6 +362,7 @@ describe('簽署方式與紙本列印說明（#951）', () => {
     expect(radio(html, 'online')).not.toBe('');
     expect(radio(html, 'online')).not.toContain('checked');
     expect(radio(html, 'paper')).not.toContain('checked');
+    expect(captured.method).toBeNull();
     const list = html.match(/<section aria-label="送簽前還差"[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(list.match(/<li[\s\S]*?<\/li>/)?.[0]).toMatch(/<a[^>]*href="#signature-area"[^>]*>選簽署方式<\/a>/);
     expect(text(list)).toContain('租金');
@@ -380,6 +381,22 @@ describe('簽署方式與紙本列印說明（#951）', () => {
       expect(t).not.toContain('可簽日');
       expect(t).not.toContain('能送簽');
     }
+  });
+
+  it('選了紙本（#1137）：審閱期不擋紙本送簽，只寫有沒有記錄，不寫可簽日與能不能送簽', () => {
+    const blank = text(render(contract('lease', { signing_method: 'paper' })));
+    expect(blank).toContain('尚未記錄交付日。');
+    expect(blank).not.toContain('記錄後才能送簽');
+    const recorded = text(render(contract('lease', { signing_method: 'paper', review_delivered_on: '2099-01-01', review_delivered_at: '2026-01-01T02:30:00.000Z' })));
+    expect(recorded).toContain('已記錄交付日。');
+    expect(recorded).not.toContain('可簽日');
+    expect(recorded).not.toContain('能送簽');
+  });
+
+  it('簽署方式還在存時不能離開，離開時不能改選（#1137）：文件頁才讀得到剛選的方式，沒存成功也看得到原因', () => {
+    const source = readFileSync(new URL('ContractDraftForm.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('onClick={() => void finish()} disabled={leaving || methodBusy}');
+    expect(source).toContain('disabled={methodBusy || leaving} onChange={() => void chooseMethod(value)}');
   });
 
   it('選了紙本：寫出三步（列印、簽章、上傳掃描檔）與平台不寄信', () => {

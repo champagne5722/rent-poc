@@ -12,6 +12,7 @@ import { getAt, REVIEW_ANCHOR, TENANT_EMAIL_ANCHOR, type DraftSpec, type FieldSp
 import { taipeiDateOf } from '@/lib/review-period';
 import { decideReviewCommit } from '@/lib/contract-draft/review-field';
 import { parseInput } from '@/lib/contract-draft/values';
+import type { SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { REVIEW_DELIVERY_TEXT, earliestSendText, formatFullDate, formatRecordedAt, reviewDeliveryState } from '@/lib/labels/review-period-labels';
 import {
   MANAGEMENT_STATUS_ANNEX_ITEMS,
@@ -64,8 +65,8 @@ export interface ReviewFieldProps {
   /** 台北日期的今天，日期欄上限。 */
   today: string;
   now: Date;
-  /** 選了簽署方式沒有。還沒選時不寫可簽日與能不能送簽（#1137）。 */
-  methodChosen: boolean;
+  /** 草稿選的簽署方式，null 是還沒選。審閱期只擋線上送簽，所以只有線上才寫可簽日與能不能送簽（#1137）。 */
+  method: SigningMethodChoice | null;
   /** 離開欄位或按 Enter 且通過檢查時呼叫。 */
   onRecord: (date: string) => void;
   /** 使用者重新輸入時，清掉上一次記錄失敗的原因。 */
@@ -493,9 +494,10 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
     else if (!draft) setDraft(review.on ?? '');
   };
   const showCleared = review.cleared && !review.on;
-  // 還沒選簽署方式（#1137）：審閱期只擋線上送簽，所以只說有沒有記錄，不寫可簽日與能不能送簽
+  // 審閱期只擋線上送簽。還沒選或選紙本時只說有沒有記錄，不寫可簽日與能不能送簽（#1137）
+  const online = review.method === 'online';
   const neutral = review.on ? REVIEW_DELIVERY_TEXT.recorded : REVIEW_DELIVERY_TEXT.unrecordedOptional;
-  const status = !review.methodChosen ? neutral : state.status === 'waiting' ? state.blockReason : state.status === 'ready' ? (state.required ? REVIEW_DELIVERY_TEXT.ready : REVIEW_DELIVERY_TEXT.recorded) : state.required ? REVIEW_DELIVERY_TEXT.unrecorded : REVIEW_DELIVERY_TEXT.unrecordedOptional;
+  const status = !online ? neutral : state.status === 'waiting' ? state.blockReason : state.status === 'ready' ? (state.required ? REVIEW_DELIVERY_TEXT.ready : REVIEW_DELIVERY_TEXT.recorded) : state.required ? REVIEW_DELIVERY_TEXT.unrecorded : REVIEW_DELIVERY_TEXT.unrecordedOptional;
   return (
     <div className={GRID}>
       <Label htmlFor={f.id}>
@@ -536,7 +538,7 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
         <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-sm">
           <dt className="text-muted-foreground">{REVIEW_DELIVERY_TEXT.deliveredOnLabel}</dt>
           <dd>{formatFullDate(review.on)}</dd>
-          {review.methodChosen && state.signableOn && (
+          {online && state.signableOn && (
             <>
               <dt className="text-muted-foreground">{REVIEW_DELIVERY_TEXT.signableOnLabel}</dt>
               <dd>{earliestSendText(state.signableOn)}</dd>

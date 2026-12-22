@@ -344,8 +344,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       recordRevision.bump();
       setCheckVersion((v) => v + 1);
       setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
-      // 可簽日只管線上送簽，還沒選簽署方式時不寫（#1137）
-      setReviewMessage(result.signableOn && method ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
+      // 可簽日只管線上送簽，還沒選或選紙本時不寫（#1137）
+      setReviewMessage(result.signableOn && method === 'online' ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
     },
     [contract.id, saver, sigSaver, assigner, recordRevision, method],
   );
@@ -564,7 +564,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           onChange={onChange}
           onTouch={onTouch}
           tenantEmailNotice={emailNotice && emailNotice.email === fields.tenantEmail ? emailNotice.notice : null}
-          review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), methodChosen: method !== null, onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
+          review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), method, onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>
       <PractitionerArea
@@ -597,7 +597,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
               ).map(([value, label, hint]) => (
                 <div key={value}>
                   <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-                    <input type="radio" name="signing-method" value={value} checked={method === value} aria-describedby={`signing-method-${value}-hint`} disabled={methodBusy} onChange={() => void chooseMethod(value)} className="size-4" />
+                    <input type="radio" name="signing-method" value={value} checked={method === value} aria-describedby={`signing-method-${value}-hint`} disabled={methodBusy || leaving} onChange={() => void chooseMethod(value)} className="size-4" />
                     <span className="font-medium">{label}</span>
                   </label>
                   <p id={`signing-method-${value}-hint`} className="pl-6 text-sm text-muted-foreground">
@@ -638,7 +638,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             <Link href={docHref}>回到文件頁</Link>
           </Button>
         ) : (
-          <Button onClick={() => void finish()} disabled={leaving}>
+          <Button onClick={() => void finish()} disabled={leaving || methodBusy}>
             {leaving ? '儲存中…' : '儲存並回到文件頁'}
           </Button>
         )}
