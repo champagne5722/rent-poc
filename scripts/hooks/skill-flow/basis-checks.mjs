@@ -5,7 +5,7 @@
 import os from 'node:os';
 import { commentBodyHead, detectCheckpoint } from './checkpoint-lib.mjs';
 import { findOperationsOrWhole } from './command-ops.mjs';
-import { FINAL_MARKER } from './final-comment-checks.mjs';
+import { FINAL_MARKER, startsWithMarker } from './comment-lib.mjs';
 import { fullyReadKeys, isCommentCommand, mattSkillFiles, mentionedMattFiles } from './matt-files.mjs';
 
 export const CHECK_ID = 'R-02';
@@ -44,7 +44,7 @@ export function questionParagraphs(text) {
 /** 留言屬於哪幾種：['定案', '提案', '提問'] 的子集。 */
 export function commentKinds(body) {
   const kinds = [];
-  if (body.startsWith(FINAL_MARKER)) kinds.push('定案');
+  if (startsWithMarker(body, FINAL_MARKER)) kinds.push('定案');
   if (PROPOSAL_HEAD.test(body)) kinds.push('提案');
   if (QUESTION_LINE.test(body)) kinds.push('提問');
   return kinds;
@@ -71,7 +71,7 @@ export function commentBodies(event) {
   const ops = findOperationsOrWhole(command, detectCheckpoint, { cwd });
   return ops
     .filter((op) => op.kind === 'comment')
-    .map((op) => commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, limit: Infinity }))
+    .map((op) => commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, vars: op.vars, piped: op.piped, limit: Infinity }))
     .filter((b) => typeof b === 'string');
 }
 

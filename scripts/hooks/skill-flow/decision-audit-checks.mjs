@@ -28,6 +28,7 @@ import { commitOps, findAnswer, ghFetchComments, gitReadAtlas, parseAtlasDirecto
 import { GithubUnavailable, git } from './gh-lib.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { findOperationsOrWhole } from './command-ops.mjs';
+import { AUDIT_MARK, FINAL_MARKER, WRONG_AUDIT_MARK, startsWithMarker } from './comment-lib.mjs';
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { DEFAULT_REPO, fetchIssueWithGh, isSpecIssue } from './completion-checks.mjs';
 import { parseAuditReport } from './decision-audit-report.mjs';
@@ -35,8 +36,7 @@ import { collectTickets } from './diagram-draft-checks.mjs';
 import { capMessage, HANDBACK_TOOL } from './lib.mjs';
 
 export const CHECK_ID = 'S2-07';
-export const AUDIT_MARK = '【決定查核】';
-export const WRONG_AUDIT_MARK = '【查核】';
+export { AUDIT_MARK, WRONG_AUDIT_MARK };
 export const AUDITOR_TYPE = 'decision-auditor';
 const DIGEST_LEN = 12;
 const SOURCE_EXTS = ['.html', '.svg', '.drawio', '.excalidraw', '.mmd'];
@@ -140,7 +140,7 @@ export function parseAuditComment(body) {
   };
 }
 
-const isAuditComment = (c) => typeof c?.body === 'string' && c.body.trimStart().startsWith(AUDIT_MARK);
+const isAuditComment = (c) => startsWithMarker(c?.body, AUDIT_MARK);
 
 /** 這張票上的查核留言，哪些對現在的產出不過期。回傳 { found, valid, fresh }。 */
 export function auditStatus(comments, kind, number, current) {
@@ -274,7 +274,7 @@ export function createAuditCheck({ checkRecorded = true, fetchComments = ghFetch
     for (const op of commentOps(event, classifyComment)) {
       const body = pendingBodyText(op);
       // 1d. 設計圖的決策票上，以「【查核】」開頭的留言（#732）：S2-07 只認「【決定查核】」，改用它
-      if (/(?:^|\n)\s*【查核】/.test(body)) {
+      if (startsWithMarker(body, WRONG_AUDIT_MARK)) {
         const n = parseCommentTarget(op.text);
         if (Number.isInteger(n) && (await isDiagramTicket(n, io, cwd))) {
           return {
@@ -284,16 +284,14 @@ export function createAuditCheck({ checkRecorded = true, fetchComments = ghFetch
           };
         }
       }
-      const start = body.indexOf(AUDIT_MARK);
-      if (start >= 0 && /(?:^|\n)\s*【決定查核】/.test(body)) {
-        const v = judgeAuditComment(body.slice(start), ctx, `留言被擋下（S2-07）：`);
+      if (startsWithMarker(body, AUDIT_MARK)) {
+        const v = judgeAuditComment(body, ctx, `留言被擋下（S2-07）：`);
         if (v.violation) return { ...v, message: `${v.message}\n${EXPLAIN}` };
         last = v;
         continue;
       }
       // 1b. 圖的答案是「畫」的定案留言
-      const final = body.indexOf('【定案】');
-      const answer = final >= 0 ? findAnswer(body.slice(final))?.answer : null;
+      const answer = startsWithMarker(body, FINAL_MARKER) ? findAnswer(body)?.answer : null;
       if (answer === 'draw-atlas' || answer === 'draw-no-atlas') {
         const n = parseCommentTarget(op.text);
         if (!Number.isInteger(n)) continue;

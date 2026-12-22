@@ -6,6 +6,7 @@
 // 輸入只有票、檔案與清單。指令不接受主控的對話、摘要與說明：多餘的參數與這三種欄位一律拒絕。
 // 這支程式不是檢查，不擋任何操作。報告格式檢查在 decision-audit-report.mjs。
 // 查不到 GitHub 或查不到檔案時丟錯並結束碼 1，不產生不完整的輸入。
+import { FINAL_MARKER, startsWithMarker } from './comment-lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,6 @@ import { GithubUnavailable, REPO as GH_REPO, ghText, git } from './gh-lib.mjs';
 
 export const REPO = GH_REPO;
 export const MAP_LABEL = 'wayfinder:map';
-export const DECISION_MARK = '【定案】';
 // 這支是指令，不是 hook。一次讀整張票的全部留言，所以逾時給 20 秒。
 const GH_TIMEOUT_MS = 20000;
 const ALLOWED_KEYS = ['kind', 'target'];
@@ -82,7 +82,7 @@ const isMap = (issue) => (issue?.labels ?? []).includes(MAP_LABEL);
 
 /** 從【定案】留言起的全部留言。沒有定案留言時回傳全部，並標記 noDecision。 */
 export function commentsFromDecision(comments) {
-  const i = comments.findIndex((c) => c.body.trimStart().startsWith(DECISION_MARK));
+  const i = comments.findIndex((c) => startsWithMarker(c.body, FINAL_MARKER));
   return i === -1 ? { comments, noDecision: true } : { comments: comments.slice(i), noDecision: false };
 }
 

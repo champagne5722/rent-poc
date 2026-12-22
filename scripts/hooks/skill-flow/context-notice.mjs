@@ -6,12 +6,12 @@
 import fs from 'node:fs';
 import { runCheck } from './check-lib.mjs';
 import { commentBodyHead, detectCheckpoint } from './checkpoint-lib.mjs';
+import { FINAL_MARKER, startsWithMarker } from './comment-lib.mjs';
 import { findOperationsOrWhole } from './command-ops.mjs';
 
 export const CONTEXT_LIMIT = 300000;
 const CHECK_ID = 'R-06';
 const TAIL_BYTES = 2 * 1024 * 1024;
-const FINAL_MARKER = '【定案】';
 const TICKETS_DONE_MARKER = '拆票完成';
 const BOUNDARY_NAMES = {
   'comment-final': '送出定案留言',
@@ -31,10 +31,10 @@ export function detectBoundaries(event) {
   for (const op of ops) {
     if (op.kind === 'close' || op.kind === 'pr' || op.kind === 'merge') found.push(op.kind);
     else if (op.kind === 'comment') {
-      const head = commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written });
+      const head = commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, vars: op.vars, piped: op.piped });
       if (typeof head !== 'string') continue;
-      if (head.startsWith(FINAL_MARKER)) found.push('comment-final');
-      else if (head.startsWith(TICKETS_DONE_MARKER)) found.push('tickets-done');
+      if (startsWithMarker(head, FINAL_MARKER)) found.push('comment-final');
+      else if (startsWithMarker(head, TICKETS_DONE_MARKER)) found.push('tickets-done');
     }
   }
   return [...new Set(found)];

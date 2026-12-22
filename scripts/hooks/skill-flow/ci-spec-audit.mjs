@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMapIssue, isSpecIssue } from './completion-checks.mjs';
-import { AUDIT_MARK } from './decision-audit-checks.mjs';
+import { AUDIT_MARK, startsWithMarker } from './comment-lib.mjs';
 import { REPO, ghJson, runGh } from './gh-lib.mjs';
 
 export const EXEMPT_LABEL = 'small-fix';
@@ -50,7 +50,7 @@ export function parentFromBody(body) {
 
 /** 規格的決定查核。回傳 null（合格）或不合格的原因。 */
 export function auditProblem(spec) {
-  const audits = (spec.comments ?? []).filter((c) => typeof c?.body === 'string' && c.body.trimStart().startsWith(AUDIT_MARK));
+  const audits = (spec.comments ?? []).filter((c) => startsWithMarker(c?.body, AUDIT_MARK));
   if (audits.length === 0) return `規格 #${spec.number} 沒有${AUDIT_MARK}留言`;
   const edited = spec.lastEditedAt || spec.createdAt;
   const latest = audits.map((c) => c.createdAt).sort().at(-1);

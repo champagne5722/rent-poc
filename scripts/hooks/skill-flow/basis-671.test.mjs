@@ -163,9 +163,12 @@ test('留言內文用 --body-file 指向同一個指令先寫好的檔：讀檔�
   assert.equal(run(CHECKPOINT, bash(cmd(WITH_BASIS('照 #600'))), t.env).status, 0);
 });
 
-test('內文讀不到時放行（變數當內文）', () => {
+test('內文讀不到時（變數當內文），由檢查點閘門擋下，R-02 不留紀錄（#1270）', () => {
   const t = setup();
-  assert.equal(run(CHECKPOINT, bash('gh issue comment 608 --body "$BODY"'), t.env).status, 0);
+  const r = run(CHECKPOINT, bash('gh issue comment 608 --body "$BODY"'), t.env);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /讀不到這則留言的內文/);
+  assert.equal(r02(t).length, 0);
 });
 
 test('不是留言的指令不檢查，也不留 R-02 紀錄', () => {
