@@ -32,3 +32,11 @@ test('recordReviewDate：確認這次填的日期真的顯示在欄位下方的�
   assert.match(text, /locator\('dd'\)/);
   assert.match(text, /已記錄。/);
 });
+
+test('交付日被清空的驗證沒有替代分支：走查不得先看有沒有清空再改走別的做法', async () => {
+  const walk = await readFile(new URL('e2e/walkthrough/five-businesses.walk.ts', root), 'utf8');
+  assert.doesNotMatch(walk, /cleared\.isVisible|改用修改租期迄日/);
+  assert.match(walk, /shotId: 'review-cleared-after-assign'/);
+  assert.match(walk, /shotId: 'review-cleared-after-edit'/);
+  assert.match(source, /export async function expectReviewCleared[\s\S]*toHaveValue\(''\)/);
+});

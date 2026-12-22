@@ -190,7 +190,51 @@ test('摘要：草稿四步仍用 API 時列在專屬的區段；全部走畫面
 
 test('必備截圖含指派的三種狀態、兩種離開提醒與交付日被清空', () => {
   const ids = REQUIRED_SHOTS.map((s) => s.id);
-  for (const id of ['practitioner-incomplete', 'practitioner-saved', 'practitioner-after-reload', 'leave-notice-list', 'leave-notice-footer', 'review-cleared-after-assign']) assert.ok(ids.includes(id), id);
+  for (const id of ['practitioner-incomplete', 'practitioner-saved', 'practitioner-after-reload', 'leave-notice-list', 'leave-notice-footer', 'review-cleared-after-assign', 'review-cleared-after-edit']) assert.ok(ids.includes(id), id);
+  // 名稱要等於實際拍到的事：指派使交付日被清空是在包租驗證，改欄位使交付日被清空是在委託租賃驗證
+  const shot = (id) => REQUIRED_SHOTS.find((x) => x.id === id);
+  assert.equal(shot('review-cleared-after-assign').business, 'master_lease');
+  assert.match(shot('review-cleared-after-assign').description, /指派/);
+  assert.equal(shot('review-cleared-after-edit').business, 'letting_mandate');
+  assert.match(shot('review-cleared-after-edit').description, /租期迄日/);
+  assert.match(shot('practitioner-incomplete').description, /送簽前還差/);
   assert.equal(REQUIRED_SHOTS.find((s) => s.id === 'leave-notice-list').business, 'master_lease');
   assert.equal(REQUIRED_SHOTS.find((s) => s.id === 'leave-notice-footer').business, 'management');
+});
+
+test('失敗原因遮掉 email 與帶標示的六位數驗證碼，不遮日期、金額與地址裡的數字', async () => {
+  const rec = createRecorder({ shoot: async () => {} });
+  await rec.business('lease', async (b) => {
+    await b.step('登入', 'api', async () => {
+      throw new Error('寄給 lin.zhiming@example.com 的驗證碼 123456，租金 600000，日期 2026-12-22，台北市大安區和平東路二段 106 號 3 樓，<td>654321</td>，OTP: 111222');
+    });
+  });
+  const detail = rec.steps()[0].detail;
+  assert.doesNotMatch(detail, /lin\.zhiming|example\.com|123456|654321|111222/);
+  for (const keep of ['600000', '2026-12-22', '二段 106 號 3 樓']) assert.ok(detail.includes(keep), keep);
+});
+
+test('步驟逾時：通知呼叫端收拾頁面（在失敗截圖之後）；一般失敗與通過不通知；逾時後原操作的失敗不外漏', async () => {
+  const order = [];
+  const rec = createRecorder({
+    shoot: async () => void order.push('shot'),
+    stepTimeoutMs: { screen: 30, api: 30 },
+    onTimeout: async (key, step) => void order.push(`timeout:${key}:${step.n}`),
+  });
+  await rec.business('lease', async (b) => {
+    await b.step('卡住後才失敗', 'screen', () => new Promise((_, reject) => setTimeout(() => reject(new Error('頁面已關閉')), 80)));
+  });
+  await rec.business('management', async (b) => {
+    await b.step('一般失敗', 'screen', async () => { throw new Error('找不到'); });
+  });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.deepEqual(order, ['shot', 'timeout:lease:1', 'shot']);
+});
+
+test('摘要：略過的欄位寫出是哪個業務的；沒有略過就沒有這一段', async () => {
+  const rec = createRecorder({ shoot: async () => {} });
+  await rec.business('lease', async (b) => { await b.step('草稿：填契約欄位', 'screen', async () => {}); });
+  assert.doesNotMatch(renderWalkthroughSummary(rec, { target: 'local', commit: 'x' }), /略過/);
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'x', skipped: [{ business: 'management', fields: ['mandatary.phone', 'manager.phone'] }] });
+  assert.match(md, /畫面上沒有的欄位（略過）[\s\S]*委託管理：mandatary\.phone、manager\.phone/);
 });

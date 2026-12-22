@@ -137,6 +137,10 @@ export async function pickEntityOnly(page: Page): Promise<void> {
   await expect(selects.first()).toBeVisible({ timeout: 60_000 });
   await pickFirst(selects.first());
   await expect(statusOf(page)).toHaveText('執業人員還沒選完，尚未儲存', { timeout: 30_000 });
+  // 截圖要同時看得到頁首狀態與「送簽前還差」，而且清單有指派的項目（send-preconditions/check.ts 的「尚未指派…」、practitioner-assignment/service.ts 第 234 行的「尚未指派…的當事人簽署人」）
+  const list = page.getByRole('region', { name: '送簽前還差' });
+  await expect(list, '「送簽前還差」區塊').toBeVisible({ timeout: 30_000 });
+  await expect(list.getByRole('listitem').filter({ hasText: /尚未指派/ }).first(), `「送簽前還差」有尚未指派的項目（目前：${await missingList(page)}）`).toBeVisible({ timeout: 30_000 });
 }
 
 /** 把每個席位選完（執業主體、需要時的當事人簽署人、執業人員），等存完並讀回。 */
@@ -221,6 +225,15 @@ export async function recordReviewDate(page: Page, date: string): Promise<void> 
   await expect(field.locator('dd').first(), `交付日記錄為 ${date}`).toHaveText(formatFullDate(date), { timeout: 60_000 });
   await expect(field.getByText(/已記錄。/).first()).toBeVisible({ timeout: 60_000 });
   await expect(field.getByRole('alert'), '記錄交付日沒有錯誤提示').toHaveCount(0);
+}
+
+/**
+ * 內容改動使已記錄的交付日被清空：畫面寫「內容已改動，請重新記錄交付日」（review-period-labels.ts 第 24 行，DraftFields.tsx 第 493 與 526 到 530 行），
+ * 欄位回到空白（ContractDraftForm 換 key 重新掛載，DraftFields.tsx 第 590 行）。沒有清空就是失敗，不改走別的分支。
+ */
+export async function expectReviewCleared(page: Page): Promise<void> {
+  await expect(page.getByText('內容已改動，請重新記錄交付日'), '交付日被清空的提示').toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#f-review-delivery'), '交付日欄位回到空白').toHaveValue('');
 }
 
 export async function expectSendable(page: Page): Promise<void> {

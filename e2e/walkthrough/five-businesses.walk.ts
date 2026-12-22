@@ -25,7 +25,7 @@ import {
 } from '../helpers/business';
 import { visit } from '../helpers/ui';
 import {
-  backToDocument, expectAssigned, expectSendable, fillConditionAnnex, fillFields, fillRepairAnnex, finishDraft, openEditor, pickAll, pickEntityOnly,
+  backToDocument, expectAssigned, expectReviewCleared, expectSendable, fillConditionAnnex, fillFields, fillRepairAnnex, finishDraft, openEditor, pickAll, pickEntityOnly,
   placeSignatureBoxes, recordReviewDate, unitEntries, type FieldEntry,
 } from './draft-ui';
 import { loadTarget, type WalkTarget } from './target';
@@ -75,7 +75,20 @@ async function waitContentReady(page: Page): Promise<void> {
 /** 每個業務的紀錄存在 OUT/results/<業務>.json：Playwright 在測試失敗或逾時後會換行程，記憶體裡的紀錄會消失，彙整從檔案讀。 */
 const RESULTS_DIR = path.join(OUT, 'results');
 
+/** 失敗原因寫進紀錄前遮掉的值。帳號建好之後才知道 email，ensureSetup 會補進來（遮罩每次都讀當下的內容）。 */
+const SECRETS: string[] = [process.env.DEMO_VERIFY_PASSWORD ?? ''];
+
 const recorder = createRecorder({
+  secrets: SECRETS,
+  // 步驟逾時時，逾時的操作還在原來的頁面上跑。換掉兩個帳號的頁面（舊頁面關掉，操作隨之失敗），後面的業務才不受干擾
+  onTimeout: async () => {
+    for (const actor of [owner, practice]) {
+      if (!actor) continue;
+      const stale = actor.page;
+      actor.page = await actor.context.newPage();
+      await stale.close().catch(() => undefined);
+    }
+  },
   onUpdate: (key: string, snapshot: unknown) => {
     mkdirSync(RESULTS_DIR, { recursive: true });
     writeFileSync(path.join(RESULTS_DIR, `${key}.json`), JSON.stringify(snapshot));
@@ -101,6 +114,7 @@ function ensureSetup(browser: Browser): Promise<void> {
     target = await loadTarget();
     owner = await startOwner(browser, 'walk', `lin.zhiming${nameTail}`);
     practice = await startPractice(browser, { tag: 'walk', kinds: ['management', 'master_lease', 'brokerage'], emailLocal: `chen.daming${nameTail}` });
+    SECRETS.push(owner.email, practice.email);
     await addPractitioner(browser, practice, 'rental_housing_manager');
     await addPractitioner(browser, practice, 'real_estate_broker');
     managerId = await managerEmploymentId(practice);
@@ -224,16 +238,16 @@ async function expectActiveOnScreen(page: Page, caseId: string): Promise<void> {
 const REVIEW_DATE = () => taipeiDate(-60);
 const TENANT_NAME = '李小姐';
 
-/** 把欄位值寫進筆記檔（摘要之外的補充：沒走到的分支、沒有驗證的項目）。 */
-function note(text: string): void {
+/** 畫面上沒有的欄位（略過）：記下是哪個業務的。Playwright 換行程後記憶體會消失，所以寫檔，彙整時讀來併進 summary.md。 */
+function recordSkipped(business: string, fields: string[]): void {
   mkdirSync(OUT, { recursive: true });
-  appendFileSync(path.join(OUT, 'notes.txt'), `${text}\n`);
+  appendFileSync(path.join(OUT, 'skipped-fields.jsonl'), `${JSON.stringify({ business, fields })}\n`);
 }
 
 /** 欄位的截圖：含頁首狀態與「送簽前還差」。 */
-const fieldsStep = (page: Page, entries: () => Promise<FieldEntry[]>) => async () => {
+const fieldsStep = (business: string, page: Page, entries: () => Promise<FieldEntry[]>) => async () => {
   const left = await fillFields(page, await entries());
-  if (left.length > 0) note(`畫面上沒有的欄位（略過）：${left.join('、')}`);
+  if (left.length > 0) recordSkipped(business, left);
 };
 
 // 簽署區專用：包租的草稿備齊後，轉租的前置也用到它（API 版，只給轉租的前置包租，標示 gap）
@@ -285,7 +299,7 @@ test('租賃', async ({ browser }) => {
     }, { shot: true });
     const caseId = await caseOfContract(page, contractId);
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(page, contractId), { shot: true });
-    await b.step('草稿：填契約欄位', 'screen', fieldsStep(page, async () => [
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep('lease', page, async () => [
       { path: ['tenantName'], value: '王租客' },
       { path: ['tenantEmail'], value: `walk-lease-tenant-${sfx}@example.com` },
       { path: ['startDate'], value: taipeiDate(0) },
@@ -335,7 +349,7 @@ test('委託管理', async ({ browser }) => {
       data: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' },
     }), { gap: '委託人自己填的聯絡資料（屋主端畫面，不在草稿四步內，沒有驗證）' });
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
-    await b.step('草稿：填契約欄位', 'screen', fieldsStep(pp, async () => [
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep('management', pp, async () => [
       { path: ['termStart'], value: taipeiDate(0) },
       { path: ['termEnd'], value: taipeiDate(364) },
       { path: ['feeMode'], value: 'rent_percentage' },
@@ -416,7 +430,7 @@ test('包租', async ({ browser }) => {
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
-    await b.step('草稿：填契約欄位', 'screen', fieldsStep(pp, async () => [
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep('master_lease', pp, async () => [
       { path: ['startDate'], value: taipeiDate(0) },
       { path: ['endDate'], value: taipeiDate(3 * 365) },
       { path: ['rent'], value: 30000 },
@@ -425,6 +439,10 @@ test('包租', async ({ browser }) => {
       { path: ['contractDate'], value: taipeiDate(0) },
       STATUS_ANNEX,
     ]), { shot: true, timeoutMs: 240_000 });
+    // 包租的交付日是選填（DraftFields 的 review 區，spec.ts 第 599 到 610 行），先記錄，再指派：指派存檔把業者與租賃住宅管理人員帶入合約欄位
+    // （practitioners/route.ts 第 126 到 133 行，practice-platform-fields.ts 的 refreshLeaseFamilyTerms），欄位內容改動，資料庫觸發器清空交付日
+    // （db/migrations/0350_review_delivery_content_only.sql）。這個行為和必填的業務相同，提示文字也相同（DraftFields.tsx 的 ReviewDeliveryField）
+    await b.step('草稿：記錄交付契約全文的日期（包租選填，先記，再指派）', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
     await b.step('草稿：指派執業人員，只選執業主體：頁首與「送簽前還差」', 'screen', () => pickEntityOnly(pp), { shot: true, shotId: 'practitioner-incomplete' });
     await b.step('草稿：指派沒選完，點「送簽前還差」的離開連結：提醒在連結旁', 'screen', async () => {
       const list = pp.getByRole('region', { name: '送簽前還差' });
@@ -433,6 +451,7 @@ test('包租', async ({ browser }) => {
       await expect(pp, '提醒時留在續編頁').toHaveURL(/\/edit/);
     }, { shot: true, shotId: 'leave-notice-list' });
     await b.step('草稿：指派執業人員，選完並存好', 'screen', () => pickAll(pp), { shot: true, shotId: 'practitioner-saved', timeoutMs: 240_000 });
+    await b.step('草稿：指派存完後，交付日被清空，畫面跟著更新（清空就是通過，沒清空就是失敗；選填，不重填）', 'screen', () => expectReviewCleared(pp), { shot: true, shotId: 'review-cleared-after-assign' });
     await b.step('草稿：重新整理後指派還在', 'screen', async () => {
       await pp.reload();
       await expect(pp.getByRole('heading', { name: '簽署區與預覽' })).toBeVisible({ timeout: 60_000 });
@@ -443,12 +462,14 @@ test('包租', async ({ browser }) => {
       await pp.getByRole('region', { name: '送簽前還差' }).locator('a[href$="/attachments/condition"]').first().click();
       await fillConditionAnnex(pp, FILLED_MASTER_ANNEXES.conditionAnnex!);
     }, { shot: true, timeoutMs: 240_000 });
-    await b.step('草稿：填契約欄位，附件三修繕費用確認書', 'screen', async () => {
+    await b.step('草稿：填契約欄位，附件三修繕費用確認書（存完，停在附件頁）', 'screen', async () => {
       await pp.getByRole('region', { name: '同一份契約的文件' }).getByRole('link', { name: /附件三/ }).click();
       await fillRepairAnnex(pp, FILLED_MASTER_ANNEXES.repairAnnex!);
+    }, { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：附件三存完，回到文件頁，再進續編頁', 'screen', async () => {
       await backToDocument(pp);
       await openEditor(pp, contractId);
-    }, { shot: true, timeoutMs: 240_000 });
+    }, { shot: true });
     await b.step('草稿：沒有缺項，儲存並回到文件頁（包租的交付日是選填，不記）', 'screen', async () => {
       await expectSendable(pp);
       await finishDraft(pp, contractId);
@@ -499,7 +520,7 @@ test('轉租', async ({ browser }) => {
       await expect(region.getByText(coLessee.name)).toBeVisible({ timeout: 30_000 });
     }, { shot: true });
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
-    await b.step('草稿：填契約欄位', 'screen', fieldsStep(pp, async () => [
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep('sublease', pp, async () => [
       { path: ['tenantName'], value: TENANT_NAME },
       { path: ['tenantEmail'], value: `walk-sub-tenant-${sfx}@example.com` },
       { path: ['startDate'], value: taipeiDate(1) },
@@ -588,7 +609,7 @@ test('委託租賃', async ({ browser }) => {
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
-    await b.step('草稿：填契約欄位', 'screen', fieldsStep(pp, async () => {
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep('letting_mandate', pp, async () => {
       const base = flattenFields(LETTING as unknown as Record<string, unknown>, {
         period: [['collectEvery'], ['leaseTerm']],
         items: [['equipment']],
@@ -596,20 +617,13 @@ test('委託租賃', async ({ browser }) => {
       }) as FieldEntry[];
       return base.map((e) => (e.path.join('.') === 'termStart' ? { ...e, value: taipeiDate(0) } : e.path.join('.') === 'termEnd' ? { ...e, value: taipeiDate(180) } : e));
     }), { shot: true, timeoutMs: 360_000 });
-    await b.step('草稿：記錄交付契約全文的日期（先記，再指派）', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
-    await b.step('草稿：指派執業人員，選完並存好，交付日被清空時畫面跟著更新', 'screen', async () => {
-      await pickAll(pp);
-      const cleared = pp.getByText('內容已改動，請重新記錄交付日');
-      if (!(await cleared.isVisible())) {
-        // 指派沒有改到欄位內容：改一個欄位內容，確認清空後的畫面（既有行為，#1164）。摘要的筆記說明走了這個分支
-        note('指派沒有清空交付日，改用修改租期迄日來清空，畫面更新仍有驗證');
-        await fillFields(pp, [{ path: ['termEnd'], value: taipeiDate(181) }]);
-      } else {
-        note('指派存完後，交付日被清空，畫面顯示重新記錄的提示');
-      }
-      await expect(cleared, '畫面顯示交付日被清空').toBeVisible({ timeout: 30_000 });
-      await expect(pp.locator('#f-review-delivery')).toHaveValue('');
-    }, { shot: true, shotId: 'review-cleared-after-assign', timeoutMs: 300_000 });
+    await b.step('草稿：指派執業人員，選完並存好', 'screen', () => pickAll(pp), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：記錄交付契約全文的日期', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
+    // 改租期迄日（欄位內容改動），資料庫觸發器清空交付日（db/migrations/0350_review_delivery_content_only.sql），畫面寫「內容已改動，請重新記錄交付日」
+    await b.step('草稿：改租期迄日後，交付日被清空，畫面跟著更新', 'screen', async () => {
+      await fillFields(pp, [{ path: ['termEnd'], value: taipeiDate(181) }]);
+      await expectReviewCleared(pp);
+    }, { shot: true, shotId: 'review-cleared-after-edit', timeoutMs: 300_000 });
     await b.step('草稿：記錄交付契約全文的日期（重填）', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
     await b.step('草稿：放簽名框', 'screen', () => placeSignatureBoxes(pp), { shot: true, timeoutMs: 240_000 });
     await b.step('草稿：沒有缺項，儲存並回到文件頁', 'screen', async () => {
@@ -634,7 +648,16 @@ test('彙整：五種業務都通過，截圖都在', async () => {
     ? readdirSync(RESULTS_DIR).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(RESULTS_DIR, f), 'utf8')))
     : [];
   const all = fromSnapshots(snapshots);
-  const summary = renderWalkthroughSummary(all, { target: process.env.WALK_TARGET === 'demo' ? 'demo' : 'local', commit: process.env.WALK_COMMIT?.slice(0, 9) ?? process.env.GITHUB_SHA?.slice(0, 9) ?? '' });
+  const skippedFile = path.join(OUT, 'skipped-fields.jsonl');
+  const skippedRows: Array<{ business: string; fields: string[] }> = existsSync(skippedFile)
+    ? readFileSync(skippedFile, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    : [];
+  // 同一個業務在不同行程可能各記一次，合併成一列
+  const skipped = [...new Set(skippedRows.map((r) => r.business))].map((business) => ({
+    business,
+    fields: [...new Set(skippedRows.filter((r) => r.business === business).flatMap((r) => r.fields))],
+  }));
+  const summary = renderWalkthroughSummary(all, { target: process.env.WALK_TARGET === 'demo' ? 'demo' : 'local', commit: process.env.WALK_COMMIT?.slice(0, 9) ?? process.env.GITHUB_SHA?.slice(0, 9) ?? '', skipped });
   writeFileSync(path.join(OUT, 'summary.md'), summary);
   writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ businesses: all.businesses(), steps: all.steps() }, null, 2));
   console.log(summary);
