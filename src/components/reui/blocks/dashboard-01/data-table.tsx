@@ -13,6 +13,7 @@
 //   欄位依種類畫：物件名稱照原檔 TableCellViewer 的外觀（variant="link" 的按鈕），但它是換頁的連結，範圍蓋滿整列，是這一列唯一的連結；狀態用狀態標籤（顏色和其他頁相同）；金額靠右、有千分位與「元」。
 //   物件名稱太長時截短（Tasks 範例的 max-w-[500px] truncate），滑鼠移到那一列或鍵盤聚焦時，提示寫出被截短的全文；離開後自己收起。
 //   勾選欄只在可勾選多筆時有，勾選框外包 24px 見方的 label（點擊範圍到 24px）；分頁列左邊寫已選幾筆（照原檔只算符合目前條件的列），有選的時候接著放批次動作。沒有勾選時寫共幾筆、這一頁是第幾到第幾筆。
+//   搜尋與排序的規則用版型的那一份（templates/list-table.ts 的 matchesSearch、compareValues、secondSort），這裡不另寫。
 //   排序：資料表寫了第二順序（thenBy）時，換排序後也一直排在最後。
 //   換每頁筆數或換頁後，捲回清單的頂端（原本停在清單底部）。
 //   載入中是骨架列，讀取失敗與本來就沒有資料用 Empty；搜尋或篩選沒有結果用原檔的「No results.」那一列。
@@ -77,8 +78,10 @@ import {
 } from "@/components/reui/ui/tooltip"
 import {
   cellText,
+  compareValues,
   formatAmount,
-  type ListCellValue,
+  matchesSearch,
+  secondSort,
   type ListColumn,
   type ListTableData,
   type ListTableRow,
@@ -114,24 +117,12 @@ export interface DataTableProps {
 const PAGE_SIZES = [10, 20, 30, 40, 50]
 const SKELETON_ROWS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
 
-const normalize = (text: string) =>
-  text.normalize("NFKC").toLowerCase().replace(/\s+/g, "")
-
-/** 兩列在這一欄的先後：狀態照指定的順序、數字相減、其他照中文排序。 */
-function compareValues(column: ListColumn, x: ListCellValue, y: ListCellValue) {
-  if (typeof x === "number" && typeof y === "number") return x - y
-  if (column.order)
-    return column.order.indexOf(cellText(x)) - column.order.indexOf(cellText(y))
-  return cellText(x).localeCompare(cellText(y), "zh-Hant", { numeric: true })
-}
-
 /** 主要排序之後一直接著第二順序（沒有寫、或主要排序就是那一欄時不加）。 */
 function withThenBy(table: ListTableData, sorting: SortingState): SortingState {
   const [first] = sorting
   if (!first) return sorting
-  const then = table.thenBy
-  if (!then || then.key === first.id) return [first]
-  return [first, { id: then.key, desc: then.direction === "desc" }]
+  const then = secondSort(table, first.id)
+  return then ? [first, { id: then.key, desc: then.direction === "desc" }] : [first]
 }
 
 function initialSorting(table: ListTableData): SortingState {
@@ -294,13 +285,7 @@ function buildColumns(
       sortDescFirst: false,
       filterFn:
         column.kind === "title"
-          ? (row, _id, value: string) => {
-              const words = value.split(/\s+/).map(normalize).filter(Boolean)
-              const haystack = data.search.keys
-                .map((key) => normalize(cellText(row.original.values[key])))
-                .join("\n")
-              return words.every((word) => haystack.includes(word))
-            }
+          ? (row, _id, value: string) => matchesSearch(data, row.original, value)
           : (row, id, value: string[]) => value.includes(row.getValue(id)),
       // 物件名稱是這一列的連結，一定顯示
       enableHiding: column.kind !== "title",

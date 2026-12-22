@@ -11,6 +11,11 @@ const theme = readRepoFile(THEME_FILE);
 const reuiCss = readRepoFile('src/components/reui/reui.css');
 const vars = new Set(Object.keys(parseThemeVars(theme)));
 const colors = allowedColorNames(theme, reuiCss);
+// 官方範例原始碼（src/components/reui/blocks/，#1222）用到、不在主題檔的變數：Tailwind 的間距、Radix 在執行時寫上的選單寬、外框自己宣告的頁首高。
+// 只給這個目錄用，其他目錄照舊失敗。
+const OFFICIAL_BLOCKS = 'src/components/reui/blocks/';
+const officialVars = new Set([...vars, '--spacing', '--radix-dropdown-menu-trigger-width', '--header-height']);
+const varsFor = (file: string) => (file.startsWith(OFFICIAL_BLOCKS) ? officialVars : vars);
 
 describe('G2 語意代號白名單', () => {
   it('主題檔定義了強調色與三層底色（自我檢查）', () => {
@@ -23,9 +28,15 @@ describe('G2 語意代號白名單', () => {
     const hits: string[] = [];
     for (const file of designSystemSources()) {
       const source = stripComments(readRepoFile(file));
-      for (const name of findUnknownTokens(source, vars, colors)) hits.push(`${file} ${name}`);
+      for (const name of findUnknownTokens(source, varsFor(file), colors)) hits.push(`${file} ${name}`);
     }
     expect(hits, 'G2：用到主題檔沒有定義的代號。改法：改用主題檔已有的代號，或先把代號加進主題檔並在 ADR 登記。').toEqual([]);
+  });
+
+  it('官方範例的變數只在 blocks 放行', () => {
+    expect(findUnknownTokens(`<div className="h-(--header-height)" />`, varsFor(`${OFFICIAL_BLOCKS}a.tsx`), colors)).toEqual([]);
+    expect(findUnknownTokens(`<div className="h-(--header-height)" />`, varsFor('src/components/reui/templates/a.tsx'), colors)).toEqual(['--header-height']);
+    expect(findUnknownTokens(`<div className="h-(--nope)" />`, varsFor(`${OFFICIAL_BLOCKS}a.tsx`), colors)).toEqual(['--nope']);
   });
 
   describe('判斷：抓得到該抓的，放過不該抓的', () => {

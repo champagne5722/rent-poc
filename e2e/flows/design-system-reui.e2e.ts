@@ -39,11 +39,19 @@ const TOLERANCE = 1;
 
 /**
  * 應用組合的 ReUI 版（#1222）：整頁是 shadcn/ui 官方 dashboard-01 的外框，資料列表加 Tasks 的工具列。
- * 依據：使用者 2026-12-22「既然找了框架就直接用」，協調者定「以官方為準」（#1222 留言 7949169236）。
- * 下面的數字是官方原始碼（b37b8de）在這個專案渲染後量到的值，不是自訂的目標值；每個值後面寫它在官方程式的出處。
- * 舊值（照展示站其他頁的 ReUI 尺寸）是頁首 56、頁首主要按鈕 40、只有圖示的按鈕與輸入框 36、資料列 44、工具列左緣對齊表頭文字（差 0）。
+ * 依據：使用者 2026-12-22「既然找了框架就直接用」，協調者定「以官方為準」（#1222 留言 7949169236），這兩頁的根字級是官方的 16px。
+ * 下面的數字是官方頁（ui.shadcn.com 的 dashboard-01，nova 樣式）渲染後量到的值，不是自訂的目標值；每個值後面寫它在官方程式的出處。
+ * 舊值（照展示站其他頁的 ReUI 尺寸）是頁首 56、頁首主要按鈕 40、預設按鈕與輸入框 36、資料列 44、文字最小 13、字重只有 400 與 600、工具列左緣對齊表頭文字（差 0）。
  */
 const OFFICIAL = {
+  /** 根字級：官方元件的 rem 以它為準。 */
+  root: 16,
+  /** 最小的字：群組標題與標籤的 text-xs。 */
+  minText: 12,
+  /** 字重：一般 400、font-medium 500、組織名稱的 font-semibold 600。 */
+  weights: ['400', '500', '600'],
+  /** 預設按鈕：Button 的 h-8。 */
+  control: 32,
   /** 頁首高：page.tsx 的 --header-height，spacing×12。 */
   header: 48,
   /** 主要動作的按鈕高：size="sm"（Tasks 的 Add Task、dashboard-01 頁首的按鈕）。 */
@@ -61,8 +69,8 @@ const OFFICIAL = {
   table: {
     /** 表頭：TableHead 的 h-10。 */
     head: 40,
-    /** 資料列：物件名稱是 variant="link" 的按鈕（36）加儲存格上下 p-2 與 1px 分隔線（dashboard-01 的 TableCellViewer）。 */
-    row: 53,
+    /** 資料列：物件名稱是 variant="link" 的按鈕（32）加儲存格上下 p-2 與 1px 分隔線（dashboard-01 的 TableCellViewer）。 */
+    row: 49,
     /** 工具列左緣到第一欄表頭文字：表格的 1px 外框加表頭的 px-2。 */
     barToText: 9,
     /** 分頁列的內側右緣比工具列右緣往內：分頁列的 px-4（data-table.tsx）。 */
@@ -71,6 +79,60 @@ const OFFICIAL = {
     align: 2.5,
   },
 } as const;
+
+/** 一個元素要量的值。寬只在官方是固定寬時寫；沒寫的不量。單位 px，字重是數字，內距照 CSS 的寫法。 */
+interface PartSize {
+  name: string;
+  selector: string;
+  w?: number;
+  h?: number;
+  font?: number;
+  weight?: number;
+  pad?: string;
+  gap?: number;
+  radius?: number;
+}
+/** 外框的元素：兩頁都有。值是官方頁量到的（2026-12-22，1440x900）。 */
+const OFFICIAL_SHELL_PARTS: readonly PartSize[] = [
+  { name: '側欄', selector: '[data-slot="sidebar-container"]', w: 288, pad: '8px' },
+  { name: '工作區卡片', selector: '[data-slot="sidebar-inset"]', radius: 14 },
+  { name: '組織名稱的按鈕', selector: '[data-slot="sidebar-header"] [data-slot="sidebar-menu-button"]', w: 256, h: 32, pad: '6px', gap: 8, radius: 8 },
+  { name: '組織名稱', selector: '[data-slot="sidebar-header"] [data-slot="sidebar-menu-button"] span', font: 16, weight: 600 },
+  { name: '選單群組', selector: '[data-slot="sidebar-group"]', w: 272, pad: '8px' },
+  { name: '選單群組標題', selector: '[data-slot="sidebar-group-label"]', w: 256, h: 32, font: 12, weight: 500, pad: '0px 8px', radius: 8 },
+  { name: '選單項目', selector: '[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"]:not([data-active="true"])', w: 256, h: 32, font: 14, weight: 400, pad: '8px', gap: 8, radius: 8 },
+  { name: '選單圖示', selector: '[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"] svg', w: 16, h: 16 },
+  { name: '使用者', selector: '[data-slot="sidebar-footer"] button', w: 256, h: 48, font: 14, weight: 400, pad: '8px', gap: 8, radius: 8 },
+  { name: '頁首', selector: '[data-slot="shell-header"]', h: 48 },
+  { name: '側欄開關', selector: '[data-slot="shell-header"] [data-slot="sidebar-trigger"]', w: 28, h: 28, radius: 8 },
+  { name: '頁首標題', selector: '[data-slot="shell-header"] h1', h: 24, font: 16, weight: 500 },
+];
+/** 資料列表的元素。 */
+const OFFICIAL_LIST_PARTS: readonly PartSize[] = [
+  ...OFFICIAL_SHELL_PARTS,
+  { name: '分頁籤列', selector: '[data-slot="tabs-list"]', h: 32, pad: '3px', radius: 10 },
+  { name: '選中的分頁籤', selector: '[data-slot="tabs-trigger"][data-state="active"]', h: 25, font: 14, weight: 500, pad: '2px 6px', gap: 6, radius: 8 },
+  { name: '未選的分頁籤', selector: '[data-slot="tabs-trigger"][data-state="inactive"]', h: 25, font: 14, weight: 500, pad: '2px 6px', gap: 6, radius: 8 },
+  { name: '分頁籤的筆數', selector: '[data-slot="tabs-trigger"] [data-slot="badge"]', h: 20, font: 12, weight: 500 },
+  { name: '工具列的按鈕', selector: '[data-slot="filter-bar"] .cn-button-variant-outline', h: 28, font: 12.8, weight: 500, gap: 4, radius: 8 },
+  { name: '主要按鈕', selector: '[data-slot="filter-bar"] .cn-button-variant-default', h: 28, font: 12.8, weight: 500, gap: 4, radius: 8 },
+  { name: '表格外框', selector: '[data-slot="tabs-content"] .rounded-lg.border:has(table)', radius: 10 },
+  { name: '表頭格', selector: 'thead th[data-kind]', h: 40, font: 14, weight: 500, pad: '0px 8px' },
+  { name: '資料格', selector: 'tbody td[data-kind="date"]', h: 49, font: 14, weight: 400, pad: '8px' },
+  { name: '名稱連結', selector: 'tbody td[data-kind="title"] a', h: 32, font: 14, weight: 500, pad: '0px', gap: 6 },
+  { name: '狀態標籤', selector: 'tbody [data-slot="badge"]', h: 20, font: 12, weight: 500 },
+  { name: '每頁筆數的名稱', selector: '[data-slot="list-footer"] [data-slot="label"]', font: 14, weight: 500, gap: 8 },
+  { name: '每頁筆數的選單', selector: '[data-slot="list-footer"] [data-slot="select-trigger"]', w: 80, h: 28, font: 14, weight: 400, pad: '8px 8px 8px 10px', gap: 6, radius: 8 },
+  { name: '換頁按鈕', selector: '[data-slot="list-footer"] .cn-button-size-icon', w: 32, h: 32, radius: 10 },
+];
+/** 外框示範的內容：官方的 Card。 */
+const OFFICIAL_CARD_PARTS: readonly PartSize[] = [
+  ...OFFICIAL_SHELL_PARTS,
+  { name: '卡片', selector: '[data-slot="shell-content"] [data-slot="card"]', font: 14, pad: '16px 0px', gap: 16, radius: 14 },
+  { name: '卡片標題', selector: '[data-slot="shell-content"] [data-slot="card-title"]', h: 22, font: 16, weight: 500 },
+  { name: '卡片內容', selector: '[data-slot="shell-content"] [data-slot="card-content"]', pad: '0px 16px' },
+  { name: '主要按鈕', selector: '[data-slot="shell-header"] .cn-button-variant-default', h: 28, font: 12.8, weight: 500, gap: 4, radius: 8 },
+];
 
 /** 頁首與控制項的量測基準：展示站其他頁用 ReUI 尺寸，應用組合的 ReUI 版用官方原樣（OFFICIAL）。 */
 interface Frame {
@@ -87,6 +149,13 @@ interface Frame {
   edge?: { left: number; right: number };
   icon: number;
   input: number;
+  /** 預設按鈕、下拉選單、輸入群組的高。 */
+  control: number;
+  /** 最小的字與允許的字重。 */
+  minText: number;
+  weights: readonly string[];
+  /** 標題三級拿哪裡的字級當內文。沒寫時是卡片內容，沒有卡片時是內容區。 */
+  body?: string;
 }
 const REUI_FRAME: Frame = {
   header: '[data-slot="page-header"]',
@@ -96,6 +165,9 @@ const REUI_FRAME: Frame = {
   primaryButton: HEADER_BUTTON,
   icon: CONTROL,
   input: CONTROL,
+  control: CONTROL,
+  minText: MIN_TEXT,
+  weights: WEIGHTS,
 };
 const OFFICIAL_SHELL: Frame = {
   header: '[data-slot="shell-header"]',
@@ -106,6 +178,10 @@ const OFFICIAL_SHELL: Frame = {
   edge: OFFICIAL.headerEdge,
   icon: OFFICIAL.icon,
   input: OFFICIAL.input,
+  control: OFFICIAL.control,
+  minText: OFFICIAL.minText,
+  weights: OFFICIAL.weights,
+  body: '[data-slot="card-content"], [data-slot="tabs-content"]',
 };
 /** 資料列表：主要動作照 Tasks 在工具列右端。 */
 const OFFICIAL_LIST: Frame = { ...OFFICIAL_SHELL, primaryIn: '[data-slot="filter-bar"]' };
@@ -128,8 +204,8 @@ const operatorContext = (browser: Browser): Promise<BrowserContext> => newUserCo
 
 // ---- 量測函式：各自回傳違規說明，沒有違規回傳空陣列 ----
 
-/** 可見文字小於 13px。用 computed 值，總覽縮小顯示的範例也照未縮放的值判斷。 */
-function textSizeProblems(page: Page): Promise<string[]> {
+/** 可見文字小於最小字級（frame.minText：展示站 13px，官方原樣 12px）。用 computed 值，總覽縮小顯示的範例也照未縮放的值判斷。 */
+function textSizeProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[]> {
   return page.evaluate((min) => {
     const out = new Set<string>();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -143,11 +219,11 @@ function textSizeProblems(page: Page): Promise<string[]> {
       if (parseFloat(style.fontSize) < min) out.add(`${style.fontSize}：「${sample.slice(0, 16)}」（${el.tagName.toLowerCase()}${el.getAttribute('data-slot') ? `[${el.getAttribute('data-slot')}]` : ''}）`);
     }
     return [...out].slice(0, 30);
-  }, MIN_TEXT);
+  }, frame.minText);
 }
 
-/** 可見文字的字重不是 400 或 600。 */
-function fontWeightProblems(page: Page): Promise<string[]> {
+/** 可見文字的字重不在允許的範圍（frame.weights：展示站 400、600，官方原樣多一個 500）。 */
+function fontWeightProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[]> {
   return page.evaluate((allowed) => {
     const out = new Set<string>();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -161,16 +237,17 @@ function fontWeightProblems(page: Page): Promise<string[]> {
       if (!allowed.includes(style.fontWeight)) out.add(`字重 ${style.fontWeight}：「${sample.slice(0, 16)}」（${el.tagName.toLowerCase()}${el.getAttribute('data-slot') ? `[${el.getAttribute('data-slot')}]` : ''}）`);
     }
     return [...out].slice(0, 30);
-  }, WEIGHTS);
+  }, frame.weights);
 }
 
 /**
- * 控制項尺寸：主要動作的按鈕高（frame.primaryButton，頁首裡時頁首列要容得下它）、內容區預設按鈕與下拉選單 36px、
+ * 控制項尺寸：主要動作的按鈕高（frame.primaryButton，頁首裡時頁首列要容得下它）、內容區預設按鈕與下拉選單照 frame.control、
  * 只有圖示的按鈕與輸入框照 frame（ReUI 尺寸 36px，官方原樣 32px）、點擊目標至少 24px。縮放預覽（inert）與密度區塊（另有列高的量測）不量。
  */
 function controlProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[]> {
   return page.evaluate(
-    ([f, control, minTarget, tolerance]) => {
+    ([f, minTarget, tolerance]) => {
+      const control = f.control;
       const out: string[] = [];
       const visible = (el: Element) => {
         const rect = el.getBoundingClientRect();
@@ -230,7 +307,7 @@ function controlProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[
       }
       return Array.from(new Set(out)).slice(0, 30);
     },
-    [frame, CONTROL, MIN_TARGET, TOLERANCE] as const,
+    [frame, MIN_TARGET, TOLERANCE] as const,
   );
 }
 
@@ -261,7 +338,7 @@ function tableRowProblems(page: Page, density: 'comfortable' | 'compact'): Promi
 }
 
 /**
- * 資料表（#1222）：表頭與資料列的高度照 spec（版型示範 40／44px，應用組合照官方 40／53px）、列底下有分隔線；沒有橫向捲動；欄位名稱和內容同一邊對齊（金額靠右，其他靠左）；
+ * 資料表（#1222）：表頭與資料列的高度照 spec（版型示範 40／44px，應用組合照官方 40／49px）、列底下有分隔線；沒有橫向捲動；欄位名稱和內容同一邊對齊（金額靠右，其他靠左）；
  * 日期一律 YYYY-MM-DD，金額有千分位與「元」，兩種都用等寬數字；每列只有一個連結，點這一列最右邊也是點到它。
  * 最後一項每一列都先捲進畫面再量：畫面外的點 elementFromPoint 一律回傳 null，不能當成點不到（一頁 50 筆時頁面停在底部，前 33 列在畫面上方）。量完捲回原位。
  */
@@ -445,8 +522,8 @@ function overflowProblems(page: Page): Promise<string[]> {
  * 標題三級（#1132 D）：可見的頁面標題（h1）字級大於所有區塊標題（h2）、字重不低於它們；所有 h2 同字級同字重，並大於內文。
  * 有些頁的 h1 是 sr-only（頁首用麵包屑），看不見，這種頁只比 h2 與內文。縮放預覽（inert）與元件範例裡的標題不算。
  */
-function headingProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+function headingProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[]> {
+  return page.evaluate((bodySelector) => {
     const out: string[] = [];
     const counted = (el: Element) => {
       const rect = el.getBoundingClientRect();
@@ -459,7 +536,7 @@ function headingProblems(page: Page): Promise<string[]> {
     const h1s = Array.from(document.querySelectorAll('h1')).filter(counted).map(read);
     const h2s = Array.from(document.querySelectorAll('h2')).filter(counted).map(read);
     const region = document.querySelector('[data-scroll-region="workspace"]');
-    const bodyEl = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find(counted) ?? region;
+    const bodyEl = Array.from(document.querySelectorAll(bodySelector)).find(counted) ?? region;
     const body = bodyEl ? parseFloat(getComputedStyle(bodyEl).fontSize) : NaN;
     if (h2s.length > 0) {
       const kinds = new Set(h2s.map((h) => `${h.size}px／${h.weight}`));
@@ -474,7 +551,48 @@ function headingProblems(page: Page): Promise<string[]> {
       if (!(h.size > body)) out.push(`頁面標題「${h.text}」${h.size}px 不大於內文 ${body}px`);
     }
     return out;
-  });
+  }, frame.body ?? '[data-slot="card-content"]');
+}
+
+/**
+ * 官方原樣的頁（#1222）：每個元素的寬、高、字級、字重、內距、間距、圓角等於官方頁量到的值，根字級是 16px。
+ * 同一種元素有很多個時量第一個看得到的；找不到也算違規。給 report 時把量到的值印在測試輸出，審閱時拿來和官方的值並排（CI 的 usability 工作）。
+ */
+async function officialPartProblems(page: Page, parts: readonly PartSize[], report?: string): Promise<string[]> {
+  const { problems, rows } = await page.evaluate(
+    ([list, root, tolerance]) => {
+      const out: string[] = [];
+      const measured: string[] = [];
+      const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      if (rootSize !== root) out.push(`根字級 ${rootSize}px，應為 ${root}px`);
+      for (const part of list) {
+        const el = Array.from(document.querySelectorAll<HTMLElement>(part.selector)).find((e) => e.getBoundingClientRect().width > 1);
+        if (!el) {
+          out.push(`${part.name}：找不到（${part.selector}）`);
+          continue;
+        }
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        measured.push(
+          [part.name, `${rect.width}x${rect.height}`, style.fontSize, style.fontWeight, style.padding, style.columnGap, style.borderTopLeftRadius].join(' | '),
+        );
+        const near = (label: string, actual: number, want: number | undefined, within: number) => {
+          if (want !== undefined && !(Math.abs(actual - want) <= within)) out.push(`${part.name}：${label} ${actual}，官方 ${want}`);
+        };
+        near('寬', rect.width, part.w, tolerance);
+        near('高', rect.height, part.h, tolerance);
+        near('字級', parseFloat(style.fontSize), part.font, 0.05);
+        near('字重', Number(style.fontWeight), part.weight, 0);
+        near('間距', parseFloat(style.columnGap), part.gap, 0.05);
+        near('圓角', parseFloat(style.borderTopLeftRadius), part.radius, 0.05);
+        if (part.pad !== undefined && style.padding !== part.pad) out.push(`${part.name}：內距 ${style.padding}，官方 ${part.pad}`);
+      }
+      return { problems: out, rows: measured };
+    },
+    [parts, OFFICIAL.root, TOLERANCE] as const,
+  );
+  if (report) console.log([`【尺寸】${report}（${page.viewportSize()?.width} 寬）：名稱 | 寬x高 | 字級 | 字重 | 內距 | 間距 | 圓角`, ...rows].join('\n'));
+  return problems;
 }
 
 /** 頁首右端到卡片右緣的距離，與左端的側欄開關到卡片左緣的距離：沒寫 frame.edge 時兩者一致，寫了時各自等於指定值（差 1px 內）。 */
@@ -750,15 +868,19 @@ function galleryCardSpacingProblems(page: Page): Promise<string[]> {
   );
 }
 
-/** 總覽卡片的預覽（縮小的範例）沒有被外框裁掉：範例縮放後的範圍不超出外框。 */
+/** 總覽卡片的預覽（縮小的範例）沒有被外框裁掉：範例縮放後的範圍不超出外框。外框沒有大小（還沒縮放，或縮放失敗）也算違規，不略過。 */
 function previewClipProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
     for (const preview of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"] [data-slot="specimen"]'))) {
       const frame = preview.querySelector<HTMLElement>(':scope > div');
       const inner = frame?.firstElementChild as HTMLElement | null | undefined;
-      if (!frame || !inner || frame.getBoundingClientRect().width <= 1) continue;
+      if (!frame || !inner) continue;
       const f = frame.getBoundingClientRect();
+      if (f.width <= 1 || f.height <= 1) {
+        out.push(`預覽的外框沒有大小 ${f.width}x${f.height}px，範例看不到：「${(preview.closest('[data-slot="gallery-card"]')?.querySelector('[data-slot="card-title"]')?.textContent ?? '').trim().slice(0, 8)}」`);
+        continue;
+      }
       const i = inner.getBoundingClientRect();
       const over = Math.max(i.bottom - f.bottom, i.right - f.right);
       // 外框的寬高是縮放後的大小進位到整數，所以正常時內層不會超出；容許 0.05px 只吸收浮點誤差，半個像素的邊線被裁掉就要抓到
@@ -835,9 +957,9 @@ async function baselineCheck(found: Found, page: Page, name: string, fullPage = 
 /** 每一頁共有的量測。應用組合的 ReUI 版傳官方原樣的 frame（OFFICIAL_SHELL、OFFICIAL_LIST）。 */
 async function commonProblems(page: Page, frame: Frame = REUI_FRAME): Promise<Record<string, unknown>> {
   const result: Record<string, unknown> = {
-    文字小於13px: await textSizeProblems(page),
-    字重不是400或600: await fontWeightProblems(page),
-    標題三級: await headingProblems(page),
+    文字太小: await textSizeProblems(page, frame),
+    字重: await fontWeightProblems(page, frame),
+    標題三級: await headingProblems(page, frame),
     頁首右端的間距: await headerEdgeProblems(page, frame),
     頁首的對齊: await headerAlignProblems(page, frame),
     頁首的分隔線: await headerSeparatorProblems(page, frame),
@@ -917,8 +1039,17 @@ test.afterAll(async () => {
   await context?.close();
 });
 
+/** 總覽載入完成：標題出現，而且縮放預覽已經算出大小。外框的寬高由瀏覽器端量完才寫上（FitToBox），伺服器先送來的畫面裡是 0，太早量會量不到。 */
+async function overviewReady(): Promise<void> {
+  await operator.getByRole('heading', { level: 2, name: '四層架構' }).waitFor();
+  await operator.waitForFunction(() => {
+    const frames = Array.from(document.querySelectorAll('[data-slot="gallery-card"] [data-slot="specimen"] > div'));
+    return frames.length > 0 && frames.every((el) => el.getBoundingClientRect().width > 1);
+  });
+}
+
 test('總覽（ReUI 版）：量測與截圖', async () => {
-  const found = await checkPage(operator, `${BASE}?${THEME}`, () => operator.getByRole('heading', { level: 2, name: '四層架構' }).waitFor(), 'overview');
+  const found = await checkPage(operator, `${BASE}?${THEME}`, overviewReady, 'overview');
   expect(found).toEqual({});
 });
 
@@ -1010,6 +1141,7 @@ const shellReady = (slot = 'shell-content') => () => operator.locator(`[data-tem
 test('應用組合「外框」（ReUI 版）：量測與截圖', async () => {
   const found = await checkPage(operator, `${SHELL}?${THEME}`, shellReady(), 'composition-shell', async (f) => {
     await gather(f, '外框的四個部分', () => atWidths(operator, () => shellProblems(operator)));
+    await gather(f, '和官方同一個尺寸', () => atWidths(operator, () => officialPartProblems(operator, OFFICIAL_CARD_PARTS, '外框')));
     await gather(f, '主要動作', () => primaryProblems(operator, OFFICIAL_SHELL));
     await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
     // 側欄收合照官方 offcanvas：用頁首的側欄開關收起，整條移出畫面，內容區變寬；再按一次回來
@@ -1143,6 +1275,7 @@ test('列表示範（ReUI 版）：搜尋、篩選、排序、換頁、兩種空
 test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量測與截圖', async () => {
   const found = await checkPage(operator, `${LIST}?${THEME}`, () => operator.locator(TABLE_ROW).first().waitFor(), 'composition-list', async (f) => {
     await gather(f, '資料表', () => atWidths(operator, () => dataTableProblems(operator, OFFICIAL.table)));
+    await gather(f, '和官方同一個尺寸', () => atWidths(operator, () => officialPartProblems(operator, OFFICIAL_LIST_PARTS, '資料列表')));
     await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
     await gather(f, '鍵盤焦點', () => focusProblems(operator, [...TABLE_CONTROLS, '[data-slot="mode-switch"] a']));
     await gather(f, '狀態與停用', () => listStateProblems(operator, 'normal'));
@@ -1262,7 +1395,7 @@ test('應用組合「資料列表」：勾選多筆的切換、全選、批次�
 // ---- 自我檢查：故意寫錯時，每個量測都抓得到。獨立的測試，用 expect.soft：一項沒抓到不擋住其他項，測試仍然失敗 ----
 
 const openTokens = (): Promise<void> => open(operator, `${BASE}/tokens?${THEME}`, () => operator.getByRole('heading', { level: 2, name: '層次' }).waitFor());
-const openOverview = (): Promise<void> => open(operator, `${BASE}?${THEME}`, () => operator.getByRole('heading', { level: 2, name: '四層架構' }).waitFor());
+const openOverview = (): Promise<void> => open(operator, `${BASE}?${THEME}`, overviewReady);
 const setStyle = (selector: string, css: string, index = 0) =>
   operator.evaluate(([sel, text, i]) => (document.querySelectorAll<HTMLElement>(sel as string)[i as number].style.cssText += text as string), [selector, css, index] as const);
 const clearStyle = (selector: string, index = 0) => operator.evaluate(([sel, i]) => document.querySelectorAll<HTMLElement>(sel as string)[i as number].removeAttribute('style'), [selector, index] as const);
@@ -1412,7 +1545,9 @@ test.describe('自我檢查', () => {
       return Boolean(frame);
     });
     expect.soft(clipped, '總覽找不到縮放預覽的外框（自我檢查的前提）').toBe(true);
-    expect.soft((await previewClipProblems(operator)).length, '預覽被外框裁掉沒被抓到').toBeGreaterThan(0);
+    expect.soft((await previewClipProblems(operator)).some((p) => p.includes('超出外框')), '預覽被外框裁掉沒被抓到').toBe(true);
+    await setStyle('[data-slot="gallery-card"] [data-slot="specimen"] > div', 'width:0;height:0');
+    expect.soft((await previewClipProblems(operator)).some((p) => p.includes('沒有大小')), '預覽沒有大小沒被抓到').toBe(true);
   });
 
   test('頁首的垂直中線', async () => {
@@ -1486,6 +1621,28 @@ test.describe('自我檢查', () => {
     await clearStyle('[data-slot="list-footer"] .cn-button-size-icon');
     await setStyle('[data-slot="filter-bar"] .cn-button-variant-default', 'height:40px');
     expect.soft((await controlProblems(operator, OFFICIAL_LIST)).some((p) => p.includes('主要按鈕高')), '工具列的主要按鈕高度不對沒被抓到').toBe(true);
+  });
+
+  test('官方原樣的頁：每個元素的尺寸和官方頁相同', async () => {
+    const has = async (needle: string) => (await officialPartProblems(operator, OFFICIAL_LIST_PARTS)).some((p) => p.includes(needle));
+    await openList();
+    expect.soft(await officialPartProblems(operator, OFFICIAL_LIST_PARTS), '正常的資料列表不該有違規').toEqual([]);
+    for (const [selector, css, needle, why] of [
+      ['html', 'font-size:14px', '根字級 14px', '根字級用後台的 14px'],
+      ['[data-slot="sidebar-group-label"]', 'font-size:13px', '選單群組標題：字級', '群組標題用舊的 13px'],
+      ['thead th[data-kind]', 'font-weight:600', '表頭格：字重', '表頭用舊的 600'],
+      ['tbody td[data-kind="date"]', 'padding:0 12px', '資料格：內距', '儲存格用舊的內距'],
+      ['[data-slot="tabs-list"]', 'height:36px', '分頁籤列：高', '分頁籤列高度不對'],
+      ['[data-slot="filter-bar"] .cn-button-variant-outline', 'font-size:13px', '工具列的按鈕：字級', '小按鈕用舊的 13px'],
+    ] as const) {
+      await setStyle(selector, css);
+      expect.soft(await has(needle), `${why}沒被抓到`).toBe(true);
+      await clearStyle(selector);
+    }
+    expect.soft(await officialPartProblems(operator, [{ name: '不存在', selector: '[data-slot="nope"]' }]), '找不到的元素沒被抓到').toEqual([expect.stringContaining('找不到')]);
+    // 官方的根字級只在官方原樣的頁，展示站其他頁維持 14px
+    await openTokens();
+    expect.soft(await operator.evaluate(() => getComputedStyle(document.documentElement).fontSize), '展示站其他頁的根字級變了').toBe('14px');
   });
 
   test('區塊說明的上下留白、表格與卡片文字對齊、字級表的數值、尺寸示範的圖形', async () => {
@@ -1605,9 +1762,9 @@ test.describe('自我檢查', () => {
       await clearStyle(selector);
     };
     // 舊的基準（版型示範的 44px 列、工具列左緣對齊表頭文字）套在官方原樣的表格上會報錯：兩種基準確實不同
-    expect.soft((await dataTableProblems(operator)).some((p) => p.includes('應為 44px')), '官方的 53px 列被當成 44px 也不報錯').toBe(true);
+    expect.soft((await dataTableProblems(operator)).some((p) => p.includes('應為 44px')), '官方的 49px 列被當成 44px 也不報錯').toBe(true);
     const cell = (kind: string) => `${TABLE_ROW} td[data-kind="${kind}"]`;
-    await broken(`${TABLE_ROW} td`, 'height:90px', '應為 53px');
+    await broken(`${TABLE_ROW} td`, 'height:90px', '應為 49px');
     await broken('thead th[data-kind]', 'height:70px', '應為 40px');
     await broken(TABLE_ROW, 'border-bottom-width:0', '分隔線');
     await broken(`${cell('amount')} > *`, 'text-align:left', '「月租金」欄');

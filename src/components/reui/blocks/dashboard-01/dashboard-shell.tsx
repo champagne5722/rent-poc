@@ -6,11 +6,11 @@
 // 和原檔相同：SidebarProvider 的側欄寬 72 與頁首高 12（spacing 的倍數）、inset 側欄、SidebarInset、SiteHeader。
 // 和原檔不同的地方：
 //   原檔的 style 改寫成同值的 Tailwind 屬性（專案禁止 inline style）。側欄寬加 !important：SidebarProvider 自己的行內樣式寫了 16rem，
-//     原檔用 style 傳進去會蓋過它，class 不會；而且後台的根字級是 14px，16rem 只有 224px。
+//     原檔用 style 傳進去會蓋過它，class 不會。
 //   頁首下面的內容區自己捲動（data-scroll-region="workspace"），頁首與側欄不跟著捲：和後台外框相同，視窗本身不捲動。
 //     原檔是整個視窗捲動。換成內容區捲動，列表換頁後回到頂端、渲染後量測找捲動區都靠這個屬性。
-//   根節點帶 data-ds、data-theme、data-template：主題檔（靛藍主色與 ReUI 尺寸）與渲染後量測靠它們。
-//   data-official：官方範例原樣的頁。主題檔對表格列高與內距、輸入框高度的統一值不套在這裡，照官方元件（theme-reui.css）。
+//   根節點帶 data-ds、data-theme、data-template：主題檔（靛藍主色與狀態色）與渲染後量測靠它們。
+//   data-official：官方範例原樣的頁。根字級 16px，字級、字重、尺寸、間距與中性色照官方（theme-official.css），主題檔的統一尺寸不套（theme-reui.css）。
 //   連結的字色跟著外層（[&_a:not([data-slot=button])]:text-inherit）：後台的 antd 全域樣式把 <a> 染成主色，原檔的選單項目是一般字色。
 //     做成按鈕的連結（主要動作）不跟：它的字色由按鈕的變體決定。
 //   footer 是展示站專用的列（回設計系統、尺寸切換、勾選方式切換），放在內容的最下面，不佔頁首。

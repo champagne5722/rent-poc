@@ -143,6 +143,13 @@ describe('應用組合的 ReUI 版', () => {
     }
   });
 
+  it('讓出外框的頁仍有訊息提示的容器（App.useApp）', () => {
+    // 外層的 AntApp 是測試自己包的（antd 的類別名稱結尾是 -app），殼層再包一個
+    const hosts = (out: string) => out.match(/class="[^"]*\b[a-z]+-app\b/g)?.length ?? 0;
+    expect(hosts(shellOf('/settings/design-system/templates/list', 'theme=reui'))).toBe(2);
+    expect(hosts(shellOf('/settings/design-system/compositions/list', 'theme=reui'))).toBe(2);
+  });
+
   it('Linear 版與展示站其他頁照舊套後台外框', () => {
     for (const out of [shellOf('/settings/design-system/compositions/list', 'theme=linear', 'reui'), shellOf('/settings/design-system/templates/list', 'theme=reui')]) {
       expect(out).toContain('data-slot="sidebar-wrapper"');

@@ -69,7 +69,35 @@ export const uiStructureExempt = [
 const baseImports = ["react", "next/link", "lucide-react", "class-variance-authority", "@/lib/utils", "@/components/reui/ui/", "@/components/reui/filters/", "@/components/reui/cascader/"];
 
 // showcase：設計系統展示站的範例（#1132），和組合元件同一層：只排真的元件，不寫原始值。
-export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**", "src/components/reui/showcase/**"];
+// blocks：shadcn/ui 官方範例的原始碼（#1222），另有自己的放行清單（officialBlockClasses）。
+export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**", "src/components/reui/showcase/**", "src/components/reui/blocks/**"];
+
+// 官方範例原始碼的類別（shadcn-ui/ui b37b8de 的 dashboard-01 與 Tasks），值照原樣所以放行；其他原始值與任意值一律擋（G1）。
+const officialBlockClasses = [
+  // 官方原檔就有
+  "data-[slot=sidebar-menu-button]:p-1.5!",
+  "**:data-[slot=badge]:rounded-full",
+  "**:data-[slot=badge]:bg-muted-foreground/30",
+  "**:data-[slot=badge]:px-1",
+  "group-data-[collapsible=icon]:hidden",
+  "data-[state=open]:bg-sidebar-accent",
+  "data-[state=open]:text-sidebar-accent-foreground",
+  "data-[state=open]:bg-accent",
+  "transition-[width,height]",
+  "group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)",
+  "data-[orientation=vertical]:h-4",
+  "max-w-[500px]",
+  "w-[200px]",
+  "w-[150px]",
+  "lg:w-[250px]",
+  // 和官方同值、換了寫法：原檔用 style 傳側欄寬與頁首高；筆數標籤原檔是 size-5，三位數會被裁掉
+  "[--header-height:calc(var(--spacing)*12)]",
+  "[--sidebar-width:calc(var(--spacing)*72)]!",
+  "**:data-[slot=badge]:h-5",
+  "**:data-[slot=badge]:min-w-5",
+  // 我們加的：後台的 antd 全域樣式把連結染成主色，選單連結跟回外層字色
+  "[&_a:not([data-slot=button])]:text-inherit",
+];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -190,6 +218,16 @@ const eslintConfig = defineConfig([
       // @/components/reui/showcase/：單欄版型的展示變體讀範例（#1132）
       // @/components/reui/blocks/：shadcn/ui 官方範例的原始碼（#1222），只給應用組合的 ReUI 版用
       "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/components/reui/showcase/", "@/components/reui/blocks/", "@/lib/record-order", "./"] }],
+    },
+  },
+  // 官方範例原始碼（#1222）：G1 只放行官方原本的類別；G4 只匯入基礎元件、狀態標籤（ListRow）、範例與資料表的形狀，不碰業務模組。
+  {
+    files: ["src/components/reui/blocks/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    plugins: { rent: rentPlugin },
+    rules: {
+      "rent/ds-no-raw-values": ["error", { official: officialBlockClasses }],
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/showcase/ShellPreview", "@/components/reui/templates/list-table", "./", "../tasks/"] }],
     },
   },
   // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。
