@@ -1611,8 +1611,8 @@ test.describe('自我檢查', () => {
     await broken('thead th[data-kind]', 'height:70px', '應為 40px');
     await broken(TABLE_ROW, 'border-bottom-width:0', '分隔線');
     await broken(`${cell('amount')} > *`, 'text-align:left', '「月租金」欄');
-    // 合約類型預設不顯示（顯示欄位選單），第一個一般文字欄是「對象」
-    await broken(cell('text'), 'padding-left:40px', '「對象」欄');
+    // 合約預設只顯示物件、狀態、月租金、更新日期（顯示欄位選單），沒有一般文字欄；用狀態欄確認欄名與內容錯開抓得到
+    await broken(cell('status'), 'padding-left:40px', '「狀態」欄');
     await broken(`${cell('amount')} > *`, 'font-variant-numeric:normal', '等寬數字');
     await broken('[data-template="list"] [data-slot="table"]', 'min-width:3000px', '表格比容器寬');
     await broken(`${TABLE_ROW} a`, 'position:relative', '點到的不是');

@@ -99,7 +99,7 @@
 | 焦點看得見 | `focusProblems` |
 | 只用鍵盤就能操作。按鈕消失或停用後，焦點有去處 | 操作流程的測試（列表示範、勾選多筆） |
 | 同一個業務狀態在每一頁都是同一種顏色。名稱與色調取自 `src/lib/status-presentation.ts`，不另寫 | `statusColorProblems` |
-| 每頁至多一個主要動作，在頁首右端 | `primaryProblems`；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts` 檢查 |
+| 每頁至多一個主要動作，在頁首右端。例外：資料列表的 ReUI 版照官方 Tasks 放在工具列右端（使用者 2026-12-22「既然找了框架就直接用」，#1222） | `primaryProblems`（傳入主要動作的位置）；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts`、`blocks.render.test.ts` 檢查 |
 | 文字、字重、按鈕高度、點擊目標、對比 | `commonProblems`（展示站每一頁共用） |
 
 列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，預設關閉，只有展示站開啟（`docs/ui/list-spec.md`「刻意不做」）。
