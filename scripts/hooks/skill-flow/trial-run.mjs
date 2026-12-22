@@ -1,6 +1,7 @@
 // 上線前試跑（#663，規格 #658「上線前試跑」與 #658 第二則留言「主控的處理」第 2 點）。
 // 用法：node scripts/hooks/skill-flow/trial-run.mjs --check <檢查模組> [--days 7] [--dir <紀錄資料夾>] [--json]
 // 檢查模組的預設匯出是 { id, evaluate }，與 runCheck 收的檢查相同。
+// 有狀態的模組改匯出 createCheck()，回傳 { check, summary }，由這裡在試跑開始時建立。
 // 程式讀這台電腦最近 N 天的對話紀錄檔，把每個工具呼叫與每則回覆交給檢查。
 // 輸出只有：次數、原因代號、對話的識別碼、時間。輸出不含對話的內容，也不含紀錄檔的路徑。
 // 這個程式只在使用者的電腦執行，CI 不執行。判斷紀錄寫進暫存目錄，跑完刪除，不寫進 repo。
@@ -205,13 +206,16 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     return 1;
   }
   const mod = await import(pathToFileURL(path.resolve(args.check)).href);
-  const check = mod.default ?? mod.check;
+  // 有狀態的檢查模組匯出 createCheck()：每次試跑建一份新的狀態，summary() 印到標準錯誤輸出（#1270）
+  const made = typeof mod.createCheck === 'function' ? mod.createCheck() : null;
+  const check = made?.check ?? mod.default ?? mod.check;
   if (!check?.id || typeof check.evaluate !== 'function') {
     process.stderr.write('檢查模組的預設匯出必須是 { id, evaluate }。\n');
     return 1;
   }
   const r = await trialRun(check, { dir: args.dir || defaultTranscriptDir(env), days: args.days });
   process.stdout.write(`${args.json ? JSON.stringify({ check: check.id, ...r }, null, 2) : formatReport(check.id, r)}\n`);
+  if (typeof made?.summary === 'function') process.stderr.write(`${made.summary()}\n`);
   return 0;
 }
 

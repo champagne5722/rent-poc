@@ -26,7 +26,11 @@ const REAL_MAP = JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), '
 const MAP = { ...REAL_MAP, enforce: true };
 const STAGES = REAL_MAP.checkpoints.comment;
 const API = 'repos/a/b/issues/5/comments';
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1270-'));
+const tmp = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1270-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
 const bash = (command, cwd) => ({ session_id: 's1270', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, ...(cwd ? { cwd } : {}) });
 const decide = (command, { files = {}, loaded = [], map = MAP } = {}) =>
   decideCheckpoints(bash(command, '/w'), map, {
@@ -48,8 +52,8 @@ const unreadable = (command, opts) => {
   assert.equal(r.reason, 'body-unreadable', command);
   return r;
 };
-function runGate(event, env = {}) {
-  const logDir = tmp();
+function runGate(t, event, env = {}) {
+  const logDir = tmp(t);
   const r = spawnSync(process.execPath, [path.join(here, 'checkpoint-gate.mjs')], { input: JSON.stringify(event), encoding: 'utf8', env: { ...process.env, SKILL_FLOW_LOG_DIR: logDir, ...env } });
   const file = decisionLogPath(logDir, event.session_id);
   return { status: r.status, stderr: r.stderr, records: fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [] };
@@ -57,19 +61,19 @@ function runGate(event, env = {}) {
 
 // ---- 兩種真實的寫法 ----
 
-test('#1270 真實寫法一：定案留言以「## 【定案】」開頭、用檔案送出，沒有載入 skill 時 hook 擋下', () => {
-  const dir = tmp();
+test('#1270 真實寫法一：定案留言以「## 【定案】」開頭、用檔案送出，沒有載入 skill 時 hook 擋下', (t) => {
+  const dir = tmp(t);
   fs.writeFileSync(path.join(dir, 'final.md'), '## 【定案】列表的排序\n\n照建議做。\n');
-  const r = runGate(bash('gh issue comment 1053 -R a/b --body-file final.md', dir));
+  const r = runGate(t, bash('gh issue comment 1053 -R a/b --body-file final.md', dir));
   assert.equal(r.status, 2);
   assert.match(r.stderr, /階段「定案」的結論留言被擋下/);
   assert.equal(r.records.find((x) => x.type === 'checkpoint').reason, 'skill-not-loaded');
 });
 
-test('#1270 真實寫法二：審查留言用 gh pr comment 送出，沒有載入 skill 時 hook 擋下', () => {
-  const dir = tmp();
+test('#1270 真實寫法二：審查留言用 gh pr comment 送出，沒有載入 skill 時 hook 擋下', (t) => {
+  const dir = tmp(t);
   fs.writeFileSync(path.join(dir, 'review.md'), '【審查】必改 2 項\n');
-  const r = runGate(bash('gh pr comment 1267 -R a/b --body-file review.md', dir));
+  const r = runGate(t, bash('gh pr comment 1267 -R a/b --body-file review.md', dir));
   assert.equal(r.status, 2);
   assert.match(r.stderr, /階段「審查」的結論留言被擋下/);
 });
@@ -218,13 +222,13 @@ test('#1270 enforce 是 false 時，內文讀不到只記錄', () => {
 // ---- 各檢查共用同一個判斷 ----
 
 const HEADED = '## 【定案】x\n圖的答案：不畫。使用者原話：「不用」\n';
-test('#1270 定案檢查、依據段、對話長度提示：認得標題開頭與 PR 留言', () => {
+test('#1270 定案檢查、依據段、對話長度提示：認得標題開頭與 PR 留言', (t) => {
   const cmd = "gh pr comment 5 -F - <<'EOF'\n## 【定案】x\nEOF";
   assert.equal(finalCommentOps(bash(cmd)).length, 1);
   assert.deepEqual(commentKinds(commentBodies(bash(cmd))[0]), ['定案']);
   assert.deepEqual(detectBoundaries(bash(cmd)), ['comment-final']);
   assert.equal(isCommentCommand(bash(cmd)), true);
-  const dir = tmp();
+  const dir = tmp(t);
   fs.writeFileSync(path.join(dir, 'n.json'), JSON.stringify({ body: '見 ask-matt/SKILL.md' }));
   assert.match(commentTexts(`gh api ${API} --input n.json`, { cwd: dir })[0], /ask-matt\/SKILL\.md/);
 });
@@ -257,10 +261,10 @@ test('#1270 只有 comment-lib.mjs 比對階段標記，其他檢查不各自比
 
 // ---- 試跑的模組 ----
 
-test('#1270 試跑模組：認得前面指令寫過的檔案；檔案已不在的留言不算擋下；讀不到的寫法算擋下', async () => {
-  const { default: trial, stats } = await import('./trial-check-checkpoint-comment.mjs');
+test('#1270 試跑模組：認得前面指令寫過的檔案；檔案已不在的留言不算擋下；讀不到的寫法算擋下', async (t) => {
+  const { check: trial, stats } = (await import('./trial-check-checkpoint-comment.mjs')).createCheck();
   const { trialRun } = await import('./trial-run.mjs');
-  const dir = tmp();
+  const dir = tmp(t);
   const now = Date.parse('2026-12-06T12:00:00Z');
   const line = (minute, name, input) => JSON.stringify({ type: 'assistant', sessionId: 'sess-t', cwd: '/gone', timestamp: `2026-12-06T10:0${minute}:00Z`, message: { role: 'assistant', content: [{ type: 'tool_use', id: `t${minute}`, name, input }] } });
   const lines = [
