@@ -31,11 +31,12 @@ async function send(url: string, method: string, body: unknown, fetcher: typeof 
 export async function saveDraftFields(id: string, fields: Record<string, unknown>, fetcher: typeof fetch = fetch): Promise<Result> {
   const sent = await send(`/api/contracts/${enc(id)}`, 'PUT', { fields }, fetcher);
   if (!sent) return { ok: false, message: NETWORK_FAILED };
-  if (!sent.response.ok)
-    return {
-      ok: false,
-      message: typeof sent.json.error === 'string' ? sent.json.error : '儲存失敗，請再試一次',
-    };
+  if (!sent.response.ok) {
+    const error = typeof sent.json.error === 'string' ? sent.json.error : null;
+    // 頁面開著的時候不動產說明書才送簽：承租人從這一刻起不能改，要重新整理才會變成唯讀（#1281）
+    if (sent.json.code === 'disclosure_locked') return { ok: false, message: `${error ?? '不動產說明書已經送簽，承租人不能改'}。請重新整理頁面，承租人會改為唯讀` };
+    return { ok: false, message: error ?? '儲存失敗，請再試一次' };
+  }
   return { ok: true };
 }
 
@@ -98,15 +99,22 @@ export async function recordReviewDelivery(id: string, deliveredOn: string, fetc
   };
 }
 
-/** 存檔之後讀回交付日：內容改動時資料庫會清掉交付日，畫面要和資料庫一致。讀不到回 undefined。 */
-export async function fetchReviewDelivered(id: string, fetcher: typeof fetch = fetch): Promise<string | null | undefined> {
+export interface DraftReadback {
+  reviewDeliveredOn: string | null;
+  /** 後端可能把承租人 Email 換成案件更正後的值（#1268）。合約沒有這個欄位時是 undefined。 */
+  tenantEmail: string | undefined;
+}
+
+/** 存檔之後讀回：內容改動時資料庫會清掉交付日，承租人 Email 可能被換成案件更正後的值，畫面要和資料庫一致。讀不到回 undefined。 */
+export async function fetchDraftReadback(id: string, fetcher: typeof fetch = fetch): Promise<DraftReadback | undefined> {
   try {
     const response = await fetcher(`/api/contracts/${enc(id)}`);
     if (!response.ok) return undefined;
     const body = (await response.json()) as {
-      data?: { review_delivered_on?: string | null };
+      data?: { review_delivered_on?: string | null; fields?: { tenantEmail?: unknown } };
     };
-    return body.data?.review_delivered_on ?? null;
+    const email = body.data?.fields?.tenantEmail;
+    return { reviewDeliveredOn: body.data?.review_delivered_on ?? null, tenantEmail: typeof email === 'string' ? email : undefined };
   } catch {
     return undefined;
   }

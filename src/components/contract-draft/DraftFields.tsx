@@ -8,7 +8,7 @@ import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Textarea } from '@/components/reui/ui/textarea';
-import { getAt, REVIEW_ANCHOR, type DraftSpec, type FieldSpec, type ReadoutSpec } from '@/lib/contract-draft/spec';
+import { getAt, REVIEW_ANCHOR, TENANT_EMAIL_ANCHOR, type DraftSpec, type FieldSpec, type ReadoutSpec } from '@/lib/contract-draft/spec';
 import { taipeiDateOf } from '@/lib/review-period';
 import { decideReviewCommit } from '@/lib/contract-draft/review-field';
 import { parseInput } from '@/lib/contract-draft/values';
@@ -28,7 +28,7 @@ import { EQUIPMENT_PROVIDER_LABELS, EQUIPMENT_PROVIDERS, REPAIR_RESPONSIBILITIES
 
 // 草稿續編的欄位畫面（#949）。只排版，所以能在伺服端渲染測試；唯一打 API 的是設備附件的加列選單（載入可挑的動產，useEffect 內，伺服端渲染不會執行）。
 // 標籤一直看得到（不用 placeholder 當標籤）；選填的欄位寫「選填」；缺的欄位在欄位旁寫「還沒填」，不只靠顏色；
-// 唯讀的區塊（當事人、平台帶入、委託人自己填）用 dl 列出，不給輸入框。
+// 唯讀的區塊（平台帶入、委託人自己填，以及承租人不能在草稿填的情形）用 dl 列出，不給輸入框。租賃與轉租的承租人在草稿階段是輸入框（#1281）。
 // 每個欄位的 id 是缺項連結的錨點（lib/contract-draft/spec.ts 的 anchorId）。
 
 type Fields = Record<string, unknown>;
@@ -45,6 +45,8 @@ export interface DraftFormViewProps {
   onChange: (field: FieldSpec, value: unknown) => void;
   onTouch: (id: string) => void;
   review: ReviewFieldProps;
+  /** 後端把承租人 Email 換成案件更正後的值時，欄位旁的說明（#1268、#1281）。 */
+  tenantEmailNotice?: string | null;
 }
 
 /** 交付契約全文日期欄的狀態（#1164）。 */
@@ -336,6 +338,7 @@ function Control({
 }) {
   const common = {
     id: f.id,
+    name: f.id,
     disabled,
     'aria-invalid': invalid || undefined,
     'aria-describedby': describedBy,
@@ -462,8 +465,10 @@ function Control({
           <StatusAnnexEditor spec={f} annex={value as StatusAnnex} contractType={contractType} disabled={disabled} onChange={onChange} onTouch={onTouch} />
         </div>
       );
+    case 'email':
+      return <Input {...common} type="email" inputMode="email" autoComplete={f.autoComplete} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
     default:
-      return <Input {...common} type="text" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
+      return <Input {...common} type="text" autoComplete={f.autoComplete} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 
@@ -560,7 +565,14 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
   );
 }
 
-export default function DraftFormView({ spec, fields, contractType, missingIds, touchedIds, disabled, onChange, onTouch, review }: DraftFormViewProps) {
+/** 欄位旁的原因。缺不缺由呼叫端決定（畫面缺項與 Email 規則）；Email 已經填了卻仍有問題，代表格式不對，說明格式。標籤以英文字母結尾時，和後面的字之間補一個空格。 */
+function missingReason(f: FieldSpec, value: unknown): string {
+  const label = /[A-Za-z0-9]$/.test(f.label) ? `${f.label} ` : f.label;
+  if (f.kind === 'email' && typeof value === 'string' && value.trim() !== '') return `${label}的格式不對，請填完整的 Email，例如 name@example.com`;
+  return `${label}還沒填`;
+}
+
+export default function DraftFormView({ spec, fields, contractType, missingIds, touchedIds, disabled, onChange, onTouch, review, tenantEmailNotice = null }: DraftFormViewProps) {
   return (
     <div className="flex flex-col gap-6">
       {spec.readouts.map((readout) => (
@@ -578,7 +590,8 @@ export default function DraftFormView({ spec, fields, contractType, missingIds, 
               if (f.id === REVIEW_ANCHOR) return <ReviewDeliveryField key={`${f.id}-${review.on ?? ''}`} field={f} contractType={contractType} disabled={disabled} review={review} />;
               const value = getAt(fields, f.path);
               const missing = missingIds.has(f.id) && touchedIds.has(f.id);
-              const describedBy = [f.hint ? `${f.id}-hint` : null, missing ? `${f.id}-msg` : null].filter(Boolean).join(' ') || undefined;
+              const notice = f.id === TENANT_EMAIL_ANCHOR ? tenantEmailNotice : null;
+              const describedBy = [f.hint ? `${f.id}-hint` : null, missing ? `${f.id}-msg` : null, notice ? `${f.id}-notice` : null].filter(Boolean).join(' ') || undefined;
               return (
                 <div key={f.id} className={GRID}>
                   {f.kind !== 'check' && f.kind !== 'presence' && (
@@ -602,9 +615,14 @@ export default function DraftFormView({ spec, fields, contractType, missingIds, 
                       {f.hint}
                     </p>
                   )}
+                  {notice && (
+                    <p id={`${f.id}-notice`} role="status" className="text-xs">
+                      {notice}
+                    </p>
+                  )}
                   {missing && (
                     <p id={`${f.id}-msg`} className="text-xs text-destructive">
-                      {f.label}還沒填
+                      {missingReason(f, value)}
                     </p>
                   )}
                 </div>

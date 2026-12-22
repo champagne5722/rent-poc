@@ -2,7 +2,7 @@ import type { MandateItem } from '../mandate-schedule';
 import type { ContractSendCheck, SendCheckReason } from '../contracts/send-check';
 import { evaluateRouting } from '../signature-routing';
 import type { Contract } from '../types';
-import { annexKindOfBlocker, blockerAnchor, REVIEW_ANCHOR, SIGNATURE_ANCHOR } from '../contract-draft/spec';
+import { annexKindOfBlocker, blockerAnchor, REVIEW_ANCHOR, SIGNATURE_ANCHOR, type DraftSpecOptions } from '../contract-draft/spec';
 import { fieldNames } from './party-names';
 
 // 草稿的送簽前判斷（#945、#1116）：還差哪些項目，與送簽確認視窗要列的簽署順序。純函式，沒有 I/O。
@@ -86,17 +86,17 @@ export function blockerOwnerOf(reason: Pick<SendCheckReason, 'code'>): string | 
 }
 
 /** 一項原因連到哪裡。草稿續編頁與文件頁、案件詳情共用。 */
-export function blockerLinkOf(contract: Contract, mandateItems: readonly MandateItem[] | null, caseId: string | null, reason: SendCheckReason): BlockerLink {
-  return linkOf(contract, mandateItems, caseId, reason);
+export function blockerLinkOf(contract: Contract, mandateItems: readonly MandateItem[] | null, caseId: string | null, reason: SendCheckReason, options: DraftSpecOptions = {}): BlockerLink {
+  return linkOf(contract, mandateItems, caseId, reason, options);
 }
 
-function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null, caseId: string | null, reason: SendCheckReason): BlockerLink {
+function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null, caseId: string | null, reason: SendCheckReason, options: DraftSpecOptions): BlockerLink {
   const base = `/contracts/${encodeURIComponent(contract.id)}`;
   const edit = (anchor: string | null): BlockerLink => ({ href: `${base}/edit${anchor ? `#${anchor}` : ''}`, label: BLOCKER_LINK_LABELS.edit });
   // 欄位形狀壞掉時（不是這份合約類型的欄位）算不出錨點，連到續編頁頂端
   const anchorOf = (label: string): string | null => {
     try {
-      return blockerAnchor(contract, mandateItems, label);
+      return blockerAnchor(contract, mandateItems, label, options);
     } catch {
       return null;
     }
@@ -150,7 +150,7 @@ function signersOf(contract: Contract): DraftSendSigner[] {
 export function draftSendPlan({ contract, mandateItems, check }: DraftSendPlanInput): DraftSendPlan | null {
   if (contract.status !== 'draft') return null;
   const signers = signersOf(contract);
-  const links = check.reasons.map((reason) => linkOf(contract, mandateItems, check.caseId, reason));
+  const links = check.reasons.map((reason) => linkOf(contract, mandateItems, check.caseId, reason, {}));
   return {
     blockers: check.reasons.map((r) => r.message),
     links: links.map((l) => l?.href ?? null),
