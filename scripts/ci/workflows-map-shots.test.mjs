@@ -1,0 +1,73 @@
+// 找租屋地圖截圖（#1324）的 workflow 與接線的靜態檢查。不解析 YAML，只做文字比對，同 workflows-walkthrough.test.mjs。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+
+const root = new URL('../../', import.meta.url);
+const read = (path) => readFile(new URL(path, root), 'utf8');
+const code = (text) => text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+
+test('map-shots workflow：手動與限定路徑的 PR 兩種啟動方式，不排程、不推送觸發', async () => {
+  const text = code(await read('.github/workflows/map-shots.yml'));
+  assert.match(text, /^\s{2}workflow_dispatch:/m);
+  assert.match(text, /^\s{2}pull_request:\n\s{4}paths:/m);
+  assert.doesNotMatch(text, /^\s{2}(push|schedule|workflow_call):/m);
+  for (const path of ['e2e/map-shots/**', 'scripts/ci/map-shots-*.mjs', 'scripts/e2e/**', 'scripts/smoke/pg-socket-server.mjs', 'playwright.config.ts', '.github/workflows/map-shots.yml', 'src/components/front/map/**', 'src/lib/map/**']) {
+    assert.ok(text.includes(`'${path}'`), path);
+  }
+});
+
+test('map-shots workflow：權限只有 contents: read，不需要密碼、金鑰或雲端登入，不連示範站', async () => {
+  const text = code(await read('.github/workflows/map-shots.yml'));
+  assert.match(text, /permissions:\n\s{2}contents: read/);
+  assert.doesNotMatch(text, /id-token|google-github-actions|\$\{\{\s*secrets\./);
+  assert.doesNotMatch(text, /DEMO_VERIFY|WALK_TARGET|demo-acceptance|run\.app|\.a\.run/);
+  assert.equal([...text.matchAll(/^\s{2}\w[\w-]*:\s*(read|write)$/gm)].filter((m) => m[1] === 'write').length, 0);
+});
+
+test('map-shots workflow：用既有的起站外殼跑 map-shots 專案，只上傳截圖，保存期限不超過 3 天', async () => {
+  const text = code(await read('.github/workflows/map-shots.yml'));
+  assert.match(text, /scripts\/e2e\/run-e2e\.sh map-shots/);
+  const upload = text.slice(text.indexOf('upload-artifact'));
+  assert.match(upload, /map-shots-out/);
+  assert.doesNotMatch(upload, /e2e-results|\.log|trace/);
+  const days = Number(upload.match(/retention-days:\s*(\d+)/)?.[1]);
+  assert.ok(days >= 1 && days <= 3, `保存期限 ${days} 天`);
+  assert.match(upload, /if-no-files-found: error/, '沒有截圖時上傳步驟必須失敗');
+});
+
+test('map-shots workflow 的逾時要容得下建置、示範種子與測試', async () => {
+  const text = await read('.github/workflows/map-shots.yml');
+  const minutes = Number(text.match(/timeout-minutes:\s*(\d+)/)[1]);
+  assert.ok(minutes >= 30 && minutes <= 60, `${minutes} 分鐘`);
+});
+
+test('外殼：認得 map-shots，只有它會用示範種子，並放寬等資料庫的時間', async () => {
+  const shell = await read('scripts/e2e/run-e2e.sh');
+  assert.match(shell, /flows\|visual\|baseline\|walkthrough\|map-shots/);
+  assert.match(shell, /E2E_SEED_DEMO=1/);
+  assert.match(shell, /"\$PROJECT" = map-shots/);
+  const server = await read('scripts/smoke/pg-socket-server.mjs');
+  assert.match(server, /E2E_SEED_DEMO === '1'/);
+});
+
+test('Playwright 設定：map-shots 是獨立專案，不依賴登入，不在 npm run e2e 裡', async () => {
+  const config = await read('playwright.config.ts');
+  assert.match(config, /name: 'map-shots',\s*testMatch: 'map-shots\/\*\.shot\.ts'/);
+  const block = config.match(/name: 'map-shots',[\s\S]*?\n    \},/)[0];
+  assert.doesNotMatch(block, /dependencies|storageState/);
+  assert.doesNotMatch(block, /trace: 'on'|retain-on-failure/, '不留 trace');
+  const flows = config.match(/name: 'flows',[\s\S]*?\}/)[0];
+  assert.doesNotMatch(flows, /map-shots/);
+});
+
+test('截圖的檔案：不登入、不讀驗證碼與密碼，註明加在截圖上而不是改產品畫面', async () => {
+  const spec = code(await read('e2e/map-shots/search-map.shot.ts'));
+  assert.doesNotMatch(spec, /storageState|\/demo\/otp|password|PASSWORD|login|signIn/i);
+  assert.match(spec, /CAPTION/);
+  assert.match(spec, /1440/);
+  assert.match(spec, /iPhone/);
+  assert.match(spec, /tileProblem/);
+  assert.match(spec, /pinProblem/);
+  assert.match(spec, /LISTINGS/);
+});
