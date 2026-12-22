@@ -154,6 +154,12 @@ function perlInPlace(flag) {
   return false;
 }
 
+/** 資料夾記號：先清掉底下較早的寫入記錄（它們已被蓋過），再記整個資料夾內容不明。 */
+function markDir(written, marker) {
+  for (const key of [...written.keys()]) if (key.startsWith(marker)) written.delete(key);
+  written.set(marker, null);
+}
+
 const COPIERS = new Set(['cp', 'mv', 'ln', 'install', 'rsync']);
 const isDirWord = (text, file) => /(?:^|\/)\.{0,2}$/.test(text) || (() => {
   try {
@@ -181,13 +187,44 @@ function markRewritten(name, rest, written, ctx) {
   const destIsDir = isDirWord(rawOf(dest), file);
   if (destIsDir) for (const src of sources) written.set(path.join(file, path.basename(pathOfWord(src, ctx).file)), null);
   // 來源有資料夾時，目的地底下的檔案都內容不明：用結尾是 / 的記號（readTarget 比對前綴）
-  const dirs = sources.filter((src) => isDirWord(rawOf(src), pathOfWord(src, ctx).file));
-  if (dirs.length > 0) written.set(`${file.replace(/\/+$/, '')}/`, null);
+  // 帶遞迴旗標（-r、-R、-a、--recursive、--archive）時，來源不論存不存在都當資料夾
+  const recursive = rest.some((w) => /^-[A-Za-z]*[rRa]/.test(rawOf(w)) && !rawOf(w).startsWith('--')) || rest.some((w) => ['--recursive', '--archive'].includes(rawOf(w)));
+  const dirs = sources.filter((src) => recursive || isDirWord(rawOf(src), pathOfWord(src, ctx).file));
+  if (dirs.length > 0) markDir(written, `${file.replace(/\/+$/, '')}/`);
   if (name === 'mv') {
     for (const src of sources) written.set(pathOfWord(src, ctx).file, null);
-    for (const src of dirs) written.set(`${pathOfWord(src, ctx).file.replace(/\/+$/, '')}/`, null);
+    for (const src of dirs) markDir(written, `${pathOfWord(src, ctx).file.replace(/\/+$/, '')}/`);
   }
 }
+
+const OPENERS = new Set(['if', 'while', 'until', 'for', 'select', 'case']);
+const LEADERS = new Set(['then', 'else', 'elif', 'do', '{', '!']);
+
+/**
+ * 條件與迴圈區塊（#1270 第三輪）：區塊裡不一定每個分支都會跑，所以結束（fi、done、esac）之後，
+ * 區塊裡改過的變數與檔案都內容不明。同一個分支裡先改再讀仍照內容判斷。
+ * 回傳這個陳述的開頭關鍵字讓區塊開始、換分支或結束的動作。
+ */
+function blockSignal(words) {
+  const heads = [];
+  for (const w of words) {
+    if (!w.parts) break;
+    const t = rawOf(w);
+    if (OPENERS.has(t) || LEADERS.has(t)) heads.push(t);
+    else break;
+  }
+  const first = words.find((w) => w.parts);
+  const firstText = first ? rawOf(first) : '';
+  return { opens: heads.filter((t) => OPENERS.has(t)).length, branch: heads.some((t) => t === 'else' || t === 'elif'), closes: ['fi', 'done', 'esac'].includes(firstText) };
+}
+
+/** 兩份記錄之間，值不同或被刪掉的鍵。 */
+const changedKeys = (before, after) => {
+  const out = new Set();
+  for (const [k, v] of after) if (!before.has(k) || before.get(k) !== v) out.add(k);
+  for (const k of before.keys()) if (!after.has(k)) out.add(k);
+  return out;
+};
 
 /** 附加之前的內容。檔案不存在或不是一般檔案時當作空的。 */
 export function readExisting(file, ctx = {}) {
@@ -209,8 +246,26 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
   const cache = new Map(); // 同一個指令裡同一個檔只讀一次
   let dir = cwd;
   let assigning = null; // NAME=$( 被切斷時的變數名稱，值是下一個陳述的輸出
+  const frames = []; // 條件與迴圈區塊：每個區塊裡改過的變數與檔案
+  const forget = (frame) => {
+    for (const n of frame.vars) vars.delete(n);
+    for (const f of frame.files) written.set(f, null);
+  };
   for (const st of splitStatements(command)) {
     const text = st.text.trim();
+    const signal = blockSignal(shellWords(text));
+    for (let n = 0; n < signal.opens; n += 1) frames.push({ vars: new Set(), files: new Set() });
+    if (signal.branch && frames.length > 0) forget(frames.at(-1)); // else 的分支看不到 then 的值
+    if (signal.closes && frames.length > 0) {
+      const frame = frames.pop();
+      forget(frame);
+      if (frames.length > 0) {
+        for (const n of frame.vars) frames.at(-1).vars.add(n);
+        for (const f of frame.files) frames.at(-1).files.add(f);
+      }
+    }
+    const varsBefore = frames.length > 0 ? new Map(vars) : null;
+    const writtenBefore = frames.length > 0 ? new Map(written) : null;
     const ctx = { cwd: dir, readFile, written, vars, cache, heredoc: st.heredoc, piped: st.pipedFrom };
     const kind = classify(text);
     if (kind) {
@@ -233,7 +288,12 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
     }
     trackVars(words, st, vars, ctx);
     trackWrites(words, written, ctx);
-    if (st.cut) assigning = text.match(/^(?:(?:export|local|declare|readonly)\s+)?([A-Za-z_][A-Za-z0-9_]*)=$/)?.[1] ?? null;
+    if (st.cut) assigning = text.match(/^(?:(?:do|then|else|elif|\{|!)\s+)*(?:(?:export|local|declare|readonly)\s+)?([A-Za-z_][A-Za-z0-9_]*)=$/)?.[1] ?? null;
+    if (frames.length > 0) {
+      const frame = frames.at(-1);
+      for (const n of changedKeys(varsBefore, vars)) frame.vars.add(n);
+      for (const f of changedKeys(writtenBefore, written)) frame.files.add(f);
+    }
   }
   return ops;
 }

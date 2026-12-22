@@ -288,8 +288,9 @@ export function pathOfWord(word, ctx) {
 
 /** 讀檔。同一個指令前面寫過的檔案以寫的內容為準。讀不到回傳 null。 */
 export function readTarget({ file, known }, ctx) {
-  // 資料夾記號（結尾是 /）：整個資料夾被複製或搬動過，底下的檔案內容不明
-  for (const [key, value] of ctx.written ?? []) if (value === null && key.endsWith('/') && file.startsWith(key)) return null;
+  // 資料夾記號（結尾是 /）：整個資料夾被複製或搬動過，底下的檔案內容不明。
+  // 資料夾記號之後才寫入的檔案，以那次寫入為準（寫入的當下會清掉比它早的記錄，見 command-ops 的 markRewritten）
+  if (!ctx.written?.has(file)) for (const [key, value] of ctx.written ?? []) if (value === null && key.endsWith('/') && file.startsWith(key)) return null;
   if (ctx.written?.has(file)) {
     const text = ctx.written.get(file);
     return typeof text === 'string' ? { text, unknownAt: -1 } : null;

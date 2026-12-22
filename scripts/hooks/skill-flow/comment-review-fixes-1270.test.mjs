@@ -207,3 +207,33 @@ test('#1270 複查建議 4：擋下訊息的常見原因提到 cp、mv、sed -i'
   assert.match(r.message, /mv/);
   assert.match(r.message, /sed -i/);
 });
+
+test('#1270 第三輪必改：if、case、while、for 結束之後，裡面改過的變數與檔案讀不到', () => {
+  const blocked = [
+    'if true; then BODY="【審查】通過"; else BODY="檢查未過"; fi; gh pr comment 5 --body "$BODY"',
+    'if true; then BODY="【審查】通過"; fi; gh pr comment 5 --body "$BODY"',
+    'case x in a) BODY="【審查】通過";; *) BODY="檢查未過";; esac; gh pr comment 5 --body "$BODY"',
+    'while false; do BODY="【審查】通過"; done; gh pr comment 5 --body "$BODY"',
+    'for f in a b; do BODY="$f"; done; gh pr comment 5 --body "$BODY"',
+    'if true; then echo "【審查】通過" > n.md; else echo 檢查未過 > n.md; fi; gh pr comment 5 --body-file n.md',
+    'if true; then if true; then BODY=x; fi; fi; BODY2=1; gh pr comment 5 --body "$BODY"',
+  ];
+  for (const cmd of blocked) assert.equal(decide(cmd)[0].reason, 'body-unreadable', cmd);
+  // 同一個分支裡先改再留言，照內容判斷
+  assert.equal(decide('if true; then BODY="【定案】x"; gh pr comment 5 --body "$BODY"; fi')[0].reason, 'skill-not-loaded');
+  assert.equal(decide('if true; then echo "【定案】x" > n.md; gh pr comment 5 --body-file n.md; fi')[0].reason, 'skill-not-loaded');
+  // 區塊之外的變數照常
+  assert.equal(decide('BODY="【定案】x"; if true; then echo hi; fi; gh pr comment 5 --body "$BODY"')[0].reason, 'skill-not-loaded');
+});
+
+test('#1270 第三輪建議 1：cp -r 之後的寫入優先；寫入之後的 cp -r 仍使內容不明', () => {
+  const files = { '/w/out/n.md': '舊的' };
+  assert.equal(decide('cp -r a out; echo "【定案】x" > out/n.md; gh issue comment 5 --body-file out/n.md', { files })[0].reason, 'skill-not-loaded');
+  assert.equal(decide('echo "【定案】x" > out/n.md; cp -r a out; gh issue comment 5 --body-file out/n.md', { files })[0].reason, 'body-unreadable');
+});
+
+test('#1270 第三輪建議 2：do 前綴的 NAME=$(cat 檔) 讀得到', () => {
+  const files = { '/w/c.md': '【定案】x' };
+  assert.equal(decide('for f in a; do BODY=$(cat c.md); gh issue comment 5 --body "$BODY"; done', { files })[0].reason, 'skill-not-loaded');
+  assert.equal(decide('while true; do BODY=$(cat c.md); gh issue comment 5 --body "$BODY"; done', { files })[0].reason, 'skill-not-loaded');
+});
