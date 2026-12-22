@@ -48,6 +48,10 @@ jobs:
       - id: secrets
         name: 從 Secret Manager 讀金鑰與專案 ID
         uses: google-github-actions/get-secretmanager-secrets@v3
+        # 沒有專案 ID 時，函式庫會先向 Cloud Resource Manager 查專案，專用 service account 沒有這個權限（#1188）。
+        # 只設在這個步驟，用專案編號；後面的步驟要用真正的專案 ID。
+        env:
+          GOOGLE_CLOUD_PROJECT: ${{ vars.GCP_PROJECT_NUMBER }}
         with:
           secrets: |-
             ds_id:${{ vars.GCP_PROJECT_NUMBER }}/dottedsign-client-id/latest
