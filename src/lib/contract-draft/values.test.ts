@@ -3,7 +3,7 @@ import { blankLettingMandate } from '../letting-mandate';
 import { initialFieldsFor } from '../contract-types';
 import type { Contract } from '../types';
 import { buildDraftSpec } from './spec';
-import { draftPayload, initialDraftFields, parseInput, setAt } from './values';
+import { draftPayload, initialDraftFields, parseInput, setAt, tenantEmailUnsaved } from './values';
 
 // 草稿表單的值：路徑寫入、輸入轉值、送出的內容（#949）。
 
@@ -32,12 +32,34 @@ describe('parseInput', () => {
 });
 
 describe('draftPayload', () => {
-  it('租賃只送可填的欄位，不送當事人與物件快照', () => {
+  it('租賃只送可填的欄位（含承租人姓名與 Email），不送出租人與物件快照', () => {
     const contract = lease({ rent: 25000 });
     const payload = draftPayload(buildDraftSpec(contract, null), contract.fields as never);
-    expect(Object.keys(payload).sort()).toEqual(['deposit', 'endDate', 'extra', 'payDay', 'rent', 'startDate']);
+    expect(Object.keys(payload).sort()).toEqual(['deposit', 'endDate', 'extra', 'payDay', 'rent', 'startDate', 'tenantEmail', 'tenantName']);
     expect(payload.rent).toBe(25000);
+    expect(payload).toMatchObject({ tenantName: 'B', tenantEmail: 'b@x.com' });
     expect(payload).not.toHaveProperty('landlordName');
+    expect(payload).not.toHaveProperty('landlordEmail');
+  });
+
+  // 承租人 Email 格式不對的值不存進草稿（#1281）：這一欄存成空白，不是略過，草稿不會留著先前的舊地址；其他欄位照常存
+  it.each(['chen a@example.com', 'chen', 'a@@b.com', '@example.com'])('承租人 Email 格式不對（%s）：這一欄送空白，其他欄位照送', (bad) => {
+    const contract = lease({ rent: 25000, tenantEmail: bad });
+    const payload = draftPayload(buildDraftSpec(contract, null), contract.fields as never);
+    expect(payload.tenantEmail).toBe('');
+    expect(payload).toMatchObject({ rent: 25000, tenantName: 'B' });
+  });
+
+  it('承租人 Email 格式正確：送出；清空：送空字串，存得進去', () => {
+    const good = lease({ tenantEmail: ' Chen@Example.com ' });
+    expect(draftPayload(buildDraftSpec(good, null), good.fields as never)).toHaveProperty('tenantEmail', ' Chen@Example.com ');
+    const cleared = lease({ tenantEmail: '' });
+    expect(draftPayload(buildDraftSpec(cleared, null), cleared.fields as never)).toHaveProperty('tenantEmail', '');
+  });
+
+  it('承租人 Email 不在表單上（包租、說明書鎖定）：不因格式擋任何東西', () => {
+    const master = { ...lease({ tenantEmail: 'bad one' }), contract_type: 'master_lease' } as Contract;
+    expect(draftPayload(buildDraftSpec(master, null), master.fields as never)).not.toHaveProperty('tenantEmail');
   });
 
   it('委託租賃的押租金沒有金額也沒有選項時送 null，不留空物件', () => {
@@ -60,5 +82,15 @@ describe('initialDraftFields', () => {
     const contract = { id: 'C', contract_type: 'management', status: 'draft', fields: initialFieldsFor('management', {}), review_delivered_on: null, signature_fields: [] } as unknown as Contract;
     const fields = initialDraftFields(contract) as { statusAnnex?: { rows: unknown[] } };
     expect(fields.statusAnnex?.rows.length).toBe(12);
+  });
+});
+
+describe('tenantEmailUnsaved', () => {
+  it('有填、格式不對才算；空白與正確都不算', () => {
+    expect(tenantEmailUnsaved({ tenantEmail: 'chen a@example.com' })).toBe(true);
+    expect(tenantEmailUnsaved({ tenantEmail: '' })).toBe(false);
+    expect(tenantEmailUnsaved({ tenantEmail: '   ' })).toBe(false);
+    expect(tenantEmailUnsaved({ tenantEmail: 'chen@example.com' })).toBe(false);
+    expect(tenantEmailUnsaved({})).toBe(false);
   });
 });

@@ -47,6 +47,35 @@ describe('選專任管理人員', () => {
     expect(t).toContain('仲介成交的經紀人由經紀業者自己指派');
   });
 
+  it('自家組織沒有任何執業主體：寫原因與去哪裡加入，不留一個空選單當作沒事', () => {
+    const empty: SeatOptions = { available: true, registryKind: 'live', seats: [{ ruleId: 'seat-1', label: '專任管理人員', partyRole: null, licenseKind: 'management', entities: [] }] };
+    const html = picker({ options: { status: 'ready', options: empty } });
+    expect(text(html)).toContain('自家組織還沒有可以擔任這個席位的執業主體或執業人員');
+    expect(html).toContain('href="/practice"');
+  });
+
+  it('選了執業主體但沒有可簽章的人：寫原因與去哪裡補', () => {
+    const none: SeatOptions = { available: true, registryKind: 'live', seats: [{ ruleId: 'seat-1', label: '專任管理人員', partyRole: null, licenseKind: 'management', entities: [{ id: 'E1', name: '好管家公司', partySigners: [], practitioners: [] }] }] };
+    const html = picker({ options: { status: 'ready', options: none }, assignments: [{ slot: 'seat-1', entityId: 'E1', practitionerId: '', partySignerId: null }] });
+    expect(text(html)).toContain('這個執業主體目前沒有可簽章的執業人員');
+    expect(html).toContain('href="/practice"');
+  });
+
+  it('執業主體全部不能選：除了原因，也寫去哪裡補', () => {
+    const blocked: SeatOptions = { available: true, registryKind: 'live', seats: [{ ruleId: 'seat-1', label: '受託人', partyRole: null, licenseKind: 'management', entities: [{ id: 'E2', name: '停權公司', blockedReason: '缺少代管業別', partySigners: [], practitioners: [] }] }] };
+    const html = picker({ options: { status: 'ready', options: blocked } });
+    expect(text(html)).toContain('缺少代管業別');
+    expect(text(html)).toContain('目前沒有可以選的執業主體');
+    expect(html).toContain('href="/practice"');
+  });
+
+  it('執業主體沒有可選的當事人簽署人：寫原因與去哪裡補', () => {
+    const noSigner: SeatOptions = { available: true, registryKind: 'live', seats: [{ ruleId: 'seat-1', label: '執業人員', partyRole: 'party_b', licenseKind: 'management', entities: [{ id: 'E1', name: '好管家公司', partySigners: [], practitioners: [{ id: 'PR1', name: '陳專任', renewalWindow: null }] }] }] };
+    const html = picker({ options: { status: 'ready', options: noSigner }, contractType: 'master_lease', assignments: [{ slot: 'seat-1', entityId: 'E1', practitionerId: '', partySignerId: null }] });
+    expect(text(html)).toContain('沒有可選的當事人簽署人');
+    expect(html).toContain('href="/practice"');
+  });
+
   it('選了執業主體後，人員選單列出該主體的人員', () => {
     const html = picker({ assignments: [{ slot: 'seat-1', entityId: 'E1', practitionerId: '', partySignerId: null }] });
     expect(text(html)).toContain('陳專任（租賃住宅管理人員）');

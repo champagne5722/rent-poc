@@ -114,3 +114,11 @@ test('不還原快取：別的分支能寫入的快取會進到拿得到專用�
   assert.doesNotMatch(job, /^\s*cache: |actions\/cache/m);
   assert.match(job, /package-manager-cache: false/);
 });
+
+test('讀金鑰的步驟設 GOOGLE_CLOUD_PROJECT 為專案編號，不放在工作層級（#1188）', async () => {
+  const job = await backfillJob();
+  const start = job.indexOf('name: 從 Secret Manager 讀金鑰與專案 ID');
+  const step = job.slice(start, job.indexOf('\n      - ', start + 1) < 0 ? undefined : job.indexOf('\n      - ', start + 1));
+  assert.match(step, /\n\s+env:\n\s+GOOGLE_CLOUD_PROJECT: \$\{\{ vars\.GCP_PROJECT_NUMBER \}\}/);
+  assert.equal(job.match(/GOOGLE_CLOUD_PROJECT: \$\{\{ vars\.GCP_PROJECT_NUMBER/g).length, 1, '專案編號只設在這個步驟，後面的步驟用真正的專案 ID');
+});

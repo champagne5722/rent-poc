@@ -130,6 +130,12 @@ describe('draftSendPlan', () => {
       expect(one({ code: 'consent_not_sendable', message: '上一份附件二還在簽署中，請先撤回' }).href).toBe('/cases/CASE1');
     });
 
+    it('缺指派或指派對不上：連到草稿的執業人員簽章區（#1282）', () => {
+      for (const code of ['practitioner_not_assigned', 'entity_not_selected', 'practitioner_not_found', 'party_signer_not_assigned', 'party_signer_mismatch']) {
+        expect(one({ code, message: '尚未指派' } as SendCheckReason)).toEqual({ href: `${base}/edit#practitioner-area`, label: '繼續編輯' });
+      }
+    });
+
     it('畫面上沒有業者能補的位置：不連（執業人員資格、委託人自己填的聯絡資料、共有人同意）', () => {
       expect(one({ code: 'credential_not_signable', message: '證書已過期' })).toEqual({ href: null, label: null });
       expect(one({ code: 'mandator_contact_required', message: '委託人戶籍地址還沒填，請委託人填寫', field: '委託人戶籍地址' }).href).toBeNull();
@@ -142,7 +148,6 @@ describe('draftSendPlan', () => {
 
     it('執業人員的資格與指派：找執業人員或所屬組織的管理者', () => {
       expect(ownerOf({ code: 'credential_not_signable', message: '證書已過期' })).toBe('執業人員或所屬組織的管理者');
-      expect(ownerOf({ code: 'practitioner_not_assigned', message: '尚未指派執業人員' })).toBe('執業人員或所屬組織的管理者');
     });
 
     it('共有人同意：找屋主與共有人', () => {
