@@ -1,22 +1,20 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { FILLED_MASTER_ANNEXES } from '../../src/lib/master-lease-annex/filled.fixture';
 import { LETTING } from '../../src/lib/letting-mandate/fixtures';
-import { defaultManagementStatusAnnex, defaultStatusAnnex } from '../../src/lib/status-annex';
-import { createRecorder, fromSnapshots, missingShots, renderWalkthroughSummary } from '../../scripts/ci/demo-walkthrough-core.mjs';
-import { READY_FIELDS, uniqueSuffix } from '../helpers/api';
+import { createRecorder, draftPrepOnApi, fromSnapshots, missingShots, renderWalkthroughSummary } from '../../scripts/ci/demo-walkthrough-core.mjs';
+import { flattenFields } from '../../scripts/ci/walkthrough-fields.mjs';
+import { uniqueSuffix } from '../helpers/api';
 import {
   acceptedRequest,
   addPractitioner,
   assignPractitioner,
   brokerEmploymentId,
   createDraft,
-  deliverReview,
   managerEmploymentId,
   must,
   ownerProperty,
-  pdfPageCount,
   practitionerSeat,
   signBox,
   startOwner,
@@ -26,13 +24,18 @@ import {
   type PracticeActor,
 } from '../helpers/business';
 import { visit } from '../helpers/ui';
+import {
+  backToDocument, expectAssigned, expectSendable, fillConditionAnnex, fillFields, fillRepairAnnex, finishDraft, openEditor, pickAll, pickEntityOnly,
+  placeSignatureBoxes, recordReviewDate, unitEntries, type FieldEntry,
+} from './draft-ui';
 import { loadTarget, type WalkTarget } from './target';
 
 // 五種業務走查（#1278，地圖 #845 的完成標準）：租賃、委託管理、包租、轉租、委託租賃，各從正式入口走到合約生效，每一步留截圖。
 // 與 e2e/flows/five-businesses.e2e.ts 的差別：
 // - 它驗證行為、失敗就停；這裡是「看畫面」：每個業務各自記結果，一個業務停在哪一步、缺什麼畫面，寫進摘要，其他業務繼續。
 // - 被驗收的步驟必須走畫面（資產列表與詳情的「發起流動」、建立案件的對話框、送簽的確認、案件頁）。某一步沒有畫面或走不通時記成失敗，
-//   不得改用 API 繞過後算通過。資料準備（組織、業別核對、物件核對、申請接受、契約欄位與簽署區、審閱期）走 API，步驟的方式欄標明 api。
+//   不得改用 API 繞過後算通過。資料準備（組織、業別核對、物件核對、申請接受、委託人聯絡資料、轉租的前置包租）走 API，步驟的方式欄標明 api。
+// - 草稿四步（填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期）全部走畫面（draft-ui.ts），彙整測試檢查沒有任何一步用 API。
 // - 簽署的差異集中在 target.ts：local 走 mock，demo 走點點簽沙盒。
 // 不在 npm run e2e 裡（playwright.config.ts 的 walkthrough 專案），由 scripts/e2e/run-e2e.sh walkthrough 與 .github/workflows/walkthrough.yml 啟動。
 
@@ -216,60 +219,24 @@ async function expectActiveOnScreen(page: Page, caseId: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// 資料準備（API）：契約欄位、簽署區與審閱期。與 e2e/flows/five-businesses.e2e.ts 的準備相同；草稿續編頁存在，所以這幾步目前用 API 代替、還沒走畫面（填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期）；#1281、#1282 合併後改走畫面。摘要會列出這些步驟（gap）。
+// 草稿四步走畫面（draft-ui.ts）。交付日用早於今天的日期：線上送簽要滿三個曆日。
 
-const box = (slot: string, signer: 'party_a' | 'party_b' | 'practitioner', pageNo: number, n: number) => ({
-  id: `${slot}-${pageNo}-${n}`, signer, slot, page: pageNo, x: 0.1 + n * 0.2, y: 0.8, ...signBox,
-});
+const REVIEW_DATE = () => taipeiDate(-60);
+const TENANT_NAME = '李小姐';
 
-async function prepareLease(page: Page, contractId: string): Promise<void> {
-  await must(page, '補欄位與簽署區', 'PUT', `/api/contracts/${contractId}`, {
-    data: {
-      fields: { ...READY_FIELDS, startDate: taipeiDate(0), endDate: taipeiDate(364) },
-      signature_fields: [
-        { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, ...signBox },
-        { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, ...signBox },
-      ],
-    },
-  });
-  await deliverReview(page, contractId);
+/** 把欄位值寫進筆記檔（摘要之外的補充：沒走到的分支、沒有驗證的項目）。 */
+function note(text: string): void {
+  mkdirSync(OUT, { recursive: true });
+  appendFileSync(path.join(OUT, 'notes.txt'), `${text}\n`);
 }
 
-async function prepareManagement(pp: Page, op: Page, contractId: string, caseId: string): Promise<void> {
-  const items = await must<{ data: { items: Array<{ propertyId: string }> } }>(pp, '委託項目', 'GET', `/api/contracts/${contractId}/mandate-items`);
-  const unitId = items.data.items[0].propertyId;
-  await must(pp, '勾選委託範圍', 'PUT', `/api/contracts/${contractId}/mandate-items`, { data: { items: [{ propertyId: unitId, scopes: ['repair', 'handover'] }] } });
-  await assignPractitioner(pp, contractId, await practitionerSeat(pp, contractId, (rule) => rule.endsWith('.practitioner')));
-  const annex = defaultManagementStatusAnnex();
-  await must(pp, '補契約欄位', 'PUT', `/api/contracts/${contractId}`, {
-    data: {
-      fields: {
-        termStart: taipeiDate(0), termEnd: taipeiDate(364), feeMode: 'rent_percentage', feeValue: 8,
-        mandatary: { representative: '陳代表', registeredAddress: '台北市信義區某路 2 號', phone: '0223456789' },
-        manager: { mailingAddress: '台北市信義區某路 2 號', phone: '0223456789' },
-        managementTerms: { feePeriodMonths: 1, feePayDay: 5, feePayMethods: ['other'], feeOtherNote: '現金給付', dunningDays: 7, optionalItems: [], reviewDays: 3 },
-        units: { [unitId]: { hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
-        statusAnnex: { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const })) },
-      },
-    },
-  });
-  await must(op, '委託人填聯絡資料', 'PUT', `/api/cases/${caseId}/mandator-contact`, {
-    data: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' },
-  });
-  const pages = await pdfPageCount(pp, contractId);
-  await must(pp, '補簽署區', 'PUT', `/api/contracts/${contractId}`, {
-    data: {
-      signature_fields: [
-        box('management.managed.party_a', 'party_a', pages - 2, 0),
-        box('management.managed.practitioner', 'practitioner', pages - 2, 1),
-        box('management.managed.party_b', 'party_b', pages - 2, 2),
-        box('management.managed.practitioner', 'practitioner', pages - 1, 1),
-      ],
-    },
-  });
-  await deliverReview(pp, contractId);
-}
+/** 欄位的截圖：含頁首狀態與「送簽前還差」。 */
+const fieldsStep = (page: Page, entries: () => Promise<FieldEntry[]>) => async () => {
+  const left = await fillFields(page, await entries());
+  if (left.length > 0) note(`畫面上沒有的欄位（略過）：${left.join('、')}`);
+};
 
+// 簽署區專用：包租的草稿備齊後，轉租的前置也用到它（API 版，只給轉租的前置包租，標示 gap）
 async function prepareMasterLease(pp: Page, contractId: string): Promise<void> {
   const seat = await practitionerSeat(pp, contractId);
   await assignPractitioner(pp, contractId, seat);
@@ -286,52 +253,7 @@ async function prepareMasterLease(pp: Page, contractId: string): Promise<void> {
   });
 }
 
-const TENANT_NAME = '李小姐';
-
-async function prepareSublease(pp: Page, contractId: string, tenantEmail: string): Promise<void> {
-  const seat = await practitionerSeat(pp, contractId);
-  await assignPractitioner(pp, contractId, seat);
-  const annex = defaultStatusAnnex();
-  await must(pp, '補轉租欄位', 'PUT', `/api/contracts/${contractId}`, {
-    data: {
-      fields: {
-        tenantName: TENANT_NAME, tenantEmail, startDate: taipeiDate(1), endDate: taipeiDate(365), rent: 20000, deposit: 40000, payDay: 5,
-        terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } },
-        statusAnnex: { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const })) },
-      },
-    },
-  });
-  const pages = await pdfPageCount(pp, contractId);
-  const prefix = seat.ruleId.replace(/\.[^.]+$/, '');
-  const field = (suffix: string, signer: 'party_a' | 'party_b' | 'practitioner', pageNo: number, n: number) => ({
-    id: `${suffix}-${pageNo}-${n}`, signer, slot: `${prefix}.${suffix}`, page: pageNo, x: 0.1 + n * 0.2, y: 0.8, ...signBox,
-  });
-  await must(pp, '補簽署區', 'PUT', `/api/contracts/${contractId}`, {
-    data: {
-      signature_fields: [
-        field('party_a', 'party_a', 0, 0), field('practitioner', 'practitioner', 0, 1), field('party_b', 'party_b', 0, 2), field('practitioner', 'practitioner', pages - 1, 1),
-      ],
-    },
-  });
-  await deliverReview(pp, contractId);
-}
-
-async function prepareLettingMandate(pp: Page, contractId: string): Promise<void> {
-  const seat = await practitionerSeat(pp, contractId);
-  await assignPractitioner(pp, contractId, seat);
-  const b = { page: 1, x: 0.1, y: 0.1, ...signBox };
-  await must(pp, '補委託租賃契約欄位', 'PUT', `/api/contracts/${contractId}`, {
-    data: {
-      fields: { ...LETTING, termStart: taipeiDate(0), termEnd: taipeiDate(180) },
-      signature_fields: [
-        { id: 'a', signer: 'party_a', ...b },
-        { id: 'p', signer: 'practitioner', slot: seat.ruleId, ...b, y: 0.3 },
-        { id: 'b', signer: 'party_b', ...b, y: 0.5 },
-      ],
-    },
-  });
-  await deliverReview(pp, contractId);
-}
+const STATUS_ANNEX: FieldEntry = { path: ['statusAnnex'], value: 'all-normal', kind: 'status-annex' };
 
 // ---------------------------------------------------------------------------
 // 1. 租賃（自管）：屋主從資產列表與資產詳情的「發起流動」建立案件
@@ -362,7 +284,23 @@ test('租賃', async ({ browser }) => {
       contractId = await submitCreate(page, '租賃案件');
     }, { shot: true });
     const caseId = await caseOfContract(page, contractId);
-    await b.step('備草稿：欄位、簽署區與審閱期', 'api', () => prepareLease(page, contractId), { gap: '填契約欄位、放簽名框、記錄交付契約全文的日期（#1281、#1282）' });
+    await b.step('草稿：進入續編頁', 'screen', () => openEditor(page, contractId), { shot: true });
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep(page, async () => [
+      { path: ['tenantName'], value: '王租客' },
+      { path: ['tenantEmail'], value: `walk-lease-tenant-${sfx}@example.com` },
+      { path: ['startDate'], value: taipeiDate(0) },
+      { path: ['endDate'], value: taipeiDate(364) },
+      { path: ['rent'], value: 20000 },
+      { path: ['deposit'], value: 40000 },
+      { path: ['payDay'], value: 5 },
+      STATUS_ANNEX,
+    ]), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：放簽名框', 'screen', () => placeSignatureBoxes(page), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：記錄交付契約全文的日期', 'screen', () => recordReviewDate(page, REVIEW_DATE()), { shot: true });
+    await b.step('草稿：沒有缺項，儲存並回到文件頁', 'screen', async () => {
+      await expectSendable(page);
+      await finishDraft(page, contractId);
+    }, { shot: true });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(page, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(page, caseId), { shot: true });
     await b.step('簽署：模擬簽署完成', 'api', () => target.completeContract(page, contractId), signOptions());
@@ -393,7 +331,46 @@ test('委託管理', async ({ browser }) => {
       contractId = await submitCreate(pp, '委託管理案件');
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
-    await b.step('備草稿：委託範圍、人員、欄位與簽署區', 'api', () => prepareManagement(pp, owner.page, contractId, caseId), { gap: '委託範圍、委託人聯絡資料、填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期（#1281、#1282）' });
+    await b.step('備委託人聯絡資料：屋主填寫', 'api', () => must(owner.page, '委託人填聯絡資料', 'PUT', `/api/cases/${caseId}/mandator-contact`, {
+      data: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' },
+    }), { gap: '委託人自己填的聯絡資料（屋主端畫面，不在草稿四步內，沒有驗證）' });
+    await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep(pp, async () => [
+      { path: ['termStart'], value: taipeiDate(0) },
+      { path: ['termEnd'], value: taipeiDate(364) },
+      { path: ['feeMode'], value: 'rent_percentage' },
+      { path: ['feeValue'], value: 8 },
+      { path: ['managementTerms', 'feePeriodMonths'], value: 1 },
+      { path: ['managementTerms', 'feePayDay'], value: 5 },
+      { path: ['managementTerms', 'feePayMethods'], value: ['other'], kind: 'checks' },
+      { path: ['managementTerms', 'feeOtherNote'], value: '現金給付' },
+      { path: ['managementTerms', 'dunningDays'], value: 7 },
+      { path: ['managementTerms', 'reviewDays'], value: 3 },
+      { path: ['mandatary', 'representative'], value: '陳代表' },
+      { path: ['mandatary', 'registeredAddress'], value: '台北市信義區某路 2 號' },
+      { path: ['mandatary', 'phone'], value: '0223456789' },
+      { path: ['manager', 'mailingAddress'], value: '台北市信義區某路 2 號' },
+      { path: ['manager', 'phone'], value: '0223456789' },
+      ...(await unitEntries(pp)),
+      STATUS_ANNEX,
+    ]), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：指派執業人員，只選執業主體，按「儲存並回到文件頁」：提醒在按鈕旁', 'screen', async () => {
+      await pickEntityOnly(pp);
+      await pp.getByRole('button', { name: '儲存並回到文件頁' }).click();
+      const notice = pp.getByRole('button', { name: '儲存並回到文件頁' }).locator('xpath=..').getByRole('alert');
+      await expect(notice, '離開提醒在「儲存並回到文件頁」旁').toBeVisible({ timeout: 30_000 });
+      await expect(pp, '提醒時留在續編頁').toHaveURL(/\/edit/);
+    }, { shot: true, shotId: 'leave-notice-footer' });
+    await b.step('草稿：指派執業人員，選完並存好，離開提醒消失', 'screen', async () => {
+      await pickAll(pp);
+      await expect(pp.getByRole('button', { name: '儲存並回到文件頁' }).locator('xpath=..').getByRole('alert')).toHaveCount(0);
+    }, { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：放簽名框', 'screen', () => placeSignatureBoxes(pp), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：記錄交付契約全文的日期', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
+    await b.step('草稿：沒有缺項，儲存並回到文件頁', 'screen', async () => {
+      await expectSendable(pp);
+      await finishDraft(pp, contractId);
+    }, { shot: true });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(pp, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(pp, caseId), { shot: true });
     await b.step('簽署：模擬簽署完成', 'api', () => target.completeContract(pp, contractId), signOptions());
@@ -438,7 +415,44 @@ test('包租', async ({ browser }) => {
       contractId = await submitCreate(pp, '包租案件');
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
-    await b.step('備草稿：人員、欄位與簽署區', 'api', () => prepareMasterLease(pp, contractId), { gap: '填契約欄位、指派執業人員、放簽名框（包租不記交付日期）（#1281、#1282）' });
+    await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep(pp, async () => [
+      { path: ['startDate'], value: taipeiDate(0) },
+      { path: ['endDate'], value: taipeiDate(3 * 365) },
+      { path: ['rent'], value: 30000 },
+      { path: ['deposit'], value: 60000 },
+      { path: ['payDay'], value: 5 },
+      { path: ['contractDate'], value: taipeiDate(0) },
+      STATUS_ANNEX,
+    ]), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：指派執業人員，只選執業主體：頁首與「送簽前還差」', 'screen', () => pickEntityOnly(pp), { shot: true, shotId: 'practitioner-incomplete' });
+    await b.step('草稿：指派沒選完，點「送簽前還差」的離開連結：提醒在連結旁', 'screen', async () => {
+      const list = pp.getByRole('region', { name: '送簽前還差' });
+      await list.locator('a[href*="/attachments/"]').first().click();
+      await expect(list.getByRole('alert'), '離開提醒在「送簽前還差」的連結旁').toBeVisible({ timeout: 30_000 });
+      await expect(pp, '提醒時留在續編頁').toHaveURL(/\/edit/);
+    }, { shot: true, shotId: 'leave-notice-list' });
+    await b.step('草稿：指派執業人員，選完並存好', 'screen', () => pickAll(pp), { shot: true, shotId: 'practitioner-saved', timeoutMs: 240_000 });
+    await b.step('草稿：重新整理後指派還在', 'screen', async () => {
+      await pp.reload();
+      await expect(pp.getByRole('heading', { name: '簽署區與預覽' })).toBeVisible({ timeout: 60_000 });
+      await expectAssigned(pp);
+    }, { shot: true, shotId: 'practitioner-after-reload' });
+    await b.step('草稿：放簽名框', 'screen', () => placeSignatureBoxes(pp), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：填契約欄位，附件一現況確認書', 'screen', async () => {
+      await pp.getByRole('region', { name: '送簽前還差' }).locator('a[href$="/attachments/condition"]').first().click();
+      await fillConditionAnnex(pp, FILLED_MASTER_ANNEXES.conditionAnnex!);
+    }, { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：填契約欄位，附件三修繕費用確認書', 'screen', async () => {
+      await pp.getByRole('region', { name: '同一份契約的文件' }).getByRole('link', { name: /附件三/ }).click();
+      await fillRepairAnnex(pp, FILLED_MASTER_ANNEXES.repairAnnex!);
+      await backToDocument(pp);
+      await openEditor(pp, contractId);
+    }, { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：沒有缺項，儲存並回到文件頁（包租的交付日是選填，不記）', 'screen', async () => {
+      await expectSendable(pp);
+      await finishDraft(pp, contractId);
+    }, { shot: true });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(pp, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(pp, caseId), { shot: true });
     await b.step('簽署：契約書模擬簽署完成', 'api', () => target.completeContract(pp, contractId), signOptions());
@@ -484,7 +498,26 @@ test('轉租', async ({ browser }) => {
       await dialog.getByRole('button', { name: '加入', exact: true }).click();
       await expect(region.getByText(coLessee.name)).toBeVisible({ timeout: 30_000 });
     }, { shot: true });
-    await b.step('備草稿：次承租人、租期、人員與簽署區', 'api', () => prepareSublease(pp, contractId, `walk-sub-tenant-${sfx}@example.com`), { gap: '填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期（#1281、#1282）' });
+    await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep(pp, async () => [
+      { path: ['tenantName'], value: TENANT_NAME },
+      { path: ['tenantEmail'], value: `walk-sub-tenant-${sfx}@example.com` },
+      { path: ['startDate'], value: taipeiDate(1) },
+      { path: ['endDate'], value: taipeiDate(365) },
+      { path: ['rent'], value: 20000 },
+      { path: ['deposit'], value: 40000 },
+      { path: ['payDay'], value: 5 },
+      { path: ['terms', 'scope'], value: 'whole' },
+      { path: ['terms', 'partyB', 'mailingAddress'], value: '台北市士林區某路 3 號' },
+      STATUS_ANNEX,
+    ]), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：指派執業人員，選完並存好', 'screen', () => pickAll(pp), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：放簽名框', 'screen', () => placeSignatureBoxes(pp), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：記錄交付契約全文的日期', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
+    await b.step('草稿：沒有缺項，儲存並回到文件頁', 'screen', async () => {
+      await expectSendable(pp);
+      await finishDraft(pp, contractId);
+    }, { shot: true });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(pp, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(pp, caseId), { shot: true });
     await b.step('案件頁：轉租同意確認書的交付，每位承租人一列', 'screen', async () => {
@@ -554,7 +587,35 @@ test('委託租賃', async ({ browser }) => {
       contractId = await submitCreate(pp, '委託租賃案件');
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
-    await b.step('備草稿：人員、欄位與簽署區', 'api', () => prepareLettingMandate(pp, contractId), { gap: '填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期（#1281、#1282）' });
+    await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep(pp, async () => {
+      const base = flattenFields(LETTING as unknown as Record<string, unknown>, {
+        period: [['collectEvery'], ['leaseTerm']],
+        items: [['equipment']],
+        presence: [['parking']],
+      }) as FieldEntry[];
+      return base.map((e) => (e.path.join('.') === 'termStart' ? { ...e, value: taipeiDate(0) } : e.path.join('.') === 'termEnd' ? { ...e, value: taipeiDate(180) } : e));
+    }), { shot: true, timeoutMs: 360_000 });
+    await b.step('草稿：記錄交付契約全文的日期（先記，再指派）', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
+    await b.step('草稿：指派執業人員，選完並存好，交付日被清空時畫面跟著更新', 'screen', async () => {
+      await pickAll(pp);
+      const cleared = pp.getByText('內容已改動，請重新記錄交付日');
+      if (!(await cleared.isVisible())) {
+        // 指派沒有改到欄位內容：改一個欄位內容，確認清空後的畫面（既有行為，#1164）。摘要的筆記說明走了這個分支
+        note('指派沒有清空交付日，改用修改租期迄日來清空，畫面更新仍有驗證');
+        await fillFields(pp, [{ path: ['termEnd'], value: taipeiDate(181) }]);
+      } else {
+        note('指派存完後，交付日被清空，畫面顯示重新記錄的提示');
+      }
+      await expect(cleared, '畫面顯示交付日被清空').toBeVisible({ timeout: 30_000 });
+      await expect(pp.locator('#f-review-delivery')).toHaveValue('');
+    }, { shot: true, shotId: 'review-cleared-after-assign', timeoutMs: 300_000 });
+    await b.step('草稿：記錄交付契約全文的日期（重填）', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
+    await b.step('草稿：放簽名框', 'screen', () => placeSignatureBoxes(pp), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：沒有缺項，儲存並回到文件頁', 'screen', async () => {
+      await expectSendable(pp);
+      await finishDraft(pp, contractId);
+    }, { shot: true });
     await b.step('送簽：按「送簽」，確認視窗', 'screen', () => openSendConfirm(pp, contractId), { shot: true });
     await b.step('送簽：按「確認送簽」，送出後的畫面', 'screen', () => confirmSend(pp, caseId), { shot: true });
     await b.step('簽署：模擬簽署完成', 'api', () => target.completeContract(pp, contractId), signOptions());
@@ -579,6 +640,7 @@ test('彙整：五種業務都通過，截圖都在', async () => {
   console.log(summary);
   const failed = all.businesses().filter((x: { ok: boolean }) => !x.ok).map((x: { label: string; stoppedAt: { n: number; label: string } }) => `${x.label}（第 ${x.stoppedAt.n} 步「${x.stoppedAt.label}」）`);
   expect(failed, '停在這些步驟').toEqual([]);
+  expect(draftPrepOnApi(all.steps()).map((x: { business: string; label: string }) => `${x.business}：${x.label}`), '草稿四步用 API 做的步驟').toEqual([]);
   expect(all.businesses().length, '五種業務都有執行').toBe(5);
   expect(missingShots(all.steps()).map((m: { description: string }) => m.description), '缺少的截圖').toEqual([]);
 });

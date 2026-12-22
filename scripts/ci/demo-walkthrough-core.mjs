@@ -23,7 +23,22 @@ export const REQUIRED_SHOTS = [
   { id: 'sublet-asset-list', business: 'sublease', description: '整戶分租後的資產列表' },
   { id: 'sublet-asset-detail', business: 'sublease', description: '整戶分租後的資產詳情' },
   { id: 'sublease-consent-delivery', business: 'sublease', description: '轉租送簽時每位承租人的附件二交付狀態' },
+  // 執業人員簽章區（#1282）與交付日（#1164）：指派選到一半、存好、重新整理後還在；沒選完時離開的兩種提醒；指派改到欄位後交付日被清空
+  { id: 'practitioner-incomplete', business: 'master_lease', description: '指派選到一半：頁首狀態與「送簽前還差」' },
+  { id: 'leave-notice-list', business: 'master_lease', description: '指派沒選完，點「送簽前還差」的離開連結：提醒在連結旁' },
+  { id: 'leave-notice-footer', business: 'management', description: '指派沒選完，按「儲存並回到文件頁」：提醒在按鈕旁' },
+  { id: 'practitioner-saved', business: 'master_lease', description: '指派選完並存好' },
+  { id: 'practitioner-after-reload', business: 'master_lease', description: '重新整理後指派還在' },
+  { id: 'review-cleared-after-assign', business: 'letting_mandate', description: '指派改到欄位後，交付日被清空，畫面跟著更新' },
 ];
+
+/** 票 #1278 驗收條件：這四步必須走畫面，不得用 API 準備。步驟名稱含這些詞的，方式必須是 screen。 */
+export const DRAFT_PREPARATION = ['填契約欄位', '指派執業人員', '放簽名框', '記錄交付契約全文的日期'];
+
+/** 方式是 API、名稱卻屬於草稿四步的步驟。 */
+export function draftPrepOnApi(steps) {
+  return steps.filter((s) => s.mode === 'api' && DRAFT_PREPARATION.some((word) => s.label.includes(word)));
+}
 
 /** 截圖檔名：業務代號/兩位序號-步驟名稱。步驟名稱的符號與路徑字元換成連字號。 */
 export function shotFileName(businessKey, n, label) {
@@ -173,6 +188,11 @@ export function renderWalkthroughSummary(recorder, { target, commit }) {
   if (gaps.length > 0) {
     lines.push('', '### 目前用 API 代替、還沒走畫面的步驟', '');
     for (const s of gaps) lines.push(`- ${BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.gap)}）`);
+  }
+  const onApi = draftPrepOnApi(recorder.steps());
+  if (onApi.length > 0) {
+    lines.push('', '### 草稿四步沒有走畫面', '');
+    for (const s of onApi) lines.push(`- ${BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}`);
   }
   const missing = missingShots(recorder.steps());
   if (missing.length > 0) lines.push('', '### 缺少的截圖', '', ...missing.map((m) => `- ${m.description}（${m.id}）`));

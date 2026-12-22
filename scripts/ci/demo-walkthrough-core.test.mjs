@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUSINESSES, REQUIRED_SHOTS, createRecorder, fromSnapshots, missingShots, renderWalkthroughSummary, shotFileName } from './demo-walkthrough-core.mjs';
+import { BUSINESSES, DRAFT_PREPARATION, REQUIRED_SHOTS, createRecorder, draftPrepOnApi, fromSnapshots, missingShots, renderWalkthroughSummary, shotFileName } from './demo-walkthrough-core.mjs';
 
 const shooter = () => {
   const taken = [];
@@ -162,4 +162,35 @@ test('有 API 代替的步驟：結果寫「N 步用 API 代替」，失敗的�
   const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'x' });
   assert.match(md, /租賃 \| 通過 \| 走到合約生效（2 步用 API 代替）/);
   assert.match(md, /委託管理：1\. 備草稿（委託範圍）/);
+});
+
+test('草稿的四步固定：填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期', () => {
+  assert.deepEqual([...DRAFT_PREPARATION], ['填契約欄位', '指派執業人員', '放簽名框', '記錄交付契約全文的日期']);
+});
+
+test('draftPrepOnApi：草稿四步用 API 做的步驟被找出來，走畫面的與別的 API 步驟不算', async () => {
+  const rec = createRecorder({ shoot: async () => {} });
+  await rec.business('management', async (b) => {
+    await b.step('備申請：屋主送出、業者接受', 'api', async () => {});
+    await b.step('草稿：填契約欄位', 'screen', async () => {});
+    await b.step('草稿：指派執業人員', 'api', async () => {});
+    await b.step('草稿：放簽名框與記錄交付契約全文的日期', 'api', async () => {});
+  });
+  assert.deepEqual(draftPrepOnApi(rec.steps()).map((s) => s.label), ['草稿：指派執業人員', '草稿：放簽名框與記錄交付契約全文的日期']);
+});
+
+test('摘要：草稿四步仍用 API 時列在專屬的區段；全部走畫面時沒有這一段', async () => {
+  const bad = createRecorder({ shoot: async () => {} });
+  await bad.business('lease', async (b) => { await b.step('草稿：填契約欄位', 'api', async () => {}, { gap: '舊做法' }); });
+  assert.match(renderWalkthroughSummary(bad, { target: 'local', commit: 'x' }), /草稿四步沒有走畫面[\s\S]*租賃：1\. 草稿：填契約欄位/);
+  const good = createRecorder({ shoot: async () => {} });
+  await good.business('lease', async (b) => { await b.step('草稿：填契約欄位', 'screen', async () => {}); });
+  assert.doesNotMatch(renderWalkthroughSummary(good, { target: 'local', commit: 'x' }), /草稿四步沒有走畫面/);
+});
+
+test('必備截圖含指派的三種狀態、兩種離開提醒與交付日被清空', () => {
+  const ids = REQUIRED_SHOTS.map((s) => s.id);
+  for (const id of ['practitioner-incomplete', 'practitioner-saved', 'practitioner-after-reload', 'leave-notice-list', 'leave-notice-footer', 'review-cleared-after-assign']) assert.ok(ids.includes(id), id);
+  assert.equal(REQUIRED_SHOTS.find((s) => s.id === 'leave-notice-list').business, 'master_lease');
+  assert.equal(REQUIRED_SHOTS.find((s) => s.id === 'leave-notice-footer').business, 'management');
 });
