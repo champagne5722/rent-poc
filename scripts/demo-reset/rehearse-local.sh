@@ -46,7 +46,7 @@ mkdir -p "$WORK/files/signed" "$WORK/files/general"
 
 CREATED=""
 cleanup() {
-  for c in $CREATED; do docker rm -f "$c" >/dev/null 2>&1 || true; done
+  for c in $CREATED; do docker rm -f -v "$c" >/dev/null 2>&1 || true; done
 }
 trap cleanup EXIT
 
@@ -54,8 +54,12 @@ for c in $SRC $VER; do
   if grep -qx "$c" <<<"$(docker ps -a --format '{{.Names}}')"; then echo "容器 $c 已存在，停止（不碰別人的容器）" >&2; exit 65; fi
 done
 start_pg() { # start_pg <名稱> <port>
-  docker run -d --name "$1" -p "127.0.0.1:$2:5432" -e POSTGRES_PASSWORD="$ADMIN_PW" postgres:18 >/dev/null
+  # 先 docker create，成功才記名稱，再 docker start（#1308）：
+  #   撞名（檢查同名之後、建立之前，別的執行建了同名容器）時 create 失敗，名稱不在清單裡，清理不會動對方的容器；
+  #   create 成功後名稱一定是自己的，start 失敗（例如 port 被占用）時結束清理也會清掉它。
+  docker create --name "$1" -p "127.0.0.1:$2:5432" -e POSTGRES_PASSWORD="$ADMIN_PW" postgres:18 >/dev/null
   CREATED="$CREATED $1"
+  docker start "$1" >/dev/null
   for _ in $(seq 1 90); do
     docker exec "$1" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
     sleep 1

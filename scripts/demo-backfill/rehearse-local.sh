@@ -40,15 +40,19 @@ mkdir -p "$WORK/files/signed" "$WORK/files/general"
 if grep -qx "$NAME" <<<"$(docker ps -a --format '{{.Names}}')"; then echo "容器 $NAME 已存在，停止（不碰別人的容器）" >&2; exit 65; fi
 
 DS_PID=""
+OWNED=0   # docker create 成功之後才是 1：撞名時 create 失敗，清理不得動對方的容器（#1308）
 cleanup() {
   if [ -n "$DS_PID" ]; then kill "$DS_PID" 2>/dev/null || true; wait "$DS_PID" 2>/dev/null || true; fi
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  if [ "$OWNED" = 1 ]; then docker rm -f -v "$NAME" >/dev/null 2>&1 || true; fi   # -v：匿名儲存區一起清（#1308）
   rm -rf "$WORK"
   echo "已清掉容器與暫存目錄"
 }
 trap cleanup EXIT
 
-docker run -d --name "$NAME" -p "127.0.0.1:$PG_PORT:5432" -e POSTGRES_PASSWORD="$ADMIN_PW" postgres:18 >/dev/null
+# 先 create，成功才記為自己的，再 start；start 失敗（例如 port 被占用）時結束清理仍會清掉它
+docker create --name "$NAME" -p "127.0.0.1:$PG_PORT:5432" -e POSTGRES_PASSWORD="$ADMIN_PW" postgres:18 >/dev/null
+OWNED=1
+docker start "$NAME" >/dev/null
 for _ in $(seq 1 90); do docker exec "$NAME" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 1; done
 sleep 2
 banner() { echo; echo "################ $* ################"; }
