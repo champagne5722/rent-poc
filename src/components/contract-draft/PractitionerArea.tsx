@@ -99,7 +99,7 @@ export default function PractitionerArea({ contractType, state, expected, assign
 
   return frame(
     <>
-      <p className={HINT}>每個席位選完執業主體與執業人員（需要時含當事人簽署人）就會儲存，人選只列自家組織目前可簽章的人。</p>
+      {seats.some((seat) => !seat.external) && <p className={HINT}>每個席位選完執業主體與執業人員（需要時含當事人簽署人）就會儲存，人選只列自家組織目前可簽章的人。</p>}
       <div className="flex flex-col gap-4">
         {seats.map((seat) =>
           seat.external ? (
@@ -126,6 +126,11 @@ export default function PractitionerArea({ contractType, state, expected, assign
             再試一次
           </Button>
         </Alert>
+      )}
+      {assign.kind === 'loading' && (
+        <p role="status" className={HINT}>
+          正在讀取執業人員的最新內容
+        </p>
       )}
       {assign.kind === 'reread_failed' && (
         <div role="status" className="flex flex-col items-start gap-2 text-sm">

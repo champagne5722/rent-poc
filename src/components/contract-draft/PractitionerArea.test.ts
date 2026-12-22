@@ -46,6 +46,8 @@ describe('PractitionerArea', () => {
     const html = render(ready(payload([seat({ external: true, partyRole: null, entities: [], notice: '仲介成交的經紀人由經紀業者自己指派，這裡不能選。' })])));
     expect(text(html)).toContain('仲介成交的經紀人由經紀業者自己指派');
     expect(html).not.toContain('<select');
+    // 沒有可選的選單時，不說「選完就會儲存」，免得和「這裡不能選」同時出現
+    expect(text(html)).not.toContain('就會儲存');
   });
 
   it('有席位：顯示錨點、執業主體、法定稱謂的當事人簽署人與執業人員三個選單，人選只有姓名', () => {
@@ -99,6 +101,12 @@ describe('PractitionerArea', () => {
     expect(text(html)).toContain('執業人員已存好');
     expect(text(html)).toContain('重新讀取');
     expect(text(html)).not.toContain('再試一次');
+  });
+
+  it('重新讀取中：寫讀取中的回饋，沒有按鈕', () => {
+    const html = render(ready(payload([seat()])), { assign: { kind: 'loading' } });
+    expect(html).toMatch(/role="status"[^>]*>[^<]*正在讀取執業人員的最新內容/);
+    expect(text(html)).not.toContain('重新讀取');
   });
 
   it('儲存中：選單不停用（停用會讓鍵盤焦點掉出去），區塊標示忙碌', () => {

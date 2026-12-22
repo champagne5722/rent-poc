@@ -4,7 +4,7 @@ import type { PractitionerPayload } from '@/lib/practitioner-assignment/payload'
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import type { SeatOption, SeatOptions } from '@/lib/practitioner-assignment/service';
 import type { DraftReadback } from './draft-api';
-import { createPractitionerAssigner, type AssignState, type LoadOutcome } from './practitioner-assigner';
+import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
 
 // 草稿的執業人員指派流程（#1282）：選人、存、讀回、失敗重試。四種需要執業人員簽章的業務各一組席位。
 
@@ -42,7 +42,7 @@ describe.each(Object.keys(OPTIONS))('%s：選完就存，存完讀回', (type) =
     const { assigner, states, loads, save, last } = setup(type);
     await assigner.assign([full(slot)]);
     expect(save).toHaveBeenCalledWith([full(slot)]);
-    expect(states.map((s) => s.kind)).toEqual(['saving', 'saved']);
+    expect(states.map((s) => s.kind)).toEqual(['saving', 'loading', 'saved']);
     expect(loads).toHaveLength(1);
     expect(loads[0]).toMatchObject({ stale: false, payload: expect.anything(), readback: expect.anything() });
     expect(last().kind).toBe('saved');
@@ -179,5 +179,143 @@ describe('第一次載入', () => {
     expect(assigner.pending()).toBe(false);
     await assigner.load();
     expect(loads[1].payload).not.toBeNull();
+  });
+});
+
+// 選擇的狀態與讀回的狀態是兩個獨立的值，顯示的狀態由兩者推導：讀回期間改選，以最新的選擇為準。
+describe('讀回期間使用者改選', () => {
+  const deferred = <T,>() => {
+    let resolve: (v: T) => void = () => undefined;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  it('讀回期間改成沒選完：最後是 incomplete，不蓋成 saved；沒存的選擇 unsaved 為 true', async () => {
+    const gate = deferred<{ ok: true; payload: PractitionerPayload }>();
+    const { assigner, fetchPractitioners, loads, states, last } = setup('sublease');
+    fetchPractitioners.mockImplementationOnce(() => gate.promise);
+    const first = assigner.assign([full('sub')]);
+    await new Promise((r) => setTimeout(r, 0));
+    void assigner.assign([full('sub', { entityId: 'E2', practitionerId: '', partySignerId: null })]);
+    gate.resolve({ ok: true, payload: payloadOf(OPTIONS.sublease) });
+    await first;
+    expect(last().kind).toBe('incomplete');
+    expect(states.map((s) => s.kind)).not.toContain('saved');
+    expect(assigner.unsaved()).toBe(true);
+    expect(loads[0].stale).toBe(true);
+  });
+
+  it('讀回失敗之後改成沒選完：狀態是 incomplete，不停在 reread_failed，unsaved 為 true', async () => {
+    const { assigner, fetchPractitioners, last } = setup('sublease');
+    fetchPractitioners.mockResolvedValueOnce({ ok: false, message: 'x' });
+    await assigner.assign([full('sub')]);
+    expect(last().kind).toBe('reread_failed');
+    expect(assigner.unsaved()).toBe(false);
+    await assigner.assign([full('sub', { practitionerId: '' })]);
+    expect(last().kind).toBe('incomplete');
+    expect(assigner.unsaved()).toBe(true);
+  });
+
+  it('重新讀取期間改選：讀回標為過期，不蓋掉選擇；狀態以最新選擇為準', async () => {
+    const gate = deferred<{ ok: true; payload: PractitionerPayload }>();
+    const { assigner, fetchPractitioners, loads, last } = setup('sublease');
+    fetchPractitioners.mockResolvedValueOnce({ ok: false, message: 'x' });
+    await assigner.assign([full('sub')]);
+    fetchPractitioners.mockImplementationOnce(() => gate.promise);
+    const retry = assigner.retry();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(last().kind).toBe('loading');
+    void assigner.assign([full('sub', { practitionerId: '' })]);
+    gate.resolve({ ok: true, payload: payloadOf(OPTIONS.sublease) });
+    await retry;
+    expect(loads[loads.length - 1].stale).toBe(true);
+    expect(last().kind).toBe('incomplete');
+  });
+
+  it('重新讀取有讀取中的回饋', async () => {
+    const { assigner, fetchPractitioners, states } = setup('sublease');
+    fetchPractitioners.mockResolvedValueOnce({ ok: false, message: 'x' });
+    await assigner.assign([full('sub')]);
+    states.length = 0;
+    await assigner.retry();
+    expect(states.map((s) => s.kind)).toEqual(['loading', 'saved']);
+  });
+
+  it('讀回期間改選了完整的新選擇：接著存最新的，最後才是 saved', async () => {
+    const gate = deferred<{ ok: true; payload: PractitionerPayload }>();
+    const { assigner, fetchPractitioners, save, last } = setup('sublease');
+    fetchPractitioners.mockImplementationOnce(() => gate.promise);
+    const first = assigner.assign([full('sub')]);
+    await new Promise((r) => setTimeout(r, 0));
+    void assigner.assign([full('sub', { practitionerId: 'P2' })]);
+    gate.resolve({ ok: true, payload: payloadOf(OPTIONS.sublease) });
+    await first;
+    expect(save.mock.calls.map((c) => c[0][0].practitionerId)).toEqual(['P1', 'P2']);
+    expect(last().kind).toBe('saved');
+  });
+});
+
+describe('儲存失敗期間改選', () => {
+  it('改選完整的新人選：自動送出最新的選擇，成功後不再顯示前一批的原因', async () => {
+    const { assigner, save, last, states } = setup('sublease');
+    save.mockResolvedValueOnce({ ok: false, message: '前一批的原因' });
+    await assigner.assign([full('sub')]);
+    expect(last()).toEqual({ kind: 'error', message: '前一批的原因' });
+    await assigner.assign([full('sub', { practitionerId: 'P2' })]);
+    expect(save).toHaveBeenLastCalledWith([full('sub', { practitionerId: 'P2' })]);
+    expect(last().kind).toBe('saved');
+    expect(states.slice(states.findIndex((s) => s.kind === 'error') + 1).some((s) => s.kind === 'error')).toBe(false);
+  });
+
+  it('改選後又失敗：顯示這一批的原因', async () => {
+    const { assigner, save, last } = setup('sublease');
+    save.mockResolvedValueOnce({ ok: false, message: '第一批' }).mockResolvedValueOnce({ ok: false, message: '第二批' });
+    await assigner.assign([full('sub')]);
+    await assigner.assign([full('sub', { practitionerId: 'P2' })]);
+    expect(last()).toEqual({ kind: 'error', message: '第二批' });
+  });
+});
+
+describe('離開前的提醒（#1282）', () => {
+  it('儲存失敗：寫原因，不寫成還沒選完', () => {
+    const text = leaveWarningText({ kind: 'error', message: '網路連線失敗，執業人員的指派還沒有存下來' });
+    expect(text).toContain('網路連線失敗');
+    expect(text).not.toContain('還沒選完');
+  });
+  it('沒選完：寫還沒選完', () => {
+    expect(leaveWarningText({ kind: 'incomplete' })).toContain('還沒選完');
+  });
+  it('儲存中按離開：等 flush 之後的最新狀態決定寫什麼', async () => {
+    let release: (v: { ok: false; message: string }) => void = () => undefined;
+    const { assigner, save } = setup('sublease');
+    save.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    void assigner.assign([full('sub')]);
+    expect(assigner.current().kind).toBe('saving');
+    const done = assigner.flush();
+    release({ ok: false, message: '所選的執業人員不在這個席位的候選清單內' });
+    await done;
+    expect(leaveWarningText(assigner.current())).toContain('所選的執業人員不在這個席位的候選清單內');
+  });
+});
+
+describe('讀回的標記', () => {
+  it('開始讀回時取的標記原樣交給畫面，畫面用它判斷讀回期間有沒有記錄新的交付日', async () => {
+    let revision = 1;
+    const states: AssignState[] = [];
+    const loads: LoadOutcome[] = [];
+    const fetchPractitioners = vi.fn().mockImplementation(async () => {
+      revision = 2;
+      return { ok: true, payload: payloadOf(OPTIONS.sublease) };
+    });
+    const assigner = createPractitionerAssigner({
+      deps: { save: vi.fn().mockResolvedValue({ ok: true }), fetchPractitioners, fetchReadback: vi.fn().mockResolvedValue(readback()) } as never,
+      getOptions: () => OPTIONS.sublease,
+      onState: (s) => states.push(s),
+      onLoaded: (o) => loads.push(o),
+      mark: () => revision,
+    });
+    await assigner.assign([full('sub')]);
+    expect(loads[0].mark).toBe(1);
+    expect(revision).toBe(2);
   });
 });

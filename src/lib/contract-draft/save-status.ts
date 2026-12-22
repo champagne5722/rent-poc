@@ -12,6 +12,7 @@ export function saveStatusText({ readOnly, state, emailHeld, assign }: { readOnl
   if (assign && state.kind !== 'error') {
     if (assign.kind === 'error') return `儲存失敗：${assign.message}`;
     if (assign.kind === 'saving' && state.kind !== 'saving') return '儲存中…';
+    if (assign.kind === 'loading' && state.kind !== 'saving') return '正在讀取執業人員的最新內容…';
     if (assign.kind === 'reread_failed') return assign.message;
     if (assign.kind === 'incomplete' && state.kind !== 'saving') return '執業人員還沒選完，尚未儲存';
   }

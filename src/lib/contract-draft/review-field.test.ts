@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Contract } from '@/lib/types';
 import { reviewPeriodSendReasons } from '@/lib/send-preconditions';
-import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewMissingItem } from './review-field';
+import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewDateFromReadback, reviewMissingItem } from './review-field';
 
 // 交付契約全文日期欄的行為（#1164）：輸入完成才記錄、不得晚於今天、被清空的提示、依合約種類判斷送簽阻擋。
 
@@ -43,5 +43,15 @@ describe('reviewMissingItem：和送簽 API 的審閱期判斷一致', () => {
     for (const type of ['lease', 'sublease', 'management', 'letting_mandate', 'master_lease'] as const)
       for (const on of [null, '2026-12-20', '2026-12-10'])
         expect(reviewMissingItem(c(type, on), 'online', now) !== null, `${type} ${on}`).toBe(reviewPeriodSendReasons(c(type, on), now).length > 0);
+  });
+});
+
+describe('reviewDateFromReadback（#1282）', () => {
+  it('讀回期間沒有新記錄：採用讀回的交付日，包括被清空的 null', () => {
+    expect(reviewDateFromReadback({ revisionAtStart: 2, revisionNow: 2, readback: null })).toBeNull();
+    expect(reviewDateFromReadback({ revisionAtStart: 2, revisionNow: 2, readback: '2026-12-20' })).toBe('2026-12-20');
+  });
+  it('讀回期間記錄了新的交付日：讀回的是舊的，不採用，不蓋掉剛記錄的', () => {
+    expect(reviewDateFromReadback({ revisionAtStart: 2, revisionNow: 3, readback: null })).toBeUndefined();
   });
 });

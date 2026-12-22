@@ -25,10 +25,10 @@ import { evaluateRouting, hasPractitionerSeat } from '@/lib/signature-routing';
 import type { Contract, ManagementContractFields, SignatureField } from '@/lib/types';
 import DraftFormView from './DraftFields';
 import PractitionerArea, { type PractitionerAreaMode, type PractitionerAreaState } from './PractitionerArea';
-import { createPractitionerAssigner, type AssignState, type LoadOutcome } from './practitioner-assigner';
+import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
-import { afterRecorded, afterReviewReadback, decideReviewCommit, type ReviewRecord } from '@/lib/contract-draft/review-field';
+import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewDateFromReadback, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
 import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
@@ -256,34 +256,6 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     [saver],
   );
 
-  // 欄位離開或輸入完成才呼叫（DraftFields 的 ReviewDeliveryField 先檢查過格式與「不得晚於今天」；這裡再檢查一次，檢查用時點是現在）
-  const onReviewDate = useCallback(
-    async (date: string) => {
-      const decision = decideReviewCommit({ draft: date, recorded: null, today: taipeiDateOf(new Date()) });
-      if (decision.kind === 'error') {
-        setReviewError(decision.message);
-        return;
-      }
-      setReviewBusy(true);
-      setReviewMessage(null);
-      setReviewError(null);
-      // 先把還沒存的內容存完：欄位存檔會清掉交付日，順序反了就白記錄；簽名框存檔不清，一併存完是讓送簽前的資料齊全
-      await saver.flush();
-      await sigSaver.flush();
-      const result = await recordReviewDelivery(contract.id, date);
-      setReviewBusy(false);
-      if (!result.ok) {
-        setReviewError(result.message);
-        return;
-      }
-      recordRevision.bump();
-      setCheckVersion((v) => v + 1);
-      setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
-      setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
-    },
-    [contract.id, saver, sigSaver, recordRevision],
-  );
-
   // 讀回的結果交給畫面。指派改到合約欄位：當事人與平台帶入的欄位換成讀回的，資料庫因此清掉的交付日也讀回來（#1282）
   const onPractitionersLoaded = useCallback(
     (outcome: LoadOutcome) => {
@@ -301,12 +273,14 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         const options = seatOptions.current;
         const roles = options?.available ? [...new Set(options.seats.flatMap((seat) => (seat.partyRole ? [seat.partyRole] : [])))] : [];
         setFields((prev) => applyAssignmentReadback(contract.contract_type, prev, remote, roles));
-        setReview((prev) => afterReviewReadback(prev, reviewDeliveredOn));
+        // 讀回期間記錄了新的交付日：讀回的是舊的，不蓋掉剛記錄的（和欄位存檔的讀回同一個規則）
+        const date = reviewDateFromReadback({ revisionAtStart: outcome.mark, revisionNow: recordRevision.get(), readback: reviewDeliveredOn });
+        if (date !== undefined) setReview((prev) => afterReviewReadback(prev, date));
         setPdfVersion((v) => v + 1);
         setCheckVersion((v) => v + 1);
       }
     },
-    [contract.contract_type],
+    [contract.contract_type, recordRevision],
   );
 
   const [assigner] = useState(() =>
@@ -317,6 +291,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         fetchReadback: () => fetchDraftReadback(contract.id),
       },
       getOptions: () => seatOptions.current,
+      mark: () => recordRevision.get(),
       onState: (next) => {
         setAssignState(next);
         // 狀態變了，先前的離開提醒作廢
@@ -337,6 +312,36 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       void assigner.assign(next);
     },
     [assigner],
+  );
+
+  // 欄位離開或輸入完成才呼叫（DraftFields 的 ReviewDeliveryField 先檢查過格式與「不得晚於今天」；這裡再檢查一次，檢查用時點是現在）
+  const onReviewDate = useCallback(
+    async (date: string) => {
+      const decision = decideReviewCommit({ draft: date, recorded: null, today: taipeiDateOf(new Date()) });
+      if (decision.kind === 'error') {
+        setReviewError(decision.message);
+        return;
+      }
+      setReviewBusy(true);
+      setReviewMessage(null);
+      setReviewError(null);
+      // 先把還沒存的內容存完：欄位存檔會清掉交付日，順序反了就白記錄；簽名框存檔不清，一併存完是讓送簽前的資料齊全
+      await saver.flush();
+      await sigSaver.flush();
+      // 指派存檔也會改到合約欄位而清掉交付日：先等它存完，免得它較晚存完時清掉剛記錄的日期（#1282）
+      await assigner.flush();
+      const result = await recordReviewDelivery(contract.id, date);
+      setReviewBusy(false);
+      if (!result.ok) {
+        setReviewError(result.message);
+        return;
+      }
+      recordRevision.bump();
+      setCheckVersion((v) => v + 1);
+      setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
+      setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
+    },
+    [contract.id, saver, sigSaver, assigner, recordRevision],
   );
 
   // 存檔完成後重新讀送簽前檢查。較舊的回應不蓋掉較新的
@@ -411,6 +416,22 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     }
   };
 
+  const warnLeave = () => {
+    leaveAcked.current = true;
+    setLeaveWarning(leaveWarningText(assigner.current()));
+  };
+
+  // 「送簽前還差」中離開這一頁的連結：指派沒存好時，提醒的做法和「回到文件頁」相同。同頁錨點不受影響
+  const onLeaveLink = (event: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (!assigner.unsaved() || leaveAcked.current) return;
+    event.preventDefault();
+    void (async () => {
+      await assigner.flush();
+      if (!assigner.unsaved()) router.push(href);
+      else warnLeave();
+    })();
+  };
+
   const finish = async () => {
     setLeaving(true);
     await saver.flush();
@@ -420,10 +441,9 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       setLeaving(false);
       return;
     }
-    // 執業人員還沒進資料庫（沒選完或儲存失敗）：先提醒，再按一次才離開，不無聲遺失（#1282）
+    // 執業人員還沒進資料庫（沒選完或儲存失敗）：先提醒，再按一次才離開，不無聲遺失（#1282）。提醒依儲存完成後的最新狀態寫
     if (assigner.unsaved() && !leaveAcked.current) {
-      leaveAcked.current = true;
-      setLeaveWarning(assignState.kind === 'error' ? `執業人員還沒存下來（${assignState.message}）。現在離開，這次的選擇不會保留。要離開請再按一次。` : '執業人員還沒選完，現在離開，這次的選擇不會保留。要離開請再按一次。');
+      warnLeave();
       setLeaving(false);
       return;
     }
@@ -500,7 +520,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
                       {m.text}
                     </a>
                   ) : (
-                    <Link href={m.href} className="inline-flex min-h-6 items-center underline underline-offset-2">
+                    <Link href={m.href} onClick={(event) => onLeaveLink(event, m.href as string)} className="inline-flex min-h-6 items-center underline underline-offset-2">
                       {m.text}
                     </Link>
                   )

@@ -39,6 +39,9 @@ describe('saveStatusText：執業人員的指派（#1282）', () => {
   it('已存好但重讀失敗：照實說', () => {
     expect(text({ kind: 'saved' }, { kind: 'reread_failed', message: '執業人員已存好，但讀不到最新的內容。請重新讀取' })).toBe('執業人員已存好，但讀不到最新的內容。請重新讀取');
   });
+  it('讀回中：照實說，不寫已儲存', () => {
+    expect(text({ kind: 'saved' }, { kind: 'loading' })).toBe('正在讀取執業人員的最新內容…');
+  });
   it('欄位儲存失敗優先；指派已存好或沒有動作：照舊', () => {
     expect(text({ kind: 'error', message: '網路' }, { kind: 'incomplete' })).toBe('儲存失敗：網路');
     expect(text({ kind: 'saved' }, { kind: 'saved' })).toBe('已儲存');
