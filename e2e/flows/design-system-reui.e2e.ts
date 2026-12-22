@@ -1284,9 +1284,16 @@ test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量
   }, OFFICIAL_LIST);
   const colors = await statusColors(operator);
   await gather(found, '應收款項', async () => {
+    const toolbarTop = () => operator.locator('[data-slot="filter-bar"]').evaluate((el) => el.getBoundingClientRect().top);
+    const before = await toolbarTop();
     await operator.getByRole('tab', { name: /應收款項/ }).click();
     await expect(footer()).toHaveText('共 200 筆，第 1 到 10 筆');
     const inner: Found = {};
+    // 沒選中的分頁內容不佔位置（#1222）
+    await gather(inner, '切換分頁後工具列的位置', async () => {
+      const after = await toolbarTop();
+      return Math.abs(after - before) > TOLERANCE ? [`工具列從 ${before}px 移到 ${after}px`] : [];
+    });
     await gather(inner, '截圖失敗', async () => (await fullPageShot(operator, SHOT('composition-receivables')), []));
     await baselineCheck(inner, operator, 'composition-receivables');
     await gather(inner, '資料表', () => atWidths(operator, () => dataTableProblems(operator, OFFICIAL.table)));
@@ -1325,6 +1332,12 @@ for (const [state, shot, ready] of [
     const found = await checkPage(operator, `${LIST}?state=${state}&${THEME}`, () => operator.locator(`[data-template="list"] ${ready}`).first().waitFor(), shot, async (f) => {
       await gather(f, '狀態與停用', () => listStateProblems(operator, state));
       await gather(f, '主要動作', () => primaryProblems(operator, OFFICIAL_LIST));
+      // 載入中的列和載入後同高，資料出現時版面不跳動
+      if (state === 'loading')
+        await gather(f, '載入中的列高', async () => {
+          const h = await operator.locator(TABLE_ROW).first().evaluate((el) => el.getBoundingClientRect().height);
+          return Math.abs(h - OFFICIAL.table.row) > TOLERANCE ? [`列高 ${h}px，應為 ${OFFICIAL.table.row}px`] : [];
+        });
       await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
     }, OFFICIAL_LIST);
     expect(found).toEqual({});

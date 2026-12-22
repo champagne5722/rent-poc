@@ -411,7 +411,8 @@ function TableView({
     if (status?.kind === "error")
       return message(
         status.text,
-        <Button asChild variant="outline">
+        // 字色明寫：antd 給全站的 <a> 連結色，官方的 outline 按鈕是一般文字色
+        <Button asChild variant="outline" className="text-foreground">
           <a href={status.retry.href}>{status.retry.label}</a>
         </Button>,
         true
@@ -457,7 +458,10 @@ function TableView({
                 <TableRow key={id}>
                   {table.getVisibleLeafColumns().map((column) => (
                     <TableCell key={column.id}>
-                      <Skeleton className="h-4 w-3/4" />
+                      {/* 外層 h-8 和名稱連結同高，載入完成時列高不變 */}
+                      <div className="flex h-8 items-center">
+                        <Skeleton className="h-4 w-3/4" />
+                      </div>
                     </TableCell>
                   ))}
                 </TableRow>
@@ -532,7 +536,7 @@ function TableView({
               )}
             </p>
             {selection && selectedIds.length > 0 && (
-              <div role="group" aria-label="批次操作" data-slot="batch-bar" className="flex items-center gap-2">
+              <div role="group" aria-label="批次操作" data-slot="batch-bar" className="flex items-center gap-2 text-foreground">
                 <Button
                   variant="ghost"
                   size="sm"

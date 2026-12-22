@@ -70,3 +70,9 @@
   font-size: var(--official-root-size);
   line-height: var(--ui-line-height);
 }
+
+/* 帶 hidden 的元素不顯示：等同 Tailwind preflight 的規則，後台不載入 preflight。
+   少了它，沒選中的分頁內容（class 有 flex）仍佔一格間距，切到第二個分頁時工具列往下移 24px */
+:root:has([data-official]) [data-official] [hidden]:where(:not([hidden='until-found'])) {
+  display: none !important;
+}
