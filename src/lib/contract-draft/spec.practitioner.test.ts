@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialFieldsFor } from '../contract-types';
+import { blankLettingMandate } from '../letting-mandate';
 import type { Contract } from '../types';
 import { blockerAnchor, buildDraftSpec, PRACTITIONER_ANCHOR } from './spec';
 
@@ -55,5 +56,21 @@ describe('當事人唯讀區的來源說明（#1282）', () => {
   it('缺項連到執業人員簽章區', () => {
     expect(blockerAnchor(contract('sublease'), null, '包租業姓名還沒填')).toBe(PRACTITIONER_ANCHOR);
     expect(blockerAnchor(contract('sublease'), null, '包租業 Email還沒填')).toBe(PRACTITIONER_ANCHOR);
+  });
+});
+
+describe('委託管理與委託租賃：受託人由簽章區帶入（#1282）', () => {
+  const make = (type: 'management' | 'letting_mandate'): Contract =>
+    ({ id: '01HZ0000000000000000ABCDEF', contract_type: type, status: 'draft', fields: type === 'management' ? initialFieldsFor('management', {}) : { ...blankLettingMandate(), extra: '' }, review_delivered_on: null, signature_fields: [] }) as unknown as Contract;
+
+  it.each(['management', 'letting_mandate'] as const)('%s：說明寫出受託人由簽章區帶入，缺項連到簽章區', (type) => {
+    const c = make(type);
+    expect(readout(c).note).toContain('由執業人員簽章區選的當事人簽署人帶入');
+    expect(readout(c).rows.some((r) => r.anchor === PRACTITIONER_ANCHOR)).toBe(true);
+  });
+
+  it('經紀人席位（仲介成交的租賃）：經紀業者自己指派，當事人說明照舊', () => {
+    const c = contract('lease', { routing: { brokerMediated: true, caseKind: 'lease', businessType: 'self_managed' } });
+    expect(readout(c).note).toContain('出租人由建立案件時帶入');
   });
 });
