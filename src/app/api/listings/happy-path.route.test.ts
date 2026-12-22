@@ -82,6 +82,7 @@ describe('Phase 1 正流程', () => {
     const put = await putContract(
       req('PUT', {
         fields: { ...fields, landlordName: '陳太太', landlordEmail: 'chen@example.com', endDate: '2027-12-31' },
+        signing_method: 'online',
         signature_fields: [
           { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
           { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },

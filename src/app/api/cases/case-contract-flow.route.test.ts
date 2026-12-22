@@ -77,7 +77,7 @@ async function newDraft(fields: Record<string, unknown> = READY_FIELDS): Promise
   const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
   const contractId = (await json(res)).data.id;
-  await PUT(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS }), ctx(contractId));
+  await PUT(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(contractId));
   // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。本檔測的是案件訂閱合約，所以先交付
   await deliverDraft(contractId);
   const caseId = await caseIdOfContract(contractId);
@@ -211,6 +211,7 @@ describe('案件訂閱合約', () => {
     const { events } = await readCase(caseId!);
     expect(events.at(-1)).toMatchObject({ type: 'contract_attached', payload: { contractId: newId, derivedFrom: contractId } });
 
+    expect((await PUT(req('PUT', { signing_method: 'online' }), ctx(newId))).status).toBe(200); // 複製的草稿還沒選簽署方式（#1137）
     await deliverDraft(newId);
     expect((await send(req('POST'), ctx(newId))).status).toBe(200);
     const { record, members } = await readCase(caseId!);
@@ -224,6 +225,7 @@ describe('案件訂閱合約', () => {
     await send(req('POST'), ctx(contractId));
     await voidContract(req('POST', { reason: '測試撤回' }), ctx(contractId));
     const newId = (await json(await copy(req('POST'), ctx(contractId)))).data.id;
+    expect((await PUT(req('PUT', { signing_method: 'online' }), ctx(newId))).status).toBe(200); // 複製的草稿還沒選簽署方式（#1137）
     await deliverDraft(newId);
     await send(req('POST'), ctx(newId));
     // 舊合約已撤回，簽署任務結束，再來的事件被簽署模組擋下，案件維持 signing

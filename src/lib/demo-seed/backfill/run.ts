@@ -2,7 +2,7 @@ import { appendAudit } from '../../audit';
 import { attachContract } from '../../case-store';
 import { currentDocument } from '../../case-documents/repository';
 import { prepareConsentOfCase, sendSubleaseConsent } from '../../case-documents/sublease-consent';
-import { copyContractAsDraft, getContract, getContractCaseId, setReviewDelivery } from '../../contracts';
+import { copyContractAsDraft, getContract, getContractCaseId, setDraftSigningMethod, setReviewDelivery } from '../../contracts';
 import { sendContractForSigning } from '../../contracts/send';
 import { withTx } from '../../pg/database';
 import { taipeiToday } from '../../jobs/dates';
@@ -103,6 +103,8 @@ async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contrac
     const caseId = await getContractCaseId(tx, contractId);
     if (caseId) await attachContract(tx, caseId, newId, { now: ctx.now, actor: { partyId: org.admin.partyId }, derivedFrom: (await getContract(tx, newId))?.derived_from ?? null });
     await copyMandateItems(tx, contractId, newId);
+    // 複製不帶簽署方式（#1137）。撤回的是線上簽署的任務，新草稿也選線上，下面才送得出去
+    await setDraftSigningMethod(tx, newId, 'online', ctx.now);
     // 複製不帶交付日。審閱期的合約沿用撤回前的交付日（過去的日期，審閱期仍然已滿），記法與 POST /api/contracts/[id]/review-delivery 相同
     if (source.review_delivered_on && (await setReviewDelivery(tx, newId, source.review_delivered_on))) {
       await appendAudit(tx, { action: 'contract.review_delivery', object: { type: 'contract', id: newId }, payload: { deliveredOn: source.review_delivered_on } });

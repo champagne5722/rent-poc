@@ -46,6 +46,7 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   const printed = routing.ok ? await loadPrintedPractitioners(routing.facts, assignments, getPracticeRegistry()) : {};
   // 現況確認附件：草稿依分流條件印，送簽後只印凍結的內容（舊的包租合約沒有內容就不印）
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
+  // 還沒選簽署方式的草稿也能預覽，先用線上的版面（#1137）。只影響預覽，不寫回草稿；送簽前一定要先選
   const signingMethod = contract.signing_method ?? 'online';
   let pdf = await renderer.render(contract.fields, printed, { mandateItems, statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod });
   // 紙本的包租契約書：附件二接在後面一起列印、一起簽（#855）。立約日還沒填時先不附

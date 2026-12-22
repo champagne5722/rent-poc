@@ -72,7 +72,7 @@ async function draftOn(propertyId: string | null): Promise<string> {
   const seedProperty = await createVerifiedProperty(kit);
   const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: seedProperty, case_kind: 'lease' }) }));
   const id = (await json(created)).data.id as string;
-  const saved = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }) }), ctx(id));
+  const saved = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }) }), ctx(id));
   expect(saved.status).toBe(200);
   // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。本檔測的是出租權源的閘門，所以先交付
   await deliverDraft(id);

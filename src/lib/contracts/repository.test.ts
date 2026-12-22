@@ -5,7 +5,7 @@ import { setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { createProperty, parsePropertyInput } from '@/lib/properties';
-import type { ContractFields, ContractStatus, LeaseContract } from '@/lib/types';
+import type { ContractFields, ContractStatus, LeaseContract, SignatureField } from '@/lib/types';
 import {
   appendContractEvent,
   commitTransition,
@@ -17,7 +17,9 @@ import {
   listContractEvents,
   listContracts,
   saveDraft,
+  setDraftSigningMethod,
 } from './repository';
+import { DELIVERED_LONG_AGO, deliverContractAs } from './review-delivery-test-kit';
 
 // 稽核寫入包一層，讓個別測試能讓它失敗，驗證「任一步失敗整筆回滾」
 vi.mock('@/lib/audit', async (importOriginal) => {
@@ -80,7 +82,8 @@ describe('createContract', () => {
       // 審閱期（MIL-242）：新草稿沒有交付日
       review_delivered_on: null,
       review_delivered_at: null,
-      signing_method: 'online',
+      // 新草稿的簽署方式是「還沒選」（#1137）
+      signing_method: null,
       created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
       updated_at: null,
     });
@@ -142,6 +145,24 @@ describe('saveDraft', () => {
   });
 });
 
+describe('setDraftSigningMethod（#1137）', () => {
+  it('還沒選時選線上會寫進資料庫；改紙本再改回線上，已填欄位、簽名框與交付日都還在', async () => {
+    const id = await seedContract();
+    const boxes: SignatureField[] = [{ id: 'f1', signer: 'party_a', page: 0, x: 0.1, y: 0.2, w: 0.3, h: 0.05 }];
+    await inA((tx) => saveDraft(tx, id, { fields: FIELDS, signature_fields: boxes }));
+    expect(await inA((tx) => setDraftSigningMethod(tx, id, 'online'))).toBe(true);
+    await deliverContractAs(kit.orgA, id);
+    const placed = (await inA((tx) => getContract(tx, id)))!;
+    expect(placed).toMatchObject({ signing_method: 'online', signature_fields: boxes, review_delivered_on: DELIVERED_LONG_AGO });
+
+    for (const method of ['paper', 'online'] as const) {
+      expect(await inA((tx) => setDraftSigningMethod(tx, id, method))).toBe(true);
+      const after = (await inA((tx) => getContract(tx, id)))!;
+      expect(after).toEqual({ ...placed, signing_method: method, updated_at: after.updated_at });
+    }
+  });
+});
+
 describe('copyContractAsDraft：衍生關聯（ADR-0006）', () => {
   it('撤回後複製：新草稿的 derived_from 指向舊約，新約記衍生附註，來源記「被複製」', async () => {
     const source = await seedContract('voided');
@@ -161,6 +182,15 @@ describe('copyContractAsDraft：衍生關聯（ADR-0006）', () => {
     const newId = (await inA((tx) => copyContractAsDraft(tx, source)))!;
     expect((await inA((tx) => getContract(tx, newId)))?.derived_from).toBeNull();
     expect((await inA((tx) => listContractEvents(tx, newId)))[0].note).toBeNull();
+  });
+
+  it.each(['online', 'paper'] as const)('來源選過 %s：複製出來的新草稿仍是「還沒選」，來源不變（#1137）', async (method) => {
+    const source = await seedContract();
+    await inA((tx) => setDraftSigningMethod(tx, source, method));
+    await inA((tx) => commitTransition(tx, source, { status: 'voided', event: { type: 'voided', actor: 'landlord' } }));
+    const newId = (await inA((tx) => copyContractAsDraft(tx, source)))!;
+    expect((await inA((tx) => getContract(tx, newId)))?.signing_method).toBeNull();
+    expect((await inA((tx) => getContract(tx, source)))?.signing_method).toBe(method);
   });
 
   it('複製記稽核事件，payload 說明來源與是否衍生', async () => {

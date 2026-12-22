@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorizeIgnoringState } from '@/lib/authorize';
 import { getContract } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
-import { checkContractSend, contractAsSent, defaultSendMethod, loadSendFacts } from '@/lib/contracts/send-check';
+import { checkContractSend, contractAsSent, loadSendFacts } from '@/lib/contracts/send-check';
 import { jsonError, jsonOk } from '@/lib/http';
 import { readInOrgTx } from '@/lib/org-route';
 import { dbNow } from '@/lib/pg/clock';
@@ -13,7 +13,8 @@ import { SIGNING_METHODS, type SigningMethod } from '@/lib/signing-module/provid
 // 這裡說可以送簽時送簽不會被這些條件擋下；這裡列出的原因，就是送簽會擋下的原因。
 //
 // 權限同送簽（contract.draft_send）：原因含簽署人與共有人的資料，只給能送簽的人。
-// 查詢參數 method=online|paper 指定簽署方式；沒帶時用草稿記下的簽署方式（#951），沒記是線上。
+// 查詢參數 method=online|paper 指定簽署方式；沒帶時用草稿選的簽署方式（#951）。
+// 草稿還沒選時，有沒有帶都回 method: null，原因的第一項是 signing_method_required，其他只列兩種方式都有的（#1137）。
 // 送簽前會重新帶入平台的欄位，內容有變時審閱期的交付日會被清空；檢查只在記憶體套用，不寫資料。
 //
 // 回應：200 { data: { sendable, method, reasons: [{ code, message, field?, seatRuleId?, coOwnerConsent? }], notices } }。
@@ -30,12 +31,12 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
     const found = await getContract(tx, id);
     if (!found) return null;
     const contract = await contractAsSent(tx, found);
-    return { facts: await loadSendFacts(tx, contract), now: await dbNow(tx), method: (raw as SigningMethod | null) ?? defaultSendMethod(found) };
+    return { facts: await loadSendFacts(tx, contract), now: await dbNow(tx) };
   });
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
-  const { facts, now, method } = read.value;
+  const { facts, now } = read.value;
   // 產 PDF 算附件頁頁碼、查執業人員登錄都在交易外（ADR-0012 決議 10）
-  const check = await checkContractSend(facts, method, now);
+  const check = await checkContractSend(facts, raw as SigningMethod | null, now);
   return jsonOk({ data: { sendable: check.sendable, method: check.method, reasons: check.reasons, notices: check.notices } });
 }

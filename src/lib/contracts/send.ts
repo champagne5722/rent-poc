@@ -15,7 +15,7 @@ import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
-import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, type SendEvaluation } from './send-check';
+import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, SIGNING_METHOD_REQUIRED_BLOCK, type SendEvaluation } from './send-check';
 
 // 合約送簽的核心（route 與種子共用）。驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組
 // （建立簽署任務，合約進入「待乙方簽」）。紙本送出與線上送簽用同一組檢查（MIL-249）。
@@ -53,7 +53,11 @@ export type ContractSendResult =
   /** 簽署服務商或簽署模組拒絕。route 用 signingErrorResponse 轉成回應。 */
   | { kind: 'signing_failed'; error: unknown };
 
-export async function sendContractForSigning(deps: ContractSendDeps, id: string, method: SigningMethod): Promise<ContractSendResult> {
+/**
+ * @param requested 這一次指定的簽署方式。null 是沒有指定，用草稿的選擇。
+ * 草稿還沒選簽署方式時一律擋下，指定了也一樣，而且不寫任何東西：簽署方式只能在草稿選（#1137）。
+ */
+export async function sendContractForSigning(deps: ContractSendDeps, id: string, requested: SigningMethod | null): Promise<ContractSendResult> {
   const { inOrg } = deps;
   // 合約在第一個交易讀。產 PDF 與呼叫簽署服務商都在交易外
   const read = await inOrg(async (tx) => {
@@ -73,20 +77,21 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   // 重新帶入改動了內容時，資料庫的觸發器會清空交付日（MIL-242）。送簽前檢查要看清空後的合約，所以寫入後重讀，再讀判斷要的事實
   const facts = await inOrg(async (tx) => {
     const locked = await getContract(tx, id, 'update');
-    if (!locked || locked.status !== 'draft') return null;
-    // 這一次選的簽署方式記在合約上，之後列印的 PDF 才和送出的相同
-    if (method !== (locked.signing_method ?? 'online')) await setDraftSigningMethod(tx, id, method, now);
+    if (!locked || locked.status !== 'draft') return NOT_DRAFT_BLOCK;
+    if (!locked.signing_method) return SIGNING_METHOD_REQUIRED_BLOCK;
+    // 這一次指定的簽署方式記在合約上，之後列印的 PDF 才和送出的相同
+    if (requested && requested !== locked.signing_method) await setDraftSigningMethod(tx, id, requested, now);
     const fields = await refreshFieldsForSend(tx, locked);
     if (JSON.stringify(fields) !== JSON.stringify(locked.fields)) await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields }, now);
     const contract = await getContract(tx, id);
-    return contract ? loadSendFacts(tx, contract) : null;
+    return contract ? loadSendFacts(tx, contract) : NOT_DRAFT_BLOCK;
   });
-  if (!facts) return NOT_DRAFT_BLOCK.response;
+  if ('response' in facts) return facts.response;
 
   // 擋下送簽的條件全部在送簽前檢查（send-check.ts，#1116），唯讀的檢查 API 用同一份
-  const evaluation = await evaluateContractSend(facts, method, now);
+  const evaluation = await evaluateContractSend(facts, requested, now);
   if (!evaluation.ok) return blockedResult(evaluation);
-  const { prepared } = evaluation;
+  const { method, prepared } = evaluation;
   const { contract, mandateItems } = facts;
   const renderer = contractPdfRenderer(contract.contract_type)!;
 
