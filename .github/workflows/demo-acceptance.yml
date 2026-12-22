@@ -42,11 +42,3 @@ jobs:
           DEMO_ORIGIN: https://rent-poc-demo-${{ vars.GCP_PROJECT_NUMBER }}.asia-east1.run.app
           DEMO_VERIFY_USER: verify
           DEMO_VERIFY_PASSWORD: ${{ steps.verify-secret.outputs.password }}
-      # 截圖只拍沒登入的 /rent/search（示範租屋的公開資料），沒有信箱、驗證碼與密碼（#1303）。檢查失敗時也上傳。保存期限短：3 天。
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() }}
-        with:
-          name: demo-rent-search-screenshots
-          path: acceptance-screenshots
-          if-no-files-found: warn
-          retention-days: 3

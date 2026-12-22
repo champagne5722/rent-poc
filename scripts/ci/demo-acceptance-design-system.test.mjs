@@ -194,16 +194,12 @@ test('visitPage：被導向登入頁時不量測', async () => {
   assert.equal(evaluated, false);
 });
 
-test('不存截圖、不上傳成品：設計系統展示站沒有截圖與上傳；唯一的例外是前台公開頁的截圖（#1303）', () => {
-  assert.doesNotMatch(readFileSync(join(ROOT, 'scripts/ci/demo-acceptance-design-system.mjs'), 'utf8'), /screenshot|DEMO_SCREENSHOT_DIR|deviceScaleFactor/i);
-  // 驗收腳本只許用 #1303 的 acceptance-screenshots 目錄；去掉那個名稱後不得再有截圖相關的字
-  const main = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8').replaceAll('acceptance-screenshots', '');
-  assert.doesNotMatch(main, /screenshot|DEMO_SCREENSHOT_DIR|deviceScaleFactor/i);
+test('不存截圖、不上傳成品：驗收腳本與 workflow 沒有截圖與上傳', () => {
+  for (const file of ['scripts/ci/demo-acceptance-design-system.mjs', 'scripts/ci/demo-acceptance.mjs']) {
+    assert.doesNotMatch(readFileSync(join(ROOT, file), 'utf8'), /screenshot|DEMO_SCREENSHOT_DIR|deviceScaleFactor/i, file);
+  }
   const yml = readFileSync(join(ROOT, '.github/workflows/demo-acceptance.yml'), 'utf8');
-  assert.doesNotMatch(yml, /DEMO_SCREENSHOT_DIR/);
-  // 只上傳一種產物：沒登入的前台租屋頁截圖
-  assert.equal(yml.match(/upload-artifact/g)?.length, 1);
-  assert.match(yml, /name: demo-rent-search-screenshots\n\s+path: acceptance-screenshots\n/);
+  assert.doesNotMatch(yml, /upload-artifact|DEMO_SCREENSHOT_DIR/);
 });
 
 // ---- 畫面字串必須出現在應用程式的原始檔 ----

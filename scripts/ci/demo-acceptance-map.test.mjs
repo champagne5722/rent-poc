@@ -1,10 +1,10 @@
-// 部署後驗收的「找租屋頁：公開租屋都標在地圖上」與截圖（#1303）：判定規則與流程。
-// 判定規則每一條各有一個反例；流程用假頁面，確認失敗時仍然留下截圖。
+// 部署後驗收的「找租屋頁：公開租屋都標在地圖上」（#1303）：判定規則與流程。
+// 判定規則每一條各有一個反例；流程用假頁面。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { DEMO_DESCRIPTION, MOBILE_CONTEXT, SHOTS, judgeMapCoverage, listingIdOf, mapCoverageFlow, parseMissingNote, pinTotalOf, shootSearchPages } from './demo-acceptance-map.mjs';
+import { DEMO_DESCRIPTION, judgeMapCoverage, listingIdOf, mapCoverageFlow, parseMissingNote, pinTotalOf } from './demo-acceptance-map.mjs';
 
 const demo = (id, located = true) => ({ id, description: `${DEMO_DESCRIPTION}照片是程式產生的平面示意圖。`, approx_lat: located ? 25.03 : null, approx_lng: located ? 121.56 : null });
 const mine = (id, located = true) => ({ id, description: '自己寫的說明', approx_lat: located ? 25.03 : null, approx_lng: located ? 121.56 : null });
@@ -89,7 +89,8 @@ test('listingIdOf：從租屋卡片的連結取編號', () => {
 });
 
 // ---- 流程用的假頁面 ----
-function fakePage({ cards = ['A', 'B'], missingText = '', labels = [null, null], hasMap = true, loaded = true } = {}) {
+function fakePage({ cards = ['A', 'B'], missingText = '', labels = [null, null], labelsSeq = null, hasMap = true, loaded = true } = {}) {
+  let reads = 0;
   const log = [];
   const waits = [];
   const locator = (selector) => ({
@@ -97,7 +98,7 @@ function fakePage({ cards = ['A', 'B'], missingText = '', labels = [null, null],
     all: async () => (selector.includes('href') ? cards.map((id) => ({ getAttribute: async () => `/rent/listings/${id}` })) : []),
     first: () => ({ waitFor: async () => { if (!hasMap) throw new Error('timeout'); } }),
     innerText: async () => missingText,
-    evaluateAll: async () => labels,
+    evaluateAll: async () => (labelsSeq ? labelsSeq[Math.min(reads++, labelsSeq.length - 1)] : labels),
     waitFor: async () => { waits.push(selector); if (!loaded || (!hasMap && /放大地圖/.test(selector))) throw new Error('timeout'); },
   });
   return {
@@ -113,7 +114,6 @@ function fakePage({ cards = ['A', 'B'], missingText = '', labels = [null, null],
     getByText: (text) => locator(text),
     waitForLoadState: async () => {},
     waitForTimeout: async () => {},
-    screenshot: async ({ path }) => void log.push(`shot:${path}`),
     setDefaultTimeout: () => {},
   };
 }
@@ -134,50 +134,6 @@ test('mapCoverageFlow 反例：頁面沒有地圖時丟例外', async () => {
   await assert.rejects(mapCoverageFlow({ page: fakePage({ hasMap: false }), api: { listings: async () => [demo('A'), demo('B')] } }), /沒有地圖/);
 });
 
-// ---- 截圖 ----
-test('SHOTS：電腦 1440 寬、手機是 iPhone 尺寸，檔名固定', () => {
-  assert.equal(SHOTS.length, 2);
-  assert.equal(SHOTS[0].viewport.width, 1440);
-  assert.ok(SHOTS[1].viewport.width <= 430 && SHOTS[1].viewport.height > SHOTS[1].viewport.width);
-  assert.deepEqual(SHOTS.map((s) => s.file), ['rent-search-desktop.png', 'rent-search-mobile.png']);
-  assert.equal(MOBILE_CONTEXT.isMobile, true);
-  assert.equal(MOBILE_CONTEXT.hasTouch, true);
-});
-
-test('shootSearchPages：只開找租屋頁，電腦與手機各截一張，等圖磚載入完再截', async () => {
-  const pages = [];
-  const closed = [];
-  const result = await shootSearchPages({
-    dir: 'out',
-    openPage: async (shot) => {
-      const page = fakePage();
-      pages.push({ shot, page });
-      return { page, close: async () => void closed.push(shot.file) };
-    },
-  });
-  assert.equal(result.length, 2);
-  assert.deepEqual(pages.map((p) => p.page.log), [['goto:/rent/search', 'shot:out/rent-search-desktop.png'], ['goto:/rent/search', 'shot:out/rent-search-mobile.png']]);
-  assert.ok(pages.every((p) => p.page.waits.some((w) => /地圖載入中/.test(w))), '截圖前要等「地圖載入中」消失');
-  assert.deepEqual(closed, ['rent-search-desktop.png', 'rent-search-mobile.png']);
-});
-
-test('shootSearchPages：地圖沒載入完成時仍然截圖，之後丟例外（檢查失敗也要留下截圖）', async () => {
-  const log = [];
-  await assert.rejects(
-    shootSearchPages({
-      dir: 'out',
-      openPage: async (shot) => {
-        const page = fakePage({ loaded: false });
-        const base = page.screenshot;
-        page.screenshot = async (o) => { await base(o); log.push(shot.file); };
-        return { page, close: async () => {} };
-      },
-    }),
-    /地圖沒有載入完成.*電腦.*手機/,
-  );
-  assert.deepEqual(log, ['rent-search-desktop.png', 'rent-search-mobile.png']);
-});
-
 // ---- 驗收腳本的字串對得上種子的字串 ----
 test('DEMO_DESCRIPTION 對得上示範種子的刊登說明', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -194,13 +150,23 @@ test('驗收腳本用的畫面字串對得上前台的原始檔', () => {
   for (const text of ['地圖載入中', '放大地圖', '這裡有 ${group.ids.length} 間租屋']) assert.ok(map.includes(text), text);
 });
 
-test('demo-acceptance.mjs：地圖載入完成之後依序是公開租屋都標在地圖上、截圖；截圖不依賴前面的檢查', () => {
+test('mapCoverageFlow：標籤畫得慢時等到數量符合再判定，不誤判', async () => {
+  const page = fakePage({ labelsSeq: [[], [null], [null, null]] });
+  const out = await mapCoverageFlow({ page, api: { listings: async () => [demo('A'), demo('B')] } });
+  assert.match(out.detail, /地圖標 2 間/);
+});
+
+test('mapCoverageFlow 反例：標籤一直畫不齊時逾時才判失敗，訊息寫出實際數到幾間', async () => {
+  const page = fakePage({ labelsSeq: [[], [null]] });
+  await assert.rejects(mapCoverageFlow({ page, api: { listings: async () => [demo('A'), demo('B')] } }), /地圖標了 1 間.*等了 10 秒，最後數到 1 間/);
+});
+
+test('demo-acceptance.mjs：地圖載入完成之後接著是公開租屋都標在地圖上，沒有截圖', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const main = readFileSync(`${root}scripts/ci/demo-acceptance.mjs`, 'utf8');
   const at = (text) => main.indexOf(text);
   assert.ok(at("check('前台租屋頁的地圖載入完成'") > 0);
   assert.ok(at("check('前台租屋頁的地圖載入完成'") < at("check('前台租屋頁：公開租屋都標在地圖上'"));
-  assert.ok(at("check('前台租屋頁：公開租屋都標在地圖上'") < at("check('前台租屋頁：電腦與手機截圖'"));
   assert.match(main, /\}, \['前台租屋頁的地圖載入完成'\]\);/);
-  assert.match(main, /mkdirSync\(SHOT_DIR/);
+  assert.doesNotMatch(main, /screenshot/i);
 });

@@ -1,7 +1,6 @@
-// 部署後驗收：找租屋頁的公開租屋都標在地圖上，並留下電腦與手機各一張截圖（#1303，依據 #818、規格 #819）。
-// 只讀前台公開頁與公開的 /api/rent/listings，不登入、不寫入。截圖只拍 /rent/search，不含登入後的畫面。
+// 部署後驗收：找租屋頁的公開租屋都標在地圖上（#1303，依據 #818、規格 #819）。
+// 只讀前台公開頁與公開的 /api/rent/listings，不登入、不寫入。不存截圖、不上傳成品（#1020、#1147）。
 // 畫面與 API 的操作由呼叫端以 page、api 傳進來，這個檔不連線，所以判定規則與流程都能用假頁面測試。
-import { join } from 'node:path';
 
 /**
  * 示範種子的刊登說明都以這句開頭（src/lib/demo-seed/mock-data/seed/listings.ts 的 description）。
@@ -12,6 +11,9 @@ export const DEMO_DESCRIPTION = '示範資料，不是真實租屋。';
 const LIST = 'section[aria-label="租屋列表"]';
 const CARD_LINKS = `${LIST} a[href^="/rent/listings/"]`;
 const PINS = '.maplibregl-canvas-container > button';
+/** 標籤要畫出來才數得到：每 250 毫秒數一次，最多 40 次（10 秒）。 */
+const PIN_WAIT_MS = 250;
+const PIN_WAIT_TRIES = 40;
 const NO_MAP = '頁面沒有地圖：可能沒有標了位置的已發布租屋';
 
 /** 租屋卡片連結 /rent/listings/<id> 的編號；不是租屋連結回 null。 */
@@ -72,56 +74,18 @@ export async function mapCoverageFlow({ page, api }) {
   const zoom = page.getByRole('button', { name: '放大地圖' });
   if ((await zoom.count()) === 0) await zoom.waitFor({ timeout: 20_000 }).catch(() => { throw new Error(NO_MAP); });
   await page.getByText('地圖載入中').waitFor({ state: 'detached', timeout: 30_000 });
-  // 標籤在地圖建好後才畫出來
-  await page.waitForTimeout(500);
-
   const hrefs = await Promise.all((await page.locator(CARD_LINKS).all()).map((a) => a.getAttribute('href')));
   const listIds = hrefs.map(listingIdOf).filter((id) => id !== null);
   const missingNote = parseMissingNote(await page.locator(LIST).innerText());
-  const pinTotal = pinTotalOf(await page.locator(PINS).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))));
-  const result = judgeMapCoverage({ listIds, listings: await api.listings(), missingNote, pinTotal });
-  if (result.problems.length > 0) throw new Error(`${result.problems.join('；')}。${result.detail}`);
-  return { detail: result.detail };
-}
-
-/** 電腦 1440 寬、手機是 iPhone 13 的尺寸。 */
-export const MOBILE_CONTEXT = {
-  viewport: { width: 390, height: 844 },
-  deviceScaleFactor: 2,
-  isMobile: true,
-  hasTouch: true,
-  userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
-};
-export const SHOTS = [
-  { label: '電腦', file: 'rent-search-desktop.png', viewport: { width: 1440, height: 900 } },
-  { label: '手機', file: 'rent-search-mobile.png', viewport: MOBILE_CONTEXT.viewport, context: MOBILE_CONTEXT },
-];
-
-/**
- * 電腦與手機各截一張找租屋頁，等地圖與圖磚載入完再截。地圖沒載入完成時照樣截（留下現場），全部截完才丟例外。
- * openPage(shot) 回 { page, close }：沒登入的新 context。
- */
-export async function shootSearchPages({ dir, openPage }) {
-  const notReady = [];
-  for (const shot of SHOTS) {
-    const { page, close } = await openPage(shot);
-    try {
-      await page.goto('/rent/search');
-      let ready = true;
-      try {
-        if ((await page.getByRole('button', { name: '放大地圖' }).count()) === 0) throw new Error(NO_MAP);
-        await page.getByText('地圖載入中').waitFor({ state: 'detached', timeout: 30_000 });
-      } catch {
-        ready = false;
-      }
-      await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
-      await page.waitForTimeout(1_000);
-      await page.screenshot({ path: join(dir, shot.file) });
-      if (!ready) notReady.push(shot.label);
-    } finally {
-      await close();
-    }
+  // 標籤在地圖建好後才畫出來，畫得慢時不能誤判：等到數量符合，最多等 PIN_WAIT_TRIES 次
+  const expected = listIds.length - missingNote;
+  let pinTotal = 0;
+  for (let i = 0; i < PIN_WAIT_TRIES; i++) {
+    pinTotal = pinTotalOf(await page.locator(PINS).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))));
+    if (pinTotal === expected) break;
+    await page.waitForTimeout(PIN_WAIT_MS);
   }
-  if (notReady.length > 0) throw new Error(`地圖沒有載入完成：${notReady.join('、')}（截圖仍已留下）`);
-  return SHOTS.map((s) => s.file);
+  const result = judgeMapCoverage({ listIds, listings: await api.listings(), missingNote, pinTotal });
+  if (result.problems.length > 0) throw new Error(`${result.problems.join('；')}。${result.detail}（標籤等了 ${(PIN_WAIT_MS * PIN_WAIT_TRIES) / 1000} 秒，最後數到 ${pinTotal} 間）`);
+  return { detail: result.detail };
 }
