@@ -66,6 +66,7 @@ next-env.d.ts
 # E2E（MIL-168）：dev server 的 dist dir、Playwright 的輸出與登入狀態
 /.next-e2e-*/
 /e2e-results/
+/walkthrough-out/
 /playwright-report/
 vitest-report.json
 
