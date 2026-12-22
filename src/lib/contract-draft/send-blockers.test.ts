@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SendCheckReason } from '../contracts/send-check';
 import { initialFieldsFor } from '../contract-types';
 import type { Contract } from '../types';
-import { draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from './send-blockers';
+import { checkIsFresh, draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from './send-blockers';
 
 // 草稿續編頁的「送簽前還差」（#1167）：送簽前檢查（send-check）的原因，與畫面即時算的缺項（欄位、簽名框、審閱期）合併成同一份清單。
 // 原因相同以送簽前檢查為準、不重複列；有送簽前檢查回的原因就不是「可以送簽」。
@@ -189,5 +189,22 @@ describe('draftFieldAnchors：承租人 Email 格式不對', () => {
   it('說明書鎖定時承租人不在表單上，不標', () => {
     const contract = lease({}, { tenantName: '陳小姐', tenantEmail: 'chen a@example.com' });
     expect(draftFieldAnchors({ contract, mandateItems: null, caseId: 'CASE1', check: null, local: [], fresh: true, tenantLock: 'signing' }).has('f-tenantEmail')).toBe(false);
+  });
+});
+
+describe('checkIsFresh：執業人員的指派（#1282）', () => {
+  const base = { checkedVersion: 3, checkVersion: 3, methodBusy: false, save: { kind: 'saved' }, assign: { kind: 'saved' } };
+  it('欄位與指派都存好、檢查跟上：最新', () => {
+    expect(checkIsFresh(base)).toBe(true);
+    expect(checkIsFresh({ ...base, assign: { kind: 'idle' } })).toBe(true);
+  });
+  it.each(['saving', 'error', 'incomplete', 'reread_failed'])('指派是 %s：不是最新，畫面不得說可以送簽', (kind) => {
+    expect(checkIsFresh({ ...base, assign: { kind } })).toBe(false);
+    expect(draftSendState({ items: [], check: { sendable: true, reasons: [] }, fresh: checkIsFresh({ ...base, assign: { kind } }) })).toBe('pending');
+  });
+  it('欄位還沒存好或檢查還沒跟上：照舊不是最新', () => {
+    expect(checkIsFresh({ ...base, save: { kind: 'dirty' } })).toBe(false);
+    expect(checkIsFresh({ ...base, checkedVersion: 2 })).toBe(false);
+    expect(checkIsFresh({ ...base, methodBusy: true })).toBe(false);
   });
 });

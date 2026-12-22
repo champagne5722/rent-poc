@@ -197,6 +197,8 @@ const TARGETS: Target[] = [
   { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE, waitForText: /住宅租賃契約書/ },
   // 新版草稿續編（#949）：租賃草稿的欄位、缺項清單與審閱期
   { name: '新版草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE, waitForText: /契約書/ },
+  // 草稿續編的執業人員簽章區（#1282）：業者的包租草稿，簽署序列有執業人員席位，候選清單讀到後才有選單
+  { name: '新版草稿續編（執業人員簽章區）', path: (s) => `/contracts/${s.masterLeaseDraftId}/edit`, as: 'practice', ...BACKOFFICE, waitForText: /每個席位選完執業主體與執業人員/ },
   // 我的待辦、資產列表與資產總覽一律讀資料庫（#986）：原本帶 account 的示範網址與不帶的網址相同，已合併
   { name: '新版資產列表（資料庫）', path: '/properties', ...BACKOFFICE },
   // 資產詳情一律讀資料庫（#915、#986）：示範代號的網址已是找不到，原本的 /properties/RE-05 與它的案件分頁併入下面兩筆（開測試開頭建立的物件）

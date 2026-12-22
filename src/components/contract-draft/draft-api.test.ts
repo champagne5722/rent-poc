@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { fetchContractFields, fetchPractitioners, savePractitioners, fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchPractitioners, savePractitioners, fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 草稿續編打既有 API 的請求（#949）。檢查全在 API，這裡只確認送出的內容與錯誤換成一句話。
 
@@ -122,11 +122,11 @@ describe('fetchSendCheck（#1167）', () => {
 describe('fetchDraftReadback', () => {
   it('讀回交付日與承租人 Email（後端可能換成案件更正後的）', async () => {
     const fetcher = vi.fn().mockResolvedValue(ok({ data: { review_delivered_on: '2026-12-01', fields: { tenantEmail: 'fixed@x.com' } } }));
-    expect(await fetchDraftReadback('C1', fetcher)).toEqual({ reviewDeliveredOn: '2026-12-01', tenantEmail: 'fixed@x.com' });
+    expect(await fetchDraftReadback('C1', fetcher)).toEqual(expect.objectContaining({ reviewDeliveredOn: '2026-12-01', tenantEmail: 'fixed@x.com' }));
     expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1');
   });
   it('沒有交付日、沒有承租人欄位：交付日 null、Email undefined', async () => {
-    expect(await fetchDraftReadback('C1', vi.fn().mockResolvedValue(ok({ data: { fields: {} } })))).toEqual({ reviewDeliveredOn: null, tenantEmail: undefined });
+    expect(await fetchDraftReadback('C1', vi.fn().mockResolvedValue(ok({ data: { fields: {} } })))).toEqual({ reviewDeliveredOn: null, tenantEmail: undefined, fields: {} });
   });
   it('讀不到回 undefined', async () => {
     expect(await fetchDraftReadback('C1', vi.fn().mockResolvedValue(fail('x')))).toBeUndefined();
@@ -157,8 +157,8 @@ describe('執業人員的指派（#1282）', () => {
     expect(await fetchPractitioners('C1', vi.fn().mockRejectedValue(new Error('x')))).toEqual({ ok: false, message: '網路連線失敗，讀不到執業人員的候選清單' });
   });
 
-  it('指派之後讀回合約欄位，當事人欄位才會跟著換', async () => {
-    expect(await fetchContractFields('C1', vi.fn().mockResolvedValue(ok({ data: { fields: { landlordName: '王' } } })))).toEqual({ landlordName: '王' });
-    expect(await fetchContractFields('C1', vi.fn().mockResolvedValue(fail('x')))).toBeUndefined();
+  it('指派之後讀回合約欄位與交付日（同一支讀回）', async () => {
+    const readback = await fetchDraftReadback('C1', vi.fn().mockResolvedValue(ok({ data: { review_delivered_on: null, fields: { landlordName: '王' } } })));
+    expect(readback).toEqual({ reviewDeliveredOn: null, tenantEmail: undefined, fields: { landlordName: '王' } });
   });
 });

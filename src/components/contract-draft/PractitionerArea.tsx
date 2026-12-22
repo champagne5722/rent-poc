@@ -1,50 +1,68 @@
 'use client';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/ui/alert';
+import { Button } from '@/components/reui/ui/button';
 import { SeatPicker } from '@/components/case-detail/handover/HandoverPractitioner';
-import { PRACTITIONER_ANCHOR } from '@/lib/contract-draft/spec';
-import { PRACTITIONER_TITLE, signerRoleTitle, type ContractType } from '@/lib/labels';
+import { PRACTITIONER_ANCHOR, PRACTITIONER_AREA_TITLE } from '@/lib/contract-draft/spec';
+import { signerRoleTitle, type ContractType } from '@/lib/labels';
 import type { PractitionerPayload } from '@/lib/practitioner-assignment/payload';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
+import type { AssignState } from './practitioner-assigner';
 
 // 草稿的執業人員簽章區（#1282）。業者在這裡選執業主體、當事人簽署人與執業人員；人選只來自自家組織在平台登錄的人員，不開放手填。
 // 選單與點交證明選專任管理人員共用 SeatPicker（資格判斷在後端的候選清單，這裡不另寫）。簽署人的 Email 由伺服端帶入，畫面不顯示。
-// 需要執業人員簽章的合約才有這一區；草稿以外的狀態只列已指派的人。什麼時候存在 lib/contract-draft/practitioner-save。
+// 需要執業人員簽章的合約才有這一區；草稿以外的狀態與沒有指派權限的人只看已指派的人。什麼時候存、失敗怎麼辦在 practitioner-assigner。
+// 儲存中選單不停用：停用會讓鍵盤焦點掉出去，選擇改由 assigner 排隊。
 
 export type PractitionerAreaState = { status: 'loading' } | { status: 'unavailable'; message: string } | { status: 'ready'; payload: PractitionerPayload };
+
+/** edit：能選。left_draft：合約已離開草稿。no_permission：沒有指派執業人員的權限。 */
+export type PractitionerAreaMode = 'edit' | 'left_draft' | 'no_permission';
 
 interface Props {
   contractType: ContractType;
   state: PractitionerAreaState;
+  /** 這份合約的簽署序列有執業人員席位。讀取中只有這種合約才佔位。 */
+  expected: boolean;
   /** 畫面上目前的選擇，可能還沒選完。 */
   assignments: readonly PractitionerAssignmentInput[];
   onChange: (next: PractitionerAssignmentInput[]) => void;
-  /** 草稿以外的狀態：只列已指派的人。 */
-  readOnly: boolean;
-  /** 儲存失敗的原因。 */
-  error?: string | null;
-  /** 儲存中或候選清單更新中，選單暫停。 */
-  busy?: boolean;
+  mode: PractitionerAreaMode;
+  assign: AssignState;
+  /** 儲存失敗後再送一次，或已存好但重讀失敗後重新讀取。 */
+  onRetry: () => void;
+  /** 候選清單第一次讀不到時重新讀取。 */
+  onReload: () => void;
 }
 
 const HEADING = 'min-h-9 border-b text-sm font-medium leading-9';
 const HINT = 'break-words text-sm text-muted-foreground';
 
-export default function PractitionerArea({ contractType, state, assignments, onChange, readOnly, error = null, busy = false }: Props) {
-  if (state.status === 'loading') return null;
+export default function PractitionerArea({ contractType, state, expected, assignments, onChange, mode, assign, onRetry, onReload }: Props) {
+  if (state.status === 'loading' && !expected) return null;
   const frame = (children: React.ReactNode) => (
-    <section id={PRACTITIONER_ANCHOR} tabIndex={-1} aria-labelledby="sec-practitioner" className="flex flex-col gap-3">
+    <section id={PRACTITIONER_ANCHOR} tabIndex={-1} aria-labelledby="sec-practitioner" aria-busy={assign.kind === 'saving'} className="flex flex-col gap-3">
       <h2 id="sec-practitioner" className={HEADING}>
-        {PRACTITIONER_TITLE}簽章
+        {PRACTITIONER_AREA_TITLE}
       </h2>
       {children}
     </section>
   );
+  if (state.status === 'loading') {
+    return frame(
+      <p role="status" className={HINT}>
+        正在讀取執業人員的候選清單
+      </p>,
+    );
+  }
   if (state.status === 'unavailable') {
     return frame(
       <Alert variant="destructive">
         <AlertTitle>讀不到執業人員的候選清單</AlertTitle>
         <AlertDescription className="break-words">{state.message}</AlertDescription>
+        <Button type="button" variant="outline" size="sm" className="mt-2 w-fit" onClick={onReload}>
+          重新讀取
+        </Button>
       </Alert>,
     );
   }
@@ -60,7 +78,7 @@ export default function PractitionerArea({ contractType, state, assignments, onC
   const seats = payload.options.seats;
   if (seats.length === 0) return null;
 
-  if (readOnly) {
+  if (mode !== 'edit') {
     return frame(
       <>
         <dl className="border-t">
@@ -74,15 +92,15 @@ export default function PractitionerArea({ contractType, state, assignments, onC
             );
           })}
         </dl>
-        <p className={HINT}>這份合約已離開草稿，執業人員不能再修改。要改，請撤回後複製為新草稿。</p>
+        {mode === 'no_permission' && <p className={HINT}>你沒有指派執業人員的權限，請洽案件的管理者。</p>}
       </>,
     );
   }
 
   return frame(
     <>
-      <p className={HINT}>依簽署序列，這份合約需要執業人員簽章。人選來自自家組織在平台登錄的人員，只列目前可簽章的人。三項都選完才會儲存。</p>
-      <fieldset disabled={busy} className="flex flex-col gap-4 border-0 p-0">
+      <p className={HINT}>每個席位選完執業主體與執業人員（需要時含當事人簽署人）就會儲存，人選只列自家組織目前可簽章的人。</p>
+      <div className="flex flex-col gap-4">
         {seats.map((seat) =>
           seat.external ? (
             <div key={seat.ruleId} className="flex flex-col gap-1">
@@ -90,22 +108,33 @@ export default function PractitionerArea({ contractType, state, assignments, onC
               <p className={HINT}>{seat.notice}</p>
             </div>
           ) : (
-            <SeatPicker key={seat.ruleId} contractType={contractType} seat={seat} assignments={assignments} onChange={onChange} disabled={busy} />
+            <SeatPicker key={seat.ruleId} contractType={contractType} seat={seat} assignments={assignments} onChange={onChange} />
           ),
         )}
-      </fieldset>
+      </div>
       {payload.evaluation.merges.map((m) => (
-        <Alert key={m.practitionerRuleId}>
-          <AlertTitle>{`${m.name}同時是${signerRoleTitle(m.partyRole, contractType)}的當事人簽署人與${PRACTITIONER_TITLE}`}</AlertTitle>
-          <AlertDescription>送簽時合併為一位簽署人，只簽一次，兩個角色的簽名框都由這位簽署。</AlertDescription>
-        </Alert>
+        <div key={m.practitionerRuleId} className="flex flex-col gap-1 rounded-md border p-3 text-sm">
+          <p className="font-medium">{`${m.name}同時是${signerRoleTitle(m.partyRole, contractType)}的當事人簽署人與執業人員`}</p>
+          <p className="text-muted-foreground">送簽時合併為一位簽署人，只簽一次，兩個角色的簽名框都由這位簽署。</p>
+        </div>
       ))}
-      {error && (
-        <p role="alert" className="break-words text-sm text-destructive">
-          {error}
-        </p>
+      {assign.kind === 'error' && (
+        <Alert variant="destructive">
+          <AlertTitle>執業人員還沒有存下來</AlertTitle>
+          <AlertDescription className="break-words">{assign.message}</AlertDescription>
+          <Button type="button" variant="outline" size="sm" className="mt-2 w-fit" onClick={onRetry}>
+            再試一次
+          </Button>
+        </Alert>
+      )}
+      {assign.kind === 'reread_failed' && (
+        <div role="status" className="flex flex-col items-start gap-2 text-sm">
+          <p className="break-words">{assign.message}</p>
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            重新讀取
+          </Button>
+        </div>
       )}
     </>,
   );
 }
-

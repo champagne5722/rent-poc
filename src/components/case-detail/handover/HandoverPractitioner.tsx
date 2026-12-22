@@ -91,6 +91,8 @@ export function SeatPicker({ contractType, seat, assignments, onChange, disabled
       )}
       {practitioner?.renewalWindow && <p className="break-words text-sm text-muted-foreground">{`${practitioner.name}的證書將於 ${practitioner.renewalWindow.validUntil} 期滿。換證窗口內仍可送簽，期滿後不能簽章。`}</p>}
       {seat.entities.length === 0 && <NoCandidates reason="自家組織還沒有可以擔任這個席位的執業主體或執業人員。" />}
+      {seat.entities.length > 0 && seat.entities.every((e) => e.blockedReason) && <NoCandidates reason="目前沒有可以選的執業主體。" />}
+      {entity && seat.partyRole && entity.partySigners.length === 0 && !entity.blockedReason && <NoCandidates reason="這個執業主體目前沒有可選的當事人簽署人，當事人簽署人是執業主體登錄的成員。" />}
       {entity && entity.practitioners.length === 0 && <NoCandidates reason="這個執業主體目前沒有可簽章的執業人員。候選清單只列業別、證書與任職都已驗證的人。" />}
       {seat.notice && <p className="break-words text-sm text-muted-foreground">{seat.notice}</p>}
     </div>

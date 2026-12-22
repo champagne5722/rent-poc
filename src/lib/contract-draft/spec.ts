@@ -12,7 +12,8 @@ import { reviewGateApplies } from '../review-period';
 import { MAX_DELIVERY_DAYS } from '../management-notice-clauses';
 import type { MandateItem } from '../mandate-schedule';
 import { statusAnnexRequired } from '../status-annex';
-import { evaluateRouting, partyRoleOfEntitySource } from '../signature-routing';
+import { entityPartyRoles } from '../practitioner-assignment/seats';
+import { evaluateRouting } from '../signature-routing';
 import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contract, type ContractPartyRole } from '../types';
 
 // 草稿續編的欄位清單（#949）。純函式，沒有 I/O：一份草稿合約要顯示哪些區塊、哪些欄位可填、哪些是唯讀。
@@ -117,15 +118,11 @@ export const PRACTITIONER_AREA_TITLE = '執業人員簽章';
 
 /**
  * 由簽章區選的「當事人簽署人」帶入姓名與 Email 的當事人（#1282）。依分流條件的執業人員席位判定，
- * 和指派 API 補當事人欄位用同一條規則：席位的執業主體是甲方或乙方，該方就由所選的簽署人帶入。
+ * 和指派 API 補當事人欄位用同一個函式（entityPartyRoles）。
  */
 function assignedPartyRoles(contract: Contract): ContractPartyRole[] {
   const routing = evaluateRouting((contract.fields as { routing?: unknown }).routing, contract.contract_type);
-  if (!routing.ok) return [];
-  return routing.plan.seats.flatMap((seat) => {
-    const role = seat.practitioner ? partyRoleOfEntitySource(seat.practitioner.entitySource) : null;
-    return role ? [role] : [];
-  });
+  return routing.ok ? entityPartyRoles(routing.plan) : [];
 }
 
 const field = (path: string[], label: string, kind: FieldKind, extra: Partial<FieldSpec> = {}): FieldSpec => ({ id: anchorId(path), path, label, kind, ...extra });
@@ -513,7 +510,12 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null, lo
   };
   const partyA = party('party_a', a, [aName, aEmail], def.labels.partyA);
   const partyB = party('party_b', b, [bName, bEmail], def.labels.partyB);
-  const originOf = (role: ContractPartyRole, label: string): string => `${label}${assigned.includes(role) ? `由${PRACTITIONER_AREA_TITLE}區選的當事人簽署人帶入` : '由建立案件時帶入'}`;
+  // 委託租賃的受託人：名稱取自公司登錄（每次存檔與改派都重新帶入），只有 Email 來自所選的當事人簽署人
+  const originOf = (role: ContractPartyRole, label: string): string => {
+    if (!assigned.includes(role)) return `${label}由建立案件時帶入`;
+    if (type === 'letting_mandate' && role === 'party_b') return `${label}的名稱取自公司登錄，Email 由${PRACTITIONER_AREA_TITLE}區選的當事人簽署人帶入`;
+    return `${label}由${PRACTITIONER_AREA_TITLE}區選的當事人簽署人帶入`;
+  };
   // 承租人能在草稿填的類型：唯讀區只剩甲方，說明寫明承租人在哪裡填（#1281）
   const editable = tenantEditable(contract, lock);
   const readouts: ReadoutSpec[] = [
@@ -556,7 +558,8 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null, lo
           row('p-license', '受託人登記證字號', g(['mandatary', 'licenseNo'])),
           row('p-mname', '租賃住宅管理人員姓名', g(['manager', 'name'])),
           row('p-mcert', '租賃住宅管理人員證書字號', g(['manager', 'certificateNo'])),
-          row('p-memail', '租賃住宅管理人員電子郵件信箱', g(['manager', 'email'])),
+          // 管理人員的 Email 取自登錄與帳號，畫面不顯示，只說有沒有帶入（#1282）
+          row('p-memail', '租賃住宅管理人員電子郵件信箱', g(['manager', 'email']) ? '已由系統帶入' : ''),
           ...(items ?? []).flatMap((i) => [
             row(`p-${i.propertyId}-b`, `${i.propertyName}的建號`, g(['units', i.propertyId, 'buildingNo']), [`${i.propertyName}的建號（平台核對後帶入）`]),
             row(`p-${i.propertyId}-r`, `${i.propertyName}的權利範圍`, getAt(fields, ['units', i.propertyId, 'rightsScope']) ? '已帶入' : '', [`${i.propertyName}的權利範圍（平台核對後帶入）`]),

@@ -105,18 +105,24 @@ export interface DraftReadback {
   reviewDeliveredOn: string | null;
   /** 後端可能把承租人 Email 換成案件更正後的值（#1268）。合約沒有這個欄位時是 undefined。 */
   tenantEmail: string | undefined;
+  /** 合約目前的欄位。指派執業人員之後，當事人與平台帶入的欄位由伺服端補，畫面讀回來才一致（#1282）。 */
+  fields: Record<string, unknown>;
 }
 
-/** 存檔之後讀回：內容改動時資料庫會清掉交付日，承租人 Email 可能被換成案件更正後的值，畫面要和資料庫一致。讀不到回 undefined。 */
+/**
+ * 存檔之後讀回：內容改動時資料庫會清掉交付日，承租人 Email 可能被換成案件更正後的值，畫面要和資料庫一致。讀不到回 undefined。
+ * 欄位存檔與指派存檔都讀這一支（指派改到合約欄位，資料庫同樣會清掉交付日，#1282）。
+ */
 export async function fetchDraftReadback(id: string, fetcher: typeof fetch = fetch): Promise<DraftReadback | undefined> {
   try {
     const response = await fetcher(`/api/contracts/${enc(id)}`);
     if (!response.ok) return undefined;
     const body = (await response.json()) as {
-      data?: { review_delivered_on?: string | null; fields?: { tenantEmail?: unknown } };
+      data?: { review_delivered_on?: string | null; fields?: Record<string, unknown> };
     };
-    const email = body.data?.fields?.tenantEmail;
-    return { reviewDeliveredOn: body.data?.review_delivered_on ?? null, tenantEmail: typeof email === 'string' ? email : undefined };
+    const fields = body.data?.fields ?? {};
+    const email = fields.tenantEmail;
+    return { reviewDeliveredOn: body.data?.review_delivered_on ?? null, tenantEmail: typeof email === 'string' ? email : undefined, fields };
   } catch {
     return undefined;
   }
@@ -154,17 +160,5 @@ export async function fetchPractitioners(id: string, fetcher: typeof fetch = fet
     return { ok: true, payload: body.data };
   } catch {
     return { ok: false, message: '網路連線失敗，讀不到執業人員的候選清單' };
-  }
-}
-
-/** 合約目前的欄位。指派之後，當事人的姓名與 Email 由伺服端補進欄位，畫面讀回來才一致。讀不到回 undefined。 */
-export async function fetchContractFields(id: string, fetcher: typeof fetch = fetch): Promise<Record<string, unknown> | undefined> {
-  try {
-    const response = await fetcher(`/api/contracts/${enc(id)}`);
-    if (!response.ok) return undefined;
-    const body = (await response.json()) as { data?: { fields?: Record<string, unknown> } };
-    return body.data?.fields;
-  } catch {
-    return undefined;
   }
 }

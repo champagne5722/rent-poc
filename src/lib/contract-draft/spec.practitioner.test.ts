@@ -69,6 +69,20 @@ describe('委託管理與委託租賃：受託人由簽章區帶入（#1282）',
     expect(readout(c).rows.some((r) => r.anchor === PRACTITIONER_ANCHOR)).toBe(true);
   });
 
+  it('委託租賃：受託人名稱取自公司登錄，只有 Email 由簽署人帶入', () => {
+    const note = readout(make('letting_mandate')).note ?? '';
+    expect(note).toContain('受託人的名稱取自公司登錄');
+    expect(note).toContain('Email 由執業人員簽章區選的當事人簽署人帶入');
+  });
+
+  it('委託管理：租賃住宅管理人員的 Email 不顯示內容', () => {
+    const c = { ...make('management'), fields: { ...initialFieldsFor('management', {}), manager: { name: '陳管理', certificateNo: 'C-1', email: 'mgr@secret.tw' } } } as unknown as Contract;
+    const platform = buildDraftSpec(c, []).readouts.find((r) => r.id === 'platform')!;
+    expect(JSON.stringify(platform.rows)).not.toContain('mgr@secret.tw');
+    expect(platform.rows.find((r) => r.id === 'r-p-memail')?.value).toBe('已由系統帶入');
+    expect(platform.rows.find((r) => r.id === 'r-p-mname')?.value).toBe('陳管理');
+  });
+
   it('經紀人席位（仲介成交的租賃）：經紀業者自己指派，當事人說明照舊', () => {
     const c = contract('lease', { routing: { brokerMediated: true, caseKind: 'lease', businessType: 'self_managed' } });
     expect(readout(c).note).toContain('出租人由建立案件時帶入');

@@ -150,3 +150,13 @@ export function draftSendState({ items, check, fresh }: { items: readonly DraftB
   if (!check) return 'unknown';
   return fresh ? 'sendable' : 'pending';
 }
+
+/**
+ * 送簽前檢查是不是最新的（#1167、#1282）：檢查已跟上最後一次存檔、沒有簽署方式在存、欄位與簽名框都存好，
+ * 而且執業人員的指派沒有「儲存中、失敗、沒選完、重讀失敗」。任一項不成立，畫面不得說可以送簽。
+ */
+export function checkIsFresh(input: { checkedVersion: number; checkVersion: number; methodBusy: boolean; save: { kind: string }; assign: { kind: string } }): boolean {
+  const saved = input.save.kind !== 'dirty' && input.save.kind !== 'saving' && input.save.kind !== 'error';
+  const assigned = input.assign.kind === 'idle' || input.assign.kind === 'saved';
+  return input.checkedVersion === input.checkVersion && !input.methodBusy && assigned && saved;
+}

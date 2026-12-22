@@ -27,13 +27,19 @@ const ready = (p: PractitionerPayload): PractitionerAreaState => ({ status: 'rea
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 
 function render(state: PractitionerAreaState, extra: Record<string, unknown> = {}, contractType = 'master_lease'): string {
-  return renderToStaticMarkup(createElement(PractitionerArea, { contractType, state, assignments: [], onChange: () => undefined, readOnly: false, ...extra } as never));
+  return renderToStaticMarkup(createElement(PractitionerArea, { contractType, state, expected: true, assignments: [], onChange: () => undefined, mode: 'edit', assign: { kind: 'idle' }, onRetry: () => undefined, onReload: () => undefined, ...extra } as never));
 }
 
 describe('PractitionerArea', () => {
   it('不需要執業人員簽章的合約：不顯示這一區；讀取中也不佔位', () => {
     expect(render(ready(payload([])))).toBe('');
-    expect(render({ status: 'loading' })).toBe('');
+    expect(render({ status: 'loading' }, { expected: false })).toBe('');
+  });
+
+  it('讀取中：需要執業人員的合約寫出狀態，不留空白', () => {
+    const html = render({ status: 'loading' });
+    expect(html).toContain('id="practitioner-area"');
+    expect(html).toMatch(/role="status"[^>]*>[^<]*正在讀取執業人員的候選清單/);
   });
 
   it('只有經紀人席位（由經紀業者指派）：只寫說明，沒有選單', () => {
@@ -76,16 +82,39 @@ describe('PractitionerArea', () => {
     expect(text(html)).not.toMatch(/甲方|乙方/);
   });
 
-  it('還沒選完：說明選完才會儲存', () => {
-    expect(text(render(ready(payload([seat()]))))).toContain('三項都選完才會儲存');
+  it('常駐說明只有一句，沒有當事人簽署人的席位與多個席位也說得通', () => {
+    const html = render(ready(payload([seat({ partyRole: null }), seat({ ruleId: 'seat-2', label: '第二席' })])));
+    expect(text(html).match(/就會儲存/g)).toHaveLength(1);
+    expect(text(html)).not.toContain('三項');
   });
 
-  it('儲存失敗：顯示原因，role=alert', () => {
-    const html = render(ready(payload([seat()])), { error: '所選的執業人員不在這個席位的候選清單內' });
-    expect(html).toMatch(/role="alert"[^>]*>[^<]*所選的執業人員不在這個席位的候選清單內/);
+  it('儲存失敗：顯示原因與「再試一次」', () => {
+    const html = render(ready(payload([seat()])), { assign: { kind: 'error', message: '所選的執業人員不在這個席位的候選清單內' } });
+    expect(text(html)).toContain('所選的執業人員不在這個席位的候選清單內');
+    expect(text(html)).toContain('再試一次');
   });
 
-  it('候選清單讀不到：顯示原因', () => {
+  it('存好但重讀失敗：說已存好，提供「重新讀取」，不是再存一次', () => {
+    const html = render(ready(payload([seat()])), { assign: { kind: 'reread_failed', message: '執業人員已存好，但讀不到最新的內容。請重新讀取' } });
+    expect(text(html)).toContain('執業人員已存好');
+    expect(text(html)).toContain('重新讀取');
+    expect(text(html)).not.toContain('再試一次');
+  });
+
+  it('儲存中：選單不停用（停用會讓鍵盤焦點掉出去），區塊標示忙碌', () => {
+    const html = render(ready(payload([seat()])), { assign: { kind: 'saving' }, assignments: [{ slot: 'seat-1', entityId: 'E1', practitionerId: 'P1', partySignerId: 'S1' }] });
+    expect(html).not.toMatch(/<select[^>]*\sdisabled(=|\s|>)/);
+    expect(html).not.toContain('<fieldset');
+    expect(html).toContain('aria-busy="true"');
+  });
+
+  it('兼任提示是一般資訊，不用立即播報的 alert', () => {
+    const html = render(ready(payload([seat()], { evaluation: { ok: true, reasons: [], notices: [], merges: [{ practitionerRuleId: 'seat-1', partyRuleId: 'p', partyRole: 'party_b', name: '林管理' }] } })));
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it('候選清單讀不到：顯示原因與「重新讀取」', () => {
+    expect(text(render({ status: 'unavailable', message: '網路連線失敗' }))).toContain('重新讀取');
     expect(text(render({ status: 'unavailable', message: '讀不到執業人員的候選清單' }))).toContain('讀不到執業人員的候選清單');
     const html = render(ready({ ...payload([]), options: { available: false, reason: '登錄資料來源尚未設定' } }));
     expect(text(html)).toContain('登錄資料來源尚未設定');
@@ -93,14 +122,21 @@ describe('PractitionerArea', () => {
 
   it('草稿以外唯讀：只列已指派的人，沒有選單', () => {
     const p = payload([seat()], { assignments: [{ slot: 'seat-1', entityId: 'E1', practitionerId: 'P1', partySignerId: 'S1' }], printed: { 'seat-1': { name: '陳管理', title: '租賃住宅管理人員', entityName: '甲管理公司' } } });
-    const html = render(ready(p), { readOnly: true });
+    const html = render(ready(p), { mode: 'left_draft' });
     expect(html).not.toContain('<select');
     expect(text(html)).toContain('陳管理');
     expect(text(html)).toContain('甲管理公司');
-    expect(text(html)).toContain('已離開草稿，執業人員不能再修改');
+    // 離開草稿的說明頁首已經寫了，這一區不重複
+    expect(text(html)).not.toContain('已離開草稿');
+  });
+
+  it('沒有指派權限（有合約編輯權、沒有管理案件成員權）：唯讀，寫原因', () => {
+    const html = render(ready(payload([seat()])), { mode: 'no_permission' });
+    expect(html).not.toContain('<select');
+    expect(text(html)).toContain('你沒有指派執業人員的權限');
   });
 
   it('草稿以外沒有指派：寫尚未指派', () => {
-    expect(text(render(ready(payload([seat()])), { readOnly: true }))).toContain('尚未指派');
+    expect(text(render(ready(payload([seat()])), { mode: 'left_draft' }))).toContain('尚未指派');
   });
 });

@@ -10,13 +10,14 @@ import type { Contract } from '@/lib/types';
 import ContractDraftForm from './ContractDraftForm';
 
 // 簽名框存檔的測試（#1075）要拿到簽署區的 onChange：包住真實的元件，渲染時記下收到的 props。
-const captured = vi.hoisted(() => ({ onChange: null as null | ((next: unknown[]) => void) }));
+const captured = vi.hoisted(() => ({ onChange: null as null | ((next: unknown[]) => void), seats: null as null | { role: string }[] }));
 vi.mock('./SignatureArea', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./SignatureArea')>();
   return {
     ...actual,
-    default: (props: { onChange: (next: unknown[]) => void }) => {
+    default: (props: { onChange: (next: unknown[]) => void; seats: { role: string }[] | null }) => {
       captured.onChange = props.onChange;
+      captured.seats = props.seats;
       return null;
     },
   };
@@ -310,7 +311,35 @@ describe('簽名框不清空交付日（#1075，資料庫規則見 #1071）', ()
   it('說明寫明改簽名框不會清空交付日；欄位存檔後仍讀回', () => {
     const source = readFileSync(new URL('ContractDraftForm.tsx', import.meta.url), 'utf8');
     expect(source).toContain('改簽名框不會清空交付日');
-    expect(source.match(/fetchDraftReadback\(/g)).toHaveLength(1);
+    // 欄位存檔與指派存檔各讀回一次，都經這一支（指派也會清交付日，#1282）
+    expect(source.match(/fetchDraftReadback\(/g)).toHaveLength(2);
+  });
+});
+
+describe('簽署區的簽名角色與指派（#1282）', () => {
+  const rolesOf = (c: Contract) => {
+    captured.seats = null;
+    render(c);
+    return (captured.seats as { role: string }[] | null)?.map((seat) => seat.role);
+  };
+
+  it.each(['sublease', 'master_lease'] as const)('%s：簽名角色含執業人員，不隨簽署人姓名與 Email 改變（指派之後不需要重算）', (type) => {
+    const before = rolesOf(contract(type));
+    const after = rolesOf(contract(type, {}, type === 'sublease' ? { landlordName: '林負責', landlordEmail: 'r@co.tw' } : { tenantName: '林負責', tenantEmail: 'r@co.tw' }));
+    expect(before).toContain('practitioner');
+    expect(after).toEqual(before);
+  });
+
+  it('租賃自管：沒有執業人員席位，不顯示簽章區', () => {
+    const c = contract('lease', {}, { routing: { brokerMediated: false, caseKind: 'lease', businessType: 'self_managed' } });
+    expect(rolesOf(c)).not.toContain('practitioner');
+    expect(render(c)).not.toContain('id="practitioner-area"');
+  });
+
+  it('需要執業人員的合約：載入中就有簽章區（讀取狀態），缺項連結才有地方可去', () => {
+    const html = render(contract('sublease'));
+    expect(html).toContain('id="practitioner-area"');
+    expect(text(html)).toContain('正在讀取執業人員的候選清單');
   });
 });
 

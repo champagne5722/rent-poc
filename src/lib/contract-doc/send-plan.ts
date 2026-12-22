@@ -62,8 +62,6 @@ const PRACTITIONER_OWNER = '執業人員或所屬組織的管理者';
 const DEFAULT_OWNER = '平台營運人員';
 const OWNERS: Record<string, string | null> = {
   mandator_contact_required: null,
-  practitioner_not_assigned: PRACTITIONER_OWNER,
-  entity_not_selected: PRACTITIONER_OWNER,
   credential_not_signable: PRACTITIONER_OWNER,
   certificate_missing: PRACTITIONER_OWNER,
   certificate_kind_not_allowed: PRACTITIONER_OWNER,
@@ -71,9 +69,6 @@ const OWNERS: Record<string, string | null> = {
   employment_entity_mismatch: PRACTITIONER_OWNER,
   email_not_from_account: PRACTITIONER_OWNER,
   duplicate_email: PRACTITIONER_OWNER,
-  practitioner_not_found: PRACTITIONER_OWNER,
-  party_signer_not_assigned: PRACTITIONER_OWNER,
-  party_signer_mismatch: PRACTITIONER_OWNER,
   co_owner_consent_below_threshold: '屋主與共有人',
   co_owner_consent_signer_not_on_roster: '屋主與共有人',
 };
@@ -128,7 +123,7 @@ function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null,
     default:
       if (ASSIGNMENT_CODES.includes(reason.code)) return edit(PRACTITIONER_ANCHOR);
       if (PROPERTY_CODES.includes(reason.code) && contract.property_id) return { href: `/properties/${encodeURIComponent(contract.property_id)}`, label: BLOCKER_LINK_LABELS.property };
-      // 委託人的聯絡資料由委託人自己填、執業人員的指派與資格、共有人同意、包租效期、範本審閱等，畫面上沒有業者能補的位置
+      // 委託人的聯絡資料由委託人自己填、執業人員的資格（證書、任職）、共有人同意、包租效期、範本審閱等，畫面上沒有業者能補的位置
       return null;
   }
 }

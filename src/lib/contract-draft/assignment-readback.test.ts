@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { applyAssignmentReadback } from './assignment-readback';
+
+// 指派之後把伺服端補進合約的欄位讀回畫面（#1282）。只換指派會動到的欄位，不蓋掉使用者正在填的欄位。
+
+describe('applyAssignmentReadback', () => {
+  it('轉租：甲方（包租業）的姓名與 Email、公司與管理人員換成讀回的；承租人與通訊地址保留畫面上的', () => {
+    const prev = { landlordName: '', landlordEmail: '', tenantName: '正在打', tenantEmail: 'a@b', terms: { scope: 'part', partyB: { mailingAddress: '台北市某路' }, partyA: {} } };
+    const remote = { landlordName: '林負責', landlordEmail: 'real@co.tw', tenantName: '舊的', terms: { partyA: { entityName: '甲包租公司', taxId: '12345678', licenseNo: 'L-1' }, manager: { name: '陳管理', certificateNo: 'C-9' } } };
+    const next = applyAssignmentReadback('sublease', prev, remote, ['party_a']) as typeof prev & { terms: Record<string, unknown> };
+    expect(next).toMatchObject({ landlordName: '林負責', landlordEmail: 'real@co.tw', tenantName: '正在打', tenantEmail: 'a@b' });
+    expect(next.terms).toMatchObject({ scope: 'part', partyB: { mailingAddress: '台北市某路' }, partyA: { entityName: '甲包租公司', taxId: '12345678', licenseNo: 'L-1' }, manager: { name: '陳管理', certificateNo: 'C-9' } });
+  });
+
+  it('包租：乙方（包租業）換成讀回的', () => {
+    const next = applyAssignmentReadback('master_lease', { tenantName: '', tenantEmail: '', terms: {} }, { tenantName: '林負責', tenantEmail: 'r@co.tw', terms: { partyB: { entityName: '乙公司' }, manager: { name: '陳管理', certificateNo: 'C' } } }, ['party_b']);
+    expect(next).toMatchObject({ tenantName: '林負責', tenantEmail: 'r@co.tw', terms: { partyB: { entityName: '乙公司' }, manager: { name: '陳管理' } } });
+  });
+
+  it('委託管理：受託人、租賃住宅管理人員換成讀回的，其他欄位保留', () => {
+    const prev = { mandataryName: '', mandataryEmail: '', fee: 1000, manager: { name: '舊' }, mandatary: { entityName: '舊公司' } };
+    const next = applyAssignmentReadback('management', prev, { mandataryName: '林負責', mandataryEmail: 'r@co.tw', fee: 5, manager: { name: '陳管理', certificateNo: 'C', email: 'm@co.tw' }, mandatary: { entityName: '新公司' } }, ['party_b']);
+    expect(next).toMatchObject({ mandataryName: '林負責', mandataryEmail: 'r@co.tw', fee: 1000, manager: { name: '陳管理', email: 'm@co.tw' }, mandatary: { entityName: '新公司' } });
+  });
+
+  it('委託租賃：經紀人姓名與證書字號、受託人名稱與統一編號不必重新整理就更新', () => {
+    const prev = { mandataryName: '舊', mandataryEmail: '', rent: 1, broker: { name: '舊經紀人', certificateNo: 'X' }, mandatary: { taxId: '0' } };
+    const next = applyAssignmentReadback('letting_mandate', prev, { mandataryName: '公司名', mandataryEmail: 'r@co.tw', rent: 99, broker: { name: '新經紀人', certificateNo: 'Y' }, mandatary: { taxId: '87654321' } }, ['party_b']);
+    expect(next).toMatchObject({ mandataryName: '公司名', mandataryEmail: 'r@co.tw', rent: 1, broker: { name: '新經紀人', certificateNo: 'Y' }, mandatary: { taxId: '87654321' } });
+  });
+
+  it('租賃（沒有執業人員欄位）：原樣不動', () => {
+    const prev = { landlordName: '王', landlordEmail: 'a@b' };
+    expect(applyAssignmentReadback('lease', prev, { landlordName: '別人' }, [])).toEqual(prev);
+  });
+});
