@@ -1,0 +1,94 @@
+"use client"
+
+// 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/tasks/components/data-table-toolbar.tsx
+// 授權：MIT，Copyright (c) 2023 shadcn
+// 和原檔不同的地方（#1222）：
+//   import 改指 @/components/reui/ui。
+//   搜尋框與篩選從參數來（search、facets），不寫死 title、status、priority。搜尋框多 aria-label、name 與 type="search"。
+//   拿掉右邊的 View（欄位顯示選單）與 Add Task：建立的動作在頁首（一頁只有一個主要動作），欄位不讓人隱藏。
+//   Reset 改叫「清除篩選」，也清掉搜尋；清除後焦點移到搜尋框（按鈕會消失，鍵盤才不會迷路）。
+//   外層多 data-slot="filter-bar"、role="group" 與 aria-label，給報讀器與渲染後量測找到這一列。
+//   disabled：資料載入中或讀取失敗時，搜尋與篩選停用。
+import * as React from "react"
+import { type ReactTable, type RowData } from "@tanstack/react-table"
+import { X } from "lucide-react"
+
+import { Button } from "@/components/reui/ui/button"
+import { Input } from "@/components/reui/ui/input"
+
+import { DataTableFacetedFilter } from "./data-table-faceted-filter"
+import { type TasksTableFeatures } from "./data-table-features"
+
+interface DataTableToolbarProps<TData extends RowData> {
+  table: ReactTable<TasksTableFeatures, TData>
+  label: string
+  /** 搜尋套在哪一欄的篩選上（那一欄的 filterFn 決定查哪些字）。 */
+  search: { column: string; label: string; placeholder: string }
+  facets: readonly { column: string; title: string; options: readonly string[] }[]
+  disabled?: boolean
+}
+
+export function DataTableToolbar<TData extends RowData>({
+  table,
+  label,
+  search,
+  facets,
+  disabled,
+}: DataTableToolbarProps<TData>) {
+  const searchRef = React.useRef<HTMLInputElement>(null)
+  const isFiltered = table.state.columnFilters.length > 0
+
+  return (
+    <div
+      data-slot="filter-bar"
+      role="group"
+      aria-label={label}
+      className="flex items-center justify-between"
+    >
+      <div className="flex flex-1 items-center gap-2">
+        <Input
+          ref={searchRef}
+          type="search"
+          name="search"
+          aria-label={search.label}
+          placeholder={search.placeholder}
+          autoComplete="off"
+          disabled={disabled}
+          value={(table.getColumn(search.column)?.getFilterValue() as string) ?? ""}
+          onChange={(event) =>
+            table.getColumn(search.column)?.setFilterValue(event.target.value)
+          }
+          className="h-8 w-[150px] lg:w-[250px]"
+        />
+        {facets.map(
+          (facet) =>
+            table.getColumn(facet.column) && (
+              <DataTableFacetedFilter
+                key={facet.column}
+                column={table.getColumn(facet.column)}
+                title={facet.title}
+                options={facet.options.map((option) => ({
+                  label: option,
+                  value: option,
+                }))}
+                disabled={disabled}
+              />
+            )
+        )}
+        {isFiltered && !disabled && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              table.resetColumnFilters()
+              searchRef.current?.focus()
+            }}
+          >
+            清除篩選
+            <X aria-hidden />
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}

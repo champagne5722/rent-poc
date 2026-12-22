@@ -240,6 +240,17 @@ export const CATALOG: readonly CatalogEntry[] = [
     hidden: true,
   },
   {
+    id: 'dashboard-list-template',
+    name: 'DashboardListTemplate',
+    label: '資料列表（官方範例版）',
+    file: 'src/components/reui/templates/DashboardListTemplate.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '應用組合的資料列表在 ReUI 尺寸下的樣子：表格與分頁用 shadcn/ui 的 dashboard-01，搜尋與篩選用 Tasks 範例。',
+    guards: ['G1', 'G2', 'G4', 'G9', 'G14', 'G18'],
+    hidden: true,
+  },
+  {
     id: 'mode-switch',
     name: 'ModeSwitch',
     label: '樣子切換',

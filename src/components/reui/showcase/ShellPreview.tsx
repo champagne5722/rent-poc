@@ -46,6 +46,8 @@ export const MENU_ICON_NAMES: Record<string, keyof typeof ICONS> = {
 interface MenuEntry {
   key: string;
   label: string;
+  /** 選單項目連到哪裡。ReUI 版的外框示範（blocks/dashboard-01）用它。 */
+  href?: string;
 }
 
 interface Fact {
@@ -75,6 +77,8 @@ export interface ShellPreviewData {
   aside: { title: string; facts: readonly Fact[] };
   state?: 'loading' | 'error' | 'empty';
   stateText?: string;
+  /** 側欄左下角的使用者。ReUI 版的外框示範（blocks/dashboard-01）用它。 */
+  user?: { name: string; org: string };
 }
 
 function MenuItems({ items, selected }: { items: readonly MenuEntry[]; selected: string }) {

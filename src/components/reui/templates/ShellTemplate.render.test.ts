@@ -22,9 +22,10 @@ describe('外框示範的結構', () => {
     for (const part of parts) for (const slot of ['sidebar', 'shell-header', 'shell-content', 'shell-aside']) expect(part, slot).toContain(`data-slot="${slot}"`);
   });
 
-  it('頁首依序是側欄開關、分隔線、麵包屑、主要按鈕', () => {
+  // ReUI 版照 shadcn/ui 的 dashboard-01（#1222）：頁首是 site-header，標題是 h1
+  it('頁首依序是側欄開關、分隔線、標題、主要按鈕', () => {
     for (const part of previews(html())) {
-      const at = ['aria-label="收合或展開側欄"', 'data-slot="separator"', 'data-slot="breadcrumb"', 'data-variant="default"'].map((s) => part.indexOf(s, part.indexOf('data-slot="shell-header"')));
+      const at = ['data-slot="sidebar-trigger"', 'data-slot="separator"', '<h1', 'data-variant="default"'].map((s) => part.indexOf(s, part.indexOf('data-slot="shell-header"')));
       expect(at.every((n) => n > 0)).toBe(true);
       expect([...at].sort((a, b) => a - b)).toEqual(at);
     }
@@ -39,17 +40,18 @@ describe('外框示範的結構', () => {
     }
   });
 
-  it('只有第二個示範收合成圖示', () => {
-    expect(html().match(/data-collapsible="icon"/g)).toHaveLength(1);
-    expect(previews(html())[1]).toContain('data-collapsible="icon"');
+  // dashboard-01 的側欄是 offcanvas：收合時整條移出畫面，不是收成圖示（#1222）
+  it('只有第二個示範收合（offcanvas）', () => {
+    expect(html().match(/data-collapsible="offcanvas"/g)).toHaveLength(1);
+    expect(previews(html())[1]).toContain('data-collapsible="offcanvas"');
+    expect(html()).not.toContain('data-collapsible="icon"');
   });
 
-  it('整塊示範不能操作（inert），沒有第二層 SidebarProvider，也沒有第二個 main', () => {
+  it('整塊示範不能操作（inert）；每個示範有自己的 SidebarProvider，展開與收合固定', () => {
     const out = html();
     expect(out.match(/inert=""/g)).toHaveLength(2);
-    expect(out.match(/data-slot="sidebar-wrapper"/g)).toHaveLength(1);
-    expect(out).not.toContain('<main');
-    expect(readFileSync('src/components/reui/showcase/ShellPreview.tsx', 'utf8').replace(/\/\/.*$/gm, '')).not.toContain('SidebarProvider');
+    // 外框一層，加上兩個示範各一層
+    expect(out.match(/data-slot="sidebar-wrapper"/g)).toHaveLength(3);
   });
 
   it('示範以外沒有主要按鈕', () => {

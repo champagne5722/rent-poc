@@ -1,11 +1,12 @@
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/ui/empty';
+import { DashboardPage } from '@/components/reui/blocks/dashboard-01/dashboard-page';
 import ShellPreview, { type ShellPreviewData } from '@/components/reui/showcase/ShellPreview';
 import PageFrame, { type Breadcrumb } from './PageFrame';
 import type { DsTheme } from './theme';
 
 // 外框的示範頁（#1132）：在頁面裡由上而下畫出幾個完整的後台外框（側欄、頁首、內容區、右欄）。
 // 只給設計系統展示站用，不是第四種版型：產品頁的外框由 AppShell 與 PageFrame 提供，頁面選單欄、列表或資訊頁。
-// 示範本身在 showcase/ShellPreview.tsx（來源與授權寫在那個檔）。
+// 示範本身在 showcase/ShellPreview.tsx（來源與授權寫在那個檔）。ReUI 版改用 shadcn/ui 官方 dashboard-01 整頁的原始碼（blocks/dashboard-01，#1222）。
 
 export interface ShellTemplateProps {
   title: string;
@@ -36,7 +37,7 @@ export default function ShellTemplate({ title, crumb, previews, notice, theme }:
                   {preview.title}
                 </h2>
                 <p className="sr-only">{preview.description}</p>
-                <ShellPreview data={preview} actionSize={theme === 'reui' ? 'lg' : undefined} />
+                {theme === 'reui' ? <DashboardPage data={preview} /> : <ShellPreview data={preview} />}
               </section>
             );
           })}

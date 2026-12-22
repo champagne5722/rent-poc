@@ -188,7 +188,8 @@ const eslintConfig = defineConfig([
     rules: {
       // @/lib/record-order：列表存順序、資訊頁讀「第 n／共 m」（#1131，G18）。只讀寫瀏覽器分頁的網址順序，不是業務模組或資料讀取
       // @/components/reui/showcase/：單欄版型的展示變體讀範例（#1132）
-      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/components/reui/showcase/", "@/lib/record-order", "./"] }],
+      // @/components/reui/blocks/：shadcn/ui 官方範例的原始碼（#1222），只給應用組合的 ReUI 版用
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/components/reui/showcase/", "@/components/reui/blocks/", "@/lib/record-order", "./"] }],
     },
   },
   // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。

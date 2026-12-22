@@ -344,6 +344,14 @@ const COMPOSITION_RENDERERS: Record<string, () => CopyRender[]> = {
 
 /** 每個已遷移的路由要掃的原始碼，與它的渲染。登記表有、RENDERERS 沒有的路由，registry.guard.test.ts 會失敗。 */
 const COPY_SOURCES: Record<string, string[]> = {
+  // 應用組合的 ReUI 版用 shadcn/ui 官方範例的原始碼（#1222）：選單裡的字要打開才看得到，掃原始碼
+  '/settings/design-system/compositions/shell': ['src/components/reui/blocks/dashboard-01/nav-user.tsx'],
+  '/settings/design-system/compositions/list': [
+    'src/components/reui/blocks/dashboard-01/data-table.tsx',
+    'src/components/reui/blocks/tasks/data-table-column-header.tsx',
+    'src/components/reui/blocks/tasks/data-table-faceted-filter.tsx',
+    'src/components/reui/blocks/tasks/data-table-toolbar.tsx',
+  ],
   '/desk': ['src/lib/practice-entities/display.ts'],
   '/desk/co-owner-consents/[id]': ['src/lib/co-owner-consent/desk-view.ts', 'src/lib/co-owner-consent/review.ts'],
   '/sublease-consent/[code]': ['src/components/sublease-consent-link/ConsentLinkScreen.tsx', 'src/lib/sublease-consent-delivery/texts.ts'],
