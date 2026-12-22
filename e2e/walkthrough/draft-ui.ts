@@ -140,6 +140,8 @@ export async function pickEntityOnly(page: Page): Promise<void> {
   // 截圖要同時看得到頁首狀態與「送簽前還差」，而且清單有指派的項目（send-preconditions/check.ts 的「尚未指派…」、practitioner-assignment/service.ts 第 234 行的「尚未指派…的當事人簽署人」）
   const list = page.getByRole('region', { name: '送簽前還差' });
   await expect(list, '「送簽前還差」區塊').toBeVisible({ timeout: 30_000 });
+  // toBeVisible 不會捲動：把清單捲進畫面，截圖才拍得到。頁首狀態在固定的右欄（WorkspaceFrame.tsx 第 223 到 225 行，版面第一列），捲動後仍看得到
+  await list.scrollIntoViewIfNeeded();
   await expect(list.getByRole('listitem').filter({ hasText: /尚未指派/ }).first(), `「送簽前還差」有尚未指派的項目（目前：${await missingList(page)}）`).toBeVisible({ timeout: 30_000 });
 }
 

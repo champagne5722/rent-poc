@@ -470,7 +470,7 @@ test('包租', async ({ browser }) => {
       await backToDocument(pp);
       await openEditor(pp, contractId);
     }, { shot: true });
-    await b.step('草稿：沒有缺項，儲存並回到文件頁（包租的交付日是選填，不記）', 'screen', async () => {
+    await b.step('草稿：沒有缺項，儲存並回到文件頁（包租的交付日是選填，清空後不重填）', 'screen', async () => {
       await expectSendable(pp);
       await finishDraft(pp, contractId);
     }, { shot: true });
