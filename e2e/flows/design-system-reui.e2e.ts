@@ -113,14 +113,15 @@ const OFFICIAL_LIST_PARTS: readonly PartSize[] = [
   { name: '分頁籤列', selector: '[data-slot="tabs-list"]', h: 32, pad: '3px', radius: 10 },
   { name: '選中的分頁籤', selector: '[data-slot="tabs-trigger"][data-state="active"]', h: 25, font: 14, weight: 500, pad: '2px 6px', gap: 6, radius: 8 },
   { name: '未選的分頁籤', selector: '[data-slot="tabs-trigger"][data-state="inactive"]', h: 25, font: 14, weight: 500, pad: '2px 6px', gap: 6, radius: 8 },
-  { name: '分頁籤的筆數', selector: '[data-slot="tabs-trigger"] [data-slot="badge"]', h: 20, font: 12, weight: 500 },
-  { name: '工具列的按鈕', selector: '[data-slot="filter-bar"] .cn-button-variant-outline', h: 28, font: 12.8, weight: 500, gap: 4, radius: 8 },
+  { name: '分頁籤的筆數', selector: '[data-slot="tabs-trigger"] [data-slot="badge"]', h: 20, font: 12, weight: 500, pad: '2px 4px' },
+  // 複選篩選與「顯示欄位」：官方 Tasks 的原始碼在 size="sm" 外另寫 h-8（data-table-faceted-filter、data-table-view-options），所以是 32；Add Task 只有 size="sm"，是 28
+  { name: '工具列的按鈕', selector: '[data-slot="filter-bar"] .cn-button-variant-outline', h: 32, font: 12.8, weight: 500, gap: 4, radius: 8 },
   { name: '主要按鈕', selector: '[data-slot="filter-bar"] .cn-button-variant-default', h: 28, font: 12.8, weight: 500, gap: 4, radius: 8 },
   { name: '表格外框', selector: '[data-slot="tabs-content"] .rounded-lg.border:has(table)', radius: 10 },
   { name: '表頭格', selector: 'thead th[data-kind]', h: 40, font: 14, weight: 500, pad: '0px 8px' },
   { name: '資料格', selector: 'tbody td[data-kind="date"]', h: 49, font: 14, weight: 400, pad: '8px' },
   { name: '名稱連結', selector: 'tbody td[data-kind="title"] a', h: 32, font: 14, weight: 500, pad: '0px', gap: 6 },
-  { name: '狀態標籤', selector: 'tbody [data-slot="badge"]', h: 20, font: 12, weight: 500 },
+  { name: '狀態標籤', selector: 'tbody [data-slot="badge"]', h: 20, font: 12, weight: 500, pad: '2px 6px' },
   { name: '每頁筆數的名稱', selector: '[data-slot="list-footer"] [data-slot="label"]', font: 14, weight: 500, gap: 8 },
   { name: '每頁筆數的選單', selector: '[data-slot="list-footer"] [data-slot="select-trigger"]', w: 80, h: 28, font: 14, weight: 400, pad: '8px 8px 8px 10px', gap: 6, radius: 8 },
   { name: '換頁按鈕', selector: '[data-slot="list-footer"] .cn-button-size-icon', w: 32, h: 32, radius: 10 },
@@ -130,7 +131,7 @@ const OFFICIAL_CARD_PARTS: readonly PartSize[] = [
   ...OFFICIAL_SHELL_PARTS,
   { name: '卡片', selector: '[data-slot="shell-content"] [data-slot="card"]', font: 14, pad: '16px 0px', gap: 16, radius: 14 },
   { name: '卡片標題', selector: '[data-slot="shell-content"] [data-slot="card-title"]', h: 22, font: 16, weight: 500 },
-  { name: '卡片內容', selector: '[data-slot="shell-content"] [data-slot="card-content"]', pad: '0px 16px' },
+  { name: '卡片內容', selector: '[data-slot="shell-content"] [data-slot="card-content"]', font: 14, weight: 400, pad: '0px 16px' },
   { name: '主要按鈕', selector: '[data-slot="shell-header"] .cn-button-variant-default', h: 28, font: 12.8, weight: 500, gap: 4, radius: 8 },
 ];
 

@@ -272,8 +272,12 @@
 
 /* 彈出層（Popover、選單、側邊面板）掛在 body，字型與文字色跟著新框架 */
 :where([data-slot$='-content'], [data-slot$='-popup']) {
+  -webkit-font-smoothing: antialiased;
+}
+/* 字級、行高、字重。官方外框的頁（data-official，#1222）不套：這條也會對到卡片的 card-content，
+   官方的卡片內容繼承卡片的 text-sm，套了會變成 16px。那些頁的彈出層繼承 body（theme-official.css） */
+:where(:root:not(:has([data-official])) :is([data-slot$='-content'], [data-slot$='-popup'])) {
   font-size: var(--ui-font-size, 14px);
   line-height: var(--ui-line-height, 1.5);
   font-weight: var(--ui-font-weight, inherit);
-  -webkit-font-smoothing: antialiased;
 }

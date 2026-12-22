@@ -199,7 +199,8 @@ function CellValue({ column, row }: { column: ListColumn; row: ListTableRow }) {
   const value = row.values[column.key]
   if (column.kind === "title") return <TitleLink href={row.href} title={cellText(value)} />
   if (value === undefined) return null
-  if (typeof value === "object") return <StatusBadge status={value} />
+  // 內距照原檔的 Badge（px-1.5），顏色用後台的業務狀態
+  if (typeof value === "object") return <StatusBadge status={value} className="px-1.5" />
   if (column.kind === "days")
     return (
       <span

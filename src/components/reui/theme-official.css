@@ -15,6 +15,8 @@
   --spacing: 0.25rem;
   --radius: 0.625rem;
   --radius-control: var(--radius);
+  /* nova 的小按鈕、小選單直接讀 var(--radius-md)。reui.css 的 @theme inline 不輸出這個變數，沒寫時會讀到 Tailwind 的預設 6px，官方是 8px */
+  --radius-md: calc(var(--radius) * 0.8);
   --radius-surface: calc(var(--radius) * 1.4);
 
   /* 字級與字重：Tailwind 的預設 */
@@ -62,8 +64,9 @@
   --sidebar-border: oklch(0.922 0 0);
 }
 
-/* 根字級。body 一起設：design-system.css 對 html 與 body 都寫了 14px */
+/* 根字級與行高。body 一起設：design-system.css 對 html 與 body 都寫了 14px，彈出層掛在 body，繼承這裡的值 */
 :root:has([data-official]),
 :root:has([data-official]) body {
   font-size: var(--official-root-size);
+  line-height: var(--ui-line-height);
 }

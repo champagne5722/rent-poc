@@ -19,7 +19,10 @@ describe('官方外框的頁：主題值照官方預設', () => {
   it('根字級是瀏覽器預設（16px），html 與 body 都套', () => {
     const root = rules.find((r) => !isTokenRule(r));
     expect(root?.selector.split(',').map((s) => s.trim())).toEqual([OFFICIAL_ROOT, `${OFFICIAL_ROOT} body`]);
-    expect(root?.declarations).toEqual([{ name: 'font-size', value: 'var(--official-root-size)' }]);
+    expect(root?.declarations).toEqual([
+      { name: 'font-size', value: 'var(--official-root-size)' },
+      { name: 'line-height', value: 'var(--ui-line-height)' },
+    ]);
     expect(own['--official-root-size']).toBe('100%');
   });
 
@@ -27,6 +30,7 @@ describe('官方外框的頁：主題值照官方預設', () => {
     expect(own).toMatchObject({
       '--spacing': '0.25rem',
       '--radius': '0.625rem',
+      '--radius-md': 'calc(var(--radius) * 0.8)',
       '--text-xs': '0.75rem',
       '--text-sm': '0.875rem',
       '--text-base': '1rem',
@@ -34,6 +38,12 @@ describe('官方外框的頁：主題值照官方預設', () => {
       '--text-2xl': '1.5rem',
       '--font-weight-medium': '500',
     });
+  });
+
+  it('彈出層的字級規則不套在官方外框的頁：卡片內容（card-content）要繼承卡片的 text-sm', () => {
+    const popup = parseCssRules(readRepoFile('src/components/reui/reui.css')).filter((r) => r.selector.includes("[data-slot$='-content']") && r.declarations.some((d) => d.name === 'font-size'));
+    expect(popup.length).toBe(1);
+    expect(popup[0].selector).toContain(':root:not(:has([data-official]))');
   });
 
   it('不改主色與狀態色：靛藍與狀態色沿用原本的主題檔', () => {
