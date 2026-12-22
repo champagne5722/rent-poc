@@ -1,6 +1,7 @@
 import type { CaseEvent, CaseMemberRelation, CaseState, MandateCaseFacts, MasterLeaseCaseFacts, NewCase, NewCaseMember } from '../cases';
 import { taiwanDate } from '../cases';
 import { newUlid } from '../pg/ulid';
+import { normalizePartyEmail } from '../party-email';
 import type { OrgTx } from '../pg/with-tx';
 import { ATTACH_CONTRACT_SQL } from './link-sql';
 import type { CaseEventRecord, CaseMemberRecord, CaseRecord } from './types';
@@ -443,13 +444,8 @@ export async function closeMemberPeriod(tx: OrgTx, memberId: string): Promise<vo
 
 // --- 當事人 ---
 
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+$/;
-
-/** email 一律存小寫並去掉前後空白（control.parties 的 CHECK）。格式不符回 null。 */
-export function normalizePartyEmail(email: string): string | null {
-  const normalized = email.trim().toLowerCase();
-  return EMAIL_PATTERN.test(normalized) ? normalized : null;
-}
+// 格式規則搬到 lib/party-email（瀏覽器的草稿畫面也要用，這個檔會帶進資料庫程式）。既有的匯入照舊從這裡取。
+export { normalizePartyEmail };
 
 /**
  * 依 email 找當事人，找不到就建。承租人在登入前就可以是案件成員，所以 party 不等於帳號。

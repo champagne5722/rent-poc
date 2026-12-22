@@ -1,4 +1,5 @@
 import { defaultManagementStatusAnnex, defaultStatusAnnex } from '../status-annex';
+import { normalizePartyEmail } from '../party-email';
 import type { Contract } from '../types';
 import { buildDraftSpec, specFields, type DraftSpec, type FieldKind } from './spec';
 
@@ -37,11 +38,20 @@ export function initialDraftFields(contract: Contract): Fields {
   return { ...fields, statusAnnex: contract.contract_type === 'management' ? defaultManagementStatusAnnex() : defaultStatusAnnex() };
 }
 
+/** 承租人 Email 有填、但格式不對（和案件成員同一條規則）。這樣的值存成空白；清空不算。 */
+export function tenantEmailUnsaved(fields: Fields): boolean {
+  const email = fields.tenantEmail;
+  return typeof email === 'string' && email.trim() !== '' && normalizePartyEmail(email) === null;
+}
+
 /** 送給 PUT 的 fields：只帶表單能改、而且合約已經有值的最上層欄位（沒有的鍵不送，不把 undefined 寫成 null）。押租金兩項都沒填時是 null。 */
 export function draftPayload(spec: DraftSpec, fields: Fields): Fields {
   const keys = new Set(specFields(spec).map((f) => f.path[0]).filter((k) => !k.startsWith('__')));
   const payload: Fields = {};
   for (const key of keys) if (fields[key] !== undefined) payload[key] = fields[key];
+  // 格式不對的承租人 Email 存成空白，不是略過：草稿不會留著先前的舊地址，送簽前檢查與文件頁都判為缺承租人 Email。
+  // 只動這一欄，其他欄位照常存，Email 打到一半不會讓整份存不了（#1281）
+  if (keys.has('tenantEmail') && tenantEmailUnsaved(fields)) payload.tenantEmail = '';
   const keyMoney = payload.keyMoney;
   if (isRecord(keyMoney) && keyMoney.amount == null && keyMoney.extraRent == null) payload.keyMoney = null;
   return payload;
