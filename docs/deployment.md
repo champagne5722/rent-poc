@@ -575,9 +575,14 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 - 設計系統展示站（#1132）：`acceptance` 在點點簽項目之前，另外以示範站的平台營運者 `admin@example.com` 登入（和其他帳號一樣走 email 驗證碼，帳號由 `PLATFORM_OPERATOR_EMAILS` 指定），只看 `/settings/design-system`。順序：不帶參數開總覽、按頁首的「ReUI 預設」、確認頁面有 `[data-theme="reui"]`；逐頁開總覽、`/tokens`、`/components/button`、`/components/input`、`/templates/single`、`/templates/list`、`/templates/info`、`/templates/info?mode=guided`、`/compositions/shell`、`/compositions/list`，每頁一項，必須回應成功、沒被導向登入、有 ReUI 主題、有 h1 或麵包屑、沒有「沒有權限」的提示；最後切回「Linear 尺寸」，確認 ReUI 主題消失。
   - 切換記在瀏覽器的 cookie（`ds-theme`）與網址參數 `theme`，所以逐頁開啟時網址不帶參數。
   - 只看，不寫入：除了切換尺寸，不按任何動作，品牌色不儲存。
-  - 證據是上線後量到的值，不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）：每頁量頁首高、頁面標題（頁首的 h1，沒有時取內容欄的 h1；麵包屑頁沒有）的字級與字重、內文字級、可見的預設按鈕高（不含頁首、密度區塊與 inert 預覽）與文字主色，和 `src/components/reui/theme-reui.css` 的值比對（目前是 56px、20px／600、14px、36px、`#1d1d1f`）。預期值在執行時從那個檔讀，不另抄數字；不符就判失敗。量到的值寫在步驟摘要那一列，只有數字與色值。
+  - 證據是上線後量到的值，不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020；唯一的例外是下面「找租屋頁」那一項的前台公開頁截圖，#1303）：每頁量頁首高、頁面標題（頁首的 h1，沒有時取內容欄的 h1；麵包屑頁沒有）的字級與字重、內文字級、可見的預設按鈕高（不含頁首、密度區塊與 inert 預覽）與文字主色，和 `src/components/reui/theme-reui.css` 的值比對（目前是 56px、20px／600、14px、36px、`#1d1d1f`）。預期值在執行時從那個檔讀，不另抄數字；不符就判失敗。量到的值寫在步驟摘要那一列，只有數字與色值。
   - 畫面用字（切換鈕）寫死在 `scripts/ci/demo-acceptance-design-system.mjs` 的 `UI`，`demo-acceptance-design-system.test.mjs` 對照 `src/` 的原始檔：畫面改字時測試先失敗，同步改 `UI`。
 - 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
+- 找租屋頁的公開租屋都標在地圖上，並留下截圖（#1303，依據 #818、規格 #819）：三項，都不登入，只讀前台公開頁 `/rent/search` 與公開的 `/api/rent/listings`；程式在 `scripts/ci/demo-acceptance-map.mjs`。
+  - 「前台租屋頁：公開租屋都標在地圖上」接在「前台租屋頁的地圖載入完成」之後（那一項照舊；它失敗時這一項跟著判失敗）。判定四條：示範組織的公開刊登有任何一間沒標在地圖上，判失敗並寫出幾間；頁面寫的「另有 N 間沒有標在地圖上」必須等於資料裡沒有位置的間數；地圖標示的間數（分開的標籤加上群組標籤「這裡有 N 間租屋」的數字）必須等於列表間數扣掉沒標位置的間數；頁面沒有任何公開租屋也判失敗。
+  - 分辨示範組織與使用者自己建立的刊登：示範種子的刊登說明都以「示範資料，不是真實租屋。」開頭，使用者自己建立的刊登沒有這句。使用者自己建立的刊登沒標位置時不判失敗，只在摘要寫出間數。程式的常數 `DEMO_DESCRIPTION` 與種子的原始檔由 `demo-acceptance-map.test.mjs` 對照，種子改字時測試先失敗。
+  - 「前台租屋頁：電腦與手機截圖」截兩張：電腦 1440 寬、手機 iPhone 尺寸（390 寬），等「地圖載入中」消失再截。放在 `acceptance-screenshots/`，`demo-acceptance.yml` 用 `actions/upload-artifact` 以名稱 `demo-rent-search-screenshots` 附在執行紀錄，保存 3 天，驗收失敗時也上傳。地圖沒載入完成時仍然截圖留下現場，之後這一項判失敗。
+  - 截圖的範圍：只拍沒登入的 `/rent/search`，內容是示範租屋的公開資料。不拍登入後的畫面，沒有信箱、驗證碼與密碼。這個 repo 是公開的，執行紀錄與產物任何人都看得到。
 - 第二組不影響第一組：服務沒有設定環境變數 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
 
 輪換驗證用的密碼（#1020）：在 GitHub 的 Actions 頁籤執行 `rotate-verify-password`，分支選 `demo`；或執行 `gh workflow run rotate-verify-password.yml --ref demo`。不在本機下指令。它依序做：
