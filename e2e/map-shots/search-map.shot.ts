@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { devices, expect, test, type Browser, type BrowserContextOptions } from '@playwright/test';
 import { LISTINGS } from '../../src/lib/demo-seed/mock-data/listings';
-import { CAPTION, pinProblem, pinTotal, tileProblem } from '../../scripts/ci/map-shots-core.mjs';
+import { CAPTION, isTileUrl, pinProblem, pinTotal, tileProblem } from '../../scripts/ci/map-shots-core.mjs';
 
 // 前台「用地圖找租屋」的電腦版與手機版截圖（#1324，規格 #819、決定 #818）。
 // 只開沒有登入的公開頁 /rent/search，不填信箱、不讀驗證碼、不用任何密碼。資料是 run-e2e.sh map-shots 灌進資料庫的示範種子。
@@ -53,6 +53,8 @@ test.describe.configure({ mode: 'serial' });
 for (const variant of VARIANTS) {
   test(`找租屋頁的地圖截圖：${variant.name}`, async ({ browser }) => {
     test.setTimeout(300_000);
+    // 票 #1324 寫明公開刊登 5 筆。種子改了筆數或拿掉座標時在這裡失敗，不讓預期值悄悄變小
+    expect(EXPECTED, '示範種子的公開刊登（有大概位置）必須是 5 筆').toBe(5);
     mkdirSync(OUT, { recursive: true });
     const target = path.join(OUT, variant.file);
     rmSync(target, { force: true });
@@ -98,7 +100,7 @@ for (const variant of VARIANTS) {
       const shot = await page.screenshot();
       writeFileSync(target, await addCaption(browser, shot, view.width, view.height, variant.options.deviceScaleFactor ?? 1));
 
-      const tiles = requests.filter((r) => r.status !== null && r.status < 400 && r.url.includes('/planet/') && r.url.endsWith('.pbf')).length;
+      const tiles = requests.filter((r) => r.status !== null && r.status < 400 && isTileUrl(r.url)).length;
       writeFileSync(path.join(OUT, `${variant.file}.txt`), `${variant.name}\n標在地圖上：${pinned} 間（預期至少 ${EXPECTED}）\n載到的圖磚：${tiles} 張\n註明：${CAPTION}\n`);
     } finally {
       await context.close();
