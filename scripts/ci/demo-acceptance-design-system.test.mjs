@@ -4,7 +4,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected, measureDetail, measureProblems, openOverview, pageProblems, readThemeTokens, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected,
+  loadOfficialExpected, measureDetail, measureProblems, openOverview, pageProblems, readThemeTokens, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -100,7 +101,7 @@ test('visitPage 反例：每一種不通過的情況都丟出說明', async () =
 
 // 部署 run 50766463035：後台外框的麵包屑（被版型藏起來）排在前面，沒限定範圍的選擇器等它出現，7 頁都逾時
 test('找頁面名稱只在版型的頁首裡找，不會等到後台外框藏起來的麵包屑', () => {
-  for (const part of HEADING_SELECTOR.split(',')) assert.match(part.trim(), /^\[data-slot="page-header"\] /, part);
+  for (const part of HEADING_SELECTOR.split(',')) assert.match(part.trim(), /^(\[data-slot="page-header"\]|\[data-official\] \[data-slot="shell-header"\]) /, part);
   const frame = readFileSync(join(ROOT, 'src/components/reui/templates/PageFrame.tsx'), 'utf8');
   assert.match(frame, /<header data-slot="page-header"/);
   assert.match(readFileSync(join(ROOT, 'src/components/reui/ui/breadcrumb.tsx'), 'utf8'), /data-slot="breadcrumb"/);
@@ -149,6 +150,21 @@ test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（
   const changed = expectedFromCss(CSS.replace('--shell-header-height: 56px', '--shell-header-height: 64px').replace('#1D1D1F', '#000000'));
   assert.equal(changed.headerHeight, 64);
   assert.equal(changed.color, '#000000');
+});
+
+test('官方外框的 2 頁（#1222）：預期值取自 theme-official.css，頁首 48、標題 16／500、內文 14、按鈕 32、文字色是官方的中性色', () => {
+  const official = { headerHeight: 48, titleSize: 16, titleWeight: 500, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
+  assert.deepEqual(loadOfficialExpected(), official);
+  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list']);
+  const good = { headerHeight: 48, title: { inHeader: true, size: 16, weight: 500 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
+  assert.deepEqual(measureProblems(good, official), []);
+  assert.equal(measureProblems(GOOD_M, official).length, 5, '展示站其他頁的值套在官方外框的頁上，除了內文字級兩者都是 14px，其餘每一項都要報錯');
+});
+
+test('官方外框的頁：頁首與根節點的標記和原始碼一致', () => {
+  const shell = readFileSync(join(ROOT, 'src/components/reui/blocks/dashboard-01/dashboard-shell.tsx'), 'utf8');
+  assert.match(shell, /data-official=""/);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/blocks/dashboard-01/site-header.tsx'), 'utf8'), /data-slot="shell-header"/);
 });
 
 test('measureProblems：量到的值都符合時沒有問題', () => {

@@ -5,7 +5,7 @@ import type { DsTheme } from './theme';
 
 // 外框的示範頁（#1132）：在頁面裡由上而下畫出幾個完整的後台外框（側欄、頁首、內容區、右欄）。
 // 只給設計系統展示站用，不是第四種版型：產品頁的外框由 AppShell 與 PageFrame 提供，頁面選單欄、列表或資訊頁。
-// 示範本身在 showcase/ShellPreview.tsx（來源與授權寫在那個檔）。
+// 示範本身在 showcase/ShellPreview.tsx（來源與授權寫在那個檔）。ReUI 版不用這個版型：整頁就是官方 dashboard-01 的外框（DashboardShellTemplate，#1222）。
 
 export interface ShellTemplateProps {
   title: string;

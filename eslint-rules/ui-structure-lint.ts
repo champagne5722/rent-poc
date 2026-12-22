@@ -2,7 +2,7 @@ import { Linter } from 'eslint';
 
 // 頁面結構規則的測試共用：給規則、一段 JSX 與選項，回報哪些訊息。走 ESLint 的 Linter，不碰規則內部。
 
-export function lintWith(ruleName: string, rule: unknown, code: string, options: { allow?: number } = {}, filename = 'page.jsx') {
+export function lintWith(ruleName: string, rule: unknown, code: string, options: { allow?: number; official?: readonly string[] } = {}, filename = 'page.jsx') {
   const linter = new Linter();
   return linter.verify(
     code,

@@ -25,7 +25,7 @@ export const COOKIE_NAME = 'ds-theme';
 export const FORBIDDEN_TEXTS = ['只有平台營運者身分能開啟設計系統', '尚未登入或沒有存取權'];
 
 const BASE = '/settings/design-system';
-/** 要開的 10 頁。key 是截圖檔名的一部分。 */
+/** 要開的 10 頁。key 是截圖檔名的一部分。official：整頁是 shadcn/ui 官方外框（#1222），尺寸照官方，預期值另外讀 theme-official.css。 */
 export const PAGES = [
   { key: 'overview', label: '總覽', path: BASE },
   { key: 'tokens', label: '設計變數', path: `${BASE}/tokens` },
@@ -35,16 +35,17 @@ export const PAGES = [
   { key: 'templates-list', label: '列表版型', path: `${BASE}/templates/list` },
   { key: 'templates-info', label: '資訊頁版型（詳情）', path: `${BASE}/templates/info` },
   { key: 'templates-info-guided', label: '資訊頁版型（引導式建立）', path: `${BASE}/templates/info?mode=guided` },
-  { key: 'compositions-shell', label: '應用組合（外框）', path: `${BASE}/compositions/shell` },
-  { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list` },
+  { key: 'compositions-shell', label: '應用組合（外框）', path: `${BASE}/compositions/shell`, official: true },
+  { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list`, official: true },
 ];
 
 const THEME_SELECTOR = '[data-theme="reui"]';
 /**
  * 頁首的頁面名稱（h1）或麵包屑。必須限定在版型的頁首（page-header）裡：後台外框（AppShell.tsx）在二級以下的頁面另有一條麵包屑，
  * 用版型的頁面把它藏起來，而它排在前面。不限定時會等那條藏起來的，逾時後判失敗（部署 run 50766463035 的 7 頁）。
+ * 官方外框的頁（#1222）沒有 page-header，頁首是根節點 data-official 底下的 shell-header。
  */
-export const HEADING_SELECTOR = '[data-slot="page-header"] h1, [data-slot="page-header"] [data-slot="breadcrumb"]';
+export const HEADING_SELECTOR = '[data-slot="page-header"] h1, [data-slot="page-header"] [data-slot="breadcrumb"], [data-official] [data-slot="shell-header"] h1';
 /** 被導向登入頁或 /demo/otp 時，不量也不當成展示站的內容。 */
 const NOT_SHOWCASE = (pathname) => pathname.startsWith('/login') || pathname.startsWith('/demo/otp');
 
@@ -79,30 +80,39 @@ export async function switchTheme(page, theme) {
 }
 
 const REUI_CSS = new URL('../../src/components/reui/theme-reui.css', import.meta.url);
+const OFFICIAL_CSS = new URL('../../src/components/reui/theme-official.css', import.meta.url);
+const REUI_BLOCK = ":root:has([data-theme='reui']) {";
+const OFFICIAL_BLOCK = ':root:has([data-official]) {';
+/** 官方外框的頁的根字級（瀏覽器預設），rem 換算用。 */
+const OFFICIAL_ROOT_PX = 16;
 
-/** 讀 theme-reui.css 第一個 :root:has([data-theme='reui']) 區塊的代號，解開 var() 的參照。回傳 { 代號: 值 }。 */
-export function readThemeTokens(css) {
+/** 第一個 opener 區塊的代號，不解參照。 */
+function rawTokens(css, opener, file) {
   const text = String(css).replace(/\/\*[\s\S]*?\*\//g, '');
-  const start = text.indexOf(":root:has([data-theme='reui']) {");
-  if (start < 0) throw new Error("theme-reui.css 找不到 :root:has([data-theme='reui']) 區塊");
+  const start = text.indexOf(opener);
+  if (start < 0) throw new Error(`${file} 找不到 ${opener.replace(/ \{$/, '')} 區塊`);
   const block = text.slice(text.indexOf('{', start) + 1, text.indexOf('\n}', start));
-  const raw = {};
-  for (const m of block.matchAll(/(--[\w-]+):\s*([^;]+);/g)) raw[m[1]] = m[2].trim();
+  return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+/** 讀 theme-reui.css 第一個 :root:has([data-theme='reui']) 區塊的代號，解開 var() 的參照。回傳 { 代號: 值 }。有 officialCss 時疊上 theme-official.css 的值。 */
+export function readThemeTokens(css, officialCss) {
+  const raw = { ...rawTokens(css, REUI_BLOCK, 'theme-reui.css'), ...(officialCss === undefined ? {} : rawTokens(officialCss, OFFICIAL_BLOCK, 'theme-official.css')) };
   const resolve = (value, depth = 0) => (depth > 5 ? value : value.replace(/var\((--[\w-]+)\)/g, (_m, name) => (raw[name] === undefined ? _m : resolve(raw[name], depth + 1))));
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, resolve(v)]));
 }
 
 const px = (value, name) => {
-  const n = Number.parseFloat(value);
-  if (!/^[\d.]+px$/.test(String(value ?? '')) || Number.isNaN(n)) throw new Error(`theme-reui.css 的 ${name} 不是 px 值：${value}`);
-  return n;
+  const m = /^([\d.]+)(px|rem)$/.exec(String(value ?? ''));
+  if (!m || Number.isNaN(Number(m[1]))) throw new Error(`主題檔的 ${name} 不是 px 或 rem 值：${value}`);
+  return Number(m[1]) * (m[2] === 'rem' ? OFFICIAL_ROOT_PX : 1);
 };
 
-/** 預期值，全部從 theme-reui.css 的代號來：頁首高、標題字級與字重、內文字級、預設按鈕高、文字主色。 */
-export function expectedFromCss(css) {
-  const t = readThemeTokens(css);
+/** 預期值，全部從主題檔的代號來：頁首高、標題字級與字重、內文字級、預設按鈕高、文字主色。官方外框的頁傳第二個參數（theme-official.css）。 */
+export function expectedFromCss(css, officialCss) {
+  const t = readThemeTokens(css, officialCss);
   const color = String(t['--foreground'] ?? '').toLowerCase();
-  if (!/^#[0-9a-f]{6}$/.test(color)) throw new Error(`theme-reui.css 的 --foreground 不是色碼：${t['--foreground']}`);
+  if (!/^(#[0-9a-f]{6}|oklch\([\d. ]+\))$/.test(color)) throw new Error(`主題檔的 --foreground 不是色碼：${t['--foreground']}`);
   return {
     headerHeight: px(t['--shell-header-height'], '--shell-header-height'),
     titleSize: px(t['--type-page-size'], '--type-page-size'),
@@ -117,7 +127,13 @@ export function loadExpected() {
   return expectedFromCss(readFileSync(REUI_CSS, 'utf8'));
 }
 
-const hexToRgb = (hex) => `rgb(${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+/** 官方外框的頁（PAGES 的 official）的預期值。 */
+export function loadOfficialExpected() {
+  return expectedFromCss(readFileSync(REUI_CSS, 'utf8'), readFileSync(OFFICIAL_CSS, 'utf8'));
+}
+
+/** 色碼換成瀏覽器回報的寫法；oklch() 瀏覽器照原樣回報。 */
+const cssColor = (hex) => hex.startsWith('oklch(') ? hex : `rgb(${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
 const TOLERANCE = 1;
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
 /** 字級取小數的計算值，差 0.1px 內才算相同（不套用高度的 1px 容差）。 */
@@ -126,7 +142,8 @@ const sameSize = (a, b) => Math.abs(a - b) < 0.1;
 /**
  * 在瀏覽器裡量這一頁（交給 page.evaluate）。回傳可序列化的量測值。
  * 標題：頁首的 h1 優先；頁首是麵包屑時取內容欄的 h1；都沒有就是 null（麵包屑頁沒有可比對的頁面標題）。
- * 內文：第一個可見的卡片內容，沒有就用工作區。按鈕：可見的預設按鈕，不含頁首、密度區塊與 inert 預覽。
+ * 頁首：版型的 page-header；官方外框的頁是 data-official 底下的 shell-header。
+ * 內文：第一個可見的卡片內容，沒有就用官方資料表的分頁內容（tabs-content，只看官方外框的頁），再沒有用工作區。按鈕：可見的預設按鈕，不含頁首、密度區塊與 inert 預覽。
  */
 export function measureInBrowser() {
   const visible = (el) => {
@@ -134,12 +151,12 @@ export function measureInBrowser() {
     const style = getComputedStyle(el);
     return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && style.display !== 'none';
   };
-  const header = document.querySelector('[data-slot="page-header"]');
+  const header = document.querySelector('[data-slot="page-header"], [data-official] [data-slot="shell-header"]');
   const headerH1 = header ? Array.from(header.querySelectorAll('h1')).find(visible) : null;
   const contentH1 = Array.from(document.querySelectorAll('h1')).find((el) => visible(el) && !el.closest('[inert]') && !(header && header.contains(el)));
   const title = headerH1 ?? contentH1 ?? null;
   const titleStyle = title ? getComputedStyle(title) : null;
-  const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]')) ?? document.querySelector('[data-scroll-region="workspace"]');
+  const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]')) ?? document.querySelector('[data-official] [data-slot="tabs-content"]') ?? document.querySelector('[data-scroll-region="workspace"]');
   const bodyStyle = body ? getComputedStyle(body) : null;
   const buttons = Array.from(document.querySelectorAll('.cn-button-size-default'))
     .filter((el) => visible(el) && !el.closest('[inert], nextjs-portal, [data-density]') && !(header && header.contains(el)))
@@ -166,7 +183,7 @@ export function measureProblems(m, expected) {
   }
   if (m.bodySize === null) out.push('量不到內文');
   else if (!sameSize(m.bodySize, expected.bodySize)) out.push(`內文字級 ${m.bodySize}px，應為 ${expected.bodySize}px`);
-  if (m.bodyColor !== null && m.bodyColor.replace(/\s+/g, '') !== hexToRgb(expected.color).replace(/\s+/g, '')) out.push(`文字主色 ${m.bodyColor}，應為 ${expected.color}`);
+  if (m.bodyColor !== null && m.bodyColor.replace(/\s+/g, '') !== cssColor(expected.color).replace(/\s+/g, '')) out.push(`文字主色 ${m.bodyColor}，應為 ${expected.color}`);
   for (const h of new Set(m.buttons)) if (!near(h, expected.buttonHeight)) out.push(`預設按鈕高 ${h}px，應為 ${expected.buttonHeight}px`);
   return out;
 }
