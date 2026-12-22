@@ -9,6 +9,7 @@
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { mapCoverageFlow } from './demo-acceptance-map.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
@@ -386,6 +387,27 @@ await check('前台租屋頁的地圖載入完成', async () => {
     await context.close();
   }
 }, [FIRST_LAYER]);
+
+// #1303：找租屋頁的每一間公開租屋都標在地圖上。沒登入，只讀前台公開頁與公開的 /api/rent/listings。
+await check('前台租屋頁：公開租屋都標在地圖上', async () => {
+  const context = await newContext();
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    return await mapCoverageFlow({
+      page,
+      api: {
+        listings: async () => {
+          const { status, body } = await asJson(await apiGet(page, '/api/rent/listings'));
+          if (status !== 200) throw new Error(`/api/rent/listings 回應 ${status}`);
+          return body?.data ?? [];
+        },
+      },
+    });
+  } finally {
+    await context.close();
+  }
+}, ['前台租屋頁的地圖載入完成']);
 
 for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();
