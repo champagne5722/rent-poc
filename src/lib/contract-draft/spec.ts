@@ -12,7 +12,8 @@ import { reviewGateApplies } from '../review-period';
 import { MAX_DELIVERY_DAYS } from '../management-notice-clauses';
 import type { MandateItem } from '../mandate-schedule';
 import { statusAnnexRequired } from '../status-annex';
-import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contract } from '../types';
+import { evaluateRouting, partyRoleOfEntitySource } from '../signature-routing';
+import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contract, type ContractPartyRole } from '../types';
 
 // 草稿續編的欄位清單（#949）。純函式，沒有 I/O：一份草稿合約要顯示哪些區塊、哪些欄位可填、哪些是唯讀。
 // 必填集合不在這裡重寫：缺漏的判斷仍是各合約類型的 missingFieldsForSend（和送簽 API 同一組函式）。
@@ -84,6 +85,8 @@ export interface ReadoutRow {
   label: string;
   value: string;
   match?: readonly string[];
+  /** 缺項連結要去的錨點。沒有時連到這一列自己（#1282：由指派帶入的當事人，缺項連到執業人員簽章區）。 */
+  anchor?: string;
 }
 
 export interface ReadoutSpec {
@@ -108,6 +111,22 @@ export const TENANT_EMAIL_ANCHOR = anchorId(['tenantEmail']);
 export const SIGNATURE_ANCHOR = 'signature-area';
 /** 執業人員簽章區（指派執業主體、執業人員與當事人簽署人，#1282）的錨點。執業人員相關的缺項連結帶到這裡。 */
 export const PRACTITIONER_ANCHOR = 'practitioner-area';
+
+/** 執業人員簽章區的名稱。唯讀區的說明用它指出當事人在哪裡選。 */
+export const PRACTITIONER_AREA_TITLE = '執業人員簽章';
+
+/**
+ * 由簽章區選的「當事人簽署人」帶入姓名與 Email 的當事人（#1282）。依分流條件的執業人員席位判定，
+ * 和指派 API 補當事人欄位用同一條規則：席位的執業主體是甲方或乙方，該方就由所選的簽署人帶入。
+ */
+function assignedPartyRoles(contract: Contract): ContractPartyRole[] {
+  const routing = evaluateRouting((contract.fields as { routing?: unknown }).routing, contract.contract_type);
+  if (!routing.ok) return [];
+  return routing.plan.seats.flatMap((seat) => {
+    const role = seat.practitioner ? partyRoleOfEntitySource(seat.practitioner.entitySource) : null;
+    return role ? [role] : [];
+  });
+}
 
 const field = (path: string[], label: string, kind: FieldKind, extra: Partial<FieldSpec> = {}): FieldSpec => ({ id: anchorId(path), path, label, kind, ...extra });
 
@@ -484,9 +503,17 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null, lo
   const b = partyOf(contract, 'party_b');
   const [aName, aEmail] = partyFieldLabels(type, 'party_a');
   const [bName, bEmail] = partyFieldLabels(type, 'party_b');
-  const row = (key: string, label: string, value: string, match: string[] = [label]): ReadoutRow => ({ id: `r-${key}`, label, value: filled(value), match });
-  const partyA = [row('a-name', `${def.labels.partyA}`, a.name, [aName]), row('a-email', `${def.labels.partyA} Email`, a.email, [aEmail])];
-  const partyB = [row('b-name', `${def.labels.partyB}`, b.name, [bName]), row('b-email', `${def.labels.partyB} Email`, b.email, [bEmail])];
+  const row = (key: string, label: string, value: string, match: string[] = [label], anchor?: string): ReadoutRow => ({ id: `r-${key}`, label, value: filled(value), match, ...(anchor ? { anchor } : {}) });
+  // 由簽章區帶入的當事人：缺項連到簽章區；Email 是簽署人的真實 Email，畫面不顯示，只說有沒有帶入（#1282）
+  const assigned = assignedPartyRoles(contract);
+  const party = (role: ContractPartyRole, p: { name: string; email: string }, names: readonly [string, string], title: string): ReadoutRow[] => {
+    const anchor = assigned.includes(role) ? PRACTITIONER_ANCHOR : undefined;
+    const prefix = role === 'party_a' ? 'a' : 'b';
+    return [row(`${prefix}-name`, title, p.name, [names[0]], anchor), row(`${prefix}-email`, `${title} Email`, anchor && p.email.trim() !== '' ? '已由系統帶入' : p.email, [names[1]], anchor)];
+  };
+  const partyA = party('party_a', a, [aName, aEmail], def.labels.partyA);
+  const partyB = party('party_b', b, [bName, bEmail], def.labels.partyB);
+  const originOf = (role: ContractPartyRole, label: string): string => `${label}${assigned.includes(role) ? `由${PRACTITIONER_AREA_TITLE}區選的當事人簽署人帶入` : '由建立案件時帶入'}`;
   // 承租人能在草稿填的類型：唯讀區只剩甲方，說明寫明承租人在哪裡填（#1281）
   const editable = tenantEditable(contract, lock);
   const readouts: ReadoutSpec[] = [
@@ -494,12 +521,14 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null, lo
       id: 'parties',
       title: '當事人',
       note: editable
-        ? `${def.labels.partyA}由建立案件時帶入，草稿不能修改。${def.labels.partyB}請在下方填寫。`
+        ? `${originOf('party_a', def.labels.partyA)}，草稿不能修改。${def.labels.partyB}請在下方填寫。`
         : contract.status !== 'draft'
           ? '合約已離開草稿，當事人不能修改。'
           : lock
-            ? `${def.labels.partyA}由建立案件時帶入，草稿不能修改。${def.labels.partyB}也不能在這裡改：${TENANT_LOCK_TEXT[lock]}。`
-            : '當事人由建立案件時帶入，草稿不能修改。',
+            ? `${originOf('party_a', def.labels.partyA)}，草稿不能修改。${def.labels.partyB}也不能在這裡改：${TENANT_LOCK_TEXT[lock]}。`
+            : assigned.length > 0
+              ? `${originOf('party_a', def.labels.partyA)}，${originOf('party_b', def.labels.partyB)}，草稿不能在這裡修改。`
+              : '當事人由建立案件時帶入，草稿不能修改。',
       rows: editable ? partyA : [...partyA, ...partyB],
     },
   ];
@@ -608,7 +637,7 @@ export function blockerAnchor(contract: Contract, items: readonly MandateItem[] 
   for (const f of specFields(spec)) {
     if (f.match?.some((m) => labels.includes(m)) || f.matchPrefix?.some((p) => label.startsWith(p))) return f.id;
   }
-  for (const r of spec.readouts) for (const row of r.rows) if (row.match?.some((m) => labels.includes(m))) return row.id;
+  for (const r of spec.readouts) for (const row of r.rows) if (row.match?.some((m) => labels.includes(m))) return row.anchor ?? row.id;
   if (contract.contract_type === 'letting_mandate') {
     const issue = lettingMandateIssues(contract.fields as unknown as LettingMandateFields).find((i) => i.message === label);
     if (issue) {

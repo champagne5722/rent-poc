@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { initialFieldsFor } from '../contract-types';
+import type { Contract } from '../types';
+import { blockerAnchor, buildDraftSpec, PRACTITIONER_ANCHOR } from './spec';
+
+// 由執業人員簽章區的「當事人簽署人」帶入的當事人（#1282）：唯讀區的說明要和實際一致，Email 不顯示，缺項連到簽章區。
+
+const PROPERTY = { name: '大安區兩房', address: '台北市大安區某路 1 號', type: 'apartment', size: 20, default_rent: null } as never;
+const ROUTING = {
+  sublease: { brokerMediated: false, caseKind: 'sublease' },
+  master_lease: { brokerMediated: false, caseKind: 'master_lease' },
+  lease: { brokerMediated: false, caseKind: 'lease', businessType: 'self_managed' },
+} as const;
+
+function contract(type: 'lease' | 'master_lease' | 'sublease', fields: Record<string, unknown> = {}, status = 'draft'): Contract {
+  const base = initialFieldsFor(type, { property: PROPERTY, routing: ROUTING[type] as never });
+  return { id: '01HZ0000000000000000ABCDEF', contract_type: type, status, fields: { ...base, ...fields }, review_delivered_on: null, signature_fields: [] } as unknown as Contract;
+}
+const readout = (c: Contract) => buildDraftSpec(c, null).readouts.find((r) => r.id === 'parties')!;
+
+describe('當事人唯讀區的來源說明（#1282）', () => {
+  it('轉租：轉租人（甲方）由執業人員簽章區選的當事人簽署人帶入，不說建立案件時帶入', () => {
+    const note = readout(contract('sublease')).note ?? '';
+    expect(note).toContain('包租業由執業人員簽章區選的當事人簽署人帶入');
+    expect(note).not.toContain('包租業由建立案件時帶入');
+    expect(note).toContain('請在下方填寫');
+  });
+
+  it('租賃自管：沒有執業人員席位，說明照舊', () => {
+    expect(readout(contract('lease')).note).toContain('出租人由建立案件時帶入，草稿不能修改');
+  });
+
+  it('包租：乙方由簽章區帶入', () => {
+    expect(readout(contract('master_lease')).note).toContain('由執業人員簽章區選的當事人簽署人帶入');
+  });
+
+  it('帶入的當事人 Email 不顯示內容，只說已由系統帶入', () => {
+    const c = contract('sublease', { landlordName: '王包租', landlordEmail: 'secret@example.com' });
+    const rows = readout(c).rows;
+    expect(JSON.stringify(rows)).not.toContain('secret@example.com');
+    expect(rows.find((r) => r.id === 'r-a-email')?.value).toBe('已由系統帶入');
+    expect(rows.find((r) => r.id === 'r-a-name')?.value).toBe('王包租');
+  });
+
+  it('還沒選當事人簽署人：姓名與 Email 都寫尚未填寫', () => {
+    const rows = readout(contract('sublease')).rows;
+    expect(rows.find((r) => r.id === 'r-a-email')?.value).toBe('尚未填寫');
+  });
+
+  it('不是帶入的當事人，Email 照舊顯示', () => {
+    const c = contract('lease', { landlordName: '王', landlordEmail: 'a@example.com' });
+    expect(readout(c).rows.find((r) => r.id === 'r-a-email')?.value).toBe('a@example.com');
+  });
+
+  it('缺項連到執業人員簽章區', () => {
+    expect(blockerAnchor(contract('sublease'), null, '包租業姓名還沒填')).toBe(PRACTITIONER_ANCHOR);
+    expect(blockerAnchor(contract('sublease'), null, '包租業 Email還沒填')).toBe(PRACTITIONER_ANCHOR);
+  });
+});

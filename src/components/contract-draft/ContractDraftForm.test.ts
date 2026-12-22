@@ -196,14 +196,14 @@ describe('草稿續編：其他四種業務', () => {
     expect(inputOf(html, 'f-tenantName')).not.toBe('');
     expect(inputOf(html, 'f-tenantEmail')).toContain('type="email"');
     expect(html).not.toMatch(/id="f-landlordName"|id="f-landlordEmail"/);
-    expect(text(html)).toContain('包租業由建立案件時帶入，草稿不能修改');
+    expect(text(html)).toContain('包租業由執業人員簽章區選的當事人簽署人帶入，草稿不能修改');
     expect(html).toContain('href="#f-tenantEmail"');
   });
 
   it('包租：沒有當事人輸入框；附件缺項連到附件頁', () => {
     const html = render(contract('master_lease'));
     expect(html).not.toMatch(/id="f-tenantName"|id="f-tenantEmail"/);
-    expect(text(html)).toContain('當事人由建立案件時帶入，草稿不能修改');
+    expect(text(html)).toContain('由執業人員簽章區選的當事人簽署人帶入');
     expect(html).toMatch(/href="\/contracts\/01HZ0000000000000000ABCDEF\/attachments\/(condition|repair)"/);
   });
 
