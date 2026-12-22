@@ -36,10 +36,26 @@ test('map-shots workflow：用既有的起站外殼跑 map-shots 專案，只上
   assert.match(upload, /if-no-files-found: error/, '沒有截圖時上傳步驟必須失敗');
 });
 
-test('map-shots workflow 的逾時要容得下建置、示範種子與測試', async () => {
-  const text = await read('.github/workflows/map-shots.yml');
-  const minutes = Number(text.match(/timeout-minutes:\s*(\d+)/)[1]);
-  assert.ok(minutes >= 30 && minutes <= 60, `${minutes} 分鐘`);
+test('map-shots workflow 的逾時：最壞情況先由種子等待逾時，不是整個工作被中斷', async () => {
+  const minutes = Number((await read('.github/workflows/map-shots.yml')).match(/timeout-minutes:\s*(\d+)/)[1]);
+  const shell = await read('scripts/e2e/run-e2e.sh');
+  const seedWait = Number(shell.match(/PG_WAIT=1200/) ? 1200 : NaN);
+  assert.ok(Number.isFinite(seedWait), '找不到種子等待上限 PG_WAIT=1200');
+  const spec = await read('e2e/map-shots/search-map.shot.ts');
+  const tests = Number(spec.match(/VARIANTS = \[/) ? 2 : 0);
+  const shots = Number(spec.match(/test\.setTimeout\((\d+(?:_\d+)*)\)/)[1].replaceAll('_', '')) / 1000;
+  // 安裝與建置 15 分鐘 + 種子等待 + 兩個截圖測試的逾時
+  const worst = 15 + seedWait / 60 + (tests * shots) / 60;
+  assert.ok(worst < minutes, `最壞情況 ${worst} 分鐘，workflow 只有 ${minutes} 分鐘`);
+  assert.ok(seedWait / 60 + 15 < minutes, '種子等待逾時必須早於 workflow 逾時');
+});
+
+test('外殼等資料庫只認整行 ready，pg-socket-server 印的就是整行 ready', async () => {
+  const shell = await read('scripts/e2e/run-e2e.sh');
+  assert.match(shell, /wait_for "\$PG_LOG" ready "\$PG_WAIT" "\$PG_PID" -x/);
+  assert.match(shell, /grep -q \$\{5:-\} -- "\$2"/);
+  assert.match(await read('scripts/smoke/pg-socket-server.mjs'), /console\.log\('ready'\);/);
+  assert.match(await read('.gitignore'), /^\/map-shots-out\/$/m);
 });
 
 test('外殼：認得 map-shots，只有它會用示範種子，並放寬等資料庫的時間', async () => {

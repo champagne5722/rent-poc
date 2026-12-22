@@ -30,8 +30,9 @@ concurrency:
 jobs:
   map-shots:
     runs-on: ubuntu-latest
-    # 40 分鐘：安裝與正式建置約 15 分鐘，示範種子灌進記憶體資料庫最多 15 分鐘，截圖兩張約 5 分鐘
-    timeout-minutes: 40
+    # 50 分鐘：安裝與正式建置約 15 分鐘，等示範種子最多 20 分鐘（scripts/e2e/run-e2e.sh 的 PG_WAIT），兩個截圖測試各 5 分鐘上限共 10 分鐘。
+    # 最壞情況合計 45 分鐘，所以先由種子等待逾時報錯，不是整個工作被中斷
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

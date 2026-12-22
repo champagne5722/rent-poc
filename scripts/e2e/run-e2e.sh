@@ -72,9 +72,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-wait_for() { # 檔案 關鍵字 秒數 [行程編號：行程已結束就不再等]
+wait_for() { # 檔案 關鍵字 秒數 [行程編號：行程已結束就不再等] [grep 旗標：-x 只認整行]
   local n=0
-  until grep -q "$2" "$1" 2>/dev/null; do
+  until grep -q ${5:-} -- "$2" "$1" 2>/dev/null; do
     if [ -n "${4:-}" ] && ! kill -0 "$4" 2>/dev/null; then echo "行程已結束，不再等「$2」（$1）" >&2; tail -20 "$1" | node "$(dirname "$0")/filter-server-log.mjs" >&2; return 1; fi
     sleep 2; n=$((n + 2))
     if [ "$n" -ge "$3" ]; then echo "等不到「$2」（$1）" >&2; tail -20 "$1" | node "$(dirname "$0")/filter-server-log.mjs" >&2; return 1; fi
@@ -95,12 +95,14 @@ if [ "$SERVER" = start ]; then
 fi
 
 # map-shots（#1324，前台找租屋地圖的截圖）：資料庫先灌示範種子，和示範站同一份（scripts/e2e/seed-demo-in-process.mjs）。其他專案的資料庫不灌，維持全新。
-# 灌種子要幾分鐘，所以等 PGlite 準備好的時間放寬到 20 分鐘。
+# 灌種子要幾分鐘，所以等 PGlite 準備好的時間放寬到 20 分鐘。這個上限要小於 workflow 的 timeout-minutes 扣掉安裝與建置（約 15 分鐘）與截圖（約 10 分鐘），
+# 最壞情況才會先由這裡逾時報錯，不是整個工作被中斷（scripts/ci/workflows-map-shots.test.mjs 檢查）。
 PG_SEED=""; PG_WAIT=120
 [ "$PROJECT" = map-shots ] && { PG_SEED="E2E_SEED_DEMO=1"; PG_WAIT=1200; }
 env $PG_SEED PG_PORT=$PG_PORT node --max-old-space-size=6144 --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke/pg-socket-server.mjs > "$PG_LOG" 2>&1 &
 PG_PID=$!
-wait_for "$PG_LOG" ready "$PG_WAIT" "$PG_PID" || exit 1
+# 只認整行 ready（pg-socket-server.mjs 啟動完成才印）：灌種子的輸出若含 already 之類的字，不會提早放行
+wait_for "$PG_LOG" ready "$PG_WAIT" "$PG_PID" -x || exit 1
 
 OPERATOR_ENV=""
 [ "$PROJECT" = baseline ] || [ "$PROJECT" = flows ] || [ "$PROJECT" = visual ] || [ "$PROJECT" = walkthrough ] && OPERATOR_ENV="PLATFORM_OPERATOR_EMAILS=${BASELINE_OPERATOR_EMAIL:-e2e-operator@example.com}"

@@ -22,13 +22,22 @@ const TILE = /^https:\/\/tiles\.openfreemap\.org\/planet\/.+\.pbf(\?|$)/;
 export const isTileUrl = (url) => TILE.test(url);
 
 /**
- * 圖磚載入的判斷。events 是瀏覽器發出的請求結果，status 是 HTTP 狀態，連線失敗是 null。
+ * 圖磚載入的判斷。events 是瀏覽器發出的請求，status 是 HTTP 狀態，連線失敗是 null，還沒有結果是 undefined（不算成功也不算失敗）。
  * 沒有任何圖磚成功，或有圖磚失敗，都回傳說明；否則回傳 null。
  */
 export function tileProblem(events) {
   const tiles = events.filter((e) => isTileUrl(e.url));
-  const failed = tiles.filter((e) => e.status === null || e.status >= 400);
+  const failed = tiles.filter((e) => e.status === null || (e.status !== undefined && e.status >= 400));
   if (failed.length > 0) return `${failed.length} 張圖磚載入失敗（第一張狀態：${failed[0].status ?? '連線失敗'}）`;
-  if (tiles.length === 0) return '沒有載到任何圖磚，底圖是空的';
+  if (!tiles.some((e) => e.status !== undefined && e.status !== null && e.status < 400)) return '沒有載到任何圖磚，底圖是空的';
   return null;
+}
+
+/** 已發出請求、還沒有結果的圖磚張數。 */
+export const pendingTileCount = (events) => events.filter((e) => isTileUrl(e.url) && e.status === undefined).length;
+
+/** 還有圖磚沒回應就回傳說明（截圖前等不到時用），否則回傳 null。 */
+export function pendingProblem(events) {
+  const n = pendingTileCount(events);
+  return n > 0 ? `${n} 張圖磚沒有回應` : null;
 }

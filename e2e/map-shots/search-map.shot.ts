@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { devices, expect, test, type Browser, type BrowserContextOptions } from '@playwright/test';
 import { LISTINGS } from '../../src/lib/demo-seed/mock-data/listings';
-import { CAPTION, isTileUrl, pinProblem, pinTotal, tileProblem } from '../../scripts/ci/map-shots-core.mjs';
+import { CAPTION, isTileUrl, pendingProblem, pinProblem, pinTotal, tileProblem } from '../../scripts/ci/map-shots-core.mjs';
 
 // 前台「用地圖找租屋」的電腦版與手機版截圖（#1324，規格 #819、決定 #818）。
 // 只開沒有登入的公開頁 /rent/search，不填信箱、不讀驗證碼、不用任何密碼。資料是 run-e2e.sh map-shots 灌進資料庫的示範種子。
@@ -62,9 +62,22 @@ for (const variant of VARIANTS) {
     const context = await browser.newContext({ ...variant.options, baseURL: process.env.BASE_URL ?? 'http://localhost:3410' });
     try {
       const page = await context.newPage();
-      const requests: Array<{ url: string; status: number | null }> = [];
-      page.on('response', (r) => requests.push({ url: r.url(), status: r.status() }));
-      page.on('requestfailed', (r) => requests.push({ url: r.url(), status: null }));
+      // status：HTTP 狀態；連線失敗是 null；發出後還沒有結果是 undefined（scripts/ci/map-shots-core.mjs）
+      const requests: Array<{ url: string; status: number | null | undefined }> = [];
+      const byRequest = new Map<unknown, (typeof requests)[number]>();
+      page.on('request', (r) => {
+        const entry = { url: r.url(), status: undefined as number | null | undefined };
+        byRequest.set(r, entry);
+        requests.push(entry);
+      });
+      page.on('response', (r) => {
+        const entry = byRequest.get(r.request());
+        if (entry) entry.status = r.status();
+      });
+      page.on('requestfailed', (r) => {
+        const entry = byRequest.get(r);
+        if (entry) entry.status = null;
+      });
 
       await page.goto('/rent/search', { waitUntil: 'load' });
       await expect(page.getByRole('region', { name: '租屋地圖' })).toBeVisible();
@@ -84,7 +97,9 @@ for (const variant of VARIANTS) {
       };
       await expect.poll(async () => pinProblem(EXPECTED, await labels()) ?? 'ok', { timeout: 30_000, message: `公開刊登 ${EXPECTED} 間必須都標在地圖上` }).toBe('ok');
 
-      // 等字型與最後幾張圖磚畫完。networkidle 等不到時（圖磚或字型請求還在跑）不算失敗，由下面的圖磚檢查把關
+      // 截圖前還有圖磚沒回應就等到有結果；等 30 秒仍沒有就失敗，寫出幾張沒回應
+      await expect.poll(() => pendingProblem(requests) ?? 'ok', { timeout: 30_000, message: '截圖前圖磚必須都有結果' }).toBe('ok');
+      // 等字型與最後幾張圖磚畫完。networkidle 等不到時不算失敗，由圖磚檢查把關
       await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(2_000);
@@ -100,7 +115,7 @@ for (const variant of VARIANTS) {
       const shot = await page.screenshot();
       writeFileSync(target, await addCaption(browser, shot, view.width, view.height, variant.options.deviceScaleFactor ?? 1));
 
-      const tiles = requests.filter((r) => r.status !== null && r.status < 400 && isTileUrl(r.url)).length;
+      const tiles = requests.filter((r) => r.status != null && r.status < 400 && isTileUrl(r.url)).length;
       writeFileSync(path.join(OUT, `${variant.file}.txt`), `${variant.name}\n標在地圖上：${pinned} 間（預期至少 ${EXPECTED}）\n載到的圖磚：${tiles} 張\n註明：${CAPTION}\n`);
     } finally {
       await context.close();
