@@ -29,6 +29,14 @@ describe('applyAssignmentReadback', () => {
     expect(next).toMatchObject({ mandataryName: '公司名', mandataryEmail: 'r@co.tw', rent: 1, broker: { name: '新經紀人', certificateNo: 'Y' }, mandatary: { taxId: '87654321' } });
   });
 
+  it('使用者可填的欄位保留畫面上的值：受託人代表人、地址、電話；管理人員地址、電話；經紀人電話、地址', () => {
+    const mgmt = applyAssignmentReadback('management', { manager: { name: '舊', mailingAddress: '畫面地址', phone: '0911' }, mandatary: { entityName: '舊', representative: '畫面代表人', registeredAddress: '畫面營業地', phone: '02' } }, { manager: { name: '陳管理', certificateNo: 'C', email: 'm@co.tw', mailingAddress: '舊存的', phone: '0' }, mandatary: { entityName: '新公司', representative: '舊存的', registeredAddress: '舊存的', phone: '0' } }, ['party_b']) as Record<string, Record<string, string>>;
+    expect(mgmt.manager).toEqual({ name: '陳管理', certificateNo: 'C', email: 'm@co.tw', mailingAddress: '畫面地址', phone: '0911' });
+    expect(mgmt.mandatary).toEqual({ entityName: '新公司', representative: '畫面代表人', registeredAddress: '畫面營業地', phone: '02' });
+    const letting = applyAssignmentReadback('letting_mandate', { broker: { name: '舊', phone: '0922', mailingAddress: '畫面地址' } }, { broker: { name: '新經紀人', certificateNo: 'Y', phone: '舊存的' } }, ['party_b']) as Record<string, Record<string, string>>;
+    expect(letting.broker).toEqual({ name: '新經紀人', certificateNo: 'Y', phone: '0922', mailingAddress: '畫面地址' });
+  });
+
   it('租賃（沒有執業人員欄位）：原樣不動', () => {
     const prev = { landlordName: '王', landlordEmail: 'a@b' };
     expect(applyAssignmentReadback('lease', prev, { landlordName: '別人' }, [])).toEqual(prev);
