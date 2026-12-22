@@ -16,7 +16,7 @@
 #   已知極小的窗口：兩個等待者同時清除同一個已死持有者的鎖。鎖只在幾個 docker 指令的時間內持有。
 #   拿不到鎖時不刪除（寧可留下容器，也不誤刪別人在用的）。
 #
-# 移除容器一律帶 -v（#1308）：postgres 映像宣告了資料目錄的匿名儲存區，不帶 -v 時容器刪了、資料區留在磁碟上。
+# 移除容器一律帶 -v（#1308）：postgres 映像宣告了資料目錄的匿名儲存區，不帶 -v 時容器刪了、匿名儲存區留在磁碟上。
 #   -v 只刪匿名儲存區，不動有名稱的儲存區。
 #
 # 環境變數：
@@ -83,7 +83,7 @@ pgc_acquire() {
   if echo "$running" | grep -qx "$name"; then
     echo "重用執行中的容器 $name"
   else
-    docker rm -f -v "$name" >/dev/null 2>&1   # -v：舊容器的匿名資料區一起清（#1308）
+    docker rm -f -v "$name" >/dev/null 2>&1   # -v：舊容器的匿名儲存區一起清（#1308）
     if ! docker run --name "$name" -d -p "$port:5432" -e POSTGRES_PASSWORD=pw postgres:18 >/dev/null; then
       rm -f "$users/$me"; _pgc_unlock "$base.lock"; return 70
     fi
