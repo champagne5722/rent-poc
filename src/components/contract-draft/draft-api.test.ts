@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchContractFields, fetchPractitioners, savePractitioners, fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 草稿續編打既有 API 的請求（#949）。檢查全在 API，這裡只確認送出的內容與錯誤換成一句話。
 
@@ -131,5 +131,34 @@ describe('fetchDraftReadback', () => {
   it('讀不到回 undefined', async () => {
     expect(await fetchDraftReadback('C1', vi.fn().mockResolvedValue(fail('x')))).toBeUndefined();
     expect(await fetchDraftReadback('C1', vi.fn().mockRejectedValue(new Error('x')))).toBeUndefined();
+  });
+});
+
+describe('執業人員的指派（#1282）', () => {
+  const list = [{ slot: 's1', entityId: 'E1', practitionerId: 'P1', partySignerId: 'S1' }];
+
+  it('PUT /api/contracts/[id]/practitioners，body 是 { assignments }', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok());
+    expect(await savePractitioners('C1', list, fetcher)).toEqual({ ok: true });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/practitioners', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ assignments: list }) }));
+  });
+
+  it('被擋下時回 API 的原因；網路失敗說明沒存下來', async () => {
+    expect(await savePractitioners('C1', list, vi.fn().mockResolvedValue(fail('所選的執業人員不在這個席位的候選清單內')))).toEqual({ ok: false, message: '所選的執業人員不在這個席位的候選清單內' });
+    expect(await savePractitioners('C1', list, vi.fn().mockRejectedValue(new Error('x')))).toEqual({ ok: false, message: '網路連線失敗，執業人員的指派還沒有存下來' });
+  });
+
+  it('讀選項與目前的指派：回 data；讀不到回 null', async () => {
+    const data = { options: { available: true, registryKind: 'live', seats: [] }, assignments: [], printed: {}, evaluation: { ok: true, reasons: [], notices: [], merges: [] } };
+    const fetcher = vi.fn().mockResolvedValue(ok({ data }));
+    expect(await fetchPractitioners('C1', fetcher)).toEqual({ ok: true, payload: data });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/practitioners');
+    expect(await fetchPractitioners('C1', vi.fn().mockResolvedValue(fail('找不到合約')))).toEqual({ ok: false, message: '找不到合約' });
+    expect(await fetchPractitioners('C1', vi.fn().mockRejectedValue(new Error('x')))).toEqual({ ok: false, message: '網路連線失敗，讀不到執業人員的候選清單' });
+  });
+
+  it('指派之後讀回合約欄位，當事人欄位才會跟著換', async () => {
+    expect(await fetchContractFields('C1', vi.fn().mockResolvedValue(ok({ data: { fields: { landlordName: '王' } } })))).toEqual({ landlordName: '王' });
+    expect(await fetchContractFields('C1', vi.fn().mockResolvedValue(fail('x')))).toBeUndefined();
   });
 });

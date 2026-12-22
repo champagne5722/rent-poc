@@ -8,7 +8,10 @@ import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { SendCheckReason } from '@/lib/contracts/send-check';
 import { draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from '@/lib/contract-draft/send-blockers';
-import { buildDraftSpec, SIGNATURE_ANCHOR, TENANT_EMAIL_ANCHOR, type FieldSpec, type TenantLock } from '@/lib/contract-draft/spec';
+import { assignmentsToSave } from '@/lib/contract-draft/practitioner-save';
+import { partyOf, withParty } from '@/lib/contract-types';
+import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
+import { buildDraftSpec, PRACTITIONER_ANCHOR, SIGNATURE_ANCHOR, TENANT_EMAIL_ANCHOR, type FieldSpec, type TenantLock } from '@/lib/contract-draft/spec';
 import { saveStatusText } from '@/lib/contract-draft/save-status';
 import { tenantEmailCorrectedNotice, tenantEmailReadback } from '@/lib/contract-draft/tenant-email-readback';
 import { touchedAfterBlur, touchedAfterEdit } from '@/lib/contract-draft/touched';
@@ -21,11 +24,12 @@ import type { PdfPageMap } from '@/lib/pdf-layout';
 import { evaluateRouting } from '@/lib/signature-routing';
 import type { Contract, ManagementContractFields, SignatureField } from '@/lib/types';
 import DraftFormView from './DraftFields';
+import PractitionerArea, { type PractitionerAreaState } from './PractitionerArea';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
 import { afterRecorded, afterReviewReadback, decideReviewCommit, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
-import { fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchContractFields, fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
 // - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在動作旁（role=status）。
@@ -34,6 +38,8 @@ import { fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFiel
 // - 標的與平台帶入、委託人自己填的欄位不能改（#948），列在唯讀區。租賃與轉租的承租人姓名與 Email 例外，草稿階段能填（#1281）；
 //   Email 格式不對時這一欄存成空白（草稿不留舊地址），畫面保留使用者打的字，狀態文字說草稿目前沒有承租人 Email，送簽前缺項也算它缺。
 // - 審閱期的交付日走自己的 API（記錄時檢查日期）；只有契約內容（欄位）改動時資料庫會清掉交付日，所以欄位存檔後讀回；簽名框存檔不讀回（#1071、#1075）。
+// - 執業人員簽章區（#1282）：需要執業人員簽章的合約，在簽署區之前選執業主體、當事人簽署人與執業人員。三項選完立刻存（走自己的 API），
+//   存完重讀候選清單與合約欄位：包租業等由簽署人帶入的當事人姓名與 Email 由伺服端補，畫面讀回來，Email 不顯示。
 // 簽署區（每位簽署人的簽名框）與 PDF 預覽是 #950：簽名框自己一個存檔排程（只送 signature_fields），欄位存完後預覽重新讀 PDF。
 // 簽名框缺漏和欄位缺項是同一份送簽前缺項（lib/contract-doc/signature-blockers）。確認送簽是 #951。
 
@@ -138,6 +144,12 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [check, setCheck] = useState<SendCheckResult | null>(initialCheck);
   const [checkVersion, setCheckVersion] = useState(0);
   const [checkedVersion, setCheckedVersion] = useState(0);
+
+  // 執業人員簽章區（#1282）：候選清單與目前的指派在載入後讀；選完才存，存完重讀
+  const [practState, setPractState] = useState<PractitionerAreaState>({ status: 'loading' });
+  const [assignments, setAssignments] = useState<PractitionerAssignmentInput[]>([]);
+  const [practBusy, setPractBusy] = useState(false);
+  const [practError, setPractError] = useState<string | null>(null);
 
   const current = useMemo(
     () =>
@@ -265,6 +277,52 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
     },
     [contract.id, saver, sigSaver, recordRevision],
+  );
+
+  const applyPractitioners = useCallback((result: Awaited<ReturnType<typeof fetchPractitioners>>) => {
+    if (!result.ok) {
+      setPractState({ status: 'unavailable', message: result.message });
+      return null;
+    }
+    setPractState({ status: 'ready', payload: result.payload });
+    setAssignments(result.payload.assignments);
+    return result.payload;
+  }, []);
+  const loadPractitioners = useCallback(async () => applyPractitioners(await fetchPractitioners(contract.id)), [contract.id, applyPractitioners]);
+
+  useEffect(() => {
+    void fetchPractitioners(contract.id).then((result) => {
+      applyPractitioners(result);
+      // 缺項連結帶 #practitioner-area 進來時，這一區要等資料到了才有；到了再捲過去
+      if (window.location.hash === `#${PRACTITIONER_ANCHOR}`) document.getElementById(PRACTITIONER_ANCHOR)?.scrollIntoView({ block: 'center' });
+    });
+  }, [contract.id, applyPractitioners]);
+
+  const onAssign = useCallback(
+    async (next: PractitionerAssignmentInput[]) => {
+      setAssignments(next);
+      setPractError(null);
+      if (practState.status !== 'ready') return;
+      const toSave = assignmentsToSave(practState.payload.options, next);
+      if (!toSave) return;
+      setPractBusy(true);
+      const result = await savePractitioners(contract.id, toSave);
+      if (!result.ok) {
+        setPractBusy(false);
+        setPractError(result.message);
+        return;
+      }
+      const [payload, remote] = await Promise.all([loadPractitioners(), fetchContractFields(contract.id)]);
+      setPractBusy(false);
+      // 由簽署人帶入的當事人：把伺服端補進的姓名與 Email 讀回來。Email 只放在狀態裡算缺項，畫面不顯示
+      const roles = payload?.options.available ? payload.options.seats.flatMap((seat) => (seat.partyRole ? [seat.partyRole] : [])) : [];
+      if (remote && roles.length > 0) {
+        setFields((prev) => roles.reduce((acc, role) => withParty({ contract_type: contract.contract_type, fields: acc as never }, role, partyOf({ contract_type: contract.contract_type, fields: remote as never }, role)) as unknown as Record<string, unknown>, prev));
+      }
+      setPdfVersion((v) => v + 1);
+      setCheckVersion((v) => v + 1);
+    },
+    [contract.id, contract.contract_type, practState, loadPractitioners],
   );
 
   // 存檔完成後重新讀送簽前檢查。較舊的回應不蓋掉較新的
@@ -449,6 +507,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>
+      <PractitionerArea contractType={contract.contract_type} state={practState} assignments={assignments} onChange={(next) => void onAssign(next)} readOnly={readOnly} error={practError} busy={practBusy} />
       <section id={SIGNATURE_ANCHOR} tabIndex={-1} aria-labelledby="sec-signature" className="flex flex-col gap-3">
         <h2 id="sec-signature" className="min-h-9 border-b text-sm font-medium leading-9">
           簽署區與預覽

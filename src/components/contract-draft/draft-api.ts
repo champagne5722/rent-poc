@@ -1,5 +1,7 @@
 import type { SendCheckReason } from '@/lib/contracts/send-check';
 import type { MandateScope } from '@/lib/mandate-schedule';
+import type { PractitionerPayload } from '@/lib/practitioner-assignment/payload';
+import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import type { SignatureField } from '@/lib/types';
 
 // 草稿續編的請求（#949）。打既有的 API：PUT /api/contracts/[id]、PUT /api/contracts/[id]/mandate-items、
@@ -130,5 +132,39 @@ export async function fetchSendCheck(id: string, method: 'online' | 'paper', fet
     return { sendable: body.data.sendable, reasons: body.data.reasons as SendCheckReason[] };
   } catch {
     return null;
+  }
+}
+
+/** 執業人員的指派（#1282）：整批取代。API 檢查人選與權限，這裡只把原因換成一句話。 */
+export async function savePractitioners(id: string, assignments: readonly PractitionerAssignmentInput[], fetcher: typeof fetch = fetch): Promise<Result> {
+  const sent = await send(`/api/contracts/${enc(id)}/practitioners`, 'PUT', { assignments }, fetcher);
+  if (!sent) return { ok: false, message: '網路連線失敗，執業人員的指派還沒有存下來' };
+  if (!sent.response.ok) return { ok: false, message: typeof sent.json.error === 'string' ? sent.json.error : '執業人員的指派儲存失敗，請再試一次' };
+  return { ok: true };
+}
+
+export type PractitionersResult = { ok: true; payload: PractitionerPayload } | { ok: false; message: string };
+
+/** 候選清單、目前的指派與兼任提示。候選清單只有姓名，不含 Email（API 保證）。 */
+export async function fetchPractitioners(id: string, fetcher: typeof fetch = fetch): Promise<PractitionersResult> {
+  try {
+    const response = await fetcher(`/api/contracts/${enc(id)}/practitioners`);
+    const body = (await response.json().catch(() => ({}))) as { data?: PractitionerPayload; error?: string };
+    if (!response.ok || !body.data) return { ok: false, message: typeof body.error === 'string' ? body.error : '讀不到執業人員的候選清單' };
+    return { ok: true, payload: body.data };
+  } catch {
+    return { ok: false, message: '網路連線失敗，讀不到執業人員的候選清單' };
+  }
+}
+
+/** 合約目前的欄位。指派之後，當事人的姓名與 Email 由伺服端補進欄位，畫面讀回來才一致。讀不到回 undefined。 */
+export async function fetchContractFields(id: string, fetcher: typeof fetch = fetch): Promise<Record<string, unknown> | undefined> {
+  try {
+    const response = await fetcher(`/api/contracts/${enc(id)}`);
+    if (!response.ok) return undefined;
+    const body = (await response.json()) as { data?: { fields?: Record<string, unknown> } };
+    return body.data?.fields;
+  } catch {
+    return undefined;
   }
 }
