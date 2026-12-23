@@ -208,3 +208,19 @@ test('shorten：只留摘要行或最後幾行', () => {
   assert.deepEqual(shorten('a\nTests  1 passed\nb', { grep: /Tests / }), ['Tests  1 passed']);
   assert.deepEqual(shorten('a\nb\nc\n', { tail: 2 }), ['b', 'c']);
 });
+
+test('collectChanges：指定 ref 時以它為基準，只算那之後的改動', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'verify-scope-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'work');
+    writeFileSync(path.join(dir, 'a.txt'), '1');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'x');
+    writeFileSync(path.join(dir, 'b.txt'), '1');
+    const got = collectChanges(dir, 'HEAD');
+    assert.equal(got.ok, true);
+    assert.deepEqual(got.changes.map((c) => c.path), ['b.txt']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

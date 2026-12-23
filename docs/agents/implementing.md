@@ -23,6 +23,7 @@
 | `npm run verify:full` | 型別檢查、完整 vitest、完整 lint、被忽略檔案檢查 | 本機不要求跑，CI 會跑；合併前仍必須通過 CI 的完整檢查 |
 
 - 範圍由程式算，不由工人挑：`scripts/ci/verify-scope.mjs`。「改動」是這個分支相對 `origin/dev` 的共同祖先的差異，含已提交、已暫存、未暫存與未追蹤的檔。
+- 量測或除錯時，環境變數 `VERIFY_BASE_REF` 可改基準（預設 `origin/dev`；`HEAD` 代表只看還沒提交的改動）。平常不用。
 - 「有關的測試」用 CI 的 `test-related` 工作同一份算法（`scripts/ci/affected.mjs` 的 `relatedInputs`），加上改到的 `scripts/**/*.test.mjs`（用 `node --test` 跑），以及有同名測試檔的 `scripts` 程式。
 - 算不出範圍時（改到共用設定、資料庫結構、測試環境、CI 設定，改到沒有對應測試的 `scripts` 程式，或讀不到改動清單），印出「範圍無法判斷，完整測試交給合併前檢查」和原因，並至少跑改到的測試檔。完整測試由 CI 補。
 - 沒有相關的測試時，印出「沒有相關的測試」，結束碼 0。型別檢查照跑。

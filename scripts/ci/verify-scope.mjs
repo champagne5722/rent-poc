@@ -100,7 +100,8 @@ export function collectChanges(root, ref = 'origin/dev') {
 
 /** 真實環境的範圍：讀 git，用 affected.mjs 算有關的測試。 */
 export async function computeScope(root) {
-  const got = collectChanges(root);
+  // VERIFY_BASE_REF：量測或除錯時改基準（例如 HEAD 代表只看還沒提交的改動）。預設 origin/dev
+  const got = collectChanges(root, process.env.VERIFY_BASE_REF || undefined);
   if (!got.ok) return { mode: 'unknown', vitestFiles: [], nodeTests: [], lintFiles: [], reasons: [got.reason], message: MSG_UNKNOWN };
   const { relatedInputs } = await import('./affected.mjs');
   return decideScope({ changes: got.changes, related: (changes) => relatedInputs({ root, changes }), exists: (p) => existsSync(path.join(root, p)) });
