@@ -7,6 +7,7 @@ import {
   REVIEW_PERIOD_OPEN_CODE,
   isCalendarDate,
   reviewGate,
+  reviewDeliveryBeforeChangeMessage,
   reviewGateApplies,
   reviewSignableOn,
   type ReviewGateCode,
@@ -22,6 +23,8 @@ export const REVIEW_DELIVERY_TEXT = {
   record: '記錄交付日',
   rerecord: '重新記錄交付日',
   cleared: '內容已改動，請重新記錄交付日',
+  /** 契約內容改動過：說明下限與原因（#1312）。日期由呼叫端格式化。 */
+  earliest: (changedOn: string) => `契約內容在交付後於 ${changedOn} 改動過，改動前的條款對方沒有看過，交付日最早能填這一天。`,
   unrecorded: '尚未記錄交付日，記錄後才能送簽。',
   unrecordedOptional: '尚未記錄交付日。',
   ready: '審閱期已滿，能送簽。',
@@ -168,11 +171,14 @@ export function reviewDeliveryState(input: { contractType: ContractType; deliver
 /**
  * 交付日欄位的輸入檢查。回傳錯誤文字，沒有問題回 null。
  * @param today 台北日期的今天（YYYY-MM-DD）。
+ * @param changedAfterDeliveryOn 記錄過交付日之後，契約內容最後一次改動的台北日期。沒有下限是 null。
  */
-export function deliveryDateInputIssue(value: string, today: string): string | null {
+export function deliveryDateInputIssue(value: string, today: string, changedAfterDeliveryOn?: string | null): string | null {
   if (!value) return REVIEW_DELIVERY_ERRORS.empty;
   if (!isCalendarDate(value)) return REVIEW_DELIVERY_ERRORS.invalid;
   if (value > today) return REVIEW_DELIVERY_ERRORS.future;
+  // 記錄過交付日之後內容又改動：不得早於最後改動日（#1312）。還沒記錄過沒有下限
+  if (changedAfterDeliveryOn && value < changedAfterDeliveryOn) return reviewDeliveryBeforeChangeMessage(changedAfterDeliveryOn);
   return null;
 }
 

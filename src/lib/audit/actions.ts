@@ -226,6 +226,10 @@ export const AUDIT_ACTIONS = [
   'paper_signing.link_issue', // 重發一個席位的確認連結（舊連結同時作廢）。payload 放合約 ID、紙本簽署登記 ID、新連結 ID 與被作廢的舊連結 ID
   'paper_signing.link_revoke', // 作廢一個確認連結。payload 放合約 ID、紙本簽署登記 ID 與連結 ID
 
+  // 簽署任務的重寄與取得連結（#1292）：合約、附件二、不動產說明書等所有簽署標的共用。物件是簽署標的。payload 只放標的種類、標的 ID 與簽署人角色，不放 Email、姓名與連結
+  'signing.resend', // 業者重寄簽署通知給當前待簽方，點點簽回報成功後才寫
+  'signing.link_issue', // 業者取得當前簽署人的簽署連結（連結能代簽），服務商回傳連結後才寫
+
   // 點交證明在系統外完成（MIL-254）：payload 只放案件 ID、點交紀錄 ID 與是否附掃描檔，不放備註、檔名與掃描檔的 key
   'inspection_certificate.external_complete', // 業者記錄點交證明在系統外完成，案件進入結算中
   'inspection_certificate.external_scan_read', // 主辦組織的成員讀掃描檔，在讀檔之前寫入。payload 放案件 ID 與點交紀錄 ID

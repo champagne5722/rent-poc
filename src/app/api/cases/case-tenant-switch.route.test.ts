@@ -15,6 +15,7 @@ import { actAs, actAsContext, setupRouteDb, type RouteDb } from '@/lib/pg/route-
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
+import { taipeiDateOf } from '@/lib/review-period';
 import { contractSubject } from '@/lib/signing-module';
 import type { Contract, LeaseContract } from '@/lib/types';
 import { POST as copy } from '../contracts/[id]/copy/route';
@@ -254,6 +255,7 @@ describe('更正同一位承租人的 Email 之後', () => {
   it('複製之後才更正：記錄交付日時草稿帶入更正後的 Email，邀請寄給更正後的 Email，成員不變', async () => {
     const { caseId, next, before } = await copiedThenCorrected();
     expect((await fieldsOf(next)).tenantEmail).toBe(A);
+    // 第一次記錄：帶入更正後的 Email 不設下限，平台外的舊日期（send 記的是 2026-01-01）不會被擋下（#1312）
     await sendOk(next);
     expect((await fieldsOf(next)).tenantEmail).toBe(B);
     expect(await invited(next)).toEqual([B]);
@@ -270,9 +272,32 @@ describe('更正同一位承租人的 Email 之後', () => {
     const { check } = await checkThenSend(next);
     expect(check.reasons.map((r) => r.code)).toEqual(['review_not_delivered']);
     expect(await invited(next)).toEqual([]);
-    await sendOk(next);
-    expect(await invited(next)).toEqual([B]);
+    // 記錄過之後帶入更正後的 Email 是內容改動：重新交付不得早於今天（#1312）。第一次記錄時帶入不設下限，見上一題
+    await expect(deliverDraft(next)).rejects.toThrow('最早能填');
+    await deliverDraft(next, taipeiDateOf(new Date()));
+    expect((await fieldsOf(next)).tenantEmail).toBe(B);
+    // 今天才交付，審閱期還沒滿：送不出去，也就不會寄給任何人
+    expect((await checkThenSend(next)).check.reasons.map((r) => r.code)).toEqual(['review_period_open']);
+    expect(await invited(next)).toEqual([]);
     await expectShutOut(A, caseId);
+  });
+
+  it('記錄交付日之後才更正、再填早於今天的日期被擋下：資料庫整筆回滾，Email 與交付日都留原樣，畫面不會看到清空一半的草稿（#1312）', async () => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await deliverDraft(next);
+    await correctOk(caseId, A, B);
+    const before = (await inA((tx) => getContract(tx, next))) as LeaseContract;
+    expect(before.review_delivered_on).toBe('2026-01-01');
+    expect(before.changed_after_delivery_on ?? null).toBeNull();
+
+    await expect(deliverDraft(next, '2026-01-02')).rejects.toThrow('400');
+
+    const after = (await inA((tx) => getContract(tx, next))) as LeaseContract;
+    expect(after.review_delivered_on).toBe('2026-01-01');
+    expect(after.fields.tenantEmail).toBe(A);
+    expect(after.changed_after_delivery_on ?? null).toBeNull();
   });
 
   it('預覽的 PDF 印更正後的 Email：業者交付的合約和送簽的相同', async () => {

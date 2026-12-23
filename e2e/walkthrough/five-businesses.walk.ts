@@ -25,7 +25,7 @@ import {
 } from '../helpers/business';
 import { visit } from '../helpers/ui';
 import {
-  backToDocument, chooseOnline, expectAssigned, expectReviewCleared, expectSendable, fillConditionAnnex, fillFields, fillRepairAnnex, finishDraft, openEditor, pickAll, pickEntityOnly,
+  backToDocument, chooseOnline, expectAssigned, expectOldReviewDateBlocked, expectReviewCleared, expectSendable, fillConditionAnnex, fillFields, fillRepairAnnex, finishDraft, openEditor, pickAll, pickEntityOnly,
   placeSignatureBoxes, recordReviewDate, unitEntries, type FieldEntry,
 } from './draft-ui';
 import { loadTarget, type WalkTarget } from './target';
@@ -456,6 +456,15 @@ test('包租', async ({ browser }) => {
     }, { shot: true, shotId: 'leave-notice-list' });
     await b.step('草稿：指派執業人員，選完並存好', 'screen', () => pickAll(pp), { shot: true, shotId: 'practitioner-saved', timeoutMs: 240_000 });
     await b.step('草稿：指派存完後，交付日被清空，畫面跟著更新（清空就是通過，沒清空就是失敗；選填，不重填）', 'screen', () => expectReviewCleared(pp), { shot: true, shotId: 'review-cleared-after-assign' });
+    // 清空之後不得填回舊日期（#1312）：對方沒有看過改動後的條款。畫面寫原因與最早能填的日期，欄位維持空白，沒有替代分支
+    await b.step('草稿：填回改動前的舊日期，被擋下並說明最早能填的日期', 'screen', () => expectOldReviewDateBlocked(pp, REVIEW_DATE()), { shot: true, shotId: 'review-old-date-blocked' });
+    await b.step('草稿：記錄交付契約全文的日期（包租選填，改動日當天）', 'screen', () => recordReviewDate(pp, taipeiDate(0)), { shot: true });
+    // 改租期迄日（欄位內容改動），資料庫觸發器清空交付日，畫面寫「內容已改動，請重新記錄交付日」；重填改動日當天可以記錄
+    await b.step('草稿：改租期迄日後，交付日被清空，畫面跟著更新', 'screen', async () => {
+      await fillFields(pp, [{ path: ['endDate'], value: taipeiDate(3 * 365 + 1) }]);
+      await expectReviewCleared(pp);
+    }, { shot: true, shotId: 'review-cleared-after-edit', timeoutMs: 300_000 });
+    await b.step('草稿：記錄交付契約全文的日期（改動後重填）', 'screen', () => recordReviewDate(pp, taipeiDate(0)), { shot: true });
     await b.step('草稿：重新整理後指派還在', 'screen', async () => {
       await pp.reload();
       await expect(pp.getByRole('heading', { name: '簽署區與預覽' })).toBeVisible({ timeout: 60_000 });
@@ -624,14 +633,9 @@ test('委託租賃', async ({ browser }) => {
       return base.map((e) => (e.path.join('.') === 'termStart' ? { ...e, value: taipeiDate(0) } : e.path.join('.') === 'termEnd' ? { ...e, value: taipeiDate(180) } : e));
     }), { shot: true, timeoutMs: 360_000 });
     await b.step('草稿：指派執業人員，選完並存好', 'screen', () => pickAll(pp), { shot: true, timeoutMs: 240_000 });
-    await b.step('草稿：記錄交付契約全文的日期', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
-    // 改租期迄日（欄位內容改動），資料庫觸發器清空交付日（db/migrations/0350_review_delivery_content_only.sql），畫面寫「內容已改動，請重新記錄交付日」
-    await b.step('草稿：改租期迄日後，交付日被清空，畫面跟著更新', 'screen', async () => {
-      await fillFields(pp, [{ path: ['termEnd'], value: taipeiDate(181) }]);
-      await expectReviewCleared(pp);
-    }, { shot: true, shotId: 'review-cleared-after-edit', timeoutMs: 300_000 });
-    await b.step('草稿：記錄交付契約全文的日期（重填）', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
     await b.step('草稿：放簽名框', 'screen', () => placeSignatureBoxes(pp), { shot: true, timeoutMs: 240_000 });
+    // 內容都填完才記錄交付日：記錄之後再改內容，交付日會被清空，重新記錄不得早於改動日（#1312）。清空與重填的驗證在包租
+    await b.step('草稿：記錄交付契約全文的日期', 'screen', () => recordReviewDate(pp, REVIEW_DATE()), { shot: true });
     await b.step('草稿：沒有缺項，儲存並回到文件頁', 'screen', async () => {
       await expectSendable(pp);
       await finishDraft(pp, contractId);

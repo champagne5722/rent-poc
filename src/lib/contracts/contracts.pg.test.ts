@@ -73,6 +73,7 @@ describe.skipIf(!adminUrl)('合約 repository（真實 PostgreSQL）', () => {
       // 審閱期（MIL-242）：新草稿沒有交付日
       review_delivered_on: null,
       review_delivered_at: null,
+      changed_after_delivery_on: null,
       // 新草稿的簽署方式是「還沒選」（#1137）
       signing_method: null,
       created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),

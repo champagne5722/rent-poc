@@ -226,13 +226,14 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
       if (contract.signature_fields.length === 0 || copied) {
         s.setClock(prepareAtOf(plan));
         await ensureCoOwnerConsents(ctx, rec, new Date(prepareAtOf(plan).getTime() - 3_600_000));
-        await fillAndDeliver(s, contractId, await input.patch(s, contractId), { deliveredOn: plan.deliveredOn, sentAt: plan.sentAt, signedAt: [] }, prepareAtOf(plan));
+        // 交付日排在指派之後記：指派改欄位，記錄過的交付日會被清空，重記的日期不得早於改動日（#1312）
+        await fillAndDeliver(s, contractId, await input.patch(s, contractId), { sentAt: plan.sentAt, signedAt: [] }, prepareAtOf(plan));
         acted = true;
       }
       // 指派不和填欄位綁在一起：上次停在兩者之間時，重跑要補得上
       s.setClock(prepareAtOf(plan));
       await assignPractitioners(ctx, s, contractId, rec, prepareAtOf(plan));
-      // 指派改了欄位，交付日被資料庫清空：重記
+      // 內容（含指派）都改完才記交付日；已經記過的（上次跑到一半）不重記
       const redelivered = await s.inOrg(async (tx) => (await getContract(tx, contractId))!.review_delivered_on === null && (await setReviewDelivery(tx, contractId, plan.deliveredOn), true));
       acted ||= redelivered;
       if (plan.disclosure) {

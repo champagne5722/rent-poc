@@ -264,6 +264,19 @@ export async function expectReviewCleared(page: Page): Promise<void> {
   await expect(page.locator('#f-review-delivery'), '交付日欄位回到空白').toHaveValue('');
 }
 
+/**
+ * 清空之後填回改動前的舊日期（#1312）：被擋下，畫面寫原因與最早能填的日期，欄位沒有記錄（沒有「交付日」那一列）。
+ * 擋下就是通過，記錄成功就是失敗。
+ */
+export async function expectOldReviewDateBlocked(page: Page, date: string): Promise<void> {
+  const input = page.locator('#f-review-delivery');
+  const field = input.locator('xpath=..');
+  await input.fill(date);
+  await input.press('Enter');
+  await expect(field.getByRole('alert').filter({ hasText: '最早能填' }), '填回舊日期被擋下，說明最早能填的日期').toBeVisible({ timeout: 30_000 });
+  await expect(field.locator('dd'), '沒有記錄交付日').toHaveCount(0);
+}
+
 export async function expectSendable(page: Page): Promise<void> {
   try {
     await expect(page.getByText('沒有缺項，可以回到文件頁送簽。')).toBeVisible({ timeout: 60_000 });
