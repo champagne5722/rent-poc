@@ -633,12 +633,35 @@ test('#1360 全站畫面的依據也用同一個比法', async () => {
   assert.match(r.reason, /全站畫面沿用 run 1/);
 });
 
-test('#1360 ci-deploy.yml 的 run-name：pull_request 帶合併 commit，其他事件維持看得懂的標題', () => {
+// 只改畫面的依據：test-related 的範圍來自 git diff HEAD^1 HEAD，所以測過的合併 commit 的第一個 parent 也要和這次相同
+const uiMergeTested = ({ xFirstParent }) => {
+  const x = MERGE_X;
+  const base = fakeApi({
+    commits: { M: { tree: 'T', parents: ['P', 'Q'] }, P: { tree: 'TP' }, Q: { tree: 'TQ' }, [x]: { tree: 'T', parents: [xFirstParent, 'Q'] } },
+    runs: { P: [{ id: 1, jobs: tested }], Q: [{ id: 2, event: 'pull_request', title: prTitle(), jobs: uiRun }] },
+  });
+  return async (path) => (path.includes('/compare/') ? { files: [{ filename: 'src/components/reui/ui/button.tsx' }] } : base(path));
+};
+
+test('#1360 只改畫面：測過的合併 commit 的第一個 parent 相同：沿用畫面的結果', async () => {
+  const r = await plan({ env: devPush, api: uiMergeTested({ xFirstParent: 'P' }) });
+  assert.deepEqual(decisions(r), [false, false, false, 'none', false, true, true]);
+  assert.match(r.reason, /run 2/);
+});
+
+test('#1360 只改畫面：tree 相同但第一個 parent 不同：補跑畫面的部分', async () => {
+  const r = await plan({ env: devPush, api: uiMergeTested({ xFirstParent: 'P2' }) });
+  assert.deepEqual(decisions(r), [true, false, true, 'affected', true, true, true]);
+});
+
+test('#1360 完整測試的依據不要求第一個 parent 相同（它測整份內容）', async () => {
+  const api = testedMergeApi({ xParents: ['D2', 'H'] });
+  const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'dev' }, api });
+  assert.deepEqual([r.static, r.test, r.reuse], [false, false, true]);
+});
+
+test('#1360 ci-deploy.yml 的 run-name：pull_request 帶合併 commit，其他事件用 GitHub 的預設標題', () => {
   const yml = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../.github/workflows/ci-deploy.yml'), 'utf8');
   const line = yml.split('\n').find((l) => l.startsWith('run-name:'));
-  assert.ok(line, '缺 run-name');
-  assert.ok(line.includes("github.event_name == 'pull_request'"));
-  assert.ok(line.includes("format('[merge:{0}] {1}', github.sha, github.event.pull_request.title)"));
-  assert.ok(line.includes('github.event.head_commit.message'));
-  assert.ok(line.includes('github.workflow'));
+  assert.equal(line, "run-name: ${{ github.event_name == 'pull_request' && format('[merge:{0}] {1}', github.sha, github.event.pull_request.title) || '' }}");
 });

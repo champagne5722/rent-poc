@@ -40,8 +40,8 @@ name: ci-deploy
 # 執行的標題（#1360）。pull_request 事件的 github.sha 是 GitHub 產生的合併 commit（PR 的 head 併入當時的 base），PR 的 run 測的就是它，
 # 但執行紀錄的 head_sha 是 PR 的 head。把合併 commit 寫在標題開頭，推 dev 時 plan.mjs 不必下載紀錄檔就能查到 PR 測過哪個 commit。
 # 格式 `[merge:<40 碼小寫十六進位>] <PR 標題>` 由 plan.mjs 的 parseTestedMerge 嚴格解析，前綴不得改。PR 標題只放在前綴之後。
-# 其他事件維持預設的樣子：push 是 commit 訊息，手動重跑是 workflow 名稱。
-run-name: ${{ github.event_name == 'pull_request' && format('[merge:{0}] {1}', github.sha, github.event.pull_request.title) || github.event.head_commit.message || github.workflow }}
+# 其他事件的 run-name 是空字串，GitHub 改用預設標題：push 是 commit 訊息，手動重跑是 workflow 名稱。
+run-name: ${{ github.event_name == 'pull_request' && format('[merge:{0}] {1}', github.sha, github.event.pull_request.title) || '' }}
 
 on:
   pull_request:
