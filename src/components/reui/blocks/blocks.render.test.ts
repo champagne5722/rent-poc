@@ -4,17 +4,19 @@ import { describe, expect, it } from 'vitest';
 import ListComposition from '@/components/design-system-settings/ListComposition';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
 import DashboardListTemplate from '@/components/reui/templates/DashboardListTemplate';
-import { demoListComposition } from '@/lib/design-system/demo-list';
+import { LIST_HEADING, demoListComposition } from '@/lib/design-system/demo-list';
 import { demoShellView } from '@/lib/design-system/demo-shell';
 import { adminMenuFor } from '@/lib/nav';
 
-// 應用組合的 ReUI 版（#1222）：外框與資料列表改用 shadcn/ui 官方的 dashboard-01 與 Tasks 原始碼（src/components/reui/blocks）。
+// 應用組合的 ReUI 版（#1222）：外框與資料列表改用 shadcn/ui 官方的 Dashboard 與 Tasks 範例原始碼（src/components/reui/blocks）。
 // 這裡驗結構與資料；點擊、捲動、尺寸與對齊由渲染後量測驗（e2e/flows/design-system-reui.e2e.ts）。
 
 // ReUI 版整頁就是官方外框，自己有 SidebarProvider（後台外框在這兩頁讓出位置，src/lib/design-system/official-shell.ts）
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 const list = (params: Record<string, string> = {}) => html(createElement(ListComposition, { params, theme: 'reui' }));
 const shell = (state?: 'loading' | 'error' | 'empty') => html(createElement(ShellComposition, { theme: 'reui', state }));
+/** 展示站才有的東西：使用者 2026-12-23 要這兩頁和官方範例圖一樣，不放在畫面上。 */
+const SHOWCASE_ONLY = /mode-switch|data-slot="breadcrumb"|應用組合|Linear 尺寸|ReUI 預設|可勾選多筆/;
 /** 一個分頁的內容（tabs-content）。只有選中的分頁掛在畫面上。 */
 const panels = (out: string) => out.split('data-slot="tabs-content"').slice(1);
 /** 應收款項的分頁：把它排到第一個，預設就選中它。 */
@@ -26,7 +28,7 @@ const receivables = () => {
 const bodyRows = (panel: string) => panel.slice(panel.indexOf('<tbody')).split('data-slot="table-row"').slice(1);
 const cells = (row: string, kind: string) => [...row.matchAll(new RegExp(`data-kind="${kind}"[^>]*>(.*?)</td>`, 'g'))].map((m) => m[1].replace(/<[^>]+>/g, ''));
 
-describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）', () => {
+describe('資料列表（官方 Tasks 範例，加 Dashboard 範例的分頁籤）', () => {
   it('只掛選中的分頁（量測與報讀器只看到一張表）', () => {
     expect(panels(list()).filter((p) => p.includes('<table'))).toHaveLength(1);
   });
@@ -72,17 +74,26 @@ describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）',
     for (const name of ['第一頁', '上一頁', '下一頁', '最後一頁']) expect(contracts).toContain(name);
   });
 
-  it('每列只有一個連結（物件名稱），沒有拖曳把手與列內選單', () => {
+  it('每列只有一個連結（物件名稱），列尾有「⋯」；沒有拖曳把手與官方範例的英文', () => {
     const [contracts] = panels(list());
-    for (const row of bodyRows(contracts)) expect(row.match(/<a\b/g)).toHaveLength(1);
+    for (const row of bodyRows(contracts)) {
+      expect(row.match(/<a\b/g)).toHaveLength(1);
+      expect(row).toMatch(/<button[^>]*aria-haspopup="menu"[\s\S]*的操作<\/span>/);
+    }
     expect(contracts).not.toMatch(/拖曳|Drag|Open menu|Assign reviewer/);
   });
 
-  it('一般模式沒有勾選欄；可勾選多筆時每列有勾選框，分頁列寫已選幾筆', () => {
-    expect(panels(list())[0]).not.toContain('data-slot="checkbox"');
-    const [multi] = panels(list({ select: 'multi' }));
-    expect(multi.match(/data-slot="checkbox"/g)).toHaveLength(11);
-    expect(multi).toContain('已選 0 筆，共 26 筆');
+  it('不用切換，每列與表頭都有勾選框，分頁列寫已選幾筆', () => {
+    const [contracts] = panels(list());
+    expect(contracts.match(/data-slot="checkbox"/g)).toHaveLength(11);
+    expect(contracts).toContain('已選 0 筆，共 26 筆');
+  });
+
+  it('表格上方有標題與一行說明；頁首寫選單名稱', () => {
+    const out = list();
+    const heading = out.slice(out.indexOf('data-slot="list-heading"'), out.indexOf('data-slot="tabs-list"'));
+    expect(heading).toMatch(new RegExp(`<h2[^>]*>${LIST_HEADING.title}</h2><p[^>]*>${LIST_HEADING.description}</p>`));
+    expect(out).toMatch(/data-slot="shell-header"[\s\S]*<h1[^>]*>案件<\/h1>/);
   });
 
   // 主要動作照 Tasks 的 Add Task：工具列右端、「顯示欄位」的右邊，size="sm"；頁首只有標題（使用者 2026-12-22）
@@ -98,14 +109,12 @@ describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）',
     expect(out.match(/cn-button-variant-default/g)).toHaveLength(1);
   });
 
-  it('整頁是官方外框：一個側欄、頁首與捲動區；尺寸與勾選方式的切換在內容最下面', () => {
+  it('整頁是官方外框：一個側欄、頁首與捲動區；沒有展示站的切換與麵包屑', () => {
     const out = list();
     expect(out.match(/data-slot="sidebar-wrapper"/g)).toHaveLength(1);
     expect(out).toMatch(/data-template="list"/);
     expect(out).not.toContain('inert');
-    const bar = out.slice(out.indexOf('data-slot="showcase-bar"'));
-    expect(out.indexOf('data-slot="showcase-bar"')).toBeGreaterThan(out.indexOf('data-slot="list-footer"'));
-    for (const text of ['設計系統', '應用組合', 'Linear 尺寸', 'ReUI 預設', '一般', '可勾選多筆']) expect(bar).toContain(text);
+    expect(out).not.toMatch(SHOWCASE_ONLY);
   });
 
   it('載入中是骨架，讀取失敗寫原因與重新載入，沒有資料寫原因；兩種時搜尋與篩選停用', () => {
@@ -119,11 +128,11 @@ describe('資料列表（dashboard-01 的 data-table 加 Tasks 的工具列）',
   });
 });
 
-describe('外框（dashboard-01 整頁）', () => {
-  it('整頁就是一個官方外框：一個側欄（inset、offcanvas）、頁首、內容區與右欄，不是縮小的示範', () => {
+describe('外框（官方 Dashboard 範例整頁）', () => {
+  it('整頁就是一個官方外框：一個側欄（貼齊、offcanvas）、頁首、內容區與右欄，不是縮小的示範', () => {
     const out = shell();
     expect(out.match(/data-slot="sidebar-wrapper"/g)).toHaveLength(1);
-    expect(out).toMatch(/data-variant="inset"/);
+    expect(out).toMatch(/data-variant="sidebar"/);
     expect(out).toMatch(/data-collapsible="(offcanvas)?"/);
     expect(out).not.toContain('inert');
     expect(out).not.toContain('data-specimen');
@@ -139,10 +148,11 @@ describe('外框（dashboard-01 整頁）', () => {
     expect(out).not.toMatch(/Acme|Dashboard|Lifecycle|Quick Create|Get Help|Documents/);
   });
 
-  it('頁首依序是側欄開關、分隔線、標題（h1）、主要按鈕；沒有統計卡與圖表', () => {
+  it('頁首依序是標題（h1）、主要按鈕，桌面沒有側欄開關與分隔線；沒有統計卡與圖表', () => {
     const out = shell();
     const header = out.slice(out.indexOf('data-slot="shell-header"'), out.indexOf('</header>'));
-    const at = ['data-slot="sidebar-trigger"', 'data-slot="separator"', '<h1', 'data-variant="default"'].map((needle) => header.indexOf(needle));
+    expect(header).not.toMatch(/data-slot="(sidebar-trigger|separator)"/);
+    const at = ['<h1', 'data-variant="default"'].map((needle) => header.indexOf(needle));
     expect(at.every((n) => n > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(header).toContain('王小明的租賃');
@@ -150,12 +160,8 @@ describe('外框（dashboard-01 整頁）', () => {
     expect(out).not.toMatch(/Total Revenue|Total Visitors|recharts/);
   });
 
-  it('回設計系統的路與尺寸切換在內容最下面', () => {
-    const out = shell();
-    const bar = out.slice(out.indexOf('data-slot="showcase-bar"'));
-    expect(out.indexOf('data-slot="showcase-bar"')).toBeGreaterThan(out.indexOf('data-slot="shell-aside"'));
-    expect(bar).toMatch(/<a[^>]*href="\/settings\/design-system"[^>]*>設計系統<\/a>/);
-    for (const text of ['Linear 尺寸', 'ReUI 預設']) expect(bar).toContain(text);
+  it('沒有展示站的切換與麵包屑', () => {
+    expect(shell()).not.toMatch(SHOWCASE_ONLY);
   });
 
   it('載入中與讀取失敗時主要按鈕停用', () => {

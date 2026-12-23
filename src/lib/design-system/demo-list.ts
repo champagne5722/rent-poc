@@ -162,17 +162,21 @@ function hrefWith(params: DemoListParams, change: Readonly<Record<string, string
   return query ? `${LIST_COMPOSITION_HREF}?${query}` : LIST_COMPOSITION_HREF;
 }
 
-export function demoListComposition({ params }: { params: DemoListParams }): ListTemplateProps {
+/** 表格上方的標題與一行說明（ReUI 版，照官方 Tasks 範例）。 */
+export const LIST_HEADING = { title: '合約與應收款項', description: '查看每份合約簽到哪一步，以及哪些款項還沒入帳。' };
+
+/** selectable：一律可勾選多筆，不看網址（ReUI 版照官方範例，每一列都有勾選框）。 */
+export function demoListComposition({ params, selectable = false }: { params: DemoListParams; selectable?: boolean }): ListTemplateProps {
   const state = demoStateOf(params.state);
-  const multi = params.select === 'multi';
+  const multi = selectable || params.select === 'multi';
   const empty = state === 'empty';
   const [updatedOn, ...rest] = [...CONTRACT_COLUMNS].reverse();
   // 應用組合的 ReUI 版（官方 dashboard-01 的資料表）預設只顯示放得下的欄位，其他從「顯示欄位」打開（#1222）。
-  // 官方的側欄寬 288px，1280 寬時內容區只剩 934px；物件欄照官方最寬 500px。實測（勾選欄加上去時）：
-  //   合約五欄（物件、對象、狀態、月租金、更新日期）953px，超出 19px；拿掉對象後放得下。對象可以用搜尋找（搜尋框查物件與對象）。
+  // 1280 寬時表格有 974px。每一列前後多了勾選框與「⋯」，欄位全開放不下，1280 與 1440 寬由渲染後量測把關。
+  //   對象可以用搜尋找（搜尋框查物件與對象）。
   //   合約類型可以用篩選，等待天數只有簽署中的合約有值，這兩欄原本就不顯示。
   const columns = [...rest.reverse(), RENT, updatedOn].map((c) => (c.key === 'type' || c.key === 'wait' || c.key === 'party' ? { ...c, hidden: true } : c));
-  // 應收款項六欄全開 968px，超出 34px；拿掉期別後放得下。到期日已經寫出是哪一期
+  // 應收款項拿掉期別：到期日已經寫出是哪一期
   const allReceivables = receivableTable(empty ? [] : receivableRows());
   const receivables = { ...allReceivables, columns: allReceivables.columns.map((c) => (c.key === 'period' ? { ...c, hidden: true } : c)) };
   return {

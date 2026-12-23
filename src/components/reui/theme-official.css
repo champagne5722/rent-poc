@@ -1,9 +1,10 @@
 /*
- * 官方外框的頁（#1222）：頁面裡有 data-official 時（blocks/dashboard-01/dashboard-shell.tsx），值回到 shadcn/ui 官方 radix-nova 的預設。
+ * 官方外框的頁（#1222）：頁面裡有 data-official 時（blocks/dashboard-01/dashboard-shell.tsx），代號的值是 shadcn/ui 官方範例的值。
+ * 元件的尺寸在 style-official.css（官方範例圖用的 new-york-v4）。
  * 依據：使用者 2026-12-22「既然選了框架就直接用」，版面、尺寸、間距照官方原樣，只換中文內容與靛藍主色。
  * 只影響帶這個屬性的頁；其他頁的根字級維持 design-system.css 的 14px。真實頁面換成官方外框時，自然套用這一組。
  * 主色（--brand、--primary、--ring）與狀態色沿用 theme-linear.css、theme-reui.css，不在這裡改。
- * 值的出處：Tailwind v4 的預設字級，與官方 base-color-neutral 的變數（ui.shadcn.com 的 dashboard-01，2026-12-22 量測）。
+ * 值的出處：Tailwind v4 的預設字級，與官方 apps/v4/app/globals.css 的變數（b37b8de）；2026-12-23 和官方範例圖（1334 寬、2 倍）逐項量測核對。
  * 值由 src/lib/ui-structure/official-theme.guard.test.ts 檢查；畫面上的尺寸由 e2e/flows/design-system-reui.e2e.ts 的 OFFICIAL 量測。
  */
 
@@ -15,7 +16,7 @@
   --spacing: 0.25rem;
   --radius: 0.625rem;
   --radius-control: var(--radius);
-  /* nova 的小按鈕、小選單直接讀 var(--radius-md)。reui.css 的 @theme inline 不輸出這個變數，沒寫時會讀到 Tailwind 的預設 6px，官方是 8px */
+  /* 元件直接讀 var(--radius-md)。reui.css 的 @theme inline 不輸出這個變數，沒寫時會讀到 Tailwind 的預設 6px，官方是 8px */
   --radius-md: calc(var(--radius) * 0.8);
   --radius-surface: calc(var(--radius) * 1.4);
 
@@ -35,10 +36,10 @@
   --ui-line-height: 1.5;
   --ui-font-weight: 400;
 
-  /* 頁首與預設按鈕的高、頁面標題：值和官方元件相同（頁首 spacing×12、按鈕 h-8、標題 text-base font-medium）。
+  /* 頁首與預設按鈕的高、頁面標題：值和官方元件相同（頁首 spacing×12 加 1px 底線、按鈕 h-9、標題 text-base font-medium）。
      官方元件自己寫了尺寸，不讀這幾個代號；給之後放進官方外框的自有元件與部署後驗收（scripts/ci/demo-acceptance-design-system.mjs）用 */
-  --shell-header-height: 3rem;
-  --control-height: 2rem;
+  --shell-header-height: 3.0625rem;
+  --control-height: 2.25rem;
   --type-page-size: var(--text-base);
   --type-page-weight: 500;
 
@@ -64,11 +65,23 @@
   --sidebar-border: oklch(0.922 0 0);
 }
 
-/* 根字級與行高。body 一起設：design-system.css 對 html 與 body 都寫了 14px，彈出層掛在 body，繼承這裡的值 */
+/* 英數字用官方範例的 Geist（SIL OFL 1.1，可商用與再散布，授權全文在 fonts/Geist-LICENSE.txt；字型檔取自 npm 的 geist 1.10.0）。
+   只涵蓋拉丁字母、數字與標點，中文照舊用系統字型。只有帶 data-official 的頁用到，其他頁不下載 */
+@font-face {
+  font-family: 'Geist';
+  src: url('./fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2010-2015, U+2212;
+}
+
+/* 根字級、行高與字型。body 一起設：design-system.css 對 html 與 body 都寫了 14px，彈出層掛在 body，繼承這裡的值 */
 :root:has([data-official]),
 :root:has([data-official]) body {
   font-size: var(--official-root-size);
   line-height: var(--ui-line-height);
+  font-family: 'Geist', var(--font-family);
 }
 
 /* 帶 hidden 的元素不顯示：等同 Tailwind preflight 的規則，後台不載入 preflight。

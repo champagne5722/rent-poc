@@ -2300,11 +2300,27 @@
       }
     },
     {
-      "text": "帳號",
-      "kind": "action",
+      "text": "首頁",
+      "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "應用組合「外框」的 ReUI 版（blocks/dashboard-01 的 nav-user，#1222）：使用者選單的項目。示範不能操作。"
+        "reason": "應用組合「外框」與「資料列表」的 ReUI 版（blocks/dashboard-01 的 nav-main，#1222）：側欄第一組選單的標題（官方範例的「Home」）。"
+      }
+    },
+    {
+      "text": "操作",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：列尾「⋯」那一欄的報讀名稱。"
+      }
+    },
+    {
+      "text": "{any}的操作",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：列尾「⋯」按鈕的報讀名稱，前面是物件名稱。"
       }
     },
     {
@@ -2312,7 +2328,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「外框」的 ReUI 版（blocks/dashboard-01 的 nav-user，#1222）：使用者選單的項目。示範不能操作。"
+        "reason": "應用組合「外框」的 ReUI 版（blocks/dashboard-01 的 nav-user，#1222）：使用者選單的項目，和後台側欄的登出同一個動作。"
       }
     },
     {
