@@ -5,7 +5,8 @@
 // hook 自身出錯、對照表讀不到、查不到 GitHub 時一律放行並留紀錄。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAtlasChecks } from './atlas-checks.mjs';
+import { createAtlasChecks, ghFetchComments, ghFetchCommentsMany } from './atlas-checks.mjs';
+import { createCommentStore } from './comment-store.mjs';
 import { createAuditCheck } from './decision-audit-checks.mjs';
 import { createAtlasUpdateCheck } from './atlas-update-checks.mjs';
 import { runCheck } from './check-lib.mjs';
@@ -34,8 +35,10 @@ export async function main(env = process.env) {
       logError(env, HOOK, event, error);
       return 0;
     }
-    const checks = createAtlasChecks();
-    const todo = [...(CLOSE.test(command) ? [checks.s108, checks.s109, createProofChecks().s106] : []), ...(COMMIT.test(command) ? [checks.s110, createAtlasUpdateCheck(), createAuditCheck()] : [])];
+    // 同一次關票，S1-08、S1-09 與 S1-06 共用一份留言快取，同一張票只查一次（#1346）
+    const store = createCommentStore({ fetchComments: ghFetchComments, fetchMany: ghFetchCommentsMany });
+    const checks = createAtlasChecks({ store });
+    const todo = [...(CLOSE.test(command) ? [checks.s108, checks.s109, createProofChecks({ store }).s106] : []), ...(COMMIT.test(command) ? [checks.s110, createAtlasUpdateCheck(), createAuditCheck()] : [])];
     // 關票與提交前查 GitHub 的時間總額共用一份（#1346）：hook 的逾時是 10 秒
     return await withGithubBudget(githubBudgetMs(event), async () => {
       for (const check of todo) {

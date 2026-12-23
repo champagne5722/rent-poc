@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createCommentStore } from './comment-store.mjs';
-import { GithubUnavailable, REPO, ghJson, git, runGh } from './gh-lib.mjs';
+import { GithubUnavailable, REPO, ghJson, git, githubRemainingMs, runGh } from './gh-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { FINAL_MARKER as DECISION_MARKER, operationBody, startsWithMarker } from './comment-lib.mjs';
@@ -262,14 +262,16 @@ const COMMENT_FIELDS = 'pageInfo { hasNextPage endCursor } nodes { id body creat
 
 /**
  * 一次查多張票的全部留言（GraphQL，一個查詢最多 40 張票）。回傳 Map(票號 → 留言陣列)。
- * 留言超過 100 則的票，用游標續頁取到沒有下一頁，較新的留言不會漏。查不到的票、查詢失敗一律丟 GithubUnavailable。
- * run 可注入（測試用），預設是 runGh（受整次執行的時間總額限制）。
+ * 留言超過 100 則的票，用游標續頁取到沒有下一頁，較新的留言不會漏。
+ * 一張票查不到（null）或續頁途中失敗時，那一張不放進 Map，由 comment-store 的單張查詢接手（不回傳不完整的留言）；
+ * gh 對部分失敗的 GraphQL 會回結束碼 1 而 stdout 仍有 data，這個情形照樣取用 data。整個查詢失敗才丟 GithubUnavailable。
+ * 逾時：有時間總額時用剩餘的總額，沒有時用 30 秒。run 可注入（測試用），預設是 runGh。
  */
 export async function ghFetchCommentsMany(numbers, { repo = REPO, cwd, env = process.env, run = runGh } = {}) {
   const [owner, name] = String(repo || REPO).split('/');
   const query = (fields) => `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
   const exec = (q) => {
-    const r = run(['api', 'graphql', '-f', `query=${q}`], { cwd, env });
+    const r = run(['api', 'graphql', '-f', `query=${q}`], { cwd, env, timeoutMs: githubRemainingMs() ?? 30000 });
     if (r.error || typeof r.stdout !== 'string' || r.stdout === '') throw new GithubUnavailable(`gh api graphql 失敗：${r.error?.code ?? r.status}`);
     let json;
     try {
@@ -289,14 +291,22 @@ export async function ghFetchCommentsMany(numbers, { repo = REPO, cwd, env = pro
     const repository = exec(query(chunk.map((n) => pageField(n)).join(' ')));
     for (const n of chunk) {
       let page = repository[`i${n}`]?.comments;
-      if (!page || !Array.isArray(page.nodes)) throw new GithubUnavailable(`查不到 #${n} 的留言`);
+      if (!page || !Array.isArray(page.nodes)) continue;
       const all = [...page.nodes];
+      let complete = true;
       while (page.pageInfo?.hasNextPage && page.pageInfo.endCursor) {
-        page = exec(query(pageField(n, page.pageInfo.endCursor)))[`i${n}`]?.comments;
-        if (!page || !Array.isArray(page.nodes)) throw new GithubUnavailable(`查不到 #${n} 的留言`);
+        try {
+          page = exec(query(pageField(n, page.pageInfo.endCursor)))[`i${n}`]?.comments;
+        } catch {
+          page = null;
+        }
+        if (!page || !Array.isArray(page.nodes)) {
+          complete = false;
+          break;
+        }
         all.push(...page.nodes);
       }
-      out.set(n, all);
+      if (complete) out.set(n, all);
     }
   }
   return out;
@@ -411,8 +421,7 @@ export async function judgeS110(text, legacyIds, getComments, { head = '提交�
  * fetchManyComments(numbers, { cwd })：一次回傳多張票的留言 Map，提交圖冊目錄時用。預設用 GraphQL；注入 fetchComments 而沒有注入它時不批次。
  * 同一組檢查內，同一張票只查一次。
  */
-export function createAtlasChecks({ fetchComments = ghFetchComments, fetchManyComments = fetchComments === ghFetchComments ? ghFetchCommentsMany : undefined, readAtlas = gitReadAtlas } = {}) {
-  const store = createCommentStore({ fetchComments, fetchMany: fetchManyComments });
+export function createAtlasChecks({ fetchComments = ghFetchComments, fetchManyComments = fetchComments === ghFetchComments ? ghFetchCommentsMany : undefined, readAtlas = gitReadAtlas, store = createCommentStore({ fetchComments, fetchMany: fetchManyComments }) } = {}) {
   const comments = (number, opts) => store.get(number, opts);
 
   // 同一個指令裡，排在關票之前、送到同一張票的留言，以及關票的 --comment，內文還沒上票，一併算入。

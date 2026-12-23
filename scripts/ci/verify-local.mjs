@@ -57,7 +57,11 @@ export function judge({ step, status, signal, error, stdout, stderr }) {
     code = 1;
     notes.push('shell 測試沒有印出「通過 N，失敗 M」，視為失敗');
   }
-  if (code !== 0) return { status: code, output: [...notes, ...tailOf(raw, TAIL_LINES)].join('\n') };
+  if (code !== 0) {
+    // 失敗時先印摘要行（明細很長時摘要不會被最後 20 行截掉），再印最後 20 行
+    const summary = shorten(raw, commandFor(step).keep);
+    return { status: code, output: [...notes, ...summary, '-- 輸出的最後 20 行 --', ...tailOf(raw, TAIL_LINES)].join('\n') };
+  }
   return { status: 0, output: shorten(raw, commandFor(step).keep).join('\n') };
 }
 
@@ -74,9 +78,11 @@ export function runVerify({ full, scope, run, log }) {
   let testsRan = false;
   const step = (name, label, extra = {}) => {
     log(`== ${label}`);
+    // 結果的名稱：shell 測試每個檔各自一筆（shell-test-heavy），後一個通過不會蓋掉前一個失敗
+    const key = name === 'shell-test' ? `shell-test-${path.basename(extra.files[0]).replace(/\.test\.sh$/, '')}` : name;
     const r = run({ name, ...extra });
     if (r.output) log(r.output);
-    rc[name] = r.status;
+    rc[key] = r.status;
     return r;
   };
   step('typecheck', 'typecheck');

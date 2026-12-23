@@ -3,10 +3,12 @@
 // 查失敗的結果也快取：同一張票第二次問時立即得到同一個錯，不再開 gh。
 // fetchComments(number, opts)：單張查詢。fetchMany(numbers, opts)：回傳 Map(票號 → 留言陣列)，可省略。
 // 不依賴 Claude Code。測試注入假的查詢並計數。
+import { REPO } from './gh-lib.mjs';
 
 export function createCommentStore({ fetchComments, fetchMany } = {}) {
   const memo = new Map();
-  const key = (n, opts) => `${opts?.repo ?? ''}#${n}`;
+  // 沒寫 repo 與寫了預設的 repo（關票指令的 -R）是同一個 repo，同一張票共用同一筆
+  const key = (n, opts) => `${opts?.repo || REPO}#${n}`;
   const single = (n, opts) => {
     const k = key(n, opts);
     if (!memo.has(k)) {

@@ -13,6 +13,7 @@ import { checkCompletion, checkImplement, NO_TESTABLE_RE } from './completion-ch
 import { createFileStore, decide, MAX_BLOCKS } from './completion-gate.mjs';
 import { assignmentLogPath } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
+import { realRun, runVerify } from '../../ci/verify-local.mjs';
 import { splitStatements } from './command-ops.mjs';
 import { classifyStatement, extractRuns } from './test-run-lib.mjs';
 
@@ -399,4 +400,62 @@ test('必改 2：和 origin/dev 逐案比對，沒有一處變鬆（失敗的記
     }
   }
   assert.equal(compared, commands.length * outs.length * 4);
+});
+
+// 第 3 輪必改 2：verify 失敗但輸出沒有 vitest 的失敗標記、指令接了 `; echo` 或 `| tail`（結束碼 0）時，也要記成失敗。
+// 輸出用 verify-local 真的會印的（realRun 加假的 spawn，失敗明細在 stderr 且超過 20 行）。
+const detail = (n) => Array.from({ length: n }, (_, i) => `detail line ${i}`).join('\n');
+function realVerifyOutput(failing, fakeOut = {}) {
+  const scope = { mode: 'related', vitestFiles: ['src/a.test.ts'], nodeGlobs: ['scripts/*.test.mjs'], shellTests: ['scripts/heavy.test.sh'], lintFiles: ['src/a.ts'], reasons: [], message: null };
+  const stepName = (step) => step.name;
+  const spawn = (cmd, args) => {
+    const step = cmd === 'bash' ? 'shell-test' : cmd === 'node' ? 'node-test' : args.includes('typecheck') ? 'typecheck' : args[0] === 'vitest' ? 'vitest' : 'lint';
+    const ok = {
+      vitest: ' Test Files  1 passed (1)',
+      'node-test': 'ℹ tests 5\nℹ pass 5\nℹ fail 0',
+      'shell-test': '通過 3，失敗 0',
+      typecheck: '',
+      lint: '',
+    }[step];
+    if (step !== failing) return { status: 0, stdout: ok, stderr: '' };
+    return { status: 1, stdout: fakeOut[step] ?? '', stderr: detail(40) };
+  };
+  const lines = [];
+  runVerify({ full: false, scope, run: (st) => realRun(st, '/x', spawn), log: (l) => lines.push(l) });
+  void stepName;
+  return lines.join('\n');
+}
+
+test('第 3 輪必改 2：verify 的各種失敗（型別檢查、vitest、node、shell、lint），輸出沒有失敗標記也記 false', () => {
+  for (const failing of ['typecheck', 'vitest', 'node-test', 'shell-test', 'lint']) {
+    const out = realVerifyOutput(failing);
+    for (const command of ['npm run verify', 'npm run verify; echo done', 'npm run verify | tail -5']) {
+      const runs = extractRuns({ ...ev(command), tool_response: { stdout: out } });
+      assert.equal(runs.find((r) => r.kind === 'test').ok, false, `${failing}：${command}`);
+    }
+  }
+  // 全部通過時仍記通過；RESULT run=… head=… 那一行以數字開頭的 head 不得拿來判斷
+  const pass = `${realVerifyOutput('none')}\nRESULT run=0 ignored=0 head=1234abc`;
+  assert.equal(extractRuns({ ...ev('npm run verify'), tool_response: { stdout: pass } })[0].ok, true);
+  assert.equal(extractRuns({ ...ev('npm run verify'), tool_response: { stdout: 'RESULT run=0 ignored=0 head=9abc' } })[0].ok, true);
+  assert.equal(extractRuns({ ...ev('npm run verify'), tool_response: { stdout: 'RESULT run=1 ignored=0 head=abc' } })[0].ok, true, '只看 RESULT mode= 那一行');
+});
+
+test('第 3 輪必改 2：和 origin/dev 比對，兩邊用各自真的會印的輸出，新的一邊失敗的記錄不少', () => {
+  // origin/dev 的 verify.sh 失敗時印：tsc 最後 5 行、vitest 的 `Test Files|Tests |FAIL` 行、lint 最後 2 行，最後一行 RESULT typecheck=N test=N lint=N
+  const devOutputs = {
+    vitest: '== typecheck\n== test\n Test Files  1 failed (1)\n      Tests  2 failed (5)\n== lint\nRESULT typecheck=0 test=1 lint=0 ignored=0 head=abc1234',
+    typecheck: '== typecheck\nerror TS2322\n== test\n Test Files  1 passed (1)\nRESULT typecheck=2 test=0 lint=0 ignored=0 head=abc1234',
+    lint: '== typecheck\n== test\n Test Files  1 passed (1)\n== lint\n1 problem\nRESULT typecheck=0 test=0 lint=1 ignored=0 head=abc1234',
+  };
+  for (const [failing, devOut] of Object.entries(devOutputs)) {
+    const newOut = realVerifyOutput(failing === 'vitest' ? 'vitest' : failing);
+    for (const command of ['npm run verify', 'npm run verify; echo x']) {
+      const dev = devExtractRuns({ ...ev(command), tool_response: { stdout: devOut } });
+      const now = extractRuns({ ...ev(command), tool_response: { stdout: newOut } });
+      const count = (runs, ok) => runs.filter((r) => r.kind === 'test' && r.ok === ok).length;
+      assert.ok(count(now, false) >= count(dev, false), `${failing}：${command}`);
+      assert.ok(count(now, true) <= count(dev, true), `${failing}：${command}`);
+    }
+  }
 });

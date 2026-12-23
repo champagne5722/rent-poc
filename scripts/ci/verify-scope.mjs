@@ -36,7 +36,7 @@ const SHARED = [
 // shell 測試與它測的檔（test:scripts 裡的三個）。改到其中一個或它的測試時，verify 跑那個 shell 測試。
 // 全程用替身的 docker，不碰真的 Docker。
 const SHELL_TESTS = [
-  { test: 'scripts/heavy.test.sh', subjects: [/^scripts\/heavy\.sh$/] },
+  { test: 'scripts/heavy.test.sh', subjects: [/^scripts\/heavy(-orphans)?\.sh$/] },
   { test: 'scripts/scratch-data.test.sh', subjects: [/^scripts\/lib\/scratch-data\.sh$/] },
   { test: 'scripts/pg-test.test.sh', subjects: [/^scripts\/pg-test\.sh$/, /^scripts\/lib\/pg-test-container\.sh$/, /^scripts\/demo-(backfill|reset)\/rehearse-local\.sh$/, /^deploy\/smoke-test\.sh$/] },
 ];
@@ -70,7 +70,7 @@ export function decideScope({ changes, related, exists, nodeGlobs = [], nodeGlob
       const hit = SHELL_TESTS.find((t) => t.test === file || t.subjects.some((re) => re.test(file)));
       if (hit && exists(hit.test)) shellTests.add(hit.test);
       else if (hit) reasons.push(`${file} 對應的 shell 測試 ${hit.test} 不存在；另跑 npm run test:scripts`);
-      else if (!/\.test\.sh$/.test(file)) reasons.push(`${file} 沒有對應的 shell 測試，verify 不知道要跑哪一個；另跑 npm run test:scripts`);
+      else reasons.push(`${file} 不在 shell 測試的對應表裡，verify 不知道要跑哪一個；另跑 npm run test:scripts`);
     }
     // 刪掉程式類的檔（含改名出 src）：影響哪些測試看不出來。刪掉測試檔只影響它自己
     if (deleted && (category === CODE || SCRIPT_CODE.test(file)) && !isTest && !shared) reasons.push(`${file} 被刪掉或改名，影響哪些測試判斷不了`);

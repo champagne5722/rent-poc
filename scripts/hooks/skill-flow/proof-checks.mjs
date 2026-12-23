@@ -157,13 +157,13 @@ export function createProofChecks({
   readAtlas = gitReadAtlas,
   conditions = ROW_CONDITIONS,
   fresh = {},
+  store = createCommentStore({ fetchComments, fetchMany: fetchManyComments }),
   progress = {},
   demo = {},
   audit = {},
   errorLog = {},
 } = {}) {
   // 同一組檢查內，同一張票只查一次（含 S1-09、S1-10 與 S2-02）。結束回合的 hook 每次是新的行程，試跑才會多次用到。
-  const store = createCommentStore({ fetchComments, fetchMany: fetchManyComments });
   const freshDeps = { ...defaultFreshDeps({ fetchComments: store.get }), ...fresh };
   const s106 = {
     id: 'S1-06',
