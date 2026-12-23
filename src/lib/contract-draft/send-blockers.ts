@@ -37,9 +37,12 @@ export interface DraftBlockerList {
 
 const REVIEW_CODES: readonly string[] = ['review_not_delivered', 'review_period_open'];
 
-/** 只屬於一種簽署方式的原因碼。剛改選、檢查還沒更新時，用它去掉不屬於目前選擇的項目；檢查本身不看這兩份清單。 */
-const ONLINE_ONLY_CODES: readonly string[] = ['signature_field_missing', 'status_annex_signature_missing', 'proxy_owner_online_sign_unavailable', ...REVIEW_CODES];
-const PAPER_ONLY_CODES: readonly string[] = ['paper_not_supported', 'paper_no_counterparty'];
+/**
+ * 只屬於一種簽署方式的原因碼。剛改選、檢查還沒更新時（檢查用的方式和目前的選擇不同），用它去掉不屬於目前選擇的項目；
+ * 方式相同時不過濾，照檢查說的列。檢查本身不看這兩份清單，所以 send-blockers.method-codes.test.ts 用實際的檢查對照，兩邊不一致測試會失敗。
+ */
+export const ONLINE_ONLY_CODES: readonly string[] = ['signature_field_missing', 'status_annex_signature_missing', 'proxy_owner_online_sign_unavailable', ...REVIEW_CODES];
+export const PAPER_ONLY_CODES: readonly string[] = ['paper_not_supported', 'paper_no_counterparty'];
 
 function appliesToMethod(code: string, method: 'online' | 'paper' | null): boolean {
   if (code === 'signing_method_required') return method === null;
@@ -107,7 +110,7 @@ export interface MergeInput {
   mandateItems: readonly MandateItem[] | null;
   caseId: string | null;
   /** 送簽前檢查的原因。檢查失敗或還沒有結果是 null。 */
-  check: { reasons: readonly SendCheckReason[] } | null;
+  check: { reasons: readonly SendCheckReason[]; method?: 'online' | 'paper' | null } | null;
   local: readonly SendCheckReason[];
   /** 說明書狀態讓承租人留在唯讀區時，缺項連到唯讀列。 */
   tenantLock?: TenantLock | null;
@@ -115,7 +118,9 @@ export interface MergeInput {
 
 export function mergeDraftBlockers({ contract, mandateItems, caseId, check, local, tenantLock }: MergeInput): DraftBlockerList {
   const method = contract.signing_method ?? null;
-  const reasons: SendCheckReason[] = (check?.reasons ?? []).filter((r) => appliesToMethod(r.code, method));
+  // 檢查用的方式和目前的選擇相同：檢查已經照這個方式判斷過，原樣列。不同（剛改選、檢查還沒更新）或不知道用哪種：去掉不屬於目前選擇的項目
+  const stale = check !== null && check.method !== method;
+  const reasons: SendCheckReason[] = (check?.reasons ?? []).filter((r) => !stale || appliesToMethod(r.code, method));
   const seen = new Set(reasons.map(keyOf));
   const checkedCategories = new Set(reasons.map(categoryOf).filter((c): c is string => c !== null));
   for (const r of local) {

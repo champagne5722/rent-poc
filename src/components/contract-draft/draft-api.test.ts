@@ -109,13 +109,13 @@ describe('saveSigningMethod（#951）', () => {
 describe('fetchSendCheck（#1167）', () => {
   it('GET send-check，帶簽署方式，回可以送簽與全部原因', async () => {
     const fetcher = vi.fn().mockResolvedValue(ok({ data: { sendable: false, method: 'paper', reasons: [{ code: 'term_overlap', message: '期間重疊' }], notices: [] } }));
-    expect(await fetchSendCheck('C1', 'paper', fetcher)).toEqual({ sendable: false, reasons: [{ code: 'term_overlap', message: '期間重疊' }] });
+    expect(await fetchSendCheck('C1', 'paper', fetcher)).toEqual({ sendable: false, method: 'paper', reasons: [{ code: 'term_overlap', message: '期間重疊' }] });
     expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/send-check?method=paper');
   });
   it('還沒選簽署方式：不帶 method，由 API 照草稿判斷（#1137）', async () => {
     const reasons = [{ code: 'signing_method_required', message: '選簽署方式' }];
     const fetcher = vi.fn().mockResolvedValue(ok({ data: { sendable: false, method: null, reasons, notices: [] } }));
-    expect(await fetchSendCheck('C1', null, fetcher)).toEqual({ sendable: false, reasons });
+    expect(await fetchSendCheck('C1', null, fetcher)).toEqual({ sendable: false, method: null, reasons });
     expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/send-check');
   });
   it('API 失敗或網路失敗：回 null，畫面不說可以送簽', async () => {

@@ -144,6 +144,7 @@ describe('出租權源的核對', () => {
       return caseId;
     });
     // 契約全文已交付，審閱期已滿（交付日只能由有請求者的脈絡記錄）
+    await inA((tx) => tx.query(`UPDATE org.contracts SET signing_method = 'online' WHERE case_id = $1`, [caseId]));
     const requester = (await inA((tx) => tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 LIMIT 1`, [caseId]))).rows[0].party_id;
     await withTx({ kind: 'org', orgId: orgA, partyId: requester }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = '2026-12-01' WHERE case_id = $1`, [caseId]));
     const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
@@ -155,6 +156,44 @@ describe('出租權源的核對', () => {
     const lapsed = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
     expect(lapsed.step).toBe('parties');
     expect(lapsed.signingItems.find((i) => i.requirementKey === 'lease.contract')).toMatchObject({ status: 'blocked', next: '先確認當事人' });
+  });
+
+  describe('欄位齊、當事人已確認、交付日已滿三日時，依簽署方式決定能不能送簽（#1137）', () => {
+    const setup = async (method: 'online' | 'paper' | null) => {
+      const caseId = await inA(async (tx) => {
+        const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+        const contractId = await contract(tx, caseId, 'lease');
+        if (method) await setDraftSigningMethod(tx, contractId, method);
+        for (const relation of ['lessor', 'lessee']) {
+          const email = `${relation}-${newUlid().toLowerCase()}@example.com`;
+          const partyId = newUlid();
+          await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [partyId, email, relation]);
+          await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4)`, [newUlid(), caseId, partyId, relation]);
+        }
+        return caseId;
+      });
+      const requester = (await inA((tx) => tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 LIMIT 1`, [caseId]))).rows[0].party_id;
+      await withTx({ kind: 'org', orgId: orgA, partyId: requester }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = '2026-12-01' WHERE case_id = $1`, [caseId]));
+      const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { contractActions: async () => ({ canWrite: true, canSign: true, canRefetch: false }) } })))!;
+      return { view, item: view.signingItems.find((i) => i.requirementKey === 'lease.contract')! };
+    };
+
+    it('還沒選簽署方式：合約項目不是待送簽，下一步不寫「可以送簽」，和同頁的缺項一致', async () => {
+      const { view, item } = await setup(null);
+      expect(item.status).not.toBe('ready');
+      expect(item.next).not.toBe('可以送簽');
+      expect(view.nextStep.headline).not.toContain('可以送簽');
+      expect(view.mainAction!.sendPlan!.blockers[0]).toBe('選簽署方式');
+      expect(view.mainAction).toMatchObject({ keys: [], primary: null });
+    });
+
+    it('選了線上或紙本：維持待送簽，缺項是空的', async () => {
+      for (const method of ['online', 'paper'] as const) {
+        const { view, item } = await setup(method);
+        expect(item, method).toMatchObject({ status: 'ready', next: '可以送簽' });
+        expect(view.mainAction!.sendPlan!.blockers, method).not.toContain('選簽署方式');
+      }
+    });
   });
 
   it('案件還沒有合約時，視為還沒確認', async () => {

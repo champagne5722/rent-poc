@@ -4,6 +4,7 @@ import { abandonBlocker, isTenantRelation } from '../cases';
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
+import { signingMethodOf } from '../contracts/signing-method';
 import { loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
 import { getConsentSummary } from '../co-owner-consent/repository';
 import { loadBrokeringView, loadCaseDocumentViews } from '../case-documents/view';
@@ -58,13 +59,14 @@ function isSendable(contract: Contract, attachments: Parameters<typeof missingFi
   }
 }
 
-/** 簽署標的的內容是否齊了：合約看送簽前的必填欄位，說明書看檔案，附件二由合約帶出。已送簽之後一律齊了。 */
+/** 簽署標的的內容是否齊了：合約看送簽前的必填欄位與簽署方式，說明書看檔案，附件二由合約帶出。已送簽之後一律齊了。
+ *  草稿還沒選簽署方式時不算齊：送簽前還差「選簽署方式」（#1137），下一步不得寫「可以送簽」。選了線上或紙本之後的判斷不變。 */
 async function contractFacts(tx: OrgTx, contractId: string, state: DocumentSubjectFacts['state']): Promise<DocumentSubjectFacts> {
   const contract = await getContract(tx, contractId);
   if (!contract) return { state, contentReady: false, deliveredOn: null };
   if (state !== 'draft') return { state, contentReady: true, deliveredOn: contract.review_delivered_on };
   const attachments = contract.contract_type === 'management' ? { mandateItems: await getMandateItems(tx, contractId) } : undefined;
-  return { state, contentReady: isSendable(contract, attachments), deliveredOn: contract.review_delivered_on };
+  return { state, contentReady: signingMethodOf(contract) !== null && isSendable(contract, attachments), deliveredOn: contract.review_delivered_on };
 }
 
 async function documentFacts(tx: OrgTx, documentId: string, state: DocumentSubjectFacts['state']): Promise<DocumentSubjectFacts> {

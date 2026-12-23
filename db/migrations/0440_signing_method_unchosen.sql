@@ -12,7 +12,10 @@
 -- 值的 CHECK（contracts_signing_method_valid，0040）不變，CHECK 對 NULL 成立。
 --
 -- 還沒選的草稿由送簽擋下（src/lib/contracts/send-check.ts 的 signing_method_required）。
--- 選過之後沒有任何路徑會寫回 NULL，所以離開草稿的合約一定有值。
+-- 新版送簽要求先選簽署方式，選過之後新版的程式沒有任何路徑會寫回 NULL。
+-- 但新舊版本交錯服務時，舊版的送簽不會寫簽署方式：新版建立的草稿（NULL）被舊版送簽，會留下「已送簽、簽署方式是 NULL」的合約。
+-- 讀取時的規則（src/lib/contracts/signing-method.ts 的 signingMethodOf）：草稿的 NULL 是還沒選；
+-- 不是草稿的 NULL 一律當線上（舊版的合約都是線上），不改資料列。
 ALTER TABLE org.contracts
   ALTER COLUMN signing_method DROP DEFAULT,
   ALTER COLUMN signing_method DROP NOT NULL;

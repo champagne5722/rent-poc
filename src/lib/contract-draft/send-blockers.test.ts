@@ -258,6 +258,22 @@ describe('簽署方式：還沒選、線上、紙本', () => {
     expect(codes).not.toContain('paper_no_counterparty');
   });
 
+  it('檢查的方式和目前的選擇相同：檢查說的原因全部照列，不過濾（#1137）', () => {
+    const online = [reason('signature_field_missing', '請至少為承租人設定一個簽署區域'), reason('review_period_open', '審閱期還沒滿'), reason('term_overlap', '期間重疊')];
+    const items = (method: 'online' | 'paper' | null, checked: 'online' | 'paper' | null, reasons: SendCheckReason[]) => {
+      const contract = lease({ signing_method: method }, { routing: undefined });
+      return mergeDraftBlockers({ contract, mandateItems: null, caseId: 'CASE1', check: { method: checked, reasons }, local: [] }).items;
+    };
+    expect(codesOf(items('online', 'online', online))).toEqual(['signature_field_missing', 'review_period_open', 'term_overlap']);
+    // 紙本的檢查本來就不會列線上才有的項目；萬一列了，方式相同就是檢查的判斷，畫面不改它
+    expect(codesOf(items('paper', 'paper', online))).toEqual(['signature_field_missing', 'review_period_open', 'term_overlap']);
+    // 方式不同才過濾
+    expect(codesOf(items('paper', 'online', online))).toEqual(['term_overlap']);
+    expect(codesOf(items('online', 'paper', [reason('paper_not_supported', '不支援紙本簽署'), reason('term_overlap', '期間重疊')]))).toEqual(['term_overlap']);
+    expect(codesOf(items('paper', null, [REQUIRED, reason('term_overlap', '期間重疊')]))).toEqual(['term_overlap']);
+    expect(codesOf(items(null, null, [REQUIRED, reason('term_overlap', '期間重疊')]))).toEqual(['signing_method_required', 'term_overlap']);
+  });
+
   it('只剩選簽署方式一項：不說可以送簽', () => {
     expect(draftSendState({ items: merge([REQUIRED], [], lease({ signing_method: null })).items, check: { sendable: false, reasons: [REQUIRED] }, fresh: true })).toBe('blocked');
   });

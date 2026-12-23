@@ -30,7 +30,7 @@ import PractitionerArea, { type PractitionerAreaMode, type PractitionerAreaState
 import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
-import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewDateFromReadback, type ReviewRecord } from '@/lib/contract-draft/review-field';
+import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewDateFromReadback, reviewRecordedMessage, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
 import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
@@ -66,7 +66,7 @@ export interface ContractDraftFormProps {
   canAssignPractitioners?: boolean;
 }
 
-type SendCheckResult = { sendable: boolean; reasons: SendCheckReason[] };
+type SendCheckResult = { sendable: boolean; method: SigningMethodChoice | null; reasons: SendCheckReason[] };
 
 /** 委託管理：每個租賃單位的委託範圍由選配項目推導（送簽前檢核要求兩者一致）。 */
 function itemsWithScopes(contract: Contract, fields: Record<string, unknown>, items: MandateItem[] | null): MandateItem[] | null {
@@ -136,7 +136,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     return { get: () => count, bump: () => void (count += 1) };
   });
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [reviewMessage, setReviewMessage] = useState<string | null>(null);
+  // 剛記錄的交付日。提示文字由它與目前的簽署方式算（reviewRecordedMessage），改選簽署方式時才會跟著變
+  const [recordedOn, setRecordedOn] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [sigFields, setSigFields] = useState<SignatureField[]>(contract.signature_fields ?? []);
@@ -328,7 +329,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         return;
       }
       setReviewBusy(true);
-      setReviewMessage(null);
+      setRecordedOn(null);
       setReviewError(null);
       // 先把還沒存的內容存完：欄位存檔會清掉交付日，順序反了就白記錄；簽名框存檔不清，一併存完是讓送簽前的資料齊全
       await saver.flush();
@@ -344,10 +345,9 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       recordRevision.bump();
       setCheckVersion((v) => v + 1);
       setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
-      // 可簽日只管線上送簽，還沒選或選紙本時不寫（#1137）
-      setReviewMessage(result.signableOn && method === 'online' ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
+      setRecordedOn(result.deliveredOn);
     },
-    [contract.id, saver, sigSaver, assigner, recordRevision, method],
+    [contract.id, saver, sigSaver, assigner, recordRevision],
   );
 
   // 存檔完成後重新讀送簽前檢查。較舊的回應不蓋掉較新的
@@ -564,7 +564,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           onChange={onChange}
           onTouch={onTouch}
           tenantEmailNotice={emailNotice && emailNotice.email === fields.tenantEmail ? emailNotice.notice : null}
-          review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), method, onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
+          review={{ ...review, message: reviewRecordedMessage({ recordedOn, currentOn: review.on, method }), error: reviewError, busy: reviewBusy, today, now: new Date(), method, onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>
       <PractitionerArea

@@ -129,13 +129,15 @@ export async function fetchDraftReadback(id: string, fetcher: typeof fetch = fet
 }
 
 /** 送簽前檢查（#1167）：唯讀，回目前全部擋下送簽的原因。讀不到回 null，畫面不說可以送簽。method 是 null 時不指定，由 API 照草稿判斷（還沒選，#1137）。 */
-export async function fetchSendCheck(id: string, method: 'online' | 'paper' | null, fetcher: typeof fetch = fetch): Promise<{ sendable: boolean; reasons: SendCheckReason[] } | null> {
+export async function fetchSendCheck(id: string, method: 'online' | 'paper' | null, fetcher: typeof fetch = fetch): Promise<{ sendable: boolean; method: 'online' | 'paper' | null; reasons: SendCheckReason[] } | null> {
   try {
     const response = await fetcher(`/api/contracts/${enc(id)}/send-check${method ? `?method=${method}` : ''}`);
     if (!response.ok) return null;
-    const body = (await response.json()) as { data?: { sendable?: unknown; reasons?: unknown } };
+    const body = (await response.json()) as { data?: { sendable?: unknown; method?: unknown; reasons?: unknown } };
     if (typeof body.data?.sendable !== 'boolean' || !Array.isArray(body.data.reasons)) return null;
-    return { sendable: body.data.sendable, reasons: body.data.reasons as SendCheckReason[] };
+    // method 缺或不認得時當 null：畫面把它當成和目前選擇不同，保守地過濾
+    const checked = body.data.method === 'online' || body.data.method === 'paper' ? body.data.method : null;
+    return { sendable: body.data.sendable, method: checked, reasons: body.data.reasons as SendCheckReason[] };
   } catch {
     return null;
   }

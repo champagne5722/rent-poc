@@ -59,3 +59,13 @@ export function reviewMissingItem(
 export function reviewDateFromReadback(input: { revisionAtStart: unknown; revisionNow: unknown; readback: string | null }): string | null | undefined {
   return input.revisionAtStart === input.revisionNow ? input.readback : undefined;
 }
+
+/**
+ * 剛記錄交付日之後顯示的提示（#1137）。可簽日只管線上送簽，所以只有目前選線上才寫；
+ * 提示每次都由「剛記錄的日期」與「目前的簽署方式」算出，不存算好的字串，改選之後才不會留著過期的話。
+ * 交付日之後被清空或改掉（currentOn 和 recordedOn 不同）時沒有提示。
+ */
+export function reviewRecordedMessage(input: { recordedOn: string | null; currentOn: string | null; method: 'online' | 'paper' | null }): string | null {
+  if (input.recordedOn === null || input.currentOn !== input.recordedOn) return null;
+  return input.method === 'online' ? `已記錄。${reviewSignableOn(input.recordedOn)} 起可以送簽。` : '已記錄。';
+}
