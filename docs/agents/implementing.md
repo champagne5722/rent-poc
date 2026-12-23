@@ -92,6 +92,7 @@ scripts/heavy.sh smoke scripts/smoke/run-smoke.sh <port> <冒煙腳本.mjs> | te
 > - 下面各節是暫停前的做法，保留作為恢復時的參考。其中「必須」的要求在暫停期間不適用。
 > - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它與 `design-system-*.e2e.ts`，這兩者用到的 `e2e/helpers/` 與 `e2e/baseline/session.ts` 也照常維護。新增或改版頁面時，照 `usability-baseline` skill 的流程更新它的頁面清單與基準。
 > - 例外：五種業務走查（#1278）。用途：把租賃、委託管理、包租、轉租、委託租賃各從入口走到合約生效，每一步留截圖，給人看畫面。它是獨立的 Playwright 專案 `walkthrough`（`e2e/walkthrough/`），不在 `npm run e2e` 與 `e2e:visual` 裡。啟動方式：到 GitHub Actions 執行 `walkthrough`（分支任選），或只在走查相關檔案有改動的 PR 自動執行；不是必要檢查，不在開發機執行。成品（截圖與摘要）保存 3 天。摘要列出目前用 API 代替、還沒走畫面的步驟。
+> - 例外：刊登照片的畫面測試（#1326）。使用者 2026-12-22 要求從畫面測完。用途：刊登者在後台上傳、換封面、移除、下架、重新上架照片，每個動作後用沒有登入的瀏覽器（桌機與手機）確認前台的列表與租屋頁，並留後台與前台的截圖。流程檔是 `e2e/flows/listing-photos.e2e.ts`。啟動方式：到 GitHub Actions 執行 `listing-photos`（分支任選），或只在照片相關檔案有改動的 PR 自動執行；不是必要檢查，不在開發機執行。成品（截圖）保存 3 天。
 
 E2E 是 UI 重構的安全網（MIL-167、ADR-0090）。它驗證使用者看得到的行為。E2E 不在 CI 的 `check` 工作裡，也不在 `npm run verify` 裡。
 
