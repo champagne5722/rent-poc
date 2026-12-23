@@ -1,0 +1,58 @@
+# 前台「用地圖找租屋」的電腦版與手機版截圖（#1324）：在執行機上用 PR 當下的程式起站（PGlite 資料庫與正式建置的伺服器都在執行機內），
+# 資料庫灌示範種子（和示範站同一份 scripts/seed.mjs 用的種子），只開沒有登入的前台公開頁 /rent/search，截兩張圖並上傳。
+# 不需要任何密碼或雲端登入，不連示範站，不讀任何 Secret。示範站有密碼保護，所以不在示範站拍（示範站驗收的流程與安全檢查不變）。
+# 啟動方式只有兩種，都不是 dev 的必要檢查，也不會拖慢其他 PR：
+# 1. 手動：Actions 頁籤執行 map-shots，分支任選；或 gh workflow run map-shots.yml --ref <分支>。
+# 2. 只在地圖截圖相關檔案有改動的 PR 自動執行（下方 paths）。其他 PR 不會啟動這個 workflow。
+# 圖磚來自 OpenFreeMap（執行機要連得到外網）。圖磚載不到時測試失敗，不留下沒有底圖的截圖（判斷在 scripts/ci/map-shots-core.mjs）。
+name: map-shots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'e2e/map-shots/**'
+      - 'scripts/ci/map-shots-*.mjs'
+      - 'scripts/e2e/**'
+      - 'scripts/smoke/pg-socket-server.mjs'
+      - 'playwright.config.ts'
+      - 'src/components/front/map/**'
+      - 'src/lib/map/**'
+      - '.github/workflows/map-shots.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: map-shots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  map-shots:
+    runs-on: ubuntu-latest
+    # 50 分鐘：安裝與正式建置約 15 分鐘，等示範種子最多 20 分鐘（scripts/e2e/run-e2e.sh 的 PG_WAIT），兩個截圖測試各 5 分鐘上限共 10 分鐘。
+    # 最壞情況合計 45 分鐘，所以先由種子等待逾時報錯，不是整個工作被中斷
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 安裝 Chromium
+        run: npx playwright install --with-deps chromium
+      # 外殼先正式建置，再啟動 PGlite（灌示範種子），最後用 next start 起伺服器。MAP_SHOTS_OUT 在 e2e-results 之外：Playwright 開跑時會清空它的輸出目錄。
+      # 不上傳 trace 與伺服器 log：它們可能含登入驗證碼。這個流程沒有登入，仍然不上傳。
+      - name: 找租屋頁截圖
+        run: scripts/e2e/run-e2e.sh map-shots
+        env:
+          MAP_SHOTS_OUT: map-shots-out
+      # 截圖是公開頁加上示範種子的假資料，沒有密碼、驗證碼、token 與簽署連結。保存期限短：3 天。沒有截圖時這一步失敗。
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: map-shots
+          path: map-shots-out
+          if-no-files-found: error
+          retention-days: 3
