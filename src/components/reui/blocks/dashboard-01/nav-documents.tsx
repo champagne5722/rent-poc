@@ -1,6 +1,6 @@
 "use client"
 
-// 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/registry/bases/radix/blocks/dashboard-01/components/nav-documents.tsx
+// 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/dashboard/components/nav-documents.tsx
 // 授權：MIT，Copyright (c) 2023 shadcn
 // 和原檔不同的地方（#1222）：
 //   import 改指 @/components/reui/ui。

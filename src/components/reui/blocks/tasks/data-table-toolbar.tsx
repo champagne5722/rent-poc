@@ -8,6 +8,7 @@
 //   右邊的 View 保留，改叫「顯示欄位」。Add Task 換成傳進來的主要動作（action），位置照原檔：工具列右端、「顯示欄位」的右邊。
 //   Reset 改叫「清除篩選」，也清掉搜尋；清除後焦點移到搜尋框（按鈕會消失，鍵盤才不會迷路）。
 //   外層多 data-slot="filter-bar"、role="group" 與 aria-label，給報讀器與渲染後量測找到這一列。
+//   視窗窄時換行（原檔在手機寬度整頁改放圖片）：兩組控制項放不下一列時，右邊那組移到下一列，不超出表格的右緣。
 //   disabled：資料載入中或讀取失敗時，搜尋與篩選停用。
 import * as React from "react"
 import { type ReactTable, type RowData } from "@tanstack/react-table"
@@ -47,9 +48,9 @@ export function DataTableToolbar<TData extends RowData>({
       data-slot="filter-bar"
       role="group"
       aria-label={label}
-      className="flex items-center justify-between"
+      className="flex flex-wrap items-center justify-between gap-2"
     >
-      <div className="flex flex-1 items-center gap-2">
+      <div className="flex flex-auto flex-wrap items-center gap-2">
         <Input
           ref={searchRef}
           type="search"
@@ -93,7 +94,7 @@ export function DataTableToolbar<TData extends RowData>({
           </Button>
         )}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-2">
         <DataTableViewOptions table={table} disabled={disabled} />
         {action}
       </div>

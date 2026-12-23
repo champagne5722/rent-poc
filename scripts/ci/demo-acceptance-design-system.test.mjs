@@ -152,13 +152,13 @@ test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（
   assert.equal(changed.color, '#000000');
 });
 
-test('官方外框的 2 頁（#1222）：預期值取自 theme-official.css，頁首 48、標題 16／500、內文 14、按鈕 32、文字色是官方的中性色', () => {
-  const official = { headerHeight: 48, titleSize: 16, titleWeight: 500, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
+test('官方外框的 2 頁（#1222）：預期值取自 theme-official.css，頁首 49、標題 16／500、內文 14、按鈕 36、文字色是官方的中性色', () => {
+  const official = { headerHeight: 49, titleSize: 16, titleWeight: 500, bodySize: 14, buttonHeight: 36, color: 'oklch(0.145 0 0)' };
   assert.deepEqual(loadOfficialExpected(), official);
   assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list']);
-  const good = { headerHeight: 48, title: { inHeader: true, size: 16, weight: 500 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
+  const good = { headerHeight: 49, title: { inHeader: true, size: 16, weight: 500 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [36] };
   assert.deepEqual(measureProblems(good, official), []);
-  assert.equal(measureProblems(GOOD_M, official).length, 5, '展示站其他頁的值套在官方外框的頁上，除了內文字級兩者都是 14px，其餘每一項都要報錯');
+  assert.equal(measureProblems(GOOD_M, official).length, 4, '展示站其他頁的值套在官方外框的頁上，除了內文字級（14px）與按鈕高（36px）兩者相同，其餘每一項都要報錯');
 });
 
 test('官方外框的頁：頁首與根節點的標記和原始碼一致', () => {

@@ -72,7 +72,7 @@ const baseImports = ["react", "next/link", "lucide-react", "class-variance-autho
 // blocks：shadcn/ui 官方範例的原始碼（#1222），另有自己的放行清單（officialBlockClasses）。
 export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**", "src/components/reui/showcase/**", "src/components/reui/blocks/**"];
 
-// 官方範例原始碼的類別（shadcn-ui/ui b37b8de 的 dashboard-01 與 Tasks），值照原樣所以放行；其他原始值與任意值一律擋（G1）。
+// 官方範例原始碼的類別（shadcn-ui/ui b37b8de 的 Dashboard 與 Tasks 範例），值照原樣所以放行；其他原始值與任意值一律擋（G1）。
 const officialBlockClasses = [
   // 官方原檔就有
   "data-[slot=sidebar-menu-button]:p-1.5!",
@@ -83,16 +83,18 @@ const officialBlockClasses = [
   "data-[state=open]:bg-sidebar-accent",
   "data-[state=open]:text-sidebar-accent-foreground",
   "data-[state=open]:bg-accent",
+  "data-[state=open]:bg-muted",
   "transition-[width,height]",
   "group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)",
   "data-[orientation=vertical]:h-4",
-  "max-w-[500px]",
   "w-[200px]",
   "w-[150px]",
+  "w-[160px]",
+  "w-[70px]",
   "lg:w-[250px]",
   // 和官方同值、換了寫法：原檔用 style 傳側欄寬與頁首高；筆數標籤原檔是 size-5，三位數會被裁掉
-  "[--header-height:calc(var(--spacing)*12)]",
-  "[--sidebar-width:calc(var(--spacing)*72)]!",
+  "[--header-height:calc(var(--spacing)*12+1px)]",
+  "[--sidebar-width:calc(var(--spacing)*64)]!",
   "**:data-[slot=badge]:h-5",
   "**:data-[slot=badge]:min-w-5",
   // 我們加的：後台的 antd 全域樣式把連結染成主色，選單連結跟回外層字色

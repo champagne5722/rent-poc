@@ -15,6 +15,8 @@
 @import './theme-reui.css';
 /* 官方外框的頁（data-official，#1222）：字級、字重、中性色回到 shadcn/ui 官方的預設，只留靛藍主色。放在 theme-reui.css 之後才蓋得過 */
 @import './theme-official.css';
+/* 官方外框的頁（data-official，#1222）的元件樣式：和官方範例圖同一套（new-york-v4），放在 nova 與主題檔之後以蓋過它的尺寸 */
+@import './style-official.css';
 /* utilities 放在元件樣式之後：權重相同時，頁面寫的類別（例如側邊面板的寬度）蓋過元件的預設 */
 @import 'tailwindcss/utilities.css';
 
