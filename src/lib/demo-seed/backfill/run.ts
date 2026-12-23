@@ -13,6 +13,7 @@ import { contractSubject, documentSubject } from '../../signing-module';
 import { seedAcceptance } from '../mock-data/seed/acceptance';
 import { seedAcceptanceMandates } from '../mock-data/seed/acceptance-mandate';
 import { backfillHistory, type HistoryResult } from './history';
+import { backfillListingPhotos, demoListingStatus, type DemoListingStatus } from './listings';
 import { createSeedCtx, runMockSeedWith } from '../mock-data/seed/run';
 import type { MockSeedDeps, OrgHandle, SeedCtx, SeedStepResult } from '../mock-data/seed/ctx';
 import { liveProviderOf, seedSigningFor, type SeedSigning } from '../mock-data/seed/signing';
@@ -20,6 +21,7 @@ import { liveProviderOf, seedSigningFor, type SeedSigning } from '../mock-data/s
 // 示範站「只補不刪」（#1091）。示範站不清空，補齊新版種子有、示範站沒有的部分：
 // 1. 補「新版種子有、示範站沒有」的部分：示範案件的點交、入帳、仲介成交的租約、修繕、代辦申請與同意書（#1214，history.ts），
 //    以及驗收專用的組織與案件（#1059、#1188）。
+//    刊登的照片與說明（#1327）：舊種子放的平面示意圖換成實景照片（listings.ts，只換確定是種子產生、使用者沒動過的）。
 //    不整份重跑種子：案件、申請這些歷史資料依執行日平移，示範站建好之後換一天再跑，申請會送出失敗（租賃單位已被占用）。
 //    所以只跑「帳號、組織」兩步建立脈絡（每一步先檢查再建，已存在的不改不刪），再逐項補。
 //    之後種子新增的資料要能補進既有的示範站：和示範案件有關的加在 history.ts，其他的加在 backfillSeed，並在測試加對照。
@@ -47,6 +49,8 @@ export interface BackfillReport {
   failed: number;
   /** 這次沒有補任何項目，也沒有失敗。沒有處理的項目（使用者改動過的、正式流程不能補的）不影響它，照樣列在 skipped。 */
   empty: boolean;
+  /** 示範刊登的狀態（#1327）：公開幾筆、不在前台幾筆與原因類別。只讀，不影響 empty。 */
+  listings: DemoListingStatus;
 }
 
 const bump = (counts: Record<string, number>, key: string) => {
@@ -183,11 +187,18 @@ export async function runDemoBackfill(deps: MockSeedDeps): Promise<BackfillRepor
   const ctx = createSeedCtx(deps);
   if (!liveProviderOf(ctx)) throw new BackfillError('缺少點點簽沙盒的金鑰（DOTTEDSIGN_CLIENT_ID、DOTTEDSIGN_CLIENT_SECRET）：沒有它就不能把簽署中的文件改送沙盒');
   const { steps, history } = await backfillSeed(ctx);
-  const report: BackfillReport = { seeded: {}, rerouted: { contract: 0, sublease_consent: 0 }, skipped: { ...history.skipped }, failed: history.failed, empty: false };
+  const report: BackfillReport = { seeded: {}, rerouted: { contract: 0, sublease_consent: 0 }, skipped: { ...history.skipped }, failed: history.failed, empty: false, listings: { public: 0, offFront: 0, reasons: {} } };
   for (const step of steps) if (step.result === 'created') bump(report.seeded, step.step.split('：')[0]);
+  // 刊登的照片與說明（#1327）：換照片是只補不改不刪的例外，範圍在 listings.ts 的檔頭
+  const photos = await backfillListingPhotos(ctx);
+  if (photos.swapped > 0) report.seeded['刊登照片換成實景照片'] = photos.swapped;
+  if (photos.described > 0) report.seeded['刊登說明換成新說明'] = photos.described;
+  for (const [reason, n] of Object.entries(photos.skipped)) report.skipped[reason] = (report.skipped[reason] ?? 0) + n;
+  report.failed += photos.failed;
   // 種子的 ctx.orgs 只有示範組織。使用者自己建的組織不在裡面
   for (const org of ctx.orgs.values()) await rerouteOrg(ctx, org, report, history.unfinishedCaseIds);
   report.empty = Object.keys(report.seeded).length === 0 && report.rerouted.contract === 0 && report.rerouted.sublease_consent === 0 && report.failed === 0;
+  report.listings = await demoListingStatus(ctx);
   return report;
 }
 
@@ -206,5 +217,8 @@ export function renderBackfillReport(report: BackfillReport): string {
     for (const [reason, n] of skipped) lines.push(`  ${reason}：${n}`);
   }
   if (report.failed > 0) lines.push(`失敗：${report.failed}`);
+  const { listings } = report;
+  lines.push(`示範刊登的狀態：公開 ${listings.public} 筆，不在前台 ${listings.offFront} 筆`);
+  for (const [reason, n] of Object.entries(listings.reasons)) lines.push(`  不在前台的原因，${reason}：${n}`);
   return lines.join('\n');
 }
