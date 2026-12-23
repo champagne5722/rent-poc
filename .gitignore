@@ -67,6 +67,7 @@ next-env.d.ts
 /.next-e2e-*/
 /e2e-results/
 /walkthrough-out/
+/map-shots-out/
 /playwright-report/
 vitest-report.json
 
