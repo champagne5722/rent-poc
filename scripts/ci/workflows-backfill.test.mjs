@@ -27,6 +27,13 @@ test('與部署共用併發群組，不取消執行中的部署', async () => {
   assert.match(text, /cancel-in-progress: false/);
 });
 
+test('併發群組設在整個 workflow：補資料之後的驗收結束前，下一版的部署不會開始（#1340）', async () => {
+  const text = code(await read(FILE));
+  const head = text.slice(0, text.indexOf('\njobs:'));
+  assert.match(head, /\nconcurrency:\n\s+group: deploy-demo\n\s+cancel-in-progress: false/);
+  assert.doesNotMatch(text.slice(text.indexOf('\njobs:')), /concurrency:/, '工作層級不再設群組，否則驗收不在群組內');
+});
+
 test('用 Workload Identity Federation 登入，金鑰從 Secret Manager 讀，不使用 GitHub secrets', async () => {
   const text = code(await read(FILE));
   assert.match(text, /google-github-actions\/auth@/);

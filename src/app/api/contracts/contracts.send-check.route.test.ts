@@ -65,7 +65,7 @@ const SIGNATURE_FIELDS: SignatureField[] = [
 async function draft(fields: Record<string, unknown> = READY_FIELDS, movedTo?: string): Promise<string> {
   const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: await createVerifiedProperty(kit), case_kind: 'lease' }) }));
   const id = (await json(created)).data.id as string;
-  const saved = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields, signature_fields: SIGNATURE_FIELDS }) }), ctx(id));
+  const saved = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }) }), ctx(id));
   expect(saved.status).toBe(200);
   if (movedTo) await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query('UPDATE org.contracts SET property_id = $2 WHERE id = $1', [id, movedTo]));
   return id;

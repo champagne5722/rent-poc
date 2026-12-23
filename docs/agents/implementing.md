@@ -88,9 +88,11 @@ scripts/heavy.sh smoke scripts/smoke/run-smoke.sh <port> <冒煙腳本.mjs> | te
 > - 不執行 `npm run e2e`、`npm run e2e:visual` 與 `e2e/baseline/` 的腳本。
 > - 既有的 `e2e/` 檔留著，壞了也不修。
 > - 畫面的驗證改成元件與頁面的單元測試、型別檢查與 lint。
+> - 例外：前台找租屋地圖截圖（#1324）。用途：電腦版 1440 寬與手機版 iPhone 14 各一張，圖上方註明「測試環境，示範資料」，給人看畫面，因為示範站有密碼保護，不在示範站拍。獨立的 Playwright 專案 `map-shots`（`e2e/map-shots/`），外殼 `scripts/e2e/run-e2e.sh map-shots` 先在記憶體資料庫灌示範種子（`scripts/e2e/seed-demo-in-process.mjs`，和示範站同一份種子）。啟動方式：到 GitHub Actions 執行 `map-shots`，或只在地圖相關檔案有改動的 PR 自動執行；不在開發機執行。圖磚載不到、地圖顯示失敗或公開刊登有漏標時，測試失敗而且不留截圖（判斷在 `scripts/ci/map-shots-core.mjs`）。成品保存 3 天。
 > - 下面各節是暫停前的做法，保留作為恢復時的參考。其中「必須」的要求在暫停期間不適用。
 > - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它與 `design-system-*.e2e.ts`，這兩者用到的 `e2e/helpers/` 與 `e2e/baseline/session.ts` 也照常維護。新增或改版頁面時，照 `usability-baseline` skill 的流程更新它的頁面清單與基準。
 > - 例外：五種業務走查（#1278）。用途：把租賃、委託管理、包租、轉租、委託租賃各從入口走到合約生效，每一步留截圖，給人看畫面。它是獨立的 Playwright 專案 `walkthrough`（`e2e/walkthrough/`），不在 `npm run e2e` 與 `e2e:visual` 裡。啟動方式：到 GitHub Actions 執行 `walkthrough`（分支任選），或只在走查相關檔案有改動的 PR 自動執行；不是必要檢查，不在開發機執行。成品（截圖與摘要）保存 3 天。摘要列出目前用 API 代替、還沒走畫面的步驟。
+> - 例外：刊登照片的畫面測試（#1326）。使用者 2026-12-22 要求從畫面測完。用途：刊登者在後台上傳、換封面、移除、下架、重新上架照片，每個動作後用沒有登入的瀏覽器（桌機與手機）確認前台的列表與租屋頁，並留後台與前台的截圖。流程檔是 `e2e/flows/listing-photos.e2e.ts`。啟動方式：到 GitHub Actions 執行 `listing-photos`（分支任選），或只在照片相關檔案有改動的 PR 自動執行；不是必要檢查，不在開發機執行。成品（截圖）保存 3 天。
 
 E2E 是 UI 重構的安全網（MIL-167、ADR-0090）。它驗證使用者看得到的行為。E2E 不在 CI 的 `check` 工作裡，也不在 `npm run verify` 裡。
 
@@ -254,6 +256,15 @@ docker stop rentpoc-pg-verify
 6. 參照 `org` 表的外鍵都含成對的 `org_id`。
 7. `org` 表的唯一鍵都含 `org_id`，主鍵是 `(id)` 或含 `org_id`。
 8. 所有定義者函式固定 `search_path`，PUBLIC 不能執行，擁有者不繞過 RLS。
+
+## Docker 規則（#1006）
+
+2026-12-23，#1327 的工人用 `osascript -e 'quit app "Docker"'` 結束 Docker Desktop，虛擬機被當成意外停止，畫面跳出錯誤視窗。規則如下：
+
+1. 不得結束、重新啟動或重設 Docker Desktop。用完只移除自己建立的容器與它的儲存區。沒有容器在跑時，Docker 會自己進入省電模式。
+2. Docker 同時只給一條線用。開始前先用 `docker ps` 確認沒有別人的演練或測試在跑；有的話改用 CI，或等它結束。
+3. 能在 CI 跑的測試一律送 CI。本機只跑 CI 沒有的演練（例如補資料演練）。
+4. 派工單沒有寫要用 Docker 時，工人不得開啟它。
 
 ## 開發階段的資料
 

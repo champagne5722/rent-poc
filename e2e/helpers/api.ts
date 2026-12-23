@@ -178,13 +178,13 @@ export async function seedDraft(page: Page, propertyId: string): Promise<string>
 }
 
 /**
- * 建立一份欄位齊全、簽名框設好的草稿。簽名框要在 PDF 上拖曳放置，測試不重複走那一步，
+ * 建立一份欄位齊全、選好線上簽署（#1137）、簽名框設好的草稿。簽名框要在 PDF 上拖曳放置，測試不重複走那一步，
  * 所以直接用 API 備好。送簽這個動作本身仍然走畫面。
  */
 export async function seedSendableDraft(page: Page, propertyId: string): Promise<string> {
   const id = await seedDraft(page, propertyId);
   const response = await page.request.put(`/api/contracts/${id}`, {
-    data: { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS },
+    data: { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' },
   });
   if (!response.ok()) throw new Error(`補齊草稿欄位失敗：${response.status()} ${await response.text()}`);
   return id;

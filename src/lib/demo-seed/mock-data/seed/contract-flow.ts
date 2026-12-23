@@ -1,4 +1,4 @@
-import { getContract, saveDraft, setReviewDelivery } from '../../../contracts';
+import { getContract, saveDraft, setDraftSigningMethod, setReviewDelivery } from '../../../contracts';
 import { sendContractForSigning, type ContractSendResult } from '../../../contracts/send';
 import { defaultFieldRect } from '../../../signature-layout';
 import { routeSignatures } from '../../../signature-routing';
@@ -56,12 +56,13 @@ export async function signatureFieldsFor(tx: OrgTx, contract: Contract): Promise
   return fields;
 }
 
-/** 寫入欄位與簽名框，再記交付日（欄位一動資料庫會清掉交付日，所以交付日排最後）。 */
+/** 選線上簽署（#1137：新草稿還沒選，送簽前一定要選），寫入欄位與簽名框，再記交付日（欄位一動資料庫會清掉交付日，所以交付日排最後）。 */
 export async function fillAndDeliver(s: SeedSigning, contractId: string, patch: Partial<ContractFields> | Record<string, unknown>, times: ContractTimes, at: Date): Promise<void> {
   await s.inOrg(async (tx) => {
     const current = await getContract(tx, contractId, 'update');
     if (!current) throw new FlowBlocked('合約不存在');
     const fields = { ...current.fields, ...patch } as ContractFields;
+    await setDraftSigningMethod(tx, contractId, 'online', at);
     await saveDraft(tx, contractId, { fields, signature_fields: current.signature_fields }, at);
     const withFields = (await getContract(tx, contractId))!;
     const signature_fields = await signatureFieldsFor(tx, withFields);

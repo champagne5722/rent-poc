@@ -104,6 +104,7 @@ describe('自營租賃草稿帶入出租人（#1125）', () => {
     const put = await PUT(
       req('PUT', {
         fields: { tenantName: '王租客', tenantEmail: 'tenant@example.com', startDate: '2026-09-01', endDate: '2027-08-31', rent: 20000 },
+        signing_method: 'online',
         signature_fields: [
           { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
           { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },

@@ -146,7 +146,7 @@ async function selfManagedDraft(): Promise<Draft> {
   const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
   const contractId = (await json(res)).data.id as string;
-  expect((await putContract(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ids(contractId))).status).toBe(200);
+  expect((await putContract(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ids(contractId))).status).toBe(200);
   // 線上送簽要有交付日並滿三個曆日（MIL-242）。在最後一次改動之後記錄
   await deliverDraft(contractId);
   // 自管路徑的回應沒有案件 ID，從合約讀

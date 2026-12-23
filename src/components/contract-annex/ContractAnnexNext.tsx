@@ -40,6 +40,12 @@ export async function saveToContract(id: string, kind: ContractAnnexView['kind']
   if (!response.ok) throw new Error(`儲存失敗（${response.status}）`);
 }
 
+/** 簽署欄的日期句，和 PDF 印的同一句。簽署方式還沒選時句子還沒定（#1137）。 */
+function signingDateText(isCondition: boolean, method: ContractAnnexView['signingMethod']): string {
+  if (method === null) return '簽章日期的寫法，選好簽署方式後才會顯示。';
+  return isCondition ? conditionAnnexSigningDateLine(method) : repairAnnexSigningDateLine(method);
+}
+
 export default function ContractAnnexNext({ view, onSave: onSaveProp }: ContractAnnexNextProps) {
   const onSave = onSaveProp ?? ((annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']) => saveToContract(view.id, view.kind, annex));
   const [condition, setCondition] = useState(view.conditionAnnex);
@@ -133,7 +139,7 @@ export default function ContractAnnexNext({ view, onSave: onSaveProp }: Contract
         )}
         <div className="mt-4 text-sm text-muted-foreground">
           <p>簽章：{view.signers.join('、')}。</p>
-          <p>{isCondition ? conditionAnnexSigningDateLine(view.signingMethod) : repairAnnexSigningDateLine(view.signingMethod)}</p>
+          <p>{signingDateText(isCondition, view.signingMethod)}</p>
         </div>
       </section>
 

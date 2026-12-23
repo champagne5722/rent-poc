@@ -13,7 +13,7 @@ import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { withProxyMandatorContact } from '../management-platform';
-import { checkContractSendForView, contractAsSent, defaultSendMethod, loadSendFacts, type SendCheckReason, type SendFacts } from '../contracts/send-check';
+import { checkContractSendForView, contractAsSent, loadSendFacts, type SendCheckReason, type SendFacts } from '../contracts/send-check';
 import { withCorrectedTenantEmail } from '../contracts/tenant-email';
 import { dbNow } from '../pg/clock';
 import type { OrgTx } from '../pg/with-tx';
@@ -34,7 +34,7 @@ export interface DraftEditView {
   caseName: string;
   canWrite: boolean;
   /** 送簽前檢查（#1167），和送簽 API 同一份判斷。草稿且能寫入才有；檢查失敗是 null；其他沒有這個欄位。 */
-  sendCheck?: { sendable: boolean; reasons: SendCheckReason[] } | null;
+  sendCheck?: { sendable: boolean; method: 'online' | 'paper' | null; reasons: SendCheckReason[] } | null;
   /**
    * 不動產說明書已在簽署或已完成時，後端不接受換承租人（PUT 回 409 disclosure_locked），草稿頁把承租人留在唯讀區（#1281）。
    * 只有租賃的草稿會有值；其他是 null。
@@ -114,8 +114,8 @@ export async function loadDraftEdit(id: string): Promise<DraftEditLoad> {
       return { load, facts, now };
     });
     if (read.load.kind === 'ok' && read.facts && read.now) {
-      const check = await checkContractSendForView(read.facts, defaultSendMethod(read.facts.contract), read.now);
-      read.load.view.sendCheck = check ? { sendable: check.sendable, reasons: check.reasons } : null;
+      const check = await checkContractSendForView(read.facts, null, read.now);
+      read.load.view.sendCheck = check ? { sendable: check.sendable, method: check.method, reasons: check.reasons } : null;
     }
     return read.load;
   } catch (error) {

@@ -38,6 +38,7 @@ function lease(over: Partial<Contract> = {}, f: Record<string, unknown> = {}): C
     derived_from: null,
     review_delivered_on: '2026-12-10',
     review_delivered_at: null,
+    signing_method: 'online',
     created_at: '2026-12-01T02:00:00.000Z',
     updated_at: null,
     contract_type: 'lease',
@@ -76,9 +77,12 @@ describe('draftSendPlan', () => {
     expect(plan.linkLabels).toHaveLength(3);
   });
 
-  it('沒設定簽署方式是線上；草稿設為紙本時 method 是 paper，確認視窗據此寫列印簽章', () => {
-    expect(draftSendPlan({ contract: lease(), mandateItems: null, check: ready })!.method).toBe('online');
-    expect(draftSendPlan({ contract: lease({ signing_method: 'paper' } as never), mandateItems: null, check: ready })!.method).toBe('paper');
+  it('method 照草稿的選擇：線上、紙本，還沒選是 null（#1137）。確認視窗據此寫簽署方式', () => {
+    const methodOf = (over: Partial<Contract>) => draftSendPlan({ contract: lease(over), mandateItems: null, check: ready })!.method;
+    expect(methodOf({ signing_method: 'online' })).toBe('online');
+    expect(methodOf({ signing_method: 'paper' })).toBe('paper');
+    expect(methodOf({ signing_method: null })).toBeNull();
+    expect(methodOf({ signing_method: undefined })).toBeNull();
   });
 
   it('欄位形狀壞掉時不讓整頁壞掉', () => {
@@ -108,6 +112,11 @@ describe('draftSendPlan', () => {
     it('簽署區域與附件頁的簽名框：連到簽署區', () => {
       expect(one({ code: 'signature_field_missing', message: '請至少為承租人設定一個簽署區域' }).href).toBe(`${base}/edit#signature-area`);
       expect(one({ code: 'status_annex_signature_missing', message: '現況確認附件頁沒有簽名框' }).href).toBe(`${base}/edit#signature-area`);
+    });
+
+    it('還沒選簽署方式：連到草稿續編頁的簽署區（#1137）', () => {
+      const plan = draftSendPlan({ contract: lease({ signing_method: null }), mandateItems: null, check: blocked({ code: 'signing_method_required', message: '選簽署方式' }) })!;
+      expect(plan).toMatchObject({ blockers: ['選簽署方式'], links: [`${base}/edit#signature-area`], linkLabels: ['繼續編輯'], owners: [null] });
     });
 
     it('審閱期：連到記錄交付日的欄位', () => {

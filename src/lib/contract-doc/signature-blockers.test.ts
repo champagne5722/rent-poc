@@ -8,7 +8,7 @@ import { signatureBoxBlockers } from './signature-blockers';
 const box = (signer: SignatureField['signer'], page = 0, slot?: string): SignatureField => ({ id: `${signer}-${page}-${slot ?? ''}`, signer, ...(slot ? { slot } : {}), page, x: 0.1, y: 0.1, w: 0.2, h: 0.05 });
 
 function lease(over: Partial<Contract> = {}): Contract {
-  return { id: 'C1', status: 'draft', contract_type: 'lease', signature_fields: [], fields: {}, ...over } as unknown as Contract;
+  return { id: 'C1', status: 'draft', contract_type: 'lease', signing_method: 'online', signature_fields: [], fields: {}, ...over } as unknown as Contract;
 }
 
 describe('signatureBoxBlockers', () => {
@@ -26,6 +26,10 @@ describe('signatureBoxBlockers', () => {
 
   it('紙本簽署不需要簽名框', () => {
     expect(signatureBoxBlockers(lease({ signing_method: 'paper' } as never), null)).toEqual([]);
+  });
+
+  it.each([null, undefined])('簽署方式還沒選（%s）：簽名框只屬於線上，不列（#1137）', (signing_method) => {
+    expect(signatureBoxBlockers(lease({ signing_method }), null)).toEqual([]);
   });
 
   it('不是草稿沒有缺項', () => {

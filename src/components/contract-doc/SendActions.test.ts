@@ -19,6 +19,7 @@ describe('SendConfirmSummary', () => {
         { order: 2, role: '出租人', name: '陳大明' },
         { order: 3, role: '執業人員', name: null },
       ],
+      method: 'online',
     }),
   );
 
@@ -45,7 +46,7 @@ describe('SendConfirmSummary', () => {
   });
 
   it('簽署人清單是空的（規則算不出來）時不畫空清單', () => {
-    const empty = renderToStaticMarkup(createElement(SendConfirmSummary, { documentName: '住宅租賃契約', signers: [] }));
+    const empty = renderToStaticMarkup(createElement(SendConfirmSummary, { documentName: '住宅租賃契約', signers: [], method: 'online' }));
     expect(empty).not.toMatch(/<ol\b/);
   });
 });

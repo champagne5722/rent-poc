@@ -168,7 +168,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     }
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
-    if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== (contract.signing_method ?? 'online')) {
+    if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
       if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
     }
     return jsonOk({ data: { id } });

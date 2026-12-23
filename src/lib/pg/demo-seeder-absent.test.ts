@@ -54,6 +54,7 @@ describe('正式環境沒有 demo_seeder', () => {
         'scripts/demo-backfill/rehearse-local.sh', // #1091 補示範資料的本機演練，在演練用的容器建立它
         'scripts/demo-reset/rehearse-local.sh', // #860 示範站清空的本機演練，在演練用的容器建立它
         'scripts/demo-reset/reset-demo.sh', // #860 示範站清空腳本的 seeder 階段，只對示範站執行
+        'scripts/e2e/seed-demo-in-process.mjs', // #1324 前台地圖截圖：在 CI 執行機內的記憶體 PGlite 灌示範種子（run-e2e.sh map-shots），不連任何已部署的資料庫
         'scripts/seed.mjs', // 示範資料的種子：用 demo_seeder 連線，說明裡指向建立它的腳本（只在示範站與本機開發執行）
         'src/lib/pg/demo-backfill-gate.pg.test.ts', // #1252 補示範資料的登入閘門，在測試用的 PostgreSQL 建立它
         'src/lib/pg/demo-seeder-absent.test.ts', // 本檔

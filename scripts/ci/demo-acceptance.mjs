@@ -10,10 +10,11 @@
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { mapCoverageFlow } from './demo-acceptance-map.mjs';
+import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
-import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, lowKinds, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
 const USER = process.env.DEMO_VERIFY_USER ?? '';
@@ -49,6 +50,10 @@ const sessions = {}; // 登入成功的帳號 -> { context, page }
 // signLink：簽署連結只在記憶體，給「讀得到任務編號」那一項解析，不印出
 // leaseCase：「簽完到合約生效」那一項剛生效的案件編號，給後面的生命週期項目走入住點交到結案（#1045）
 const state = { caseLinks: [], propertyLinks: [], signLink: null, leaseCase: null };
+// 驗收用的消耗品，驗收前剩幾份（#1340）：contracts、terminations、repairs。用完時也會記 0，所以合約用完而判失敗時仍能啟動補資料。
+// 只有數字進輸出。DEMO_REFILL_ALLOWED 只有 ci-deploy 的驗收是 true；補資料之後接著跑的驗收與密碼輪換之後的驗收不啟動補資料，所以不會循環。
+const remaining = {};
+const REFILL_ALLOWED = process.env.DEMO_REFILL_ALLOWED === 'true';
 
 const newContext = async () => {
   const context = await browser.newContext({
@@ -289,6 +294,9 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
     send: async (id) => asJson(await apiPost(page, `/api/contracts/${id}/send`)),
     getSignLink: async (id) => asJson(await apiGet(page, `/api/contracts/${id}/sign-link`)),
     quickSign,
+    onRemaining: (n) => {
+      remaining.contracts = n;
+    },
     getContract: async (id) => asJson(await apiGet(page, `/api/contracts/${id}`)),
     caseOfContract: async (id) => {
       const list = await asJson(await apiGet(page, '/api/cases'));
@@ -358,7 +366,13 @@ await check('案件生命週期：委託終止', async () => {
   await loginForMandate('mandateHost');
   const { page } = sessions.mandateHost;
   const get = getJson(page);
-  return terminateFlow({ page, api: { cases: () => get('/api/cases'), caseDetail: (id) => get(`/api/cases/${id}`) } });
+  return terminateFlow({
+    page,
+    api: { cases: () => get('/api/cases'), caseDetail: (id) => get(`/api/cases/${id}`) },
+    onRemaining: (n) => {
+      remaining.terminations = n;
+    },
+  });
 }, [FIRST_LAYER]);
 
 await check('案件生命週期：業者不能代為處理修繕時，屋主推進同一筆修繕', async () => {
@@ -369,6 +383,9 @@ await check('案件生命週期：業者不能代為處理修繕時，屋主推�
   return ownerRepairFlow({
     ownerPage: sessions.mandateOwner.page,
     api: { cases: () => host('/api/cases'), hostRepairs: (id) => host(`/api/cases/${id}/repairs`), ownerRepairs: (id) => owner(`/api/cases/${id}/repairs`) },
+    onRemaining: (n) => {
+      remaining.repairs = n;
+    },
   });
 }, [FIRST_LAYER]);
 
@@ -410,10 +427,34 @@ await check('前台租屋頁：公開租屋都標在地圖上', async () => {
   }
 }, ['前台租屋頁的地圖載入完成']);
 
+// #1327：列表與租屋頁的示範照片都載得到（瀏覽器真的解碼出圖）。沒登入，只讀，不上傳、不改刊登。換照片前後都要通過
+await check('前台租屋頁：示範照片都載得到', async () => {
+  const context = await newContext();
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    return await photosFlow({
+      page,
+      api: {
+        listings: async () => {
+          const { status, body } = await asJson(await apiGet(page, '/api/rent/listings'));
+          if (status !== 200) throw new Error(`/api/rent/listings 回應 ${status}`);
+          return body?.data ?? [];
+        },
+      },
+    });
+  } finally {
+    await context.close();
+  }
+}, [FIRST_LAYER]);
+
 for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();
 
-const summary = renderSummary(results, ORIGIN);
+const summary = `${renderSummary(results, ORIGIN)}${refillLines(remaining, { allowed: REFILL_ALLOWED }).join('\n')}\n`;
+// 低於下限時通知 ci-deploy 的 refill 工作啟動一次補資料。這裡只寫一個 true 或 false，啟動的動作不在這支腳本裡（沒有 GitHub 權限）
+const refill = REFILL_ALLOWED && lowKinds(remaining).length > 0;
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `refill=${refill}\n`);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 console.log(summary);
 for (const name of failedItems(results)) console.error(`::error::示範站驗收失敗：${name}`);

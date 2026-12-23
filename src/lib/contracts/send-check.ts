@@ -3,6 +3,7 @@ import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
 import { caseTermAvailable, isBrokeredCase } from '../case-store';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
+import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
 import { MANDATOR_CONTACT_LABELS } from '../management-notice-fields';
 import type { MandateItem } from '../mandate-schedule';
 import { getMandateItems } from '../mandate-schedule/repository';
@@ -26,17 +27,20 @@ import { withCorrectedTenantEmail } from './tenant-email';
 //
 // 分兩步，讓交易內只做資料庫讀取（ADR-0012 決議 10）：
 // 1. `loadSendFacts(tx, contract)` 在交易內讀判斷要的事實。
-// 2. `evaluateContractSend(facts, method, now)` 在交易外判斷：產 PDF 算附件頁頁碼、查執業人員登錄。
+// 2. `evaluateContractSend(facts, requested, now)` 在交易外判斷：產 PDF 算附件頁頁碼、查執業人員登錄。
 //
 // 結果是「擋下」的清單，順序就是送簽 API 回應的優先順序（沿用送簽原本的檢查順序）：
 // 送簽 API 回第一個擋下的狀態碼與訊息（回應形狀不變）；檢查 API 把全部擋下攤平成原因清單，不在第一項就停。
 // 只有兩種情況提早結束：不是草稿、合約類型不支援送簽。這兩種之後的檢查沒有意義。
+//
+// 簽署方式還沒選時（#1137）一律擋下：第一項是「選簽署方式」，其他只列線上與紙本都有的項目。
 
 /** 送簽前檢查的原因碼。送簽前檢查（send-preconditions）的碼原樣沿用，另加合約層的檢查。 */
 export type SendCheckCode =
   | SendBlockCode
   | 'not_draft'
   | 'type_not_supported'
+  | 'signing_method_required'
   | 'disclosure_required'
   | 'fields_missing'
   | 'mandator_contact_required'
@@ -80,7 +84,7 @@ export interface SendFacts {
 }
 
 export type SendEvaluation =
-  | { ok: true; prepared: Extract<PreparedContractSend, { ok: true }>; facts: SendFacts }
+  | { ok: true; method: SigningMethod; prepared: Extract<PreparedContractSend, { ok: true }>; facts: SendFacts }
   | { ok: false; blocks: SendBlock[] };
 
 const NOT_DRAFT_MESSAGE = '僅草稿可送簽';
@@ -89,6 +93,15 @@ const NOT_DRAFT_MESSAGE = '僅草稿可送簽';
 export const NOT_DRAFT_BLOCK: SendBlock = {
   response: { kind: 'refused', status: 409, message: NOT_DRAFT_MESSAGE, extra: { code: 'not_draft' } },
   reasons: [{ code: 'not_draft', message: NOT_DRAFT_MESSAGE }],
+};
+
+/**
+ * 簽署方式還沒選的擋下（#1137）。送簽在鎖定草稿時也用它，所以這時送簽不寫任何東西。
+ * 畫面的本機判斷（contract-draft/send-blockers.ts）用同一項原因。
+ */
+export const SIGNING_METHOD_REQUIRED_BLOCK: SendBlock = {
+  response: { kind: 'refused', status: 400, message: '請先選簽署方式', extra: { code: 'signing_method_required' } },
+  reasons: [{ code: 'signing_method_required', message: SIGNING_METHOD_TEXT.required }],
 };
 
 const refusedBlock = (status: number, message: string, code: SendCheckCode, reasons?: SendCheckReason[]): SendBlock => ({
@@ -154,22 +167,65 @@ function fieldsBlock(contract: Contract, missing: string[]): SendBlock {
 }
 
 /**
- * 判斷這份合約能不能用這種方式送簽，列出全部擋下。
+ * 這一次送簽用哪一種方式。草稿還沒選時是 null，請求帶了方式也一樣：要先在草稿選（#1137）。
+ * 選過之後，請求有指定時用指定的，沒有時用草稿的選擇（#951）。
+ */
+export const effectiveSendMethod = (contract: Pick<Contract, 'signing_method'>, requested: SigningMethod | null): SigningMethod | null =>
+  contract.signing_method ? (requested ?? contract.signing_method) : null;
+
+/**
+ * 判斷這份合約能不能送簽，列出全部擋下。
+ * @param requested 請求指定的簽署方式，沒有指定是 null。實際用哪一種見 effectiveSendMethod。
  * @param now 判定時點（審閱期、證書效期）。呼叫端傳入，送簽是送簽當下，不在這裡讀時鐘。
  */
-export async function evaluateContractSend(facts: SendFacts, method: SigningMethod, now: Date): Promise<SendEvaluation> {
-  const { contract, inputs, mandateItems } = facts;
+export async function evaluateContractSend(facts: SendFacts, requested: SigningMethod | null, now: Date): Promise<SendEvaluation> {
+  const { contract } = facts;
   if (contract.status !== 'draft') return { ok: false, blocks: [NOT_DRAFT_BLOCK] };
   // PDF 與必填欄位都依合約類型
   if (!contractPdfRenderer(contract.contract_type) || !contractTypeDefinition(contract.contract_type).sendSupported) {
     const message = '這個合約類型尚未支援送簽';
     return { ok: false, blocks: [refusedBlock(400, message, 'type_not_supported')] };
   }
+  const missing = missingFieldsForSendOf(contract, facts.mandateItems ? { mandateItems: facts.mandateItems } : undefined);
+  const pages = await annexPagesOf(facts, missing);
+  const method = effectiveSendMethod(contract, requested);
+  if (method) return evaluateWithMethod(facts, method, now, missing, pages);
 
+  // 還沒選：兩種方式各判斷一次，只留兩邊都有的原因。哪些項目只屬於一種方式由判斷本身決定，這裡不另列清單
+  const online = await evaluateWithMethod(facts, 'online', now, missing, pages);
+  const paper = await evaluateWithMethod(facts, 'paper', now, missing, pages);
+  return { ok: false, blocks: [SIGNING_METHOD_REQUIRED_BLOCK, ...commonBlocks(online, paper)] };
+}
+
+/** 兩個結果都有的原因，順序與回應照第一個結果。擋下的原因全部只屬於其中一種時，整個擋下不列。 */
+function commonBlocks(first: SendEvaluation, second: SendEvaluation): SendBlock[] {
+  if (first.ok || second.ok) return [];
+  const keyOf = (r: SendCheckReason) => JSON.stringify([r.code, r.message, r.field, r.seatRuleId]);
+  const others = new Set(second.blocks.flatMap((b) => b.reasons).map(keyOf));
+  return first.blocks.map((b) => ({ ...b, reasons: b.reasons.filter((r) => others.has(keyOf(r))) })).filter((b) => b.reasons.length > 0);
+}
+
+/**
+ * 現況確認附件頁在 PDF 的頁碼（MIL-71），由 PDF 版面算出，和簽署方式無關。欄位還沒填完時 PDF 可能產不出來，
+ * 那時跳過附件頁簽署區域的檢查（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出。
+ */
+async function annexPagesOf({ contract, mandateItems }: SendFacts, missing: string[]): Promise<AnnexPages> {
+  try {
+    return await statusAnnexPageMap(contract, mandateItems);
+  } catch (e) {
+    if (missing.length === 0) throw e;
+    return undefined;
+  }
+}
+
+type AnnexPages = Awaited<ReturnType<typeof statusAnnexPageMap>>;
+
+/** 用一種確定的簽署方式判斷。 */
+async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], pages: AnnexPages): Promise<SendEvaluation> {
+  const { contract, inputs } = facts;
   const blocks: SendBlock[] = [];
   if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
 
-  const missing = missingFieldsForSendOf(contract, mandateItems ? { mandateItems } : undefined);
   if (missing.length > 0) blocks.push(fieldsBlock(contract, missing));
 
   if (!facts.termAvailable) {
@@ -182,16 +238,6 @@ export async function evaluateContractSend(facts: SendFacts, method: SigningMeth
         'term_overlap',
       ),
     );
-  }
-
-  // 現況確認附件頁的簽署區域（MIL-71）：附件頁的頁碼由 PDF 版面算出。欄位還沒填完時 PDF 可能產不出來，
-  // 那時跳過這一項（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出
-  let pages: Awaited<ReturnType<typeof statusAnnexPageMap>>;
-  try {
-    pages = await statusAnnexPageMap(contract, mandateItems);
-  } catch (e) {
-    if (missing.length === 0) throw e;
-    pages = undefined;
   }
 
   // 簽署序列由簽章分流規則表產生（ADR-0018）。送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格、出租權源、
@@ -226,7 +272,7 @@ export async function evaluateContractSend(facts: SendFacts, method: SigningMeth
   }
 
   if (blocks.length > 0 || !prepared?.ok) return { ok: false, blocks };
-  return { ok: true, prepared, facts };
+  return { ok: true, method, prepared, facts };
 }
 
 function hostBlock(code: 'paper_not_supported' | 'paper_no_counterparty'): SendBlock {
@@ -242,7 +288,8 @@ export function sendCheckReasons(evaluation: SendEvaluation): SendCheckReason[] 
 /** 檢查的結果（檢查 API 與畫面共用）。 */
 export interface ContractSendCheck {
   sendable: boolean;
-  method: SigningMethod;
+  /** 檢查用的簽署方式。null 是還沒選（#1137），這時一定不能送簽。 */
+  method: SigningMethod | null;
   reasons: SendCheckReason[];
   /** 換證窗口內的提醒。仍得送簽。 */
   notices: SendNotice[];
@@ -250,15 +297,12 @@ export interface ContractSendCheck {
   caseId: string | null;
 }
 
-/** 合約沒有指定時，送簽用草稿記下的簽署方式（#951）；沒設定是線上。 */
-export const defaultSendMethod = (contract: Pick<Contract, 'signing_method'>): SigningMethod => (contract.signing_method === 'paper' ? 'paper' : 'online');
-
-/** 唯讀的送簽前檢查。facts 由呼叫端在交易內用 loadSendFacts 讀好，這裡在交易外判斷。 */
-export async function checkContractSend(facts: SendFacts, method: SigningMethod, now: Date): Promise<ContractSendCheck> {
-  const evaluation = await evaluateContractSend(facts, method, now);
+/** 唯讀的送簽前檢查。facts 由呼叫端在交易內用 loadSendFacts 讀好，這裡在交易外判斷。requested 沒有指定（null）時用草稿的選擇。 */
+export async function checkContractSend(facts: SendFacts, requested: SigningMethod | null, now: Date): Promise<ContractSendCheck> {
+  const evaluation = await evaluateContractSend(facts, requested, now);
   return {
     sendable: evaluation.ok,
-    method,
+    method: effectiveSendMethod(facts.contract, requested),
     reasons: sendCheckReasons(evaluation),
     notices: evaluation.ok ? evaluation.prepared.notices : [],
     caseId: facts.caseId,
@@ -269,9 +313,9 @@ export async function checkContractSend(facts: SendFacts, method: SigningMethod,
  * 畫面用的送簽前檢查：判斷失敗（PDF 版面、登錄查詢等例外）時回 null，不讓整頁壞掉。
  * 回 null 時畫面不給送簽按鈕也不列缺項；送簽 API 在送出時照常檢查。
  */
-export async function checkContractSendForView(facts: SendFacts, method: SigningMethod, now: Date): Promise<ContractSendCheck | null> {
+export async function checkContractSendForView(facts: SendFacts, requested: SigningMethod | null, now: Date): Promise<ContractSendCheck | null> {
   try {
-    return await checkContractSend(facts, method, now);
+    return await checkContractSend(facts, requested, now);
   } catch (e) {
     console.error(`[send-check] 合約 ${facts.contract.id} 的送簽前檢查失敗：${e instanceof Error ? e.message : String(e)}`);
     return null;

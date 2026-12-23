@@ -48,13 +48,13 @@ const setTemplateVersion = (contractId: string, version: number) =>
   kit.asSeed(() => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{templateVersion}', $2::jsonb) WHERE id = $1`, [contractId, String(version)])));
 
 describe('loadContractAnnex', () => {
-  it('自己組織的 v4 包租合約草稿：附件一與附件三都讀得到，草稿可以改寫，簽署方式預設電子簽署', async () => {
+  it('自己組織的 v4 包租合約草稿：附件一與附件三都讀得到，草稿可以改寫，簽署方式還沒選', async () => {
     const id = await newMasterLease();
     for (const kind of ['condition', 'repair'] as const) {
       const result = await loadContractAnnex(id, kind);
       expect(result.kind).toBe('ok');
       if (result.kind !== 'ok') return;
-      expect(result.view).toMatchObject({ id, kind, editable: true, statusLabel: '草稿', signingMethod: 'online', documentName: '住宅包租契約書' });
+      expect(result.view).toMatchObject({ id, kind, editable: true, statusLabel: '草稿', signingMethod: null, documentName: '住宅包租契約書' });
     }
   });
 

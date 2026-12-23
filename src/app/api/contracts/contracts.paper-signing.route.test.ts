@@ -107,7 +107,7 @@ async function readyDraft(deliveredOn?: string): Promise<string> {
   await verifyProperty(kit, propertyId);
   const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const id = (await json(res)).data.id;
-  expect((await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id))).status).toBe(200);
+  expect((await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(id))).status).toBe(200);
   if (deliveredOn) await deliverDraft(id, deliveredOn);
   return id;
 }
@@ -197,6 +197,7 @@ describe('紙本送出：與線上送簽共用同一個入口', () => {
     const propertyId = (await json(propertyRes)).data.id;
     await verifyProperty(kit, propertyId);
     const id = (await json(await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) })))).data.id;
+    expect((await PUT(req('PUT', { signing_method: 'online' }), ctx(id))).status).toBe(200);
     const online = await send(req('POST'), ctx(id));
     const paper = await sendPaper(id);
     expect(online.status).toBe(400);
@@ -759,7 +760,8 @@ describe('撤回與複製', () => {
     expect(newId).not.toBe(id);
     expect(await contractStatus(newId)).toBe('draft');
 
-    // 複製的新草稿沒有交付日，要重新記錄之後才能送出（紙本不擋，也能直接送）
+    // 複製的新草稿還沒選簽署方式（#1137），也沒有交付日。選紙本後不受交付日擋，能直接送
+    expect((await PUT(req('PUT', { signing_method: 'paper' }), ctx(newId))).status).toBe(200);
     const sent = await sendPaper(newId);
     expect(sent.status).toBe(200);
     const second = await uploadScan(newId, { file: new TextEncoder().encode('%PDF-第二份') });

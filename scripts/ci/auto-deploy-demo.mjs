@@ -39,8 +39,8 @@ async function passed({ repo, run, api }) {
 }
 
 // GitHub API 的錯誤：訊息只有路徑與 HTTP 狀態碼，可以印進公開的紀錄。其他例外的訊息來源不明，只印類別
-class ApiError extends Error {}
-const safeReason = (error) => (error instanceof ApiError ? error.message : `程式例外 ${error?.name ?? ''}`);
+export class ApiError extends Error {}
+export const safeReason = (error) => (error instanceof ApiError ? error.message : `程式例外 ${error?.name ?? ''}`);
 
 function pushProblem(stderr) {
   if (/without `?workflows?`? (permission|scope)/.test(stderr)) return 'workflow-permission';
@@ -85,8 +85,11 @@ export async function promote({ env, api, push, log = console.error }) {
 }
 
 const MINUTE = 60_000;
-// 部署前量全站畫面 30 分鐘、部署 20 分鐘、驗收 50 分鐘，加上排隊。workflow 的 timeout-minutes 必須比它長
-const MAX_WAIT = 180 * MINUTE;
+// 自己的部署：部署前量全站畫面 30 分鐘、部署 20 分鐘、驗收 50 分鐘、啟動補資料 5 分鐘，共 105 分鐘。
+// 排隊：部署要等前面一次補示範資料（工作上限 180 分鐘）加它接著跑的驗收（50 分鐘），共 230 分鐘（#1340）。
+// 加起來 335 分鐘，取 340。GitHub 的工作上限是 360 分鐘；auto-deploy-demo.yml 的工作逾時必須比它長、比 360 短
+export const MAX_WAIT_MINUTES = 340;
+const MAX_WAIT = MAX_WAIT_MINUTES * MINUTE;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function deployProblem(jobs) {
@@ -178,7 +181,7 @@ export async function report({ env, api }) {
 }
 
 // body 有值時是 POST。失敗時只留 HTTP 狀態碼，不帶出回應原文
-function ghApi(path, body) {
+export function ghApi(path, body) {
   const args = body === undefined ? ['api', path] : ['api', '-X', 'POST', path, '--input', '-'];
   try {
     const out = execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, input: body && JSON.stringify(body), stdio: ['pipe', 'pipe', 'pipe'] });

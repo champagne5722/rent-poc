@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { isKnownColor, sameColor } from './demo-acceptance-color.mjs';
+
+export { sameColor };
 
 // 部署後驗收：設計系統展示站（#1132）。展示站只開給平台營運者，所以用示範站的平台營運者 admin@example.com 登入（登入與其他帳號相同：email 驗證碼，
 // 見 demo-acceptance.mjs 的 login）。每次展示站更新後都要確認：10 頁都開得起來、有 ReUI 主題、不是沒有權限的畫面。
@@ -132,41 +135,6 @@ export function loadOfficialExpected() {
   return expectedFromCss(readFileSync(REUI_CSS, 'utf8'), readFileSync(OFFICIAL_CSS, 'utf8'));
 }
 
-const mul = (m, v) => m.map((row) => row.reduce((sum, x, i) => sum + x * v[i], 0));
-/**
- * 顏色換成 OKLab。同一個顏色，瀏覽器會依建置後的樣式回報成 rgb()、lab() 或 oklch()，比字串會誤判，所以換到同一個色彩空間再比。
- * 認得 #rrggbb、rgb()、lab()（CIE，D50）、oklab()、oklch()，不透明的才認；其他寫法回傳 null。係數取自 CSS Color 4。
- */
-export function toOklab(color) {
-  const text = String(color).trim().toLowerCase();
-  const hex = /^#([0-9a-f]{6})$/.exec(text);
-  const fn = /^(rgb|rgba|lab|oklab|oklch)\(([^)]*)\)$/.exec(text);
-  if (!hex && !fn) return null;
-  const parts = hex ? [0, 2, 4].map((i) => Number.parseInt(hex[1].slice(i, i + 2), 16)) : fn[2].split(/[\s,/]+/).filter(Boolean).map(Number);
-  if (parts.length < 3 || parts.length > 4 || parts.some(Number.isNaN) || (parts.length === 4 && parts[3] !== 1)) return null;
-  const [x, y, z] = parts;
-  const kind = hex ? 'rgb' : fn[1];
-  if (kind === 'oklab') return [x, y, z];
-  if (kind === 'oklch') return [x, y * Math.cos((z * Math.PI) / 180), y * Math.sin((z * Math.PI) / 180)];
-  let xyz;
-  if (kind === 'lab') {
-    const fy = (x + 16) / 116;
-    const inv = (t) => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27));
-    const d50 = [0.9642956764295677 * inv(fy + y / 500), inv(fy), 0.8251046025104602 * inv(fy - z / 200)];
-    xyz = mul([[0.955473421488075, -0.02309845494876471, 0.06325924320057072], [-0.0283697093338637, 1.0099953980813041, 0.021041441191917323], [0.012314014864481998, -0.020507649298898964, 1.330365926242124]], d50);
-  } else {
-    const linear = parts.slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-    xyz = mul([[0.41239079926595934, 0.357584339383878, 0.1804807884018343], [0.21263900587151027, 0.715168678767756, 0.07219231536073371], [0.01933081871559182, 0.11919477979462598, 0.9505321522496607]], linear);
-  }
-  const lms = mul([[0.819022437996703, 0.3619062600528904, -0.1288737815209879], [0.0329836539323885, 0.9292868615863434, 0.0361446663506424], [0.0481771893596242, 0.2642395317527308, 0.6335478284694309]], xyz).map(Math.cbrt);
-  return mul([[0.210454268309314, 0.7936177747023054, -0.0040720430116193], [1.9779985324311684, -2.42859224204858, 0.450593709617411], [0.0259040424655478, 0.7827717124575296, -0.8086757549230774]], lms);
-}
-/** 兩個顏色在 OKLab 的距離不超過這個值才算相同。只容許 8 位元色值的進位；肉眼剛分得出的差約是 0.02。 */
-const COLOR_TOLERANCE = 0.005;
-export const sameColor = (a, b) => {
-  const [p, q] = [toOklab(a), toOklab(b)];
-  return p !== null && q !== null && Math.hypot(...p.map((v, i) => v - q[i])) <= COLOR_TOLERANCE;
-};
 const TOLERANCE = 1;
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
 /** 字級取小數的計算值，差 0.1px 內才算相同（不套用高度的 1px 容差）。 */
@@ -216,7 +184,10 @@ export function measureProblems(m, expected) {
   }
   if (m.bodySize === null) out.push('量不到內文');
   else if (!sameSize(m.bodySize, expected.bodySize)) out.push(`內文字級 ${m.bodySize}px，應為 ${expected.bodySize}px`);
-  if (m.bodyColor !== null && !sameColor(m.bodyColor, expected.color)) out.push(`文字主色 ${m.bodyColor}，應為 ${expected.color}`);
+  // 瀏覽器可能把 oklch() 換算成 lab() 回報（#1330），所以比的是顏色，不是字串：兩邊換算成同一種表示法，差在容許範圍內才相同
+  if (m.bodyColor !== null && !sameColor(m.bodyColor, expected.color)) {
+    out.push(isKnownColor(m.bodyColor) && isKnownColor(expected.color) ? `文字主色 ${m.bodyColor}，應為 ${expected.color}` : `文字主色 ${m.bodyColor}，應為 ${expected.color}：顏色寫法認不得，無法比對`);
+  }
   for (const h of new Set(m.buttons)) if (!near(h, expected.buttonHeight)) out.push(`預設按鈕高 ${h}px，應為 ${expected.buttonHeight}px`);
   return out;
 }

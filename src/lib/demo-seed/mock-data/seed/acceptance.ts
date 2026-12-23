@@ -30,7 +30,10 @@ import { createOrgFor } from './support';
 
 export const ACCEPTANCE_ORG_NAME = '周先生';
 export const ACCEPTANCE_EMAIL = 'chou@example.com';
-/** 待送簽的合約數。每次部署後驗收用掉一份，用完時驗收記為略過，下次清空重建時補。 */
+/**
+ * 待送簽（可送簽）的合約目標數。每次部署後驗收用掉一份。補示範資料與清空重建都補到「可送簽的有這麼多份」為止，
+ * 不看租賃單位的總數（#1340）。部署後驗收剩下不到下限（scripts/ci/demo-acceptance-core.mjs 的 REFILL_FLOOR，10 份）時會自動啟動補資料。
+ */
 export const ACCEPTANCE_CONTRACT_COUNT = 20;
 
 /** 一位屋主組織的種子規格：登入 email、組織名稱、所有權人姓名（遮罩）與物件地址。部署後驗收有兩位：簽約的周先生（#1059），以及委託案件的屋主（#1188）。 */
@@ -123,29 +126,66 @@ export async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle, spec:
   return propertyId;
 }
 
-/** 租賃單位：一間一份合約。回傳每個單位的物件編號（照單位後綴排序）。 */
-export async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: string, count: number = ACCEPTANCE_CONTRACT_COUNT): Promise<{ unitId: string; propertyId: string }[]> {
-  const orgCtx = { kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId };
-  const siblings = () => withTx(orgCtx, async (tx) => {
+type OrgCtx = { kind: 'org'; orgId: string; partyId: string };
+const orgCtxOf = (org: OrgHandle): OrgCtx => ({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId });
+
+/** 物件底下的租賃單位（不含物件自己的 0000 後綴）。只讀。 */
+async function siblingsOf(orgCtx: OrgCtx, propertyId: string) {
+  return withTx(orgCtx, async (tx) => {
     const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
     return (await tx.query<{ property_id: string | null; unit_id: string; suffix: string }>('SELECT property_id, unit_id, suffix FROM registry.get_sibling_units($1)', [rows[0].rental_unit_id])).rows.filter((r) => r.suffix !== '0000');
   });
-  let units = await siblings();
+}
+
+export async function listUnits(org: OrgHandle, propertyId: string): Promise<{ unitId: string; propertyId: string }[]> {
+  const orgCtx = orgCtxOf(org);
+  return handlesOf(orgCtx, await siblingsOf(orgCtx, propertyId));
+}
+
+async function handlesOf(orgCtx: OrgCtx, units: Awaited<ReturnType<typeof siblingsOf>>) {
+  const handles = [];
+  for (const unit of [...units].sort((a, b) => a.suffix.localeCompare(b.suffix))) {
+    const unitPropertyId = unit.property_id ?? (await withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE rental_unit_id = $1 ORDER BY created_at LIMIT 1', [unit.unit_id])).rows[0].id));
+    handles.push({ unitId: unit.unit_id, propertyId: unitPropertyId });
+  }
+  return handles;
+}
+
+/** 租賃單位：一間一份合約。回傳每個單位的物件編號（照單位後綴排序）。已有 count 個以上時不新增。 */
+export async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: string, count: number = ACCEPTANCE_CONTRACT_COUNT): Promise<{ unitId: string; propertyId: string }[]> {
+  const orgCtx = orgCtxOf(org);
+  let units = await siblingsOf(orgCtx, propertyId);
   let created = false;
   for (let i = units.length; i < count; i += 1) {
     const result = await withTx(orgCtx, (tx) => createSubletUnit(tx, propertyId, { label: `${i + 1} 號房`, floor: null, name: null, type: '雅房', confirmed: true }));
     if (result.kind !== 'created') throw new Error(`新增租賃單位失敗：${result.kind}`);
     created = true;
   }
-  if (created) units = await siblings();
-  const handles = [];
-  for (const unit of units.sort((a, b) => a.suffix.localeCompare(b.suffix))) {
-    const unitPropertyId = unit.property_id ?? (await withTx(orgCtx, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE rental_unit_id = $1 ORDER BY created_at LIMIT 1', [unit.unit_id])).rows[0].id));
-    handles.push({ unitId: unit.unit_id, propertyId: unitPropertyId });
-  }
+  if (created) units = await siblingsOf(orgCtx, propertyId);
+  const handles = await handlesOf(orgCtx, units);
   record(ctx, '租賃單位：（一般屋主）', created);
-  return handles.slice(0, count);
+  return handles;
 }
+
+/**
+ * 租賃單位現在的合約狀態（只讀）。沒有案件是 null；有案件還沒有合約是 'none'。
+ * 沒有案件、沒有合約、或合約還是草稿的單位，這份種子還能把它備成可送簽的；其他狀態（送簽、簽署中、已完成…）是用掉的，不碰。
+ */
+async function leaseContractStatus(orgCtx: OrgCtx, unitId: string): Promise<string | null> {
+  const row = (
+    await withTx(orgCtx, async (tx) =>
+      (
+        await tx.query<{ status: string | null }>(
+          `SELECT (SELECT c.status FROM org.contracts c WHERE c.case_id = k.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1) AS status
+             FROM org.cases k WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'lease' AND k.rental_unit_id = $1 ORDER BY k.created_at LIMIT 1`,
+          [unitId],
+        )
+      ).rows,
+    )
+  )[0];
+  return row === undefined ? null : (row.status ?? 'none');
+}
+const isUsed = (status: string | null) => status !== null && status !== 'none' && status !== 'draft';
 
 /**
  * 一份待送簽的租賃合約。組織、物件、案件與合約都用現在的時間建立（不回溯時鐘），只有交付日記成 9 天前：
@@ -209,14 +249,25 @@ async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: stri
   return created;
 }
 
-/** 驗收組織的種子。回傳這個組織自己的步驟，連跑兩次第二次全是已存在。 */
-export async function seedAcceptance(ctx: SeedCtx): Promise<SeedStepResult[]> {
+/**
+ * 驗收組織的種子。回傳這個組織自己的步驟，連跑兩次第二次全是已存在。
+ * 補到「可送簽的合約有 target 份」為止（#1340）：先數現有的租賃單位裡還能送簽的（沒有案件、案件還沒有合約，或合約還是草稿），
+ * 不夠才新增租賃單位與合約。已用掉的合約、案件與租賃單位不改、不刪；沒有缺少時不寫入任何資料。
+ */
+export async function seedAcceptance(ctx: SeedCtx, target: number = ACCEPTANCE_CONTRACT_COUNT): Promise<SeedStepResult[]> {
   const from = ctx.steps.length;
   const org = await ensureOrg(ctx);
   const propertyId = await ensureVerifiedProperty(ctx, org);
-  const units = await ensureUnits(ctx, org, propertyId);
+  const orgCtx = orgCtxOf(org);
+  const existing = await listUnits(org, propertyId);
+  let open = 0;
+  for (const unit of existing) if (!isUsed(await leaseContractStatus(orgCtx, unit.unitId))) open += 1;
+  const units = await ensureUnits(ctx, org, propertyId, existing.length + Math.max(0, target - open));
   let made = 0;
-  for (let i = 0; i < units.length; i += 1) if (await ensureContract(ctx, org, units[i], i)) made += 1;
+  for (let i = 0; i < units.length; i += 1) {
+    if (isUsed(await leaseContractStatus(orgCtx, units[i].unitId))) continue;
+    if (await ensureContract(ctx, org, units[i], i)) made += 1;
+  }
   record(ctx, '待送簽的合約：（一般屋主）', made > 0);
   return ctx.steps.slice(from);
 }

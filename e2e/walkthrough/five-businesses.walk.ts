@@ -25,7 +25,7 @@ import {
 } from '../helpers/business';
 import { visit } from '../helpers/ui';
 import {
-  backToDocument, expectAssigned, expectReviewCleared, expectSendable, fillConditionAnnex, fillFields, fillRepairAnnex, finishDraft, openEditor, pickAll, pickEntityOnly,
+  backToDocument, chooseOnline, expectAssigned, expectReviewCleared, expectSendable, fillConditionAnnex, fillFields, fillRepairAnnex, finishDraft, openEditor, pickAll, pickEntityOnly,
   placeSignatureBoxes, recordReviewDate, unitEntries, type FieldEntry,
 } from './draft-ui';
 import { loadTarget, type WalkTarget } from './target';
@@ -258,6 +258,7 @@ async function prepareMasterLease(pp: Page, contractId: string): Promise<void> {
   await must(pp, '補包租契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
       fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, contractDate: taipeiDate(0) },
+      signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...b },
         { id: 'b', signer: 'party_b', ...b, y: 0.3 },
@@ -299,6 +300,7 @@ test('租賃', async ({ browser }) => {
     }, { shot: true });
     const caseId = await caseOfContract(page, contractId);
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(page, contractId), { shot: true });
+    await b.step('草稿：選線上簽署', 'screen', () => chooseOnline(page, { reviewRequired: true }), { shot: true });
     await b.step('草稿：填契約欄位', 'screen', fieldsStep('lease', page, async () => [
       { path: ['tenantName'], value: '王租客' },
       { path: ['tenantEmail'], value: `walk-lease-tenant-${sfx}@example.com` },
@@ -349,6 +351,7 @@ test('委託管理', async ({ browser }) => {
       data: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' },
     }), { gap: '委託人自己填的聯絡資料（屋主端畫面，不在草稿四步內，沒有驗證）' });
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：選線上簽署', 'screen', () => chooseOnline(pp, { reviewRequired: true }), { shot: true });
     await b.step('草稿：填契約欄位', 'screen', fieldsStep('management', pp, async () => [
       { path: ['termStart'], value: taipeiDate(0) },
       { path: ['termEnd'], value: taipeiDate(364) },
@@ -430,6 +433,7 @@ test('包租', async ({ browser }) => {
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：選線上簽署', 'screen', () => chooseOnline(pp, { reviewRequired: false }), { shot: true });
     await b.step('草稿：填契約欄位', 'screen', fieldsStep('master_lease', pp, async () => [
       { path: ['startDate'], value: taipeiDate(0) },
       { path: ['endDate'], value: taipeiDate(3 * 365) },
@@ -520,6 +524,7 @@ test('轉租', async ({ browser }) => {
       await expect(region.getByText(coLessee.name)).toBeVisible({ timeout: 30_000 });
     }, { shot: true });
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：選線上簽署', 'screen', () => chooseOnline(pp, { reviewRequired: true }), { shot: true });
     await b.step('草稿：填契約欄位', 'screen', fieldsStep('sublease', pp, async () => [
       { path: ['tenantName'], value: TENANT_NAME },
       { path: ['tenantEmail'], value: `walk-sub-tenant-${sfx}@example.com` },
@@ -609,6 +614,7 @@ test('委託租賃', async ({ browser }) => {
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：選線上簽署', 'screen', () => chooseOnline(pp, { reviewRequired: true }), { shot: true });
     await b.step('草稿：填契約欄位', 'screen', fieldsStep('letting_mandate', pp, async () => {
       const base = flattenFields(LETTING as unknown as Record<string, unknown>, {
         period: [['collectEvery'], ['leaseTerm']],

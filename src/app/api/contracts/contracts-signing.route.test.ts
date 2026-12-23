@@ -89,7 +89,7 @@ async function readyDraft(): Promise<string> {
   await verifyProperty(kit, propertyId);
   const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const id = (await json(res)).data.id;
-  await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id));
+  await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(id));
   // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
   await deliverDraft(id);
   return id;
@@ -127,6 +127,7 @@ describe('POST /api/contracts/[id]/send', () => {
       new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: emptyPropertyId, case_kind: 'lease' }) }),
     );
     const empty = (await json(created)).data.id;
+    expect((await PUT(req('PUT', { signing_method: 'online' }), ctx(empty))).status).toBe(200);
     const missing = await send(req('POST'), ctx(empty));
     expect(missing.status).toBe(400);
     // 自營租賃的出租人建立時已帶入（#1125），所以缺的是承租人與租期、租金

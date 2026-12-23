@@ -8,9 +8,13 @@ import type { HostRefusalCode } from '../paper-signing/host';
 
 export type SigningMethodChoice = 'online' | 'paper';
 
-/** 送簽方式的選擇。送簽的按鈕在哪裡，這個選擇就在哪裡。預設是線上。 */
+/** 送簽方式的選擇。沒有預設：新草稿是「還沒選」，選了之後才能送簽（#1137）。 */
 export const SIGNING_METHOD_TEXT = {
   title: '簽署方式',
+  /** 還沒選時「送簽前還差」的第一項。送簽前檢查與續編頁的即時判斷共用。 */
+  required: '選簽署方式',
+  /** 還沒選時，簽署區預覽上方的一句。 */
+  previewUnchosen: '選好簽署方式後，下方預覽會換成那一種方式的版面。',
   online: '線上簽署',
   onlineHint: '對方收到點點簽的通知，在線上完成簽署。',
   paper: '紙本簽署',

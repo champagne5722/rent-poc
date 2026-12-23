@@ -245,6 +245,7 @@ export async function seedManagementDraft(page: Page, propertyIds: string[]): Pr
           feeMode: 'rent_percentage',
           feeValue: 5,
         },
+        signing_method: 'online',
         signature_fields: [
           { id: 'm1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
           { id: 'm2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
@@ -314,7 +315,7 @@ export async function seedMasterLease(practice: Page, browser: Browser): Promise
         { id: 's2', signer: 'practitioner', slot, page: 0, x: 0.1, y: 0.9, w: 0.2, h: 0.06 },
         { id: 's3', signer: 'practitioner', slot, page: pageCount - 1, x: 0.1, y: 0.8, w: 0.2, h: 0.08 },
       ];
-      await ok(await practice.request.put(`/api/contracts/${id}`, { data: { signature_fields } }), '補簽署區');
+      await ok(await practice.request.put(`/api/contracts/${id}`, { data: { signing_method: 'online', signature_fields } }), '補簽署區');
     });
     if (send) {
       await step(`包租：${label}送簽`, async () => {
