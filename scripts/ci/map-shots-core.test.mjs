@@ -1,7 +1,7 @@
 // 找租屋地圖截圖（#1324）的判斷邏輯：標記數、圖磚載入、截圖上的註明。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAPTION, isTileUrl, pendingProblem, pendingTileCount, pinProblem, pinTotal, tileProblem } from './map-shots-core.mjs';
+import { CAPTION, adminStepProblem, imageProblem, isTileUrl, pendingProblem, pendingTileCount, pinProblem, pinTotal, tileProblem } from './map-shots-core.mjs';
 
 test('註明的文字固定是「測試環境，示範資料」', () => {
   assert.equal(CAPTION, '測試環境，示範資料');
@@ -46,4 +46,35 @@ test('圖磚載入判斷不把沒回應的圖磚當成功或失敗', () => {
   const waiting = { url: 'https://tiles.openfreemap.org/planet/v/14/1/2.pbf', status: undefined };
   assert.equal(tileProblem([ok, waiting]), null);
   assert.match(tileProblem([waiting]) ?? '', /沒有載到任何圖磚/);
+});
+
+const img = (src, over = {}) => ({ src, visible: true, complete: true, naturalWidth: 800, decoded: true, ...over });
+
+test('照片解碼：每一張看得見的照片都載到內容而且解碼成功才算通過', () => {
+  assert.equal(imageProblem([img('/a/card'), img('/b/card')], 2), null);
+});
+
+test('照片解碼：看不見的照片不檢查，但看得見的張數少於預期就失敗', () => {
+  assert.equal(imageProblem([img('/a/card'), img('/b/card', { visible: false, complete: false, naturalWidth: 0, decoded: false })], 1), null);
+  assert.match(imageProblem([img('/a/card')], 3) ?? '', /預期至少 3 張.*只有 1 張/);
+  assert.match(imageProblem([], 1) ?? '', /預期至少 1 張.*只有 0 張/);
+});
+
+test('照片解碼：沒載完、寬度是 0 或解碼失敗都算載不到，訊息寫出張數與第一張的網址', () => {
+  assert.match(imageProblem([img('/a/card'), img('/b/card', { complete: false })], 2) ?? '', /1 張照片沒有載到.*\/b\/card/);
+  assert.match(imageProblem([img('/a/card', { naturalWidth: 0 })], 1) ?? '', /1 張照片沒有載到.*\/a\/card/);
+  assert.match(imageProblem([img('/a/card', { decoded: false }), img('/b/card', { decoded: false })], 2) ?? '', /2 張照片沒有載到.*\/a\/card/);
+});
+
+test('後台照片的三個動作：上傳多一張、換封面讓指定那張排第一、移除少一張', () => {
+  const before = ['p1', 'p2', 'p3', 'p4'];
+  assert.equal(adminStepProblem('upload', before, ['p1', 'p2', 'p3', 'p4', 'p5']), null);
+  assert.match(adminStepProblem('upload', before, before) ?? '', /上傳後張數必須多 1 張.*4 張變成 4 張/);
+  assert.match(adminStepProblem('upload', before, ['p1', 'p2', 'p3', 'p5', 'p4']) ?? '', /原本的照片不得變動/);
+  assert.equal(adminStepProblem('cover', before, ['p3', 'p1', 'p2', 'p4'], 'p3'), null);
+  assert.match(adminStepProblem('cover', before, before, 'p3') ?? '', /封面必須換成 p3/);
+  assert.match(adminStepProblem('cover', before, ['p3', 'p1', 'p2'], 'p3') ?? '', /換封面不得改變張數/);
+  assert.equal(adminStepProblem('remove', before, ['p1', 'p2', 'p4'], 'p3'), null);
+  assert.match(adminStepProblem('remove', before, ['p1', 'p2', 'p3', 'p4'], 'p3') ?? '', /移除後張數必須少 1 張/);
+  assert.match(adminStepProblem('remove', before, ['p1', 'p2', 'p3'], 'p3') ?? '', /p3 還在/);
 });

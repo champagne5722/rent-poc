@@ -41,3 +41,37 @@ export function pendingProblem(events) {
   const n = pendingTileCount(events);
   return n > 0 ? `${n} 張圖磚沒有回應` : null;
 }
+
+/**
+ * 頁面上照片的判斷（#1327）。images 是頁面上每張 img 的事實：網址、看不看得見、是否載完、寬度、decode() 是否成功。
+ * 看不見的（例如桌機收起來的、關著的放大視窗裡的）不檢查。看得見的張數少於 minimum，或有任何一張沒載到內容，都回傳說明；否則回傳 null。
+ */
+export function imageProblem(images, minimum) {
+  const shown = images.filter((i) => i.visible);
+  if (shown.length < minimum) return `頁面上看得見的照片預期至少 ${minimum} 張，只有 ${shown.length} 張`;
+  const bad = shown.filter((i) => !i.complete || !(i.naturalWidth > 0) || i.decoded !== true);
+  return bad.length > 0 ? `${bad.length} 張照片沒有載到內容（第一張：${bad[0].src}）` : null;
+}
+
+/**
+ * 後台照片區的三個動作各自要有的結果（#1327）。before、after 是動作前後的照片編號，依畫面順序，第一張是封面。
+ * upload：多一張，原本的照片順序不變。cover：張數不變、picked 排第一。remove：少一張，picked 不在了。
+ */
+export function adminStepProblem(step, before, after, picked) {
+  if (step === 'upload') {
+    if (after.length !== before.length + 1) return `上傳後張數必須多 1 張，卻是 ${before.length} 張變成 ${after.length} 張`;
+    if (before.some((id, i) => after[i] !== id)) return '上傳後原本的照片不得變動順序';
+    return null;
+  }
+  if (step === 'cover') {
+    if (after.length !== before.length) return `換封面不得改變張數，卻是 ${before.length} 張變成 ${after.length} 張`;
+    if (after[0] !== picked || before[0] === picked) return `封面必須換成 ${picked}，換完的第一張是 ${after[0]}`;
+    return null;
+  }
+  if (step === 'remove') {
+    if (after.length !== before.length - 1) return `移除後張數必須少 1 張，卻是 ${before.length} 張變成 ${after.length} 張`;
+    if (after.includes(picked)) return `移除後 ${picked} 還在`;
+    return null;
+  }
+  return `不認得的步驟：${step}`;
+}
