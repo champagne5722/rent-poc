@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
 import { pageShot } from '../helpers/visual-baseline';
 
-// 原型（#1222、ADR-0119）：假資料的頁面，給使用者點著確認。這裡把使用者會做的操作實際做一遍，並看五種狀況都不破版。
+// 原型（#1222、#1353、ADR-0119）：假資料的頁面，給使用者點著確認。這裡把使用者會做的操作實際做一遍，並看每一種狀況都不破版。
 // 原型會依使用者的意見一直改，不放截圖基準；截圖給人看（e2e/screenshots/design-system-prototype-*.png）。
 
 const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
@@ -70,14 +70,21 @@ test('案件列表：檢視、排序、換頁、顯示欄位', async () => {
   await expect(page.getByRole('columnheader', { name: '迄日' })).toHaveCount(1);
 });
 
-test('案件列表：點一列與「新增案件」到寫明尚未製作的頁，側欄留在原型', async () => {
+test('案件列表：點一列到那一筆的詳情，麵包屑回列表；「新增案件」到寫明尚未製作的頁，側欄留在原型', async () => {
   await open();
   const title = (await rows().first().getByRole('link').first().textContent()) ?? '';
   await rows().first().getByRole('link').first().click();
+  await expect(page).toHaveURL(new RegExp(`${CASES}/case-\\d+$`));
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-  await expect(page.getByText('案件詳情尚未製作')).toBeVisible();
-  await page.getByRole('link', { name: '回案件列表' }).click();
+  await expect(page.getByRole('region', { name: '下一步' })).toBeVisible();
+  await page.getByRole('navigation', { name: '目前位置' }).getByRole('link', { name: '案件' }).click();
   await expect(page).toHaveURL(new RegExp(`${CASES}$`));
+  // 資料很多的 200 件也開得到自己的詳情
+  await page.goto(`${CASES}?state=long`);
+  await rows().first().getByRole('link').first().click();
+  await expect(page).toHaveURL(new RegExp(`${CASES}/long-\\d+$`));
+  await expect(page.getByRole('region', { name: '下一步' })).toBeVisible();
+  await open();
   await page.getByRole('link', { name: '新增案件' }).click();
   await expect(page.getByText('新增案件的表單尚未製作')).toBeVisible();
   await page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '案件' }).click();
@@ -120,3 +127,153 @@ for (const state of SITUATIONS) {
     expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
   });
 }
+
+// ---- 案件詳情（#1353） ----
+
+const DETAIL = `${CASES}/case-1`;
+const DETAIL_SITUATIONS = ['normal', 'empty', 'long', 'member', 'forbidden', 'missing', 'loading', 'error'] as const;
+/** 每一種案件狀態的那一筆與下一步的標題（取自 src/lib/case-next-step.ts 的 caseNextStep）。 */
+const STATE_NEXT_STEPS = [
+  ['草稿', '完成合約欄位與簽署區後送簽'],
+  ['簽署中', '等待合約全員簽署'],
+  ['生效中', '委託進行中'],
+  ['退租中', '完成退租點交'],
+  ['結算中', '在系統外完成結算後，到「系統外結算」記錄並結案'],
+  ['已結案', '案件已結案'],
+  ['已放棄', '案件已放棄'],
+  ['已終止', '委託已終止'],
+  ['已到期', '委託已到期'],
+] as const;
+const nextStep = () => page.getByRole('region', { name: '下一步' });
+const stateGroup = () => page.getByRole('group', { name: '切換案件狀態' });
+const situationGroup = () => page.getByRole('group', { name: '切換要看的狀況' });
+
+test('案件詳情：從標示列切換九種案件狀態，狀態標籤與下一步跟著改', async () => {
+  await open(DETAIL);
+  for (const [label, headline] of STATE_NEXT_STEPS) {
+    await stateGroup().getByRole('radio', { name: label }).click();
+    await expect(stateGroup().getByRole('radio', { name: label })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('[data-slot="page-heading"] [data-slot="badge"]')).toHaveText(label);
+    await expect(nextStep().getByRole('heading', { level: 2 })).toHaveText(headline);
+  }
+});
+
+test('案件詳情：前提案件寫出是否已生效，連到那一件', async () => {
+  await open(DETAIL);
+  const prerequisites = page.getByRole('region', { name: '前提案件' });
+  await expect(prerequisites).toContainText('已生效');
+  await open(`${CASES}/case-4`);
+  await expect(page.getByRole('region', { name: '前提案件' })).toContainText('尚未生效');
+  await page.getByRole('region', { name: '前提案件' }).getByRole('link', { name: '包租案件' }).click();
+  await expect(page).toHaveURL(new RegExp(`${CASES}/case-3$`));
+  await expect(page.getByRole('region', { name: '到簽約的文件項目' })).toBeVisible();
+});
+
+test('案件詳情：送簽與放棄案件都先再次確認，確認後只顯示結果', async () => {
+  await open(`${CASES}/case-23`);
+  // 主要動作在頁首右端，整頁只有一個
+  await expect(page.locator('[data-slot="page-actions"]').getByRole('button')).toHaveText(['送簽']);
+  await page.getByRole('button', { name: '送簽' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('送簽後合約內容不能再修改');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: '已確認' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: '放棄案件' }).click();
+  await expect(dialog).toContainText('不能復原');
+  await dialog.getByRole('button', { name: '確認放棄' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: '已確認放棄案件' })).toContainText('沒有寫入資料');
+  // 不寫入：狀態仍是草稿
+  await expect(page.locator('[data-slot="page-heading"] [data-slot="badge"]')).toHaveText('草稿');
+
+  // 還有文件在簽的案件，放棄按鈕停用並寫出原因
+  await open(DETAIL);
+  await expect(page.getByRole('button', { name: '放棄案件' })).toBeDisabled();
+  await expect(page.getByRole('region', { name: '放棄案件' })).toContainText('請先撤回送簽');
+});
+
+test('案件詳情：案件成員身分只能看，沒有主要動作與放棄案件', async () => {
+  await open(`${CASES}/case-23?state=member`);
+  await expect(page.getByRole('region', { name: '案件成員' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '送簽' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '放棄案件' })).toHaveCount(0);
+  await expect(page.getByText('文件項目由主辦組織處理，這裡只顯示案件概況。')).toBeVisible();
+});
+
+test('案件詳情：頁籤照案件狀態顯示，下一步帶到對應的頁籤；其他頁籤寫尚未製作', async () => {
+  await open(`${CASES}/case-10`);
+  await expect(page.getByRole('tab', { name: '點交與修繕' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('「點交與修繕」的內容尚未製作。')).toBeVisible();
+  await page.getByRole('tab', { name: '概況' }).click();
+  await expect(page.getByRole('region', { name: '到簽約的文件項目' })).toBeVisible();
+  await nextStep().getByRole('link', { name: '前往「點交與修繕」' }).click();
+  await expect(page).toHaveURL(/tab=handover/);
+  await expect(page.getByRole('tab', { name: '點交與修繕' })).toHaveAttribute('aria-selected', 'true');
+  // 有文件頁的項目連到寫明尚未製作的暫用頁，麵包屑回案件詳情
+  await page.getByRole('tab', { name: '概況' }).click();
+  await page.getByRole('region', { name: '到簽約的文件項目' }).getByRole('link').first().click();
+  await expect(page.getByText('合約文件頁尚未製作')).toBeVisible();
+  await page.getByRole('link', { name: '回案件詳情' }).click();
+  await expect(page).toHaveURL(new RegExp(`${CASES}/case-10$`));
+});
+
+test('案件詳情：從標示列切換七種狀況', async () => {
+  await open(DETAIL);
+  const pick = (name: string) => situationGroup().getByRole('radio', { name }).click();
+  await pick('欄位沒有值');
+  await expect(page.locator('[data-slot="detail-facts"]')).toContainText('—');
+  await expect(page.getByText('沒有案件成員。')).toBeVisible();
+  await pick('資料很長');
+  await expect(page.getByRole('region', { name: '案件成員' }).locator('tbody tr')).toHaveCount(16);
+  await pick('沒有權限');
+  await expect(page.getByText('目前的身分沒有查看案件的權限。請從左上角切換身分。')).toBeVisible();
+  await pick('找不到');
+  await expect(page.getByRole('heading', { level: 1, name: '找不到案件' })).toBeVisible();
+  await pick('載入中');
+  await expect(page.getByRole('progressbar', { name: '載入中' })).toHaveCount(1);
+  await pick('載入失敗');
+  // Next 的路由宣告元素也是 role=alert：只取寫著失敗原因的那一個
+  await expect(page.getByRole('alert').filter({ hasText: '案件讀取失敗' })).toBeVisible();
+  await page.getByRole('link', { name: '重新載入' }).click();
+  await expect(page).toHaveURL(new RegExp(`${DETAIL}$`));
+  await pick('一般');
+  await expect(nextStep()).toBeVisible();
+});
+
+const overflowAt = async () =>
+  page.evaluate(() => {
+    const tables = Array.from(document.querySelectorAll('[data-slot="table-container"]'));
+    return { page: document.documentElement.scrollWidth - window.innerWidth, table: Math.max(0, ...tables.map((t) => t.scrollWidth - t.clientWidth)) };
+  });
+
+for (const state of DETAIL_SITUATIONS) {
+  test(`案件詳情（${state}）：1280 與 1440 寬不破版、無障礙檢查通過`, async () => {
+    const path = state === 'normal' ? DETAIL : `${DETAIL}?state=${state}`;
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await open(path);
+      const over = await overflowAt();
+      expect.soft(over.page, `${width} 寬時整頁橫向捲動`).toBeLessThanOrEqual(0);
+      expect.soft(over.table, `${width} 寬時成員表格橫向捲動`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(path);
+    await pageShot(page, { path: `e2e/screenshots/design-system-prototype-case-detail-${state}.png` });
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+  });
+}
+
+test('案件詳情：九種案件狀態的那一筆都不破版、無障礙檢查通過', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(DETAIL);
+  for (const [label] of STATE_NEXT_STEPS) {
+    await stateGroup().getByRole('radio', { name: label }).click();
+    await expect(page.locator('[data-slot="page-heading"] [data-slot="badge"]')).toHaveText(label);
+    expect.soft((await overflowAt()).page, `${label}：整頁橫向捲動`).toBeLessThanOrEqual(0);
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect.soft(violations.flatMap((v) => v.nodes.map((node) => `${label} axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+  }
+});

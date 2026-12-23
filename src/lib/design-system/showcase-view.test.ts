@@ -47,7 +47,10 @@ describe('總覽', () => {
 
   it('應用組合連到自己的示範頁；四層架構那一段仍是四層', () => {
     expect(v.sections.find((s) => s.id === 'compositions')!.gallery!.map((g) => [g.title, g.href])).toEqual([['外框', `${SHOWCASE_HREF}/compositions/shell`], ['資料列表', `${SHOWCASE_HREF}/compositions/list`]]);
-    expect(v.sections.find((s) => s.id === 'prototypes')!.gallery!.map((g) => [g.title, g.href])).toEqual([['案件列表', `${SHOWCASE_HREF}/prototypes/cases`]]);
+    expect(v.sections.find((s) => s.id === 'prototypes')!.gallery!.map((g) => [g.title, g.href])).toEqual([
+      ['案件列表', `${SHOWCASE_HREF}/prototypes/cases`],
+      ['案件詳情', `${SHOWCASE_HREF}/prototypes/cases/case-1`],
+    ]);
     expect(v.sections.find((s) => s.id === 'layers')!.rows).toHaveLength(4);
   });
 

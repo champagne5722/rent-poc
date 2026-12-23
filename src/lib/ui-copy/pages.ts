@@ -24,7 +24,9 @@ import { SidebarProvider } from '@/components/reui/ui/sidebar';
 import { CATALOG } from '@/lib/design-system/catalog';
 import { demoGuidedView, demoListView, EMPTY_GUIDED } from '@/lib/design-system/demo-views';
 import { demoListComposition } from '@/lib/design-system/demo-list';
-import { NEW_CASE_ID, PROTOTYPE_CASES, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype-cases';
+import { NEW_CASE_ID, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype-cases';
+import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
+import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
 import { designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
@@ -349,8 +351,40 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     ...PROTOTYPE_SITUATIONS.map((state) => ({ name: `案件列表原型（${state}）`, html: html(createElement(CasesPrototype, { state })), userData: [] as string[] })),
     { name: '案件列表原型 不是平台營運者', html: html(createElement(CasesPrototype, { forbidden: true })), userData: [] },
   ],
-  '/settings/design-system/prototypes/cases/[id]': () => [NEW_CASE_ID, PROTOTYPE_CASES[0].id].map((caseId) => ({ name: `案件原型的下一頁（${caseId}）`, html: html(createElement(CasesPrototype, { caseId })), userData: [] as string[] })),
+  '/settings/design-system/prototypes/cases/[id]': () => [
+    { name: '新增案件的暫用頁', html: html(createElement(CasesPrototype, { caseId: NEW_CASE_ID })), userData: [] as string[] },
+    // 每一種案件狀態一筆，加上包租、轉租（有前提案件）與案件成員身分（別家業者主辦）的那一筆
+    ...[...Object.values(STATE_SAMPLES), 'case-3', 'case-4', 'case-17'].map((caseId) => detailRender(caseId)),
+    ...CASE_DETAIL_SITUATIONS.map((state) => detailRender('case-1', state)),
+    detailRender('case-23', 'member'),
+    { name: '案件詳情原型 不是平台營運者', html: html(createElement(CasesPrototype, { caseId: 'case-1', forbidden: true })), userData: [] },
+  ],
+  '/settings/design-system/prototypes/documents/[id]': () => [{ name: '文件項目的暫用頁', html: html(createElement(CasesPrototype, { documentId: 'case-1~lease.contract' })), userData: [] as string[] }],
 };
+
+/**
+ * 案件詳情原型的一種畫面（#1353）。資產名稱、主辦、成員與日期是假資料，不算用詞（userData）；
+ * 確認視窗與確認後的結果在靜態畫面看不到，放 extra 照樣檢查。
+ */
+function detailRender(caseId: string, state?: string): CopyRender {
+  const view = caseDetailPrototype(caseId, state);
+  const detail = view.detail ?? {};
+  const sections = detail.tabs?.items.flatMap((t) => t.sections ?? []) ?? detail.sections ?? [];
+  const confirms: DetailConfirm[] = [...(detail.action ? [detail.action] : []), ...sections.flatMap((s) => (s.block.kind === 'confirm' ? [s.block.action] : []))];
+  const userData = [
+    view.title,
+    detail.context ?? '',
+    ...(detail.facts ?? []).map((f) => f.value),
+    ...sections.flatMap((s) => (s.block.kind === 'table' ? s.block.rows.flatMap((r) => Object.values(r.cells)) : [])),
+    ...sections.flatMap((s) => (s.block.kind === 'pairs' ? s.block.groups.flatMap((g) => g.pairs.flatMap((p) => (typeof p.value === 'string' ? [p.value] : []))) : [])),
+  ].filter(Boolean);
+  return {
+    name: `案件詳情原型（${caseId}${state ? `，${state}` : ''}）`,
+    html: html(createElement(CasesPrototype, { caseId, state })),
+    userData,
+    extra: confirms.flatMap((c) => [c.dialog.title, c.dialog.description, ...(c.dialog.lines ?? []), c.dialog.confirm, c.dialog.cancel, c.result]),
+  };
+}
 
 /** 每個已遷移的路由要掃的原始碼，與它的渲染。登記表有、RENDERERS 沒有的路由，registry.guard.test.ts 會失敗。 */
 const COPY_SOURCES: Record<string, string[]> = {
@@ -376,6 +410,8 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/demo-shell.ts',
   'src/lib/design-system/demo-list.ts',
   'src/lib/design-system/prototype-cases.ts',
+  'src/lib/design-system/prototype-case-detail.ts',
+  'src/components/reui/templates/DashboardDetailTemplate.tsx',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',
   'src/components/reui/showcase/specimens.tsx',
@@ -383,7 +419,28 @@ const SHOWCASE_DATA = [
   'src/components/reui/showcase/token-demos.tsx',
 ] as const;
 /** 畫面上的字來自這些檔，但它們是全站共用的，不掃禁用詞（狀態名稱與選單名稱的改動是各自的票）：寫在這裡的字有來源，檢查仍然套用在畫面上。 */
-const SHOWCASE_SOURCE_ONLY = ['src/lib/status-presentation.ts', 'src/lib/types.ts', 'src/lib/nav/labels.ts', 'src/lib/case-model/labels.ts', 'src/lib/case-list/row.ts'] as const;
+// 案件詳情原型（#1353）的字取自正式系統：下一步、頁籤、放棄案件與送簽的文字、文件項目的名稱與下一步、期限的依據
+const SHOWCASE_SOURCE_ONLY = [
+  'src/lib/status-presentation.ts',
+  'src/lib/types.ts',
+  'src/lib/nav/labels.ts',
+  'src/lib/case-model/labels.ts',
+  'src/lib/case-list/row.ts',
+  'src/lib/case-next-step.ts',
+  'src/lib/case-detail-tabs.ts',
+  'src/lib/labels/case-abandon-labels.ts',
+  'src/components/contract-doc/SendActions.tsx',
+  'src/lib/contract-doc/actions.ts',
+  'src/lib/case-detail/words.ts',
+  'src/lib/case-model/definitions/lease.ts',
+  'src/lib/case-model/definitions/management.ts',
+  'src/lib/case-model/definitions/master-lease.ts',
+  'src/lib/case-model/definitions/sublease.ts',
+  'src/lib/case-model/definitions/letting-mandate.ts',
+  'src/lib/case-model/definitions/shared.ts',
+  'src/lib/my-todo/deadline-rules.ts',
+  'src/lib/my-todo/real-todo.ts',
+] as const;
 const SHOWCASE_PREFIX = '/settings/design-system';
 const isShowcase = (route: string) => route.startsWith(SHOWCASE_PREFIX);
 

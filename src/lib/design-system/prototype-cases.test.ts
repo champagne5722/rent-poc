@@ -31,8 +31,9 @@ describe('案件列表原型的畫面資料', () => {
   });
 
   it('五種狀況各有自己的網址；不認得的值當成一般', () => {
-    for (const id of PROTOTYPE_SITUATIONS) expect(casesPrototype(id).situations?.current).toBe(id);
-    expect(casesPrototype('x').situations?.current).toBe('normal');
+    const current = (param: string) => { const s = casesPrototype(param).situations; return s && 'current' in s ? s.current : undefined; };
+    for (const id of PROTOTYPE_SITUATIONS) expect(current(id)).toBe(id);
+    expect(current('x')).toBe('normal');
     expect(casesPrototype('long').list?.tables?.[1].rows).toHaveLength(200);
     expect(casesPrototype('empty').list?.tables?.every((t) => t.rows.length === 0)).toBe(true);
     expect(casesPrototype('error').list?.status?.kind).toBe('error');
@@ -45,8 +46,7 @@ describe('案件列表原型的畫面資料', () => {
     for (const row of view.list?.tables?.[1].rows ?? []) expect(row.href.startsWith(`${CASES_PROTOTYPE_HREF}/`)).toBe(true);
   });
 
-  it('下一頁寫明尚未製作', () => {
-    expect(casePagePrototype(PROTOTYPE_CASES[0].id)).toMatchObject({ title: PROTOTYPE_CASES[0].title, pending: { title: '案件詳情尚未製作' } });
+  it('新增案件的頁寫明尚未製作', () => {
     expect(casePagePrototype(NEW_CASE_ID)).toMatchObject({ title: '新增案件', pending: { title: '新增案件的表單尚未製作' } });
   });
 });
