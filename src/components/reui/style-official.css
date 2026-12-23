@@ -5,6 +5,7 @@
  * 來源：https://github.com/shadcn-ui/ui/tree/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/registry/new-york-v4/ui（MIT，Copyright (c) 2023 shadcn）。
  * 原始碼和官方圖不同時以圖為準，兩處：狀態標籤的圓角（原始碼是 rounded-full，圖是 8px）、沒選中的分頁籤的字色（原始碼淡化，圖是一般文字色；字色寫在 blocks/dashboard-01/data-table.tsx，元件的類別在這裡蓋不過）。
  * 和官方不同：主要按鈕滑鼠停留時用較深的主色（--brand-hover）。官方的 primary/90 配靛藍，白字對比不到 4.5:1。
+ * 按鈕與選單項目是連結時，後台的 antd 全域樣式會把字染成連結色，停留時再變淺；這裡把字色寫回來。
  * 範圍包在 :where() 裡，權重和 reui-style-nova.css 相同、順序在後；頁面寫的類別（utilities）仍蓋得過。只列這兩頁用到的元件。
  */
 :where(:root:has([data-official])) {
@@ -14,7 +15,7 @@
   }
 
   .cn-button-variant-default {
-    @apply hover:bg-(--brand-hover);
+    @apply hover:bg-(--brand-hover) hover:text-primary-foreground;
   }
 
   .cn-button-variant-outline {
@@ -109,7 +110,7 @@
   }
 
   .cn-dropdown-menu-item {
-    @apply gap-2 rounded-sm px-2 py-1.5;
+    @apply text-popover-foreground hover:text-popover-foreground gap-2 rounded-sm px-2 py-1.5;
   }
 
   .cn-dropdown-menu-checkbox-item {

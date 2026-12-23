@@ -103,7 +103,7 @@
 | 同一個業務狀態在每一頁都是同一種顏色。名稱與色調取自 `src/lib/status-presentation.ts`，不另寫 | `statusColorProblems` |
 | 每頁至多一個主要動作，在頁首右端。例外：資料列表的 ReUI 版照官方 Tasks 放在工具列右端（使用者 2026-12-22「既然找了框架就直接用」，#1222） | `primaryProblems`（傳入主要動作的位置）；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts`、`blocks.render.test.ts` 檢查 |
 | 文字、字重、按鈕高度、點擊目標、對比 | `commonProblems`（展示站每一頁共用） |
-| 用官方外框的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版）看起來和 shadcn/ui 官方範例圖（Dashboard 與 Tasks，new-york-v4）一樣，不套展示站其他頁的規則：根字級 16px、最小字 12px、字重 400、500、600、頁首 49px、按鈕高 28（頁首）、32（工具列）、36px（預設），內容區貼齊側欄與視窗，英數字用 Geist。依據：使用者 2026-12-22「既然選了框架就直接用」、2026-12-23「看起來後台和你的範例不一樣」（#1222）。代號在 `src/components/reui/theme-official.css`，元件的尺寸在 `src/components/reui/style-official.css`，不得在頁面用 px 蓋掉。改這兩頁時，把截圖和官方範例圖並排看過 | `officialPartProblems`（逐一元素和官方頁量到的值比對）；`src/lib/ui-structure/official-theme.guard.test.ts` |
+| 用官方外框的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版）看起來和 shadcn/ui 官方範例圖（Dashboard 與 Tasks，new-york-v4）一樣，不套展示站其他頁的規則：根字級 16px、最小字 12px、字重 400、500、600、頁首 49px、按鈕高 28（頁首）、32（工具列）、36px（預設），內容區貼齊側欄與視窗。字型沿用系統字型，不用官方範例的 Geist（去 AI 味檢查不准）。依據：使用者 2026-12-22「既然選了框架就直接用」、2026-12-23「看起來後台和你的範例不一樣」（#1222）。代號在 `src/components/reui/theme-official.css`，元件的尺寸在 `src/components/reui/style-official.css`，不得在頁面用 px 蓋掉。改這兩頁時，把截圖和官方範例圖並排看過 | `officialPartProblems`（逐一元素和官方頁量到的值比對）；`src/lib/ui-structure/official-theme.guard.test.ts` |
 
 列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，產品的列表預設關閉；展示站的 ReUI 版照官方範例一律開啟（`docs/ui/list-spec.md`「刻意不做」）。
 
