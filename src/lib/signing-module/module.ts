@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { appendAudit } from '../audit';
 import { buildObjectKey, parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { jsonError } from '../http';
 import type { OrgContext, OrgTx } from '../pg/with-tx';
@@ -568,6 +569,17 @@ export function createSigningModule({
     return new SigningRefusal(502, `${action}${subscriber.label}失敗：${error}${tail}`);
   }
 
+  /** 重寄與取得連結的稽核事件（#1292）。payload 只放標的與簽署人角色，不放 Email、姓名與連結。 */
+  async function auditSigning(ctx: OrgContext, action: 'signing.resend' | 'signing.link_issue', subject: SigningSubject, signerRole: string): Promise<void> {
+    await db.inOrg(ctx, (tx) =>
+      appendAudit(tx, {
+        action,
+        object: { type: subject.type, id: subject.id },
+        payload: { subjectType: subject.type, subjectId: subject.id, signerRole },
+      }),
+    );
+  }
+
   return {
     mode: async () => provider.mode,
 
@@ -674,7 +686,10 @@ export function createSigningModule({
         refuseIfUnsupported(capabilityOf(await findSignTask(tx, subject)).unsupported.signLink, 409);
         return requireCurrentSigner(tx, subject, subscriber);
       });
-      return { signer, url: await providerOfTask(task).getSignLink(task.taskRef, signer.email, redirectUrl) };
+      const url = await providerOfTask(task).getSignLink(task.taskRef, signer.email, redirectUrl);
+      // 連結能代簽，所以取得連結要留紀錄（#1292）。服務商沒給連結就沒有東西可留
+      await auditSigning(ctx, 'signing.link_issue', subject, signer.role);
+      return { signer, url };
     },
 
     async resend(subject: SigningSubject): Promise<{ signer: CurrentSigner }> {
@@ -696,6 +711,7 @@ export function createSigningModule({
       if (result.kind === 'not_claimed') throw new SigningRefusal(409, '重寄處理中，請稍後再試');
       if (result.kind === 'failed') throw dispatchFailure(subscriber, '重寄', result);
       if (result.kind === 'skipped') throw new SigningRefusal(409, result.reason === RESEND_SIGNER_CHANGED ? `${RESEND_SIGNER_CHANGED}，請重新整理頁面` : `${subscriber.label}不在簽署中，沒有待簽方`);
+      await auditSigning(ctx, 'signing.resend', subject, signer.role);
       return { signer };
     },
 
