@@ -2,7 +2,6 @@ import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber, ReviewPeriodRefusal } from '@/lib/contract-signing';
-import { settleContentChangeBy } from '@/lib/contracts/review-delivery-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { withTx } from '@/lib/pg/database';
 import { verifyProperty } from '@/lib/ownership/test-kit';
@@ -88,12 +87,8 @@ async function readyDraft(): Promise<string> {
   return id;
 }
 
-// 交付日不得早於內容最後改動日（#1312）。草稿的內容是剛才用真實時間改的，要記「過去」的交付日，
-// 先讓內容的最後改動發生在那一天（種子的身分撥時鐘，見 review-delivery-test-kit）。「早於改動日被擋」的測試在 contracts.review-content-change.route.test.ts
-const deliverOn = async (id: string, deliveredOn: unknown, extra: Record<string, unknown> = {}) => {
-  if (typeof deliveredOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(deliveredOn) && deliveredOn <= taipeiDateOf(new Date())) await settleContentChangeBy(kit.orgA, id, deliveredOn);
-  return deliver(req('POST', { delivered_on: deliveredOn, ...extra }), ctx(id));
-};
+const deliverOn = (id: string, deliveredOn: unknown, extra: Record<string, unknown> = {}) =>
+  deliver(req('POST', { delivered_on: deliveredOn, ...extra }), ctx(id));
 const contractOf = async (id: string) => (await json(await getOne(req('GET'), ctx(id)))).data;
 const reasonCodes = (body: Record<string, any>) => (body.reasons as Array<{ code: string }>).map((r) => r.code); // eslint-disable-line @typescript-eslint/no-explicit-any
 const previewCodes = async (id: string) => (await json(await getPractitioners(req('GET'), ctx(id)))).data.evaluation.reasons.map((r: { code: string }) => r.code);
@@ -263,11 +258,12 @@ describe('審閱期閘門：線上送簽', () => {
     expect(await rowOf(id)).toEqual({ on: null, at: null, by: null });
     const blocked = await send(req('POST'), ctx(id));
     expect(reasonCodes(await json(blocked))).toEqual(['review_not_delivered']);
-    // 重新交付之後，只改簽名框不清空（#1071：簽名框的位置不是契約條款內容）
-    await deliverOn(id, '2026-01-01');
+    // 重新交付之後（記錄過又改內容，不得早於改動日，#1312），只改簽名框不清空（#1071：簽名框的位置不是契約條款內容）
+    const redelivered = taipeiDateOf(new Date());
+    await deliverOn(id, redelivered);
     expect((await PUT(req('PUT', { signature_fields: [...SIGNATURE_FIELDS, { id: 'f3', signer: 'party_a', page: 0, x: 0.3, y: 0.5, w: 0.1, h: 0.05 }] }), ctx(id))).status).toBe(200);
-    expect((await contractOf(id)).review_delivered_on).toBe('2026-01-01');
-    expect(await rowOf(id)).toMatchObject({ on: '2026-01-01', at: expect.anything(), by: expect.anything() });
+    expect((await contractOf(id)).review_delivered_on).toBe(redelivered);
+    expect(await rowOf(id)).toMatchObject({ on: redelivered, at: expect.anything(), by: expect.anything() });
   });
 
   it('草稿存檔時 fields 裡帶交付日的鍵：丟掉，也不會讓送簽通過', async () => {

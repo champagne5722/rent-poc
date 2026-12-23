@@ -30,7 +30,7 @@ import PractitionerArea, { type PractitionerAreaMode, type PractitionerAreaState
 import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
-import { afterRecordAttempt, afterReviewReadback, decideReviewCommit, laterContentChangedOn, reviewDateFromReadback, reviewRecordedMessage, type ReviewRecord } from '@/lib/contract-draft/review-field';
+import { afterRecordAttempt, afterReviewReadback, decideReviewCommit, laterChangedAfterDeliveryOn, reviewDateFromReadback, reviewRecordedMessage, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
 import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
@@ -82,7 +82,7 @@ function saveOf(
   contract: Contract,
   mandateItems: MandateItem[] | null,
   tenantLock: TenantLock | null,
-  onReadback: (readback: { reviewDeliveredOn: string | null | undefined; contentChangedOn: string | null; sentTenantEmail: string | undefined; tenantEmail: string | undefined }) => void,
+  onReadback: (readback: { reviewDeliveredOn: string | null | undefined; changedAfterDeliveryOn: string | null; sentTenantEmail: string | undefined; tenantEmail: string | undefined }) => void,
   recordRevision: { get: () => number },
 ) {
   let syncedScopes = JSON.stringify(mandateItems?.map((i) => i.scopes) ?? null);
@@ -113,7 +113,7 @@ function saveOf(
     const revision = recordRevision.get();
     const readback = await fetchDraftReadback(contract.id);
     if (readback !== undefined) {
-      onReadback({ reviewDeliveredOn: revision === recordRevision.get() ? readback.reviewDeliveredOn : undefined, contentChangedOn: readback.contentChangedOn, sentTenantEmail: typeof payload.tenantEmail === 'string' ? payload.tenantEmail : undefined, tenantEmail: readback.tenantEmail });
+      onReadback({ reviewDeliveredOn: revision === recordRevision.get() ? readback.reviewDeliveredOn : undefined, changedAfterDeliveryOn: readback.changedAfterDeliveryOn, sentTenantEmail: typeof payload.tenantEmail === 'string' ? payload.tenantEmail : undefined, tenantEmail: readback.tenantEmail });
     }
     return { ok: true };
   };
@@ -129,8 +129,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const [review, setReview] = useState<ReviewRecord>({ on: contract.review_delivered_on ?? null, at: contract.review_delivered_at ?? null, cleared: false });
   const reviewDate = review.on;
-  // 契約內容最後改動的台北日期（#1312）。交付日不得早於它；存檔讀回會更新，只往後走。沒改動過是 null，沒有下限
-  const [contentChangedOn, setContentChangedOn] = useState<string | null>(contract.content_changed_on ?? null);
+  // 記錄過交付日之後，契約內容最後改動的台北日期（#1312）。交付日不得早於它；存檔讀回會更新，只往後走。沒有下限是 null
+  const [changedAfterDeliveryOn, setChangedAfterDeliveryOn] = useState<string | null>(contract.changed_after_delivery_on ?? null);
   const [today] = useState(() => taipeiDateOf(new Date()));
   // 記錄交付日的次數：欄位存檔的讀回比對它，期間有新記錄就丟掉過期的讀回
   const [recordRevision] = useState(() => {
@@ -210,9 +210,9 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         contract,
         mandateItems,
         tenantLock,
-        ({ reviewDeliveredOn, contentChangedOn: changedOn, sentTenantEmail, tenantEmail }) => {
+        ({ reviewDeliveredOn, changedAfterDeliveryOn: changedOn, sentTenantEmail, tenantEmail }) => {
           if (reviewDeliveredOn !== undefined) setReview((prev) => afterReviewReadback(prev, reviewDeliveredOn));
-          setContentChangedOn((prev) => laterContentChangedOn(prev, changedOn));
+          setChangedAfterDeliveryOn((prev) => laterChangedAfterDeliveryOn(prev, changedOn));
           // 後端換了承租人 Email（案件更正過）：使用者沒再改時，欄位跟著換；說明只在欄位顯示的就是換過的值時出現
           if (!sentTenantEmail || !tenantEmail || tenantEmail === sentTenantEmail) return;
           setFields((prev) => {
@@ -278,14 +278,14 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         setPractState((prev) => (prev.status === 'ready' ? prev : { status: 'unavailable', message }));
       }
       if (outcome.readback) {
-        const { fields: remote, reviewDeliveredOn, contentChangedOn: changedOn } = outcome.readback;
+        const { fields: remote, reviewDeliveredOn, changedAfterDeliveryOn: changedOn } = outcome.readback;
         const options = seatOptions.current;
         const roles = options?.available ? [...new Set(options.seats.flatMap((seat) => (seat.partyRole ? [seat.partyRole] : [])))] : [];
         setFields((prev) => applyAssignmentReadback(contract.contract_type, prev, remote, roles));
         // 讀回期間記錄了新的交付日：讀回的是舊的，不蓋掉剛記錄的（和欄位存檔的讀回同一個規則）
         const date = reviewDateFromReadback({ revisionAtStart: outcome.mark, revisionNow: recordRevision.get(), readback: reviewDeliveredOn });
         if (date !== undefined) setReview((prev) => afterReviewReadback(prev, date));
-        setContentChangedOn((prev) => laterContentChangedOn(prev, changedOn));
+        setChangedAfterDeliveryOn((prev) => laterChangedAfterDeliveryOn(prev, changedOn));
         setPdfVersion((v) => v + 1);
         setCheckVersion((v) => v + 1);
       }
@@ -327,7 +327,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   // 欄位離開或輸入完成才呼叫（DraftFields 的 ReviewDeliveryField 先檢查過格式與「不得晚於今天」；這裡再檢查一次，檢查用時點是現在）
   const onReviewDate = useCallback(
     async (date: string) => {
-      const decision = decideReviewCommit({ draft: date, recorded: null, today: taipeiDateOf(new Date()), contentChangedOn });
+      const decision = decideReviewCommit({ draft: date, recorded: null, today: taipeiDateOf(new Date()), changedAfterDeliveryOn });
       if (decision.kind === 'error') {
         setReviewError(decision.message);
         return;
@@ -354,7 +354,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       // 預覽的 PDF 用目前的交付日印審閱日期：記錄之後重讀，不用重新整理就印出新日期（#1312）
       if (next.refreshPreview) setPdfVersion((v) => v + 1);
     },
-    [contract.id, saver, sigSaver, assigner, recordRevision, review, contentChangedOn],
+    [contract.id, saver, sigSaver, assigner, recordRevision, review, changedAfterDeliveryOn],
   );
 
   // 存檔完成後重新讀送簽前檢查。較舊的回應不蓋掉較新的
@@ -571,7 +571,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           onChange={onChange}
           onTouch={onTouch}
           tenantEmailNotice={emailNotice && emailNotice.email === fields.tenantEmail ? emailNotice.notice : null}
-          review={{ ...review, earliest: contentChangedOn, message: reviewRecordedMessage({ recordedOn, currentOn: review.on, method }), error: reviewError, busy: reviewBusy, today, now: new Date(), method, onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
+          review={{ ...review, earliest: changedAfterDeliveryOn, message: reviewRecordedMessage({ recordedOn, currentOn: review.on, method }), error: reviewError, busy: reviewBusy, today, now: new Date(), method, onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>
       <PractitionerArea

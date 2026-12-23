@@ -63,7 +63,7 @@ describe('交付日欄', () => {
     const html = view('lease', { cleared: true, earliest: '2026-12-20' });
     expect(html).toMatch(/<input[^>]*id="f-review-delivery"[^>]*min="2026-12-20"|<input[^>]*min="2026-12-20"[^>]*id="f-review-delivery"/);
     const t = text(html);
-    expect(t).toContain('契約內容在 2026 年 12 月 20 日 改動過');
+    expect(t).toContain('契約內容在交付後於 2026 年 12 月 20 日 改動過');
     expect(t).toContain('交付日最早能填這一天');
   });
 

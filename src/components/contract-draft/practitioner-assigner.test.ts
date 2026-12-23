@@ -17,7 +17,7 @@ const OPTIONS: Record<string, SeatOptions> = {
 };
 const full = (slot: string, over: Partial<PractitionerAssignmentInput> = {}): PractitionerAssignmentInput => ({ slot, entityId: 'E1', practitionerId: 'P1', partySignerId: 'S1', ...over });
 const payloadOf = (options: SeatOptions, assignments: PractitionerAssignmentInput[] = []): PractitionerPayload => ({ options, assignments, printed: {}, evaluation: { ok: true, reasons: [], notices: [], merges: [] } });
-const readback = (over: Partial<DraftReadback> = {}): DraftReadback => ({ reviewDeliveredOn: null, contentChangedOn: null, tenantEmail: undefined, fields: {}, ...over });
+const readback = (over: Partial<DraftReadback> = {}): DraftReadback => ({ reviewDeliveredOn: null, changedAfterDeliveryOn: null, tenantEmail: undefined, fields: {}, ...over });
 
 function setup(type: keyof typeof OPTIONS, deps: Partial<Parameters<typeof createPractitionerAssigner>[0]['deps']> = {}) {
   const options = OPTIONS[type];

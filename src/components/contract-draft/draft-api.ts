@@ -103,8 +103,8 @@ export async function recordReviewDelivery(id: string, deliveredOn: string, fetc
 
 export interface DraftReadback {
   reviewDeliveredOn: string | null;
-  /** 契約內容最後改動的台北日期（#1312）。交付日不得早於它。沒改動過是 null。 */
-  contentChangedOn: string | null;
+  /** 記錄過交付日之後，契約內容最後改動的台北日期（#1312）。交付日不得早於它。沒有下限是 null。 */
+  changedAfterDeliveryOn: string | null;
   /** 後端可能把承租人 Email 換成案件更正後的值（#1268）。合約沒有這個欄位時是 undefined。 */
   tenantEmail: string | undefined;
   /** 合約目前的欄位。指派執業人員之後，當事人與平台帶入的欄位由伺服端補，畫面讀回來才一致（#1282）。 */
@@ -120,11 +120,11 @@ export async function fetchDraftReadback(id: string, fetcher: typeof fetch = fet
     const response = await fetcher(`/api/contracts/${enc(id)}`);
     if (!response.ok) return undefined;
     const body = (await response.json()) as {
-      data?: { review_delivered_on?: string | null; content_changed_on?: string | null; fields?: Record<string, unknown> };
+      data?: { review_delivered_on?: string | null; changed_after_delivery_on?: string | null; fields?: Record<string, unknown> };
     };
     const fields = body.data?.fields ?? {};
     const email = fields.tenantEmail;
-    return { reviewDeliveredOn: body.data?.review_delivered_on ?? null, contentChangedOn: body.data?.content_changed_on ?? null, tenantEmail: typeof email === 'string' ? email : undefined, fields };
+    return { reviewDeliveredOn: body.data?.review_delivered_on ?? null, changedAfterDeliveryOn: body.data?.changed_after_delivery_on ?? null, tenantEmail: typeof email === 'string' ? email : undefined, fields };
   } catch {
     return undefined;
   }

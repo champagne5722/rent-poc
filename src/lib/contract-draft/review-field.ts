@@ -12,11 +12,11 @@ export type ReviewCommit = { kind: 'skip' } | { kind: 'error'; message: string }
 /**
  * 離開欄位或按 Enter 時，決定要不要記錄。輸入途中不呼叫這個函式，所以逐位輸入年份不會記錄中途的日期。
  * @param today 台北日期的今天（YYYY-MM-DD）。
- * @param contentChangedOn 契約內容最後改動的台北日期。改動過的契約，交付日不得早於它（#1312）；沒改動過是 null，沒有下限。
+ * @param changedAfterDeliveryOn 記錄過交付日之後，契約內容最後改動的台北日期。交付日不得早於它（#1312）；沒有下限是 null。
  */
-export function decideReviewCommit(input: { draft: string; recorded: string | null; today: string; contentChangedOn?: string | null }): ReviewCommit {
+export function decideReviewCommit(input: { draft: string; recorded: string | null; today: string; changedAfterDeliveryOn?: string | null }): ReviewCommit {
   if (!input.draft || input.draft === input.recorded) return { kind: 'skip' };
-  const issue = deliveryDateInputIssue(input.draft, input.today, input.contentChangedOn);
+  const issue = deliveryDateInputIssue(input.draft, input.today, input.changedAfterDeliveryOn);
   if (issue) return { kind: 'error', message: issue };
   return { kind: 'record', date: input.draft };
 }
@@ -51,8 +51,8 @@ export function afterRecordAttempt(prev: ReviewRecord, result: RecordOutcome): {
   return { review: afterRecorded(result.deliveredOn, result.deliveredAt), recordedOn: result.deliveredOn, error: null, refreshPreview: true };
 }
 
-/** 契約內容最後改動日只會往後：讀回的比畫面上的舊（較舊的回應晚到）時不退回去。 */
-export function laterContentChangedOn(current: string | null, readback: string | null | undefined): string | null {
+/** 下限只會往後：讀回的比畫面上的舊（較舊的回應晚到）時不退回去。 */
+export function laterChangedAfterDeliveryOn(current: string | null, readback: string | null | undefined): string | null {
   if (!readback) return current;
   return !current || readback > current ? readback : current;
 }

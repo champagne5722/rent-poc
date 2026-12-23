@@ -16,8 +16,8 @@ const NOT_DRAFT = '僅草稿可記錄交付日；已送簽的合約請先撤回'
 // 記錄交付契約全文的日期（MIL-242，審閱期）。業者把契約全文交給對方之後，在草稿填交付的日期（台北日期）。
 // 滿三個曆日才能線上送簽，閘門在送簽前的檢查（合約訂閱者的 beforeSend），不在這裡。
 // - 日期由業者填，不得晚於今天：契約可能已在平台外交付，平台記錄業者聲明的日期。
-// - 契約內容改動過的草稿，交付日不得早於內容最後改動日（content_changed_on，台北日期，#1312）：對方必須看過改動後的條款。
-//   沒改動過的契約沒有下限。資料庫的觸發器 contracts_review_delivery_guard 用同一條規則擋（23514），這裡先回 400 並說明最早能填的日期。
+// - 記錄過交付日之後內容又改動的草稿，交付日不得早於最後一次改動的日期（changed_after_delivery_on，台北日期，#1312）：對方必須看過改動後的條款。
+//   還沒記錄過交付日的草稿沒有下限，業者得填平台外更早的日期。資料庫的觸發器 contracts_review_delivery_guard 用同一條規則擋（23514），這裡先回 400 並說明最早能填的日期。
 // - 填寫的時間與填寫的人由資料庫的觸發器寫。請求裡的其他欄位（含任何時間）一律不看。
 // - 只有草稿能填。草稿的契約內容（fields）改動後交付日由觸發器清空，要重新交付；只移動、新增或刪除簽名框不清空（#1071，審閱對象是條款內容）。
 // - 租賃、轉租、委託管理受閘門管。包租也能記錄，但不擋送簽。
@@ -39,8 +39,8 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     const corrected = await withCorrectedTenantEmail(tx, locked);
     const emailChanged = corrected !== locked;
     if (emailChanged) await saveDraft(tx, id, { fields: corrected.fields, signature_fields: locked.signature_fields });
-    // 內容最後改動日用寫入之後的：帶入更正後的 Email 也是內容改動，觸發器已把日期更新成今天
-    const changedOn = emailChanged ? ((await getContract(tx, id))?.content_changed_on ?? null) : (locked.content_changed_on ?? null);
+    // 下限用寫入之後的：帶入更正後的 Email 也是內容改動。第一次記錄時還沒有交付日，觸發器不設下限，平台外的舊日期照樣能填；記錄過之後帶入，下限是今天
+    const changedOn = emailChanged ? ((await getContract(tx, id))?.changed_after_delivery_on ?? null) : (locked.changed_after_delivery_on ?? null);
     const beforeChange = reviewDeliveryDateIssue(deliveredOn, new Date(), changedOn);
     if (beforeChange) return jsonError(400, beforeChange, REVIEW_DELIVERY_BEFORE_CHANGE_CODE);
     if (!(await setReviewDelivery(tx, id, deliveredOn))) return jsonError(409, NOT_DRAFT);

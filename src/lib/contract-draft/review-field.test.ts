@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Contract } from '@/lib/types';
 import { reviewPeriodSendReasons } from '@/lib/send-preconditions';
-import { afterRecordAttempt, afterRecorded, afterReviewReadback, decideReviewCommit, laterContentChangedOn, reviewDateFromReadback, reviewMissingItem, reviewRecordedMessage, type ReviewRecord } from './review-field';
+import { afterRecordAttempt, afterRecorded, afterReviewReadback, decideReviewCommit, laterChangedAfterDeliveryOn, reviewDateFromReadback, reviewMissingItem, reviewRecordedMessage, type ReviewRecord } from './review-field';
 
 // 交付契約全文日期欄的行為（#1164）：輸入完成才記錄、不得晚於今天、被清空的提示、依合約種類判斷送簽阻擋。
 
@@ -81,24 +81,24 @@ describe('reviewRecordedMessage：記錄交付日之後的提示，跟著目前�
 
 describe('內容改動過的契約：交付日不得早於最後改動日（#1312）', () => {
   it('早於改動日不送出，回原因與最早能填的日期；改動日當天與之後照記錄', () => {
-    const early = decideReviewCommit({ draft: '2026-12-19', recorded: null, today: TODAY, contentChangedOn: '2026-12-20' });
+    const early = decideReviewCommit({ draft: '2026-12-19', recorded: null, today: TODAY, changedAfterDeliveryOn: '2026-12-20' });
     expect(early.kind).toBe('error');
     expect(early.kind === 'error' && early.message).toContain('最早能填 2026-12-20');
-    expect(decideReviewCommit({ draft: '2026-12-20', recorded: null, today: TODAY, contentChangedOn: '2026-12-20' })).toEqual({ kind: 'record', date: '2026-12-20' });
-    expect(decideReviewCommit({ draft: TODAY, recorded: null, today: TODAY, contentChangedOn: '2026-12-20' })).toEqual({ kind: 'record', date: TODAY });
+    expect(decideReviewCommit({ draft: '2026-12-20', recorded: null, today: TODAY, changedAfterDeliveryOn: '2026-12-20' })).toEqual({ kind: 'record', date: '2026-12-20' });
+    expect(decideReviewCommit({ draft: TODAY, recorded: null, today: TODAY, changedAfterDeliveryOn: '2026-12-20' })).toEqual({ kind: 'record', date: TODAY });
   });
 
   it('沒改動過（沒有改動日）：照舊得填更早的日期', () => {
-    expect(decideReviewCommit({ draft: '2026-10-23', recorded: null, today: TODAY, contentChangedOn: null })).toEqual({ kind: 'record', date: '2026-10-23' });
+    expect(decideReviewCommit({ draft: '2026-10-23', recorded: null, today: TODAY, changedAfterDeliveryOn: null })).toEqual({ kind: 'record', date: '2026-10-23' });
     expect(decideReviewCommit({ draft: '2026-10-23', recorded: null, today: TODAY })).toEqual({ kind: 'record', date: '2026-10-23' });
   });
 
   it('讀回的改動日只會往後：讀到比畫面上舊的（過期的回應）不退回去', () => {
-    expect(laterContentChangedOn(null, '2026-12-20')).toBe('2026-12-20');
-    expect(laterContentChangedOn('2026-12-20', '2026-12-21')).toBe('2026-12-21');
-    expect(laterContentChangedOn('2026-12-21', '2026-12-20')).toBe('2026-12-21');
-    expect(laterContentChangedOn('2026-12-21', null)).toBe('2026-12-21');
-    expect(laterContentChangedOn(null, null)).toBeNull();
+    expect(laterChangedAfterDeliveryOn(null, '2026-12-20')).toBe('2026-12-20');
+    expect(laterChangedAfterDeliveryOn('2026-12-20', '2026-12-21')).toBe('2026-12-21');
+    expect(laterChangedAfterDeliveryOn('2026-12-21', '2026-12-20')).toBe('2026-12-21');
+    expect(laterChangedAfterDeliveryOn('2026-12-21', null)).toBe('2026-12-21');
+    expect(laterChangedAfterDeliveryOn(null, null)).toBeNull();
   });
 });
 

@@ -190,13 +190,15 @@ test('摘要：草稿四步仍用 API 時列在專屬的區段；全部走畫面
 
 test('必備截圖含指派的三種狀態、兩種離開提醒與交付日被清空', () => {
   const ids = REQUIRED_SHOTS.map((s) => s.id);
-  for (const id of ['practitioner-incomplete', 'practitioner-saved', 'practitioner-after-reload', 'leave-notice-list', 'leave-notice-footer', 'review-cleared-after-assign', 'review-cleared-after-edit']) assert.ok(ids.includes(id), id);
+  for (const id of ['practitioner-incomplete', 'practitioner-saved', 'practitioner-after-reload', 'leave-notice-list', 'leave-notice-footer', 'review-cleared-after-assign', 'review-old-date-blocked', 'review-cleared-after-edit']) assert.ok(ids.includes(id), id);
   // 名稱要等於實際拍到的事：指派使交付日被清空是在包租驗證，改欄位使交付日被清空是在委託租賃驗證
   const shot = (id) => REQUIRED_SHOTS.find((x) => x.id === id);
   assert.equal(shot('review-cleared-after-assign').business, 'master_lease');
   assert.match(shot('review-cleared-after-assign').description, /指派/);
-  assert.equal(shot('review-cleared-after-edit').business, 'letting_mandate');
+  assert.equal(shot('review-cleared-after-edit').business, 'master_lease');
   assert.match(shot('review-cleared-after-edit').description, /租期迄日/);
+  assert.equal(shot('review-old-date-blocked').business, 'master_lease');
+  assert.match(shot('review-old-date-blocked').description, /舊日期被擋下/);
   assert.match(shot('practitioner-incomplete').description, /送簽前還差/);
   assert.equal(REQUIRED_SHOTS.find((s) => s.id === 'leave-notice-list').business, 'master_lease');
   assert.equal(REQUIRED_SHOTS.find((s) => s.id === 'leave-notice-footer').business, 'management');

@@ -57,7 +57,7 @@ export interface ReviewFieldProps {
   at: string | null;
   /** 內容改動使交付日被清空。 */
   cleared: boolean;
-  /** 契約內容最後改動的台北日期，交付日最早能填這一天（#1312）。沒改動過是 null，沒有下限。 */
+  /** 記錄過交付日之後，契約內容最後改動的台北日期，交付日最早能填這一天（#1312）。沒有下限是 null，這時畫面不顯示最早日期。 */
   earliest: string | null;
   /** 記錄成功的回饋。 */
   message: string | null;
@@ -490,7 +490,7 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
   const recordedAt = formatRecordedAt(review.at);
   const commit = () => {
     // 檢查用離開欄位當下的今天；頁面開著跨過午夜時，上限屬性仍是載入時的日期，但檢查不會誤擋
-    const decision = decideReviewCommit({ draft, recorded: review.on, today: taipeiDateOf(new Date()), contentChangedOn: review.earliest });
+    const decision = decideReviewCommit({ draft, recorded: review.on, today: taipeiDateOf(new Date()), changedAfterDeliveryOn: review.earliest });
     if (decision.kind === 'error') setLocalError(decision.message);
     else if (decision.kind === 'record') review.onRecord(decision.date);
     else if (!draft) setDraft(review.on ?? '');

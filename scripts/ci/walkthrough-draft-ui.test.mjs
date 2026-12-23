@@ -38,5 +38,13 @@ test('交付日被清空的驗證沒有替代分支：走查不得先看有沒�
   assert.doesNotMatch(walk, /cleared\.isVisible|改用修改租期迄日/);
   assert.match(walk, /shotId: 'review-cleared-after-assign'/);
   assert.match(walk, /shotId: 'review-cleared-after-edit'/);
+  assert.match(walk, /shotId: 'review-old-date-blocked'/);
+  // 清空與重填、填回舊日期被擋下都在包租；委託租賃內容填完才記錄，不再改內容重填
+  const mandate = walk.slice(walk.indexOf("test('委託租賃'"));
+  assert.doesNotMatch(mandate, /review-cleared-after-edit|expectReviewCleared|expectOldReviewDateBlocked/);
+  assert.ok(mandate.indexOf('placeSignatureBoxes') < mandate.indexOf('recordReviewDate'), '委託租賃：內容與簽名框填完才記錄交付日');
+  const master = walk.slice(walk.indexOf("test('包租'"), walk.indexOf("test('轉租'"));
+  assert.match(master, /expectOldReviewDateBlocked/);
   assert.match(source, /export async function expectReviewCleared[\s\S]*toHaveValue\(''\)/);
+  assert.match(source, /export async function expectOldReviewDateBlocked[\s\S]*最早能填[\s\S]*toHaveCount\(0\)/);
 });
