@@ -30,8 +30,8 @@ export interface DraftSendPlan {
   owners?: (string | null)[];
   /** 送簽後的簽署順序。規則表算不出來時是空陣列（原因列在 blockers）。 */
   signers: DraftSendSigner[];
-  /** 草稿設定的簽署方式（#951）。送簽按鈕與確認視窗用它；沒設定是線上。 */
-  method?: 'online' | 'paper';
+  /** 草稿選的簽署方式（#951）。送簽按鈕與確認視窗用它；null 是還沒選，這時缺項有「選簽署方式」，不會有送簽按鈕（#1137）。 */
+  method: 'online' | 'paper' | null;
 }
 
 export interface DraftSendPlanInput {
@@ -106,6 +106,8 @@ function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null,
       if (annex) return { href: `${base}/attachments/${annex}`, label: BLOCKER_LINK_LABELS.edit };
       return edit(anchorOf(label));
     }
+    // 簽署方式的選擇在續編頁的簽署區
+    case 'signing_method_required':
     case 'signature_field_missing':
     case 'status_annex_signature_missing':
       return edit(SIGNATURE_ANCHOR);
@@ -156,6 +158,6 @@ export function draftSendPlan({ contract, mandateItems, check }: DraftSendPlanIn
     linkLabels: links.map((l) => l?.label ?? null),
     owners: check.reasons.map((r, i) => (links[i] ? null : blockerOwnerOf(r))),
     signers,
-    method: contract.signing_method === 'paper' ? 'paper' : 'online',
+    method: contract.signing_method ?? null,
   };
 }

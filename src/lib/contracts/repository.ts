@@ -34,7 +34,8 @@ interface ContractRow {
   // date 欄位在 SQL 轉成 YYYY-MM-DD 字串：pg 會把 date 讀成本機時區的 Date，日期會差一天
   review_delivered_on: string | null;
   review_delivered_at: Date | null;
-  signing_method: 'online' | 'paper';
+  /** NULL 是「還沒選」（0440，#1137）。 */
+  signing_method: 'online' | 'paper' | null;
   created_at: Date;
   updated_at: Date | null;
 }
@@ -57,7 +58,7 @@ function toContract(row: ContractRow): Contract {
     derived_from: row.derived_from,
     review_delivered_on: row.review_delivered_on,
     review_delivered_at: row.review_delivered_at ? row.review_delivered_at.toISOString() : null,
-    signing_method: row.signing_method ?? 'online',
+    signing_method: row.signing_method,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at ? row.updated_at.toISOString() : null,
   } as Contract;
@@ -215,7 +216,8 @@ export async function saveDraft(
 }
 
 /**
- * 寫入草稿的簽署方式（#785）。只有草稿能寫，回傳有沒有寫到。不動 fields，所以不會清空交付日。
+ * 寫入草稿的簽署方式（#785）。只有草稿能寫，回傳有沒有寫到。不動 fields 與簽名框，所以不會清空交付日，送簽前得隨時改選。
+ * 只收線上與紙本：選過之後不能改回「還沒選」（#1137）。
  */
 export async function setDraftSigningMethod(tx: OrgTx, id: string, method: 'online' | 'paper', now: Date = new Date()): Promise<boolean> {
   const { rows } = await tx.query(

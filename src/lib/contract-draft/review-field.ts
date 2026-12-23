@@ -38,13 +38,13 @@ export function afterRecorded(on: string, at: string | null): ReviewRecord {
   return { on, at, cleared: false };
 }
 
-/** 「送簽前還差」要列的審閱期項目。沒有（已滿、不受閘門管、紙本）回 null。 */
+/** 「送簽前還差」要列的審閱期項目。只擋線上簽署：紙本與還沒選簽署方式（null，#1137）、已滿、不受閘門管時回 null。 */
 export function reviewMissingItem(
   contract: Pick<Contract, 'contract_type' | 'review_delivered_on'>,
-  method: 'online' | 'paper',
+  method: 'online' | 'paper' | null,
   now: Date,
 ): { text: string } | null {
-  if (method === 'paper') return null;
+  if (method !== 'online') return null;
   const reason = reviewPeriodSendReasons(contract, now)[0];
   if (!reason) return null;
   if (reason.code === 'review_not_delivered') return { text: '還沒記錄交付契約全文的日期' };
@@ -58,4 +58,14 @@ export function reviewMissingItem(
  */
 export function reviewDateFromReadback(input: { revisionAtStart: unknown; revisionNow: unknown; readback: string | null }): string | null | undefined {
   return input.revisionAtStart === input.revisionNow ? input.readback : undefined;
+}
+
+/**
+ * 剛記錄交付日之後顯示的提示（#1137）。可簽日只管線上送簽，所以只有目前選線上才寫；
+ * 提示每次都由「剛記錄的日期」與「目前的簽署方式」算出，不存算好的字串，改選之後才不會留著過期的話。
+ * 交付日之後被清空或改掉（currentOn 和 recordedOn 不同）時沒有提示。
+ */
+export function reviewRecordedMessage(input: { recordedOn: string | null; currentOn: string | null; method: 'online' | 'paper' | null }): string | null {
+  if (input.recordedOn === null || input.currentOn !== input.recordedOn) return null;
+  return input.method === 'online' ? `已記錄。${reviewSignableOn(input.recordedOn)} 起可以送簽。` : '已記錄。';
 }

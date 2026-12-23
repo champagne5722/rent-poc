@@ -212,7 +212,7 @@ describe('送簽到完成', () => {
     const seat = preview.options.seats.find((s: { ruleId: string }) => s.ruleId.endsWith('.practitioner'));
     const entity = seat.entities[0];
     expect((await putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners[0].id, partySignerId: entity.partySigners[0].id }] }), ctx(created.id))).status).toBe(200);
-    expect((await putContract(req('PUT', fillBody(items[0].propertyId)), ctx(created.id))).status).toBe(200);
+    expect((await putContract(req('PUT', { ...fillBody(items[0].propertyId), signing_method: 'online' }), ctx(created.id))).status).toBe(200);
     // 委託人的戶籍地址、通訊地址與電話只由委託人自己填（業者存檔時帶了也丟掉）
     if (options.mandatorFills !== false) expect((await mandatorFills(created.caseId)).status).toBe(200);
     return { ...created, propertyId: items[0].propertyId };

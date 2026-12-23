@@ -116,7 +116,7 @@ describe('送簽之後不得改寫', () => {
 });
 
 describe('簽章欄的日期句', () => {
-  const html = (kind: AnnexKind, signingMethod: 'online' | 'paper') =>
+  const html = (kind: AnnexKind, signingMethod: 'online' | 'paper' | null) =>
     text(renderToStaticMarkup(createElement(ContractAnnexNext, { view: { ...annexView(kind), signingMethod } })));
 
   it('日期句取自 lib，依合約的簽署方式：電子簽署以完成日為準，紙本簽署印空白日期', () => {
@@ -126,6 +126,16 @@ describe('簽章欄的日期句', () => {
     expect(html('repair', 'online')).toContain(repairAnnexSigningDateLine('online'));
     expect(html('repair', 'paper')).toContain('中華民國＿年＿月＿日');
     expect(html('repair', 'paper')).not.toContain('電子簽署完成日');
+  });
+
+  it('還沒選簽署方式（#1137）：不印線上或紙本的日期句，說明選好後才會顯示', () => {
+    for (const kind of ['condition', 'repair'] as const) {
+      const line = kind === 'condition' ? conditionAnnexSigningDateLine : repairAnnexSigningDateLine;
+      const t = html(kind, null);
+      expect(t).toContain('選好簽署方式後才會顯示');
+      expect(t).not.toContain(line('online'));
+      expect(t).not.toContain(line('paper'));
+    }
   });
 
   it('畫面不自己寫日期句', () => {

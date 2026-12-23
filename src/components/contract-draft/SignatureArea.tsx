@@ -5,6 +5,7 @@ import { Rnd } from 'react-rnd';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/reui/ui/button';
 import { Spinner } from '@/components/reui/ui/spinner';
+import type { SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { pageMapFromTexts, type PdfPageMap } from '@/lib/pdf-layout';
 import { countFieldsBySeat, printOrder, seatOfField, seatViewsMissingStatusAnnex, type SeatView } from '@/lib/signature-routing';
 import {
@@ -30,6 +31,7 @@ import { cn } from '@/lib/utils';
 // - 拖放以外有一組按鈕（左移、加寬等），單次點擊一步（WCAG 2.5.7）。
 // - 座標一律是「相對該頁的比例」（原點左上），送簽時才由後端換成點點簽的座標。預設落點、吸附、夾回與重疊偵測是 lib/signature-layout 的純函式。
 // - 紙本簽署不需要簽名框：印出的 PDF 有「立契約書人」簽署欄，只顯示預覽。草稿以外的狀態唯讀。
+// - 還沒選簽署方式（#1137）：只顯示預覽，不能放簽名框。複製來的草稿已有的簽名框留在資料裡，選線上之後才畫出來。
 
 const RENDER_WIDTH = 680;
 
@@ -67,8 +69,8 @@ export interface SignatureAreaProps {
   /** 簽署序列的席位。分流條件算不出序列時是 null（原因列在送簽前還差）。 */
   seats: readonly SeatView[] | null;
   readOnly: boolean;
-  /** 簽署方式是紙本：不需要簽名框，只看預覽。 */
-  paper: boolean;
+  /** 簽署方式。只有線上能放簽名框；紙本與還沒選（null）只看預覽。 */
+  method: SigningMethodChoice | null;
   /** 預覽的版本。欄位存檔之後加一，重新讀 PDF。 */
   version: number;
   onChange: (next: SignatureField[]) => void;
@@ -100,7 +102,7 @@ function setCssVars(vars: Record<string, string>) {
   };
 }
 
-export default function SignatureArea({ contractId, fields, seats, readOnly, paper, version, onChange, onPageMap }: SignatureAreaProps) {
+export default function SignatureArea({ contractId, fields, seats, readOnly, method, version, onChange, onPageMap }: SignatureAreaProps) {
   // 載入結果連同它對應的網址一起存。換版本時先留著舊頁面，新的讀完才換，預覽不閃爍
   const pdfUrl = `/api/contracts/${encodeURIComponent(contractId)}/pdf?v=${version}`;
   const [loaded, setLoaded] = useState<{ url: string; pages: RenderedPage[]; pageMap: PdfPageMap } | null>(null);
@@ -157,7 +159,8 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
   const pages = loaded?.pages ?? null;
   const pageMap = loaded?.pageMap ?? null;
   const refreshing = loaded !== null && loaded.url !== pdfUrl && !failed;
-  const editable = !readOnly && !paper;
+  const editable = !readOnly && method === 'online';
+  const shown = readOnly || method !== null ? fields : [];
   const signaturePage = pageMap?.signaturePage ?? 0;
   const annexSeats = seats?.filter((seat) => seat.requiresStatusAnnex) ?? [];
   const statusAnnex = pageMap?.statusAnnexPage != null && annexSeats.length > 0 ? { page: pageMap.statusAnnexPage, slots: annexSeats.map((seat) => seat.ruleId) } : undefined;
@@ -182,8 +185,8 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
       </div>
     );
 
-  const warning = overlapWarning(fields);
-  const overlappingIds = overlappingFieldIds(fields);
+  const warning = overlapWarning(shown);
+  const overlappingIds = overlappingFieldIds(shown);
 
   return (
     <div className="flex flex-col gap-3">
@@ -198,7 +201,7 @@ export default function SignatureArea({ contractId, fields, seats, readOnly, pap
       {pages.map((page) => {
         const size = { width: page.cssWidth, height: page.cssHeight };
         const threshold = snapThresholdRatio(size);
-        const onPage = fields.filter((f) => f.page === page.index).map((f) => ({ ...f, ...clampRect(f) }));
+        const onPage = shown.filter((f) => f.page === page.index).map((f) => ({ ...f, ...clampRect(f) }));
         const snapForDrag = (field: SignatureField, px: { x: number; y: number }) =>
           snapPosition({ x: px.x / page.cssWidth, y: px.y / page.cssHeight, w: field.w, h: field.h }, onPage.filter((f) => f.id !== field.id), threshold);
         const target = onPage.find((f) => f.id === selectedId) ?? onPage[onPage.length - 1];

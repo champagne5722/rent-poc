@@ -97,7 +97,7 @@ async function createLease(): Promise<{ caseId: string; contractId: string }> {
   expect({ status: res.status, error: body.error }).toEqual({ status: 201, error: undefined });
   const id = body.data.id as string;
   const saved = await putContract(
-    req('PUT', { fields: { landlordName: '林屋主', landlordEmail: 'owner@example.com', tenantName: '王租客', tenantEmail: 'tenant@example.com', rent: 20000 } }),
+    req('PUT', { fields: { landlordName: '林屋主', landlordEmail: 'owner@example.com', tenantName: '王租客', tenantEmail: 'tenant@example.com', rent: 20000 }, signing_method: 'online' }),
     params({ id }),
   );
   expect(saved.status).toBe(200);
@@ -138,7 +138,7 @@ describe('委託租賃案件', () => {
       { id: 'p', signer: 'practitioner', slot: seat.ruleId, ...box, y: 0.3 },
       { id: 'b', signer: 'party_b', ...box, y: 0.5 },
     ];
-    expect((await putContract(req('PUT', { fields: LETTING, signature_fields }), at)).status).toBe(200);
+    expect((await putContract(req('PUT', { fields: LETTING, signature_fields, signing_method: 'online' }), at)).status).toBe(200);
     // 法定的審閱期：沒有交付日不能送簽
     expect((await sendContract(req('POST'), at)).status).toBe(400);
     await deliverDraft(contractId);

@@ -30,7 +30,7 @@ import PractitionerArea, { type PractitionerAreaMode, type PractitionerAreaState
 import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
 import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
-import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewDateFromReadback, type ReviewRecord } from '@/lib/contract-draft/review-field';
+import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewDateFromReadback, reviewRecordedMessage, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
 import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
@@ -45,6 +45,7 @@ import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitione
 //   存完重讀候選清單與合約欄位：包租業等由簽署人帶入的當事人姓名與 Email 由伺服端補，畫面讀回來，Email 不顯示。
 // 簽署區（每位簽署人的簽名框）與 PDF 預覽是 #950：簽名框自己一個存檔排程（只送 signature_fields），欄位存完後預覽重新讀 PDF。
 // 簽名框缺漏和欄位缺項是同一份送簽前缺項（lib/contract-doc/signature-blockers）。確認送簽是 #951。
+// 簽署方式（#1137）：新草稿是「還沒選」，兩個選項都不勾，不顯示只屬於線上或紙本的說明與缺項。選了就存，送簽前得隨時改選，不動其他內容。
 
 const SAVE_DELAY_MS = 800;
 const POSITION_KEY = (id: string) => `contract-draft-position:${id}`;
@@ -65,7 +66,7 @@ export interface ContractDraftFormProps {
   canAssignPractitioners?: boolean;
 }
 
-type SendCheckResult = { sendable: boolean; reasons: SendCheckReason[] };
+type SendCheckResult = { sendable: boolean; method: SigningMethodChoice | null; reasons: SendCheckReason[] };
 
 /** 委託管理：每個租賃單位的委託範圍由選配項目推導（送簽前檢核要求兩者一致）。 */
 function itemsWithScopes(contract: Contract, fields: Record<string, unknown>, items: MandateItem[] | null): MandateItem[] | null {
@@ -135,13 +136,14 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
     return { get: () => count, bump: () => void (count += 1) };
   });
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [reviewMessage, setReviewMessage] = useState<string | null>(null);
+  // 剛記錄的交付日。提示文字由它與目前的簽署方式算（reviewRecordedMessage），改選簽署方式時才會跟著變
+  const [recordedOn, setRecordedOn] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [sigFields, setSigFields] = useState<SignatureField[]>(contract.signature_fields ?? []);
   const [sigSave, setSigSave] = useState<SaveState>({ kind: 'idle' });
   const [pageMap, setPageMap] = useState<PdfPageMap | null>(null);
-  const [method, setMethod] = useState<SigningMethodChoice>(contract.signing_method === 'paper' ? 'paper' : 'online');
+  const [method, setMethod] = useState<SigningMethodChoice | null>(contract.signing_method ?? null);
   const [methodBusy, setMethodBusy] = useState(false);
   const [methodError, setMethodError] = useState<string | null>(null);
   const [pdfVersion, setPdfVersion] = useState(0);
@@ -327,7 +329,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
         return;
       }
       setReviewBusy(true);
-      setReviewMessage(null);
+      setRecordedOn(null);
       setReviewError(null);
       // 先把還沒存的內容存完：欄位存檔會清掉交付日，順序反了就白記錄；簽名框存檔不清，一併存完是讓送簽前的資料齊全
       await saver.flush();
@@ -343,7 +345,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
       recordRevision.bump();
       setCheckVersion((v) => v + 1);
       setReview(afterRecorded(result.deliveredOn, result.deliveredAt));
-      setReviewMessage(result.signableOn ? `已記錄。${result.signableOn} 起可以送簽。` : '已記錄。');
+      setRecordedOn(result.deliveredOn);
     },
     [contract.id, saver, sigSaver, assigner, recordRevision],
   );
@@ -466,7 +468,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   const sendState = draftSendState({ items: missing.list, check, fresh: checkFresh });
   const saveText = saveStatusText({ readOnly, state: merged, emailHeld, assign: assignState });
   const routing = evaluateRouting((current.fields as { routing?: unknown }).routing, contract.contract_type);
-  const signing = { paper: method === 'paper', seats: routing.ok ? routing.seats : null, reason: routing.ok ? '' : routing.reason };
+  const signing = { seats: routing.ok ? routing.seats : null, reason: routing.ok ? '' : routing.reason };
   const chooseMethod = async (next: SigningMethodChoice) => {
     if (next === method) return;
     const before = method;
@@ -562,7 +564,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           onChange={onChange}
           onTouch={onTouch}
           tenantEmailNotice={emailNotice && emailNotice.email === fields.tenantEmail ? emailNotice.notice : null}
-          review={{ ...review, message: reviewMessage, error: reviewError, busy: reviewBusy, today, now: new Date(), onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
+          review={{ ...review, message: reviewRecordedMessage({ recordedOn, currentOn: review.on, method }), error: reviewError, busy: reviewBusy, today, now: new Date(), method, onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>
       <PractitionerArea
@@ -595,7 +597,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
               ).map(([value, label, hint]) => (
                 <div key={value}>
                   <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-                    <input type="radio" name="signing-method" value={value} checked={method === value} aria-describedby={`signing-method-${value}-hint`} disabled={methodBusy} onChange={() => void chooseMethod(value)} className="size-4" />
+                    <input type="radio" name="signing-method" value={value} checked={method === value} aria-describedby={`signing-method-${value}-hint`} disabled={methodBusy || leaving} onChange={() => void chooseMethod(value)} className="size-4" />
                     <span className="font-medium">{label}</span>
                   </label>
                   <p id={`signing-method-${value}-hint`} className="pl-6 text-sm text-muted-foreground">
@@ -611,7 +613,8 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             )}
           </fieldset>
         )}
-        {signing.paper ? (
+        {!readOnly && method === null && <p className="text-sm text-muted-foreground">{SIGNING_METHOD_TEXT.previewUnchosen}</p>}
+        {method === 'paper' ? (
           <div className="flex flex-col gap-1.5 rounded-md border p-3 text-sm">
             <h3 className="font-medium">{SIGNING_METHOD_TEXT.paperGuideTitle}</h3>
             <p className="text-muted-foreground">{SIGNING_METHOD_TEXT.paperNoFields}下方預覽就是列印的版面。</p>
@@ -623,11 +626,11 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             </ol>
             <p className="text-muted-foreground">{SIGNING_METHOD_TEXT.paperNoMail}</p>
           </div>
-        ) : !readOnly && signing.seats ? (
+        ) : !readOnly && method === 'online' && signing.seats ? (
           <SeatSummary seats={signing.seats} fields={sigFields} pages={pageMap} />
         ) : null}
-        {!signing.seats && !readOnly && <p className="text-sm text-destructive">{signing.reason}。調整後才能放簽名框。</p>}
-        <SignatureArea contractId={contract.id} fields={sigFields} seats={signing.seats} readOnly={readOnly} paper={signing.paper} version={pdfVersion} onChange={onSignatureChange} onPageMap={setPageMap} />
+        {!signing.seats && !readOnly && <p className="text-sm text-destructive">{signing.reason}。{method !== null && '調整後才能放簽名框。'}</p>}
+        <SignatureArea contractId={contract.id} fields={sigFields} seats={signing.seats} readOnly={readOnly} method={method} version={pdfVersion} onChange={onSignatureChange} onPageMap={setPageMap} />
       </section>
       <div className="flex items-center gap-3 border-t pt-4">
         {readOnly ? (
@@ -635,7 +638,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             <Link href={docHref}>回到文件頁</Link>
           </Button>
         ) : (
-          <Button onClick={() => void finish()} disabled={leaving}>
+          <Button onClick={() => void finish()} disabled={leaving || methodBusy}>
             {leaving ? '儲存中…' : '儲存並回到文件頁'}
           </Button>
         )}

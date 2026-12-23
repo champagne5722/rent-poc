@@ -608,7 +608,8 @@ export function buildDraftSpec(contract: Contract, items: readonly MandateItem[]
         label: '交付契約全文的日期',
         kind: 'date',
         optional: !gated,
-        hint: gated ? `把契約全文交給對方的日期，不得晚於今天。${REVIEW_DELIVERY_TEXT.gateRule}改動合約內容後交付日會清空，要重新記錄。` : REVIEW_DELIVERY_TEXT.optionalNote,
+        // 滿三日的規則只擋線上送簽，還沒選簽署方式時不寫（#1137）
+        hint: gated ? `把契約全文交給對方的日期，不得晚於今天。${contract.signing_method ? REVIEW_DELIVERY_TEXT.gateRule : ''}改動合約內容後交付日會清空，要重新記錄。` : REVIEW_DELIVERY_TEXT.optionalNote,
       },
     ],
   });

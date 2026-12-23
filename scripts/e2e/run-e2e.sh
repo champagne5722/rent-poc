@@ -3,7 +3,7 @@
 # 整段包成一個腳本，dev server 與瀏覽器都不會留在背景。寫法參考 scripts/smoke/run-smoke.sh。
 #
 # 用法（在 worktree 根目錄，必須經排程；日常請用 npm run e2e 與 npm run e2e:visual）：
-#   scripts/heavy.sh e2e scripts/e2e/run-e2e.sh <flows|visual|baseline|walkthrough> [Playwright 參數...]
+#   scripts/heavy.sh e2e scripts/e2e/run-e2e.sh <flows|visual|baseline|walkthrough|map-shots> [Playwright 參數...]
 #
 # 環境變數：
 #   E2E_PORT      dev server port，預設 3410。
@@ -34,9 +34,9 @@
 # port 由 BASELINE_CDP_PORT 指定（預設 9333），瀏覽器由測試自己啟動，結束時跟著測試關閉。
 set -u
 export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
-if [ $# -lt 1 ]; then echo "用法：run-e2e.sh <flows|visual|baseline|walkthrough> [Playwright 參數...]" >&2; exit 64; fi
+if [ $# -lt 1 ]; then echo "用法：run-e2e.sh <flows|visual|baseline|walkthrough|map-shots> [Playwright 參數...]" >&2; exit 64; fi
 PROJECT=$1; shift
-case "$PROJECT" in flows|visual|baseline|walkthrough) ;; *) echo "第一個參數必須是 flows、visual、baseline 或 walkthrough，收到「$PROJECT」" >&2; exit 64 ;; esac
+case "$PROJECT" in flows|visual|baseline|walkthrough|map-shots) ;; *) echo "第一個參數必須是 flows、visual、baseline、walkthrough 或 map-shots，收到「$PROJECT」" >&2; exit 64 ;; esac
 SERVER=${E2E_SERVER:-start}
 case "$SERVER" in start|dev) ;; *) echo "E2E_SERVER 必須是 start 或 dev，收到「$SERVER」" >&2; exit 64 ;; esac
 
@@ -72,9 +72,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-wait_for() { # 檔案 關鍵字 秒數
+wait_for() { # 檔案 關鍵字 秒數 [行程編號：行程已結束就不再等] [grep 旗標：-x 只認整行]
   local n=0
-  until grep -q "$2" "$1" 2>/dev/null; do
+  until grep -q ${5:-} -- "$2" "$1" 2>/dev/null; do
+    if [ -n "${4:-}" ] && ! kill -0 "$4" 2>/dev/null; then echo "行程已結束，不再等「$2」（$1）" >&2; tail -20 "$1" | node "$(dirname "$0")/filter-server-log.mjs" >&2; return 1; fi
     sleep 2; n=$((n + 2))
     if [ "$n" -ge "$3" ]; then echo "等不到「$2」（$1）" >&2; tail -20 "$1" | node "$(dirname "$0")/filter-server-log.mjs" >&2; return 1; fi
   done
@@ -93,9 +94,15 @@ if [ "$SERVER" = start ]; then
   fi
 fi
 
-PG_PORT=$PG_PORT node --max-old-space-size=6144 --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke/pg-socket-server.mjs > "$PG_LOG" 2>&1 &
+# map-shots（#1324，前台找租屋地圖的截圖）：資料庫先灌示範種子，和示範站同一份（scripts/e2e/seed-demo-in-process.mjs）。其他專案的資料庫不灌，維持全新。
+# 灌種子要幾分鐘，所以等 PGlite 準備好的時間放寬到 20 分鐘。這個上限要小於 workflow 的 timeout-minutes 扣掉安裝與建置（約 15 分鐘）與截圖（約 10 分鐘），
+# 最壞情況才會先由這裡逾時報錯，不是整個工作被中斷（scripts/ci/workflows-map-shots.test.mjs 檢查）。
+PG_SEED=""; PG_WAIT=120
+[ "$PROJECT" = map-shots ] && { PG_SEED="E2E_SEED_DEMO=1"; PG_WAIT=1200; }
+env $PG_SEED PG_PORT=$PG_PORT node --max-old-space-size=6144 --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke/pg-socket-server.mjs > "$PG_LOG" 2>&1 &
 PG_PID=$!
-wait_for "$PG_LOG" ready 120 || exit 1
+# 只認整行 ready（pg-socket-server.mjs 啟動完成才印）：灌種子的輸出若含 already 之類的字，不會提早放行
+wait_for "$PG_LOG" ready "$PG_WAIT" "$PG_PID" -x || exit 1
 
 OPERATOR_ENV=""
 [ "$PROJECT" = baseline ] || [ "$PROJECT" = flows ] || [ "$PROJECT" = visual ] || [ "$PROJECT" = walkthrough ] && OPERATOR_ENV="PLATFORM_OPERATOR_EMAILS=${BASELINE_OPERATOR_EMAIL:-e2e-operator@example.com}"

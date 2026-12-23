@@ -12,7 +12,8 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
 export interface SendCheckBody {
   sendable: boolean;
-  method: 'online' | 'paper';
+  /** 草稿選的簽署方式，還沒選是 null（#1137）。 */
+  method: 'online' | 'paper' | null;
   reasons: { code: string; message: string; field?: string }[];
   notices: unknown[];
 }

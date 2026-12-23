@@ -10,12 +10,13 @@ import { signing, signingErrorResponse } from '@/lib/signing-module';
 import { SIGNING_METHODS, type SigningMethod } from '@/lib/signing-module/provider';
 
 /**
- * 送簽方式：本文是選填的 JSON `{ "method": "online" | "paper" }`。沒有本文或沒有 method 是線上（既有的呼叫端不受影響）。
+ * 送簽方式：本文是選填的 JSON `{ "method": "online" | "paper" }`。沒有本文或沒有 method 時用草稿選的簽署方式（回 null）。
+ * 草稿還沒選時，有沒有帶 method 都擋下（signing_method_required，#1137）。
  * 方式不認得回 400。紙本送出與線上送簽共用同一個入口與同一組送簽前檢查，差別只有簽署模組的 method 選項（MIL-249）。
  */
-async function readSendMethod(request: NextRequest): Promise<SigningMethod | Response> {
+async function readSendMethod(request: NextRequest): Promise<SigningMethod | null | Response> {
   const text = await request.text();
-  if (text.trim() === '') return 'online';
+  if (text.trim() === '') return null;
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -24,7 +25,7 @@ async function readSendMethod(request: NextRequest): Promise<SigningMethod | Res
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return jsonError(400, '請求內容格式有誤');
   const method = (body as Record<string, unknown>).method;
-  if (method === undefined) return 'online';
+  if (method === undefined) return null;
   if (typeof method !== 'string' || !(SIGNING_METHODS as readonly string[]).includes(method)) {
     return jsonError(400, '不支援的簽署方式', 'invalid_method');
   }
