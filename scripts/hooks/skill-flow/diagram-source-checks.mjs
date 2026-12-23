@@ -9,9 +9,9 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { REPO, answerOf, atlasRowProblems, parseAtlasDirectory, ghFetchComments, ghFetchCommentsMany, ATLAS_README } from './atlas-checks.mjs';
+import { answerOf, atlasRowProblems, parseAtlasDirectory, ghFetchComments, ghFetchCommentsMany, ATLAS_README } from './atlas-checks.mjs';
 import { createCommentStore } from './comment-store.mjs';
-import { GithubUnavailable, ghIssueExists, git } from './gh-lib.mjs';
+import { ghIssueExists, git } from './gh-lib.mjs';
 
 export const CHECK_ID = 'S1-02';
 /**
