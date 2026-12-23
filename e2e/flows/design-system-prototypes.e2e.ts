@@ -132,21 +132,25 @@ for (const state of SITUATIONS) {
 
 const DETAIL = `${CASES}/case-1`;
 const DETAIL_SITUATIONS = ['normal', 'empty', 'long', 'member', 'forbidden', 'missing', 'loading', 'error'] as const;
-/** 每一種案件狀態的那一筆與下一步的標題（取自 src/lib/case-next-step.ts 的 caseNextStep）。 */
+/**
+ * 每一種案件狀態的那一筆與下一步的標題。規則和正式頁相同（src/lib/case-detail/next-step.ts，load.ts 也用它）；
+ * 標題是推導出來的，和單元測試 prototype-case-detail.test.ts 的 HOST_HEADLINES 是同一組範例。
+ */
 const STATE_NEXT_STEPS = [
-  ['草稿', '完成合約欄位與簽署區後送簽'],
-  ['簽署中', '等待合約全員簽署'],
-  ['生效中', '委託進行中'],
-  ['退租中', '完成退租點交'],
-  ['結算中', '在系統外完成結算後，到「系統外結算」記錄並結案'],
-  ['已結案', '案件已結案'],
+  ['草稿', '房屋委託租賃契約書：可以送簽'],
+  ['簽署中', '住宅租賃契約書：等簽署完成'],
+  ['生效中', '生效中，沒有待處理的項目'],
+  ['退租中', '案件已結束'],
+  ['結算中', '案件已結束'],
+  ['已結案', '案件已結束'],
   ['已放棄', '案件已放棄'],
-  ['已終止', '委託已終止'],
-  ['已到期', '委託已到期'],
+  ['已終止', '委託已終止，案件已結束'],
+  ['已到期', '委託已到期，案件已結束'],
 ] as const;
 const nextStep = () => page.getByRole('region', { name: '下一步' });
-const stateGroup = () => page.getByRole('group', { name: '切換案件狀態' });
-const situationGroup = () => page.getByRole('group', { name: '切換要看的狀況' });
+// 標示列的切換是官方的 ToggleGroup（type="single"）：Radix 把根元素畫成 role=radiogroup（不是 group），aria-label 在根元素，每一項是 role=radio
+const stateGroup = () => page.getByRole('radiogroup', { name: '切換案件狀態' });
+const situationGroup = () => page.getByRole('radiogroup', { name: '切換要看的狀況' });
 
 test('案件詳情：從標示列切換九種案件狀態，狀態標籤與下一步跟著改', async () => {
   await open(DETAIL);
@@ -164,6 +168,8 @@ test('案件詳情：前提案件寫出是否已生效，連到那一件', async
   await expect(prerequisites).toContainText('已生效');
   await open(`${CASES}/case-4`);
   await expect(page.getByRole('region', { name: '前提案件' })).toContainText('尚未生效');
+  // 被前提擋住的草稿，下一步寫等哪一件生效
+  await expect(nextStep().getByRole('heading', { level: 2 })).toHaveText('等包租案件生效');
   await page.getByRole('region', { name: '前提案件' }).getByRole('link', { name: '包租案件' }).click();
   await expect(page).toHaveURL(new RegExp(`${CASES}/case-3$`));
   await expect(page.getByRole('region', { name: '到簽約的文件項目' })).toBeVisible();
@@ -211,6 +217,12 @@ test('案件詳情：頁籤照案件狀態顯示，下一步帶到對應的頁�
   await nextStep().getByRole('link', { name: '前往「點交與修繕」' }).click();
   await expect(page).toHaveURL(/tab=handover/);
   await expect(page.getByRole('tab', { name: '點交與修繕' })).toHaveAttribute('aria-selected', 'true');
+  // 切換頁籤時寫回網址（照正式頁 CaseDetailTabs 的 history.replaceState），重新整理後停在同一個頁籤
+  await page.getByRole('tab', { name: '帳務' }).click();
+  await expect(page).toHaveURL(/tab=billing/);
+  await page.reload();
+  await expect(page.getByRole('tab', { name: '帳務' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('「帳務」的內容尚未製作。')).toBeVisible();
   // 有文件頁的項目連到寫明尚未製作的暫用頁，麵包屑回案件詳情
   await page.getByRole('tab', { name: '概況' }).click();
   await page.getByRole('region', { name: '到簽約的文件項目' }).getByRole('link').first().click();

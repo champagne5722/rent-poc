@@ -257,7 +257,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/templates/DashboardDetailTemplate.tsx',
     layer: 'templates',
     group: 'template',
-    summary: '詳情頁的樣子：頁首、屬性、下一步、頁籤與分區。內容以資料與區塊傳入，換一頁詳情只換資料。',
+    summary: '詳情頁的樣子：頁首、下一步、屬性、頁籤與分區。內容以資料與區塊傳入，換一頁詳情只換資料。',
     guards: ['G1', 'G2', 'G4'],
     hidden: true,
   },
