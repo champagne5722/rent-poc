@@ -251,6 +251,17 @@ export const CATALOG: readonly CatalogEntry[] = [
     hidden: true,
   },
   {
+    id: 'dashboard-detail-template',
+    name: 'DashboardDetailTemplate',
+    label: '詳情（官方範例版）',
+    file: 'src/components/reui/templates/DashboardDetailTemplate.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '詳情頁的樣子：頁首、屬性、下一步、頁籤與分區。內容以資料與區塊傳入，換一頁詳情只換資料。',
+    guards: ['G1', 'G2', 'G4'],
+    hidden: true,
+  },
+  {
     id: 'prototype-template',
     name: 'PrototypeTemplate',
     label: '原型',
@@ -374,6 +385,7 @@ export const COMPOSITIONS: readonly Composition[] = [
 /** 原型：假資料的頁面，給使用者確認畫面與操作，確認後才串接（#1222）。 */
 export const PROTOTYPES: readonly Composition[] = [
   { id: 'cases', label: '案件列表', summary: '可以搜尋、篩選、排序與換頁的案件列表。內容是假資料。', href: '/settings/design-system/prototypes/cases' },
+  { id: 'case-detail', label: '案件詳情', summary: '一件案件的狀態、下一步與到簽約還缺的文件。內容是假資料。', href: '/settings/design-system/prototypes/cases/case-1' },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */
