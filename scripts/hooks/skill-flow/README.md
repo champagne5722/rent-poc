@@ -398,7 +398,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 限制：
 
 - 測試的結果依 Claude Code 的事件判斷。指令結束碼不是 0 時，事件是 PostToolUseFailure，記為失敗。結束碼是 0 時，輸出有 vitest 或 `node --test` 的失敗摘要也記為失敗。其餘記為通過。測試指令後面接 `|| true` 又沒有失敗摘要時，會被記為通過。
-- 認得的測試指令是 `npm test`、`npm run test:*`、`npm run verify`、`npm run verify:full`、`vitest`、`node --test`、`verify.sh` 與 `pg-test.sh`，前面可以有環境變數與 `scripts/heavy.sh <標籤>`。範圍的判斷：`npm run verify` 與 `verify.sh` 只跑和改動有關的測試（#1006），記為部分測試；`npm run verify:full` 與 `verify.sh --full` 記為完整測試。完成檢查只看最後一次測試有沒有通過，不看範圍，這一條沒有放寬。比舊版更嚴的兩處（#1006）：`npm run verify` 的輸出最後的 `RESULT` 行寫 `ran=no`（一個測試都沒跑到）時不記錄；用 `run_in_background` 跑的測試指令不記錄，因為啟動時就回傳成功，之後失敗不會更新。別的寫法查不到，會被當成沒有執行。
+- 認得的測試指令是 `npm test`、`npm run test:*`、`npm run verify`、`npm run verify:full`、`vitest`、`node --test`、`verify.sh` 與 `pg-test.sh`，前面可以有環境變數與 `scripts/heavy.sh <標籤>`。範圍的判斷：`npm run verify` 與 `verify.sh` 只跑和改動有關的 vitest 加整組 node 測試（#1006），記為部分測試；`npm run verify:full` 與 `verify.sh --full` 記為完整測試。完成檢查只看最後一次測試有沒有通過，不看範圍，這一條沒有放寬。比舊版更嚴的兩處（#1006）：`npm run verify` 的輸出最後的 `RESULT` 行寫 `ran=no`（一個測試都沒跑到）時，只略過 verify 那個陳述，同一個指令的其他測試照記；用 `run_in_background` 跑的測試指令，成功的事件不記，因為啟動時就回傳成功，之後失敗不會更新。兩處都先查失敗：輸出有失敗標記或事件是 PostToolUseFailure 時，一律記成失敗，不略過（`implement-steps-454.test.mjs` 逐案和 `origin/dev` 比對，沒有一處變鬆）。別的寫法查不到，會被當成沒有執行。
 - 先失敗後通過只看測試執行的順序，看不出失敗的測試是不是新寫的那一個。
 - 表裡三個框架 skill（`jtbd`、`blue-ocean`、`bmc`）的步驟合成一列。
 - 「查得到」與「靠主控看」的數量隨 skill 與 SKILL.md 改版變動。新增或改版時更新這張表，`implement-steps-454.test.mjs` 檢查表有涵蓋對照表中所有執行者含工作對話或子代理的 skill。

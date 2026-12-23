@@ -1,6 +1,6 @@
 // `npm run verify` 與 `npm run verify:full` 的執行部分（#1006）。範圍由 verify-scope.mjs 算，這裡只照範圍執行並彙整結果。
 //
-// 預設（related）：型別檢查、和這個分支的改動有關的測試、改到的檔案的 lint。
+// 預設（related）：型別檢查、和這個分支的改動有關的 vitest、整組 node 測試（有任何改動就跑）、改到的 .sh 對應的 shell 測試、改到的檔案的 lint。
 // --full：型別檢查、完整測試、完整 lint。本機與 CI 的分工見 docs/agents/implementing.md。
 // 任何一項失敗，結束碼非 0；其餘項照樣執行，讓一次看到全部的失敗。
 import { spawnSync } from 'node:child_process';
@@ -16,6 +16,7 @@ export function commandFor(step) {
     case 'typecheck': return { cmd: 'npm', args: ['run', '--silent', 'typecheck'], keep: { tail: 5 } };
     case 'vitest': return { cmd: 'npx', args: ['vitest', 'related', '--run', '--passWithNoTests', ...TIMEOUTS, ...step.files], keep: { grep: /Test Files|Tests |FAIL|No test files/ } };
     case 'node-test': return { cmd: 'node', args: ['--test', ...step.files], keep: { grep: /^# (tests|pass|fail)|^ℹ (tests|pass|fail)|not ok/ } };
+    case 'shell-test': return { cmd: 'bash', args: [...step.files], keep: { grep: /^FAIL|通過 \d+，失敗 \d+/ } };
     case 'lint': return { cmd: 'npm', args: ['run', '--silent', 'lint', '--', '--max-warnings=0', '--no-warn-ignored', ...step.files], keep: { tail: 5 } };
     case 'test-full': return { cmd: 'npm', args: ['test', '--silent', '--', ...TIMEOUTS], keep: { grep: /Test Files|Tests |FAIL/ } };
     case 'lint-full': return { cmd: 'npm', args: ['run', '--silent', 'lint', '--', '--max-warnings=0'], keep: { tail: 2 } };
@@ -35,6 +36,7 @@ const tailOf = (text, n) => String(text).split('\n').filter((l) => l.trim() !== 
  * 把子行程的結果轉成 { status, output }（純函式，測試直接呼叫）。
  * - 子行程被訊號中止或找不到指令時，結束碼視為 1，並寫出原因。
  * - vitest 結束碼 0，輸出卻沒有「Test Files」也沒有「No test files」：視為失敗，不當成通過。
+ * - node 測試結束碼 0，輸出卻沒有摘要（`# tests N` 或 `ℹ tests N`）：視為失敗。shell 測試沒有「通過 N，失敗 M」也一樣。
  * - 失敗時印原始輸出的最後 20 行；通過時只印摘要。
  */
 export function judge({ step, status, signal, error, stdout, stderr }) {
@@ -46,6 +48,14 @@ export function judge({ step, status, signal, error, stdout, stderr }) {
   if (code === 0 && (step.name === 'vitest' || step.name === 'test-full') && !/Test Files|No test files/.test(raw)) {
     code = 1;
     notes.push('vitest 沒有印出測試摘要（Test Files），視為失敗');
+  }
+  if (code === 0 && step.name === 'node-test' && !/^(?:# |ℹ )tests \d+/m.test(raw)) {
+    code = 1;
+    notes.push('node --test 沒有印出測試摘要（tests N），視為失敗');
+  }
+  if (code === 0 && step.name === 'shell-test' && !/通過 \d+，失敗 \d+/.test(raw)) {
+    code = 1;
+    notes.push('shell 測試沒有印出「通過 N，失敗 M」，視為失敗');
   }
   if (code !== 0) return { status: code, output: [...notes, ...tailOf(raw, TAIL_LINES)].join('\n') };
   return { status: 0, output: shorten(raw, commandFor(step).keep).join('\n') };
@@ -82,8 +92,14 @@ export function runVerify({ full, scope, run, log }) {
       if (r.status === 0 && /No test files/.test(r.output ?? '')) log(MSG_NONE);
       else testsRan = true;
     }
-    if (scope.nodeTests.length > 0) testsRan = true;
-    if (scope.nodeTests.length > 0) step('node-test', `node --test（${scope.nodeTests.length} 個檔）`, { files: scope.nodeTests });
+    if (scope.nodeGlobs.length > 0) {
+      testsRan = true;
+      step('node-test', 'node --test（整組）', { files: scope.nodeGlobs });
+    }
+    for (const file of scope.shellTests) {
+      testsRan = true;
+      step('shell-test', `shell 測試（${file}）`, { files: [file] });
+    }
     if (scope.lintAll) step('lint-full', 'lint（完整：改到 lint 規則）');
     else if (scope.lintFiles.length > 0) step('lint', `lint（改到的 ${scope.lintFiles.length} 個檔）`, { files: scope.lintFiles });
     else log('== lint：沒有改到要檢查的檔');

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { MSG_NONE, MSG_UNKNOWN, collectChanges, computeScope, decideScope } from './verify-scope.mjs';
+import { nodeTestGlobs, parseNodeTestGlobs } from './node-test-globs.mjs';
 import { commandFor, judge, realRun, runVerify, shorten } from './verify-local.mjs';
 import { relatedInputs } from './affected.mjs';
 import { fileURLToPath } from 'node:url';
@@ -13,24 +14,30 @@ import { fileURLToPath } from 'node:url';
 const ch = (...paths) => paths.map((p) => (typeof p === 'string' ? { path: p, deleted: false } : p));
 // 假的 relatedInputs：回傳「改動的原始檔」加一個固定的守門測試，和 affected.mjs 的行為一致
 const related = (changes) => [...changes.filter((c) => !c.deleted && /^src\//.test(c.path)).map((c) => c.path), 'src/guard.guard.test.ts'];
-const decide = (changes, exists = () => false) => decideScope({ changes, related, exists });
+// 假的整組 node 測試清單：真的清單在 package.json 的 test:scripts，下面另有案例對照
+const GLOBS = ['scripts/hooks/*.test.mjs', 'scripts/ci/*.test.mjs'];
+const decide = (changes, exists = () => false) => decideScope({ changes, related, exists, nodeGlobs: GLOBS });
 
-test('只改文件：沒有相關的測試，不是範圍無法判斷', () => {
+test('只改文件：不跑畫面測試，但整組 node 測試照跑，不是範圍無法判斷（#1006 審查第 2 輪：不再猜哪些 node 測試有關）', () => {
   const s = decide(ch('docs/agents/implementing.md', 'README.md'));
-  assert.equal(s.mode, 'none');
+  assert.equal(s.mode, 'related');
   assert.deepEqual(s.vitestFiles, []);
-  assert.deepEqual(s.nodeTests, []);
-  assert.equal(s.message, MSG_NONE);
+  assert.deepEqual(s.nodeGlobs, GLOBS);
+  assert.equal(s.message, null);
   assert.equal(MSG_NONE, '沒有相關的測試');
 });
 
-test('沒有任何改動：沒有相關的測試', () => {
-  assert.equal(decide([]).mode, 'none');
+test('沒有任何改動：沒有相關的測試，也不跑 node 測試', () => {
+  const s = decide([]);
+  assert.equal(s.mode, 'none');
+  assert.equal(s.message, MSG_NONE);
+  assert.deepEqual(s.nodeGlobs, []);
 });
 
-test('改一般原始檔：只跑 affected 算出的測試，模式是 related', () => {
+test('改一般原始檔：vitest 只跑 affected 算出的測試，node 測試整組跑，模式是 related', () => {
   const s = decide(ch('src/lib/foo.ts'));
   assert.equal(s.mode, 'related');
+  assert.deepEqual(s.nodeGlobs, GLOBS);
   assert.deepEqual(s.vitestFiles, ['src/lib/foo.ts', 'src/guard.guard.test.ts']);
   assert.equal(s.message, null);
 });
@@ -52,20 +59,18 @@ test('範圍無法判斷而且沒有改到測試檔：不跑任何測試', () =>
   assert.deepEqual(s.vitestFiles, []);
 });
 
-test('改到 scripts 的測試檔：用 node --test 跑，不交給 vitest', () => {
+test('改到 scripts 的測試檔：用 node --test 跑整組，不交給 vitest', () => {
   const s = decide(ch('scripts/ci/x.test.mjs', 'docs/a.md'));
   assert.equal(s.mode, 'related');
-  assert.deepEqual(s.nodeTests, ['scripts/ci/x.test.mjs']);
+  assert.deepEqual(s.nodeGlobs, GLOBS);
   assert.deepEqual(s.vitestFiles, []);
 });
 
-test('改到 scripts 的程式：有同名的測試就跑它，沒有就範圍無法判斷', () => {
-  const withTest = decideScope({ changes: ch('scripts/ci/x.mjs'), related, exists: (p) => p === 'scripts/ci/x.test.mjs' });
-  assert.equal(withTest.mode, 'related');
-  assert.deepEqual(withTest.nodeTests, ['scripts/ci/x.test.mjs']);
-  const without = decide(ch('scripts/verify.sh'));
-  assert.equal(without.mode, 'unknown');
-  assert.ok(without.reasons.some((r) => r.includes('scripts/verify.sh')));
+test('改到 scripts 的程式：整組 node 測試照跑；沒有同名測試也不再判成範圍無法判斷（.mjs 的測試都在整組裡）', () => {
+  const s = decide(ch('scripts/ci/orphan.mjs'));
+  assert.equal(s.mode, 'related');
+  assert.deepEqual(s.nodeGlobs, GLOBS);
+  assert.deepEqual(s.reasons, []);
 });
 
 test('刪掉的檔不進測試與 lint 清單', () => {
@@ -146,11 +151,11 @@ function harness({ scope, results = {}, full = false }) {
   const code = runVerify({ full, scope, run, log: (l) => out.push(l) });
   return { code, calls, out };
 }
-const related1 = { mode: 'related', vitestFiles: ['src/a.test.ts'], nodeTests: ['scripts/x.test.mjs'], lintFiles: ['src/a.ts'], reasons: [], message: null };
+const related1 = { mode: 'related', vitestFiles: ['src/a.test.ts'], nodeGlobs: GLOBS, shellTests: [], lintFiles: ['src/a.ts'], reasons: [], message: null };
 
 test('runVerify：依序跑型別檢查、改到的測試、改到的檔案的 lint，全部通過時結束碼 0', () => {
   const r = harness({ scope: related1 });
-  assert.deepEqual(r.calls, ['typecheck', 'vitest:src/a.test.ts', 'node-test:scripts/x.test.mjs', 'lint:src/a.ts']);
+  assert.deepEqual(r.calls, ['typecheck', 'vitest:src/a.test.ts', `node-test:${GLOBS.join(',')}`, 'lint:src/a.ts']);
   assert.equal(r.code, 0);
 });
 
@@ -163,14 +168,14 @@ test('runVerify：任何一項失敗，結束碼非 0，而且其他項仍然執
 });
 
 test('runVerify：沒有相關的測試時印出訊息、不跑測試、結束碼 0', () => {
-  const r = harness({ scope: { mode: 'none', vitestFiles: [], nodeTests: [], lintFiles: [], reasons: [], message: MSG_NONE } });
+  const r = harness({ scope: { mode: 'none', vitestFiles: [], nodeGlobs: [], shellTests: [], lintFiles: [], reasons: [], message: MSG_NONE } });
   assert.ok(r.out.includes(MSG_NONE));
   assert.deepEqual(r.calls, ['typecheck']);
   assert.equal(r.code, 0);
 });
 
 test('runVerify：範圍無法判斷時印出訊息，跑改到的測試檔，並列出原因', () => {
-  const r = harness({ scope: { mode: 'unknown', vitestFiles: ['src/a.test.ts'], nodeTests: [], lintFiles: ['src/a.test.ts'], reasons: ['package.json 是共用設定'], message: MSG_UNKNOWN } });
+  const r = harness({ scope: { mode: 'unknown', vitestFiles: ['src/a.test.ts'], nodeGlobs: [], shellTests: [], lintFiles: ['src/a.test.ts'], reasons: ['package.json 是共用設定'], message: MSG_UNKNOWN } });
   assert.ok(r.out.includes(MSG_UNKNOWN));
   assert.ok(r.out.some((l) => l.includes('package.json 是共用設定')));
   assert.deepEqual(r.calls, ['typecheck', 'vitest:src/a.test.ts', 'lint:src/a.test.ts']);
@@ -178,7 +183,7 @@ test('runVerify：範圍無法判斷時印出訊息，跑改到的測試檔，�
 });
 
 test('runVerify：範圍無法判斷時，改到的測試失敗仍然結束碼非 0', () => {
-  const r = harness({ scope: { mode: 'unknown', vitestFiles: ['src/a.test.ts'], nodeTests: [], lintFiles: [], reasons: [], message: MSG_UNKNOWN }, results: { vitest: 1 } });
+  const r = harness({ scope: { mode: 'unknown', vitestFiles: ['src/a.test.ts'], nodeGlobs: [], shellTests: [], lintFiles: [], reasons: [], message: MSG_UNKNOWN }, results: { vitest: 1 } });
   assert.notEqual(r.code, 0);
 });
 
@@ -191,7 +196,7 @@ test('runVerify：完整模式跑完整測試與完整 lint，不看範圍', () 
 
 test('runVerify：vitest 找不到測試檔但沒有失敗時，印出沒有相關的測試，結束碼 0', () => {
   const out = [];
-  const code = runVerify({ full: false, scope: { ...related1, nodeTests: [], lintFiles: [] }, run: (s) => ({ status: 0, output: s.name === 'vitest' ? 'No test files found, exiting with code 0' : '' }), log: (l) => out.push(l) });
+  const code = runVerify({ full: false, scope: { ...related1, nodeGlobs: [], lintFiles: [] }, run: (s) => ({ status: 0, output: s.name === 'vitest' ? 'No test files found, exiting with code 0' : '' }), log: (l) => out.push(l) });
   assert.equal(code, 0);
   assert.ok(out.includes(MSG_NONE));
 });
@@ -230,7 +235,7 @@ test('collectChanges：指定 ref 時以它為基準，只算那之後的改動'
 
 // ---- #1006 審查修正：範圍判斷 ----
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const decideWith = (changes, { readers = () => [], exists = () => false, relatedFn = related } = {}) => decideScope({ changes, related: relatedFn, exists, nodeReaders: readers });
+const decideWith = (changes, { exists = () => false, relatedFn = related } = {}) => decideScope({ changes, related: relatedFn, exists, nodeGlobs: GLOBS });
 
 test('S1：刪掉程式類的檔，判成範圍無法判斷並寫原因（只刪檔也一樣）', () => {
   for (const p of ['src/components/AccountBar.module.css', 'src/lib/gone.ts', 'scripts/hooks/skill-flow/shell-text.mjs', 'e2e/flows/a.e2e.ts']) {
@@ -243,41 +248,55 @@ test('S1：刪掉程式類的檔，判成範圍無法判斷並寫原因（只刪
 
 test('S1：從 src 改名出去（刪掉舊路徑）也是範圍無法判斷；刪文件或刪測試檔不是', () => {
   assert.equal(decideWith(ch({ path: 'src/lib/old.ts', deleted: true }, 'docs/new.md')).mode, 'unknown');
-  assert.equal(decideWith(ch({ path: 'docs/old.md', deleted: true })).mode, 'none');
+  assert.equal(decideWith(ch({ path: 'docs/old.md', deleted: true })).mode, 'related');
   assert.notEqual(decideWith(ch({ path: 'src/lib/old.test.ts', deleted: true })).mode, 'unknown');
 });
 
-test('S2：改到工作習慣環境的檔，跑會讀到或匯入它的 node 測試', () => {
-  const readers = (file) => (file === 'docs/agents/implementing.md' ? ['scripts/hooks/skill-flow/answer-675.test.mjs'] : file === 'scripts/hooks/skill-flow/skill-map.json' ? ['scripts/hooks/skill-flow/checkpoint-gate.test.mjs'] : []);
-  for (const [p, test] of [['docs/agents/implementing.md', 'answer-675'], ['scripts/hooks/skill-flow/skill-map.json', 'checkpoint-gate']]) {
-    const s = decideWith(ch(p), { readers });
+test('S2：改到工作習慣環境的檔（skill-map.json、README、.claude、AGENTS.md、docs/agents），整組 node 測試都跑，不靠猜', () => {
+  for (const p of ['docs/agents/implementing.md', 'scripts/hooks/skill-flow/skill-map.json', 'AGENTS.md', '.claude/settings.json', 'scripts/hooks/skill-flow/README.md']) {
+    const s = decideWith(ch(p));
     assert.equal(s.mode, 'related', p);
-    assert.deepEqual(s.nodeTests, [`scripts/hooks/skill-flow/${test}.test.mjs`], p);
-  }
-  for (const p of ['AGENTS.md', '.claude/settings.json', 'scripts/hooks/skill-flow/README.md']) {
-    assert.equal(decideWith(ch(p)).mode, 'none', `${p}：沒有測試讀它`);
-    assert.deepEqual(decideWith(ch(p), { readers: () => ['scripts/hooks/x.test.mjs'] }).nodeTests, ['scripts/hooks/x.test.mjs'], p);
+    assert.deepEqual(s.nodeGlobs, GLOBS, p);
   }
 });
 
-test('S2：改到 scripts 的程式，同名測試加上匯入它的測試都跑', () => {
-  const s = decideWith(ch('scripts/ci/plan.mjs'), { exists: (p) => p === 'scripts/ci/plan.test.mjs', readers: () => ['scripts/ci/affected.test.mjs', 'scripts/ci/verify-scope.test.mjs'] });
+test('S2：改到 scripts 的程式，整組 node 測試都跑', () => {
+  const s = decideWith(ch('scripts/ci/plan.mjs'));
   assert.equal(s.mode, 'related');
-  assert.deepEqual([...s.nodeTests].sort(), ['scripts/ci/affected.test.mjs', 'scripts/ci/plan.test.mjs', 'scripts/ci/verify-scope.test.mjs']);
+  assert.deepEqual(s.nodeGlobs, GLOBS);
 });
 
-test('S2：掃描讀檔的程式丟出例外，或 scripts 的程式沒有任何測試碰到它：範圍無法判斷', () => {
-  const boom = decideWith(ch('docs/agents/a.md'), { readers: () => { throw new Error('掃不了'); } });
-  assert.equal(boom.mode, 'unknown');
-  assert.ok(boom.reasons.some((r) => r.includes('掃不了')));
-  assert.equal(decideWith(ch('scripts/ci/orphan.mjs')).mode, 'unknown');
+test('shell 測試：改到 .sh 或它的測試時跑對應的那一個；對不到的 .sh 說明要另跑 npm run test:scripts，並判成範圍無法判斷', () => {
+  const has = (p) => ['scripts/heavy.test.sh', 'scripts/scratch-data.test.sh', 'scripts/pg-test.test.sh'].includes(p);
+  const cases = [
+    ['scripts/heavy.sh', 'scripts/heavy.test.sh'],
+    ['scripts/heavy.test.sh', 'scripts/heavy.test.sh'],
+    ['scripts/lib/scratch-data.sh', 'scripts/scratch-data.test.sh'],
+    ['scripts/scratch-data.test.sh', 'scripts/scratch-data.test.sh'],
+    ['scripts/pg-test.sh', 'scripts/pg-test.test.sh'],
+    ['scripts/lib/pg-test-container.sh', 'scripts/pg-test.test.sh'],
+    ['scripts/demo-backfill/rehearse-local.sh', 'scripts/pg-test.test.sh'],
+    ['scripts/demo-reset/rehearse-local.sh', 'scripts/pg-test.test.sh'],
+  ];
+  for (const [file, shell] of cases) {
+    const s = decideWith(ch(file), { exists: has });
+    assert.deepEqual(s.shellTests, [shell], file);
+    assert.equal(s.mode, 'related', file);
+  }
+  const two = decideWith(ch('scripts/heavy.sh', 'scripts/heavy.test.sh', 'scripts/pg-test.sh'), { exists: has });
+  assert.deepEqual([...two.shellTests].sort(), ['scripts/heavy.test.sh', 'scripts/pg-test.test.sh']);
+  const orphan = decideWith(ch('scripts/heavy-orphans.sh'), { exists: has });
+  assert.equal(orphan.mode, 'unknown');
+  assert.deepEqual(orphan.shellTests, []);
+  assert.ok(orphan.reasons.some((r) => r.includes('scripts/heavy-orphans.sh') && r.includes('npm run test:scripts')));
+  assert.deepEqual(orphan.nodeGlobs, GLOBS, '範圍無法判斷時，整組 node 測試仍然照跑');
+  const missing = decideWith(ch('scripts/heavy.sh'), { exists: () => false });
+  assert.equal(missing.mode, 'unknown', '對應的 shell 測試檔不存在時，不默默通過');
 });
 
-test('S2：scripts 的程式有 shell 測試時，說明 verify 不跑它，範圍無法判斷', () => {
-  const s = decideWith(ch('scripts/heavy.sh'), { exists: (p) => p === 'scripts/heavy.test.sh', readers: () => ['scripts/hooks/a.test.mjs'] });
-  assert.equal(s.mode, 'unknown');
-  assert.ok(s.reasons.some((r) => r.includes('heavy.test.sh')));
-  assert.deepEqual(s.nodeTests, ['scripts/hooks/a.test.mjs']);
+test('改到 scripts 以外的 .sh（deploy/smoke-test.sh）：對應 pg-test.test.sh 的清理案例，同樣跑它', () => {
+  const s = decideWith(ch('deploy/smoke-test.sh'), { exists: (p) => p === 'scripts/pg-test.test.sh' });
+  assert.deepEqual(s.shellTests, ['scripts/pg-test.test.sh']);
 });
 
 test('S3：不只改畫面時，relatedInputs 要收 src/app/api 與 src/lib/pg 的讀檔測試；只改畫面時不收', () => {
@@ -291,14 +310,14 @@ test('S3：不只改畫面時，relatedInputs 要收 src/app/api 與 src/lib/pg 
 test('S3：用真的 relatedInputs：src/lib 的改動會選到 pg 目錄的讀檔測試，只改畫面不會，CI 預設不變', () => {
   const pgTest = 'src/lib/pg/demo-seeder-absent.test.ts';
   const lib = ch('src/lib/foo.ts');
-  assert.ok(decideScope({ changes: lib, related: (c, o) => relatedInputs({ root: REPO, changes: c, ...o }), exists: () => false, nodeReaders: () => [] }).vitestFiles.includes(pgTest));
+  assert.ok(decideScope({ changes: lib, related: (c, o) => relatedInputs({ root: REPO, changes: c, ...o }), exists: () => false, nodeGlobs: GLOBS }).vitestFiles.includes(pgTest));
   const ui = ch('src/components/shell/Foo.tsx');
-  assert.ok(!decideScope({ changes: ui, related: (c, o) => relatedInputs({ root: REPO, changes: ui, ...o }), exists: () => false, nodeReaders: () => [] }).vitestFiles.includes(pgTest));
+  assert.ok(!decideScope({ changes: ui, related: (c, o) => relatedInputs({ root: REPO, changes: ui, ...o }), exists: () => false, nodeGlobs: GLOBS }).vitestFiles.includes(pgTest));
   assert.ok(!relatedInputs({ root: REPO, changes: lib }).includes(pgTest), 'CI 的 test-related 沒有傳旗標，行為不變');
   assert.ok(relatedInputs({ root: REPO, changes: lib, includeApiPg: true }).includes(pgTest));
 });
 
-test('S3：用真的 computeScope 的流程（暫存 repo 無法算 affected 時範圍無法判斷）不默默通過', async () => {
+test('computeScope：暫存 repo 沒有 origin/dev，讀不到改動清單，範圍無法判斷，不默默通過', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'verify-scope-'));
   try {
     git(dir, 'init', '-q', '-b', 'work');
@@ -328,7 +347,7 @@ test('S5：改到 eslint-rules 或 eslint.config.mjs 時跑完整 lint；其他�
   assert.equal(decideWith(ch('src/lib/a.ts')).lintAll, false);
   const scope = { ...related1, lintAll: true };
   const r = harness({ scope });
-  assert.deepEqual(r.calls, ['typecheck', 'vitest:src/a.test.ts', 'node-test:scripts/x.test.mjs', 'lint-full']);
+  assert.deepEqual(r.calls, ['typecheck', 'vitest:src/a.test.ts', `node-test:${GLOBS.join(',')}`, 'lint-full']);
 });
 
 test('建議 1：範圍無法判斷時，仍跑已經算得出的有關測試', () => {
@@ -456,11 +475,11 @@ test('realRun：用真的 spawn 跑不存在的指令也回傳非 0', () => {
 });
 
 test('runVerify：RESULT 行寫 ran=yes 或 ran=no，完成檢查靠它判斷有沒有跑到測試', () => {
-  const none = harness({ scope: { mode: 'none', vitestFiles: [], nodeTests: [], lintFiles: [], reasons: [], message: MSG_NONE } });
+  const none = harness({ scope: { mode: 'none', vitestFiles: [], nodeGlobs: [], shellTests: [], lintFiles: [], reasons: [], message: MSG_NONE } });
   assert.match(none.out.at(-1), /^RESULT mode=none .*ran=no$/);
   assert.match(harness({ scope: related1 }).out.at(-1), /ran=yes$/);
   const empty = [];
-  runVerify({ full: false, scope: { ...related1, nodeTests: [], lintFiles: [] }, run: (s) => ({ status: 0, output: s.name === 'vitest' ? 'No test files found' : '' }), log: (l) => empty.push(l) });
+  runVerify({ full: false, scope: { ...related1, nodeGlobs: [], lintFiles: [] }, run: (s) => ({ status: 0, output: s.name === 'vitest' ? 'No test files found' : '' }), log: (l) => empty.push(l) });
   assert.match(empty.at(-1), /ran=no$/);
   assert.match(harness({ full: true, scope: null }).out.at(-1), /ran=yes$/);
 });
@@ -495,4 +514,120 @@ test('verify.sh：結束碼是執行結果與被忽略檔案檢查的合併，�
   assert.equal(verifyShRun({ fakeRc: 1 }).status, 1);
   assert.notEqual(verifyShRun({ ignoredFile: true }).status, 0);
   assert.notEqual(verifyShRun({ args: ['--full'], fakeRc: 3, ignoredFile: true }).status, 0);
+});
+
+// ---- #1006 審查第 2 輪：整組 node 測試、shell 測試、真的 repo 案例 ----
+const REAL_GLOBS = ['scripts/hooks/*.test.mjs', 'scripts/hooks/skill-flow/*.test.mjs', 'scripts/ci/*.test.mjs', 'scripts/demo-reset/*.test.mjs'];
+
+test('整組 node 測試的清單只有一份定義：package.json 的 test:scripts；verify 與 npm run test:scripts 用同一份', () => {
+  assert.deepEqual(nodeTestGlobs(REPO), REAL_GLOBS);
+  const pkg = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+  for (const g of REAL_GLOBS) assert.ok(pkg.scripts['test:scripts'].includes(`"${g}"`), g);
+  assert.deepEqual(parseNodeTestGlobs(pkg.scripts['test:scripts']), REAL_GLOBS);
+  // node --test 的指令列從同一份清單組出來
+  assert.deepEqual(commandFor({ name: 'node-test', files: nodeTestGlobs(REPO) }).args, ['--test', ...REAL_GLOBS]);
+});
+
+test('parseNodeTestGlobs：取 node --test 到第一個 && 之間的參數，引號內外都認；格式不對時丟出例外', () => {
+  assert.deepEqual(parseNodeTestGlobs('node --test "a/*.test.mjs" \'b/*.test.mjs\' c.test.mjs && scripts/x.test.sh'), ['a/*.test.mjs', 'b/*.test.mjs', 'c.test.mjs']);
+  assert.throws(() => parseNodeTestGlobs('vitest run'), /test:scripts/);
+  assert.throws(() => parseNodeTestGlobs('node --test && echo'), /沒有測試路徑/);
+  assert.throws(() => nodeTestGlobs(tmpdir()), /package\.json/);
+});
+
+test('真的 repo 案例：改畫面字串、e2e/helpers、docs/deployment.md、node 測試檔、新增根目錄項目，選到的範圍都含整組 node 測試', () => {
+  const real = (changes) => decideScope({ changes, related: (c, o) => relatedInputs({ root: REPO, changes: c, ...o }), exists: () => false, nodeGlobs: nodeTestGlobs(REPO) });
+  const cases = {
+    畫面字串: 'src/components/page/EmptyState.tsx',
+    'e2e/helpers': 'e2e/helpers/auth.ts',
+    部署文件: 'docs/deployment.md',
+    'node 測試檔': 'scripts/ci/plan.test.mjs',
+    新增根目錄項目: 'NEW-ROOT-ITEM.md',
+  };
+  for (const [name, file] of Object.entries(cases)) {
+    const s = real(ch(file));
+    assert.deepEqual(s.nodeGlobs, REAL_GLOBS, name);
+    assert.notEqual(s.mode, 'none', name);
+  }
+});
+
+test('computeScope 的整條流程（暫存 repo，有 origin/dev）：新增根目錄項目時，範圍含整組 node 測試', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'verify-scope-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'dev');
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { 'test:scripts': 'node --test "scripts/*.test.mjs" && scripts/a.test.sh' } }));
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    git(dir, 'update-ref', 'refs/remotes/origin/dev', 'HEAD');
+    git(dir, 'checkout', '-q', '-b', 'work');
+    writeFileSync(path.join(dir, 'NEW-ROOT-ITEM.md'), 'x');
+    const s = await computeScope(dir);
+    assert.deepEqual(s.nodeGlobs, ['scripts/*.test.mjs']);
+    assert.equal(s.mode, 'related');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('讀不到整組 node 測試的清單時：範圍無法判斷並寫原因，不默默通過', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'verify-scope-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'dev');
+    writeFileSync(path.join(dir, 'a.txt'), '1');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    git(dir, 'update-ref', 'refs/remotes/origin/dev', 'HEAD');
+    git(dir, 'checkout', '-q', '-b', 'work');
+    writeFileSync(path.join(dir, 'b.txt'), '1');
+    const s = await computeScope(dir);
+    assert.equal(s.mode, 'unknown');
+    assert.ok(s.reasons.some((r) => r.includes('test:scripts')));
+    assert.ok(s.reasons.some((r) => r.includes('npm run test:scripts')), '寫出要另跑哪一個指令');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('runVerify：node 測試與 shell 測試各一個步驟，shell 測試失敗時結束碼非 0，其餘項照跑', () => {
+  const scope = { ...related1, shellTests: ['scripts/heavy.test.sh', 'scripts/pg-test.test.sh'] };
+  const r = harness({ scope });
+  assert.deepEqual(r.calls, ['typecheck', 'vitest:src/a.test.ts', `node-test:${GLOBS.join(',')}`, 'shell-test:scripts/heavy.test.sh', 'shell-test:scripts/pg-test.test.sh', 'lint:src/a.ts']);
+  const failing = [];
+  const code = runVerify({ full: false, scope, run: (st) => (failing.push(st.name), { status: st.name === 'shell-test' ? 1 : 0, output: '' }), log: () => {} });
+  assert.notEqual(code, 0);
+  assert.equal(failing.length, 6);
+});
+
+test('runVerify：範圍無法判斷時，整組 node 測試仍然跑，ran=yes', () => {
+  const out = [];
+  const calls = [];
+  runVerify({ full: false, scope: { mode: 'unknown', vitestFiles: [], nodeGlobs: GLOBS, shellTests: [], lintFiles: [], reasons: ['x'], message: MSG_UNKNOWN }, run: (st) => (calls.push(st.name), { status: 0, output: '' }), log: (l) => out.push(l) });
+  assert.ok(calls.includes('node-test'));
+  assert.match(out.at(-1), /ran=yes$/);
+});
+
+test('commandFor：shell 測試用 bash 跑那一個檔', () => {
+  assert.deepEqual(commandFor({ name: 'shell-test', files: ['scripts/heavy.test.sh'] }), { cmd: 'bash', args: ['scripts/heavy.test.sh'], keep: { grep: /^FAIL|通過 \d+，失敗 \d+/ } });
+});
+
+test('judge：node 測試結束碼 0 但沒有摘要（# tests 或 ℹ tests）時視為失敗；有摘要時通過', () => {
+  const step = { name: 'node-test', files: GLOBS };
+  const bad = judge({ step, status: 0, stdout: 'hello', stderr: '' });
+  assert.equal(bad.status, 1);
+  assert.match(bad.output, /沒有印出測試摘要/);
+  assert.equal(judge({ step, status: 0, stdout: 'ℹ tests 12\nℹ pass 12\nℹ fail 0', stderr: '' }).status, 0);
+  assert.equal(judge({ step, status: 0, stdout: '# tests 12\n# pass 12\n# fail 0', stderr: '' }).status, 0);
+  assert.equal(judge({ step, status: 1, stdout: 'ℹ tests 12\nℹ fail 1', stderr: '' }).status, 1);
+});
+
+test('judge：shell 測試結束碼 0 但沒有「通過 N，失敗 M」時視為失敗', () => {
+  const step = { name: 'shell-test', files: ['scripts/heavy.test.sh'] };
+  assert.equal(judge({ step, status: 0, stdout: '', stderr: '' }).status, 1);
+  assert.equal(judge({ step, status: 0, stdout: '通過 68，失敗 0', stderr: '' }).status, 0);
+});
+
+test('verify.sh 檔頭寫的是整組 node 測試，不再寫「至少跑改到的測試檔」', () => {
+  const head = readFileSync(path.join(REPO, 'scripts', 'verify.sh'), 'utf8').split('\n').slice(0, 8).join('\n');
+  assert.ok(head.includes('整組 node 測試'), head);
+  assert.ok(!head.includes('至少跑改到的測試檔'), head);
 });
