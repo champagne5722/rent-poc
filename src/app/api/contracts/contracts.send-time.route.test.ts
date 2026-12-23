@@ -78,7 +78,7 @@ async function readyDraft(): Promise<string> {
   const propertyId = await verifiedProperty();
   const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const id = (await json(res)).data.id;
-  await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id));
+  await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(id));
   await deliverDraft(id);
   return id;
 }

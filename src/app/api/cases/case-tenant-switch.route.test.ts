@@ -78,7 +78,7 @@ const SIGNATURE_FIELDS = [
 const FIELDS = { landlordName: '林房東', landlordEmail: 'landlord@example.com', tenantName: '王租客', tenantEmail: A, startDate: '2026-09-01', endDate: '2027-08-31', rent: 21000 };
 
 const edit = async (contractId: string, fields: Record<string, unknown>) =>
-  expect((await PUT(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS }), ctx(contractId))).status).toBe(200);
+  expect((await PUT(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(contractId))).status).toBe(200);
 const send = async (contractId: string) => {
   await deliverDraft(contractId);
   return checkThenSend(contractId);
@@ -104,7 +104,10 @@ const stop = async (contractId: string, how: 'declined' | 'voided') => {
 const copyOf = async (contractId: string): Promise<string> => {
   const res = await copy(req('POST'), ctx(contractId));
   expect(res.status).toBe(201);
-  return (await json(res)).data.id;
+  const id = (await json(res)).data.id as string;
+  // 複製的草稿還沒選簽署方式（#1137）
+  expect((await PUT(req('PUT', { signing_method: 'online' }), ctx(id))).status).toBe(200);
+  return id;
 };
 const fieldsOf = async (contractId: string) => (await inA((tx) => getContract(tx, contractId)) as LeaseContract).fields;
 

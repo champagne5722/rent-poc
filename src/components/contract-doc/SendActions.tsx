@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
 import type { DraftSendSigner } from '@/lib/contract-doc/send-plan';
-import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
+import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { sendContract } from './doc-actions-api';
 
 // 送簽（#945）。文件頁與案件詳情共用：同一個按鈕、同一個確認視窗，行為只寫一處。
@@ -34,7 +34,7 @@ export const SEND_TEXT = {
 } as const;
 
 /** 確認視窗的內容：合約名稱與簽署順序。 */
-export function SendConfirmSummary({ documentName, signers, method = 'online' }: { documentName: string; signers: readonly DraftSendSigner[]; method?: 'online' | 'paper' }) {
+export function SendConfirmSummary({ documentName, signers, method }: { documentName: string; signers: readonly DraftSendSigner[]; method: SigningMethodChoice }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p className="break-words">
@@ -90,7 +90,7 @@ export function SendBlockersNote({ blockers, links, linkLabels, owners }: { bloc
   );
 }
 
-export function SendButton({ id, documentName, signers, method = 'online' }: { id: string; documentName: string; signers: readonly DraftSendSigner[]; method?: 'online' | 'paper' }) {
+export function SendButton({ id, documentName, signers, method }: { id: string; documentName: string; signers: readonly DraftSendSigner[]; method: SigningMethodChoice }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

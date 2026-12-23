@@ -83,7 +83,7 @@ async function readyDraft(): Promise<string> {
   await verifyProperty(kit, propertyId);
   const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const id = (await json(res)).data.id;
-  expect((await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id))).status).toBe(200);
+  expect((await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(id))).status).toBe(200);
   return id;
 }
 
@@ -250,7 +250,7 @@ describe('審閱期閘門：線上送簽', () => {
     await deliverOn(id, '2026-01-01');
     expect((await contractOf(id)).review_delivered_on).toBe('2026-01-01');
     // 內容沒變的存檔不清
-    expect((await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id))).status).toBe(200);
+    expect((await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(id))).status).toBe(200);
     expect((await contractOf(id)).review_delivered_on).toBe('2026-01-01');
     // 改欄位
     expect((await PUT(req('PUT', { fields: { ...READY_FIELDS, endDate: '2027-09-30' } }), ctx(id))).status).toBe(200);
@@ -291,6 +291,9 @@ describe('審閱期閘門：線上送簽', () => {
     expect(await contractOf(newId)).toMatchObject({ status: 'draft', review_delivered_on: null, review_delivered_at: null });
     expect(await rowOf(newId)).toEqual({ on: null, at: null, by: null });
     expect((await contractOf(id)).review_delivered_on).toBe('2026-01-01');
+    // 新草稿也沒有帶簽署方式，選了線上才列審閱期（#1137）
+    expect((await json(await send(req('POST'), ctx(newId)))).code).toBe('signing_method_required');
+    expect((await PUT(req('PUT', { signing_method: 'online' }), ctx(newId))).status).toBe(200);
     expect(reasonCodes(await json(await send(req('POST'), ctx(newId))))).toEqual(['review_not_delivered']);
   });
 

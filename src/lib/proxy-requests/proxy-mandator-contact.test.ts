@@ -81,7 +81,7 @@ async function practiceDrafts(contractId: string): Promise<void> {
     units: { [unitId]: { hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
     statusAnnex: { ...defaultManagementStatusAnnex(), rows: defaultManagementStatusAnnex().rows.map((row) => ({ ...row, status: 'normal' as const })) },
   };
-  expect((await putContract(req('PUT', { fields }), ctx(contractId))).status).toBe(200);
+  expect((await putContract(req('PUT', { fields, signing_method: 'paper' }), ctx(contractId))).status).toBe(200);
   // 簽署區域：每個席位在本文有框，專任管理人員在附件頁也有框
   const pages = await withTx({ kind: 'org', orgId: practice.orgId, partyId: practice.partyId }, async (tx) => {
     const c = await loadContract(tx, contractId);

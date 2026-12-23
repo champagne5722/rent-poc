@@ -41,7 +41,7 @@ export type SendResult = { ok: true; message: string } | { ok: false; message: s
  * 檢查全在 API：欄位、審閱期、出租權源、執業人員指派等。被擋下時把 API 的原因交給畫面；
  * 送簽前檢查不通過時 API 回 reasons，逐條列出，使用者才知道要補什麼。
  */
-export async function sendContract(id: string, method: 'online' | 'paper' = 'online', fetcher: typeof fetch = fetch): Promise<SendResult> {
+export async function sendContract(id: string, method: 'online' | 'paper', fetcher: typeof fetch = fetch): Promise<SendResult> {
   try {
     const response = await fetcher(`/api/contracts/${encodeURIComponent(id)}/send`, {
       method: 'POST',

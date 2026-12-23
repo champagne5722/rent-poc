@@ -13,7 +13,7 @@ const PROPERTY = { name: '大安區兩房', address: '某路 1 號', type: 'apar
 const NOW = new Date('2026-12-21T12:00:00+08:00');
 
 function view(type: Contract['contract_type'], review: Partial<Parameters<typeof DraftFormView>[0]['review']> = {}, on: string | null = null) {
-  const contract = { id: 'C1', contract_type: type, status: 'draft', fields: initialFieldsFor(type, { property: PROPERTY }), review_delivered_on: on, signature_fields: [] } as unknown as Contract;
+  const contract = { id: 'C1', contract_type: type, status: 'draft', fields: initialFieldsFor(type, { property: PROPERTY }), review_delivered_on: on, signing_method: 'online', signature_fields: [] } as unknown as Contract;
   return renderToStaticMarkup(
     createElement(DraftFormView, {
       spec: buildDraftSpec(contract, null),
@@ -24,7 +24,7 @@ function view(type: Contract['contract_type'], review: Partial<Parameters<typeof
       disabled: false,
       onChange: () => undefined,
       onTouch: () => undefined,
-      review: { on, at: on ? '2026-12-21T02:30:00.000Z' : null, cleared: false, message: null, error: null, busy: false, today: '2026-12-21', now: NOW, onRecord: () => undefined, onEdit: () => undefined, ...review },
+      review: { on, at: on ? '2026-12-21T02:30:00.000Z' : null, cleared: false, message: null, error: null, busy: false, today: '2026-12-21', now: NOW, method: 'online', onRecord: () => undefined, onEdit: () => undefined, ...review },
     }),
   );
 }

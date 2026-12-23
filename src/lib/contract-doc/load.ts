@@ -9,7 +9,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { contractSubject, signing } from '../signing-module';
-import { checkContractSendForView, contractAsSent, defaultSendMethod, loadSendFacts, type SendFacts } from '../contracts/send-check';
+import { checkContractSendForView, contractAsSent, loadSendFacts, type SendFacts } from '../contracts/send-check';
 import { dbNow } from '../pg/clock';
 import { contractDocOf, type ContractDocInput } from './derive';
 import { filesNeedRefetch } from './refetch';
@@ -107,6 +107,6 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
   const filesMissing = read.canRefetch && read.contract.status === 'completed' ? filesNeedRefetch(await signing.listFiles(contractSubject(id))) : false;
   // 送簽前檢查的判斷要產 PDF 算附件頁頁碼、查執業人員登錄，所以放在交易外，不佔著資料庫連線
   const { sendFacts, sendAt, ...input } = read;
-  const sendCheck = sendFacts && sendAt ? await checkContractSendForView(sendFacts, defaultSendMethod(read.contract), sendAt) : null;
+  const sendCheck = sendFacts && sendAt ? await checkContractSendForView(sendFacts, null, sendAt) : null;
   return { kind: 'ok', doc: contractDocOf({ ...input, progress, filesMissing, sendCheck }) };
 }

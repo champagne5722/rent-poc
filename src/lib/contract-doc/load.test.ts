@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as copyRoute } from '@/app/api/contracts/[id]/copy/route';
+import { PUT as putContract } from '@/app/api/contracts/[id]/route';
 import { POST as createContractRoute } from '@/app/api/contracts/route';
 import { POST as createProperty } from '@/app/api/properties/route';
 import { GET as listInquiries } from '@/app/api/inquiries/route';
@@ -140,6 +141,45 @@ describe('loadContractDoc', () => {
     actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
     const viewer = await loadContractDoc(contractId);
     expect(viewer.kind === 'ok' && viewer.doc.actions).toEqual(['preview_pdf']);
+  });
+
+  describe('送簽前還差：還沒選、線上、紙本（#1137）', () => {
+    const planOf = async (method: 'online' | 'paper' | null) => {
+      const { contractId } = await newDraft();
+      if (method) {
+        const saved = await putContract(new NextRequest('http://localhost/x', { method: 'PUT', body: JSON.stringify({ signing_method: method }) }), { params: Promise.resolve({ id: contractId }) });
+        expect(saved.status).toBe(200);
+      }
+      const result = await loadContractDoc(contractId);
+      if (result.kind !== 'ok') throw new Error('應該讀得到');
+      return { contractId, actions: result.doc.actions, plan: result.doc.sendPlan! };
+    };
+    const ONLINE_ONLY = /簽署區域|交付|審閱/;
+
+    it('還沒選：第一項是選簽署方式，連到續編頁的簽署區；不列簽名框與交付日；沒有送簽', async () => {
+      const { contractId, actions, plan } = await planOf(null);
+      expect(actions).not.toContain('send');
+      expect(plan.method).toBeNull();
+      expect(plan.blockers[0]).toBe('選簽署方式');
+      expect(plan.links?.[0]).toBe(`/contracts/${contractId}/edit#signature-area`);
+      expect(plan.blockers.length).toBeGreaterThan(1);
+      expect(plan.blockers.join('|')).not.toMatch(ONLINE_ONLY);
+    });
+
+    it('選了線上：沒有選簽署方式，列出簽名框與交付日', async () => {
+      const { plan } = await planOf('online');
+      expect(plan.method).toBe('online');
+      expect(plan.blockers).not.toContain('選簽署方式');
+      expect(plan.blockers.join('|')).toMatch(/簽署區域/);
+      expect(plan.blockers.join('|')).toMatch(/交付/);
+    });
+
+    it('選了紙本：沒有選簽署方式，也不列簽名框與交付日', async () => {
+      const { plan } = await planOf('paper');
+      expect(plan.method).toBe('paper');
+      expect(plan.blockers).not.toContain('選簽署方式');
+      expect(plan.blockers.join('|')).not.toMatch(ONLINE_ONLY);
+    });
   });
 
   it('操作區：已完成的合約出現下載已簽 PDF，不出現繼續編輯（案件狀態不影響寫入權限的判斷）', async () => {

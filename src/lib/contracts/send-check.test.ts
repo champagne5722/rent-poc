@@ -1,13 +1,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bindTemplate } from '../clause-library';
-import { createContract, getContract } from '../contracts';
+import { CONTRACT_TYPES, initialFieldsFor } from '../contract-types';
+import { createContract, getContract, setDraftSigningMethod } from '../contracts';
 import { deliverContractAs } from './review-delivery-test-kit';
 import { withTx } from '../pg/database';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
+import { getProperty } from '../properties';
+import { routingFactsOf } from '../signature-routing';
 import type { Contract, ContractFields, SignatureField } from '../types';
-import { evaluateContractSend, loadSendFacts, sendCheckReasons, type SendEvaluation, type SendFacts } from './send-check';
+import { checkContractSend, evaluateContractSend, loadSendFacts, sendCheckReasons, type SendCheckReason, type SendEvaluation, type SendFacts } from './send-check';
 
 // 送簽前檢查的同一份判斷（#1116）。合約層的每一種擋下條件至少一個案例；送簽前檢查（send-preconditions）的各原因碼
 // 另有自己的測試，這裡只驗它們併入清單。送簽 API 與檢查 API 的一致在 route 測試（contracts.send-check.route.test.ts 等）。
@@ -30,9 +33,13 @@ afterEach(() => vi.unstubAllEnvs());
 
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 
-async function factsOf(fields: object = READY, { deliver = true, signatureFields = SIGNATURE_FIELDS } = {}): Promise<SendFacts> {
+async function factsOf(
+  fields: object = READY,
+  { deliver = true, signatureFields = SIGNATURE_FIELDS, signingMethod = 'online' }: { deliver?: boolean; signatureFields?: SignatureField[]; signingMethod?: 'online' | 'paper' | null } = {},
+): Promise<SendFacts> {
   const propertyId = await createVerifiedProperty(kit);
   const id = await inA((tx) => createContract(tx, { property_id: propertyId, fields: { ...bindTemplate(), ...fields } as ContractFields, signature_fields: signatureFields }));
+  if (signingMethod) await inA((tx) => setDraftSigningMethod(tx, id, signingMethod));
   if (deliver) await deliverContractAs(kit.orgA, id);
   return inA(async (tx) => loadSendFacts(tx, (await getContract(tx, id))!));
 }
@@ -119,5 +126,70 @@ describe('evaluateContractSend', () => {
     const e = await evaluateContractSend({ ...facts, disclosurePending: true, termAvailable: false }, 'online', NOW);
     expect(codes(e)).toEqual(['disclosure_required', 'fields_missing', 'term_overlap', 'review_not_delivered']);
     expect(firstResponse(e)).toMatchObject({ extra: { code: 'disclosure_required' } });
+  });
+});
+
+// 還沒選簽署方式（#1137）：第一項是「選簽署方式」，其他只列兩種方式都有的項目。
+describe('還沒選簽署方式', () => {
+  const keyOf = (r: SendCheckReason) => JSON.stringify([r.code, r.message, r.field ?? null, r.seatRuleId ?? null]);
+  const withMethod = (facts: SendFacts, signing_method: 'online' | 'paper' | null): SendFacts => ({ ...facts, contract: { ...facts.contract, signing_method } as Contract });
+
+  /** 五種類型都從資料庫讀一份空白草稿的形狀，再換成該類型的初始欄位與分流事實。期間另設為重疊，確認共同項目不只有欄位。 */
+  async function typedFacts(type: (typeof CONTRACT_TYPES)[number]): Promise<SendFacts> {
+    const base = await factsOf(READY, { deliver: false, signatureFields: [], signingMethod: null });
+    const property = (await inA((tx) => getProperty(tx, base.contract.property_id!)))!;
+    const fields = initialFieldsFor(type, { property });
+    const contract = { ...base.contract, contract_type: type, fields } as Contract;
+    const routing = routingFactsOf(type, (fields as { routing?: unknown }).routing);
+    if (!routing.ok) throw new Error(routing.reason);
+    return { ...base, contract, termAvailable: false, mandateItems: type === 'management' ? [] : undefined, inputs: { routing: { ok: true, contractType: type, facts: routing.facts }, assignments: [] } };
+  }
+
+  it.each(CONTRACT_TYPES)('%s：第一項是選簽署方式，其他項目正好是線上與紙本都有的那些', async (type) => {
+    const facts = await typedFacts(type);
+    const unchosen = sendCheckReasons(await evaluateContractSend(facts, null, NOW));
+    const online = sendCheckReasons(await evaluateContractSend(withMethod(facts, 'online'), null, NOW));
+    const paper = sendCheckReasons(await evaluateContractSend(withMethod(facts, 'paper'), null, NOW));
+
+    expect(unchosen[0]).toEqual({ code: 'signing_method_required', message: '選簽署方式' });
+    const [onlineKeys, paperKeys] = [online.map(keyOf), paper.map(keyOf)];
+    const rest = unchosen.slice(1).map(keyOf);
+    expect(rest).toEqual(onlineKeys.filter((k) => paperKeys.includes(k)));
+    // 比對不是空的：缺欄位與期間重疊兩種方式都有，簽名框只有線上有
+    expect(unchosen.map((r) => r.code)).toEqual(expect.arrayContaining(['fields_missing', 'term_overlap']));
+    expect(online.map((r) => r.code)).toContain('signature_field_missing');
+    expect(unchosen.map((r) => r.code)).not.toContain('signature_field_missing');
+    expect([...online, ...paper].map((r) => r.code)).not.toContain('signing_method_required');
+  });
+
+  it('只屬於線上的（簽名框、交付日）與只屬於紙本的都不列；資料填齊時只剩選簽署方式', async () => {
+    const facts = await factsOf(READY, { deliver: false, signatureFields: [], signingMethod: null });
+    expect(codes(await evaluateContractSend(facts, null, NOW))).toEqual(['signing_method_required']);
+    expect(codes(await evaluateContractSend(withMethod(facts, 'online'), null, NOW))).toEqual(['signature_field_missing', 'signature_field_missing', 'review_not_delivered']);
+    expect((await evaluateContractSend(withMethod(facts, 'paper'), null, NOW)).ok).toBe(true);
+  });
+
+  it.each([null, 'online', 'paper'] as const)('請求帶 %s：都擋下，送簽回 400 與 signing_method_required', async (requested) => {
+    const e = await evaluateContractSend(await factsOf(READY, { signingMethod: null }), requested, NOW);
+    expect(codes(e)).toEqual(['signing_method_required']);
+    expect(firstResponse(e)).toEqual({ kind: 'refused', status: 400, message: '請先選簽署方式', extra: { code: 'signing_method_required' } });
+  });
+
+  it('沒有帶 signing_method 的合約也是還沒選；檢查結果的 method 是 null', async () => {
+    const facts = await factsOf(READY, { signingMethod: null });
+    const contract = { ...facts.contract } as Contract;
+    delete (contract as { signing_method?: unknown }).signing_method;
+    expect(await checkContractSend({ ...facts, contract }, null, NOW)).toMatchObject({ sendable: false, method: null });
+  });
+
+  it('不是草稿時只有 not_draft，不列選簽署方式', async () => {
+    const facts = await factsOf(READY, { signingMethod: null });
+    expect(codes(await evaluateContractSend({ ...facts, contract: { ...facts.contract, status: 'completed' } as Contract }, null, NOW))).toEqual(['not_draft']);
+  });
+
+  it('選過之後沒有指定方式時用草稿的選擇，指定時用指定的', async () => {
+    const facts = await factsOf(READY, { signingMethod: 'paper' });
+    expect((await checkContractSend(facts, null, NOW)).method).toBe('paper');
+    expect((await checkContractSend(facts, 'online', NOW)).method).toBe('online');
   });
 });

@@ -10,12 +10,13 @@ import type { Contract } from '@/lib/types';
 import ContractDraftForm from './ContractDraftForm';
 
 // 簽名框存檔的測試（#1075）要拿到簽署區的 onChange：包住真實的元件，渲染時記下收到的 props。
-const captured = vi.hoisted(() => ({ onChange: null as null | ((next: unknown[]) => void), seats: null as null | { role: string }[] }));
+const captured = vi.hoisted(() => ({ onChange: null as null | ((next: unknown[]) => void), seats: null as null | { role: string }[], method: undefined as unknown }));
 vi.mock('./SignatureArea', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./SignatureArea')>();
   return {
     ...actual,
-    default: (props: { onChange: (next: unknown[]) => void; seats: { role: string }[] | null }) => {
+    default: (props: { onChange: (next: unknown[]) => void; seats: { role: string }[] | null; method: unknown }) => {
+      captured.method = props.method;
       captured.onChange = props.onChange;
       captured.seats = props.seats;
       return null;
@@ -59,6 +60,7 @@ function contract(type: Contract['contract_type'], over: Partial<Contract> = {},
     status: 'draft',
     fields: { ...base, ...fieldOver },
     review_delivered_on: null,
+    signing_method: 'online',
     signature_fields: [],
     ...over,
   } as unknown as Contract;
@@ -345,7 +347,7 @@ describe('簽署區的簽名角色與指派（#1282）', () => {
 
 describe('簽署方式與紙本列印說明（#951）', () => {
   const radio = (html: string, value: string) => html.match(new RegExp(`<input[^>]*type="radio"[^>]*value="${value}"[^>]*>`))?.[0] ?? '';
-  it('草稿有簽署方式的選擇：線上與紙本兩個選項，預設線上', () => {
+  it('草稿有簽署方式的選擇：線上與紙本兩個選項，勾選草稿的選擇', () => {
     const html = render(contract('lease', {}, { routing: undefined }));
     expect(html).toMatch(/role="radiogroup"[^>]*aria-label="簽署方式"|aria-label="簽署方式"[^>]*role="radiogroup"/);
     expect(text(html)).toContain('線上簽署');
@@ -353,6 +355,48 @@ describe('簽署方式與紙本列印說明（#951）', () => {
     expect(radio(html, 'online')).toContain('checked');
     expect(radio(html, 'paper')).not.toContain('checked');
     expect(text(html)).not.toContain('列印與簽章說明');
+  });
+
+  it('還沒選（#1137）：兩個選項都不勾，第一項缺項是選簽署方式並連到簽署區', () => {
+    const html = render(contract('lease', { signing_method: null }, { routing: undefined }));
+    expect(radio(html, 'online')).not.toBe('');
+    expect(radio(html, 'online')).not.toContain('checked');
+    expect(radio(html, 'paper')).not.toContain('checked');
+    expect(captured.method).toBeNull();
+    const list = html.match(/<section aria-label="送簽前還差"[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(list.match(/<li[\s\S]*?<\/li>/)?.[0]).toMatch(/<a[^>]*href="#signature-area"[^>]*>選簽署方式<\/a>/);
+    expect(text(list)).toContain('租金');
+  });
+
+  it.each(['lease', 'sublease', 'management', 'letting_mandate', 'master_lease'] as const)('還沒選（#1137）：%s 不顯示只屬於線上或紙本的說明與缺項', (type) => {
+    const t = text(render(contract(type, { signing_method: null }), type === 'management' ? ITEMS : null));
+    for (const onlyOnline of ['還沒有簽名框', '才能線上送簽', '記錄後才能送簽', '還沒記錄交付契約全文的日期', '才能放簽名框']) expect(t, onlyOnline).not.toContain(onlyOnline);
+    for (const onlyPaper of ['列印與簽章說明', '紙本不用放簽名框', '選紙本簽署後，有三步']) expect(t, onlyPaper).not.toContain(onlyPaper);
+  });
+
+  it('還沒選但已記錄交付日（#1137）：只寫交付日與記錄時間，不寫可簽日與能不能送簽', () => {
+    for (const on of ['2026-01-01', '2099-01-01']) {
+      const t = text(render(contract('lease', { signing_method: null, review_delivered_on: on, review_delivered_at: '2026-01-01T02:30:00.000Z' })));
+      expect(t).toContain('已記錄交付日');
+      expect(t).not.toContain('可簽日');
+      expect(t).not.toContain('能送簽');
+    }
+  });
+
+  it('選了紙本（#1137）：審閱期不擋紙本送簽，只寫有沒有記錄，不寫可簽日與能不能送簽', () => {
+    const blank = text(render(contract('lease', { signing_method: 'paper' })));
+    expect(blank).toContain('尚未記錄交付日。');
+    expect(blank).not.toContain('記錄後才能送簽');
+    const recorded = text(render(contract('lease', { signing_method: 'paper', review_delivered_on: '2099-01-01', review_delivered_at: '2026-01-01T02:30:00.000Z' })));
+    expect(recorded).toContain('已記錄交付日。');
+    expect(recorded).not.toContain('可簽日');
+    expect(recorded).not.toContain('能送簽');
+  });
+
+  it('簽署方式還在存時不能離開，離開時不能改選（#1137）：文件頁才讀得到剛選的方式，沒存成功也看得到原因', () => {
+    const source = readFileSync(new URL('ContractDraftForm.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('onClick={() => void finish()} disabled={leaving || methodBusy}');
+    expect(source).toContain('disabled={methodBusy || leaving} onChange={() => void chooseMethod(value)}');
   });
 
   it('選了紙本：寫出三步（列印、簽章、上傳掃描檔）與平台不寄信', () => {

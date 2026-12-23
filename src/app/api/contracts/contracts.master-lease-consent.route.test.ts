@@ -79,6 +79,7 @@ async function readyDraft(): Promise<{ id: string; caseId: string }> {
   const put = await putContract(
     req('PUT', {
       fields: { startDate: '2027-01-01', endDate: '2029-12-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES },
+      signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
         { id: 'b', signer: 'party_b', ...box, y: 0.3 },
@@ -217,7 +218,7 @@ describe('轉租契約書送簽時交付附件二（#1053）：走真正的送�
       terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } },
       statusAnnex: { ...annex, rows: annex.rows.map((r) => ({ ...r, status: 'normal' as const })) },
     };
-    expect((await putContract(req('PUT', { fields }), params({ id: created.id }))).status).toBe(200);
+    expect((await putContract(req('PUT', { fields, signing_method: 'online' }), params({ id: created.id }))).status).toBe(200);
     return { id: created.id, caseId: created.case_id };
   }
   const deliveryOf = async (caseId: string) => (await json(await deliveryStatus(req('GET'), params({ id: caseId })))).data;
@@ -305,7 +306,9 @@ describe('附件二已完成、契約書被拒簽', () => {
     expect((await detailOf(caseId)).case.state).toBe('signing');
     const copied = await copyContract(req('POST'), params({ id }));
     expect(copied.status).toBe(201);
-    return { caseId, consentId: consent.id!, nextId: (await json(copied)).data.id as string };
+    const nextId = (await json(copied)).data.id as string;
+    expect((await putContract(req('PUT', { signing_method: 'online' }), params({ id: nextId }))).status).toBe(200); // 複製的草稿還沒選簽署方式（#1137）
+    return { caseId, consentId: consent.id!, nextId };
   }
 
   it('內容沒有變：重送契約書，出租人不必重簽附件二', async () => {
