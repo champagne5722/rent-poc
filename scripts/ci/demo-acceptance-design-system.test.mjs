@@ -101,7 +101,7 @@ test('visitPage 反例：每一種不通過的情況都丟出說明', async () =
 
 // 部署 run 50766463035：後台外框的麵包屑（被版型藏起來）排在前面，沒限定範圍的選擇器等它出現，7 頁都逾時
 test('找頁面名稱只在版型的頁首裡找，不會等到後台外框藏起來的麵包屑', () => {
-  for (const part of HEADING_SELECTOR.split(',')) assert.match(part.trim(), /^(\[data-slot="page-header"\]|\[data-official\] \[data-slot="shell-header"\]) /, part);
+  for (const part of HEADING_SELECTOR.split(',')) assert.match(part.trim(), /^(\[data-slot="page-header"\]|\[data-official\] \[data-slot="page-heading"\]) /, part);
   const frame = readFileSync(join(ROOT, 'src/components/reui/templates/PageFrame.tsx'), 'utf8');
   assert.match(frame, /<header data-slot="page-header"/);
   assert.match(readFileSync(join(ROOT, 'src/components/reui/ui/breadcrumb.tsx'), 'utf8'), /data-slot="breadcrumb"/);
@@ -113,7 +113,7 @@ test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
-  assert.equal(PAGES.length, 10);
+  assert.equal(PAGES.length, 11);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 
@@ -152,19 +152,22 @@ test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（
   assert.equal(changed.color, '#000000');
 });
 
-test('官方外框的 2 頁（#1222）：預期值取自 theme-official.css，頁首 48、標題 16／500、內文 14、按鈕 32、文字色是官方的中性色', () => {
-  const official = { headerHeight: 48, titleSize: 16, titleWeight: 500, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
+test('官方外框的 3 頁（#1222）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
+  const official = { headerHeight: 64, titleSize: 24, titleWeight: 600, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
   assert.deepEqual(loadOfficialExpected(), official);
-  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list']);
-  const good = { headerHeight: 48, title: { inHeader: true, size: 16, weight: 500 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
+  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list', 'prototypes-cases']);
+  const good = { headerHeight: 64, title: { inHeader: false, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
   assert.deepEqual(measureProblems(good, official), []);
-  assert.equal(measureProblems(GOOD_M, official).length, 5, '展示站其他頁的值套在官方外框的頁上，除了內文字級兩者都是 14px，其餘每一項都要報錯');
+  // 部署後的瀏覽器把同一個顏色回報成 lab()（ci-deploy run 51290939400）
+  assert.deepEqual(measureProblems({ ...good, bodyColor: 'lab(2.75381 0 0)' }, official), []);
+  assert.equal(measureProblems(GOOD_M, official).length, 4, '展示站其他頁的值套在官方外框的頁上，除了內文字級（14px）與標題字重（600）兩者相同，其餘每一項都要報錯');
 });
 
 test('官方外框的頁：頁首與根節點的標記和原始碼一致', () => {
-  const shell = readFileSync(join(ROOT, 'src/components/reui/blocks/dashboard-01/dashboard-shell.tsx'), 'utf8');
+  const shell = readFileSync(join(ROOT, 'src/components/reui/blocks/sidebar-07/page-shell.tsx'), 'utf8');
   assert.match(shell, /data-official=""/);
-  assert.match(readFileSync(join(ROOT, 'src/components/reui/blocks/dashboard-01/site-header.tsx'), 'utf8'), /data-slot="shell-header"/);
+  assert.match(shell, /data-slot="shell-header"/);
+  for (const file of ['blocks/sidebar-07/record-content.tsx', 'templates/DashboardListTemplate.tsx']) assert.match(readFileSync(join(ROOT, 'src/components/reui', file), 'utf8'), /data-slot="page-heading"/, file);
 });
 
 test('measureProblems：量到的值都符合時沒有問題', () => {

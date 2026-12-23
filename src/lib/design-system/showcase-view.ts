@@ -1,7 +1,7 @@
 import type { SingleGalleryItem, SingleRow, SingleSection, SingleTemplateProps } from '@/components/reui/templates/SingleTemplate';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
-import { CATALOG, COMPOSITIONS, GROUP_LABEL, GUARD_PLAIN, GUARD_WHEN, catalogEntry, type CatalogEntry, type CatalogGroup } from './catalog';
+import { CATALOG, COMPOSITIONS, PROTOTYPES, GROUP_LABEL, GUARD_PLAIN, GUARD_WHEN, catalogEntry, type CatalogEntry, type CatalogGroup } from './catalog';
 
 // 設計系統展示站（#1132）的總覽與元件頁：把展示站清單（catalog.ts）換成單欄版型展示變體的資料。畫面上的字都在這個檔與 catalog.ts。
 // 元件的範例本身是真的元件，在 src/components/reui/showcase/specimens.tsx；這裡只指定要放哪一段。
@@ -50,6 +50,7 @@ export function overviewView(): SingleTemplateProps {
     { id: 'patterns', title: GROUP_LABEL.pattern, rows: [], gallery: patterns.map(card) },
     { id: 'templates', title: GROUP_LABEL.template, rows: [], gallery: templates.map(card) },
     { id: 'compositions', title: '應用組合', rows: [], gallery: COMPOSITIONS.map((c) => ({ id: c.id, title: c.label, description: c.summary, href: c.href })) },
+    { id: 'prototypes', title: '原型', rows: [], gallery: PROTOTYPES.map((c) => ({ id: c.id, title: c.label, description: c.summary, href: c.href })) },
     { id: 'template-parts', title: '版型的共用部分', rows: templateParts.map((e) => ({ id: e.id, label: entryTitle(e), description: e.summary })) },
     { id: 'guards', title: '自動檢查', rows: Object.entries(GUARD_PLAIN).map(([id, text]) => ({ id, label: text, description: GUARD_WHEN[id] })) },
   ];

@@ -1,7 +1,7 @@
 import type { ListRowData } from '@/components/reui/patterns/ListRow';
 
 // 列表版型的資料表（#1222）：資料的形狀，與搜尋、篩選、排序、分頁、選取的規則。都是純函式，畫面在 ListTable.tsx。
-// 搜尋、兩個值的先後、第二順序（matchesSearch、compareValues、secondSort）也給官方外框的資料表用（blocks/dashboard-01/data-table.tsx），規則只有這一份。
+// 搜尋、兩個值的先後、第二順序（matchesSearch、compareValues、secondSort）也給官方外框的資料表用（blocks/tasks/data-table.tsx），規則只有這一份。
 // 頁面只傳資料：欄位寫名稱與種類（kind），對齊、寬度與格式由版型依種類決定，不收節點與樣式。
 //
 // 選取的規則（選用變體，預設關閉）：選取的永遠是目前條件下找得到的列。
@@ -22,7 +22,7 @@ export interface ListColumn {
   order?: readonly string[];
   /** 天數欄：從幾天起用警示色。 */
   warnFrom?: number;
-  /** 預設不顯示，使用者從「顯示欄位」選單打開。只有應用組合的 ReUI 版（blocks/dashboard-01 的資料表）看這一項。 */
+  /** 預設不顯示，使用者從「顯示欄位」選單打開。只有應用組合的 ReUI 版（blocks/tasks 的資料表）看這一項。 */
   hidden?: boolean;
 }
 
@@ -57,6 +57,8 @@ export interface ListTableData {
   emptyText: string;
   /** 搜尋或篩選沒有結果。 */
   noMatchText: string;
+  /** 搜尋或篩選沒有結果時，多寫一句「有 N（單位）被隱藏」。沒有寫就不顯示。只有 blocks/tasks 的資料表看這一項。 */
+  hiddenUnit?: string;
   sort?: ListSort;
   /** 主要排序的值相同時的第二順序，不隨主要排序的方向改變（#1222）。沒有寫的表，值相同的列維持資料原本的順序。 */
   thenBy?: ListSort;

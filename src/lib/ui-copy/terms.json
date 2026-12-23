@@ -2240,7 +2240,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：目前在第幾頁、共幾頁（官方的「Page 1 of 7」）。"
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：目前在第幾頁、共幾頁（官方的「Page 1 of 7」）。"
       }
     },
     {
@@ -2248,7 +2248,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：換到第一頁的按鈕的報讀名稱。"
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：換到第一頁的按鈕的報讀名稱。"
       }
     },
     {
@@ -2256,7 +2256,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：換到最後一頁的按鈕的報讀名稱。"
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：換到最後一頁的按鈕的報讀名稱。"
       }
     },
     {
@@ -2264,7 +2264,7 @@
       "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：勾選了幾筆、符合條件的共幾筆（官方的「0 of 68 row(s) selected.」）。只有開啟勾選多筆時才有。"
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：勾選了幾筆、符合條件的共幾筆（官方的「0 of 68 row(s) selected.」）。只有開啟勾選多筆時才有。"
       }
     },
     {
@@ -2272,7 +2272,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
       }
     },
     {
@@ -2280,7 +2280,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
       }
     },
     {
@@ -2288,7 +2288,7 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：視窗窄時，分頁籤換成下拉選單，沒有選的時候的提示。"
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：視窗窄時，分頁籤換成下拉選單，沒有選的時候的提示。"
       }
     },
     {
@@ -2296,15 +2296,31 @@
       "kind": "aria",
       "source": {
         "type": "generic",
-        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：工具列（Tasks 的 data-table-toolbar）的報讀名稱。"
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：工具列（Tasks 的 data-table-toolbar）的報讀名稱。"
       }
     },
     {
-      "text": "帳號",
-      "kind": "action",
+      "text": "首頁",
+      "kind": "message",
       "source": {
         "type": "generic",
-        "reason": "應用組合「外框」的 ReUI 版（blocks/dashboard-01 的 nav-user，#1222）：使用者選單的項目。示範不能操作。"
+        "reason": "應用組合「外框」與「資料列表」的 ReUI 版（blocks/sidebar-07 的 page-shell，#1222）：側欄第一組選單的標題（官方範例的「Home」）。"
+      }
+    },
+    {
+      "text": "操作",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：列尾「⋯」那一欄的報讀名稱。"
+      }
+    },
+    {
+      "text": "{any}的操作",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/tasks 的 data-table，#1222）：列尾「⋯」按鈕的報讀名稱，前面是物件名稱。"
       }
     },
     {
@@ -2312,7 +2328,7 @@
       "kind": "action",
       "source": {
         "type": "generic",
-        "reason": "應用組合「外框」的 ReUI 版（blocks/dashboard-01 的 nav-user，#1222）：使用者選單的項目。示範不能操作。"
+        "reason": "應用組合「外框」的 ReUI 版（blocks/sidebar-07 的 nav-user，#1222）：使用者選單的項目，和後台側欄的登出同一個動作。"
       }
     },
     {

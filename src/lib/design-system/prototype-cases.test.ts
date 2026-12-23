@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { caseModel } from '@/lib/case-model';
+import { CASES_PROTOTYPE_HREF, NEW_CASE_ID, PROTOTYPE_CASES, PROTOTYPE_SITUATIONS, casePagePrototype, caseTables, casesPrototype } from './prototype-cases';
+
+// 案件列表的原型（#1222）：假資料也要符合系統的規則，使用者看到的才是真的會出現的情況。
+describe('案件列表原型的假資料', () => {
+  it('每一件的狀態都是那種案件真的有的狀態', () => {
+    for (const row of PROTOTYPE_CASES) expect(caseModel.statesOf(row.kind), `${row.title} ${row.kind}`).toContain(row.state);
+  });
+
+  it('五種案件與每一種檢視都有資料，進行中的超過一頁', () => {
+    expect(new Set(PROTOTYPE_CASES.map((row) => row.kind)).size).toBe(5);
+    const [active, all, ended] = caseTables(PROTOTYPE_CASES);
+    expect(active.rows.length).toBeGreaterThan(10);
+    expect(ended.rows.length).toBeGreaterThan(0);
+    expect(all.rows).toHaveLength(active.rows.length + ended.rows.length);
+  });
+
+  it('進度不超過總數；生效之後的案件進度已滿', () => {
+    for (const { progress, state, title } of PROTOTYPE_CASES) {
+      expect(progress.done, title).toBeLessThanOrEqual(progress.total);
+      if (state !== 'draft' && state !== 'signing') expect(progress.done, title).toBe(progress.total);
+    }
+  });
+});
+
+describe('案件列表原型的畫面資料', () => {
+  it('被前提案件擋住時，步驟寫等哪一件生效', () => {
+    const blocked = PROTOTYPE_CASES.find((row) => row.blockedBy.length > 0)!;
+    expect(caseTables([blocked])[0].rows[0].values.step).toBe(`等${blocked.blockedBy[0]}生效`);
+  });
+
+  it('五種狀況各有自己的網址；不認得的值當成一般', () => {
+    for (const id of PROTOTYPE_SITUATIONS) expect(casesPrototype(id).situations?.current).toBe(id);
+    expect(casesPrototype('x').situations?.current).toBe('normal');
+    expect(casesPrototype('long').list?.tables?.[1].rows).toHaveLength(200);
+    expect(casesPrototype('empty').list?.tables?.every((t) => t.rows.length === 0)).toBe(true);
+    expect(casesPrototype('error').list?.status?.kind).toBe('error');
+  });
+
+  it('側欄的「案件」與每一列都留在原型裡，不連到正式的案件頁', () => {
+    const view = casesPrototype();
+    const selected = view.shell.menu.groups.flatMap((g) => g.items).find((item) => item.key === view.shell.selected);
+    expect(selected?.href).toBe(CASES_PROTOTYPE_HREF);
+    for (const row of view.list?.tables?.[1].rows ?? []) expect(row.href.startsWith(`${CASES_PROTOTYPE_HREF}/`)).toBe(true);
+  });
+
+  it('下一頁寫明尚未製作', () => {
+    expect(casePagePrototype(PROTOTYPE_CASES[0].id)).toMatchObject({ title: PROTOTYPE_CASES[0].title, pending: { title: '案件詳情尚未製作' } });
+    expect(casePagePrototype(NEW_CASE_ID)).toMatchObject({ title: '新增案件', pending: { title: '新增案件的表單尚未製作' } });
+  });
+});

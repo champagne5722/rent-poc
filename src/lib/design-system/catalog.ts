@@ -246,8 +246,19 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/templates/DashboardListTemplate.tsx',
     layer: 'templates',
     group: 'template',
-    summary: '應用組合的資料列表在 ReUI 尺寸下的樣子：整頁是 shadcn/ui 的 dashboard-01 外框，表格與分頁用 dashboard-01，搜尋、篩選與主要按鈕用 Tasks 範例的工具列。',
+    summary: '應用組合的資料列表在 ReUI 尺寸下的樣子：外框照 shadcn/ui 的 Dashboard 範例，標題、工具列、表格與分頁照 Tasks 範例。',
     guards: ['G1', 'G2', 'G4', 'G9', 'G14', 'G18'],
+    hidden: true,
+  },
+  {
+    id: 'prototype-template',
+    name: 'PrototypeTemplate',
+    label: '原型',
+    file: 'src/components/reui/templates/PrototypeTemplate.tsx',
+    layer: 'templates',
+    group: 'template',
+    summary: '假資料的頁面，最上面固定標示這是原型，可以切換沒有資料、載入失敗等狀況。',
+    guards: ['G1', 'G2', 'G4', 'G6'],
     hidden: true,
   },
   {
@@ -257,18 +268,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     file: 'src/components/reui/templates/DashboardShellTemplate.tsx',
     layer: 'templates',
     group: 'template',
-    summary: '應用組合的外框在 ReUI 尺寸下的樣子：整頁就是 shadcn/ui 的 dashboard-01 外框，加上一件案件的內容與右欄。',
-    guards: ['G1', 'G2', 'G4', 'G18'],
-    hidden: true,
-  },
-  {
-    id: 'showcase-bar',
-    name: 'ShowcaseBar',
-    label: '展示站的切換列',
-    file: 'src/components/reui/templates/ShowcaseBar.tsx',
-    layer: 'templates',
-    group: 'template',
-    summary: '應用組合的官方範例版放在內容最下面的一列：回設計系統的路、尺寸切換與勾選方式切換。',
+    summary: '應用組合的外框在 ReUI 尺寸下的樣子：整頁就是 shadcn/ui 的 Dashboard 範例外框，加上一件案件的內容與右欄。',
     guards: ['G1', 'G2', 'G4', 'G18'],
     hidden: true,
   },
@@ -369,6 +369,11 @@ export interface Composition {
 export const COMPOSITIONS: readonly Composition[] = [
   { id: 'shell', label: '外框', summary: '側欄、頁首、內容區與右欄放在一起的樣子，側欄有展開與收合兩種。', href: '/settings/design-system/compositions/shell' },
   { id: 'list', label: '資料列表', summary: '合約與應收款項的表格，有搜尋、篩選、排序與分頁，也能勾選多筆。', href: '/settings/design-system/compositions/list' },
+];
+
+/** 原型：假資料的頁面，給使用者確認畫面與操作，確認後才串接（#1222）。 */
+export const PROTOTYPES: readonly Composition[] = [
+  { id: 'cases', label: '案件列表', summary: '可以搜尋、篩選、排序與換頁的案件列表。內容是假資料。', href: '/settings/design-system/prototypes/cases' },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */

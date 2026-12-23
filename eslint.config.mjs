@@ -72,31 +72,27 @@ const baseImports = ["react", "next/link", "lucide-react", "class-variance-autho
 // blocks：shadcn/ui 官方範例的原始碼（#1222），另有自己的放行清單（officialBlockClasses）。
 export const designSystemScope = ["src/components/reui/templates/**", "src/components/reui/patterns/**", "src/components/reui/showcase/**", "src/components/reui/blocks/**"];
 
-// 官方範例原始碼的類別（shadcn-ui/ui b37b8de 的 dashboard-01 與 Tasks），值照原樣所以放行；其他原始值與任意值一律擋（G1）。
+// 官方範例原始碼的類別（官方工具裝的 sidebar-07，與 shadcn-ui/ui b37b8de 的 Tasks、dashboard-01 分頁籤），值照原樣所以放行；其他原始值與任意值一律擋（G1）。
 const officialBlockClasses = [
   // 官方原檔就有
-  "data-[slot=sidebar-menu-button]:p-1.5!",
   "**:data-[slot=badge]:rounded-full",
   "**:data-[slot=badge]:bg-muted-foreground/30",
   "**:data-[slot=badge]:px-1",
-  "group-data-[collapsible=icon]:hidden",
   "data-[state=open]:bg-sidebar-accent",
   "data-[state=open]:text-sidebar-accent-foreground",
   "data-[state=open]:bg-accent",
+  "data-[state=open]:bg-muted",
   "transition-[width,height]",
-  "group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)",
-  "data-[orientation=vertical]:h-4",
-  "max-w-[500px]",
+  "group-data-[state=open]/collapsible:rotate-90",
+  "group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
   "w-[200px]",
   "w-[150px]",
+  "w-[160px]",
+  "w-[70px]",
   "lg:w-[250px]",
-  // 和官方同值、換了寫法：原檔用 style 傳側欄寬與頁首高；筆數標籤原檔是 size-5，三位數會被裁掉
-  "[--header-height:calc(var(--spacing)*12)]",
-  "[--sidebar-width:calc(var(--spacing)*72)]!",
+  // 筆數標籤原檔是 size-5，三位數會被裁掉
   "**:data-[slot=badge]:h-5",
   "**:data-[slot=badge]:min-w-5",
-  // 我們加的：後台的 antd 全域樣式把連結染成主色，選單連結跟回外層字色
-  "[&_a:not([data-slot=button])]:text-inherit",
 ];
 
 const eslintConfig = defineConfig([
@@ -120,6 +116,8 @@ const eslintConfig = defineConfig([
     "src/components/reui/filters/**",
     "src/components/reui/cascader/**",
     "src/components/reui/hooks/**",
+    // shadcn/ui 官方工具裝的元件（ADR-0119）：不手改，由 official-components.guard.test.ts 守住。
+    "src/components/reui/official/**",
   ]),
   // 可用性基準（第 1 層，共用正本的 usability-baseline skill）：jsx-a11y 的 strict 規則，前台與後台的畫面都適用，不分框架。
   // components 把各框架的元件對應到原生元素，規則才認得 antd、shadcn/ui 與 Next 的 Button、Input、Link。
@@ -220,14 +218,22 @@ const eslintConfig = defineConfig([
       "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/components/reui/showcase/", "@/components/reui/blocks/", "@/lib/record-order", "./"] }],
     },
   },
-  // 官方範例原始碼（#1222）：G1 只放行官方原本的類別；G4 只匯入基礎元件、狀態標籤（ListRow）、範例與資料表的形狀，不碰業務模組。
+  // 應用組合的兩個版型與原型的版型用官方工具裝的元件（ADR-0119）。其他版型用不到，照上一條擋。
+  {
+    files: ["src/components/reui/templates/DashboardListTemplate.tsx", "src/components/reui/templates/DashboardShellTemplate.tsx", "src/components/reui/templates/PrototypeTemplate.tsx"],
+    plugins: { rent: rentPlugin },
+    rules: {
+      "rent/ds-layer-imports": ["error", { allow: ["react", "next/link", "next/navigation", "lucide-react", "@/components/reui/official/ui/", "@/components/reui/showcase/", "@/components/reui/blocks/", "./"] }],
+    },
+  },
+  // 官方範例原始碼（#1222）：G1 只放行官方原本的類別；G4 只匯入官方工具裝的元件（official/ui，ADR-0119）、狀態的型別（ListRow）、範例與資料表的形狀，不碰業務模組。
   {
     files: ["src/components/reui/blocks/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { rent: rentPlugin },
     rules: {
       "rent/ds-no-raw-values": ["error", { official: officialBlockClasses }],
-      "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/showcase/ShellPreview", "@/components/reui/templates/list-table", "./", "../tasks/"] }],
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports.filter((name) => name !== "@/components/reui/ui/"), "@/components/reui/official/ui/", "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/showcase/ShellPreview", "@/components/reui/templates/list-table", "./", "../tasks/"] }],
     },
   },
   // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。

@@ -38,45 +38,40 @@ const DENSITY_BUTTON = { comfortable: 36, compact: 28 } as const;
 const TOLERANCE = 1;
 
 /**
- * 應用組合的 ReUI 版（#1222）：整頁是 shadcn/ui 官方 dashboard-01 的外框，資料列表加 Tasks 的工具列。
- * 依據：使用者 2026-12-22「既然找了框架就直接用」，協調者定「以官方為準」（#1222 留言 7949169236），這兩頁的根字級是官方的 16px。
- * 下面的數字是官方頁（ui.shadcn.com 的 dashboard-01，nova 樣式）渲染後量到的值，不是自訂的目標值；每個值後面寫它在官方程式的出處。
- * 舊值（照展示站其他頁的 ReUI 尺寸）是頁首 56、頁首主要按鈕 40、預設按鈕與輸入框 36、資料列 44、文字最小 13、字重只有 400 與 600、工具列左緣對齊表頭文字（差 0）。
+ * 應用組合的 ReUI 版（#1222、ADR-0119）：外框是官方的 sidebar-07，資料列表照官方的 Tasks 範例，樣式是使用者選的官方設定 b27GcrRo。
+ * 下面的數字是在空白的對照專案（官方工具用同一個設定建立）裡，用官方原樣的兩頁量到的 CSS 像素（1334 寬，2026-12-23）。
+ * 官方原樣的截圖在 e2e/references/shadcn-b27GcrRo/。
  */
 const OFFICIAL = {
   /** 根字級：官方元件的 rem 以它為準。 */
   root: 16,
   /** 最小的字：群組標題與標籤的 text-xs。 */
   minText: 12,
-  /** 字重：一般 400、font-medium 500、組織名稱的 font-semibold 600。 */
+  /** 字重：一般 400、font-medium 500、頁面標題的 font-semibold 600。 */
   weights: ['400', '500', '600'],
-  /** 預設按鈕：Button 的 h-8。 */
+  /** 比對與截圖用的視窗：和官方原樣的截圖同寬。 */
+  view: { width: 1334, height: 900 },
+  /** 預設按鈕、下拉選單、輸入框、只有圖示的按鈕：h-8。 */
   control: 32,
-  /** 頁首高：page.tsx 的 --header-height，spacing×12。 */
-  header: 48,
-  /** 主要動作的按鈕高：size="sm"（Tasks 的 Add Task、dashboard-01 頁首的按鈕）。 */
-  primaryButton: 28,
-  /** 頁首左端的側欄開關離左緣 20（px-6 減 -ml-1），右端的按鈕離右緣 24（px-6）。site-header.tsx。 */
-  headerEdge: { left: 20, right: 24 },
-  /** 只有圖示的按鈕：資料表分頁列的 size-8。 */
-  icon: 32,
-  /** 輸入框：Tasks 的搜尋框 h-8。 */
-  input: 32,
-  /** 側欄寬：page.tsx 的 --sidebar-width，spacing×72。 */
-  sidebar: 288,
-  /** 右欄寬：官方沒有右欄，是這一頁加的（--aside-width）。 */
-  aside: 320,
+  /** 頁首高：h-16；側欄收成圖示時是 h-12。 */
+  header: 64,
+  headerCollapsed: 48,
+  /** 側欄開關離頁首左緣：px-4 扣掉 -ml-1。 */
+  headerEdge: { left: 12 },
+  /** 側欄寬：16rem，收成圖示時 3rem。含和內容區之間的 1px 線。 */
+  sidebar: 256,
+  sidebarCollapsed: 48,
   table: {
     /** 表頭：TableHead 的 h-10。 */
     head: 40,
-    /** 資料列：物件名稱是 variant="link" 的按鈕（32）加儲存格上下 p-2 與 1px 分隔線（dashboard-01 的 TableCellViewer）。 */
+    /** 資料列：列尾「⋯」按鈕（size-8）加儲存格上下 p-2 與 1px 分隔線。 */
     row: 49,
-    /** 工具列左緣到第一欄表頭文字：表格的 1px 外框加表頭的 px-2。 */
+    /** 工具列左緣到第一欄（勾選框）：表格的 1px 外框加表頭的 px-2。 */
     barToText: 9,
-    /** 分頁列的內側右緣比工具列右緣往內：分頁列的 px-4（data-table.tsx）。 */
-    footerInset: 16,
-    /** 欄名與內容：物件欄差 2px（欄名是 Tasks 的排序按鈕、內容是 1px 透明邊框的連結按鈕），其他欄差 1px；容許 0.5px。 */
-    align: 2.5,
+    /** 分頁列的內側右緣比工具列右緣往內：分頁列的 px-2。 */
+    footerInset: 8,
+    /** 欄名與內容的左緣最多差多少：官方的排序按鈕是 -ml-3 加 px-3 與 1px 透明邊框。 */
+    align: 1.5,
   },
 } as const;
 
@@ -92,47 +87,42 @@ interface PartSize {
   gap?: number;
   radius?: number;
 }
-/** 外框的元素：兩頁都有。值是官方頁量到的（2026-12-22，1440x900）。 */
+/** 外框的元素：兩頁都有。側欄的內容寬 255：256 扣掉 1px 的線。 */
 const OFFICIAL_SHELL_PARTS: readonly PartSize[] = [
-  { name: '側欄', selector: '[data-slot="sidebar-container"]', w: 288, pad: '8px' },
-  { name: '工作區卡片', selector: '[data-slot="sidebar-inset"]', radius: 14 },
-  { name: '組織名稱的按鈕', selector: '[data-slot="sidebar-header"] [data-slot="sidebar-menu-button"]', w: 256, h: 32, pad: '6px', gap: 8, radius: 8 },
-  { name: '組織名稱', selector: '[data-slot="sidebar-header"] [data-slot="sidebar-menu-button"] span', font: 16, weight: 600 },
-  { name: '選單群組', selector: '[data-slot="sidebar-group"]', w: 272, pad: '8px' },
-  { name: '選單群組標題', selector: '[data-slot="sidebar-group-label"]', w: 256, h: 32, font: 12, weight: 500, pad: '0px 8px', radius: 8 },
-  { name: '選單項目', selector: '[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"]:not([data-active="true"])', w: 256, h: 32, font: 14, weight: 400, pad: '8px', gap: 8, radius: 8 },
+  { name: '側欄', selector: '[data-slot="sidebar-container"]', w: 256, pad: '0px' },
+  { name: '工作區（貼齊，沒有圓角）', selector: '[data-slot="sidebar-inset"]', radius: 0 },
+  { name: '組織', selector: '[data-slot="sidebar-header"] [data-slot="sidebar-menu-button"]', w: 239, h: 48, font: 14, pad: '8px 12px', gap: 8, radius: 19.6 },
+  { name: '組織標誌', selector: '[data-slot="sidebar-header"] .aspect-square', w: 32, h: 32, radius: 14 },
+  { name: '組織名稱', selector: '[data-slot="sidebar-header"] span.font-medium', font: 14, weight: 500 },
+  { name: '選單群組', selector: '[data-slot="sidebar-group"]', w: 255, pad: '8px' },
+  { name: '選單群組標題', selector: '[data-slot="sidebar-group-label"]', w: 239, h: 32, font: 12, weight: 500, pad: '0px 12px', radius: 19.6 },
+  { name: '選單項目', selector: '[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"]:not([data-active="true"])', w: 239, h: 32, font: 14, weight: 400, gap: 8, radius: 19.6 },
   { name: '選單圖示', selector: '[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"] svg', w: 16, h: 16 },
-  { name: '使用者', selector: '[data-slot="sidebar-footer"] button', w: 256, h: 48, font: 14, weight: 400, pad: '8px', gap: 8, radius: 8 },
-  { name: '頁首', selector: '[data-slot="shell-header"]', h: 48 },
-  { name: '側欄開關', selector: '[data-slot="shell-header"] [data-slot="sidebar-trigger"]', w: 28, h: 28, radius: 8 },
-  { name: '頁首標題', selector: '[data-slot="shell-header"] h1', h: 24, font: 16, weight: 500 },
+  { name: '使用者', selector: '[data-slot="sidebar-footer"] button', w: 239, h: 48, font: 14, weight: 400, pad: '8px 10px 8px 12px', gap: 8, radius: 14 },
+  { name: '頁首', selector: '[data-slot="shell-header"]', h: 64, gap: 8 },
+  { name: '側欄開關', selector: '[data-slot="shell-header"] [data-slot="sidebar-trigger"]', w: 28, h: 28, radius: 18 },
+  { name: '頁首的分隔線', selector: '[data-slot="shell-header"] [data-slot="separator"]', w: 1, h: 16 },
+  { name: '麵包屑的上一層', selector: '[data-slot="breadcrumb-link"]', font: 14, weight: 400 },
+  { name: '麵包屑的這一頁', selector: '[data-slot="breadcrumb-page"]', h: 20, font: 14, weight: 400 },
+  { name: '頁面標題', selector: '[data-slot="page-heading"] h1', h: 32, font: 24, weight: 600 },
+  { name: '標題下的說明', selector: '[data-slot="page-heading"] p', h: 24, font: 16, weight: 400 },
 ];
-/** 資料列表的元素。 */
+/** 資料列表的元素：Tasks 範例有的才量。分頁籤取自 dashboard-01，兩份原始碼的一致由單元測試檢查。 */
 const OFFICIAL_LIST_PARTS: readonly PartSize[] = [
   ...OFFICIAL_SHELL_PARTS,
-  { name: '分頁籤列', selector: '[data-slot="tabs-list"]', h: 32, pad: '3px', radius: 10 },
-  { name: '選中的分頁籤', selector: '[data-slot="tabs-trigger"][data-state="active"]', h: 25, font: 14, weight: 500, pad: '2px 6px', gap: 6, radius: 8 },
-  { name: '未選的分頁籤', selector: '[data-slot="tabs-trigger"][data-state="inactive"]', h: 25, font: 14, weight: 500, pad: '2px 6px', gap: 6, radius: 8 },
-  { name: '分頁籤的筆數', selector: '[data-slot="tabs-trigger"] [data-slot="badge"]', h: 20, font: 12, weight: 500, pad: '2px 4px' },
-  // 複選篩選與「顯示欄位」：官方 Tasks 的原始碼在 size="sm" 外另寫 h-8（data-table-faceted-filter、data-table-view-options），所以是 32；Add Task 只有 size="sm"，是 28
-  { name: '工具列的按鈕', selector: '[data-slot="filter-bar"] .cn-button-variant-outline', h: 32, font: 12.8, weight: 500, gap: 4, radius: 8 },
-  { name: '主要按鈕', selector: '[data-slot="filter-bar"] .cn-button-variant-default', h: 28, font: 12.8, weight: 500, gap: 4, radius: 8 },
-  { name: '表格外框', selector: '[data-slot="tabs-content"] .rounded-lg.border:has(table)', radius: 10 },
+  { name: '搜尋框', selector: '[data-slot="filter-bar"] input', w: 250, h: 32, font: 14, weight: 400, pad: '4px 10px', radius: 18 },
+  { name: '篩選按鈕', selector: '[data-slot="filter-bar"] [data-facet]', h: 32, font: 14, weight: 500, pad: '0px 12px', gap: 4, radius: 18 },
+  { name: '顯示欄位', selector: '[data-slot="filter-bar"] button.ml-auto', h: 32, font: 14, weight: 500, pad: '0px 12px', gap: 4, radius: 18 },
+  { name: '主要按鈕', selector: '[data-slot="filter-bar"] a[data-variant="default"]', h: 32, font: 14, weight: 500, pad: '0px 12px', radius: 18 },
+  { name: '表格外框', selector: '[data-slot="tabs-content"] .rounded-md.border:has(table)', radius: 8 },
   { name: '表頭格', selector: 'thead th[data-kind]', h: 40, font: 14, weight: 500, pad: '0px 8px' },
+  { name: '排序按鈕', selector: 'thead th[data-kind] button', h: 32, font: 14, weight: 500, pad: '0px 12px', gap: 4, radius: 18 },
+  { name: '勾選框', selector: 'tbody [data-slot="checkbox"]', w: 16, h: 16, radius: 5 },
   { name: '資料格', selector: 'tbody td[data-kind="date"]', h: 49, font: 14, weight: 400, pad: '8px' },
-  { name: '名稱連結', selector: 'tbody td[data-kind="title"] a', h: 32, font: 14, weight: 500, pad: '0px', gap: 6 },
-  { name: '狀態標籤', selector: 'tbody [data-slot="badge"]', h: 20, font: 12, weight: 500, pad: '2px 6px' },
-  { name: '每頁筆數的名稱', selector: '[data-slot="list-footer"] [data-slot="label"]', font: 14, weight: 500, gap: 8 },
-  { name: '每頁筆數的選單', selector: '[data-slot="list-footer"] [data-slot="select-trigger"]', w: 80, h: 28, font: 14, weight: 400, pad: '8px 8px 8px 10px', gap: 6, radius: 8 },
-  { name: '換頁按鈕', selector: '[data-slot="list-footer"] .cn-button-size-icon', w: 32, h: 32, radius: 10 },
-];
-/** 外框示範的內容：官方的 Card。 */
-const OFFICIAL_CARD_PARTS: readonly PartSize[] = [
-  ...OFFICIAL_SHELL_PARTS,
-  { name: '卡片', selector: '[data-slot="shell-content"] [data-slot="card"]', font: 14, pad: '16px 0px', gap: 16, radius: 14 },
-  { name: '卡片標題', selector: '[data-slot="shell-content"] [data-slot="card-title"]', h: 22, font: 16, weight: 500 },
-  { name: '卡片內容', selector: '[data-slot="shell-content"] [data-slot="card-content"]', font: 14, weight: 400, pad: '0px 16px' },
-  { name: '主要按鈕', selector: '[data-slot="shell-header"] .cn-button-variant-default', h: 28, font: 12.8, weight: 500, gap: 4, radius: 8 },
+  { name: '物件名稱', selector: 'tbody td[data-kind="title"] .truncate', h: 20, font: 14, weight: 500 },
+  { name: '列尾的「⋯」', selector: 'tbody button:has(.sr-only)', w: 32, h: 32, radius: 18 },
+  { name: '每頁筆數的選單', selector: '[data-slot="list-footer"] [data-slot="select-trigger"]', w: 70, h: 32, font: 14, weight: 400, pad: '8px 12px', gap: 6, radius: 18 },
+  { name: '換頁按鈕', selector: '[data-slot="list-footer"] button[data-step="next"]', w: 32, h: 32, radius: 18 },
 ];
 
 /** 頁首與控制項的量測基準：展示站其他頁用 ReUI 尺寸，應用組合的 ReUI 版用官方原樣（OFFICIAL）。 */
@@ -146,8 +136,8 @@ interface Frame {
   /** 主要動作所在的區塊與按鈕高。 */
   primaryIn: string;
   primaryButton: number;
-  /** 頁首左右兩端到邊緣的距離。沒寫時左右相等。 */
-  edge?: { left: number; right: number };
+  /** 側欄開關到頁首左緣的距離。沒寫時頁首左右兩端相等。 */
+  edge?: { left: number };
   icon: number;
   input: number;
   /** 預設按鈕、下拉選單、輸入群組的高。 */
@@ -172,13 +162,13 @@ const REUI_FRAME: Frame = {
 };
 const OFFICIAL_SHELL: Frame = {
   header: '[data-slot="shell-header"]',
-  name: '[data-slot="shell-header"] h1',
+  name: '[data-slot="shell-header"] [data-slot="breadcrumb-page"]',
   separator: '[data-slot="shell-header"] [data-slot="separator"]',
-  primaryIn: '[data-slot="shell-header"]',
-  primaryButton: OFFICIAL.primaryButton,
+  primaryIn: '[data-slot="page-heading"]',
+  primaryButton: OFFICIAL.control,
   edge: OFFICIAL.headerEdge,
-  icon: OFFICIAL.icon,
-  input: OFFICIAL.input,
+  icon: OFFICIAL.control,
+  input: OFFICIAL.control,
   control: OFFICIAL.control,
   minText: OFFICIAL.minText,
   weights: OFFICIAL.weights,
@@ -260,17 +250,17 @@ function controlProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[
       const header = document.querySelector<HTMLElement>(f.header);
       const area = document.querySelector<HTMLElement>(f.primaryIn);
       if (!header || !area) return ['找不到頁首或主要動作的區塊'];
-      const mainButtons = Array.from(area.querySelectorAll<HTMLElement>('.cn-button-variant-default')).filter(visible);
+      const mainButtons = Array.from(area.querySelectorAll<HTMLElement>(':is(.cn-button-variant-default, [data-official] :is(a, button)[data-variant="default"])')).filter(visible);
       for (const el of mainButtons) {
         if (!near(el.offsetHeight, f.primaryButton)) out.push(`主要按鈕高 ${el.offsetHeight}px，應為 ${f.primaryButton}px：${name(el)}`);
         if (header.contains(el) && header.offsetHeight < el.offsetHeight + 16) out.push(`頁首列高 ${header.offsetHeight}px，容不下 ${el.offsetHeight}px 的按鈕加上下各 8px 留白`);
       }
       const live = (el: Element) => !el.closest('[inert], nextjs-portal');
       const inDensity = (el: Element) => Boolean(el.closest('[data-density]'));
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>('.cn-button-size-default')).filter((b) => visible(b) && live(b) && !area.contains(b) && !inDensity(b))) {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>(':is(.cn-button-size-default, [data-official] :is(a, button)[data-size="default"]:not([data-slot="sidebar-menu-button"]))')).filter((b) => visible(b) && live(b) && !area.contains(b) && !inDensity(b))) {
         if (!near(el.offsetHeight, control)) out.push(`預設按鈕高 ${el.offsetHeight}px，應為 ${control}px：${name(el)}`);
       }
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>('.cn-button-size-icon')).filter((b) => visible(b) && live(b))) {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>(':is(.cn-button-size-icon, [data-official] button[data-size="icon"])')).filter((b) => visible(b) && live(b))) {
         if (!near(el.offsetHeight, f.icon) || !near(el.offsetWidth, f.icon)) out.push(`只有圖示的按鈕 ${el.offsetWidth}x${el.offsetHeight}px，應為 ${f.icon}px 見方：${name(el)}`);
       }
       const fields = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=file]), [data-slot="native-select"], [data-slot="select-trigger"][data-size="default"]';
@@ -356,6 +346,8 @@ function dataTableProblems(page: Page, spec: TableSpec = REUI_TABLE): Promise<st
       if (Math.abs(headRow.getBoundingClientRect().height - head) > tolerance) out.add(`表頭高 ${headRow.getBoundingClientRect().height}px，應為 ${head}px`);
       // 看得到的字（狀態是標籤的外框）的左右緣
       const edges = (cell: Element): DOMRect | null => {
+        const checkbox = cell.querySelector('[data-slot="checkbox"]');
+        if (checkbox) return checkbox.getBoundingClientRect();
         const badge = cell.querySelector('[data-slot="badge"]');
         if (badge) return badge.getBoundingClientRect();
         const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode();
@@ -404,7 +396,11 @@ function dataTableProblems(page: Page, spec: TableSpec = REUI_TABLE): Promise<st
         if (links.length !== 1) out.add(`${name}有 ${links.length} 個連結，應為 1 個`);
         row.scrollIntoView({ block: 'center', behavior: 'instant' });
         const shown = row.getBoundingClientRect();
-        const hit = document.elementFromPoint(shown.right - 20, shown.top + shown.height / 2);
+        // 列尾有「⋯」選單時，選單自己點得到，選單左邊仍是整列的連結
+        const menu = row.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]');
+        const m = menu?.getBoundingClientRect();
+        if (m && !menu?.contains(document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2))) out.add(`${name}的「⋯」點不到`);
+        const hit = document.elementFromPoint((m?.left ?? shown.right) - 20, shown.top + shown.height / 2);
         if (!hit || hit.closest('a') !== links[0]) out.add(`${name}的右邊點到的不是這一列的連結`);
       });
       region.scrollTop = scrolled;
@@ -438,7 +434,7 @@ function statusColorProblems(colors: readonly [string, string][]): string[] {
  */
 function primaryProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[]> {
   return page.evaluate((where) => {
-    const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-template] .cn-button-variant-default')).filter((el) => el.getBoundingClientRect().width > 1 && !el.closest('[inert]'));
+    const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-template] :is(.cn-button-variant-default, [data-official] :is(a, button)[data-variant="default"])')).filter((el) => el.getBoundingClientRect().width > 1 && !el.closest('[inert]'));
     return [
       ...(shown.length > 1 ? [`主要動作有 ${shown.length} 個，至多 1 個`] : []),
       ...shown.filter((el) => !el.closest(where)).map((el) => `主要動作不在 ${where}：「${(el.textContent ?? '').trim()}」`),
@@ -491,10 +487,15 @@ async function focusProblems(page: Page, selectors: readonly string[]): Promise<
 
 /** 畫面文字與所有 title 沒有程式檔路徑、檢查代號與其他程式用語。規則只有一份：src/lib/ui-copy/banned.json 的 internal 組（#1133）。 */
 async function internalTextProblems(page: Page): Promise<string[]> {
-  const found = await page.evaluate(() => ({
-    lines: document.body.innerText.split('\n'),
-    titles: Array.from(document.querySelectorAll('[title]')).map((el) => el.getAttribute('title') ?? ''),
-  }));
+  const found = await page.evaluate(() => {
+    // 有 aria-label 的按鈕與連結，裡面的 sr-only 文字看不到也不會被讀出（官方的側欄開關）：改查它的 aria-label
+    const unread = Array.from(document.querySelectorAll<HTMLElement>(':is(button, a)[aria-label] > .sr-only'));
+    const before = unread.map((el) => el.style.display);
+    unread.forEach((el) => { el.style.display = 'none'; });
+    const lines = [...document.body.innerText.split('\n'), ...unread.map((el) => el.parentElement!.getAttribute('aria-label')!)];
+    unread.forEach((el, i) => { el.style.display = before[i]; });
+    return { lines, titles: Array.from(document.querySelectorAll('[title]')).map((el) => el.getAttribute('title') ?? '') };
+  });
   return [
     ...found.lines.flatMap((line) => copyHitsIn(line, [], 'internal').map((h) => `畫面文字：${line.slice(0, 60)}（${h.match}）`)),
     ...found.titles.flatMap((title) => copyHitsIn(title, [], 'internal').map((h) => `title：${title.slice(0, 60)}（${h.match}）`)),
@@ -524,7 +525,7 @@ function overflowProblems(page: Page): Promise<string[]> {
  * 有些頁的 h1 是 sr-only（頁首用麵包屑），看不見，這種頁只比 h2 與內文。縮放預覽（inert）與元件範例裡的標題不算。
  */
 function headingProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[]> {
-  return page.evaluate((bodySelector) => {
+  return page.evaluate(([bodySelector, titleSelector]) => {
     const out: string[] = [];
     const counted = (el: Element) => {
       const rect = el.getBoundingClientRect();
@@ -534,8 +535,8 @@ function headingProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[
       const style = getComputedStyle(el);
       return { size: parseFloat(style.fontSize), weight: Number(style.fontWeight), text: (el.textContent ?? '').trim().slice(0, 12) };
     };
-    const h1s = Array.from(document.querySelectorAll('h1')).filter(counted).map(read);
-    const h2s = Array.from(document.querySelectorAll('h2')).filter(counted).map(read);
+    const h1s = Array.from(document.querySelectorAll(titleSelector)).filter(counted).map(read);
+    const h2s = Array.from(document.querySelectorAll('h2')).filter((el) => counted(el) && !el.matches(titleSelector)).map(read);
     const region = document.querySelector('[data-scroll-region="workspace"]');
     const bodyEl = Array.from(document.querySelectorAll(bodySelector)).find(counted) ?? region;
     const body = bodyEl ? parseFloat(getComputedStyle(bodyEl).fontSize) : NaN;
@@ -552,7 +553,7 @@ function headingProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[
       if (!(h.size > body)) out.push(`頁面標題「${h.text}」${h.size}px 不大於內文 ${body}px`);
     }
     return out;
-  }, frame.body ?? '[data-slot="card-content"]');
+  }, [frame.body ?? '[data-slot="card-content"]', 'h1'] as const);
 }
 
 /**
@@ -567,7 +568,7 @@ async function officialPartProblems(page: Page, parts: readonly PartSize[], repo
       const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
       if (rootSize !== root) out.push(`根字級 ${rootSize}px，應為 ${root}px`);
       for (const part of list) {
-        const el = Array.from(document.querySelectorAll<HTMLElement>(part.selector)).find((e) => e.getBoundingClientRect().width > 1);
+        const el = Array.from(document.querySelectorAll<HTMLElement>(part.selector)).find((e) => e.getBoundingClientRect().width > 0.5);
         if (!el) {
           out.push(`${part.name}：找不到（${part.selector}）`);
           continue;
@@ -604,16 +605,8 @@ function headerEdgeProblems(page: Page, frame: Frame = REUI_FRAME): Promise<stri
     if (!header || !trigger) return ['找不到頁首、側欄開關或頁首右端'];
     const h = header.getBoundingClientRect();
     const left = trigger.getBoundingClientRect().left - h.left;
-    if (f.edge) {
-      // 官方的頁首：左端的側欄開關與右端最右邊的控制項各自離邊緣固定的距離。頁首右端沒有控制項時（資料列表）只量左端
-      const out: string[] = [];
-      if (Math.abs(left - f.edge.left) > tolerance) out.push(`頁首左端的側欄開關離左緣 ${left}px，應為 ${f.edge.left}px`);
-      const controls = Array.from(header.querySelectorAll<HTMLElement>('button, a, [role="button"]')).filter((el) => el !== trigger && el.getBoundingClientRect().width > 1);
-      const right = controls.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0];
-      const edge = right ? h.right - right.getBoundingClientRect().right : undefined;
-      if (edge !== undefined && Math.abs(edge - f.edge.right) > tolerance) out.push(`頁首右端離右緣 ${edge}px，應為 ${f.edge.right}px`);
-      return out;
-    }
+    // 官方的頁首：側欄開關離左緣固定的距離，右端沒有東西
+    if (f.edge) return Math.abs(left - f.edge.left) > tolerance ? [`頁首左端離左緣 ${left}px，應為 ${f.edge.left}px`] : [];
     const right = header.lastElementChild as HTMLElement | null;
     if (!right) return ['找不到頁首、側欄開關或頁首右端'];
     const edge = h.right - right.getBoundingClientRect().right;
@@ -655,8 +648,8 @@ function headerSeparatorProblems(page: Page, frame: Frame = REUI_FRAME): Promise
 }
 
 /**
- * 應用組合「外框」的 ReUI 版（#1222）：整頁就是官方 dashboard-01 的外框。看得到側欄、頁首、內容區、右欄，由左而右不重疊、不超出視窗；
- * 頁首 48px、側欄展開 288px（官方 page.tsx 的值，OFFICIAL）、右欄 320px；後台外框讓出位置（頁面只有一個側欄）；展開時每個選單項目的字完整。
+ * 應用組合「外框」的 ReUI 版（#1222）：整頁就是官方的 sidebar-07。看得到側欄、頁首、內容區、右欄，由左而右不重疊、不超出視窗；
+ * 頁首 64px、側欄展開 256px（OFFICIAL）；內容區貼齊側欄與視窗邊緣，不是浮動的卡片；後台外框讓出位置（頁面只有一個側欄）；展開時每個選單項目的字完整。
  */
 function shellProblems(page: Page): Promise<string[]> {
   return page.evaluate(([o, tolerance]) => {
@@ -666,16 +659,19 @@ function shellProblems(page: Page): Promise<string[]> {
     const [side, header, content, aside] = ['sidebar-container', 'shell-header', 'shell-content', 'shell-aside'].map(rect);
     if (!side || !header || !content || !aside || [side, header, content, aside].some((r) => r.width <= 1 || r.height <= 1)) return [...out, '側欄、頁首、內容區、右欄沒有全部看得到'];
     if (Math.abs(header.height - o.header) > tolerance) out.push(`頁首高 ${header.height}px，應為 ${o.header}px`);
-    if (Math.abs(aside.width - o.aside) > tolerance) out.push(`右欄寬 ${aside.width}px，應為 ${o.aside}px`);
     if (Math.abs(side.width - o.sidebar) > tolerance) out.push(`側欄寬 ${side.width}px，應為 ${o.sidebar}px`);
     if (side.right > content.left + tolerance || content.right > aside.left + tolerance || aside.right > window.innerWidth + tolerance) out.push('側欄、內容區、右欄互相重疊或超出視窗');
+    const inset = document.querySelector<HTMLElement>('[data-slot="sidebar-inset"]');
+    const work = inset?.getBoundingClientRect();
+    if (!inset || !work || Math.abs(work.left - side.right) > 0.5 || work.top > 0.5 || Math.abs(work.right - window.innerWidth) > 0.5 || Math.abs(work.bottom - window.innerHeight) > 0.5) out.push('內容區沒有貼齊側欄與視窗邊緣');
+    else if (getComputedStyle(inset).boxShadow !== 'none' || parseFloat(getComputedStyle(inset).borderTopLeftRadius) > 0) out.push('內容區有陰影或圓角，看起來像浮動的卡片');
     if (content.width < 280) out.push(`內容區只剩 ${content.width}px`);
     for (const label of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="sidebar-menu-button"] > span'))) if (label.scrollWidth > label.clientWidth + 1) out.push(`選單的字被裁掉：「${label.textContent}」`);
     return out;
   }, [OFFICIAL, TOLERANCE] as const);
 }
 
-/** 外框的狀態：內容是這個狀態的，沒有別的狀態；載入中與錯誤時頁首的主要按鈕停用。 */
+/** 外框的狀態：內容是這個狀態的，沒有別的狀態；載入中與錯誤時主要按鈕停用。 */
 function shellStateProblems(page: Page, state: 'normal' | 'loading' | 'error' | 'empty'): Promise<string[]> {
   return page.evaluate((want) => {
     const out: string[] = [];
@@ -685,19 +681,67 @@ function shellStateProblems(page: Page, state: 'normal' | 'loading' | 'error' | 
       const found = root.querySelector(`[data-slot="shell-content"] [data-slot="${slot}"]`) !== null;
       if (found !== (state === want)) out.push(`${found ? '出現' : '沒有'}「${state}」的內容，應為「${want}」`);
     }
-    const button = root.querySelector<HTMLButtonElement>('[data-slot="shell-header"] [data-variant="default"]');
+    const button = root.querySelector<HTMLButtonElement>('[data-slot="page-heading"] button[data-variant="default"]');
     const off = want === 'loading' || want === 'error';
-    if (!button || button.disabled !== off) out.push(`頁首的主要按鈕${off ? '應該停用' : '不該停用'}`);
+    if (!button || button.disabled !== off) out.push(`主要按鈕${off ? '應該停用' : '不該停用'}`);
     return out;
   }, state);
 }
 
-/** 在 1280 與 1440 寬各量一次，違規前面寫出是哪一個寬度。量完還原。 */
-async function atWidths(page: Page, measure: () => Promise<string[]>): Promise<string[]> {
+/**
+ * 手機寬度（390）：頁首與工具列的每個控制項都在內容的左右緣裡面，頁面不橫向捲動。
+ * 內容的右緣：資料列表是表格的外框，外框頁是標題那一列。
+ */
+function narrowEdgeProblems(page: Page): Promise<string[]> {
+  return page.evaluate((tolerance) => {
+    const out: string[] = [];
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth + 1) out.push(`頁面橫向溢出 ${doc.scrollWidth}px > ${doc.clientWidth}px`);
+    const heading = document.querySelector<HTMLElement>('[data-slot="page-heading"]');
+    if (!heading) return ['找不到標題'];
+    const table = document.querySelector<HTMLElement>('[data-slot="table-container"]')?.parentElement;
+    const right = (table ?? heading).getBoundingClientRect().right;
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>(':is([data-slot="shell-header"], [data-slot="page-heading"]) :is(a, button), [data-slot="filter-bar"] :is(a, button, input)'))) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 1 && rect.right > right + tolerance) out.push(`「${(el.textContent ?? '').trim() || el.getAttribute('aria-label')}」凸出內容右緣 ${(rect.right - right).toFixed(1)}px`);
+    }
+    return out;
+  }, TOLERANCE);
+}
+
+/** 主要按鈕在滑鼠停留時，字和底色的對比至少 4.5:1（WCAG 1.4.3）。axe 只量沒有停留的樣子，抓不到。 */
+async function hoverContrastProblems(page: Page): Promise<string[]> {
+  const out: string[] = [];
+  const buttons = page.locator('[data-template] :is(.cn-button-variant-default, [data-official] :is(a, button)[data-variant="default"]):visible');
+  for (let i = 0; i < (await buttons.count()); i += 1) {
+    await buttons.nth(i).hover();
+    const { text, ratio } = await buttons.nth(i).evaluate((el) => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      // 依序疊上頁面底色、按鈕底色、字色，讀出實際看到的顏色
+      const seen = (...layers: string[]) => {
+        for (const color of ['#fff', ...layers]) {
+          canvas.fillStyle = color;
+          canvas.fillRect(0, 0, 1, 1);
+        }
+        const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const style = getComputedStyle(el);
+      const [a, b] = [seen(style.backgroundColor), seen(style.backgroundColor, style.color)].sort((x, y) => y - x);
+      return { text: (el.textContent ?? '').trim(), ratio: (a + 0.05) / (b + 0.05) };
+    });
+    if (ratio < 4.5) out.push(`「${text}」滑鼠停留時的對比 ${ratio.toFixed(2)}，至少 4.5`);
+  }
+  await page.mouse.move(0, 0);
+  return out;
+}
+
+/** 在幾個寬度各量一次（預設 1280 與 1440；官方原樣的頁多量官方範例圖的 1334），違規前面寫出是哪一個寬度。量完還原。 */
+async function atWidths(page: Page, measure: () => Promise<string[]>, widths: readonly number[] = [1280, 1440]): Promise<string[]> {
   const original = page.viewportSize();
   const out: string[] = [];
   try {
-    for (const width of [1280, 1440]) {
+    for (const width of widths) {
       await page.setViewportSize({ width, height: original?.height ?? 900 });
       await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
       out.push(...(await measure()).map((p) => `${width} 寬：${p}`));
@@ -1009,6 +1053,8 @@ async function open(page: Page, route: string, ready: () => Promise<unknown>, fo
 /** 一頁的流程：先截圖，再跑共同量測與這一頁的量測，最後一次比對。截圖失敗也記成違規。 */
 async function checkPage(page: Page, route: string, ready: () => Promise<unknown>, shot: string, extra?: (found: Found) => Promise<void>, frame: Frame = REUI_FRAME): Promise<Found> {
   const found: Found = {};
+  // 官方原樣的頁用和官方範例圖同寬的視窗，截圖才能並排比對
+  if (frame !== REUI_FRAME) await page.setViewportSize(OFFICIAL.view);
   await open(page, route, ready, found);
   await gather(found, '截圖失敗', async () => {
     await fullPageShot(page, SHOT(shot));
@@ -1142,22 +1188,36 @@ const shellReady = (slot = 'shell-content') => () => operator.locator(`[data-tem
 test('應用組合「外框」（ReUI 版）：量測與截圖', async () => {
   const found = await checkPage(operator, `${SHELL}?${THEME}`, shellReady(), 'composition-shell', async (f) => {
     await gather(f, '外框的四個部分', () => atWidths(operator, () => shellProblems(operator)));
-    await gather(f, '和官方同一個尺寸', () => atWidths(operator, () => officialPartProblems(operator, OFFICIAL_CARD_PARTS, '外框')));
+    await gather(f, '和官方同一個尺寸', () => atWidths(operator, () => officialPartProblems(operator, OFFICIAL_SHELL_PARTS, '外框'), [1280, 1334, 1440]));
+    await gather(f, '滑鼠停留時的對比', () => hoverContrastProblems(operator));
+    await gather(f, '手機寬度', () => atWidths(operator, () => narrowEdgeProblems(operator), [390]));
     await gather(f, '主要動作', () => primaryProblems(operator, OFFICIAL_SHELL));
     await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
-    // 側欄收合照官方 offcanvas：用頁首的側欄開關收起，整條移出畫面，內容區變寬；再按一次回來
+    // 按開關收成圖示：側欄 48px、頁首 48px，圖示還在、滑鼠停留寫出名稱；點「設定」會先展開，看得到裡面的頁面
     await gather(f, '收合側欄', async () => {
       const out: string[] = [];
       const trigger = operator.locator('[data-slot="shell-header"] [data-slot="sidebar-trigger"]');
-      const width = () => operator.locator('[data-slot="shell-content"]').evaluate((el) => el.getBoundingClientRect().width);
-      const before = await width();
+      const size = (slot: string) => operator.locator(`[data-slot="${slot}"]`).first().evaluate((el) => ({ w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height }));
+      const cases = operator.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '案件' });
+      // 展開時看得到選單名稱，不再跳出同樣的提示。提示掛上去之後才判斷，不會因為還沒出現而誤過
+      await cases.hover();
+      await expect(operator.locator('[data-slot="tooltip-content"]')).toHaveCount(1);
+      await expect(operator.locator('[data-slot="tooltip-content"]')).toBeHidden();
+      await operator.mouse.move(700, 600);
       await trigger.click();
-      await expect(operator.locator('[data-slot="sidebar"][data-state="collapsed"]')).toHaveAttribute('data-collapsible', 'offcanvas');
-      const gap = await operator.locator('[data-slot="sidebar-gap"]').evaluate((el) => el.getBoundingClientRect().width);
-      if (gap > TOLERANCE) out.push(`收合後側欄還佔 ${gap}px`);
-      if (!((await width()) > before + OFFICIAL.sidebar - 2 * TOLERANCE - 16)) out.push(`收合後內容區沒有變寬：${before}px → ${await width()}px`);
-      await trigger.click();
+      await expect(operator.locator('[data-slot="sidebar"][data-state="collapsed"]')).toHaveAttribute('data-collapsible', 'icon');
+      await expect.poll(async () => (await size('sidebar-container')).w).toBe(OFFICIAL.sidebarCollapsed);
+      await expect.poll(async () => (await size('shell-header')).h).toBe(OFFICIAL.headerCollapsed);
+      out.push(...(await headerAlignProblems(operator, OFFICIAL_SHELL)), ...(await headerSeparatorProblems(operator, OFFICIAL_SHELL)));
+      // 收合時只剩圖示，文字本來就看不到，只量整頁有沒有橫向捲動
+      if (await operator.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)) out.push('收合後頁面橫向捲動');
+      if (!(await cases.locator('svg').isVisible())) out.push('收合後看不到選單圖示');
+      await cases.hover();
+      await expect(operator.locator('[data-slot="tooltip-content"]')).toContainText('案件');
+      await operator.mouse.move(700, 600);
+      await operator.getByRole('button', { name: '設定' }).click();
       await expect(operator.locator('[data-slot="sidebar"][data-state="expanded"]')).toHaveCount(1);
+      await expect(operator.locator('[data-slot="sidebar-menu-sub"] a').first()).toBeVisible();
       return out;
     });
   }, OFFICIAL_SHELL);
@@ -1181,6 +1241,8 @@ for (const [state, slot] of [
 
 const LIST = `${BASE}/compositions/list`;
 const footer = () => operator.locator('[data-slot="list-footer"] [role="status"]');
+/** 第幾頁（官方原樣的資料表）。 */
+const pageNumber = () => operator.locator('[data-slot="list-footer"]').getByText(/^第 \d+ 頁，共 \d+ 頁$/);
 const titles = () => operator.locator(`${TABLE_ROW} td[data-kind="title"]`).allTextContents();
 const openList = (query = ''): Promise<void> => open(operator, `${LIST}?${query}${query && '&'}${THEME}`, () => operator.locator(TABLE_ROW).first().waitFor());
 
@@ -1276,9 +1338,11 @@ test('列表示範（ReUI 版）：搜尋、篩選、排序、換頁、兩種空
 test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量測與截圖', async () => {
   const found = await checkPage(operator, `${LIST}?${THEME}`, () => operator.locator(TABLE_ROW).first().waitFor(), 'composition-list', async (f) => {
     await gather(f, '資料表', () => atWidths(operator, () => dataTableProblems(operator, OFFICIAL.table)));
-    await gather(f, '和官方同一個尺寸', () => atWidths(operator, () => officialPartProblems(operator, OFFICIAL_LIST_PARTS, '資料列表')));
+    await gather(f, '和官方同一個尺寸', () => atWidths(operator, () => officialPartProblems(operator, OFFICIAL_LIST_PARTS, '資料列表'), [1280, 1334, 1440]));
+    await gather(f, '滑鼠停留時的對比', () => hoverContrastProblems(operator));
+    await gather(f, '手機寬度', () => atWidths(operator, () => narrowEdgeProblems(operator), [390]));
     await gather(f, '1280 與 1440 寬的溢出', () => atWidths(operator, () => overflowProblems(operator)));
-    await gather(f, '鍵盤焦點', () => focusProblems(operator, [...TABLE_CONTROLS, '[data-slot="mode-switch"] a']));
+    await gather(f, '鍵盤焦點', () => focusProblems(operator, [...TABLE_CONTROLS, 'tbody [data-slot="dropdown-menu-trigger"]']));
     await gather(f, '狀態與停用', () => listStateProblems(operator, 'normal'));
     await gather(f, '主要動作', () => primaryProblems(operator, OFFICIAL_LIST));
   }, OFFICIAL_LIST);
@@ -1287,7 +1351,7 @@ test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量
     const toolbarTop = () => operator.locator('[data-slot="filter-bar"]').evaluate((el) => el.getBoundingClientRect().top);
     const before = await toolbarTop();
     await operator.getByRole('tab', { name: /應收款項/ }).click();
-    await expect(footer()).toHaveText('共 200 筆，第 1 到 10 筆');
+    await expect(footer()).toHaveText('已選 0 筆，共 200 筆');
     const inner: Found = {};
     // 沒選中的分頁內容不佔位置（#1222）
     await gather(inner, '切換分頁後工具列的位置', async () => {
@@ -1307,7 +1371,7 @@ test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量
     // 換頁也回到頂端
     await region.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
     await operator.getByRole('button', { name: '下一頁' }).click();
-    await expect(footer()).toHaveText('共 200 筆，第 51 到 100 筆');
+    await expect(pageNumber()).toHaveText('第 2 頁，共 4 頁');
     await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBe(0);
     await operator.getByRole('button', { name: '上一頁' }).click();
     await gather(inner, '一頁 50 筆的資料表', () => atWidths(operator, () => dataTableProblems(operator, OFFICIAL.table)));
@@ -1344,17 +1408,49 @@ for (const [state, shot, ready] of [
   });
 }
 
-test('應用組合「資料列表」：勾選多筆的切換、全選、批次操作與截圖', async () => {
-  const boxes = operator.locator('[data-template="list"] [data-slot="checkbox"]');
+test('應用組合「資料列表」：第一次按下一頁就換頁、列尾的「⋯」進詳情', async () => {
   await openList();
-  await expect(boxes).toHaveCount(0);
-  // 切換寫在網址，重新整理後不變
-  await operator.getByRole('navigation', { name: '勾選方式' }).getByRole('link', { name: '可勾選多筆' }).click();
-  await operator.waitForURL((url) => url.searchParams.get('select') === 'multi' && url.searchParams.get('theme') === 'reui');
-  await operator.reload();
-  await expect(boxes).toHaveCount(11);
-  // 重新開一次：open 會關掉轉場，下面的量測才準
-  await openList('select=multi');
+  const first = await titles();
+  // 開頁後第一個動作就是換頁：先做別的動作的話，抓不到「第一次按沒反應」（#1222）
+  await operator.getByRole('button', { name: '下一頁' }).click();
+  await expect(pageNumber()).toHaveText('第 2 頁，共 3 頁');
+  expect(await titles()).not.toEqual(first);
+  await operator.getByRole('button', { name: '上一頁' }).click();
+  await expect(pageNumber()).toHaveText('第 1 頁，共 3 頁');
+
+  // 列尾的選單：只有這一列真的能做的事；打開不進詳情
+  await operator.getByRole('button', { name: '信義路三段 120 號 5 樓的操作' }).click();
+  await expect(operator.getByRole('menuitem')).toHaveText(['查看']);
+  expect(new URL(operator.url()).pathname).toBe(LIST);
+  await operator.getByRole('menuitem', { name: '查看' }).click();
+  await operator.waitForURL((url) => url.pathname === `${BASE}/templates/info`);
+});
+
+test('應用組合：左下角的使用者選單每一項都有作用', async () => {
+  const user = operator.locator('[data-slot="sidebar-footer"] button');
+  const item = (name: string) => operator.getByRole('menuitem', { name });
+  // 不真的登出：其他測試共用同一個登入狀態
+  let answer = 500;
+  await operator.route('**/api/auth/logout', (route) => route.fulfill({ status: answer, json: {} }));
+  await operator.route('**/login', (route) => route.fulfill({ contentType: 'text/html', body: '<title>login</title>' }));
+  await openList();
+  await user.click();
+  await expect(operator.getByRole('menuitem')).toHaveText(['通知', '登出']);
+  await expect(item('通知')).toHaveAttribute('href', '/notifications');
+  // 登出失敗：原地寫出原因，可以再按一次
+  await item('登出').click();
+  // 只取寫著失敗原因的那一個：Next 的路由宣告元素（next-route-announcer）也是 role=alert
+  await expect(operator.getByRole('alert').filter({ hasText: '沒有登出成功' })).toHaveText('沒有登出成功，請再試一次。');
+  answer = 200;
+  await item('登出').click();
+  await operator.waitForURL((url) => url.pathname === '/login');
+});
+
+test('應用組合「資料列表」：勾選多筆、全選、批次操作與截圖', async () => {
+  await operator.setViewportSize(OFFICIAL.view);
+  // 照官方範例，每一列都有勾選框，不用切換
+  await openList();
+  await expect(operator.locator('[data-template="list"] [data-slot="checkbox"]')).toHaveCount(11);
 
   const all = operator.getByRole('checkbox', { name: '選取這一頁' });
   // 已選幾筆寫在分頁列左邊（dashboard-01 的「n of m row(s) selected.」），批次動作接在後面，有選的時候才出現（#1222）
@@ -1437,7 +1533,7 @@ test.describe('自我檢查', () => {
         const style = getComputedStyle(b);
         return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && style.display !== 'none';
       };
-      const el = Array.from(document.querySelectorAll<HTMLElement>('.cn-button-size-default')).find((b) => shown(b) && !b.closest('[inert], [data-density], nextjs-portal') && !header?.contains(b));
+      const el = Array.from(document.querySelectorAll<HTMLElement>(':is(.cn-button-size-default, [data-official] :is(a, button)[data-size="default"]:not([data-slot="sidebar-menu-button"]))')).find((b) => shown(b) && !b.closest('[inert], [data-density], nextjs-portal') && !header?.contains(b));
       el?.setAttribute('data-selfcheck', 'button');
       return Boolean(el);
     });
@@ -1520,9 +1616,9 @@ test.describe('自我檢查', () => {
   test('只有圖示的按鈕與預設按鈕同高', async () => {
     await open(operator, `${BASE}/components/button?${THEME}`, () => operator.getByRole('heading', { level: 2, name: '尺寸' }).waitFor());
     expect.soft((await controlProblems(operator)).filter((p) => p.includes('只有圖示')), '正常的頁面不該有違規').toEqual([]);
-    const count = await operator.locator('.cn-button-size-icon').count();
+    const count = await operator.locator(':is(.cn-button-size-icon, [data-official] button[data-size="icon"])').count();
     expect.soft(count, '按鈕的尺寸段找不到只有圖示的按鈕（自我檢查的前提）').toBeGreaterThan(0);
-    await setStyle('.cn-button-size-icon', 'height:30px;width:30px');
+    await setStyle(':is(.cn-button-size-icon, [data-official] button[data-size="icon"])', 'height:30px;width:30px');
     expect.soft((await controlProblems(operator)).some((p) => p.includes('只有圖示')), '只有圖示的按鈕高度不對沒被抓到').toBe(true);
   });
 
@@ -1585,7 +1681,7 @@ test.describe('自我檢查', () => {
     expect.soft(await headerSeparatorProblems(operator), '少了分隔線沒被抓到').toEqual(['頁首沒有分隔線']);
   });
 
-  test('外框（官方 dashboard-01 整頁）：四個部分與寬度', async () => {
+  test('外框（官方 sidebar-07 整頁）：四個部分與寬度', async () => {
     await open(operator, `${SHELL}?${THEME}`, shellReady());
     expect.soft(await shellProblems(operator), '正常的外框不該有違規').toEqual([]);
     const has = async (needle: string) => (await shellProblems(operator)).some((p) => p.includes(needle));
@@ -1593,47 +1689,48 @@ test.describe('自我檢查', () => {
     await setStyle(part('shell-aside'), 'display:none');
     expect.soft(await has('沒有全部看得到'), '少了右欄沒被抓到').toBe(true);
     await clearStyle(part('shell-aside'));
-    await setStyle(part('shell-aside'), 'width:200px');
-    expect.soft(await has('右欄寬'), '右欄寬度不對沒被抓到').toBe(true);
-    await clearStyle(part('shell-aside'));
     await setStyle(part('shell-header'), 'height:56px');
     expect.soft(await has('頁首高'), '頁首用舊的 56px 沒被抓到').toBe(true);
     await clearStyle(part('shell-header'));
-    await setStyle(part('sidebar-container'), 'width:256px');
-    expect.soft(await has('側欄寬'), '側欄不是官方的 288px 沒被抓到').toBe(true);
+    await setStyle(part('sidebar-container'), 'width:288px');
+    expect.soft(await has('側欄寬'), '側欄用舊的 288px 沒被抓到').toBe(true);
     await clearStyle(part('sidebar-container'));
     await setStyle(part('shell-content'), 'margin-right:-80px;margin-left:80px');
     expect.soft(await has('互相重疊'), '內容區蓋到右欄沒被抓到').toBe(true);
     await clearStyle(part('shell-content'));
+    await setStyle(part('sidebar-inset'), 'margin:8px');
+    expect.soft(await has('沒有貼齊'), '內容區四周留白沒被抓到').toBe(true);
+    await clearStyle(part('sidebar-inset'));
+    await setStyle(part('sidebar-inset'), 'border-radius:14px');
+    expect.soft(await has('浮動的卡片'), '內容區有圓角沒被抓到').toBe(true);
+    await clearStyle(part('sidebar-inset'));
     // 後台外框沒有讓出位置：多一個側欄外框
     await operator.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { hidden: true, innerHTML: '<div data-slot="sidebar-wrapper"></div>' })));
     expect.soft(await has('沒有讓出位置'), '兩層外框沒被抓到').toBe(true);
     expect.soft((await atWidths(operator, () => shellProblems(operator))).some((p) => p.startsWith('1280 寬')), '沒有在 1280 寬量').toBe(true);
   });
 
-  test('官方原樣的頁：頁首兩端、分隔線、主要按鈕、輸入框與圖示按鈕照官方的值', async () => {
+  test('官方原樣的頁：頁首左端、分隔線、主要按鈕、輸入框與圖示按鈕照官方的值', async () => {
     await open(operator, `${SHELL}?${THEME}`, shellReady());
     expect.soft(await headerEdgeProblems(operator, OFFICIAL_SHELL), '正常的頁首不該有違規').toEqual([]);
-    expect.soft(await headerSeparatorProblems(operator, OFFICIAL_SHELL), '正常的分隔線不該有違規').toEqual([]);
+    expect.soft(await headerSeparatorProblems(operator, OFFICIAL_SHELL), '正常的頁首不該有違規').toEqual([]);
     expect.soft(await controlProblems(operator, OFFICIAL_SHELL), '正常的外框不該有違規').toEqual([]);
-    await setStyle('[data-slot="shell-header"] > div', 'padding-right:12px');
-    expect.soft((await headerEdgeProblems(operator, OFFICIAL_SHELL)).length, '頁首右端離邊緣不是 24px 沒被抓到').toBeGreaterThan(0);
+    await setStyle('[data-slot="shell-header"] > div', 'padding-left:24px');
+    expect.soft((await headerEdgeProblems(operator, OFFICIAL_SHELL)).length, '頁首左端離邊緣不對沒被抓到').toBeGreaterThan(0);
     await clearStyle('[data-slot="shell-header"] > div');
-    // 展示站其他頁的規則（左右相等）套在官方頁首上會報錯：兩種基準確實不同
-    expect.soft((await headerEdgeProblems(operator, { ...OFFICIAL_SHELL, edge: undefined })).length, '左右相等的規則量不出官方的 20／24px').toBeGreaterThan(0);
-    await setStyle('[data-slot="shell-header"] .cn-button-variant-default', 'height:40px');
-    expect.soft((await controlProblems(operator, OFFICIAL_SHELL)).some((p) => p.includes('應為 28px')), '頁首主要按鈕用舊的 40px 沒被抓到').toBe(true);
-    await clearStyle('[data-slot="shell-header"] .cn-button-variant-default');
+    await setStyle('[data-slot="page-heading"] button', 'height:40px');
+    expect.soft((await controlProblems(operator, OFFICIAL_SHELL)).some((p) => p.includes('應為 32px')), '主要按鈕用舊的 40px 沒被抓到').toBe(true);
+    await clearStyle('[data-slot="page-heading"] button');
 
     await openList();
     expect.soft(await controlProblems(operator, OFFICIAL_LIST), '正常的資料列表不該有違規').toEqual([]);
     await setStyle('[data-slot="filter-bar"] input', 'height:36px');
     expect.soft((await controlProblems(operator, OFFICIAL_LIST)).some((p) => p.includes('應為 32px')), '搜尋框用舊的 36px 沒被抓到').toBe(true);
     await clearStyle('[data-slot="filter-bar"] input');
-    await setStyle('[data-slot="list-footer"] .cn-button-size-icon', 'width:36px;height:36px');
+    await setStyle('[data-slot="list-footer"] :is(.cn-button-size-icon, [data-official] button[data-size="icon"])', 'width:36px;height:36px');
     expect.soft((await controlProblems(operator, OFFICIAL_LIST)).some((p) => p.includes('只有圖示')), '分頁按鈕用舊的 36px 沒被抓到').toBe(true);
-    await clearStyle('[data-slot="list-footer"] .cn-button-size-icon');
-    await setStyle('[data-slot="filter-bar"] .cn-button-variant-default', 'height:40px');
+    await clearStyle('[data-slot="list-footer"] :is(.cn-button-size-icon, [data-official] button[data-size="icon"])');
+    await setStyle('[data-slot="filter-bar"] :is(.cn-button-variant-default, [data-official] :is(a, button)[data-variant="default"])', 'height:40px');
     expect.soft((await controlProblems(operator, OFFICIAL_LIST)).some((p) => p.includes('主要按鈕高')), '工具列的主要按鈕高度不對沒被抓到').toBe(true);
   });
 
@@ -1646,13 +1743,25 @@ test.describe('自我檢查', () => {
       ['[data-slot="sidebar-group-label"]', 'font-size:13px', '選單群組標題：字級', '群組標題用舊的 13px'],
       ['thead th[data-kind]', 'font-weight:600', '表頭格：字重', '表頭用舊的 600'],
       ['tbody td[data-kind="date"]', 'padding:0 12px', '資料格：內距', '儲存格用舊的內距'],
-      ['[data-slot="tabs-list"]', 'height:36px', '分頁籤列：高', '分頁籤列高度不對'],
-      ['[data-slot="filter-bar"] .cn-button-variant-outline', 'font-size:13px', '工具列的按鈕：字級', '小按鈕用舊的 13px'],
+      ['[data-slot="shell-header"]', 'height:49px', '頁首：高', '頁首用舊的 49px'],
+      ['[data-slot="filter-bar"] [data-facet]', 'font-size:12.8px', '篩選按鈕：字級', '小按鈕用舊的 12.8px'],
+      ['[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"]:not([data-active="true"])', 'border-radius:8px', '選單項目：圓角', '選單項目用舊的圓角'],
     ] as const) {
       await setStyle(selector, css);
       expect.soft(await has(needle), `${why}沒被抓到`).toBe(true);
       await clearStyle(selector);
     }
+    // 滑鼠停留的對比與手機寬度的右緣：改回原本的錯，要抓得到
+    expect.soft(await hoverContrastProblems(operator), '正常的按鈕不該有違規').toEqual([]);
+    await setStyle('[data-slot="filter-bar"] :is(.cn-button-variant-default, [data-official] :is(a, button)[data-variant="default"])', 'background-color:rgb(126, 136, 219)');
+    expect.soft((await hoverContrastProblems(operator)).length, '停留時對比 3.27 沒被抓到').toBe(1);
+    await clearStyle('[data-slot="filter-bar"] :is(.cn-button-variant-default, [data-official] :is(a, button)[data-variant="default"])');
+    await operator.setViewportSize({ width: 390, height: 900 });
+    expect.soft(await narrowEdgeProblems(operator), '正常的手機寬度不該有違規').toEqual([]);
+    await setStyle('[data-slot="filter-bar"] :is(.cn-button-variant-default, [data-official] :is(a, button)[data-variant="default"])', 'margin-right:-11px');
+    expect.soft((await narrowEdgeProblems(operator)).some((p) => p.includes('凸出')), '按鈕凸出 11px 沒被抓到').toBe(true);
+    await clearStyle('[data-slot="filter-bar"] :is(.cn-button-variant-default, [data-official] :is(a, button)[data-variant="default"])');
+    await operator.setViewportSize(OFFICIAL.view);
     expect.soft(await officialPartProblems(operator, [{ name: '不存在', selector: '[data-slot="nope"]' }]), '找不到的元素沒被抓到').toEqual([expect.stringContaining('找不到')]);
     // 官方的根字級只在官方原樣的頁，展示站其他頁維持 14px
     await openTokens();
@@ -1787,6 +1896,7 @@ test.describe('自我檢查', () => {
     await broken(`${cell('amount')} > *`, 'font-variant-numeric:normal', '等寬數字');
     await broken('[data-template="list"] [data-slot="table"]', 'min-width:3000px', '表格比容器寬');
     await broken(`${TABLE_ROW} a`, 'position:relative', '點到的不是');
+    await broken(`${TABLE_ROW} [data-slot="dropdown-menu-trigger"]`, 'pointer-events:none', '「⋯」點不到');
     await broken('[data-template="list"] [data-slot="filter-bar"]', 'padding-left:9px', '工具列左緣');
     await broken('[data-template="list"] [data-slot="filter-bar"]', 'padding-right:16px', '工具列右緣');
     const wrongText = async (selector: string, text: string, needle: string) => {

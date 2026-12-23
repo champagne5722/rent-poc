@@ -1,18 +1,21 @@
 "use client"
 
-// 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/registry/bases/radix/blocks/dashboard-01/components/data-table.tsx
+// 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/dashboard/components/data-table.tsx
 // 授權：MIT，Copyright (c) 2023 shadcn
-// 和原檔不同的地方（#1222）。版面（分頁籤列、外框、表頭、分頁列）、class 與間距照原檔：
-//   import 改指 @/components/reui/ui；IconPlaceholder 換成同名的 lucide 圖示；不用 zod，資料的形狀是 templates/list-table.ts 的 ListTableData。
+//   與 https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/tasks/components/data-table.tsx（同授權）
+// 分頁籤列照 Dashboard 範例；表格的外框、白底表頭、列高、勾選欄、列尾的「⋯」與分頁列照 Tasks 範例（官方範例圖就是這兩頁）。
+// 和原檔不同的地方（#1222）：
+//   元件用官方工具裝進來的那一組（@/components/reui/official/ui，做法見 docs/agents/ui.md）；IconPlaceholder 換成同名的 lucide 圖示；不用 zod，資料的形狀是 templates/list-table.ts 的 ListTableData。
 //   features 用 Tasks 的那一份（多了篩選的選項筆數），工具列用 Tasks 的 data-table-toolbar，放在表格上面。
 //   分頁籤是傳進來的幾張資料表（合約、應收款項），每張有自己的工具列、排序、篩選、勾選與分頁；切換分頁不清掉另一張的條件。
 //   分頁籤上的筆數標籤原檔是 size-5（20px 見方），三位數會被裁掉，改成高 20px、最小寬 20px。
-//   拿掉的互動：拖曳排序（@dnd-kit）、列內的 Target 與 Limit 輸入框、Reviewer 的下拉指派、每列的「⋮」選單、
+//   列尾的「⋯」（Tasks 的 data-table-row-actions）只放這一列真的能做的事：查看（連到詳情）。原檔的 Edit、Make a copy、Labels、Delete 沒有對應的功能。
+//   拿掉的互動：拖曳排序（@dnd-kit）、列內的 Target 與 Limit 輸入框、Reviewer 的下拉指派、
 //     點標題開的抽屜（Drawer 與圖表）、Add Section。建立的動作（action）照 Tasks 放在工具列右端。
 //   Customize Columns 換成 Tasks 工具列的「顯示欄位」選單（data-table-view-options），放在工具列右邊；欄位寫 hidden 的預設不顯示。
-//   欄位依種類畫：物件名稱照原檔 TableCellViewer 的外觀（variant="link" 的按鈕），但它是換頁的連結，範圍蓋滿整列，是這一列唯一的連結；狀態用狀態標籤（顏色和其他頁相同）；金額靠右、有千分位與「元」。
-//   物件名稱太長時截短（Tasks 範例的 max-w-[500px] truncate），滑鼠移到那一列或鍵盤聚焦時，提示寫出被截短的全文；離開後自己收起。
-//   勾選欄只在可勾選多筆時有，勾選框外包 24px 見方的 label（點擊範圍到 24px）；分頁列左邊寫已選幾筆（照原檔只算符合目前條件的列），有選的時候接著放批次動作。沒有勾選時寫共幾筆、這一頁是第幾到第幾筆。
+//   欄位依種類畫：物件名稱是換頁的連結，範圍蓋滿整列，是這一列唯一的連結；狀態用狀態標籤（status-tag.tsx）；金額靠右、有千分位與「元」。
+//   物件名稱太長時截短（max-w-md，448px；Tasks 範例是 500px，多了承租人與金額兩欄，1280 寬的螢幕放不下），滑鼠移到那一列或鍵盤聚焦時，提示寫出被截短的全文；離開後自己收起。
+//   勾選框外包 24px 見方的 label（點擊範圍到 24px）；分頁列左邊寫已選幾筆（照原檔只算符合目前條件的列），有選的時候接著放批次動作。沒有勾選時寫共幾筆、這一頁是第幾到第幾筆。
 //   搜尋與排序的規則用版型的那一份（templates/list-table.ts 的 matchesSearch、compareValues、secondSort），這裡不另寫。
 //   排序：資料表寫了第二順序（thenBy）時，換排序後也一直排在最後。
 //   換每頁筆數或換頁後，捲回清單的頂端（原本停在清單底部）。
@@ -35,19 +38,25 @@ import {
   ChevronRightIcon,
   ChevronsLeftIcon,
   ChevronsRightIcon,
+  MoreHorizontalIcon,
 } from "lucide-react"
 
-import { StatusBadge } from "@/components/reui/patterns/ListRow"
-import { Badge } from "@/components/reui/ui/badge"
-import { Button } from "@/components/reui/ui/button"
-import { Checkbox } from "@/components/reui/ui/checkbox"
+import { Badge } from "@/components/reui/official/ui/badge"
+import { Button } from "@/components/reui/official/ui/button"
+import { Checkbox } from "@/components/reui/official/ui/checkbox"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/reui/official/ui/dropdown-menu"
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
-} from "@/components/reui/ui/empty"
-import { Label } from "@/components/reui/ui/label"
+} from "@/components/reui/official/ui/empty"
+import { Label } from "@/components/reui/official/ui/label"
 import {
   Select,
   SelectContent,
@@ -55,8 +64,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/reui/ui/select"
-import { Skeleton } from "@/components/reui/ui/skeleton"
+} from "@/components/reui/official/ui/select"
+import { Skeleton } from "@/components/reui/official/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -64,18 +73,18 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/reui/ui/table"
+} from "@/components/reui/official/ui/table"
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@/components/reui/ui/tabs"
+} from "@/components/reui/official/ui/tabs"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/reui/ui/tooltip"
+} from "@/components/reui/official/ui/tooltip"
 import {
   cellText,
   compareValues,
@@ -90,9 +99,10 @@ import {
 import {
   DataTableColumnHeader,
   primarySort,
-} from "../tasks/data-table-column-header"
-import { features, type TasksTableFeatures } from "../tasks/data-table-features"
-import { DataTableToolbar } from "../tasks/data-table-toolbar"
+} from "./data-table-column-header"
+import { features, type TasksTableFeatures } from "./data-table-features"
+import { DataTableToolbar } from "./data-table-toolbar"
+import { StatusTag } from "./status-tag"
 
 export interface DataTableSelection {
   actions: readonly { id: string; label: string; /** 按了之後顯示的話。 */ doneText: string }[]
@@ -167,14 +177,15 @@ function TitleLink({ href, title }: { href: string; title: string }) {
         onPointerEnter={keepTip}
         onPointerLeave={closeTipSoon}
       >
-        {/* 外觀照原檔的 TableCellViewer（variant="link" 的按鈕），點了換頁到詳情，不開抽屜 */}
+        {/* 字照 Tasks 的 Title 欄（一般文字色、font-medium、太長時截短）；點了換頁到詳情，不開抽屜 */}
         <Button
           asChild
           variant="link"
-          className="w-fit px-0 text-left text-foreground after:absolute after:inset-0 focus-visible:ring-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          size="sm"
+          className="w-fit px-0 text-left text-foreground hover:text-foreground after:absolute after:inset-0 focus-visible:ring-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         >
           <Link ref={ref} href={href} prefetch={false}>
-            <span data-clip className="max-w-[500px] truncate font-medium">
+            <span data-clip className="max-w-md truncate font-medium">
               {title}
             </span>
           </Link>
@@ -199,8 +210,7 @@ function CellValue({ column, row }: { column: ListColumn; row: ListTableRow }) {
   const value = row.values[column.key]
   if (column.kind === "title") return <TitleLink href={row.href} title={cellText(value)} />
   if (value === undefined) return null
-  // 內距照原檔的 Badge（px-1.5），顏色用後台的業務狀態
-  if (typeof value === "object") return <StatusBadge status={value} className="px-1.5" />
+  if (typeof value === "object") return <StatusTag status={value} />
   if (column.kind === "days")
     return (
       <span
@@ -228,6 +238,31 @@ function CellValue({ column, row }: { column: ListColumn; row: ListTableRow }) {
   return <span>{value}</span>
 }
 
+/** 列尾的「⋯」：這一列能做的事。蓋在整列連結的上面。 */
+function RowActions({ href, title }: { href: string; title: string }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative z-10 size-8 data-[state=open]:bg-muted"
+        >
+          <MoreHorizontalIcon aria-hidden />
+          <span className="sr-only">{title}的操作</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-[160px]">
+        <DropdownMenuItem asChild>
+          <Link href={href} prefetch={false}>
+            查看
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function buildColumns(
   data: ListTableData,
   selectable: boolean,
@@ -236,9 +271,10 @@ function buildColumns(
   const titleColumn = data.columns.find((c) => c.kind === "title")
   const select: ColumnDef<TasksTableFeatures, ListTableRow> = {
     id: "select",
-    // 勾選框外面包一個 24px 見方的 label：點勾選框周圍也會勾選，可點的範圍到 24px（WCAG 2.5.8），勾選框本身照原檔 16px
+    // 勾選框外面包一個 24px 見方的 label：點勾選框周圍也會勾選，可點的範圍到 24px（WCAG 2.5.8），勾選框本身照原檔 16px；
+    // 右邊多留 8px，全選框和第一欄的排序按鈕才不會互相蓋到
     header: ({ table }) => (
-      <label htmlFor={`select-all-${data.id}`} className="mx-auto flex size-6 items-center justify-center">
+      <label htmlFor={`select-all-${data.id}`} className="-my-1 mr-1 -ml-1 flex size-6 items-center justify-center">
         <Checkbox
           id={`select-all-${data.id}`}
           checked={
@@ -252,7 +288,7 @@ function buildColumns(
       </label>
     ),
     cell: ({ row }) => (
-      <label htmlFor={`select-${data.id}-${row.id}`} className="relative z-10 mx-auto flex size-6 items-center justify-center">
+      <label htmlFor={`select-${data.id}-${row.id}`} className="relative z-10 -my-1 mr-1 -ml-1 flex size-6 items-center justify-center">
         <Checkbox
           id={`select-${data.id}-${row.id}`}
           checked={row.getIsSelected()}
@@ -292,7 +328,19 @@ function buildColumns(
       enableHiding: column.kind !== "title",
     })
   )
-  return selectable ? [select, ...columns] : columns
+  const actions: ColumnDef<TasksTableFeatures, ListTableRow> = {
+    id: "actions",
+    header: () => <span className="sr-only">操作</span>,
+    cell: ({ row }) => (
+      <RowActions
+        href={row.original.href}
+        title={titleColumn ? cellText(row.original.values[titleColumn.key]) : row.id}
+      />
+    ),
+    enableSorting: false,
+    enableHiding: false,
+  }
+  return selectable ? [select, ...columns, actions] : [...columns, actions]
 }
 
 /** 一張資料表的條件。存在 DataTable，切換分頁時不清掉。 */
@@ -411,17 +459,16 @@ function TableView({
     if (status?.kind === "error")
       return message(
         status.text,
-        // 字色明寫：antd 給全站的 <a> 連結色，官方的 outline 按鈕是一般文字色
-        <Button asChild variant="outline" className="text-foreground">
+        <Button asChild variant="outline">
           <a href={status.retry.href}>{status.retry.label}</a>
         </Button>,
         true
       )
     if (!status && data.rows.length === 0) return message(data.emptyText)
     return (
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-hidden rounded-md border">
         <Table aria-label={data.label} aria-busy={status?.kind === "loading" || undefined}>
-          <TableHeader className="sticky top-0 z-10 bg-muted">
+          <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
@@ -489,6 +536,7 @@ function TableView({
               <TableRow>
                 <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24 text-center">
                   {data.noMatchText}
+                  {data.hiddenUnit && ` 有 ${data.rows.length} ${data.hiddenUnit}被隱藏。`}
                 </TableCell>
               </TableRow>
             )}
@@ -523,7 +571,7 @@ function TableView({
       )}
       {body}
       {showFooter && (
-        <div data-slot="list-footer" className="flex items-center justify-between px-4">
+        <div data-slot="list-footer" className="flex items-center justify-between px-2">
           <div className="hidden flex-1 items-center gap-2 text-sm text-muted-foreground lg:flex">
             <p role="status" className="tabular-nums">
               {selection
@@ -573,7 +621,7 @@ function TableView({
                   toTop()
                 }}
               >
-                <SelectTrigger size="sm" className="w-20" id={`rows-per-page-${data.id}`}>
+                <SelectTrigger className="w-[70px]" id={`rows-per-page-${data.id}`}>
                   <SelectValue placeholder={table.state.pagination.pageSize} />
                 </SelectTrigger>
                 <SelectContent side="top">
@@ -593,7 +641,8 @@ function TableView({
             <div className="ml-auto flex items-center gap-2 lg:ml-0">
               <Button
                 variant="outline"
-                className="hidden h-8 w-8 p-0 lg:flex"
+                className="hidden size-8 lg:flex"
+                size="icon"
                 data-step="first"
                 onClick={() => {
                   table.setPageIndex(0)
@@ -663,7 +712,10 @@ export function DataTable({
   action,
 }: DataTableProps) {
   const [view, setView] = React.useState(tables[0]?.id ?? "")
-  const [states, setStates] = React.useState<Readonly<Record<string, ViewState>>>({})
+  // 一開始就給每張表的條件（#1222）：畫面重畫時才產生的話，篩選條件每次都是新的物件，資料表當成換了篩選、跳回第 1 頁，第一次按「下一頁」就沒反應
+  const [states, setStates] = React.useState<Readonly<Record<string, ViewState>>>(() =>
+    Object.fromEntries(tables.map((t) => [t.id, initialViewState(t)]))
+  )
   const selectorId = React.useId()
 
   return (
@@ -672,7 +724,7 @@ export function DataTable({
       onValueChange={setView}
       className="w-full flex-col justify-start gap-6"
     >
-      <div className="flex items-center justify-between px-4 lg:px-6">
+      <div className="flex items-center justify-between">
         <Label htmlFor={selectorId} className="sr-only">
           檢視
         </Label>
@@ -710,7 +762,7 @@ export function DataTable({
         <TabsContent
           key={t.id}
           value={t.id}
-          className="relative flex flex-col gap-4 overflow-auto px-4 lg:px-6"
+          className="relative flex flex-col gap-4"
         >
           <TableView
             data={t}

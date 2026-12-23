@@ -40,15 +40,16 @@ export const PAGES = [
   { key: 'templates-info-guided', label: '資訊頁版型（引導式建立）', path: `${BASE}/templates/info?mode=guided` },
   { key: 'compositions-shell', label: '應用組合（外框）', path: `${BASE}/compositions/shell`, official: true },
   { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list`, official: true },
+  { key: 'prototypes-cases', label: '原型（案件列表）', path: `${BASE}/prototypes/cases`, official: true },
 ];
 
 const THEME_SELECTOR = '[data-theme="reui"]';
 /**
  * 頁首的頁面名稱（h1）或麵包屑。必須限定在版型的頁首（page-header）裡：後台外框（AppShell.tsx）在二級以下的頁面另有一條麵包屑，
  * 用版型的頁面把它藏起來，而它排在前面。不限定時會等那條藏起來的，逾時後判失敗（部署 run 50766463035 的 7 頁）。
- * 官方外框的頁（#1222）沒有 page-header，頁首是根節點 data-official 底下的 shell-header。
+ * 官方外框的頁（#1222）沒有 page-header，頁面標題在根節點 data-official 底下的 page-heading。
  */
-export const HEADING_SELECTOR = '[data-slot="page-header"] h1, [data-slot="page-header"] [data-slot="breadcrumb"], [data-official] [data-slot="shell-header"] h1';
+export const HEADING_SELECTOR = '[data-slot="page-header"] h1, [data-slot="page-header"] [data-slot="breadcrumb"], [data-official] [data-slot="page-heading"] h1';
 /** 被導向登入頁或 /demo/otp 時，不量也不當成展示站的內容。 */
 const NOT_SHOWCASE = (pathname) => pathname.startsWith('/login') || pathname.startsWith('/demo/otp');
 
@@ -159,8 +160,8 @@ export function measureInBrowser() {
   const titleStyle = title ? getComputedStyle(title) : null;
   const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]')) ?? document.querySelector('[data-official] [data-slot="tabs-content"]') ?? document.querySelector('[data-scroll-region="workspace"]');
   const bodyStyle = body ? getComputedStyle(body) : null;
-  const buttons = Array.from(document.querySelectorAll('.cn-button-size-default'))
-    .filter((el) => visible(el) && !el.closest('[inert], nextjs-portal, [data-density]') && !(header && header.contains(el)))
+  const buttons = Array.from(document.querySelectorAll('.cn-button-size-default, [data-official] :is(a, button)[data-size="default"]'))
+    .filter((el) => visible(el) && el.dataset.slot !== 'sidebar-menu-button' && !el.closest('[inert], nextjs-portal, [data-density]') && !(header && header.contains(el)))
     .map((el) => el.offsetHeight);
   return {
     headerHeight: header ? header.offsetHeight : null,

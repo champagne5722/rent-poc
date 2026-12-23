@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "radix-rhea",
+  "rsc": true,
+  "tsx": true,
+  "tailwind": { "config": "", "css": "theme.css", "baseColor": "neutral", "cssVariables": true, "prefix": "" },
+  "iconLibrary": "lucide",
+  "menuColor": "default",
+  "menuAccent": "subtle",
+  "aliases": {
+    "components": "@/components/reui/blocks",
+    "ui": "@/components/reui/official/ui",
+    "hooks": "@/components/reui/official/hooks",
+    "utils": "@/lib/utils",
+    "lib": "@/lib"
+  },
+  "registries": {}
+}

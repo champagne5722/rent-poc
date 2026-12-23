@@ -32,7 +32,7 @@ export default function AppShell({ children, dsThemeCookie }: { children: React.
   if (isAuthScreen(pathname)) return children;
   // 屋主端與承租人端的殼層由各自的 layout 掛（src/app/owner/layout.tsx、src/app/tenant/layout.tsx）
   if (shellFor(pathname) !== 'admin') return children;
-  // 設計系統應用組合的 ReUI 版自己就是整頁的官方外框（shadcn/ui dashboard-01，#1222），後台外框讓出位置。其他頁面不受影響
+  // 設計系統應用組合的 ReUI 版自己就是整頁的官方外框（shadcn/ui 的 sidebar-07，#1222），後台外框讓出位置。其他頁面不受影響
   // 但保留 message 與 notification 的容器：頁面裡呼叫 App.useApp() 的提示才顯示得出來
   if (usesOfficialShell(pathname, themeParam(searchParams), dsThemeCookie)) return <MessageHost>{children}</MessageHost>;
   return <AdminShell pathname={pathname}>{children}</AdminShell>;
