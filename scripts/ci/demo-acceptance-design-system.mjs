@@ -41,6 +41,7 @@ export const PAGES = [
   { key: 'compositions-shell', label: '應用組合（外框）', path: `${BASE}/compositions/shell`, official: true },
   { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list`, official: true },
   { key: 'prototypes-cases', label: '原型（案件列表）', path: `${BASE}/prototypes/cases`, official: true },
+  { key: 'prototypes-case-detail', label: '原型（案件詳情）', path: `${BASE}/prototypes/cases/case-1`, official: true },
 ];
 
 const THEME_SELECTOR = '[data-theme="reui"]';

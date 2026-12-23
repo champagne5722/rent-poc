@@ -78,7 +78,7 @@ export const PROTOTYPE_CASES: readonly CaseListRow[] = FIXTURES.map(([title, kin
 }));
 
 /** 資料很多、地址很長：200 件，每一件的名稱都超過一欄的寬度。 */
-const longCases = (): CaseListRow[] =>
+export const longCases = (): CaseListRow[] =>
   Array.from({ length: 200 }, (_, i) => {
     const row = PROTOTYPE_CASES[i % PROTOTYPE_CASES.length];
     return { ...row, id: `long-${i + 1}`, title: `桃園市中壢區中央西路二段 30 巷 12 弄 ${i + 1} 號 15 樓之 10（含地下二層平面車位編號 ${i + 101} 與屋頂儲藏室）`, host: `${row.host}股份有限公司桃園中壢服務中心` };
@@ -156,13 +156,13 @@ export const PROTOTYPE_SITUATIONS: readonly Situation[] = SITUATIONS.map((s) => 
 const situationHref = (id: Situation) => (id === 'normal' ? CASES_PROTOTYPE_HREF : `${CASES_PROTOTYPE_HREF}?state=${id}`);
 
 /** 側欄的「案件」連到原型自己，不跳到正式的案件頁。 */
-function shell() {
+export function prototypeShell() {
   const preview = demoShellView().previews[0];
   const groups = preview.menu.groups.map((group) => ({ ...group, items: group.items.map((item) => (item.key === preview.selected ? { ...item, href: CASES_PROTOTYPE_HREF } : item)) }));
   return { ...preview, menu: { ...preview.menu, groups } };
 }
 
-const MARK = { title: '原型，假資料', note: '這一頁給你確認畫面與操作。內容都是假的，操作不會存檔。' };
+export const PROTOTYPE_MARK = { title: '原型，假資料', note: '這一頁給你確認畫面與操作。內容都是假的，操作不會存檔。' };
 
 export function casesPrototype(param?: string | string[]): PrototypeTemplateProps {
   const current: Situation = SITUATIONS.find((s) => s.id === param)?.id ?? 'normal';
@@ -171,8 +171,8 @@ export function casesPrototype(param?: string | string[]): PrototypeTemplateProp
   return {
     title: NAV_LABEL.cases,
     description: '每件案件進行到哪一步，被什麼擋住，在這裡一次看完。',
-    mark: MARK,
-    shell: shell(),
+    mark: PROTOTYPE_MARK,
+    shell: prototypeShell(),
     situations: { label: '切換要看的狀況', current, options: SITUATIONS.map((s) => ({ ...s, href: situationHref(s.id) })) },
     list: {
       tables: caseTables(cases),
@@ -182,17 +182,15 @@ export function casesPrototype(param?: string | string[]): PrototypeTemplateProp
   };
 }
 
-/** 點一列或按「新增案件」之後的頁：還沒做，寫明是暫用頁。 */
+/** 按「新增案件」之後的頁：還沒做，寫明是暫用頁。點一列到案件詳情（prototype-case-detail.ts）。 */
 export function casePagePrototype(id: string): PrototypeTemplateProps {
-  const creating = id === NEW_CASE_ID;
-  const title = creating ? '新增案件' : (([...PROTOTYPE_CASES, ...longCases()].find((row) => row.id === id))?.title ?? '案件');
   return {
-    title,
-    mark: MARK,
-    shell: shell(),
+    title: id === NEW_CASE_ID ? '新增案件' : '案件',
+    mark: PROTOTYPE_MARK,
+    shell: prototypeShell(),
     parent: { label: NAV_LABEL.cases, href: CASES_PROTOTYPE_HREF },
     pending: {
-      title: creating ? '新增案件的表單尚未製作' : '案件詳情尚未製作',
+      title: '新增案件的表單尚未製作',
       description: '列表確認之後，才做這一頁。',
       back: { label: '回案件列表', href: CASES_PROTOTYPE_HREF },
     },

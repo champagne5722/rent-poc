@@ -87,6 +87,7 @@ export const ROUTE_REGISTRY = [
   // 原型：給使用者確認畫面與操作，假資料，確認後才串接
   { route: '/settings/design-system/prototypes/cases', page: 'src/app/settings/design-system/prototypes/cases/page.tsx', mains: ['src/components/design-system-settings/CasesPrototype.tsx'], template: 'prototype', status: 'migrated', kind: '列表' },
   { route: '/settings/design-system/prototypes/cases/[id]', page: 'src/app/settings/design-system/prototypes/cases/[id]/page.tsx', mains: ['src/components/design-system-settings/CasesPrototype.tsx'], template: 'prototype', status: 'migrated', kind: '詳情' },
+  { route: '/settings/design-system/prototypes/documents/[id]', page: 'src/app/settings/design-system/prototypes/documents/[id]/page.tsx', mains: ['src/components/design-system-settings/CasesPrototype.tsx'], template: 'prototype', status: 'migrated', kind: '詳情' },
   { route: '/settings/members', page: 'src/app/settings/members/(list)/page.tsx', mains: ['src/components/MembersPanel.tsx'], template: 'single', status: 'pending', kind: '設定' },
   // 屋主端：用同一個後台外框（#1128 D6），頁面待遷移
   { route: '/owner', page: 'src/app/owner/(overview)/page.tsx', mains: ['src/components/asset-overview/AssetOverviewNext.tsx'], template: 'single', status: 'pending', kind: '總覽' },
