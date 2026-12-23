@@ -8,7 +8,10 @@
 // 出錯時放行，並在 errors.jsonl 留一筆紀錄。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ghFetchComments, ghFetchCommentsMany } from './atlas-checks.mjs';
 import { runCheck } from './check-lib.mjs';
+import { createCommentStore } from './comment-store.mjs';
+import { githubBudgetMs, withGithubBudget } from './gh-lib.mjs';
 import { createAtlasFreshCheck, createAtlasPublishCheck } from './atlas-fresh-checks.mjs';
 import { createDiagramSourceCheck } from './diagram-source-checks.mjs';
 import { defaultLogDir, loadMap, logError, readStdinJson } from './lib.mjs';
@@ -49,6 +52,17 @@ export async function main(env = process.env) {
       return 0;
     }
     const map = loadMap(env.SKILL_FLOW_MAP || undefined);
+    return await withGithubBudget(githubBudgetMs(event), () => runGates(event, map, env));
+  } catch (e) {
+    logError(env, 'tool-gate', event, e);
+  }
+  return 0;
+}
+
+async function runGates(event, map, env) {
+  // 發佈圖冊頁面前的 S2-02 與 S1-09 共用同一份留言快取（#1346）：同一張票只查一次
+  const store = createCommentStore({ fetchComments: ghFetchComments, fetchMany: ghFetchCommentsMany });
+  {
     await runCheck(check, event, map, { env });
     // 輸出工具表的 checks 欄寫了 S1-02 的工具，另外查圖的來源檔（#667）。
     if (findOutputTool(map, event.tool_name)?.checks?.includes(DIAGRAM_CHECK_ID)) {
@@ -60,7 +74,7 @@ export async function main(env = process.env) {
     }
     // 發佈設計圖冊的頁面之前，另查高層設計圖比依據舊（#678，S2-02）。
     if (findOutputTool(map, event.tool_name)?.checks?.includes('S2-02')) {
-      const r = await runCheck(createAtlasFreshCheck().s202, event, map, { env });
+      const r = await runCheck(createAtlasFreshCheck({ store }).s202, event, map, { env });
       if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: 'S2-02' })) {
         process.stderr.write(`${r.message}\n`);
         return 2;
@@ -68,7 +82,7 @@ export async function main(env = process.env) {
     }
     // 發佈設計圖冊的頁面之前，S1-09 也要通過：這個對話送過定案留言的票答「畫，放圖冊」，目錄必須有那一列。
     if (findOutputTool(map, event.tool_name)?.checks?.includes('S2-02')) {
-      const r = await runCheck(createAtlasPublishCheck(), event, map, { env });
+      const r = await runCheck(createAtlasPublishCheck({ store }), event, map, { env });
       if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: 'S1-09' })) {
         process.stderr.write(`${r.message}\n`);
         return 2;
@@ -82,8 +96,6 @@ export async function main(env = process.env) {
         return 2;
       }
     }
-  } catch (e) {
-    logError(env, 'tool-gate', event, e);
   }
   return 0;
 }

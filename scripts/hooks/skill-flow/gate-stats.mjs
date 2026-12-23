@@ -119,11 +119,21 @@ export function computeStats(dirs, { since = null, until = null } = {}) {
       const source = sourceOf(r);
       const agentType = safe(r.agent_type);
       const key = JSON.stringify([gate, reason, source, agentType]);
-      const row = groups.get(key) ?? { gate, reason, source, agent_type: agentType, block: 0, warn: 0, allow: 0, note: 0, total: 0 };
+      const row = groups.get(key) ?? { gate, reason, source, agent_type: agentType, block: 0, warn: 0, allow: 0, note: 0, total: 0, timed: 0, ms_sum: 0, ms_max: 0 };
       row[action] += 1;
       row.total += 1;
+      // 執行毫秒數（#1346）：舊紀錄沒有，不算進平均
+      if (Number.isFinite(r.ms) && r.ms >= 0) {
+        row.timed += 1;
+        row.ms_sum += r.ms;
+        row.ms_max = Math.max(row.ms_max, r.ms);
+      }
       groups.set(key, row);
     }
+  }
+  for (const g of groups.values()) {
+    g.ms_avg = g.timed ? Math.round(g.ms_sum / g.timed) : null;
+    delete g.ms_sum;
   }
   stats.groups = [...groups.values()].sort((a, b) => a.gate.localeCompare(b.gate) || b.total - a.total || a.reason.localeCompare(b.reason));
   return stats;
@@ -142,7 +152,7 @@ export function formatStats(stats) {
   }
   lines.push('', '依原因代碼、來源、代理類型：');
   for (const r of stats.groups) {
-    lines.push(`  ${r.gate} / ${r.reason} / ${r.source} / ${r.agent_type ?? '-'}：block ${r.block}、warn ${r.warn}、allow ${r.allow}、note ${r.note}`);
+    lines.push(`  ${r.gate} / ${r.reason} / ${r.source} / ${r.agent_type ?? '-'}：block ${r.block}、warn ${r.warn}、allow ${r.allow}、note ${r.note}${r.timed ? `；平均 ${r.ms_avg} ms、最長 ${r.ms_max} ms（${r.timed} 筆有記時間）` : ''}`);
   }
   return lines.join('\n');
 }

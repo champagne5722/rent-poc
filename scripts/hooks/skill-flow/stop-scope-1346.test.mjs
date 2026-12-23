@@ -1,0 +1,424 @@
+// #1346 的測試：結束回合與關票前的「高層設計圖」只查這個對話動過的列，查 GitHub 有整次執行的時間總額。
+// 接縫：S1-06 的入口 createProofChecks、批次查留言的 createCommentStore 與 ghFetchCommentsMany、查 GitHub 的 gh-lib、
+// 提交圖冊目錄（S1-10）與發佈頁面（S1-09、S2-02）的入口、runCheck 的判斷紀錄與統計指令。
+// GitHub 一律注入假的查詢並計數，不連線。時間總額的案例用放在暫存資料夾的假 gh 腳本（只靠 PATH，不依賴這台電腦的 gh）。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createAtlasChecks, ghFetchCommentsMany } from './atlas-checks.mjs';
+import { createAtlasFreshCheck, createAtlasPublishCheck } from './atlas-fresh-checks.mjs';
+import { GithubUnavailable, runCheck } from './check-lib.mjs';
+import { createCommentStore } from './comment-store.mjs';
+import { computeStats, formatStats } from './gate-stats.mjs';
+import { GITHUB_BUDGET_GATE_MS, GITHUB_BUDGET_STOP_MS, ghText, githubBudgetMs, withGithubBudget } from './gh-lib.mjs';
+import { appendRecord, baseRecord, decisionLogPath, loadLogPath } from './lib.mjs';
+import { createProofChecks } from './proof-checks.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const REAL_MAP = JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8'));
+const mapBlock = { ...REAL_MAP, atlasLegacy: { ids: [] }, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'block' }, 'S2-01': { status: 'log-only' }, 'S2-03': { status: 'log-only' }, 'S2-02': { status: 'log-only' } } };
+const mapFresh = { ...mapBlock, checks: { ...mapBlock.checks, 'S2-02': { status: 'block' } } };
+
+const SID = 's1346';
+const setup = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-'));
+  return { dir, env: { ...process.env, SKILL_FLOW_LOG_DIR: dir } };
+};
+const stopEv = () => ({ session_id: SID, hook_event_name: 'Stop', cwd: '/repo' });
+const activity = (dir, kind, extra = {}) => appendRecord(loadLogPath(dir, SID), { ...baseRecord('activity', stopEv()), kind, ...extra });
+const readJsonl = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+const REGISTRY = [
+  '| 使用者要看的證明 | 從哪裡產生 | 什麼時候必須更新 | 怎樣算過期 | 成品的位置 | 更新步驟的位置 |',
+  '| -- | -- | -- | -- | -- | -- |',
+  '| 高層設計圖 | 決策紀錄 | 決定一改 | 比決定舊 | 設計圖冊 | `docs/design-atlas/README.md` |',
+  '',
+].join('\n');
+const ROW = (id, basis, source = `docs/x/${id}`) => `| ${id} | 工作流程 | 標題 | 問題 | 定案 | \`${source}\` | ${basis} |`;
+const README = (rows, log = []) =>
+  ['# 設計圖冊', '', '## 目錄', '', '| 編號 | 分類 | 標題 | 回答的問題 | 狀態 | 來源檔 | 依據 |', '| -- | -- | -- | -- | -- | -- | -- |', ...rows, '', '## 更新紀錄', '', ...log, ''].join('\n');
+const PAGE = (ids) => `<p>需求（${ids.length} 張）</p>${ids.map((i) => `<span>${i}</span>`).join('')}`;
+const ANSWER_ATLAS = [{ body: '【定案】照建議。\n圖的答案：畫，放圖冊。使用者原話：「畫，放圖冊」', createdAt: '2026-12-01T00:00:00Z' }];
+const NO_ANSWER = [{ body: '【定案】照建議。\n圖的答案：不畫。主控定案：「純文字流程」。影響商業走向：否', createdAt: '2026-12-01T00:00:00Z' }];
+
+const ROWS = [ROW('D-01', '#101'), ROW('D-02', '#102'), ROW('D-03', '#103、ADR-0112'), ROW('D-04', '#104')];
+const ATLAS_TEXT = README(ROWS);
+const PAGE_ALL = PAGE(['D-01', 'D-02', 'D-03', 'D-04']);
+
+// 回傳 { s106, calls }：calls.single 是單張查詢的票號，calls.many 是批次查詢的票號清單。
+const make = ({ comments = {}, fresh = {}, atlas = ATLAS_TEXT, withMany = false, folder = null, adrs = {} } = {}) => {
+  const calls = { single: [], many: [] };
+  const fetchComments = (n) => {
+    calls.single.push(n);
+    if (!(n in comments)) throw new GithubUnavailable('沒有假資料');
+    return comments[n];
+  };
+  const fetchMany = async (numbers) => {
+    calls.many.push([...numbers]);
+    return new Map(numbers.map((n) => [n, comments[n] ?? []]));
+  };
+  const s106 = createProofChecks({
+    readRegistry: () => REGISTRY,
+    fetchComments,
+    ...(withMany ? { fetchManyComments: fetchMany } : {}),
+    readAtlas: () => atlas,
+    fresh: { readReadme: () => atlas, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: (_c, n) => adrs[n] ?? null, folderTime: () => folder, ...fresh },
+  }).s106;
+  return { s106, calls };
+};
+const total = (calls) => calls.single.length + calls.many.reduce((a, b) => a + b.length, 0);
+
+// ---------- 範圍：只查相關的列 ----------
+test('#1346：這個對話沒有關票、沒有送定案留言時，不呼叫 gh，原因代號照常記錄為 all-rows-ok', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'worker-done');
+  activity(dir, 'progress-update');
+  const { s106, calls } = make({ comments: {} });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'allow');
+  assert.equal(r.reason, 'all-rows-ok');
+  assert.equal(total(calls), 0);
+  assert.equal(readJsonl(decisionLogPath(dir, SID))[0].reason, 'all-rows-ok');
+});
+
+test('#1346：關過 #102，只查依據含 #102 的列；#102 沒有「畫，放圖冊」的答案時擋下，其他列的票一張都不查', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'issue-close', { issue: 102 });
+  const { s106, calls } = make({ comments: { 102: NO_ANSWER } });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'block');
+  assert.equal(r.reason, 'no-atlas-answer');
+  assert.match(r.message, /D-02/);
+  assert.doesNotMatch(r.message, /D-01|D-04/);
+  assert.deepEqual([...new Set([...calls.single, ...calls.many.flat()])].sort(), [102]);
+});
+
+test('#1346：送過 #104 的定案留言，查依據含 #104 的列；有答案時放行', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'decision-comment', { issue: 104 });
+  const { s106, calls } = make({ comments: { 104: ANSWER_ATLAS } });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'allow');
+  assert.deepEqual([...new Set([...calls.single, ...calls.many.flat()])], [104]);
+});
+
+test('#1346：同一張票在一次執行裡最多查 1 次（S1-09、S1-10 與 S2-02 共用）', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'issue-close', { issue: 101 });
+  activity(dir, 'decision-comment', { issue: 101 });
+  activity(dir, 'decision-comment', { issue: 103 });
+  const { s106, calls } = make({ comments: { 101: ANSWER_ATLAS, 103: ANSWER_ATLAS }, fresh: { diagramTime: () => 1, ticketTime: undefined } });
+  const r = await runCheck(s106, stopEv(), mapFresh, { env });
+  assert.notEqual(r.reason, 'github-unavailable');
+  const all = [...calls.single, ...calls.many.flat()];
+  assert.equal(all.length, new Set(all).size, `有票查了不只一次：${all}`);
+  assert.deepEqual([...new Set(all)].sort(), [101, 103]);
+});
+
+test('#1346：多張票的留言用一次批次查詢，同一次執行不再單張查', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'issue-close', { issue: 101 });
+  activity(dir, 'decision-comment', { issue: 102 });
+  const { s106, calls } = make({ withMany: true, comments: { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS } });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'allow');
+  assert.equal(calls.many.length, 1);
+  assert.deepEqual([...calls.many[0]].sort(), [101, 102]);
+  assert.equal(calls.single.length, 0);
+});
+
+test('#1346：有 doc-edit 活動時，另查依據的 ADR 在對話開始之後有提交的列；ADR 比對話舊的列不查', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'doc-edit', { ts: '2026-12-24T00:00:00.000Z' });
+  const sessionStart = Date.parse('2026-12-24T00:00:00.000Z');
+  const withNewAdr = make({ comments: { 103: NO_ANSWER }, adrs: { 112: sessionStart + 1000 } });
+  const r = await runCheck(withNewAdr.s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'block');
+  assert.match(r.message, /D-03/);
+  assert.deepEqual([...new Set([...withNewAdr.calls.single, ...withNewAdr.calls.many.flat()])], [103]);
+
+  const oldAdr = make({ comments: { 103: NO_ANSWER }, adrs: { 112: sessionStart - 1000 } });
+  const r2 = await runCheck(oldAdr.s106, stopEv(), mapBlock, { env });
+  assert.equal(r2.action, 'allow');
+  assert.equal(total(oldAdr.calls), 0);
+});
+
+test('#1346：沒有 doc-edit 活動時，ADR 有新提交也不查（只認這個對話改過決策紀錄）', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'worker-done', { ts: '2026-12-24T00:00:00.000Z' });
+  const { s106, calls } = make({ comments: { 103: NO_ANSWER }, adrs: { 112: Date.parse('2026-12-25T00:00:00Z') } });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'allow');
+  assert.equal(total(calls), 0);
+});
+
+test('#1346：圖冊資料夾在對話開始之後有新提交時，查全部的列', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'worker-done', { ts: '2026-12-24T00:00:00.000Z' });
+  const { s106, calls } = make({ withMany: true, comments: { 101: NO_ANSWER, 102: ANSWER_ATLAS, 103: ANSWER_ATLAS, 104: ANSWER_ATLAS }, folder: Date.parse('2026-12-24T01:00:00Z') });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'block');
+  assert.match(r.message, /D-01/);
+  assert.deepEqual([...calls.many.flat()].sort(), [101, 102, 103, 104]);
+});
+
+test('#1346：圖冊資料夾的提交比對話開始更早時，不因為資料夾而查全部', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'worker-done', { ts: '2026-12-24T00:00:00.000Z' });
+  const { s106, calls } = make({ comments: {}, folder: Date.parse('2026-12-23T01:00:00Z') });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'allow');
+  assert.equal(total(calls), 0);
+});
+
+test('#1346：這個對話發佈過圖冊頁面（atlas-publish）時，查全部的列', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'atlas-publish');
+  const { s106, calls } = make({ withMany: true, comments: { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS, 103: ANSWER_ATLAS, 104: NO_ANSWER } });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'block');
+  assert.match(r.message, /D-04/);
+  assert.deepEqual([...calls.many.flat()].sort(), [101, 102, 103, 104]);
+});
+
+test('#1346：S2-02 是 block 時，過期只看相關的列；頁面張數與編號一致照舊查全部', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'decision-comment', { issue: 101 });
+  const stale = { diagramTime: (_c, s) => (s === 'docs/x/D-02' ? 1000 : null), ticketTime: (_c, n) => (n === 102 ? 5000 : null) };
+  const unrelated = make({ comments: { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS }, fresh: stale });
+  const ok = await runCheck(unrelated.s106, stopEv(), mapFresh, { env });
+  assert.equal(ok.action, 'allow', 'D-02 過期，但這個對話沒動到 #102');
+
+  const miscount = make({ comments: { 101: ANSWER_ATLAS }, fresh: { readPage: () => PAGE(['D-01', 'D-02']) } });
+  const bad = await runCheck(miscount.s106, stopEv(), mapFresh, { env });
+  assert.equal(bad.action, 'block');
+  assert.equal(bad.reason, 'page-missing-ids');
+});
+
+test('#1346：關票之前（close）也只查相關的列，這次要關的票算相關', async () => {
+  const { dir, env } = setup();
+  const closeEv = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue close 104 -R champagne5722/rent-poc' }, cwd: '/repo' };
+  activity(dir, 'worker-done');
+  const { s106, calls } = make({ comments: { 104: NO_ANSWER } });
+  const r = await runCheck(s106, closeEv, mapBlock, { env });
+  assert.equal(r.action, 'block');
+  assert.match(r.message, /D-04/);
+  assert.deepEqual([...new Set([...calls.single, ...calls.many.flat()])], [104]);
+});
+
+test('#1346：沒有活動紀錄的對話（試跑或新對話），不呼叫 gh', async () => {
+  const { env } = setup();
+  const { s106, calls } = make({ comments: {} });
+  const r = await runCheck(s106, stopEv(), mapBlock, { env });
+  assert.equal(r.action, 'allow');
+  assert.equal(total(calls), 0);
+});
+
+// ---------- 發佈與提交仍查全部 ----------
+test('#1346：提交圖冊目錄（S1-10）仍查全部的列，用一次批次查詢，判斷結果不變', async () => {
+  const { env } = setup();
+  const calls = { single: [], many: [] };
+  const comments = { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS, 103: ANSWER_ATLAS, 104: NO_ANSWER };
+  const s110 = createAtlasChecks({
+    fetchComments: (n) => (calls.single.push(n), comments[n]),
+    fetchManyComments: async (ns) => (calls.many.push([...ns]), new Map(ns.map((n) => [n, comments[n]]))),
+    readAtlas: () => ATLAS_TEXT,
+  }).s110;
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m x' }, cwd: '/repo' };
+  const r = await runCheck(s110, event, mapBlock, { env });
+  assert.equal(r.action, 'block');
+  assert.equal(r.reason, 'no-atlas-answer');
+  assert.equal(calls.many.length, 1);
+  assert.deepEqual([...calls.many[0]].sort(), [101, 102, 103, 104]);
+  assert.equal(calls.single.length, 0);
+});
+
+test('#1346：發佈圖冊頁面之前（S1-09）查這個對話送過定案留言的每張票，用一次批次查詢', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'decision-comment', { issue: 101 });
+  activity(dir, 'decision-comment', { issue: 102 });
+  const calls = { single: [], many: [] };
+  const check = createAtlasPublishCheck({
+    fetchComments: (n) => (calls.single.push(n), ANSWER_ATLAS),
+    fetchManyComments: async (ns) => (calls.many.push([...ns]), new Map(ns.map((n) => [n, ANSWER_ATLAS]))),
+    readAtlas: () => ATLAS_TEXT,
+  });
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/design-atlas/index.html') }] }, cwd: path.resolve(here, '../../..') };
+  const r = await runCheck(check, event, mapBlock, { env });
+  assert.equal(r.action, 'allow');
+  assert.equal(calls.many.length, 1);
+  assert.equal(calls.single.length, 0);
+});
+
+test('#1346：發佈圖冊頁面之前（S2-02）仍查全部的列的依據，用一次批次查詢', async () => {
+  const { env } = setup();
+  const calls = { single: [], many: [] };
+  const comments = { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS, 103: ANSWER_ATLAS, 104: ANSWER_ATLAS };
+  const check = createAtlasFreshCheck({
+    fetchComments: (n) => (calls.single.push(n), comments[n]),
+    fetchManyComments: async (ns) => (calls.many.push([...ns]), new Map(ns.map((n) => [n, comments[n]]))),
+    deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null },
+  }).s202;
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/design-atlas/index.html') }] }, cwd: path.resolve(here, '../../..') };
+  const r = await runCheck(check, event, mapFresh, { env });
+  assert.equal(r.action, 'block', '圖（時間 1）比依據的定案留言（2026-12-01）舊');
+  assert.equal(calls.many.length, 1);
+  assert.deepEqual([...calls.many[0]].sort(), [101, 102, 103, 104]);
+  assert.equal(calls.single.length, 0);
+});
+
+// ---------- 留言的批次查詢與分頁 ----------
+const comment = (n) => ({ id: `c${n}`, body: `留言 ${n}`, createdAt: `2026-12-01T00:${String(n % 60).padStart(2, '0')}:00Z`, url: `u${n}`, author: { login: 'x' } });
+const pageOf = (start, count, hasNext, cursor) => ({ comments: { pageInfo: { hasNextPage: hasNext, endCursor: cursor }, nodes: Array.from({ length: count }, (_, i) => comment(start + i)) } });
+
+test('#1346：ghFetchCommentsMany 一次查多張票；留言超過 100 則的票分頁取完，較新的留言不漏', async () => {
+  const queries = [];
+  const run = (args) => {
+    const query = args.find((a) => a.startsWith('query='));
+    queries.push(query);
+    const out = {};
+    for (const m of query.matchAll(/i(\d+): issue\(number: \d+\) \{ comments\(first: 100(?:, after: "([^"]+)")?\)/g)) {
+      const n = Number(m[1]);
+      if (n === 7) out[`i${n}`] = m[2] ? pageOf(101, 30, false, null) : pageOf(1, 100, true, 'cur1');
+      else if (n === 8) out[`i${n}`] = pageOf(1, 2, false, null);
+    }
+    return { status: 0, stdout: JSON.stringify({ data: { repository: out } }), stderr: '' };
+  };
+  const map = await ghFetchCommentsMany([7, 8], { run });
+  assert.equal(queries.length, 2, '一次批次加一次續頁');
+  assert.equal(queries[0].includes('issue(number: 7)') && queries[0].includes('issue(number: 8)'), true);
+  assert.equal(map.get(7).length, 130);
+  assert.equal(map.get(7).at(-1).body, '留言 130');
+  assert.equal(map.get(7)[0].body, '留言 1');
+  assert.equal(map.get(8).length, 2);
+});
+
+test('#1346：ghFetchCommentsMany 查不到的票丟 GithubUnavailable', async () => {
+  const run = () => ({ status: 0, stdout: JSON.stringify({ data: { repository: { i9: null } } }), stderr: '' });
+  await assert.rejects(ghFetchCommentsMany([9], { run }), GithubUnavailable);
+  const down = () => ({ status: 1, stdout: '', stderr: 'boom', error: undefined });
+  await assert.rejects(ghFetchCommentsMany([9], { run: down }), GithubUnavailable);
+});
+
+test('#1346：ghFetchCommentsMany 把票分批，每批不超過 40 張', async () => {
+  const sizes = [];
+  const run = (args) => {
+    const query = args.find((a) => a.startsWith('query='));
+    const nums = [...query.matchAll(/i(\d+): issue/g)].map((m) => m[1]);
+    sizes.push(nums.length);
+    return { status: 0, stdout: JSON.stringify({ data: { repository: Object.fromEntries(nums.map((n) => [`i${n}`, pageOf(1, 1, false, null)])) } }), stderr: '' };
+  };
+  const nums = Array.from({ length: 95 }, (_, i) => i + 1);
+  const map = await ghFetchCommentsMany(nums, { run });
+  assert.equal(map.size, 95);
+  assert.deepEqual(sizes, [40, 40, 15]);
+});
+
+test('#1346：createCommentStore：同一張票只查一次，批次查詢的結果直接取用，查失敗的結果也只查一次', async () => {
+  const batches = [];
+  const singles = [];
+  const store = createCommentStore({
+    fetchComments: (n) => (singles.push(n), [{ body: `s${n}` }]),
+    fetchMany: async (ns) => (batches.push([...ns]), new Map(ns.filter((n) => n !== 3).map((n) => [n, [{ body: `m${n}` }]]))),
+  });
+  await store.prefetch([1, 2, 1]);
+  await store.prefetch([1, 2]);
+  assert.deepEqual(batches, [[1, 2]]);
+  assert.deepEqual(await store.get(1), [{ body: 'm1' }]);
+  assert.deepEqual(await store.get(2), [{ body: 'm2' }]);
+  assert.deepEqual(singles, []);
+  await store.prefetch([3]);
+  assert.deepEqual(await store.get(3), [{ body: 's3' }], '批次沒回的票退回單張查');
+  await store.get(3);
+  assert.deepEqual(singles, [3]);
+  const bad = createCommentStore({ fetchComments: () => { singles.push(99); throw new GithubUnavailable(); } });
+  await assert.rejects(async () => bad.get(5), GithubUnavailable);
+  await assert.rejects(async () => bad.get(5), GithubUnavailable);
+  assert.equal(singles.filter((n) => n === 99).length, 1);
+});
+
+// ---------- 時間總額 ----------
+const fakeGh = (script) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-gh-'));
+  const file = path.join(dir, 'gh');
+  fs.writeFileSync(file, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  return { dir, env: { PATH: `${dir}:/usr/bin:/bin` } };
+};
+
+test('#1346：時間總額的值：結束回合 10 秒，關票與提交與發佈前 8 秒，子代理的結束與回報不套用', () => {
+  assert.equal(GITHUB_BUDGET_STOP_MS, 10000);
+  assert.equal(GITHUB_BUDGET_GATE_MS, 8000);
+  assert.equal(githubBudgetMs({ hook_event_name: 'Stop' }), 10000);
+  assert.equal(githubBudgetMs({ hook_event_name: 'PreToolUse', tool_name: 'Bash' }), 8000);
+  assert.equal(githubBudgetMs({ hook_event_name: 'SubagentStop' }), null);
+  assert.equal(githubBudgetMs({ hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback' }), null);
+  assert.equal(githubBudgetMs({ hook_event_name: 'Stop', agent_id: 'a1' }), null);
+});
+
+test('#1346：查詢卡住時，在時間總額內放行（丟 GithubUnavailable），不等單項逾時，之後的查詢不再開 gh', async () => {
+  const marker = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-mark-')), 'calls');
+  const { env } = fakeGh(`echo x >> "${marker}"\nsleep 30`);
+  const t0 = Date.now();
+  await withGithubBudget(600, async () => {
+    assert.throws(() => ghText(['issue', 'view', '1'], { env, timeoutMs: 20000 }), GithubUnavailable);
+    const first = Date.now() - t0;
+    assert.ok(first < 5000, `第一次查詢花了 ${first} ms`);
+    const t1 = Date.now();
+    assert.throws(() => ghText(['issue', 'view', '2'], { env, timeoutMs: 20000 }), GithubUnavailable);
+    assert.ok(Date.now() - t1 < 200, '時間總額用完後立即丟錯');
+  });
+  assert.equal(fs.readFileSync(marker, 'utf8').trim().split('\n').length, 1, '用完之後沒有再開 gh');
+});
+
+test('#1346：沒有時間總額時，gh 的行為不變（回傳輸出）', () => {
+  const { env } = fakeGh('echo ok');
+  assert.equal(ghText(['x'], { env }).trim(), 'ok');
+});
+
+test('#1346：runCheck 在查詢卡住時放行並留 github-unavailable，整次執行不超過時間總額', async () => {
+  const { dir, env } = setup();
+  const { env: ghEnv } = fakeGh('sleep 30');
+  activity(dir, 'issue-close', { issue: 101 });
+  const check = createProofChecks({
+    readRegistry: () => REGISTRY,
+    fetchComments: (n) => JSON.parse(ghText(['issue', 'view', String(n)], { env: ghEnv, timeoutMs: 20000 })),
+    readAtlas: () => ATLAS_TEXT,
+    fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null },
+  }).s106;
+  const t0 = Date.now();
+  const r = await withGithubBudget(700, () => runCheck(check, stopEv(), mapBlock, { env }));
+  assert.equal(r.action, 'note');
+  assert.equal(r.reason, 'github-unavailable');
+  assert.ok(Date.now() - t0 < 8000);
+});
+
+// ---------- 判斷紀錄與統計 ----------
+test('#1346：判斷紀錄多一個執行毫秒數 ms，不含提示、回覆與留言', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'worker-done');
+  const { s106 } = make();
+  await runCheck(s106, stopEv(), mapBlock, { env });
+  const rec = readJsonl(decisionLogPath(dir, SID))[0];
+  assert.equal(rec.check, 'S1-06');
+  assert.equal(rec.reason, 'all-rows-ok');
+  assert.equal(Number.isInteger(rec.ms), true);
+  assert.ok(rec.ms >= 0 && rec.ms < 60000);
+  assert.deepEqual(Object.keys(rec).sort(), ['action', 'agent_id', 'agent_type', 'check', 'event_keys', 'ms', 'reason', 'session_id', 'status', 'ts', 'type']);
+});
+
+test('#1346：gate-stats 顯示每個檢查、原因代號的平均與最長毫秒數', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-stats-'));
+  const rec = (ms, reason = 'all-rows-ok', action = 'allow') => JSON.stringify({ type: 'check:S1-06', check: 'S1-06', status: 'block', reason, action, ms, ts: '2026-12-24T00:00:00Z', session_id: 's' });
+  fs.writeFileSync(path.join(dir, 's.decisions.jsonl'), [rec(100), rec(300), rec(2000, 'no-atlas-answer', 'block'), JSON.stringify({ type: 'check:S1-06', check: 'S1-06', status: 'block', reason: 'all-rows-ok', action: 'allow', ts: '2026-12-24T00:00:00Z' })].join('\n'));
+  const stats = computeStats([dir]);
+  const row = stats.groups.find((g) => g.reason === 'all-rows-ok');
+  assert.equal(row.total, 3);
+  assert.equal(row.timed, 2);
+  assert.equal(row.ms_avg, 200);
+  assert.equal(row.ms_max, 300);
+  assert.equal(stats.groups.find((g) => g.reason === 'no-atlas-answer').ms_max, 2000);
+  assert.match(formatStats(stats), /最長 300 ms/);
+});

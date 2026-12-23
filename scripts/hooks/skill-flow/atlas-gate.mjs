@@ -9,6 +9,7 @@ import { createAtlasChecks } from './atlas-checks.mjs';
 import { createAuditCheck } from './decision-audit-checks.mjs';
 import { createAtlasUpdateCheck } from './atlas-update-checks.mjs';
 import { runCheck } from './check-lib.mjs';
+import { githubBudgetMs, withGithubBudget } from './gh-lib.mjs';
 import { createProofChecks } from './proof-checks.mjs';
 import { defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
@@ -35,14 +36,17 @@ export async function main(env = process.env) {
     }
     const checks = createAtlasChecks();
     const todo = [...(CLOSE.test(command) ? [checks.s108, checks.s109, createProofChecks().s106] : []), ...(COMMIT.test(command) ? [checks.s110, createAtlasUpdateCheck(), createAuditCheck()] : [])];
-    for (const check of todo) {
-      const r = await runCheck(check, event, map, { env });
-      if (r.action !== 'block') continue;
-      if (consumeSkipFlow(defaultLogDir(env), event, HOOK, { reason: r.reason, check: check.id })) continue;
-      process.stderr.write(`${r.message}\n`);
-      return 2;
-    }
-    return 0;
+    // 關票與提交前查 GitHub 的時間總額共用一份（#1346）：hook 的逾時是 10 秒
+    return await withGithubBudget(githubBudgetMs(event), async () => {
+      for (const check of todo) {
+        const r = await runCheck(check, event, map, { env });
+        if (r.action !== 'block') continue;
+        if (consumeSkipFlow(defaultLogDir(env), event, HOOK, { reason: r.reason, check: check.id })) continue;
+        process.stderr.write(`${r.message}\n`);
+        return 2;
+      }
+      return 0;
+    });
   } catch (e) {
     logError(env, HOOK, event, e);
     return 0;
