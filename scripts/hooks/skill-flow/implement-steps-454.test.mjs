@@ -428,7 +428,10 @@ test('第 3 輪必改 2：verify 的各種失敗（型別檢查、vitest、node�
   for (const failing of ['typecheck', 'vitest', 'node-test', 'shell-test', 'lint']) {
     const out = realVerifyOutput(failing);
     for (const command of ['npm run verify', 'npm run verify; echo done', 'npm run verify | tail -5']) {
-      const runs = extractRuns({ ...ev(command), tool_response: { stdout: out } });
+      // `| tail -5`：指令只看得到最後 5 行；截斷後 RESULT mode= 那一行必須還在，結果仍要記失敗
+      const fed = command.includes('| tail -5') ? out.split('\n').slice(-5).join('\n') : out;
+      if (command.includes('| tail -5')) assert.match(fed, /^RESULT mode=/m, `${failing}：截斷後 RESULT mode= 那一行不見了`);
+      const runs = extractRuns({ ...ev(command), tool_response: { stdout: fed } });
       assert.equal(runs.find((r) => r.kind === 'test').ok, false, `${failing}：${command}`);
     }
   }
