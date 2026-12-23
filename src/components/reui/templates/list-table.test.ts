@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, initialListState, listReducer, pageSelection, queryOf, runQuery, type ListAction, type ListState, type ListTableData } from './list-table';
+import { compareValues, formatAmount, initialListState, listReducer, pageSelection, queryOf, runQuery, type ListAction, type ListState, type ListTableData } from './list-table';
 
 // 資料表的搜尋、篩選、排序、分頁與選取（#1222）。畫面由 ListTemplate.render.test.ts 驗。
 
@@ -180,5 +180,22 @@ describe('第二順序（thenBy，#1222）', () => {
   it('沒有寫第二順序的表，值相同的列維持資料原本的順序', () => {
     const plain = runQuery(table, { ...queryOf(initialListState([table]), table), sort: { key: 'status', direction: 'asc' }, pageSize: 50 });
     expect(plain.rows.map((r) => r.id)).toEqual(['4', '1', '2', '3', '5']);
+  });
+});
+
+describe('指定順序的欄位（order，#1364、#1353）', () => {
+  const column = { key: 'status', label: '狀態', kind: 'status', order: ['草稿', ['簽署中', '等前提生效'], '已完成'] } as const;
+  const cell = (label: string) => ({ label, tone: 'neutral' }) as const;
+
+  it('不在順序裡的值排在所有已知的值後面', () => {
+    expect(compareValues(column, cell('沒列出的狀態'), cell('已完成'))).toBeGreaterThan(0);
+    expect(compareValues(column, cell('草稿'), cell('沒列出的狀態'))).toBeLessThan(0);
+    expect(compareValues(column, cell('沒列出的狀態'), cell('另一個沒列出的'))).toBe(0);
+  });
+
+  it('同一組的值排在同一個位置', () => {
+    expect(compareValues(column, cell('簽署中'), cell('等前提生效'))).toBe(0);
+    expect(compareValues(column, cell('等前提生效'), cell('草稿'))).toBeGreaterThan(0);
+    expect(compareValues(column, cell('等前提生效'), cell('已完成'))).toBeLessThan(0);
   });
 });
