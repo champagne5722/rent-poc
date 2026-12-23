@@ -22,7 +22,7 @@ on:
       - 'src/components/asset-detail/ListingSection.tsx'
       - 'src/components/asset-detail/AssetDetailNext.tsx'
       - 'src/components/inspection/photo-check.ts'
-      - 'src/app/properties/[id]/**'
+      - 'src/app/properties/**'
       - 'src/lib/asset-detail/**'
       - 'src/lib/front/**'
       - 'src/components/front/**'

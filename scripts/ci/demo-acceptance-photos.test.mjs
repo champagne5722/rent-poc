@@ -32,10 +32,20 @@ test('judgePhotoLoads 反例：租屋頁有一張壞圖時失敗', () => {
   assert.match(result.problems.join(), /租屋頁上的示範租屋有 1 張照片解碼不出圖/);
 });
 
-test('judgePhotoLoads 反例：示範租屋沒有任何照片時失敗（列表與租屋頁分開判）', () => {
-  const result = judgePhotoLoads({ listings: [demo('A')], cards: [card('A', [])], details: { A: [] } });
-  assert.match(result.problems.join(), /列表上有示範租屋沒有照片/);
-  assert.match(result.problems.join(), /租屋頁上有示範租屋沒有照片/);
+test('judgePhotoLoads：個別示範租屋沒有照片只寫在說明，不判失敗', () => {
+  const result = judgePhotoLoads({ listings: [demo('A'), demo('B')], cards: [card('A', ok(1)), card('B', [])], details: { A: ok(3), B: [] } });
+  assert.deepEqual(result.problems, []);
+  assert.match(result.detail, /1 間示範租屋在列表上沒有照片/);
+});
+
+test('judgePhotoLoads 反例：所有示範租屋都沒有照片時失敗', () => {
+  const result = judgePhotoLoads({ listings: [demo('A'), demo('B')], cards: [card('A', []), card('B', [])], details: { A: [], B: [] } });
+  assert.match(result.problems.join(), /所有示範租屋都沒有照片/);
+});
+
+test('judgePhotoLoads 反例：示範租屋全部不在列表頁上時失敗', () => {
+  const result = judgePhotoLoads({ listings: [demo('A'), demo('B')], cards: [], details: { A: ok(2), B: ok(2) } });
+  assert.match(result.problems.join(), /示範租屋都不在列表頁上/);
 });
 
 test('judgePhotoLoads 反例：租屋頁打不開時失敗', () => {
@@ -53,19 +63,32 @@ test('judgePhotoLoads 反例：找不到任何示範租屋時失敗，不空過'
   assert.match(result.problems.join(), /找不到示範租屋/);
 });
 
-test('judgePhotoLoads：示範租屋不在列表頁上時，只驗租屋頁並寫出間數', () => {
+test('judgePhotoLoads：只有部分示範租屋不在列表頁上時，只驗租屋頁並寫出間數', () => {
   const result = judgePhotoLoads({ listings: [demo('A'), demo('B')], cards: [card('A', ok(1))], details: { A: ok(2), B: ok(2) } });
   assert.deepEqual(result.problems, []);
   assert.match(result.detail, /1 間示範租屋不在列表頁上/);
 });
 
 // ---- 在頁面內執行的函式 ----
-const fakeImg = ({ decodes = true, width = 800, height = 600 } = {}) => ({ loading: 'lazy', naturalWidth: width, naturalHeight: height, decode: async () => { if (!decodes) throw new Error('EncodingError'); } });
+let imgSeq = 0;
+const fakeImg = ({ decodes = true, width = 800, height = 600, src = `/api/rent/photos/${imgSeq++}/card`, hangs = false } = {}) => ({ loading: 'lazy', naturalWidth: width, naturalHeight: height, getAttribute: () => src, decode: () => (hangs ? new Promise(() => {}) : decodes ? Promise.resolve() : Promise.reject(new Error('EncodingError'))) });
 
 test('decodeImages：延後載入的圖改成立刻載入；解碼失敗或寬高是 0 的回 false', async () => {
   const imgs = [fakeImg(), fakeImg({ decodes: false }), fakeImg({ width: 0, height: 0 })];
   assert.deepEqual(await decodeImages(imgs), [true, false, false]);
   assert.deepEqual(imgs.map((i) => i.loading), ['eager', 'eager', 'eager']);
+});
+
+test('decodeImages：同一個網址的圖只算一張（格狀與放大檢視各放一份）', async () => {
+  const imgs = [fakeImg({ src: '/api/rent/photos/X/card' }), fakeImg({ src: '/api/rent/photos/X/card' }), fakeImg({ src: '/api/rent/photos/Y/card' })];
+  assert.deepEqual(await decodeImages(imgs), [true, true]);
+});
+
+test('decodeImages：圖一直不回應時限時 15 秒後算失敗，不會卡住驗收', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = decodeImages([fakeImg({ hangs: true }), fakeImg()]);
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(await pending, [false, true]);
 });
 
 test('probeCards：每張卡片回連結與它每張照片的解碼結果', async () => {
@@ -125,6 +148,7 @@ test('demo-acceptance.mjs：示範照片這一項接在公開租屋都標在地�
   assert.ok(at("check('前台租屋頁：公開租屋都標在地圖上'") < at("check('前台租屋頁：示範照片都載得到'"));
   const block = main.slice(at("check('前台租屋頁：示範照片都載得到'"), at("for (const { context } of Object.values(sessions))"));
   assert.match(block, /photosFlow/);
+  assert.match(block, /\}, \[FIRST_LAYER\]\);/, '前置項目是第一層保護，不依賴地圖');
   assert.doesNotMatch(block, /apiPost|apiPostJson|\.post\(|\.put\(|\.delete\(|screenshot|setInputFiles/i);
 });
 

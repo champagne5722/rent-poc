@@ -241,7 +241,7 @@ describe('補示範資料：跑第二次', () => {
 
 describe('補示範資料：示範刊登的狀態（#1327）', () => {
   it('每次輸出都有這一段：公開幾筆、不在前台幾筆與原因類別；只讀，所以兩次相同，也不影響「沒有要補的項目」', () => {
-    expect(first.listings).toEqual({ public: 5, offFront: 3, reasons: { '合約送簽，自動下架': 2, '包租或委託租賃結束，自動下架': 1 } });
+    expect(first.listings).toEqual({ public: 5, offFront: 3, unrecognized: 0, reasons: { '合約送簽，自動下架': 2, '包租或委託租賃結束，自動下架': 1 } });
     expect(second.listings).toEqual(first.listings);
     const text = renderBackfillReport(second);
     expect(text.split('\n').sort()).toEqual(['沒有要補的項目', '示範刊登的狀態：公開 5 筆，不在前台 3 筆', '  不在前台的原因，合約送簽，自動下架：2', '  不在前台的原因，包租或委託租賃結束，自動下架：1'].sort());

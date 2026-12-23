@@ -326,9 +326,47 @@ describe('補示範資料：示範刊登的照片換成實景照片', () => {
     await makeOld('LS-01');
     const id = await listingId('LS-01');
     await inListerOrg('LS-01', (tx) => tx.query('UPDATE org.listings SET rent = rent + 1 WHERE id = $1', [id]));
-    expect(await run()).toMatchObject({ swapped: 0, described: 0, failed: 0, skipped: {} });
-    expect(await kindsOf('LS-01')).toEqual(arts(4));
+    const result = await run();
     await inListerOrg('LS-01', (tx) => tx.query('UPDATE org.listings SET rent = rent - 1 WHERE id = $1', [id]));
+    // 找不到的另計一個類別，不是靜默略過
+    expect(result).toMatchObject({ swapped: 0, described: 0, failed: 0 });
+    expect(result.skipped).toEqual({ '示範刊登：找不到，沒有處理': 1 });
+    expect(await kindsOf('LS-01')).toEqual(arts(4));
+  });
+
+  it('四張都認不出來（沒有示意圖、也不是新照片）：不動，計入「認不出來」', async () => {
+    await makeOld('LS-01');
+    const id = await listingId('LS-01');
+    for (const row of await photoRows('LS-01')) await inListerOrg('LS-01', (tx) => removeListingPhoto(tx, id, row.id));
+    for (const color of ['#a03030', '#30a030', '#3030a0', '#a0a030']) await addPhoto('LS-01', new Uint8Array(await sharp({ create: { width: 800, height: 600, channels: 3, background: color } }).jpeg().toBuffer()));
+    const before = await photoRows('LS-01');
+    const result = await run();
+    expect(result.skipped).toEqual({ '示範刊登的照片：認不出來，沒有處理': 1 });
+    expect(result).toMatchObject({ swapped: 0, described: 0, failed: 0 });
+    expect(await photoRows('LS-01')).toEqual(before);
+    expect(await descriptionOf('LS-01')).toBe(OLD_DEMO_DESCRIPTION);
+  });
+
+  it('已經是新照片、使用者另外加了自己的圖：不計入「認不出來」', async () => {
+    await addPhoto('LS-01', new Uint8Array(await sharp({ create: { width: 640, height: 480, channels: 3, background: '#3050a0' } }).png().toBuffer()));
+    expect((await run()).skipped).toEqual({});
+  });
+
+  it('放好新照片之後、移除之前，使用者換了封面：不移除舊圖也不換說明；這次放的新照片收回，使用者的內容都在；重跑不會卡住', async () => {
+    await makeOld('LS-01');
+    const id = await listingId('LS-01');
+    const target = (await photoRows('LS-01'))[2].id;
+    const result = await backfillListingPhotos(ctx, { beforeRemove: async (code) => { if (code === 'LS-01') await inListerOrg('LS-01', (tx) => setListingCover(tx, id, target)); } });
+    expect(result).toMatchObject({ swapped: 0, described: 0, failed: 0, skipped: { [SKIP_MODIFIED]: 1 } });
+    // 舊圖都還在，順序是使用者換過的（第三張在最前面）；新照片收回，沒有重複的一組
+    const rows = await photoRows('LS-01');
+    expect(rows).toHaveLength(4);
+    expect(rows[0].id).toBe(target);
+    expect(await kindsOf('LS-01')).toEqual(['art2', 'art0', 'art1', 'art3']);
+    expect(await descriptionOf('LS-01')).toBe(OLD_DEMO_DESCRIPTION);
+    // 重跑：判成使用者已改動而略過，不再放新照片
+    expect(await run()).toMatchObject({ swapped: 0, skipped: { [SKIP_MODIFIED]: 1 } });
+    expect(await photoRows('LS-01')).toEqual(rows);
   });
 
   it('實景照片完整、說明是舊說明（只差說明就中斷）：補上新說明', async () => {
@@ -348,9 +386,7 @@ describe('補示範資料：示範刊登的狀態（只讀）', () => {
     };
     const before = await writes();
     const status = await demoListingStatus(ctx);
-    expect(status.public).toBe(5);
-    expect(status.offFront).toBe(3);
-    expect(status.public + status.offFront).toBe(8);
+    expect(status).toMatchObject({ public: 5, offFront: 3, unrecognized: 0 });
     expect(status.reasons).toEqual({
       '合約送簽，自動下架': 2,
       '包租或委託租賃結束，自動下架': 1,
@@ -361,15 +397,22 @@ describe('補示範資料：示範刊登的狀態（只讀）', () => {
   });
 });
 
-describe('補示範資料：示範刊登的狀態，找不到的算在不在前台', () => {
-  it('說明被使用者改過、認不出是示範刊登的，記成「找不到」，總數仍是 8', async () => {
+describe('補示範資料：示範刊登的狀態，讀真正的狀態', () => {
+  it('公開的刊登說明被使用者改過：仍算公開，不算成不在前台', async () => {
     const id = await listingId('LS-02');
     await inListerOrg('LS-02', (tx) => tx.query('UPDATE org.listings SET description = $2 WHERE id = $1', [id, '自己寫的說明']));
     const status = await demoListingStatus(ctx);
     await inListerOrg('LS-02', (tx) => tx.query('UPDATE org.listings SET description = $2 WHERE id = $1', [id, PHOTO_DEMO_DESCRIPTION]));
-    expect(status.public).toBe(4);
-    expect(status.offFront).toBe(4);
-    expect(status.reasons['找不到（已刪除，或說明被改過）']).toBe(1);
+    expect(status).toMatchObject({ public: 5, offFront: 3, unrecognized: 0 });
+  });
+
+  it('認不出來的（下架的那幾筆說明被改過）：另列一個數字，不併入不在前台', async () => {
+    const id = await listingId('LS-06');
+    await inListerOrg('LS-06', (tx) => tx.query('UPDATE org.listings SET description = $2 WHERE id = $1', [id, '自己寫的說明']));
+    const status = await demoListingStatus(ctx);
+    await inListerOrg('LS-06', (tx) => tx.query('UPDATE org.listings SET description = $2 WHERE id = $1', [id, OLD_DEMO_DESCRIPTION]));
+    expect(status).toMatchObject({ public: 5, offFront: 2, unrecognized: 1 });
+    expect(Object.values(status.reasons).reduce((a, b) => a + b, 0)).toBe(2);
   });
 });
 

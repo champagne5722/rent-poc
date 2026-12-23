@@ -65,13 +65,16 @@ const rows = (path) => admin(async (query) => {
       delete rest.description;
       delete rest.updated_at;
       const restHash = t === 'listings' ? createHash('sha256').update(JSON.stringify(rest)).digest('hex') : null;
-      out[`${t}/${row.id ?? hash}`] = { hash, restHash, caseId: t === 'cases' ? row.id : (row.case_id ?? null), state: t === 'cases' ? row.state : t === 'listings' ? row.status : null };
+      out[`${t}/${row.id ?? hash}`] = { hash, restHash, caseId: t === 'cases' ? row.id : (row.case_id ?? null), listingId: t === 'listing_photos' ? row.listing_id : null, state: t === 'cases' ? row.state : t === 'listings' ? row.status : null };
     }
   }
   // 列的順序固定，兩份檔案才能直接比
   writeFileSync(path, JSON.stringify(Object.fromEntries(Object.entries(out).sort(([x], [y]) => (x < y ? -1 : 1)))));
   console.log(`已記下 ${Object.keys(out).length} 列的內容`);
 });
+
+/** 演練的預期：換了照片與說明的示範刊登筆數，與它們消失的舊示意圖張數（LS-01 的 4 張加 LS-02 的 3 張加 LS-04 與 LS-05 各 4 張，共 15 張）。 */
+const EXPECTED_SWAPPED = { listings: 4, photos: 15 };
 
 function kept(beforePath, afterPath) {
   const before = JSON.parse(readFileSync(beforePath, 'utf8'));
@@ -85,6 +88,13 @@ function kept(beforePath, afterPath) {
   const changed = Object.keys(before).filter((k) => after[k] && before[k].hash !== after[k].hash);
   const delisted = (k) => k.startsWith('listings/') && before[k].state === 'published' && after[k].state === 'unlisted';
   const described = (k) => k.startsWith('listings/') && before[k].restHash !== null && before[k].restHash === after[k].restHash;
+  // 演練的預期（#1327）：4 筆公開的示範刊登換掉示意圖與說明。王先生的那一筆被使用者動過，整筆不動。消失的照片與改變的說明只能是那 4 筆
+  const describedKeys = changed.filter(described);
+  const describedIds = new Set(describedKeys.map((k) => k.split('/')[1]));
+  if (describedKeys.length !== EXPECTED_SWAPPED.listings) fail(`換了說明的刊登是 ${describedKeys.length} 筆，預期 ${EXPECTED_SWAPPED.listings} 筆`);
+  if (replacedPhotos.length !== EXPECTED_SWAPPED.photos) fail(`換掉的示意圖是 ${replacedPhotos.length} 張，預期 ${EXPECTED_SWAPPED.photos} 張`);
+  const strayPhotos = replacedPhotos.filter((k) => !describedIds.has(before[k].listingId));
+  if (strayPhotos.length > 0) fail(`消失的照片有 ${strayPhotos.length} 張不屬於換了說明的那幾筆刊登`);
   const outside = changed.filter((k) => !finished.has(before[k].caseId) && !delisted(k) && !described(k));
   if (outside.length > 0) fail(`其他既有的列被改動 ${outside.length} 列，類別：${[...new Set(outside.map((k) => k.split('/')[0]))].join('、')}`);
   console.log(`通過：既有的 ${Object.keys(before).length} 列都還在；內容有變的 ${changed.length} 列，只屬於走到生效的仲介成交租約 ${finished.size} 件、自動下架的刊登 ${changed.filter(delisted).length} 則與換了說明的刊登 ${changed.filter(described).length} 則；換掉的示範刊登照片 ${replacedPhotos.length} 張（資料列移除，同時放了新照片）`);

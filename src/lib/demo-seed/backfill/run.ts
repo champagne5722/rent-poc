@@ -13,7 +13,7 @@ import { contractSubject, documentSubject } from '../../signing-module';
 import { seedAcceptance } from '../mock-data/seed/acceptance';
 import { seedAcceptanceMandates } from '../mock-data/seed/acceptance-mandate';
 import { backfillHistory, type HistoryResult } from './history';
-import { backfillListingPhotos, demoListingStatus, type DemoListingStatus } from './listings';
+import { backfillListingPhotos, bump, demoListingStatus, type DemoListingStatus } from './listings';
 import { createSeedCtx, runMockSeedWith } from '../mock-data/seed/run';
 import type { MockSeedDeps, OrgHandle, SeedCtx, SeedStepResult } from '../mock-data/seed/ctx';
 import { liveProviderOf, seedSigningFor, type SeedSigning } from '../mock-data/seed/signing';
@@ -52,10 +52,6 @@ export interface BackfillReport {
   /** 示範刊登的狀態（#1327）：公開幾筆、不在前台幾筆與原因類別。只讀，不影響 empty。 */
   listings: DemoListingStatus;
 }
-
-const bump = (counts: Record<string, number>, key: string) => {
-  counts[key] = (counts[key] ?? 0) + 1;
-};
 
 /** 簽署中、服務商是模擬的任務。subject_id 是合約或附件二的編號。 */
 async function mockTasksOf(org: OrgHandle): Promise<{ type: string; id: string; caseId: string | null }[]> {
@@ -189,7 +185,7 @@ export async function runDemoBackfill(deps: MockSeedDeps): Promise<BackfillRepor
   const ctx = createSeedCtx(deps);
   if (!liveProviderOf(ctx)) throw new BackfillError('缺少點點簽沙盒的金鑰（DOTTEDSIGN_CLIENT_ID、DOTTEDSIGN_CLIENT_SECRET）：沒有它就不能把簽署中的文件改送沙盒');
   const { steps, history } = await backfillSeed(ctx);
-  const report: BackfillReport = { seeded: {}, rerouted: { contract: 0, sublease_consent: 0 }, skipped: { ...history.skipped }, failed: history.failed, empty: false, listings: { public: 0, offFront: 0, reasons: {} } };
+  const report: BackfillReport = { seeded: {}, rerouted: { contract: 0, sublease_consent: 0 }, skipped: { ...history.skipped }, failed: history.failed, empty: false, listings: { public: 0, offFront: 0, reasons: {}, unrecognized: 0 } };
   for (const step of steps) if (step.result === 'created') bump(report.seeded, step.step.split('：')[0]);
   // 刊登的照片與說明（#1327）：換照片是只補不改不刪的例外，範圍在 listings.ts 的檔頭
   const photos = await backfillListingPhotos(ctx);
@@ -222,5 +218,6 @@ export function renderBackfillReport(report: BackfillReport): string {
   const { listings } = report;
   lines.push(`示範刊登的狀態：公開 ${listings.public} 筆，不在前台 ${listings.offFront} 筆`);
   for (const [reason, n] of Object.entries(listings.reasons)) lines.push(`  不在前台的原因，${reason}：${n}`);
+  if (listings.unrecognized > 0) lines.push(`  認不出來的示範刊登（不算在上面的筆數內）：${listings.unrecognized}`);
   return lines.join('\n');
 }

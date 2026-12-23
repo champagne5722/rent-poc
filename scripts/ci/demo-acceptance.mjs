@@ -430,7 +430,7 @@ await check('前台租屋頁：示範照片都載得到', async () => {
   } finally {
     await context.close();
   }
-}, ['前台租屋頁的地圖載入完成']);
+}, [FIRST_LAYER]);
 
 for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();

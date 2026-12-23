@@ -13,11 +13,14 @@ export const PHOTO_SELECTOR = 'img[src^="/api/rent/photos/"]';
  * Playwright 把這個函式送進頁面執行，所以必須自給自足，不得引用這個檔的其他東西。
  */
 export function decodeImages(imgs) {
+  // 同一個網址的圖（桌機的格狀與放大檢視各放一份）只算一張
+  const unique = [...new Map(imgs.map((img) => [img.getAttribute('src'), img])).values()];
   return Promise.all(
-    imgs.map(async (img) => {
+    unique.map(async (img) => {
       img.loading = 'eager';
       try {
-        await img.decode();
+        // 圖一直不回應時 decode() 不會結束，所以限時 15 秒
+        await Promise.race([img.decode(), new Promise((_, reject) => setTimeout(() => reject(new Error('逾時')), 15000))]);
         return img.naturalWidth > 0 && img.naturalHeight > 0;
       } catch {
         return false;
@@ -30,12 +33,12 @@ export function decodeImages(imgs) {
 export function probeCards(links) {
   return Promise.all(
     links.map(async (link) => {
-      const imgs = [...link.querySelectorAll('img[src^="/api/rent/photos/"]')];
+      const imgs = [...new Map([...link.querySelectorAll('img[src^="/api/rent/photos/"]')].map((img) => [img.getAttribute('src'), img])).values()];
       const loaded = await Promise.all(
         imgs.map(async (img) => {
           img.loading = 'eager';
           try {
-            await img.decode();
+            await Promise.race([img.decode(), new Promise((_, reject) => setTimeout(() => reject(new Error('逾時')), 15000))]);
             return img.naturalWidth > 0 && img.naturalHeight > 0;
           } catch {
             return false;
@@ -61,26 +64,31 @@ export function judgePhotoLoads({ listings, cards, details }) {
   let listPhotos = 0;
   let detailPhotos = 0;
   let notOnList = 0;
+  let withoutPhotos = 0;
   for (const id of demoIds) {
     const card = cards.find((c) => listingIdOf(c.href) === id);
     if (!card) notOnList += 1;
     else {
       const { total, ok } = countOf(card.loaded);
-      if (total === 0) problems.push('列表上有示範租屋沒有照片');
-      else if (ok < total) problems.push(`列表上的示範租屋有 ${total - ok} 張照片解碼不出圖`);
+      if (total > 0 && ok < total) problems.push(`列表上的示範租屋有 ${total - ok} 張照片解碼不出圖`);
       listPhotos += ok;
+      if (total === 0) withoutPhotos += 1;
     }
     const loaded = details[id];
     if (!loaded) problems.push('有示範租屋的租屋頁打不開');
     else {
       const { total, ok } = countOf(loaded);
-      if (total === 0) problems.push('租屋頁上有示範租屋沒有照片');
-      else if (ok < total) problems.push(`租屋頁上的示範租屋有 ${total - ok} 張照片解碼不出圖`);
+      if (total > 0 && ok < total) problems.push(`租屋頁上的示範租屋有 ${total - ok} 張照片解碼不出圖`);
       detailPhotos += ok;
     }
   }
+  // 示範刊登全部不在列表頁上，列表那一半就沒驗到：判失敗
+  if (demoIds.length > 0 && notOnList === demoIds.length) problems.push('示範租屋都不在列表頁上，列表的照片沒有驗到');
+  // 個別示範刊登沒有照片只寫在說明（使用者可能移除過）；全部都沒有照片才失敗
+  if (demoIds.length > 0 && listPhotos === 0 && detailPhotos === 0 && problems.length === 0) problems.push('所有示範租屋都沒有照片');
   const notes = [`示範租屋 ${demoIds.length} 間：列表 ${listPhotos} 張、租屋頁 ${detailPhotos} 張照片解碼成功`];
   if (notOnList > 0) notes.push(`${notOnList} 間示範租屋不在列表頁上，只驗租屋頁`);
+  if (withoutPhotos > 0) notes.push(`${withoutPhotos} 間示範租屋在列表上沒有照片（不判失敗，可能是使用者移除過）`);
   return { problems: [...new Set(problems)], detail: notes.join('；') };
 }
 
