@@ -9,7 +9,7 @@
 #   mock：簽署中的文件掛在模擬服務商，沒有驗收專用組織
 #   sandbox：簽署中的文件已是點點簽任務，有驗收專用組織（現在的示範站）
 # 每一次：
-#   A. 建舊版示範站，另建使用者自己的帳號與組織，再由使用者（app_rw）改動一件示範案件
+#   A. 建舊版示範站，另建使用者自己的帳號與組織，再由使用者（app_rw）改動一件示範案件與一筆示範刊登的照片（#1327）
 #   B. 跑補資料程式：簽署中的文件都是點點簽任務、取得得到沙盒連結、驗收專用組織存在、稽核鏈驗證通過、
 #      沒有任何筆數減少、使用者自己的組織完全不變；示範案件的資料補上，件數和預期相同，日期和租期一致，每份已完成的文件都有已簽 PDF；
 #      sandbox 另外逐列比對內容：既有的列沒有被改或刪（走到生效的仲介成交租約與自動下架的刊登除外）
@@ -68,6 +68,9 @@ ln -s "$ROOT/node_modules" "$OLD_SEED_ROOT/node_modules"
 node scripts/demo-backfill/fake-dottedsign.mjs "$DS_PORT" &
 DS_PID=$!
 for _ in $(seq 1 20); do curl -s "http://127.0.0.1:$DS_PORT/__stats" >/dev/null 2>&1 && break; sleep 0.5; done
+# 應用程式的本機檔案儲存在 $APP_DATA_DIR/files/<用途>（src/lib/db.ts）。舊版種子與補資料必須讀寫同一處，補資料才讀得到舊版種子存的照片（#1327）
+export APP_DATA_DIR="$WORK/data"
+mkdir -p "$APP_DATA_DIR/files/general" "$APP_DATA_DIR/files/signed-document"
 export FILE_STORE=local FILES_LOCAL_DIR="$WORK/files"
 DS_ENV=(DOTTEDSIGN_CLIENT_ID=rehearsal DOTTEDSIGN_CLIENT_SECRET=rehearsal DOTTEDSIGN_API_BASE="http://127.0.0.1:$DS_PORT")
 NODE=(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON)
@@ -98,6 +101,9 @@ rehearse() { # rehearse mock|sandbox
   check grow "$out/before.json" "$out/after-first.json"
   check history
   grep -q '使用者已改動案件' "$out/first.txt" || { echo "失敗：沒有回報略過使用者改動過的案件" >&2; exit 1; }
+  grep -q '示範刊登的照片：使用者已改動：1' "$out/first.txt" || { echo "失敗：沒有回報略過使用者動過照片的示範刊登" >&2; exit 1; }
+  grep -q '^示範刊登的狀態：公開 ' "$out/first.txt" || { echo "失敗：沒有輸出示範刊登的狀態" >&2; exit 1; }
+  check listings
   check rows "$out/rows-first.json"
   if [ "$mode" = sandbox ]; then check kept "$out/rows-before.json" "$out/rows-first.json"; fi
   DATABASE_URL="$seeder_url" DOTTEDSIGN_API_BASE="http://127.0.0.1:$DS_PORT" "${NODE[@]}" scripts/demo-backfill/check.mjs verify

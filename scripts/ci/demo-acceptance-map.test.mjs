@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DEMO_DESCRIPTION, judgeMapCoverage, listingIdOf, mapCoverageFlow, parseMissingNote, pinTotalOf } from './demo-acceptance-map.mjs';
 
-const demo = (id, located = true) => ({ id, description: `${DEMO_DESCRIPTION}照片是程式產生的平面示意圖。`, approx_lat: located ? 25.03 : null, approx_lng: located ? 121.56 : null });
+const demo = (id, located = true) => ({ id, description: `${DEMO_DESCRIPTION}照片是 Pexels 的室內實景照片，不是這間租屋本身。`, approx_lat: located ? 25.03 : null, approx_lng: located ? 121.56 : null });
 const mine = (id, located = true) => ({ id, description: '自己寫的說明', approx_lat: located ? 25.03 : null, approx_lng: located ? 121.56 : null });
 const idsOf = (rows) => rows.map((r) => r.id);
 
@@ -137,8 +137,11 @@ test('mapCoverageFlow 反例：頁面沒有地圖時丟例外', async () => {
 // ---- 驗收腳本的字串對得上種子的字串 ----
 test('DEMO_DESCRIPTION 對得上示範種子的刊登說明', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  const seed = readFileSync(`${root}src/lib/demo-seed/mock-data/seed/listings.ts`, 'utf8');
-  assert.ok(seed.includes(`description: '${DEMO_DESCRIPTION}`), '種子的刊登說明改字時，同步改 DEMO_DESCRIPTION');
+  // 刊登說明的字串在 listing-photos.ts（#1327）：新說明與舊說明都以這一句開頭，補資料才認得舊說明
+  const seed = readFileSync(`${root}src/lib/demo-seed/mock-data/seed/listing-photos.ts`, 'utf8');
+  assert.ok(seed.includes(`DEMO_DESCRIPTION_LEAD = '${DEMO_DESCRIPTION}'`), '種子的刊登說明開頭改字時，同步改 DEMO_DESCRIPTION');
+  assert.ok(seed.includes('`${DEMO_DESCRIPTION_LEAD}照片是程式產生的平面示意圖。`') && seed.includes('`${DEMO_DESCRIPTION_LEAD}照片是 Pexels'), '新舊說明都以開頭那一句起頭');
+  assert.ok(readFileSync(`${root}src/lib/demo-seed/mock-data/seed/listings.ts`, 'utf8').includes('description: demoDescriptionFor(rec.code)'), '種子的刊登說明由 demoDescriptionFor 決定');
 });
 
 test('驗收腳本用的畫面字串對得上前台的原始檔', () => {

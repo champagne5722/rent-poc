@@ -10,6 +10,7 @@
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { mapCoverageFlow } from './demo-acceptance-map.mjs';
+import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
@@ -409,6 +410,27 @@ await check('前台租屋頁：公開租屋都標在地圖上', async () => {
     await context.close();
   }
 }, ['前台租屋頁的地圖載入完成']);
+
+// #1327：列表與租屋頁的示範照片都載得到（瀏覽器真的解碼出圖）。沒登入，只讀，不上傳、不改刊登。換照片前後都要通過
+await check('前台租屋頁：示範照片都載得到', async () => {
+  const context = await newContext();
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    return await photosFlow({
+      page,
+      api: {
+        listings: async () => {
+          const { status, body } = await asJson(await apiGet(page, '/api/rent/listings'));
+          if (status !== 200) throw new Error(`/api/rent/listings 回應 ${status}`);
+          return body?.data ?? [];
+        },
+      },
+    });
+  } finally {
+    await context.close();
+  }
+}, [FIRST_LAYER]);
 
 for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();

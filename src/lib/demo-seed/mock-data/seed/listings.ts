@@ -10,7 +10,7 @@ import { setSeedClock } from '../../../pg/seed-clock';
 import { getProperty } from '../../../properties';
 import type { InquiryRec, ListingRec } from '../listings';
 import type { AccountEmail } from '../codes';
-import { floorPlanPng } from './photo-art';
+import { demoDescriptionFor, demoPhotoBytes } from './listing-photos';
 import { accountOf, blocked, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
@@ -25,7 +25,7 @@ function listingInputOf(ctx: SeedCtx, rec: ListingRec) {
   const terms = rec.terms ?? { rent: unitRec.defaultRent, deposit: unitRec.defaultRent * 2, managementFee: 0, availableFrom: 'immediate' as const };
   const parsed = parseListingInput({
     title: rec.title,
-    description: '示範資料，不是真實租屋。照片是程式產生的平面示意圖。',
+    description: demoDescriptionFor(rec.code),
     rent: terms.rent,
     deposit: terms.deposit,
     management_fee: terms.managementFee,
@@ -77,11 +77,11 @@ export async function seedListing(ctx: SeedCtx, rec: ListingRec): Promise<void> 
     return;
   }
   record(ctx, `刊登：${rec.code}`, outcome.kind === 'created');
-  // 照片：程式產生的平面示意圖，經過正式的重新編碼與存檔
+  // 照片：公開的 LS-01 到 LS-05 是 Pexels 的實景照片，下架的 LS-06 到 LS-08 是程式產生的平面示意圖（listing-photos.ts）。都經過正式的重新編碼與存檔
   const listingId = ctx.listings.get(rec.code)!;
   const have = await withTx({ kind: 'org', orgId: org.orgId, partyId: actor.partyId }, async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.listing_photos WHERE listing_id = $1', [listingId])).rows[0].n);
   for (let i = have; i < rec.photoCount; i += 1) {
-    const rendered = await renderListingPhoto(await floorPlanPng(rec.code, i));
+    const rendered = await renderListingPhoto(await demoPhotoBytes(rec.code, i));
     if (!rendered.ok) throw new Error(`${rec.code} 第 ${i + 1} 張照片處理失敗：${rendered.error}`);
     const stored = await storeListingPhoto(store, org.orgId, listingId, { card: rendered.card, full: rendered.full });
     const added = await withTx({ kind: 'org', orgId: org.orgId, partyId: actor.partyId }, (tx) => addListingPhoto(tx, listingId, stored));
