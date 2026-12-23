@@ -190,7 +190,7 @@ async function swapPhotos(ctx: SeedCtx, store: FileStore, rec: ListingRec, listi
   for (const [i, row] of rows.entries()) {
     if (kinds[i].kind !== 'art') continue;
     const removed: StoredListingPhoto | null = await withTx(org, (tx) => removeListingPhoto(tx, listingId, row.id));
-    // 刪檔是盡力而為：補資料的身分不能刪檔，失敗只記錄，不影響結果
+    // 刪檔是盡力而為：補資料的身分不能刪檔，失敗不影響結果（discardListingPhoto 內部會記錄）
     if (removed) await discardListingPhoto(store, removed).catch(() => undefined);
   }
 }
