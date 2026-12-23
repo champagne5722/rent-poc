@@ -3,7 +3,9 @@
 //   ADMIN_URL=... node check.mjs same <前.json> <後.json>       兩份必須完全相同（第二次執行沒有任何寫入）
 //   ADMIN_URL=... node check.mjs grow <前.json> <後.json>       後面每一項都不得比前面少（只補不刪），使用者自己的組織必須完全相同
 //   ADMIN_URL=... node check.mjs rows <輸出.json>              記下每張組織表每一列的內容（雜湊）
-//   ADMIN_URL=... node check.mjs kept <前.json> <後.json>       前面的每一列都還在，內容有變的只有走到生效的仲介成交租約與它自動下架的刊登（#1214）
+//   ADMIN_URL=... node check.mjs kept <前.json> <後.json>       前面的每一列都還在，內容有變的只有走到生效的仲介成交租約與它自動下架的刊登（#1214）；
+//                                                              例外：換掉的示範刊登照片（列可以不見）與刊登說明（只有說明與更新時間可以變）（#1327）
+//   ADMIN_URL=... node check.mjs listings                       示範刊登的照片與說明（#1327）：換了的、使用者改動過而保留的、沒有實景照片而維持舊說明的，各幾筆
 //   ADMIN_URL=... node check.mjs history                        補上的示範案件資料：件數，以及日期和案件的租期一致（#1214）
 //   DATABASE_URL=...(種子身分) DOTTEDSIGN_API_BASE=... node check.mjs verify   簽署中的文件都是點點簽任務、取得得到簽署連結、稽核鏈驗證通過
 // ADMIN_URL 是資料庫的超級使用者，只用來數筆數（繞過 RLS），不寫任何資料。輸出只有筆數與類別。
@@ -58,7 +60,12 @@ const rows = (path) => admin(async (query) => {
     for (const { row } of await query(`SELECT to_jsonb(x) AS row FROM org.${t} x`)) {
       const text = JSON.stringify(row);
       const hash = createHash('sha256').update(text).digest('hex');
-      out[`${t}/${row.id ?? hash}`] = { hash, caseId: t === 'cases' ? row.id : (row.case_id ?? null), state: t === 'cases' ? row.state : t === 'listings' ? row.status : null };
+      // 刊登換照片時，說明與更新時間會變（#1327）。其餘欄位的雜湊另記，kept 用它確認只有這兩欄變
+      const rest = { ...row };
+      delete rest.description;
+      delete rest.updated_at;
+      const restHash = t === 'listings' ? createHash('sha256').update(JSON.stringify(rest)).digest('hex') : null;
+      out[`${t}/${row.id ?? hash}`] = { hash, restHash, caseId: t === 'cases' ? row.id : (row.case_id ?? null), listingId: t === 'listing_photos' ? row.listing_id : null, state: t === 'cases' ? row.state : t === 'listings' ? row.status : null };
     }
   }
   // 列的順序固定，兩份檔案才能直接比
@@ -66,18 +73,50 @@ const rows = (path) => admin(async (query) => {
   console.log(`已記下 ${Object.keys(out).length} 列的內容`);
 });
 
+/** 演練的預期：換了照片與說明的示範刊登筆數，與它們消失的舊示意圖張數（LS-01 的 4 張加 LS-02 的 3 張加 LS-04 與 LS-05 各 4 張，共 15 張）。 */
+const EXPECTED_SWAPPED = { listings: 4, photos: 15 };
+
 function kept(beforePath, afterPath) {
   const before = JSON.parse(readFileSync(beforePath, 'utf8'));
   const after = JSON.parse(readFileSync(afterPath, 'utf8'));
-  const gone = Object.keys(before).filter((k) => !after[k]);
+  // 換掉的示範刊登照片：舊的示意圖的資料列移除（#1327）。其他表的列都不得不見
+  const replacedPhotos = Object.keys(before).filter((k) => k.startsWith('listing_photos/') && !after[k]);
+  const gone = Object.keys(before).filter((k) => !after[k] && !k.startsWith('listing_photos/'));
   if (gone.length > 0) fail(`既有的列不見了 ${gone.length} 列，類別：${[...new Set(gone.map((k) => k.split('/')[0]))].join('、')}`);
   const finished = new Set(Object.entries(before).filter(([k, v]) => k.startsWith('cases/') && v.state === 'draft' && after[k].state === 'active').map(([, v]) => v.caseId));
-  const changed = Object.keys(before).filter((k) => before[k].hash !== after[k].hash);
+  // 換掉的示範刊登照片（#1327）已不在 after，不算內容有變
+  const changed = Object.keys(before).filter((k) => after[k] && before[k].hash !== after[k].hash);
   const delisted = (k) => k.startsWith('listings/') && before[k].state === 'published' && after[k].state === 'unlisted';
-  const outside = changed.filter((k) => !finished.has(before[k].caseId) && !delisted(k));
+  const described = (k) => k.startsWith('listings/') && before[k].restHash !== null && before[k].restHash === after[k].restHash;
+  // 演練的預期（#1327）：4 筆公開的示範刊登換掉示意圖與說明。王先生的那一筆被使用者動過，整筆不動。消失的照片與改變的說明只能是那 4 筆
+  const describedKeys = changed.filter(described);
+  const describedIds = new Set(describedKeys.map((k) => k.split('/')[1]));
+  if (describedKeys.length !== EXPECTED_SWAPPED.listings) fail(`換了說明的刊登是 ${describedKeys.length} 筆，預期 ${EXPECTED_SWAPPED.listings} 筆`);
+  if (replacedPhotos.length !== EXPECTED_SWAPPED.photos) fail(`換掉的示意圖是 ${replacedPhotos.length} 張，預期 ${EXPECTED_SWAPPED.photos} 張`);
+  const strayPhotos = replacedPhotos.filter((k) => !describedIds.has(before[k].listingId));
+  if (strayPhotos.length > 0) fail(`消失的照片有 ${strayPhotos.length} 張不屬於換了說明的那幾筆刊登`);
+  const outside = changed.filter((k) => !finished.has(before[k].caseId) && !delisted(k) && !described(k));
   if (outside.length > 0) fail(`其他既有的列被改動 ${outside.length} 列，類別：${[...new Set(outside.map((k) => k.split('/')[0]))].join('、')}`);
-  console.log(`通過：既有的 ${Object.keys(before).length} 列都還在；內容有變的 ${changed.length} 列，只屬於走到生效的仲介成交租約 ${finished.size} 件與自動下架的刊登 ${changed.filter(delisted).length} 則`);
+  console.log(`通過：既有的 ${Object.keys(before).length} 列都還在；內容有變的 ${changed.length} 列，只屬於走到生效的仲介成交租約 ${finished.size} 件、自動下架的刊登 ${changed.filter(delisted).length} 則與換了說明的刊登 ${changed.filter(described).length} 則；換掉的示範刊登照片 ${replacedPhotos.length} 張（資料列移除，同時放了新照片）`);
 }
+
+/**
+ * 示範刊登的照片與說明（#1327）。演練由使用者（王先生）移除過自己那一筆示範刊登的一張照片，所以那一筆整筆不動：
+ * 照片少一張、說明還是舊說明。其他有實景照片的刊登換成新說明；沒有實景照片的（下架的三筆）維持舊說明。
+ */
+const listings = () => admin(async (query) => {
+  const { registerTsHooks } = await import('../ts-hooks.mjs');
+  registerTsHooks();
+  const { OLD_DEMO_DESCRIPTION, PHOTO_DEMO_DESCRIPTION } = await import('../../src/lib/demo-seed/mock-data/seed/listing-photos.ts');
+  const rows = await query(`SELECT o.name AS org, l.status, l.description, (SELECT count(*)::int FROM org.listing_photos p WHERE p.listing_id = l.id) AS photos FROM org.listings l JOIN control.orgs o ON o.id = l.org_id WHERE l.description IN ('${OLD_DEMO_DESCRIPTION}', '${PHOTO_DEMO_DESCRIPTION}')`);
+  const fresh = rows.filter((r) => r.description === PHOTO_DEMO_DESCRIPTION);
+  const old = rows.filter((r) => r.description === OLD_DEMO_DESCRIPTION);
+  const wang = rows.find((r) => r.org === '王先生' && r.status === 'published');
+  if (fresh.length === 0) fail('沒有任何示範刊登換成新說明');
+  if (!wang || wang.description !== OLD_DEMO_DESCRIPTION) fail('使用者動過照片的那一筆示範刊登的說明被改了');
+  if (wang.photos !== 4) fail(`使用者動過照片的那一筆示範刊登，照片應該維持 4 張，現在是 ${wang.photos} 張`);
+  console.log(`通過：示範刊登 ${rows.length} 筆：換成新說明 ${fresh.length} 筆（照片 ${fresh.map((r) => r.photos).sort().join('、')} 張）；舊說明 ${old.length} 筆（下架的沒有實景照片，加上使用者動過照片的 1 筆）；使用者動過照片的那一筆整筆不動`);
+});
 
 const EXPECTED = { moveIns: 4, deposits: 6, disclosures: 2, repairs: 3, consents: 1, proxies: 2, mandateDrafts: 1, partners: 2, unpaid: 1 };
 
@@ -117,6 +156,7 @@ if (command === 'snapshot') await snapshot(a);
 else if (command === 'rows') await rows(a);
 else if (command === 'kept') kept(a, b);
 else if (command === 'history') await history();
+else if (command === 'listings') await listings();
 else if (command === 'same' || command === 'grow') {
   const before = JSON.parse(readFileSync(a, 'utf8'));
   const after = JSON.parse(readFileSync(b, 'utf8'));
@@ -172,4 +212,4 @@ else if (command === 'same' || command === 'grow') {
   } finally {
     await getPgPool().end();
   }
-} else fail('用法：check.mjs snapshot|same|grow|rows|kept|history|verify');
+} else fail('用法：check.mjs snapshot|same|grow|rows|kept|history|listings|verify');

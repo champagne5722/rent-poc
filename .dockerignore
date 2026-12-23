@@ -5,6 +5,8 @@
 node_modules
 data
 docs
+# 示範刊登的照片只給種子與補資料讀（#1327），不進映像檔
+assets/demo-listing-photos
 .env*
 .mcp.json
 *.md

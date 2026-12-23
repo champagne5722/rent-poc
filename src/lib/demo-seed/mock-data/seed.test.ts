@@ -516,11 +516,33 @@ describe('runMockSeed：刊登、照片、詢問與看屋時間（規格 3.4 與
     expect(floorPlanSvg('LS-01', 1)).not.toBe(svg);
   });
 
-  it('每張照片的來源與授權記在 repo：照片說明檔列出產生函式與授權', () => {
+  it('每張照片的來源與授權記在 repo：照片說明檔列出產生函式、授權與來源清單，來源清單逐張有作者、原始網址與授權', () => {
     const doc = fs.readFileSync(path.join(process.cwd(), 'docs/research/rebuild-845/demo-photos-856.md'), 'utf8');
     expect(doc).toContain('floorPlanSvg');
     expect(doc).toContain('授權');
+    expect(doc).toContain('assets/demo-listing-photos/sources.json');
     for (const code of ['LS-01', 'LS-02', 'LS-03', 'LS-04', 'LS-05', 'LS-06', 'LS-07', 'LS-08']) expect(doc).toContain(code);
+    const sources = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'assets/demo-listing-photos/sources.json'), 'utf8')) as { file: string; listing: string; author: string; source: string; license: string; licenseUrl: string; obtainedOn: string }[];
+    expect(sources).toHaveLength(20);
+    for (const row of sources) {
+      expect(fs.existsSync(path.join(process.cwd(), 'assets/demo-listing-photos', row.file)), row.file).toBe(true);
+      expect(row.author && row.source.startsWith('https://www.pexels.com/photo/') && row.license === 'Pexels License' && row.licenseUrl && row.obtainedOn, row.file).toBeTruthy();
+    }
+    const counts = Object.fromEntries(['LS-01', 'LS-02', 'LS-03', 'LS-04', 'LS-05'].map((code) => [code, sources.filter((r) => r.listing === code).length]));
+    expect(counts).toEqual({ 'LS-01': 4, 'LS-02': 3, 'LS-03': 5, 'LS-04': 4, 'LS-05': 4 });
+  });
+
+  it('示範照片只給種子與補資料讀，不進正式映像檔：不在 public/，執行階段不複製 assets，建置內容排除它', () => {
+    const root = process.cwd();
+    expect(fs.existsSync(path.join(root, 'public', 'demo-listing-photos'))).toBe(false);
+    const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+    const runStage = dockerfile.slice(dockerfile.indexOf('AS run'));
+    expect(runStage).not.toMatch(/assets|demo-listing-photos/);
+    expect(runStage).toMatch(/COPY --from=build [^\n]*\/app\/public/);
+    expect(fs.readFileSync(path.join(root, '.dockerignore'), 'utf8')).toMatch(/^assets\/demo-listing-photos$/m);
+    // 應用程式的程式碼（src/app）不讀這些照片，檔案追蹤不會把它們帶進映像
+    const readers = fs.readdirSync(path.join(root, 'src/app'), { recursive: true }).filter((f) => typeof f === 'string' && /\.(ts|tsx)$/.test(f)).filter((f) => /demo-listing-photos|listing-photos'/.test(fs.readFileSync(path.join(root, 'src/app', f as string), 'utf8')));
+    expect(readers).toEqual([]);
   });
 });
 
