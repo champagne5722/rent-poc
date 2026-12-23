@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, measureProblems, openOverview, pageProblems, readThemeTokens, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+  loadOfficialExpected, measureDetail, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -188,6 +188,50 @@ test('measureProblems 反例：頁首高、標題字級、標題字重、內文�
   one({ bodySize: null }, /量不到內文/);
   one({ buttons: [36, 32] }, /預設按鈕高 32px，應為 36px/);
   one({ bodyColor: 'rgb(0, 0, 0)' }, /文字主色 rgb\(0, 0, 0\)，應為 #1d1d1f/);
+});
+
+// #1330：瀏覽器把 oklch() 換算成 lab() 回報（oklch(0.145 0 0) 回 lab(2.75381 0 0)），是同一個顏色的不同寫法。兩邊換算成同一種表示法再比，容許很小的誤差。
+test('sameColor：oklch(0.145 0 0) 與瀏覽器實際回報的 lab(2.75381 0 0) 是同一個顏色（#1330）', () => {
+  assert.equal(sameColor('lab(2.75381 0 0)', 'oklch(0.145 0 0)'), true);
+  assert.equal(sameColor('oklch(0.145 0 0)', 'lab(2.75381 0 0)'), true);
+  assert.equal(sameColor('lab(2.75381 0 0)', 'lab(2.75381 0 0)'), true);
+  assert.equal(sameColor('oklch(0.145 0 0)', 'oklch(0.145 0 0)'), true);
+});
+
+test('sameColor：其他寫法換算後相同也算相同（hex、rgb()、空白與大小寫不同）', () => {
+  assert.equal(sameColor('rgb(29, 29, 31)', '#1d1d1f'), true);
+  assert.equal(sameColor('RGB(29,29,31)', '#1D1D1F'), true);
+  assert.equal(sameColor('oklch(1 0 0)', 'rgb(255, 255, 255)'), true);
+  assert.equal(sameColor('lab(100 0 0)', '#ffffff'), true);
+  assert.equal(sameColor('oklch(0.6 0.15 250)', 'oklch(60% 0.15 250deg)'), true);
+});
+
+test('sameColor 反例：兩種寫法真的不同色時不相同', () => {
+  assert.equal(sameColor('lab(20 0 0)', 'oklch(0.145 0 0)'), false);
+  assert.equal(sameColor('lab(2.75381 0 0)', 'oklch(0.2 0 0)'), false);
+  assert.equal(sameColor('lab(2.75381 10 0)', 'oklch(0.145 0 0)'), false, '亮度相同、色相不同');
+  assert.equal(sameColor('rgb(0, 0, 0)', '#1d1d1f'), false);
+  assert.equal(sameColor('rgb(29, 29, 31)', 'oklch(0.145 0 0)'), false);
+});
+
+test('sameColor 反例：認不得的寫法一律失敗，不當成通過', () => {
+  for (const unknown of ['', 'red', 'color(display-p3 0 0 0)', 'hsl(0 0% 10%)', 'lab(abc 0 0)', 'lab(2.75381 0)', 'oklch(0.145 0 0 0)', 'rgba(0, 0, 0, 0.5)', 'var(--foreground)', 'lab(2.75381 0 0) extra', null, undefined]) {
+    assert.equal(sameColor(unknown, 'oklch(0.145 0 0)'), false, `左邊 ${String(unknown)}`);
+    assert.equal(sameColor('oklch(0.145 0 0)', unknown), false, `右邊 ${String(unknown)}`);
+  }
+  assert.equal(sameColor('red', 'red'), false, '兩邊都認不得、字串相同也不算通過');
+});
+
+test('measureProblems：官方外框的頁，瀏覽器回報 lab(...) 時文字主色通過；真的不同色或認不得的寫法時失敗（#1330）', () => {
+  const official = { headerHeight: 48, titleSize: 16, titleWeight: 500, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
+  const good = { headerHeight: 48, title: { inHeader: true, size: 16, weight: 500 }, bodySize: 14, bodyColor: 'lab(2.75381 0 0)', buttons: [32] };
+  assert.deepEqual(measureProblems(good, official), []);
+  const different = measureProblems({ ...good, bodyColor: 'lab(50 0 0)' }, official);
+  assert.equal(different.length, 1);
+  assert.match(different[0], /文字主色 lab\(50 0 0\)，應為 oklch\(0\.145 0 0\)/);
+  const unknown = measureProblems({ ...good, bodyColor: 'color(display-p3 0.1 0.1 0.1)' }, official);
+  assert.equal(unknown.length, 1);
+  assert.match(unknown[0], /文字主色.*認不得/);
 });
 
 test('measureDetail：只有數字與色值，不含網址與帳密', () => {

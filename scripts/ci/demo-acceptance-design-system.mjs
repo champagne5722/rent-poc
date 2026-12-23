@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { isKnownColor, sameColor } from './demo-acceptance-color.mjs';
+
+export { sameColor };
 
 // 部署後驗收：設計系統展示站（#1132）。展示站只開給平台營運者，所以用示範站的平台營運者 admin@example.com 登入（登入與其他帳號相同：email 驗證碼，
 // 見 demo-acceptance.mjs 的 login）。每次展示站更新後都要確認：10 頁都開得起來、有 ReUI 主題、不是沒有權限的畫面。
@@ -132,8 +135,6 @@ export function loadOfficialExpected() {
   return expectedFromCss(readFileSync(REUI_CSS, 'utf8'), readFileSync(OFFICIAL_CSS, 'utf8'));
 }
 
-/** 色碼換成瀏覽器回報的寫法；oklch() 瀏覽器照原樣回報。 */
-const cssColor = (hex) => hex.startsWith('oklch(') ? hex : `rgb(${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
 const TOLERANCE = 1;
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
 /** 字級取小數的計算值，差 0.1px 內才算相同（不套用高度的 1px 容差）。 */
@@ -183,7 +184,10 @@ export function measureProblems(m, expected) {
   }
   if (m.bodySize === null) out.push('量不到內文');
   else if (!sameSize(m.bodySize, expected.bodySize)) out.push(`內文字級 ${m.bodySize}px，應為 ${expected.bodySize}px`);
-  if (m.bodyColor !== null && m.bodyColor.replace(/\s+/g, '') !== cssColor(expected.color).replace(/\s+/g, '')) out.push(`文字主色 ${m.bodyColor}，應為 ${expected.color}`);
+  // 瀏覽器可能把 oklch() 換算成 lab() 回報（#1330），所以比的是顏色，不是字串：兩邊換算成同一種表示法，差在容許範圍內才相同
+  if (m.bodyColor !== null && !sameColor(m.bodyColor, expected.color)) {
+    out.push(isKnownColor(m.bodyColor) && isKnownColor(expected.color) ? `文字主色 ${m.bodyColor}，應為 ${expected.color}` : `文字主色 ${m.bodyColor}，應為 ${expected.color}：顏色寫法認不得，無法比對`);
+  }
   for (const h of new Set(m.buttons)) if (!near(h, expected.buttonHeight)) out.push(`預設按鈕高 ${h}px，應為 ${expected.buttonHeight}px`);
   return out;
 }

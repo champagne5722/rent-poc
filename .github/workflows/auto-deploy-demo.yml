@@ -52,8 +52,9 @@ jobs:
     needs: promote
     if: ${{ needs.promote.outputs.sha != '' }}
     runs-on: ubuntu-latest
-    # 必須比腳本的等待上限（180 分鐘）長，腳本才有機會寫下問題的種類
-    timeout-minutes: 200
+    # 必須比腳本的等待上限（340 分鐘）長，腳本才有機會寫下問題的種類；GitHub 的工作上限是 360 分鐘。
+    # 上限容得下「前面有一次補示範資料加它的驗收」（180 + 50 分鐘）再加自己的檢查、部署與驗收（#1340）
+    timeout-minutes: 350
     # actions: write 啟動 ci-deploy 並查它的結果，contents: read 取出腳本
     permissions:
       contents: read

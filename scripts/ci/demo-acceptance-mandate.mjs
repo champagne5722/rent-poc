@@ -29,7 +29,8 @@ export const UI = {
 /** 驗收專用的報修內容固定開頭，與種子的 ACCEPTANCE_REPAIR_PREFIX 相同。 */
 export const REPAIR_PREFIX = '修繕';
 
-export const FIXTURE_HINT = '到 GitHub Actions 執行 demo-backfill（分支 demo）補驗收專用的委託案件；數量不夠時先加大 src/lib/demo-seed/mock-data/seed/acceptance-mandate.ts 的 ACCEPTANCE_TERMINATION_COUNT 與 ACCEPTANCE_REPAIR_COUNT 再補（docs/deployment.md「補示範資料」）';
+// 補示範資料補到「還能用的有 ACCEPTANCE_TERMINATION_COUNT、ACCEPTANCE_REPAIR_COUNT 件」為止，不用先改數字；剩下不到下限時 ci-deploy 會自動啟動（#1340）
+export const FIXTURE_HINT = '到 GitHub Actions 執行 demo-backfill（分支 demo）補驗收專用的委託案件，補到還能用的有 src/lib/demo-seed/mock-data/seed/acceptance-mandate.ts 的 ACCEPTANCE_TERMINATION_COUNT 與 ACCEPTANCE_REPAIR_COUNT 件為止（docs/deployment.md「補示範資料」）';
 
 export const NO_TERMINABLE_CASE = `驗收專用的委託管理案件已用完，或示範站還沒補：${FIXTURE_HINT}`;
 export const NO_REPAIR_CASE = `驗收專用的代管租賃案件還沒補：${FIXTURE_HINT}`;
@@ -40,9 +41,11 @@ const ok = (res, what) => {
   return res.body;
 };
 
+const terminableCases = (rows) => (Array.isArray(rows) ? rows : []).filter((c) => c?.caseKind === 'management' && c?.state === 'active' && c?.isHost !== false);
+
 /** 業者組織的案件列表裡，生效中的委託管理案件。業者組織只有驗收專用的案件，所以第一件就是。 */
 export function pickTerminableCase(rows) {
-  return (Array.isArray(rows) ? rows : []).find((c) => c?.caseKind === 'management' && c?.state === 'active' && c?.isHost !== false) ?? null;
+  return terminableCases(rows)[0] ?? null;
 }
 
 /** 代管租賃案件：生效中、業者主辦。 */
@@ -50,9 +53,11 @@ export function pickManagedLease(rows) {
   return (Array.isArray(rows) ? rows : []).find((c) => c?.caseKind === 'lease' && c?.state === 'active' && c?.isHost !== false) ?? null;
 }
 
+const reportedRepairs = (views) => repairRecords(views).filter((r) => r.state === 'reported' && String(r.description ?? '').startsWith(REPAIR_PREFIX));
+
 /** 驗收專用、還是「已報修」的修繕。 */
 export function pickReportedRepair(views) {
-  return repairRecords(views).find((r) => r.state === 'reported' && String(r.description ?? '').startsWith(REPAIR_PREFIX)) ?? null;
+  return reportedRepairs(views)[0] ?? null;
 }
 
 /** 列表上「查看」按鈕的可存取名稱：與 RepairList 的 viewLabel 相同，內容超過 20 個字時截斷加刪節號。 */
@@ -65,9 +70,12 @@ export function viewButtonName(description) {
 /**
  * 委託終止：業者管理員在案件頁概況按「終止委託」，填原因並確認。完成條件是案件狀態讀回來是 terminated。
  * api.cases() 回 { status, body }（GET /api/cases）；api.caseDetail(id) 回 GET /api/cases/[id]。
+ * onRemaining(n)（選填）：先數剩幾件能終止的（用完時是 0），再取案件；用完時照樣先呼叫再失敗（#1340）。
  */
-export async function terminateFlow({ page, api, poll }) {
-  const target = pickTerminableCase(ok(await api.cases(), '案件列表')?.data);
+export async function terminateFlow({ page, api, poll, onRemaining }) {
+  const rows = terminableCases(ok(await api.cases(), '案件列表')?.data);
+  onRemaining?.(rows.length);
+  const target = rows[0];
   if (!target) throw new Error(NO_TERMINABLE_CASE);
   await page.goto(`/cases/${target.id}`);
   await page.locator('h1').first().waitFor({ timeout: 20_000 });
@@ -82,17 +90,20 @@ export async function terminateFlow({ page, api, poll }) {
     () => '畫面顯示委託已結束，但案件狀態不是 terminated',
     poll,
   );
-  return { detail: '委託已終止，案件狀態是 terminated' };
+  return { remaining: rows.length, detail: `委託已終止，案件狀態是 terminated；驗收前還有 ${rows.length} 件` };
 }
 
 /**
  * 屋主推進修繕：屋主在自己的案件頁開修繕紀錄，按「開始處理」並確認。完成條件是屋主端與業者端讀到同一筆修繕的狀態都是處理中。
  * api.cases()：業者組織的案件列表。api.hostRepairs(caseId)、api.ownerRepairs(caseId)：GET /api/cases/[id]/repairs，分別用業者與屋主的身分。
+ * onRemaining(n)（選填）：先數剩幾筆已報修的驗收專用修繕（用完時是 0），再取修繕；用完時照樣先呼叫再失敗（#1340）。
  */
-export async function ownerRepairFlow({ ownerPage, api, poll }) {
+export async function ownerRepairFlow({ ownerPage, api, poll, onRemaining }) {
   const lease = pickManagedLease(ok(await api.cases(), '案件列表')?.data);
   if (!lease) throw new Error(NO_REPAIR_CASE);
-  const repair = pickReportedRepair(ok(await api.hostRepairs(lease.id), '業者端修繕列表')?.data);
+  const reported = reportedRepairs(ok(await api.hostRepairs(lease.id), '業者端修繕列表')?.data);
+  onRemaining?.(reported.length);
+  const repair = reported[0];
   if (!repair) throw new Error(NO_REPAIR_RECORD);
   // 屋主端的清單必須標示由屋主處理（業者不能代為處理），否則畫面不會出現處理按鈕
   const ownerList = ok(await api.ownerRepairs(lease.id), '屋主端修繕列表');
@@ -111,5 +122,5 @@ export async function ownerRepairFlow({ ownerPage, api, poll }) {
     () => '畫面按了開始處理，但屋主端或業者端讀到的修繕狀態不是處理中',
     poll,
   );
-  return { detail: '屋主已把報修推進成處理中，業者端讀到同一個狀態' };
+  return { remaining: reported.length, detail: `屋主已把報修推進成處理中，業者端讀到同一個狀態；驗收前還有 ${reported.length} 筆` };
 }

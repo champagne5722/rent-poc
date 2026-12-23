@@ -562,6 +562,32 @@ jobs:
     needs: deploy
     if: ${{ always() && needs.deploy.result == 'success' }}
     uses: ./.github/workflows/demo-acceptance.yml
+    with:
+      refill: true
     permissions:
       contents: read
       id-token: write
+
+  # 驗收資料不會用完（#1340）：驗收數到可送簽的合約、委託終止用的案件、屋主推進修繕用的報修剩下不到下限（各 10）時，
+  # 在驗收之後啟動一次補示範資料（demo-backfill，workflow_dispatch，ref 是 demo）。驗收因為資料用完而失敗時也會執行。
+  # 一次部署最多啟動一次：只有這個工作會啟動，而且這個工作只有一個步驟。補資料之後接著跑的驗收（demo-backfill.yml 的 acceptance 工作）
+  # 沒有這個工作，所以不會再啟動補資料、不會循環。
+  # 權限只有 GitHub 的 actions: write（啟動 workflow）：沒有 id-token，不登入 GCP，不碰補資料的專用身分與它的條件。
+  refill:
+    needs: acceptance
+    if: ${{ always() && github.ref == 'refs/heads/demo' && needs.acceptance.outputs.refill == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - run: node scripts/ci/demo-refill.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}

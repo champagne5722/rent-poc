@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { MAX_WAIT_MINUTES } from './auto-deploy-demo.mjs';
 
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
 const code = (text) => text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
@@ -45,8 +46,12 @@ test('只有推送的工作留下 git 憑證，而且取得 dev 的完整歷史'
   for (const name of ['deploy', 'report']) assert.match(jobOf(text, name), /persist-credentials: false/, name);
 });
 
-test('等待的工作逾時比腳本的等待上限（180 分鐘）長', () => {
-  assert.ok(Number(jobOf(text, 'deploy').match(/timeout-minutes: (\d+)/)[1]) > 185);
+test('等待的工作逾時比腳本的等待上限長，容得下前面一次補資料加它的驗收，且不超過 GitHub 的 360 分鐘（#1340）', () => {
+  const limit = Number(jobOf(text, 'deploy').match(/timeout-minutes: (\d+)/)[1]);
+  // 補資料工作 180 + 驗收 50 + 自己的檢查 30、部署 20、驗收 50、補資料啟動 5 = 335
+  assert.ok(MAX_WAIT_MINUTES >= 335, String(MAX_WAIT_MINUTES));
+  assert.ok(limit > MAX_WAIT_MINUTES + 5, `${limit}`);
+  assert.ok(limit < 360, `${limit}`);
 });
 
 test('外部的值只經環境變數傳入，run 裡沒有 ${{ }}', () => {

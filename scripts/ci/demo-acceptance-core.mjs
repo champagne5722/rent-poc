@@ -300,12 +300,37 @@ export async function quickSign(link, { fetchImpl = fetch } = {}) {
   });
 }
 
-// 補法：demo-backfill 只補不刪；合約用完時先加大 ACCEPTANCE_CONTRACT_COUNT（新增的是後面的租賃單位與合約），再補
-const REFILL = '到 GitHub Actions 執行 demo-backfill（分支 demo）補驗收組織；合約用完時先加大 src/lib/demo-seed/mock-data/seed/acceptance.ts 的 ACCEPTANCE_CONTRACT_COUNT 再補（docs/deployment.md「補示範資料」）';
+// 補法：demo-backfill 只補不刪，補到「可送簽的合約有 ACCEPTANCE_CONTRACT_COUNT 份」為止，不用先改數字（#1340）。
+// 剩下不到下限時，ci-deploy 在驗收之後自動啟動一次（docs/deployment.md「驗收資料不會用完」）
+const REFILL = '到 GitHub Actions 執行 demo-backfill（分支 demo）補驗收組織，補到可送簽的合約有 ACCEPTANCE_CONTRACT_COUNT（src/lib/demo-seed/mock-data/seed/acceptance.ts，目前 20）份為止（docs/deployment.md「補示範資料」）';
 export const EXHAUSTED = `驗收合約已用完：${REFILL}`;
 export const NO_ACCOUNT = `驗收帳號還沒建立（示範站還沒補驗收組織）：${REFILL}`;
 // 簽署中的狀態，同 SIGNING_STATUSES（見上方）
 const failureOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.message ?? '').slice(0, 160)}`.trim();
+
+// 驗收用的消耗品：每次部署後驗收各用掉一份。目標數是種子備的份數（與種子的常數相同，測試會核對）；
+// 下限 10：剩下不到 10 份時，驗收結束後自動啟動一次補示範資料。依據見 docs/deployment.md「驗收資料不會用完」。
+export const REFILL_TARGET = { contracts: 20, terminations: 30, repairs: 30 };
+export const REFILL_FLOOR = { contracts: 10, terminations: 10, repairs: 10 };
+const KIND_LABEL = { contracts: '待送簽的合約', terminations: '委託終止用的委託管理案件', repairs: '屋主推進修繕用的報修' };
+
+/** 可送簽的合約：草稿，而且已記錄交付日（種子備的合約審閱期已滿）。 */
+export const signableContracts = (contracts) => (Array.isArray(contracts) ? contracts : []).filter((c) => c?.status === 'draft' && c?.review_delivered_on);
+
+/** 低於下限的種類。沒數到的種類（前面的項目失敗、帳號還沒建）不列：數不到就不啟動補資料。 */
+export function lowKinds(remaining) {
+  return Object.keys(REFILL_FLOOR).filter((kind) => Number.isInteger(remaining?.[kind]) && remaining[kind] < REFILL_FLOOR[kind]);
+}
+
+/** 步驟摘要裡「剩幾份」的段落。只有份數與類別。allowed 是 false 時（補資料之後接著跑的驗收）不啟動補資料。 */
+export function refillLines(remaining, { allowed }) {
+  const counted = Object.keys(REFILL_FLOOR).filter((kind) => Number.isInteger(remaining?.[kind]));
+  if (counted.length === 0) return [];
+  const low = lowKinds(remaining);
+  const lines = ['', '### 驗收資料還剩幾份', '', ...counted.map((kind) => `- ${KIND_LABEL[kind]}：驗收前剩 ${remaining[kind]} 份（目標 ${REFILL_TARGET[kind]}，下限 ${REFILL_FLOOR[kind]}）`)];
+  if (low.length > 0) lines.push('', allowed ? `低於下限：${low.map((k) => KIND_LABEL[k]).join('、')}。驗收結束後啟動補示範資料一次。` : `低於下限：${low.map((k) => KIND_LABEL[k]).join('、')}。這次是補資料之後的驗收，補資料之後的驗收不再啟動補資料。`);
+  return lines;
+}
 
 /**
  * 部署後驗收的「簽完到生效」（#1059）：從驗收組織取一份合約，送簽、每位簽署人以簽署連結簽完、
@@ -313,7 +338,7 @@ const failureOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.
  * 先接著簽「簽署中」的合約（上一次中斷的），沒有才取待送簽的草稿（已記錄交付日）送簽；兩者都沒有（合約用完）或驗收帳號還沒建立時丟出例外，判失敗，訊息寫出補法。
  * 前置項目（簽署連結讀得到任務編號）沒有通過時，呼叫端不得執行這個函式：那時送簽會白白用掉一份合約。
  * steps：now()、sleep(ms)、accountPresent()（選填，驗收帳號還沒建立時回 false）、meta()、listContracts()、send(id)、getSignLink(id)、
- *   quickSign(link)、getContract(id)、caseOfContract(id)，由呼叫端接到示範站與沙盒。
+ *   quickSign(link)、getContract(id)、caseOfContract(id)，由呼叫端接到示範站與沙盒。onRemaining(n)（選填）：數完可送簽的合約後呼叫，用完（n 是 0）時也先呼叫再失敗（#1340）。
  * 點點簽通知會延遲且可能亂序（docs/dottedsign-integration.md），所以簽完一位後輪詢，等網站輪到下一位或合約完成。
  */
 export const EFFECT_TIMEOUT_MS = 30 * 60 * 1000;
@@ -325,8 +350,11 @@ export async function contractToEffectFlow(steps, { timeoutMs = EFFECT_TIMEOUT_M
   if (steps.accountPresent && !(await steps.accountPresent())) throw new Error(NO_ACCOUNT);
   await requireLiveMode(steps.meta);
   const contracts = await steps.listContracts();
+  const signable = signableContracts(contracts);
+  // 先數剩幾份可送簽的（用完時是 0），再取合約：用完時下面會失敗，呼叫端仍要拿得到份數去啟動補資料（#1340）
+  steps.onRemaining?.(signable.length);
   const inProgress = contracts.find((c) => SIGNING_STATUSES.includes(c.status));
-  const waiting = inProgress ? null : contracts.find((c) => c.status === 'draft' && c.review_delivered_on);
+  const waiting = inProgress ? null : signable[0];
   const target = inProgress ?? waiting;
   if (!target) throw new Error(EXHAUSTED);
   const id = target.id;
@@ -367,5 +395,5 @@ export async function contractToEffectFlow(steps, { timeoutMs = EFFECT_TIMEOUT_M
     theCase = await steps.caseOfContract(id);
   }
   if (theCase?.state !== 'active') throw new Error(`合約已完成，但案件狀態是 ${theCase?.state ?? '讀不到'}，必須是生效中（active）`);
-  return { contractId: id, caseId: theCase.id, signed: signed.size, waitedSeconds, detail: `簽完到合約生效整段（含簽署）等了 ${waitedSeconds} 秒（上限 ${Math.round(timeoutMs / 1000)} 秒）` };
+  return { contractId: id, caseId: theCase.id, signed: signed.size, waitedSeconds, remaining: signable.length, detail: `可送簽的合約 ${signable.length} 份（驗收前）；簽完到合約生效整段（含簽署）等了 ${waitedSeconds} 秒（上限 ${Math.round(timeoutMs / 1000)} 秒）` };
 }
