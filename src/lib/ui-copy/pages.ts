@@ -419,14 +419,15 @@ const SHOWCASE_DATA = [
   'src/components/reui/showcase/token-demos.tsx',
 ] as const;
 /** 畫面上的字來自這些檔，但它們是全站共用的，不掃禁用詞（狀態名稱與選單名稱的改動是各自的票）：寫在這裡的字有來源，檢查仍然套用在畫面上。 */
-// 案件詳情原型（#1353）的字取自正式系統：下一步、頁籤、放棄案件與送簽的文字、文件項目的名稱與下一步、期限的依據
+// 案件詳情原型（#1353）的字取自正式系統：下一步（和正式頁同一份規則）、案件成員的關係名稱、頁籤、放棄案件與送簽的文字、文件項目的名稱與下一步、期限的依據
 const SHOWCASE_SOURCE_ONLY = [
   'src/lib/status-presentation.ts',
   'src/lib/types.ts',
   'src/lib/nav/labels.ts',
   'src/lib/case-model/labels.ts',
   'src/lib/case-list/row.ts',
-  'src/lib/case-next-step.ts',
+  'src/lib/case-detail/next-step.ts',
+  'src/lib/labels/case-labels.ts',
   'src/lib/case-detail-tabs.ts',
   'src/lib/labels/case-abandon-labels.ts',
   'src/components/contract-doc/SendActions.tsx',

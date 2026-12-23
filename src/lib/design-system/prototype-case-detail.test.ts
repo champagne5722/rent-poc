@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { caseNextStep } from '@/lib/case-next-step';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
 import type { CaseState } from '@/lib/case-model';
-import { CASES_PROTOTYPE_HREF, PROTOTYPE_CASES } from './prototype-cases';
-import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype, prototypeCaseDetail, prototypeDocument } from './prototype-case-detail';
+import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
+import { CASES_PROTOTYPE_HREF, PROTOTYPE_CASES, casesPrototype, longCases } from './prototype-cases';
+import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype, prototypeCaseDetail, prototypeDocument, prototypeListRow } from './prototype-case-detail';
 
 // 案件詳情的原型（#1353）：假資料用正式的 CaseDetailView，名稱、狀態與下一步取自系統現有的定義。
 const detailOf = (id: string, state?: string, tab?: string) => caseDetailPrototype(id, state, tab).detail!;
@@ -35,17 +35,39 @@ describe('案件詳情原型的假資料', () => {
     }
   });
 
-  it('下一步的文字取自 caseNextStep，隨狀態改變', () => {
-    const headlines = new Set<string>();
+  // 下一步照正式頁（case-detail/next-step，和 load.ts 同一份規則）。標題是推導出來的，這裡寫算好的結果當作範例
+  const HOST_HEADLINES: Record<CaseState, string> = {
+    draft: '房屋委託租賃契約書：可以送簽',
+    signing: '住宅租賃契約書：等簽署完成',
+    active: '生效中，沒有待處理的項目',
+    move_out: '案件已結束',
+    settling: '案件已結束',
+    closed: '案件已結束',
+    aborted: '案件已放棄',
+    terminated: '委託已終止，案件已結束',
+    expired: '委託已到期，案件已結束',
+  };
+
+  it('下一步照正式頁的規則，隨狀態改變；正式頁沒有的說明行與負責人不顯示', () => {
     for (const state of statusValues('case') as CaseState[]) {
-      const row = PROTOTYPE_CASES.find((r) => r.id === STATE_SAMPLES[state])!;
-      const lead = detailOf(row.id).lead!;
-      const expected = caseNextStep({ state, isHost: true, hasCurrentContract: true, caseKind: row.kind });
-      expect(lead.headline, state).toBe(expected.headline);
-      expect(lead.detail, state).toBe(expected.detail);
-      headlines.add(lead.headline);
+      const lead = detailOf(STATE_SAMPLES[state]).lead!;
+      expect(lead.headline, state).toBe(HOST_HEADLINES[state]);
+      expect(lead.headline, state).toBe(prototypeCaseDetail(STATE_SAMPLES[state])!.nextStep.headline);
+      expect(lead.owner ?? null, state).toBeNull();
+      expect(lead.detail, state).toBeUndefined();
     }
-    expect(headlines.size).toBeGreaterThan(5);
+  });
+
+  it('被前提案件擋住的草稿，下一步寫等哪一件生效', () => {
+    expect(detailOf('case-4').lead?.headline).toBe('等包租案件生效');
+    expect(detailOf('case-6').lead?.headline).toBe('等委託管理案件生效');
+  });
+
+  it('案件成員身分的下一步與屬性照正式頁：寫案件狀態，屬性沒有步驟', () => {
+    const d = detailOf('case-23', 'member');
+    expect(d.lead?.headline).toBe('案件草稿，文件項目由主辦組織處理');
+    expect(d.facts?.map((f) => f.label)).not.toContain('步驟');
+    expect(detailOf('case-17').lead?.headline).toBe('案件生效中，文件項目由主辦組織處理');
   });
 
   it('頁首寫案件種類與主辦；屬性取自正式的欄位', () => {
@@ -109,6 +131,59 @@ describe('案件詳情原型的假資料', () => {
     const page = prototypeDocument(href!.split('/').pop()!);
     expect(page.pending?.title).toBe('合約文件頁尚未製作');
     expect(page.parent?.href).toBe(`${CASES_PROTOTYPE_HREF}/case-1`);
+  });
+
+  it('文件代號只解碼一次；解不開時當成找不到，不拋出例外', () => {
+    // 網址上原樣的一段（~ 編成 %7E）解一次就對得到
+    expect(prototypeDocument('case-1%7Elease.contract').parent?.href).toBe(`${CASES_PROTOTYPE_HREF}/case-1`);
+    // 編了兩次的代號只解一次，對不到案件
+    expect(prototypeDocument('case-1%257Elease.contract').parent?.href).toBe(CASES_PROTOTYPE_HREF);
+    for (const bad of ['%E0%A4%A', '%', 'case-1%7E%ZZ']) {
+      expect(() => prototypeDocument(bad), bad).not.toThrow();
+      expect(prototypeDocument(bad).parent?.href, bad).toBe(CASES_PROTOTYPE_HREF);
+      expect(prototypeDocument(bad).pending?.back.label, bad).toBe('回案件列表');
+    }
+  });
+
+  it('案件成員區的關係名稱與正式頁相同；每一列只有關係、姓名、Email 與加入日期', () => {
+    const block = section('case-7', 'members')!.block;
+    if (block.kind !== 'table') throw new Error('不是表格');
+    expect(block.columns.map((c) => c.key)).toEqual(['relation', 'name', 'email', 'joinedOn']);
+    const labels = new Set<string>(Object.values(CASE_MEMBER_RELATION_LABELS));
+    for (const id of ['case-7', 'case-2', 'case-3', 'case-8']) {
+      for (const member of prototypeCaseDetail(id, { long: true })!.members ?? []) expect(labels.has(member.relationLabel), `${id} ${member.relationLabel}`).toBe(true);
+    }
+  });
+
+  it('屬性裡的成員照正式頁：有效的成員全部列出，不限人數', () => {
+    // 很多位共同承租人不是席位，正式頁不列；委託管理多出來的委託人是席位，全部列出
+    const lease = detailOf('case-1', 'long').facts!.map((f) => f.label);
+    expect(lease).not.toContain('共同承租人');
+    const management = prototypeCaseDetail('case-2', { long: true })!;
+    const seatFacts = management.facts.filter((f) => !['狀態', '步驟', '案件種類', '物件', '主辦', '期間', '到簽約的進度', '建立時間'].includes(f.label));
+    expect(seatFacts.length).toBeGreaterThan(2);
+    expect(seatFacts.length).toBe(management.members!.filter((m) => m.active && m.relationLabel !== '出租人').length);
+  });
+});
+
+describe('案件列表與詳情是同一個來源', () => {
+  const listValues = (cases: readonly { id: string }[], param?: string) =>
+    new Map((casesPrototype(param, prototypeListRow).list?.tables?.[1].rows ?? []).filter((r) => cases.some((c) => c.id === r.id)).map((r) => [r.id, r.values]));
+
+  it('每一筆假案件在列表顯示的進度與狀態標籤，等於它的詳情顯示的', () => {
+    const check = (id: string, values: Record<string, unknown> | undefined) => {
+      const d = detailOf(id);
+      const fact = d.facts?.find((f) => f.label === '到簽約的進度')?.value;
+      const expected = fact && fact.includes('/') ? `簽約 ${fact}` : undefined;
+      expect(values?.progress, id).toBe(expected);
+      expect(values?.state, id).toEqual(d.status);
+    };
+    const rows = listValues(PROTOTYPE_CASES);
+    expect(rows.size).toBe(PROTOTYPE_CASES.length);
+    for (const row of PROTOTYPE_CASES) check(row.id, rows.get(row.id));
+    const long = listValues(longCases(), 'long');
+    expect(long.size).toBe(200);
+    for (const id of ['long-1', 'long-23', 'long-200']) check(id, long.get(id));
   });
 });
 

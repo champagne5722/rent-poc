@@ -2,7 +2,7 @@
 
 import PrototypeTemplate from '@/components/reui/templates/PrototypeTemplate';
 import { ACCOUNT } from '@/lib/design-system/demo-account';
-import { caseDetailPrototype, prototypeDocument } from '@/lib/design-system/prototype-case-detail';
+import { caseDetailPrototype, prototypeDocument, prototypeListRow } from '@/lib/design-system/prototype-case-detail';
 import { NEW_CASE_ID, casePagePrototype, casesPrototype } from '@/lib/design-system/prototype-cases';
 import { FORBIDDEN_NOTICE } from '@/lib/design-system/view';
 
@@ -25,7 +25,7 @@ export default function CasesPrototype({
     documentId !== undefined
       ? prototypeDocument(documentId)
       : caseId === undefined
-        ? casesPrototype(state)
+        ? casesPrototype(state, prototypeListRow)
         : caseId === NEW_CASE_ID
           ? casePagePrototype(caseId)
           : caseDetailPrototype(caseId, state, tab);
