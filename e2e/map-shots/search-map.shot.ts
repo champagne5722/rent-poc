@@ -23,6 +23,8 @@ const FAILED_TEXT = '地圖暫時無法顯示。列表的租屋都能照常詢�
 // defaultBrowserType 只給專案設定用（webkit），建立 context 時不能帶
 const iphone = Object.fromEntries(Object.entries(devices['iPhone 14']).filter(([key]) => key !== 'defaultBrowserType')) as BrowserContextOptions;
 
+// 兩個 context 都是不登入的公開頁，明寫空的 storageState（#1132 的守門測試要求）。map-shots 專案本來就沒有登入狀態，截圖內容不變
+const EMPTY_STORAGE = { cookies: [], origins: [] };
 const common: BrowserContextOptions = { locale: 'zh-TW', timezoneId: 'Asia/Taipei', colorScheme: 'light' };
 const VARIANTS = [
   { name: '電腦版 1440 寬', file: 'search-map-desktop-1440.png', options: { ...common, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } satisfies BrowserContextOptions },
@@ -32,7 +34,7 @@ const VARIANTS = [
 
 /** 在截圖上方加一條註明的色帶。用另一個頁面合成，產品的頁面一個字都沒改。 */
 async function addCaption(browser: Browser, png: Buffer, width: number, height: number, scale: number): Promise<Buffer> {
-  const context = await browser.newContext({ ...common, viewport: { width, height: height + BAND }, deviceScaleFactor: scale });
+  const context = await browser.newContext({ ...common, storageState: EMPTY_STORAGE, viewport: { width, height: height + BAND }, deviceScaleFactor: scale });
   try {
     const page = await context.newPage();
     const size = width < 600 ? 18 : 24;
@@ -59,7 +61,7 @@ for (const variant of VARIANTS) {
     const target = path.join(OUT, variant.file);
     rmSync(target, { force: true });
 
-    const context = await browser.newContext({ ...variant.options, baseURL: process.env.BASE_URL ?? 'http://localhost:3410' });
+    const context = await browser.newContext({ ...variant.options, storageState: EMPTY_STORAGE, baseURL: process.env.BASE_URL ?? 'http://localhost:3410' });
     try {
       const page = await context.newPage();
       // status：HTTP 狀態；連線失敗是 null；發出後還沒有結果是 undefined（scripts/ci/map-shots-core.mjs）
