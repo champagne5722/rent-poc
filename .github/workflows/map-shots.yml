@@ -1,10 +1,15 @@
-# 前台「用地圖找租屋」的電腦版與手機版截圖（#1324）：在執行機上用 PR 當下的程式起站（PGlite 資料庫與正式建置的伺服器都在執行機內），
-# 資料庫灌示範種子（和示範站同一份 scripts/seed.mjs 用的種子），只開沒有登入的前台公開頁 /rent/search，截兩張圖並上傳。
+# 前台與後台的截圖（#1324 找租屋地圖、#1327 示範租屋的實景照片）：在執行機上用 PR 當下的程式起站（PGlite 資料庫與正式建置的伺服器都在執行機內），
+# 資料庫灌示範種子（和示範站同一份 scripts/seed.mjs 用的種子），拍下列各圖，每張圖上方都有色帶「測試環境，示範資料」，產品畫面一個字都沒改：
+# - 前台找租屋頁的地圖（e2e/map-shots/search-map.shot.ts）：電腦版與手機版，沒有登入。
+# - 前台找租屋的列表頁與一間租屋的頁面（e2e/map-shots/listing-photos.shot.ts）：電腦版與手機版，沒有登入，看得到租屋卡片與實景照片。
+# - 後台一間示範租屋的刊登照片區（同一個檔案）：電腦版，上傳前、上傳後、換封面後、移除後。這一組用示範種子裡那間租屋的刊登者帳號登入（email 驗證碼，
+#   測試從執行機內的 /demo/otp 讀取），登入頁與驗證碼頁不截圖，驗證碼不印、不存，後台流程不留 trace。
 # 不需要任何密碼或雲端登入，不連示範站，不讀任何 Secret。示範站有密碼保護，所以不在示範站拍（示範站驗收的流程與安全檢查不變）。
 # 啟動方式只有兩種，都不是 dev 的必要檢查，也不會拖慢其他 PR：
 # 1. 手動：Actions 頁籤執行 map-shots，分支任選；或 gh workflow run map-shots.yml --ref <分支>。
-# 2. 只在地圖截圖相關檔案有改動的 PR 自動執行（下方 paths）。其他 PR 不會啟動這個 workflow。
+# 2. 只在截圖相關檔案有改動的 PR 自動執行（下方 paths）。其他 PR 不會啟動這個 workflow。
 # 圖磚來自 OpenFreeMap（執行機要連得到外網）。圖磚載不到時測試失敗，不留下沒有底圖的截圖（判斷在 scripts/ci/map-shots-core.mjs）。
+# 照片也一樣：頁面上看得見的照片有一張沒載到內容或解碼失敗，測試失敗，不留圖。
 name: map-shots
 
 on:
@@ -18,6 +23,14 @@ on:
       - 'playwright.config.ts'
       - 'src/components/front/map/**'
       - 'src/lib/map/**'
+      - 'e2e/baseline/session.ts'
+      - 'e2e/helpers/**'
+      - 'assets/demo-listing-photos/**'
+      - 'src/lib/demo-seed/**'
+      - 'src/components/front/**'
+      - 'src/components/asset-detail/**'
+      - 'src/app/rent/**'
+      - 'src/app/properties/**'
       - '.github/workflows/map-shots.yml'
 
 permissions:
@@ -30,9 +43,10 @@ concurrency:
 jobs:
   map-shots:
     runs-on: ubuntu-latest
-    # 50 分鐘：安裝與正式建置約 15 分鐘，等示範種子最多 20 分鐘（scripts/e2e/run-e2e.sh 的 PG_WAIT），兩個截圖測試各 5 分鐘上限共 10 分鐘。
-    # 最壞情況合計 45 分鐘，所以先由種子等待逾時報錯，不是整個工作被中斷
-    timeout-minutes: 50
+    # 70 分鐘：安裝與正式建置約 15 分鐘，等示範種子最多 20 分鐘（scripts/e2e/run-e2e.sh 的 PG_WAIT），
+    # 截圖測試的上限合計 25 分鐘（地圖 2 個各 5 分鐘、前台照片 2 個各 4 分鐘、後台照片 1 個 7 分鐘）。
+    # 最壞情況合計 60 分鐘，所以先由種子等待逾時報錯，不是整個工作被中斷
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -43,12 +57,12 @@ jobs:
       - name: 安裝 Chromium
         run: npx playwright install --with-deps chromium
       # 外殼先正式建置，再啟動 PGlite（灌示範種子），最後用 next start 起伺服器。MAP_SHOTS_OUT 在 e2e-results 之外：Playwright 開跑時會清空它的輸出目錄。
-      # 不上傳 trace 與伺服器 log：它們可能含登入驗證碼。這個流程沒有登入，仍然不上傳。
-      - name: 找租屋頁截圖
+      # 不上傳 trace、e2e-results 與伺服器 log：後台那一組有登入，它們可能含登入驗證碼。
+      - name: 找租屋頁與租屋照片截圖
         run: scripts/e2e/run-e2e.sh map-shots
         env:
           MAP_SHOTS_OUT: map-shots-out
-      # 截圖是公開頁加上示範種子的假資料，沒有密碼、驗證碼、token 與簽署連結。保存期限短：3 天。沒有截圖時這一步失敗。
+      # 截圖是示範種子的假資料（前台公開頁，與後台登入後的刊登照片區），沒有登入頁、驗證碼、密碼、token 與簽署連結。保存期限短：3 天。沒有截圖時這一步失敗。
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:

@@ -1,7 +1,7 @@
 // 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/tasks/components/data-table-faceted-filter.tsx
 // 授權：MIT，Copyright (c) 2023 shadcn
 // 和原檔不同的地方（#1222）：
-//   import 改指 @/components/reui/ui 與 @/lib/utils。
+//   元件用官方工具裝進來的那一組（@/components/reui/official/ui）。
 //   面板裡的 Command（cmdk）換成核取方塊的清單：專案沒有 cmdk 與 command 元件，這張票只新增 @tanstack/react-table，不改 ui/。
 //   所以面板裡沒有搜尋選項的輸入框（CommandInput）與「No results found.」。勾選、每個選項的筆數、已選的標籤、清除篩選照原檔。
 //   文字改中文；選了三項以上寫「已選 n 項」。按鈕多 data-facet 與 disabled，給渲染後量測與載入中、讀取失敗時停用。
@@ -9,15 +9,15 @@ import * as React from "react"
 import { type Column, type RowData } from "@tanstack/react-table"
 import { PlusCircle } from "lucide-react"
 
-import { Badge } from "@/components/reui/ui/badge"
-import { Button } from "@/components/reui/ui/button"
-import { Checkbox } from "@/components/reui/ui/checkbox"
+import { Badge } from "@/components/reui/official/ui/badge"
+import { Button } from "@/components/reui/official/ui/button"
+import { Checkbox } from "@/components/reui/official/ui/checkbox"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/reui/ui/popover"
-import { Separator } from "@/components/reui/ui/separator"
+} from "@/components/reui/official/ui/popover"
+import { Separator } from "@/components/reui/official/ui/separator"
 
 import { type TasksTableFeatures } from "./data-table-features"
 

@@ -41,11 +41,13 @@ test('map-shots workflow 的逾時：最壞情況先由種子等待逾時，不�
   const shell = await read('scripts/e2e/run-e2e.sh');
   const seedWait = Number(shell.match(/PG_WAIT=1200/) ? 1200 : NaN);
   assert.ok(Number.isFinite(seedWait), '找不到種子等待上限 PG_WAIT=1200');
-  const spec = await read('e2e/map-shots/search-map.shot.ts');
-  const tests = Number(spec.match(/VARIANTS = \[/) ? 2 : 0);
-  const shots = Number(spec.match(/test\.setTimeout\((\d+(?:_\d+)*)\)/)[1].replaceAll('_', '')) / 1000;
-  // 安裝與建置 15 分鐘 + 種子等待 + 兩個截圖測試的逾時
-  const worst = 15 + seedWait / 60 + (tests * shots) / 60;
+  const seconds = (spec) => [...spec.matchAll(/test\.setTimeout\((\d+(?:_\d+)*)\)/g)].map((m) => Number(m[1].replaceAll('_', '')) / 1000);
+  // 地圖的測試跑 2 次（VARIANTS）；照片檔的前台測試跑 2 次（for 迴圈：電腦版與手機版），後台測試跑 1 次
+  const [map] = seconds(await read('e2e/map-shots/search-map.shot.ts'));
+  const [front, admin] = seconds(await read('e2e/map-shots/listing-photos.shot.ts'));
+  assert.ok(map > 0 && front > 0 && admin > 0, '找不到 test.setTimeout');
+  // 安裝與建置 15 分鐘 + 種子等待 + 所有截圖測試的逾時
+  const worst = 15 + seedWait / 60 + (2 * map + 2 * front + admin) / 60;
   assert.ok(worst < minutes, `最壞情況 ${worst} 分鐘，workflow 只有 ${minutes} 分鐘`);
   assert.ok(seedWait / 60 + 15 < minutes, '種子等待逾時必須早於 workflow 逾時');
 });
@@ -105,4 +107,41 @@ test('截圖的檔案：不登入、不讀驗證碼與密碼，註明加在截�
   assert.match(spec, /tileProblem/);
   assert.match(spec, /pinProblem/);
   assert.match(spec, /LISTINGS/);
+});
+
+test('照片截圖的檔案：前台沒有登入，只有後台那一組登入；登入頁與驗證碼頁不截；不輸出驗證碼；照片取自 repo 的示範照片', async () => {
+  const tsCode = (text) => text.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  const spec = tsCode(await read('e2e/map-shots/listing-photos.shot.ts'));
+  const kit = tsCode(await read('e2e/map-shots/shot-kit.ts'));
+  // 每個 newContext 都明寫空的登入狀態；不得帶登入狀態的檔案路徑
+  assert.deepEqual(storageStateProblems(spec + '\n' + kit), [], 'storageState 只允許空的 EMPTY_STORAGE');
+  // 登入只有一處，而且只在後台那個測試；不到 /login 與 /demo/otp 截圖，也不把它們寫進輸出
+  assert.equal([...spec.matchAll(/signIn\(page/g)].length, 1);
+  assert.doesNotMatch(spec, /goto\([^)]*(login|otp)/i);
+  assert.doesNotMatch(spec + kit, /console\.(log|info|error|warn)\(|process\.stdout/);
+  assert.doesNotMatch(spec + kit, /trace|video/i);
+  // 色帶、解碼檢查與三個動作的檢查都有接上
+  assert.match(kit, /CAPTION/);
+  assert.match(kit, /imageProblem/);
+  for (const step of ['upload', 'cover', 'remove']) assert.ok(spec.includes(`adminStepProblem('${step}'`), step);
+  // 照片是示範照片，不是純色測試圖
+  assert.match(spec, /assets\/demo-listing-photos\/ls-\d\d-\d\.jpg/);
+  assert.doesNotMatch(spec + kit, /sharp|background:\s*'#/);
+  // 前台先拍、後台最後拍：同一個檔案、serial、前台的迴圈在後台的測試之前
+  assert.match(spec, /mode: 'serial'/);
+  assert.ok(spec.indexOf('for (const variant of') < spec.indexOf('後台刊登照片區的截圖'));
+  for (const file of ['front-search', 'front-listing', 'admin-photos-1-before', 'admin-photos-2-uploaded', 'admin-photos-3-cover', 'admin-photos-4-removed']) assert.ok(spec.includes(file), file);
+});
+
+test('workflow 檔頭與新行為一致：不再說只開沒有登入的頁面，說明後台那一組登入、驗證碼不存、不留 trace', async () => {
+  const text = await read('.github/workflows/map-shots.yml');
+  const head = text.slice(0, text.indexOf('name: map-shots'));
+  assert.doesNotMatch(head, /只開沒有登入/);
+  assert.match(head, /後台/);
+  assert.match(head, /驗證碼不印、不存/);
+  assert.match(head, /不留 trace/);
+  assert.match(head, /測試環境，示範資料/);
+  for (const path of ['assets/demo-listing-photos/**', 'e2e/baseline/session.ts', 'e2e/helpers/**', 'src/components/front/**', 'src/components/asset-detail/**', 'src/app/rent/**', 'src/app/properties/**']) {
+    assert.ok(text.includes(`'${path}'`), path);
+  }
 });

@@ -19,7 +19,7 @@ describe('總覽', () => {
   });
 
   it('區段順序：四層架構、代號、六組基礎元件、組合元件、版型、應用組合、版型的共用部分、自動檢查', () => {
-    expect(v.sections.map((s) => s.title)).toEqual(['四層架構', '表單與輸入', '版面與結構', '導覽', '浮層', '回饋與載入', '顯示', '組合元件', '版型', '應用組合', '版型的共用部分', '自動檢查']);
+    expect(v.sections.map((s) => s.title)).toEqual(['四層架構', '表單與輸入', '版面與結構', '導覽', '浮層', '回饋與載入', '顯示', '組合元件', '版型', '應用組合', '原型', '版型的共用部分', '自動檢查']);
   });
 
   it('元件是卡片，卡片上是這個元件的真實範例，點卡片進元件頁', () => {
@@ -47,6 +47,7 @@ describe('總覽', () => {
 
   it('應用組合連到自己的示範頁；四層架構那一段仍是四層', () => {
     expect(v.sections.find((s) => s.id === 'compositions')!.gallery!.map((g) => [g.title, g.href])).toEqual([['外框', `${SHOWCASE_HREF}/compositions/shell`], ['資料列表', `${SHOWCASE_HREF}/compositions/list`]]);
+    expect(v.sections.find((s) => s.id === 'prototypes')!.gallery!.map((g) => [g.title, g.href])).toEqual([['案件列表', `${SHOWCASE_HREF}/prototypes/cases`]]);
     expect(v.sections.find((s) => s.id === 'layers')!.rows).toHaveLength(4);
   });
 

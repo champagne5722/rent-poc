@@ -55,6 +55,28 @@
 - `antd`：寫 antd 程式碼前，查 props、semantic 欄位與 token。改完後用 `antd lint` 掃已棄用的 API。CLI 由主控安裝，agent 不得自行安裝或升級。
 - `react-best-practices`：資料改在 server component 載入，client component 只管互動。
 
+### 使用官方元件（shadcn/ui）
+
+要做新的畫面或區塊時，先找官方現成的，再用官方工具安裝。不得手抄官方的程式碼，不得憑記憶調整尺寸。依據：使用者 2026-12-23「我不要再有第二次自己重做然後什麼都不對的狀況」（ADR-0119）。
+
+目前用這個做法的是展示站的「外框」、「資料列表」與原型。外觀已定案（ADR-0119 決議 5），做新頁時不再問使用者外觀。
+
+做新頁分兩段：
+
+1. 原型：放在展示站的 `/settings/design-system/prototypes/`，用版型 `PrototypeTemplate`（`src/components/reui/templates/`）與假資料。必須做出沒有資料、資料很多、載入中、載入失敗。假資料用正式資料的型別（例如 `CaseListRow`），名稱取自系統現有的定義。
+2. 串接：使用者確認原型後才做。頁面與元件沿用原型的，把假資料換成正式資料。
+
+
+1. 新增或修改任何畫面前，必須先用 Skill 工具載入 `shadcn`（`.claude/skills/shadcn`），元件的用法照它的規則。實測（2026-12-23）：沒寫這條時 3 次都沒有載入，寫了之後 5 次都有。
+2. 先找現成的：整頁或區塊查 https://ui.shadcn.com/blocks ，元件查 https://ui.shadcn.com/docs/components ，或執行 `npx shadcn@latest search @shadcn -q "<關鍵字>"`。
+3. 看用法：`npx shadcn@latest docs <元件>`。
+4. 安裝到專用目錄：`npx shadcn@latest add <名稱> -c src/components/reui/official`。`-c` 必須寫，沒寫會裝到全站的目錄。不得加 `--overwrite`。裝完後，專用目錄會多出 `node_modules/` 與 `package-lock.json`，`package.json` 也會被改：刪掉前兩個，還原後一個，套件一律寫在根目錄的 `package.json`。
+5. 區塊（例如 `sidebar-07`）會裝到 `src/components/reui/blocks/`。只換內容，結構與樣式照原檔。沒有功能的項目拿掉。
+6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
+7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
+
+官方文件：[安裝](https://ui.shadcn.com/docs/installation)、[指令](https://ui.shadcn.com/docs/cli)、[components.json](https://ui.shadcn.com/docs/components-json)、[主題](https://ui.shadcn.com/docs/theming)、[側欄](https://ui.shadcn.com/docs/components/sidebar)、[skill](https://ui.shadcn.com/docs/skills)。
+
 ### 換主題的步驟（DESIGN.md 與主題檔）
 
 `DESIGN.md` 的 `colors` 與 `rounded.lg` 由現行主題檔產生（#1132）。數值的正本是主題檔，`DESIGN.md` 裡有 `design-sync` 標記的區塊不手改。`typography` 的字級與行高、`components.Layout.headerHeight` 在主題檔有對應代號，但使用者確認 ReUI 版之前不改 `DESIGN.md` 的值；現行主題下的差異逐項登記在 `src/lib/ui-structure/design-typography.ts` 的 `KNOWN_DESIGN_DIFFS`。其他欄位（`spacing`、`components` 的其餘項、`rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。
@@ -103,9 +125,9 @@
 | 同一個業務狀態在每一頁都是同一種顏色。名稱與色調取自 `src/lib/status-presentation.ts`，不另寫 | `statusColorProblems` |
 | 每頁至多一個主要動作，在頁首右端。例外：資料列表的 ReUI 版照官方 Tasks 放在工具列右端（使用者 2026-12-22「既然找了框架就直接用」，#1222） | `primaryProblems`（傳入主要動作的位置）；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts`、`blocks.render.test.ts` 檢查 |
 | 文字、字重、按鈕高度、點擊目標、對比 | `commonProblems`（展示站每一頁共用） |
-| 用官方外框的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版）尺寸照 shadcn/ui 官方原樣，不套展示站其他頁的規則：根字級 16px、最小字 12px、字重 400、500、600、按鈕高 28 與 32px。依據：使用者 2026-12-22「既然選了框架就直接用」（#1222）。值在 `src/components/reui/theme-official.css`，不得在頁面用 px 蓋掉 | `officialPartProblems`（逐一元素和官方頁量到的值比對）；`src/lib/ui-structure/official-theme.guard.test.ts` |
+| 用官方設定的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版）和 shadcn/ui 官方原樣一樣，不套展示站其他頁的規則（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這兩頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過 | `officialPartProblems`（逐一元素和官方頁量到的值比對）；`src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
 
-列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，預設關閉，只有展示站開啟（`docs/ui/list-spec.md`「刻意不做」）。
+列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，產品的列表預設關閉；展示站的 ReUI 版照官方範例一律開啟（`docs/ui/list-spec.md`「刻意不做」）。
 
 ### 使用者定的 UI 規則
 

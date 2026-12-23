@@ -63,7 +63,7 @@ export default defineConfig({
       // 找不到按鈕時 20 秒就失敗，由步驟記成「停在第 N 步」（預設沒有上限，會一直等到測試逾時，什麼都沒留下）
       use: { ...fixedEnvironment, actionTimeout: 20_000 },
     },
-    // 前台找租屋地圖的電腦版與手機版截圖（#1324）：不登入，不依賴 setup，不留 trace。
+    // 前台找租屋地圖的電腦版與手機版截圖（#1324）與示範租屋的照片截圖（#1327，前台沒有登入，後台那一組自己用示範帳號登入）：不依賴 setup，不留 trace。
     // 啟動方式見 .github/workflows/map-shots.yml 與 e2e/map-shots/search-map.shot.ts。不在 npm run e2e 與 e2e:visual 裡。
     // launchOptions：執行機沒有顯示卡，地圖要用軟體繪圖（SwiftShader）才有 WebGL。
     {

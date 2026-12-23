@@ -2,39 +2,65 @@ import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
 import { REUI_THEME_FILE, isTokenRule, parseCssRules, tokenValues } from './reui-theme';
 
-// 官方外框的頁（data-official，#1222）的值等於 shadcn/ui 官方 radix-nova 的預設。
-// 依據：使用者 2026-12-22「既然選了框架就直接用」。畫面上的 px 由 e2e/flows/design-system-reui.e2e.ts 的 OFFICIAL 量測，這裡守主題檔。
+// 官方外框的頁（data-official，#1222、ADR-0119）的值等於使用者選的官方設定 b27GcrRo。
+// 依據：使用者 2026-12-23「都先用預設的就好 --preset b27GcrRo」。
+// 比對的對象是官方工具用同一個設定產生的樣式檔。畫面上的 px 由 e2e/flows/design-system-reui.e2e.ts 的 OFFICIAL 量測。
 
 const OFFICIAL_FILE = 'src/components/reui/theme-official.css';
+const PRESET_FILE = 'src/components/reui/official/fixtures/preset-b27GcrRo.css';
 const OFFICIAL_ROOT = ':root:has([data-official])';
 const rules = parseCssRules(readRepoFile(OFFICIAL_FILE));
 const own = tokenValues(rules);
+const preset = tokenValues(parseCssRules(readRepoFile(PRESET_FILE)).filter((r) => r.selector === ':root'));
 
-describe('官方外框的頁：主題值照官方預設', () => {
+/** 和官方不同的值，只有這兩個：只加深明度，讓對比到 4.5:1（ADR-0119 決議 4）。 */
+const DARKER = { '--muted-foreground': 'oklch(0.53 0 0)', '--destructive': 'oklch(0.52 0.22 27.325)' };
+
+/** 灰階 oklch(L 0 0) 的相對亮度是 L 的三次方；對比照 WCAG。 */
+const contrast = (a: number, b: number) => (Math.max(a, b) ** 3 + 0.05) / (Math.min(a, b) ** 3 + 0.05);
+
+describe('官方外框的頁：主題值照官方設定 b27GcrRo', () => {
   it('只套在帶 data-official 的頁', () => {
     expect(rules.length).toBeGreaterThan(1);
-    for (const rule of rules) for (const selector of rule.selector.split(',')) expect(selector.trim().startsWith(OFFICIAL_ROOT), selector).toBe(true);
+    for (const rule of rules) for (const selector of rule.selector.split(/,(?![^()]*\))/)) expect(selector.trim().startsWith(OFFICIAL_ROOT), selector).toBe(true);
   });
 
-  it('根字級是瀏覽器預設（16px），html 與 body 都套', () => {
+  it('顏色與圓角等於官方工具產生的值，不同的只有登記的兩個', () => {
+    const names = Object.keys(preset).filter((name) => !name.startsWith('--chart-'));
+    expect(names.length).toBeGreaterThan(25);
+    expect(Object.fromEntries(names.map((name) => [name, own[name]]))).toEqual({ ...Object.fromEntries(names.map((name) => [name, preset[name]])), ...DARKER });
+  });
+
+  it('次要文字在選取列的底色上至少 4.5:1；官方的值不到（所以才加深）', () => {
+    const lightness = (value: string) => Number(/^oklch\(([\d.]+) 0 0\)$/.exec(value)?.[1]);
+    expect(contrast(lightness(own['--muted-foreground']), lightness(own['--muted']))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(lightness(preset['--muted-foreground']), lightness(preset['--muted']))).toBeLessThan(4.5);
+  });
+
+  it('元件直接讀的圓角變數，算法等於官方', () => {
+    const css = readRepoFile(PRESET_FILE);
+    for (const name of ['--radius-xl', '--radius-4xl']) expect(css).toContain(`${name}: ${own[name]};`);
+  });
+
+  it('字型是官方設定的 Inter，檔案附在專用目錄；根字級是瀏覽器預設（16px），html 與 body 都套', () => {
+    expect(own['--official-font']).toMatch(/^'Inter Variable', /);
+    expect(readRepoFile(OFFICIAL_FILE)).toContain("url('./official/fonts/inter-latin-wght-normal.woff2')");
     const root = rules.find((r) => !isTokenRule(r));
     expect(root?.selector.split(',').map((s) => s.trim())).toEqual([OFFICIAL_ROOT, `${OFFICIAL_ROOT} body`]);
     expect(root?.declarations).toEqual([
       { name: 'font-size', value: 'var(--official-root-size)' },
       { name: 'line-height', value: 'var(--ui-line-height)' },
+      { name: 'font-family', value: 'var(--official-font)' },
     ]);
     expect(own['--official-root-size']).toBe('100%');
   });
 
-  it('字級、字重、間距、圓角是 Tailwind 與 nova 的 rem 原值', () => {
+  it('後台改過的 Tailwind 預設值都寫回來', () => {
     expect(own).toMatchObject({
       '--spacing': '0.25rem',
-      '--radius': '0.625rem',
-      '--radius-md': 'calc(var(--radius) * 0.8)',
       '--text-xs': '0.75rem',
       '--text-sm': '0.875rem',
       '--text-base': '1rem',
-      '--text-xl': '1.25rem',
       '--text-2xl': '1.5rem',
       '--font-weight-medium': '500',
     });
@@ -44,10 +70,6 @@ describe('官方外框的頁：主題值照官方預設', () => {
     const popup = parseCssRules(readRepoFile('src/components/reui/reui.css')).filter((r) => r.selector.includes("[data-slot$='-content']") && r.declarations.some((d) => d.name === 'font-size'));
     expect(popup.length).toBe(1);
     expect(popup[0].selector).toContain(':root:not(:has([data-official]))');
-  });
-
-  it('不改主色與狀態色：靛藍與狀態色沿用原本的主題檔', () => {
-    expect(Object.keys(own).filter((name) => /^--(brand|primary|ring|state-|tone-|success|warning|destructive)/.test(name))).toEqual([]);
   });
 
   it('在 theme-reui.css 之後載入，才蓋得過它的值', () => {

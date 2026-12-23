@@ -88,11 +88,12 @@ const TEXT_ATTRIBUTES = ['aria-label', 'title', 'alt', 'placeholder'];
 /**
  * 畫面上的字：HTML 裡的文字節點與給人讀的屬性，一段一筆。
  * data-copy="data" 的元素裡是使用者自己的資料（地址、名稱），不算畫面的用詞，略過。只有數字的字也略過。
+ * 按鈕與連結有 aria-label 時，報讀器只讀 aria-label，裡面的 sr-only 文字看不到也讀不到，略過（官方的側欄開關）。aria-label 本身照常檢查。
  * 輸入是 React 輸出的靜態 HTML（renderToStaticMarkup），所以用簡單的掃描就夠。
  */
 export function visibleCopyOf(html: string): string[] {
   const out: string[] = [];
-  const stack: { tag: string; data: boolean }[] = [];
+  const stack: { tag: string; data: boolean; named: boolean }[] = [];
   const inData = () => stack.some((s) => s.data);
   // 列的次要文字用「 · 」把幾件事連在一起（ListRow）。每一件各自算一段字
   const push = (raw: string) => {
@@ -121,14 +122,15 @@ export function visibleCopyOf(html: string): string[] {
     if (close) {
       while (stack.length > 0 && stack.pop()!.tag !== close);
     } else if (open) {
-      const data = /\sdata-copy="data"/.test(attrs);
+      const unread = Boolean(stack[stack.length - 1]?.named) && /\sclass="(?:[^"]*\s)?sr-only(?:\s[^"]*)?"/.test(attrs);
+      const data = unread || /\sdata-copy="data"/.test(attrs);
       if (!data && !inData()) {
         for (const name of TEXT_ATTRIBUTES) {
           const value = new RegExp(`\\s${name}="([^"]*)"`).exec(attrs)?.[1];
           if (value) push(value);
         }
       }
-      if (!VOID.has(open) && !attrs.trimEnd().endsWith('/')) stack.push({ tag: open, data });
+      if (!VOID.has(open) && !attrs.trimEnd().endsWith('/')) stack.push({ tag: open, data, named: /^(button|a)$/.test(open) && /\saria-label="[^"]+"/.test(attrs) });
     }
   }
   flush();
