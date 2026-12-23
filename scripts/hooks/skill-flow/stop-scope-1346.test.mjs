@@ -437,7 +437,7 @@ test('第 4 輪必改 1：查詢失敗不留在快取：單張第一次失敗，
   assert.equal(n2, 1, '進行中的查詢共用');
 });
 
-test('第 4 輪必改 1：批次失敗時整批每一筆都移除，之後各張重查；只移除自己放進去的那個 Promise，不移掉之後重查的新結果', async () => {
+test('第 4 輪必改 1：批次失敗時整批每一筆都移除，之後各張重查，第二個批次成功後不再查', async () => {
   let many = 0;
   const singles = [];
   const store = createCommentStore({
@@ -449,7 +449,6 @@ test('第 4 輪必改 1：批次失敗時整批每一筆都移除，之後各張
   assert.deepEqual(await store.get(2), [{ body: 's2' }]);
   await store.prefetch([3, 4]);
   assert.deepEqual(await store.get(3), [{ body: 'm3' }]);
-  // 舊失敗的處理器遲到時，不得移掉新結果
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(await store.get(3), [{ body: 'm3' }]);
   assert.equal(many, 2, '第二個批次成功後不再查');
@@ -575,7 +574,7 @@ test('#1346：gate-stats 顯示每個檢查、原因代號的平均與最長毫�
 
 // ---------- 啟動真的 hook 程式：假 gh 計數，確認 hook 真的共用快取（第 4 輪建議）----------
 // 假 gh 是放在暫存資料夾的 node 腳本：每次呼叫把查到的票號記進檔案，每張票回覆一則「畫，放圖冊」的定案留言（讓 S1-02 通過、後面的檢查才會跑）。只靠 PATH，不連線。
-function hookRun(script, event) {
+function hookRun(script, event, prepare = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-hook-'));
   const log = path.join(dir, 'gh-calls');
   const gh = path.join(dir, 'gh');
@@ -597,30 +596,95 @@ if (args[0] === 'api' && args[1] === 'graphql') {
   process.exit(1);
 }
 `, { mode: 0o755 });
+  const logs = path.join(dir, 'logs');
+  fs.mkdirSync(logs, { recursive: true });
+  prepare(logs);
   const r = spawnSync(process.execPath, [path.join(here, script)], {
     input: JSON.stringify({ session_id: SID, ...event }),
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SKILL_FLOW_LOG_DIR: path.join(dir, 'logs') },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SKILL_FLOW_LOG_DIR: logs },
     timeout: 60000,
   });
   const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : [];
-  return { r, calls, tickets: calls.flatMap((l) => l.split(',')) };
+  const decided = readJsonl(decisionLogPath(logs, SID)).map((d) => d.check);
+  return { r, calls, tickets: calls.flatMap((l) => l.split(',')), decided };
 }
 
-test('第 4 輪建議：tool-gate 真的啟動：發佈圖冊頁面時 S1-02、S2-02、S1-09 共用快取，同一張票只查一次', () => {
-  const repo = path.resolve(here, '../../..');
-  const { r, calls, tickets } = hookRun('tool-gate.mjs', { hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/design-atlas/index.html') }] }, cwd: repo });
+test('第 4 輪建議：tool-gate 真的啟動：發佈圖冊頁面時 S1-02、S2-02、S1-09 共用快取，同一張票只查一次，三道都有跑', () => {
+  // 用暫存的 git repo 放一份最小的圖冊（兩列、依據 #585 #587 與 #586、頁面張數一致），不受這個 repo 目前的圖冊狀態影響
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-atlas-'));
+  fs.mkdirSync(path.join(repo, 'docs/design-atlas'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs/design-atlas/README.md'), README([ROW('D-81', '#585、#587'), ROW('D-82', '#586')]));
+  fs.writeFileSync(path.join(repo, 'docs/design-atlas/index.html'), PAGE(['D-81', 'D-82']));
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: repo, encoding: 'utf8' });
+  git('init', '-q', '-b', 'dev');
+  git('add', '.');
+  git('commit', '-q', '-m', 'base');
+  // 先寫一筆 decision-comment（票號是目錄裡已有的 #585），S1-09 才真的查票
+  const prepare = (logs) => appendRecord(loadLogPath(logs, SID), { ...baseRecord('activity', stopEv()), kind: 'decision-comment', issue: 585 });
+  const { r, calls, tickets, decided } = hookRun('tool-gate.mjs', { hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/design-atlas/index.html') }] }, cwd: repo }, prepare);
   assert.notEqual(r.status, null, r.stderr);
-  assert.ok(calls.length >= 1, '有查 GitHub');
+  assert.equal(r.status, 0, `沒有擋下：${r.stderr.slice(0, 200)}`);
+  assert.deepEqual([...new Set(tickets)].sort(), ['585', '586', '587']);
   assert.equal(tickets.length, new Set(tickets).size, `有票查了不只一次：${tickets}`);
-  assert.ok(calls.length <= 2, `批次查詢次數：${calls.length}`);
-  assert.ok(!/S1-02/.test(r.stderr), `S1-02 沒有擋下，後面的 S2-02 與 S1-09 才會跑：${r.stderr.slice(0, 120)}`);
+  assert.equal(calls.length, 1, `三道檢查合計只用一次批次查詢：${calls}`);
+  for (const id of ['S1-02', 'S2-02', 'S1-09']) assert.ok(decided.includes(id), `${id} 有跑：${decided}`);
 });
 
-test('第 4 輪建議：atlas-gate 真的啟動：關票時 S1-08、S1-09 與 S1-06 共用快取，同一張票只查一次', () => {
+test('第 4 輪建議：atlas-gate 真的啟動：關票時 S1-08、S1-09 與 S1-06 共用快取，同一張票只查一次，S1-06 查了相關列的依據', () => {
   const repo = path.resolve(here, '../../..');
-  const { r, tickets } = hookRun('atlas-gate.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue close 585 -R champagne5722/rent-poc' }, cwd: repo });
+  const { r, tickets, decided } = hookRun('atlas-gate.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue close 585 -R champagne5722/rent-poc' }, cwd: repo });
   assert.notEqual(r.status, null, r.stderr);
   assert.ok(tickets.includes('585'), '查了要關的票');
+  // D-01 的依據是 #585、#587、#586：S1-06 把這一列算成相關，一併查它的依據
+  assert.ok(tickets.includes('587') && tickets.includes('586'), `S1-06 沒有查相關列的依據：${tickets}`);
+  assert.ok(decided.includes('S1-06'), `S1-06 有跑：${decided}`);
   assert.equal(tickets.length, new Set(tickets).size, `有票查了不只一次：${tickets}`);
 });
+
+// ---------- 第 5 輪：批次卡住時替後面的檢查留時間 ----------
+test('第 5 輪必改 1：批次逾時 = min(剩餘, max(4000, 剩餘 - 4000))：結束回合開始時 6 秒，發佈、關票、提交 4 秒，沒有總額 30 秒；續頁同一算法', async () => {
+  const seen = [];
+  const run = (args, opts) => {
+    seen.push(opts.timeoutMs);
+    const first = !args.find((a) => a.startsWith('query=')).includes('after:');
+    return { status: 0, stdout: JSON.stringify({ data: { repository: { i1: first ? pageOf(1, 100, true, 'c1') : pageOf(101, 1, false, null) } } }), stderr: '' };
+  };
+  await withGithubBudget(GITHUB_BUDGET_STOP_MS, () => ghFetchCommentsMany([1], { run }));
+  assert.ok(seen[0] > 5800 && seen[0] <= 6000, `結束回合 ${seen[0]}`);
+  assert.ok(seen[1] > 5800 && seen[1] <= 6000, `續頁 ${seen[1]}`);
+  seen.length = 0;
+  await withGithubBudget(GITHUB_BUDGET_GATE_MS, () => ghFetchCommentsMany([1], { run }));
+  assert.ok(seen[0] > 3800 && seen[0] <= 4000, `關票與發佈 ${seen[0]}`);
+  seen.length = 0;
+  await ghFetchCommentsMany([1], { run });
+  assert.equal(seen[0], 30000);
+  seen.length = 0;
+  await withGithubBudget(2500, () => ghFetchCommentsMany([1], { run }));
+  assert.ok(seen[0] <= 2500, '剩餘不到 4 秒時不超過剩餘');
+});
+
+test('第 5 輪必改 1：結束回合時 S1-06 的批次卡住，後面需要查 GitHub 的檢查仍查得到並擋下', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-hang-'));
+  fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/sh
+case "$*" in
+  *graphql*) sleep 30 ;;
+  *) printf '%s\\n' '{"comments":[{"body":"【定案】\\n圖的答案：不畫。主控定案：「純文字流程」。影響商業走向：否","createdAt":"2026-12-01T00:00:00Z"}]}' ;;
+esac
+`, { mode: 0o755 });
+  const { dir: logDir, env } = setup();
+  activity(logDir, 'decision-comment', { issue: 101 });
+  const oldPath = process.env.PATH;
+  process.env.PATH = `${dir}:${oldPath}`;
+  try {
+    const s106 = createProofChecks({ readRegistry: () => REGISTRY, readAtlas: () => ATLAS_TEXT, fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null } }).s106;
+    const t0 = Date.now();
+    const r = await withGithubBudget(GITHUB_BUDGET_STOP_MS, () => runCheck(s106, { ...stopEv(), cwd: path.resolve(here, '../../..') }, mapBlock, { env }));
+    const took = Date.now() - t0;
+    assert.equal(r.action, 'block', `批次卡住時用掉全部總額會放行；實際 ${r.action}/${r.reason}，${took} ms`);
+    assert.equal(r.reason, 'no-atlas-answer');
+    assert.ok(took < 9500, `${took} ms`);
+  } finally {
+    process.env.PATH = oldPath;
+  }
+}, { timeout: 30000 });
