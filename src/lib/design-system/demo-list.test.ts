@@ -53,6 +53,13 @@ describe('應用組合的兩個情境', () => {
     expect(receivables.columns.map((c) => c.label)).toEqual(['物件', '期別', '承租人', '入帳狀態', '應收金額', '到期日']);
   });
 
+  // 官方的側欄寬 288px 時，1280 寬的內容區只剩 934px：預設欄位要放得下，連勾選欄一起（#1222 的實測）
+  it('預設顯示的欄位：合約是物件、狀態、月租金、更新日期；應收款項是物件、承租人、入帳狀態、應收金額、到期日', () => {
+    const shown = (t: typeof contracts) => t.columns.filter((c) => !c.hidden).map((c) => c.label);
+    expect(shown(contracts)).toEqual(['物件', '狀態', '月租金', '更新日期']);
+    expect(shown(receivables)).toEqual(['物件', '承租人', '入帳狀態', '應收金額', '到期日']);
+  });
+
   it('應收款項有 200 筆，入帳狀態每一種都有，最先看到逾期的', () => {
     expect(receivables.rows).toHaveLength(200);
     expect(new Set(statusesOf(receivables).map((s) => s.label))).toEqual(new Set(views('receivablePeriod').map((x) => x.label)));

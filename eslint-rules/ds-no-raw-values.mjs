@@ -6,10 +6,11 @@
 //      例外：w-[var(--aside-width)] 這種整個括號只是 var(--代號) 的寫法，代號是否存在由 G2 檢查。
 //   4. style 屬性裡非 0 的數字（等同 px）。
 // 只看字串字面量與樣板字串的片段，所以註解、JSX 文字與網址不誤報。
+// 選項 official：官方範例原始碼（src/components/reui/blocks/，#1222）原本就有的類別，逐個列出才放行；沒列的照樣擋。清單在 eslint.config.mjs。
 // CSS 檔不歸 ESLint 讀，由 src/lib/ui-structure/ds-raw-value.guard.test.ts 掃。
 // 違反數必須是 0，沒有 allow 基準。
 
-import { allowSchema, walk } from './ui-structure-support.mjs';
+import { walk } from './ui-structure-support.mjs';
 
 const HEX = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const COLOR_FN = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix)\s*\(/i;
@@ -46,12 +47,13 @@ const rule = {
   meta: {
     type: 'problem',
     docs: { description: '版型與組合元件不得寫色碼、px 與 Tailwind 任意值（G1）' },
-    schema: allowSchema, // 沒有基準功能；沿用 allow 的綱要只是讓共用的測試工具能傳選項
+    schema: [{ type: 'object', properties: { allow: { type: 'integer', minimum: 0 }, official: { type: 'array', items: { type: 'string' } } }, additionalProperties: false }], // allow 沒有作用（沒有基準功能），只讓共用的測試工具能傳選項
   },
   create(context) {
     const report = (node, problem) => context.report({ node, message: `G1 原始值：${problem}。${FIX}` });
+    const official = new Set(context.options[0]?.official ?? []);
     const check = (node, text) => {
-      const problem = problemOf(text);
+      const problem = problemOf(official.size ? text.split(/\s+/).filter((token) => !official.has(token)).join(' ') : text);
       if (problem) report(node, problem);
     };
     return {

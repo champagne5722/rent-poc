@@ -76,4 +76,16 @@ describe('rent/ds-no-raw-values（G1）', () => {
     expect(lint(`const a = <div className="w-[var(--aside-width)] bg-(--brand)" />;`)).toEqual([]);
     expect(lint(`const a = <div className="w-[calc(100%-var(--aside-width))]" />;`)).toHaveLength(1);
   });
+
+  describe('選項 official：官方範例原始碼的類別逐個放行', () => {
+    const official = (code: string) => lintWith('ds-no-raw-values', rule, code, { official: ['max-w-[500px]'] });
+    it('列出的類別放行', () => {
+      expect(official(`const a = <span className="max-w-[500px] truncate" />;`)).toEqual([]);
+    });
+    it('沒列的任意值、px 與色碼照樣擋', () => {
+      expect(official(`const a = <span className="max-w-[500px] w-[288px]" />;`)).toHaveLength(1);
+      expect(official(`const a = <span className="bg-[#fff]" />;`)).toHaveLength(1);
+      expect(official(`const a = { width: '288px' };`)).toHaveLength(1);
+    });
+  });
 });

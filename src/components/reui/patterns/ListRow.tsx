@@ -32,10 +32,10 @@ const BADGE: Record<RowTone, { variant: 'secondary' | 'outline' | 'destructive';
 };
 
 /** 狀態標籤：五種語意色調。列表的列與資訊頁的標題列用同一個（#1131）。 */
-export function StatusBadge({ status }: { status: NonNullable<ListRowData['status']> }) {
+export function StatusBadge({ status, className }: { status: NonNullable<ListRowData['status']>; className?: string }) {
   const badge = BADGE[status.tone];
   return (
-    <Badge variant={badge.variant} data-tone={status.tone} className={cn('shrink-0', badge.className)}>
+    <Badge variant={badge.variant} data-tone={status.tone} className={cn('shrink-0', badge.className, className)}>
       {status.label}
     </Badge>
   );
