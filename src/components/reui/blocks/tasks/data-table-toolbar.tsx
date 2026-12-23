@@ -3,7 +3,7 @@
 // 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/tasks/components/data-table-toolbar.tsx
 // 授權：MIT，Copyright (c) 2023 shadcn
 // 和原檔不同的地方（#1222）：
-//   import 改指 @/components/reui/ui。
+//   元件用官方工具裝進來的那一組（@/components/reui/official/ui）。
 //   搜尋框與篩選從參數來（search、facets），不寫死 title、status、priority。搜尋框多 aria-label、name 與 type="search"。
 //   右邊的 View 保留，改叫「顯示欄位」。Add Task 換成傳進來的主要動作（action），位置照原檔：工具列右端、「顯示欄位」的右邊。
 //   Reset 改叫「清除篩選」，也清掉搜尋；清除後焦點移到搜尋框（按鈕會消失，鍵盤才不會迷路）。
@@ -14,8 +14,8 @@ import * as React from "react"
 import { type ReactTable, type RowData } from "@tanstack/react-table"
 import { X } from "lucide-react"
 
-import { Button } from "@/components/reui/ui/button"
-import { Input } from "@/components/reui/ui/input"
+import { Button } from "@/components/reui/official/ui/button"
+import { Input } from "@/components/reui/official/ui/input"
 
 import { DataTableFacetedFilter } from "./data-table-faceted-filter"
 import { type TasksTableFeatures } from "./data-table-features"

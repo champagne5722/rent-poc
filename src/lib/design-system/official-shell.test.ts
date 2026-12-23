@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { usesOfficialShell } from './official-shell';
 
-// 應用組合的 ReUI 版（#1222）：整頁就是 shadcn/ui 官方 dashboard-01 的外框，後台外框（AppShell）讓出位置。
+// 應用組合的 ReUI 版（#1222）：整頁就是 shadcn/ui 官方的 sidebar-07，後台外框（AppShell）讓出位置。
 // 只有應用組合的兩頁、而且是 ReUI 版時才讓；其他後台頁面與 Linear 版一律用後台外框。
 describe('哪些頁用官方外框', () => {
   it('應用組合的外框與資料列表，ReUI 版（網址參數）', () => {

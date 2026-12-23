@@ -8,15 +8,15 @@ import { LIST_HEADING, demoListComposition } from '@/lib/design-system/demo-list
 import { demoShellView } from '@/lib/design-system/demo-shell';
 import { adminMenuFor } from '@/lib/nav';
 
-// 應用組合的 ReUI 版（#1222）：外框與資料列表改用 shadcn/ui 官方的 Dashboard 與 Tasks 範例原始碼（src/components/reui/blocks）。
+// 應用組合的 ReUI 版（#1222）：外框是 shadcn/ui 官方的 sidebar-07，資料列表照官方的 Tasks 範例（src/components/reui/blocks，ADR-0119）。
 // 這裡驗結構與資料；點擊、捲動、尺寸與對齊由渲染後量測驗（e2e/flows/design-system-reui.e2e.ts）。
 
 // ReUI 版整頁就是官方外框，自己有 SidebarProvider（後台外框在這兩頁讓出位置，src/lib/design-system/official-shell.ts）
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 const list = (params: Record<string, string> = {}) => html(createElement(ListComposition, { params, theme: 'reui' }));
 const shell = (state?: 'loading' | 'error' | 'empty') => html(createElement(ShellComposition, { theme: 'reui', state }));
-/** 展示站才有的東西：使用者 2026-12-23 要這兩頁和官方範例圖一樣，不放在畫面上。 */
-const SHOWCASE_ONLY = /mode-switch|data-slot="breadcrumb"|應用組合|Linear 尺寸|ReUI 預設|可勾選多筆/;
+/** 展示站才有的東西：使用者 2026-12-23 要這兩頁和官方一樣，不放在畫面上。 */
+const SHOWCASE_ONLY = /mode-switch|應用組合|Linear 尺寸|ReUI 預設|可勾選多筆/;
 /** 一個分頁的內容（tabs-content）。只有選中的分頁掛在畫面上。 */
 const panels = (out: string) => out.split('data-slot="tabs-content"').slice(1);
 /** 應收款項的分頁：把它排到第一個，預設就選中它。 */
@@ -89,27 +89,27 @@ describe('資料列表（官方 Tasks 範例，加 Dashboard 範例的分頁籤�
     expect(contracts).toContain('已選 0 筆，共 26 筆');
   });
 
-  it('表格上方有標題與一行說明；頁首寫選單名稱', () => {
+  it('表格上方有標題（h1）與一行說明；頁首的麵包屑寫選單名稱', () => {
     const out = list();
-    const heading = out.slice(out.indexOf('data-slot="list-heading"'), out.indexOf('data-slot="tabs-list"'));
-    expect(heading).toMatch(new RegExp(`<h2[^>]*>${LIST_HEADING.title}</h2><p[^>]*>${LIST_HEADING.description}</p>`));
-    expect(out).toMatch(/data-slot="shell-header"[\s\S]*<h1[^>]*>案件<\/h1>/);
+    const heading = out.slice(out.indexOf('data-slot="page-heading"'), out.indexOf('data-slot="tabs-list"'));
+    expect(heading).toMatch(new RegExp(`<h1[^>]*>${LIST_HEADING.title}</h1><p[^>]*>${LIST_HEADING.description}</p>`));
+    expect(out).toMatch(/data-slot="shell-header"[\s\S]*首頁<\/a>[\s\S]*data-slot="breadcrumb-page"[^>]*>案件<\/span>/);
   });
 
-  // 主要動作照 Tasks 的 Add Task：工具列右端、「顯示欄位」的右邊，size="sm"；頁首只有標題（使用者 2026-12-22）
+  // 主要動作照 Tasks 的 Add Task：工具列右端、「顯示欄位」的右邊；頁首只有側欄開關與麵包屑（使用者 2026-12-22）
   it('主要動作在工具列右端、顯示欄位之後；頁首沒有按鈕', () => {
     const out = list();
     const [contracts] = panels(out);
     const bar = contracts.slice(contracts.indexOf('data-slot="filter-bar"'), contracts.indexOf('<table'));
     expect(bar.indexOf('顯示欄位')).toBeGreaterThan(0);
-    expect(bar).toMatch(/顯示欄位[\s\S]*<a[^>]*data-variant="default"[^>]*data-size="sm"[^>]*href="[^"]+"[^>]*>建立合約<\/a>/);
+    expect(bar).toMatch(/顯示欄位[\s\S]*<a[^>]*data-variant="default"[^>]*data-size="default"[^>]*href="[^"]+"[^>]*>建立合約<\/a>/);
     const header = out.slice(out.indexOf('data-slot="shell-header"'), out.indexOf('</header>'));
-    expect(header).toContain('<h1');
+    expect(header).toContain('data-slot="sidebar-trigger"');
     expect(header).not.toContain('data-slot="button"');
-    expect(out.match(/cn-button-variant-default/g)).toHaveLength(1);
+    expect(out.match(/<(a|button)[^>]*data-variant="default"[^>]*data-size="default"/g)).toHaveLength(1);
   });
 
-  it('整頁是官方外框：一個側欄、頁首與捲動區；沒有展示站的切換與麵包屑', () => {
+  it('整頁是官方外框：一個側欄、頁首與捲動區；沒有展示站的切換', () => {
     const out = list();
     expect(out.match(/data-slot="sidebar-wrapper"/g)).toHaveLength(1);
     expect(out).toMatch(/data-template="list"/);
@@ -128,8 +128,8 @@ describe('資料列表（官方 Tasks 範例，加 Dashboard 範例的分頁籤�
   });
 });
 
-describe('外框（官方 Dashboard 範例整頁）', () => {
-  it('整頁就是一個官方外框：一個側欄（貼齊、offcanvas）、頁首、內容區與右欄，不是縮小的示範', () => {
+describe('外框（官方的 sidebar-07 整頁）', () => {
+  it('整頁就是一個官方外框：一個側欄（貼齊、可收成圖示）、頁首、內容區與右欄，不是縮小的示範', () => {
     const out = shell();
     expect(out.match(/data-slot="sidebar-wrapper"/g)).toHaveLength(1);
     expect(out).toMatch(/data-variant="sidebar"/);
@@ -145,27 +145,27 @@ describe('外框（官方 Dashboard 範例整頁）', () => {
     const menu = adminMenuFor('practice');
     for (const item of [...menu.top, ...menu.groups.flatMap((g) => g.items)]) expect(out).toContain(`<span>${item.label}</span>`);
     for (const group of menu.groups) expect(out).toContain(group.title);
-    expect(out).not.toMatch(/Acme|Dashboard|Lifecycle|Quick Create|Get Help|Documents/);
+    expect(out).not.toMatch(/Acme|Playground|Models|Documentation|Design Engineering|More/);
   });
 
-  it('頁首依序是標題（h1）、主要按鈕，桌面沒有側欄開關與分隔線；沒有統計卡與圖表', () => {
+  it('頁首依序是側欄開關、分隔線、麵包屑；內容的標題（h1）與主要按鈕在同一列；沒有官方範例的佔位內容', () => {
     const out = shell();
     const header = out.slice(out.indexOf('data-slot="shell-header"'), out.indexOf('</header>'));
-    expect(header).not.toMatch(/data-slot="(sidebar-trigger|separator)"/);
-    const at = ['<h1', 'data-variant="default"'].map((needle) => header.indexOf(needle));
+    const at = ['data-slot="sidebar-trigger"', 'data-slot="separator"', 'data-slot="breadcrumb"'].map((needle) => header.indexOf(needle));
     expect(at.every((n) => n > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(header).toContain('王小明的租賃');
-    expect(header).toContain('建立合約');
-    expect(out).not.toMatch(/Total Revenue|Total Visitors|recharts/);
+    const heading = out.slice(out.indexOf('data-slot="page-heading"'), out.indexOf('data-slot="shell-content"'));
+    expect(heading).toMatch(/<h1[^>]*>王小明的租賃/);
+    expect(heading).toContain('建立合約');
+    expect(out).not.toMatch(/Building Your Application|Data Fetching|aspect-video/);
   });
 
-  it('沒有展示站的切換與麵包屑', () => {
+  it('沒有展示站的切換', () => {
     expect(shell()).not.toMatch(SHOWCASE_ONLY);
   });
 
   it('載入中與讀取失敗時主要按鈕停用', () => {
-    for (const state of ['loading', 'error'] as const) expect(shell(state)).toMatch(/data-slot="shell-header"[\s\S]*?<button[^>]*data-variant="default"[^>]*\sdisabled=""/);
+    for (const state of ['loading', 'error'] as const) expect(shell(state)).toMatch(/data-slot="page-heading"[\s\S]*?<button[^>]*data-variant="default"[^>]*\sdisabled=""/);
     expect(shell()).not.toMatch(/<button[^>]*data-variant="default"[^>]*\sdisabled=""/);
   });
 

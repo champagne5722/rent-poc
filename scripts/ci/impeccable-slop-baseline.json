@@ -1,1 +1,5 @@
-{}
+{
+  "src/components/reui/theme-official.css": {
+    "overused-font": 1
+  }
+}

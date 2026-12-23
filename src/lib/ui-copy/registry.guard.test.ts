@@ -91,6 +91,11 @@ describe('畫面上的用詞都有登記', () => {
     expect(registeredTermOf('租賃住宅代管業者、進行中的流動')).toBeNull();
     expect(registeredTermOf('空置很久')).toBeNull();
     expect(registeredTermOf('進行中的流動')).toBeNull();
+    // 按鈕有 aria-label 時，裡面的 sr-only 讀不到；沒有 aria-label、不是 sr-only 或不是按鈕時照常檢查
+    expect(visibleCopyOf('<button aria-label="收合"><svg></svg><span class="sr-only">Toggle Sidebar</span></button>')).toEqual(['收合']);
+    expect(visibleCopyOf('<button><span class="sr-only">Toggle Sidebar</span></button>')).toEqual(['Toggle Sidebar']);
+    expect(visibleCopyOf('<button aria-label="收合"><span>Toggle</span></button>')).toEqual(['收合', 'Toggle']);
+    expect(visibleCopyOf('<div aria-label="收合"><span class="sr-only">Toggle</span></div>')).toEqual(['收合', 'Toggle']);
     // React 在相鄰的文字節點之間放註解：合成一段
     expect(visibleCopyOf('<p>空置 <!-- -->77<!-- --> 天</p>')).toEqual(['空置 77 天']);
   });

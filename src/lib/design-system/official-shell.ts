@@ -1,7 +1,7 @@
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { resolveDsTheme } from './ds-theme';
 
-// 應用組合的 ReUI 版（#1222）用 shadcn/ui 官方 dashboard-01 的外框當整頁的外框：後台外框（AppShell）讓出位置，不再把官方外框縮小放在裡面。
+// 應用組合的 ReUI 版（#1222）用 shadcn/ui 官方的 sidebar-07當整頁的外框：後台外框（AppShell）讓出位置，不再把官方外框縮小放在裡面。
 // 依據：使用者 2026-12-22「既然找了框架就直接用」。只限應用組合的這兩頁的 ReUI 版；Linear 版、展示站的其他頁與一般後台頁面照舊用後台外框。
 const OFFICIAL_SHELL_PATHS = new Set([`${DESIGN_SYSTEM_HREF}/compositions/shell`, `${DESIGN_SYSTEM_HREF}/compositions/list`]);
 

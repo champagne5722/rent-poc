@@ -171,7 +171,7 @@ export function demoListComposition({ params, selectable = false }: { params: De
   const multi = selectable || params.select === 'multi';
   const empty = state === 'empty';
   const [updatedOn, ...rest] = [...CONTRACT_COLUMNS].reverse();
-  // 應用組合的 ReUI 版（官方 dashboard-01 的資料表）預設只顯示放得下的欄位，其他從「顯示欄位」打開（#1222）。
+  // 應用組合的 ReUI 版（照官方 Tasks 範例的資料表）預設只顯示放得下的欄位，其他從「顯示欄位」打開（#1222）。
   // 1280 寬時表格有 974px。每一列前後多了勾選框與「⋯」，欄位全開放不下，1280 與 1440 寬由渲染後量測把關。
   //   對象可以用搜尋找（搜尋框查物件與對象）。
   //   合約類型可以用篩選，等待天數只有簽署中的合約有值，這兩欄原本就不顯示。
