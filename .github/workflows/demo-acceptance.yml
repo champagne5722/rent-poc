@@ -2,10 +2,20 @@
 # 驗證用密碼只存在 Secret Manager 的 demo-verify-auth-password（#1020）：用 Workload Identity Federation 登入後讀 :latest，
 # 輸出由 get-secretmanager-secrets 自動遮蔽。不使用 GitHub secret。
 # 呼叫端必須給 id-token: write。部署用 service account 必須能讀這個 secret，設定步驟見 docs/deployment.md。
+# 驗收資料不會用完（#1340）：驗收數到可送簽的合約等消耗品剩下不到下限時，輸出 refill=true。只有 ci-deploy 的驗收傳 refill: true
+# （由它後面的 refill 工作啟動一次補示範資料）；補資料與密碼輪換之後接著跑的驗收用預設值 false，所以不會再啟動補資料。
+# 這個 workflow 自己沒有啟動任何 workflow 的權限。
 name: demo-acceptance
 
 on:
   workflow_call:
+    inputs:
+      refill:
+        type: boolean
+        default: false
+    outputs:
+      refill:
+        value: ${{ jobs.acceptance.outputs.refill }}
 
 permissions:
   contents: read
@@ -15,6 +25,8 @@ jobs:
   acceptance:
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    outputs:
+      refill: ${{ steps.accept.outputs.refill }}
     steps:
       - uses: actions/checkout@v7
       - id: auth
@@ -36,9 +48,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: 安裝 Chromium
         run: npx playwright install --with-deps chromium
-      - name: 驗收示範站
+      - id: accept
+        name: 驗收示範站
         run: node scripts/ci/demo-acceptance.mjs
         env:
+          DEMO_REFILL_ALLOWED: ${{ inputs.refill }}
           DEMO_ORIGIN: https://rent-poc-demo-${{ vars.GCP_PROJECT_NUMBER }}.asia-east1.run.app
           DEMO_VERIFY_USER: verify
           DEMO_VERIFY_PASSWORD: ${{ steps.verify-secret.outputs.password }}

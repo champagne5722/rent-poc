@@ -89,6 +89,33 @@ test('ownerRepairFlow：屋主端與業者端有一邊不是處理中就失敗�
   assert.ok(at(UI.ownerRepair.tab) < at(UI.ownerRepair.start) && at(UI.ownerRepair.start) < at(UI.ownerRepair.startConfirm));
 });
 
+// ---- #1340：先數剩幾件，用完時仍判失敗 ----
+test('terminateFlow：先回報剩幾件生效中的委託管理案件（只算業者主辦、生效中）；用完時回報 0 再判失敗', async () => {
+  const seen = [];
+  const { page } = fakePage();
+  const api = { cases: async () => res({ data: [mandate(), mandate({ id: 'M2' }), mandate({ id: 'M3', state: 'terminated' }), mandate({ id: 'M4', isHost: false }), lease()] }), caseDetail: async () => res({ data: { case: { state: 'terminated' } } }) };
+  const out = await terminateFlow({ page, api, poll: FAST, onRemaining: (n) => seen.push(n) });
+  assert.deepEqual(seen, [2]);
+  assert.equal(out.remaining, 2);
+  assert.match(out.detail, /驗收前還有 2 件/);
+  const none = [];
+  await assert.rejects(terminateFlow({ page, api: { cases: async () => res({ data: [mandate({ state: 'terminated' })] }) }, poll: FAST, onRemaining: (n) => none.push(n) }), (e) => e.message === NO_TERMINABLE_CASE);
+  assert.deepEqual(none, [0]);
+});
+
+test('ownerRepairFlow：先回報剩幾筆驗收專用、已報修的修繕；用完時回報 0 再判失敗', async () => {
+  const seen = [];
+  const { page: ownerPage } = fakePage();
+  const cases = async () => res({ data: [lease()] });
+  const exhausted = { cases, hostRepairs: async () => res({ data: [view({ state: 'in_progress' }), view({ id: 'R9', description: '別人建的報修' })] }) };
+  await assert.rejects(ownerRepairFlow({ ownerPage, api: exhausted, poll: FAST, onRemaining: (n) => seen.push(n) }), (e) => e.message === NO_REPAIR_RECORD);
+  assert.deepEqual(seen, [0]);
+  const some = [];
+  const api = { cases, hostRepairs: async () => res({ data: [view(), view({ id: 'R2', description: `${REPAIR_PREFIX}02：水龍頭滴水` }), view({ id: 'R3', state: 'in_progress' })] }), ownerRepairs: async () => res({ data: [view()], meta: { canOwnerHandle: false } }) };
+  await assert.rejects(ownerRepairFlow({ ownerPage, api, poll: FAST, onRemaining: (n) => some.push(n) }), /canOwnerHandle/);
+  assert.deepEqual(some, [2]);
+});
+
 test('FIXTURE_HINT 寫出補資料的 workflow 與要加大的常數', () => {
   assert.match(FIXTURE_HINT, /demo-backfill/);
   assert.match(FIXTURE_HINT, /ACCEPTANCE_TERMINATION_COUNT/);

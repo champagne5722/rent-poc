@@ -39,8 +39,8 @@ async function passed({ repo, run, api }) {
 }
 
 // GitHub API 的錯誤：訊息只有路徑與 HTTP 狀態碼，可以印進公開的紀錄。其他例外的訊息來源不明，只印類別
-class ApiError extends Error {}
-const safeReason = (error) => (error instanceof ApiError ? error.message : `程式例外 ${error?.name ?? ''}`);
+export class ApiError extends Error {}
+export const safeReason = (error) => (error instanceof ApiError ? error.message : `程式例外 ${error?.name ?? ''}`);
 
 function pushProblem(stderr) {
   if (/without `?workflows?`? (permission|scope)/.test(stderr)) return 'workflow-permission';
@@ -178,7 +178,7 @@ export async function report({ env, api }) {
 }
 
 // body 有值時是 POST。失敗時只留 HTTP 狀態碼，不帶出回應原文
-function ghApi(path, body) {
+export function ghApi(path, body) {
   const args = body === undefined ? ['api', path] : ['api', '-X', 'POST', path, '--input', '-'];
   try {
     const out = execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, input: body && JSON.stringify(body), stdio: ['pipe', 'pipe', 'pipe'] });

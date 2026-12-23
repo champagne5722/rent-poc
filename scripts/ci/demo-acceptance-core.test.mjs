@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { authHeadersFor, basicAuthHeader, contractToEffectFlow, EXHAUSTED, NO_ACCOUNT, failedItems, isPdf, parseOtpCode, parseSignLink, quickSign, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signaturePngBase64, signingContractIds } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, contractToEffectFlow, EXHAUSTED, REFILL_FLOOR, REFILL_TARGET, lowKinds, refillLines, signableContracts, NO_ACCOUNT, failedItems, isPdf, parseOtpCode, parseSignLink, quickSign, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signaturePngBase64, signingContractIds } from './demo-acceptance-core.mjs';
 
 const row = (to, code) => `<tr><td>10:00</td><td>${to}</td><td>login</td><td>${code}</td></tr>`;
 
@@ -485,4 +485,84 @@ test('驗收腳本：驗收資料用完或帳號沒建時，生命週期各項�
   const script = readFileSync(new URL('./demo-acceptance.mjs', import.meta.url), 'utf8');
   assert.ok(!/skip:\s*ACCEPTANCE_NO_CASE/.test(script));
   assert.ok(/throw new Error\(ACCEPTANCE_NO_CASE\)/.test(script));
+});
+
+// ---- #1340：驗收合約用完時自動補 ----
+const draft = (id, delivered = '2026-12-01') => ({ id, status: 'draft', review_delivered_on: delivered });
+
+test('signableContracts：只算草稿而且已記交付日的合約（與送簽時取合約的條件一致）', () => {
+  const rows = [draft('A'), draft('B'), draft('C', null), { id: 'D', status: 'completed', review_delivered_on: '2026-12-01' }, { id: 'E', status: 'awaiting_tenant', review_delivered_on: '2026-12-01' }];
+  assert.deepEqual(signableContracts(rows).map((c) => c.id), ['A', 'B']);
+  assert.deepEqual(signableContracts(null), []);
+});
+
+test('目標與下限：合約目標 20 份、下限 10 份，與種子的 ACCEPTANCE_CONTRACT_COUNT 相同；委託終止與修繕各 30 件、下限 10', () => {
+  assert.deepEqual(REFILL_FLOOR, { contracts: 10, terminations: 10, repairs: 10 });
+  const seed = readFileSync(new URL('../../src/lib/demo-seed/mock-data/seed/acceptance.ts', import.meta.url), 'utf8');
+  const mandate = readFileSync(new URL('../../src/lib/demo-seed/mock-data/seed/acceptance-mandate.ts', import.meta.url), 'utf8');
+  assert.deepEqual(REFILL_TARGET, { contracts: 20, terminations: 30, repairs: 30 });
+  assert.ok(seed.includes(`ACCEPTANCE_CONTRACT_COUNT = ${REFILL_TARGET.contracts};`));
+  assert.ok(mandate.includes(`ACCEPTANCE_TERMINATION_COUNT = ${REFILL_TARGET.terminations};`));
+  assert.ok(mandate.includes(`ACCEPTANCE_REPAIR_COUNT = ${REFILL_TARGET.repairs};`));
+  for (const key of Object.keys(REFILL_FLOOR)) assert.ok(REFILL_FLOOR[key] < REFILL_TARGET[key]);
+});
+
+test('lowKinds：低於下限的種類才列出；剛好等於下限、沒數到的不列', () => {
+  assert.deepEqual(lowKinds({ contracts: 9, terminations: 10, repairs: 0 }), ['contracts', 'repairs']);
+  assert.deepEqual(lowKinds({ contracts: 10, terminations: 30, repairs: 11 }), []);
+  assert.deepEqual(lowKinds({}), [], '沒數到（前面的項目失敗）時不啟動補資料');
+  assert.deepEqual(lowKinds({ contracts: Number.NaN, terminations: undefined, repairs: null }), []);
+});
+
+test('contractToEffectFlow：先數剩幾份可送簽的合約再送簽，數量寫在結果裡（只有數字）', async () => {
+  const seen = [];
+  const drafts = [draft('C1'), draft('C2'), draft('C3'), draft('X', null)];
+  const { steps } = fakeSite({ drafts });
+  const out = await contractToEffectFlow({ ...steps, onRemaining: (n) => seen.push(n) });
+  assert.deepEqual(seen, [3]);
+  assert.equal(out.remaining, 3);
+  assert.match(out.detail, /可送簽的合約 3 份/);
+});
+
+test('contractToEffectFlow：合約用完時仍判失敗，而且先回報剩 0 份（讓呼叫端能啟動補資料）', async () => {
+  const seen = [];
+  const { steps } = fakeSite({ drafts: [] });
+  await assert.rejects(contractToEffectFlow({ ...steps, onRemaining: (n) => seen.push(n) }), (e) => e.message === EXHAUSTED);
+  assert.deepEqual(seen, [0]);
+});
+
+test('contractToEffectFlow：接著簽「簽署中」的合約時，剩下的份數仍是可送簽的草稿數', async () => {
+  const seen = [];
+  const { steps } = fakeSite({ drafts: [draft('D1'), { id: 'C1', status: 'awaiting_landlord', review_delivered_on: '2026-12-01' }] });
+  await contractToEffectFlow({ ...steps, onRemaining: (n) => seen.push(n) });
+  assert.deepEqual(seen, [1]);
+});
+
+test('contractToEffectFlow：驗收帳號還沒建立時不回報份數（數不到，不啟動補資料）', async () => {
+  const seen = [];
+  const { steps } = fakeSite();
+  await assert.rejects(contractToEffectFlow({ ...steps, accountPresent: async () => false, onRemaining: (n) => seen.push(n) }), (e) => e.message === NO_ACCOUNT);
+  assert.deepEqual(seen, []);
+});
+
+test('refillLines：摘要只有份數與類別，低於下限時寫出會啟動補資料；補資料之後的驗收不啟動', () => {
+  const text = refillLines({ contracts: 4, terminations: 25, repairs: 12 }, { allowed: true }).join('\n');
+  assert.match(text, /合約.*4.*20.*10/);
+  assert.match(text, /委託終止.*25/);
+  assert.match(text, /修繕.*12/);
+  assert.match(text, /啟動補示範資料/);
+  const after = refillLines({ contracts: 4 }, { allowed: false }).join('\n');
+  assert.doesNotMatch(after, /將啟動|啟動補示範資料/);
+  assert.match(after, /補資料之後的驗收不再啟動/);
+  assert.doesNotMatch(refillLines({ contracts: 15, terminations: 30, repairs: 30 }, { allowed: true }).join('\n'), /啟動補示範資料/);
+  assert.doesNotMatch(text, /https?:|@|token|password/i);
+});
+
+test('驗收腳本：份數用 onRemaining 收集，結束時只在可啟動補資料的那次執行寫出 refill=true；不自己呼叫 GitHub API', () => {
+  const script = readFileSync(new URL('./demo-acceptance.mjs', import.meta.url), 'utf8');
+  assert.match(script, /onRemaining:/);
+  assert.match(script, /lowKinds\(/);
+  assert.match(script, /DEMO_REFILL_ALLOWED/);
+  assert.match(script, /GITHUB_OUTPUT/);
+  assert.doesNotMatch(script, /api\.github\.com|dispatches|gh api|actions\/workflows/);
 });

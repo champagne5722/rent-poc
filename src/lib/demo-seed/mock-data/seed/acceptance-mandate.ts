@@ -17,7 +17,7 @@ import { createRepair } from '../../../repairs';
 import type { CaseRec } from '../cases';
 import type { OrgCode } from '../codes';
 import { addDays, type SpecDate } from '../dates';
-import { ensureOrg, ensureUnits, ensureVerifiedProperty, type OwnerSpec } from './acceptance';
+import { ensureOrg, ensureUnits, ensureVerifiedProperty, listUnits, type OwnerSpec } from './acceptance';
 import { ensureLicenseVerified } from './accounts-orgs';
 import { advanceContract } from './case-flow';
 import { managementPatch, writeManagementUnits } from './contract-fields';
@@ -36,16 +36,17 @@ import { createOrgFor, flowDepsOf } from './support';
 // 組織與案件都是一般的名字，示範帳號因組織隔離看不到，畫面上沒有示範或驗收專用的標示。示範敘事的案件不受影響。
 // 兩個組織：一家代管業者（受託人，只有這家組織的案件被驗收用掉）與一位屋主（委託人）。登入比照示範帳號：email 驗證碼，從 /demo/otp 取。
 //
-// 能重複執行、只補不刪：每一件以租賃單位對應，已有案件的單位不再建；用掉的案件（已終止、報修已推進）不補回。
-// 用完時驗收判為失敗（不是略過），補種子是人工的：增加下面的數量後執行補示範資料。
+// 能重複執行、只補不刪：每一件以租賃單位對應。下面兩個數量是「還能用的」件數目標（#1340）：補示範資料看還剩幾件能用
+// （生效中的委託管理案件、狀態還是已報修的報修），不夠才補到目標數，用掉的案件與報修（已終止、已推進）不改、不刪。
+// 驗收剩下不到下限時，CI 會自動啟動補示範資料；真的用完時驗收仍判為失敗（不是略過）。
 
 export const ACCEPTANCE_HOST_EMAIL = 'xu.manager@example.com';
 export const ACCEPTANCE_HOST_ORG_NAME = '安心租賃管理股份有限公司';
 export const ACCEPTANCE_OWNER_EMAIL = 'su@example.com';
 export const ACCEPTANCE_OWNER_ORG_NAME = '蘇先生';
-/** 委託終止專用的生效中委託管理案件數。每次部署後驗收用掉一件。 */
+/** 委託終止專用的生效中委託管理案件目標數。每次部署後驗收用掉一件。 */
 export const ACCEPTANCE_TERMINATION_COUNT = 30;
-/** 屋主推進修繕專用的報修數（同一件代管租賃案件）。每次部署後驗收用掉一筆。 */
+/** 屋主推進修繕專用、狀態還是已報修的報修目標數（同一件代管租賃案件）。每次部署後驗收用掉一筆。 */
 export const ACCEPTANCE_REPAIR_COUNT = 30;
 /** 報修內容的固定開頭。驗收程式用它找出驗收專用的報修，不碰別的紀錄。 */
 export const ACCEPTANCE_REPAIR_PREFIX = '修繕';
@@ -296,13 +297,20 @@ async function ensureManagedLease(ctx: SeedCtx, host: OrgHandle, unit: UnitHandl
   return { caseId: existing.id, created };
 }
 
-/** 代管租賃案件的報修：業者用電話登錄（正式的寫入函式，與 POST /api/cases/[id]/repairs 同一個）。已有的不重建，用掉的不補回。 */
+/**
+ * 代管租賃案件的報修：業者用電話登錄（正式的寫入函式，與 POST /api/cases/[id]/repairs 同一個）。
+ * 補到「還是已報修的有 count 筆」為止；已推進的不改，新的編號接在全部（含已推進）之後，不重複。
+ */
 async function ensureRepairs(ctx: SeedCtx, host: OrgHandle, caseId: string, count: number): Promise<boolean> {
   const hostCtx = hostCtxOf(host);
-  const have = await withTx(hostCtx, async (tx) => Number((await tx.query<{ n: string }>(`SELECT count(*) AS n FROM org.repair_records WHERE case_id = $1 AND record_kind = 'repair' AND description LIKE $2`, [caseId, `${ACCEPTANCE_REPAIR_PREFIX}%`])).rows[0].n));
-  if (have >= count) return false;
+  const { total, open } = await withTx(hostCtx, async (tx) => {
+    const row = (await tx.query<{ total: string; open: string }>(`SELECT count(*) AS total, count(*) FILTER (WHERE state = 'reported') AS open FROM org.repair_records WHERE case_id = $1 AND record_kind = 'repair' AND description LIKE $2`, [caseId, `${ACCEPTANCE_REPAIR_PREFIX}%`])).rows[0];
+    return { total: Number(row.total), open: Number(row.open) };
+  });
+  const missing = count - open;
+  if (missing <= 0) return false;
   const reportedOn = addDays(taipeiDate(ctx.now), -1);
-  for (let i = have; i < count; i += 1) {
+  for (let i = total; i < total + missing; i += 1) {
     await withTx(hostCtx, async (tx) => {
       const result = await createRepair(tx, {
         caseId,
@@ -336,10 +344,17 @@ export async function seedAcceptanceMandates(ctx: SeedCtx, counts: AcceptanceMan
   const host = await ensureHostOrg(ctx);
   const owner = await ensureOrg(ctx, OWNER);
   const propertyId = await ensureVerifiedProperty(ctx, owner, OWNER);
-  // 第 0 個單位給報修用的案件，其餘每個單位一件委託終止用的案件。報修用的單位固定是第 0 個：加大數量補資料時，
+  // 第 0 個單位給報修用的案件，其餘每個單位一件委託終止用的案件。報修用的單位固定是第 0 個：補資料時，
   // 新增的是後面的單位，同一件代管租賃案件再補報修，驗收程式不必換案件。單位照後綴順序排，一次只有一份申請停在「已接受、還沒有案件」，
   // 而且一定是第一個還沒有案件的單位，所以 ensureAcceptedRequest 沿用的申請必定屬於目前的單位。
-  const units = await ensureUnits(ctx, owner, propertyId, counts.terminations + 1);
+  // 單位數：先數現有單位裡還能終止的（還沒有案件，或案件還沒終止），不夠目標數才新增單位；已終止的單位不再用，也不刪（#1340）。
+  const existing = await listUnits(owner, propertyId);
+  let openTerminations = 0;
+  for (const unit of existing.slice(1)) {
+    const found = await mandateCaseOfUnit(host, unit.unitId);
+    if (!found || ['draft', 'signing', 'active'].includes(found.state)) openTerminations += 1;
+  }
+  const units = await ensureUnits(ctx, owner, propertyId, Math.max(existing.length, 1) + Math.max(0, counts.terminations - openTerminations));
   const repairUnit = units[0];
   const mandate = await ensureMandateCase(ctx, host, owner, repairUnit, '驗收專用的委託管理（修繕用）');
   const lease = await ensureManagedLease(ctx, host, repairUnit);
@@ -347,8 +362,8 @@ export async function seedAcceptanceMandates(ctx: SeedCtx, counts: AcceptanceMan
   const ended = await ensureMandateEnded(ctx, host, mandate.caseId);
   record(ctx, '代管租賃案件與報修：（代管業者）', mandate.created || lease.created || repaired || ended);
   let made = 0;
-  for (let i = 0; i < counts.terminations; i += 1) {
-    const result = await ensureMandateCase(ctx, host, owner, units[i + 1], `驗收專用的委託管理 ${i + 1}`);
+  for (let i = 1; i < units.length; i += 1) {
+    const result = await ensureMandateCase(ctx, host, owner, units[i], `驗收專用的委託管理 ${i}`);
     if (result.created) made += 1;
   }
   record(ctx, '委託管理案件：（代管業者）', made > 0);

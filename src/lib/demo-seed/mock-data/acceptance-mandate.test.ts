@@ -97,27 +97,40 @@ describe('驗收專用的委託案件（#1188）', () => {
     expect(after.state).toBe('in_progress');
   });
 
-  it('終止一件委託後，其他案件不受影響；再跑一次種子也不補回用掉的案件', async () => {
+  it('終止一件委託、推進一筆報修之後再跑一次種子：補回用掉的件數（目標數是「還能用的」），用掉的案件與報修不改（#1340）', async () => {
     const [target] = await inHost<{ id: string }>(`SELECT k.id FROM org.cases k WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'management' AND k.state = 'active' AND EXISTS (SELECT 1 FROM org.contracts c JOIN org.contract_mandate_items i ON i.contract_id = c.id WHERE c.case_id = k.id AND i.scopes ? 'repair') ORDER BY k.created_at LIMIT 1`);
     const hostId = await orgIdOf(ACCEPTANCE_HOST_ORG_NAME);
     const adminParty = (await inHost<{ party_id: string }>(`SELECT u.party_id FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id WHERE m.org_id = $1 LIMIT 1`, [hostId]))[0]?.party_id;
     const terminated = await withTx({ kind: 'org', orgId: hostId, partyId: adminParty }, (tx) => terminateMandate(tx, target.id, { reason: '驗收測試', actorPartyId: adminParty, by: 'host_org' }));
     expect(terminated).toMatchObject({ ok: true });
-    const third = await run(new Date(NOW.getTime() + 120_000));
-    expect(third.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
-    const states = await inHost<{ state: string }>(`SELECT state FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'management' ORDER BY state`);
-    expect(states.map((s) => s.state)).toEqual(['active', 'terminated', 'terminated']);
-  });
+    const usedBefore = await inHost<{ id: string; state: string; updated_at: string }>(`SELECT id, state, updated_at::text FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND state <> 'active' ORDER BY id`);
+    const usedRepairs = await inHost<{ id: string; description: string; state: string }>(`SELECT id, description, state FROM org.repair_records WHERE org_id = current_setting('app.org_id', true) AND state <> 'reported' ORDER BY id`);
+    expect(usedRepairs).toHaveLength(1);
 
-  it('補資料：加大數量再跑，新增的是後面的單位與同一件代管租賃案件的報修，用掉的案件不補回', async () => {
-    const refill = await run(new Date(NOW.getTime() + 180_000), { terminations: 3, repairs: 5 });
-    expect(refill.filter((s) => s.result === 'created').map((s) => s.step).sort()).toEqual(['代管租賃案件與報修：（代管業者）', '委託管理案件：（代管業者）', '租賃單位：（一般屋主）'].sort());
+    const third = await run(new Date(NOW.getTime() + 120_000));
+    expect(third.filter((s) => s.result === 'created').map((s) => s.step).sort()).toEqual(['代管租賃案件與報修：（代管業者）', '委託管理案件：（代管業者）', '租賃單位：（一般屋主）'].sort());
     const states = await inHost<{ state: string }>(`SELECT state FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'management' ORDER BY state`);
     expect(states.map((s) => s.state)).toEqual(['active', 'active', 'terminated', 'terminated']);
     const leases = await inHost<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'lease'`);
+    const repairs = await inHost<{ state: string; description: string }>(`SELECT state, description FROM org.repair_records WHERE case_id = $1 AND record_kind = 'repair' ORDER BY description`, [leases[0].id]);
+    expect(repairs.map((r) => r.state).sort()).toEqual(['in_progress', 'reported', 'reported', 'reported']);
+    expect(new Set(repairs.map((r) => r.description)).size).toBe(repairs.length);
+    expect(await inHost(`SELECT id, state, updated_at::text FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND id = ANY($1::text[]) ORDER BY id`, [usedBefore.map((r) => r.id)])).toEqual(usedBefore);
+    expect(await inHost(`SELECT id, description, state FROM org.repair_records WHERE id = $1`, [usedRepairs[0].id])).toEqual(usedRepairs);
+
+    const fourth = await run(new Date(NOW.getTime() + 150_000));
+    expect(fourth.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
+  });
+
+  it('補資料：加大目標數再跑，新增的是後面的單位與同一件代管租賃案件的報修，用掉的案件不補回', async () => {
+    const refill = await run(new Date(NOW.getTime() + 180_000), { terminations: 3, repairs: 5 });
+    expect(refill.filter((s) => s.result === 'created').map((s) => s.step).sort()).toEqual(['代管租賃案件與報修：（代管業者）', '委託管理案件：（代管業者）', '租賃單位：（一般屋主）'].sort());
+    const states = await inHost<{ state: string }>(`SELECT state FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'management' ORDER BY state`);
+    expect(states.map((s) => s.state)).toEqual(['active', 'active', 'active', 'terminated', 'terminated']);
+    const leases = await inHost<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = 'lease'`);
     expect(leases).toHaveLength(1);
     const repairs = await inHost<{ state: string }>(`SELECT state FROM org.repair_records WHERE case_id = $1 AND record_kind = 'repair' ORDER BY state`, [leases[0].id]);
-    expect(repairs.map((r) => r.state)).toEqual(['in_progress', 'reported', 'reported', 'reported', 'reported']);
+    expect(repairs.map((r) => r.state)).toEqual(['in_progress', 'reported', 'reported', 'reported', 'reported', 'reported']);
   });
 
   it('畫面上看得到的名稱沒有示範或驗收專用的字樣（組織、物件、承租人）', async () => {
