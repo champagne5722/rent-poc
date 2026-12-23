@@ -29,7 +29,6 @@ export {
 } from './items';
 export { STATUS_ANNEX_STATUSES, type StatusAnnex, type StatusAnnexRow, type StatusAnnexStatus } from './types';
 export {
-  MANAGEMENT_STATUS_ANNEX_CONTENT_VERSION,
   MANAGEMENT_STATUS_ANNEX_ITEMS,
   MANAGEMENT_STATUS_ANNEX_NOTE_MAX,
   MANAGEMENT_STATUS_ANNEX_VERSION,
@@ -124,7 +123,7 @@ export function statusAnnexOf(
   fields: { routing?: unknown; statusAnnex?: StatusAnnex } & TemplateBinding,
 ): StatusAnnex | null {
   if (!statusAnnexRequired(fields.routing, contractType, fields)) return null;
-  if (status === 'draft') return fields.statusAnnex ?? (contractType === 'management' ? defaultManagementStatusAnnex(fields) : defaultStatusAnnex());
+  if (status === 'draft') return fields.statusAnnex ?? (contractType === 'management' ? defaultManagementStatusAnnex() : defaultStatusAnnex());
   return fields.statusAnnex ?? null;
 }
 

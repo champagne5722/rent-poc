@@ -129,7 +129,7 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
   await must(pp, '勾選委託範圍', 'PUT', `/api/contracts/${contractId}/mandate-items`, { data: { items: [{ propertyId: unitId, scopes: ['repair', 'handover'] }] } });
   const seat = await practitionerSeat(pp, contractId, (rule) => rule.endsWith('.practitioner'));
   await assignPractitioner(pp, contractId, seat);
-  const annex = defaultManagementStatusAnnex({ templateVersion: 5 });
+  const annex = defaultManagementStatusAnnex();
   await must(pp, '補契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
       fields: {

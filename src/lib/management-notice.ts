@@ -164,7 +164,10 @@ function parkingText(mark: ManagementUnitMark): string {
   return `有（汽車停車位 ${cars}、機車停車位 ${motorcycles}）`;
 }
 
-/** 附屬建物與共有部分是公告「如有」才記載的項目：v5 起沒填就是沒有，印「無」。 */
+/**
+ * 附屬建物與共有部分：公告第二點列有這兩項，沒有這類標的的物件沒填就印「無」。
+ * 不擋送簽的依據是票 #1313 的驗收條件「沒有附屬建物或共有部分時，不擋送簽」，不是公告原文。
+ */
 function orNone(value: string | undefined, none: boolean): string {
   return none && !(value && value.trim()) ? '無' : orUnfilled(value);
 }

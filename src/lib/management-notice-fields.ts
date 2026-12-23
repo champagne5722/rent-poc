@@ -170,7 +170,7 @@ export function managementNoticeSendIssues(f: ManagementContractFields, mandateI
 
 /**
  * 範本 v5 起（#1313）：標示的地號、專有部分面積共計、主建物、車位有無必填；選有車位時汽車與機車車位數必填，不可都是 0。
- * 附屬建物與共有部分是「如有」才記載的項目，沒填條文印「無」，不擋送簽。有填的面積與車位數另檢查格式。
+ * 附屬建物與共有部分不擋送簽：依據是票 #1313 的驗收條件「沒有附屬建物或共有部分時，不擋送簽」；公告列有這兩項，所以沒有的物件條文印「無」。有填的面積與車位數另檢查格式。
  */
 function unitMarkBlankIssues(name: string, mark: ManagementUnitMark): string[] {
   const missing: string[] = [];

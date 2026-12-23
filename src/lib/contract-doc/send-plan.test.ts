@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SendCheckReason } from '../contracts/send-check';
 import type { Contract } from '../types';
+import { missingFieldsForSendOf } from '../contract-types';
+import { NOTICE_FIELDS_V5, NOTICE_ITEMS } from '../management-notice-fixtures';
 import { draftSendPlan } from './send-plan';
 
 // 草稿的送簽前判斷（#945、#1116）：還差哪些項目，與送簽確認視窗要列的簽署順序。
@@ -182,5 +184,28 @@ describe('draftSendPlan', () => {
       const plan = draftSendPlan({ contract: lease(), mandateItems: null, check: blocked({ code: 'proxy_owner_online_sign_unavailable', message: '代辦帳號不能線上簽署' }) })!;
       expect(plan.links![0]).toBe(`${base}/edit#signature-area`);
     });
+  });
+});
+
+describe('文件頁的送簽前還差：委託管理範本 v5 的新規則（#1313）', () => {
+  // 缺項標籤與送簽 API 同一個函式算出，文件頁（send-check 的原因）原樣列出
+  const planOf = (units: Record<string, unknown>, layoutNote: string) => {
+    const annex = NOTICE_FIELDS_V5.statusAnnex!;
+    const statusAnnex = { ...annex, rows: annex.rows.map((row) => (row.id === 'layout' ? { ...row, note: layoutNote } : row)) };
+    const contract = lease({ contract_type: 'management' as never }, { ...NOTICE_FIELDS_V5, units: { ...NOTICE_FIELDS_V5.units, ...units }, statusAnnex });
+    const reasons = missingFieldsForSendOf(contract, { mandateItems: [...NOTICE_ITEMS] }).map((field) => ({ code: 'fields_missing' as const, message: `${field}還沒填`, field }));
+    return draftSendPlan({ contract, mandateItems: NOTICE_ITEMS, check: blocked(...reasons) })!;
+  };
+
+  it('缺地號：列出缺項，連到續編頁', () => {
+    const plan = planOf({ '7': { ...NOTICE_FIELDS_V5.units?.['7'], lotNo: '' } }, '三房兩廳');
+    expect(plan.blockers).toEqual(['信義小宅的基地坐落地號還沒填']);
+    expect(plan.links![0]).toContain(`${base}/edit`);
+  });
+
+  it('選「已記載」而內容空白：列出是哪一項', () => {
+    const plan = planOf({}, '');
+    expect(plan.blockers.join('|')).toContain('現況確認書「建物型態與現況格局」選了「已記載」，請填寫內容');
+    expect(plan.blockers).toHaveLength(1);
   });
 });

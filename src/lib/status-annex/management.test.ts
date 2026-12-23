@@ -7,6 +7,7 @@ import {
   defaultStatusAnnex,
   managementStatusAnnexIssues,
   managementStatusLabel,
+  requiresContentWhenNormal,
   statusAnnexNoteMax,
   statusAnnexInputError,
   statusAnnexOf,
@@ -173,9 +174,15 @@ describe('範本 v5：選「已記載」必須寫內容（#1313）', () => {
     expect(statusAnnexInputError(long)).toBe('現況確認附件「建物型態與現況格局」的備註不得超過 30 字');
   });
 
-  it('預設清單的版本：v5 是 2，其餘是 1', () => {
-    expect(defaultManagementStatusAnnex(V5).version).toBe(2);
-    expect(defaultManagementStatusAnnex(V4).version).toBe(MANAGEMENT_STATUS_ANNEX_VERSION);
+  it('預設清單的版本是項目清單版本（範本 v5 不另編版）', () => {
     expect(defaultManagementStatusAnnex().version).toBe(MANAGEMENT_STATUS_ANNEX_VERSION);
+  });
+
+  it('選正常狀態必須寫內容的是這五項，由項目的欄位決定，與狀態用字無關', () => {
+    expect(MANAGEMENT_STATUS_ANNEX_ITEMS.filter((item) => item.contentRequiredWhenNormal).map((item) => item.id)).toEqual(['layout', 'parking', 'bylaws', 'fees', 'equipment']);
+    for (const item of MANAGEMENT_STATUS_ANNEX_ITEMS) {
+      expect(requiresContentWhenNormal(item.id)).toBe(!!item.contentRequiredWhenNormal);
+    }
+    expect(requiresContentWhenNormal('不存在')).toBe(false);
   });
 });

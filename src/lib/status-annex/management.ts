@@ -11,9 +11,6 @@ import type { StatusAnnex, StatusAnnexStatus } from './types';
 /** 委託管理現況確認書的項目清單版本。與租賃的現況確認附件分開編版。 */
 export const MANAGEMENT_STATUS_ANNEX_VERSION = 1;
 
-/** 範本 v5 起（#1313）的現況確認書版本：選「已記載」必須寫內容，備註上限放寬。已存的 v1 內容不回溯。 */
-export const MANAGEMENT_STATUS_ANNEX_CONTENT_VERSION = 2;
-
 /**
  * 範本 v5 起，現況確認書備註的字數上限。公告要求記載的內容（建物格局、車位種類編號、管理費金額、附屬設備清單）
  * 一項常常超過 30 字；200 字約是一項 12 行，附件表格接到下一頁也放得下。
@@ -33,29 +30,31 @@ export interface ManagementStatusAnnexItemDef {
   label: string;
   /** 各狀態在這個項目的用字。沒有 defect 的項目不能選「有瑕疵」。 */
   statusLabels: { normal: string; defect?: string; not_applicable: string };
+  /** 範本 v5 起（#1313），選正常狀態時必須寫內容（公告要求記載建物格局、車位、規約、管理費、附屬設備的內容）。 */
+  contentRequiredWhenNormal?: boolean;
 }
 
 export const MANAGEMENT_STATUS_ANNEX_ITEMS: readonly ManagementStatusAnnexItemDef[] = [
   { id: 'illegal_structure', point: 1, label: '未登記之改建、增建、加建或違建', statusLabels: { normal: '無', defect: '有', not_applicable: '不適用' } },
-  { id: 'layout', point: 2, label: '建物型態與現況格局', statusLabels: { normal: '已記載', not_applicable: '不適用' } },
-  { id: 'parking', point: 3, label: '車位種類、編號與權狀', statusLabels: { normal: '已記載', not_applicable: '無車位' } },
+  { id: 'layout', point: 2, label: '建物型態與現況格局', statusLabels: { normal: '已記載', not_applicable: '不適用' }, contentRequiredWhenNormal: true },
+  { id: 'parking', point: 3, label: '車位種類、編號與權狀', statusLabels: { normal: '已記載', not_applicable: '無車位' }, contentRequiredWhenNormal: true },
   { id: 'fire_safety', point: 4, label: '住宅用火災警報器與消防設施', statusLabels: { normal: '已設置', defect: '未設置', not_applicable: '不適用' } },
   { id: 'leak', point: 5, label: '滲漏水', statusLabels: { normal: '無', defect: '有', not_applicable: '不適用' } },
   { id: 'radiation', point: 6, label: '輻射屋檢測', statusLabels: { normal: '無異常', defect: '有異常', not_applicable: '未檢測' } },
   { id: 'chloride', point: 7, label: '海砂屋（氯離子含量）檢測', statusLabels: { normal: '未超過', defect: '超過', not_applicable: '未檢測' } },
   { id: 'unnatural_death', point: 8, label: '非自然死亡之情事', statusLabels: { normal: '無', defect: '有', not_applicable: '不知道' } },
   { id: 'water_supply', point: 9, label: '供水及排水', statusLabels: { normal: '正常', defect: '不正常', not_applicable: '不適用' } },
-  { id: 'bylaws', point: 10, label: '公寓大廈規約或住戶應遵行事項', statusLabels: { normal: '已記載', not_applicable: '無規約' } },
-  { id: 'fees', point: 11, label: '管理費與停車位管理費', statusLabels: { normal: '已記載', defect: '有積欠', not_applicable: '無管理委員會' } },
-  { id: 'equipment', point: 12, label: '附屬設備項目', statusLabels: { normal: '已記載', not_applicable: '無附屬設備' } },
+  { id: 'bylaws', point: 10, label: '公寓大廈規約或住戶應遵行事項', statusLabels: { normal: '已記載', not_applicable: '無規約' }, contentRequiredWhenNormal: true },
+  { id: 'fees', point: 11, label: '管理費與停車位管理費', statusLabels: { normal: '已記載', defect: '有積欠', not_applicable: '無管理委員會' }, contentRequiredWhenNormal: true },
+  { id: 'equipment', point: 12, label: '附屬設備項目', statusLabels: { normal: '已記載', not_applicable: '無附屬設備' }, contentRequiredWhenNormal: true },
 ];
 
 const ITEM_BY_ID = new Map(MANAGEMENT_STATUS_ANNEX_ITEMS.map((item) => [item.id, item]));
 
-/** 預設內容：每一項都尚未填狀態，標籤與版本在此快照。帶 `binding` 且範本是 v5 以上時用新版本。 */
-export function defaultManagementStatusAnnex(binding?: TemplateBinding): StatusAnnex {
+/** 預設內容：每一項都尚未填狀態，標籤與版本在此快照。範本 v5 的規則由範本版本決定，不動清單版本。 */
+export function defaultManagementStatusAnnex(): StatusAnnex {
   return {
-    version: binding && closesManagementBlanks(binding) ? MANAGEMENT_STATUS_ANNEX_CONTENT_VERSION : MANAGEMENT_STATUS_ANNEX_VERSION,
+    version: MANAGEMENT_STATUS_ANNEX_VERSION,
     kind: 'management',
     rows: MANAGEMENT_STATUS_ANNEX_ITEMS.map((item) => ({ id: item.id, label: item.label, status: null, note: '' })),
   };
@@ -68,9 +67,9 @@ export function managementStatusLabel(rowId: string, status: StatusAnnexStatus |
   return item?.statusLabels[status] ?? STATUS_ANNEX_STATUS_LABELS[status];
 }
 
-/** 選這個項目的正常狀態時，公告要求寫出內容（用字是「已記載」的項目）。 */
+/** 選這個項目的正常狀態時，公告要求寫出內容（項目欄位 `contentRequiredWhenNormal`）。 */
 export function requiresContentWhenNormal(rowId: string): boolean {
-  return ITEM_BY_ID.get(rowId)?.statusLabels.normal === '已記載';
+  return !!ITEM_BY_ID.get(rowId)?.contentRequiredWhenNormal;
 }
 
 /**

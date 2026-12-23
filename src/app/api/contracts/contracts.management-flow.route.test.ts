@@ -218,6 +218,26 @@ describe('送簽到完成', () => {
     return { ...created, propertyId: items[0].propertyId };
   }
 
+  /** 簽署區域：每個席位在本文有框，專任管理人員在附件頁也有框（頁碼由 PDF 版面算出）。 */
+  async function placeSignatureBoxes(id: string) {
+    const { statusAnnexPageMap } = await import('@/lib/status-annex/server');
+    const pages = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const { getContract: load } = await import('@/lib/contracts');
+      const { getMandateItems: loadItems } = await import('@/lib/mandate-schedule/repository');
+      const c = await load(tx, id);
+      return statusAnnexPageMap(c!, await loadItems(tx, id));
+    });
+    expect(pages?.statusAnnexPage).not.toBeNull();
+    const box = (slot: string, signer: SignatureField['signer'], page: number, n: number): SignatureField => ({ id: `${slot}-${page}-${n}`, signer, slot, page, x: 0.1 + n * 0.2, y: 0.8, w: 0.18, h: 0.08 });
+    const signatureFields: SignatureField[] = [
+      box('management.managed.party_a', 'party_a', pages!.signaturePage, 0),
+      box('management.managed.practitioner', 'practitioner', pages!.signaturePage, 1),
+      box('management.managed.party_b', 'party_b', pages!.signaturePage, 2),
+      box('management.managed.practitioner', 'practitioner', pages!.statusAnnexPage!, 1),
+    ];
+    expect((await putContract(req('PUT', { signature_fields: signatureFields }), ctx(id))).status).toBe(200);
+  }
+
   it('委託人還沒填戶籍地址、通訊地址與電話：送簽被擋下，原因碼指出要請委託人填（業者填不了）', async () => {
     const { id } = await ready({ mandatorFills: false });
     // 送簽前檢查 API 與送簽一致（#1116）
@@ -238,7 +258,7 @@ describe('送簽到完成', () => {
   });
 
   it('#1313：現況確認書選已記載而備註空白、地號沒填：送簽被擋下並指出項目；補上後可以送簽', async () => {
-    const { id, propertyId } = await ready();
+    const { id, caseId, propertyId } = await ready();
     const body = fillBody(propertyId);
     const annex = body.fields.statusAnnex;
     const blank = { ...annex, rows: annex.rows.map((row) => (row.id === 'layout' ? { ...row, note: '' } : row)) };
@@ -253,7 +273,13 @@ describe('送簽到完成', () => {
     const longNote = (n: number) => ({ ...annex, rows: annex.rows.map((row) => (row.id === 'layout' ? { ...row, note: '格'.repeat(n) } : row)) });
     expect((await putContract(req('PUT', { fields: { statusAnnex: longNote(201) } }), ctx(id))).status).toBe(400);
     expect((await putContract(req('PUT', { fields: { statusAnnex: longNote(200), units: body.fields.units } }), ctx(id))).status).toBe(200);
-    expect((await json(await send(req('POST'), ctx(id)))).error ?? '').not.toContain('現況確認書');
+    // 其他條件備齊（簽署區域、交付日已過審閱期）：現況確認書補齊後送簽成功，案件進入簽署中
+    await placeSignatureBoxes(id);
+    await deliverDraft(id);
+    const sent = await send(req('POST'), ctx(id));
+    expect({ status: sent.status, body: sent.status === 200 ? null : await sent.json() }).toEqual({ status: 200, body: null });
+    const [kase] = await rows<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [caseId]);
+    expect(kase.state).toBe('signing');
   });
 
   it('委託人填完之後，業者存檔不會蓋掉委託人填的值，業者讀得到', async () => {
@@ -275,23 +301,7 @@ describe('送簽到完成', () => {
 
   it('王先生送申請、甲公司接受、建案、擬約、送簽、三方簽完、案件生效、申請完成、王先生讀得到案件與清單', async () => {
     const { id, caseId, granted, propertyId } = await ready();
-    // 簽署區域：每個席位在本文有框，專任管理人員在附件頁也有框（頁碼由 PDF 版面算出）
-    const { statusAnnexPageMap } = await import('@/lib/status-annex/server');
-    const pages = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
-      const { getContract: load } = await import('@/lib/contracts');
-      const { getMandateItems: loadItems } = await import('@/lib/mandate-schedule/repository');
-      const c = await load(tx, id);
-      return statusAnnexPageMap(c!, await loadItems(tx, id));
-    });
-    expect(pages?.statusAnnexPage).not.toBeNull();
-    const box = (slot: string, signer: SignatureField['signer'], page: number, n: number): SignatureField => ({ id: `${slot}-${page}-${n}`, signer, slot, page, x: 0.1 + n * 0.2, y: 0.8, w: 0.18, h: 0.08 });
-    const signatureFields: SignatureField[] = [
-      box('management.managed.party_a', 'party_a', pages!.signaturePage, 0),
-      box('management.managed.practitioner', 'practitioner', pages!.signaturePage, 1),
-      box('management.managed.party_b', 'party_b', pages!.signaturePage, 2),
-      box('management.managed.practitioner', 'practitioner', pages!.statusAnnexPage!, 1),
-    ];
-    expect((await putContract(req('PUT', { signature_fields: signatureFields }), ctx(id))).status).toBe(200);
+    await placeSignatureBoxes(id);
 
     // 審閱期（MIL-242）：沒有交付日不能送簽。今天交付的，要等滿三個曆日。原因出現在預覽與送簽，交付日印在契約第一條
     const blocked = await send(req('POST'), ctx(id));

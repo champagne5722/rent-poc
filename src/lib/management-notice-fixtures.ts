@@ -27,7 +27,7 @@ const RECORDED_NOTES: Record<string, string> = {
 
 /** 現況確認書全部填完，選「已記載」的項目都寫了內容。範本 v5 的測試用。 */
 export function filledManagementAnnexWithContent(): StatusAnnex {
-  const annex = defaultManagementStatusAnnex({ templateVersion: 5 });
+  const annex = defaultManagementStatusAnnex();
   return { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const, note: RECORDED_NOTES[row.id] ?? '' })) };
 }
 

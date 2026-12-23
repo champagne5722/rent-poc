@@ -35,7 +35,7 @@ export function initialDraftFields(contract: Contract): Fields {
   const spec = buildDraftSpec(contract, null);
   const needsAnnex = spec.sections.some((s) => s.fields.some((f) => f.kind === 'status-annex'));
   if (!needsAnnex || fields.statusAnnex) return fields;
-  return { ...fields, statusAnnex: contract.contract_type === 'management' ? defaultManagementStatusAnnex(fields) : defaultStatusAnnex() };
+  return { ...fields, statusAnnex: contract.contract_type === 'management' ? defaultManagementStatusAnnex() : defaultStatusAnnex() };
 }
 
 /** 承租人 Email 有填、但格式不對（和案件成員同一條規則）。這樣的值存成空白；清空不算。 */
