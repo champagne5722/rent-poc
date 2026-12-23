@@ -34,6 +34,7 @@ interface ContractRow {
   // date 欄位在 SQL 轉成 YYYY-MM-DD 字串：pg 會把 date 讀成本機時區的 Date，日期會差一天
   review_delivered_on: string | null;
   review_delivered_at: Date | null;
+  changed_after_delivery_on: string | null;
   /** NULL 是「還沒選」（0440，#1137）。 */
   signing_method: 'online' | 'paper' | null;
   created_at: Date;
@@ -41,7 +42,7 @@ interface ContractRow {
 }
 
 const COLUMNS =
-  "id, property_id, contract_type, status, fields, signature_fields, declined_reason, derived_from, to_char(review_delivered_on, 'YYYY-MM-DD') AS review_delivered_on, review_delivered_at, signing_method, created_at, updated_at";
+  "id, property_id, contract_type, status, fields, signature_fields, declined_reason, derived_from, to_char(review_delivered_on, 'YYYY-MM-DD') AS review_delivered_on, review_delivered_at, to_char(changed_after_delivery_on, 'YYYY-MM-DD') AS changed_after_delivery_on, signing_method, created_at, updated_at";
 
 function toContract(row: ContractRow): Contract {
   // 欄位形狀由 contract_type 決定（MIL-73）。資料庫的 CHECK 與 createContract 保證兩者一致，
@@ -58,6 +59,7 @@ function toContract(row: ContractRow): Contract {
     derived_from: row.derived_from,
     review_delivered_on: row.review_delivered_on,
     review_delivered_at: row.review_delivered_at ? row.review_delivered_at.toISOString() : null,
+    changed_after_delivery_on: row.changed_after_delivery_on,
     signing_method: row.signing_method,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at ? row.updated_at.toISOString() : null,
@@ -231,7 +233,8 @@ export async function setDraftSigningMethod(tx: OrgTx, id: string, method: 'onli
 /**
  * 記錄或清除草稿的交付日（MIL-242）。只有草稿能寫，回傳有沒有寫到。
  * 填寫的時間與填寫的人由資料庫的觸發器 contracts_review_delivery_guard 寫：呼叫端傳不進來。
- * 日期不得晚於台北日期的今天，也由觸發器擋（23514）。呼叫端先用 reviewDeliveryDateIssue 檢查並回 400。
+ * 日期不得晚於台北日期的今天，也不得早於交付之後的內容最後改動日（changed_after_delivery_on，#1312），都由觸發器擋（23514）。
+ * 呼叫端先用 reviewDeliveryDateIssue 檢查並回 400。
  * 呼叫端先用 getContract(tx, id, 'update') 鎖住並確認狀態與合約類型。
  */
 export async function setReviewDelivery(tx: OrgTx, id: string, deliveredOn: string | null): Promise<boolean> {

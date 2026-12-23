@@ -1,3 +1,4 @@
+import { setReviewDelivery } from '../../contracts';
 import type { CaseRec, LeaseCase } from '../mock-data/cases';
 import type { CaseCode } from '../mock-data/codes';
 import { shiftDate } from '../mock-data/dates';
@@ -26,8 +27,10 @@ async function fillBrokeredDraft(ctx: SeedCtx, rec: LeaseCase): Promise<void> {
   s.setClock(at);
   s.useRegistry();
   try {
-    await fillAndDeliver(s, contractId, await leasePatch(ctx, rec, s, contractId), { deliveredOn: plan.deliveredOn, sentAt: plan.sentAt, signedAt: [] }, at);
+    await fillAndDeliver(s, contractId, await leasePatch(ctx, rec, s, contractId), { sentAt: plan.sentAt, signedAt: [] }, at);
     await assignPractitioners(ctx, s, contractId, rec, at);
+    // 指派改了欄位：交付日排最後記，才不會被清空、也不會早於改動日（#1312）
+    if (plan.deliveredOn) await s.inOrg((tx) => setReviewDelivery(tx, contractId, plan.deliveredOn!));
   } finally {
     s.releaseRegistry();
   }

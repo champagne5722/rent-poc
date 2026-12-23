@@ -1043,6 +1043,12 @@ interface ContractBase {
   review_delivered_on: string | null;
   review_delivered_at: string | null;
   /**
+   * 草稿的契約內容（fields）最後一次改動的台北日期（YYYY-MM-DD），由資料庫的觸發器寫（#1312）。
+   * 交付日不得早於它。null 或沒有帶是還沒記錄過交付日、或這個欄位出現之前的草稿沒有紀錄：沒有下限。
+   * 簽署方式、簽名框的改動不算內容改動，不更新它。
+   */
+  changed_after_delivery_on?: string | null;
+  /**
    * 草稿選的簽署方式（#785）。null 是「還沒選」：新草稿都從這裡開始，選了之後才能送簽（#1137）。沒有帶時也視為還沒選。
    * 選過之後，送簽請求沒帶方式時用這裡的值，有帶時以請求為準。
    */

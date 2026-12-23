@@ -193,8 +193,9 @@ describe('選與改選', () => {
 
 describe('已經選過的草稿（含 migration 之前就存在的）', () => {
   it.each(['online', 'paper'] as const)('%s：照常續編，送簽不用帶簽署方式', async (method) => {
-    const id = await readyDraft();
-    // 模擬舊草稿：欄位原本就有值，不是從畫面選的
+    // 模擬舊草稿：欄位原本就有值，不是從畫面選的。內容都改完才記交付日：記錄過再改內容，交付日不得早於改動日（#1312）
+    const id = await createFromProperty();
+    await save(id, { fields: READY_FIELDS, signature_fields: BOXES });
     await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query('UPDATE org.contracts SET signing_method = $2 WHERE id = $1', [id, method]));
     await save(id, { fields: { ...READY_FIELDS, rent: 22000 } });
     await deliverDraft(id, DELIVERED_LONG_AGO);

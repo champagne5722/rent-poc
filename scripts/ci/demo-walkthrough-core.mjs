@@ -34,14 +34,15 @@ export const REQUIRED_SHOTS = [
   { id: 'sublet-asset-list', business: 'sublease', description: '整戶分租後的資產列表' },
   { id: 'sublet-asset-detail', business: 'sublease', description: '整戶分租後的資產詳情' },
   { id: 'sublease-consent-delivery', business: 'sublease', description: '轉租送簽時每位承租人的附件二交付狀態' },
-  // 執業人員簽章區（#1282）與交付日（#1164）：指派選到一半、存好、重新整理後還在；沒選完時離開的兩種提醒；指派使交付日被清空（包租）；改租期迄日使交付日被清空（委託租賃）
+  // 執業人員簽章區（#1282）與交付日（#1164）：指派選到一半、存好、重新整理後還在；沒選完時離開的兩種提醒；指派使交付日被清空（包租）；清空後填回舊日期被擋下（包租）；改租期迄日使交付日被清空並重填（包租）
   { id: 'practitioner-incomplete', business: 'master_lease', description: '指派選到一半：頁首狀態與「送簽前還差」（清單有尚未指派的項目）' },
   { id: 'leave-notice-list', business: 'master_lease', description: '指派沒選完，點「送簽前還差」的離開連結：提醒在連結旁' },
   { id: 'leave-notice-footer', business: 'management', description: '指派沒選完，按「儲存並回到文件頁」：提醒在按鈕旁' },
   { id: 'practitioner-saved', business: 'master_lease', description: '指派選完並存好' },
   { id: 'practitioner-after-reload', business: 'master_lease', description: '重新整理後指派還在' },
   { id: 'review-cleared-after-assign', business: 'master_lease', description: '包租先記錄選填的交付日，再指派執業人員，交付日被清空，畫面跟著更新' },
-  { id: 'review-cleared-after-edit', business: 'letting_mandate', description: '改租期迄日後，交付日被清空，畫面跟著更新，重填後記錄' },
+  { id: 'review-old-date-blocked', business: 'master_lease', description: '交付日被清空後，填回改動前的舊日期被擋下，畫面寫原因與最早能填的日期' },
+  { id: 'review-cleared-after-edit', business: 'master_lease', description: '改租期迄日後，交付日被清空，畫面跟著更新，改動日當天重填後記錄' },
 ];
 
 /** 票 #1278 驗收條件：這四步必須走畫面，不得用 API 準備。步驟名稱含這些詞的，方式必須是 screen。 */

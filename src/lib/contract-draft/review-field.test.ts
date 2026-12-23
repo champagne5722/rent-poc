@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Contract } from '@/lib/types';
 import { reviewPeriodSendReasons } from '@/lib/send-preconditions';
-import { afterRecorded, afterReviewReadback, decideReviewCommit, reviewDateFromReadback, reviewMissingItem, reviewRecordedMessage } from './review-field';
+import { afterRecordAttempt, afterRecorded, afterReviewReadback, decideReviewCommit, laterChangedAfterDeliveryOn, reviewDateFromReadback, reviewMissingItem, reviewRecordedMessage, type ReviewRecord } from './review-field';
 
 // 交付契約全文日期欄的行為（#1164）：輸入完成才記錄、不得晚於今天、被清空的提示、依合約種類判斷送簽阻擋。
 
@@ -76,5 +76,50 @@ describe('reviewRecordedMessage：記錄交付日之後的提示，跟著目前�
     expect(msg('online', recorded, null)).toBeNull();
     expect(msg('online', null)).toBeNull();
     expect(msg('online', '2026-12-10')).toBeNull();
+  });
+});
+
+describe('內容改動過的契約：交付日不得早於最後改動日（#1312）', () => {
+  it('早於改動日不送出，回原因與最早能填的日期；改動日當天與之後照記錄', () => {
+    const early = decideReviewCommit({ draft: '2026-12-19', recorded: null, today: TODAY, changedAfterDeliveryOn: '2026-12-20' });
+    expect(early.kind).toBe('error');
+    expect(early.kind === 'error' && early.message).toContain('最早能填 2026-12-20');
+    expect(decideReviewCommit({ draft: '2026-12-20', recorded: null, today: TODAY, changedAfterDeliveryOn: '2026-12-20' })).toEqual({ kind: 'record', date: '2026-12-20' });
+    expect(decideReviewCommit({ draft: TODAY, recorded: null, today: TODAY, changedAfterDeliveryOn: '2026-12-20' })).toEqual({ kind: 'record', date: TODAY });
+  });
+
+  it('沒改動過（沒有改動日）：照舊得填更早的日期', () => {
+    expect(decideReviewCommit({ draft: '2026-10-23', recorded: null, today: TODAY, changedAfterDeliveryOn: null })).toEqual({ kind: 'record', date: '2026-10-23' });
+    expect(decideReviewCommit({ draft: '2026-10-23', recorded: null, today: TODAY })).toEqual({ kind: 'record', date: '2026-10-23' });
+  });
+
+  it('讀回的改動日只會往後：讀到比畫面上舊的（過期的回應）不退回去', () => {
+    expect(laterChangedAfterDeliveryOn(null, '2026-12-20')).toBe('2026-12-20');
+    expect(laterChangedAfterDeliveryOn('2026-12-20', '2026-12-21')).toBe('2026-12-21');
+    expect(laterChangedAfterDeliveryOn('2026-12-21', '2026-12-20')).toBe('2026-12-21');
+    expect(laterChangedAfterDeliveryOn('2026-12-21', null)).toBe('2026-12-21');
+    expect(laterChangedAfterDeliveryOn(null, null)).toBeNull();
+  });
+});
+
+describe('記錄交付日的結果：預覽與「已記錄」訊息（#1312）', () => {
+  const prev: ReviewRecord = { on: null, at: null, cleared: true };
+
+  it('記錄成功：預覽與送簽前檢查都要重讀，不用重新整理就印出新日期；留下剛記錄的日期', () => {
+    const next = afterRecordAttempt(prev, { ok: true, deliveredOn: '2026-12-20', deliveredAt: '2026-12-21T01:00:00.000Z' });
+    expect(next).toEqual({ review: { on: '2026-12-20', at: '2026-12-21T01:00:00.000Z', cleared: false }, recordedOn: '2026-12-20', error: null, refreshPreview: true });
+  });
+
+  it('記錄失敗：預覽不重讀，畫面維持原狀，顯示原因', () => {
+    const next = afterRecordAttempt({ on: '2026-12-01', at: null, cleared: false }, { ok: false, message: '交付日不得早於改動日' });
+    expect(next).toEqual({ review: { on: '2026-12-01', at: null, cleared: false }, recordedOn: null, error: '交付日不得早於改動日', refreshPreview: false });
+  });
+
+  it('記錄之後內容改動、交付日被清空：「已記錄」的訊息消失，改顯示請重新記錄', () => {
+    const recorded = afterRecordAttempt(prev, { ok: true, deliveredOn: '2026-12-20', deliveredAt: null });
+    expect(reviewRecordedMessage({ recordedOn: recorded.recordedOn, currentOn: recorded.review.on, method: 'online' })).toBe('已記錄。2026-12-24 起可以送簽。');
+    const cleared = afterReviewReadback(recorded.review, null);
+    expect(cleared).toEqual({ on: null, at: null, cleared: true });
+    expect(reviewRecordedMessage({ recordedOn: recorded.recordedOn, currentOn: cleared.on, method: 'online' })).toBeNull();
   });
 });

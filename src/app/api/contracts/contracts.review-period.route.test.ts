@@ -258,11 +258,12 @@ describe('審閱期閘門：線上送簽', () => {
     expect(await rowOf(id)).toEqual({ on: null, at: null, by: null });
     const blocked = await send(req('POST'), ctx(id));
     expect(reasonCodes(await json(blocked))).toEqual(['review_not_delivered']);
-    // 重新交付之後，只改簽名框不清空（#1071：簽名框的位置不是契約條款內容）
-    await deliverOn(id, '2026-01-01');
+    // 重新交付之後（記錄過又改內容，不得早於改動日，#1312），只改簽名框不清空（#1071：簽名框的位置不是契約條款內容）
+    const redelivered = taipeiDateOf(new Date());
+    await deliverOn(id, redelivered);
     expect((await PUT(req('PUT', { signature_fields: [...SIGNATURE_FIELDS, { id: 'f3', signer: 'party_a', page: 0, x: 0.3, y: 0.5, w: 0.1, h: 0.05 }] }), ctx(id))).status).toBe(200);
-    expect((await contractOf(id)).review_delivered_on).toBe('2026-01-01');
-    expect(await rowOf(id)).toMatchObject({ on: '2026-01-01', at: expect.anything(), by: expect.anything() });
+    expect((await contractOf(id)).review_delivered_on).toBe(redelivered);
+    expect(await rowOf(id)).toMatchObject({ on: redelivered, at: expect.anything(), by: expect.anything() });
   });
 
   it('草稿存檔時 fields 裡帶交付日的鍵：丟掉，也不會讓送簽通過', async () => {
