@@ -41,7 +41,7 @@ export function PageShell({
   /** 麵包屑的最後一段：目前這一頁。 */
   title: string
   /** 渲染後量測用的版型名稱（data-template）。 */
-  template: "shell" | "list"
+  template: "shell" | "list" | "detail"
   children: React.ReactNode
 }) {
   return (
