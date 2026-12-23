@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+  loadOfficialExpected, measureDetail, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -330,4 +330,31 @@ test('demo-acceptance.mjs：展示站的項目排在點點簽沙盒之前，原�
   const positions = original.map(at);
   assert.ok(positions.every((p) => p > 0), '原有項目都還在');
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, '原有項目的順序不變');
+});
+
+// 部署 run 51440125495（#1222）：官方外框的頁沒有頁首的尺寸切換，最後一頁停在官方外框的頁時，「切回 Linear 尺寸」找不到連結而逾時。
+// 假頁面照每頁有沒有切換導覽來回應：official 的頁沒有導覽，找不到時和真的瀏覽器一樣逾時。
+function navAwarePage() {
+  let path = '/';
+  let theme = 'reui';
+  const hasNav = () => !PAGES.some((p) => p.official && p.path.split('?')[0] === path);
+  return {
+    goto: async (to) => { path = to.split('?')[0]; return { ok: () => true, status: () => 200 }; },
+    url: () => `https://demo.example${path}${theme === 'linear' ? '?theme=linear' : ''}`,
+    locator: (selector) => ({
+      count: async () => (selector.includes('data-theme') ? (theme === 'reui' ? 1 : 0) : 1),
+      first: () => ({ waitFor: async () => {} }),
+    }),
+    getByRole: () => ({ getByRole: () => ({ click: async () => { if (!hasNav()) throw new Error('locator.click: Timeout 15000ms exceeded.'); theme = 'linear'; } }) }),
+    waitForURL: async () => {},
+  };
+}
+
+test('切回 Linear 尺寸：逐頁開完之後（最後一頁是官方外框的頁）也切得回來', async () => {
+  const page = navAwarePage();
+  for (const spec of PAGES) await page.goto(spec.path);
+  assert.equal(PAGES.at(-1).official, true, '這個情境的前提：清單最後一頁是官方外框的頁');
+  await assert.rejects(switchTheme(page, 'linear'), /Timeout/, '直接在官方外框的頁上切，找不到連結（根因）');
+  await switchBackToLinear(page);
+  assert.equal(await page.locator('[data-theme="reui"]').count(), 0);
 });

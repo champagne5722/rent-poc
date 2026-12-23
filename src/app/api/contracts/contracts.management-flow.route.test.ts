@@ -281,14 +281,13 @@ describe('送簽到完成', () => {
     const previewBefore = (await json(await getPractitioners(req('GET'), ctx(id)))).data.evaluation;
     expect(previewBefore.ok).toBe(false);
     expect(previewBefore.reasons.map((r: { code: string }) => r.code)).toEqual(['review_not_delivered']);
+    // 委託人改聯絡資料：契約內容變了。記錄交付日之前改，沒有下限；記錄過再改，交付日清空且不得早於改動日（五種業務的規則見 contracts.review-content-change.route.test.ts，#1312）
+    expect((await mandatorFills(caseId, { ...MANDATOR_CONTACT, phone: '0922-000-111' })).status).toBe(200);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
     await deliverDraft(id, today);
     const open = await json(await send(req('POST'), ctx(id)));
     expect(open.reasons.map((r: { code: string }) => r.code)).toEqual(['review_period_open']);
-    // 委託人再改聯絡資料：契約內容變了，交付日被清空，要重新交付
-    expect((await mandatorFills(caseId, { ...MANDATOR_CONTACT, phone: '0922-000-111' })).status).toBe(200);
-    expect((await json(await getContract(req('GET'), ctx(id)))).data.review_delivered_on).toBeNull();
-    expect((await json(await send(req('POST'), ctx(id)))).reasons.map((r: { code: string }) => r.code)).toEqual(['review_not_delivered']);
+    // 內容沒再改動：業者改記平台外更早的交付日，審閱期已滿
     await deliverDraft(id);
 
     const sent = await send(req('POST'), ctx(id));
