@@ -103,6 +103,14 @@ export async function expectMapReady(page: Page, requests: Requests): Promise<vo
 /** 兩種畫面的路徑去掉網址的來源，訊息與紀錄只留路徑。 */
 const pathOf = (src: string) => src.replace(/^https?:\/\/[^/]+/, '');
 
+interface ImageFact {
+  src: string;
+  visible: boolean;
+  complete: boolean;
+  naturalWidth: number;
+  decoded: boolean;
+}
+
 /**
  * 範圍內每一張照片都捲進畫面、等它載完並解碼，再回報事實給 imageProblem。
  * 看不見的（桌機收起來的、關著的放大視窗裡的）不等，因為瀏覽器不會載它們。
@@ -114,7 +122,7 @@ export async function settleImages(scope: Locator, minimum: number, label: strin
     const img = imgs.nth(i);
     if (await img.isVisible()) await img.scrollIntoViewIfNeeded();
   }
-  let facts: Parameters<typeof imageProblem>[0] = [];
+  let facts: ImageFact[] = [];
   await expect
     .poll(
       async () => {
