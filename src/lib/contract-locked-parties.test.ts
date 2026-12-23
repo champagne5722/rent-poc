@@ -18,9 +18,9 @@ describe('lockedPartyRolesOf', () => {
     expect(lockedPartyRolesOf({ contractType: 'master_lease', routing, hasSourceRequest: false })).toEqual([]);
   });
 
-  it('租賃合約：代管與自管都鎖出租人（自管的姓名是核對過的姓名，#1286）', () => {
+  it('租賃合約：代管鎖出租人，自管不鎖', () => {
     expect(lockedPartyRolesOf({ contractType: 'lease', routing: lease('managed'), hasSourceRequest: false })).toEqual(['party_a']);
-    expect(lockedPartyRolesOf({ contractType: 'lease', routing: lease('self_managed'), hasSourceRequest: false })).toEqual(['party_a']);
+    expect(lockedPartyRolesOf({ contractType: 'lease', routing: lease('self_managed'), hasSourceRequest: false })).toEqual([]);
     expect(lockedPartyRolesOf({ contractType: 'lease', routing: null, hasSourceRequest: false })).toEqual([]);
   });
 

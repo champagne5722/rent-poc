@@ -2,6 +2,7 @@ import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '../case-store/link-sql';
 import { pgliteDriver } from '../pg/drivers';
+import { establishDirect } from '../pg/established-test-kit';
 import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
@@ -44,6 +45,20 @@ async function unit(tx: OrgTx): Promise<string> {
   const id = newUlid();
   await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), id, '臺北市大安區測試路 1 號']);
   return id;
+}
+
+let buildingSeq = 0;
+/** 已成立、主辦組織有已核對節點與送件的租賃單位：契約上的出租人有核對過的姓名（#1286），送簽不因姓名擋下。 */
+async function verifiedUnit(orgId: string): Promise<string> {
+  const anchorId = newUlid();
+  const unitId = newUlid();
+  await withTx({ kind: 'org', orgId }, async (tx) => {
+    await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [anchorId, unitId, '臺北市大安區測試路 1 號']);
+    buildingSeq += 1;
+    await tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, 'A', '02', '0021', String(40000 + buildingSeq), newUlid()]);
+  });
+  await establishDirect(db, orgId, anchorId);
+  return unitId;
 }
 
 async function newCase(tx: OrgTx, caseKind: string, extra: { state?: string; unitId?: string; businessType?: string; title?: string } = {}): Promise<string> {
@@ -497,8 +512,9 @@ describe('案件詳情的主要動作（#945）', () => {
   };
   /** method 是 null 時是剛建立、還沒選簽署方式的草稿（#1137）。 */
   const draftCase = async (method: 'online' | 'paper' | null = 'online') => {
+    const unitId = await verifiedUnit(orgA);
     const { caseId, contractId } = await inA(async (tx) => {
-      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+      const caseId = await newCase(tx, 'lease', { unitId });
       const contractId = await contract(tx, caseId, 'lease');
       if (method) await setDraftSigningMethod(tx, contractId, method);
       return { caseId, contractId };

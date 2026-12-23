@@ -4,7 +4,6 @@
 // - 委託管理合約：委託人由申請帶入。
 // - 來自申請的包租合約：出租人是申請的委託人（屋主）。簽署連結寄給這個 email，案件成員也是這個人，兩者必須一致。
 // - 租賃代管合約：出租人是案件的 lessor 成員，取自委託管理案件的委託人。
-// - 租賃自管合約：出租人的姓名是屋主核對過的姓名，Email 是屋主帳號的 Email（#1125、#1286）。
 // 伺服器端（PUT /api/contracts/[id]）與畫面端（建約精靈停用欄位）共用這個判斷，兩邊不會各寫一套。
 // 這是縮緊：只多鎖欄位，不放寬任何權限。
 
@@ -24,7 +23,8 @@ export interface LockedPartyInput {
 export function lockedPartyRolesOf({ contractType, routing, hasSourceRequest }: LockedPartyInput): ContractPartyRole[] {
   if (contractType === 'management' || contractType === 'letting_mandate') return ['party_a'];
   if (contractType === 'master_lease') return hasSourceRequest ? ['party_a'] : [];
-  // 租賃的出租人是屋主：代管與自管都鎖（#1286：屋主的姓名在畫面上不能改，要改就重新送件核對）
-  if (contractType === 'lease' && routing?.documentType === 'lease' && routing.caseKind === 'lease') return ['party_a'];
+  if (contractType === 'lease' && routing?.documentType === 'lease' && routing.caseKind === 'lease' && routing.businessType === 'managed') {
+    return ['party_a'];
+  }
   return [];
 }

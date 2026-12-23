@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import fs from 'node:fs';
 import { DATA_DIR } from '@/lib/db';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
-import { createVerifiedProperty } from '@/lib/ownership/test-kit';
+import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -143,6 +143,45 @@ describe('業者主辦的契約：屋主那一方是屋主組織核對過的姓�
     expect(await fieldsOf(id)).toMatchObject({ mandatorName: VERIFIED });
     expect((await PUT(req('PUT', { fields: { mandatorName: '偽造的委託人' } }), ctx(id))).status).toBe(200);
     expect(await storedFieldsOf(kit.orgA, id)).toMatchObject({ mandatorName: VERIFIED });
+  });
+
+  /** 同一份申請再加一個屋主已核對的單位，送件姓名是 claimedOwner。業者自己那一列照 accept_mandate_request 的做法建立。 */
+  async function addUnit(requestId: string, name: string, claimedOwner: string): Promise<void> {
+    const ownerPropertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgB, claimedOwner });
+    await kit.asOwner(async (db) => {
+      const { rows } = await db.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [ownerPropertyId]);
+      await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [requestId, rows[0].rental_unit_id]);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      try {
+        await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, '地址', $5)`, [newUlid(), kit.orgA, rows[0].rental_unit_id, name, requestId]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+  }
+
+  it('委託管理含多個租賃單位而核對的姓名不同：擋下送簽並列出各單位的姓名，線上與紙本相同', async () => {
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: OWNER, ownerName: VERIFIED, name: '大安一號' });
+    await addUnit(g.requestId, '大安二號', '林美華');
+    const id = await draft({ case_kind: 'management', request_id: g.requestId });
+    // 委託人只能有一位：姓名不同時草稿的委託人先空著，不挑其中一個
+    expect(await fieldsOf(id)).toMatchObject({ mandatorName: '' });
+    const message = '委託標的的屋主姓名不同：「大安一號」是林雅華，「大安二號」是林美華。一份契約只能有一位委託人，請分開建立案件';
+    for (const method of ['online', 'paper'] as const) {
+      expect(await reasonsOf(id, method)).toContainEqual({ code: 'owner_name_mismatch', message });
+    }
+    expect((await PUT(req('PUT', { signing_method: 'online' }), ctx(id))).status).toBe(200);
+    const res = await send(req('POST'), ctx(id));
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ error: message, code: 'owner_name_mismatch' });
+  });
+
+  it('委託管理含多個租賃單位而核對的姓名相同：委託人是這個姓名，不因姓名擋下', async () => {
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: OWNER, ownerName: VERIFIED, name: '大安一號' });
+    await addUnit(g.requestId, '大安二號', VERIFIED);
+    const id = await draft({ case_kind: 'management', request_id: g.requestId });
+    expect(await fieldsOf(id)).toMatchObject({ mandatorName: VERIFIED });
+    expect((await reasonsOf(id, 'online')).map((r) => r.code)).not.toContain('owner_name_mismatch');
   });
 
   it('包租：出租人是核對過的姓名，存檔改不動', async () => {

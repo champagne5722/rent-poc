@@ -115,7 +115,8 @@ describe('租賃代管案件：業者代屋主產出與送簽點交證明', () =
     expect(checked).toMatchObject({ ok: true, sendable: true, reasons: [] });
     expect(checked.signers).toEqual([
       { role: 'party_b', title: '承租人', name: '王大同' },
-      { role: 'party_a', title: '出租人', name: '王先生' },
+      // 出租人是屋主送件核對過的姓名（#1286，test-kit 預設），不是帳號的顯示名稱
+      { role: 'party_a', title: '出租人', name: '王大明' },
       { role: 'practitioner', title: '執業人員', name: '陳怡君' },
     ]);
     const sent = await postSend(jsonReq('POST', { practitioner: CHEN }), certCtx(seed.caseId, seed.recordId, id));

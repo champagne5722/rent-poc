@@ -124,7 +124,7 @@ describe('自營租賃草稿帶入出租人（#1125）', () => {
 });
 
 describe('出租人空白的既有自營租賃草稿（#1125 補救，#1286 改姓名的規則）', () => {
-  it('存檔時補上出租人；Email 已有的值不蓋掉，姓名一律是核對過的姓名', async () => {
+  it('存檔時補上出租人；Email 使用者已填的值保留，姓名一律是核對過的姓名', async () => {
     await setOrg('林小姐', 'individual');
     const id = await draftFromProperty();
     // 模擬舊草稿：出租人兩欄是空的
@@ -136,8 +136,8 @@ describe('出租人空白的既有自營租賃草稿（#1125 補救，#1286 改�
     expect((await PUT(req('PUT', { fields: { tenantName: '王租客' } }), ctx(id))).status).toBe(200);
     expect(await fieldsOf(id)).toMatchObject({ landlordName: '林雅華', landlordEmail: 'lin@example.com', tenantName: '王租客' });
 
-    // 出租人已鎖（#1286：取代 #1125「使用者改的值要保留」）：姓名是核對過的姓名，Email 是屋主帳號的 Email，請求裡的值不收
+    // Email：使用者已填的值照舊保留（#1125）。姓名：請求裡的值不收，一律是核對過的姓名（#1286 只改姓名）
     expect((await PUT(req('PUT', { fields: { landlordName: '林房東', landlordEmail: 'landlord@example.com' } }), ctx(id))).status).toBe(200);
-    expect(await fieldsOf(id)).toMatchObject({ landlordName: '林雅華', landlordEmail: 'lin@example.com' });
+    expect(await fieldsOf(id)).toMatchObject({ landlordName: '林雅華', landlordEmail: 'landlord@example.com' });
   });
 });
