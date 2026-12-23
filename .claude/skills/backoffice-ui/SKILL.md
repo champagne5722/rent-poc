@@ -23,6 +23,7 @@ UI/UX 以 Linear 為主模型、用 ReUI 實作，決定與統一規則在 `docs
 | token 的值（色、字、間距） | `DESIGN.md` |
 | 設計流程與稽核指令 | `impeccable` skill |
 | antd 元件的 API 與 props | `antd` skill |
+| 官方元件（shadcn/ui）怎麼找、怎麼安裝、怎麼用 | `shadcn` skill；專案的規則在 `docs/agents/ui.md` 的「使用官方元件」 |
 | 頁面有哪些區塊、怎麼分組、放哪、動作在哪 | 本 skill |
 
 ## 流程
