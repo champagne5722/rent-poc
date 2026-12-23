@@ -41,7 +41,12 @@ test('classifyStatement：認得測試、型別檢查、開 PR，含記憶體排
   assert.deepEqual(classifyStatement('SKILL_FLOW_LOG_DIR=/tmp/x node --test scripts/hooks/skill-flow/a.test.mjs'), { kind: 'test', scope: 'partial' });
   assert.deepEqual(classifyStatement('scripts/heavy.sh test vitest run'), { kind: 'test', scope: 'full' });
   assert.deepEqual(classifyStatement('scripts/heavy.sh t vitest run src/a.test.ts'), { kind: 'test', scope: 'partial' });
-  assert.deepEqual(classifyStatement('npm run verify'), { kind: 'test', scope: 'full' });
+  // #1006：verify 只跑和改動有關的測試，所以是 partial；完整的三項是 verify:full（或 verify.sh --full）
+  assert.deepEqual(classifyStatement('npm run verify'), { kind: 'test', scope: 'partial' });
+  assert.deepEqual(classifyStatement('scripts/verify.sh'), { kind: 'test', scope: 'partial' });
+  assert.deepEqual(classifyStatement('npm run verify:full'), { kind: 'test', scope: 'full' });
+  assert.deepEqual(classifyStatement('scripts/verify.sh --full'), { kind: 'test', scope: 'full' });
+  assert.deepEqual(classifyStatement('scripts/heavy.sh verify scripts/verify.sh --full'), { kind: 'test', scope: 'full' });
   assert.deepEqual(classifyStatement('npm run typecheck'), { kind: 'typecheck', scope: null });
   assert.deepEqual(classifyStatement('gh pr create --base dev --title x'), { kind: 'pr-create', scope: null });
   assert.deepEqual(classifyStatement('gh -R a/b pr create --base dev'), { kind: 'pr-create', scope: null });

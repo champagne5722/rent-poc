@@ -8,7 +8,7 @@ import { splitStatements } from './command-ops.mjs';
 const WRAP = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:time\s+)?(?:(?:\S*\/)?heavy\.sh\s+\S+\s+)?/;
 
 const TEST_HEAD =
-  /^(?:npm\s+(?:run\s+)?test(?::[\w-]+)?|npm\s+run\s+verify|(?:npx\s+)?vitest|node\s+(?:\S+\s+)*--test|(?:\S*\/)?(?:verify|pg-test)\.sh)(?=\s|$)/;
+  /^(?:npm\s+(?:run\s+)?test(?::[\w-]+)?|npm\s+run\s+verify(?::[\w-]+)?|(?:npx\s+)?vitest|node\s+(?:\S+\s+)*--test|(?:\S*\/)?(?:verify|pg-test)\.sh)(?=\s|$)/;
 const TYPECHECK_HEAD = /^(?:npm\s+run\s+typecheck|(?:npx\s+)?tsc)(?=\s|$)/;
 const PR_CREATE = /^gh\s+(?:-R\s+\S+\s+)?pr\s+create(?=\s|$)/;
 
@@ -21,6 +21,9 @@ export function classifyStatement(text) {
   const t = rest.match(TEST_HEAD);
   if (t) {
     const args = rest.slice(t[0].length).split(/\s+/).filter(Boolean);
+    // verify 只跑和改動有關的測試（#1006），所以預設是 partial。完整的三項是 verify:full 或 verify.sh --full。
+    const verify = /^(?:npm\s+run\s+verify(?::[\w-]+)?|(?:\S*\/)?verify\.sh)$/.test(t[0]);
+    if (verify) return { kind: 'test', scope: /verify:full$/.test(t[0]) || args.includes('--full') ? 'full' : 'partial' };
     const partial = args.some((a) => !a.startsWith('-') && a !== 'run');
     return { kind: 'test', scope: partial ? 'partial' : 'full' };
   }
