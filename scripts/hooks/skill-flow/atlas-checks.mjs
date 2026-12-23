@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createCommentStore } from './comment-store.mjs';
-import { GithubUnavailable, REPO, ghJson, git, githubRemainingMs, runGh } from './gh-lib.mjs';
+import { GithubUnavailable, REPO, ghJson, git, githubBatchTimeoutMs, runGh } from './gh-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { FINAL_MARKER as DECISION_MARKER, operationBody, startsWithMarker } from './comment-lib.mjs';
@@ -265,13 +265,13 @@ const COMMENT_FIELDS = 'pageInfo { hasNextPage endCursor } nodes { id body creat
  * 留言超過 100 則的票，用游標續頁取到沒有下一頁，較新的留言不會漏。
  * 一張票查不到（null）或續頁途中失敗時，那一張不放進 Map，由 comment-store 的單張查詢接手（不回傳不完整的留言）；
  * gh 對部分失敗的 GraphQL 會回結束碼 1 而 stdout 仍有 data，這個情形照樣取用 data。整個查詢失敗才丟 GithubUnavailable。
- * 逾時：有時間總額時用剩餘的總額，沒有時用 30 秒。run 可注入（測試用），預設是 runGh。
+ * 逾時：有時間總額時 min(剩餘, max(4000, 剩餘 - 4000))，替後面的檢查留時間；沒有時用 30 秒。續頁用同一個算法。run 可注入（測試用），預設是 runGh。
  */
 export async function ghFetchCommentsMany(numbers, { repo = REPO, cwd, env = process.env, run = runGh } = {}) {
   const [owner, name] = String(repo || REPO).split('/');
   const query = (fields) => `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
   const exec = (q) => {
-    const r = run(['api', 'graphql', '-f', `query=${q}`], { cwd, env, timeoutMs: githubRemainingMs() ?? 30000 });
+    const r = run(['api', 'graphql', '-f', `query=${q}`], { cwd, env, timeoutMs: githubBatchTimeoutMs() });
     if (r.error || typeof r.stdout !== 'string' || r.stdout === '') throw new GithubUnavailable(`gh api graphql 失敗：${r.error?.code ?? r.status}`);
     let json;
     try {

@@ -47,6 +47,15 @@ export async function withGithubBudget(totalMs, fn) {
   }
 }
 
+/**
+ * 批次查詢的逾時（#1346）：批次卡住時不得用完全部的時間總額，要替後面的檢查留時間。
+ * 有總額時是 min(剩餘, max(4000, 剩餘 - 4000))：結束回合開始時 6 秒，發佈、關票、提交 4 秒。沒有總額時 30 秒。
+ */
+export function githubBatchTimeoutMs() {
+  const left = githubRemainingMs();
+  return left === null ? 30000 : Math.min(left, Math.max(4000, left - 4000));
+}
+
 /** 判斷函式查不到 GitHub 時丟這個錯。runCheck 放行並留 github-unavailable。 */
 export class GithubUnavailable extends Error {
   constructor(message = '查不到 GitHub') {
