@@ -55,6 +55,7 @@ export function demoShellView(state?: DemoState): ShellTemplateProps {
     },
     state,
     stateText: state && STATE_TEXT[state],
+    user: { name: '陳建宏', org: '安心租賃管理' },
   });
   return { title: '外框', crumb: COMPOSITION_CRUMB, previews: [preview('expanded', '側欄展開', false), preview('collapsed', '側欄收合', true)] };
 }
