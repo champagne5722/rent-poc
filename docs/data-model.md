@@ -152,7 +152,7 @@
 
 | 畫面用詞 | 資料表 | 主要欄位 | 狀態 |
 | -- | -- | -- | -- |
-| 合約 | `org.contracts` | `contract_type`（同五種案件種類）、`status`、`fields`、`signing_method`、`review_delivered_on`、`derived_from` | 已實作，含 `letting_mandate`。`signing_method` 是 `online`、`paper` 或 NULL。NULL 是還沒選，新草稿（含複製的）都是 NULL，還沒選不得送簽（#1137）。送簽後不得改寫的觸發器見 #855 乙段 |
+| 合約 | `org.contracts` | `contract_type`（同五種案件種類）、`status`、`fields`、`signing_method`、`review_delivered_on`、`content_changed_on`、`derived_from` | 已實作，含 `letting_mandate`。`content_changed_on` 是 `fields` 最後一次改動的台北日期，由觸發器寫，交付日不得早於它；NULL 是沒改動過（含這個欄位出現之前就存在的草稿），沒有下限（#1312）。`signing_method` 是 `online`、`paper` 或 NULL。NULL 是還沒選，新草稿（含複製的）都是 NULL，還沒選不得送簽（#1137）。送簽後不得改寫的觸發器見 #855 乙段 |
 | 非合約的簽署文件 | `org.documents` | `document_type`（`sublease_consent`、`property_disclosure`）、`source_contract_id`、`field_values`、上傳的檔案 | 已實作。送簽後不得改寫，由觸發器擋下 |
 | 共有人同意 | `org.consent_sign_requests`、`org.co_owner_consents` | 每位共有人一個簽署任務 | 第一步後沿用 |
 | 簽署任務、簽署人 | `org.sign_tasks`、`org.signers` | `subject_type`、`subject_id`；順序、角色、狀態、簽署日 | 已實作，`subject_type` 有 `sublease_consent` 與 `property_disclosure` |

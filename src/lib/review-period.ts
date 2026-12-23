@@ -74,13 +74,27 @@ export function reviewSignableFrom(deliveredOn: string): Date {
   return new Date(`${reviewSignableOn(deliveredOn)}T00:00:00+08:00`);
 }
 
+/** 交付日早於契約內容最後改動日。API 的 400 回應帶這個 code。 */
+export const REVIEW_DELIVERY_BEFORE_CHANGE_CODE = 'review_delivery_before_change' as const;
+
+/**
+ * 交付日早於內容最後改動日的說明：寫原因與最早能填的日期。API 與畫面用同一句。
+ * @param changedOn 契約內容最後一次改動的台北日期（YYYY-MM-DD）。
+ */
+export function reviewDeliveryBeforeChangeMessage(changedOn: string): string {
+  return `契約內容在 ${changedOn} 改動過，改動前的條款對方沒有看過，交付日不得早於這一天，最早能填 ${changedOn}`;
+}
+
 /**
  * 交付日的輸入檢查。回傳問題的說明，沒有問題回 null。
  * 交付日必須是日曆日，而且不得晚於台北日期的今天：契約全文不能在未來交付。
+ * 契約內容改動過時（contentChangedOn 有值），交付日不得早於最後改動日：對方看的必須是改動後的條款（消費者保護法第 11 條之 1）。
+ * 沒有改動過（null 或沒給）時沒有下限，得填建立日之前在平台外交付的日期（#1164）。資料庫的觸發器用同一條規則。
  */
-export function reviewDeliveryDateIssue(deliveredOn: unknown, now: Date): string | null {
+export function reviewDeliveryDateIssue(deliveredOn: unknown, now: Date, contentChangedOn?: string | null): string | null {
   if (!isCalendarDate(deliveredOn)) return '交付日必須是 YYYY-MM-DD 的日期';
   if (deliveredOn > taipeiDateOf(now)) return '交付日不得晚於今天';
+  if (contentChangedOn && deliveredOn < contentChangedOn) return reviewDeliveryBeforeChangeMessage(contentChangedOn);
   return null;
 }
 

@@ -17,6 +17,7 @@ import {
   reviewSendFailureText,
   withoutReviewReasons,
 } from './review-period-labels';
+import { reviewDeliveryBeforeChangeMessage } from '../review-period';
 
 // 審閱期的畫面文字與狀態（MIL-242 畫面段）。時間用假時鐘，邊界是台北時間 0 點。
 // 交付日 2026-11-26，可簽日 2026-11-30（交付日加 4 日）。
@@ -113,6 +114,13 @@ describe('日期欄的輸入檢查', () => {
     expect(deliveryDateInputIssue('2026-12-01', '2026-11-30')).toBe(REVIEW_DELIVERY_ERRORS.future);
     expect(deliveryDateInputIssue('2026-11-30', '2026-11-30')).toBeNull();
     expect(deliveryDateInputIssue('2026-01-05', '2026-11-30')).toBeNull();
+  });
+
+  it('內容改動過：早於最後改動日回原因與最早能填的日期，改動日當天與之後通過（#1312）', () => {
+    expect(deliveryDateInputIssue('2026-11-29', '2026-11-30', '2026-11-30')).toBe(reviewDeliveryBeforeChangeMessage('2026-11-30'));
+    expect(deliveryDateInputIssue('2026-11-30', '2026-11-30', '2026-11-30')).toBeNull();
+    expect(deliveryDateInputIssue('2026-11-30', '2026-11-30', null)).toBeNull();
+    expect(deliveryDateInputIssue('2026-01-05', '2026-11-30', null)).toBeNull();
   });
 });
 

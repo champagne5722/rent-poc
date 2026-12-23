@@ -148,7 +148,7 @@ export async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: stri
 }
 
 /**
- * 一份待送簽的租賃合約。組織、物件、案件與合約都用現在的時間建立（不回溯時鐘），只有交付日記成 9 天前：
+ * 一份待送簽的租賃合約。組織、物件、案件與合約都用現在的時間建立，內容在 10 天前填好（撥時鐘，交付日不得早於內容最後改動日，#1312），交付日記成 9 天前：
  * 交付日起滿三個曆日才能線上送簽，所以種子執行時審閱期已滿，之後任何一天都送得出去。
  * 記交付日的方式與 POST /api/contracts/[id]/review-delivery 相同：setReviewDelivery 加稽核事件 contract.review_delivery。
  */
@@ -173,6 +173,9 @@ async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: stri
     const start = addDays(taipeiDate(ctx.now), 30) as SpecDate;
     const end = addDays(start, 364) as SpecDate;
     const rent = 15000 + (index % 5) * 1000;
+    // 交付日不得早於內容最後改動日（#1312）：業者先把內容填好，隔天才把全文交給對方。內容改動的時鐘撥到交付日的前一天，
+    // 和真實的順序相同；內容與交付日之間不另開任何路徑。填完把時鐘撥回現在
+    s.setClock(new Date(ctx.now.getTime() - 10 * DAY));
     s.useRegistry();
     try {
       await fillAndDeliver(
@@ -194,6 +197,7 @@ async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: stri
       );
     } finally {
       s.releaseRegistry();
+      s.setClock(ctx.now);
     }
     created = true;
   }

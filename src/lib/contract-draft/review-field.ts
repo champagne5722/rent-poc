@@ -12,10 +12,11 @@ export type ReviewCommit = { kind: 'skip' } | { kind: 'error'; message: string }
 /**
  * 離開欄位或按 Enter 時，決定要不要記錄。輸入途中不呼叫這個函式，所以逐位輸入年份不會記錄中途的日期。
  * @param today 台北日期的今天（YYYY-MM-DD）。
+ * @param contentChangedOn 契約內容最後改動的台北日期。改動過的契約，交付日不得早於它（#1312）；沒改動過是 null，沒有下限。
  */
-export function decideReviewCommit(input: { draft: string; recorded: string | null; today: string }): ReviewCommit {
+export function decideReviewCommit(input: { draft: string; recorded: string | null; today: string; contentChangedOn?: string | null }): ReviewCommit {
   if (!input.draft || input.draft === input.recorded) return { kind: 'skip' };
-  const issue = deliveryDateInputIssue(input.draft, input.today);
+  const issue = deliveryDateInputIssue(input.draft, input.today, input.contentChangedOn);
   if (issue) return { kind: 'error', message: issue };
   return { kind: 'record', date: input.draft };
 }
@@ -36,6 +37,24 @@ export function afterReviewReadback(prev: ReviewRecord, date: string | null): Re
 
 export function afterRecorded(on: string, at: string | null): ReviewRecord {
   return { on, at, cleared: false };
+}
+
+/** 記錄交付日 API 的結果（draft-api 的 recordReviewDelivery）。 */
+export type RecordOutcome = { ok: true; deliveredOn: string; deliveredAt: string | null } | { ok: false; message: string };
+
+/**
+ * 記錄交付日之後畫面的狀態（#1312）。成功：換成剛記錄的日期，留下它讓「已記錄」的提示能顯示，預覽要重讀：
+ * 預覽的 PDF 在伺服端用目前的交付日印審閱日期，不重讀就停在記錄之前的空白。失敗：畫面維持原狀，預覽不重讀。
+ */
+export function afterRecordAttempt(prev: ReviewRecord, result: RecordOutcome): { review: ReviewRecord; recordedOn: string | null; error: string | null; refreshPreview: boolean } {
+  if (!result.ok) return { review: prev, recordedOn: null, error: result.message, refreshPreview: false };
+  return { review: afterRecorded(result.deliveredOn, result.deliveredAt), recordedOn: result.deliveredOn, error: null, refreshPreview: true };
+}
+
+/** 契約內容最後改動日只會往後：讀回的比畫面上的舊（較舊的回應晚到）時不退回去。 */
+export function laterContentChangedOn(current: string | null, readback: string | null | undefined): string | null {
+  if (!readback) return current;
+  return !current || readback > current ? readback : current;
 }
 
 /** 「送簽前還差」要列的審閱期項目。只擋線上簽署：紙本與還沒選簽署方式（null，#1137）、已滿、不受閘門管時回 null。 */

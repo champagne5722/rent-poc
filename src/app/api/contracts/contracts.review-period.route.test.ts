@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber, ReviewPeriodRefusal } from '@/lib/contract-signing';
+import { settleContentChangeBy } from '@/lib/contracts/review-delivery-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { withTx } from '@/lib/pg/database';
 import { verifyProperty } from '@/lib/ownership/test-kit';
@@ -87,8 +88,12 @@ async function readyDraft(): Promise<string> {
   return id;
 }
 
-const deliverOn = (id: string, deliveredOn: unknown, extra: Record<string, unknown> = {}) =>
-  deliver(req('POST', { delivered_on: deliveredOn, ...extra }), ctx(id));
+// 交付日不得早於內容最後改動日（#1312）。草稿的內容是剛才用真實時間改的，要記「過去」的交付日，
+// 先讓內容的最後改動發生在那一天（種子的身分撥時鐘，見 review-delivery-test-kit）。「早於改動日被擋」的測試在 contracts.review-content-change.route.test.ts
+const deliverOn = async (id: string, deliveredOn: unknown, extra: Record<string, unknown> = {}) => {
+  if (typeof deliveredOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(deliveredOn) && deliveredOn <= taipeiDateOf(new Date())) await settleContentChangeBy(kit.orgA, id, deliveredOn);
+  return deliver(req('POST', { delivered_on: deliveredOn, ...extra }), ctx(id));
+};
 const contractOf = async (id: string) => (await json(await getOne(req('GET'), ctx(id)))).data;
 const reasonCodes = (body: Record<string, any>) => (body.reasons as Array<{ code: string }>).map((r) => r.code); // eslint-disable-line @typescript-eslint/no-explicit-any
 const previewCodes = async (id: string) => (await json(await getPractitioners(req('GET'), ctx(id)))).data.evaluation.reasons.map((r: { code: string }) => r.code);

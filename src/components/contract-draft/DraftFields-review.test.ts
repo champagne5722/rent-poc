@@ -24,7 +24,7 @@ function view(type: Contract['contract_type'], review: Partial<Parameters<typeof
       disabled: false,
       onChange: () => undefined,
       onTouch: () => undefined,
-      review: { on, at: on ? '2026-12-21T02:30:00.000Z' : null, cleared: false, message: null, error: null, busy: false, today: '2026-12-21', now: NOW, method: 'online', onRecord: () => undefined, onEdit: () => undefined, ...review },
+      review: { on, at: on ? '2026-12-21T02:30:00.000Z' : null, cleared: false, earliest: null, message: null, error: null, busy: false, today: '2026-12-21', now: NOW, method: 'online', onRecord: () => undefined, onEdit: () => undefined, ...review },
     }),
   );
 }
@@ -57,6 +57,20 @@ describe('交付日欄', () => {
     const t = text(view('lease', { cleared: true }));
     expect(t).toContain('內容已改動，請重新記錄交付日');
     expect(t).not.toContain('最早');
+  });
+
+  it('內容改動過（#1312）：日期欄的下限是最後改動日，欄位旁說明原因與最早能填的日期', () => {
+    const html = view('lease', { cleared: true, earliest: '2026-12-20' });
+    expect(html).toMatch(/<input[^>]*id="f-review-delivery"[^>]*min="2026-12-20"|<input[^>]*min="2026-12-20"[^>]*id="f-review-delivery"/);
+    const t = text(html);
+    expect(t).toContain('契約內容在 2026 年 12 月 20 日 改動過');
+    expect(t).toContain('交付日最早能填這一天');
+  });
+
+  it('沒改動過（沒有下限）：不設 min，也沒有最早能填的說明', () => {
+    const html = view('lease');
+    expect(html).not.toMatch(/id="f-review-delivery"[^>]*min=|min="[^"]*"[^>]*id="f-review-delivery"/);
+    expect(text(html)).not.toContain('最早能填');
   });
 
   it('沒有被清空時不顯示改動提示', () => {

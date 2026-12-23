@@ -3,6 +3,7 @@ import {
   REVIEW_NOT_DELIVERED_CODE,
   REVIEW_PERIOD_OPEN_CODE,
   isCalendarDate,
+  reviewDeliveryBeforeChangeMessage,
   reviewDeliveryDateIssue,
   reviewGate,
   reviewGateApplies,
@@ -113,5 +114,38 @@ describe('交付日的輸入檢查', () => {
   it.each([null, undefined, 20261129, '2026-13-01', '2026-02-30', '26-11-29', '2026-11-29T00:00:00Z', ''])('格式不對 %s 不行', (value) => {
     expect(reviewDeliveryDateIssue(value, now)).toBe('交付日必須是 YYYY-MM-DD 的日期');
     expect(isCalendarDate(value)).toBe(false);
+  });
+});
+
+describe('交付日不得早於契約內容最後改動日（#1312）', () => {
+  const now = at('2026-12-23T10:00:00');
+
+  it('沒有改動日（沒改過內容）：維持舊規則，建立日之前的日期可以', () => {
+    expect(reviewDeliveryDateIssue('2026-10-23', now, null)).toBeNull();
+    expect(reviewDeliveryDateIssue('2026-10-23', now, undefined)).toBeNull();
+  });
+
+  it('早於改動日不行，說明原因與最早能填的日期', () => {
+    const issue = reviewDeliveryDateIssue('2026-12-21', now, '2026-12-22');
+    expect(issue).toBe(reviewDeliveryBeforeChangeMessage('2026-12-22'));
+    expect(issue).toContain('2026-12-22');
+    expect(issue).toContain('最早能填');
+  });
+
+  it('改動日當天與之後可以', () => {
+    expect(reviewDeliveryDateIssue('2026-12-22', now, '2026-12-22')).toBeNull();
+    expect(reviewDeliveryDateIssue('2026-12-23', now, '2026-12-22')).toBeNull();
+  });
+
+  it('晚於今天仍先擋，格式不對仍先擋', () => {
+    expect(reviewDeliveryDateIssue('2026-12-24', now, '2026-12-22')).toBe('交付日不得晚於今天');
+    expect(reviewDeliveryDateIssue('2026-12-2', now, '2026-12-22')).toBe('交付日必須是 YYYY-MM-DD 的日期');
+  });
+
+  it('改動日以台北日期為準：UTC 還在前一天，台北已是今天', () => {
+    // 2026-12-23 00:30 台北 = 2026-12-22 16:30 UTC。台北的今天是 12-23，改動日也是 12-23，12-22 不行
+    const lateNight = at('2026-12-23T00:30:00');
+    expect(reviewDeliveryDateIssue('2026-12-22', lateNight, taipeiDateOf(lateNight))).toBe(reviewDeliveryBeforeChangeMessage('2026-12-23'));
+    expect(reviewDeliveryDateIssue('2026-12-23', lateNight, taipeiDateOf(lateNight))).toBeNull();
   });
 });

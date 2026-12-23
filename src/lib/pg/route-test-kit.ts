@@ -91,6 +91,14 @@ export interface RouteDb {
   close(): Promise<void>;
 }
 
+let activeKit: RouteDb | null = null;
+
+/** 這個測試檔目前用的 setupRouteDb() 結果。測試的共用準備函式（不方便傳 kit 進來的）用它換成種子的身分。沒有時丟錯。 */
+export function activeRouteDb(): RouteDb {
+  if (!activeKit) throw new Error('沒有 setupRouteDb() 建好的資料庫');
+  return activeKit;
+}
+
 export async function setupRouteDb(): Promise<RouteDb> {
   const testDb = await createTestDb();
   let db: import('@electric-sql/pglite').PGliteInterface | undefined;
@@ -121,10 +129,12 @@ export async function setupRouteDb(): Promise<RouteDb> {
     asSeed: (fn) => asSeed(db!, fn),
     asAudit: (fn) => asRole(db!, 'audit_owner', () => fn(db!)),
     async close() {
+      if (activeKit === kit) activeKit = null;
       installTxDriver(undefined);
       await db?.close();
       await testDb.close();
     },
   };
+  activeKit = kit;
   return kit;
 }

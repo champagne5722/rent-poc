@@ -88,4 +88,58 @@ describe.skipIf(!adminUrl)('審閱期交付日的清空規則（真實 PostgreSQ
     expect(await inOrg((tx) => saveDraft(tx, id, { fields: FIELDS, signature_fields: SIG as never }))).toBe(true);
     expect(await rowOf(id)).toEqual(before);
   });
+
+  // #1312：交付日不得早於契約內容最後改動日（台北日期）。沒改動過的契約沒有下限。
+  const taipeiToday = () => inOrg(async (tx) => (await tx.query<{ d: string }>(`SELECT to_char((now() AT TIME ZONE 'Asia/Taipei')::date, 'YYYY-MM-DD') AS d`)).rows[0].d);
+  const changedOnOf = (id: string) =>
+    inOrg(async (tx) => (await tx.query<{ d: string | null }>(`SELECT to_char(content_changed_on, 'YYYY-MM-DD') AS d FROM org.contracts WHERE id = $1`, [id])).rows[0].d);
+  const yesterday = async () => {
+    const [y, m, d] = (await taipeiToday()).split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  };
+
+  it('沒改動過的契約：改動日是 NULL，建立日之前的交付日照舊能記', async () => {
+    const id = await deliveredDraft();
+    expect(await changedOnOf(id)).toBeNull();
+    expect((await rowOf(id)).on).toBe('2026-01-01');
+  });
+
+  it('內容改動：改動日記成台北的今天，交付日清空；填回改動前的日期被擋下（23514），改動日當天通過', async () => {
+    const id = await deliveredDraft();
+    expect(await inOrg((tx) => saveDraft(tx, id, { fields: { ...FIELDS, rent: 32000 }, signature_fields: SIG as never }))).toBe(true);
+    const today = await taipeiToday();
+    expect(await changedOnOf(id)).toBe(today);
+    expect((await rowOf(id)).on).toBeNull();
+    await expect(inOrg((tx) => setReviewDelivery(tx, id, '2026-01-01'))).rejects.toMatchObject({ code: '23514' });
+    const before = await yesterday();
+    await expect(inOrg((tx) => setReviewDelivery(tx, id, before))).rejects.toMatchObject({ code: '23514' });
+    expect((await rowOf(id)).on).toBeNull();
+    expect(await inOrg((tx) => setReviewDelivery(tx, id, today))).toBe(true);
+    expect((await rowOf(id)).on).toBe(today);
+  });
+
+  it('只動簽名框與簽署方式、內容沒變的重存：改動日不變', async () => {
+    const id = await deliveredDraft();
+    const moved = [{ ...SIG[0], x: 0.7 }];
+    expect(await inOrg((tx) => saveDraft(tx, id, { fields: FIELDS, signature_fields: moved as never }))).toBe(true);
+    await inOrg((tx) => tx.query(`UPDATE org.contracts SET signing_method = 'paper' WHERE id = $1`, [id]));
+    expect(await changedOnOf(id)).toBeNull();
+    expect((await rowOf(id)).on).toBe('2026-01-01');
+  });
+
+  it('請求傳的改動日一律丟掉：沒改內容時不變，改內容時以資料庫算的台北日期為準', async () => {
+    const id = await deliveredDraft();
+    await inOrg((tx) => tx.query(`UPDATE org.contracts SET content_changed_on = '2000-01-01' WHERE id = $1`, [id]));
+    expect(await changedOnOf(id)).toBeNull();
+    await inOrg((tx) => tx.query(`UPDATE org.contracts SET content_changed_on = '2000-01-01', fields = fields || '{"rent":1}'::jsonb WHERE id = $1`, [id]));
+    expect(await changedOnOf(id)).toBe(await taipeiToday());
+  });
+
+  it('已送簽離開草稿之後：改動日不再變', async () => {
+    const id = await deliveredDraft();
+    await inOrg((tx) => tx.query(`UPDATE org.contracts SET fields = fields || '{"rent":2}'::jsonb WHERE id = $1`, [id]));
+    const changed = await changedOnOf(id);
+    await inOrg((tx) => tx.query(`UPDATE org.contracts SET status = 'voided' WHERE id = $1`, [id]));
+    expect(await changedOnOf(id)).toBe(changed);
+  });
 });
