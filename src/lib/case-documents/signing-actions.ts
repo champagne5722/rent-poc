@@ -1,7 +1,10 @@
 import type { NextRequest } from 'next/server';
 import { jsonError, jsonOk } from '../http';
+import { listCaseDocuments } from '../case-store/documents';
 import { maskEmail } from '../mask-email';
+import { readInOrgTx } from '../org-route';
 import { documentSubject, signing, signingErrorResponse } from '../signing-module';
+import { REQUIREMENT_OF, type CaseDocumentType } from './repository';
 import { documentOfCase, type CaseDocumentRouteCtx } from './route';
 
 // 案件文件（附件二、不動產說明書）簽署中的重寄通知與取得簽署連結（#1292，ADR-0112 決議 4）。
@@ -11,14 +14,22 @@ import { documentOfCase, type CaseDocumentRouteCtx } from './route';
 
 type Found = { ok: true; subject: ReturnType<typeof documentSubject>; caseId: string } | { ok: false; response: Response };
 
+async function completionMethodOf(caseId: string, type: CaseDocumentType): Promise<string | null> {
+  const read = await readInOrgTx(async (tx) => (await listCaseDocuments(tx, caseId)).find((d) => d.requirementKey === REQUIREMENT_OF[type])?.completionMethod ?? null);
+  return read.ok ? read.value : null;
+}
+
 async function findSigningDocument(params: CaseDocumentRouteCtx['params'], action: 'contract.resend' | 'contract.sign_link'): Promise<Found> {
   const found = await documentOfCase(params, action, { ignoreCaseState: true });
   if (!found.ok) return found;
   const { document } = found;
   if (document.status !== 'signing') return { ok: false, response: jsonError(409, '只有簽署中的文件可以這樣做', 'document_not_signing') };
   const subject = documentSubject(document.type, document.id);
-  // 紙本簽署沒有電子簽署任務，沒有待簽方的連結，也沒有信可以重寄
-  if (!(await signing.getProgress(subject))) return { ok: false, response: jsonError(409, '紙本簽署的文件沒有簽署連結，也不能重寄通知', 'document_paper_signing') };
+  // 紙本簽署沒有電子簽署任務。看文件項目記的完成方式（org.case_documents.completion_method），不從「沒有任務」推斷
+  const method = await completionMethodOf(document.caseId, document.type);
+  if (method === 'paper') return { ok: false, response: jsonError(409, '紙本簽署的文件沒有簽署連結，也不能重寄通知', 'document_paper_signing') };
+  // 線上簽署中卻找不到簽署任務：資料不一致，不誤報成紙本
+  if (!(await signing.getProgress(subject))) return { ok: false, response: jsonError(409, '找不到這份文件的簽署任務，請聯絡平台', 'document_signing_task_missing') };
   return { ok: true, subject, caseId: document.caseId };
 }
 

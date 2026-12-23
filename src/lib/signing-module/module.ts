@@ -569,7 +569,12 @@ export function createSigningModule({
     return new SigningRefusal(502, `${action}${subscriber.label}失敗：${error}${tail}`);
   }
 
-  /** 重寄與取得連結的稽核事件（#1292）。payload 只放標的與簽署人角色，不放 Email、姓名與連結。 */
+  /**
+   * 重寄與取得連結的稽核事件（#1292）。payload 只放標的與簽署人角色，不放 Email、姓名與連結。
+   * 例外：audit/append.ts 規定稽核與業務資料同一個交易，這裡另開交易。理由是外部動作（寄信、向服務商取連結）
+   * 已經發生，沒有業務資料要一起提交，稽核只記成功的那一次。取得連結時稽核先寫、連結後回：稽核寫不進去就不把連結交出去。
+   * 重寄時信已寄出，稽核失敗會讓請求回 5xx。背景重試的重寄不經這裡，不留紀錄（另案處理）。
+   */
   async function auditSigning(ctx: OrgContext, action: 'signing.resend' | 'signing.link_issue', subject: SigningSubject, signerRole: string): Promise<void> {
     await db.inOrg(ctx, (tx) =>
       appendAudit(tx, {

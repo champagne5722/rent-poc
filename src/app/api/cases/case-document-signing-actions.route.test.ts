@@ -199,6 +199,21 @@ describe('權限：與契約書相同', () => {
     expect(provider.links).toEqual([]);
   });
 
+  it('屋主本人（包租案件的出租人）不行：回應與不存在的文件相同，沒有連結，也沒有寄信', async () => {
+    const doc = await sentMasterLease();
+    const missing = await json(await resendDocument(req('POST'), params({ id: doc.caseId, documentId: newUlid() })));
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: OWNER, role: 'admin', requestId: 't' });
+    const resent = await resendDocument(req('POST'), target(doc));
+    const link = await documentSignLink(req('GET'), target(doc));
+    expect({ resent: resent.status, link: link.status }).toEqual({ resent: 404, link: 404 });
+    expect(await json(resent)).toEqual(missing);
+    const linkBody = await json(link);
+    expect(linkBody).toEqual(missing);
+    expect(JSON.stringify(linkBody)).not.toContain('sign_link');
+    expect(provider.resent).toEqual([]);
+    expect(provider.links).toEqual([]);
+  });
+
   it('文件編號格式錯誤或屬於別的案件：404', async () => {
     const doc = await sentMasterLease();
     expect((await resendDocument(req('POST'), params({ id: doc.caseId, documentId: 'abc' }))).status).toBe(404);
@@ -237,6 +252,18 @@ describe('只有簽署中的文件可以用', () => {
     const doc = await sentMasterLease('paper');
     await expectRefused(doc, 'document_paper_signing');
   });
+
+  it('線上簽署、簽署中、卻沒有簽署任務（資料不一致）：另回 document_signing_task_missing，不誤報成紙本', async () => {
+    const doc = await sentMasterLease();
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.exec('ALTER TABLE org.sign_tasks DISABLE TRIGGER USER');
+      await db.query(`UPDATE org.sign_tasks SET subject_id = $2 WHERE subject_id = $1`, [doc.documentId, newUlid()]);
+      await db.exec('ALTER TABLE org.sign_tasks ENABLE TRIGGER USER');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    await expectRefused(doc, 'document_signing_task_missing');
+  });
 });
 
 describe('稽核紀錄', () => {
@@ -273,7 +300,8 @@ describe('稽核紀錄', () => {
     expect(JSON.stringify(events)).not.toContain('secret-token');
   });
 
-  it('失敗的重寄不留紀錄；被拒絕的請求也不留', async () => {
+  // 稽核只記成功的那一次：權限被拒絕的請求沒有寄信也沒有簽發連結，所以不留紀錄
+  it('被拒絕的請求不留紀錄（唯讀成員的重寄與取得連結）', async () => {
     const doc = await sentMasterLease();
     actAs('viewer');
     await resendDocument(req('POST'), target(doc));
