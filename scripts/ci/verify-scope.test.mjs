@@ -1,12 +1,14 @@
 // verify-scope.mjs 與 verify-local.mjs 的測試（#1006）。不依賴這台電腦的狀態：git 用暫存的 repo，指令用假的執行器。
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { MSG_NONE, MSG_UNKNOWN, collectChanges, decideScope } from './verify-scope.mjs';
-import { commandFor, runVerify, shorten } from './verify-local.mjs';
+import { MSG_NONE, MSG_UNKNOWN, collectChanges, computeScope, decideScope } from './verify-scope.mjs';
+import { commandFor, judge, realRun, runVerify, shorten } from './verify-local.mjs';
+import { relatedInputs } from './affected.mjs';
+import { fileURLToPath } from 'node:url';
 
 const ch = (...paths) => paths.map((p) => (typeof p === 'string' ? { path: p, deleted: false } : p));
 // 假的 relatedInputs：回傳「改動的原始檔」加一個固定的守門測試，和 affected.mjs 的行為一致
@@ -38,7 +40,7 @@ test('共用設定、資料庫結構、測試環境：範圍無法判斷，並�
     const s = decide(ch(p, 'src/lib/a.test.ts'));
     assert.equal(s.mode, 'unknown', p);
     assert.equal(s.message, MSG_UNKNOWN, p);
-    assert.deepEqual(s.vitestFiles, ['src/lib/a.test.ts'], p);
+    assert.deepEqual(s.vitestFiles, ['src/lib/a.test.ts', 'src/guard.guard.test.ts'], p); // 改到測試檔時守門測試也跑（S4）
     assert.ok(s.reasons.some((r) => r.includes(p)), p);
   }
   assert.equal(MSG_UNKNOWN, '範圍無法判斷，完整測試交給合併前檢查');
@@ -223,4 +225,274 @@ test('collectChanges：指定 ref 時以它為基準，只算那之後的改動'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+// ---- #1006 審查修正：範圍判斷 ----
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const decideWith = (changes, { readers = () => [], exists = () => false, relatedFn = related } = {}) => decideScope({ changes, related: relatedFn, exists, nodeReaders: readers });
+
+test('S1：刪掉程式類的檔，判成範圍無法判斷並寫原因（只刪檔也一樣）', () => {
+  for (const p of ['src/components/AccountBar.module.css', 'src/lib/gone.ts', 'scripts/hooks/skill-flow/shell-text.mjs', 'e2e/flows/a.e2e.ts']) {
+    const s = decideWith(ch({ path: p, deleted: true }));
+    assert.equal(s.mode, 'unknown', p);
+    assert.ok(s.reasons.some((r) => r.includes(p) && r.includes('刪')), p);
+    assert.equal(s.message, MSG_UNKNOWN, p);
+  }
+});
+
+test('S1：從 src 改名出去（刪掉舊路徑）也是範圍無法判斷；刪文件或刪測試檔不是', () => {
+  assert.equal(decideWith(ch({ path: 'src/lib/old.ts', deleted: true }, 'docs/new.md')).mode, 'unknown');
+  assert.equal(decideWith(ch({ path: 'docs/old.md', deleted: true })).mode, 'none');
+  assert.notEqual(decideWith(ch({ path: 'src/lib/old.test.ts', deleted: true })).mode, 'unknown');
+});
+
+test('S2：改到工作習慣環境的檔，跑會讀到或匯入它的 node 測試', () => {
+  const readers = (file) => (file === 'docs/agents/implementing.md' ? ['scripts/hooks/skill-flow/answer-675.test.mjs'] : file === 'scripts/hooks/skill-flow/skill-map.json' ? ['scripts/hooks/skill-flow/checkpoint-gate.test.mjs'] : []);
+  for (const [p, test] of [['docs/agents/implementing.md', 'answer-675'], ['scripts/hooks/skill-flow/skill-map.json', 'checkpoint-gate']]) {
+    const s = decideWith(ch(p), { readers });
+    assert.equal(s.mode, 'related', p);
+    assert.deepEqual(s.nodeTests, [`scripts/hooks/skill-flow/${test}.test.mjs`], p);
+  }
+  for (const p of ['AGENTS.md', '.claude/settings.json', 'scripts/hooks/skill-flow/README.md']) {
+    assert.equal(decideWith(ch(p)).mode, 'none', `${p}：沒有測試讀它`);
+    assert.deepEqual(decideWith(ch(p), { readers: () => ['scripts/hooks/x.test.mjs'] }).nodeTests, ['scripts/hooks/x.test.mjs'], p);
+  }
+});
+
+test('S2：改到 scripts 的程式，同名測試加上匯入它的測試都跑', () => {
+  const s = decideWith(ch('scripts/ci/plan.mjs'), { exists: (p) => p === 'scripts/ci/plan.test.mjs', readers: () => ['scripts/ci/affected.test.mjs', 'scripts/ci/verify-scope.test.mjs'] });
+  assert.equal(s.mode, 'related');
+  assert.deepEqual([...s.nodeTests].sort(), ['scripts/ci/affected.test.mjs', 'scripts/ci/plan.test.mjs', 'scripts/ci/verify-scope.test.mjs']);
+});
+
+test('S2：掃描讀檔的程式丟出例外，或 scripts 的程式沒有任何測試碰到它：範圍無法判斷', () => {
+  const boom = decideWith(ch('docs/agents/a.md'), { readers: () => { throw new Error('掃不了'); } });
+  assert.equal(boom.mode, 'unknown');
+  assert.ok(boom.reasons.some((r) => r.includes('掃不了')));
+  assert.equal(decideWith(ch('scripts/ci/orphan.mjs')).mode, 'unknown');
+});
+
+test('S2：scripts 的程式有 shell 測試時，說明 verify 不跑它，範圍無法判斷', () => {
+  const s = decideWith(ch('scripts/heavy.sh'), { exists: (p) => p === 'scripts/heavy.test.sh', readers: () => ['scripts/hooks/a.test.mjs'] });
+  assert.equal(s.mode, 'unknown');
+  assert.ok(s.reasons.some((r) => r.includes('heavy.test.sh')));
+  assert.deepEqual(s.nodeTests, ['scripts/hooks/a.test.mjs']);
+});
+
+test('S3：不只改畫面時，relatedInputs 要收 src/app/api 與 src/lib/pg 的讀檔測試；只改畫面時不收', () => {
+  const calls = [];
+  const spy = (changes, opts) => { calls.push(opts); return []; };
+  decideWith(ch('src/lib/foo.ts'), { relatedFn: spy });
+  decideWith(ch('src/components/shell/Foo.tsx'), { relatedFn: spy });
+  assert.deepEqual(calls, [{ includeApiPg: true }, { includeApiPg: false }]);
+});
+
+test('S3：用真的 relatedInputs：src/lib 的改動會選到 pg 目錄的讀檔測試，只改畫面不會，CI 預設不變', () => {
+  const pgTest = 'src/lib/pg/demo-seeder-absent.test.ts';
+  const lib = ch('src/lib/foo.ts');
+  assert.ok(decideScope({ changes: lib, related: (c, o) => relatedInputs({ root: REPO, changes: c, ...o }), exists: () => false, nodeReaders: () => [] }).vitestFiles.includes(pgTest));
+  const ui = ch('src/components/shell/Foo.tsx');
+  assert.ok(!decideScope({ changes: ui, related: (c, o) => relatedInputs({ root: REPO, changes: ui, ...o }), exists: () => false, nodeReaders: () => [] }).vitestFiles.includes(pgTest));
+  assert.ok(!relatedInputs({ root: REPO, changes: lib }).includes(pgTest), 'CI 的 test-related 沒有傳旗標，行為不變');
+  assert.ok(relatedInputs({ root: REPO, changes: lib, includeApiPg: true }).includes(pgTest));
+});
+
+test('S3：用真的 computeScope 的流程（暫存 repo 無法算 affected 時範圍無法判斷）不默默通過', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'verify-scope-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'work');
+    writeFileSync(path.join(dir, 'a.txt'), '1');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'x');
+    const s = await computeScope(dir);
+    assert.equal(s.mode, 'unknown');
+    assert.ok(s.reasons.length > 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('S4：只改 src 或 eslint-rules 的測試檔，也要跑守門測試', () => {
+  for (const p of ['src/lib/a.test.ts', 'eslint-rules/x.test.ts']) {
+    const s = decideWith(ch(p));
+    assert.ok(s.vitestFiles.includes('src/guard.guard.test.ts'), p);
+    assert.ok(s.vitestFiles.includes(p), p);
+  }
+});
+
+test('S5：改到 eslint-rules 或 eslint.config.mjs 時跑完整 lint；其他只 lint 改到的檔', () => {
+  assert.equal(decideWith(ch('eslint-rules/custom.js')).lintAll, true);
+  assert.equal(decideWith(ch('eslint.config.mjs')).lintAll, true);
+  assert.equal(decideWith(ch({ path: 'eslint-rules/old.js', deleted: true })).lintAll, true);
+  assert.equal(decideWith(ch('src/lib/a.ts')).lintAll, false);
+  const scope = { ...related1, lintAll: true };
+  const r = harness({ scope });
+  assert.deepEqual(r.calls, ['typecheck', 'vitest:src/a.test.ts', 'node-test:scripts/x.test.mjs', 'lint-full']);
+});
+
+test('建議 1：範圍無法判斷時，仍跑已經算得出的有關測試', () => {
+  const s = decideWith(ch('package.json', 'src/lib/foo.ts'));
+  assert.equal(s.mode, 'unknown');
+  assert.deepEqual(s.vitestFiles, ['src/lib/foo.ts', 'src/guard.guard.test.ts']);
+});
+
+test('建議 4：lint 的副檔名含 .mts 與 .cts', () => {
+  assert.deepEqual(decideWith(ch('scripts/a.mts', 'scripts/b.cts')).lintFiles.sort(), ['scripts/a.mts', 'scripts/b.cts']);
+});
+
+// ---- collectChanges：空白檔名、改名、未追蹤 ----
+function withRepo(fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'verify-scope-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'dev');
+    mkdirSync(path.join(dir, 'src'));
+    writeFileSync(path.join(dir, 'src', 'a b.ts'), '1');
+    writeFileSync(path.join(dir, 'src', 'old.ts'), '1');
+    writeFileSync(path.join(dir, 'keep.txt'), '1');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    git(dir, 'update-ref', 'refs/remotes/origin/dev', 'HEAD');
+    git(dir, 'checkout', '-q', '-b', 'work');
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('collectChanges：檔名有空白也照原樣回報', () => {
+  withRepo((dir) => {
+    writeFileSync(path.join(dir, 'src', 'a b.ts'), '2');
+    writeFileSync(path.join(dir, 'src', 'new file.ts'), '1');
+    const paths = collectChanges(dir).changes.map((c) => c.path).sort();
+    assert.deepEqual(paths, ['src/a b.ts', 'src/new file.ts']);
+  });
+});
+
+test('collectChanges：改名算「舊路徑刪掉、新路徑新增」，改名出 src 因此範圍無法判斷', () => {
+  withRepo((dir) => {
+    mkdirSync(path.join(dir, 'docs'));
+    git(dir, 'mv', 'src/old.ts', 'docs/old.ts');
+    const got = collectChanges(dir);
+    const by = Object.fromEntries(got.changes.map((c) => [c.path, c.deleted]));
+    assert.equal(by['src/old.ts'], true);
+    assert.equal(by['docs/old.ts'], false);
+    assert.equal(decideWith(got.changes).mode, 'unknown');
+  });
+});
+
+test('建議 4：檔案還在、只是從版控取消追蹤時，不當成刪除', () => {
+  withRepo((dir) => {
+    git(dir, 'rm', '-q', '--cached', 'src/old.ts');
+    const by = Object.fromEntries(collectChanges(dir).changes.map((c) => [c.path, c.deleted]));
+    assert.equal(by['src/old.ts'], false);
+  });
+});
+
+test('建議 2：不再有 VERIFY_BASE_REF：環境變數不能改基準，程式與文件也不再提它', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'verify-scope-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'dev');
+    writeFileSync(path.join(dir, 'a.txt'), '1');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    git(dir, 'update-ref', 'refs/remotes/origin/dev', 'HEAD');
+    git(dir, 'checkout', '-q', '-b', 'work');
+    writeFileSync(path.join(dir, 'b.txt'), '1');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'c1');
+    process.env.VERIFY_BASE_REF = 'HEAD';
+    try {
+      // 若環境變數有效，基準變成 HEAD，已提交的 b.txt 不會出現；現在它一定要出現
+      assert.ok(collectChanges(dir).changes.some((c) => c.path === 'b.txt'));
+    } finally {
+      delete process.env.VERIFY_BASE_REF;
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  for (const f of ['verify-scope.mjs', 'verify-local.mjs', '../verify.sh', '../../docs/agents/implementing.md']) {
+    assert.ok(!readFileSync(path.join(here, f), 'utf8').includes('VERIFY_BASE_REF'), f);
+  }
+});
+
+// ---- verify-local：失敗輸出、中止、找不到指令 ----
+const fakeSpawn = (r) => () => r;
+
+test('建議 3：失敗時印原始輸出的最後 20 行', () => {
+  const stdout = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join('\n');
+  const r = realRun({ name: 'vitest', files: ['a.ts'] }, '/x', fakeSpawn({ status: 1, stdout, stderr: '' }));
+  assert.equal(r.status, 1);
+  const lines = r.output.split('\n');
+  assert.ok(lines.includes('line 50') && lines.includes('line 31'));
+  assert.ok(!lines.includes('line 30'));
+});
+
+test('建議 3：vitest 結束碼 0 但沒有 Test Files 也沒有 No test files，視為失敗', () => {
+  const bad = realRun({ name: 'vitest', files: ['a.ts'] }, '/x', fakeSpawn({ status: 0, stdout: 'something odd', stderr: '' }));
+  assert.equal(bad.status, 1);
+  assert.match(bad.output, /沒有印出測試摘要/);
+  assert.equal(realRun({ name: 'vitest', files: ['a.ts'] }, '/x', fakeSpawn({ status: 0, stdout: ' Test Files  1 passed (1)', stderr: '' })).status, 0);
+  assert.equal(realRun({ name: 'vitest', files: ['a.ts'] }, '/x', fakeSpawn({ status: 0, stdout: 'No test files found, exiting with code 0', stderr: '' })).status, 0);
+  assert.equal(judge({ step: { name: 'lint', files: [] }, status: 0, stdout: 'ok', stderr: '' }).status, 0);
+});
+
+test('realRun：子行程被訊號中止時回傳非 0 並寫出訊號', () => {
+  const r = realRun({ name: 'node-test', files: ['a.test.mjs'] }, '/x', fakeSpawn({ status: null, signal: 'SIGKILL', stdout: '', stderr: '' }));
+  assert.equal(r.status, 1);
+  assert.match(r.output, /SIGKILL/);
+});
+
+test('realRun：找不到指令時回傳非 0 並寫出原因', () => {
+  const r = realRun({ name: 'typecheck' }, '/x', fakeSpawn({ status: null, error: new Error('spawn npm ENOENT'), stdout: null, stderr: null }));
+  assert.equal(r.status, 1);
+  assert.match(r.output, /ENOENT/);
+});
+
+test('realRun：用真的 spawn 跑不存在的指令也回傳非 0', () => {
+  const r = realRun({ name: 'node-test', files: ['no-such-file.test.mjs'] }, tmpdir());
+  assert.notEqual(r.status, 0);
+});
+
+test('runVerify：RESULT 行寫 ran=yes 或 ran=no，完成檢查靠它判斷有沒有跑到測試', () => {
+  const none = harness({ scope: { mode: 'none', vitestFiles: [], nodeTests: [], lintFiles: [], reasons: [], message: MSG_NONE } });
+  assert.match(none.out.at(-1), /^RESULT mode=none .*ran=no$/);
+  assert.match(harness({ scope: related1 }).out.at(-1), /ran=yes$/);
+  const empty = [];
+  runVerify({ full: false, scope: { ...related1, nodeTests: [], lintFiles: [] }, run: (s) => ({ status: 0, output: s.name === 'vitest' ? 'No test files found' : '' }), log: (l) => empty.push(l) });
+  assert.match(empty.at(-1), /ran=no$/);
+  assert.match(harness({ full: true, scope: null }).out.at(-1), /ran=yes$/);
+});
+
+// ---- verify.sh：傳遞 --full 與合併結束碼（用假的執行器，不跑完整測試）----
+function verifyShRun({ args = [], fakeRc = 0, ignoredFile = false }) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'verify-sh-'));
+  try {
+    mkdirSync(path.join(dir, 'scripts', 'ci'), { recursive: true });
+    mkdirSync(path.join(dir, 'src'));
+    writeFileSync(path.join(dir, 'scripts', 'verify.sh'), readFileSync(path.join(REPO, 'scripts', 'verify.sh'), 'utf8'), { mode: 0o755 });
+    writeFileSync(path.join(dir, 'scripts', 'ci', 'verify-local.mjs'), `console.log('ARGS ' + process.argv.slice(2).join(' ')); process.exit(Number(process.env.FAKE_RC));`);
+    git(dir, 'init', '-q', '-b', 'work');
+    writeFileSync(path.join(dir, '.gitignore'), 'src/ignored.txt\n');
+    if (ignoredFile) writeFileSync(path.join(dir, 'src', 'ignored.txt'), 'x');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'x');
+    const r = spawnSync('bash', [path.join(dir, 'scripts', 'verify.sh'), ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, CI: 'true', FAKE_RC: String(fakeRc) } });
+    return { status: r.status, out: r.stdout };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('verify.sh：把 --full 傳給 verify-local.mjs，沒有帶就不傳', () => {
+  assert.match(verifyShRun({ args: ['--full'] }).out, /ARGS --full/);
+  assert.match(verifyShRun({}).out, /ARGS \n/);
+});
+
+test('verify.sh：結束碼是執行結果與被忽略檔案檢查的合併，任何一個失敗就非 0', () => {
+  assert.equal(verifyShRun({}).status, 0);
+  assert.equal(verifyShRun({ fakeRc: 1 }).status, 1);
+  assert.notEqual(verifyShRun({ ignoredFile: true }).status, 0);
+  assert.notEqual(verifyShRun({ args: ['--full'], fakeRc: 3, ignoredFile: true }).status, 0);
 });

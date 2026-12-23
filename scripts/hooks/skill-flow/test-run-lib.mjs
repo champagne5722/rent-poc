@@ -38,6 +38,9 @@ function stdoutOf(event) {
   return null;
 }
 
+// verify-local.mjs 印的 `RESULT mode=... ran=no`：這次 verify 沒有跑到任何測試。
+const VERIFY_RAN_NO = /^RESULT mode=\S+.*\bran=no\b/m;
+
 // 測試輸出裡的失敗標記：vitest 的摘要行、node --test 的 `# fail N` 與終端機格式的 `ℹ fail N`。
 const FAIL_MARKERS = [/^\s*Test Files\s.*\bfailed\b/m, /^\s*Tests\s.*\bfailed\b/m, /^# fail [1-9]/m, /^ℹ fail [1-9]/m, /^✖ failing tests:/m];
 
@@ -53,10 +56,15 @@ export function extractRuns(event) {
   if (typeof command !== 'string') return [];
   const failed = event.hook_event_name === 'PostToolUseFailure';
   const out = stdoutOf(event);
+  const background = event?.tool_input?.run_in_background === true;
   const runs = [];
   for (const st of splitStatements(command)) {
     const c = classifyStatement(st.text);
     if (!c) continue;
+    // 背景執行的測試在啟動時就回傳成功，之後失敗不會更新紀錄（#1006）。所以不記，由前景的執行決定結果。
+    if (c.kind === 'test' && background) continue;
+    // verify 的最後一行 RESULT 寫 ran=no 時，一個測試都沒跑到，不能記成測試通過（#1006）。
+    if (c.kind === 'test' && !failed && out !== null && VERIFY_RAN_NO.test(out)) continue;
     let ok = !failed;
     if (ok && c.kind === 'test' && out !== null && FAIL_MARKERS.some((re) => re.test(out))) ok = false;
     runs.push({ kind: c.kind, scope: c.scope, ok });

@@ -1,7 +1,7 @@
 // `npm run verify` 與 `npm run verify:full` 的執行部分（#1006）。範圍由 verify-scope.mjs 算，這裡只照範圍執行並彙整結果。
 //
 // 預設（related）：型別檢查、和這個分支的改動有關的測試、改到的檔案的 lint。
-// --full：型別檢查、完整測試、完整 lint。本機不要求跑，CI 會跑（見 docs/agents/implementing.md）。
+// --full：型別檢查、完整測試、完整 lint。本機與 CI 的分工見 docs/agents/implementing.md。
 // 任何一項失敗，結束碼非 0；其餘項照樣執行，讓一次看到全部的失敗。
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -28,17 +28,40 @@ export function shorten(output, keep) {
   return keep.grep ? lines.filter((l) => keep.grep.test(l)) : lines.slice(-keep.tail);
 }
 
-/** 真實的執行器：回傳 { status, output }。 */
-export function realRun(step, cwd) {
-  const { cmd, args, keep } = commandFor(step);
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  const status = r.status ?? 1;
-  return { status, output: shorten(`${r.stdout ?? ''}\n${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`, keep).join('\n') };
+const TAIL_LINES = 20;
+const tailOf = (text, n) => String(text).split('\n').filter((l) => l.trim() !== '').slice(-n);
+
+/**
+ * 把子行程的結果轉成 { status, output }（純函式，測試直接呼叫）。
+ * - 子行程被訊號中止或找不到指令時，結束碼視為 1，並寫出原因。
+ * - vitest 結束碼 0，輸出卻沒有「Test Files」也沒有「No test files」：視為失敗，不當成通過。
+ * - 失敗時印原始輸出的最後 20 行；通過時只印摘要。
+ */
+export function judge({ step, status, signal, error, stdout, stderr }) {
+  const raw = `${stdout ?? ''}\n${stderr ?? ''}`;
+  const notes = [];
+  let code = status ?? 1;
+  if (error) notes.push(`無法執行：${error.message}`);
+  if (signal) notes.push(`子行程被訊號 ${signal} 中止`);
+  if (code === 0 && (step.name === 'vitest' || step.name === 'test-full') && !/Test Files|No test files/.test(raw)) {
+    code = 1;
+    notes.push('vitest 沒有印出測試摘要（Test Files），視為失敗');
+  }
+  if (code !== 0) return { status: code, output: [...notes, ...tailOf(raw, TAIL_LINES)].join('\n') };
+  return { status: 0, output: shorten(raw, commandFor(step).keep).join('\n') };
+}
+
+/** 真實的執行器：回傳 { status, output }。spawn 可替換，測試用。 */
+export function realRun(step, cwd, spawn = spawnSync) {
+  const { cmd, args } = commandFor(step);
+  const r = spawn(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  return judge({ step, status: r.status, signal: r.signal, error: r.error, stdout: r.stdout, stderr: r.stderr });
 }
 
 /** run(step) → { status, output }。回傳結束碼。 */
 export function runVerify({ full, scope, run, log }) {
   const rc = {};
+  let testsRan = false;
   const step = (name, label, extra = {}) => {
     log(`== ${label}`);
     const r = run({ name, ...extra });
@@ -49,6 +72,7 @@ export function runVerify({ full, scope, run, log }) {
   step('typecheck', 'typecheck');
   if (full) {
     step('test-full', 'test（完整）');
+    testsRan = true;
     step('lint-full', 'lint（完整）');
   } else {
     if (scope.message) log(scope.message);
@@ -56,13 +80,17 @@ export function runVerify({ full, scope, run, log }) {
     if (scope.vitestFiles.length > 0) {
       const r = step('vitest', `test（有關的 ${scope.vitestFiles.length} 個檔）`, { files: scope.vitestFiles });
       if (r.status === 0 && /No test files/.test(r.output ?? '')) log(MSG_NONE);
+      else testsRan = true;
     }
+    if (scope.nodeTests.length > 0) testsRan = true;
     if (scope.nodeTests.length > 0) step('node-test', `node --test（${scope.nodeTests.length} 個檔）`, { files: scope.nodeTests });
-    if (scope.lintFiles.length > 0) step('lint', `lint（改到的 ${scope.lintFiles.length} 個檔）`, { files: scope.lintFiles });
+    if (scope.lintAll) step('lint-full', 'lint（完整：改到 lint 規則）');
+    else if (scope.lintFiles.length > 0) step('lint', `lint（改到的 ${scope.lintFiles.length} 個檔）`, { files: scope.lintFiles });
     else log('== lint：沒有改到要檢查的檔');
   }
   const failed = Object.entries(rc).filter(([, s]) => s !== 0).map(([n]) => n);
-  log(`RESULT mode=${full ? 'full' : scope.mode} ${Object.entries(rc).map(([n, s]) => `${n}=${s}`).join(' ')}`);
+  // ran：有沒有真的跑到測試。完成檢查看這個欄位，沒跑到測試的 verify 不記成測試通過（#1006）
+  log(`RESULT mode=${full ? 'full' : scope.mode} ${Object.entries(rc).map(([n, s]) => `${n}=${s}`).join(' ')} ran=${testsRan ? 'yes' : 'no'}`);
   return failed.length === 0 ? 0 : 1;
 }
 

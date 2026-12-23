@@ -9,7 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { checkCompletion, NO_TESTABLE_RE } from './completion-checks.mjs';
+import { checkCompletion, checkImplement, NO_TESTABLE_RE } from './completion-checks.mjs';
 import { createFileStore, decide, MAX_BLOCKS } from './completion-gate.mjs';
 import { assignmentLogPath } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
@@ -119,7 +119,7 @@ test('完整做完：先失敗後通過、最後一次通過、已開 PR 且先�
 test('真實案例重放：載入了 skill，沒有執行測試就回報完成，擋下並寫出怎麼補', async () => {
   const r = await check({ toolRuns: [PRC('2026-12-03T02:00:00.000Z')] });
   assert.equal(r.ok, false);
-  assert.match(r.missing.join('\n'), /沒有執行過測試.*npm test/);
+  assert.match(r.missing.join('\n'), /沒有執行過測試.*npm run verify/);
   assert.match(r.missing.join('\n'), /先有一次失敗/);
 });
 
@@ -275,4 +275,48 @@ test('fetchPrStateWithGh：gh 不在 PATH 時是 error，不是 missing', async 
   } finally {
     process.env.PATH = saved;
   }
+});
+
+// #1006 審查修正：完成檢查只能一樣嚴或更嚴
+
+const verifyEv = (command, stdout, extra = {}) => ({ ...ev(command, { stdout }), tool_input: { command, ...extra } });
+const VERIFY_RAN = 'RESULT mode=related typecheck=0 vitest=0 lint=0 ran=yes\nRESULT run=0 ignored=0 head=abc1234';
+const VERIFY_NONE = 'RESULT mode=none typecheck=0 lint=0 ran=no\nRESULT run=0 ignored=0 head=abc1234';
+
+test('S8：verify 的輸出顯示沒有跑到任何測試時，不記成測試通過的紀錄', () => {
+  assert.deepEqual(extractRuns(verifyEv('npm run verify', VERIFY_NONE)), []);
+  assert.deepEqual(extractRuns(verifyEv('scripts/heavy.sh verify scripts/verify.sh', VERIFY_NONE)), []);
+  assert.deepEqual(extractRuns(verifyEv('npm run verify', VERIFY_RAN)), [{ kind: 'test', scope: 'partial', ok: true }]);
+  // 沒有 RESULT 行（輸出被截斷或格式不認得）時照舊記錄，不放寬也不多擋
+  assert.equal(extractRuns(verifyEv('npm run verify', 'whatever'))[0].ok, true);
+  // 失敗的 verify 照樣記成失敗
+  assert.equal(extractRuns(ev('npm run verify', { failed: true }))[0].ok, false);
+});
+
+test('S8：沒跑到測試的 verify 不能讓「沒有執行過測試」的檢查通過', async () => {
+  const runs = extractRuns(verifyEv('npm run verify', VERIFY_NONE)).map((r, i) => ({ ...r, ts: i }));
+  const out = await checkImplement({ skills: ['implement'], report: '產出物：#1', source: 'worker', repo: 'o/r', fetchPrState: async () => 'pr', runs, loadTimes: { pr: 1 } });
+  assert.ok(out.missing.some((m) => m.includes('沒有執行過測試')));
+});
+
+test('S9：背景執行的測試指令不記成通過，前景的照舊', () => {
+  assert.deepEqual(extractRuns(verifyEv('npm test', undefined, { run_in_background: true })), []);
+  assert.deepEqual(extractRuns(verifyEv('node --test a.test.mjs', '# fail 0', { run_in_background: true })), []);
+  assert.deepEqual(extractRuns(verifyEv('npm run verify', VERIFY_RAN, { run_in_background: true })), []);
+  assert.equal(extractRuns(verifyEv('npm test', ' Test Files  1 passed (1)', { run_in_background: false }))[0].ok, true);
+  // 型別檢查與 PR 不受影響
+  assert.equal(extractRuns(verifyEv('npm run typecheck', undefined, { run_in_background: true }))[0].kind, 'typecheck');
+});
+
+test('S9：先前景失敗、再背景重跑，最後一次測試仍是失敗', async () => {
+  const runs = [...extractRuns(ev('npm test', { failed: true })), ...extractRuns(verifyEv('npm test', '', { run_in_background: true }))].map((r, i) => ({ ...r, ts: i }));
+  const out = await checkImplement({ skills: ['implement'], report: '產出物：#1', source: 'worker', repo: 'o/r', fetchPrState: async () => 'pr', runs, loadTimes: { pr: 1 } });
+  assert.ok(out.missing.some((m) => m.includes('最後一次測試沒有通過')));
+});
+
+test('S7：沒有執行過測試的訊息叫人跑 npm run verify', async () => {
+  const out = await checkImplement({ skills: ['implement'], report: '產出物：#1', source: 'worker', repo: 'o/r', fetchPrState: async () => 'pr', runs: [], loadTimes: { pr: 1 } });
+  const msg = out.missing.find((m) => m.includes('沒有執行過測試'));
+  assert.ok(msg.includes('npm run verify'));
+  assert.ok(!msg.includes('回報前再執行一次 `npm test`'));
 });

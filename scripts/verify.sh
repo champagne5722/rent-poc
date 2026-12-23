@@ -2,7 +2,7 @@
 # 用法：scripts/verify.sh [--full]（在要驗證的 worktree 根目錄執行，或 npm run verify、npm run verify:full）
 # 預設（npm run verify）：型別檢查、和這個分支的改動有關的測試、改到的檔案的 lint、被 .gitignore 排除的檔案檢查。
 #   範圍由 scripts/ci/verify-scope.mjs 算，「改動」含已提交與還沒提交的。算不出範圍時印出訊息並至少跑改到的測試檔。
-# --full（npm run verify:full）：型別檢查、完整測試、完整 lint、被忽略檔案檢查。本機不要求跑，CI 會跑（#1006）。
+# --full（npm run verify:full）：型別檢查、完整測試、完整 lint、被忽略檔案檢查（#1006）。分工見 docs/agents/implementing.md。
 # 任何一項失敗就回傳非 0。整段只佔一個排程名額（成本 4 GB），內部的 npm script 因為重入不再排隊。
 set -u
 export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH

@@ -21,7 +21,7 @@
 # 行為：
 # - CI=true 時直接執行命令，不排隊。
 # - 命令已經在排程內執行時（環境變數 HEAVY_HELD 指向還活著的排程行程），內層直接執行，不再排隊也不重複計成本。
-# - 預算不夠就等，每 30 秒印一行。等超過 8 分鐘回傳 75，呼叫端稍後再試，不要繞過。
+# - 預算不夠就等，每 30 秒印一行。等超過 8 分鐘回傳 75。不要繞過排程；回傳 75 兩次就不再重試，推送後由 CI 驗（規則在 docs/agents/implementing.md）。
 # - 放行前，系統空閒記憶體低於 35% 就再等，最多 2 分鐘。仍低於 25% 回傳 76，停下來回報。
 #   這項檢查只在有 memory_pressure 指令的 macOS 上進行。
 # - 放行前，資料磁碟的可用空間低於 10 GB 就等，最多 2 分鐘，仍不足回傳 77，停下來回報（#1007）。
@@ -192,7 +192,7 @@ while true; do
   fi
   sleep "$POLL"; waited=$((waited + POLL))
   if [ "$waited" -ge "$QUEUE_TIMEOUT" ]; then
-    echo "heavy.sh：等了 ${waited} 秒仍沒有預算。稍後再試，不要繞過。" >&2
+    echo "heavy.sh：等了 ${waited} 秒仍沒有預算。不要繞過排程；回傳 75 兩次就不再重試，推送後由 CI 驗，並在回報寫明（docs/agents/implementing.md）。" >&2
     exit 75
   fi
 done

@@ -1,18 +1,21 @@
 // `npm run verify` 的範圍判斷（#1006）：這個分支的改動（已提交加還沒提交）要跑哪些測試、lint 哪些檔。
 //
-// 為什麼：本機只有 16 GB，完整 vitest 要占一個排程名額很久；完整測試交給 CI（見 docs/agents/implementing.md）。
+// 為什麼：本機只有 16 GB，完整 vitest 要占一個排程名額很久（分工見 docs/agents/implementing.md）。
 // 共用的部分：改動的檔 → 測試的對應，直接用 CI 的 test-related 工作用的 affected.mjs 的 relatedInputs，不另寫一套。
+// 和 CI 不同的地方：verify 用在所有改動，所以不只改畫面時，relatedInputs 多收 src/app/api 與 src/lib/pg 的讀檔測試（includeApiPg）。
 //
 // 結果的 mode：
 // - related：算得出範圍。跑 vitestFiles（vitest related）、nodeTests（node --test）。
 // - none：沒有任何相關的測試。印出 MSG_NONE，結束碼 0。
-// - unknown：算不出範圍（共用設定、資料庫結構、測試環境、沒有對應測試的 scripts 程式，或改動清單讀不到）。
-//   印出 MSG_UNKNOWN，至少跑改到的測試檔。
+// - unknown：算不出範圍（共用設定、資料庫結構、測試環境、被刪掉的程式、沒有對應測試的 scripts 程式，或改動清單讀不到）。
+//   印出 MSG_UNKNOWN，並照跑已經算得出的有關測試與改到的測試檔。
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CODE, classifyPath } from './plan.mjs';
+import { parseNameStatus, relatedInputs } from './affected.mjs';
+import { nodeReaders } from './node-readers.mjs';
+import { CODE, HARNESS, classifyPath, isUiOnly } from './plan.mjs';
 
 export const MSG_NONE = '沒有相關的測試';
 export const MSG_UNKNOWN = '範圍無法判斷，完整測試交給合併前檢查';
@@ -32,13 +35,16 @@ const APP_SOURCE = /^(src|e2e|eslint-rules)\//;
 const VITEST_TEST = /^(src|eslint-rules)\/.*\.test\.tsx?$/;
 const NODE_TEST = /^scripts\/.*\.test\.mjs$/;
 const SCRIPT_CODE = /^scripts\/.*\.(mjs|js|sh|ts)$/;
-const LINTABLE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
+const LINTABLE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
+// 改到 lint 規則本身：每個檔都可能受影響，所以跑完整 lint
+const LINT_RULES = /^(eslint-rules\/|eslint\.config\.mjs$)/;
 
 /**
- * changes：[{ path, deleted }]。related(changes)：回傳交給 vitest related 的路徑（affected.mjs 的 relatedInputs）。exists(path)：檔案是否存在。
- * 回傳 { mode, vitestFiles, nodeTests, lintFiles, reasons, message }。
+ * changes：[{ path, deleted }]。related(changes, { includeApiPg })：回傳交給 vitest related 的路徑（affected.mjs 的 relatedInputs）。
+ * exists(path)：檔案是否存在。nodeReaders(path)：會匯入或讀到這個檔的 node 測試（node-readers.mjs）。
+ * 回傳 { mode, vitestFiles, nodeTests, lintFiles, lintAll, reasons, message }。
  */
-export function decideScope({ changes, related, exists }) {
+export function decideScope({ changes, related, exists, nodeReaders = () => [] }) {
   const reasons = [];
   const testFiles = [];
   const nodeTests = new Set();
@@ -46,33 +52,56 @@ export function decideScope({ changes, related, exists }) {
   for (const { path: file, deleted } of changes) {
     const shared = SHARED.find((s) => s.re.test(file));
     if (shared) { reasons.push(`${file} 是${shared.why}`); }
-    if (deleted) continue;
-    if (VITEST_TEST.test(file)) { testFiles.push(file); continue; }
-    if (NODE_TEST.test(file)) { nodeTests.add(file); continue; }
-    if (shared) continue;
-    if (SCRIPT_CODE.test(file)) {
+    const category = classifyPath(file).category;
+    const isTest = VITEST_TEST.test(file) || NODE_TEST.test(file);
+    // 刪掉程式類的檔（含改名出 src）：影響哪些測試看不出來。刪掉測試檔只影響它自己
+    if (deleted && (category === CODE || SCRIPT_CODE.test(file)) && !isTest && !shared) reasons.push(`${file} 被刪掉或改名，影響哪些測試判斷不了`);
+    if (!deleted) {
+      if (VITEST_TEST.test(file)) { testFiles.push(file); needsRelated = true; continue; }
+      if (NODE_TEST.test(file)) { nodeTests.add(file); continue; }
+    } else if (isTest) continue;
+    // scripts 與工作習慣環境（skill-map.json、README、.claude、docs/agents、AGENTS.md）：沒有 CI 的 test-related 可用，
+    // 跑同名測試加上會匯入或讀到它的 node 測試
+    if (/^scripts\//.test(file) || category === HARNESS) {
+      const found = new Set();
+      try {
+        for (const t of nodeReaders(file)) found.add(t);
+      } catch (error) {
+        reasons.push(`${file}：找會讀到它的測試時失敗：${error.message}`);
+        continue;
+      }
       const sibling = file.replace(/\.(mjs|js|ts)$/, '.test.mjs');
-      if (sibling !== file && exists(sibling)) nodeTests.add(sibling);
-      else reasons.push(`${file} 沒有對應的測試檔`);
+      if (!deleted && sibling !== file && exists(sibling)) found.add(sibling);
+      const shell = file.replace(/\.sh$/, '.test.sh');
+      if (shell !== file && exists(shell)) reasons.push(`${file} 有 shell 測試 ${shell}，verify 不跑它`);
+      for (const t of found) nodeTests.add(t);
+      if (shared || deleted || category !== CODE) continue;
+      if (found.size === 0) reasons.push(SCRIPT_CODE.test(file) ? `${file} 沒有對應的測試檔` : `${file} 判斷不了影響哪些測試`);
       continue;
     }
-    if (classifyPath(file).category !== CODE) continue;
+    if (deleted || shared) continue;
+    if (category !== CODE) continue;
     if (APP_SOURCE.test(file)) needsRelated = true;
     else if (!/^public\//.test(file)) reasons.push(`${file} 判斷不了影響哪些測試`);
   }
   const lintFiles = changes.filter((c) => !c.deleted && LINTABLE.test(c.path)).map((c) => c.path);
+  const lintAll = changes.some((c) => LINT_RULES.test(c.path));
   let vitestFiles = [...new Set(testFiles)];
-  const base = { nodeTests: [...nodeTests], lintFiles, reasons };
-  if (reasons.length > 0) return { mode: 'unknown', vitestFiles, message: MSG_UNKNOWN, ...base };
   if (needsRelated) {
     try {
-      vitestFiles = [...new Set([...related(changes), ...testFiles])];
+      // 只改畫面時和 CI 一樣略過 api 與 pg 目錄的讀檔測試；其餘的改動都收進來
+      const includeApiPg = !isUiOnly(changes.map((c) => c.path));
+      // 共用設定與測試環境的檔不交給 related：它會選到幾乎所有測試（含要真實資料庫的），這類改動交給 CI 補
+      const inputs = changes.filter((c) => !SHARED.some((x) => x.re.test(c.path)));
+      vitestFiles = [...new Set([...related(inputs, { includeApiPg }), ...testFiles])];
     } catch (error) {
-      return { mode: 'unknown', vitestFiles: [...new Set(testFiles)], message: MSG_UNKNOWN, ...base, reasons: [`算有關的測試時失敗：${error.message}`] };
+      reasons.push(`算有關的測試時失敗：${error.message}`);
     }
   }
-  if (vitestFiles.length === 0 && nodeTests.size === 0) return { mode: 'none', vitestFiles, message: MSG_NONE, ...base };
-  return { mode: 'related', vitestFiles, message: null, ...base };
+  const base = { vitestFiles, nodeTests: [...nodeTests], lintFiles, lintAll, reasons };
+  if (reasons.length > 0) return { mode: 'unknown', message: MSG_UNKNOWN, ...base };
+  if (vitestFiles.length === 0 && nodeTests.size === 0) return { mode: 'none', message: MSG_NONE, ...base };
+  return { mode: 'related', message: null, ...base };
 }
 
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -80,14 +109,13 @@ const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', ma
 /**
  * 這個分支相對 origin/dev 的改動：已提交、已暫存、未暫存與未追蹤的檔。
  * base 取 HEAD 與 origin/dev 的共同祖先，所以併入 dev 之後 dev 的改動不算在內。
+ * 改名算「舊路徑刪掉、新路徑新增」。檔案還在磁碟上、只是不在版控裡的，不當成刪除。
  * 回傳 { ok: true, changes } 或 { ok: false, reason }。
  */
-export function collectChanges(root, ref = 'origin/dev') {
+export function collectChanges(root, ref = 'origin/dev', fileExists = (p) => existsSync(path.join(root, p))) {
   try {
     const base = git(root, ['merge-base', 'HEAD', ref]).trim();
-    const changes = [];
-    const parts = git(root, ['diff', '--name-status', '--no-renames', '-z', base]).split('\0').filter(Boolean);
-    for (let i = 0; i + 1 < parts.length; i += 2) changes.push({ path: parts[i + 1], deleted: parts[i] === 'D' });
+    const changes = parseNameStatus(git(root, ['diff', '--name-status', '--no-renames', '-z', base])).map((c) => (c.deleted && fileExists(c.path) ? { ...c, deleted: false } : c));
     const seen = new Set(changes.map((c) => c.path));
     for (const p of git(root, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean)) {
       if (!seen.has(p)) changes.push({ path: p, deleted: false });
@@ -98,13 +126,16 @@ export function collectChanges(root, ref = 'origin/dev') {
   }
 }
 
-/** 真實環境的範圍：讀 git，用 affected.mjs 算有關的測試。 */
+/** 真實環境的範圍：讀 git，用 affected.mjs 算有關的測試。基準固定是 origin/dev，不接受環境變數覆寫。 */
 export async function computeScope(root) {
-  // VERIFY_BASE_REF：量測或除錯時改基準（例如 HEAD 代表只看還沒提交的改動）。預設 origin/dev
-  const got = collectChanges(root, process.env.VERIFY_BASE_REF || undefined);
-  if (!got.ok) return { mode: 'unknown', vitestFiles: [], nodeTests: [], lintFiles: [], reasons: [got.reason], message: MSG_UNKNOWN };
-  const { relatedInputs } = await import('./affected.mjs');
-  return decideScope({ changes: got.changes, related: (changes) => relatedInputs({ root, changes }), exists: (p) => existsSync(path.join(root, p)) });
+  const got = collectChanges(root);
+  if (!got.ok) return { mode: 'unknown', vitestFiles: [], nodeTests: [], lintFiles: [], lintAll: false, reasons: [got.reason], message: MSG_UNKNOWN };
+  return decideScope({
+    changes: got.changes,
+    related: (changes, opts) => relatedInputs({ root, changes, ...opts }),
+    exists: (p) => existsSync(path.join(root, p)),
+    nodeReaders: nodeReaders(root),
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
