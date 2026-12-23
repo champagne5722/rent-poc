@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { roster, row } from '@/lib/ownership/outcome-cases';
 import { DATA_DIR } from '@/lib/db';
-import { defaultManagementStatusAnnex } from '@/lib/status-annex';
+import { filledManagementAnnexWithContent } from '@/lib/management-notice-fixtures';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -118,8 +118,8 @@ function fillBody(unitId: string) {
         optionalItems: [],
         reviewDays: 3,
       },
-      units: { [unitId]: { hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
-      statusAnnex: { ...defaultManagementStatusAnnex(), rows: defaultManagementStatusAnnex().rows.map((row) => ({ ...row, status: 'normal' as const })) },
+      units: { [unitId]: { lotNo: '示範段 1 地號', totalArea: 45.5, mainBuilding: '五層 45.5 平方公尺，用途住家', hasParking: false, hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
+      statusAnnex: filledManagementAnnexWithContent(),
     },
   };
 }
@@ -235,6 +235,25 @@ describe('送簽到完成', () => {
     const stored = (await json(await getContract(req('GET'), ctx(id)))).data.fields;
     expect(stored.mandatorContact ?? {}).toEqual({});
     expect((await json(await send(req('POST'), ctx(id)))).code).toBe('mandator_contact_required');
+  });
+
+  it('#1313：現況確認書選已記載而備註空白、地號沒填：送簽被擋下並指出項目；補上後可以送簽', async () => {
+    const { id, propertyId } = await ready();
+    const body = fillBody(propertyId);
+    const annex = body.fields.statusAnnex;
+    const blank = { ...annex, rows: annex.rows.map((row) => (row.id === 'layout' ? { ...row, note: '' } : row)) };
+    const noLot = { [propertyId]: { ...body.fields.units[propertyId], lotNo: '' } };
+    expect((await putContract(req('PUT', { fields: { statusAnnex: blank, units: noLot } }), ctx(id))).status).toBe(200);
+    const { res } = await checkThenSend(id);
+    expect(res.status).toBe(400);
+    const error = (await json(res)).error as string;
+    expect(error).toContain('現況確認書「建物型態與現況格局」選了「已記載」，請填寫內容');
+    expect(error).toContain('的基地坐落地號');
+    // 備註 200 字可以存，201 字被擋下
+    const longNote = (n: number) => ({ ...annex, rows: annex.rows.map((row) => (row.id === 'layout' ? { ...row, note: '格'.repeat(n) } : row)) });
+    expect((await putContract(req('PUT', { fields: { statusAnnex: longNote(201) } }), ctx(id))).status).toBe(400);
+    expect((await putContract(req('PUT', { fields: { statusAnnex: longNote(200), units: body.fields.units } }), ctx(id))).status).toBe(200);
+    expect((await json(await send(req('POST'), ctx(id)))).error ?? '').not.toContain('現況確認書');
   });
 
   it('委託人填完之後，業者存檔不會蓋掉委託人填的值，業者讀得到', async () => {

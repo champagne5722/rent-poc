@@ -3,11 +3,27 @@
 // 「有無違建」的正常是「無」，「滲漏水」的有瑕疵是「有」。純資料與純函式，沒有 fs，client 端也能引用。
 // 改項目時把 MANAGEMENT_STATUS_ANNEX_VERSION 加一，已存的內容不回溯。
 
+import { closesManagementBlanks } from '../management-notice';
+import type { TemplateBinding } from '../types';
 import { STATUS_ANNEX_NOTE_MAX, STATUS_ANNEX_STATUS_LABELS, STATUS_ANNEX_UNFILLED_LABEL } from './items';
 import type { StatusAnnex, StatusAnnexStatus } from './types';
 
 /** 委託管理現況確認書的項目清單版本。與租賃的現況確認附件分開編版。 */
 export const MANAGEMENT_STATUS_ANNEX_VERSION = 1;
+
+/** 範本 v5 起（#1313）的現況確認書版本：選「已記載」必須寫內容，備註上限放寬。已存的 v1 內容不回溯。 */
+export const MANAGEMENT_STATUS_ANNEX_CONTENT_VERSION = 2;
+
+/**
+ * 範本 v5 起，現況確認書備註的字數上限。公告要求記載的內容（建物格局、車位種類編號、管理費金額、附屬設備清單）
+ * 一項常常超過 30 字；200 字約是一項 12 行，附件表格接到下一頁也放得下。
+ */
+export const MANAGEMENT_STATUS_ANNEX_NOTE_MAX = 200;
+
+/** 這份合約的現況確認書備註字數上限：範本 v5 起 200 字，之前維持 30 字（已建立的合約版面不變）。 */
+export function managementStatusAnnexNoteMax(binding?: TemplateBinding): number {
+  return binding && closesManagementBlanks(binding) ? MANAGEMENT_STATUS_ANNEX_NOTE_MAX : STATUS_ANNEX_NOTE_MAX;
+}
 
 export interface ManagementStatusAnnexItemDef {
   /** 項目識別字，也是列的 id。 */
@@ -36,10 +52,10 @@ export const MANAGEMENT_STATUS_ANNEX_ITEMS: readonly ManagementStatusAnnexItemDe
 
 const ITEM_BY_ID = new Map(MANAGEMENT_STATUS_ANNEX_ITEMS.map((item) => [item.id, item]));
 
-/** 預設內容：每一項都尚未填狀態，標籤與版本在此快照。 */
-export function defaultManagementStatusAnnex(): StatusAnnex {
+/** 預設內容：每一項都尚未填狀態，標籤與版本在此快照。帶 `binding` 且範本是 v5 以上時用新版本。 */
+export function defaultManagementStatusAnnex(binding?: TemplateBinding): StatusAnnex {
   return {
-    version: MANAGEMENT_STATUS_ANNEX_VERSION,
+    version: binding && closesManagementBlanks(binding) ? MANAGEMENT_STATUS_ANNEX_CONTENT_VERSION : MANAGEMENT_STATUS_ANNEX_VERSION,
     kind: 'management',
     rows: MANAGEMENT_STATUS_ANNEX_ITEMS.map((item) => ({ id: item.id, label: item.label, status: null, note: '' })),
   };
@@ -52,9 +68,19 @@ export function managementStatusLabel(rowId: string, status: StatusAnnexStatus |
   return item?.statusLabels[status] ?? STATUS_ANNEX_STATUS_LABELS[status];
 }
 
-/** 完整性檢查，回傳全部問題。沒有內容視為全部未填。送簽前的必填檢核用它。 */
-export function managementStatusAnnexIssues(annex: StatusAnnex | undefined): string[] {
+/** 選這個項目的正常狀態時，公告要求寫出內容（用字是「已記載」的項目）。 */
+export function requiresContentWhenNormal(rowId: string): boolean {
+  return ITEM_BY_ID.get(rowId)?.statusLabels.normal === '已記載';
+}
+
+/**
+ * 完整性檢查，回傳全部問題。沒有內容視為全部未填。送簽前的必填檢核用它。
+ * @param binding 合約的範本綁定。範本 v5 起，選「已記載」的項目必須寫內容，備註上限依 `managementStatusAnnexNoteMax`。沒帶照 v4 以下。
+ */
+export function managementStatusAnnexIssues(annex: StatusAnnex | undefined, binding?: TemplateBinding): string[] {
   const rows = (annex ?? defaultManagementStatusAnnex()).rows;
+  const closed = !!binding && closesManagementBlanks(binding);
+  const noteMax = managementStatusAnnexNoteMax(binding);
   const issues: string[] = [];
   const known = new Set(rows.map((r) => r.id));
   const missingItems = MANAGEMENT_STATUS_ANNEX_ITEMS.filter((item) => !known.has(item.id));
@@ -68,8 +94,11 @@ export function managementStatusAnnexIssues(annex: StatusAnnex | undefined): str
     } else if (row.status === 'defect' && row.note.trim() === '') {
       issues.push(`現況確認書「${row.label}」選了「${managementStatusLabel(row.id, 'defect')}」，請填備註說明`);
     }
-    if (row.note.length > STATUS_ANNEX_NOTE_MAX) {
-      issues.push(`現況確認書「${row.label}」的備註不得超過 ${STATUS_ANNEX_NOTE_MAX} 字`);
+    if (closed && row.status === 'normal' && requiresContentWhenNormal(row.id) && row.note.trim() === '') {
+      issues.push(`現況確認書「${row.label}」選了「${managementStatusLabel(row.id, 'normal')}」，請填寫內容`);
+    }
+    if (row.note.length > noteMax) {
+      issues.push(`現況確認書「${row.label}」的備註不得超過 ${noteMax} 字`);
     }
   }
   return issues;

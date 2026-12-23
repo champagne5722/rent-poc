@@ -138,3 +138,56 @@ describe('承租人欄位（#1281）', () => {
     expect(buildDraftSpec(c, null).readouts.find((r) => r.id === 'parties')!.note).toBe('合約已離開草稿，當事人不能修改。');
   });
 });
+
+// #1313：委託管理的租賃單位標示在草稿能填，送簽前缺的項目連到欄位。
+describe('委託管理的標示欄位（#1313）', () => {
+  const idsOf = (c: Contract) => specFields(buildDraftSpec(c, ITEMS)).map((f) => f.path.join('.'));
+  const withUnit = (patch: Record<string, unknown>, version = 5) => {
+    const base = draft('management');
+    return { ...base, fields: { ...base.fields, templateVersion: version, units: { P1: { hasEncumbrance: false, ...patch } } } } as unknown as Contract;
+  };
+
+  it('每個租賃單位有地號、總面積、主建物、附屬建物、共有部分、車位有無，選有車位時多出汽車與機車車位數', () => {
+    expect(idsOf(withUnit({}))).toEqual(expect.arrayContaining(['units.P1.lotNo', 'units.P1.totalArea', 'units.P1.mainBuilding', 'units.P1.accessoryBuilding', 'units.P1.commonPart', 'units.P1.hasParking']));
+    const visible = (c: Contract) =>
+      specFields(buildDraftSpec(c, ITEMS))
+        .filter((f) => !f.visible || f.visible(c.fields as never))
+        .map((f) => f.path.join('.'));
+    expect(visible(withUnit({}))).not.toContain('units.P1.parkingCars');
+    expect(visible(withUnit({ hasParking: true }))).toEqual(expect.arrayContaining(['units.P1.parkingCars', 'units.P1.parkingMotorcycles']));
+  });
+
+  it('剛建立的 v5 草稿：地號、面積、車位的缺項都連得到欄位', () => {
+    const contract = withUnit({});
+    const missing = missingFieldsForSendOf(contract, { mandateItems: ITEMS });
+    for (const label of ['一號房的基地坐落地號', '一號房的專有部分面積共計', '一號房的主建物面積與用途', '一號房有無車位']) {
+      expect(missing, label).toContain(label);
+      expect(blockerAnchor(contract, ITEMS, `${label}還沒填`), label).not.toBeNull();
+    }
+    expect(blockerAnchor(contract, ITEMS, '一號房的基地坐落地號還沒填')).toBe('f-units-P1-lotNo');
+  });
+
+  it('選有車位後的缺項與格式問題也連得到欄位', () => {
+    const contract = withUnit({ hasParking: true, parkingCars: 0, parkingMotorcycles: 0, totalArea: 0 });
+    const labels = [...missingFieldsForSendOf(contract, { mandateItems: ITEMS })].filter((l) => l.includes('一號房'));
+    expect(labels).toContain('一號房選了有車位，汽車與機車車位數不可都是 0');
+    expect(labels).toContain('一號房的專有部分面積共計（須大於 0）');
+    for (const label of labels) {
+      if (label.includes('他項') || label.includes('建號') || label.includes('權利範圍') || label.includes('查封') || label.includes('委託管理範圍')) continue;
+      expect(blockerAnchor(contract, ITEMS, `${label}還沒填`), label).not.toBeNull();
+    }
+  });
+
+  it('v5：地號、面積、主建物、車位有無是必填，附屬建物與共有部分是選填；v4 以下全部是選填', () => {
+    const fieldOf = (c: Contract, key: string) => specFields(buildDraftSpec(c, ITEMS)).find((f) => f.path.join('.') === `units.P1.${key}`)!;
+    for (const key of ['lotNo', 'totalArea', 'mainBuilding', 'hasParking']) expect(fieldOf(withUnit({}), key).optional, key).toBeFalsy();
+    for (const key of ['accessoryBuilding', 'commonPart']) expect(fieldOf(withUnit({}), key).optional, key).toBe(true);
+    for (const key of ['lotNo', 'totalArea', 'mainBuilding', 'hasParking', 'accessoryBuilding', 'commonPart']) expect(fieldOf(withUnit({}, 4), key).optional, key).toBe(true);
+  });
+
+  it('現況確認書欄位帶備註字數上限：v5 是 200 字，v4 是 30 字', () => {
+    const annexOf = (c: Contract) => specFields(buildDraftSpec(c, ITEMS)).find((f) => f.kind === 'status-annex')!;
+    expect(annexOf(withUnit({})).max).toBe(200);
+    expect(annexOf(withUnit({}, 4)).max).toBe(30);
+  });
+});

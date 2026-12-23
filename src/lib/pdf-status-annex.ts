@@ -25,6 +25,11 @@ export interface StatusAnnexDrawOptions {
   intro?: string;
   /** 一列的狀態文字。沒傳用共用的狀態用字。 */
   statusText?: (row: StatusAnnex['rows'][number]) => string;
+  /**
+   * 表格排不下時接到下一頁、每頁重畫表頭（#1313，委託管理範本 v5 的長備註）。簽章欄仍固定在最後一頁的頁底，每一頁的表格都停在簽章欄上方。
+   * 沒傳或 false：全部排在同一頁，備註字數上限讓它一定放得下（租賃、轉租與委託管理 v4 以下的版面不變）。
+   */
+  paginate?: boolean;
 }
 
 /**
@@ -54,7 +59,12 @@ export function drawStatusAnnex(
       : row.status === null
         ? STATUS_ANNEX_UNFILLED_LABEL
         : STATUS_ANNEX_STATUS_LABELS[row.status];
-    w.tableRow([row.label, status, row.note.trim() || '—'], { widths });
+    const cells = [row.label, status, row.note.trim() || '—'];
+    if (options.paginate && w.y - w.rowHeight(cells, BODY_SIZE, widths) < statusAnnexSignTop()) {
+      w.addPage();
+      w.tableRow(STATUS_ANNEX_COLUMNS, { head: true, widths });
+    }
+    w.tableRow(cells, { widths });
   }
 
   // 頁底固定的執業人員簽署欄

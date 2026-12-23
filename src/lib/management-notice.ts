@@ -23,6 +23,17 @@ export function usesManagementNotice(binding: TemplateBinding): boolean {
   return boundTemplateVersion(binding) >= MANAGEMENT_NOTICE_SINCE_VERSION;
 }
 
+/**
+ * 委託管理範本從這個版本起（#1313），標示的地號、專有部分面積、車位送簽前必填，
+ * 沒有附屬建物與共有部分時條文印「無」，現況確認書選「已記載」必須寫內容。v4 以下的條文、檢核與版面不變（ADR-0005）。
+ */
+export const MANAGEMENT_BLANKS_CLOSED_SINCE_VERSION = 5;
+
+/** 這份合約是否適用 v5 的規則：送簽前不留空白、條文不印「未填」就能送簽。 */
+export function closesManagementBlanks(binding: TemplateBinding): boolean {
+  return boundTemplateVersion(binding) >= MANAGEMENT_BLANKS_CLOSED_SINCE_VERSION;
+}
+
 /** 平台沒有、委託人也還沒填的欄位，條文印這個詞，不留空白讓人事後補寫。 */
 export const UNFILLED_TEXT = '未填';
 
@@ -153,16 +164,24 @@ function parkingText(mark: ManagementUnitMark): string {
   return `有（汽車停車位 ${cars}、機車停車位 ${motorcycles}）`;
 }
 
-/** 一個租賃單位的標示一行：門牌、建號、權利範圍、面積、主附建物、共有部分、車位、他項權利與查封登記。 */
-export function unitMarkText(item: Pick<MandateItem, 'propertyName' | 'propertyAddress'>, mark: ManagementUnitMark): string {
+/** 附屬建物與共有部分是公告「如有」才記載的項目：v5 起沒填就是沒有，印「無」。 */
+function orNone(value: string | undefined, none: boolean): string {
+  return none && !(value && value.trim()) ? '無' : orUnfilled(value);
+}
+
+/**
+ * 一個租賃單位的標示一行：門牌、建號、權利範圍、面積、主附建物、共有部分、車位、他項權利與查封登記。
+ * @param noneWhenBlank 範本 v5 起 true：附屬建物與共有部分沒填印「無」。
+ */
+export function unitMarkText(item: Pick<MandateItem, 'propertyName' | 'propertyAddress'>, mark: ManagementUnitMark, noneWhenBlank = false): string {
   const scope = mark.rightsScope ? rightsScopeText(mark.rightsScope) : UNFILLED_TEXT;
   const encumbrance =
     mark.hasEncumbrance === true ? `有，權利種類：${orUnfilled(mark.encumbranceKinds)}` : yesNo(mark.hasEncumbrance, '有', '無');
   return [
     `${item.propertyName}，門牌：${orUnfilled(item.propertyAddress)}（基地坐落地號：${orUnfilled(mark.lotNo)}）。`,
     `專有部分建號：${orUnfilled(mark.buildingNo)}，權利範圍：${scope}，面積共計：${areaText(mark.totalArea)}。`,
-    `主建物：${orUnfilled(mark.mainBuilding)}。附屬建物：${orUnfilled(mark.accessoryBuilding)}。`,
-    `共有部分：${orUnfilled(mark.commonPart)}。車位：${parkingText(mark)}。`,
+    `主建物：${orUnfilled(mark.mainBuilding)}。附屬建物：${orNone(mark.accessoryBuilding, noneWhenBlank)}。`,
+    `共有部分：${orNone(mark.commonPart, noneWhenBlank)}。車位：${parkingText(mark)}。`,
     `他項權利：${encumbrance}。查封登記：${yesNo(mark.hasSeizure, '有', '無')}。`,
   ].join('');
 }

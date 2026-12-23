@@ -16,6 +16,21 @@ export function filledManagementAnnex(): StatusAnnex {
   return { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const, note: '' })) };
 }
 
+/** 範本 v5 起的備註內容（#1313）：選「已記載」的項目必須寫出公告要求的內容。 */
+const RECORDED_NOTES: Record<string, string> = {
+  layout: '三房兩廳一衛，格局方正，客廳面向南側',
+  parking: '地下一樓平面式汽車車位，編號 B1-23，有獨立權狀',
+  bylaws: '規約禁止飼養大型犬，垃圾須於每晚八點後投放',
+  fees: '管理費每月新臺幣 1,800 元，停車位管理費每月新臺幣 500 元',
+  equipment: '冷氣二台、冰箱一台、洗衣機一台、熱水器一台',
+};
+
+/** 現況確認書全部填完，選「已記載」的項目都寫了內容。範本 v5 的測試用。 */
+export function filledManagementAnnexWithContent(): StatusAnnex {
+  const annex = defaultManagementStatusAnnex({ templateVersion: 5 });
+  return { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const, note: RECORDED_NOTES[row.id] ?? '' })) };
+}
+
 /** 契約全文的交付日（合約的 review_delivered_on，MIL-242）。條文與 PDF 的測試用它。不在 `fields` 裡。 */
 export const NOTICE_REVIEW_DELIVERED_ON = '2026-12-20';
 
@@ -113,4 +128,22 @@ export const NOTICE_PRACTITIONERS = {
     title: '租賃住宅管理人員',
     entityName: '北辰租賃住宅管理股份有限公司',
   },
+};
+
+/**
+ * 範本 v5（#1313）、單獨所有、全部欄位填完。
+ * 大安套房沒有附屬建物與共有部分：留空，條文印「無」，不擋送簽。
+ */
+export const NOTICE_FIELDS_V5: ManagementContractFields = {
+  ...NOTICE_FIELDS,
+  templateVersion: 5,
+  units: {
+    ...NOTICE_FIELDS.units,
+    '9': {
+      ...NOTICE_FIELDS.units?.['9'],
+      totalArea: 32.5,
+      mainBuilding: '三層 32.5 平方公尺，用途住家',
+    },
+  },
+  statusAnnex: filledManagementAnnexWithContent(),
 };

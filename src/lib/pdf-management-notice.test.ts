@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contractPdfRenderer } from './contract-pdf';
 import type { MandateItem } from './mandate-schedule';
-import { NOTICE_FIELDS, NOTICE_FIELDS_CO_OWNED, NOTICE_ITEMS, NOTICE_PRACTITIONERS, NOTICE_REVIEW_DELIVERED_ON } from './management-notice-fixtures';
+import { NOTICE_FIELDS, NOTICE_FIELDS_CO_OWNED, NOTICE_FIELDS_V5, NOTICE_ITEMS, NOTICE_PRACTITIONERS, NOTICE_REVIEW_DELIVERED_ON } from './management-notice-fixtures';
 import { MANAGEMENT_NOTICE_POINTS } from './management-notice';
 import { clauseNumeral } from './contract-clauses';
 import goldenV1 from './pdf-management-v1.golden.json';
@@ -202,5 +202,67 @@ describe('範本 v3 的 PDF：共有', () => {
     expect(all).toContain(squash('委託人依民法第八百二十條第一項經共有人同意'));
     const sole = (await readPages(NOTICE_FIELDS, NOTICE_ITEMS)).map(textOf).join('');
     expect(sole).not.toContain(squash('民法第八百二十條'));
+  });
+});
+
+// #1313：範本 v5 的現況確認書備註放寬到 200 字，附件表格排不下時接到下一頁，簽章欄固定在最後一頁的頁底。
+describe('範本 v5 的 PDF：現況確認書的長備註完整印出（#1313）', () => {
+  const LONG = '管理費每月新臺幣一千八百元，停車位管理費每月新臺幣五百元，積欠時由委託人於交屋前結清。';
+  const longNote = (text: string) => text.repeat(3).slice(0, 200);
+
+  async function crowded() {
+    const annex = statusAnnexOf('draft', 'management', NOTICE_FIELDS_V5)!;
+    const full = { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'defect' as const, note: longNote(`${row.label}${LONG}`) })) };
+    // 備註只選有「有瑕疵」用字的項目；選項不能選 defect 的項目改選已記載，仍然寫滿備註
+    const rows = full.rows.map((row) => (['layout', 'parking', 'bylaws', 'equipment'].includes(row.id) ? { ...row, status: 'normal' as const } : row));
+    return { ...full, rows };
+  }
+
+  it('每項備註寫滿 200 字：全文都印出來，不截斷', async () => {
+    const annex = await crowded();
+    const base = await readPages(NOTICE_FIELDS_V5, NOTICE_ITEMS);
+    const pages = await readPages(NOTICE_FIELDS_V5, NOTICE_ITEMS, annex);
+    const printed = textOf(pages.slice(base.length - 1).flat());
+    for (const row of annex.rows) {
+      // 表格是逐行換行，取每份備註的頭與尾比對
+      expect(printed, row.id).toContain(squash(row.note.slice(0, 8)));
+      expect(printed, row.id).toContain(squash(row.note.slice(-8)));
+    }
+  });
+
+  it('表格接到下一頁、每頁重畫表頭，簽章欄只在最後一頁，位置與一頁的版面相同', async () => {
+    const annex = await crowded();
+    const base = await readPages(NOTICE_FIELDS_V5, NOTICE_ITEMS);
+    const pages = await readPages(NOTICE_FIELDS_V5, NOTICE_ITEMS, annex);
+    expect(pages.length).toBeGreaterThan(base.length);
+    const annexPages = pages.slice(base.length - 1);
+    expect(annexPages.length).toBeGreaterThanOrEqual(2);
+    for (const page of annexPages) expect(textOf(page)).toContain(squash('項目狀態備註'));
+    const stamps = annexPages.map((page) => page.find((item) => item.str.startsWith('簽章：')));
+    expect(stamps.slice(0, -1).every((stamp) => stamp === undefined)).toBe(true);
+    const lastStamp = stamps[stamps.length - 1];
+    const baseStamp = base[base.length - 1].find((item) => item.str.startsWith('簽章：'));
+    expect(lastStamp?.y).toBeCloseTo(baseStamp!.y, 3);
+    // 每一頁的表格都停在簽章欄的上方
+    for (const page of annexPages) {
+      const bottom = Math.min(...page.filter((item) => !item.str.startsWith('簽章：') && !item.str.startsWith('執業人員') && !item.str.startsWith('執業主體')).map((item) => item.y));
+      expect(bottom).toBeGreaterThan(baseStamp!.y + 40);
+    }
+  });
+
+  it('頁面地圖：現況確認書所在頁是最後一頁', async () => {
+    const annex = await crowded();
+    const text = await readPages(NOTICE_FIELDS_V5, NOTICE_ITEMS, annex);
+    const bytes = await contractPdfRenderer('management')!.renderWithPages!(NOTICE_FIELDS_V5, NOTICE_PRACTITIONERS, { mandateItems: NOTICE_ITEMS, statusAnnex: annex, reviewDeliveredOn: NOTICE_REVIEW_DELIVERED_ON });
+    expect(bytes.pages.pageCount).toBe(text.length);
+    expect(bytes.pages.statusAnnexPage).toBe(text.length - 1);
+  });
+
+  it('v4 以下的合約版面不變：備註長度仍照原本一頁排', async () => {
+    const annex = defaultManagementStatusAnnex();
+    const crowded30 = { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'defect' as const, note: '備'.repeat(STATUS_ANNEX_NOTE_MAX) })) };
+    const base = await readPages({ ...NOTICE_FIELDS, templateVersion: 4 }, NOTICE_ITEMS);
+    const pages = await readPages({ ...NOTICE_FIELDS, templateVersion: 4 }, NOTICE_ITEMS, crowded30);
+    expect(pages).toHaveLength(base.length);
   });
 });

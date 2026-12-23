@@ -29,6 +29,7 @@ import {
   MANAGEMENT_OPTIONAL_ITEMS,
   MANAGEMENT_OPTIONAL_ITEM_CODES,
   UNFILLED_TEXT,
+  closesManagementBlanks,
   allUnitsVerified,
   coOwnedUnitIds,
   listNames,
@@ -127,7 +128,7 @@ function specs(f: ManagementContractFields, mandateItems: readonly MandateItem[]
       body: paragraphs(
         '租賃住宅標示：',
         mandateItems.length > 0
-          ? items(mandateItems.map((item) => unitMarkText(item, unitMarkOf(f, item.propertyId))))
+          ? items(mandateItems.map((item) => unitMarkText(item, unitMarkOf(f, item.propertyId), closesManagementBlanks(f))))
           : '尚未列入委託標的清單。',
         '委託管理範圍：',
         mandateItems.length > 0

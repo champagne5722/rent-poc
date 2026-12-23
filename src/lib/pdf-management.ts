@@ -7,7 +7,7 @@ import { BODY_SIZE, MANDATE_ANNEX_COLUMNS, MANDATE_ANNEX_COLUMN_WIDTHS, MANDATE_
 import { PRACTITIONER_TITLE, partyLabels, signerRoleTitle } from './labels';
 import { MANDATE_SCOPE_LIST_TEXT, mandateScopeText, type MandateItem } from './mandate-schedule';
 import { buildManagementClauses, managementClauseTerms } from './management-clauses';
-import { usesManagementNotice } from './management-notice';
+import { closesManagementBlanks, usesManagementNotice } from './management-notice';
 import { Writer, createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
 import { drawStatusAnnex } from './pdf-status-annex';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
@@ -126,6 +126,7 @@ export async function generateManagementPdfWithPages(
       {
         intro: `本附件為本契約之一部分，即委託管理標的現況確認書，記載委託管理標的之現況，由${terms.a}填寫，經${terms.b}確認，並由租賃住宅管理人員簽章。`,
         statusText: (row) => managementStatusLabel(row.id, row.status),
+        paginate: closesManagementBlanks(fields),
       },
     );
     statusAnnexPage = w.doc.getPageCount() - 1;

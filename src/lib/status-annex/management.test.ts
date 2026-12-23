@@ -7,11 +7,13 @@ import {
   defaultStatusAnnex,
   managementStatusAnnexIssues,
   managementStatusLabel,
+  statusAnnexNoteMax,
+  statusAnnexInputError,
   statusAnnexOf,
   statusAnnexRequired,
   statusAnnexSummary,
 } from './index';
-import { filledManagementAnnex } from '../management-notice-fixtures';
+import { filledManagementAnnex, filledManagementAnnexWithContent } from '../management-notice-fixtures';
 
 // 委託管理標的現況確認書（MIL-238，公告應記載事項第八點第一項的附件，共 12 項）。
 
@@ -118,5 +120,62 @@ describe('完整性檢查', () => {
   it('缺少項目時列出缺幾項', () => {
     const annex = filledManagementAnnex();
     expect(managementStatusAnnexIssues({ ...annex, rows: annex.rows.slice(0, 10) })).toEqual(['現況確認書缺少 2 個項目']);
+  });
+});
+
+// #1313：範本 v5 起，選「已記載」的項目必須寫出內容，備註的上限放寬到能寫完公告要求的內容。
+describe('範本 v5：選「已記載」必須寫內容（#1313）', () => {
+  const V5 = { templateVersion: 5 } as const;
+  const V4 = { templateVersion: 4 } as const;
+  const RECORDED = ['建物型態與現況格局', '車位種類、編號與權狀', '公寓大廈規約或住戶應遵行事項', '管理費與停車位管理費', '附屬設備項目'];
+
+  it('v5：已記載而備註空白，逐項列出是哪一項', () => {
+    expect(managementStatusAnnexIssues(filledManagementAnnex(), V5)).toEqual(
+      RECORDED.map((label) => `現況確認書「${label}」選了「已記載」，請填寫內容`),
+    );
+  });
+
+  it('v5：備註只有空白字元也算沒寫', () => {
+    const annex = filledManagementAnnexWithContent();
+    const rows = annex.rows.map((r) => (r.id === 'layout' ? { ...r, note: '   ' } : r));
+    expect(managementStatusAnnexIssues({ ...annex, rows }, V5)).toEqual(['現況確認書「建物型態與現況格局」選了「已記載」，請填寫內容']);
+  });
+
+  it('v5：內容都寫了，沒有問題', () => {
+    expect(managementStatusAnnexIssues(filledManagementAnnexWithContent(), V5)).toEqual([]);
+  });
+
+  it('v5：選「無車位」「無規約」「無附屬設備」這類不適用的狀態，不必寫內容', () => {
+    const annex = filledManagementAnnexWithContent();
+    const rows = annex.rows.map((r) => (r.id === 'parking' || r.id === 'equipment' ? { ...r, status: 'not_applicable' as const, note: '' } : r));
+    expect(managementStatusAnnexIssues({ ...annex, rows }, V5)).toEqual([]);
+  });
+
+  it('v4 以下維持原樣：已記載的備註空白可以送簽', () => {
+    expect(managementStatusAnnexIssues(filledManagementAnnex(), V4)).toEqual([]);
+    expect(managementStatusAnnexIssues(filledManagementAnnex())).toEqual([]);
+  });
+
+  it('備註字數上限：v5 是 200 字，v4 以下與租賃的附件維持 30 字', () => {
+    expect(statusAnnexNoteMax('management', V5)).toBe(200);
+    expect(statusAnnexNoteMax('management', V4)).toBe(STATUS_ANNEX_NOTE_MAX);
+    expect(statusAnnexNoteMax('sublease', V5)).toBe(STATUS_ANNEX_NOTE_MAX);
+    const annex = filledManagementAnnexWithContent();
+    const rows = (note: string) => annex.rows.map((r) => (r.id === 'leak' ? { ...r, status: 'defect' as const, note } : r));
+    expect(managementStatusAnnexIssues({ ...annex, rows: rows('長'.repeat(200)) }, V5)).toEqual([]);
+    expect(managementStatusAnnexIssues({ ...annex, rows: rows('長'.repeat(201)) }, V5)).toEqual(['現況確認書「滲漏水」的備註不得超過 200 字']);
+  });
+
+  it('存草稿的形狀檢查依上限判斷', () => {
+    const annex = filledManagementAnnexWithContent();
+    const long = { ...annex, rows: annex.rows.map((r) => (r.id === 'layout' ? { ...r, note: '長'.repeat(120) } : r)) };
+    expect(statusAnnexInputError(long, 200)).toBeNull();
+    expect(statusAnnexInputError(long)).toBe('現況確認附件「建物型態與現況格局」的備註不得超過 30 字');
+  });
+
+  it('預設清單的版本：v5 是 2，其餘是 1', () => {
+    expect(defaultManagementStatusAnnex(V5).version).toBe(2);
+    expect(defaultManagementStatusAnnex(V4).version).toBe(MANAGEMENT_STATUS_ANNEX_VERSION);
+    expect(defaultManagementStatusAnnex().version).toBe(MANAGEMENT_STATUS_ANNEX_VERSION);
   });
 });

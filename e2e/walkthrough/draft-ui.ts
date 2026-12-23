@@ -77,6 +77,11 @@ async function setOne(page: Page, entry: FieldEntry): Promise<boolean> {
       for (let i = 0; i < (await selects.count()); i += 1) {
         if ((await selects.nth(i).inputValue()) === '') await selects.nth(i).selectOption('normal');
       }
+      // 委託管理範本 v5（#1313）：選「已記載」的項目必須寫內容
+      const notes = el.getByLabel('選「已記載」時必填');
+      for (let i = 0; i < (await notes.count()); i += 1) {
+        if ((await notes.nth(i).inputValue()) === '') await notes.nth(i).fill('示範內容：依現況記載');
+      }
       return true;
     }
     case 'period': {
@@ -132,12 +137,16 @@ export async function fillFields(page: Page, entries: FieldEntry[]): Promise<str
   return pending.map((e) => e.path.join('.'));
 }
 
-/** 委託管理的每個租賃單位有三個欄位（他項權利、查封、範圍）。單位編號在欄位 id 裡，從畫面讀。 */
+/** 委託管理的每個租賃單位有七個必填欄位（地號、面積、主建物、車位有無、他項權利、查封、範圍）。單位編號在欄位 id 裡，從畫面讀。 */
 export async function unitEntries(page: Page): Promise<FieldEntry[]> {
   const ids = await page.locator('[id^="f-units-"][id$="-hasEncumbrance"]').evaluateAll((nodes) => nodes.map((n) => n.id));
   return ids.flatMap((id) => {
     const key = id.slice('f-units-'.length, -'-hasEncumbrance'.length);
     return [
+      { path: ['units', key, 'lotNo'], value: '示範段 1 地號' },
+      { path: ['units', key, 'totalArea'], value: 45.5 },
+      { path: ['units', key, 'mainBuilding'], value: '五層 45.5 平方公尺，用途住家' },
+      { path: ['units', key, 'hasParking'], value: false },
       { path: ['units', key, 'hasEncumbrance'], value: false },
       { path: ['units', key, 'hasSeizure'], value: false },
       { path: ['units', key, 'range'], value: 'whole' },
