@@ -3,7 +3,7 @@ import { authorizeIgnoringState } from '@/lib/authorize';
 import { appendAudit } from '@/lib/audit';
 import { getContract, saveDraft, setReviewDelivery } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
-import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
+import { withPlatformParties } from '@/lib/contracts/platform-parties';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTx, readJson } from '@/lib/org-route';
 import { REVIEW_DELIVERY_BEFORE_CHANGE_CODE, reviewDeliveryDateIssue, reviewSignableOn } from '@/lib/review-period';
@@ -48,8 +48,8 @@ function recordDelivery(id: string, deliveredOn: string): Promise<Response> {
     const locked = await getContract(tx, id, 'update');
     if (!locked) return contractNotFound();
     if (locked.status !== 'draft') return jsonError(409, NOT_DRAFT);
-    // 乙方在案件更正過 email 時先帶入（#1268）：預覽的 PDF 已是更正後的。送簽時才帶入會清空交付日，業者要再交付一次
-    const corrected = await withCorrectedTenantEmail(tx, locked);
+    // 乙方在案件更正過 email、屋主核對過的姓名（#1268、#1286）先帶入：預覽的 PDF 已是帶入後的。送簽時才帶入會清空交付日，業者要再交付一次
+    const corrected = await withPlatformParties(tx, locked);
     const emailChanged = corrected !== locked;
     if (emailChanged) await saveDraft(tx, id, { fields: corrected.fields, signature_fields: locked.signature_fields });
     // 下限用寫入之後的：帶入更正後的 Email 也是內容改動。第一次記錄時還沒有交付日，觸發器不設下限，平台外的舊日期照樣能填；記錄過之後帶入，下限是今天

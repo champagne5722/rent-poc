@@ -19,6 +19,7 @@ import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-precond
 import type { SigningMethod } from '../signing-module/provider';
 import { statusAnnexPageMap } from '../status-annex/server';
 import type { Contract, ContractFields } from '../types';
+import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
 import { getContractCaseId } from './repository';
 import { withCorrectedTenantEmail } from './tenant-email';
 
@@ -49,7 +50,8 @@ export type SendCheckCode =
   | 'signers_invalid'
   | 'paper_not_supported'
   | 'paper_no_counterparty'
-  | 'consent_not_sendable';
+  | 'consent_not_sendable'
+  | OwnerNameCode;
 
 /** 一項擋下送簽的原因。`code` 穩定，畫面依它決定連到哪裡；`message` 是給使用者看的說明。 */
 export interface SendCheckReason extends Omit<SendBlockReason, 'code'> {
@@ -81,6 +83,8 @@ export interface SendFacts {
   termAvailable: boolean;
   /** 案件目前的附件二（包租用）。沒有時是 null。 */
   consentDocument: { status: string } | null;
+  /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
+  ownerName: OwnerNameResolution | null;
 }
 
 export type SendEvaluation =
@@ -133,12 +137,17 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   const term = termOf(contract);
   const termAvailable = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) ? await caseTermAvailable(tx, caseId, { start: term[0] as string, end: term[1] as string }) : true;
   const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, consentDocument };
+  const ownerName = await resolveContractOwnerName(tx, contract);
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, consentDocument, ownerName };
 }
 
-/** 送簽前重新帶入的欄位：平台的欄位（業者與執業人員的登記資料），與乙方在案件更正過的 email（#1268）。送簽 API 與唯讀的檢查共用。 */
+/**
+ * 送簽前重新帶入的欄位：平台的欄位（業者與執業人員的登記資料）、乙方在案件更正過的 email（#1268），
+ * 與屋主那一方核對過的姓名（#1286，既有草稿也因此更正）。送簽 API 與唯讀的檢查共用。
+ */
 export async function refreshFieldsForSend(tx: OrgTx, contract: Contract): Promise<ContractFields> {
-  return refreshPracticeFields(tx, contract, (await withCorrectedTenantEmail(tx, contract)).fields);
+  const fields = await refreshPracticeFields(tx, contract, (await withCorrectedTenantEmail(tx, contract)).fields);
+  return refreshOwnerName(tx, contract, fields);
 }
 
 /**
@@ -225,6 +234,9 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   const { contract, inputs } = facts;
   const blocks: SendBlock[] = [];
   if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
+
+  // 屋主那一方的姓名（#1286）：沒有核對過的姓名、含遮罩字元、委託標的的姓名不同時擋下，不用其他名稱代替。線上與紙本相同
+  if (facts.ownerName && !facts.ownerName.ok) blocks.push(refusedBlock(409, facts.ownerName.message, facts.ownerName.code));
 
   if (missing.length > 0) blocks.push(fieldsBlock(contract, missing));
 

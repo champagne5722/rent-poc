@@ -133,6 +133,19 @@ describe('contractDocOf：當事人', () => {
     ]);
   });
 
+  it('屋主那一方取自合約欄位（核對過的姓名），不取案件成員的帳號顯示名稱（#1286）', () => {
+    const lease = contractDocOf(input({ members: [{ relation: 'lessor', displayName: 'lin' }, { relation: 'lessee', displayName: '林小華' }] }));
+    expect(lease.parties.map((p) => [p.relation, p.names])).toEqual([['lessor', ['陳大明']], ['lessee', ['林小華']]]);
+    const management = contractDocOf(
+      input({
+        contract: contract({ contract_type: 'management', fields: { mandatorName: '林雅華', mandataryName: '承辦乙', termStart: '2027-01-01', termEnd: '2027-12-31', feeMode: 'rent_percentage', feeValue: 8, extra: '', templateVersion: 6 } } as Partial<Contract>),
+        caseRecord: { id: CASE_ID, title: 't', caseKind: 'management', state: 'draft' },
+        members: [{ relation: 'mandator', displayName: 'lin' }],
+      }),
+    );
+    expect(management.parties[0]).toEqual({ relation: 'mandator', title: '委託人', names: ['林雅華'], note: null });
+  });
+
   it('案件成員還沒有這一方時，改用合約欄位裡的姓名；欄位也是空的就是沒有名稱', () => {
     const fromFields = contractDocOf(input());
     expect(fromFields.parties.map((p) => p.names)).toEqual([['陳大明'], ['林小華']]);

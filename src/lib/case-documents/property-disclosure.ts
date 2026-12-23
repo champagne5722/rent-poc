@@ -1,6 +1,7 @@
 import { getCase } from '../case-store';
 import { isBrokeredCase } from '../case-store/documents';
 import { getContract } from '../contracts';
+import { withPlatformParties } from '../contracts/platform-parties';
 import { credentialStatusAt } from '../credential-status';
 import { getFileStore, parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { partyLabels, practitionerTitle } from '../labels';
@@ -42,7 +43,9 @@ export async function prepareDisclosure(tx: OrgTx, caseId: string, now: Date): P
   if (!document || document.file === null) return fail('經紀業者還沒上傳不動產說明書');
   if (document.status === 'declined' || document.status === 'voided') return fail('上一份不動產說明書沒有完成簽署，請經紀業者重新上傳');
   if (document.status !== 'draft') return fail(document.status === 'completed' ? '不動產說明書已簽署完成' : '不動產說明書還在簽署中');
-  const contract = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
+  // 出租人是核對過的姓名（#1286）：草稿存的是舊的姓名時，說明書也用帶入後的，和之後送簽的租約相同
+  const stored = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
+  const contract = stored && (await withPlatformParties(tx, stored));
   if (!contract || contract.contract_type !== 'lease' || contract.status !== 'draft') return fail('租賃契約書還在草稿時，才能送簽不動產說明書');
   const { landlordName, landlordEmail, tenantName, tenantEmail } = contract.fields;
   if ([landlordName, landlordEmail, tenantName, tenantEmail].some((v) => v.trim() === '')) return fail('請先在租賃契約書填好出租人與承租人的姓名與 Email');
