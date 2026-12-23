@@ -26,12 +26,13 @@
 - 基準固定是 `origin/dev`，沒有環境變數或旗標可以改它。改名算「舊路徑刪掉、新路徑新增」。檔案還在磁碟上、只是不在版控裡的，不當成刪除。
 - 改到 `src`、`e2e`、`eslint-rules` 的檔：vitest 用 CI 的 `test-related` 工作同一份算法（`scripts/ci/affected.mjs` 的 `relatedInputs`）。和 CI 的差別：verify 用在所有改動，所以不只改畫面時，多收 `src/app/api` 與 `src/lib/pg` 的讀檔測試（CI 的 `test-related` 不變）。`relatedInputs` 不把 `.pg.test.ts` 當讀檔測試收進來；改到的 `.pg.test.ts` 本身仍交給 vitest，沒有 `TEST_DATABASE_URL` 時它靜默跳過，所以不算驗過，由 CI 與驗證者執行（見「真實 PostgreSQL 測試」）。只改測試檔時，守門測試也跑。
 - node 測試不猜哪些有關：只要有任何改動（含只改文件），就跑整組。清單只有一份定義，是 `package.json` 的 `test:scripts` 裡 `node --test` 的那幾個 glob，`npm run test:scripts` 與 `npm run verify` 讀同一份（`scripts/ci/node-test-globs.mjs`）。整組不因為慢而改成只跑一部分：超過 60 秒時照實回報秒數，不改回用猜的選測試。
-- shell 測試（`scripts/heavy.test.sh`、`scripts/scratch-data.test.sh`、`scripts/pg-test.test.sh`）：改到對應的 `.sh`（`scripts/heavy.sh`；`scripts/lib/scratch-data.sh`；`scripts/pg-test.sh`、`scripts/lib/pg-test-container.sh`、兩支 `rehearse-local.sh`、`deploy/smoke-test.sh`）或測試本身時，跑那一個。它們全程用替身的 `docker`，不碰真的 Docker。對不到任何 shell 測試的 `.sh`（例如 `scripts/heavy-orphans.sh`、`scripts/verify.sh`），verify 印出「另跑 `npm run test:scripts`」並判成範圍無法判斷。
+- shell 測試（`scripts/heavy.test.sh`、`scripts/scratch-data.test.sh`、`scripts/pg-test.test.sh`）：改到對應的 `.sh`（`scripts/heavy.sh`、`scripts/heavy-orphans.sh`；`scripts/lib/scratch-data.sh`；`scripts/pg-test.sh`、`scripts/lib/pg-test-container.sh`、兩支 `rehearse-local.sh`、`deploy/smoke-test.sh`）或測試本身時，跑那一個。它們全程用替身的 `docker`，不碰真的 Docker。對不到任何 shell 測試的 `.sh`（例如 `scripts/verify.sh`），以及新增或改到不在對應表的 `.test.sh`，verify 印出「另跑 `npm run test:scripts`」並判成範圍無法判斷。
 - 改到 lint 規則（`eslint-rules/`、`eslint.config.mjs`）：跑完整 lint，其餘只 lint 改到的檔（含 `.mts`、`.cts`）。
 - 算不出範圍時（改到共用設定、資料庫結構、測試環境、CI 設定，刪掉或改名程式類的檔，改到對不到 shell 測試的 `.sh`，或讀不到改動清單與整組 node 測試的清單），印出「範圍無法判斷，完整測試交給合併前檢查」和原因，並照跑已經算得出的有關 vitest 與整組 node 測試。
 - 沒有任何改動時，印出「沒有相關的測試」，結束碼 0。型別檢查照跑。有改動時一定跑整組 node 測試，所以不會出現「範圍無法判斷又沒跑到任何測試」。
 - 任何一項實際失敗，結束碼非 0；其餘項照樣跑完，讓一次看到全部的失敗。
-- 完成檢查（skill-flow）：`npm run verify` 記為「部分測試」，`npm run verify:full` 記為「完整測試」。最後一次測試必須通過，這一條沒有放寬。比舊版更嚴的地方有兩處：
+- 完成檢查（skill-flow）：`npm run verify` 記為「部分測試」，`npm run verify:full` 記為「完整測試」。最後一次測試必須通過，這一條沒有放寬。比舊版更嚴的地方有下列幾處：
+  - verify 失敗時，`RESULT mode=` 那一行有任何一項 `名稱=數字` 的數字不是 0（shell 測試每個檔各一項，例如 `shell-test-heavy=1`），記成失敗。指令接了 `; echo` 或 `| tail` 時結束碼是 0，失敗明細也可能沒有 vitest 的失敗標記，所以不能只靠它們。
   - 失敗先查，只有成功的事件才可能不記，所以任何失敗都會記成失敗。
   - verify 的輸出寫 `ran=no`（一個測試都沒跑到）時，只略過 verify 那個陳述，不記成測試通過；同一個指令裡的其他測試照記。
   - 用 `run_in_background` 跑的測試指令，成功的事件不記（啟動時就回傳成功，之後失敗不會更新）；失敗的事件仍記成失敗。

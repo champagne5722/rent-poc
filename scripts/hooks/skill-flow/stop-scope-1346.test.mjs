@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createAtlasChecks, ghFetchCommentsMany } from './atlas-checks.mjs';
 import { createAtlasFreshCheck, createAtlasPublishCheck } from './atlas-fresh-checks.mjs';
+import { createDiagramSourceCheck } from './diagram-source-checks.mjs';
 import { GithubUnavailable, runCheck } from './check-lib.mjs';
 import { createCommentStore } from './comment-store.mjs';
 import { computeStats, formatStats } from './gate-stats.mjs';
@@ -296,13 +297,97 @@ test('#1346：ghFetchCommentsMany 一次查多張票；留言超過 100 則的�
   assert.equal(map.get(8).length, 2);
 });
 
-test('#1346：ghFetchCommentsMany 查不到的票丟 GithubUnavailable', async () => {
-  const run = () => ({ status: 0, stdout: JSON.stringify({ data: { repository: { i9: null } } }), stderr: '' });
-  await assert.rejects(ghFetchCommentsMany([9], { run }), GithubUnavailable);
+test('第 3 輪必改 3：ghFetchCommentsMany 一張票是 null 時，那一張不放進 Map，其他票照常回傳；整個查詢失敗才丟 GithubUnavailable', async () => {
+  const run = () => ({ status: 1, stdout: JSON.stringify({ data: { repository: { i9: null, i8: pageOf(1, 2, false, null) } }, errors: [{ type: 'NOT_FOUND' }] }), stderr: 'partial' });
+  const map = await ghFetchCommentsMany([9, 8], { run });
+  assert.equal(map.has(9), false);
+  assert.equal(map.get(8).length, 2);
   const down = () => ({ status: 1, stdout: '', stderr: 'boom', error: undefined });
   await assert.rejects(ghFetchCommentsMany([9], { run: down }), GithubUnavailable);
 });
 
+test('第 3 輪必改 3：續頁途中失敗時，那一張不放進 Map（不回傳不完整的留言）', async () => {
+  const run = (args) => {
+    const query = args.find((a) => a.startsWith('query='));
+    if (query.includes('after:')) return { status: 1, stdout: '', stderr: 'boom' };
+    return { status: 0, stdout: JSON.stringify({ data: { repository: { i7: pageOf(1, 100, true, 'c1'), i8: pageOf(1, 1, false, null) } } }), stderr: '' };
+  };
+  const map = await ghFetchCommentsMany([7, 8], { run });
+  assert.equal(map.has(7), false);
+  assert.equal(map.get(8).length, 1);
+});
+
+test('第 3 輪必改 3：批次查詢有時間總額時用剩餘的總額當逾時，不用預設的 4 秒', async () => {
+  const seen = [];
+  const run = (args, opts) => (seen.push(opts.timeoutMs), { status: 0, stdout: JSON.stringify({ data: { repository: { i1: pageOf(1, 1, false, null) } } }), stderr: '' });
+  await withGithubBudget(9000, () => ghFetchCommentsMany([1], { run }));
+  assert.ok(seen[0] > 4000 && seen[0] <= 9000, `逾時 ${seen[0]}`);
+});
+
+test('第 3 輪必改 3：#A 違規、#B 查不到時，批次查詢加單張接手的結果和逐張查相同（S1-06 結束回合與 S1-09 發佈）', async () => {
+  const comments = { 101: NO_ANSWER };
+  const single = (n) => {
+    if (n in comments) return comments[n];
+    throw new GithubUnavailable('查不到');
+  };
+  const run = () => ({ status: 1, stdout: JSON.stringify({ data: { repository: { i101: { comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: NO_ANSWER } }, i102: null } } }), stderr: 'partial' });
+  const many = (ns, o) => ghFetchCommentsMany(ns, { ...o, run });
+  const two = ROW('D-02', '#102');
+  const atlas = README([ROW('D-01', '#101'), two]);
+  const results = [];
+  for (const withMany of [false, true]) {
+    const { dir, env } = setup();
+    activity(dir, 'issue-close', { issue: 101 });
+    activity(dir, 'decision-comment', { issue: 102 });
+    const s106 = createProofChecks({ readRegistry: () => REGISTRY, fetchComments: single, ...(withMany ? { fetchManyComments: many } : {}), readAtlas: () => atlas, fresh: { readReadme: () => atlas, readPage: () => PAGE(['D-01', 'D-02']), diagramTime: () => null, adrTime: () => null, folderTime: () => null } }).s106;
+    const r = await runCheck(s106, stopEv(), mapBlock, { env });
+    results.push([r.action, r.reason]);
+    const calls = { many: 0 };
+    const publish = createAtlasPublishCheck({ fetchComments: single, ...(withMany ? { fetchManyComments: (ns, o) => (calls.many++, many(ns, o)) } : {}), readAtlas: () => atlas });
+    const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/design-atlas/index.html') }] }, cwd: path.resolve(here, '../../..') };
+    const p = await runCheck(publish, event, mapBlock, { env });
+    assert.equal(p.reason, 'github-unavailable', `withMany=${withMany}：#102 查不到時，和逐張查一樣放行並記 github-unavailable`);
+  }
+  assert.deepEqual(results[1], results[0], '批次加單張接手的結果和逐張查相同');
+});
+
+test('第 3 輪必改 4：同一次發佈，S1-02、S2-02、S1-09 合計每張票只查一次（共用同一份快取）', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'decision-comment', { issue: 101 });
+  const seen = [];
+  const comments = { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS, 103: ANSWER_ATLAS, 104: ANSWER_ATLAS };
+  const store = createCommentStore({
+    fetchComments: (n) => (seen.push(n), comments[n]),
+    fetchMany: async (ns) => (seen.push(...ns), new Map(ns.map((n) => [n, comments[n]]))),
+  });
+  const repo = path.resolve(here, '../../..');
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/design-atlas/index.html') }] }, cwd: repo };
+  const s102 = createDiagramSourceCheck({ store, readAtlas: () => ATLAS_TEXT, ticketExists: () => true });
+  const s202 = createAtlasFreshCheck({ store, deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null } }).s202;
+  const s109 = createAtlasPublishCheck({ store, readAtlas: () => ATLAS_TEXT });
+  const map = { ...mapFresh, atlasLegacy: { ids: [] } };
+  const r1 = await runCheck(s102, event, map, { env });
+  assert.notEqual(r1.reason, 'github-unavailable');
+  assert.deepEqual([...seen].sort(), [101, 102, 103, 104], 'S1-02 先用共用快取批次取回全部依據的票');
+  await runCheck(s202, event, map, { env });
+  await runCheck(s109, event, map, { env });
+  assert.equal(seen.length, new Set(seen).size, `有票查了不只一次：${seen}`);
+  assert.deepEqual([...new Set(seen)].sort(), [101, 102, 103, 104]);
+});
+
+test('第 3 輪建議：關票時 createAtlasChecks 與 createProofChecks 共用一份快取，同一張票只查一次', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'worker-done');
+  const seen = [];
+  const store = createCommentStore({ fetchComments: (n) => (seen.push(n), NO_ANSWER) });
+  const closeEv = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue close 104 -R champagne5722/rent-poc' }, cwd: '/repo' };
+  const checks = createAtlasChecks({ store, readAtlas: () => ATLAS_TEXT });
+  const s106 = createProofChecks({ store, readRegistry: () => REGISTRY, readAtlas: () => ATLAS_TEXT, fresh: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => null, adrTime: () => null, folderTime: () => null } }).s106;
+  await runCheck(checks.s108, closeEv, mapBlock, { env });
+  await runCheck(checks.s109, closeEv, mapBlock, { env });
+  await runCheck(s106, closeEv, mapBlock, { env });
+  assert.equal(seen.filter((n) => n === 104).length, 1);
+});
 test('#1346：ghFetchCommentsMany 把票分批，每批不超過 40 張', async () => {
   const sizes = [];
   const run = (args) => {

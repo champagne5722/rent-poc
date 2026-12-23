@@ -53,7 +53,7 @@ test('共用設定、資料庫結構、測試環境：範圍無法判斷，並�
   assert.equal(MSG_UNKNOWN, '範圍無法判斷，完整測試交給合併前檢查');
 });
 
-test('範圍無法判斷而且沒有改到測試檔：不跑任何測試', () => {
+test('範圍無法判斷而且沒有改到 vitest 測試檔：不跑任何 vitest 測試（整組 node 測試仍照跑）', () => {
   const s = decide(ch('package.json'));
   assert.equal(s.mode, 'unknown');
   assert.deepEqual(s.vitestFiles, []);
@@ -285,10 +285,10 @@ test('shell 測試：改到 .sh 或它的測試時跑對應的那一個；對不
   }
   const two = decideWith(ch('scripts/heavy.sh', 'scripts/heavy.test.sh', 'scripts/pg-test.sh'), { exists: has });
   assert.deepEqual([...two.shellTests].sort(), ['scripts/heavy.test.sh', 'scripts/pg-test.test.sh']);
-  const orphan = decideWith(ch('scripts/heavy-orphans.sh'), { exists: has });
+  const orphan = decideWith(ch('scripts/verify.sh'), { exists: has });
   assert.equal(orphan.mode, 'unknown');
   assert.deepEqual(orphan.shellTests, []);
-  assert.ok(orphan.reasons.some((r) => r.includes('scripts/heavy-orphans.sh') && r.includes('npm run test:scripts')));
+  assert.ok(orphan.reasons.some((r) => r.includes('scripts/verify.sh') && r.includes('npm run test:scripts')));
   assert.deepEqual(orphan.nodeGlobs, GLOBS, '範圍無法判斷時，整組 node 測試仍然照跑');
   const missing = decideWith(ch('scripts/heavy.sh'), { exists: () => false });
   assert.equal(missing.mode, 'unknown', '對應的 shell 測試檔不存在時，不默默通過');
@@ -630,4 +630,36 @@ test('verify.sh 檔頭寫的是整組 node 測試，不再寫「至少跑改到�
   const head = readFileSync(path.join(REPO, 'scripts', 'verify.sh'), 'utf8').split('\n').slice(0, 8).join('\n');
   assert.ok(head.includes('整組 node 測試'), head);
   assert.ok(!head.includes('至少跑改到的測試檔'), head);
+});
+
+// ---- #1006 第 3 輪 ----
+test('第 3 輪必改 1：兩個 shell 測試各有自己的結果，第一個失敗、第二個通過時結束碼非 0，RESULT 行各自列出', () => {
+  const scope = { ...related1, vitestFiles: [], lintFiles: [], nodeGlobs: [], shellTests: ['scripts/heavy.test.sh', 'scripts/pg-test.test.sh'] };
+  const out = [];
+  const code = runVerify({ full: false, scope, run: (st) => ({ status: st.files?.[0] === 'scripts/heavy.test.sh' ? 1 : 0, output: '' }), log: (l) => out.push(l) });
+  assert.notEqual(code, 0);
+  const result = out.at(-1);
+  assert.match(result, /shell-test-heavy=1/);
+  assert.match(result, /shell-test-pg-test=0/);
+  const reversed = runVerify({ full: false, scope, run: (st) => ({ status: st.files?.[0] === 'scripts/pg-test.test.sh' ? 1 : 0, output: '' }), log: () => {} });
+  assert.notEqual(reversed, 0);
+});
+
+test('第 3 輪建議：heavy-orphans.sh 對應 heavy.test.sh；新增或改到不在對應表的 .test.sh 時列出原因', () => {
+  const has = () => true;
+  assert.deepEqual(decideWith(ch('scripts/heavy-orphans.sh'), { exists: has }).shellTests, ['scripts/heavy.test.sh']);
+  const s = decideWith(ch('scripts/new-thing.test.sh'), { exists: has });
+  assert.equal(s.mode, 'unknown');
+  assert.ok(s.reasons.some((r) => r.includes('scripts/new-thing.test.sh') && r.includes('npm run test:scripts')));
+});
+
+test('第 3 輪必改 2：失敗時先印摘要行，再印最後 20 行（明細很長時摘要不被截掉）', () => {
+  const stderr = ['FAIL a.test.ts', ...Array.from({ length: 60 }, (_, i) => `detail ${i}`)].join('\n');
+  const r = judge({ step: { name: 'vitest', files: ['a'] }, status: 1, stdout: ' Test Files  1 failed (1)\n      Tests  2 failed (5)', stderr });
+  const lines = r.output.split('\n');
+  assert.ok(lines.includes(' Test Files  1 failed (1)') || lines.some((l) => l.includes('Test Files  1 failed')));
+  assert.ok(lines.some((l) => l.includes('FAIL a.test.ts')), '摘要行含 FAIL');
+  assert.ok(lines.includes('detail 59'));
+  const tsc = judge({ step: { name: 'typecheck' }, status: 2, stdout: '', stderr: Array.from({ length: 30 }, (_, i) => `err ${i}`).join('\n') });
+  assert.ok(tsc.output.includes('err 29'));
 });

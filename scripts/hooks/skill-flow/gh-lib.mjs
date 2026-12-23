@@ -28,6 +28,11 @@ export function githubBudgetMs(event) {
 
 let deadline = null;
 
+/** 時間總額剩下的毫秒數；沒有總額時回傳 null。 */
+export function githubRemainingMs() {
+  return deadline === null ? null : Math.max(0, deadline - Date.now());
+}
+
 /**
  * 在時間總額內執行 fn（同步或 async）。已有總額在跑時，沿用它，不重算。
  * 總額用完後，runGh 立即丟 GithubUnavailable，不再開 gh。fn 結束時還原。
