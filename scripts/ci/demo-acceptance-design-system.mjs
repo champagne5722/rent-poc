@@ -83,6 +83,15 @@ export async function switchTheme(page, theme) {
   if (theme === 'linear' && has) throw new Error(`切回「${UI.linear}」後，頁面還有 ${THEME_SELECTOR}`);
 }
 
+/**
+ * 逐頁開完之後切回 Linear 尺寸。官方外框的頁（PAGES 的 official）沒有頁首的尺寸切換，清單最後一頁就是官方外框的頁，
+ * 所以先回總覽（有切換導覽的頁；cookie 仍是 reui，總覽帶 ReUI 主題）再按。部署 run 51440125495 在官方外框的頁上找不到連結而逾時。
+ */
+export async function switchBackToLinear(page) {
+  await openOverview(page);
+  await switchTheme(page, 'linear');
+}
+
 const REUI_CSS = new URL('../../src/components/reui/theme-reui.css', import.meta.url);
 const OFFICIAL_CSS = new URL('../../src/components/reui/theme-official.css', import.meta.url);
 const REUI_BLOCK = ":root:has([data-theme='reui']) {";
