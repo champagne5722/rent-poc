@@ -496,6 +496,7 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
     else if (!draft) setDraft(review.on ?? '');
   };
   const showCleared = review.cleared && !review.on;
+  const earliestId = `${f.id}-earliest`;
   // 審閱期只擋線上送簽。還沒選或選紙本時只說有沒有記錄，不寫可簽日與能不能送簽（#1137）
   const online = review.method === 'online';
   const neutral = review.on ? REVIEW_DELIVERY_TEXT.recorded : REVIEW_DELIVERY_TEXT.unrecordedOptional;
@@ -515,7 +516,7 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
         value={draft}
         disabled={disabled || review.busy}
         aria-invalid={error ? true : undefined}
-        aria-describedby={[`${f.id}-hint`, error ? errorId : null].filter(Boolean).join(' ')}
+        aria-describedby={[`${f.id}-hint`, review.earliest ? earliestId : null, error ? errorId : null].filter(Boolean).join(' ')}
         onChange={(e) => {
           setDraft(e.target.value);
           setLocalError(null);
@@ -533,7 +534,7 @@ function ReviewDeliveryField({ field: f, contractType, disabled, review }: { fie
         {f.hint}
       </p>
       {review.earliest && (
-        <p className={HINT}>{REVIEW_DELIVERY_TEXT.earliest(formatFullDate(review.earliest))}</p>
+        <p id={earliestId} className={HINT}>{REVIEW_DELIVERY_TEXT.earliest(formatFullDate(review.earliest))}</p>
       )}
       {showCleared && (
         <p role="status" className="text-xs font-medium">

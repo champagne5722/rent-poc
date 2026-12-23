@@ -282,6 +282,24 @@ describe('更正同一位承租人的 Email 之後', () => {
     await expectShutOut(A, caseId);
   });
 
+  it('記錄交付日之後才更正、再填早於今天的日期被擋下：資料庫整筆回滾，Email 與交付日都留原樣，畫面不會看到清空一半的草稿（#1312）', async () => {
+    const { caseId, contractId } = await sentToA();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await deliverDraft(next);
+    await correctOk(caseId, A, B);
+    const before = (await inA((tx) => getContract(tx, next))) as LeaseContract;
+    expect(before.review_delivered_on).toBe('2026-01-01');
+    expect(before.changed_after_delivery_on ?? null).toBeNull();
+
+    await expect(deliverDraft(next, '2026-01-02')).rejects.toThrow('400');
+
+    const after = (await inA((tx) => getContract(tx, next))) as LeaseContract;
+    expect(after.review_delivered_on).toBe('2026-01-01');
+    expect(after.fields.tenantEmail).toBe(A);
+    expect(after.changed_after_delivery_on ?? null).toBeNull();
+  });
+
   it('預覽的 PDF 印更正後的 Email：業者交付的合約和送簽的相同', async () => {
     const { next } = await copiedThenCorrected();
     const pages = await readPdfItems(new Uint8Array(await (await pdf(req(), ctx(next))).arrayBuffer()));

@@ -73,6 +73,20 @@ describe('交付日欄', () => {
     expect(text(html)).not.toContain('最早能填');
   });
 
+  it('有下限：「最早能填」說明有 id，日期欄的 aria-describedby 引用它（#1312）', () => {
+    const html = view('lease', { earliest: '2026-12-20' });
+    const input = /<input[^>]*id="f-review-delivery"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(input).toMatch(/aria-describedby="[^"]*\bf-review-delivery-earliest\b[^"]*"/);
+    expect(html).toMatch(/<p[^>]*id="f-review-delivery-earliest"[^>]*>[^<]*最早能填/);
+  });
+
+  it('沒有下限：aria-describedby 不引用不存在的 id', () => {
+    const html = view('lease');
+    const input = /<input[^>]*id="f-review-delivery"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(input).not.toContain('f-review-delivery-earliest');
+    expect(html).not.toContain('id="f-review-delivery-earliest"');
+  });
+
   it('沒有被清空時不顯示改動提示', () => {
     expect(text(view('lease'))).not.toContain('內容已改動');
   });

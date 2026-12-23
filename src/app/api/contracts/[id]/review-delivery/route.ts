@@ -13,6 +13,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const NOT_DRAFT = '僅草稿可記錄交付日；已送簽的合約請先撤回';
 
+/** 帶入更正後的 Email 之後才發現日期早於下限：丟出去讓交易回滾，Email 帶入與交付日清空都不留在資料庫（#1312）。 */
+class DeliveryBeforeChange extends Error {}
+
 // 記錄交付契約全文的日期（MIL-242，審閱期）。業者把契約全文交給對方之後，在草稿填交付的日期（台北日期）。
 // 滿三個曆日才能線上送簽，閘門在送簽前的檢查（合約訂閱者的 beforeSend），不在這裡。
 // - 日期由業者填，不得晚於今天：契約可能已在平台外交付，平台記錄業者聲明的日期。
@@ -30,6 +33,16 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
   if (issue) return jsonError(400, issue, 'review_delivery_date_invalid');
   const deliveredOn = body.delivered_on as string;
 
+  try {
+    return await recordDelivery(id, deliveredOn);
+  } catch (error) {
+    // inOrgTx 回傳 400 會提交交易，觸發器已清空的交付日會留下，畫面卻仍顯示舊日期；丟例外才回滾
+    if (error instanceof DeliveryBeforeChange) return jsonError(400, error.message, REVIEW_DELIVERY_BEFORE_CHANGE_CODE);
+    throw error;
+  }
+}
+
+function recordDelivery(id: string, deliveredOn: string): Promise<Response> {
   return inOrgTx(async (tx) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     const locked = await getContract(tx, id, 'update');
@@ -42,7 +55,11 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     // 下限用寫入之後的：帶入更正後的 Email 也是內容改動。第一次記錄時還沒有交付日，觸發器不設下限，平台外的舊日期照樣能填；記錄過之後帶入，下限是今天
     const changedOn = emailChanged ? ((await getContract(tx, id))?.changed_after_delivery_on ?? null) : (locked.changed_after_delivery_on ?? null);
     const beforeChange = reviewDeliveryDateIssue(deliveredOn, new Date(), changedOn);
-    if (beforeChange) return jsonError(400, beforeChange, REVIEW_DELIVERY_BEFORE_CHANGE_CODE);
+    if (beforeChange) {
+      // 沒帶入 Email 時沒有寫入，直接回應；帶入過就必須回滾
+      if (emailChanged) throw new DeliveryBeforeChange(beforeChange);
+      return jsonError(400, beforeChange, REVIEW_DELIVERY_BEFORE_CHANGE_CODE);
+    }
     if (!(await setReviewDelivery(tx, id, deliveredOn))) return jsonError(409, NOT_DRAFT);
     // 同一天再填一次是空操作，不重複寫稽核事件
     if (emailChanged || locked.review_delivered_on !== deliveredOn) {
