@@ -1,24 +1,18 @@
 "use client"
 
-// 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/dashboard/components/nav-user.tsx
-// 授權：MIT，Copyright (c) 2023 shadcn
-// 和原檔不同的地方（#1222）：
-//   import 改指 @/components/reui/ui；IconPlaceholder 換成同名的 lucide 圖示。
+// 由官方工具裝進來的 sidebar-07（做法見 docs/agents/ui.md），結構與類別照原檔。
+// 和原檔不同：
 //   第二行寫所屬的組織，不寫 email；沒有大頭照，用名字的第一個字。
-//   選單只放有作用的項目：通知（連到通知頁）與登出，由外面傳進來（account），沒傳的不顯示。原檔的 Account、Billing 後台沒有對應的頁面，拿掉。
+//   選單只放有作用的項目：通知（連到通知頁）與登出，由外面傳進來（account），沒傳的不顯示。
+//     原檔的 Upgrade to Pro、Account、Billing 我們沒有對應的功能，拿掉。
 //   登出進行中時停用，失敗時恢復可按並寫出原因。
 import * as React from "react"
 import Link from "next/link"
-import {
-  BellIcon,
-  EllipsisVerticalIcon,
-  LogOutIcon,
-} from "lucide-react"
 
 import {
   Avatar,
   AvatarFallback,
-} from "@/components/reui/ui/avatar"
+} from "@/components/reui/official/ui/avatar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,13 +21,14 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/reui/ui/dropdown-menu"
+} from "@/components/reui/official/ui/dropdown-menu"
 import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
-} from "@/components/reui/ui/sidebar"
+} from "@/components/reui/official/ui/sidebar"
+import { ChevronsUpDownIcon, BellIcon, LogOutIcon } from "lucide-react"
 
 /** 使用者選單的動作。 */
 export interface AccountActions {
@@ -72,20 +67,18 @@ export function NavUser({
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="h-8 w-8 rounded-lg grayscale">
+              <Avatar className="h-8 w-8 rounded-lg">
                 <AvatarFallback data-copy="data" className="rounded-lg">{initial}</AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">{user.name}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {user.org}
-                </span>
+                <span className="truncate text-xs">{user.org}</span>
               </div>
-              <EllipsisVerticalIcon className="ml-auto size-4" aria-hidden />
+              <ChevronsUpDownIcon className="ml-auto size-4" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+            className="w-fit"
             side={isMobile ? "bottom" : "right"}
             align="end"
             sideOffset={4}
@@ -97,9 +90,7 @@ export function NavUser({
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">{user.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {user.org}
-                  </span>
+                  <span className="truncate text-xs">{user.org}</span>
                 </div>
               </div>
             </DropdownMenuLabel>
@@ -109,7 +100,7 @@ export function NavUser({
                 <DropdownMenuGroup>
                   <DropdownMenuItem asChild>
                     <Link href={account.notificationsHref} prefetch={false}>
-                      <BellIcon aria-hidden />
+                      <BellIcon />
                       通知
                     </Link>
                   </DropdownMenuItem>
@@ -127,7 +118,7 @@ export function NavUser({
                     void logOut()
                   }}
                 >
-                  <LogOutIcon aria-hidden />
+                  <LogOutIcon />
                   {logoutState === "busy" ? "登出中" : "登出"}
                 </DropdownMenuItem>
                 {logoutState === "failed" && (

@@ -11,10 +11,10 @@ const theme = readRepoFile(THEME_FILE);
 const reuiCss = readRepoFile('src/components/reui/reui.css');
 const vars = new Set(Object.keys(parseThemeVars(theme)));
 const colors = allowedColorNames(theme, reuiCss);
-// 官方範例原始碼（src/components/reui/blocks/，#1222）用到、不在主題檔的變數：Tailwind 的間距、Radix 在執行時寫上的選單寬、外框自己宣告的頁首高。
+// 官方範例原始碼（src/components/reui/blocks/，#1222）用到、不在主題檔的變數：Radix 在執行時寫上的選單寬。
 // 只給這個目錄用，其他目錄照舊失敗。
 const OFFICIAL_BLOCKS = 'src/components/reui/blocks/';
-const officialVars = new Set([...vars, '--spacing', '--radix-dropdown-menu-trigger-width', '--header-height']);
+const officialVars = new Set([...vars, '--radix-dropdown-menu-trigger-width']);
 const varsFor = (file: string) => (file.startsWith(OFFICIAL_BLOCKS) ? officialVars : vars);
 
 describe('G2 語意代號白名單', () => {
@@ -34,8 +34,8 @@ describe('G2 語意代號白名單', () => {
   });
 
   it('官方範例的變數只在 blocks 放行', () => {
-    expect(findUnknownTokens(`<div className="h-(--header-height)" />`, varsFor(`${OFFICIAL_BLOCKS}a.tsx`), colors)).toEqual([]);
-    expect(findUnknownTokens(`<div className="h-(--header-height)" />`, varsFor('src/components/reui/templates/a.tsx'), colors)).toEqual(['--header-height']);
+    expect(findUnknownTokens(`<div className="w-(--radix-dropdown-menu-trigger-width)" />`, varsFor(`${OFFICIAL_BLOCKS}a.tsx`), colors)).toEqual([]);
+    expect(findUnknownTokens(`<div className="w-(--radix-dropdown-menu-trigger-width)" />`, varsFor('src/components/reui/templates/a.tsx'), colors)).toEqual(['--radix-dropdown-menu-trigger-width']);
     expect(findUnknownTokens(`<div className="h-(--nope)" />`, varsFor(`${OFFICIAL_BLOCKS}a.tsx`), colors)).toEqual(['--nope']);
   });
 

@@ -5,7 +5,7 @@
 //   與 https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/tasks/components/data-table.tsx（同授權）
 // 分頁籤列照 Dashboard 範例；表格的外框、白底表頭、列高、勾選欄、列尾的「⋯」與分頁列照 Tasks 範例（官方範例圖就是這兩頁）。
 // 和原檔不同的地方（#1222）：
-//   import 改指 @/components/reui/ui；IconPlaceholder 換成同名的 lucide 圖示；不用 zod，資料的形狀是 templates/list-table.ts 的 ListTableData。
+//   元件用官方工具裝進來的那一組（@/components/reui/official/ui，做法見 docs/agents/ui.md）；IconPlaceholder 換成同名的 lucide 圖示；不用 zod，資料的形狀是 templates/list-table.ts 的 ListTableData。
 //   features 用 Tasks 的那一份（多了篩選的選項筆數），工具列用 Tasks 的 data-table-toolbar，放在表格上面。
 //   分頁籤是傳進來的幾張資料表（合約、應收款項），每張有自己的工具列、排序、篩選、勾選與分頁；切換分頁不清掉另一張的條件。
 //   分頁籤上的筆數標籤原檔是 size-5（20px 見方），三位數會被裁掉，改成高 20px、最小寬 20px。
@@ -13,7 +13,7 @@
 //   拿掉的互動：拖曳排序（@dnd-kit）、列內的 Target 與 Limit 輸入框、Reviewer 的下拉指派、
 //     點標題開的抽屜（Drawer 與圖表）、Add Section。建立的動作（action）照 Tasks 放在工具列右端。
 //   Customize Columns 換成 Tasks 工具列的「顯示欄位」選單（data-table-view-options），放在工具列右邊；欄位寫 hidden 的預設不顯示。
-//   欄位依種類畫：物件名稱是換頁的連結，範圍蓋滿整列，是這一列唯一的連結；高 32px，和列尾的按鈕相同，列高才是 Tasks 的 49px；狀態用狀態標籤（顏色和其他頁相同）；金額靠右、有千分位與「元」。
+//   欄位依種類畫：物件名稱是換頁的連結，範圍蓋滿整列，是這一列唯一的連結；狀態用狀態標籤（status-tag.tsx）；金額靠右、有千分位與「元」。
 //   物件名稱太長時截短（max-w-md，448px；Tasks 範例是 500px，多了承租人與金額兩欄，1280 寬的螢幕放不下），滑鼠移到那一列或鍵盤聚焦時，提示寫出被截短的全文；離開後自己收起。
 //   勾選框外包 24px 見方的 label（點擊範圍到 24px）；分頁列左邊寫已選幾筆（照原檔只算符合目前條件的列），有選的時候接著放批次動作。沒有勾選時寫共幾筆、這一頁是第幾到第幾筆。
 //   搜尋與排序的規則用版型的那一份（templates/list-table.ts 的 matchesSearch、compareValues、secondSort），這裡不另寫。
@@ -41,23 +41,22 @@ import {
   MoreHorizontalIcon,
 } from "lucide-react"
 
-import { StatusBadge } from "@/components/reui/patterns/ListRow"
-import { Badge } from "@/components/reui/ui/badge"
-import { Button } from "@/components/reui/ui/button"
-import { Checkbox } from "@/components/reui/ui/checkbox"
+import { Badge } from "@/components/reui/official/ui/badge"
+import { Button } from "@/components/reui/official/ui/button"
+import { Checkbox } from "@/components/reui/official/ui/checkbox"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/reui/ui/dropdown-menu"
+} from "@/components/reui/official/ui/dropdown-menu"
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
-} from "@/components/reui/ui/empty"
-import { Label } from "@/components/reui/ui/label"
+} from "@/components/reui/official/ui/empty"
+import { Label } from "@/components/reui/official/ui/label"
 import {
   Select,
   SelectContent,
@@ -65,8 +64,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/reui/ui/select"
-import { Skeleton } from "@/components/reui/ui/skeleton"
+} from "@/components/reui/official/ui/select"
+import { Skeleton } from "@/components/reui/official/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -74,18 +73,18 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/reui/ui/table"
+} from "@/components/reui/official/ui/table"
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@/components/reui/ui/tabs"
+} from "@/components/reui/official/ui/tabs"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/reui/ui/tooltip"
+} from "@/components/reui/official/ui/tooltip"
 import {
   cellText,
   compareValues,
@@ -100,9 +99,10 @@ import {
 import {
   DataTableColumnHeader,
   primarySort,
-} from "../tasks/data-table-column-header"
-import { features, type TasksTableFeatures } from "../tasks/data-table-features"
-import { DataTableToolbar } from "../tasks/data-table-toolbar"
+} from "./data-table-column-header"
+import { features, type TasksTableFeatures } from "./data-table-features"
+import { DataTableToolbar } from "./data-table-toolbar"
+import { StatusTag } from "./status-tag"
 
 export interface DataTableSelection {
   actions: readonly { id: string; label: string; /** 按了之後顯示的話。 */ doneText: string }[]
@@ -210,8 +210,7 @@ function CellValue({ column, row }: { column: ListColumn; row: ListTableRow }) {
   const value = row.values[column.key]
   if (column.kind === "title") return <TitleLink href={row.href} title={cellText(value)} />
   if (value === undefined) return null
-  // 內距照原檔的 Badge（px-1.5），顏色用後台的業務狀態
-  if (typeof value === "object") return <StatusBadge status={value} className="px-1.5" />
+  if (typeof value === "object") return <StatusTag status={value} />
   if (column.kind === "days")
     return (
       <span
@@ -246,8 +245,8 @@ function RowActions({ href, title }: { href: string; title: string }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-sm"
-          className="relative z-10 data-[state=open]:bg-muted"
+          size="icon"
+          className="relative z-10 size-8 data-[state=open]:bg-muted"
         >
           <MoreHorizontalIcon aria-hidden />
           <span className="sr-only">{title}的操作</span>
@@ -460,8 +459,7 @@ function TableView({
     if (status?.kind === "error")
       return message(
         status.text,
-        // 字色明寫：antd 給全站的 <a> 連結色，官方的 outline 按鈕是一般文字色
-        <Button asChild variant="outline" className="text-foreground">
+        <Button asChild variant="outline">
           <a href={status.retry.href}>{status.retry.label}</a>
         </Button>,
         true
@@ -725,7 +723,7 @@ export function DataTable({
       onValueChange={setView}
       className="w-full flex-col justify-start gap-6"
     >
-      <div className="flex items-center justify-between px-4 lg:px-6">
+      <div className="flex items-center justify-between">
         <Label htmlFor={selectorId} className="sr-only">
           檢視
         </Label>
@@ -752,7 +750,7 @@ export function DataTable({
           className="hidden **:data-[slot=badge]:h-5 **:data-[slot=badge]:min-w-5 **:data-[slot=badge]:rounded-full **:data-[slot=badge]:bg-muted-foreground/30 **:data-[slot=badge]:px-1 @4xl/main:flex"
         >
           {tables.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="text-foreground">
+            <TabsTrigger key={t.id} value={t.id}>
               {t.label} {!status && <Badge variant="secondary">{t.rows.length}</Badge>}
             </TabsTrigger>
           ))}
@@ -763,7 +761,7 @@ export function DataTable({
         <TabsContent
           key={t.id}
           value={t.id}
-          className="relative flex flex-col gap-4 overflow-auto px-4 lg:px-6"
+          className="relative flex flex-col gap-4"
         >
           <TableView
             data={t}

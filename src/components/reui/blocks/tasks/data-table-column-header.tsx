@@ -1,20 +1,20 @@
 // 來源：https://github.com/shadcn-ui/ui/blob/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/app/(app)/examples/tasks/components/data-table-column-header.tsx
 // 授權：MIT，Copyright (c) 2023 shadcn
 // 和原檔不同的地方（#1222）：
-//   import 改指 @/components/reui/ui 與 @/lib/utils。
+//   元件用官方工具裝進來的那一組（@/components/reui/official/ui）。
 //   文字改中文。拿掉選單裡的「Hide」：隱藏欄位要靠 Tasks 的 View 選單叫回來，這一頁沒有那個選單。
 //   排序的箭頭只看第一順序（getSortIndex() === 0）：應收款項的第二順序（到期日）一直在，欄名旁不顯示箭頭。
 //   多一個 align：金額欄的名稱靠右，-ml-3 改成 -mr-3，圖示放在字的左邊，欄名的右緣才和數字對齊。
 import { type Column, type RowData } from "@tanstack/react-table"
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
 
-import { Button } from "@/components/reui/ui/button"
+import { Button } from "@/components/reui/official/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/reui/ui/dropdown-menu"
+} from "@/components/reui/official/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 
 import { type TasksTableFeatures } from "./data-table-features"
