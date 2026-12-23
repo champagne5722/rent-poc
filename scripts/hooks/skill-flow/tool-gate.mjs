@@ -60,7 +60,7 @@ export async function main(env = process.env) {
 }
 
 async function runGates(event, map, env) {
-  // 發佈圖冊頁面前的 S2-02 與 S1-09 共用同一份留言快取（#1346）：同一張票只查一次
+  // 發佈圖冊頁面前的 S1-02、S2-02 與 S1-09 共用同一份留言快取（#1346）：同一張票只查一次；查詢失敗不留在快取，後面的檢查會重查
   const store = createCommentStore({ fetchComments: ghFetchComments, fetchMany: ghFetchCommentsMany });
   await runCheck(check, event, map, { env });
   // 輸出工具表的 checks 欄寫了 S1-02 的工具，另外查圖的來源檔（#667）。

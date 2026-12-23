@@ -3,6 +3,7 @@
 // 提交圖冊目錄（S1-10）與發佈頁面（S1-09、S2-02）的入口、runCheck 的判斷紀錄與統計指令。
 // GitHub 一律注入假的查詢並計數，不連線。時間總額的案例用放在暫存資料夾的假 gh 腳本（只靠 PATH，不依賴這台電腦的 gh）。
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -324,31 +325,33 @@ test('第 3 輪必改 3：批次查詢有時間總額時用剩餘的總額當逾
   assert.ok(seen[0] > 4000 && seen[0] <= 9000, `逾時 ${seen[0]}`);
 });
 
-test('第 3 輪必改 3：#A 違規、#B 查不到時，批次查詢加單張接手的結果和逐張查相同（S1-06 結束回合與 S1-09 發佈）', async () => {
-  const comments = { 101: NO_ANSWER };
+test('第 3 輪必改 3（第 4 輪加強）：#101 答「畫，放圖冊」但目錄沒有它、#102 查不到時，逐張查與批次查都明確擋下，原因 not-in-atlas', async () => {
+  // #101 的答案是「畫，放圖冊」，圖冊目錄沒有任何一列的依據含 #101：S1-09 該擋。#102 查不到：由單張查詢丟 GithubUnavailable。
+  const comments = { 101: ANSWER_ATLAS };
   const single = (n) => {
     if (n in comments) return comments[n];
     throw new GithubUnavailable('查不到');
   };
-  const run = () => ({ status: 1, stdout: JSON.stringify({ data: { repository: { i101: { comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: NO_ANSWER } }, i102: null } } }), stderr: 'partial' });
+  const run = () => ({ status: 1, stdout: JSON.stringify({ data: { repository: { i101: { comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: ANSWER_ATLAS } }, i102: null } } }), stderr: 'partial' });
   const many = (ns, o) => ghFetchCommentsMany(ns, { ...o, run });
-  const two = ROW('D-02', '#102');
-  const atlas = README([ROW('D-01', '#101'), two]);
-  const results = [];
+  const atlas = README([ROW('D-02', '#102')]);
   for (const withMany of [false, true]) {
     const { dir, env } = setup();
     activity(dir, 'issue-close', { issue: 101 });
     activity(dir, 'decision-comment', { issue: 102 });
-    const s106 = createProofChecks({ readRegistry: () => REGISTRY, fetchComments: single, ...(withMany ? { fetchManyComments: many } : {}), readAtlas: () => atlas, fresh: { readReadme: () => atlas, readPage: () => PAGE(['D-01', 'D-02']), diagramTime: () => null, adrTime: () => null, folderTime: () => null } }).s106;
+    const s106 = createProofChecks({ readRegistry: () => REGISTRY, fetchComments: single, ...(withMany ? { fetchManyComments: many } : {}), readAtlas: () => atlas, fresh: { readReadme: () => atlas, readPage: () => PAGE(['D-02']), diagramTime: () => null, adrTime: () => null, folderTime: () => null } }).s106;
     const r = await runCheck(s106, stopEv(), mapBlock, { env });
-    results.push([r.action, r.reason]);
-    const calls = { many: 0 };
-    const publish = createAtlasPublishCheck({ fetchComments: single, ...(withMany ? { fetchManyComments: (ns, o) => (calls.many++, many(ns, o)) } : {}), readAtlas: () => atlas });
+    assert.equal(r.action, 'block', `withMany=${withMany}：結束回合`);
+    assert.equal(r.reason, 'not-in-atlas', `withMany=${withMany}：結束回合`);
+    const { dir: dir2, env: env2 } = setup();
+    activity(dir2, 'decision-comment', { issue: 101 });
+    activity(dir2, 'decision-comment', { issue: 102 });
+    const publish = createAtlasPublishCheck({ fetchComments: single, ...(withMany ? { fetchManyComments: many } : {}), readAtlas: () => atlas });
     const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.resolve(here, '../../../docs/design-atlas/index.html') }] }, cwd: path.resolve(here, '../../..') };
-    const p = await runCheck(publish, event, mapBlock, { env });
-    assert.equal(p.reason, 'github-unavailable', `withMany=${withMany}：#102 查不到時，和逐張查一樣放行並記 github-unavailable`);
+    const p = await runCheck(publish, event, mapBlock, { env: env2 });
+    assert.equal(p.action, 'block', `withMany=${withMany}：發佈`);
+    assert.equal(p.reason, 'not-in-atlas', `withMany=${withMany}：發佈`);
   }
-  assert.deepEqual(results[1], results[0], '批次加單張接手的結果和逐張查相同');
 });
 
 test('第 3 輪必改 4：同一次發佈，S1-02、S2-02、S1-09 合計每張票只查一次（共用同一份快取）', async () => {
@@ -402,7 +405,7 @@ test('#1346：ghFetchCommentsMany 把票分批，每批不超過 40 張', async 
   assert.deepEqual(sizes, [40, 40, 15]);
 });
 
-test('#1346：createCommentStore：同一張票只查一次，批次查詢的結果直接取用，查失敗的結果也只查一次', async () => {
+test('#1346：createCommentStore：同一張票只查一次，批次查詢的結果直接取用，批次沒回的票退回單張查', async () => {
   const batches = [];
   const singles = [];
   const store = createCommentStore({
@@ -419,10 +422,72 @@ test('#1346：createCommentStore：同一張票只查一次，批次查詢的結
   assert.deepEqual(await store.get(3), [{ body: 's3' }], '批次沒回的票退回單張查');
   await store.get(3);
   assert.deepEqual(singles, [3]);
-  const bad = createCommentStore({ fetchComments: () => { singles.push(99); throw new GithubUnavailable(); } });
-  await assert.rejects(async () => bad.get(5), GithubUnavailable);
-  await assert.rejects(async () => bad.get(5), GithubUnavailable);
-  assert.equal(singles.filter((n) => n === 99).length, 1);
+});
+
+test('第 4 輪必改 1：查詢失敗不留在快取：單張第一次失敗，第二次重查；進行中的查詢共用；成功的只查一次', async () => {
+  let calls = 0;
+  const store = createCommentStore({ fetchComments: async () => { calls += 1; if (calls === 1) throw new GithubUnavailable('第一次失敗'); return [{ body: 'ok' }]; } });
+  await assert.rejects(store.get(5), GithubUnavailable);
+  assert.deepEqual(await store.get(5), [{ body: 'ok' }]);
+  await store.get(5);
+  assert.equal(calls, 2, '失敗後重查一次，成功後不再查');
+  let n2 = 0;
+  const slow = createCommentStore({ fetchComments: async () => { n2 += 1; await new Promise((r) => setTimeout(r, 20)); return []; } });
+  await Promise.all([slow.get(7), slow.get(7), slow.get(7)]);
+  assert.equal(n2, 1, '進行中的查詢共用');
+});
+
+test('第 4 輪必改 1：批次失敗時整批每一筆都移除，之後各張重查；只移除自己放進去的那個 Promise，不移掉之後重查的新結果', async () => {
+  let many = 0;
+  const singles = [];
+  const store = createCommentStore({
+    fetchComments: (n) => (singles.push(n), [{ body: `s${n}` }]),
+    fetchMany: async (ns) => { many += 1; if (many === 1) throw new GithubUnavailable('批次失敗'); return new Map(ns.map((n) => [n, [{ body: `m${n}` }]])); },
+  });
+  await store.prefetch([1, 2]);
+  assert.deepEqual(await store.get(1), [{ body: 's1' }], '批次失敗後，那一張重查（單張）');
+  assert.deepEqual(await store.get(2), [{ body: 's2' }]);
+  await store.prefetch([3, 4]);
+  assert.deepEqual(await store.get(3), [{ body: 'm3' }]);
+  // 舊失敗的處理器遲到時，不得移掉新結果
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(await store.get(3), [{ body: 'm3' }]);
+  assert.equal(many, 2, '第二個批次成功後不再查');
+  assert.deepEqual(singles, [1, 2]);
+});
+
+test('第 4 輪必改 1(a)：關票時單張第一次失敗、第二次成功：S1-08 放行（note），S1-09 擋下（共用快取不記住失敗）', async () => {
+  const { env } = setup();
+  let calls = 0;
+  const store = createCommentStore({ fetchComments: () => { calls += 1; if (calls === 1) throw new GithubUnavailable('第一次失敗'); return ANSWER_ATLAS; } });
+  const checks = createAtlasChecks({ store, readAtlas: () => README([ROW('D-02', '#102')]) });
+  const closeEv = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue close 101' }, cwd: '/repo' };
+  const r108 = await runCheck(checks.s108, closeEv, mapBlock, { env });
+  assert.equal(r108.action, 'note');
+  assert.equal(r108.reason, 'github-unavailable');
+  const r109 = await runCheck(checks.s109, closeEv, mapBlock, { env });
+  assert.equal(r109.action, 'block');
+  assert.equal(r109.reason, 'not-in-atlas');
+});
+
+test('第 4 輪必改 1(b)：發佈時批次第一次失敗：S1-02 放行（note），S2-02 擋下（共用快取不記住失敗）', async () => {
+  const { env } = setup();
+  let many = 0;
+  const comments = { 101: ANSWER_ATLAS, 102: ANSWER_ATLAS, 103: ANSWER_ATLAS, 104: ANSWER_ATLAS };
+  const store = createCommentStore({
+    fetchComments: () => { throw new GithubUnavailable('單張也查不到'); },
+    fetchMany: async (ns) => { many += 1; if (many === 1) throw new GithubUnavailable('批次失敗'); return new Map(ns.map((n) => [n, comments[n]])); },
+  });
+  const repo = path.resolve(here, '../../..');
+  const event = { session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/design-atlas/index.html') }] }, cwd: repo };
+  const s102 = createDiagramSourceCheck({ store, readAtlas: () => ATLAS_TEXT, ticketExists: () => true });
+  const s202 = createAtlasFreshCheck({ store, deps: { readReadme: () => ATLAS_TEXT, readPage: () => PAGE_ALL, diagramTime: () => 1, adrTime: () => null, folderTime: () => null } }).s202;
+  const r1 = await runCheck(s102, event, mapBlock, { env });
+  assert.equal(r1.action, 'note');
+  assert.equal(r1.reason, 'github-unavailable');
+  const r2 = await runCheck(s202, event, mapFresh, { env });
+  assert.equal(r2.action, 'block');
+  assert.equal(r2.reason, 'stale-no-exemption');
 });
 
 // ---------- 時間總額 ----------
@@ -506,4 +571,56 @@ test('#1346：gate-stats 顯示每個檢查、原因代號的平均與最長毫�
   assert.equal(row.ms_max, 300);
   assert.equal(stats.groups.find((g) => g.reason === 'no-atlas-answer').ms_max, 2000);
   assert.match(formatStats(stats), /最長 300 ms/);
+});
+
+// ---------- 啟動真的 hook 程式：假 gh 計數，確認 hook 真的共用快取（第 4 輪建議）----------
+// 假 gh 是放在暫存資料夾的 node 腳本：每次呼叫把查到的票號記進檔案，每張票回覆一則「畫，放圖冊」的定案留言（讓 S1-02 通過、後面的檢查才會跑）。只靠 PATH，不連線。
+function hookRun(script, event) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-1346-hook-'));
+  const log = path.join(dir, 'gh-calls');
+  const gh = path.join(dir, 'gh');
+  fs.writeFileSync(gh, `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const C = { id: 'c', body: '【定案】\\n圖的答案：畫，放圖冊。使用者原話：「畫，放圖冊」', createdAt: '2020-01-01T00:00:00Z', url: 'u', author: { login: 'x' } };
+const q = args.find((a) => a.startsWith('query=')) || '';
+const nums = [...q.matchAll(/issue\\(number: (\\d+)\\)/g)].map((m) => m[1]);
+if (args[0] === 'api' && args[1] === 'graphql') {
+  fs.appendFileSync(${JSON.stringify(log)}, nums.join(',') + '\\n');
+  const repo = {};
+  for (const n of nums) repo['i' + n] = { comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [C] } };
+  console.log(JSON.stringify({ data: { repository: repo } }));
+} else if (args[0] === 'issue' && args[1] === 'view') {
+  fs.appendFileSync(${JSON.stringify(log)}, args[2] + '\\n');
+  console.log(JSON.stringify({ comments: [C] }));
+} else {
+  process.exit(1);
+}
+`, { mode: 0o755 });
+  const r = spawnSync(process.execPath, [path.join(here, script)], {
+    input: JSON.stringify({ session_id: SID, ...event }),
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SKILL_FLOW_LOG_DIR: path.join(dir, 'logs') },
+    timeout: 60000,
+  });
+  const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : [];
+  return { r, calls, tickets: calls.flatMap((l) => l.split(',')) };
+}
+
+test('第 4 輪建議：tool-gate 真的啟動：發佈圖冊頁面時 S1-02、S2-02、S1-09 共用快取，同一張票只查一次', () => {
+  const repo = path.resolve(here, '../../..');
+  const { r, calls, tickets } = hookRun('tool-gate.mjs', { hook_event_name: 'PreToolUse', tool_name: 'mcp__claude-artifacts__publish_files', tool_input: { files: [{ as: 'index.html', path: path.join(repo, 'docs/design-atlas/index.html') }] }, cwd: repo });
+  assert.notEqual(r.status, null, r.stderr);
+  assert.ok(calls.length >= 1, '有查 GitHub');
+  assert.equal(tickets.length, new Set(tickets).size, `有票查了不只一次：${tickets}`);
+  assert.ok(calls.length <= 2, `批次查詢次數：${calls.length}`);
+  assert.ok(!/S1-02/.test(r.stderr), `S1-02 沒有擋下，後面的 S2-02 與 S1-09 才會跑：${r.stderr.slice(0, 120)}`);
+});
+
+test('第 4 輪建議：atlas-gate 真的啟動：關票時 S1-08、S1-09 與 S1-06 共用快取，同一張票只查一次', () => {
+  const repo = path.resolve(here, '../../..');
+  const { r, tickets } = hookRun('atlas-gate.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue close 585 -R champagne5722/rent-poc' }, cwd: repo });
+  assert.notEqual(r.status, null, r.stderr);
+  assert.ok(tickets.includes('585'), '查了要關的票');
+  assert.equal(tickets.length, new Set(tickets).size, `有票查了不只一次：${tickets}`);
 });
