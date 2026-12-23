@@ -13,7 +13,7 @@ import { mapCoverageFlow } from './demo-acceptance-map.mjs';
 import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
-import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, lowKinds, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
@@ -233,7 +233,7 @@ await check(DS_SWITCH, async () => {
 for (const spec of DESIGN_SYSTEM_PAGES) {
   await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { expected: spec.official ? DS_OFFICIAL_EXPECTED : DS_EXPECTED }), [DS_SWITCH]);
 }
-await check('設計系統展示站：切回「Linear 尺寸」', () => switchTheme(sessions.operator.page, 'linear'), [DS_SWITCH]);
+await check('設計系統展示站：切回「Linear 尺寸」', () => switchBackToLinear(sessions.operator.page), [DS_SWITCH]);
 
 // #1026：示範站必須連到點點簽沙盒。找一份簽署中的合約，取得簽署連結（任務真的建在沙盒），再重寄簽署通知。
 // 三個帳號各試一遍，因為簽署中的合約分屬不同組織。「簽完到合約生效」不在這裡：見 docs/deployment.md 的「部署後驗收」。

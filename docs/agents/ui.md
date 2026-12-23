@@ -15,13 +15,15 @@
 1. `.claude/skills/impeccable`：設計流程與稽核指令。
 2. `.claude/skills/backoffice-ui`：頁面類型、區塊分組、容器、主要動作位置、說明文字、選單與標題。
 
+用官方元件做的頁（原型，以及之後換成官方外觀的頁）另外載入 `.claude/skills/shadcn`，做法照下面的「使用官方元件」。
+
 每一類問題只有一個來源。不得從別處另找答案，也不得照抄既有頁面。
 
 | 問題 | 唯一來源 |
 | -- | -- |
 | 回饋、防錯、對比、點擊目標、鍵盤等可用性基準 | `usability-baseline` skill |
 | 頁面結構與佈局 | `backoffice-ui` skill |
-| 色彩、字級、間距、圓角的值 | `DESIGN.md`（ADR-0009） |
+| 色彩、字級、間距、圓角的值 | `DESIGN.md`（ADR-0009）。用官方元件的頁是 `src/components/reui/theme-official.css`（ADR-0119） |
 | antd 元件的 props、semantic 欄位、token 名稱 | `antd` skill |
 | HTML、CSS、瀏覽器支援 | `docs/agents/frontend-guidance.md` |
 
@@ -66,14 +68,19 @@
 1. 原型：放在展示站的 `/settings/design-system/prototypes/`，用版型 `PrototypeTemplate`（`src/components/reui/templates/`）與假資料。必須做出沒有資料、資料很多、載入中、載入失敗。假資料用正式資料的型別（例如 `CaseListRow`），名稱取自系統現有的定義。
 2. 串接：使用者確認原型後才做。頁面與元件沿用原型的，把假資料換成正式資料。
 
+哪些頁要先給使用者看原型，照 ADR-0119 決議 6。
+
+安裝與使用官方元件的步驟：
 
 1. 新增或修改任何畫面前，必須先用 Skill 工具載入 `shadcn`（`.claude/skills/shadcn`），元件的用法照它的規則。實測（2026-12-23）：沒寫這條時 3 次都沒有載入，寫了之後 5 次都有。
 2. 先找現成的：整頁或區塊查 https://ui.shadcn.com/blocks ，元件查 https://ui.shadcn.com/docs/components ，或執行 `npx shadcn@latest search @shadcn -q "<關鍵字>"`。
 3. 看用法：`npx shadcn@latest docs <元件>`。
-4. 安裝到專用目錄：`npx shadcn@latest add <名稱> -c src/components/reui/official`。`-c` 必須寫，沒寫會裝到全站的目錄。不得加 `--overwrite`。裝完後，專用目錄會多出 `node_modules/` 與 `package-lock.json`，`package.json` 也會被改：刪掉前兩個，還原後一個，套件一律寫在根目錄的 `package.json`。
+4. 安裝到專用目錄：先照 `docs/agents/environment.md` 的「開發環境」設定 `npm_config_cache`（沒設時 `npx` 會因為 `~/.npm` 的權限失敗），再執行 `npx shadcn@latest add <名稱> -c src/components/reui/official`。`-c` 必須寫，沒寫會裝到全站的目錄。不得加 `--overwrite`。裝完後，專用目錄會多出 `node_modules/` 與 `package-lock.json`，`package.json` 也會被改：刪掉前兩個，還原後一個，套件一律寫在根目錄的 `package.json`。
 5. 區塊（例如 `sidebar-07`）會裝到 `src/components/reui/blocks/`。只換內容，結構與樣式照原檔。沒有功能的項目拿掉。
 6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
+   - 實測（2026-12-24，`shadcn@4.24.1`，在 repo 外的副本）：在專用目錄執行 `shadcn apply <代碼> -c src/components/reui/official`，官方工具認不出框架，直接停止，不改任何檔。
+   - 替專用目錄補上框架標記後，同一個指令會改寫共用的 `src/lib/utils.ts`，並留下 `node_modules/` 與 `package-lock.json`。換樣式時，23 個元件檔改了 18 個。
 
 官方文件：[安裝](https://ui.shadcn.com/docs/installation)、[指令](https://ui.shadcn.com/docs/cli)、[components.json](https://ui.shadcn.com/docs/components-json)、[主題](https://ui.shadcn.com/docs/theming)、[側欄](https://ui.shadcn.com/docs/components/sidebar)、[skill](https://ui.shadcn.com/docs/skills)。
 
