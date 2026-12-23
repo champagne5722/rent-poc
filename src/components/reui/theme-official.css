@@ -1,5 +1,6 @@
 /*
  * 官方外框的頁（#1222）：頁面裡有 data-official 時（blocks/dashboard-01/dashboard-shell.tsx），代號的值是 shadcn/ui 官方範例的值。
+ * 字型沿用系統字型，不用官方範例的 Geist：去 AI 味檢查（#800，overused-font）不准，例外要使用者核准。
  * 元件的尺寸在 style-official.css（官方範例圖用的 new-york-v4）。
  * 依據：使用者 2026-12-22「既然選了框架就直接用」，版面、尺寸、間距照官方原樣，只換中文內容與靛藍主色。
  * 只影響帶這個屬性的頁；其他頁的根字級維持 design-system.css 的 14px。真實頁面換成官方外框時，自然套用這一組。
@@ -65,23 +66,11 @@
   --sidebar-border: oklch(0.922 0 0);
 }
 
-/* 英數字用官方範例的 Geist（SIL OFL 1.1，可商用與再散布，授權全文在 fonts/Geist-LICENSE.txt；字型檔取自 npm 的 geist 1.10.0）。
-   只涵蓋拉丁字母、數字與標點，中文照舊用系統字型。只有帶 data-official 的頁用到，其他頁不下載 */
-@font-face {
-  font-family: 'Geist';
-  src: url('./fonts/Geist-Variable.woff2') format('woff2');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+2010-2015, U+2212;
-}
-
-/* 根字級、行高與字型。body 一起設：design-system.css 對 html 與 body 都寫了 14px，彈出層掛在 body，繼承這裡的值 */
+/* 根字級與行高。body 一起設：design-system.css 對 html 與 body 都寫了 14px，彈出層掛在 body，繼承這裡的值 */
 :root:has([data-official]),
 :root:has([data-official]) body {
   font-size: var(--official-root-size);
   line-height: var(--ui-line-height);
-  font-family: 'Geist', var(--font-family);
 }
 
 /* 帶 hidden 的元素不顯示：等同 Tailwind preflight 的規則，後台不載入 preflight。

@@ -8,10 +8,7 @@ import { REUI_THEME_FILE, isTokenRule, parseCssRules, tokenValues } from './reui
 const OFFICIAL_FILE = 'src/components/reui/theme-official.css';
 const STYLE_FILE = 'src/components/reui/style-official.css';
 const OFFICIAL_ROOT = ':root:has([data-official])';
-const themeCss = readRepoFile(OFFICIAL_FILE);
-// 字型宣告（@font-face）沒有選擇器，另外驗
-const FONT_FACE = /@font-face \{[^}]*\}/g;
-const rules = parseCssRules(themeCss.replace(FONT_FACE, ''));
+const rules = parseCssRules(readRepoFile(OFFICIAL_FILE));
 const own = tokenValues(rules);
 
 describe('官方外框的頁：主題值照官方預設', () => {
@@ -20,13 +17,12 @@ describe('官方外框的頁：主題值照官方預設', () => {
     for (const rule of rules) for (const selector of rule.selector.split(',')) expect(selector.trim().startsWith(OFFICIAL_ROOT), selector).toBe(true);
   });
 
-  it('根字級是瀏覽器預設（16px），英數字用 Geist，html 與 body 都套', () => {
+  it('根字級是瀏覽器預設（16px），html 與 body 都套', () => {
     const root = rules.find((r) => !isTokenRule(r));
     expect(root?.selector.split(',').map((s) => s.trim())).toEqual([OFFICIAL_ROOT, `${OFFICIAL_ROOT} body`]);
     expect(root?.declarations).toEqual([
       { name: 'font-size', value: 'var(--official-root-size)' },
       { name: 'line-height', value: 'var(--ui-line-height)' },
-      { name: 'font-family', value: "'Geist', var(--font-family)" },
     ]);
     expect(own['--official-root-size']).toBe('100%');
   });
@@ -63,17 +59,6 @@ describe('官方外框的頁：主題值照官方預設', () => {
   });
 });
 
-describe('官方外框的頁：字型', () => {
-  it('Geist 只涵蓋英數字，字型檔與授權全文都在 repo', () => {
-    const faces = themeCss.match(FONT_FACE) ?? [];
-    expect(faces).toHaveLength(1);
-    // 中文（U+4E00 起）不在範圍，照舊用系統字型
-    expect(faces[0]).toContain('unicode-range: U+0000-00FF, U+2010-2015, U+2212;');
-    expect(faces[0]).toContain("url('./fonts/Geist-Variable.woff2')");
-    expect(readRepoFile('src/components/reui/fonts/Geist-LICENSE.txt')).toContain('SIL Open Font License, Version 1.1');
-  });
-});
-
 describe('官方外框的頁：元件樣式（style-official.css）', () => {
   const style = readRepoFile(STYLE_FILE).replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -91,7 +76,7 @@ describe('官方外框的頁：元件樣式（style-official.css）', () => {
   });
 
   it('主要按鈕滑鼠停留時的底色，白字對比至少 4.5:1', () => {
-    expect(style).toMatch(/\.cn-button-variant-default \{\s*@apply hover:bg-\(--brand-hover\);/);
+    expect(style).toMatch(/\.cn-button-variant-default \{\s*@apply hover:bg-\(--brand-hover\) hover:text-primary-foreground;/);
     const hex = /--brand-hover: #([0-9a-f]{6});/i.exec(readRepoFile('src/components/reui/theme-linear.css'))?.[1] ?? '';
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
     expect(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)).toBeGreaterThanOrEqual(4.5);

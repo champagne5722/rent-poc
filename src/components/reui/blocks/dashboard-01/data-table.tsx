@@ -182,7 +182,7 @@ function TitleLink({ href, title }: { href: string; title: string }) {
           asChild
           variant="link"
           size="sm"
-          className="w-fit px-0 text-left text-foreground after:absolute after:inset-0 focus-visible:ring-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          className="w-fit px-0 text-left text-foreground hover:text-foreground after:absolute after:inset-0 focus-visible:ring-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         >
           <Link ref={ref} href={href} prefetch={false}>
             <span data-clip className="max-w-md truncate font-medium">
