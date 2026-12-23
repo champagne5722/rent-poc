@@ -1439,7 +1439,8 @@ test('應用組合：左下角的使用者選單每一項都有作用', async ()
   await expect(item('通知')).toHaveAttribute('href', '/notifications');
   // 登出失敗：原地寫出原因，可以再按一次
   await item('登出').click();
-  await expect(operator.getByRole('alert')).toHaveText('沒有登出成功，請再試一次。');
+  // 只取寫著失敗原因的那一個：Next 的路由宣告元素（next-route-announcer）也是 role=alert
+  await expect(operator.getByRole('alert').filter({ hasText: '沒有登出成功' })).toHaveText('沒有登出成功，請再試一次。');
   answer = 200;
   await item('登出').click();
   await operator.waitForURL((url) => url.pathname === '/login');

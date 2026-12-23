@@ -94,7 +94,8 @@ test('案件列表：從標示列切換五種狀況', async () => {
   await pick('載入中');
   await expect(page.getByRole('progressbar', { name: '載入中' })).toHaveCount(1);
   await pick('載入失敗');
-  await expect(page.getByRole('alert')).toContainText('案件讀取失敗');
+  // Next 的路由宣告元素（next-route-announcer）也是 role=alert，換頁後才出現；只取寫著失敗原因的那一個
+  await expect(page.getByRole('alert').filter({ hasText: '案件讀取失敗' })).toBeVisible();
   await page.getByRole('link', { name: '重新載入' }).click();
   await expect(footer()).toContainText('共 24 筆');
 });
