@@ -52,6 +52,7 @@ export async function saveShot(browser: Browser, page: Page, file: string, scale
   rmSync(target, { force: true });
   const view = page.viewportSize();
   if (!view) throw new Error('讀不到視窗大小');
+  await page.evaluate(() => document.fonts.ready);
   writeFileSync(target, await addCaption(browser, await page.screenshot(), view.width, view.height, scale));
   return target;
 }
