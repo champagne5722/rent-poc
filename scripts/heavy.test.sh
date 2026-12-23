@@ -253,10 +253,12 @@ expect_eq "非 E2E 的命令不計次（測試紅燈可重跑）" 0 $?
 # --- caffeinate（#1006）：命令執行期間綁住睡眠 ---
 if command -v caffeinate >/dev/null 2>&1; then
   d=$(new_dir)
+  # 別的排程行程（例如外層的 npm run verify、別的 worktree 的重命令）各自有自己的 caffeinate，所以比較「這次跑完前後的數量」，不要求系統上是 0
+  before=$(pgrep -f "caffeinate -i -w" | wc -l | tr -d ' ')
   n=$(heavy HEAVY_DIR="$d" "$HEAVY" t sh -c 'pgrep -f "caffeinate -i -w $HEAVY_HELD" | wc -l | tr -d " "')
   expect_eq "執行期間有 caffeinate 綁著排程行程" 1 "$n"
   sleep 1
-  expect_eq "結束後 caffeinate 已收掉" 0 "$(pgrep -f "caffeinate -i -w" | wc -l | tr -d ' ')"
+  expect_eq "結束後 caffeinate 已收掉（數量回到執行前）" "$before" "$(pgrep -f "caffeinate -i -w" | wc -l | tr -d ' ')"
 fi
 
 # --- 殘留行程清單（唯讀）---
