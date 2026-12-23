@@ -40,6 +40,7 @@ export const PAGES = [
   { key: 'templates-info-guided', label: '資訊頁版型（引導式建立）', path: `${BASE}/templates/info?mode=guided` },
   { key: 'compositions-shell', label: '應用組合（外框）', path: `${BASE}/compositions/shell`, official: true },
   { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list`, official: true },
+  { key: 'prototypes-cases', label: '原型（案件列表）', path: `${BASE}/prototypes/cases`, official: true },
 ];
 
 const THEME_SELECTOR = '[data-theme="reui"]';

@@ -59,14 +59,20 @@
 
 要做新的畫面或區塊時，先找官方現成的，再用官方工具安裝。不得手抄官方的程式碼，不得憑記憶調整尺寸。依據：使用者 2026-12-23「我不要再有第二次自己重做然後什麼都不對的狀況」（ADR-0119）。
 
-目前只有「外框」與「資料列表」兩頁用這個做法。其他後台頁面照舊，要擴大由使用者決定。
+目前用這個做法的是展示站的「外框」、「資料列表」與原型。外觀已定案（ADR-0119 決議 5），做新頁時不再問使用者外觀。
+
+做新頁分兩段：
+
+1. 原型：放在展示站的 `/settings/design-system/prototypes/`，用版型 `PrototypeTemplate`（`src/components/reui/templates/`）與假資料。必須做出沒有資料、資料很多、載入中、載入失敗。假資料用正式資料的型別（例如 `CaseListRow`），名稱取自系統現有的定義。
+2. 串接：使用者確認原型後才做。頁面與元件沿用原型的，把假資料換成正式資料。
+
 
 1. 新增或修改任何畫面前，必須先用 Skill 工具載入 `shadcn`（`.claude/skills/shadcn`），元件的用法照它的規則。實測（2026-12-23）：沒寫這條時 3 次都沒有載入，寫了之後 5 次都有。
 2. 先找現成的：整頁或區塊查 https://ui.shadcn.com/blocks ，元件查 https://ui.shadcn.com/docs/components ，或執行 `npx shadcn@latest search @shadcn -q "<關鍵字>"`。
 3. 看用法：`npx shadcn@latest docs <元件>`。
-4. 安裝到專用目錄：`npx shadcn@latest add <名稱> -c src/components/reui/official`。`-c` 必須寫，沒寫會裝到全站的目錄。不得加 `--overwrite`。
+4. 安裝到專用目錄：`npx shadcn@latest add <名稱> -c src/components/reui/official`。`-c` 必須寫，沒寫會裝到全站的目錄。不得加 `--overwrite`。裝完後，專用目錄會多出 `node_modules/` 與 `package-lock.json`，`package.json` 也會被改：刪掉前兩個，還原後一個，套件一律寫在根目錄的 `package.json`。
 5. 區塊（例如 `sidebar-07`）會裝到 `src/components/reui/blocks/`。只換內容，結構與樣式照原檔。沒有功能的項目拿掉。
-6. `src/components/reui/official/ui/` 的檔案不得手改。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
+6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
 
 官方文件：[安裝](https://ui.shadcn.com/docs/installation)、[指令](https://ui.shadcn.com/docs/cli)、[components.json](https://ui.shadcn.com/docs/components-json)、[主題](https://ui.shadcn.com/docs/theming)、[側欄](https://ui.shadcn.com/docs/components/sidebar)、[skill](https://ui.shadcn.com/docs/skills)。

@@ -536,6 +536,7 @@ function TableView({
               <TableRow>
                 <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24 text-center">
                   {data.noMatchText}
+                  {data.hiddenUnit && ` 有 ${data.rows.length} ${data.hiddenUnit}被隱藏。`}
                 </TableCell>
               </TableRow>
             )}

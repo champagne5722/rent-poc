@@ -9,6 +9,7 @@ import DemoList from '@/components/design-system-settings/DemoList';
 import DemoSingle from '@/components/design-system-settings/DemoSingle';
 import DesignSystemComponent from '@/components/design-system-settings/DesignSystemComponent';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
+import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
 import ListComposition from '@/components/design-system-settings/ListComposition';
 import DesignSystemSettings from '@/components/design-system-settings/DesignSystemSettings';
@@ -23,6 +24,7 @@ import { SidebarProvider } from '@/components/reui/ui/sidebar';
 import { CATALOG } from '@/lib/design-system/catalog';
 import { demoGuidedView, demoListView, EMPTY_GUIDED } from '@/lib/design-system/demo-views';
 import { demoListComposition } from '@/lib/design-system/demo-list';
+import { NEW_CASE_ID, PROTOTYPE_CASES, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype-cases';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
 import { designSystemView, type DesignSystemViewInput, type DesignSystemViewState } from '@/lib/design-system/view';
@@ -342,6 +344,14 @@ const COMPOSITION_RENDERERS: Record<string, () => CopyRender[]> = {
   },
 };
 
+const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
+  '/settings/design-system/prototypes/cases': () => [
+    ...PROTOTYPE_SITUATIONS.map((state) => ({ name: `案件列表原型（${state}）`, html: html(createElement(CasesPrototype, { state })), userData: [] as string[] })),
+    { name: '案件列表原型 不是平台營運者', html: html(createElement(CasesPrototype, { forbidden: true })), userData: [] },
+  ],
+  '/settings/design-system/prototypes/cases/[id]': () => [NEW_CASE_ID, PROTOTYPE_CASES[0].id].map((caseId) => ({ name: `案件原型的下一頁（${caseId}）`, html: html(createElement(CasesPrototype, { caseId })), userData: [] as string[] })),
+};
+
 /** 每個已遷移的路由要掃的原始碼，與它的渲染。登記表有、RENDERERS 沒有的路由，registry.guard.test.ts 會失敗。 */
 const COPY_SOURCES: Record<string, string[]> = {
   // 應用組合的 ReUI 版用 shadcn/ui 官方範例的原始碼（#1222）：選單裡的字要打開才看得到，掃原始碼
@@ -365,6 +375,7 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/demo-views.ts',
   'src/lib/design-system/demo-shell.ts',
   'src/lib/design-system/demo-list.ts',
+  'src/lib/design-system/prototype-cases.ts',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',
   'src/components/reui/showcase/specimens.tsx',
@@ -372,7 +383,7 @@ const SHOWCASE_DATA = [
   'src/components/reui/showcase/token-demos.tsx',
 ] as const;
 /** 畫面上的字來自這些檔，但它們是全站共用的，不掃禁用詞（狀態名稱與選單名稱的改動是各自的票）：寫在這裡的字有來源，檢查仍然套用在畫面上。 */
-const SHOWCASE_SOURCE_ONLY = ['src/lib/status-presentation.ts', 'src/lib/types.ts', 'src/lib/nav/labels.ts'] as const;
+const SHOWCASE_SOURCE_ONLY = ['src/lib/status-presentation.ts', 'src/lib/types.ts', 'src/lib/nav/labels.ts', 'src/lib/case-model/labels.ts', 'src/lib/case-list/row.ts'] as const;
 const SHOWCASE_PREFIX = '/settings/design-system';
 const isShowcase = (route: string) => route.startsWith(SHOWCASE_PREFIX);
 
@@ -401,6 +412,7 @@ export const RENDERERS: Record<string, () => CopyRender[] | Promise<CopyRender[]
   },
   ...SHOWCASE_RENDERERS,
   ...COMPOSITION_RENDERERS,
+  ...PROTOTYPE_RENDERERS,
 };
 
 

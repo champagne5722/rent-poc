@@ -20,5 +20,7 @@
   "ui/skeleton.tsx": "e8939f7b3224376e",
   "ui/table.tsx": "749b0501e97591f8",
   "ui/tabs.tsx": "732bb408b30cb822",
+  "ui/toggle-group.tsx": "c5e9b7fa10149193",
+  "ui/toggle.tsx": "00c6d0fb3156e338",
   "ui/tooltip.tsx": "d3cf635e9d0b3867"
 }

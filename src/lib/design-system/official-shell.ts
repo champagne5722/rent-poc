@@ -5,7 +5,11 @@ import { resolveDsTheme } from './ds-theme';
 // 依據：使用者 2026-12-22「既然找了框架就直接用」。只限應用組合的這兩頁的 ReUI 版；Linear 版、展示站的其他頁與一般後台頁面照舊用後台外框。
 const OFFICIAL_SHELL_PATHS = new Set([`${DESIGN_SYSTEM_HREF}/compositions/shell`, `${DESIGN_SYSTEM_HREF}/compositions/list`]);
 
+/** 原型只有官方外框的版本，不看主題。 */
+const PROTOTYPE_PREFIX = `${DESIGN_SYSTEM_HREF}/prototypes/`;
+
 /** 這一頁是否用官方外框。主題的判斷和頁面相同：網址參數優先，其次是 cookie（resolveDsTheme）。 */
 export function usesOfficialShell(pathname: string, themeParam: string | string[] | undefined, themeCookie: string | undefined): boolean {
+  if (pathname.startsWith(PROTOTYPE_PREFIX)) return true;
   return OFFICIAL_SHELL_PATHS.has(pathname) && resolveDsTheme(themeParam, themeCookie) === 'reui';
 }

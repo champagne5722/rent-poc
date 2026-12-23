@@ -6,17 +6,17 @@
 //   route     網址的樣式。
 //   page      src/app 底下的 page.tsx。
 //   mains     page.tsx 渲染的主元件（沒有畫面的頁面是空陣列）。
-//   template  目標版型：'list'（列表）、'info'（資訊頁）、'single'（單欄）、'shell'（展示站的外框示範頁，不是產品頁的版型）、'n/a'（不適用）。
+//   template  目標版型：'list'（列表）、'info'（資訊頁）、'single'（單欄）、'shell'（展示站的外框示範頁，不是產品頁的版型）、'prototype'（展示站的原型，假資料）、'n/a'（不適用）。
 //   status    'migrated' 已改用版型，G5、G6 生效；'pending' 待遷移，只檢查舊的共用外框（K1）。
 //   kind      頁面種類，盤點用（.scratch/layout-inventory 的分類）。
 //   reason    template 是 'n/a' 時必填，寫為什麼不適用。
 // 新增 page.tsx 沒有登記時，route-registry.guard.test.ts 失敗。
 
-/** @typedef {'list' | 'info' | 'single' | 'shell' | 'n/a'} Template */
+/** @typedef {'list' | 'info' | 'single' | 'shell' | 'prototype' | 'n/a'} Template */
 /** @typedef {{ route: string, page: string, mains: readonly string[], template: Template, status: 'migrated' | 'pending', kind: string, reason?: string }} RouteEntry */
 
 /** 版型對應到主元件裡必須出現的標籤。 */
-export const TEMPLATE_TAGS = { list: 'ListTemplate', info: 'InfoTemplate', single: 'SingleTemplate', shell: 'ShellTemplate' };
+export const TEMPLATE_TAGS = { list: 'ListTemplate', info: 'InfoTemplate', single: 'SingleTemplate', shell: 'ShellTemplate', prototype: 'PrototypeTemplate' };
 
 const NO_SHELL_PUBLIC = '公開連結頁或登入頁，沒有左側選單（#1128 範圍外）';
 const REDIRECT = '只導向其他網址，沒有畫面';
@@ -84,6 +84,9 @@ export const ROUTE_REGISTRY = [
   // 應用組合：用現有四層組成的完整示範頁
   { route: '/settings/design-system/compositions/shell', page: 'src/app/settings/design-system/compositions/shell/page.tsx', mains: ['src/components/design-system-settings/ShellComposition.tsx'], template: 'shell', status: 'migrated', kind: '總覽' },
   { route: '/settings/design-system/compositions/list', page: 'src/app/settings/design-system/compositions/list/page.tsx', mains: ['src/components/design-system-settings/ListComposition.tsx'], template: 'list', status: 'migrated', kind: '列表' },
+  // 原型：給使用者確認畫面與操作，假資料，確認後才串接
+  { route: '/settings/design-system/prototypes/cases', page: 'src/app/settings/design-system/prototypes/cases/page.tsx', mains: ['src/components/design-system-settings/CasesPrototype.tsx'], template: 'prototype', status: 'migrated', kind: '列表' },
+  { route: '/settings/design-system/prototypes/cases/[id]', page: 'src/app/settings/design-system/prototypes/cases/[id]/page.tsx', mains: ['src/components/design-system-settings/CasesPrototype.tsx'], template: 'prototype', status: 'migrated', kind: '詳情' },
   { route: '/settings/members', page: 'src/app/settings/members/(list)/page.tsx', mains: ['src/components/MembersPanel.tsx'], template: 'single', status: 'pending', kind: '設定' },
   // 屋主端：用同一個後台外框（#1128 D6），頁面待遷移
   { route: '/owner', page: 'src/app/owner/(overview)/page.tsx', mains: ['src/components/asset-overview/AssetOverviewNext.tsx'], template: 'single', status: 'pending', kind: '總覽' },
