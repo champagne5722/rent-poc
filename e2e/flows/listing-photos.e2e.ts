@@ -93,7 +93,8 @@ async function expectAdmin(page: Page, expected: ColorName[]): Promise<void> {
   // 縮圖真的載到內容，不只是有 img 元素
   const imgs = photoSection(page).locator('li img');
   for (let i = 0; i < expected.length; i += 1) await expect.poll(() => loaded(imgs.nth(i))).toBe(true);
-  if (expected.length > 0) await expect(photoSection(page).getByRole('listitem').first().getByText('封面', { exact: true })).toBeVisible();
+  // 只在有圖片的項目裡找：錯誤訊息（role=alert）的清單也是 listitem，但它不是照片
+  if (expected.length > 0) await expect(photoSection(page).getByRole('listitem').filter({ has: page.locator('img') }).first().getByText('封面', { exact: true })).toBeVisible();
 }
 
 // ---- 前台（沒有登入） ---------------------------------------------------------
@@ -261,13 +262,14 @@ test('刊登照片：後台上傳、換封面、移除、下架、重新上架�
     });
 
     let remaining: string[] = [];
+    let beforeRemove: string[] = [];
     await test.step('把第 3 張設為封面：後台與前台的封面和順序一起換', async () => {
       await photoSection(page).getByRole('button', { name: '設為封面：第 3 張照片' }).click();
       await expect(notice(page)).toHaveText('已設為封面');
       await expectAdmin(page, ['blue', 'red', 'green', 'yellow']);
       await expect(photoSection(page).getByRole('alert')).toHaveCount(0);
       await shot(listingSection(page), '02-cover-admin');
-      await checkFront(viewers, listingId, title, ['blue', 'red', 'green', 'yellow'], '02-cover');
+      beforeRemove = await checkFront(viewers, listingId, title, ['blue', 'red', 'green', 'yellow'], '02-cover');
     });
 
     await test.step('移除第 2 張：前台立刻少一張，其餘順序不變', async () => {
@@ -279,6 +281,15 @@ test('刊登照片：後台上傳、換封面、移除、下架、重新上架�
       await expectAdmin(page, ['blue', 'green', 'yellow']);
       await shot(listingSection(page), '03-removed-admin');
       remaining = await checkFront(viewers, listingId, title, ['blue', 'green', 'yellow'], '03-removed');
+      // 被移除的那一張（原本的第 2 張）：前台的 card 與 full 網址都讀不到
+      const gone = beforeRemove[1];
+      expect(remaining.map(photoIdOf), '被移除的照片不該還在前台').not.toContain(photoIdOf(gone));
+      for (const size of ['card', 'full']) {
+        for (const { page: viewerPage, name } of viewers) {
+          const url = gone.replace(/\/(card|full)$/, `/${size}`);
+          expect((await viewerPage.request.get(url)).status(), `${name}：被移除的照片 ${url}`).toBe(404);
+        }
+      }
     });
 
     const urls = remaining.flatMap((src) => [src.replace(/\/(card|full)$/, '/card'), src.replace(/\/(card|full)$/, '/full')]);
