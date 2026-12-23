@@ -334,9 +334,9 @@ test('demo-acceptance.mjs：展示站的項目排在點點簽沙盒之前，原�
 
 // 部署 run 51440125495（#1222）：官方外框的頁沒有頁首的尺寸切換，最後一頁停在官方外框的頁時，「切回 Linear 尺寸」找不到連結而逾時。
 // 假頁面照每頁有沒有切換導覽來回應：official 的頁沒有導覽，找不到時和真的瀏覽器一樣逾時。
-function navAwarePage() {
+function navAwarePage(start = 'reui') {
   let path = '/';
-  let theme = 'reui';
+  let theme = start;
   const hasNav = () => !PAGES.some((p) => p.official && p.path.split('?')[0] === path);
   return {
     goto: async (to) => { path = to.split('?')[0]; return { ok: () => true, status: () => 200 }; },
@@ -357,4 +357,22 @@ test('切回 Linear 尺寸：逐頁開完之後（最後一頁是官方外框的
   await assert.rejects(switchTheme(page, 'linear'), /Timeout/, '直接在官方外框的頁上切，找不到連結（根因）');
   await switchBackToLinear(page);
   assert.equal(await page.locator('[data-theme="reui"]').count(), 0);
+});
+
+test('切回 Linear 尺寸：回到總覽後先確認有 ReUI 主題才按；沒有時失敗，不按（#1364）', async () => {
+  const page = navAwarePage('linear');
+  let clicked = false;
+  const getByRole = page.getByRole;
+  page.getByRole = (...args) => ({ getByRole: (...inner) => ({ click: async () => { clicked = true; return getByRole(...args).getByRole(...inner).click(); } }) });
+  await assert.rejects(switchBackToLinear(page), /回到總覽後沒有 ReUI 主題/);
+  assert.equal(clicked, false);
+});
+
+test('measureProblems：官方外框的頁的標題在內容區的 page-heading，字級必須和樣式檔的值相等（#1364）', () => {
+  const official = loadOfficialExpected();
+  const good = { headerHeight: 64, title: { inHeader: false, inHeading: true, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
+  assert.deepEqual(measureProblems(good, official), []);
+  // 故意寫錯：比樣式檔大也不行（舊的判斷只要求不得小於）
+  assert.match(measureProblems({ ...good, title: { ...good.title, size: 30 } }, official).join('；'), /頁面標題字級 30px，應為 24px/);
+  assert.match(measureProblems({ ...good, title: { ...good.title, size: 20 } }, official).join('；'), /頁面標題字級 20px，應為 24px/);
 });

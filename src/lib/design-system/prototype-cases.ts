@@ -2,7 +2,7 @@ import type { ListColumn, ListTableData, ListTableRow } from '@/components/reui/
 import type { PrototypeTemplateProps } from '@/components/reui/templates/PrototypeTemplate';
 import { CASE_STATUS_CLASS, CASE_STATUS_CLASS_LABEL, type CaseListRow } from '@/lib/case-list/row';
 import { SPINE_STEP_LABELS } from '@/lib/case-model/labels';
-import type { CaseKind, CaseState, SpineStep } from '@/lib/case-model';
+import { SPINE_STEPS, type CaseKind, type CaseState, type SpineStep } from '@/lib/case-model';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
@@ -97,11 +97,21 @@ const COLUMNS: readonly ListColumn[] = [
   { key: 'title', label: '物件', kind: 'title' },
   { key: 'kind', label: '案件種類', kind: 'text' },
   { key: 'state', label: '狀態', kind: 'status', order: STATES.map(caseLabel) },
-  { key: 'step', label: '步驟', kind: 'text', order: Object.values(SPINE_STEP_LABELS) },
   { key: 'progress', label: '到簽約的進度', kind: 'text' },
   { key: 'host', label: '主辦', kind: 'text', hidden: true },
   { key: 'termEnd', label: '迄日', kind: 'date', hidden: true },
 ];
+
+const stepText = (row: CaseListRow) => (row.blockedBy.length > 0 ? `等${row.blockedBy.join('、')}生效` : SPINE_STEP_LABELS[row.step]);
+
+/**
+ * 步驟欄照底層的步驟排序，和正式的案件列表相同（components/case-list/CaseListNext.tsx 的 SPINE_STEPS.indexOf）：
+ * 被擋住的列寫「等…生效」，和它底層的步驟排在同一個位置。
+ */
+function columnsOf(rows: readonly CaseListRow[]): ListColumn[] {
+  const order = SPINE_STEPS.map((step) => [SPINE_STEP_LABELS[step], ...new Set(rows.filter((r) => r.step === step && r.blockedBy.length > 0).map(stepText))]);
+  return [...COLUMNS.slice(0, 3), { key: 'step', label: '步驟', kind: 'text', order }, ...COLUMNS.slice(3)];
+}
 
 const tableRow = (row: CaseListRow): ListTableRow => ({
   id: row.id,
@@ -110,7 +120,7 @@ const tableRow = (row: CaseListRow): ListTableRow => ({
     title: row.title,
     kind: statusPresentation('caseKind', row.kind).label,
     state: statusPresentation('case', row.state),
-    step: row.blockedBy.length > 0 ? `等${row.blockedBy.join('、')}生效` : SPINE_STEP_LABELS[row.step],
+    step: stepText(row),
     progress: row.progress.total > 0 ? `簽約 ${row.progress.done}/${row.progress.total}` : undefined,
     host: row.host,
     termEnd: row.termEnd ?? undefined,
@@ -126,7 +136,7 @@ export function caseTables(cases: readonly CaseListRow[]): ListTableData[] {
     return {
       id,
       label,
-      columns: COLUMNS,
+      columns: columnsOf(rows),
       rows: rows.map(tableRow),
       facets: [
         { key: 'state', label: '狀態', options: kept.map(caseLabel) },
