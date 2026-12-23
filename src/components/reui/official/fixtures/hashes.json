@@ -1,5 +1,6 @@
 {
   "hooks/use-mobile.ts": "ad0936f84f1df79d",
+  "ui/alert-dialog.tsx": "bc60c0438cd30968",
   "ui/alert.tsx": "7714c2755858297a",
   "ui/avatar.tsx": "036b8f39d9f42962",
   "ui/badge.tsx": "59cf3bc34b67c284",
@@ -11,6 +12,7 @@
   "ui/dropdown-menu.tsx": "a3ad7604cb04e47a",
   "ui/empty.tsx": "7b402045781c1512",
   "ui/input.tsx": "81e7f0a93fa8543c",
+  "ui/item.tsx": "31e875dfd0388e8b",
   "ui/label.tsx": "344bde38b8531615",
   "ui/popover.tsx": "5caa97cf800d31fc",
   "ui/select.tsx": "64e6a158b9c9dd62",
