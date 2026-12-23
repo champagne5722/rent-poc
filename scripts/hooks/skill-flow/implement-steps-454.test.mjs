@@ -407,7 +407,6 @@ test('必改 2：和 origin/dev 逐案比對，沒有一處變鬆（失敗的記
 const detail = (n) => Array.from({ length: n }, (_, i) => `detail line ${i}`).join('\n');
 function realVerifyOutput(failing, fakeOut = {}) {
   const scope = { mode: 'related', vitestFiles: ['src/a.test.ts'], nodeGlobs: ['scripts/*.test.mjs'], shellTests: ['scripts/heavy.test.sh'], lintFiles: ['src/a.ts'], reasons: [], message: null };
-  const stepName = (step) => step.name;
   const spawn = (cmd, args) => {
     const step = cmd === 'bash' ? 'shell-test' : cmd === 'node' ? 'node-test' : args.includes('typecheck') ? 'typecheck' : args[0] === 'vitest' ? 'vitest' : 'lint';
     const ok = {
@@ -422,7 +421,6 @@ function realVerifyOutput(failing, fakeOut = {}) {
   };
   const lines = [];
   runVerify({ full: false, scope, run: (st) => realRun(st, '/x', spawn), log: (l) => lines.push(l) });
-  void stepName;
   return lines.join('\n');
 }
 
@@ -449,10 +447,12 @@ test('第 3 輪必改 2：和 origin/dev 比對，兩邊用各自真的會印的
     lint: '== typecheck\n== test\n Test Files  1 passed (1)\n== lint\n1 problem\nRESULT typecheck=0 test=0 lint=1 ignored=0 head=abc1234',
   };
   for (const [failing, devOut] of Object.entries(devOutputs)) {
-    const newOut = realVerifyOutput(failing === 'vitest' ? 'vitest' : failing);
-    for (const command of ['npm run verify', 'npm run verify; echo x']) {
-      const dev = devExtractRuns({ ...ev(command), tool_response: { stdout: devOut } });
-      const now = extractRuns({ ...ev(command), tool_response: { stdout: newOut } });
+    const newOut = realVerifyOutput(failing);
+    // `| tail -5` 的案例：兩邊的輸出都先截成最後 5 行再餵（真的接了 tail 時，指令只看得到最後 5 行）
+    const lastFive = (text) => text.split('\n').slice(-5).join('\n');
+    for (const [command, pick] of [['npm run verify', (t) => t], ['npm run verify; echo x', (t) => t], ['npm run verify | tail -5', lastFive]]) {
+      const dev = devExtractRuns({ ...ev(command), tool_response: { stdout: pick(devOut) } });
+      const now = extractRuns({ ...ev(command), tool_response: { stdout: pick(newOut) } });
       const count = (runs, ok) => runs.filter((r) => r.kind === 'test' && r.ok === ok).length;
       assert.ok(count(now, false) >= count(dev, false), `${failing}：${command}`);
       assert.ok(count(now, true) <= count(dev, true), `${failing}：${command}`);
