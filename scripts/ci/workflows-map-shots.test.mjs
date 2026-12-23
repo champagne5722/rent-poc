@@ -77,9 +77,28 @@ test('Playwright 設定：map-shots 是獨立專案，不依賴登入，不在 n
   assert.doesNotMatch(flows, /map-shots/);
 });
 
+/** 守門測試要求 newContext 明寫 storageState；這裡只放行空的 { cookies: [], origins: [] }，其他值（例如檔案路徑）回傳問題。 */
+export function storageStateProblems(source) {
+  const problems = [];
+  for (const m of source.matchAll(/\bstorageState\b\s*:?\s*([^,}\n]*)/g)) {
+    if (m[1].trim() !== 'EMPTY_STORAGE') problems.push(m[0]);
+  }
+  const def = source.match(/const EMPTY_STORAGE\s*=\s*(\{[^}]*\})/);
+  if (!def || !/^\{\s*cookies:\s*\[\s*\],\s*origins:\s*\[\s*\]\s*\}$/.test(def[1])) problems.push('EMPTY_STORAGE 不是空的');
+  return problems;
+}
+
+test('storageState 判斷：空的放行，檔案路徑與其他值擋下', () => {
+  const ok = "const EMPTY_STORAGE = { cookies: [], origins: [] };\nbrowser.newContext({ storageState: EMPTY_STORAGE })";
+  assert.deepEqual(storageStateProblems(ok), []);
+  assert.notDeepEqual(storageStateProblems(ok.replace('{ storageState: EMPTY_STORAGE }', "{ storageState: 'e2e/.auth/owner.json' }")), []);
+  assert.notDeepEqual(storageStateProblems(ok.replace('cookies: []', "cookies: [{ name: 'a' }]")), []);
+});
+
 test('截圖的檔案：不登入、不讀驗證碼與密碼，註明加在截圖上而不是改產品畫面', async () => {
   const spec = code(await read('e2e/map-shots/search-map.shot.ts'));
-  assert.doesNotMatch(spec, /storageState|\/demo\/otp|password|PASSWORD|login|signIn/i);
+  assert.doesNotMatch(spec, /\/demo\/otp|password|PASSWORD|login|signIn/i);
+  assert.deepEqual(storageStateProblems(spec), [], 'storageState 只允許空的 EMPTY_STORAGE（不得帶登入狀態）');
   assert.match(spec, /CAPTION/);
   assert.match(spec, /1440/);
   assert.match(spec, /iPhone/);
