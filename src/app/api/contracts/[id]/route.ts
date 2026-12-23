@@ -66,7 +66,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
   const body = await readJson(request);
-  return inOrgTxAs(async (tx, rc) => {
+  return inOrgTxAs(async (tx) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     // 鎖住這一列再讀：狀態檢查和寫入之間，送簽不能插進來
     const contract = await getContract(tx, id, 'update');

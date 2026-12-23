@@ -48,7 +48,7 @@ describe('出租人欄位的鎖（補丁二）', () => {
     expect(created.status).toBe(201);
     const id = (await json(created)).data.id as string;
     const before = await fieldsOf(id);
-    expect(before.landlordName).toBe('測試委託人');
+    expect(before.landlordName).toBe('王大明');
     expect(before.landlordEmail).toMatch(/^mandator-/);
 
     const res = await put(id, { landlordName: '冒名者', landlordEmail: 'fake@example.com', tenantName: '承租人甲', tenantEmail: 'tenant@example.com' });

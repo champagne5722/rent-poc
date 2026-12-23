@@ -70,6 +70,8 @@ const readyFields = (landlordEmail: string) => ({
 
 /** 欄位齊全、簽名框設好、已記錄交付日（審閱期已過）的租賃草稿。出租人的 email 由參數決定。 */
 async function readyDraft(landlordEmail: string): Promise<string> {
+  // 自營租賃的出租人 Email 是屋主帳號的 Email，存檔 API 不收（#1286 鎖住出租人）。代辦帳號的情境由帳號的 Email 表示
+  await kit.asOwner((db) => db.query('UPDATE control.parties SET email = $2 WHERE id = $1', [TEST_PARTY_ID, landlordEmail]));
   const propertyRes = await createProperty(
     new NextRequest('http://localhost/api/properties', {
       method: 'POST',
