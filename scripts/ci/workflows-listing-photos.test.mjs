@@ -12,9 +12,9 @@ const SPEC = 'e2e/flows/listing-photos.e2e.ts';
 test('照片 workflow：只有手動與限定路徑的 PR 兩種啟動方式，不是必要檢查也不排程', async () => {
   const text = code(await read(WORKFLOW));
   assert.match(text, /^\s{2}workflow_dispatch:/m);
-  assert.match(text, /^\s{2}pull_request:\n\s{4}paths:/m);
+  assert.match(text, /^ {2}pull_request:\n {4}paths:/m);
   assert.doesNotMatch(text, /^\s{2}(push|schedule|workflow_call):/m);
-  assert.doesNotMatch(text, /^\s{6}branches:/m);
+  assert.doesNotMatch(text, /^ {4}branches:/m);
 });
 
 test('照片 workflow：不需要密碼或 GCP 登入，不引用 secret，不對示範站執行', async () => {
@@ -54,6 +54,13 @@ test('照片 workflow 的 paths 涵蓋後台元件、前台元件與頁面、照
     'src/app/api/listings/**',
     'src/app/api/rent/photos/**',
     'src/lib/listings/**',
+    'src/lib/file-store/**',
+    'db/migrations/*listing*',
+    'src/components/asset-detail/AssetDetailNext.tsx',
+    'src/components/inspection/photo-check.ts',
+    'src/app/properties/[id]/**',
+    'src/lib/asset-detail/**',
+    'src/lib/front/**',
     '.github/workflows/listing-photos.yml',
   ]) assert.ok(text.includes(`'${path}'`), path);
 });

@@ -27,6 +27,8 @@ const COLORS = {
   yellow: { rgb: [255, 255, 0], hex: '#ffff00' },
 } as const;
 type ColorName = keyof typeof COLORS;
+/** 圖片主色與測試顏色的最大距離（RGB 空間，滿分 441）。 */
+const COLOR_TOLERANCE = 60;
 
 /** 照片檔裡的拍攝位置與裝置資料。前台拿到的檔案不得留下它們。 */
 const MAKER = 'E2E-Phone-Maker';
@@ -39,10 +41,24 @@ async function solid(color: ColorName, format: 'jpeg' | 'png', withLocation = fa
 }
 
 /** 圖片的主色：縮成一個像素，找最接近的測試顏色。圖片已被重新編碼成有損的 WebP，所以不比對精確值。 */
-async function colorOf(bytes: Buffer): Promise<ColorName> {
+async function colorOf(bytes: Buffer): Promise<ColorName | '不是測試顏色'> {
   const { data } = await sharp(bytes).resize(1, 1, { fit: 'cover' }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const distance = (rgb: readonly number[]) => rgb.reduce((sum, v, i) => sum + (v - data[i]) ** 2, 0);
-  return (Object.keys(COLORS) as ColorName[]).sort((a, b) => distance(COLORS[a].rgb) - distance(COLORS[b].rgb))[0];
+  const distance = (rgb: readonly number[]) => Math.sqrt(rgb.reduce((sum, v, i) => sum + (v - data[i]) ** 2, 0));
+  const nearest = (Object.keys(COLORS) as ColorName[]).sort((a, b) => distance(COLORS[a].rgb) - distance(COLORS[b].rgb))[0];
+  // 有損壓縮只會讓顏色偏一點點；距離太大（例如純白、全黑的錯誤占位圖）不算任何一種測試顏色
+  return distance(COLORS[nearest].rgb) <= COLOR_TOLERANCE ? nearest : '不是測試顏色';
+}
+
+/** EXIF 資料（TIFF 格式）的 IFD0 是否有 GPS 區段的項目（標記 0x8825）。 */
+function hasGpsIfd(exif: Buffer): boolean {
+  const tiff = exif.subarray(exif.indexOf('Exif\0\0') >= 0 ? exif.indexOf('Exif\0\0') + 6 : 0);
+  const little = tiff.toString('latin1', 0, 2) === 'II';
+  const u16 = (o: number) => (little ? tiff.readUInt16LE(o) : tiff.readUInt16BE(o));
+  const u32 = (o: number) => (little ? tiff.readUInt32LE(o) : tiff.readUInt32BE(o));
+  const ifd0 = u32(4);
+  const entries = u16(ifd0);
+  for (let i = 0; i < entries; i += 1) if (u16(ifd0 + 2 + i * 12) === 0x8825) return true;
+  return false;
 }
 
 // ---- 共用動作 ----------------------------------------------------------------
@@ -70,7 +86,7 @@ async function hydrated(target: Locator): Promise<void> {
 const loaded = (img: Locator) => img.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
 
 /** 用這個頁面的 cookie 讀一張圖，回主色；讀不到時回狀態碼，讓測試訊息看得出是哪一張。 */
-async function fetchColor(page: Page, src: string): Promise<ColorName | `HTTP ${number}`> {
+async function fetchColor(page: Page, src: string): Promise<ColorName | '不是測試顏色' | `HTTP ${number}`> {
   const response = await page.request.get(src);
   return response.ok() ? colorOf(await response.body()) : (`HTTP ${response.status()}` as const);
 }
@@ -79,7 +95,7 @@ async function fetchColor(page: Page, src: string): Promise<ColorName | `HTTP ${
 
 const listingSection = (page: Page) => page.getByRole('region', { name: '刊登', exact: true });
 const photoSection = (page: Page) => page.getByRole('region', { name: '照片', exact: true });
-const notice = (page: Page) => listingSection(page).locator('p[role="status"]');
+const notice = (page: Page) => listingSection(page).getByRole('status');
 
 /** 後台縮圖的順序，以顏色表示。縮圖要登入才讀得到，所以用刊登者的頁面讀。 */
 async function adminColors(page: Page): Promise<(ColorName | string)[]> {
@@ -104,6 +120,9 @@ interface Viewer {
   page: Page;
 }
 
+/** 租屋頁的照片區。前台圖片的 alt 是空字串（照片有按鈕的名稱），所以圖片只能用 img 元素找，不能用角色。 */
+const gallery = (page: Page) => page.getByRole('region', { name: '租屋照片', exact: true });
+
 const PHOTO_URL = /\/api\/rent\/photos\/([0-9A-Za-z]+)\/(card|full)$/;
 const photoIdOf = (src: string): string => src.match(PHOTO_URL)?.[1] ?? `不是前台圖片網址：${src}`;
 
@@ -117,6 +136,7 @@ async function checkSearch(viewer: Viewer, listingId: string, expected: ColorNam
     await expect(card.locator('img')).toHaveCount(0);
   } else {
     const cover = card.locator('img').first();
+    await expect(cover).toBeVisible();
     await expect.poll(() => loaded(cover)).toBe(true);
     const src = (await cover.getAttribute('src')) ?? '';
     expect(await fetchColor(page, src), `${viewer.name} 列表的封面`).toBe(expected[0]);
@@ -132,23 +152,29 @@ async function checkListingPage(viewer: Viewer, listingId: string, title: string
   const srcs: string[] = [];
   if (expected.length === 0) {
     await expect(page.getByText('刊登者尚未提供照片')).toBeVisible();
-    await expect(page.locator('section[aria-label="租屋照片"]')).toHaveCount(0);
+    await expect(gallery(page)).toHaveCount(0);
   } else {
-    const imgs = page.locator('section[aria-label="租屋照片"] > ul img');
+    const imgs = gallery(page).locator(':scope > ul img');
     await expect(imgs).toHaveCount(expected.length);
     srcs.push(...(await imgs.evaluateAll((els) => els.map((el) => el.getAttribute('src') ?? ''))));
     const colors = await Promise.all(srcs.map((src) => fetchColor(page, src)));
     expect(colors, `${viewer.name} 租屋頁的照片順序`).toEqual(expected);
-    // 看得見的照片都載到內容。桌機只露出前幾張，其餘是隱藏的，不在這裡檢查（上面已讀過檔案內容）
-    for (let i = 0; i < expected.length; i += 1) {
+    // 該看見幾張：手機全部；桌機照 PhotoGallery.tsx 的 desktopLayout（1 張露 1、2 張露 2、3 到 4 張露 3、5 張以上露 5）
+    const total = expected.length;
+    const shown = viewer.name === 'mobile' ? total : total === 1 ? 1 : total === 2 ? 2 : total < 5 ? 3 : 5;
+    for (let i = 0; i < total; i += 1) {
       const img = imgs.nth(i);
-      if (!(await img.isVisible())) continue;
+      if (i >= shown) {
+        await expect(img, `${viewer.name} 租屋頁第 ${i + 1} 張應該收起來`).toBeHidden();
+        continue;
+      }
       await img.scrollIntoViewIfNeeded();
+      await expect(img, `${viewer.name} 租屋頁第 ${i + 1} 張應該看得見`).toBeVisible();
       await expect.poll(() => loaded(img), { message: `${viewer.name} 租屋頁第 ${i + 1} 張沒有載到內容` }).toBe(true);
     }
-    await page.locator('section[aria-label="租屋照片"] > ul').evaluate((el) => el.scrollTo(0, 0));
+    await gallery(page).locator(':scope > ul').evaluate((el) => el.scrollTo(0, 0));
     if (expected.length > 1) {
-      if (viewer.name === 'mobile') await expect(page.locator('section[aria-label="租屋照片"] > p', { hasText: `1 / ${expected.length}` })).toBeVisible();
+      if (viewer.name === 'mobile') await expect(gallery(page).locator(':scope > p', { hasText: `1 / ${expected.length}` })).toBeVisible();
       else await expect(page.getByRole('button', { name: `看全部 ${expected.length} 張照片` })).toBeVisible();
     }
   }
@@ -169,7 +195,8 @@ async function checkFront(viewers: Viewer[], listingId: string, title: string, e
 async function checkFrontGone(viewers: Viewer[], listingId: string, photoUrls: string[], step: string): Promise<void> {
   for (const { page, name } of viewers) {
     await visit(page, '/rent/search');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // 搜尋結果的標題（src/lib/front/search.ts searchHeading，沒有條件時，0 筆也是這個句型）；錯誤頁不得通過
+    await expect(page.getByRole('heading', { level: 1, name: /^目前有 \d+ 間租屋可以詢問$/ })).toBeVisible();
     await expect(page.locator(`a[href="/rent/listings/${listingId}"]`)).toHaveCount(0);
     await shot(page, `${step}-${name}-search`);
     await visit(page, `/rent/listings/${listingId}`);
@@ -216,6 +243,7 @@ test('刊登照片：後台上傳、換封面、移除、下架、重新上架�
   const viewers: Viewer[] = [];
   for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]] as const) {
     const context = await newUserContext(browser, { viewport });
+    expect(await context.cookies(), `${name} 沒有登入的瀏覽器不得帶任何 cookie`).toEqual([]);
     const viewerPage = await context.newPage();
     await stubMapTiles(viewerPage);
     viewers.push({ name, page: viewerPage });
@@ -227,6 +255,8 @@ test('刊登照片：後台上傳、換封面、移除、下架、重新上架�
     const source = await sharp(sources.red).metadata();
     expect(source.exif, '測試用的照片必須真的帶 EXIF').toBeDefined();
     expect(sources.red.toString('latin1'), '測試用的照片必須真的帶位置與裝置資料').toContain(MAKER);
+    // EXIF 裡要有 GPS 區段（IFD0 的標記 0x8825 指向它）：TIFF 檔頭之後找 IFD0 的項目
+    expect(hasGpsIfd(source.exif!), '測試用的照片必須真的帶 GPS 區段').toBe(true);
 
     await test.step('發布後還沒有照片：後台提醒，前台顯示占位', async () => {
       await visit(page, `/properties/${property.id}`);
@@ -237,7 +267,7 @@ test('刊登照片：後台上傳、換封面、移除、下架、重新上架�
     });
 
     await test.step('一次上傳多個檔案：四張成功，格式不符的逐張寫出原因', async () => {
-      const input = photoSection(page).locator('input[type="file"]');
+      const input = photoSection(page).getByLabel('新增照片');
       await hydrated(input);
       await input.setInputFiles([
         { name: 'red.jpg', mimeType: 'image/jpeg', buffer: sources.red },
