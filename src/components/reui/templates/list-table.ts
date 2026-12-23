@@ -57,6 +57,8 @@ export interface ListTableData {
   emptyText: string;
   /** 搜尋或篩選沒有結果。 */
   noMatchText: string;
+  /** 搜尋或篩選沒有結果時，多寫一句「有 N（單位）被隱藏」。沒有寫就不顯示。只有 blocks/tasks 的資料表看這一項。 */
+  hiddenUnit?: string;
   sort?: ListSort;
   /** 主要排序的值相同時的第二順序，不隨主要排序的方向改變（#1222）。沒有寫的表，值相同的列維持資料原本的順序。 */
   thenBy?: ListSort;

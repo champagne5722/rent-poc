@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { EMPTY_SIDEBAR, HOME, PageShell, sidebarFromPreview } from '@/components/reui/blocks/sidebar-07/page-shell';
 import type { AccountActions } from '@/components/reui/blocks/sidebar-07/nav-user';
@@ -23,11 +23,13 @@ export interface DashboardListTemplateProps extends ListTemplateProps {
   shell: ShellPreviewData;
   /** 表格上方的標題與一行說明（Tasks 的「Welcome back!」那一塊）。 */
   heading?: { title: string; description: string };
+  /** 標題上方的提示（原型的「假資料」標示）。 */
+  banner?: ReactNode;
   /** 使用者選單的動作。 */
   account?: AccountActions;
 }
 
-export default function DashboardListTemplate({ title, action, tables = [], selection, status, filterLabel = '搜尋與篩選', notice, shell, heading, account }: DashboardListTemplateProps) {
+export default function DashboardListTemplate({ title, action, tables = [], selection, status, filterLabel = '搜尋與篩選', notice, shell, heading, banner, account }: DashboardListTemplateProps) {
   const [order, setOrder] = useState<readonly string[]>([]);
   useListOrder(notice || status ? [] : order);
   const actionNode = action ? (
@@ -45,6 +47,7 @@ export default function DashboardListTemplate({ title, action, tables = [], sele
         </Empty>
       ) : (
         <div className="@container/main flex flex-1 flex-col gap-8">
+          {banner}
           {heading && (
             <div data-slot="page-heading" className="flex flex-col gap-1">
               <h1 className="text-2xl font-semibold tracking-tight">{heading.title}</h1>

@@ -14,6 +14,10 @@ describe('哪些頁用官方外框', () => {
     expect(usesOfficialShell('/settings/design-system/compositions/list', 'linear', 'reui')).toBe(false);
   });
 
+  it('原型一律用官方外框，不看主題', () => {
+    for (const path of ['/settings/design-system/prototypes/cases', '/settings/design-system/prototypes/cases/case-1']) expect(usesOfficialShell(path, 'linear', undefined), path).toBe(true);
+  });
+
   it('Linear 版、沒有指定主題時，用後台外框', () => {
     expect(usesOfficialShell('/settings/design-system/compositions/list', 'linear', undefined)).toBe(false);
     expect(usesOfficialShell('/settings/design-system/compositions/shell', undefined, undefined)).toBe(false);
