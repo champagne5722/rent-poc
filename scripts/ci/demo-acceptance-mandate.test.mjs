@@ -116,7 +116,7 @@ test('ownerRepairFlow：先回報剩幾筆驗收專用、已報修的修繕；�
   assert.deepEqual(some, [2]);
 });
 
-test('FIXTURE_HINT 寫出補資料的 workflow 與要加大的常數', () => {
+test('FIXTURE_HINT 寫出補資料的 workflow 與目標數的常數', () => {
   assert.match(FIXTURE_HINT, /demo-backfill/);
   assert.match(FIXTURE_HINT, /ACCEPTANCE_TERMINATION_COUNT/);
 });

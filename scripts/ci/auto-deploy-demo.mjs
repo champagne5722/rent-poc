@@ -85,8 +85,11 @@ export async function promote({ env, api, push, log = console.error }) {
 }
 
 const MINUTE = 60_000;
-// 部署前量全站畫面 30 分鐘、部署 20 分鐘、驗收 50 分鐘，加上排隊。workflow 的 timeout-minutes 必須比它長
-const MAX_WAIT = 180 * MINUTE;
+// 自己的部署：部署前量全站畫面 30 分鐘、部署 20 分鐘、驗收 50 分鐘、啟動補資料 5 分鐘，共 105 分鐘。
+// 排隊：部署要等前面一次補示範資料（工作上限 180 分鐘）加它接著跑的驗收（50 分鐘），共 230 分鐘（#1340）。
+// 加起來 335 分鐘，取 340。GitHub 的工作上限是 360 分鐘；auto-deploy-demo.yml 的工作逾時必須比它長、比 360 短
+export const MAX_WAIT_MINUTES = 340;
+const MAX_WAIT = MAX_WAIT_MINUTES * MINUTE;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function deployProblem(jobs) {

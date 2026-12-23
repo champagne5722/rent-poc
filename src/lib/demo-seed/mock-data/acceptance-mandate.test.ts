@@ -21,6 +21,8 @@ let storeRoot: string;
 let store: FileStore;
 let first: Awaited<ReturnType<typeof run>>;
 let second: Awaited<ReturnType<typeof run>>;
+let afterFirst: Awaited<ReturnType<typeof tally>>;
+let afterSecond: Awaited<ReturnType<typeof tally>>;
 
 /** 只做到組織與成員（營運者核對業別與執業人員要用），再跑驗收專用的委託案件。 */
 async function run(now: Date, counts = COUNTS) {
@@ -31,13 +33,27 @@ async function run(now: Date, counts = COUNTS) {
   });
 }
 
+/** 驗收組織的案件、合約、報修、租賃單位筆數，加上全站的稽核事件筆數：第二次執行前後比對，證明沒有寫入任何資料。 */
+async function tally() {
+  const count = async (sql: string) => (await inHost<{ n: number }>(sql))[0].n;
+  return {
+    cases: await count(`SELECT count(*)::int AS n FROM org.cases WHERE org_id = current_setting('app.org_id', true)`),
+    contracts: await count(`SELECT count(*)::int AS n FROM org.contracts WHERE org_id = current_setting('app.org_id', true)`),
+    repairs: await count(`SELECT count(*)::int AS n FROM org.repair_records WHERE org_id = current_setting('app.org_id', true)`),
+    units: await count(`SELECT count(DISTINCT rental_unit_id)::int AS n FROM org.cases WHERE org_id = current_setting('app.org_id', true)`),
+    audit: await kit.asAudit(async (db) => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM audit.events')).rows[0].n),
+  };
+}
+
 beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'acceptance-mandate-'));
   store = createLocalFileStore(storeRoot);
   first = await run(NOW);
+  afterFirst = await tally();
   second = await run(new Date(NOW.getTime() + 60_000));
+  afterSecond = await tally();
 }, 900_000);
 afterAll(async () => {
   await kit.close();
@@ -58,6 +74,10 @@ describe('驗收專用的委託案件（#1188）', () => {
     expect(first.some((s) => s.result === 'created')).toBe(true);
     expect(first.filter((s) => s.result === 'blocked')).toEqual([]);
     expect(second.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
+    // 步驟的回報之外，也比對實際的筆數與稽核事件：第二次執行前後完全相同
+    expect(afterFirst.cases).toBeGreaterThan(0);
+    expect(afterFirst.audit).toBeGreaterThan(0);
+    expect(afterSecond).toEqual(afterFirst);
   });
 
   it('委託終止用：每個單位一件生效中的委託管理案件，合約已完成，範圍含修繕', async () => {

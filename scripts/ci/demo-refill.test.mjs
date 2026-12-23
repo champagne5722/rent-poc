@@ -32,7 +32,7 @@ test('在 demo 分支，沒有補資料在跑：用 workflow_dispatch 啟動 dem
 });
 
 test('已有一次補資料排隊或執行中：不重複啟動', async () => {
-  for (const status of ['queued', 'in_progress']) {
+  for (const status of ['queued', 'in_progress', 'pending', 'waiting', 'requested']) {
     const { api, calls } = fakeApi({ running: { [status]: true } });
     assert.equal(await startRefill({ env: { REPO, REF: DEMO }, api, log: quiet }), 'running', status);
     assert.equal(calls.filter((c) => c.body !== undefined).length, 0, status);

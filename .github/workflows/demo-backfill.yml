@@ -8,7 +8,7 @@
 # 程式的輸出只有筆數與類別，不含 ID、姓名、email 或地址。
 # 時間（#1252）：第一次補推估 46 到 67 分鐘，還沒有實測。步驟上限 150 分鐘 < 種子密碼 180 分鐘 <= 工作上限 180 分鐘。憑證用檔案登入，函式庫到期前自動換新。
 # 授權清單、一次性設定與收回步驟見 docs/deployment.md 的「補示範資料的權限設定」。設定沒做完時（兩個 BACKFILL_ 變數沒有值）整個 workflow 略過。
-# 補完之後接著跑部署後驗收（demo-acceptance.yml），確認示範站簽署連結與重寄通過。
+# 補完之後接著跑部署後驗收（demo-acceptance.yml），確認示範站簽署連結與重寄通過；併發群組涵蓋到這個驗收結束。
 name: demo-backfill
 
 on:
@@ -17,15 +17,18 @@ on:
 permissions:
   contents: read
 
+# 與 ci-deploy 的 deploy 共用群組，避免補資料與部署同時改同一個示範站。
+# 群組設在整個 workflow，涵蓋到後面的 acceptance 結束（#1340）：補資料之後的驗收跑完以前，下一版的部署不會開始，
+# 兩次驗收不會重疊搶同一份驗收合約。auto-deploy-demo 等部署的上限因此要算進這一段（scripts/ci/auto-deploy-demo.mjs 的 MAX_WAIT_MINUTES）。
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
 jobs:
   backfill:
     if: ${{ github.ref == 'refs/heads/demo' && vars.BACKFILL_SA_ID != '' && vars.BACKFILL_WIF_PROVIDER != '' && vars.DOTTEDSIGN_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    # 與 ci-deploy 的 deploy 共用群組，避免補資料與部署同時改同一個示範站
-    concurrency:
-      group: deploy-demo
-      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write

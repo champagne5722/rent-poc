@@ -22,6 +22,10 @@ import { backfillListingPhotos, demoListingStatus, meanDiff, thumbOf } from './l
 // 資料庫是 PGlite（app_rw，RLS 生效）。種子做出公開的 LS-01 到 LS-05 與下架的 LS-06 到 LS-08。
 // 每個情境先把刊登改回「舊種子的樣子」（平面示意圖加舊說明），再跑補資料。
 
+// 這個檔的情境要編碼多張實景照片，CI 的機器上單一測試用過 14.7 到 18.8 秒（執行 51336167300、51339844481），超過全域的 15 秒。
+// 斷言沒有失敗，是編碼慢，所以只替這個檔放寬，不改全域設定（#1340）。
+vi.setConfig({ testTimeout: 60_000 });
+
 const NOW = new Date();
 const SKIP_MODIFIED = '示範刊登的照片：使用者已改動';
 const SKIP_INTERRUPTED = '示範刊登的照片：處理中斷，下次執行接著做';
