@@ -9,9 +9,10 @@
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { mapCoverageFlow } from './demo-acceptance-map.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
-import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
@@ -215,6 +216,7 @@ await check('下載已簽 PDF', async () => {
 // 除了切換尺寸不按任何會寫入的動作（品牌色不儲存）。不存截圖、不上傳成品；每頁量到的值（頁首高、標題、內文、按鈕高、文字色）和 theme-reui.css 比對，寫進摘要那一列。
 // 排在點點簽等長時間項目之前。
 const DS_EXPECTED = loadExpected();
+const DS_OFFICIAL_EXPECTED = loadOfficialExpected();
 const DS_LOGIN = '設計系統展示站：平台營運者登入';
 const DS_SWITCH = `設計系統展示站：切到「ReUI 預設」`;
 await check(DS_LOGIN, () => login('operator'), [FIRST_LAYER]);
@@ -224,7 +226,7 @@ await check(DS_SWITCH, async () => {
   await switchTheme(page, 'reui');
 }, [DS_LOGIN]);
 for (const spec of DESIGN_SYSTEM_PAGES) {
-  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { expected: DS_EXPECTED }), [DS_SWITCH]);
+  await check(`設計系統展示站：${spec.label}`, () => visitPage(sessions.operator.page, spec, { expected: spec.official ? DS_OFFICIAL_EXPECTED : DS_EXPECTED }), [DS_SWITCH]);
 }
 await check('設計系統展示站：切回「Linear 尺寸」', () => switchTheme(sessions.operator.page, 'linear'), [DS_SWITCH]);
 
@@ -386,6 +388,27 @@ await check('前台租屋頁的地圖載入完成', async () => {
     await context.close();
   }
 }, [FIRST_LAYER]);
+
+// #1303：找租屋頁的每一間公開租屋都標在地圖上。沒登入，只讀前台公開頁與公開的 /api/rent/listings。
+await check('前台租屋頁：公開租屋都標在地圖上', async () => {
+  const context = await newContext();
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    return await mapCoverageFlow({
+      page,
+      api: {
+        listings: async () => {
+          const { status, body } = await asJson(await apiGet(page, '/api/rent/listings'));
+          if (status !== 200) throw new Error(`/api/rent/listings 回應 ${status}`);
+          return body?.data ?? [];
+        },
+      },
+    });
+  } finally {
+    await context.close();
+  }
+}, ['前台租屋頁的地圖載入完成']);
 
 for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();

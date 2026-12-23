@@ -1,0 +1,78 @@
+/*
+ * 官方外框的頁（#1222）：頁面裡有 data-official 時（blocks/dashboard-01/dashboard-shell.tsx），值回到 shadcn/ui 官方 radix-nova 的預設。
+ * 依據：使用者 2026-12-22「既然選了框架就直接用」，版面、尺寸、間距照官方原樣，只換中文內容與靛藍主色。
+ * 只影響帶這個屬性的頁；其他頁的根字級維持 design-system.css 的 14px。真實頁面換成官方外框時，自然套用這一組。
+ * 主色（--brand、--primary、--ring）與狀態色沿用 theme-linear.css、theme-reui.css，不在這裡改。
+ * 值的出處：Tailwind v4 的預設字級，與官方 base-color-neutral 的變數（ui.shadcn.com 的 dashboard-01，2026-12-22 量測）。
+ * 值由 src/lib/ui-structure/official-theme.guard.test.ts 檢查；畫面上的尺寸由 e2e/flows/design-system-reui.e2e.ts 的 OFFICIAL 量測。
+ */
+
+:root:has([data-official]) {
+  /* 根字級：瀏覽器預設（16px）。官方元件的 rem 都以它為準 */
+  --official-root-size: 100%;
+
+  /* 間距與圓角：官方的 rem 原值，16px 時是 4px、10px、14px */
+  --spacing: 0.25rem;
+  --radius: 0.625rem;
+  --radius-control: var(--radius);
+  /* nova 的小按鈕、小選單直接讀 var(--radius-md)。reui.css 的 @theme inline 不輸出這個變數，沒寫時會讀到 Tailwind 的預設 6px，官方是 8px */
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-surface: calc(var(--radius) * 1.4);
+
+  /* 字級與字重：Tailwind 的預設 */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+  --text-base: 1rem;
+  --text-base--line-height: calc(1.5 / 1);
+  --text-xl: 1.25rem;
+  --text-xl--line-height: calc(1.75 / 1.25);
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: calc(2 / 1.5);
+  --font-weight-medium: 500;
+  --ui-font-size: 1rem;
+  --ui-line-height: 1.5;
+  --ui-font-weight: 400;
+
+  /* 頁首與預設按鈕的高、頁面標題：值和官方元件相同（頁首 spacing×12、按鈕 h-8、標題 text-base font-medium）。
+     官方元件自己寫了尺寸，不讀這幾個代號；給之後放進官方外框的自有元件與部署後驗收（scripts/ci/demo-acceptance-design-system.mjs）用 */
+  --shell-header-height: 3rem;
+  --control-height: 2rem;
+  --type-page-size: var(--text-base);
+  --type-page-weight: 500;
+
+  /* 中性色：官方的 neutral。次要文字官方是 0.556，在選取列的灰底上只有 4.34:1，加深到 0.53 才有 4.5:1 */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.53 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+}
+
+/* 根字級與行高。body 一起設：design-system.css 對 html 與 body 都寫了 14px，彈出層掛在 body，繼承這裡的值 */
+:root:has([data-official]),
+:root:has([data-official]) body {
+  font-size: var(--official-root-size);
+  line-height: var(--ui-line-height);
+}
+
+/* 帶 hidden 的元素不顯示：等同 Tailwind preflight 的規則，後台不載入 preflight。
+   少了它，沒選中的分頁內容（class 有 flex）仍佔一格間距，切到第二個分頁時工具列往下移 24px */
+:root:has([data-official]) [data-official] [hidden]:where(:not([hidden='until-found'])) {
+  display: none !important;
+}

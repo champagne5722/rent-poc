@@ -1,6 +1,7 @@
 import type { ListRowData } from '@/components/reui/patterns/ListRow';
 
 // 列表版型的資料表（#1222）：資料的形狀，與搜尋、篩選、排序、分頁、選取的規則。都是純函式，畫面在 ListTable.tsx。
+// 搜尋、兩個值的先後、第二順序（matchesSearch、compareValues、secondSort）也給官方外框的資料表用（blocks/dashboard-01/data-table.tsx），規則只有這一份。
 // 頁面只傳資料：欄位寫名稱與種類（kind），對齊、寬度與格式由版型依種類決定，不收節點與樣式。
 //
 // 選取的規則（選用變體，預設關閉）：選取的永遠是目前條件下找得到的列。
@@ -21,6 +22,8 @@ export interface ListColumn {
   order?: readonly string[];
   /** 天數欄：從幾天起用警示色。 */
   warnFrom?: number;
+  /** 預設不顯示，使用者從「顯示欄位」選單打開。只有應用組合的 ReUI 版（blocks/dashboard-01 的資料表）看這一項。 */
+  hidden?: boolean;
 }
 
 export interface ListTableRow {
@@ -81,7 +84,8 @@ export const formatAmount = (value: number): string => `${value.toLocaleString('
 
 const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 
-function matchesSearch(table: ListTableData, row: ListTableRow, search: string): boolean {
+/** 搜尋：每個詞都要出現在搜尋欄位裡，不分全形半形、大小寫與空白。 */
+export function matchesSearch(table: Pick<ListTableData, 'search'>, row: ListTableRow, search: string): boolean {
   const words = search.split(/\s+/).map(normalize).filter(Boolean);
   const haystack = table.search.keys.map((key) => normalize(cellText(row.values[key]))).join('\n');
   return words.every((word) => haystack.includes(word));
@@ -89,11 +93,21 @@ function matchesSearch(table: ListTableData, row: ListTableRow, search: string):
 
 const matchesFacet = (row: ListTableRow, key: string, picked: readonly string[] | undefined) => !picked?.length || picked.includes(cellText(row.values[key]));
 
+/** 兩個有值的格子的先後（由小到大）：數字相減、狀態照指定的順序、其他照中文排序。 */
+export function compareValues(column: ListColumn, x: ListCellValue, y: ListCellValue): number {
+  if (typeof x === 'number' && typeof y === 'number') return x - y;
+  if (column.order) return column.order.indexOf(cellText(x)) - column.order.indexOf(cellText(y));
+  return cellText(x).localeCompare(cellText(y), 'zh-Hant', { numeric: true });
+}
+
+/** 主要排序之後接著的第二順序。沒有寫，或主要排序就是那一欄時沒有。 */
+export const secondSort = (table: Pick<ListTableData, 'thenBy'>, sortKey: string | undefined): ListSort | undefined => (table.thenBy?.key === sortKey ? undefined : table.thenBy);
+
 function compare(column: ListColumn, a: ListTableRow, b: ListTableRow, direction: ListSort['direction']): number {
   const [x, y] = [a.values[column.key], b.values[column.key]];
   // 沒有值的列兩個方向都在最後
   if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
-  const by = typeof x === 'number' && typeof y === 'number' ? x - y : column.order ? column.order.indexOf(cellText(x)) - column.order.indexOf(cellText(y)) : cellText(x).localeCompare(cellText(y), 'zh-Hant', { numeric: true });
+  const by = compareValues(column, x, y);
   return direction === 'asc' ? by : -by;
 }
 
@@ -116,8 +130,9 @@ export function runQuery(table: ListTableData, query: ListQuery): ListResult {
   const rows = found.filter((row) => passes(row));
   const { sort } = query;
   const column = sort && table.columns.find((c) => c.key === sort.key);
-  const second = table.thenBy && table.thenBy.key !== sort?.key ? table.columns.find((c) => c.key === table.thenBy?.key) : undefined;
-  if (sort && column) rows.sort((a, b) => compare(column, a, b, sort.direction) || (second && table.thenBy ? compare(second, a, b, table.thenBy.direction) : 0));
+  const then = secondSort(table, sort?.key);
+  const second = then && table.columns.find((c) => c.key === then.key);
+  if (sort && column) rows.sort((a, b) => compare(column, a, b, sort.direction) || (then && second ? compare(second, a, b, then.direction) : 0));
   const counts = Object.fromEntries(
     table.facets.map((facet) => {
       const others = found.filter((row) => passes(row, facet.key)).map((row) => cellText(row.values[facet.key]));

@@ -2234,6 +2234,102 @@
         "type": "generic",
         "reason": "antd 的 Alert 圖示自帶的名稱，元件自動產生，不是這個專案寫的字。"
       }
+    },
+    {
+      "text": "第 {n} 頁，共 {n} 頁",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：目前在第幾頁、共幾頁（官方的「Page 1 of 7」）。"
+      }
+    },
+    {
+      "text": "第一頁",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：換到第一頁的按鈕的報讀名稱。"
+      }
+    },
+    {
+      "text": "最後一頁",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：換到最後一頁的按鈕的報讀名稱。"
+      }
+    },
+    {
+      "text": "已選 {n} 筆，共 {n} 筆",
+      "kind": "message",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：勾選了幾筆、符合條件的共幾筆（官方的「0 of 68 row(s) selected.」）。只有開啟勾選多筆時才有。"
+      }
+    },
+    {
+      "text": "由小到大",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
+      }
+    },
+    {
+      "text": "由大到小",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：欄位標題選單的排序方向（Tasks 的 data-table-column-header）。"
+      }
+    },
+    {
+      "text": "選擇檢視",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：視窗窄時，分頁籤換成下拉選單，沒有選的時候的提示。"
+      }
+    },
+    {
+      "text": "搜尋與篩選",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（blocks/dashboard-01 的 data-table，#1222）：工具列（Tasks 的 data-table-toolbar）的報讀名稱。"
+      }
+    },
+    {
+      "text": "帳號",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「外框」的 ReUI 版（blocks/dashboard-01 的 nav-user，#1222）：使用者選單的項目。示範不能操作。"
+      }
+    },
+    {
+      "text": "登出",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「外框」的 ReUI 版（blocks/dashboard-01 的 nav-user，#1222）：使用者選單的項目。示範不能操作。"
+      }
+    },
+    {
+      "text": "顯示欄位",
+      "kind": "action",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（Tasks 的 data-table-view-options，#1222）：打開欄位顯示選單的按鈕（官方的「View」）。"
+      }
+    },
+    {
+      "text": "顯示的欄位",
+      "kind": "aria",
+      "source": {
+        "type": "generic",
+        "reason": "應用組合「資料列表」的 ReUI 版（Tasks 的 data-table-view-options，#1222）：欄位顯示選單的標題（官方的「Toggle columns」）。"
+      }
     }
   ],
   "exceptions": [

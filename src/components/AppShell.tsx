@@ -2,7 +2,7 @@
 
 import { App as AntApp } from 'antd';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import ReuiRoot from '@/components/reui/ReuiRoot';
 import {
   Breadcrumb,
@@ -14,6 +14,8 @@ import {
 import { Separator } from '@/components/reui/ui/separator';
 import { SidebarInset, SidebarProvider } from '@/components/reui/ui/sidebar';
 import { isAuthScreen } from '@/lib/auth/auth-screens';
+import { DS_THEME_PARAM } from '@/lib/design-system/ds-theme';
+import { usesOfficialShell } from '@/lib/design-system/official-shell';
 import { adminMenuFor, resolveIdentityNavKey, resolvePersonalNavKey, resolveNavKey, resolveRegionName, shellFor, type AdminMenu, type AdminMenuKey } from '@/lib/nav';
 import AdminSidebar from './shell/AdminSidebar';
 import SidebarToggle from './shell/SidebarToggle';
@@ -22,13 +24,36 @@ import styles from './AppShell.module.css';
 
 // 殼層依路徑分派（MIL-94，MIL-121）：/owner 底下交給 src/app/owner/layout.tsx 掛 OwnerShell，
 // /tenant 底下交給 src/app/tenant/layout.tsx 掛 TenantShell，因為這兩種身分要在 server 端讀；其他路徑用後台殼層。
-export default function AppShell({ children }: { children: React.ReactNode }) {
+// dsThemeCookie：設計系統展示站的尺寸主題 cookie（根 layout 在伺服器端讀，傳進來）。只用來判斷要不要讓出外框。
+export default function AppShell({ children, dsThemeCookie }: { children: React.ReactNode; dsThemeCookie?: string }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   // 登入頁與 demo 驗證碼頁還沒有登入身分，不套任何殼層（MIL-103）
   if (isAuthScreen(pathname)) return children;
   // 屋主端與承租人端的殼層由各自的 layout 掛（src/app/owner/layout.tsx、src/app/tenant/layout.tsx）
   if (shellFor(pathname) !== 'admin') return children;
+  // 設計系統應用組合的 ReUI 版自己就是整頁的官方外框（shadcn/ui dashboard-01，#1222），後台外框讓出位置。其他頁面不受影響
+  // 但保留 message 與 notification 的容器：頁面裡呼叫 App.useApp() 的提示才顯示得出來
+  if (usesOfficialShell(pathname, themeParam(searchParams), dsThemeCookie)) return <MessageHost>{children}</MessageHost>;
   return <AdminShell pathname={pathname}>{children}</AdminShell>;
+}
+
+/**
+ * 殼層的 App：只提供 message 與 notification 的容器。頁面送出後換頁時，訊息不會跟著頁面卸載。
+ * component 必須是有效的元素（component=false 在 cssVar 下會讓 antd 警告），所以用 div 並設 display: contents，不產生盒子。
+ */
+function MessageHost({ children }: { children: React.ReactNode }) {
+  return (
+    <AntApp component="div" className={styles.messageHost}>
+      {children}
+    </AntApp>
+  );
+}
+
+/** 網址的主題參數：沒有是 undefined，重複時是陣列（resolveDsTheme 當成 linear）。 */
+function themeParam(params: URLSearchParams | null): string | string[] | undefined {
+  const all = params?.getAll(DS_THEME_PARAM) ?? [];
+  return all.length === 0 ? undefined : all.length === 1 ? all[0] : all;
 }
 
 // 後台外框（Linear 式，shadcn 的 sidebar-08 block）：左側 inset 側欄，右側工作區浮在側欄上。
@@ -59,12 +84,8 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
               <ShellBreadcrumb pathname={pathname} menu={menu} selected={selected} />
             </div>
           </header>
-          {/* 殼層的 App：只提供 message 與 notification 的容器。頁面送出後換頁時，訊息不會跟著頁面卸載。
-              component 必須是有效的元素（component=false 在 cssVar 下會讓 antd 警告），所以用 div 並設 display: contents，不產生盒子 */}
           <div className={styles.content} data-scroll-region="workspace">
-            <AntApp component="div" className={styles.messageHost}>
-              {children}
-            </AntApp>
+            <MessageHost>{children}</MessageHost>
           </div>
         </SidebarInset>
       </SidebarProvider>
