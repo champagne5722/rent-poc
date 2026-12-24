@@ -67,7 +67,7 @@ vi.mock('@/lib/org-route', async (importOriginal) => {
     readInOrgTx: async (...args: Parameters<typeof original.readInOrgTx>) => {
       readFault.calls += 1;
       if (readFault.failOnCall && readFault.calls === readFault.failOnCall) {
-        return { ok: false as const, response: Response.json({ error: '資料庫暫時無法讀取', code: 'read_failed' }, { status: 503 }) };
+        return { ok: false as const, response: (await import('@/lib/http')).jsonError(503, '資料庫暫時無法讀取', 'read_failed') };
       }
       return original.readInOrgTx(...args);
     },
