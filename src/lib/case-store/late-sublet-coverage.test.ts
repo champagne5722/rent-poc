@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authorize, bindAccessContext, Forbidden } from '../authorize';
@@ -77,9 +79,19 @@ async function splitRoom(propertyId: string, label: string, orgId = kit.orgA) {
   return { id, unitId };
 }
 
+// 日期都由今天推出，不寫死年份：包租案件的租期、轉租的期間與刊登的起租日寫死時，過了那一天測試就固定失敗。
+const shiftDays = (date: string, days: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const TODAY = taipeiDateOf(new Date());
+/** 生效中的包租租期：一年前開始，三年後才結束。 */
+const TERM = { startDate: shiftDays(TODAY, -365), endDate: shiftDays(TODAY, 3 * 365) };
+
 /** 出租人簽完附件二。scopes 是明細表每一列的範圍；'none' 是沒有平台附件二的內容（用上傳同意書的舊案件）。 */
 async function signConsent(caseId: string, scopes: readonly Scope[] | 'none') {
-  const fieldValues = scopes === 'none' ? {} : { units: scopes.map((scope) => ({ address: '地址', scope, partLocation: '', startDate: '2026-01-01', endDate: '2029-12-31', earlyTermination: true })) };
+  const fieldValues = scopes === 'none' ? {} : { units: scopes.map((scope) => ({ address: '地址', scope, partLocation: '', startDate: TERM.startDate, endDate: TERM.endDate, earlyTermination: true })) };
   await asOrg(kit.orgA, async (db) => {
     const id = newUlid();
     await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, field_values) VALUES ($1, $2, $3, 'sublease_consent', $4::jsonb)`, [id, kit.orgA, caseId, JSON.stringify(fieldValues)]);
@@ -87,8 +99,6 @@ async function signConsent(caseId: string, scopes: readonly Scope[] | 'none') {
     await db.query(`UPDATE org.documents SET status = 'completed', completed_at = now() WHERE id = $1`, [id]);
   });
 }
-
-const TERM = { startDate: '2026-01-01', endDate: '2029-12-31' };
 
 interface MasterOptions {
   /** 已簽完的附件二每一列的範圍。預設一列「全部」。 */
@@ -155,7 +165,8 @@ const effective = (caseId: string) => inPractice(async (tx) => (await tx.query<{
 const mandateRows = (caseId: string) => inPractice(async (tx) => (await tx.query('SELECT scopes FROM registry.on_behalf_mandate($1)', [caseId])).rows.length);
 const facts = (unitId: string) => inPractice(async (tx) => (await tx.query<{ case_kind: string }>('SELECT case_kind FROM registry.unit_case_facts($1)', [unitId])).rows.map((r) => r.case_kind));
 
-const SUBLEASE_FIELDS = { tenantName: '李小姐', tenantEmail: 'miss-li@example.com', startDate: '2027-02-01', endDate: '2028-01-31', rent: 20000, deposit: 40000, payDay: 5 };
+/** 轉租的期間：一個月後開始，一年，落在包租租期內。 */
+const SUBLEASE_FIELDS = { tenantName: '李小姐', tenantEmail: 'miss-li@example.com', startDate: shiftDays(TODAY, 30), endDate: shiftDays(TODAY, 30 + 364), rent: 20000, deposit: 40000, payDay: 5 };
 const MASTER_CODES = ['no_valid_master_lease', 'sublease_exceeds_master_period', 'no_sublease_consent'];
 
 /** 送簽用的檢查（loadSendInputs 加 prepareContractSend）裡和包租有關的原因碼。 */
@@ -163,11 +174,11 @@ async function sendMasterCodes(contractId: string): Promise<string[]> {
   actAsContext(rc());
   expect((await putContract(req('PUT', { fields: SUBLEASE_FIELDS }), ctx(contractId))).status).toBe(200);
   const { contract, inputs } = await inPractice(async (tx) => ({ contract: (await getContract(tx, contractId))!, inputs: await loadSendInputs(tx, contractId) }));
-  const prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), '2027-06-01T12:00:00+08:00');
+  const prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), new Date().toISOString());
   return prepared.ok ? [] : prepared.reasons.map((r) => r.code).filter((c) => MASTER_CODES.includes(c));
 }
 
-const LISTING = { title: '大安區套房', description: '採光好', rent: 18000, deposit: 36000, management_fee: 500, available_from: '2027-01-01', marked_lat: 25.0337, marked_lng: 121.5434 };
+const LISTING = { title: '大安區套房', description: '採光好', rent: 18000, deposit: 36000, management_fee: 500, available_from: shiftDays(TODAY, 30), marked_lat: 25.0337, marked_lng: 121.5434 };
 /** 在物件上建一筆刊登並發布。回刊登 ID 與發布的回應。 */
 async function listAndPublish(propertyId: string): Promise<{ id: string; status: number; code?: string }> {
   actAsContext(rc());
@@ -286,16 +297,35 @@ describe('事後分出的單位不涵蓋的情況：建立轉租回 409 no_valid
     expect(await effective(id)).toEqual([false]);
   });
 
+  it('附件二簽過兩份，舊的每一列是「全部」、新的有一列是「一部」：以最後簽完的那一份為準', async () => {
+    const m = await masterLeased({ consent: ['whole'] });
+    expect(await covers(m.masterCaseId, m.room.unitId)).toBe(true);
+    await signConsent(m.masterCaseId, ['whole', 'part']);
+    await expectNotCovered(m);
+  });
+
   it('屋主自己分出的單位', async () => {
     const m = await masterLeased();
     const ownerRoom = await splitRoom(m.g.ownerPropertyId, '302', kit.orgB);
-    expect(await covers(m.masterCaseId, ownerRoom.unitId)).toBe(false);
+    // 業者因為另一份申請拿到這間的物件，才能在上面建立轉租
+    const handed = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG, ownerPropertyId: ownerRoom.id });
+    await expectNotCovered({ masterCaseId: m.masterCaseId, room: { id: handed.propertyId, unitId: ownerRoom.unitId } });
   });
 
-  it('別的組織分出的單位', async () => {
+  it('別的組織分出的單位：屋主組織', async () => {
     const m = await masterLeased();
     await kit.asOwner((db) => db.query('UPDATE registry.rental_units SET created_by_org = $2 WHERE id = $1', [m.room.unitId, kit.orgB]));
-    expect(await covers(m.masterCaseId, m.room.unitId)).toBe(false);
+    await expectNotCovered(m);
+  });
+
+  it('別的組織分出的單位：第三個包租業者組織', async () => {
+    const m = await masterLeased();
+    const orgC = newUlid();
+    await kit.asOwner(async (db) => {
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'C 組織')`, [orgC]);
+      await db.query('UPDATE registry.rental_units SET created_by_org = $2 WHERE id = $1', [m.room.unitId, orgC]);
+    });
+    await expectNotCovered(m);
   });
 
   it('因別的申請分出的單位', async () => {
@@ -303,13 +333,14 @@ describe('事後分出的單位不涵蓋的情況：建立轉租回 409 no_valid
     // 同一個物件的第二份申請，業者因為它分出單位
     const other = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG, ownerPropertyId: m.g.ownerPropertyId });
     await kit.asOwner((db) => db.query('UPDATE registry.rental_units SET created_via_request_id = $2 WHERE id = $1', [m.room.unitId, other.requestId]));
-    expect(await covers(m.masterCaseId, m.room.unitId)).toBe(false);
+    await expectNotCovered(m);
   });
 
   it('別的物件的分租單位', async () => {
     const m = await masterLeased();
-    const elsewhere = await masterLeased({ consent: ['whole'] });
-    expect(await covers(m.masterCaseId, elsewhere.room.unitId)).toBe(false);
+    // 別的物件自己的包租是「一部」，不涵蓋它的分租單位，所以建立轉租只看 m 的包租
+    const elsewhere = await masterLeased({ consent: ['part'] });
+    await expectNotCovered({ masterCaseId: m.masterCaseId, room: elsewhere.room });
     expect(await covers(elsewhere.masterCaseId, m.room.unitId)).toBe(false);
   });
 
@@ -391,7 +422,11 @@ describe('整戶與分租單位的轉租期間不得重疊（兩個方向）', (
     await kit.asOwner((db) => db.query(`ALTER TABLE registry.case_terms DISABLE TRIGGER case_terms_sublease_whole_sublet_overlap`));
     await signSublease(s.whole, '2027-06-01', '2028-05-31');
     await kit.asOwner((db) => db.query(`ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_sublease_whole_sublet_overlap`));
-    await asOrg(kit.orgA, (db) => db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [s.whole]));
+    await expect(asOrg(kit.orgA, (db) => db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [s.whole]))).resolves.toBeDefined();
+    const states = await kit.asOwner(
+      async (db) => (await db.query<{ case_id: string; state: string }>('SELECT case_id, state FROM registry.case_terms WHERE case_id = ANY($1::text[]) ORDER BY case_id', [[s.whole, s.roomCase]])).rows,
+    );
+    expect(Object.fromEntries(states.map((r) => [r.case_id, r.state]))).toEqual({ [s.whole]: 'active', [s.roomCase]: 'signing' });
   });
 });
 
@@ -441,13 +476,89 @@ describe('包租案件結束或屆滿時，事後分出的單位的刊登自動�
   });
 
   it('包租租期屆滿（每日的計時器）', async () => {
-    const m = await masterLeased({ term: { startDate: '2026-01-01', endDate: '2026-12-31' } });
+    // 租期由今天推出（生效中），計時器只收現在的時間，所以屆滿用「迄日改成昨天」造出，不依賴今天是哪一天
+    const m = await masterLeased();
     const listing = await listAndPublish(m.room.id);
     expect(listing.status).toBe(200);
     await inPractice((tx) => tx.query('SELECT registry.unlist_expired_master_lease($1, $2::timestamptz)', [m.masterCaseId, new Date().toISOString()]));
     expect(await listingState(listing.id)).toEqual({ status: 'published', reason: null });
-    await kit.asOwner((db) => db.query(`UPDATE registry.case_terms SET term_end = '2026-01-31' WHERE case_id = $1`, [m.masterCaseId]));
+    await kit.asOwner((db) => db.query(`UPDATE registry.case_terms SET term_end = $2::date WHERE case_id = $1`, [m.masterCaseId, shiftDays(TODAY, -1)]));
     await inPractice((tx) => tx.query('SELECT registry.unlist_expired_master_lease($1, $2::timestamptz)', [m.masterCaseId, new Date().toISOString()]));
     expect(await listingState(listing.id)).toEqual({ status: 'unlisted', reason: 'case_ended' });
+  });
+});
+
+describe('包租草稿換標的：換掉的單位不得被判成涵蓋（建立轉租讀的鏡像和標的一致）', () => {
+  const failCode = (p: Promise<unknown>) => p.then(() => undefined, (e: { code?: string }) => e.code);
+  const targetsOf = (caseId: string) =>
+    inPractice(async (tx) => (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.case_targets WHERE case_id = $1 ORDER BY rental_unit_id', [caseId])).rows.map((r) => r.rental_unit_id));
+  const mirrorOf = (caseId: string) =>
+    kit.asOwner(async (db) => (await db.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM registry.case_terms WHERE case_id = $1 ORDER BY rental_unit_id', [caseId])).rows.map((r) => r.rental_unit_id));
+
+  it('有來源申請的包租草稿不能改租賃單位（原本選甲、改成乙）', async () => {
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG });
+    const created = await post({ property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId });
+    expect(created.status).toBe(201);
+    const other = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG });
+    expect(await failCode(inPractice((tx) => tx.query('UPDATE org.cases SET rental_unit_id = $2 WHERE id = $1', [created.data!.case_id, other.unitId])))).toBe('42501');
+    expect(await targetsOf(created.data!.case_id)).toEqual([g.unitId]);
+  });
+
+  it('業者選的那個標的不得單獨刪除；刪掉其他標的之後，鏡像也沒有它，生效後不涵蓋', async () => {
+    // 屋主先分出 201，申請含整戶與 201，包租案件建在整戶上，標的是兩個
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG });
+    const ownerRoom = await splitRoom(g.ownerPropertyId, '201', kit.orgB);
+    await kit.asOwner((db) => db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [g.requestId, ownerRoom.unitId]));
+    const created = await post({ property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId });
+    expect(created.status).toBe(201);
+    const caseId = created.data!.case_id;
+    expect(await targetsOf(caseId)).toEqual([g.unitId, ownerRoom.unitId].sort());
+
+    // 換標的：刪掉整戶、留下 201。整戶的鏡像會在下一次案件更新時被補回來，所以不得刪
+    expect(await failCode(inPractice((tx) => tx.query('DELETE FROM org.case_targets WHERE case_id = $1 AND rental_unit_id = $2', [caseId, g.unitId])))).toBe('42501');
+
+    // 刪掉 201：標的與鏡像都只剩整戶
+    await inPractice((tx) => tx.query('DELETE FROM org.case_targets WHERE case_id = $1 AND rental_unit_id = $2', [caseId, ownerRoom.unitId]));
+    await signConsent(caseId, ['part']);
+    await activateCase(kit, kit.orgA, caseId, TERM);
+    expect({ targets: await targetsOf(caseId), mirror: await mirrorOf(caseId) }).toEqual({ targets: [g.unitId], mirror: [g.unitId] });
+    expect(await covers(caseId, ownerRoom.unitId)).toBe(false);
+    expect(await covers(caseId, g.unitId)).toBe(true);
+  });
+});
+
+describe('0430 補寫既有的附件二範圍', () => {
+  const MIGRATION = readFileSync(path.join(process.cwd(), 'db/migrations/0430_master_lease_covers_late_sublet_units.sql'), 'utf8');
+  const BACKFILL = /^DO \$\$\nDECLARE[\s\S]*?\nEND\n\$\$;$/m.exec(MIGRATION)?.[0];
+  const runBackfill = () => kit.asOwner((db) => db.exec(BACKFILL!));
+  const mirrorRows = () =>
+    kit.asOwner(
+      async (db) =>
+        (await db.query<{ case_id: string; document_id: string; every_unit_whole: boolean }>('SELECT case_id, document_id, every_unit_whole FROM registry.master_lease_consent_scopes ORDER BY case_id')).rows,
+    );
+  const latestConsent = (caseId: string) =>
+    asOrg(kit.orgA, async (db) => (await db.query<{ id: string }>(`SELECT id FROM org.documents WHERE case_id = $1 AND document_type = 'sublease_consent' ORDER BY completed_at DESC, id DESC LIMIT 1`, [caseId])).rows[0]!.id);
+
+  it('鏡像還沒有的已簽完附件二：補上最後簽完的那一份，重跑不重複也不改', async () => {
+    expect(BACKFILL).toContain('master_lease_consent_scopes');
+    // 甲件：先簽「一部」再簽「全部」；乙件：只簽「一部」
+    const first = await masterLeased({ consent: ['part'] });
+    await signConsent(first.masterCaseId, ['whole']);
+    const second = await masterLeased({ consent: ['part'] });
+    // 模擬 0430 之前就簽完的附件二：鏡像沒有這兩列
+    await kit.asOwner((db) => db.query('DELETE FROM registry.master_lease_consent_scopes'));
+    expect(await covers(first.masterCaseId, first.room.unitId)).toBe(false);
+
+    await runBackfill();
+    const expected = [
+      { case_id: first.masterCaseId, document_id: await latestConsent(first.masterCaseId), every_unit_whole: true },
+      { case_id: second.masterCaseId, document_id: await latestConsent(second.masterCaseId), every_unit_whole: false },
+    ].sort((a, b) => a.case_id.localeCompare(b.case_id));
+    expect(await mirrorRows()).toEqual(expected);
+    expect(await covers(first.masterCaseId, first.room.unitId)).toBe(true);
+    expect(await covers(second.masterCaseId, second.room.unitId)).toBe(false);
+
+    await runBackfill();
+    expect(await mirrorRows()).toEqual(expected);
   });
 });

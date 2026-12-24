@@ -102,6 +102,12 @@ export const SUBLEASE_TERM_OVERLAP_MESSAGE: Record<'whole_unit_sublet' | 'sublet
   sublet_unit_sublet: '這個物件的分租單位在這段期間已經有轉租，整戶與分租單位的轉租期間不得重疊，請調整期間',
 };
 
+/** 送簽被擋下時回應的 extra.blocked_by：哪一邊佔著期間。whole_unit 是整戶，sublet_unit 是分租單位（#1260）。 */
+const SUBLEASE_TERM_BLOCKED_BY: Record<'whole_unit_sublet' | 'sublet_unit_sublet', 'whole_unit' | 'sublet_unit'> = {
+  whole_unit_sublet: 'whole_unit',
+  sublet_unit_sublet: 'sublet_unit',
+};
+
 /** 不是草稿的擋下。送簽在鎖定草稿時也用它（讀取之後被別人送出的最後防線）。 */
 export const NOT_DRAFT_BLOCK: SendBlock = {
   response: { kind: 'refused', status: 409, message: NOT_DRAFT_MESSAGE, extra: { code: 'not_draft' } },
@@ -277,17 +283,19 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   if (missing.length > 0) blocks.push(fieldsBlock(contract, missing));
 
   if (!facts.termAvailable) {
-    blocks.push(
-      refusedBlock(
-        409,
-        facts.termConflict === 'whole_unit_sublet' || facts.termConflict === 'sublet_unit_sublet'
-          ? SUBLEASE_TERM_OVERLAP_MESSAGE[facts.termConflict]
-          : contract.contract_type === 'lease'
-            ? '這個租賃單位在這段期間已經有包租，租約與包租的期間不得並存，請調整期間'
-            : '這個租賃單位在這段期間已經有同一種委託或包租，或有租約與包租並存，請調整期間',
-        'term_overlap',
-      ),
+    const sublet = facts.termConflict === 'whole_unit_sublet' || facts.termConflict === 'sublet_unit_sublet' ? facts.termConflict : null;
+    const block = refusedBlock(
+      409,
+      sublet
+        ? SUBLEASE_TERM_OVERLAP_MESSAGE[sublet]
+        : contract.contract_type === 'lease'
+          ? '這個租賃單位在這段期間已經有包租，租約與包租的期間不得並存，請調整期間'
+          : '這個租賃單位在這段期間已經有同一種委託或包租，或有租約與包租並存，請調整期間',
+      'term_overlap',
     );
+    // 整戶與分租單位的轉租重疊：blocked_by 說是哪一邊佔著期間，值和刊登的 blockedBy 相同（#1260）
+    if (sublet && block.response.kind === 'refused') block.response.extra = { ...block.response.extra, blocked_by: SUBLEASE_TERM_BLOCKED_BY[sublet] };
+    blocks.push(block);
   }
 
   // 簽署序列由簽章分流規則表產生（ADR-0018）。送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格、出租權源、

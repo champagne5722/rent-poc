@@ -94,7 +94,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.brokering_assignments': { reason: `${ASSIGNMENT_PURPOSE}。app_rw 沒有任何權限：主辦組織要是能寫，就能把別家的人填進來，再讀那個人的登錄資料` },
   'registry.case_terms': {
-    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts 與 case_term_available，函式不回別的組織是誰`,
+    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts、case_term_available、case_term_conflict 與 caller_master_leases_covering（#1260），函式不回別的組織是誰`,
   },
   'registry.master_lease_consent_scopes': {
     reason: `${CONSENT_SCOPE_PURPOSE}。app_rw 沒有任何權限，只由 registry.master_lease_covers_unit（不開放給 app_rw）讀，經 case_prerequisites、unit_case_facts 與 caller_master_leases_covering 只回判斷的結果`,
@@ -162,7 +162,11 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.unit_case_facts': {
     probe: (tx, target) => tx.query('SELECT * FROM registry.unit_case_facts($1)', [target.unitId]).then((r) => r.rows),
     reason: '呼叫者組織沒有持有這個單位時回零列，和單位不存在相同',
-    disclosure: { kind: 'none', reason: '別的組織的案件只回種類、狀態與迄日，案件編號是空值。不回組織、當事人與任何個資' },
+    disclosure: {
+      kind: 'none',
+      reason:
+        '別的組織的案件只回種類、狀態與迄日，案件編號是空值。via 欄（#1260）只回這一列和單位的關係（空值、master_lease_cover、whole_unit、sublet_unit），後兩種只回呼叫者組織自己的轉租案件。不回組織、當事人與任何個資',
+    },
   },
 };
 

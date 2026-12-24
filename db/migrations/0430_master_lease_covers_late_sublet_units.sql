@@ -11,6 +11,7 @@
 --   5. 整戶與分租單位的轉租期間不得重疊（觸發器與送簽前的預先檢查）。
 --   6. 自動下架：整戶與分租單位的轉租送簽時互相下架；包租案件結束或屆滿時，憑它刊登的每一筆都下架。
 --   7. registry.caller_master_leases_covering：建立轉租案件時，伺服器用它找涵蓋這個單位的包租案件。
+--   8. 包租案件的第一個標的不得單獨刪除，讓 registry.case_terms 的鏡像和標的一致（org.case_targets_guard）。
 --
 -- 不改（#216、ADR-0116 決議 5）：委託管理的清單凍結、registry.on_behalf_request、包租案件的標的。
 --   涵蓋是推導出來的，不把新單位補寫進 org.case_targets。
@@ -461,5 +462,51 @@ BEGIN
           AND t.term_end < (p_now AT TIME ZONE 'Asia/Taipei')::date) THEN
     PERFORM org.unlist_by_source_case(p_case_id, 'case_ended', p_now);
   END IF;
+END
+$$;
+
+-- ============================================================================
+-- 7. 包租案件的第一個標的不得單獨刪除（取代 0310 的 org.case_targets_guard，其餘規則不變）
+--
+-- 為什麼：建立轉租案件改讀鏡像 registry.case_terms（registry.caller_master_leases_covering）。鏡像在案件每次更新時都會補回
+--   案件自己的租賃單位（org.cases.rental_unit_id，0311 的 registry.sync_case_terms）。草稿期直接刪掉這個標的時，
+--   標的清單沒有它，鏡像卻在下一次更新時補回來，這個單位就被判成涵蓋。
+-- 業者選的那個單位本來就一定是標的（src/lib/case-store/commands.ts 的 addMasterLeaseUnits），應用程式沒有刪它的路徑。
+--   改租賃單位時（只有沒有來源申請的案件得改，0085）由 org.cases_first_target 刪舊的標的，那時案件的租賃單位已經是新的，照常放行。
+CREATE OR REPLACE FUNCTION org.case_targets_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_kind text;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION '案件的標的寫入後不得修改' USING ERRCODE = '42501';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    IF EXISTS (SELECT 1 FROM org.cases k WHERE k.org_id = OLD.org_id AND k.id = OLD.case_id AND k.case_kind <> 'management' AND k.state NOT IN ('draft', 'aborted')) THEN
+      RAISE EXCEPTION '案件離開草稿之後，標的不得增減' USING ERRCODE = '42501';
+    END IF;
+    IF EXISTS (SELECT 1 FROM org.cases k WHERE k.org_id = OLD.org_id AND k.id = OLD.case_id AND k.case_kind = 'master_lease' AND k.rental_unit_id = OLD.rental_unit_id) THEN
+      RAISE EXCEPTION '包租案件的第一個標的不得單獨刪除' USING ERRCODE = '42501';
+    END IF;
+    RETURN OLD;
+  END IF;
+  SELECT k.case_kind INTO v_kind FROM org.cases k WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id;
+  IF v_kind = 'management'
+     OR NOT EXISTS (SELECT 1 FROM org.case_targets t WHERE t.org_id = NEW.org_id AND t.case_id = NEW.case_id) THEN
+    RETURN NEW;
+  END IF;
+  IF EXISTS (SELECT 1 FROM org.cases k WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id AND k.state <> 'draft') THEN
+    RAISE EXCEPTION '案件離開草稿之後，標的不得增減' USING ERRCODE = '42501';
+  END IF;
+  IF v_kind IN ('lease', 'sublease', 'letting_mandate') THEN
+    RAISE EXCEPTION '這種案件只能有一個標的' USING ERRCODE = '23514', CONSTRAINT = 'case_targets_one_unit';
+  END IF;
+  IF v_kind = 'master_lease' AND EXISTS (
+       SELECT 1 FROM org.case_targets t WHERE t.org_id = NEW.org_id AND t.case_id = NEW.case_id AND t.asset_id <> NEW.asset_id) THEN
+    RAISE EXCEPTION '包租案件的標的必須在同一個物件' USING ERRCODE = '23514', CONSTRAINT = 'case_targets_same_property';
+  END IF;
+  RETURN NEW;
 END
 $$;
