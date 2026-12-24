@@ -170,7 +170,7 @@ export async function main(env = process.env, out = process.stdout) {
       });
     if (injections.length === 0) return 0;
     const update = { updatedInput: { ...event.tool_input, command: spliceTrailers(parsed.source, injections) } };
-    const warnings = flagged.filter((e) => !skipped);
+    const warnings = flagged.filter(() => !skipped);
     if (warnings.length > 0) {
       update.additionalContext = warnings
         .map((e) => (e.problem ? `警告：${firstLine(e)}總開關 enforce 是 false，只記錄，不擋下。` : `警告：受保護檔案有變動，但負責的 skill 沒載入（${e.result.missing.map((m) => `${m.file} 需要 ${m.owner}`).join('；')}）。總開關 enforce 是 false，只記錄，不擋下。`))

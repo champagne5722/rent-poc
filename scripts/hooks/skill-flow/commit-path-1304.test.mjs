@@ -208,8 +208,8 @@ test('[P6] 工作樹有受保護檔案、另一個資料夾沒有：Skill-Flow-P
 
 // ---------- P7：路徑認不出來 ----------
 const UNKNOWN = [
-  ['cd 的路徑是變數', (t) => `cd $WT && git commit -q -m x`],
-  ['git -C 的路徑是變數', (t) => `git -C "$WT" commit -q -m x`],
+  ['cd 的路徑是變數', () => `cd $WT && git commit -q -m x`],
+  ['git -C 的路徑是變數', () => `git -C "$WT" commit -q -m x`],
   ['cd 的路徑是命令替換', (t) => `cd "$(git -C ${t.main} worktree list | tail -1 | cut -d' ' -f1)" && git commit -q -m x`],
   ['cd -', (t) => `cd ${t.wt} && cd - && git commit -q -m x`],
   ['cd 在迴圈裡用變數', (t) => `for d in ${t.wt}; do cd $d; git commit -q -m x; done`],

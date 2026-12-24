@@ -6,7 +6,7 @@
 // 不依賴 Claude Code：輸入指令與目錄，輸出判斷用的資料。路徑認不出來時不猜，標成 problem，由呼叫端擋下。
 import { findOperations } from './command-ops.mjs';
 import { scanComments } from './merge-form.mjs';
-import { ASSIGN_WORD, PREFIX_WORDS, TooDeep, argsOf, commandName, expandWord, pathOfWord, rawOf, shellWords, skipDouble, skipParen, skipSingle } from './shell-text.mjs';
+import { ASSIGN_WORD, PREFIX_WORDS, TooDeep, commandName, expandWord, pathOfWord, rawOf, shellWords, skipDouble, skipParen, skipSingle } from './shell-text.mjs';
 
 /** 一個陳述切成字，每個字帶在陳述文字裡的位置。 */
 function wordSpans(s) {
