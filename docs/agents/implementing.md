@@ -13,7 +13,7 @@
 - 工作對話（同時開著的 worktree 與子代理，含已做完、等合併的）的常駐上限是 3 個。它不是工人名額：它限制記憶體與磁碟的常駐佔用，兩個數字管不同的事，衝突時以工人名額為準。理由：
   - 記憶體：16 GB 扣掉常駐的 Docker 虛擬機約 5 GB，再扣系統與瀏覽器，剩的給重任務只夠一個。每個工作對話本身（Claude 與編輯用的 node 行程）常駐約 1 GB。
   - 磁碟：每個 worktree 含 `node_modules` 與 `.next` 約 1.3 GB，2026-12-19 的 17 GB 來自 13 個多數已合併的 worktree。
-  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉：只清自己用的，用 `npm run worktree:clean -- <路徑>`（一次一個，條件與限制見 `docs/agents/practices.md`「對話、worktree 與 git」；清單用 `npm run worktree:list`）。
+  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉：只清自己用的；在使用那個工作資料夾的對話結束後，從主工作目錄執行 `npm run worktree:clean -- <路徑>`（對話還開著時，行程檢查會擋下；一次一個，條件與限制見 `docs/agents/practices.md`「對話、worktree 與 git」；清單用 `npm run worktree:list`）。
 
 ## 本機驗證：`npm run verify`（#1006）
 
