@@ -1,15 +1,14 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { ROUTE_REGISTRY } from './route-registry.mjs';
+import { listFiles } from './source-scan';
 import { NO_SUBJECT, PAGE_SUBJECTS, SUBJECTS, SUBJECT_EXCEPTIONS, basisProblems, pageType, subjectProblems } from './page-subjects.mjs';
 
 // G7（#1424）：同一個主角、同一種頁面，只能有一頁。主角登記在 page-subjects.mjs，以路由為鍵，不動 route-registry.mjs 的列。
 // 設計原則 3（docs/agents/practices.md）：開工前先查有沒有現成的頁面能沿用。
 
-const reg = (route: string, kind: string, template = 'info') => ({ route, page: `src/app${route}/page.tsx`, mains: [], template, status: 'pending', kind }) as never;
+const reg = (route: string, kind: string): (typeof ROUTE_REGISTRY)[number] => ({ route, page: `src/app${route}/page.tsx`, mains: [], template: 'info', status: 'pending', kind });
 const A = '案件';
-const adrIds = () => new Set(readdirSync('docs/adr').map((f) => f.slice(0, 4)));
+const adrIds = () => new Set(listFiles('docs/adr', (p) => p.endsWith('.md')).map((p) => p.split('/').pop()!.slice(0, 4)));
 
 describe('pageType：頁面種類', () => {
   it('列表、詳情、引導式建立各自成一類，其他種類沿用原名', () => {
@@ -75,47 +74,33 @@ describe('subjectProblems：判斷', () => {
   });
 });
 
-describe('basisProblems：例外的依據', () => {
-  const ctx = { adrExists: (id: string) => id === '0100', ticketState: (n: number) => (n === 1426 ? 'open' : n === 9 ? 'closed' : 'missing') as 'open' | 'closed' | 'missing' };
+describe('basisProblems：例外的依據（離線檢查，不查 GitHub）', () => {
+  const adrExists = (id: string) => id === '0100';
 
-  it('有依據、查得到時通過', () => {
-    expect(basisProblems({ match: '/t', basis: ['ADR-0100'] }, ctx)).toEqual([]);
-    expect(basisProblems({ match: '/o', basis: ['#1426'], retiresWith: 1426 }, ctx)).toEqual([]);
+  it('有依據、寫法對時通過', () => {
+    expect(basisProblems({ match: '/t', basis: ['ADR-0100'] }, adrExists)).toEqual([]);
+    expect(basisProblems({ match: '/o', basis: ['#1426'] }, adrExists)).toEqual([]);
   });
 
   it('沒有依據時失敗', () => {
-    expect(basisProblems({ match: '/t', basis: [] }, ctx)).toHaveLength(1);
+    expect(basisProblems({ match: '/t', basis: [] }, adrExists)).toHaveLength(1);
   });
 
-  it('決策紀錄或票號查不到時失敗', () => {
-    expect(basisProblems({ match: '/t', basis: ['ADR-9999'] }, ctx)).toHaveLength(1);
-    expect(basisProblems({ match: '/t', basis: ['#777'] }, ctx)).toHaveLength(1);
+  it('決策紀錄查不到時失敗', () => {
+    expect(basisProblems({ match: '/t', basis: ['ADR-9999'] }, adrExists)).toHaveLength(1);
+  });
+
+  it('票號只檢查寫法，不查票存不存在', () => {
+    expect(basisProblems({ match: '/t', basis: ['#777'] }, adrExists)).toEqual([]);
   });
 
   it('格式不對時失敗', () => {
-    expect(basisProblems({ match: '/t', basis: ['隨便寫'] }, ctx)).toHaveLength(1);
-  });
-
-  it('無法查票（沒有 GitHub 權限）時只檢查格式', () => {
-    expect(basisProblems({ match: '/o', basis: ['#1426'] }, { adrExists: () => true, ticketState: () => undefined })).toEqual([]);
-  });
-
-  it('退場的票已關閉而例外還在時失敗', () => {
-    expect(basisProblems({ match: '/o', basis: ['#9'], retiresWith: 9 }, ctx)[0]).toContain('移除');
+    expect(basisProblems({ match: '/t', basis: ['隨便寫'] }, adrExists)).toHaveLength(1);
+    expect(basisProblems({ match: '/t', basis: ['#'] }, adrExists)).toHaveLength(1);
   });
 });
 
 describe('G7 真實登記', () => {
-  const ticketState = (n: number) => {
-    if (!process.env.GH_TOKEN && !process.env.GITHUB_TOKEN) return undefined;
-    try {
-      const out = execFileSync('gh', ['issue', 'view', String(n), '--repo', 'champagne5722/rent-poc', '--json', 'state'], { encoding: 'utf8', timeout: 20000 });
-      return JSON.parse(out).state === 'CLOSED' ? ('closed' as const) : ('open' as const);
-    } catch {
-      return 'missing' as const;
-    }
-  };
-
   it('每一頁都有主角，同一個主角同一種頁面只有一頁', () => {
     const problems = subjectProblems({ registry: ROUTE_REGISTRY, subjects: PAGE_SUBJECTS, exceptions: SUBJECT_EXCEPTIONS, subjectNames: Object.keys(SUBJECTS) });
     expect(problems, `G7：\n${problems.join('\n')}`).toEqual([]);
@@ -123,7 +108,7 @@ describe('G7 真實登記', () => {
 
   it('每筆例外都寫了查得到的依據', () => {
     const ids = adrIds();
-    const problems = SUBJECT_EXCEPTIONS.flatMap((e) => basisProblems(e, { adrExists: (id) => ids.has(id), ticketState }));
+    const problems = SUBJECT_EXCEPTIONS.flatMap((e) => basisProblems(e, (id) => ids.has(id)));
     expect(problems, `G7：${problems.join('；')}`).toEqual([]);
   });
 
@@ -131,7 +116,7 @@ describe('G7 真實登記', () => {
     const find = (m: string) => SUBJECT_EXCEPTIONS.find((e) => e.match === m);
     expect(find('/tenant')?.basis).toContain('ADR-0100');
     expect(find('/settings/design-system/prototypes')?.basis).toContain('ADR-0119');
-    expect(find('/owner/cases/[id]')).toMatchObject({ basis: ['#1426'], retiresWith: 1426 });
-    expect(existsSync('docs/adr')).toBe(true);
+    expect(find('/owner/cases/[id]')?.basis).toEqual(['#1426']);
+    expect(adrIds().size).toBeGreaterThan(0);
   });
 });
