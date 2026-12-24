@@ -3,12 +3,10 @@
 // 檢查看到主資料夾的暫存區（空的），判定沒有受保護檔案，CI 才擋下。`git -C <路徑> commit` 連 commit 都認不出。
 // 全部用真實的 git 暫存 repo 加 worktree。判斷表在 PR 本文的 Evidence。測試名稱開頭的 [Pn] 對應判斷表的列。
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { ADR, DM, git, headOf, setup, tmp, trailersOf, write } from './commit-path-kit.mjs';
 import { handlePrompt } from './skip-flow.mjs';
 
