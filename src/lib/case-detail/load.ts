@@ -5,7 +5,7 @@ import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type C
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
 import { signingMethodOf } from '../contracts/signing-method';
-import { loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
+import { loadCaseConditions, loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
 import { getConsentSummary } from '../co-owner-consent/repository';
 import { loadBrokeringView, loadCaseDocumentViews } from '../case-documents/view';
 import { prepareDisclosure } from '../case-documents/property-disclosure';
@@ -154,17 +154,12 @@ async function readAuthorityConfirmed(tx: OrgTx, record: CaseRecord): Promise<bo
   return facts.every((f) => !checkLeasingAuthorityPreconditions(f).blocked);
 }
 
-/** 標的所在物件的所有權部有一位以上的共有人。呼叫者讀不到名單時（業者沒有已核對的節點）是 false。 */
+/**
+ * 標的所在物件的所有權部有一位以上的共有人。和案件列表同一個讀取（case-store/gate-facts 的 loadCaseConditions，#1378）：
+ * 看得到案件的人讀到相同的是或否，主辦的業者讀不到名單也知道是不是共有。
+ */
 async function readCoOwned(tx: OrgTx, caseId: string): Promise<boolean> {
-  const { rows } = await tx.query<{ n: number }>(
-    `SELECT count(r.row_no)::int AS n
-       FROM org.case_targets t
-       LEFT JOIN LATERAL registry.get_ownership_roster(t.rental_unit_id) r ON true
-      WHERE t.case_id = $1 AND t.rental_unit_id IS NOT NULL
-      GROUP BY t.rental_unit_id`,
-    [caseId],
-  );
-  return rows.some((r) => r.n > 1);
+  return (await loadCaseConditions(tx, [caseId])).get(caseId)?.coOwned === true;
 }
 
 /** 案件的來源申請編號。案件成員（屋主）也讀得到案件列。 */

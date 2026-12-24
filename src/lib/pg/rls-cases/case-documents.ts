@@ -87,7 +87,9 @@ const registryTables: Record<string, RegistryTableCase> = {
   'registry.brokering_assignments': { purpose: ASSIGNMENT_PURPOSE },
 };
 const definerOnlyTables: Record<string, DefinerOnlyTable> = {
-  'registry.brokered_cases': { reason: `${BROKERED_PURPOSE}。app_rw 沒有任何權限，經紀業者只經 org.brokering_tasks 讀自己案件的列` },
+  'registry.brokered_cases': {
+    reason: `${BROKERED_PURPOSE}。app_rw 沒有任何權限，經紀業者只經 org.brokering_tasks 讀自己案件的列；看得到案件的人只經 registry.case_brokered 得到是或否`,
+  },
   'registry.brokering_assignments': { reason: `${ASSIGNMENT_PURPOSE}。app_rw 沒有任何權限：主辦組織要是能寫，就能把別家的人填進來，再讀那個人的登錄資料` },
   'registry.case_terms': {
     reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts 與 case_term_available，函式不回別的組織是誰`,
@@ -105,6 +107,27 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     probe: (tx) => tx.query('SELECT registry.brokered_case_org($1) AS org', [newUlid()]).then((r) => r.rows),
     reason: `只對居間這件租約的經紀業者回組織 ID，其他呼叫者回空值。${NO_OBJECT_ID}`,
     disclosure: { kind: 'none', reason: '只回組織 ID，伺服器用它決定說明書的存放位置，不回給畫面' },
+  },
+  'registry.case_co_owned': {
+    probe: (tx) => tx.query('SELECT registry.case_co_owned($1) AS r', [newUlid()]).then((r) => r.rows),
+    reason: `看得到案件的人（主辦組織與有效的案件成員）才有答案，看不到與不存在都是空值（#1378）。單位讀 org.case_targets 現在的標的（和 org.cases 同一組讀取政策），不讀 registry.case_terms 的鏡像。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回布林或空值：租賃單位最新的所有權部是不是兩列以上。不回共有人的人數、姓名、應有部分、登記日期與原因，也不回所有權部與單位的 ID',
+    },
+  },
+  'registry.case_brokered': {
+    probe: (tx) => tx.query('SELECT registry.case_brokered($1) AS r', [newUlid()]).then((r) => r.rows),
+    reason: `看得到案件的人才有答案，看不到與不存在都是空值（#1378）。${NO_OBJECT_ID}`,
+    disclosure: { kind: 'none', reason: '只回布林或空值：是不是仲介成交。不回委託租賃案件的編號、經紀業者與經紀人' },
+  },
+  'registry.case_document_states': {
+    probe: (tx) => tx.query('SELECT * FROM registry.case_document_states($1)', [newUlid()]).then((r) => r.rows),
+    reason: `看得到案件的人才有列，看不到與不存在都是零列（#1378）。確認看得到之後切換到主辦組織的脈絡讀，讀完還原。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason: '每個文件項目只回項目鍵、完成方式、合約或文件的狀態與審閱期交付日。不回合約與文件的 ID、合約欄位（當事人、月租金）、檔案與簽署人',
+    },
   },
   'registry.case_term_available': {
     probe: (tx) => tx.query('SELECT registry.case_term_available($1, CURRENT_DATE, NULL) AS ok', [newUlid()]).then((r) => r.rows),
