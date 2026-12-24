@@ -3,6 +3,7 @@ import type { PrototypeTemplateProps } from '@/components/reui/templates/Prototy
 import { CASE_STATUS_CLASS, type CaseListRow } from '@/lib/case-list/row';
 import { CASE_LIST_ERROR_TEXT, CASE_LIST_HEADING, caseTables as sharedCaseTables } from '@/lib/case-list/tables';
 import type { CaseKind, CaseState, SpineStep } from '@/lib/case-model';
+import { adminMenuFor } from '@/lib/nav';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { statusPresentation } from '@/lib/status-presentation';
 import { demoShellView } from './demo-shell';
@@ -29,6 +30,11 @@ const MANAGEMENT_CASE = statusPresentation('caseKind', 'management').label;
 const MASTER_LEASE_CASE = statusPresentation('caseKind', 'master_lease').label;
 const OURS = '安心租賃管理';
 const OTHER = '大安包租代管';
+/**
+ * 屋主自租的案件（#1468）：屋主自己主辦，沒有業者與執業人員。個人屋主的組織用稱呼命名（示範種子的做法）。
+ * 這一件由屋主本人看：外框的組織、選單與左下角的帳號都是屋主（prototypeShell 的 viewer）。
+ */
+export const SELF_RENTAL_OWNER = '黃國華';
 
 const FIXTURES: readonly Fixture[] = [
   ['信義路三段 120 號 5 樓', 'lease', 'signing', 'signing', 0, OURS, ['2027-01-01', '2027-12-31'], '王小明 林志豪'],
@@ -41,7 +47,7 @@ const FIXTURES: readonly Fixture[] = [
   ['南京東路五段 250 號 9 樓', 'letting_mandate', 'active', 'ongoing', 2, OURS, ['2026-10-01', '2027-03-31'], '林淑芬'],
   ['南京東路五段 250 號 9 樓', 'lease', 'draft', 'parties', 0, OURS, null, '林淑芬'],
   ['忠孝東路四段 216 號 6 樓', 'lease', 'move_out', 'ongoing', 2, OURS, ['2026-01-01', '2026-12-31'], '黃國華 許志偉'],
-  ['桃園市中壢區中央西路二段 30 巷 12 弄 8 號 15 樓之 10（含地下二層平面車位編號 137）', 'lease', 'signing', 'signing', 0, OURS, ['2027-02-01', '2028-01-31'], '黃國華 蔡宜庭'],
+  ['桃園市中壢區中央西路二段 30 巷 12 弄 8 號 15 樓之 10（含地下二層平面車位編號 137）', 'lease', 'draft', 'documents', 0, SELF_RENTAL_OWNER, ['2027-02-01', '2028-01-31'], '黃國華 蔡宜庭'],
   ['和平東路二段 96 號 4 樓', 'lease', 'settling', 'ongoing', 2, OURS, ['2025-12-16', '2026-12-15'], '吳佩珊 游智翔'],
   ['新竹市東區光復路二段 101 號 11 樓', 'management', 'draft', 'documents', 1, OURS, ['2027-01-01', '2028-12-31'], '劉建良'],
   ['羅斯福路三段 128 號 2 樓，雅房 1', 'sublease', 'active', 'ongoing', 3, OURS, ['2026-07-01', '2027-06-30'], '莊凱文'],
@@ -90,7 +96,7 @@ export const SIGNED_DOCUMENTS: ReadonlyMap<string, number> = new Map(FIXTURES.ma
 export const longCases = (): CaseListRow[] =>
   Array.from({ length: 200 }, (_, i) => {
     const row = PROTOTYPE_CASES[i % PROTOTYPE_CASES.length];
-    return { ...row, id: `long-${i + 1}`, title: `桃園市中壢區中央西路二段 30 巷 12 弄 ${i + 1} 號 15 樓之 10（含地下二層平面車位編號 ${i + 101} 與屋頂儲藏室）`, host: `${row.host}股份有限公司桃園中壢服務中心` };
+    return { ...row, id: `long-${i + 1}`, title: `桃園市中壢區中央西路二段 30 巷 12 弄 ${i + 1} 號 15 樓之 10（含地下二層平面車位編號 ${i + 101} 與屋頂儲藏室）`, host: `${row.host === SELF_RENTAL_OWNER ? OURS : row.host}股份有限公司桃園中壢服務中心` };
   });
 
 /** 三個檢視：進行中（未開始加進行中，預設）、全部、已結束。和正式的案件列表同一份（lib/case-list/tables.ts），每一列留在原型裡。 */
@@ -107,12 +113,31 @@ const SITUATIONS = [
 type Situation = (typeof SITUATIONS)[number]['id'];
 export const PROTOTYPE_SITUATIONS: readonly Situation[] = SITUATIONS.map((s) => s.id);
 
-const situationHref = (id: Situation) => (id === 'normal' ? CASES_PROTOTYPE_HREF : `${CASES_PROTOTYPE_HREF}?state=${id}`);
+/** 誰在看原型：業者（預設，安心租賃管理的人）或自租的屋主本人。 */
+export type PrototypeViewer = 'practice' | 'owner';
+export const PROTOTYPE_VIEWERS: readonly PrototypeViewer[] = ['practice', 'owner'];
+const VIEWER_LABELS: Record<PrototypeViewer, string> = { practice: `業者（${OURS}）`, owner: `自租的屋主（${SELF_RENTAL_OWNER}）` };
+export const prototypeViewerOf = (param: string | string[] | undefined): PrototypeViewer => (param === 'owner' ? 'owner' : 'practice');
+/** 一件案件由誰看：屋主自己主辦的案件是屋主，其餘是業者。 */
+export const viewerOfCase = (caseId: string): PrototypeViewer => (PROTOTYPE_CASES.find((r) => r.id === caseId)?.host === SELF_RENTAL_OWNER ? 'owner' : 'practice');
+/** 看的人自己的組織：主辦是它的案件，看的人是主辦；其餘是案件成員。 */
+export const viewerOrg = (viewer: PrototypeViewer) => (viewer === 'owner' ? SELF_RENTAL_OWNER : OURS);
 
-/** 側欄選到的項目（預設是「案件」）連到原型自己，不跳到正式頁。 */
-export function prototypeShell(selected = 'cases') {
-  const preview = { ...demoShellView().previews[0], selected };
-  const href = (item: { href?: string }) => (selected === 'cases' ? CASES_PROTOTYPE_HREF : prototypeHref(item.href ?? ''));
+/** 案件列表原型的網址。屋主看的列表帶 viewer=owner。 */
+export function casesPrototypeHref(viewer: PrototypeViewer = 'practice', query: Record<string, string> = {}, path = CASES_PROTOTYPE_HREF): string {
+  const search = new URLSearchParams({ ...(viewer === 'owner' ? { viewer } : {}), ...query }).toString();
+  return search ? `${path}?${search}` : path;
+}
+
+/**
+ * 側欄選到的項目（預設是「案件」）連到原型自己，不跳到正式頁。
+ * viewer 是 owner 時，組織、選單與左下角的帳號換成屋主本人，選單用屋主身分的選單（和「屋主看包租案件」原型同一個做法）。
+ */
+export function prototypeShell(selected = 'cases', viewer: PrototypeViewer = 'practice') {
+  const base = demoShellView().previews[0];
+  const seen = viewer === 'owner' ? { ...base, org: SELF_RENTAL_OWNER, menu: adminMenuFor('owner'), user: { name: SELF_RENTAL_OWNER, org: SELF_RENTAL_OWNER } } : base;
+  const preview = { ...seen, selected };
+  const href = (item: { href?: string }) => (selected === 'cases' ? casesPrototypeHref(viewer) : prototypeHref(item.href ?? ''));
   const groups = preview.menu.groups.map((group) => ({ ...group, items: group.items.map((item) => (item.key === selected ? { ...item, href: href(item) } : item)) }));
   return { ...preview, menu: { ...preview.menu, groups } };
 }
@@ -126,24 +151,30 @@ const NEW_CASE_HREF = pageHref(NEW_CASE_ID);
  * 列表與詳情才是同一個來源。這個檔不匯入詳情的模組，免得兩個模組互相匯入。
  * creating 是「新增案件」對話框打開時的狀況（/cases/new?state=…）；對話框沒打開時是 undefined。
  */
-export function casesPrototype(param: string | string[] | undefined, listRow: (row: CaseListRow) => CaseListRow, creating?: string | string[]): PrototypeTemplateProps {
-  const current: Situation = SITUATIONS.find((s) => s.id === param)?.id ?? 'normal';
+export function casesPrototype(param: string | string[] | undefined, listRow: (row: CaseListRow) => CaseListRow, creating?: string | string[], viewer: PrototypeViewer = 'practice'): PrototypeTemplateProps {
+  // 屋主只有自己主辦的案件，「資料很多」的 200 件是業者的狀況，屋主的列表不列
+  const offered = SITUATIONS.filter((s) => viewer === 'practice' || s.id !== 'long');
+  const current: Situation = offered.find((s) => s.id === param)?.id ?? 'normal';
   const state = DEMO_STATES.find((s) => s === current);
-  const cases = (current === 'long' ? longCases() : state ? [] : PROTOTYPE_CASES).map(listRow);
+  // 業者的列表沒有屋主自己主辦的案件；屋主的列表只有他主辦的案件
+  const own = PROTOTYPE_CASES.filter((row) => (row.host === SELF_RENTAL_OWNER) === (viewer === 'owner'));
+  const cases = (current === 'long' ? longCases() : state ? [] : own).map(listRow);
   const createCurrent = creating === undefined ? '' : (formSituationOf(creating));
+  const stateQuery = (id: string) => (id === 'normal' ? {} : { state: id });
   return {
     title: CASE_LIST_HEADING.title,
     description: CASE_LIST_HEADING.description,
     mark: PROTOTYPE_MARK,
-    shell: prototypeShell(),
+    shell: prototypeShell('cases', viewer),
     situations: [
-      { label: '切換要看的狀況', current, options: SITUATIONS.map((s) => ({ ...s, href: situationHref(s.id) })) },
-      { label: '切換新增案件的狀況', current: createCurrent, options: FORM_SITUATIONS.map((s) => ({ ...s, href: s.id === 'normal' ? NEW_CASE_HREF : `${NEW_CASE_HREF}?state=${s.id}` })) },
+      { label: '誰在看', current: viewer, showLabel: true, options: PROTOTYPE_VIEWERS.map((id) => ({ id, label: VIEWER_LABELS[id], href: casesPrototypeHref(id) })) },
+      { label: '切換要看的狀況', current, options: offered.map((s) => ({ ...s, href: casesPrototypeHref(viewer, stateQuery(s.id)) })) },
+      { label: '切換新增案件的狀況', current: createCurrent, options: FORM_SITUATIONS.map((s) => ({ ...s, href: casesPrototypeHref(viewer, stateQuery(s.id), NEW_CASE_HREF) })) },
     ],
     list: {
       tables: caseTables(cases),
-      action: { label: '新增案件', href: NEW_CASE_HREF },
-      status: state === 'loading' ? { kind: 'loading' } : state === 'error' ? { kind: 'error', text: CASE_LIST_ERROR_TEXT, retry: { label: '重新載入', href: CASES_PROTOTYPE_HREF } } : undefined,
+      action: { label: '新增案件', href: casesPrototypeHref(viewer, {}, NEW_CASE_HREF) },
+      status: state === 'loading' ? { kind: 'loading' } : state === 'error' ? { kind: 'error', text: CASE_LIST_ERROR_TEXT, retry: { label: '重新載入', href: casesPrototypeHref(viewer) } } : undefined,
     },
   };
 }

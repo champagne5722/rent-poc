@@ -67,7 +67,7 @@ describe('案件列表原型的畫面資料', () => {
   });
 
   it('五種狀況各有自己的網址；不認得的值當成一般', () => {
-    const current = (param: string) => { const s = casesPrototype(param, prototypeListRow).situations; return Array.isArray(s) ? s[0].current : undefined; };
+    const current = (param: string) => { const s = casesPrototype(param, prototypeListRow).situations; return Array.isArray(s) ? s.find((g) => g.label === '切換要看的狀況')?.current : undefined; };
     for (const id of PROTOTYPE_SITUATIONS) expect(current(id)).toBe(id);
     expect(current('x')).toBe('normal');
     expect(casesPrototype('long', prototypeListRow).list?.tables?.[1].rows).toHaveLength(200);
@@ -83,14 +83,15 @@ describe('案件列表原型的畫面資料', () => {
   });
 
   it('標示列另有一組「新增案件」對話框的狀況，和對話框原型的狀況一致；對話框沒打開時沒有選到任何一個', () => {
-    const groups = (creating?: string) => casesPrototype(undefined, prototypeListRow, creating).situations as readonly Situations[];
-    const create = groups()[1];
+    // 第一組是「誰在看」（#1468），這一組用名稱找
+    const group = (creating?: string) => (casesPrototype(undefined, prototypeListRow, creating).situations as readonly Situations[]).find((g) => g.label === '切換新增案件的狀況')!;
+    const create = group();
     expect(create.label).toBe('切換新增案件的狀況');
     expect(create.options.map((o) => o.id)).toEqual([...CREATE_CASE_SITUATIONS]);
     expect(create.current).toBe('');
     expect(create.options[0].href).toBe(`${CASES_PROTOTYPE_HREF}/${NEW_CASE_ID}`);
     expect(create.options[2].href).toBe(`${CASES_PROTOTYPE_HREF}/${NEW_CASE_ID}?state=submitting`);
-    expect(groups('failed')[1].current).toBe('failed');
-    expect(groups('x')[1].current).toBe('normal');
+    expect(group('failed').current).toBe('failed');
+    expect(group('x').current).toBe('normal');
   });
 });

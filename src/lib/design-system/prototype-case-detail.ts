@@ -18,7 +18,7 @@ import { draftDeadline } from '@/lib/my-todo/real-todo';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
-import { CASES_PROTOTYPE_HREF, PROTOTYPE_CASES, PROTOTYPE_MARK, SIGNED_DOCUMENTS, longCases, prototypeShell } from './prototype-cases';
+import { CASES_PROTOTYPE_HREF, PROTOTYPE_CASES, PROTOTYPE_MARK, SELF_RENTAL_OWNER, SIGNED_DOCUMENTS, casesPrototypeHref, longCases, prototypeShell, viewerOfCase, viewerOrg } from './prototype-cases';
 
 // 案件詳情的原型（#1353、ADR-0119）：給使用者點著確認畫面與操作，資料全是假的，不讀資料庫。
 // 假資料用正式的 CaseDetailView（lib/case-detail/view）。步驟、文件項目與進度用正式的推導（deriveDetailParts），
@@ -157,12 +157,13 @@ export function prototypeCaseDetail(id: string, overrides: Overrides = {}): Case
   const row: CaseListRow = {
     ...found,
     title: long ? `${found.title}${LONG_SUFFIX}` : found.title,
-    host: empty ? '' : long ? `${base.host}股份有限公司桃園中壢服務中心暨北區租賃住宅管理部` : found.host,
+    host: empty ? '' : long ? (base.host === SELF_RENTAL_OWNER ? `${base.host}（另有登記的英文名 Alexander Montgomery-Fitzgerald）` : `${base.host}股份有限公司桃園中壢服務中心暨北區租賃住宅管理部`) : found.host,
     termStart: empty ? null : found.termStart,
     termEnd: empty ? null : found.termEnd,
   };
-  // 別家業者主辦的案件，看的人是案件成員（主辦與否看原本的主辦，不看「資料很長」「欄位沒有值」改過的名稱）
-  const member = overrides.member === true || base.host !== PROTOTYPE_CASES[0].host;
+  // 別人主辦的案件，看的人是案件成員（主辦與否看原本的主辦，不看「資料很長」「欄位沒有值」改過的名稱）。
+  // 看的人依案件決定：屋主自己主辦的案件由屋主本人看（#1468），其餘由業者看
+  const member = overrides.member === true || base.host !== viewerOrg(viewerOfCase(base.id));
   const kind = row.kind;
   const conditions = conditionsOf(row, long);
   const prerequisites = prerequisitesOf(row, conditions);
@@ -432,15 +433,21 @@ export function caseDetailPrototype(id: string, param?: string | string[], tab?:
   const query = situation === 'normal' ? '' : `state=${situation}`;
   const view = prototypeCaseDetail(id, { long: situation === 'long', empty: situation === 'empty', member: situation === 'member' });
   const states = statusValues('case') as CaseState[];
+  const viewer = viewerOfCase(id);
   const situations = [
-    {
-      label: '切換案件狀態',
-      current: view?.state ?? '',
-      options: states.map((state) => ({ id: state, label: statusPresentation('case', state).label, href: pageHref(STATE_SAMPLES[state]) })),
-    },
+    // 各狀態的樣本是業者的案件；屋主只看自己這一件，不列這一組
+    ...(viewer === 'owner'
+      ? []
+      : [
+          {
+            label: '切換案件狀態',
+            current: view?.state ?? '',
+            options: states.map((state) => ({ id: state, label: statusPresentation('case', state).label, href: pageHref(STATE_SAMPLES[state]) })),
+          },
+        ]),
     { label: '切換要看的狀況', current: situation, options: SITUATIONS.map((s) => ({ ...s, href: s.id === 'normal' ? pageHref(id) : `${pageHref(id)}?state=${s.id}` })) },
   ];
-  const base = { mark: PROTOTYPE_MARK, shell: prototypeShell(), parent: LIST, situations };
+  const base = { mark: PROTOTYPE_MARK, shell: prototypeShell('cases', viewer), parent: { ...LIST, href: casesPrototypeHref(viewer) }, situations };
   const unavailable = (state: DetailState, title: string) => ({ ...base, title, detail: { state } });
   if (!view || situation === 'missing') return unavailable(MISSING, '找不到案件');
   if (situation === 'forbidden') return unavailable(FORBIDDEN, '案件詳情');
@@ -470,7 +477,7 @@ export function prototypeDocument(segment: string): PrototypeTemplateProps {
   return {
     title: item?.title ?? '合約文件',
     mark: PROTOTYPE_MARK,
-    shell: prototypeShell(),
+    shell: prototypeShell('cases', caseId ? viewerOfCase(caseId) : 'practice'),
     parent: back,
     pending: { title: '合約文件頁尚未製作', description: '案件詳情確認之後，才做這一頁。', back: { label: view ? '返回案件詳情' : backTo(NAV_LABEL.cases), href: back.href } },
   };

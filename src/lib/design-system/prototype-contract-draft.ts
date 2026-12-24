@@ -7,7 +7,7 @@ import { LEASE_FEE_ITEM_LABELS } from '@/lib/lease-family-terms';
 import { LEASE_SCOPE_TEXT } from '@/lib/labels/lease-family-labels';
 import { SIGNING_METHOD_TEXT } from '@/lib/labels/paper-signing-labels';
 import { REVIEW_DELIVERY_TEXT } from '@/lib/labels/review-period-labels';
-import { PROTOTYPE_MARK, prototypeShell } from './prototype-cases';
+import { PROTOTYPE_MARK, prototypeShell, viewerOfCase } from './prototype-cases';
 import { contractCaseOf, contractDocHref, contractDraftHref, type ContractCase } from './prototype-contract-case';
 
 // 屋主自租的擬約頁原型（#1468、ADR-0119）：住宅租賃契約書的草稿續編，整頁表單的版型（DashboardFormTemplate）。資料全是假的，不讀資料庫、不寫入資料。
@@ -373,14 +373,18 @@ export function readyValues(c: ContractCase, equipment: readonly PrototypeEquipm
     tenantMailingAddress: '新北市板橋區文化路一段 25 號 3 樓',
     tenantPhone: '0987-654-321',
     propertyAddress: c.assetTitle,
-    landSection: '大安段',
-    landSubSection: '二小段',
+    // 門牌在桃園市中壢區（案件原型的那一筆），基地坐落用同一區的段，沒有小段
+    landSection: '興南段',
+    landSubSection: '',
     landNo: '123-4',
     buildingNo: '01234-000',
     rightsScope: RIGHTS_SCOPE,
     area: '86.5',
     leaseScope: 'whole',
-    parking: 'no',
+    // 門牌寫了地下二層的平面車位，車位是「有」、汽車停車位 1 個
+    parking: 'yes',
+    carCount: '1',
+    scooterCount: '0',
     encumbrance: 'no',
     seizure: 'no',
     startDate: '2027-02-01',
@@ -522,7 +526,8 @@ export function contractDraftPrototype(segment: string, params: ContractParams =
   const base = {
     title,
     mark: PROTOTYPE_MARK,
-    shell: prototypeShell(),
+    // 外框的身分跟著案件：屋主自租的案件由屋主本人看
+    shell: prototypeShell('cases', c ? viewerOfCase(c.caseId) : 'practice'),
     parent,
     situations: [
       { label: '切換要看的狀況', current: situation, options: SITUATIONS.map((s) => ({ ...s, href: here({ state: s.id === 'normal' ? '' : s.id }) })), showLabel: true },

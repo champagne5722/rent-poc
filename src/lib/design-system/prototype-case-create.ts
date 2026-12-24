@@ -152,7 +152,7 @@ export function createCaseStart(param?: string | string[]): { situation: FormSit
  * 案件列表原型的「新增案件」對話框（FormDialogTemplate 的資料）。state 是對話框的狀況；open 是一進來就打開（/cases/new）。
  * 送出失敗的狀況：再送一次也失敗，看得到原因。
  */
-export function createCaseDialog(state: string | string[] | undefined, open: boolean): { label: string; dialog: Omit<FormDialogTemplateProps, 'trigger'> } {
+export function createCaseDialog(state: string | string[] | undefined, open: boolean, listHref: string = CASES_PROTOTYPE_HREF): { label: string; dialog: Omit<FormDialogTemplateProps, 'trigger'> } {
   const start = createCaseStart(state);
   const ctx = { canCreate: start.canCreate };
   return {
@@ -160,7 +160,8 @@ export function createCaseDialog(state: string | string[] | undefined, open: boo
     dialog: {
       idPrefix: 'create-case',
       defaultOpen: open,
-      closeHref: open ? CASES_PROTOTYPE_HREF : undefined,
+      // 關掉後回到打開它的那個列表（屋主看的列表帶 viewer=owner）
+      closeHref: open ? listHref : undefined,
       start: { values: start.values, pending: start.pending, notice: start.serverNotice },
       view: (values, { pending, notice }) => createCaseView(values, { ...ctx, pending, serverNotice: notice }),
       submit: async (values) => {

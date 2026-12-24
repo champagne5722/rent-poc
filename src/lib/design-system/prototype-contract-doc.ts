@@ -16,7 +16,7 @@ import { SIGN_LINK_TEXT } from '@/lib/sign-link/copy-sign-link';
 import { statusPresentation } from '@/lib/status-presentation';
 import { currentTemplate, unreviewedNotice } from '@/lib/template-registry';
 import type { ContractEventType, ContractStatus } from '@/lib/types';
-import { CASES_PROTOTYPE_HREF, PROTOTYPE_MARK, prototypeShell } from './prototype-cases';
+import { CASES_PROTOTYPE_HREF, PROTOTYPE_MARK, prototypeShell, viewerOfCase } from './prototype-cases';
 import { contractCaseOf, contractDocHref, contractDraftHref, type ContractCase } from './prototype-contract-case';
 import { contractDraftGroups, draftBlockers, draftFieldId, emptyValues, equipmentOf, longValues, missingValues, readyValues, tenantRepairItems, termDays, type ContractParams } from './prototype-contract-draft';
 
@@ -139,10 +139,34 @@ function eventsOf(status: ContractStatus, long: boolean): Event[] {
   return [created, ...cycles, ...byStatus[status]];
 }
 
+/** 附件一與附件三的簽章狀態，跟著契約的狀態。 */
+const ANNEX_TODO = { meta: '送簽後由出租人與承租人簽章', tone: 'todo' } as const;
+const ANNEX_SIGNING = { meta: '簽署中', tone: 'current' } as const;
+const ANNEX_STATE: Record<ContractStatus, { meta: string; tone: 'todo' | 'current' | 'done' }> = {
+  draft: ANNEX_TODO,
+  awaiting_tenant: ANNEX_SIGNING,
+  awaiting_practitioner: ANNEX_SIGNING,
+  awaiting_landlord: ANNEX_SIGNING,
+  completed: { meta: '出租人與承租人已簽章', tone: 'done' },
+  declined: { meta: '沒有簽完', tone: 'todo' },
+  voided: { meta: '沒有簽完', tone: 'todo' },
+};
+
+/** 車位的數量：汽車與機車各幾個，0 個的不寫。 */
+function parkingCounts(values: FormValues): string | undefined {
+  const parts = [
+    ['汽車停車位', values.carCount],
+    ['機車停車位', values.scooterCount],
+  ].flatMap(([label, n]) => (Number(n) > 0 ? [`${label} ${Number(n)} 個`] : []));
+  return parts.length > 0 ? parts.join('、') : undefined;
+}
+
 const pairs = (id: string, list: readonly (readonly [string, string | undefined])[]) => ({ id, pairs: list.map(([label, value]) => ({ label, value: value ?? '' })) });
 
 /** 契約內容：條文的約定照擬約頁的欄位，附件寫附件一與附件三的內容。分區至多 5 個（backoffice-ui 的詳情規則）。 */
-function contentSections(values: FormValues, long: boolean): DetailSection[] {
+function contentSections(values: FormValues, long: boolean, status: ContractStatus): DetailSection[] {
+  // 附件和契約一起簽：草稿還沒簽，簽署中是簽署中，已完成是雙方都簽了；拒簽與撤回沒有簽完
+  const annex = ANNEX_STATE[status];
   const equipment = equipmentOf(long);
   const tenantItems = tenantRepairItems(values, equipment).map((e) => e.name);
   const v = (name: string) => values[name];
@@ -172,7 +196,7 @@ function contentSections(values: FormValues, long: boolean): DetailSection[] {
             ['權利範圍', v('rightsScope')],
             ['專有部分面積共計', v('area') ? `${v('area')} 平方公尺` : ''],
             [LEASE_SCOPE_TEXT.scopeLabel, join([choiceLabel(values, 'leaseScope'), v('scopeNote')])],
-            ['車位', choiceLabel(values, 'parking')],
+            ['車位', join([choiceLabel(values, 'parking'), v('parking') === 'yes' ? parkingCounts(values) : undefined], '，')],
             ['他項權利', choiceLabel(values, 'encumbrance')],
             ['查封登記', choiceLabel(values, 'seizure')],
           ]),
@@ -226,8 +250,8 @@ function contentSections(values: FormValues, long: boolean): DetailSection[] {
       block: {
         kind: 'items',
         items: [
-          { id: 'annex1', title: '附件一　租賃標的現況確認書', note: `附屬設備：${equipment.map((e) => `${e.name}（${e.quantity}）`).join('、')}`, meta: '出租人與承租人簽章', tone: 'todo' },
-          { id: 'annex3', title: '附件三　承租人負責修繕項目及範圍確認書', note: tenantItems.length > 0 ? `由承租人修：${tenantItems.join('、')}。沒有列出的由出租人修繕。` : '沒有由承租人修的項目，全部由出租人修繕。', meta: '出租人與承租人簽章', tone: 'todo' },
+          { id: 'annex1', title: '附件一　租賃標的現況確認書', note: `附屬設備：${equipment.map((e) => `${e.name}（${e.quantity}）`).join('、')}`, meta: annex.meta, tone: annex.tone },
+          { id: 'annex3', title: '附件三　承租人負責修繕項目及範圍確認書', note: tenantItems.length > 0 ? `由承租人修：${tenantItems.join('、')}。沒有列出的由出租人修繕。` : '沒有由承租人修的項目，全部由出租人修繕。', meta: annex.meta, tone: annex.tone },
         ],
       },
     },
@@ -246,7 +270,8 @@ export function contractDocPrototype(segment: string, params: ContractParams = {
     { label: '切換合約狀態', current: sample.id, options: SAMPLES.map((s) => ({ id: s.id, label: sampleLabel(s), href: docHref(s.id) })), showLabel: true },
     { label: '切換要看的狀況', current: situation, options: SITUATIONS.map((s) => ({ ...s, href: situationHref(s.id) })), showLabel: true },
   ];
-  const base = { mark: PROTOTYPE_MARK, shell: prototypeShell(), situations };
+  // 外框的身分跟著案件：屋主自租的案件由屋主本人看
+  const base = { mark: PROTOTYPE_MARK, shell: prototypeShell('cases', c ? viewerOfCase(c.caseId) : 'practice'), situations };
   if (!c || situation === 'missing') {
     const back = c ? { label: '返回案件詳情', href: c.caseHref } : { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF };
     const missing: DetailState = { kind: 'unavailable', title: '找不到合約', text: '這份合約不存在，或你不是這個案件的成員。請回到案件詳情選擇文件。', back };
@@ -382,7 +407,7 @@ export function contractDocPrototype(segment: string, params: ContractParams = {
   ];
 
   const tabs = [
-    { key: 'content', label: '契約內容', sections: contentSections(values, long) },
+    { key: 'content', label: '契約內容', sections: contentSections(values, long, status) },
     { key: 'signing', label: '簽署狀態', sections: signingSections },
     { key: 'history', label: '版本與歷程', sections: historySections },
   ];
@@ -397,7 +422,8 @@ export function contractDocPrototype(segment: string, params: ContractParams = {
       status: { label: state.label, tone: state.tone },
       context: `${c.caseName}，${c.assetTitle}`,
       facts: [
-        { label: '租期', value: range(values.startDate, values.endDate) + (days !== null && days > 0 ? `（${days} 日）` : '') },
+        // 租期最長，佔兩欄才不換行；第二列是簽署方式與交付日
+        { label: '租期', value: range(values.startDate, values.endDate) + (days !== null && days > 0 ? `（${days} 日）` : ''), wide: true },
         { label: '月租金', value: money(values.rent) },
         { label: '押金', value: money(values.deposit) },
         { label: SIGNING_METHOD_TEXT.title, value: methodLabel(method) },

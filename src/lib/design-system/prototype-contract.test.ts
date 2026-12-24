@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { statusPresentation } from '@/lib/status-presentation';
 import { SIGN_LINK_TEXT } from '@/lib/sign-link/copy-sign-link';
 import { SEND_TEXT } from '@/components/contract-doc/SendActions';
-import { caseDetailBlocks, prototypeCaseDetail } from './prototype-case-detail';
+import { caseDetailBlocks, caseDetailPrototype, prototypeCaseDetail, prototypeListRow } from './prototype-case-detail';
+import { PROTOTYPE_CASES, casesPrototype, casesPrototypeHref, viewerOfCase } from './prototype-cases';
 import { contractCaseOf, contractDocHref } from './prototype-contract-case';
 import { CONTRACT_DOC_SITUATIONS, CONTRACT_SAMPLES, contractDocPrototype } from './prototype-contract-doc';
 import { CONTRACT_DRAFT_SITUATIONS, DEPOSIT_OVER_TEXT, REVIEW_MISSING_TEXT, TERM_SHORT_TEXT, contractDraftGroups, contractDraftPrototype, draftBlockers, missingValues, readyValues, termDays } from './prototype-contract-draft';
@@ -101,7 +102,7 @@ describe('合約文件頁', () => {
 
   it('屬性是租期、月租金、押金、簽署方式、交付日；欄位沒有值時是空的', () => {
     expect(detail({ contract: 'draft-ready' }).facts).toEqual([
-      { label: '租期', value: '2027-02-01 至 2028-01-31（365 日）' },
+      { label: '租期', value: '2027-02-01 至 2028-01-31（365 日）', wide: true },
       { label: '月租金', value: 'NT$ 32,000' },
       { label: '押金', value: 'NT$ 64,000' },
       { label: '簽署方式', value: '線上簽署' },
@@ -171,5 +172,80 @@ describe('擬約頁', () => {
     expect(draft({ state: 'unsaved' }).initialValues).not.toEqual(draft({ state: 'unsaved' }).pristineValues);
     expect(draft({ state: 'forbidden' }).unavailable).toBeTruthy();
     expect(draft({ state: 'loading' }).state).toEqual({ kind: 'loading' });
+  });
+});
+
+describe('屋主自租：外框的身分、假資料與附件前後一致', () => {
+  const OWNER = '黃國華';
+  const ownerShell = (shell: { org?: string; user?: { name: string; org: string }; menu?: { groups: readonly { items: readonly { key: string; href?: string }[] }[] } } | undefined) => {
+    expect(shell?.org).toBe(OWNER);
+    expect(shell?.user).toEqual({ name: OWNER, org: OWNER });
+    // 屋主的選單有資產總覽；「案件」連回屋主看的列表
+    const items = shell!.menu!.groups.flatMap((g) => g.items);
+    expect(items.map((i) => i.key)).toContain('owner-overview');
+    expect(items.find((i) => i.key === 'cases')?.href).toBe(casesPrototypeHref('owner'));
+  };
+
+  it('這一件由屋主本人主辦：案件詳情、合約文件頁、擬約頁的外框都是屋主，不是業者', () => {
+    expect(viewerOfCase('case-11')).toBe('owner');
+    expect(viewerOfCase('case-1')).toBe('practice');
+    const view = prototypeCaseDetail('case-11')!;
+    expect(view.host).toBe(OWNER);
+    const page = caseDetailPrototype('case-11');
+    ownerShell(page.shell);
+    expect(page.parent?.href).toBe(casesPrototypeHref('owner'));
+    // 各狀態的樣本是業者的案件，屋主這一件不列「切換案件狀態」
+    const groups = Array.isArray(page.situations) ? page.situations : [page.situations!];
+    expect(groups.map((g) => g.label)).toEqual(['切換要看的狀況']);
+    ownerShell(doc().shell);
+    ownerShell(contractDraftPrototype(SEGMENT, {}).shell);
+    // 業者的案件照舊
+    expect(caseDetailPrototype('case-1').shell?.user?.name).toBe('陳建宏');
+  });
+
+  it('案件列表：業者看不到屋主自己主辦的案件；屋主的列表只有他主辦的案件，沒有「資料很多」', () => {
+    const ids = (viewer: 'practice' | 'owner') => casesPrototype(undefined, prototypeListRow, undefined, viewer).list!.tables![1].rows.map((r) => r.id);
+    expect(ids('practice')).not.toContain('case-11');
+    expect(ids('practice')).toHaveLength(PROTOTYPE_CASES.length - 1);
+    expect(ids('owner')).toEqual(['case-11']);
+    const owner = casesPrototype(undefined, prototypeListRow, undefined, 'owner');
+    ownerShell(owner.shell);
+    const groups = owner.situations as readonly { label: string; current: string; options: readonly { id: string; href: string }[] }[];
+    expect(groups[0]).toMatchObject({ label: '誰在看', current: 'owner' });
+    expect(groups[1].options.map((o) => o.id)).toEqual(['normal', 'empty', 'loading', 'error']);
+    expect(groups[1].options[1].href).toBe(`${casesPrototypeHref('owner')}&state=empty`);
+    expect(casesPrototype(undefined, prototypeListRow).shell?.user?.name).toBe('陳建宏');
+  });
+
+  it('案件還沒送簽，和契約草稿一致；門牌、地段與車位是同一間房子', () => {
+    expect(prototypeCaseDetail('case-11')!.state).toBe('draft');
+    const values = readyValues(c);
+    expect(values.propertyAddress).toContain('桃園市中壢區');
+    expect(values.propertyAddress).toContain('車位');
+    expect(values.landSection).toBe('興南段');
+    expect(values).toMatchObject({ parking: 'yes', carCount: '1' });
+    const property = detail({ contract: 'completed' }).tabs!.items[0].sections!.find((s) => s.id === 'property')!;
+    const pairs = property.block.kind === 'pairs' ? property.block.groups.flatMap((g) => g.pairs) : [];
+    expect(pairs.find((p) => p.label === '車位')?.value).toBe('有，汽車停車位 1 個');
+    expect(pairs.find((p) => p.label === '基地坐落')?.value).toBe('興南段 123-4 地號');
+  });
+
+  it('附件一與附件三的圖示跟著契約的狀態：草稿是還沒簽，簽署中是簽署中，已完成是已簽章', () => {
+    const annex = (contract: string) => {
+      const section = detail({ contract }).tabs!.items[0].sections!.find((s) => s.id === 'annexes')!;
+      return section.block.kind === 'items' ? section.block.items.map((i) => `${i.tone}|${i.meta}`) : [];
+    };
+    expect(new Set(annex('draft-missing'))).toEqual(new Set(['todo|送簽後由出租人與承租人簽章']));
+    expect(new Set(annex('awaiting-tenant'))).toEqual(new Set(['current|簽署中']));
+    expect(new Set(annex('awaiting-landlord'))).toEqual(new Set(['current|簽署中']));
+    expect(new Set(annex('completed'))).toEqual(new Set(['done|出租人與承租人已簽章']));
+    expect(new Set(annex('declined'))).toEqual(new Set(['todo|沒有簽完']));
+    expect(annex('completed')).toHaveLength(2);
+  });
+
+  it('摘要區五項：租期佔兩欄，第一列是租期、月租金、押金，第二列是簽署方式、交付日', () => {
+    const facts = detail({ contract: 'completed' }).facts!;
+    expect(facts.map((f) => f.label)).toEqual(['租期', '月租金', '押金', '簽署方式', '交付日']);
+    expect(facts.map((f) => Boolean(f.wide))).toEqual([true, false, false, false, false]);
   });
 });

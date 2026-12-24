@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
 import type { CaseState } from '@/lib/case-model';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
-import { CASES_PROTOTYPE_HREF, PROTOTYPE_CASES, casesPrototype, longCases } from './prototype-cases';
+import { CASES_PROTOTYPE_HREF, PROTOTYPE_CASES, casesPrototype, casesPrototypeHref, longCases, viewerOfCase, type PrototypeViewer } from './prototype-cases';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype, prototypeCaseDetail, prototypeDocument, prototypeListRow } from './prototype-case-detail';
 
 // 案件詳情的原型（#1353）：假資料用正式的 CaseDetailView，名稱、狀態與下一步取自系統現有的定義。
@@ -19,8 +19,10 @@ describe('案件詳情原型的假資料', () => {
       const view = caseDetailPrototype(row.id);
       expect(view.title, row.id).toBe(row.title);
       expect(view.detail?.state, row.id).toBeUndefined();
-      expect(view.parent).toEqual({ label: '案件', href: CASES_PROTOTYPE_HREF });
+      // 屋主自己主辦的案件回到屋主看的列表（#1468），其餘回到業者的列表
+      expect(view.parent).toEqual({ label: '案件', href: casesPrototypeHref(viewerOfCase(row.id)) });
     }
+    expect(caseDetailPrototype('case-1').parent?.href).toBe(CASES_PROTOTYPE_HREF);
     // 列表「資料很多」的 200 件也開得到
     for (const id of ['long-1', 'long-200']) expect(caseDetailPrototype(id).detail?.state, id).toBeUndefined();
     expect(caseDetailPrototype('long-1').title).toContain('桃園市中壢區');
@@ -169,8 +171,9 @@ describe('案件詳情原型的假資料', () => {
 });
 
 describe('案件列表與詳情是同一個來源', () => {
+  // 業者的列表與屋主的列表合起來是全部的假案件（屋主自己主辦的案件只在屋主的列表，#1468）
   const listValues = (cases: readonly { id: string }[], param?: string) =>
-    new Map((casesPrototype(param, prototypeListRow).list?.tables?.[1].rows ?? []).filter((r) => cases.some((c) => c.id === r.id)).map((r) => [r.id, r.values]));
+    new Map((['practice', 'owner'] as PrototypeViewer[]).flatMap((viewer) => (viewer === 'owner' && param ? [] : (casesPrototype(param, prototypeListRow, undefined, viewer).list?.tables?.[1].rows ?? []))).filter((r) => cases.some((c) => c.id === r.id)).map((r) => [r.id, r.values]));
 
   it('每一筆假案件在列表顯示的進度與狀態標籤，等於它的詳情顯示的', () => {
     const check = (id: string, values: Record<string, unknown> | undefined) => {

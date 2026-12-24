@@ -27,6 +27,7 @@ import { Separator } from '@/components/reui/official/ui/separator';
 import { Skeleton } from '@/components/reui/official/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/official/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/official/ui/tabs';
+import { cn } from '@/lib/utils';
 import { visibleSections } from './detail-sections';
 
 // 詳情頁的版型（#1353、ADR-0119）：和 DashboardListTemplate 同一層，外框是官方的 sidebar-07（blocks/sidebar-07/page-shell.tsx）。
@@ -139,8 +140,8 @@ export interface DashboardDetailTemplateProps {
   status?: Status;
   /** 標題下一行。 */
   context?: string;
-  /** 屬性。值是空字串時寫「—」。 */
-  facts?: readonly { label: string; value: string }[];
+  /** 屬性。值是空字串時寫「—」。wide：值比較長（例如起迄日加日數），兩欄以上時佔兩欄。 */
+  facts?: readonly { label: string; value: string; wide?: boolean }[];
   /** 主要動作：頁首右端，至多一個。 */
   action?: DetailConfirm;
   /** 下一步：要做什麼；有負責人時寫「負責人：」，沒有時不顯示那一行。 */
@@ -547,7 +548,7 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
           <dl data-slot="detail-facts" className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
             {facts.map((fact, i) => (
               // 同一個標籤可能有好幾列（例如好幾位承租人）
-              <div key={`${fact.label}-${i}`} className="flex min-w-0 flex-col gap-1">
+              <div key={`${fact.label}-${i}`} className={cn('flex min-w-0 flex-col gap-1', fact.wide && 'sm:col-span-2')}>
                 <dt className="text-muted-foreground">{fact.label}</dt>
                 <dd className="break-words">{fact.value || EMPTY_FACT}</dd>
               </div>
