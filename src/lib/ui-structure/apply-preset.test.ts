@@ -105,11 +105,21 @@ describe('換官方外觀的指令：失敗時不改任何檔並寫出原因', (
 });
 
 describe('換官方外觀的指令：成功時', () => {
-  it('給目前的 b27GcrRo：每個檔都不變', async () => {
+  it('給目前的 b27GcrRo：每個檔都不變；字型取紀錄的版本，不取最新版', async () => {
     const before = snapshot(root);
-    const exit = await applyPreset({ root, code: 'b27GcrRo', tool: fakeTool(), log: quiet().log });
+    const asked: unknown[][] = [];
+    const base = fakeTool();
+    const exit = await applyPreset({ root, code: 'b27GcrRo', tool: { ...base, fetchFont: async (...args: unknown[]) => (asked.push(args), base.fetchFont()) }, log: quiet().log });
     expect(exit).toBe(0);
     expect(snapshot(root)).toEqual(before);
+    expect(asked).toEqual([['inter', MANIFEST.font.version]]);
+  });
+
+  it('換成別的字型：取最新版', async () => {
+    const asked: unknown[][] = [];
+    const base = fakeTool();
+    await applyPreset({ root, code: 'bJ1', tool: { ...base, fetchFont: async (...args: unknown[]) => (asked.push(args), base.fetchFont()) }, log: quiet().log });
+    expect(asked).toEqual([['noto-sans', undefined]]);
   });
 
   it('給另一組：元件、設定、主題值、字型與雜湊都換掉，共用的工具檔不變，專用目錄沒有安裝殘留', async () => {

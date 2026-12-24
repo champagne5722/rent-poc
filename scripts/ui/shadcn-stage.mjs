@@ -78,16 +78,16 @@ export const realTool = {
     });
   },
 
-  /** fontsource 的可變字型：拉丁字母的字型檔、授權與 @font-face 需要的值。 */
-  async fetchFont(id) {
+  /** fontsource 的可變字型：拉丁字母的字型檔、授權與 @font-face 需要的值。沒給版本時取最新版。 */
+  async fetchFont(id, version) {
     const name = `@fontsource-variable/${id}`;
     return withTemp('ui-font-', (dir) => {
-      run('npm', ['pack', name, '--silent'], { cwd: dir });
+      run('npm', ['pack', version ? `${name}@${version}` : name, '--silent'], { cwd: dir });
       const tgz = readdirSync(dir).find((f) => f.endsWith('.tgz'));
       run('tar', ['xzf', tgz], { cwd: dir });
       const pkgDir = path.join(dir, 'package');
       const meta = JSON.parse(readFileSync(path.join(pkgDir, 'metadata.json'), 'utf8'));
-      const version = JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8')).version;
+      const packed = JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8')).version;
       const file = `${id}-latin-wght-normal.woff2`;
       const block = new RegExp(`/\\* ${id}-latin-wght-normal \\*/\\s*@font-face \\{([^}]*)\\}`).exec(readFileSync(path.join(pkgDir, 'wght.css'), 'utf8'));
       if (!block) throw new Error(`${name} 沒有拉丁字母的可變字型（${file}）`);
@@ -96,7 +96,7 @@ export const realTool = {
         id,
         family: meta.family,
         package: name,
-        version,
+        version: packed,
         category: meta.category,
         weight: prop('font-weight'),
         unicodeRange: prop('unicode-range').split(',').map((s) => s.trim()).join(', '),

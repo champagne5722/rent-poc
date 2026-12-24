@@ -96,7 +96,7 @@ export npm_config_cache=<暫存目錄>/npm-cache
 npm run ui:preset -- <官方設定代碼>
 ```
 
-- 指令只在系統暫存目錄的小專案執行官方工具，不在這個 repo 執行，所以上一節第 7 步的規則不變：不得在這個 repo 直接執行 `shadcn init` 或 `shadcn apply`。
+- 指令只在系統暫存目錄的小專案執行官方工具，不在這個 repo 執行，所以上一節第 4 步與第 7 步的規則不變：不得在這個 repo 直接執行 `shadcn init` 或 `shadcn apply`，在 repo 裡安裝元件不得加 `--overwrite`。指令在暫存目錄用 `add --overwrite` 重裝同一批元件，那裡不受第 4 步限制。
 - 指令寫的檔：專用目錄的元件與 hooks、`components.json` 的樣式欄位、`official/fixtures/preset.css`（官方工具產生的樣式檔）與 `preset.json`（代碼、工具版本、字型與雜湊）、`official/fonts/` 的字型檔、元件雜湊、`theme-official.css` 的「官方設定的值」區段。區段外的規則與共用的 `src/lib/utils.ts` 不動，根目錄的 `package.json` 不動，專用目錄不留 `node_modules/` 與 `package-lock.json`。
 - 主題值不得手改。手改「官方設定的值」區段、`preset.css` 或字型檔時，`src/lib/ui-structure/official-theme.guard.test.ts` 失敗。
 - 加深的兩個顏色（ADR-0119 決議 4）照新的值重算：明度與彩度不超過登記的值（`scripts/ui/official-preset.mjs` 的 `DARKER`），再量對比。不到 4.5:1 時指令失敗，寫出顏色與量到的對比。

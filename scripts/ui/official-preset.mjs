@@ -51,11 +51,11 @@ const over = (fg, alpha, bg) => toSrgb(fg).map((v, i) => v * alpha + toSrgb(bg)[
 /**
  * 專案加深的顏色（ADR-0119 決議 4）：官方的值在這些底色上不到 4.5:1，可用性基準不放寬。
  * 規則：明度不超過 lightness，彩度不超過 chroma（有寫時），色相照官方。官方的值已經比較深時照官方。
- * on 是要量的底色：代號名稱，或「某個顏色的 alpha 疊在某個底色上」。
+ * on 是要量的底色：代號名稱，或「這個顏色本身的 alpha 疊在某個底色上」（標籤底是同一個顏色疊出來的）。
  */
 export const DARKER = [
   { name: '--muted-foreground', lightness: 0.53, label: '次要文字', on: { token: '--muted', label: '選取列的底色' } },
-  { name: '--destructive', lightness: 0.52, chroma: 0.22, label: '紅字', on: { tint: '--destructive', alpha: 0.1, base: '--background', label: '淺紅的標籤底（紅色 10% 疊在底色上）' } },
+  { name: '--destructive', lightness: 0.52, chroma: 0.22, label: '紅字', on: { alpha: 0.1, base: '--background', label: '淺紅的標籤底（紅色 10% 疊在底色上）' } },
 ];
 export const MIN_CONTRAST = 4.5;
 
@@ -71,7 +71,7 @@ function darken(value, rule) {
 function measure(fg, on, tokens) {
   if (on.token) return { bg: `${on.token}（${tokens[on.token]}）`, ratio: contrastRatio(fg, tokens[on.token]) };
   // 標籤底是同一個顏色疊出來的：加深後底色也跟著變
-  return { bg: `${on.tint} ${on.alpha * 100}% 疊在 ${on.base}（${tokens[on.base]}）`, ratio: ratio(luminance(toSrgb(fg)), luminance(over(fg, on.alpha, tokens[on.base]))) };
+  return { bg: `${on.alpha * 100}% 的同色疊在 ${on.base}（${tokens[on.base]}）`, ratio: ratio(luminance(toSrgb(fg)), luminance(over(fg, on.alpha, tokens[on.base]))) };
 }
 
 /**

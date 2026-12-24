@@ -56,8 +56,9 @@ function updateConfig(text, staged) {
 export async function applyPreset({ root, code, tool, log = console.log }) {
   const started = Date.now();
   const at = (rel) => path.join(root, rel);
+  let writing = false;
   try {
-    if (!code || !isValidPreset(code)) throw new Stop(`代碼不存在：${code ?? '（沒有給）'}。代碼在 https://ui.shadcn.com/create 產生`);
+    if (!code || !isValidPreset(code)) throw new Stop(`代碼不存在：${code ?? '（沒有給）'}（格式不對或解不出設定）。代碼在 https://ui.shadcn.com/create 產生`);
     const pkg = JSON.parse(readFileSync(at('package.json'), 'utf8'));
     const locked = pkg.devDependencies?.shadcn ?? pkg.dependencies?.shadcn;
     const installed = tool.version(root);
@@ -80,9 +81,11 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
     const missing = [...new Set(Object.values(staged.files).flatMap((src) => [...importedPackages(src)]))].filter((name) => !known.has(name)).sort();
     if (missing.length) throw new Stop(`新外觀的元件用到根目錄的 package.json 沒有這些套件：${missing.join('、')}。先在根目錄安裝（npm install ${missing.join(' ')}），再執行一次`);
 
+    // 字型和目前相同時取紀錄的版本，換回原代碼時字型檔逐位元相同；換成別的字型時取最新版
+    const recorded = JSON.parse(readFileSync(at(MANIFEST), 'utf8')).font;
     let font;
     try {
-      font = await tool.fetchFont(preset.font);
+      font = await tool.fetchFont(preset.font, recorded?.id === preset.font ? recorded.version : undefined);
     } catch (error) {
       throw new Stop(`取不到字型 ${preset.font}：${error.message}`);
     }
@@ -96,6 +99,7 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
     const themeCss = replaceThemeBlock(readFileSync(at(THEME), 'utf8'), renderThemeBlock(staged.css, manifest));
 
     // 以下才寫檔：前面的檢查都通過了
+    writing = true;
     for (const file of Object.keys(current)) if (!(file in staged.files)) rmSync(at(`${OFFICIAL}/${file}`));
     for (const [file, source] of Object.entries(staged.files)) {
       mkdirSync(path.dirname(at(`${OFFICIAL}/${file}`)), { recursive: true });
@@ -125,7 +129,8 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
     );
     return 0;
   } catch (error) {
-    log(`${error instanceof Stop ? error.message : `意外的錯誤：${error.stack ?? error}`}\n沒有改任何檔。`);
+    const reason = error instanceof Stop ? error.message : `意外的錯誤：${error.stack ?? error}`;
+    log(`${reason}\n${writing ? '寫檔途中失敗，已改了部分檔。用 git status 查看，git checkout 還原。' : '沒有改任何檔。'}`);
     return 1;
   }
 }
