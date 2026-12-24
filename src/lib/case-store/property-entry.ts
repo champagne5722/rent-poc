@@ -19,7 +19,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { getMyRegistration } from '../practice-entities/applicant';
 import { listOrgEmployments } from '../practitioners/applicant';
 import { signableBrokers, signableManagers } from '../practitioners/signable-managers';
-import type { ContractRoutingConditions } from '../types';
+import type { ContractRoutingConditions, MandateRequestKind } from '../types';
 import { CaseCreationBlocked, createLeaseCase, findSourceRequest, SOURCE_REQUEST_INVALID_CODE, SOURCE_REQUEST_INVALID_MESSAGE } from './commands';
 import { findCoveringMandateCase, findCoveringMasterLeaseCase } from './repository';
 
@@ -58,22 +58,51 @@ export async function hostRoleOn(tx: OrgTx, rentalUnitId: string): Promise<HostR
   return (await getOwnershipGate(tx, rentalUnitId)).viaRequest ? 'practice' : 'owner';
 }
 
+/** `leaseOutCaseKind` 的事實。由 `leaseOutCaseKindOn` 讀出。 */
+export interface LeaseOutFacts {
+  /** 組織經由申請持有這個租賃單位（沒有自己的節點）。 */
+  viaRequest: boolean;
+  /** 組織對這個租賃單位持有的有效申請的種類。 */
+  requestKinds: readonly MandateRequestKind[];
+  /** 涵蓋這個租賃單位的包租案件生效中。只有兩種申請都有時才讀，其他情況不影響結果。 */
+  masterLeaseActive: boolean;
+  /** 涵蓋這個租賃單位的委託管理案件生效中。只有兩種申請都有時才讀，其他情況不影響結果。 */
+  mandateActive: boolean;
+}
+
 /**
  * 這個組織出租這個租賃單位給承租人時，要建哪一種案件（#1454）。依據是組織憑哪一種申請持有這個租賃單位，不由使用者選：
  * - 組織用自己的節點持有（屋主）：租賃案件。
  * - 組織靠委託管理申請持有（代管業者）：租賃案件。
  * - 組織靠住宅包租申請持有（包租業者）：轉租案件。包租業承租後再租與他人是轉租（租賃住宅條例第 3 條第 5 款、第 9 款）。
- * 兩種申請同時有效時（委託管理與包租的期間不得重疊，最多一件生效），看委託管理案件是否生效中。
- * 包租案件有沒有效不在這裡判斷：建立轉租案件時 decideCaseCreation 回 no_valid_master_lease，和「發起流動」相同。
+ * - 兩種申請都有：包租案件生效中是轉租案件；否則委託管理案件生效中是租賃案件；兩件都沒生效是轉租案件。
+ *
+ * 照現行規則，兩種申請不會落在同一個租賃單位：同一個屋主組織的住宅包租申請和其他種類互斥
+ * （0085 的 registry.request_kinds_conflict，送出時由 occupied_rental_units 套用）；共有人分屬不同組織時各自有自己的租賃單位，
+ * 業者讀申請用 registry.caller_unit_grants，以 rental_unit_id 精確比對。所以「兩種都有」這一支是防禦，防的是日後規則變更或別的路徑。
+ * 先看包租的理由：包租生效時若建租賃案件，送簽會被 case_terms_lease_master_overlap 擋下（0326），業者拿到送不出去的草稿。
+ * 兩件都沒生效時建轉租，建立時由 decideCaseCreation 回 no_valid_master_lease，和「發起流動」相同。
+ * 純函式，不讀資料庫。
+ */
+export function leaseOutCaseKind(facts: LeaseOutFacts): 'lease' | 'sublease' {
+  if (!facts.viaRequest || !facts.requestKinds.includes('master_lease')) return 'lease';
+  if (!facts.requestKinds.includes('management')) return 'sublease';
+  if (facts.masterLeaseActive) return 'sublease';
+  return facts.mandateActive ? 'lease' : 'sublease';
+}
+
+/**
+ * 讀 `leaseOutCaseKind` 要的事實再判斷。只有兩種申請都有時才多查包租案件與委託管理案件。
  * 從詢問擬約只用這個判斷決定案件種類；之後畫面要顯示「擬約會建哪一種案件」時也呼叫它。
  */
 export async function leaseOutCaseKindOn(tx: OrgTx, rentalUnitId: string): Promise<'lease' | 'sublease'> {
   const gate = await getOwnershipGate(tx, rentalUnitId);
-  if (!gate.viaRequest) return 'lease';
-  const kinds = new Set((gate.requestGrants ?? []).map((g) => g.kind));
-  if (!kinds.has('master_lease')) return 'lease';
-  if (!kinds.has('management')) return 'sublease';
-  return (await findCoveringMandateCase(tx, rentalUnitId))?.state === 'active' ? 'lease' : 'sublease';
+  const viaRequest = gate.viaRequest === true;
+  const requestKinds = viaRequest ? (gate.requestGrants ?? []).map((g) => g.kind) : [];
+  const both = requestKinds.includes('master_lease') && requestKinds.includes('management');
+  const masterLeaseActive = both && (await findCoveringMasterLeaseCase(tx, rentalUnitId))?.state === 'active';
+  const mandateActive = both && !masterLeaseActive && (await findCoveringMandateCase(tx, rentalUnitId))?.state === 'active';
+  return leaseOutCaseKind({ viaRequest, requestKinds, masterLeaseActive, mandateActive });
 }
 
 export function routingForNewCase(hostRole: HostRole, caseKind: NewLeaseCaseKind, brokerMediated: boolean): ContractRoutingConditions | null {
