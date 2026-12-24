@@ -192,7 +192,9 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     if (contract.contract_type === 'lease' && caseId !== null) {
       const lockedStart = await lockedRenewalStart(tx, caseId);
       const term = fields as { startDate?: string };
-      if (lockedStart && term.startDate !== lockedStart) startDateRevertedTo = lockedStart;
+      // 只在請求帶了起日、而且和鎖定的不同時才算「改回」；沒帶起日時存的是原本的值，不提示
+      const requested = isRecord(body.fields) && 'startDate' in body.fields ? body.fields.startDate : undefined;
+      if (lockedStart && requested !== undefined && requested !== lockedStart) startDateRevertedTo = lockedStart;
       if (lockedStart) term.startDate = lockedStart;
     }
     // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入

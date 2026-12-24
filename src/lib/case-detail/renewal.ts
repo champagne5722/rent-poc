@@ -22,7 +22,7 @@ export function expiringSoon(termEnd: string | null, today: string): boolean {
 export async function readCaseRenewal(tx: OrgTx, record: CaseRecord, today: string): Promise<CaseDetailRenewal> {
   const selfManagedLease = record.caseKind === 'lease' && record.businessType === 'self_managed';
   let block: RenewalBlock | { code: 'not_self_managed_lease' } | null = { code: 'not_self_managed_lease' };
-  let open: { caseId: string; state: string } | null = null;
+  let open: Awaited<ReturnType<typeof openRenewalCaseOf>> = null;
   if (selfManagedLease) {
     block = await renewalBlock(tx, { id: record.id, orgId: record.orgId, state: record.state, propertyId: record.propertyId, rentalUnitId: record.rentalUnitId });
     open = await openRenewalCaseOf(tx, record.id);
@@ -33,8 +33,8 @@ export async function readCaseRenewal(tx: OrgTx, record: CaseRecord, today: stri
   return {
     canRenew: block === null,
     blockCode: block?.code ?? null,
-    expiringSoon: selfManagedLease && expiringSoon(record.termEnd, today),
-    renewalCase: open ? { caseId: open.caseId, state: open.state as CaseState } : null,
+    expiringSoon: selfManagedLease && record.state === 'active' && expiringSoon(record.termEnd, today),
+    renewalCase: open ? { caseId: open.caseId, state: open.state, startDate: open.termStart } : null,
     renewedFrom: source ? { caseId: source.sourceCaseId, title: source.title, termEnd: source.termEnd } : null,
     phase: source && record.state === 'active' && record.termStart ? (today < record.termStart ? 'awaiting_start' : 'in_term') : null,
     sourceContinuesUntil: source ? renewalSourceContinuesUntil(startDate, source.termEnd) : null,
@@ -43,18 +43,26 @@ export async function readCaseRenewal(tx: OrgTx, record: CaseRecord, today: stri
   };
 }
 
-const RENEWAL_CASE_STAGE: Partial<Record<CaseState, string>> = {
-  draft: '續約進行中：續約契約還是草稿，完成後送簽',
-  signing: '續約進行中：續約契約簽署中',
-  active: '續約已簽完，新契約已生效',
-};
+/** 來源案件的下一步：續約案件進行到哪裡。已簽完時分「等起租」與「新租期中」，和續約案件的 phase 同一個界線。 */
+function renewalStage(renewalCase: NonNullable<CaseDetailRenewal['renewalCase']>, today: string): string {
+  switch (renewalCase.state) {
+    case 'draft':
+      return '續約進行中：續約契約還是草稿，完成後送簽';
+    case 'signing':
+      return '續約進行中：續約契約簽署中';
+    case 'active':
+      return renewalCase.startDate && today < renewalCase.startDate ? `續約已簽約，新租期從 ${renewalCase.startDate} 起算` : '續約已簽約，新租期已開始';
+    default:
+      return '續約進行中';
+  }
+}
 
 /**
  * 續約改寫的「下一步」。沒有要改寫時回 null，用原本的下一步。
  * - 來源案件在生效中而且有進行中的續約案件：說明續約進行到哪裡，指向續約案件。
  * - 續約案件在簽署中而起租日已過：提醒簽完後從原訂的起租日起算，要改起租日時先撤回（RENEWAL_ASSUMPTIONS.startPassedWhileSigning，只提醒）。
  */
-export function renewalNextStep(state: CaseState, renewal: CaseDetailRenewal): CaseDetailView['nextStep'] | null {
+export function renewalNextStep(state: CaseState, renewal: CaseDetailRenewal, today: string): CaseDetailView['nextStep'] | null {
   if (renewal.startPassedWhileSigning && renewal.startDate) {
     return {
       headline: `起租日 ${renewal.startDate} 已過，雙方還沒簽完。簽完後新契約從 ${renewal.startDate} 起算；要改起租日時，先撤回，改好再重新送簽`,
@@ -63,7 +71,7 @@ export function renewalNextStep(state: CaseState, renewal: CaseDetailRenewal): C
     };
   }
   if (state === 'active' && renewal.renewalCase) {
-    return { headline: RENEWAL_CASE_STAGE[renewal.renewalCase.state] ?? '續約進行中', owner: null, tone: 'progress', linkCaseId: renewal.renewalCase.caseId };
+    return { headline: renewalStage(renewal.renewalCase, today), owner: null, tone: 'progress', linkCaseId: renewal.renewalCase.caseId };
   }
   return null;
 }

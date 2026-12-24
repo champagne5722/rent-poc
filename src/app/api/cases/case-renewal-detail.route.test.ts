@@ -105,7 +105,8 @@ describe('來源案件：能不能續約、快到期', () => {
   it('不是生效中：不能續約，原因碼 case_not_in_force', async () => {
     const { caseId } = await activeLease();
     await ownerSql(`UPDATE org.cases SET state = 'move_out' WHERE id = $1`, [caseId]);
-    expect((await detail(caseId)).renewal).toMatchObject({ canRenew: false, blockCode: 'case_not_in_force' });
+    // 迄日已過，但不是生效中：快到期是 false
+    expect((await detail(caseId, '2027-01-05')).renewal).toMatchObject({ canRenew: false, blockCode: 'case_not_in_force', expiringSoon: false });
   });
 
   it('不是租賃自管的案件：不能續約，原因碼 not_self_managed_lease', async () => {
@@ -124,6 +125,10 @@ describe('來源案件已有續約案件', () => {
     expect(view.nextStep).toMatchObject({ headline: expect.stringContaining('續約'), linkCaseId: renewal.caseId });
     await ownerSql(`UPDATE org.cases SET state = 'signing' WHERE id = $1`, [renewal.caseId]);
     expect((await detail(source.caseId)).nextStep.headline).toContain('簽署中');
+    // 續約案件簽完：起租日之前寫「從哪一天起算」，之後寫「新租期已開始」，和續約案件的 phase 同一個界線
+    await ownerSql(`UPDATE org.cases SET state = 'active', term_start = '2027-01-01', term_end = '2027-12-31' WHERE id = $1`, [renewal.caseId]);
+    expect((await detail(source.caseId, '2026-12-31')).nextStep).toMatchObject({ headline: '續約已簽約，新租期從 2027-01-01 起算', linkCaseId: renewal.caseId });
+    expect((await detail(source.caseId, '2027-01-01')).nextStep.headline).toBe('續約已簽約，新租期已開始');
   });
 
   it('續約案件被放棄後：回到能續約，下一步不再指向它', async () => {

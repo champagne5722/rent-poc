@@ -541,7 +541,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     step: parts.step,
     stepNumber: parts.stepNumber,
     host,
-    nextStep: renewalNextStep(record.state, renewal) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems }),
+    nextStep: renewalNextStep(record.state, renewal, today) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems }),
     prerequisites,
     progress: parts.progress,
     signingItems,

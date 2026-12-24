@@ -295,6 +295,11 @@ describe('起日：存檔當天不晚於來源案件迄日時鎖住，超過迄�
     expect((await json(reverted)).data).toEqual({ id: contractId, start_date_reverted_to: '2100-01-01' });
     const kept = await putFields(contractId, { ...draft, startDate: '2100-01-01' });
     expect((await json(kept)).data).toEqual({ id: contractId, start_date_reverted_to: null });
+    // 請求沒帶起日：存的是原本的起日，沒有「改回」，不提示
+    const { startDate: _omitted, ...withoutStart } = draft;
+    void _omitted;
+    const omitted = await putFields(contractId, withoutStart);
+    expect((await json(omitted)).data).toEqual({ id: contractId, start_date_reverted_to: null });
     const unlocked = await saveAt(contractId, '2100-01-02T04:00:00Z', { ...draft, startDate: '2100-01-20', endDate: '2101-01-19' });
     expect((await json(unlocked)).data).toEqual({ id: contractId, start_date_reverted_to: null });
   });

@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import type { CaseState } from '../cases';
 import { buildCaseEvent } from '../cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -43,7 +44,8 @@ export async function lockRenewalSource(tx: OrgTx, orgId: string, caseId: string
 export type RenewalBlock = { code: typeof CASE_NOT_IN_FORCE_CODE | typeof RENEWAL_EXISTS_CODE; message: string };
 
 /**
- * 能不能續約（伺服端判斷，呼叫端不能傳入結果）。呼叫前必須先 lockRenewalSource。
+ * 能不能續約（伺服端判斷，呼叫端不能傳入結果）。要寫入續約時，呼叫前必須先 lockRenewalSource。
+ * 例外：案件詳情只讀、只拿結果顯示（src/lib/case-detail/renewal.ts），不鎖；真正建立續約時照常鎖住再判斷一次。
  * 生效中的任何時點都得續約，含租期屆滿之後：案件屆滿不自動轉移（ADR-0016 決議 8），租期不是條件。
  * 生效中而且目前的合約是已簽完的租賃契約。被擋下時什麼都還沒寫。
  */
@@ -115,14 +117,14 @@ export async function renewalSourceTermEnd(tx: OrgTx, caseId: string): Promise<s
 }
 
 /** 來源案件進行中的續約案件與它的狀態（狀態不是已放棄，也不是已結案）。沒有時回 null。 */
-export async function openRenewalCaseOf(tx: OrgTx, sourceCaseId: string): Promise<{ caseId: string; state: string } | null> {
-  const { rows } = await tx.query<{ case_id: string; state: string }>(
-    `SELECT r.case_id, n.state FROM org.case_renewals r JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
+export async function openRenewalCaseOf(tx: OrgTx, sourceCaseId: string): Promise<{ caseId: string; state: CaseState; termStart: string | null } | null> {
+  const { rows } = await tx.query<{ case_id: string; state: CaseState; term_start: string | null }>(
+    `SELECT r.case_id, n.state, to_char(n.term_start, 'YYYY-MM-DD') AS term_start FROM org.case_renewals r JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
       WHERE r.org_id = current_setting('app.org_id', true) AND r.source_case_id = $1 AND n.state NOT IN ('aborted', 'closed')
       ORDER BY r.id LIMIT 1`,
     [sourceCaseId],
   );
-  return rows[0] ? { caseId: rows[0].case_id, state: rows[0].state } : null;
+  return rows[0] ? { caseId: rows[0].case_id, state: rows[0].state, termStart: rows[0].term_start } : null;
 }
 
 export const RENEWAL_IN_PROGRESS_CODE = 'renewal_in_progress';
@@ -135,7 +137,7 @@ export async function renewalInProgressOf(tx: OrgTx, sourceCaseId: string): Prom
 }
 
 export const RENEWAL_LESSEE_CHANGED_CODE = 'renewal_lessee_changed';
-export const RENEWAL_LESSEE_CHANGED_MESSAGE = '續約的承租人必須和上一份完全相同（人數與身分）。承租人不同時，請另建新案件';
+export const RENEWAL_LESSEE_CHANGED_MESSAGE = '續約的承租人必須和上一份完全相同（人數與身分）。上一份有共同承租人時，請先把同一批人加入續約案件；承租人不同時，請另建新案件';
 
 /**
  * 續約契約的承租人和來源案件不同（#1471 留言 8039427749 第 3 條）：人數或身分不同時回 true。

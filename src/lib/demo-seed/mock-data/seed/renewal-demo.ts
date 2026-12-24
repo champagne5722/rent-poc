@@ -1,6 +1,7 @@
 import { createCaseDraftFromProperty, createRenewalCaseDraft } from '../../../contracts/create-draft';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
+import { taipeiDateOf } from '../../../review-period';
 import type { CaseRec } from '../cases';
 import type { OrgCode } from '../codes';
 import { addDays, type SpecDate } from '../dates';
@@ -27,7 +28,7 @@ const TENANT = { tenantName: '江雅琪', tenantEmail: 'chiang.tenant@example.co
 /** 規格組織代碼表以外的代碼：只給種子的計畫用，不進 ctx.orgs。 */
 const HOST_CODE = 'RNW' as OrgCode;
 
-const taipeiDate = (at: Date) => new Date(at.getTime() + 8 * 3_600_000).toISOString().slice(0, 10) as SpecDate;
+const taipeiDate = (at: Date) => taipeiDateOf(at) as SpecDate;
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 const orgCtxOf = (org: OrgHandle) => ({ kind: 'org' as const, orgId: org.orgId, partyId: org.admin.partyId });
 
