@@ -2,14 +2,20 @@ import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { resolveDsTheme } from './ds-theme';
 
 // 應用組合的 ReUI 版（#1222）用 shadcn/ui 官方的 sidebar-07當整頁的外框：後台外框（AppShell）讓出位置，不再把官方外框縮小放在裡面。
-// 依據：使用者 2026-12-22「既然找了框架就直接用」。只限應用組合的這兩頁的 ReUI 版；Linear 版、展示站的其他頁與一般後台頁面照舊用後台外框。
+// 依據：使用者 2026-12-22「既然找了框架就直接用」。應用組合的這兩頁只限 ReUI 版；Linear 版、展示站的其他頁與還沒換的後台頁面照舊用後台外框。
 const OFFICIAL_SHELL_PATHS = new Set([`${DESIGN_SYSTEM_HREF}/compositions/shell`, `${DESIGN_SYSTEM_HREF}/compositions/list`]);
+
+/**
+ * 換成官方外觀的正式頁（#1392）：只認完全相同的網址，底下的頁不跟著換。不看主題。
+ * 加一頁的做法照 docs/agents/ui.md 的「正式頁登記使用官方外框」。
+ */
+export const OFFICIAL_SHELL_PAGES: readonly string[] = ['/cases'];
 
 /** 原型只有官方外框的版本，不看主題。 */
 const PROTOTYPE_PREFIX = `${DESIGN_SYSTEM_HREF}/prototypes/`;
 
 /** 這一頁是否用官方外框。主題的判斷和頁面相同：網址參數優先，其次是 cookie（resolveDsTheme）。 */
 export function usesOfficialShell(pathname: string, themeParam: string | string[] | undefined, themeCookie: string | undefined): boolean {
-  if (pathname.startsWith(PROTOTYPE_PREFIX)) return true;
+  if (pathname.startsWith(PROTOTYPE_PREFIX) || OFFICIAL_SHELL_PAGES.includes(pathname)) return true;
   return OFFICIAL_SHELL_PATHS.has(pathname) && resolveDsTheme(themeParam, themeCookie) === 'reui';
 }

@@ -16,13 +16,13 @@
 |---|---|---|
 | `page.tsx` | server component | 載入資料，處理未登入與沒有權限 |
 | `loading.tsx` | server component | 載入中顯示 `ListPageSkeleton` |
-| 列表元件，例如 `src/components/case-list/CaseListNext.tsx` | client component | 篩選狀態、欄位定義、列上操作 |
+| 列表元件，例如 `src/components/case-list/CaseListPage.tsx` | client component | 篩選狀態、欄位定義、列上操作 |
 
 案件列表是現行的範例（舊的合約列表 `ContractList` 與 `contract-list-load.ts` 的畫面在 #903 移除，`/contracts` 導到 `/cases`）：
 
 - `src/app/cases/(list)/page.tsx`
 - `src/app/cases/(list)/loading.tsx`
-- `src/components/case-list/CaseListNext.tsx`
+- `src/components/case-list/CaseListPage.tsx`（#1392 換成官方外觀，表格資料在 `src/lib/case-list/tables.ts`）
 - 資料載入函式在 `src/lib/case-list/load.ts`
 
 ### 為什麼放在路由群組

@@ -522,6 +522,9 @@ const SHOWCASE_SOURCE_ONLY = [
   'src/lib/nav/labels.ts',
   'src/lib/case-model/labels.ts',
   'src/lib/case-list/row.ts',
+  // 案件列表與新增案件的表格資料、組合規則和正式頁同一份（#1392）
+  'src/lib/case-list/tables.ts',
+  'src/lib/case-create/dialog-state.ts',
   'src/lib/case-detail/next-step.ts',
   'src/lib/labels/case-labels.ts',
   'src/lib/case-detail-tabs.ts',

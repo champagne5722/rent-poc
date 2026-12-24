@@ -62,8 +62,161 @@ export function shotFileName(businessKey, n, label) {
   return `${businessKey}/${String(n).padStart(2, '0')}-${slug || 'step'}.png`;
 }
 
-/** 單步的時間上限：畫面步驟 120 秒，API 與簽署步驟 240 秒。步驟可用 timeoutMs 覆寫（示範站的簽署最長 30 分鐘）。 */
+/** 單步的時間上限：畫面步驟 120 秒，API 與簽署步驟 240 秒。步驟可用 timeoutMs 覆寫（示範站的簽署步驟見 DEMO_SIGN_STEP_TIMEOUT_MS）。 */
 export const STEP_TIMEOUT_MS = { screen: 120_000, api: 240_000 };
+
+// ---- 示範站那一段（#1278）：時間上限、營運者帳號、標頭、版本 ----
+
+/** 示範站的簽署：等點點簽沙盒簽完、網站收到完成通知，最多 30 分鐘（同部署後驗收的 EFFECT_TIMEOUT_MS）。 */
+export const DEMO_SIGN_TIMEOUT_MS = 30 * 60_000;
+/** 示範站簽署那一步的上限：比簽署等待多 2 分鐘，簽署自己的逾時先到，錯誤訊息寫得出等了多久、簽了幾位。 */
+export const DEMO_SIGN_STEP_TIMEOUT_MS = DEMO_SIGN_TIMEOUT_MS + 2 * 60_000;
+/** 屋主自租走查的測試上限（本機）。self-rental.walk.ts 寫成字面值，workflows-walkthrough.test.mjs 加總用。 */
+export const SELF_RENTAL_BASE_TIMEOUT_MS = 900_000;
+
+/**
+ * 屋主自租走查的測試上限：示範站多加簽署那一步的上限，以及送簽那一步（SEND_STEP_TIMEOUT_MS）與失敗後輪詢案件狀態（SEND_SETTLE_MS），
+ * 步驟上限不會大於測試上限。本機照舊 900 秒。
+ */
+export function selfRentalTimeoutMs(targetName) {
+  return targetName === 'demo' ? SELF_RENTAL_BASE_TIMEOUT_MS + DEMO_SIGN_STEP_TIMEOUT_MS + SEND_STEP_TIMEOUT_MS + SEND_SETTLE_MS : SELF_RENTAL_BASE_TIMEOUT_MS;
+}
+
+/** 示範站的平台營運者：示範資料的審核部帳號（src/lib/demo-seed/mock-data/organizations.ts），登入走 /demo/otp。本機用 BASELINE_OPERATOR_EMAIL。 */
+export const DEMO_OPERATOR_EMAIL = 'ops.reviewer@example.com';
+
+/**
+ * 結束前收拾（下架自己的刊登）的上限。Playwright 1.65 在測試逾時後，afterEach 與 fixture 的收尾共用一段時間，
+ * 長度是專案上限與這個測試上限較大的那個（node_modules/playwright/lib/worker/workerProcessEntry.js 的 afterHooksSlot），
+ * 示範站約 54 分鐘，太長。所以收拾自己限 2 分鐘，workflow 的 timeout-minutes 才算得準。
+ */
+export const CLEANUP_TIMEOUT_MS = 120_000;
+
+/**
+ * 示範站第 7 步送簽的時間。產品送簽時同步建立點點簽的任務，可能很慢：
+ * - 等送簽回應最多 SEND_RESPONSE_TIMEOUT_MS；讀不到或逾時時，再輪詢案件狀態 SEND_SETTLE_MS，看有沒有進入簽署中。
+ * - 這一步的上限 SEND_STEP_TIMEOUT_MS 容得下兩段，加上確認視窗消失與送簽提示各 30 秒、按鈕與截圖 30 秒，所以不會在送簽還在跑時先逾時、誤判沒送出。
+ * 不論結果都不重送：一次執行最多送簽一次。
+ */
+export const SEND_RESPONSE_TIMEOUT_MS = 90_000;
+export const SEND_SETTLE_MS = 90_000;
+export const SEND_STEP_TIMEOUT_MS = 300_000;
+
+/** 審核台待核對清單的上限：最多 200 筆，舊的在前（src/lib/practice-entities/desk.ts 的 review_queue）。畫面沒有搜尋或篩選。 */
+export const DESK_QUEUE_LIMIT = 200;
+
+/** 審核台找不到自己那一筆時的訊息。清單到上限時，寫明可能是新的那一筆排在 200 筆之後。 */
+export function deskMissingMessage(orgName, count) {
+  const full = count >= DESK_QUEUE_LIMIT;
+  return `審核台的待核對有 ${count} 筆，找不到「${orgName}」這一筆${full ? `：清單上限 ${DESK_QUEUE_LIMIT} 筆、舊的在前，可能是清單超過上限，新的這一筆排不進來` : ''}`;
+}
+
+/**
+ * 取得簽署連結的回應怎麼處理：200 而且有連結才簽；其他情況等一下再按。
+ * 點點簽的任務建好後約 10 秒才能簽，這段時間回 400035 task_not_waiting（docs/dottedsign-integration.md）；最後一位簽完、網站還沒更新時也取不到。
+ * 部署後驗收的 contractToEffectFlow 同樣繼續等。retry 是原因，不含網址。
+ */
+export function signLinkOutcome(status, body) {
+  const link = body?.data?.sign_link;
+  if (status === 200 && typeof link === 'string' && link) return { link };
+  const reason = [body?.error_key, body?.error ?? body?.message].filter(Boolean).map(String).join(' ').slice(0, 120);
+  return { retry: scrubLinks(status === 200 ? '回應 200 但沒有連結' : `回應 ${status}${reason ? ` ${reason}` : ''}`) };
+}
+
+/**
+ * 示範站上會列出別人資料的共用清單頁：審核台的清單（各組織的待核對項目）與前台的找租屋清單（既有的刊登）。
+ * 回傳 'desk'、'rent' 或 null。核對畫面、單一租屋頁與詢問頁只有自己的資料，不算。
+ */
+export function sharedListPage(url) {
+  let pathname;
+  try {
+    pathname = new URL(url).pathname.replace(/\/$/, '');
+  } catch {
+    return null;
+  }
+  if (pathname === '/desk') return 'desk';
+  if (pathname === '/rent' || pathname === '/rent/search') return 'rent';
+  return null;
+}
+
+/**
+ * 讀網站版本，maxAgeMs 內重用上一次的結果，不每一步都呼叫 gcloud。讀失敗回「讀不到」，同樣重用 maxAgeMs：
+ * gcloud 一直逾時時，不讓每一步都多等一次逾時。
+ * 代價：版本改變最多晚 maxAgeMs 才看得到，受影響的步驟可能標晚一步。
+ */
+export function cachedReader(read, { maxAgeMs = 60_000, now = Date.now } = {}) {
+  let cached = null;
+  return async () => {
+    if (cached && now() - cached.at < maxAgeMs) return cached.value;
+    let value;
+    try {
+      value = await read();
+    } catch {
+      value = '讀不到';
+    }
+    cached = { value, at: now() };
+    return value;
+  };
+}
+
+/** 示範站走查這次走到哪裡（workflow 的手動輸入 until，經環境變數 WALK_UNTIL 傳入）。文字和 demo-walkthrough.yml 的選項相同。 */
+export const WALK_SCOPE_OPTIONS = {
+  'before-send': '走到送簽前（第 1 到 6 步，不用點點簽額度）',
+  all: '九步全走（用 1 份點點簽額度）',
+};
+
+/** WALK_UNTIL 轉成 before-send 或 all。沒有設定時九步全走（本機走查）。不認得的值明確失敗，不猜。 */
+export function walkScope(value) {
+  if (!value) return 'all';
+  const found = Object.entries(WALK_SCOPE_OPTIONS).find(([, label]) => label === value);
+  if (!found) throw new Error(`WALK_UNTIL 只能是「${Object.values(WALK_SCOPE_OPTIONS).join('」或「')}」`);
+  return found[0];
+}
+
+/** 點點簽沙盒額度用完時摘要寫的話。額度的規則見協調者 2026-12-24 的通知（執行 51590234841）。 */
+export const SANDBOX_QUOTA_NOTE = '點點簽沙盒額度用完，不是產品的問題：沙盒的上限是往回算 24 小時 20 份，請等額度恢復後再跑';
+
+/**
+ * 送簽（POST /api/contracts/<id>/send）的回應是不是點點簽沙盒額度用完。
+ * 點點簽建任務回 403 over_task_usage（error_code 403032）；產品把服務商的錯誤轉成 502，訊息帶原文
+ * （src/lib/dottedsign.ts 的 dsRequest、src/lib/signing-module/module.ts 的 signingErrorResponse）。
+ */
+export function sandboxQuotaExhausted(status, text) {
+  return status === 502 && /over_task_usage|403032/.test(String(text));
+}
+
+const REQUEST_METHODS = ['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head'];
+
+/**
+ * 讓 Playwright 的 APIRequestContext（page.request 與 context.request 是同一個）每次請求都補 headersFor(網址) 回的標頭。
+ * 第一層保護的標頭只能給示範站：headersFor 對其他網址回空物件，那些請求原樣送出。page.request 不經 context.route，所以要另外補（#1278）。
+ * 網址可以是相對路徑（以 baseURL 解析），也可以是 Request 物件。
+ */
+export function addOriginHeaders(request, headersFor) {
+  for (const method of REQUEST_METHODS) {
+    const original = request[method];
+    if (typeof original !== 'function') continue;
+    request[method] = (target, options = {}) => {
+      const url = typeof target === 'string' ? target : String(target?.url?.() ?? '');
+      const extra = headersFor(url);
+      if (Object.keys(extra).length === 0) return original.call(request, target, options);
+      return original.call(request, target, { ...options, headers: { ...(options.headers ?? {}), ...extra } });
+    };
+  }
+}
+
+/**
+ * 示範站當下的版本：Cloud Run 服務（gcloud run services describe --format=json）的映像標籤，就是部署的 commit（ci-deploy.yml 的 IMAGE）。
+ * 只回 commit 前 9 碼，不回映像路徑（含專案 ID）。新 revision 還沒就緒時，流量仍在舊版本，標成部署中。
+ */
+export function demoVersionOf(service) {
+  const image = String(service?.spec?.template?.spec?.containers?.[0]?.image ?? '');
+  const tag = image.includes(':') ? image.slice(image.lastIndexOf(':') + 1) : '';
+  if (!/^[0-9a-f]{7,40}$/.test(tag)) return '讀不到';
+  const short = tag.slice(0, 9);
+  const { latestCreatedRevisionName: created, latestReadyRevisionName: ready } = service?.status ?? {};
+  return created && ready && created !== ready ? `部署中（新版本 ${short} 還沒就緒）` : short;
+}
 
 /**
  * 步驟紀錄器。
@@ -71,13 +224,27 @@ export const STEP_TIMEOUT_MS = { screen: 120_000, api: 240_000 };
  * secrets：失敗原因寫進紀錄前先遮掉的值。傳入的陣列可以事後再加值（帳號建好之後才知道 email），每次遮罩都讀當下的內容。
  * onTimeout：步驟逾時、失敗截圖拍完之後呼叫。逾時的操作還在原來的頁面上跑，呼叫端在這裡關掉那個頁面，後面的業務才不受干擾。
  * businesses：認得的業務清單，預設是五種業務。屋主自租走查（self-rental.walk.ts）傳自己的清單。
- * @param {{ shoot: (file: string) => Promise<void>, secrets?: string[], onUpdate?: (key: string, snapshot: any) => void, stepTimeoutMs?: { screen: number, api: number }, onTimeout?: (key: string, step: any) => Promise<void> | void, businesses?: Array<{ key: string, label: string }> }} options
+ * version（選填，示範站用）：每一步結束時讀當下的網站版本，記在步驟的 version。讀不到時記「讀不到」，不讓步驟失敗。
+ * screenText（選填，示範站用）：步驟失敗時讀畫面上的文字，遮罩後記在步驟的 screenText，摘要列出，看得出卡在哪個畫面。
+ * 沒傳這兩項時，步驟紀錄沒有這兩個欄位（本機走查不變）。
+ * @param {{ shoot: (file: string) => Promise<void>, secrets?: string[], onUpdate?: (key: string, snapshot: any) => void, stepTimeoutMs?: { screen: number, api: number }, onTimeout?: (key: string, step: any) => Promise<void> | void, businesses?: Array<{ key: string, label: string }>, version?: () => Promise<string>, screenText?: () => Promise<string> }} options
  */
-export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepTimeoutMs = STEP_TIMEOUT_MS, onTimeout = () => {}, businesses: known = BUSINESSES }) {
+export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepTimeoutMs = STEP_TIMEOUT_MS, onTimeout = () => {}, businesses: known = BUSINESSES, version, screenText }) {
   const businesses = [];
   const steps = [];
   // 終端機色碼（ESC[...m）會讓摘要的錯誤訊息變成亂碼，先拿掉
-  const clean = (text) => scrubWalkthroughText(redact(String(text).replace(/\u001b\[[0-9;]*m/g, ''), secrets)).slice(0, 300);
+  const scrub = (text) => scrubWalkthroughText(redact(String(text).replace(/\u001b\[[0-9;]*m/g, ''), secrets));
+  const clean = (text) => scrub(text).slice(0, 300);
+  /** 選填的紀錄欄位：沒有對應的選項時不加欄位。讀取失敗或逾時不影響步驟。 */
+  async function extras(step) {
+    if (version) {
+      let timer;
+      step.version = await Promise.race([Promise.resolve().then(version), new Promise((resolve) => (timer = setTimeout(resolve, 20_000, '讀不到')))]).catch(() => '讀不到');
+      clearTimeout(timer);
+    }
+    if (!step.ok && screenText) step.screenText = scrub(await Promise.resolve().then(screenText).catch(() => '（讀不到畫面文字）')).replace(/\s+/g, ' ').trim().slice(0, 600);
+    return step;
+  }
 
   async function takeShot(key, n, label) {
     try {
@@ -123,7 +290,9 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
           clearTimeout(timer);
           const first = String(error instanceof Error ? error.message : error).split('\n')[0];
           const failShot = await takeShot(key, n, `${label}-失敗`);
-          const step = { business: key, n, label, mode, ok: false, detail: clean(first), shot: failShot, shotExpected: true, shotId: null, gap, ms: Date.now() - started };
+          const step = await extras({ business: key, n, label, mode, ok: false, detail: clean(first), shot: failShot, shotExpected: true, shotId: null, gap, ms: Date.now() - started });
+          // 不是產品的問題而沒有走完（例如點點簽沙盒額度用完）：錯誤帶 blocked 說明，摘要照它寫，不寫成產品失敗
+          if (typeof error?.blocked === 'string') step.blocked = clean(error.blocked);
           steps.push(step);
           record.ok = false;
           record.stoppedAt ??= step;
@@ -139,9 +308,15 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
           throw new Stop(step.detail);
         }
         const file = shot ? await takeShot(key, n, label) : null;
-        steps.push({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotExpected: shot, shotId, gap, ms: Date.now() - started });
+        steps.push(await extras({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotExpected: shot, shotId, gap, ms: Date.now() - started }));
         publish(false);
         return true;
+      },
+      /** 這次沒有執行的步驟：記下原因，不算失敗，不要求截圖。 */
+      skip(label, reason) {
+        n += 1;
+        steps.push({ business: key, n, label, mode: 'screen', ok: true, skipped: true, detail: clean(reason), shot: null, shotExpected: false, shotId: null, gap: null, ms: 0 });
+        publish(false);
       },
     };
     try {
@@ -193,30 +368,68 @@ export function fromSnapshots(snapshots) {
   return { businesses: () => businesses, steps: () => steps };
 }
 
+/** 讀得到的版本：commit 前幾碼。「讀不到」與「部署中…」不算。 */
+const isKnownVersion = (version) => typeof version === 'string' && /^[0-9a-f]{7,40}$/.test(version);
+
 const cell = (text) => String(text).replaceAll('|', '\\|');
 
 /**
  * workflow 的步驟摘要（Markdown）。target 是 local（PR 當下的程式）或 demo（示範站）。skipped 是畫面上沒有而略過的欄位，依業務。
  * title、businesses、requiredShots 預設是五種業務走查的；屋主自租走查傳自己的。
  * @param {any} recorder
- * @param {{ target: string, commit: string, skipped?: Array<{ business: string, fields: string[] }>, title?: string, businesses?: Array<{ key: string, label: string }>, requiredShots?: typeof REQUIRED_SHOTS }} options
+ * notes（選填）：「說明」一段的條列，例如示範站走查改動了哪些只限假資料的設定。
+ * 步驟有 version（示範站）時，步驟表多一欄示範站版本，並另列版本改變的步驟；步驟有 screenText 時，另列走不通的步驟的畫面原文。
+ * @param {{ target: string, commit: string, skipped?: Array<{ business: string, fields: string[] }>, title?: string, businesses?: Array<{ key: string, label: string }>, requiredShots?: typeof REQUIRED_SHOTS, notes?: string[] }} options
  */
-export function renderWalkthroughSummary(recorder, { target, commit, skipped = [], title = '五種業務走查', businesses = BUSINESSES, requiredShots = REQUIRED_SHOTS }) {
+export function renderWalkthroughSummary(recorder, { target, commit, skipped = [], title = '五種業務走查', businesses = BUSINESSES, requiredShots = REQUIRED_SHOTS, notes = [] }) {
   const done = new Map(recorder.businesses().map((b) => [b.key, b]));
   const lines = [`## ${title}（對象：${target === 'demo' ? '示範站' : 'PR 當下的程式，簽署走 mock'}，commit：${commit || '未知'}）`, '', '| 業務 | 結果 | 說明 |', '|---|---|---|'];
   for (const { key, label } of businesses) {
     const b = done.get(key);
     if (!b) lines.push(`| ${label} | 未執行 | |`);
     else if (b.ok) {
-      const api = recorder.steps().filter((x) => x.business === key && x.gap).length;
-      lines.push(`| ${label} | 通過 | 走到合約生效${api > 0 ? `（${api} 步用 API 代替）` : ''} |`);
+      const mine = recorder.steps().filter((x) => x.business === key);
+      const api = mine.filter((x) => x.gap).length;
+      const notRunCount = mine.filter((x) => x.skipped).length;
+      const reached = notRunCount > 0 ? `有執行的 ${mine.length - notRunCount} 步都通過；${notRunCount} 步這次沒有執行` : '走到合約生效';
+      lines.push(`| ${label} | 通過 | ${reached}${api > 0 ? `（${api} 步用 API 代替）` : ''} |`);
     }
+    else if (b.stoppedAt.blocked) lines.push(`| ${label} | 沒有走完 | 停在第 ${b.stoppedAt.n} 步「${cell(b.stoppedAt.label)}」：${cell(b.stoppedAt.blocked)}（${cell(b.stoppedAt.detail)}） |`);
     else lines.push(`| ${label} | 失敗 | 停在第 ${b.stoppedAt.n} 步「${cell(b.stoppedAt.label)}」（${b.stoppedAt.mode}）：${cell(b.stoppedAt.detail)} |`);
   }
-  lines.push('', '### 步驟', '', '| 業務 | 步驟 | 方式 | 結果 | 截圖 |', '|---|---|---|---|---|');
+  const versioned = recorder.steps().some((s) => 'version' in s);
+  lines.push('', '### 步驟', '', `| 業務 | 步驟 | 方式 | 結果 | 截圖 |${versioned ? ' 示範站版本 |' : ''}`, `|---|---|---|---|---|${versioned ? '---|' : ''}`);
+  const changes = [];
+  let previous = null;
   for (const s of recorder.steps()) {
     const label = businesses.find((b) => b.key === s.business)?.label ?? s.business;
-    lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${s.ok ? '通過' : '失敗'} | ${s.shot ?? ''} |`);
+    let version = '';
+    if (versioned) {
+      // 讀不到與部署中只是當下不確定，不算改變，也不取代上一次讀到的版本
+      const known = isKnownVersion(s.version);
+      const changed = known && previous !== null && s.version !== previous;
+      if (changed) changes.push({ s, from: previous });
+      version = ` ${cell(s.version ?? '')}${changed ? '（版本改變）' : ''} |`;
+      if (known) previous = s.version;
+    }
+    const result = s.skipped ? '這次沒有執行' : s.blocked ? `沒有走完：${cell(s.blocked.split('，')[0])}` : s.ok ? '通過' : '失敗';
+    lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${result} | ${s.shot ?? ''} |${version}`);
+  }
+  if (versioned) {
+    const first = recorder.steps().find((s) => isKnownVersion(s.version))?.version ?? '讀不到';
+    lines.push('', '### 示範站版本', '', `- 開始時：${cell(first)}`);
+    if (changes.length === 0) lines.push('- 途中沒有改變');
+    for (const { s, from } of changes) lines.push(`- 第 ${s.n} 步「${cell(s.label)}」：${cell(from)} 變成 ${cell(s.version)}，這一步受影響`);
+  }
+  const notRun = recorder.steps().filter((s) => s.skipped);
+  if (notRun.length > 0) {
+    lines.push('', '### 這次沒有執行的步驟', '');
+    for (const s of notRun) lines.push(`- ${businesses.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.detail)}）`);
+  }
+  const stuck = recorder.steps().filter((s) => !s.ok && s.screenText);
+  if (stuck.length > 0) {
+    lines.push('', '### 走不通的步驟：畫面原文', '');
+    for (const s of stuck) lines.push(`- ${businesses.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}：${cell(s.screenText)}`);
   }
   // 完成的定義（#1278 留言）：填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期都要走畫面。
   // 目前用 API 代替的步驟列在這裡，避免把「通過」誤讀成全部走畫面。
@@ -237,5 +450,6 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
   }
   const missing = missingShots(recorder.steps(), requiredShots, businesses);
   if (missing.length > 0) lines.push('', '### 缺少的截圖', '', ...missing.map((m) => `- ${m.description}（${m.id}）`));
+  if (notes.length > 0) lines.push('', '### 說明', '', ...notes.map((n) => `- ${cell(n)}`));
   return `${lines.join('\n')}\n`;
 }

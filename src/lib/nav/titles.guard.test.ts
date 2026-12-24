@@ -13,7 +13,7 @@ const FIRST_LEVEL_PAGES: ReadonlyArray<readonly [key: string, files: readonly st
   ['properties', ['src/app/properties/(list)/ForbiddenList.tsx', 'src/app/properties/(list)/page.tsx']],
   ['inquiries', ['src/components/InquiryList.tsx', 'src/app/inquiries/(list)/page.tsx']],
   ['requests', ['src/components/mandate-requests/RequestList.tsx', 'src/app/requests/(list)/page.tsx']],
-  ['cases', ['src/app/cases/(list)/ForbiddenList.tsx', 'src/app/cases/(list)/page.tsx']],
+  ['cases', ['src/lib/case-list/tables.ts', 'src/app/cases/(list)/page.tsx']],
   ['notifications', ['src/components/NotificationList.tsx', 'src/app/notifications/(list)/ForbiddenList.tsx', 'src/app/notifications/(list)/page.tsx']],
   ['workbench', ['src/app/(workbench)/page.tsx']],
   ['practice', ['src/components/PracticePanel.tsx', 'src/app/practice/(page)/page.tsx']],
