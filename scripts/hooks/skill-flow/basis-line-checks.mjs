@@ -59,7 +59,7 @@ export function inspectIssueCreate(text) {
     return 'none';
   }
   let args = skipPrefix(argsOf(words), true);
-  if (rawOf(args[0]) === 'function') {
+  while (rawOf(args[0]) === 'function') { // function a { function b { gh … 也要穿過去
     const open = args.findIndex((w) => rawOf(w) === '{');
     if (open < 0) return 'none';
     args = skipPrefix(args.slice(open + 1), true);
@@ -67,8 +67,10 @@ export function inspectIssueCreate(text) {
   if (args.length === 0 || commandName(args[0]) !== 'gh') return 'none';
   const tokens = args.map(rawOf);
   const i = afterGlobalFlags(tokens);
-  if (tokens[i] === 'issue' && tokens[i + 1] === 'create') return wantsHelp(tokens.slice(i + 2)) ? 'excluded' : 'create';
-  if (tokens[i] === 'api' && detectIssueCreate(`gh ${tokens.slice(i).join(' ')}`)) return explicitGet(tokens.slice(i + 1)) ? 'excluded' : 'create';
+  // 最保守：陳述含 #（可能是註解，旗標其實不在指令裡），或方法旗標出現兩次以上（後面的才算數）時，不套用 --help、GET 的例外，照原本的規則判斷
+  const conservative = String(text).includes('#') || tokens.filter((t) => /^(?:-X|--method)(?:$|=|.)/i.test(t) && /^(?:-X|--method)/i.test(t)).length >= 2;
+  if (tokens[i] === 'issue' && tokens[i + 1] === 'create') return !conservative && wantsHelp(tokens.slice(i + 2)) ? 'excluded' : 'create';
+  if (tokens[i] === 'api' && detectIssueCreate(`gh ${tokens.slice(i).join(' ')}`)) return !conservative && explicitGet(tokens.slice(i + 1)) ? 'excluded' : 'create';
   return 'none';
 }
 

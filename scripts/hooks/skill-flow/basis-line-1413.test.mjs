@@ -487,3 +487,60 @@ test('#1413 hook 行程：載入 skill 後，缺依據行的最外層開票結�
   const { bad } = files();
   assert.equal(hook(`gh issue create --title x --body-file ${bad}`).status, 2);
 });
+
+// ---- 第 2 輪稽核：註解或重複的方法旗標不能讓真的開票被放行 ----
+
+const STILL_CREATE = [
+  ['註解裡有 --help', (f) => `gh issue create --title x --body-file ${f} # 旗標見 --help`],
+  ['註解裡有 -h', (f) => `gh issue create --title x --body-file ${f} # 用 -h 看說明`],
+  ['gh api 註解裡有 -X GET', (f) => `gh api repos/o/r/issues -f title=x -F body=@${f} # 不是 -X GET`],
+  ['gh api 註解裡有 --method GET', (f) => `gh api repos/o/r/issues -f title=x -F body=@${f} # 不是 --method GET`],
+  ['方法旗標兩次（-X GET … -X POST）', (f) => `gh api -X GET repos/o/r/issues -X POST -f title=x -F body=@${f}`],
+  ['方法旗標兩次（--method GET … --method POST）', (f) => `gh api --method GET repos/o/r/issues --method POST -f title=x -F body=@${f}`],
+  ['方法旗標兩次（-XGET … -X POST）', (f) => `gh api -XGET repos/o/r/issues -X POST -f title=x -F body=@${f}`],
+];
+for (const [name, build] of STILL_CREATE) {
+  test(`#1413 保守判斷：${name}，仍是開票，缺依據行擋下`, async () => {
+    const { dir, f } = dirWithBody(body('沒有那一行'));
+    const r = await evaluate(createBasisLineCheck(issuesOk), build(f), dir);
+    assert.equal(r.violation, true);
+    assert.equal(r.reason, 'no-basis-line');
+  });
+  test(`#1413 hook 行程：${name}，缺依據行，結束碼 2`, () => {
+    const { bad } = files();
+    const r = hook(build(bad));
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /S2-05/);
+  });
+}
+
+test('#1413 保守判斷：沒有 # 也只寫一次方法旗標時，--help 與 GET 照舊不算開票', async () => {
+  const { dir } = dirWithBody();
+  for (const cmd of ['gh issue create --help', 'gh api -X GET repos/o/r/issues -f state=open', 'gh api --method=GET repos/o/r/issues -f state=open']) {
+    assert.equal((await evaluate(createBasisLineCheck(issuesOk), cmd, dir)).reason, 'not-issue-create', cmd);
+  }
+});
+
+// ---- 第 2 輪稽核：函式或大括號的第一個指令是 if、for 等（hook 行程） ----
+
+const HOOK_FIRST_BLOCK = [
+  ['函式第一個指令是 if', 'mk(){ if [ -z "$2" ]; then return 1; fi; gh issue create --title "$1" --body-file "$2"; }; mk x y.md'],
+  ['函式第一個指令是 for', 'mk(){ for i in 1; do echo $i; done; gh issue create --title "$1" --body-file "$2"; }; mk x y.md'],
+  ['function mk { if …; fi; gh … }', 'function mk { if [ -z "$2" ]; then return 1; fi; gh issue create --title "$1" --body-file "$2"; }; mk x y.md'],
+];
+for (const [name, cmd] of HOOK_FIRST_BLOCK) {
+  test(`#1413 hook 行程：${name}，結束碼 2`, () => {
+    const r = hook(cmd);
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /S2-05/);
+  });
+}
+
+test('#1413 hook 行程：function mk() { echo hi; } 之後的最外層開票，本文讀不到，結束碼 0（不再誤判成在函式裡）', () => {
+  assert.equal(hook('function mk() { echo hi; }; gh issue create --title x --body-file "$B"').status, 0);
+});
+
+test('#1413 hook 行程：function mk() { echo hi; } 之後的最外層開票缺依據行，結束碼 2', () => {
+  const { bad } = files();
+  assert.equal(hook(`function mk() { echo hi; }; gh issue create --title x --body-file ${bad}`).status, 2);
+});

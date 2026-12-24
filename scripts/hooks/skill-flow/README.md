@@ -554,7 +554,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 ### S2-05 依據行檢查的判斷表（#1413）
 
-#1413 之前，這道檢查有兩處判斷錯：決策紀錄只查目前資料夾（資料夾落後 `dev` 時查不到新的紀錄，擋錯）；`gh issue create` 寫在函式或迴圈裡時，認不出是開票（沒有檢查）。判斷在 `basis-line-checks.mjs`，接在 `artifact-gate.mjs`。指令拆解沿用 `command-ops.mjs` 的 `findOperations`、`shell-text.mjs` 的 `shellWords`、`skipPrefix`，位置（在不在函式、迴圈、條件、大括號裡）沿用 #1304 提交檢查的 `commit-ops.mjs` 的 `createPlacementTracker`（commit 的 `nested` 判斷用同一份），不另寫一套。追蹤器補了一處：`do`、`then`、`else` 後面直接接 `for`、`case`、`select`、`function` 時，這些也算開一個區塊（否則 `do case … esac; gh …; done` 的 `gh` 會被當成最外層）。提交檢查的 `nested` 判斷因此也認得這個寫法，只會多擋，不會少擋。這一節的表是判斷的正本，`basis-line-1413.test.mjs` 每一列都有對應的測試。
+#1413 之前，這道檢查有兩處判斷錯：決策紀錄只查目前資料夾（資料夾落後 `dev` 時查不到新的紀錄，擋錯）；`gh issue create` 寫在函式或迴圈裡時，認不出是開票（沒有檢查）。判斷在 `basis-line-checks.mjs`，接在 `artifact-gate.mjs`。指令拆解沿用 `command-ops.mjs` 的 `findOperations`、`shell-text.mjs` 的 `shellWords`、`skipPrefix`，位置（在不在函式、迴圈、條件、大括號裡）沿用 #1304 提交檢查的 `commit-ops.mjs` 的 `createPlacementTracker`（commit 的 `nested` 判斷用同一份），不另寫一套。追蹤器補了兩處：一、一個陳述開幾層就加幾層（`{ if …`、`function f { if …`、`do case …`、`then for …` 都開兩層，不是一層），否則函式或大括號的第一個指令是 `if`、`for` 等時，後面的開票仍被當成最外層。二、`function f {` 與 `function f() {` 都只算一層（括號把 `{` 切到下一個陳述時，不重複算），所以 `function mk() { echo hi; }; gh issue create …` 回到最外層，不再誤判。提交檢查用同一份，兩個變化都跟著：`function f { …; }`、`{ if …; fi; git commit …; }` 這類的 commit 認得是在區塊裡（變嚴）；`function f() { …; }; git commit …` 回到最外層（修正誤擋）；`function f { git commit …; }` 的 commit 以前認不出，現在認得。位置的測試用產生器組合 1110 種結構（`placement-1413.test.mjs`）。這一節的表是判斷的正本，`basis-line-1413.test.mjs` 每一列都有對應的測試。
 
 下表只在這個對話載入過 `to-spec` 或 `to-tickets` 時適用。沒載入時，任何寫法都是 `not-spec-or-ticket`，放行。
 
@@ -570,7 +570,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 | # | 指令的寫法 | 結果 |
 |---|---|---|
-| 1 | 最外層直接寫 `gh issue create …`，含 `gh api …/issues` 的寫入，含最外層的 `time`、`!`、`FOO=1` 前綴、`( )`、`$( )`、管線 | 本文讀得到就查依據行；讀不到放行（`body-unreadable`）。和以前相同 |
+| 1 | 最外層直接寫 `gh issue create …`，含 `gh api …/issues` 的寫入，含最外層的 `time`、`!`、`FOO=1` 前綴、`( )`、`$( )`、管線 | 本文讀得到就查依據行；讀不到放行（`body-unreadable`）。直接寫、`FOO=1`、`( )`、`$( )`、管線和以前相同；`time`、`!` 前綴以前認不出（不檢查），現在認得：本文讀得到而缺依據行會擋下（變嚴） |
 | 2 | 寫在函式、`{ }`、`for`、`while`、`until`、`if`、`case` 裡，單行或多行（`do` 換行再 `gh`、`do echo …; gh …`、`do test -f … && gh …`、迴圈裡 `N=$(gh issue create … "$f")`、區塊裡第二個指令），本文讀得到 | 查依據行（以前沒檢查） |
 | 3 | 同第 2 列，本文讀不到（`"$1"`、`"$f"`、迴圈變數） | 擋下，原因代號 `nested-issue-create`，訊息給直接開票的寫法 |
 | 4 | 一個指令兩個以上的開票 | 各自判斷，任一個該擋就整個指令擋下。例：迴圈裡的子票（`--parent` 是地圖，放行）加最外層缺依據行的規格，擋下 |
@@ -578,6 +578,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 | 6 | `gh issue comment`、`gh issue edit`、`gh pr create`、`gh issue list` 等不是開票的 `gh` 指令 | 不算開票，放行 |
 | 7 | `gh issue create --help`（或 `-h`） | 不算開票，放行。修正誤判，不是放寬規則 |
 | 8 | `gh api` 明寫 `-X GET`、`--method GET`（含 `-XGET`、`--method=GET`），例如 `gh api -X GET repos/o/r/issues -f state=open` | 不算開票，放行。修正誤判，不是放寬規則 |
+| 8a | 第 7、8 列的陳述含 `#`（可能是註解，旗標其實不在指令裡），或方法旗標出現兩次以上（後面的才算數）：`gh issue create … # 旗標見 --help`、`gh api … # 不是 -X GET`、`gh api -X GET … -X POST …` | 最保守：不套用第 7、8 列，照開票判斷。不另外解析註解 |
 | 9 | 包在 `bash -c`、`sh -c`、`eval`、`xargs` 裡的開票 | 沒處理，和以前相同：認不出就放行 |
 | 10 | `gh issue comment 5 --body "…gh issue create…"` 這類引號裡提到開票字樣的指令 | 以前的正規式判成開票，這次沒改（和以前相同） |
 

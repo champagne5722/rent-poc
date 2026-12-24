@@ -70,7 +70,12 @@ function skipLeading(words) {
   for (;;) {
     const raw = words[i]?.raw;
     if (raw === undefined) break;
-    if (ASSIGN_WORD.test(raw)) {
+    if (raw === 'function') {
+      // `function name {` 後面接的才是第一個指令（#1413：`function f { git commit …; }` 的 commit 也認得；前面可有 { 或別的 function）
+      const open = words.findIndex((w, k) => k > i && w.raw === '{');
+      if (open < 0) break;
+      i = open + 1;
+    } else if (ASSIGN_WORD.test(raw)) {
       if (ENV_GIT_PATH.test(raw)) envGit = true;
       i += 1;
     } else if (PREFIX_WORDS.has(raw)) {
@@ -240,24 +245,54 @@ const CLOSERS = new Set(['fi', 'done', 'esac', '}']);
  */
 export function createPlacementTracker() {
   let blockDepth = 0; // 迴圈、條件、函式、大括號群組的深度
+  let pendingFunction = false; // 前一個陳述是 `function name`（括號把 `{` 切到下一個陳述）：下一個陳述開頭的 { 屬於它，不另算一層
   return {
     place(st, words) {
       const lead = skipLeading(words);
       const first = words[0]?.raw;
       const headRaws = words.slice(0, lead.index).map((w) => w.raw);
       const isCloser = CLOSERS.has(first);
-      // do、then、else 之後直接接 for、case、select、function 時，這些也開一個區塊（#1413：`do case … esac; gh …; done` 的 gh 還在迴圈裡）
-      const afterLeader = lead.index > 0 && lead.index < words.length && ['for', 'case', 'select', 'function'].includes(words[lead.index].raw);
-      const isOpener = !isCloser && (OPENERS.has(first) || afterLeader || headRaws.some((r) => ['if', 'while', 'until', '{'].includes(r)));
+      const counted = isCloser ? { n: 0, header: false } : countOpens(words, pendingFunction);
+      const opens = counted.n;
+      pendingFunction = counted.header;
       const isLeader = headRaws.some((r) => LEADERS.has(r));
       if (isCloser) blockDepth = Math.max(0, blockDepth - 1);
-      const inCompound = blockDepth > 0 || isOpener || isLeader;
-      return { lead, first, isCloser, isOpener, isLeader, inCompound };
+      const inCompound = blockDepth > 0 || opens > 0 || isLeader;
+      return { lead, first, isCloser, opens, isOpener: opens > 0, isLeader, inCompound };
     },
     after(placed) {
-      if (placed.isOpener) blockDepth += 1;
+      blockDepth += placed.opens;
     },
   };
+}
+
+/**
+ * 一個陳述開幾層區塊（#1413：`{ if … ` 與 `function f { if …` 一個陳述開兩層，不是一層）。
+ * 從開頭依序看：前綴字與環境變數指定略過；if、while、until、{ 各開一層，後面還可以接指令，繼續看；
+ * for、case、select 開一層，後面是它的參數，停止；function 開一層，名稱略過，名稱後面的 { 屬於它，不另算。
+ * 括號把函式的 { 切到下一個陳述（`function f() {`、`f() {`）時：`function f` 自己開一層，下一個陳述開頭的 { 不另算（skipBrace）。
+ */
+function countOpens(words, skipBrace) {
+  let n = 0;
+  let skip = skipBrace;
+  let header = false; // 最後一個是沒有 { 的 function name（括號把 { 切到下一個陳述）
+  for (let i = 0; i < words.length; i += 1) {
+    const raw = words[i].raw;
+    if (PREFIX_WORDS.has(raw) && !['if', 'while', 'until', '{'].includes(raw)) continue;
+    if (ASSIGN_WORD.test(raw)) continue;
+    if (raw === '{') {
+      if (skip) skip = false;
+      else n += 1;
+    } else if (['if', 'while', 'until'].includes(raw)) n += 1;
+    else if (['for', 'case', 'select'].includes(raw)) return { n: n + 1, header };
+    else if (raw === 'function') {
+      n += 1;
+      i += 1; // 函式名稱
+      if (words[i + 1]?.raw === '{') i += 1; // 名稱後面的 { 屬於這個函式
+      else header = true;
+    } else return { n, header };
+  }
+  return { n, header };
 }
 
 /** 陳述文字切成字（placement 與外部呼叫端用）。切不開時回傳空陣列。 */
