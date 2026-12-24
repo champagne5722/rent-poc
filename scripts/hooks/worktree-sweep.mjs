@@ -204,7 +204,6 @@ export function collect(deps = {}, opts = {}) {
   const all = parseWorktrees(wtText);
   if (all.length === 0) throw new Error('查不到工作資料夾');
   const main = all[0].path;
-  const mainReal = real(main);
 
   const refs = new Map();
   for (const line of git(['for-each-ref', '--format=%(refname)\t%(objectname)\t%(committerdate:short)', 'refs/heads', 'refs/remotes/origin']).split('\n')) {
