@@ -21,7 +21,7 @@ const filledParties = (f: SubleaseContractFields): SubleaseContractFields => ({
   tenantEmail: 't@example.com',
   startDate: '2027-01-01',
   endDate: '2027-12-31',
-  terms: { ...f.terms, partyB: { mailingAddress: '台北市信義區某路 2 號' } },
+  terms: { ...f.terms, partyA: { representative: '王代表' }, partyB: { mailingAddress: '台北市信義區某路 2 號' } },
 });
 const v4 = (): SubleaseContractFields => {
   const f = filledParties(initial());
