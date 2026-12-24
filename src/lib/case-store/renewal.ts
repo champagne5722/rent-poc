@@ -93,7 +93,7 @@ export async function linkRenewal(tx: OrgTx, input: { caseId: string; sourceCase
 
 /**
  * 續約案件的來源案件的租期迄日（YYYY-MM-DD）。沒有迄日回 null；這件案件不是續約案件回 undefined。
- * 到期前建立的續約草稿鎖起日用它（src/lib/contracts/renewal-draft.ts）。
+ * 續約草稿存檔時，起日的鎖用它（src/lib/contracts/renewal-draft.ts）。
  */
 export async function renewalSourceTermEnd(tx: OrgTx, caseId: string): Promise<string | null | undefined> {
   const { rows } = await tx.query<{ term_end: string | null }>(
