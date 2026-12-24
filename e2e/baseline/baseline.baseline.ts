@@ -342,8 +342,7 @@ async function capture(spec: { id: string; title: string; role: PageSpec['role']
     // 合約預覽等元件載入後才有內容，等轉圈消失再截圖（上限 30 秒）
     await page.waitForFunction(() => !document.querySelector('.ant-spin-spinning'), null, { timeout: 30_000 }).catch(() => undefined);
     await page.evaluate(() => document.fonts.ready);
-    // 設計樣式頁的色碼（#ABCDEF 這種）會被當成合約編號換掉，所以不換
-    if (spec.id !== '35-design') await normalizeVolatileText(page);
+    await normalizeVolatileText(page);
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
     await page.waitForTimeout(400);
     entry.facts = await pageFacts(page);

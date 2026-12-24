@@ -42,9 +42,6 @@ export const uiStructureExempt = [
   "src/app/login/**",
   "src/components/LoginForm.tsx",
   "src/components/AuthPanel.tsx",
-  // 設計頁與元件展示：內部用，刻意展示各種寫法。
-  "src/app/design/**",
-  "src/components/DesignShowcase.tsx",
   // 設計系統展示站的元件範例（#1132）：刻意把每種變體並排（主要按鈕、摺疊清單等），不是頁面。
   // 頁面規則改由展示站自己的渲染後量測守：範例以外的主要按鈕只能在頁首（e2e/flows/design-system-*.e2e.ts）。G1、G2、G4 照常檢查。
   "src/components/reui/showcase/**",
@@ -152,11 +149,6 @@ const eslintConfig = defineConfig([
     // form 的 onSubmit 是原生送出事件，不是在非互動元素上綁點擊。規則把 form 當成非互動元素是誤判。
     files: ["src/components/repairs/RepairField.tsx"],
     rules: { "jsx-a11y/no-noninteractive-element-interactions": "off" },
-  },
-  {
-    // 設計頁與元件展示：內部用，刻意展示各種寫法（同 uiStructureExempt）。
-    files: ["src/app/design/**", "src/components/DesignShowcase.tsx"],
-    rules: { "jsx-a11y/anchor-is-valid": "off" },
   },
   // inline style（style 屬性）一律禁止（MIL-174、ADR-0090、MIL-185）。範圍內的違規是 0，任何新增都是錯誤。
   // 例外只有承租人端與 demo 頁（上面的 inlineStyleExempt）。

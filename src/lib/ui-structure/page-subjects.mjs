@@ -98,7 +98,6 @@ export const PAGE_SUBJECTS = {
   '/demo/mail': NO_SUBJECT,
   '/demo/otp': NO_SUBJECT,
   '/demo/sms': NO_SUBJECT,
-  '/design': NO_SUBJECT,
 };
 
 /**

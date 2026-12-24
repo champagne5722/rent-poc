@@ -15,7 +15,6 @@
 
 import { casesNav } from './nav/cases';
 import { contractsNav } from './nav/contracts';
-import { designNav } from './nav/design';
 import { designSystemNav } from './nav/design-system';
 import { NAV_GROUP_LABEL } from './nav/labels';
 import { MEMBERS_NAV_HREF, membersNav } from './nav/members';
@@ -43,7 +42,6 @@ const NAV_MODULES = [
   requestsNav,
   paymentAccountsNav,
   notificationsNav,
-  designNav,
   membersNav,
   practiceNav,
   practitionerNav,
@@ -176,7 +174,7 @@ export function resolveOwnerNavKey(pathname: string): OwnerNavKey | null {
   return hit?.key ?? null;
 }
 
-/** 沒有選單入口、但有頁面的項目（設計）。 */
+/** 沒有選單入口、但有頁面的項目（合約）。 */
 const HIDDEN_NAV_ITEMS: readonly NavEntry[] = collect('hidden');
 
 /** 這個路徑屬於哪個選單項目，回傳該項目的名稱。不屬於任何項目時是空字串。 */

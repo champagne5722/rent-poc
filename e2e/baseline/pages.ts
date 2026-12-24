@@ -85,7 +85,6 @@ export const PAGES: PageSpec[] = [
     route: '/contracts/{masterLease}',
     sources: [...CONTRACT_DOC, 'src/components/PractitionerAssignmentPanel.tsx'],
   },
-  { id: '35-design', title: '設計樣式頁（內部工具）', phase: 1, layout: '總覽', role: 'owner', route: '/design', sources: ['src/app/design/page.tsx', 'src/components/DesignShowcase.tsx'] },
 ];
 
 /** 共用的殼層與跨頁元件，另列一行。 */

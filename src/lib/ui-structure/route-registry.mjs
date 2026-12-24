@@ -111,7 +111,6 @@ export const ROUTE_REGISTRY = [
   { route: '/demo/mail', page: 'src/app/demo/mail/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: DEMO },
   { route: '/demo/otp', page: 'src/app/demo/otp/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: DEMO },
   { route: '/demo/sms', page: 'src/app/demo/sms/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: DEMO },
-  { route: '/design', page: 'src/app/design/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: DEMO },
 ];
 
 /** 已改用版型的頁面檔與主元件。G5（頁面只組合）的範圍：eslint.config.mjs 讀它。 */
