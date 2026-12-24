@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { nodeTestFlags, nodeTestGlobs, parseNodeTestFlags, parseNodeTestGlobs } from './node-test-globs.mjs';
 import { ROOT_PREFIX, STALE_MS, addedSince, isStrict, snapshot, sweepStaleRoots, watchDirs } from './test-tmp-root.mjs';
-import { commandFor, realRun } from './verify-local.mjs';
+import { commandFor, judge, realRun } from './verify-local.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
@@ -56,6 +56,27 @@ test('verify 組出的 node 測試指令，帶的旗標與 npm run test:scripts 
 test('commandFor：沒有給旗標時，指令列和以前相同', () => {
   assert.deepEqual(commandFor({ name: 'node-test', files: ['a.test.mjs'] }).args, ['--test', 'a.test.mjs']);
   assert.deepEqual(commandFor({ name: 'node-test', flags: ['--x=1'], files: ['a.test.mjs'] }).args, ['--test', '--x=1', 'a.test.mjs']);
+});
+
+test('verify 的輸出過濾：node 測試通過時，殘留警告的每一行都留得下來', () => {
+  const stdout = 'ℹ tests 3\nℹ pass 3\nℹ fail 0\n';
+  const stderr = '[test-tmp-root] 測試跑完後暫存多了 1 個項目（共用根目錄以外的殘留）：\n[test-tmp-root]   /x/leak-abc\n[test-tmp-root] 本機預設只警告\n';
+  const r = judge({ step: { name: 'node-test', files: [] }, status: 0, stdout, stderr });
+  assert.equal(r.status, 0);
+  assert.match(r.output, /^\[test-tmp-root\]   \/x\/leak-abc$/m);
+  assert.match(r.output, /ℹ tests 3/);
+});
+
+test('realRun：讀不到 package.json 的旗標時，照舊執行並在輸出最前面印警告', (t) => {
+  const dir = privateDir(t);
+  const calls = [];
+  const spawnFake = (cmd, args) => (calls.push(args), { status: 0, stdout: 'ℹ tests 1\n', stderr: '' });
+  const r = realRun({ name: 'node-test', files: ['a.test.mjs'] }, dir, spawnFake);
+  assert.deepEqual(calls[0], ['--test', 'a.test.mjs']);
+  assert.equal(r.status, 0);
+  assert.match(r.output.split('\n')[0], /^警告：讀不到 package\.json 的 node --test 旗標/);
+  const ok = realRun({ name: 'node-test', files: nodeTestGlobs(REPO) }, REPO, spawnFake);
+  assert.doesNotMatch(ok.output, /警告/);
 });
 
 // ---- 單元：掃舊根目錄、快照、嚴格模式 ----
@@ -139,7 +160,14 @@ function runNodeTest({ fixture, base, env = {}, detached = false }) {
   return { child, done };
 }
 
-const waitFor = async (fn, ms = 10_000) => {
+// slow 測試檔：建好暫存後寫 ready 檔，等 release 檔出現才結束。兩個檔都放在私有資料夾的子層，不會被當成殘留。
+const slowEnv = (dir) => {
+  const control = path.join(dir, 'control');
+  mkdirSync(control, { recursive: true });
+  return { ready: path.join(control, 'ready'), release: path.join(control, 'release') };
+};
+
+const waitFor = async (fn, ms = 30_000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (fn()) return true;
@@ -164,11 +192,12 @@ test('測試失敗：結束碼非 0，根目錄照樣刪掉', async (t) => {
 
 test('收到 SIGINT：根目錄刪掉，結束碼非 0', async (t) => {
   const base = privateDir(t);
-  const { child, done } = runNodeTest({ fixture: 'slow', base, env: { FIXTURE_SLEEP_MS: '6000' }, detached: true });
+  const ctl = slowEnv(base);
+  const { child, done } = runNodeTest({ fixture: 'slow', base, env: { FIXTURE_READY_FILE: ctl.ready, FIXTURE_RELEASE_FILE: ctl.release }, detached: true });
   t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 已結束 */ } });
-  assert.ok(await waitFor(() => rootsIn(base).length === 1), '根目錄沒有出現');
-  await new Promise((r) => setTimeout(r, 800)); // 讓測試檔的子行程已經在根目錄裡建了東西
-  assert.ok(readdirSync(path.join(base, rootsIn(base)[0])).length > 0, '測試沒有把暫存建在根目錄裡');
+  assert.ok(await waitFor(() => existsSync(ctl.ready)), '測試檔沒有開始');
+  const [root] = rootsIn(base);
+  assert.ok(await waitFor(() => readdirSync(path.join(base, root)).length > 0), '測試沒有把暫存建在根目錄裡');
   process.kill(-child.pid, 'SIGINT');
   const { code, signal } = await done;
   assert.ok(code !== 0 || signal, `被中斷卻回報成功：code=${code}`);
@@ -177,9 +206,10 @@ test('收到 SIGINT：根目錄刪掉，結束碼非 0', async (t) => {
 
 test('被 SIGKILL 收掉：這次的根目錄留著（做不到的情況）；下一次開始時掃掉', async (t) => {
   const base = privateDir(t);
-  const { child, done } = runNodeTest({ fixture: 'slow', base, env: { FIXTURE_SLEEP_MS: '3000' }, detached: true });
+  const ctl = slowEnv(base);
+  const { child, done } = runNodeTest({ fixture: 'slow', base, env: { FIXTURE_READY_FILE: ctl.ready, FIXTURE_RELEASE_FILE: ctl.release }, detached: true });
   t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 已結束 */ } });
-  assert.ok(await waitFor(() => rootsIn(base).length === 1));
+  assert.ok(await waitFor(() => existsSync(ctl.ready)), '測試檔沒有開始');
   process.kill(-child.pid, 'SIGKILL');
   await done;
   assert.equal(rootsIn(base).length, 1, 'SIGKILL 收不到訊號，根目錄應該還在');
@@ -190,15 +220,17 @@ test('被 SIGKILL 收掉：這次的根目錄留著（做不到的情況）；�
 
 test('兩條線同時跑：各自的根目錄互不影響，一條跑完不會刪掉另一條還在用的資料夾', async (t) => {
   const base = privateDir(t);
-  const slow = runNodeTest({ fixture: 'slow', base, env: { FIXTURE_SLEEP_MS: '2500' } });
-  assert.ok(await waitFor(() => rootsIn(base).length === 1));
-  await new Promise((r) => setTimeout(r, 500));
+  const ctl = slowEnv(base);
+  const slow = runNodeTest({ fixture: 'slow', base, env: { FIXTURE_READY_FILE: ctl.ready, FIXTURE_RELEASE_FILE: ctl.release } });
+  assert.ok(await waitFor(() => existsSync(ctl.ready)), '慢的一條沒有開始');
+  // 快的一條在慢的一條還卡著的時候開始、跑完；慢的一條要等這裡的斷言做完才放行，所以先後不靠時間
   const fast = await runNodeTest({ fixture: 'clean', base }).done;
   assert.equal(fast.code, 0, fast.out);
   assert.equal(rootsIn(base).length, 1, '另一條線的根目錄被刪掉了');
+  writeFileSync(ctl.release, 'go');
   const slowResult = await slow.done;
   assert.equal(slowResult.code, 0, slowResult.out);
-  assert.deepEqual(readdirSync(base), []);
+  assert.equal(rootsIn(base).length, 0);
 });
 
 test('殘留檢查：測試把暫存建在共用根目錄以外，嚴格模式整組失敗並列出名稱；本機預設只警告', async (t) => {

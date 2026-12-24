@@ -12,8 +12,7 @@
 //    在寫系統暫存，分不出是誰建的。`TEST_TMP_STRICT=0` 在 CI 也關掉判失敗。
 //    環境變數 `TEST_TMP_WATCH_DIRS`（以 path.delimiter 分隔）換掉要監看的資料夾，測試用它指到私有資料夾。
 //
-// 寫新測試時暫存放哪裡：用 `os.tmpdir()` 或 `mkdtemp(path.join(os.tmpdir(), ...))`，不要寫死 `/tmp`；
-// 測試自己啟動的子行程不要把 `env` 整個換掉，要保留 `TMPDIR`（用 `{ ...process.env, ... }`）。
+// 寫新測試時暫存放哪裡：見 docs/agents/implementing.md 的「本機驗證」一節。
 import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -156,9 +155,10 @@ export async function globalTeardown() {
   leftovers.push(...addedSince(state.before, snapshot(state.watched)));
   if (leftovers.length === 0) return;
   const strict = isStrict();
+  // 每一行都以 [test-tmp-root] 開頭，verify 的輸出過濾只留這個前綴的行（verify-local.mjs），本機跑 verify 也看得到名稱
   const head = `[test-tmp-root] 測試跑完後暫存多了 ${leftovers.length} 個項目（共用根目錄以外的殘留）：`;
-  const lines = leftovers.slice(0, 50).map((p) => `  ${p}`);
-  if (leftovers.length > 50) lines.push(`  ...還有 ${leftovers.length - 50} 個`);
+  const lines = leftovers.slice(0, 50).map((p) => `[test-tmp-root]   ${p}`);
+  if (leftovers.length > 50) lines.push(`[test-tmp-root]   ...還有 ${leftovers.length - 50} 個`);
   console.error([head, ...lines].join('\n'));
   if (strict) {
     console.error('[test-tmp-root] 嚴格模式（CI=true 或 TEST_TMP_STRICT=1）：殘留判失敗。把暫存建在 os.tmpdir() 底下，不要寫死 /tmp，子行程保留 TMPDIR。');
