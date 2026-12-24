@@ -257,7 +257,7 @@ async function prepareMasterLease(pp: Page, contractId: string): Promise<void> {
   const b = { page: 0, x: 0.1, y: 0.1, ...signBox };
   await must(pp, '補包租契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
-      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, contractDate: taipeiDate(0) },
+      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, contractDate: taipeiDate(0), terms: { partyB: { representative: '王代表' } } },
       signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...b },

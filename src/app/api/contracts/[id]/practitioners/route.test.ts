@@ -14,6 +14,7 @@ import type { ContractFields } from '@/lib/types';
 import { contractAsSent } from '@/lib/contracts/send-check';
 import { taipeiDateOf } from '@/lib/review-period';
 import { POST as recordDelivery } from '../review-delivery/route';
+import { PUT as saveDraftRoute } from '../route';
 import { GET, PUT } from './route';
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -282,4 +283,24 @@ describe('PUT：自家組織指派成功，簽署人與 email 由伺服端補進
   });
 
 
+
+  it('已記錄交付日的轉租草稿補填包租業代表人姓名：內容改變，交付日清空，要重新交付並再等滿三個曆日（消保法第 11 條之 1）', async () => {
+    actAsOrg(beichen().orgId, 'practice');
+    const id = await draftIn(beichen().orgId);
+    await put(id, [assignment({})]);
+    const today = taipeiDateOf(new Date());
+    expect((await deliver(id, today)).status).toBe(200);
+    const before = (await inBeichen((tx) => getContract(tx, id)))!;
+    expect(before.review_delivered_on).toBe(today);
+    const terms = (before.fields as unknown as { terms: Record<string, Record<string, unknown>> }).terms;
+    const res = await saveDraftRoute(
+      new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: { terms: { ...terms, partyA: { ...terms.partyA, representative: '王代表' } } } }) }),
+      ctx(id),
+    );
+    expect(res.status).toBe(200);
+    const after = (await inBeichen((tx) => getContract(tx, id)))!;
+    expect(after.fields).toMatchObject({ terms: { partyA: { representative: '王代表' } } });
+    expect(after.review_delivered_on).toBeNull();
+    expect(after.changed_after_delivery_on).toBe(today);
+  });
 });
