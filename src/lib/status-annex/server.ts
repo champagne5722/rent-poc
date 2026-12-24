@@ -24,7 +24,7 @@ export async function statusAnnexPageMap(contract: Contract, mandateItems?: read
     const statusAnnex = statusAnnexOf(contract.status, type, contract.fields);
     return (await renderer.renderWithPages(contract.fields, {}, { statusAnnex, mandateItems: mandateItems ? [...mandateItems] : [], reviewDeliveredOn: contract.review_delivered_on })).pages;
   }
-  if ((type !== 'lease' && type !== 'sublease') || !statusAnnexRequired(contract.fields.routing, type)) return undefined;
+  if ((type !== 'lease' && type !== 'sublease') || !statusAnnexRequired(contract.fields.routing, type, contract.fields)) return undefined;
   const renderer = contractPdfRenderer(type);
   if (!renderer) return undefined;
   const statusAnnex = statusAnnexOf(contract.status, type, contract.fields);
