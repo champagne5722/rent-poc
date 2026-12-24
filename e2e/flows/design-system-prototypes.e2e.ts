@@ -379,6 +379,10 @@ test('案件詳情：頁面一直沒有標題時，無障礙檢查仍然失敗�
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(DETAIL);
   await removeTitle();
+  // 框架可能在幾百毫秒內又把標題補回去（CI 上看到的）。這題要的是「標題一直不在」，所以補回來的 <title> 馬上再拿掉
+  await page.evaluate(() => {
+    new MutationObserver(() => document.querySelectorAll('head > title').forEach((title) => title.remove())).observe(document.head, { childList: true });
+  });
   expect(await axeViolations(page, { titleTimeout: 1_000 })).toEqual(['axe:document-title html']);
 });
 
