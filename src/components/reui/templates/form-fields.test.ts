@@ -109,3 +109,27 @@ describe('送出的收尾', () => {
     expect(seen).toEqual([null]);
   });
 });
+
+describe('欄位之間的規則（#1468）', () => {
+  const RULES: FormGroupDef[] = [
+    {
+      id: 'money',
+      description: '押金最高二個月租金。',
+      rows: [
+        [{ kind: 'number', name: 'rent', label: '月租金' }],
+        [{ kind: 'number', name: 'deposit', label: '押金', check: (v) => (Number(v.deposit) > Number(v.rent) * 2 ? '押金最高不得超過二個月租金的總額' : null) }],
+        [{ kind: 'checks', name: 'ways', label: '方式', options: [{ value: 'email', label: '電子郵件信箱' }, { value: 'sms', label: '手機簡訊' }] }],
+      ],
+    },
+  ];
+
+  it('有填才跑 check，回它的訊息', () => {
+    expect(fieldError(RULES, 'deposit', { rent: '10000', deposit: '' })).toBeNull();
+    expect(fieldError(RULES, 'deposit', { rent: '10000', deposit: '30000' })).toBe('押金最高不得超過二個月租金的總額');
+    expect(fieldError(RULES, 'deposit', { rent: '10000', deposit: '20000' })).toBeNull();
+  });
+
+  it('改了月租金，已顯示的押金錯誤跟著重新檢查', () => {
+    expect(recheckErrors(RULES, { deposit: '押金最高不得超過二個月租金的總額' }, 'rent', { rent: '20000', deposit: '30000' })).toEqual({});
+  });
+});

@@ -1,13 +1,14 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon } from 'lucide-react';
 import { EMPTY_SIDEBAR, PageShell, sidebarFromPreview } from '@/components/reui/blocks/sidebar-07/page-shell';
 import type { AccountActions } from '@/components/reui/blocks/sidebar-07/nav-user';
 import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
 import type { ShellPreviewData } from '@/components/reui/showcase/ShellPreview';
-import { Alert, AlertDescription } from '@/components/reui/official/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,14 +38,50 @@ import { visibleSections } from './detail-sections';
 
 type Status = React.ComponentProps<typeof StatusTag>['status'];
 
+/** 一行清單，有去處時是連結（#1468，例如「送簽前還差」的每一項）。 */
+export interface DetailLinkItem {
+  id: string;
+  text: string;
+  href?: string;
+}
+
+/**
+ * 動作被擋下（#1468）：頁首下方的結果區寫一句原因，報讀器唸得到；焦點移到「下一步」，要補的每一項列在那裡（lead.items），清單不重複列。
+ */
+export interface DetailBlocked {
+  title: string;
+}
+
+export type DetailResult = string | DetailBlocked;
+
 /** 要再次確認的動作。主要動作與危險動作共用。 */
 export interface DetailConfirm {
   label: string;
-  variant: 'primary' | 'danger';
+  variant: 'primary' | 'danger' | 'secondary';
   /** 不能按時寫原因，按鈕停用，原因寫在旁邊。 */
   disabledReason?: string;
-  dialog: { title: string; description: string; lines?: readonly string[]; confirm: string; cancel: string };
+  /** 內容還沒完成（#1468）：按鈕照常可按，按下不開確認對話框，在結果區列出還差的項目（使用者定的 UI 規則第 4 條）。 */
+  blocked?: DetailBlocked;
+  /** 確認對話框。能復原的動作（例如複製為新草稿）不寫，按下直接做。 */
+  dialog?: {
+    title: string;
+    description: string;
+    lines?: readonly string[];
+    /** 標籤加值的列（#1468，例如送簽的合約、簽署方式、簽署順序），排法和分區的成對欄位相同。值是清單時一項一行。 */
+    pairs?: readonly { label: string; value: string | readonly string[] }[];
+    confirm: string;
+    cancel: string;
+  };
   /** 確認後顯示的結果。 */
+  result: string;
+  /** 確認後換到這一頁（原型用來顯示動作之後的樣子）。 */
+  href?: string;
+}
+
+/** 複製到剪貼簿的動作（#1468，取得簽署連結）：畫面不顯示要複製的內容，回饋寫明複製了誰的什麼。 */
+export interface DetailCopy {
+  label: string;
+  text: string;
   result: string;
 }
 
@@ -65,6 +102,8 @@ export interface DetailItem {
   href?: string;
   /** 這一列輪到使用者處理的事：右端多一顆按鈕，按下先開確認對話框（和頁首的主要動作同一個元件）。 */
   action?: DetailConfirm;
+  /** 右端的複製按鈕，排在 action 前面。 */
+  copy?: DetailCopy;
 }
 
 export type DetailBlock =
@@ -105,7 +144,7 @@ export interface DashboardDetailTemplateProps {
   /** 主要動作：頁首右端，至多一個。 */
   action?: DetailConfirm;
   /** 下一步：要做什麼；有負責人時寫「負責人：」，沒有時不顯示那一行。 */
-  lead?: { headline: string; owner?: string | null; detail?: string | null; link?: { label: string; href: string; /** 連到這一頁的某個頁籤時，按下就切到那個頁籤。 */ tab?: string } };
+  lead?: { headline: string; owner?: string | null; detail?: string | null; /** 要做的每一項（#1468，例如送簽前還差的項目），有去處時是連結。 */ items?: readonly DetailLinkItem[]; link?: { label: string; href: string; /** 連到這一頁的某個頁籤時，按下就切到那個頁籤。 */ tab?: string } };
   /**
    * 頁籤至少兩個時才畫頁籤列；只有一個時直接畫 sections。
    * param 是網址上記頁籤的參數：切換頁籤時寫回網址，重新整理後停在同一個頁籤（和正式頁 CaseDetailTabs 相同）。
@@ -119,6 +158,8 @@ export interface DashboardDetailTemplateProps {
   account?: AccountActions;
   parent: { label: string; href: string };
   banner?: ReactNode;
+  /** 打開時就顯示的結果（原型：上一頁做完動作後換到這一頁）。 */
+  initialResult?: string;
 }
 
 export const EMPTY_FACT = '—';
@@ -140,9 +181,14 @@ const TONE_ICON = {
   error: CircleAlertIcon,
 } as const satisfies Record<DetailTone, unknown>;
 
-function ConfirmButton({ action, onDone }: { action: DetailConfirm; onDone: (result: string) => void }) {
+function ConfirmButton({ action, onDone }: { action: DetailConfirm; onDone: (result: DetailResult) => void }) {
   const reasonId = useId();
-  const variant = action.variant === 'danger' ? 'destructive' : 'default';
+  const router = useRouter();
+  const variant = action.variant === 'danger' ? 'destructive' : action.variant === 'secondary' ? 'outline' : 'default';
+  const finish = () => {
+    onDone(action.result);
+    if (action.href) router.push(action.href, { scroll: false });
+  };
   if (action.disabledReason) {
     return (
       <div className="flex flex-col items-start gap-2">
@@ -155,6 +201,15 @@ function ConfirmButton({ action, onDone }: { action: DetailConfirm; onDone: (res
       </div>
     );
   }
+  if (action.blocked || !action.dialog) {
+    const blocked = action.blocked;
+    return (
+      <Button variant={variant} onClick={() => (blocked ? onDone(blocked) : finish())}>
+        {action.label}
+      </Button>
+    );
+  }
+  const dialog = action.dialog;
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
@@ -162,18 +217,19 @@ function ConfirmButton({ action, onDone }: { action: DetailConfirm; onDone: (res
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{action.dialog.title}</AlertDialogTitle>
-          <AlertDialogDescription>{action.dialog.description}</AlertDialogDescription>
+          <AlertDialogTitle>{dialog.title}</AlertDialogTitle>
+          <AlertDialogDescription>{dialog.description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {action.dialog.lines?.map((line) => (
+        {dialog.pairs && <Pairs pairs={dialog.pairs} />}
+        {dialog.lines?.map((line) => (
           <p key={line} className="text-sm break-words">
             {line}
           </p>
         ))}
         <AlertDialogFooter>
-          <AlertDialogCancel>{action.dialog.cancel}</AlertDialogCancel>
-          <AlertDialogAction variant={variant} onClick={() => onDone(action.result)}>
-            {action.dialog.confirm}
+          <AlertDialogCancel>{dialog.cancel}</AlertDialogCancel>
+          <AlertDialogAction variant={variant} onClick={finish}>
+            {dialog.confirm}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -181,7 +237,79 @@ function ConfirmButton({ action, onDone }: { action: DetailConfirm; onDone: (res
   );
 }
 
-function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string) => void }) {
+function CopyButton({ copy, onDone }: { copy: DetailCopy; onDone: (result: DetailResult) => void }) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => {
+        // 原型不處理複製失敗；正式頁照 lib/sign-link/copy-sign-link 的失敗文字
+        void navigator.clipboard?.writeText(copy.text).catch(() => undefined);
+        onDone(copy.result);
+      }}
+    >
+      {copy.label}
+    </Button>
+  );
+}
+
+function LinkList({ items }: { items: readonly DetailLinkItem[] }) {
+  return (
+    <ul className="flex list-disc flex-col gap-1 pl-5">
+      {items.map((item) => (
+        <li key={item.id} className="break-words">
+          {item.href ? (
+            <Link href={item.href} className="underline underline-offset-4">
+              {item.text}
+            </Link>
+          ) : (
+            item.text
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ResultNote({ result }: { result: DetailResult }) {
+  if (typeof result === 'string')
+    return (
+      <Alert role="note">
+        <AlertDescription>{result}</AlertDescription>
+      </Alert>
+    );
+  return (
+    <Alert role="note" variant="destructive">
+      <AlertTitle>{result.title}</AlertTitle>
+    </Alert>
+  );
+}
+
+/** 標籤加值：分區的成對欄位與確認對話框共用同一種排法。 */
+function Pairs({ pairs }: { pairs: readonly { label: string; value: string | readonly string[] }[] }) {
+  return (
+    <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+      {pairs.map((pair) => (
+        <div key={pair.label} className="contents">
+          <dt className="text-muted-foreground">{pair.label}</dt>
+          <dd className="min-w-0 break-words sm:col-span-3">
+            {typeof pair.value === 'string' ? (
+              pair.value || EMPTY_FACT
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {pair.value.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Block({ block, onDone }: { block: DetailBlock; onDone: (result: DetailResult) => void }) {
   switch (block.kind) {
     case 'items':
       return (
@@ -208,6 +336,7 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
                 </ItemContent>
                 <ItemActions>
                   <span className="text-muted-foreground">{item.meta}</span>
+                  {item.copy && <CopyButton copy={item.copy} onDone={onDone} />}
                   {item.action && <ConfirmButton action={item.action} onDone={onDone} />}
                 </ItemActions>
               </Item>
@@ -243,24 +372,7 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
       return (
         <div className="flex flex-col gap-4">
           {block.groups.map((group) => (
-            <dl key={group.id} className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-              {group.pairs.map((pair) => (
-                <div key={pair.label} className="contents">
-                  <dt className="text-muted-foreground">{pair.label}</dt>
-                  <dd className="min-w-0 break-words sm:col-span-3">
-                    {typeof pair.value === 'string' ? (
-                      pair.value || EMPTY_FACT
-                    ) : (
-                      <ul className="flex flex-col gap-1">
-                        {pair.value.map((line) => (
-                          <li key={line}>{line}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <Pairs key={group.id} pairs={group.pairs} />
           ))}
         </div>
       );
@@ -282,7 +394,7 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
 
 // 分區容器的字級是 text-sm，和分頁內容（TabsContent 的 text-sm）相同：只有一個頁籤時不畫頁籤列，內文仍是同一個字級（#1379）。
 // data-slot 給設計系統驗收量內文用（scripts/ci/demo-acceptance-design-system.mjs 的 measureInBrowser）。
-function Sections({ sections, onDone }: { sections: readonly DetailSection[]; onDone: (result: string) => void }) {
+function Sections({ sections, onDone }: { sections: readonly DetailSection[]; onDone: (result: DetailResult) => void }) {
   return (
     <div data-slot="detail-body" className="flex flex-col gap-8 text-sm">
       {visibleSections(sections).map((section) => (
@@ -329,8 +441,18 @@ function Loading() {
   );
 }
 
-export default function DashboardDetailTemplate({ title, status, context, facts = [], action, lead, tabs, sections = [], state, notice, shell, account, parent, banner }: DashboardDetailTemplateProps) {
-  const [result, setResult] = useState<string | null>(null);
+export default function DashboardDetailTemplate({ title, status, context, facts = [], action, lead, tabs, sections = [], state, notice, shell, account, parent, banner, initialResult }: DashboardDetailTemplateProps) {
+  const [result, setResult] = useState<DetailResult | null>(initialResult ?? null);
+  // 被擋下時焦點移到「下一步」，要補的項目在那裡（每次按都再移一次）
+  const leadRef = useRef<HTMLElement>(null);
+  const [blockedCount, setBlockedCount] = useState(0);
+  const onDone = (next: DetailResult) => {
+    setResult(next);
+    if (typeof next !== 'string') setBlockedCount((n) => n + 1);
+  };
+  useEffect(() => {
+    if (blockedCount > 0) leadRef.current?.focus();
+  }, [blockedCount]);
   // 換頁（換案件或換狀況）時，PrototypeTemplate 用 key 重新掛載，結果與頁籤從頭開始
   const [tab, setTab] = useState(tabs?.current);
   if (notice) {
@@ -394,27 +516,24 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
             </div>
             {action && (
               <div data-slot="page-actions" className="shrink-0">
-                <ConfirmButton action={action} onDone={setResult} />
+                <ConfirmButton action={action} onDone={onDone} />
               </div>
             )}
           </div>
           <div role="status" aria-live="polite" className="not-empty:mt-6">
-            {result && (
-              <Alert role="note">
-                <AlertDescription>{result}</AlertDescription>
-              </Alert>
-            )}
+            {result && <ResultNote result={result} />}
           </div>
         </div>
         {lead && (
           <>
             <Separator />
-            <section aria-label="下一步" data-slot="detail-lead" className="flex flex-col gap-1 text-sm">
+            <section ref={leadRef} tabIndex={-1} aria-label="下一步" data-slot="detail-lead" className="flex flex-col gap-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <h2 className="text-base font-medium break-words">{lead.headline}</h2>
                 {lead.owner && <span className="text-muted-foreground">負責人：{lead.owner}</span>}
               </div>
               {lead.detail && <p className="break-words text-muted-foreground">{lead.detail}</p>}
+              {lead.items && lead.items.length > 0 && <LinkList items={lead.items} />}
               {lead.link && (
                 <Link href={lead.link.href} scroll={false} onClick={() => lead.link?.tab && setTab(lead.link.tab)} className="w-fit underline underline-offset-4">
                   {lead.link.label}
@@ -452,12 +571,12 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
             </TabsList>
             {shownTabs.items.map((tab) => (
               <TabsContent key={tab.key} value={tab.key} className="pt-4">
-                {tab.sections ? <Sections sections={tab.sections} onDone={setResult} /> : <Pending text={tab.pending ?? ''} />}
+                {tab.sections ? <Sections sections={tab.sections} onDone={onDone} /> : <Pending text={tab.pending ?? ''} />}
               </TabsContent>
             ))}
           </Tabs>
         ) : (
-          <Sections sections={tabs?.items[0]?.sections ?? sections} onDone={setResult} />
+          <Sections sections={tabs?.items[0]?.sections ?? sections} onDone={onDone} />
         )}
       </>
     );

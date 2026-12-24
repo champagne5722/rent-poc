@@ -118,9 +118,9 @@ describe('登錄物件原型的狀況', () => {
   it('標題、按鈕與取消的去處照正式頁；網址留在原型裡', () => {
     const view = propertyNewPrototype();
     expect(view.title).toBe('登錄物件');
-    expect(view.form?.submit.label).toBe('送出登錄申請');
-    expect(view.form?.cancel.label).toBe('取消');
-    expect(view.form?.cancel.href.endsWith('/prototypes/properties')).toBe(true);
+    expect(view.form?.submit?.label).toBe('送出登錄申請');
+    expect(view.form?.cancel?.label).toBe('取消');
+    expect(view.form?.cancel?.href.endsWith('/prototypes/properties')).toBe(true);
     expect(view.parent).toMatchObject({ label: '不動產' });
   });
 });

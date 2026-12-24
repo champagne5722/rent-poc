@@ -863,3 +863,163 @@ test('屋主看包租案件：切換是原型用的；點切換到每一種組�
   await expect(page.getByRole('alert').filter({ hasText: '案件讀取失敗' })).toBeVisible();
   expect((await overflowAt()).page).toBeLessThanOrEqual(0);
 });
+
+// ---- 屋主自租的合約文件頁與擬約頁（#1468） ----
+// 截圖給人看：SHOTS_1468 有值時拍到那個資料夾（1280 寬、2 倍），沒有時拍到 e2e/screenshots/
+
+const DOC = '/settings/design-system/prototypes/documents/case-11~lease.contract';
+const DRAFT = `${DOC}/edit`;
+const SHOTS = process.env.SHOTS_1468 ?? 'e2e/screenshots';
+const shot = (name: string) => pageShot(page, { path: `${SHOTS}/${name}.png` });
+const contractGroup = () => page.getByRole('radiogroup', { name: '切換合約狀態' });
+const draftForm = () => page.getByRole('form', { name: /住宅租賃契約書（草稿）/ });
+const checklist = () => page.getByRole('region', { name: '送簽前還差' });
+const badge = () => page.locator('[data-slot="page-heading"] [data-slot="badge"]');
+const axeOf = async () => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`));
+
+test('屋主自租：從案件列表一路點到契約生效（列表、詳情、合約文件頁、擬約頁、送簽、等待簽名、生效）', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open();
+  // 搜尋承租人找到這一件（屋主自租的住宅租賃案件）
+  await page.getByRole('searchbox', { name: '搜尋物件、案件種類或當事人' }).fill('蔡宜庭');
+  await expect(rows()).toHaveCount(1);
+  await shot('01-case-list');
+  await clickToUrl(page, rows().first().getByRole('link').first(), /\/cases\/case-11$/);
+  await shot('02-case-detail');
+  await clickToUrl(page, page.getByRole('link', { name: '住宅租賃契約書' }), /\/documents\/case-11~lease\.contract$/);
+  await expect(badge()).toHaveText('草稿');
+  await shot('03-doc-draft-missing');
+  // 還差項目時按送簽：被擋下，列出缺的每一項，每一項連到擬約頁的那一欄
+  await page.locator('[data-slot="page-actions"]').getByRole('button', { name: '送簽' }).click();
+  await expect(page.getByRole('note').filter({ hasText: '還不能送簽' })).toContainText('3 項');
+  // 清單只在「下一步」一份，焦點移到那裡
+  await expect(page.getByRole('region', { name: '下一步' })).toBeFocused();
+  await expect(page.getByRole('region', { name: '下一步' }).getByRole('listitem').getByRole('link')).toHaveText(['選簽署方式', '出租人聯絡電話還沒填', '室內裝修的返還方式還沒填']);
+  await shot('04-doc-send-blocked');
+  // 繼續編輯：第一個可操作的項目是簽署方式
+  await clickToUrl(page, page.getByRole('region', { name: '下一步' }).getByRole('link', { name: '繼續編輯' }), /\/edit\?contract=draft-missing/);
+  await expect(draftForm().getByRole('radio').first()).toHaveAccessibleName('線上簽署');
+  await shot('05-draft-unchosen');
+  await draftForm().getByRole('radio', { name: '線上簽署' }).click();
+  await expect(checklist()).toContainText('還沒記錄交付契約全文的日期');
+  await draftForm().getByLabel('交付日').fill('2026-12-18');
+  await draftForm().getByLabel('出租人聯絡電話').fill('0912-345-678');
+  await draftForm().getByRole('radio', { name: '負責回復原狀' }).click();
+  await expect(checklist()).toContainText('都填好了');
+  await expect(page.locator('[data-slot="form-save-status"]')).toHaveText('已儲存', { timeout: 10_000 });
+  await shot('06-draft-filled');
+  await clickToUrl(page, page.getByRole('link', { name: '回合約文件頁' }), /contract=draft-ready/);
+  await expect(page.getByRole('region', { name: '下一步' })).toContainText('可以送簽');
+  await shot('07-doc-draft-ready');
+  // 送簽：確認對話框寫明簽署人、順序、簽署方式與送簽後內容不能再改
+  await page.locator('[data-slot="page-actions"]').getByRole('button', { name: '送簽' }).click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('送簽後合約內容不能再修改');
+  await expect(confirm.getByRole('definition')).toHaveText(['住宅租賃契約書', /線上簽署/, '1. 承租人 蔡宜庭2. 出租人 黃國華']);
+  await expect(confirm).toContainText('線上簽署');
+  await shot('08-doc-send-confirm');
+  await clickToUrl(page, confirm.getByRole('button', { name: '確認送簽' }), /contract=awaiting-tenant/);
+  await expect(badge()).toHaveText('待承租人簽');
+  await expect(page.getByRole('note').filter({ hasText: '已送簽' })).toBeVisible();
+  await shot('09-doc-awaiting-tenant');
+  // 取得簽署連結：複製，回饋寫明是哪一位；畫面不顯示網址
+  await page.getByRole('button', { name: '取得蔡宜庭的簽署連結' }).click();
+  await expect(page.getByRole('note').filter({ hasText: '已複製蔡宜庭的簽署連結' })).toBeVisible();
+  expect(await page.locator('body').innerText()).not.toMatch(/https?:\/\//);
+  await shot('10-doc-sign-link-copied');
+  await clickUntil(contractGroup().getByRole('radio', { name: '待出租人簽' }), contractGroup().getByRole('radio', { name: '待出租人簽', checked: true }));
+  await expect(page.getByRole('region', { name: '簽署人' })).toContainText('2026-12-21 簽署');
+  await shot('11-doc-awaiting-landlord');
+  await clickUntil(contractGroup().getByRole('radio', { name: '已完成' }), contractGroup().getByRole('radio', { name: '已完成', checked: true }));
+  await expect(page.getByRole('region', { name: '下一步' })).toContainText('契約生效');
+  await shot('12-doc-completed');
+  await clickToUrl(page, page.getByRole('region', { name: '下一步' }).getByRole('link', { name: '返回案件詳情' }), /\/cases\/case-11$/);
+  expectNoWrites();
+});
+
+test('合約文件頁：七種合約狀態與七種狀況，1280 與 1440 寬不破版、無障礙檢查通過', async () => {
+  const combos = [
+    ...['draft-missing', 'draft-ready', 'awaiting-tenant', 'awaiting-landlord', 'completed', 'declined', 'voided'].map((c) => [`contract-${c}`, `contract=${c}`] as const),
+    ...['empty', 'long', 'forbidden', 'missing', 'loading', 'error'].map((s) => [`state-${s}`, `state=${s}`] as const),
+  ];
+  for (const [name, query] of combos) {
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await open(`${DOC}?${query}`);
+      expect.soft((await overflowAt()).page, `${name} ${width} 寬時整頁橫向捲動`).toBeLessThanOrEqual(0);
+    }
+    await shot(`doc-${name}`);
+    expect.soft(await axeOf(), name).toEqual([]);
+  }
+  // 頁籤的內容也拍：簽署狀態與版本與歷程（資料很長時歷程很多筆）
+  for (const tab of ['signing', 'history']) {
+    await open(`${DOC}?contract=completed&state=long&tab=${tab}`);
+    expect.soft((await overflowAt()).page, `long ${tab} 整頁橫向捲動`).toBeLessThanOrEqual(0);
+    expect.soft((await overflowAt()).table, `long ${tab} 表格橫向捲動`).toBeLessThanOrEqual(0);
+    await shot(`doc-long-tab-${tab}`);
+    expect.soft(await axeOf(), tab).toEqual([]);
+  }
+});
+
+test('合約文件頁：撤回先再次確認；已撤回看得到複製出來的新草稿，複製為新草稿是主要動作', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(`${DOC}?contract=awaiting-tenant&tab=signing`);
+  await page.getByRole('region', { name: '撤回' }).getByRole('button', { name: '撤回' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('無法恢復');
+  await shot('doc-void-confirm');
+  await clickToUrl(page, page.getByRole('alertdialog').getByRole('button', { name: '撤回合約' }), /contract=voided/);
+  await expect(badge()).toHaveText('已撤回');
+  await expect(page.locator('[data-slot="page-actions"]').getByRole('button')).toHaveText(['複製為新草稿']);
+  await page.getByRole('tab', { name: '版本與歷程' }).click();
+  await expect(page.getByRole('region', { name: '撤回後複製的關係' })).toContainText('撤回後複製的新草稿');
+  expectNoWrites();
+});
+
+test('擬約頁：還沒選、線上簽署、紙本簽署的「送簽前還差」各不相同，改選後已填的內容還在；按一項焦點移到那一欄', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(DRAFT);
+  const items = () => checklist().getByRole('button');
+  await expect(items()).toHaveText(['選簽署方式', '出租人聯絡電話還沒填', '室內裝修的返還方式還沒填']);
+  await draftForm().getByLabel('承租人聯絡電話').fill('0911-111-111');
+  await draftForm().getByRole('radio', { name: '線上簽署' }).click();
+  await expect(items()).toHaveText(['還沒記錄交付契約全文的日期', '出租人聯絡電話還沒填', '室內裝修的返還方式還沒填']);
+  await draftForm().getByRole('radio', { name: '紙本簽署' }).click();
+  await expect(items()).toHaveText(['出租人聯絡電話還沒填', '室內裝修的返還方式還沒填']);
+  await expect(draftForm().getByLabel('承租人聯絡電話')).toHaveValue('0911-111-111');
+  await items().first().click();
+  await expect(draftForm().getByLabel('出租人聯絡電話')).toBeFocused();
+});
+
+test('擬約頁：每一種狀況與簽署方式，1280 與 1440 寬不破版、無障礙檢查通過', async () => {
+  const combos = [
+    ...['normal', 'empty', 'long', 'invalid', 'half', 'deposit', 'short', 'property-gaps', 'save-failed', 'unsaved', 'forbidden', 'missing', 'loading', 'error'].map((s) => [`state-${s}`, s === 'normal' ? '' : `?state=${s}`] as const),
+    ...['online', 'paper'].map((m) => [`method-${m}`, `?method=${m}`] as const),
+  ];
+  for (const [name, query] of combos) {
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await open(`${DRAFT}${query}`);
+      expect.soft((await overflowAt()).page, `${name} ${width} 寬時整頁橫向捲動`).toBeLessThanOrEqual(0);
+    }
+    await shot(`draft-${name}`);
+    expect.soft(await axeOf(), name).toEqual([]);
+  }
+});
+
+test('擬約頁：押金超過二個月、租期少於三十日寫明原因並列進送簽前還差；有未存的內容時離開先確認', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(`${DRAFT}?state=deposit`);
+  await expect(checklist()).toContainText('押金最高不得超過二個月租金的總額');
+  await expect(draftForm().locator('#contract-draft-deposit-error')).toHaveText('押金最高不得超過二個月租金的總額');
+  await open(`${DRAFT}?state=short`);
+  await expect(checklist()).toContainText('租賃期間至少三十日');
+  await open(`${DRAFT}?state=unsaved`);
+  await expect(page.locator('[data-slot="form-save-status"]')).toHaveText('還沒儲存');
+  await page.getByRole('link', { name: '回合約文件頁' }).click();
+  await expect(page.getByRole('alertdialog', { name: '確定離開這一頁？' })).toBeVisible();
+  await shot('draft-leave-confirm');
+  await page.getByRole('button', { name: '繼續填寫' }).click();
+  await open(`${DRAFT}?state=save-failed`);
+  await expect(page.locator('[data-slot="form-save-status"]')).toContainText('儲存失敗');
+  expectNoWrites();
+});
