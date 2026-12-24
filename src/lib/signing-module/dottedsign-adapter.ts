@@ -18,6 +18,8 @@ import {
   type CreateTaskOptions,
   type VerifyFailureCode,
 } from './verification';
+import type { DottedSignEnvironment } from '../dottedsign';
+import { fetchSandboxTaskQuota, isOverTaskUsage, TaskQuotaExceeded } from './task-quota';
 
 // 點點簽 adapter：把簽署服務商的 API 細節集中在這裡。踩坑紀錄見 docs/dottedsign-integration.md。
 // HTTP 與 token 在 ../dottedsign.ts，這裡只負責翻譯請求與 webhook。
@@ -36,8 +38,14 @@ export function createDottedSignProvider(deps: {
   // 開關已開時，每位簽署人的驗證方式（Signer.verifyMethods，簽署模組已把簽署人驗證設定合進來）才會送出。
   // 簽署人沒有驗證方式時不送 verify_methods。沒有退回 email 的行為。
   verifySigners?: boolean;
+  // 接的是沙盒還是正式環境（dottedsignEnvironment，#1445）。只有沙盒查得到「往回 24 小時用了幾份」，預設是沙盒（與 API 位址的預設相同）
+  environment?: DottedSignEnvironment;
+  // 算額度用的現在。只有測試傳
+  now?: () => Date;
 }): SigningProvider {
-  const { request, clientSecret, fetchFile = (url) => fetch(url), verifySigners = false } = deps;
+  const { request, clientSecret, fetchFile = (url) => fetch(url), verifySigners = false, environment = 'sandbox', now = () => new Date() } = deps;
+
+  const taskQuota = async () => (environment === 'sandbox' ? fetchSandboxTaskQuota(request, now()) : ({ applicable: false } as const));
 
   const postTaskId = (path: string, taskRef: string) =>
     request(path, { method: 'POST', body: JSON.stringify({ task_id: Number(taskRef) }) });
@@ -47,6 +55,7 @@ export function createDottedSignProvider(deps: {
     mode: 'live',
     sendsVerification: verifySigners,
     unsupported: { simulate: 'live 模式下請走真實 webhook' },
+    taskQuota,
 
     async createTask({ document, signers, options }) {
       // 失敗封閉：驗證方式含 sms 而缺手機號碼時，在送出任何請求之前就失敗，不建立任務
@@ -59,6 +68,12 @@ export function createDottedSignProvider(deps: {
       try {
         json = (await request('/v1/sign_tasks', { method: 'POST', body })) as typeof json;
       } catch (e) {
+        // 任務額度用完（over_task_usage）：換成說明原因與何時再試的錯誤，不帶點點簽的原始回應（#1445）。
+        // 沙盒另查任務清單算最早釋出的時間，查不到時訊息只寫「請稍後再試」
+        if (isOverTaskUsage(e)) {
+          const quota = environment === 'sandbox' ? await taskQuota().catch(() => null) : null;
+          throw new TaskQuotaExceeded(environment, quota?.applicable ? quota.nextReleaseAt : null);
+        }
         // 服務商的錯誤回應可能帶回請求內容，丟出前先移除手機號碼
         throw explainFailure(e, signers, verifySigners && hasVerifyMethods(signers));
       }
