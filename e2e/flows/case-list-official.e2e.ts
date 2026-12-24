@@ -162,6 +162,8 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   const identityMenu = page2.getByRole('menu');
   await expect(identityMenu.getByRole('menuitem')).toHaveCount(2);
   await expect(identityMenu.getByRole('menuitem', { disabled: true })).toHaveCount(1);
+  // 選單淡入結束才截圖，不然截到半透明的樣子
+  await identityMenu.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
   await shot(page2, 'cases-identity-switch-1280');
   const target = identityMenu.getByRole('menuitem', { disabled: false });
   const targetLabel = (await target.innerText()).trim();
