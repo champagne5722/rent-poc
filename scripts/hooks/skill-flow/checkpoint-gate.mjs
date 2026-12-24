@@ -14,7 +14,9 @@ import { detectIssueCreate, readLoads } from './artifact-gate-lib.mjs';
 import { decideCheckpoints, detectCheckpoint } from './checkpoint-lib.mjs';
 import r02Check from './basis-checks.mjs';
 import spreadCheck from './adr-spread-checks.mjs';
-import reviewCheck from './review-checks.mjs';
+import reviewCheck, { CHECK_ID as REVIEW_CHECK_ID } from './review-checks.mjs';
+import { checkMergeForm } from './merge-form.mjs';
+import fs from 'node:fs';
 import { withGithubBudget } from './gh-lib.mjs';
 import { runCheck } from './check-lib.mjs';
 import { contextNotice } from './context-notice.mjs';
@@ -45,6 +47,30 @@ const hasOperation = (event, classify) => {
   return typeof command === 'string' && findOperationsOrWhole(command, classify, { cwd: event.cwd || process.cwd() }).length > 0;
 };
 
+/**
+ * 合併指令查 GitHub 之前的環境：gh 找得到、事件的工作目錄存在。
+ * 不存在時 spawn 會回 ENOENT，那不是連線失敗，不能放行（#1364 第 3 輪）。
+ */
+function mergeEnvProblem(event, env) {
+  const cwd = event.cwd || process.cwd();
+  try {
+    if (!fs.statSync(cwd).isDirectory()) throw new Error('not a directory');
+  } catch {
+    return { reason: 'merge-env-cwd-missing', message: ['合併被擋下（S2-10）：事件的工作目錄不存在，查不了 PR 的審查紀錄。', `目錄：${cwd}`, '補法：在存在的工作目錄執行合併，再重新合併。', '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。'].join('\n') };
+  }
+  const dirs = String(env.PATH ?? '').split(path.delimiter).filter(Boolean);
+  const found = dirs.some((d) => {
+    try {
+      fs.accessSync(path.join(d, 'gh'), fs.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (!found) return { reason: 'merge-env-gh-missing', message: ['合併被擋下（S2-10）：PATH 裡找不到 gh，查不了 PR 的審查紀錄。', '補法：讓 gh 在 PATH 裡（已安裝而且已登入），再重新合併。', '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。'].join('\n') };
+  return null;
+}
+
 export async function main(env = process.env) {
   const startedAt = Date.now();
   let event = null;
@@ -63,15 +89,29 @@ export async function main(env = process.env) {
       return 0;
     }
     // 合併指令：CI 檢查、S2-06、S2-10 共用一個時間總額，加起來不超過 hook 的 10 秒（#1364）。其他指令不套用。
-    const isMerge = hasOperation(event, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null));
+    const command = event.tool_name === 'Bash' ? event.tool_input?.command : null;
+    const form = typeof command === 'string' ? checkMergeForm(command) : { kind: 'none' };
+    const isMerge = form.kind !== 'none' || hasOperation(event, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null));
     const budgetMs = isMerge ? MERGE_BUDGET_MS - (Date.now() - startedAt) : NaN;
     return await withGithubBudget(budgetMs, async () => {
       const logDir = defaultLogDir(env);
+      // 合併指令的寫法與環境檢查（S2-10，#1364）：放在最前面，擋下時不查 GitHub，CI 檢查與 S2-06 也不會拿到看不懂的編號。
+      // 狀態與 [skip-flow] 照現有規則：log-only 或 enforce 不是 true 時只記錄，繼續往下查。
+      const early = form.kind === 'violation' ? form : form.kind === 'merge' ? mergeEnvProblem(event, env) : null;
+      if (early) {
+        const verdict = await runCheck({ id: REVIEW_CHECK_ID, evaluate: () => ({ violation: true, reason: early.reason, message: early.message }) }, event, map, { env });
+        if (verdict.action === 'block') {
+          if (consumeSkipFlow(logDir, event, HOOK, { skill: null, reason: verdict.reason })) return 0;
+          process.stderr.write(`${verdict.message}\n`);
+          return 2;
+        }
+      }
       const loads = readLoads(logDir, event);
       const results = decideCheckpoints(event, map, {
         hasLoaded: (skill) => loads.records.some((r) => r.skill === skill),
         loadUnreadable: () => loads.unreadable,
-        mergeChecks: (op) => runMergeChecks(op, env),
+        // 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 cd 之後的目錄（#1364）
+        mergeChecks: (op) => runMergeChecks({ ...op, cwd: event.cwd || process.cwd() }, env),
       });
       // 每個受檢查的操作各留一筆紀錄，放行的操作也留（#372）。沒有操作的指令不記。
       let blockMessage = null;
@@ -133,7 +173,7 @@ export async function main(env = process.env) {
       }
       // S2-10（#1364）：合併前，PR 目前的內容必須有獨立審查的紀錄（CI 的審查留言，或主控的【審查】留言）。不是合併的指令不跑，不留紀錄。
       // 合併前所有查 GitHub 的檢查（CI、S2-06、這一道）共用一個時間總額（MERGE_BUDGET_MS），用完時直接記 github-unavailable。
-      if (!blockedResult && hasOperation(event, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null))) {
+      if (!blockedResult && form.kind === 'merge') {
         const s210 = await runCheck(reviewCheck, event, map, { env });
         if (s210.action === 'block') {
           blockMessage = s210.message;

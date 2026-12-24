@@ -122,7 +122,7 @@ test('目前的 head 有主控的審查留言：放行（CI 沒審也可以合�
 });
 
 test('沒有任何審查紀錄：擋下，訊息寫出標籤與留言格式；自動合併同樣擋下', async () => {
-  for (const cmd of ['gh pr merge 5 --merge', 'gh pr merge 5 --auto --merge', 'gh api repos/champagne5722/rent-poc/pulls/5/merge -X PUT']) {
+  for (const cmd of ['gh pr merge 5 --merge', 'gh pr merge 5 --auto --merge']) {
     const { check } = make({ prState: pr({ comments: [ci(renderSkip({ reason: '用到自己設的花費上限', sha: HEAD }))] }) });
     const v = await check.evaluate(mergeEvent(cmd));
     assert.equal(v.violation, true, cmd);
@@ -186,12 +186,15 @@ test('不是合併的指令、不是 Bash：不查', async () => {
   assert.equal((await check.evaluate({ tool_name: 'Edit', tool_input: {} })).reason, 'not-applicable');
 });
 
-test('一個指令合併兩張 PR：有一張沒審就擋下', async () => {
-  const prs = { 5: pr({ comments: [ci(ciBody(HEAD))] }), 6: pr({ number: 6, comments: [] }) };
-  const check = createReviewCheck({ fetchPr: ({ selector }) => prs[selector], fetchOwnContent: () => ({ ok: true, files: [] }) });
+test('一個指令合併兩張 PR：寫法不准許，擋下（第 3 輪起由寫法檢查擋下，不查 GitHub）', async () => {
+  const check = createReviewCheck({
+    fetchPr: () => {
+      throw new Error('不得查');
+    },
+    fetchOwnContent: () => ({ ok: true, files: [] }),
+  });
   const v = await check.evaluate(bash('gh pr merge 5 --merge && gh pr merge 6 --merge'));
-  assert.deepEqual([v.violation, v.reason], [true, 'review-missing']);
-  assert.match(v.message, /PR #6/);
+  assert.deepEqual([v.violation, v.reason], [true, 'merge-form-multiple']);
 });
 
 // CLI：假的 gh 放進 PATH。

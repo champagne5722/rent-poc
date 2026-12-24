@@ -9,15 +9,15 @@
 // 審查的 commit 不是目前的 head 時，舊的審查只在 PR 自己的內容沒變時繼續算（只併入最新的 dev）：
 //   比對 PR 相對 base 的實際內容（compare API 的三點比較，含前後文，只去掉 @@ 的行號與函式名稱）。比不出來就要求重審。
 // 合併（一般與 --auto）都檢查。base 不是 dev 的 PR 不在範圍。
-// 解析不出合併目標（變數編號、-R 沒有編號、gh 回找不到或其他失敗）時擋下，要求寫 PR 編號。
+// 合併指令只准一種寫法（merge-form.mjs），其他一律擋下，不查 GitHub。寫法檢查在閘門最前面，在 CI 檢查與 S2-06 之前。
+// 查詢時 gh 回找不到或認不得的失敗、gh 或工作目錄不存在（ENOENT），一律擋下。
 // 只有連線失敗與逾時（含時間總額用完）才放行並由 runCheck 留 github-unavailable。
+// 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 cd 之後的目錄。
 // 不依賴 Claude Code。GitHub 查詢可注入，測試不連線。
 import { MARKER, BOT_LOGIN, ALLOWED_BASES } from '../../ci/pr-review-core.mjs';
-import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { startsWithMarker } from './comment-lib.mjs';
-import { findOperations } from './command-ops.mjs';
 import { DEFAULT_GH_TIMEOUT_MS, GithubUnavailable, runGh } from './gh-lib.mjs';
-import { parseMergeTarget } from './merge-check.mjs';
+import { checkMergeForm } from './merge-form.mjs';
 
 export const CHECK_ID = 'S2-10';
 /** 主控在內容定稿時加這個標籤，CI 自動審查才會跑（.github/workflows/pr-review.yml）。 */
@@ -39,8 +39,8 @@ const hex = (s) => String(s).toLowerCase();
 
 /** CI 審查留言：回傳 { commit }（審查的 commit，頁尾寫的 12 碼），不是有效的審查回傳 null。 */
 export function parseCiReview(body) {
-  if (typeof body !== 'string' || body.split('\n')[0] !== MARKER) return null;
-  const lines = body.split('\n');
+  if (typeof body !== 'string' || body.split(/\r?\n/)[0] !== MARKER) return null;
+  const lines = body.split(/\r?\n/);
   // 有效的審查：結論行是「沒有退回項」或「有 N 個退回項」。保留舊審查時，結論行在說明行之後。
   const head = lines[1]?.startsWith('最近一次（commit ') ? lines[2] : lines[1];
   if (!(head === '沒有退回項' || /^有 \d+ 個退回項$/.test(head ?? ''))) return null;
@@ -61,7 +61,7 @@ const sameCommit = (a, b) => Boolean(a) && Boolean(b) && (a.startsWith(b) || b.s
  */
 export function parseMasterReview(body) {
   if (!startsWithMarker(body, MASTER_MARK)) return null;
-  const lines = body.split('\n');
+  const lines = body.split(/\r?\n/);
   const found = [...new Set(lines.map((l) => l.match(/^審查的 commit：[ \t]*`?([0-9a-fA-F]{7,40})`?(?![0-9A-Za-z])/)?.[1]).filter(Boolean).map(hex))];
   if (found.length > 1 && !found.every((c) => sameCommit(c, found[0]))) return null;
   let commit = found[0];
@@ -147,28 +147,6 @@ export function sameOwnContent(a, b) {
 }
 
 // ---------------------------------------------------------------------------
-// 合併目標
-
-/**
- * 從合併指令取出要查的 PR：{ selector, repo } 或 { problem }。
- * selector 是編號、網址或分支；沒有編號時是 null，查詢不帶 -R，讓 gh 用目前分支找。
- * 同一個指令前面用 N=5 指定過的變數算得出來（vars 取自 findOperations），其餘變數、命令替換、萬用字元、-R 沒有編號時回傳 problem，呼叫端擋下並要求寫 PR 編號。
- */
-export function resolveTarget(text, vars = new Map()) {
-  const parsed = parseMergeTarget(text);
-  const { repo } = parsed;
-  let { selector } = parsed;
-  // 同一個指令前面用 N=5 指定過、值算得出來而且是數字的變數，換成它的值（findOperations 追蹤變數；迴圈變數與命令替換的值算不出來）
-  const ref = selector?.match(/^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/);
-  const known = ref ? vars.get(ref[1]) : null;
-  if (known && known.unknownAt < 0 && /^\d+$/.test(known.text)) selector = known.text;
-  if (selector === null) return repo ? { problem: '指令有 -R 但沒有 PR 編號，gh 也不接受這種寫法' } : { selector: null, repo: null };
-  if (/[$`*?[\]{}~]|^-/.test(selector)) return { problem: `PR 編號寫成 ${selector}，程式無法得知它是哪一張 PR` };
-  const url = selector.match(/github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d+/);
-  return { selector, repo: url ? url[1] : repo && !/[$`{}]/.test(repo) ? repo : null };
-}
-
-// ---------------------------------------------------------------------------
 // GitHub 查詢（正式用）
 
 /** 連線失敗、逾時與 GitHub 暫時故障的訊息。只有這些與逾時、時間總額用完才放行。 */
@@ -182,6 +160,8 @@ function ghCall(args, { cwd, env = process.env }) {
 
 /** 把 spawnSync 的失敗分成：丟 GithubUnavailable（逾時、連線失敗），或回傳錯誤文字讓呼叫端決定。 */
 function failureText(r) {
+  // gh 不存在或工作目錄不存在（ENOENT）不是連線失敗：無從查證，擋下（#1364 第 3 輪）
+  if (r.error?.code === 'ENOENT') throw new ReviewTargetError('找不到 gh，或查詢用的工作目錄不存在');
   if (r.error) throw new GithubUnavailable(`gh 失敗：${r.error.code ?? 'error'}`);
   const text = `${r.stderr ?? ''}${r.stdout ?? ''}`.slice(0, 300);
   if (UNAVAILABLE.test(text)) throw new GithubUnavailable('連線失敗或 GitHub 暫時無法使用');
@@ -267,7 +247,13 @@ function targetViolation(why) {
   return {
     violation: true,
     reason: 'review-target-unknown',
-    message: [`合併被擋下：程式查不到這個合併指令要合併哪一張 PR，無法確認它有獨立審查的紀錄。${why}`, '補法：把 PR 編號寫在指令裡，例如 `gh pr merge 123 --merge`，不用變數、命令替換或萬用字元；沒有編號時，目前分支必須有對應的 PR。', '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。'].join('\n'),
+    message: [
+      `合併被擋下：程式查不到這個合併指令要合併的 PR，無法確認它有獨立審查的紀錄。${why}`,
+      '補法：確認 PR 編號存在、`gh` 可用而且已登入、事件的工作目錄存在，再重新合併。',
+      '可以直接照抄（一次一張）：',
+      '  gh pr merge <編號> --auto --merge --subject "合併 #<票號>：<摘要>（PR <編號>）"',
+      '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。',
+    ].join('\n'),
   };
 }
 
@@ -281,21 +267,22 @@ export async function judgeReview(pr, fetchOwnContent, opts) {
   if (current.state === 'revoked') return violation('review-revoked', pr, [`目前的 head ${short(head)} 有主控較晚的否定結論（結論不是「可以合併」或「通過」），撤銷了先前的通過。修正後必須對新的 commit 重審。`]);
   if (evidence.length === 0) return violation('review-missing', pr, [`目前的 head 是 ${short(head)}，PR 上找不到 CI 的審查留言，也沒有主控的「${MASTER_MARK}」留言。`]);
 
-  // 審查的不是目前的 head。只有 PR 自己的內容沒變（只併入最新的 dev）時，舊的審查才繼續算。被否定的 commit 不能沿用。
-  const commits = [...new Set(evidence.map((e) => e.commit).reverse())];
-  const candidates = commits.filter((c) => stateOf(evidence, c).state === 'pass').slice(0, MAX_CANDIDATES);
-  if (candidates.length === 0) return violation('review-revoked', pr, ['PR 上審查過的 commit，主控的結論都不是「可以合併」或「通過」（否定結論），所以沒有可以沿用的審查。']);
+  // 審查的不是目前的 head。只有 PR 自己的內容沒變（只併入最新的 dev）時，舊的審查才繼續算。
+  // 依時間看：最後一筆主控的否定之後，必須有較晚的通過，舊的通過才算。否則被否定的內容，再併一次 dev 就會被放行。
+  const lastNegative = evidence.reduce((n, e, i) => (e.pass ? n : i), -1);
+  const candidates = [...new Set(evidence.map((e, i) => (e.pass && i > lastNegative ? e.commit : null)).filter(Boolean).reverse())].slice(0, MAX_CANDIDATES);
+  if (candidates.length === 0) return violation('review-revoked', pr, ['PR 上主控最後的結論不是「可以合併」或「通過」（否定結論），之後沒有較晚的通過，所以沒有可以沿用的審查。']);
   const now = await fetchOwnContent({ ...opts, repo: pr.repo, base: pr.compareBase ?? pr.base, commit: head });
   let compared = 0;
-  if (now.ok) {
+  if (now.ok && now.files.length > 0) {
     for (const c of candidates) {
       const then = await fetchOwnContent({ ...opts, repo: pr.repo, base: pr.compareBase ?? pr.base, commit: c });
-      if (!then.ok) continue;
+      if (!then.ok || then.files.length === 0) continue;
       compared += 1;
       if (sameOwnContent(now.files, then.files)) return { violation: false, reason: 'review-ok-base-merge' };
     }
   }
-  const seen = candidates.map((c) => `${short(c)}（${stateOf(evidence, c).source === 'ci' ? 'CI' : '主控'}）`).join('、');
+  const seen = candidates.map((c) => `${short(c)}（${evidence.find((e) => sameCommit(e.commit, c) && e.pass)?.source === 'ci' ? 'CI' : '主控'}）`).join('、');
   const lines = [`目前的 head 是 ${short(head)}，審查過的 commit 是 ${seen}。`];
   if (compared === 0) {
     lines.push('比對不出 PR 相對 base 的內容有沒有改（查不到審查過的 commit、改動的檔達 300 個，或沒有檔），所以要求重審。');
@@ -312,26 +299,18 @@ export function createReviewCheck({ fetchPr = ghFetchPr, fetchOwnContent = ghFet
     async evaluate(event) {
       const command = event?.tool_name === 'Bash' ? event.tool_input?.command : null;
       if (typeof command !== 'string') return { violation: false, reason: 'not-applicable' };
+      // 寫法檢查：只准一種寫法（merge-form.mjs）。閘門在最前面已經查過，這裡再查一次，單獨使用（試跑）時也一致。
+      const form = checkMergeForm(command);
+      if (form.kind === 'none') return { violation: false, reason: 'not-a-merge' };
+      if (form.kind === 'violation') return { violation: true, reason: form.reason, message: form.message };
       const cwd = event.cwd || process.cwd();
-      const ops = findOperations(command, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null), { cwd });
-      if (ops.length === 0) return { violation: false, reason: 'not-a-merge' };
-      let last = { violation: false, reason: 'not-a-merge' };
-      for (const op of ops) {
-        const target = resolveTarget(op.text, op.vars);
-        if (target.problem) return targetViolation(target.problem);
-        const opts = { cwd: op.cwd };
-        let pr;
-        try {
-          pr = await fetchPr({ selector: target.selector, repo: target.repo, ...opts });
-        } catch (e) {
-          if (e instanceof ReviewTargetError) return targetViolation(`gh 回報：${String(e.message).slice(0, 120)}`);
-          throw e;
-        }
-        const v = await judgeReview(pr, fetchOwnContent, opts);
-        if (v.violation) return v;
-        last = v;
+      try {
+        const pr = await fetchPr({ selector: form.selector, repo: form.repo, cwd });
+        return await judgeReview(pr, fetchOwnContent, { cwd });
+      } catch (e) {
+        if (e instanceof ReviewTargetError) return targetViolation(`gh 回報：${String(e.message).slice(0, 120)}`);
+        throw e;
       }
-      return last;
     },
   };
 }

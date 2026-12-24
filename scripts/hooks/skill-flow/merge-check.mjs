@@ -2,45 +2,21 @@
 // 不依賴 Claude Code：parseMergeTarget 解析指令，summarizeChecks 判斷檢查結果，runMergeChecks 查 gh。
 // 查不到（沒有網路、gh 出錯、逾時、輸出不是預期的 JSON）一律回傳 unknown，由呼叫端放行。
 import { GithubUnavailable, runGh } from './gh-lib.mjs';
+import { parseMergeStatement } from './merge-form.mjs';
 
 /** 預設的 gh 逾時（毫秒）。必須小於 Claude Code 對 hook 設的 timeout（10 秒），逾時時才有機會留紀錄。 */
 export const DEFAULT_TIMEOUT_MS = 6000;
 
-/** 把一個陳述切成字，引號內的空白不切，並去掉引號。 */
-function tokenize(text) {
-  const out = [];
-  const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g;
-  for (let m = re.exec(text); m; m = re.exec(text)) out.push(m[1] ?? m[2] ?? m[3]);
-  return out;
-}
-
-const VALUE_FLAGS = new Set(['-R', '--repo', '-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '--match-head-commit']);
-
 /**
  * 從 `gh pr merge` 或 `gh api repos/<o>/<r>/pulls/<n>/merge` 取出目標。
  * 回傳 { selector, repo, auto }。selector 是編號、網址或分支，沒寫時是 null（gh 用目前分支的 PR）。
+ * `gh pr merge` 用 shellWords 切字（merge-form.mjs），所以 `--subject="合併 1364 修正" 1365` 取到 1365（#1364）。
  */
 export function parseMergeTarget(text) {
   const api = String(text).match(/\brepos\/([^\s/"']+\/[^\s/"']+)\/pulls\/(\d+|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)\/merge\b/);
   // {owner}/{repo} 是 gh api 的佔位字，由 gh 依目前的目錄換成實際的 repo，這裡當成沒寫（#1364）
   if (api) return { selector: api[2], repo: /[{$]/.test(api[1]) ? null : api[1], auto: false };
-  const tokens = tokenize(text);
-  const start = tokens.findIndex((t, i) => t === 'merge' && tokens[i - 1] === 'pr');
-  let selector = null;
-  let repo = null;
-  let auto = false;
-  for (let i = start + 1; start >= 0 && i < tokens.length; i += 1) {
-    const t = tokens[i];
-    if (t === '--auto') auto = true;
-    else if (/^--?[A-Za-z-]+=/.test(t)) {
-      const [k, ...v] = t.split('=');
-      if (k === '--repo' || k === '-R') repo = v.join('=');
-    } else if (VALUE_FLAGS.has(t)) {
-      if (t === '-R' || t === '--repo') repo = tokens[i + 1] ?? null;
-      i += 1;
-    } else if (!t.startsWith('-') && selector === null) selector = t;
-  }
-  return { selector, repo, auto };
+  return parseMergeStatement(text) ?? { selector: null, repo: null, auto: false };
 }
 
 /**

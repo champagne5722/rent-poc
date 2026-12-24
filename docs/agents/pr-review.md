@@ -88,7 +88,7 @@ diff 含 `.tsx`、`.css` 或 `.module.css` 時，審查對照 `docs/agents/front
 
 檢查點閘門在 `gh pr merge`（含 `--auto`）與合併 API 之前，查 PR 目前的內容有沒有獨立審查的紀錄。沒有就擋下，訊息寫出補法。函式在 `scripts/hooks/skill-flow/review-checks.mjs`，說明在 `scripts/hooks/skill-flow/README.md` 的檢查表。
 
-審查紀錄二選一，審查的 commit 必須是 PR 目前的 head：
+審查紀錄二選一，審查的 commit 必須是 PR 目前的 head（留言用 `\r?\n` 切行，CRLF 的留言照樣認得）：
 
 | 來源 | 辨識 |
 |---|---|
@@ -97,14 +97,26 @@ diff 含 `.tsx`、`.css` 或 `.module.css` 時，審查對照 `docs/agents/front
 
 - CI 留言寫的審查 commit 是實際審的內容：取出的 PR 合併 commit 的第二個 parent（`git rev-parse HEAD^2`），不是執行當下 API 回的 head。重跑舊的 run、加標籤後馬上推送時，留言仍寫實際審的那個 commit。
 - CI 留言保留舊審查、只加一行「最近一次沒有審查」時，頁尾的 commit 仍是舊的，所以不算。
-- 同一個 commit 較晚的主控否定結論，撤銷先前的通過（CI 或主控的都算）。之後同一個 commit 又有主控的通過，則恢復。被否定的 commit 不能用「內容沒變」沿用。
+- 同一個 commit 較晚的主控否定結論，撤銷先前的通過（CI 或主控的都算）。之後同一個 commit 又有主控的通過，則恢復。
+- 舊的審查要沿用（內容沒變）時，依留言的時間順序：最後一筆主控的否定之後，必須有較晚的通過，舊的通過才算。例：CI 審過 A；併入 `dev` 成為 B；主控否定 B；再併入 `dev` 成為 C，C 一律擋下，不能靠 A 的審查放行。
 - 沒有寫入權限的人貼出相同格式的留言不算。
 - 審查之後又推送：舊的審查只在 PR 自己的內容沒變時繼續算。判斷方式是比對 PR 相對 base 的實際內容：用 compare API 取目前 head 與審過的 commit 各自相對 base 的檔案清單，檔案集合、狀態相同，而且每個檔的 patch 相同（前後文也比，只去掉 `@@` 的行號與後面帶的函式名稱；patch 從 `@@` 開始，沒有檔頭，所以開頭是 `---`、`+++` 的行是內容，不過濾）。沒有 patch 的檔（圖片、太大）比 blob。這涵蓋「只併入最新的 `dev`」的情況。`dev` 改到 PR 相鄰的行時前後文不同，要求重審，這是可以接受的代價。併入 `dev` 時有衝突、解衝突的改動讓內容不同，或檔案達 300 個（compare 只回前 300 個，全在第 1 頁，所以只查一次，達 300 個就不知道有沒有被截斷）、查不到審過的 commit，一律比不出來，要求重審。
+- 兩邊 compare 都沒有任何檔，或審過的 commit 沒有檔時比不出來，原因是 `review-stale-uncomparable`。
 - 為什麼這樣定：併入最新 `dev` 不改 PR 自己的內容，重審只花錢，不增加安全；內容比對是程式算的事實，不靠人說「沒改」。
 - base 不是 `dev` 的 PR 不檢查。
-- 合併指令解析不出目標時擋下（原因 `review-target-unknown`），要求寫 PR 編號：變數編號（`$N`）、命令替換、萬用字元、`-R` 沒有編號、gh 回找不到 PR 或其他失敗。沒有編號且沒有 `-R` 時，不帶 `-R`，讓 gh 用目前分支找。`for`、`while`、`if` 區塊裡的合併，以及 `gh api repos/{owner}/{repo}/pulls/<編號>/merge` 都會偵測到；只是文字裡提到合併（`echo`、`grep`、commit 訊息、heredoc）的指令不算。
-- 只有連線失敗、逾時與時間總額用完才放行並留紀錄（原因 `github-unavailable`）。合併前查 GitHub 的檢查（CI、S2-06、S2-10）共用 9 秒的時間總額，加起來不超過 hook 的 10 秒；用完時直接記 `github-unavailable`，沒有保底秒數。卡住的 gh 實測：一般合併與 `--auto` 都是 9.06 秒結束。
+- 合併指令只准一種寫法，其他一律擋下，不查 GitHub（原因 `merge-form-selector`、`merge-form-repo`、`merge-form-api`、`merge-form-multiple`、`merge-form-compound`、`merge-form-wrapped`）。這道寫法檢查歸 S2-10，放在閘門最前面，在 CI 檢查與 S2-06 之前，所以那兩道也不會拿到看不懂的編號。狀態與 `[skip-flow]` 照現有規則。可以直接照抄的寫法，一次一張：
+
+  ```text
+  gh pr merge <編號> --auto --merge --subject "合併 #<票號>：<摘要>（PR <編號>）"
+  ```
+
+  准許：一個指令裡剛好一個 `gh pr merge`，編號直接寫數字或 PR 網址，`-R` 沒寫或寫明 `owner/repo`，前後可以有其他不是合併的指令（例如 `cd … &&`、`| tail`、`2>&1`）。
+  擋下：沒寫編號、分支名稱、變數（含前面指定過的 `N=5`，沒有變數解析）、命令替換、`gh api …/merge`、一個指令有兩個以上的合併、寫在 `for`／`while`／`until`／`if`／`case`／函式／子殼層／群組裡、`xargs gh pr merge`、`bash -c`／`sh -c`／`eval` 與其他包裝（`env`、`sudo`、`command`、`find -exec`、`timeout`）裡的合併。`--disable-auto` 不是合併，放行。
+  「真的是合併指令」用 `shell-text.mjs` 的 `shellWords` 看實際執行的程式與參數，不用正規式比對整段文字。`echo`、`grep`、多行 commit 訊息、heredoc、單引號字串裡提到 `gh pr merge` 不是合併，不擋。`--subject="合併 1364 修正" 1365`、`2>&1`、`| tail` 都取到 1365。
+- 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 `cd` 之後的目錄。沒寫 `-R` 時，repo 是事件的 cwd 所在的 repo；指令 `cd` 到別的 repo 時必須寫 `-R`（限制，程式不判斷）。`gh` 不存在、事件的工作目錄不存在（ENOENT）不是連線失敗：擋下（`merge-env-gh-missing`、`merge-env-cwd-missing`），查詢時遇到同樣擋下。
+- 只有連線失敗、逾時與時間總額用完才放行並留紀錄（原因 `github-unavailable`）。連線失敗指 `error connecting`、`dial tcp`、`no such host`、HTTP 5xx、API rate limit 等；認證失敗與認不得的失敗擋下。合併前查 GitHub 的檢查（CI、S2-06、S2-10）共用 9 秒的時間總額，加起來不超過 hook 的 10 秒；用完時直接記 `github-unavailable`，沒有保底秒數。卡住的 gh 實測：一般合併與 `--auto` 都是 9.06 秒結束。
 - 緊急出口：使用者在提示寫 `[skip-flow]`，放行下一次被擋下的合併。
+- 限制：主控留言「結論：可以合併」之後的說明文字不檢查（例如「可以合併，前提是 CI 全部通過」，程式只看前面的「可以合併」）。前提寫在說明裡時，由主控自己負責。
 - 限制：已設定自動合併的 PR，設定之後再推送新內容，閘門看不到（它只在下指令的當下判斷），GitHub 的自動合併不查審查。設定自動合併之後不得再推送；必須推送時先 `gh pr merge <n> --disable-auto`，審完再設定。分支保護與必要檢查沒有改。
 
 主控的審查留言範本：
@@ -297,7 +309,7 @@ MIL-215 的實作者已用暫時的設定（讓 base 的 checkout 改用 PR 自�
 這個工作合併進主幹之後，腳本才來自 base 分支，以下步驟在那時做：
 
 1. 對主幹開一張小 PR，本文寫「驗收條件對照」一節。確認留言出現。
-2. 再推一個 commit，確認同一則留言被更新，沒有新增第二則。
+2. 移除標籤 `ready-to-merge` 再加，確認同一則留言被更新，沒有新增第二則。
 3. 開一張故意違規的 PR（例如用了 `_Avoid_` 欄的詞，或漏了 `org_id`），確認留言抓得到。
 4. 暫時把 secret 改成無效的值，確認留言變成「這次沒有審查」，工作仍是綠的。測完改回。
 5. 與子代理審查同一張 PR 的結果比較品質。

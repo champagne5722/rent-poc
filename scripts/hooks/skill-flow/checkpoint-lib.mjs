@@ -6,6 +6,7 @@ import { hasCommentOperation, interactiveWithoutBody, isGhStatement, operationBo
 import { AUTO_MERGE_REQUIRED, parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
+import { checkMergeForm } from './merge-form.mjs';
 import { PREFIX_WORDS } from './shell-text.mjs';
 
 const START = '(?:^|[;&|(\\n])\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*gh\\b';
@@ -44,6 +45,17 @@ export function stripHeredocs(command) {
   return out.join('\n');
 }
 
+/**
+ * 第 2 輪以前的合併偵測（正規式）。只留給測試：「原本偵測得到的寫法不得變成偵測不到」用它當前提。
+ * 它會把多行 commit 訊息裡剛好以 gh pr merge 開頭的一行當成合併，所以不再用在閘門。
+ */
+export function legacyDetectsMerge(command) {
+  const c = stripHeredocs(String(command));
+  if (GH_PR_MERGE.test(c)) return true;
+  const mergeApi = c.match(GH_API_MERGE)?.[1];
+  return mergeApi !== undefined && API_MERGE_WRITES.test(` ${mergeApi}`) && API_MERGE.test(mergeApi);
+}
+
 /** 命令的種類：'comment'、'close'、'pr'、'merge'，或 null。 */
 export function detectCheckpoint(command) {
   if (typeof command !== 'string') return null;
@@ -51,9 +63,9 @@ export function detectCheckpoint(command) {
   if (hasCommentOperation(command)) return 'comment';
   if (GH_ISSUE_CLOSE.test(c)) return 'close';
   if (GH_PR_CREATE.test(c)) return 'pr';
-  if (GH_PR_MERGE.test(c)) return 'merge';
-  const mergeApi = c.match(GH_API_MERGE)?.[1];
-  if (mergeApi !== undefined && API_MERGE_WRITES.test(` ${mergeApi}`) && API_MERGE.test(mergeApi)) return 'merge';
+  // 合併：用 shellWords 看實際執行的程式與參數（merge-form.mjs），不用正規式比對整段文字（#1364 第 3 輪）。
+  // 准許的寫法與不准許的寫法都算合併（不准許的由 S2-10 的寫法檢查擋下）。只是文字提到合併的指令不算。
+  if (checkMergeForm(c).kind !== 'none') return 'merge';
   const api = c.match(GH_API)?.[1];
   if (api !== undefined && WRITES.test(` ${api}`)) {
     if (API_PULLS.test(api)) return 'pr';

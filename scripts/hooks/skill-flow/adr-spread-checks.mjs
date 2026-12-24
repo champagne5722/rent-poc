@@ -25,7 +25,8 @@ function gh(args, { cwd, env = process.env, deadline } = {}) {
 
 /** 正式用的 PR 查詢：回傳 { number, body, files: [{ path, status }] }。查不到丟 GithubUnavailable。 */
 export function ghFetchPr({ selector, repo = DEFAULT_REPO, cwd, env, deadline } = {}) {
-  const view = gh(['pr', 'view', ...(selector ? [selector] : []), '-R', repo, '--json', 'number,body'], { cwd, env, deadline });
+  // 沒有編號時不帶 -R：gh 會回「argument required when using the --repo flag」（#1364）
+  const view = gh(['pr', 'view', ...(selector ? [selector, '-R', repo] : []), '--json', 'number,body'], { cwd, env, deadline });
   const pages = gh(['api', `repos/${repo}/pulls/${view.number}/files`, '--paginate', '--slurp'], { cwd, env, deadline });
   const files = pages.flat().map((f) => ({ path: f.filename, status: f.status, previous_filename: f.previous_filename }));
   return { number: view.number, body: view.body ?? '', files };
@@ -76,7 +77,8 @@ export function createSpreadCheck({ fetchPr = ghFetchPr, fetchIssues = ghFetchIs
       let sawAdr = false;
       for (const op of ops) {
         const { selector, repo } = parseMergeTarget(op.text);
-        const opts = { selector, repo: repo ?? DEFAULT_REPO, cwd: op.cwd, deadline };
+        // 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 cd 之後的目錄（#1364）
+        const opts = { selector, repo: repo ?? DEFAULT_REPO, cwd, deadline };
         const pr = await fetchPr(opts);
         if (changedAdrIds(pr.files).length === 0) continue;
         sawAdr = true;

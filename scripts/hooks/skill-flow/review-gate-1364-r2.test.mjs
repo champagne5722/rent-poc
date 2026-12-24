@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { renderReview } from '../../ci/pr-review-core.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { GithubUnavailable } from './gh-lib.mjs';
-import { ReviewTargetError, createReviewCheck, ghFetchOwnContent, ghFetchPr, normalizePatch, parseMasterReview, resolveTarget, reviewEvidence, sameOwnContent } from './review-checks.mjs';
+import { ReviewTargetError, createReviewCheck, ghFetchOwnContent, ghFetchPr, normalizePatch, parseMasterReview, reviewEvidence, sameOwnContent } from './review-checks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const GATE = path.join(here, 'checkpoint-gate.mjs');
@@ -146,50 +146,6 @@ test('偵測：只是文字裡提到合併的指令不算，--disable-auto 與�
   for (const c of no) assert.equal(detectCheckpoint(c), null, c);
 });
 
-test('resolveTarget：編號、網址、分支可以查；沒有編號（目前分支）不帶 -R；變數、萬用字元、-R 沒有編號要擋下', () => {
-  assert.deepEqual(resolveTarget('gh pr merge 5 --merge'), { selector: '5', repo: null });
-  assert.deepEqual(resolveTarget('gh pr merge 5 -R a/b'), { selector: '5', repo: 'a/b' });
-  assert.deepEqual(resolveTarget('gh pr merge https://github.com/a/b/pull/9'), { selector: 'https://github.com/a/b/pull/9', repo: 'a/b' });
-  assert.deepEqual(resolveTarget('gh pr merge feature-x'), { selector: 'feature-x', repo: null });
-  assert.deepEqual(resolveTarget('gh pr merge --merge'), { selector: null, repo: null }, '沒有編號：不帶 -R，讓 gh 用目前分支找');
-  assert.deepEqual(resolveTarget('gh api repos/{owner}/{repo}/pulls/5/merge -X PUT'), { selector: '5', repo: null });
-  assert.deepEqual(resolveTarget('gh api repos/o/r/pulls/5/merge -X PUT'), { selector: '5', repo: 'o/r' });
-  for (const t of ['gh pr merge $N', 'gh pr merge "$N"', 'gh pr merge $(cat n)', 'gh pr merge `cat n`', 'gh api repos/o/r/pulls/$N/merge -X PUT', 'gh pr merge -R a/b', 'gh pr merge 1*']) {
-    assert.ok(resolveTarget(t).problem, t);
-  }
-});
-
-test('resolveTarget：同一個指令前面用 N=5 指定過的變數，編號算得出來；迴圈變數、算不出來的值、非數字不算', async () => {
-  const known = (text) => new Map([['N', { text, unknownAt: -1 }]]);
-  assert.deepEqual(resolveTarget('gh pr merge $N --merge', known('1234')), { selector: '1234', repo: null });
-  assert.deepEqual(resolveTarget('gh pr merge "${N}" --auto', known('7')), { selector: '7', repo: null });
-  assert.ok(resolveTarget('gh pr merge $N', new Map()).problem, '沒有指定過');
-  assert.ok(resolveTarget('gh pr merge $N', new Map([['N', { text: '5', unknownAt: 0 }]])).problem, '值算不出來');
-  assert.ok(resolveTarget('gh pr merge $N', known('feature-x')).problem, '不是數字');
-  assert.ok(resolveTarget('gh pr merge $N', known('5 6')).problem);
-  // 經過 findOperations：指定過的變數放行到查詢，迴圈變數與 $(…) 擋下
-  const seen = [];
-  const check = createReviewCheck({ fetchPr: ({ selector }) => (seen.push(selector), pr({ comments: [ci(ciBody(HEAD))] })), fetchOwnContent: () => same });
-  assert.equal((await check.evaluate(bash('N=1234; gh pr merge $N --auto --merge --subject "合併（PR $N）"'))).violation, false);
-  assert.deepEqual(seen, ['1234']);
-  assert.equal((await check.evaluate(bash('for n in 5 6; do gh pr merge $n; done'))).reason, 'review-target-unknown');
-  assert.equal((await check.evaluate(bash('N=$(gh pr list --json number -q .[0].number); gh pr merge $N'))).reason, 'review-target-unknown');
-});
-
-test('evaluate：解析不出目標時擋下並要求寫 PR 編號，不查 GitHub', async () => {
-  const check = createReviewCheck({
-    fetchPr: () => {
-      throw new Error('不得查');
-    },
-    fetchOwnContent: () => same,
-  });
-  for (const cmd of ['gh pr merge $N --merge', 'for n in 1 2; do gh pr merge $n; done', 'gh api repos/{owner}/{repo}/pulls/$N/merge -X PUT', 'gh pr merge -R a/b --merge']) {
-    const v = await check.evaluate(bash(cmd));
-    assert.deepEqual([v.violation, v.reason], [true, 'review-target-unknown'], cmd);
-    assert.match(v.message, /PR 編號/);
-  }
-});
-
 test('evaluate：gh 回找不到 PR（ReviewTargetError）擋下；連線失敗（GithubUnavailable）照原樣丟出，由 runCheck 放行', async () => {
   const notFound = createReviewCheck({
     fetchPr: () => {
@@ -197,7 +153,7 @@ test('evaluate：gh 回找不到 PR（ReviewTargetError）擋下；連線失敗�
     },
     fetchOwnContent: () => same,
   });
-  const v = await notFound.evaluate(bash('gh pr merge --merge'));
+  const v = await notFound.evaluate(bash('gh pr merge 5 --merge'));
   assert.deepEqual([v.violation, v.reason], [true, 'review-target-unknown']);
   const down = createReviewCheck({
     fetchPr: () => {
@@ -319,14 +275,15 @@ test('時間：gh 卡住時，一般合併與 --auto 都在 hook 的 10 秒內�
 const viewNoReview = JSON.stringify({ number: 5, state: 'OPEN', baseRefName: 'dev', headRefOid: HEAD, labels: [], comments: [], mergeCommit: null });
 const ghNoReview = `case "$*" in *"pr checks"*) echo '[{"name":"check","bucket":"pass","state":"SUCCESS"}]';; *"pr view"*) echo '${viewNoReview}';; *) exit 1;; esac`;
 
-test('CLI：for 與 if 裡的合併、變數編號、{owner}/{repo} 的 API 合併，沒有審查紀錄時都擋下', () => {
+test('CLI：沒有審查紀錄的合併擋下；寫法不准許的（迴圈、變數、gh api、沒有編號）由寫法檢查擋下', () => {
   const cases = [
-    ['for n in 5 6; do gh pr merge $n --merge; done', 'review-target-unknown'],
-    ['if true; then gh pr merge 5 --merge; fi', 'review-missing'],
-    ['N=5; gh pr merge $N --merge', 'review-missing'],
-    ['gh pr merge $N --merge', 'review-target-unknown'],
-    ['gh api repos/{owner}/{repo}/pulls/5/merge -X PUT', 'review-missing'],
-    ['gh pr merge --merge', 'review-missing'],
+    ['gh pr merge 5 --merge', 'review-missing'],
+    ['cd /tmp && gh pr merge 5 --auto --merge', 'review-missing'],
+    ['for n in 5 6; do gh pr merge 5 --merge; done', 'merge-form-compound'],
+    ['if true; then gh pr merge 5 --merge; fi', 'merge-form-compound'],
+    ['N=5; gh pr merge $N --merge', 'merge-form-selector'],
+    ['gh api repos/{owner}/{repo}/pulls/5/merge -X PUT', 'merge-form-api'],
+    ['gh pr merge --merge', 'merge-form-selector'],
   ];
   for (const [cmd, reason] of cases) {
     const r = runGate(bash(cmd), ghNoReview);
