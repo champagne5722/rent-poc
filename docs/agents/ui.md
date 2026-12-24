@@ -79,6 +79,7 @@
 5. 區塊（例如 `sidebar-07`）會裝到 `src/components/reui/blocks/`。只換內容，結構與樣式照原檔。沒有功能的項目拿掉。
 6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
+   - 指令前的檢查（S2-11，#1365）會擋下 `init`、`apply`、`add --overwrite`、`add --all`，以及不是專案固定版本的 shadcn（`shadcn@latest`、沒寫版本又不在專案內）。固定版本的 `add <元件>`、`info`、`docs`、`search`、`view`、`--dry-run`、`--diff` 照常可用。規則、判斷表、放行方式與已知漏掉的寫法在 `scripts/hooks/skill-flow/README.md` 的「擋下會整批蓋掉元件與設定的 shadcn 指令」。要在 repo 外的空白專案執行 `init` 或 `apply` 時，也會被擋下，由使用者寫 `[skip-flow]` 放行。
    - 實測（2026-12-24，`shadcn@4.24.1`，在 repo 外的副本）：在專用目錄執行 `shadcn apply <代碼> -c src/components/reui/official`，官方工具認不出框架，直接停止，不改任何檔。
    - 替專用目錄補上框架標記後，同一個指令會改寫共用的 `src/lib/utils.ts`，並留下 `node_modules/` 與 `package-lock.json`。換樣式時，23 個元件檔改了 18 個。
 
