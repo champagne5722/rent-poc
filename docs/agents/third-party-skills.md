@@ -45,7 +45,7 @@
 | B3 | 沒有範圍的 `Bash`、`Bash()`、`Bash(*)` | 算（預先核准任意指令） |
 | B4 | `antd` 加下列子指令之一：`info`、`doc`、`demo`、`token`、`semantic`、`design.md`、`list`、`changelog`、`usage`、`lint`、`doctor`、`env` | 不算 |
 | B5 | 其他 `antd` 子指令：`migrate`、`setup`（寫設定）、`upgrade`、`bug`、`bug-cli`、`mcp`，或沒有子指令 | 算 |
-| B6 | `which <字面的指令名稱>`，名稱第一個字元不是 `-` | 不算。`which *`、`which antd*`、多個參數、`which -a` 都算 |
+| B6 | `which <字面的指令名稱>`，名稱第一個字元不是 `-`。名稱後面可以接結尾的 ` *` 或 `:*`（程式先去掉結尾的萬用字元，再數名稱，所以 `which antd *` 與 `which antd:*` 和 `which antd` 同樣判成不算） | 不算。`which *`、`which antd*`、寫出兩個以上的名稱（`which antd foo`）、`which -a` 都算 |
 | B7 | 指令含 shell 特殊字元：管線符號、分號、`&`、`$`、反引號、括號、引號、重新導向、`=`（變數設定）、中間的 `*` | 算（看不懂） |
 | B8 | 第一個字後面直接接萬用字元，例如 `np*`、`npm*`、`git*`、`antd*` | 算（不是完整的字） |
 | B9 | 其他任何指令，包括 `npm run`、`npx --no-install`、`git status`、`git diff`，以及 `pipx run`、`uv run`、`docker run`、`curl`、`bunx`、`pnpm dlx`、`bash -c`、`node`、`python3`、帶路徑的指令 | 算 |
@@ -55,7 +55,7 @@
 
 `antd` 的子指令清單依據：電腦上 `antd` 6.7.0 的 `--help` 與原始碼（`@ant-design/cli` 的 `dist/index.js`）。B4 的子指令只讀本機資料、掃描專案，或讀本機的 npm 設定。`antd` 每次執行另有每日一次的版本檢查，只讀 npm registry 的最新版本號，不下載、不執行，不影響判斷。
 
-`migrate` 列在 B5 的原因：它的說明寫「optional auto-fix」，`--confirm` 的說明寫「Confirm auto-fix (required with --apply)」（`dist/index.js` 第 19684 行）。但是 6.7.0 的程式碼沒有讀取 `--confirm`，`--apply` 呼叫的 `formatApplyPrompt`（第 19550 行）只產生提示，沒有寫檔，`antd` 的 SKILL.md 第 123 行也寫「does not modify files」。所以查不到確定會改檔的依據。先列出，由使用者決定要不要縮小或拿掉。
+`migrate` 列在 B5 的原因：它的說明寫「optional auto-fix」，`--confirm` 的說明寫「Confirm auto-fix (required with --apply)」（`dist/index.js` 第 19684 行）。但是 6.7.0 的程式碼沒有讀取 `--confirm`，`--apply` 呼叫的 `formatApplyPrompt`（第 19550 行）只產生提示，沒有寫檔，`antd` 的 SKILL.md 第 123 行也寫「does not modify files」。所以查不到確定會改檔的依據。先列出，之後要縮小或拿掉時再改。
 
 ## 更新第三方 Skill 的步驟
 

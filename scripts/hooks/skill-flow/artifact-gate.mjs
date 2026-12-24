@@ -6,8 +6,8 @@
 // 逾時由 Claude Code 的 timeout 終止行程，視為放行，此時無法留紀錄。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_DOCUMENT_PATTERNS, decideArtifacts, detectIssueCreate, isCodeFile, readLoads, roleOf } from './artifact-gate-lib.mjs';
-import { createBasisLineCheck } from './basis-line-checks.mjs';
+import { DEFAULT_DOCUMENT_PATTERNS, decideArtifacts, isCodeFile, readLoads, roleOf } from './artifact-gate-lib.mjs';
+import { createBasisLineCheck, mayCreateIssue } from './basis-line-checks.mjs';
 import { runCheck } from './check-lib.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
@@ -57,7 +57,8 @@ export async function main(env = process.env) {
     });
     // S2-05（#681）：to-spec、to-tickets 建的 issue，本文必須有「依據的決定：」那一行。
     // 先於下面的紀錄執行，讓既有的「最後一筆是 artifact 紀錄」的讀法不變。
-    if (event.tool_name === 'Bash' && detectIssueCreate(event.tool_input?.command)) {
+    // 前提用 S2-05 自己的辨識（#1413：函式、迴圈裡的開票也認得）。找開票的程式出錯時照樣交給 runCheck，不讓例外跳過後面的檢查。
+    if (mayCreateIssue(event)) {
       const r = await runCheck(createBasisLineCheck(), event, map, { env });
       if (r.action === 'block' && !consumeSkipFlow(logDir, event, HOOK, { reason: r.reason, check: 'S2-05' })) {
         process.stderr.write(`${r.message}\n`);

@@ -18,7 +18,7 @@ const DOC = path.join(repoRoot, 'docs/agents/third-party-skills.md');
 const skillMd = (header = '', body = '本文。\n') => `---\nname: x\ndescription: 測試\n${header}---\n\n${body}`;
 // 測試的暫時倉庫也清掉 GIT_ 開頭的環境變數，避免動到真的索引。
 const git = (root, ...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: cleanGitEnv() });
-const gitCommit = (root, msg = 'i') => git(root, '-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', msg);
+const gitCommit = (root, msg = 'i') => git(root, '-c', 'user.email=a@b', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', msg);
 
 /** 在暫時的 git 倉庫寫出 .claude/skills/<名稱>/<檔案>。回傳 root。 */
 function makeRoot(skills, { gitignore } = {}) {
@@ -188,7 +188,7 @@ const ROWS = {
   B3: { flagged: ['Bash', 'Bash()', 'Bash(*)', 'Bash( )'] },
   B4: { ok: ['Bash(antd info*)', 'Bash(antd demo*)', 'Bash(antd semantic*)', 'Bash(antd token*)', 'Bash(antd design.md*)', 'Bash(antd doc*)', 'Bash(antd lint *)', 'Bash(antd usage*)', 'Bash(antd list*)', 'Bash(antd changelog*)', 'Bash(antd env*)', 'Bash(antd doctor*)'] },
   B5: { flagged: ['Bash(antd migrate*)', 'Bash(antd setup*)', 'Bash(antd upgrade*)', 'Bash(antd bug*)', 'Bash(antd bug-cli*)', 'Bash(antd mcp*)', 'Bash(antd*)', 'Bash(antd *)'] },
-  B6: { ok: ['Bash(which antd)', 'Bash(which node.js)'], flagged: ['Bash(which *)', 'Bash(which antd*)', 'Bash(which antd foo)', 'Bash(which -a)', 'Bash(which --version)', 'Bash(which -)'] },
+  B6: { ok: ['Bash(which antd)', 'Bash(which node.js)', 'Bash(which antd *)', 'Bash(which antd:*)'], flagged: ['Bash(which *)', 'Bash(which antd*)', 'Bash(which antd foo)', 'Bash(which -a)', 'Bash(which --version)', 'Bash(which -)'] },
   B7: { flagged: ['Bash(foo | sh)', 'Bash(a; b)', 'Bash($(x))', 'Bash(which antd && rm x)', 'Bash(antd info > x)', 'Bash(which `x`)', 'Bash(which "antd")', 'Bash(FOO=1 which antd)', 'Bash(antd in*fo)', "Bash(which 'antd')"] },
   B8: { flagged: ['Bash(np*)', 'Bash(npm*)', 'Bash(git*)', 'Bash(an*)', 'Bash(which*)', 'Bash(antd*)'] },
   B9: { flagged: ['Bash(npm run lint)', 'Bash(npm run lint *)', 'Bash(npm run --prefix *)', 'Bash(npx --no-install shadcn *)', 'Bash(npx --no-install -- *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git difftool)', 'Bash(pipx run foo)', 'Bash(uv run foo)', 'Bash(docker run x)', 'Bash(curl https://example.com/x.sh)', 'Bash(bunx x)', 'Bash(pnpm dlx x)', 'Bash(bash -c x)', 'Bash(node x.js)', 'Bash(python3 x.py)', 'Bash(/usr/bin/curl x)', 'Bash(env FOO=1 x)'] },

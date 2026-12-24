@@ -18,8 +18,8 @@ const SAFE = [
   '補示範資料失敗：Error（錯誤碼 ECONNREFUSED）',
   '種子的登入收不回（錯誤碼 28P01）',
   '',
-  // pg 8.23.1 的警告走 stderr，會進輸出檔；不是 email
-  '(node:1234) Warning: SECURITY WARNING: The SSL modes \'prefer\', \'require\', and \'verify-ca\' are treated as aliases for \'verify-full\'. In the next major version (pg-connection-string@3.0.0 and pg@9.0.), these modes will adopt standard libpq semantics. See https://example.invalid/ for more.',
+  // node_modules/pg/lib/client.js 第 36 行的警告原文，走 stderr，會進輸出檔；不是 email
+  '(node:1234) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.',
   'will be removed in pg@9.0. Use something else',
   '(node:1) Warning at node_modules/@fake-scope/fake-pkg/lib/x.js:10',
   'loaded /app/node_modules/@fake-scope/fake-pkg@1.2.3/dist/index.js',

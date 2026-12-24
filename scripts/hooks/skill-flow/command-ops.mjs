@@ -252,7 +252,7 @@ export function readExisting(file, ctx = {}) {
 }
 
 /**
- * 找出每個受檢查的操作。classify(陳述文字) 回傳操作種類或 null。
+ * 找出每個受檢查的操作。classify(陳述文字, 陳述) 回傳操作種類或 null。陳述是 splitStatements 的項目（#1413：呼叫端用它判斷位置）。
  * 回傳 [{ kind, text, heredoc, cwd, written, vars, piped }]。
  * cwd：這個操作執行時的目錄，依前面的 cd 或 pushd 推算（參數含變數或 ~ 時不更新）。
  * written：同一個指令前面寫入的檔案（絕對路徑到內容），內文檔案讀得到時以它為準。
@@ -295,7 +295,7 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
     const varsBefore = frames.length > 0 ? new Map(vars) : null;
     const writtenBefore = frames.length > 0 ? new Map(written) : null;
     const ctx = { cwd: dir, readFile, written, vars, cache, heredoc: st.heredoc, piped: st.pipedFrom };
-    const kind = classify(text);
+    const kind = classify(text, st);
     if (kind) {
       ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, written: new Map(written), vars: new Map(vars), cache, piped: st.pipedFrom });
       assigning = null;

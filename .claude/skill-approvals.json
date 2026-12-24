@@ -16,7 +16,7 @@
         {
           "kind": "pre-approved",
           "text": "Bash(antd migrate*)",
-          "reason": "SKILL.md 第 121 到 123 行用 antd migrate 查遷移清單，第 123 行寫 --apply 不會改檔。antd 6.7.0 的 dist/index.js 第 19684 行把 migrate 描述為「optional auto-fix」，--confirm 的說明是「Confirm auto-fix (required with --apply)」；但這份程式沒有讀取 --confirm，--apply 呼叫的 formatApplyPrompt（第 19550 行）只產生提示、沒有寫檔，所以查不到確定會改檔的依據。先列出，由使用者決定要不要縮小或拿掉。本專案已經是 antd v6，只在大版本升級時才會用到。"
+          "reason": "SKILL.md 第 118、121 行用 antd migrate 查遷移清單，第 124 行是 --apply，第 123 行的說明寫 --apply 不會改檔。antd 6.7.0 的 dist/index.js 第 19684 行把 migrate 描述為「optional auto-fix」，--confirm 的說明是「Confirm auto-fix (required with --apply)」；但這份程式沒有讀取 --confirm，--apply 呼叫的 formatApplyPrompt（第 19550 行）只產生提示、沒有寫檔，所以查不到確定會改檔的依據。先列出，之後要縮小或拿掉時再改。本專案已經是 antd v6，只在大版本升級時才會用到。"
         }
       ]
     },
