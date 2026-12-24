@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { authHeadersFor, basicAuthHeader, contractToEffectFlow, EXHAUSTED, REFILL_FLOOR, REFILL_TARGET, lowKinds, refillLines, signableContracts, NO_ACCOUNT, failedItems, isPdf, parseOtpCode, parseSignLink, quickSign, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signaturePngBase64, signingContractIds } from './demo-acceptance-core.mjs';
+import { acceptanceOutcome, authHeadersFor, basicAuthHeader, contractToEffectFlow, unverifiedItems, EXHAUSTED, REFILL_FLOOR, REFILL_TARGET, lowKinds, refillLines, signableContracts, NO_ACCOUNT, failedItems, isPdf, parseOtpCode, parseSignLink, quickSign, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signaturePngBase64, signingContractIds } from './demo-acceptance-core.mjs';
 
 const row = (to, code) => `<tr><td>10:00</td><td>${to}</td><td>login</td><td>${code}</td></tr>`;
 
@@ -349,6 +349,8 @@ function fakeSite({ drafts = [{ id: 'C1', status: 'draft', review_delivered_on: 
     now: () => state.now,
     sleep: async (ms) => { state.now += ms; state.sleeps += 1; if (state.pending > 0 && --state.pending === 0) state.signed += 1; },
     meta: async () => ({ status: 200, body: { data: { mock } } }),
+    // #1445：送簽前查額度。預設是往回 24 小時用了 3 份，低於門檻
+    quota: async () => ({ status: 200, body: { data: { applicable: true, used: 3, limit: 20, automation_threshold: 12, next_release_at: null, release_times: [] } } }),
     listContracts: async () => drafts,
     send: async (id) => { state.sent.push(id); state.status = 'awaiting'; return { status: 200, body: { data: { id } } }; },
     getSignLink: async () => {
@@ -578,8 +580,133 @@ test('refillLines：摘要只有份數與類別，低於下限時寫出會啟動
 test('驗收腳本：份數用 onRemaining 收集，結束時只在可啟動補資料的那次執行寫出 refill=true；不自己呼叫 GitHub API', () => {
   const script = readFileSync(new URL('./demo-acceptance.mjs', import.meta.url), 'utf8');
   assert.match(script, /onRemaining:/);
-  assert.match(script, /lowKinds\(/);
+  // 低於下限的判斷在 acceptanceOutcome（用 lowKinds，#1445 起結束碼也在那裡判斷）
+  assert.match(script, /acceptanceOutcome\(/);
   assert.match(script, /DEMO_REFILL_ALLOWED/);
   assert.match(script, /GITHUB_OUTPUT/);
   assert.doesNotMatch(script, /api\.github\.com|dispatches|gh api|actions\/workflows/);
+});
+
+// ---- #1445：點點簽沙盒每 24 小時只能建 20 個任務，自動流程保留額度給人 ----
+
+const quotaOf = (data, status = 200) => async () => ({ status, body: status === 200 ? { data } : { error: '查不到電子簽署服務的任務額度，請稍後再試' } });
+// 由舊到新每一份的釋出時間（UTC）。第 i 份在 2026-12-24T20:00Z 之後 i 小時釋出
+const releases = (n) => Array.from({ length: n }, (_, i) => new Date(Date.parse('2026-12-24T20:00:00Z') + i * 3600_000).toISOString());
+const sandboxQuota = (used) => ({ applicable: true, used, limit: 20, automation_threshold: 12, next_release_at: used >= 20 ? releases(used)[used - 20] : null, release_times: releases(used) });
+
+test('contractToEffectFlow：已用數低於門檻時照舊送簽', async () => {
+  const { steps, state } = fakeSite({ overrides: { quota: quotaOf(sandboxQuota(11)) } });
+  const out = await contractToEffectFlow(steps);
+  assert.deepEqual(state.sent, ['C1']);
+  assert.equal(out.notVerified, undefined);
+});
+
+test('contractToEffectFlow：達到門檻時不呼叫送簽，回「這次沒驗」並寫已用幾份、門檻幾份與最早可再驗的台北時間', async () => {
+  const seen = [];
+  const { steps, state } = fakeSite({ overrides: { quota: quotaOf(sandboxQuota(14)), onRemaining: (n) => seen.push(n) } });
+  const out = await contractToEffectFlow(steps);
+  assert.deepEqual(state.sent, []);
+  assert.match(out.notVerified, /已建立 14 份/);
+  assert.match(out.notVerified, /門檻 12 份/);
+  // 要降到 11 份需要釋出 3 份：第 3 份在 2026-12-24T22:00Z（台北 12/25 06:00）
+  assert.match(out.notVerified, /最早可在 2026\/12\/25 06:00（台北時間）之後再驗/);
+  // 沒送簽就不數份數：「這次沒驗」不啟動補示範資料
+  assert.deepEqual(seen, []);
+});
+
+test('contractToEffectFlow：查不到額度時不送簽，同樣是「這次沒驗」', async () => {
+  for (const quota of [quotaOf(null, 502), quotaOf({ applicable: false }), quotaOf({ applicable: true, used: 1 }), async () => { throw new Error('連線失敗'); }]) {
+    const { steps, state } = fakeSite({ overrides: { quota } });
+    const out = await contractToEffectFlow(steps);
+    assert.deepEqual(state.sent, []);
+    assert.match(out.notVerified, /查不到點點簽沙盒的任務額度/);
+  }
+  // 沒有 quota 這一步（舊的呼叫端）也一樣不送簽
+  const { steps, state } = fakeSite();
+  delete steps.quota;
+  assert.match((await contractToEffectFlow(steps)).notVerified, /查不到/);
+  assert.deepEqual(state.sent, []);
+});
+
+test('contractToEffectFlow：接著簽「簽署中」的合約時不建新任務，不查額度', async () => {
+  const { steps, state } = fakeSite({ drafts: [{ id: 'C1', status: 'awaiting_tenant' }], overrides: { quota: async () => { throw new Error('不該查額度'); } } });
+  const out = await contractToEffectFlow(steps);
+  assert.equal(out.notVerified, undefined);
+  assert.deepEqual(state.sent, []);
+});
+
+test('contractToEffectFlow：送簽被點點簽以 over_task_usage 擋下時是「這次沒驗」並寫原因；其他送簽失敗仍是失敗', async () => {
+  const blocked = fakeSite({ overrides: { send: async () => ({ status: 429, body: { error: '點點簽測試環境每 24 小時最多送出 20 份，目前已用完，最早可在 2026/12/25 04:18（台北時間）之後再送簽', code: 'task_quota_exceeded' } }) } });
+  const out = await contractToEffectFlow(blocked.steps);
+  assert.match(out.notVerified, /點點簽拒絕建立任務/);
+  assert.match(out.notVerified, /2026\/12\/25 04:18/);
+  // 舊版網站把它包成 502 加原始回應
+  const legacy = fakeSite({ overrides: { send: async () => ({ status: 502, body: { error: '點點簽 API /v1/sign_tasks 失敗（403）：{"error_code":403032,"error_key":"over_task_usage"}' } }) } });
+  assert.match((await contractToEffectFlow(legacy.steps)).notVerified, /任務額度已用完/);
+  const other = fakeSite({ overrides: { send: async () => ({ status: 502, body: { error: '點點簽 API /v1/sign_tasks 失敗（500）：{}' } }) } });
+  await assert.rejects(contractToEffectFlow(other.steps), /送簽回應 502/);
+});
+
+test('contractToEffectFlow：403032 只是別的數字的一部分時不算額度用完（與 src 的 isOverTaskUsage 一致）', async () => {
+  for (const text of ['點點簽 API 失敗（500）：訂單 24030320 逾時', '點點簽 API 失敗（500）：第 1403032 筆']) {
+    const site = fakeSite({ overrides: { send: async () => ({ status: 502, body: { error: text } }) } });
+    await assert.rejects(contractToEffectFlow(site.steps), /送簽回應 502/);
+  }
+  const exact = fakeSite({ overrides: { send: async () => ({ status: 502, body: { error: '點點簽 API 失敗（403）：error_code 403032' } }) } });
+  assert.match((await contractToEffectFlow(exact.steps)).notVerified, /任務額度已用完/);
+});
+
+test('runCheck：回 { notVerified } 時是「這次沒驗」，不算通過也不算失敗；依賴它的項目同樣是「這次沒驗」', async () => {
+  const results = [];
+  await runCheck(results, '點點簽沙盒：簽完到合約生效', async () => ({ notVerified: '已建立 14 份，達到門檻 12 份' }));
+  await runCheck(results, '案件生命週期：入住點交', async () => {}, { requires: ['點點簽沙盒：簽完到合約生效'] });
+  await runCheck(results, '案件生命週期：退租到結案', async () => {}, { requires: ['點點簽沙盒：簽完到合約生效', '案件生命週期：入住點交'] });
+  await runCheck(results, '登入', async () => {});
+  assert.deepEqual(results.map((r) => [r.ok, Boolean(r.unverified)]), [[false, true], [false, true], [false, true], [true, false]]);
+  assert.match(results[1].detail, /簽完到合約生效/);
+  assert.deepEqual(failedItems(results), []);
+  assert.deepEqual(unverifiedItems(results), ['點點簽沙盒：簽完到合約生效', '案件生命週期：入住點交', '案件生命週期：退租到結案']);
+});
+
+test('runCheck：前置項目有失敗也有沒驗時，相依的項目算失敗', async () => {
+  const results = [];
+  await runCheck(results, 'A', async () => ({ notVerified: 'x' }));
+  await runCheck(results, 'B', async () => { throw new Error('壞了'); });
+  await runCheck(results, 'C', async () => {}, { requires: ['A', 'B'] });
+  assert.equal(results[2].ok, false);
+  assert.equal(results[2].unverified, undefined);
+  assert.deepEqual(failedItems(results), ['B', 'C']);
+});
+
+test('renderSummary：總結句分開寫通過、失敗、這次沒驗；有沒驗時不寫「全部通過」，表格寫「這次沒驗」與原因', () => {
+  const results = [
+    { name: '登入', ok: true, detail: '', ms: 1000 },
+    { name: '點點簽沙盒：簽完到合約生效', ok: false, unverified: true, detail: '已建立 14 份，達到門檻 12 份', ms: 0 },
+    { name: '案件生命週期：入住點交', ok: false, unverified: true, detail: '依賴的項目這次沒驗', ms: 0 },
+  ];
+  const md = renderSummary(results, 'o');
+  assert.match(md, /結果：通過 1 項，失敗 0 項，這次沒驗 2 項/);
+  assert.doesNotMatch(md, /全部通過/);
+  assert.match(md, /簽完到合約生效 \| 這次沒驗 \|.*達到門檻 12 份/);
+  assert.match(md, /這次沒驗的項目：/);
+  assert.doesNotMatch(md, /失敗項目：/);
+  const mixed = renderSummary([...results, { name: '地圖', ok: false, detail: '逾時', ms: 1 }], 'o');
+  assert.match(mixed, /通過 1 項，失敗 1 項，這次沒驗 2 項/);
+  assert.match(mixed, /失敗項目：\n- 地圖/);
+});
+
+test('acceptanceOutcome：只有「這次沒驗」而沒有失敗時結束碼 0（自動部署不回報失敗），也不啟動補示範資料；有失敗時照舊', () => {
+  const unverifiedOnly = [{ name: 'a', ok: true }, { name: 'b', ok: false, unverified: true }];
+  assert.deepEqual(acceptanceOutcome(unverifiedOnly, {}, { allowed: true }), { exitCode: 0, refill: false });
+  const failed = [...unverifiedOnly, { name: 'c', ok: false }];
+  assert.equal(acceptanceOutcome(failed, {}, { allowed: true }).exitCode, 1);
+  // 份數低於下限時照舊啟動補資料（份數只在真的送簽或合約用完時才記）
+  assert.deepEqual(acceptanceOutcome(failed, { contracts: 0 }, { allowed: true }), { exitCode: 1, refill: true });
+  assert.equal(acceptanceOutcome(unverifiedOnly, { contracts: 0 }, { allowed: false }).refill, false);
+});
+
+test('驗收腳本：送簽前查額度（/api/signing-quota），結束碼與補資料用 acceptanceOutcome 判斷', () => {
+  const script = readFileSync(new URL('./demo-acceptance.mjs', import.meta.url), 'utf8');
+  assert.match(script, /quota: async \(\) => asJson\(await apiGet\(page, '\/api\/signing-quota'\)\)/);
+  assert.match(script, /acceptanceOutcome\(/);
 });

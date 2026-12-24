@@ -1,6 +1,6 @@
-import ListPageSkeleton from '@/components/page/ListPageSkeleton';
+import CaseListPage from '@/components/case-list/CaseListPage';
 
-// 案件列表載入中：顯示骨架畫面，不整頁轉圈（MIL-184）。案件列表的頁首沒有主要動作，所以骨架也不畫。
+// 案件列表載入中（MIL-184、#1392）：官方外框裡的骨架列，標題與說明照常，不整頁轉圈。
 export default function Loading() {
-  return <ListPageSkeleton withAction={false} />;
+  return <CaseListPage status="loading" />;
 }

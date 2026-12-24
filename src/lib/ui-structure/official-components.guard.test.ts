@@ -42,8 +42,8 @@ describe('外框照官方的 sidebar-07', () => {
     'nav-projects.tsx': { added: [], left: ['aria-expanded:bg-muted', 'group-data-[collapsible=icon]:hidden', 'sr-only', 'text-sidebar-foreground/70', 'w-fit'] },
     // 登出失敗時，在選單裡寫出原因
     'nav-user.tsx': { added: ['px-2', 'text-destructive'], left: [] },
-    // 拿掉組織切換的選單：一個帳號只有一個組織
-    'team-switcher.tsx': { added: [], left: ['bg-transparent', 'border', 'data-[state=open]:bg-sidebar-accent', 'data-[state=open]:text-sidebar-accent-foreground', 'gap-2', 'ml-auto', 'p-2', 'rounded-md', 'size-4', 'size-6', 'text-muted-foreground', 'w-fit'] },
+    // 切換的選單換成切換身分（#1392）：選項沒有各自的標誌，也沒有「新增」那一項
+    'team-switcher.tsx': { added: [], left: ['bg-transparent', 'border', 'rounded-md', 'size-4', 'size-6'] },
     // 內容區自己捲動，頁首與側欄不跟著捲；三個灰色佔位塊換成真的內容
     'page.tsx': {
       added: ['focus-visible:ring-3', 'focus-visible:ring-inset', 'focus-visible:ring-ring/50', 'h-svh', 'min-h-0', 'min-h-full', 'min-w-0', 'outline-none', 'overflow-hidden', 'overflow-y-auto', 'overscroll-y-contain'],

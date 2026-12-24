@@ -44,8 +44,8 @@ export const RULES = [
   { name: 'hooks', category: HARNESS, test: /^scripts\/hooks\// },
   { name: 'pr-review-scripts', category: HARNESS, test: /^scripts\/ci\/(pr-review[^/]*|review-deps\/.*)$/ },
   { name: 'docs-agents', category: HARNESS, test: /^docs\/agents\// },
-  { name: 'root-harness', category: HARNESS, test: /^(AGENTS\.md|CLAUDE\.md|\.mcp\.json|skills-lock\.json|\.diagram-design(\/.*)?)$/ },
-  { name: 'harness-workflows', category: HARNESS, test: /^\.github\/(workflows\/(skill-flow-check|pr-review)\.yml|pr-review-prompt\.md)$/ },
+  { name: 'root-harness', category: HARNESS, test: /^(AGENTS\.md|CLAUDE\.md|\.mcp\.json|skills-lock\.json|project\.yaml|\.diagram-design(\/.*)?)$/ },
+  { name: 'harness-workflows', category: HARNESS, test: /^\.github\/(workflows\/(skill-flow-check|pr-review|pm-gate)\.yml|pr-review-prompt\.md)$/ },
   // 後台程式的目錄與根目錄的設定檔。明確登記，讓「根目錄項目都有登記」的測試能分辨它們與預設。
   { name: 'code-roots', category: CODE, test: /^(src|eslint-rules|scripts|db|\.github|public|deploy|e2e)\// },
   { name: 'root-config', category: CODE, test: /^(\.dockerignore|\.env\.example|\.gitignore|Dockerfile|eslint\.config\.mjs|next\.config\.ts|package-lock\.json|package\.json|components\.json|playwright\.config\.ts|postcss\.config\.mjs|tsconfig\.json|vitest\.config\.ts|vitest\.setup\.ts)$/ },

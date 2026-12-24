@@ -1,18 +1,17 @@
-import type { ListColumn, ListTableData, ListTableRow } from '@/components/reui/templates/list-table';
+import type { ListTableData } from '@/components/reui/templates/list-table';
 import type { PrototypeTemplateProps } from '@/components/reui/templates/PrototypeTemplate';
-import { CASE_STATUS_CLASS, CASE_STATUS_CLASS_LABEL, type CaseListRow } from '@/lib/case-list/row';
-import { SPINE_STEP_LABELS } from '@/lib/case-model/labels';
-import { SPINE_STEPS, type CaseKind, type CaseState, type SpineStep } from '@/lib/case-model';
+import { CASE_STATUS_CLASS, type CaseListRow } from '@/lib/case-list/row';
+import { CASE_LIST_ERROR_TEXT, CASE_LIST_HEADING, caseTables as sharedCaseTables } from '@/lib/case-list/tables';
+import type { CaseKind, CaseState, SpineStep } from '@/lib/case-model';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
-import { NAV_LABEL } from '@/lib/nav/labels';
-import { statusPresentation, statusValues } from '@/lib/status-presentation';
+import { statusPresentation } from '@/lib/status-presentation';
 import { demoShellView } from './demo-shell';
 import { DEMO_STATES } from './demo-state';
 import { FORM_SITUATIONS, formSituationOf } from './prototype-form-situations';
 
 // 案件列表的原型（#1222）：給使用者點著確認畫面與操作，資料全是假的，不讀資料庫。
 // 依據：使用者 2026-12-23「你要做畫面先做 prototype 給我，我看好沒問題你再串接」。
-// caseTables 吃的是案件列表現有的列（CaseListRow）；確認後串接時，把假資料換成資料庫的列，畫面不重做。
+// 表格資料和正式的案件列表同一份（lib/case-list/tables.ts 的 caseTables，#1392），這裡只有假資料、狀況與原型標示。
 // 種類、狀態、步驟的名稱取自系統現有的定義，不另寫。
 
 /** 原型的根目錄。正式頁的網址接在後面就是它在原型裡的位置（例如 /properties/new）。 */
@@ -94,73 +93,8 @@ export const longCases = (): CaseListRow[] =>
     return { ...row, id: `long-${i + 1}`, title: `桃園市中壢區中央西路二段 30 巷 12 弄 ${i + 1} 號 15 樓之 10（含地下二層平面車位編號 ${i + 101} 與屋頂儲藏室）`, host: `${row.host}股份有限公司桃園中壢服務中心` };
   });
 
-const caseLabel = (state: CaseState) => statusPresentation('case', state).label;
-const STATES = statusValues('case') as readonly CaseState[];
-const KINDS = statusValues('caseKind') as readonly CaseKind[];
-
-const COLUMNS: readonly ListColumn[] = [
-  { key: 'title', label: '物件', kind: 'title' },
-  { key: 'kind', label: '案件種類', kind: 'text' },
-  { key: 'state', label: '狀態', kind: 'status', order: STATES.map(caseLabel) },
-  { key: 'progress', label: '到簽約的進度', kind: 'text' },
-  { key: 'host', label: '主辦', kind: 'text', hidden: true },
-  { key: 'termEnd', label: '迄日', kind: 'date', hidden: true },
-];
-
-const stepText = (row: CaseListRow) => (row.blockedBy.length > 0 ? `等${row.blockedBy.join('、')}生效` : SPINE_STEP_LABELS[row.step]);
-
-/**
- * 步驟欄照底層的步驟排序，和正式的案件列表相同（components/case-list/CaseListNext.tsx 的 SPINE_STEPS.indexOf）：
- * 被擋住的列寫「等…生效」，和它底層的步驟排在同一個位置。
- */
-function columnsOf(rows: readonly CaseListRow[]): ListColumn[] {
-  const order = SPINE_STEPS.map((step) => [SPINE_STEP_LABELS[step], ...new Set(rows.filter((r) => r.step === step && r.blockedBy.length > 0).map(stepText))]);
-  return [...COLUMNS.slice(0, 3), { key: 'step', label: '步驟', kind: 'text', order }, ...COLUMNS.slice(3)];
-}
-
-const tableRow = (row: CaseListRow): ListTableRow => ({
-  id: row.id,
-  href: pageHref(row.id),
-  values: {
-    title: row.title,
-    kind: statusPresentation('caseKind', row.kind).label,
-    state: statusPresentation('case', row.state),
-    step: stepText(row),
-    progress: row.progress.total > 0 ? `簽約 ${row.progress.done}/${row.progress.total}` : undefined,
-    host: row.host,
-    termEnd: row.termEnd ?? undefined,
-    keywords: row.keywords,
-  },
-});
-
-/** 三個檢視：進行中（未開始加進行中，預設）、全部、已結束。 */
-export function caseTables(cases: readonly CaseListRow[]): ListTableData[] {
-  const table = (id: string, label: string, emptyText: string, keep: (row: CaseListRow) => boolean): ListTableData => {
-    const rows = cases.filter(keep);
-    const kept = STATES.filter((state) => keep({ statusClass: CASE_STATUS_CLASS[state] } as CaseListRow));
-    return {
-      id,
-      label,
-      columns: columnsOf(rows),
-      rows: rows.map(tableRow),
-      facets: [
-        { key: 'state', label: '狀態', options: kept.map(caseLabel) },
-        { key: 'kind', label: '案件種類', options: KINDS.map((kind) => statusPresentation('caseKind', kind).label) },
-        { key: 'host', label: '主辦', options: [...new Set(rows.map((row) => row.host))] },
-      ],
-      search: { label: '搜尋物件、案件種類或當事人', placeholder: '物件或當事人', keys: ['title', 'keywords'] },
-      emptyText,
-      noMatchText: '找不到符合的案件。換個關鍵字，或清除篩選。',
-      hiddenUnit: '件',
-      sort: { key: 'termEnd', direction: 'asc' },
-    };
-  };
-  return [
-    table('active', CASE_STATUS_CLASS_LABEL.in_progress, '沒有進行中的案件。按「新增案件」建立第一件。', (row) => row.statusClass !== 'ended'),
-    table('all', '全部', '還沒有案件。按「新增案件」建立第一件。', () => true),
-    table('ended', CASE_STATUS_CLASS_LABEL.ended, '還沒有結束的案件。', (row) => row.statusClass === 'ended'),
-  ];
-}
+/** 三個檢視：進行中（未開始加進行中，預設）、全部、已結束。和正式的案件列表同一份（lib/case-list/tables.ts），每一列留在原型裡。 */
+export const caseTables = (cases: readonly CaseListRow[]): ListTableData[] => sharedCaseTables(cases, pageHref);
 
 /** 原型可以切換的狀況。 */
 const SITUATIONS = [
@@ -198,8 +132,8 @@ export function casesPrototype(param: string | string[] | undefined, listRow: (r
   const cases = (current === 'long' ? longCases() : state ? [] : PROTOTYPE_CASES).map(listRow);
   const createCurrent = creating === undefined ? '' : (formSituationOf(creating));
   return {
-    title: NAV_LABEL.cases,
-    description: '每件案件進行到哪一步，被什麼擋住，在這裡一次看完。',
+    title: CASE_LIST_HEADING.title,
+    description: CASE_LIST_HEADING.description,
     mark: PROTOTYPE_MARK,
     shell: prototypeShell(),
     situations: [
@@ -209,7 +143,7 @@ export function casesPrototype(param: string | string[] | undefined, listRow: (r
     list: {
       tables: caseTables(cases),
       action: { label: '新增案件', href: NEW_CASE_HREF },
-      status: state === 'loading' ? { kind: 'loading' } : state === 'error' ? { kind: 'error', text: '案件讀取失敗。請重新載入，仍然讀不到時請聯絡管理員。', retry: { label: '重新載入', href: CASES_PROTOTYPE_HREF } } : undefined,
+      status: state === 'loading' ? { kind: 'loading' } : state === 'error' ? { kind: 'error', text: CASE_LIST_ERROR_TEXT, retry: { label: '重新載入', href: CASES_PROTOTYPE_HREF } } : undefined,
     },
   };
 }

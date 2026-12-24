@@ -19,7 +19,7 @@ import { BellIcon, BriefcaseBusinessIcon, GalleryVerticalEndIcon, HouseIcon, Inb
 import { NavMain } from "./nav-main"
 import { NavProjects } from "./nav-projects"
 import { NavUser, type AccountActions } from "./nav-user"
-import { TeamSwitcher } from "./team-switcher"
+import { TeamSwitcher, type IdentitySwitcherData } from "./team-switcher"
 
 const ICONS = {
   ListTodo: <ListTodoIcon />,
@@ -52,6 +52,8 @@ export interface AppSidebarData {
   user: { name: string; org: string }
   /** 使用者選單的動作。沒給的項目不顯示。 */
   account?: AccountActions
+  /** 可以切換的身分（正式頁有兩種以上身分時）。沒給時最上面那一格是回首頁的連結。 */
+  identities?: IdentitySwitcherData
 }
 
 export function AppSidebar({
@@ -63,6 +65,7 @@ export function AppSidebar({
       <SidebarHeader>
         <TeamSwitcher
           team={{ name: data.org, logo: <GalleryVerticalEndIcon />, plan: data.product }}
+          identities={data.identities}
         />
       </SidebarHeader>
       <SidebarContent>

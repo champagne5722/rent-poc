@@ -131,6 +131,7 @@ scripts/heavy.sh smoke scripts/smoke/run-smoke.sh <port> <冒煙腳本.mjs> | te
 > - 下面各節是暫停前的做法，保留作為恢復時的參考。其中「必須」的要求在暫停期間不適用。
 > - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它與 `design-system-*.e2e.ts`，這兩者用到的 `e2e/helpers/` 與 `e2e/baseline/session.ts` 也照常維護。新增或改版頁面時，照 `usability-baseline` skill 的流程更新它的頁面清單與基準。
 > - 例外：走查（#1278），有兩條。五種業務走查（`five-businesses.walk.ts`）：把租賃、委託管理、包租、轉租、委託租賃各從入口走到合約生效。屋主自租走查（`self-rental.walk.ts`）：屋主自己出租，從登錄物件走到雙方簽完。兩條都是每一步留截圖，給人看畫面。它們是獨立的 Playwright 專案 `walkthrough`（`e2e/walkthrough/`），不在 `npm run e2e` 與 `e2e:visual` 裡。啟動方式：到 GitHub Actions 執行 `walkthrough`（分支任選），手動執行時得用 `only` 輸入只跑名稱符合的走查；或只在走查相關檔案有改動的 PR 自動執行；不是必要檢查，不在開發機執行。成品（截圖與摘要）保存 3 天。摘要列出目前用 API 代替、還沒走畫面的步驟。
+> - 例外：示範站走查（#1278）。屋主自租那一條對真的示範站走一次：簽署走點點簽沙盒，地圖用真的圖資，每一步記下示範站的版本並留截圖。啟動方式只有到 GitHub Actions 執行 `demo-walkthrough`，分支選 `demo`，再選走到送簽前（預設，不用點點簽沙盒額度：`gh workflow run demo-walkthrough.yml --ref demo`）或九步全走（用 1 份額度：`gh workflow run demo-walkthrough.yml --ref demo -f "until=九步全走（用 1 份點點簽額度）"`）；其他分支執行時明確失敗。開發機不得對示範站發請求，也不在開發機執行。成品（截圖與摘要）保存 3 天，共用清單頁只拍自己那一列或那張卡。做法與資料的規定見 `docs/deployment.md` 的「示範站走查」。
 > - 例外：刊登照片的畫面測試（#1326）。使用者 2026-12-22 要求從畫面測完。用途：刊登者在後台上傳、換封面、移除、下架、重新上架照片，每個動作後用沒有登入的瀏覽器（桌機與手機）確認前台的列表與租屋頁，並留後台與前台的截圖。流程檔是 `e2e/flows/listing-photos.e2e.ts`。啟動方式：到 GitHub Actions 執行 `listing-photos`（分支任選），或只在照片相關檔案有改動的 PR 自動執行；不是必要檢查，不在開發機執行。成品（截圖）保存 3 天。
 
 E2E 是 UI 重構的安全網（MIL-167、ADR-0090）。它驗證使用者看得到的行為。E2E 不在 CI 的 `check` 工作裡，也不在 `npm run verify` 裡。
@@ -348,6 +349,7 @@ docker stop rentpoc-pg-verify
 - 新的 `org` 表唯一鍵：必須含 `org_id`。需要跨組織唯一時（只有 registry 與主要出租權源），把索引登記在 `rls-cases.ts` 的 `CROSS_ORG_UNIQUE_KEY_EXCEPTIONS`，並寫一句理由。
 - 新的動作：新增 `src/lib/access/actions/<模組>.ts`，在彙總檔 `src/lib/access/actions.ts` 登記，再在 `decide-access.test.ts` 加預期列。細節見 `src/lib/access/README.md`。
 - 新的選單項目：新增 `src/lib/nav/<模組>.ts`，在彙總檔 `src/lib/nav.ts` 登記。新的 key 要在 `src/components/AppShell.tsx` 的 `NAV_ICONS` 補 icon。
+- 新的後台頁面：在 `src/lib/ui-structure/route-registry.mjs` 登記版型，並在 `src/lib/ui-structure/page-subjects.mjs` 登記主角（這一頁在看或在處理的東西）。同一個主角已有同一種頁面（列表、詳情、建立）時沿用，不得新增。例外的規則見 `page-subjects.mjs` 的註解。缺登記或有第二頁時 `page-subjects.guard.test.ts`（G7）失敗。
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
 - 案件範圍的寫入：用 `withCaseMemberTx`。見 `src/lib/cases/README.md`。
 - 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。

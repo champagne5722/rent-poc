@@ -14,8 +14,9 @@ import { readRepoFile, stripComments } from './source-scan';
  * 列表用共用的列表工作區 ListWorkspace（#849、#871）。
  * 設計系統的三種版型（#1128）：ListTemplate、InfoTemplate、SingleTemplate。已遷移的頁面用它們，由 G6 檢查登記的是哪一種。
  * ShellTemplate 只給展示站的外框示範頁（#1132），PrototypeTemplate 只給展示站的原型（#1222）。
+ * 換成官方外觀的正式頁用原型的同一個版型：列表是 DashboardListTemplate（#1392，docs/agents/ui.md 的「正式頁登記使用官方外框」）。
  */
-const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot', 'ListWorkspace', 'ListTemplate', 'InfoTemplate', 'SingleTemplate', 'ShellTemplate', 'PrototypeTemplate'] as const;
+const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot', 'ListWorkspace', 'ListTemplate', 'InfoTemplate', 'SingleTemplate', 'ShellTemplate', 'PrototypeTemplate', 'DashboardListTemplate'] as const;
 
 /** 有主元件、版型不是「不適用」的登記項目。沒有權限與找不到的分支用 NoAccess 等元件，不在這裡檢查。 */
 const ADMIN_PAGES = ROUTE_REGISTRY.filter((e) => e.template !== 'n/a' && e.mains.length > 0);

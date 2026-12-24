@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchLinkInteractive, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -37,17 +37,22 @@ test('pageProblems 反例：畫面是沒有權限的提示時失敗', () => {
 });
 
 // ---- 流程用的假頁面 ----
-function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null } = {}) {
+function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null, unhydratedClicks = 0, initialCookie = null } = {}) {
   const log = [];
   let current = '/';
+  let cookie = initialCookie;
+  let clicks = 0;
   const locator = (selector) => ({
     count: async () => (selector.includes('data-theme') ? (theme ? 1 : 0) : heading ? 1 : 0),
     first: () => ({ waitFor: async () => { if (selector.includes('data-theme') ? !theme : !heading) throw new Error('timeout'); } }),
     innerText: async () => text,
   });
-  const link = (name) => ({ click: async () => void log.push(`click:${name}`) });
+  // 頁面還沒 hydrate 時點連結，只會照 href 換網址，onClick 沒有執行，cookie 不會寫入（ThemeSwitch.tsx 的 onClick 才寫 cookie）
+  const link = (name) => ({ click: async () => { log.push(`click:${name}`); clicks += 1; if (clicks > unhydratedClicks) cookie = name.endsWith(UI.reui) ? 'reui' : 'linear'; } });
   return {
     log,
+    context: () => ({ cookies: async () => (cookie ? [{ name: COOKIE_NAME, value: cookie }] : []) }),
+    waitForFunction: async (_fn, arg) => { log.push(`waitForFunction:${arg.nav}>${arg.label}`); },
     goto: async (path) => {
       log.push(`goto:${path}`);
       current = redirectTo ?? path;
@@ -346,6 +351,8 @@ function navAwarePage(start = 'reui') {
       first: () => ({ waitFor: async () => {} }),
     }),
     getByRole: () => ({ getByRole: () => ({ click: async () => { if (!hasNav()) throw new Error('locator.click: Timeout 15000ms exceeded.'); theme = 'linear'; } }) }),
+    context: () => ({ cookies: async () => [{ name: COOKIE_NAME, value: theme }] }),
+    waitForFunction: async () => { if (!hasNav()) throw new Error('page.waitForFunction: Timeout 20000ms exceeded.'); },
     waitForURL: async () => {},
   };
 }
@@ -425,6 +432,104 @@ test('measureInBrowser（#1354）：選到欄位標籤的選擇器對得上畫�
   assert.match(readFileSync(join(ROOT, 'src/components/reui/official/ui/field.tsx'), 'utf8'), /data-slot="field-label"/);
   assert.match(readFileSync(join(ROOT, 'src/components/reui/templates/FormFields.tsx'), 'utf8'), /<FieldLabel /);
   assert.match(readFileSync(join(ROOT, 'src/components/reui/blocks/sidebar-07/page-shell.tsx'), 'utf8'), /data-official=""/);
+});
+
+// ---- 合併前的量測（#1387）：e2e/flows/design-system-acceptance-measure.e2e.ts 對驗收清單的每一頁跑同一支量測 ----
+const E2E_MEASURE = readFileSync(join(ROOT, 'e2e/flows/design-system-acceptance-measure.e2e.ts'), 'utf8');
+const ACCEPTANCE = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance-design-system.mjs'), 'utf8');
+
+/** E2E 檔從驗收腳本取出的名稱（`const { A, B } = acceptance;` 的解構）。 */
+const namesTakenFromAcceptance = () => [...E2E_MEASURE.matchAll(/const \{([^}]+)\} = acceptance;/g)].flatMap((m) => m[1].split(',').map((n) => n.trim().split(':')[0].trim()).filter(Boolean));
+
+test('合併前的量測（#1387）：型別取自驗收腳本本身，不手寫（匯出改名或改形狀時，型別檢查失敗）', () => {
+  assert.doesNotMatch(E2E_MEASURE, /\btype\s+(Acceptance|PageSpec)\s*=\s*\{/, '手寫的型別不會跟著驗收腳本的匯出變動');
+  assert.match(E2E_MEASURE, /typeof import\('\.\.\/\.\.\/scripts\/ci\/demo-acceptance-design-system\.mjs'\)/, '型別必須取自驗收腳本的實際匯出');
+});
+
+test('合併前的量測（#1387）：E2E 用到的名稱都是驗收腳本實際匯出的（匯出改名時這個測試也失敗）', async () => {
+  const exported = await import('./demo-acceptance-design-system.mjs');
+  const names = namesTakenFromAcceptance();
+  assert.ok(names.length >= 6, `E2E 檔應從驗收腳本取出清單、兩份預期值、開總覽、切換與逐頁量測，目前只有 ${names.join('、')}`);
+  for (const name of names) assert.ok(name in exported, `E2E 檔用到的「${name}」不在驗收腳本的匯出裡`);
+});
+
+test('合併前的量測（#1387）：涵蓋清單的每一頁，各用它的預期值，並跑最後一步「切回 Linear 尺寸」', () => {
+  const names = namesTakenFromAcceptance();
+  for (const name of ['PAGES', 'loadExpected', 'loadOfficialExpected', 'visitPage', 'switchBackToLinear', 'openOverview', 'switchTheme']) assert.ok(names.includes(name), `E2E 檔沒有取用 ${name}`);
+  assert.doesNotMatch(E2E_MEASURE, /PAGES\.filter\(/, '清單不得篩掉任何一頁');
+  assert.match(E2E_MEASURE, /spec\.official\s*\?\s*officialExpected\s*:\s*expected/, '官方外框的頁與其餘的頁，各用自己的預期值（和 demo-acceptance.mjs 相同）');
+  assert.match(E2E_MEASURE, /await switchBackToLinear\(/, '同一個測試要跑完最後一步');
+  const demo = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8');
+  assert.match(demo, /spec\.official \? DS_OFFICIAL_EXPECTED : DS_EXPECTED/, '部署後驗收選預期值的寫法改了，E2E 檔要跟著改');
+});
+
+/** 元件檔裡 `function 名稱(` 到下一個頂層 `}` 的內容。用內容找，不用行號：元件檔多一行或少一行，結果不變。 */
+function componentSource(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  if (start < 0) return null;
+  const end = src.indexOf('\n}\n', start);
+  return src.slice(start, end < 0 ? undefined : end + 2);
+}
+const TEXT_SIZE = /\btext-(xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])\b/;
+/** 欄位標籤的字級從哪裡來：FieldLabel 包住 Label、自己不設字級，字級是 Label 設的。回傳 Label 設的字級類別；不是這個結構時回傳 null。 */
+function fieldLabelSize(labelSrc, fieldSrc) {
+  const fieldLabel = componentSource(fieldSrc, 'FieldLabel');
+  const label = componentSource(labelSrc, 'Label');
+  if (!fieldLabel || !label) return null;
+  if (!/<Label\b/.test(fieldLabel) || !fieldLabel.includes('data-slot="field-label"') || TEXT_SIZE.test(fieldLabel)) return null;
+  return TEXT_SIZE.exec(label)?.[0] ?? null;
+}
+const LABEL_TSX = 'src/components/reui/official/ui/label.tsx';
+const FIELD_TSX = 'src/components/reui/official/ui/field.tsx';
+
+test('量測腳本的說明（#1387）：欄位標籤是 14px 的出處，指到實際設定字級的元件（用內容比對，不寫行號）', () => {
+  const m = /標籤是 (text-\w+)（(src\/[\w./-]+\.tsx) 的 (\w+)，FieldLabel 包住 \3）/.exec(ACCEPTANCE);
+  assert.ok(m, '說明要寫出「標籤是 text-…（檔案 的 元件，FieldLabel 包住 元件）」');
+  assert.deepEqual([m[2], m[3]], [LABEL_TSX, 'Label'], 'FieldLabel 包住 Label，字級在 Label 的檔，不在 field.tsx');
+  assert.doesNotMatch(ACCEPTANCE, /label\.tsx 第 \d+ 行/, '說明不寫行號：元件檔多一行就錯');
+  assert.equal(fieldLabelSize(readFileSync(join(ROOT, LABEL_TSX), 'utf8'), readFileSync(join(ROOT, FIELD_TSX), 'utf8')), m[1], '說明寫的字級和 Label 實際設的不同，或 FieldLabel 自己設了字級');
+});
+
+test('欄位標籤字級的比對（#1387）：元件檔多一行或少一行時結果不變；FieldLabel 自己設字級時判不符', () => {
+  const label = readFileSync(join(ROOT, LABEL_TSX), 'utf8');
+  const field = readFileSync(join(ROOT, FIELD_TSX), 'utf8');
+  assert.equal(fieldLabelSize(label, field), 'text-sm');
+  assert.equal(fieldLabelSize(`// 多一行\n${label}`, `// 多一行\n\n${field}`), 'text-sm');
+  assert.equal(fieldLabelSize(label.replace('\n', ''), field.replace(/\n\n/, '\n')), 'text-sm');
+  assert.equal(fieldLabelSize(label, field.replace('"group/field-label ', '"group/field-label text-base ')), null);
+});
+
+// 本機 E2E（#1387）第一次跑：開發伺服器剛編譯完，頁首的切換連結還沒 hydrate 就被點下去，只照 href 換了網址、cookie 沒寫，
+// 之後逐頁開（網址不帶 theme）全部量到 Linear 的值。做法：點之前先等切換連結可以互動（頁面上查得到 React 已掛上 onClick），只點一次；
+// 點完 cookie 不是要的值就失敗，不重試。這支腳本也是部署後驗收，重試會讓「點一次沒有切成功」的情況通過（審查留言 8027658747）。
+test('switchTheme（#1387）：先等切換連結可以互動再點；點一次後 cookie 是要的值時通過，而且只點一次', async () => {
+  const page = fakePage();
+  await switchTheme(page, 'reui');
+  assert.deepEqual(page.log.filter((l) => l.startsWith('click:') || l.startsWith('waitForFunction:')), [`waitForFunction:${UI.switchNav}>${UI.reui}`, `click:${UI.switchNav}>${UI.reui}`]);
+  assert.deepEqual(await page.context().cookies(), [{ name: COOKIE_NAME, value: 'reui' }]);
+});
+
+test('switchTheme 反例（#1387）：點一次後 cookie 不是要的值時失敗，訊息寫出按了哪個連結與 cookie 的值，不再點第二次', async () => {
+  const unwritten = fakePage({ unhydratedClicks: 1 });
+  await assert.rejects(switchTheme(unwritten, 'reui'), (error) => error.message.includes(`「${UI.reui}」`) && error.message.includes(`cookie ${COOKIE_NAME} 是「（沒有）」`));
+  assert.equal(unwritten.log.filter((l) => l.startsWith('click:')).length, 1);
+  const wrong = fakePage({ unhydratedClicks: 1, initialCookie: 'reui' });
+  await assert.rejects(switchTheme(wrong, 'linear'), (error) => error.message.includes(`「${UI.linear}」`) && error.message.includes(`cookie ${COOKIE_NAME} 是「reui」`));
+  assert.equal(wrong.log.filter((l) => l.startsWith('click:')).length, 1);
+});
+
+test('switchLinkInteractive（#1387）：切換連結有 React 掛上的 onClick 才算可以互動；只有 href 的連結（還沒 hydrate）不算', () => {
+  const anchor = (text, props) => ({ textContent: text, ...(props ? { __reactProps$abc123: props } : {}) });
+  const withDocument = (links, fn) => {
+    const saved = globalThis.document;
+    globalThis.document = { querySelectorAll: (selector) => (selector === `nav[aria-label="${UI.switchNav}"] a` ? links : []) };
+    try { return fn(); } finally { globalThis.document = saved; }
+  };
+  const arg = { nav: UI.switchNav, label: UI.reui };
+  assert.equal(withDocument([anchor(UI.reui)], () => switchLinkInteractive(arg)), false, '還沒 hydrate：沒有 React 的 props');
+  assert.equal(withDocument([anchor(UI.reui, { href: '?theme=reui' })], () => switchLinkInteractive(arg)), false, '有 props 但沒有 onClick');
+  assert.equal(withDocument([anchor(UI.linear, { onClick: () => {} })], () => switchLinkInteractive(arg)), false, '別的連結可以互動不算');
+  assert.equal(withDocument([anchor(UI.reui, { onClick: () => {} })], () => switchLinkInteractive(arg)), true);
 });
 
 // #1379：屋主看包租案件的原型只有一個頁籤，詳情版型不畫頁籤列，所以沒有分頁內容（tabs-content），內文退到工作區的 16px（PR 1430 的 CI run 51566392477）。
