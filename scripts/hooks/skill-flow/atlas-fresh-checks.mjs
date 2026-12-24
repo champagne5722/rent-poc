@@ -10,8 +10,9 @@ import { createHash } from 'node:crypto';
 import { git } from './gh-lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ATLAS_README, ghFetchComments, gitReadAtlas, isAnswerOnlyComment, isDecisionComment, judgeS109, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
+import { ATLAS_README, ghFetchComments, ghFetchCommentsMany, gitReadAtlas, isAnswerOnlyComment, isDecisionComment, judgeS109, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
 import { checkStatus } from './check-lib.mjs';
+import { createCommentStore } from './comment-store.mjs';
 import { classifyPath, collectPaths, defaultRepoRoots, fixedLocationIndex, toRepoRelative } from './diagram-source-checks.mjs';
 import { capMessage } from './lib.mjs';
 
@@ -87,14 +88,15 @@ export function exemptionReason(entryText) {
 /**
  * 判斷。回傳問題清單 [{ reason, text }]，空陣列代表通過。
  * deps：diagramTime(source)、ticketTime(n)、adrTime(n)，回傳毫秒或 null，可以是 async。
+ * onlyIds 是一組列編號時（#1346），只查這些列的過期與「這次不需要換」；頁面的編號與張數仍對照目錄的全部列。
  */
-export async function judgeFreshness({ readme, page, deps }) {
+export async function judgeFreshness({ readme, page, deps, onlyIds = null }) {
   const rows = atlasRows(readme);
   const log = parseUpdateLog(readme);
   const problems = [];
   const reasonsOnPage = [];
   const checked = await Promise.all(
-    rows.map(async (row) => {
+    rows.filter((r) => !onlyIds || onlyIds.has(r.id)).map(async (row) => {
       const dt = row.source ? await deps.diagramTime(row.source) : null;
       const items = [...row.basis.map((n) => ({ kind: 'ticket', n })), ...row.adrs.map((n) => ({ kind: 'adr', n }))];
       const times = await Promise.all(items.map(async (i) => ({ ...i, t: i.kind === 'ticket' ? await deps.ticketTime(i.n) : await deps.adrTime(i.n) })));
@@ -150,6 +152,7 @@ function latestDecisionMs(comments, skipAnswerOnly) {
 
 /** 預設的讀取與查詢。 */
 export function defaultFreshDeps({ fetchComments = ghFetchComments } = {}) {
+  // fetchComments 要回傳留言陣列或 Promise；傳進共用快取的 get 時，同一張票在一次執行裡只查一次（#1346）
   const roots = new Map();
   const rootOf = (cwd) => (roots.has(cwd) ? roots.get(cwd) : roots.set(cwd, repoRoot(cwd)).get(cwd));
   return {
@@ -193,11 +196,11 @@ export function publishesAtlasPage(event, { roots, cwd = event?.cwd || process.c
  * 查一次。phase 是 'publish'（發佈頁面之前）或 'stop'（結束回合，另查發佈紀錄）。
  * records 是這個對話的紀錄（含活動 atlas-publish）。回傳 null（通過）或 { reason, message }。
  */
-export async function evaluateFreshness({ cwd, phase, records = [], deps, head }) {
+export async function evaluateFreshness({ cwd, phase, records = [], deps, head, onlyIds = null }) {
   const at = (f) => (...a) => deps[f]({ cwd }, ...a);
   const readme = await deps.readReadme({ cwd });
   const page = await deps.readPage({ cwd });
-  const problems = await judgeFreshness({ readme, page, deps: { diagramTime: at('diagramTime'), ticketTime: at('ticketTime'), adrTime: at('adrTime') } });
+  const problems = await judgeFreshness({ readme, page, deps: { diagramTime: at('diagramTime'), ticketTime: at('ticketTime'), adrTime: at('adrTime') }, onlyIds });
   if (phase === 'stop') {
     const pubs = records.filter((r) => r?.type === 'activity' && r.kind === 'atlas-publish').map((r) => Date.parse(r.ts));
     const p = judgePublish({ folderMs: await deps.folderTime({ cwd }), publishMs: pubs.length ? Math.max(...pubs) : null, sessionMs: Date.parse(records[0]?.ts) });
@@ -222,7 +225,10 @@ export async function answerOnlySkipChangedResult({ cwd, deps }) {
 }
 
 /** 建 S2-02。deps 給測試注入。 */
-export function createAtlasFreshCheck({ deps = defaultFreshDeps() } = {}) {
+export function createAtlasFreshCheck({ deps: injected, fetchComments = ghFetchComments, fetchManyComments = fetchComments === ghFetchComments ? ghFetchCommentsMany : undefined, store = createCommentStore({ fetchComments, fetchMany: fetchManyComments }) } = {}) {
+  const defaults = defaultFreshDeps({ fetchComments: store.get });
+  // 測試注入的 deps 只補 ticketTime（查票走共用快取），其餘照注入的，沒注入的 ticketTimeAll 維持沒有
+  const deps = injected ? { ticketTime: defaults.ticketTime, ...injected } : defaults;
   const memo = new Map();
   const s202 = {
     id: CHECK_ID,
@@ -236,6 +242,8 @@ export function createAtlasFreshCheck({ deps = defaultFreshDeps() } = {}) {
       const phase = stop ? 'stop' : 'publish';
       const head = stop ? '結束回合被擋下（S2-02，高層設計圖比依據舊）：' : '發佈被擋下（S2-02，高層設計圖比依據舊）：';
       const memoized = memoDeps(deps, memo);
+      // 發佈與結束回合都查全部的列（#1346）：先用一次批次查詢取回全部依據的票
+      await store.prefetch(atlasRows(await memoized.readReadme({ cwd })).flatMap((r) => r.basis), { cwd });
       const v = await evaluateFreshness({ cwd, phase, records: ctx?.records?.() ?? [], deps: memoized, head });
       if (v) return { violation: true, ...v };
       // 略過補記留言才放行時，
@@ -264,7 +272,7 @@ function memoDeps(deps, memo) {
  * 檢查的編號是 S1-09，狀態用對照表 checks 的 S1-09。
  * fetchComments(number, { cwd })：票的留言，查不到丟 GithubUnavailable。readAtlas({ cwd, mode })：圖冊目錄全文。
  */
-export function createAtlasPublishCheck({ fetchComments = ghFetchComments, readAtlas = gitReadAtlas } = {}) {
+export function createAtlasPublishCheck({ fetchComments = ghFetchComments, fetchManyComments = fetchComments === ghFetchComments ? ghFetchCommentsMany : undefined, readAtlas = gitReadAtlas, store = createCommentStore({ fetchComments, fetchMany: fetchManyComments }) } = {}) {
   return {
     id: 'S1-09',
     evaluate: async (event, ctx) => {
@@ -272,8 +280,9 @@ export function createAtlasPublishCheck({ fetchComments = ghFetchComments, readA
       const tickets = [...new Set((ctx?.records?.() ?? []).filter((r) => r?.type === 'activity' && r.kind === 'decision-comment' && Number.isInteger(r.issue)).map((r) => r.issue))];
       if (tickets.length === 0) return { violation: false, reason: 'no-decision-ticket' };
       const cwd = event.cwd || process.cwd();
+      await store.prefetch(tickets, { cwd });
       for (const n of tickets) {
-        const v = judgeS109(n, await fetchComments(n, { cwd }), () => readAtlas({ cwd, mode: 'current' }), { head: `發佈被擋下（S1-09）：#${n}` });
+        const v = judgeS109(n, await store.get(n, { cwd }), () => readAtlas({ cwd, mode: 'current' }), { head: `發佈被擋下（S1-09）：#${n}` });
         if (v.violation) return v;
       }
       return { violation: false, reason: 'in-atlas-or-not-atlas-answer' };

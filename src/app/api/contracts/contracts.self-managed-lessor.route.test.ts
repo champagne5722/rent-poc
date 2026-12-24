@@ -15,8 +15,9 @@ import { POST as send } from './[id]/send/route';
 import { POST as create } from './route';
 import { deliverDraft } from './review-delivery-test-kit';
 
-// #1125：屋主自營租賃的合約草稿，出租人的姓名與 Email 建立時就帶入。
-// 姓名取自屋主組織登記的名稱（control.orgs.name），不取帳號的顯示名稱；Email 取自建立草稿的帳號。
+// #1125：屋主自營租賃的合約草稿，出租人的姓名與 Email 建立時就帶入，屋主不必自己填。
+// #1286 改了姓名的來源：姓名是屋主送件裡主張、已通過平台核對的姓名（test-kit 的 claimedOwner），
+// 不取帳號的顯示名稱，也不取組織名稱（control.orgs.name）。Email 取自建立草稿的帳號。
 // 接縫：POST /api/contracts（物件「新增案件」與詢問「用這筆詢問擬約」同一條路）、PUT 與 send。
 
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -59,29 +60,29 @@ const setOrg = (name: string, form: 'individual' | 'corporate') =>
 
 const fieldsOf = async (id: string) => (await json(await getOne(req('GET'), ctx(id)))).data.fields as Record<string, unknown>;
 
-async function draftFromProperty(): Promise<string> {
-  const propertyId = await createVerifiedProperty(kit);
+async function draftFromProperty(claimedOwner = '林雅華'): Promise<string> {
+  const propertyId = await createVerifiedProperty(kit, { claimedOwner });
   const res = await create(req('POST', { property_id: propertyId, case_kind: 'lease' }));
   expect(res.status).toBe(201);
   return (await json(res)).data.id;
 }
 
 describe('自營租賃草稿帶入出租人（#1125）', () => {
-  it('個人屋主：從物件新增案件，出租人姓名取自登記的姓名，不是帳號顯示名稱', async () => {
+  it('個人屋主：從物件新增案件，出租人姓名是核對過的姓名，不是帳號顯示名稱，也不是組織名稱', async () => {
     await setOrg('林小姐', 'individual');
     const fields = await fieldsOf(await draftFromProperty());
-    expect(fields).toMatchObject({ landlordName: '林小姐', landlordEmail: 'lin@example.com' });
+    expect(fields).toMatchObject({ landlordName: '林雅華', landlordEmail: 'lin@example.com' });
   });
 
-  it('法人屋主：出租人姓名是法人的登記名稱', async () => {
-    await setOrg('大安資產管理股份有限公司', 'corporate');
-    const fields = await fieldsOf(await draftFromProperty());
+  it('法人屋主：出租人姓名是核對過的公司名稱', async () => {
+    await setOrg('大安資產', 'corporate');
+    const fields = await fieldsOf(await draftFromProperty('大安資產管理股份有限公司'));
     expect(fields).toMatchObject({ landlordName: '大安資產管理股份有限公司', landlordEmail: 'lin@example.com' });
   });
 
   it('從詢問擬約：承租人與出租人都帶入', async () => {
     await setOrg('林小姐', 'individual');
-    const propertyId = await createVerifiedProperty(kit);
+    const propertyId = await createVerifiedProperty(kit, { claimedOwner: '林雅華' });
     const listing = await createListing(req('POST', { title: '大安區套房', rent: 18000, deposit: 36000, marked_lat: 25.0337, marked_lng: 121.5434 }), ctx(propertyId));
     const listingId = (await json(listing)).data.id;
     await publish(req('POST'), ctx(listingId));
@@ -91,7 +92,7 @@ describe('自營租賃草稿帶入出租人（#1125）', () => {
     const res = await create(req('POST', { property_id: propertyId, case_kind: 'lease', inquiry_id: inquiryId }));
     expect(res.status).toBe(201);
     expect(await fieldsOf((await json(res)).data.id)).toMatchObject({
-      landlordName: '林小姐',
+      landlordName: '林雅華',
       landlordEmail: 'lin@example.com',
       tenantName: '小王',
       tenantEmail: 'wang@example.com',
@@ -118,24 +119,25 @@ describe('自營租賃草稿帶入出租人（#1125）', () => {
     expect(res.status).toBe(200);
     const one = await json(await getOne(req('GET'), ctx(id)));
     expect(one.data.status).toBe('awaiting_tenant');
-    expect(one.signing_progress.signers.find((s: { role: string }) => s.role === 'party_a')).toMatchObject({ name: '林小姐', email: 'lin@example.com' });
+    expect(one.signing_progress.signers.find((s: { role: string }) => s.role === 'party_a')).toMatchObject({ name: '林雅華', email: 'lin@example.com' });
   });
 });
 
-describe('出租人空白的既有自營租賃草稿（#1125 補救）', () => {
-  it('存檔時補上出租人；已有的值不蓋掉', async () => {
+describe('出租人空白的既有自營租賃草稿（#1125 補救，#1286 改姓名的規則）', () => {
+  it('存檔時補上出租人；Email 使用者已填的值保留，姓名一律是核對過的姓名', async () => {
     await setOrg('林小姐', 'individual');
     const id = await draftFromProperty();
     // 模擬舊草稿：出租人兩欄是空的
     await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) =>
       tx.query(`UPDATE org.contracts SET fields = fields || '{"landlordName":"","landlordEmail":""}'::jsonb WHERE id = $1`, [id]),
     );
-    expect(await fieldsOf(id)).toMatchObject({ landlordName: '', landlordEmail: '' });
+    // 讀取時姓名已在記憶體帶入核對過的姓名（#1286），Email 還是空的
+    expect(await fieldsOf(id)).toMatchObject({ landlordName: '林雅華', landlordEmail: '' });
     expect((await PUT(req('PUT', { fields: { tenantName: '王租客' } }), ctx(id))).status).toBe(200);
-    expect(await fieldsOf(id)).toMatchObject({ landlordName: '林小姐', landlordEmail: 'lin@example.com', tenantName: '王租客' });
+    expect(await fieldsOf(id)).toMatchObject({ landlordName: '林雅華', landlordEmail: 'lin@example.com', tenantName: '王租客' });
 
-    // 使用者已填的值照舊保留
+    // Email：使用者已填的值照舊保留（#1125）。姓名：請求裡的值不收，一律是核對過的姓名（#1286 只改姓名）
     expect((await PUT(req('PUT', { fields: { landlordName: '林房東', landlordEmail: 'landlord@example.com' } }), ctx(id))).status).toBe(200);
-    expect(await fieldsOf(id)).toMatchObject({ landlordName: '林房東', landlordEmail: 'landlord@example.com' });
+    expect(await fieldsOf(id)).toMatchObject({ landlordName: '林雅華', landlordEmail: 'landlord@example.com' });
   });
 });

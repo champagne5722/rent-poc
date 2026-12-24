@@ -5,7 +5,8 @@
 // 不依賴 Claude Code。每道檢查是 { id, evaluate }，交給 runCheck。GitHub 查詢與目錄讀取可注入，測試不連線。
 import fs from 'node:fs';
 import path from 'node:path';
-import { GithubUnavailable, REPO, ghJson, git } from './gh-lib.mjs';
+import { createCommentStore } from './comment-store.mjs';
+import { GithubUnavailable, REPO, ghJson, git, githubBatchTimeoutMs, runGh } from './gh-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { FINAL_MARKER as DECISION_MARKER, operationBody, startsWithMarker } from './comment-lib.mjs';
@@ -256,6 +257,60 @@ export function ghFetchComments(number, { repo = REPO, cwd, env = process.env } 
   return comments;
 }
 
+const MANY_BATCH = 40;
+const COMMENT_FIELDS = 'pageInfo { hasNextPage endCursor } nodes { id body createdAt url author { login } }';
+
+/**
+ * 一次查多張票的全部留言（GraphQL，一個查詢最多 40 張票）。回傳 Map(票號 → 留言陣列)。
+ * 留言超過 100 則的票，用游標續頁取到沒有下一頁，較新的留言不會漏。
+ * 一張票查不到（null）或續頁途中失敗時，那一張不放進 Map，由 comment-store 的單張查詢接手（不回傳不完整的留言）；
+ * gh 對部分失敗的 GraphQL 會回結束碼 1 而 stdout 仍有 data，這個情形照樣取用 data。整個查詢失敗才丟 GithubUnavailable。
+ * 逾時：有時間總額時 min(剩餘, max(4000, 剩餘 - 4000))，替後面的檢查留時間；沒有時用 30 秒。續頁用同一個算法。run 可注入（測試用），預設是 runGh。
+ */
+export async function ghFetchCommentsMany(numbers, { repo = REPO, cwd, env = process.env, run = runGh } = {}) {
+  const [owner, name] = String(repo || REPO).split('/');
+  const query = (fields) => `query { repository(owner: "${owner}", name: "${name}") { ${fields} } }`;
+  const exec = (q) => {
+    const r = run(['api', 'graphql', '-f', `query=${q}`], { cwd, env, timeoutMs: githubBatchTimeoutMs() });
+    if (r.error || typeof r.stdout !== 'string' || r.stdout === '') throw new GithubUnavailable(`gh api graphql 失敗：${r.error?.code ?? r.status}`);
+    let json;
+    try {
+      json = JSON.parse(r.stdout);
+    } catch {
+      throw new GithubUnavailable('gh 輸出不是 JSON');
+    }
+    const repository = json?.data?.repository;
+    if (!repository || typeof repository !== 'object') throw new GithubUnavailable(`gh api graphql 失敗：${r.status}`);
+    return repository;
+  };
+  const pageField = (n, after) => `i${n}: issue(number: ${n}) { comments(first: 100${after ? `, after: "${after}"` : ''}) { ${COMMENT_FIELDS} } }`;
+  const out = new Map();
+  const unique = [...new Set(numbers.map(Number))];
+  for (let i = 0; i < unique.length; i += MANY_BATCH) {
+    const chunk = unique.slice(i, i + MANY_BATCH);
+    const repository = exec(query(chunk.map((n) => pageField(n)).join(' ')));
+    for (const n of chunk) {
+      let page = repository[`i${n}`]?.comments;
+      if (!page || !Array.isArray(page.nodes)) continue;
+      const all = [...page.nodes];
+      let complete = true;
+      while (page.pageInfo?.hasNextPage && page.pageInfo.endCursor) {
+        try {
+          page = exec(query(pageField(n, page.pageInfo.endCursor)))[`i${n}`]?.comments;
+        } catch {
+          page = null;
+        }
+        if (!page || !Array.isArray(page.nodes)) {
+          complete = false;
+          break;
+        }
+        all.push(...page.nodes);
+      }
+      if (complete) out.set(n, all);
+    }
+  }
+  return out;
+}
 export const COMMIT_ALL = /(?:^|\s)(?:--all|-[A-Za-z]*a[A-Za-z]*)(?=\s|$)/;
 
 export function repoRoot(cwd) {
@@ -289,11 +344,12 @@ export function gitReadAtlas({ cwd, command = '', mode = 'commit' }) {
  * 目錄每一列的問題（S1-10 與 S1-02 發佈頁面共用）。對照表 atlasLegacy.ids 的列略過。
  * 回傳 [{ row, reason }]：row-without-basis（依據是空的）、no-atlas-answer（依據的票都沒有「畫，放圖冊」的答案）。
  */
-export async function atlasRowProblems(text, map, commentsOf) {
+export async function atlasRowProblems(text, map, commentsOf, { onlyIds = null } = {}) {
   const legacy = new Set(map?.atlasLegacy?.ids ?? []);
   const bad = [];
   for (const row of parseAtlasDirectory(text)) {
     if (legacy.has(row.id)) continue;
+    if (onlyIds && !onlyIds.has(row.id)) continue;
     if (row.basis.length === 0) {
       bad.push({ row, reason: 'row-without-basis' });
       continue;
@@ -344,8 +400,8 @@ export function judgeS109(n, cs, readText, { head = S109_HEAD(n) } = {}) {
  * S1-10 的判斷。text 是圖冊目錄全文，legacyIds 是不向票查的列。getComments(n) 回傳那張票的留言。
  * head 是訊息的開頭，結束回合的檢查（S1-06）用自己的開頭。
  */
-export async function judgeS110(text, legacyIds, getComments, { head = '提交被擋下（S1-10）：' } = {}) {
-  const bad = await atlasRowProblems(text, { atlasLegacy: { ids: legacyIds } }, getComments);
+export async function judgeS110(text, legacyIds, getComments, { head = '提交被擋下（S1-10）：', onlyIds = null } = {}) {
+  const bad = await atlasRowProblems(text, { atlasLegacy: { ids: legacyIds } }, getComments, { onlyIds });
   if (bad.length === 0) return { violation: false, reason: 'all-rows-have-answer' };
   const list = bad.map(({ row }) => `${row.id}（依據：${row.basis.map((n) => `#${n}`).join('、') || '空'}）`).join('、');
   return {
@@ -362,15 +418,11 @@ export async function judgeS110(text, legacyIds, getComments, { head = '提交�
 /**
  * 建三道檢查。fetchComments(number, { repo, cwd })：回傳留言陣列，查不到丟 GithubUnavailable。
  * readAtlas({ cwd, command, mode })：mode 是 'current' 時回傳目前的目錄全文；是 'commit' 時回傳這次提交的目錄全文，沒改目錄時回傳 null。
+ * fetchManyComments(numbers, { cwd })：一次回傳多張票的留言 Map，提交圖冊目錄時用。預設用 GraphQL；注入 fetchComments 而沒有注入它時不批次。
  * 同一組檢查內，同一張票只查一次。
  */
-export function createAtlasChecks({ fetchComments = ghFetchComments, readAtlas = gitReadAtlas } = {}) {
-  const memo = new Map();
-  const comments = async (number, opts) => {
-    const key = `${opts?.repo ?? ''}#${number}`;
-    if (!memo.has(key)) memo.set(key, await fetchComments(number, opts));
-    return memo.get(key);
-  };
+export function createAtlasChecks({ fetchComments = ghFetchComments, fetchManyComments = fetchComments === ghFetchComments ? ghFetchCommentsMany : undefined, readAtlas = gitReadAtlas, store = createCommentStore({ fetchComments, fetchMany: fetchManyComments }) } = {}) {
+  const comments = (number, opts) => store.get(number, opts);
 
   // 同一個指令裡，排在關票之前、送到同一張票的留言，以及關票的 --comment，內文還沒上票，一併算入。
   const forEachClose = async (event, judge) => {
@@ -428,6 +480,9 @@ export function createAtlasChecks({ fetchComments = ghFetchComments, readAtlas =
       if (ops.length === 0) return { violation: false, reason: 'not-commit' };
       const text = readAtlas({ cwd: ops[0].cwd, command: ops[0].text, mode: 'commit' });
       if (typeof text !== 'string') return { violation: false, reason: 'atlas-unchanged' };
+      // 提交圖冊目錄仍查全部的列（#1346）：先用一次批次查詢取回全部依據的票，之後每張票只查一次
+      const legacy = new Set(ctx?.map?.atlasLegacy?.ids ?? []);
+      await store.prefetch(parseAtlasDirectory(text).filter((row) => !legacy.has(row.id)).flatMap((row) => row.basis), { cwd: ops[0].cwd });
       return judgeS110(text, ctx?.map?.atlasLegacy?.ids, (n) => comments(n, { cwd: ops[0].cwd }));
     },
   };

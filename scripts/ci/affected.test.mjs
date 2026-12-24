@@ -106,6 +106,16 @@ test('交給 vitest 的清單：含改動的檔，不含刪掉的檔與文件', 
   assert.ok(!list.some((f) => f.includes('Gone') || f.endsWith('.md')));
 });
 
+test('includeApiPg（本機 verify 用）：多收 api 與 pg 目錄的讀檔測試；不傳時和 CI 一樣略過；要真實資料庫的 .pg.test.ts 兩種都不收（#1006）', () => {
+  const ci = sourceReadingTests({ root, graph });
+  const local = sourceReadingTests({ root, graph, includeApiPg: true });
+  const pgDir = 'src/lib/pg/demo-seeder-absent.test.ts';
+  assert.ok(!ci.includes(pgDir));
+  assert.ok(local.includes(pgDir));
+  assert.ok(ci.every((f) => local.includes(f)), '多收，不少收');
+  assert.ok(!local.some((f) => f.endsWith('.pg.test.ts')));
+});
+
 test('git 的改動清單：中文與括號的路徑、刪除', () => {
   assert.deepEqual(parseNameStatus('M\0src/app/(workbench)/page.tsx\0D\0src/中文.ts\0'), [
     { path: 'src/app/(workbench)/page.tsx', deleted: false }, { path: 'src/中文.ts', deleted: true }]);

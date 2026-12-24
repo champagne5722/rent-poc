@@ -124,7 +124,7 @@ export async function checkImplement({ skills, report, source, repo, fetchPrStat
     notes.push('no-testable-change');
   } else {
     if (tests.length === 0) {
-      missing.push('沒有執行過測試。執行 `npm test -- <測試檔路徑>`，回報前再執行一次 `npm test`。票只改文件時，在回報寫「沒有可測試的變更：<理由>」');
+      missing.push('沒有執行過測試。先寫測試並單獨執行它，回報前在前景執行一次 `npm run verify`（背景執行的不算）。verify 印出沒有相關的測試時不算跑過測試。票只改文件時，在回報寫「沒有可測試的變更：<理由>」');
     } else if (tests[tests.length - 1].ok === false) {
       missing.push('最後一次測試沒有通過。修正後重新執行測試');
     }

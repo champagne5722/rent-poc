@@ -15,7 +15,7 @@ import { createSubletUnit, parsePropertyCreateInput, registerProperty } from '..
 import { addDays, type SpecDate } from '../dates';
 import { contractIdOfCase, fillAndDeliver } from './contract-flow';
 import { record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
-import { anchorKeyFor } from './properties';
+import { anchorKeyFor, DEMO_TRANSCRIPT_BYTES } from './properties';
 import { seedSigningFor } from './signing';
 import { createOrgFor } from './support';
 
@@ -40,18 +40,21 @@ export const ACCEPTANCE_CONTRACT_COUNT = 20;
 export interface OwnerSpec {
   email: string;
   orgName: string;
+  /** 謄本所有權部的遮罩姓名（營運者比對用）。 */
   holder: string;
+  /** 送件時主張的完整假姓名，契約上印這個（#1286）。 */
+  ownerName: string;
   address: { city: string; district: string; line: string; buildingNo: string };
 }
 
-const CHOU: OwnerSpec = { email: ACCEPTANCE_EMAIL, orgName: ACCEPTANCE_ORG_NAME, holder: '周○生', address: { city: '臺北市', district: '大安區', line: '和平東路三段 66 號', buildingNo: '98001' } };
-const HOLDER = CHOU.holder;
+const CHOU: OwnerSpec = { email: ACCEPTANCE_EMAIL, orgName: ACCEPTANCE_ORG_NAME, holder: '周○生', ownerName: '周文生', address: { city: '臺北市', district: '大安區', line: '和平東路三段 66 號', buildingNo: '98001' } };
+const HOLDER = CHOU.ownerName;
 const PHONE = '0900000000';
 const TENANTS = ['陳雅婷', '林志豪', '黃淑芬', '張家豪', '李欣怡', '王建宏', '吳佩珊', '劉冠宇', '蔡宜君', '楊承翰', '許雅雯', '鄭宇軒', '謝佳穎', '郭俊傑', '洪詩涵', '曾柏諺', '邱怡君', '廖家銘', '賴思妤', '徐嘉豪'] as const;
 const DAY = 86_400_000;
 
 const taipeiDate = (at: Date) => new Date(at.getTime() + 8 * 3_600_000).toISOString().slice(0, 10) as SpecDate;
-const TRANSCRIPT = { fileName: '謄本.pdf', contentType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。') } as const;
+const TRANSCRIPT = { fileName: '謄本.pdf', contentType: 'application/pdf', bytes: DEMO_TRANSCRIPT_BYTES } as const;
 
 async function orgIdByName(name: string): Promise<string | null> {
   return withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [name])).rows[0]?.id ?? null);
@@ -102,7 +105,7 @@ export async function ensureVerifiedProperty(ctx: SeedCtx, org: OrgHandle, spec:
       const submitted = await submitTranscriptFlow(
         { orgId: org.orgId, partyId: org.admin.partyId },
         propertyId,
-        { claimedOwner: spec.holder, acquiredAt: taipeiDate(ctx.now) },
+        { claimedOwner: spec.ownerName, acquiredAt: taipeiDate(ctx.now) },
         TRANSCRIPT,
         { store: ctx.deps.store ?? getFileStore('general'), now: () => ctx.now },
       );

@@ -1,3 +1,4 @@
+import { claimedNameOf } from '../parties';
 import type { Account } from '../../../auth/account-service';
 import { currentNotice, NOTICE_CATALOG } from '../../../consent';
 import { getFileStore } from '../../../file-store';
@@ -108,7 +109,7 @@ async function attachTranscript(ctx: SeedCtx, rq: RequestRec, requestId: string)
   const when = proxyTimesOf(rq).attached;
   await asOrgNow(ctx, rq.to, allowed('request.attach_file', ORG), async () => undefined);
   const { orgId, partyId } = orgContextOf(ctx, rq.to);
-  const result = await attachTranscriptFlow({ orgId, partyId }, requestId, { claimedOwner: ownerNameOf(ctx, rq), acquiredAt: rq.submittedOn }, TRANSCRIPT, { store: storeOf(ctx), now: when });
+  const result = await attachTranscriptFlow({ orgId, partyId }, requestId, { claimedOwner: claimedNameOf(ctx.data.parties.find((p) => p.code === rq.proxyFor)!), acquiredAt: rq.submittedOn }, TRANSCRIPT, { store: storeOf(ctx), now: when });
   if (result.status !== 'attached') throw new StepBlocked(`代傳謄本被擋下（${result.status}）`);
 }
 

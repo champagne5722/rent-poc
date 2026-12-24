@@ -197,8 +197,9 @@ const REGISTRY = [
 const proofCheck = (staleDeps) =>
   createProofChecks({
     readRegistry: () => REGISTRY,
-    fetchComments: () => [],
-    readAtlas: () => '# x\n\n## 目錄\n\n| 編號 | 依據 |\n| -- | -- |\n',
+    // 目錄與 S2-02 的 README 是同一份，依據 #604 的答案是「畫，放圖冊」（#1346：範圍從目錄算出）
+    fetchComments: () => [{ body: '【定案】\n圖的答案：畫，放圖冊。使用者原話：「畫，放圖冊」', createdAt: '2026-12-01T00:00:00Z' }],
+    readAtlas: () => staleDeps.readReadme(),
     fresh: staleDeps,
   }).s106;
 const freshDeps = ({ readme, page, diagram, tickets }) => ({
@@ -211,7 +212,9 @@ const freshDeps = ({ readme, page, diagram, tickets }) => ({
 });
 
 test('S1-06：S2-02 的狀態是 block 時，高層設計圖列帶上過期的判斷；log-only 時不擋', async () => {
-  const { env } = setup();
+  const { dir, env } = setup();
+  // 這個對話送過 #604 的定案留言，依據含 #604 的 D-07 才算相關（#1346）
+  appendRecord(loadLogPath(dir, SID), { ...baseRecord('activity', stopEv()), kind: 'decision-comment', issue: 604 });
   const deps = freshDeps({ readme: STALE_README, page: PAGE(['D-07']), ...stale });
   const mapS106 = (s) => ({ ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'block' }, 'S2-02': { status: s } } });
   const blocked = await runCheck(proofCheck(deps), stopEv(), mapS106('block'), { env });
