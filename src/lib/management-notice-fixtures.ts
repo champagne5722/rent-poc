@@ -34,6 +34,9 @@ export function filledManagementAnnexWithContent(): StatusAnnex {
 /** 契約全文的交付日（合約的 review_delivered_on，MIL-242）。條文與 PDF 的測試用它。不在 `fields` 裡。 */
 export const NOTICE_REVIEW_DELIVERED_ON = '2026-12-20';
 
+/** 委託人本人選過的電子通知同意（#1321）。party 編號與時間是示意值。 */
+export const NOTICE_MANDATOR_CHOICE = { email: true, platform: true, textVersion: 1, partyId: '01JTESTMANDATOR00000000000', chosenAt: '2026-12-19T02:00:00.000Z' };
+
 /** 範本 v3、單獨所有、全部欄位填完的委託管理合約。 */
 export const NOTICE_FIELDS: ManagementContractFields = {
   mandatorName: '陳屋主',
@@ -107,7 +110,8 @@ export const NOTICE_FIELDS: ManagementContractFields = {
     depositDeliveryNote: '收受後三日內匯入委託人指定帳戶',
     dunningDays: 5,
     deliveryDays: 15,
-    electronicNotice: { mandator: { email: true, platform: true }, mandatary: { email: true, platform: false } },
+    // 委託人本人選過（#1321）：選的人、時間與文字版本由資料庫寫，這裡是寫完的樣子
+    electronicNotice: { mandator: NOTICE_MANDATOR_CHOICE, mandatary: { email: true, platform: false } },
   },
   statusAnnex: filledManagementAnnex(),
 };

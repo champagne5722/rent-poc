@@ -8,6 +8,7 @@ import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { ContractAnnexView } from '@/lib/contract-annex/view';
 import { conditionAnnexIssues, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
+import { UNDECIDED_SIGNING_DATE_NOTE, conditionAnnexSigningLine, lessorLetterSigningDateLine } from '@/lib/master-lease-annex/contract-date';
 import { renderRepairAnnex, repairAnnexIssues, repairAnnexSigningDateLine } from '@/lib/master-lease-annex/repair';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import LegalReviewNotice from '@/components/contract-doc/LegalReviewNotice';
@@ -20,7 +21,7 @@ import RepairAnnexForm from './RepairAnnexForm';
 // 條文與欄位都來自 lib/master-lease-annex，這裡只排版。附件二由契約帶出，不在這裡填。
 // 沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=（#981）。
 // 儲存：預設經 PUT /api/contracts/[id] 寫回合約欄位（#986）。
-// 簽章欄的日期句來自 lib，依合約的簽署方式（電子簽署以完成日為準，紙本簽署印空白日期）。
+// 簽章欄的日期句來自 lib，依合約的簽署方式。範本 v4：電子簽署以完成日為準，紙本簽署印空白日期；v5 起和契約書同一個簽約日（#1315）。
 
 export interface ContractAnnexNextProps {
   view: ContractAnnexView;
@@ -40,9 +41,11 @@ export async function saveToContract(id: string, kind: ContractAnnexView['kind']
   if (!response.ok) throw new Error(`儲存失敗（${response.status}）`);
 }
 
-/** 簽署欄的日期句，和 PDF 印的同一句。簽署方式還沒選時句子還沒定（#1137）。 */
-function signingDateText(isCondition: boolean, method: ContractAnnexView['signingMethod']): string {
-  if (method === null) return '簽章日期的寫法，選好簽署方式後才會顯示。';
+/** 簽署欄的日期句，和 PDF 印的同一句。簽署方式還沒選時句子還沒定（#1137）。範本 v5 起和契約書同一個簽約日（#1315）。 */
+function signingDateText(isCondition: boolean, view: Pick<ContractAnnexView, 'signingMethod' | 'contractDatePrint'>): string {
+  const method = view.signingMethod;
+  if (method === null) return UNDECIDED_SIGNING_DATE_NOTE;
+  if (view.contractDatePrint) return isCondition ? conditionAnnexSigningLine(view.contractDatePrint) : lessorLetterSigningDateLine(view.contractDatePrint);
   return isCondition ? conditionAnnexSigningDateLine(method) : repairAnnexSigningDateLine(method);
 }
 
@@ -56,7 +59,7 @@ export default function ContractAnnexNext({ view, onSave: onSaveProp }: Contract
   const current = isCondition ? condition : repair;
   const dirty = view.editable && JSON.stringify(current) !== JSON.stringify(isCondition ? saved.condition : saved.repair);
   const issues = isCondition ? conditionAnnexIssues(condition) : repairAnnexIssues(repair);
-  const doc = renderRepairAnnex(repair, { lessorName: view.lessorName, operatorName: view.operatorName, contractDate: view.contractDate });
+  const doc = renderRepairAnnex(repair, { lessorName: view.lessorName, operatorName: view.operatorName, contractDate: view.contractDate, contractDatePrint: view.contractDatePrint });
 
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedOnce, setSavedOnce] = useState(false);
@@ -139,7 +142,7 @@ export default function ContractAnnexNext({ view, onSave: onSaveProp }: Contract
         )}
         <div className="mt-4 text-sm text-muted-foreground">
           <p>簽章：{view.signers.join('、')}。</p>
-          <p>{signingDateText(isCondition, view.signingMethod)}</p>
+          <p>{signingDateText(isCondition, view)}</p>
         </div>
       </section>
 

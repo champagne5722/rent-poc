@@ -15,6 +15,11 @@ import { readCaseDetail } from './load';
 // 合約欄位填寫的檢查不是這裡要測的：視為填齊，項目的狀態才由當事人與權源決定
 vi.mock('../contract-types', async (original) => ({ ...(await original<typeof import('../contract-types')>()), missingFieldsForSendOf: () => [] }));
 vi.mock('../ownership/send-facts', () => ({ loadLeasingAuthorityFacts: vi.fn(async () => undefined) }));
+// 屋主的契約姓名（#1286）也是送簽的條件，判斷在 contracts/owner-name（有自己的測試）。這裡視為有核對過的姓名
+vi.mock('../contracts/owner-name', async (original) => ({
+  ...(await original<typeof import('../contracts/owner-name')>()),
+  resolveContractOwnerName: vi.fn(async () => ({ ok: true, name: '王大明' })),
+}));
 
 // 新版案件詳情的資料庫讀取（#913）。以 app_rw 讀，RLS 生效：主辦組織看得到全部，別的組織看不到，案件成員只看到概況。
 

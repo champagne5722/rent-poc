@@ -95,6 +95,27 @@ describe('livePropertyHolding（資料庫版的持有方式）', () => {
     expect(facts.map((f) => f.label)).toEqual(['持有方式', '受託人', '關係人', '依據']);
     expect(facts.find((f) => f.label === '依據')!.value).toBe('信託登記（信託登記中）；受託人得為出租');
   });
+  it('唯讀成員沒有關係人欄位（#1272）：持有方式與屬性欄都不寫關係人，也不留「關係人」後面的空白', () => {
+    const h = livePropertyHolding({
+      ownershipType: 'sole',
+      rows: [{ holderMasked: '示範信託銀行', shareNum: null, shareDen: null }],
+      trust: { registeredOwner: '示範○行', registrationStatus: '信託登記中', leaseClause: '受託人得為出租' },
+    });
+    expect(h.form).toBe('trust');
+    expect(h.text).toBe('信託（受託人 示範○行）');
+    expect(h.lines.map((l) => l.label)).toEqual(['受託人', '依據']);
+    const facts = holdingFacts(h);
+    expect(facts.map((f) => f.label)).toEqual(['持有方式', '受託人', '依據']);
+    expect(JSON.stringify(h)).not.toContain('關係人');
+  });
+  it('關係人欄位存在但是空字串：管理員看到沒填，照舊寫出這一列', () => {
+    const h = livePropertyHolding({
+      ownershipType: 'sole',
+      rows: [{ holderMasked: '銀行', shareNum: null, shareDen: null }],
+      trust: { registeredOwner: '銀行', relatedParties: '', registrationStatus: '', leaseClause: '' },
+    });
+    expect(h.lines.map((l) => l.label)).toEqual(['受託人', '關係人', '依據']);
+  });
   it('單獨所有：寫所有權人', () => {
     expect(livePropertyHolding({ ownershipType: 'sole', rows: [rows[0]], trust: null }).lines).toEqual([{ label: '所有權人', value: '陳○明' }]);
   });

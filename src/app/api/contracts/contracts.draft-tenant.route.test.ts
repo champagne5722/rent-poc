@@ -155,7 +155,7 @@ describe('租賃（代管）', () => {
     expect(await tenantOf(id)).toEqual({ tenantName: '', tenantEmail: '' });
     expect((await saveFromScreen(id, TENANT)).status).toBe(200);
     expect(await tenantOf(id)).toEqual(TENANT);
-    expect((await load(id)).contract.fields).toMatchObject({ landlordName: '測試委託人' });
+    expect((await load(id)).contract.fields).toMatchObject({ landlordName: '王大明' });
   });
 });
 

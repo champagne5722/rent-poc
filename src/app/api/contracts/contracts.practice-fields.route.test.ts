@@ -132,7 +132,8 @@ describe('登記欄位由登錄資料帶入，使用者改不動', () => {
     await activateMandate(kit, { practiceOrgId: kit.orgA, granted: g, mandatorPartyId: OWNER, scopes: ['repair'] });
     const managed = await create({ property_id: g.propertyId, case_kind: 'lease' });
     expect((await putContract(req('PUT', { fields: { landlordName: '偽造的人', landlordEmail: 'x@example.com' } }), ctx(managed.id))).status).toBe(200);
-    expect(await fieldsOf(managed.id)).toMatchObject({ landlordName: '林屋主', landlordEmail: 'owner@example.com' });
+    // 出租人姓名是屋主核對過的姓名（#1286，test-kit 預設「王大明」），不是帳號的顯示名稱
+    expect(await fieldsOf(managed.id)).toMatchObject({ landlordName: '王大明', landlordEmail: 'owner@example.com' });
 
     actAs(kit.orgB);
     const own = await create({ property_id: await createPropertyAt(kit, 'verified', { orgId: kit.orgB }), case_kind: 'lease' });

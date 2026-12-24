@@ -1,6 +1,7 @@
 import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadCaseDetail } from '@/lib/case-detail-load';
 import { attachContract, findOrCreateParty, insertCaseMember } from '@/lib/case-store';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -187,6 +188,20 @@ describe('GET /api/cases/[id]', () => {
     const body = (await json(await getOne(req('GET'), ctx(id)))).data;
     expect(body).toMatchObject({ isHost: false, canManageMembers: false, orgName: 'A 組織' });
     expect(body.members.map((m: { relation: string }) => m.relation).sort()).toEqual(['lessee', 'lessor']);
+    // #1377：別的組織的成員只看到關係與姓名，不給其他成員的 email；自己的 email 照常給
+    const emailOf = (members: { relation: string; email: string | null }[]) => Object.fromEntries(members.map((m) => [m.relation, m.email]));
+    expect(emailOf(body.members)).toEqual({ lessor: 'owner@example.com', lessee: null });
+    expect(JSON.stringify(body)).not.toContain('tenant@example.com');
+    // 同一位 lessor 走案件頁的載入，結果相同
+    const page = await loadCaseDetail(id);
+    expect(page.kind).toBe('ok');
+    if (page.kind !== 'ok') throw new Error('unreachable');
+    expect(emailOf(page.members)).toEqual({ lessor: 'owner@example.com', lessee: null });
+    expect(JSON.stringify(page)).not.toContain('tenant@example.com');
+    // 主辦組織仍讀得到所有成員的 email
+    asOrg(kit.orgA, TEST_PARTY_ID);
+    const host = (await json(await getOne(req('GET'), ctx(id)))).data;
+    expect(emailOf(host.members)).toEqual({ lessor: 'owner@example.com', lessee: 'tenant@example.com' });
   });
 
   it('owner 關係只讀得到案件本身：成員、合約、事件都是空的（P0-09 AC5）', async () => {

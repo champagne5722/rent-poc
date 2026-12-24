@@ -164,6 +164,11 @@ PR 的決定：
 
 - base 不是 `dev` 時，`skill-flow-tests` 不會執行，所以工作習慣環境的 PR 照常跑全部。
 - push `dev`、push `demo` 與手動重跑：`image` 一律跑。`static` 與 `test` 找得到依據就沿用（依據是 tree 相同而且 `check` 成功的 commit，見 `plan.mjs`）。
+- PR 的 head 落後 `dev` 時，PR 的 run 測的合併結果和 head 的 tree 不同（#1360）。所以 PR 的 run 標題（`run-name`，`ci-deploy.yml` 最上面）開頭寫它測的合併 commit：`[merge:<40 碼小寫十六進位>] <PR 標題>`，只有 `pull_request` 事件這樣寫，其他事件的 `run-name` 是空字串，GitHub 用預設標題（推 `dev` 是 commit 訊息，手動重跑是 workflow 名稱）。推 `dev` 時 `plan` 多查一個依據：合併 commit 的第二個 parent（PR 的 head）的 `pull_request` run，讀標題裡的合併 commit，同時成立才沿用：
+  - 那次 run 來自本 repo（fork 不算），事件是 `pull_request`，標題開頭符合上面的格式（解析只看開頭，PR 標題在前綴之後，不參與解析）。
+  - 合併 commit 讀得到，它的 parents 含這次的第二個 parent，它的 tree 和這次的 tree 完全相同。`dev` 在 PR 檢查之後又前進、tree 不同時，跑全部。
+  - 那次 run 照 `judgeRunJobs` 算得上依據（`check` 成功，而且真的跑過測試或本身是沿用）。draft、只改文件的 run 不算。
+  只改畫面的判斷（`isUiRun`）用同一個比法，另外要求測過的合併 commit 的第一個 parent 等於這次的第一個 parent：它只跑 `test-related`，範圍來自 `git diff HEAD^1 HEAD`，第一個 parent 不同時跑過的測試不同，這時補跑畫面的部分。推 `demo` 的全站畫面紀錄量整份內容，用同一個比法，不加第一個 parent 的條件。查不到、格式不符或 API 失敗時跑全部，`judgeRunJobs`、`isUiRun`、必要檢查與測試項目都不放寬。標題改版前的舊 run 沒有這個標題，不會被沿用。
 - push `dev` 找不到上述依據時，`plan` 取這個 commit 的第一個 parent，用 GitHub 的比較 API 列出兩者之間改的檔。全部是工作習慣環境或文件，而且第一個 parent 有依據，就沿用。只改畫面的條件見「依風險分級」。檔案清單被截斷（300 個檔）、查詢失敗或含其他後台程式時，跑全部。
 - 判斷失敗時一律跑全部，`image` 也是 `true`。
 - `deploy` 的條件不變：`check` 與 `image` 都必須是 success。
@@ -572,10 +577,10 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
     - 委託終止：業者管理員開自己名下生效中的委託管理案件，在概況按「終止委託」、填原因、確認；案件狀態讀回必須是 `terminated`。終止不能復原，每次驗收用掉一件，種子預設備 30 件。
     - 屋主推進修繕：業者名下一件已終止委託之下的代管租賃案件，有 30 筆「已報修」的修繕。委託已經無效，業者不能代為處理，由屋主處理（修繕是委託管理合約的固定項目，正式路徑做不出「委託範圍不含修繕」，所以用「委託已經無效」這一種正式情形）。屋主登入，開自己的案件頁「點交與修繕」頁籤，開一筆修繕按「開始處理」並確認；屋主端與業者端讀到的同一筆修繕必須都是處理中。每次驗收用掉一筆。
     - 備好的資料用完，或驗收帳號還沒建（示範站還沒補），這兩項判失敗，不略過；失敗訊息寫出補資料的做法。補法：執行 `demo-backfill`（見「補示範資料」）。剩下不到下限時會自動補（#1340，見「驗收資料不會用完」）：補示範資料看「還能用的有幾件」（生效中的委託管理案件、狀態還是已報修的修繕），補到 `ACCEPTANCE_TERMINATION_COUNT` 與 `ACCEPTANCE_REPAIR_COUNT`（各 30）為止，不用先改數字；已用掉的案件不會補回，補的是新的租賃單位與新的報修。
-- 設計系統展示站（#1132）：`acceptance` 在點點簽項目之前，另外以示範站的平台營運者 `admin@example.com` 登入（和其他帳號一樣走 email 驗證碼，帳號由 `PLATFORM_OPERATOR_EMAILS` 指定），只看 `/settings/design-system`。順序：不帶參數開總覽、按頁首的「ReUI 預設」、確認頁面有 `[data-theme="reui"]`；逐頁開總覽、`/tokens`、`/components/button`、`/components/input`、`/templates/single`、`/templates/list`、`/templates/info`、`/templates/info?mode=guided`、`/compositions/shell`、`/compositions/list`、`/prototypes/cases`，每頁一項，必須回應成功、沒被導向登入、有 ReUI 主題、有 h1 或麵包屑、沒有「沒有權限」的提示；最後回到總覽（官方外框的頁沒有尺寸切換）、切回「Linear 尺寸」，確認 ReUI 主題消失。
+- 設計系統展示站（#1132）：`acceptance` 在點點簽項目之前，另外以示範站的平台營運者 `admin@example.com` 登入（和其他帳號一樣走 email 驗證碼，帳號由 `PLATFORM_OPERATOR_EMAILS` 指定），只看 `/settings/design-system`。順序：不帶參數開總覽、按頁首的「ReUI 預設」、確認頁面有 `[data-theme="reui"]`；逐頁開總覽、`/tokens`、`/components/button`、`/components/input`、`/templates/single`、`/templates/list`、`/templates/info`、`/templates/info?mode=guided`、`/compositions/shell`、`/compositions/list`、`/prototypes/cases`、`/prototypes/cases/case-1`、`/prototypes/properties/new`、`/prototypes/cases/new`，每頁一項，必須回應成功、沒被導向登入、有 ReUI 主題、有 h1 或麵包屑、沒有「沒有權限」的提示；最後回到總覽（官方外框的頁沒有尺寸切換）、切回「Linear 尺寸」，確認 ReUI 主題消失。
   - 切換記在瀏覽器的 cookie（`ds-theme`）與網址參數 `theme`，所以逐頁開啟時網址不帶參數。
   - 只看，不寫入：除了切換尺寸，不按任何動作，品牌色不儲存。
-  - 證據是上線後量到的值，不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）：每頁量頁首高、頁面標題（頁首的 h1，沒有時取內容欄的 h1；麵包屑頁沒有）的字級與字重、內文字級、可見的預設按鈕高（不含頁首、密度區塊與 inert 預覽）與文字主色，和 `src/components/reui/theme-reui.css` 的值比對（目前是 56px、20px／600、14px、36px、`#1d1d1f`）。預期值在執行時從那個檔讀，不另抄數字；不符就判失敗。量到的值寫在步驟摘要那一列，只有數字與色值。
+  - 證據是上線後量到的值，不存截圖、不上傳成品（這個 repo 是公開的，驗收流程不得上傳成品，#1020）：每頁量頁首高、頁面標題（頁首的 h1；官方外框的頁取內容區 `page-heading` 的 h1，和樣式檔比相等；都沒有時取內容欄的 h1；麵包屑頁沒有）的字級與字重、內文字級、可見的預設按鈕高（不含頁首、密度區塊與 inert 預覽）與文字主色，和 `src/components/reui/theme-reui.css` 的值比對（目前是 56px、20px／600、14px、36px、`#1d1d1f`）。預期值在執行時從那個檔讀，不另抄數字；不符就判失敗。官方外框的頁（`/compositions/shell`、`/compositions/list`、`/prototypes/cases`、`/prototypes/cases/case-1`、`/prototypes/properties/new`、`/prototypes/cases/new`，即 `scripts/ci/demo-acceptance-design-system.mjs` 的 `PAGES` 標 `official` 的頁）的預期值另外疊上 `src/components/reui/theme-official.css` 的值，執行時從那個檔讀，數字不抄進這份文件，上面這組 36px 等數字不適用於這幾頁。量到的值寫在步驟摘要那一列，只有數字與色值。
   - 畫面用字（切換鈕）寫死在 `scripts/ci/demo-acceptance-design-system.mjs` 的 `UI`，`demo-acceptance-design-system.test.mjs` 對照 `src/` 的原始檔：畫面改字時測試先失敗，同步改 `UI`。
 - 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
 - 找租屋頁的公開租屋都標在地圖上（#1303，依據 #818、規格 #819）：不登入，只讀前台公開頁 `/rent/search` 與公開的 `/api/rent/listings`；程式在 `scripts/ci/demo-acceptance-map.mjs`。

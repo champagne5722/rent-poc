@@ -1,13 +1,14 @@
 // 包租合約的類型定義（MIL-199、ADR-0030 決議 6）。
 // 屋主（出租人，甲方）把租賃單位出租給包租業者（包租業，乙方）並同意它轉租，法定文件名是住宅包租契約書。
-// 條文依內政部公告（master-lease-clauses.ts）。範本 v4 的附件一「租賃標的現況確認書」存在 `conditionAnnex`，附件三存在 `repairAnnex`（#862），立約日存在 `contractDate`。簽署序列看案件種類 master_lease（簽章分流規則表不動）。
+// 條文依內政部公告（master-lease-clauses.ts）。範本 v4 的附件一「租賃標的現況確認書」存在 `conditionAnnex`，附件三存在 `repairAnnex`（#862），立約日存在 `contractDate`（範本 v5 起只有紙本簽署要填，#1315）。簽署序列看案件種類 master_lease（簽章分流規則表不動）。
 
 import { documentNameOf, partyLabels } from '../labels';
 import { conditionAnnexFromEquipment, conditionAnnexIssues } from '../master-lease-annex';
 import { blankRepairAnnex, repairAnnexIssues } from '../master-lease-annex/repair';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { isCalendarDate } from '../review-period';
-import { subleaseConsentFromMasterLease, subleaseConsentIssues } from '../sublease-consent';
+import { requiresContractDate } from '../master-lease-annex/contract-date';
+import { subleaseConsentIssues, subleaseConsentOfMasterLease } from '../sublease-consent';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, MasterLeaseContractFields } from '../types';
 import {
@@ -17,7 +18,7 @@ import {
   leaseFamilyParty,
   leaseFamilyWithParty,
 } from './lease-family';
-import type { ContractTypeDefinition, InitialFieldsInput } from './types';
+import type { ContractAttachments, ContractTypeDefinition, InitialFieldsInput } from './types';
 
 const LABELS = partyLabels('master_lease');
 
@@ -30,18 +31,22 @@ function missingMasterLeaseFields(f: MasterLeaseContractFields): string[] {
   return leaseFamilyMissingFields(f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
 }
 
-/** 範本 v4 起，送簽前另檢查立約日、附件一、附件三，以及由契約帶出的附件二（ADR-0112 決議 5）。 */
-function missingMasterLeaseFieldsForSend(f: MasterLeaseContractFields): string[] {
+/**
+ * 範本 v4 起，送簽前另檢查立約日、附件一、附件三，以及由契約帶出的附件二（ADR-0112 決議 5）。
+ * 立約日：v4 一律要填；v5 起只有紙本要填，線上與還沒選簽署方式都不要求（#1315、#1137）。
+ */
+function missingMasterLeaseFieldsForSend(f: MasterLeaseContractFields, attachments?: ContractAttachments): string[] {
   const missing = missingMasterLeaseFields(f);
   if (!usesConditionAnnex(f)) return missing;
-  const consent = isCalendarDate(f.contractDate) ? subleaseConsentIssues(subleaseConsentFromMasterLease(f, { masterLeaseContractDate: f.contractDate })) : [];
+  const method = attachments?.signingMethod ?? null;
+  const consent = subleaseConsentOfMasterLease(f, method);
   return [
     ...missing,
-    ...(isCalendarDate(f.contractDate) ? [] : ['立約日']),
+    ...(requiresContractDate(f, method) && !isCalendarDate(f.contractDate) ? ['立約日'] : []),
     ...conditionAnnexIssues(f.conditionAnnex),
     ...repairAnnexIssues(f.repairAnnex),
     // 契約欄位缺漏時附件二也會缺同樣的欄位，只在契約填完後才列
-    ...(missing.length === 0 ? consent.map((issue) => `附件二：${issue}`) : []),
+    ...(missing.length === 0 && consent ? subleaseConsentIssues(consent).map((issue) => `附件二：${issue}`) : []),
   ];
 }
 

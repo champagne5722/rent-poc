@@ -1,7 +1,7 @@
 // 附件二的 PDF（#862）。第一頁是同意的本文與出租人的簽署欄，第二頁起是明細表與附註，順序照官方範本。
 // 簽署欄固定在第一頁的頁底，戶數與事由多長都不影響簽名框的落點。只有伺服器端引用。
 
-import { SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
+import { SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clause-library';
 import { createPdfWriter } from '../pdf';
 import { BODY_SIZE, statusAnnexStampBaseline } from '../pdf-layout';
 import { drawLessorLetter } from '../pdf-lessor-letter';
@@ -36,7 +36,8 @@ export async function generateSubleaseConsentPdf(consent: SubleaseConsent, signi
   w.text(doc.footnote, BODY_SIZE, { gapAfter: 6, strict: true });
   if (doc.terminationReasons) w.text(doc.terminationReasons, BODY_SIZE, { strict: true });
 
-  const notice = unreviewedNotice(SUBLEASE_CONSENT_TEMPLATE);
+  // 頁尾寫附件二綁的範本版本：v1 的附件二印 v1，內容與版面不變（ADR-0005、#1315）
+  const notice = unreviewedNotice(consent.templateVersion === SUBLEASE_CONSENT_TEMPLATE_V1.version ? SUBLEASE_CONSENT_TEMPLATE_V1 : SUBLEASE_CONSENT_TEMPLATE);
   if (notice) w.footer(notice);
   const pdf = await w.doc.save();
   return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, stampBaseline: statusAnnexStampBaseline() } };

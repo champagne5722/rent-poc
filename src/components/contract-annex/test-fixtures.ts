@@ -70,6 +70,7 @@ export function annexView(kind: AnnexKind, state: AnnexFixtureState = 'draft', o
     lessorName: '好居投資股份有限公司',
     operatorName: '乙包租公司',
     contractDate: editable ? null : '2026-12-01',
+    contractDatePrint: null,
     editable,
     lockedReason: editable ? null : ANNEX_LOCKED_REASON,
     legalNotice: unreviewedNotice(currentTemplate('master_lease')),

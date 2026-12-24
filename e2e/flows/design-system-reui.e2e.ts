@@ -1441,6 +1441,9 @@ test('應用組合：左下角的使用者選單每一項都有作用', async ()
   await item('登出').click();
   // 只取寫著失敗原因的那一個：Next 的路由宣告元素（next-route-announcer）也是 role=alert
   await expect(operator.getByRole('alert').filter({ hasText: '沒有登出成功' })).toHaveText('沒有登出成功，請再試一次。');
+  // 失敗的提示在選單外面：選單打開、提示顯示的狀態也通過無障礙檢查（role=menu 底下只有選單項目）
+  const failed = await new AxeBuilder({ page: operator }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(failed.violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
   answer = 200;
   await item('登出').click();
   await operator.waitForURL((url) => url.pathname === '/login');

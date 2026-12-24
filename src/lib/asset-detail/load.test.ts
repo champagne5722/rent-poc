@@ -67,6 +67,24 @@ async function detailOf(orgName: string, code: string) {
 }
 const fact = (d: Awaited<ReturnType<typeof detailOf>>, label: string) => d.facts.filter((f) => f.label === label).map((f) => f.value);
 
+describe('業者的流動狀況與資產列表一致（#1114）', () => {
+  for (const orgName of ['大城不動產經紀股份有限公司', '全方位租賃股份有限公司', '安家租賃管理股份有限公司']) {
+    it(`${orgName}：每個物件的各租賃單位，詳情與列表的流動狀況相同，列上的案件只列自己主辦的`, async () => {
+      const rc = await rcOf(orgName);
+      const input = await withTx(toDbContext(rc), (tx) => readLiveAssetInput(tx, rc.orgId, new Date(), { cases: true, movables: true }));
+      const rows = buildLiveAssetRows(input).filter((r): r is PropertyAssetRow => r.view === 'property' && r.established);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        const result = await load(rc, row.id);
+        if (result.kind !== 'ok') throw new Error(`${orgName} 讀不到 ${row.title}：${result.kind}`);
+        expect(result.detail.units.map((u) => [u.label, u.flow]), row.title).toEqual(row.units.map((u) => [u.label, u.flow]));
+        // 受託的物件：列上只列自己主辦的案件，別人的案件不出現
+        if (!input.properties.find((p) => p.id === row.id)?.owned) for (const u of row.units) for (const c of u.cases) expect(c.host, `${row.title} 列上不得出現別人的案件`).toBe(orgName);
+      }
+    });
+  }
+});
+
 describe('屋主讀自己的資產', () => {
   it('單獨所有：標題是地址，屬性欄有健康度、持有方式、所有權人、管理方、出租方式、動產', async () => {
     const d = await detailOf('林小姐', 'RE-01');
@@ -103,6 +121,26 @@ describe('屋主讀自己的資產', () => {
     expect(fact(d, '受託人')).toHaveLength(1);
     expect(fact(d, '關係人')[0]).toContain('委託人兼受益人');
     expect(fact(d, '依據')[0]).toContain('信託登記');
+  });
+
+  // 唯讀成員看不到信託的關係人（#416、#1272）：由伺服端拿掉，受託人只顯示核對後的遮罩姓名，仍看得到持有方式是信託
+  it('信託：唯讀成員的資產詳情沒有關係人，也沒有「關係人」後面空白的字樣；管理員照舊', async () => {
+    const admin = await rcOf('張先生');
+    const viewer: OrgRc = { ...admin, role: 'viewer' };
+    const id = await propertyIdOf(admin, addressOf('RE-09'));
+    const asAdmin = await load(admin, id);
+    const asViewer = await load(viewer, id);
+    if (asAdmin.kind !== 'ok' || asViewer.kind !== 'ok') throw new Error('RE-09 讀不到');
+    expect(fact(asAdmin.detail, '關係人')[0]).toContain('委託人兼受益人');
+    expect(fact(asViewer.detail, '持有方式')[0]).toMatch(/^信託（受託人 [^；）]+）$/);
+    expect(fact(asViewer.detail, '受託人')).toHaveLength(1);
+    expect(fact(asViewer.detail, '關係人')).toEqual([]);
+    expect(fact(asViewer.detail, '依據')[0]).toContain('信託登記');
+    const text = JSON.stringify(asViewer.detail);
+    expect(text).not.toContain('關係人');
+    expect(text).not.toContain('委託人兼受益人');
+    // 其餘內容與管理員相同
+    expect(fact(asViewer.detail, '依據')).toEqual(fact(asAdmin.detail, '依據'));
   });
 
   it('物件管理資料（#1123）：屋主自己登錄的物件能封存與新增分租單位，並帶出所有權部', async () => {

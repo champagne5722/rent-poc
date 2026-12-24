@@ -154,7 +154,8 @@ export type OwnershipNodeStatus = 'pending_verification' | 'verified' | 'failed'
 /** 謄本顯示信託登記時，使用者補的四項資料（ADR-0026 決議 1）。 */
 export interface OwnershipTrustView {
   registered_owner: string;
-  related_parties: string;
+  /** 唯讀成員沒有這個欄位（#416、#1272）：欄位不存在是沒有權限，空字串才是沒填。 */
+  related_parties?: string;
   registration_status: string;
   lease_clause: string;
 }
@@ -796,7 +797,10 @@ export interface LeaseFamilyTerms {
  */
 export interface MasterLeaseContractFields extends LeaseTermsFields {
   terms?: LeaseFamilyTerms;
-  /** 立約日（YYYY-MM-DD）。印在契約書的效力條款、簽署欄、附件二與附件三。範本 v4 起送簽前必填（#855）。 */
+  /**
+   * 立約日（YYYY-MM-DD）。範本 v4：印在契約書的效力條款、簽署欄、附件二與附件三，送簽前必填（#855）。
+   * 範本 v5 起只有紙本簽署要填，契約書與三份附件印同一天；線上簽署不印，簽約日是租賃雙方完成電子簽署之日（#1315）。
+   */
   contractDate?: string;
   /** 附件一「租賃標的現況確認書」的內容（ADR-0112 決議 5）。範本 v4 起才印，v3 以下的合約有這個鍵也不印。 */
   conditionAnnex?: ConditionAnnex;
@@ -894,7 +898,21 @@ export interface ManagementTerms {
   dunningDays?: number | null;
   /** 代收租金或押金後幾日內交付，不得超過三十日（第九點第一項第七款）。 */
   deliveryDays?: number | null;
-  electronicNotice?: { mandator?: ElectronicNoticeConsent; mandatary?: ElectronicNoticeConsent };
+  /**
+   * 委託人的部分只由委託人本人選（#1321），有選擇紀錄（`MandatorNoticeChoice`）才算數。
+   * 舊草稿裡業者代勾的只有 email 與 platform 兩個布林，視為還沒選（`src/lib/mandator-notice-choice.ts`）。
+   */
+  electronicNotice?: { mandator?: MandatorNoticeChoice | ElectronicNoticeConsent; mandatary?: ElectronicNoticeConsent };
+}
+
+/**
+ * 委託人本人對電子通知的選擇（#1321）。選的人與時間由資料庫寫（觸發器 org.contracts_mandator_notice_guard），
+ * 請求帶的值一律丟掉；textVersion 是委託人當時看到的說明文字版本。
+ */
+export interface MandatorNoticeChoice extends ElectronicNoticeConsent {
+  textVersion: number;
+  partyId: string;
+  chosenAt: string;
 }
 
 /**

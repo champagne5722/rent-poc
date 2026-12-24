@@ -1,3 +1,4 @@
+import { claimedNameOf } from '../parties';
 import { blankLettingMandate } from '../../../letting-mandate';
 import { LETTING } from '../../../letting-mandate/fixtures';
 import { FILLED_MASTER_ANNEXES } from '../../../master-lease-annex/filled.fixture';
@@ -22,7 +23,8 @@ export const DEMO_ADDRESS = '臺北市（示範）中正區測試路 1 號';
 async function ownerIdentity(ctx: SeedCtx, hostOrOwner: CaseRec['host']): Promise<{ name: string; email: string }> {
   const org = orgOf(ctx, hostOrOwner);
   const party = ctx.data.organizations.find((o) => o.code === hostOrOwner)?.ownerParties[0];
-  const name = party ? ctx.data.parties.find((p) => p.code === party)!.name : '示範屋主';
+  // 送件時主張的完整假姓名（#1286）。存檔與送簽前仍由平台重新帶入核對過的姓名
+  const name = party ? claimedNameOf(ctx.data.parties.find((p) => p.code === party)!) : '示範屋主';
   return withTx({ kind: 'control' }, async (tx) => {
     const { rows } = await tx.query<{ email: string }>('SELECT email FROM control.parties WHERE id = $1', [org.admin.partyId]);
     return { name, email: rows[0].email };
@@ -74,7 +76,8 @@ export function managementPatch(rec: Pick<ManagementCase, 'scope' | 'termStart' 
     mandatorContact: { registeredAddress: DEMO_ADDRESS, mailingAddress: DEMO_ADDRESS, phone: DEMO_PHONE },
     mandatary: { registeredAddress: DEMO_ADDRESS, phone: DEMO_PHONE, representative: '示範負責人' },
     manager: { mailingAddress: DEMO_ADDRESS, phone: DEMO_PHONE },
-    managementTerms: { ...NOTICE_FIELDS.managementTerms, optionalItems, feeOtherNote: undefined },
+    // 委託人的電子通知同意由委託人本人選（#1321，contract-flow 的 mandatorChoosesNotice），業者的補丁只帶受託人的部分
+    managementTerms: { ...NOTICE_FIELDS.managementTerms, electronicNotice: { mandatary: NOTICE_FIELDS.managementTerms?.electronicNotice?.mandatary }, optionalItems, feeOtherNote: undefined },
     statusAnnex: filledManagementAnnexWithContent(),
   };
 }

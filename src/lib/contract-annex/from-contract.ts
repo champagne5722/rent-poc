@@ -4,6 +4,7 @@ import { partyOf } from '../contract-types';
 import { contractStatusLabel } from '../status-presentation';
 import type { Contract } from '../types';
 import { blankConditionAnnex } from '../master-lease-annex';
+import { contractDatePrintOf } from '../master-lease-annex/contract-date';
 import { blankRepairAnnex } from '../master-lease-annex/repair';
 import { boundTemplateOf, unreviewedNotice } from '../template-registry';
 import { ANNEX_LOCKED_REASON, ANNEX_META, ANNEX_NO_EDIT_REASON, type AnnexKind, type ContractAnnexView } from './view';
@@ -36,6 +37,7 @@ export function annexViewOfContract(
   const lessorName = partyOf(contract, 'party_a').name;
   const operatorName = partyOf(contract, 'party_b').name;
   const meta = ANNEX_META[kind];
+  const signingMethod = signingMethodOf(contract);
   return {
     id: contract.id,
     caseId: caseRecord.id,
@@ -44,12 +46,13 @@ export function annexViewOfContract(
     kind,
     ...meta,
     statusLabel,
-    signingMethod: signingMethodOf(contract),
+    signingMethod,
     host: hostName,
     lessorName,
     // 附件三本文的包租業與 PDF（pdf-repair-annex.ts 的 fields.tenantName）同一來源：合約上的包租業，不是組織名稱
     operatorName,
     contractDate: fields.contractDate ?? null,
+    contractDatePrint: contractDatePrintOf(fields, signingMethod),
     editable,
     lockedReason: editable ? null : isDraft ? ANNEX_NO_EDIT_REASON : ANNEX_LOCKED_REASON,
     // 和 PDF（pdf-lease-family.ts）同一個函式、同一個範本

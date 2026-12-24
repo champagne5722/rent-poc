@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Descriptions, Flex, Form, Input, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Descriptions, Flex, Form, Input, Radio, Tag, Typography } from 'antd';
 import {
   MANDATOR_CONTACT_FIELD_HINTS,
   MANDATOR_CONTACT_FIELD_LABELS,
@@ -17,6 +17,8 @@ import {
   type MandatorContactKey,
   type MandatorContactView,
 } from '@/lib/mandator-contact-rules';
+import { MANDATOR_NOTICE_MESSAGES, MANDATOR_NOTICE_TEXT } from '@/lib/mandator-notice-choice';
+import { formatRecordedAt } from '@/lib/labels/review-period-labels';
 import { getMandatorContact, putMandatorContact } from './mandator-contact-api';
 import styles from './mandator-contact.module.css';
 
@@ -24,6 +26,8 @@ import styles from './mandator-contact.module.css';
 // 元件自己呼叫 GET /api/cases/[id]/mandator-contact 判斷身分與現值。404（不是委託人、案件不存在）時什麼都不畫，也不顯示提示。
 // 驗證規則來自 mandator-contact-rules.ts，與伺服器是同一份。存檔成功後留在同一頁並顯示「已儲存」。失敗時顯示固定文字，輸入不清空。
 // 個資：地址與電話不寫進 console、網址、通知或標題。
+// 電子通知的同意（#1321）：這份合約要委託人選時（view.notice.applicable），同一張卡多兩題「同意／不同意」，和三個欄位一次存。
+// 委託人本人選，業者不能代選；還沒選時不預選任何一個。
 
 export interface MandatorContactPanelProps {
   caseId: string;
@@ -58,10 +62,13 @@ export function usePanel(caseId: string) {
   const onSave = async (values: Record<string, unknown>) => {
     const parsed = parseMandatorContact(values);
     if (!parsed.ok) return setFeedback({ kind: 'error', message: parsed.message });
+    const applicable = load.status === 'ready' && load.view.notice.applicable;
+    const notice = applicable ? noticeOf(values.electronicNotice) : undefined;
+    if (applicable && !notice) return setFeedback({ kind: 'error', message: MANDATOR_NOTICE_MESSAGES.required });
     setSaving(true);
     setFeedback(null);
     try {
-      const result = await putMandatorContact(caseId, parsed.value);
+      const result = await putMandatorContact(caseId, parsed.value, notice ?? undefined);
       if (result.ok) {
         setLoad({ status: 'ready', view: result.data });
         return setFeedback({ kind: 'saved' });
@@ -76,6 +83,17 @@ export function usePanel(caseId: string) {
 
   return { load, saving, feedback, onSave };
 }
+
+/** 表單送來的電子通知選擇：兩項都選了才算。 */
+function noticeOf(raw: unknown): { email: boolean; platform: boolean } | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { email, platform } = raw as Record<string, unknown>;
+  return typeof email === 'boolean' && typeof platform === 'boolean' ? { email, platform } : null;
+}
+
+const NOTICE_KEYS = ['email', 'platform'] as const;
+
+const agreeText = (on: boolean) => (on ? MANDATOR_NOTICE_TEXT.agree : MANDATOR_NOTICE_TEXT.disagree);
 
 export default function MandatorContactPanel({ caseId }: MandatorContactPanelProps) {
   const { load, saving, feedback, onSave } = usePanel(caseId);
@@ -108,11 +126,13 @@ export function MandatorContactPanelBody({ load, saving, feedback, onSave }: Man
   }
 
   const { view } = load;
+  // 三項填完，而且要選電子通知時也選了，才算填好（#1321）
+  const done = view.contactFilled && (!view.notice.applicable || view.notice.choice !== null);
   return (
     <Card
       size="small"
       title={MANDATOR_CONTACT_TEXT.title}
-      extra={<Tag color={view.contactFilled ? 'success' : 'warning'}>{view.contactFilled ? MANDATOR_CONTACT_TEXT.filledTag : MANDATOR_CONTACT_TEXT.unfilledTag}</Tag>}
+      extra={<Tag color={done ? 'success' : 'warning'}>{done ? MANDATOR_CONTACT_TEXT.filledTag : MANDATOR_CONTACT_TEXT.unfilledTag}</Tag>}
     >
       <Flex vertical gap="middle" className={styles.body}>
         {view.editable ? (
@@ -120,7 +140,7 @@ export function MandatorContactPanelBody({ load, saving, feedback, onSave }: Man
             form={form}
             layout="vertical"
             className={styles.form}
-            initialValues={view.contact}
+            initialValues={{ ...view.contact, ...(view.notice.choice ? { electronicNotice: { email: view.notice.choice.email, platform: view.notice.choice.platform } } : {}) }}
             validateTrigger="onBlur"
             scrollToFirstError={{ focus: true }}
             onFinish={(values) => void onSave(values)}
@@ -141,6 +161,23 @@ export function MandatorContactPanelBody({ load, saving, feedback, onSave }: Man
                 )}
               </Form.Item>
             ))}
+            {view.notice.applicable && (
+              <fieldset className={styles.notice}>
+                <legend className={styles.noticeTitle}>{MANDATOR_NOTICE_TEXT.title}</legend>
+                <Typography.Paragraph type="secondary">{MANDATOR_NOTICE_TEXT.intro}</Typography.Paragraph>
+                {NOTICE_KEYS.map((key) => (
+                  <Form.Item key={key} name={['electronicNotice', key]} label={MANDATOR_NOTICE_TEXT[key]} required rules={[{ required: true, message: MANDATOR_NOTICE_TEXT.required }]}>
+                    <Radio.Group
+                      aria-label={MANDATOR_NOTICE_TEXT[key]}
+                      options={[
+                        { value: true, label: MANDATOR_NOTICE_TEXT.agree },
+                        { value: false, label: MANDATOR_NOTICE_TEXT.disagree },
+                      ]}
+                    />
+                  </Form.Item>
+                ))}
+              </fieldset>
+            )}
             <Typography.Text type="secondary" className={styles.note}>
               {MANDATOR_CONTACT_TEXT.editableNote}
               {MANDATOR_CONTACT_REVIEW_NOTE}
@@ -154,17 +191,32 @@ export function MandatorContactPanelBody({ load, saving, feedback, onSave }: Man
             <Descriptions
               column={1}
               size="small"
-              items={MANDATOR_CONTACT_KEYS.map((key) => ({
-                key,
-                label: MANDATOR_CONTACT_FIELD_LABELS[key],
-                children: view.contact[key].trim() === '' ? MANDATOR_CONTACT_TEXT.empty : view.contact[key],
-              }))}
+              items={[
+                ...MANDATOR_CONTACT_KEYS.map((key) => ({
+                  key,
+                  label: MANDATOR_CONTACT_FIELD_LABELS[key],
+                  children: view.contact[key].trim() === '' ? MANDATOR_CONTACT_TEXT.empty : view.contact[key],
+                })),
+                ...(view.notice.applicable
+                  ? [
+                      ...NOTICE_KEYS.map((key) => ({
+                        key: `notice-${key}`,
+                        label: MANDATOR_NOTICE_TEXT[key],
+                        children: view.notice.choice ? agreeText(view.notice.choice[key]) : MANDATOR_CONTACT_TEXT.empty,
+                      })),
+                      ...(view.notice.choice ? [{ key: 'notice-at', label: MANDATOR_NOTICE_TEXT.chosenAt, children: formatRecordedAt(view.notice.choice.chosenAt) }] : []),
+                    ]
+                  : []),
+              ]}
             />
-            <Typography.Text type="secondary">{MANDATOR_CONTACT_TEXT.readOnlyNote}</Typography.Text>
+            <Typography.Text type="secondary">{view.notice.applicable ? MANDATOR_CONTACT_TEXT.readOnlyNoteWithNotice : MANDATOR_CONTACT_TEXT.readOnlyNote}</Typography.Text>
           </>
         )}
         {/* 原本在標題下的說明，移到內容之後的註記（#260）：業者要等三項填完才能送簽，原文不改 */}
-        <Typography.Text type="secondary">{MANDATOR_CONTACT_TEXT.intro}</Typography.Text>
+        <Typography.Text type="secondary">
+          {MANDATOR_CONTACT_TEXT.intro}
+          {view.notice.applicable && MANDATOR_CONTACT_TEXT.noticeIntro}
+        </Typography.Text>
         {feedback?.kind === 'error' && <Alert type="error" showIcon title={feedback.message} />}
         <p role="status" className={styles.status}>
           {feedback?.kind === 'saved' ? MANDATOR_CONTACT_TEXT.saved : ''}

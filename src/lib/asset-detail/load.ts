@@ -3,6 +3,7 @@ import type { CaseConditions, CaseKind, CaseState } from '../case-model';
 import { flowActionsOf, openUnitIdsOf } from '../asset-list/actions';
 import { rentableUnitsOf } from '../asset-list/health-facts';
 import { readCapabilities, readSourceRequestUnits } from '../asset-list/live-load';
+import { readOutsideFlow } from '../asset-list/outside-flow';
 import { requestContext } from '../current-request-context';
 import { getPropertyOwnership } from '../ownership';
 import { getPropertyRoster } from '../ownership/roster-repository';
@@ -190,6 +191,7 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
       viewer: { orgId: rc.orgId, owned: property.source === null },
       cases,
       publicListingUnitIds: await publicListingUnits(tx, unitIds),
+      outsideFlow: await readOutsideFlow(tx, unitIds),
       holding,
       movables: await movablesOnUnits(tx, unitIds),
       availableKinds,

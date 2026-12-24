@@ -303,6 +303,8 @@ export async function grantPropertyToPractice(
     submittedByPartyId?: string;
     /** 屋主同意告知的版本（MIL-212）。有送出者時預設 1。傳 null 是還沒同意告知，業者讀不到委託人。 */
     principalNoticeVersion?: number | null;
+    /** 新建物件時，送件裡屋主主張的姓名（#1286）。預設「王大明」。 */
+    ownerName?: string;
   },
 ): Promise<GrantedProperty> {
   const ownerOrgId = input.ownerOrgId ?? kit.orgB;
@@ -313,6 +315,7 @@ export async function grantPropertyToPractice(
       ...(input.name ? { name: input.name } : {}),
       ...(input.roster ? { roster: input.roster } : {}),
       ...(input.anchorKey ? { anchorKey: input.anchorKey } : {}),
+      ...(input.ownerName ? { claimedOwner: input.ownerName } : {}),
     }));
   const unitId = await withTx({ kind: 'org', orgId: ownerOrgId, partyId: TEST_PARTY_ID }, async (tx) => {
     const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [ownerPropertyId]);

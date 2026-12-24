@@ -225,7 +225,7 @@ interface MandatorCaseRow {
 /**
  * 屋主是委託人的委託管理案件，一次查詢，不隨案件數增加（MIL-252）。
  * 案件靠 org.cases 的 member_read，再要求屋主的關係是 mandator：別人的案件、屋主只是其他關係的案件都讀不到。
- * 已放棄的案件不讀。三個欄位填了沒有，在同一個查詢的子查詢判斷：只在案件是草稿時看目前的委託管理合約
+ * 已放棄的案件不讀。三個欄位填了沒有（範本 v3 起加上電子通知選了沒有，#1321），在同一個查詢的子查詢判斷：只在案件是草稿時看目前的委託管理合約
  * （org.contracts 的 member_read 對 mandator 開放），回布林，地址與電話不離開資料庫。
  * 欄位名稱取自 MANDATOR_CONTACT_KEYS，與委託人填寫畫面的規則同源。讀不到合約時是 null。
  * 業者名稱不在這裡讀：案件的來源申請（source_request_id）對屋主自己的申請，在記憶體內對照，來源 ID 不進回應。
@@ -236,6 +236,9 @@ async function readMandatorCases(tx: OrgTx, requests: readonly RequestFact[]): P
             CASE WHEN k.state = 'draft' THEN
               (SELECT NOT EXISTS (SELECT 1 FROM unnest($1::text[]) AS f(key)
                                    WHERE btrim(coalesce(c.fields -> 'mandatorContact' ->> f.key, '')) = '')
+                      -- 範本 v3 起，電子通知的同意也要委託人本人選過（#1321，有選擇紀錄才算）
+                      AND (coalesce(CASE WHEN jsonb_typeof(c.fields -> 'templateVersion') = 'number' THEN (c.fields ->> 'templateVersion')::numeric END, 1) < 3
+                           OR jsonb_typeof(c.fields #> '{managementTerms,electronicNotice,mandator,partyId}') IS NOT DISTINCT FROM 'string')
                  FROM org.contracts c
                 WHERE c.id = org.case_contract_id(k.org_id, k.id) AND c.org_id = k.org_id
                   AND c.contract_type = 'management' AND c.status = 'draft')

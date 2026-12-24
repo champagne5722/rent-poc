@@ -71,6 +71,10 @@ const OWNERS: Record<string, string | null> = {
   duplicate_email: PRACTITIONER_OWNER,
   co_owner_consent_below_threshold: '屋主與共有人',
   co_owner_consent_signer_not_on_roster: '屋主與共有人',
+  // 屋主的契約姓名（#1286）：訊息已依情況寫明誰能處理（屋主送件、平台營運人員、業者分開建立案件）
+  owner_name_missing: null,
+  owner_name_masked: null,
+  owner_name_mismatch: null,
 };
 
 /** 缺指派或指派對不上的原因：業者在草稿的執業人員簽章區重選就能補（#1282）。證書、任職等資格問題不在這裡。 */

@@ -1,9 +1,11 @@
 import { blockerLinkOf, blockerOwnerOf } from '../contract-doc/send-plan';
 import { signatureBoxBlockers } from '../contract-doc/signature-blockers';
 import { missingFieldsForSendOf } from '../contract-types';
+import { CONTRACT_DATE_REQUIRED_MESSAGE, requiresContractDate } from '../master-lease-annex/contract-date';
 import type { SendCheckReason } from '../contracts/send-check';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
 import type { MandateItem } from '../mandate-schedule';
+import { MANDATOR_PENDING_LABELS, mandatorPendingMessage } from '../management-notice-fields';
 import type { PdfPageMap } from '../pdf-layout';
 import { reviewPeriodSendReasons } from '../send-preconditions';
 import { reviewMissingItem } from './review-field';
@@ -97,7 +99,11 @@ export function localDraftReasons({ contract, mandateItems, method, pages, now }
     labels = [];
   }
   const reasons: SendCheckReason[] = method === null ? [{ code: 'signing_method_required', message: SIGNING_METHOD_TEXT.required }] : [];
-  for (const field of labels) reasons.push({ code: 'fields_missing', message: `${field}還沒填`, field });
+  // 委託人本人才能處理的缺項（聯絡資料、電子通知的同意）用送簽前檢查的同一個原因碼與說明（#1321）
+  const mandator = (field: string) => contract.contract_type === 'management' && MANDATOR_PENDING_LABELS.includes(field);
+  for (const field of labels) {
+    reasons.push(mandator(field) ? { code: 'mandator_contact_required', message: mandatorPendingMessage(field), field } : { code: 'fields_missing', message: `${field}還沒填`, field });
+  }
   for (const message of signatureBoxBlockers(contract, pages)) reasons.push({ code: message.endsWith('還沒有簽名框') ? 'signature_field_missing' : 'status_annex_signature_missing', message });
   // 只有線上受審閱期的閘門管；包租不套審閱期（#1164、#910）
   const item = reviewMissingItem(contract, method, now);
@@ -116,11 +122,38 @@ export interface MergeInput {
   tenantLock?: TenantLock | null;
 }
 
+/**
+ * 只屬於紙本的欄位缺項（#1315）：包租契約書範本 v5 起，立約日只有紙本要填，原因碼兩種方式都是 fields_missing，
+ * 只看原因碼過濾不掉。用送簽 API 的同一組檢查函式，分別用紙本與線上算一次，只出現在紙本的就是。
+ */
+function paperOnlyFieldsOf(contract: Contract, mandateItems: readonly MandateItem[] | null): Set<string> {
+  const attachments = mandateItems ? { mandateItems: [...mandateItems] } : {};
+  try {
+    const online = new Set(missingFieldsForSendOf(contract, { ...attachments, signingMethod: 'online' }));
+    return new Set(missingFieldsForSendOf(contract, { ...attachments, signingMethod: 'paper' }).filter((f) => !online.has(f)));
+  } catch {
+    return new Set();
+  }
+}
+
+/** 立約日是不是只有紙本要填：包租契約書範本 v5 起是（#1315）。 */
+function contractDatePaperOnly(contract: Contract): boolean {
+  return contract.contract_type === 'master_lease' && requiresContractDate(contract.fields, 'paper') && !requiresContractDate(contract.fields, 'online');
+}
+
+/** 這一項原因只屬於紙本，而目前不是紙本：剛改選、檢查還沒更新時不列。 */
+function paperOnlyReason(reason: SendCheckReason, paperOnlyFields: Set<string>, contract: Contract): boolean {
+  if (reason.code === 'fields_missing' && reason.field !== undefined) return paperOnlyFields.has(reason.field);
+  // 附件二要填立約日卻沒填（case-documents/sublease-consent.ts）
+  return reason.code === 'consent_not_sendable' && reason.message === CONTRACT_DATE_REQUIRED_MESSAGE && contractDatePaperOnly(contract);
+}
+
 export function mergeDraftBlockers({ contract, mandateItems, caseId, check, local, tenantLock }: MergeInput): DraftBlockerList {
   const method = contract.signing_method ?? null;
   // 檢查用的方式和目前的選擇相同：檢查已經照這個方式判斷過，原樣列。不同（剛改選、檢查還沒更新）或不知道用哪種：去掉不屬於目前選擇的項目
   const stale = check !== null && check.method !== method;
-  const reasons: SendCheckReason[] = (check?.reasons ?? []).filter((r) => !stale || appliesToMethod(r.code, method));
+  const paperOnlyFields = stale && method !== 'paper' ? paperOnlyFieldsOf(contract, mandateItems) : new Set<string>();
+  const reasons: SendCheckReason[] = (check?.reasons ?? []).filter((r) => !stale || (appliesToMethod(r.code, method) && !paperOnlyReason(r, paperOnlyFields, contract)));
   const seen = new Set(reasons.map(keyOf));
   const checkedCategories = new Set(reasons.map(categoryOf).filter((c): c is string => c !== null));
   for (const r of local) {

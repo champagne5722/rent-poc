@@ -23,6 +23,10 @@ export interface AdvanceOptions {
   partyId?: string;
   /** 判定通過時帶的所有權部（MIL-226）。遮罩姓名取自申請人那一列。沒帶時不記錄所有權部，與舊物件相同。 */
   roster?: RosterInput;
+  /** 送件裡屋主主張的姓名，契約上屋主那一方印這個姓名（#1286）。預設「王大明」。 */
+  claimedOwner?: string;
+  /** 送件謄本檔的 sha256。預設是 64 個 a（測試用的假檔）。 */
+  transcriptSha256?: string;
 }
 
 /** 測試用的平台營運者。固定 ID，重複呼叫不重複建立。 */
@@ -49,9 +53,9 @@ const operatorRuns: OperatorRuns = {
   inOrg: (orgId, ticketId, fn) => withTx({ kind: 'operator', operatorId: OPERATOR_USER_ID, orgId, ticketId }, (tx) => fn(tx as OrgTx)),
 };
 
-function fakeTranscript(orgId: string): StoredTranscript {
+function fakeTranscript(orgId: string, sha256 = 'a'.repeat(64)): StoredTranscript {
   const id = newUlid();
-  return { id, objectKey: `org/${orgId}/transcripts/${id}.pdf`, sha256: 'a'.repeat(64), byteSize: 1, contentType: 'application/pdf', fileName: '測試謄本.pdf' };
+  return { id, objectKey: `org/${orgId}/transcripts/${id}.pdf`, sha256, byteSize: 1, contentType: 'application/pdf', fileName: '測試謄本.pdf' };
 }
 
 /**
@@ -75,7 +79,7 @@ export async function advanceOwnership(
       if (pre.reason === 'already_pending' || pre.reason === 'already_verified') return null;
       throw new Error(`測試物件不能送出謄本：${pre.reason}`);
     }
-    return submitTranscript(tx, pre.anchorId, { claimedOwner: '王大明', acquiredAt: new Date('2026-11-01T00:00:00Z'), trust: null }, fakeTranscript(orgId));
+    return submitTranscript(tx, pre.anchorId, { claimedOwner: options.claimedOwner ?? '王大明', acquiredAt: new Date('2026-11-01T00:00:00Z'), trust: null }, fakeTranscript(orgId, options.transcriptSha256));
   });
   if (stage === 'pending_verification') return;
   if (submitted?.kind === 'already_verified' || (submitted === null && (await openItemId(kit, propertyId, orgId)) === null)) return;
@@ -135,7 +139,9 @@ export async function createPropertyAt(
   });
   if (!parsed.ok) throw new Error(`測試物件的內容不合格：${parsed.error}`);
   const registered = await withTx({ kind: 'org', orgId, partyId }, (tx) => registerProperty(tx, parsed.value));
-  if (stage !== 'unsubmitted') await advanceOwnership(kit, registered.id, stage, { orgId, partyId, ...(options.roster ? { roster: options.roster } : {}) });
+  if (stage !== 'unsubmitted') {
+    await advanceOwnership(kit, registered.id, stage, { orgId, partyId, ...(options.roster ? { roster: options.roster } : {}), ...(options.claimedOwner ? { claimedOwner: options.claimedOwner } : {}), ...(options.transcriptSha256 ? { transcriptSha256: options.transcriptSha256 } : {}) });
+  }
   return registered.id;
 }
 
