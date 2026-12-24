@@ -26,6 +26,7 @@ import { findOperationsOrWhole } from './command-ops.mjs';
 import r01Check, { isCommentCommand } from './matt-files.mjs';
 import { runMergeChecks } from './merge-check.mjs';
 import pushDevCheck, { classifyPush } from './push-dev-checks.mjs';
+import shadcnCheck, { mentionsShadcn } from './shadcn-checks.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
@@ -171,6 +172,14 @@ export async function main(env = process.env) {
         if (s204.action === 'block') {
           blockMessage = s204.message;
           blockedResult = { action: 'block', reason: s204.reason, skill: null };
+        }
+      }
+      // S2-11（#1365）：執行 shadcn 只准專案固定的版本與清單內的子指令。指令文字沒有 shadcn 時不跑，不留紀錄。
+      if (!blockedResult && typeof command === 'string' && mentionsShadcn(command)) {
+        const s211 = await runCheck(shadcnCheck, event, map, { env });
+        if (s211.action === 'block') {
+          blockMessage = s211.message;
+          blockedResult = { action: 'block', reason: s211.reason, skill: null };
         }
       }
       // S2-06（#682）：改到決策紀錄的 PR，合併前必須有擴散清單。不是合併的指令不跑，不留紀錄。

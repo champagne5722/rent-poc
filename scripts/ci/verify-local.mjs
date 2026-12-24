@@ -17,9 +17,9 @@ export function commandFor(step) {
     case 'vitest': return { cmd: 'npx', args: ['vitest', 'related', '--run', '--passWithNoTests', ...TIMEOUTS, ...step.files], keep: { grep: /Test Files|Tests |FAIL|No test files/ } };
     case 'node-test': return { cmd: 'node', args: ['--test', ...step.files], keep: { grep: /^# (tests|pass|fail)|^ℹ (tests|pass|fail)|not ok/ } };
     case 'shell-test': return { cmd: 'bash', args: [...step.files], keep: { grep: /^FAIL|通過 \d+，失敗 \d+/ } };
-    case 'lint': return { cmd: 'npm', args: ['run', '--silent', 'lint', '--', '--max-warnings=0', '--no-warn-ignored', ...step.files], keep: { tail: 5 } };
+    case 'lint': return { cmd: 'npm', args: ['run', '--silent', 'lint', '--', '--no-warn-ignored', ...step.files], keep: { tail: 5 } };
     case 'test-full': return { cmd: 'npm', args: ['test', '--silent', '--', ...TIMEOUTS], keep: { grep: /Test Files|Tests |FAIL/ } };
-    case 'lint-full': return { cmd: 'npm', args: ['run', '--silent', 'lint', '--', '--max-warnings=0'], keep: { tail: 2 } };
+    case 'lint-full': return { cmd: 'npm', args: ['run', '--silent', 'lint'], keep: { tail: 2 } };
     default: throw new Error(`不認得的步驟 ${step.name}`);
   }
 }

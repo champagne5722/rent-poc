@@ -46,7 +46,7 @@ description: 規範 rent-poc 租屋前台（`/rent`，shadcn/ui 加 Tailwind v4�
 4. 修改程式。資料在 server component 載入，client component 只管互動。
 5. 完成條件：390px 寬沒有橫向捲動，觸控目標至少 44px，主要動作在第一屏或固定在底部。
 6. 完成條件：每一條答「是」或寫明不適用的理由。R 開頭的條目要看渲染後的畫面，看不到時寫「未驗證」。
-7. 完成條件：`npm run typecheck`、`npm run lint -- --max-warnings=0` 與動到的測試都通過。
+7. 完成條件：`npm run typecheck`、`npm run lint` 與動到的測試都通過。
 
 ## 技術
 

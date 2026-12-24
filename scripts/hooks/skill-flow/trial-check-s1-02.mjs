@@ -5,10 +5,12 @@ import { findOutputTool } from './tool-gate.mjs';
 
 const inner = createDiagramSourceCheck();
 
-export default {
+const check = {
   id: inner.id,
   evaluate: (event, ctx) => {
     if (!findOutputTool(ctx?.map, event?.tool_name)?.checks?.includes(inner.id)) return { violation: false, reason: 'not-applicable' };
     return inner.evaluate(event, ctx);
   },
 };
+
+export default check;
