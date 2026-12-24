@@ -24,7 +24,8 @@ export interface PartSize {
 export const OFFICIAL_SHELL_PARTS: readonly PartSize[] = [
   { name: '側欄', selector: '[data-slot="sidebar-container"]', w: 256, pad: '0px' },
   { name: '工作區（貼齊，沒有圓角）', selector: '[data-slot="sidebar-inset"]', radius: 0 },
-  { name: '組織', selector: '[data-slot="sidebar-header"] [data-slot="sidebar-menu-button"]', w: 239, h: 48, font: 14, pad: '8px 12px', gap: 8, radius: 19.6 },
+  // 組織按鈕用 data-sidebar 找：業者身分的切換組織按鈕外面包著 DropdownMenuTrigger，它的 data-slot 會蓋掉按鈕自己的 data-slot，data-sidebar 不會被蓋掉。
+  { name: '組織', selector: '[data-slot="sidebar-header"] [data-sidebar="menu-button"]', w: 239, h: 48, font: 14, pad: '8px 12px', gap: 8, radius: 19.6 },
   { name: '組織標誌', selector: '[data-slot="sidebar-header"] .aspect-square', w: 32, h: 32, radius: 14 },
   { name: '組織名稱', selector: '[data-slot="sidebar-header"] span.font-medium', font: 14, weight: 500 },
   { name: '選單群組', selector: '[data-slot="sidebar-group"]', w: 255, pad: '8px' },
