@@ -18,6 +18,7 @@ import {
   type ConditionAnnexIssue,
   type ConditionAnnexVariant,
 } from '../master-lease-annex';
+import type { ConditionAnnexGate } from '../master-lease-annex/definition';
 import { annexTokens, type AnnexToken } from '../master-lease-annex/form-tokens';
 import { usesSubleaseConditionAnnex } from '../master-lease-annex/sublease';
 import { usesLeaseNotice } from '../contract-clauses';
@@ -45,7 +46,7 @@ export interface ConditionAnnexItemView {
   /** 內容拆成畫面要畫的片段：文字、換行、勾選、填寫處。 */
   tokens: AnnexToken[];
   /** 這一項前面多問的「有、無」（住宅租賃第 3 項的車位）。選 no 時這一項不出現輸入欄，契約印 noneText。沒有時不帶這個鍵。 */
-  gate?: { key: string; label: string; yes: string; no: string; noneText: string };
+  gate?: ConditionAnnexGate;
   /** 由系統產生、不給人填的項目（住宅租賃第 12 項由設備表產生）。 */
   readonly: boolean;
 }

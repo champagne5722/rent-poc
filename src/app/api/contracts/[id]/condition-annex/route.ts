@@ -11,7 +11,7 @@ import { readInOrgTx } from '@/lib/org-route';
 // 住宅租賃的第 12 項由設備表產生（items[11].readonly 是 true），第 3 項多一個「有無停車位」（items[2].gate）。
 // 存草稿走 PUT /api/contracts/[id]（fields.conditionAnnex）。缺漏的文字和送簽前檢查（GET /api/contracts/[id]/send-check 的 fields_missing）是同一句。
 //
-// 回應：200 { data: { variant, version, title, signers, items: [{ no, content, remark, tokens }], annex, issues: [{ code, item, message }], editable } }。
+// 回應：200 { data: { variant, version, title, signers, items: [{ no, content, remark, tokens, gate?, readonly }], annex, issues: [{ code, item, message }], editable } }。
 
 export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);

@@ -10,6 +10,15 @@ import type { OfficialDeviation } from '../official-forms';
 /** 附件一的項目清單版本。標記的鍵或項目改動時加一，已存的內容不回溯。 */
 export const CONDITION_ANNEX_VERSION = 1;
 
+/** 一項前面多問的「有、無」。見 ConditionAnnexItem 的 gate。 */
+export interface ConditionAnnexGate {
+  key: string;
+  label: string;
+  yes: string;
+  no: string;
+  noneText: string;
+}
+
 export interface ConditionAnnexItem {
   /** 官方的項次。 */
   no: number;
@@ -20,7 +29,7 @@ export interface ConditionAnnexItem {
    * 這一項前面多問的「有、無」（住宅租賃附件一第 3 項的車位，#1338）。公告沒有這個勾選框：選 `no` 時這一項印 `noneText`，
    * 沒選或選 `yes` 時照公告印。勾選鍵是 `key`，值是 yes 或 no。
    */
-  gate?: { key: string; label: string; yes: string; no: string; noneText: string };
+  gate?: ConditionAnnexGate;
 }
 
 /** 第 12 項列出的附屬設備與單位，順序照官方。沒有單位的項目不填數量。 */

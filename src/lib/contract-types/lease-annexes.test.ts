@@ -49,7 +49,7 @@ describe('v7：兩份附件沒填完的項目列在送簽前還差', () => {
   it('設備表裡改成承租人修的設備要選範圍', () => {
     const equipmentAnnex = [{ movableId: '01MVB0000000000000BHVEJFK1', provider: 'host' as const, name: '燈泡', quantity: 6, repair: 'tenant' as const, note: '' }];
     for (const missing of both(lease({ equipmentAnnex }))) {
-      expect(missing).toEqual(['附件三請填明細表的填表日期', '附件三請選設備表第 1 列「燈泡」屬於哪一個租賃住宅範圍']);
+      expect(missing).toEqual(['附件三請填明細表的填表日期', '附件三請選設備附件第 1 列「燈泡」屬於哪一個租賃住宅範圍']);
     }
   });
 });

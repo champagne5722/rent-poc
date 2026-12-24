@@ -148,7 +148,7 @@ describe('附件三的缺漏（送簽前還差）', () => {
     const annex: TenantRepairAnnex = { ...FILLED_TENANT_REPAIR_ANNEX, rows: [{ zone: 'other', item: '', quantity: '', note: '' }] };
     expect(tenantRepairAnnexIssueList(annex, EQUIPMENT)).toEqual([
       { code: 'repair_annex.filled_on', row: null, movableId: null, message: '附件三請填明細表的填表日期' },
-      { code: 'repair_annex.equipment_zone', row: null, movableId: 'M2', message: '附件三請選設備表第 2 列「燈泡」屬於哪一個租賃住宅範圍' },
+      { code: 'repair_annex.equipment_zone', row: null, movableId: 'M2', message: '附件三請選設備附件第 2 列「燈泡」屬於哪一個租賃住宅範圍' },
       { code: 'repair_annex.row_item', row: 1, movableId: null, message: '附件三明細表第 1 列請填設備或設施項目' },
     ]);
   });

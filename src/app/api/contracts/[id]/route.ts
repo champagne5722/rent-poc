@@ -101,7 +101,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const repairAnnexError = annexInputError('repair', isRecord(body.fields) ? body.fields.repairAnnex : undefined);
     if (repairAnnexError) return jsonError(400, repairAnnexError);
     // 住宅租賃契約書 v7 的附件三（#1338）隨草稿保存。同樣只檢查形狀與長度，填沒填完由送簽前的檢查擋
-    const tenantRepairError = tenantRepairAnnexInputError(isRecord(body.fields) ? body.fields.tenantRepairAnnex : undefined);
+    const tenantRepairError = contract.contract_type === 'lease' ? tenantRepairAnnexInputError(isRecord(body.fields) ? body.fields.tenantRepairAnnex : undefined) : null;
     if (tenantRepairError) return jsonError(400, tenantRepairError);
     // 住宅租賃契約 v7 的雙方約定事項（#1335）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
     const leaseTermsError = contract.contract_type === 'lease' ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined) : null;

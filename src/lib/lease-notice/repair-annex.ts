@@ -236,7 +236,7 @@ export function tenantRepairAnnexIssueList(annex: TenantRepairAnnex | undefined,
   for (const row of printed) {
     if (row.source !== 'equipment' || row.zone !== null) continue;
     const no = equipment.findIndex((e) => e.movableId === row.movableId) + 1;
-    add('equipment_zone', `請選設備表第 ${no} 列「${row.item}」屬於哪一個租賃住宅範圍`, { movableId: row.movableId });
+    add('equipment_zone', `請選設備附件第 ${no} 列「${row.item}」屬於哪一個租賃住宅範圍`, { movableId: row.movableId });
   }
   for (const row of printed) {
     if (row.source === 'direct' && row.item === '') add('row_item', `明細表第 ${row.row} 列請填設備或設施項目`, { row: row.row });
