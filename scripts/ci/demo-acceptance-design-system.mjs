@@ -160,7 +160,8 @@ const sameSize = (a, b) => Math.abs(a - b) < 0.1;
  * 在瀏覽器裡量這一頁（交給 page.evaluate）。回傳可序列化的量測值。
  * 標題：頁首的 h1 優先；官方外框的頁取內容區 page-heading 的 h1（和頁首的 h1 一樣比相等）；頁首是麵包屑時取內容欄的 h1；都沒有就是 null（麵包屑頁沒有可比對的頁面標題）。
  * 頁首：版型的 page-header；官方外框的頁是 data-official 底下的 shell-header。
- * 內文：第一個可見的卡片內容，沒有就用官方表單的第一個可見的欄位標籤（#1354），再沒有用官方資料表的分頁內容（tabs-content，只看官方外框的頁），最後才用工作區。按鈕：可見的預設按鈕，不含頁首、密度區塊與 inert 預覽。
+ * 內文：第一個可見的卡片內容，沒有就用官方表單的第一個可見的欄位標籤（#1354），再沒有用官方資料表的分頁內容（tabs-content，只看官方外框的頁），
+ * 再沒有用詳情版型的分區容器（detail-body，只有一個頁籤時不畫頁籤列，#1379），最後才用工作區。按鈕：可見的預設按鈕，不含頁首、密度區塊與 inert 預覽。
  */
 export function measureInBrowser() {
   const visible = (el) => {
@@ -181,6 +182,7 @@ export function measureInBrowser() {
   const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]'))
     ?? Array.from(document.querySelectorAll('[data-official] form [data-slot="field-label"]')).find((el) => visible(el) && !el.closest('[inert]'))
     ?? document.querySelector('[data-official] [data-slot="tabs-content"]')
+    ?? document.querySelector('[data-official] [data-slot="detail-body"]')
     ?? document.querySelector('[data-scroll-region="workspace"]');
   const bodyStyle = body ? getComputedStyle(body) : null;
   const buttons = Array.from(document.querySelectorAll('.cn-button-size-default, [data-official] :is(a, button)[data-size="default"]'))

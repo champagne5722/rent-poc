@@ -128,9 +128,10 @@ const OWNER_TODOS: Record<string, readonly OwnerTodo[]> = {
     { note: '填寫共有人的聯絡資料', action: '填寫聯絡資料' },
     { note: '確認你對出租共有物的同意', action: '同意' },
   ],
-  [KEYS.contract]: [{ note: '簽署合約', action: '簽署' }],
+  // 送簽之後兩件同時輪到屋主：按鈕名稱必須分得出是哪一件，讀螢幕的人只聽按鈕名稱也知道要簽哪一份（PR 1430 的 CI 兩顆都叫「簽署」）
+  [KEYS.contract]: [{ note: '簽署合約', action: '簽署合約' }],
   // 轉租同意確認書只有出租人簽（定義的 signers）
-  [KEYS.sublease]: [{ note: '簽署同意轉租確認書', action: '簽署' }],
+  [KEYS.sublease]: [{ note: '簽署同意轉租確認書', action: '簽署確認書' }],
 };
 /** 屋主看到的文件項目說明：不是輪到屋主的項目，只說由主辦組織處理，不寫業者的動作提示（準備這份文件、可以送簽、先填寫交付日等）。 */
 export const OWNER_WAITING_NOTE = '由主辦組織準備中';

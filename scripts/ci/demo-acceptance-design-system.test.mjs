@@ -386,6 +386,7 @@ function fakeDom(found) {
     if (selector === '[data-slot="card-content"]') return els.card ? [els.card] : [];
     if (selector === '[data-official] form [data-slot="field-label"]') return els.label ? [els.label] : [];
     if (selector === '[data-official] [data-slot="tabs-content"]') return els.tabs ? [els.tabs] : [];
+    if (selector === '[data-official] [data-slot="detail-body"]') return els.detail ? [els.detail] : [];
     if (selector === '[data-scroll-region="workspace"]') return els.workspace ? [els.workspace] : [];
     return [];
   };
@@ -424,4 +425,11 @@ test('measureInBrowser（#1354）：選到欄位標籤的選擇器對得上畫�
   assert.match(readFileSync(join(ROOT, 'src/components/reui/official/ui/field.tsx'), 'utf8'), /data-slot="field-label"/);
   assert.match(readFileSync(join(ROOT, 'src/components/reui/templates/FormFields.tsx'), 'utf8'), /<FieldLabel /);
   assert.match(readFileSync(join(ROOT, 'src/components/reui/blocks/sidebar-07/page-shell.tsx'), 'utf8'), /data-official=""/);
+});
+
+// #1379：屋主看包租案件的原型只有一個頁籤，詳情版型不畫頁籤列，所以沒有分頁內容（tabs-content），內文退到工作區的 16px（PR 1430 的 CI run 51566392477）。
+// 詳情版型的分區容器（detail-body）在分頁內容之後、工作區之前。
+test('measureInBrowser（#1379）：詳情頁沒有分頁內容時，內文量分區容器，不退到工作區容器的 16px', () => {
+  assert.equal(withFakeDom({ detail: [14, 'rgb(5, 5, 5)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 14);
+  assert.equal(withFakeDom({ tabs: [15, 'rgb(3, 3, 3)'], detail: [14, 'rgb(5, 5, 5)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 15, '有分頁內容時仍量分頁內容');
 });

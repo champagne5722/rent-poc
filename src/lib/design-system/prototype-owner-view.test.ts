@@ -204,6 +204,19 @@ describe('送簽之後，兩種做法看到的一樣', () => {
     expect(todo.map((i) => [i.title, i.note])).toEqual([[CONTRACT, '簽署合約'], [SUBLEASE, '簽署同意轉租確認書']]);
     expect(detailOf({ ...OWNER1, phase: 'after' }).lead?.headline).toBe('輪到你：簽署合約');
   });
+
+  it('每一顆輪到自己的按鈕名稱都不同，也不和頁首的主要動作同名：讀螢幕的人只聽按鈕名稱也分得出是哪一件事（PR 1430 的 CI 兩顆都叫「簽署」）', () => {
+    expect(itemsOf({ ...OWNER1, phase: 'after' }, 'todo').map((i) => i.action?.label)).toEqual(['簽署合約', '簽署確認書']);
+    for (const phase of OWNER_VIEW_PHASES) {
+      for (const p of [{ ...OWNER1, phase }, { ...OWNER2, phase }]) {
+        const todo = section(p, 'todo')?.block;
+        const names = todo?.kind === 'items' ? todo.items.map((i) => i.action?.label).filter(Boolean) : [];
+        const main = detailOf(p).action?.label;
+        expect(new Set(names).size, JSON.stringify(p)).toBe(names.length);
+        if (main) expect(names, JSON.stringify(p)).not.toContain(main);
+      }
+    }
+  });
 });
 
 describe('固定骨架：每一種組合的分區順序一致', () => {

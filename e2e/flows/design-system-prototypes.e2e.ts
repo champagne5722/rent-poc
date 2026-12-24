@@ -795,8 +795,9 @@ test('屋主看包租案件：切換是原型用的；點切換到每一種組�
   await ownerPick('案件走到哪', '送簽之後');
   await expect(page).toHaveURL(/who=owner&way=1&phase=after/);
   await expect(page.getByRole('heading', { level: 2, name: '到簽約的文件項目' })).toBeVisible();
-  // 輪到自己的事先再次確認，確認後只顯示結果，不寫入
-  await page.getByRole('button', { name: '簽署', exact: true }).click();
+  // 輪到自己的事先再次確認，確認後只顯示結果，不寫入。兩件輪到自己的事各有自己的按鈕名稱（簽署合約、簽署確認書），讀螢幕的人分得出來
+  await expect(page.getByRole('button', { name: '簽署確認書', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '簽署合約', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '確認', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: '沒有寫入資料' })).toBeVisible();
   expectNoWrites();
