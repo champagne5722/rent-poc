@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -116,6 +116,28 @@ function fakeFont(id: string, version?: string) {
   const v = version ?? '9.9.9';
   return { ...MANIFEST.font, id, family, package: `@fontsource-variable/${id}`, version: v, file: `${id}-latin-wght-normal.woff2`, woff2: Buffer.from(`${id} ${v}`), license: Buffer.from(`license ${v}`) };
 }
+
+describe('換官方外觀的指令：寫檔途中失敗', () => {
+  it('已改的檔還原、這次新增的檔移除，結束碼非零並寫出原因；repo 目錄的雜湊和執行前相同', async () => {
+    const before = snapshot(root);
+    const { lines, log } = quiet();
+    // 假的官方工具：多一個新元件檔、少一個舊檔、改一個檔；假的 fontsource 給的授權檔不是檔案內容，寫到授權檔時失敗。
+    // 失敗前已經刪了舊檔、改了元件、設定、樣式檔、紀錄，刪了舊字型、寫了新字型
+    const { 'ui/tooltip.tsx': _dropped, ...kept } = installed();
+    const files = { ...kept, 'ui/button.tsx': `${kept['ui/button.tsx']}\n// nova\n`, 'ui/extra/new-part.tsx': kept['ui/card.tsx'] };
+    const tool = fakeTool({
+      stage: async () => ({ ...(await fakeTool().stage()), files, componentsJson: { ...(await fakeTool().stage()).componentsJson, style: 'radix-nova' } }),
+      fetchFont: async () => ({ ...fakeFont('noto-sans', '5.2.9'), license: 42 }),
+    });
+    const exit = await applyPreset({ root, code: 'bJ1', tool, log });
+    expect(exit).not.toBe(0);
+    const out = lines.join('\n');
+    expect(out).toMatch(/寫檔途中失敗：.*data/);
+    expect(out).toMatch(/已還原：改過或刪掉的 \d+ 個檔寫回原本的內容，這次新增的 \d+ 個檔已移除/);
+    expect(snapshot(root)).toEqual(before);
+    expect(existsSync(join(root, OFFICIAL, 'ui/extra')), '這次新增的資料夾也移除').toBe(false);
+  });
+});
 
 describe('換官方外觀的指令：定案外觀 b27GcrRo 的字型版本固定', () => {
   /** 官方工具：b27GcrRo 給現在裝的元件與樣式檔，其他代碼給改過的。 */

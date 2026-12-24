@@ -9,7 +9,7 @@
 // 元件雜湊（fixtures/hashes.json）、主題檔 theme-official.css 裡由指令產生的區段。
 // 只能從 CI 取得的東西（畫面尺寸的量測值、官方原樣的截圖、截圖基準）印出接下來的步驟。
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodePreset, isValidPreset } from 'shadcn/preset';
@@ -30,7 +30,69 @@ const CONFIG_FIELDS = ['style', 'baseColor', 'iconLibrary', 'menuColor', 'menuAc
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
-class Stop extends Error {}
+class Stop extends Error {
+  /** changed：失敗時 repo 已有檔被改（還原沒有成功），不能說「沒有改任何檔」。 */
+  constructor(message, changed = false) {
+    super(message);
+    this.changed = changed;
+  }
+}
+
+/**
+ * 寫檔階段：每個要改或刪的檔，第一次動之前記下原本的內容；任何一步失敗時，改過與刪掉的檔寫回原本的內容，
+ * 這次新增的檔與資料夾移除。回傳 write、remove 與 rollback。
+ */
+function transaction(root) {
+  const at = (rel) => path.join(root, rel);
+  /** @type {Map<string, Buffer | null>} 相對路徑 → 原本的內容；null 是這次新增的檔 */
+  const touched = new Map();
+  const madeDirs = [];
+  const remember = (rel) => {
+    if (!touched.has(rel)) touched.set(rel, existsSync(at(rel)) ? readFileSync(at(rel)) : null);
+  };
+  const ensureDir = (dir) => {
+    const missing = [];
+    for (let d = dir; !existsSync(d); d = path.dirname(d)) missing.unshift(d);
+    mkdirSync(dir, { recursive: true });
+    madeDirs.push(...missing);
+  };
+  return {
+    write(rel, data) {
+      remember(rel);
+      ensureDir(path.dirname(at(rel)));
+      writeFileSync(at(rel), data);
+    },
+    remove(rel) {
+      remember(rel);
+      rmSync(at(rel));
+    },
+    rollback() {
+      const result = { restored: 0, removed: 0, failed: [] };
+      for (const [rel, original] of [...touched].reverse()) {
+        try {
+          if (original === null) {
+            rmSync(at(rel), { force: true });
+            result.removed += 1;
+          } else {
+            mkdirSync(path.dirname(at(rel)), { recursive: true });
+            writeFileSync(at(rel), original);
+            result.restored += 1;
+          }
+        } catch (error) {
+          result.failed.push(`${rel}（${error.message}）`);
+        }
+      }
+      for (const dir of madeDirs.reverse()) {
+        try {
+          rmdirSync(dir);
+        } catch {
+          // 資料夾裡還有沒還原掉的檔：留著，已列在 failed
+        }
+      }
+      return result;
+    },
+  };
+}
 
 /** 元件匯入的套件（不含相對路徑與 @/ 別名）。 */
 function importedPackages(source) {
@@ -61,7 +123,6 @@ function updateConfig(text, staged) {
 export async function applyPreset({ root, code, tool, log = console.log }) {
   const started = Date.now();
   const at = (rel) => path.join(root, rel);
-  let writing = false;
   try {
     if (!code || !isValidPreset(code)) throw new Stop(`代碼不存在：${code ?? '（沒有給）'}（格式不對或解不出設定）。代碼在 https://ui.shadcn.com/create 產生`);
     const pkg = JSON.parse(readFileSync(at('package.json'), 'utf8'));
@@ -115,21 +176,25 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
     const config = updateConfig(readFileSync(at(`${OFFICIAL}/components.json`), 'utf8'), staged.componentsJson);
     const themeCss = replaceThemeBlock(readFileSync(at(THEME), 'utf8'), renderThemeBlock(staged.css, manifest));
 
-    // 以下才寫檔：前面的檢查都通過了
-    writing = true;
-    for (const file of Object.keys(current)) if (!(file in staged.files)) rmSync(at(`${OFFICIAL}/${file}`));
-    for (const [file, source] of Object.entries(staged.files)) {
-      mkdirSync(path.dirname(at(`${OFFICIAL}/${file}`)), { recursive: true });
-      writeFileSync(at(`${OFFICIAL}/${file}`), source);
+    // 以下才寫檔：前面的檢查都通過了。任何一步失敗時全部還原，不留半套檔案
+    const tx = transaction(root);
+    try {
+      for (const file of Object.keys(current)) if (!(file in staged.files)) tx.remove(`${OFFICIAL}/${file}`);
+      for (const [file, source] of Object.entries(staged.files)) tx.write(`${OFFICIAL}/${file}`, source);
+      tx.write(`${OFFICIAL}/components.json`, config);
+      tx.write(PRESET_CSS, staged.css);
+      tx.write(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
+      for (const name of readdirSync(at(`${OFFICIAL}/fonts`))) if (name.endsWith('.woff2') && name !== fontInfo.file) tx.remove(`${OFFICIAL}/fonts/${name}`);
+      tx.write(`${OFFICIAL}/fonts/${fontInfo.file}`, woff2);
+      tx.write(`${OFFICIAL}/fonts/LICENSE`, license);
+      tx.write(THEME, themeCss);
+      tx.write(`${OFFICIAL}/fixtures/hashes.json`, `${JSON.stringify(hashesOf(at(OFFICIAL)), null, 2)}\n`);
+    } catch (error) {
+      const undo = tx.rollback();
+      const done = `已還原：改過或刪掉的 ${undo.restored} 個檔寫回原本的內容，這次新增的 ${undo.removed} 個檔已移除`;
+      if (undo.failed.length) throw new Stop(`寫檔途中失敗：${error.message}\n${done}，但下列檔沒有還原成功，用 git status 查看：\n${undo.failed.map((f) => `  - ${f}`).join('\n')}`, true);
+      throw new Stop(`寫檔途中失敗：${error.message}\n${done}。repo 的檔和執行前相同。`);
     }
-    writeFileSync(at(`${OFFICIAL}/components.json`), config);
-    writeFileSync(at(PRESET_CSS), staged.css);
-    writeFileSync(at(MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
-    for (const name of readdirSync(at(`${OFFICIAL}/fonts`))) if (name.endsWith('.woff2') && name !== fontInfo.file) rmSync(at(`${OFFICIAL}/fonts/${name}`));
-    writeFileSync(at(`${OFFICIAL}/fonts/${fontInfo.file}`), woff2);
-    writeFileSync(at(`${OFFICIAL}/fonts/LICENSE`), license);
-    writeFileSync(at(THEME), themeCss);
-    writeFileSync(at(`${OFFICIAL}/fixtures/hashes.json`), `${JSON.stringify(hashesOf(at(OFFICIAL)), null, 2)}\n`);
 
     log(`已換成官方設定 ${code}（樣式 ${manifest.style}，字型 ${fontInfo.family}），耗時 ${((Date.now() - started) / 1000).toFixed(1)} 秒。`);
     for (const c of theme.checks) log(`  ${c.name}：${c.officialValue} 加深為 ${c.value}，在${c.on}上 ${c.ratio.toFixed(2)}:1`);
@@ -147,7 +212,7 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
     return 0;
   } catch (error) {
     const reason = error instanceof Stop ? error.message : `意外的錯誤：${error.stack ?? error}`;
-    log(`${reason}\n${writing ? '寫檔途中失敗，已改了部分檔。用 git status 查看，git checkout 還原。' : '沒有改任何檔。'}`);
+    log(error instanceof Stop && error.changed ? reason : `${reason}\n沒有改任何檔。`);
     return 1;
   }
 }
