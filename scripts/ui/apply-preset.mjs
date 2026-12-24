@@ -21,8 +21,9 @@ export const THEME = 'src/components/reui/theme-official.css';
 const PRESET_CSS = `${OFFICIAL}/fixtures/preset.css`;
 const MANIFEST = `${OFFICIAL}/fixtures/preset.json`;
 /**
- * 定案外觀的固定紀錄（目前只有 b27GcrRo）：字型的版本與字型檔的雜湊。指令只讀、不寫，所以換成別組設定再換回時，
- * 取的是原本那一版，不是 fontsource 的最新版。由 src/lib/ui-structure/official-theme.guard.test.ts 守住。
+ * 定案外觀的固定紀錄（目前只有 b27GcrRo）：字型的版本與字型檔的雜湊、元件檔的雜湊。指令只讀、不寫，所以換成別組設定再換回時，
+ * 字型取的是原本那一版，不是 fontsource 的最新版。官方元件庫的原始碼沒有版本鎖定：換回時元件檔和紀錄不同，指令寫出是哪些檔，
+ * 守門測試（src/lib/ui-structure/official-components.guard.test.ts）失敗。字型由 official-theme.guard.test.ts 守住。
  */
 export const PINS = 'scripts/ui/preset-pins.json';
 /** components.json 裡跟著官方設定變的欄位。其餘欄位（路徑、別名）是專用目錄自己的，不動。 */
@@ -94,6 +95,14 @@ function transaction(root) {
   };
 }
 
+/** 元件檔和固定紀錄的雜湊不同的檔：內容不同、紀錄沒有（多出來）、紀錄有但這次沒有（少掉）。 */
+function componentDrift(files, recorded) {
+  const hashes = Object.fromEntries(Object.entries(files).map(([file, source]) => [file, sha256(source).slice(0, 16)]));
+  return [...new Set([...Object.keys(hashes), ...Object.keys(recorded)])]
+    .sort()
+    .flatMap((file) => (!(file in recorded) ? [`${file}（紀錄沒有這個檔）`] : !(file in hashes) ? [`${file}（這次沒有這個檔）`] : hashes[file] !== recorded[file] ? [file] : []));
+}
+
 /** 元件匯入的套件（不含相對路徑與 @/ 別名）。 */
 function importedPackages(source) {
   const out = new Set();
@@ -149,7 +158,8 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
 
     // 字型的版本：定案外觀取固定紀錄（PINS）；不是定案外觀、但字型和目前相同時取 preset.json 記的版本；其餘取最新版。
     // 有紀錄的版本時，下載到的字型檔必須和紀錄的雜湊相同，換回原代碼時字型檔逐位元相同
-    const pin = JSON.parse(readFileSync(at(PINS), 'utf8'))[code]?.font;
+    const pinned = JSON.parse(readFileSync(at(PINS), 'utf8'))[code];
+    const pin = pinned?.font;
     if (pin && pin.id !== preset.font) throw new Stop(`${PINS} 記的 ${code} 字型是 ${pin.id}，官方設定解出來是 ${preset.font}，兩者不同`);
     const previous = JSON.parse(readFileSync(at(MANIFEST), 'utf8'));
     const wanted = pin
@@ -167,6 +177,9 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
     if (wanted?.sha256 && fontHash !== wanted.sha256) {
       throw new Stop(`字型 ${preset.font} ${wanted.version} 的字型檔雜湊 ${fontHash} 和紀錄的 ${wanted.sha256}（${wanted.source}）不同。上游的檔案可能被換過，先查明原因，不要改紀錄`);
     }
+
+    // 定案外觀：元件檔和固定紀錄的雜湊比對。不同時照樣寫入（官方元件庫沒有版本鎖定，沒有舊版可取），最後寫出是哪些檔
+    const drift = pinned?.components ? componentDrift(staged.files, pinned.components) : [];
 
     const theme = deriveOfficialTheme(staged.css);
     if (theme.problems.length) throw new Stop(`加深的顏色對比不合格：\n${theme.problems.map((p) => `  - ${p}`).join('\n')}\n改法：調整 scripts/ui/official-preset.mjs 的 DARKER（加深的規則），或改用別組設定`);
@@ -196,8 +209,18 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
       throw new Stop(`寫檔途中失敗：${error.message}\n${done}。repo 的檔和執行前相同。`);
     }
 
-    log(`已換成官方設定 ${code}（樣式 ${manifest.style}，字型 ${fontInfo.family}），耗時 ${((Date.now() - started) / 1000).toFixed(1)} 秒。`);
+    const driftNote = drift.length ? `；有 ${drift.length} 個元件檔和固定紀錄不同，見下方的注意` : '';
+    log(`已換成官方設定 ${code}（樣式 ${manifest.style}，字型 ${fontInfo.family}${driftNote}），耗時 ${((Date.now() - started) / 1000).toFixed(1)} 秒。`);
     for (const c of theme.checks) log(`  ${c.name}：${c.officialValue} 加深為 ${c.value}，在${c.on}上 ${c.ratio.toFixed(2)}:1`);
+    if (drift.length) {
+      log(
+        [
+          `注意：下列 ${drift.length} 個元件檔和 ${PINS} 記的 ${code} 雜湊不同（官方元件庫的原始碼沒有版本鎖定，上游可能已經更新）：`,
+          ...drift.map((d) => `  - ${OFFICIAL}/${d}`),
+          '  src/lib/ui-structure/official-components.guard.test.ts 會失敗。先用 git diff 看差異：接受上游的改動時執行 node scripts/ui/official-components.mjs --update（同時更新固定紀錄）；不接受時用 git checkout 還原這些檔與 fixtures/hashes.json。',
+        ].join('\n'),
+      );
+    }
     log(
       [
         '接下來在本機做：',

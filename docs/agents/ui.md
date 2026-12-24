@@ -113,7 +113,15 @@
 
 ### 換官方外觀的指令
 
-給一組官方設定代碼，用官方元件做的頁（外框、資料列表與原型）就整批換成那組外觀（#1372）。再執行一次、給原本的代碼，就換回來，每個檔和換之前相同。代碼在 https://ui.shadcn.com/create 產生。
+給一組官方設定代碼，用官方元件做的頁（外框、資料列表與原型）就整批換成那組外觀（#1372）。再執行一次、給原本的代碼，就換回來。代碼在 https://ui.shadcn.com/create 產生。
+
+換回後和換之前相同的範圍：
+
+| 東西 | 換回後 | 依據 |
+| -- | -- | -- |
+| 主題值（`theme-official.css` 的「官方設定的值」區段、`preset.css`） | 相同。由官方工具在鎖定的版本產生 | 根目錄 `package.json` 鎖定的官方工具版本 |
+| 字型檔與授權檔 | 定案外觀 `b27GcrRo` 相同：取固定紀錄的版本，下載到的字型檔和紀錄的雜湊不同時，指令在改任何檔之前停下。其他設定沒有固定紀錄：字型和目前相同時取 `preset.json` 記的版本並核對雜湊，字型不同時取最新版 | 固定紀錄 `scripts/ui/preset-pins.json`，指令只讀不寫 |
+| 官方元件的原始碼（`official/ui/`、`official/hooks/`） | 不保證相同。官方元件庫的元件沒有版本鎖定，上游更新後，換回會取到新的原始碼 | 有差異時指令寫出是哪些檔；`b27GcrRo` 的元件雜湊也在固定紀錄，`official-components.guard.test.ts` 失敗，不會悄悄通過 |
 
 ```bash
 export npm_config_cache=<暫存目錄>/npm-cache
@@ -122,14 +130,18 @@ npm run ui:preset -- <官方設定代碼>
 
 - 指令只在系統暫存目錄的小專案執行官方工具，不在這個 repo 執行，所以上一節第 4 步與第 7 步的規則不變：不得在這個 repo 直接執行 `shadcn init` 或 `shadcn apply`，在 repo 裡安裝元件不得加 `--overwrite`。指令在暫存目錄用 `add --overwrite` 重裝同一批元件，那裡不受第 4 步限制。
 - 指令寫的檔：專用目錄的元件與 hooks、`components.json` 的樣式欄位、`official/fixtures/preset.css`（官方工具產生的樣式檔）與 `preset.json`（代碼、工具版本、字型與雜湊）、`official/fonts/` 的字型檔、元件雜湊、`theme-official.css` 的「官方設定的值」區段。區段外的規則與共用的 `src/lib/utils.ts` 不動，根目錄的 `package.json` 不動，專用目錄不留 `node_modules/` 與 `package-lock.json`。
-- 主題值不得手改。手改「官方設定的值」區段、`preset.css` 或字型檔時，`src/lib/ui-structure/official-theme.guard.test.ts` 失敗。
-- 加深的兩個顏色（ADR-0119 決議 4）照新的值重算：明度與彩度不超過登記的值（`scripts/ui/official-preset.mjs` 的 `DARKER`），再量對比。不到 4.5:1 時指令失敗，寫出顏色與量到的對比。
-- 下列情況指令失敗、不改任何檔，並寫出原因：代碼不存在、沒有網路、官方工具的版本和根目錄 `package.json` 鎖定的不同、官方工具失敗、取不到字型、新外觀的元件用到根目錄沒有的套件、對比不合格、標題另用字型。
+- 主題值不得手改。`src/lib/ui-structure/official-theme.guard.test.ts` 擋得住與擋不住的情況如下：
+  - 擋得住：只手改「官方設定的值」區段（和由 `preset.css` 轉出的結果不同）；只手改 `preset.css` 或字型檔（和 `preset.json` 記的雜湊不同）；`preset.json` 記的工具版本和根目錄 `package.json` 鎖定的不同；目前是 `b27GcrRo` 時，字型的版本或雜湊和固定紀錄不同。
+  - 擋不住：同時手改 `preset.css`、`preset.json` 的雜湊與「官方設定的值」區段，三者互相一致時測試照樣通過。這種改動只能靠審查 PR 的差異發現。
+- 安裝或升級官方元件後執行 `node scripts/ui/official-components.mjs --update`：更新 `fixtures/hashes.json`；目前是 `b27GcrRo` 時，固定紀錄的元件雜湊一起更新。
+- 寫檔途中任何一步失敗時，指令把改過與刪掉的檔寫回原本的內容、移除這次新增的檔，以非零結束並寫出原因，不留半套檔案。
+- 加深的兩個顏色（ADR-0119 決議 4）照新的值重算：明度與彩度不超過登記的值（`scripts/ui/official-preset.mjs` 的 `DARKER`），再量對比。指令用裁切換算色域外的顏色，和瀏覽器量到的差約 0.06，所以判合格的門檻是 4.5 加上 0.1（`PASS_CONTRAST`）：量到的值不到 4.6:1 時指令失敗，寫出顏色、量到的對比與門檻。
+- 下列情況指令失敗、不改任何檔，並寫出原因：代碼不存在、沒有網路、官方工具的版本和根目錄 `package.json` 鎖定的不同、官方工具失敗、取不到字型、下載到的字型檔和紀錄的雜湊不同、新外觀的元件用到根目錄沒有的套件、對比不合格、標題另用字型。
 - 現有 32 頁用的基礎元件（`src/components/reui/ui/`）、`theme-linear.css`、`theme-reui.css` 與前台不受影響。
 
 換完後：
 
-1. 本機執行 `git status` 看改了哪些檔，並跑 `npm run typecheck`、`npm run lint -- --max-warnings=0`、`npm test -- src/lib/ui-structure`。
+1. 看指令的輸出：換回定案外觀時有「元件檔和固定紀錄雜湊不同」的注意，先用 `git diff` 看那幾個檔，再決定接受上游的改動（執行 `node scripts/ui/official-components.mjs --update`）或還原。本機執行 `git status` 看改了哪些檔，並跑 `npm run typecheck`、`npm run lint -- --max-warnings=0`、`npm test -- src/lib/ui-structure`。
 2. 推上 PR。CI 的 `usability` 工作裡，展示站的截圖比對會因為外觀改變而失敗，這是預期的。
 3. 看過 CI 產物 `design-system-screenshots` 的候選圖，照下方「展示站的截圖基準」更新基準。
 4. 畫面尺寸的量測值（`e2e/flows/design-system-reui.e2e.ts` 的 `officialPartProblems` 對照值）與官方原樣的截圖（`e2e/references/`）在 repo 外的官方空白專案用新代碼重新量、重新拍。

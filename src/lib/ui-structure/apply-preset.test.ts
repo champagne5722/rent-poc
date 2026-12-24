@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { applyPreset } from '../../../scripts/ui/apply-preset.mjs';
+import { updateRecords } from '../../../scripts/ui/official-components.mjs';
 
 // 換官方外觀的指令（#1372）。官方工具與網路由假的介面代替；真的官方工具在 repo 的副本實測，耗時寫在 PR。
 // 驗收條件：失敗時不改任何檔並寫出原因；對比不合格時以非零結束並寫出顏色與量到的對比；換外觀只動專用目錄與主題檔。
@@ -158,6 +159,33 @@ describe('換官方外觀的指令：定案外觀 b27GcrRo 的字型版本固定
     expect(await applyPreset({ root, code: 'b27GcrRo', tool, log: back.log }), back.lines.join('\n')).toBe(0);
     expect(asked).toEqual([['noto-sans', undefined], ['inter', '5.3.2']]);
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it('換回時元件檔和固定紀錄的雜湊不同（上游更新了元件）：寫出是哪些檔，不只印成功；固定紀錄不被改', async () => {
+    const pins = read('scripts/ui/preset-pins.json');
+    const files = { ...installed(), 'ui/button.tsx': `${installed()['ui/button.tsx']}\n// 上游改過\n` };
+    const tool = fakeTool({ stage: async () => ({ ...(await fakeTool().stage()), files }) });
+    const { lines, log } = quiet();
+    expect(await applyPreset({ root, code: 'b27GcrRo', tool, log })).toBe(0);
+    const out = lines.join('\n');
+    expect(out).toMatch(/有 1 個元件檔和固定紀錄不同/);
+    expect(out).toMatch(/下列 1 個元件檔和 scripts\/ui\/preset-pins\.json 記的 b27GcrRo 雜湊不同[^\n]*\n {2}- src\/components\/reui\/official\/ui\/button\.tsx\n/);
+    expect(out).toContain('official-components.guard.test.ts 會失敗');
+    expect(read('scripts/ui/preset-pins.json')).toBe(pins);
+  });
+
+  it('元件檔和固定紀錄相同時，不寫注意事項', async () => {
+    const { lines, log } = quiet();
+    expect(await applyPreset({ root, code: 'b27GcrRo', tool: fakeTool(), log })).toBe(0);
+    expect(lines.join('\n')).not.toContain('雜湊不同');
+  });
+
+  it('安裝或升級元件後的 --update：目前是定案外觀時，元件雜湊與固定紀錄一起更新', () => {
+    writeFileSync(join(root, OFFICIAL, 'ui/new-part.tsx'), 'export const x = 1\n');
+    expect(updateRecords(root)).toEqual([`${OFFICIAL}/fixtures/hashes.json`, 'scripts/ui/preset-pins.json']);
+    const hashes = JSON.parse(read(`${OFFICIAL}/fixtures/hashes.json`));
+    expect(hashes['ui/new-part.tsx']).toMatch(/^[0-9a-f]{16}$/);
+    expect(JSON.parse(read('scripts/ui/preset-pins.json')).b27GcrRo.components).toEqual(hashes);
   });
 
   it('下載到的字型檔和固定紀錄的雜湊不同：改任何檔之前停下，寫出原因', async () => {

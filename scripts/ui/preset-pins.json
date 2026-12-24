@@ -4,6 +4,38 @@
       "id": "inter",
       "version": "5.3.2",
       "sha256": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90"
+    },
+    "components": {
+      "hooks/use-mobile.ts": "ad0936f84f1df79d",
+      "ui/alert-dialog.tsx": "bc60c0438cd30968",
+      "ui/alert.tsx": "7714c2755858297a",
+      "ui/avatar.tsx": "036b8f39d9f42962",
+      "ui/badge.tsx": "59cf3bc34b67c284",
+      "ui/breadcrumb.tsx": "35aee5407d8c8b83",
+      "ui/button.tsx": "e0955d0d6fce129d",
+      "ui/card.tsx": "e54329e34f18bd8e",
+      "ui/checkbox.tsx": "13417a59a83b4088",
+      "ui/collapsible.tsx": "c6598e5584f4258b",
+      "ui/dialog.tsx": "938430f9af4590a5",
+      "ui/dropdown-menu.tsx": "a3ad7604cb04e47a",
+      "ui/empty.tsx": "7b402045781c1512",
+      "ui/field.tsx": "83aba3e7c2398c93",
+      "ui/input.tsx": "81e7f0a93fa8543c",
+      "ui/item.tsx": "31e875dfd0388e8b",
+      "ui/label.tsx": "344bde38b8531615",
+      "ui/popover.tsx": "5caa97cf800d31fc",
+      "ui/select.tsx": "64e6a158b9c9dd62",
+      "ui/separator.tsx": "b5b5460e5337c2d5",
+      "ui/sheet.tsx": "495bd0560952d2f4",
+      "ui/sidebar.tsx": "037da37e033350a7",
+      "ui/skeleton.tsx": "e8939f7b3224376e",
+      "ui/spinner.tsx": "6916679a40ad1c76",
+      "ui/table.tsx": "749b0501e97591f8",
+      "ui/tabs.tsx": "732bb408b30cb822",
+      "ui/textarea.tsx": "0e88eb30a23efc04",
+      "ui/toggle-group.tsx": "c5e9b7fa10149193",
+      "ui/toggle.tsx": "00c6d0fb3156e338",
+      "ui/tooltip.tsx": "d3cf635e9d0b3867"
     }
   }
 }

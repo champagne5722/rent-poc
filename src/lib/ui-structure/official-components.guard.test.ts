@@ -27,6 +27,13 @@ describe('官方元件檔', () => {
     expect(currentHashes(), '改法：還原檔案。要換元件時用官方工具安裝，再執行 node scripts/ui/official-components.mjs --update（docs/agents/ui.md「使用官方元件」）').toEqual(recordedHashes());
   });
 
+  it('目前是定案外觀（scripts/ui/preset-pins.json 有它）時，元件檔等於固定紀錄：換走再換回時上游改過的元件不會悄悄通過', () => {
+    const code = JSON.parse(readRepoFile(`${OFFICIAL}/fixtures/preset.json`)).code;
+    const pin = JSON.parse(readRepoFile('scripts/ui/preset-pins.json'))[code];
+    if (!pin) return;
+    expect(currentHashes(), `元件檔和 ${code} 的固定紀錄不同。改法：用 git diff 看差異；接受上游的改動時執行 node scripts/ui/official-components.mjs --update，不接受時用 git checkout 還原`).toEqual(pin.components);
+  });
+
   it('專用目錄的設定是換外觀的指令最後套用的樣式（preset.json），裝進專用目錄', () => {
     const config = JSON.parse(readRepoFile(`${OFFICIAL}/components.json`));
     expect(config.style).toBe(JSON.parse(readRepoFile(`${OFFICIAL}/fixtures/preset.json`)).style);
