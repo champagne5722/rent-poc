@@ -35,6 +35,13 @@ describe('GET /api/signing-quota', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('不是組織身分（例如沒有組織的個人身分）回 403，不查額度', async () => {
+    context.current = { kind: 'party', userId: 'u', partyId: 'p', requestId: 'r' };
+    const spy = vi.spyOn(signing, 'taskQuota');
+    expect((await GET()).status).toBe(403);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it('沙盒：回已用、上限、自動流程的門檻、下一份釋出時間與每一份的釋出時間', async () => {
     vi.spyOn(signing, 'taskQuota').mockResolvedValue({
       applicable: true,

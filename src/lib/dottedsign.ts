@@ -1,3 +1,5 @@
+import type { DottedSignEnvironment } from './signing-module/task-quota';
+
 // 點點簽 HTTP client：認證、token 快取與帶 token 的請求。細節見 docs/dottedsign-integration.md。
 // 請求內容的翻譯在 signing-module/dottedsign-adapter.ts。
 //
@@ -22,7 +24,7 @@ const SANDBOX_API_BASE = 'https://api.sandbox.dottedsign.com';
 
 // 接的是點點簽沙盒還是正式環境（#1445）：DOTTEDSIGN_API_BASE 沒設或是沙盒的網址時是沙盒，其他是正式環境。
 // 沙盒每 24 小時只能建立 20 個任務，正式環境照方案的額度，所以額度查詢與額度用完的訊息依它分開。
-export function dottedsignEnvironment(env: Record<string, string | undefined> = process.env): 'sandbox' | 'production' {
+export function dottedsignEnvironment(env: Record<string, string | undefined> = process.env): DottedSignEnvironment {
   const base = env.DOTTEDSIGN_API_BASE ?? SANDBOX_API_BASE;
   try {
     return new URL(base).hostname === new URL(SANDBOX_API_BASE).hostname ? 'sandbox' : 'production';

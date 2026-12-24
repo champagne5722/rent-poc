@@ -23,7 +23,7 @@ interface DsCall {
 }
 
 /** 假的點點簽沙盒。list 是任務清單的回應；null 代表查詢失敗。記下每一次請求。 */
-function fakeSandbox(list: { created_at: number }[] | null) {
+function fakeSandbox(list: { created_at: number }[] | null, { overUsage = false } = {}) {
   const calls: DsCall[] = [];
   const request: DottedSignRequest = async (requestPath, init) => {
     const method = init?.method ?? 'GET';
@@ -32,7 +32,10 @@ function fakeSandbox(list: { created_at: number }[] | null) {
       if (!list) throw new Error('點點簽 API /v1/sign_tasks/list 失敗（500）：{}');
       return { data: { total_pages: 1, current_page: 1, tasks: list } };
     }
-    if (requestPath === '/v1/sign_tasks' && method === 'POST') return { data: { task_id: 9000 + calls.length } };
+    if (requestPath === '/v1/sign_tasks' && method === 'POST') {
+      if (overUsage) throw new Error('點點簽 API /v1/sign_tasks 失敗（403）：{"error_code":403032,"error_message":"over task usage","error_key":"over_task_usage"}');
+      return { data: { task_id: 9000 + calls.length } };
+    }
     if (requestPath === '/v1/sign_tasks/void') return { data: {} };
     throw new Error(`假的點點簽不認得：${method} ${requestPath}`);
   };
@@ -100,5 +103,13 @@ describe('補示範資料改送沙盒時遵守自動流程的門檻（#1445）',
     expect(report.failed).toBe(0);
     expect(quotaReasons(report)).toEqual(['查不到點點簽沙盒的任務額度，沒有撤回也沒有改送']);
     expect(await mockInProgress()).toBe(before);
+  }, 600_000);
+
+  it('查到額度足夠、送簽時才被點點簽以 over_task_usage 擋下：記成略過，失敗數是 0', async () => {
+    const { calls, provider } = fakeSandbox([], { overUsage: true });
+    const report = await kit.asSeed(() => runDemoBackfill({ now: new Date(NOW.getTime() + 120_000), store, signingProvider: provider }));
+    expect(calls.some((c) => c.path === '/v1/sign_tasks' && c.method === 'POST')).toBe(true);
+    expect(report.failed).toBe(0);
+    expect(report.skipped['點點簽沙盒的任務額度已用完，合約留在草稿，下次補資料再送']).toBeGreaterThan(0);
   }, 600_000);
 });
