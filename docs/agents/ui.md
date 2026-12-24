@@ -145,7 +145,7 @@ npm run ui:preset -- <官方設定代碼>
 
 換完後：
 
-1. 看指令的輸出：換回定案外觀時有「元件檔和固定紀錄雜湊不同」的注意，先用 `git diff` 看那幾個檔，再決定接受上游的改動（執行 `node scripts/ui/official-components.mjs --update`）或還原。本機執行 `git status` 看改了哪些檔，並跑 `npm run typecheck`、`npm run lint -- --max-warnings=0`、`npm test -- src/lib/ui-structure`。
+1. 看指令的輸出：換回定案外觀時有「元件檔和固定紀錄雜湊不同」的注意，先用 `git diff` 看那幾個檔，再決定接受上游的改動（執行 `node scripts/ui/official-components.mjs --update`）或還原。本機執行 `git status` 看改了哪些檔，並跑 `npm run typecheck`、`npm run lint`（已含 `--max-warnings=0`）、`npm test -- src/lib/ui-structure`。
 2. 推上 PR。CI 的 `usability` 工作裡，展示站的截圖比對會因為外觀改變而失敗，這是預期的。
 3. 看過 CI 產物 `design-system-screenshots` 的候選圖，照下方「展示站的截圖基準」更新基準。
 4. 畫面尺寸的量測值（`e2e/flows/design-system-reui.e2e.ts` 的 `officialPartProblems` 對照值）與官方原樣的截圖（`e2e/references/`）在 repo 外的官方空白專案用新代碼重新量、重新拍。

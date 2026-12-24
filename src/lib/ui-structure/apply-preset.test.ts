@@ -124,7 +124,8 @@ describe('換官方外觀的指令：寫檔途中失敗', () => {
     const { lines, log } = quiet();
     // 假的官方工具：多一個新元件檔、少一個舊檔、改一個檔；假的 fontsource 給的授權檔不是檔案內容，寫到授權檔時失敗。
     // 失敗前已經刪了舊檔、改了元件、設定、樣式檔、紀錄，刪了舊字型、寫了新字型
-    const { 'ui/tooltip.tsx': _dropped, ...kept } = installed();
+    const kept = installed();
+    delete kept['ui/tooltip.tsx'];
     const files = { ...kept, 'ui/button.tsx': `${kept['ui/button.tsx']}\n// nova\n`, 'ui/extra/new-part.tsx': kept['ui/card.tsx'] };
     const tool = fakeTool({
       stage: async () => ({ ...(await fakeTool().stage()), files, componentsJson: { ...(await fakeTool().stage()).componentsJson, style: 'radix-nova' } }),

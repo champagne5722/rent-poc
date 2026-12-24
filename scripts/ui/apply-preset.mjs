@@ -224,7 +224,7 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
     log(
       [
         '接下來在本機做：',
-        '  1. 執行 git status 看改了哪些檔；npm run typecheck、npm run lint -- --max-warnings=0、npm test -- src/lib/ui-structure 必須通過。',
+        '  1. 執行 git status 看改了哪些檔；npm run typecheck、npm run lint、npm test -- src/lib/ui-structure 必須通過。',
         '接下來在 CI 做（只能從 CI 取得，開發機不產生）：',
         '  2. 推上 PR，等 CI 的 usability 工作跑完。展示站的截圖比對會因為外觀改變而失敗，這是預期的。',
         '  3. 在 CI 產物 design-system-screenshots 看過候選圖，再執行 npm run e2e:baseline:update -- <run id>，確認列出的頁後加 --force（docs/agents/ui.md「展示站的截圖基準」）。',

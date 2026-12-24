@@ -39,7 +39,7 @@ describe('官方外觀的主題值由指令產生', () => {
   it('定案外觀 b27GcrRo 的字型有固定紀錄（scripts/ui/preset-pins.json，指令只讀不寫），和官方設定的字型相同', () => {
     const pin = PINS.b27GcrRo?.font;
     expect(pin, 'scripts/ui/preset-pins.json 沒有 b27GcrRo 的字型紀錄').toBeDefined();
-    expect(pin.id).toBe(decodePreset('b27GcrRo').font);
+    expect(pin.id).toBe(decodePreset('b27GcrRo')?.font);
     expect(pin.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(pin.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
