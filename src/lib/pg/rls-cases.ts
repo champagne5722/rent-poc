@@ -36,6 +36,7 @@ import { paymentAccountsRls } from './rls-cases/payment-accounts';
 import { platformThemeRls } from './rls-cases/platform-theme';
 import { practiceEntitiesRls } from './rls-cases/practice-entities';
 import { practitionersRls } from './rls-cases/practitioners';
+import { premisesMarksRls } from './rls-cases/premises-marks';
 import { propertiesRls } from './rls-cases/properties';
 import { listingsRls } from './rls-cases/listings';
 import { proxyRequestsRls } from './rls-cases/proxy-requests';
@@ -119,6 +120,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   platformThemeRls,
   practiceEntitiesRls,
   practitionersRls,
+  premisesMarksRls,
   propertiesRls,
   listingsRls,
   proxyRequestsRls,
