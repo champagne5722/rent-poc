@@ -286,3 +286,59 @@ describe('資產列表的建立入口（#946）', () => {
     });
   });
 });
+
+// 待轉租（#1323）：包租業者在資產列表看出哪些房子已向屋主租下、還沒租出去；屋主的畫面不出現這個詞。
+describe('待轉租的畫面（#1323）', () => {
+  const OPERATOR = 'ORG-OPERATOR-1323';
+  const OWNER = 'ORG-OWNER-1323';
+  const address = '臺北市大安區測試路 1 號';
+  const properties = [
+    {
+      id: 'P-1323',
+      address,
+      stage: 'property' as const,
+      failed: false,
+      type: '分租',
+      size: 30,
+      owned: false,
+      units: [
+        { rentalUnitId: 'U-A', label: '0001 套房' },
+        { rentalUnitId: 'U-B', label: '0002 套房' },
+      ],
+      holders: null,
+    },
+  ];
+  const master = { id: 'M-1323', hostOrgId: OPERATOR, hostOrgName: '範例包租公司', kind: 'master_lease' as const, state: 'active' as const, businessType: null, termStart: '2026-01-01', termEnd: '2028-12-31', unitIds: ['U-A', 'U-B'] };
+  const sublease = { id: 'S-1323', hostOrgId: OPERATOR, hostOrgName: '範例包租公司', kind: 'sublease' as const, state: 'active' as const, businessType: null, termStart: '2026-06-01', termEnd: '2027-05-31', unitIds: ['U-A'] };
+  const rowsFor = (viewerOrg: string) =>
+    buildLiveAssetRows({ viewer: { orgId: viewerOrg, capabilities: [] }, today: '2026-12-17', properties: viewerOrg === OWNER ? properties.map((p) => ({ ...p, owned: true, holders: [] })) : properties, movables: [], cases: [master, sublease], publishedUnitIds: new Set() });
+  const render = (rows: AssetListRow[]) => text(renderToStaticMarkup(createElement(AssetListNext, { rows })));
+  const peekOf = (rows: AssetListRow[]) => text(renderToStaticMarkup(createElement(AssetListPeek, { row: rows[0] })));
+
+  it('包租業者：列上寫「待轉租 1」，摘要的租賃單位寫待轉租，流動狀況篩選有待轉租', () => {
+    const rows = rowsFor(OPERATOR);
+    expect(render(rows)).toMatch(/出租中 \|1\|+・\|+待轉租 \|1\|/);
+    expect(peekOf(rows)).toContain('|待轉租|');
+    const flowFilter = assetListConfig(rows, () => undefined).filters.find((f) => f.id === 'flow');
+    expect(flowFilter?.kind === 'select' && flowFilter.options.map((o) => o.label)).toEqual(['出租中', '招租中', '待轉租', '閒置']);
+  });
+
+  it('包租業者：用待轉租篩選，只留有待轉租單位的物件', () => {
+    const [row] = rowsFor(OPERATOR);
+    const flowFilter = assetListConfig([row], () => undefined).filters.find((f) => f.id === 'flow');
+    expect(flowFilter?.kind === 'select' && flowFilter.valuesOf(row)).toEqual(['renting', 'awaiting_sublease']);
+  });
+
+  it('屋主：列、摘要與篩選都沒有待轉租，兩間都是出租中', () => {
+    const rows = rowsFor(OWNER);
+    expect(render(rows)).not.toContain('待轉租');
+    expect(peekOf(rows)).not.toContain('待轉租');
+    expect(render(rows)).toMatch(/出租中 \|2\|/);
+    const flowFilter = assetListConfig(rows, () => undefined).filters.find((f) => f.id === 'flow');
+    expect(flowFilter?.kind === 'select' && flowFilter.options.map((o) => o.label)).toEqual(['出租中', '招租中', '閒置']);
+  });
+
+  it('既有的屋主畫面（測試資料）不出現待轉租', () => {
+    expect(page()).not.toContain('待轉租');
+  });
+});

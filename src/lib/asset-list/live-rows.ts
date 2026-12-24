@@ -3,7 +3,7 @@ import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
 import { ENDED_CASE_STATES, flowActionsOf, openUnitIdsOf, type FlowSourceUnitIds, type OrgCapability } from './actions';
 import { isWholeCaseVisible } from './whole-cases';
-import { deriveFlowStatus, flowSummaryOf, type FlowStatus, type OutsideFlow } from './flow';
+import { deriveFlowStatus, flowSummaryOf, lesseeFactsOf, type FlowStatus, type OutsideFlow } from './flow';
 import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
 import {
@@ -262,7 +262,15 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
   const onProperty = input.cases.filter((c) => c.unitIds.some((id) => unitIds.has(id)));
   // 自己的物件列出讀得到的全部案件；受託的物件只列自己主辦的
   const mine = onProperty.filter((c) => isOpen(c) && (p.owned || c.hostOrgId === input.viewer.orgId));
-  const flows: FlowStatus[] = p.units.map((u) => deriveFlowStatus(ownerViewOf(u.rentalUnitId, onProperty, now), input.publishedUnitIds.has(u.rentalUnitId), input.outsideFlow?.get(u.rentalUnitId) ?? null));
+  // 待轉租只對承租這個單位的包租業者（#1323）：每個租賃單位各自判斷
+  const flows: FlowStatus[] = p.units.map((u) =>
+    deriveFlowStatus(
+      ownerViewOf(u.rentalUnitId, onProperty, now),
+      input.publishedUnitIds.has(u.rentalUnitId),
+      input.outsideFlow?.get(u.rentalUnitId) ?? null,
+      lesseeFactsOf(onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)), input.viewer.orgId),
+    ),
+  );
   const units: AssetUnit[] = p.units.map((u, i) => {
     const view = ownerViewOf(u.rentalUnitId, onProperty, now);
     return {

@@ -1,6 +1,6 @@
 import { BUSINESS_DEFINITIONS, caseModel, type OwnerCaseFacts, type OwnerSubleaseFacts } from '../../case-model';
 import { ENDED_CASE_STATES } from '../../asset-list/actions';
-import { deriveFlowStatus, type FlowStatus } from '../../asset-list/flow';
+import { deriveFlowStatus, lesseeFactsOf, type FlowStatus } from '../../asset-list/flow';
 import { statusPresentation } from '../../status-presentation';
 import { addressOfProperty } from './addresses';
 import { factsOf, SPEC_NOW } from './case-facts';
@@ -55,8 +55,10 @@ function subleaseFacts(c: CaseRec, unit: UnitCode): OwnerSubleaseFacts {
 /**
  * 一個租賃單位的流動狀況：用這個單位上的全部案件與公開中的刊登推導。
  * 流動狀況是資產本身的事實，所以業者看到的也是全部案件推導的結果。
+ * 例外是待轉租（#1323）：viewerOrg 是承租這個單位的包租業者時，包租生效而還沒轉租、也還沒招租的單位是待轉租；
+ * 轉租在草擬或簽署中時是招租中。屋主與其他業者（viewerOrg 不是包租案件的主辦組織，或沒給）看到的不變。
  */
-export function specUnitFlow(unit: UnitCode): FlowStatus {
+export function specUnitFlow(unit: UnitCode, viewerOrg: OrgCode | null = null): FlowStatus {
   const onUnit = CASE_LIST.filter((c) => c.units.includes(unit));
   const view = caseModel.deriveOwnerUnitView(
     {
@@ -67,7 +69,8 @@ export function specUnitFlow(unit: UnitCode): FlowStatus {
     SPEC_NOW,
   );
   const hasListing = LISTINGS.some((l) => l.unit === unit && l.status === 'public');
-  return deriveFlowStatus(view, hasListing);
+  const lessee = lesseeFactsOf(onUnit.map((c) => ({ kind: c.kind, state: c.state, hostOrgId: c.host })), viewerOrg);
+  return deriveFlowStatus(view, hasListing, null, lessee);
 }
 
 /**

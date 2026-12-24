@@ -31,6 +31,7 @@ export const REQUIRED_SHOTS = [
   { id: 'asset-detail-flow-menu', business: 'lease', description: '資產詳情的「發起流動」' },
   { id: 'management-created-by-practice', business: 'management', description: '業者直接建立委託管理案件' },
   { id: 'letting-mandate-created-by-practice', business: 'letting_mandate', description: '業者直接建立委託租賃案件' },
+  { id: 'sublease-awaiting-in-list', business: 'sublease', description: '包租生效、還沒轉租時，業者的資產列表寫待轉租（#1323）' },
   { id: 'sublet-asset-list', business: 'sublease', description: '整戶分租後的資產列表' },
   { id: 'sublet-asset-detail', business: 'sublease', description: '整戶分租後的資產詳情' },
   { id: 'sublease-consent-delivery', business: 'sublease', description: '轉租送簽時每位承租人的附件二交付狀態' },

@@ -65,7 +65,7 @@ const liveRows: AssetListRow[] = [
     currentFlow: '沒有進行中的案件',
     basics: [],
     units: [],
-    flowCounts: { renting: 0, letting: 0, idle: 0 },
+    flowCounts: { renting: 0, letting: 0, awaiting_sublease: 0, idle: 0 },
     actions: [],
   },
 ];

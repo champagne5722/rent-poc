@@ -31,7 +31,7 @@ async function AssetOverviewPage() {
     bindAccessContext(tx, ctx);
     await authorize(tx, 'property.read', { type: 'org' });
     await authorize(tx, 'case.list', { type: 'org' });
-    return loadAssetOverviewSource(tx, new Date());
+    return loadAssetOverviewSource(tx, new Date(), ctx.orgId);
   });
   return <AssetOverviewNext overview={deriveAssetOverview(overviewSource.rows, (row) => overviewSource.hrefs.get(row.id) ?? null)} />;
 }

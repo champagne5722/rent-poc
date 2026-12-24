@@ -72,7 +72,7 @@ describe('流動狀況：由案件與公開刊登推導，資料沒有狀態欄'
       ['分租 302', 'letting'],
       ['分租 303', 'idle'],
     ]);
-    expect(row.flowCounts).toEqual({ renting: 1, letting: 2, idle: 1 });
+    expect(row.flowCounts).toEqual({ renting: 1, letting: 2, awaiting_sublease: 0, idle: 1 });
   });
 
   it('單位有自己的公開刊登時，沒有案件的單位也是招租中', () => {
@@ -400,5 +400,93 @@ describe('整戶被分租單位取代之後，整戶上的案件仍列在列上�
 
   it('沒有讀到案件（沒有查看案件的權限，cases 是空的）：不列', () => {
     expect(rowOf({ cases: [] }).wholeCases ?? []).toEqual([]);
+  });
+});
+
+// 待轉租（#1323）：看的人是承租這個單位的包租業者時，包租生效而還沒轉租、也還沒招租。屋主與其他業者看不到。
+describe('待轉租：只有承租這個單位的包租業者看得到（#1323）', () => {
+  const OTHER_OPERATOR = 'ORG-OTHER-OPERATOR';
+  const master = (unitIds: string[], over: Partial<LiveCase> = {}) => lcase({ id: 'M1', kind: 'master_lease', state: 'active', unitIds, hostOrgId: OPERATOR, hostOrgName: '全方位', ...over });
+  const sublease = (id: string, state: LiveCase['state'], unitIds: string[]) => lcase({ id, kind: 'sublease', state, unitIds, hostOrgId: OPERATOR, hostOrgName: '全方位' });
+  const flowOf = (viewerOrgId: string, cases: LiveCase[], over: Partial<LiveAssetInput> = {}, owned = viewerOrgId === OWNER) => {
+    const p = property({ id: 'P9', owned, units: [unit('X')] });
+    const [row] = props(buildLiveAssetRows(input({ viewer: { orgId: viewerOrgId, capabilities: [] }, properties: [p], cases, ...over })));
+    return { row, flow: row.units[0].flow };
+  };
+
+  it('包租生效，沒有轉租，也還沒招租：包租業者看到待轉租，屋主看到出租中', () => {
+    expect(flowOf(OPERATOR, [master(['X'])]).flow).toBe('awaiting_sublease');
+    expect(flowOf(OWNER, [master(['X'])]).flow).toBe('renting');
+  });
+
+  it('包租生效，已公開刊登：包租業者看到招租中，屋主看到出租中', () => {
+    expect(flowOf(OPERATOR, [master(['X'])], { publishedUnitIds: new Set(['X']) }).flow).toBe('letting');
+    expect(flowOf(OWNER, [master(['X'])], { publishedUnitIds: new Set() }).flow).toBe('renting');
+  });
+
+  it.each(['draft', 'signing'] as const)('包租生效，轉租契約%s：包租業者看到招租中，屋主看到出租中', (state) => {
+    // 屋主不是轉租的當事人，讀不到簽署前的轉租；包租業者自己主辦，讀得到
+    expect(flowOf(OPERATOR, [master(['X']), sublease('S1', state, ['X'])]).flow).toBe('letting');
+    expect(flowOf(OWNER, [master(['X'])]).flow).toBe('renting');
+  });
+
+  it.each(['active', 'move_out'] as const)('包租生效，轉租%s：包租業者與屋主都看到出租中', (state) => {
+    expect(flowOf(OPERATOR, [master(['X']), sublease('S1', state, ['X'])]).flow).toBe('renting');
+    expect(flowOf(OWNER, [master(['X']), sublease('S1', state, ['X'])]).flow).toBe('renting');
+  });
+
+  it('列上的數量與狀況一致：待轉租計入 flowCounts，不計入出租中', () => {
+    const { row } = flowOf(OPERATOR, [master(['X'])]);
+    expect(row.flowCounts).toEqual({ renting: 0, letting: 0, awaiting_sublease: 1, idle: 0 });
+  });
+
+  it('屋主的列：不論包租業者在哪個狀況，數量與單位都沒有待轉租', () => {
+    for (const cases of [[master(['X'])], [master(['X']), sublease('S1', 'draft', ['X'])], [master(['X']), sublease('S1', 'active', ['X'])]]) {
+      const { row } = flowOf(OWNER, cases);
+      expect(row.flowCounts.awaiting_sublease).toBe(0);
+      expect(row.units.map((u) => u.flow)).not.toContain('awaiting_sublease');
+    }
+  });
+
+  it('整戶包租後分出的單位：每一間各自判斷', () => {
+    const p = property({ id: 'P10', owned: false, units: [unit('A', '分租 301'), unit('B', '分租 302'), unit('C', '分租 303'), unit('D', '分租 304')] });
+    const cases = [master(['A', 'B', 'C', 'D']), sublease('S1', 'active', ['A']), sublease('S2', 'draft', ['B'])];
+    const [row] = props(buildLiveAssetRows(input({ viewer: { orgId: OPERATOR, capabilities: [] }, properties: [p], cases, publishedUnitIds: new Set(['C']) })));
+    expect(row.units.map((u) => [u.label, u.flow])).toEqual([
+      ['分租 301', 'renting'],
+      ['分租 302', 'letting'],
+      ['分租 303', 'letting'],
+      ['分租 304', 'awaiting_sublease'],
+    ]);
+    expect(row.flowCounts).toEqual({ renting: 1, letting: 2, awaiting_sublease: 1, idle: 0 });
+  });
+
+  it.each(['closed', 'expired', 'terminated', 'move_out', 'settling', 'signing'] as const)('包租案件%s：不再顯示待轉租', (state) => {
+    expect(flowOf(OPERATOR, [master(['X'], { state })]).flow).not.toBe('awaiting_sublease');
+  });
+
+  it('包租結束或屆滿後：沒有其他案件時是閒置', () => {
+    expect(flowOf(OPERATOR, [master(['X'], { state: 'expired' })]).flow).toBe('idle');
+    expect(flowOf(OPERATOR, [master(['X'], { state: 'closed' })]).flow).toBe('idle');
+  });
+
+  it('受委託招租的另一家業者：包租生效中或退租中時看到出租中（狀態碼 rented），看不到待轉租', () => {
+    for (const code of ['rented'] as const) {
+      const { row, flow } = flowOf(OTHER_OPERATOR, [], { outsideFlow: new Map([['X', code]]) }, false);
+      expect(flow).toBe('renting');
+      expect(row.flowCounts.awaiting_sublease).toBe(0);
+    }
+    // 另一家業者讀得到的案件裡，包租案件不是自己主辦的：同樣不是待轉租
+    expect(flowOf(OTHER_OPERATOR, [master(['X'])], {}, false).flow).toBe('renting');
+  });
+
+  it('已出租的狀態碼不蓋掉包租業者自己的狀況：自己的包租案件不產生 rented，所以待轉租與招租中照常', () => {
+    // 資料庫的 registry.unit_outside_flow 不回呼叫者自己主辦的案件（outside-flow-suite.ts 守住）；沒有狀態碼時推導不受影響
+    expect(flowOf(OPERATOR, [master(['X'])], { outsideFlow: new Map() }).flow).toBe('awaiting_sublease');
+    expect(flowOf(OPERATOR, [master(['X'])], { outsideFlow: new Map(), publishedUnitIds: new Set(['X']) }).flow).toBe('letting');
+  });
+
+  it('受委託招租的業者有生效中的委託租賃，同時承租這個單位：招租中', () => {
+    expect(flowOf(OPERATOR, [master(['X']), lcase({ id: 'L1', kind: 'letting_mandate', state: 'active', unitIds: ['X'], hostOrgId: OPERATOR })]).flow).toBe('letting');
   });
 });

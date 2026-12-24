@@ -3,7 +3,7 @@ import { ENDED_CASE_STATES } from '../asset-list/actions';
 import { liveHealthInputOf, readListedSince, readOpenRepairs, rentableUnitsOf } from '../asset-list/health-facts';
 import { liveHealthOf, type HealthCase } from '../asset-list/live-health';
 import { readOutsideFlow } from '../asset-list/outside-flow';
-import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from '../asset-list/flow';
+import { deriveFlowStatus, flowSummaryOf, lesseeFactsOf, type FlowStatus } from '../asset-list/flow';
 import { ASSET_HOLDING_LABEL, ASSET_USAGE_LABEL, NO_LOCATION, NO_OPEN_CASE, type AssetHealth } from '../asset-list/row';
 import { listAssets, type Asset } from '../movables';
 import type { OrgTx } from '../pg/with-tx';
@@ -46,6 +46,8 @@ interface CaseRow {
   term_start: string | null;
   term_end: string | null;
   rental_unit_id: string;
+  /** 主辦案件的組織。待轉租要看「看的人是不是主辦包租案件的業者」（#1323）。 */
+  host_org_id: string;
 }
 
 /** 「目前的流動」欄：每種案件一段，同種有好幾件時寫件數與各狀態。 */
@@ -95,7 +97,7 @@ async function readCases(tx: OrgTx, unitIds: readonly string[]): Promise<Map<str
   const byUnit = new Map<string, CaseRow[]>();
   if (unitIds.length === 0) return byUnit;
   const { rows } = await tx.query<CaseRow>(
-    `SELECT DISTINCT k.id, k.case_kind, k.state, to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end, t.rental_unit_id
+    `SELECT DISTINCT k.id, k.org_id AS host_org_id, k.case_kind, k.state, to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end, t.rental_unit_id
        FROM org.case_targets t
        JOIN org.cases k ON k.org_id = t.org_id AND k.id = t.case_id
       WHERE t.rental_unit_id = ANY($1::text[])
@@ -113,7 +115,7 @@ async function readMovableUnits(tx: OrgTx): Promise<Map<string, string>> {
 
 const toHealthCase = (c: CaseRow): HealthCase => ({ kind: c.case_kind, state: c.state, termStart: c.term_start, termEnd: c.term_end });
 
-export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<AssetOverviewSource> {
+export async function loadAssetOverviewSource(tx: OrgTx, now: Date, orgId: string): Promise<AssetOverviewSource> {
   const today = taipeiDateOf(now);
   const groups = (await listPropertyGroups(tx, { scope: 'all' })).filter((g) => g.stage === 'property');
   const registrations = await listRegistrations(tx);
@@ -148,7 +150,10 @@ export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<Ass
     const caseRows = units.flatMap((u) => casesByUnit.get(u.rental_unit_id) ?? []);
     const openCases = [...new Map(caseRows.filter((c) => !ENDED_CASE_STATES.has(c.state)).map((c) => [c.id, c])).values()];
     // 流動狀況的件數與資產列表同一個範圍：整戶切成分租單位後不再單獨出租，不算（#912、#1111）
-    const flows: FlowStatus[] = rentableUnitsOf(group.units).map((u) => deriveFlowStatus(viewOf(casesByUnit.get(u.rental_unit_id) ?? []), listingUnits.has(u.rental_unit_id), outsideFlow.get(u.rental_unit_id) ?? null));
+    const flows: FlowStatus[] = rentableUnitsOf(group.units).map((u) => {
+      const unitCases = casesByUnit.get(u.rental_unit_id) ?? [];
+      return deriveFlowStatus(viewOf(unitCases), listingUnits.has(u.rental_unit_id), outsideFlow.get(u.rental_unit_id) ?? null, lesseeFactsOf(unitCases.map((c) => ({ kind: c.case_kind, state: c.state, hostOrgId: c.host_org_id })), orgId));
+    });
     // 與資產列表同一份推導與同一個範圍：租賃單位（asset-list/health-facts.ts、live-health.ts，#963）
     const { level: health, reasons } = liveHealthOf(
       liveHealthInputOf({

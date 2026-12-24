@@ -232,3 +232,43 @@ describe('整戶被分租單位取代之後，整戶上的案件（#1258）', ()
     expect(buildLiveAssetDetail(input({ cases: [mk()] }), TODAY).units.map((u) => u.label)).toEqual(['整戶']); // 沒被取代的整戶照舊是租賃單位
   });
 });
+
+// 待轉租（#1323）：資產詳情與資產列表同一個推導，用「看的人是不是承租這個單位的包租業者」分辨。
+describe('待轉租：只有承租這個單位的包租業者看得到（#1323）', () => {
+  const OPERATOR = 'ORG-OP';
+  const OWNER = 'ORG-OWNER';
+  const master = kase('M1', 'master_lease', 'active', { hostOrgName: '全方位', hostOrgId: OPERATOR });
+  const sub = (state: LiveCase['state'], unit = 'U0') => kase('S1', 'sublease', state, { hostOrgName: '全方位', hostOrgId: OPERATOR, rentalUnitIds: [unit] });
+  const flowsOf = (viewerOrg: string, cases: LiveCase[], over: Partial<LiveAssetInput> = {}) =>
+    buildLiveAssetDetail(input({ cases, viewer: { orgId: viewerOrg, owned: viewerOrg === OWNER }, ...over }), TODAY).units.map((u) => u.flow);
+
+  it('包租生效，沒有轉租，也還沒招租：包租業者看到待轉租，屋主看到出租中', () => {
+    expect(flowsOf(OPERATOR, [master])).toEqual(['awaiting_sublease']);
+    expect(flowsOf(OWNER, [master])).toEqual(['renting']);
+  });
+
+  it('已公開刊登，或轉租草擬、簽署中：包租業者看到招租中；轉租生效、退租中：出租中', () => {
+    expect(flowsOf(OPERATOR, [master], { publicListingUnitIds: new Set(['U0']) })).toEqual(['letting']);
+    expect(flowsOf(OPERATOR, [master, sub('draft')])).toEqual(['letting']);
+    expect(flowsOf(OPERATOR, [master, sub('signing')])).toEqual(['letting']);
+    expect(flowsOf(OPERATOR, [master, sub('active')])).toEqual(['renting']);
+    expect(flowsOf(OPERATOR, [master, sub('move_out')])).toEqual(['renting']);
+  });
+
+  it('屋主與受委託招租的另一家業者：看不到待轉租', () => {
+    expect(flowsOf('ORG-OTHER', [master])).toEqual(['renting']);
+    expect(flowsOf('ORG-OTHER', [], { outsideFlow: new Map([['U0', 'rented']]) })).toEqual(['renting']);
+    expect(flowsOf(OWNER, [master, sub('draft')])).toEqual(['renting']);
+  });
+
+  it('沒有 viewer 時（呼叫端沒給）不判斷待轉租', () => {
+    expect(buildLiveAssetDetail(input({ cases: [master] }), TODAY).units.map((u) => u.flow)).toEqual(['renting']);
+  });
+
+  it('整戶包租後分出的單位：每一間各自判斷；包租結束後不再顯示待轉租', () => {
+    const rooms = { units: [ROOM_A, ROOM_B] };
+    const both = { ...master, rentalUnitIds: ['U1', 'U2'] };
+    expect(flowsOf(OPERATOR, [both, sub('active', 'U1')], rooms)).toEqual(['renting', 'awaiting_sublease']);
+    expect(flowsOf(OPERATOR, [{ ...both, state: 'expired' }], rooms)).toEqual(['idle', 'idle']);
+  });
+});

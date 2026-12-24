@@ -39,7 +39,7 @@ async function overviewOf(orgName: string) {
 }
 
 async function overviewOfOrgId(orgId: string) {
-  const source = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW));
+  const source = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW, orgId));
   return { source, overview: deriveAssetOverview(source.rows, (row) => source.hrefs.get(row.id) ?? null) };
 }
 

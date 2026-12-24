@@ -1,6 +1,6 @@
 import { BUSINESS_DEFINITIONS, caseModel, RENTAL_MODE_LABEL, type CaseConditions, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts } from '../case-model';
 import { ENDED_CASE_STATES } from '../asset-list/actions';
-import { deriveFlowStatus, type OutsideFlow } from '../asset-list/flow';
+import { deriveFlowStatus, lesseeFactsOf, type OutsideFlow } from '../asset-list/flow';
 import { isWholeCaseVisible } from '../asset-list/whole-cases';
 import { ASSET_HEALTH_LABEL, type AssetCaseLine, type AssetFact, type AssetHolding, type AssetUnit, type AssetWholeCase } from '../asset-list/row';
 import { statusPresentation } from '../status-presentation';
@@ -125,7 +125,12 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
     );
     return {
       label: unitLabelOf(u),
-      flow: deriveFlowStatus(view, input.publicListingUnitIds.has(u.rentalUnitId), input.outsideFlow?.get(u.rentalUnitId) ?? null),
+      flow: deriveFlowStatus(
+        view,
+        input.publicListingUnitIds.has(u.rentalUnitId),
+        input.outsideFlow?.get(u.rentalUnitId) ?? null,
+        lesseeFactsOf(here.map((c) => ({ kind: c.caseKind, state: c.state, hostOrgId: c.hostOrgId })), input.viewer?.orgId),
+      ),
       rentalMode: view.rentalMode ? RENTAL_MODE_LABEL[view.rentalMode] : null,
       cases: here
         .filter(open)

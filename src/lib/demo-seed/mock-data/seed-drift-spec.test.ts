@@ -34,6 +34,31 @@ describe('流動狀況（決定 6）：逐件比對示範資料的每個租賃�
   });
 });
 
+describe('待轉租（#1323）：承租單位的包租業者看到的流動狀況', () => {
+  // RE-10 是包租 P-05（業者 B，生效中）底下的五個分租單位：S-05 轉租生效，S-04 簽署中，S-01、S-02、S-03 草擬中。
+  // 屋主與其他業者看到的和 specUnitFlow(unit) 相同：全部出租中。
+  const OF_B: Record<string, FlowStatus> = {
+    'RE-10/0001': 'renting', 'RE-10/0002': 'letting', 'RE-10/0003': 'letting', 'RE-10/0004': 'letting', 'RE-10/0005': 'letting',
+  };
+
+  it('包租業者 B：轉租生效的出租中，簽署中與草擬中的是招租中', () => {
+    for (const [unit, expected] of Object.entries(OF_B)) expect(specUnitFlow(unit as UnitCode, 'B'), unit).toBe(expected);
+  });
+
+  it('屋主與別家業者看到的不變：全部出租中', () => {
+    for (const unit of Object.keys(OF_B)) {
+      expect(specUnitFlow(unit as UnitCode, 'OW-HAOJU'), unit).toBe('renting');
+      expect(specUnitFlow(unit as UnitCode, 'C'), unit).toBe('renting');
+      expect(specUnitFlow(unit as UnitCode), unit).toBe('renting');
+    }
+  });
+
+  it('不是包租案件主辦的單位，業者看到的和沒帶 viewerOrg 的相同', () => {
+    expect(specUnitFlow('RE-05/0000', 'C')).toBe('renting');
+    expect(specUnitFlow('RE-02/0000', 'B')).toBe('letting');
+  });
+});
+
 describe('每個帳號依規格看得到的成立的物件', () => {
   const of = (email: string) => specEstablishedProperties(email as never);
   const ids = (email: string) => of(email).map((p) => p.id);

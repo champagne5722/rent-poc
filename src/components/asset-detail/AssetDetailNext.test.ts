@@ -181,3 +181,28 @@ describe('新版資產詳情（資料庫版）', () => {
     expect(src).toContain('initialRequestId');
   });
 });
+
+// 待轉租（#1323）：資產詳情的租賃單位列，包租業者看到待轉租，屋主看到出租中。
+describe('待轉租的畫面（#1323）', () => {
+  const base = {
+    id: '01JABCDEFGHJKMNPQRSTVWXYZ1',
+    address: '臺北市大安區測試路 1 號',
+    type: '整層住家',
+    size: 25,
+    units: [{ rentalUnitId: 'U0', suffix: '0000', label: null }],
+    cases: [{ id: 'M1', caseKind: 'master_lease', state: 'active' as const, businessType: null, hostOrgName: '範例包租公司', termStart: '2026-01-01', termEnd: '2028-12-31', rentalUnitIds: ['U0'], hostOrgId: 'ORG-OP' }],
+    publicListingUnitIds: new Set<string>(),
+    holding: null,
+    movables: [],
+    availableKinds: [] as const,
+  };
+  const detailFor = (orgId: string, owned: boolean) => buildLiveAssetDetail({ ...base, viewer: { orgId, owned } }, TODAY);
+  const html = (orgId: string, owned: boolean) => text(renderToStaticMarkup(createElement(AssetDetailNext, { detail: detailFor(orgId, owned), tab: 'units' })));
+
+  it('包租業者看到待轉租，屋主看到出租中而且畫面沒有待轉租', () => {
+    expect(html('ORG-OP', false)).toContain('|待轉租|');
+    const owner = html('ORG-OWNER', true);
+    expect(owner).toContain('|出租中|');
+    expect(owner).not.toContain('待轉租');
+  });
+});
