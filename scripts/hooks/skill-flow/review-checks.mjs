@@ -227,6 +227,9 @@ export function ghFetchOwnContent({ repo = '{owner}/{repo}', base, commit, cwd, 
 
 const short = (sha) => String(sha).slice(0, 12);
 
+/** CI 的審查留言原地更新，順序停在第一次貼出的位置，gh 的留言資料沒有更新時間可以排。訊息要說出這個事實（#1364 第 4 輪）。 */
+const ORDER = '注意：CI 的審查留言原地更新，順序算在第一次貼出的位置（`gh pr view` 的留言資料沒有更新時間），所以 CI 的重審不會算比主控的否定晚。重審後請主控在 PR 留言「【審查】」，留言的順序才是新的。';
+
 function howToFix(pr) {
   return [
     '補法，二選一：',
@@ -249,7 +252,7 @@ function targetViolation(why) {
     reason: 'review-target-unknown',
     message: [
       `合併被擋下：程式查不到這個合併指令要合併的 PR，無法確認它有獨立審查的紀錄。${why}`,
-      '補法：確認 PR 編號存在、`gh` 可用而且已登入、事件的工作目錄存在，再重新合併。',
+      '補法：確認 PR 編號存在、`gh` 可用而且已登入、事件的工作目錄存在，再重新合併。目前的目錄不在這個 repo 時，寫 `-R champagne5722/rent-poc`。',
       '可以直接照抄（一次一張）：',
       '  gh pr merge <編號> --auto --merge --subject "合併 #<票號>：<摘要>（PR <編號>）"',
       '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。',
@@ -264,14 +267,14 @@ export async function judgeReview(pr, fetchOwnContent, opts) {
   const evidence = reviewEvidence(pr.comments);
   const current = stateOf(evidence, head);
   if (current.state === 'pass') return { violation: false, reason: `review-ok-${current.source}` };
-  if (current.state === 'revoked') return violation('review-revoked', pr, [`目前的 head ${short(head)} 有主控較晚的否定結論（結論不是「可以合併」或「通過」），撤銷了先前的通過。修正後必須對新的 commit 重審。`]);
+  if (current.state === 'revoked') return violation('review-revoked', pr, [`目前的 head ${short(head)} 有主控較晚的否定結論（結論不是「可以合併」或「通過」），撤銷了先前的通過。修正後必須對新的 commit 重審。`, ORDER]);
   if (evidence.length === 0) return violation('review-missing', pr, [`目前的 head 是 ${short(head)}，PR 上找不到 CI 的審查留言，也沒有主控的「${MASTER_MARK}」留言。`]);
 
   // 審查的不是目前的 head。只有 PR 自己的內容沒變（只併入最新的 dev）時，舊的審查才繼續算。
   // 依時間看：最後一筆主控的否定之後，必須有較晚的通過，舊的通過才算。否則被否定的內容，再併一次 dev 就會被放行。
   const lastNegative = evidence.reduce((n, e, i) => (e.pass ? n : i), -1);
   const candidates = [...new Set(evidence.map((e, i) => (e.pass && i > lastNegative ? e.commit : null)).filter(Boolean).reverse())].slice(0, MAX_CANDIDATES);
-  if (candidates.length === 0) return violation('review-revoked', pr, ['PR 上主控最後的結論不是「可以合併」或「通過」（否定結論），之後沒有較晚的通過，所以沒有可以沿用的審查。']);
+  if (candidates.length === 0) return violation('review-revoked', pr, ['PR 上主控最後的結論不是「可以合併」或「通過」（否定結論），之後沒有較晚的通過，所以沒有可以沿用的審查。', ORDER]);
   const now = await fetchOwnContent({ ...opts, repo: pr.repo, base: pr.compareBase ?? pr.base, commit: head });
   let compared = 0;
   if (now.ok && now.files.length > 0) {

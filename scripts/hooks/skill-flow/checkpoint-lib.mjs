@@ -7,26 +7,16 @@ import { AUTO_MERGE_REQUIRED, parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
 import { checkMergeForm } from './merge-form.mjs';
-import { PREFIX_WORDS } from './shell-text.mjs';
 
 const START = '(?:^|[;&|(\\n])\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*gh\\b';
 const GH_ISSUE_CLOSE = new RegExp(`${START}[^;&|\\n]*?\\bissue\\s+close\\b`);
 const GH_PR_CREATE = new RegExp(`${START}[^;&|\\n]*?\\bpr\\s+create\\b`);
-// 合併的偵測另外認區塊前綴（do、then、else、if、while、time 等，詞表取自 shell-text 的 PREFIX_WORDS）：
-// `for … do gh pr merge …; done`、`if …; then gh pr merge …; fi` 的合併陳述以前綴開頭（#1364）。其他種類的偵測不變。
-const escapeRe = (w) => w.replace(/[.*+?^${}()|[\]\\!]/g, '\\$&');
-const LEADERS = `(?:(?:${[...PREFIX_WORDS].map(escapeRe).join('|')})\\s+)*`;
-const BEFORE_GH = `(?:^|[;&|(\\n])\\s*${LEADERS}(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*`;
-const GH_PR_MERGE = new RegExp(`${BEFORE_GH}gh\\b[^;&|\\n]*?\\bpr\\s+merge\\b(?![^;&|\\n]*--disable-auto)`);
-const API_MERGE_WRITES = /(?:-X\s*PUT|--method[\s=]PUT)/i;
-const GH_API_MERGE = new RegExp(`${BEFORE_GH}gh\\s+api\\b([^;&|\\n]*)`);
 const GH_API = new RegExp(`(?:^|[;&|(\\n])\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*gh\\s+api\\b([^;&|\\n]*)`);
 const WRITES = /(?:-X\s*(?:POST|PATCH)|--method[\s=](?:POST|PATCH)|\s-[fF]\s|\s--(?:field|raw-field)[\s=]|\s--input\s)/i;
 const REPO = '\\/?repos\\/[^\\s/"\']+\\/[^\\s/"\']+';
 const END = '(?=$|[\\s"\'])';
 const LEAD = '(?:^|[\\s"\'])';
 const API_PULLS = new RegExp(`${LEAD}${REPO}\\/pulls${END}`);
-const API_MERGE = new RegExp(`${LEAD}${REPO}\\/pulls\\/(?:\\d+|\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?)\\/merge${END}`);
 const API_ISSUE = new RegExp(`${LEAD}${REPO}\\/issues\\/\\d+${END}`);
 
 /** 刪掉 heredoc 的內文，避免留言內文裡剛好以 `gh ...` 開頭的行被當成指令。 */
@@ -45,16 +35,8 @@ export function stripHeredocs(command) {
   return out.join('\n');
 }
 
-/**
- * 第 2 輪以前的合併偵測（正規式）。只留給測試：「原本偵測得到的寫法不得變成偵測不到」用它當前提。
- * 它會把多行 commit 訊息裡剛好以 gh pr merge 開頭的一行當成合併，所以不再用在閘門。
- */
-export function legacyDetectsMerge(command) {
-  const c = stripHeredocs(String(command));
-  if (GH_PR_MERGE.test(c)) return true;
-  const mergeApi = c.match(GH_API_MERGE)?.[1];
-  return mergeApi !== undefined && API_MERGE_WRITES.test(` ${mergeApi}`) && API_MERGE.test(mergeApi);
-}
+/** 基準版的合併偵測（正規式）。定義在 merge-form.mjs，這裡轉出去給測試用。 */
+export { legacyMergeDetected as legacyDetectsMerge } from './merge-form.mjs';
 
 /** 命令的種類：'comment'、'close'、'pr'、'merge'，或 null。 */
 export function detectCheckpoint(command) {

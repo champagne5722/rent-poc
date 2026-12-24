@@ -116,6 +116,9 @@ diff 含 `.tsx`、`.css` 或 `.module.css` 時，審查對照 `docs/agents/front
 - 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 `cd` 之後的目錄。沒寫 `-R` 時，repo 是事件的 cwd 所在的 repo；指令 `cd` 到別的 repo 時必須寫 `-R`（限制，程式不判斷）。`gh` 不存在、事件的工作目錄不存在（ENOENT）不是連線失敗：擋下（`merge-env-gh-missing`、`merge-env-cwd-missing`），查詢時遇到同樣擋下。
 - 只有連線失敗、逾時與時間總額用完才放行並留紀錄（原因 `github-unavailable`）。連線失敗指 `error connecting`、`dial tcp`、`no such host`、HTTP 5xx、API rate limit 等；認證失敗與認不得的失敗擋下。合併前查 GitHub 的檢查（CI、S2-06、S2-10）共用 9 秒的時間總額，加起來不超過 hook 的 10 秒；用完時直接記 `github-unavailable`，沒有保底秒數。卡住的 gh 實測：一般合併與 `--auto` 都是 9.06 秒結束。
 - 緊急出口：使用者在提示寫 `[skip-flow]`，放行下一次被擋下的合併。
+- 偵測的範圍（#1364 第 4 輪）：開頭的環境變數指定（`PATH=$PATH gh pr merge 5`、`GH_TOKEN="$(gh auth token)" gh pr merge 5`）不論值是什麼都略過；切陳述之前先去掉引號外、位於字首的 `#` 註解，所以註解裡沒配對的引號（`# Don't wait for CI`）不會吃掉後面的合併，行尾註解（`gh pr merge 5 --merge # 備註`）准許。去掉註解之後仍有沒配對的引號時，程式看不懂這個指令：改用第 2 輪起點（298fb1113）的正規式判斷，命中就擋下（`merge-form-unparsable`），要求照准許的寫法重寫；只在這種情況用正規式。`gh pr -R o/r merge 5` 直接支援，repo 取自 `-R`。包裝類（`xargs`、`bash -c`、`sh -c`、`eval`、`env`、`sudo`、`find -exec`、`timeout`）看被包住的指令實際執行什麼：`xargs grep -n "gh pr merge"`、`bash -c 'grep "gh pr merge" docs'` 只是文字，不擋。
+- 限制：偵測不到的寫法。`gh pr -R o/r merge 5` 以外的 `gh` 全域旗標位置、把指令寫進 heredoc 再餵給 `bash`（`bash <<EOF`、`bash < script`）、指令檔裡的合併（`bash merge.sh`）、GraphQL 的合併（`gh api graphql -f query='mutation { mergePullRequest … }'`）都偵測不到，看不到就不擋。這些寫法在「只准一種寫法」的規則之外，由主控遵守，不由程式保證。
+- 限制：CI 的審查留言原地更新，順序停在第一次貼出的位置（`gh pr view` 的留言資料沒有更新時間，沒有用 REST 另外查）。所以 CI 的重審不會算比主控的否定晚；擋下的訊息會說出這件事，重審後請主控在 PR 留言「【審查】」。
 - 限制：主控留言「結論：可以合併」之後的說明文字不檢查（例如「可以合併，前提是 CI 全部通過」，程式只看前面的「可以合併」）。前提寫在說明裡時，由主控自己負責。
 - 限制：已設定自動合併的 PR，設定之後再推送新內容，閘門看不到（它只在下指令的當下判斷），GitHub 的自動合併不查審查。設定自動合併之後不得再推送；必須推送時先 `gh pr merge <n> --disable-auto`，審完再設定。分支保護與必要檢查沒有改。
 
