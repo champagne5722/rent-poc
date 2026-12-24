@@ -24,6 +24,8 @@ export interface Situations {
   label: string;
   current: string;
   options: readonly { id: string; label: string; href: string }[];
+  /** 這一組切換的名稱顯示在按鈕前面。有好幾組切換、光看按鈕分不出哪一組是什麼時用。 */
+  showLabel?: boolean;
 }
 
 export interface PrototypeTemplateProps {
@@ -62,27 +64,37 @@ function Banner({ mark, situations }: Pick<PrototypeTemplateProps, 'mark' | 'sit
       <AlertTitle>{mark.title}</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
         {mark.note}
-        {groups.map((group) => (
-          <ToggleGroup
-            key={group.label}
-            type="single"
-            variant="outline"
-            size="sm"
-            aria-label={group.label}
-            className="flex-wrap"
-            value={group.current}
-            onValueChange={(id) => {
-              const next = group.options.find((option) => option.id === id);
-              if (next) router.push(next.href, { scroll: false });
-            }}
-          >
-            {group.options.map((option) => (
-              <ToggleGroupItem key={option.id} value={option.id}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        ))}
+        {groups.map((group) => {
+          const toggle = (
+            <ToggleGroup
+              key={group.label}
+              type="single"
+              variant="outline"
+              size="sm"
+              aria-label={group.label}
+              className="flex-wrap"
+              value={group.current}
+              onValueChange={(id) => {
+                const next = group.options.find((option) => option.id === id);
+                if (next) router.push(next.href, { scroll: false });
+              }}
+            >
+              {group.options.map((option) => (
+                <ToggleGroupItem key={option.id} value={option.id}>
+                  {option.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          );
+          return group.showLabel ? (
+            <div key={group.label} className="flex w-full flex-wrap items-center gap-2">
+              <span className="text-sm font-medium">{group.label}</span>
+              {toggle}
+            </div>
+          ) : (
+            toggle
+          );
+        })}
       </AlertDescription>
     </Alert>
   );

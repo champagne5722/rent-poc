@@ -50,6 +50,7 @@ describe('總覽', () => {
     expect(v.sections.find((s) => s.id === 'prototypes')!.gallery!.map((g) => [g.title, g.href])).toEqual([
       ['案件列表', `${SHOWCASE_HREF}/prototypes/cases`],
       ['案件詳情', `${SHOWCASE_HREF}/prototypes/cases/case-1`],
+      ['屋主看包租案件', `${SHOWCASE_HREF}/prototypes/case-owner-view`],
       ['登錄物件', `${SHOWCASE_HREF}/prototypes/properties/new`],
       ['新增案件', `${SHOWCASE_HREF}/prototypes/cases/new`],
     ]);
