@@ -93,6 +93,15 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
         '只回刊登的公開欄位（標題、租金、公開地址、刊登者標示、狀態與時間），不回案件、申請與刊登者組織的編號、標的位置座標、照片檔案與指定的經紀人。不含任何個人的姓名、電話、email、證號與地址',
     },
   },
+  'registry.unit_outside_flow': {
+    probe: (tx, { unitId }) => tx.query('SELECT * FROM registry.unit_outside_flow(ARRAY[$1]::text[])', [unitId]),
+    reason:
+      '受委託的業者讀別的組織造成的流動狀況（#1114）：只問呼叫者持有的租賃單位（registry.org_holds_unit），只回狀態碼（rented、listed）。單位不是自己持有的、委託結束、不存在與沒有狀況都是零列。行為測試在 asset-list/outside-flow-suite.ts',
+    disclosure: {
+      kind: 'none',
+      reason: '只回租賃單位編號與兩種狀態碼，不回案件、申請與組織的編號、案件種類與狀態、期間、金額與刊登的內容。不含任何個人的姓名、電話、email、證號與地址',
+    },
+  },
 };
 
 export const listingsRls: RlsRegistration = { orgTables, controlTables, registryFunctions };

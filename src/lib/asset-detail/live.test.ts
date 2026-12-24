@@ -111,6 +111,10 @@ describe('案件與推導', () => {
     const d2 = buildLiveAssetDetail(input({ publicListingUnitIds: new Set(['U0']) }), TODAY);
     expect(d2.units[0].flow).toBe('letting');
   });
+  it('別的組織造成的狀況碼（#1114）：rented 是出租中，listed 是招租中，與資產列表同一個推導', () => {
+    expect(buildLiveAssetDetail(input({ outsideFlow: new Map([['U0', 'rented']]) }), TODAY).units[0].flow).toBe('renting');
+    expect(buildLiveAssetDetail(input({ outsideFlow: new Map([['U0', 'listed']]) }), TODAY).units[0].flow).toBe('letting');
+  });
   it('轉租案件不當成屋主的案件推導，轉租中的單位是出租中', () => {
     const d3 = buildLiveAssetDetail(input({ cases: [kase('S1', 'sublease', 'active', { hostOrgName: '好室包租' })] }), TODAY);
     expect(d3.units[0].flow).toBe('renting');
