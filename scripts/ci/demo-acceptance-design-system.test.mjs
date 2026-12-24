@@ -446,10 +446,10 @@ test('合併前的量測（#1387）：型別取自驗收腳本本身，不手寫
 });
 
 test('合併前的量測（#1387）：E2E 用到的名稱都是驗收腳本實際匯出的（匯出改名時這個測試也失敗）', async () => {
-  const module = await import('./demo-acceptance-design-system.mjs');
+  const exported = await import('./demo-acceptance-design-system.mjs');
   const names = namesTakenFromAcceptance();
   assert.ok(names.length >= 6, `E2E 檔應從驗收腳本取出清單、兩份預期值、開總覽、切換與逐頁量測，目前只有 ${names.join('、')}`);
-  for (const name of names) assert.ok(name in module, `E2E 檔用到的「${name}」不在驗收腳本的匯出裡`);
+  for (const name of names) assert.ok(name in exported, `E2E 檔用到的「${name}」不在驗收腳本的匯出裡`);
 });
 
 test('合併前的量測（#1387）：涵蓋清單的每一頁，各用它的預期值，並跑最後一步「切回 Linear 尺寸」', () => {
