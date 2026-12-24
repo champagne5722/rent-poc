@@ -251,6 +251,19 @@ function withheldTrust(trust: OwnershipTrustView, holderMasked: string | null): 
   };
 }
 
+/**
+ * 唯讀成員看到的送件（#1384，依據 #1272）：使用者主張的所有權人只顯示核對後的遮罩姓名，原文不放進回應。
+ * 沒有核對後的遮罩姓名（還在核對中）時是空字串，畫面寫「—」。沒有信託資料的送件也一樣處理。
+ * 管理員、業務人員照舊讀到原文。
+ */
+function withheldSubmission(submission: OwnershipSubmissionView, holderMasked: string | null): OwnershipSubmissionView {
+  return {
+    ...submission,
+    claimed_owner_name: holderMasked ?? '',
+    trust: submission.trust ? withheldTrust(submission.trust, holderMasked) : null,
+  };
+}
+
 /** 節點的送件，新的在前。 */
 export async function listSubmissions(tx: OrgTx, nodeId: string): Promise<OwnershipSubmissionView[]> {
   const { rows } = await tx.query<SubmissionRow>(
@@ -287,14 +300,14 @@ export async function getPropertyOwnership(tx: OrgTx, propertyId: string, partyI
   const submissions = node ? await listSubmissions(tx, node.id) : [];
   const notice = currentNotice(NOTICE_CATALOG, TRANSCRIPT_NOTICE);
   const consent = await latestConsent(tx, { notice: TRANSCRIPT_NOTICE, subject: { partyId } });
-  // 謄本的信託關係人是第三人個資（#416、#1272）：能管理物件的成員（admin、staff）才讀得到，唯讀成員由這裡拿掉。
+  // 謄本的信託關係人是第三人個資（#416、#1272），使用者主張的所有權人原名同理（#1384）：能管理物件的成員（admin、staff）才讀得到，唯讀成員由這裡拿掉。
   // 所有入口（物件所有權、同意書、登錄申請三個 API，與資產、物件、登錄申請三個頁面的載入）都經這個函式，規則只寫這一處。
   // 平台營運者的審核台讀 getSubmissionById，不經這裡
   const canSeeRelatedParties = (await checkAccess(tx, 'property.manage', { type: 'property', id: propertyId })).allowed;
   const latest = submissions[0] ?? null;
   // 遮罩姓名和下面的 holder_masked 同一個條件：核對有結果（verified、failed）才給，不只靠資料庫在核對前把它清空
   const verifiedHolderMasked = node?.status === 'verified' || node?.status === 'failed' ? node.holder_masked : null;
-  const submission = latest && latest.trust && !canSeeRelatedParties ? { ...latest, trust: withheldTrust(latest.trust, verifiedHolderMasked) } : latest;
+  const submission = latest && !canSeeRelatedParties ? withheldSubmission(latest, verifiedHolderMasked) : latest;
 
   return {
     property_id: propertyId,

@@ -164,7 +164,7 @@ export interface OwnershipTrustView {
 export interface OwnershipSubmissionView {
   id: string;
   seq: number;
-  /** 使用者主張的所有權人（使用者自己填的），不是謄本上的姓名。 */
+  /** 使用者主張的所有權人（使用者自己填的），不是謄本上的姓名。唯讀成員讀到的是核對後的遮罩姓名，核對前是空字串（#1384）。 */
   claimed_owner_name: string;
   /** 謄本的取得時間。 */
   acquired_at: string;
