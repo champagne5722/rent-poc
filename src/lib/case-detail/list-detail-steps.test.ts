@@ -61,3 +61,26 @@ describe('案件列表與案件詳情的步驟相同', () => {
     });
   }
 });
+
+describe('共有的案件：主辦組織的案件詳情和屋主讀到的項目數相同（#1378）', () => {
+  it('屋主列出共有人同意書的別家主辦案件，主辦組織的詳情也列出，到簽約的進度相同', async () => {
+    const ownerRows = (await inOrgOf('chen.ming@example.com', (tx) => loadCaseListRows(tx, NOW))).filter(
+      (r) => r.host !== '陳家' && r.documents.some((d) => d.title === '共有人同意書'),
+    );
+    expect(ownerRows.length).toBeGreaterThan(0);
+    for (const row of ownerRows) {
+      const hostEmail = await kit.asOwner(async (db) =>
+        (await db.query<{ email: string }>(
+          `SELECT p.email FROM control.orgs o JOIN control.org_memberships m ON m.org_id = o.id JOIN control.users u ON u.id = m.user_id
+             JOIN control.parties p ON p.id = u.party_id WHERE o.name = $1 ORDER BY m.id LIMIT 1`,
+          [row.host],
+        )).rows[0].email,
+      );
+      const detail = await inOrgOf(hostEmail, (tx) => readCaseDetail(tx, { caseId: row.id, now: NOW }));
+      expect(detail?.scope, row.id).toBe('host');
+      const items = [...detail!.signingItems, ...detail!.otherItems].filter((i) => i.status !== 'not_applicable');
+      expect(items.map((i) => i.title), row.id).toContain('共有人同意書');
+      expect(detail!.progress, row.id).toEqual(row.progress);
+    }
+  });
+});

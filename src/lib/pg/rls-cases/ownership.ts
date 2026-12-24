@@ -236,7 +236,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.ownership_rosters': {
     reason:
-      '所有權部標頭（MIL-223）。只經 decide_ownership_check 內部呼叫的 record_ownership_roster 寫入，經 get_ownership_roster 與 ownership_roster_for_item 讀取。觸發器擋 UPDATE、DELETE、TRUNCATE，延遲的約束觸發器檢查列數、類型與合計，app_rw 沒有任何權限',
+      '所有權部標頭（MIL-223）。只經 decide_ownership_check 內部呼叫的 record_ownership_roster 寫入，經 get_ownership_roster 與 ownership_roster_for_item 讀取；registry.case_co_owned 只讀最新一份的列數，回是或否（#1378）。觸發器擋 UPDATE、DELETE、TRUNCATE，延遲的約束觸發器檢查列數、類型與合計，app_rw 沒有任何權限',
   },
   'registry.ownership_roster_rows': {
     reason:
