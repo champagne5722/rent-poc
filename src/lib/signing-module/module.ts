@@ -55,6 +55,7 @@ import {
   type SignerVerifyMethod,
 } from './verification';
 import { getSignTaskFile, listSignTaskFiles, upsertSignTaskFile, type SignTaskFile } from './sign-task-files';
+import { TaskQuotaExceeded, type TaskQuota } from './task-quota';
 import {
   currentSignerOf,
   findSignTask,
@@ -588,6 +589,9 @@ export function createSigningModule({
   return {
     mode: async () => provider.mode,
 
+    // 線上簽署服務商的任務額度（#1445）。只有數字與時間；模擬簽署與正式環境回不適用
+    taskQuota: async (): Promise<TaskQuota> => (provider.taskQuota ? provider.taskQuota() : { applicable: false }),
+
     // 流程：交易一檢查並寫 outbox 列（sending），外部建立服務商任務，交易二寫簽署任務、簽署人、路由列、
     // 合約狀態與歷程並把 outbox 標完成。服務商建立失敗時合約維持草稿，outbox 轉 failed，不自動重試。
     // 同一個簽署標的的兩個送簽：第二個撞 outbox 的唯一索引，直接 409，不會在服務商多建任務。
@@ -1056,6 +1060,10 @@ export type SigningModule = ReturnType<typeof createSigningModule>;
 // route handler 共用的錯誤回應：模組拒絕時用它給的狀態碼，其他失敗視為服務商錯誤
 export function signingErrorResponse(e: unknown, fallbackMessage: string): Response {
   if (e instanceof SigningRefusal) return jsonError(e.status, e.message);
+  // 任務額度用完（#1445）：說明原因與何時再試，不帶簽署服務商的原始回應
+  if (e instanceof TaskQuotaExceeded) {
+    return jsonError(e.status, e.message, { extra: { code: e.code, ...(e.nextReleaseAt ? { retry_after_at: e.nextReleaseAt } : {}) } });
+  }
   // 模組開交易要組織脈絡。沒登入或不是組織身分時，和其他組織 route 的回應一致
   if (e instanceof Unauthenticated) return jsonError(401, e.message);
   if (e instanceof OrgContextRequired) return jsonError(403, e.message);

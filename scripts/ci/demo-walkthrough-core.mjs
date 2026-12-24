@@ -178,12 +178,23 @@ export function walkScope(value) {
 export const SANDBOX_QUOTA_NOTE = '點點簽沙盒額度用完，不是產品的問題：沙盒的上限是往回算 24 小時 20 份，請等額度恢復後再跑';
 
 /**
- * 送簽（POST /api/contracts/<id>/send）的回應是不是點點簽沙盒額度用完。
- * 點點簽建任務回 403 over_task_usage（error_code 403032）；產品把服務商的錯誤轉成 502，訊息帶原文
- * （src/lib/dottedsign.ts 的 dsRequest、src/lib/signing-module/module.ts 的 signingErrorResponse）。
+ * 送簽（POST /api/contracts/<id>/send）的回應是不是點點簽沙盒額度用完。兩種形狀都算：
+ * - 新版（#1445）：產品回 429，本文的 code 是 task_quota_exceeded，訊息不含點點簽的原始回應
+ *   （src/lib/signing-module/module.ts 的 signingErrorResponse）。
+ * - 舊版（示範站還沒更新時會遇到）：點點簽建任務回 403 over_task_usage（error_code 403032），
+ *   產品轉成 502，訊息帶原文（src/lib/dottedsign.ts 的 dsRequest）。
+ * 其他狀態與其他失敗都不算。
  */
 export function sandboxQuotaExhausted(status, text) {
-  return status === 502 && /over_task_usage|403032/.test(String(text));
+  const body = String(text);
+  if (status === 429) {
+    try {
+      return JSON.parse(body)?.code === 'task_quota_exceeded';
+    } catch {
+      return false;
+    }
+  }
+  return status === 502 && /over_task_usage|\b403032\b/.test(body);
 }
 
 const REQUEST_METHODS = ['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head'];
