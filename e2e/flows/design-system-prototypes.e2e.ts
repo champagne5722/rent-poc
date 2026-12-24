@@ -267,7 +267,7 @@ test('案件詳情：頁籤照案件狀態顯示，下一步帶到對應的頁�
   await nextStep().getByRole('link', { name: '前往「點交與修繕」' }).click();
   await expect(page).toHaveURL(/tab=handover/);
   await expect(page.getByRole('tab', { name: '點交與修繕' })).toHaveAttribute('aria-selected', 'true');
-  // 切換頁籤時寫回網址（照正式頁 CaseDetailTabs 的 history.replaceState），重新整理後停在同一個頁籤
+  // 切換頁籤時寫回網址（照詳情頁版型 DashboardDetailTemplate（src/components/reui/templates/）的 history.replaceState），重新整理後停在同一個頁籤
   await page.getByRole('tab', { name: '帳務' }).click();
   await expect(page).toHaveURL(/tab=billing/);
   await page.reload();

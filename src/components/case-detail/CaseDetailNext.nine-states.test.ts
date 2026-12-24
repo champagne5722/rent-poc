@@ -115,11 +115,12 @@ const SAMPLES: Record<CaseState, { kind: string; contract: string | null }> = {
 
 /**
  * 九種狀態各自的狀態名稱與「下一步」，直接寫死（#1394）：正式頁與原型共用同一份畫面資料，互比抓不到兩邊一起寫錯。
- * 草稿與簽署中的下一步是「文件項目的名稱：下一步」，名稱隨案件種類而定，只檢查格式。
+ * 草稿與簽署中的下一步是「文件項目的名稱：下一步」；樣本固定是租賃案件（SAMPLES）、時間固定（NOW），文字不隨執行而變，所以也直接寫死。
+ * 簽署中的文字和 lib/case-detail/next-step.test.ts 相同；草稿在這裡的資料裡當事人還沒確認，所以寫「先確認當事人」，那一條測試用的是已備妥的合成項目。
  */
-const EXPECTED: Record<CaseState, { label: string; headline: string | RegExp }> = {
-  draft: { label: '草稿', headline: /^.+：.+$/ },
-  signing: { label: '簽署中', headline: /^.+：.+$/ },
+const EXPECTED: Record<CaseState, { label: string; headline: string }> = {
+  draft: { label: '草稿', headline: '住宅租賃契約書：先確認當事人' },
+  signing: { label: '簽署中', headline: '住宅租賃契約書：等簽署完成' },
   active: { label: '生效中', headline: '生效中，沒有待處理的項目' },
   move_out: { label: '退租中', headline: '完成退租點交' },
   settling: { label: '結算中', headline: '在系統外完成結算後，到「系統外結算」記錄並結案' },
@@ -168,8 +169,7 @@ describe('九種案件狀態：正式頁和原型的文字相同（#1394）', ()
       // 直接寫出的狀態名稱與下一步（不靠正式頁與原型互比）
       expect(view.stateLabel, 'stateLabel').toBe(EXPECTED[state].label);
       const want = EXPECTED[state].headline;
-      if (typeof want === 'string') expect(view.nextStep.headline, 'headline').toBe(want);
-      else expect(view.nextStep.headline, 'headline').toMatch(want);
+      expect(view.nextStep.headline, 'headline').toBe(want);
       if (NOT_ENDED.includes(state)) expect(view.nextStep.headline, '還沒結案').not.toContain('已結束');
       expect(real.lead).not.toMatch(/負責人|輪到/);
       // 草稿能送簽時，主要動作是送簽；其他狀態頁首沒有主要動作

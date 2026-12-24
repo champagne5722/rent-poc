@@ -59,8 +59,8 @@ describe('案件詳情的主要動作', () => {
     expect(primaries(html)).toHaveLength(1);
   });
 
-  // 改寫名稱（#1394）：詳情沒有屬性欄；主要動作在頁首右端，撤回在那一項文件的列底下，所以主要動作仍在撤回之前
-  it('主要動作在頁首右端，排在撤回之前', () => {
+  // 改寫名稱（#1394）：詳情沒有屬性欄，撤回在那一項文件的列底下，所以主要動作仍在撤回之前。這條只斷言順序；主要動作在頁首右端的位置由 CaseDetailNext.official.test.ts 驗
+  it('主要動作排在撤回之前', () => {
     const html = render(action({ keys: ['copy', 'void'], primary: 'copy', sendPlan: null }));
     expect(html.indexOf('>複製為新草稿<')).toBeLessThan(html.indexOf('>撤回<'));
   });

@@ -122,6 +122,8 @@ describe('新版案件詳情的頁籤骨架（#1046）', () => {
     expect(html.match(/<button\b[^>]*>/g)!.every((b) => b.includes('role="tab"') || b.includes('aria-label='))).toBe(true);
     // 示範資料的地址有「（示範）」，那是資料；骨架自己的程式不得有示範專用的提示或分支（#983）
     // 改寫（#1394）：頁籤列改用詳情頁版型（DashboardDetailTemplate）畫，CaseDetailTabs.tsx 已移除；改查畫面資料與正式頁
+    // 掃描清單不含 src/components/reui/templates/DashboardDetailTemplate.tsx：它是原型與正式頁共用的版型，展示站的外框由屬性（shell、banner）傳入，
+    // 檔裡本來就有示範內容的說明與 <Button>，不屬於案件詳情骨幹自己的程式；骨幹傳給它的資料在下面這幾個檔
     const skeleton = ['src/components/case-detail/CaseDetailNext.tsx', 'src/lib/case-detail/detail-blocks.ts', 'src/lib/case-detail/tabs.ts'].map(readRepoFile).join('\n');
     expect(skeleton).not.toMatch(/示範|demo|模擬/i);
     expect(skeleton).not.toMatch(/<Button\b|from '(antd|@ant-design)/);

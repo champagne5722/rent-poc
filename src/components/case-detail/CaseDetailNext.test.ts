@@ -16,10 +16,17 @@ const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 /** 一個分區：官方外觀的分區用標題的 id 命名（DashboardDetailTemplate 的 detail-<id>，#1394）。 */
 const sectionOf = (html: string, id: string) => {
   const from = html.indexOf(`aria-labelledby="detail-${id}"`);
-  return from < 0 ? '' : html.slice(from, html.indexOf('</section>', from));
+  // 找不到分區就失敗：回空字串的話，「不是連結」之類的檢查會自動通過
+  expect(from, `找不到分區 detail-${id}`).toBeGreaterThanOrEqual(0);
+  return html.slice(from, html.indexOf('</section>', from));
 };
 /** 內容區：官方外框的側欄與頁首不算（#1394）。 */
-const content = (html: string) => html.slice(html.indexOf('data-scroll-region="workspace"'));
+const content = (html: string) => {
+  const from = html.indexOf('data-scroll-region="workspace"');
+  // 找不到標記就失敗：否則 slice(-1) 只剩最後一個字元，後面「沒有編輯、撤回」的檢查會自動通過
+  expect(from, '找不到內容區的標記 data-scroll-region="workspace"').toBeGreaterThanOrEqual(0);
+  return html.slice(from);
+};
 const render = (detail: CaseDetailView) => renderToStaticMarkup(createElement(CaseDetailNext, { detail }));
 
 describe('新版案件詳情', () => {
@@ -65,8 +72,11 @@ describe('新版案件詳情', () => {
     expect(links[0]).toContain(`href="/contracts/${lease.id}"`);
     // 共有人同意書還沒有文件頁，一列不是連結
     expect(items.match(/role="listitem"/g)!.length).toBeGreaterThan(1);
-    // 沒有合約詳情資料的案件，一列都不是連結
-    expect(sectionOf(render(caseDetail('lease', 'draft')), 'signing')).not.toMatch(/href="\/contracts\//);
+    // 沒有合約詳情資料的案件，一列都不是連結。這份資料只有「到簽約」一區（otherItems 是空的，沒有「選填與生效後」那一區），所以必須檢查 signing；
+    // 有那一區時（other）也必須不是連結。sectionOf 找不到分區會失敗，所以 signing 不見時不會自動通過
+    const draftHtml = render(caseDetail('lease', 'draft'));
+    expect(sectionOf(draftHtml, 'signing')).not.toMatch(/href="\/contracts\//);
+    if (draftHtml.includes('aria-labelledby="detail-other"')) expect(sectionOf(draftHtml, 'other')).not.toMatch(/href="\/contracts\//);
   });
 
   it('送簽之後的合約不得改寫、退回草稿或刪除：案件頁沒有這些動作，也沒有編輯的連結', () => {
