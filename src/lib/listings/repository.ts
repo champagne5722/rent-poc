@@ -10,7 +10,7 @@ import { equipmentByUnit } from '../movables/equipment';
 import { notify } from '../notifications/notify';
 
 export type ListingStatus = 'draft' | 'published' | 'unlisted';
-export type UnlistReason = 'manual' | 'case_signing' | 'property_changed' | 'case_ended';
+export type UnlistReason = 'manual' | 'case_signing' | 'property_changed' | 'case_ended' | 'whole_unit_sublet' | 'sublet_unit_sublet';
 
 export interface Listing extends Omit<ListingInput, 'location'> {
   id: string;
