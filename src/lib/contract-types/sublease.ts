@@ -17,6 +17,7 @@ import {
   leaseFamilyMissingFields,
   leaseFamilyParty,
   leaseFamilyWithParty,
+  operatorRepresentativeIssues,
 } from './lease-family';
 import type { ContractTypeDefinition, InitialFieldsInput } from './types';
 
@@ -54,6 +55,11 @@ function missingSubleaseFields(f: SubleaseContractFields): string[] {
   return missing;
 }
 
+/** 送簽前另檢查包租業（甲方）的代表人姓名（#1287）。 */
+function missingSubleaseFieldsForSend(f: SubleaseContractFields): string[] {
+  return [...missingSubleaseFields(f), ...operatorRepresentativeIssues(f, 'partyA')];
+}
+
 export const subleaseDefinition: ContractTypeDefinition<SubleaseContractFields> = {
   type: 'sublease',
   documentName: documentNameOf('sublease'),
@@ -65,7 +71,7 @@ export const subleaseDefinition: ContractTypeDefinition<SubleaseContractFields> 
   withParty: leaseFamilyWithParty,
   partyFieldLabels: (role) => PARTY_FIELD_LABELS[role],
   missingFields: missingSubleaseFields,
-  missingFieldsForSend: missingSubleaseFields,
+  missingFieldsForSend: missingSubleaseFieldsForSend,
   sendSupported: true,
   requiresProperty: true,
 

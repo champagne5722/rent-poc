@@ -18,6 +18,7 @@ import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
 import { withPlatformParties } from '@/lib/contracts/platform-parties';
 import { lockedPartyRolesOf } from '@/lib/contract-locked-parties';
 import { partyOf, withParty } from '@/lib/contract-types';
+import { keepStoredSignatory } from '@/lib/contract-types/signatory';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 import { contractSubject, signing } from '@/lib/signing-module';
 import { jsonOk, jsonError } from '@/lib/http';
@@ -118,6 +119,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       fields = mergeLettingDraft(contract.fields, isRecord(body.fields) ? body.fields : {});
     } else {
       fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
+      // 業者那一方的簽署人姓名由平台依所選的簽署人帶入（#1287），請求裡的值一律丟掉
+      fields = keepStoredSignatory(contract, fields);
       // 設備附件（#516、#517）：每一列必須是草稿原本就有的，或這個租賃單位現在能挑的動產。項目與提供者由伺服端決定
       if (isRecord(body.fields) && 'equipmentAnnex' in body.fields) {
         const annex = await resolveAnnexInput(tx, contract, body.fields.equipmentAnnex);

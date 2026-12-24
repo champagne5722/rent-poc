@@ -15,12 +15,15 @@ import { drawConditionAnnex } from './pdf-condition-annex';
 import { drawRepairAnnex } from './pdf-repair-annex';
 import { drawStatusAnnex } from './pdf-status-annex';
 import { createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
+import { printedPartyName } from './contract-types/signatory';
+import { partySignLines } from './pdf-party-lines';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { evaluateRouting, partyOnlySeats, printOrder, type SeatView } from './signature-routing';
 import type { SigningMethod } from './signing-module/provider';
 import type { StatusAnnex } from './status-annex';
 import { buildSubleaseClauses } from './sublease-clauses';
 import { boundTemplateOf, unreviewedNotice } from './template-registry';
+import type { TypedFields } from './contract-types';
 import type { MasterLeaseContractFields, SubleaseContractFields } from './types';
 
 type LeaseFamilyPdfType = 'master_lease' | 'sublease';
@@ -76,9 +79,10 @@ async function generate(
   const w = await createPdfWriter();
 
   w.center(documentUsesStatutoryTitles(type, fields) ? documentNameOfBound(type, fields) : TITLES[type].legacyTitle, 20, 10);
+  const typed = { contract_type: type, fields } as TypedFields;
   w.text(
-    `${labels.partyA}：${blank(fields.landlordName)}（以下簡稱${labels.partyA}）\n${labels.partyB}：${blank(
-      fields.tenantName,
+    `${labels.partyA}：${blank(printedPartyName(typed, 'party_a'))}（以下簡稱${labels.partyA}）\n${labels.partyB}：${blank(
+      printedPartyName(typed, 'party_b'),
     )}（以下簡稱${labels.partyB}）`,
     BODY_SIZE,
     { gapAfter: 6 },
@@ -93,8 +97,8 @@ async function generate(
   // 簽署欄：另起一頁，落點與租賃合約的簽署欄共用 signatureBlockLayout
   const seats = printedSeats(type, fields);
   drawSignatureBlock(w, seats, (seat) => {
-    if (seat.role === 'party_a') return [`${labels.partyA}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
-    if (seat.role === 'party_b') return [`${labels.partyB}：${blank(fields.tenantName)}`, `Email：${blank(fields.tenantEmail)}`];
+    if (seat.role === 'party_a') return partySignLines(typed, 'party_a', labels.partyA);
+    if (seat.role === 'party_b') return partySignLines(typed, 'party_b', labels.partyB);
     return practitionerBlockLines(seat, practitioners[seat.ruleId]);
   }, printsContractDate ? { heading: SIGNATURE_BLOCK_HEADING, closing: signatureClosing(fields as MasterLeaseContractFields, signingMethod) } : undefined);
   const signaturePage = w.doc.getPageCount() - 1;

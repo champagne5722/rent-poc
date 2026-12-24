@@ -18,6 +18,7 @@ import {
 } from './master-lease-annex';
 import { conditionAnnexSigningLine, contractDatePrintOf } from './master-lease-annex/contract-date';
 import { drawSignatureBlock, type Writer } from './pdf';
+import { partySignLines } from './pdf-party-lines';
 import {
   ANNEX_TITLE_GAP_AFTER,
   ANNEX_TITLE_SIZE,
@@ -64,8 +65,8 @@ export function drawConditionAnnex(
     w,
     signers,
     (seat) => {
-      if (seat.role === 'party_a') return [`${LABELS.partyA}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
-      if (seat.role === 'party_b') return [`${LABELS.partyB}：${blank(fields.tenantName)}`, `Email：${blank(fields.tenantEmail)}`];
+      if (seat.role === 'party_a') return partySignLines({ contract_type: 'master_lease', fields }, 'party_a', LABELS.partyA);
+      if (seat.role === 'party_b') return partySignLines({ contract_type: 'master_lease', fields }, 'party_b', LABELS.partyB);
       const person = practitioners[seat.ruleId];
       return [`${MANAGER_TITLE}：${blank(person?.name)}`, `執業主體：${blank(person?.entityName)}`];
     },

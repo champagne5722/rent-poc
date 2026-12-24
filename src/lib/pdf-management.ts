@@ -10,6 +10,8 @@ import { buildManagementClauses, managementClauseTerms } from './management-clau
 import { closesManagementBlanks, usesManagementNotice } from './management-notice';
 import { Writer, createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
 import { drawStatusAnnex } from './pdf-status-annex';
+import { partySignLines } from './pdf-party-lines';
+import { printedPartyName, signatoryNameOf } from './contract-types/signatory';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { evaluateRouting, partyOnlySeats, printOrder, type SeatView } from './signature-routing';
 import { managementStatusLabel, type StatusAnnex } from './status-annex';
@@ -30,7 +32,7 @@ function printedSeats(fields: ManagementContractFields): SeatView[] {
  */
 function mandataryName(fields: ManagementContractFields, practitioners: Readonly<Record<string, PrintedPractitioner>>): string {
   const entityName = Object.values(practitioners)[0]?.entityName;
-  return entityName ?? fields.mandataryName;
+  return entityName ?? printedPartyName({ contract_type: 'management', fields }, 'party_b');
 }
 
 /** 規則列沒有指定執業人員席位時（不該發生）用的席位，只提供稱謂文字。 */
@@ -106,7 +108,12 @@ export async function generateManagementPdfWithPages(
   drawSignatureBlock(w, printedSeats(fields), (seat) => {
     const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'management') : role === 'party_a' ? LABELS.partyAFull : LABELS.partyBFull);
     if (seat.role === 'party_a') return [`${partyTitle('party_a')}：${blank(fields.mandatorName)}`, `Email：${blank(fields.mandatorEmail)}`];
-    if (seat.role === 'party_b') return [`${partyTitle('party_b')}：${blank(fields.mandataryName)}`, `Email：${blank(fields.mandataryEmail)}`];
+    if (seat.role === 'party_b') {
+      // 當事人名稱是公司的登記名稱，簽署人姓名另印（#1287）。指派的執業主體名稱優先，與前言相同
+      const typed = { contract_type: 'management', fields } as const;
+      const [legacyLine, signerLine] = partySignLines(typed, 'party_b', partyTitle('party_b'));
+      return [signatoryNameOf(typed, 'party_b') === undefined ? legacyLine : `${partyTitle('party_b')}：${blank(mandataryName(fields, practitioners))}`, signerLine];
+    }
     return practitionerBlockLines(seat, practitioners[seat.ruleId]);
   });
   const signaturePage = w.doc.getPageCount() - 1;
