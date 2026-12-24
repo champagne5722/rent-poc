@@ -11,7 +11,8 @@
 --
 -- 1. 觸發器 org.contracts_mandator_notice_guard（BEFORE INSERT OR UPDATE OF fields，只看委託管理合約）：
 --    a. 新增的列：帶了選擇紀錄（有 partyId）的 mandator 拿掉，要委託人重新選。
---       例外：撤回或拒簽後複製的新草稿（derived_from 指向同一個案件的原合約），而且紀錄和原合約上的逐位元相同：原樣保留。
+--       例外：撤回後修約複製的新草稿（derived_from 指向同一個案件的原合約），而且紀錄和原合約上的逐位元相同：原樣保留。
+--       拒簽後的複製不記 derived_from（src/lib/contracts/repository.ts 的 copyContractAsDraft，ADR-0006），所以拿掉，委託人要重選。
 --       換過委託人時，下面 case_members 的觸發器已在原合約草稿階段清掉；送出後的原合約沒有換人的路徑。
 --       沒有選擇紀錄的舊格式不動：應用程式視為還沒選，已送簽的舊合約照原樣保存。
 --    b. 委託人的 email 改了（換委託人）：mandator 整段拿掉。業者沒有改委託人 email 的路徑；改了再改回只會退回「還沒選」，不會變成同意。
@@ -53,7 +54,7 @@ BEGIN
   v_new := NEW.fields #> v_path;
 
   IF TG_OP = 'INSERT' THEN
-    -- 撤回或拒簽後複製的新草稿（derived_from）：原合約上同一筆紀錄原樣帶過來，委託人不用重選。其餘一律拿掉
+    -- 撤回後修約複製的新草稿（derived_from）：原合約上同一筆紀錄原樣帶過來，委託人不用重選。拒簽後的複製沒有 derived_from，和其餘一樣拿掉
     IF coalesce(jsonb_typeof(v_new) = 'object' AND v_new ? 'partyId', false)
        AND NOT (NEW.derived_from IS NOT NULL AND EXISTS (
              SELECT 1 FROM org.contracts p
@@ -116,6 +117,11 @@ CREATE TRIGGER contracts_mandator_notice_guard BEFORE INSERT OR UPDATE OF fields
 
 -- 換委託人時清掉（#1321）：案件的委託人成員新增、結束或改動後，草稿上不是目前委託人選的紀錄拿掉。
 -- 合約觸發器放行「拿掉已經不是目前委託人選的紀錄」（上面 d 之後的一條），所以這裡不需要委託人的身分。
+-- 不是定義者函式，用呼叫者的身分與 RLS 更新草稿。依據（2026-12-24 查證）：會寫 relation = 'mandator' 成員的路徑只有
+-- src/lib/case-store/commands.ts 建立委託管理（與委託租賃）案件時的 insertCaseMember，在業者組織的交易裡（inOrgTx），
+-- 和合約同一個組織，看得到草稿。其餘寫 org.case_members 的路徑：共同承租人（members route）、換承租人（tenant-switch）、
+-- 委託結束（mandate-end，只關 mandatary）、執業人員席位（practitioner-assignment）、經紀人（0312 的 registry 函式）都不碰 mandator。
+-- 送簽前另有第二道防線：選的人不是目前有效的委託人時，src/lib/contracts/send-check.ts 的 refreshFieldsForSend 拿掉選擇，當作還沒選。
 CREATE FUNCTION org.case_members_clear_mandator_notice() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp

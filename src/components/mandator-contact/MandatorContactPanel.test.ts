@@ -109,6 +109,21 @@ describe('委託人資料卡', () => {
       expect(html.indexOf(MANDATOR_NOTICE_TEXT.title)).toBeLessThan(html.indexOf('type="submit"'));
     });
 
+    it('走查的找法對得上（#1321 修正輪）：欄位的 label 指向輸入框、兩組單選有名稱、每個選項的名稱是同意或不同意', () => {
+      const html = render({ status: 'ready', view: EMPTY });
+      for (const [id, label] of [['registeredAddress', '戶籍地址'], ['mailingAddress', '通訊地址'], ['phone', '聯絡電話']]) {
+        expect(html).toMatch(new RegExp(`<label for="${id}"[^>]*>${label}</label>`));
+        expect(html).toMatch(new RegExp(`<(input|textarea)[^>]*id="${id}"`));
+      }
+      for (const name of [MANDATOR_NOTICE_TEXT.email, MANDATOR_NOTICE_TEXT.platform]) {
+        expect(html).toMatch(new RegExp(`role="radiogroup"[^>]*aria-label="${name}"|aria-label="${name}"[^>]*role="radiogroup"`));
+      }
+      // 選項：原生 radio 包在 label 裡，label 的文字就是選項的名稱
+      expect(html.match(/<label class="[^"]*ant-radio-wrapper[^"]*"[^>]*>.*?<input[^>]*type="radio"[^>]*>.*?<span[^>]*>同意<\/span><\/label>/g)).toHaveLength(2);
+      expect(html.match(/<label class="[^"]*ant-radio-wrapper[^"]*"[^>]*>.*?<input[^>]*type="radio"[^>]*>.*?<span[^>]*>不同意<\/span><\/label>/g)).toHaveLength(2);
+      expect(render({ status: 'ready', view: EMPTY }, { kind: 'saved' })).toMatch(/role="status"[^>]*>已儲存</);
+    });
+
     it('選過：帶入選擇', () => {
       const html = render({ status: 'ready', view: FILLED });
       expect(html.match(/type="radio"[^>]*checked|checked[^>]*type="radio"/g)).toHaveLength(2);

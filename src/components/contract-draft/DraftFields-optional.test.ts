@@ -79,6 +79,10 @@ describe('委託管理', () => {
     const chosen = view('management', { managementTerms: { electronicNotice: { mandator: { email: true, platform: false, textVersion: 1, partyId: '01JTESTMANDATOR00000000000', chosenAt: '2026-12-24T02:30:00.000Z' } } } });
     expect(text(chosen)).toContain('電子郵件信箱：同意；平台站內通知：不同意');
     expect(text(chosen)).toContain('委託人選擇的時間');
+    // 走查用 region 名稱找這一區（#1321 修正輪）：section 帶 aria-label，選擇與時間各是一段完整的文字
+    expect(chosen).toMatch(/<section aria-label="委託人填寫的資料">[\s\S]*電子郵件信箱：同意；平台站內通知：不同意[\s\S]*委託人選擇的時間[\s\S]*<\/section>/);
+    expect(chosen).toMatch(/>電子郵件信箱：同意；平台站內通知：不同意</);
+    expect(chosen).toMatch(/>委託人選擇的時間</);
     expect(chosen).toMatch(/2026[^<]*12[^<]*24/);
   });
   it('業者代勾的舊勾選不顯示成委託人的選擇', () => {

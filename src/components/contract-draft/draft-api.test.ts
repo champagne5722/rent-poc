@@ -177,6 +177,12 @@ describe('remindMandator（#1321）', () => {
     expect(await remindMandator('C1', vi.fn().mockResolvedValue(ok({ data: { outcome: 'already_notified' } })))).toEqual({ ok: true, message: '委託人還沒讀上一則通知，這次不重複通知' });
     expect(await remindMandator('C1', vi.fn().mockResolvedValue(ok({ data: { outcome: 'not_needed' } })))).toEqual({ ok: true, message: '委託人已經處理完，不用再通知' });
   });
+  it('代辦帳號：說明收不到；不認得的結果或沒有結果：當失敗，不說已通知', async () => {
+    expect(await remindMandator('C1', vi.fn().mockResolvedValue(ok({ data: { outcome: 'proxy_owner' } })))).toEqual({ ok: true, message: '委託人是代辦帳號，收不到平台的通知' });
+    for (const data of [{ outcome: 'something_new' }, { outcome: 'not_found' }, {}, undefined]) {
+      expect(await remindMandator('C1', vi.fn().mockResolvedValue(ok({ data })))).toEqual({ ok: false, message: '不確定有沒有通知到委託人，請重新整理頁面後再試' });
+    }
+  });
   it('失敗與網路失敗：說明沒有通知', async () => {
     expect(await remindMandator('C1', vi.fn().mockResolvedValue(fail('合約不存在')))).toEqual({ ok: false, message: '合約不存在' });
     expect(await remindMandator('C1', vi.fn().mockRejectedValue(new Error('x')))).toEqual({ ok: false, message: '網路連線失敗，還沒有通知委託人' });

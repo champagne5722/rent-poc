@@ -5,7 +5,7 @@ import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
 import { MANDATOR_PENDING_LABELS, mandatorPendingMessage } from '../management-notice-fields';
-import { withoutUnrecordedMandatorTicks } from '../mandator-notice-choice';
+import { recordedMandatorChoice, withoutUnrecordedMandatorTicks } from '../mandator-notice-choice';
 import type { MandateItem } from '../mandate-schedule';
 import { getMandateItems } from '../mandate-schedule/repository';
 import { usesConditionAnnex } from '../master-lease-clauses';
@@ -140,8 +140,27 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
 /** 送簽前重新帶入的欄位：平台的欄位（業者與執業人員的登記資料），與乙方在案件更正過的 email（#1268）。送簽 API 與唯讀的檢查共用。 */
 export async function refreshFieldsForSend(tx: OrgTx, contract: Contract): Promise<ContractFields> {
   const fields = await refreshPracticeFields(tx, contract, (await withCorrectedTenantEmail(tx, contract)).fields);
+  if (contract.contract_type !== 'management') return fields;
   // 舊草稿裡業者代勾的委託人電子通知同意不印進契約（#1321）。拿掉後內容有變，交付日照現在的規則清空
-  return contract.contract_type === 'management' ? withoutUnrecordedMandatorTicks(fields as ManagementContractFields) : fields;
+  return withoutStaleMandatorChoice(tx, contract.id, withoutUnrecordedMandatorTicks(fields as ManagementContractFields));
+}
+
+/**
+ * 選擇紀錄的人已不是案件目前有效的委託人時拿掉，當作還沒選（#1321）。正常路徑由 case_members 的觸發器清掉（migration 0462），
+ * 這裡是送簽前的第二道防線。資料庫放行拿掉這種紀錄。
+ */
+async function withoutStaleMandatorChoice(tx: OrgTx, contractId: string, fields: ManagementContractFields): Promise<ContractFields> {
+  const choice = recordedMandatorChoice(fields);
+  if (!choice) return fields;
+  const { rows } = await tx.query<{ ok: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM org.contracts c JOIN org.case_members m ON m.org_id = c.org_id AND m.case_id = c.case_id
+                     WHERE c.id = $1 AND m.party_id = $2 AND m.relation = 'mandator' AND m.valid_period @> now()) AS ok`,
+    [contractId, choice.partyId],
+  );
+  if (rows[0]?.ok) return fields;
+  const { mandator: _stale, ...notice } = fields.managementTerms?.electronicNotice ?? {};
+  void _stale;
+  return { ...fields, managementTerms: { ...fields.managementTerms, electronicNotice: notice } };
 }
 
 /**

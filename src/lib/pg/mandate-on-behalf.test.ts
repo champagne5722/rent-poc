@@ -1,4 +1,5 @@
 import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
+import { copyContractAsDraft } from '@/lib/contracts/repository';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
@@ -704,5 +705,42 @@ describe('notify_mandator_fill_contact：擬約後通知屋主填三項資料（
     const m = await seedMandate();
     const e = await failure(() => withTx({ kind: 'party', partyId: practiceParty }, (tx) => tx.query('SELECT * FROM registry.notify_mandator_fill_contact($1, $2)', [m.mandateCase, newUlid()])));
     expect(e?.code).toBe('42501');
+  });
+});
+
+describe('委託人的電子通知同意：複製為新草稿（#1321）', () => {
+  const PATH = '{managementTerms,electronicNotice,mandator}';
+  async function chosenDraft() {
+    const m = await seedMandate();
+    await owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
+      try {
+        await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now() - interval '1 day', NULL, '[)'))`, [newUlid(), practiceOrg, m.mandateCase, ownerParty]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    await withTx({ kind: 'party', partyId: ownerParty }, async (tx) => {
+      await tx.query("SELECT set_config('app.org_id', $1, true)", [practiceOrg]);
+      await tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{managementTerms}', '{"electronicNotice":{"mandator":{"email":true,"platform":false,"textVersion":1}}}'::jsonb) WHERE id = $1`, [m.contractId]);
+    });
+    return m;
+  }
+  const stored = (contractId: string) => asPractice(async (tx) => (await tx.query<{ v: unknown }>(`SELECT fields #> '${PATH}' AS v FROM org.contracts WHERE id = $1`, [contractId])).rows[0].v);
+  const copyAfter = async (contractId: string, status: 'voided' | 'declined') => {
+    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = $2 WHERE id = $1`, [contractId, status]));
+    return asPractice(async (tx) => (await copyContractAsDraft(tx, contractId))!);
+  };
+
+  it('撤回後修約（記衍生自）：委託人的選擇原樣帶過來', async () => {
+    const m = await chosenDraft();
+    const original = await stored(m.contractId);
+    expect(original).toMatchObject({ partyId: ownerParty });
+    expect(await stored(await copyAfter(m.contractId, 'voided'))).toEqual(original);
+  });
+
+  it('拒簽後複製（不記衍生自）：委託人的選擇拿掉，要委託人重選', async () => {
+    const m = await chosenDraft();
+    expect(await stored(await copyAfter(m.contractId, 'declined'))).toBeNull();
   });
 });

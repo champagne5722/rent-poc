@@ -9,6 +9,7 @@ import { MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { POST as createContract } from '../contracts/route';
 import { PUT as putContract } from '../contracts/[id]/route';
 import { POST as remindMandator } from '../contracts/[id]/mandator-reminder/route';
+import { GET as sendCheck } from '../contracts/[id]/send-check/route';
 import { GET as getMandatorContact, PUT as putMandatorContact } from './[id]/mandator-contact/route';
 
 // 委託人自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二，公告應記載事項第 15 點）。
@@ -331,5 +332,35 @@ describe('業者通知委託人處理', () => {
     asPractice();
     expect((await remind(newUlid())).status).toBe(404);
     expect(await ownerNotices(mine.caseId)).toEqual(['mandate.fill_contact']);
+  });
+});
+
+// 防線（#1321 修正輪）：選擇紀錄的 partyId 不是目前有效的委託人時，送簽前檢查當作還沒選。
+// 正常路徑由觸發器 case_members_clear_mandator_notice 清掉；這裡暫停觸發器，造出殘留的紀錄。
+describe('選的人已不是目前的委託人', () => {
+  const NOTICE = { email: true, platform: true, textVersion: MANDATOR_NOTICE_TEXT_VERSION };
+  const noticeReason = async (contractId: string) => {
+    asPractice();
+    const res = await sendCheck(new NextRequest(`http://localhost/api/contracts/${contractId}/send-check`), ids(contractId));
+    const reasons = ((await json(res)).data.reasons as Array<{ field?: string }>).map((r) => r.field);
+    return reasons.includes('委託人的電子通知同意');
+  };
+
+  it('委託人本人選的：不列；紀錄的人換成別人：列為等委託人選擇', async () => {
+    const { mine } = await setupBoth();
+    asOwner(WANG);
+    expect((await putMandatorContact(jsonReq('PUT', { ...CONTACT, electronicNotice: NOTICE }), ids(mine.caseId))).status).toBe(200);
+    expect(await noticeReason(mine.contractId)).toBe(false);
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query('ALTER TABLE org.contracts DISABLE TRIGGER contracts_mandator_notice_guard');
+      try {
+        await db.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{managementTerms,electronicNotice,mandator,partyId}', to_jsonb($2::text)) WHERE id = $1`, [mine.contractId, STRANGER]);
+      } finally {
+        await db.query('ALTER TABLE org.contracts ENABLE TRIGGER contracts_mandator_notice_guard');
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    expect(await noticeReason(mine.contractId)).toBe(true);
   });
 });
