@@ -6,6 +6,7 @@ import type { LettingMandateFields } from './letting-mandate/types';
 import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
 import type { ConditionAnnex, RepairAnnex } from './master-lease-annex/types';
+import type { PremisesMark } from './premises-mark/types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
@@ -724,6 +725,12 @@ export interface LeaseContractFields extends LeaseTermsFields {
    * v6 以下的合約沒有這個鍵，條文不變，也不檢查這些項目（押金與租期的限制不分版本，見 contract-types/lease.ts）。
    */
   leaseTerms?: LeaseNoticeTerms;
+  /**
+   * 租賃標的的登記標示（#1481，ADR-0120 決議 6）。建立草稿時由物件當時的登記標示帶入，之後與物件脫鉤；草稿上得修改，
+   * 對草稿執行重新帶入時整份換成物件當時的值。帶入的規則只在 src/lib/premises-mark/contract-draft.ts。
+   * 選填：物件還沒有登記標示時、這次改版前建立的合約沒有這個鍵。現有範本不讀這個鍵，條文與印製由 #1337 加。
+   */
+  premises?: PremisesMark;
 }
 
 /** 公證書載明應逕受強制執行的事項（住宅租賃公告第二十一點第二項的三款）。 */
