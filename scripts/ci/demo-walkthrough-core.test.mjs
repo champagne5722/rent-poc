@@ -284,3 +284,283 @@ test('自訂摘要：標題、業務清單與必備截圖由呼叫端給，不�
   assert.match(md, /- 案件頁生效中（self-active）/);
   assert.deepEqual(missingShots(rec.steps(), required).map((m) => m.id), ['self-active']);
 });
+
+// ---- 示範站那一段（#1278）：標頭、版本、畫面原文、時間上限 ----
+import {
+  DEMO_OPERATOR_EMAIL,
+  DEMO_SIGN_STEP_TIMEOUT_MS,
+  DEMO_SIGN_TIMEOUT_MS,
+  SELF_RENTAL_BASE_TIMEOUT_MS,
+  addOriginHeaders,
+  demoVersionOf,
+  selfRentalTimeoutMs,
+} from './demo-walkthrough-core.mjs';
+
+test('addOriginHeaders：page.request 的每種方法都補標頭，只給 headersFor 回非空的網址；原本的標頭與選項保留', async () => {
+  const calls = [];
+  const request = {};
+  for (const m of ['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head']) request[m] = async (url, options) => void calls.push({ m, url, options });
+  const headersFor = (url) => (new URL(url, 'https://demo.example').origin === 'https://demo.example' ? { Authorization: 'Basic x' } : {});
+  addOriginHeaders(request, headersFor);
+  await request.get('/api/contracts/1', { timeout: 5 });
+  await request.post('https://demo.example/api/x', { data: { a: 1 }, headers: { 'x-a': '1' } });
+  await request.fetch('https://tiles.openfreemap.org/planet', { method: 'GET' });
+  await request.delete('/api/y');
+  assert.deepEqual(calls[0], { m: 'get', url: '/api/contracts/1', options: { timeout: 5, headers: { Authorization: 'Basic x' } } });
+  assert.deepEqual(calls[1].options, { data: { a: 1 }, headers: { 'x-a': '1', Authorization: 'Basic x' } });
+  assert.deepEqual(calls[2].options, { method: 'GET' }, '其他網站不送標頭');
+  assert.equal(calls[3].options.headers.Authorization, 'Basic x');
+});
+
+test('addOriginHeaders：傳入 Request 物件時用它的網址判斷', async () => {
+  const seen = [];
+  const request = { fetch: async (req, options) => void seen.push(options) };
+  addOriginHeaders(request, (url) => (url.startsWith('https://demo.example') ? { Authorization: 'Basic x' } : {}));
+  await request.fetch({ url: () => 'https://demo.example/a' });
+  await request.fetch({ url: () => 'https://other.example/a' });
+  assert.deepEqual(seen, [{ headers: { Authorization: 'Basic x' } }, {}]);
+});
+
+test('demoVersionOf：取映像的 commit 前 9 碼，不含專案與映像路徑；新 revision 還沒就緒時標部署中', () => {
+  const service = (image, created, ready) => ({ spec: { template: { spec: { containers: [{ image }] } } }, status: { latestCreatedRevisionName: created, latestReadyRevisionName: ready } });
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  assert.equal(demoVersionOf(service(`asia-east1-docker.pkg.dev/my-project-123/rent-poc/app:${sha}`, 'r-2', 'r-2')), '012345678');
+  assert.equal(demoVersionOf(service(`asia-east1-docker.pkg.dev/my-project-123/rent-poc/app:${sha}`, 'r-3', 'r-2')), '部署中（新版本 012345678 還沒就緒）');
+  assert.equal(demoVersionOf(service('asia-east1-docker.pkg.dev/my-project-123/rent-poc/app:latest', 'r', 'r')), '讀不到');
+  assert.equal(demoVersionOf(null), '讀不到');
+  assert.doesNotMatch(demoVersionOf(service(`x/my-project-123/app:${sha}`, 'a', 'b')), /my-project/);
+});
+
+test('recorder 的 version：每一步結束時記下當時的版本（通過與失敗都記）；讀版本失敗不影響步驟', async () => {
+  const { shoot } = shooter();
+  const versions = ['aaaaaaaaa', 'aaaaaaaaa', 'bbbbbbbbb'];
+  const rec = createRecorder({ shoot, version: async () => versions.shift() ?? (() => { throw new Error('gcloud 失敗'); })() });
+  await rec.business('lease', async (b) => {
+    await b.step('一', 'screen', async () => {});
+    await b.step('二', 'screen', async () => {});
+    await b.step('三', 'screen', async () => { throw new Error('壞了'); }, { keepGoing: true });
+    await b.step('四', 'screen', async () => {});
+  });
+  assert.deepEqual(rec.steps().map((s) => s.version), ['aaaaaaaaa', 'aaaaaaaaa', 'bbbbbbbbb', '讀不到']);
+  assert.deepEqual(rec.steps().map((s) => s.ok), [true, true, false, true]);
+});
+
+test('recorder 沒有 version 時，步驟紀錄沒有 version 欄位（本機走查不變）', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot });
+  await rec.business('lease', async (b) => {
+    await b.step('一', 'screen', async () => {});
+  });
+  assert.equal('version' in rec.steps()[0], false);
+});
+
+test('recorder 的 screenText：失敗的步驟記下畫面原文（遮掉 email、連結、驗證碼與密碼）；通過的步驟不記', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, secrets: ['pw-123'], screenText: async () => '無法送簽：請先記錄交付日 a@example.com https://sign.example/x?code=abc 驗證碼 123456 pw-123' });
+  await rec.business('lease', async (b) => {
+    await b.step('一', 'screen', async () => {});
+    await b.step('二', 'screen', async () => { throw new Error('壞了'); });
+  });
+  const [ok, failed] = rec.steps();
+  assert.equal('screenText' in ok, false);
+  assert.match(failed.screenText, /無法送簽：請先記錄交付日/);
+  assert.doesNotMatch(failed.screenText, /example\.com|https:|abc|123456|pw-123/);
+});
+
+test('摘要：有版本時步驟表多一欄示範站版本，版本改變的步驟標出來；另列版本改變的步驟', async () => {
+  const { shoot } = shooter();
+  const versions = ['aaaaaaaaa', 'aaaaaaaaa', 'bbbbbbbbb'];
+  const rec = createRecorder({ shoot, version: async () => versions.shift() });
+  await rec.business('lease', async (b) => {
+    await b.step('一', 'screen', async () => {});
+    await b.step('二', 'screen', async () => {});
+    await b.step('三', 'screen', async () => {});
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'abc' });
+  assert.match(md, /\| 業務 \| 步驟 \| 方式 \| 結果 \| 截圖 \| 示範站版本 \|/);
+  assert.match(md, /\| 1\. 一 \|.*\| aaaaaaaaa \|/);
+  assert.match(md, /\| 3\. 三 \|.*\| bbbbbbbbb（版本改變） \|/);
+  assert.match(md, /### 示範站版本[\s\S]*開始時：aaaaaaaaa[\s\S]*第 3 步「三」：aaaaaaaaa 變成 bbbbbbbbb，這一步受影響/);
+});
+
+test('摘要：沒有版本時步驟表照舊五欄（本機走查不變）', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot });
+  await rec.business('lease', async (b) => {
+    await b.step('一', 'screen', async () => {});
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'abc' });
+  assert.match(md, /\| 業務 \| 步驟 \| 方式 \| 結果 \| 截圖 \|\n/);
+  assert.doesNotMatch(md, /示範站版本|畫面原文|### 說明/);
+});
+
+test('摘要：失敗步驟的畫面原文與說明（notes）各自成段', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, screenText: async () => '送簽回應 400 | 請先記錄交付日' });
+  await rec.business('lease', async (b) => {
+    await b.step('送簽', 'screen', async () => { throw new Error('壞了'); });
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'abc', notes: ['交付日填 4 天前，只限假資料'] });
+  assert.match(md, /### 走不通的步驟：畫面原文\n\n- 租賃：1\. 送簽：送簽回應 400 \\\| 請先記錄交付日/);
+  assert.match(md, /### 說明\n\n- 交付日填 4 天前，只限假資料/);
+});
+
+test('示範站的時間上限：簽署的步驟上限大於簽署等待的上限，而且不超過測試上限；本機的測試上限不變', () => {
+  assert.equal(DEMO_SIGN_TIMEOUT_MS, 30 * 60_000);
+  assert.ok(DEMO_SIGN_STEP_TIMEOUT_MS > DEMO_SIGN_TIMEOUT_MS, '簽署自己的等待先到期，錯誤訊息才寫得出等了多久');
+  assert.ok(DEMO_SIGN_STEP_TIMEOUT_MS <= selfRentalTimeoutMs('demo') - SELF_RENTAL_BASE_TIMEOUT_MS, '其他步驟仍有原本的時間');
+  assert.equal(selfRentalTimeoutMs('local'), SELF_RENTAL_BASE_TIMEOUT_MS);
+  assert.equal(SELF_RENTAL_BASE_TIMEOUT_MS, 900_000);
+});
+
+test('示範站的平台營運者是示範資料的審核部帳號，email 是 example.com', () => {
+  assert.equal(DEMO_OPERATOR_EMAIL, 'ops.reviewer@example.com');
+});
+
+test('摘要：讀不到版本與部署中不算版本改變，也不取代上一次讀到的版本', async () => {
+  const { shoot } = shooter();
+  const versions = ['aaaaaaaaa', '讀不到', '部署中（新版本 bbbbbbbbb 還沒就緒）', 'aaaaaaaaa', 'bbbbbbbbb'];
+  const rec = createRecorder({ shoot, version: async () => versions.shift() });
+  await rec.business('lease', async (b) => {
+    for (const label of ['一', '二', '三', '四', '五']) await b.step(label, 'screen', async () => {});
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'abc' });
+  assert.match(md, /\| 2\. 二 \|.*\| 讀不到 \|/);
+  assert.doesNotMatch(md, /第 2 步|第 3 步|第 4 步/);
+  assert.match(md, /第 5 步「五」：aaaaaaaaa 變成 bbbbbbbbb，這一步受影響/);
+  assert.match(md, /\| 5\. 五 \|.*\| bbbbbbbbb（版本改變） \|/);
+});
+
+// ---- PR 1442 審查的修正 ----
+import { CLEANUP_TIMEOUT_MS, DESK_QUEUE_LIMIT, cachedReader, deskMissingMessage, sharedListPage, signLinkOutcome } from './demo-walkthrough-core.mjs';
+
+test('signLinkOutcome：200 而且有連結才簽；任務還沒準備好（400035 task_not_waiting）等一下再按，不失敗；原因不含連結', () => {
+  assert.deepEqual(signLinkOutcome(200, { data: { sign_link: 'https://x' } }), { link: 'https://x' });
+  const waiting = signLinkOutcome(400, { error: '點點簽任務還沒準備好', error_key: 'task_not_waiting' });
+  assert.equal(waiting.link, undefined);
+  assert.match(waiting.retry, /400/);
+  assert.match(waiting.retry, /task_not_waiting/);
+  assert.match(signLinkOutcome(200, { data: {} }).retry, /沒有連結/);
+  assert.doesNotMatch(signLinkOutcome(409, { error: 'see https://sign.example/x?code=abc' }).retry, /https|abc/);
+  assert.match(signLinkOutcome(500, null).retry, /500/);
+});
+
+test('sharedListPage：審核台清單與前台的找租屋清單是共用清單頁；核對畫面、自己的租屋頁與後台其他頁不是', () => {
+  const base = 'https://demo.example';
+  assert.equal(sharedListPage(`${base}/desk`), 'desk');
+  assert.equal(sharedListPage(`${base}/desk?view=resolved`), 'desk');
+  assert.equal(sharedListPage(`${base}/rent/search`), 'rent');
+  assert.equal(sharedListPage(`${base}/rent/search?q=1`), 'rent');
+  assert.equal(sharedListPage(`${base}/rent`), 'rent');
+  assert.equal(sharedListPage(`${base}/desk/ownership/01ABC`), null);
+  assert.equal(sharedListPage(`${base}/rent/listings/01ABC`), null);
+  assert.equal(sharedListPage(`${base}/rent/listings/01ABC/inquiry`), null);
+  assert.equal(sharedListPage(`${base}/properties`), null);
+  assert.equal(sharedListPage('not a url'), null);
+});
+
+test('cachedReader：60 秒內重用上一次的結果，讀失敗的「讀不到」也重用 60 秒（gcloud 一直逾時時不每一步多等）；過期才重讀', async () => {
+  let t = 0;
+  let calls = 0;
+  const values = ['aaaaaaaaa', new Error('x'), 'bbbbbbbbb'];
+  const read = cachedReader(async () => {
+    calls += 1;
+    const v = values.shift();
+    if (v instanceof Error) throw v;
+    return v;
+  }, { maxAgeMs: 60_000, now: () => t });
+  assert.equal(await read(), 'aaaaaaaaa');
+  t = 59_000;
+  assert.equal(await read(), 'aaaaaaaaa');
+  assert.equal(calls, 1);
+  t = 61_000;
+  assert.equal(await read(), '讀不到');
+  t = 100_000;
+  assert.equal(await read(), '讀不到', '讀失敗也重用，不重讀');
+  assert.equal(calls, 2);
+  t = 122_000;
+  assert.equal(await read(), 'bbbbbbbbb');
+  assert.equal(calls, 3);
+});
+
+test('deskMissingMessage：找不到自己那一筆時寫明清單筆數，到上限時寫可能是超過上限', () => {
+  assert.equal(DESK_QUEUE_LIMIT, 200);
+  assert.match(deskMissingMessage('測試屋主', 200), /200 筆.*上限 200 筆.*舊的在前.*可能是清單超過上限/);
+  const fewer = deskMissingMessage('測試屋主', 12);
+  assert.match(fewer, /12 筆/);
+  assert.doesNotMatch(fewer, /超過上限/);
+});
+
+test('結束前的收拾有自己的上限：2 分鐘', () => {
+  assert.equal(CLEANUP_TIMEOUT_MS, 120_000);
+});
+
+// ---- PR 1442 第二輪：分段執行、沙盒額度用完 ----
+import { SANDBOX_QUOTA_NOTE, sandboxQuotaExhausted, walkScope } from './demo-walkthrough-core.mjs';
+
+test('walkScope：兩個選項對到走到送簽前與九步全走；沒有設定時九步全走（本機）；其他值明確失敗', () => {
+  assert.equal(walkScope('走到送簽前（第 1 到 6 步，不用點點簽額度）'), 'before-send');
+  assert.equal(walkScope('九步全走（用 1 份點點簽額度）'), 'all');
+  assert.equal(walkScope(undefined), 'all');
+  assert.equal(walkScope(''), 'all');
+  assert.throws(() => walkScope('全部'), /WALK_UNTIL/);
+});
+
+test('sandboxQuotaExhausted：送簽回 502 而且帶點點簽的 over_task_usage 才算額度用完；其他失敗不算', () => {
+  const body = '{"error":"點點簽 API /v1/sign_tasks 失敗（403）：{\\"error_code\\":403032,\\"error_message\\":\\"over task usage\\",\\"error_key\\":\\"over_task_usage\\"}"}';
+  assert.equal(sandboxQuotaExhausted(502, body), true);
+  assert.equal(sandboxQuotaExhausted(502, '{"error":"點點簽 API /v1/sign_tasks 失敗（500）"}'), false);
+  assert.equal(sandboxQuotaExhausted(400, '{"error":"請先記錄交付日"}'), false);
+  assert.equal(sandboxQuotaExhausted(200, 'over_task_usage'), false);
+  assert.match(SANDBOX_QUOTA_NOTE, /點點簽沙盒額度用完，不是產品的問題/);
+  assert.match(SANDBOX_QUOTA_NOTE, /往回算 24 小時 20 份/);
+  assert.match(SANDBOX_QUOTA_NOTE, /請等額度恢復後再跑/);
+});
+
+test('recorder 的 skip：沒有執行的步驟記成「這次沒有執行」並寫原因，不算失敗，不要求截圖', async () => {
+  const { shoot, taken } = shooter();
+  const rec = createRecorder({ shoot, businesses: [{ key: 'self_rental', label: '屋主自租' }] });
+  await rec.business('self_rental', async (b) => {
+    await b.step('6. 草稿', 'screen', async () => {}, { shot: true, shotId: 'draft' });
+    b.skip('7. 送簽', '這次選走到送簽前');
+    b.skip('8. 簽署', '這次選走到送簽前');
+  });
+  const steps = rec.steps();
+  assert.deepEqual(steps.map((s) => [s.n, s.skipped ?? false]), [[1, false], [2, true], [3, true]]);
+  assert.equal(rec.businesses()[0].ok, true);
+  assert.equal(taken.length, 1);
+  assert.deepEqual(missingShots(steps, [{ id: 'draft', business: 'self_rental', description: '草稿' }], [{ key: 'self_rental', label: '屋主自租' }]), []);
+  const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'x', title: 't', businesses: [{ key: 'self_rental', label: '屋主自租' }], requiredShots: [] });
+  assert.match(md, /\| 屋主自租 \| 通過 \| 有執行的 1 步都通過；2 步這次沒有執行 \|/);
+  assert.match(md, /\| 2\. 7\. 送簽 \| 畫面 \| 這次沒有執行 \|/);
+  assert.match(md, /### 這次沒有執行的步驟\n\n- 屋主自租：2\. 7\. 送簽（這次選走到送簽前）/);
+});
+
+test('步驟丟出帶 blocked 的錯誤：記成沒有走完，摘要寫原因（例如沙盒額度用完），不寫成產品失敗', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, businesses: [{ key: 'self_rental', label: '屋主自租' }] });
+  await rec.business('self_rental', async (b) => {
+    await b.step('7. 確認送簽', 'screen', async () => {
+      throw Object.assign(new Error('送簽回應 502'), { blocked: SANDBOX_QUOTA_NOTE });
+    }, { keepGoing: true });
+    b.skip('8. 簽署', '第 7 步送簽沒有成功，這次不再送簽');
+  });
+  const [step] = rec.steps();
+  assert.equal(step.ok, false);
+  assert.equal(step.blocked, SANDBOX_QUOTA_NOTE);
+  const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'x', title: 't', businesses: [{ key: 'self_rental', label: '屋主自租' }], requiredShots: [] });
+  assert.match(md, /\| 屋主自租 \| 沒有走完 \| 停在第 1 步「7\. 確認送簽」：點點簽沙盒額度用完，不是產品的問題/);
+  assert.match(md, /\| 1\. 7\. 確認送簽 \| 畫面 \| 沒有走完：點點簽沙盒額度用完 \|/);
+  assert.doesNotMatch(md, /\| 屋主自租 \| 失敗 \|/);
+});
+
+test('沒有 skip 也沒有 blocked 時摘要照舊（九步全走與本機的判斷不變）', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot });
+  await rec.business('lease', async (b) => {
+    await b.step('一', 'screen', async () => {});
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'x' });
+  assert.match(md, /\| 租賃 \| 通過 \| 走到合約生效 \|/);
+  assert.doesNotMatch(md, /沒有執行|沒有走完/);
+});

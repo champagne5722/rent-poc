@@ -3,7 +3,7 @@ import { advanceContract, must } from '../helpers/business';
 
 // 五種業務走查（#1278）的對象。步驟只寫一份（five-businesses.walk.ts），兩個對象的差異集中在這個檔案：
 // - local：GitHub CI 上用 PR 當下的程式起站（PGlite、正式建置的伺服器），簽署走 mock（POST /api/mock/advance）。登入走 email 驗證碼，不需要任何密碼。
-// - demo：示範站，簽署走點點簽沙盒，登入多一層第一層保護（Basic Auth）。見 target-demo.ts，這一輪只寫好，不執行。
+// - demo：示範站，簽署走點點簽沙盒，登入多一層第一層保護（Basic Auth）。見 target-demo.ts。只有屋主自租由 .github/workflows/demo-walkthrough.yml 在 demo 分支執行。
 // 走查對象由環境變數 WALK_TARGET 決定，預設 local。
 
 export type WalkDocumentType = 'sublease_consent' | 'property_disclosure';
@@ -26,6 +26,12 @@ export interface WalkTarget {
   completeContract(page: Page, contractId: string): Promise<void>;
   /** 簽完案件的其他簽署文件（附件二、不動產說明書），回傳文件編號。 */
   completeDocument(page: Page, caseId: string, type: WalkDocumentType): Promise<string>;
+  /** 只有示範站：摘要與錯誤訊息要遮掉的值（第一層保護的密碼與標頭）。 */
+  secrets?: string[];
+  /** 只有示範站：在文件頁按「取得〈姓名〉的簽署連結」取得連結，到點點簽沙盒替那一位簽，直到網站收到完成通知。回傳簽了幾位。note 記畫面的回饋。 */
+  signContractOnScreen?(page: Page, contractId: string, note: (step: string, text: string) => void): Promise<number>;
+  /** 只有示範站：當下的網站版本（commit 前 9 碼），每一步記一次。 */
+  version?(): Promise<string>;
 }
 
 interface CaseDocuments {
