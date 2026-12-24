@@ -10,8 +10,16 @@ const CARD_INSET = 8;
 /** 主要捲動區的最小寬度：卡片寬度的一半（規格 L3 的「寬度過半」）。比它窄的是側欄或資訊區 */
 const MAIN_SCROLLER_MIN_RATIO = 0.5;
 
-export async function frameViolations(page: Page): Promise<Record<string, number>> {
-  return page.evaluate(async ([inset, minRatio]) => {
+/**
+ * workspace：後台外框（浮起的工作區卡片），量 L1 到 L5。
+ * official：官方外框（sidebar-07，#1392），工作區是 SidebarInset，沒有浮起的卡片、捲軸寬度照官方範例，所以只量 L1（視窗不捲動）、
+ * L3（只有一個主要捲動區）、L4（頁首不動、不靠 sticky）。量法和 workspace 同一份。
+ */
+export type FrameMode = 'workspace' | 'official';
+
+export async function frameViolations(page: Page, mode: FrameMode = 'workspace'): Promise<Record<string, number>> {
+  return page.evaluate(async ([inset, minRatio, frameMode]) => {
+    const official = frameMode === 'official';
     const counts: Record<string, number> = {};
     const add = (key: string, n = 1) => (counts[key] = (counts[key] ?? 0) + n);
     const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -21,14 +29,14 @@ export async function frameViolations(page: Page): Promise<Record<string, number
     if (doc.scrollHeight > doc.clientHeight + 1) add('frame:document-scrolls');
 
     // 找不到工作區卡片或捲動區時算違規，不讓檢查空轉通過
-    const main = document.querySelector('main');
+    const main = document.querySelector<HTMLElement>(official ? '[data-slot="sidebar-inset"]' : 'main');
     if (!main) {
       add('frame:no-main');
       return counts;
     }
     const card = main.getBoundingClientRect();
     // L2 卡片四邊可見（桌機寬度才有外距）
-    if (innerWidth >= 768 && (card.top < inset - 1 || card.bottom > innerHeight - inset + 1)) add('frame:card-edge-hidden');
+    if (!official && innerWidth >= 768 && (card.top < inset - 1 || card.bottom > innerHeight - inset + 1)) add('frame:card-edge-hidden');
 
     // L3 卡片內只有一個主要捲動區。主要捲動區是最外層的寬捲動容器（寬度過半、overflow 是 auto 或 scroll），
     // 不管內容現在有沒有超出；其他寬的捲動容器內容超出時算多一個。窄的側欄、資訊區自己捲動不算
@@ -44,7 +52,7 @@ export async function frameViolations(page: Page): Promise<Record<string, number
     if (extra > 0) add('frame:multiple-scroll-regions', extra);
 
     // L5 捲軸不改變內容寬度
-    if (!getComputedStyle(scroller).scrollbarGutter.startsWith('stable')) add('frame:scrollbar-gutter');
+    if (!official && !getComputedStyle(scroller).scrollbarGutter.startsWith('stable')) add('frame:scrollbar-gutter');
 
     // L4 頁首與按鈕列不得放在捲動區裡靠 sticky 固定：黏在底部的元素，或黏在頂部且含頁面標題的元素
     for (const el of Array.from(scroller.querySelectorAll<HTMLElement>('*'))) {
@@ -72,5 +80,5 @@ export async function frameViolations(page: Page): Promise<Record<string, number
     const moved = before.filter((top, i) => Math.abs(top - after[i]) > 1).length;
     if (moved > 0) add('frame:chrome-moved', moved);
     return counts;
-  }, [CARD_INSET, MAIN_SCROLLER_MIN_RATIO] as const);
+  }, [CARD_INSET, MAIN_SCROLLER_MIN_RATIO, mode] as const);
 }

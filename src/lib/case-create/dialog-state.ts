@@ -17,6 +17,8 @@ export const newCaseLabel = (kindLabel: string) => `新增${kindLabel}`;
 export const FROM_REQUEST_NOTE = '委託人、受託人與標的由申請帶入，在草稿不能修改。';
 /** 還沒選資產就送出時，資產欄位的錯誤（句型比照登錄物件頁的「請選縣市」）。 */
 export const ASSET_REQUIRED = '請選資產';
+/** 讀取這件資產的資料失敗時的重試鈕，和資產頁的對話框（CreateCaseForm.tsx）同一個字。 */
+export const RETRY_LABEL = '重新讀取';
 
 /** 這件資產在伺服端看到的事（GET /api/properties/[id]）。 */
 export interface AssetCaseFacts {
@@ -168,7 +170,8 @@ export type CreateCaseState = ReturnType<typeof createCaseState>;
 export function createCaseFormView(
   data: CreateCaseData,
   raw: FormValues,
-  ctx: { pending: boolean; notice: FormNotice | null },
+  /** canRetry：入口有重試鈕（案件列表）。原型沒有，讀取失敗時照舊請使用者關閉後再試。 */
+  ctx: { pending: boolean; notice: FormNotice | null; canRetry?: boolean },
   linkOf: (href: string) => string = (href) => href,
 ): FormDialogView & { body: NewCaseBody | null; state: CreateCaseState } {
   const state = createCaseState(data, { asset: raw.asset ?? '', kind: raw.kind ?? '', source: raw.source ?? '' });
@@ -196,7 +199,14 @@ export function createCaseFormView(
   ];
   const shown = state.notice;
   const notice: FormNotice | null =
-    ctx.notice ?? (shown ? { message: shown.retry ? `${shown.message}請關閉後再試一次。` : shown.message, ...(shown.next ? { link: { label: shown.next.label, href: linkOf(shown.next.href) } } : {}) } : null);
+    ctx.notice ??
+    (shown
+      ? {
+          message: shown.retry && !ctx.canRetry ? `${shown.message}請關閉後再試一次。` : shown.message,
+          ...(shown.retry && ctx.canRetry ? { retryLabel: RETRY_LABEL } : {}),
+          ...(shown.next ? { link: { label: shown.next.label, href: linkOf(shown.next.href) } } : {}),
+        }
+      : null);
   return {
     title: NEW_CASE_TITLE,
     description: NEW_CASE_DESCRIPTION,

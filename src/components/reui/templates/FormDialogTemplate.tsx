@@ -24,6 +24,8 @@ export interface FormNotice {
   message: string;
   /** 去處：可以排除原因的頁。 */
   link?: { label: string; href: string };
+  /** 有值時畫出重試鈕（需要呼叫端給 onRetry）。 */
+  retryLabel?: string;
 }
 
 export interface FormDialogView {
@@ -59,9 +61,11 @@ export interface FormDialogTemplateProps {
   onOpenChange?: (open: boolean) => void;
   /** 值改變時通知呼叫端（例如選了資產後，正式頁去讀這件資產的資料）。 */
   onValuesChange?: (values: FormValues) => void;
+  /** 原因帶 retryLabel 時，按重試鈕要做的事（例如重讀這件資產的資料）。 */
+  onRetry?: () => void;
 }
 
-export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = false, closeHref, start, view, submit, cancel, onOpenChange, onValuesChange }: FormDialogTemplateProps) {
+export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = false, closeHref, start, view, submit, cancel, onOpenChange, onValuesChange, onRetry }: FormDialogTemplateProps) {
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [values, setValues] = useState<FormValues>(start.values);
@@ -160,6 +164,11 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
             <Alert ref={noticeRef} tabIndex={-1} variant="destructive" className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <AlertDescription className="flex flex-col gap-1">
                 <p className="break-words">{shown.notice.message}</p>
+                {shown.notice.retryLabel && onRetry && (
+                  <Button type="button" size="sm" variant="outline" className="self-start" onClick={onRetry}>
+                    {shown.notice.retryLabel}
+                  </Button>
+                )}
                 {shown.notice.link && (
                   <Link href={shown.notice.link.href} className="font-medium underline underline-offset-4">
                     {shown.notice.link.label}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { initialListState, queryOf, runQuery, titleOf } from '@/components/reui/templates/list-table';
+import { cellText, initialListState, queryOf, runQuery, titleOf } from '@/components/reui/templates/list-table';
 import { caseRow, CASE_ROWS } from '@/components/case-list/test-fixtures';
 import { CASE_LIST_HEADING, caseTables } from './tables';
 
@@ -34,6 +34,18 @@ describe('案件列表的表格資料', () => {
     const [, all] = caseTables([row], href);
     expect(titleOf(all, all.rows[0])).toBe('測試路 9 號');
     expect(titleOf(all, all.rows[0])).not.toContain('C-CODE');
+  });
+
+  it('每一列看得到案件種類、狀態與到簽約的進度（原本在 CaseListNext.test.ts）', () => {
+    const [, all] = caseTables(CASE_ROWS, href);
+    const cells = (id: string) => {
+      const row = all.rows.find((r) => r.id === id)!;
+      return { kind: cellText(row.values.kind), state: cellText(row.values.state), progress: cellText(row.values.progress) };
+    };
+    expect(cells('C-SIGNING')).toEqual({ kind: '租賃案件', state: '簽署中', progress: '簽約 1/2' });
+    expect(cells('C-MGMT')).toEqual({ kind: '委託管理案件', state: '生效中', progress: '簽約 2/2' });
+    // 還沒有文件項目的案件不寫「簽約 0/0」
+    expect(cells('C-ABORTED').progress).toBe('');
   });
 
   it('步驟與進度不在畫面判斷：表格資料與頁面只讀列上推導好的值（原本在 CaseListNext.test.ts）', () => {

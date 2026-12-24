@@ -172,7 +172,7 @@ const TARGETS: Target[] = [
   { name: '我的待辦', path: '/', ...BACKOFFICE },
   { name: '我的待辦的摘要', path: '/', ...BACKOFFICE, openRow: /回覆詢問/ },
   // 案件列表換成官方外觀（#1392）：點一列直接進案件詳情，沒有側邊摘要，所以「新版案件列表的摘要」拿掉。
-  // 外框是官方的 sidebar-07，不是後台外框的浮起工作區卡片，所以不量後台外框的 L1 到 L3（frame）；官方外框的量測在 e2e/flows/case-list-official.e2e.ts
+  // 外框是官方的 sidebar-07，不是後台外框的浮起工作區卡片，所以不量後台外框的 L1 到 L3（frame）；官方外框的尺寸與捲動結構在下面的 officialShellViolations 量（OFFICIAL），官方外框的尺寸另在 case-list-official.e2e.ts 以 1280 與 1440 寬量
   { name: '新版案件列表', path: '/cases', ...OFFICIAL },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
@@ -267,18 +267,15 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
   }
 }
 
-/** 官方外框的違規：每個尺寸不對的元素算一項（official:元素名稱），視窗捲動算 frame:document-scrolls（和後台外框同一個名稱）。基準全部是 0 */
+/** 官方外框的違規：每個尺寸不對的元素算一項（official:元素名稱），捲動結構用 frame: 開頭的名稱（和後台外框同一份量法，只量視窗不捲動、單一捲動區、頁首不動）。基準全部是 0 */
 async function officialShellViolations(page: Page): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   for (const problem of await officialPartProblems(page, OFFICIAL_SHELL_PARTS)) {
     const key = `official:${problem.startsWith('根字級') ? '根字級' : problem.split('：')[0]}`;
     counts[key] = (counts[key] ?? 0) + 1;
   }
-  const scrolls = await page.evaluate(() => {
-    const doc = document.scrollingElement ?? document.documentElement;
-    return doc.scrollHeight > doc.clientHeight + 1;
-  });
-  if (scrolls) counts['frame:document-scrolls'] = 1;
+  // 捲動結構和後台外框同一份量法（e2e/helpers/frame.ts 的 official 模式）：視窗不捲動、只有一個主要捲動區、頁首捲動時不動
+  Object.assign(counts, await frameViolations(page, 'official'));
   return counts;
 }
 

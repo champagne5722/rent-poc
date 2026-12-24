@@ -18,7 +18,7 @@ const START: FormValues = { asset: '', kind: 'lease', source: '' };
 export default function CaseCreateFormDialog({ canCreate }: { canCreate?: boolean }) {
   const [open, setOpen] = useState(false);
   const [asset, setAsset] = useState('');
-  const { data, reset } = useCreateCaseData({ open, hasFixedAsset: false, targetId: asset });
+  const { data, reset, retryFacts } = useCreateCaseData({ open, hasFixedAsset: false, targetId: asset });
   const all = { ...data, canCreate };
   const onValuesChange = useCallback((values: FormValues) => setAsset(values.asset ?? ''), []);
   return (
@@ -26,7 +26,7 @@ export default function CaseCreateFormDialog({ canCreate }: { canCreate?: boolea
       trigger={<Button>{NEW_CASE_TITLE}</Button>}
       idPrefix="create-case"
       start={{ values: START }}
-      view={(values, ctx) => createCaseFormView(all, values, ctx)}
+      view={(values, ctx) => createCaseFormView(all, values, { ...ctx, canRetry: true })}
       submit={async (values) => {
         const { body } = createCaseFormView(all, values, { pending: false, notice: null });
         if (!body) return { kind: 'failed', notice: { message: '建立失敗，請再試一次' } };
@@ -39,6 +39,7 @@ export default function CaseCreateFormDialog({ canCreate }: { canCreate?: boolea
         if (!next) reset();
       }}
       onValuesChange={onValuesChange}
+      onRetry={retryFacts}
     />
   );
 }

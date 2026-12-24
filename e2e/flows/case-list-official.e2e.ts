@@ -45,7 +45,8 @@ async function seedLease(browser: Parameters<typeof ownerProperty>[0], name: str
   await sendContract(page, contractId);
 }
 
-const rows = (page: Page) => page.locator('tbody tr');
+// 表格的列：用角色找，只留這次測試物件的列（名稱都帶隨機尾碼），不含欄位標題那一列
+const rows = (page: Page, sfx: string) => page.getByRole('row').filter({ hasText: sfx });
 
 test('案件列表：官方外觀、真實資料；迄日排序找快到期的租約；新增案件；換到還沒換的頁再回來；切換身分', async ({ browser }) => {
   test.setTimeout(600_000);
@@ -61,18 +62,19 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await visit(page, '/cases');
 
   // 外框、標題、說明、檢視分頁與表格欄位照原型；沒有「原型，假資料」標示與切換狀況的按鈕
-  const root = page.locator('[data-official][data-template="list"]');
+  const root = page.getByRole('main');
   await expect(root).toBeVisible();
+  await expect(page.getByRole('button', { name: '收合或展開側欄' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '案件', level: 1 })).toBeVisible();
   await expect(page.getByText('每件案件進行到哪一步，被什麼擋住，在這裡一次看完。')).toBeVisible();
   for (const view of ['進行中', '全部', '已結束']) await expect(page.getByRole('tab', { name: new RegExp(view) })).toBeVisible();
   for (const column of ['物件', '案件種類', '狀態', '步驟', '到簽約的進度']) await expect(page.getByRole('columnheader', { name: column })).toBeVisible();
-  await expect(page.locator('[data-slot="prototype-banner"]')).toHaveCount(0);
+  await expect(page.getByRole('note')).toHaveCount(0);
   await expect(page.getByText('原型，假資料')).toHaveCount(0);
   // 側欄是真實的選單；麵包屑第一層是真實選單的首頁那一項
-  await expect(page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '案件' })).toHaveAttribute('data-active', 'true');
+  await expect(page.getByRole('link', { name: '案件', exact: true }).first()).toHaveAttribute('data-active', 'true');
   await expect(page.getByRole('navigation', { name: '目前位置' }).getByRole('link', { name: '我的待辦' })).toBeVisible();
-  for (const name of Object.values(names)) await expect(rows(page).filter({ hasText: name })).toHaveCount(1);
+  for (const name of Object.values(names)) await expect(rows(page, sfx).filter({ hasText: name })).toHaveCount(1);
 
   // 原型沒有的「文件狀態」與「租期」篩選拿掉了；篩選是狀態、案件種類、主辦
   const filters = page.getByRole('group', { name: '搜尋與篩選' });
@@ -86,14 +88,14 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
 
   // 找快到期的租約：預設依迄日排序，快到期的在前，沒有迄日的在最後
   await page.getByRole('searchbox', { name: '搜尋物件、案件種類或當事人' }).fill(sfx);
-  await expect(rows(page)).toHaveCount(3);
-  const order = (await rows(page).allInnerTexts()).map((text) => Object.entries(names).find(([, name]) => text.includes(name))?.[0]);
+  await expect(rows(page, sfx)).toHaveCount(3);
+  const order = (await rows(page, sfx).allInnerTexts()).map((text) => Object.entries(names).find(([, name]) => text.includes(name))?.[0]);
   expect(order.indexOf('short'), '快到期的短租排在長租前面').toBeLessThan(order.indexOf('long'));
   await page.getByRole('button', { name: '顯示欄位' }).click();
   await page.getByRole('menuitemcheckbox', { name: '迄日' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('columnheader', { name: '迄日' })).toHaveAttribute('aria-sort', 'ascending');
-  await expect(rows(page).filter({ hasText: names.short })).toContainText(taipeiDate(89));
+  await expect(rows(page, sfx).filter({ hasText: names.short })).toContainText(taipeiDate(89));
   await shot(page, 'cases-1280');
   // 調過的欄位存在瀏覽器（和舊的案件列表相同）：重新整理後迄日欄還在
   await page.reload();
@@ -134,12 +136,12 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   // 回到列表：新案件出現在列表（這次的測試物件從三件案件變成四件）
   await visit(page, '/cases');
   await page.getByRole('searchbox', { name: '搜尋物件、案件種類或當事人' }).fill(sfx);
-  await expect(rows(page)).toHaveCount(4);
+  await expect(rows(page, sfx)).toHaveCount(4);
 
   // 從 /cases 點到還沒換的頁（不動產，NAV_LABEL.properties），再點回來：兩邊都正常
-  await page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '不動產' }).click();
+  await page.getByRole('link', { name: '不動產', exact: true }).first().click();
   await expect(page).toHaveURL(/\/properties$/);
-  await expect(page.locator('[data-official]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '收合或展開側欄' })).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.getByRole('link', { name: '案件', exact: true }).first().click();
   await expect(page).toHaveURL(/\/cases$/);
@@ -155,7 +157,7 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   const page2 = other.page;
   await page2.setViewportSize({ width: 1280, height: 800 });
   await visit(page2, '/cases');
-  const switcher = page2.locator('[data-slot="sidebar-header"]').getByRole('button', { name: /切換身分/ });
+  const switcher = page2.getByRole('button', { name: /切換身分/ });
   await expect(switcher).toBeVisible();
   const before = await switcher.getAttribute('aria-label');
   await switcher.click();
@@ -173,7 +175,8 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await expect(page2.getByRole('heading', { level: 1 }).first()).toBeVisible();
   await page2.getByRole('link', { name: '案件', exact: true }).first().click();
   await expect(page2).toHaveURL(/\/cases$/);
-  await expect(page2.locator('[data-official][data-template="list"]')).toBeVisible();
+  await expect(page2.getByRole('main')).toBeVisible();
+  await expect(page2.getByRole('button', { name: '收合或展開側欄' })).toBeVisible();
   // 側欄最上面那一格換成新的身分，選單裡目前的身分也跟著換
   await expect(switcher).not.toHaveAttribute('aria-label', before ?? '');
   await switcher.click();
