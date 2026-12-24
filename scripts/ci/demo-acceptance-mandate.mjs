@@ -26,6 +26,12 @@ export const UI = {
   },
 };
 
+/**
+ * 修繕列表的分頁器（antd 的 Table 分頁，字來自 AppConfigProvider 的 zh_TW 語系，不在 src 裡，所以不放進 UI）。
+ * 「下一頁」是分頁器 li 的 title；到最後一頁時 aria-disabled 是 true。
+ */
+export const PAGER = { next: '下一頁' };
+
 /** 驗收專用的報修內容固定開頭，與種子的 ACCEPTANCE_REPAIR_PREFIX 相同。 */
 export const REPAIR_PREFIX = '修繕';
 
@@ -94,6 +100,22 @@ export async function terminateFlow({ page, api, poll, onRemaining }) {
 }
 
 /**
+ * 修繕列表一頁 20 筆、新的在前、已處理的紀錄留在清單裡，所以驗收專用的修繕補得越多、用掉得越多，目標越可能落在後面的頁（#1419）。
+ * 先等列表出現（任何一個「查看」按鈕），再從第 1 頁起找目標的「查看」按鈕，沒有就按「下一頁」，到最後一頁為止。
+ * 找不到時回傳原本的按鈕：呼叫端的 click 逾時，失敗訊息照舊寫出等的是哪個元件（#1355）。不改清單的排序、每頁筆數與篩選。
+ */
+async function viewButtonOnSomePage(page, name) {
+  const target = page.getByRole('button', { name }).first();
+  await page.getByRole('button', { name: new RegExp(`^${UI.ownerRepair.view}${UI.ownerRepair.viewMid}`) }).first().waitFor({ timeout: 20_000 });
+  const next = page.getByTitle(PAGER.next, { exact: true });
+  while ((await target.count()) === 0) {
+    if ((await next.count()) === 0 || (await next.getAttribute('aria-disabled')) === 'true') break;
+    await next.click();
+  }
+  return target;
+}
+
+/**
  * 屋主推進修繕：屋主在自己的案件頁開修繕紀錄，按「開始處理」並確認。完成條件是屋主端與業者端讀到同一筆修繕的狀態都是處理中。
  * api.cases()：業者組織的案件列表。api.hostRepairs(caseId)、api.ownerRepairs(caseId)：GET /api/cases/[id]/repairs，分別用業者與屋主的身分。
  * onRemaining(n)（選填）：先數剩幾筆已報修的驗收專用修繕（用完時是 0），再取修繕；用完時照樣先呼叫再失敗（#1340）。
@@ -112,7 +134,7 @@ export async function ownerRepairFlow({ ownerPage, api, poll, onRemaining }) {
   await ownerPage.goto(`/owner/cases/${lease.id}`);
   await ownerPage.locator('h1').first().waitFor({ timeout: 20_000 });
   await ownerPage.getByRole('tab', { name: UI.ownerRepair.tab, exact: true }).click();
-  await ownerPage.getByRole('button', { name: viewButtonName(repair.description) }).first().click();
+  await viewButtonOnSomePage(ownerPage, viewButtonName(repair.description)).then((button) => button.click());
   await ownerPage.getByRole('button', { name: UI.ownerRepair.start, exact: true }).click();
   await ownerPage.getByRole('dialog').getByRole('button', { name: UI.ownerRepair.startConfirm, exact: true }).click();
 
