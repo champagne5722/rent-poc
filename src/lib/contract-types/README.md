@@ -85,12 +85,12 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 
 ## 委託租賃契約與包租契約的附件（#862、#855）
 
-委託租賃契約是合約類型 `letting_mandate`。附件一與附件三在包租契約書同一份 PDF 裡，內容存在合約欄位。附件二是獨立的簽署標的，存在 `org.documents`，由 `src/lib/case-documents/sublease-consent.ts` 隨契約書送出。條文逐字比對官方原文，原文在各資料夾的 `official.fixture.ts`，條文文字和原文不同的地方登記在 `LETTING_MANDATE_DEVIATIONS`、`CONDITION_ANNEX_DEVIATIONS` 與 `REPAIR_ANNEX_DEVIATIONS`，包租契約書 v4 在官方條文以外新增的文字登記在 `MASTER_LEASE_ADDITIONS`，沒有登記的文字差異會讓測試失敗。版面與立契約書人欄位的差異登記在 `LETTING_MANDATE_LAYOUT_DEVIATIONS`，測試不比對。
+委託租賃契約是合約類型 `letting_mandate`。附件一與附件三在包租契約書同一份 PDF 裡，內容存在合約欄位。附件二是獨立的簽署標的，存在 `org.documents`，由 `src/lib/case-documents/sublease-consent.ts` 隨契約書送出。條文逐字比對官方原文，原文在各資料夾的 `official.fixture.ts`，條文文字和原文不同的地方登記在 `LETTING_MANDATE_DEVIATIONS`、`CONDITION_ANNEX_DEVIATIONS`、`SUBLEASE_CONSENT_DEVIATIONS`（附件二，#1315）與 `REPAIR_ANNEX_DEVIATIONS`，包租契約書 v4 在官方條文以外新增的文字登記在 `MASTER_LEASE_ADDITIONS`，沒有登記的文字差異會讓測試失敗。版面與立契約書人欄位的差異登記在 `LETTING_MANDATE_LAYOUT_DEVIATIONS`，測試不比對。
 
 | 文件 | 位置 | 介面 |
 |---|---|---|
 | 房屋委託租賃契約書 | `src/lib/letting-mandate/` | `blankLettingMandate`、`LETTING_MANDATE_FIELDS`（標籤、範本位置、欄位旁說明）、`lettingMandateIssues`、`lettingMandateSendIssues`（加審閱期）、`buildLettingMandateClauses`、`generateLettingMandatePdf` |
-| 附件二（轉租同意確認書） | `src/lib/sublease-consent/` | `subleaseConsentFromMasterLease`（包租契約帶入）、`subleaseConsentIssues`、`renderSubleaseConsent`、`generateSubleaseConsentPdf` |
+| 附件二（轉租同意確認書） | `src/lib/sublease-consent/` | `subleaseConsentOfMasterLease`（包租契約帶入，依契約書的範本版本與簽署方式，#1315）、`subleaseConsentFromMasterLease`（只給範本 v4 以下的契約書用，印立約日）、`subleaseConsentIssues`、`renderSubleaseConsent`、`generateSubleaseConsentPdf` |
 | 附件三（出租人負擔修繕費用的確認書） | `src/lib/master-lease-annex/repair.ts` | `fields.repairAnnex`、`repairAnnexFromScopeNote`、`repairAnnexIssues`、`renderRepairAnnex`。範本 v4 的包租合約 PDF 自動附上，只有出租人簽章，簽署欄在 `pages.repairAnnexPage`，落點用 `statusAnnexStampBaseline` |
 | 附件一（租賃標的現況確認書） | `src/lib/master-lease-annex/` | `fields.conditionAnnex`、`conditionAnnexFromEquipment`、`conditionAnnexIssues`、`renderConditionAnnex`。範本 v4 的包租合約 PDF 自動附上，簽署欄在 `pages.statusAnnexPage`，落點用 `signatureBlockLayout` |
 

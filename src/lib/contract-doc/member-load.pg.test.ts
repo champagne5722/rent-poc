@@ -95,7 +95,7 @@ describe.skipIf(!adminUrl)('案件成員的文件頁縮減檢視（真實 Postgr
     const result = await loadContractDocForMember(rcOf(owner), cMine);
     expect(result.kind).toBe('member');
     if (result.kind !== 'member') return;
-    expect(Object.keys(result.doc).sort()).toEqual(['caseId', 'caseTitle', 'documentName', 'id', 'nextStep', 'parties', 'signedPdfHref', 'signing', 'statusLabel']);
+    expect(Object.keys(result.doc).sort()).toEqual(['caseId', 'caseTitle', 'contractDate', 'documentName', 'id', 'nextStep', 'parties', 'signedPdfHref', 'signing', 'statusLabel']);
     expect(result.doc.caseTitle).toBe('我的包租案件');
     expect(result.doc.signing).toHaveLength(2);
     const json = JSON.stringify(result);

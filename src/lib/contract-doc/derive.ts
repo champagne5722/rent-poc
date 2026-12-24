@@ -202,6 +202,7 @@ function masterLeaseContractDateOf({ contract, progress }: ContractDocInput): st
   const print = contractDatePrintOf(fields, signingMethodOf(contract));
   if (!print) return isCalendarDate(fields.contractDate) ? fields.contractDate : null;
   if (print.kind === 'date') return print.date;
+  if (print.kind === 'undecided') return null;
   // 一方有幾位簽署人（例如共有人）時，要等這一方的每一位都簽完
   const days: string[] = [];
   for (const role of ['party_a', 'party_b'] as const) {

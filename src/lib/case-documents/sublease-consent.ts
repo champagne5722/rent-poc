@@ -12,6 +12,7 @@ import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { PDF_PAGE_SIZE } from '../pdf';
 import { templateReviewBlockOf } from '../template-review';
 import { signingMethodOf } from '../contracts/signing-method';
+import { CONTRACT_DATE_REQUIRED_MESSAGE } from '../master-lease-annex/contract-date';
 import type { MasterLeaseContract } from '../types';
 import { currentDocument, saveDocumentDraft } from './repository';
 
@@ -28,12 +29,12 @@ export type PreparedConsent =
  */
 export function subleaseConsentBlockReason(
   contract: MasterLeaseContract,
-  env: Partial<Record<string, string | undefined>> = process.env,
   signingMethod: SigningMethod | null = signingMethodOf(contract),
+  env: Partial<Record<string, string | undefined>> = process.env,
 ): string | null {
   // 範本 v5 起，線上與還沒選簽署方式不要求立約日（#1315）
   const consent = subleaseConsentOfMasterLease(contract.fields, signingMethod);
-  if (!consent) return '請先填包租契約書的立約日';
+  if (!consent) return CONTRACT_DATE_REQUIRED_MESSAGE;
   const issues = subleaseConsentIssues(consent);
   if (issues.length > 0) return `附件二：${issues.join('、')}`;
   return templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, env)?.message ?? null;
@@ -55,7 +56,7 @@ export function subleaseConsentSendBlock(
   signingMethod: SigningMethod | null = signingMethodOf(contract),
   env: Partial<Record<string, string | undefined>> = process.env,
 ): string | null {
-  const blocked = subleaseConsentBlockReason(contract, env, signingMethod);
+  const blocked = subleaseConsentBlockReason(contract, signingMethod, env);
   if (blocked) return blocked;
   return current?.status === 'signing' ? CONSENT_IN_SIGNING_MESSAGE : null;
 }

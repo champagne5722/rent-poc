@@ -21,9 +21,15 @@ describe('哪一版套用新規則', () => {
     expect(contractDatePrintOf(v(4, '2026-12-20'), 'paper')).toBeNull();
   });
 
-  it('v5 線上與還沒選：以電子簽署完成日為準，不帶業者填的日期', () => {
+  it('v5 線上：以電子簽署完成日為準，不帶業者填的日期', () => {
     expect(contractDatePrintOf(v(5, '2026-12-20'), 'online')).toEqual({ kind: 'electronic' });
-    expect(contractDatePrintOf(v(5, '2026-12-20'), null)).toEqual({ kind: 'electronic' });
+  });
+
+  it('v5 還沒選簽署方式：寫法還沒定（畫面用；PDF 預覽由呼叫端傳線上）', () => {
+    expect(contractDatePrintOf(v(5, '2026-12-20'), null)).toEqual({ kind: 'undecided' });
+    expect(contractDatePrintOf(v(5, '2026-12-20'), undefined)).toEqual({ kind: 'undecided' });
+    expect(contractDayText({ kind: 'undecided' })).toBe('（簽約日的寫法，選好簽署方式後才會顯示）');
+    expect(lessorLetterSigningDateLine({ kind: 'undecided' })).toBe('簽章日期的寫法，選好簽署方式後才會顯示。');
   });
 
   it('v5 紙本：印業者填的立約日；沒填是 null', () => {

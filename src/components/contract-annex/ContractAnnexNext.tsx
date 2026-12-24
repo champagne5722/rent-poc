@@ -8,7 +8,7 @@ import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { ContractAnnexView } from '@/lib/contract-annex/view';
 import { conditionAnnexIssues, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
-import { conditionAnnexSigningLine, lessorLetterSigningDateLine } from '@/lib/master-lease-annex/contract-date';
+import { UNDECIDED_SIGNING_DATE_NOTE, conditionAnnexSigningLine, lessorLetterSigningDateLine } from '@/lib/master-lease-annex/contract-date';
 import { renderRepairAnnex, repairAnnexIssues, repairAnnexSigningDateLine } from '@/lib/master-lease-annex/repair';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import LegalReviewNotice from '@/components/contract-doc/LegalReviewNotice';
@@ -44,7 +44,7 @@ export async function saveToContract(id: string, kind: ContractAnnexView['kind']
 /** 簽署欄的日期句，和 PDF 印的同一句。簽署方式還沒選時句子還沒定（#1137）。範本 v5 起和契約書同一個簽約日（#1315）。 */
 function signingDateText(isCondition: boolean, view: Pick<ContractAnnexView, 'signingMethod' | 'contractDatePrint'>): string {
   const method = view.signingMethod;
-  if (method === null) return '簽章日期的寫法，選好簽署方式後才會顯示。';
+  if (method === null) return UNDECIDED_SIGNING_DATE_NOTE;
   if (view.contractDatePrint) return isCondition ? conditionAnnexSigningLine(view.contractDatePrint) : lessorLetterSigningDateLine(view.contractDatePrint);
   return isCondition ? conditionAnnexSigningDateLine(method) : repairAnnexSigningDateLine(method);
 }

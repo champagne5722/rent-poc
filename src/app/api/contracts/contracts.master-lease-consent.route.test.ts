@@ -185,6 +185,8 @@ describe('還沒選簽署方式（#1137、#1315）', () => {
     expect(check.method).toBeNull();
     expect(check.reasons.map((r) => r.field ?? r.code)).not.toContain('立約日');
     expect(check.reasons[0]?.code).toBe('signing_method_required');
+    expect(check.reasons.map((r) => r.code)).not.toContain('consent_not_sendable');
+    expect(check.reasons).toHaveLength(1);
   });
 });
 
