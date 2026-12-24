@@ -13,7 +13,7 @@
 | L1 | `html`、`body` 都是 `overflow: hidden`，文件高度等於視窗高度 | 後台頁面的視窗不捲動 | `frame:document-scrolls` |
 | L2 | 工作區是 `<main>`，距視窗四邊 8px，圓角 12px | 桌機寬度（768px 以上）的 `<main>` 上下緣在捲動前後都距視窗 8px | `frame:card-edge-hidden` |
 | L3 | 卡片內只有一個寬的捲動容器；左側欄與右側窄欄各自捲動 | 卡片內寬度過半、內容超出的捲動元素只有一個 | `frame:multiple-scroll-regions` |
-| L4 | 頁首在捲動容器外；詳情頁右欄 sticky，捲動時不動 | 頁首、動作、屬性欄在捲動區外，捲到底時位置不變 | `frame:chrome-moved` |
+| L4 | 頁首在捲動容器外；詳情頁右欄 sticky，捲動時不動 | 頁首與動作在捲動區外，捲到底時位置不變（還沒換的 `WorkspaceFrame` 頁含右欄） | `frame:chrome-moved` |
 | L5 | 捲動容器 `scrollbar-gutter: stable`、`scrollbar-width: thin` | 主要捲動區 `scrollbar-gutter: stable` | `frame:scrollbar-gutter` |
 
 檢查在 `e2e/helpers/frame.ts`，量 L4 時在捲動區尾端暫時放一塊 2000px 的空白，內容短的頁面也捲得動；捲動區裡靠 sticky 固定的頁首或按鈕列算違規（`frame:sticky-chrome`）；找不到 `<main>` 或捲動區也算違規（`frame:no-main`、`frame:no-scroll-region`）。由可用性渲染檢查 `e2e/flows/usability.e2e.ts` 對每個後台頁執行，基準是 0。實作在 `src/components/AppShell.tsx`（外框）、`src/components/workspace/WorkspaceFrame.tsx`（詳情與建立的共用版型）。
