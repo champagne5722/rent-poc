@@ -66,7 +66,8 @@ function parseDate(date: string): { y: number; m: number; d: number } | null {
   return { y, m, d };
 }
 
-function addDays(date: string, days: number): string {
+/** YYYY-MM-DD 加減天數（UTC 計算）。續約的日期都用這一個，不另寫一份。 */
+export function addDays(date: string, days: number): string {
   const p = parseDate(date);
   if (!p) throw new RangeError(`日期格式必須是有效的 YYYY-MM-DD：${date}`);
   return formatDate(new Date(Date.UTC(p.y, p.m - 1, p.d + days)));

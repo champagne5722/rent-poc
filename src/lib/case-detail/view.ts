@@ -219,8 +219,11 @@ export interface CaseDetailView {
   /** 第幾步，共六步。 */
   stepNumber: number;
   host: string;
-  /** 標題下一行：現在卡在哪裡。owner 是負責的人，沒有時不寫。 */
-  nextStep: { headline: string; owner: string | null; tone: StatusTone };
+  /**
+   * 標題下一行：現在卡在哪裡。owner 是負責的人，沒有時不寫。
+   * linkCaseId：下一步在另一件案件處理時，那件案件的編號（#1475：來源案件指向進行中的續約案件）。沒有時不帶。
+   */
+  nextStep: { headline: string; owner: string | null; tone: StatusTone; linkCaseId?: string | null };
   prerequisites: CaseDetailPrerequisite[];
   /** 到簽約的進度 n/m（ADR-0113 決議 6）。 */
   progress: { done: number; total: number };
@@ -263,4 +266,33 @@ export interface CaseDetailView {
   coOwnerConsent?: CaseDetailCoOwnerConsent;
   /** 仲介成交的租約要做的事（#1048）。只有主辦的委託租賃案件，而且已有成交的租約時才帶。 */
   brokering?: CaseDetailBrokering;
+  /** 續約（#1475）。只有主辦組織讀得到；別的組織的成員、承租人與示範資料不帶。 */
+  renewal?: CaseDetailRenewal;
+}
+
+/**
+ * 案件詳情的續約資料（#1475，規格 #1471）。同一個形狀描述兩邊：這件案件當作來源案件（能不能續約），與這件案件是續約案件（續約自哪一件）。
+ */
+export interface CaseDetailRenewal {
+  /** 這件案件現在能續約：生效中的租賃自管案件、目前的契約已簽完、沒有進行中的續約案件。 */
+  canRenew: boolean;
+  /**
+   * 不能續約的原因碼。能續約時是 null。
+   * not_self_managed_lease：不是租賃自管的案件。case_not_in_force：不是生效中或沒有已簽完的租賃契約。renewal_exists：已有進行中的續約案件。
+   */
+  blockCode: 'not_self_managed_lease' | 'case_not_in_force' | 'renewal_exists' | null;
+  /** 快到期：租賃自管案件的租期迄日前 60 日內（含迄日當天）或已屆滿。60 日取自「我的待辦」的租約將到期。 */
+  expiringSoon: boolean;
+  /** 進行中的續約案件（狀態不是已放棄，也不是已結案）。沒有時是 null。 */
+  renewalCase: { caseId: string; state: CaseState } | null;
+  /** 這件案件是續約案件時，續約自哪一件：來源案件的編號、標題、租期迄日。不是續約案件時是 null。 */
+  renewedFrom: { caseId: string; title: string; termEnd: string | null } | null;
+  /** 續約案件生效後：awaiting_start 是已簽約，等起租（今天早於起租日）；in_term 是新租期中。還沒生效或不是續約案件時是 null。 */
+  phase: 'awaiting_start' | 'in_term' | null;
+  /** 續約案件：來源契約照舊條件延續到哪一天（新契約起日的前一日，民法第 451 條）。起日還沒填或不是續約案件時是 null。 */
+  sourceContinuesUntil: string | null;
+  /** 續約案件在簽署中而起租日已經過了（起租日當天不算）。只提醒，不擋簽署，系統不自動撤回。 */
+  startPassedWhileSigning: boolean;
+  /** 續約案件的起租日：案件的租期起日，還沒送簽時取契約草稿的起日。不是續約案件或還沒填時是 null。 */
+  startDate: string | null;
 }

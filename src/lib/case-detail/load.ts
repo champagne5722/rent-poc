@@ -33,6 +33,7 @@ import { CO_OWNER_GAP_TEXT, coOwnerGapOf, ownerCaseConsentMode } from './co-owne
 import { caseNameOf, deriveDetailParts } from './derive';
 import { mandateEndFact, mandateEndView } from './mandate-end';
 import { caseDetailNextStep, memberNextStep } from './next-step';
+import { readCaseRenewal, renewalNextStep } from './renewal';
 import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
 import { documentNameOfBound } from '../contract-clauses';
 import { memberReadsContractDoc } from '../contract-doc/member-view';
@@ -526,6 +527,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   // 共有人同意書那一項：還沒完成時，下一步寫出原因（還缺同意、出面的屋主不在所有權部上、來源申請已經無效）
   const withConsentGap = (i: CaseDetailItem): CaseDetailItem => (coOwnerConsent?.gap && i.requirementKey === consentKey && i.status === 'todo' ? { ...i, next: CO_OWNER_GAP_TEXT[coOwnerConsent.gap] } : i);
   const signingItems = parts.signingItems.map(withDocument).map(withNotice).map(withConsentGap);
+  // 續約（#1475）：只有主辦組織讀。來源案件有進行中的續約時與續約案件起租日已過時，下一步改寫
+  const renewal = await readCaseRenewal(tx, record, today);
   const otherItems = parts.otherItems.map(withDocument).map(withNotice).map(withConsentGap);
   return {
     id: record.id,
@@ -538,7 +541,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     step: parts.step,
     stepNumber: parts.stepNumber,
     host,
-    nextStep: caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems }),
+    nextStep: renewalNextStep(record.state, renewal) ?? caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems }),
     prerequisites,
     progress: parts.progress,
     signingItems,
@@ -562,6 +565,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     ...(lessorNotice ? { lessorNotice } : {}),
     ...(consentDelivery ? { consentDelivery } : {}),
     ...(coOwnerConsent ? { coOwnerConsent } : {}),
+    renewal,
     ...(await readBrokering(tx, record, now, can?.brokering === true)),
     ...(await readAbandon(tx, record, can?.abandon === true)),
     documentActions: await readDocumentActions(tx, record, now, await readCanWriteContract(tx, record, can?.contractActions), can?.voidDocument === true),
