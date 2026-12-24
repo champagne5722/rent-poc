@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadAssetList } from '@/lib/asset-list/live-load';
 import type { PropertyAssetRow } from '@/lib/asset-list/row';
 import { DATA_DIR } from '@/lib/db';
+import type { FileStore } from '@/lib/file-store';
 import { INQUIRY_NOTICE_VERSION } from '@/lib/inquiries/notice';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
@@ -58,13 +59,24 @@ vi.mock('@/lib/db', async (importOriginal) => {
   const pathMod = await import('node:path');
   return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'master-lease-flow-')) };
 });
+// 簽署模組在載入時就取檔案儲存，那時 pk 還沒建好：用 hoisted 的容器，每次讀寫才轉給 pk.store（同 src/lib/ownership/co-owner-desk-load.test.ts）
+const held = vi.hoisted(() => ({ pk: undefined as unknown as PracticeKit }));
+vi.mock('@/lib/file-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/file-store')>()),
+  getFileStore: () => ({
+    write: (...args: Parameters<FileStore['write']>) => held.pk.store.write(...args),
+    read: (...args: Parameters<FileStore['read']>) => held.pk.store.read(...args),
+    exists: (...args: Parameters<FileStore['exists']>) => held.pk.store.exists(...args),
+    delete: (...args: Parameters<FileStore['delete']>) => held.pk.store.delete(...args),
+  }),
+}));
 let pk: PracticeKit;
-vi.mock('@/lib/file-store', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/file-store')>()), getFileStore: () => pk.store }));
 
 beforeAll(async () => {
   vi.stubEnv('PRACTICE_REGISTRY', 'live');
   setMailer(createMockMailer());
   pk = await setupPracticeKit();
+  held.pk = pk;
 }, 60_000);
 afterAll(async () => {
   vi.unstubAllEnvs();
