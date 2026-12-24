@@ -5,9 +5,9 @@
 
 import { bindTemplate } from '../clause-library';
 import { depositWithinLimit, leaseTermDays, MIN_LEASE_TERM_DAYS } from '../lease-family-terms';
-import type { ContractType } from '../labels';
+import { TERMS, type ContractType } from '../labels';
 import { currentTemplate } from '../template-registry';
-import type { ContractPartyRole, LeaseTermsFields } from '../types';
+import type { ContractPartyRole, LeaseFamilyTerms, LeaseTermsFields } from '../types';
 import { routingSnapshotFor } from './case-kind';
 import type { ContractListSummary, InitialFieldsInput, PartyIdentity } from './types';
 
@@ -41,6 +41,18 @@ export function leaseFamilyMissingFields(
   else if (f.startDate && termTooShort(f.startDate, f.endDate)) missing.push('租期（不得少於三十日）');
   if (!depositWithinLimit(f.rent, f.deposit)) missing.push('押金（最高不得超過二個月租金）');
   return missing;
+}
+
+/** 送簽前的缺漏標籤：包租業的代表人姓名（#1287）。 */
+export const OPERATOR_REPRESENTATIVE_LABEL = `${TERMS.masterLessor}代表人姓名`;
+
+/**
+ * 包租業（轉租的甲方、包租的乙方）的代表人姓名沒填時回缺漏標籤。
+ * 轉租應記載事項第二十四點（二）與住宅包租契約應約定及不得約定事項第二十三點（二）要求記載代表人姓名，契約的當事人基本資料條印這一項。
+ * 登錄沒有代表人的資料，由業者在草稿填（和委託管理的受託人代表人姓名相同，management-notice-fields.ts）。只在送簽前檢查，建約精靈沒有這一欄。
+ */
+export function operatorRepresentativeIssues(f: { terms?: LeaseFamilyTerms }, side: 'partyA' | 'partyB'): string[] {
+  return f.terms?.[side]?.representative?.trim() ? [] : [OPERATOR_REPRESENTATIVE_LABEL];
 }
 
 export function leaseFamilyParty(fields: LeaseTermsFields, role: ContractPartyRole): PartyIdentity {

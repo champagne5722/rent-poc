@@ -78,7 +78,7 @@ async function readyDraft(signingMethod: 'online' | null = 'online'): Promise<{ 
   const box = { page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
   const put = await putContract(
     req('PUT', {
-      fields: { startDate: '2027-01-01', endDate: '2029-12-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES },
+      fields: { startDate: '2027-01-01', endDate: '2029-12-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, terms: { partyB: { representative: '王代表' } } },
       ...(signingMethod ? { signing_method: signingMethod } : {}),
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
@@ -239,7 +239,7 @@ describe('轉租契約書送簽時交付附件二（#1053）：走真正的送�
     const annex = defaultStatusAnnex();
     const fields = {
       tenantName: '李小姐', tenantEmail: 'miss-li@example.com', startDate: '2027-02-01', endDate: '2028-01-31', rent: 20000, deposit: 40000, payDay: 5,
-      terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } },
+      terms: { scope: 'whole', partyA: { representative: '王代表' }, partyB: { mailingAddress: '台北市士林區某路 3 號' } },
       statusAnnex: { ...annex, rows: annex.rows.map((r) => ({ ...r, status: 'normal' as const })) },
     };
     expect((await putContract(req('PUT', { fields, signing_method: 'online' }), params({ id: created.id }))).status).toBe(200);

@@ -180,7 +180,7 @@ describe('擬約：委託人由申請帶入，平台帶入的欄位使用者改�
         mandatorEmail: 'evil@example.com',
         mandataryName: '偽造的受託人',
         templateVersion: 1,
-        mandatary: { ...body.fields.mandatary, entityName: '偽造公司', taxId: '00000000', licenseNo: 'X' },
+        mandatary: { ...body.fields.mandatary, entityName: '偽造公司', taxId: '00000000', licenseNo: 'X', signatoryName: '冒名的簽署人' },
         manager: { ...body.fields.manager, name: '偽造管理人員', certificateNo: 'X' },
         units: { [items[0].propertyId]: { ...body.fields.units[items[0].propertyId], buildingNo: '99999', platformVerified: false, rightsScope: { kind: 'share', num: 1, den: 100 } }, 'not-in-list': { hasSeizure: true } },
         managementTerms: { ...body.fields.managementTerms, reviewProvidedAt: '2000-01-01T00:00:00.000Z' },
@@ -193,6 +193,8 @@ describe('擬約：委託人由申請帶入，平台帶入的欄位使用者改�
     expect(stored.templateVersion).toBeGreaterThanOrEqual(3);
     expect(stored.mandatary).toMatchObject({ entityName: '測試管理公司', representative: '陳代表' });
     expect(stored.mandatary.taxId).not.toBe('00000000');
+    // 簽署人姓名由平台依所選的簽署人帶入，請求裡自訂的不收（#1287）
+    expect(stored.mandatary.signatoryName).toBeUndefined();
     expect(stored.manager.name).toBe('路由測試帳號');
     expect(stored.manager.certificateNo).not.toBe('X');
     expect(Object.keys(stored.units)).toEqual([items[0].propertyId]);

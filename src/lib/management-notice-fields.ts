@@ -244,6 +244,8 @@ export interface ManagementPlatformData {
 export function applyPlatformManagementData(f: ManagementContractFields, data: ManagementPlatformData): ManagementContractFields {
   const next: ManagementContractFields = { ...f };
   if (data.entity) {
+    // 當事人名稱是公司的登記名稱，簽署人姓名在 mandatary.signatoryName（#1287）
+    next.mandataryName = data.entity.name;
     next.mandatary = {
       ...f.mandatary,
       entityName: data.entity.name,

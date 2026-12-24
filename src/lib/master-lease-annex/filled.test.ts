@@ -19,6 +19,8 @@ const base = {
   rent: 30000,
   deposit: 60000,
   payDay: 5,
+  // 包租業的代表人姓名送簽前必填（#1287）
+  terms: { partyB: { representative: '王代表' } },
 } as MasterLeaseContractFields;
 const missing = (fields: Partial<MasterLeaseContractFields>) => definition.missingFieldsForSend({ ...base, ...fields } as never);
 const missingWith = (fields: Partial<MasterLeaseContractFields>, signingMethod: 'online' | 'paper' | undefined) => definition.missingFieldsForSend({ ...base, ...fields } as never, { signingMethod });

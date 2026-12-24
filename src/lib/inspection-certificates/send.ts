@@ -1,7 +1,8 @@
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import type { BusinessType, StatutoryCaseKind } from '../cases';
 import { getContract } from '../contracts';
-import { contractTypeForCaseKind, partyOfFields, withParty, type PartyFields, type PartyIdentity } from '../contract-types';
+import { contractTypeForCaseKind, withParty, type PartyIdentity } from '../contract-types';
+import { signerOf } from '../contract-types/signatory';
 import { PRACTITIONER_TITLE, signerRoleTitle, type ContractType } from '../labels';
 import type { OrgTx } from '../pg/with-tx';
 import type { PracticeRegistryResolution } from '../practice-registry';
@@ -205,12 +206,13 @@ function seatContext(facts: CertificateSendFacts, plan: SignaturePlan): SeatCont
   const { contract, kase, lessees } = facts;
   const [primary, ...coLessees] = lessees;
   // 乙方不是執業主體時，乙方是案件目前有效的承租人（點交由他們確認，也由他們簽署）。
-  // 乙方是執業主體（包租案件的包租業）時，乙方取自合約，因為當事人簽署人已經在合約核對過
+  // 乙方是執業主體（包租案件的包租業）時，乙方取自合約：合約送簽前已比對過當事人簽署人與合約欄位一致
   const fields = entityPartyRoleOf(plan) === 'party_b' ? contract.fields : withParty(contract, 'party_b', { name: primary.name, email: primary.email });
   const partyBSeat = plan.seats.find((s) => s.role === 'party_b')!;
   return {
     fields,
-    partyOf: (role) => partyOfFields(contract.contract_type, fields as PartyFields, role),
+    // 簽署的人：執業主體那一方是當事人簽署人，不是公司（#1287）
+    partyOf: (role) => signerOf({ contract_type: contract.contract_type, fields }, role),
     titleType: contractTypeForCaseKind(kase.caseKind),
     partyBSeat,
     extra: coLessees.map((lessee, i) => ({ slot: `${partyBSeat.ruleId}${SEAT_SEPARATOR}${i + 2}`, lessee })),
