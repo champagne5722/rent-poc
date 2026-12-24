@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { decodePreset } from 'shadcn/preset';
 import { describe, expect, it } from 'vitest';
 import { PASS_CONTRAST, deriveOfficialTheme, fontStack, readThemeBlock, renderThemeBlock } from '../../../scripts/ui/official-preset.mjs';
 import { readRepoFile } from './source-scan';
@@ -13,6 +14,7 @@ import { REUI_THEME_FILE, isTokenRule, parseCssRules, tokenValues } from './reui
 const OFFICIAL_FILE = 'src/components/reui/theme-official.css';
 const PRESET_FILE = 'src/components/reui/official/fixtures/preset.css';
 const MANIFEST = JSON.parse(readRepoFile('src/components/reui/official/fixtures/preset.json'));
+const PINS = JSON.parse(readRepoFile('scripts/ui/preset-pins.json'));
 const OFFICIAL_ROOT = ':root:has([data-official])';
 const rules = parseCssRules(readRepoFile(OFFICIAL_FILE));
 const own = tokenValues(rules);
@@ -32,6 +34,20 @@ describe('官方外觀的主題值由指令產生', () => {
     const locked = pkg.devDependencies?.shadcn ?? pkg.dependencies?.shadcn;
     expect(locked, 'package.json 沒有鎖定 shadcn 的版本').toMatch(/^\d+\.\d+\.\d+$/);
     expect(MANIFEST.shadcn, `${HOW}。升級官方工具後要重新執行指令`).toBe(locked);
+  });
+
+  it('定案外觀 b27GcrRo 的字型有固定紀錄（scripts/ui/preset-pins.json，指令只讀不寫），和官方設定的字型相同', () => {
+    const pin = PINS.b27GcrRo?.font;
+    expect(pin, 'scripts/ui/preset-pins.json 沒有 b27GcrRo 的字型紀錄').toBeDefined();
+    expect(pin.id).toBe(decodePreset('b27GcrRo').font);
+    expect(pin.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(pin.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('目前的設定有固定紀錄時，字型的版本與字型檔的雜湊等於固定紀錄', () => {
+    const pin = PINS[MANIFEST.code]?.font;
+    if (!pin) return;
+    expect({ id: MANIFEST.font.id, version: MANIFEST.font.version, sha256: MANIFEST.sha256.font }, '字型和固定紀錄不同。改法：執行 npm run ui:preset -- ' + MANIFEST.code + '，不要改 scripts/ui/preset-pins.json').toEqual(pin);
   });
 
   it('主題檔裡「官方設定的值」區段等於由官方樣式檔轉出的結果', () => {

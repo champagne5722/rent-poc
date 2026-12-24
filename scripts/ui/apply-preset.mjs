@@ -20,6 +20,11 @@ export const OFFICIAL = 'src/components/reui/official';
 export const THEME = 'src/components/reui/theme-official.css';
 const PRESET_CSS = `${OFFICIAL}/fixtures/preset.css`;
 const MANIFEST = `${OFFICIAL}/fixtures/preset.json`;
+/**
+ * 定案外觀的固定紀錄（目前只有 b27GcrRo）：字型的版本與字型檔的雜湊。指令只讀、不寫，所以換成別組設定再換回時，
+ * 取的是原本那一版，不是 fontsource 的最新版。由 src/lib/ui-structure/official-theme.guard.test.ts 守住。
+ */
+export const PINS = 'scripts/ui/preset-pins.json';
 /** components.json 裡跟著官方設定變的欄位。其餘欄位（路徑、別名）是專用目錄自己的，不動。 */
 const CONFIG_FIELDS = ['style', 'baseColor', 'iconLibrary', 'menuColor', 'menuAccent'];
 
@@ -81,20 +86,32 @@ export async function applyPreset({ root, code, tool, log = console.log }) {
     const missing = [...new Set(Object.values(staged.files).flatMap((src) => [...importedPackages(src)]))].filter((name) => !known.has(name)).sort();
     if (missing.length) throw new Stop(`新外觀的元件用到根目錄的 package.json 沒有這些套件：${missing.join('、')}。先在根目錄安裝（npm install ${missing.join(' ')}），再執行一次`);
 
-    // 字型和目前相同時取紀錄的版本，換回原代碼時字型檔逐位元相同；換成別的字型時取最新版
-    const recorded = JSON.parse(readFileSync(at(MANIFEST), 'utf8')).font;
+    // 字型的版本：定案外觀取固定紀錄（PINS）；不是定案外觀、但字型和目前相同時取 preset.json 記的版本；其餘取最新版。
+    // 有紀錄的版本時，下載到的字型檔必須和紀錄的雜湊相同，換回原代碼時字型檔逐位元相同
+    const pin = JSON.parse(readFileSync(at(PINS), 'utf8'))[code]?.font;
+    if (pin && pin.id !== preset.font) throw new Stop(`${PINS} 記的 ${code} 字型是 ${pin.id}，官方設定解出來是 ${preset.font}，兩者不同`);
+    const previous = JSON.parse(readFileSync(at(MANIFEST), 'utf8'));
+    const wanted = pin
+      ? { version: pin.version, sha256: pin.sha256, source: PINS }
+      : previous.font?.id === preset.font
+        ? { version: previous.font.version, sha256: previous.sha256?.font, source: MANIFEST }
+        : undefined;
     let font;
     try {
-      font = await tool.fetchFont(preset.font, recorded?.id === preset.font ? recorded.version : undefined);
+      font = await tool.fetchFont(preset.font, wanted?.version);
     } catch (error) {
       throw new Stop(`取不到字型 ${preset.font}：${error.message}`);
+    }
+    const fontHash = sha256(font.woff2);
+    if (wanted?.sha256 && fontHash !== wanted.sha256) {
+      throw new Stop(`字型 ${preset.font} ${wanted.version} 的字型檔雜湊 ${fontHash} 和紀錄的 ${wanted.sha256}（${wanted.source}）不同。上游的檔案可能被換過，先查明原因，不要改紀錄`);
     }
 
     const theme = deriveOfficialTheme(staged.css);
     if (theme.problems.length) throw new Stop(`加深的顏色對比不合格：\n${theme.problems.map((p) => `  - ${p}`).join('\n')}\n改法：調整 scripts/ui/official-preset.mjs 的 DARKER（加深的規則），或改用別組設定`);
 
     const { woff2, license, ...fontInfo } = font;
-    const manifest = { code, shadcn: installed, style: staged.componentsJson.style, font: fontInfo, sha256: { css: sha256(staged.css), font: sha256(woff2) } };
+    const manifest = { code, shadcn: installed, style: staged.componentsJson.style, font: fontInfo, sha256: { css: sha256(staged.css), font: fontHash } };
     const config = updateConfig(readFileSync(at(`${OFFICIAL}/components.json`), 'utf8'), staged.componentsJson);
     const themeCss = replaceThemeBlock(readFileSync(at(THEME), 'utf8'), renderThemeBlock(staged.css, manifest));
 

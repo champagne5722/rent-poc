@@ -10,7 +10,7 @@ import { applyPreset } from '../../../scripts/ui/apply-preset.mjs';
 
 const REPO = process.cwd();
 const OFFICIAL = 'src/components/reui/official';
-const COPIED = ['package.json', OFFICIAL, 'src/components/reui/theme-official.css', 'src/lib/utils.ts'];
+const COPIED = ['package.json', OFFICIAL, 'src/components/reui/theme-official.css', 'src/lib/utils.ts', 'scripts/ui/preset-pins.json'];
 
 let root: string;
 beforeEach(() => {
@@ -102,6 +102,50 @@ describe('換官方外觀的指令：失敗時不改任何檔並寫出原因', (
     const exit = await applyPreset({ root, code: 'bJ1', tool: fakeTool({ stage: async () => ({ ...(await fakeTool().stage()), css }) }), log });
     expect(exit).not.toBe(0);
     expect(lines.join('\n')).toMatch(/--muted-foreground（oklch\(0\.53 0 0\)）在 --muted（oklch\(0\.75 0 0\)）上量到 \d\.\d\d:1，不到門檻 4\.60:1/);
+    expect(snapshot(root)).toEqual(before);
+  });
+});
+
+/**
+ * 假的 fontsource：給版本時回那一版；沒給版本時回「最新版」9.9.9，內容和 repo 裡的字型檔不同。
+ * 模擬上游的最新版已經不是 5.3.2 的情況。
+ */
+function fakeFont(id: string, version?: string) {
+  if (id === MANIFEST.font.id && version === MANIFEST.font.version) return fakeTool().fetchFont();
+  const family = id === 'inter' ? 'Inter' : 'Noto Sans';
+  const v = version ?? '9.9.9';
+  return { ...MANIFEST.font, id, family, package: `@fontsource-variable/${id}`, version: v, file: `${id}-latin-wght-normal.woff2`, woff2: Buffer.from(`${id} ${v}`), license: Buffer.from(`license ${v}`) };
+}
+
+describe('換官方外觀的指令：定案外觀 b27GcrRo 的字型版本固定', () => {
+  /** 官方工具：b27GcrRo 給現在裝的元件與樣式檔，其他代碼給改過的。 */
+  const stage = async ({ code }: { code: string }) =>
+    code === 'b27GcrRo'
+      ? fakeTool().stage()
+      : { ...(await fakeTool().stage()), css: PRESET_CSS.replace(/(:root \{[\s\S]*?\n\s*--primary: )[^;]+;/, '$1oklch(0.3 0.1 250);'), componentsJson: { ...(await fakeTool().stage()).componentsJson, style: 'radix-nova' } };
+
+  it('換成 bJ1 再換回 b27GcrRo：每個檔和換之前相同，字型取固定紀錄的 5.3.2，不取最新版', async () => {
+    expect(MANIFEST.code).toBe('b27GcrRo');
+    const before = snapshot(root);
+    const asked: unknown[][] = [];
+    const tool = fakeTool({ stage, fetchFont: async (id: string, version?: string) => (asked.push([id, version]), fakeFont(id, version)) });
+    const away = quiet();
+    expect(await applyPreset({ root, code: 'bJ1', tool, log: away.log }), away.lines.join('\n')).toBe(0);
+    expect(JSON.parse(read(`${OFFICIAL}/fixtures/preset.json`)).font.id).toBe('noto-sans');
+    const back = quiet();
+    expect(await applyPreset({ root, code: 'b27GcrRo', tool, log: back.log }), back.lines.join('\n')).toBe(0);
+    expect(asked).toEqual([['noto-sans', undefined], ['inter', '5.3.2']]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('下載到的字型檔和固定紀錄的雜湊不同：改任何檔之前停下，寫出原因', async () => {
+    const before = snapshot(root);
+    const { lines, log } = quiet();
+    const tool = fakeTool({ fetchFont: async () => ({ ...(await fakeTool().fetchFont()), woff2: Buffer.from('被換掉的字型檔') }) });
+    const exit = await applyPreset({ root, code: 'b27GcrRo', tool, log });
+    expect(exit).not.toBe(0);
+    expect(lines.join('\n')).toMatch(/字型 inter 5\.3\.2 的字型檔雜湊 [0-9a-f]{64} 和紀錄的 7607354f[0-9a-f]{56}（scripts\/ui\/preset-pins\.json）不同/);
+    expect(lines.join('\n')).toContain('沒有改任何檔');
     expect(snapshot(root)).toEqual(before);
   });
 });
