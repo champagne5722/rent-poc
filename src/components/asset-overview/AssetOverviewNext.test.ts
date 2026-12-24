@@ -101,3 +101,46 @@ describe('新版資產總覽', () => {
     expect(text()).toContain(ADDRESS.heping);
   });
 });
+
+// 待轉租（#1323）：總覽的每個物件寫各流動狀況的件數；包租業者的物件有待轉租單位時寫「待轉租 N」，屋主的總覽沒有。
+describe('待轉租的畫面（#1323）', () => {
+  const OPERATOR = 'ORG-OPERATOR-1323';
+  const OWNER = 'ORG-OWNER-1323';
+  const rowsFor = (viewerOrg: string) =>
+    buildLiveAssetRows({
+      viewer: { orgId: viewerOrg, capabilities: [] },
+      today: '2026-12-17',
+      properties: [
+        {
+          id: 'P-1323',
+          address: '臺北市大安區測試路 1 號',
+          stage: 'property',
+          failed: false,
+          type: '分租',
+          size: 30,
+          owned: viewerOrg === OWNER,
+          units: [
+            { rentalUnitId: 'U-A', label: '0001 套房' },
+            { rentalUnitId: 'U-B', label: '0002 套房' },
+          ],
+          holders: viewerOrg === OWNER ? [] : null,
+        },
+      ],
+      movables: [],
+      cases: [
+        { id: 'M-1323', hostOrgId: OPERATOR, hostOrgName: '範例包租公司', kind: 'master_lease', state: 'active', businessType: null, termStart: '2026-01-01', termEnd: '2028-12-31', unitIds: ['U-A', 'U-B'] },
+        { id: 'S-1323', hostOrgId: OPERATOR, hostOrgName: '範例包租公司', kind: 'sublease', state: 'active', businessType: null, termStart: '2026-06-01', termEnd: '2027-05-31', unitIds: ['U-A'] },
+      ],
+      publishedUnitIds: new Set(),
+    });
+
+  it('包租業者的總覽：出租中 1・待轉租 1', () => {
+    expect(text(rowsFor(OPERATOR))).toContain('出租中 1・待轉租 1');
+  });
+
+  it('屋主的總覽：出租中 2，沒有待轉租', () => {
+    const t = text(rowsFor(OWNER));
+    expect(t).toContain('出租中 2');
+    expect(t).not.toContain('待轉租');
+  });
+});

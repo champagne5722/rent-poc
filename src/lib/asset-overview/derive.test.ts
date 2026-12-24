@@ -77,7 +77,7 @@ describe('健康度與原因', () => {
   });
 
   it('原因是空陣列時補文字：正常與沒有業務各補一句，不留空白', () => {
-    const base = { view: 'property' as const, established: true, currentFlow: '沒有進行中的案件', flowCounts: { renting: 0, letting: 0, idle: 0 }, healthReasons: [] };
+    const base = { view: 'property' as const, established: true, currentFlow: '沒有進行中的案件', flowCounts: { renting: 0, letting: 0, awaiting_sublease: 0, idle: 0 }, healthReasons: [] };
     const o = deriveAssetOverview(
       [
         { ...base, id: 'A', title: 'A', health: 'on_track' as const },
