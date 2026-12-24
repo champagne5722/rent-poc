@@ -142,6 +142,20 @@ test('readThemeTokens 與 expectedFromCss：只讀第一個區塊、略過註解
   assert.throws(() => expectedFromCss(CSS.replace('#1D1D1F', 'red')), /--foreground/);
 });
 
+// #1372：theme-official.css 有兩個官方區塊（專案自己寫的規則、由 npm run ui:preset 產生的官方設定的值），同名代號照瀏覽器的層疊取後面那個
+test('readThemeTokens：同名代號出現在兩個官方區塊時取後面那個', () => {
+  const official = `:root:has([data-official]) {
+  --foreground: oklch(0.1 0 0);
+  --shell-header-height: 60px;
+}
+:root:has([data-official]) {
+  --foreground: oklch(0.145 0 0);
+}`;
+  const tokens = readThemeTokens(CSS, official);
+  assert.equal(tokens['--foreground'], 'oklch(0.145 0 0)');
+  assert.equal(tokens['--shell-header-height'], '60px', '只在前一個區塊的代號照樣讀到');
+});
+
 test('預期值取自 repo 的 theme-reui.css，不另抄：頁首 56、標題 20／600、內文 14、按鈕 36、文字色 #1d1d1f', () => {
   assert.deepEqual(loadExpected(), EXPECTED);
 });
