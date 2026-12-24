@@ -5,6 +5,7 @@
 // 輸出只有筆數與類別，不含 ID、姓名、email 或地址。能重複執行：第二次輸出「沒有要補的項目」，不寫入任何資料。
 // 示範站的 workflow 不給 DATABASE_URL，改給 BACKFILL_GATE_URL 與 BACKFILL_DATABASE（#1252）：開始時向種子登入的閘門（資料庫的兩個開關函式）換一組短期密碼，結束時收回。
 // 有項目失敗時結束碼是 1。用法與使用時機見 docs/deployment.md 的「補示範資料」。
+import './demo-backfill/last-resort.mjs';
 import { registerTsHooks } from './ts-hooks.mjs';
 
 const gateUrl = process.env.BACKFILL_GATE_URL;

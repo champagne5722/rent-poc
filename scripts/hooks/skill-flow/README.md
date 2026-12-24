@@ -237,6 +237,7 @@ npm run skill-flow:reapply-flags -- --check
 | `tool-gate.mjs`（#664、#667） | PreToolUse（不設 matcher，涵蓋全部工具，含 MCP 工具） | S1-01：每次工具呼叫都放行並留一筆紀錄。S1-02：輸出工具表有 `checks` 欄的工具另查圖的來源檔。見「輸出工具表」。R-05（#674）：`AskUserQuestion` 另查題目與選項在票上。 |
 | `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
 | `ci-protected-check.mjs`（#311） | CI（`.github/workflows/skill-flow-check.yml`） | 比對 PR 內每個 commit 的受保護檔案與 trailer。 |
+| `skill-approval.mjs`（#1366） | CI（`skill-flow-tests` 跑 `skill-approval-1366.test.mjs`），手動 `npm run skills:check` | 第三方 Skill 的內容必須和 `.claude/skill-approvals.json` 核可的相同：逐檔雜湊、每個資料夾都分類，並查載入時自動執行的指令與預先核准的指令（只列可以的寫法，其餘一律算）。檔案清單來自 git。判斷表、更新步驟與沒有檢查的範圍見 `docs/agents/third-party-skills.md`。只讀檔，不連網路。 |
 | `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
 | `skip-flow-stats.mjs`（#312） | 手動執行 | 列出 `[skip-flow]` 的使用次數。見下方。 |
 | `decision-audit-input.mjs`（#684） | 手動執行 | 組出決定查核的輸入，見「決定查核的輸入」。它不是檢查，不擋任何操作。 |
