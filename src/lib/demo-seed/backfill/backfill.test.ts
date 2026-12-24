@@ -42,6 +42,8 @@ const fakeRequest: DottedSignRequest = async (requestPath, init) => {
   if (requestPath === '/v1/sign_tasks' && method === 'POST') return { data: { task_id: 9000 + calls.filter((c) => c.path === '/v1/sign_tasks').length } };
   if (requestPath.startsWith('/v1/sign_tasks/share_link')) return { data: { share_link: `https://sandbox.example/sign/${requestPath.match(/task_ids=(\d+)/)?.[1]}` } };
   if (requestPath === '/v1/sign_tasks/void') return { data: {} };
+  // 額度查詢（#1445）：這個情境的沙盒往回 24 小時沒有任務，改送不受門檻限制。超過門檻的情境在 backfill.quota.test.ts
+  if (requestPath.startsWith('/v1/sign_tasks/list')) return { data: { total_pages: 1, current_page: 1, tasks: [] } };
   throw new Error(`假的點點簽不認得：${method} ${requestPath}`);
 };
 const createdTasks = () => calls.filter((c) => c.path === '/v1/sign_tasks' && c.method === 'POST');
