@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V6, OPTIONAL_CLAUSES, bindTemplate, findClause, upgradedTemplateBinding } from '../clause-library';
+import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V6, OPTIONAL_CLAUSES, bindTemplate, defaultLibraryOf, findClause, upgradedTemplateBinding } from '../clause-library';
 import { canonical } from '../official-forms/verbatim-kit';
-import { optionalClausesFor } from '../template-registry';
 import { OFFICIAL_PROHIBITED_POINTS, OFFICIAL_RECORDED_POINTS } from './official.fixture';
 
 // 選用條款「提前解約違約金」與「禁止轉租」逐字對照公告第八、十四、十七、十八點與不得記載事項（#1335）。
@@ -28,6 +27,12 @@ describe('兩條選用條款和公告的對照', () => {
     expect(official(17)).toContain(canonical('依前項第二款至第四款、第六款至第九款規定終止者，於終止前三十日'));
   });
 
+  it('水電費分擔：費用負擔是第六點的內容，v7 照公告印空白勾選框，這條會把費用印成已經約定', () => {
+    const utilities = findClause('utilities', OPTIONAL_CLAUSES)!;
+    expect(utilities.body).toContain('由承租人依實際用量或帳單金額負擔');
+    expect(official(6)).toContain(canonical('□由出租人負擔。□由承租人負擔。'));
+  });
+
   it('兩條都沒有不得記載事項的文字，但仍然不再提供', () => {
     expect(OFFICIAL_PROHIBITED_POINTS).toHaveLength(10);
     for (const clause of [earlyExit, sublet]) expect(clause.body).not.toMatch(/拋棄審閱|僅供參考|不得申報|不得遷入戶籍|繳回|僅以電話|租金補貼/);
@@ -35,22 +40,24 @@ describe('兩條選用條款和公告的對照', () => {
 });
 
 describe('v7 的選用條款庫', () => {
-  it('不提供提前解約違約金與禁止轉租', () => {
-    const ids = optionalClausesFor('lease').map((c) => c.id);
+  it('不提供提前解約違約金、禁止轉租與水電費分擔；v6 照舊四條', () => {
+    expect(defaultLibraryOf(DEFAULT_TEMPLATE_V6)).toBe(OPTIONAL_CLAUSES);
+    const ids = defaultLibraryOf(DEFAULT_TEMPLATE).map((c) => c.id);
     expect(ids).not.toContain('early-exit');
     expect(ids).not.toContain('sublet');
+    expect(ids).not.toContain('utilities');
     expect(ids).toContain('pet');
   });
 
   it('v7 的新草稿勾了也不快照；v6 照舊', () => {
     expect(DEFAULT_TEMPLATE.version).toBe(7);
-    expect(bindTemplate(['sublet', 'early-exit', 'pet']).clauses.map((c) => c.id)).toEqual(['pet']);
+    expect(bindTemplate(['sublet', 'early-exit', 'utilities', 'pet']).clauses.map((c) => c.id)).toEqual(['pet']);
     expect(bindTemplate(['sublet', 'early-exit', 'pet'], { template: DEFAULT_TEMPLATE_V6 }).clauses.map((c) => c.id)).toEqual(['pet', 'sublet', 'early-exit']);
   });
 
-  it('v6 的草稿升到 v7 時拿掉這兩條，其他照舊重取最新條文', () => {
+  it('v6 的草稿明確升到 v7 時拿掉這幾條，其他照舊重取最新條文', () => {
     const v6 = bindTemplate(['sublet', 'early-exit', 'pet'], { template: DEFAULT_TEMPLATE_V6 });
-    const upgraded = upgradedTemplateBinding(v6);
+    const upgraded = upgradedTemplateBinding(v6, { template: DEFAULT_TEMPLATE });
     expect(upgraded.templateVersion).toBe(7);
     expect(upgraded.clauses.map((c) => c.id)).toEqual(['pet']);
   });

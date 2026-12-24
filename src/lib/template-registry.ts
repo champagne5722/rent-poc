@@ -23,7 +23,7 @@ import {
   MASTER_LEASE_TEMPLATE_V2,
   MASTER_LEASE_TEMPLATE_V3,
   MASTER_LEASE_TEMPLATE_V4,
-  OPTIONAL_CLAUSES_V7,
+  OPTIONAL_CLAUSES,
   SUBLEASE_TEMPLATE,
   SUBLEASE_TEMPLATE_V1,
   SUBLEASE_TEMPLATE_V2,
@@ -43,9 +43,20 @@ export const TEMPLATES: TemplateRegistry = {
   letting_mandate: [LETTING_MANDATE_TEMPLATE],
 };
 
-/** 各合約類型現在提供的選用條款庫。委託管理、包租與轉租合約沒有選用條款。租賃合約範本 v7 起不提供和公告衝突的兩條（#1335）。 */
+/**
+ * 新建草稿綁的範本版本上限（#1335）。這張表是唯一的開關：有列的合約類型，新草稿綁「不超過上限的最新版本」；沒有列的綁最新版本。
+ * 已登錄的新版本（例如租賃 v7）照常存在，明確綁定它的合約照新版的條文、選擇項目與送簽檢查（boundTemplateOf 查得到）。
+ * 用途：新版本要使用者在新的簽約頁填新欄位，而新的簽約頁還沒串接。舊的草稿頁沒有那些欄位，新草稿綁新版本會永遠卡在送簽前還差。
+ * - lease：上限 6。打開的條件：新的簽約頁串接完成，能填住宅租賃契約 v7 的雙方約定事項（lease-notice/terms.ts）。打開時刪掉這一列。
+ * 轉租等其他類型的新版本也用這張表（例如 #1318 的轉租 v4），不另做一套。
+ */
+export const NEW_DRAFT_VERSION_CAP: Readonly<Partial<Record<ContractType, number>>> = {
+  lease: 6,
+};
+
+/** 各合約類型的選用條款庫（新草稿用）。委託管理、包租與轉租合約沒有選用條款。租賃合約範本 v7 起的條款庫見 clause-library 的 defaultLibraryOf。 */
 export const OPTIONAL_CLAUSE_LIBRARIES: Readonly<Record<ContractType, readonly OptionalClause[]>> = {
-  lease: OPTIONAL_CLAUSES_V7,
+  lease: OPTIONAL_CLAUSES,
   management: [],
   master_lease: [],
   sublease: [],
@@ -59,11 +70,19 @@ export function templatesFor(
   return registry[contractType];
 }
 
-/** 建約時綁定的範本：該類型最新的版本。沒有範本回 null。 */
+/** 建約時綁定的範本：該類型不超過 NEW_DRAFT_VERSION_CAP 的最新版本，沒有上限時是最新的版本。沒有範本回 null。 */
 export function currentTemplate(
   contractType: ContractType,
   registry: TemplateRegistry = TEMPLATES,
+  caps: Readonly<Partial<Record<ContractType, number>>> = NEW_DRAFT_VERSION_CAP,
 ): ContractTemplate | null {
+  const cap = caps[contractType];
+  const templates = templatesFor(contractType, registry);
+  return (cap === undefined ? templates : templates.filter((t) => t.version <= cap)).at(-1) ?? null;
+}
+
+/** 這個類型登錄的最新版本，不看新草稿的上限。 */
+export function latestTemplate(contractType: ContractType, registry: TemplateRegistry = TEMPLATES): ContractTemplate | null {
   return templatesFor(contractType, registry).at(-1) ?? null;
 }
 

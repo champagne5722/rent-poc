@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync, rmSyn
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page, type Request, type Response } from '@playwright/test';
 import { INQUIRY_NOTICE_VERSION } from '../../src/lib/inquiries/notice';
-import { FILLED_LEASE_NOTICE_TERMS } from '../../src/lib/lease-notice/fixtures';
 import {
   CLEANUP_TIMEOUT_MS,
   createRecorder,
@@ -87,7 +86,6 @@ const REQUIRED = [
   { id: 'self-listing-published', business: BUSINESS.key, description: '3. 刊登已發布' },
   { id: 'self-inquiry-done', business: BUSINESS.key, description: '4. 承租人送出詢問' },
   { id: 'self-draft-created', business: BUSINESS.key, description: '5. 從詢問擬約' },
-  { id: 'self-draft-pdf', business: BUSINESS.key, description: '6. 草稿的契約 PDF 預覽（條文頁）' },
   { id: 'self-draft-review-date', business: BUSINESS.key, description: '6. 最後記錄交付契約全文的日期' },
   { id: 'self-sent', business: BUSINESS.key, description: '7. 確認送簽後的畫面' },
   { id: 'self-sign-link-entry', business: BUSINESS.key, description: '8. 送簽後的「取得簽署連結」入口' },
@@ -239,24 +237,6 @@ async function unlistOwnListing(): Promise<string> {
   if (listing.status !== 'published') return `刊登不在找租屋頁（狀態 ${listing.status}），不用下架`;
   const res = await request.post(`/api/listings/${listing.id}/unlist`, { timeout: 60_000 });
   return res.ok() ? '刊登還在找租屋頁，已手動下架' : `下架失敗（${res.status()}），請人工下架「${LISTING_TITLE}」`;
-}
-
-/**
- * 契約 PDF 的條文頁（#1335）：草稿頁的預覽把每一頁畫成圖。簽名頁以前的每一頁各存一張圖，步驟本身的截圖停在第 1 頁。
- * 預覽是伺服器產的同一份 PDF，所以看得到送簽時會印出的條文。
- */
-async function shootContractPages(page: Page): Promise<void> {
-  const heads = await page.locator('span.text-xs.text-muted-foreground').filter({ hasText: /^第 \d+ 頁/ }).allInnerTexts();
-  const pages = heads.map((t) => ({ n: Number(/^第 (\d+) 頁/.exec(t)?.[1]), sig: t.includes('範本簽名頁') }));
-  const last = pages.find((p) => p.sig)?.n ?? pages.length;
-  for (let n = 1; n < last; n += 1) {
-    const img = page.getByRole('img', { name: `合約第 ${n} 頁` });
-    await img.scrollIntoViewIfNeeded();
-    const file = path.join(SCREENS, `self-draft-pdf-page-${n}.png`);
-    mkdirSync(path.dirname(file), { recursive: true });
-    await img.screenshot({ path: file });
-  }
-  await page.getByRole('img', { name: '合約第 1 頁' }).scrollIntoViewIfNeeded();
 }
 
 const on = (page: Page) => {
@@ -592,12 +572,6 @@ test(MAIN_TEST, async ({ browser }) => {
       { path: ['rent'], value: 18000 },
       { path: ['deposit'], value: 36000 },
       { path: ['payDay'], value: 5 },
-      // 住宅租賃契約 v7 的雙方約定事項（#1335）：沒有預設值，沒選時送簽前還差會列出
-      { path: ['leaseTerms', 'restoreOnReturn'], value: 'restore' },
-      { path: ['leaseTerms', 'earlyTermination'], value: 'not_allowed' },
-      { path: ['leaseTerms', 'electronicNotice'], value: 'agreed' },
-      { path: ['leaseTerms', 'electronicNoticeWays'], value: ['email'], kind: 'checks' },
-      { path: ['leaseTerms', 'notarization'], value: 'not_agreed' },
     ];
     await screenGroup(b, [
       ['6. 文件頁按「繼續編輯」：續編頁', () => openEditor(on(ownerPage), contractId)],
@@ -607,7 +581,6 @@ test(MAIN_TEST, async ({ browser }) => {
         if (left.length > 0) observe('6. 草稿：填契約欄位', `畫面上沒有的欄位（略過）：${left.join('、')}`);
       }, { timeoutMs: 240_000 }],
       ['6. 草稿：放簽名框', () => placeSignatureBoxes(ownerPage), { timeoutMs: 240_000 }],
-      ['6. 草稿：預覽契約 PDF 的條文', () => shootContractPages(ownerPage), { shotId: 'self-draft-pdf', timeoutMs: 120_000 }],
       ['6. 草稿：最後記錄交付契約全文的日期（4 天前）', () => recordReviewDate(ownerPage, REVIEW_DATE()), { shotId: 'self-draft-review-date' }],
       ['6. 草稿：沒有缺項，按「儲存並回到文件頁」', async () => {
         await expectSendable(ownerPage);
@@ -619,7 +592,7 @@ test(MAIN_TEST, async ({ browser }) => {
         const box = { page: 0, w: 0.2, h: 0.06, x: 0.1 };
         await must(ownerPage, '補草稿欄位', 'PUT', `/api/contracts/${contractId}`, {
           data: {
-            fields: { tenantName: TENANT.name, tenantEmail: TENANT.email, startDate: taipeiDate(0), endDate: taipeiDate(364), rent: 18000, deposit: 36000, payDay: 5, leaseTerms: FILLED_LEASE_NOTICE_TERMS },
+            fields: { tenantName: TENANT.name, tenantEmail: TENANT.email, startDate: taipeiDate(0), endDate: taipeiDate(364), rent: 18000, deposit: 36000, payDay: 5 },
             signing_method: 'online',
             signature_fields: [{ id: 'a', signer: 'party_a', ...box, y: 0.1 }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }],
           },

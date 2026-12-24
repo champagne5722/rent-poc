@@ -6,7 +6,7 @@ import { usesLeaseNotice } from '../contract-clauses';
 import { leaseNoticeTermIssues } from '../lease-notice/terms';
 import { documentNameOf, partyLabels } from '../labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
-import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
+import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES, currentTemplate } from '../template-registry';
 import type { ContractPartyRole, ContractTemplate, LeaseContractFields, LeaseTermsFields, OptionalClause } from '../types';
 import { noticeLimitIssues } from './lease-family';
 import type { ContractListSummary, ContractTypeDefinition, InitialFieldsInput, LeasePartyFields, PartyIdentity } from './types';
@@ -114,7 +114,8 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
       endDate: '',
       payDay: 5,
       extra: '',
-      ...bindTemplate(),
+      // 新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）
+      ...bindTemplate([], { template: currentTemplate('lease') ?? undefined }),
     };
   },
 
@@ -174,5 +175,5 @@ export function upgradeDraftFields(
   fields: LeaseContractFields,
   options: { template?: ContractTemplate; library?: readonly OptionalClause[] } = {},
 ): LeaseContractFields {
-  return { ...fields, ...upgradedTemplateBinding(fields, options) };
+  return { ...fields, ...upgradedTemplateBinding(fields, { template: currentTemplate('lease') ?? undefined, ...options }) };
 }

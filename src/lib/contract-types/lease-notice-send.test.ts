@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE_V6, bindTemplate } from '../clause-library';
+import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V6, bindTemplate } from '../clause-library';
+import { blockerAnchor } from '../contract-draft/spec';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
 import { LEASE_NOTICE_TERM_LABELS } from '../lease-notice/terms';
 import type { Contract, LeaseContractFields } from '../types';
@@ -21,15 +22,23 @@ function lease(over: Partial<LeaseContractFields> = {}): Contract {
     startDate: '2027-02-01',
     endDate: '2028-01-31',
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
+    // 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP），這裡明確指定 v7
+    ...bindTemplate([], { template: DEFAULT_TEMPLATE }),
     ...over,
   };
-  return { contract_type: 'lease', fields, signing_method: 'online' } as unknown as Contract;
+  return { id: '01HZ0000000000000000ABCDEF', status: 'draft', contract_type: 'lease', fields, signing_method: 'online', review_delivered_on: null, signature_fields: [] } as unknown as Contract;
 }
 
 const both = (c: Contract) => [missingFieldsForSendOf(c), missingFieldsOf(c)];
 
 describe('住宅租賃契約 v7 的送簽前檢查', () => {
-  it('新建的草稿綁 v7；欄位與選擇都齊了就沒有缺漏', () => {
+  it('新建的草稿仍綁 v6，v6 不檢查雙方約定事項（新的簽約頁串接前）', () => {
+    const fresh = { contract_type: 'lease', fields: initialFieldsFor('lease', { property: PROPERTY }) } as unknown as Contract;
+    expect((fresh.fields as LeaseContractFields).templateVersion).toBe(6);
+    expect(missingFieldsOf(fresh)).not.toContain(LEASE_NOTICE_TERM_LABELS.notarization);
+  });
+
+  it('明確綁 v7 時，欄位與選擇都齊了就沒有缺漏', () => {
     expect((lease().fields as LeaseContractFields).templateVersion).toBe(7);
     for (const missing of both(lease())) expect(missing).toEqual([]);
   });
@@ -51,6 +60,12 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
       const family = { contract_type: type, fields: { ...initialFieldsFor(type, { property: PROPERTY }), ...f } } as unknown as Contract;
       expect(missingFieldsOf(family)).toEqual(expect.arrayContaining(expected));
     }
+  });
+
+  it('押金與租期的缺漏連到草稿頁既有的押金與租期迄日欄位', () => {
+    const over = lease({ rent: 30000, deposit: 90000, startDate: '2027-02-01', endDate: '2027-02-20' });
+    expect(blockerAnchor(over, null, '押金（最高不得超過二個月租金）還沒填')).toBe('f-deposit');
+    expect(blockerAnchor(over, null, '租期（不得少於三十日）還沒填')).toBe('f-endDate');
   });
 
   it('剛好二個月押金、三十日租期可以送簽', () => {

@@ -102,9 +102,9 @@ export function leaseNoticeTermsInputError(value: unknown): string | null {
   if (typeof value !== 'object' || Array.isArray(value)) return '雙方約定事項的格式有誤';
   for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
     if (v === null || v === undefined) continue;
-    if (key in CHOICES) {
+    if (Object.hasOwn(CHOICES, key)) {
       if (typeof v !== 'string' || !CHOICES[key as keyof typeof CHOICES].includes(v)) return `${L_OF(key)}的選項有誤`;
-    } else if (key in LISTS) {
+    } else if (Object.hasOwn(LISTS, key)) {
       if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !LISTS[key as keyof typeof LISTS].includes(x))) return `${L_OF(key)}的選項有誤`;
     } else if (key === 'restoreOtherNote') {
       if (typeof v !== 'string' || v.length > RESTORE_OTHER_NOTE_MAX) return `${LEASE_NOTICE_TERM_LABELS.restoreOtherNote}最多 ${RESTORE_OTHER_NOTE_MAX} 字`;

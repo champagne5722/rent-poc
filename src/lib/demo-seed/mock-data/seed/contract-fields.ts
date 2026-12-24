@@ -2,7 +2,6 @@ import { claimedNameOf } from '../parties';
 import { blankLettingMandate } from '../../../letting-mandate';
 import { LETTING } from '../../../letting-mandate/fixtures';
 import { FILLED_MASTER_ANNEXES } from '../../../master-lease-annex/filled.fixture';
-import { FILLED_LEASE_NOTICE_TERMS } from '../../../lease-notice/fixtures';
 import { mandateScopesForItems } from '../../../management-notice';
 import { NOTICE_FIELDS, filledManagementAnnexWithContent } from '../../../management-notice-fixtures';
 import { getMandateItems, replaceMandateItems } from '../../../mandate-schedule/repository';
@@ -46,8 +45,6 @@ export async function leasePatch(ctx: SeedCtx, rec: LeaseCase | SubleaseCase, s?
     ...(rec.deposit !== null ? { deposit: rec.deposit } : {}),
     ...(rec.termStart ? { startDate: rec.termStart } : {}),
     ...(rec.termEnd ? { endDate: rec.termEnd } : {}),
-    // 住宅租賃契約 v7 的雙方約定事項（#1335）：示範資料選好每一項
-    ...(rec.kind === 'lease' ? { leaseTerms: FILLED_LEASE_NOTICE_TERMS } : {}),
   };
   if (rec.kind === 'lease' && rec.operatingMode === 'self_managed' && !rec.links.some((l) => l.kind === 'managed_under')) {
     const owner = await ownerIdentity(ctx, rec.host);

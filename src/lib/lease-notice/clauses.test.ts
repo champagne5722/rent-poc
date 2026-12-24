@@ -232,7 +232,7 @@ describe('住宅租賃契約 v7：不得記載事項', () => {
       BLANK,
       FILLED,
       { ...FILLED, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, earlyTermination: 'allowed', notarization: 'agreed', enforcement: 'agreed', enforcementItems: ['vacate', 'arrears', 'deposit'], restoreOnReturn: 'as_is' } },
-      { ...FILLED, ...bindTemplate(['pet', 'utilities'], { template: DEFAULT_TEMPLATE }) },
+      { ...FILLED, ...bindTemplate(['pet'], { template: DEFAULT_TEMPLATE }) },
     ];
     for (const fields of variants) for (const method of ['online', 'paper'] as const) {
       for (const pattern of PROHIBITED_PATTERNS[point]) expect(allText(fields, method)).not.toMatch(pattern);

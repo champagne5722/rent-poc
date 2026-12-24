@@ -53,5 +53,9 @@ describe('草稿存檔時的形狀檢查', () => {
     expect(leaseNoticeTermsInputError({ restoreOtherNote: 3 })).not.toBeNull();
     expect(leaseNoticeTermsInputError({ restoreOtherNote: 'x'.repeat(201) })).not.toBeNull();
     expect(leaseNoticeTermsInputError({ unknown: 1 })).not.toBeNull();
+    // 物件原型上的鍵當成不認得的欄位，不拋出例外（存檔回 400，不是 500）
+    expect(leaseNoticeTermsInputError({ constructor: 'x' })).not.toBeNull();
+    expect(leaseNoticeTermsInputError(JSON.parse('{"__proto__":"x"}'))).not.toBeNull();
+    expect(leaseNoticeTermsInputError({ toString: 'x' })).not.toBeNull();
   });
 });

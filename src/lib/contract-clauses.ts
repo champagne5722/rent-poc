@@ -5,7 +5,7 @@
 // 這裡只有純函式與字串（不碰 fs / pdf-lib），所以 client 端的 wizard 也能引用：
 // src/lib/pdf.ts 排 PDF 條款區、wizard 顯示條號與確認頁摘要，都吃這一份，避免兩邊條號各算各的。
 
-import { clauseSnapshots } from './clause-library';
+import { LEASE_NOTICE_SINCE_VERSION, clauseSnapshots } from './clause-library';
 import { contractEquipmentAnnex, formatEquipmentItem } from './equipment';
 import { buildLeaseNoticeContractClauses } from './lease-notice/clauses';
 import { TERMS, documentNameAtVersion, partyLabels, usesStatutoryTitles, type ContractType } from './labels';
@@ -63,8 +63,7 @@ export function usesRightsScope(binding: TemplateBinding): boolean {
 /** 租賃合約範本從這個版本起，第一條是契約審閱期（MIL-242，公告應記載事項第 1 點）。v4 以下的合約條文不變。 */
 export const REVIEW_CLAUSE_SINCE_VERSION = 5;
 
-/** 租賃合約範本從這個版本起，條文依內政部公告逐點撰寫（#1335，lease-notice/clauses.ts）。v6 以下的合約條文不變。 */
-export const LEASE_NOTICE_SINCE_VERSION = 7;
+export { LEASE_NOTICE_SINCE_VERSION };
 
 /** 這份合約是否用公告逐點的條文、選擇項目與公告的送簽檢查。 */
 export function usesLeaseNotice(binding: TemplateBinding): boolean {

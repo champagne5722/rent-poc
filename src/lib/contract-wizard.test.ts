@@ -17,6 +17,7 @@ import {
   upgradeDraftFields,
 } from './contract-wizard';
 import { DEFAULT_TEMPLATE, findClause, upgradeNotice } from './clause-library';
+import { currentTemplate } from './template-registry';
 import { ulidOf } from './test-ids';
 
 function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
@@ -289,11 +290,13 @@ describe('upgradeDraftFields（草稿升版重建，ADR-0005 v1→v2）', () => 
     ],
   });
 
-  it('綁上平台最新範本版本並重取已勾條款條文', () => {
+  it('綁上新草稿用的範本版本並重取已勾條款條文', () => {
     const upgraded = upgradeDraftFields(v1Draft);
-    expect(upgraded.templateVersion).toBe(DEFAULT_TEMPLATE.version);
+    // 新草稿綁的版本由 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前是 v6）
+    const current = currentTemplate('lease')!;
+    expect(upgraded.templateVersion).toBe(current.version);
     expect(upgraded.clauses).toEqual([{ ...findClause('pet')! }]);
-    expect(upgradeNotice(upgraded).hasUpgrade).toBe(false);
+    expect(upgradeNotice(upgraded, { template: current }).hasUpgrade).toBe(false);
   });
 
   it('已經有附件列的草稿升版時原樣保留逐約調整過的內容', () => {

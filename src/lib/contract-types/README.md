@@ -52,7 +52,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `src/lib/management-clauses.ts` | 委託管理契約書條文，`buildManagementClauses(fields, mandateItems?)`，欄位進、條文出（MIL-74）。範本 v3 起分派到 `management-notice-clauses.ts` |
 | `src/lib/management-notice*.ts` | 委託管理範本 v3（MIL-238）：公告的點次與項目代碼（`management-notice.ts`）、十五條條文（`management-notice-clauses.ts`）、欄位檢核與平台資料寫入（`management-notice-fields.ts`） |
 | `src/lib/master-lease-clauses.ts`、`src/lib/sublease-clauses.ts` | 住宅包租契約與住宅轉租契約條文（MIL-199）。條號與公告點次一一對應，每條帶公告點次。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/` |
-| `src/lib/lease-notice/` | 住宅租賃契約範本 v7 的條文（#1335）。二十三條的條次就是公告的點次；雙方約定事項沒有預設值，沒選的印空白勾選框。和公告的差異（`deviations.ts`）、和轉租契約共用的段落（`shared.ts`）、草稿頁欄位（`draft-fields.ts`）。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/lease-notice-text.md` |
+| `src/lib/lease-notice/` | 住宅租賃契約範本 v7 的條文（#1335）。二十三條的條次就是公告的點次；雙方約定事項沒有預設值，沒選的印空白勾選框。和公告的差異（`deviations.ts`）、和轉租契約共用的段落（`shared.ts`）、雙方約定事項的規則（`terms.ts`）。新草稿目前仍綁 v6：草稿頁還沒有 v7 的欄位，開關是 `src/lib/template-registry.ts` 的 `NEW_DRAFT_VERSION_CAP`，新的簽約頁串接完成後打開。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/lease-notice-text.md` |
 | `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約，附件一只有包租合約範本 v4 起 |
 | `src/lib/mandate-schedule/` | 委託標的清單與委託範圍（MIL-74）：純函式、表 `contract_mandate_items`、repository，見該資料夾的 README |
 | （已移除）`src/components/contract-wizard/`、`src/lib/contract-list.ts` | 舊建約 wizard 的類型畫面登錄與清單欄名，在 #903 移除。新版的建立畫面是 #946 到 #948。草稿續編的欄位畫面是 #949，欄位清單在 `src/lib/contract-draft/spec.ts`，簽署區與確認送簽是 #950、#951 |
@@ -72,7 +72,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 
 | 合約類型 | 法定文件名 | 甲方 | 乙方 | 範本 |
 |---|---|---|---|---|
-| `lease` | 住宅租賃契約書 | 出租人 | 承租人 | `residential-lease` v7（現行版本；條文依公告逐點撰寫，#1335） |
+| `lease` | 住宅租賃契約書 | 出租人 | 承租人 | `residential-lease` v7 已登錄（條文依公告逐點撰寫，#1335）；新草稿綁 v6，直到新的簽約頁串接完成 |
 | `management` | 租賃住宅委託管理契約書 | 委託人 | 受託人 | `management-agreement` v4（v3 起條文逐點對應公告，MIL-238） |
 | `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v4（現行版本；v4 起附件一與附件三在同一份文件，見下方） |
 | `sublease` | 住宅轉租契約書 | 包租業 | 承租人 | `sublease-agreement` v3 |
