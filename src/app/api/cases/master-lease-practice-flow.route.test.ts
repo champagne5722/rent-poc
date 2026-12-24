@@ -18,7 +18,7 @@ import { actAsContext, actAsError } from '@/lib/pg/route-test-kit';
 import { Unauthenticated } from '@/lib/request-context';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as postContract } from '../contracts/route';
-import { PUT as putContract } from '../contracts/[id]/route';
+import { GET as getContractRoute, PUT as putContract } from '../contracts/[id]/route';
 import { GET as getPractitioners, PUT as putPractitioners } from '../contracts/[id]/practitioners/route';
 import { POST as postReviewDelivery } from '../contracts/[id]/review-delivery/route';
 import { checkThenSend } from '../contracts/send-check-test-kit';
@@ -134,6 +134,16 @@ async function assignAll(contractId: string): Promise<string> {
   return seat.ruleId as string;
 }
 
+/**
+ * 業者填包租業代表人姓名（#1287：包租業是公司時，契約要寫代表人）。包租的業者是乙方，轉租的業者是甲方。
+ * 先讀存好的條款再合併，不蓋掉平台帶入的簽署人（同 contracts/[id]/practitioners/route.test.ts 的補填代表人）。
+ */
+async function fillRepresentative(contractId: string, side: 'partyA' | 'partyB'): Promise<void> {
+  const terms = ((await json(await getContractRoute(req('GET'), ctx(contractId)))).data.fields.terms ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const res = await putContract(req('PUT', { fields: { terms: { ...terms, [side]: { ...terms[side], representative: '陳代表' } } } }), ctx(contractId));
+  expect(res.status, await res.clone().text()).toBe(200);
+}
+
 async function sendOk(contractId: string): Promise<void> {
   const { res } = await checkThenSend(contractId, 'online');
   expect(res.status, await res.clone().text()).toBe(200);
@@ -241,6 +251,7 @@ async function activeMasterLease(base: Omit<World, 'masterContractId' | 'masterC
     ctx(masterContractId),
   );
   expect(put.status, await put.clone().text()).toBe(200);
+  await fillRepresentative(masterContractId, 'partyB');
   await sendOk(masterContractId);
   expect(await stateOf(masterCaseId)).toBe('signing');
   expect((await mock(masterContractId, 'completed')).status).toBe(200);
@@ -280,6 +291,7 @@ async function subleaseDraft(w: World): Promise<{ contractId: string; caseId: st
     ctx(contractId),
   );
   expect(boxes.status, await boxes.clone().text()).toBe(200);
+  await fillRepresentative(contractId, 'partyA');
   const review = await postReviewDelivery(req('POST', { delivered_on: taipeiDate(-4) }), ctx(contractId));
   expect(review.status, await review.clone().text()).toBe(200);
   return { contractId, caseId };
