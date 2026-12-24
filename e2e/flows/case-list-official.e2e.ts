@@ -124,19 +124,20 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await expect(dialog.getByText('請選資產', { exact: true })).toBeVisible();
   await shot(page, 'cases-create-asset-required-1280');
   await assetField.click();
-  await page.getByRole('option', { name: new RegExp(names.draft) }).click();
+  // 選單上的資產名稱是地址，三件測試物件同一個地址，選第一件即可
+  await page.getByRole('option').first().click();
   await expect(assetField).not.toHaveAttribute('aria-invalid', 'true');
   const submit = dialog.getByRole('button', { name: '新增租賃案件' });
   await expect(submit).toBeEnabled();
   await clickToUrl(page, submit, /\/contracts\/[^/]+$/);
 
-  // 回到列表：新案件出現在列表（同一件物件多了一件草稿）
+  // 回到列表：新案件出現在列表（這次的測試物件從三件案件變成四件）
   await visit(page, '/cases');
-  await page.getByRole('searchbox', { name: '搜尋物件、案件種類或當事人' }).fill(names.draft);
-  await expect(rows(page)).toHaveCount(2);
+  await page.getByRole('searchbox', { name: '搜尋物件、案件種類或當事人' }).fill(sfx);
+  await expect(rows(page)).toHaveCount(4);
 
-  // 從 /cases 點到還沒換的頁（物件），再點回來：兩邊都正常
-  await page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '物件' }).click();
+  // 從 /cases 點到還沒換的頁（不動產，NAV_LABEL.properties），再點回來：兩邊都正常
+  await page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '不動產' }).click();
   await expect(page).toHaveURL(/\/properties$/);
   await expect(page.locator('[data-official]')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -166,7 +167,8 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   const targetLabel = (await target.innerText()).trim();
   await target.click();
   // 切換成功後整頁換到那個身分的落地頁（和後台外框相同），再從選單回到案件
-  await expect(page2).not.toHaveURL(/\/cases$/);
+  await page2.waitForURL((url) => url.pathname !== '/cases');
+  await expect(page2.getByRole('heading', { level: 1 }).first()).toBeVisible();
   await page2.getByRole('link', { name: '案件', exact: true }).first().click();
   await expect(page2).toHaveURL(/\/cases$/);
   await expect(page2.locator('[data-official][data-template="list"]')).toBeVisible();
