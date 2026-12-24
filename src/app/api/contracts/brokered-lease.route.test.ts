@@ -275,6 +275,15 @@ describe('仲介成交的租約', () => {
     expect(row).toEqual({ status: 'draft', tasks: 0 });
   });
 
+  it('出租人沒有可用的核對姓名（含遮罩字元）時，說明書不送簽，訊息和租約送簽前檢查相同（#1286）', async () => {
+    granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'letting_mandate', submittedByPartyId: OWNER, ownerName: '林○主' });
+    const { caseId } = await readyToSend();
+    const prepared = await withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, (tx) => prepareDisclosure(tx, caseId, new Date()));
+    expect(prepared).toMatchObject({ ok: false, message: expect.stringContaining('核對過的屋主姓名「林○主」含遮罩字元') });
+    const sent = await sendDisclosure(req('POST'), params({ id: caseId }));
+    expect(sent.status).not.toBe(200);
+  });
+
   it('網站送簽不讀請求內容：本文帶時間與簽署模組也沒有作用，送簽時間是資料庫的現在（#1206）', async () => {
     const { caseId } = await readyToSend();
     const before = Date.now();

@@ -76,15 +76,3 @@ describe('出租人欄位的鎖（補丁二）', () => {
     expect(wizard.kind === 'ok' && wizard.lockedPartyRoles).toEqual([]);
   });
 });
-    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
-    const created = await post({ property_id: propertyId, case_kind: 'lease' });
-    expect(created.status).toBe(201);
-    const id = (await json(created)).data.id as string;
-    const res = await put(id, { landlordName: '自己填的出租人', landlordEmail: 'own@example.com' });
-    expect(res.status).toBe(200);
-    expect(await fieldsOf(id, kit.orgB)).not.toMatchObject({ landlordName: '自己填的出租人' });
-    expect(await fieldsOf(id, kit.orgB)).toMatchObject({ landlordName: '王大明' });
-    const wizard = await loadContractWizard(id);
-    expect(wizard.kind === 'ok' && wizard.lockedPartyRoles).toEqual(['party_a']);
-  });
-});

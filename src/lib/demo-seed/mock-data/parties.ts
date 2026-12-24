@@ -1,7 +1,7 @@
 import type { PartyCode, TenantCode } from './codes';
 
 // 所有權人與關係人（規格 1.1、2.1）。自然人的 name 是遮罩姓名（謄本所有權部的寫法），法人存完整名稱。
-// fullName 是自然人送件時主張的完整假姓名（#1286）：契約上屋主那一方印它，所以不得是遮罩姓名或 Email 前段（owner-names.test.ts 擋）。
+// fullName 是自然人送件時主張的完整假姓名（#1286）：契約上屋主那一方印它，所以不得是遮罩姓名或 Email 前段（seed.test.ts 擋）。
 // 統編用檢查碼不成立的 8 碼。規格沒有給信託受託人與外部所有權人的統編，補 00000012、00000013。
 
 export interface PartyRec {

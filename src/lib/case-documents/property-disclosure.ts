@@ -1,6 +1,7 @@
 import { getCase } from '../case-store';
 import { isBrokeredCase } from '../case-store/documents';
 import { getContract } from '../contracts';
+import { resolveContractOwnerName } from '../contracts/owner-name';
 import { withPlatformParties } from '../contracts/platform-parties';
 import { credentialStatusAt } from '../credential-status';
 import { getFileStore, parseObjectKey, sha256Hex, type FileStore } from '../file-store';
@@ -47,6 +48,9 @@ export async function prepareDisclosure(tx: OrgTx, caseId: string, now: Date): P
   const stored = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
   const contract = stored && (await withPlatformParties(tx, stored));
   if (!contract || contract.contract_type !== 'lease' || contract.status !== 'draft') return fail('租賃契約書還在草稿時，才能送簽不動產說明書');
+  // 出租人沒有可用的核對姓名時不送簽，不用草稿上的其他名稱代替（#1286）。說明書先簽完租約才送得出去，所以這裡和租約的送簽前檢查同一個判斷
+  const ownerName = await resolveContractOwnerName(tx, contract);
+  if (ownerName && !ownerName.ok) return fail(ownerName.message);
   const { landlordName, landlordEmail, tenantName, tenantEmail } = contract.fields;
   if ([landlordName, landlordEmail, tenantName, tenantEmail].some((v) => v.trim() === '')) return fail('請先在租賃契約書填好出租人與承租人的姓名與 Email');
   if (hasProxyOwnerEmail([landlordEmail, tenantEmail])) return fail('出租人或承租人沒有可以收信的 Email，不動產說明書不能線上簽署');

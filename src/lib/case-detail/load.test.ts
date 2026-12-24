@@ -2,7 +2,6 @@ import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '../case-store/link-sql';
 import { pgliteDriver } from '../pg/drivers';
-import { establishDirect } from '../pg/established-test-kit';
 import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
@@ -16,6 +15,11 @@ import { readCaseDetail } from './load';
 // 合約欄位填寫的檢查不是這裡要測的：視為填齊，項目的狀態才由當事人與權源決定
 vi.mock('../contract-types', async (original) => ({ ...(await original<typeof import('../contract-types')>()), missingFieldsForSendOf: () => [] }));
 vi.mock('../ownership/send-facts', () => ({ loadLeasingAuthorityFacts: vi.fn(async () => undefined) }));
+// 屋主的契約姓名（#1286）也是送簽的條件，判斷在 contracts/owner-name（有自己的測試）。這裡視為有核對過的姓名
+vi.mock('../contracts/owner-name', async (original) => ({
+  ...(await original<typeof import('../contracts/owner-name')>()),
+  resolveContractOwnerName: vi.fn(async () => ({ ok: true, name: '王大明' })),
+}));
 
 // 新版案件詳情的資料庫讀取（#913）。以 app_rw 讀，RLS 生效：主辦組織看得到全部，別的組織看不到，案件成員只看到概況。
 
@@ -45,20 +49,6 @@ async function unit(tx: OrgTx): Promise<string> {
   const id = newUlid();
   await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), id, '臺北市大安區測試路 1 號']);
   return id;
-}
-
-let buildingSeq = 0;
-/** 已成立、主辦組織有已核對節點與送件的租賃單位：契約上的出租人有核對過的姓名（#1286），送簽不因姓名擋下。 */
-async function verifiedUnit(orgId: string): Promise<string> {
-  const anchorId = newUlid();
-  const unitId = newUlid();
-  await withTx({ kind: 'org', orgId }, async (tx) => {
-    await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [anchorId, unitId, '臺北市大安區測試路 1 號']);
-    buildingSeq += 1;
-    await tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, 'A', '02', '0021', String(40000 + buildingSeq), newUlid()]);
-  });
-  await establishDirect(db, orgId, anchorId);
-  return unitId;
 }
 
 async function newCase(tx: OrgTx, caseKind: string, extra: { state?: string; unitId?: string; businessType?: string; title?: string } = {}): Promise<string> {
@@ -512,9 +502,8 @@ describe('案件詳情的主要動作（#945）', () => {
   };
   /** method 是 null 時是剛建立、還沒選簽署方式的草稿（#1137）。 */
   const draftCase = async (method: 'online' | 'paper' | null = 'online') => {
-    const unitId = await verifiedUnit(orgA);
     const { caseId, contractId } = await inA(async (tx) => {
-      const caseId = await newCase(tx, 'lease', { unitId });
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
       const contractId = await contract(tx, caseId, 'lease');
       if (method) await setDraftSigningMethod(tx, contractId, method);
       return { caseId, contractId };

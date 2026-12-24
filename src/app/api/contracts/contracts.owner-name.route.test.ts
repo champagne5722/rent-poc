@@ -148,12 +148,14 @@ describe('業者主辦的契約：屋主那一方是屋主組織核對過的姓�
   /** 同一份申請再加一個屋主已核對的單位，送件姓名是 claimedOwner。業者自己那一列照 accept_mandate_request 的做法建立。 */
   async function addUnit(requestId: string, name: string, claimedOwner: string): Promise<void> {
     const ownerPropertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgB, claimedOwner });
+    const [{ rental_unit_id: unitId }] = await withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, async (tx) =>
+      (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [ownerPropertyId])).rows,
+    );
     await kit.asOwner(async (db) => {
-      const { rows } = await db.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [ownerPropertyId]);
-      await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [requestId, rows[0].rental_unit_id]);
+      await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [requestId, unitId]);
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
       try {
-        await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, '地址', $5)`, [newUlid(), kit.orgA, rows[0].rental_unit_id, name, requestId]);
+        await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, '地址', $5)`, [newUlid(), kit.orgA, unitId, name, requestId]);
       } finally {
         await db.query(`SELECT set_config('app.org_id', '', false)`);
       }
@@ -161,12 +163,12 @@ describe('業者主辦的契約：屋主那一方是屋主組織核對過的姓�
   }
 
   it('委託管理含多個租賃單位而核對的姓名不同：擋下送簽並列出各單位的姓名，線上與紙本相同', async () => {
-    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: OWNER, ownerName: VERIFIED, name: '大安一號' });
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: OWNER, ownerName: VERIFIED });
     await addUnit(g.requestId, '大安二號', '林美華');
     const id = await draft({ case_kind: 'management', request_id: g.requestId });
     // 委託人只能有一位：姓名不同時草稿的委託人先空著，不挑其中一個
     expect(await fieldsOf(id)).toMatchObject({ mandatorName: '' });
-    const message = '委託標的的屋主姓名不同：「大安一號」是林雅華，「大安二號」是林美華。一份契約只能有一位委託人，請分開建立案件';
+    const message = '委託標的的屋主姓名不同：「地址」是林雅華，「大安二號」是林美華。一份契約只能有一位委託人，請分開建立案件';
     for (const method of ['online', 'paper'] as const) {
       expect(await reasonsOf(id, method)).toContainEqual({ code: 'owner_name_mismatch', message });
     }
@@ -177,7 +179,7 @@ describe('業者主辦的契約：屋主那一方是屋主組織核對過的姓�
   });
 
   it('委託管理含多個租賃單位而核對的姓名相同：委託人是這個姓名，不因姓名擋下', async () => {
-    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: OWNER, ownerName: VERIFIED, name: '大安一號' });
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: OWNER, ownerName: VERIFIED });
     await addUnit(g.requestId, '大安二號', VERIFIED);
     const id = await draft({ case_kind: 'management', request_id: g.requestId });
     expect(await fieldsOf(id)).toMatchObject({ mandatorName: VERIFIED });
