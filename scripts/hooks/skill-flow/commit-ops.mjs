@@ -391,7 +391,7 @@ export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } =
     }
     if (j === 'or') chainHasOr = true;
     const placed = placement.place(st, words);
-    const { lead, first, isOpener, inCompound } = placed;
+    const { lead, first, inCompound } = placed;
     const li = words[lead.index] && commandName(words[lead.index].word) === 'builtin' ? lead.index + 1 : lead.index;
     const prog = commandName(words[li]?.word);
     const top = st.depth === 0 && !inCompound && !st.background && !st.pipeOut && !st.pipedFrom;

@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createBasisLineCheck, createOps, lookupAdr, mayCreateIssue } from './basis-line-checks.mjs';
 import { GithubUnavailable } from './check-lib.mjs';
-import { appendRecord, decisionLogPath, loadLogPath } from './lib.mjs';
+import { appendRecord, loadLogPath } from './lib.mjs';
 
 const mk = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 const git = (cwd, ...args) =>
