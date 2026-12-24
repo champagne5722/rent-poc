@@ -16,6 +16,12 @@
             "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/worktree-summary-hook.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; node \"$root/scripts/hooks/worktree-summary-hook.mjs\" 2>/dev/null; exit 0",
             "timeout": 10,
             "statusMessage": "檢查可清的工作資料夾"
+          },
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/test-tmp-sweep-hook.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; node \"$root/scripts/hooks/test-tmp-sweep-hook.mjs\" >/dev/null 2>&1; exit 0",
+            "timeout": 5,
+            "statusMessage": "啟動測試暫存清理"
           }
         ]
       },
