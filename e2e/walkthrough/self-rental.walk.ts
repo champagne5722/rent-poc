@@ -11,9 +11,12 @@ import {
   fromSnapshots,
   missingShots,
   renderWalkthroughSummary,
+  SANDBOX_QUOTA_NOTE,
+  sandboxQuotaExhausted,
   scrubWalkthroughText,
   selfRentalTimeoutMs,
   sharedListPage,
+  walkScope,
 } from '../../scripts/ci/demo-walkthrough-core.mjs';
 import { isTileUrl } from '../../scripts/ci/map-shots-core.mjs';
 import { newUserContext, signIn } from '../baseline/session';
@@ -51,6 +54,14 @@ const SCREENS = path.join(process.env.WALK_OUT ?? 'walkthrough-out', 'screens');
 const RESULTS_DIR = path.join(OUT, 'results');
 const OBSERVED = path.join(OUT, 'observed.jsonl');
 const DEMO = process.env.WALK_TARGET === 'demo';
+/**
+ * 這次走到哪裡（示範站 workflow 的手動輸入 until，經 WALK_UNTIL 傳入）。沒有設定時九步全走（本機照舊）。
+ * 走到送簽前：第 1 到 6 步。示範站只在送簽時建立點點簽的任務，所以這一種不對點點簽發任何請求。
+ */
+const SCOPE = walkScope(process.env.WALK_UNTIL);
+const BEFORE_SEND_REASON = '這次選「走到送簽前」：第 7 步送簽會在點點簽沙盒建立任務、用掉 1 份額度，第 7 到 9 步這次沒有執行';
+/** 送簽之後才拍得到的必備截圖：走到送簽前時不要求。九步全走時照舊全部要求。 */
+const AFTER_SEND_SHOTS = ['self-sent', 'self-sign-link-entry', 'self-active'];
 const OPERATOR_EMAIL = DEMO ? DEMO_OPERATOR_EMAIL : (process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com');
 const MAIN_TEST = '屋主自租：從登錄物件到雙方簽完';
 /** 結束前的收拾（示範站）：主測試的 afterEach 寫，彙整測試讀進摘要。主測試失敗時彙整在另一個 worker 跑，所以經檔案傳。 */
@@ -231,6 +242,7 @@ const on = (page: Page) => {
 };
 
 interface Walk {
+  skip(label: string, reason: string): void;
   step(label: string, mode: 'screen' | 'api', run: () => Promise<void>, options?: { shot?: boolean; shotId?: string; gap?: string; timeoutMs?: number; keepGoing?: boolean }): Promise<boolean>;
 }
 
@@ -275,7 +287,7 @@ test.afterEach(async () => {
       new Promise<string>((resolve) => (timer = setTimeout(resolve, CLEANUP_TIMEOUT_MS, `收拾超過 ${CLEANUP_TIMEOUT_MS / 1000} 秒沒有完成，請人工確認找租屋頁有沒有「${LISTING_TITLE}」`))),
     ]);
   } catch (error) {
-    line = `下架時發生錯誤：${String(error instanceof Error ? error.message : error).split('\n')[0]}`;
+    line = `下架時發生錯誤：${String(error instanceof Error ? error.message : error).split('\n')[0]}。請人工到找租屋頁確認「${LISTING_TITLE}」已下架`;
   }
   clearTimeout(timer);
   mkdirSync(OUT, { recursive: true });
@@ -406,8 +418,9 @@ test(MAIN_TEST, async ({ browser }) => {
     ], {
       label: '營運者判定通過',
       run: async () => {
-        const queue = await must<{ data: { items: Array<{ id: string; type: string; summary: { claimedKey?: { buildingNo: string } } }> } }>(deskPage, '讀審核台佇列', 'GET', '/api/desk/queue?status=open');
-        const item = queue.data.items.find((i) => i.type === 'leasing_authority' && new RegExp(`^0*${buildingNo}$`).test(i.summary.claimedKey?.buildingNo ?? ''));
+        const queue = await must<{ data: { items: Array<{ id: string; type: string; summary: { claimedKey?: { buildingNo: string }; claimantOrgName?: string } }> } }>(deskPage, '讀審核台佇列', 'GET', '/api/desk/queue?status=open');
+        // 只判定這次自己建的屋主組織送的項目：示範站的審核台有別人的待核對項目，建號可能相同
+        const item = queue.data.items.find((i) => i.type === 'leasing_authority' && i.summary.claimantOrgName === owner.orgName && new RegExp(`^0*${buildingNo}$`).test(i.summary.claimedKey?.buildingNo ?? ''));
         if (!item) throw new Error(`${deskMissingMessage(owner.orgName, queue.data.items.length)}（建號 ${buildingNo}）`);
         await must(deskPage, '營運者判定', 'POST', `/api/desk/ownership/${item.id}/decision`, {
           data: { key_match: true, holder_match: true, holder_masked: HOLDER_MASKED, reason: '測試資料：文件相符', roster: { printed_on: taipeiDate(-3), ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: HOLDER_MASKED, share_num: null, share_den: null, is_applicant: true }] } },
@@ -584,26 +597,64 @@ test(MAIN_TEST, async ({ browser }) => {
       },
     });
 
+    // 走到送簽前：第 7 到 9 步會用到點點簽沙盒的額度，這次不執行，記成「這次沒有執行」
+    if (SCOPE === 'before-send') {
+      for (const label of ['7. 送簽', '8. 簽署', '9. 案件頁：生效中']) b.skip(label, BEFORE_SEND_REASON);
+      return;
+    }
+
     // ---- 7. 確認送簽 ----
-    await screenGroup(b, [
+    /** 示範站的送簽回應是點點簽沙盒額度用完。 */
+    let sandboxQuota = false;
+    const sendSteps: Array<[label: string, run: () => Promise<void>, options?: { shotId?: string; timeoutMs?: number }]> = [
       ['7. 文件頁按「送簽」：確認視窗', async () => {
         await visit(on(ownerPage), `/contracts/${contractId}`);
         await ownerPage.getByRole('button', { name: '送簽', exact: true }).click();
         await expect(ownerPage.getByRole('alertdialog').getByRole('button', { name: '確認送簽' })).toBeVisible({ timeout: 30_000 });
       }],
       ['7. 按「確認送簽」：送出後的畫面', async () => {
+        // 示範站：讀送簽的回應，分辨點點簽沙盒額度用完（不是產品的問題）
+        const sendResponse = DEMO
+          ? ownerPage.waitForResponse((r) => new URL(r.url()).pathname === `/api/contracts/${contractId}/send` && r.request().method() === 'POST', { timeout: 120_000 })
+          : null;
         await ownerPage.getByRole('alertdialog').getByRole('button', { name: '確認送簽' }).click();
+        if (sendResponse) {
+          const res = await sendResponse;
+          if (sandboxQuotaExhausted(res.status(), await res.text().catch(() => ''))) {
+            sandboxQuota = true;
+            throw Object.assign(new Error(`送簽回應 ${res.status()}：點點簽沙盒回 403 over_task_usage`), { blocked: SANDBOX_QUOTA_NOTE });
+          }
+        }
         await expect.poll(() => caseState(ownerPage, caseId), { timeout: 60_000 }).toBe('signing');
         await expect(ownerPage.getByRole('alertdialog')).toHaveCount(0, { timeout: 30_000 });
         // 送簽成功後導到合約文件頁，頁面上的提示文字（src/app/contracts/[id]/(detail)/page.tsx 的 NOTICES.sent）
         await expect(ownerPage.getByRole('status').filter({ hasText: '已送簽，合約進入簽署流程，內容不能再修改' })).toBeVisible({ timeout: 30_000 });
       }, { shotId: 'self-sent' }],
-    ], {
-      label: '送簽',
-      run: async () => {
-        await must(ownerPage, '合約送簽', 'POST', `/api/contracts/${contractId}/send`);
-      },
-    });
+    ];
+    if (DEMO) {
+      // 示範站：一次執行只送簽一次。失敗時不用 API 接續（那等於再送一次），也不重試
+      let sendFailed = '';
+      for (const [label, run, options] of sendSteps) {
+        if (!(await b.step(label, 'screen', run, { shot: true, keepGoing: true, ...options }))) {
+          sendFailed = label;
+          break;
+        }
+      }
+      // 畫面的檢查沒過、但送簽其實成功（案件已在簽署中）時，照常往下走；送簽沒成功時，後面的步驟不執行
+      const signing = sendFailed && !sandboxQuota ? (await caseState(ownerPage, caseId).catch(() => '')) === 'signing' : !sendFailed;
+      if (!signing) {
+        const reason = sandboxQuota ? SANDBOX_QUOTA_NOTE : `第 7 步「${sendFailed}」沒有成功，一次執行只送簽一次，這次不重送`;
+        for (const label of ['8. 簽署', '9. 案件頁：生效中']) b.skip(label, reason);
+        return;
+      }
+    } else {
+      await screenGroup(b, sendSteps, {
+        label: '送簽',
+        run: async () => {
+          await must(ownerPage, '合約送簽', 'POST', `/api/contracts/${contractId}/send`);
+        },
+      });
+    }
 
     // ---- 8. 兩位簽署人簽完 ----
     const signLink = () => ownerPage.getByRole('button', { name: /^取得.+的簽署連結$/ });
@@ -660,11 +711,14 @@ test('屋主自租：彙整摘要，每一步都通過，截圖都在', async ()
   // 這次實際建的名稱：主測試寫的 run.json；沒有時才用這個行程的名稱（主測試在建資料前就停了）
   const run = (existsSync(RUN_FILE) ? JSON.parse(readFileSync(RUN_FILE, 'utf8')) : {}) as Partial<Record<'propertyName' | 'listingTitle' | 'tenantName' | 'reviewDate', string>>;
   const names = { propertyName: run.propertyName ?? PROPERTY_NAME, listingTitle: run.listingTitle ?? LISTING_TITLE, tenantName: run.tenantName ?? TENANT.name, reviewDate: run.reviewDate ?? REVIEW_DATE() };
+  // 走到送簽前時，送簽之後的必備截圖不要求；九步全走時照舊全部要求
+  const requiredShots = SCOPE === 'before-send' ? REQUIRED.filter((r) => !AFTER_SEND_SHOTS.includes(r.id)) : REQUIRED;
   const notes = DEMO
     ? [
+        SCOPE === 'before-send' ? '這次選「走到送簽前」：沒有送簽，沒有對點點簽發任何請求，沒有用沙盒額度' : '這次選「九步全走」：送簽一次，用 1 份點點簽沙盒額度（往回算 24 小時 20 份）',
         `第 6 步交付契約全文的日期填 4 天前（${names.reviewDate}）：只限這次走查自己建的假資料，審閱期滿 3 日才能送簽的規則沒有修改也沒有繞過`,
         `資料：物件「${names.propertyName}」、刊登「${names.listingTitle}」與承租人「${names.tenantName}」都是這次新建的假資料，email 只用 example.com；沒有改動或刪除示範站既有的資料，也沒有用既有的草稿`,
-        '地圖用示範站真的圖資；簽署在點點簽沙盒，用 Quick Sign 代替簽署人操作點點簽的畫面',
+        SCOPE === 'before-send' ? '地圖用示範站真的圖資' : '地圖用示範站真的圖資；簽署在點點簽沙盒，用 Quick Sign 代替簽署人操作點點簽的畫面',
         '截圖：審核台與找租屋頁是共用清單，只拍自己那一列或那張卡；找不到時內容區整塊遮住。失敗步驟的畫面原文只取頁面標題與回饋訊息',
         `結束前的收拾：${existsSync(CLEANUP) ? readFileSync(CLEANUP, 'utf8') : `沒有紀錄（主測試沒有跑到收拾那一段），請到找租屋頁確認「${names.listingTitle}」已下架`}`,
       ]
@@ -674,7 +728,7 @@ test('屋主自租：彙整摘要，每一步都通過，截圖都在', async ()
     commit: process.env.WALK_COMMIT?.slice(0, 9) ?? process.env.GITHUB_SHA?.slice(0, 9) ?? '',
     title: '屋主自租走查：從登錄物件到雙方簽完',
     businesses: [BUSINESS],
-    requiredShots: REQUIRED,
+    requiredShots,
     notes,
   });
   if (observed.length > 0) summary += `\n### 畫面觀察\n\n${observed.map((o) => `- ${o.step}：${o.text.replaceAll('|', '\\|')}`).join('\n')}\n`;
@@ -684,5 +738,5 @@ test('屋主自租：彙整摘要，每一步都通過，截圖都在', async ()
   const failed = all.steps().filter((s: { ok: boolean }) => !s.ok).map((s: { n: number; label: string }) => `第 ${s.n} 步「${s.label}」`);
   expect(all.businesses().length, '屋主自租有執行').toBe(1);
   expect(failed, '失敗的步驟').toEqual([]);
-  expect(missingShots(all.steps(), REQUIRED, [BUSINESS]).map((m: { description: string }) => m.description), '缺少的截圖').toEqual([]);
+  expect(missingShots(all.steps(), requiredShots, [BUSINESS]).map((m: { description: string }) => m.description), '缺少的截圖').toEqual([]);
 });

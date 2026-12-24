@@ -1,7 +1,11 @@
 # 示範站走查（#1278 示範站那一段）：對真的示範站走一次屋主自租，從登錄物件到雙方簽完，每一步留截圖並上傳。
 # 和 walkthrough.yml 的差別：那一支在執行機上用 PR 當下的程式起站、簽署走 mock；這一支連到示範站，簽署走點點簽沙盒（Quick Sign），地圖用真的圖資。
-# 啟動方式只有手動，而且只在 demo 分支有效（Workload Identity 只接受 refs/heads/demo，見 docs/deployment.md）：
-#   gh workflow run demo-walkthrough.yml --ref demo
+# 啟動方式只有手動，而且只在 demo 分支有效（Workload Identity 只接受 refs/heads/demo，見 docs/deployment.md）。手動輸入 until 選這次走到哪裡：
+#   走到送簽前（預設，第 1 到 6 步，不對點點簽發任何請求，不用沙盒額度）：
+#     gh workflow run demo-walkthrough.yml --ref demo
+#   九步全走（送簽一次，用 1 份點點簽沙盒額度；沙盒上限是往回算 24 小時 20 份）：
+#     gh workflow run demo-walkthrough.yml --ref demo -f until=九步全走（用 1 份點點簽額度）
+# 示範站只在送簽（第 7 步）才建立點點簽的任務。一次執行最多送簽一次，失敗不重送；沙盒額度用完時摘要寫明「不是產品的問題」。
 # 在其他分支啟動時，refuse 工作明確失敗，walk 工作不執行，不登入 GCP，不讀密碼。
 # 登入 GCP 與讀驗證用密碼的做法照 demo-acceptance.yml：Workload Identity Federation 加 Secret Manager 的 demo-verify-auth-password，
 # 不使用 GitHub secret，不新增憑證或權限。版本用同一個部署用 service account 讀 Cloud Run 服務的映像標籤（gcloud run services describe）。
@@ -16,6 +20,14 @@ name: demo-walkthrough
 
 on:
   workflow_dispatch:
+    inputs:
+      until:
+        description: '這次走到哪裡'
+        type: choice
+        default: 走到送簽前（第 1 到 6 步，不用點點簽額度）
+        options:
+          - 走到送簽前（第 1 到 6 步，不用點點簽額度）
+          - 九步全走（用 1 份點點簽額度）
 
 permissions:
   contents: read
@@ -84,6 +96,8 @@ jobs:
         run: npx playwright test --project walkthrough --grep "屋主自租" --trace off
         env:
           WALK_TARGET: demo
+          # 手動輸入經環境變數傳入，不直接展開在指令裡
+          WALK_UNTIL: ${{ inputs.until }}
           WALK_OUT: walkthrough-out
           WALK_COMMIT: ${{ github.sha }}
           BASE_URL: https://rent-poc-demo-${{ vars.GCP_PROJECT_NUMBER }}.asia-east1.run.app

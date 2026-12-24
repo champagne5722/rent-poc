@@ -459,7 +459,7 @@ test('sharedListPage：審核台清單與前台的找租屋清單是共用清單
   assert.equal(sharedListPage('not a url'), null);
 });
 
-test('cachedReader：60 秒內重用上一次讀到的值，不重讀；過期才重讀；讀失敗記「讀不到」，下一次再試', async () => {
+test('cachedReader：60 秒內重用上一次的結果，讀失敗的「讀不到」也重用 60 秒（gcloud 一直逾時時不每一步多等）；過期才重讀', async () => {
   let t = 0;
   let calls = 0;
   const values = ['aaaaaaaaa', new Error('x'), 'bbbbbbbbb'];
@@ -475,8 +475,11 @@ test('cachedReader：60 秒內重用上一次讀到的值，不重讀；過期�
   assert.equal(calls, 1);
   t = 61_000;
   assert.equal(await read(), '讀不到');
-  t = 62_000;
-  assert.equal(await read(), 'bbbbbbbbb', '讀不到不快取');
+  t = 100_000;
+  assert.equal(await read(), '讀不到', '讀失敗也重用，不重讀');
+  assert.equal(calls, 2);
+  t = 122_000;
+  assert.equal(await read(), 'bbbbbbbbb');
   assert.equal(calls, 3);
 });
 
@@ -490,4 +493,74 @@ test('deskMissingMessage：找不到自己那一筆時寫明清單筆數，到�
 
 test('結束前的收拾有自己的上限：2 分鐘', () => {
   assert.equal(CLEANUP_TIMEOUT_MS, 120_000);
+});
+
+// ---- PR 1442 第二輪：分段執行、沙盒額度用完 ----
+import { SANDBOX_QUOTA_NOTE, sandboxQuotaExhausted, walkScope } from './demo-walkthrough-core.mjs';
+
+test('walkScope：兩個選項對到走到送簽前與九步全走；沒有設定時九步全走（本機）；其他值明確失敗', () => {
+  assert.equal(walkScope('走到送簽前（第 1 到 6 步，不用點點簽額度）'), 'before-send');
+  assert.equal(walkScope('九步全走（用 1 份點點簽額度）'), 'all');
+  assert.equal(walkScope(undefined), 'all');
+  assert.equal(walkScope(''), 'all');
+  assert.throws(() => walkScope('全部'), /WALK_UNTIL/);
+});
+
+test('sandboxQuotaExhausted：送簽回 502 而且帶點點簽的 over_task_usage 才算額度用完；其他失敗不算', () => {
+  const body = '{"error":"點點簽 API /v1/sign_tasks 失敗（403）：{\\"error_code\\":403032,\\"error_message\\":\\"over task usage\\",\\"error_key\\":\\"over_task_usage\\"}"}';
+  assert.equal(sandboxQuotaExhausted(502, body), true);
+  assert.equal(sandboxQuotaExhausted(502, '{"error":"點點簽 API /v1/sign_tasks 失敗（500）"}'), false);
+  assert.equal(sandboxQuotaExhausted(400, '{"error":"請先記錄交付日"}'), false);
+  assert.equal(sandboxQuotaExhausted(200, 'over_task_usage'), false);
+  assert.match(SANDBOX_QUOTA_NOTE, /點點簽沙盒額度用完，不是產品的問題/);
+  assert.match(SANDBOX_QUOTA_NOTE, /往回算 24 小時 20 份/);
+  assert.match(SANDBOX_QUOTA_NOTE, /請等額度恢復後再跑/);
+});
+
+test('recorder 的 skip：沒有執行的步驟記成「這次沒有執行」並寫原因，不算失敗，不要求截圖', async () => {
+  const { shoot, taken } = shooter();
+  const rec = createRecorder({ shoot, businesses: [{ key: 'self_rental', label: '屋主自租' }] });
+  await rec.business('self_rental', async (b) => {
+    await b.step('6. 草稿', 'screen', async () => {}, { shot: true, shotId: 'draft' });
+    b.skip('7. 送簽', '這次選走到送簽前');
+    b.skip('8. 簽署', '這次選走到送簽前');
+  });
+  const steps = rec.steps();
+  assert.deepEqual(steps.map((s) => [s.n, s.skipped ?? false]), [[1, false], [2, true], [3, true]]);
+  assert.equal(rec.businesses()[0].ok, true);
+  assert.equal(taken.length, 1);
+  assert.deepEqual(missingShots(steps, [{ id: 'draft', business: 'self_rental', description: '草稿' }], [{ key: 'self_rental', label: '屋主自租' }]), []);
+  const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'x', title: 't', businesses: [{ key: 'self_rental', label: '屋主自租' }], requiredShots: [] });
+  assert.match(md, /\| 屋主自租 \| 通過 \| 有執行的 1 步都通過；2 步這次沒有執行 \|/);
+  assert.match(md, /\| 2\. 7\. 送簽 \| 畫面 \| 這次沒有執行 \|/);
+  assert.match(md, /### 這次沒有執行的步驟\n\n- 屋主自租：2\. 7\. 送簽（這次選走到送簽前）/);
+});
+
+test('步驟丟出帶 blocked 的錯誤：記成沒有走完，摘要寫原因（例如沙盒額度用完），不寫成產品失敗', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot, businesses: [{ key: 'self_rental', label: '屋主自租' }] });
+  await rec.business('self_rental', async (b) => {
+    await b.step('7. 確認送簽', 'screen', async () => {
+      throw Object.assign(new Error('送簽回應 502'), { blocked: SANDBOX_QUOTA_NOTE });
+    }, { keepGoing: true });
+    b.skip('8. 簽署', '第 7 步送簽沒有成功，這次不再送簽');
+  });
+  const [step] = rec.steps();
+  assert.equal(step.ok, false);
+  assert.equal(step.blocked, SANDBOX_QUOTA_NOTE);
+  const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'x', title: 't', businesses: [{ key: 'self_rental', label: '屋主自租' }], requiredShots: [] });
+  assert.match(md, /\| 屋主自租 \| 沒有走完 \| 停在第 1 步「7\. 確認送簽」：點點簽沙盒額度用完，不是產品的問題/);
+  assert.match(md, /\| 1\. 7\. 確認送簽 \| 畫面 \| 沒有走完：點點簽沙盒額度用完 \|/);
+  assert.doesNotMatch(md, /\| 屋主自租 \| 失敗 \|/);
+});
+
+test('沒有 skip 也沒有 blocked 時摘要照舊（九步全走與本機的判斷不變）', async () => {
+  const { shoot } = shooter();
+  const rec = createRecorder({ shoot });
+  await rec.business('lease', async (b) => {
+    await b.step('一', 'screen', async () => {});
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'x' });
+  assert.match(md, /\| 租賃 \| 通過 \| 走到合約生效 \|/);
+  assert.doesNotMatch(md, /沒有執行|沒有走完/);
 });

@@ -127,22 +127,49 @@ export function sharedListPage(url) {
 }
 
 /**
- * 讀網站版本，maxAgeMs 內重用上一次讀到的值，不每一步都呼叫 gcloud。讀失敗回「讀不到」而且不快取，下一次再試。
+ * 讀網站版本，maxAgeMs 內重用上一次的結果，不每一步都呼叫 gcloud。讀失敗回「讀不到」，同樣重用 maxAgeMs：
+ * gcloud 一直逾時時，不讓每一步都多等一次逾時。
  * 代價：版本改變最多晚 maxAgeMs 才看得到，受影響的步驟可能標晚一步。
  */
 export function cachedReader(read, { maxAgeMs = 60_000, now = Date.now } = {}) {
   let cached = null;
   return async () => {
     if (cached && now() - cached.at < maxAgeMs) return cached.value;
+    let value;
     try {
-      const value = await read();
-      cached = { value, at: now() };
-      return value;
+      value = await read();
     } catch {
-      cached = null;
-      return '讀不到';
+      value = '讀不到';
     }
+    cached = { value, at: now() };
+    return value;
   };
+}
+
+/** 示範站走查這次走到哪裡（workflow 的手動輸入 until，經環境變數 WALK_UNTIL 傳入）。文字和 demo-walkthrough.yml 的選項相同。 */
+export const WALK_SCOPE_OPTIONS = {
+  'before-send': '走到送簽前（第 1 到 6 步，不用點點簽額度）',
+  all: '九步全走（用 1 份點點簽額度）',
+};
+
+/** WALK_UNTIL 轉成 before-send 或 all。沒有設定時九步全走（本機走查）。不認得的值明確失敗，不猜。 */
+export function walkScope(value) {
+  if (!value) return 'all';
+  const found = Object.entries(WALK_SCOPE_OPTIONS).find(([, label]) => label === value);
+  if (!found) throw new Error(`WALK_UNTIL 只能是「${Object.values(WALK_SCOPE_OPTIONS).join('」或「')}」`);
+  return found[0];
+}
+
+/** 點點簽沙盒額度用完時摘要寫的話。額度的規則見協調者 2026-12-24 的通知（執行 51590234841）。 */
+export const SANDBOX_QUOTA_NOTE = '點點簽沙盒額度用完，不是產品的問題：沙盒的上限是往回算 24 小時 20 份，請等額度恢復後再跑';
+
+/**
+ * 送簽（POST /api/contracts/<id>/send）的回應是不是點點簽沙盒額度用完。
+ * 點點簽建任務回 403 over_task_usage（error_code 403032）；產品把服務商的錯誤轉成 502，訊息帶原文
+ * （src/lib/dottedsign.ts 的 dsRequest、src/lib/signing-module/module.ts 的 signingErrorResponse）。
+ */
+export function sandboxQuotaExhausted(status, text) {
+  return status === 502 && /over_task_usage|403032/.test(String(text));
 }
 
 const REQUEST_METHODS = ['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head'];
@@ -251,6 +278,8 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
           const first = String(error instanceof Error ? error.message : error).split('\n')[0];
           const failShot = await takeShot(key, n, `${label}-失敗`);
           const step = await extras({ business: key, n, label, mode, ok: false, detail: clean(first), shot: failShot, shotExpected: true, shotId: null, gap, ms: Date.now() - started });
+          // 不是產品的問題而沒有走完（例如點點簽沙盒額度用完）：錯誤帶 blocked 說明，摘要照它寫，不寫成產品失敗
+          if (typeof error?.blocked === 'string') step.blocked = clean(error.blocked);
           steps.push(step);
           record.ok = false;
           record.stoppedAt ??= step;
@@ -269,6 +298,12 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
         steps.push(await extras({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotExpected: shot, shotId, gap, ms: Date.now() - started }));
         publish(false);
         return true;
+      },
+      /** 這次沒有執行的步驟：記下原因，不算失敗，不要求截圖。 */
+      skip(label, reason) {
+        n += 1;
+        steps.push({ business: key, n, label, mode: 'screen', ok: true, skipped: true, detail: clean(reason), shot: null, shotExpected: false, shotId: null, gap: null, ms: 0 });
+        publish(false);
       },
     };
     try {
@@ -340,9 +375,13 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
     const b = done.get(key);
     if (!b) lines.push(`| ${label} | 未執行 | |`);
     else if (b.ok) {
-      const api = recorder.steps().filter((x) => x.business === key && x.gap).length;
-      lines.push(`| ${label} | 通過 | 走到合約生效${api > 0 ? `（${api} 步用 API 代替）` : ''} |`);
+      const mine = recorder.steps().filter((x) => x.business === key);
+      const api = mine.filter((x) => x.gap).length;
+      const skipped = mine.filter((x) => x.skipped).length;
+      const reached = skipped > 0 ? `有執行的 ${mine.length - skipped} 步都通過；${skipped} 步這次沒有執行` : '走到合約生效';
+      lines.push(`| ${label} | 通過 | ${reached}${api > 0 ? `（${api} 步用 API 代替）` : ''} |`);
     }
+    else if (b.stoppedAt.blocked) lines.push(`| ${label} | 沒有走完 | 停在第 ${b.stoppedAt.n} 步「${cell(b.stoppedAt.label)}」：${cell(b.stoppedAt.blocked)}（${cell(b.stoppedAt.detail)}） |`);
     else lines.push(`| ${label} | 失敗 | 停在第 ${b.stoppedAt.n} 步「${cell(b.stoppedAt.label)}」（${b.stoppedAt.mode}）：${cell(b.stoppedAt.detail)} |`);
   }
   const versioned = recorder.steps().some((s) => 'version' in s);
@@ -360,13 +399,19 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
       version = ` ${cell(s.version ?? '')}${changed ? '（版本改變）' : ''} |`;
       if (known) previous = s.version;
     }
-    lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${s.ok ? '通過' : '失敗'} | ${s.shot ?? ''} |${version}`);
+    const result = s.skipped ? '這次沒有執行' : s.blocked ? `沒有走完：${cell(s.blocked.split('，')[0])}` : s.ok ? '通過' : '失敗';
+    lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${result} | ${s.shot ?? ''} |${version}`);
   }
   if (versioned) {
     const first = recorder.steps().find((s) => isKnownVersion(s.version))?.version ?? '讀不到';
     lines.push('', '### 示範站版本', '', `- 開始時：${cell(first)}`);
     if (changes.length === 0) lines.push('- 途中沒有改變');
     for (const { s, from } of changes) lines.push(`- 第 ${s.n} 步「${cell(s.label)}」：${cell(from)} 變成 ${cell(s.version)}，這一步受影響`);
+  }
+  const notRun = recorder.steps().filter((s) => s.skipped);
+  if (notRun.length > 0) {
+    lines.push('', '### 這次沒有執行的步驟', '');
+    for (const s of notRun) lines.push(`- ${businesses.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.detail)}）`);
   }
   const stuck = recorder.steps().filter((s) => !s.ok && s.screenText);
   if (stuck.length > 0) {

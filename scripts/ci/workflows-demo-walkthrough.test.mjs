@@ -78,7 +78,9 @@ test('示範站走查：只跑屋主自租，對象是示範站，網址只寫�
 
 test('示範站走查：程式用 demo 分支自己的版本（第 13 項的結論：不加改用 dev 的輸入）', async () => {
   const text = code(await read(WORKFLOW));
-  assert.doesNotMatch(text, /^\s{4}inputs:/m, '沒有輸入');
+  // 唯一的輸入是這次走到哪裡（until），沒有選分支或版本的輸入
+  const inputs = [...text.matchAll(/^\s{6}([\w-]+):\n\s{8}description:/gm)].map((m) => m[1]);
+  assert.deepEqual(inputs, ['until']);
   assert.doesNotMatch(text, /actions\/checkout@v\d+\n\s+with:\n\s+ref:/, 'checkout 不指定別的分支');
   assert.doesNotMatch(text, /refs\/heads\/dev|--ref dev|ref: dev/);
 });
@@ -137,7 +139,10 @@ test('示範站走查：第一層保護的標頭只給示範站，page.request �
 
 test('第 8 步：取得簽署連結不是 200 時記下回饋、等一下再按，不直接失敗', async () => {
   const target = code(await read('e2e/walkthrough/target-demo.ts'));
-  const loop = target.slice(target.indexOf('async signContractOnScreen'), target.indexOf('async version'));
+  const start = target.indexOf('async signContractOnScreen');
+  const end = target.indexOf('async completeDocument', start);
+  assert.ok(start >= 0 && end > start, '擷取範圍的頭尾都要找得到');
+  const loop = target.slice(start, end);
   assert.match(loop, /signLinkOutcome\(/);
   assert.doesNotMatch(loop, /res\.status\(\) !== 200[^\n]*throw/);
 });
@@ -201,4 +206,53 @@ test('文件寫明示範站走查與啟動方式', async () => {
   assert.match(deploy, /gh workflow run demo-walkthrough\.yml --ref demo/);
   const implementing = await read('docs/agents/implementing.md');
   assert.match(implementing, /demo-walkthrough/);
+});
+
+// ---- PR 1442 第二輪：分段執行、沙盒額度用完、小修 ----
+
+test('示範站走查：手動輸入選走到哪裡，兩個選項和程式的對照一致，預設走到送簽前；輸入經環境變數傳入', async () => {
+  const text = code(await read(WORKFLOW));
+  const { WALK_SCOPE_OPTIONS } = await import('./demo-walkthrough-core.mjs');
+  assert.match(text, /^\s{4}inputs:\n\s{6}until:\n/m);
+  assert.match(text, /^\s{8}type: choice$/m);
+  assert.ok(text.includes(`        default: ${WALK_SCOPE_OPTIONS['before-send']}\n`), '預設是走到送簽前');
+  for (const label of Object.values(WALK_SCOPE_OPTIONS)) assert.ok(text.includes(`          - ${label}\n`), label);
+  assert.match(text, /^\s{10}WALK_UNTIL: \$\{\{ inputs\.until \}\}$/m);
+  const run = text.match(/run: (npx playwright test[^\n]*)/)[1];
+  assert.doesNotMatch(run, /\$\{\{/, '輸入不得直接展開在指令裡');
+});
+
+test('文件與 workflow 檔頭寫出兩種啟動方式的完整指令', async () => {
+  const { WALK_SCOPE_OPTIONS } = await import('./demo-walkthrough-core.mjs');
+  for (const path of ['docs/deployment.md', WORKFLOW]) {
+    const text = await read(path);
+    assert.ok(text.includes('gh workflow run demo-walkthrough.yml --ref demo'), `${path}：走到送簽前`);
+    assert.ok(text.includes(`gh workflow run demo-walkthrough.yml --ref demo -f until=${WALK_SCOPE_OPTIONS.all}`), `${path}：九步全走`);
+  }
+});
+
+test('走到送簽前：第 7 到 9 步不執行，記成「這次沒有執行」；必備截圖只算有執行的步驟；九步全走時照舊全部要求', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /walkScope\(process\.env\.WALK_UNTIL\)/);
+  assert.match(walk, /if \(SCOPE === 'before-send'\) \{[\s\S]*?b\.skip\([\s\S]*?return;/);
+  assert.match(walk, /SCOPE === 'before-send' \? REQUIRED\.filter\(/);
+});
+
+test('九步全走：送簽在示範站只按一次，失敗不用 API 重送；沙盒額度用完標成不是產品的問題，後面的步驟不執行', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /sandboxQuotaExhausted\(/);
+  assert.match(walk, /blocked: SANDBOX_QUOTA_NOTE/);
+  // 示範站的送簽不經 screenGroup（它失敗時會用 API 接續，等於再送一次）
+  const demoSend = walk.slice(walk.indexOf('if (DEMO) {', walk.indexOf('---- 7.')), walk.indexOf('---- 8.'));
+  assert.doesNotMatch(demoSend.slice(0, demoSend.indexOf('} else')), /screenGroup|\/send`/);
+});
+
+test('用 API 接續判定出租權源時，只判定這次自己建的屋主組織送的項目', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /i\.type === 'leasing_authority' && i\.summary\.claimantOrgName === owner\.orgName &&/);
+});
+
+test('收拾拋出例外時，紀錄寫刊登名稱並請人工確認', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /line = `下架時發生錯誤：[^`]*請人工到找租屋頁確認「\$\{LISTING_TITLE\}」已下架`/);
 });
