@@ -49,7 +49,7 @@ function missingSubleaseFields(f: SubleaseContractFields): string[] {
   missing.push(...masterLeaseTermIssues(f));
   // 現況確認附件必附時，附件沒填完列入缺漏（MIL-71）
   if (statusAnnexRequired(f.routing, 'sublease', f)) missing.push(...statusAnnexIssues(f.statusAnnex));
-  // 範本 v4 起的附件一（#1318）：沒填完的項目列入缺漏，連到附件頁（contract-doc/send-plan.ts）
+  // 範本 v4 起的附件一（#1318）：沒填完的項目列入缺漏。連到附件頁要等新的填寫畫面（contract-doc/send-plan.ts 目前只連包租的附件頁）
   if (usesSubleaseConditionAnnex(f)) missing.push(...conditionAnnexIssues(f.conditionAnnex, 'sublease'));
   return missing;
 }

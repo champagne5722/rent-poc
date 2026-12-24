@@ -89,6 +89,7 @@ export async function masterLeaseConditionAnnexFor(tx: OrgTx, sublease: Contract
   const masterContractId = rows[0]?.contract_id;
   if (!masterContractId) return null;
   const master = await getContract(tx, masterContractId);
-  if (master?.contract_type !== 'master_lease' || !master.fields.conditionAnnex) return null;
+  // 包租範本 v3 以下沒有附件一，欄位裡殘留的內容也不帶
+  if (master?.contract_type !== 'master_lease' || !usesConditionAnnex(master.fields) || !master.fields.conditionAnnex) return null;
   return { masterContractId, annex: subleaseConditionAnnexOf(master.fields.conditionAnnex, contractEquipmentAnnex(sublease.fields as EquipmentAnnexSnapshot)) };
 }

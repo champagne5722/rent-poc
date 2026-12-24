@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canonical, withDeviations } from '../official-forms/verbatim-kit';
-import { blankConditionAnnex, conditionAnnexDateLine, conditionAnnexIssueList, conditionAnnexIssues, renderConditionAnnex, subleaseConditionAnnexOf, type ConditionAnnex } from './index';
+import { blankConditionAnnex, conditionAnnexDateLine, conditionAnnexIssueList, conditionAnnexIssues, conditionAnnexSigningDateLine, renderConditionAnnex, subleaseConditionAnnexOf, type ConditionAnnex } from './index';
 import { OFFICIAL_CONDITION_ITEMS } from './official.fixture';
 import {
   CONDITION_ANNEX_VARIANT_DIFFERENCES,
@@ -11,6 +11,7 @@ import {
   OFFICIAL_SUBLEASE_CONDITION_DATE_LINE,
   OFFICIAL_SUBLEASE_CONDITION_ITEMS,
   OFFICIAL_SUBLEASE_CONDITION_SIGNERS,
+  OFFICIAL_SUBLEASE_CONDITION_SIGNING_DATE,
 } from './sublease-official.fixture';
 
 // 住宅轉租契約書附件一「租賃標的現況確認書」（#1318）。接縫是 master-lease-annex 的公開函式，變體是 sublease。
@@ -31,6 +32,11 @@ describe('轉租附件一對得回轉租公告的原文', () => {
   it('表頭與簽章欄照公告：包租業、租賃住宅管理人員、承租人三方', () => {
     expect(canonical(conditionAnnexDateLine(blankConditionAnnex(), 'sublease'))).toBe(canonical(OFFICIAL_SUBLEASE_CONDITION_DATE_LINE));
     expect(SUBLEASE_CONDITION_ANNEX_SIGNERS).toEqual(OFFICIAL_SUBLEASE_CONDITION_SIGNERS);
+    // 紙本印公告的簽章日期；線上的寫法是登記的差異
+    expect(canonical(conditionAnnexSigningDateLine('paper'))).toBe(canonical(OFFICIAL_SUBLEASE_CONDITION_SIGNING_DATE));
+    const online = SUBLEASE_CONDITION_ANNEX_DEVIATIONS.find((d) => d.where === '附件一簽署欄（線上簽署）')!;
+    expect(canonical(online.official)).toBe(canonical(OFFICIAL_SUBLEASE_CONDITION_SIGNING_DATE));
+    expect(conditionAnnexSigningDateLine('online')).toBe(online.ours);
   });
 
   it('差異清單的每一條都對得到官方原文（清單過期時失敗）', () => {
