@@ -17,6 +17,7 @@ import { POST as send } from './[id]/send/route';
 import { GET as getCase } from '../cases/[id]/route';
 import { GET as getCaseItems } from '../cases/[id]/mandate-items/route';
 import { PUT as putMandatorContact } from '../cases/[id]/mandator-contact/route';
+import { MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { POST } from './route';
 import { deliverDraft, DELIVERED_LONG_AGO } from './review-delivery-test-kit';
 import { POST as deliver } from './[id]/review-delivery/route';
@@ -74,10 +75,10 @@ function actAsPractice(): void {
 
 const MANDATOR_CONTACT = { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' };
 
-/** 委託人（王先生）自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二）。填完換回業者的身分。 */
+/** 委託人（王先生）自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二），並選電子通知的同意（#1321）。填完換回業者的身分。 */
 async function mandatorFills(caseId: string, contact: typeof MANDATOR_CONTACT = MANDATOR_CONTACT): Promise<Response> {
   actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
-  const res = await putMandatorContact(req('PUT', contact), ctx(caseId));
+  const res = await putMandatorContact(req('PUT', { ...contact, electronicNotice: { email: true, platform: false, textVersion: MANDATOR_NOTICE_TEXT_VERSION } }), ctx(caseId));
   actAsPractice();
   return res;
 }
@@ -237,6 +238,18 @@ describe('送簽到完成', () => {
     ];
     expect((await putContract(req('PUT', { signature_fields: signatureFields }), ctx(id))).status).toBe(200);
   }
+
+  it('委託人填了聯絡資料、還沒選電子通知（#1321）：送簽被擋下，寫明在等委託人；業者代勾的不算', async () => {
+    const { id, caseId, propertyId } = await ready({ mandatorFills: false });
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
+    expect((await putMandatorContact(req('PUT', MANDATOR_CONTACT), ctx(caseId))).status).toBe(200);
+    actAsPractice();
+    const forged = { fields: { ...fillBody(propertyId).fields, managementTerms: { ...fillBody(propertyId).fields.managementTerms, electronicNotice: { mandator: { email: true, platform: true } } } } };
+    expect((await putContract(req('PUT', forged), ctx(id))).status).toBe(200);
+    const { res, check } = await checkThenSend(id);
+    expect((await json(res)).code).toBe('mandator_contact_required');
+    expect(check.reasons).toContainEqual({ code: 'mandator_contact_required', message: '委託人還沒選是否同意以電子方式收受通知，正在等委託人選擇', field: '委託人的電子通知同意' });
+  });
 
   it('委託人還沒填戶籍地址、通訊地址與電話：送簽被擋下，原因碼指出要請委託人填（業者填不了）', async () => {
     const { id } = await ready({ mandatorFills: false });

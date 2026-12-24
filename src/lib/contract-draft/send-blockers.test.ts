@@ -129,6 +129,18 @@ describe('localDraftReasons', () => {
     const paper = localDraftReasons({ contract: lease(), mandateItems: null, method: 'paper', pages: null, now: new Date() });
     expect(paper.some((r) => r.code.startsWith('review_'))).toBe(false);
   });
+  it('委託人還沒選電子通知（#1321）：寫明在等委託人，排在記錄交付日之前；沒有連結，唯讀列標記', () => {
+    const fields = { ...NOTICE_FIELDS_V5, managementTerms: { ...NOTICE_FIELDS_V5.managementTerms, electronicNotice: { mandator: { email: true, platform: true } } } };
+    const contract = { ...lease(), contract_type: 'management', fields } as unknown as Contract;
+    const local = localDraftReasons({ contract, mandateItems: NOTICE_ITEMS, method: 'online', pages: null, now: new Date() });
+    const notice = local.findIndex((r) => r.field === '委託人的電子通知同意');
+    expect(local[notice]).toEqual({ code: 'mandator_contact_required', message: '委託人還沒選是否同意以電子方式收受通知，正在等委託人選擇', field: '委託人的電子通知同意' });
+    expect(notice).toBeLessThan(local.findIndex((r) => r.code === 'review_not_delivered'));
+    const { items, anchors } = mergeDraftBlockers({ contract, mandateItems: NOTICE_ITEMS, caseId: 'CASE1', check: null, local });
+    const item = items.find((i) => i.text.startsWith('委託人還沒選'))!;
+    expect([item.href, item.owner]).toEqual([null, null]);
+    expect(anchors.has('r-mc-notice')).toBe(true);
+  });
   it('席位沒有簽名框：signature_field_missing', () => {
     const reasons = localDraftReasons({ contract: lease({}, { routing: undefined }), mandateItems: null, method: 'online', pages: null, now: new Date() });
     expect(reasons.filter((r) => r.code === 'signature_field_missing').map((r) => r.message)).toEqual(expect.arrayContaining([expect.stringMatching(/還沒有簽名框$/)]));

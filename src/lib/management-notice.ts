@@ -34,6 +34,17 @@ export function closesManagementBlanks(binding: TemplateBinding): boolean {
   return boundTemplateVersion(binding) >= MANAGEMENT_BLANKS_CLOSED_SINCE_VERSION;
 }
 
+/**
+ * 委託管理範本從這個版本起（#1321），第十三條的委託人同意只印委託人本人的選擇：還沒選印「尚未選擇」，
+ * 代辦帳號印以郵寄通知。v5 以下照勾選印，條文不變（ADR-0005）。送簽前要委託人選過，各版本都適用。
+ */
+export const MANAGEMENT_MANDATOR_CHOICE_SINCE_VERSION = 6;
+
+/** 這份合約的條文是否只印委託人本人的選擇。 */
+export function mandatorChoiceRequired(binding: TemplateBinding): boolean {
+  return boundTemplateVersion(binding) >= MANAGEMENT_MANDATOR_CHOICE_SINCE_VERSION;
+}
+
 /** 平台沒有、委託人也還沒填的欄位，條文印這個詞，不留空白讓人事後補寫。 */
 export const UNFILLED_TEXT = '未填';
 
