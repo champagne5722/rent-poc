@@ -61,14 +61,38 @@
 
 要做新的畫面或區塊時，先找官方現成的，再用官方工具安裝。不得手抄官方的程式碼，不得憑記憶調整尺寸。依據：使用者 2026-12-23「我不要再有第二次自己重做然後什麼都不對的狀況」（ADR-0119）。
 
-目前用這個做法的是展示站的「外框」、「資料列表」與原型。外觀已定案（ADR-0119 決議 5），做新頁時不再問使用者外觀。
+目前用這個做法的是展示站的「外框」、「資料列表」與原型，之後是換成官方外觀的頁。外觀已定案（ADR-0119 決議 5），做新頁時不再問使用者外觀。
 
 做新頁分兩段：
 
-1. 原型：放在展示站的 `/settings/design-system/prototypes/`，用版型 `PrototypeTemplate`（`src/components/reui/templates/`）與假資料。必須做出沒有資料、資料很多、載入中、載入失敗。假資料用正式資料的型別（例如 `CaseListRow`），名稱取自系統現有的定義。
-2. 串接：使用者確認原型後才做。頁面與元件沿用原型的，把假資料換成正式資料。
+1. 原型：放在展示站的 `/settings/design-system/prototypes/`，用版型 `PrototypeTemplate`（`src/components/reui/templates/`）與假資料。必須做出沒有資料、資料很長、載入中、載入失敗。假資料用正式資料的型別（例如 `CaseListRow`），名稱取自系統現有的定義。
+2. 串接：使用者確認原型後才做。頁面與元件沿用原型的，把假資料換成正式資料。正式頁和原型的差別照 ADR-0119 決議 8。
 
 哪些頁要先給使用者看原型，照 ADR-0119 決議 6。
+
+#### 原型認可後做正式頁
+
+案件列表、案件詳情、表單（登錄物件、新增案件對話框）三頁原型，使用者 2026-12-24 都認可了（ADR-0119 決議 8）。之後做同類型的頁，只讀下列文件就要做得出一樣的版面，不回頭問使用者：
+
+| 要知道的事 | 在哪裡 |
+| -- | -- |
+| 版面：列表、詳情、建立的頁首、動作與屬性的位置，窄螢幕的排法 | `backoffice-ui` 的 `references/page-types.md`「官方外觀的版型」 |
+| 正式頁和原型的差別、案件詳情的「下一步」寫什麼 | ADR-0119 決議 8 |
+| 現有頁換成官方外觀時的色、字、圓角、間距 | ADR-0119 決議 10 |
+| 案件列表的欄位、檢視、篩選 | `docs/ui/list-spec.md` 的「案件列表」 |
+
+做原型或正式頁時，照下列範本寫提示，並先寫好驗收清單：
+
+- 列表：`docs/ui/prototype-prompts/list.md`
+- 詳情：`docs/ui/prototype-prompts/detail.md`
+- 表單：`docs/ui/prototype-prompts/form.md`
+- 驗收清單的寫法（案件列表）：`docs/ui/prototype-prompts/case-list-acceptance.md`
+
+待辦：原型套到真實頁時才改的三件事（#1128 留言 8016868309），由換頁的票（#1138 到 #1141）處理：
+
+1. 側欄第一組的標題與麵包屑第一層「首頁」，改用真實的選單。
+2. 合約文件暫用頁的麵包屑，補上第一層「案件」。
+3. 詳情的屬性補上委託案件的「到期日」。
 
 安裝與使用官方元件的步驟（指令一律用 `npx --no-install shadcn`，版本是根目錄 `package.json` 鎖定的那一版，不用 `shadcn@latest`）：
 
@@ -91,7 +115,7 @@
 
 `DESIGN.md` 的 `colors` 與 `rounded.lg` 由現行主題檔產生（#1132）。數值的正本是主題檔，`DESIGN.md` 裡有 `design-sync` 標記的區塊不手改。`typography` 的字級與行高、`components.Layout.headerHeight` 在主題檔有對應代號，但使用者確認 ReUI 版之前不改 `DESIGN.md` 的值；現行主題下的差異逐項登記在 `src/lib/ui-structure/design-typography.ts` 的 `KNOWN_DESIGN_DIFFS`。其他欄位（`spacing`、`components` 的其餘項、`rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。
 
-現行主題是 `theme-linear.css`。使用者確認 ReUI 版之後，才做下列步驟：
+現行主題是 `theme-linear.css`。現有頁換成官方外觀時不走下列步驟：換過的頁取 `theme-official.css` 的值，`theme-linear.css` 與 `DESIGN.md` 只描述還沒換的頁，最後一批換完時一起處理（ADR-0119 決議 10）。使用者確認 ReUI 版之後，才做下列步驟：
 
 1. 在 `src/lib/ui-structure/design-sync.ts` 把 `DESIGN_THEME_FILES` 改成 `DESIGN_THEME_FILES_REUI`（即 linear 加 `theme-reui.css`，後者疊在前者之上）。常數只改這一處，字級與頁首高另有第 3 步。
 2. 執行 `npm run design:sync`，重新產生 `DESIGN.md`。
