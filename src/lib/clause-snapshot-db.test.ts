@@ -3,9 +3,8 @@ import { copyContractAsDraft, createContract, getContract, saveDraft } from './c
 import { withTx } from './pg/database';
 import { setupRouteDb, type RouteDb } from './pg/route-test-kit';
 import type { OrgTx } from './pg/with-tx';
-// 這裡測的是 v6 以下的條文與快照機制。新草稿綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP，#1335），v7 的條文另在 lease-notice/ 測
 import {
-  DEFAULT_TEMPLATE_V6 as DEFAULT_TEMPLATE,
+  DEFAULT_TEMPLATE,
   OPTIONAL_CLAUSES,
   bindTemplate,
   clauseSnapshots,
@@ -56,7 +55,7 @@ function contractFields(patch: Partial<LeaseContractFields> = {}): LeaseContract
     endDate: '2027-08-31',
     payDay: 5,
     extra: '',
-    ...bindTemplate(['pet'], { template: DEFAULT_TEMPLATE }),
+    ...bindTemplate(['pet']),
     ...patch,
   };
 }
@@ -102,7 +101,7 @@ describe('建約時的範本綁定與條款快照', () => {
   });
 
   it('沒勾任何條款的合約條款區是十條（範本 v5 第一條是契約審閱期，MIL-242）', async () => {
-    const contract = await seedDraft(contractFields(bindTemplate([], { template: DEFAULT_TEMPLATE })));
+    const contract = await seedDraft(contractFields(bindTemplate()));
     expect(buildContractClauses(contract.fields)).toHaveLength(10);
   });
 });
@@ -160,7 +159,7 @@ describe('範本 v1 草稿升到 v2', () => {
 
   it('v1 草稿看得到範本升版提示', async () => {
     const draft = await seedDraft(v1Fields());
-    const notice = upgradeNotice(draft.fields, { template: DEFAULT_TEMPLATE });
+    const notice = upgradeNotice(draft.fields);
     expect(notice.hasUpgrade).toBe(true);
     expect(notice.template).toEqual({ from: 1, to: DEFAULT_TEMPLATE.version });
   });
@@ -183,7 +182,7 @@ describe('範本 v1 草稿升到 v2', () => {
       { movableId: '01MVB0000000000000PE6K28Z4', provider: 'host', name: '洗衣機', quantity: 1, repair: 'landlord', note: '' },
     ]);
     expect(buildContractClauses(upgraded.fields)[5].body).toContain('詳如附件');
-    expect(upgradeNotice(upgraded.fields, { template: DEFAULT_TEMPLATE }).hasUpgrade).toBe(false);
+    expect(upgradeNotice(upgraded.fields).hasUpgrade).toBe(false);
 
     // 其他 v1 合約不受影響
     const untouched = await load(other.id);

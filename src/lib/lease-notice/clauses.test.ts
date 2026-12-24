@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE, bindTemplate } from '../clause-library';
+import { LEASE_TEMPLATE_V7, bindTemplate } from '../clause-library';
 import { clauseNumeral } from '../contract-clauses';
 import { canonical, withDeviations } from '../official-forms/verbatim-kit';
 import type { SigningMethod } from '../signing-module/provider';
@@ -30,7 +30,7 @@ const BLANK: LeaseContractFields = {
   endDate: '',
   payDay: null,
   extra: '',
-  ...bindTemplate([], { template: DEFAULT_TEMPLATE, library: [] }),
+  ...bindTemplate([], { template: LEASE_TEMPLATE_V7, library: [] }),
 };
 
 const FILLED: LeaseContractFields = {
@@ -121,7 +121,7 @@ describe('住宅租賃契約 v7：欄位帶入', () => {
   });
 
   it('其他約定事項與勾選的選用條款印在第二十一條最後，條數不變', () => {
-    const withExtra = { ...FILLED, extra: '承租人得養一隻貓。', ...bindTemplate(['pet'], { template: DEFAULT_TEMPLATE }) };
+    const withExtra = { ...FILLED, extra: '承租人得養一隻貓。', ...bindTemplate(['pet'], { template: LEASE_TEMPLATE_V7 }) };
     const body = bodyOf(21, withExtra);
     expect(body).toContain('其他約定事項：承租人得養一隻貓。');
     expect(body).toContain('寵物飼養：承租人經出租人書面同意後');
@@ -232,7 +232,7 @@ describe('住宅租賃契約 v7：不得記載事項', () => {
       BLANK,
       FILLED,
       { ...FILLED, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, earlyTermination: 'allowed', notarization: 'agreed', enforcement: 'agreed', enforcementItems: ['vacate', 'arrears', 'deposit'], restoreOnReturn: 'as_is' } },
-      { ...FILLED, ...bindTemplate(['pet'], { template: DEFAULT_TEMPLATE }) },
+      { ...FILLED, ...bindTemplate(['pet'], { template: LEASE_TEMPLATE_V7 }) },
     ];
     for (const fields of variants) for (const method of ['online', 'paper'] as const) {
       for (const pattern of PROHIBITED_PATTERNS[point]) expect(allText(fields, method)).not.toMatch(pattern);

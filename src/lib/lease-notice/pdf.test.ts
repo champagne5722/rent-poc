@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V6, bindTemplate } from '../clause-library';
+import { LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE, bindTemplate } from '../clause-library';
 import { contractPdfRenderer } from '../contract-pdf';
 import { pageText, readPdfItems, squash } from '../pdf-text-kit';
 import type { LeaseContractFields } from '../types';
@@ -24,7 +24,7 @@ const FIELDS: LeaseContractFields = {
   payDay: 10,
   extra: '',
   leaseTerms: FILLED_LEASE_NOTICE_TERMS,
-  ...bindTemplate([], { template: DEFAULT_TEMPLATE }),
+  ...bindTemplate([], { template: LEASE_TEMPLATE_V7 }),
 };
 
 async function textOf(fields: LeaseContractFields, signingMethod: 'online' | 'paper'): Promise<string> {
@@ -49,7 +49,7 @@ describe('住宅租賃契約 v7 的 PDF', () => {
   });
 
   it('v6 的合約照舊：線上與紙本相同，條文還是原本的十條', async () => {
-    const v6 = { ...FIELDS, ...bindTemplate([], { template: DEFAULT_TEMPLATE_V6 }) };
+    const v6 = { ...FIELDS, ...bindTemplate([], { template: DEFAULT_TEMPLATE }) };
     const online = await textOf(v6, 'online');
     expect(await textOf(v6, 'paper')).toBe(online);
     expect(online).toContain(squash('第十條　契約份數與效力'));

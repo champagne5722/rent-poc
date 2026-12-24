@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V6, bindTemplate } from '../clause-library';
+import { LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE, bindTemplate } from '../clause-library';
 import { blockerAnchor } from '../contract-draft/spec';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
 import { LEASE_NOTICE_TERM_LABELS } from '../lease-notice/terms';
@@ -23,7 +23,7 @@ function lease(over: Partial<LeaseContractFields> = {}): Contract {
     endDate: '2028-01-31',
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
     // 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP），這裡明確指定 v7
-    ...bindTemplate([], { template: DEFAULT_TEMPLATE }),
+    ...bindTemplate([], { template: LEASE_TEMPLATE_V7 }),
     ...over,
   };
   return { id: '01HZ0000000000000000ABCDEF', status: 'draft', contract_type: 'lease', fields, signing_method: 'online', review_delivered_on: null, signature_fields: [] } as unknown as Contract;
@@ -73,7 +73,7 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
   });
 
   it('v6 的草稿不加新的檢查：沒有選擇項目、押金三個月、租期二十日也照舊', () => {
-    const v6 = lease({ ...bindTemplate([], { template: DEFAULT_TEMPLATE_V6 }), leaseTerms: undefined, deposit: 90000, rent: 30000, endDate: '2027-02-20' });
+    const v6 = lease({ ...bindTemplate([], { template: DEFAULT_TEMPLATE }), leaseTerms: undefined, deposit: 90000, rent: 30000, endDate: '2027-02-20' });
     for (const missing of both(v6)) expect(missing).toEqual([]);
   });
 });

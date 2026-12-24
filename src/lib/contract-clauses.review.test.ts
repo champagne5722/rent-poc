@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TEMPLATE,
   DEFAULT_TEMPLATE_V4,
-  DEFAULT_TEMPLATE_V6,
   SUBLEASE_TEMPLATE,
   bindTemplate,
 } from './clause-library';
@@ -12,7 +11,6 @@ import { buildSubleaseClauses } from './sublease-clauses';
 import type { LeaseContractFields, SubleaseContractFields } from './types';
 
 // 契約審閱期條文（MIL-242）：租賃範本 v5 起第一條是契約審閱期，形狀與轉租的第一條相同，並印交付日。
-// v7 起條文改依公告逐點撰寫（#1335，lease-notice/clauses.test.ts），這裡測 v5、v6 的條文，已建立的合約照舊。
 // 轉租與委託管理的第一條已經存在。轉租有交付日時多印一句，沒有時條文不變。委託管理在 management-notice-clauses.test.ts。
 
 const LEASE_BASE = {
@@ -33,7 +31,7 @@ const LEASE_BASE = {
   extra: '',
 };
 
-const lease = (template = DEFAULT_TEMPLATE_V6, ids: string[] = []): LeaseContractFields => ({
+const lease = (template = DEFAULT_TEMPLATE, ids: string[] = []): LeaseContractFields => ({
   ...LEASE_BASE,
   ...bindTemplate(ids, { template }),
 });
@@ -60,8 +58,8 @@ const SUBLEASE: SubleaseContractFields = {
 };
 
 describe('租賃範本 v5 起：第一條契約審閱期', () => {
-  it('目前的範本是 v7；v5 起印審閱期條文，v4 以下不印', () => {
-    expect(DEFAULT_TEMPLATE.version).toBe(7);
+  it('目前的範本是 v6，v5 起印審閱期條文，v4 以下不印', () => {
+    expect(DEFAULT_TEMPLATE.version).toBe(6);
     expect(usesReviewClause(lease())).toBe(true);
     expect(usesReviewClause(lease(DEFAULT_TEMPLATE_V4))).toBe(false);
     expect(usesReviewClause({})).toBe(false);
@@ -112,8 +110,8 @@ describe('租賃範本 v5 起：第一條契約審閱期', () => {
 
   it('其他約定事項的條號跟著多一條', () => {
     expect(extraClauseLabel(lease())).toBe('第九條');
-    expect(extraClauseLabel(lease(DEFAULT_TEMPLATE_V6, ['pet', 'utilities']))).toBe('第十一條');
-    const clauses = buildContractClauses(lease(DEFAULT_TEMPLATE_V6, ['pet', 'utilities']));
+    expect(extraClauseLabel(lease(DEFAULT_TEMPLATE, ['pet', 'utilities']))).toBe('第十一條');
+    const clauses = buildContractClauses(lease(DEFAULT_TEMPLATE, ['pet', 'utilities']));
     expect(clauses.find((c) => c.title.endsWith('其他約定事項'))!.title).toBe('第十一條　其他約定事項');
   });
 

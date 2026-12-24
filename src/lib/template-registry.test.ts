@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, DEFAULT_TEMPLATE_V6, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3, MASTER_LEASE_TEMPLATE_V4, OPTIONAL_CLAUSES } from './clause-library';
+import { DEFAULT_TEMPLATE, LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3, MASTER_LEASE_TEMPLATE_V4, OPTIONAL_CLAUSES } from './clause-library';
 import {
   boundTemplateOf,
   NEW_DRAFT_VERSION_CAP,
@@ -14,10 +14,11 @@ import {
 // 範本登錄（MIL-73）：範本依合約類型查詢，法務審閱旗標在範本登錄，不在合約上。
 
 describe('範本依合約類型查詢', () => {
-  it('租賃合約登錄到住宅租賃契約書 v7，保留 v2 到 v6 給已建立的合約（MIL-204、MIL-226、MIL-242、#586、#1335）', () => {
-    expect(latestTemplate('lease')).toMatchObject({ id: 'residential-lease', name: '住宅租賃契約書', version: 7, legalReviewed: false });
-    expect(latestTemplate('lease')).toBe(DEFAULT_TEMPLATE);
-    expect(templatesFor('lease')).toEqual([DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, DEFAULT_TEMPLATE_V6, DEFAULT_TEMPLATE]);
+  it('租賃合約的範本是住宅租賃契約書 v6，登錄保留 v2 到 v5 給已建立的合約（MIL-204、MIL-226、MIL-242、#586）', () => {
+    const template = currentTemplate('lease');
+    expect(template).toMatchObject({ id: 'residential-lease', name: '住宅租賃契約書', version: 6, legalReviewed: false });
+    expect(template).toBe(DEFAULT_TEMPLATE);
+    expect(templatesFor('lease')).toEqual([DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, DEFAULT_TEMPLATE, LEASE_TEMPLATE_V7]);
   });
 
   it('改名前的租賃範本 v5 維持舊名「住宅租賃契約」（#586，已建立的合約不改寫）', () => {
@@ -25,17 +26,7 @@ describe('範本依合約類型查詢', () => {
     expect(DEFAULT_TEMPLATE_V4.name).toBe('住宅租賃契約');
   });
 
-  it('新草稿綁 v6（#1335：新的簽約頁串接前，NEW_DRAFT_VERSION_CAP 把租賃的上限定在 6）', () => {
-    expect(NEW_DRAFT_VERSION_CAP).toEqual({ lease: 6 });
-    expect(currentTemplate('lease')).toBe(DEFAULT_TEMPLATE_V6);
-    // 拿掉上限就綁最新的 v7：開關只有這一處
-    expect(currentTemplate('lease', TEMPLATES, {})).toBe(DEFAULT_TEMPLATE);
-    // 其他類型也用同一張表
-    expect(currentTemplate('sublease', TEMPLATES, { sublease: 2 })?.version).toBe(2);
-    expect(currentTemplate('sublease')?.version).toBe(3);
-  });
-
-  it('新草稿的選用條款庫是原本那四條；v7 的條款庫另見 lease-notice/optional-clauses.test.ts', () => {
+  it('租賃合約的選用條款庫是原本那四條', () => {
     expect(optionalClausesFor('lease').map((c) => c.id)).toEqual(['pet', 'sublet', 'early-exit', 'utilities']);
     expect(optionalClausesFor('lease')).toBe(OPTIONAL_CLAUSES);
   });
@@ -61,10 +52,25 @@ describe('範本依合約類型查詢', () => {
   });
 });
 
+describe('新草稿綁的版本上限（#1335）', () => {
+  it('住宅租賃登錄到 v7，新草稿仍綁 v6；開關只有 NEW_DRAFT_VERSION_CAP 這一處', () => {
+    expect(NEW_DRAFT_VERSION_CAP).toEqual({ lease: 6 });
+    expect(latestTemplate('lease')).toBe(LEASE_TEMPLATE_V7);
+    expect(currentTemplate('lease')).toBe(DEFAULT_TEMPLATE);
+    expect(currentTemplate('lease', TEMPLATES, {})).toBe(LEASE_TEMPLATE_V7);
+    expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 7 })).toBe(LEASE_TEMPLATE_V7);
+    expect(isLegalReviewed('lease', { templateId: 'residential-lease', templateVersion: 7 })).toBe(false);
+  });
+
+  it('其他合約類型也用同一張表', () => {
+    expect(currentTemplate('sublease')?.version).toBe(3);
+    expect(currentTemplate('sublease', TEMPLATES, { sublease: 2 })?.version).toBe(2);
+  });
+});
+
 describe('合約綁定的範本版本', () => {
   it('依合約綁的 templateId 與 templateVersion 找到登錄的範本', () => {
-    expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 7 })).toBe(DEFAULT_TEMPLATE);
-    expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 6 })).toBe(DEFAULT_TEMPLATE_V6);
+    expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 6 })).toBe(DEFAULT_TEMPLATE);
     expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 5 })).toBe(DEFAULT_TEMPLATE_V5);
     expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 4 })).toBe(DEFAULT_TEMPLATE_V4);
     expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 3 })).toBe(DEFAULT_TEMPLATE_V3);

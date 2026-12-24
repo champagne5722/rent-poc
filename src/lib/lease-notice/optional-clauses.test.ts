@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V6, OPTIONAL_CLAUSES, bindTemplate, defaultLibraryOf, findClause, upgradedTemplateBinding } from '../clause-library';
+import { LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE, OPTIONAL_CLAUSES, bindTemplate, defaultLibraryOf, findClause, upgradedTemplateBinding } from '../clause-library';
 import { canonical } from '../official-forms/verbatim-kit';
 import { OFFICIAL_PROHIBITED_POINTS, OFFICIAL_RECORDED_POINTS } from './official.fixture';
 
@@ -41,8 +41,8 @@ describe('兩條選用條款和公告的對照', () => {
 
 describe('v7 的選用條款庫', () => {
   it('不提供提前解約違約金、禁止轉租與水電費分擔；v6 照舊四條', () => {
-    expect(defaultLibraryOf(DEFAULT_TEMPLATE_V6)).toBe(OPTIONAL_CLAUSES);
-    const ids = defaultLibraryOf(DEFAULT_TEMPLATE).map((c) => c.id);
+    expect(defaultLibraryOf(DEFAULT_TEMPLATE)).toBe(OPTIONAL_CLAUSES);
+    const ids = defaultLibraryOf(LEASE_TEMPLATE_V7).map((c) => c.id);
     expect(ids).not.toContain('early-exit');
     expect(ids).not.toContain('sublet');
     expect(ids).not.toContain('utilities');
@@ -50,14 +50,14 @@ describe('v7 的選用條款庫', () => {
   });
 
   it('v7 的新草稿勾了也不快照；v6 照舊', () => {
-    expect(DEFAULT_TEMPLATE.version).toBe(7);
-    expect(bindTemplate(['sublet', 'early-exit', 'utilities', 'pet']).clauses.map((c) => c.id)).toEqual(['pet']);
-    expect(bindTemplate(['sublet', 'early-exit', 'pet'], { template: DEFAULT_TEMPLATE_V6 }).clauses.map((c) => c.id)).toEqual(['pet', 'sublet', 'early-exit']);
+    expect(LEASE_TEMPLATE_V7.version).toBe(7);
+    expect(bindTemplate(['sublet', 'early-exit', 'utilities', 'pet'], { template: LEASE_TEMPLATE_V7 }).clauses.map((c) => c.id)).toEqual(['pet']);
+    expect(bindTemplate(['sublet', 'early-exit', 'pet'], { template: DEFAULT_TEMPLATE }).clauses.map((c) => c.id)).toEqual(['pet', 'sublet', 'early-exit']);
   });
 
   it('v6 的草稿明確升到 v7 時拿掉這幾條，其他照舊重取最新條文', () => {
-    const v6 = bindTemplate(['sublet', 'early-exit', 'pet'], { template: DEFAULT_TEMPLATE_V6 });
-    const upgraded = upgradedTemplateBinding(v6, { template: DEFAULT_TEMPLATE });
+    const v6 = bindTemplate(['sublet', 'early-exit', 'pet'], { template: DEFAULT_TEMPLATE });
+    const upgraded = upgradedTemplateBinding(v6, { template: LEASE_TEMPLATE_V7 });
     expect(upgraded.templateVersion).toBe(7);
     expect(upgraded.clauses.map((c) => c.id)).toEqual(['pet']);
   });
