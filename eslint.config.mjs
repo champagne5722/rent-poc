@@ -245,14 +245,14 @@ const eslintConfig = defineConfig([
     },
   },
   // 官方範例原始碼（#1222）：G1 只放行官方原本的類別；G4 只匯入官方工具裝的元件（official/ui，ADR-0119）、狀態的型別（ListRow）、範例與資料表的形狀，不碰業務模組。
-  // 例外：產品名稱用後台側欄的 BRAND_NAME（AdminSidebar），不另寫字面值（#1364）。
+  // 產品名稱用中性模組的 BRAND_NAME（lib/brand-name），後台側欄也從那裡取字，不另寫字面值（#1364、#1354）。
   {
     files: ["src/components/reui/blocks/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { rent: rentPlugin },
     rules: {
       "rent/ds-no-raw-values": ["error", { official: officialBlockClasses }],
-      "rent/ds-layer-imports": ["error", { allow: [...baseImports.filter((name) => name !== "@/components/reui/ui/"), "@/components/reui/official/ui/", "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/showcase/ShellPreview", "@/components/reui/templates/list-table", "@/components/shell/AdminSidebar", "./", "../tasks/"] }],
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports.filter((name) => name !== "@/components/reui/ui/"), "@/components/reui/official/ui/", "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/showcase/ShellPreview", "@/components/reui/templates/list-table", "@/lib/brand-name", "./", "../tasks/"] }],
     },
   },
   // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。
