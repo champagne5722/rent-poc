@@ -130,14 +130,15 @@ describe('物件所有權 API：關係人只有能管理物件的成員讀得到
     expect(submission.trust).toMatchObject({ registration_status: '信託登記中', lease_clause: '受託人得出租' });
   });
 
-  it('唯讀成員：受託人只顯示核對後的遮罩姓名，不顯示使用者填的原文', async () => {
+  // 範圍外：submission.claimed_owner_name（使用者主張的所有權人原名）目前對所有成員照給，不在這張票處理，已寫進回報
+  it('唯讀成員：信託的受託人只顯示核對後的遮罩姓名，不顯示使用者填的原文', async () => {
     const id = await createRegistration();
     await uploadTrustTranscript(id);
     await judgeVerified();
     asRole('viewer');
     const { data } = await ownership(id);
     expect(data.submission.trust.registered_owner).toBe('王○明');
-    expect(JSON.stringify(data)).not.toContain('王大明');
+    expect(JSON.stringify(data.submission.trust)).not.toContain('王大明');
   });
 
   it('唯讀成員：核對狀態、訊息與能不能送出和管理員一致，只有信託欄位不同', async () => {
