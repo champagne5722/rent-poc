@@ -170,18 +170,24 @@ export async function ensureUnits(ctx: SeedCtx, org: OrgHandle, propertyId: stri
   return handles;
 }
 
+/** 種子記的交付日：9 天前（台北日期）。交付日起滿三個曆日才能線上送簽，所以種子執行時審閱期已滿。 */
+const deliveredOnOf = (ctx: SeedCtx) => taipeiDate(new Date(ctx.now.getTime() - 9 * DAY));
+
 /**
  * 租賃單位現在的合約狀態（只讀）。沒有案件是 null；有案件還沒有合約是 'none'。
  * 沒有案件、沒有合約、或合約還是草稿的單位，這份種子還能把它備成可送簽的；其他狀態（送簽、簽署中、已完成…）是用掉的，不碰。
+ * 例外是 'stale'：草稿的交付日被內容改動清空，而且改動日晚於種子要記的交付日（0450 的下限）。
+ * 這份草稿記不回 9 天前的交付日，也不能為了驗收放寬下限，所以當成用掉的，另建新的（#1286 之後示範站的驗收合約就是這樣）。
  */
-async function leaseContractStatus(orgCtx: OrgCtx, unitId: string): Promise<string | null> {
+async function leaseContractStatus(orgCtx: OrgCtx, unitId: string, deliveredOn: SpecDate): Promise<string | null> {
   const row = (
     await withTx(orgCtx, async (tx) =>
       (
         await tx.query<{ status: string | null }>(
-          `SELECT (SELECT c.status FROM org.contracts c WHERE c.case_id = k.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1) AS status
+          `SELECT (SELECT CASE WHEN c.status = 'draft' AND c.review_delivered_on IS NULL AND c.changed_after_delivery_on > $2::date THEN 'stale' ELSE c.status END
+                     FROM org.contracts c WHERE c.case_id = k.id ORDER BY c.created_at DESC, c.id DESC LIMIT 1) AS status
              FROM org.cases k WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'lease' AND k.rental_unit_id = $1 ORDER BY k.created_at LIMIT 1`,
-          [unitId],
+          [unitId, deliveredOn],
         )
       ).rows,
     )
@@ -242,7 +248,7 @@ async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: stri
   }
   // 欄位一動資料庫會清掉交付日，所以交付日排在最後
   if (state.boxes === 0 || state.delivered === null) {
-    const deliveredOn = taipeiDate(new Date(ctx.now.getTime() - 9 * DAY));
+    const deliveredOn = deliveredOnOf(ctx);
     await s.inOrg(async (tx) => {
       if (!(await setReviewDelivery(tx, contractId, deliveredOn))) throw new Error('驗收組織的合約記不了交付日');
       await appendAudit(tx, { action: 'contract.review_delivery', object: { type: 'contract', id: contractId }, payload: { deliveredOn } });
@@ -264,11 +270,12 @@ export async function seedAcceptance(ctx: SeedCtx, target: number = ACCEPTANCE_C
   const orgCtx = orgCtxOf(org);
   const existing = await listUnits(org, propertyId);
   let open = 0;
-  for (const unit of existing) if (!isUsed(await leaseContractStatus(orgCtx, unit.unitId))) open += 1;
+  const deliveredOn = deliveredOnOf(ctx);
+  for (const unit of existing) if (!isUsed(await leaseContractStatus(orgCtx, unit.unitId, deliveredOn))) open += 1;
   const units = await ensureUnits(ctx, org, propertyId, existing.length + Math.max(0, target - open));
   let made = 0;
   for (let i = 0; i < units.length; i += 1) {
-    if (isUsed(await leaseContractStatus(orgCtx, units[i].unitId))) continue;
+    if (isUsed(await leaseContractStatus(orgCtx, units[i].unitId, deliveredOn))) continue;
     if (await ensureContract(ctx, org, units[i], i)) made += 1;
   }
   record(ctx, '待送簽的合約：（一般屋主）', made > 0);
