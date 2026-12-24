@@ -32,6 +32,8 @@ import { routingInputError } from '@/lib/signature-routing';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
+import { paymentTermsInputError } from '@/lib/lease-payment-terms/terms';
+import { paymentTermsProfileOf, storePayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
 import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -51,7 +53,8 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
       found && found.status === 'draft' && found.contract_type === 'management'
         ? await withPlatformParties(tx, { ...found, fields: await withProxyMandatorContact(tx, id, found.fields) })
         : found && (await withPlatformParties(tx, found));
-    return contract ? { contract, relations: await getContractRelations(tx, contract) } : null;
+    // 收款帳號（#1336）：讀得到完整帳號的身分（主辦組織與案件的當事人）才放回欄位，其他身分只有遮罩
+    return contract ? { contract: await withPayeeAccount(tx, contract), relations: await getContractRelations(tx, contract) } : null;
   });
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
@@ -102,6 +105,10 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     // 住宅租賃契約 v7 的雙方約定事項（#1335）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
     const leaseTermsError = contract.contract_type === 'lease' ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined) : null;
     if (leaseTermsError) return jsonError(400, leaseTermsError);
+    // 租金支付、費用與稅費（#1336）隨草稿保存。只檢查形狀、選項與長度，選沒選完由送簽前的檢查擋
+    const paymentProfile = paymentTermsProfileOf(contract.contract_type);
+    const paymentTermsError = paymentProfile ? paymentTermsInputError(isRecord(body.fields) ? body.fields.paymentTerms : undefined, paymentProfile) : null;
+    if (paymentTermsError) return jsonError(400, paymentTermsError);
 
     // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
     // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
@@ -174,6 +181,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
       if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
     }
+    // 收款帳號（#1336）：完整帳號存進帳號表，合約欄位只留遮罩與版本號。請求沒帶 paymentTerms 時不動
+    if (paymentProfile && isRecord(body.fields) && 'paymentTerms' in body.fields) fields = await storePayeeAccount(tx, id, fields, contract.fields);
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
     if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {

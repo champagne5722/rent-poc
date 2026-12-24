@@ -4,6 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
 import { LEASE_NOTICE_TERM_LABELS as L } from '@/lib/lease-notice/terms';
+import { FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
+import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { SignatureField } from '@/lib/types';
@@ -88,7 +90,10 @@ describe('新草稿與 v7 的指定', () => {
     const { res, check } = await checkThenSend(id);
     expect(check.sendable).toBe(false);
     const missing = check.reasons.filter((r) => r.code === 'fields_missing');
+    // 第四、六、七點的租金支付與費用（#1336）排在前面，照公告的點次
+    const payment = [P.rentPayment, P.managementFee, P.waterFee, P.electricityFee, P.gasFee, P.internetFee];
     expect(missing).toEqual([
+      ...payment.map((f) => ({ code: 'fields_missing', field: f, message: `${f}還沒填` })),
       { code: 'fields_missing', field: L.restoreOnReturn, message: `${L.restoreOnReturn}還沒填` },
       { code: 'fields_missing', field: L.earlyTermination, message: `${L.earlyTermination}還沒填` },
       { code: 'fields_missing', field: L.electronicNotice, message: `${L.electronicNotice}還沒填` },
@@ -97,14 +102,14 @@ describe('新草稿與 v7 的指定', () => {
     expect(res.status).toBe(400);
     const body = await json(res);
     expect(sendCodesOf(body)).toEqual(['fields_missing']);
-    expect(body.error).toBe(`請先完成欄位：${[L.restoreOnReturn, L.earlyTermination, L.electronicNotice, L.notarization].join('、')}`);
+    expect(body.error).toBe(`請先完成欄位：${[...payment, L.restoreOnReturn, L.earlyTermination, L.electronicNotice, L.notarization].join('、')}`);
   });
 });
 
 describe('存草稿收雙方約定事項', () => {
   it('選好的值存得進去，讀回相同；全部選好、交付滿三日後送簽成功', async () => {
     const id = await create();
-    expect((await put(id, { ...READY, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS })).status).toBe(200);
+    expect((await put(id, { ...READY, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS, paymentTerms: FILLED_LEASE_PAYMENT_TERMS })).status).toBe(200);
     expect((await read(id)).fields.leaseTerms).toEqual(FILLED_LEASE_NOTICE_TERMS);
     await deliverDraft(id);
     const { res, check } = await checkThenSend(id);
@@ -114,7 +119,7 @@ describe('存草稿收雙方約定事項', () => {
 
   it('選了之後還要補的內容，列成下一層的缺漏', async () => {
     const id = await create();
-    await put(id, { ...READY, templateVersion: 7, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, restoreOnReturn: 'other', electronicNoticeWays: [], notarization: 'agreed' } });
+    await put(id, { ...READY, templateVersion: 7, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, restoreOnReturn: 'other', electronicNoticeWays: [], notarization: 'agreed' }, paymentTerms: { ...FILLED_LEASE_PAYMENT_TERMS, notarizationFee: 2000, notarizationFeePayer: 'split' } });
     await deliverDraft(id);
     const fields = (await checkSend(id)).reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field);
     expect(fields).toEqual([L.restoreOtherNote, L.electronicNoticeWays, L.enforcement]);
@@ -146,7 +151,7 @@ describe('押金與租期的限制（不分範本版本）', () => {
 
   it('押金超過二個月、租期少於三十日：檢查列出，送簽擋下', async () => {
     const id = await create();
-    await put(id, { ...READY, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS, deposit: 63000, startDate: '2026-09-01', endDate: '2026-09-20' });
+    await put(id, { ...READY, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS, paymentTerms: FILLED_LEASE_PAYMENT_TERMS, deposit: 63000, startDate: '2026-09-01', endDate: '2026-09-20' });
     await deliverDraft(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field)).toEqual(['租期（不得少於三十日）', '押金（最高不得超過二個月租金）']);

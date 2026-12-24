@@ -14,6 +14,7 @@ import { contractSubject } from '../signing-module';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
+import { withPayeeAccount } from './payee-account';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
 import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, SIGNING_METHOD_REQUIRED_BLOCK, type SendEvaluation } from './send-check';
 
@@ -107,7 +108,9 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   }
 
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
-  const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(contract.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(mandateItems ? { mandateItems } : {}) });
+  // 送簽的 PDF 印完整的收款帳號（#1336）。帳號不在合約欄位，從帳號表讀（送簽的是主辦組織）
+  const printed = await inOrg((tx) => withPayeeAccount(tx, contract));
+  const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(printed.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(mandateItems ? { mandateItems } : {}) });
   // 紙本：附件二接在契約書後面一起列印、一起簽，不另建簽署任務
   const paperConsent = method === 'paper' ? consent : null;
   const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper')).pdf) : contractPdf;

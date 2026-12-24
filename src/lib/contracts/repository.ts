@@ -1,4 +1,5 @@
 import { appendAudit } from '@/lib/audit';
+import { copyPayeeAccount } from './payee-account';
 import type { ContractType } from '@/lib/labels';
 import { newUlid, shortUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
@@ -271,6 +272,8 @@ export async function copyContractAsDraft(tx: OrgTx, sourceId: string, now: Date
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8)`,
     [id, source.property_id, source.contract_type, JSON.stringify(fields), JSON.stringify(source.signature_fields), derivedFrom, caseId, now.toISOString()],
   );
+  // 收款帳號（#1336）不在合約欄位，另外複製。欄位裡的遮罩與版本號隨欄位複製
+  await copyPayeeAccount(tx, source.id, id);
   await appendContractEvent(tx, id, {
     type: 'created',
     actor: 'landlord',
