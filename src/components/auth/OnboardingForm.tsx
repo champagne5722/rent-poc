@@ -1,15 +1,15 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CircleAlertIcon, CircleCheckIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
 import { Checkbox } from '@/components/reui/official/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/reui/official/ui/field';
-import { Spinner } from '@/components/reui/official/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/reui/official/ui/toggle-group';
 import { statutoryTitle, type LicenseKind } from '@/lib/labels';
 import AuthField from './AuthField';
+import BusyIcon from './BusyIcon';
 import { postJson } from './auth-logic';
 import LogoutAction from './LogoutAction';
 import { firstInvalid, practiceFormErrors, toggleKind, type OnboardingFormValues, type OnboardingErrors } from './onboarding-form-logic';
@@ -30,6 +30,8 @@ const KIND_OPTIONS: Array<{ value: LicenseKind; companyOnly: boolean }> = [
 const FIELD_NAMES = new Set(['name', 'taxId', 'entityType', 'kinds']);
 const FIELD_ID = { name: 'onboarding-name', taxId: 'onboarding-taxId', entityType: 'onboarding-entityType', kinds: 'onboarding-kinds' } as const;
 const EMPTY_VALUES: OnboardingFormValues = { name: '', taxId: '', entityType: 'company', kinds: [] };
+const CHOOSE_OWNER_ID = 'onboarding-choose-owner';
+const ENTER_ID = 'onboarding-enter';
 
 export default function OnboardingForm() {
   const [step, setStep] = useState<Step>('choose');
@@ -40,6 +42,17 @@ export default function OnboardingForm() {
   const [errors, setErrors] = useState<OnboardingErrors>({});
   // 送出中（含請求還沒回來）不能重複送出：state 還沒更新時的連按也擋下
   const sending = useRef(false);
+
+  // 換步後把焦點移到新步驟的第一個可操作項目（frontend-guidance F16）。
+  // 進到填寫步驟時由名稱欄位的 autoFocus 處理；這裡處理按「返回」回到選身分，以及送出後的結果畫面。
+  const cameFrom = useRef<Step>('choose');
+  useEffect(() => {
+    const previous = cameFrom.current;
+    cameFrom.current = step;
+    if (previous === step) return;
+    if (step === 'choose') document.getElementById(CHOOSE_OWNER_ID)?.focus();
+    if (step === 'submitted') document.getElementById(ENTER_ID)?.focus();
+  }, [step]);
 
   function back() {
     setStep('choose');
@@ -98,7 +111,7 @@ export default function OnboardingForm() {
           <AlertTitle>已送出登錄</AlertTitle>
           <AlertDescription>平台營運者核對業別後才會開通。</AlertDescription>
         </Alert>
-        <Button type="button" className="w-full" onClick={() => window.location.assign(redirectTo)}>
+        <Button id={ENTER_ID} type="button" className="w-full" onClick={() => window.location.assign(redirectTo)}>
           進入案件列表
         </Button>
       </div>
@@ -112,7 +125,7 @@ export default function OnboardingForm() {
         {/* P0-21 AC6：email 不屬於任何案件時，只說「沒有案件」，不提示案件是否存在 */}
         <p className="text-muted-foreground">沒有案件。承租人請確認使用簽約時填寫的 email 登入。</p>
         <div className="flex flex-col gap-2">
-          <Button type="button" variant="outline" size="lg" className="h-auto w-full flex-col items-start gap-0 py-2" onClick={() => setStep('owner')}>
+          <Button id={CHOOSE_OWNER_ID} type="button" variant="outline" size="lg" className="h-auto w-full flex-col items-start gap-0 py-2" onClick={() => setStep('owner')}>
             <span className="font-medium">我是屋主</span>
             <span className="font-normal text-muted-foreground">管理自己的物件與出租合約</span>
           </Button>
@@ -222,7 +235,7 @@ export default function OnboardingForm() {
 
       <div className="flex gap-2">
         <Button type="submit" disabled={loading} aria-busy={loading || undefined}>
-          {loading && <Spinner aria-label="送出中" data-icon="inline-start" />}
+          {loading && <BusyIcon />}
           {isOwner ? '建立屋主組織' : '送出登錄'}
         </Button>
         <Button type="button" variant="outline" onClick={back} disabled={loading}>

@@ -30,7 +30,7 @@ describe('登入頁', () => {
 
   it('頁面標題是登入，產品名稱在卡片上方，說明沿用原句', () => {
     expect(markup).toContain('租房雲端管理平台');
-    expect(markup).toMatch(/aria-level="1"[^>]*>登入</);
+    expect(markup).toMatch(/<h1[^>]*>登入<\/h1>/);
     expect(markup).toContain('輸入 email，我們會寄 6 碼驗證碼給你。');
   });
 
@@ -53,6 +53,9 @@ describe('載入中的骨架', () => {
     expect(markup).toContain('aria-busy="true"');
     expect(markup).toContain('aria-label="載入中"');
     expect(markup).toContain('租房雲端管理平台');
+    // 載入中不用 live region 播報（frontend-guidance A9）
+    expect(markup).toContain('role="progressbar"');
+    expect(markup).not.toContain('role="status"');
   });
 });
 
@@ -67,6 +70,8 @@ describe('登入後的簡單落點頁', () => {
     expect(markup).toContain('平台營運者');
     expect(markup).toContain('登出');
     expect(markup).not.toContain('切換身分');
+    // 頁面標題是原生 h1（frontend-guidance H1）
+    expect(markup).toMatch(/<h1[^>]*>首頁<\/h1>/);
     expect(markup).toContain('目前只能登出。');
   });
 
@@ -86,6 +91,9 @@ describe('示範站三頁', () => {
     expect(markup).toContain('lin@example.com');
     expect(markup).toContain('123456');
     expect(html(createElement(DemoOtpList, { rows: [] }))).toContain('還沒有寄出任何信');
+    // 表格有名稱，欄位標題有 scope（frontend-guidance A13）
+    expect(markup).toContain('aria-label="最近的驗證碼"');
+    expect(markup.match(/<th[^>]*scope="col"/g)).toHaveLength(4);
   });
 
   it('信件頁：寄件名義沒有時顯示平台預設；沒有資料時說明', () => {
@@ -95,6 +103,8 @@ describe('示範站三頁', () => {
     expect(markup).toContain('測試主旨');
     expect(markup).toContain('送出測試通知');
     expect(html(createElement(DemoMailList, { rows: [] }))).toContain('還沒有寄出的信');
+    expect(markup).toContain('aria-label="寄件紀錄"');
+    expect(markup.match(/<th[^>]*scope="col"/g)).toHaveLength(5);
   });
 
   it('簡訊頁：列出收件號碼與內文；沒有資料時說明', () => {
@@ -103,6 +113,8 @@ describe('示範站三頁', () => {
     expect(markup).toContain('0912345678');
     expect(markup).toContain('簡訊內文');
     expect(html(createElement(DemoSmsList, { rows: [] }))).toContain('還沒有收到簡訊');
+    expect(markup).toContain('aria-label="簡訊紀錄"');
+    expect(markup.match(/<th[^>]*scope="col"/g)).toHaveLength(3);
   });
 });
 

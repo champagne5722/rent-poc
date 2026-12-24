@@ -3,9 +3,9 @@
 import { useId } from 'react';
 import { Field, FieldLabel } from '@/components/reui/official/ui/field';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/official/ui/select';
-import { Spinner } from '@/components/reui/official/ui/spinner';
 import { identityOptionLabel, sameIdentity, useIdentities, type IdentityItem, type IdentityList } from '@/components/shell/shell-data';
 import AuthPanel from './AuthPanel';
+import BusyIcon from './BusyIcon';
 import LogoutAction from './LogoutAction';
 
 // 登入後的簡單落點頁（#1520，ADR-0121 決議 3）：案件列表不支援的身分（平台營運者、沒有目前身分）登入後到這裡，
@@ -52,8 +52,8 @@ export default function SimpleHome({ identities }: { identities: IdentityList })
             </SelectContent>
           </Select>
           {switching && (
-            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Spinner aria-hidden />
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <BusyIcon inline={false} />
               切換中
             </p>
           )}

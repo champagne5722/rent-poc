@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Alert, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Badge } from '@/components/reui/official/ui/badge';
 import { Button } from '@/components/reui/official/ui/button';
-import { Spinner } from '@/components/reui/official/ui/spinner';
+import BusyIcon from '@/components/auth/BusyIcon';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/official/ui/table';
 import DemoFrame from './DemoFrame';
 
@@ -47,7 +47,7 @@ export default function DemoMailList({ rows }: { rows: DemoMailRow[] }) {
       title="寄件紀錄"
       action={
         <Button type="button" variant="outline" disabled={sending} aria-busy={sending || undefined} onClick={() => void sendTest()}>
-          {sending && <Spinner aria-label="送出中" data-icon="inline-start" />}
+          {sending && <BusyIcon />}
           送出測試通知
         </Button>
       }
@@ -59,14 +59,14 @@ export default function DemoMailList({ rows }: { rows: DemoMailRow[] }) {
           <AlertTitle>送出測試通知失敗。可能沒有登入，或目前的帳號不屬於任何組織。</AlertTitle>
         </Alert>
       )}
-      <Table>
+      <Table aria-label="寄件紀錄">
         <TableHeader>
           <TableRow>
-            <TableHead>寄出時間</TableHead>
-            <TableHead>寄件名義</TableHead>
-            <TableHead>收件人</TableHead>
-            <TableHead>種類</TableHead>
-            <TableHead>主旨</TableHead>
+            <TableHead scope="col">寄出時間</TableHead>
+            <TableHead scope="col">寄件名義</TableHead>
+            <TableHead scope="col">收件人</TableHead>
+            <TableHead scope="col">種類</TableHead>
+            <TableHead scope="col">主旨</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

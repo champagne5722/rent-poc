@@ -25,8 +25,9 @@ export default function AuthPanel({ title, description, children }: { title: str
     <AuthFrame>
       <Card>
         <CardHeader>
-          <CardTitle role="heading" aria-level={1} className="text-base font-medium">
-            {title}
+          {/* 頁面標題用原生 h1（frontend-guidance H1、A1）；字級與字重由 CardTitle 決定 */}
+          <CardTitle className="text-base font-medium">
+            <h1>{title}</h1>
           </CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>
@@ -36,11 +37,11 @@ export default function AuthPanel({ title, description, children }: { title: str
   );
 }
 
-/** 登入頁載入中：標題、說明、輸入框、按鈕各一塊骨架，版面與 email 步驟對齊。 */
+/** 登入頁載入中：標題、說明、輸入框、按鈕各一塊骨架，版面與 email 步驟對齊。載入中用 progressbar，不用 live region（frontend-guidance A9）。 */
 export function AuthPanelSkeleton() {
   return (
     <AuthFrame>
-      <Card role="status" aria-busy="true" aria-label="載入中">
+      <Card role="progressbar" aria-busy="true" aria-label="載入中">
         <CardHeader>
           <Skeleton className="h-5 w-16" />
           <Skeleton className="h-4 w-full" />

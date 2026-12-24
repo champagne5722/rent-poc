@@ -29,12 +29,12 @@ export default function DemoSmsList({ rows }: { rows: DemoSmsRow[] }) {
       }
       notice={{ title: '記錄模式：簡訊不會真的傳出', description: '紀錄只存在伺服器記憶體，服務重啟後清空。接上真實簡訊服務後，這一頁不再提供。' }}
     >
-      <Table>
+      <Table aria-label="簡訊紀錄">
         <TableHeader>
           <TableRow>
-            <TableHead>收下時間</TableHead>
-            <TableHead>收件號碼</TableHead>
-            <TableHead>內文</TableHead>
+            <TableHead scope="col">收下時間</TableHead>
+            <TableHead scope="col">收件號碼</TableHead>
+            <TableHead scope="col">內文</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

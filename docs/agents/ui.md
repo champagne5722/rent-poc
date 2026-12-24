@@ -115,7 +115,7 @@
 
 已經換成官方外觀的頁是照下列步驟改用官方外框的。這一節是這個做法的唯一正本，其他文件與註解引用這裡。
 
-1. 在 `src/lib/design-system/official-shell.ts` 的 `OFFICIAL_SHELL_PAGES` 加這一頁的網址。只認完全相同的網址，底下的頁不跟著換；要換時各自登記。動態段照路由寫成 `[id]`，只對網址的一段（例如 `/cases/[id]` 對 `/cases/<編號>`，不對 `/cases/<編號>/<下一層>`）。後台外框（`AppShell`）在登記的頁讓出位置，頁面自己畫官方外框。
+1. 在 `src/lib/design-system/official-shell.ts` 的 `OFFICIAL_SHELL_PAGES` 加這一頁的網址。只認完全相同的網址，底下的頁不跟著換；要換時各自登記。動態段照路由寫成 `[id]`，只對網址的一段（例如 `/cases/[id]` 對 `/cases/<編號>`，不對 `/cases/<編號>/<下一層>`）。後台外框（`AppShell`）在登記的頁讓出位置，頁面自己畫官方外框。登入後的簡單落點頁 `/home` 與示範站的信件、簡訊兩頁也登記在這裡，但只是讓後台外框讓出位置：它們自己畫置中的官方卡片，沒有側欄，不走第 2、4、5 步（#1520）。
 2. 頁面元件用原型的同一個版型（例如 `DashboardListTemplate`），外框傳 `src/components/shell/use-official-sidebar.ts` 的結果：側欄的選單、組織、使用者與麵包屑第一層取自真實的選單（`adminMenuFor`）與登入身分，和後台外框同一個來源。不得用展示站的示範內容（`demoShellView`）。側欄最上面那一格是身分切換：資料與切換動作和後台外框同一份（`shell-data.ts` 的 `useIdentities`），有兩種以上身分時是下拉選單，只有一種時是回首頁的連結。
 3. 這一頁的每一種狀況都用同一個頁面元件畫：載入中（`loading.tsx`）、載入失敗、沒有權限、沒有資料。外框讓出位置後，舊的 antd 空狀態與骨架不再有外框，所以不得沿用。
 4. 在 `src/lib/ui-structure/route-registry.mjs` 把這一頁的版型改成 `official-list`（詳情是 `official-detail`，#1394；建立頁換的時候，照同樣的方式加版型），主元件改成新的頁面元件。改成 `migrated` 之前，畫面上的字必須先登記進文案檢查（`src/lib/ui-copy/pages.ts` 的渲染設定）；案件列表還沒登記，維持 `pending`。

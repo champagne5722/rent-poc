@@ -4,13 +4,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CircleAlertIcon, CircleCheckIcon } from 'lucide-react';
 import { Alert, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
-import { Spinner } from '@/components/reui/official/ui/spinner';
 import { AUTH_CONFIG } from '@/lib/auth/config';
 import type { DemoLoginAccount } from '@/lib/demo-seed/login-accounts';
 import { normalizeOtpInput } from '@/lib/otp-input';
 import AuthField from './AuthField';
 import AuthPanel from './AuthPanel';
 import { codeError, createSingleFlight, emailError, postJson, sendCodeOutcome, verifyOutcome } from './auth-logic';
+import BusyIcon from './BusyIcon';
 import DemoAccountNotice from './DemoAccountNotice';
 import OnboardingForm from './OnboardingForm';
 
@@ -27,10 +27,11 @@ type Step = 'email' | 'code';
 const EMAIL_ID = 'login-email';
 const CODE_ID = 'login-code';
 
-function Busy({ loading, label, children }: { loading: boolean; label: string; children: string }) {
+// 進行中：按鈕文字不變，前面加圖示；狀態由按鈕的 aria-busy 表達（frontend-guidance A9）
+function Busy({ loading, children }: { loading: boolean; children: string }) {
   return loading ? (
     <>
-      <Spinner aria-label={label} data-icon="inline-start" />
+      <BusyIcon />
       {children}
     </>
   ) : (
@@ -176,7 +177,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
             onBlur={() => setEmailInvalid(emailInput === '' ? null : emailError(emailInput))}
           />
           <Button type="submit" disabled={loading} aria-busy={loading || undefined} className="w-full">
-            <Busy loading={loading} label="寄送中">
+            <Busy loading={loading}>
               寄送驗證碼
             </Busy>
           </Button>
@@ -203,7 +204,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
               }}
             />
             <Button type="submit" disabled={loading} aria-busy={loading || undefined} className="w-full">
-              <Busy loading={loading} label="登入中">
+              <Busy loading={loading}>
                 登入
               </Busy>
             </Button>

@@ -24,11 +24,11 @@ export default function DemoAccountNotice({ accounts }: { accounts: readonly Dem
             <a href="/demo/otp">開啟示範驗證碼頁</a>
           </Button>
         </div>
-        <Table>
+        <Table aria-label="示範帳號">
           <TableHeader>
             <TableRow>
-              <TableHead>email</TableHead>
-              <TableHead>身分</TableHead>
+              <TableHead scope="col">email</TableHead>
+              <TableHead scope="col">身分</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -29,13 +29,13 @@ export default function DemoOtpList({ rows }: { rows: DemoMailRow[] }) {
       }
       notice={{ title: '這一頁只在寄信用 log adapter 時存在', description: '只因 demo 只放測試資料才可接受。接上真實寄信服務後這一頁會消失。伺服器重啟後清單會清空。' }}
     >
-      <Table>
+      <Table aria-label="最近的驗證碼">
         <TableHeader>
           <TableRow>
-            <TableHead>時間</TableHead>
-            <TableHead>收件人</TableHead>
-            <TableHead>種類</TableHead>
-            <TableHead className="text-right">驗證碼</TableHead>
+            <TableHead scope="col">時間</TableHead>
+            <TableHead scope="col">收件人</TableHead>
+            <TableHead scope="col">種類</TableHead>
+            <TableHead scope="col" className="text-right">驗證碼</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
