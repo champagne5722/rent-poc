@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { FIXTURE_HINT, NO_REPAIR_CASE, NO_REPAIR_RECORD, NO_TERMINABLE_CASE, ownerRepairFlow, pickManagedLease, pickReportedRepair, pickTerminableCase, REPAIR_PREFIX, terminateFlow, UI, viewButtonName } from './demo-acceptance-mandate.mjs';
+import { FIXTURE_HINT, NO_REPAIR_CASE, PAGER, NO_REPAIR_RECORD, NO_TERMINABLE_CASE, ownerRepairFlow, pickManagedLease, pickReportedRepair, pickTerminableCase, REPAIR_PREFIX, terminateFlow, UI, viewButtonName } from './demo-acceptance-mandate.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const FAST = { timeoutMs: 20, intervalMs: 1, sleep: async () => {}, now: ((t) => () => (t += 10))(0) };
@@ -18,6 +18,8 @@ function fakePage() {
         return (...args) => {
           const entry = `${path}.${String(prop)}(${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(',')})`;
           log.push(entry);
+          if (String(prop) === 'count') return Promise.resolve(1);
+          if (String(prop) === 'getAttribute') return Promise.resolve(null);
           return ['click', 'fill', 'waitFor', 'goto'].includes(String(prop)) ? Promise.resolve() : make(entry);
         };
       },
@@ -114,6 +116,86 @@ test('ownerRepairFlow：先回報剩幾筆驗收專用、已報修的修繕；�
   const api = { cases, hostRepairs: async () => res({ data: [view(), view({ id: 'R2', description: `${REPAIR_PREFIX}02：水龍頭滴水` }), view({ id: 'R3', state: 'in_progress' })] }), ownerRepairs: async () => res({ data: [view()], meta: { canOwnerHandle: false } }) };
   await assert.rejects(ownerRepairFlow({ ownerPage, api, poll: FAST, onRemaining: (n) => some.push(n) }), /canOwnerHandle/);
   assert.deepEqual(some, [2]);
+});
+
+// ---- #1419：目標不在修繕清單第一頁時，翻頁找到它 ----
+// 會翻頁的假畫面：pages 是每一頁上有的「查看」按鈕名稱。只模擬這一支流程用到的元件：
+// 查看按鈕（getByRole button）、分頁的「下一頁」（getByTitle）、其餘的點擊只記錄。
+function paginatedPage(pages) {
+  const log = [];
+  let current = 0;
+  const onPage = (name) => pages[current].includes(name);
+  const button = (name) => {
+    const target = { first: () => target };
+    return Object.assign(target, {
+      count: async () => (name instanceof RegExp ? pages[current].filter((n) => name.test(n)).length : onPage(name) ? 1 : 0),
+      waitFor: async () => {
+        if (!(name instanceof RegExp ? pages[current].some((n) => name.test(n)) : onPage(name))) throw new Error(`locator.waitFor: Timeout exceeded. waiting for getByRole('button', { name: ${String(name)} })`);
+      },
+      click: async () => {
+        log.push(`click:${String(name)}@${current + 1}`);
+        if (!onPage(name)) throw new Error(`locator.click: Timeout 15000ms exceeded. waiting for getByRole('button', { name: '${String(name)}' }).first()`);
+      },
+    });
+  };
+  const next = {
+    count: async () => 1,
+    getAttribute: async () => (current >= pages.length - 1 ? 'true' : 'false'),
+    click: async () => {
+      log.push('click:下一頁');
+      if (current < pages.length - 1) current += 1;
+    },
+  };
+  const noop = () => ({ click: async () => log.push('click'), waitFor: async () => {}, getByRole: () => ({ click: async () => log.push('click') }) });
+  const page = {
+    goto: async (path) => log.push(`goto:${path}`),
+    locator: () => ({ first: () => ({ waitFor: async () => {} }) }),
+    getByRole: (role, opts) => (role === 'button' && opts?.name !== UI.ownerRepair.start ? button(opts.name) : noop()),
+    getByTitle: (text) => (text === PAGER.next ? next : { count: async () => 0 }),
+  };
+  return { page, log, at: () => current + 1 };
+}
+const repairApi = (target) => ({
+  cases: async () => res({ data: [lease()] }),
+  hostRepairs: async () => res({ data: [view({ id: 'R19', description: target })] }),
+  ownerRepairs: async () => res({ data: [view({ id: 'R19', description: target })], meta: { canOwnerHandle: true } }),
+});
+
+test('ownerRepairFlow：目標在第 2 頁時，翻到第 2 頁才按「查看」（#1419）', async () => {
+  const target = `${REPAIR_PREFIX}19：水龍頭滴水`;
+  const first = Array.from({ length: 20 }, (_, i) => viewButtonName(`${REPAIR_PREFIX}${String(41 - i)}：水龍頭滴水`));
+  const { page, log, at } = paginatedPage([first, [viewButtonName(target)]]);
+  await ownerRepairFlow({ ownerPage: page, api: repairApi(target), poll: FAST }).catch((e) => {
+    if (!/不是處理中/.test(e.message)) throw e;
+  });
+  assert.equal(at(), 2);
+  assert.ok(log.indexOf('click:下一頁') >= 0, '沒有翻頁');
+  assert.ok(log.indexOf('click:下一頁') < log.findIndex((l) => l.startsWith(`click:${viewButtonName(target)}`)));
+});
+
+test('ownerRepairFlow：目標在第 1 頁時不翻頁，照舊（#1419）', async () => {
+  const target = `${REPAIR_PREFIX}30：水龍頭滴水`;
+  const { page, log } = paginatedPage([[viewButtonName(target)], [viewButtonName('別頁')]]);
+  await ownerRepairFlow({ ownerPage: page, api: repairApi(target), poll: FAST }).catch((e) => {
+    if (!/不是處理中/.test(e.message)) throw e;
+  });
+  assert.ok(!log.includes('click:下一頁'));
+  assert.ok(log.some((l) => l.startsWith(`click:${viewButtonName(target)}@1`)));
+});
+
+test('ownerRepairFlow：每一頁都找不到目標時，翻到最後一頁就停，失敗訊息仍寫出等的是哪個元件（#1355 不變）', async () => {
+  const target = `${REPAIR_PREFIX}19：水龍頭滴水`;
+  const { page, log } = paginatedPage([[viewButtonName('甲')], [viewButtonName('乙')], [viewButtonName('丙')]]);
+  await assert.rejects(ownerRepairFlow({ ownerPage: page, api: repairApi(target), poll: FAST }), (e) => /waiting for getByRole\('button'/.test(e.message) && e.message.includes(target));
+  assert.equal(log.filter((l) => l === 'click:下一頁').length, 2);
+});
+
+test('分頁器的「下一頁」與畫面用的 antd 繁中語系相同；畫面確實用這個語系與每頁 20 筆的表格', async () => {
+  const { createRequire } = await import('node:module');
+  const zhTW = createRequire(import.meta.url)('antd/locale/zh_TW').default;
+  assert.equal(zhTW.Pagination.next_page, PAGER.next);
+  assert.ok(readFileSync(join(ROOT, 'src/components/AppConfigProvider.tsx'), 'utf8').includes("antd/locale/zh_TW"));
+  assert.ok(readFileSync(join(ROOT, 'src/components/page/ListTable.tsx'), 'utf8').includes('hideOnSinglePage'));
 });
 
 test('FIXTURE_HINT 寫出補資料的 workflow 與目標數的常數', () => {
