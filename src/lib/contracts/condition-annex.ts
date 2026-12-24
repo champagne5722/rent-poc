@@ -1,4 +1,4 @@
-// 附件一「租賃標的現況確認書」給畫面的資料（#1318）：哪一份公告、12 項的定義、已填的內容、缺漏清單，以及轉租從包租帶入的內容。
+// 附件一「租賃標的現況確認書」給畫面的資料（#1318；住宅租賃契約書範本 v7 起，#1338）：哪一份公告、12 項的定義、已填的內容、缺漏清單，以及轉租從包租帶入的內容。
 // route 在 src/app/api/contracts/[id]/condition-annex/。存草稿仍走 PUT /api/contracts/[id] 的 fields.conditionAnnex。
 
 import { contractEquipmentAnnex } from '../equipment';
@@ -9,6 +9,9 @@ import {
   conditionAnnexFromEquipment,
   conditionAnnexIssueList,
   conditionAnnexItemsOf,
+  leaseConditionAnnexOf,
+  LEASE_CONDITION_ANNEX_EQUIPMENT_ITEM,
+  LEASE_CONDITION_ANNEX_SIGNERS,
   subleaseConditionAnnexOf,
   SUBLEASE_CONDITION_ANNEX_SIGNERS,
   type ConditionAnnex,
@@ -17,6 +20,7 @@ import {
 } from '../master-lease-annex';
 import { annexTokens, type AnnexToken } from '../master-lease-annex/form-tokens';
 import { usesSubleaseConditionAnnex } from '../master-lease-annex/sublease';
+import { usesLeaseNotice } from '../contract-clauses';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import type { OrgTx } from '../pg/with-tx';
 import type { Contract, EquipmentAnnexSnapshot } from '../types';
@@ -29,6 +33,7 @@ const MASTER_LEASE_SIGNERS: readonly string[] = ['出租人', '包租業', '租�
 export function conditionAnnexVariantOf(contract: Pick<Contract, 'contract_type' | 'fields'>): ConditionAnnexVariant | null {
   if (contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields)) return 'master_lease';
   if (contract.contract_type === 'sublease' && usesSubleaseConditionAnnex(contract.fields)) return 'sublease';
+  if (contract.contract_type === 'lease' && usesLeaseNotice(contract.fields)) return 'lease';
   return null;
 }
 
@@ -39,6 +44,10 @@ export interface ConditionAnnexItemView {
   remark: string;
   /** 內容拆成畫面要畫的片段：文字、換行、勾選、填寫處。 */
   tokens: AnnexToken[];
+  /** 這一項前面多問的「有、無」（住宅租賃第 3 項的車位）。選 no 時這一項不出現輸入欄，契約印 noneText。沒有時不帶這個鍵。 */
+  gate?: { key: string; label: string; yes: string; no: string; noneText: string };
+  /** 由系統產生、不給人填的項目（住宅租賃第 12 項由設備表產生）。 */
+  readonly: boolean;
 }
 
 export interface ConditionAnnexView {
@@ -60,13 +69,24 @@ export function conditionAnnexViewOf(contract: Pick<Contract, 'contract_type' | 
   if (!variant) return null;
   const fields = contract.fields as EquipmentAnnexSnapshot & { conditionAnnex?: ConditionAnnex };
   const equipment = contractEquipmentAnnex(fields);
-  const annex = fields.conditionAnnex ?? (variant === 'sublease' ? subleaseConditionAnnexOf(undefined, equipment) : conditionAnnexFromEquipment(equipment));
+  const annex =
+    variant === 'lease'
+      ? leaseConditionAnnexOf(fields.conditionAnnex, equipment)
+      : (fields.conditionAnnex ?? (variant === 'sublease' ? subleaseConditionAnnexOf(undefined, equipment) : conditionAnnexFromEquipment(equipment)));
+  const signers = variant === 'lease' ? LEASE_CONDITION_ANNEX_SIGNERS : variant === 'sublease' ? SUBLEASE_CONDITION_ANNEX_SIGNERS : MASTER_LEASE_SIGNERS;
   return {
     variant,
     version: CONDITION_ANNEX_VERSION,
     title: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}`,
-    signers: variant === 'sublease' ? SUBLEASE_CONDITION_ANNEX_SIGNERS : MASTER_LEASE_SIGNERS,
-    items: conditionAnnexItemsOf(variant).map(({ no, content, remark }) => ({ no, content, remark, tokens: annexTokens(content) })),
+    signers,
+    items: conditionAnnexItemsOf(variant).map(({ no, content, remark, gate }) => ({
+      no,
+      content,
+      remark,
+      tokens: annexTokens(content),
+      ...(gate ? { gate } : {}),
+      readonly: variant === 'lease' && no === LEASE_CONDITION_ANNEX_EQUIPMENT_ITEM,
+    })),
     annex,
     issues: conditionAnnexIssueList(annex, variant),
     editable: contract.status === 'draft',

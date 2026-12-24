@@ -5,6 +5,7 @@
 //   包租契約書範本 v4 的附件三：只有出租人簽（#862）。
 //   房屋委託租賃契約書的封面：受託人與委託人在契約審閱權的欄位簽（範本封面）。
 //   住宅轉租契約書範本 v4 的附件一：包租業、租賃住宅管理人員、承租人三方都簽（#1318，轉租公告附件一的簽章欄）。
+//   住宅租賃契約書範本 v7 的附件一與附件三：出租人、承租人兩方都簽（#1338，住宅租賃公告兩份附件的簽章欄）。
 // 契約本文的簽名框仍由使用者在精靈放置。
 
 import type { LettingMandatePages } from './letting-mandate/pdf';
@@ -25,6 +26,13 @@ export function annexSignatureFields(plan: SignaturePlan, pages: PdfPageMap, exi
   const seatOf = (role: SignatureField['signer']) => plan.seats.find((s) => s.role === role);
 
   if (isLettingPages(pages)) return pages.coverStamps.flatMap(({ role, stampBaseline }) => field(seatOf(role), pages.coverPage, stampBaseline));
+  // 住宅租賃附件一與附件三的簽署欄印列順序是出租人、承租人（pdf-lease-annexes.ts）
+  if (pages.tenantRepairAnnexPage !== undefined && pages.conditionAnnexPage !== undefined) {
+    const spots = signatureBlockLayout([{ role: 'party_a' }, { role: 'party_b' }]);
+    return [pages.conditionAnnexPage, pages.tenantRepairAnnexPage].flatMap((page) =>
+      [seatOf('party_a'), seatOf('party_b')].flatMap((seat, index) => field(seat, page, spots[index]!.stampBaseline)),
+    );
+  }
   // 轉租附件一的簽署欄印列順序是包租業、管理人員、承租人（pdf-sublease-condition-annex.ts）。每一列形狀相同，落點只看第幾列
   if (plan.baseRuleId === 'lease.master_lease' && pages.conditionAnnexPage !== undefined) {
     const page = pages.conditionAnnexPage;

@@ -6,6 +6,7 @@
 // 公告的勾選框照公告印：選了的印實心方塊，沒有選過的印空白方塊，不印成雙方已經約定（沒有預設值，terms.ts）。
 // 沒有值的填寫處印底線。所以空白草稿的條文能逐字對回公告原文，差異都登記在 deviations.ts（clauses.test.ts 逐字比對）。
 // 第二、四、六、七、二十三點的欄位由其他票處理（deviations.ts 的 LEASE_NOTICE_PENDING），在那之前照公告印空白。
+// 第二條引用附件一「租賃標的現況確認書」、第十一條引用附件三「承租人負責修繕項目及範圍確認書」，兩份附件在 PDF 簽署欄之後（#1338）。
 // 和住宅轉租契約公告文字相同的段落，用 shared.ts 的同一份寫法，只換稱謂。
 // 不得記載事項十點不另成條文，由測試守住：條文不得含這十種記載。
 // 線上簽署與紙本簽署印出的條文相同，只有第二十二條第一項的作成方式不同。
@@ -109,7 +110,7 @@ function propertyMark(f: LeaseContractFields): string {
     `（1）汽車停車位種類及編號：地上（下）第${BLANK}層□平面式停車位□機械式停車位，編號第${BLANK}號車位${BLANK}個。（如無則免填）`,
     `（2）機車停車位：地上（下）第${BLANK}層編號第${BLANK}號或其位置示意圖。`,
     `（3）使用時間：□全日□日間□夜間□其他${BLANK}。`,
-    `3、租賃附屬設備：${box(hasEquipment)}有${box(!hasEquipment)}無附屬設備，若有，詳如附件「附屬設備清單」。`,
+    `3、租賃附屬設備：${box(hasEquipment)}有${box(!hasEquipment)}無附屬設備，若有，詳如附件一租賃標的現況確認書。`,
     `4、其他：${BLANK}。`,
   );
 }
@@ -208,7 +209,7 @@ function specs(f: LeaseContractFields, options: LeaseNoticeOptions): { title: st
     paragraphs(
       `${LESSOR}應出示有權出租本租賃住宅之證明文件及國民身分證或其他足資證明身分之文件，供${LESSEE}核對。`,
       `${LESSOR}應以合於所約定居住使用之租賃住宅，交付${LESSEE}，並應於租賃期間保持其合於居住使用之狀態。`,
-      `${LESSOR}與${LESSEE}簽訂本契約前，租賃住宅有由${LESSEE}負責修繕之項目及範圍者，${LESSOR}應先向${LESSEE}說明並經${LESSEE}確認，未經約明確認者，${LESSOR}應負責修繕，並提供有修繕必要時之聯絡方式。`,
+      `${LESSOR}與${LESSEE}簽訂本契約前，租賃住宅有由${LESSEE}負責修繕之項目及範圍者，${LESSOR}應先向${LESSEE}說明並經${LESSEE}確認（如附件三），未經約明確認者，${LESSOR}應負責修繕，並提供有修繕必要時之聯絡方式。`,
       `依第六條規定約定電費由${LESSEE}負擔者，${LESSOR}應提供${LESSEE}租賃標的之電費資訊。${LESSEE}亦得逕向台灣電力股份有限公司申辦查詢租賃期間之有關電費資訊。`,
     ),
     // 12
