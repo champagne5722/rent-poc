@@ -182,7 +182,7 @@ npx --no-install shadcn docs button dialog select
 6. **Fix imports in third-party components** — After adding components from community registries (e.g. `@bundui`, `@magicui`), check the added non-UI files for hardcoded import paths like `@/components/ui/...`. These won't match the project's actual aliases. Use `npx --no-install shadcn info` to get the correct `ui` alias (e.g. `@workspace/ui/components`) and rewrite the imports accordingly. The CLI rewrites imports for its own UI files, but third-party registry components may use default paths that don't match the project.
 7. **Review added components** — After adding a component or block from any registry, **always read the added files and verify they are correct**. Check for missing sub-components (e.g. `SelectItem` without `SelectGroup`), missing imports, incorrect composition, or violations of the [Critical Rules](#critical-rules). Also replace any icon imports with the project's `iconLibrary` from the `info` output (e.g. if the registry item uses `lucide-react` but the project uses `hugeicons`, swap the imports and icon names accordingly). Fix all issues before moving on.
 8. **Registry must be explicit** — When the user asks to add a block or component, **do not guess the registry**. If no registry is specified (e.g. user says "add a login block" without specifying `@shadcn`, `@tailark`, `owner/repo`, etc.), ask which registry to use. Never default to a registry on behalf of the user.
-9. **Switching presets** — Ask the user first: **overwrite**, **partial**, **merge**, or **skip**?
+9. **Switching presets** — **Does not apply to this repo (#1354): never run `shadcn init` or `shadcn apply` here (`docs/agents/ui.md`).** The commands below are the upstream text, kept only for reference. Ask the user first: **overwrite**, **partial**, **merge**, or **skip**?
    - **Inspect current preset**: `npx --no-install shadcn preset resolve`. Use `--json` when you need structured values.
    - **Inspect incoming preset**: `npx --no-install shadcn preset decode <code>`. Use `preset url <code>` or `preset open <code>` to share or open the preset builder.
    - **Overwrite**: `npx --no-install shadcn apply <code>`. Overwrites detected components, fonts, and CSS variables.
@@ -215,6 +215,8 @@ When the user asks to update a component from upstream while keeping their local
 4. **Never use `--overwrite` without the user's explicit approval.**
 
 ## Quick Reference
+
+> **The `init` and `apply` commands in this block do not apply to this repo (#1354): never run them here (`docs/agents/ui.md`).** Use the rest (`add`, `docs`, `search`, `view`, `info`) with `npx --no-install shadcn`.
 
 ```bash
 # Create a new project.

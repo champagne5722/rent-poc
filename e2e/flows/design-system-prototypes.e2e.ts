@@ -535,6 +535,8 @@ test('登錄物件：送出失敗時保留已填的內容並顯示後端的原�
 
 test('登錄物件：改過內容後重新整理，瀏覽器先問要不要離開；沒改過就不問', async () => {
   await open(FORM);
+  // 前一個測試留在有未送出內容的頁面時，離開它會跳出確認：換頁之後才開始記
+  beforeUnloads.length = 0;
   // 沒改內容：重新整理不問
   await page.reload();
   expect(beforeUnloads).toEqual([]);
