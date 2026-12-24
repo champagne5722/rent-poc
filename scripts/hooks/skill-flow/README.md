@@ -554,35 +554,52 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 ### S2-05 依據行檢查的判斷表（#1413）
 
-#1413 之前，這道檢查有兩處判斷錯：決策紀錄只查目前資料夾（資料夾落後 `dev` 時查不到新的紀錄，擋錯）；`gh issue create` 寫在函式或迴圈裡時，認不出是開票（沒有檢查）。判斷在 `basis-line-checks.mjs`，指令拆解沿用 `command-ops.mjs` 的 `findOperations` 與 `shell-text.mjs` 的 `shellWords`、`skipPrefix`（#1304、#1365 用的同一套），不另寫一套。這一節的表是判斷的正本，`basis-line-1413.test.mjs` 每一列都有對應的測試。
+#1413 之前，這道檢查有兩處判斷錯：決策紀錄只查目前資料夾（資料夾落後 `dev` 時查不到新的紀錄，擋錯）；`gh issue create` 寫在函式或迴圈裡時，認不出是開票（沒有檢查）。判斷在 `basis-line-checks.mjs`，接在 `artifact-gate.mjs`。指令拆解沿用 `command-ops.mjs` 的 `findOperations`、`shell-text.mjs` 的 `shellWords`、`skipPrefix`，位置（在不在函式、迴圈、條件、大括號裡）沿用 #1304 提交檢查的 `commit-ops.mjs` 的 `createPlacementTracker`（commit 的 `nested` 判斷用同一份），不另寫一套。追蹤器補了一處：`do`、`then`、`else` 後面直接接 `for`、`case`、`select`、`function` 時，這些也算開一個區塊（否則 `do case … esac; gh …; done` 的 `gh` 會被當成最外層）。提交檢查的 `nested` 判斷因此也認得這個寫法，只會多擋，不會少擋。這一節的表是判斷的正本，`basis-line-1413.test.mjs` 每一列都有對應的測試。
 
 下表只在這個對話載入過 `to-spec` 或 `to-tickets` 時適用。沒載入時，任何寫法都是 `not-spec-or-ticket`，放行。
 
+**規則**
+
+- A. 認得出「真的會執行的開票」就檢查，不管寫在哪裡、分幾行、前面有沒有別的指令。判斷看實際執行的程式與參數（`shellWords`），不看文字開頭。
+- B. 一個指令裡每一個開票各自判斷，有任何一個該擋就擋整個指令。放行的原因（上層票是地圖 `map-child`、查不到 GitHub `github-unavailable`、本文讀不到 `body-unreadable`）只適用那一個開票，不讓整個指令放行。
+- C. 本文讀得到：照依據行判斷。
+- D. 本文讀不到：看位置。在函式、`{ }`、`for`、`while`、`until`、`select`、`if`／`elif`／`else`／`then`（含條件）、`case` 裡就擋下（`nested-issue-create`）；最外層照舊放行（`body-unreadable`）。位置用指令結構判斷（前面開了還沒關的區塊），不看陳述的文字開頭。
+- E. 最外層的前綴字（`time`、`!`、環境變數）不算在區塊裡，照最外層處理。`( )`、`$( )`、管線、背景也照最外層（結構判斷只看區塊，不看括號）。訊息不說它寫在函式裡。
+
 **開票的寫法**
 
-| # | 指令的寫法 | 算不算開票 | 結果 |
-|---|---|---|---|
-| 1 | 最外層直接寫 `gh issue create …`（含 `gh api …/issues` 的寫入） | 算 | 本文讀得到就查依據行；讀不到放行（`body-unreadable`，和以前相同） |
-| 2 | 寫在 `( )`、`$( )` 裡，或 `case` 樣式 `a) gh issue create …` 之後 | 算 | 同第 1 列（以前就認得，本文讀不到時仍然放行。限制：不在這張票的範圍） |
-| 3 | 寫在函式、`{ }`、`for`、`while`、`until`、`if`、`elif`、`else` 裡，而且本文讀得到（本文檔路徑與內容都寫死，或用 heredoc） | 算 | 查依據行，結果同第 1 列（以前沒有檢查） |
-| 4 | 寫在函式、`{ }`、`for`、`while`、`until`、`if`、`elif`、`else` 裡（含 `if`、`until`、`while` 的條件），本文讀不到（`"$1"`、`"$f"`、迴圈變數） | 算 | 擋下，原因代號 `nested-issue-create`，訊息給直接開票的寫法 |
-| 5 | 前面有 `time`、`command`、`env`、`nohup`、`sudo`、`!` 等前綴字，再接開票 | 算 | 照所在的位置，套第 1、3、4 列 |
-| 6 | `echo`、`printf`、`grep`、`rg`、`cat`、`git commit` 訊息、寫檔的 heredoc 或引號字串裡提到 `gh issue create` | 不算 | 放行（`not-issue-create`） |
-| 7 | `gh issue comment`、`gh issue edit`、`gh pr create` 等不是開票的 `gh` 指令 | 不算 | 放行 |
-| 8 | 包在 `bash -c`、`sh -c`、`eval`、`xargs` 裡的開票 | 沒處理 | 和以前相同：認不出就放行。限制，不在這張票的範圍 |
-| 9 | `gh issue comment` 之類的指令，引號裡的文字含 `gh … issue create` | 以前的正規式判成開票，這次沒改 | 和以前相同：照開票檢查本文。以前就有的誤判，放寬不在這張票的範圍（這張票只准變嚴，唯一的放寬是下表的 B） |
+| # | 指令的寫法 | 結果 |
+|---|---|---|
+| 1 | 最外層直接寫 `gh issue create …`，含 `gh api …/issues` 的寫入，含最外層的 `time`、`!`、`FOO=1` 前綴、`( )`、`$( )`、管線 | 本文讀得到就查依據行；讀不到放行（`body-unreadable`）。和以前相同 |
+| 2 | 寫在函式、`{ }`、`for`、`while`、`until`、`if`、`case` 裡，單行或多行（`do` 換行再 `gh`、`do echo …; gh …`、`do test -f … && gh …`、迴圈裡 `N=$(gh issue create … "$f")`、區塊裡第二個指令），本文讀得到 | 查依據行（以前沒檢查） |
+| 3 | 同第 2 列，本文讀不到（`"$1"`、`"$f"`、迴圈變數） | 擋下，原因代號 `nested-issue-create`，訊息給直接開票的寫法 |
+| 4 | 一個指令兩個以上的開票 | 各自判斷，任一個該擋就整個指令擋下。例：迴圈裡的子票（`--parent` 是地圖，放行）加最外層缺依據行的規格，擋下 |
+| 5 | `echo`、`printf`、`grep`、`rg`、`cat`、`git commit` 訊息、寫檔的 heredoc 或引號字串裡提到 `gh issue create` | 不算開票，放行（`not-issue-create`） |
+| 6 | `gh issue comment`、`gh issue edit`、`gh pr create`、`gh issue list` 等不是開票的 `gh` 指令 | 不算開票，放行 |
+| 7 | `gh issue create --help`（或 `-h`） | 不算開票，放行。修正誤判，不是放寬規則 |
+| 8 | `gh api` 明寫 `-X GET`、`--method GET`（含 `-XGET`、`--method=GET`），例如 `gh api -X GET repos/o/r/issues -f state=open` | 不算開票，放行。修正誤判，不是放寬規則 |
+| 9 | 包在 `bash -c`、`sh -c`、`eval`、`xargs` 裡的開票 | 沒處理，和以前相同：認不出就放行 |
+| 10 | `gh issue comment 5 --body "…gh issue create…"` 這類引號裡提到開票字樣的指令 | 以前的正規式判成開票，這次沒改（和以前相同） |
+
+這一次放寬只有兩類：第 7、8 列（修正誤判）與下表 B（決策紀錄在 `origin/dev`）。其餘判斷都是變嚴或不變。
 
 **決策紀錄（`ADR-<編號>`）是否存在**
 
 | # | 情況 | 結果 |
 |---|---|---|
 | A | 目前資料夾的 `docs/adr` 有以 `<編號>-` 開頭的檔 | 通過（不查 `origin/dev`，不多花時間） |
-| B | 目前資料夾沒有，本機記錄的 `origin/dev` 有 | 通過（放寬的唯一一處） |
+| B | 目前資料夾沒有，本機記錄的 `origin/dev` 有 | 通過（放寬） |
 | C | 兩邊都沒有 | 擋下（`basis-adr-not-found`），訊息寫查過「目前資料夾的 `docs/adr`」與「本機記錄的 `origin/dev`」，提醒先執行 `git fetch origin dev` |
 | D | 目前資料夾沒有，`origin/dev` 讀不到（沒有這個分支記錄、不是 git 倉庫、git 失敗） | 擋下，和以前相同；訊息只寫查過目前資料夾，並說明沒有查到 `origin/dev` |
-| E | 找不到 `docs/adr` 資料夾 | 放行並留紀錄（`github-unavailable`，和以前相同） |
+| E | 找不到 `docs/adr` 資料夾 | 這個開票放行並留紀錄（`github-unavailable`，和以前相同），其他開票照樣判斷 |
 
-`origin/dev` 的查法：在 `docs/adr` 所在的 repo 執行 `git ls-tree --name-only origin/dev:docs/adr`，只讀本機已有的記錄，不連網路。呼叫 git 時清掉 `GIT_` 開頭的環境變數（`skill-approval.mjs` 的 `cleanGitEnv`）。只在 A 不成立時才呼叫，所以決策紀錄查得到的一般開票，多花的時間是 0。
+`origin/dev` 的查法：在 `docs/adr` 所在的 repo 執行 `git ls-tree --name-only refs/remotes/origin/dev:docs/adr`，只讀本機已有的記錄，不連網路，用完整的參照名稱，不會被同名的本機分支或標籤取代。呼叫 git 時清掉 `GIT_` 開頭的環境變數（`skill-approval.mjs` 的 `cleanGitEnv`）。只在 A 不成立時才呼叫，所以決策紀錄查得到的一般開票，多花的時間是 0。
+
+**限制（不在 #1413 的範圍）**
+
+- 前綴字帶選項認不出：`time -p`、`env -i`、`sudo -u x` 後面接的 `gh issue create` 不會被認成開票。
+- 「開票前必須先載入 skill」的檢查（`artifact-gate-lib.mjs` 的 `decideArtifacts`）與 `activity.mjs` 仍用舊的辨識（正規式），函式與迴圈裡的開票在那兩處還是認不出。
+- 第 9、10 列。
 
 ### 派工的前置檢查（#574）
 
