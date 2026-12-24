@@ -3,6 +3,7 @@ import { attachContract } from '../../case-store';
 import { currentDocument } from '../../case-documents/repository';
 import { prepareConsentOfCase, sendSubleaseConsent } from '../../case-documents/sublease-consent';
 import { OPERATOR_REPRESENTATIVE_LABEL, operatorRepresentativeIssues } from '../../contract-types/lease-family';
+import { practiceRoleOf } from '../../contract-types/signatory';
 import { copyContractAsDraft, getContract, getContractCaseId, saveDraft, setDraftSigningMethod, setReviewDelivery } from '../../contracts';
 import { sendContractForSigning } from '../../contracts/send';
 import { refreshFieldsForSend } from '../../contracts/send-check';
@@ -95,9 +96,12 @@ async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contrac
   // - 包租與轉租沒有包租業代表人姓名（#1287 之前送出的合約）：複製不改業者填的欄位，重新送簽一定被擋
   const blocked = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx): Promise<string | null> => {
     const source = await getContract(tx, contractId);
-    if (source?.contract_type === 'master_lease' && operatorRepresentativeIssues(source.fields, 'partyB').length > 0) return REPRESENTATIVE_MISSING;
+    if (source?.contract_type === 'master_lease' || source?.contract_type === 'sublease') {
+      // 包租業是哪一方，照 signatory.ts 的 practiceRoleOf：包租的乙方、轉租的甲方
+      const side = practiceRoleOf(source.contract_type) === 'party_a' ? 'partyA' : 'partyB';
+      if (operatorRepresentativeIssues(source.fields, side).length > 0) return REPRESENTATIVE_MISSING;
+    }
     if (source?.contract_type !== 'sublease') return null;
-    if (operatorRepresentativeIssues(source.fields, 'partyA').length > 0) return REPRESENTATIVE_MISSING;
     const facts = await loadMasterLeaseSendFacts(tx, source);
     return facts && masterLeaseProblem(facts.master, facts.sublease, taipeiToday(ctx.now)) ? '轉租的包租已失效，不能複製，沒有撤回' : null;
   });

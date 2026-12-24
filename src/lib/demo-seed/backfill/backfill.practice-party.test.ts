@@ -66,9 +66,10 @@ const tasksOf = (code: CaseCode, contractId: string) =>
  * 簽署中的合約欄位由觸發器鎖住，測試以擁有者身分暫停觸發器改寫。
  */
 async function toPre1287(orgId: string, contractId: string, type: string): Promise<void> {
+  const mandatary = `fields #- '{mandatary,signatoryName}' || jsonb_build_object('mandataryName', fields #>> '{mandatary,signatoryName}')`;
   const sql: Record<string, string> = {
-    management: `fields #- '{mandatary,signatoryName}' || jsonb_build_object('mandataryName', fields #>> '{mandatary,signatoryName}')`,
-    letting_mandate: `fields #- '{mandatary,signatoryName}' || jsonb_build_object('mandataryName', fields #>> '{mandatary,signatoryName}')`,
+    management: mandatary,
+    letting_mandate: mandatary,
     sublease: `fields #- '{terms,partyA,signatoryName}' #- '{terms,partyA,representative}' || jsonb_build_object('landlordName', fields #>> '{terms,partyA,signatoryName}')`,
     master_lease: `fields #- '{terms,partyB,signatoryName}' #- '{terms,partyB,representative}' || jsonb_build_object('tenantName', fields #>> '{terms,partyB,signatoryName}')`,
   };
