@@ -240,9 +240,9 @@ describe('PUT：自家組織指派成功，簽署人與 email 由伺服端補進
   const inBeichen = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: beichen().orgId, partyId: TEST_PARTY_ID }, fn);
   const makeOld = async (id: string) => {
     const updated = await inBeichen((tx) =>
-      tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields #- '{terms,partyA,signatoryName}', '{landlordName}', '"王建國"') WHERE id = $1`, [id]),
+      tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields #- '{terms,partyA,signatoryName}', '{landlordName}', '"王建國"') WHERE id = $1 RETURNING id`, [id]),
     );
-    expect(updated.rowCount).toBe(1);
+    expect(updated.rows).toHaveLength(1);
     const old = (await inBeichen((tx) => getContract(tx, id)))!.fields as unknown as { landlordName: string; terms: { partyA: Record<string, unknown> } };
     expect(old.landlordName).toBe('王建國');
     expect(old.terms.partyA.signatoryName).toBeUndefined();
