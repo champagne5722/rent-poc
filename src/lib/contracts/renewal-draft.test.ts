@@ -146,9 +146,28 @@ describe('carryOverRenewalFields：以新草稿為底，蓋上上一份的值', 
   });
 
   it('不帶入的鍵清單包含平台帶入與審閱交付日', () => {
-    for (const key of ['landlordName', 'landlordEmail', 'propertyName', 'propertyAddress', 'propertyType', 'propertySize', 'rightsScope', 'equipmentAnnex', 'startDate', 'endDate', 'reviewDeliveredOn']) {
+    for (const key of ['premises', 'landlordName', 'landlordEmail', 'propertyName', 'propertyAddress', 'propertyType', 'propertySize', 'rightsScope', 'equipmentAnnex', 'startDate', 'endDate', 'reviewDeliveredOn']) {
       expect(RENEWAL_NOT_CARRIED_KEYS).toContain(key);
     }
+  });
+});
+
+describe('carryOverRenewalFields：登記標示（premises）取新草稿的，不取上一份的（#1474、#1481）', () => {
+  const oldMark = { landSection: '舊段', landLotNos: '1' };
+  const newMark = { landSection: '新段', landLotNos: '2' };
+  const run = (b: Record<string, unknown>, p: Record<string, unknown>) =>
+    carryOverRenewalFields({ ...base, ...b } as unknown as LeaseContractFields, { ...previous, ...p } as unknown as LeaseContractFields) as unknown as Record<string, unknown>;
+
+  it('上一份與新草稿都有：結果是新草稿的', () => {
+    expect(run({ premises: newMark }, { premises: oldMark }).premises).toEqual(newMark);
+  });
+
+  it('上一份有、新草稿沒有（物件現在沒有登記標示）：結果沒有 premises 鍵', () => {
+    expect('premises' in run({}, { premises: oldMark })).toBe(false);
+  });
+
+  it('上一份沒有（改版前簽的）、新草稿有：結果是新草稿的', () => {
+    expect(run({ premises: newMark }, {}).premises).toEqual(newMark);
   });
 });
 

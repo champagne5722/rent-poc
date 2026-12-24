@@ -15,6 +15,7 @@ import { fieldsForCopy } from './tenant-email';
  * 不從上一份契約帶入的欄位。它們由平台在建立草稿時重新帶入，或續約自己決定：
  * - 出租人的核對姓名與 Email、房子的標示（名稱、地址、類型、坪數）、權利範圍、設備附件、分流條件、範本版本：取新草稿的值。
  *   房子的標示記在不動產上，契約從不動產帶入，不取上一份契約的值（使用者 2026-12-24 16:08 UTC）。
+ * - 登記標示（premises）：由 withPremisesMark 從物件帶入（#1481）。物件現在沒有登記標示時，新草稿沒有這個鍵，續約草稿也沒有，不帶上一份的舊值。
  * - 選用條款的快照（clauses）：只帶入勾選了哪幾條，條文重新取平台最新的，見 carryOverRenewalFields。
  * - 租期起迄日：由 renewalDefaultTerm 算。
  * - 審閱交付日（四種寫法，同 review-period.ts）：新契約要重新交付審閱。簽署紀錄與已簽檔案不在 fields 裡。
@@ -27,6 +28,7 @@ export const RENEWAL_NOT_CARRIED_KEYS: readonly string[] = [
   'propertyAddress',
   'propertyType',
   'propertySize',
+  'premises',
   'rightsScope',
   'equipmentAnnex',
   'routing',

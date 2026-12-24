@@ -10,6 +10,7 @@ import { PUT as putContract } from '../contracts/[id]/route';
 import { deliverDraft } from '../contracts/review-delivery-test-kit';
 import { POST as postContract } from '../contracts/route';
 import { checkSend } from '../contracts/send-check-test-kit';
+import { PUT as putPremises } from '../properties/[id]/premises/route';
 import { POST as postRenewal } from './[id]/renewal/route';
 
 // 續約草稿帶入上一份契約（#1474，規格 #1471）。接縫是 POST /api/cases/[id]/renewal 建出來的草稿，與 PUT /api/contracts/[id] 存檔。
@@ -167,6 +168,17 @@ describe('平台重新帶入的欄位不取上一份的值', () => {
     expect(draft.landlordEmail).toBe((await rowsOf<{ email: string }>('SELECT email FROM control.parties WHERE id = $1', [TEST_PARTY_ID]))[0].email);
     expect(draft.rightsScope).not.toEqual(PREVIOUS.rightsScope);
     expect(JSON.stringify(draft.equipmentAnnex ?? [])).not.toContain('STALE');
+  });
+
+  it('登記標示是物件現在的那一份，不是上一份契約欄位裡的舊標示（#1474、#1481）', async () => {
+    const oldMark = { landSection: '舊段', landLotNos: '1', mainUse: '住家用' };
+    const newMark = { landSection: '新段', landLotNos: '2', mainUse: '集合住宅' };
+    const source = await activeLease({ patch: { premises: oldMark } });
+    expect((await fieldsOf(source.contractId)).premises).toEqual(oldMark);
+    const res = await putPremises(new NextRequest('http://localhost/x', { method: 'PUT', body: JSON.stringify({ mark: newMark }) }), ids(source.propertyId));
+    expect(res.status, await res.clone().text()).toBe(200);
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect(draft.premises).toEqual(newMark);
   });
 
   it('設備附件是租賃單位現在使用中的動產，不是上一份合約的舊設備', async () => {
