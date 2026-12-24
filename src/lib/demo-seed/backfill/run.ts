@@ -17,6 +17,7 @@ import type { SigningModule } from '../../signing-module/module';
 import { AUTOMATION_TASK_THRESHOLD, TaskQuotaExceeded } from '../../signing-module/task-quota';
 import { seedAcceptance } from '../mock-data/seed/acceptance';
 import { seedAcceptanceMandates } from '../mock-data/seed/acceptance-mandate';
+import { seedRenewalDemo } from '../mock-data/seed/renewal-demo';
 import { backfillHistory, type HistoryResult } from './history';
 import { backfillListingPhotos, bump, demoListingStatus, type DemoListingStatus } from './listings';
 import { createSeedCtx, runMockSeedWith } from '../mock-data/seed/run';
@@ -234,6 +235,7 @@ async function backfillSeed(ctx: SeedCtx): Promise<{ steps: SeedStepResult[]; hi
   const history = await backfillHistory(ctx);
   await seedAcceptance(ctx);
   await seedAcceptanceMandates(ctx);
+  await seedRenewalDemo(ctx);
   return { steps: ctx.steps, history };
 }
 

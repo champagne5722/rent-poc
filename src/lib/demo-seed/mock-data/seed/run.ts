@@ -8,6 +8,7 @@ import { recordBlockedLayer } from './blocked';
 import { buildOps, runOps } from './chronicle';
 import { seedMovableCatalog, seedOwnerMovables } from './movables';
 import { seedProperties, seedRentalUnits } from './properties';
+import { seedRenewalDemo } from './renewal-demo';
 import { seedRepairs } from './repairs';
 import type { MockSeedDeps, SeedCtx, SeedStepResult } from './ctx';
 
@@ -48,6 +49,8 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
       // 委託終止與屋主推進修繕的驗收專用案件（#1188）
       await seedAcceptanceMandates(ctx);
     }
+    // 續約的示範（#1475）：一件快到期的租賃自管案件與它的續約草稿。不用點點簽沙盒的份數
+    await seedRenewalDemo(ctx);
     for (const key of ['organizations', 'contracts', 'case_consents', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
 };
