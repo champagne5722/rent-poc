@@ -36,6 +36,18 @@ export function scrubLinks(text) {
     .replace(/\beyJ[\w-]*\.[\w-]*\.?[\w-]*/g, '***');
 }
 
+const ANSI_STYLE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'); // Call log 的行帶終端機的色碼
+
+/**
+ * 失敗原因：錯誤訊息的第一行。瀏覽器操作逾時時，Playwright 的第一行只寫「Timeout … exceeded」，
+ * 另從 Call log 取第一個「waiting for <元件>」，摘要才看得出卡在哪個按鈕或欄位（#1355）。
+ */
+export function failureReason(message) {
+  const lines = String(message).replace(ANSI_STYLE, '').split('\n');
+  const waiting = lines.map((line) => line.trim().replace(/^- /, '')).find((line) => /^waiting for (locator|getBy|frameLocator)/.test(line));
+  return { first: lines[0], waiting: waiting ? waiting.slice('waiting for '.length) : '' };
+}
+
 /**
  * 執行一個驗收項目並記錄結果。失敗不往外丟，讓後面的項目照跑。
  * requires：前置項目（名稱）有任一個沒有通過時，這一項不執行，標為略過並算失敗。
@@ -54,8 +66,10 @@ export async function runCheck(results, name, fn, { requires = [], secrets = [] 
     const skipNote = typeof outcome?.skip === 'string' ? outcome.skip : '';
     results.push({ name, ok: true, detail: skipNote || (typeof outcome?.detail === 'string' ? outcome.detail : ''), ms: Date.now() - started, ...(skipNote ? { skipNote } : {}) });
   } catch (error) {
-    const first = String(error instanceof Error ? error.message : error).split('\n')[0];
-    results.push({ name, ok: false, detail: scrubLinks(redact(first, secrets)).slice(0, 300), ms: Date.now() - started });
+    const { first, waiting } = failureReason(error instanceof Error ? error.message : error);
+    // 兩段分開遮再接起來：遮網址的規則會吃到網址後面相連的字，先接再遮會把收尾的括號一起遮掉
+    const clean = (text) => scrubLinks(redact(text, secrets));
+    results.push({ name, ok: false, detail: `${clean(first)}${waiting ? `（等的是 ${clean(waiting)}）` : ''}`.slice(0, 300), ms: Date.now() - started });
   }
 }
 
