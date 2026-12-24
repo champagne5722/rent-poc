@@ -8,6 +8,7 @@ import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
 import type { Contract, LeaseContractFields } from '../types';
 import { initialFieldsFor, missingFieldsForSendOf, missingFieldsOf } from './index';
 import { noticeLimitIssues } from './lease-family';
+import { initialLeaseFields } from './lease';
 
 // 住宅租賃契約 v7 的送簽前檢查（#1335）：公告要雙方選的項目沒選時擋下；押金超過二個月租金、租期少於三十日時擋下，
 // 和包租、轉租用同一組檢查。v6 以下的合約檢查不變（ADR-0005）。
@@ -72,6 +73,12 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
       ]);
       expect(missing).not.toContain(L.notarization);
     }
+  });
+
+  it('綁 v7 的新草稿不預填每月繳款日（沒選過的不印成約定）；綁 v6 的照舊預填 5 日', () => {
+    const fresh = initialFieldsFor('lease', { property: PROPERTY }) as LeaseContractFields;
+    expect(fresh.payDay).toBe(5);
+    expect(initialLeaseFields({ property: PROPERTY }, LEASE_TEMPLATE_V7).payDay).toBeNull();
   });
 
   it('v6 的草稿不檢查租金支付、費用與稅費', () => {

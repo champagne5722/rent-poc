@@ -103,30 +103,7 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
 
   // 從物件建立草稿：物件資料在此帶入成快照，之後與物件脫鉤（見 docs/domain-model.md）；
   // 範本版本也在此綁定，選用條款在 wizard 第①步勾選後才寫進快照（ADR-0005）
-  initialFields({ property, equipmentAnnex, routing }: InitialFieldsInput): LeaseContractFields {
-    if (!property) throw new Error('租賃合約需要物件');
-    return {
-      ...(routing ? { routing } : {}),
-      landlordName: '',
-      landlordEmail: '',
-      tenantName: '',
-      tenantEmail: '',
-      propertyName: property.name,
-      propertyAddress: property.address,
-      propertyType: property.type,
-      propertySize: property.size,
-      // 設備附件（ADR-0008）：由租賃單位裡的動產帶入，修繕責任預設出租人，之後逐約調整
-      equipmentAnnex: equipmentAnnex ?? [],
-      rent: property.default_rent,
-      deposit: property.default_rent != null ? property.default_rent * 2 : null,
-      startDate: '',
-      endDate: '',
-      payDay: 5,
-      extra: '',
-      // 新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）
-      ...bindTemplate([], { template: currentTemplate('lease') ?? undefined }),
-    };
-  },
+  initialFields: (input: InitialFieldsInput) => initialLeaseFields(input),
 
   listSummary(fields): ContractListSummary {
     return {
@@ -137,6 +114,35 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
     };
   },
 };
+
+/**
+ * 建立草稿的欄位。新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）；
+ * `template` 只給測試指定版本。v7 起每月付款日不預填（#1336）：公告第四點的繳款時間要雙方約定，沒選過的不印成約定。
+ */
+export function initialLeaseFields({ property, equipmentAnnex, routing }: InitialFieldsInput, template: ContractTemplate | undefined = currentTemplate('lease') ?? undefined): LeaseContractFields {
+  if (!property) throw new Error('租賃合約需要物件');
+  const binding = bindTemplate([], { template });
+  return {
+    ...(routing ? { routing } : {}),
+    landlordName: '',
+    landlordEmail: '',
+    tenantName: '',
+    tenantEmail: '',
+    propertyName: property.name,
+    propertyAddress: property.address,
+    propertyType: property.type,
+    propertySize: property.size,
+    // 設備附件（ADR-0008）：由租賃單位裡的動產帶入，修繕責任預設出租人，之後逐約調整
+    equipmentAnnex: equipmentAnnex ?? [],
+    rent: property.default_rent,
+    deposit: property.default_rent != null ? property.default_rent * 2 : null,
+    startDate: '',
+    endDate: '',
+    payDay: usesLeaseNotice(binding) ? null : 5,
+    extra: '',
+    ...binding,
+  };
+}
 
 /** 第②步表單真正編輯的欄位；日期在 UI 端轉成 YYYY-MM-DD 字串後才進來。 */
 export type EditableFieldValues = Partial<

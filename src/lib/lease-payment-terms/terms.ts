@@ -5,6 +5,7 @@
 // 每一項都沒有預設值：沒選過的不印成約定，送簽前列在「送簽前還差」。標籤同時是缺漏的 `field` 值。
 // 只有純函式與常數，client 端也能引用。
 
+import type { ContractType } from '../labels';
 import { LEASE_FEE_ITEMS, LEASE_FEE_PAYERS, NOTARIZATION_FEE_PAYERS, type LeaseFeeItem, type LeasePaymentTerms } from '../types';
 
 /**
@@ -35,6 +36,11 @@ export const MASTER_LEASE_PAYMENT_PROFILE: PaymentTermsProfile = {
   feeOther: { management: true, water: true, electricity: true, gas: true, internet: true },
   electricityBilling: false,
 };
+
+/** 這種合約有沒有租金支付、費用與稅費的欄位，以及用哪一份公告的差異。#1316 在這裡加上包租與轉租。 */
+export function paymentTermsProfileOf(type: ContractType): PaymentTermsProfile | null {
+  return type === 'lease' ? LEASE_PAYMENT_PROFILE : null;
+}
 
 /** 欄位與缺漏的名稱。`payDay` 是草稿最上層的每月付款日。 */
 export const PAYMENT_TERM_LABELS = {
@@ -172,16 +178,6 @@ export function maskAccountNumber(account: string): string {
 }
 
 type ChoiceKey = 'rentPayment' | 'managementFee' | 'waterFee' | 'electricityFee' | 'gasFee' | 'internetFee' | 'electricityBilling' | 'notarizationFeePayer';
-type NoteKey =
-  | 'rentPaymentOtherNote'
-  | 'transferBank'
-  | 'transferAccountName'
-  | 'managementFeeOtherNote'
-  | 'waterFeeOtherNote'
-  | 'electricityFeeOtherNote'
-  | 'gasFeeOtherNote'
-  | 'internetFeeOtherNote'
-  | 'notarizationFeePayerOtherNote';
 type AmountKey = 'managementFeeMonthly' | 'parkingFeeMonthly' | 'notarizationFee';
 
 function choicesOf(profile: PaymentTermsProfile): Readonly<Record<ChoiceKey, readonly string[]>> {
@@ -197,7 +193,7 @@ function choicesOf(profile: PaymentTermsProfile): Readonly<Record<ChoiceKey, rea
     notarizationFeePayer: NOTARIZATION_FEE_PAYERS,
   };
 }
-const NOTE_KEYS: readonly NoteKey[] = [
+const NOTE_KEYS = [
   'rentPaymentOtherNote',
   'transferBank',
   'transferAccountName',
@@ -207,7 +203,7 @@ const NOTE_KEYS: readonly NoteKey[] = [
   'gasFeeOtherNote',
   'internetFeeOtherNote',
   'notarizationFeePayerOtherNote',
-];
+] as const;
 const LONG_NOTE_KEYS = ['otherFeesNote', 'otherTaxesNote'] as const;
 const AMOUNT_KEYS: readonly AmountKey[] = ['managementFeeMonthly', 'parkingFeeMonthly', 'notarizationFee'];
 /** 伺服器寫的鍵：請求帶來也不報錯，由伺服器端蓋掉。 */

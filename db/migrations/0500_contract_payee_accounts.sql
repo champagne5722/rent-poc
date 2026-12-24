@@ -42,13 +42,18 @@ AS $$
 DECLARE
   v_status text;
 BEGIN
-  IF TG_OP = 'DELETE' THEN
+  -- 改寫與刪除看原本的合約，新增與改寫看寫入後的合約：已送簽的那一列不得改指到別的草稿，也不得從草稿改掛到已送簽的合約
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
     SELECT c.status INTO v_status FROM org.contracts c WHERE c.org_id = OLD.org_id AND c.id = OLD.contract_id;
-  ELSE
-    SELECT c.status INTO v_status FROM org.contracts c WHERE c.org_id = NEW.org_id AND c.id = NEW.contract_id;
+    IF v_status IS NOT NULL AND v_status <> 'draft' THEN
+      RAISE EXCEPTION '已送簽的合約不得改收款帳號' USING ERRCODE = '42501';
+    END IF;
   END IF;
-  IF v_status IS NOT NULL AND v_status <> 'draft' THEN
-    RAISE EXCEPTION '已送簽的合約不得改收款帳號' USING ERRCODE = '42501';
+  IF TG_OP IN ('INSERT', 'UPDATE') THEN
+    SELECT c.status INTO v_status FROM org.contracts c WHERE c.org_id = NEW.org_id AND c.id = NEW.contract_id;
+    IF v_status IS NOT NULL AND v_status <> 'draft' THEN
+      RAISE EXCEPTION '已送簽的合約不得改收款帳號' USING ERRCODE = '42501';
+    END IF;
   END IF;
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END

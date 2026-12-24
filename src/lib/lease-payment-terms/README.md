@@ -23,7 +23,7 @@
 
 ## #1316 怎麼接
 
-1. `src/lib/contracts/payee-account.ts` 的 `paymentTermsProfileOf` 加上 `master_lease`（`MASTER_LEASE_PAYMENT_PROFILE`）與 `sublease`（`SUBLEASE_PAYMENT_PROFILE`）。存草稿的檢查、帳號的存放、讀取與 PDF 就一起生效。
+1. `terms.ts` 的 `paymentTermsProfileOf` 加上 `master_lease`（`MASTER_LEASE_PAYMENT_PROFILE`）與 `sublease`（`SUBLEASE_PAYMENT_PROFILE`）。存草稿的檢查、帳號的存放、讀取與 PDF 就一起生效。
 2. 新的範本版本的條文改讀 `paymentTerms`，不再讀 `terms.rentPaymentMethod`、`terms.feePayers` 與預設值（`DEFAULT_LEASE_FAMILY_TERMS`）。
 3. 送簽前的缺漏呼叫 `paymentTermIssues`，`notarized` 填該合約的公證選擇。
 4. 包租與轉租的公證有「公證費」與「公證代辦費」兩項，住宅租賃只有公證費。`LeasePaymentTerms` 與 `PaymentTermsProfile` 要再加公證代辦費的欄位與開關。

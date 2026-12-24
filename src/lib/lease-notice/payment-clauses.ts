@@ -54,6 +54,7 @@ export function feeClause(f: LeaseContractFields, titles: NoticeTitles): string 
     // 主控的判斷：金額排在「由承租人負擔」之下，由出租人負擔時不印金額
     `租賃住宅每月${tenantPaysManagement ? fillAmount(t.managementFeeMonthly) : BLANK}元整。`,
     `停車位每月${tenantPaysManagement ? fillAmount(t.parkingFeeMonthly) : BLANK}元整。`,
+    // 百分之十的上限照公告原文一律印：條文本身只約束由承租人負擔的情形，不印反而少了應記載事項
     `租賃期間因不可歸責於租賃雙方之事由，致本費用增加者，${lessee}就增加部分之金額，以負擔百分之十為限；如本費用減少者，${lessee}負擔減少後之金額。`,
     otherLine,
     '（二）水費：',

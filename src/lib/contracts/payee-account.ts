@@ -3,18 +3,13 @@
 // 誰讀得到完整帳號由資料庫的讀取政策決定：主辦組織，與案件的出租人、承租人、共同承租人。其他人（例如經紀業者）讀不到那一列，
 // 拿到的合約欄位只有遮罩，PDF 預覽也印遮罩。這裡不另做身分判斷，所以不會和資料庫的規則分成兩套。
 // 稽核事件與合約歷程不寫帳號：存檔（saveDraft）本來就不寫稽核，這裡也不寫。
-// 哪些合約類型收這個欄位由 paymentTermsProfileOf 決定：目前只有住宅租賃，包租與轉租由 #1316 接上。
+// 哪些合約類型收這個欄位由 lease-payment-terms 的 paymentTermsProfileOf 決定：目前只有住宅租賃，包租與轉租由 #1316 接上。
 
 import type { ContractType } from '../labels';
-import { LEASE_PAYMENT_PROFILE, maskAccountNumber, normalizeAccountNumber, type PaymentTermsProfile } from '../lease-payment-terms/terms';
+import { maskAccountNumber, normalizeAccountNumber, paymentTermsProfileOf } from '../lease-payment-terms/terms';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { ContractFields, LeasePaymentTerms } from '../types';
-
-/** 這種合約有沒有租金支付、費用與稅費的欄位，以及用哪一份公告的差異。#1316 在這裡加上包租與轉租。 */
-export function paymentTermsProfileOf(type: ContractType): PaymentTermsProfile | null {
-  return type === 'lease' ? LEASE_PAYMENT_PROFILE : null;
-}
 
 type WithPaymentTerms = { paymentTerms?: LeasePaymentTerms | null };
 const termsOf = (fields: ContractFields): LeasePaymentTerms | undefined => (fields as unknown as WithPaymentTerms).paymentTerms ?? undefined;
@@ -64,7 +59,7 @@ export async function storePayeeAccount<F extends ContractFields>(tx: OrgTx, con
     next = terms;
   } else {
     const account = normalizeAccountNumber(transferAccount);
-    if (account === null) throw new Error('帳號格式應先由 paymentTermsInputError 檢查');
+    if (account === null) throw new Error('帳號格式必須先由 paymentTermsInputError 檢查');
     if (before?.transferAccountMasked && account === (await getPayeeAccount(tx, contractId))) {
       next = keep();
     } else {

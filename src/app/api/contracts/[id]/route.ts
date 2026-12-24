@@ -32,8 +32,8 @@ import { routingInputError } from '@/lib/signature-routing';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
-import { paymentTermsInputError } from '@/lib/lease-payment-terms/terms';
-import { paymentTermsProfileOf, storePayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
+import { paymentTermsInputError, paymentTermsProfileOf } from '@/lib/lease-payment-terms/terms';
+import { storePayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
 import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

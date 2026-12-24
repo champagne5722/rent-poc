@@ -293,6 +293,7 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
 export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [
   { point: 2, ticket: 1337, what: '租賃標的的完整標示（地號、建號、面積、權利範圍、車位、租賃範圍、他項權利與查封）' },
   { point: 2, ticket: 1338, what: '第二點第二款第三目的附件一「租賃標的現況確認書」' },
+  { point: 6, ticket: 1337, what: '第六點第一款的停車位每月金額：有沒有車位依 #1337 的車位欄位，在那之前不要求填寫，沒填印空白' },
   { point: 8, ticket: 1338, what: '第八點第四項出租人同意轉租時出具的同意書（附件二）' },
   { point: 11, ticket: 1338, what: '第十一點第三項的附件三「承租人負責修繕項目及範圍確認書」與修繕的聯絡方式' },
   { point: 20, ticket: 1337, what: '第二十點第一項通知用的地址（契約記載的地址）' },
