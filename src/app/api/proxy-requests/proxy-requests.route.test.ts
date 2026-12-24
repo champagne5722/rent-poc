@@ -196,11 +196,14 @@ describe('確認連結：作廢與重發', () => {
     expect(JSON.stringify(await one(p.id))).not.toContain(newCode);
   });
 
-  it('作廢：連結立刻無效，業者看得到自己作廢了；重複作廢是冪等的；重發後恢復', async () => {
+  it('作廢：連結立刻無效，業者看得到自己作廢了；已作廢的不能再作廢（409）；重發後恢復', async () => {
     const p = await createProxy(practice);
     asPractice();
     expect((await revoke(p.id)).status).toBe(200);
-    expect((await revoke(p.id)).status).toBe(200);
+    // #1521 第 4 項：已作廢的連結不能再作廢
+    const again = await revoke(p.id);
+    expect(again.status).toBe(409);
+    expect((await json(again)).code).toBe('link_already_revoked');
     expect((await publicGet(p.code)).status).toBe(404);
     expect((await publicConfirm(p.code)).status).toBe(404);
     expect((await one(p.id)).link_revoked).toBe(true);
@@ -210,6 +213,24 @@ describe('確認連結：作廢與重發', () => {
     const data = (await json(await reissue(p.id))).data;
     expect((await one(p.id)).link_revoked).toBe(false);
     expect((await publicGet(codeOf(data.link_path))).status).toBe(200);
+  });
+
+  // #1521 第 4 項：還沒代傳謄本的申請，連結本來就打不開，重發與作廢都沒有意義
+  it('還沒代傳謄本：不能重發也不能作廢（409，no_transcript），什麼都不改；傳了謄本就可以', async () => {
+    const p = await createProxy(practice, { transcript: false });
+    asPractice();
+    const before = await requestRow(pk, p.id);
+    const r1 = await reissue(p.id);
+    const r2 = await revoke(p.id);
+    expect([r1.status, r2.status]).toEqual([409, 409]);
+    expect([(await json(r1)).code, (await json(r2)).code]).toEqual(['no_transcript', 'no_transcript']);
+    const after = await requestRow(pk, p.id);
+    expect({ code_hash: after.code_hash, link_revoked_at: after.link_revoked_at }).toEqual({ code_hash: before.code_hash, link_revoked_at: before.link_revoked_at });
+    expect(await auditActionsOf(practice.orgId)).not.toContain('request.proxy_link_revoke');
+    expect((await uploadTranscript(practice, p.id)).status).toBe(201);
+    asPractice();
+    expect((await revoke(p.id)).status).toBe(200);
+    expect((await reissue(p.id)).status).toBe(201);
   });
 
   it('屋主確認之後不能作廢也不能重發（409）：確認的連結已用掉', async () => {

@@ -144,6 +144,34 @@ describe.skipIf(!adminUrl)('申請（真實 PostgreSQL）', () => {
     expect(results.map((r) => r.rows[0].outcome)).toEqual(['property_not_established', 'property_not_established']);
   });
 
+  // #1521 第 4 項：代辦申請還沒代傳謄本時，直接呼叫函式重發或作廢連結都被拒；已作廢的不再作廢。
+  it('代辦申請的連結：沒有謄本時重發與作廢回 no_transcript；有謄本後作廢一次，再作廢回 already_revoked', async () => {
+    const userId = newUlid();
+    await dbh.owner.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, practiceParty]);
+    await dbh.owner.query(
+      `INSERT INTO control.org_memberships (id, org_id, user_id, role)
+       SELECT $1, $2, u.id, 'admin' FROM control.users u WHERE u.party_id = $3
+       ON CONFLICT DO NOTHING`,
+      [newUlid(), practiceOrg, practiceParty],
+    );
+    const id = newUlid();
+    const outcome = async (sql: string, params: unknown[]) =>
+      (await asPractice<{ rows: Array<{ outcome: string }> }>((tx) => tx.query(sql, params))).rows[0].outcome;
+    await asPractice((tx) =>
+      tx.query(`SELECT * FROM registry.create_proxy_request($1, 'management', $2, '{"address":"某地址","anchor":{"key":{}}}'::jsonb, '王', $3)`, [id, hash(`proxy-${id}`), new Date()]),
+    );
+    const reissue = () => outcome('SELECT outcome FROM registry.reissue_proxy_link($1, $2, $3)', [id, hash(`again-${newUlid()}`), new Date()]);
+    const revoke = () => outcome('SELECT outcome FROM registry.revoke_proxy_link($1, $2)', [id, new Date()]);
+    expect(await reissue()).toBe('no_transcript');
+    expect(await revoke()).toBe('no_transcript');
+    expect((await dbh.owner.query('SELECT link_revoked_at FROM registry.mandate_requests WHERE id = $1', [id])).rows[0].link_revoked_at).toBeNull();
+
+    await dbh.owner.query(`UPDATE registry.mandate_requests SET draft_transcript = '{"object_key":"x"}'::jsonb WHERE id = $1`, [id]);
+    expect(await revoke()).toBe('revoked');
+    expect(await revoke()).toBe('already_revoked');
+    expect(await reissue()).toBe('reissued');
+  });
+
   it('app_rw 在真實 PostgreSQL 上不能直接讀申請的表', async () => {
     await expect(asOwner((tx) => tx.query('SELECT * FROM registry.mandate_requests'))).rejects.toThrow(/permission denied/);
     await expect(asPractice((tx) => tx.query('SELECT * FROM registry.mandate_request_units'))).rejects.toThrow(/permission denied/);
