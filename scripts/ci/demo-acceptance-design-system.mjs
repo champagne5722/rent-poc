@@ -42,6 +42,7 @@ export const PAGES = [
   { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list`, official: true },
   { key: 'prototypes-cases', label: '原型（案件列表）', path: `${BASE}/prototypes/cases`, official: true },
   { key: 'prototypes-case-detail', label: '原型（案件詳情）', path: `${BASE}/prototypes/cases/case-1`, official: true },
+  { key: 'prototypes-case-owner-view', label: '原型（屋主看包租案件）', path: `${BASE}/prototypes/case-owner-view`, official: true },
   { key: 'prototypes-property-new', label: '原型（登錄物件）', path: `${BASE}/prototypes/properties/new`, official: true },
   { key: 'prototypes-case-new', label: '原型（新增案件對話框）', path: `${BASE}/prototypes/cases/new`, official: true },
 ];

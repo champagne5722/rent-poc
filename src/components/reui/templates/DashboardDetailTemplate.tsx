@@ -63,6 +63,8 @@ export interface DetailItem {
   tone: DetailTone;
   /** 有網址時標題是連結。 */
   href?: string;
+  /** 這一列輪到使用者處理的事：右端多一顆按鈕，按下先開確認對話框（和頁首的主要動作同一個元件）。 */
+  action?: DetailConfirm;
 }
 
 export type DetailBlock =
@@ -204,7 +206,10 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
                   </ItemTitle>
                   {item.note && <ItemDescription className="break-words">{item.note}</ItemDescription>}
                 </ItemContent>
-                <ItemActions className="text-muted-foreground">{item.meta}</ItemActions>
+                <ItemActions>
+                  <span className="text-muted-foreground">{item.meta}</span>
+                  {item.action && <ConfirmButton action={item.action} onDone={onDone} />}
+                </ItemActions>
               </Item>
             );
           })}
