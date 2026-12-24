@@ -7,14 +7,15 @@
 - 列表頁
 - 詳情頁
 - 表單與精靈
-- 工作區加屬性欄
+- 官方外觀的版型
+- 還沒換的 WorkspaceFrame 頁
 - 殼與選單
 - 要看渲染後的畫面（R1 到 R17）
 
 ## 怎麼用
 
 1. 回答「每一頁都要答」的條目。
-2. 再回答本頁類型對應的那一組。改殼或選單時，回答「殼與選單」。
+2. 再回答本頁類型對應的那一組。新頁與換成官方外觀的頁，另外回答「官方外觀的版型」，它取代「詳情頁」的 K4、K10、K11 與「列表頁」的 K6。改殼或選單時，回答「殼與選單」。
 3. 每條回答「是」「否」或「不適用」。有「否」就回頭改，改完把同一組重答一次。
 4. R 開頭的條目必須看渲染後的畫面。看不到畫面時逐條寫「未驗證」，不得答「是」。
 
@@ -54,6 +55,8 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 
 ## 詳情頁
 
+K4、K10、K11 只答還沒換的 antd 詳情頁（`DetailPage`）。
+
 | 編號 | 檢查 | 自動化 |
 | --- | --- | --- |
 | K4 | `header.extra` 沒有 primary | 規則 `rent/ui-detail-header-no-primary`（只抓 `header` 裡直接寫的 primary；extra 是變數時要人工） |
@@ -74,14 +77,27 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 | K18 | 精靈每一步的卡片至多 5 張 | 部分：腳本估算 |
 | K21 | 新增頁的返回連結文字等於「返回」加選單名稱 | 可 |
 
-## 工作區加屬性欄
+## 官方外觀的版型
 
-用新框架做的詳情頁與建立頁才答。版型規則在 `page-types.md` 的「工作區加屬性欄」。這一組取代 K4、K5、K8、K10、K11、K28 與 R2、R9。
+新頁與換成官方外觀的頁才答。版型規則在 `page-types.md` 的「官方外觀的版型」。
+
+| 編號 | 檢查 | 自動化 |
+| --- | --- | --- |
+| K41 | 只用官方元件，沒有右欄，內容沒有卡片外框 | 部分：`official-components.guard.test.ts` 守官方元件檔；版面要看畫面 |
+| K42 | 列表的建立動作在工具列右端 | 部分：`DashboardListTemplate` 只有這一個位置 |
+| K43 | 詳情的主要動作在頁首右端，至多一個 | 型別：`DashboardDetailTemplate` 的 `action` 只收一個 |
+| K44 | 詳情的屬性在「下一步」之下、頁籤之外 | 部分：`DashboardDetailTemplate` 的順序固定 |
+| K45 | 建立是整頁表單或對話框，按鈕順序照 `page-types.md` | 部分：`DashboardFormTemplate`、`FormDialogTemplate` 的順序固定 |
+| K46 | 正式頁和原型的差別照 ADR-0119 決議 8 | 否：要人判斷 |
+
+## 還沒換的 WorkspaceFrame 頁
+
+只在修改還沒換成官方外觀、用 `WorkspaceFrame` 的頁時答（`legacy-patterns.md` 的「WorkspaceFrame」）。新頁不答這一組。這一組取代 K4、K5、K8、K10、K11、K28 與 R2、R9。
 
 | 編號 | 檢查 | 自動化 |
 | --- | --- | --- |
 | K34 | 由上而下是標題、屬於誰與進度、清單、內容；頁首只有一列 | 單元測試 `WorkspaceFrame.test.ts` |
-| K35 | 屬性欄只有標籤加值 | 型別：`aside.facts` 只收 `AsideFact`，不收 React 內容 |
+| K35 | 右欄的屬性只有標籤加值 | 型別：`aside.facts` 只收 `AsideFact`，不收 React 內容 |
 | K36 | 清單與送出阻擋用同一個函式 | 單元測試 `src/lib/workspace-aside.test.ts`（建約）；其他頁面要各自寫同樣的比對 |
 | K37 | 每一條沒過的檢核有跳轉目標 | 型別：`AsideCheck.target` 必填 |
 | K38 | 步驟是清單，沒有水平步驟條，沒有底部按鈕列 | 型別：`WorkspaceFrame` 沒有這兩種屬性 |
