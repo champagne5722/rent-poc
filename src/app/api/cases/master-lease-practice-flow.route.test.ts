@@ -11,6 +11,9 @@ import { createMockMailer } from '@/lib/mailer/mock-mailer';
 import { FILLED_MASTER_ANNEXES } from '@/lib/master-lease-annex/filled.fixture';
 import { actAsAccount, establishProperty, json, jsonRequest, loginNow, ownerAccount, sampleDraft, setupPracticeKit, verifiedPractice, type Account, type OwnerAccount, type PracticeKit } from '@/lib/mandate-requests/test-kit';
 import { withTx } from '@/lib/pg/database';
+import { defaultStatusAnnex } from '@/lib/status-annex';
+import { statusAnnexPageMap } from '@/lib/status-annex/server';
+import { getContract } from '@/lib/contracts';
 import { actAsContext } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as postContract } from '../contracts/route';
@@ -77,6 +80,8 @@ beforeAll(async () => {
   setMailer(createMockMailer());
   pk = await setupPracticeKit();
   held.pk = pk;
+  // 測試庫在第一次 reset() 才建立（practice-entities/test-kit.ts）。兩個 describe 各用自己的帳號與物件，只在開頭 reset 一次
+  await pk.reset();
 }, 60_000);
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -244,6 +249,12 @@ async function activeMasterLease(base: Omit<World, 'masterContractId' | 'masterC
   return { ...base, masterContractId, masterCaseId };
 }
 
+/** 轉租的現況確認附件每一項都填「正常」（同 contracts.master-lease-consent.route.test.ts 的 readySublease）。 */
+function filledStatusAnnex() {
+  const annex = defaultStatusAnnex();
+  return { ...annex, rows: annex.rows.map((r) => ({ ...r, status: 'normal' as const })) };
+}
+
 /** 轉租草稿：建立、填次承租人與租期、指派、簽名框、交付日（4 天前）。回傳合約與案件。 */
 async function subleaseDraft(w: World): Promise<{ contractId: string; caseId: string }> {
   actAsAccount(w.practice, 'practice');
@@ -253,13 +264,20 @@ async function subleaseDraft(w: World): Promise<{ contractId: string; caseId: st
   const slot = await assignAll(contractId);
   const put = await putContract(
     req('PUT', {
-      fields: { tenantName: TENANT.name, tenantEmail: TENANT.email, startDate: taipeiDate(0), endDate: taipeiDate(365), rent: 20000, deposit: 40000, payDay: 5, terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } } },
+      fields: { tenantName: TENANT.name, tenantEmail: TENANT.email, startDate: taipeiDate(0), endDate: taipeiDate(365), rent: 20000, deposit: 40000, payDay: 5, terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } }, statusAnnex: filledStatusAnnex() },
       signing_method: 'online',
-      signature_fields: [{ id: 'a', signer: 'party_a', ...box }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }, { id: 'p', signer: 'practitioner', slot, ...box, y: 0.5 }],
     }),
     ctx(contractId),
   );
   expect(put.status, await put.clone().text()).toBe(200);
+  // 現況確認附件頁的管理人員簽名框：頁碼由 PDF 版面算出（只讀，同 contracts.management-flow.route.test.ts 的 placeSignatureBoxes），框由業者放
+  const pages = await withTx({ kind: 'org', orgId: w.practice.orgId, partyId: w.practice.partyId }, async (tx) => statusAnnexPageMap((await getContract(tx, contractId))!));
+  expect(pages?.statusAnnexPage, '轉租合約有現況確認附件頁').toEqual(expect.any(Number));
+  const boxes = await putContract(
+    req('PUT', { signature_fields: [{ id: 'a', signer: 'party_a', ...box }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }, { id: 'p', signer: 'practitioner', slot, ...box, y: 0.5 }, { id: 'p-annex', signer: 'practitioner', slot, ...box, page: pages!.statusAnnexPage!, y: 0.8 }] }),
+    ctx(contractId),
+  );
+  expect(boxes.status, await boxes.clone().text()).toBe(200);
   const review = await postReviewDelivery(req('POST', { delivered_on: taipeiDate(-4) }), ctx(contractId));
   expect(review.status, await review.clone().text()).toBe(200);
   return { contractId, caseId };
