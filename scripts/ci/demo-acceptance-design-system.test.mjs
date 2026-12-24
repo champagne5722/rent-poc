@@ -37,17 +37,22 @@ test('pageProblems 反例：畫面是沒有權限的提示時失敗', () => {
 });
 
 // ---- 流程用的假頁面 ----
-function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null } = {}) {
+function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null, unhydratedClicks = 0 } = {}) {
   const log = [];
   let current = '/';
+  let cookie = null;
+  let clicks = 0;
   const locator = (selector) => ({
     count: async () => (selector.includes('data-theme') ? (theme ? 1 : 0) : heading ? 1 : 0),
     first: () => ({ waitFor: async () => { if (selector.includes('data-theme') ? !theme : !heading) throw new Error('timeout'); } }),
     innerText: async () => text,
   });
-  const link = (name) => ({ click: async () => void log.push(`click:${name}`) });
+  // 頁面還沒 hydrate 時點連結，只會照 href 換網址，onClick 沒有執行，cookie 不會寫入（ThemeSwitch.tsx 的 onClick 才寫 cookie）
+  const link = (name) => ({ click: async () => { log.push(`click:${name}`); clicks += 1; if (clicks > unhydratedClicks) cookie = name.endsWith(UI.reui) ? 'reui' : 'linear'; } });
   return {
     log,
+    context: () => ({ cookies: async () => (cookie ? [{ name: COOKIE_NAME, value: cookie }] : []) }),
+    waitForTimeout: async () => {},
     goto: async (path) => {
       log.push(`goto:${path}`);
       current = redirectTo ?? path;
@@ -346,6 +351,8 @@ function navAwarePage(start = 'reui') {
       first: () => ({ waitFor: async () => {} }),
     }),
     getByRole: () => ({ getByRole: () => ({ click: async () => { if (!hasNav()) throw new Error('locator.click: Timeout 15000ms exceeded.'); theme = 'linear'; } }) }),
+    context: () => ({ cookies: async () => [{ name: COOKIE_NAME, value: theme }] }),
+    waitForTimeout: async () => {},
     waitForURL: async () => {},
   };
 }
@@ -462,4 +469,17 @@ test('量測腳本的說明（#1387）：欄位標籤是 14px 的出處，指到
   assert.match(lines[Number(m[2]) - 1], /\btext-sm\b/, `${m[1]} 第 ${m[2]} 行沒有 text-sm`);
   assert.equal(m[1], 'src/components/reui/official/ui/label.tsx', 'FieldLabel 包住 Label，字級在 Label 的檔，不在 field.tsx');
   assert.doesNotMatch(readFileSync(join(ROOT, 'src/components/reui/official/ui/field.tsx'), 'utf8').split('\n').slice(99, 116).join('\n'), /text-sm/, '前提：FieldLabel 本身沒有 text-sm');
+});
+
+// 本機 E2E（#1387）第一次跑：開發伺服器剛編譯完，頁首的切換連結還沒 hydrate 就被點下去，只照 href 換了網址、cookie 沒寫，
+// 之後逐頁開（網址不帶 theme）全部量到 Linear 的值。驗收腳本必須確認 cookie 真的寫入，沒寫入就再點。
+test('switchTheme（#1387）：連結還沒 hydrate 時點下去沒有寫 cookie，再點一次直到 cookie 寫入', async () => {
+  const page = fakePage({ unhydratedClicks: 2 });
+  await switchTheme(page, 'reui');
+  assert.equal(page.log.filter((l) => l.startsWith('click:')).length, 3, '前兩次沒有寫入 cookie，第三次才寫入');
+  assert.deepEqual(await page.context().cookies(), [{ name: COOKIE_NAME, value: 'reui' }]);
+});
+
+test('switchTheme 反例（#1387）：一直點都沒有寫入 cookie 時失敗，並說明是 cookie 沒寫入', async () => {
+  await assert.rejects(switchTheme(fakePage({ unhydratedClicks: 99 }), 'reui'), /cookie.*ds-theme/);
 });

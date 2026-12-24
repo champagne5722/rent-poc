@@ -23,6 +23,8 @@ export const UI = {
   linear: 'Linear 尺寸',
 };
 export const COOKIE_NAME = 'ds-theme';
+/** 切換連結最多按幾次（頁面還沒 hydrate 時按了不會寫 cookie）。 */
+const SWITCH_ATTEMPTS = 6;
 
 /** 沒有權限的畫面上會出現的字：展示站的提示（src/lib/design-system/view.ts 的 FORBIDDEN_NOTICE）與 API 的 401 訊息（src/proxy.ts）。 */
 export const FORBIDDEN_TEXTS = ['只有平台營運者身分能開啟設計系統', '尚未登入或沒有存取權'];
@@ -79,8 +81,16 @@ export async function openOverview(page) {
 /** 按頁首的尺寸切換，等網址帶上 theme，再確認 [data-theme="reui"] 的有無。這是唯一會按的東西，只改這個瀏覽器的 cookie，不寫入伺服器。 */
 export async function switchTheme(page, theme) {
   const label = theme === 'reui' ? UI.reui : UI.linear;
-  await page.getByRole('navigation', { name: UI.switchNav }).getByRole('link', { name: label }).click();
-  await page.waitForURL((url) => url.searchParams.get('theme') === theme, { timeout: 20_000 });
+  // cookie 是連結的 onClick 寫的（ThemeSwitch.tsx）。頁面還沒 hydrate 時點下去，只照 href 換了網址、沒有寫 cookie，
+  // 之後逐頁開（網址不帶 theme）就量到 Linear 的值（#1387，本機 E2E 的開發伺服器剛編譯完時發生）。所以點完要確認 cookie 真的寫了，沒寫就等一下再點。
+  for (let attempt = 1; ; attempt += 1) {
+    await page.getByRole('navigation', { name: UI.switchNav }).getByRole('link', { name: label }).click();
+    await page.waitForURL((url) => url.searchParams.get('theme') === theme, { timeout: 20_000 });
+    const cookies = await page.context().cookies();
+    if (cookies.find((c) => c.name === COOKIE_NAME)?.value === theme) break;
+    if (attempt >= SWITCH_ATTEMPTS) throw new Error(`按了 ${attempt} 次「${label}」，cookie ${COOKIE_NAME} 都沒有寫成 ${theme}`);
+    await page.waitForTimeout(1000);
+  }
   const has = (await page.locator(THEME_SELECTOR).count()) > 0;
   if (theme === 'reui' && !has) throw new Error(`切到「${UI.reui}」後，頁面沒有 ${THEME_SELECTOR}`);
   if (theme === 'linear' && has) throw new Error(`切回「${UI.linear}」後，頁面還有 ${THEME_SELECTOR}`);
