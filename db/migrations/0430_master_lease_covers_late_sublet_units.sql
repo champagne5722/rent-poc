@@ -299,6 +299,11 @@ BEGIN
      AND NEW.term_start IS NOT DISTINCT FROM OLD.term_start AND NEW.term_end IS NOT DISTINCT FROM OLD.term_end THEN
     RETURN NEW;
   END IF;
+  -- 鏡像每次跟著案件更新都會補寫一次（INSERT ... ON CONFLICT DO NOTHING，0311），BEFORE INSERT 照樣觸發。
+  -- 這一列已經存在時那次寫入什麼都不做，期間的改變由 UPDATE 那一次檢查
+  IF TG_OP = 'INSERT' AND EXISTS (SELECT 1 FROM registry.case_terms x WHERE x.case_id = NEW.case_id AND x.rental_unit_id = NEW.rental_unit_id) THEN
+    RETURN NEW;
+  END IF;
   SELECT * INTO v_unit FROM registry.rental_units WHERE id = NEW.rental_unit_id;
   v_anchor := registry.anchor_survivor(v_unit.anchor_id);
   PERFORM pg_advisory_xact_lock(hashtextextended('case_terms:sublease_whole_sublet:' || v_anchor, 0));
