@@ -6,16 +6,24 @@ import { resolveDsTheme } from './ds-theme';
 const OFFICIAL_SHELL_PATHS = new Set([`${DESIGN_SYSTEM_HREF}/compositions/shell`, `${DESIGN_SYSTEM_HREF}/compositions/list`]);
 
 /**
- * 換成官方外觀的正式頁（#1392）：只認完全相同的網址，底下的頁不跟著換。不看主題。
+ * 換成官方外觀的正式頁（#1392、#1394）：只認完全相同的網址，底下的頁不跟著換。不看主題。
+ * 路由的動態段寫成 `[id]`，只對網址的一段（不是空的、不含 /）。
  * 加一頁的做法照 docs/agents/ui.md 的「正式頁登記使用官方外框」。
  */
-export const OFFICIAL_SHELL_PAGES: readonly string[] = ['/cases'];
+export const OFFICIAL_SHELL_PAGES: readonly string[] = ['/cases', '/cases/[id]'];
+
+/** 網址是否是登記的這一頁：逐段比，`[id]` 這類動態段對任何一段不是空的網址。 */
+function matchesPage(pathname: string, page: string): boolean {
+  const want = page.split('/');
+  const got = pathname.split('/');
+  return want.length === got.length && want.every((segment, i) => (/^\[[^\]]+\]$/.test(segment) ? got[i] !== '' : segment === got[i]));
+}
 
 /** 原型只有官方外框的版本，不看主題。 */
 const PROTOTYPE_PREFIX = `${DESIGN_SYSTEM_HREF}/prototypes/`;
 
 /** 這一頁是否用官方外框。主題的判斷和頁面相同：網址參數優先，其次是 cookie（resolveDsTheme）。 */
 export function usesOfficialShell(pathname: string, themeParam: string | string[] | undefined, themeCookie: string | undefined): boolean {
-  if (pathname.startsWith(PROTOTYPE_PREFIX) || OFFICIAL_SHELL_PAGES.includes(pathname)) return true;
+  if (pathname.startsWith(PROTOTYPE_PREFIX) || OFFICIAL_SHELL_PAGES.some((page) => matchesPage(pathname, page))) return true;
   return OFFICIAL_SHELL_PATHS.has(pathname) && resolveDsTheme(themeParam, themeCookie) === 'reui';
 }

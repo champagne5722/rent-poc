@@ -9,9 +9,17 @@ import { CASE_KINDS, caseDetail, signingLease } from './test-fixtures';
 
 // 新版案件詳情的畫面（#874）。資料與推導在 lib/case-detail 的測試，這裡檢查畫面有沒有把它們寫出來。資料用 test-fixtures.ts，不依賴示範資料。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
+// 官方外框讀目前的網址（側欄反白），頁籤讀網址的 tab 參數（#1394）
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
+/** 一個分區：官方外觀的分區用標題的 id 命名（DashboardDetailTemplate 的 detail-<id>，#1394）。 */
+const sectionOf = (html: string, id: string) => {
+  const from = html.indexOf(`aria-labelledby="detail-${id}"`);
+  return from < 0 ? '' : html.slice(from, html.indexOf('</section>', from));
+};
+/** 內容區：官方外框的側欄與頁首不算（#1394）。 */
+const content = (html: string) => html.slice(html.indexOf('data-scroll-region="workspace"'));
 const render = (detail: CaseDetailView) => renderToStaticMarkup(createElement(CaseDetailNext, { detail }));
 
 describe('新版案件詳情', () => {
@@ -50,21 +58,21 @@ describe('新版案件詳情', () => {
   it('有文件頁的項目一列連到文件頁，沒有文件頁的項目不能點（#875）', () => {
     const lease = signingLease();
     const html = render(lease);
-    const list = html.slice(html.indexOf('aria-label="到簽約的文件項目"'));
-    const items = list.slice(0, list.indexOf('</section>'));
+    // 改寫（#1394）：官方外觀的分區用標題的 id 命名、一列是 role="listitem"，不是 aria-label 與 <li>
+    const items = sectionOf(html, 'signing');
     const links = items.match(/<a\b[^>]*href="[^"]+"/g) ?? [];
     expect(links).toHaveLength(1);
     expect(links[0]).toContain(`href="/contracts/${lease.id}"`);
     // 共有人同意書還沒有文件頁，一列不是連結
-    expect(items.match(/<li\b/g)!.length).toBeGreaterThan(1);
+    expect(items.match(/role="listitem"/g)!.length).toBeGreaterThan(1);
     // 沒有合約詳情資料的案件，一列都不是連結
-    const plain = render(caseDetail('lease', 'draft'));
-    expect(plain.slice(plain.indexOf('aria-label="到簽約的文件項目"'))).not.toMatch(/href="\/contracts\//);
+    expect(sectionOf(render(caseDetail('lease', 'draft')), 'signing')).not.toMatch(/href="\/contracts\//);
   });
 
   it('送簽之後的合約不得改寫、退回草稿或刪除：案件頁沒有這些動作，也沒有編輯的連結', () => {
     for (const state of ['signing', 'active', 'move_out', 'settling', 'closed', 'terminated', 'expired'] as const) {
-      const html = render(caseDetail('lease', state));
+      // 改寫（#1394）：官方外框的側欄與頁首有自己的按鈕（收合側欄、使用者選單），只看內容區
+      const html = content(render(caseDetail('lease', state)));
       const controls = (html.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join('');
       expect(text(controls), state).not.toMatch(/編輯|修改|改寫|退回草稿|刪除|撤回|繼續編輯/);
       expect(html, state).not.toMatch(/href="[^"]*\/edit/);
@@ -112,9 +120,11 @@ describe('新版案件詳情', () => {
     expect(t).toContain('沒有要處理的文件項目');
   });
 
-  it('右側屬性欄有狀態、步驟、案件種類、物件與主辦', () => {
+  // 改寫（#1394）：詳情沒有右欄，屬性在「下一步」之下、頁籤之外（ADR-0119 決議 9），所以從屬性區（detail-facts）找，不從 <aside> 找
+  it('屬性有狀態、步驟、案件種類、物件與主辦，在「下一步」之下', () => {
     const html = render(signingLease());
-    const aside = html.slice(html.indexOf('<aside'));
+    const aside = html.slice(html.indexOf('data-slot="detail-facts"'));
+    expect(html.indexOf('data-slot="detail-lead"')).toBeLessThan(html.indexOf('data-slot="detail-facts"'));
     for (const label of ['狀態', '步驟', '案件種類', '物件', '主辦', '到簽約的進度']) expect(text(aside)).toContain(`|${label}|`);
     expect(text(aside)).toContain('簽署（第 4／6 步）');
   });

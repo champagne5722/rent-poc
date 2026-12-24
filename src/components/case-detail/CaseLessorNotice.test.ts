@@ -12,7 +12,8 @@ import { signingLease } from './test-fixtures';
 // 新版案件詳情的「通知出租人」區（#1050）：三種狀態（未寄出、已寄出、寄送失敗）、待辦入口的錨點、重寄的確認內容與記錄書面通知的欄位。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面；確認視窗與表單欄位拆出來單獨檢查。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+// 改寫（#1394）：案件詳情畫官方外框，外框讀目前的網址（側欄反白），所以多 mock usePathname
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const notice = (over: Partial<CaseDetailLessorNotice> = {}): CaseDetailLessorNotice => ({
