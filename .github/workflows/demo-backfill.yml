@@ -94,18 +94,15 @@ jobs:
           GCS_BUCKET_SIGNED: ${{ steps.secrets.outputs.project }}-files-signed
           GCS_BUCKET_GENERAL: ${{ steps.secrets.outputs.project }}-files-general
           PLATFORM_OPERATOR_EMAILS: ${{ vars.PLATFORM_OPERATOR_EMAILS }}
+          # 輸出不得含這些變數的值（scripts/ci/output-guard.mjs）
+          GUARD_SECRET_ENV: BACKFILL_GATE_URL,BACKFILL_DATABASE,DOTTEDSIGN_CLIENT_ID,DOTTEDSIGN_CLIENT_SECRET,GOOGLE_CLOUD_PROJECT,GCS_BUCKET_SIGNED,GCS_BUCKET_GENERAL,PLATFORM_OPERATOR_EMAILS
         run: |
           set -uo pipefail
-          npm run --silent db:backfill > backfill-output.txt 2>&1
-          rc=$?
-          {
-            echo '### 補示範資料'
-            echo '```'
-            cat backfill-output.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat backfill-output.txt
-          exit "$rc"
+          # GitHub 預設用 bash -e：補資料失敗時，不接住結束碼，後面的印出就不會執行（#1414）
+          rc=0
+          npm run --silent db:backfill > "$RUNNER_TEMP/backfill-output.txt" 2>&1 || rc=$?
+          # 印出與寫進摘要之前先檢查：含連線字串、金鑰值或 email 時不印原文，步驟失敗
+          node scripts/ci/guard-step-output.mjs "$RUNNER_TEMP/backfill-output.txt" --rc "$rc" --title 補示範資料
       # 補資料的程式自己會收回。這一步給它被逾時或取消中斷的情況用；連這一步都沒跑到時，密碼在開門後 3 小時失效
       - name: 收回種子的登入
         if: ${{ always() && steps.proxy.outcome == 'success' }}
