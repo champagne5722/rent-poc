@@ -340,32 +340,38 @@ test('案件詳情：九種案件狀態的那一筆都不破版、無障礙檢�
 
 // 換頁的過場（#1433）：用戶端換頁時新頁的內容先出現，標題晚一點才補上（CI 量到 300 毫秒以上）。
 // 掃描要等過場結束；頁面真的沒有標題時仍然要失敗。下面兩題用「拿掉 <title>」模擬這兩種情況。
-/** 拿掉頁面的 <title>，節點先留著，之後可以放回。 */
+/** 拿掉頁面的 <title>，回傳原本的標題文字，之後可以用 restoreTitleAfter 放回。 */
 const removeTitle = () =>
   page.evaluate(() => {
     const title = document.querySelector('head > title');
     if (!title) throw new Error('頁面原本就沒有 <title>');
+    const text = title.textContent ?? '';
     title.remove();
-    (window as unknown as { removedTitle?: Element }).removedTitle = title;
+    return text;
   });
-/** 過了 afterMs 毫秒把拿掉的 <title> 放回原處：模擬換頁時標題晚一點才補上。 */
-const restoreTitleAfter = (afterMs: number) =>
-  page.evaluate((ms) => {
-    const title = (window as unknown as { removedTitle?: Element }).removedTitle;
-    if (!title) throw new Error('沒有拿掉過的 <title>');
-    setTimeout(() => document.head.append(title), ms);
-  }, afterMs);
+/** 過了 afterMs 毫秒在 <head> 補回標題：模擬換頁時標題晚一點才補上。 */
+const restoreTitleAfter = (text: string, afterMs: number) =>
+  page.evaluate(
+    ({ text: titleText, ms }) => {
+      setTimeout(() => {
+        const title = document.createElement('title');
+        title.textContent = titleText;
+        document.head.append(title);
+      }, ms);
+    },
+    { text, ms: afterMs },
+  );
 
 test('案件詳情：沒有標題的那一刻直接掃描會回報沒有標題，標題晚一點才出現時等過場結束再掃描就通過（#1433）', async () => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(DETAIL);
   // 重現 #1433 的失敗：頁面沒有標題的那一刻直接掃描（修正前的寫法），回報的訊息和 CI 上相同。標題在掃描完之前不會回來，結果不靠時間
-  await removeTitle();
+  const titleText = await removeTitle();
   const during = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   expect(during.violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual(['axe:document-title html']);
   // 修正後的寫法：標題還不在，半秒後才補上；掃描等標題回來才判斷（等待上限 5 秒）
   expect(await page.title()).toBe('');
-  await restoreTitleAfter(500);
+  await restoreTitleAfter(titleText, 500);
   expect(await axeViolations(page)).toEqual([]);
 });
 
