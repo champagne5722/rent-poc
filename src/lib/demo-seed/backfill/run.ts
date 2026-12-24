@@ -10,6 +10,8 @@ import { loadMasterLeaseSendFacts } from '../../master-lease-validity/facts';
 import { masterLeaseProblem } from '../../master-lease-validity/rules';
 import { copyMandateItems } from '../../mandate-schedule/repository';
 import { contractSubject, documentSubject } from '../../signing-module';
+import type { SigningModule } from '../../signing-module/module';
+import { AUTOMATION_TASK_THRESHOLD, TaskQuotaExceeded } from '../../signing-module/task-quota';
 import { seedAcceptance } from '../mock-data/seed/acceptance';
 import { seedAcceptanceMandates } from '../mock-data/seed/acceptance-mandate';
 import { backfillHistory, type HistoryResult } from './history';
@@ -113,6 +115,17 @@ async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contrac
   });
 }
 
+/**
+ * 改送沙盒會不會超過自動流程的門檻（AUTOMATION_TASK_THRESHOLD）：往回 24 小時已用的份數加上這次要改送的份數超過門檻，或查不到額度時，回略過的原因。
+ * 原因只有份數，不含任務內容。正式環境沒有沙盒的上限（不適用），不擋。
+ */
+async function quotaRefusal(sandbox: SigningModule, planned: number): Promise<string | null> {
+  const quota = await sandbox.taskQuota().catch(() => null);
+  if (!quota) return '查不到點點簽沙盒的任務額度，沒有撤回也沒有改送';
+  if (!quota.applicable || quota.used + planned <= AUTOMATION_TASK_THRESHOLD) return null;
+  return `點點簽沙盒往回 24 小時已用 ${quota.used} 份，再改送會超過自動流程的門檻 ${AUTOMATION_TASK_THRESHOLD} 份，沒有撤回也沒有改送`;
+}
+
 async function rerouteOrg(ctx: SeedCtx, org: OrgHandle, report: BackfillReport, unfinishedCaseIds: ReadonlySet<string>): Promise<void> {
   const s = seedSigningFor(ctx, org);
   s.setClock(ctx.now);
@@ -120,6 +133,16 @@ async function rerouteOrg(ctx: SeedCtx, org: OrgHandle, report: BackfillReport, 
   // 仲介成交的租約補到一半（history.ts）時，簽署任務留在模擬服務商，下次執行接著簽完
   const tasks = (await mockTasksOf(org)).filter((t) => !t.caseId || !unfinishedCaseIds.has(t.caseId));
   for (const task of tasks) if (task.type !== 'contract' && task.type !== 'sublease_consent') bump(report.skipped, `其他文件（${task.type}）還在模擬服務商`);
+
+  // 點點簽沙盒每 24 小時只能建 20 個任務，自動流程保留額度給人（#1445）：撤回之前先查額度，超過門檻或查不到時整個組織不撤回、不改送
+  const planned = tasks.filter((t) => t.type === 'contract' || t.type === 'sublease_consent').length + (await pendingDrafts(org)).length;
+  if (planned > 0) {
+    const refusal = await quotaRefusal(s.sandbox, planned);
+    if (refusal) {
+      for (let i = 0; i < planned; i++) bump(report.skipped, refusal);
+      return;
+    }
+  }
 
   // 附件二先撤回：包租契約書重新送簽時會一併送出新的附件二，上一份還在簽署中就送不出去
   const annexCases: string[] = [];
@@ -136,11 +159,17 @@ async function rerouteOrg(ctx: SeedCtx, org: OrgHandle, report: BackfillReport, 
 
   // 重新送簽：這次新複製的草稿，加上上一次執行停在草稿的
   s.useRegistry();
+  // 這次執行有沒有被點點簽以額度用完擋下：契約書沒送出時，附件二也送不出去，同樣記成略過（#1445）
+  let quotaHit = false;
   try {
     for (const draftId of await pendingDrafts(org)) {
       const sent = await sendContractForSigning({ inOrg: s.inOrg, signing: s.sandbox, now: ctx.now }, draftId, 'online');
       if (sent.kind === 'sent') report.rerouted.contract += 1;
-      else {
+      else if (sent.kind === 'signing_failed' && sent.error instanceof TaskQuotaExceeded) {
+        // 查完額度之後才被點點簽擋下（同一個沙盒帳號另有人在用，#1445）：記成略過，不算失敗。草稿留著，下次執行接著送
+        quotaHit = true;
+        bump(report.skipped, '點點簽沙盒的任務額度已用完，合約留在草稿，下次補資料再送');
+      } else {
         report.failed += 1;
         bump(report.skipped, `重新送簽被擋下（${sent.kind}）`);
       }
@@ -154,12 +183,23 @@ async function rerouteOrg(ctx: SeedCtx, org: OrgHandle, report: BackfillReport, 
       }
       const prepared = await s.inOrg((tx) => prepareConsentOfCase(tx, caseId, ctx.now));
       if (!prepared.ok) {
+        if (quotaHit) {
+          bump(report.skipped, '點點簽沙盒的任務額度已用完，附件二下次補資料再送');
+          continue;
+        }
         report.failed += 1;
         bump(report.skipped, '附件二送不出去');
         continue;
       }
       if (!prepared.done) {
-        await sendSubleaseConsent(prepared, { signing: s.sandbox, at: ctx.now });
+        try {
+          await sendSubleaseConsent(prepared, { signing: s.sandbox, at: ctx.now });
+        } catch (e) {
+          // 額度用完（#1445）：記成略過，不算失敗，下次執行再送；其他錯誤照舊往外丟
+          if (!(e instanceof TaskQuotaExceeded)) throw e;
+          bump(report.skipped, '點點簽沙盒的任務額度已用完，附件二下次補資料再送');
+          continue;
+        }
         report.rerouted.sublease_consent += 1;
       }
     }

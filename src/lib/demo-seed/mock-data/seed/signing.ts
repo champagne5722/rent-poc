@@ -2,7 +2,7 @@ import { createContractSubscriber } from '../../../contract-signing';
 import { createCertificateSubscriber } from '../../../inspection-certificates/subscriber';
 import { createCaseDocumentSubscriber } from '../../../case-documents/subscriber';
 import { createCoOwnerConsentSubscriber } from '../../../co-owner-consent/signing-subscriber';
-import { createDsFetch, verifySignersEnabled } from '../../../dottedsign';
+import { createDsFetch, dottedsignEnvironment, verifySignersEnabled } from '../../../dottedsign';
 import { buildObjectKey, getFileStore, sha256Hex, type FileStore } from '../../../file-store';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
@@ -83,7 +83,7 @@ export function liveProviderOf(ctx: SeedCtx): SigningProvider | null {
   if (liveProviders.has(ctx)) return liveProviders.get(ctx) ?? null;
   const env = ctx.deps.env ?? {};
   const secret = env.DOTTEDSIGN_CLIENT_SECRET;
-  const provider = ctx.deps.signingProvider ?? (env.DOTTEDSIGN_CLIENT_ID && secret ? createDottedSignProvider({ request: createDsFetch(env), clientSecret: secret, verifySigners: verifySignersEnabled(env) }) : null);
+  const provider = ctx.deps.signingProvider ?? (env.DOTTEDSIGN_CLIENT_ID && secret ? createDottedSignProvider({ request: createDsFetch(env), clientSecret: secret, verifySigners: verifySignersEnabled(env), environment: dottedsignEnvironment(env) }) : null);
   liveProviders.set(ctx, provider);
   return provider;
 }
