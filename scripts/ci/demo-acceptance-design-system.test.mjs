@@ -530,3 +530,20 @@ test('switchLinkInteractive（#1387）：切換連結有 React 掛上的 onClick
   assert.equal(withDocument([anchor(UI.linear, { onClick: () => {} })], () => switchLinkInteractive(arg)), false, '別的連結可以互動不算');
   assert.equal(withDocument([anchor(UI.reui, { onClick: () => {} })], () => switchLinkInteractive(arg)), true);
 });
+
+// 出錯紀錄（#1387）：同一類錯「驗收腳本第一次執行就是對著示範站」每發生一次就是一筆（docs/agents/error-log.md 的規則），
+// 案例欄寫案例，不寫理由；預期值是兩組（官方外框的頁一組，其餘一組），不是每頁一組。
+test('出錯紀錄（#1387）：驗收腳本這一類錯每次各一筆，次數 1、2、3；案例欄不寫理由；預期值寫兩組', () => {
+  const CLASS = '驗收腳本第一次執行就是對著示範站：';
+  const rows = readFileSync(join(ROOT, 'docs/agents/error-log.md'), 'utf8').split('\n')
+    .filter((l) => l.startsWith('| 20')).map((l) => l.split(' | ').map((c) => c.replace(/^\| | \|$/g, '')))
+    .filter((cells) => cells[1].startsWith(CLASS));
+  assert.deepEqual(rows.map((r) => r[5]), ['1', '2', '3'], '每發生一次新增一筆，次數加一');
+  assert.match(rows[2][1], /PR 1373.*51522092073/, '第 3 次是 PR 1373 併入後表單頁的字級誤判');
+  for (const r of rows) {
+    assert.equal(r[4], '尚未做：展示站驗收的頁面檢查對 CI 啟動的站執行，8 頁都通過', '案例欄寫原本的案例，不得被理由取代');
+    assert.equal(r[6], '開著');
+    assert.doesNotMatch(r[3], /各用自己的預期值/, '預期值只有兩組');
+  }
+  assert.match(rows[1][3], /兩組：官方外框的頁一組，其餘的頁一組/);
+});
