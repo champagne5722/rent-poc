@@ -260,7 +260,8 @@ async function ensureContract(ctx: SeedCtx, org: OrgHandle, unit: { unitId: stri
 
 /**
  * 驗收組織的種子。回傳這個組織自己的步驟，連跑兩次第二次全是已存在。
- * 補到「可送簽的合約有 target 份」為止（#1340）：先數現有的租賃單位裡還能送簽的（沒有案件、案件還沒有合約，或合約還是草稿），
+ * 補到「可送簽的合約有 target 份」為止（#1340）：先數現有的租賃單位裡還能送簽的（沒有案件、案件還沒有合約，或合約還是草稿，
+ * 但交付日被內容改動清空、而且改動日晚於種子要記的交付日的草稿除外，它算用掉的，見 leaseContractStatus；改動日等於種子要記的交付日時仍算還能送簽，種子把交付日記回去），
  * 不夠才新增租賃單位與合約。已用掉的合約、案件與租賃單位不改、不刪；沒有缺少時不寫入任何資料。
  */
 export async function seedAcceptance(ctx: SeedCtx, target: number = ACCEPTANCE_CONTRACT_COUNT): Promise<SeedStepResult[]> {
