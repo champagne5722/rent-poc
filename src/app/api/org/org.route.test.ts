@@ -89,10 +89,10 @@ async function ownerAdmin(email = 'admin@example.com') {
 }
 
 describe('登入落地', () => {
-  it('沒有身分的帳號登入後導向建組織；平台營運者的第一個身分是屋主組織，落案件列表；屋主建完組織落案件列表', async () => {
+  it('沒有身分的帳號登入後導向建組織；只有平台營運者身分的帳號落簡單落點頁；屋主建完組織落案件列表', async () => {
     const fresh = await login('new@example.com');
     expect(fresh.body.data.redirectTo).toBe('/login?notice=no-identity');
-    expect((await login('ops@example.com')).body.data.redirectTo).toBe('/cases');
+    expect((await login('ops@example.com')).body.data.redirectTo).toBe('/home');
 
     const built = await call(ownerOnboarding, 'POST', '/api/onboarding/owner', { name: '我的屋主組織' }, fresh.token);
     expect(await json(built)).toEqual({ data: { redirectTo: '/cases' } });

@@ -18,13 +18,15 @@ export default function SimpleHome({ identities }: { identities: IdentityList })
   const { switching, choose } = useIdentities();
   const selectId = useId();
   const { current, options } = identities;
+  // 只有一種身分時不顯示切換，說明也不提切換
+  const canSwitch = options.length >= 2;
   return (
-    <AuthPanel title="首頁" description="這個身分的畫面正在重做，目前只能切換身分或登出。">
+    <AuthPanel title="首頁" description={canSwitch ? '這個身分的畫面正在重做，目前只能切換身分或登出。' : '這個身分的畫面正在重做，目前只能登出。'}>
       <div className="flex flex-col gap-1">
         <p className="text-sm text-muted-foreground">目前的登入身分</p>
         <p className="font-medium">{current ? identityOptionLabel(current) : '還沒有選定身分'}</p>
       </div>
-      {options.length >= 2 && (
+      {canSwitch && (
         <Field>
           <FieldLabel htmlFor={selectId}>切換身分</FieldLabel>
           <Select

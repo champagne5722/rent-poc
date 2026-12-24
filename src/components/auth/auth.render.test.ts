@@ -67,11 +67,13 @@ describe('登入後的簡單落點頁', () => {
     expect(markup).toContain('平台營運者');
     expect(markup).toContain('登出');
     expect(markup).not.toContain('切換身分');
+    expect(markup).toContain('目前只能登出。');
   });
 
   it('有兩種以上身分時能切換身分', () => {
     const markup = html(createElement(SimpleHome, { identities: { current: operator, options: [owner, operator] } }));
     expect(markup).toMatch(/<label[^>]*>切換身分<\/label>/);
+    expect(markup).toContain('目前只能切換身分或登出。');
     expect(markup).toContain('role="combobox"');
   });
 });
