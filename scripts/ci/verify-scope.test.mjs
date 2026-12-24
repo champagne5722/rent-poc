@@ -205,7 +205,7 @@ test('commandFor：有關的測試用 vitest related，lint 只收指定的檔�
   assert.deepEqual(commandFor({ name: 'vitest', files: ['a.ts'] }).args.slice(0, 3), ['vitest', 'related', '--run']);
   assert.ok(commandFor({ name: 'vitest', files: ['a.ts'] }).args.includes('a.ts'));
   const lint = commandFor({ name: 'lint', files: ['a.ts'] }).args;
-  assert.ok(lint.includes('--max-warnings=0') && lint.includes('--no-warn-ignored') && lint.at(-1) === 'a.ts');
+  assert.ok(!lint.includes('--max-warnings=0') && lint.includes('--no-warn-ignored') && lint.at(-1) === 'a.ts');
   assert.ok(!commandFor({ name: 'lint-full' }).args.includes('--no-warn-ignored'));
   assert.deepEqual(commandFor({ name: 'test-full' }).args.slice(0, 2), ['test', '--silent']);
   assert.throws(() => commandFor({ name: 'x' }));

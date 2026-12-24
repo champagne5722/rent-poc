@@ -7,7 +7,7 @@ import { findOutputTool } from './tool-gate.mjs';
 
 const inner = createAtlasFreshCheck().s202;
 
-export default {
+const check = {
   id: inner.id,
   evaluate: (event, ctx) => {
     if (event?.hook_event_name !== 'Stop' && !findOutputTool(ctx?.map, event?.tool_name)?.checks?.includes(inner.id)) return { violation: false, reason: 'not-applicable' };
@@ -16,3 +16,5 @@ export default {
     return inner.evaluate(event?.hook_event_name === 'Stop' ? { ...event, cwd: process.cwd() } : event, asLog);
   },
 };
+
+export default check;
