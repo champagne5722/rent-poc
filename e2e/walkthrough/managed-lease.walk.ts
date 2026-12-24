@@ -145,9 +145,6 @@ async function ownerViewsCase(b: Walk, caseId: string, stage: string, shotId: st
   const viaOverview = await b.step(`4. 屋主從總覽（/owner）點進這件${stage}案件`, 'screen', async () => {
     const page = on(ownerPage());
     await visit(page, '/owner');
-    // 照實記錄總覽上所有通往案件的連結（路徑把案件編號換成代號），看得出總覽連到哪一件
-    const hrefs = await page.locator('a[href*="/cases/"]').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('href') ?? ''));
-    observe(`4. 屋主的總覽（${stage}）`, `通往案件的連結 ${hrefs.length} 個：${hrefs.map((h) => h.replace(caseId, '<這件租賃案件>').replace(/[0-9A-Z]{26}/g, '<其他案件>')).join('、') || '沒有'}`);
     const link = page.locator(`a[href$="/cases/${caseId}"]`).first();
     await expect(link, '屋主的總覽沒有通往這件案件的連結').toBeVisible({ timeout: 30_000 });
     await link.click();
@@ -258,7 +255,7 @@ test(MAIN_TEST, async ({ browser }) => {
       }],
       ['B2. 同意申請送出者資料告知', async () => {
         const page = ownerPage();
-        await page.getByRole('button', { name: /^同\s?意$/ }).click();
+        await page.getByRole('button', { name: '同意', exact: true }).click();
         await expect(page.getByText('你已同意這份告知。')).toBeVisible({ timeout: 30_000 });
       }],
       ['B2. 勾租賃單位，按「送出申請」：待業者接受', async () => {
@@ -287,11 +284,11 @@ test(MAIN_TEST, async ({ browser }) => {
       ['B3. 業者開申請詳情：屋主已送出，等業者回覆', async () => {
         const page = on(practicePage());
         await visit(page, `/requests/${requestId}`);
-        await expect(page.getByRole('button', { name: /^接\s?受$/ })).toBeEnabled({ timeout: 60_000 });
+        await expect(page.getByRole('button', { name: '接受', exact: true })).toBeEnabled({ timeout: 60_000 });
       }],
       ['B3. 按「接受」，選專任管理人員，按「接受申請」：已接受', async () => {
         const page = practicePage();
-        await clickUntil(page.getByRole('button', { name: /^接\s?受$/ }), page.getByRole('dialog', { name: /接受申請並指派/ }));
+        await clickUntil(page.getByRole('button', { name: '接受', exact: true }), page.getByRole('dialog', { name: /接受申請並指派/ }));
         const dialog = page.getByRole('dialog', { name: /接受申請並指派/ });
         await dialog.getByRole('radio').first().check();
         await dialog.getByRole('button', { name: '接受申請' }).click();
@@ -432,7 +429,7 @@ test(MAIN_TEST, async ({ browser }) => {
       await visit(page, `/tenant/cases/${leaseCaseId}`);
       await page.getByRole('tab', { name: /^點交/ }).click();
       await clickUntil(page.getByRole('button', { name: '確認入住點交紀錄' }), page.getByRole('dialog', { name: '確認這份點交紀錄？' }));
-      await page.getByRole('dialog', { name: '確認這份點交紀錄？' }).getByRole('button', { name: /^確\s?認$/ }).click();
+      await page.getByRole('dialog', { name: '確認這份點交紀錄？' }).getByRole('button', { name: '確認', exact: true }).click();
       await expect(page.getByRole('button', { name: '確認入住點交紀錄' })).toHaveCount(0, { timeout: 60_000 });
     }, { shot: true, shotId: 'managed-handover-confirmed', keepGoing: true });
     if (!tenantConfirmed) {
