@@ -93,6 +93,7 @@ export {
   contractTypeForNewCase,
   createCaseFromProperty,
   hostRoleOn,
+  leaseOutCaseKindOn,
   listAvailableCaseKinds,
   listCaseKindBlocks,
   loadCaseEntryFacts,

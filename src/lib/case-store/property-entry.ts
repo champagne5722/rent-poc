@@ -58,6 +58,24 @@ export async function hostRoleOn(tx: OrgTx, rentalUnitId: string): Promise<HostR
   return (await getOwnershipGate(tx, rentalUnitId)).viaRequest ? 'practice' : 'owner';
 }
 
+/**
+ * 這個組織出租這個租賃單位給承租人時，要建哪一種案件（#1454）。依據是組織憑什麼出租這個租賃單位，不由使用者選：
+ * - 組織用自己的節點持有（屋主）：租賃案件。
+ * - 組織靠委託管理申請持有（代管業者）：租賃案件。
+ * - 組織靠住宅包租申請持有（包租業者）：轉租案件。包租業承租後再租與他人是轉租（租賃住宅條例第 3 條第 5 款、第 9 款）。
+ * 兩種申請同時有效時（委託管理與包租的期間不得重疊，最多一件生效），看委託管理案件是否生效中。
+ * 包租案件有沒有效不在這裡判斷：建立轉租案件時 decideCaseCreation 回 no_valid_master_lease，和「發起流動」相同。
+ * 從詢問擬約只用這個判斷決定案件種類；之後畫面要顯示「擬約會建哪一種案件」時也呼叫它。
+ */
+export async function leaseOutCaseKindOn(tx: OrgTx, rentalUnitId: string): Promise<'lease' | 'sublease'> {
+  const gate = await getOwnershipGate(tx, rentalUnitId);
+  if (!gate.viaRequest) return 'lease';
+  const kinds = new Set((gate.requestGrants ?? []).map((g) => g.kind));
+  if (!kinds.has('master_lease')) return 'lease';
+  if (!kinds.has('management')) return 'sublease';
+  return (await findCoveringMandateCase(tx, rentalUnitId))?.state === 'active' ? 'lease' : 'sublease';
+}
+
 export function routingForNewCase(hostRole: HostRole, caseKind: NewLeaseCaseKind, brokerMediated: boolean): ContractRoutingConditions | null {
   if (!canHostCaseKind(hostRole, caseKind)) return null;
   if (caseKind !== 'lease') return { caseKind, brokerMediated };

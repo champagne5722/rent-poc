@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { leaseOutCaseKindOn } from '@/lib/case-store';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { INQUIRY_NOTICE_VERSION } from '@/lib/inquiries';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
@@ -199,3 +200,26 @@ describe('包租業者從詢問擬約，建立轉租案件（#1454）', () => {
   });
 });
 
+describe('依組織的出租依據決定案件種類，只有一處判斷（leaseOutCaseKindOn）', () => {
+  const kindOn = (orgId: string, propertyId: string) =>
+    withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, async (tx) => {
+      const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
+      return leaseOutCaseKindOn(tx, rows[0].rental_unit_id);
+    });
+
+  it('屋主自己的物件：租賃案件', async () => {
+    actAs(kit.orgB);
+    const propertyId = await createVerifiedProperty(kit, { orgId: kit.orgB });
+    expect(await kindOn(kit.orgB, propertyId)).toBe('lease');
+  });
+
+  it('代管業者靠委託管理申請持有：租賃案件', async () => {
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: OWNER_PARTY });
+    expect(await kindOn(kit.orgA, g.propertyId)).toBe('lease');
+  });
+
+  it('包租業者靠住宅包租申請持有：轉租案件', async () => {
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: OWNER_PARTY });
+    expect(await kindOn(kit.orgA, g.propertyId)).toBe('sublease');
+  });
+});
