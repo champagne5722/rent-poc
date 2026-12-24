@@ -32,6 +32,7 @@ import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
+import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
 import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -99,6 +100,9 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     if (conditionAnnexError) return jsonError(400, conditionAnnexError);
     const repairAnnexError = annexInputError('repair', isRecord(body.fields) ? body.fields.repairAnnex : undefined);
     if (repairAnnexError) return jsonError(400, repairAnnexError);
+    // 住宅租賃契約 v7 的雙方約定事項（#1335）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
+    const leaseTermsError = contract.contract_type === 'lease' ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined) : null;
+    if (leaseTermsError) return jsonError(400, leaseTermsError);
 
     // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
     // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料

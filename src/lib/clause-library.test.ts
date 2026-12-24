@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TEMPLATE,
+  LEASE_TEMPLATE_V7,
   OPTIONAL_CLAUSES,
   bindTemplate,
   clauseSnapshots,
@@ -18,7 +19,8 @@ import type { OptionalClause, TemplateBinding } from './types';
 const BUMPED: OptionalClause[] = OPTIONAL_CLAUSES.map((c) =>
   c.id === 'pet' ? { ...c, version: c.version + 1, body: '（改版後的寵物條款條文）' } : { ...c }
 );
-const BUMPED_TEMPLATE = { ...DEFAULT_TEMPLATE, version: DEFAULT_TEMPLATE.version + 1 };
+// 改版後的假範本用另一個 id：住宅租賃契約 v7 起升版會拿掉和公告衝突的條款（RETIRED_FROM_V7，lease-notice/optional-clauses.test.ts），這裡只測一般的升版機制
+const BUMPED_TEMPLATE = { ...DEFAULT_TEMPLATE, id: 'bumped-test-template', version: DEFAULT_TEMPLATE.version + 1 };
 
 describe('範本（平台資料）', () => {
   it('目前是 v6：文件名改為「住宅租賃契約書」（#586），v5 起第一條契約審閱期（MIL-242），v4 起租賃標的條印權利範圍（MIL-226），v3 起標題與條文用法定稱謂（MIL-204），v2 起附屬設備條文引用附件（ADR-0008）', () => {
@@ -185,6 +187,13 @@ describe('upgradedTemplateBinding（升版＝重新快照）', () => {
     const retired = { id: 'retired', title: '已下架條款', body: '舊條文', version: 3 };
     const upgraded = upgradedTemplateBinding({ ...bindTemplate(), clauses: [retired] });
     expect(upgraded.clauses).toEqual([retired]);
+  });
+
+  it('不把版本往下降：草稿綁的版本比目標範本新時維持原綁定不動（v7 的草稿不會被降回 v6）', () => {
+    const v7 = bindTemplate(['pet'], { template: LEASE_TEMPLATE_V7 });
+    expect(upgradedTemplateBinding(v7)).toEqual(v7);
+    expect(upgradedTemplateBinding(v7, { template: DEFAULT_TEMPLATE }).templateVersion).toBe(7);
+    expect(upgradedTemplateBinding(v7, { template: DEFAULT_TEMPLATE }).clauses).toEqual(v7.clauses);
   });
 
   it('升版後就沒有升版提示了', () => {
