@@ -1,0 +1,99 @@
+# 示範站走查（#1278 示範站那一段）：對真的示範站走一次屋主自租，從登錄物件到雙方簽完，每一步留截圖並上傳。
+# 和 walkthrough.yml 的差別：那一支在執行機上用 PR 當下的程式起站、簽署走 mock；這一支連到示範站，簽署走點點簽沙盒（Quick Sign），地圖用真的圖資。
+# 啟動方式只有手動，而且只在 demo 分支有效（Workload Identity 只接受 refs/heads/demo，見 docs/deployment.md）：
+#   gh workflow run demo-walkthrough.yml --ref demo
+# 在其他分支啟動時，refuse 工作明確失敗，walk 工作不執行，不登入 GCP，不讀密碼。
+# 登入 GCP 與讀驗證用密碼的做法照 demo-acceptance.yml：Workload Identity Federation 加 Secret Manager 的 demo-verify-auth-password，
+# 不使用 GitHub secret，不新增憑證或權限。版本用同一個部署用 service account 讀 Cloud Run 服務的映像標籤（gcloud run services describe）。
+# 程式用 demo 分支自己的版本，和示範站部署的是同一個 commit；不提供改用 dev 的輸入（理由見 #1278 的回報：dev 的程式還沒通過合併檢查，不得拿到示範站的密碼）。
+# 資料：每次新登錄一間名稱帶「測試」的物件與一位假承租人，email 只用 example.com；交付契約全文的日期填 4 天前，只限這次自己建的假資料，審閱期的規則不變。
+# 結束前（含中途失敗）把自己那筆刊登下架，不留在公開的找租屋頁。
+# 成品只有截圖與摘要（walkthrough-out），保存 3 天。repo 是公開的：截圖、摘要與紀錄不含密碼、驗證碼與簽署連結；不留 trace（內含標頭與驗證碼）。
+# demo-acceptance.yml 不改：#1020 的「驗收流程不得上傳成品」維持，截圖由這支獨立的 workflow 上傳。
+name: demo-walkthrough
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一時間只跑一次；不取消進行中的那一次，否則來不及下架自己的刊登
+concurrency:
+  group: demo-walkthrough
+  cancel-in-progress: false
+
+jobs:
+  refuse:
+    if: ${{ github.ref != 'refs/heads/demo' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 只在 demo 分支執行
+        run: |
+          echo "::error::示範站走查只在 demo 分支執行，這次是 ${GITHUB_REF}。請改用：gh workflow run demo-walkthrough.yml --ref demo"
+          exit 1
+
+  walk:
+    if: ${{ github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    # 70 分鐘：安裝約 10 分鐘；測試上限 47 分鐘（屋主自租 900 秒加簽署那一步 32 分鐘，scripts/ci/demo-walkthrough-core.mjs 的 selfRentalTimeoutMs）；
+    # 彙整 60 秒；結束前的收拾 120 秒。由 scripts/ci/workflows-demo-walkthrough.test.mjs 檢查
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - id: auth
+        name: 用 Workload Identity Federation 登入 GCP
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+      - name: 安裝 gcloud（讀示範站的版本）
+        uses: google-github-actions/setup-gcloud@v3
+      - id: verify-secret
+        name: 從 Secret Manager 讀驗證用密碼
+        uses: google-github-actions/get-secretmanager-secrets@v3
+        with:
+          secrets: |-
+            password:${{ vars.GCP_PROJECT_ID }}/demo-verify-auth-password/latest
+      # 密碼本身已由上一步自動遮蔽；帳密組合的 base64 也就是 Basic 標頭的值，Playwright 的錯誤紀錄可能帶出請求標頭，所以另外遮蔽
+      - name: 遮蔽驗證用帳密的 base64
+        env:
+          DEMO_VERIFY_PASSWORD: ${{ steps.verify-secret.outputs.password }}
+        run: echo "::add-mask::$(printf '%s' "verify:$DEMO_VERIFY_PASSWORD" | base64 -w0)"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 安裝 Chromium
+        run: npx playwright install --with-deps chromium
+      # WALK_OUT 在 e2e-results 之外：Playwright 開跑時會清空它的輸出目錄。e2e-results（失敗截圖與 trace）不上傳。
+      - name: 示範站走查：屋主自租
+        run: npx playwright test --project walkthrough --grep "屋主自租" --trace off
+        env:
+          WALK_TARGET: demo
+          WALK_OUT: walkthrough-out
+          WALK_COMMIT: ${{ github.sha }}
+          BASE_URL: https://rent-poc-demo-${{ vars.GCP_PROJECT_NUMBER }}.asia-east1.run.app
+          DEMO_VERIFY_USER: verify
+          DEMO_VERIFY_PASSWORD: ${{ steps.verify-secret.outputs.password }}
+          DEMO_SERVICE: rent-poc-demo
+          DEMO_REGION: asia-east1
+          DEMO_PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      - name: 寫入步驟摘要
+        if: ${{ always() }}
+        run: |
+          if [ -f walkthrough-out/self-rental/summary.md ]; then cat walkthrough-out/self-rental/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else echo "沒有產生走查摘要" >> "$GITHUB_STEP_SUMMARY"; fi
+      # 截圖只含這次執行自己建的假資料，沒有密碼、驗證碼與簽署連結（畫面不顯示連結）。保存期限短：3 天。
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: demo-walkthrough-screenshots
+          path: walkthrough-out
+          if-no-files-found: warn
+          retention-days: 3

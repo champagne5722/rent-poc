@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Request, type Response } from '@playwright/test';
 import { INQUIRY_NOTICE_VERSION } from '../../src/lib/inquiries/notice';
-import { createRecorder, fromSnapshots, missingShots, renderWalkthroughSummary, scrubWalkthroughText } from '../../scripts/ci/demo-walkthrough-core.mjs';
+import { createRecorder, DEMO_OPERATOR_EMAIL, DEMO_SIGN_STEP_TIMEOUT_MS, fromSnapshots, missingShots, renderWalkthroughSummary, scrubWalkthroughText, selfRentalTimeoutMs } from '../../scripts/ci/demo-walkthrough-core.mjs';
+import { isTileUrl, tileProblem } from '../../scripts/ci/map-shots-core.mjs';
 import { newUserContext, signIn } from '../baseline/session';
 import { seedProperty, uniqueBuildingNo, uniqueSuffix } from '../helpers/api';
 import { must, startOwner, taipeiDate, type Actor } from '../helpers/business';
@@ -20,6 +21,11 @@ import { loadTarget, type WalkTarget } from './target';
 // - 現況確認附件只有轉租案件的租賃合約才有（src/lib/types.ts 的 statusAnnex 說明），屋主自租的住宅租賃契約書沒有這個欄位，所以不填。
 // - 資產列表的列點下去是右側摘要，不是連結，所以第 3 段開頭直接開 /properties/<id>；第 9 段則從合約文件頁的「所屬案件」連結進案件頁。
 // 不在 npm run e2e 裡（playwright.config.ts 的 walkthrough 專案），由 scripts/e2e/run-e2e.sh walkthrough 與 .github/workflows/walkthrough.yml 啟動。
+// 對示範站（WALK_TARGET=demo，只由 .github/workflows/demo-walkthrough.yml 在 demo 分支啟動）的差異，本機的走法不變：
+// - 平台營運者用示範資料的審核部帳號（DEMO_OPERATOR_EMAIL）。
+// - 地圖用真的圖資：第 3 步等圖磚載到，再按「標在地圖中心」，驗證地圖能標位置並發布。本機照舊把圖資換成空的。
+// - 第 8 步在畫面上按「取得簽署連結」，到點點簽沙盒簽完兩位簽署人，等網站收到完成通知（target-demo.ts 的 signContractOnScreen）。
+// - 每一步記下示範站的版本；失敗的步驟記下畫面原文。結束前（含中途失敗）把自己那筆刊登下架。
 
 test.use({
   storageState: { cookies: [], origins: [] },
@@ -32,7 +38,11 @@ const OUT = path.join(process.env.WALK_OUT ?? 'walkthrough-out', 'self-rental');
 const SCREENS = path.join(process.env.WALK_OUT ?? 'walkthrough-out', 'screens');
 const RESULTS_DIR = path.join(OUT, 'results');
 const OBSERVED = path.join(OUT, 'observed.jsonl');
-const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
+const DEMO = process.env.WALK_TARGET === 'demo';
+const OPERATOR_EMAIL = DEMO ? DEMO_OPERATOR_EMAIL : (process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com');
+const MAIN_TEST = '屋主自租：從登錄物件到雙方簽完';
+/** 結束前的收拾（示範站）：主測試的 afterEach 寫，彙整測試讀進摘要。主測試失敗時彙整在另一個 worker 跑，所以經檔案傳。 */
+const CLEANUP = path.join(OUT, 'cleanup.txt');
 const sfx = uniqueSuffix();
 
 const BUSINESS = { key: 'self_rental', label: '屋主自租' };
@@ -76,6 +86,8 @@ let deskPage: Page;
 let tenantPage: Page;
 /** 截圖用的頁面：每個步驟開頭指定。 */
 let screen: Page;
+/** 這次登錄的物件：結束前下架刊登用（示範站）。 */
+const created = { propertyId: '' };
 
 /** 等到載入中的骨架與忙碌標示都消失，再拍（同 five-businesses.walk.ts）。 */
 async function waitContentReady(page: Page): Promise<void> {
@@ -88,6 +100,13 @@ async function waitContentReady(page: Page): Promise<void> {
 const recorder = createRecorder({
   businesses: [BUSINESS],
   secrets: SECRETS,
+  // 示範站：每一步記版本，失敗的步驟記畫面原文。本機不傳，紀錄與摘要照舊
+  ...(DEMO
+    ? {
+        version: () => target?.version?.() ?? Promise.resolve('讀不到'),
+        screenText: () => screen.locator('body').innerText({ timeout: 10_000 }),
+      }
+    : {}),
   // 步驟逾時時，逾時的操作還在原來的頁面上跑。三個帳號的頁面都換成新頁（舊頁面關掉，操作隨之失敗），後面的步驟才不受干擾（同 five-businesses.walk.ts）
   onTimeout: async () => {
     for (const actor of [owner, operator, tenant]) {
@@ -133,6 +152,41 @@ async function stubMapTiles(context: BrowserContext): Promise<void> {
   );
 }
 
+/** 記下頁面發出的圖磚請求與結果（示範站用真的地圖時）。status：HTTP 狀態，連線失敗是 null。 */
+function watchTiles(page: Page): { events: Array<{ url: string; status?: number | null }>; stop: () => void } {
+  const events: Array<{ url: string; status?: number | null }> = [];
+  const onResponse = (r: Response) => {
+    if (isTileUrl(r.url())) events.push({ url: r.url(), status: r.status() });
+  };
+  const onFailed = (r: Request) => {
+    if (isTileUrl(r.url())) events.push({ url: r.url(), status: null });
+  };
+  page.on('response', onResponse);
+  page.on('requestfailed', onFailed);
+  return {
+    events,
+    stop: () => {
+      page.off('response', onResponse);
+      page.off('requestfailed', onFailed);
+    },
+  };
+}
+
+/** 示範站：把這次自己建的刊登下架，不留在公開的找租屋頁。只動這次登錄的物件的刊登。回傳一句結果。 */
+async function unlistOwnListing(): Promise<string> {
+  if (!owner) return '屋主帳號還沒建好，沒有刊登要下架';
+  if (!created.propertyId) return '還沒登錄物件，沒有刊登要下架';
+  // 用 context.request：頁面可能已被逾時處理關掉。第一層保護的標頭由 target-demo.ts 補在同一個物件上
+  const request = owner.context.request;
+  const read = await request.get(`/api/properties/${created.propertyId}/listing`, { timeout: 60_000 });
+  const listing = ((await read.json().catch(() => null)) as { data?: { id: string; status: string } | null } | null)?.data;
+  if (!read.ok()) return `讀不到刊登（${read.status()}），請人工確認找租屋頁有沒有「${LISTING_TITLE}」`;
+  if (!listing) return '沒有建立刊登';
+  if (listing.status !== 'published') return `刊登不在找租屋頁（狀態 ${listing.status}），不用下架`;
+  const res = await request.post(`/api/listings/${listing.id}/unlist`, { timeout: 60_000 });
+  return res.ok() ? '刊登還在找租屋頁，已手動下架' : `下架失敗（${res.status()}），請人工下架「${LISTING_TITLE}」`;
+}
+
 const on = (page: Page) => {
   screen = page;
   return page;
@@ -171,18 +225,34 @@ async function caseOfContract(page: Page, contractId: string): Promise<string> {
   throw new Error(`找不到合約 ${contractId} 所屬的案件`);
 }
 
+// 示範站：主測試結束後（通過、失敗或逾時都跑），把自己那筆刊登下架，結果寫進摘要
+test.afterEach(async () => {
+  if (!DEMO || test.info().title !== MAIN_TEST) return;
+  let line: string;
+  try {
+    line = await unlistOwnListing();
+  } catch (error) {
+    line = `下架時發生錯誤：${String(error instanceof Error ? error.message : error).split('\n')[0]}`;
+  }
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(CLEANUP, scrubWalkthroughText(line).slice(0, 300));
+});
+
 test.afterAll(async () => {
   for (const actor of [owner, operator, tenant]) await actor?.context.close().catch(() => undefined);
 });
 
 // 900 秒：九步全走畫面，加上這個行程的帳號準備。workflows-walkthrough.test.mjs 檢查所有 .walk.ts 的逾時加總
-test('屋主自租：從登錄物件到雙方簽完', async ({ browser }) => {
+test(MAIN_TEST, async ({ browser }) => {
   test.setTimeout(900_000);
+  // 示範站多加簽署那一步的上限（DEMO_SIGN_STEP_TIMEOUT_MS），步驟上限不大於測試上限
+  if (DEMO) test.setTimeout(selfRentalTimeoutMs('demo'));
   target = await loadTarget();
+  SECRETS.push(...(target.secrets ?? []));
   // 不是被驗收的步驟：屋主帳號（email 驗證碼登入、建屋主組織）。顯示名稱取自 email 前段
   owner = await startOwner(browser, '測試自租', `walk.self.owner.${sfx.toLowerCase()}`);
   SECRETS.push(owner.email);
-  await stubMapTiles(owner.context);
+  if (!DEMO) await stubMapTiles(owner.context);
   ownerPage = owner.page;
 
   await recorder.business(BUSINESS.key, async (b: Walk) => {
@@ -217,7 +287,7 @@ test('屋主自租：從登錄物件到雙方簽完', async ({ browser }) => {
       ['1. 按「送出登錄申請」：登錄申請詳情', async () => {
         await ownerPage.getByRole('button', { name: '送出登錄申請' }).click();
         await ownerPage.waitForURL(/\/registrations\/[^/?#]+/, { timeout: 60_000 });
-        propertyId = new URL(ownerPage.url()).pathname.split('/')[2];
+        propertyId = created.propertyId = new URL(ownerPage.url()).pathname.split('/')[2];
         await expect(ownerPage.getByText('這是一份登錄申請')).toBeVisible({ timeout: 60_000 });
       }],
       ['1. 個資告知按「同意並繼續」', async () => {
@@ -239,7 +309,7 @@ test('屋主自租：從登錄物件到雙方簽完', async ({ browser }) => {
       run: async () => {
         if (!propertyId) {
           const seeded = await seedProperty(ownerPage, PROPERTY_NAME, ADDRESS);
-          propertyId = seeded.id;
+          propertyId = created.propertyId = seeded.id;
           buildingNo = seeded.buildingNo;
         }
         const own = await must<{ data: { consent: { version: number; agreed: boolean }; can_submit: boolean } }>(ownerPage, '讀出租權源', 'GET', `/api/properties/${propertyId}/ownership`);
@@ -299,14 +369,26 @@ test('屋主自租：從登錄物件到雙方簽完', async ({ browser }) => {
         await expect(listingRegion().getByRole('button', { name: '建立刊登' })).toBeVisible({ timeout: 60_000 });
       }],
       ['3. 按「建立刊登」，填標題、租金、押金，標位置', async () => {
+        const tiles = DEMO ? watchTiles(ownerPage) : null;
         await clickUntil(listingRegion().getByRole('button', { name: '建立刊登' }), ownerPage.getByRole('dialog', { name: '建立刊登' }));
         const dialog = ownerPage.getByRole('dialog', { name: '建立刊登' });
         await dialog.getByLabel('標題', { exact: true }).fill(LISTING_TITLE);
         await dialog.getByLabel('租金', { exact: true }).fill('18000');
         await dialog.getByLabel('押金', { exact: true }).fill('36000');
-        const suggestion = dialog.getByRole('button', { name: '使用這個位置' });
-        if (await suggestion.isVisible().catch(() => false)) await suggestion.click();
-        else await dialog.getByRole('button', { name: '標在地圖中心' }).click({ timeout: 60_000 });
+        if (tiles) {
+          // 示範站用真的地圖：等圖磚載到而且沒有失敗，再按「標在地圖中心」（地圖建好才按得下去），驗證地圖能標位置
+          try {
+            await expect.poll(() => tileProblem(tiles.events), { timeout: 60_000, message: '地圖的圖磚沒有載到' }).toBeNull();
+            await dialog.getByRole('button', { name: '標在地圖中心' }).click({ timeout: 60_000 });
+            observe('3. 刊登的位置（真的地圖）', `載到 ${tiles.events.filter((e) => typeof e.status === 'number' && e.status < 400).length} 張圖磚，按「標在地圖中心」標位置`);
+          } finally {
+            tiles.stop();
+          }
+        } else {
+          const suggestion = dialog.getByRole('button', { name: '使用這個位置' });
+          if (await suggestion.isVisible().catch(() => false)) await suggestion.click();
+          else await dialog.getByRole('button', { name: '標在地圖中心' }).click({ timeout: 60_000 });
+        }
         await expect(dialog.getByText('已標位置。再點一次地圖能改位置。')).toBeVisible({ timeout: 30_000 });
       }],
       ['3. 按「儲存」：刊登是草稿', async () => {
@@ -339,7 +421,7 @@ test('屋主自租：從登錄物件到雙方簽完', async ({ browser }) => {
 
     // ---- 4. 承租人在租屋前台送出詢問（沒有登入） ----
     const tctx = await newUserContext(browser);
-    await stubMapTiles(tctx);
+    if (!DEMO) await stubMapTiles(tctx);
     tenant = { context: tctx, page: await tctx.newPage() };
     tenantPage = tenant.page;
     await screenGroup(b, [
@@ -466,21 +548,28 @@ test('屋主自租：從登錄物件到雙方簽完', async ({ browser }) => {
     });
 
     // ---- 8. 兩位簽署人簽完 ----
-    // 簽署步驟：對象是示範站時最長等 35 分鐘（同 five-businesses.walk.ts 的 signOptions）
-    const signOptions = () => ({ gap: target.signingGap, ...(target.name === 'demo' ? { timeoutMs: 35 * 60_000 } : {}) });
     const signLink = () => ownerPage.getByRole('button', { name: /^取得.+的簽署連結$/ });
     await b.step('8. 送簽後的文件頁：看得到「取得簽署連結」的入口', 'screen', async () => {
       await visit(on(ownerPage), `/contracts/${contractId}`);
       await expect(signLink().first()).toBeVisible({ timeout: 60_000 });
       observe('8. 取得簽署連結的入口', `按鈕文字：${await signLink().first().innerText()}`);
     }, { shot: true, shotId: 'self-sign-link-entry', keepGoing: true });
-    await b.step('8. 按「取得簽署連結」：照實記錄畫面的回饋（local 沒有點點簽）', 'screen', async () => {
-      await signLink().first().click();
-      const feedback = ownerPage.getByRole('status').filter({ hasText: /簽署連結|複製/ }).or(ownerPage.getByRole('alert').filter({ hasText: /簽署連結|複製|失敗/ }));
-      await expect(feedback.first()).toBeVisible({ timeout: 30_000 });
-      observe('8. 按「取得簽署連結」後的回饋', await feedback.first().innerText());
-    }, { shot: true, keepGoing: true });
-    await b.step('8. 簽署：兩位簽署人模擬簽署完成', 'api', () => target.completeContract(ownerPage, contractId), signOptions());
+    if (DEMO && target.signContractOnScreen) {
+      // 示範站：畫面上按「取得簽署連結」取得連結，到點點簽沙盒替每一位簽，等網站收到完成通知。簽署人在沙盒的操作用 Quick Sign 代替，摘要的「用 API 代替」寫明
+      const signOnScreen = target.signContractOnScreen.bind(target);
+      await b.step('8. 按「取得簽署連結」，到點點簽沙盒簽完兩位簽署人，等網站收到完成通知', 'screen', async () => {
+        const n = await signOnScreen(on(ownerPage), contractId, observe);
+        observe('8. 簽署', `在點點簽沙盒簽了 ${n} 位，網站已收到完成通知`);
+      }, { shot: true, gap: target.signingGap, timeoutMs: DEMO_SIGN_STEP_TIMEOUT_MS });
+    } else {
+      await b.step('8. 按「取得簽署連結」：照實記錄畫面的回饋（local 沒有點點簽）', 'screen', async () => {
+        await signLink().first().click();
+        const feedback = ownerPage.getByRole('status').filter({ hasText: /簽署連結|複製/ }).or(ownerPage.getByRole('alert').filter({ hasText: /簽署連結|複製|失敗/ }));
+        await expect(feedback.first()).toBeVisible({ timeout: 30_000 });
+        observe('8. 按「取得簽署連結」後的回饋', await feedback.first().innerText());
+      }, { shot: true, keepGoing: true });
+      await b.step('8. 簽署：兩位簽署人模擬簽署完成', 'api', () => target.completeContract(ownerPage, contractId), { gap: target.signingGap });
+    }
 
     // ---- 9. 案件頁顯示生效中 ----
     await b.step('9. 案件頁：生效中', 'screen', async () => {
@@ -509,12 +598,22 @@ test('屋主自租：彙整摘要，每一步都通過，截圖都在', async ()
   const observed: Array<{ step: string; text: string }> = existsSync(OBSERVED)
     ? readFileSync(OBSERVED, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
     : [];
+  // 示範站：寫明只限假資料的設定與結束前的收拾。本機不寫，摘要照舊
+  const notes = DEMO
+    ? [
+        `第 6 步交付契約全文的日期填 4 天前（${REVIEW_DATE()}）：只限這次走查自己建的假資料，審閱期滿 3 日才能送簽的規則沒有修改也沒有繞過`,
+        `資料：物件「${PROPERTY_NAME}」、刊登「${LISTING_TITLE}」與承租人「${TENANT.name}」都是這次新建的假資料，email 只用 example.com；沒有改動或刪除示範站既有的資料，也沒有用既有的草稿`,
+        '地圖用示範站真的圖資；簽署在點點簽沙盒，用 Quick Sign 代替簽署人操作點點簽的畫面',
+        `結束前的收拾：${existsSync(CLEANUP) ? readFileSync(CLEANUP, 'utf8') : '沒有紀錄（主測試沒有跑到收拾那一段），請人工確認找租屋頁有沒有這次的刊登'}`,
+      ]
+    : [];
   let summary = renderWalkthroughSummary(all, {
     target: process.env.WALK_TARGET === 'demo' ? 'demo' : 'local',
     commit: process.env.WALK_COMMIT?.slice(0, 9) ?? process.env.GITHUB_SHA?.slice(0, 9) ?? '',
     title: '屋主自租走查：從登錄物件到雙方簽完',
     businesses: [BUSINESS],
     requiredShots: REQUIRED,
+    notes,
   });
   if (observed.length > 0) summary += `\n### 畫面觀察\n\n${observed.map((o) => `- ${o.step}：${o.text.replaceAll('|', '\\|')}`).join('\n')}\n`;
   writeFileSync(path.join(OUT, 'summary.md'), summary);
