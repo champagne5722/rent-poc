@@ -4,7 +4,7 @@ import { getAssignments, replaceAssignments } from '../../../practitioner-assign
 import { loadSeatOptions, resolveAssignmentFacts, validateAssignments } from '../../../practitioner-assignment/service';
 import { getPracticeRegistry } from '../../../practice-registry';
 import { refreshPracticeFields } from '../../../practice-platform-fields';
-import { withParty } from '../../../contract-types';
+import { withSignatory } from '../../../contract-types/signatory';
 import { saveDraft, setReviewDelivery } from '../../../contracts';
 import { loadContractRoutingFacts } from '../../../signature-routing/repository';
 import type { OrgTx } from '../../../pg/with-tx';
@@ -157,7 +157,7 @@ export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contract
     if (!locked || locked.status !== 'draft') return;
     await replaceAssignments(tx, contractId, assignments, resolved.value.seats);
     let fields = locked.fields;
-    for (const fill of resolved.value.partyFills) fields = withParty({ contract_type: locked.contract_type, fields }, fill.role, { name: fill.name, email: fill.email });
+    for (const fill of resolved.value.partyFills) fields = withSignatory({ contract_type: locked.contract_type, fields }, fill.role, { name: fill.name, email: fill.email });
     fields = await refreshPracticeFields(tx, locked, fields);
     await saveDraft(tx, contractId, { fields, signature_fields: locked.signature_fields }, at);
   });

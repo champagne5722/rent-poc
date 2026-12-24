@@ -5,6 +5,7 @@
 // 只有純函式，沒有 fs，client 端也能引用。PDF 在 pdf.ts。
 
 import { SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clause-library';
+import { printedPartyName } from '../contract-types/signatory';
 import { items } from '../lease-family-clauses';
 import { resolveLeaseFamilyTerms } from '../lease-family-terms';
 import { LESSOR_TERMINATION_REASONS, OPERATOR_TERMINATION_REASONS } from '../master-lease-clauses';
@@ -98,7 +99,8 @@ function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'le
   const terms = resolveLeaseFamilyTerms(fields.terms);
   return {
     lessorName: fields.landlordName,
-    operatorName: fields.tenantName,
+    // 業者的名稱與契約本文、簽署欄相同（#1287）。舊資料印原本的欄位值，已送簽的契約不變（ADR-0006）
+    operatorName: printedPartyName({ contract_type: 'master_lease', fields }, 'party_b'),
     units: [
       {
         address: fields.propertyAddress,

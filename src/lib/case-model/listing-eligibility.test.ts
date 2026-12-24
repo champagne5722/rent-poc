@@ -75,6 +75,18 @@ describe('刊登資格', () => {
     expect(check({ orgId: 'owner', ownedByOrg: true, cases: [caseOf('master_lease')] })).toEqual({ eligible: false, reason: 'unit_leased' });
   });
 
+  it('同一件包租之下另一邊（整戶或分租單位）的轉租送簽或生效：不得刊登，並說是哪一邊（#1260）', () => {
+    const other = (relatedUnit: 'whole_unit' | 'sublet_unit', over: Partial<ListingCaseFacts> = {}) => caseOf('sublease', { caseId: 'sub-2', rentalUnitIds: [], relatedUnit, ...over });
+    expect(check({ cases: [caseOf('master_lease'), other('whole_unit', { state: 'signing' })] })).toEqual({ eligible: false, reason: 'unit_leased', blockedBy: 'whole_unit' });
+    expect(check({ cases: [caseOf('master_lease'), other('sublet_unit')] })).toEqual({ eligible: false, reason: 'unit_leased', blockedBy: 'sublet_unit' });
+    // 這個單位自己已出租時，原因不說另一邊
+    expect(check({ cases: [caseOf('master_lease'), caseOf('sublease'), other('sublet_unit')] })).toEqual({ eligible: false, reason: 'unit_leased' });
+    // 另一邊的轉租已退租、已過期或還是草稿：不擋
+    for (const over of [{ state: 'move_out' as const }, { termEnd: '2026-12-01' }, { state: 'draft' as const }]) {
+      expect(check({ cases: [caseOf('master_lease'), other('whole_unit', over)] }).eligible, JSON.stringify(over)).toBe(true);
+    }
+  });
+
   it('退租中的單位得重新招租', () => {
     expect(check({ ownedByOrg: true, cases: [caseOf('lease', { state: 'move_out' })] }).eligible).toBe(true);
   });

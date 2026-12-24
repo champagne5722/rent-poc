@@ -426,3 +426,33 @@ describe('PDF', () => {
     expect(pages.statusAnnexPage).toBeNull();
   });
 });
+
+// 包租業的代表人姓名必填（#1287）：轉租應記載事項第二十四點、住宅包租契約應約定及不得約定事項第二十三點要求記載「代表人姓名」，
+// 契約第二十四條、第二十三條都印這一項。和委託管理的「受託人代表人姓名」相同，送簽前擋下；建約精靈沒有這一欄，不擋精靈的下一步。
+describe('包租業的代表人姓名：送簽前必填', () => {
+  const LABEL = '包租業代表人姓名';
+  const sublease = (representative?: string): SubleaseContractFields => {
+    const base = filled<SubleaseContractFields>('sublease');
+    return { ...base, terms: { partyA: representative === undefined ? {} : { representative }, partyB: { mailingAddress: '台北市中正區某路 1 號' } } };
+  };
+  const master = (representative?: string): MasterLeaseContractFields => {
+    const base = filled<MasterLeaseContractFields>('master_lease');
+    return { ...base, terms: { partyB: representative === undefined ? {} : { representative } } };
+  };
+
+  it('轉租：甲方（包租業）代表人姓名空白或沒填，送簽列為缺漏；精靈不列', () => {
+    for (const fields of [sublease(), sublease(''), sublease('  ')]) {
+      expect(contractTypeDefinition('sublease').missingFieldsForSend(fields)).toContain(LABEL);
+      expect(contractTypeDefinition('sublease').missingFields(fields)).not.toContain(LABEL);
+    }
+    expect(contractTypeDefinition('sublease').missingFieldsForSend(sublease('王大明'))).not.toContain(LABEL);
+  });
+
+  it('包租：乙方（包租業）代表人姓名空白或沒填，送簽列為缺漏；精靈不列', () => {
+    for (const fields of [master(), master('')]) {
+      expect(contractTypeDefinition('master_lease').missingFieldsForSend(fields)).toContain(LABEL);
+      expect(contractTypeDefinition('master_lease').missingFields(fields)).not.toContain(LABEL);
+    }
+    expect(contractTypeDefinition('master_lease').missingFieldsForSend(master('王大明'))).not.toContain(LABEL);
+  });
+});

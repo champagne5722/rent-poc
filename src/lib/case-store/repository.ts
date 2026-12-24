@@ -158,6 +158,20 @@ export async function caseTermAvailable(tx: OrgTx, caseId: string, term: { start
 }
 
 /**
+ * 期間和哪一種案件衝突（`registry.case_term_conflict`，#1260）。沒有衝突回 null。不說是哪一家或哪一件案件。
+ * - same_kind：同一個單位上同一種委託管理、包租或委託租賃。
+ * - lease_master：同一個單位上租約與包租並存。
+ * - whole_unit_sublet：這件是分租單位的轉租，同一個物件的整戶在這段期間已經有轉租。
+ * - sublet_unit_sublet：這件是整戶的轉租，同一個物件的分租單位在這段期間已經有轉租。
+ */
+export type CaseTermConflict = 'same_kind' | 'lease_master' | 'whole_unit_sublet' | 'sublet_unit_sublet';
+
+export async function caseTermConflict(tx: OrgTx, caseId: string, term: { start: string; end: string }): Promise<CaseTermConflict | null> {
+  const { rows } = await tx.query<{ conflict: CaseTermConflict | null }>('SELECT registry.case_term_conflict($1, $2::date, $3::date) AS conflict', [caseId, term.start, term.end]);
+  return rows[0].conflict;
+}
+
+/**
  * 連到同一個組織的前提案件。已有同一種關係時改連新的那一件（續約）。
  * 仲介成交的前提（brokered_under）可能在別的組織，只由資料庫的 `registry.link_brokering_case` 寫入。
  */
@@ -182,7 +196,9 @@ export async function getCaseSourceRequestId(tx: OrgTx, caseId: string): Promise
 }
 
 /**
- * 找這個租賃單位上、目前組織主辦的有效包租案件，給「建立轉租案件」的判定函式當事實（ADR-0030 決議 5）。
+ * 找涵蓋這個租賃單位、目前組織主辦的有效包租案件，給「建立轉租案件」的判定函式當事實（ADR-0030 決議 5）。
+ * 涵蓋由資料庫的共用判斷 `registry.master_lease_covers_unit` 決定（#1260，ADR-0116 的 2026-12-24 補充）：
+ * 單位是標的，或是業者因同一份申請事後分出的單位而且出租人簽完的附件二每一列都是「全部」。
  *
  * 誰能呼叫：已在 `inOrgTx` 內的程式碼，由呼叫端先 authorize()。
  * 回什麼：包租案件的事實。優先回生效中的那一筆，最後是最新的一筆；沒有則回 null。有沒有效由 src/lib/case-model 判斷。
@@ -211,7 +227,7 @@ export async function findCoveringMasterLeaseCase(tx: OrgTx, rentalUnitId: strin
             END AS owner_party_id,
             to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end
        FROM org.cases k
-      WHERE k.case_kind = 'master_lease' AND EXISTS (SELECT 1 FROM org.case_targets t WHERE t.org_id = k.org_id AND t.case_id = k.id AND t.rental_unit_id = $1) AND k.org_id = current_setting('app.org_id', true)
+      WHERE k.case_kind = 'master_lease' AND k.id IN (SELECT registry.caller_master_leases_covering($1)) AND k.org_id = current_setting('app.org_id', true)
       ORDER BY (k.state = 'active') DESC, k.term_end DESC NULLS LAST, k.id DESC
       LIMIT 1`,
     [rentalUnitId],
