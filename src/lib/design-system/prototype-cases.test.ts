@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { Situations } from '@/components/reui/templates/PrototypeTemplate';
 import { caseModel, SPINE_STEPS } from '@/lib/case-model';
 import { initialListState, queryOf, runQuery } from '@/components/reui/templates/list-table';
 import { prototypeListRow } from './prototype-case-detail';
-import { CASES_PROTOTYPE_HREF, NEW_CASE_ID, PROTOTYPE_CASES, PROTOTYPE_SITUATIONS, casePagePrototype, caseTables, casesPrototype } from './prototype-cases';
+import { CREATE_CASE_SITUATIONS } from './prototype-case-create';
+import { CASES_PROTOTYPE_HREF, NEW_CASE_ID, PROTOTYPE_CASES, PROTOTYPE_SITUATIONS, caseTables, casesPrototype } from './prototype-cases';
 
 // 案件列表的原型（#1222）：假資料也要符合系統的規則，使用者看到的才是真的會出現的情況。
 describe('案件列表原型的假資料', () => {
@@ -47,7 +49,7 @@ describe('案件列表原型的畫面資料', () => {
   });
 
   it('五種狀況各有自己的網址；不認得的值當成一般', () => {
-    const current = (param: string) => { const s = casesPrototype(param, prototypeListRow).situations; return s && 'current' in s ? s.current : undefined; };
+    const current = (param: string) => { const s = casesPrototype(param, prototypeListRow).situations; return Array.isArray(s) ? s[0].current : undefined; };
     for (const id of PROTOTYPE_SITUATIONS) expect(current(id)).toBe(id);
     expect(current('x')).toBe('normal');
     expect(casesPrototype('long', prototypeListRow).list?.tables?.[1].rows).toHaveLength(200);
@@ -62,7 +64,15 @@ describe('案件列表原型的畫面資料', () => {
     for (const row of view.list?.tables?.[1].rows ?? []) expect(row.href.startsWith(`${CASES_PROTOTYPE_HREF}/`)).toBe(true);
   });
 
-  it('新增案件的頁寫明尚未製作', () => {
-    expect(casePagePrototype(NEW_CASE_ID)).toMatchObject({ title: '新增案件', pending: { title: '新增案件的表單尚未製作', back: { label: '返回案件' } } });
+  it('標示列另有一組「新增案件」對話框的狀況，和對話框原型的狀況一致；對話框沒打開時沒有選到任何一個', () => {
+    const groups = (creating?: string) => casesPrototype(undefined, prototypeListRow, creating).situations as readonly Situations[];
+    const create = groups()[1];
+    expect(create.label).toBe('切換新增案件的狀況');
+    expect(create.options.map((o) => o.id)).toEqual([...CREATE_CASE_SITUATIONS]);
+    expect(create.current).toBe('');
+    expect(create.options[0].href).toBe(`${CASES_PROTOTYPE_HREF}/${NEW_CASE_ID}`);
+    expect(create.options[2].href).toBe(`${CASES_PROTOTYPE_HREF}/${NEW_CASE_ID}?state=submitting`);
+    expect(groups('failed')[1].current).toBe('failed');
+    expect(groups('x')[1].current).toBe('normal');
   });
 });

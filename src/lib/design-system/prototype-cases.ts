@@ -4,7 +4,7 @@ import { CASE_STATUS_CLASS, CASE_STATUS_CLASS_LABEL, type CaseListRow } from '@/
 import { SPINE_STEP_LABELS } from '@/lib/case-model/labels';
 import { SPINE_STEPS, type CaseKind, type CaseState, type SpineStep } from '@/lib/case-model';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
-import { NAV_LABEL, backTo } from '@/lib/nav/labels';
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
 import { demoShellView } from './demo-shell';
 import { DEMO_STATES } from './demo-state';
@@ -14,7 +14,11 @@ import { DEMO_STATES } from './demo-state';
 // caseTables 吃的是案件列表現有的列（CaseListRow）；確認後串接時，把假資料換成資料庫的列，畫面不重做。
 // 種類、狀態、步驟的名稱取自系統現有的定義，不另寫。
 
-export const CASES_PROTOTYPE_HREF = `${DESIGN_SYSTEM_HREF}/prototypes/cases`;
+/** 原型的根目錄。正式頁的網址接在後面就是它在原型裡的位置（例如 /properties/new）。 */
+export const PROTOTYPES_HREF = `${DESIGN_SYSTEM_HREF}/prototypes`;
+/** 正式頁的網址在原型裡的位置。還沒做原型的頁，由 prototypes/[...path] 顯示寫明尚未製作的暫用頁。 */
+export const prototypeHref = (officialHref: string) => `${PROTOTYPES_HREF}${officialHref.startsWith('/') ? '' : '/'}${officialHref}`;
+export const CASES_PROTOTYPE_HREF = `${PROTOTYPES_HREF}/cases`;
 export const NEW_CASE_ID = 'new';
 const pageHref = (id: string) => `${CASES_PROTOTYPE_HREF}/${id}`;
 
@@ -170,48 +174,49 @@ export const PROTOTYPE_SITUATIONS: readonly Situation[] = SITUATIONS.map((s) => 
 
 const situationHref = (id: Situation) => (id === 'normal' ? CASES_PROTOTYPE_HREF : `${CASES_PROTOTYPE_HREF}?state=${id}`);
 
-/** 側欄的「案件」連到原型自己，不跳到正式的案件頁。 */
-export function prototypeShell() {
-  const preview = demoShellView().previews[0];
-  const groups = preview.menu.groups.map((group) => ({ ...group, items: group.items.map((item) => (item.key === preview.selected ? { ...item, href: CASES_PROTOTYPE_HREF } : item)) }));
+/** 側欄選到的項目（預設是「案件」）連到原型自己，不跳到正式頁。 */
+export function prototypeShell(selected = 'cases') {
+  const preview = { ...demoShellView().previews[0], selected };
+  const href = (item: { href?: string }) => (selected === 'cases' ? CASES_PROTOTYPE_HREF : prototypeHref(item.href ?? ''));
+  const groups = preview.menu.groups.map((group) => ({ ...group, items: group.items.map((item) => (item.key === selected ? { ...item, href: href(item) } : item)) }));
   return { ...preview, menu: { ...preview.menu, groups } };
 }
 
 export const PROTOTYPE_MARK = { title: '原型，假資料', note: '這一頁給你確認畫面與操作。內容都是假的，操作不會存檔。' };
 
+/** 「新增案件」對話框的狀況（prototype-case-create.ts 的 CREATE_CASE_SITUATIONS）。這個檔不匯入那個模組，免得兩個模組互相匯入。 */
+const CREATE_SITUATIONS = [
+  { id: 'normal', label: '一般' },
+  { id: 'invalid', label: '欄位錯誤' },
+  { id: 'submitting', label: '送出中' },
+  { id: 'failed', label: '送出失敗' },
+  { id: 'forbidden', label: '沒有權限' },
+] as const;
+const NEW_CASE_HREF = pageHref(NEW_CASE_ID);
+
 /**
  * 案件列表的原型。listRow 把一列換成要顯示的列：進度與狀態取自那一件的詳情（prototype-case-detail.ts 的 prototypeListRow），
  * 列表與詳情才是同一個來源。這個檔不匯入詳情的模組，免得兩個模組互相匯入。
+ * creating 是「新增案件」對話框打開時的狀況（/cases/new?state=…）；對話框沒打開時是 undefined。
  */
-export function casesPrototype(param: string | string[] | undefined, listRow: (row: CaseListRow) => CaseListRow): PrototypeTemplateProps {
+export function casesPrototype(param: string | string[] | undefined, listRow: (row: CaseListRow) => CaseListRow, creating?: string | string[]): PrototypeTemplateProps {
   const current: Situation = SITUATIONS.find((s) => s.id === param)?.id ?? 'normal';
   const state = DEMO_STATES.find((s) => s === current);
   const cases = (current === 'long' ? longCases() : state ? [] : PROTOTYPE_CASES).map(listRow);
+  const createCurrent = creating === undefined ? '' : (CREATE_SITUATIONS.find((s) => s.id === creating)?.id ?? 'normal');
   return {
     title: NAV_LABEL.cases,
     description: '每件案件進行到哪一步，被什麼擋住，在這裡一次看完。',
     mark: PROTOTYPE_MARK,
     shell: prototypeShell(),
-    situations: { label: '切換要看的狀況', current, options: SITUATIONS.map((s) => ({ ...s, href: situationHref(s.id) })) },
+    situations: [
+      { label: '切換要看的狀況', current, options: SITUATIONS.map((s) => ({ ...s, href: situationHref(s.id) })) },
+      { label: '切換新增案件的狀況', current: createCurrent, options: CREATE_SITUATIONS.map((s) => ({ ...s, href: s.id === 'normal' ? NEW_CASE_HREF : `${NEW_CASE_HREF}?state=${s.id}` })) },
+    ],
     list: {
       tables: caseTables(cases),
-      action: { label: '新增案件', href: pageHref(NEW_CASE_ID) },
+      action: { label: '新增案件', href: NEW_CASE_HREF },
       status: state === 'loading' ? { kind: 'loading' } : state === 'error' ? { kind: 'error', text: '案件讀取失敗。請重新載入，仍然讀不到時請聯絡管理員。', retry: { label: '重新載入', href: CASES_PROTOTYPE_HREF } } : undefined,
-    },
-  };
-}
-
-/** 按「新增案件」之後的頁：還沒做，寫明是暫用頁。點一列到案件詳情（prototype-case-detail.ts）。 */
-export function casePagePrototype(id: string): PrototypeTemplateProps {
-  return {
-    title: id === NEW_CASE_ID ? '新增案件' : '案件',
-    mark: PROTOTYPE_MARK,
-    shell: prototypeShell(),
-    parent: { label: NAV_LABEL.cases, href: CASES_PROTOTYPE_HREF },
-    pending: {
-      title: '新增案件的表單尚未製作',
-      description: '列表確認之後，才做這一頁。',
-      back: { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF },
     },
   };
 }
