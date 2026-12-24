@@ -1,3 +1,4 @@
+import { PREMISES_MARK_ITEM_LABELS } from './missing';
 import type {
   CarParkingKind,
   ParkingLevel,
@@ -31,23 +32,16 @@ export type ParsePremisesMarkResult =
   | { ok: true; value: PremisesMark }
   | { ok: false; error: string; field: string; rowIndex?: number };
 
+// 和「還差哪幾項」相同的項目沿用同一份標籤，只補那邊沒有的欄位
 const LABELS: Record<string, string> = {
+  ...PREMISES_MARK_ITEM_LABELS,
   mark: '登記標示',
   noDoorplate: '這間房子沒有門牌',
-  houseTaxNo: '房屋稅籍編號',
-  landSection: '基地坐落：段',
   landSubSection: '小段',
-  landLotNos: '地號',
-  exclusiveArea: '專有部分面積共計',
-  mainFloors: '主建物各層面積',
-  mainUse: '主建物用途',
   accessoryBuildings: '附屬建物',
   commonParts: '共有部分',
-  hasParking: '車位',
   carSpaces: '汽車停車位',
   motorcycleSpaces: '機車停車位',
-  carParking: '汽車停車位的位置',
-  motorcycleParking: '機車停車位的位置',
 };
 
 class Invalid extends Error {

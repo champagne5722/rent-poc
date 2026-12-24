@@ -12,6 +12,9 @@ import { propertyReadOnly } from '@/lib/properties/source-read-only';
 
 type Ctx = { params: Promise<{ id: string }> };
 
+const archived = () => jsonError(409, '物件已封存，不能修改登記標示');
+const viewOrNotFound = (view: Awaited<ReturnType<typeof readPremisesMark>>) => (view ? jsonOk({ data: view }) : propertyNotFound());
+
 // 物件的登記標示（#1480，規格 #1478 第 2、3、8 點，ADR-0120）。回應的形狀是 src/lib/premises-mark/types.ts 的 PropertyPremisesMark。
 // 讀：呼叫者的組織持有這個物件（自己的物件列，或因為有效的申請而持有），和讀物件相同。
 // 寫：整份取代。登錄申請階段由提出申請的組織寫；物件成立後只有所有權已核對的組織能寫。
@@ -28,8 +31,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     await authorize(tx, 'property.read', { type: 'property', id });
     const property = await getProperty(tx, id);
     if (!property) return propertyNotFound();
-    const view = await readPremisesMark(tx, property.rental_unit_id);
-    return view ? jsonOk({ data: view }) : propertyNotFound();
+    return viewOrNotFound(await readPremisesMark(tx, property.rental_unit_id));
   });
 }
 
@@ -43,7 +45,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     const property = await getProperty(tx, id);
     if (!property) return propertyNotFound();
     if (property.source) return propertyReadOnly();
-    if (property.archived_at) return jsonError(409, '物件已封存，不能修改登記標示');
+    if (property.archived_at) return archived();
     const mark = typeof body === 'object' && body !== null && 'mark' in body ? (body as { mark: unknown }).mark : undefined;
     const parsed = parsePremisesMark(mark);
     if (!parsed.ok) {
@@ -52,9 +54,8 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     const result = await writePremisesMark(tx, property.rental_unit_id, parsed.value, rc.userId);
     if (result === 'not_found') return propertyNotFound();
     if (result === 'read_only') return propertyReadOnly();
-    if (result === 'archived') return jsonError(409, '物件已封存，不能修改登記標示');
+    if (result === 'archived') return archived();
     if (result === 'not_verified') return premisesMarkOwnerOnly();
-    const view = await readPremisesMark(tx, property.rental_unit_id);
-    return view ? jsonOk({ data: view }) : propertyNotFound();
+    return viewOrNotFound(await readPremisesMark(tx, property.rental_unit_id));
   });
 }
