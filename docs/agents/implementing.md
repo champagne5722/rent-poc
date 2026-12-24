@@ -13,7 +13,7 @@
 - 工作對話（同時開著的 worktree 與子代理，含已做完、等合併的）的常駐上限是 3 個。它不是工人名額：它限制記憶體與磁碟的常駐佔用，兩個數字管不同的事，衝突時以工人名額為準。理由：
   - 記憶體：16 GB 扣掉常駐的 Docker 虛擬機約 5 GB，再扣系統與瀏覽器，剩的給重任務只夠一個。每個工作對話本身（Claude 與編輯用的 node 行程）常駐約 1 GB。
   - 磁碟：每個 worktree 含 `node_modules` 與 `.next` 約 1.3 GB，2026-12-19 的 17 GB 來自 13 個多數已合併的 worktree。
-  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉。
+  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉：只清自己用的，用 `npm run worktree:clean -- <路徑>`（一次一個，條件與限制見 `docs/agents/practices.md`「對話、worktree 與 git」；清單用 `npm run worktree:list`）。
 
 ## 本機驗證：`npm run verify`（#1006）
 
@@ -95,7 +95,7 @@ lint 的標準（#1374）：有警告就失敗。這個標準只寫在 `package.
 - `CI=true` 時直接放行。
 - 名額目錄在所有 worktree 共用的位置。用 `HEAVY_DIR` 覆寫。
 - Docker 虛擬機在跑時，預算扣掉它的常駐記憶體 5 GB（`HEAVY_DOCKER_GB`）。預算 8 GB 時剩 3 GB，重命令一次只能跑一個，成本超過可用預算的命令降到可用預算。
-- 放行前檢查資料磁碟可用空間。低於 10 GB（`HEAVY_DISK_MIN_GB`）先等最多 2 分鐘；仍不足回傳 77，命令不執行。看到 77 時，先清掉已合併的 worktree、`data/` 底下可重建的檔案與自己啟動的容器的建置快取，再重試或改由 CI 跑。不得停止或刪除不是自己啟動的程式、容器或 volume。例外：`npm run test:pg` 依登記管理自己的測試容器（見「真實 PostgreSQL 測試」），那個容器由它刪除。
+- 放行前檢查資料磁碟可用空間。低於 10 GB（`HEAVY_DISK_MIN_GB`）先等最多 2 分鐘；仍不足回傳 77，命令不執行。看到 77 時，先清掉自己用的已合併 worktree（`npm run worktree:clean -- <路徑>`）、`data/` 底下可重建的檔案與自己啟動的容器的建置快取，再重試或改由 CI 跑。不得停止或刪除不是自己啟動的程式、容器或 volume。例外：`npm run test:pg` 依登記管理自己的測試容器（見「真實 PostgreSQL 測試」），那個容器由它刪除。
 
 使用規則：
 
