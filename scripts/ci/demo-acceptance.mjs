@@ -14,7 +14,8 @@ import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
-import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, failureReason, installOriginAuth, isPdf, lowKinds, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
+import { collectDetailLinks as collectDetailLinksIn } from './demo-acceptance-links.mjs';
+import { acceptanceOutcome, authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, failureReason, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow, unverifiedItems } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
 const USER = process.env.DEMO_VERIFY_USER ?? '';
@@ -112,32 +113,7 @@ async function login(key) {
   throw lastError;
 }
 
-/** 列表的列：有連結直接取；否則點列開摘要，取「開啟完整頁」的連結。 */
-async function collectDetailLinks(page, listPath, accept, limit) {
-  await page.goto(listPath);
-  const rows = page.locator('[data-list-row]');
-  await rows.first().waitFor({ timeout: 20_000 });
-  const total = Math.min(await rows.count(), limit * 2);
-  const links = [];
-  for (let i = 0; i < total && links.length < limit; i++) {
-    const row = rows.nth(i);
-    let href = (await row.locator('a[href]').count()) > 0 ? await row.locator('a[href]').first().getAttribute('href') : null;
-    if (!href) {
-      await row.locator('button').first().click();
-      const open = page.getByRole('link', { name: '開啟完整頁' });
-      try {
-        await open.waitFor({ timeout: 3_000 });
-        href = await open.getAttribute('href');
-      } catch {
-        href = null; // 還沒成立的登錄申請沒有詳情頁
-      }
-      await page.keyboard.press('Escape');
-    }
-    if (href && accept(new URL(href, ORIGIN).pathname) && !links.includes(href)) links.push(href);
-  }
-  if (links.length === 0) throw new Error(`${listPath} 沒有可開啟詳情的列`);
-  return links;
-}
+const collectDetailLinks = (page, listPath, accept, limit) => collectDetailLinksIn(page, listPath, accept, limit, ORIGIN);
 
 async function expectPage(page, href, { h1 = true } = {}) {
   const response = await page.goto(href);
@@ -286,6 +262,8 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
     // 沒有驗收組織的帳號（還沒重建）登入後沒有組織身分，列表回 401 或 403
     accountPresent: async () => ![401, 403].includes((await apiGet(page, '/api/contracts')).status()),
     meta: async () => asJson(await apiGet(page, '/api/meta')),
+    // #1445：要建新任務時先查額度。往回 24 小時已建立的任務達到自動流程的門檻、或查不到時，不送簽，這次沒驗
+    quota: async () => asJson(await apiGet(page, '/api/signing-quota')),
     listContracts: async () => {
       const { status, body } = await asJson(await apiGet(page, '/api/contracts'));
       if (status !== 200) throw new Error(`合約列表回應 ${status}`);
@@ -454,10 +432,12 @@ for (const { context } of Object.values(sessions)) await context.close();
 await browser.close();
 
 const summary = `${renderSummary(results, ORIGIN)}${refillLines(remaining, { allowed: REFILL_ALLOWED }).join('\n')}\n`;
-// 低於下限時通知 ci-deploy 的 refill 工作啟動一次補資料。這裡只寫一個 true 或 false，啟動的動作不在這支腳本裡（沒有 GitHub 權限）
-const refill = REFILL_ALLOWED && lowKinds(remaining).length > 0;
+// 低於下限時通知 ci-deploy 的 refill 工作啟動一次補資料。這裡只寫一個 true 或 false，啟動的動作不在這支腳本裡（沒有 GitHub 權限）。
+// 「這次沒驗」不算失敗，結束碼 0（#1445）
+const { exitCode, refill } = acceptanceOutcome(results, remaining, { allowed: REFILL_ALLOWED });
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `refill=${refill}\n`);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 console.log(summary);
 for (const name of failedItems(results)) console.error(`::error::示範站驗收失敗：${name}`);
-process.exit(failedItems(results).length === 0 ? 0 : 1);
+for (const name of unverifiedItems(results)) console.error(`::warning::示範站驗收這次沒驗：${name}`);
+process.exit(exitCode);

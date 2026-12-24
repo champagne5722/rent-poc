@@ -7,6 +7,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PROBLEMS, deploy, promote, report } from './auto-deploy-demo.mjs';
+import { acceptanceOutcome } from './demo-acceptance-core.mjs';
 
 const REPO = 'o/r';
 const sha = (n) => String(n).padStart(40, '0');
@@ -202,6 +203,19 @@ for (const [name, jobs, problem] of [
     assert.deepEqual((await runDeploy({ jobs })).result, { runId: '777', problem });
   });
 }
+
+// #1445：驗收只有「這次沒驗」（點點簽沙盒額度保留給人）而沒有失敗時，驗收的結束碼是 0、不啟動補示範資料，
+// 驗收工作因此成功，自動部署不回報失敗；有任何失敗時結束碼 1，驗收工作失敗，照舊回報 acceptance
+test('驗收只有「這次沒驗」時，自動部署不回報失敗、不啟動補示範資料；有失敗時照舊回報 acceptance', async () => {
+  const conclusionOf = (results) => (acceptanceOutcome(results, {}, { allowed: true }).exitCode === 0 ? 'success' : 'failure');
+  const unverifiedOnly = [{ name: '登入', ok: true }, { name: '點點簽沙盒：簽完到合約生效', ok: false, unverified: true }, { name: '案件生命週期：入住點交', ok: false, unverified: true }];
+  assert.equal(acceptanceOutcome(unverifiedOnly, {}, { allowed: true }).refill, false);
+  const quiet = await runDeploy({ jobs: [job('check'), job('image'), job('deploy'), job('acceptance / acceptance', conclusionOf(unverifiedOnly))] });
+  assert.equal(quiet.result.problem, '');
+  const failing = [...unverifiedOnly, { name: '前台地圖', ok: false }];
+  const loud = await runDeploy({ jobs: [job('check'), job('image'), job('deploy'), job('acceptance / acceptance', conclusionOf(failing))] });
+  assert.equal(loud.result.problem, 'acceptance');
+});
 
 test('等待期間查詢偶爾失敗：繼續等，不誤報', async () => {
   assert.equal((await runDeploy({ progress: ['error', 'in_progress', 'error', 'completed'] })).result.problem, '');
