@@ -27,7 +27,7 @@ import {
   selectDiff,
   splitDiff,
 } from './pr-review-core.mjs';
-import { createGithubClient, runReview, upsertComment } from './pr-review.mjs';
+import { createGithubClient, reviewedOutput, runReview, upsertComment } from './pr-review.mjs';
 
 // ---------------------------------------------------------------------------
 // 測試資料
@@ -487,7 +487,7 @@ test('寫入留言失敗：只警告，不丟例外，內容仍寫入工作摘�
   };
   const t = setup({ github });
   const res = await runReview(t.deps);
-  assert.equal(res.status, 'reviewed');
+  assert.equal(res.status, 'post-failed', '#1364：留言沒貼成功不算審過');
   assert.ok(t.logs.some((l) => l.startsWith('::warning::寫入 PR 留言失敗')));
   assert.equal(t.summaries.length, 1);
 });
@@ -747,4 +747,156 @@ test('提示詞的義務詞規則：「不得」表示禁止是正確用詞，�
   assert.match(prompt, /正例：「檔案不得超過 10 MB」/);
   assert.match(prompt, /反例：.*「不可以」「不能」「禁止」/);
   assert.match(prompt, /這條只約束 spec、票與需求描述。畫面文字與程式註解不照這條挑/);
+});
+
+// ---------------------------------------------------------------------------
+// #1364：花費上限、略過時的輸出
+
+const SPEND_MSG = 'You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.';
+const WS_SPEND_MSG = 'You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.';
+
+test('花費上限（HTTP 400，訊息開頭是 You have reached your specified API usage limits）：原因是用到自己設的花費上限，不是請求被拒', () => {
+  for (const msg of [SPEND_MSG, WS_SPEND_MSG]) {
+    const c = classifyError(apiError(400, 'invalid_request_error', msg));
+    assert.equal(c.kind, 'spend_limit');
+    assert.match(c.reason, /用到自己設的花費上限/);
+    assert.match(c.detail, /HTTP 400/);
+    assert.match(c.detail, /恢復時間 2027-01-01 00:00 UTC/);
+    assert.doesNotMatch(c.detail, /You have reached/, '不放 API 的原文');
+  }
+});
+
+test('真的請求格式錯誤（HTTP 400）仍寫成請求被拒', () => {
+  const c = classifyError(apiError(400, 'invalid_request_error', 'messages: Input should be a valid list'));
+  assert.equal(c.kind, 'request');
+  assert.match(c.reason, /API 拒絕了請求/);
+  assert.doesNotMatch(c.detail, /恢復時間/);
+});
+
+test('方案的每月花費上限（HTTP 429，error_code 是 enforced_spend_limit_reached）也是花費上限，一般限流不是', () => {
+  const err = apiError(429, 'rate_limit_error', 'You have reached your API usage limits: your organization has crossed its monthly API usage threshold. You will regain access on 2027-01-01 at 00:00 UTC.');
+  err.error.error.details = { error_code: 'enforced_spend_limit_reached' };
+  const c = classifyError(err);
+  assert.equal(c.kind, 'spend_limit');
+  assert.match(c.detail, /恢復時間 2027-01-01 00:00 UTC/);
+  assert.equal(classifyError(apiError(429, 'rate_limit_error', 'Number of request tokens has exceeded your per-minute rate limit')).kind, 'rate');
+});
+
+test('恢復時間只取日期與時間：訊息裡的其他文字與金鑰不進留言', () => {
+  const evil = 'You have reached your specified API usage limits. sk-ant-api03-LEAKED regain access on 2027-02-03 at 04:05 UTC <script>x</script> @someone';
+  const c = classifyError(apiError(400, 'invalid_request_error', evil));
+  assert.equal(c.kind, 'spend_limit');
+  assert.match(c.detail, /恢復時間 2027-02-03 04:05 UTC/);
+  assert.doesNotMatch(c.detail, /LEAKED|script|someone/);
+  const none = classifyError(apiError(400, 'invalid_request_error', 'You have reached your specified API usage limits.'));
+  assert.equal(none.kind, 'spend_limit');
+  assert.doesNotMatch(none.detail, /恢復時間/);
+});
+
+test('額度用完、花費上限、金鑰失效、請求格式錯誤：留言各寫出自己的原因', async () => {
+  const cases = [
+    [apiError(400, 'invalid_request_error', SPEND_MSG), 'spend_limit', /用到自己設的花費上限/],
+    [apiError(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API.'), 'credit', /額度用完/],
+    [apiError(401, 'authentication_error', 'invalid x-api-key'), 'auth', /金鑰失效/],
+    [apiError(400, 'invalid_request_error', 'messages: bad'), 'request', /API 拒絕了請求/],
+  ];
+  for (const [err, kind, re] of cases) {
+    const client = fakeClient({
+      create: () => {
+        throw err;
+      },
+    });
+    const t = setup({ client });
+    const res = await runReview(t.deps);
+    assert.deepEqual([res.status, res.kind], ['skipped', kind]);
+    assert.match(t.github.state.created[0].body, re);
+  }
+  const client = fakeClient({
+    create: () => {
+      throw apiError(400, 'invalid_request_error', SPEND_MSG);
+    },
+  });
+  const t = setup({ client });
+  await runReview(t.deps);
+  assert.match(t.github.state.created[0].body, /恢復時間 2027-01-01 00:00 UTC/);
+});
+
+test('reviewedOutput：只有真的審過才寫 reviewed=true，其餘（略過、沒有金鑰、錯誤）不寫', () => {
+  assert.equal(reviewedOutput({ status: 'reviewed' }), 'reviewed=true\n');
+  for (const status of ['skipped', 'no-key', 'gated', 'empty-diff', 'no-prompt', 'github-error', 'bad-input']) assert.equal(reviewedOutput({ status }), '');
+  assert.equal(reviewedOutput(undefined), '');
+});
+
+// ---------------------------------------------------------------------------
+// #1364 第 2 輪：審查的 commit、貼成功才算審過、文字不再說推送會重審
+
+test('留言寫的審查 commit 取自實際審的內容（getHeadSha），不是執行當下 API 回的 head', async () => {
+  const github = fakeGithub();
+  github.state.pull = makePr({ head: { sha: 'ffffffffffffffffffffffffffffffffffffffff', repo: { full_name: REPO } } });
+  const t = setup({ github });
+  t.deps.getHeadSha = () => '1234567890abcdef1234567890abcdef12345678';
+  const res = await runReview(t.deps);
+  assert.equal(res.status, 'reviewed');
+  const body = github.state.created[0].body;
+  assert.match(body, /審查的 commit：`1234567890ab`/);
+  assert.doesNotMatch(body, /ffffffffffff/, '加標籤後馬上推送新內容，API 回的 head 已經變了，不得寫進留言');
+});
+
+test('略過的留言也寫實際審的 commit', async () => {
+  const github = fakeGithub();
+  github.state.pull = makePr({ head: { sha: 'ffffffffffffffffffffffffffffffffffffffff', repo: { full_name: REPO } } });
+  const client = fakeClient({
+    create: () => {
+      throw apiError(400, 'invalid_request_error', SPEND_MSG);
+    },
+  });
+  const t = setup({ github, client });
+  t.deps.getHeadSha = () => '1234567890abcdef1234567890abcdef12345678';
+  await runReview(t.deps);
+  assert.match(github.state.created[0].body, /審查的 commit：`1234567890ab`/);
+});
+
+test('取不到實際審的 commit：不留言、不呼叫 API，狀態不是 reviewed', async () => {
+  const t = setup();
+  t.deps.getHeadSha = () => {
+    throw new Error('not a merge commit');
+  };
+  const res = await runReview(t.deps);
+  assert.equal(res.status, 'no-sha');
+  assert.equal(t.client.calls.create.length, 0);
+  assert.equal(t.github.state.created.length, 0);
+  assert.equal(reviewedOutput(res), '');
+});
+
+test('留言沒貼成功：狀態不是 reviewed，不輸出 reviewed=true', async () => {
+  const github = fakeGithub();
+  github.createComment = async () => {
+    throw Object.assign(new Error('boom'), { status: 500 });
+  };
+  const t = setup({ github });
+  const res = await runReview(t.deps);
+  assert.equal(res.status, 'post-failed');
+  assert.equal(reviewedOutput(res), '');
+});
+
+test('count_tokens 回花費上限：原因寫花費上限，不呼叫 create', async () => {
+  const client = fakeClient({
+    countTokens: () => {
+      throw apiError(400, 'invalid_request_error', SPEND_MSG);
+    },
+  });
+  const t = setup({ client });
+  const res = await runReview(t.deps);
+  assert.deepEqual([res.status, res.kind], ['skipped', 'spend_limit']);
+  assert.equal(client.calls.create.length, 0);
+  assert.match(t.github.state.created[0].body, /用到自己設的花費上限/);
+});
+
+test('留言文字：重審靠「移除標籤再加」，不說推送會重審或更新', () => {
+  const review = renderReview(GOOD_REVIEW, { model: 'm', effort: 'medium', sha: 'abcdef1234567890', hasAcceptance: true });
+  const skip = renderSkip({ reason: 'r', detail: '', sha: 'abcdef1234567890' });
+  for (const text of [review, skip]) {
+    assert.match(text, /移除標籤 `ready-to-merge` 再加/);
+    assert.doesNotMatch(text, /推送/);
+  }
 });

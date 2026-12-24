@@ -43,7 +43,6 @@ const MAX_LENGTH = {
 } as const;
 
 // 控制字元與換行會打亂版面，也可能夾帶隱藏內容。
-// eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
 function text(value: unknown, field: PrefillField, max: number): string {

@@ -14,13 +14,19 @@ import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, ex
 export function splitStatements(command) {
   const s = String(command);
   const stmts = [];
-  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '' });
+  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '', inParen: false, begin: -1, depth: 0, pipeOut: false, background: false });
   let cur = fresh();
   let line = []; // 這一行內的陳述，heredoc 內文給整行的陳述
   let pending = [];
+  let paren = 0; // 還沒關的 ( 與 $( 的數量（#1364：陳述在子殼層、群組或命令替換裡時 inParen 是 true）
   const push = (end = '') => {
-    if (!cur.text.trim()) return; // 空的陳述不留，管線的來源留給下一個（管線之後換行）
+    if (!cur.text.trim()) {
+      cur.begin = -1;
+      return; // 空的陳述不留，管線的來源留給下一個（管線之後換行）
+    }
     cur.end = end;
+    cur.inParen = paren > 0;
+    cur.depth = paren; // 以下四個欄位只給 commit-ops.mjs 用（#1304），不影響其他呼叫者讀到的欄位
     stmts.push(cur);
     line.push(cur);
     cur = fresh();
@@ -28,6 +34,7 @@ export function splitStatements(command) {
   let i = 0;
   while (i < s.length) {
     const c = s[i];
+    if (cur.begin < 0 && cur.text.trim() === '' && !/\s/.test(c)) cur.begin = i; // 陳述在原文的開頭位置
     if (c === '\\') {
       cur.text += s.slice(i, i + 2);
       i += 2;
@@ -77,14 +84,21 @@ export function splitStatements(command) {
       // 前一個陳述是空的（例如括號群組）時，來源當成算不出來的指令
       const source = cur.text.trim() ? cur : { text: '', heredoc: null };
       push('|');
+      if (source.text.trim()) source.pipeOut = true;
       cur = fresh(source);
       i += 1;
     } else if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')') {
+      const before = stmts.length;
       push(c);
+      // 單獨的 &（不是 &&）是背景執行
+      if (c === '&' && stmts.length > before && s[i + 1] !== '&' && s[i - 1] !== '&') stmts.at(-1).background = true;
+      if (c === '(') paren += 1;
+      else if (c === ')') paren = Math.max(0, paren - 1);
       i += 1;
     } else if (c === '$' && s[i + 1] === '(') {
       cur.cut = true;
       push();
+      paren += 1;
       i += 2;
     } else {
       cur.text += c;
@@ -322,6 +336,11 @@ export function findOperationsOrWhole(command, classify, { cwd = process.cwd(), 
     return findOperations(command, classify, { cwd, readFile, written });
   } catch {
     const kind = classify(command);
-    return kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null }] : [];
+    return kind ? [wholeOperation(kind, command, cwd)] : [];
   }
+}
+
+/** 整串指令當作一個操作（備案與呼叫端補操作都用它，備案的寫法只有這一份）。 */
+export function wholeOperation(kind, command, cwd = process.cwd()) {
+  return { kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null };
 }

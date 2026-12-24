@@ -3,14 +3,21 @@
 #
 # 這個工作不是必要檢查，任何失敗都不影響 ci-deploy 的 check：
 # - 沒有 ANTHROPIC_API_KEY 時，印一行訊息後略過。
-# - 額度用完、金鑰失效或任何其他錯誤，腳本以結束碼 0 離開，並在留言寫「這次沒有審查」。
+# - 額度用完、花費上限、金鑰失效或任何其他錯誤，腳本以結束碼 0 離開，並在留言寫「這次沒有審查」。
 # - 工作本身再加 continue-on-error，雙重保險。
+#
+# 什麼時候審（#1364）：只審準備合併的內容，不審中途的每一次推送。
+# 主控在內容定稿時加標籤 ready-to-merge，標籤加上的那一刻審一次。審完之後又推送，必須先移除標籤再加一次才會重審。
+# 只併入最新的 dev、沒有改到 PR 自己的內容時，合併閘門仍承認舊的審查（規則見 docs/agents/pr-review.md）。
+# 不用 auto_merge_enabled：合併閘門要求先有審查才能設定自動合併，兩者會互相等待。
+#
+# 檢查清單上的 ai-review 項目：審過時顯示通過，沒審（沒有標籤、額度用完、沒有金鑰、略過標籤）時顯示略過，不變紅。
 name: pr-review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    # 只審 base 是主幹 dev 的 PR。含 draft PR。
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    # 只審 base 是主幹 dev 的 PR。含 draft PR。除了 labeled，其他事件只用來讓檢查清單出現「略過」的 ai-review 項目，不呼叫 API。
     branches: [dev]
   # 手動重跑。這個事件只在工作流程檔位於預設分支時才會出現在 Actions 頁面。
   workflow_dispatch:
@@ -28,9 +35,9 @@ permissions:
   contents: read
   pull-requests: write
 
-# 同一張 PR 的新一輪取消舊的一輪。
+# 同一張 PR 的新一輪審查取消舊的一輪審查。只有 ready-to-merge 的 labeled 事件與手動重跑進審查那一組，其他事件（推送、其他標籤）的空跑另一組，不會取消進行中的審查。
 concurrency:
-  group: pr-review-${{ github.event.pull_request.number || inputs.pr_number }}
+  group: pr-review-${{ github.event.pull_request.number || inputs.pr_number }}-${{ (github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'ready-to-merge')) && 'review' || 'idle' }}
   cancel-in-progress: true
 
 # 上限與模型。要改這裡改。模型也能用 repo variable PR_REVIEW_MODEL 覆寫，不用改檔。
@@ -51,15 +58,21 @@ env:
 
 jobs:
   review:
-    name: ai-review
+    name: ai-review-run（通過不代表審過）
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # 不是必要檢查，任何失敗都不能影響合併。
     continue-on-error: true
-    # 來自 fork 的 PR 不執行。標籤 skip-ai-review 略過。base 與 draft 的判斷在腳本裡再檢查一次。
+    # 有沒有真的審過。只有腳本審完並貼出結果時才是 true。
+    outputs:
+      reviewed: ${{ steps.review.outputs.reviewed }}
+    # 只在加上 ready-to-merge 標籤時審。來自 fork 的 PR 不執行。標籤 skip-ai-review 略過。base 與 draft 的判斷在腳本裡再檢查一次。
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event_name == 'pull_request' &&
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'ready-to-merge' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       !contains(github.event.pull_request.labels.*.name, 'skip-ai-review'))
     steps:
       - name: 檢查金鑰
@@ -122,6 +135,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: 審查
+        id: review
         if: steps.script.outputs.present == 'true'
         continue-on-error: true
         working-directory: trusted
@@ -132,3 +146,15 @@ jobs:
           TRUSTED_DIR: ${{ github.workspace }}/trusted
           PR_DIR: ${{ github.workspace }}/pr
         run: node scripts/ci/pr-review.mjs
+
+  # 檢查清單上的「有沒有審」。review 工作沒審（沒有標籤、額度用完、沒有金鑰、略過標籤、腳本出錯）時這個工作不執行，
+  # 清單顯示略過，不是通過也不是失敗。審過時執行，顯示通過。合併閘門另外查 PR 上有沒有對目前 commit 的審查紀錄。
+  ai-review:
+    name: ai-review
+    needs: review
+    if: needs.review.outputs.reviewed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: 審查已完成
+        run: echo "審查完成，結果在 PR 的審查留言。"

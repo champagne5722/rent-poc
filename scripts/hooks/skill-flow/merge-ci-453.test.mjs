@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { decideCheckpoints, detectCheckpoint } from './checkpoint-lib.mjs';
 import { appendRecord } from './lib.mjs';
+import { renderReview } from '../../ci/pr-review-core.mjs';
 import { parseMergeTarget, summarizeChecks } from './merge-check.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -108,7 +109,12 @@ test('一個指令含多個操作：合併那一個也被檢查', () => {
 // CLI 層：假的 gh 放進 PATH。
 function runGate(event, ghBody, { logDir = tmp('log'), extraEnv = {} } = {}) {
   const bin = tmp('fakegh');
-  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\n${ghBody}\n`, { mode: 0o755 });
+  // S2-10（#1364）也會查 PR 的審查紀錄。這個檔只測 CI 檢查，所以假的 gh 對 `pr view` 回一張已有 CI 審查的 PR，讓 S2-10 放行。
+  const head = 'c'.repeat(40);
+  const review = renderReview({ standards: { findings: [] }, spec: { note: '', criteria: [], findings: [] }, security: { applicable: false, checks: [] } }, { model: 'm', effort: 'medium', sha: head, hasAcceptance: true });
+  fs.writeFileSync(path.join(bin, 'view.json'), JSON.stringify({ number: 5, state: 'OPEN', baseRefName: 'dev', headRefOid: head, labels: [], comments: [{ author: { login: 'github-actions' }, authorAssociation: 'NONE', body: review }], mergeCommit: null }));
+  const prView = `case "$*" in *"pr view"*) cat ${path.join(bin, 'view.json')}; exit 0;; esac`;
+  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\n${prView}\n${ghBody}\n`, { mode: 0o755 });
   const r = spawnSync(process.execPath, [GATE], {
     input: JSON.stringify(event),
     encoding: 'utf8',
