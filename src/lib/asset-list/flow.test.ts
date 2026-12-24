@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CaseState, OwnerCaseRow, OwnerSection, OwnerUnitView } from '../case-model';
+import type { CaseKind, CaseState, OwnerCaseRow, OwnerSection, OwnerUnitView } from '../case-model';
 import { deriveFlowStatus, flowSummaryOf, flowSummaryText, FLOW_STATUS_LABEL, FLOW_STATUS_ORDER, lesseeFactsOf, nextFlowFilter, onlyWithFlow } from './flow';
 
 // 流動狀況（#873 決定 6）：由屋主的租賃單位檢視與「有沒有公開刊登」推導，不是存在資料裡的欄位。
@@ -71,7 +71,7 @@ describe('流動狀況', () => {
     expect(deriveFlowStatus(view({ rent: [row('lease', 'active')], entrust: [row('letting_mandate', 'active')] }), true)).toBe('renting');
   });
 
-  it('統計：依出租中、招租中、閒置的順序，沒有的不寫', () => {
+  it('統計：依出租中、招租中、待轉租、閒置的順序，沒有的不寫', () => {
     expect(FLOW_STATUS_ORDER).toEqual(['renting', 'letting', 'awaiting_sublease', 'idle']);
     expect(flowSummaryOf(['renting', 'renting', 'letting', 'idle'])).toEqual({ renting: 2, letting: 1, awaiting_sublease: 0, idle: 1 });
     expect(flowSummaryOf(['idle', 'renting'])).toEqual({ renting: 1, letting: 0, awaiting_sublease: 0, idle: 1 });
@@ -82,8 +82,8 @@ describe('流動狀況', () => {
     expect(FLOW_STATUS_LABEL).toEqual({ renting: '出租中', letting: '招租中', awaiting_sublease: '待轉租', idle: '閒置' });
   });
 
-  it('統計的文字：出租中 2・招租中 1・閒置 1，數量是 0 的不寫', () => {
-    expect(flowSummaryText({ renting: 2, letting: 1, awaiting_sublease: 0, idle: 1 })).toBe('出租中 2・招租中 1・閒置 1');
+  it('統計的文字：出租中 2・招租中 1・待轉租 1・閒置 1，數量是 0 的不寫', () => {
+    expect(flowSummaryText({ renting: 2, letting: 1, awaiting_sublease: 1, idle: 1 })).toBe('出租中 2・招租中 1・待轉租 1・閒置 1');
     expect(flowSummaryText({ renting: 0, letting: 3, awaiting_sublease: 0, idle: 0 })).toBe('招租中 3');
     expect(flowSummaryText({ renting: 1, letting: 0, awaiting_sublease: 2, idle: 0 })).toBe('出租中 1・待轉租 2');
     expect(flowSummaryText({ renting: 0, letting: 0, awaiting_sublease: 0, idle: 0 })).toBe('');
@@ -135,7 +135,7 @@ describe('待轉租：只有承租這個單位的包租業者看得到', () => {
 });
 
 describe('看的人是不是承租這個單位的包租業者', () => {
-  const c = (kind: string, state: string, hostOrgId?: string) => ({ kind, state, hostOrgId });
+  const c = (kind: CaseKind, state: CaseState, hostOrgId?: string) => ({ kind, state, hostOrgId });
 
   it('自己主辦的包租案件生效中才是；退租中、簽署中、已結束都不是', () => {
     expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], 'OP')).toEqual({ subleaseBeforeActive: false });
@@ -156,5 +156,8 @@ describe('看的人是不是承租這個單位的包租業者', () => {
     expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'draft', 'OP')], 'OP')).toEqual({ subleaseBeforeActive: true });
     expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'signing', 'OP')], 'OP')).toEqual({ subleaseBeforeActive: true });
     expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'active', 'OP')], 'OP')).toEqual({ subleaseBeforeActive: false });
+    // 不是看的人主辦的轉租（讀得到也不算），和包租案件的條件一致
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'draft', 'OTHER')], 'OP')).toEqual({ subleaseBeforeActive: false });
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'signing', undefined)], 'OP')).toEqual({ subleaseBeforeActive: false });
   });
 });

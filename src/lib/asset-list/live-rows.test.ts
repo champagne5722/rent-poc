@@ -465,6 +465,10 @@ describe('待轉租：只有承租這個單位的包租業者看得到（#1323�
     expect(flowOf(OPERATOR, [master(['X'], { state })]).flow).not.toBe('awaiting_sublease');
   });
 
+  it('包租退租中：業者看到出租中，不是待轉租', () => {
+    expect(flowOf(OPERATOR, [master(['X'], { state: 'move_out' })]).flow).toBe('renting');
+  });
+
   it('包租結束或屆滿後：沒有其他案件時是閒置', () => {
     expect(flowOf(OPERATOR, [master(['X'], { state: 'expired' })]).flow).toBe('idle');
     expect(flowOf(OPERATOR, [master(['X'], { state: 'closed' })]).flow).toBe('idle');

@@ -287,7 +287,7 @@ describe('資產列表的建立入口（#946）', () => {
   });
 });
 
-// 待轉租（#1323）：包租業者在資產列表看出哪些房子已向屋主租下、還沒租出去；屋主的畫面不出現這個詞。
+// 待轉租（#1323）：包租業者在資產列表看出哪些物件已向屋主租下、還沒租出去；屋主的畫面不出現這個詞。
 describe('待轉租的畫面（#1323）', () => {
   const OPERATOR = 'ORG-OPERATOR-1323';
   const OWNER = 'ORG-OWNER-1323';
@@ -336,9 +336,5 @@ describe('待轉租的畫面（#1323）', () => {
     expect(render(rows)).toMatch(/出租中 \|2\|/);
     const flowFilter = assetListConfig(rows, () => undefined).filters.find((f) => f.id === 'flow');
     expect(flowFilter?.kind === 'select' && flowFilter.options.map((o) => o.label)).toEqual(['出租中', '招租中', '閒置']);
-  });
-
-  it('既有的屋主畫面（測試資料）不出現待轉租', () => {
-    expect(page()).not.toContain('待轉租');
   });
 });

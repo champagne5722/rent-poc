@@ -129,7 +129,7 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
         view,
         input.publicListingUnitIds.has(u.rentalUnitId),
         input.outsideFlow?.get(u.rentalUnitId) ?? null,
-        lesseeFactsOf(here.map((c) => ({ kind: c.caseKind, state: c.state, hostOrgId: c.hostOrgId })), input.viewer?.orgId),
+        lesseeFactsOf(here.map((c) => ({ kind: c.caseKind as CaseKind, state: c.state, hostOrgId: c.hostOrgId })), input.viewer?.orgId),
       ),
       rentalMode: view.rentalMode ? RENTAL_MODE_LABEL[view.rentalMode] : null,
       cases: here

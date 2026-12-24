@@ -55,7 +55,7 @@ describe('同一個物件在資產列表與資產總覽的健康度', () => {
 
 describe('同一個物件在資產列表與資產總覽的流動狀況件數（#912、#1111、#1114）', () => {
   for (const orgName of [...ORGS, ...OPERATORS]) {
-    it(`${orgName}：每個物件的出租中、招租中、閒置件數相同，整戶不算`, async () => {
+    it(`${orgName}：每個物件的出租中、招租中、待轉租、閒置件數相同，整戶不算`, async () => {
       const orgId = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [orgName])).rows[0].id);
       const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW, orgId));
       const list = await withTx({ kind: 'org', orgId }, async (tx) => buildLiveAssetRows(await readLiveAssetInput(tx, orgId, NOW, { cases: true, movables: true })));

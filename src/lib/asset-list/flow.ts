@@ -1,8 +1,9 @@
-import type { OwnerUnitView } from '../case-model';
+import type { CaseKind, CaseState, OwnerUnitView } from '../case-model';
 
 // 租賃單位的流動狀況（#873 決定 6）：出租中、招租中、待轉租（#1323）、閒置。
 // 它是由案件與刊登推導出來的畫面詞，不是資產上的狀態欄；資料庫與示範資料都不存它。
-// 輸入是 case-model 的屋主租賃單位檢視（owner-view）與「這個租賃單位有沒有公開中的刊登」。
+// 輸入是 case-model 的屋主租賃單位檢視（owner-view）、「這個租賃單位有沒有公開中的刊登」、別的組織造成的狀況碼，
+// 以及「看的人是不是承租這個單位的包租業者」（待轉租只有這種人看得到）。
 
 export type FlowStatus = 'renting' | 'letting' | 'awaiting_sublease' | 'idle';
 
@@ -24,7 +25,7 @@ export const FLOW_STATUS_LABEL: Record<FlowStatus, string> = {
 
 /**
  * 看的人是承租這個單位的包租業者時，才帶的事實（#1323）。屋主與其他業者是 null。
- * subleaseBeforeActive：這個單位上有草擬中或簽署中的轉租契約。
+ * subleaseBeforeActive：這個單位上有看的人主辦、草擬中或簽署中的轉租契約。
  */
 export interface LesseeFacts {
   subleaseBeforeActive: boolean;
@@ -34,10 +35,10 @@ export interface LesseeFacts {
  * 看的人是不是承租這個單位的包租業者：自己主辦的包租案件生效中（退租中、簽署中、已結束都不算）。
  * cases 是這個租賃單位上讀得到的案件；hostOrgId 沒給的案件不算是自己主辦的。
  */
-export function lesseeFactsOf(cases: readonly { kind: string; state: string; hostOrgId?: string }[], viewerOrgId: string | null | undefined): LesseeFacts | null {
+export function lesseeFactsOf(cases: readonly { kind: CaseKind; state: CaseState; hostOrgId?: string }[], viewerOrgId: string | null | undefined): LesseeFacts | null {
   if (!viewerOrgId) return null;
   if (!cases.some((c) => c.kind === 'master_lease' && c.state === 'active' && c.hostOrgId === viewerOrgId)) return null;
-  return { subleaseBeforeActive: cases.some((c) => c.kind === 'sublease' && (c.state === 'draft' || c.state === 'signing')) };
+  return { subleaseBeforeActive: cases.some((c) => c.kind === 'sublease' && c.hostOrgId === viewerOrgId && (c.state === 'draft' || c.state === 'signing')) };
 }
 
 /**
@@ -51,17 +52,17 @@ export function lesseeFactsOf(cases: readonly { kind: string; state: string; hos
  */
 export function deriveFlowStatus(view: OwnerUnitView, hasPublicListing: boolean, outside: OutsideFlow | null = null, lessee: LesseeFacts | null = null): FlowStatus {
   const inForce = (state: string) => state === 'active' || state === 'move_out';
-  const rentedByOthers = view.rent.cases.some((c) => inForce(c.state)) || view.subleases.length > 0 || outside === 'rented';
+  const rentedWithoutMasterLease = view.rent.cases.some((c) => inForce(c.state)) || view.subleases.length > 0 || outside === 'rented';
   const letting =
     hasPublicListing ||
     outside === 'listed' ||
     view.rent.cases.some((c) => c.state === 'draft' || c.state === 'signing') ||
     view.entrust.cases.some((c) => c.caseKind === 'letting_mandate' && (c.state === 'signing' || c.state === 'active'));
   if (lessee) {
-    if (rentedByOthers) return 'renting';
+    if (rentedWithoutMasterLease) return 'renting';
     return letting || lessee.subleaseBeforeActive ? 'letting' : 'awaiting_sublease';
   }
-  const renting = rentedByOthers || view.entrust.cases.some((c) => c.caseKind === 'master_lease' && inForce(c.state));
+  const renting = rentedWithoutMasterLease || view.entrust.cases.some((c) => c.caseKind === 'master_lease' && inForce(c.state));
   if (renting) return 'renting';
   return letting ? 'letting' : 'idle';
 }
