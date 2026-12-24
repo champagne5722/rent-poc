@@ -48,9 +48,9 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
       await seedAcceptance(ctx);
       // 委託終止與屋主推進修繕的驗收專用案件（#1188）
       await seedAcceptanceMandates(ctx);
+      // 續約的示範（#1475）：一件快到期的租賃自管案件與它的續約草稿。和驗收組織一樣不在規格的組織表內。不用點點簽沙盒的份數
+      await seedRenewalDemo(ctx);
     }
-    // 續約的示範（#1475）：一件快到期的租賃自管案件與它的續約草稿。不用點點簽沙盒的份數
-    await seedRenewalDemo(ctx);
     for (const key of ['organizations', 'contracts', 'case_consents', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
 };
@@ -58,7 +58,7 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
 export interface MockSeedOptions {
   /** 只做到這一步為止（含）。預設做完所有已實作的步驟。 */
   upTo?: (typeof import('../build-order'))['BUILD_STEP_KEYS'][number];
-  /** 不建驗收專用的組織（#1059）。只有測試用：重現「驗收組織加進種子之前建的示範站」（#1091）。 */
+  /** 不建驗收專用的組織（#1059）與續約示範的組織（#1475）。只有測試用：重現「驗收組織加進種子之前建的示範站」（#1091）。 */
   skipAcceptance?: boolean;
 }
 
