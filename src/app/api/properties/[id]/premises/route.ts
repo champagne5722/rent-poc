@@ -12,7 +12,7 @@ import { propertyReadOnly } from '@/lib/properties/source-read-only';
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const archived = () => jsonError(409, '物件已封存，不能修改登記標示');
+const archived = () => jsonError(409, '物件已封存，不能修改登記標示', 'archived');
 const viewOrNotFound = (view: Awaited<ReturnType<typeof readPremisesMark>>) => (view ? jsonOk({ data: view }) : propertyNotFound());
 
 // 物件的登記標示（#1480，規格 #1478 第 2、3、8 點，ADR-0120）。回應的形狀是 src/lib/premises-mark/types.ts 的 PropertyPremisesMark。
