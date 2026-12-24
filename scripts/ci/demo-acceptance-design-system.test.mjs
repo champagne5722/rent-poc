@@ -425,3 +425,41 @@ test('measureInBrowser（#1354）：選到欄位標籤的選擇器對得上畫�
   assert.match(readFileSync(join(ROOT, 'src/components/reui/templates/FormFields.tsx'), 'utf8'), /<FieldLabel /);
   assert.match(readFileSync(join(ROOT, 'src/components/reui/blocks/sidebar-07/page-shell.tsx'), 'utf8'), /data-official=""/);
 });
+
+// ---- 合併前的量測（#1387）：e2e/flows/design-system-acceptance-measure.e2e.ts 對驗收清單的每一頁跑同一支量測 ----
+const E2E_MEASURE = readFileSync(join(ROOT, 'e2e/flows/design-system-acceptance-measure.e2e.ts'), 'utf8');
+const ACCEPTANCE = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance-design-system.mjs'), 'utf8');
+
+/** E2E 檔從驗收腳本取出的名稱（`const { A, B } = acceptance;` 的解構）。 */
+const namesTakenFromAcceptance = () => [...E2E_MEASURE.matchAll(/const \{([^}]+)\} = acceptance;/g)].flatMap((m) => m[1].split(',').map((n) => n.trim().split(':')[0].trim()).filter(Boolean));
+
+test('合併前的量測（#1387）：型別取自驗收腳本本身，不手寫（匯出改名或改形狀時，型別檢查失敗）', () => {
+  assert.doesNotMatch(E2E_MEASURE, /\btype\s+(Acceptance|PageSpec)\s*=\s*\{/, '手寫的型別不會跟著驗收腳本的匯出變動');
+  assert.match(E2E_MEASURE, /typeof import\('\.\.\/\.\.\/scripts\/ci\/demo-acceptance-design-system\.mjs'\)/, '型別必須取自驗收腳本的實際匯出');
+});
+
+test('合併前的量測（#1387）：E2E 用到的名稱都是驗收腳本實際匯出的（匯出改名時這個測試也失敗）', async () => {
+  const module = await import('./demo-acceptance-design-system.mjs');
+  const names = namesTakenFromAcceptance();
+  assert.ok(names.length >= 6, `E2E 檔應從驗收腳本取出清單、兩份預期值、開總覽、切換與逐頁量測，目前只有 ${names.join('、')}`);
+  for (const name of names) assert.ok(name in module, `E2E 檔用到的「${name}」不在驗收腳本的匯出裡`);
+});
+
+test('合併前的量測（#1387）：涵蓋清單的每一頁，各用它的預期值，並跑最後一步「切回 Linear 尺寸」', () => {
+  const names = namesTakenFromAcceptance();
+  for (const name of ['PAGES', 'loadExpected', 'loadOfficialExpected', 'visitPage', 'switchBackToLinear', 'openOverview', 'switchTheme']) assert.ok(names.includes(name), `E2E 檔沒有取用 ${name}`);
+  assert.doesNotMatch(E2E_MEASURE, /PAGES\.filter\(/, '清單不得篩掉任何一頁');
+  assert.match(E2E_MEASURE, /spec\.official\s*\?\s*officialExpected\s*:\s*expected/, '官方外框的頁與其餘的頁，各用自己的預期值（和 demo-acceptance.mjs 相同）');
+  assert.match(E2E_MEASURE, /await switchBackToLinear\(/, '同一個測試要跑完最後一步');
+  const demo = readFileSync(join(ROOT, 'scripts/ci/demo-acceptance.mjs'), 'utf8');
+  assert.match(demo, /spec\.official \? DS_OFFICIAL_EXPECTED : DS_EXPECTED/, '部署後驗收選預期值的寫法改了，E2E 檔要跟著改');
+});
+
+test('量測腳本的說明（#1387）：欄位標籤是 14px 的出處，指到實際設定字級的元件檔與行', () => {
+  const m = /text-sm（(src\/[\w./-]+\.tsx) 第 (\d+) 行/.exec(ACCEPTANCE);
+  assert.ok(m, '說明要寫出「檔案 第 N 行」');
+  const lines = readFileSync(join(ROOT, m[1]), 'utf8').split('\n');
+  assert.match(lines[Number(m[2]) - 1], /\btext-sm\b/, `${m[1]} 第 ${m[2]} 行沒有 text-sm`);
+  assert.equal(m[1], 'src/components/reui/official/ui/label.tsx', 'FieldLabel 包住 Label，字級在 Label 的檔，不在 field.tsx');
+  assert.doesNotMatch(readFileSync(join(ROOT, 'src/components/reui/official/ui/field.tsx'), 'utf8').split('\n').slice(99, 116).join('\n'), /text-sm/, '前提：FieldLabel 本身沒有 text-sm');
+});
