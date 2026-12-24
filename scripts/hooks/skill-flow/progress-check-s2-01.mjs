@@ -5,7 +5,7 @@
 // 試跑的結果因此是「正式檢查最少會擋下的回合」。不連線，不讀 GitHub。
 import { PROGRESS_TRIGGER_KINDS } from './progress-checks.mjs';
 
-export default {
+const check = {
   id: 'S2-01',
   evaluate: (event, ctx) => {
     if (event?.hook_event_name !== 'Stop' || event.agent_id || event.turn_end === false) return { violation: false, reason: 'not-applicable' };
@@ -17,3 +17,5 @@ export default {
     return { violation: true, reason: 'no-write', message: 'S2-01 試跑：觸發之後沒有寫進度表。' };
   },
 };
+
+export default check;
