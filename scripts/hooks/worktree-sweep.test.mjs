@@ -600,3 +600,69 @@ test('清一個：移除前再查一次行程；那時有行程或查不到行�
   const ok = e.addWt('fine', { merge: true });
   assert.equal(cleanOne(ok.dir, e.deps()).ok, true);
 });
+
+/** 記錄每個 git 呼叫（參數與逾時）的替身。 */
+function recordGit(e) {
+  const calls = [];
+  const g = wrapGit(e, (args, o) => {
+    calls.push({ args, timeout: o.timeout });
+  });
+  return { calls, git: g };
+}
+
+test('所有 git status 都有 --no-optional-locks；程式裡的 origin/dev 都寫成 refs/remotes/origin/dev', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const rec = recordGit(e);
+  collect(e.deps({ git: rec.git }));
+  assert.equal(cleanOne(a.dir, e.deps({ git: rec.git })).ok, true);
+  const statuses = rec.calls.filter((c) => c.args.includes('status'));
+  assert.ok(statuses.length > 0);
+  for (const c of statuses) assert.equal(c.args[0], '--no-optional-locks', c.args.join(' '));
+  assert.ok(rec.calls.every((c) => !c.args.includes('origin/dev')), '不得有裸的 origin/dev');
+  assert.ok(rec.calls.some((c) => c.args.includes('refs/remotes/origin/dev')));
+  for (const f of [SWEEP, HOOK]) {
+    const src = fs.readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/'status'/g)) assert.equal(src.slice(m.index - 23, m.index), "'--no-optional-locks', ", f);
+  }
+});
+
+test('quick 模式：每個 git 指令的逾時都不超過剩餘的時間預算', () => {
+  const e = makeEnv();
+  e.addWt('a', { merge: true });
+  for (const budget of [3000, 40]) {
+    const rec = recordGit(e);
+    buildSummary(e.deps({ git: rec.git }), budget);
+    assert.ok(rec.calls.length > 0);
+    for (const c of rec.calls) {
+      assert.equal(typeof c.timeout, 'number', c.args.join(' '));
+      assert.ok(c.timeout >= 1 && c.timeout <= budget, `${c.args.join(' ')} 的逾時 ${c.timeout} 超過預算 ${budget}`);
+    }
+  }
+  // 沒有預算時沿用預設，不被改小。
+  const rec = recordGit(e);
+  collect(e.deps({ git: rec.git }));
+  assert.ok(rec.calls.some((c) => c.timeout > 3000));
+});
+
+test('--github 查到剛好 500 筆時加一行注意；少於 500 筆不加', () => {
+  const e = makeEnv();
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ number: i + 1, headRefName: `x/${i}`, state: 'MERGED', mergedAt: '2026-12-01' }));
+  const d1 = collect(e.deps({ gh: () => mk(500) }), { github: true });
+  const t1 = formatList(d1);
+  assert.match(t1, /注意：.*500/);
+  assert.match(t1, /更早/);
+  const d2 = collect(e.deps({ gh: () => mk(499) }), { github: true });
+  assert.ok(!/注意：.*500/.test(formatList(d2)));
+});
+
+test('路徑比對用 realpathSync.native；符號連結的路徑也能指定工作資料夾', () => {
+  for (const f of [SWEEP, HOOK]) assert.ok(!/realpathSync\(/.test(fs.readFileSync(f, 'utf8')), f);
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const link = path.join(e.root, 'link-to-a');
+  fs.symlinkSync(a.dir, link);
+  const r = cleanOne(link, e.deps());
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(fs.existsSync(a.dir), false);
+});

@@ -15,6 +15,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+/** `gh pr list` 一次查的 PR 筆數上限；查到剛好這個數量時，更早的可能沒列出。 */
+export const GH_PR_LIMIT = 500;
+const DEFAULT_GIT_TIMEOUT_MS = 20000;
 const PROTECTED_BRANCHES = new Set(['dev', 'demo', 'main']);
 
 /**
@@ -72,7 +75,7 @@ const KEEP_FILE = path.join(HERE, 'worktree-keep.json');
 
 function real(p) {
   try {
-    return fs.realpathSync(p);
+    return fs.realpathSync.native(p);
   } catch {
     return path.resolve(p);
   }
@@ -105,7 +108,7 @@ export function defaultDocker() {
 
 /** 預設的 PR 查詢（只在 --github 時呼叫）。查不到回傳 null。 */
 export function defaultGh(cwd) {
-  const r = spawnSync('gh', ['pr', 'list', '--state', 'all', '--limit', '500', '--json', 'number,headRefName,state,mergedAt'], {
+  const r = spawnSync('gh', ['pr', 'list', '--state', 'all', '--limit', String(GH_PR_LIMIT), '--json', 'number,headRefName,state,mergedAt'], {
     cwd,
     encoding: 'utf8',
     timeout: 30000,
@@ -190,7 +193,13 @@ function parseWorktrees(text) {
  */
 export function collect(deps = {}, opts = {}) {
   const cwd = deps.cwd ?? process.cwd();
-  const git = deps.git ?? ((args, o = {}) => exec('git', args, { cwd: o.cwd ?? cwd, timeout: o.timeout }));
+  const rawGit = deps.git ?? ((args, o = {}) => exec('git', args, { cwd: o.cwd ?? cwd, timeout: o.timeout }));
+  // 有時間預算（quick 的掛鉤）時，每個 git 指令的逾時都不超過剩餘的時間。
+  const git = (args, o = {}) => {
+    const base = o.timeout ?? DEFAULT_GIT_TIMEOUT_MS;
+    const timeout = opts.deadline ? Math.max(1, Math.min(base, opts.deadline - Date.now())) : base;
+    return rawGit(args, { ...o, timeout });
+  };
   const wtText = git(['worktree', 'list', '--porcelain']);
   const all = parseWorktrees(wtText);
   if (all.length === 0) throw new Error('查不到工作資料夾');
@@ -210,8 +219,8 @@ export function collect(deps = {}, opts = {}) {
   if (!devRef) originDevError = '查不到 origin/dev';
   else {
     try {
-      firstParent = new Set(git(['rev-list', '--first-parent', 'origin/dev']).split('\n').filter(Boolean));
-      merged = new Set(git(['for-each-ref', '--merged', 'origin/dev', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin']).split('\n').filter(Boolean));
+      firstParent = new Set(git(['rev-list', '--first-parent', 'refs/remotes/origin/dev']).split('\n').filter(Boolean));
+      merged = new Set(git(['for-each-ref', '--merged', 'refs/remotes/origin/dev', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin']).split('\n').filter(Boolean));
     } catch (e) {
       originDevError = `查不到 origin/dev 的歷史：${String(e.message).split('\n')[0]}`;
     }
@@ -278,8 +287,7 @@ export function collect(deps = {}, opts = {}) {
         else if (p.some((c) => inside(c, dir))) w.reasons.push('有行程的工作目錄在裡面');
         if (fs.existsSync(wt.path)) {
           try {
-            const timeout = opts.deadline ? Math.max(500, Math.min(15000, opts.deadline - Date.now())) : 20000;
-            const st = git(['--no-optional-locks', 'status', '--porcelain', '--ignored'], { cwd: wt.path, timeout });
+            const st = git(['--no-optional-locks', 'status', '--porcelain', '--ignored'], { cwd: wt.path });
             const lines = st.split('\n').filter((l) => l !== '');
             if (lines.some((l) => !l.startsWith('!! '))) w.reasons.push('有未提交的檔案');
             const blocked = lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3)).filter((rel) => !isRebuildableIgnored(rel, wt.path));
@@ -327,6 +335,7 @@ export function collect(deps = {}, opts = {}) {
     }
     if (!Array.isArray(prs)) result.notes.push('查不到 GitHub，PR 已關閉但沒合併的遠端分支沒有列出');
     else {
+      if (prs.length >= GH_PR_LIMIT) result.notes.push(`只查了最新 ${GH_PR_LIMIT} 筆 PR，更早的 PR 可能沒列出，PR 已關閉但沒合併的遠端分支可能不齊`);
       const latest = new Map();
       for (const pr of prs) {
         const cur = latest.get(pr.headRefName);
@@ -389,7 +398,7 @@ export function cleanOne(target, deps = {}) {
   if (procsNow.some((c) => inside(c, w.realPath))) return { ok: false, target: w.path, reasons: ['移除前再查行程時，有行程的工作目錄在裡面'] };
   // 最後一刻再確認分支還是已併入（遠端與本機的狀態可能剛變）。
   try {
-    git(['merge-base', '--is-ancestor', `refs/heads/${w.branch}`, 'origin/dev'], { cwd: data.main });
+    git(['merge-base', '--is-ancestor', `refs/heads/${w.branch}`, 'refs/remotes/origin/dev'], { cwd: data.main });
   } catch {
     return { ok: false, target: w.path, reasons: ['分支已不在 origin/dev 之內'] };
   }
