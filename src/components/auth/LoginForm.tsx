@@ -53,6 +53,8 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
   const emailInputRef = useRef<HTMLInputElement>(null);
   // 驗證請求同一時間只送一次：填滿自動送出與 Enter 可能在同一個 tick 內連發，state 還沒更新
   const verifyFlight = useRef(createSingleFlight()).current;
+  // 驗證成功、頁面正在導向時不再送出：已用過的驗證碼不能再送一次
+  const redirecting = useRef(false);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -88,6 +90,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
   }
 
   async function verify(value: string) {
+    if (redirecting.current) return;
     await verifyFlight(async () => {
       setLoading(true);
       setError(null);
@@ -95,6 +98,7 @@ export default function LoginForm({ next, noIdentity, demoAccounts = null }: { n
         const outcome = verifyOutcome(await postJson('/api/auth/verify', { email, code: value }), next);
         if (outcome.kind === 'redirect') {
           // 網址有明確的 ?next= 時回到那裡；否則依身分落地。沒有身分的帳號留在登入頁建組織
+          redirecting.current = true;
           window.location.assign(outcome.to);
           return;
         }

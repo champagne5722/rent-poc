@@ -166,6 +166,8 @@ export default function OnboardingForm() {
               <FieldLegend variant="label">組織型態</FieldLegend>
               <ToggleGroup
                 id={FIELD_ID.entityType}
+                aria-describedby={errors.entityType ? 'onboarding-entityType-error' : undefined}
+                aria-invalid={errors.entityType ? true : undefined}
                 type="single"
                 variant="outline"
                 aria-label="組織型態"
@@ -180,6 +182,7 @@ export default function OnboardingForm() {
                 <ToggleGroupItem value="company">公司</ToggleGroupItem>
                 <ToggleGroupItem value="firm">商號</ToggleGroupItem>
               </ToggleGroup>
+              {errors.entityType && <FieldError id="onboarding-entityType-error">{errors.entityType}</FieldError>}
             </FieldSet>
             <FieldSet
               id={FIELD_ID.kinds}
