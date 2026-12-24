@@ -543,17 +543,37 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 三次事故（PR 1301、1332、1361）的原因相同：對話的目錄是主資料夾，指令用 `cd <工作樹的完整路徑> && git commit …` 提交，檢查看到主資料夾的暫存區（空的），判成沒有受保護檔案，CI 的 `skill-flow-protected-files` 才擋下。子代理每個指令前目錄都會回到主資料夾，所以子代理一律會碰到。
 
-- 每個 `git commit` 查它真正提交的資料夾：事件的目錄，加上指令裡前面的 `cd`、`pushd`，再加上 `git -C <路徑>`（可以重複、可以是相對路徑）。解析沿用 `command-ops.mjs` 的 `findOperations`（陳述切分、`cd` 的目錄推算、同一個指令裡的變數）與 `shell-text.mjs` 的 `shellWords`，註解用 `merge-form.mjs` 的 `scanComments` 先去掉（註解裡沒配對的單引號不再吃掉後面的 commit）。程式在 `commit-ops.mjs`。
-- 認得的寫法：`git commit`、`git -C <路徑> commit`、`git -c k=v commit`、`/usr/bin/git`、開頭的環境變數指定與 `env`、`time`、`if`、`then`、`do`、`{` 等前綴、管線與 `&&`、`||`、`;`、換行串接、反斜線換行（下一行有縮排也算）。一個指令有多個 commit 時各查各的資料夾，trailer 各寫進自己的那個 commit。
-- `cd` 的範圍（#1304 審查 B）：子殼層與命令替換（括號）裡的 `cd` 離開括號就還原；管線兩邊與背景執行（單獨的 `&`）的 `cd` 不影響後面；大括號群組、`||`、`&&`、`2>&1` 不是子殼層，`cd` 照常生效。這是共用的 `findOperations` 的行為，其他檢查（留言內文檔、圖冊）讀相對路徑時只會更準：以前括號、管線裡的 `cd` 會漏到後面，現在不會，沒有變鬆的地方。
-- 不是提交的指令不處理，也不改寫：`git log --grep commit`、`git commit-tree`、`git merge --no-commit`、`echo "git commit"`、heredoc 內文與引號裡提到 commit 的文字、`git config alias.ci commit`。原本的正規式只看「分隔符號或換行加 `git commit`」，所以 `git commit-tree`，以及 heredoc 內文、引號裡文字中某一行開頭或接在 `&&`、`;`、`|` 後面的 `git commit`，都被當成 commit，連 heredoc 內文與 `gh issue comment` 的本文都被插入 `--trailer`。`git log --grep commit`、`echo "git commit"`（接在引號後面）原本就不會被當成 commit。
+做法和 #1364 的合併指令一樣：只接受簡單、算得準的寫法，其餘擋下並給可以照抄的寫法，不去算複雜寫法的資料夾（第 3 輪，主控定案）。程式在 `commit-ops.mjs`，只給 commit 檢查用。共用的 `command-ops.mjs`（`findOperations` 的目錄推算與 `splitStatements`）的行為和基準版 2fa5277d4 完全相同，只多了幾個給 `commit-ops.mjs` 用的欄位（`begin`、`depth`、`pipeOut`、`background`）；其他檢查（推送、留言、圖冊、合併）的輸出由 `command-equivalence-1304.test.mjs` 逐一比對。
+
+接受的寫法：
+
+- commit 陳述在最外層，不在括號、命令替換、反引號、迴圈、條件、函式、大括號群組、背景、包裝程式或餵給 shell 的 heredoc 裡。後面接 `| tail` 這類輸出管線可以；管線前面餵內文給 `git commit -F -` 也可以。
+- `git -C <路徑> commit`：路徑是完整路徑，或同一個指令前面用字面值指定過的變數（`$W`、`${W}`、`"$W"`）時，直接用它，不看前面的 cd。相對路徑相對於目前的目錄（事件的目錄加上前面最外層的字面 cd）；前面有算不準的 cd 時不認。後面的 `-C` 相對於前一個。
+- 沒有 `-C` 時：前面沒有任何 cd、pushd、popd，用事件的目錄。前面有的話，只認最外層、以 `&&`、`;` 或換行串接、目標是字面路徑（或字面值指定過的變數）的 `cd`。`cd` 接在別的指令後面（`echo a && cd W && git commit`）時，commit 必須在同一串 `&&` 裡；這串結束之後才 commit，`cd` 可能沒執行，不認。
+- 變數只認最外層、字面值的指定（含 `export`）；在括號、條件、迴圈裡指定、被命令替換覆寫的變數，算不出來。
+- 認得的其他寫法：`git -c k=v`、`/usr/bin/git`、開頭的環境變數指定與 `env`、`time`、`!`、管線、`&&`、`||`、`;`、換行、反斜線換行（下一行有縮排也算）、`2>&1`。一個指令有多個 commit 時各查各的資料夾，trailer 各寫進自己的那個 commit。
+
+擋下的寫法（`reason` 與原因）：
+
+| `reason` | 原因 |
+|---|---|
+| `commit-nested` | commit 在括號、命令替換、迴圈、條件、函式、大括號群組或背景裡。要求拆成單獨一個指令 |
+| `commit-path-unknown` | 前面任何一個 `cd`、`pushd`、`popd` 寫在括號、命令替換、管線、背景、條件、迴圈裡，或用 `\|\|` 串接，或目標算不出來（變數、命令替換、`cd -`、引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`），而 commit 沒有用 `-C <完整路徑>`：不去算它會不會影響。另外：`-C` 的路徑算不出來（變數、命令替換、萬用字元）；資料夾不存在或不是資料夾（同一個指令才建立的也算）；`--git-dir`、`--work-tree`、環境變數 `GIT_DIR`、`GIT_WORK_TREE` 一律擋下，請改用 `-C`。`${名稱}` 不是大括號展開 |
+| `commit-wrapped` | 包裝類：`bash -c`、`sh -c`、`eval`、`xargs`、`timeout` 等後面接的內文；餵給 shell 的 heredoc（`<<` 後面有沒有空格都算、輸出導到檔案也算）、here-string、`source /dev/stdin`、管線前面的 `echo`、`printf`、`cat` heredoc；雙引號或反引號的命令替換裡的指令。外層可再有 `timeout`、`env`、`sudo`。只要內文出現 `git`、可有全域選項、再接 `commit` 這個子指令，不論有沒有變數，一律擋下（`echo "$(echo git commit)"` 也擋，因為看不出 `git` 是指令還是文字）。命令替換裡只是別的指令（例如 `cat` 的 heredoc 內文提到 git commit）不擋 |
+| `commit-unparsable` | 引號沒配對、切不開、而且讀起來像 `git commit` 的指令 |
+| `commit-unrecognized` | 保底：基準版的正規式（`git commit` 接在行首或 `;`、`&`、`\|`、`(` 之後）在去掉註解與 heredoc 內文、引號之後命中，而解析沒有認出它也不是包裝類。程式讀不懂的陳述才會走到這裡（例如巢狀引號太深）；能確定是文字（`echo`、`grep`、commit 訊息、寫檔的引數、`git commit-tree`）時不擋 |
+
+所有擋下的訊息都給可以照抄的寫法：`git -C <完整路徑> commit …`，單獨一個指令；或先單獨一行 `cd <完整路徑>`，再用另一個指令執行 `git commit …`。
+
+其他規則：
+
+- 不是提交的指令不處理，也不改寫：`git log --grep commit`、`git commit-tree`、`git merge --no-commit`、`echo "git commit"`、heredoc 內文與引號裡提到 commit 的文字、`git config alias.ci commit`。原本的正規式只看「分隔符號或換行加 `git commit`」，所以 `git commit-tree`，以及 heredoc 內文、引號裡文字中某一行開頭或接在 `&&`、`;`、`|` 後面的 `git commit`，都被當成 commit，連 heredoc 內文與 `gh issue comment` 的本文都被插入 `--trailer`。`git log --grep commit`、`echo "git commit"` 原本就不會被當成 commit。
 - 載入紀錄算發出指令的那一個（和產出物閘門、檢查點閘門同一份 `readLoads`）：子代理只算自己的載入，主對話也只算自己的。`Skill-Loaded` 只列發出者自己載入的 skill。這是實作決定，不是票的要求：票的第 3 則留言只要求子代理的載入算子代理自己的；主對話不算子代理的載入，是為了讓同一份 `readLoads` 的規則一致。擋下訊息寫明出路：主對話先載入該 skill，或由載入過的子代理提交。
-- 路徑認不出來時擋下，不當成沒有受保護檔案（判斷紀錄的 `reason` 是 `commit-path-unknown`）。認不出來的情況：`cd` 或 `git -C` 的路徑是變數或命令替換（同一個指令前面指定過、算得出值的變數除外）、路徑含引號外的 `*`、`?`、`[`、`{`、`~名稱`（引號裡的是字面的名稱）、`cd -`、`popd`、算出來的資料夾不存在或不是資料夾（同一個指令才建立的也算）、`--git-dir`、`--work-tree`、環境變數 `GIT_DIR`、`GIT_WORK_TREE`。訊息要求寫完整路徑：`cd <完整路徑> && git commit …` 或 `git -C <完整路徑> commit …`。後面的 `cd` 寫明絕對路徑時恢復判斷。`--git-dir`、`--work-tree` 一律擋下、請改用 `-C`，這和票的原文不同，是主控同意的改變。
-- 包裝類擋下（`reason` 是 `commit-wrapped`），要求改成單純的指令，因為看不出路徑也無法把紀錄寫進這個 commit：`bash -c`、`sh -c`、`eval`、`xargs`、`find -exec`、`timeout` 後面的 commit；雙引號或反引號的命令替換裡的 commit（`out="$(git commit …)"`）；餵給 shell 的 heredoc、here-string、管線（`bash <<'EOF'`、`cat <<'EOF' | sh`、`bash -s <<< "…"`、`source /dev/stdin <<'EOF'`）裡的 commit。heredoc 寫進檔案、或內容沒有 commit，不處理。引號沒配對、切不開、而且讀起來像 `git commit` 的指令也擋下（`commit-unparsable`）。
-- 總開關 `enforce` 不是 `true` 時，上面三種只記錄（判斷紀錄 `action: warn`），放行，commit 照樣寫 `Skill-Flow-Record` 與這個對話的 `Skill-Loaded`，沒有 `Skill-Flow-Pass`（路徑認不出來時程式不知道有哪些檔案）。使用者的 `[skip-flow]` 放行這一次指令（一個指令算一次操作），同樣沒有 `Skill-Flow-Pass`；授權只給主對話，子代理沒有。CI 的 `skill-flow-protected-files` 仍會查這個 commit 的受保護檔案：沒有負責 skill 的載入紀錄也沒有 `Skill-Flow-Pass` 時，PR 仍會失敗。
+- 總開關 `enforce` 不是 `true` 時，上面的擋下只記錄（判斷紀錄 `action: warn`）並放行。有 commit 可以插入紀錄時（`commit-nested`、`commit-path-unknown`），commit 照樣寫 `Skill-Flow-Record` 與這個對話的 `Skill-Loaded`，沒有 `Skill-Flow-Pass`（程式不知道有哪些檔案）。**包裝類、引號沒配對、保底（`commit-wrapped`、`commit-unparsable`、`commit-unrecognized`）放行時不寫紀錄**：沒有可以插入 `--trailer` 的 commit，指令原樣執行。使用者的 `[skip-flow]` 放行這一次指令（一個指令算一次操作），規則同上；授權只給主對話，子代理沒有。CI 的 `skill-flow-protected-files` 仍會查這個 commit 的受保護檔案：沒有負責 skill 的載入紀錄也沒有 `Skill-Flow-Pass` 時，PR 仍會失敗。
 - 放行改寫指令時，註解會被去掉（程式用去掉註解的版本找位置），其餘原樣，只在每個真的 commit 的 `commit` 這個字後面插入 `--trailer`。
-- `atlas-gate.mjs`（S1-10）：它第一道的 commit 判斷（`COMMIT` 正規式）沒有改，只認得 `git commit`，不認得 `git -C <路徑> commit`，所以 `git -C W commit` 不會觸發圖冊的檢查。它後面取出 commit 操作的 `commitOps`（`atlas-checks.mjs`）改用這次的解析，目錄推算與 `cd` 的範圍跟著變準。
-- 限制：`git commit --amend` 帶新訊息（`-m`、`-F`）時，舊 commit 訊息尾端的 trailer 不會保留，只有這次檢查寫的；`git commit <路徑>`（只提交指定路徑）、`git merge`、`git cherry-pick`、`git rebase` 產生的 commit 不在檢查範圍，和先前相同；`git -C` 與 `cd` 之外改變資料夾的方式（例如 `GIT_DIR` 以外的環境變數、`alias`）認不出來。
+- `atlas-gate.mjs`（S1-10）：它第一道的 commit 判斷（`COMMIT` 正規式）沒有改，只認得 `git commit`，不認得 `git -C <路徑> commit`，所以 `git -C W commit` 不會觸發圖冊的檢查。它後面取出 commit 操作的 `commitOps`（`atlas-checks.mjs`）呼叫 `protected-files.mjs` 的 `isGitCommit`，改用這次的解析（只改變陳述本身是 `git -C … commit` 這類寫法時的判斷）。
+- 測試：`commit-rules-1304.test.mjs`（規則表，接受的每一筆用真實的 bash 執行一個印出目錄的假 git，核對資料夾與 trailer 位置）、`commit-corpus-1304.test.mjs`（語料比對，基準版的正規式凍結在測試裡）、`command-equivalence-1304.test.mjs`（共用函式新舊輸出比對，基準版原檔是 `command-ops-2fa5277d4.fixture.mjs`）、`commit-path-1304.test.mjs` 與 `commit-path-1304-r2.test.mjs`（經過 hook 的端到端，真實的 git 暫存 repo 加 worktree）。語料與規則表只涵蓋裡面列的寫法。
+- 限制：`git commit --amend` 帶新訊息（`-m`、`-F`）時，舊 commit 訊息尾端的 trailer 不會保留，只有這次檢查寫的；`git commit <路徑>`（只提交指定路徑）、`git merge`、`git cherry-pick`、`git rebase` 產生的 commit 不在檢查範圍，和先前相同；`git -C` 與 `cd` 之外改變資料夾的方式（`alias`、函式、`GIT_DIR` 以外的環境變數）認不出來。
 
 ### 檢查腳本的路徑（#732）
 

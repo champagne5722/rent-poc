@@ -2,9 +2,8 @@
 // 為什麼：一個指令常含 cd、變數指定、heredoc 與多個 gh 操作。只看整串文字的第一個比對，會漏掉後面的操作。
 // 不依賴 Claude Code。切不開時呼叫端退回整串比對。
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, expandWord, outputOf, pathOfWord, rawOf, readFileOnce, shellWords, skipDouble, skipHeredocBody, skipPrefix, skipSingle, stdinOf, stripQuoted, underDirMark } from './shell-text.mjs';
+import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, expandWord, outputOf, pathOfWord, rawOf, readFileOnce, shellWords, skipDouble, skipHeredocBody, skipPrefix, skipSingle, stdinOf, underDirMark } from './shell-text.mjs';
 
 /**
  * 切成陳述。每個陳述是 { text, heredoc, pipedFrom, cut, end }。heredoc 是同一行 `<<` 帶的內文（沒有時是 null）。
@@ -15,19 +14,19 @@ import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, ex
 export function splitStatements(command) {
   const s = String(command);
   const stmts = [];
-  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '', inParen: false, depth: 0, pipeOut: false, background: false, begin: -1 });
+  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '', inParen: false, begin: -1, depth: 0, pipeOut: false, background: false });
   let cur = fresh();
   let line = []; // 這一行內的陳述，heredoc 內文給整行的陳述
   let pending = [];
   let paren = 0; // 還沒關的 ( 與 $( 的數量（#1364：陳述在子殼層、群組或命令替換裡時 inParen 是 true）
   const push = (end = '') => {
     if (!cur.text.trim()) {
-      cur.begin = -1; // 分隔符不是陳述的開頭（#1304）
+      cur.begin = -1;
       return; // 空的陳述不留，管線的來源留給下一個（管線之後換行）
     }
     cur.end = end;
     cur.inParen = paren > 0;
-    cur.depth = paren; // 括號的深度：子殼層與命令替換裡的 cd 離開括號就還原（#1304）
+    cur.depth = paren; // 以下四個欄位只給 commit-ops.mjs 用（#1304），不影響其他呼叫者讀到的欄位
     stmts.push(cur);
     line.push(cur);
     cur = fresh();
@@ -35,7 +34,7 @@ export function splitStatements(command) {
   let i = 0;
   while (i < s.length) {
     const c = s[i];
-    if (cur.begin < 0 && cur.text.trim() === '' && !/\s/.test(c)) cur.begin = i; // 陳述在原文的開頭位置（#1304，改寫指令時用）
+    if (cur.begin < 0 && cur.text.trim() === '' && !/\s/.test(c)) cur.begin = i; // 陳述在原文的開頭位置
     if (c === '\\') {
       cur.text += s.slice(i, i + 2);
       i += 2;
@@ -85,14 +84,14 @@ export function splitStatements(command) {
       // 前一個陳述是空的（例如括號群組）時，來源當成算不出來的指令
       const source = cur.text.trim() ? cur : { text: '', heredoc: null };
       push('|');
-      if (source.text.trim()) source.pipeOut = true; // 管線兩邊都在子殼層執行，裡面的 cd 不影響後面（#1304）
+      if (source.text.trim()) source.pipeOut = true;
       cur = fresh(source);
       i += 1;
     } else if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')') {
       const before = stmts.length;
       push(c);
-      // 單獨的 &（不是 &&，也不是 2>&1、&> 的一部分）是背景執行：整個陳述在子殼層（#1304）
-      if (c === '&' && stmts.length > before && s[i + 1] !== '&' && s[i - 1] !== '&' && s[i - 1] !== '>' && s[i - 1] !== '<' && s[i + 1] !== '>') stmts.at(-1).background = true;
+      // 單獨的 &（不是 &&）是背景執行
+      if (c === '&' && stmts.length > before && s[i + 1] !== '&' && s[i - 1] !== '&') stmts.at(-1).background = true;
       if (c === '(') paren += 1;
       else if (c === ')') paren = Math.max(0, paren - 1);
       i += 1;
@@ -266,10 +265,7 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
   const vars = new Map();
   const cache = new Map(); // 同一個指令裡同一個檔只讀一次
   let dir = cwd;
-  let dirKnown = true; // cd 的目標算不出來（變數、命令替換、cd -）時是 false，之後的操作標 cwdKnown: false（#1304）
   let assigning = null; // NAME=$( 被切斷時的變數名稱，值是下一個陳述的輸出
-  const scopes = []; // 進入括號時的目錄，離開時還原
-  let depthNow = 0;
   const frames = []; // 條件與迴圈區塊：每個區塊裡改過的變數與檔案
   const forget = (frame) => {
     for (const n of frame.vars) vars.delete(n);
@@ -278,15 +274,6 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
   let prevCut = false; // 前一個陳述在 $( 被切斷：這個陳述結尾的 ) 屬於那個 $( )，不是 case 的樣式
   for (const st of splitStatements(command)) {
     const text = st.text.trim();
-    // 子殼層與命令替換（括號）裡的 cd 離開括號就還原（#1304）
-    while (depthNow > st.depth) {
-      ({ dir, dirKnown } = scopes.pop() ?? { dir, dirKnown });
-      depthNow -= 1;
-    }
-    while (depthNow < st.depth) {
-      scopes.push({ dir, dirKnown });
-      depthNow += 1;
-    }
     const signal = blockSignal(shellWords(text));
     const top = frames.at(-1);
     // case 區塊裡以 ) 結束的陳述是樣式（done)、fi) 也是）：換分支，不開不關區塊
@@ -308,9 +295,9 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
     const varsBefore = frames.length > 0 ? new Map(vars) : null;
     const writtenBefore = frames.length > 0 ? new Map(written) : null;
     const ctx = { cwd: dir, readFile, written, vars, cache, heredoc: st.heredoc, piped: st.pipedFrom };
-    const kind = classify(text, { heredoc: st.heredoc, piped: st.pipedFrom });
+    const kind = classify(text);
     if (kind) {
-      ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, cwdKnown: dirKnown, start: st.begin, written: new Map(written), vars: new Map(vars), cache, piped: st.pipedFrom });
+      ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, written: new Map(written), vars: new Map(vars), cache, piped: st.pipedFrom });
       assigning = null;
       continue;
     }
@@ -321,27 +308,10 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
       if (out) vars.set(assigning, { ...out, text: out.text.replace(/\n+$/, '') });
       assigning = null;
     }
-    // cd、pushd、popd：目標算得出來就更新目錄；算不出來（變數、命令替換、`cd -`、`popd`）時記成不明（#1304）
-    const cdArgs = skipPrefix(argsOf(words), true);
-    const cdName = commandName(cdArgs[0]);
-    if (cdName === 'cd' || cdName === 'pushd' || cdName === 'popd') {
-      // 管線與背景執行的陳述在子殼層，裡面的 cd 不影響後面的目錄（#1304）
-      if (st.pipeOut || st.pipedFrom || st.background) continue;
-      const operands = cdArgs.slice(1).filter((w) => !['--', '-P', '-L', '-e', '-@'].includes(rawOf(w)));
-      const target = operands[0];
-      if (cdName === 'popd' || (cdName === 'pushd' && !target) || (target && rawOf(target) === '-')) dirKnown = false;
-      else if (!target) dir = os.homedir(); // cd 不帶參數回家目錄
-      else if (target.parts) {
-        const resolved = pathOfWord(target, ctx);
-        const expanded = expandWord(target, ctx).text;
-        // 引號外的 * ? [ { 與 ~名稱 會被 shell 展開，算不出目錄
-        const operandText = text.replace(/^(?:(?:then|else|elif|do|if|while|until|time|command|exec|env|nohup|sudo|\{|!)\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:cd|pushd)\b/, '');
-        const expands = /[*?[{]|(?:^|\s)~[^/\s]/.test(stripQuoted(operandText));
-        if (resolved.known && !expands && (dirKnown || /^[/~]/.test(expanded))) {
-          dir = resolved.file;
-          dirKnown = true;
-        } else dirKnown = false;
-      }
+    const cd = words.length > 1 && /^(?:cd|pushd)$/.test(rawOf(words[0])) ? words[1] : null;
+    if (cd?.parts) {
+      const target = pathOfWord(cd, ctx);
+      if (target.known) dir = target.file;
       continue;
     }
     trackVars(words, st, vars, ctx);
@@ -372,5 +342,5 @@ export function findOperationsOrWhole(command, classify, { cwd = process.cwd(), 
 
 /** 整串指令當作一個操作（備案與呼叫端補操作都用它，備案的寫法只有這一份）。 */
 export function wholeOperation(kind, command, cwd = process.cwd()) {
-  return { kind, text: command, heredoc: null, cwd, cwdKnown: true, start: 0, written: new Map(), vars: new Map(), piped: null };
+  return { kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null };
 }

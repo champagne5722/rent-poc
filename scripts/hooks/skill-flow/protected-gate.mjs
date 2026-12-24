@@ -62,25 +62,21 @@ export function changedFiles(cwd, includeUnstaged) {
   return result;
 }
 
-const ADVICE = [
-  '請把路徑寫成完整路徑，用下列任一種寫法：',
-  '  cd <完整路徑> && git commit …',
-  '  git -C <完整路徑> commit …',
-  '路徑不要用變數、命令替換、`cd -`、`--git-dir`、`--work-tree`，也不要用 `GIT_DIR`、`GIT_WORK_TREE`。',
-  '確實不能寫完整路徑時，由使用者在指令中寫 [skip-flow]。',
-];
+const COPY = ['可以照抄的寫法（單獨一個指令，不接在括號、迴圈、條件、背景、`bash -c` 裡）：', '  git -C <完整路徑> commit …', '或先單獨一行 `cd <完整路徑>`，再用另一個指令執行 `git commit …`。', '確實不能改時，由使用者在指令中寫 [skip-flow]（CI 仍會查受保護檔案）。'];
 const WHY = {
-  cd: '前面的 `cd` 目標算不出來（變數、命令替換、`cd -`，或路徑含引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`）',
-  'dash-c': '`git -C` 的路徑算不出來（變數、命令替換，或路徑含引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`）',
+  cd: '前面的 `cd`、`pushd`、`popd` 寫在括號、命令替換、管線、背景、條件、迴圈裡，或用 `||` 串接，或目標算不出來（變數、命令替換、`cd -`、引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`）；程式不去算它會不會影響，所以不認',
+  'dash-c': '`git -C` 的路徑不是完整路徑，或算不出來（變數、命令替換、引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`）。`-C` 的路徑必須是完整路徑，或同一個指令前面用字面值指定過的變數（`$W`、`${W}`）',
   option: '指令用了 `--git-dir`、`--work-tree`、`GIT_DIR` 或 `GIT_WORK_TREE`。請改用 `git -C <完整路徑> commit`，一律擋下',
   missing: '算出來的資料夾不存在，或不是資料夾（同一個指令才建立的資料夾也算）。請先建好資料夾，再用另一個指令提交',
+  nested: 'commit 寫在括號、命令替換、反引號、迴圈、條件、函式、大括號群組或背景執行裡，程式不去算那裡的資料夾',
 };
 /** 路徑認不出來的擋下訊息。 */
-const pathUnknownMessage = (why) => ['commit 被擋下：程式認不出這個 git commit 在哪個資料夾執行，無法確認要提交的檔案有沒有受保護檔案。', `原因：${WHY[why] ?? WHY.option}。`, ...ADVICE].join('\n');
+const pathUnknownMessage = (why) => ['commit 被擋下：程式認不出這個 git commit 在哪個資料夾執行，無法確認要提交的檔案有沒有受保護檔案。', `原因：${WHY[why] ?? WHY.option}。`, ...COPY].join('\n');
 /** 擋下訊息的第一句，拿掉「commit 被擋下：」，警告用。 */
 const firstLine = (e) => e.message.split('\n')[0].replace(/^commit 被擋下：/, '');
-const WRAPPED_MESSAGE = ['commit 被擋下：git commit 寫在 `bash -c`、`eval`、`xargs` 或其他包裝裡，程式看不出它在哪個資料夾提交，也無法把紀錄寫進這個 commit。', '請改成單純的 git commit 指令（可以加 `cd <完整路徑> &&` 或 `git -C <完整路徑>`）。', '確實不能改時，由使用者在指令中寫 [skip-flow]。'].join('\n');
-const UNPARSABLE_MESSAGE = ['commit 被擋下：指令裡有沒配對的引號，程式看不懂這個指令，也無法排除裡面有受保護檔案的 commit。', '請修正引號，或把指令拆成單純的 git commit。', '確實不能改時，由使用者在指令中寫 [skip-flow]。'].join('\n');
+const WRAPPED_MESSAGE = ['commit 被擋下：`git … commit` 寫在 `bash -c`、`sh -c`、`eval`、`xargs`、命令替換、餵給 shell 的 heredoc 或 here-string 等包裝裡，程式看不出它在哪個資料夾提交，也無法把紀錄寫進這個 commit。', ...COPY].join('\n');
+const UNPARSABLE_MESSAGE = ['commit 被擋下：指令裡有沒配對的引號，程式看不懂這個指令，也無法排除裡面有受保護檔案的 commit。', '請修正引號，或把指令拆成單純的 git commit。', ...COPY.slice(1)].join('\n');
+const UNRECOGNIZED_MESSAGE = ['commit 被擋下：指令裡有一段 `git commit`，但程式認不出它的寫法，無法確認資料夾與受保護檔案。', ...COPY].join('\n');
 
 export async function main(env = process.env, out = process.stdout) {
   let event = null;
@@ -96,7 +92,7 @@ export async function main(env = process.env, out = process.stdout) {
     const cwd = event.cwd || process.cwd();
     const parsed = parseCommitCommand(command, { cwd });
     const commits = parsed.ops.filter((o) => o.kind === 'commit');
-    if (commits.length === 0 && !parsed.wrapped && !parsed.unparsable) return 0;
+    if (commits.length === 0 && !parsed.wrapped && !parsed.unparsable && !parsed.unrecognized) return 0;
     const { map, error } = loadMapChecked(env.SKILL_FLOW_MAP || undefined);
     if (!map) {
       logError(env, 'protected-gate', event, error);
@@ -123,9 +119,10 @@ export async function main(env = process.env, out = process.stdout) {
     const entries = [];
     if (parsed.unparsable) entries.push({ problem: 'commit-unparsable', message: UNPARSABLE_MESSAGE });
     if (parsed.wrapped) entries.push({ problem: 'commit-wrapped', message: WRAPPED_MESSAGE });
+    if (parsed.unrecognized) entries.push({ problem: 'commit-unrecognized', message: UNRECOGNIZED_MESSAGE });
     for (const op of commits) {
       if (op.problem) {
-        entries.push({ op, problem: 'commit-path-unknown', message: pathUnknownMessage(op.problem) });
+        entries.push({ op, problem: op.problem === 'nested' ? 'commit-nested' : 'commit-path-unknown', message: pathUnknownMessage(op.problem) });
         continue;
       }
       let files;

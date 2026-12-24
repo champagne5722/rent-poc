@@ -162,7 +162,6 @@ test('[D3] 對照：命令替換裡只是別的指令、heredoc 寫進檔案或�
   const t = setup();
   for (const command of [
     'out="$(git log --grep commit)"',
-    'echo "$(echo git commit)"',
     `cat <<'EOF' > ${t.base}/f.sh\ngit commit -q -m x\nEOF`,
     `bash <<'EOF'\ngit log --grep commit\nEOF`,
     `cat <<'EOF' | sh\necho hi\nEOF`,
@@ -195,4 +194,44 @@ test('[M3] 總開關 false、路徑認不出來：Skill-Loaded 照寫，沒有 S
   assert.equal(r.out.permissionDecision, undefined);
   assert.match(r.out.updatedInput.command, /Skill-Loaded: domain-modeling/);
   assert.doesNotMatch(r.out.updatedInput.command, /Skill-Flow-Pass/);
+});
+
+// ---------- 第 3 輪：只接受簡單、算得準的寫法 ----------
+test('[N1] 迴圈、條件、函式、括號、背景裡的 commit：擋下（commit-nested），訊息給可以照抄的寫法', () => {
+  const t = setup();
+  for (const command of [`for i in 1; do git -C ${t.wt} commit -q -m x; done`, `if true; then git -C ${t.wt} commit -q -m x; fi`, `f() { git -C ${t.wt} commit -q -m x; }; f`, `(git -C ${t.wt} commit -q -m x)`, `git -C ${t.wt} commit -q -m x &`]) {
+    const r = t.run(command, { loads: [DM] });
+    assert.equal(r.out.permissionDecision, 'deny', command);
+    assert.equal(t.records().at(-1).reason, 'commit-nested', command);
+    assert.match(r.out.permissionDecisionReason, /git -C <完整路徑> commit …/);
+    assert.match(r.out.permissionDecisionReason, /單獨一個指令/);
+  }
+});
+
+test('[N2] 前面有算不準的 cd：commit 不用 -C 時擋下；用 -C 完整路徑就放行', () => {
+  const t = setup();
+  const bad = t.run(`(cd ${t.other} && ls); git commit -q -m x`, { loads: [DM] });
+  assert.equal(bad.out.permissionDecision, 'deny');
+  assert.match(bad.out.permissionDecisionReason, /程式不去算它會不會影響/);
+  const ok = t.run(`(cd ${t.other} && ls); git -C ${t.wt} commit -q -m x`, { loads: [DM] });
+  assert.equal(ok.out.permissionDecision, undefined, ok.stdout);
+  t.exec(ok.out);
+  assert.deepEqual(trailersOf(t.wt), ['Skill-Flow-Record: v1', 'Skill-Loaded: domain-modeling']);
+});
+
+test('[N3] 包裝類帶變數、heredoc 寫成「<< \'EOF\'」、輸出導到檔案：一律擋下', () => {
+  const t = setup();
+  for (const command of [`bash -c "cd $W && git -C $W commit -q -m x"`, `bash << 'EOF'\ngit commit -q -m x\nEOF`, `bash <<'EOF' > ${t.base}/out.log 2>&1\ngit -C ${t.wt} commit -q -m x\nEOF`]) {
+    const r = t.run(command, { loads: [DM] });
+    assert.equal(r.out.permissionDecision, 'deny', command);
+    assert.equal(t.records().at(-1).reason, 'commit-wrapped', command);
+  }
+});
+
+test('[N4] 包裝類與看不懂的指令放行（總開關 false）時沒有 commit 可以插入紀錄：原樣放行，不改寫', () => {
+  const t = setup({ enforce: false });
+  const r = t.run(`bash -c "git -C ${t.wt} commit -q -m x"`);
+  assert.equal(r.out.updatedInput, undefined);
+  assert.match(r.out.additionalContext, /只記錄/);
+  assert.deepEqual(t.records().map((x) => [x.action, x.reason]), [['warn', 'commit-wrapped']]);
 });

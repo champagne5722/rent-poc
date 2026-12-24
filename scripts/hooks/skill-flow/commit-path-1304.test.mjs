@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { ADR, DM, git, headOf, setup, tmp, trailersOf, write } from './commit-path-kit.mjs';
+import { parseCommitCommand } from './commit-ops.mjs';
 import { handlePrompt } from './skip-flow.mjs';
 
 // ---------- P1：事故的寫法，主對話 ----------
@@ -126,7 +127,7 @@ test('[P6] 一個指令提交兩個工作樹：任一個缺 skill 就擋下，�
 
 test('[P6] 兩個 commit 都放行：每個 commit 各寫自己的紀錄', () => {
   const t = setup();
-  const r = t.run(`git -C ${t.other} commit -q -m a && cd ${t.wt} && git commit -q -m b`, { loads: [DM] });
+  const r = t.run(`git -C ${t.other} commit -q -m a && git -C ${t.wt} commit -q -m b`, { loads: [DM] });
   assert.equal(r.out.permissionDecision, undefined, r.stdout);
   assert.equal((r.out.updatedInput.command.match(/--trailer 'Skill-Flow-Record: v1'/g) ?? []).length, 2);
   t.exec(r.out);
@@ -159,10 +160,10 @@ for (const [label, build] of UNKNOWN) {
     const r = t.run(build(t), { loads: [DM] });
     assert.equal(r.out.permissionDecision, 'deny', r.stdout);
     assert.match(r.out.permissionDecisionReason, /完整路徑/);
-    assert.match(r.out.permissionDecisionReason, /cd <完整路徑> && git commit/);
     assert.match(r.out.permissionDecisionReason, /git -C <完整路徑> commit/);
     const rec = t.records().find((x) => x.type === 'commit-gate');
-    assert.deepEqual([rec?.action, rec?.reason], ['block', 'commit-path-unknown']);
+    assert.equal(rec?.action, 'block');
+    assert.ok(['commit-path-unknown', 'commit-nested'].includes(rec?.reason), rec?.reason);
   });
 }
 
@@ -177,12 +178,6 @@ test('[P7] 路徑認不出來：總開關 false 時只記錄，放行；使用�
   const skipped = on.run('cd $WT && git commit -q -m x');
   assert.equal(skipped.out.permissionDecision, undefined, skipped.stdout);
   assert.equal(on.run('cd $WT && git commit -q -m x').out.permissionDecision, 'deny', '授權只用一次');
-});
-
-test('[P7] 後面的 cd 把路徑改回寫明的完整路徑：恢復判斷', () => {
-  const t = setup();
-  const r = t.run(`cd $WT; cd ${t.other} && git commit -q -m x`);
-  assert.equal(r.out.permissionDecision, undefined, r.stdout);
 });
 
 // ---------- P8：不是提交的指令 ----------
@@ -272,7 +267,7 @@ test('[P10] 包在 bash -c、eval、xargs 裡的 commit：看不出路徑也寫�
   for (const command of [`bash -c 'cd ${t.wt} && git commit -q -m x'`, `eval "git -C ${t.wt} commit -q -m x"`, `echo x | xargs -I{} git -C ${t.wt} commit -q -m {}`, `sh -lc "git -C ${t.wt} commit -q -m x"`]) {
     const r = t.run(command, { loads: [DM] });
     assert.equal(r.out.permissionDecision, 'deny', command);
-    assert.match(r.out.permissionDecisionReason, /單純/);
+    assert.match(r.out.permissionDecisionReason, /照抄/);
     assert.equal(t.records().at(-1).reason, 'commit-wrapped');
   }
 });
@@ -318,30 +313,28 @@ test('[P10] 管線、`||`、換行接的 commit 都認得，各自看自己的�
   }
 });
 
-// ---------- cd 的目錄推算（command-ops.mjs 的新欄位 cwdKnown 與 start） ----------
-import { findOperations } from './command-ops.mjs';
-const isC = (t) => (/^git\s+commit\b/.test(t) ? 'commit' : null);
-test('[P7] findOperations：cd 目標算不出來時，之後的操作標 cwdKnown: false；後面的絕對路徑 cd 恢復；cd 不帶參數是家目錄', () => {
-  const dirs = (command) => findOperations(command, isC, { cwd: '/base' }).map((o) => [o.cwd, o.cwdKnown]);
-  assert.deepEqual(dirs('cd /a && git commit'), [['/a', true]]);
-  assert.deepEqual(dirs('cd $X && git commit')[0][1], false);
-  assert.deepEqual(dirs('cd $X; cd rel; git commit')[0][1], false, '算不出來的目錄底下的相對路徑仍不明');
-  assert.deepEqual(dirs('cd $X; cd /abs; git commit'), [['/abs', true]]);
-  assert.deepEqual(dirs('cd /a; cd - ; git commit')[0][1], false);
-  assert.deepEqual(dirs('cd -- /a; git commit'), [['/a', true]]);
-  assert.deepEqual(dirs('cd; git commit'), [[os.homedir(), true]]);
-  assert.deepEqual(dirs('if true; then cd /a; git commit; fi'), [['/a', true]]);
-  assert.deepEqual(dirs('pushd /a >/dev/null; git commit'), [['/a', true]]);
-  assert.deepEqual(dirs('git commit'), [['/base', true]]);
+test('[P7] 前面有 cd 算不準時，commit 不用 -C：擋下；用 -C 寫完整路徑就恢復判斷', () => {
+  const t = setup();
+  const r = t.run(`cd $WT; cd ${t.other} && git commit -q -m x`);
+  assert.equal(r.out.permissionDecision, 'deny', '前面任何一個算不準的 cd，後面的 commit 不去算它會不會影響');
+  assert.equal(t.records().at(-1).reason, 'commit-path-unknown');
+  const ok = t.run(`cd $WT; git -C ${t.other} commit -q -m x`);
+  assert.equal(ok.out.permissionDecision, undefined, ok.stdout);
 });
 
-test('[P6] 一個指令有兩個 commit，其中一個資料夾不是 repo：那個放行並留錯誤紀錄，另一個照常判斷（不因此整個放行）', () => {
-  const t = setup();
-  const notRepo = tmp('notrepo');
-  const r = t.run(`git -C ${notRepo} commit -q -m a; git -C ${t.wt} commit -q -m b`);
-  assert.equal(r.out.permissionDecision, 'deny', r.stdout);
-  assert.match(r.out.permissionDecisionReason, ADR);
-  assert.match(r.out.permissionDecisionReason, /提交的資料夾/);
-  const ok = t.run(`git -C ${notRepo} commit -q -m a; git -C ${t.wt} commit -q -m b`, { loads: [DM] });
-  assert.equal((ok.out.updatedInput.command.match(/--trailer 'Skill-Flow-Record: v1'/g) ?? []).length, 1, '只有讀得到的那個 commit 寫紀錄');
+test('[P7] parseCommitCommand 的資料夾：最外層字面路徑 cd、-C 完整路徑、cd 不帶參數', () => {
+  const dirOf = (command) => {
+    const o = parseCommitCommand(command, { cwd: os.tmpdir() }).ops.find((x) => x.kind === 'commit');
+    return [o.dir, o.problem];
+  };
+  const tmpDir = fs.realpathSync(os.tmpdir());
+  assert.deepEqual(dirOf(`cd ${tmpDir} && git commit`), [tmpDir, null]);
+  assert.deepEqual(dirOf(`cd ${tmpDir}; cd ${os.homedir()}; git commit`), [os.homedir(), null]);
+  assert.deepEqual(dirOf('cd; git commit'), [os.homedir(), null]);
+  assert.equal(dirOf('cd $X && git commit')[1], 'cd');
+  assert.equal(dirOf(`cd ${tmpDir}; cd -; git commit`)[1], 'cd');
+  assert.equal(dirOf(`pushd ${tmpDir} >/dev/null; git commit`)[1], 'cd');
+  assert.equal(dirOf(`if true; then cd ${tmpDir}; git commit; fi`)[1], 'nested');
+  assert.equal(dirOf(`git -C ${tmpDir} commit`)[1], null);
+  assert.equal(dirOf('git -C rel commit')[1], 'missing', '相對路徑相對於事件的目錄，算得出來；資料夾不存在才擋下');
 });

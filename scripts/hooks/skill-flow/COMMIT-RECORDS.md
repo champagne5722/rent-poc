@@ -46,7 +46,7 @@ reason 沒有空格，只用小寫英文與連字號。CI 可依 reason 決定�
 ## 不寫紀錄的情況
 
 - 檢查自身出錯、逾時、讀不到對照表或 git 資料：放行，不改寫指令，在 `.claude/skill-flow-loads/errors.jsonl` 留一筆錯誤紀錄。commit 上沒有 trailer。
-- 路徑認不出來（變數、命令替換、萬用字元、`cd -`、`--git-dir`、資料夾不存在）、包在 `bash -c`、`eval`、`xargs`、命令替換、餵給 shell 的 heredoc 裡、引號沒配對的 commit 指令：`enforce` 是 `true` 時擋下，不會產生 commit；不是 `true` 時放行，commit 照樣有 `Skill-Flow-Record` 與這個對話的 `Skill-Loaded`，沒有 `Skill-Flow-Pass`（程式不知道有哪些檔案）。使用者的 `[skip-flow]` 放行時也一樣，CI 仍會查受保護檔案。判斷紀錄的 `reason` 是 `commit-path-unknown`、`commit-wrapped`、`commit-unparsable`。包裝類裡的 commit 沒有地方插入 trailer，放行時完全沒有 `Skill-Flow-Record`。
+- 擋下的寫法（commit 在括號、迴圈、條件、函式、背景裡；前面有算不準的 cd；`-C` 的路徑算不出來；資料夾不存在；`--git-dir`、`--work-tree`；包在 `bash -c`、`eval`、`xargs`、命令替換、餵給 shell 的 heredoc 裡；引號沒配對）：`enforce` 是 `true` 時擋下，不會產生 commit；不是 `true` 時放行。放行時：commit 在括號、迴圈等裡面，或路徑認不出來（`commit-nested`、`commit-path-unknown`）的，commit 照樣有 `Skill-Flow-Record` 與這個對話的 `Skill-Loaded`，沒有 `Skill-Flow-Pass`（程式不知道有哪些檔案）。**包裝類、引號沒配對、保底（`commit-wrapped`、`commit-unparsable`、`commit-unrecognized`）放行時不寫紀錄**：沒有可以插入 `--trailer` 的 commit，指令原樣執行，commit 上沒有 `Skill-Flow-Record`。使用者的 `[skip-flow]` 放行時規則相同，CI 仍會查受保護檔案。判斷紀錄的 `reason` 是 `commit-nested`、`commit-path-unknown`、`commit-wrapped`、`commit-unparsable`、`commit-unrecognized`。
 - 擋下的 commit 不會產生，也就沒有 trailer。擋下與警告事件寫在 `.claude/skill-flow-loads/<session_id>.decisions.jsonl`（`type` 是 `commit-gate`）。
 
 ## 本機沒有指令後檢查
