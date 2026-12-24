@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/reui/official/ui/alert';
@@ -26,6 +26,8 @@ export interface FormNotice {
   link?: { label: string; href: string };
   /** 有值時畫出重試鈕（需要呼叫端給 onRetry）。 */
   retryLabel?: string;
+  /** 讀取中：不是錯誤，用一般樣式與 role=status（和資產頁的對話框同一個行為，#1255）。 */
+  pending?: boolean;
 }
 
 export interface FormDialogView {
@@ -63,6 +65,27 @@ export interface FormDialogTemplateProps {
   onValuesChange?: (values: FormValues) => void;
   /** 原因帶 retryLabel 時，按重試鈕要做的事（例如重讀這件資產的資料）。 */
   onRetry?: () => void;
+}
+
+/** 對話框的原因框：讀取中是一般狀態（role=status），其他原因是錯誤（官方 Alert 的 destructive，role=alert）。 */
+export function FormDialogNotice({ notice, onRetry, ref }: { notice: FormNotice; onRetry?: () => void; ref?: Ref<HTMLDivElement> }) {
+  return (
+    <Alert ref={ref} tabIndex={-1} role={notice.pending ? 'status' : 'alert'} variant={notice.pending ? 'default' : 'destructive'} className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <AlertDescription className="flex flex-col gap-1">
+        <p className="break-words">{notice.message}</p>
+        {notice.retryLabel && onRetry && (
+          <Button type="button" size="sm" variant="outline" className="self-start" onClick={onRetry}>
+            {notice.retryLabel}
+          </Button>
+        )}
+        {notice.link && (
+          <Link href={notice.link.href} className="font-medium underline underline-offset-4">
+            {notice.link.label}
+          </Link>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = false, closeHref, start, view, submit, cancel, onOpenChange, onValuesChange, onRetry }: FormDialogTemplateProps) {
@@ -160,23 +183,7 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
             onBlur={(name) => setErrors((prev) => recheckErrors(shown.groups, prev, name, shown.values))}
           />
           {shown.note && <FieldDescription>{shown.note}</FieldDescription>}
-          {shown.notice && (
-            <Alert ref={noticeRef} tabIndex={-1} variant="destructive" className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <AlertDescription className="flex flex-col gap-1">
-                <p className="break-words">{shown.notice.message}</p>
-                {shown.notice.retryLabel && onRetry && (
-                  <Button type="button" size="sm" variant="outline" className="self-start" onClick={onRetry}>
-                    {shown.notice.retryLabel}
-                  </Button>
-                )}
-                {shown.notice.link && (
-                  <Link href={shown.notice.link.href} className="font-medium underline underline-offset-4">
-                    {shown.notice.link.label}
-                  </Link>
-                )}
-              </AlertDescription>
-            </Alert>
-          )}
+          {shown.notice && <FormDialogNotice ref={noticeRef} notice={shown.notice} onRetry={onRetry} />}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">

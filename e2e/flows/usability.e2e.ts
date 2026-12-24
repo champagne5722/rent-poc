@@ -172,7 +172,7 @@ const TARGETS: Target[] = [
   { name: '我的待辦', path: '/', ...BACKOFFICE },
   { name: '我的待辦的摘要', path: '/', ...BACKOFFICE, openRow: /回覆詢問/ },
   // 案件列表換成官方外觀（#1392）：點一列直接進案件詳情，沒有側邊摘要，所以「新版案件列表的摘要」拿掉。
-  // 外框是官方的 sidebar-07，不是後台外框的浮起工作區卡片，所以不量後台外框的 L1 到 L3（frame）；官方外框的尺寸與捲動結構在下面的 officialShellViolations 量（OFFICIAL），官方外框的尺寸另在 case-list-official.e2e.ts 以 1280 與 1440 寬量
+  // 外框是官方的 sidebar-07，不是後台外框的浮起工作區卡片，所以不量後台外框的卡片邊距與捲軸寬度（workspace 模式）；在下面的 officialShellViolations 量官方外框的各元素尺寸，以及 official 模式的捲動結構（視窗不捲動、單一捲動區、頁首不動，e2e/helpers/frame.ts）（OFFICIAL），官方外框的尺寸另在 case-list-official.e2e.ts 以 1280 與 1440 寬量
   { name: '新版案件列表', path: '/cases', ...OFFICIAL },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },

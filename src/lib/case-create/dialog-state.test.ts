@@ -34,6 +34,15 @@ describe('新增案件的組合規則', () => {
     expect(failed).toMatchObject({ canSubmit: false, notice: { message: '讀取這件資產的資料失敗。請關閉後再試一次。' } });
   });
 
+  it('讀取中帶 pending（不是錯誤），讀取失敗與其他原因不帶', () => {
+    const waiting = createCaseFormView(loaded(), values('a1'), { pending: false, notice: null });
+    expect(waiting.notice).toMatchObject({ message: '正在讀取這件資產的資料。', pending: true });
+    const failed = createCaseFormView(loaded({ assetFacts: { id: 'a1', availableKinds: [], failed: true } }), values('a1'), { pending: false, notice: null, canRetry: true });
+    expect(failed.notice?.pending).toBeUndefined();
+    const blocked = createCaseFormView(loaded({ canCreate: false, assetFacts: { id: 'a1', availableKinds: ['lease'] } }), values('a1'), { pending: false, notice: null });
+    expect(blocked.notice?.pending).toBeUndefined();
+  });
+
   it('讀取這件資產的資料失敗：有重試鈕的入口寫「重新讀取」，原因不再要使用者關閉重開；原型沒有鈕，照舊請關閉後再試', () => {
     const data = loaded({ assetFacts: { id: 'a1', availableKinds: [], failed: true } });
     const withButton = createCaseFormView(data, values('a1'), { pending: false, notice: null, canRetry: true });

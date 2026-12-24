@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
-// 後台外框的捲動結構檢查（對齊 Linear，規格在 docs/ui/linear-parity.md 的「捲動結構」）。
-// 只看渲染後的 DOM 與 computed style，不依賴 class 名稱：工作區卡片是 <main> 地標，主要捲動區是卡片內最外層的寬捲動容器。
+// 外框的捲動結構檢查，有兩種模式（FrameMode）：後台外框（workspace，對齊 Linear，規格在 docs/ui/linear-parity.md 的「捲動結構」）與官方外框（official，#1392）。
+// 只看渲染後的 DOM 與 computed style，不依賴 class 名稱：workspace 模式的工作區卡片是 <main> 地標；official 模式的工作區從 [data-slot="sidebar-inset"] 量。主要捲動區都是工作區內最外層的寬捲動容器。
 // 回傳「規則 → 違規數」，規則名稱以 frame: 開頭，和可用性基準一起比對；基準全部是 0。
 
 /** 卡片離視窗邊的距離（Linear 量到 8px），容許 1px 的誤差。 */

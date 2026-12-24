@@ -3,7 +3,7 @@ import { Button } from '@/components/reui/ui/button';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Label } from '@/components/reui/ui/label';
 import type { BusinessOption } from '@/lib/case-create/businesses';
-import { createCaseNote } from '@/lib/case-create/dialog-state';
+import { createCaseNote, RETRY_LABEL } from '@/lib/case-create/dialog-state';
 import type { AssetChoice } from '@/lib/case-create/submit';
 import type { CreationBlockedNext } from '@/lib/property-case-entry';
 import type { NewCaseKind } from '@/lib/property-case-entry';
@@ -117,7 +117,7 @@ export default function CreateCaseForm({ fixedAsset, choices, selectedId, onSele
           <p className="break-words">{notice.message}</p>
           {notice.retry && (
             <Button type="button" size="sm" variant="outline" className="self-start" onClick={notice.retry}>
-              重新讀取
+              {RETRY_LABEL}
             </Button>
           )}
           {notice.next && (

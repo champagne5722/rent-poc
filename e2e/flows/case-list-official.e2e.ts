@@ -146,6 +146,7 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await page.getByRole('link', { name: '案件', exact: true }).first().click();
   await expect(page).toHaveURL(/\/cases$/);
   await expect(root).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '目前位置' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '案件', level: 1 })).toBeVisible();
 
   // 切換身分：側欄最上面那一格，和後台外框同一份身分與同一個切換動作（#1392）。
@@ -177,6 +178,7 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await expect(page2).toHaveURL(/\/cases$/);
   await expect(page2.getByRole('main')).toBeVisible();
   await expect(page2.getByRole('button', { name: '收合或展開側欄' }).first()).toBeVisible();
+  await expect(page2.getByRole('navigation', { name: '目前位置' })).toBeVisible();
   // 側欄最上面那一格換成新的身分，選單裡目前的身分也跟著換
   await expect(switcher).not.toHaveAttribute('aria-label', before ?? '');
   await switcher.click();

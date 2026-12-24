@@ -204,6 +204,7 @@ export function createCaseFormView(
       ? {
           message: shown.retry && !ctx.canRetry ? `${shown.message}請關閉後再試一次。` : shown.message,
           ...(shown.retry && ctx.canRetry ? { retryLabel: RETRY_LABEL } : {}),
+          ...(shown.pending ? { pending: true } : {}),
           ...(shown.next ? { link: { label: shown.next.label, href: linkOf(shown.next.href) } } : {}),
         }
       : null);
