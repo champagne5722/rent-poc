@@ -156,8 +156,8 @@ export const SUBLEASE_TEMPLATE_V2: ContractTemplate = { ...SUBLEASE_TEMPLATE, na
 /**
  * 住宅轉租契約書範本 v4（#1318）：附件一改成轉租公告的「租賃標的現況確認書」12 項，包租業、租賃住宅管理人員、承租人三方簽章
  * （master-lease-annex/sublease.ts），內容存在 `conditionAnnex`。條文不變。v3 以下的合約維持平台自訂的現況確認附件，內容與版面不變（ADR-0005）。
- * 還沒放進 template-registry 的登錄表：附件一的新填寫畫面完成前，新草稿不得綁 v4（綁了也填不完附件一）。
- * 「範本已登記、新草稿先不綁」的開關由 #1335 做在登錄表那一層；接上時把它放進 TEMPLATES.sublease 並標成不給新草稿綁。
+ * 已登錄在 template-registry 的 TEMPLATES.sublease，明確綁定它的合約照 v4 的附件一、檢查與 PDF。
+ * 附件一的新填寫畫面完成前，新草稿不綁 v4（template-registry 的 NEW_DRAFT_VERSION_CAP 上限 3）。
  */
 export const SUBLEASE_TEMPLATE_V4: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 4 };
 
