@@ -559,7 +559,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 |---|---|---|
 | 帳號 | `demo` | `verify` |
 | 密碼存放 | Secret Manager `demo-basic-auth-password` | 只在 Secret Manager `demo-verify-auth-password`（#1020 起不再有 GitHub secret） |
-| 誰用 | 使用者與示範對象 | CI 的 `acceptance` 工作（`demo-acceptance.yml`），用 Workload Identity Federation 登入後讀 `:latest` |
+| 誰用 | 使用者與示範對象 | CI 的 `acceptance` 工作（`demo-acceptance.yml`）與示範站走查（`demo-walkthrough.yml`，#1278），都用 Workload Identity Federation 登入後讀 `:latest` |
 
 - 驗證用的密碼由程式隨機產生，不寫進 repo、issue、PR 與任何紀錄。沒有人需要看到它。
 - `acceptance` 在 `deploy` 成功之後執行 `scripts/ci/demo-acceptance.mjs`：以 a.admin、haoju.admin、lin 三個示範帳號登入（驗證碼從 `/demo/otp` 取），檢查 a.admin 的案件列表與一件案件詳情、haoju.admin 的不動產詳情與刊登區、屋主 lin 的物件列表（#1091：必須看得到自己名下的示範物件，並能開啟一件物件的詳情）、下載一份已簽 PDF 並確認內容是 PDF、前台 `/rent/search` 的地圖載入完成。
@@ -575,7 +575,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
   - 畫面用字寫死在 `scripts/ci/demo-acceptance-lifecycle.mjs` 的 `UI`，`demo-acceptance-lifecycle.test.mjs` 對照 `src/` 的原始檔：畫面改字時測試先失敗，同步改 `UI`。
   - 委託終止與屋主推進修繕（#1188）：兩項用種子備好的驗收專用組織（`src/lib/demo-seed/mock-data/seed/acceptance-mandate.ts`），經畫面操作，讀回結果；步驟在 `scripts/ci/demo-acceptance-mandate.mjs`，畫面用字同樣有對照測試。組織是一家代管業者（管理員 `xu.manager@example.com`）與一位委託人（屋主，`su@example.com`），一般的名字，示範帳號看不到，也不碰示範代號的案件與使用者自己建立的資料。
     - 委託終止：業者管理員開自己名下生效中的委託管理案件，在概況按「終止委託」、填原因、確認；案件狀態讀回必須是 `terminated`。終止不能復原，每次驗收用掉一件，種子預設備 30 件。
-    - 屋主推進修繕：業者名下一件已終止委託之下的代管租賃案件，有 30 筆「已報修」的修繕。委託已經無效，業者不能代為處理，由屋主處理（修繕是委託管理合約的固定項目，正式路徑做不出「委託範圍不含修繕」，所以用「委託已經無效」這一種正式情形）。屋主登入，開自己的案件頁「點交與修繕」頁籤，開一筆修繕按「開始處理」並確認；屋主端與業者端讀到的同一筆修繕必須都是處理中。每次驗收用掉一筆。
+    - 屋主推進修繕：業者名下一件已終止委託之下的代管租賃案件，有 30 筆「已報修」的修繕。委託已經無效，業者不能代為處理，由屋主處理（修繕是委託管理合約的固定項目，正式路徑做不出「委託範圍不含修繕」，所以用「委託已經無效」這一種正式情形）。屋主登入，開自己的案件頁「點交與修繕」頁籤，開一筆修繕按「開始處理」並確認；屋主端與業者端讀到的同一筆修繕必須都是處理中。每次驗收用掉一筆。修繕清單一頁 20 筆、已處理的紀錄留在清單裡，目標可能落在後面的頁：找不到目標那一筆的「查看」按鈕時按「下一頁」，到最後一頁為止（#1419）；清單的排序、每頁筆數與篩選不為驗收調整。
     - 備好的資料用完，或驗收帳號還沒建（示範站還沒補），這兩項判失敗，不略過；失敗訊息寫出補資料的做法。補法：執行 `demo-backfill`（見「補示範資料」）。剩下不到下限時會自動補（#1340，見「驗收資料不會用完」）：補示範資料看「還能用的有幾件」（生效中的委託管理案件、狀態還是已報修的修繕），補到 `ACCEPTANCE_TERMINATION_COUNT` 與 `ACCEPTANCE_REPAIR_COUNT`（各 30）為止，不用先改數字；已用掉的案件不會補回，補的是新的租賃單位與新的報修。
 - 設計系統展示站（#1132）：`acceptance` 在點點簽項目之前，另外以示範站的平台營運者 `admin@example.com` 登入（和其他帳號一樣走 email 驗證碼，帳號由 `PLATFORM_OPERATOR_EMAILS` 指定），只看 `/settings/design-system`。順序：不帶參數開總覽、按頁首的「ReUI 預設」、確認頁面有 `[data-theme="reui"]`；逐頁開總覽、`/tokens`、`/components/button`、`/components/input`、`/templates/single`、`/templates/list`、`/templates/info`、`/templates/info?mode=guided`、`/compositions/shell`、`/compositions/list`、`/prototypes/cases`、`/prototypes/cases/case-1`、`/prototypes/case-owner-view`、`/prototypes/properties/new`、`/prototypes/cases/new`，每頁一項，必須回應成功、沒被導向登入、有 ReUI 主題、有 h1 或麵包屑、沒有「沒有權限」的提示；最後回到總覽（官方外框的頁沒有尺寸切換）、切回「Linear 尺寸」，確認 ReUI 主題消失。
   - 切換記在瀏覽器的 cookie（`ds-theme`）與網址參數 `theme`，所以逐頁開啟時網址不帶參數。
@@ -587,6 +587,21 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
   - 「前台租屋頁：公開租屋都標在地圖上」接在「前台租屋頁的地圖載入完成」之後（那一項照舊；它失敗時這一項跟著判失敗）。判定四條：示範組織的公開刊登有任何一間沒標在地圖上，判失敗並寫出幾間；頁面寫的「另有 N 間沒有標在地圖上」必須等於資料裡沒有位置的間數；地圖標示的間數（分開的標籤加上群組標籤「這裡有 N 間租屋」的數字）必須等於列表間數扣掉沒標位置的間數；頁面沒有任何公開租屋也判失敗。標籤畫出來要時間：每 0.25 秒數一次，數量符合就判定，最多等 10 秒，逾時的訊息寫出實際數到幾間。
   - 分辨示範組織與使用者自己建立的刊登：示範種子的刊登說明都以「示範資料，不是真實租屋。」開頭，使用者自己建立的刊登沒有這句。使用者自己建立的刊登沒標位置時不判失敗，只在摘要寫出間數。程式的常數 `DEMO_DESCRIPTION` 與種子的原始檔由 `demo-acceptance-map.test.mjs` 對照，種子改字時測試先失敗。
 - 第二組不影響第一組：服務沒有設定環境變數 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
+
+示範站走查（#1278）：`demo-walkthrough.yml` 對示範站走一次屋主自租，從登錄物件到雙方簽完，每一步留截圖。它不是部署後驗收，部署不會啟動它。
+
+- 啟動方式只有手動，而且只在 `demo` 分支：在 GitHub 的 Actions 頁籤執行 `demo-walkthrough`，分支選 `demo`，再選這次走到哪裡。不在本機下指令。在其他分支啟動，或 `demo` 分支缺 `GCP_PROJECT_ID` 時，workflow 明確失敗，不登入 GCP、不讀密碼。兩種走法：
+
+  | 選項 | 做什麼 | 指令 |
+  |---|---|---|
+  | 走到送簽前（第 1 到 6 步，不用點點簽額度）（預設） | 登錄物件到填完草稿，不送簽，不對點點簽發任何請求。第 7 到 9 步在摘要標成「這次沒有執行」 | `gh workflow run demo-walkthrough.yml --ref demo` |
+  | 九步全走（用 1 份點點簽額度） | 送簽一次，在點點簽沙盒簽完，走到案件生效 | `gh workflow run demo-walkthrough.yml --ref demo -f "until=九步全走（用 1 份點點簽額度）"` |
+
+- 點點簽沙盒的上限是往回算 24 小時 20 份，部署後驗收也用同一份額度。示範站只在送簽時建立點點簽的任務。一次執行最多送簽一次，任何失敗都不重送；額度用完時（點點簽回 403 `over_task_usage`，網站轉成 502），摘要把第 7 步標成「點點簽沙盒額度用完，不是產品的問題」，後面的步驟標成「這次沒有執行」，請等額度恢復後再跑。額度用完時這支 workflow 會顯示失敗（九步沒有走完），先看步驟摘要上的原因，不要當成產品壞了。
+- 登入 GCP 與讀驗證用密碼的做法和 `acceptance` 相同（部署用 service account）；另用同一個身分讀 Cloud Run 服務的映像標籤，記下每一步當時的版本。沒有新增 secret 或權限。
+- 每次新登錄一間名稱帶「測試」的物件與一位假承租人，email 只用 example.com。交付契約全文的日期填 4 天前，只限這次自己建的假資料，審閱期的規則不變。簽署在點點簽沙盒用 Quick Sign；地圖用真的圖資。結束前（含中途失敗）把自己那筆刊登下架；收拾沒跑完時，步驟摘要提醒人工到找租屋頁確認。
+- 成品（截圖與摘要）由這支 workflow 自己上傳，保存 3 天；`demo-acceptance.yml` 照舊不上傳成品（#1020）。審核台與找租屋頁是共用清單，截圖只拍自己那一列或那張卡。程式在 `e2e/walkthrough/self-rental.walk.ts` 與 `e2e/walkthrough/target-demo.ts`，檢查在 `scripts/ci/workflows-demo-walkthrough.test.mjs`。
+- 走到送簽前約 15 分鐘；九步全走約 20 到 30 分鐘。上限 70 分鐘。
 
 輪換驗證用的密碼（#1020）：在 GitHub 的 Actions 頁籤執行 `rotate-verify-password`，分支選 `demo`；或執行 `gh workflow run rotate-verify-password.yml --ref demo`。不在本機下指令。它依序做：
 
@@ -619,7 +634,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 
 **必須在 #1020 合併後、第一次推 demo 之前完成。** 沒做時，部署本身成功，但 `acceptance` 讀不到 secret 而失敗（不回滾部署）。
 
-`acceptance` 與輪換 workflow 都用部署用 service account（`DEPLOY_SA`，`rent-poc-deployer@<專案 ID>.iam.gserviceaccount.com`）登入。它對 `demo-verify-auth-password` 需要兩個權限，只限這個 secret，不給整個專案：
+`acceptance`、示範站走查（`demo-walkthrough.yml`）與輪換 workflow 都用部署用 service account（`DEPLOY_SA`，`rent-poc-deployer@<專案 ID>.iam.gserviceaccount.com`）登入。它對 `demo-verify-auth-password` 需要兩個權限，只限這個 secret，不給整個專案：
 
 | 角色 | 用途 |
 |---|---|
