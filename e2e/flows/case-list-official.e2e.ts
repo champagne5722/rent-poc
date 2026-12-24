@@ -141,7 +141,7 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   // 從 /cases 點到還沒換的頁（不動產，NAV_LABEL.properties），再點回來：兩邊都正常
   await page.getByRole('link', { name: '不動產', exact: true }).first().click();
   await expect(page).toHaveURL(/\/properties$/);
-  await expect(page.getByRole('button', { name: '收合或展開側欄' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: '目前位置' })).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.getByRole('link', { name: '案件', exact: true }).first().click();
   await expect(page).toHaveURL(/\/cases$/);
