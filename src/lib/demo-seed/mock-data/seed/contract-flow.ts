@@ -1,3 +1,4 @@
+import { ownerNameOf, refreshOwnerName } from '../../../contracts/owner-name';
 import { getContract, saveDraft, setDraftSigningMethod, setReviewDelivery } from '../../../contracts';
 import { sendContractForSigning, type ContractSendResult } from '../../../contracts/send';
 import { defaultFieldRect } from '../../../signature-layout';
@@ -6,7 +7,11 @@ import { loadContractRoutingFacts } from '../../../signature-routing/repository'
 import { getMandateItems } from '../../../mandate-schedule/repository';
 import { statusAnnexPageMap } from '../../../status-annex/server';
 import { signatureBlockLayout } from '../../../pdf-layout';
-import type { Contract, ContractFields, SignatureField } from '../../../types';
+import type { Contract, ContractFields, ManagementContractFields, SignatureField } from '../../../types';
+import { withCaseMemberTx } from '../../../case-store/member-tx';
+import { readMandatorContact, writeMandatorContact } from '../../../case-store/mandator-contact';
+import { MANDATOR_NOTICE_TEXT_VERSION, mandatorNoticeState, recordedMandatorChoice } from '../../../mandator-notice-choice';
+import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgTx } from '../../../pg/with-tx';
 import { sendingModuleOf, type SeedSigning } from './signing';
 
@@ -58,16 +63,58 @@ export async function signatureFieldsFor(tx: OrgTx, contract: Contract): Promise
 
 /** 選線上簽署（#1137：新草稿還沒選，送簽前一定要選），寫入欄位與簽名框，再記交付日（欄位一動資料庫會清掉交付日，所以交付日排最後）。 */
 export async function fillAndDeliver(s: SeedSigning, contractId: string, patch: Partial<ContractFields> | Record<string, unknown>, times: ContractTimes, at: Date): Promise<void> {
-  await s.inOrg(async (tx) => {
+  const management = await s.inOrg(async (tx) => {
     const current = await getContract(tx, contractId, 'update');
     if (!current) throw new FlowBlocked('合約不存在');
-    const fields = { ...current.fields, ...patch } as ContractFields;
+    // 屋主那一方的姓名和存檔 API 一樣重新帶入核對過的姓名（#1286），交付之後送簽才不會改到內容
+    const fields = await refreshOwnerName(tx, current, withMandatorChoiceOf(current, { ...current.fields, ...patch } as ContractFields), ownerNameOf(current));
     await setDraftSigningMethod(tx, contractId, 'online', at);
     await saveDraft(tx, contractId, { fields, signature_fields: current.signature_fields }, at);
     const withFields = (await getContract(tx, contractId))!;
     const signature_fields = await signatureFieldsFor(tx, withFields);
     await saveDraft(tx, contractId, { fields, signature_fields }, at);
-    if (times.deliveredOn) await setReviewDelivery(tx, contractId, times.deliveredOn);
+    return current.contract_type === 'management';
+  });
+  // 委託人本人選電子通知（#1321）：選完內容有變，交付日照規則清空，所以排在記錄交付日之前
+  if (management) await mandatorChoosesNotice(s, contractId, at);
+  if (times.deliveredOn) await s.inOrg((tx) => setReviewDelivery(tx, contractId, times.deliveredOn!));
+}
+
+/** 業者存檔不能動委託人的選擇：補丁的 managementTerms 整段蓋上去時，把草稿上委託人本人選的放回去。 */
+function withMandatorChoiceOf(current: Contract, fields: ContractFields): ContractFields {
+  if (current.contract_type !== 'management') return fields;
+  const kept = recordedMandatorChoice(current.fields as ManagementContractFields);
+  const next = fields as ManagementContractFields;
+  const { mandator: _dropped, ...notice } = next.managementTerms?.electronicNotice ?? {};
+  void _dropped;
+  return { ...next, managementTerms: { ...next.managementTerms, electronicNotice: kept ? { ...notice, mandator: kept } : notice } } as ContractFields;
+}
+
+/** 種子的委託人選擇：兩項都同意。 */
+const SEED_MANDATOR_NOTICE = { email: true, platform: true, textVersion: MANDATOR_NOTICE_TEXT_VERSION };
+
+/**
+ * 委託人本人選電子通知（#1321）。種子和網站一樣走委託人的入口（withCaseMemberTx 與 writeMandatorContact），
+ * 選的人是案件的委託人，時間是種子的時鐘。業者的交易寫不進去（migration 0462）。代辦帳號、舊範本與已選過的不動。
+ */
+export async function mandatorChoosesNotice(s: SeedSigning, contractId: string, at: Date): Promise<void> {
+  const found = await s.inOrg(async (tx) => {
+    const contract = await getContract(tx, contractId);
+    if (!contract || contract.contract_type !== 'management' || mandatorNoticeState(contract.fields as ManagementContractFields) !== 'pending') return null;
+    const { rows } = await tx.query<{ case_id: string; party_id: string }>(
+      `SELECT m.case_id, m.party_id FROM org.contracts c JOIN org.case_members m ON m.org_id = c.org_id AND m.case_id = c.case_id
+        WHERE c.id = $1 AND m.relation = 'mandator' AND m.valid_period @> now() ORDER BY m.id LIMIT 1`,
+      [contractId],
+    );
+    return rows[0] ?? null;
+  });
+  if (!found) return;
+  await withCaseMemberTx({ kind: 'party', userId: found.party_id, partyId: found.party_id, requestId: 'demo-seed' }, { caseId: found.case_id, action: 'management.fill_mandator_contact' }, async (tx) => {
+    await setSeedClock(tx, at);
+    const view = await readMandatorContact(tx);
+    if (!view) throw new FlowBlocked('委託人讀不到合約');
+    const result = await writeMandatorContact(tx, view.contact, SEED_MANDATOR_NOTICE);
+    if (!result.ok) throw new FlowBlocked('委託人選電子通知時合約已不是草稿');
   });
 }
 

@@ -27,7 +27,7 @@ import { PUT as putContract } from './[id]/route';
 import { GET as getPdf } from './[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
 import { POST as postContract } from './route';
-import { checkThenSend } from './send-check-test-kit';
+import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // 包租契約書與附件二（#855，ADR-0112 決議 4、5）：同一個動作送出，兩份都完成案件才生效。接縫是 route handler 的 response。
 
@@ -66,7 +66,7 @@ beforeEach(async () => {
 });
 
 /** 填完的包租草稿：欄位、三份附件、指派與契約本文的簽名框。 */
-async function readyDraft(): Promise<{ id: string; caseId: string }> {
+async function readyDraft(signingMethod: 'online' | null = 'online'): Promise<{ id: string; caseId: string }> {
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: OWNER, roster: roster('sole', [row('王○明', '0001', null, true)]) });
   const created = await postContract(req('POST', { property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId }));
   expect(created.status).toBe(201);
@@ -79,7 +79,7 @@ async function readyDraft(): Promise<{ id: string; caseId: string }> {
   const put = await putContract(
     req('PUT', {
       fields: { startDate: '2027-01-01', endDate: '2029-12-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES },
-      signing_method: 'online',
+      ...(signingMethod ? { signing_method: signingMethod } : {}),
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
         { id: 'b', signer: 'party_b', ...box, y: 0.3 },
@@ -124,14 +124,16 @@ describe('線上簽署', () => {
     expect(done.documents[0]).toMatchObject({ id: consent.id, status: 'completed' });
   });
 
-  it('缺立約日或附件：兩份都不送', async () => {
+  it('範本 v5 線上簽署不要求立約日：沒填也送得出去，附件二寫租賃雙方完成電子簽署之日（#1315）', async () => {
     const { id, caseId } = await readyDraft();
     expect((await putContract(req('PUT', { fields: { contractDate: '' } }), params({ id }))).status).toBe(200);
-    // 送簽前檢查 API 與送簽一致（#1116）
-    const { res } = await checkThenSend(id);
-    expect(res.status).toBe(400);
-    expect((await json(res)).error).toContain('立約日');
-    expect((await detailOf(caseId)).case.state).toBe('draft');
+    await sendOk(id);
+    const consent = (await detailOf(caseId)).documents![0];
+    expect(consent.status).toBe('signing');
+    const stored = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) =>
+      (await tx.query<{ field_values: Record<string, unknown> }>('SELECT field_values FROM org.documents WHERE id = $1', [consent.id])).rows[0].field_values,
+    );
+    expect(stored).toMatchObject({ templateVersion: 2, signingMethod: 'online', masterLeaseContractDate: null });
   });
 
   it('一次送出兩份，附件二只有出租人簽；契約書先完成時案件仍在簽署中，附件二完成才生效', async () => {
@@ -175,7 +177,29 @@ describe('線上簽署', () => {
   });
 });
 
+describe('還沒選簽署方式（#1137、#1315）', () => {
+  it('不要求立約日：送簽前還差只有選簽署方式', async () => {
+    const { id } = await readyDraft(null);
+    expect((await putContract(req('PUT', { fields: { contractDate: '' } }), params({ id }))).status).toBe(200);
+    const check = await checkSend(id);
+    expect(check.method).toBeNull();
+    expect(check.reasons.map((r) => r.field ?? r.code)).not.toContain('立約日');
+    expect(check.reasons[0]?.code).toBe('signing_method_required');
+    expect(check.reasons.map((r) => r.code)).not.toContain('consent_not_sendable');
+    expect(check.reasons).toHaveLength(1);
+  });
+});
+
 describe('紙本簽署', () => {
+  it('缺立約日：兩份都不送（#1315：範本 v5 只有紙本要填）', async () => {
+    const { id, caseId } = await readyDraft();
+    expect((await putContract(req('PUT', { fields: { contractDate: '' } }), params({ id }))).status).toBe(200);
+    const { res } = await checkThenSend(id, 'paper');
+    expect(res.status).toBe(400);
+    expect((await json(res)).error).toContain('立約日');
+    expect((await detailOf(caseId)).case.state).toBe('draft');
+  });
+
   it('附件二接在契約書後面一起列印，沒有自己的簽署任務，跟著契約書一起完成', async () => {
     const { id, caseId } = await readyDraft();
     const online = await PDFDocument.load(new Uint8Array(await (await getPdf(req('GET'), params({ id }))).arrayBuffer()));

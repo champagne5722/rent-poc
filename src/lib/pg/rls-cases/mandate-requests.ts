@@ -355,7 +355,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
   'registry.notify_mandator_fill_contact': {
     probe: null,
-    reason: `業者組織專用，呼叫者必須在組織脈絡內（營運者與沒有組織的脈絡 42501）。案件必須是呼叫者組織的委託管理案件，別的組織、屋主、不存在的案件、沒有來源申請，一律回 not_found，與案件不存在相同。代辦申請回 proxy_owner，合約不是草稿或三項都已填回 not_needed。同一個案件只通知一次，由 org.notifications 的唯一鍵 notifications_mandator_fill_once 保證。${NO_OBJECT_ID}`,
+    reason: `業者組織專用，呼叫者必須在組織脈絡內（營運者與沒有組織的脈絡 42501）。案件必須是呼叫者組織的委託管理案件，別的組織、屋主、不存在的案件、沒有來源申請，一律回 not_found，與案件不存在相同。代辦申請回 proxy_owner，合約不是草稿、或三項都已填而且委託人已選電子通知（範本 v3 起，#1321）回 not_needed。第一則由 org.notifications 的唯一鍵 notifications_mandator_fill_once 保證只有一則；屋主讀過還沒處理時再呼叫寫一則 mandate.fill_contact_again，沒讀的再通知只有一則（唯一鍵 notifications_mandator_fill_again_unread，migration 0462）。${NO_OBJECT_ID}`,
     disclosure: {
       kind: 'none',
       reason:

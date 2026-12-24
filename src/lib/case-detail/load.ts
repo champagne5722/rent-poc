@@ -18,6 +18,7 @@ import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '.
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { getSubleaseOwnerNoticeStatus, type SubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
 import { lessorNoticeItemWords, lessorNoticeView } from './lessor-notice';
+import { memberFactsOf } from './member-facts';
 import { getConsentDeliveryStatus } from '../sublease-consent-delivery/reads';
 import { consentDeliveryView } from './consent-delivery';
 import { missingFieldsForSendOf } from '../contract-types';
@@ -31,6 +32,7 @@ import { statusPresentation } from '../status-presentation';
 import { CO_OWNER_GAP_TEXT, coOwnerGapOf, ownerCaseConsentMode } from './co-owner-consent';
 import { caseNameOf, deriveDetailParts } from './derive';
 import { mandateEndFact, mandateEndView } from './mandate-end';
+import { caseDetailNextStep, memberNextStep } from './next-step';
 import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
 import { documentNameOfBound } from '../contract-clauses';
 import { memberReadsContractDoc } from '../contract-doc/member-view';
@@ -214,20 +216,6 @@ const MEMBER_STEP: Record<CaseRecord['state'], SpineStep> = {
   expired: 'ended',
   aborted: 'ended',
 };
-
-function nextStepOf(state: CaseRecord['state'], step: SpineStep, waiting: readonly string[], items: readonly CaseDetailItem[]): CaseDetailView['nextStep'] {
-  if (state === 'aborted') return { headline: '案件已放棄', owner: null, tone: 'neutral' };
-  if (waiting.length > 0) return { headline: `等${waiting.join('、')}生效`, owner: null, tone: 'warning' };
-  if (state === 'active') return { headline: '生效中，沒有待處理的項目', owner: null, tone: 'success' };
-  if (step === 'ended') return { headline: '案件已結束', owner: null, tone: 'neutral' };
-  const open = items.find((i) => i.status !== 'done' && i.next);
-  return open ? { headline: `${open.title}：${open.next}`, owner: null, tone: 'progress' } : { headline: '沒有待處理的項目', owner: null, tone: 'neutral' };
-}
-
-/** 委託管理與委託租賃結束後的「下一步」一行（#1044）：已到期與已終止各寫自己的說法，不用泛稱的「案件已結束」。 */
-function mandateNextStep(phase: 'expired' | 'terminated'): CaseDetailView['nextStep'] {
-  return { headline: phase === 'expired' ? '委託已到期，案件已結束' : '委託已終止，案件已結束', owner: null, tone: 'neutral' };
-}
 
 /**
  * 草稿案件的待辦期限（#900）：和「我的待辦」同一個函式（draftDeadline）。
@@ -433,7 +421,6 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const canAddCoLessee = isHost && record.kind === 'lease' && can?.addCoLessee === true;
   const kind = record.caseKind as CaseKind;
   const definition = BUSINESS_DEFINITIONS[kind];
-  const seatTitle = (relation: string) => definition.seats.find((s) => s.relation === relation)?.title;
   const state = statusPresentation('case', record.state);
   const period = record.termStart && record.termEnd ? [{ label: '期間', value: `${record.termStart} 至 ${record.termEnd}` }] : [];
   const created = { label: '建立時間', value: taipeiDateOf(new Date(record.createdAt)) };
@@ -442,10 +429,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     { label: '案件種類', value: caseNameOf(kind) },
     { label: '物件', value: record.title },
     { label: '主辦', value: host },
-    ...members.flatMap((m) => {
-      const title = seatTitle(m.relation);
-      return title && (!isHost || (m.relation !== 'lessor' && m.relation !== 'practitioner')) ? [{ label: title, value: m.displayName }] : [];
-    }),
+    ...memberFactsOf(kind, members.map((m) => ({ relation: m.relation, name: m.displayName })), isHost),
     ...period,
   ];
 
@@ -468,7 +452,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       step,
       stepNumber: SPINE_STEPS.indexOf(step) + 1,
       host,
-      nextStep: { headline: `案件${state.label}，文件項目由主辦組織處理`, owner: null, tone: state.tone },
+      nextStep: memberNextStep(record.state),
       prerequisites: [],
       progress: { done: 0, total: 0 },
       signingItems: [],
@@ -559,7 +543,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     step: parts.step,
     stepNumber: parts.stepNumber,
     host,
-    nextStep: mandate && mandate.phase !== 'active' ? mandateNextStep(mandate.phase) : nextStepOf(record.state, parts.step, parts.waiting, signingItems),
+    nextStep: caseDetailNextStep({ kind, state: record.state, step: parts.step, waiting: parts.waiting, items: signingItems }),
     prerequisites,
     progress: parts.progress,
     signingItems,

@@ -1,4 +1,5 @@
 import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
+import { copyContractAsDraft } from '@/lib/contracts/repository';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
@@ -574,12 +575,64 @@ describe('notify_mandator_fill_contact：擬約後通知屋主填三項資料（
     expect(await fillNotices()).toHaveLength(1);
   });
 
-  it('屋主已讀之後再呼叫，仍不重發', async () => {
+  it('屋主讀過還沒處理：業者能再通知一次（#1321，mandate.fill_contact_again）；還沒讀的不重發', async () => {
     const m = await seedMandate();
+    const kinds = () => asOwnerOrg(async (tx) => (await tx.query<{ kind: string; title: string }>(`SELECT kind, title FROM org.notifications WHERE link_path = $1 ORDER BY id`, [`/owner/cases/${m.mandateCase}`])).rows);
+    const readAll = () => asOwnerOrg((tx) => tx.query(`UPDATE org.notifications SET read_at = now(), read_by_party_id = $1 WHERE link_path = $2`, [ownerParty, `/owner/cases/${m.mandateCase}`]));
     expect(await notify(asPractice, m.mandateCase)).toBe('notified');
-    await asOwnerOrg((tx) => tx.query(`UPDATE org.notifications SET read_at = now(), read_by_party_id = $1 WHERE kind = 'mandate.fill_contact'`, [ownerParty]));
+    expect(await notify(asPractice, m.mandateCase)).toBe('already_notified');
+    await readAll();
+    expect(await notify(asPractice, m.mandateCase)).toBe('notified');
     expect(await notify(asPractice, m.mandateCase)).toBe('already_notified');
     expect(await fillNotices()).toHaveLength(1);
+    expect(await kinds()).toEqual([
+      { kind: 'mandate.fill_contact', title: '請填寫委託人資料' },
+      { kind: 'mandate.fill_contact_again', title: '代管業者再次請你填寫委託人資料' },
+    ]);
+  });
+
+  it('三項都填了，但範本 v3 起委託人還沒選電子通知：照樣通知；委託人本人選過才不用（#1321）', async () => {
+    const m = await seedMandate();
+    await owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
+      try {
+        await db.query(`UPDATE org.contracts SET fields = jsonb_build_object('templateVersion', 6, 'mandatorContact', $2::jsonb) WHERE id = $1`, [m.contractId, JSON.stringify(FILLED)]);
+        await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now() - interval '1 day', NULL, '[)'))`, [newUlid(), practiceOrg, m.mandateCase, ownerParty]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    const choose = (run: <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>) =>
+      run((tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{managementTerms}', '{"electronicNotice":{"mandator":{"email":true,"platform":false,"textVersion":1}}}'::jsonb) WHERE id = $1`, [m.contractId]));
+    // 業者代選：資料庫擋下
+    expect((await failure(() => choose(asPractice)))?.code).toBe('42501');
+    expect(await notify(asPractice, m.mandateCase)).toBe('notified');
+    // 委託人本人（party 脈絡切到案件所在的組織，與 withCaseMemberTx 相同）
+    const asMandator = <T,>(fn: (tx: OrgTx) => Promise<T>) =>
+      withTx({ kind: 'party', partyId: ownerParty }, async (tx) => {
+        await tx.query("SELECT set_config('app.org_id', $1, true)", [practiceOrg]);
+        return fn(tx as unknown as OrgTx);
+      });
+    expect(await failure(() => choose(asMandator))).toBeNull();
+    const stored = await asPractice(async (tx) => (await tx.query<{ v: Record<string, unknown> }>(`SELECT fields #> '{managementTerms,electronicNotice,mandator}' AS v FROM org.contracts WHERE id = $1`, [m.contractId])).rows[0].v);
+    expect(stored).toMatchObject({ email: true, platform: false, textVersion: 1, partyId: ownerParty });
+    expect(typeof stored.chosenAt).toBe('string');
+    expect(await notify(asPractice, m.mandateCase)).toBe('not_needed');
+
+    // 換委託人：原委託人的成員資格結束、另一位成為委託人，草稿上原委託人的選擇清掉
+    const other = newUlid();
+    await owner(async () => {
+      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'next-mandator@example.com', '新委託人')`, [other]);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
+      try {
+        await db.query(`UPDATE org.case_members SET valid_period = tstzrange(lower(valid_period), now(), '[)') WHERE case_id = $1 AND party_id = $2`, [m.mandateCase, ownerParty]);
+        await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now(), NULL, '[)'))`, [newUlid(), practiceOrg, m.mandateCase, other]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    const cleared = await asPractice(async (tx) => (await tx.query<{ v: unknown }>(`SELECT fields #> '{managementTerms,electronicNotice,mandator}' AS v FROM org.contracts WHERE id = $1`, [m.contractId])).rows[0].v);
+    expect(cleared).toBeNull();
   });
 
   it('資料庫的唯一鍵擋住同一個案件的第二則（不靠函式的檢查）', async () => {
@@ -652,5 +705,42 @@ describe('notify_mandator_fill_contact：擬約後通知屋主填三項資料（
     const m = await seedMandate();
     const e = await failure(() => withTx({ kind: 'party', partyId: practiceParty }, (tx) => tx.query('SELECT * FROM registry.notify_mandator_fill_contact($1, $2)', [m.mandateCase, newUlid()])));
     expect(e?.code).toBe('42501');
+  });
+});
+
+describe('委託人的電子通知同意：複製為新草稿（#1321）', () => {
+  const PATH = '{managementTerms,electronicNotice,mandator}';
+  async function chosenDraft() {
+    const m = await seedMandate();
+    await owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
+      try {
+        await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now() - interval '1 day', NULL, '[)'))`, [newUlid(), practiceOrg, m.mandateCase, ownerParty]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    await withTx({ kind: 'party', partyId: ownerParty }, async (tx) => {
+      await tx.query("SELECT set_config('app.org_id', $1, true)", [practiceOrg]);
+      await tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{managementTerms}', '{"electronicNotice":{"mandator":{"email":true,"platform":false,"textVersion":1}}}'::jsonb) WHERE id = $1`, [m.contractId]);
+    });
+    return m;
+  }
+  const stored = (contractId: string) => asPractice(async (tx) => (await tx.query<{ v: unknown }>(`SELECT fields #> '${PATH}' AS v FROM org.contracts WHERE id = $1`, [contractId])).rows[0].v);
+  const copyAfter = async (contractId: string, status: 'voided' | 'declined') => {
+    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = $2 WHERE id = $1`, [contractId, status]));
+    return asPractice(async (tx) => (await copyContractAsDraft(tx, contractId))!);
+  };
+
+  it('撤回後修約（記衍生自）：委託人的選擇原樣帶過來', async () => {
+    const m = await chosenDraft();
+    const original = await stored(m.contractId);
+    expect(original).toMatchObject({ partyId: ownerParty });
+    expect(await stored(await copyAfter(m.contractId, 'voided'))).toEqual(original);
+  });
+
+  it('拒簽後複製（不記衍生自）：委託人的選擇拿掉，要委託人重選', async () => {
+    const m = await chosenDraft();
+    expect(await stored(await copyAfter(m.contractId, 'declined'))).toBeNull();
   });
 });

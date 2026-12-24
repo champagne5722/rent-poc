@@ -12,8 +12,10 @@ import {
 } from '@/lib/contracts';
 import { resolveAnnexInput } from '@/lib/contracts/equipment-annex';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
-import { selfManagedLessorOf } from '@/lib/contracts/self-managed-lessor';
+import { ownerNameOf, refreshOwnerName } from '@/lib/contracts/owner-name';
+import { selfManagedLessorEmailOf } from '@/lib/contracts/self-managed-lessor';
 import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
+import { withPlatformParties } from '@/lib/contracts/platform-parties';
 import { lockedPartyRolesOf } from '@/lib/contract-locked-parties';
 import { partyOf, withParty } from '@/lib/contract-types';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
@@ -46,8 +48,8 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
     // 乙方在案件更正過 email 時也帶入更正後的（#1268），編輯畫面才和預覽、送簽的相同
     const contract =
       found && found.status === 'draft' && found.contract_type === 'management'
-        ? { ...found, fields: await withProxyMandatorContact(tx, id, found.fields) }
-        : found && (await withCorrectedTenantEmail(tx, found));
+        ? await withPlatformParties(tx, { ...found, fields: await withProxyMandatorContact(tx, id, found.fields) })
+        : found && (await withPlatformParties(tx, found));
     return contract ? { contract, relations: await getContractRelations(tx, contract) } : null;
   });
   if (!read.ok) return read.response;
@@ -64,7 +66,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
   const body = await readJson(request);
-  return inOrgTxAs(async (tx, rc) => {
+  return inOrgTxAs(async (tx) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     // 鎖住這一列再讀：狀態檢查和寫入之間，送簽不能插進來
     const contract = await getContract(tx, id, 'update');
@@ -138,19 +140,17 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     for (const role of lockedRoles) {
       fields = withParty({ contract_type: contract.contract_type, fields }, role, partyOf(contract, role));
     }
-    // 屋主自營租賃的出租人（#1125）：建立時已帶入。出租人空白的既有草稿在存檔時補帶入，使用者已填的值不蓋掉
+    // 屋主自營租賃的出租人 Email（#1125）：建立時已帶入。Email 空白的既有草稿在存檔時補帶入，使用者已填的值不蓋掉
     if (contract.contract_type === 'lease' && caseId !== null && routing.ok && routing.facts.documentType === 'lease' && routing.facts.caseKind === 'lease' && routing.facts.businessType === 'self_managed') {
       const lessor = partyOf({ contract_type: contract.contract_type, fields }, 'party_a');
-      if (!lessor.name.trim() || !lessor.email.trim()) {
-        const platform = await selfManagedLessorOf(tx, rc.orgId, caseId);
-        if (platform) {
-          fields = withParty({ contract_type: contract.contract_type, fields }, 'party_a', {
-            name: lessor.name.trim() ? lessor.name : platform.name,
-            email: lessor.email.trim() ? lessor.email : platform.email,
-          });
-        }
+      if (!lessor.email.trim()) {
+        const email = await selfManagedLessorEmailOf(tx, caseId);
+        if (email) fields = withParty({ contract_type: contract.contract_type, fields }, 'party_a', { name: lessor.name, email });
       }
     }
+    // 屋主那一方的姓名（#1286）：每次存檔重新帶入核對過的姓名，請求裡的值一律丟掉（取代 #1125「使用者已填的姓名不蓋掉」）。
+    // 沒有可用的姓名時保留原本存的姓名，送簽前檢查會擋下
+    fields = await refreshOwnerName(tx, contract, fields, ownerNameOf(contract));
     if (contract.contract_type === 'sublease') {
       const locked = fields as unknown as Record<string, unknown>;
       const stored = contract.fields as unknown as Record<string, unknown>;
@@ -164,8 +164,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     // 乙方在案件更正過 email 時帶入更正後的（#1268）
     fields = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
     // 仲介成交：不動產說明書由這兩位當事人簽（經紀業條例第 23 條第 2 項、第 24 條第 1 項），送簽之後契約不能換成別人。
-    // 更正 email 是同一個人，所以存著的那一份也先帶入更正後的再比
-    if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged((await withCorrectedTenantEmail(tx, contract)).fields, fields as typeof contract.fields)) {
+    // 更正 email 與帶入核對過的姓名是同一個人，所以存著的那一份也先帶入再比
+    if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged((await withPlatformParties(tx, contract)).fields, fields as typeof contract.fields)) {
       const disclosure = await currentDocument(tx, caseId, 'property_disclosure');
       if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
       if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');

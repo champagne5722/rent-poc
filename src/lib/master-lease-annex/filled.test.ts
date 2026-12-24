@@ -21,18 +21,20 @@ const base = {
   payDay: 5,
 } as MasterLeaseContractFields;
 const missing = (fields: Partial<MasterLeaseContractFields>) => definition.missingFieldsForSend({ ...base, ...fields } as never);
+const missingWith = (fields: Partial<MasterLeaseContractFields>, signingMethod: 'online' | 'paper' | undefined) => definition.missingFieldsForSend({ ...base, ...fields } as never, { signingMethod });
 
 describe('包租契約書 v4 的送簽檢核', () => {
-  it('新建的包租合約用 v4，附件一與附件三是空的', () => {
-    expect(base).toMatchObject({ templateVersion: 4, contractDate: '' });
-    const issues = missing({}).join('、');
+  it('範本 v4 的草稿：立約日一律要填，附件一與附件三是空的', () => {
+    const issues = missing({ templateVersion: 4 }).join('、');
     expect(issues).toContain('立約日');
+    for (const signingMethod of ['online', 'paper'] as const) expect(missingWith({ templateVersion: 4 }, signingMethod)).toContain('立約日');
     expect(issues).toContain('現況確認書第 5 項');
     expect(issues).toContain('附件三請至少填一項');
   });
 
   it('立約日、附件一與附件三都填完：能送簽', () => {
-    expect(missing(FILLED_MASTER_ANNEXES)).toEqual([]);
+    expect(missing({ ...FILLED_MASTER_ANNEXES, templateVersion: 4 })).toEqual([]);
+    expect(missingWith(FILLED_MASTER_ANNEXES, 'paper')).toEqual([]);
   });
 
   it('附件二由契約帶出，契約缺的不重複列；一部轉租沒有位置說明時列出附件二的缺漏', () => {
@@ -42,5 +44,21 @@ describe('包租契約書 v4 的送簽檢核', () => {
 
   it('綁 v3 的舊草稿不檢查附件', () => {
     expect(missing({ templateVersion: 3, contractDate: undefined, conditionAnnex: undefined, repairAnnex: undefined })).toEqual([]);
+  });
+});
+
+describe('包租契約書 v5 的立約日（#1315）', () => {
+  it('新建的包租合約用 v5，立約日是空的', () => expect(base).toMatchObject({ templateVersion: 5, contractDate: '' }));
+
+  it('線上簽署：不要求立約日，也不列為缺項；附件二也不要求', () => {
+    expect(missingWith({ ...FILLED_MASTER_ANNEXES, contractDate: '' }, 'online')).toEqual([]);
+  });
+
+  it('還沒選簽署方式：不要求立約日（#1137）', () => {
+    expect(missingWith({ ...FILLED_MASTER_ANNEXES, contractDate: '' }, undefined)).toEqual([]);
+  });
+
+  it('紙本簽署：沒填立約日時列為缺項', () => {
+    expect(missingWith({ ...FILLED_MASTER_ANNEXES, contractDate: '' }, 'paper')).toEqual(['立約日']);
   });
 });

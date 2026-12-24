@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importSpecifiers } from './import-graph.mjs';
-import { CODE, DOCS, FULL_USABILITY_STEP, HARNESS, UI_EXCEPT, classifyPath, classifyPaths, decidePullRequest, findEvidence, isFullUsabilityRun, isUiOnly, isUiPath, isUiRun, judgeRunJobs, plan, summarize } from './plan.mjs';
+import { CODE, DOCS, FULL_USABILITY_STEP, HARNESS, UI_EXCEPT, classifyPath, classifyPaths, decidePullRequest, findEvidence, isFullUsabilityRun, isUiOnly, isUiPath, isUiRun, judgeRunJobs, parseTestedMerge, plan, summarize } from './plan.mjs';
 
 const repo = 'o/r';
 const job = (name, conclusion) => ({ name, conclusion });
@@ -27,7 +27,7 @@ function fakeApi({ commits, runs }) {
       return { tree: { sha: c.tree }, parents: (c.parents ?? []).map((sha) => ({ sha })) };
     }
     m = path.match(/workflows\/ci-deploy\.yml\/runs\?head_sha=(\w+)/);
-    if (m) return { workflow_runs: (runs[m[1]] ?? []).map((r) => ({ id: r.id, head_repository: { full_name: r.repo ?? repo } })) };
+    if (m) return { workflow_runs: (runs[m[1]] ?? []).map((r) => ({ id: r.id, event: r.event, display_title: r.title, head_repository: { full_name: r.repo ?? repo } })) };
     m = path.match(/actions\/runs\/(\d+)\/jobs/);
     if (m) {
       const all = Object.values(runs).flat();
@@ -542,4 +542,126 @@ test('輸出的理由只有一行：查詢失敗的訊息含換行時，寫入 $
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// #1360：PR 的 run 測的是 GitHub 產生的合併 commit，標題記著它。推 dev 時用它的 tree 比。
+const MERGE_X = 'a'.repeat(40);
+const prTitle = (sha = MERGE_X, rest = '改了一些東西') => `[merge:${sha}] ${rest}`;
+// M 是推 dev 的合併 commit（tree T，parents D 與 H）。H 落後 dev，所以 H 自己的 tree 和 T 不同。
+// X 是 PR 的 run 測的合併 commit，parents 是當時的 dev 與 H。
+const testedMergeApi = ({ xTree = 'T', xParents = ['D', 'H'], runs, withX = true } = {}) =>
+  fakeApi({
+    commits: { M: { tree: 'T', parents: ['D', 'H'] }, D: { tree: 'T0' }, H: { tree: 'TH' }, ...(withX ? { [MERGE_X]: { tree: xTree, parents: xParents } } : {}) },
+    runs: { H: runs ?? [{ id: 1, event: 'pull_request', title: prTitle(), jobs: tested }] },
+  });
+
+test('#1360 標題格式：只認開頭固定前綴加 40 碼小寫十六進位', () => {
+  assert.equal(parseTestedMerge(prTitle()), MERGE_X);
+  assert.equal(parseTestedMerge(`[merge:${'0123456789abcdef'.repeat(2)}01234567] x`), '0123456789abcdef'.repeat(2) + '01234567');
+  for (const bad of [undefined, null, '', 'x', `[merge:${'a'.repeat(39)}] x`, `[merge:${'a'.repeat(41)}] x`, `[merge:${'A'.repeat(40)}] x`, ` [merge:${MERGE_X}] x`, `[merge:${MERGE_X}]x`, `[merge:${MERGE_X}]`, `PR 標題 [merge:${MERGE_X}] x`, `[merge:${'g'.repeat(40)}] x`]) {
+    assert.equal(parseTestedMerge(bad), null, String(bad));
+  }
+  // PR 標題是別人寫的：標題裡再放一個前綴，只取開頭那個
+  assert.equal(parseTestedMerge(prTitle(MERGE_X, `[merge:${'b'.repeat(40)}] 假的`)), MERGE_X);
+});
+
+test('#1360 PR head 落後，但測過的合併 commit 和這次 tree 相同：沿用', async () => {
+  const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'dev' }, api: testedMergeApi() });
+  assert.deepEqual([r.static, r.test, r.image, r.reuse], [false, false, true, true]);
+  assert.match(r.reason, new RegExp(MERGE_X));
+  assert.match(r.reason, /run 1/);
+});
+
+test('#1360 測過的合併 commit 的 tree 不同（dev 在 PR 檢查後前進）：跑全部', async () => {
+  const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'dev' }, api: testedMergeApi({ xTree: 'T2' }) });
+  assert.deepEqual([r.static, r.test, r.reuse], [true, true, false]);
+});
+
+test('#1360 讀不到測過的合併 commit：跑全部', async () => {
+  const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'dev' }, api: testedMergeApi({ withX: false }) });
+  assert.deepEqual([r.static, r.test, r.reuse], [true, true, false]);
+});
+
+test('#1360 測過的合併 commit 的 parents 不含這次的第二個 parent：不算（標題被寫成別的 commit）', async () => {
+  for (const xParents of [['D', 'Z'], ['D'], []]) {
+    const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'dev' }, api: testedMergeApi({ xParents }) });
+    assert.deepEqual([r.static, r.test, r.reuse], [true, true, false], JSON.stringify(xParents));
+  }
+});
+
+test('#1360 PR 的 run 沒有真的跑過測試（draft、只改文件、check 失敗）：跑全部', async () => {
+  for (const jobs of [skippedDraft, docsOnly, tested.map((j) => (j.name === 'check' ? job('check', 'failure') : j))]) {
+    const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'dev' }, api: testedMergeApi({ runs: [{ id: 1, event: 'pull_request', title: prTitle(), jobs }] }) });
+    assert.deepEqual([r.static, r.test, r.reuse], [true, true, false]);
+  }
+});
+
+test('#1360 來自 fork 的 run、這次自己的 run、不是 pull_request 的 run、標題格式不符的 run 都不算', async () => {
+  const bad = [
+    { id: 1, event: 'pull_request', title: prTitle(), jobs: tested, repo: 'x/fork' },
+    { id: 999, event: 'pull_request', title: prTitle(), jobs: tested },
+    { id: 3, event: 'push', title: prTitle(), jobs: tested },
+    { id: 4, event: 'pull_request', title: '一般的 PR 標題', jobs: tested },
+    { id: 5, event: 'pull_request', title: `PR 標題裡寫 [merge:${MERGE_X}] 不算`, jobs: tested },
+  ];
+  for (const run of bad) {
+    const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'dev' }, api: testedMergeApi({ runs: [run] }) });
+    assert.deepEqual([r.static, r.test, r.reuse], [true, true, false], String(run.id));
+  }
+});
+
+test('#1360 同一個 head 有多個 run：第一個不符，後面符合的仍沿用；查合併 commit 失敗的那個跳過', async () => {
+  const other = 'b'.repeat(40);
+  const api = testedMergeApi({ runs: [
+    { id: 1, event: 'pull_request', title: prTitle(other), jobs: tested },
+    { id: 2, event: 'pull_request', title: prTitle(), jobs: tested },
+  ] });
+  const found = await findEvidence({ repo, sha: 'M', runId: 999, api });
+  assert.deepEqual([found.runId, found.mergeCommit], [2, MERGE_X]);
+});
+
+test('#1360 只改畫面的檢查用同一個比法', async () => {
+  const api = testedMergeApi({ runs: [{ id: 1, event: 'pull_request', title: prTitle(), jobs: uiRun }] });
+  const found = await findEvidence({ repo, sha: 'M', runId: 999, api, judge: (jobs) => (isUiRun(jobs) ? 'ui' : null) });
+  assert.equal(found.runId, 1);
+});
+
+test('#1360 全站畫面的依據也用同一個比法', async () => {
+  const api = testedMergeApi({ runs: [{ id: 1, event: 'pull_request', title: prTitle(), jobs: withFull(tested) }] });
+  const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'demo' }, api });
+  assert.equal(r.usability, 'none');
+  assert.match(r.reason, /全站畫面沿用 run 1/);
+});
+
+// 只改畫面的依據：test-related 的範圍來自 git diff HEAD^1 HEAD，所以測過的合併 commit 的第一個 parent 也要和這次相同
+const uiMergeTested = ({ xFirstParent }) => {
+  const x = MERGE_X;
+  const base = fakeApi({
+    commits: { M: { tree: 'T', parents: ['P', 'Q'] }, P: { tree: 'TP' }, Q: { tree: 'TQ' }, [x]: { tree: 'T', parents: [xFirstParent, 'Q'] } },
+    runs: { P: [{ id: 1, jobs: tested }], Q: [{ id: 2, event: 'pull_request', title: prTitle(), jobs: uiRun }] },
+  });
+  return async (path) => (path.includes('/compare/') ? { files: [{ filename: 'src/components/reui/ui/button.tsx' }] } : base(path));
+};
+
+test('#1360 只改畫面：測過的合併 commit 的第一個 parent 相同：沿用畫面的結果', async () => {
+  const r = await plan({ env: devPush, api: uiMergeTested({ xFirstParent: 'P' }) });
+  assert.deepEqual(decisions(r), [false, false, false, 'none', false, true, true]);
+  assert.match(r.reason, /run 2/);
+});
+
+test('#1360 只改畫面：tree 相同但第一個 parent 不同：補跑畫面的部分', async () => {
+  const r = await plan({ env: devPush, api: uiMergeTested({ xFirstParent: 'P2' }) });
+  assert.deepEqual(decisions(r), [true, false, true, 'affected', true, true, true]);
+});
+
+test('#1360 完整測試的依據不要求第一個 parent 相同（它測整份內容）', async () => {
+  const api = testedMergeApi({ xParents: ['D2', 'H'] });
+  const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'dev' }, api });
+  assert.deepEqual([r.static, r.test, r.reuse], [false, false, true]);
+});
+
+test('#1360 ci-deploy.yml 的 run-name：pull_request 帶合併 commit，其他事件用 GitHub 的預設標題', () => {
+  const yml = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../.github/workflows/ci-deploy.yml'), 'utf8');
+  const line = yml.split('\n').find((l) => l.startsWith('run-name:'));
+  assert.equal(line, "run-name: ${{ github.event_name == 'pull_request' && format('[merge:{0}] {1}', github.sha, github.event.pull_request.title) || '' }}");
 });

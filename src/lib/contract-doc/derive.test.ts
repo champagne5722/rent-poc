@@ -133,6 +133,19 @@ describe('contractDocOf：當事人', () => {
     ]);
   });
 
+  it('屋主那一方取自合約欄位（核對過的姓名），不取案件成員的帳號顯示名稱（#1286）', () => {
+    const lease = contractDocOf(input({ members: [{ relation: 'lessor', displayName: 'lin' }, { relation: 'lessee', displayName: '林小華' }] }));
+    expect(lease.parties.map((p) => [p.relation, p.names])).toEqual([['lessor', ['陳大明']], ['lessee', ['林小華']]]);
+    const management = contractDocOf(
+      input({
+        contract: contract({ contract_type: 'management', fields: { mandatorName: '林雅華', mandataryName: '承辦乙', termStart: '2027-01-01', termEnd: '2027-12-31', feeMode: 'rent_percentage', feeValue: 8, extra: '', templateVersion: 6 } } as Partial<Contract>),
+        caseRecord: { id: CASE_ID, title: 't', caseKind: 'management', state: 'draft' },
+        members: [{ relation: 'mandator', displayName: 'lin' }],
+      }),
+    );
+    expect(management.parties[0]).toEqual({ relation: 'mandator', title: '委託人', names: ['林雅華'], note: null });
+  });
+
   it('案件成員還沒有這一方時，改用合約欄位裡的姓名；欄位也是空的就是沒有名稱', () => {
     const fromFields = contractDocOf(input());
     expect(fromFields.parties.map((p) => p.names)).toEqual([['陳大明'], ['林小華']]);
@@ -530,5 +543,54 @@ describe('contractDocOf：法務審閱標示（#1195）', () => {
     const reviewed = { ...latest('lease'), legalReviewed: true };
     vi.mocked(boundTemplateOf).mockReturnValueOnce(reviewed);
     expect(contractDocOf(input()).legalNotice).toBeNull();
+  });
+});
+
+describe('contractDocOf：包租契約書的簽約日（#1315）', () => {
+  const masterFields = { ...leaseFields, templateVersion: 5, contractDate: '2026-12-20' };
+  const masterInput = (over: Partial<Contract>, progress: ContractDocInput['progress'] = null) =>
+    input({ contract: contract({ contract_type: 'master_lease', status: 'completed', fields: masterFields, ...over } as Partial<Contract>), caseRecord: { id: CASE_ID, title: 't', caseKind: 'master_lease', state: 'active' }, progress });
+  const signed = (role: 'party_a' | 'party_b' | 'practitioner', signedAt: string, concurrentRoles?: Array<'party_a' | 'party_b'>) => ({ role, name: role, email: `${role}@example.com`, status: 'signed' as const, signedAt, ...(concurrentRoles ? { concurrentRoles } : {}) });
+  const factOf = (doc: ReturnType<typeof contractDocOf>) => doc.facts.find((f) => f.label === '簽約日')?.value ?? null;
+
+  it('線上：簽約日是租賃雙方都簽完的那一天（台北日期），不是業者填的立約日；執業人員較晚簽不影響', () => {
+    const doc = contractDocOf(
+      masterInput(
+        { signing_method: 'online' },
+        { status: 'completed', signers: [signed('party_a', '2026-12-21T02:00:00.000Z'), signed('party_b', '2026-12-22T16:30:00.000Z'), signed('practitioner', '2026-12-25T02:00:00.000Z')] },
+      ),
+    );
+    expect(doc.contractDate).toBe('2026-12-23');
+    expect(factOf(doc)).toBe('2026-12-23');
+  });
+
+  it('線上：兼任出租人的執業人員簽署算出租人簽署', () => {
+    const doc = contractDocOf(masterInput({ signing_method: 'online' }, { status: 'completed', signers: [signed('practitioner', '2026-12-21T02:00:00.000Z', ['party_a']), signed('party_b', '2026-12-20T02:00:00.000Z')] }));
+    expect(doc.contractDate).toBe('2026-12-21');
+  });
+
+  it('線上：一方有兩位簽署人時，等兩位都簽完；有一位還沒簽就不寫', () => {
+    const done = contractDocOf(masterInput({ signing_method: 'online' }, { status: 'completed', signers: [signed('party_a', '2026-12-20T02:00:00.000Z'), signed('party_a', '2026-12-24T02:00:00.000Z'), signed('party_b', '2026-12-21T02:00:00.000Z')] }));
+    expect(done.contractDate).toBe('2026-12-24');
+    const pending = contractDocOf(masterInput({ signing_method: 'online' }, { status: 'completed', signers: [signed('party_a', '2026-12-20T02:00:00.000Z'), { ...signed('party_a', ''), status: 'pending' as const, signedAt: null }, signed('party_b', '2026-12-21T02:00:00.000Z')] }));
+    expect(pending.contractDate).toBeNull();
+  });
+
+  it('線上：讀不到雙方的簽署日時不寫', () => {
+    expect(contractDocOf(masterInput({ signing_method: 'online' }, null)).contractDate).toBeNull();
+    expect(factOf(contractDocOf(masterInput({ signing_method: 'online' }, null)))).toBeNull();
+  });
+
+  it('紙本：簽約日是業者填的立約日', () => {
+    expect(contractDocOf(masterInput({ signing_method: 'paper' })).contractDate).toBe('2026-12-20');
+  });
+
+  it('範本 v4：契約書印的是立約日，畫面也寫它', () => {
+    expect(contractDocOf(masterInput({ signing_method: 'online', fields: { ...masterFields, templateVersion: 4 } } as Partial<Contract>)).contractDate).toBe('2026-12-20');
+  });
+
+  it('還沒簽完、其他合約類型：不寫', () => {
+    expect(contractDocOf(masterInput({ status: 'awaiting_tenant', signing_method: 'paper' })).contractDate).toBeNull();
+    expect(contractDocOf(input({ contract: contract({ status: 'completed' }) })).contractDate).toBeNull();
   });
 });

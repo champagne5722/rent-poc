@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3, OPTIONAL_CLAUSES } from './clause-library';
+import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3, MASTER_LEASE_TEMPLATE_V4, OPTIONAL_CLAUSES } from './clause-library';
 import {
   boundTemplateOf,
   currentTemplate,
@@ -28,15 +28,16 @@ describe('範本依合約類型查詢', () => {
     expect(optionalClausesFor('lease')).toBe(OPTIONAL_CLAUSES);
   });
 
-  it('委託管理合約的範本是租賃住宅委託管理契約書 v5，依公告逐點撰寫，沒有選用條款，登錄保留 v1 到 v4（MIL-238、#586、#1313）', () => {
+  it('委託管理合約的範本是租賃住宅委託管理契約書 v6，依公告逐點撰寫，沒有選用條款，登錄保留 v1 到 v5（MIL-238、#586、#1313、#1321）', () => {
     expect(currentTemplate('management')).toMatchObject({
       id: 'management-agreement',
       name: '租賃住宅委託管理契約書',
-      version: 5,
+      version: 6,
       legalReviewed: false,
     });
     expect(currentTemplate('management')?.note).toContain('應記載及不得記載事項');
-    expect(templatesFor('management').map((t) => t.version)).toEqual([1, 2, 3, 4, 5]);
+    expect(templatesFor('management').map((t) => t.version)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(boundTemplateOf('management', { templateId: 'management-agreement', templateVersion: 5 })?.name).toBe('租賃住宅委託管理契約書');
     expect(boundTemplateOf('management', { templateId: 'management-agreement', templateVersion: 4 })?.name).toBe('租賃住宅委託管理契約書');
     expect(boundTemplateOf('management', { templateId: 'management-agreement', templateVersion: 3 })?.name).toBe('委託管理租賃住宅契約書');
     expect(optionalClausesFor('management')).toEqual([]);
@@ -57,17 +58,18 @@ describe('合約綁定的範本版本', () => {
     expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 2 })).toBe(DEFAULT_TEMPLATE_V2);
   });
 
-  it('包租合約的範本是 v4，轉租是 v3，v2 保留舊名（#586）', () => {
-    expect(currentTemplate('master_lease')).toMatchObject({ name: '住宅包租契約書', version: 4 });
+  it('包租合約的範本是 v5，轉租是 v3，v2 保留舊名（#586、#1315）', () => {
+    expect(currentTemplate('master_lease')).toMatchObject({ name: '住宅包租契約書', version: 5 });
     expect(currentTemplate('sublease')).toMatchObject({ name: '住宅轉租契約書', version: 3 });
-    expect(templatesFor('master_lease').map((t) => [t.version, t.name])).toEqual([[1, '住宅包租契約'], [2, '住宅包租契約'], [3, '住宅包租契約書'], [4, '住宅包租契約書']]);
+    expect(templatesFor('master_lease').map((t) => [t.version, t.name])).toEqual([[1, '住宅包租契約'], [2, '住宅包租契約'], [3, '住宅包租契約書'], [4, '住宅包租契約書'], [5, '住宅包租契約書']]);
     expect(templatesFor('sublease').map((t) => [t.version, t.name])).toEqual([[1, '住宅轉租契約'], [2, '住宅轉租契約'], [3, '住宅轉租契約書']]);
   });
 
-  it('包租合約的現行版本是 v4，已綁 v3 的合約仍用 v3（#855）', () => {
+  it('包租合約的現行版本是 v5，已綁 v3、v4 的合約仍用原本的版本（#855、#1315）', () => {
     expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE);
-    expect(MASTER_LEASE_TEMPLATE.version).toBe(4);
+    expect(MASTER_LEASE_TEMPLATE.version).toBe(5);
     expect(boundTemplateOf('master_lease', { templateId: 'master-lease-agreement', templateVersion: 3 })).toBe(MASTER_LEASE_TEMPLATE_V3);
+    expect(boundTemplateOf('master_lease', { templateId: 'master-lease-agreement', templateVersion: 4 })).toBe(MASTER_LEASE_TEMPLATE_V4);
   });
 
   it('登錄查不到的版本回 null：早期沒綁版本的草稿、已不在登錄的舊版', () => {

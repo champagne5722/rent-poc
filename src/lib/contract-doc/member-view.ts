@@ -33,6 +33,8 @@ export interface ContractDocMemberView {
   signing: ContractDocMemberSigner[];
   /** 已完成合約的已簽 PDF 下載連結；這個身分現在下載不到時是 null。 */
   signedPdfHref: string | null;
+  /** 包租契約書簽完之後的實際簽約日（#1315）。和完整檢視同一個值，沒有時是 null。 */
+  contractDate: string | null;
 }
 
 /**
@@ -91,6 +93,7 @@ export function toMemberContractDoc(view: ContractDocView, input: ToMemberContra
     parties: view.parties.map((p) => ({ title: p.title })),
     signing: view.signing.map((s) => ({ order: s.order, role: s.role, status: s.status, statusLabel: s.statusLabel, signedOn: s.signedOn })),
     signedPdfHref: input.signedPdfHref ?? null,
+    contractDate: view.contractDate,
   };
 }
 

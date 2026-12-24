@@ -3,7 +3,7 @@ import type { BusinessType } from '../cases/transitions';
 import { statusPresentation } from '../status-presentation';
 import { ENDED_CASE_STATES, flowActionsOf, openUnitIdsOf, type FlowSourceUnitIds, type OrgCapability } from './actions';
 import { isWholeCaseVisible } from './whole-cases';
-import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from './flow';
+import { deriveFlowStatus, flowSummaryOf, type FlowStatus, type OutsideFlow } from './flow';
 import { liveHealthInputOf } from './health-facts';
 import { liveHealthOf } from './live-health';
 import {
@@ -112,6 +112,8 @@ export interface LiveAssetInput {
   cases: readonly LiveCase[];
   /** 呼叫者自己有公開刊登的租賃單位。 */
   publishedUnitIds: ReadonlySet<string>;
+  /** 別的組織造成的狀況碼（#1114，registry.unit_outside_flow）：只有碼，不帶案件。沒有碼的單位不在內。 */
+  outsideFlow?: ReadonlyMap<string, OutsideFlow>;
   /** 租賃單位公開中刊登最早的發布日（臺北日期），空置起日的依據之一（#937）。只含呼叫者讀得到的刊登。 */
   listedSince?: ReadonlyMap<string, string>;
   /** 租賃單位上未完成的修繕紀錄的報修日（#937）。只含呼叫者讀得到的紀錄。 */
@@ -260,7 +262,7 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
   const onProperty = input.cases.filter((c) => c.unitIds.some((id) => unitIds.has(id)));
   // 自己的物件列出讀得到的全部案件；受託的物件只列自己主辦的
   const mine = onProperty.filter((c) => isOpen(c) && (p.owned || c.hostOrgId === input.viewer.orgId));
-  const flows: FlowStatus[] = p.units.map((u) => deriveFlowStatus(ownerViewOf(u.rentalUnitId, onProperty, now), input.publishedUnitIds.has(u.rentalUnitId)));
+  const flows: FlowStatus[] = p.units.map((u) => deriveFlowStatus(ownerViewOf(u.rentalUnitId, onProperty, now), input.publishedUnitIds.has(u.rentalUnitId), input.outsideFlow?.get(u.rentalUnitId) ?? null));
   const units: AssetUnit[] = p.units.map((u, i) => {
     const view = ownerViewOf(u.rentalUnitId, onProperty, now);
     return {

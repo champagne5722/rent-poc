@@ -3,6 +3,7 @@
 
 import type { SigningMethod } from './signing-module/provider';
 import { resolveLeaseFamilyTerms } from './lease-family-terms';
+import { contractDatePrintOf } from './master-lease-annex/contract-date';
 import { renderRepairAnnex, repairAnnexFromScopeNote } from './master-lease-annex/repair';
 import type { Writer } from './pdf';
 import { BODY_SIZE, REPAIR_ANNEX_CELL_SIZE, REPAIR_ANNEX_COLUMN_WIDTHS } from './pdf-layout';
@@ -12,7 +13,12 @@ import type { MasterLeaseContractFields } from './types';
 /** 畫附件三。回傳出租人簽署欄所在的頁（0-based）。 */
 export function drawRepairAnnex(w: Writer, fields: MasterLeaseContractFields, signingMethod: SigningMethod = 'online'): number {
   const annex = fields.repairAnnex ?? repairAnnexFromScopeNote(resolveLeaseFamilyTerms(fields.terms).repairScopeNote);
-  const doc = renderRepairAnnex(annex, { lessorName: fields.landlordName, operatorName: fields.tenantName, contractDate: fields.contractDate ?? null });
+  const doc = renderRepairAnnex(annex, {
+    lessorName: fields.landlordName,
+    operatorName: fields.tenantName,
+    contractDate: fields.contractDate ?? null,
+    contractDatePrint: contractDatePrintOf(fields, signingMethod),
+  });
 
   w.addPage();
   drawLessorLetter(w, doc, fields.landlordName, signingMethod);

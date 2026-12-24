@@ -6,6 +6,13 @@ import type { OwnerUnitView } from '../case-model';
 
 export type FlowStatus = 'renting' | 'letting' | 'idle';
 
+/**
+ * 別的組織造成的狀況碼（#1114，資料庫 registry.unit_outside_flow）：
+ * rented 是單位上有別人的租賃案件或包租案件生效中或退租中，listed 是屋主自己有公開中的刊登。
+ * 只有碼，沒有案件、組織與期間；不說是租賃還是包租。
+ */
+export type OutsideFlow = 'rented' | 'listed';
+
 export const FLOW_STATUS_ORDER: readonly FlowStatus[] = ['renting', 'letting', 'idle'];
 
 export const FLOW_STATUS_LABEL: Record<FlowStatus, string> = {
@@ -15,19 +22,22 @@ export const FLOW_STATUS_LABEL: Record<FlowStatus, string> = {
 };
 
 /**
- * 出租中：租約或包租約生效中、退租中，或已轉租。
- * 招租中：不是出租中，而且有公開刊登、草擬或簽署中的租約，或簽署中與生效中的委託租賃。
+ * 出租中：租約或包租約生效中、退租中，或已轉租；或別的組織造成的 rented（讀不到那件案件時，只知道有一件）。
+ * 招租中：不是出租中，而且有公開刊登（含屋主的刊登 listed）、草擬或簽署中的租約，或簽署中與生效中的委託租賃。
  * 其餘是閒置。
+ * 流動狀況的推導只有這一個函式：自己讀得到的案件與刊登、別的組織造成的狀況碼，三種來源都進這裡（#1114）。
  */
-export function deriveFlowStatus(view: OwnerUnitView, hasPublicListing: boolean): FlowStatus {
+export function deriveFlowStatus(view: OwnerUnitView, hasPublicListing: boolean, outside: OutsideFlow | null = null): FlowStatus {
   const inForce = (state: string) => state === 'active' || state === 'move_out';
   const renting =
     view.rent.cases.some((c) => inForce(c.state)) ||
     view.entrust.cases.some((c) => c.caseKind === 'master_lease' && inForce(c.state)) ||
-    view.subleases.length > 0;
+    view.subleases.length > 0 ||
+    outside === 'rented';
   if (renting) return 'renting';
   const letting =
     hasPublicListing ||
+    outside === 'listed' ||
     view.rent.cases.some((c) => c.state === 'draft' || c.state === 'signing') ||
     view.entrust.cases.some((c) => c.caseKind === 'letting_mandate' && (c.state === 'signing' || c.state === 'active'));
   return letting ? 'letting' : 'idle';

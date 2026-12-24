@@ -48,7 +48,7 @@ describe('出租人欄位的鎖（補丁二）', () => {
     expect(created.status).toBe(201);
     const id = (await json(created)).data.id as string;
     const before = await fieldsOf(id);
-    expect(before.landlordName).toBe('測試委託人');
+    expect(before.landlordName).toBe('王大明');
     expect(before.landlordEmail).toMatch(/^mandator-/);
 
     const res = await put(id, { landlordName: '冒名者', landlordEmail: 'fake@example.com', tenantName: '承租人甲', tenantEmail: 'tenant@example.com' });
@@ -63,7 +63,7 @@ describe('出租人欄位的鎖（補丁二）', () => {
     expect(wizard.kind === 'ok' && wizard.lockedPartyRoles).toEqual(['party_a']);
   });
 
-  it('自管租賃合約：出租人由屋主自己填，沒有鎖', async () => {
+  it('自管租賃合約：出租人沒有整個鎖，Email 照屋主自己填的存；姓名是核對過的姓名，請求裡的值不收（#1286）', async () => {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgB });
     actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
     const created = await post({ property_id: propertyId, case_kind: 'lease' });
@@ -71,7 +71,7 @@ describe('出租人欄位的鎖（補丁二）', () => {
     const id = (await json(created)).data.id as string;
     const res = await put(id, { landlordName: '自己填的出租人', landlordEmail: 'own@example.com' });
     expect(res.status).toBe(200);
-    expect(await fieldsOf(id, kit.orgB)).toMatchObject({ landlordName: '自己填的出租人', landlordEmail: 'own@example.com' });
+    expect(await fieldsOf(id, kit.orgB)).toMatchObject({ landlordName: '王大明', landlordEmail: 'own@example.com' });
     const wizard = await loadContractWizard(id);
     expect(wizard.kind === 'ok' && wizard.lockedPartyRoles).toEqual([]);
   });

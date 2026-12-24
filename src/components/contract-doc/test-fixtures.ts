@@ -48,6 +48,7 @@ export function contractDoc(over: Partial<ContractDocView> = {}): ContractDocVie
     signingRecord: { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
     actions: [],
     currentSigner: null,
+    contractDate: null,
     ...over,
   };
 }
