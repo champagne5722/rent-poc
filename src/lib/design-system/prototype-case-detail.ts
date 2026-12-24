@@ -3,6 +3,7 @@ import type { PrototypeTemplateProps } from '@/components/reui/templates/Prototy
 import { SEND_TEXT } from '@/components/contract-doc/SendActions';
 import { abandonPanelView } from '@/lib/case-abandon-view';
 import { caseNameOf, deriveDetailParts } from '@/lib/case-detail/derive';
+import { memberFactsOf } from '@/lib/case-detail/member-facts';
 import { CASE_TAB, type CaseTabKey } from '@/lib/case-detail-tabs';
 import { caseDetailNextStep, memberNextStep } from '@/lib/case-detail/next-step';
 import { CASE_TAB_PARAM, caseDetailTabs } from '@/lib/case-detail/tabs';
@@ -187,12 +188,8 @@ export function prototypeCaseDetail(id: string, overrides: Overrides = {}): Case
   const state = statusPresentation('case', row.state);
   const prototypeMembers = membersOf(row, conditions, { ...overrides, member });
   const members = prototypeMembers.map((m) => m.view);
-  // 屬性的成員照正式頁（case-detail/load.ts）：有效的成員全部列出，名稱用席位的名稱；主辦組織看不到出租人與簽章人員這兩列
-  const seatTitle = (relation: string) => definition.seats.find((s) => s.relation === relation)?.title;
-  const memberFacts = prototypeMembers.flatMap(({ relation, view: m }) => {
-    const title = seatTitle(relation);
-    return m.active && title && (member || (relation !== 'lessor' && relation !== 'practitioner')) ? [{ label: title, value: m.name }] : [];
-  });
+  // 屬性的成員用正式頁同一份規則（case-detail/member-facts）：有效的成員全部列出，名稱用席位的名稱；主辦組織看不到出租人與簽章人員這兩列
+  const memberFacts = memberFactsOf(kind, prototypeMembers.filter((m) => m.view.active).map((m) => ({ relation: m.relation, name: m.view.name })), !member);
   const deliveredOn = DELIVERED_ON[base.id];
   const deadline = row.state === 'draft' && deliveredOn && !empty ? draftDeadline(kind, deliveredOn, TODAY) : null;
   const deadlines: CaseDetailDeadline[] = deadline ? [{ dueLabel: deadline.dueLabel, dueDate: deadline.dueDate, dueText: deadline.dueText, basis: deadline.basis }] : [];
@@ -253,10 +250,16 @@ export function prototypeCaseDetail(id: string, overrides: Overrides = {}): Case
   };
 }
 
-/** 案件列表原型的一列：進度與狀態取自那一件的詳情，列表與詳情是同一個來源。案件成員身分的詳情沒有進度，列表也不寫。 */
+/**
+ * 案件列表原型的一列：狀態、步驟、到簽約的進度與被擋住的前提都取自那一件的詳情，列表與詳情是同一個來源。
+ * 被擋住的前提的算法和正式頁相同：只在生效之前擋住案件（case-detail/list-detail-steps.test.ts）。
+ * 案件成員身分的詳情沒有進度，列表也不寫。
+ */
 export function prototypeListRow(row: CaseListRow): CaseListRow {
   const view = prototypeCaseDetail(row.id);
-  return view ? { ...row, state: view.state, progress: view.progress } : row;
+  if (!view) return row;
+  const blockedBy = view.state === 'draft' || view.state === 'signing' ? view.prerequisites.filter((p) => !p.effective).map((p) => p.caseName) : [];
+  return { ...row, state: view.state, step: view.step, blockedBy, progress: view.progress };
 }
 
 /** 下一步那一項合約的送簽（#945 的挑法）：草稿、沒有被前提擋住、那一項已可送簽。 */

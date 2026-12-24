@@ -10,6 +10,8 @@ import DemoSingle from '@/components/design-system-settings/DemoSingle';
 import DesignSystemComponent from '@/components/design-system-settings/DesignSystemComponent';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
+import PendingPrototype from '@/components/design-system-settings/PendingPrototype';
+import PropertiesPrototype from '@/components/design-system-settings/PropertiesPrototype';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
 import ListComposition from '@/components/design-system-settings/ListComposition';
 import DesignSystemSettings from '@/components/design-system-settings/DesignSystemSettings';
@@ -24,7 +26,10 @@ import { SidebarProvider } from '@/components/reui/ui/sidebar';
 import { CATALOG } from '@/lib/design-system/catalog';
 import { demoGuidedView, demoListView, EMPTY_GUIDED } from '@/lib/design-system/demo-views';
 import { demoListComposition } from '@/lib/design-system/demo-list';
+import { CREATE_CASE_ASSETS, CREATE_CASE_SITUATIONS, createCaseStart, createCaseView } from '@/lib/design-system/prototype-case-create';
 import { NEW_CASE_ID, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype-cases';
+import { PROPERTY_TYPES } from '@/lib/types';
+import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prototype-property-new';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
@@ -352,7 +357,11 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     { name: '案件列表原型 不是平台營運者', html: html(createElement(CasesPrototype, { forbidden: true })), userData: [] },
   ],
   '/settings/design-system/prototypes/cases/[id]': () => [
-    { name: '新增案件的暫用頁', html: html(createElement(CasesPrototype, { caseId: NEW_CASE_ID })), userData: [] as string[] },
+    // 新增案件的對話框（#1354）：Radix 的對話框在伺服端不畫內容，所以每一種組合的字放 extra 照樣檢查
+    ...CREATE_CASE_SITUATIONS.map((state) => {
+      const { extra, sourceLabels } = createCaseExtras(state);
+      return { name: `新增案件對話框（${state}）`, html: html(createElement(CasesPrototype, { caseId: NEW_CASE_ID, state })), userData: sourceLabels, extra };
+    }),
     // 每一種案件狀態一筆，加上包租、轉租（有前提案件）與案件成員身分（別家業者主辦）的那一筆
     ...[...Object.values(STATE_SAMPLES), 'case-3', 'case-4', 'case-17'].map((caseId) => detailRender(caseId)),
     ...CASE_DETAIL_SITUATIONS.map((state) => detailRender('case-1', state)),
@@ -360,7 +369,55 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     { name: '案件詳情原型 不是平台營運者', html: html(createElement(CasesPrototype, { caseId: 'case-1', forbidden: true })), userData: [] },
   ],
   '/settings/design-system/prototypes/documents/[id]': () => [{ name: '文件項目的暫用頁', html: html(createElement(CasesPrototype, { documentId: 'case-1~lease.contract' })), userData: [] as string[] }],
+  // 登錄物件（#1354）：五種狀況各一頁；送出後的結果與失敗在靜態畫面看不到，放 extra
+  '/settings/design-system/prototypes/properties/new': () => [
+    ...PROPERTY_NEW_SITUATIONS.map((state) => ({ name: `登錄物件原型（${state}）`, html: html(createElement(PropertiesPrototype, { state })), userData: PROPERTY_USER_DATA, extra: PROPERTY_EXTRA })),
+    { name: '登錄物件原型 不是平台營運者', html: html(createElement(PropertiesPrototype, { forbidden: true })), userData: [] },
+  ],
+  // 還沒做原型的頁：原型裡連得到的每一種
+  '/settings/design-system/prototypes/[...path]': () =>
+    [['registrations', 'prototype-registration'], ['properties'], ['properties', 'asset-6'], ['requests'], ['practice'], ['unknown']].map((path) => ({ name: `暫用頁（${path.join('/')}）`, html: html(createElement(PendingPrototype, { path })), userData: [] as string[] })).concat([
+      { name: '暫用頁 不是平台營運者', html: html(createElement(PendingPrototype, { path: ['practice'], forbidden: true })), userData: [] },
+    ]),
 };
+
+/** 登錄物件原型的假資料：填好的表單（送出中、送出失敗）。 */
+// 選單裡的段小段名稱是段碼表的真實資料（代號與名稱），選到的那一個也不算用詞
+const PROPERTY_USER_DATA = [...Object.values(FILLED_VALUES).filter(Boolean), '金華 二（0201）'];
+// 型態的選項（正式頁的型態清單）：關著的選單在靜態畫面看不到，放 extra 照樣檢查；「套房」靠 terms.json 的例外放行
+const PROPERTY_EXTRA = ['確定離開這一頁？', '填寫的內容還沒有送出，離開後不會保留。', '離開', '繼續填寫', ...PROPERTY_TYPES];
+
+/**
+ * 新增案件對話框的字：每一件資產、每一種業務選出來之後的說明、原因、去處與按鈕（extra）。
+ * 來源申請的選項是接受日期（假資料）加租賃單位名稱，不算畫面的用詞，另外回傳（sourceLabels）當資料。
+ */
+function createCaseExtras(state: string): { extra: string[]; sourceLabels: string[] } {
+  const out = new Set<string>();
+  const sourceLabels = new Set<string>();
+  const add = (view: ReturnType<typeof createCaseView>) => {
+    for (const text of [view.title, view.description, view.note, view.notice?.message, view.notice?.link?.label, view.submitLabel]) if (text) out.add(text);
+    for (const group of view.groups) {
+      for (const field of group.rows.flat()) {
+        // 還沒選資產就送出時，資產欄位的錯誤
+        if (field.required) out.add(field.required);
+        if (field.kind !== 'select') continue;
+        for (const o of typeof field.options === 'function' ? field.options(view.values) : field.options) {
+          if (field.name === 'source') sourceLabels.add(o.label);
+          else out.add(o.label);
+        }
+      }
+    }
+  };
+  const start = createCaseStart(state);
+  add(createCaseView(start.values, { canCreate: start.canCreate, pending: start.pending, serverNotice: start.serverNotice }));
+  for (const asset of CREATE_CASE_ASSETS) {
+    for (const kind of ['lease', 'management', 'letting_mandate', 'master_lease', 'sublease']) add(createCaseView({ asset: asset.id, kind, source: '' }));
+  }
+  add(createCaseView({ asset: 'asset-1', kind: 'lease', source: '' }, { pending: true }));
+  add(createCaseView({}, { canCreate: false }));
+  out.add('建立失敗，請再試一次');
+  return { extra: [...out], sourceLabels: [...sourceLabels] };
+}
 
 /**
  * 案件詳情原型的一種畫面（#1353）。資產名稱、主辦、成員與日期是假資料，不算用詞（userData）；
@@ -411,6 +468,10 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/demo-list.ts',
   'src/lib/design-system/prototype-cases.ts',
   'src/lib/design-system/prototype-case-detail.ts',
+  'src/lib/design-system/prototype-case-create.ts',
+  'src/lib/design-system/prototype-property-new.ts',
+  'src/lib/design-system/prototype-form-situations.ts',
+  'src/lib/design-system/prototype-pending.ts',
   'src/components/reui/templates/DashboardDetailTemplate.tsx',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',
@@ -441,6 +502,17 @@ const SHOWCASE_SOURCE_ONLY = [
   'src/lib/case-model/definitions/shared.ts',
   'src/lib/my-todo/deadline-rules.ts',
   'src/lib/my-todo/real-todo.ts',
+  // 登錄物件與新增案件的原型（#1354）：欄位、訊息與擋下的原因取自正式系統
+  'src/lib/case-create/businesses.ts',
+  'src/lib/case-create/submit.ts',
+  'src/lib/cases/creation.ts',
+  'src/lib/property-case-entry.ts',
+  'src/lib/ownership/gate.ts',
+  'src/lib/properties/editor-form.ts',
+  'src/lib/properties/register-submit.ts',
+  'src/lib/properties/registration-display.ts',
+  'src/components/case-create/CreateCaseDialog.tsx',
+  'src/components/case-create/CreateCaseForm.tsx',
 ] as const;
 const SHOWCASE_PREFIX = '/settings/design-system';
 const isShowcase = (route: string) => route.startsWith(SHOWCASE_PREFIX);

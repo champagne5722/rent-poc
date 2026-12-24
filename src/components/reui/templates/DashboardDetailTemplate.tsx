@@ -26,6 +26,7 @@ import { Separator } from '@/components/reui/official/ui/separator';
 import { Skeleton } from '@/components/reui/official/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/official/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/official/ui/tabs';
+import { visibleSections } from './detail-sections';
 
 // 詳情頁的版型（#1353、ADR-0119）：和 DashboardListTemplate 同一層，外框是官方的 sidebar-07（blocks/sidebar-07/page-shell.tsx）。
 // 由上而下：頁首（標題、狀態標籤、一行脈絡、右端的主要動作）、下一步、屬性、頁籤、分區。
@@ -277,7 +278,7 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
 function Sections({ sections, onDone }: { sections: readonly DetailSection[]; onDone: (result: string) => void }) {
   return (
     <div className="flex flex-col gap-8">
-      {sections.map((section) => (
+      {visibleSections(sections).map((section) => (
         <section key={section.id} aria-labelledby={`detail-${section.id}`} data-slot="detail-section" className="flex flex-col gap-3">
           <div className="flex items-baseline gap-2">
             <h2 id={`detail-${section.id}`} className="text-base font-medium">
