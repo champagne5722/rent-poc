@@ -28,7 +28,14 @@ export const COOKIE_NAME = 'ds-theme';
 export const FORBIDDEN_TEXTS = ['只有平台營運者身分能開啟設計系統', '尚未登入或沒有存取權'];
 
 const BASE = '/settings/design-system';
+// 型別（#1387）：合併前的量測（e2e/flows/design-system-acceptance-measure.e2e.ts）用 typeof import 取這支腳本的匯出。
+// 下面的 JSDoc 寫明 E2E 會用到的匯出的參數與回傳型別，參數改了形狀時型別檢查失敗（沒寫時參數被推斷成 any，型別檢查抓不到）。
+/** @typedef {import('@playwright/test').Page} Page */
+/** @typedef {'reui' | 'linear'} Theme */
+/** @typedef {{ key: string, label: string, path: string, official?: boolean }} PageSpec */
+/** @typedef {{ headerHeight: number, titleSize: number, titleWeight: number, bodySize: number, buttonHeight: number, color: string }} Expected */
 /** 要開的 14 頁。key 是截圖檔名的一部分。official：整頁是 shadcn/ui 官方外框（#1222），尺寸照官方，預期值另外讀 theme-official.css。 */
+/** @type {readonly PageSpec[]} */
 export const PAGES = [
   { key: 'overview', label: '總覽', path: BASE },
   { key: 'tokens', label: '設計變數', path: `${BASE}/tokens` },
@@ -69,7 +76,11 @@ export function pageProblems({ path, status, finalPath, hasTheme, hasHeading, bo
   return problems;
 }
 
-/** 不帶任何參數開總覽（切換前的狀態）。被導向登入頁或回應失敗時丟出說明。 */
+/**
+ * 不帶任何參數開總覽（切換前的狀態）。被導向登入頁或回應失敗時丟出說明。
+ * @param {Page} page
+ * @returns {Promise<void>}
+ */
 export async function openOverview(page) {
   const response = await page.goto(PAGES[0].path);
   if (!response || !response.ok()) throw new Error(`${PAGES[0].path} 回應 ${response?.status() ?? '無'}`);
@@ -77,11 +88,33 @@ export async function openOverview(page) {
   await page.locator(HEADING_SELECTOR).first().waitFor({ timeout: 20_000 });
 }
 
-/** 按頁首的尺寸切換，等網址帶上 theme，再確認 [data-theme="reui"] 的有無。這是唯一會按的東西，只改這個瀏覽器的 cookie，不寫入伺服器。 */
+/**
+ * 在瀏覽器裡判斷頁首的切換連結能不能互動（交給 page.waitForFunction）。cookie 是連結的 onClick 寫的（ThemeSwitch.tsx），
+ * 頁面還沒 hydrate 時連結只有 href，點下去只換網址、不寫 cookie。React 在 hydrate 時把元件的 props 掛在 DOM 節點的 __reactProps$ 開頭的屬性上，
+ * 有 onClick 才代表點下去會寫 cookie。
+ */
+export function switchLinkInteractive({ nav, label }) {
+  const link = Array.from(document.querySelectorAll(`nav[aria-label="${nav}"] a`)).find((a) => a.textContent === label);
+  if (!link) return false;
+  const key = Object.keys(link).find((k) => k.startsWith('__reactProps$'));
+  return Boolean(key) && typeof link[key]?.onClick === 'function';
+}
+
+/**
+ * 按頁首的尺寸切換，等網址帶上 theme，再確認 [data-theme="reui"] 的有無。這是唯一會按的東西，只改這個瀏覽器的 cookie，不寫入伺服器。
+ * @param {Page} page
+ * @param {Theme} theme
+ * @returns {Promise<void>}
+ */
 export async function switchTheme(page, theme) {
   const label = theme === 'reui' ? UI.reui : UI.linear;
+  // 點之前先等連結可以互動（#1387，本機 E2E 的開發伺服器剛編譯完時，點擊發生在 hydrate 之前）。只點一次：
+  // 點完 cookie 不是要的值就失敗，不重試，部署後驗收才看得到「點一次沒有切成功」的情況（審查留言 8027658747）。
+  await page.waitForFunction(switchLinkInteractive, { nav: UI.switchNav, label }, { timeout: 20_000 });
   await page.getByRole('navigation', { name: UI.switchNav }).getByRole('link', { name: label }).click();
   await page.waitForURL((url) => url.searchParams.get('theme') === theme, { timeout: 20_000 });
+  const cookie = (await page.context().cookies()).find((c) => c.name === COOKIE_NAME)?.value;
+  if (cookie !== theme) throw new Error(`按了一次「${label}」，cookie ${COOKIE_NAME} 是「${cookie ?? '（沒有）'}」，應為 ${theme}`);
   const has = (await page.locator(THEME_SELECTOR).count()) > 0;
   if (theme === 'reui' && !has) throw new Error(`切到「${UI.reui}」後，頁面沒有 ${THEME_SELECTOR}`);
   if (theme === 'linear' && has) throw new Error(`切回「${UI.linear}」後，頁面還有 ${THEME_SELECTOR}`);
@@ -90,6 +123,8 @@ export async function switchTheme(page, theme) {
 /**
  * 逐頁開完之後切回 Linear 尺寸。官方外框的頁（PAGES 的 official）沒有頁首的尺寸切換，清單最後一頁就是官方外框的頁，
  * 所以先回總覽（有切換導覽的頁；cookie 仍是 reui，總覽帶 ReUI 主題）再按。部署 run 51440125495 在官方外框的頁上找不到連結而逾時。
+ * @param {Page} page
+ * @returns {Promise<void>}
  */
 export async function switchBackToLinear(page) {
   await openOverview(page);
@@ -142,11 +177,15 @@ export function expectedFromCss(css, officialCss) {
   };
 }
 
+/** @returns {Expected} */
 export function loadExpected() {
   return expectedFromCss(readFileSync(REUI_CSS, 'utf8'));
 }
 
-/** 官方外框的頁（PAGES 的 official）的預期值。 */
+/**
+ * 官方外框的頁（PAGES 的 official）的預期值。
+ * @returns {Expected}
+ */
 export function loadOfficialExpected() {
   return expectedFromCss(readFileSync(REUI_CSS, 'utf8'), readFileSync(OFFICIAL_CSS, 'utf8'));
 }
@@ -176,7 +215,7 @@ export function measureInBrowser() {
   const contentH1 = Array.from(document.querySelectorAll('h1')).find((el) => visible(el) && !el.closest('[inert]') && !(header && header.contains(el)));
   const title = headerH1 ?? headingH1 ?? contentH1 ?? null;
   const titleStyle = title ? getComputedStyle(title) : null;
-  // 表單頁（登錄物件，#1354）沒有卡片也沒有分頁內容：量欄位標籤（field-label）。使用者在表單頁讀的字是欄位標籤與輸入框，標籤是 text-sm（src/components/reui/official/ui/label.tsx 第 15 行，FieldLabel 包住 Label）；
+  // 表單頁（登錄物件，#1354）沒有卡片也沒有分頁內容：量欄位標籤（field-label）。使用者在表單頁讀的字是欄位標籤與輸入框，標籤是 text-sm（src/components/reui/official/ui/label.tsx 的 Label，FieldLabel 包住 Label）；
   // 輸入框是 text-base md:text-sm（official/ui/input.tsx），桌面寬度同為 14px，但輸入框的字級隨視窗寬度變，標籤不會，所以量標籤，文字色也量同一個元素。
   // 不能退到工作區容器：它的 16px 是瀏覽器的根字級，不是使用者讀的字（部署後驗收 run 51522092073 因此誤判失敗）。
   const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]'))
@@ -230,7 +269,13 @@ export function measureDetail(m) {
   ].join('；');
 }
 
-/** 開一頁（網址不帶 theme，靠 cookie），逐條判定並量測。不通過時丟出所有原因；通過時回傳 { detail }，寫進步驟摘要。 */
+/**
+ * 開一頁（網址不帶 theme，靠 cookie），逐條判定並量測。不通過時丟出所有原因；通過時回傳 { detail }，寫進步驟摘要。
+ * @param {Page} page
+ * @param {PageSpec} spec
+ * @param {{ expected?: Expected }} [options]
+ * @returns {Promise<{ detail: string }>}
+ */
 export async function visitPage(page, spec, { expected } = {}) {
   const response = await page.goto(spec.path);
   const finalPath = new URL(page.url()).pathname;
