@@ -5,13 +5,16 @@ import { signing } from '@/lib/signing-module';
 // #1445：示範站回答「點點簽沙盒往回 24 小時已建立幾個任務、上限幾個、最早什麼時候釋出下一份」。要登入才讀得到。
 // 回應只有數字與時間。部署後驗收沒有點點簽的金鑰，用驗收帳號登入後讀這裡。
 
-const context = vi.hoisted(() => ({ current: null as RequestContext | null }));
-vi.mock('@/lib/current-request-context', async () => {
-  const { Unauthenticated: NotLoggedIn } = await import('@/lib/request-context');
+const context = vi.hoisted(() => ({ current: null as RequestContext | null, denied: null as Response | null, calls: [] as unknown[][] }));
+// 權限檢查換成替身：保留 authorizeOnly 對沒登入回 401、不是組織身分回 403 的行為，並可指定權限沒過
+vi.mock('@/lib/org-route', async () => {
+  const { jsonError } = await import('@/lib/http');
   return {
-    requestContext: async () => {
-      if (!context.current) throw new NotLoggedIn();
-      return context.current;
+    authorizeOnly: async (...args: unknown[]) => {
+      context.calls.push(args);
+      if (!context.current) return jsonError(401, '未登入');
+      if (context.current.kind !== 'org') return jsonError(403, '需要組織身分');
+      return context.denied;
     },
   };
 });
@@ -21,12 +24,29 @@ const ORG: RequestContext = { kind: 'org', orgId: 'o', hasPracticeEntity: false,
 
 beforeEach(() => {
   context.current = ORG;
+  context.denied = null;
+  context.calls = [];
 });
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe('GET /api/signing-quota', () => {
+  it('先過權限：動作 contract.read、物件是組織，和合約列表相同', async () => {
+    vi.spyOn(signing, 'taskQuota').mockResolvedValue({ applicable: false });
+    await GET();
+    expect(context.calls).toEqual([['contract.read', { type: 'org' }]]);
+  });
+
+  it('權限沒過回該回應，不查額度', async () => {
+    const { jsonError } = await import('@/lib/http');
+    context.denied = jsonError(403, '沒有權限');
+    const spy = vi.spyOn(signing, 'taskQuota');
+    const res = await GET();
+    expect(res.status).toBe(403);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it('沒登入回 401，不查額度', async () => {
     context.current = null;
     const spy = vi.spyOn(signing, 'taskQuota');

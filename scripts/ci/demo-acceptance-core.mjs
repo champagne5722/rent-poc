@@ -389,6 +389,7 @@ export function refillLines(remaining, { allowed }) {
 // 驗收沒有點點簽的金鑰，額度由示範站的 GET /api/signing-quota 回答（只有數字與時間）。門檻（automation_threshold）由示範站一併回，
 // 唯一的定義在 src/lib/signing-module/task-quota.ts 的 AUTOMATION_TASK_THRESHOLD。
 
+// 驗收腳本是 .mjs，目前不 import src 的檔（src/lib/ownership/format.ts 的 formatTaipeiDateTime 是同樣的台北時間寫法），所以這裡留一份自己的。
 const TAIPEI_MINUTE = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 function taipeiMinute(iso) {
   const parts = Object.fromEntries(TAIPEI_MINUTE.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
@@ -409,8 +410,8 @@ export function quotaBlock(res) {
   return `點點簽沙盒往回 24 小時已建立 ${d.used} 份，達到自動流程的門檻 ${d.automation_threshold} 份（上限 ${d.limit} 份，其餘留給人用），這次不送簽；${when}`;
 }
 
-/** 送簽回應是不是任務額度用完：網站的 429 task_quota_exceeded，或舊版網站包成 502 的 over_task_usage。 */
-const isTaskQuotaResponse = (res) => res.body?.code === 'task_quota_exceeded' || /over_task_usage|403032/.test(JSON.stringify(res.body ?? ''));
+/** 送簽回應是不是任務額度用完：網站的 429 task_quota_exceeded，或舊版網站包成 502 的 over_task_usage。403032 要有字邊界，和 src 的 isOverTaskUsage 一致。 */
+const isTaskQuotaResponse = (res) => res.body?.code === 'task_quota_exceeded' || /over_task_usage|\b403032\b/.test(JSON.stringify(res.body ?? ''));
 
 export const EFFECT_TIMEOUT_MS = 30 * 60 * 1000;
 // 前 4 分鐘每 5 秒輪詢；之後放慢到每 15 秒，30 分鐘內輪詢約 153 次

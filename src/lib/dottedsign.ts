@@ -1,4 +1,3 @@
-import type { DottedSignEnvironment } from './signing-module/task-quota';
 
 // 點點簽 HTTP client：認證、token 快取與帶 token 的請求。細節見 docs/dottedsign-integration.md。
 // 請求內容的翻譯在 signing-module/dottedsign-adapter.ts。
@@ -19,6 +18,9 @@ export function isMockMode(): boolean {
 export function verifySignersEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.DOTTEDSIGN_VERIFY_SIGNERS === '1';
 }
+
+/** 接的是點點簽沙盒還是正式環境（#1445）。 */
+export type DottedSignEnvironment = 'sandbox' | 'production';
 
 const SANDBOX_API_BASE = 'https://api.sandbox.dottedsign.com';
 

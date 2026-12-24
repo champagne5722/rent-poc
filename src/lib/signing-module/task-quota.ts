@@ -1,3 +1,6 @@
+import type { DottedSignEnvironment } from '@/lib/dottedsign';
+import { formatTaipeiDateTime } from '@/lib/ownership/format';
+
 // 簽署服務商的任務額度（#1445）。點點簽沙盒每 24 小時只能建立 20 個簽署任務（官方文件 Sandbox 頁的 Usage Limitation），
 // 上限往回算 24 小時，不是每天歸零。超過時建立任務回 403，error_key 是 over_task_usage（error_code 403032）。
 // 額度以點點簽的任務清單為準：同一個沙盒帳號也可能被本機開發用到，平台自己的紀錄數不到那些任務。
@@ -11,8 +14,6 @@ export const TASK_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
  * 保留至少 SANDBOX_TASK_LIMIT − 12 = 8 份給人在示範站自己走與一次自租實走。驗收從額度查詢的回應讀這個值。
  */
 export const AUTOMATION_TASK_THRESHOLD = 12;
-
-export type DottedSignEnvironment = 'sandbox' | 'production';
 
 export type TaskQuota =
   | { applicable: false }
@@ -76,19 +77,11 @@ export function isOverTaskUsage(error: unknown): boolean {
   return message.includes('over_task_usage') || /\b403032\b/.test(message);
 }
 
-const TAIPEI = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-
-/** 2026/12/25 04:18 這種寫法，台北時間。 */
-export function formatTaipeiMinute(iso: string): string {
-  const parts = Object.fromEntries(TAIPEI.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
-  return `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
-}
-
 /** 給使用者看的訊息。正式環境不寫沙盒的數字；不得含點點簽的原始回應。 */
 export function taskQuotaMessage(environment: DottedSignEnvironment, nextReleaseAt: string | null): string {
   if (environment === 'production') return '電子簽署服務的任務額度已用完，請聯絡平台營運者';
   const head = `點點簽測試環境每 24 小時最多送出 ${SANDBOX_TASK_LIMIT} 份，目前已用完`;
-  return nextReleaseAt ? `${head}，最早可在 ${formatTaipeiMinute(nextReleaseAt)}（台北時間）之後再送簽` : `${head}，請稍後再試`;
+  return nextReleaseAt ? `${head}，最早可在 ${formatTaipeiDateTime(nextReleaseAt)}（台北時間）之後再送簽` : `${head}，請稍後再試`;
 }
 
 /** 簽署服務商的任務額度用完。送簽失敗，route 回 429 與這裡的訊息（signingErrorResponse）。 */

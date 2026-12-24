@@ -18,7 +18,8 @@ import {
   type CreateTaskOptions,
   type VerifyFailureCode,
 } from './verification';
-import { fetchSandboxTaskQuota, isOverTaskUsage, TaskQuotaExceeded, type DottedSignEnvironment } from './task-quota';
+import type { DottedSignEnvironment } from '../dottedsign';
+import { fetchSandboxTaskQuota, isOverTaskUsage, TaskQuotaExceeded } from './task-quota';
 
 // 點點簽 adapter：把簽署服務商的 API 細節集中在這裡。踩坑紀錄見 docs/dottedsign-integration.md。
 // HTTP 與 token 在 ../dottedsign.ts，這裡只負責翻譯請求與 webhook。

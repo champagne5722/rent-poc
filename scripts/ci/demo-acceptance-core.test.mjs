@@ -647,6 +647,15 @@ test('contractToEffectFlow：送簽被點點簽以 over_task_usage 擋下時是�
   await assert.rejects(contractToEffectFlow(other.steps), /送簽回應 502/);
 });
 
+test('contractToEffectFlow：403032 只是別的數字的一部分時不算額度用完（與 src 的 isOverTaskUsage 一致）', async () => {
+  for (const text of ['點點簽 API 失敗（500）：訂單 24030320 逾時', '點點簽 API 失敗（500）：第 1403032 筆']) {
+    const site = fakeSite({ overrides: { send: async () => ({ status: 502, body: { error: text } }) } });
+    await assert.rejects(contractToEffectFlow(site.steps), /送簽回應 502/);
+  }
+  const exact = fakeSite({ overrides: { send: async () => ({ status: 502, body: { error: '點點簽 API 失敗（403）：error_code 403032' } }) } });
+  assert.match((await contractToEffectFlow(exact.steps)).notVerified, /任務額度已用完/);
+});
+
 test('runCheck：回 { notVerified } 時是「這次沒驗」，不算通過也不算失敗；依賴它的項目同樣是「這次沒驗」', async () => {
   const results = [];
   await runCheck(results, '點點簽沙盒：簽完到合約生效', async () => ({ notVerified: '已建立 14 份，達到門檻 12 份' }));

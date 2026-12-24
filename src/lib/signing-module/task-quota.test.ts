@@ -125,6 +125,11 @@ describe('點點簽的環境由 DOTTEDSIGN_API_BASE 決定', () => {
 });
 
 describe('任務額度用完時的訊息（over_task_usage）', () => {
+  it('台北時間的午夜寫 00:00，不是 24:00（時間格式與 src/lib/ownership/format.ts 一致）', () => {
+    expect(taskQuotaMessage('sandbox', '2026-12-24T16:00:00.000Z')).toBe('點點簽測試環境每 24 小時最多送出 20 份，目前已用完，最早可在 2026/12/25 00:00（台北時間）之後再送簽');
+    expect(taskQuotaMessage('sandbox', '2026-12-24T15:59:00.000Z')).toContain('2026/12/24 23:59（台北時間）');
+  });
+
   const document: SignableDocument = { fileName: '合約', pdf: new Uint8Array([37, 80, 68, 70]), pageSize: { width: 595.28, height: 841.89 } };
   const signers: Signer[] = [{ role: 'party_b', name: '王租客', email: 'tenant@example.com', signatureFields: [{ id: 'f1', signer: 'party_b', page: 0, x: 0, y: 0, w: 0.1, h: 0.1 }] }];
   const OVER = '點點簽 API /v1/sign_tasks 失敗（403）：{"error_code":403032,"error_message":"over task usage","error_key":"over_task_usage"}';
