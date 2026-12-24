@@ -11,7 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from '@/components/reui/official/ui/button';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/official/ui/empty';
 import { Spinner } from '@/components/reui/official/ui/spinner';
-import { shouldGuardLinkClick } from '@/lib/contract-draft/leave-guard';
+import { shouldGuardLinkClick } from '@/lib/leave-guard';
 import FormFields, { fieldId } from './FormFields';
 import { blurValue, changeValue, fieldError, firstErrorName, formErrors, isDirty, type FormGroupDef, type FormValues } from './form-fields';
 

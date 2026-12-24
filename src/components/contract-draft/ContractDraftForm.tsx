@@ -8,7 +8,7 @@ import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { SendCheckReason } from '@/lib/contracts/send-check';
 import { checkIsFresh, draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from '@/lib/contract-draft/send-blockers';
-import { shouldGuardLinkClick } from '@/lib/contract-draft/leave-guard';
+import { shouldGuardLinkClick } from '@/lib/leave-guard';
 import { applyAssignmentReadback } from '@/lib/contract-draft/assignment-readback';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import type { SeatOptions } from '@/lib/practitioner-assignment/service';
