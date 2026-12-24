@@ -80,7 +80,7 @@
 6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
    - 指令前的檢查（S2-11，#1365）會擋下在 repo 裡的 `init`、`apply`、`add --overwrite`、`add --all`，以及不是專案固定版本的 shadcn。執行方式只准 `npx --no-install shadcn …` 或 `npx [-y] shadcn@<固定版本> …`；`add <元件>`、`info`、`docs`、`search`、`view`、`--dry-run`、`--diff` 照常可用。規則、判斷表與已知漏掉的寫法在 `scripts/hooks/skill-flow/README.md` 的「擋下會整批蓋掉元件與設定的 shadcn 指令」。
-   - 要在 repo 外的空白專案看官方原樣，照抄下面的指令，不需要使用者放行。資料夾必須已經存在、有 `package.json`，不在這個 repo 與任何工作樹裡面（也不是它們的上層），路徑寫完整的字面路徑（不寫 `~`、變數、`..`）；不加 `--name`、`--monorepo`；標準輸入不接管線或檔案。`<固定版本>` 是根目錄 `package.json` 的 `shadcn` 版本。
+   - 要在 repo 外的空白專案看官方原樣，照抄下面的指令，不需要使用者放行。先建立有框架的空白專案（例如 Next.js；只有 `package.json` 時官方工具可能認不出框架而停止）。資料夾必須已經存在、有 `package.json`，不在這個 repo 與任何工作樹裡面（也不是它們的上層），路徑寫完整的字面路徑（不寫 `~`、變數、`..`）；不加 `--name`、`--monorepo`；標準輸入不接管線或檔案。`<固定版本>` 是根目錄 `package.json` 的 `shadcn` 版本。
      - `npx -y shadcn@<固定版本> init --preset <代碼> -c /完整/路徑/空白專案`
      - `npx -y shadcn@<固定版本> apply <代碼> -c /完整/路徑/空白專案`
    - 實測（2026-12-24，`shadcn@4.24.1`，在 repo 外的副本）：在專用目錄執行 `shadcn apply <代碼> -c src/components/reui/official`，官方工具認不出框架，直接停止，不改任何檔。

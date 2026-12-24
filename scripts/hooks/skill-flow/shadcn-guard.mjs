@@ -34,7 +34,7 @@ const attempt = (fn) => {
 const realFs = {
   read: (f) => attempt(() => fs.readFileSync(f, 'utf8')),
   exists: (f) => attempt(() => (fs.accessSync(f), true)) ?? false,
-  realpath: (f) => attempt(() => fs.realpathSync(f)),
+  realpath: (f) => attempt(() => fs.realpathSync.native(f)), // native：不分大小寫的檔案系統也取回真實的大小寫
   readdir: (d) => attempt(() => fs.readdirSync(d)),
 };
 
@@ -164,10 +164,14 @@ function parseOptions(tokens, table) {
         continue;
       }
       const glued = t.slice(k + 1);
-      const value = glued ? { t: glued, known: true } : tokens[i + 1];
-      if (!glued) i += 1;
-      if (!value || (!glued && value.t.startsWith('-') && table.long[long] === 'v')) bad(`旗標 -${t[k]} 缺值`);
-      else set(long, value);
+      const next = tokens[i + 1];
+      if (glued) set(long, { t: glued, known: true });
+      else if (table.long[long] === 'o' && (!next || next.t.startsWith('-'))) set(long, true); // 可帶值的旗標：後面是旗標時不當成值
+      else if (!next || (next.t.startsWith('-') && table.long[long] === 'v')) bad(`旗標 -${t[k]} 缺值`);
+      else {
+        set(long, next);
+        i += 1;
+      }
       break;
     }
   }
@@ -200,13 +204,13 @@ function repoRoots(rootDir, fsx) {
   const dotGit = path.join(rootDir, '.git');
   const text = fsx.read(dotGit);
   // 工作樹的 .git 是檔案：gitdir: <共用 .git>/worktrees/<名稱>
-  const common = typeof text === 'string' ? (text.startsWith('gitdir:') ? path.dirname(path.dirname(text.slice(7).trim())) : null) : fsx.exists(dotGit) ? dotGit : null;
+  const common = typeof text === 'string' ? (text.startsWith('gitdir:') && path.isAbsolute(text.slice(7).trim()) ? path.dirname(path.dirname(text.slice(7).trim())) : null) : fsx.exists(dotGit) ? dotGit : null;
   const names = common ? fsx.readdir(path.join(common, 'worktrees')) : null;
   if (!names) return null;
   const roots = [rootDir, path.dirname(common)];
   for (const name of names) {
     const gitdir = fsx.read(path.join(common, 'worktrees', name, 'gitdir'));
-    if (typeof gitdir !== 'string' || !gitdir.trim()) return null;
+    if (typeof gitdir !== 'string' || !path.isAbsolute(gitdir.trim())) return null;
     roots.push(path.dirname(gitdir.trim()));
   }
   return roots.map((r) => fsx.realpath(r) ?? r);
@@ -288,6 +292,7 @@ const RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'bunx', 'pnpx']);
 const TEXT_PROGRAMS = new Set(['echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'cat', 'sed', 'awk', 'head', 'tail', 'wc', 'sort', 'uniq', 'ls', 'git', 'gh', 'tee', 'test', '[', '[[', 'true', 'false', 'less', 'jq', 'cut', 'tr', 'diff', 'mkdir', 'rm', 'cp', 'mv', 'touch', 'cd', 'pushd', 'popd', 'open', 'stat', 'file', 'ln', 'chmod', 'basename', 'dirname', 'realpath', 'readlink', 'which', 'type', 'wait', 'sleep', 'export', 'unset', 'local', 'declare', 'readonly', 'set', 'shift', 'return', 'exit', 'read', 'yes']);
 const BLOCK_WORDS = new Set(['then', 'else', 'elif', 'do', '{', '!', 'if', 'while', 'until']);
 const STATE_WORDS = new Set(['cd', 'pushd', 'export', 'local', 'declare', 'readonly', 'unset', 'set', 'read', 'for', 'popd']);
+const XARGS_VALUE_FLAGS = new Set(['-I', '-n', '-P', '-L', '-l', '-d', '-E', '-s', '-a', '-J']);
 const PASS_VALUE_FLAGS = new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U', '-S', '-s', '-k', '-n', '-i', '-o', '-e']);
 
 const SPEC = /^(@[^/@]+\/[^@]+|[^@]+?)(?:@(.*))?$/;
@@ -310,11 +315,19 @@ const SHAPES = [
   /\bshadcn(?:-ui)?(?:@[^\s'"]+)?\s+(?:init|apply|add|create|build|migrate|eject|mcp|registry|diff)\b/i,
 ];
 const hasShape = (text) => SHAPES.some((re) => re.test(String(text).replace(/['"\\]/g, '')));
-/** 不認得的程式（python、node、perl 等）要真的在「執行」才算：執行的呼叫後 200 字內出現執行 shadcn 的樣子。只是改文件、把指令寫進字串的腳本不算。 */
-const EXEC_CALL = /(?:\bos\.system\s*\(|\bsubprocess\.|\bpopen\s*\(|\bexecSync\s*\(|\bexecFileSync\s*\(|\bspawnSync?\s*\(|\bchild_process\b|\bexec(?:v|ve|vp|l|le|lp)?\s*\(|\bexec\s+@ARGV|\bsystem\s*\(|\bKernel\.|\bOpen3\.|\bshell_exec\s*\(|\bpassthru\s*\(|\bproc_open\s*\(|%x[({])[^]{0,200}?(?:npx|pnpx|bunx|dlx|\.bin\/|npm:|\bshadcn)/i;
+/**
+ * 不認得的程式（python、node、perl 等）要真的在「執行」才算：執行的呼叫（os.system(、subprocess.run(、execSync(、exec @ARGV 等）
+ * 的第一個參數是字串或清單，而且 200 字內出現執行 shadcn 的樣子。只是改文件、把指令寫進字串的腳本不算，連正規式的原始碼本身也不算。
+ */
+const TARGET = String.raw`[^]{0,200}?(?:npx|pnpx|bunx|dlx|\.bin\/|npm:|\bshadcn)`;
+const EXEC_CALL = new RegExp(
+  String.raw`(?:\bos\.(?:system|popen)\s*\(|\bsubprocess\.\w+\s*\(|\b(?:popen|execSync|execFileSync|spawnSync?|exec(?:v|ve|vp|l|le|lp)?|system|shell_exec|passthru|proc_open)\s*\(|\b(?:Open3|Kernel)\.\w+\s*\()\s*(?:[\[(]\s*)?[fFrRbBuU]{0,2}['"]${TARGET}` +
+    `|\\bexec\\s+@ARGV['"]?${TARGET}|%x[({]${TARGET}`,
+  'i',
+);
 const shapeFallback = (tokens, op) => {
   const raw = `${op.text}\n${op.heredoc ?? ''}`;
-  return hasShape(raw) && EXEC_CALL.test(raw.replace(/['"\\]/g, '')) ? [finding('shadcn-unparsed', `${base(tokens[0].t)} 的內容含有執行 shadcn 的樣子，拆解不了`)] : [];
+  return hasShape(raw) && EXEC_CALL.test(raw) ? [finding('shadcn-unparsed', `${base(tokens[0].t)} 的內容含有執行 shadcn 的樣子，拆解不了`)] : [];
 };
 
 /** 沒寫版本時：必須在專案內，而且 package.json、鎖定檔、node_modules 三處版本相同（npx 沒裝時會下載最新版；--no-install 不會，所以不查 node_modules）。 */
@@ -447,9 +460,11 @@ function analyzeTokens(tokens, c) {
     return rest.every((t) => t.known) ? analyzeScript(joined, { ...here, fed: c.fed }, depth + 1) : [finding('shadcn-unparsed', 'eval 的內容含有算不出來的變數，又含有 shadcn')];
   }
   if (FANOUT.has(prog)) {
-    // find 只有 -exec 之後才是要執行的指令；-path "*shadcn*" 只是搜尋條件
-    const exec = prog === 'find' ? tokens.findIndex((t) => /^-(?:exec|execdir|ok|okdir)$/.test(t.t)) : 0;
-    return exec >= 0 && tokens.slice(exec).some((t) => isShadcnToken(t.t) || /^\.{0,2}\/(?:.*\/)?shadcn$/.test(t.t)) ? [finding('shadcn-wrapper-args', `包在 ${prog} 裡執行 shadcn，會再加上算不出來的參數或在別處執行，無法確認子指令與版本`)] : shapeFallback(tokens, op);
+    // 找出內層程式（find 是 -exec 之後，其他是旗標之後的第一個字），再用同一個判斷往下看：內層在執行 shadcn 就擋下，內層只是搜尋文字的程式（grep 等）不處理
+    const exec = prog === 'find' ? tokens.findIndex((t) => /^-(?:exec|execdir|ok|okdir)$/.test(t.t)) + 1 : programIndex(tokens, XARGS_VALUE_FLAGS);
+    if (exec <= 0) return tokens.some((t) => isShadcnToken(t.t)) && prog !== 'find' ? [finding('shadcn-unparsed', `${prog} 要執行的程式找不出來，又含有 shadcn`)] : [];
+    const inner = analyzeTokens(tokens.slice(exec), { ...c, fed: true });
+    return inner.length > 0 ? [finding('shadcn-wrapper-args', `包在 ${prog} 裡執行 shadcn，會再加上算不出來的參數或在別處執行，無法確認子指令與版本`)] : [];
   }
   if (prog === 'npx') return npxCase(rest, c);
   if (RUNNERS.has(prog)) {

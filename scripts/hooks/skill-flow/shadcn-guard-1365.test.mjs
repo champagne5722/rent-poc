@@ -186,3 +186,20 @@ test('repo 外的例外：真實檔案系統，符號連結指回 repo、工作�
   fs.rmSync(path.join(main, '.git', 'worktrees'), { recursive: true });
   assert.equal(run(empty, main).kind, 'block', '讀不到工作樹清單');
 });
+
+test('repo 外的例外：大小寫不同的路徑也比對得到（檔案系統不分大小寫時）', (t) => {
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'shadcn-case-')));
+  const mk = (p, text = '{}') => (fs.mkdirSync(path.dirname(p), { recursive: true }), fs.writeFileSync(p, text));
+  const main = path.join(tmp, 'Repo');
+  mk(path.join(main, 'package.json'), JSON.stringify({ devDependencies: { shadcn: '4.24.1' } }));
+  mk(path.join(main, '.git', 'worktrees', 'w', 'gitdir'), `${tmp}/w/.git\n`);
+  const upper = path.join(tmp, 'REPO');
+  if (!fs.existsSync(upper)) return t.skip('檔案系統區分大小寫：沒有「大小寫不同卻指向同一個資料夾」的情況，這個測試不適用');
+  const r = checkShadcn(`npx -y shadcn@4.24.1 init -c ${upper}`, { cwd: tmp, rootDir: main });
+  assert.equal(r.kind, 'block', '大小寫不同的 repo 路徑必須擋下');
+});
+
+test('repo 外的例外：.git/worktrees 的 gitdir 不是完整路徑時當作讀不到，擋下', () => {
+  assert.equal(verdict('npx -y shadcn@4.24.1 init -c /ext/app', { fsx: FS.relativeGitdir }).kind, 'block');
+  assert.equal(verdict('npx -y shadcn@4.24.1 init -c /ext/app').kind, 'allow');
+});

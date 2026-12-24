@@ -34,7 +34,7 @@ export function makeFs(files, links = {}) {
 const lock = (v) => `{\n  "packages": {\n    "": {},\n    "node_modules/shadcn": {\n      "version": "${v}",\n      "resolved": "x"\n    }\n  }\n}`;
 
 /** 專案的檔案。variant 改掉其中一項。 */
-export function projectFiles({ pkg = PINNED, locked = PINNED, installed = PINNED, components = true, worktreeList = true } = {}) {
+export function projectFiles({ pkg = PINNED, locked = PINNED, installed = PINNED, components = true, worktreeList = true, relativeGitdir = false } = {}) {
   const files = {
     [`${ROOT}/package.json`]: JSON.stringify({ name: 'p', devDependencies: pkg === null ? {} : { shadcn: pkg } }),
     [`${ROOT}/package-lock.json`]: locked === null ? '{}' : lock(locked),
@@ -43,7 +43,7 @@ export function projectFiles({ pkg = PINNED, locked = PINNED, installed = PINNED
     '/elsewhere/readme.txt': 'x',
     // repo 外的空白專案與工作樹：.git 目錄裡的 worktrees/*/gitdir 列出工作樹
     [`${ROOT}/.git/HEAD`]: 'ref: refs/heads/dev',
-    ...(worktreeList ? { [`${ROOT}/.git/worktrees/wt1/gitdir`]: '/private/tmp/wt1/.git\n', [`${ROOT}/.git/worktrees/wt2/gitdir`]: '/work/wt2/.git\n' } : {}),
+    ...(worktreeList ? { [`${ROOT}/.git/worktrees/wt1/gitdir`]: relativeGitdir ? '../wt1/.git\n' : '/private/tmp/wt1/.git\n', [`${ROOT}/.git/worktrees/wt2/gitdir`]: '/work/wt2/.git\n' } : {}),
     '/ext/app/package.json': '{}',
     '/ext/nopkg/readme.txt': 'x',
     '/private/tmp/wt1/package.json': '{}',
@@ -69,6 +69,7 @@ export const FS = {
   noPin: makeFs(projectFiles({ pkg: null }), LINKS),
   noComponents: makeFs(projectFiles({ components: false }), LINKS),
   noWorktreeList: makeFs(projectFiles({ worktreeList: false }), LINKS),
+  relativeGitdir: makeFs(projectFiles({ relativeGitdir: true }), LINKS),
 };
 
 /** 在 cwd 執行 command 的判斷。 */
@@ -365,6 +366,28 @@ export const TABLE = [
   ['I33', 'npx -y shadcn@4.24.1 build -c /ext/app', 'block', 'shadcn-subcommand'],
   ['I34', 'npx -y shadcn@4.24.1 init -c /work/wt2', 'block', 'shadcn-destructive-command'],
   ['I35', 'npx -y shadcn@4.24.1 init -c /ext/app -c /proj', 'block', 'shadcn-destructive-command'],
+
+  // J xargs、find -exec 等包裝：找出內層程式再判斷
+  ['J01', "printf 'button\\ncard\\n' | xargs -I{} sh -c 'npx --no-install shadcn add {} --overwrite'", 'block', 'shadcn-wrapper-args'],
+  ['J02', "find . -maxdepth 1 -name x -exec sh -c 'npx shadcn@latest init' \\;", 'block', 'shadcn-wrapper-args'],
+  ['J03', 'git ls-files | xargs npx --no-install shadcn add', 'block', 'shadcn-wrapper-args'],
+  ['J04', 'git ls-files | xargs grep -l shadcn', 'none'],
+  ['J05', "find src -name '*.tsx' -exec grep -l shadcn {} +", 'none'],
+  ['J06', 'find . -name x | xargs grep -n "npx shadcn@latest init"', 'none'],
+  ['J07', 'echo a | xargs -n1 npx shadcn@latest info', 'block', 'shadcn-wrapper-args'],
+  ['J08', 'find . -exec npx --no-install shadcn info \\;', 'block', 'shadcn-wrapper-args'],
+  ['J09', "echo x | xargs -I{} bash -c 'echo {}; npx shadcn@latest init'", 'block', 'shadcn-wrapper-args'],
+  ['J10', "echo x | xargs python3 -c \"import os; os.system('npx shadcn init')\"", 'block', 'shadcn-wrapper-args'],
+  ['J11', 'X=$(date); echo a | xargs $X shadcn@latest init', 'block', 'shadcn-wrapper-args'],
+  ['J12', "find src -name '*.tsx' -path '*shadcn*' -print", 'none'],
+  ['J13', 'git ls-files | xargs wc -l | tail -1 # shadcn', 'none'],
+  ['J14', 'find . -name x -exec sh -c "grep -l shadcn {}" \\;', 'none'],
+  ['J15', 'echo a | xargs -P4 -I{} npx --no-install shadcn docs {}', 'block', 'shadcn-wrapper-args'],
+  // K repo 外的例外補強
+  ['K01', 'npx -y shadcn@4.24.1 init -c /ext/app -p --cwd=/proj', 'block', 'shadcn-destructive-command'],
+  ['K02', 'npx -y shadcn@4.24.1 init -c /ext/app -p base-nova', 'allow'],
+  ['K03', 'npx -y shadcn@4.24.1 init -c /ext/app --preset --cwd=/proj', 'block', 'shadcn-destructive-command'],
+  ['K04', 'npx -y shadcn@4.24.1 init -c /ext/app', 'block', 'shadcn-destructive-command', { fs: 'relativeGitdir' }],
 
   // E 只是文字提到，不處理
   ['E01', 'echo "npx shadcn@latest init"', 'none'],
