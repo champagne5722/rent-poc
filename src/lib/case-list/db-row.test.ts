@@ -19,6 +19,7 @@ const base: DbCaseInput = {
   createdOn: '2026-12-10',
   targetCount: 1,
   coOwned: false,
+  brokered: false,
   coOwnerConsentMet: null,
   members: [{ relation: 'mandator', name: '陳大明' }],
   prerequisites: [],
@@ -161,6 +162,25 @@ describe('caseListRowOf：文件簽署狀態與起日（#953）', () => {
 
   it('不認得的文件項目不放上列', () => {
     expect(caseListRowOf({ ...base, documents: [doc('nope.contract', 'draft')] }, NOW).documentStates).toEqual([]);
+  });
+
+  it('仲介成交讀自案件的條件（#1378）：經紀業者讀不到前提關係，仍算不動產說明書', () => {
+    const lease: DbCaseInput = {
+      ...base,
+      isHost: false,
+      caseKind: 'lease',
+      state: 'active',
+      businessType: 'self_managed',
+      members: [{ relation: 'lessor', name: '陳大明' }, { relation: 'lessee', name: '王小華' }, { relation: 'broker', name: '李經紀' }],
+      documents: [doc('lease.property_disclosure', 'completed'), doc('lease.contract', 'completed')],
+    };
+    const disclosure = (row: ReturnType<typeof caseListRowOf>) => row.documents.find((d) => d.title === '不動產說明書');
+    const brokered = caseListRowOf({ ...lease, brokered: true }, NOW);
+    expect(disclosure(brokered)).toMatchObject({ status: 'done' });
+    expect(brokered.progress).toEqual({ done: 2, total: 2 });
+    // 讀得到前提的人：有仲介成交的前提也算
+    expect(disclosure(caseListRowOf({ ...lease, prerequisites: [{ link: 'brokered_under', effective: true }] }, NOW))).toMatchObject({ status: 'done' });
+    expect(disclosure(caseListRowOf(lease, NOW))).toBeUndefined();
   });
 
   it('別組織主辦的列沒有文件資料：不放任何狀態', () => {

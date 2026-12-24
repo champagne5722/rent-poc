@@ -15,6 +15,8 @@ import { loadAssetOverviewSource } from './load';
 
 const NOW = new Date();
 const ORGS = ['林小姐', '黃小姐', '陳家'];
+// 業者的流動狀況件數也要一致（#1114）：別人的案件與屋主的刊登都經 registry.unit_outside_flow 進同一個推導
+const OPERATORS = ['大城不動產經紀股份有限公司', '全方位租賃股份有限公司', '安家租賃管理股份有限公司'];
 
 let kit: RouteDb;
 let storeRoot: string;
@@ -50,8 +52,8 @@ describe('同一個物件在資產列表與資產總覽的健康度', () => {
   }
 });
 
-describe('同一個物件在資產列表與資產總覽的流動狀況件數（#912、#1111）', () => {
-  for (const orgName of ORGS) {
+describe('同一個物件在資產列表與資產總覽的流動狀況件數（#912、#1111、#1114）', () => {
+  for (const orgName of [...ORGS, ...OPERATORS]) {
     it(`${orgName}：每個物件的出租中、招租中、閒置件數相同，整戶不算`, async () => {
       const orgId = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [orgName])).rows[0].id);
       const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW));

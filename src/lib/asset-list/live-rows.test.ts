@@ -80,6 +80,20 @@ describe('流動狀況：由案件與公開刊登推導，資料沒有狀態欄'
     expect(row.units.find((u) => u.label === '分租 303')?.flow).toBe('letting');
   });
 
+  it('別的組織的租賃或包租案件生效中或退租中（#1114）：業者讀不到那件案件，只靠狀態碼也是出租中；屋主的刊登是招租中', () => {
+    const outsideFlow = new Map<string, 'rented' | 'listed'>([['A', 'rented'], ['B', 'listed']]);
+    const [row] = props(buildLiveAssetRows(input({ properties: [p], cases: [], outsideFlow, viewer: { orgId: OPERATOR, capabilities: [] } })));
+    expect(row.units.map((u) => [u.label, u.flow])).toEqual([
+      ['整戶', 'renting'],
+      ['分租 301', 'letting'],
+      ['分租 302', 'idle'],
+      ['分租 303', 'idle'],
+    ]);
+    // 列上的案件仍只列自己主辦的：狀態碼不帶案件，不出現別人的案件
+    expect(row.units.every((u) => u.cases.length === 0)).toBe(true);
+    expect(row.currentFlow).toBe('沒有進行中的案件');
+  });
+
   it('已結束的案件不算：租約已結案的單位是閒置', () => {
     const [row] = props(buildLiveAssetRows(input({ properties: [p], cases: [lcase({ id: 'K9', kind: 'lease', state: 'closed', unitIds: ['A'] })] })));
     expect(row.units[0].flow).toBe('idle');

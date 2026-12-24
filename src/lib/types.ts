@@ -154,7 +154,8 @@ export type OwnershipNodeStatus = 'pending_verification' | 'verified' | 'failed'
 /** 謄本顯示信託登記時，使用者補的四項資料（ADR-0026 決議 1）。 */
 export interface OwnershipTrustView {
   registered_owner: string;
-  related_parties: string;
+  /** 唯讀成員沒有這個欄位（#416、#1272）：欄位不存在是沒有權限，空字串才是沒填。 */
+  related_parties?: string;
   registration_status: string;
   lease_clause: string;
 }

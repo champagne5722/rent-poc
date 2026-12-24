@@ -45,6 +45,23 @@ test('runCheck：成功與失敗都記錄，失敗不往外丟，失敗原因取
   assert.equal(results[1].detail, '找不到按鈕 ***');
 });
 
+test('runCheck：瀏覽器操作逾時時，失敗原因帶出等的是哪個元件（#1355）', async () => {
+  const results = [];
+  await runCheck(results, '逾時項', async () => {
+    throw new Error("locator.click: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: '開始處理', exact: true })\u001b[22m\n  - locator resolved to <button>pw123</button>\n  - waiting for element to be visible");
+  }, { secrets: ['pw123'] });
+  assert.equal(results[0].detail, "locator.click: Timeout 15000ms exceeded.（等的是 getByRole('button', { name: '開始處理', exact: true })）");
+  // 沒有「waiting for」那一行時照舊只取第一行；等的元件裡有密碼或連結時照樣遮掉
+  await runCheck(results, '導頁逾時', async () => {
+    throw new Error('page.goto: Timeout 30000ms exceeded.\nCall log:\n  - navigating to "https://demo.example/x", waiting until "load"');
+  });
+  assert.equal(results[1].detail, 'page.goto: Timeout 30000ms exceeded.');
+  await runCheck(results, '含密碼', async () => {
+    throw new Error("locator.fill: Timeout 1ms exceeded.\nCall log:\n  - waiting for getByText('pw123 https://sign.example/a?code=abc')");
+  }, { secrets: ['pw123'] });
+  assert.equal(results[2].detail, "locator.fill: Timeout 1ms exceeded.（等的是 getByText('*** ***）");
+});
+
 test('runCheck：前置項目失敗時，相依的項目標為略過並算失敗', async () => {
   const results = [];
   await runCheck(results, '登入', async () => {

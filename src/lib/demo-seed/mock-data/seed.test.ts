@@ -66,6 +66,32 @@ describe('runMockSeed：連續執行', () => {
   });
 });
 
+describe('runMockSeed：契約上屋主的姓名（#1286）', () => {
+  // 契約上屋主那一方印送件裡主張的姓名，所以示範資料必須是完整的假姓名，不得是遮罩姓名（林○萱）或 Email 前段（lin）
+  const looksIncomplete = (name: string) => /[○◯〇●*＊@]/.test(name) || /^[A-Za-z0-9._-]+$/.test(name) || name.trim() === '';
+  const everyOrg = async <T>(sql: string): Promise<T[]> => {
+    const orgs = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE NOT is_platform')).rows);
+    const out: T[] = [];
+    for (const { id } of orgs) out.push(...(await withTx({ kind: 'org', orgId: id }, async (tx) => (await tx.query<T>(sql)).rows)));
+    return out;
+  };
+
+  it('出租權源送件裡主張的姓名都是完整的假姓名', async () => {
+    const names = (await everyOrg<{ name: string }>('SELECT claimed_owner_name AS name FROM org.ownership_submissions')).map((r) => r.name);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter(looksIncomplete)).toEqual([]);
+  });
+
+  it('契約上屋主那一方的姓名都是完整的假姓名', async () => {
+    const rows = await everyOrg<{ name: string | null; contract_type: string; status: string }>(
+      `SELECT CASE WHEN contract_type IN ('management', 'letting_mandate') THEN fields ->> 'mandatorName' ELSE fields ->> 'landlordName' END AS name, contract_type, status
+         FROM org.contracts WHERE contract_type IN ('lease', 'master_lease', 'management', 'letting_mandate')`,
+    );
+    expect(rows.some((r) => r.status === 'draft')).toBe(true);
+    expect(rows.filter((r) => looksIncomplete(r.name ?? ''))).toEqual([]);
+  });
+});
+
 describe('runMockSeed：帳號、組織與核對', () => {
   it('30 個可登入帳號加 1 個代辦帳號、15 個組織（含代辦帳號的 1 個、部署後驗收專用的 3 個）、7 個業別、9 位執業人員任職核對通過加 1 位待核對', async () => {
     const n = await kit.asOwner(async (db) => {

@@ -89,7 +89,7 @@ const mockAdvance = (contractId: string, event: string) =>
 /** 業者備好、申請已接受、屋主送出時已同意告知，建好委託管理案件與草稿。 */
 async function draft() {
   await seedPracticeOrg(kit, { orgId: kit.orgA });
-  const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG_PARTY, roster: roster('sole', [row('王○明', '0001', null, true)]) });
+  const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG_PARTY, roster: roster('sole', [row('王○明', '0001', null, true)]), ownerName: '王先生' });
   actAsPractice();
   const res = await POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ case_kind: 'management', request_id: granted.requestId }) }));
   expect(res.status).toBe(201);
@@ -145,7 +145,7 @@ describe('擬約後通知屋主填委託人資料（#252）', () => {
 
   it('代辦申請的屋主沒有能登入的帳號：不通知', async () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA });
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG_PARTY, roster: roster('sole', [row('王○明', '0001', null, true)]) });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG_PARTY, roster: roster('sole', [row('王○明', '0001', null, true)]), ownerName: '王先生' });
     await kit.asOwner(async (db) => {
       await db.query(`UPDATE registry.mandate_requests SET proxy_owner = '{"name":"王先生"}'::jsonb WHERE id = $1`, [granted.requestId]);
     });

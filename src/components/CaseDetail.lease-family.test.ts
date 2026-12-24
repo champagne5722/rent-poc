@@ -171,3 +171,28 @@ describe('案件詳情：工作區加屬性欄（#787、#877）', () => {
     expect(next).not.toContain('<main');
   });
 });
+
+describe('案件成員的 Email 欄（#1377）', () => {
+  const member = (email: string | null): CaseDetailData['members'][number] => ({
+    id: '01HZ0000000000000000000a01',
+    caseId: CASE_ID,
+    partyId: '01HZ0000000000000000000b01',
+    relation: 'owner',
+    displayName: '王大明',
+    email,
+    validFrom: '2026-11-01T00:00:00.000Z',
+    validUntil: null,
+  });
+
+  it('沒有任何成員的 email：不顯示 Email 欄', () => {
+    const html = render(detail({ members: [member(null)] }), true);
+    expect(html).toContain('王大明');
+    expect(html).not.toContain('>Email<');
+  });
+
+  it('成員自己的 email 有值：顯示 Email 欄與值', () => {
+    const html = render(detail({ members: [member('owner@example.com')] }), true);
+    expect(html).toContain('>Email<');
+    expect(html).toContain('owner@example.com');
+  });
+});

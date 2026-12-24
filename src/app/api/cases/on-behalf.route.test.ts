@@ -96,7 +96,7 @@ async function seedManaged(scopes: string[], mandatorPartyId = WANG): Promise<Ma
 const receiptBody = () => ({ idempotencyKey: `key-${newUlid()}`, purpose: 'rent', amount: 20000, valueDate: '2026-12-01', paymentAccountId: newUlid() });
 
 describe('出租人是委託人（屋主），業者員工是受託人', () => {
-  it('租賃代管案件：lessor 成員是委託管理案件的 mandator，建約的業者員工是 mandatary；合約的出租人姓名與 email 由委託人帶入', async () => {
+  it('租賃代管案件：lessor 成員是委託管理案件的 mandator，建約的業者員工是 mandatary；合約的出租人姓名是核對過的姓名（#1286），email 由委託人帶入', async () => {
     await seedParties();
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     const { leaseCaseId, contractId } = await seedManaged(['repair']);
@@ -110,7 +110,7 @@ describe('出租人是委託人（屋主），業者員工是受託人', () => {
     );
     expect(members.filter((m) => m.relation === 'lessor')).toHaveLength(1);
     const [contract] = await rowsOf<{ fields: { landlordName: string; landlordEmail: string } }>(kit.orgA, 'SELECT fields FROM org.contracts WHERE id = $1', [contractId]);
-    expect(contract.fields).toMatchObject({ landlordName: '王先生', landlordEmail: 'wang@example.com' });
+    expect(contract.fields).toMatchObject({ landlordName: '王大明', landlordEmail: 'wang@example.com' });
   });
 
   it('承租人端顯示的出租人是屋主，不是業者的員工', async () => {

@@ -163,6 +163,20 @@ const consentFunctions: Record<string, RegistryFunctionCase> = {
   },
 };
 
+// 契約上屋主那一方的姓名（#1286，migration 0460，ADR-0093 決議 16）
+const ownerNameFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.unit_owner_names': {
+    probe: async (tx, { unitId }) => (await tx.query('SELECT owner_name FROM registry.unit_owner_names($1)', [unitId])).rows,
+    reason:
+      '以租賃單位 ID 讀契約上屋主那一方的姓名。呼叫者組織在這個單位的存續錨點有活的已核對節點（屋主自己），或對這個單位有有效的申請（業者，request_valid_for_unit、sublet_request_valid），才回列；其他情況（別的組織、不存在的單位、申請無效、節點待核對或已失效、物件還沒成立）一律零列，逐位元相同。營運者脈絡 42501，只有 party 脈絡零列。函式暫時把 app.org_id 換成屋主組織讀節點與目前的送件，讀完換回（VOLATILE）',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '每個屋主組織回一列：已核對節點的目前送件裡，屋主主張的姓名（法人是名稱）。這是契約當事人基本資料要寫的姓名（名稱），只給屋主自己與對這個單位有有效申請的業者。不回謄本的遮罩姓名、節點、送件與屋主組織的 ID、信託資料與其他共有人。不含證號、email、統編與執業人員資料',
+    },
+  },
+};
+
 const PLATFORM_ONLY =
   '營運者專用，先確認 app.operator_id 是平台組織的成員且 app.org_id 是平台組織，組織成員與其他脈絡呼叫會被拒（MIL-208）';
 
@@ -236,7 +250,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.ownership_rosters': {
     reason:
-      '所有權部標頭（MIL-223）。只經 decide_ownership_check 內部呼叫的 record_ownership_roster 寫入，經 get_ownership_roster 與 ownership_roster_for_item 讀取。觸發器擋 UPDATE、DELETE、TRUNCATE，延遲的約束觸發器檢查列數、類型與合計，app_rw 沒有任何權限',
+      '所有權部標頭（MIL-223）。只經 decide_ownership_check 內部呼叫的 record_ownership_roster 寫入，經 get_ownership_roster 與 ownership_roster_for_item 讀取；registry.case_co_owned 只讀最新一份的列數，回是或否（#1378）。觸發器擋 UPDATE、DELETE、TRUNCATE，延遲的約束觸發器檢查列數、類型與合計，app_rw 沒有任何權限',
   },
   'registry.ownership_roster_rows': {
     reason:
@@ -259,6 +273,6 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
 export const ownershipRls: RlsRegistration = {
   orgTables,
   registryTables,
-  registryFunctions: { ...registryFunctions, ...conflictFunctions, ...rosterFunctions, ...consentFunctions },
+  registryFunctions: { ...registryFunctions, ...conflictFunctions, ...rosterFunctions, ...consentFunctions, ...ownerNameFunctions },
   definerOnlyTables,
 };

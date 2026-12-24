@@ -11,7 +11,7 @@ import { createSubletUnit, parsePropertyCreateInput, registerProperty, updatePro
 import { SECTION_CODE_SEED } from '../../../registry/section-code/seed-data';
 import type { PropertyType } from '../../../types';
 import type { UnitCode } from '../codes';
-import type { PartyRec } from '../parties';
+import { claimedNameOf, type PartyRec } from '../parties';
 import type { PropertyRec } from '../properties';
 import { orgOf, orgContextOf, record, type SeedCtx } from './ctx';
 
@@ -44,11 +44,26 @@ const TYPE_OF_LAYOUT: Record<string, PropertyType> = { 套房: '套房', 雅房:
 const typeOf = (layout: string): PropertyType => TYPE_OF_LAYOUT[layout] ?? '整層住家';
 const UNIT_TYPE: Record<'whole' | 'suite' | 'room', PropertyType> = { whole: '整層住家', suite: '套房', room: '雅房' };
 
+/** 組織沒有所有權人時的申請人（只有業者自己登錄的物件）。完整的假姓名，不是遮罩姓名。 */
+const DEMO_APPLICANT = 'PT-DEMO-APPLICANT';
+const DEMO_APPLICANT_PARTY: PartyRec = { code: DEMO_APPLICANT as PartyRec['code'], name: '示範申請人', fullName: '吳志成', kind: 'natural', hasAccount: false, note: '示範資料' };
+
 /** 這個組織自己的所有權人姓名（遮罩）。 */
 function partyName(ctx: SeedCtx, code: string): PartyRec {
+  if (code === DEMO_APPLICANT) return DEMO_APPLICANT_PARTY;
   const party = ctx.data.parties.find((p) => p.code === code);
   if (!party) throw new Error(`找不到所有權人：${code}`);
   return party;
+}
+
+/** 申請人：屬於這個組織的第一位持有人，沒有時是第一位持有人（與 rosterOf 的 is_applicant 相同）。 */
+function applicantPartyOf(ctx: SeedCtx, property: PropertyRec): string {
+  const org = ctx.data.organizations.find((o) => o.code === property.org)!;
+  const holding = property.holding;
+  // 規格沒有寫持有方式的物件：申請人是組織的第一位所有權人
+  if (!holding) return org.ownerParties[0] ?? DEMO_APPLICANT;
+  const applicant = holding.holders.findIndex((h) => (org.ownerParties as readonly string[]).includes(h.party));
+  return holding.holders[Math.max(applicant, 0)].party;
 }
 
 /** 物件的所有權部。申請人是屬於這個組織的第一位持有人。 */
@@ -70,7 +85,14 @@ export function rosterOf(ctx: SeedCtx, property: PropertyRec, printedOn: string)
   };
 }
 
-export const TRANSCRIPT = { fileName: '示範謄本.pdf', contentType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。') } as const;
+/**
+ * 示範謄本檔的內容。種子的每一份謄本送件（自營、代辦、驗收組織）都用這一份，所以雜湊固定。
+ * migration 0461 用它的 sha256 分辨示範種子的送件與使用者自己的送件（#1286）。示範站既有的送件都用這份內容，
+ * 所以不得改內容；要改時，先確認 0461 已在示範站執行過（demo-owner-names-0461.test.ts 比對兩邊的雜湊）。
+ */
+export const DEMO_TRANSCRIPT_BYTES = new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。');
+
+export const TRANSCRIPT = { fileName: '示範謄本.pdf', contentType: 'application/pdf', bytes: DEMO_TRANSCRIPT_BYTES } as const;
 
 async function findPropertyId(ctx: SeedCtx, property: PropertyRec): Promise<string | null> {
   return withTx(orgContextOf(ctx, property.org), async (tx) => {
@@ -145,7 +167,9 @@ export async function seedProperties(ctx: SeedCtx): Promise<void> {
       record(ctx, `物件核對：${property.code}`, false);
       continue;
     }
+    // 謄本上的遮罩姓名（營運者比對用）與送件時主張的完整姓名（契約上印這個，#1286）分開
     const applicantName = property.holding ? rosterOf(ctx, property, ctx.now.toISOString().slice(0, 10)).rows.find((r) => r.is_applicant)!.holder_masked : '示範申請人';
+    const claimedName = claimedNameOf(partyName(ctx, applicantPartyOf(ctx, property)));
     if (gate.nodeStatus !== 'pending_verification') {
       await withTx(orgContextOf(ctx, property.org), (tx) => recordTranscriptConsent(tx, propertyId!, org.admin.partyId, 'agree', 'in_app', NOTICE()));
       const trust = property.holding?.form === 'trust';
@@ -153,7 +177,7 @@ export async function seedProperties(ctx: SeedCtx): Promise<void> {
         { orgId: org.orgId, partyId: org.admin.partyId },
         propertyId,
         {
-          claimedOwner: applicantName,
+          claimedOwner: claimedName,
           acquiredAt: ctx.now.toISOString().slice(0, 10),
           ...(trust
             ? {

@@ -1,5 +1,5 @@
 import { subjectStateOfContract } from '../case-store/documents';
-import { loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
+import { loadCaseConditions, loadCoOwnerConsentMet, loadPrerequisites } from '../case-store/gate-facts';
 import type { DocumentSubjectFacts } from '../case-model';
 import type { CaseMemberRelation, CaseState, BusinessType } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
@@ -10,8 +10,10 @@ import type { CaseListRow } from './row';
 
 // 新版案件列表讀資料庫（#911）。看得到的範圍交給資料庫的讀取政策（RLS）：
 // 目前組織主辦的案件，加上目前身分是成員（出租人、委託人、受託人等）的別組織案件。這裡不另外篩選。
-// 每種資料各一次查詢，不逐案查：案件、標的、成員、文件項目、前提、共有。再交給 `caseListRowOf` 組成列。
-// 共有人同意有沒有完成與前提是否生效，由 `case-store/gate-facts.ts` 讀（#484）：看得到案件的人只得到布林。
+// 每種資料各一次查詢，不逐案查：案件、標的、成員、文件項目、前提、條件。再交給 `caseListRowOf` 組成列。
+// 共有人同意有沒有完成、前提是否生效、是不是共有與有沒有經紀，由 `case-store/gate-facts.ts` 讀（#484、#1378）：看得到案件的人只得到布林。
+// 文件項目的狀態由 registry.case_document_states 讀（#1378）：看得到案件的人讀到和主辦組織相同的狀態，不含合約內容與 ID。
+// 所以同一件案件的進度與文件項目，主辦組織與案件成員讀到的相同。
 // 別組織主辦的案件，承租人與轉租案件的屋主讀不到前提，當作沒有被擋住（見 db-row.ts）。
 
 interface CaseRow {
@@ -65,29 +67,17 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
     document_status: DocumentSubjectFacts['state'] | null;
     delivered_on: string | null;
   }>(
-    `SELECT d.case_id, d.requirement_key, d.completion_method, c.status AS contract_status, o.status AS document_status,
-            to_char(c.review_delivered_on, 'YYYY-MM-DD') AS delivered_on
-       FROM org.case_documents d
-       LEFT JOIN org.contracts c ON c.org_id = d.org_id AND c.id = d.contract_id
-       LEFT JOIN org.documents o ON o.org_id = d.org_id AND o.id = d.document_id
-      WHERE d.case_id = ANY($1::text[])`,
+    `SELECT c.id AS case_id, s.requirement_key, s.completion_method, s.contract_status, s.document_status,
+            to_char(s.delivered_on, 'YYYY-MM-DD') AS delivered_on
+       FROM unnest($1::text[]) AS c(id) CROSS JOIN LATERAL registry.case_document_states(c.id) s`,
     [ids],
   );
   const prerequisitesBy = await loadPrerequisites(tx, ids, today);
   const consentMetBy = await loadCoOwnerConsentMet(tx, ids);
+  // 共有與有經紀：看得到案件的人讀到相同的是或否（#1378）。業者仍讀不到所有權部的名單
+  const conditionsBy = await loadCaseConditions(tx, ids);
   const { rows: hostOrg } = await tx.query<{ org_id: string }>(`SELECT current_setting('app.org_id', true) AS org_id`);
   const myOrg = hostOrg[0]?.org_id ?? null;
-
-  // 共有：標的單位的所有權部多於一列，或案件已有共有人同意的項目。所有權部只有持有這個單位的組織讀得到
-  const unitIds = [...new Set(targets.flatMap((t) => (t.rental_unit_id ? [t.rental_unit_id] : [])))];
-  const { rows: rosters } = unitIds.length
-    ? await tx.query<{ unit_id: string; row_count: number }>(
-        `SELECT w.unit_id, count(r.row_no)::int AS row_count
-           FROM unnest($1::text[]) AS w(unit_id) LEFT JOIN LATERAL registry.get_ownership_roster(w.unit_id) r ON true GROUP BY w.unit_id`,
-        [unitIds],
-      )
-    : { rows: [] };
-  const coOwnedUnits = new Set(rosters.filter((r) => r.row_count > 1).map((r) => r.unit_id));
 
   const targetsBy = group(targets);
   const membersBy = group(members);
@@ -108,7 +98,9 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
       termEnd: c.term_end,
       createdOn: c.created_on,
       targetCount: own.length,
-      coOwned: own.some((t) => t.rental_unit_id !== null && coOwnedUnits.has(t.rental_unit_id)) || docs.some((d) => d.requirement_key.endsWith('.co_owner_consent')),
+      // 共有：標的單位最新的所有權部多於一列，或案件已有共有人同意的項目
+      coOwned: conditionsBy.get(c.id)?.coOwned === true || docs.some((d) => d.requirement_key.endsWith('.co_owner_consent')),
+      brokered: conditionsBy.get(c.id)?.brokered === true,
       members: (membersBy.get(c.id) ?? []).map((m) => ({ relation: m.relation, name: m.name })),
       coOwnerConsentMet: consentMetBy.get(c.id) ?? null,
       prerequisites: prerequisitesBy.get(c.id) ?? [],

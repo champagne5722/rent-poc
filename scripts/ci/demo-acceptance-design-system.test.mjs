@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -375,4 +375,53 @@ test('measureProblems：官方外框的頁的標題在內容區的 page-heading�
   // 故意寫錯：比樣式檔大也不行（舊的判斷只要求不得小於）
   assert.match(measureProblems({ ...good, title: { ...good.title, size: 30 } }, official).join('；'), /頁面標題字級 30px，應為 24px/);
   assert.match(measureProblems({ ...good, title: { ...good.title, size: 20 } }, official).join('；'), /頁面標題字級 20px，應為 24px/);
+});
+
+// #1354：部署後驗收（run 51522092073）在登錄物件頁量到 16px。那一頁是表單，沒有卡片也沒有分頁內容，內文退到工作區容器（瀏覽器根字級 16px），不是使用者讀的字。
+// 用假的 document 驗證 measureInBrowser 挑哪個元素當內文：它在瀏覽器裡執行，單元測試只能餵假的 DOM。
+function fakeDom(found) {
+  const element = (name, fontSize, color = 'rgb(10, 10, 10)') => ({ name, fontSize, color, dataset: {}, offsetHeight: 32, getBoundingClientRect: () => ({ width: 100, height: 20 }), closest: () => null, contains: () => false });
+  const els = Object.fromEntries(Object.entries(found).map(([k, [size, color]]) => [k, element(k, size, color)]));
+  const bySelector = (selector) => {
+    if (selector === '[data-slot="card-content"]') return els.card ? [els.card] : [];
+    if (selector === '[data-official] form [data-slot="field-label"]') return els.label ? [els.label] : [];
+    if (selector === '[data-official] [data-slot="tabs-content"]') return els.tabs ? [els.tabs] : [];
+    if (selector === '[data-scroll-region="workspace"]') return els.workspace ? [els.workspace] : [];
+    return [];
+  };
+  globalThis.document = { querySelector: (s) => bySelector(s)[0] ?? null, querySelectorAll: bySelector };
+  globalThis.getComputedStyle = (el) => ({ fontSize: `${el.fontSize}px`, color: el.color, fontWeight: '600', visibility: 'visible', display: 'block' });
+  return els;
+}
+const withFakeDom = (found, run) => {
+  const saved = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
+  try {
+    fakeDom(found);
+    return run();
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.getComputedStyle = saved.getComputedStyle;
+  }
+};
+
+test('measureInBrowser（#1354）：表單頁沒有卡片也沒有分頁內容時，內文量欄位標籤，不退到工作區容器的 16px', () => {
+  const m = withFakeDom({ label: [14, 'rgb(1, 2, 3)'], workspace: [16, 'rgb(9, 9, 9)'] }, measureInBrowser);
+  assert.equal(m.bodySize, 14);
+  assert.equal(m.bodyColor, 'rgb(1, 2, 3)', '文字色量同一個元素');
+  // 反例：沒有欄位標籤時仍是舊的行為（工作區），證明上面的 14 來自欄位標籤
+  assert.equal(withFakeDom({ workspace: [16, 'rgb(9, 9, 9)'] }, measureInBrowser).bodySize, 16);
+});
+
+test('measureInBrowser（#1354）：卡片內容優先於欄位標籤，欄位標籤優先於分頁內容與工作區', () => {
+  assert.equal(withFakeDom({ card: [14, 'rgb(1, 1, 1)'], label: [13, 'rgb(2, 2, 2)'], tabs: [15, 'rgb(3, 3, 3)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 14);
+  assert.equal(withFakeDom({ label: [13, 'rgb(2, 2, 2)'], tabs: [15, 'rgb(3, 3, 3)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 13);
+  assert.equal(withFakeDom({ tabs: [15, 'rgb(3, 3, 3)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 15);
+});
+
+test('measureInBrowser（#1354）：選到欄位標籤的選擇器對得上畫面原始碼（官方外框的根節點、form、field-label）', () => {
+  const source = readFileSync(join(ROOT, 'src/components/reui/templates/DashboardFormTemplate.tsx'), 'utf8');
+  assert.match(source, /<form /);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/official/ui/field.tsx'), 'utf8'), /data-slot="field-label"/);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/templates/FormFields.tsx'), 'utf8'), /<FieldLabel /);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/blocks/sidebar-07/page-shell.tsx'), 'utf8'), /data-official=""/);
 });
