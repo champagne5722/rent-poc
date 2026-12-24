@@ -95,7 +95,7 @@ export function describeCaseProgressReads(label: string, open: () => Promise<Mov
       // 是不是共有以現在的標的為準，不看已經不是標的的舊單位
       describe('委託標的清單整份換掉之後，以現在的標的為準', () => {
         const NOW = new Date();
-        const items = (actor: Actor, contractId: string, unitIds: string[]) =>
+        const replaceMandateItems = (actor: Actor, contractId: string, unitIds: string[]) =>
           env.as(actor, async (tx) => {
             await tx.query('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [contractId]);
             for (const [position, unitId] of unitIds.entries()) {
@@ -115,8 +115,8 @@ export function describeCaseProgressReads(label: string, open: () => Promise<Mov
           const caseId = await env.kit.seedCase(null, from.unitId, { caseKind: 'management' });
           await addMember(caseId, env.owner, 'mandator');
           const contractId = await env.kit.attachContract(env.practice.orgId, caseId, 'draft');
-          await items(env.practice, contractId, [from.unitId]);
-          await items(env.practice, contractId, [to.unitId]);
+          await replaceMandateItems(env.practice, contractId, [from.unitId]);
+          await replaceMandateItems(env.practice, contractId, [to.unitId]);
           const targets = await rows<{ rental_unit_id: string }>(env.practice, 'SELECT rental_unit_id FROM org.case_targets WHERE case_id = $1', [caseId]);
           expect(targets.map((t) => t.rental_unit_id)).toEqual([to.unitId]);
           return caseId;
