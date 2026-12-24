@@ -73,7 +73,8 @@ export interface LiveRosterRow {
 
 export interface LiveTrust {
   registeredOwner: string;
-  relatedParties: string;
+  /** 沒有這個欄位是唯讀成員（#416、#1272）：持有方式的文字與「關係人」那一列都不寫，不留空白。 */
+  relatedParties?: string;
   registrationStatus: string;
   leaseClause: string;
 }
@@ -89,10 +90,10 @@ export function livePropertyHolding(input: { ownershipType: 'sole' | 'common' | 
     const t = input.trust;
     return {
       form: 'trust',
-      text: `信託（受託人 ${t.registeredOwner}；關係人 ${t.relatedParties}）`,
+      text: t.relatedParties === undefined ? `信託（受託人 ${t.registeredOwner}）` : `信託（受託人 ${t.registeredOwner}；關係人 ${t.relatedParties}）`,
       lines: [
         { label: '受託人', value: t.registeredOwner },
-        { label: '關係人', value: t.relatedParties },
+        ...(t.relatedParties === undefined ? [] : [{ label: '關係人', value: t.relatedParties }]),
         { label: '依據', value: `信託登記${t.registrationStatus ? `（${t.registrationStatus}）` : ''}${t.leaseClause ? `；${t.leaseClause}` : ''}` },
       ],
     };
