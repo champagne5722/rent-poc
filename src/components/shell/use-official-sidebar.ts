@@ -15,11 +15,13 @@ const ACTIONS = { notificationsHref: NAV_ITEMS.find((item) => item.key === 'noti
 /** 側欄最上面那一格的身分切換。名稱與切換動作和後台外框（AdminSidebar 的 OrganizationMenu）相同；只有一種身分或還沒讀到時沒有切換。 */
 export function identitySwitcher(list: IdentityList | null, switching: boolean, choose: (item: IdentityItem) => unknown): IdentitySwitcherData | undefined {
   if (!list || list.options.length < 2) return undefined;
+  // key 用身分本身（種類加組織），不用清單的位置：選單打開時清單重讀，也不會選到別的身分
+  const keyOf = (item: IdentityItem) => `${item.kind}-${item.orgId ?? ''}`;
   return {
     busy: switching,
-    options: list.options.map((item, index) => ({ key: String(index), label: identityOptionLabel(item), current: sameIdentity(item, list.current) })),
+    options: list.options.map((item) => ({ key: keyOf(item), label: identityOptionLabel(item), current: sameIdentity(item, list.current) })),
     onSelect: (key) => {
-      const item = list.options[Number(key)];
+      const item = list.options.find((option) => keyOf(option) === key);
       if (item) void choose(item);
     },
   };

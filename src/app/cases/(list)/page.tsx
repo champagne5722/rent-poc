@@ -1,9 +1,9 @@
 import { NAV_LABEL, documentTitle } from '@/lib/nav/labels';
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import CaseListPage from '@/components/case-list/CaseListPage';
+import { redirect, unstable_rethrow } from 'next/navigation';
+import CaseListPage, { type CaseListPageProps } from '@/components/case-list/CaseListPage';
 import { loadCanCreateCase } from '@/lib/case-create/can-create';
-import { loadCaseListNext, type CaseListNextLoad } from '@/lib/case-list/load';
+import { loadCaseListNext } from '@/lib/case-list/load';
 import { Unauthenticated } from '@/lib/request-context';
 
 export const metadata: Metadata = { title: documentTitle(NAV_LABEL.cases) };
@@ -14,15 +14,17 @@ export const metadata: Metadata = { title: documentTitle(NAV_LABEL.cases) };
 // 資料只來自資料庫（#987）；網址的 account 不再切換成示範資料。
 /** 讀資料庫。沒登入導向登入，不是組織身分或沒有權限時顯示沒有權限，讀不到時顯示載入失敗。 */
 export default async function CasesPage() {
-  let result: CaseListNextLoad;
+  let view: CaseListPageProps;
   try {
-    result = await loadCaseListNext();
+    const result = await loadCaseListNext();
+    view = result.kind === 'forbidden' ? { forbidden: true } : { rows: result.rows, canCreate: await loadCanCreateCase() };
   } catch (error) {
+    // Next 自己的控制流程例外（redirect、notFound、動態渲染的訊號）交還給 Next，不當成讀取失敗
+    unstable_rethrow(error);
     if (error instanceof Unauthenticated) redirect('/login?next=%2Fcases');
     // 讀取失敗：照認可的原型顯示載入失敗與「重新載入」，不是整頁的錯誤畫面。原因留在伺服器的紀錄
     console.error('[cases] 案件列表讀取失敗', error);
     return <CaseListPage status="error" />;
   }
-  if (result.kind === 'forbidden') return <CaseListPage forbidden />;
-  return <CaseListPage rows={result.rows} canCreate={await loadCanCreateCase()} />;
+  return <CaseListPage {...view} />;
 }

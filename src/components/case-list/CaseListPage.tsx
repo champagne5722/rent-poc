@@ -17,6 +17,9 @@ export const CASE_LIST_FORBIDDEN = '目前的身分沒有查看案件的權限�
 
 const hrefOf = (id: string) => `/cases/${encodeURIComponent(id)}`;
 
+/** 使用者調過的欄位與排序存在瀏覽器的這個鍵（舊的案件列表也會記住，#1392）。 */
+export const CASE_LIST_STORAGE_KEY = 'rent-poc:cases:display';
+
 export interface CaseListPageProps {
   rows?: readonly CaseListRow[];
   /** 唯讀成員是 false：不顯示「新增案件」（#1249）。 */
@@ -40,6 +43,7 @@ export default function CaseListPage({ rows = [], canCreate, status, forbidden =
       status={status === 'loading' ? { kind: 'loading' } : status === 'error' ? { kind: 'error', text: CASE_LIST_ERROR_TEXT, retry: { label: '重新載入', href: '/cases' } } : undefined}
       notice={forbidden ? CASE_LIST_FORBIDDEN : undefined}
       actionNode={canCreate === false || status ? undefined : <CaseCreateFormDialog canCreate={canCreate} />}
+      storageKey={CASE_LIST_STORAGE_KEY}
     />
   );
 }

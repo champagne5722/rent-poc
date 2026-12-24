@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { BRAND_NAME } from '@/lib/brand-name';
 import { PROTOTYPE_MARK } from '@/lib/design-system/prototype-cases';
 import CaseListPage from './CaseListPage';
 import { CASE_ROWS } from './test-fixtures';
@@ -88,7 +89,9 @@ describe('正式的案件列表', () => {
     identities.list = { current: practice, options: [practice, { kind: 'owner', label: '王小明', orgId: 'org-2' }] };
     try {
       const header = html({ rows: CASE_ROWS, canCreate: true }).split('data-slot="sidebar-header"')[1].split('data-slot="sidebar-content"')[0];
-      expect(header).toMatch(/<button[^>]*aria-label="甲管理公司，切換身分"[^>]*data-slot="dropdown-menu-trigger"|<button[^>]*data-slot="dropdown-menu-trigger"[^>]*aria-label="甲管理公司，切換身分"/);
+      // 名稱含按鈕上看得到的兩行字（身分與產品名稱），再加上用途
+      const trigger = header.match(/<button[^>]*data-slot="dropdown-menu-trigger"[^>]*>/)?.[0] ?? '';
+      expect(trigger).toMatch(new RegExp(`aria-label="甲管理公司，${BRAND_NAME}，切換身分"`));
       expect(header).not.toContain('href="/"');
     } finally {
       identities.list = null;

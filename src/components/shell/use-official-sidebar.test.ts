@@ -15,16 +15,19 @@ describe('官方外框的身分切換', () => {
     const list: IdentityList = { current: practice, options: [practice, owner] };
     const switcher = identitySwitcher(list, false, () => undefined);
     expect(switcher?.options).toEqual([
-      { key: '0', label: '甲管理公司（經理人）', current: true },
-      { key: '1', label: '王小明（屋主）', current: false },
+      { key: 'practice-org-1', label: '甲管理公司（經理人）', current: true },
+      { key: 'owner-org-2', label: '王小明（屋主）', current: false },
     ]);
     expect(switcher?.busy).toBe(false);
   });
 
-  it('選一個身分：交給後台外框同一個切換動作（choose），帶的是那一個身分', () => {
+  it('選一個身分：交給後台外框同一個切換動作（choose），帶的是那一個身分；不認得的不切換', () => {
     const choose = vi.fn();
-    identitySwitcher({ current: practice, options: [practice, owner] }, false, choose)?.onSelect('1');
+    const switcher = identitySwitcher({ current: practice, options: [practice, owner] }, false, choose);
+    switcher?.onSelect('owner-org-2');
     expect(choose).toHaveBeenCalledWith(owner);
+    switcher?.onSelect('owner-org-9');
+    expect(choose).toHaveBeenCalledTimes(1);
   });
 
   it('切換進行中：標成忙碌', () => {

@@ -7,17 +7,27 @@ import CasesPage from './page';
 
 // 案件列表（#872、#955、#987、#1392）：新版是唯一的畫面（不帶 ui=next），資料只來自資料庫（#911）；網址的 account 不再切換成示範資料。要登入。
 
-const state = vi.hoisted(() => ({ canCreate: true, error: null as Error | null, next: { kind: 'ok', rows: [{ id: 'DB1' }] } as unknown }));
+const state = vi.hoisted(() => ({ canCreate: true as boolean | Error, error: null as Error | null, next: { kind: 'ok', rows: [{ id: 'DB1' }] } as unknown }));
+/** Next 自己的控制流程例外（redirect、notFound、動態渲染的訊號）。頁面不得把它們當成讀取失敗。 */
+const NEXT_INTERNAL = vi.hoisted(() => Object.assign(new Error('NEXT_INTERNAL'), { digest: 'NEXT_INTERNAL' }));
 vi.mock('@/lib/case-list/load', () => ({
   loadCaseListNext: async () => {
     if (state.error) throw state.error;
     return state.next;
   },
 }));
-vi.mock('@/lib/case-create/can-create', () => ({ loadCanCreateCase: async () => state.canCreate }));
+vi.mock('@/lib/case-create/can-create', () => ({
+  loadCanCreateCase: async () => {
+    if (state.canCreate instanceof Error) throw state.canCreate;
+    return state.canCreate;
+  },
+}));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`redirect:${to}`);
+  },
+  unstable_rethrow: (error: unknown) => {
+    if (error === NEXT_INTERNAL) throw error;
   },
   useRouter: () => ({ push: () => undefined }),
 }));
@@ -77,6 +87,21 @@ describe('案件列表頁', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('讀取能不能新增案件失敗時，也是載入失敗的畫面（#1392）', async () => {
+    state.canCreate = new Error('db down');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect((await open()).props).toEqual({ status: 'error' });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('Next 自己的控制流程例外照樣往外丟，不當成讀取失敗', async () => {
+    state.error = NEXT_INTERNAL;
+    await expect(open()).rejects.toBe(NEXT_INTERNAL);
   });
 
   it('沒有登入時導向登入，登入後回到原網址', async () => {

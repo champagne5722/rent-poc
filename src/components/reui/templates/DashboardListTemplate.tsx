@@ -35,9 +35,11 @@ export interface DashboardListTemplateProps extends ListTemplateProps {
   account?: AccountActions;
   /** 主要動作改成自己的元件（例如打開對話框的按鈕）。有這一項時不畫 action 的連結。 */
   actionNode?: ReactNode;
+  /** 正式頁記住使用者調過的欄位與排序（存在瀏覽器的這個鍵）。展示站與原型不給。 */
+  storageKey?: string;
 }
 
-export default function DashboardListTemplate({ title, action, tables = [], selection, status, filterLabel = '搜尋與篩選', notice, shell, sidebar, parent = HOME, heading, banner, account, actionNode: customAction }: DashboardListTemplateProps) {
+export default function DashboardListTemplate({ title, action, tables = [], selection, status, filterLabel = '搜尋與篩選', notice, shell, sidebar, parent = HOME, heading, banner, account, actionNode: customAction, storageKey }: DashboardListTemplateProps) {
   const [order, setOrder] = useState<readonly string[]>([]);
   useListOrder(notice || status ? [] : order);
   const actionNode = customAction ?? (action ? (
@@ -62,7 +64,7 @@ export default function DashboardListTemplate({ title, action, tables = [], sele
               <p className="text-muted-foreground">{heading.description}</p>
             </div>
           )}
-          <DataTable tables={tables} label={filterLabel} selection={selection} status={status} onOrderChange={setOrder} action={actionNode} />
+          <DataTable tables={tables} label={filterLabel} selection={selection} status={status} onOrderChange={setOrder} action={actionNode} storageKey={storageKey} />
         </div>
       )}
     </PageShell>

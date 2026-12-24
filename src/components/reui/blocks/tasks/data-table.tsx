@@ -103,6 +103,7 @@ import {
 import { features, type TasksTableFeatures } from "./data-table-features"
 import { DataTableToolbar } from "./data-table-toolbar"
 import { StatusTag } from "./status-tag"
+import { restoreStoredView, storedViewOf } from "./stored-view"
 
 export interface DataTableSelection {
   actions: readonly { id: string; label: string; /** 按了之後顯示的話。 */ doneText: string }[]
@@ -122,6 +123,8 @@ export interface DataTableProps {
   onOrderChange?: (hrefs: readonly string[]) => void
   /** 工具列右端的主要動作（Tasks 的 Add Task 的位置）。 */
   action?: React.ReactNode
+  /** 給了時，欄位顯示與排序存在瀏覽器的這個鍵（正式頁用，#1392）；展示站與原型不給，每次都是預設。 */
+  storageKey?: string
 }
 
 const PAGE_SIZES = [10, 20, 30, 40, 50]
@@ -710,12 +713,43 @@ export function DataTable({
   status,
   onOrderChange,
   action,
+  storageKey,
 }: DataTableProps) {
   const [view, setView] = React.useState(tables[0]?.id ?? "")
   // 一開始就給每張表的條件（#1222）：畫面重畫時才產生的話，篩選條件每次都是新的物件，資料表當成換了篩選、跳回第 1 頁，第一次按「下一頁」就沒反應
   const [states, setStates] = React.useState<Readonly<Record<string, ViewState>>>(() =>
     Object.fromEntries(tables.map((t) => [t.id, initialViewState(t)]))
   )
+  // 顯示設定存在瀏覽器（stored-view.ts）。伺服端沒有 localStorage，載入後才讀，避免和伺服端畫的不一致；讀完才開始寫
+  const restored = React.useRef(false)
+  React.useEffect(() => {
+    if (!storageKey || restored.current) return
+    restored.current = true
+    let raw: string | null = null
+    try {
+      raw = window.localStorage.getItem(storageKey)
+    } catch {
+      return
+    }
+    setStates((old) =>
+      Object.fromEntries(
+        tables.map((t) => {
+          const base = old[t.id] ?? initialViewState(t)
+          const saved = restoreStoredView(t, raw)
+          if (!saved) return [t.id, base]
+          return [t.id, { ...base, columnVisibility: { ...base.columnVisibility, ...saved.columnVisibility }, sorting: saved.sorting ?? base.sorting }]
+        })
+      )
+    )
+  }, [storageKey, tables])
+  React.useEffect(() => {
+    if (!storageKey || !restored.current) return
+    try {
+      window.localStorage.setItem(storageKey, storedViewOf(states))
+    } catch {
+      // 瀏覽器不讓存（例如私密模式額度滿了）：只是下次回到預設，不影響操作
+    }
+  }, [storageKey, states])
   const selectorId = React.useId()
 
   return (

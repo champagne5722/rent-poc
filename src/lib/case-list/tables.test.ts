@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { initialListState, queryOf, runQuery } from '@/components/reui/templates/list-table';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { initialListState, queryOf, runQuery, titleOf } from '@/components/reui/templates/list-table';
 import { caseRow, CASE_ROWS } from '@/components/case-list/test-fixtures';
 import { CASE_LIST_HEADING, caseTables } from './tables';
 
@@ -27,6 +29,18 @@ describe('案件列表的表格資料', () => {
     expect(active.columns.filter((c) => c.hidden).map((c) => c.label)).toEqual(['主辦', '迄日']);
   });
 
+  it('列的標題是資產名稱，不是案件代號（原本在 CaseListNext.test.ts）', () => {
+    const row = caseRow({ id: 'C-CODE', title: '測試路 9 號' });
+    const [, all] = caseTables([row], href);
+    expect(titleOf(all, all.rows[0])).toBe('測試路 9 號');
+    expect(titleOf(all, all.rows[0])).not.toContain('C-CODE');
+  });
+
+  it('步驟與進度不在畫面判斷：表格資料與頁面只讀列上推導好的值（原本在 CaseListNext.test.ts）', () => {
+    const src = ['src/lib/case-list/tables.ts', 'src/components/case-list/CaseListPage.tsx'].map((f) => readFileSync(join(process.cwd(), f), 'utf8')).join('\n');
+    expect(src).not.toMatch(/deriveSpineStep|deriveDocumentItems|deriveBlockers|deriveSigningProgress/);
+  });
+
   it('每一列連到呼叫端給的網址：正式頁是案件詳情', () => {
     const [active] = caseTables([caseRow({ id: 'A/1' })], href);
     expect(active.rows[0].href).toBe('/cases/A%2F1');
@@ -43,6 +57,14 @@ describe('案件列表的表格資料', () => {
     expect(search('新北市')).toEqual(['C-ACTIVE']);
     expect(search('王出租')).toEqual(['C-MGMT']);
     expect(search('委託管理')).toEqual(['C-MGMT']);
+  });
+
+  it('篩選後沒有結果：每個檢視都寫「找不到」與下一步，和沒有資料的文字不同', () => {
+    for (const table of caseTables(CASE_ROWS, href)) {
+      expect(runQuery(table, { ...queryOf(initialListState([table]), table), search: '不存在的關鍵字' }).rows).toEqual([]);
+      expect(table.noMatchText).toBe('找不到符合的案件。換個關鍵字，或清除篩選。');
+      expect(table.noMatchText).not.toBe(table.emptyText);
+    }
   });
 
   it('依迄日排序，快到期的在前，沒有迄日的排在最後（找快到期的租約用排序，#1392）', () => {

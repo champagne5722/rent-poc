@@ -76,7 +76,7 @@ export function TeamSwitcher({
             <SidebarMenuButton
               size="lg"
               disabled={identities.busy}
-              aria-label={`${team.name}，切換身分`}
+              aria-label={`${team.name}，${team.plan}，切換身分`}
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               {face}
@@ -100,7 +100,7 @@ export function TeamSwitcher({
                 className="gap-2 p-2"
               >
                 {option.label}
-                {option.current && <CheckIcon className="ml-auto" aria-label="目前的身分" />}
+                {option.current && <CheckIcon className="ml-auto" role="img" aria-label="目前的身分" />}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

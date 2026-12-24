@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { signIn } from '../baseline/session';
 import { READY_FIELDS, uniqueSuffix } from '../helpers/api';
 import { createDraft, deliverReview, must, ownerProperty, sendContract, signBox, startOwner, taipeiDate, type Actor } from '../helpers/business';
+import { OFFICIAL_SHELL_PARTS, officialPartProblems } from '../helpers/official-parts';
 import { clickToUrl, clickUntil, visit } from '../helpers/ui';
 
 // 正式的案件列表（#1392）：使用者 2026-12-24 認可的原型的版面與官方外觀，內容是真實的案件（ADR-0119 決議 8）。
@@ -79,6 +80,10 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await expect(filters.getByRole('button', { name: '文件狀態' })).toHaveCount(0);
   await expect(filters.getByRole('button', { name: '租期' })).toHaveCount(0);
 
+  // 篩選後沒有結果：寫「找不到」與下一步
+  await page.getByRole('searchbox', { name: '搜尋物件、案件種類或當事人' }).fill(`沒有這件${sfx}`);
+  await expect(page.getByText('找不到符合的案件。換個關鍵字，或清除篩選。')).toBeVisible();
+
   // 找快到期的租約：預設依迄日排序，快到期的在前，沒有迄日的在最後
   await page.getByRole('searchbox', { name: '搜尋物件、案件種類或當事人' }).fill(sfx);
   await expect(rows(page)).toHaveCount(3);
@@ -90,6 +95,9 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await expect(page.getByRole('columnheader', { name: '迄日' })).toHaveAttribute('aria-sort', 'ascending');
   await expect(rows(page).filter({ hasText: names.short })).toContainText(taipeiDate(89));
   await shot(page, 'cases-1280');
+  // 調過的欄位存在瀏覽器（和舊的案件列表相同）：重新整理後迄日欄還在
+  await page.reload();
+  await expect(page.getByRole('columnheader', { name: '迄日' })).toBeVisible();
 
   // 1280 與 1440 寬都沒有橫向捲動，無障礙檢查通過
   for (const width of [1280, 1440]) {
@@ -100,6 +108,8 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
     });
     expect.soft(over.page, `${width} 寬時整頁橫向捲動`).toBeLessThanOrEqual(0);
     expect.soft(over.table, `${width} 寬時表格橫向捲動`).toBeLessThanOrEqual(0);
+    // 官方外框的尺寸和展示站的「外框」同一份目標值（e2e/helpers/official-parts.ts）
+    expect.soft(await officialPartProblems(page, OFFICIAL_SHELL_PARTS, `正式頁的案件列表`), `${width} 寬時外框和官方的尺寸不同`).toEqual([]);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
