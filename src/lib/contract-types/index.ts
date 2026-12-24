@@ -5,6 +5,7 @@
 // 型別系統會指出還沒處理的地方（DEFINITIONS 是 Record，漏一個就編譯不過）。
 
 import type { ContractType } from '../labels';
+import type { SigningMethod } from '../signing-module/provider';
 import type { ContractFields, ContractPartyRole } from '../types';
 import { leaseDefinition } from './lease';
 import { lettingMandateDefinition } from './letting-mandate';
@@ -82,8 +83,13 @@ export function missingFieldsOf(contract: TypedFields, attachments?: ContractAtt
   return contractTypeDefinition(contract.contract_type).missingFields(contract.fields, attachments);
 }
 
-export function missingFieldsForSendOf(contract: TypedFields, attachments?: ContractAttachments): string[] {
-  return contractTypeDefinition(contract.contract_type).missingFieldsForSend(contract.fields, attachments);
+/**
+ * 送簽前的必填欄位缺漏。合約帶了簽署方式（`signing_method`）而 attachments 沒有指定時，用合約的簽署方式：
+ * 包租契約書範本 v5 起，立約日只有紙本要填（#1315）。草稿的 null 是還沒選（#1137）。
+ */
+export function missingFieldsForSendOf(contract: TypedFields & { signing_method?: SigningMethod | null }, attachments?: ContractAttachments): string[] {
+  const method = attachments && 'signingMethod' in attachments ? attachments.signingMethod : (contract.signing_method ?? undefined);
+  return contractTypeDefinition(contract.contract_type).missingFieldsForSend(contract.fields, { ...attachments, signingMethod: method });
 }
 
 export function initialFieldsFor(type: ContractType, input: InitialFieldsInput): ContractFields {

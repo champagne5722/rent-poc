@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MASTER_LEASE_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
-import { canonical } from '../official-forms/verbatim-kit';
+import { MASTER_LEASE_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clause-library';
+import { canonical, withDeviations } from '../official-forms/verbatim-kit';
 import { pageText, readPdfItems, squash } from '../pdf-text-kit';
 import { unreviewedNotice } from '../template-registry';
 import { TEMPLATE_NOT_REVIEWED_CODE, templateReviewBlockOf } from '../template-review';
 import type { MasterLeaseContractFields } from '../types';
-import { blankSubleaseConsent, renderSubleaseConsent, subleaseConsentFromMasterLease, subleaseConsentIssues, type SubleaseConsent } from './index';
+import { SUBLEASE_CONSENT_DEVIATIONS, blankSubleaseConsent, renderSubleaseConsent, subleaseConsentFromMasterLease, subleaseConsentIssues, subleaseConsentOfMasterLease, type SubleaseConsent } from './index';
 import { OFFICIAL_CONSENT } from './official.fixture';
 import { generateSubleaseConsentPdf } from './pdf';
 import golden from './sublease-consent.golden.json';
@@ -65,13 +65,13 @@ describe('條文對得回官方原文', () => {
 });
 
 describe('由包租契約帶入', () => {
-  it('帶入雙方、立約日、標的、範圍與租期，綁目前的範本版本', () => {
+  it('帶入雙方、立約日、標的、範圍與租期，綁範本 v1（包租契約書 v4 以下用的寫法）', () => {
     expect(CONSENT).toMatchObject({
       lessorName: '林屋主',
       operatorName: '安居包租股份有限公司',
       masterLeaseContractDate: '2026-12-20',
       templateId: SUBLEASE_CONSENT_TEMPLATE.id,
-      templateVersion: SUBLEASE_CONSENT_TEMPLATE.version,
+      templateVersion: 1,
       units: [{ address: '臺北市信義區松仁路 1 號 5 樓', scope: 'whole', startDate: '2027-01-01', endDate: '2029-12-31', earlyTermination: true }],
     });
     expect(subleaseConsentIssues(CONSENT)).toEqual([]);
@@ -169,8 +169,58 @@ describe('PDF', () => {
 
   it('每一頁都印「未經法務審閱」，正式金鑰下擋下送簽', async () => {
     const pages = (await readPdfItems((await generateSubleaseConsentPdf(CONSENT)).pdf)).map(pageText);
-    for (const page of pages) expect(page).toContain(squash(unreviewedNotice(SUBLEASE_CONSENT_TEMPLATE)!));
+    // CONSENT 綁 v1：頁尾寫 v1，和 #1315 之前相同
+    for (const page of pages) expect(page).toContain(squash(unreviewedNotice(SUBLEASE_CONSENT_TEMPLATE_V1)!));
     expect(templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, { DOTTEDSIGN_VERIFY_SIGNERS: '1' })?.code).toBe(TEMPLATE_NOT_REVIEWED_CODE);
     expect(templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, {})).toBeNull();
+  });
+});
+
+describe('由包租契約書的範本版本與簽署方式決定（#1315）', () => {
+  const V4 = { ...MASTER, templateVersion: 4, contractDate: '2026-12-20' };
+  const V5 = { ...MASTER, templateVersion: 5, contractDate: '2026-12-20' };
+
+  it('契約書 v4：附件二 v1，照舊印立約日，和 subleaseConsentFromMasterLease 相同；沒填立約日時產不出來', () => {
+    for (const method of ['online', 'paper', null] as const) {
+      expect(subleaseConsentOfMasterLease(V4, method)).toEqual(subleaseConsentFromMasterLease(V4, { masterLeaseContractDate: '2026-12-20' }));
+      expect(subleaseConsentOfMasterLease({ ...V4, contractDate: '' }, method)).toBeNull();
+    }
+  });
+
+  it('契約書 v5 線上：附件二 v2，不帶業者填的日期，本文與簽署欄寫租賃雙方完成電子簽署之日', async () => {
+    const consent = subleaseConsentOfMasterLease(V5, 'online')!;
+    expect(consent).toMatchObject({ templateVersion: SUBLEASE_CONSENT_TEMPLATE.version, signingMethod: 'online', masterLeaseContractDate: null });
+    expect(SUBLEASE_CONSENT_TEMPLATE.version).toBe(2);
+    expect(subleaseConsentIssues(consent)).toEqual([]);
+    const doc = renderSubleaseConsent(consent);
+    expect(doc.body).toContain('並於租賃雙方完成電子簽署之日簽訂住宅包租契約書在案');
+    expect(doc.signingDateLine).toBe('中華民國　簽署日期以租賃雙方完成電子簽署之日（簽約日）為準');
+    const text = (await readPdfItems((await generateSubleaseConsentPdf(consent)).pdf)).map(pageText).join('');
+    expect(text).toContain(squash('中華民國　簽署日期以租賃雙方完成電子簽署之日（簽約日）為準'));
+    expect(text).toContain(squash(unreviewedNotice(SUBLEASE_CONSENT_TEMPLATE)!));
+    expect(text).not.toContain(squash('115年12月20日'));
+  });
+
+  it('契約書 v5 還沒選簽署方式：和線上相同，不要求立約日', () => {
+    expect(subleaseConsentOfMasterLease({ ...V5, contractDate: '' }, null)).toMatchObject({ signingMethod: 'online', masterLeaseContractDate: null });
+  });
+
+  it('契約書 v5 紙本：印立約日，簽署欄也是同一天；沒填立約日時產不出來', async () => {
+    const consent = subleaseConsentOfMasterLease(V5, 'paper')!;
+    expect(consent).toMatchObject({ signingMethod: 'paper', masterLeaseContractDate: '2026-12-20' });
+    const doc = renderSubleaseConsent(consent);
+    expect(doc.body).toContain('並於民國115年12月20日簽訂');
+    expect(doc.signingDateLine).toBe('中華民國115年12月20日');
+    const text = (await readPdfItems((await generateSubleaseConsentPdf(consent, 'paper')).pdf)).map(pageText).join('');
+    expect(text).toContain(squash('中華民國115年12月20日'));
+    expect(subleaseConsentOfMasterLease({ ...V5, contractDate: '' }, 'paper')).toBeNull();
+  });
+
+  it('和官方原文不同的文字登記在 SUBLEASE_CONSENT_DEVIATIONS', () => {
+    const blank = { ...blankSubleaseConsent(), templateVersion: 2, signingMethod: 'online' as const };
+    expect(canonical(renderSubleaseConsent(blank).body)).toBe(withDeviations(OFFICIAL_CONSENT.body, '附件二本文（範本 v2，線上簽署）', SUBLEASE_CONSENT_DEVIATIONS));
+    expect(canonical(renderSubleaseConsent(blank).signingDateLine!)).toBe(withDeviations('中華民國＿年＿月＿日', '附件二簽署欄（範本 v2，線上簽署）', SUBLEASE_CONSENT_DEVIATIONS));
+    // v1 的輸出不變：沒有簽署方式時不帶日期句，PDF 照簽署方式印附件三同一句
+    expect(renderSubleaseConsent(CONSENT)).not.toHaveProperty('signingDateLine');
   });
 });

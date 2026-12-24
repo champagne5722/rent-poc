@@ -7,7 +7,9 @@ import { documentNameOfBound } from '../contract-clauses';
 import { contractEquipmentAnnex, formatEquipmentItem } from '../equipment';
 import { MANDATE_SCOPE_LABELS, type MandateItem } from '../mandate-schedule';
 import { shortUlid } from '../pg/ulid';
-import { taipeiDateOf } from '../review-period';
+import { isCalendarDate, taipeiDateOf } from '../review-period';
+import { contractDatePrintOf } from '../master-lease-annex/contract-date';
+import { signingMethodOf } from '../contracts/signing-method';
 import { buildSigningSteps, type SigningProgressInput } from '../signing-steps';
 import { contractStatusLabel, statusPresentation } from '../status-presentation';
 import type { ListingStatus } from '../listings/repository';
@@ -187,6 +189,32 @@ function termsOf(input: ContractDocInput): { label: string; value: string }[] {
   return out.filter((x): x is { label: string; value: string } => x.value !== null);
 }
 
+/** 簽署人是不是這一方：本人，或兼任這一方的執業人員（ADR-0018 決議 9）。 */
+const signsAs = (signer: ContractDocProgress['signers'][number], role: 'party_a' | 'party_b') => signer.role === role || (signer.concurrentRoles ?? []).includes(role);
+
+/**
+ * 包租契約書簽完之後的簽約日（#1315）。和契約書印的同一個規則（master-lease-annex/contract-date.ts）：
+ * 線上是租賃雙方都完成電子簽署的那一天：只看出租人與包租業（兼任這一方的執業人員算這一方），其他執業人員的簽署不算；紙本與範本 v4 是立約日。
+ */
+function masterLeaseContractDateOf({ contract, progress }: ContractDocInput): string | null {
+  if (contract.contract_type !== 'master_lease' || contract.status !== 'completed') return null;
+  const fields = contract.fields;
+  const print = contractDatePrintOf(fields, signingMethodOf(contract));
+  if (!print) return isCalendarDate(fields.contractDate) ? fields.contractDate : null;
+  if (print.kind === 'date') return print.date;
+  // 一方有幾位簽署人（例如共有人）時，要等這一方的每一位都簽完
+  const days: string[] = [];
+  for (const role of ['party_a', 'party_b'] as const) {
+    const signers = progress?.signers.filter((s) => signsAs(s, role)) ?? [];
+    if (signers.length === 0) return null;
+    for (const signer of signers) {
+      if (signer.status !== 'signed' || !signer.signedAt) return null;
+      days.push(taipeiDateOf(new Date(signer.signedAt)));
+    }
+  }
+  return days.sort().at(-1) ?? null;
+}
+
 export function contractDocOf(input: ContractDocInput): ContractDocView {
   const { contract, caseRecord, hostName } = input;
   const statusLabel = contractStatusLabel(contract.status, contract.contract_type);
@@ -206,6 +234,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     sendable: sendPlan !== null && sendPlan.blockers.length === 0,
   });
   const annex = contractEquipmentAnnex(contract.fields as EquipmentAnnexSnapshot);
+  const contractDate = masterLeaseContractDateOf(input);
   return {
     id: contract.id,
     caseId: caseRecord.id,
@@ -223,6 +252,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
       { label: '案件種類', value: `${caseName}（${statusPresentation('case', caseRecord.state).label}）` },
       { label: '主辦', value: hostName },
       ...termsOf(input),
+      ...(contractDate ? [{ label: '簽約日', value: contractDate }] : []),
     ],
     equipment:
       annex.length === 0
@@ -258,5 +288,6 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     sendPlan,
     currentSigner: actions.includes('resend') || actions.includes('sign_link') ? currentSigner : null,
     signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
+    contractDate,
   };
 }

@@ -24,8 +24,16 @@ export interface SubleaseConsentUnit {
 export interface SubleaseConsent extends TemplateBinding {
   lessorName: string;
   operatorName: string;
-  /** 包租契約書上印的立約日（YYYY-MM-DD），送簽時已確定，不是簽署完成日。還沒填是 null。 */
+  /**
+   * 包租契約書上印的立約日（YYYY-MM-DD），送簽時已確定。還沒填是 null。
+   * 範本 v2 的線上簽署不印日期（`signingMethod` 是 online），這裡是 null。
+   */
   masterLeaseContractDate: string | null;
+  /**
+   * 包租契約書的簽署方式（範本 v2 起，#1315）。online：本文與簽署欄寫「租賃雙方完成電子簽署之日」；
+   * paper：印 `masterLeaseContractDate`。v1 沒有這個欄位，照舊印立約日。
+   */
+  signingMethod?: 'online' | 'paper';
   units: readonly SubleaseConsentUnit[];
   /** 附註：提前終止租約之事由。 */
   terminationReasons: string;

@@ -97,7 +97,15 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 做法：
 
 - 附件一、附件三與委託租賃契約封面的簽名框由平台放置（`src/lib/annex-signature-fields.ts`），落點取自 PDF 的版面。使用者只放契約本文的簽名框。
-- 立約日（`fields.contractDate`）印在第二十二條、契約書的簽署欄、附件二與附件三。附件二的立約日就是它，不是簽署完成日。
+- 簽約日（#1315，`src/lib/master-lease-annex/contract-date.ts`）：範本 v5 起依簽署方式。
+  - 線上簽署：簽約日是租賃雙方完成電子簽署之日。第二十二條、契約書的簽署欄、附件一、附件二、附件三都寫「租賃雙方完成電子簽署之日」，不印業者填的日期。草稿不要求填立約日，也不列為缺項。
+  - 紙本簽署：業者填立約日（`fields.contractDate`），契約書與三份附件印同一天。沒填時列為缺項「立約日」。
+  - 還沒選簽署方式：不要求立約日（#1137），草稿頁不顯示這一欄。
+  - 附件二由契約書帶出（`subleaseConsentOfMasterLease`）：契約書 v5 帶出附件二範本 v2，依簽署方式印日期；契約書 v4 以下帶出 v1，照舊印立約日。
+  - 和官方原文不同的文字登記在 `CONDITION_ANNEX_DEVIATIONS`（附件一）、`SUBLEASE_CONSENT_DEVIATIONS`（附件二）、`REPAIR_ANNEX_DEVIATIONS`（附件三）。
+  - 簽完之後，文件頁的屬性欄寫實際的簽約日（`contractDocOf` 的 `contractDate`），屋主的縮減檢視也有。
+  - 依據：包租公告第二十二點「本契約自簽約日起生效」。電子簽署時哪一天算簽約日法律沒有明文，主控的決定在 #845 的留言。
+- 範本 v4 的包租合約不變：立約日（`fields.contractDate`）一律要填，印在第二十二條、契約書的簽署欄、附件二與附件三；附件一與附件三的線上簽署欄寫「以電子簽署完成日為準」。
 - 日期文字分線上與紙本（`signingMethod`）。紙本的包租契約書把附件二接在最後面一起列印、一起簽，附件二跟著契約書的結果走（`src/lib/case-documents/paper.ts`）。
 - 已綁 v3 的包租合約不受影響，條文、PDF 與檢核都照 v3。
 - 附件一與附件三的填寫畫面在 `/contracts/[id]/attachments/[annex]`（`annex` 是 `condition` 或 `repair`，元件 `src/components/contract-annex/`，資料與編輯函式 `src/lib/contract-annex/`）。草稿可以填，送簽之後畫面沒有輸入與儲存。網址的 id 是 ULID 時讀資料庫（`src/lib/contract-annex/load.ts`，範本 v4 以上的包租合約才有，其他是找不到），儲存經 `PUT /api/contracts/[id]` 寫回 `fields.conditionAnnex` 與 `fields.repairAnnex`，伺服器端檢查格式與長度；id 是案件代號時讀示範資料，儲存只更新畫面。簽章日期的句子依合約的 `signing_method`（電子或紙本）；還沒選簽署方式時，畫面說明選好後才會顯示（#1137）。文件頁（`/contracts/[id]`）的「附件」區段連到這兩頁。包租契約書正式簽約前仍擋在兩點：範本 `legalReviewed` 是 `false`，以及平台不蒐集立契約書人的身分證統一編號。

@@ -130,6 +130,7 @@ describe('新版文件頁：資料庫的合約', () => {
     signingRecord: { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
     actions: [],
     currentSigner: null,
+    contractDate: null,
   };
   const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
 

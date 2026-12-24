@@ -6,6 +6,7 @@ import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/leas
 import { TERMS } from '../labels';
 import { usesEquipmentAnnex } from '../contract-clauses';
 import { usesConditionAnnex } from '../master-lease-clauses';
+import { requiresContractDate } from '../master-lease-annex/contract-date';
 import { MANAGEMENT_OPTIONAL_ITEMS, closesManagementBlanks, usesManagementNotice } from '../management-notice';
 import { REVIEW_DELIVERY_TEXT } from '../labels/review-period-labels';
 import { reviewGateApplies } from '../review-period';
@@ -169,7 +170,8 @@ function leaseFamilySections(contract: Contract, lock: TenantLock | null | undef
   } else if (editable) {
     sections.push({ id: 'tenant', title: '承租人', fields: tenantFields(contract) });
   }
-  if (type === 'master_lease' && usesConditionAnnex(contract.fields as never)) {
+  // 立約日：範本 v4 一律要填；v5 起只有紙本要填，線上以租賃雙方完成電子簽署之日為簽約日，不顯示這一欄（#1315）
+  if (type === 'master_lease' && usesConditionAnnex(contract.fields as never) && requiresContractDate(contract.fields as never, contract.signing_method ?? null)) {
     sections.push({ id: 'contract-date', title: '立約日', fields: [field(['contractDate'], '立約日', 'date', { match: ['立約日'] })] });
   }
   if (statusAnnexRequired((fields as { routing?: unknown }).routing, type, contract.fields as never)) {

@@ -6,12 +6,12 @@ import type { OrgTx } from '../pg/with-tx';
 import { stampFieldRect } from '../signature-layout';
 import { signing, documentSubject } from '../signing-module';
 import type { SigningModule } from '../signing-module/module';
-import type { Signer } from '../signing-module/provider';
-import { subleaseConsentFromMasterLease, subleaseConsentIssues, type SubleaseConsent } from '../sublease-consent';
+import type { Signer, SigningMethod } from '../signing-module/provider';
+import { subleaseConsentIssues, subleaseConsentOfMasterLease, type SubleaseConsent } from '../sublease-consent';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { PDF_PAGE_SIZE } from '../pdf';
 import { templateReviewBlockOf } from '../template-review';
-import { isCalendarDate } from '../review-period';
+import { signingMethodOf } from '../contracts/signing-method';
 import type { MasterLeaseContract } from '../types';
 import { currentDocument, saveDocumentDraft } from './repository';
 
@@ -26,9 +26,15 @@ export type PreparedConsent =
  * 附件二現在不能送的原因；能送是 null。只讀，不寫資料。
  * 送簽（prepareSubleaseConsent）與案件詳情的按鈕停用原因（#1047）用同一份，畫面不會讓人按了才被擋下。
  */
-export function subleaseConsentBlockReason(contract: MasterLeaseContract, env: Partial<Record<string, string | undefined>> = process.env): string | null {
-  if (!isCalendarDate(contract.fields.contractDate)) return '請先填包租契約書的立約日';
-  const issues = subleaseConsentIssues(subleaseConsentFromMasterLease(contract.fields, { masterLeaseContractDate: contract.fields.contractDate }));
+export function subleaseConsentBlockReason(
+  contract: MasterLeaseContract,
+  env: Partial<Record<string, string | undefined>> = process.env,
+  signingMethod: SigningMethod | null = signingMethodOf(contract),
+): string | null {
+  // 範本 v5 起，線上與還沒選簽署方式不要求立約日（#1315）
+  const consent = subleaseConsentOfMasterLease(contract.fields, signingMethod);
+  if (!consent) return '請先填包租契約書的立約日';
+  const issues = subleaseConsentIssues(consent);
   if (issues.length > 0) return `附件二：${issues.join('、')}`;
   return templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, env)?.message ?? null;
 }
@@ -43,18 +49,25 @@ export const CONSENT_IN_SIGNING_MESSAGE = '上一份附件二還在簽署中，�
  * 包租契約書送簽時，附件二擋下的原因；能送是 null。只讀，不寫資料。
  * 送簽前檢查（lib/contracts/send-check.ts，#1116）與 prepareSubleaseConsent 用同一份：內容的缺漏，加上上一份還在簽署中。
  */
-export function subleaseConsentSendBlock(contract: MasterLeaseContract, current: { status: string } | null, env: Partial<Record<string, string | undefined>> = process.env): string | null {
-  const blocked = subleaseConsentBlockReason(contract, env);
+export function subleaseConsentSendBlock(
+  contract: MasterLeaseContract,
+  current: { status: string } | null,
+  signingMethod: SigningMethod | null = signingMethodOf(contract),
+  env: Partial<Record<string, string | undefined>> = process.env,
+): string | null {
+  const blocked = subleaseConsentBlockReason(contract, env, signingMethod);
   if (blocked) return blocked;
   return current?.status === 'signing' ? CONSENT_IN_SIGNING_MESSAGE : null;
 }
 
 export async function prepareSubleaseConsent(tx: OrgTx, caseId: string, contract: MasterLeaseContract, options: { now?: Date; env?: Partial<Record<string, string | undefined>> } = {}): Promise<PreparedConsent> {
   const current = await currentDocument(tx, caseId, 'sublease_consent');
-  const blocked = subleaseConsentSendBlock(contract, current, options.env ?? process.env);
+  // 送簽時合約的簽署方式已是這一次的方式（send.ts 先寫入再讀）；送簽之後重送時，舊版留下的空值當線上（signingMethodOf）
+  const method = signingMethodOf(contract);
+  const blocked = subleaseConsentSendBlock(contract, current, method, options.env ?? process.env);
   if (blocked) return { ok: false, message: blocked };
-  // blocked 為 null 代表立約日已通過 isCalendarDate
-  const consent = subleaseConsentFromMasterLease(contract.fields, { masterLeaseContractDate: contract.fields.contractDate! });
+  // blocked 為 null 代表需要的立約日已填，內容一定產得出來
+  const consent = subleaseConsentOfMasterLease(contract.fields, method)!;
   const signer = { name: contract.fields.landlordName, email: contract.fields.landlordEmail };
   if (current?.status === 'completed' && isDeepStrictEqual(current.fieldValues, JSON.parse(JSON.stringify(consent)))) return { ok: true, done: true, documentId: current.id, consent, signer };
   const saved = await saveDocumentDraft(tx, caseId, 'sublease_consent', { sourceContractId: contract.id, fieldValues: consent }, { now: options.now, replaceCompleted: true });
