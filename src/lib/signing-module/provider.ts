@@ -1,4 +1,5 @@
 import type { ContractFileKind, SignatureField, SignerRole } from '../types';
+import type { TaskQuota } from './task-quota';
 import type { CreateTaskOptions, SignerVerifyMethod } from './verification';
 
 export type { CreateTaskOptions, SignerVerifyMethod, VerifyOccasion } from './verification';
@@ -119,4 +120,7 @@ export interface SigningProvider {
   // 服務商回終局狀態（完成、拒簽、撤回）時回標準化的事件，其餘（進行中、過期等）回 null。
   // 沒有這個欄位的服務商（mock、紙本）不參與補償。
   fetchTerminalEvent?(taskRef: string): Promise<SigningEvent | null>;
+  // 選填。往回 24 小時用了幾個任務（#1445）。點點簽沙盒才有數字，正式環境回不適用；沒有這個欄位的服務商（mock、紙本）由模組回不適用。
+  // 建立任務時額度用完，服務商丟 TaskQuotaExceeded。
+  taskQuota?(): Promise<TaskQuota>;
 }

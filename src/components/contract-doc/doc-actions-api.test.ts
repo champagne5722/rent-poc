@@ -89,6 +89,14 @@ describe('sendContract（#945）', () => {
       message: '契約全文交付後要滿三個曆日才能線上送簽，最早可簽日是 2026-12-23（台北時間 0 點）',
     });
   });
+  it('點點簽任務額度用完（429 task_quota_exceeded，#1445）：送簽確認框的錯誤提示顯示原因與最早可再送簽的時間', async () => {
+    const sandbox = '點點簽測試環境每 24 小時最多送出 20 份，目前已用完，最早可在 2026/12/25 04:18（台北時間）之後再送簽';
+    expect(await sendContract('C1', 'online', async () => json(429, { error: sandbox, code: 'task_quota_exceeded', retry_after_at: '2026-12-24T20:18:00.000Z' }))).toEqual({ ok: false, message: sandbox });
+    const noTime = '點點簽測試環境每 24 小時最多送出 20 份，目前已用完，請稍後再試';
+    expect(await sendContract('C1', 'online', async () => json(429, { error: noTime, code: 'task_quota_exceeded' }))).toEqual({ ok: false, message: noTime });
+    const production = '電子簽署服務的任務額度已用完，請聯絡平台營運者';
+    expect(await sendContract('C1', 'online', async () => json(429, { error: production, code: 'task_quota_exceeded' }))).toEqual({ ok: false, message: production });
+  });
   it('送簽前檢查不通過（回 reasons）：列出每一條原因，不只寫通用說明', async () => {
     const out = await sendContract('C1', 'online', async () => json(400, { error: '送簽前檢查未通過', reasons: [{ code: 'a', message: '執業人員尚未指派' }, { code: 'b', message: '出租權源已失效' }] }));
     expect(out).toEqual({ ok: false, message: '送簽前檢查未通過：執業人員尚未指派；出租權源已失效' });
