@@ -17,6 +17,7 @@ import { REVIEW_DELIVERY_TEXT, earliestSendText, formatFullDate, formatRecordedA
 import {
   MANAGEMENT_STATUS_ANNEX_ITEMS,
   STATUS_ANNEX_NOTE_MAX,
+  requiresContentWhenNormal,
   STATUS_ANNEX_STATUSES,
   STATUS_ANNEX_STATUS_LABELS,
   managementStatusLabel,
@@ -118,6 +119,18 @@ function StatusAnnexEditor({
       ...annex,
       rows: annex.rows.map((row, i) => (i === index ? { ...row, ...values } : row)),
     });
+  const noteMax = spec.max ?? STATUS_ANNEX_NOTE_MAX;
+  const noteRequirement = (row: StatusAnnex['rows'][number]) => {
+    if (row.status === 'defect') return '必填：請說明有瑕疵的情形。';
+    if (spec.recordedNeedsContent && row.status === 'normal' && requiresContentWhenNormal(row.id)) return '必填：請寫出記載的內容。';
+    return null;
+  };
+  const noteLabel = (row: StatusAnnex['rows'][number]) => {
+    if (row.status === 'defect') return `${row.label}的備註（必填）`;
+    if (spec.recordedNeedsContent && requiresContentWhenNormal(row.id)) return `${row.label}的備註（選「已記載」時必填）`;
+    return `${row.label}的備註（選填）`;
+  };
+  const noteHintId = (row: StatusAnnex['rows'][number]) => `${spec.id}-${row.id}-note-hint`;
   const optionsOf = (rowId: string) =>
     STATUS_ANNEX_STATUSES.filter((status) => {
       if (contractType !== 'management' || status !== 'defect') return true;
@@ -152,14 +165,35 @@ function StatusAnnexEditor({
               </option>
             ))}
           </NativeSelect>
-          <Input
-            aria-label={`${row.label}的備註${row.status === 'defect' ? '（必填）' : '（選填）'}`}
-            maxLength={STATUS_ANNEX_NOTE_MAX}
-            value={row.note}
-            disabled={disabled}
-            onBlur={onTouch}
-            onChange={(e) => patch(index, { note: e.target.value })}
-          />
+          <div className="grid gap-1">
+            {noteMax > STATUS_ANNEX_NOTE_MAX ? (
+              <Textarea
+                aria-label={noteLabel(row)}
+                aria-describedby={noteRequirement(row) ? noteHintId(row) : undefined}
+                maxLength={noteMax}
+                rows={2}
+                value={row.note}
+                disabled={disabled}
+                onBlur={onTouch}
+                onChange={(e) => patch(index, { note: e.target.value })}
+              />
+            ) : (
+              <Input
+                aria-label={noteLabel(row)}
+                aria-describedby={noteRequirement(row) ? noteHintId(row) : undefined}
+                maxLength={noteMax}
+                value={row.note}
+                disabled={disabled}
+                onBlur={onTouch}
+                onChange={(e) => patch(index, { note: e.target.value })}
+              />
+            )}
+            {noteRequirement(row) && (
+              <p id={noteHintId(row)} className={HINT}>
+                {noteRequirement(row)}
+              </p>
+            )}
+          </div>
         </li>
       ))}
     </ul>

@@ -11,7 +11,7 @@ import { actAsAccount, json, verifiedPractice, setupPracticeKit, type Account, t
 import { hashProxyCode } from './code';
 import { PROXY_NOTICE_VERSION, proxyContactNoticeLinesFor } from './texts';
 import { withTx } from '../pg/database';
-import { defaultManagementStatusAnnex } from '../status-annex';
+import { filledManagementAnnexWithContent } from '../management-notice-fixtures';
 import type { SignatureField } from '../types';
 import { POST as postContactLink } from '@/app/api/proxy-requests/[id]/contact-link/route';
 import { GET as getProxyOne } from '@/app/api/proxy-requests/[id]/route';
@@ -78,8 +78,8 @@ async function practiceDrafts(contractId: string): Promise<void> {
     mandatary: { representative: '陳代表', registeredAddress: '台北市信義區某路 2 號', phone: '0223456789' },
     manager: { mailingAddress: '台北市信義區某路 2 號', phone: '0223456789' },
     managementTerms: { feePeriodMonths: 1, feePayDay: 5, feePayMethods: ['other'], feeOtherNote: '現金給付', dunningDays: 7, optionalItems: [], reviewDays: 3 },
-    units: { [unitId]: { hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
-    statusAnnex: { ...defaultManagementStatusAnnex(), rows: defaultManagementStatusAnnex().rows.map((row) => ({ ...row, status: 'normal' as const })) },
+    units: { [unitId]: { lotNo: '示範段 1 地號', totalArea: 45.5, mainBuilding: '五層 45.5 平方公尺，用途住家', hasParking: false, hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
+    statusAnnex: filledManagementAnnexWithContent(),
   };
   expect((await putContract(req('PUT', { fields, signing_method: 'paper' }), ctx(contractId))).status).toBe(200);
   // 簽署區域：每個席位在本文有框，專任管理人員在附件頁也有框

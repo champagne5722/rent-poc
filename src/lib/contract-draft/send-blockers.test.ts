@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SendCheckReason } from '../contracts/send-check';
 import { initialFieldsFor } from '../contract-types';
+import { NOTICE_FIELDS_V5, NOTICE_ITEMS } from '../management-notice-fixtures';
 import type { Contract } from '../types';
 import { checkIsFresh, draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from './send-blockers';
 
@@ -276,5 +277,35 @@ describe('簽署方式：還沒選、線上、紙本', () => {
 
   it('只剩選簽署方式一項：不說可以送簽', () => {
     expect(draftSendState({ items: merge([REQUIRED], [], lease({ signing_method: null })).items, check: { sendable: false, reasons: [REQUIRED] }, fresh: true })).toBe('blocked');
+  });
+});
+
+describe('委託管理範本 v5 的新規則（#1313）：地號與選「已記載」的內容', () => {
+  const managementV5 = (units: Record<string, unknown>, layoutNote: string): Contract => {
+    const annex = NOTICE_FIELDS_V5.statusAnnex!;
+    const statusAnnex = { ...annex, rows: annex.rows.map((row) => (row.id === 'layout' ? { ...row, note: layoutNote } : row)) };
+    return { ...lease(), contract_type: 'management', fields: { ...NOTICE_FIELDS_V5, units: { ...NOTICE_FIELDS_V5.units, ...units }, statusAnnex } } as unknown as Contract;
+  };
+  const local = (contract: Contract) => localDraftReasons({ contract, mandateItems: NOTICE_ITEMS, method: 'paper', pages: null, now: new Date('2027-01-01T00:00:00+08:00') });
+  const LOT = '信義小宅的基地坐落地號';
+  const LAYOUT = '現況確認書「建物型態與現況格局」選了「已記載」，請填寫內容';
+
+  it('缺地號：列出缺項，連結的錨點指向該欄位', () => {
+    const contract = managementV5({ '7': { ...NOTICE_FIELDS_V5.units?.['7'], lotNo: '' } }, '三房兩廳');
+    const reasons = local(contract).filter((r) => r.code === 'fields_missing');
+    expect(reasons.map((r) => r.field)).toEqual([LOT]);
+    const { items, anchors } = mergeDraftBlockers({ contract, mandateItems: NOTICE_ITEMS, caseId: 'CASE1', check: null, local: reasons });
+    expect(items.map((i) => i.text)).toEqual([`${LOT}還沒填`]);
+    expect(items[0].href).toMatch(/^#f-/);
+    expect(anchors.has(items[0].href!.slice(1))).toBe(true);
+  });
+
+  it('選「已記載」而內容空白：列出是哪一項', () => {
+    const reasons = local(managementV5({}, ''));
+    expect(reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field)).toEqual([LAYOUT]);
+  });
+
+  it('地號與內容都補齊：沒有這兩項缺項', () => {
+    expect(local(managementV5({}, '三房兩廳')).filter((r) => r.code === 'fields_missing')).toEqual([]);
   });
 });

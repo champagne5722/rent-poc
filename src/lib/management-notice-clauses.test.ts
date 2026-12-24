@@ -12,7 +12,7 @@ import {
   usesManagementNotice,
 } from './management-notice';
 import { buildManagementNoticeClauses } from './management-notice-clauses';
-import { NOTICE_FIELDS, NOTICE_FIELDS_CO_OWNED, NOTICE_ITEMS, NOTICE_REVIEW_DELIVERED_ON } from './management-notice-fixtures';
+import { NOTICE_FIELDS, NOTICE_FIELDS_CO_OWNED, NOTICE_FIELDS_V5, NOTICE_ITEMS, NOTICE_REVIEW_DELIVERED_ON } from './management-notice-fixtures';
 import type { ManagementContractFields } from './types';
 
 // 委託管理契約範本 v3（MIL-238）：逐點涵蓋公告的應記載事項十五點，並且不含不得記載事項五點。
@@ -413,5 +413,39 @@ describe('範本版本分派', () => {
     expect(text).not.toContain('門牌');
     expect(text).not.toContain('證書字號');
     expect(text).not.toContain('電子郵件信箱');
+  });
+});
+
+// #1313：範本 v5 起，附屬建物與共有部分沒有時印「無」，不印「未填」。v4 以下維持原樣，已建立的合約條文不變（ADR-0005）。
+describe('委託管理契約範本 v5：沒有附屬建物與共有部分印「無」（#1313）', () => {
+  it('大安套房沒有附屬建物與共有部分：印「無」', () => {
+    const body = bodyOf(2, NOTICE_FIELDS_V5);
+    expect(body).toContain('大安套房，門牌：台北市大安區和平東路 2 號 3 樓（基地坐落地號：大安段二小段 12 地號）');
+    expect(body).toContain('面積共計：32.5 平方公尺');
+    expect(body).toContain('主建物：三層 32.5 平方公尺，用途住家。附屬建物：無。');
+    expect(body).toContain('共有部分：無。車位：無');
+  });
+
+  it('填完的欄位照原樣印', () => {
+    expect(bodyOf(2, NOTICE_FIELDS_V5)).toContain('主建物：五層 45.5 平方公尺，用途住家。附屬建物：陽台 6.5 平方公尺');
+  });
+
+  it('v5 填完全部必填欄位的合約，標示不再印「未填」', () => {
+    expect(bodyOf(2, NOTICE_FIELDS_V5)).not.toContain(UNFILLED_TEXT);
+  });
+
+  it('v5 還沒填的必填欄位仍印「未填」（草稿預覽）：只有附屬建物與共有部分改印「無」', () => {
+    const body = bodyOf(2, { ...NOTICE_FIELDS_V5, units: {} });
+    expect(body).toContain(`基地坐落地號：${UNFILLED_TEXT}`);
+    expect(body).toContain(`面積共計：${UNFILLED_TEXT}`);
+    expect(body).toContain(`主建物：${UNFILLED_TEXT}。附屬建物：無。`);
+    expect(body).toContain(`共有部分：無。車位：${UNFILLED_TEXT}`);
+  });
+
+  it('v4 以下：同樣的欄位仍印「未填」，條文不變', () => {
+    const v4 = { ...NOTICE_FIELDS_V5, templateVersion: 4 };
+    expect(bodyOf(2, v4)).toContain(`附屬建物：${UNFILLED_TEXT}`);
+    expect(bodyOf(2, v4)).toContain(`共有部分：${UNFILLED_TEXT}`);
+    expect(bodyOf(2, { ...NOTICE_FIELDS, templateVersion: 3 })).toContain(`附屬建物：${UNFILLED_TEXT}`);
   });
 });

@@ -2,7 +2,7 @@ import { blankLettingMandate } from '../../../letting-mandate';
 import { LETTING } from '../../../letting-mandate/fixtures';
 import { FILLED_MASTER_ANNEXES } from '../../../master-lease-annex/filled.fixture';
 import { mandateScopesForItems } from '../../../management-notice';
-import { NOTICE_FIELDS, filledManagementAnnex } from '../../../management-notice-fixtures';
+import { NOTICE_FIELDS, filledManagementAnnexWithContent } from '../../../management-notice-fixtures';
 import { getMandateItems, replaceMandateItems } from '../../../mandate-schedule/repository';
 import { getContract } from '../../../contracts';
 import { withTx } from '../../../pg/database';
@@ -75,7 +75,7 @@ export function managementPatch(rec: Pick<ManagementCase, 'scope' | 'termStart' 
     mandatary: { registeredAddress: DEMO_ADDRESS, phone: DEMO_PHONE, representative: '示範負責人' },
     manager: { mailingAddress: DEMO_ADDRESS, phone: DEMO_PHONE },
     managementTerms: { ...NOTICE_FIELDS.managementTerms, optionalItems, feeOtherNote: undefined },
-    statusAnnex: filledManagementAnnex(),
+    statusAnnex: filledManagementAnnexWithContent(),
   };
 }
 
@@ -85,7 +85,7 @@ export async function writeManagementUnits(s: SeedSigning, contractId: string, p
   const items = await s.inOrg((tx) => getMandateItems(tx, contractId));
   await s.inOrg((tx) => replaceMandateItems(tx, contractId, items.map((item) => ({ ...item, scopes }))));
   patch.units = Object.fromEntries(
-    items.map((item) => [item.propertyId, { lotNo: '示範段 1 地號', hasEncumbrance: false, hasSeizure: false, range: 'whole' as const, platformVerified: true }]),
+    items.map((item) => [item.propertyId, { lotNo: '示範段 1 地號', totalArea: 45.5, mainBuilding: '五層 45.5 平方公尺，用途住家', hasParking: false, hasEncumbrance: false, hasSeizure: false, range: 'whole' as const, platformVerified: true }]),
   );
 }
 

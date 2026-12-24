@@ -10,6 +10,7 @@
 import { MAX_DELIVERY_DAYS, MIN_REVIEW_DAYS } from './management-notice-clauses';
 import {
   MANAGEMENT_OPTIONAL_ITEM_CODES,
+  closesManagementBlanks,
   mandateScopesForItems,
   prohibitedPointsIn,
   selectedOptionalItems,
@@ -145,6 +146,7 @@ export function managementNoticeSendIssues(f: ManagementContractFields, mandateI
   }
 
   // 第二點：每個租賃單位的標示與範圍
+  const closed = closesManagementBlanks(f);
   if (mandateItems) {
     for (const item of mandateItems) {
       const mark = unitMarkOf(f, item.propertyId);
@@ -157,12 +159,45 @@ export function managementNoticeSendIssues(f: ManagementContractFields, mandateI
       if (!mark.range) missing.push(`${name}的委託管理範圍（全部或一部）`);
       else if (mark.range === 'part' && !filled(mark.rangeNote)) missing.push(`${name}的委託管理範圍說明`);
       if (!sameScopes(item.scopes, mandateScopesForItems(f))) missing.push(`${name}的委託範圍與委託管理項目不一致`);
+      if (closed) missing.push(...unitMarkBlankIssues(name, mark));
     }
   }
 
   // 第八點第一項：委託管理標的現況確認書
-  missing.push(...managementStatusAnnexIssues(f.statusAnnex));
+  missing.push(...managementStatusAnnexIssues(f.statusAnnex, f));
   return missing;
+}
+
+/**
+ * 範本 v5 起（#1313）：標示的地號、專有部分面積共計、主建物、車位有無必填；選有車位時汽車與機車車位數必填，不可都是 0。
+ * 附屬建物與共有部分不擋送簽：依據是票 #1313 的驗收條件「沒有附屬建物或共有部分時，不擋送簽」；公告列有這兩項，所以沒有的物件條文印「無」。有填的面積與車位數另檢查格式。
+ */
+function unitMarkBlankIssues(name: string, mark: ManagementUnitMark): string[] {
+  const missing: string[] = [];
+  if (!filled(mark.lotNo)) missing.push(`${name}的基地坐落地號`);
+  if (mark.totalArea == null) missing.push(`${name}的專有部分面積共計`);
+  else if (!(typeof mark.totalArea === 'number' && mark.totalArea > 0)) missing.push(`${name}的專有部分面積共計（須大於 0）`);
+  if (!filled(mark.mainBuilding)) missing.push(`${name}的主建物面積與用途`);
+  if (mark.hasParking == null) {
+    missing.push(`${name}有無車位`);
+  } else if (mark.hasParking) {
+    const counts: Array<[string, number | null | undefined]> = [
+      ['汽車', mark.parkingCars],
+      ['機車', mark.parkingMotorcycles],
+    ];
+    for (const [kind, count] of counts) {
+      if (count == null) missing.push(`${name}的${kind}停車位數`);
+      else if (!isCount(count)) missing.push(`${name}的${kind}停車位數（0 以上的整數）`);
+    }
+    if (counts.every(([, count]) => isCount(count)) && !counts.some(([, count]) => (count ?? 0) > 0)) {
+      missing.push(`${name}選了有車位，汽車與機車車位數不可都是 0`);
+    }
+  }
+  return missing;
+}
+
+function isCount(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
 function sameScopes(actual: readonly string[], expected: readonly string[]): boolean {
