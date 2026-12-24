@@ -220,12 +220,28 @@ const eslintConfig = defineConfig([
       "rent/ds-layer-imports": ["error", { allow: [...baseImports, "@/components/reui/ReuiRoot", "@/components/reui/patterns/", "@/components/reui/showcase/", "@/components/reui/blocks/", "@/lib/record-order", "./"] }],
     },
   },
-  // 應用組合的兩個版型、詳情的版型與原型的版型用官方工具裝的元件（ADR-0119）。其他版型用不到，照上一條擋。
+  // 應用組合的兩個版型、詳情的版型、表單的版型（整頁、對話框與共用的欄位，#1354）與原型的版型用官方工具裝的元件（ADR-0119）。其他版型用不到，照上一條擋。
   {
-    files: ["src/components/reui/templates/DashboardListTemplate.tsx", "src/components/reui/templates/DashboardShellTemplate.tsx", "src/components/reui/templates/DashboardDetailTemplate.tsx", "src/components/reui/templates/PrototypeTemplate.tsx"],
+    files: [
+      "src/components/reui/templates/DashboardListTemplate.tsx",
+      "src/components/reui/templates/DashboardShellTemplate.tsx",
+      "src/components/reui/templates/DashboardDetailTemplate.tsx",
+      "src/components/reui/templates/DashboardFormTemplate.tsx",
+      "src/components/reui/templates/FormDialogTemplate.tsx",
+      "src/components/reui/templates/FormFields.tsx",
+      "src/components/reui/templates/PrototypeTemplate.tsx",
+    ],
     plugins: { rent: rentPlugin },
     rules: {
       "rent/ds-layer-imports": ["error", { allow: ["react", "next/link", "next/navigation", "lucide-react", "@/components/reui/official/ui/", "@/components/reui/showcase/", "@/components/reui/blocks/", "./"] }],
+    },
+  },
+  // 表單頁的版型（#1354）：離開前的確認只攔一般的左鍵點擊，判斷和合約草稿頁同一份（contract-draft/leave-guard，純函式）。
+  {
+    files: ["src/components/reui/templates/DashboardFormTemplate.tsx"],
+    plugins: { rent: rentPlugin },
+    rules: {
+      "rent/ds-layer-imports": ["error", { allow: ["react", "next/link", "next/navigation", "lucide-react", "@/components/reui/official/ui/", "@/components/reui/showcase/", "@/components/reui/blocks/", "@/lib/contract-draft/leave-guard", "./"] }],
     },
   },
   // 官方範例原始碼（#1222）：G1 只放行官方原本的類別；G4 只匯入官方工具裝的元件（official/ui，ADR-0119）、狀態的型別（ListRow）、範例與資料表的形狀，不碰業務模組。
@@ -290,6 +306,8 @@ const eslintConfig = defineConfig([
   },
   // K3（#783 起由規則檢查）：既有檔案同檔有兩顆以上主要按鈕。多數是條件互斥（同一時間只顯示一顆）或分在不同步驟，
   // 要逐頁確認後改成一顆。預計移除：尚未開票（母票 #197）。
+  // 對話框的版型（#1354）：打開對話框的按鈕是列表頁的主要動作，對話框裡的送出是對話框的主要動作，兩者不同時在同一個畫面。不是待改的違反，沒有對應的票。
+  { files: ["src/components/reui/templates/FormDialogTemplate.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/DeskItemPanel.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/InquiryDetail.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/OnboardingForm.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },

@@ -1,0 +1,134 @@
+'use client';
+
+import { Fragment, useState } from 'react';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSeparator, FieldSet } from '@/components/reui/official/ui/field';
+import { Input } from '@/components/reui/official/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/reui/official/ui/select';
+import { Textarea } from '@/components/reui/official/ui/textarea';
+import { resolve, visibleFields, type FieldDef, type FormGroupDef, type FormValues } from './form-fields';
+
+// 表單的欄位（#1354、ADR-0119）：整頁的表單（DashboardFormTemplate）與對話框的表單（FormDialogTemplate）共用這一份。
+// 版面照官方 Field 的範例（https://ui.shadcn.com/docs/components/radix/field）：FieldGroup 裡一組一個 FieldSet，組與組之間 FieldSeparator，
+// 同一排的短欄位用等寬的三欄（官方範例的月、年、CVV 那一排同樣寫法）。元件全部是官方工具裝的，這裡只排版。
+// 錯誤：Field 帶 data-invalid，控制項帶 aria-invalid，並用 aria-describedby 關聯到錯誤與提示（官方 forms 規則）。
+
+export interface FormFieldsProps {
+  /** 欄位 id 的前綴。同一頁有兩份表單時不撞名。 */
+  idPrefix: string;
+  groups: readonly FormGroupDef[];
+  values: FormValues;
+  errors: Readonly<Record<string, string>>;
+  /** 送出中：控制項停用。正式頁的登錄表單送出中仍能改欄位，所以預設不停用。 */
+  disabled?: boolean;
+  onChange: (name: string, value: string) => void;
+  onBlur: (name: string) => void;
+}
+
+export const fieldId = (idPrefix: string, name: string) => `${idPrefix}-${name.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+
+function Control({ field, id, value, invalid, describedBy, disabled, onChange, onBlur, values }: { field: FieldDef; id: string; value: string; invalid: boolean; describedBy: string | undefined; disabled: boolean; onChange: (value: string) => void; onBlur: () => void; values: FormValues }) {
+  const [open, setOpen] = useState(false);
+  const placeholder = resolve(field.placeholder, values);
+  const common = { id, 'aria-invalid': invalid || undefined, 'aria-describedby': describedBy, disabled };
+  switch (field.kind) {
+    case 'static':
+      return (
+        <p id={id} className="text-sm font-medium break-words">
+          {field.value}
+        </p>
+      );
+    case 'textarea':
+      return <Textarea {...common} rows={field.rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
+    case 'number':
+      return <Input {...common} type="number" inputMode="decimal" min={field.min} max={field.max} step={field.step ?? 'any'} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
+    case 'text':
+      return <Input {...common} inputMode={field.inputMode} maxLength={field.maxLength} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
+    case 'select': {
+      const options = resolve(field.options, values);
+      const emptyText = resolve(field.emptyText, values);
+      return (
+        <Select
+          value={value === '' ? undefined : value}
+          onValueChange={onChange}
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+          }}
+          disabled={disabled}
+        >
+          <SelectTrigger
+            {...common}
+            className="w-full"
+            // 選單打開時焦點移進選單，不是離開欄位：關上之後再離開才檢查（和正式頁的 antd Select 相同）
+            onBlur={() => {
+              if (!open) onBlur();
+            }}
+          >
+            <SelectValue placeholder={placeholder} />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectGroup>
+              {options.length === 0 && emptyText ? <SelectLabel>{emptyText}</SelectLabel> : null}
+              {options.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      );
+    }
+  }
+}
+
+function OneField({ field, idPrefix, values, errors, disabled, onChange, onBlur }: Omit<FormFieldsProps, 'groups'> & { field: FieldDef }) {
+  const id = fieldId(idPrefix, field.name);
+  const error = errors[field.name];
+  const description = resolve(field.description, values);
+  const describedBy = [error ? `${id}-error` : null, description ? `${id}-description` : null].filter(Boolean).join(' ') || undefined;
+  const fieldDisabled = disabled || resolve(field.disabled ?? false, values);
+  return (
+    <Field data-invalid={error ? true : undefined} data-disabled={fieldDisabled || undefined}>
+      <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
+      <Control field={field} id={id} value={values[field.name] ?? ''} invalid={!!error} describedBy={describedBy} disabled={fieldDisabled} onChange={(value) => onChange(field.name, value)} onBlur={() => onBlur(field.name)} values={values} />
+      {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </Field>
+  );
+}
+
+export default function FormFields(props: FormFieldsProps) {
+  const { groups, values } = props;
+  const shown = new Set(visibleFields(groups, values).map((field) => field.name));
+  const rowsOf = (group: FormGroupDef) => group.rows.map((row) => row.filter((field) => shown.has(field.name))).filter((row) => row.length > 0);
+  const body = (group: FormGroupDef) => (
+    <FieldGroup>
+      {rowsOf(group).map((row) =>
+        row.length === 1 ? (
+          <OneField key={row[0].name} {...props} field={row[0]} />
+        ) : (
+          <div key={row.map((field) => field.name).join('|')} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {row.map((field) => (
+              <OneField key={field.name} {...props} field={field} />
+            ))}
+          </div>
+        ),
+      )}
+    </FieldGroup>
+  );
+  if (groups.length === 1 && !groups[0].title) return body(groups[0]);
+  return (
+    <FieldGroup>
+      {groups.map((group, i) => (
+        <Fragment key={group.id}>
+          {i > 0 && <FieldSeparator />}
+          <FieldSet>
+            {group.title && <FieldLegend>{group.title}</FieldLegend>}
+            {body(group)}
+          </FieldSet>
+        </Fragment>
+      ))}
+    </FieldGroup>
+  );
+}
