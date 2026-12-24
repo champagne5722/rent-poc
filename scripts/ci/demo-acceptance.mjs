@@ -14,7 +14,7 @@ import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
-import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, lowKinds, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, failureReason, installOriginAuth, isPdf, lowKinds, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
 const USER = process.env.DEMO_VERIFY_USER ?? '';
@@ -356,7 +356,9 @@ async function loginForMandate(key) {
   try {
     await login(key);
   } catch (error) {
-    const reason = String(error instanceof Error ? error.message : error).split('\n')[0];
+    // 等的元件一起帶出去（#1355）：這裡包成新的錯誤後，runCheck 讀不到原本的 Call log
+    const { first, waiting } = failureReason(error instanceof Error ? error.message : error);
+    const reason = `${first}${waiting ? `（等的是 ${waiting}）` : ''}`;
     throw new Error(`驗收專用的帳號登入失敗：${reason}。如果原因是示範站還沒補驗收專用的委託案件（帳號沒建）：${FIXTURE_HINT}`);
   }
 }
