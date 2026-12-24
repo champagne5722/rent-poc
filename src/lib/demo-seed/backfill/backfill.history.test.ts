@@ -40,6 +40,8 @@ const BUILT = new Date(NOW.getTime() - 9 * DAY);
 let taskNo = 5000;
 const fakeRequest: DottedSignRequest = async (requestPath, init) => {
   if (requestPath === '/v1/sign_tasks' && init?.method === 'POST') return { data: { task_id: (taskNo += 1) } };
+  // 額度查詢（#1445）：沙盒往回 24 小時沒有任務
+  if (requestPath.startsWith('/v1/sign_tasks/list')) return { data: { total_pages: 1, current_page: 1, tasks: [] } };
   throw new Error(`假的點點簽不認得：${requestPath}`);
 };
 const signingProvider = createDottedSignProvider({ request: fakeRequest, clientSecret: 'test-secret' });
