@@ -111,6 +111,30 @@
 
 官方文件：[安裝](https://ui.shadcn.com/docs/installation)、[指令](https://ui.shadcn.com/docs/cli)、[components.json](https://ui.shadcn.com/docs/components-json)、[主題](https://ui.shadcn.com/docs/theming)、[側欄](https://ui.shadcn.com/docs/components/sidebar)、[skill](https://ui.shadcn.com/docs/skills)。
 
+### 換官方外觀的指令
+
+給一組官方設定代碼，用官方元件做的頁（外框、資料列表與原型）就整批換成那組外觀（#1372）。再執行一次、給原本的代碼，就換回來，每個檔和換之前相同。代碼在 https://ui.shadcn.com/create 產生。
+
+```bash
+export npm_config_cache=<暫存目錄>/npm-cache
+npm run ui:preset -- <官方設定代碼>
+```
+
+- 指令只在系統暫存目錄的小專案執行官方工具，不在這個 repo 執行，所以上一節第 4 步與第 7 步的規則不變：不得在這個 repo 直接執行 `shadcn init` 或 `shadcn apply`，在 repo 裡安裝元件不得加 `--overwrite`。指令在暫存目錄用 `add --overwrite` 重裝同一批元件，那裡不受第 4 步限制。
+- 指令寫的檔：專用目錄的元件與 hooks、`components.json` 的樣式欄位、`official/fixtures/preset.css`（官方工具產生的樣式檔）與 `preset.json`（代碼、工具版本、字型與雜湊）、`official/fonts/` 的字型檔、元件雜湊、`theme-official.css` 的「官方設定的值」區段。區段外的規則與共用的 `src/lib/utils.ts` 不動，根目錄的 `package.json` 不動，專用目錄不留 `node_modules/` 與 `package-lock.json`。
+- 主題值不得手改。手改「官方設定的值」區段、`preset.css` 或字型檔時，`src/lib/ui-structure/official-theme.guard.test.ts` 失敗。
+- 加深的兩個顏色（ADR-0119 決議 4）照新的值重算：明度與彩度不超過登記的值（`scripts/ui/official-preset.mjs` 的 `DARKER`），再量對比。不到 4.5:1 時指令失敗，寫出顏色與量到的對比。
+- 下列情況指令失敗、不改任何檔，並寫出原因：代碼不存在、沒有網路、官方工具的版本和根目錄 `package.json` 鎖定的不同、官方工具失敗、取不到字型、新外觀的元件用到根目錄沒有的套件、對比不合格、標題另用字型。
+- 現有 32 頁用的基礎元件（`src/components/reui/ui/`）、`theme-linear.css`、`theme-reui.css` 與前台不受影響。
+
+換完後：
+
+1. 本機執行 `git status` 看改了哪些檔，並跑 `npm run typecheck`、`npm run lint -- --max-warnings=0`、`npm test -- src/lib/ui-structure`。
+2. 推上 PR。CI 的 `usability` 工作裡，展示站的截圖比對會因為外觀改變而失敗，這是預期的。
+3. 看過 CI 產物 `design-system-screenshots` 的候選圖，照下方「展示站的截圖基準」更新基準。
+4. 畫面尺寸的量測值（`e2e/flows/design-system-reui.e2e.ts` 的 `officialPartProblems` 對照值）與官方原樣的截圖（`e2e/references/`）在 repo 外的官方空白專案用新代碼重新量、重新拍。
+5. 部署後驗收讀的代號（`scripts/ci/demo-acceptance-design-system.mjs`）照新外觀核對。
+
 ### 換主題的步驟（DESIGN.md 與主題檔）
 
 `DESIGN.md` 的 `colors` 與 `rounded.lg` 由現行主題檔產生（#1132）。數值的正本是主題檔，`DESIGN.md` 裡有 `design-sync` 標記的區塊不手改。`typography` 的字級與行高、`components.Layout.headerHeight` 在主題檔有對應代號，但使用者確認 ReUI 版之前不改 `DESIGN.md` 的值；現行主題下的差異逐項登記在 `src/lib/ui-structure/design-typography.ts` 的 `KNOWN_DESIGN_DIFFS`。其他欄位（`spacing`、`components` 的其餘項、`rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。

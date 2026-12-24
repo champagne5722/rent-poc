@@ -104,18 +104,21 @@ const OFFICIAL_BLOCK = ':root:has([data-official]) {';
 /** 官方外框的頁的根字級（瀏覽器預設），rem 換算用。 */
 const OFFICIAL_ROOT_PX = 16;
 
-/** 第一個 opener 區塊的代號，不解參照。 */
-function rawTokens(css, opener, file) {
+/** opener 區塊的代號，不解參照。all 是 false 時只讀第一個；true 時讀每一個，後面的蓋過前面的。 */
+function rawTokens(css, opener, file, all = false) {
   const text = String(css).replace(/\/\*[\s\S]*?\*\//g, '');
-  const start = text.indexOf(opener);
-  if (start < 0) throw new Error(`${file} 找不到 ${opener.replace(/ \{$/, '')} 區塊`);
-  const block = text.slice(text.indexOf('{', start) + 1, text.indexOf('\n}', start));
-  return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const out = {};
+  for (let start = text.indexOf(opener); start >= 0; start = all ? text.indexOf(opener, start + 1) : -1) {
+    const block = text.slice(text.indexOf('{', start) + 1, text.indexOf('\n}', start));
+    for (const m of block.matchAll(/(--[\w-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  }
+  if (!text.includes(opener)) throw new Error(`${file} 找不到 ${opener.replace(/ \{$/, '')} 區塊`);
+  return out;
 }
 
-/** 讀 theme-reui.css 第一個 :root:has([data-theme='reui']) 區塊的代號，解開 var() 的參照。回傳 { 代號: 值 }。有 officialCss 時疊上 theme-official.css 的值。 */
+/** 讀 theme-reui.css 第一個 :root:has([data-theme='reui']) 區塊的代號，解開 var() 的參照。回傳 { 代號: 值 }。有 officialCss 時疊上 theme-official.css 每一個 :root:has([data-official]) 區塊的值（官方設定的值由 npm run ui:preset 產生，在另一個區塊，#1372）。 */
 export function readThemeTokens(css, officialCss) {
-  const raw = { ...rawTokens(css, REUI_BLOCK, 'theme-reui.css'), ...(officialCss === undefined ? {} : rawTokens(officialCss, OFFICIAL_BLOCK, 'theme-official.css')) };
+  const raw = { ...rawTokens(css, REUI_BLOCK, 'theme-reui.css'), ...(officialCss === undefined ? {} : rawTokens(officialCss, OFFICIAL_BLOCK, 'theme-official.css', true)) };
   const resolve = (value, depth = 0) => (depth > 5 ? value : value.replace(/var\((--[\w-]+)\)/g, (_m, name) => (raw[name] === undefined ? _m : resolve(raw[name], depth + 1))));
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, resolve(v)]));
 }

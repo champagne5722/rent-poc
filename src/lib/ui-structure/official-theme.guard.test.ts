@@ -1,50 +1,66 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { deriveOfficialTheme, fontStack, readThemeBlock, renderThemeBlock } from '../../../scripts/ui/official-preset.mjs';
 import { readRepoFile } from './source-scan';
 import { REUI_THEME_FILE, isTokenRule, parseCssRules, tokenValues } from './reui-theme';
 
-// 官方外框的頁（data-official，#1222、ADR-0119）的值等於使用者選的官方設定 b27GcrRo。
+// 官方外框的頁（data-official，#1222、ADR-0119）的值等於官方設定（目前是使用者選的 b27GcrRo）。
 // 依據：使用者 2026-12-23「都先用預設的就好 --preset b27GcrRo」。
-// 比對的對象是官方工具用同一個設定產生的樣式檔。畫面上的 px 由 e2e/flows/design-system-reui.e2e.ts 的 OFFICIAL 量測。
+// 主題值由換外觀的指令（npm run ui:preset，#1372）從官方工具產生的樣式檔轉出。畫面上的 px 由 e2e/flows/design-system-reui.e2e.ts 的 OFFICIAL 量測。
 
 const OFFICIAL_FILE = 'src/components/reui/theme-official.css';
-const PRESET_FILE = 'src/components/reui/official/fixtures/preset-b27GcrRo.css';
+const PRESET_FILE = 'src/components/reui/official/fixtures/preset.css';
+const MANIFEST = JSON.parse(readRepoFile('src/components/reui/official/fixtures/preset.json'));
 const OFFICIAL_ROOT = ':root:has([data-official])';
 const rules = parseCssRules(readRepoFile(OFFICIAL_FILE));
 const own = tokenValues(rules);
-const preset = tokenValues(parseCssRules(readRepoFile(PRESET_FILE)).filter((r) => r.selector === ':root'));
+const presetCss = readRepoFile(PRESET_FILE);
+const derived = deriveOfficialTheme(presetCss);
+const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
+const HOW = '改法：主題值不手改。要換外觀執行 npm run ui:preset -- <官方設定代碼>（docs/agents/ui.md「換官方外觀的指令」）';
 
-/** 和官方不同的值，只有這兩個：只加深明度，讓對比到 4.5:1（ADR-0119 決議 4）。 */
-const DARKER = { '--muted-foreground': 'oklch(0.53 0 0)', '--destructive': 'oklch(0.52 0.22 27.325)' };
+describe('官方外觀的主題值由指令產生', () => {
+  it('官方樣式檔與字型檔就是指令取得的那一份（雜湊等於 preset.json 的紀錄）', () => {
+    expect(sha256(presetCss), HOW).toBe(MANIFEST.sha256.css);
+    expect(sha256(readFileSync(join(process.cwd(), 'src/components/reui/official/fonts', MANIFEST.font.file))), HOW).toBe(MANIFEST.sha256.font);
+  });
 
-/** 灰階 oklch(L 0 0) 的相對亮度是 L 的三次方；對比照 WCAG。 */
-const contrast = (a: number, b: number) => (Math.max(a, b) ** 3 + 0.05) / (Math.min(a, b) ** 3 + 0.05);
+  it('主題檔裡「官方設定的值」區段等於由官方樣式檔轉出的結果', () => {
+    expect(readThemeBlock(readRepoFile(OFFICIAL_FILE)), HOW).toBe(renderThemeBlock(presetCss, MANIFEST));
+  });
 
-describe('官方外框的頁：主題值照官方設定 b27GcrRo', () => {
+  it('自我檢查：手改一個值抓得到', () => {
+    const edited = readRepoFile(OFFICIAL_FILE).replace('--primary: oklch(', '--primary: oklch(0.3 0.1 250); --x: oklch(');
+    expect(readThemeBlock(edited)).not.toBe(renderThemeBlock(presetCss, MANIFEST));
+  });
+});
+
+describe('官方外框的頁：主題值照官方設定', () => {
   it('只套在帶 data-official 的頁', () => {
     expect(rules.length).toBeGreaterThan(1);
     for (const rule of rules) for (const selector of rule.selector.split(/,(?![^()]*\))/)) expect(selector.trim().startsWith(OFFICIAL_ROOT), selector).toBe(true);
   });
 
-  it('顏色與圓角等於官方工具產生的值，不同的只有登記的兩個', () => {
-    const names = Object.keys(preset).filter((name) => !name.startsWith('--chart-'));
+  it('顏色與圓角等於官方工具產生的值，不同的只有加深的兩個', () => {
+    const names = Object.keys(derived.tokens);
     expect(names.length).toBeGreaterThan(25);
-    expect(Object.fromEntries(names.map((name) => [name, own[name]]))).toEqual({ ...Object.fromEntries(names.map((name) => [name, preset[name]])), ...DARKER });
+    expect(Object.fromEntries(names.map((name) => [name, own[name]]))).toEqual(derived.tokens);
+    expect(derived.checks.map((c) => c.name)).toEqual(['--muted-foreground', '--destructive']);
   });
 
-  it('次要文字在選取列的底色上至少 4.5:1；官方的值不到（所以才加深）', () => {
-    const lightness = (value: string) => Number(/^oklch\(([\d.]+) 0 0\)$/.exec(value)?.[1]);
-    expect(contrast(lightness(own['--muted-foreground']), lightness(own['--muted']))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(lightness(preset['--muted-foreground']), lightness(preset['--muted']))).toBeLessThan(4.5);
+  it('加深的兩個顏色在各自的底色上至少 4.5:1', () => {
+    for (const check of derived.checks) expect(check.ratio, `${check.name} 在${check.on}`).toBeGreaterThanOrEqual(4.5);
   });
 
   it('元件直接讀的圓角變數，算法等於官方', () => {
-    const css = readRepoFile(PRESET_FILE);
-    for (const name of ['--radius-xl', '--radius-4xl']) expect(css).toContain(`${name}: ${own[name]};`);
+    for (const name of ['--radius-xl', '--radius-4xl']) expect(presetCss).toContain(`${name}: ${own[name]};`);
   });
 
-  it('字型是官方設定的 Inter，檔案附在專用目錄；根字級是瀏覽器預設（16px），html 與 body 都套', () => {
-    expect(own['--official-font']).toMatch(/^'Inter Variable', /);
-    expect(readRepoFile(OFFICIAL_FILE)).toContain("url('./official/fonts/inter-latin-wght-normal.woff2')");
+  it('字型是官方設定的字型，檔案附在專用目錄；根字級是瀏覽器預設（16px），html 與 body 都套', () => {
+    expect(own['--official-font']).toBe(fontStack(MANIFEST.font));
+    expect(readRepoFile(OFFICIAL_FILE)).toContain(`url('./official/fonts/${MANIFEST.font.file}')`);
     const root = rules.find((r) => !isTokenRule(r));
     expect(root?.selector.split(',').map((s) => s.trim())).toEqual([OFFICIAL_ROOT, `${OFFICIAL_ROOT} body`]);
     expect(root?.declarations).toEqual([
