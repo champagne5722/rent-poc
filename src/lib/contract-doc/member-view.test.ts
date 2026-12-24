@@ -41,6 +41,7 @@ function fullView(over: Partial<ContractDocView> = {}): ContractDocView {
     signingRecord: { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
     actions: ['preview_pdf', 'audit_trail'],
     currentSigner: null,
+    contractDate: null,
     ...over,
   };
 }
@@ -50,7 +51,7 @@ const map = (view: ContractDocView, status: ContractStatus = 'awaiting_practitio
 describe('toMemberContractDoc', () => {
   it('鍵集合固定：只有縮減檢視的欄位', () => {
     const doc = map(fullView());
-    expect(Object.keys(doc).sort()).toEqual(['caseId', 'caseTitle', 'documentName', 'id', 'nextStep', 'parties', 'signedPdfHref', 'signing', 'statusLabel']);
+    expect(Object.keys(doc).sort()).toEqual(['caseId', 'caseTitle', 'contractDate', 'documentName', 'id', 'nextStep', 'parties', 'signedPdfHref', 'signing', 'statusLabel']);
     expect(Object.keys(doc.signing[0]).sort()).toEqual(['order', 'role', 'signedOn', 'status', 'statusLabel']);
     expect(Object.keys(doc.parties[0])).toEqual(['title']);
     expect(Object.keys(doc.nextStep).sort()).toEqual(['headline', 'tone']);
@@ -86,6 +87,11 @@ describe('toMemberContractDoc', () => {
     expect(JSON.stringify(declinedDoc)).not.toContain('不想租');
     expect(map(fullView({ statusLabel: '已撤回' }), 'voided').nextStep).toEqual({ headline: '已撤回', tone: 'warning' });
     expect(map(fullView({ statusLabel: '已完成' }), 'completed').nextStep).toEqual({ headline: '已完成，所有簽署人都已簽署', tone: 'success' });
+  });
+
+  it('簽約日（#1315）：屋主看得到實際的簽約日，和完整檢視相同', () => {
+    expect(map(fullView({ contractDate: '2026-12-23' }), 'completed').contractDate).toBe('2026-12-23');
+    expect(map(fullView()).contractDate).toBeNull();
   });
 
   it('已簽 PDF 的連結只在呼叫端給的時候才有', () => {

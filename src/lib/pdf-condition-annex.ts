@@ -14,6 +14,7 @@ import {
   conditionAnnexFromEquipment,
   renderConditionAnnex,
 } from './master-lease-annex';
+import { conditionAnnexSigningLine, contractDatePrintOf } from './master-lease-annex/contract-date';
 import { drawSignatureBlock, type Writer } from './pdf';
 import {
   ANNEX_TITLE_GAP_AFTER,
@@ -39,6 +40,12 @@ const UNASSIGNED_MANAGER_SEAT: SeatView = {
   areaLabel: MANAGER_TITLE,
   practitionerTitle: MANAGER_TITLE,
 };
+
+/** 附件一簽署欄的日期句。範本 v4 線上以電子簽署完成日為準、紙本印空白；v5 起和契約書同一個簽約日（#1315）。 */
+export function conditionAnnexClosing(fields: MasterLeaseContractFields, signingMethod: SigningMethod): string {
+  const print = contractDatePrintOf(fields, signingMethod);
+  return print ? conditionAnnexSigningLine(print) : conditionAnnexSigningDateLine(signingMethod);
+}
 
 export function drawConditionAnnex(
   w: Writer,
@@ -67,6 +74,6 @@ export function drawConditionAnnex(
       const person = practitioners[seat.ruleId];
       return [`${MANAGER_TITLE}：${blank(person?.name)}`, `執業主體：${blank(person?.entityName)}`];
     },
-    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: conditionAnnexSigningDateLine(signingMethod) },
+    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: conditionAnnexClosing(fields, signingMethod) },
   );
 }

@@ -59,6 +59,14 @@ describe('annexViewOfContract', () => {
     expect(filled.caseId).toBe('CASE1');
   });
 
+  it('簽約日（#1315）：範本 v4 沒有（照舊印立約日）；v5 線上以電子簽署完成之日為準，還沒選是 undecided，紙本是立約日', () => {
+    const date = { contractDate: '2026-12-20' };
+    expect(annexViewOfContract(contract({ fields: date, signing_method: 'paper' }), CASE, '好室包租', 'repair', WRITER)?.contractDatePrint).toBeNull();
+    expect(annexViewOfContract(contract({ templateVersion: 5, fields: date, signing_method: 'online' }), CASE, '好室包租', 'repair', WRITER)?.contractDatePrint).toEqual({ kind: 'electronic' });
+    expect(annexViewOfContract(contract({ templateVersion: 5, fields: date, signing_method: null }), CASE, '好室包租', 'repair', WRITER)?.contractDatePrint).toEqual({ kind: 'undecided' });
+    expect(annexViewOfContract(contract({ templateVersion: 5, fields: date, signing_method: 'paper' }), CASE, '好室包租', 'repair', WRITER)?.contractDatePrint).toEqual({ kind: 'date', date: '2026-12-20' });
+  });
+
   it('簽署方式取自合約：線上、紙本，還沒選是 null（#1137）', () => {
     expect(annexViewOfContract(contract({ signing_method: null }), CASE, '好室包租', 'condition', WRITER)?.signingMethod).toBeNull();
     expect(annexViewOfContract(contract({ signing_method: 'online' }), CASE, '好室包租', 'condition', WRITER)?.signingMethod).toBe('online');
