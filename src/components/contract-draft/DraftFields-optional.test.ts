@@ -14,7 +14,7 @@ import DraftFormView from './DraftFields';
 const PROPERTY = { name: '大安區兩房', address: '某路 1 號', type: 'apartment', size: 20, default_rent: null } as never;
 const ROW = { movableId: '01JAAAAAAAAAAAAAAAAAAAAAAA', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '日立' };
 
-function view(type: Contract['contract_type'], over: Record<string, unknown> = {}, disabled = false) {
+function view(type: Contract['contract_type'], over: Record<string, unknown> = {}, disabled = false, reminderMessage: string | null = null) {
   const base =
     type === 'letting_mandate'
       ? { ...blankLettingMandate(), extra: '' }
@@ -32,6 +32,7 @@ function view(type: Contract['contract_type'], over: Record<string, unknown> = {
       onChange: () => undefined,
       onTouch: () => undefined,
       review: { on: null, at: null, cleared: false, earliest: null, message: null, error: null, busy: false, today: '2026-12-21', now: new Date('2026-12-21T12:00:00+08:00'), method: 'online', onRecord: () => undefined, onEdit: () => undefined },
+      mandatorReminder: { busy: false, message: reminderMessage, onRemind: () => undefined },
     }),
   );
 }
@@ -64,15 +65,49 @@ describe('包租與轉租的租賃範圍', () => {
 });
 
 describe('委託管理', () => {
-  it('有審閱日數與 4 個電子通知勾選', () => {
-    const t = text(view('management'));
+  it('有審閱日數與受託人的 2 個電子通知勾選；委託人的部分沒有勾選框（#1321）', () => {
+    const html = view('management');
+    const t = text(html);
     expect(t).toContain('審閱日數');
-    expect(t).toContain('委託人同意以契約記載的電子郵件信箱作為書面通知');
+    expect(t).toContain('受託人同意以契約記載的電子郵件信箱作為書面通知');
     expect(t).toContain('受託人同意以平台站內通知作為書面通知');
+    expect(t).not.toContain('委託人同意以契約記載的電子郵件信箱作為書面通知');
+    expect(html).not.toContain('f-managementTerms-electronicNotice-mandator');
   });
-  it('已同意的勾選顯示成已勾', () => {
-    const html = view('management', { managementTerms: { electronicNotice: { mandator: { email: true, platform: false } } } });
-    expect(html).toMatch(/id="f-managementTerms-electronicNotice-mandator-email"[^>]*aria-checked="true"|aria-checked="true"[^>]*id="f-managementTerms-electronicNotice-mandator-email"/);
+  it('委託人的選擇是唯讀列：還沒選寫在等委託人；選了寫選擇與時間，不能改', () => {
+    expect(text(view('management'))).toContain('尚未選擇，等委託人在自己的案件頁選');
+    const chosen = view('management', { managementTerms: { electronicNotice: { mandator: { email: true, platform: false, textVersion: 1, partyId: '01JTESTMANDATOR00000000000', chosenAt: '2026-12-24T02:30:00.000Z' } } } });
+    expect(text(chosen)).toContain('電子郵件信箱：同意；平台站內通知：不同意');
+    expect(text(chosen)).toContain('委託人選擇的時間');
+    // 走查用 region 名稱找這一區（#1321 修正輪）：section 帶 aria-label，選擇與時間各是一段完整的文字
+    expect(chosen).toMatch(/<section aria-label="委託人填寫的資料">[\s\S]*電子郵件信箱：同意；平台站內通知：不同意[\s\S]*委託人選擇的時間[\s\S]*<\/section>/);
+    expect(chosen).toMatch(/>電子郵件信箱：同意；平台站內通知：不同意</);
+    expect(chosen).toMatch(/>委託人選擇的時間</);
+    expect(chosen).toMatch(/2026[^<]*12[^<]*24/);
+  });
+  it('業者代勾的舊勾選不顯示成委託人的選擇', () => {
+    expect(text(view('management', { managementTerms: { electronicNotice: { mandator: { email: true, platform: true } } } }))).toContain('尚未選擇，等委託人在自己的案件頁選');
+  });
+  it('受託人已同意的勾選顯示成已勾', () => {
+    const html = view('management', { managementTerms: { electronicNotice: { mandatary: { email: true, platform: false } } } });
+    expect(html).toMatch(/id="f-managementTerms-electronicNotice-mandatary-email"[^>]*aria-checked="true"|aria-checked="true"[^>]*id="f-managementTerms-electronicNotice-mandatary-email"/);
+  });
+});
+
+describe('委託管理：再請委託人處理（#1321）', () => {
+  const CHOSEN = { email: true, platform: false, textVersion: 1, partyId: '01JTESTMANDATOR00000000000', chosenAt: '2026-12-24T02:30:00.000Z' };
+  const CONTACT = { registeredAddress: 'a', mailingAddress: 'b', phone: '0912' };
+  it('委託人還沒填完或還沒選：委託人填寫的資料區有「通知委託人」', () => {
+    expect(view('management')).toMatch(/<button[^>]*>通知委託人<\/button>/);
+    expect(view('management', { mandatorContact: CONTACT })).toContain('通知委託人');
+  });
+  it('都處理完、代辦帳號、草稿以外：沒有這顆按鈕', () => {
+    expect(view('management', { mandatorContact: CONTACT, managementTerms: { electronicNotice: { mandator: CHOSEN } } })).not.toContain('通知委託人');
+    expect(view('management', { mandatorEmail: 'owner-01jtest@proxy.invalid' })).not.toContain('通知委託人');
+    expect(view('management', {}, true)).not.toContain('通知委託人');
+  });
+  it('按下後的結果寫在按鈕旁的 role=status', () => {
+    expect(view('management', {}, false, '已通知委託人')).toMatch(/role="status"[^>]*>已通知委託人</);
   });
 });
 

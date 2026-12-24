@@ -322,6 +322,40 @@ describe('委託管理契約範本 v3：欄位帶入', () => {
     expect(bodyOf(13, none)).toContain('受託人不同意以本契約所記載之電子郵件信箱');
   });
 
+  describe('範本 v6：委託人的同意只認委託人本人的選擇（#1321）', () => {
+    const v6 = (mandator: unknown, mandatorEmail = NOTICE_FIELDS.mandatorEmail): ManagementContractFields => ({
+      ...NOTICE_FIELDS_V5,
+      templateVersion: 6,
+      mandatorEmail,
+      managementTerms: { ...NOTICE_FIELDS.managementTerms, electronicNotice: { mandator: mandator as never, mandatary: { email: true, platform: false } } },
+    });
+    const RECORDED = { email: false, platform: true, textVersion: 1, partyId: '01JTESTMANDATOR00000000000', chosenAt: '2026-12-19T02:00:00.000Z' };
+
+    it('委託人選過：照選擇印同意或不同意', () => {
+      expect(bodyOf(13, v6(RECORDED))).toContain('委託人不同意以本契約所記載之電子郵件信箱（owner@example.com）、同意以平台站內通知，作為書面通知。');
+      expect(bodyOf(13, v6(RECORDED))).toContain('受託人同意以本契約所記載之電子郵件信箱（wang@beichen.example.com）、不同意以平台站內通知');
+    });
+
+    it('還沒選，或只有業者代勾的舊勾選：不印同意，也不印不同意', () => {
+      for (const mandator of [undefined, { email: true, platform: true }]) {
+        const body = bodyOf(13, v6(mandator));
+        expect(body).toContain('委託人尚未選擇是否同意以電子方式收受通知。');
+        expect(body).not.toMatch(/委託人(不)?同意以本契約所記載之電子郵件信箱/);
+      }
+    });
+
+    it('委託人是代辦帳號：寫以郵寄通知，不印電子郵件信箱', () => {
+      const body = bodyOf(13, v6(RECORDED, 'owner-01jtest@proxy.invalid'));
+      expect(body).toContain('委託人未約定以電子方式收受通知，受託人對委託人之通知以郵寄為之。');
+      expect(body).not.toContain('proxy.invalid');
+    });
+
+    it('v5 以下的條文不變（ADR-0005）', () => {
+      const v5 = { ...NOTICE_FIELDS_V5, managementTerms: { ...NOTICE_FIELDS.managementTerms, electronicNotice: { mandator: { email: true, platform: true } } } };
+      expect(bodyOf(13, v5)).toContain('委託人同意以本契約所記載之電子郵件信箱（owner@example.com）、同意以平台站內通知，作為書面通知。');
+    });
+  });
+
   it('其他約定事項收在第十四條，條號不受影響', () => {
     const withExtra = { ...NOTICE_FIELDS, extra: '受託人應每季提供收支報告。' };
     expect(bodyOf(14, withExtra)).toContain('不得牴觸本契約各條之約定：受託人應每季提供收支報告。');

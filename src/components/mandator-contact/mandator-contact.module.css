@@ -9,6 +9,18 @@
   max-inline-size: 35rem;
 }
 
+.notice {
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.noticeTitle {
+  margin-block-end: var(--space-sm);
+  font-weight: var(--weight-strong);
+}
+
 .note {
   display: block;
   margin-block-end: var(--space-md);

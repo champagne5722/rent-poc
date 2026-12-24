@@ -148,7 +148,8 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
 
   // 委託人的戶籍地址、通訊地址與電話只由委託人自己填：屋主組織的帳號走案件頁的同一支 API
   await must(op, '委託人填聯絡資料', 'PUT', `/api/cases/${caseId}/mandator-contact`, {
-    data: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' },
+    // 電子通知的同意也由委託人本人選（#1321），和聯絡資料一起存
+    data: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678', electronicNotice: { email: true, platform: true, textVersion: 1 } },
   });
 
   // 簽署區：本文三個席位，專任管理人員在現況確認附件頁也要有框

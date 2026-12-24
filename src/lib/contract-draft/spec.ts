@@ -8,14 +8,16 @@ import { usesEquipmentAnnex } from '../contract-clauses';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { requiresContractDate } from '../master-lease-annex/contract-date';
 import { MANAGEMENT_OPTIONAL_ITEMS, closesManagementBlanks, usesManagementNotice } from '../management-notice';
-import { REVIEW_DELIVERY_TEXT } from '../labels/review-period-labels';
+import { REVIEW_DELIVERY_TEXT, formatRecordedAt } from '../labels/review-period-labels';
+import { MANDATOR_CONTACT_KEYS } from '../mandator-contact-rules';
+import { MANDATOR_NOTICE_CHOICE_LABEL, isProxyMandator, mandatorNoticeState, recordedMandatorChoice } from '../mandator-notice-choice';
 import { reviewGateApplies } from '../review-period';
 import { MAX_DELIVERY_DAYS } from '../management-notice-clauses';
 import type { MandateItem } from '../mandate-schedule';
 import { statusAnnexNoteMax, statusAnnexRequired } from '../status-annex';
 import { entityPartyRoles } from '../practitioner-assignment/seats';
 import { evaluateRouting } from '../signature-routing';
-import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contract, type ContractPartyRole } from '../types';
+import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contract, type ContractPartyRole, type ManagementContractFields } from '../types';
 
 // 草稿續編的欄位清單（#949）。純函式，沒有 I/O：一份草稿合約要顯示哪些區塊、哪些欄位可填、哪些是唯讀。
 // 必填集合不在這裡重寫：缺漏的判斷仍是各合約類型的 missingFieldsForSend（和送簽 API 同一組函式）。
@@ -98,6 +100,8 @@ export interface ReadoutSpec {
   title: string;
   note?: string;
   rows: ReadoutRow[];
+  /** 委託人還有事沒做完（聯絡資料、電子通知的選擇）：區塊內放「通知委託人」（#1321）。代辦帳號與草稿以外沒有。 */
+  remindMandator?: boolean;
 }
 
 export interface DraftSpec {
@@ -134,6 +138,37 @@ export const getAt = (fields: Fields, path: readonly string[]): unknown => path.
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const filled = (value: string): string => (value.trim() === '' ? '尚未填寫' : value);
+
+/** 業者在草稿頁看到的委託人電子通知選擇（#1321）：唯讀，寫明選了什麼、什麼時候選；還沒選寫在等委託人。 */
+export const MANDATOR_NOTICE_READOUT = {
+  pending: '尚未選擇，等委託人在自己的案件頁選',
+  proxy: '不適用：委託人是代辦帳號，收不到平台的信，契約寫以郵寄通知',
+  choice: (email: boolean, platform: boolean) => `電子郵件信箱：${email ? '同意' : '不同意'}；平台站內通知：${platform ? '同意' : '不同意'}`,
+  chosenAtLabel: '委託人選擇的時間',
+} as const;
+
+/** 草稿還在等委託人：三個聯絡資料沒填完，或電子通知還沒選。代辦帳號沒有人能登入，不算。 */
+function mandatorStillPending(contract: Contract): boolean {
+  const f = contract.fields as unknown as ManagementContractFields;
+  if (contract.status !== 'draft' || isProxyMandator(f)) return false;
+  const contactMissing = MANDATOR_CONTACT_KEYS.some((key) => {
+    const v = f.mandatorContact?.[key];
+    return typeof v !== 'string' || v.trim() === '';
+  });
+  return contactMissing || mandatorNoticeState(f) === 'pending';
+}
+
+function mandatorNoticeRows(f: ManagementContractFields, row: (key: string, label: string, value: string) => ReadoutRow): ReadoutRow[] {
+  const state = mandatorNoticeState(f);
+  if (state === 'not_applicable') return [];
+  if (state === 'proxy') return [row('mc-notice', MANDATOR_NOTICE_CHOICE_LABEL, MANDATOR_NOTICE_READOUT.proxy)];
+  const choice = recordedMandatorChoice(f);
+  if (!choice) return [row('mc-notice', MANDATOR_NOTICE_CHOICE_LABEL, MANDATOR_NOTICE_READOUT.pending)];
+  return [
+    row('mc-notice', MANDATOR_NOTICE_CHOICE_LABEL, MANDATOR_NOTICE_READOUT.choice(choice.email, choice.platform)),
+    row('mc-notice-at', MANDATOR_NOTICE_READOUT.chosenAtLabel, formatRecordedAt(choice.chosenAt)),
+  ];
+}
 
 /** 租賃與轉租的草稿，承租人（乙方）能在草稿填。其他類型與草稿以外的狀態都不能。 */
 const tenantEditable = (contract: Contract, lock: TenantLock | null | undefined): boolean => contract.status === 'draft' && !lock && (contract.contract_type === 'lease' || contract.contract_type === 'sublease');
@@ -339,18 +374,17 @@ function managementSections(contract: Contract, items: readonly MandateItem[]): 
       ],
     });
   }
-  const consent = (who: 'mandator' | 'mandatary', way: 'email' | 'platform') =>
+  // 委託人的同意由委託人本人在自己的案件頁選（#1321），業者在這裡只選受託人的部分，委託人的選擇列在「委託人填寫的資料」
+  const consent = (who: 'mandatary', way: 'email' | 'platform') =>
     field(['managementTerms', 'electronicNotice', who, way], `${TERMS[who]}同意以${way === 'email' ? '契約記載的電子郵件信箱' : '平台站內通知'}作為書面通知`, 'check', { optional: true });
   sections.push(
     {
       id: 'notice',
       title: '電子通知與審閱日數',
       fields: [
-        consent('mandator', 'email'),
-        consent('mandator', 'platform'),
         consent('mandatary', 'email'),
         consent('mandatary', 'platform'),
-        field(['managementTerms', 'reviewDays'], '審閱日數', 'number', { unit: '日', min: 3, optional: true, hint: '至少 3 日。沒填時條文印 3 日。沒有勾選的電子通知，條文印「不同意」。', match: ['審閱日數'] }),
+        field(['managementTerms', 'reviewDays'], '審閱日數', 'number', { unit: '日', min: 3, optional: true, hint: '至少 3 日。沒填時條文印 3 日。受託人沒有勾選的電子通知，條文印「不同意」。', match: ['審閱日數'] }),
       ],
     },
     {
@@ -581,10 +615,12 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null, lo
         id: 'mandator-contact',
         title: '委託人填寫的資料',
         note: MANDATOR_CONTACT_STATUS.readonlyHint,
+        remindMandator: mandatorStillPending(contract),
         rows: [
           row('mc-reg', '委託人戶籍地址', g(['mandatorContact', 'registeredAddress'])),
           row('mc-mail', '委託人通訊地址', g(['mandatorContact', 'mailingAddress'])),
           row('mc-phone', '委託人聯絡電話', g(['mandatorContact', 'phone'])),
+          ...mandatorNoticeRows(contract.fields as unknown as ManagementContractFields, row),
         ],
       },
       {

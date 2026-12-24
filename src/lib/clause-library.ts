@@ -38,7 +38,9 @@ export const MANAGEMENT_TEMPLATE: ContractTemplate = {
   // v4（#586）：文件名改為內政部公告的名稱「租賃住宅委託管理契約書」（原為「委託管理租賃住宅契約書」），PDF 標題跟著改，條文不變。v3 以下維持舊名。
   // v5（#1313）：標示的地號、專有部分面積、車位送簽前必填；沒有附屬建物與共有部分時條文印「無」；
   //   現況確認書選「已記載」必須寫內容，備註上限放寬到 200 字，附件表格排不下時接到下一頁。v4 以下的條文、檢核與版面不變。
-  version: 5,
+  // v6（#1321）：第十三條委託人的電子通知同意只印委託人本人的選擇；還沒選印「尚未選擇」，代辦帳號印以郵寄通知。
+  //   v5 以下的條文不變；送簽前要委託人選過（代辦帳號除外），各版本都適用。
+  version: 6,
   provider: '平台提供',
   note: '條款依內政部租賃住宅委託管理定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
@@ -132,6 +134,7 @@ export const MANAGEMENT_TEMPLATE_V2: ContractTemplate = {
 };
 export const MANAGEMENT_TEMPLATE_V3: ContractTemplate = { ...MANAGEMENT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.management, version: 3 };
 export const MANAGEMENT_TEMPLATE_V4: ContractTemplate = { ...MANAGEMENT_TEMPLATE, version: 4 };
+export const MANAGEMENT_TEMPLATE_V5: ContractTemplate = { ...MANAGEMENT_TEMPLATE, version: 5 };
 export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 1 };
 export const MASTER_LEASE_TEMPLATE_V2: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 2 };
 export const MASTER_LEASE_TEMPLATE_V3: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 3 };
