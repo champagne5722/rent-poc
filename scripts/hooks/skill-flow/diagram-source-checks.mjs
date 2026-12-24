@@ -9,8 +9,9 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { REPO, answerOf, atlasRowProblems, parseAtlasDirectory, ghFetchComments, ATLAS_README } from './atlas-checks.mjs';
-import { GithubUnavailable, ghIssueExists, git } from './gh-lib.mjs';
+import { answerOf, atlasRowProblems, parseAtlasDirectory, ghFetchComments, ghFetchCommentsMany, ATLAS_README } from './atlas-checks.mjs';
+import { createCommentStore } from './comment-store.mjs';
+import { ghIssueExists, git } from './gh-lib.mjs';
 
 export const CHECK_ID = 'S1-02';
 /**
@@ -112,7 +113,7 @@ const LOCATIONS = [
  * 建 S1-02。fetchComments(number, { cwd })、ticketExists(number, { cwd })：查不到丟 GithubUnavailable。
  * readAtlas({ cwd })：回傳目前的圖冊目錄全文。repoRoots：repo 根目錄的清單，預設由 cwd 推出。
  */
-export function createDiagramSourceCheck({ fetchComments = ghFetchComments, ticketExists = ghIssueExists, readAtlas, repoRoots } = {}) {
+export function createDiagramSourceCheck({ fetchComments = ghFetchComments, fetchManyComments = fetchComments === ghFetchComments ? ghFetchCommentsMany : undefined, ticketExists = ghIssueExists, readAtlas, repoRoots, store = createCommentStore({ fetchComments, fetchMany: fetchManyComments }) } = {}) {
   const readCatalog = readAtlas ?? (({ cwd }) => fs.readFileSync(path.join(defaultRepoRoots(cwd)[0], ATLAS_README), 'utf8'));
   const evaluate = async (event, ctx) => {
     const cwd = event?.cwd || process.cwd();
@@ -120,11 +121,7 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, tick
     const all = collectPaths(event?.tool_input);
     if (all.length === 0) return { violation: false, reason: /show_widget$/.test(tool) ? 'in-chat-sketch' : 'no-diagram-file' };
     const roots = repoRoots ?? defaultRepoRoots(cwd);
-    const memo = new Map();
-    const comments = async (n) => {
-      if (!memo.has(n)) memo.set(n, await fetchComments(n, { cwd }));
-      return memo.get(n);
-    };
+    const comments = (n) => store.get(n, { cwd });
     let index = null;
     let last = { violation: false, reason: 'not-a-design-diagram' };
     for (const file of all) {
@@ -145,7 +142,7 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, tick
         const original = h && (index ??= fixedLocationIndex(roots)).get(h);
         if (original) c = classifyPath(original);
       }
-      last = await judge(c, { cwd, comments, ticketExists, readCatalog, event, map: ctx?.map });
+      last = await judge(c, { cwd, comments, prefetch: (ns) => store.prefetch(ns, { cwd }), ticketExists, readCatalog, event, map: ctx?.map });
       if (last.violation) return last;
     }
     return last;
@@ -153,7 +150,7 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, tick
   return { id: CHECK_ID, evaluate };
 }
 
-async function judge(c, { cwd, comments, ticketExists, readCatalog, event, map }) {
+async function judge(c, { cwd, comments, prefetch, ticketExists, readCatalog, event, map }) {
   const fail = (reason, head, ...rest) => ({ violation: true, reason, message: [`交付被擋下（S1-02）：${head}`, ...rest].join('\n') });
   switch (c.kind) {
     case 'outside':
@@ -177,6 +174,9 @@ async function judge(c, { cwd, comments, ticketExists, readCatalog, event, map }
     }
     case 'atlas-page': {
       const text = await readCatalog({ cwd, event });
+      // 逐張查會用完時間總額，後面的 S2-02 與 S1-09 跟著放行；先用一次批次查詢取回全部依據的票（#1346）
+      const legacy = new Set(map?.atlasLegacy?.ids ?? []);
+      await prefetch(parseAtlasDirectory(text).filter((r) => !legacy.has(r.id)).flatMap((r) => r.basis));
       const bad = await atlasRowProblems(text, map ?? null, (n) => comments(n));
       if (bad.length === 0) return { violation: false, reason: 'atlas-page-rows-valid' };
       const list = bad.map(({ row }) => `${row.id}（依據：${row.basis.map((n) => `#${n}`).join('、') || '空'}）`).join('、');

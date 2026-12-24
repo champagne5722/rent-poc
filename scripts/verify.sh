@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# 用法：scripts/verify.sh（在要驗證的 worktree 根目錄執行，或 npm run verify）
-# 依序跑 typecheck、完整 test、lint，並檢查被 .gitignore 排除的檔案。全部通過才回傳 0。
-# 整段只佔一個排程名額（成本 4 GB），內部的 npm script 因為重入不再排隊。
+# 用法：scripts/verify.sh [--full]（在要驗證的 worktree 根目錄執行，或 npm run verify、npm run verify:full）
+# 預設（npm run verify）：型別檢查、和這個分支的改動有關的 vitest、整組 node 測試、改到的 .sh 對應的 shell 測試、改到的檔案的 lint、被 .gitignore 排除的檔案檢查。
+#   範圍由 scripts/ci/verify-scope.mjs 算，「改動」含已提交與還沒提交的。只要有任何改動，就跑整組 node 測試（清單是 package.json 的 test:scripts）。
+#   算不出範圍時印出訊息，仍照跑已經算得出的測試與整組 node 測試。
+# --full（npm run verify:full）：型別檢查、完整測試、完整 lint、被忽略檔案檢查（#1006）。分工見 docs/agents/implementing.md。
+# 任何一項失敗就回傳非 0。整段只佔一個排程名額（成本 4 GB），內部的 npm script 因為重入不再排隊。
 set -u
 export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,8 +23,6 @@ else
   ign=0
 fi
 
-echo "== typecheck"; npm run --silent typecheck 2>&1 | tail -5; tsc_rc=${PIPESTATUS[0]}
-echo "== test"; npm test --silent -- --testTimeout=60000 --hookTimeout=60000 2>&1 | grep -E "Test Files|Tests |FAIL"; test_rc=${PIPESTATUS[0]}
-echo "== lint"; npm run --silent lint -- --max-warnings=0 2>&1 | tail -2; lint_rc=${PIPESTATUS[0]}
-echo "RESULT typecheck=$tsc_rc test=$test_rc lint=$lint_rc ignored=$ign head=$(git rev-parse --short HEAD)"
-[ "$tsc_rc" = 0 ] && [ "$test_rc" = 0 ] && [ "$lint_rc" = 0 ] && [ "$ign" = 0 ]
+node scripts/ci/verify-local.mjs "$@"; run_rc=$?
+echo "RESULT run=$run_rc ignored=$ign head=$(git rev-parse --short HEAD)"
+[ "$run_rc" = 0 ] && [ "$ign" = 0 ]

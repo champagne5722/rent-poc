@@ -14,6 +14,7 @@ import { auditReportActivity } from './decision-audit-checks.mjs';
 import { readSessionRecords } from './artifact-gate-lib.mjs';
 import { questionParagraphs } from './basis-checks.mjs';
 import { checkType, runCheck } from './check-lib.mjs';
+import { githubBudgetMs, withGithubBudget } from './gh-lib.mjs';
 import { appendRecord, baseRecord, capMessage, decisionLogPath, defaultLogDir, loadLogPath } from './lib.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 
@@ -65,7 +66,8 @@ export function recordQuestionAsked(logDir, event) {
 export async function runStopChecks(event, map, checks, { env = process.env, timeoutMs } = {}) {
   if (!isMainStop(event)) return { block: false };
   try {
-    return await runMainStopChecks(event, map, checks, { env, timeoutMs });
+    // 整次結束回合查 GitHub 的時間總額（#1346）：每道檢查共用同一份，用完的檢查立即放行
+    return await withGithubBudget(githubBudgetMs(event), () => runMainStopChecks(event, map, checks, { env, timeoutMs }));
   } finally {
     recordQuestionAsked(defaultLogDir(env), event);
   }
