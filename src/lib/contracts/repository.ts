@@ -264,7 +264,8 @@ export async function copyContractAsDraft(tx: OrgTx, sourceId: string, now: Date
   const id = newUlid();
   // 新草稿留在同一個案件（P0-09 AC7）。案件的目前合約改指向它，由呼叫端的 attachContract 在同交易處理
   const caseId = await getContractCaseId(tx, source.id);
-  const fields = await refreshOwnerName(tx, source, await fieldsForCopy(tx, caseId, source));
+  // 沒有可用的核對姓名時留空白，和建立草稿相同，不沿用來源契約的舊名稱
+  const fields = await refreshOwnerName(tx, source, await fieldsForCopy(tx, caseId, source), '');
   await tx.query(
     `INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields, derived_from, case_id, created_at)
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8)`,

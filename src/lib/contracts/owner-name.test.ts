@@ -17,7 +17,7 @@ describe('resolveOwnerName', () => {
   it('沒有核對過的姓名時擋下，寫出是哪一個租賃單位、缺什麼、誰能處理', () => {
     const result = resolveOwnerName([{ label: 'A', names: ['林雅華'] }, { label: '大安二號', names: [] }]);
     expect(result).toMatchObject({ ok: false, code: 'owner_name_missing' });
-    expect(!result.ok && result.message).toBe('「大安二號」沒有平台核對過的屋主姓名。請屋主送出出租權源文件，等平台核對通過後再送簽');
+    expect(!result.ok && result.message).toBe('「大安二號」沒有平台核對過的屋主姓名。請屋主送出出租權源文件，等平台核對通過後再送簽；業者經由申請取得這個物件時，請先確認申請仍然有效');
   });
 
   it.each(['林○華', '林◯華', '林*華', '林＊華', '○○○'])('姓名含遮罩字元（%s）時擋下', (masked) => {

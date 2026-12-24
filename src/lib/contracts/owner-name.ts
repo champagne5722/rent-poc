@@ -7,7 +7,7 @@ import { getContractCaseId } from './repository';
 
 // 契約上屋主那一方的姓名（#1286，ADR-0093 決議 16）。
 //
-// 委託管理、委託租賃、包租、租賃（自營與代管）的契約，屋主那一方（委託人或出租人）印平台核對過的姓名或名稱：
+// 委託管理、委託租賃、包租、租賃（自營、代管與仲介成交）的契約，屋主那一方（委託人或出租人）印平台核對過的姓名或名稱：
 // 屋主組織已核對的節點，目前那一份送件裡屋主主張的姓名。不印帳號的顯示名稱，也不印組織名稱。法人屋主是公司名稱。
 // 取用條件（哪一份送件、誰讀得到）只寫在資料庫函式 registry.unit_owner_names（migration 0460），這裡不另外判斷。
 //
@@ -21,7 +21,7 @@ import { getContractCaseId } from './repository';
 //
 // 擋下送簽（send-check.ts）：沒有可用的姓名、姓名含遮罩字元、委託標的的姓名不同。線上與紙本相同，不用其他名稱代替。
 // 訊息寫明誰能處理（送簽前檢查的畫面因此不另加「請洽平台營運人員處理」，send-plan.ts 的 OWNERS）：
-// - 物件還沒有通過核對的送件：屋主送件、平台核對。
+// - 物件還沒有通過核對的送件（或業者的申請已結束，兩者不分辨）：屋主送件、平台核對；業者確認申請仍然有效。
 // - 已核對但姓名含遮罩字元或沒有可用的姓名：已核對的物件不收新的送件（#1367），目前洽平台營運人員處理。
 // - 姓名不同：業者分開建立案件。
 
@@ -53,7 +53,8 @@ const MASK_CHARS = /[○◯〇●*＊]/;
 const missing = (label: string): OwnerNameResolution => ({
   ok: false,
   code: 'owner_name_missing',
-  message: `「${label}」沒有平台核對過的屋主姓名。請屋主送出出租權源文件，等平台核對通過後再送簽`,
+  // 資料庫函式的各種零列情況（還沒核對、業者的申請已結束等）回應相同（0460），所以訊息同時寫兩種處理方式，不分辨是哪一種
+  message: `「${label}」沒有平台核對過的屋主姓名。請屋主送出出租權源文件，等平台核對通過後再送簽；業者經由申請取得這個物件時，請先確認申請仍然有效`,
 });
 
 /** 已核對的物件不收新的送件（#1367），所以不寫「請屋主重新送件」，寫目前能處理的人。 */
@@ -111,7 +112,7 @@ export async function resolveOwnerNameOfUnits(tx: OrgTx, units: readonly OwnerUn
   return resolveOwnerName(named, role);
 }
 
-/** 契約的甲方是不是屋主。轉租的甲方是包租業者；租賃只有自營與代管的出租人是屋主。 */
+/** 契約的甲方是不是屋主。轉租的甲方是包租業者；租賃只有自營、代管與仲介成交的出租人是屋主。 */
 export function ownerIsPartyA(contractType: Contract['contract_type'], routing: RoutingFacts | null): boolean {
   switch (contractType) {
     case 'management':

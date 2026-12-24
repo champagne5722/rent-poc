@@ -152,7 +152,7 @@ describe('送簽前重新帶入的姓名和記錄交付日時不同（#1312 的�
     await kit.asOwner((db) => db.exec(fs.readFileSync(path.join(process.cwd(), 'db/migrations/0461_demo_owner_full_names.sql'), 'utf8')));
     expect((await reasonsOf(id)).map((r) => r.code)).toContain('review_not_delivered');
     const blocked = await send(req('POST'), ctx(id));
-    expect(blocked.status).not.toBe(200);
+    expect(blocked.status).toBe(400);
     expect((await json(blocked)).reasons).toContainEqual(expect.objectContaining({ code: 'review_not_delivered' }));
     // 送簽前的帶入已寫入：草稿是新的姓名，交付日已清空
     const [row] = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) =>
@@ -162,6 +162,13 @@ describe('送簽前重新帶入的姓名和記錄交付日時不同（#1312 的�
 
     await deliverDraft(id, new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }));
     expect((await reasonsOf(id)).map((r) => r.code)).not.toContain('review_not_delivered');
+  });
+
+  it('複製為新草稿時沒有可用的核對姓名：新草稿的屋主姓名空著，不沿用來源契約的舊名稱', async () => {
+    const id = await selfManagedDraft('林○華');
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query(`UPDATE org.contracts SET fields = fields || '{"landlordName":"lin"}'::jsonb WHERE id = $1`, [id]));
+    const copyId = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => (await copyContractAsDraft(tx, id))!);
+    expect(await storedFieldsOf(kit.orgA, copyId)).toMatchObject({ landlordName: '' });
   });
 
   it('複製為新草稿時帶入核對過的姓名：補示範資料的「撤回、複製、沿用交付日、重新送簽」不被交付日擋下', async () => {
