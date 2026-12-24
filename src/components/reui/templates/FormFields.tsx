@@ -46,7 +46,7 @@ function Control({ field, id, value, invalid, describedBy, disabled, onChange, o
       // 單選與複選畫在 ChoiceField（FieldSet 加 FieldLegend），不走這裡
       return null;
     case 'text':
-      return <Input {...common} inputMode={field.inputMode} maxLength={field.maxLength} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
+      return <Input {...common} type={field.type} autoComplete={field.autoComplete} inputMode={field.inputMode} maxLength={field.maxLength} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
     case 'select': {
       const options = resolve(field.options, values);
       const emptyText = resolve(field.emptyText, values);

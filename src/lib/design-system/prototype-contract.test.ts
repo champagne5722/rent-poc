@@ -46,7 +46,9 @@ describe('合約文件頁', () => {
       expect(d.status, contract).toEqual(statusPresentation('contract', status, { contractType: 'lease' }));
       headlines.add(`${d.lead?.headline}|${d.lead?.detail}`);
     }
-    expect(headlines.size).toBe(7);
+    // 待承租人簽與待出租人簽的下一步同一句（等簽署完成，不寫輪到誰），其餘各不相同
+    expect(headlines.size).toBe(6);
+    expect(detail({ contract: 'awaiting-tenant' }).lead?.headline).toBe('等簽署完成');
     expect(detail({ contract: 'draft-ready' }).action?.label).toBe('送簽');
     expect(detail({ contract: 'awaiting-tenant' }).action).toBeUndefined();
     expect(detail({ contract: 'completed' }).action).toBeUndefined();

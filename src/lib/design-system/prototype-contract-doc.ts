@@ -285,7 +285,8 @@ export function contractDocPrototype(segment: string, params: ContractParams = {
       case 'declined':
         return { headline: `${signerRoleTitle('party_b', 'lease')}已拒簽：${DECLINE_REASON}` };
       default:
-        return { headline: `等${current?.role ?? ''}簽署` };
+        // 案件詳情原型的同一句（「等簽署完成」）：不寫現在輪到誰
+        return { headline: '等簽署完成' };
     }
   })();
 

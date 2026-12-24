@@ -35,7 +35,7 @@ interface FieldBase {
 }
 
 export type FieldDef =
-  | (FieldBase & { kind: 'text'; inputMode?: 'numeric' | 'decimal' | 'text'; maxLength?: number })
+  | (FieldBase & { kind: 'text'; inputMode?: 'numeric' | 'decimal' | 'text'; maxLength?: number; /** Email 與電話用對應的類型，行動裝置跳出對的鍵盤（frontend-guidance F3）。 */ type?: 'email' | 'tel'; autoComplete?: string })
   | (FieldBase & { kind: 'number'; min?: number; max?: number; step?: number })
   | (FieldBase & { kind: 'textarea'; rows?: number; maxLength?: number })
   | (FieldBase & { kind: 'date' })

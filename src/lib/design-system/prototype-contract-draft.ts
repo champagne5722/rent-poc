@@ -111,7 +111,7 @@ export function contractDraftGroups(equipment: readonly PrototypeEquipment[] = E
         [{ kind: 'text', name: 'landlordName', label: landlordName, disabled: true, description: '由平台帶入，不能修改。' }],
         [{ kind: 'text', name: 'landlordRegisteredAddress', label: '出租人戶籍地址' }],
         [{ kind: 'text', name: 'landlordMailingAddress', label: '出租人通訊地址' }],
-        [{ kind: 'text', name: 'landlordPhone', label: '出租人聯絡電話', inputMode: 'text' }],
+        [{ kind: 'text', name: 'landlordPhone', label: '出租人聯絡電話', type: 'tel', autoComplete: 'section-landlord tel' }],
       ],
     },
     {
@@ -119,12 +119,12 @@ export function contractDraftGroups(equipment: readonly PrototypeEquipment[] = E
       title: '承租人',
       rows: [
         [
-          { kind: 'text', name: 'tenantName', label: tenantName },
-          { kind: 'text', name: 'tenantEmail', label: tenantEmail, pattern: { regex: /^[^@\s]+@[^@\s]+$/, message: EMAIL_TEXT } },
+          { kind: 'text', name: 'tenantName', label: tenantName, autoComplete: 'section-tenant name' },
+          { kind: 'text', name: 'tenantEmail', label: tenantEmail, type: 'email', autoComplete: 'section-tenant email', pattern: { regex: /^[^@\s]+@[^@\s]+$/, message: EMAIL_TEXT } },
         ],
         [{ kind: 'text', name: 'tenantRegisteredAddress', label: '承租人戶籍地址' }],
         [{ kind: 'text', name: 'tenantMailingAddress', label: '承租人通訊地址' }],
-        [{ kind: 'text', name: 'tenantPhone', label: '承租人聯絡電話' }],
+        [{ kind: 'text', name: 'tenantPhone', label: '承租人聯絡電話', type: 'tel', autoComplete: 'section-tenant tel' }],
       ],
     },
     // #1337 分組一到三，主控的判斷：門牌一格、地號三格合一、權利範圍由平台算出不能改。地號、登記面積、車位從物件帶入（使用者 2026-12-24 16:08 UTC）
@@ -250,7 +250,7 @@ export function contractDraftGroups(equipment: readonly PrototypeEquipment[] = E
         ],
         [
           { kind: 'number', name: 'notaryFee', label: '公證費（元整）', min: 0, hidden: isNot('notarize', 'yes') },
-          { kind: 'select', name: 'notaryPayer', label: '公證費負擔人', options: options(['landlord', '由出租人負擔'], ['tenant', '由承租人負擔'], ['split', '由租賃雙方平均負擔'], ['other', '其他']), hidden: isNot('notarize', 'yes') },
+          { kind: 'radio', name: 'notaryPayer', label: '公證費負擔人', options: options(['landlord', '由出租人負擔'], ['tenant', '由承租人負擔'], ['split', '由租賃雙方平均負擔'], ['other', '其他']), hidden: isNot('notarize', 'yes') },
         ],
       ],
     },
@@ -551,6 +551,8 @@ export function contractDraftPrototype(segment: string, params: ContractParams =
       checklist: (values) => ({ title: '送簽前還差', empty: '都填好了，回合約文件頁就能送簽。', items: draftBlockers(groups, values) }),
       // 頁面很長：送簽前還差之下列出本頁的段落，按下捲到那一組
       sectionLinks: '本頁段落',
+      // 第一個可操作的項目是簽署方式：送簽前還差與段落連結排在簽署方式那一組之後
+      checklistAfter: 'signing',
       leave: LEAVE,
       start: situation === 'invalid' || situation === 'deposit' || situation === 'short' ? { showErrors: true } : {},
       state: situation === 'loading' ? { kind: 'loading' } : situation === 'error' ? { kind: 'error', text: '草稿讀取失敗。請重新載入，仍然讀不到時請聯絡管理員。', retry: { label: '重新載入', href: here({ state: '' }) } } : undefined,

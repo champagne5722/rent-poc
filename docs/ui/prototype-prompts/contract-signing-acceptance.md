@@ -2,7 +2,7 @@
 
 做原型之前先寫好這份清單，做完逐項回報通過或沒通過。寫法照 `case-list-acceptance.md`。
 
-版面照 `backoffice-ui` 的 `references/page-types.md`「官方外觀的版型」：合約文件頁用詳情的版型（`DashboardDetailTemplate`），擬約頁用整頁表單的版型（`DashboardFormTemplate`）。假資料在 `src/lib/design-system/prototype-contract.ts`、`prototype-contract-doc.ts`、`prototype-contract-draft.ts`。
+版面照 `backoffice-ui` 的 `references/page-types.md`「官方外觀的版型」：合約文件頁用詳情的版型（`DashboardDetailTemplate`），擬約頁用整頁表單的版型（`DashboardFormTemplate`）。假資料在 `src/lib/design-system/prototype-contract-case.ts`、`prototype-contract-doc.ts`、`prototype-contract-draft.ts`。
 
 ## 一條路徑
 
