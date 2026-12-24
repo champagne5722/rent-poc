@@ -231,7 +231,8 @@ npm run skill-flow:reapply-flags -- --check
 | `atlas-gate.mjs`（#666） | PreToolUse（Bash） | 關票前跑 S1-08、S1-09，`git commit` 前跑 S1-10。三道檢查的判斷在 `atlas-checks.mjs`，狀態在對照表的 `checks`，試跑用的模組是 `atlas-check-s1-08.mjs`、`atlas-check-s1-09.mjs`、`atlas-check-s1-10.mjs`。其他指令直接放行，不留紀錄。 |
 | `stop-lib.mjs`、`stop-checks.mjs`、`proof-checks.mjs`（#668） | Stop（經 `completion-gate.mjs`） | 主控結束回合的共用入口 `runStopChecks`：每道檢查交給 `runCheck`，同一個回合最多擋 2 次，`[skip-flow]` 放行一次。檢查清單在 `stop-checks.mjs`，S1-06 的判斷在 `proof-checks.mjs`，試跑模組是 `proof-check-s1-06.mjs`。R-04（#673）的判斷在 `diagram-draft-checks.mjs`，試跑模組是 `diagram-draft-check-r04.mjs`。S2-09（#686）的判斷在 `error-log-checks.mjs`，試跑模組是 `error-log-check-s2-09.mjs`。 |
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill。建帶 `wayfinder:map` 標籤的地圖 issue 時，另查 `wayfinder` 的前置 skill（#575）。主控自己改程式碼時擋下。 |
-| `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
+| `protected-gate.mjs`（#310、#1304） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。查每個 commit 真正提交的資料夾，不查對話的目錄（見「commit 前的檢查看實際提交的資料夾」）。 |
+| `commit-ops.mjs`（#1304） | 函式庫 | 找出指令裡的每個 `git commit` 與 `git add`，算出各自在哪個資料夾執行與要插入 trailer 的位置。 |
 | `tool-run-recorder.mjs`（#384、#454） | PostToolUse（Bash）、PostToolUseFailure（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。#454 起另記測試、型別檢查與 `gh pr create`（`test-run-lib.mjs`）。指令結束碼不是 0 時，Claude Code 送的是 PostToolUseFailure，所以兩個事件都掛。完成檢查用這些紀錄判斷工人做過什麼。 |
 | `tool-gate.mjs`（#664、#667） | PreToolUse（不設 matcher，涵蓋全部工具，含 MCP 工具） | S1-01：每次工具呼叫都放行並留一筆紀錄。S1-02：輸出工具表有 `checks` 欄的工具另查圖的來源檔。見「輸出工具表」。R-05（#674）：`AskUserQuestion` 另查題目與選項在票上。 |
 | `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
@@ -537,6 +538,20 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 受保護檔案閘門在 commit 前判斷指令的形狀。同一個指令有 `git add` 與 `git commit` 時擋下，不看改了哪些檔。訊息要求先執行 `git add`，再用另一個指令執行 `git commit`。
 - 原因：閘門在指令執行前判斷，此時 `git add` 還沒執行，暫存區是空的，S2-05、S2-07 也一樣。分成兩個指令之後，它們讀得到暫存區，不必另改。
 - 總開關 `enforce` 不是 `true` 時只記錄（判斷紀錄的 `reason` 是 `add-and-commit-in-one-command`）。使用者的 `[skip-flow]` 照舊放行。
+
+### commit 前的檢查看實際提交的資料夾（#1304）
+
+三次事故（PR 1301、1332、1361）的原因相同：對話的目錄是主資料夾，指令用 `cd <工作樹的完整路徑> && git commit …` 提交，檢查看到主資料夾的暫存區（空的），判成沒有受保護檔案，CI 的 `skill-flow-protected-files` 才擋下。子代理每個指令前目錄都會回到主資料夾，所以子代理一律會碰到。
+
+- 每個 `git commit` 查它真正提交的資料夾：事件的目錄，加上指令裡前面的 `cd`、`pushd`，再加上 `git -C <路徑>`（可以重複、可以是相對路徑）。解析沿用 `command-ops.mjs` 的 `findOperations`（陳述切分、`cd` 的目錄推算、同一個指令裡的變數）與 `shell-text.mjs` 的 `shellWords`，註解用 `merge-form.mjs` 的 `scanComments` 先去掉（註解裡沒配對的單引號不再吃掉後面的 commit）。程式在 `commit-ops.mjs`。
+- 認得的寫法：`git commit`、`git -C <路徑> commit`、`git -c k=v commit`、`/usr/bin/git`、開頭的環境變數指定與 `env`、`time`、`if`、`then`、`do`、`{` 等前綴、管線與 `&&`、`||`、`;`、換行串接。一個指令有多個 commit 時各查各的資料夾，trailer 各寫進自己的那個 commit。
+- 不是提交的指令不處理，也不改寫：`git log --grep commit`、`git commit-tree`、`git merge --no-commit`、`echo "git commit"`、heredoc 內文與引號裡提到 commit 的文字、`git config alias.ci commit`。原本的正規式會把這些當成 commit，連 heredoc 內文與 `gh issue comment` 的本文都被插入 `--trailer`。
+- 載入紀錄算發出指令的那一個（和產出物閘門、檢查點閘門同一份 `readLoads`）：子代理只算自己的載入，不借主對話的；主對話也不算子代理的。`Skill-Loaded` 只列發出者自己載入的 skill。
+- 路徑認不出來時擋下，不當成沒有受保護檔案（判斷紀錄的 `reason` 是 `commit-path-unknown`）。認不出來的情況：`cd` 或 `git -C` 的路徑是變數或命令替換（同一個指令前面指定過、算得出值的變數除外）、`cd -`、`popd`、`--git-dir`、`--work-tree`、環境變數 `GIT_DIR`、`GIT_WORK_TREE`。訊息要求寫完整路徑：`cd <完整路徑> && git commit …` 或 `git -C <完整路徑> commit …`。後面的 `cd` 寫明絕對路徑時恢復判斷。
+- 包在 `bash -c`、`sh -c`、`eval`、`xargs`、`find -exec`、`timeout` 等裡的 commit，看不出路徑也無法把紀錄寫進這個 commit：擋下（`reason` 是 `commit-wrapped`），要求改成單純的指令。引號沒配對、切不開、而且讀起來像 `git commit` 的指令也擋下（`commit-unparsable`）。
+- 總開關 `enforce` 不是 `true` 時，上面三種只記錄（判斷紀錄 `action: warn`），放行並照樣寫 `Skill-Flow-Record`。使用者的 `[skip-flow]` 放行這一次指令（一個指令算一次操作）；授權只給主對話，子代理沒有。
+- 放行改寫指令時，註解會被去掉（程式用去掉註解的版本找位置），其餘原樣，只在每個真的 commit 的 `commit` 這個字後面插入 `--trailer`。
+- 限制：子殼層裡的 `cd`（`(cd x); git commit`）仍會影響後面的目錄推算；`git commit <路徑>`（只提交指定路徑）、`git merge`、`git cherry-pick`、`git rebase` 產生的 commit 不在檢查範圍，和先前相同；`atlas-gate.mjs`（S1-10）有自己的 commit 偵測，沒有改。
 
 ### 檢查腳本的路徑（#732）
 

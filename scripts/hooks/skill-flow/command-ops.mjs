@@ -2,6 +2,7 @@
 // 為什麼：一個指令常含 cd、變數指定、heredoc 與多個 gh 操作。只看整串文字的第一個比對，會漏掉後面的操作。
 // 不依賴 Claude Code。切不開時呼叫端退回整串比對。
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, expandWord, outputOf, pathOfWord, rawOf, readFileOnce, shellWords, skipDouble, skipHeredocBody, skipPrefix, skipSingle, stdinOf, underDirMark } from './shell-text.mjs';
 
@@ -14,13 +15,16 @@ import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, ex
 export function splitStatements(command) {
   const s = String(command);
   const stmts = [];
-  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '', inParen: false });
+  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '', inParen: false, begin: -1 });
   let cur = fresh();
   let line = []; // 這一行內的陳述，heredoc 內文給整行的陳述
   let pending = [];
   let paren = 0; // 還沒關的 ( 與 $( 的數量（#1364：陳述在子殼層、群組或命令替換裡時 inParen 是 true）
   const push = (end = '') => {
-    if (!cur.text.trim()) return; // 空的陳述不留，管線的來源留給下一個（管線之後換行）
+    if (!cur.text.trim()) {
+      cur.begin = -1; // 分隔符不是陳述的開頭（#1304）
+      return; // 空的陳述不留，管線的來源留給下一個（管線之後換行）
+    }
     cur.end = end;
     cur.inParen = paren > 0;
     stmts.push(cur);
@@ -30,6 +34,7 @@ export function splitStatements(command) {
   let i = 0;
   while (i < s.length) {
     const c = s[i];
+    if (cur.begin < 0 && cur.text.trim() === '' && !/\s/.test(c)) cur.begin = i; // 陳述在原文的開頭位置（#1304，改寫指令時用）
     if (c === '\\') {
       cur.text += s.slice(i, i + 2);
       i += 2;
@@ -256,6 +261,7 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
   const vars = new Map();
   const cache = new Map(); // 同一個指令裡同一個檔只讀一次
   let dir = cwd;
+  let dirKnown = true; // cd 的目標算不出來（變數、命令替換、cd -）時是 false，之後的操作標 cwdKnown: false（#1304）
   let assigning = null; // NAME=$( 被切斷時的變數名稱，值是下一個陳述的輸出
   const frames = []; // 條件與迴圈區塊：每個區塊裡改過的變數與檔案
   const forget = (frame) => {
@@ -288,7 +294,7 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
     const ctx = { cwd: dir, readFile, written, vars, cache, heredoc: st.heredoc, piped: st.pipedFrom };
     const kind = classify(text);
     if (kind) {
-      ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, written: new Map(written), vars: new Map(vars), cache, piped: st.pipedFrom });
+      ops.push({ kind, text, heredoc: st.heredoc, cwd: dir, cwdKnown: dirKnown, start: st.begin, written: new Map(written), vars: new Map(vars), cache, piped: st.pipedFrom });
       assigning = null;
       continue;
     }
@@ -299,10 +305,22 @@ export function findOperations(command, classify, { cwd = process.cwd(), readFil
       if (out) vars.set(assigning, { ...out, text: out.text.replace(/\n+$/, '') });
       assigning = null;
     }
-    const cd = words.length > 1 && /^(?:cd|pushd)$/.test(rawOf(words[0])) ? words[1] : null;
-    if (cd?.parts) {
-      const target = pathOfWord(cd, ctx);
-      if (target.known) dir = target.file;
+    // cd、pushd、popd：目標算得出來就更新目錄；算不出來（變數、命令替換、`cd -`、`popd`）時記成不明（#1304）
+    const cdArgs = skipPrefix(argsOf(words), true);
+    const cdName = commandName(cdArgs[0]);
+    if (cdName === 'cd' || cdName === 'pushd' || cdName === 'popd') {
+      const operands = cdArgs.slice(1).filter((w) => !['--', '-P', '-L', '-e', '-@'].includes(rawOf(w)));
+      const target = operands[0];
+      if (cdName === 'popd' || (cdName === 'pushd' && !target) || (target && rawOf(target) === '-')) dirKnown = false;
+      else if (!target) dir = os.homedir(); // cd 不帶參數回家目錄
+      else if (target.parts) {
+        const resolved = pathOfWord(target, ctx);
+        const text = expandWord(target, ctx).text;
+        if (resolved.known && (dirKnown || /^[/~]/.test(text))) {
+          dir = resolved.file;
+          dirKnown = true;
+        } else dirKnown = false;
+      }
       continue;
     }
     trackVars(words, st, vars, ctx);
@@ -333,5 +351,5 @@ export function findOperationsOrWhole(command, classify, { cwd = process.cwd(), 
 
 /** 整串指令當作一個操作（備案與呼叫端補操作都用它，備案的寫法只有這一份）。 */
 export function wholeOperation(kind, command, cwd = process.cwd()) {
-  return { kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null };
+  return { kind, text: command, heredoc: null, cwd, cwdKnown: true, start: 0, written: new Map(), vars: new Map(), piped: null };
 }
