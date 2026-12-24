@@ -58,7 +58,8 @@ function Control({ field, id, value, invalid, describedBy, disabled, onChange, o
               if (!open) onBlur();
             }}
           >
-            <SelectValue placeholder={placeholder} />
+            {/* 選到的字直接當 children 傳入：Radix 預設在瀏覽器端才把選到的選項搬進這裡，伺服端渲染出來的是空的（預設值要等載入完才看得到） */}
+            <SelectValue placeholder={placeholder}>{options.find((o) => o.value === value)?.label}</SelectValue>
           </SelectTrigger>
           <SelectContent position="popper">
             <SelectGroup>

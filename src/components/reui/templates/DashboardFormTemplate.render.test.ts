@@ -55,7 +55,15 @@ describe('表單頁的版型', () => {
     expect(tagWithId(out, 'property-new-note')).not.toContain('aria-invalid="true"');
   });
 
-  // 選單選到的字在瀏覽器才畫（Radix Select），預設值由 prototype-property-new.test.ts 驗
+  // Radix Select 預設在瀏覽器端才畫選到的字；FormFields 把它當 children 傳入，伺服端渲染就有（預設的型態「整層住家」）
+  it('選單選到的字在伺服端渲染就畫出來，沒選時畫提示文字', () => {
+    const out = html();
+    const type = out.slice(out.indexOf('id="property-new-type"'));
+    expect(type.slice(0, type.indexOf('</button>'))).toContain('整層住家');
+    const city = out.slice(out.indexOf('id="property-new-anchor-key-city"'));
+    expect(city.slice(0, city.indexOf('</button>'))).toContain('選縣市');
+  });
+
   it('一般的狀況沒有錯誤訊息', () => {
     const out = html();
     expect(out).not.toContain('data-slot="field-error"');

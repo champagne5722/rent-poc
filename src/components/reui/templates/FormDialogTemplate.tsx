@@ -136,7 +136,7 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
               </Button>
             </DialogClose>
             <Button type="submit" disabled={!shown.canSubmit || pending} aria-busy={pending || undefined}>
-              {pending && <Spinner data-icon="inline-start" aria-hidden />}
+              {pending && <Spinner data-icon="inline-start" aria-label={shown.submitLabel} aria-hidden />}
               {shown.submitLabel}
             </Button>
           </DialogFooter>

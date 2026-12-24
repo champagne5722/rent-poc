@@ -174,7 +174,7 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
             </div>
             <div data-slot="form-actions" className="flex flex-wrap gap-2">
               <Button type="submit" disabled={submitting} aria-busy={submitting || undefined}>
-                {submitting && <Spinner data-icon="inline-start" aria-hidden />}
+                {submitting && <Spinner data-icon="inline-start" aria-label={submit.label} aria-hidden />}
                 {submit.label}
               </Button>
               <Button asChild variant="outline">
