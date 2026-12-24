@@ -190,12 +190,22 @@ test('ownerRepairFlow：每一頁都找不到目標時，翻到最後一頁就�
   assert.equal(log.filter((l) => l === 'click:下一頁').length, 2);
 });
 
-test('分頁器的「下一頁」與畫面用的 antd 繁中語系相同；畫面確實用這個語系與每頁 20 筆的表格', async () => {
-  const { createRequire } = await import('node:module');
-  const zhTW = createRequire(import.meta.url)('antd/locale/zh_TW').default;
-  assert.equal(zhTW.Pagination.next_page, PAGER.next);
-  assert.ok(readFileSync(join(ROOT, 'src/components/AppConfigProvider.tsx'), 'utf8').includes("antd/locale/zh_TW"));
-  assert.ok(readFileSync(join(ROOT, 'src/components/page/ListTable.tsx'), 'utf8').includes('hideOnSinglePage'));
+// 這組測試在 CI 不安裝套件時執行，所以不 require antd；對照的是原始檔寫的事實：
+// 畫面用 antd 繁中語系，修繕清單用的表格不覆寫分頁器的文字、每頁 LIST_PAGE_SIZE 筆。
+test('畫面的分頁器用 antd 繁中語系且不覆寫文字；修繕清單用 ListTable，每頁 20 筆、只有一頁時隱藏分頁器', () => {
+  const read = (path) => readFileSync(join(ROOT, path), 'utf8');
+  const provider = read('src/components/AppConfigProvider.tsx');
+  assert.match(provider, /import zhTW from 'antd\/locale\/zh_TW'/);
+  assert.match(provider, /<ConfigProvider locale=\{zhTW\}/);
+  const listTable = read('src/components/page/ListTable.tsx');
+  const pagination = listTable.slice(listTable.indexOf('pagination={{'), listTable.indexOf('}}', listTable.indexOf('pagination={{')));
+  assert.ok(pagination.includes('pageSize: LIST_PAGE_SIZE'));
+  assert.ok(pagination.includes('hideOnSinglePage: true'));
+  assert.ok(!/\blocale\b/.test(pagination), '分頁器的文字不得在 ListTable 覆寫，否則「下一頁」不再是語系的值');
+  assert.match(listTable, /export const LIST_PAGE_SIZE = 20;/);
+  const repairList = read('src/components/repairs/RepairList.tsx');
+  assert.match(repairList, /import ListTable from '@\/components\/page\/ListTable'/);
+  assert.match(repairList, /<ListTable<RepairView>/);
 });
 
 test('FIXTURE_HINT 寫出補資料的 workflow 與目標數的常數', () => {
