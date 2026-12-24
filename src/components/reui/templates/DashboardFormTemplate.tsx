@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { EMPTY_SIDEBAR, PageShell, sidebarFromPreview } from '@/components/reui/blocks/sidebar-07/page-shell';
@@ -13,13 +13,14 @@ import { Empty, EmptyDescription, EmptyHeader } from '@/components/reui/official
 import { Spinner } from '@/components/reui/official/ui/spinner';
 import { shouldGuardLinkClick } from '@/lib/leave-guard';
 import FormFields, { fieldId } from './FormFields';
-import { blurValue, changeValue, fieldError, firstErrorName, formErrors, isDirty, type FormGroupDef, type FormValues } from './form-fields';
+import { blurValue, changeValue, firstErrorName, formErrors, isDirty, recheckErrors, settleSubmit, type FormGroupDef, type FormValues } from './form-fields';
 
 // 表單頁的版型（#1354、ADR-0119）：和 DashboardListTemplate、DashboardDetailTemplate 同一層，外框是官方的 sidebar-07。
 // 由上而下：頁首（標題）、欄位（FormFields，以定義傳入）、送出失敗的原因、按鈕列（送出在左、取消在右，backoffice-ui 的表單規則）。
 // 換一頁表單只換資料：欄位定義、一開始的值、送出要做的事、取消去哪裡。
 // 檢查照正式頁：離開欄位時檢查那一欄，送出時檢查全部，被擋下時焦點移到第一個錯的欄位。
-// 送出中按鈕停用並轉圈，不能重複送出。失敗時欄位保留，原因寫在按鈕上方。成功時換到下一頁（送出要做的事回傳網址）。
+// 送出中按鈕停用並轉圈，不能重複送出。失敗時欄位保留，原因寫在按鈕上方，焦點移到那一則原因（按鈕停用時焦點會掉到 body，所以失敗後要有去處）。
+// 成功時換到下一頁（送出要做的事回傳網址）。送出拋出例外時按鈕也恢復（settleSubmit）。
 // 有未送出的內容時離開這一頁（站內連結、取消、重新整理或關閉分頁）先確認。
 
 export type FormSubmitResult = { kind: 'done'; href: string } | { kind: 'failed'; message: string };
@@ -60,6 +61,9 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
   const [errors, setErrors] = useState<Record<string, string>>(() => (start.showErrors ? formErrors(groups, initialValues) : {}));
   const [submitting, setSubmitting] = useState(start.submitting ?? false);
   const [failure, setFailure] = useState<string | null>(start.failure ?? null);
+  // 每次送出失敗加一：原因相同時也再移一次焦點。打開時就帶著失敗的狀況（原型）不移焦點
+  const [failureCount, setFailureCount] = useState(0);
+  const failureRef = useRef<HTMLDivElement>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
   // 已經送出成功或確認要離開：不再攔
   const [finished, setFinished] = useState(false);
@@ -89,6 +93,10 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
     return () => document.removeEventListener('click', onClick, true);
   }, [guard]);
 
+  useEffect(() => {
+    if (failureCount > 0) failureRef.current?.focus();
+  }, [failureCount]);
+
   const focusField = (name: string) => {
     const el = document.getElementById(fieldId(idPrefix, name));
     el?.focus({ preventScroll: true });
@@ -103,16 +111,7 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
   const onBlur = (name: string) => {
     const next = changeValue(groups, values, name, blurValue(groups, name, values[name] ?? ''));
     setValues(next);
-    setErrors((prev) => {
-      const out = { ...prev };
-      const recheck = [name, ...Object.keys(prev)];
-      for (const field of recheck) {
-        const error = fieldError(groups, field, next);
-        if (error) out[field] = error;
-        else delete out[field];
-      }
-      return out;
-    });
+    setErrors((prev) => recheckErrors(groups, prev, name, next));
   };
 
   const onSubmit = async (event: FormEvent) => {
@@ -127,14 +126,19 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
     }
     setFailure(null);
     setSubmitting(true);
-    const result = await submit.run(values);
-    if (result.kind === 'done') {
-      setFinished(true);
-      router.push(result.href);
-      return;
-    }
-    setSubmitting(false);
-    setFailure(result.message);
+    await settleSubmit(
+      () => submit.run(values),
+      (result) => {
+        if (result?.kind === 'done') {
+          setFinished(true);
+          router.push(result.href);
+          return;
+        }
+        setSubmitting(false);
+        setFailure(result?.message ?? null);
+        setFailureCount((n) => n + 1);
+      },
+    );
   };
 
   if (notice) {
@@ -167,7 +171,7 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
             <FormFields idPrefix={idPrefix} groups={groups} values={values} errors={errors} onChange={onChange} onBlur={onBlur} />
             <div role="status" aria-live="polite" className="empty:hidden">
               {failure && (
-                <Alert variant="destructive" role="note">
+                <Alert ref={failureRef} tabIndex={-1} variant="destructive" role="note" className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <AlertTitle>{failure}</AlertTitle>
                 </Alert>
               )}

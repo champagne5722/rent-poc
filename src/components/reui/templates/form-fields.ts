@@ -113,3 +113,27 @@ export function isDirty(initial: FormValues, values: FormValues): boolean {
   const names = new Set([...Object.keys(initial), ...Object.keys(values)]);
   return [...names].some((name) => (initial[name] ?? '') !== (values[name] ?? ''));
 }
+
+/** 離開欄位時重新檢查：離開的那一欄，加上已經顯示錯誤的欄位（成對的欄位一起更新）。沒有錯了就清掉。 */
+export function recheckErrors(groups: readonly FormGroupDef[], previous: Readonly<Record<string, string>>, name: string, values: FormValues): Record<string, string> {
+  const out: Record<string, string> = { ...previous };
+  for (const field of [name, ...Object.keys(previous)]) {
+    const error = fieldError(groups, field, values);
+    if (error) out[field] = error;
+    else delete out[field];
+  }
+  return out;
+}
+
+/**
+ * 送出的收尾。不論送出成功、失敗或拋出例外，結束時都呼叫 onSettle（例外時結果是 null），
+ * 讓呼叫端恢復按鈕，不會因為例外而永遠停用。例外照樣往外拋。
+ */
+export async function settleSubmit<R>(run: () => Promise<R>, onSettle: (result: R | null) => void): Promise<void> {
+  let result: R | null = null;
+  try {
+    result = await run();
+  } finally {
+    onSettle(result);
+  }
+}

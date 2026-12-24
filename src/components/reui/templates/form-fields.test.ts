@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blurValue, changeValue, fieldError, firstErrorName, formErrors, isDirty, visibleFields, type FormGroupDef } from './form-fields';
+import { blurValue, changeValue, fieldError, firstErrorName, formErrors, isDirty, recheckErrors, settleSubmit, visibleFields, type FormGroupDef } from './form-fields';
 
 // 表單版型的欄位規則（#1354）：欄位以定義傳入，必填、格式、成對與清除下層欄位都由定義決定，換一頁表單只換定義。
 
@@ -75,5 +75,37 @@ describe('欄位的值', () => {
     expect(isDirty({ type: '整層住家' }, { type: '整層住家', name: '' })).toBe(false);
     expect(isDirty({ type: '整層住家' }, { type: '套房' })).toBe(true);
     expect(isDirty({}, { name: 'x' })).toBe(true);
+  });
+});
+
+describe('離開欄位時重新檢查', () => {
+  it('檢查離開的那一欄，已經顯示錯誤的欄位一起重新檢查；沒有錯了就清掉', () => {
+    const prev = { name: '請輸入名稱', lng: '請同時填' };
+    // 名稱填了：名稱的錯誤消失，經度還缺
+    expect(recheckErrors(GROUPS, prev, 'name', { name: '溫馨兩房', lat: '1' })).toEqual({ lng: '請同時填' });
+    // 離開沒填的必填欄位才出現錯誤；還沒離開的欄位沒有錯誤
+    expect(recheckErrors(GROUPS, {}, 'name', {})).toEqual({ name: '請輸入名稱' });
+  });
+});
+
+describe('送出的收尾', () => {
+  it('成功或失敗都把結果交給收尾，再回傳', async () => {
+    const seen: unknown[] = [];
+    await settleSubmit(async () => ({ kind: 'done' as const, href: '/x' }), (r) => seen.push(r));
+    await settleSubmit(async () => ({ kind: 'failed' as const, message: '原因' }), (r) => seen.push(r));
+    expect(seen).toEqual([{ kind: 'done', href: '/x' }, { kind: 'failed', message: '原因' }]);
+  });
+
+  it('送出拋出例外時，收尾仍然執行（按鈕不會永遠停用），例外照樣往外拋', async () => {
+    const seen: unknown[] = [];
+    await expect(
+      settleSubmit(
+        async () => {
+          throw new Error('連線中斷');
+        },
+        (r) => seen.push(r),
+      ),
+    ).rejects.toThrow('連線中斷');
+    expect(seen).toEqual([null]);
   });
 });

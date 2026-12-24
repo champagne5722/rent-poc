@@ -306,8 +306,6 @@ const eslintConfig = defineConfig([
   },
   // K3（#783 起由規則檢查）：既有檔案同檔有兩顆以上主要按鈕。多數是條件互斥（同一時間只顯示一顆）或分在不同步驟，
   // 要逐頁確認後改成一顆。預計移除：尚未開票（母票 #197）。
-  // 對話框的版型（#1354）：打開對話框的按鈕是列表頁的主要動作，對話框裡的送出是對話框的主要動作，兩者不同時在同一個畫面。不是待改的違反，沒有對應的票。
-  { files: ["src/components/reui/templates/FormDialogTemplate.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/DeskItemPanel.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/InquiryDetail.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/OnboardingForm.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },

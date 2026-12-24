@@ -1,10 +1,12 @@
 import type { FieldOption, FormGroupDef, FormValues } from '@/components/reui/templates/form-fields';
 import type { PrototypeTemplateProps } from '@/components/reui/templates/PrototypeTemplate';
 import { NAV_LABEL } from '@/lib/nav/labels';
-import { SAVE_FAILED_MESSAGE, buildPropertyPayload } from '@/lib/properties/editor-form';
+import { buildPropertyPayload } from '@/lib/properties/editor-form';
+import { parsePropertyCreateInput } from '@/lib/properties/input';
 import { submitRegistration } from '@/lib/properties/register-submit';
 import { PROPERTY_TYPES } from '@/lib/types';
 import { PROTOTYPE_MARK, prototypeHref, prototypeShell } from './prototype-cases';
+import { FORM_SITUATIONS, formSituationOf, type FormSituation } from './prototype-form-situations';
 
 // 登錄物件的原型（#1354、ADR-0119）：表單頁的第一頁，也是之後表單頁的樣板。資料全是假的，不讀資料庫、不寫入資料。
 // 依據：使用者 2026-12-23「你要做畫面先做 prototype 給我，我看好沒問題你再串接」；ADR-0119 決議 6「列表、詳情、表單各先做一頁原型」。
@@ -157,11 +159,20 @@ export function propertyPayload(values: FormValues): Record<string, unknown> {
   return buildPropertyPayload('new', nested);
 }
 
-/** 原型的「伺服器」：成功時回一份新的登錄申請，失敗時連不上（正式頁顯示「儲存失敗」）。 */
+/**
+ * 假的伺服端擋下登錄時回的原因：正式後端的檢查（POST /api/properties 用的 parsePropertyCreateInput）對空的請求本文回的那一句。
+ * 用正式的函式取得，不另寫文字；畫面照正式頁（register-submit.ts）顯示後端的原文。
+ */
+export const SERVER_REJECTION: string = (() => {
+  const parsed = parsePropertyCreateInput({});
+  return parsed.ok ? '' : parsed.error;
+})();
+
+/** 原型的「伺服器」：成功時回一份新的登錄申請，失敗時回 400 和後端的原因（正式頁顯示那一句，已填的內容保留）。 */
 const fakeFetch = (outcome: 'ok' | 'fail'): typeof fetch =>
   (async () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
-    if (outcome === 'fail') throw new TypeError('Failed to fetch');
+    if (outcome === 'fail') return new Response(JSON.stringify({ error: SERVER_REJECTION }), { status: 400 });
     return new Response(JSON.stringify({ data: { id: 'prototype-registration', verification_status: 'pending_verification' } }), { status: 201 });
   }) as typeof fetch;
 
@@ -174,15 +185,7 @@ export async function submitPrototypeRegistration(values: FormValues, outcome: '
 
 // ---- 原型的狀況與頁面 ----
 
-const SITUATIONS = [
-  { id: 'normal', label: '一般' },
-  { id: 'invalid', label: '欄位錯誤' },
-  { id: 'submitting', label: '送出中' },
-  { id: 'failed', label: '送出失敗' },
-  { id: 'forbidden', label: '沒有權限' },
-] as const;
-type Situation = (typeof SITUATIONS)[number]['id'];
-export const PROPERTY_NEW_SITUATIONS: readonly Situation[] = SITUATIONS.map((s) => s.id);
+export const PROPERTY_NEW_SITUATIONS: readonly FormSituation[] = FORM_SITUATIONS.map((s) => s.id);
 
 const TITLE = '登錄物件';
 /** 沒有權限時的原因：正式頁 app/properties/new/page.tsx 的 NoAccess。 */
@@ -191,7 +194,7 @@ const FORBIDDEN_TEXT = `目前的身分沒有登錄物件的權限。請從左�
 const LEAVE = { title: '確定離開這一頁？', description: '填寫的內容還沒有送出，離開後不會保留。', confirm: '離開', cancel: '繼續填寫' };
 
 export function propertyNewPrototype(param?: string | string[]): PrototypeTemplateProps {
-  const current: Situation = SITUATIONS.find((s) => s.id === param)?.id ?? 'normal';
+  const current = formSituationOf(param);
   const filled = current === 'submitting' || current === 'failed';
   const list = prototypeHref('/properties');
   return {
@@ -199,7 +202,7 @@ export function propertyNewPrototype(param?: string | string[]): PrototypeTempla
     mark: PROTOTYPE_MARK,
     shell: prototypeShell('properties'),
     parent: { label: NAV_LABEL.properties, href: list },
-    situations: { label: '切換要看的狀況', current, options: SITUATIONS.map((s) => ({ ...s, href: s.id === 'normal' ? PROPERTY_NEW_PROTOTYPE_HREF : `${PROPERTY_NEW_PROTOTYPE_HREF}?state=${s.id}` })) },
+    situations: { label: '切換要看的狀況', current, options: FORM_SITUATIONS.map((s) => ({ ...s, href: s.id === 'normal' ? PROPERTY_NEW_PROTOTYPE_HREF : `${PROPERTY_NEW_PROTOTYPE_HREF}?state=${s.id}` })) },
     form: {
       idPrefix: 'property-new',
       groups: propertyFormGroups(),
@@ -209,7 +212,7 @@ export function propertyNewPrototype(param?: string | string[]): PrototypeTempla
       submit: { label: '送出登錄申請', run: (values) => submitPrototypeRegistration(values, current === 'failed' ? 'fail' : 'ok') },
       cancel: { label: '取消', href: list },
       leave: LEAVE,
-      start: current === 'invalid' ? { showErrors: true } : current === 'submitting' ? { submitting: true } : current === 'failed' ? { failure: SAVE_FAILED_MESSAGE } : {},
+      start: current === 'invalid' ? { showErrors: true } : current === 'submitting' ? { submitting: true } : current === 'failed' ? { failure: SERVER_REJECTION } : {},
       unavailable: current === 'forbidden' ? FORBIDDEN_TEXT : undefined,
     },
   };

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { FILLED_VALUES, propertyNewPrototype } from '@/lib/design-system/prototype-property-new';
+import { FILLED_VALUES, SERVER_REJECTION, propertyNewPrototype } from '@/lib/design-system/prototype-property-new';
 import { createCaseView } from '@/lib/design-system/prototype-case-create';
 import DashboardFormTemplate, { type DashboardFormTemplateProps } from './DashboardFormTemplate';
 import FormFields from './FormFields';
@@ -30,10 +30,35 @@ describe('表單頁的版型', () => {
   it('每個欄位都有看得到的標籤，標籤指向控制項', () => {
     const out = html();
     for (const label of ['物件名稱', '完整地址', '型態', '坪數', '預設租金（元/月）', '備註', '縣市', '鄉鎮市區', '段小段', '建號', '分號', '緯度（選填）', '經度（選填）']) {
-      const m = out.match(new RegExp(`<label[^>]*for="([^"]+)"[^>]*>${label.replace(/[()（）/]/g, '\\$&')}</label>`));
+      const m = out.match(new RegExp(`<label[^>]*for="([^"]+)"[^>]*>(?:<span[^>]*>\\*</span>)?${label.replace(/[()（）/]/g, '\\$&')}</label>`));
       expect(m, label).not.toBeNull();
       expect(tagWithId(out, m![1]), label).not.toBe('');
     }
+  });
+
+  // frontend-guidance F2：自寫的欄位有 name。Radix Select 的 name 寫在隱藏的原生選單上
+  it('每個控制項都有 name，值是欄位的名稱', () => {
+    const out = html();
+    const controls = [...out.matchAll(/<(?:input|textarea)\b[^>]*>/g)].map((m) => m[0]);
+    expect(controls).toHaveLength(9);
+    for (const tag of controls) expect(tag, tag).toMatch(/ name="[^"]+"/);
+    for (const name of ['name', 'address', 'size', 'default_rent', 'note', 'anchor.key.buildingNo', 'anchor.latitude']) expect(out).toContain(` name="${name}"`);
+    // 選單：隱藏的原生選單帶 name，和觸發鈕的 id 對應的欄位同名
+    for (const name of ['type', 'anchor.key.city', 'anchor.key.town', 'anchor.key.section']) expect(out).toContain(` name="${name}"`);
+  });
+
+  it('必填欄位看得出必填：標籤前有對輔助科技隱藏的星號，控制項帶 aria-required；選填欄位都沒有', () => {
+    const out = html();
+    const required = ['name', 'address', 'anchor-key-city', 'anchor-key-town', 'anchor-key-section', 'anchor-key-buildingNo'];
+    for (const id of required) {
+      expect(tagWithId(out, `property-new-${id}`), id).toContain('aria-required="true"');
+      expect(out, id).toMatch(new RegExp(`<label[^>]*for="property-new-${id}"[^>]*><span aria-hidden="true"[^>]*>\\*</span>`));
+    }
+    for (const id of ['type', 'size', 'default_rent', 'note', 'anchor-key-subNo', 'anchor-latitude', 'anchor-longitude']) {
+      expect(tagWithId(out, `property-new-${id}`), id).not.toContain('aria-required');
+      expect(out, id).not.toMatch(new RegExp(`<label[^>]*for="property-new-${id}"[^>]*><span`));
+    }
+    expect(out.match(/<span aria-hidden="true"[^>]*>\*<\/span>/g)).toHaveLength(required.length);
   });
 
   it('送出在左、取消在右；送出是唯一的主要按鈕，取消是連結', () => {
@@ -83,8 +108,11 @@ describe('表單頁的版型', () => {
     const out = html('failed');
     expect(tagWithId(out, 'property-new-name')).toContain(`value="${FILLED_VALUES.name}"`);
     const status = out.slice(out.indexOf('role="status" aria-live="polite"'));
-    expect(status.indexOf('儲存失敗')).toBeGreaterThan(-1);
-    expect(status.indexOf('儲存失敗')).toBeLessThan(status.indexOf('data-slot="form-actions"'));
+    // 原因是假的伺服端回的後端原文，不是通用的「儲存失敗」
+    expect(status.indexOf(SERVER_REJECTION)).toBeGreaterThan(-1);
+    expect(status.indexOf(SERVER_REJECTION)).toBeLessThan(status.indexOf('data-slot="form-actions"'));
+    // 原因那一則可以接收焦點（送出失敗後焦點移到這裡）
+    expect(status).toMatch(/<div[^>]*tabindex="-1"[^>]*role="note"|<div[^>]*role="note"[^>]*tabindex="-1"/);
   });
 
   it('沒有權限：保留標題，寫原因，沒有欄位也沒有動作', () => {
@@ -115,7 +143,7 @@ describe('對話框與整頁共用的欄位', () => {
   it('新增案件的欄位用同一份 FormFields：資產與業務兩個選單，標籤指向控制項', () => {
     const v = createCaseView({ asset: '', kind: 'lease', source: '' });
     const out = renderToStaticMarkup(createElement(FormFields, { idPrefix: 'create-case', groups: v.groups, values: v.values, errors: {}, onChange: () => undefined, onBlur: () => undefined }));
-    expect(out).toMatch(/<label[^>]*for="create-case-asset"[^>]*>資產<\/label>/);
+    expect(out).toMatch(/<label[^>]*for="create-case-asset"[^>]*><span[^>]*>\*<\/span>資產<\/label>/);
     expect(out).toMatch(/<label[^>]*for="create-case-kind"[^>]*>業務<\/label>/);
     expect(tagWithId(out, 'create-case-asset')).toContain('data-slot="select-trigger"');
     expect(out).not.toContain('來源申請');

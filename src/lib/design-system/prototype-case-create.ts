@@ -7,6 +7,7 @@ import { assetChoices, submitNewCase, type PropertyGroupLite } from '@/lib/case-
 import { availableCaseKinds, caseKindBlocks, type CaseEntryFacts, type PracticeEligibility } from '@/lib/cases/creation';
 import { isRequestSourcedKind, type NewCaseKind } from '@/lib/property-case-entry';
 import { CASES_PROTOTYPE_HREF, PROTOTYPE_CASES, prototypeHref } from './prototype-cases';
+import { FORM_SITUATIONS, formSituationOf, type FormSituation } from './prototype-form-situations';
 
 // 新增案件對話框的原型（#1354、ADR-0119）：案件列表原型的「新增案件」打開它。資料全是假的，不讀資料庫、不寫入資料。
 // 正式的對話框是 components/case-create/CreateCaseDialog.tsx：資產、業務、來源申請三個欄位，規則都在正式的純函式，這裡照它的順序組起來：
@@ -68,6 +69,12 @@ const FACTS: Readonly<Record<string, CaseEntryFacts>> = {
 };
 
 const CHOICES = assetChoices(CREATE_CASE_ASSETS);
+
+/**
+ * 還沒選資產就送出時，資產欄位的錯誤。正式系統沒有這句（正式的對話框一律停用送出，CreateCaseDialog），
+ * 句型比照登錄物件頁的「請選縣市」。原型不停用送出鈕：可用性規則 F10（不得用停用代替驗證）。
+ */
+export const ASSET_REQUIRED = '請選資產';
 const dateOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
 
 export interface CreateCaseContext {
@@ -139,7 +146,7 @@ export function createCaseView(raw: FormValues, ctx: CreateCaseContext = {}) {
     {
       id: 'case',
       rows: [
-        [{ kind: 'select', name: 'asset', label: '資產', placeholder: '選擇資產', options: visibleChoices.map((c) => ({ value: c.id, label: c.blocked ? `${c.title}（尚未核對）` : c.title })) }],
+        [{ kind: 'select', name: 'asset', label: '資產', required: ASSET_REQUIRED, placeholder: '選擇資產', options: visibleChoices.map((c) => ({ value: c.id, label: c.blocked ? `${c.title}（尚未核對）` : c.title })) }],
         [{ kind: 'select', name: 'kind', label: '業務', options: options.map((o) => ({ value: o.kind, label: o.label })), disabled: options.length < 2 }],
         [{ kind: 'select', name: 'source', label: '來源申請', options: sourceViews.map((x) => ({ value: x.key, label: x.label })), hidden: !(fromRequest && sourceViews.length > 1) }],
       ],
@@ -148,7 +155,8 @@ export function createCaseView(raw: FormValues, ctx: CreateCaseContext = {}) {
 
   const mandateKind = kind === 'management' || kind === 'letting_mandate';
   const propertyId = kind === 'master_lease' && source ? source.propertyId : targetId;
-  const canSubmit = !!targetId && !pending && preBlocked === null && !needsSource;
+  // 還沒選資產時送出鈕仍可按：按下後資產欄位顯示錯誤（FormDialogTemplate）。已知會被擋下的組合才停用
+  const canSubmit = !pending && preBlocked === null && !needsSource;
   return {
     title: NEW_CASE_TITLE,
     description: '建立後進入合約草稿，在草稿填寫內容。',
@@ -158,7 +166,7 @@ export function createCaseView(raw: FormValues, ctx: CreateCaseContext = {}) {
     notice: ctx.serverNotice ?? noticeOf(preBlocked),
     submitLabel: pending ? '新增中' : newCaseLabel(option.label),
     canSubmit,
-    input: canSubmit
+    input: canSubmit && targetId
       ? ({
           body: mandateKind ? { kind, requestId: source?.requestId, rentalUnitId: source?.rentalUnitId } : { propertyId, kind, requestId: source?.requestId },
           destination: destinationOf(target?.title ?? '', kind),
@@ -185,20 +193,12 @@ export async function submitPrototypeCase(input: CreateCaseInput, outcome: 'ok' 
 
 // ---- 原型的狀況 ----
 
-const SITUATIONS = [
-  { id: 'normal', label: '一般' },
-  { id: 'invalid', label: '欄位錯誤' },
-  { id: 'submitting', label: '送出中' },
-  { id: 'failed', label: '送出失敗' },
-  { id: 'forbidden', label: '沒有權限' },
-] as const;
-type Situation = (typeof SITUATIONS)[number]['id'];
-export const CREATE_CASE_SITUATIONS: readonly Situation[] = SITUATIONS.map((s) => s.id);
-export const CREATE_CASE_SITUATION_OPTIONS = SITUATIONS;
+export const CREATE_CASE_SITUATIONS: readonly FormSituation[] = FORM_SITUATIONS.map((s) => s.id);
+export const CREATE_CASE_SITUATION_OPTIONS = FORM_SITUATIONS;
 
 /** 打開時的樣子。送出失敗的原因是 submitNewCase 連不上時的那一句。 */
-export function createCaseStart(param?: string | string[]): { situation: Situation; values: FormValues; pending: boolean; canCreate: boolean; serverNotice: FormNotice | null } {
-  const situation: Situation = SITUATIONS.find((s) => s.id === param)?.id ?? 'normal';
+export function createCaseStart(param?: string | string[]): { situation: FormSituation; values: FormValues; pending: boolean; canCreate: boolean; serverNotice: FormNotice | null } {
+  const situation = formSituationOf(param);
   const filled = { asset: 'asset-1', kind: 'lease', source: '' };
   switch (situation) {
     case 'invalid':
@@ -218,20 +218,22 @@ export function createCaseStart(param?: string | string[]): { situation: Situati
  * 案件列表原型的「新增案件」對話框（FormDialogTemplate 的資料）。state 是對話框的狀況；open 是一進來就打開（/cases/new）。
  * 送出失敗的狀況：再送一次也失敗，看得到原因。
  */
-export function createCaseDialog(state: string | string[] | undefined, open: boolean): FormDialogTemplateProps {
+export function createCaseDialog(state: string | string[] | undefined, open: boolean): { label: string; dialog: Omit<FormDialogTemplateProps, 'trigger'> } {
   const start = createCaseStart(state);
   const ctx = { canCreate: start.canCreate };
   return {
-    trigger: NEW_CASE_TITLE,
-    idPrefix: 'create-case',
-    defaultOpen: open,
-    closeHref: open ? CASES_PROTOTYPE_HREF : undefined,
-    start: { values: start.values, pending: start.pending, notice: start.serverNotice },
-    view: (values, { pending, notice }) => createCaseView(values, { ...ctx, pending, serverNotice: notice }),
-    submit: async (values) => {
-      const { input } = createCaseView(values, ctx);
-      return input ? submitPrototypeCase(input, start.situation === 'failed' ? 'fail' : 'ok') : { kind: 'failed', notice: { message: '建立失敗，請再試一次' } };
+    label: NEW_CASE_TITLE,
+    dialog: {
+      idPrefix: 'create-case',
+      defaultOpen: open,
+      closeHref: open ? CASES_PROTOTYPE_HREF : undefined,
+      start: { values: start.values, pending: start.pending, notice: start.serverNotice },
+      view: (values, { pending, notice }) => createCaseView(values, { ...ctx, pending, serverNotice: notice }),
+      submit: async (values) => {
+        const { input } = createCaseView(values, ctx);
+        return input ? submitPrototypeCase(input, start.situation === 'failed' ? 'fail' : 'ok') : { kind: 'failed', notice: { message: '建立失敗，請再試一次' } };
+      },
+      cancel: '取消',
     },
-    cancel: '取消',
   };
 }

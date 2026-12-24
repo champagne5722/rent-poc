@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fieldError, formErrors, resolve, visibleFields, type FieldDef } from '@/components/reui/templates/form-fields';
 import { parsePropertyCreateInput } from '@/lib/properties/input';
 import { PROPERTY_TYPES } from '@/lib/types';
-import { FILLED_VALUES, INITIAL_VALUES, PROPERTY_NEW_PROTOTYPE_HREF, PROPERTY_NEW_SITUATIONS, propertyFormGroups, propertyNewPrototype, propertyPayload, submitPrototypeRegistration } from './prototype-property-new';
+import { FILLED_VALUES, INITIAL_VALUES, PROPERTY_NEW_PROTOTYPE_HREF, PROPERTY_NEW_SITUATIONS, SERVER_REJECTION, propertyFormGroups, propertyNewPrototype, propertyPayload, submitPrototypeRegistration } from './prototype-property-new';
 
 // 登錄物件的原型（#1354）：欄位、選項、預設值、規則與訊息要和正式頁（components/PropertyNewPage.tsx、PropertyBasicFields、AnchorFields）相同。
 // 期望值照正式頁的原始碼逐字寫下，不從原型的定義推算。
@@ -83,7 +83,9 @@ describe('登錄物件原型的送出', () => {
     const done = await submitPrototypeRegistration(FILLED_VALUES, 'ok');
     expect(done).toMatchObject({ kind: 'done' });
     expect(done.kind === 'done' && done.href.startsWith(`${PROPERTY_NEW_PROTOTYPE_HREF.replace('/properties/new', '')}/registrations/`)).toBe(true);
-    expect(await submitPrototypeRegistration(FILLED_VALUES, 'fail')).toEqual({ kind: 'failed', message: '儲存失敗' });
+    // 假的伺服端回後端的原文（parsePropertyCreateInput 對空的請求本文回的那一句），不是通用的「儲存失敗」
+    expect(SERVER_REJECTION).toBe('名稱與地址為必填');
+    expect(await submitPrototypeRegistration(FILLED_VALUES, 'fail')).toEqual({ kind: 'failed', message: '名稱與地址為必填' });
   });
 });
 
@@ -104,7 +106,7 @@ describe('登錄物件原型的狀況', () => {
     expect(formOf().start).toEqual({});
     expect(formOf('invalid').start).toEqual({ showErrors: true });
     expect(formOf('submitting')).toMatchObject({ initialValues: FILLED_VALUES, start: { submitting: true } });
-    expect(formOf('failed')).toMatchObject({ initialValues: FILLED_VALUES, start: { failure: '儲存失敗' } });
+    expect(formOf('failed')).toMatchObject({ initialValues: FILLED_VALUES, start: { failure: SERVER_REJECTION } });
     for (const state of [undefined, 'submitting', 'failed']) expect(formOf(state).pristineValues).toEqual(INITIAL_VALUES);
   });
 

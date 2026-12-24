@@ -358,8 +358,8 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
   '/settings/design-system/prototypes/cases/[id]': () => [
     // 新增案件的對話框（#1354）：Radix 的對話框在伺服端不畫內容，所以每一種組合的字放 extra 照樣檢查
     ...CREATE_CASE_SITUATIONS.map((state) => {
-      const extra = createCaseExtras(state);
-      return { name: `新增案件對話框（${state}）`, html: html(createElement(CasesPrototype, { caseId: NEW_CASE_ID, state })), userData: [...CREATE_CASE_SOURCE_LABELS], extra };
+      const { extra, sourceLabels } = createCaseExtras(state);
+      return { name: `新增案件對話框（${state}）`, html: html(createElement(CasesPrototype, { caseId: NEW_CASE_ID, state })), userData: sourceLabels, extra };
     }),
     // 每一種案件狀態一筆，加上包租、轉租（有前提案件）與案件成員身分（別家業者主辦）的那一筆
     ...[...Object.values(STATE_SAMPLES), 'case-3', 'case-4', 'case-17'].map((caseId) => detailRender(caseId)),
@@ -385,19 +385,22 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
 const PROPERTY_USER_DATA = [...Object.values(FILLED_VALUES).filter(Boolean), '金華 二（0201）'];
 const PROPERTY_EXTRA = ['確定離開這一頁？', '填寫的內容還沒有送出，離開後不會保留。', '離開', '繼續填寫'];
 
-/** 來源申請的選項：接受日期（假資料）加租賃單位名稱，不算畫面的用詞。 */
-const CREATE_CASE_SOURCE_LABELS = new Set<string>();
-
-/** 新增案件對話框的字：每一件資產、每一種業務選出來之後的說明、原因、去處與按鈕。 */
-function createCaseExtras(state: string): string[] {
+/**
+ * 新增案件對話框的字：每一件資產、每一種業務選出來之後的說明、原因、去處與按鈕（extra）。
+ * 來源申請的選項是接受日期（假資料）加租賃單位名稱，不算畫面的用詞，另外回傳（sourceLabels）當資料。
+ */
+function createCaseExtras(state: string): { extra: string[]; sourceLabels: string[] } {
   const out = new Set<string>();
+  const sourceLabels = new Set<string>();
   const add = (view: ReturnType<typeof createCaseView>) => {
     for (const text of [view.title, view.description, view.note, view.notice?.message, view.notice?.link?.label, view.submitLabel]) if (text) out.add(text);
     for (const group of view.groups) {
       for (const field of group.rows.flat()) {
+        // 還沒選資產就送出時，資產欄位的錯誤
+        if (field.required) out.add(field.required);
         if (field.kind !== 'select') continue;
         for (const o of typeof field.options === 'function' ? field.options(view.values) : field.options) {
-          if (field.name === 'source') CREATE_CASE_SOURCE_LABELS.add(o.label);
+          if (field.name === 'source') sourceLabels.add(o.label);
           else out.add(o.label);
         }
       }
@@ -411,7 +414,7 @@ function createCaseExtras(state: string): string[] {
   add(createCaseView({ asset: 'asset-1', kind: 'lease', source: '' }, { pending: true }));
   add(createCaseView({}, { canCreate: false }));
   out.add('建立失敗，請再試一次');
-  return [...out];
+  return { extra: [...out], sourceLabels: [...sourceLabels] };
 }
 
 /**
@@ -465,6 +468,7 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/prototype-case-detail.ts',
   'src/lib/design-system/prototype-case-create.ts',
   'src/lib/design-system/prototype-property-new.ts',
+  'src/lib/design-system/prototype-form-situations.ts',
   'src/lib/design-system/prototype-pending.ts',
   'src/components/reui/templates/DashboardDetailTemplate.tsx',
   'src/lib/design-system/view.ts',

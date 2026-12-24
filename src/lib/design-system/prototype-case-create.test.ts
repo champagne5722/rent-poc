@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { resolve, visibleFields } from '@/components/reui/templates/form-fields';
 import { CASES_PROTOTYPE_HREF } from './prototype-cases';
-import { CREATE_CASE_ASSETS, CREATE_CASE_SITUATIONS, createCaseStart, createCaseView, submitPrototypeCase } from './prototype-case-create';
+import { formErrors } from '@/components/reui/templates/form-fields';
+import { ASSET_REQUIRED, CREATE_CASE_ASSETS, CREATE_CASE_SITUATIONS, createCaseStart, createCaseView, submitPrototypeCase } from './prototype-case-create';
 
 // 新增案件對話框的原型（#1354）：選項、說明與擋下的原因照正式的對話框（components/case-create/CreateCaseDialog.tsx、CreateCaseForm.tsx）。
 // 規則來自正式的純函式（businessOptions、assetChoices、availableCaseKinds、caseKindBlocks），期望的文字照正式的原始碼逐字寫下。
@@ -15,10 +16,15 @@ const options = (v: ReturnType<typeof view>, name: string) => {
 };
 
 describe('新增案件原型的欄位', () => {
-  it('從案件列表打開：資產與業務兩個欄位，還沒選資產時不能送出', () => {
+  it('從案件列表打開：資產與業務兩個欄位；還沒選資產時送出鈕可以按（F10），按下後資產欄位顯示必填的錯誤', () => {
     const v = view({});
     expect(labels(v)).toEqual(['資產', '業務']);
-    expect(v.canSubmit).toBe(false);
+    expect(v.canSubmit).toBe(true);
+    expect(v.notice).toBeNull();
+    expect(v.input).toBeNull();
+    expect(ASSET_REQUIRED).toBe('請選資產');
+    expect(formErrors(v.groups, v.values)).toEqual({ asset: '請選資產' });
+    expect(formErrors(view({ asset: assetId('林森北路 380 號 12 樓') }).groups, { asset: 'asset-1', kind: 'lease', source: '' })).toEqual({});
     expect(v.submitLabel).toBe('新增租賃案件');
     expect(v.title).toBe('新增案件');
     expect(v.description).toBe('建立後進入合約草稿，在草稿填寫內容。');

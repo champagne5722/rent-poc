@@ -400,6 +400,24 @@
       }
     },
     {
+      "text": "*",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/reui/templates/FormFields.tsx",
+        "symbol": "{field.required && ("
+      }
+    },
+    {
+      "text": "名稱與地址為必填",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/properties/input.ts",
+        "symbol": "名稱與地址為必填"
+      }
+    },
+    {
       "text": "開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。",
       "kind": "message",
       "source": {
@@ -2637,14 +2655,14 @@
       "rules": [
         "avoid:座標"
       ],
-      "reason": "登錄物件原型（#1354）。驗收條件規定欄位的驗證訊息和正式頁一字不差（src/components/AnchorFields.tsx 的 pairedWith）。「座標」改詞是正式頁的另一張票。"
+      "reason": "登錄物件原型（#1354）。驗收條件規定欄位的驗證訊息和正式頁一字不差（src/components/AnchorFields.tsx 的 pairedWith）。「座標」改詞是正式頁的另一張票，尚未開票。"
     },
     {
       "text": "你的角色是唯讀，沒有新增案件的權限。需要新增時，請洽組織管理員調整角色。",
       "rules": [
         "avoid:角色"
       ],
-      "reason": "新增案件對話框原型（#1354）。擋下的原因由正式系統的 creationPermissionNotice（src/lib/case-create/businesses.ts）產生，原型照原文顯示。「角色」改詞是正式頁的另一張票。"
+      "reason": "新增案件對話框原型（#1354）。擋下的原因由正式系統的 creationPermissionNotice（src/lib/case-create/businesses.ts）產生，原型照原文顯示。「角色」改詞是正式頁的另一張票，尚未開票。"
     },
     {
       "text": "執業主體",

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/reui/official/ui/alert';
@@ -8,13 +8,16 @@ import { Button } from '@/components/reui/official/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/reui/official/ui/dialog';
 import { FieldDescription } from '@/components/reui/official/ui/field';
 import { Spinner } from '@/components/reui/official/ui/spinner';
-import FormFields from './FormFields';
-import type { FormGroupDef, FormValues } from './form-fields';
+import FormFields, { fieldId } from './FormFields';
+import { firstErrorName, formErrors, recheckErrors, settleSubmit, type FormGroupDef, type FormValues } from './form-fields';
 
 // 對話框的表單（#1354、ADR-0119）：官方的 Dialog，欄位用整頁表單同一份 FormFields，以定義傳入。
 // 由上而下：標題與一行說明、欄位、補充說明、擋下的原因與去處、按鈕列（取消在左、送出在右，官方 Dialog 範例的順序）。
 // 換一個對話框只換資料：view 依目前的值算出欄位、說明、原因與能不能送出（規則在 @/lib/，例如 design-system/prototype-case-create.ts）。
-// 送出前就知道會被擋下時，原因寫在按鈕上方（官方 Alert，role=alert），送出停用；送出中按鈕停用並轉圈；失敗時留在對話框，寫出原因。
+// 送出前就知道會被擋下的組合（例如資產還沒核對），原因寫在按鈕上方（官方 Alert，role=alert），送出停用。
+// 還沒填完的必填欄位不停用送出（frontend-guidance F10）：按下送出後欄位顯示錯誤、錯誤關聯到欄位，焦點移到第一個錯的欄位；離開欄位時也檢查那一欄（F8）。
+// 送出中按鈕停用並轉圈；失敗時留在對話框，寫出原因，焦點移到那一則原因；送出拋出例外時按鈕也恢復。
+// 打開對話框的按鈕由呼叫端傳入（trigger）：它是列表頁的主要動作，放在頁首或工具列，不屬於這個版型。
 // 關閉時清掉這一次的選擇與錯誤，下次打開是乾淨的（和正式的新增案件對話框相同）。
 
 export interface FormNotice {
@@ -39,8 +42,8 @@ export interface FormDialogView {
 export type FormDialogResult = { kind: 'done'; href: string } | { kind: 'failed'; notice: FormNotice };
 
 export interface FormDialogTemplateProps {
-  /** 打開對話框的按鈕。 */
-  trigger: string;
+  /** 打開對話框的按鈕（呼叫端的元素，例如列表頁的主要動作）。 */
+  trigger: ReactNode;
   idPrefix: string;
   /** 一進來就打開（例如網址直接指到對話框）。 */
   defaultOpen?: boolean;
@@ -58,13 +61,22 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [values, setValues] = useState<FormValues>(start.values);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(start.pending ?? false);
   const [notice, setNotice] = useState<FormNotice | null>(start.notice ?? null);
+  // 每次送出失敗加一：原因相同時也再移一次焦點。打開時就帶著原因的狀況（原型）不移焦點
+  const [failureCount, setFailureCount] = useState(0);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const shown = view(values, { pending, notice });
+
+  useEffect(() => {
+    if (failureCount > 0) noticeRef.current?.focus();
+  }, [failureCount]);
 
   const changeOpen = (next: boolean) => {
     if (!next) {
       setValues(start.values);
+      setErrors({});
       setPending(false);
       setNotice(null);
       if (closeHref) router.replace(closeHref, { scroll: false });
@@ -73,23 +85,34 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
   };
 
   const onSubmit = async () => {
+    // 送出前就知道會被擋下的組合，按鈕是停用的；這裡只是保險
     if (!shown.canSubmit || pending) return;
-    setPending(true);
-    setNotice(null);
-    const result = await submit(shown.values);
-    if (result.kind === 'done') {
-      router.push(result.href);
+    const found = formErrors(shown.groups, shown.values);
+    setErrors(found);
+    const first = firstErrorName(shown.groups, found);
+    if (first) {
+      document.getElementById(fieldId(idPrefix, first))?.focus();
       return;
     }
-    setPending(false);
-    setNotice(result.notice);
+    setPending(true);
+    setNotice(null);
+    await settleSubmit(
+      () => submit(shown.values),
+      (result) => {
+        if (result?.kind === 'done') {
+          router.push(result.href);
+          return;
+        }
+        setPending(false);
+        setNotice(result?.notice ?? null);
+        setFailureCount((n) => n + 1);
+      },
+    );
   };
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger asChild>
-        <Button>{trigger}</Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{shown.title}</DialogTitle>
@@ -108,17 +131,24 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
             idPrefix={idPrefix}
             groups={shown.groups}
             values={shown.values}
-            errors={{}}
+            errors={errors}
             disabled={pending}
             onChange={(name, value) => {
               setValues((prev) => ({ ...prev, [name]: value }));
               setNotice(null);
+              // 輸入中只清除已經出現而且改好的錯誤，不提早出新的錯誤（F8）
+              setErrors((prev) => {
+                if (prev[name] === undefined || value.trim() === '') return prev;
+                const rest = { ...prev };
+                delete rest[name];
+                return rest;
+              });
             }}
-            onBlur={() => undefined}
+            onBlur={(name) => setErrors((prev) => recheckErrors(shown.groups, prev, name, shown.values))}
           />
           {shown.note && <FieldDescription>{shown.note}</FieldDescription>}
           {shown.notice && (
-            <Alert variant="destructive">
+            <Alert ref={noticeRef} tabIndex={-1} variant="destructive" className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <AlertDescription className="flex flex-col gap-1">
                 <p className="break-words">{shown.notice.message}</p>
                 {shown.notice.link && (

@@ -1,6 +1,5 @@
 'use client';
 
-import FormDialogTemplate from '@/components/reui/templates/FormDialogTemplate';
 import PrototypeTemplate from '@/components/reui/templates/PrototypeTemplate';
 import { ACCOUNT } from '@/lib/design-system/demo-account';
 import { createCaseDialog } from '@/lib/design-system/prototype-case-create';
@@ -33,7 +32,7 @@ export default function CasesPrototype({
       {...casesPrototype(creating ? undefined : state, prototypeListRow, creating ? state : undefined)}
       account={ACCOUNT}
       notice={notice}
-      listAction={<FormDialogTemplate key={creating ? `new-${String(state)}` : 'list'} {...createCaseDialog(creating ? state : undefined, creating)} />}
+      listDialog={{ ...createCaseDialog(creating ? state : undefined, creating), resetKey: creating ? `new-${String(state)}` : 'list' }}
     />
   );
 }

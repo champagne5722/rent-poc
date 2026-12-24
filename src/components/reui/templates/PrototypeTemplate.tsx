@@ -1,6 +1,5 @@
 'use client';
 
-import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FlaskConicalIcon } from 'lucide-react';
@@ -14,6 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/reui/official/ui/togg
 import DashboardDetailTemplate, { type DashboardDetailTemplateProps } from './DashboardDetailTemplate';
 import DashboardFormTemplate, { type DashboardFormTemplateProps } from './DashboardFormTemplate';
 import DashboardListTemplate from './DashboardListTemplate';
+import FormDialogTemplate, { type FormDialogTemplateProps } from './FormDialogTemplate';
 import type { ListTemplateProps } from './ListTemplate';
 
 // 原型的版型（#1222、ADR-0119）：官方的外框，內容最上面固定標示這是原型與假資料，可以切換沒有資料、載入失敗等狀況。
@@ -39,8 +39,11 @@ export interface PrototypeTemplateProps {
   /** 標示列上的切換。可以有多組（例如案件狀態一組、狀況一組）。 */
   situations?: Situations | readonly Situations[];
   list?: Pick<ListTemplateProps, 'tables' | 'action' | 'status'>;
-  /** 列表頁首的主要動作改成自己的元件（例如打開對話框的按鈕）。有這一項時不畫 list.action 的連結。 */
-  listAction?: ReactNode;
+  /**
+   * 列表的主要動作改成打開對話框的按鈕（#1354）：按鈕是這個版型畫的（列表的主要動作，官方預設大小），對話框用 FormDialogTemplate。
+   * 有這一項時不畫 list.action 的連結。resetKey 變了就整個重新開始（換對話框的狀況）。
+   */
+  listDialog?: { label: string; resetKey: string; dialog: Omit<FormDialogTemplateProps, 'trigger'> };
   /** 表單：版型、欄位與送出照 DashboardFormTemplate。title 與麵包屑用上面的。 */
   form?: Omit<DashboardFormTemplateProps, 'title' | 'shell' | 'account' | 'parent' | 'banner' | 'notice'>;
   /** 詳情：版型、資料與區塊照 DashboardDetailTemplate。title 與麵包屑用上面的。 */
@@ -85,7 +88,7 @@ function Banner({ mark, situations }: Pick<PrototypeTemplateProps, 'mark' | 'sit
   );
 }
 
-export default function PrototypeTemplate({ title, description = '', mark, shell, account, parent = HOME, situations, list, listAction, detail, form, pending, notice }: PrototypeTemplateProps) {
+export default function PrototypeTemplate({ title, description = '', mark, shell, account, parent = HOME, situations, list, listDialog, detail, form, pending, notice }: PrototypeTemplateProps) {
   if (form) {
     const current = situations && 'current' in situations ? situations.current : undefined;
     // 換狀況就重新開始：上一種狀況填的內容與錯誤不留下來
@@ -103,7 +106,7 @@ export default function PrototypeTemplate({ title, description = '', mark, shell
         title={title}
         views={[]}
         {...list}
-        actionNode={listAction}
+        actionNode={listDialog && <FormDialogTemplate key={listDialog.resetKey} {...listDialog.dialog} trigger={<Button>{listDialog.label}</Button>} />}
         notice={notice}
         shell={shell}
         account={account}

@@ -8,6 +8,7 @@ import { NAV_LABEL } from '@/lib/nav/labels';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
 import { demoShellView } from './demo-shell';
 import { DEMO_STATES } from './demo-state';
+import { FORM_SITUATIONS, formSituationOf } from './prototype-form-situations';
 
 // 案件列表的原型（#1222）：給使用者點著確認畫面與操作，資料全是假的，不讀資料庫。
 // 依據：使用者 2026-12-23「你要做畫面先做 prototype 給我，我看好沒問題你再串接」。
@@ -184,14 +185,6 @@ export function prototypeShell(selected = 'cases') {
 
 export const PROTOTYPE_MARK = { title: '原型，假資料', note: '這一頁給你確認畫面與操作。內容都是假的，操作不會存檔。' };
 
-/** 「新增案件」對話框的狀況（prototype-case-create.ts 的 CREATE_CASE_SITUATIONS）。這個檔不匯入那個模組，免得兩個模組互相匯入。 */
-const CREATE_SITUATIONS = [
-  { id: 'normal', label: '一般' },
-  { id: 'invalid', label: '欄位錯誤' },
-  { id: 'submitting', label: '送出中' },
-  { id: 'failed', label: '送出失敗' },
-  { id: 'forbidden', label: '沒有權限' },
-] as const;
 const NEW_CASE_HREF = pageHref(NEW_CASE_ID);
 
 /**
@@ -203,7 +196,7 @@ export function casesPrototype(param: string | string[] | undefined, listRow: (r
   const current: Situation = SITUATIONS.find((s) => s.id === param)?.id ?? 'normal';
   const state = DEMO_STATES.find((s) => s === current);
   const cases = (current === 'long' ? longCases() : state ? [] : PROTOTYPE_CASES).map(listRow);
-  const createCurrent = creating === undefined ? '' : (CREATE_SITUATIONS.find((s) => s.id === creating)?.id ?? 'normal');
+  const createCurrent = creating === undefined ? '' : (formSituationOf(creating));
   return {
     title: NAV_LABEL.cases,
     description: '每件案件進行到哪一步，被什麼擋住，在這裡一次看完。',
@@ -211,7 +204,7 @@ export function casesPrototype(param: string | string[] | undefined, listRow: (r
     shell: prototypeShell(),
     situations: [
       { label: '切換要看的狀況', current, options: SITUATIONS.map((s) => ({ ...s, href: situationHref(s.id) })) },
-      { label: '切換新增案件的狀況', current: createCurrent, options: CREATE_SITUATIONS.map((s) => ({ ...s, href: s.id === 'normal' ? NEW_CASE_HREF : `${NEW_CASE_HREF}?state=${s.id}` })) },
+      { label: '切換新增案件的狀況', current: createCurrent, options: FORM_SITUATIONS.map((s) => ({ ...s, href: s.id === 'normal' ? NEW_CASE_HREF : `${NEW_CASE_HREF}?state=${s.id}` })) },
     ],
     list: {
       tables: caseTables(cases),

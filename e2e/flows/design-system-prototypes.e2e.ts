@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
+import { clickToUrl, clickUntil } from '../helpers/ui';
 import { pageShot } from '../helpers/visual-baseline';
 
 // 原型（#1222、#1353、ADR-0119）：假資料的頁面，給使用者點著確認。這裡把使用者會做的操作實際做一遍，並看每一種狀況都不破版。
@@ -14,13 +15,43 @@ const STEP_ORDER = ['建立', '確認當事人', '準備合約與文件', '簽�
 
 let context: BrowserContext;
 let page: Page;
+/** 瀏覽器自己的對話框：只有離開前的確認（beforeunload）是預期的，其他一律讓測試失敗。 */
+const beforeUnloads: string[] = [];
+const unexpectedDialogs: string[] = [];
+/** 原型不得寫入資料：送出時不得有任何寫入 /api/ 的請求（POST、PUT、PATCH、DELETE）。 */
+const writes: string[] = [];
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const expectNoWrites = () => expect(writes, '原型的操作不得送出寫入請求').toEqual([]);
 
 test.beforeAll(async ({ browser }) => {
   context = await newUserContext(browser, { deviceScaleFactor: 2, viewport: { width: 1280, height: 800 } });
   page = await context.newPage();
-  // 表單有未送出的內容時，重新整理或換網址會跳出瀏覽器自己的確認（beforeunload）：測試換頁時一律按「離開」
-  page.on('dialog', (d) => void d.accept());
+  // 表單有未送出的內容時，重新整理或換網址會跳出瀏覽器自己的確認（beforeunload）：測試換頁時按「離開」並記下來。
+  // 其他種類的對話框（alert、confirm、prompt）不該出現：記下來，每個測試結束時檢查
+  page.on('dialog', (d) => {
+    if (d.type() === 'beforeunload') {
+      beforeUnloads.push(d.message());
+      void d.accept();
+    } else {
+      unexpectedDialogs.push(`${d.type()}：${d.message()}`);
+      void d.dismiss();
+    }
+  });
   await signIn(page, OPERATOR_EMAIL);
+  // 登入之後才開始記：登入本身要寫入
+  page.on('request', (request) => {
+    if (WRITE_METHODS.has(request.method()) && new URL(request.url()).pathname.startsWith('/api/')) writes.push(`${request.method()} ${request.url()}`);
+  });
+});
+
+test.beforeEach(() => {
+  beforeUnloads.length = 0;
+  unexpectedDialogs.length = 0;
+  writes.length = 0;
+});
+
+test.afterEach(() => {
+  expect(unexpectedDialogs, '出現了不該有的瀏覽器對話框').toEqual([]);
 });
 
 test.afterAll(async () => {
@@ -43,7 +74,7 @@ test('案件列表：搜尋、篩選、清除', async () => {
   await expect(rows()).toContainText('信義路三段 120 號 5 樓');
   await search.fill('沒有這一件');
   await expect(rows()).toContainText('有 24 件被隱藏');
-  await page.getByRole('button', { name: '清除篩選' }).click();
+  await clickUntil(page.getByRole('button', { name: '清除篩選' }), footer().filter({ hasText: '共 24 筆，第 1 到 10 筆' }));
   await expect(footer()).toHaveText('共 24 筆，第 1 到 10 筆');
 
   await page.getByRole('group', { name: '搜尋與篩選' }).getByRole('button', { name: '狀態' }).click();
@@ -55,7 +86,7 @@ test('案件列表：搜尋、篩選、清除', async () => {
 
 test('案件列表：檢視、排序、換頁、顯示欄位', async () => {
   await open();
-  await page.getByRole('tab', { name: /已結束/ }).click();
+  await clickUntil(page.getByRole('tab', { name: /已結束/ }), page.getByRole('tab', { name: /已結束/, selected: true }));
   await expect(rows()).toHaveCount(5);
   await page.getByRole('tab', { name: /進行中/ }).click();
   await page.locator('[data-step="next"]').click();
@@ -69,8 +100,11 @@ test('案件列表：檢視、排序、換頁、顯示欄位', async () => {
   // 整頁的順序也要由小到大：每一列的名次不小於上一列
   await expect(rows().first()).toContainText('確認當事人');
   await expect(rows().first()).not.toContainText(/等.+生效/);
-  const column = await page.getByRole('columnheader', { name: '步驟' }).evaluate((th) => Array.from(th.parentElement!.children).indexOf(th));
-  const texts = await rows().evaluateAll((trs, at) => trs.map((tr) => (tr.children[at] as HTMLElement).innerText.trim()), column);
+  // 欄位的位置取自表頭的順序（角色 columnheader），每一列取同一位置的儲存格（角色 cell）
+  const column = (await page.getByRole('columnheader').allInnerTexts()).findIndex((text) => text.trim() === '步驟');
+  expect(column, '找不到「步驟」欄').toBeGreaterThanOrEqual(0);
+  const texts: string[] = [];
+  for (const row of await rows().all()) texts.push((await row.getByRole('cell').nth(column).innerText()).trim());
   const rank = (text: string) => (/^等.+生效$/.test(text) ? STEP_ORDER.indexOf('準備合約與文件') : STEP_ORDER.indexOf(text));
   expect(texts.length).toBe(10);
   texts.forEach((text, i) => {
@@ -88,8 +122,7 @@ test('案件列表：檢視、排序、換頁、顯示欄位', async () => {
 test('案件列表：點一列到那一筆的詳情，麵包屑回列表；「新增案件」開對話框，側欄留在原型', async () => {
   await open();
   const title = (await rows().first().getByRole('link').first().textContent()) ?? '';
-  await rows().first().getByRole('link').first().click();
-  await expect(page).toHaveURL(new RegExp(`${CASES}/case-\\d+$`));
+  await clickToUrl(page, rows().first().getByRole('link').first(), new RegExp(`${CASES}/case-\\d+$`));
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await expect(page.getByRole('region', { name: '下一步' })).toBeVisible();
   await page.getByRole('navigation', { name: '目前位置' }).getByRole('link', { name: '案件' }).click();
@@ -112,8 +145,7 @@ test('案件列表：點一列到那一筆的詳情，麵包屑回列表；「�
 test('案件列表：從標示列切換五種狀況', async () => {
   await open();
   const pick = (name: string) => page.getByRole('radio', { name }).click();
-  await pick('沒有資料');
-  await expect(page.getByText('沒有進行中的案件')).toBeVisible();
+  await clickUntil(page.getByRole('radio', { name: '沒有資料' }), page.getByText('沒有進行中的案件'));
   await pick('資料很多');
   await expect(footer()).toContainText('共 168 筆');
   await pick('載入中');
@@ -173,7 +205,7 @@ const situationGroup = () => page.getByRole('radiogroup', { name: '切換要看�
 test('案件詳情：從標示列切換九種案件狀態，狀態標籤與下一步跟著改', async () => {
   await open(DETAIL);
   for (const [label, headline] of STATE_NEXT_STEPS) {
-    await stateGroup().getByRole('radio', { name: label }).click();
+    await clickUntil(stateGroup().getByRole('radio', { name: label }), stateGroup().getByRole('radio', { name: label, checked: true }));
     await expect(stateGroup().getByRole('radio', { name: label })).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('[data-slot="page-heading"] [data-slot="badge"]')).toHaveText(label);
     await expect(nextStep().getByRole('heading', { level: 2 })).toHaveText(headline);
@@ -188,8 +220,7 @@ test('案件詳情：前提案件寫出是否已生效，連到那一件', async
   await expect(page.getByRole('region', { name: '前提案件' })).toContainText('尚未生效');
   // 被前提擋住的草稿，下一步寫等哪一件生效
   await expect(nextStep().getByRole('heading', { level: 2 })).toHaveText('等包租案件生效');
-  await page.getByRole('region', { name: '前提案件' }).getByRole('link', { name: '包租案件' }).click();
-  await expect(page).toHaveURL(new RegExp(`${CASES}/case-3$`));
+  await clickToUrl(page, page.getByRole('region', { name: '前提案件' }).getByRole('link', { name: '包租案件' }), new RegExp(`${CASES}/case-3$`));
   await expect(page.getByRole('region', { name: '到簽約的文件項目' })).toBeVisible();
 });
 
@@ -197,8 +228,8 @@ test('案件詳情：送簽與放棄案件都先再次確認，確認後只顯�
   await open(`${CASES}/case-23`);
   // 主要動作在頁首右端，整頁只有一個
   await expect(page.locator('[data-slot="page-actions"]').getByRole('button')).toHaveText(['送簽']);
-  await page.getByRole('button', { name: '送簽' }).click();
   const dialog = page.getByRole('alertdialog');
+  await clickUntil(page.getByRole('button', { name: '送簽' }), dialog);
   await expect(dialog).toContainText('送簽後合約內容不能再修改');
   await dialog.getByRole('button', { name: '取消' }).click();
   await expect(dialog).toHaveCount(0);
@@ -230,7 +261,7 @@ test('案件詳情：頁籤照案件狀態顯示，下一步帶到對應的頁�
   await open(`${CASES}/case-10`);
   await expect(page.getByRole('tab', { name: '點交與修繕' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('「點交與修繕」的內容尚未製作。')).toBeVisible();
-  await page.getByRole('tab', { name: '概況' }).click();
+  await clickUntil(page.getByRole('tab', { name: '概況' }), page.getByRole('tab', { name: '概況', selected: true }));
   await expect(page.getByRole('region', { name: '到簽約的文件項目' })).toBeVisible();
   await nextStep().getByRole('link', { name: '前往「點交與修繕」' }).click();
   await expect(page).toHaveURL(/tab=handover/);
@@ -252,7 +283,7 @@ test('案件詳情：頁籤照案件狀態顯示，下一步帶到對應的頁�
 test('案件詳情：從標示列切換七種狀況', async () => {
   await open(DETAIL);
   const pick = (name: string) => situationGroup().getByRole('radio', { name }).click();
-  await pick('欄位沒有值');
+  await clickUntil(situationGroup().getByRole('radio', { name: '欄位沒有值' }), situationGroup().getByRole('radio', { name: '欄位沒有值', checked: true }));
   await expect(page.locator('[data-slot="detail-facts"]')).toContainText('—');
   // 沒有成員時案件成員整區不顯示，和正式頁 CaseMembers 相同
   await expect(page.getByRole('region', { name: '案件成員', exact: true })).toHaveCount(0);
@@ -301,7 +332,7 @@ test('案件詳情：九種案件狀態的那一筆都不破版、無障礙檢�
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(DETAIL);
   for (const [label] of STATE_NEXT_STEPS) {
-    await stateGroup().getByRole('radio', { name: label }).click();
+    await clickUntil(stateGroup().getByRole('radio', { name: label }), stateGroup().getByRole('radio', { name: label, checked: true }));
     await expect(page.locator('[data-slot="page-heading"] [data-slot="badge"]')).toHaveText(label);
     expect.soft((await overflowAt()).page, `${label}：整頁橫向捲動`).toBeLessThanOrEqual(0);
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
@@ -317,8 +348,32 @@ const submitForm = () => page.getByRole('button', { name: '送出登錄申請' }
 const formStates = () => page.getByRole('radiogroup', { name: '切換要看的狀況' });
 /** 點開選單、點選項。選單的選項是 Radix 放在 body 底下的清單，不在欄位裡。 */
 const choose = async (label: string, option: string | RegExp) => {
-  await page.getByRole('combobox', { name: label }).click();
+  await clickUntil(page.getByRole('combobox', { name: label }), page.getByRole('option', { name: option }));
   await page.getByRole('option', { name: option }).click();
+};
+/** 登錄物件的每個欄位：角色與名稱，照畫面上的順序。aria-invalid 與說明文字都從這裡取，不靠 DOM 結構。 */
+const PROPERTY_FIELDS = [
+  ['textbox', '物件名稱'],
+  ['textbox', '完整地址'],
+  ['combobox', '型態'],
+  ['spinbutton', '坪數'],
+  ['spinbutton', '預設租金（元/月）'],
+  ['textbox', '備註'],
+  ['combobox', '縣市'],
+  ['combobox', '鄉鎮市區'],
+  ['combobox', '段小段'],
+  ['textbox', '建號'],
+  ['textbox', '分號'],
+  ['spinbutton', '緯度（選填）'],
+  ['spinbutton', '經度（選填）'],
+] as const;
+const propertyField = (role: (typeof PROPERTY_FIELDS)[number][0], name: string) => page.getByRole(role, { name, exact: name === '建號' || name === '分號' });
+/** 只有這些欄位標成無效（aria-invalid），其他都不是。 */
+const expectInvalidOnly = async (labels: readonly string[]) => {
+  for (const [role, name] of PROPERTY_FIELDS) {
+    if (labels.includes(name)) await expect(propertyField(role, name), `${name} 要標成無效`).toHaveAttribute('aria-invalid', 'true');
+    else await expect(propertyField(role, name), `${name} 不該標成無效`).not.toHaveAttribute('aria-invalid', 'true');
+  }
 };
 /** 用鍵盤選：Enter 打開、↓ 移到那個選項（最多 10 下）、Enter 選。 */
 const pickByKeyboard = async (option: string | RegExp) => {
@@ -338,29 +393,44 @@ const fillForm = async () => {
   await choose('縣市', '臺北市');
   await choose('鄉鎮市區', '大安區');
   await choose('段小段', /金華 二/);
-  await page.getByLabel('建號', { exact: true }).fill('1234');
+  await propertyField('textbox', '建號').fill('1234');
 };
-const REQUIRED_MESSAGES = ['請輸入名稱', '請輸入地址', '請選縣市', '請選鄉鎮市區', '請選段小段', '請填建號'];
+/** 必填的欄位與它們沒填時的訊息，照畫面上的順序。 */
+const REQUIRED_FIELDS = [
+  ['textbox', '物件名稱', '請輸入名稱'],
+  ['textbox', '完整地址', '請輸入地址'],
+  ['combobox', '縣市', '請選縣市'],
+  ['combobox', '鄉鎮市區', '請選鄉鎮市區'],
+  ['combobox', '段小段', '請選段小段'],
+  ['textbox', '建號', '請填建號'],
+] as const;
+const REQUIRED_LABELS: readonly string[] = REQUIRED_FIELDS.map(([, name]) => name);
 
 test('登錄物件：空白送出時指出缺哪幾欄，錯誤關聯到欄位，焦點移到第一個錯的欄位', async () => {
   await open(FORM);
   await expect(page.getByRole('heading', { level: 1, name: '登錄物件' })).toBeVisible();
-  await submitForm().click();
-  const invalid = page.locator('[aria-invalid="true"]');
-  await expect(invalid).toHaveCount(6);
-  await expect(page.getByLabel('物件名稱')).toBeFocused();
-  const described = await invalid.evaluateAll((els) => els.map((el) => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ')));
-  expect(described.map((text) => REQUIRED_MESSAGES.filter((m) => text.includes(m)).join())).toEqual(REQUIRED_MESSAGES);
+  await clickUntil(submitForm(), page.getByText('請輸入名稱', { exact: true }));
+  await expectInvalidOnly(REQUIRED_LABELS);
+  await expect(propertyField('textbox', '物件名稱')).toBeFocused();
+  // 錯誤用 aria-describedby 關聯到欄位：每個必填欄位的說明文字是它自己的訊息
+  for (const [role, name, message] of REQUIRED_FIELDS) await expect(propertyField(role, name)).toHaveAccessibleDescription(new RegExp(message));
+  // 必填的欄位看得出必填（aria-required）；選填的不是
+  for (const [role, name] of PROPERTY_FIELDS) {
+    if (REQUIRED_LABELS.includes(name)) await expect(propertyField(role, name), `${name} 要標成必填`).toHaveAttribute('aria-required', 'true');
+    else await expect(propertyField(role, name), `${name} 不是必填`).not.toHaveAttribute('aria-required', 'true');
+  }
   // 寫了名稱之後離開那一欄，那一欄的錯誤馬上消失；其他欄位的錯誤還在
-  await page.getByLabel('物件名稱').fill('大安區溫馨兩房');
-  await page.getByLabel('完整地址').focus();
-  await expect(invalid).toHaveCount(5);
+  await propertyField('textbox', '物件名稱').fill('大安區溫馨兩房');
+  await propertyField('textbox', '完整地址').focus();
+  await expectInvalidOnly(REQUIRED_LABELS.filter((name) => name !== '物件名稱'));
+  await expect(propertyField('textbox', '物件名稱')).not.toHaveAccessibleDescription(/請輸入名稱/);
+  expectNoWrites();
 });
 
 test('登錄物件：選單打開時不提早顯示「請選縣市」，關上之後離開才檢查（Radix Select 的 blur）', async () => {
   await open(FORM);
   const city = page.getByRole('combobox', { name: '縣市' });
-  await city.click();
+  await clickUntil(city, page.getByRole('listbox'));
   await expect(page.getByRole('listbox')).toBeVisible();
   await expect(page.getByText('請選縣市', { exact: true })).toHaveCount(0);
   await page.getByRole('option', { name: '臺北市' }).click();
@@ -368,7 +438,7 @@ test('登錄物件：選單打開時不提早顯示「請選縣市」，關上�
   await expect(page.getByText('請選縣市', { exact: true })).toHaveCount(0);
   // 鄉鎮市區：打開又不選就關上。焦點回到欄位，還沒離開，所以還沒有錯誤；按 Tab 離開才檢查
   const town = page.getByRole('combobox', { name: '鄉鎮市區' });
-  await town.click();
+  await clickUntil(town, page.getByRole('listbox'));
   await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
@@ -405,6 +475,8 @@ test('登錄物件：填完送出，送出中按鈕停用並顯示進行中，�
   await expect(page.getByText('登錄申請頁尚未製作')).toBeVisible();
   // 送出成功後換頁不會再問「確定離開」
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(beforeUnloads, '送出成功後換頁不該再有離開前的確認').toEqual([]);
+  expectNoWrites();
 });
 
 test('登錄物件：只用鍵盤填完並送出', async () => {
@@ -431,33 +503,58 @@ test('登錄物件：只用鍵盤填完並送出', async () => {
   await pick(); // 鄉鎮市區：第一個
   await pick(); // 段小段：第一個
   await type('1234');
-  await expect(page.getByLabel('建號', { exact: true })).toHaveValue('1234');
+  await expect(propertyField('textbox', '建號')).toHaveValue('1234');
   for (let i = 0; i < 3; i++) await page.keyboard.press('Tab'); // 分號、緯度、經度：不填
   await expect(submitForm()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/prototypes\/registrations\/prototype-registration$/);
+  expectNoWrites();
 });
 
-test('登錄物件：送出失敗時保留已填的內容並顯示原因，可以再送', async () => {
+// 假的伺服端回後端的原文（parsePropertyCreateInput 的一句，prototype-property-new.test.ts 檢查兩者相同），畫面照正式頁顯示那一句，不是通用的「儲存失敗」
+const SERVER_REASON = '名稱與地址為必填';
+const failureNote = () => page.getByRole('note').filter({ hasText: SERVER_REASON });
+
+test('登錄物件：送出失敗時保留已填的內容並顯示後端的原因，焦點移到原因，可以再送', async () => {
   await open(`${FORM}?state=failed`);
   await expect(page.getByLabel('物件名稱')).toHaveValue('大安區溫馨兩房');
-  await expect(page.getByText('儲存失敗', { exact: true })).toBeVisible();
-  await submitForm().click();
+  await expect(failureNote()).toBeVisible();
+  await expect(page.getByText('儲存失敗', { exact: true })).toHaveCount(0);
+  await clickUntil(submitForm(), page.getByRole('button', { name: '送出登錄申請', disabled: true }));
   await expect(submitForm()).toBeDisabled();
-  await expect(page.getByText('儲存失敗', { exact: true })).toBeVisible();
+  await expect(failureNote()).toBeVisible();
   await expect(submitForm()).toBeEnabled();
+  // 送出中按鈕停用，焦點會掉到 body；失敗後焦點要有去處：移到顯示原因的那一則
+  await expect(failureNote()).toBeFocused();
   await expect(page).toHaveURL(new RegExp(`${FORM}\\?state=failed$`));
   await expect(page.getByLabel('物件名稱')).toHaveValue('大安區溫馨兩房');
   await expect(page.getByLabel('完整地址')).toHaveValue('臺北市大安區金華街 120 號 3 樓');
-  await expect(page.getByLabel('建號', { exact: true })).toHaveValue('1234');
+  await expect(propertyField('textbox', '建號')).toHaveValue('1234');
+  expectNoWrites();
+});
+
+test('登錄物件：改過內容後重新整理，瀏覽器先問要不要離開；沒改過就不問', async () => {
+  await open(FORM);
+  // 沒改內容：重新整理不問
+  await page.reload();
+  expect(beforeUnloads).toEqual([]);
+  // 改了內容：要有使用者的操作（點進欄位、打字）瀏覽器才會問
+  const name = page.getByLabel('物件名稱');
+  await name.click();
+  await name.pressSequentially('測試');
+  await expect(name).toHaveValue('測試');
+  await page.reload();
+  expect(beforeUnloads.length, '改過內容後重新整理沒有出現離開前的確認').toBe(1);
+  // 重新整理後是乾淨的表單，沒有未送出的內容
+  await expect(page.getByLabel('物件名稱')).toHaveValue('');
 });
 
 test('登錄物件：有改過的內容再離開會先確認（站內連結攔得到），沒改時不問', async () => {
   await open(FORM);
   await page.getByLabel('物件名稱').fill('測試');
   // 側欄的連結是 next/link：document 的 capture 監聽要攔得到
-  await page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '案件' }).click();
   const dialog = page.getByRole('alertdialog');
+  await clickUntil(page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '案件' }), dialog);
   await expect(dialog).toContainText('填寫的內容還沒有送出');
   await expect(page).toHaveURL(new RegExp(`${FORM}$`));
   await dialog.getByRole('button', { name: '繼續填寫' }).click();
@@ -487,19 +584,19 @@ test('登錄物件：有改過的內容再離開會先確認（站內連結攔�
 test('登錄物件：從標示列切換五種狀況', async () => {
   await open(FORM);
   const pick = (name: string) => formStates().getByRole('radio', { name }).click();
-  await pick('欄位錯誤');
-  await expect(page.locator('[aria-invalid="true"]')).toHaveCount(6);
+  await clickUntil(formStates().getByRole('radio', { name: '欄位錯誤' }), formStates().getByRole('radio', { name: '欄位錯誤', checked: true }));
+  await expectInvalidOnly(REQUIRED_LABELS);
   await pick('送出中');
   await expect(submitForm()).toBeDisabled();
   await expect(submitForm()).toHaveAttribute('aria-busy', 'true');
   await pick('送出失敗');
-  await expect(page.getByText('儲存失敗', { exact: true })).toBeVisible();
+  await expect(failureNote()).toBeVisible();
   await expect(page.getByLabel('物件名稱')).toHaveValue('大安區溫馨兩房');
   await pick('沒有權限');
   await expect(page.getByText('目前的身分沒有登錄物件的權限。請從左上角切換身分，或回到不動產。')).toBeVisible();
   await expect(page.getByRole('form')).toHaveCount(0);
   await pick('一般');
-  await expect(page.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expectInvalidOnly([]);
   await expect(page.getByLabel('物件名稱')).toHaveValue('');
   await expect(submitForm()).toBeEnabled();
 });
@@ -524,21 +621,33 @@ for (const state of FORM_SITUATIONS) {
 const dialog = () => page.getByRole('dialog', { name: '新增案件' });
 const createStates = () => page.getByRole('radiogroup', { name: '切換新增案件的狀況' });
 const chooseIn = async (label: string, option: string | RegExp) => {
-  await dialog().getByRole('combobox', { name: label }).click();
+  await clickUntil(dialog().getByRole('combobox', { name: label }), page.getByRole('option', { name: option }));
   await page.getByRole('option', { name: option }).click();
 };
 const openDialog = async () => {
   await open();
-  await page.getByRole('button', { name: '新增案件' }).click();
-  await expect(dialog()).toBeVisible();
+  await clickUntil(page.getByRole('button', { name: '新增案件' }), dialog());
 };
 
 test('新增案件：被擋下的組合寫出原因並停用送出；可以辦的組合送出後到案件詳情原型', async () => {
   await openDialog();
-  // 還沒選資產：不能送
-  await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeDisabled();
-  // 沒有核對的資產
+  // 還沒選資產：送出鈕可以按（不用停用代替驗證，F10），按下後資產欄位顯示錯誤、錯誤關聯到欄位、焦點移到資產欄位，對話框不關
+  const assetField = dialog().getByRole('combobox', { name: '資產' });
+  await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeEnabled();
+  await expect(assetField).not.toHaveAttribute('aria-invalid', 'true');
+  await dialog().getByRole('button', { name: '新增租賃案件' }).click();
+  await expect(assetField).toHaveAttribute('aria-invalid', 'true');
+  await expect(assetField).toHaveAttribute('aria-required', 'true');
+  await expect(assetField).toHaveAccessibleDescription(/請選資產/);
+  await expect(dialog().getByText('請選資產', { exact: true })).toBeVisible();
+  await expect(assetField).toBeFocused();
+  await expect(dialog()).toBeVisible();
+  expectNoWrites();
+  // 選了資產之後錯誤消失
   await chooseIn('資產', '長安東路一段 18 號 6 樓（尚未核對）');
+  await expect(assetField).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog().getByText('請選資產', { exact: true })).toHaveCount(0);
+  // 沒有核對的資產（已知會被擋下，維持停用，原因寫在按鈕上方）
   await expect(dialog().getByRole('alert')).toContainText('物件尚未通過平台的文件核對');
   await expect(dialog().getByRole('link', { name: '查看物件的核對狀態' })).toBeVisible();
   await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeDisabled();
@@ -563,6 +672,7 @@ test('新增案件：被擋下的組合寫出原因並停用送出；可以辦�
   await expect(page).toHaveURL(new RegExp(`${CASES}/case-13$`));
   await expect(page.getByRole('heading', { level: 1, name: '新竹市東區光復路二段 101 號 11 樓' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  expectNoWrites();
 });
 
 test('新增案件：來源申請有兩份時多一個欄位；關掉再開是乾淨的', async () => {
@@ -598,27 +708,30 @@ test('新增案件：只用鍵盤填完並送出', async () => {
   await expect(dialog().getByRole('button', { name: '新增委託管理案件' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`${CASES}/case-13$`));
+  expectNoWrites();
 });
 
 test('新增案件：從標示列切換五種狀況', async () => {
   const pick = async (name: string) => {
     await open();
-    await createStates().getByRole('radio', { name }).click();
-    await expect(dialog()).toBeVisible();
+    await clickUntil(createStates().getByRole('radio', { name }), dialog());
   };
   await pick('一般');
   await expect(dialog().getByRole('alert')).toHaveCount(0);
-  await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeDisabled();
+  // 還沒選資產：送出鈕可以按，錯誤等按下送出才出現
+  await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeEnabled();
   await pick('欄位錯誤');
   await expect(dialog().getByRole('alert')).toContainText('物件尚未通過平台的文件核對');
   await pick('送出中');
   await expect(dialog().getByRole('button', { name: '新增中' })).toBeDisabled();
   await pick('送出失敗');
   await expect(dialog().getByRole('alert')).toContainText('網路連線失敗，請檢查連線後再試');
-  // 再送一次也失敗：留在對話框，已選的內容還在
+  // 再送一次也失敗：留在對話框，已選的內容還在，焦點移到顯示原因的那一則（送出中按鈕停用，焦點會掉到 body）
   await dialog().getByRole('button', { name: '新增租賃案件' }).click();
   await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeEnabled();
   await expect(dialog().getByRole('alert')).toContainText('網路連線失敗，請檢查連線後再試');
+  await expect(dialog().getByRole('alert')).toBeFocused();
+  expectNoWrites();
   await expect(dialog().getByRole('combobox', { name: '資產' })).toContainText('林森北路 380 號 12 樓');
   await pick('沒有權限');
   await expect(dialog().getByRole('alert')).toContainText('你的角色是唯讀，沒有新增案件的權限。');
