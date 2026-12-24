@@ -1,8 +1,9 @@
 import { upgradedTemplateBinding } from '../clause-library';
 import { leaseTermDays } from '../lease-family-terms';
 import { renewalSourceTermEnd } from '../case-store/renewal';
+import { dbNow } from '../pg/clock';
 import type { OrgTx } from '../pg/with-tx';
-import { REVIEW_DELIVERY_FIELD_KEYS, taipeiDateOf } from '../review-period';
+import { isCalendarDate, REVIEW_DELIVERY_FIELD_KEYS, taipeiDateOf } from '../review-period';
 import type { Contract, ContractFields, LeaseContractFields } from '../types';
 import { fieldsForCopy } from './tenant-email';
 
@@ -38,17 +39,14 @@ export const RENEWAL_NOT_CARRIED_KEYS: readonly string[] = [
   ...REVIEW_DELIVERY_FIELD_KEYS,
 ];
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-function parseDate(date: string): { y: number; m: number; d: number } | null {
-  const match = ISO_DATE.exec(date);
-  if (!match) return null;
-  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const check = new Date(Date.UTC(y, m - 1, d));
-  return check.getUTCFullYear() === y && check.getUTCMonth() === m - 1 && check.getUTCDate() === d ? { y, m, d } : null;
-}
-
 const formatDate = (date: Date): string => date.toISOString().slice(0, 10);
+
+/** 拆 YYYY-MM-DD。日期的有效性判斷共用 review-period.ts 的 isCalendarDate，不另寫一份。 */
+function parseDate(date: string): { y: number; m: number; d: number } | null {
+  if (!isCalendarDate(date)) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  return { y, m, d };
+}
 
 function addDays(date: string, days: number): string {
   const p = parseDate(date);
@@ -56,39 +54,56 @@ function addDays(date: string, days: number): string {
   return formatDate(new Date(Date.UTC(p.y, p.m - 1, p.d + days)));
 }
 
-/** 加月份。目標月份沒有該日時取當月最後一天（8/31 加 6 個月是 2/28）。 */
-function addMonths(date: string, months: number): string {
-  const p = parseDate(date);
-  if (!p) throw new RangeError(`日期格式必須是有效的 YYYY-MM-DD：${date}`);
+/**
+ * 以月定期間的末日，民法第 121 條第 2 項：以最後之月與起算日相當日之前一日為末日；最後之月沒有相當日時，以該月的月底為末日。
+ * 起日加 N 個月：該月有相當日時，末日是相當日的前一日（1 月 1 日起 12 個月，末日 12 月 31 日）；沒有相當日時，末日是該月月底
+ * （8 月 31 日起 6 個月，末日是隔年 2 月 28 日；閏年是 2 月 29 日）。
+ * 整月的判斷與新迄日的計算都用這個函式，兩邊不會不一致。
+ */
+function monthsTermEnd(startDate: string, months: number): string {
+  const p = parseDate(startDate);
+  if (!p) throw new RangeError(`日期格式必須是有效的 YYYY-MM-DD：${startDate}`);
   const total = p.y * 12 + (p.m - 1) + months;
   const y = Math.floor(total / 12);
   const m = (total % 12) + 1;
-  return formatDate(new Date(Date.UTC(y, m - 1, Math.min(p.d, new Date(Date.UTC(y, m, 0)).getUTCDate()))));
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  if (p.d > lastDay) return formatDate(new Date(Date.UTC(y, m - 1, lastDay)));
+  return addDays(formatDate(new Date(Date.UTC(y, m - 1, p.d))), -1);
+}
+
+/** 上一份的租期是整月數時回月數，否則回 null。末日隨月數嚴格遞增，所以最多一個月數符合。 */
+function wholeMonthsOf(startDate: string, endDate: string): number | null {
+  const start = parseDate(startDate)!;
+  const end = parseDate(endDate)!;
+  const diff = end.y * 12 + end.m - (start.y * 12 + start.m);
+  for (const months of [diff, diff + 1]) {
+    if (months > 0 && monthsTermEnd(startDate, months) === endDate) return months;
+  }
+  return null;
 }
 
 /**
  * 續約的預設租期：起日是上一份迄日的次日。上一份是整月數時，迄日取相同的月數；不是整月時取相同的天數（含起迄日）。
- * 整月的判斷：上一份起日加 N 個月，剛好是迄日的次日（1 月 1 日到 12 月 31 日是 12 個月；1 月 31 日到 2 月 27 日是 1 個月）。
+ * 整月的判斷與迄日的計算照民法第 121 條第 2 項，見 monthsTermEnd（8 月 31 日到隔年 2 月 28 日是 6 個月，新約是 3 月 1 日到 8 月 31 日）。
  * 上一份的起迄日不是有效日期或迄日早於起日時回 null，草稿的租期留空，由屋主自己填。
  */
 export function renewalDefaultTerm(previous: { startDate: string; endDate: string }): { startDate: string; endDate: string } | null {
-  const start = parseDate(previous.startDate);
-  const end = parseDate(previous.endDate);
-  if (!start || !end || previous.endDate < previous.startDate) return null;
+  if (!parseDate(previous.startDate) || !parseDate(previous.endDate) || previous.endDate < previous.startDate) return null;
   const startDate = addDays(previous.endDate, 1);
-  const months = parseDate(startDate)!.y * 12 + parseDate(startDate)!.m - (start.y * 12 + start.m);
-  if (months > 0 && addMonths(previous.startDate, months) === startDate) return { startDate, endDate: addDays(addMonths(startDate, months), -1) };
+  const months = wholeMonthsOf(previous.startDate, previous.endDate);
+  if (months !== null) return { startDate, endDate: monthsTermEnd(startDate, months) };
   const days = leaseTermDays(previous.startDate, previous.endDate)!;
   return { startDate, endDate: addDays(startDate, days - 1) };
 }
 
 /**
- * 到期前建立的續約草稿，起日固定是來源案件迄日的次日，屋主不得改（#1471「定案：續約的起租日」）。
- * 回鎖定的起日；到期後才建立（建立日晚於迄日）或來源案件沒有迄日時回 null，起日得改。迄日當天建立算到期前。
+ * 續約的起日鎖：存檔當天（台灣日期）不晚於來源案件的租期迄日（到期前簽）時，起日固定是迄日的次日，屋主不得改（#1471「定案：續約的起租日」）。
+ * 回鎖定的起日；存檔當天已經超過迄日（到期後才補簽），或來源案件沒有迄日時回 null，起日得改。迄日當天存檔算到期前。
+ * 用存檔當天判斷，不用草稿的建立日：到期前建立、到期後才處理的草稿起日得改，被拒簽後複製的草稿也照存檔當天判斷。
  * 上限（到期後補簽的起租日可選到送簽後幾日）是 #1475 送簽前檢查的事，這裡不處理。
  */
-export function renewalStartLocked(createdOn: string, sourceTermEnd: string | null): string | null {
-  if (!sourceTermEnd || !parseDate(sourceTermEnd) || createdOn > sourceTermEnd) return null;
+export function renewalStartLocked(savedOn: string, sourceTermEnd: string | null): string | null {
+  if (!sourceTermEnd || !parseDate(sourceTermEnd) || savedOn > sourceTermEnd) return null;
   return addDays(sourceTermEnd, 1);
 }
 
@@ -116,10 +131,10 @@ export async function renewalFieldsFrom(tx: OrgTx, source: { caseId: string; con
 }
 
 /**
- * 這份草稿所在的案件是續約案件，而且草稿是到期前建立的：回鎖定的起日，存檔時起日一律改回它。其他情形回 null（起日得改）。
- * 到期前或後以草稿的建立日（台灣日期）對來源案件的租期迄日判斷，不另存旗標。
+ * 這份草稿所在的案件是續約案件，而且存檔當天不晚於來源案件的租期迄日：回鎖定的起日，存檔時起日一律改回它。其他情形回 null（起日得改）。
+ * 存檔當天是資料庫的現在（dbNow）換成台灣日期，不用草稿的建立日，也不另存旗標。
  */
-export async function lockedRenewalStart(tx: OrgTx, caseId: string, createdAt: Date | string): Promise<string | null> {
+export async function lockedRenewalStart(tx: OrgTx, caseId: string): Promise<string | null> {
   const termEnd = await renewalSourceTermEnd(tx, caseId);
-  return termEnd === undefined ? null : renewalStartLocked(taipeiDateOf(new Date(createdAt)), termEnd);
+  return termEnd === undefined ? null : renewalStartLocked(taipeiDateOf(await dbNow(tx)), termEnd);
 }

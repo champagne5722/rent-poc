@@ -20,7 +20,7 @@ import { Unauthenticated, toDbContext } from '@/lib/request-context';
 //   409 `renewal_exists`：來源案件已有進行中的續約案件（狀態不是已放棄，也不是已結案）。續約案件被放棄或結案之後，得再續約。
 //   409 `property_not_verified` 與物件已封存：沿用建立案件既有的擋下與原因碼。
 // 被擋下時沒有任何寫入。同一件來源案件的兩個請求同時到達時，寫入前先鎖住來源案件，只有一個成功。
-// 來源案件與來源契約不改寫。這一張的草稿是一般新草稿的內容，帶入上一份契約的值由 #1474 做。
+// 來源案件與來源契約不改寫。草稿以新草稿為底，再帶入上一份合約的值（#1474，renewal-draft.ts）；起日在存檔當天不晚於來源案件迄日時由伺服端鎖定。
 export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
   const sourceCaseId = await caseIdOf(params);
   if (!sourceCaseId) return caseNotFound();

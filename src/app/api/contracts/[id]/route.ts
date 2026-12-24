@@ -163,9 +163,9 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
         locked.masterLeaseEnd = stored.masterLeaseEnd;
       }
     }
-    // 到期前建立的續約草稿，起日固定是來源案件迄日的次日（#1474）：請求裡的起日一律改回。到期後建立的草稿起日得改
+    // 續約草稿在存檔當天（台灣日期）不晚於來源案件的租期迄日時，起日固定是迄日的次日（#1474）：請求裡的起日一律改回。存檔當天已超過迄日時起日得改
     if (contract.contract_type === 'lease' && caseId !== null) {
-      const lockedStart = await lockedRenewalStart(tx, caseId, contract.created_at);
+      const lockedStart = await lockedRenewalStart(tx, caseId);
       if (lockedStart) (fields as { startDate?: string }).startDate = lockedStart;
     }
     // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入

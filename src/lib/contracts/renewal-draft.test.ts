@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OPTIONAL_CLAUSES } from '../clause-library';
 import type { LeaseContractFields } from '../types';
 import { carryOverRenewalFields, renewalDefaultTerm, renewalStartLocked, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
 
@@ -12,7 +13,12 @@ describe('renewalDefaultTerm：租期接在上一份之後', () => {
     ['整月：1 個月', '2026-02-01', '2026-02-28', '2026-03-01', '2026-03-31'],
     ['整月：跨閏年，上一份含 2 月 29 日', '2027-03-01', '2028-02-29', '2028-03-01', '2029-02-28'],
     ['整月：新約跨閏年', '2027-09-01', '2028-08-31', '2028-09-01', '2029-08-31'],
-    ['整月：月底起算，新約的月份比較短', '2026-01-31', '2026-02-27', '2026-02-28', '2026-03-27'],
+    // 民法第 121 條第 2 項：最後之月沒有相當日時，以該月月底為末日
+    ['整月：8 月 31 日起 6 個月，末日是 2 月月底', '2026-08-31', '2027-02-28', '2027-03-01', '2027-08-31'],
+    ['整月：1 月 31 日起 1 個月，末日是 2 月月底', '2026-01-31', '2026-02-28', '2026-03-01', '2026-03-31'],
+    ['整月：閏日起算 1 年，末日是隔年 2 月月底', '2028-02-29', '2029-02-28', '2029-03-01', '2030-02-28'],
+    ['整月：閏年 2 月底的末日是 2 月 29 日', '2027-08-31', '2028-02-29', '2028-03-01', '2028-08-31'],
+    ['非整月：1 月 31 日到 2 月 27 日是 28 天，不是 1 個月', '2026-01-31', '2026-02-27', '2026-02-28', '2026-03-27'],
     ['非整月：45 天', '2026-01-01', '2026-02-14', '2026-02-15', '2026-03-31'],
     ['非整月：跨閏年的天數照算', '2027-12-15', '2028-03-10', '2028-03-11', '2028-06-05'],
     ['非整月：40 天', '2026-06-01', '2026-07-10', '2026-07-11', '2026-08-19'],
@@ -30,16 +36,17 @@ describe('renewalDefaultTerm：租期接在上一份之後', () => {
   });
 });
 
-describe('renewalStartLocked：到期前建立的草稿鎖起日', () => {
-  it('建立日在來源案件迄日當天或之前：鎖住，起日是迄日的次日', () => {
+describe('renewalStartLocked：存檔當天不晚於來源案件迄日才鎖起日', () => {
+  it('存檔當天在迄日當天或之前（到期前簽）：鎖住，起日是迄日的次日', () => {
     expect(renewalStartLocked('2026-12-30', '2026-12-31')).toBe('2027-01-01');
     expect(renewalStartLocked('2026-12-31', '2026-12-31')).toBe('2027-01-01');
   });
-  it('建立日在迄日之後：不鎖', () => {
+  it('存檔當天在迄日之後（到期後才補簽）：不鎖', () => {
     expect(renewalStartLocked('2027-01-01', '2026-12-31')).toBeNull();
   });
-  it('來源案件沒有迄日：不鎖', () => {
+  it('來源案件沒有迄日、迄日不是有效日期：不鎖', () => {
     expect(renewalStartLocked('2026-12-30', null)).toBeNull();
+    expect(renewalStartLocked('2026-12-30', '2026-02-30')).toBeNull();
   });
 });
 
@@ -142,5 +149,36 @@ describe('carryOverRenewalFields：以新草稿為底，蓋上上一份的值', 
     for (const key of ['landlordName', 'landlordEmail', 'propertyName', 'propertyAddress', 'propertyType', 'propertySize', 'rightsScope', 'equipmentAnnex', 'startDate', 'endDate', 'reviewDeliveredOn']) {
       expect(RENEWAL_NOT_CARRIED_KEYS).toContain(key);
     }
+  });
+});
+
+describe('carryOverRenewalFields：選用條款', () => {
+  const pet = OPTIONAL_CLAUSES.find((c) => c.id === 'pet')!;
+  const utilities = OPTIONAL_CLAUSES.find((c) => c.id === 'utilities')!;
+  // 上一份勾了平台的兩條：寵物（快照是舊版）、費用（快照是最新版），另有一條平台已經下架的條款
+  const oldPet = { ...pet, version: pet.version - 1, body: '舊版的寵物條文（甲方、乙方）' };
+  const retired = { id: 'retired-by-platform', title: '已下架的條款', body: '平台已經沒有這一條', version: 1 };
+  const result = carryOverRenewalFields({ ...base, clauses: [] }, { ...previous, clauses: [oldPet, { ...utilities }, retired] } as LeaseContractFields);
+
+  it('草稿的條款編號和上一份相同，順序也相同', () => {
+    expect(result.clauses?.map((c) => c.id)).toEqual(['pet', 'utilities', 'retired-by-platform']);
+  });
+
+  it('條文取平台最新版，不是上一份存的舊快照', () => {
+    const clauses = result.clauses!;
+    expect(clauses[0]).toEqual({ ...pet });
+    expect(clauses[0].body).not.toContain('舊版');
+    expect(clauses[0].version).toBe(pet.version);
+    expect(clauses[1]).toEqual({ ...utilities });
+  });
+
+  it('平台已下架的條款原樣保留', () => {
+    expect(result.clauses![2]).toEqual(retired);
+  });
+
+  it('上一份沒有條款快照（舊合約）時，草稿的條款維持新草稿的值', () => {
+    const noClauses = { ...previous } as Record<string, unknown>;
+    delete noClauses.clauses;
+    expect(carryOverRenewalFields({ ...base, clauses: [] }, noClauses as unknown as LeaseContractFields).clauses).toEqual([]);
   });
 });
