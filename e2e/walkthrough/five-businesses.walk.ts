@@ -26,8 +26,9 @@ import {
 import { visit } from '../helpers/ui';
 import {
   backToDocument, chooseOnline, expectAssigned, expectOldReviewDateBlocked, expectReviewCleared, expectSendable, fillConditionAnnex, fillFields, fillRepairAnnex, finishDraft, openEditor, pickAll, pickEntityOnly,
-  placeSignatureBoxes, recordReviewDate, unitEntries, type FieldEntry,
+  placeSignatureBoxes, recordReviewDate, type FieldEntry,
 } from './draft-ui';
+import { caseOfContract, caseState, createFlowSteps, fillMandatorContact, managementFieldEntries, STATUS_ANNEX } from './shared-steps';
 import { loadTarget, type WalkTarget } from './target';
 
 // 五種業務走查（#1278，地圖 #845 的完成標準）：租賃、委託管理、包租、轉租、委託租賃，各從正式入口走到合約生效，每一步留截圖。
@@ -148,89 +149,7 @@ const on = (page: Page) => {
   return page;
 };
 
-/** 案件詳情載入完成：「文件項目」區出現。 */
-async function openCase(page: Page, caseId: string): Promise<void> {
-  await visit(on(page), `/cases/${caseId}`);
-  await expect(page.getByText('文件項目').first()).toBeVisible({ timeout: 60_000 });
-}
-
-async function contractIdFromUrl(page: Page): Promise<string> {
-  await page.waitForURL(/\/contracts\/[^/?#]+/, { timeout: 60_000 });
-  return new URL(page.url()).pathname.split('/')[2];
-}
-
-/** 合約所屬的案件編號（讀回，不是被驗收的步驟）。 */
-async function caseOfContract(page: Page, contractId: string): Promise<string> {
-  const list = await must<{ data: Array<{ id: string }> }>(page, '案件列表', 'GET', '/api/cases');
-  for (const row of list.data) {
-    const detail = await must<{ data: { contracts?: Array<{ id: string }> } }>(page, '讀案件', 'GET', `/api/cases/${row.id}`);
-    if ((detail.data.contracts ?? []).some((c) => c.id === contractId)) return row.id;
-  }
-  throw new Error(`找不到合約 ${contractId} 所屬的案件`);
-}
-
-async function caseState(page: Page, caseId: string): Promise<string> {
-  return (await must<{ data: { case: { state: string } } }>(page, '讀案件', 'GET', `/api/cases/${caseId}`)).data.case.state;
-}
-
-/** 資產列表：列尾的「發起流動」選單。回傳選單打開的狀態；選項由呼叫端點。 */
-async function openListFlowMenu(page: Page, address: string): Promise<void> {
-  await visit(on(page), '/properties');
-  const row = page.locator('[data-list-row]').filter({ hasText: address }).first();
-  await expect(row).toBeVisible({ timeout: 60_000 });
-  await row.getByRole('button', { name: /^發起流動/ }).click();
-  await expect(page.getByRole('menuitem').first()).toBeVisible();
-}
-
-/** 資產詳情：頁首的「發起流動」選單。 */
-async function openDetailFlowMenu(page: Page, assetId: string): Promise<void> {
-  await visit(on(page), `/properties/${assetId}`);
-  await page.getByRole('button', { name: '發起流動', exact: true }).click();
-  await expect(page.getByRole('menuitem').first()).toBeVisible();
-}
-
-/** 選選單項目，打開「新增案件」對話框。 */
-async function openCreateDialog(page: Page, kindLabel: string): Promise<void> {
-  const item = page.getByRole('menuitem', { name: `新增${kindLabel}` });
-  await expect(item, `選單沒有「新增${kindLabel}」`).toBeVisible();
-  await item.click();
-  await expect(page.getByRole('dialog', { name: '新增案件' })).toBeVisible();
-  await expect(page.getByRole('dialog', { name: '新增案件' }).getByRole('button', { name: `新增${kindLabel}`, exact: true }), `「新增${kindLabel}」按鈕沒有啟用`).toBeEnabled({ timeout: 60_000 });
-}
-
-/** 在對話框按建立，導到新草稿的文件頁，回傳合約編號。 */
-async function submitCreate(page: Page, kindLabel: string): Promise<string> {
-  await page.getByRole('dialog', { name: '新增案件' }).getByRole('button', { name: `新增${kindLabel}`, exact: true }).click();
-  const id = await contractIdFromUrl(page);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
-  return id;
-}
-
-/** 文件頁按「送簽」，打開確認視窗（截圖要看得到視窗）。 */
-async function openSendConfirm(page: Page, contractId: string): Promise<void> {
-  await visit(on(page), `/contracts/${contractId}`);
-  await page.getByRole('button', { name: '送簽', exact: true }).click();
-  await expect(page.getByRole('alertdialog').getByRole('button', { name: '確認送簽' })).toBeVisible();
-}
-
-/** 按「確認送簽」，案件進入簽署中，文件頁換成送出後的畫面。 */
-async function confirmSend(page: Page, caseId: string): Promise<void> {
-  await page.getByRole('alertdialog').getByRole('button', { name: '確認送簽' }).click();
-  await expect.poll(() => caseState(page, caseId), { timeout: 60_000 }).toBe('signing');
-  await expect(page.getByRole('alertdialog')).toHaveCount(0, { timeout: 30_000 });
-}
-
-/** 案件頁寫「生效中」。 */
-async function expectActiveOnScreen(page: Page, caseId: string): Promise<void> {
-  await expect.poll(() => caseState(page, caseId), { timeout: 60_000 }).toBe('active');
-  await openCase(page, caseId);
-  // 只比對案件自己的狀態標示（頁首的標籤，整段文字就是「生效中」）：全頁文字比對會被其他處的「生效中」蓋過，
-  // 例如轉租頁的前提案件。標籤必須在頁面上方，在「文件項目」之前。
-  const badge = page.getByText('生效中', { exact: true }).first();
-  await expect(badge).toBeVisible();
-  const [badgeBox, itemsBox] = [await badge.boundingBox(), await page.getByText('文件項目').first().boundingBox()];
-  expect(badgeBox && itemsBox && badgeBox.y < itemsBox.y, '案件自己的狀態標示在「文件項目」之前').toBe(true);
-}
+const { openCase, openListFlowMenu, openDetailFlowMenu, openCreateDialog, submitCreate, openSendConfirm, confirmSend, expectActiveOnScreen } = createFlowSteps(on);
 
 // ---------------------------------------------------------------------------
 // 草稿四步走畫面（draft-ui.ts）。交付日用早於今天的日期：線上送簽要滿三個曆日。
@@ -267,8 +186,6 @@ async function prepareMasterLease(pp: Page, contractId: string): Promise<void> {
     },
   });
 }
-
-const STATUS_ANNEX: FieldEntry = { path: ['statusAnnex'], value: 'all-normal', kind: 'status-annex' };
 
 // ---------------------------------------------------------------------------
 // 1. 租賃（自管）：屋主從資產列表與資產詳情的「發起流動」建立案件
@@ -351,17 +268,7 @@ test('委託管理', async ({ browser }) => {
     await b.step('委託人：在自己的案件頁填聯絡資料，選是否同意以電子方式收受通知', 'screen', async () => {
       const op = on(owner.page);
       await op.goto(`/owner/cases/${caseId}`);
-      // 只用角色、文字與 label 找（docs/agents/implementing.md「寫新測試的規則」）。這一頁只有委託人資料卡能填，欄位名稱不重複
-      const registered = op.getByLabel('戶籍地址', { exact: true });
-      await expect(registered, '委託人資料卡的欄位出現').toBeEditable({ timeout: 30_000 });
-      await registered.fill('台北市中正區某路 1 號');
-      await op.getByLabel('通訊地址', { exact: true }).fill('台北市中正區某路 2 號');
-      await op.getByLabel('聯絡電話', { exact: true }).fill('0912-345-678');
-      // antd 的單選：原生 input 隱藏在樣式之下，照 e2e/flows/ownership-review.e2e.ts 用角色加名稱 check()
-      await op.getByRole('radiogroup', { name: '以契約記載的電子郵件信箱收受通知' }).getByRole('radio', { name: '同意', exact: true }).check();
-      await op.getByRole('radiogroup', { name: '以平台的站內通知收受通知' }).getByRole('radio', { name: '不同意', exact: true }).check();
-      await op.getByRole('button', { name: /儲\s?存/ }).click();
-      await expect(op.getByRole('status').filter({ hasText: '已儲存' }), '存檔後顯示已儲存').toBeVisible({ timeout: 30_000 });
+      await fillMandatorContact(op);
     }, { shot: true, shotId: 'management-mandator-notice-owner' });
     on(pp);
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
@@ -373,25 +280,7 @@ test('委託管理', async ({ browser }) => {
       await readout.scrollIntoViewIfNeeded();
     }, { shot: true, shotId: 'management-mandator-notice-practice' });
     await b.step('草稿：選線上簽署', 'screen', () => chooseOnline(pp, { reviewRequired: true }), { shot: true });
-    await b.step('草稿：填契約欄位', 'screen', fieldsStep('management', pp, async () => [
-      { path: ['termStart'], value: taipeiDate(0) },
-      { path: ['termEnd'], value: taipeiDate(364) },
-      { path: ['feeMode'], value: 'rent_percentage' },
-      { path: ['feeValue'], value: 8 },
-      { path: ['managementTerms', 'feePeriodMonths'], value: 1 },
-      { path: ['managementTerms', 'feePayDay'], value: 5 },
-      { path: ['managementTerms', 'feePayMethods'], value: ['other'], kind: 'checks' },
-      { path: ['managementTerms', 'feeOtherNote'], value: '現金給付' },
-      { path: ['managementTerms', 'dunningDays'], value: 7 },
-      { path: ['managementTerms', 'reviewDays'], value: 3 },
-      { path: ['mandatary', 'representative'], value: '陳代表' },
-      { path: ['mandatary', 'registeredAddress'], value: '台北市信義區某路 2 號' },
-      { path: ['mandatary', 'phone'], value: '0223456789' },
-      { path: ['manager', 'mailingAddress'], value: '台北市信義區某路 2 號' },
-      { path: ['manager', 'phone'], value: '0223456789' },
-      ...(await unitEntries(pp)),
-      STATUS_ANNEX,
-    ]), { shot: true, timeoutMs: 240_000 });
+    await b.step('草稿：填契約欄位', 'screen', fieldsStep('management', pp, () => managementFieldEntries(pp)), { shot: true, timeoutMs: 240_000 });
     await b.step('草稿：指派執業人員，只選執業主體，按「儲存並回到文件頁」：提醒在按鈕旁', 'screen', async () => {
       await pickEntityOnly(pp);
       await pp.getByRole('button', { name: '儲存並回到文件頁' }).click();

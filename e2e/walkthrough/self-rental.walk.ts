@@ -7,7 +7,6 @@ import {
   createRecorder,
   DEMO_OPERATOR_EMAIL,
   DEMO_SIGN_STEP_TIMEOUT_MS,
-  deskMissingMessage,
   fromSnapshots,
   missingShots,
   renderWalkthroughSummary,
@@ -23,10 +22,11 @@ import {
 } from '../../scripts/ci/demo-walkthrough-core.mjs';
 import { isTileUrl } from '../../scripts/ci/map-shots-core.mjs';
 import { newUserContext, signIn } from '../baseline/session';
-import { seedProperty, uniqueBuildingNo, uniqueSuffix } from '../helpers/api';
+import { uniqueBuildingNo, uniqueSuffix } from '../helpers/api';
 import { must, startOwner, taipeiDate, type Actor } from '../helpers/business';
-import { chooseOption, clickUntil, visit } from '../helpers/ui';
+import { clickUntil, visit } from '../helpers/ui';
 import { chooseOnline, expectSendable, fillFields, finishDraft, openEditor, placeSignatureBoxes, recordReviewDate, type FieldEntry } from './draft-ui';
+import { caseOfContract, caseState, runOperatorVerification, runPropertyRegistration, screenGroup, type Walk } from './shared-steps';
 import { loadTarget, type WalkTarget } from './target';
 
 // 屋主自租走查（#1278 第一段，使用者 2026-12-24：「從自租開始」）：屋主自己出租，從登錄物件走到雙方簽完，每一步留截圖。
@@ -97,12 +97,9 @@ const PROPERTY_NAME = `測試 自租套房 ${sfx}`;
 const ADDRESS = `台北市大安區和平東路二段 151 號 3 樓（測試 ${sfx}）`;
 const LISTING_TITLE = `測試 大安區自租套房 ${sfx}`;
 const TENANT = { name: `測試承租人${sfx}`, phone: '0912-345-678', email: `walk-self-tenant-${sfx}@example.com` };
-const CLAIMED_OWNER = '王大明';
-const HOLDER_MASKED = '王○明';
 const BUILDING_NO = uniqueBuildingNo();
 /** 交付契約全文的日期：線上送簽要滿三個曆日，所以填 4 天前（只限這次執行自己建的假資料）。 */
 const REVIEW_DATE = () => taipeiDate(-4);
-const TRANSCRIPT = { name: '測試用第二類謄本.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%E2E 測試用謄本\n') };
 
 const SHOT_HEIGHT = 2600;
 const NORMAL_VIEWPORT = { width: 1440, height: 900 };
@@ -244,40 +241,6 @@ const on = (page: Page) => {
   return page;
 };
 
-interface Walk {
-  skip(label: string, reason: string): void;
-  step(label: string, mode: 'screen' | 'api', run: () => Promise<void>, options?: { shot?: boolean; shotId?: string; gap?: string; timeoutMs?: number; keepGoing?: boolean }): Promise<boolean>;
-}
-
-/** 一段畫面步驟：依序走，任一步失敗就記成失敗，接著用 API 補完這一段（標明「用 API 接續」），後面的段照走。 */
-async function screenGroup(
-  b: Walk,
-  steps: Array<[label: string, run: () => Promise<void>, options?: { shotId?: string; timeoutMs?: number }]>,
-  fallback: { label: string; run: () => Promise<void> },
-): Promise<boolean> {
-  for (const [label, run, options] of steps) {
-    if (!(await b.step(label, 'screen', run, { shot: true, keepGoing: true, ...options }))) {
-      await b.step(`用 API 接續：${fallback.label}`, 'api', fallback.run, { gap: `「${label}」在畫面上走不通，用 API 接續（這一步仍記成失敗）` });
-      return false;
-    }
-  }
-  return true;
-}
-
-async function caseState(page: Page, caseId: string): Promise<string> {
-  return (await must<{ data: { case: { state: string } } }>(page, '讀案件', 'GET', `/api/cases/${caseId}`)).data.case.state;
-}
-
-/** 合約所屬的案件編號（讀回，不是被驗收的步驟）。 */
-async function caseOfContract(page: Page, contractId: string): Promise<string> {
-  const list = await must<{ data: Array<{ id: string }> }>(page, '案件列表', 'GET', '/api/cases');
-  for (const row of list.data) {
-    const detail = await must<{ data: { contracts?: Array<{ id: string }> } }>(page, '讀案件', 'GET', `/api/cases/${row.id}`);
-    if ((detail.data.contracts ?? []).some((c) => c.id === contractId)) return row.id;
-  }
-  throw new Error(`找不到合約 ${contractId} 所屬的案件`);
-}
-
 // 示範站：主測試結束後（通過、失敗或逾時都跑），把自己那筆刊登下架，結果寫進摘要
 test.afterEach(async () => {
   if (!DEMO || test.info().title !== MAIN_TEST) return;
@@ -332,57 +295,18 @@ test(MAIN_TEST, async ({ browser }) => {
     let caseId = '';
 
     // ---- 1. 屋主登錄物件：填資料、同意個資告知、上傳謄本 ----
-    await screenGroup(b, [
-      ['1. 資產列表按「新增物件」：登錄物件頁', async () => {
-        await visit(on(ownerPage), '/properties');
-        await clickUntil(ownerPage.getByRole('link', { name: '新增物件' }).or(ownerPage.getByRole('button', { name: '新增物件' })).first(), ownerPage.getByRole('heading', { name: '登錄物件' }));
-        await expect(ownerPage).toHaveURL(/\/properties\/new/);
-      }],
-      ['1. 填基本資料與建號', async () => {
-        await ownerPage.getByLabel('物件名稱').fill(PROPERTY_NAME);
-        await ownerPage.getByLabel('完整地址').fill(ADDRESS);
-        await ownerPage.getByLabel('預設租金（元/月）').fill('18000');
-        await chooseOption(ownerPage.getByLabel('縣市'), '臺北市');
-        await chooseOption(ownerPage.getByLabel('鄉鎮市區'), '大安區');
-        await chooseOption(ownerPage.getByLabel('段小段'), /（0021）$/);
-        await ownerPage.getByLabel('建號').fill(BUILDING_NO);
-        // 座標選填。填了，刊登的位置欄才有「使用這個位置」的建議
-        await ownerPage.getByLabel('緯度（選填）').fill('25.0262');
-        await ownerPage.getByLabel('經度（選填）').fill('121.5435');
-        await ownerPage.getByLabel('經度（選填）').blur();
-      }, { shotId: 'self-register-form' }],
-      ['1. 按「送出登錄申請」：登錄申請詳情', async () => {
-        await ownerPage.getByRole('button', { name: '送出登錄申請' }).click();
-        await ownerPage.waitForURL(/\/registrations\/[^/?#]+/, { timeout: 60_000 });
-        propertyId = created.propertyId = new URL(ownerPage.url()).pathname.split('/')[2];
-        await expect(ownerPage.getByText('這是一份登錄申請')).toBeVisible({ timeout: 60_000 });
-      }],
-      ['1. 個資告知按「同意並繼續」', async () => {
-        await clickUntil(ownerPage.getByRole('button', { name: '同意並繼續' }), ownerPage.getByText(/你已同意「/));
-      }],
-      ['1. 選謄本檔、填所有權人與取得時間，按「送出謄本」：等待平台核對', async () => {
-        const chooser = ownerPage.waitForEvent('filechooser');
-        await ownerPage.getByRole('button', { name: '選擇檔案' }).click();
-        await (await chooser).setFiles(TRANSCRIPT);
-        await ownerPage.getByLabel('你主張的所有權人').fill(CLAIMED_OWNER);
-        // 日期欄位按 Enter 會直接送出表單，所以填完改用失去焦點讓日期生效（同 e2e/flows/ownership-review.e2e.ts）
-        await ownerPage.getByLabel('謄本取得時間').fill(taipeiDate(-3));
-        await ownerPage.getByLabel('謄本取得時間').blur();
-        await ownerPage.getByRole('button', { name: '送出謄本' }).click();
-        await expect(ownerPage.getByText('文件已送出，等待平台核對').first()).toBeVisible({ timeout: 60_000 });
-      }, { shotId: 'self-transcript-sent' }],
-    ], {
-      label: '登錄物件並送出謄本',
-      run: async () => {
-        if (!propertyId) {
-          const seeded = await seedProperty(ownerPage, PROPERTY_NAME, ADDRESS);
-          propertyId = created.propertyId = seeded.id;
-          buildingNo = seeded.buildingNo;
-        }
-        const own = await must<{ data: { consent: { version: number; agreed: boolean }; can_submit: boolean } }>(ownerPage, '讀出租權源', 'GET', `/api/properties/${propertyId}/ownership`);
-        if (!own.data.consent.agreed) await must(ownerPage, '同意個資告知', 'POST', `/api/properties/${propertyId}/ownership/consent`, { data: { decision: 'agree', version: own.data.consent.version } });
-        if (own.data.can_submit) await must(ownerPage, '上傳謄本', 'POST', `/api/properties/${propertyId}/ownership`, { multipart: { claimed_owner: CLAIMED_OWNER, acquired_at: taipeiDate(-3), file: TRANSCRIPT } });
+    await runPropertyRegistration(b, {
+      on,
+      ownerPage: () => ownerPage,
+      propertyName: PROPERTY_NAME,
+      address: ADDRESS,
+      buildingNo: BUILDING_NO,
+      shotIds: { form: 'self-register-form', sent: 'self-transcript-sent' },
+      onRegistered: (property) => {
+        propertyId = created.propertyId = property.id;
+        buildingNo = property.buildingNo;
       },
+      current: () => ({ id: propertyId, buildingNo }),
     });
 
     // ---- 2. 平台營運者在審核台判定通過 ----
@@ -391,47 +315,7 @@ test(MAIN_TEST, async ({ browser }) => {
     operator = { context: ctx, page: await ctx.newPage() };
     await signIn(operator.page, OPERATOR_EMAIL);
     deskPage = operator.page;
-    await screenGroup(b, [
-      ['2. 營運者的審核台：待核對有這一筆', async () => {
-        await visit(on(deskPage), '/desk');
-        // 待核對最多 200 筆、舊的在前，畫面沒有搜尋或篩選：找不到時寫明清單筆數，不讓人以為只是慢
-        const mine = deskPage.getByRole('listitem').filter({ hasText: owner.orgName }).first();
-        if (!(await mine.waitFor({ timeout: 60_000 }).then(() => true, () => false))) {
-          const queue = await must<{ data: { items: unknown[] } }>(deskPage, '讀審核台佇列', 'GET', '/api/desk/queue?status=open');
-          throw new Error(deskMissingMessage(owner.orgName, queue.data.items.length));
-        }
-      }],
-      ['2. 開核對畫面，判定建號與名義人相符、填所有權部與理由，按「送出判定」：確認視窗', async () => {
-        await deskPage.getByRole('listitem').filter({ hasText: owner.orgName }).first().getByRole('link').first().click();
-        await deskPage.waitForURL(/\/desk\/ownership\//, { timeout: 60_000 });
-        await expect(deskPage.getByRole('heading', { name: '出租權源核對' })).toBeVisible({ timeout: 60_000 });
-        await deskPage.getByRole('radio', { name: '建號相符' }).check();
-        await deskPage.getByRole('radio', { name: '名義人相符' }).check();
-        await deskPage.getByLabel('謄本列印日期').fill(taipeiDate(-3));
-        await deskPage.getByRole('radio', { name: '單獨所有' }).check();
-        await deskPage.getByLabel('第 1 列的登記次序').fill('0001');
-        await deskPage.getByLabel('第 1 列的遮罩姓名').fill(HOLDER_MASKED);
-        await deskPage.getByLabel('判定理由').fill('測試資料：建號與名義人都和謄本相符');
-        await deskPage.getByRole('button', { name: '送出判定' }).click();
-        await expect(deskPage.getByRole('dialog', { name: '確認判定結果' }).getByRole('button', { name: '確認送出判定' })).toBeVisible({ timeout: 30_000 });
-      }, { shotId: 'self-desk-confirm' }],
-      ['2. 按「確認送出判定」：回到審核台', async () => {
-        await deskPage.getByRole('dialog', { name: '確認判定結果' }).getByRole('button', { name: '確認送出判定' }).click();
-        await deskPage.waitForURL(/\/desk$/, { timeout: 60_000 });
-        await expect(deskPage.getByRole('listitem').filter({ hasText: owner.orgName })).toHaveCount(0, { timeout: 30_000 });
-      }],
-    ], {
-      label: '營運者判定通過',
-      run: async () => {
-        const queue = await must<{ data: { items: Array<{ id: string; type: string; summary: { claimedKey?: { buildingNo: string }; claimantOrgName?: string } }> } }>(deskPage, '讀審核台佇列', 'GET', '/api/desk/queue?status=open');
-        // 只判定這次自己建的屋主組織送的項目：示範站的審核台有別人的待核對項目，建號可能相同
-        const item = queue.data.items.find((i) => i.type === 'leasing_authority' && i.summary.claimantOrgName === owner.orgName && new RegExp(`^0*${buildingNo}$`).test(i.summary.claimedKey?.buildingNo ?? ''));
-        if (!item) throw new Error(`${deskMissingMessage(owner.orgName, queue.data.items.length)}（建號 ${buildingNo}）`);
-        await must(deskPage, '營運者判定', 'POST', `/api/desk/ownership/${item.id}/decision`, {
-          data: { key_match: true, holder_match: true, holder_masked: HOLDER_MASKED, reason: '測試資料：文件相符', roster: { printed_on: taipeiDate(-3), ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: HOLDER_MASKED, share_num: null, share_den: null, is_applicant: true }] } },
-        });
-      },
-    });
+    await runOperatorVerification(b, { on, deskPage: () => deskPage, owner: () => owner, current: () => ({ buildingNo }), confirmShotId: 'self-desk-confirm' });
 
     // ---- 3. 屋主刊登並發布 ----
     const listingRegion = () => ownerPage.getByRole('region', { name: '刊登', exact: true });

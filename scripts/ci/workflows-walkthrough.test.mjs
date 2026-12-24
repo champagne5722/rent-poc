@@ -1,4 +1,4 @@
-// 走查（#1278：五種業務走查與屋主自租走查）的 workflow 與接線的靜態檢查。不解析 YAML，只做文字比對，和 workflows-secret.test.mjs 同一做法。
+// 走查（#1278：五種業務走查與屋主自租走查，#1431：委託代管走查）的 workflow 與接線的靜態檢查。不解析 YAML，只做文字比對，和 workflows-secret.test.mjs 同一做法。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readdir, readFile } from 'node:fs/promises';
@@ -55,7 +55,7 @@ test('CI 其他工作不跑走查：ci-deploy.yml 沒有 walkthrough', async () 
 });
 
 test('走查的檔案不含密碼、驗證碼或簽署連結的輸出', async () => {
-  for (const path of ['e2e/walkthrough/five-businesses.walk.ts', 'e2e/walkthrough/self-rental.walk.ts', 'e2e/walkthrough/target.ts', 'e2e/walkthrough/target-demo.ts']) {
+  for (const path of ['e2e/walkthrough/five-businesses.walk.ts', 'e2e/walkthrough/self-rental.walk.ts', 'e2e/walkthrough/managed-lease.walk.ts', 'e2e/walkthrough/shared-steps.ts', 'e2e/walkthrough/target.ts', 'e2e/walkthrough/target-demo.ts']) {
     const text = await read(path);
     assert.doesNotMatch(code(text), /console\.(log|info|error)\([^)]*(password|PASSWORD|sign_link|sign-link|otp)/, path);
   }
@@ -64,7 +64,7 @@ test('走查的檔案不含密碼、驗證碼或簽署連結的輸出', async ()
 test('測試逾時加總不超過 workflow 逾時（扣掉安裝與建置的 15 分鐘）：加總 e2e/walkthrough/ 底下每一個 .walk.ts', async () => {
   const dir = new URL('e2e/walkthrough/', root);
   const files = (await readdir(dir)).filter((f) => f.endsWith('.walk.ts'));
-  assert.ok(files.includes('five-businesses.walk.ts') && files.includes('self-rental.walk.ts'), files.join('、'));
+  assert.ok(files.includes('five-businesses.walk.ts') && files.includes('self-rental.walk.ts') && files.includes('managed-lease.walk.ts'), files.join('、'));
   const walk = (await Promise.all(files.map((f) => read(`e2e/walkthrough/${f}`)))).join('\n');
   const total = [...walk.matchAll(/test\.setTimeout\((\d+(?:_\d+)*)\)/g)].map((m) => Number(m[1].replaceAll('_', ''))).reduce((a, b) => a + b, 0) / 1000;
   const minutes = Number((await read('.github/workflows/walkthrough.yml')).match(/timeout-minutes:\s*(\d+)/)[1]);
@@ -94,8 +94,39 @@ test('手動執行可以只跑名稱符合的走查：選用的輸入經環境�
   assert.match(run, /\$\{WALK_ONLY:\+--grep "\$WALK_ONLY"\}/);
 });
 
-test('步驟摘要也寫屋主自租走查的摘要', async () => {
+test('步驟摘要也寫屋主自租與委託代管走查的摘要', async () => {
   const text = code(await read('.github/workflows/walkthrough.yml'));
   assert.match(text, /walkthrough-out\/summary\.md/);
   assert.match(text, /walkthrough-out\/self-rental\/summary\.md/);
+  assert.match(text, /walkthrough-out\/managed-lease\/summary\.md/);
+});
+
+test('委託代管走查（#1431）：能用 only=委託代管 單獨執行，主測試與彙整測試的名稱都含這四個字，不對示範站執行', async () => {
+  const walk = await read('e2e/walkthrough/managed-lease.walk.ts');
+  const names = [...walk.matchAll(/^(?:const MAIN_TEST = |test\()'([^']+)'/gm)].map((m) => m[1]);
+  assert.ok(names.length >= 2, `找到的測試名稱：${names.join('、')}`);
+  for (const name of names) assert.ok(name.includes('委託代管'), name);
+  // 其他走查的名稱不含「委託代管」：只跑這一條時不會連帶跑到它們
+  for (const path of ['e2e/walkthrough/five-businesses.walk.ts', 'e2e/walkthrough/self-rental.walk.ts']) assert.doesNotMatch(await read(path), /(?:test\(|MAIN_TEST = )'[^']*委託代管/, path);
+  assert.match(walk, /test\.skip\(process\.env\.WALK_TARGET === 'demo'/);
+  assert.match(await read('.github/workflows/walkthrough.yml'), /gh workflow run walkthrough\.yml --ref <分支> -f only=委託代管/);
+});
+
+test('委託代管走查：重跑不被上一次的資料影響：開跑時清掉上一次的紀錄，名稱帶隨機尾碼', async () => {
+  const walk = code(await read('e2e/walkthrough/managed-lease.walk.ts'));
+  assert.match(walk, /rmSync\(RESULTS_DIR, \{ recursive: true, force: true \}\)/);
+  assert.match(walk, /rmSync\(OBSERVED, \{ force: true \}\)/);
+  assert.match(walk, /const sfx = uniqueSuffix\(\)/);
+});
+
+test('委託代管走查與屋主自租走查共用登錄與核對的步驟，不各寫一份', async () => {
+  const shared = await read('e2e/walkthrough/shared-steps.ts');
+  assert.match(shared, /export async function runPropertyRegistration/);
+  assert.match(shared, /export async function runOperatorVerification/);
+  for (const path of ['e2e/walkthrough/self-rental.walk.ts', 'e2e/walkthrough/managed-lease.walk.ts']) {
+    const walk = await read(path);
+    assert.match(walk, /runPropertyRegistration\(b,/, path);
+    assert.match(walk, /runOperatorVerification\(b,/, path);
+    assert.doesNotMatch(walk, /送出登錄申請|確認送出判定/, `${path} 不得自己再寫一份登錄與核對的畫面步驟`);
+  }
 });
