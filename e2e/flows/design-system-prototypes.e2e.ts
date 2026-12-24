@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
 import { clickToUrl, clickUntil } from '../helpers/ui';
+import { axeViolations } from '../helpers/usability';
 import { pageShot } from '../helpers/visual-baseline';
 
 // 原型（#1222、#1353、ADR-0119）：假資料的頁面，給使用者點著確認。這裡把使用者會做的操作實際做一遍，並看每一種狀況都不破版。
@@ -173,8 +174,7 @@ for (const state of SITUATIONS) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(state === 'normal' ? CASES : `${CASES}?state=${state}`);
     await pageShot(page, { path: `e2e/screenshots/design-system-prototype-cases-${state}.png` });
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
 
@@ -323,8 +323,7 @@ for (const state of DETAIL_SITUATIONS) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(path);
     await pageShot(page, { path: `e2e/screenshots/design-system-prototype-case-detail-${state}.png` });
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
 
@@ -335,9 +334,40 @@ test('案件詳情：九種案件狀態的那一筆都不破版、無障礙檢�
     await clickUntil(stateGroup().getByRole('radio', { name: label }), stateGroup().getByRole('radio', { name: label, checked: true }));
     await expect(page.locator('[data-slot="page-heading"] [data-slot="badge"]')).toHaveText(label);
     expect.soft((await overflowAt()).page, `${label}：整頁橫向捲動`).toBeLessThanOrEqual(0);
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect.soft(violations.flatMap((v) => v.nodes.map((node) => `${label} axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect.soft((await axeViolations(page)).map((violation) => `${label} ${violation}`)).toEqual([]);
   }
+});
+
+// 換頁的過場（#1433）：用戶端換頁時新頁的內容先出現，標題晚一點才補上（CI 量到最長 300 毫秒）。
+// 掃描要等過場結束；頁面真的沒有標題時仍然要失敗。下面兩題用「拿掉 <title>」模擬這兩種情況。
+/** 拿掉頁面的 <title>。給 restoreAfterMs 就在那麼多毫秒後放回原處，沒給就不放回。 */
+const removeTitle = (restoreAfterMs?: number) =>
+  page.evaluate((ms) => {
+    const title = document.querySelector('head > title');
+    if (!title) throw new Error('頁面原本就沒有 <title>');
+    title.remove();
+    if (ms !== undefined) setTimeout(() => document.head.append(title), ms);
+  }, restoreAfterMs);
+
+test('案件詳情：標題晚 1 秒才出現時，馬上掃描會回報沒有標題，等過場結束再掃描就通過（#1433）', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(DETAIL);
+  // 重現 #1433 的失敗：標題還沒回來就掃描（修正前的寫法），回報的訊息和 CI 上相同
+  await removeTitle(1_000);
+  const during = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(during.violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual(['axe:document-title html']);
+  // 修正後的寫法：同樣的過場，等標題回來才判斷
+  await expect(page).toHaveTitle(/.+/);
+  await removeTitle(1_000);
+  expect(await page.title()).toBe('');
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test('案件詳情：頁面一直沒有標題時，無障礙檢查仍然失敗（#1433）', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(DETAIL);
+  await removeTitle();
+  expect(await axeViolations(page, { titleTimeout: 1_000 })).toEqual(['axe:document-title html']);
 });
 
 // ---- 登錄物件與新增案件（#1354） ----
@@ -623,8 +653,7 @@ for (const state of FORM_SITUATIONS) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(path);
     await pageShot(page, { path: `e2e/screenshots/design-system-prototype-property-new-${state}.png` });
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
 
@@ -763,8 +792,7 @@ for (const state of FORM_SITUATIONS) {
     await open(path);
     await expect(dialog()).toBeVisible();
     await pageShot(page, { path: `e2e/screenshots/design-system-prototype-case-new-${state}.png`, fullPage: false });
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
 

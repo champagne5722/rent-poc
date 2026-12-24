@@ -4,6 +4,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { newUserContext, signIn } from '../baseline/session';
 import AxeBuilder from '@axe-core/playwright';
 import { infoLayoutProblems } from '../helpers/info-layout';
+import { waitForDocumentTitle } from '../helpers/usability';
 import { checkBaseline, compareToSnapshot, pageShot, toCssScale } from '../helpers/visual-baseline';
 import { copyHitsIn } from '../../src/lib/ui-copy/check';
 
@@ -979,6 +980,7 @@ function measureShapeProblems(page: Page): Promise<string[]> {
 
 /** axe 的違規，逐一寫出元素的選擇器；對比不足時寫出對比值與前景、背景色。 */
 async function axeProblems(page: Page): Promise<string[]> {
+  await waitForDocumentTitle(page);
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   return result.violations.flatMap((v) =>
     v.nodes.map((node) => {
@@ -1442,6 +1444,7 @@ test('應用組合：左下角的使用者選單每一項都有作用', async ()
   // 只取寫著失敗原因的那一個：Next 的路由宣告元素（next-route-announcer）也是 role=alert
   await expect(operator.getByRole('alert').filter({ hasText: '沒有登出成功' })).toHaveText('沒有登出成功，請再試一次。');
   // 失敗的提示在選單外面：選單打開、提示顯示的狀態也通過無障礙檢查（role=menu 底下只有選單項目）
+  await waitForDocumentTitle(operator);
   const failed = await new AxeBuilder({ page: operator }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(failed.violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
   answer = 200;

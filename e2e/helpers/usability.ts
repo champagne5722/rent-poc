@@ -7,8 +7,26 @@ import type { Page } from '@playwright/test';
 /** WCAG 2.2 的 A 與 AA。axe 的 target-size 屬於 wcag22aa（U7-1）。 */
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
+/**
+ * 等換頁的過場結束（頁面有標題）才往下（#1433）。
+ * 用戶端換頁時，框架先畫出新頁的內容，標題可能晚一點才補上：CI 量到最長 300 毫秒（換頁約 4000 次出現 3 次），
+ * 有預先載入的頁每次約一個畫格。在這段時間掃描，會把過場當成「頁面沒有標題」。
+ * 等不到標題時不丟出例外：照常往下掃描，由 document-title 規則回報，所以頁面真的沒有標題時測試仍然失敗。
+ */
+export async function waitForDocumentTitle(page: Page, timeout = 5_000): Promise<void> {
+  await page.waitForFunction(() => document.title.trim() !== '', undefined, { timeout }).catch(() => undefined);
+}
+
+/** 掃描整頁的 WCAG 2.2 A 與 AA，每個違規的元素一行（`axe:規則 選擇器`）。先等換頁的過場結束。 */
+export async function axeViolations(page: Page, options: { titleTimeout?: number } = {}): Promise<string[]> {
+  await waitForDocumentTitle(page, options.titleTimeout);
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  return violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`));
+}
+
 /** axe 的違規：規則 id → 節點數（U2、U3、U8 的自動化條目）。 */
 export async function axeCounts(page: Page, findings?: string[]): Promise<Record<string, number>> {
+  await waitForDocumentTitle(page);
   const result = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   // 失敗訊息要看得出是哪個元素：節點的選擇器，color-contrast 另附前景色、背景色與對比值（和 focus-not-visible 的元素清單同一個用意）
   if (findings) {
