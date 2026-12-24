@@ -284,7 +284,7 @@ async function tenantConfirms(caseId: string, kindLabel: '入住點交' | '退�
   await visit(page, `/tenant/cases/${caseId}`);
   await page.getByRole('tab', { name: /^點交/ }).first().click();
   await page.getByRole('button', { name: `確認${kindLabel}紀錄`, exact: true }).click();
-  await page.getByRole('dialog').or(page.getByRole('alertdialog')).getByRole('button', { name: '確認', exact: true }).click();
+  await page.getByRole('dialog').or(page.getByRole('alertdialog')).getByRole('button', { name: /^確\s?認$/ }).click();
   await expect(page.getByText(/已確認/).first()).toBeVisible({ timeout: 30_000 });
 }
 
@@ -440,14 +440,16 @@ test(MAIN_TEST, async ({ browser }) => {
         linkPath = new URL(copied, 'http://localhost').pathname;
         expect(linkPath, '剪貼簿是申請連結').toMatch(/^\/request\/[^/]+$/);
         await pp().getByRole('link', { name: '查看這份申請' }).or(pp().getByRole('button', { name: '查看這份申請' })).first().click();
-        await pp().waitForURL(/\/requests\/[^/?#]+$/, { timeout: 60_000 });
+        // 現在在 /requests/new，要等換到申請詳情（/requests/<編號>）
+        await pp().waitForURL(/\/requests\/(?!new$)[^/?#]+$/, { timeout: 60_000 });
         requestId = new URL(pp().url()).pathname.split('/')[2];
       }],
       ['1. 屋主開申請連結，選租賃單位、同意送出者資料告知', async () => {
         await visit(on(op()), linkPath);
         await expect(op().getByText('選擇要交出的租賃單位')).toBeVisible({ timeout: 60_000 });
         await op().getByRole('checkbox', { name: new RegExp(escape(PROPERTY_NAME)) }).check();
-        await op().getByRole('button', { name: '同意', exact: true }).click();
+        // antd 在兩個字的按鈕中間補空白（「同 意」），所以用 /^同\s?意$/，不會比到「不同意」
+        await op().getByRole('button', { name: /^同\s?意$/ }).click();
         await expect(op().getByText('你已同意這份告知。')).toBeVisible({ timeout: 30_000 });
       }],
       ['1. 屋主按「送出申請」：待業者接受', async () => {
@@ -479,6 +481,8 @@ test(MAIN_TEST, async ({ browser }) => {
         const unit = groups.data.flatMap((g) => g.units).find((u) => u.name === PROPERTY_NAME);
         if (unit) await call(op(), 'POST', `/api/mandate-requests/${requestId}/submit`, { data: { unit_ids: [unit.rental_unit_id] } });
         await call(pp(), 'POST', `/api/mandate-requests/${requestId}/accept`, { data: { manager_employment_id: managerId } });
+        const mine = await must<{ data: Array<{ source: { request_id: string } | null }> }>(pp(), '業者的物件列表', 'GET', '/api/properties');
+        if (!mine.data.some((p) => p.source?.request_id === requestId)) throw new Error(`接續之後，業者的物件列表仍沒有來源是申請 ${requestId} 的物件`);
       },
     });
     // 讀回業者這邊的物件（來源是這份申請），不是被驗收的步驟
