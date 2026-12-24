@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchLinkInteractive, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -37,10 +37,10 @@ test('pageProblems 反例：畫面是沒有權限的提示時失敗', () => {
 });
 
 // ---- 流程用的假頁面 ----
-function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null, unhydratedClicks = 0 } = {}) {
+function fakePage({ theme = true, heading = true, text = '設計系統', status = 200, redirectTo = null, measured = null, unhydratedClicks = 0, initialCookie = null } = {}) {
   const log = [];
   let current = '/';
-  let cookie = null;
+  let cookie = initialCookie;
   let clicks = 0;
   const locator = (selector) => ({
     count: async () => (selector.includes('data-theme') ? (theme ? 1 : 0) : heading ? 1 : 0),
@@ -52,7 +52,7 @@ function fakePage({ theme = true, heading = true, text = '設計系統', status 
   return {
     log,
     context: () => ({ cookies: async () => (cookie ? [{ name: COOKIE_NAME, value: cookie }] : []) }),
-    waitForTimeout: async () => {},
+    waitForFunction: async (_fn, arg) => { log.push(`waitForFunction:${arg.nav}>${arg.label}`); },
     goto: async (path) => {
       log.push(`goto:${path}`);
       current = redirectTo ?? path;
@@ -352,7 +352,7 @@ function navAwarePage(start = 'reui') {
     }),
     getByRole: () => ({ getByRole: () => ({ click: async () => { if (!hasNav()) throw new Error('locator.click: Timeout 15000ms exceeded.'); theme = 'linear'; } }) }),
     context: () => ({ cookies: async () => [{ name: COOKIE_NAME, value: theme }] }),
-    waitForTimeout: async () => {},
+    waitForFunction: async () => { if (!hasNav()) throw new Error('page.waitForFunction: Timeout 20000ms exceeded.'); },
     waitForURL: async () => {},
   };
 }
@@ -472,23 +472,34 @@ test('量測腳本的說明（#1387）：欄位標籤是 14px 的出處，指到
 });
 
 // 本機 E2E（#1387）第一次跑：開發伺服器剛編譯完，頁首的切換連結還沒 hydrate 就被點下去，只照 href 換了網址、cookie 沒寫，
-// 之後逐頁開（網址不帶 theme）全部量到 Linear 的值。驗收腳本必須確認 cookie 真的寫入，沒寫入就再點。
-test('switchTheme（#1387）：連結還沒 hydrate 時點下去沒有寫 cookie，再點一次直到 cookie 寫入', async () => {
-  const page = fakePage({ unhydratedClicks: 2 });
+// 之後逐頁開（網址不帶 theme）全部量到 Linear 的值。做法：點之前先等切換連結可以互動（頁面上查得到 React 已掛上 onClick），只點一次；
+// 點完 cookie 不是要的值就失敗，不重試。這支腳本也是部署後驗收，重試會讓「點一次沒有切成功」的情況通過（審查留言 8027658747）。
+test('switchTheme（#1387）：先等切換連結可以互動再點；點一次後 cookie 是要的值時通過，而且只點一次', async () => {
+  const page = fakePage();
   await switchTheme(page, 'reui');
-  assert.equal(page.log.filter((l) => l.startsWith('click:')).length, 3, '前兩次沒有寫入 cookie，第三次才寫入');
+  assert.deepEqual(page.log.filter((l) => l.startsWith('click:') || l.startsWith('waitForFunction:')), [`waitForFunction:${UI.switchNav}>${UI.reui}`, `click:${UI.switchNav}>${UI.reui}`]);
   assert.deepEqual(await page.context().cookies(), [{ name: COOKIE_NAME, value: 'reui' }]);
 });
 
-test('switchTheme 反例（#1387）：一直點都沒有寫入 cookie 時失敗，並說明是 cookie 沒寫入', async () => {
-  await assert.rejects(switchTheme(fakePage({ unhydratedClicks: 99 }), 'reui'), /cookie.*ds-theme/);
+test('switchTheme 反例（#1387）：點一次後 cookie 不是要的值時失敗，訊息寫出按了哪個連結與 cookie 的值，不再點第二次', async () => {
+  const unwritten = fakePage({ unhydratedClicks: 1 });
+  await assert.rejects(switchTheme(unwritten, 'reui'), (error) => error.message.includes(`「${UI.reui}」`) && error.message.includes(`cookie ${COOKIE_NAME} 是「（沒有）」`));
+  assert.equal(unwritten.log.filter((l) => l.startsWith('click:')).length, 1);
+  const wrong = fakePage({ unhydratedClicks: 1, initialCookie: 'reui' });
+  await assert.rejects(switchTheme(wrong, 'linear'), (error) => error.message.includes(`「${UI.linear}」`) && error.message.includes(`cookie ${COOKIE_NAME} 是「reui」`));
+  assert.equal(wrong.log.filter((l) => l.startsWith('click:')).length, 1);
 });
 
-test('切回 Linear 尺寸（#1387）：總覽也沒有切換連結時失敗（拿掉切換連結，合併前的測試就會失敗）', async () => {
-  const page = navAwarePage();
-  const goto = page.goto;
-  // 所有頁都沒有切換導覽：和真的瀏覽器一樣，找不到連結而逾時
-  page.getByRole = () => ({ getByRole: () => ({ click: async () => { throw new Error('locator.click: Timeout 15000ms exceeded.'); } }) });
-  page.goto = goto;
-  await assert.rejects(switchBackToLinear(page), /Timeout/);
+test('switchLinkInteractive（#1387）：切換連結有 React 掛上的 onClick 才算可以互動；只有 href 的連結（還沒 hydrate）不算', () => {
+  const anchor = (text, props) => ({ textContent: text, ...(props ? { __reactProps$abc123: props } : {}) });
+  const withDocument = (links, fn) => {
+    const saved = globalThis.document;
+    globalThis.document = { querySelectorAll: (selector) => (selector === `nav[aria-label="${UI.switchNav}"] a` ? links : []) };
+    try { return fn(); } finally { globalThis.document = saved; }
+  };
+  const arg = { nav: UI.switchNav, label: UI.reui };
+  assert.equal(withDocument([anchor(UI.reui)], () => switchLinkInteractive(arg)), false, '還沒 hydrate：沒有 React 的 props');
+  assert.equal(withDocument([anchor(UI.reui, { href: '?theme=reui' })], () => switchLinkInteractive(arg)), false, '有 props 但沒有 onClick');
+  assert.equal(withDocument([anchor(UI.linear, { onClick: () => {} })], () => switchLinkInteractive(arg)), false, '別的連結可以互動不算');
+  assert.equal(withDocument([anchor(UI.reui, { onClick: () => {} })], () => switchLinkInteractive(arg)), true);
 });
