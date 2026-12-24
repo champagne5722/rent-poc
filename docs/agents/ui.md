@@ -102,7 +102,7 @@
 2. 頁面元件用原型的同一個版型（例如 `DashboardListTemplate`），外框傳 `src/components/shell/use-official-sidebar.ts` 的結果：側欄的選單、組織、使用者與麵包屑第一層取自真實的選單（`adminMenuFor`）與登入身分，和後台外框同一個來源。不得用展示站的示範內容（`demoShellView`）。側欄最上面那一格是身分切換：資料與切換動作和後台外框同一份（`shell-data.ts` 的 `useIdentities`），有兩種以上身分時是下拉選單，只有一種時是回首頁的連結。
 3. 這一頁的每一種狀況都用同一個頁面元件畫：載入中（`loading.tsx`）、載入失敗、沒有權限、沒有資料。外框讓出位置後，舊的 antd 空狀態與骨架不再有外框，所以不得沿用。
 4. 在 `src/lib/ui-structure/route-registry.mjs` 把這一頁的版型改成 `official-list`（詳情與建立頁換的時候，照同樣的方式加版型），主元件改成新的頁面元件。改成 `migrated` 之前，畫面上的字必須先登記進文案檢查（`src/lib/ui-copy/pages.ts` 的渲染設定）；案件列表還沒登記，維持 `pending`。
-5. 量測：`e2e/flows/usability.e2e.ts` 的清單與 `e2e/flows/usability-pages.json` 照常登記；另寫這一頁的流程測試，至少量 1280 與 1440 寬沒有橫向捲動、axe 通過、外框的側欄與麵包屑是真實選單、從這一頁到還沒換的頁再回來都正常（案件列表的範例：`e2e/flows/case-list-official.e2e.ts`）。
+5. 量測：`e2e/flows/usability.e2e.ts` 的清單與 `e2e/flows/usability-pages.json` 照常登記，這一頁標成 `OFFICIAL`（`official: true`，不標 `BACKOFFICE`）。標成 `OFFICIAL` 的頁由這支量測量官方外框：每個元素的尺寸用 `e2e/helpers/official-parts.ts` 的 `OFFICIAL_SHELL_PARTS`（和展示站同一份目標值），加上視窗不捲動；違規數寫進 `usability-baseline.json`，基準是 0，CI 的 usability 工作會跑。之後換成官方外觀的頁只要標成 `OFFICIAL` 就會被量。另寫這一頁的流程測試，至少量 1280 與 1440 寬沒有橫向捲動、axe 通過、外框的側欄與麵包屑是真實選單、從這一頁到還沒換的頁再回來都正常（案件列表的範例：`e2e/flows/case-list-official.e2e.ts`）。
 
 安裝與使用官方元件的步驟（指令一律用 `npx --no-install shadcn`，版本是根目錄 `package.json` 鎖定的那一版，不用 `shadcn@latest`）：
 

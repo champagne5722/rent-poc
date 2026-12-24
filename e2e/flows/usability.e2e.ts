@@ -7,6 +7,7 @@ import { defaultStatusAnnex } from '../../src/lib/status-annex';
 import { resetCoOwnerNotice, seedCoOwnerConsent, seedInquiry, seedProperty, seedPublishedListing, seedVerifiedProperty, TWO_HALVES_ROSTER, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
 import { acceptedRequest, addPractitioner, advanceContract, assignPractitioner, createDraft, deliverReview, managerEmploymentId, must, ownerProperty, pdfPageCount, practitionerSeat, sendContract, signBox, startOwner, startPractice, taipeiDate, type Actor, type PracticeActor } from '../helpers/business';
 import { frameViolations } from '../helpers/frame';
+import { OFFICIAL_SHELL_PARTS, officialPartProblems } from '../helpers/official-parts';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 import { clickUntil } from '../helpers/ui';
 import { waitForButtonOrReload } from '../helpers/wait-for-button';
@@ -36,6 +37,8 @@ interface Target {
   anonymous?: boolean;
   /** 後台外框：量捲動結構 */
   frame?: boolean;
+  /** 官方外框（sidebar-07）：量外框各元素的尺寸（和展示站同一份目標值）與視窗不捲動，基準是 0 */
+  official?: boolean;
   /** 等這個名稱的按鈕出現才量。給頁面載入後才出現的內容用，例如地圖的租金標籤 */
   waitForButton?: string;
   /** 等這段文字出現才量。給用測試資料組網址的頁用：開到「找不到」的頁不會有這段文字，所以量到零違規也不會被當成通過 */
@@ -70,8 +73,8 @@ interface Seeded {
 }
 
 const BACKOFFICE = { frame: true };
-/** 換成官方外觀的頁（docs/agents/ui.md 的「正式頁登記使用官方外框」）：外框是官方的 sidebar-07，後台外框的量測不適用。 */
-const OFFICIAL = {};
+/** 換成官方外觀的頁（docs/agents/ui.md 的「正式頁登記使用官方外框」）：外框是官方的 sidebar-07，不量後台外框（frame），改量官方外框的尺寸與視窗不捲動（official）。 */
+const OFFICIAL = { official: true };
 
 /** 建立一份草稿合約，回傳合約與它所屬的案件（建立合約的回應帶案件編號） */
 async function seedDraftWithCase(page: Page, propertyId: string): Promise<{ contractId: string; caseId: string }> {
@@ -264,6 +267,21 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
   }
 }
 
+/** 官方外框的違規：每個尺寸不對的元素算一項（official:元素名稱），視窗捲動算 frame:document-scrolls（和後台外框同一個名稱）。基準全部是 0 */
+async function officialShellViolations(page: Page): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  for (const problem of await officialPartProblems(page, OFFICIAL_SHELL_PARTS)) {
+    const key = `official:${problem.startsWith('根字級') ? '根字級' : problem.split('：')[0]}`;
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  const scrolls = await page.evaluate(() => {
+    const doc = document.scrollingElement ?? document.documentElement;
+    return doc.scrollHeight > doc.clientHeight + 1;
+  });
+  if (scrolls) counts['frame:document-scrolls'] = 1;
+  return counts;
+}
+
 /** 焦點不可見的元素清單（依頁面名稱）。失敗訊息附上，讓人不用開 trace 就知道是哪個元件 */
 const focusFindings: Record<string, string[]> = {};
 /** axe 違規的元素清單（依頁面名稱）：多於基準時附在失敗訊息上 */
@@ -306,6 +324,7 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
     if (small > 0) counts['touch-target-under-44px'] = small;
   }
   if (target.frame) Object.assign(counts, await frameViolations(page));
+  if (target.official) Object.assign(counts, await officialShellViolations(page));
   const focusFound: string[] = [];
   const focus = await invisibleFocusCount(page, 30, focusFound);
   if (focus > 0) focusFindings[target.name] = focusFound;
