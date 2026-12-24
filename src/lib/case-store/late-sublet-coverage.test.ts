@@ -254,11 +254,21 @@ describe('標的裡的單位（甲）：附件二是「一部」也照舊涵蓋�
   });
 });
 
-describe('事後分出的單位不涵蓋的情況：建立轉租回 409 no_valid_master_lease，刊登讀不到包租案件', () => {
+describe('事後分出的單位不涵蓋的情況：建立轉租被擋（409 no_valid_master_lease，業者讀不到物件時 404），刊登讀不到包租案件', () => {
   async function expectNotCovered(m: { masterCaseId: string; room: { id: string; unitId: string } }) {
     expect(await covers(m.masterCaseId, m.room.unitId)).toBe(false);
     const res = await post({ property_id: m.room.id, case_kind: 'sublease' });
     expect([res.status, res.code]).toEqual([409, 'no_valid_master_lease']);
+    expect(await facts(m.room.unitId)).toEqual([]);
+  }
+  /**
+   * 分租單位的建立者或來源申請不是這家業者的這份申請時，業者對這間的物件列本來就讀不到（org.properties 的讀取政策
+   * properties_app_read 經 registry.request_grants_property，0085）：建立轉租回的是物件不存在的 404，不是 409。
+   */
+  async function expectNotCoveredAndHidden(m: { masterCaseId: string; room: { id: string; unitId: string } }) {
+    expect(await covers(m.masterCaseId, m.room.unitId)).toBe(false);
+    const res = await post({ property_id: m.room.id, case_kind: 'sublease' });
+    expect(res.status).toBe(404);
     expect(await facts(m.room.unitId)).toEqual([]);
   }
 
@@ -315,7 +325,7 @@ describe('事後分出的單位不涵蓋的情況：建立轉租回 409 no_valid
   it('別的組織分出的單位：屋主組織', async () => {
     const m = await masterLeased();
     await kit.asOwner((db) => db.query('UPDATE registry.rental_units SET created_by_org = $2 WHERE id = $1', [m.room.unitId, kit.orgB]));
-    await expectNotCovered(m);
+    await expectNotCoveredAndHidden(m);
   });
 
   it('別的組織分出的單位：第三個包租業者組織', async () => {
@@ -325,7 +335,7 @@ describe('事後分出的單位不涵蓋的情況：建立轉租回 409 no_valid
       await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'C 組織')`, [orgC]);
       await db.query('UPDATE registry.rental_units SET created_by_org = $2 WHERE id = $1', [m.room.unitId, orgC]);
     });
-    await expectNotCovered(m);
+    await expectNotCoveredAndHidden(m);
   });
 
   it('因別的申請分出的單位', async () => {
@@ -333,7 +343,7 @@ describe('事後分出的單位不涵蓋的情況：建立轉租回 409 no_valid
     // 同一個物件的第二份申請，業者因為它分出單位
     const other = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG, ownerPropertyId: m.g.ownerPropertyId });
     await kit.asOwner((db) => db.query('UPDATE registry.rental_units SET created_via_request_id = $2 WHERE id = $1', [m.room.unitId, other.requestId]));
-    await expectNotCovered(m);
+    await expectNotCoveredAndHidden(m);
   });
 
   it('別的物件的分租單位', async () => {
