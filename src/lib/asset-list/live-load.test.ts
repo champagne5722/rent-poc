@@ -146,7 +146,7 @@ describe('流動狀況由案件與刊登推導，資料庫沒有資產狀態欄'
     expect(rows.reduce((n, r) => n + r.flowCounts.letting, 0)).toBeGreaterThanOrEqual(published.length);
     // 第二批有生效的租約（L-05a），出租中至少一個
     expect(rows.reduce((n, r) => n + r.flowCounts.renting, 0)).toBeGreaterThanOrEqual(1);
-    expect(rows.every((r) => r.units.length === r.flowCounts.renting + r.flowCounts.letting + r.flowCounts.idle)).toBe(true);
+    expect(rows.every((r) => r.units.length === Object.values(r.flowCounts).reduce((n, v) => n + v, 0))).toBe(true);
   });
 
   it('資產與租賃單位的資料表沒有任何流動或健康度的欄位', async () => {

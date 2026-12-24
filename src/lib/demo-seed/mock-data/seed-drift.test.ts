@@ -140,7 +140,7 @@ describe('畫面版與資料庫種子的物件狀態一致（#937）', () => {
         for (const u of row.units) {
           const code = codeOf.get(`${row.title}|${u.label}`);
           if (!code) continue;
-          const expected = specUnitFlow(code);
+          const expected = specUnitFlow(code, orgOfAccount(email));
           if (u.flow !== expected) diffs.push(`${email} ${code}：規格 ${expected}，資料庫 ${u.flow}`);
         }
       }

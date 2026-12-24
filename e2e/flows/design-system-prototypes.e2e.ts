@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { newUserContext, signIn } from '../baseline/session';
 import { clickToUrl, clickUntil } from '../helpers/ui';
+import { WCAG_TAGS, axeViolations } from '../helpers/usability';
 import { pageShot } from '../helpers/visual-baseline';
 
 // 原型（#1222、#1353、ADR-0119）：假資料的頁面，給使用者點著確認。這裡把使用者會做的操作實際做一遍，並看每一種狀況都不破版。
@@ -173,8 +174,7 @@ for (const state of SITUATIONS) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(state === 'normal' ? CASES : `${CASES}?state=${state}`);
     await pageShot(page, { path: `e2e/screenshots/design-system-prototype-cases-${state}.png` });
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
 
@@ -323,8 +323,7 @@ for (const state of DETAIL_SITUATIONS) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(path);
     await pageShot(page, { path: `e2e/screenshots/design-system-prototype-case-detail-${state}.png` });
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
 
@@ -335,8 +334,66 @@ test('案件詳情：九種案件狀態的那一筆都不破版、無障礙檢�
     await clickUntil(stateGroup().getByRole('radio', { name: label }), stateGroup().getByRole('radio', { name: label, checked: true }));
     await expect(page.locator('[data-slot="page-heading"] [data-slot="badge"]')).toHaveText(label);
     expect.soft((await overflowAt()).page, `${label}：整頁橫向捲動`).toBeLessThanOrEqual(0);
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect.soft(violations.flatMap((v) => v.nodes.map((node) => `${label} axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect.soft((await axeViolations(page)).map((violation) => `${label} ${violation}`)).toEqual([]);
+  }
+});
+
+// 換頁的過場（#1433）：用戶端換頁時新頁的內容先出現，標題晚一點才補上（CI 量到 300 毫秒以上）。
+// 掃描要等過場結束；頁面真的沒有標題時仍然要失敗。下面兩題用「拿掉 <title>」模擬這兩種情況。
+type TitleGuardWindow = { titleGuard?: MutationObserver };
+/**
+ * 拿掉頁面的 <title>，回傳原本的標題文字。
+ * 框架可能在幾百毫秒內又把標題補回去（CI 上看到的），所以同時設一個守衛：補回 head 的 <title> 馬上再拿掉，
+ * 這樣「沒有標題」的狀態不靠時間。要讓標題回來時用 restoreTitleAfter，測試結束前用 stopTitleGuard 收掉守衛。
+ */
+const removeTitle = () =>
+  page.evaluate(() => {
+    const title = document.querySelector('head > title');
+    if (!title) throw new Error('頁面原本就沒有 <title>');
+    const text = title.textContent ?? '';
+    const guard = new MutationObserver(() => document.querySelectorAll('head > title').forEach((node) => node.remove()));
+    guard.observe(document.head, { childList: true });
+    (window as unknown as TitleGuardWindow).titleGuard = guard;
+    title.remove();
+    return text;
+  });
+/** 收掉守衛，之後框架補回來的標題照常留著。 */
+const stopTitleGuard = () => page.evaluate(() => (window as unknown as TitleGuardWindow).titleGuard?.disconnect());
+/** 過了 afterMs 毫秒收掉守衛並在 <head> 補回標題：模擬換頁時標題晚一點才補上。 */
+const restoreTitleAfter = (text: string, afterMs: number) =>
+  page.evaluate(
+    ({ text: titleText, ms }) => {
+      setTimeout(() => {
+        (window as unknown as TitleGuardWindow).titleGuard?.disconnect();
+        const title = document.createElement('title');
+        title.textContent = titleText;
+        document.head.append(title);
+      }, ms);
+    },
+    { text, ms: afterMs },
+  );
+
+test('案件詳情：沒有標題的那一刻直接掃描會回報沒有標題，標題晚一點才出現時等過場結束再掃描就通過（#1433）', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(DETAIL);
+  // 重現 #1433 的失敗：頁面沒有標題的那一刻直接掃描（修正前的寫法），回報的訊息和 CI 上相同。標題在掃描完之前不會回來，結果不靠時間
+  const titleText = await removeTitle();
+  const during = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(during.violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual(['axe:document-title html']);
+  // 修正後的寫法：標題還不在，半秒後才補上；掃描等標題回來才判斷（等待上限 5 秒）
+  expect(await page.title()).toBe('');
+  await restoreTitleAfter(titleText, 500);
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test('案件詳情：頁面一直沒有標題時，無障礙檢查仍然失敗（#1433）', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(DETAIL);
+  await removeTitle();
+  try {
+    expect(await axeViolations(page, { titleTimeout: 1_000 })).toEqual(['axe:document-title html']);
+  } finally {
+    await stopTitleGuard();
   }
 });
 
@@ -623,8 +680,7 @@ for (const state of FORM_SITUATIONS) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(path);
     await pageShot(page, { path: `e2e/screenshots/design-system-prototype-property-new-${state}.png` });
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
 
@@ -763,8 +819,7 @@ for (const state of FORM_SITUATIONS) {
     await open(path);
     await expect(dialog()).toBeVisible();
     await pageShot(page, { path: `e2e/screenshots/design-system-prototype-case-new-${state}.png`, fullPage: false });
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
 
