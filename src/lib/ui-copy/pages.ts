@@ -10,6 +10,7 @@ import DemoSingle from '@/components/design-system-settings/DemoSingle';
 import DesignSystemComponent from '@/components/design-system-settings/DesignSystemComponent';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
+import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPrototype';
 import PendingPrototype from '@/components/design-system-settings/PendingPrototype';
 import PropertiesPrototype from '@/components/design-system-settings/PropertiesPrototype';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
@@ -31,6 +32,7 @@ import { NEW_CASE_ID, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype
 import { PROPERTY_TYPES } from '@/lib/types';
 import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prototype-property-new';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
+import { OWNER_VIEW_PHASES, OWNER_VIEW_SITUATIONS, OWNER_VIEW_WAYS, ownerViewHref, ownerViewParams, ownerViewPrototype, type OwnerViewParams } from '@/lib/design-system/prototype-owner-view';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
 import { brandSurfacesOf, defaultBrandOf, loadThemeVars } from '@/lib/design-system/theme-source';
@@ -368,6 +370,11 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     detailRender('case-23', 'member'),
     { name: '案件詳情原型 不是平台營運者', html: html(createElement(CasesPrototype, { caseId: 'case-1', forbidden: true })), userData: [] },
   ],
+  // 屋主看包租案件（#1379）：每一種組合各一頁。姓名、物件名稱、主辦與日期是假資料，不算用詞；輪到屋主的事的確認視窗與結果在靜態畫面看不到，放 extra 照樣檢查
+  '/settings/design-system/prototypes/case-owner-view': () => [
+    ...ownerViewCombos().map((params) => ownerViewRender(params)),
+    { name: '屋主看包租案件原型 不是平台營運者', html: html(createElement(OwnerViewPrototype, { params: ownerViewParams({}), forbidden: true })), userData: [] },
+  ],
   '/settings/design-system/prototypes/documents/[id]': () => [{ name: '文件項目的暫用頁', html: html(createElement(CasesPrototype, { documentId: 'case-1~lease.contract' })), userData: [] as string[] }],
   // 登錄物件（#1354）：五種狀況各一頁；送出後的結果與失敗在靜態畫面看不到，放 extra
   '/settings/design-system/prototypes/properties/new': () => [
@@ -419,6 +426,33 @@ function createCaseExtras(state: string): { extra: string[]; sourceLabels: strin
   return { extra: [...out], sourceLabels: [...sourceLabels] };
 }
 
+/** 屋主看包租案件原型的每一種組合：業者 2 種，屋主 2 種做法各 5 種狀況，各有送簽之前與之後。 */
+function ownerViewCombos(): OwnerViewParams[] {
+  return OWNER_VIEW_PHASES.flatMap((phase) => [
+    ownerViewParams({ who: 'host', phase }),
+    ...OWNER_VIEW_WAYS.flatMap((way) => OWNER_VIEW_SITUATIONS.map((state) => ownerViewParams({ who: 'owner', way, phase, state }))),
+  ]);
+}
+
+function ownerViewRender(params: OwnerViewParams): CopyRender {
+  const view = ownerViewPrototype(params);
+  const detail = view.detail ?? {};
+  const sections = detail.tabs?.items.flatMap((t) => t.sections ?? []) ?? [];
+  const confirms: DetailConfirm[] = sections.flatMap((s) => (s.block.kind === 'confirm' ? [s.block.action] : s.block.kind === 'items' ? s.block.items.flatMap((i) => (i.action ? [i.action] : [])) : []));
+  const userData = [
+    view.title,
+    detail.context ?? '',
+    ...(detail.facts ?? []).map((f) => f.value),
+    ...sections.flatMap((s) => (s.block.kind === 'table' ? s.block.rows.flatMap((r) => Object.values(r.cells)) : [])),
+  ].filter(Boolean);
+  return {
+    name: `屋主看包租案件原型（${ownerViewHref(params).split('?')[1]}）`,
+    html: html(createElement(OwnerViewPrototype, { params })),
+    userData,
+    extra: confirms.flatMap((c) => [c.dialog.title, c.dialog.description, ...(c.dialog.lines ?? []), c.dialog.confirm, c.dialog.cancel, c.result]),
+  };
+}
+
 /**
  * 案件詳情原型的一種畫面（#1353）。資產名稱、主辦、成員與日期是假資料，不算用詞（userData）；
  * 確認視窗與確認後的結果在靜態畫面看不到，放 extra 照樣檢查。
@@ -468,6 +502,7 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/demo-list.ts',
   'src/lib/design-system/prototype-cases.ts',
   'src/lib/design-system/prototype-case-detail.ts',
+  'src/lib/design-system/prototype-owner-view.ts',
   'src/lib/design-system/prototype-case-create.ts',
   'src/lib/design-system/prototype-property-new.ts',
   'src/lib/design-system/prototype-form-situations.ts',
