@@ -80,6 +80,11 @@ describe('範本 v4：附件一放進同一份文件', () => {
     expect((await read(MASTER_FIELDS_V4, MANAGER)).items).toEqual(goldenV4);
   });
 
+  // #1521：存簽名框時用空的指派算頁數（src/lib/contracts/preview-pdf.ts），編輯器的預覽印了執業人員。兩者頁數必須相同
+  it('簽署欄印不印執業人員，頁數相同', async () => {
+    expect((await read(MASTER_FIELDS_V4, MANAGER)).pages.pageCount).toBe((await read(MASTER_FIELDS_V4)).pages.pageCount);
+  });
+
   it('附件一排在契約簽名頁之後，12 項都在，第一條指到附件一', async () => {
     const { texts, pages } = await read(MASTER_FIELDS_V4);
     expect(texts.join('')).toContain(squash('詳如後附租賃標的現況確認書（如附件一）'));

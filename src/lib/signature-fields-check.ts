@@ -10,7 +10,8 @@ export type SignatureFieldsErrorCode =
   | 'signature_fields_invalid'
   | 'signature_field_off_page'
   | 'signature_field_overlap'
-  | 'signature_field_unknown_seat';
+  | 'signature_field_unknown_seat'
+  | 'signature_routing_invalid';
 
 export interface SignatureFieldsError {
   code: SignatureFieldsErrorCode;
@@ -52,6 +53,9 @@ export function signatureFieldsError(fields: readonly unknown[], context: Signat
   const list = fields as readonly SignatureField[];
   if (new Set(list.map((f) => f.id)).size !== list.length) return { code: 'signature_fields_invalid', message: '簽署區域的編號重複' };
 
+  if (list.length > 0 && context.seats === null) {
+    return { code: 'signature_routing_invalid', message: '分流條件還沒定好，這份合約還沒有簽署席位，不能放簽名框。請先調整分流條件' };
+  }
   for (const field of list) {
     const seat = context.seats ? seatOfField(field, context.seats) : undefined;
     if (!seat || seat.role !== field.signer) {

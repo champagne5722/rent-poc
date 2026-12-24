@@ -207,11 +207,14 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       const sent = body.signature_fields as unknown[];
       const routed = evaluateRouting((fields as { routing?: unknown }).routing, contract.contract_type);
       const method = body.signing_method === 'online' || body.signing_method === 'paper' ? body.signing_method : contract.signing_method;
-      // 頁數要照這次存檔之後的內容產出 PDF 才知道（和編輯器看的預覽同一份）。產 PDF 吃 CPU，所以清空簽名框時不產
-      const pageCount =
-        sent.length === 0
-          ? null
-          : await contractPreviewPageCount(await withPlatformParties(tx, { ...contract, fields, signing_method: method } as Contract), await getMandateItems(tx, id));
+      // 頁數要照這次存檔之後的內容產出 PDF 才知道（和編輯器看的預覽同一份）。產 PDF 吃 CPU，所以清空簽名框時不產。
+      // 產不出來時（欄位還不足以排版）不查頁碼，其他檢查照做：編輯器那時也讀不到預覽，不會有人在上面放框
+      let pageCount: number | null = null;
+      if (sent.length > 0) {
+        const draft = await withPlatformParties(tx, { ...contract, fields, signing_method: method } as Contract);
+        const items = await getMandateItems(tx, id);
+        pageCount = await contractPreviewPageCount(draft, items).catch(() => null);
+      }
       const invalid = signatureFieldsError(sent, { pageCount, seats: routed.ok ? routed.seats : null });
       if (invalid) return jsonError(400, invalid.message, invalid.code);
     }

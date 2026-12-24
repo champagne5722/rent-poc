@@ -49,8 +49,8 @@ describe('signatureFieldsError', () => {
     // 席位存在但角色對不上
     expect(check([box({ slot: 'lessee' })])?.code).toBe('signature_field_unknown_seat');
     expect(check([box({ slot: 'lessor' })])).toBeNull();
-    // 分流條件不成立、沒有任何席位時，不能放框
-    expect(signatureFieldsError([box()], { pageCount: 3, seats: null })?.code).toBe('signature_field_unknown_seat');
+    // 分流條件不成立、沒有任何席位時，不能放框；原因寫分流條件，不叫使用者重放框
+    expect(signatureFieldsError([box()], { pageCount: 3, seats: null })?.code).toBe('signature_routing_invalid');
     expect(signatureFieldsError([], { pageCount: 3, seats: null })).toBeNull();
   });
 });
