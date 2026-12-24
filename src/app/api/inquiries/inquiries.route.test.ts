@@ -181,6 +181,52 @@ describe('刊登者處理詢問', () => {
     expect((await getOne(get(), ctx(id))).status).toBe(404);
     expect((await PATCH(new NextRequest('http://localhost/x', { method: 'PATCH', body: JSON.stringify({ status: 'closed' }) }), ctx(id))).status).toBe(404);
   });
+
+  // #1521 第 1 項：不經畫面直接呼叫 API，伺服器自己擋。
+  const patch = (id: string, status: string) => PATCH(new NextRequest('http://localhost/x', { method: 'PATCH', body: JSON.stringify({ status }) }), ctx(id));
+  const statusOf = async (id: string) => (await json(await getOne(get(), ctx(id)))).data.status;
+  async function freshInquiry(): Promise<string> {
+    const listingId = await publishedListing();
+    await submit(post(form), ctx(listingId));
+    return (await json(await list())).data[0].id;
+  }
+
+  it('已聯絡的詢問不能再標已聯絡，可以結束', async () => {
+    const id = await freshInquiry();
+    expect((await patch(id, 'contacted')).status).toBe(200);
+    const again = await patch(id, 'contacted');
+    expect(again.status).toBe(409);
+    expect((await json(again)).code).toBe('inquiry_not_new');
+    expect((await patch(id, 'closed')).status).toBe(200);
+    expect(await statusOf(id)).toBe('closed');
+  });
+
+  it('已結束的詢問不能再改狀態', async () => {
+    const id = await freshInquiry();
+    expect((await patch(id, 'closed')).status).toBe(200);
+    for (const status of ['contacted', 'closed']) {
+      const res = await patch(id, status);
+      expect(res.status).toBe(409);
+      expect((await json(res)).code).toBe('inquiry_closed');
+    }
+    expect(await statusOf(id)).toBe('closed');
+  });
+
+  it('聯絡資料已刪除的詢問不能改狀態', async () => {
+    const id = await freshInquiry();
+    await kit.asSeed(() => withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
+      tx.query(
+        `UPDATE org.listing_inquiries SET contact_purged_at = now(), name = NULL, phone = NULL, email = NULL, message = NULL, viewing_note = NULL WHERE id = $1`,
+        [id],
+      ),
+    ));
+    for (const status of ['contacted', 'closed']) {
+      const res = await patch(id, status);
+      expect(res.status).toBe(409);
+      expect((await json(res)).code).toBe('inquiry_contact_purged');
+    }
+    expect(await statusOf(id)).toBe('new');
+  });
 });
 
 describe('從詢問擬約（#762）', () => {
