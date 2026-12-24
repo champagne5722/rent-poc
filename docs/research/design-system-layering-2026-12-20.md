@@ -40,7 +40,7 @@
 
 ReUI 的自我說明：它是 shadcn registry，「Everything is styled with Tailwind CSS v4」，目錄依抽象層級排列：Components（27 個免費）、Examples（1,265 個）、Blocks（687 個，付費）、Templates（多頁版型，付費）。網址：https://reui.io/docs 。讀法：節錄。
 
-本專案現況（本機檔案，非外部來源）：`/Users/miles_jian/Side-project/GitHub/rent-poc/src/components/reui/reui.css` 已用同一做法。第 29 行 `@theme { --color-*: initial; ... }` 清掉 Tailwind 預設色票；第 46 行起 `@theme inline` 把 `--color-primary` 對到 `var(--primary)`。前台 `/Users/miles_jian/Side-project/GitHub/rent-poc/src/app/rent/rent.css` 第 43 行起用 `--front-*` 同樣做。
+本專案現況（本機檔案，非外部來源）：`src/components/reui/reui.css` 已用同一做法。第 29 行 `@theme { --color-*: initial; ... }` 清掉 Tailwind 預設色票；第 46 行起 `@theme inline` 把 `--color-primary` 對到 `var(--primary)`。前台 `src/app/rent/rent.css` 第 43 行起用 `--front-*` 同樣做。
 
 ## 三、共同點與差異
 

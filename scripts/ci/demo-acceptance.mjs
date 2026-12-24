@@ -14,6 +14,7 @@ import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { collectDetailLinks as collectDetailLinksIn } from './demo-acceptance-links.mjs';
 import { acceptanceOutcome, authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, failureReason, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow, unverifiedItems } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
@@ -112,32 +113,7 @@ async function login(key) {
   throw lastError;
 }
 
-/** 列表的列：有連結直接取；否則點列開摘要，取「開啟完整頁」的連結。 */
-async function collectDetailLinks(page, listPath, accept, limit) {
-  await page.goto(listPath);
-  const rows = page.locator('[data-list-row]');
-  await rows.first().waitFor({ timeout: 20_000 });
-  const total = Math.min(await rows.count(), limit * 2);
-  const links = [];
-  for (let i = 0; i < total && links.length < limit; i++) {
-    const row = rows.nth(i);
-    let href = (await row.locator('a[href]').count()) > 0 ? await row.locator('a[href]').first().getAttribute('href') : null;
-    if (!href) {
-      await row.locator('button').first().click();
-      const open = page.getByRole('link', { name: '開啟完整頁' });
-      try {
-        await open.waitFor({ timeout: 3_000 });
-        href = await open.getAttribute('href');
-      } catch {
-        href = null; // 還沒成立的登錄申請沒有詳情頁
-      }
-      await page.keyboard.press('Escape');
-    }
-    if (href && accept(new URL(href, ORIGIN).pathname) && !links.includes(href)) links.push(href);
-  }
-  if (links.length === 0) throw new Error(`${listPath} 沒有可開啟詳情的列`);
-  return links;
-}
+const collectDetailLinks = (page, listPath, accept, limit) => collectDetailLinksIn(page, listPath, accept, limit, ORIGIN);
 
 async function expectPage(page, href, { h1 = true } = {}) {
   const response = await page.goto(href);
