@@ -71,6 +71,16 @@ function mergeEnvProblem(event, env) {
   return null;
 }
 
+/**
+ * CI 檢查用的查詢函式。查 GitHub 的工作目錄一律用事件的 cwd；編號、repo、auto 用 checkMergeForm 的結果（op.target），
+ * 不從陳述的文字重切（陳述可能帶著註解裡沒配對的引號，重切會取不到編號，#1364 第 5 輪）。
+ */
+export function makeMergeChecks(event, env) {
+  const command = event?.tool_name === 'Bash' ? event.tool_input?.command : null;
+  const form = typeof command === 'string' ? checkMergeForm(command) : null;
+  return (op) => runMergeChecks({ ...op, cwd: event?.cwd || process.cwd(), ...(form?.kind === 'merge' ? { target: form } : {}) }, env);
+}
+
 export async function main(env = process.env) {
   const startedAt = Date.now();
   let event = null;
@@ -111,7 +121,7 @@ export async function main(env = process.env) {
         hasLoaded: (skill) => loads.records.some((r) => r.skill === skill),
         loadUnreadable: () => loads.unreadable,
         // 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 cd 之後的目錄（#1364）
-        mergeChecks: (op) => runMergeChecks({ ...op, cwd: event.cwd || process.cwd() }, env),
+        mergeChecks: makeMergeChecks(event, env),
       });
       // 每個受檢查的操作各留一筆紀錄，放行的操作也留（#372）。沒有操作的指令不記。
       let blockMessage = null;

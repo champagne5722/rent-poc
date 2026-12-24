@@ -6,9 +6,8 @@
 // 不依賴 Claude Code。GitHub 查詢可注入，測試不連線。查不到時 runCheck 放行並留 github-unavailable。
 import { changedAdrIds, checkSpreadList, referencingIssues, SPREAD_HEADING } from './adr-spread-lib.mjs';
 import { GithubUnavailable, ghJson } from './gh-lib.mjs';
-import { detectCheckpoint } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
 import { REPO as DEFAULT_REPO } from './gh-lib.mjs';
+import { checkMergeForm } from './merge-form.mjs';
 import { parseMergeTarget } from './merge-check.mjs';
 
 export const CHECK_ID = 'S2-06';
@@ -24,10 +23,11 @@ function gh(args, { cwd, env = process.env, deadline } = {}) {
 }
 
 /** 正式用的 PR 查詢：回傳 { number, body, files: [{ path, status }] }。查不到丟 GithubUnavailable。 */
-export function ghFetchPr({ selector, repo = DEFAULT_REPO, cwd, env, deadline } = {}) {
+export function ghFetchPr({ selector, repo, cwd, env, deadline } = {}) {
   // 沒有編號時不帶 -R：gh 會回「argument required when using the --repo flag」（#1364）
-  const view = gh(['pr', 'view', ...(selector ? [selector, '-R', repo] : []), '--json', 'number,body'], { cwd, env, deadline });
-  const pages = gh(['api', `repos/${repo}/pulls/${view.number}/files`, '--paginate', '--slurp'], { cwd, env, deadline });
+  // repo 沒寫時不帶 -R，讓 gh 依目前的目錄決定；API 路徑用 gh 的 {owner}/{repo} 佔位字（#1364 第 5 輪）
+  const view = gh(['pr', 'view', ...(selector ? [selector, ...(repo && !/^https?:\/\//.test(selector) ? ['-R', repo] : [])] : []), '--json', 'number,body'], { cwd, env, deadline });
+  const pages = gh(['api', `repos/${repo ?? '{owner}/{repo}'}/pulls/${view.number}/files`, '--paginate', '--slurp'], { cwd, env, deadline });
   const files = pages.flat().map((f) => ({ path: f.filename, status: f.status, previous_filename: f.previous_filename }));
   return { number: view.number, body: view.body ?? '', files };
 }
@@ -71,16 +71,20 @@ export function createSpreadCheck({ fetchPr = ghFetchPr, fetchIssues = ghFetchIs
       const command = event?.tool_name === 'Bash' ? event.tool_input?.command : null;
       if (typeof command !== 'string') return { violation: false, reason: 'not-applicable' };
       const cwd = event.cwd || process.cwd();
-      const ops = findOperations(command, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null), { cwd });
-      if (ops.length === 0) return { violation: false, reason: 'not-a-merge' };
+      // 合併的編號與 repo 取自 checkMergeForm 的結果，不重切原始指令（#1364 第 5 輪）。不准許的寫法已在寫法檢查擋下
+      let form = checkMergeForm(command);
+      // 合併 API（gh api …/merge）在寫法檢查就擋下，不會到這裡。S2-06 單獨使用（試跑）時仍照 API 的路徑查，只會更嚴
+      if (form.kind === 'violation' && form.reason === 'merge-form-api') {
+        const t = parseMergeTarget(command);
+        if (t.selector) form = { kind: 'merge', selector: t.selector, repo: t.repo };
+      }
+      if (form.kind !== 'merge') return { violation: false, reason: 'not-a-merge' };
       const deadline = Date.now() + SPREAD_BUDGET_MS;
+      // 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 cd 之後的目錄（#1364）
+      const opts = { selector: form.selector, repo: form.repo ?? undefined, cwd, deadline };
+      const pr = await fetchPr(opts);
       let sawAdr = false;
-      for (const op of ops) {
-        const { selector, repo } = parseMergeTarget(op.text);
-        // 查 GitHub 的工作目錄一律用事件的 cwd，不用指令裡 cd 之後的目錄（#1364）
-        const opts = { selector, repo: repo ?? DEFAULT_REPO, cwd, deadline };
-        const pr = await fetchPr(opts);
-        if (changedAdrIds(pr.files).length === 0) continue;
+      if (changedAdrIds(pr.files).length > 0) {
         sawAdr = true;
         const { adrs, rows } = await spreadRows(pr, fetchIssues, opts);
         const result = checkSpreadList(pr.body, rows);

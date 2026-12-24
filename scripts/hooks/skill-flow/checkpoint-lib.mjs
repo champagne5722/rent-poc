@@ -147,7 +147,9 @@ export function decideCheckpoints(event, map, ctx = {}) {
     // 一般合併：CI 必須全部跑完且沒有失敗。
     // 自動合併（--auto）：GitHub 只等必要檢查。必要檢查含 `check`（彙整全部測試），而且還沒有失敗時放行，由 GitHub 等 CI 跑完才合併。
     // 必要檢查沒有 `check`，或查不到必要檢查時，照一般合併判斷。
-    const auto = parseMergeTarget(op.text).auto;
+    // 整個指令是准許的合併時，auto 取自 checkMergeForm（註解裡的 --auto 不算）；否則照這個陳述的旗標（#1364 第 5 輪）
+    const form = typeof input.command === 'string' ? checkMergeForm(input.command) : null;
+    const auto = form?.kind === 'merge' ? form.auto : parseMergeTarget(op.text).auto;
     let r;
     try {
       r = ctx.mergeChecks ? ctx.mergeChecks(op) : { status: 'unknown', error: 'no-checker' };

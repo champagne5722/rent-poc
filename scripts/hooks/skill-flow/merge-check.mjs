@@ -87,12 +87,13 @@ function requiredContexts(op, selector, repo, env, timeoutMs) {
  */
 export function runMergeChecks(op, env = process.env) {
   try {
-    const { selector, repo, auto } = parseMergeTarget(op.text);
+    // 閘門已經用 checkMergeForm 解析過指令（op.target）時直接用，不重切原始指令（#1364 第 5 輪）
+    const { selector, repo, auto } = op.target ?? parseMergeTarget(op.text);
     const timeout = Number(env.SKILL_FLOW_MERGE_TIMEOUT_MS) > 0 ? Number(env.SKILL_FLOW_MERGE_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
     const args = ['pr', 'checks'];
     if (selector) args.push(selector);
     args.push('--json', 'name,bucket,state');
-    if (repo) args.push('-R', repo);
+    if (repo && !/^https?:\/\//.test(selector ?? '')) args.push('-R', repo); // 網址已經含 repo
     const all = ghJson(op, args, env, timeout);
     if (all.error) return { status: 'unknown', error: all.error };
     const summary = summarizeChecks(all.parsed);

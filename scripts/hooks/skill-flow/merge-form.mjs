@@ -6,7 +6,7 @@
 // 所以 echo、grep、多行 commit 訊息、heredoc、單引號字串裡提到的 gh pr merge 都不是合併。
 // 不依賴 Claude Code。
 import { splitStatements } from './command-ops.mjs';
-import { ASSIGN_WORD, BLOCK_LEADERS, HEREDOC, PREFIX_WORDS, TooDeep, argsOf, commandName, rawOf, shellWords, skipDouble, skipHeredocBody, skipSingle } from './shell-text.mjs';
+import { ASSIGN_WORD, BLOCK_LEADERS, HEREDOC, TooDeep, argsOf, commandName, rawOf, shellWords, skipDouble, skipHeredocBody, skipSingle } from './shell-text.mjs';
 
 /** 旗標後面的下一個字是值的那些（取自 gh pr merge 的說明）。 */
 const VALUE_FLAGS = new Set(['-R', '--repo', '-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '--match-head-commit']);
@@ -245,11 +245,13 @@ export function scanComments(source) {
 }
 
 // ---------------------------------------------------------------------------
-// 基準版的偵測（#1364 第 2 輪的起點 298fb1113 的正規式）。凍結：只留給兩個用途，不為了別的目的修改。
+// 基準版的偵測：正規式取自 d825e17fc（第 2 輪）的 checkpoint-lib.mjs。它是 298fb1113 的正規式加上區塊前綴詞表（then、do、if…）。
+// 凍結：詞表寫死在這裡，不引用 shell-text 的 PREFIX_WORDS；只留給兩個用途，不為了別的目的修改。
 // 1. 看不懂的指令（有沒配對的引號）的保底判斷。
 // 2. 測試的語料比對：基準版偵測得到的寫法，現在不得偵測不到。
 const escapeRe = (w) => w.replace(/[.*+?^${}()|[\]\\!]/g, '\\$&');
-const LEGACY_LEADERS = `(?:(?:${[...PREFIX_WORDS].map(escapeRe).join('|')})\\s+)*`;
+const LEGACY_PREFIX_WORDS = ['then', 'else', 'elif', 'do', '{', '!', 'if', 'while', 'until', 'time', 'command', 'exec', 'env', 'nohup', 'sudo']; // d825e17fc 當時 shell-text 的 PREFIX_WORDS，固定不隨 shell-text 變
+const LEGACY_LEADERS = `(?:(?:${LEGACY_PREFIX_WORDS.map(escapeRe).join('|')})\\s+)*`;
 const LEGACY_BEFORE_GH = `(?:^|[;&|(\\n])\\s*${LEGACY_LEADERS}(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*`;
 const LEGACY_PR_MERGE = new RegExp(`${LEGACY_BEFORE_GH}gh\\b[^;&|\\n]*?\\bpr\\s+merge\\b(?![^;&|\\n]*--disable-auto)`);
 const LEGACY_API = new RegExp(`${LEGACY_BEFORE_GH}gh\\s+api\\b([^;&|\\n]*)`);
@@ -287,7 +289,20 @@ export function legacyMergeDetected(command) {
  *   { kind: 'violation', reason, message }             寫法不准許。原因代號 merge-form-selector、-repo、-api、-multiple、-compound、-wrapped、-unparsable
  */
 export function checkMergeForm(command) {
-  const original = String(command ?? '');
+  const key = String(command ?? '');
+  const hit = FORM_CACHE.get(key);
+  if (hit) return hit;
+  const result = computeMergeForm(key);
+  if (FORM_CACHE.size >= 16) FORM_CACHE.delete(FORM_CACHE.keys().next().value);
+  FORM_CACHE.set(key, result);
+  return result;
+}
+
+/** 最近解析過的指令與結果。閘門裡的各道檢查拿同一個結果，不各自重切原始指令（#1364 第 5 輪）。 */
+const FORM_CACHE = new Map();
+
+function computeMergeForm(command) {
+  const original = command;
   // 切陳述之前，去掉引號外、位於字首的 # 到行尾（註解）。註解裡沒配對的引號（`# Don't wait`）否則會吃掉後面的合併。不改 splitStatements。
   const scanned = scanComments(original);
   // 保底：切完之後仍有沒配對的引號，代表看不懂這個指令。只在這種情況用基準版的正規式，命中就擋下，要求照准許的寫法重寫。
