@@ -2361,7 +2361,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/lib/design-system/prototype-case-detail.ts",
+        "file": "src/lib/case-detail/detail-blocks.ts",
         "symbol": "prerequisiteItem"
       }
     },

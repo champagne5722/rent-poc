@@ -6,6 +6,7 @@ import type { LettingMandateFields } from './letting-mandate/types';
 import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
 import type { ConditionAnnex, RepairAnnex } from './master-lease-annex/types';
+import type { PremisesMark } from './premises-mark/types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
@@ -719,6 +720,45 @@ export interface LeaseContractFields extends LeaseTermsFields {
    * 選填：送簽前就存在的舊合約沒有這個鍵，讀入不報錯，送簽後的舊合約 PDF 也不會多出附件頁。
    */
   statusAnnex?: StatusAnnex;
+  /**
+   * 公告要租賃雙方選擇的項目（#1335，範本 v7 起）。沒有預設值：沒選過的鍵不存在，條文印空白的勾選框，送簽前列為缺漏。
+   * v6 以下的合約沒有這個鍵，條文不變，也不檢查這些項目（押金與租期的限制不分版本，見 contract-types/lease.ts）。
+   */
+  leaseTerms?: LeaseNoticeTerms;
+  /**
+   * 租賃標的的登記標示（#1481，ADR-0120 決議 6）。建立草稿時由物件當時的登記標示帶入，之後與物件脫鉤；草稿上得修改，
+   * 對草稿執行重新帶入時整份換成物件當時的值。帶入的規則只在 src/lib/premises-mark/contract-draft.ts。
+   * 選填：物件還沒有登記標示時、這次改版前建立的合約沒有這個鍵。現有範本不讀這個鍵，條文與印製由 #1337 加。
+   */
+  premises?: PremisesMark;
+}
+
+/** 公證書載明應逕受強制執行的事項（住宅租賃公告第二十一點第二項的三款）。 */
+export const LEASE_ENFORCEMENT_ITEMS = ['vacate', 'arrears', 'deposit'] as const;
+export type LeaseEnforcementItem = (typeof LEASE_ENFORCEMENT_ITEMS)[number];
+
+/** 第二十點第三項：雙方得約定的電子通知方式。 */
+export const LEASE_NOTICE_WAYS = ['email', 'sms', 'messaging'] as const;
+export type LeaseNoticeWay = (typeof LEASE_NOTICE_WAYS)[number];
+
+/** 住宅租賃契約範本 v7 由租賃雙方選擇的項目（#1335）。每一項都沒有預設值。 */
+export interface LeaseNoticeTerms {
+  /** 第十點第三項：經同意室內裝修，返還時回復原狀、現況返還或其他。 */
+  restoreOnReturn?: 'restore' | 'as_is' | 'other';
+  /** 選「其他」時的說明。 */
+  restoreOtherNote?: string;
+  /** 第十四點第一項：租期屆滿前雙方得否任意終止租約。 */
+  earlyTermination?: 'allowed' | 'not_allowed';
+  /** 第二十點第三項：是否約定以電子方式通知。不約定時只以郵寄通知。 */
+  electronicNotice?: 'agreed' | 'not_agreed';
+  /** 約定以電子方式通知時，用哪幾種。 */
+  electronicNoticeWays?: LeaseNoticeWay[];
+  /** 第二十一點第一項：是否辦理公證。 */
+  notarization?: 'agreed' | 'not_agreed';
+  /** 第二十一點第二項：辦理公證時，是否同意公證書載明逕受強制執行。 */
+  enforcement?: 'agreed' | 'not_agreed';
+  /** 同意逕受強制執行時，勾選的事項。 */
+  enforcementItems?: LeaseEnforcementItem[];
 }
 
 /** 費用項目：住宅包租契約與住宅轉租契約的「租賃期間相關費用之支付」逐項約定負擔人。 */

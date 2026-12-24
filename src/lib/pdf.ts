@@ -10,6 +10,7 @@ import { PRACTITIONER_TITLE, TERMS, partyLabels, signerRoleTitle } from './label
 import { blank, buildContractClauses, documentNameOfBound, documentUsesStatutoryTitles, leaseClauseTerms, usesEquipmentAnnex } from './contract-clauses';
 import { contractEquipmentAnnex } from './equipment';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
+import type { SigningMethod } from './signing-module/provider';
 import { PARTY_ONLY_SEATS, evaluateRouting, printOrder, type SeatView } from './signature-routing';
 import { drawStatusAnnex } from './pdf-status-annex';
 import type { StatusAnnex } from './status-annex';
@@ -368,6 +369,8 @@ export interface LeasePdfAttachments {
   statusAnnex?: StatusAnnex | null;
   /** 交付契約全文的日期（MIL-242）。範本 v5 起的審閱期條文印它。 */
   reviewDeliveredOn?: string | null;
+  /** 簽署方式。範本 v7 起效力條依它寫作成方式（#1335），沒有帶時是線上。v6 以下不看。 */
+  signingMethod?: SigningMethod;
 }
 
 /**
@@ -398,7 +401,7 @@ export async function generateContractPdfWithPages(
   w.text('茲因房屋租賃事宜，雙方合意訂立本契約，約款如下：', BODY_SIZE, { gapAfter: 10 });
 
   // 條款區：範本條款＋建約時勾選的選用條款快照，條號連號（見 contract-clauses.ts）
-  for (const clause of buildContractClauses(fields, attachments.reviewDeliveredOn)) {
+  for (const clause of buildContractClauses(fields, attachments.reviewDeliveredOn, attachments.signingMethod)) {
     w.text(clause.title, 12, { gapAfter: 2 });
     w.text(clause.body, BODY_SIZE, { indent: 14, gapAfter: 8 });
   }

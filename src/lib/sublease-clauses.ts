@@ -38,12 +38,29 @@ import {
   type NoticePoint,
 } from './lease-family-clauses';
 import { partyLabels } from './labels';
+import {
+  DEEMED_HANDOVER_PARAGRAPH,
+  enforcementItems,
+  heirTerminationParagraph,
+  leftoverCostParagraph,
+  lesseeDutyParagraphs,
+  lesseeTerminationReasons,
+  lessorTerminationArrearsAndUse,
+  lessorTerminationDamageAndRenovation,
+  partialLossParagraph,
+  renovationParagraphs,
+  repairParagraphs,
+  residentialUseParagraph,
+  type NoticeTitles,
+} from './lease-notice/shared';
 import type { SubleaseContractFields } from './types';
 
 const LABELS = partyLabels('sublease');
 const OPERATOR = LABELS.partyA; // 包租業
 const LESSEE = LABELS.partyB; // 承租人
 const ORIGINAL_LESSOR = '原出租人';
+/** 和住宅租賃契約共用段落時的稱謂（lease-notice/shared.ts）。 */
+const TITLES: NoticeTitles = { lessor: OPERATOR, lessee: LESSEE };
 
 /** 公告「應記載事項」的二十四點，點次與標題照公告原文。涵蓋測試用它核對條文。 */
 export const SUBLEASE_RECORDED_POINTS: readonly NoticePoint[] = [
@@ -178,7 +195,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
     {
       title: '使用租賃住宅之限制',
       body: paragraphs(
-        `本租賃住宅係供居住使用，${LESSEE}不得變更用途。`,
+        residentialUseParagraph(TITLES),
         `${LESSEE}同意遵守公寓大廈規約或其他住戶應遵行事項，不得違法使用、存放有爆炸性或易燃性物品，影響公共安全、公共衛生或居住安寧。`,
         `${LESSEE}不得將本租賃住宅之全部或一部分轉租，或將租賃權轉讓於他人。`,
       ),
@@ -188,17 +205,14 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
       title: '修繕',
       body: paragraphs(
         `租賃住宅或附屬設備損壞時，應由${OPERATOR}負責修繕。但其損壞係可歸責於${LESSEE}之事由者，不在此限。`,
-        `前項由${OPERATOR}負責修繕者，${LESSEE}得定相當期限催告修繕，如${OPERATOR}未於${LESSEE}所定相當期限內修繕時，${LESSEE}得自行修繕，並請求${OPERATOR}償還其費用或於第四條約定之租金中扣除。`,
-        `${OPERATOR}為修繕租賃住宅所為之必要行為，應於相當期間先期通知，${LESSEE}無正當理由不得拒絕。`,
-        `前項${OPERATOR}於修繕期間，致租賃住宅全部或一部不能居住使用者，${LESSEE}得請求${OPERATOR}扣除該期間全部或一部之租金。`,
+        ...repairParagraphs(TITLES),
       ),
     },
     // 10
     {
       title: '室內裝修',
       body: paragraphs(
-        `${LESSEE}有室內裝修之需要，應經${OPERATOR}同意並依相關法令規定辦理，且不得損害原有建築結構之安全。`,
-        `${LESSEE}經${OPERATOR}同意裝修者，其裝修增設部分若有損壞，由${LESSEE}負責修繕。`,
+        ...renovationParagraphs(TITLES),
         `第一項情形，${LESSEE}返還租賃住宅時，${choice(t.restoreOnReturn === 'restore', '應負責回復原狀', '現況返還')}。`,
       ),
     },
@@ -226,15 +240,14 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
     {
       title: '承租人之義務及責任',
       body: paragraphs(
-        `${LESSEE}應於簽訂本契約時，出示國民身分證或其他足資證明身分之文件，供${OPERATOR}核對。`,
-        `${LESSEE}應以善良管理人之注意，保管、使用租賃住宅。`,
+        ...lesseeDutyParagraphs(TITLES),
         `${LESSEE}違反前項義務，致租賃住宅毀損或滅失者，應負損害賠償責任。但依約定之方法或依租賃住宅之性質使用，致有變更或毀損者，不在此限。`,
       ),
     },
     // 13
     {
       title: '租賃住宅部分滅失',
-      body: `租賃關係存續中，因不可歸責於${LESSEE}之事由，致租賃住宅之一部滅失者，${LESSEE}得按滅失之部分，請求減少租金。`,
+      body: partialLossParagraph(TITLES),
     },
     // 14
     {
@@ -251,7 +264,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
       title: '租賃住宅之返還',
       body: paragraphs(
         `租期屆滿或租賃契約終止時，${OPERATOR}應即結算${LESSEE}第六條約定之相關費用，並會同${LESSEE}共同完成屋況及附屬設備之點交手續，${LESSEE}應將租賃住宅返還${OPERATOR}並遷出戶籍或其他登記。`,
-        '前項租賃之一方未會同點交，經他方定相當期限催告仍不會同者，視為完成點交。',
+        DEEMED_HANDOVER_PARAGRAPH,
         `${LESSEE}未依第一項規定返還租賃住宅時，${OPERATOR}應明示不以不定期限繼續契約，並得向${LESSEE}請求未返還租賃住宅期間之相當月租金額，及相當月租金額計算之違約金（未足一個月者，以日租金折算）至返還為止。`,
         `前項金額及${LESSEE}未繳清第六條約定之相關費用，${OPERATOR}得由第五條第一項規定之押金中抵充。`,
       ),
@@ -272,14 +285,9 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
         items([
           `${ORIGINAL_LESSOR}為重新建築而必要收回。`,
           `${LESSEE}遲付租金之總額達二個月之金額，經${OPERATOR}定相當期限催告，仍不為支付。`,
-          `${LESSEE}積欠管理費或其他應負擔之費用達二個月之租金額，經${OPERATOR}定相當期限催告，仍不為支付。`,
-          `${LESSEE}違反第八條第一項規定，擅自變更用途，經${OPERATOR}阻止仍繼續為之。`,
-          `${LESSEE}違反第八條第二項規定，違法使用、存放有爆炸性或易燃性物品，經${OPERATOR}阻止仍繼續為之。`,
+          ...lessorTerminationArrearsAndUse(TITLES),
           `${LESSEE}違反第八條第三項規定，擅自將租賃住宅轉租或轉讓租賃權予他人，經${OPERATOR}阻止仍未終止轉租或轉讓契約。`,
-          `${LESSEE}毀損租賃住宅或附屬設備，經${OPERATOR}定相當期限催告修繕仍不為修繕或相當之賠償。`,
-          `${LESSEE}違反第十條第一項規定，未經${OPERATOR}同意，擅自進行室內裝修，經${OPERATOR}阻止仍繼續為之。`,
-          `${LESSEE}違反第十條第一項規定，未依相關法令規定進行室內裝修，經${OPERATOR}阻止仍繼續為之。`,
-          `${LESSEE}違反第十條第一項規定，進行室內裝修，損害原有建築結構之安全。`,
+          ...lessorTerminationDamageAndRenovation(TITLES),
         ]),
         `${OPERATOR}依前項規定提前終止租約者，應依下列規定期限，檢附相關事證，以書面通知${LESSEE}：`,
         items([
@@ -296,13 +304,11 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
         items([
           `租賃住宅未合於居住使用，並有修繕之必要，經${LESSEE}依第九條第二項規定催告，仍不於期限內修繕。`,
           `租賃住宅因不可歸責於${LESSEE}之事由致一部滅失，且其存餘部分不能達租賃之目的。`,
-          `租賃住宅有危及${LESSEE}或其同居人之安全或健康之瑕疵；${LESSEE}於簽約時已明知該瑕疵或拋棄終止租約權利者，亦同。`,
-          `${LESSEE}因疾病、意外產生有長期療養之需要。`,
-          `因第三人就租賃住宅主張其權利，致${LESSEE}不能為約定之居住使用。`,
+          ...lesseeTerminationReasons(TITLES),
           `${OPERATOR}經主管機關撤銷、廢止其許可或登記。`,
         ]),
         `${LESSEE}依前項各款規定提前終止租約者，應於終止前三十日，檢附相關事證，以書面通知${OPERATOR}。但前項第三款前段其情況危急或有第六款之情形者，得不先期通知。`,
-        `${LESSEE}死亡，其繼承人得主張終止租約，其通知期限及方式，準用前項規定。`,
+        heirTerminationParagraph(TITLES),
       ),
     },
     // 19
@@ -319,7 +325,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
       title: '遺留物之處理',
       body: paragraphs(
         `本契約租期屆滿或提前終止租約，依第十五條完成點交或視為完成點交之手續後，${LESSEE}仍於租賃住宅有遺留物者，除租賃雙方另有約定外，經${OPERATOR}定相當期限向${LESSEE}催告，逾期仍不取回時，視為拋棄其所有權。`,
-        `${OPERATOR}處理前項遺留物所生費用，得由第五條第一項規定之押金中抵充，如有不足，並得向${LESSEE}請求給付不足之費用。`,
+        leftoverCostParagraph(TITLES),
       ),
     },
     // 21
@@ -336,11 +342,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
       body: paragraphs(
         `本契約租賃雙方${choice(notarized, '同意', '不同意')}辦理公證。`,
         `本契約經辦理公證者，租賃雙方${choice(notarized, '同意', '不同意')}公證書載明下列事項應逕受強制執行：`,
-        items([
-          `${LESSEE}如於租期屆滿後不返還租賃住宅。`,
-          `${LESSEE}未依約給付之欠繳租金、費用及${OPERATOR}或租賃住宅所有權人代繳之管理費，或違約時應支付之金額。`,
-          `${OPERATOR}如於租期屆滿或本契約終止時，應返還${LESSEE}之全部或一部押金。`,
-        ]),
+        items(enforcementItems(TITLES)),
         '公證書載明金錢債務逕受強制執行時，如有保證人者，前項後段第（二）款之效力及於保證人。',
         `本契約之約定，不影響${LESSEE}依法申報租賃費用支出及申請租金補貼之權利。`,
         `其他約定事項：${f.extra && f.extra.trim() ? f.extra.trim() : '無。'}`,

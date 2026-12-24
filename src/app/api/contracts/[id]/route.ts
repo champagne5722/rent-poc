@@ -25,6 +25,8 @@ import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { mergeLettingDraft } from '@/lib/letting-mandate/draft';
 import { mergeManagementDraft } from '@/lib/management-draft';
+import { parsePremisesMark } from '@/lib/premises-mark';
+import { carriesPremises } from '@/lib/premises-mark/contract-draft';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
@@ -32,6 +34,7 @@ import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
+import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
 import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -99,6 +102,9 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     if (conditionAnnexError) return jsonError(400, conditionAnnexError);
     const repairAnnexError = annexInputError('repair', isRecord(body.fields) ? body.fields.repairAnnex : undefined);
     if (repairAnnexError) return jsonError(400, repairAnnexError);
+    // 住宅租賃契約 v7 的雙方約定事項（#1335）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
+    const leaseTermsError = contract.contract_type === 'lease' ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined) : null;
+    if (leaseTermsError) return jsonError(400, leaseTermsError);
 
     // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
     // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
@@ -118,6 +124,21 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
         const annex = await resolveAnnexInput(tx, contract, body.fields.equipmentAnnex);
         if (!annex.ok) return jsonError(400, annex.error, annex.code);
         fields = { ...fields, equipmentAnnex: annex.rows } as ContractFields;
+      }
+      // 登記標示（#1481）：草稿上得修改，值經過和物件相同的形狀檢查，不認得的鍵丟掉。null 代表這份契約不記登記標示。
+      // 沒傳這個鍵時保留草稿原本的值（改版前的草稿仍然沒有這個鍵）。存檔不動物件的登記標示。
+      // 不帶登記標示的契約類型（包租、轉租，等 #1317）不收這個鍵
+      if (isRecord(body.fields) && 'premises' in body.fields) {
+        const record = fields as unknown as Record<string, unknown>;
+        if (!carriesPremises(contract.contract_type) || body.fields.premises === null) {
+          delete record.premises;
+        } else {
+          const parsed = parsePremisesMark(body.fields.premises);
+          if (!parsed.ok) {
+            return jsonError(400, parsed.error, { extra: { field: parsed.field, ...(parsed.rowIndex === undefined ? {} : { row_index: parsed.rowIndex }) } });
+          }
+          record.premises = parsed.value;
+        }
       }
     }
     // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉

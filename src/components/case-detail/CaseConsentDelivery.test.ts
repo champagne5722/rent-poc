@@ -13,7 +13,8 @@ import { caseDetail } from './test-fixtures';
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面；確認視窗在按下之前不出現，內容拆出來單獨檢查。
 // 複製、再試一次不重複取得連結的行為在 src/lib/sign-link/copy-consent-link.test.ts；各狀態的文字與操作的判斷在 src/lib/case-detail/consent-delivery.test.ts。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+// 改寫（#1394）：案件詳情畫官方外框，外框讀目前的網址（側欄反白），所以多 mock usePathname
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const delivery = (over: Partial<ConsentDeliveryRecord> = {}): ConsentDeliveryRecord => ({

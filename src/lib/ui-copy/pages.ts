@@ -502,6 +502,8 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/demo-list.ts',
   'src/lib/design-system/prototype-cases.ts',
   'src/lib/design-system/prototype-case-detail.ts',
+  // 案件詳情的畫面資料，原型與正式頁共用（#1394）：原本寫在 prototype-case-detail.ts 的字搬到這裡
+  'src/lib/case-detail/detail-blocks.ts',
   'src/lib/design-system/prototype-owner-view.ts',
   'src/lib/design-system/prototype-case-create.ts',
   'src/lib/design-system/prototype-property-new.ts',
@@ -526,6 +528,8 @@ const SHOWCASE_SOURCE_ONLY = [
   'src/lib/case-list/tables.ts',
   'src/lib/case-create/dialog-state.ts',
   'src/lib/case-detail/next-step.ts',
+  // 委託案件屬性的「到期日」和正式頁同一份規則（#1394）
+  'src/lib/case-detail/mandate-end.ts',
   'src/lib/labels/case-labels.ts',
   'src/lib/case-detail-tabs.ts',
   'src/lib/labels/case-abandon-labels.ts',
