@@ -42,9 +42,10 @@ import {
 import { buildCredentialSnapshot } from '../signature-records/snapshot';
 import type { ContractSendRecord } from '../signature-records/types';
 import { normalizeEmail } from '../signing-module/progress';
-import { DEFAULT_CONTRACT_TYPE, partyOfFields, type PartyFields } from '../contract-types';
+import { DEFAULT_CONTRACT_TYPE, type PartyFields } from '../contract-types';
+import { signerOf } from '../contract-types/signatory';
 import type { ContractType } from '../labels';
-import type { ContractPartyRole } from '../types';
+import type { ContractFields, ContractPartyRole } from '../types';
 import type { CaseSeatMember } from './repository';
 import {
   licenseKindForSeat,
@@ -94,8 +95,11 @@ interface ResolvedSeat {
   partySigner: PartySignerCandidate | null;
 }
 
+/**
+ * 這一方簽署的人：執業主體那一方是當事人簽署人，其他方是當事人本人。`fields` 要是整份合約欄位（簽署人姓名在 `terms` 或 `mandatary` 底下）。
+ */
 function partyField(input: EvaluateSendInput, role: ContractPartyRole) {
-  return partyOfFields(input.contractType ?? DEFAULT_CONTRACT_TYPE, input.fields, role);
+  return signerOf({ contract_type: input.contractType ?? DEFAULT_CONTRACT_TYPE, fields: input.fields as unknown as ContractFields }, role);
 }
 
 async function resolveSeat(
@@ -236,10 +240,10 @@ export async function evaluateSend(
       reason('party_signer_mismatch', `${label}的當事人簽署人必須是所選執業主體的成員`);
     } else {
       const current = partyField(input, partyRole);
-      // 委託租賃契約的受託人欄位印公司名稱（範本的「受託人」是公司），簽署的人只比對 email
-      const sameName = routing.documentType === 'letting_mandate' || current.name === r.partySigner.name;
-      if (!sameName || normalizeEmail(current.email) !== normalizeEmail(r.partySigner.email)) {
-        reason('party_signer_mismatch', `${label}的姓名與 email 必須與所選的當事人簽署人相同，請重新選擇`);
+      // 契約上的簽署人姓名與 email 必須與所選的簽署人相同（當事人名稱是公司的登記名稱，不比對）。
+      // 簽署人不要求持證（ADR-0018 決議 2）。姓名是所選簽署人帳號的顯示名稱，平台沒有核對過
+      if (current.name !== r.partySigner.name || normalizeEmail(current.email) !== normalizeEmail(r.partySigner.email)) {
+        reason('party_signer_mismatch', `${label}的簽署人姓名與 email 必須與所選的當事人簽署人相同，請重新選擇`);
       }
     }
   }
@@ -559,6 +563,7 @@ export type { PrintedPractitioner, SendNotice };
 /** 存指派時補進合約欄位的當事人。email 是真實的，只在伺服端用，不回給瀏覽器（MIL-200）。 */
 export interface PartyFill {
   role: ContractPartyRole;
+  /** 所選簽署人的姓名：他帳號的顯示名稱，平台沒有核對過（#1287）。 */
   name: string;
   email: string;
 }

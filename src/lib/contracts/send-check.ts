@@ -1,6 +1,6 @@
 import { currentDocument } from '../case-documents/repository';
 import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
-import { caseTermAvailable, isBrokeredCase } from '../case-store';
+import { caseTermConflict, isBrokeredCase, type CaseTermConflict } from '../case-store';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
@@ -82,6 +82,8 @@ export interface SendFacts {
   disclosurePending: boolean;
   /** 同一個租賃單位在這段期間沒有衝突。沒有期間或沒有案件時是 true。 */
   termAvailable: boolean;
+  /** 衝突的種類（#1260）。沒有衝突或沒有查時是 null 或不帶。 */
+  termConflict?: CaseTermConflict | null;
   /** 案件目前的附件二（包租用）。沒有時是 null。 */
   consentDocument: { status: string } | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
@@ -93,6 +95,18 @@ export type SendEvaluation =
   | { ok: false; blocks: SendBlock[] };
 
 const NOT_DRAFT_MESSAGE = '僅草稿可送簽';
+
+/** 整戶與分租單位的轉租期間重疊（#1260）。訊息說是哪一邊佔著期間，不說是哪一件案件。 */
+export const SUBLEASE_TERM_OVERLAP_MESSAGE: Record<'whole_unit_sublet' | 'sublet_unit_sublet', string> = {
+  whole_unit_sublet: '這個物件的整戶在這段期間已經有轉租，整戶與分租單位的轉租期間不得重疊，請調整期間',
+  sublet_unit_sublet: '這個物件的分租單位在這段期間已經有轉租，整戶與分租單位的轉租期間不得重疊，請調整期間',
+};
+
+/** 送簽被擋下時回應的 extra.blocked_by：哪一邊佔著期間。whole_unit 是整戶，sublet_unit 是分租單位（#1260）。 */
+const SUBLEASE_TERM_BLOCKED_BY: Record<'whole_unit_sublet' | 'sublet_unit_sublet', 'whole_unit' | 'sublet_unit'> = {
+  whole_unit_sublet: 'whole_unit',
+  sublet_unit_sublet: 'sublet_unit',
+};
 
 /** 不是草稿的擋下。送簽在鎖定草稿時也用它（讀取之後被別人送出的最後防線）。 */
 export const NOT_DRAFT_BLOCK: SendBlock = {
@@ -136,10 +150,12 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
     contract.contract_type === 'lease' && caseId !== null && (await isBrokeredCase(tx, caseId)) && (await currentDocument(tx, caseId, 'property_disclosure'))?.status !== 'completed';
   // 同一個租賃單位同時只能有一件同種的委託或包租，期間不得重疊，跨組織也算。租約與包租的期間也不得並存（0326）
   const term = termOf(contract);
-  const termAvailable = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) ? await caseTermAvailable(tx, caseId, { start: term[0] as string, end: term[1] as string }) : true;
+  // 轉租：同一個物件的整戶與分租單位，轉租的期間不得重疊（#1260）
+  const termConflict = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) ? await caseTermConflict(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
+  const termAvailable = termConflict === null;
   const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
   const ownerName = await resolveContractOwnerName(tx, contract);
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, consentDocument, ownerName };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName };
 }
 
 /**
@@ -267,15 +283,19 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   if (missing.length > 0) blocks.push(fieldsBlock(contract, missing));
 
   if (!facts.termAvailable) {
-    blocks.push(
-      refusedBlock(
-        409,
-        contract.contract_type === 'lease'
+    const sublet = facts.termConflict === 'whole_unit_sublet' || facts.termConflict === 'sublet_unit_sublet' ? facts.termConflict : null;
+    const block = refusedBlock(
+      409,
+      sublet
+        ? SUBLEASE_TERM_OVERLAP_MESSAGE[sublet]
+        : contract.contract_type === 'lease'
           ? '這個租賃單位在這段期間已經有包租，租約與包租的期間不得並存，請調整期間'
           : '這個租賃單位在這段期間已經有同一種委託或包租，或有租約與包租並存，請調整期間',
-        'term_overlap',
-      ),
+      'term_overlap',
     );
+    // 整戶與分租單位的轉租重疊：blocked_by 說是哪一邊佔著期間，值和刊登的 blockedBy 相同（#1260）
+    if (sublet && block.response.kind === 'refused') block.response.extra = { ...block.response.extra, blocked_by: SUBLEASE_TERM_BLOCKED_BY[sublet] };
+    blocks.push(block);
   }
 
   // 簽署序列由簽章分流規則表產生（ADR-0018）。送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格、出租權源、

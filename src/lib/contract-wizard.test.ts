@@ -102,8 +102,9 @@ describe('missingFieldLabels（第②步欄位驗證）', () => {
     ]);
   });
 
-  it('租期起迄同一天可接受', () => {
-    expect(missingFieldLabels(fields({ startDate: '2026-09-01', endDate: '2026-09-01' }))).toEqual([]);
+  it('租期起迄同一天不是順序顛倒，但少於三十日，列出租期的限制（#1335，不分範本版本）', () => {
+    expect(missingFieldLabels(fields({ startDate: '2026-09-01', endDate: '2026-09-01' }))).toEqual(['租期（不得少於三十日）']);
+    expect(missingFieldLabels(fields({ startDate: '2026-09-01', endDate: '2026-09-30' }))).toEqual([]);
   });
 
   it('押金、付款日、其他約定事項不是必填', () => {

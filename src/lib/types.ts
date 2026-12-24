@@ -719,6 +719,39 @@ export interface LeaseContractFields extends LeaseTermsFields {
    * 選填：送簽前就存在的舊合約沒有這個鍵，讀入不報錯，送簽後的舊合約 PDF 也不會多出附件頁。
    */
   statusAnnex?: StatusAnnex;
+  /**
+   * 公告要租賃雙方選擇的項目（#1335，範本 v7 起）。沒有預設值：沒選過的鍵不存在，條文印空白的勾選框，送簽前列為缺漏。
+   * v6 以下的合約沒有這個鍵，條文不變，也不檢查這些項目（押金與租期的限制不分版本，見 contract-types/lease.ts）。
+   */
+  leaseTerms?: LeaseNoticeTerms;
+}
+
+/** 公證書載明應逕受強制執行的事項（住宅租賃公告第二十一點第二項的三款）。 */
+export const LEASE_ENFORCEMENT_ITEMS = ['vacate', 'arrears', 'deposit'] as const;
+export type LeaseEnforcementItem = (typeof LEASE_ENFORCEMENT_ITEMS)[number];
+
+/** 第二十點第三項：雙方得約定的電子通知方式。 */
+export const LEASE_NOTICE_WAYS = ['email', 'sms', 'messaging'] as const;
+export type LeaseNoticeWay = (typeof LEASE_NOTICE_WAYS)[number];
+
+/** 住宅租賃契約範本 v7 由租賃雙方選擇的項目（#1335）。每一項都沒有預設值。 */
+export interface LeaseNoticeTerms {
+  /** 第十點第三項：經同意室內裝修，返還時回復原狀、現況返還或其他。 */
+  restoreOnReturn?: 'restore' | 'as_is' | 'other';
+  /** 選「其他」時的說明。 */
+  restoreOtherNote?: string;
+  /** 第十四點第一項：租期屆滿前雙方得否任意終止租約。 */
+  earlyTermination?: 'allowed' | 'not_allowed';
+  /** 第二十點第三項：是否約定以電子方式通知。不約定時只以郵寄通知。 */
+  electronicNotice?: 'agreed' | 'not_agreed';
+  /** 約定以電子方式通知時，用哪幾種。 */
+  electronicNoticeWays?: LeaseNoticeWay[];
+  /** 第二十一點第一項：是否辦理公證。 */
+  notarization?: 'agreed' | 'not_agreed';
+  /** 第二十一點第二項：辦理公證時，是否同意公證書載明逕受強制執行。 */
+  enforcement?: 'agreed' | 'not_agreed';
+  /** 同意逕受強制執行時，勾選的事項。 */
+  enforcementItems?: LeaseEnforcementItem[];
 }
 
 /** 費用項目：住宅包租契約與住宅轉租契約的「租賃期間相關費用之支付」逐項約定負擔人。 */
@@ -737,6 +770,11 @@ export interface LeasePartyContact {
   representative?: string;
   taxId?: string;
   licenseNo?: string;
+  /**
+   * 當事人是執業主體時，代表它簽署的人（當事人簽署人）的姓名（#1287）。當事人名稱（欄位的 `*Name`、`entityName`）是公司的登記名稱，
+   * 不是這個人。姓名由平台依案件上指派的簽署人帶入，取他帳號的顯示名稱（平台沒有核對過），使用者不能改。簽署人不要求持證（ADR-0018 決議 2）。
+   */
+  signatoryName?: string;
 }
 
 /** 租賃住宅管理人員的資料。公告要求載明證書字號，ADR-0018 決議 14 決定簽署欄不印證號，這裡只在有填時印。 */
