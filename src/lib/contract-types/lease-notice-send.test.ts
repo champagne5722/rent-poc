@@ -3,6 +3,8 @@ import { LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE, bindTemplate } from '../clause-lib
 import { blockerAnchor } from '../contract-draft/spec';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
 import { LEASE_NOTICE_TERM_LABELS } from '../lease-notice/terms';
+import { FILLED_LEASE_PAYMENT_TERMS } from '../lease-payment-terms/fixtures';
+import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
 import type { Contract, LeaseContractFields } from '../types';
 import { initialFieldsFor, missingFieldsForSendOf, missingFieldsOf } from './index';
 import { noticeLimitIssues } from './lease-family';
@@ -22,6 +24,7 @@ function lease(over: Partial<LeaseContractFields> = {}): Contract {
     startDate: '2027-02-01',
     endDate: '2028-01-31',
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
+    paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
     // 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP），這裡明確指定 v7
     ...bindTemplate([], { template: LEASE_TEMPLATE_V7 }),
     ...over,
@@ -48,6 +51,32 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
     for (const missing of both(lease({ leaseTerms: undefined }))) {
       expect(missing).toEqual([L.restoreOnReturn, L.earlyTermination, L.electronicNotice, L.notarization]);
     }
+  });
+
+  it('租金支付、費用與稅費沒選時（#1336），排在租期與押金之後、雙方約定事項之前，照公告的點次', () => {
+    const P = PAYMENT_TERM_LABELS;
+    const L = LEASE_NOTICE_TERM_LABELS;
+    const none = lease({ payDay: null, paymentTerms: undefined, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, notarization: 'agreed', enforcement: 'not_agreed' }, deposit: 90000 });
+    for (const missing of both(none)) {
+      expect(missing).toEqual([
+        '押金（最高不得超過二個月租金）',
+        P.payDay,
+        P.rentPayment,
+        P.managementFee,
+        P.waterFee,
+        P.electricityFee,
+        P.gasFee,
+        P.internetFee,
+        P.notarizationFee,
+        P.notarizationFeePayer,
+      ]);
+      expect(missing).not.toContain(L.notarization);
+    }
+  });
+
+  it('v6 的草稿不檢查租金支付、費用與稅費', () => {
+    const v6 = lease({ ...bindTemplate([], { template: DEFAULT_TEMPLATE }), paymentTerms: undefined, payDay: null });
+    for (const missing of both(v6)) expect(missing).toEqual([]);
   });
 
   it('押金超過二個月租金、租期少於三十日時擋下，文字和包租、轉租相同', () => {

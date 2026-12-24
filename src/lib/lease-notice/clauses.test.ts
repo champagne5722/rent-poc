@@ -188,8 +188,8 @@ describe('住宅租賃契約 v7：線上與紙本', () => {
 
 describe('住宅租賃契約 v7：其他票處理的點不印成雙方已經約定', () => {
   it('列出每一點由哪一張票處理', () => {
-    expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([2, 2, 4, 6, 7, 8, 11, 20, 23]);
-    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1336, 1337, 1338]));
+    expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([2, 2, 8, 11, 20, 23]);
+    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1337, 1338]));
   });
 
   it('費用、稅費與當事人資料沒有勾選任何框，也沒有填任何值', () => {

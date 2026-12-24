@@ -247,6 +247,9 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
          VALUES ($1, $2, $3, 0, 'rls-property-other', '別的案件的物件', '別的地址', $4)`,
         [newUlid(), host, otherContractId, unitB],
       );
+      // 收款帳號（#1336）：兩個案件的合約各一筆，驗證當事人只讀得到自己案件的那一筆
+      await tx.query(`INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, '0000-1111-2222')`, [newUlid(), host, contractId]);
+      await tx.query(`INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, '9999-8888-7777')`, [newUlid(), host, otherContractId]);
       // 案件的標的、前提關係、文件項目與非合約的簽署文件（#855）
       const masterId = newUlid();
       await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, 'active', 'master_lease', '前提案件')`, [masterId, host]);
@@ -424,7 +427,9 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
   }
 
   // org.sign_task_files 在這個矩陣內（MIL-121 補政策）。其餘三張表另有專屬案例，不在通用矩陣
-  const TABLES = Object.keys(CASE_SCOPED_READS).filter((t) => t !== 'org.signature_records' && t !== 'org.signing_lapses' && t !== 'org.contract_mandate_items' && t !== 'org.inspection_external_completions');
+  const TABLES = Object.keys(CASE_SCOPED_READS).filter(
+    (t) => t !== 'org.signature_records' && t !== 'org.signing_lapses' && t !== 'org.contract_mandate_items' && t !== 'org.contract_payee_accounts' && t !== 'org.inspection_external_completions',
+  );
 
   describe.each(CASE_MEMBER_RELATIONS)('%s', (relation) => {
     it.each(TABLES)('讀 %s 的結果符合 CASE_SCOPED_READS', async (table) => {
@@ -532,6 +537,21 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
     // 不能寫：mandator 的 INSERT、UPDATE 與 DELETE 都沒有作用或被擋下
     const deleted = await withTx({ kind: 'party', partyId: partyOf.mandator }, (tx) => tx.query(`DELETE FROM org.contract_mandate_items RETURNING id`));
     const updated = await withTx({ kind: 'party', partyId: partyOf.mandator }, (tx) => tx.query(`UPDATE org.contract_mandate_items SET property_name = 'x' RETURNING id`));
+    expect({ deleted: deleted.rows, updated: updated.rows }).toEqual({ deleted: [], updated: [] });
+  });
+
+  // 收款帳號（#1336）：只有自己案件的出租人、承租人、共同承租人讀得到；經紀業者、管理人員與其他關係、非成員、已過期的成員都讀不到，也不能寫
+  it('org.contract_payee_accounts：只有當事人讀得到自己案件的帳號', async () => {
+    const read = async (partyId: string) =>
+      (await withTx({ kind: 'party', partyId }, (tx) => tx.query<{ account_number: string }>('SELECT account_number FROM org.contract_payee_accounts'))).rows.map((r) => r.account_number);
+    for (const relation of CASE_MEMBER_RELATIONS) {
+      const expected = ['lessor', 'lessee', 'co_lessee'].includes(relation) ? ['0000-1111-2222'] : [];
+      expect({ relation, rows: await read(partyOf[relation]) }).toEqual({ relation, rows: expected });
+    }
+    expect(await read(outsider)).toEqual([]);
+    expect(await read(expired)).toEqual([]);
+    const deleted = await withTx({ kind: 'party', partyId: partyOf.lessee }, (tx) => tx.query('DELETE FROM org.contract_payee_accounts RETURNING id'));
+    const updated = await withTx({ kind: 'party', partyId: partyOf.lessee }, (tx) => tx.query(`UPDATE org.contract_payee_accounts SET account_number = '1234' RETURNING id`));
     expect({ deleted: deleted.rows, updated: updated.rows }).toEqual({ deleted: [], updated: [] });
   });
 

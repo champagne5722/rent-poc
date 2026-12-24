@@ -724,6 +724,69 @@ export interface LeaseContractFields extends LeaseTermsFields {
    * v6 以下的合約沒有這個鍵，條文與檢查不變。
    */
   leaseTerms?: LeaseNoticeTerms;
+  /**
+   * 租金支付、費用與稅費（#1336，範本 v7 起，公告第四、六、七點）。和 `leaseTerms` 一樣沒有預設值：沒選過的鍵不存在。
+   * v6 以下的條文不印、不檢查。完整的轉帳帳號不在這裡，見 `LeasePaymentTerms.transferAccount`。
+   */
+  paymentTerms?: LeasePaymentTerms;
+}
+
+/** 費用由誰負擔：甲方（出租的一方）、乙方（承租的一方）或其他。和 `LeaseFamilyTerms.feePayers` 一樣用合約位置，包租與轉租也能用。 */
+export const LEASE_FEE_PAYERS = ['party_a', 'party_b', 'other'] as const;
+export type LeaseFeePayer = (typeof LEASE_FEE_PAYERS)[number];
+
+/** 公證費由誰負擔：甲方、乙方、雙方平均負擔或其他。 */
+export const NOTARIZATION_FEE_PAYERS = ['party_a', 'party_b', 'split', 'other'] as const;
+export type NotarizationFeePayer = (typeof NOTARIZATION_FEE_PAYERS)[number];
+
+/**
+ * 租金支付、費用與稅費的約定（#1336）。租賃類契約共用的形狀：住宅租賃契約 v7 先用，包租與轉租（#1316）之後用同一個形狀。
+ * 每一項都沒有預設值。標籤、選項、缺漏與存檔檢查在 `src/lib/lease-payment-terms/`。
+ */
+export interface LeasePaymentTerms {
+  /** 租金支付方式（住宅租賃公告第四點）。 */
+  rentPayment?: 'cash' | 'transfer' | 'other';
+  /** 選「其他」時的說明。 */
+  rentPaymentOtherNote?: string;
+  /** 轉帳繳付：金融機構。 */
+  transferBank?: string;
+  /** 轉帳繳付：戶名。 */
+  transferAccountName?: string;
+  /**
+   * 轉帳繳付：完整的帳號。只出現在存草稿的請求與讀取的回應，不存在合約欄位：伺服器端拿掉它，存進 `org.contract_payee_accounts`。
+   * 讀取時只有主辦組織與案件的出租人、承租人、共同承租人拿得到（資料庫的讀取政策決定），其他人只拿得到 `transferAccountMasked`。
+   */
+  transferAccount?: string;
+  /** 遮罩後的帳號：只留末四碼，其他數字換成「*」，長度不變。由伺服器端寫入，請求帶的值一律丟掉。 */
+  transferAccountMasked?: string;
+  /** 帳號每次改動時換一個新值，合約內容才算改了（交付日被清空，送簽後不得再改）。由伺服器端寫入。 */
+  transferAccountRevision?: string;
+  /** 管理費（第六點第一款）。 */
+  managementFee?: LeaseFeePayer;
+  managementFeeOtherNote?: string;
+  /** 管理費由乙方負擔時：租賃住宅每月金額（元）。 */
+  managementFeeMonthly?: number | null;
+  /** 管理費由乙方負擔時：停車位每月金額（元）。 */
+  parkingFeeMonthly?: number | null;
+  waterFee?: LeaseFeePayer;
+  waterFeeOtherNote?: string;
+  /** 電費。住宅租賃與轉租公告沒有「其他」，包租公告有。 */
+  electricityFee?: LeaseFeePayer;
+  electricityFeeOtherNote?: string;
+  /** 電費由乙方負擔時的計費方式。 */
+  electricityBilling?: 'per_kwh' | 'per_period';
+  gasFee?: LeaseFeePayer;
+  gasFeeOtherNote?: string;
+  internetFee?: LeaseFeePayer;
+  internetFeeOtherNote?: string;
+  /** 其他費用及其支付方式。沒填時契約印「無」。 */
+  otherFeesNote?: string;
+  /** 雙方同意辦理公證時：公證費（元，第七點第二款）。 */
+  notarizationFee?: number | null;
+  notarizationFeePayer?: NotarizationFeePayer;
+  notarizationFeePayerOtherNote?: string;
+  /** 其他稅費及其支付方式。沒填時契約印「無」。 */
+  otherTaxesNote?: string;
 }
 
 /** 公證書載明應逕受強制執行的事項（住宅租賃公告第二十一點第二項的三款）。 */

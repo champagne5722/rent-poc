@@ -5,7 +5,7 @@
 // 條次與公告的點次一一對應：第 N 條就是應記載事項第 N 點，公告內「第 X 點」的引用改寫成「第 X 條」。
 // 公告的勾選框照公告印：選了的印實心方塊，沒有選過的印空白方塊，不印成雙方已經約定（沒有預設值，terms.ts）。
 // 沒有值的填寫處印底線。所以空白草稿的條文能逐字對回公告原文，差異都登記在 deviations.ts（clauses.test.ts 逐字比對）。
-// 第二、四、六、七、二十三點的欄位由其他票處理（deviations.ts 的 LEASE_NOTICE_PENDING），在那之前照公告印空白。
+// 第四、六、七點的租金支付、費用與稅費在 payment-clauses.ts（#1336）。第二、二十三點等由其他票處理（deviations.ts 的 LEASE_NOTICE_PENDING），在那之前照公告印空白。
 // 和住宅轉租契約公告文字相同的段落，用 shared.ts 的同一份寫法，只換稱謂。
 // 不得記載事項十點不另成條文，由測試守住：條文不得含這十種記載。
 // 線上簽署與紙本簽署印出的條文相同，只有第二十二條第一項的作成方式不同。
@@ -21,6 +21,7 @@ import { BLANK, box, fill, fillAmount, rocDate } from '../official-forms';
 import type { SigningMethod } from '../signing-module/provider';
 import type { LeaseContractFields, LeaseNoticeTerms } from '../types';
 import { ELECTRONIC_EFFECT_PARAGRAPH } from './deviations';
+import { feeClause, rentPaymentClause, taxClause } from './payment-clauses';
 import {
   DEEMED_HANDOVER_PARAGRAPH,
   enforcementItems,
@@ -114,31 +115,6 @@ function propertyMark(f: LeaseContractFields): string {
   );
 }
 
-/** 費用的一項：由出租人負擔、由承租人負擔、其他。第六點由 #1336 處理，在那之前三個框都不勾。 */
-const feeChoices = (name: string): string[] => [`${name}：`, `□由${LESSOR}負擔。`, `□由${LESSEE}負擔。`, `□其他：${BLANK}。`];
-
-function feeClause(): string {
-  return paragraphs(
-    '租賃期間，使用租賃住宅所生之相關費用，依下列約定辦理：',
-    '（一）管理費：',
-    `□由${LESSOR}負擔。`,
-    `□由${LESSEE}負擔。`,
-    `租賃住宅每月${BLANK}元整。`,
-    `停車位每月${BLANK}元整。`,
-    `租賃期間因不可歸責於租賃雙方之事由，致本費用增加者，${LESSEE}就增加部分之金額，以負擔百分之十為限；如本費用減少者，${LESSEE}負擔減少後之金額。`,
-    `□其他：${BLANK}。`,
-    ...feeChoices('（二）水費'),
-    '（三）電費：',
-    `□由${LESSOR}負擔。`,
-    `□由${LESSEE}負擔。`,
-    `□以用電度數計費者，每度電費不得超過該租賃標的電費單「當期每度平均電價」；如公共設施電費未向台灣電力股份有限公司申辦分攤併入租賃標的電費內者，${LESSOR}不得額外收取。`,
-    `□非以用電度數計費者，${LESSOR}所收取之每期電費總金額，不得超過該租賃標的電費單之每期電費總額。`,
-    ...feeChoices('（四）瓦斯費'),
-    ...feeChoices('（五）網路費'),
-    `（六）其他費用及其支付方式：${BLANK}。`,
-  );
-}
-
 function noticeEmailText(f: LeaseContractFields): string {
   return `${LESSOR} ${fill(f.landlordEmail)}、${LESSEE} ${fill(f.tenantEmail)}`;
 }
@@ -163,28 +139,16 @@ function specs(f: LeaseContractFields, options: LeaseNoticeOptions): { title: st
     // 3
     `租賃期間自民國${rocDate(f.startDate)}起至民國${rocDate(f.endDate)}止。（租賃期間至少三十日以上）`,
     // 4
-    paragraphs(
-      `${LESSEE}每月租金為新臺幣（下同）${fillAmount(f.rent)}元整，每期應繳納${BLANK}個月租金，並於${box(f.payDay != null)}每月${fill(f.payDay)}日□每期${BLANK}前支付，不得藉任何理由拖延或拒絕；${LESSOR}於租賃期間亦不得藉任何理由要求調漲租金。`,
-      `租金支付方式：□現金繳付□轉帳繳付：金融機構：${BLANK}，戶名：${BLANK}，帳號：${BLANK}。□其他：${BLANK}。`,
-    ),
+    rentPaymentClause(f, TITLES),
     // 5
     paragraphs(
       `押金由租賃雙方約定為${depositMonthsText(f.rent, f.deposit)}個月租金，金額為${fillAmount(f.deposit)}元整（最高不得超過二個月租金之總額）。${LESSEE}應於簽訂本契約之同時給付${LESSOR}。`,
       `前項押金除有第十二條第四項、第十四條第三項、第十五條第四項及第十九條第二項得抵充之情形外，${LESSOR}應於租期屆滿或租賃契約終止，${LESSEE}返還租賃住宅時，返還押金或抵充本契約所生債務後之賸餘押金。`,
     ),
     // 6
-    feeClause(),
+    feeClause(f, TITLES),
     // 7
-    paragraphs(
-      '本契約有關稅費，依下列約定辦理：',
-      `（一）租賃住宅之房屋稅、地價稅由${LESSOR}負擔。`,
-      `（二）本契約租賃雙方同意辦理公證者，其公證費${BLANK}元整。`,
-      `□由${LESSOR}負擔。`,
-      `□由${LESSEE}負擔。`,
-      '□由租賃雙方平均負擔。',
-      `□其他：${BLANK}。`,
-      `（三）其他稅費及其支付方式：${BLANK}。`,
-    ),
+    taxClause(f, TITLES),
     // 8
     paragraphs(
       residentialUseParagraph(TITLES),
