@@ -529,6 +529,10 @@ describe('route 與權限', () => {
     expect(again.status).toBe(409);
     // 一般判定路徑對已結案的項目仍回 409
     expect((await decideCheck(b.itemId, B_MASKED)).status).toBe(409);
+    // #1521 第 3 項：已決定的個案不能再記聯絡
+    const lateContact = await deskContact(req({ target: 'later', channel: 'phone', outcome: '決定後的通話' }), ctx(b.itemId));
+    expect(lateContact.status).toBe(409);
+    expect(await json(lateContact)).toMatchObject({ code: 'conflict_decided' });
     const platformEvents = await asOrg('00000000000000000000000001', async (tx) =>
       (await tx.query<{ action: string; actor_type: string; payload: Record<string, unknown> }>(`SELECT action, actor_type, payload FROM audit.events WHERE action LIKE 'ownership.conflict.%' ORDER BY seq`)).rows,
     );

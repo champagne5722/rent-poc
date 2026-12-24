@@ -54,7 +54,9 @@ export async function getConflictFlow(runs: OperatorRuns, itemId: string): Promi
 export type RecordContactResult =
   | { status: 'recorded'; contactId: string }
   | { status: 'invalid'; field: ContactFormField; message: string }
-  | { status: 'not_found' };
+  | { status: 'not_found' }
+  /** 個案已決定，不能再記聯絡（#1521）。什麼都沒寫。 */
+  | { status: 'decided' };
 
 /** 記一筆聯絡。記錄人由資料庫從交易脈絡取。 */
 export async function recordContactFlow(runs: OperatorRuns, itemId: string, raw: Record<string, unknown>, now: Date = new Date()): Promise<RecordContactResult> {
@@ -62,7 +64,8 @@ export async function recordContactFlow(runs: OperatorRuns, itemId: string, raw:
   if (!form.ok) return { status: 'invalid', field: form.field, message: form.message };
   const contactId = newUlid();
   const result = await runs.platform(deskTicket('contact', itemId), (tx) => insertContact(tx, itemId, contactId, form.value));
-  return result === 'recorded' ? { status: 'recorded', contactId } : { status: 'not_found' };
+  if (result === 'recorded') return { status: 'recorded', contactId };
+  return { status: result };
 }
 
 export type DecideConflictResult =

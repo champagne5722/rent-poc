@@ -3,7 +3,7 @@ import seedJson from '../registry/section-code/seed.json';
 import type { SectionCodeSeed } from '../registry/section-code/types';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { noticesFor } from '../ownership/conflict';
-import { decideConflict, precheckConflict } from '../ownership/conflict-repository';
+import { decideConflict, insertContact, precheckConflict } from '../ownership/conflict-repository';
 import { pgDriver } from './drivers';
 import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
@@ -132,6 +132,33 @@ describe.skipIf(!adminUrl)('同一個鍵的建議鎖與並存約束（真實 Pos
     const rows = await keyRows('7004');
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.coexist_conflict_id !== null)).toBe(true);
+  });
+
+  // #1521 第 3 項：決定的交易還沒提交時記聯絡，聯絡等它提交，讀到已決定而回 decided，不會寫進去。
+  it('決定與記聯絡同時：聯絡等決定提交，回 decided，什麼都不寫', async () => {
+    const a = await submitted(0, '7006');
+    const b = await submitted(1, '7006');
+    expect(await decide(0, a.itemId)).toBe('verified');
+    expect(await decide(1, b.itemId)).toBe('held');
+    let decidedInTx!: () => void;
+    const decidedSignal = new Promise<void>((resolve) => (decidedInTx = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const decision = asOperatorIn(orgs[1], `desk:decide:${b.itemId}`, async (tx) => {
+      const r = await decideConflict(tx, b.itemId, { decision: 'coexist', reason: '共有', basis: null }, newUlid(), noticesFor('coexist', null));
+      decidedInTx();
+      await gate;
+      return r.outcome;
+    });
+    await decidedSignal;
+    const contact = asOperatorIn(PLATFORM_ORG_ID, `desk:contact:${b.itemId}`, (tx) =>
+      insertContact(tx, b.itemId, newUlid(), { target: 'later', channel: 'phone', outcome: '決定時的通話', contactedAt: null }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    expect(await decision).toBe('coexist');
+    expect(await contact).toBe('decided');
+    expect((await dbh.owner.query('SELECT 1 FROM registry.ownership_contacts c JOIN registry.ownership_conflicts f ON f.id = c.conflict_id WHERE f.item_id = $1', [b.itemId])).rows).toEqual([]);
   });
 
   it('資料庫約束：沒有並存決定時，同一個鍵不能有兩列（兩個連線同時寫）', async () => {

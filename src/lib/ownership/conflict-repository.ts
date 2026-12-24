@@ -184,14 +184,14 @@ function toRosterView(raw: NonNullable<RawConflict['existing_roster']>): Ownersh
   };
 }
 
-/** 記一筆聯絡。項目沒有個案回 not_found。平台脈絡。時間不合格丟 22023。 */
+/** 記一筆聯絡。項目沒有個案回 not_found，個案已決定回 decided（#1521）。平台脈絡。時間不合格丟 22023。 */
 export async function insertContact(
   tx: OrgTx,
   itemId: string,
   contactId: string,
   form: { target: OwnershipConflictContactTarget; channel: OwnershipConflictContactChannel; outcome: string; contactedAt: Date | null },
-): Promise<'recorded' | 'not_found'> {
-  const { rows } = await tx.query<{ outcome: 'recorded' | 'not_found' }>('SELECT outcome FROM registry.record_ownership_contact($1, $2, $3, $4, $5, $6)', [
+): Promise<'recorded' | 'not_found' | 'decided'> {
+  const { rows } = await tx.query<{ outcome: 'recorded' | 'not_found' | 'decided' }>('SELECT outcome FROM registry.record_ownership_contact($1, $2, $3, $4, $5, $6)', [
     itemId,
     contactId,
     form.target,

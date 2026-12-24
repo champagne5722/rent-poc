@@ -352,10 +352,13 @@ describe('聯絡紀錄', () => {
     await expect(owner(() => db.query(`DELETE FROM registry.ownership_contacts`))).rejects.toThrow(/聯絡紀錄只增不改/);
   });
 
-  it('決定之後仍可記聯絡（告知結果的電話）', async () => {
+  // #1521 第 3 項：個案已決定後不能再記聯絡（審核台的畫面只在個案未決定時給表單，資料庫也照這條擋）。
+  it('決定之後不能再記聯絡：回 decided，什麼都不寫', async () => {
     const { later } = await laterHeld();
+    expect(await contact(later.itemId, { target: 'later', outcome: '決定前的通話' })).toBe('recorded');
     await decide(later.itemId, 'later_rejected', 'holder_mismatch');
-    expect(await contact(later.itemId, { target: 'later', outcome: '已告知結果' })).toBe('recorded');
+    expect(await contact(later.itemId, { target: 'later', outcome: '已告知結果' })).toBe('decided');
+    expect(await ownerRows('SELECT outcome FROM registry.ownership_contacts')).toEqual([{ outcome: '決定前的通話' }]);
   });
 });
 
