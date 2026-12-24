@@ -50,6 +50,27 @@ describe('mergeManagementDraft', () => {
     expect((next.managementTerms as Record<string, unknown> | undefined)?.reviewProvidedAt).toBeUndefined();
   });
 
+  describe('電子通知的同意：業者只寫受託人的部分（#1321）', () => {
+    const RECORDED = { email: true, platform: false, textVersion: 1, partyId: '01JTESTMANDATOR00000000000', chosenAt: '2026-12-24T01:00:00.000Z' };
+    const withMandator = (mandator: unknown): ManagementContractFields => ({ ...BASE, managementTerms: { electronicNotice: { mandator: mandator as never } } });
+
+    it('業者帶了委託人的選擇也丟掉，委託人本人選的原樣保留', () => {
+      const forged = { electronicNotice: { mandator: { ...RECORDED, email: false, platform: true }, mandatary: { email: true, platform: true } } };
+      const next = mergeManagementDraft(withMandator(RECORDED), { managementTerms: forged }, []);
+      expect(next.managementTerms?.electronicNotice).toEqual({ mandator: RECORDED, mandatary: { email: true, platform: true } });
+    });
+
+    it('委託人還沒選時，業者帶的勾選不會寫成委託人的選擇', () => {
+      const next = mergeManagementDraft(BASE, { managementTerms: { electronicNotice: { mandator: RECORDED } } }, []);
+      expect(next.managementTerms?.electronicNotice?.mandator).toBeUndefined();
+    });
+
+    it('舊草稿裡業者代勾的，存檔時拿掉，要請委託人選', () => {
+      const next = mergeManagementDraft(withMandator({ email: true, platform: true }), { termStart: '2027-01-01' }, []);
+      expect(next.managementTerms?.electronicNotice).toEqual({});
+    });
+  });
+
   it('不認得的報酬形式變成空值', () => {
     expect(mergeManagementDraft(BASE, { feeMode: 'free' }, []).feeMode).toBeNull();
   });

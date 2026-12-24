@@ -74,7 +74,8 @@ export function managementPatch(rec: Pick<ManagementCase, 'scope' | 'termStart' 
     mandatorContact: { registeredAddress: DEMO_ADDRESS, mailingAddress: DEMO_ADDRESS, phone: DEMO_PHONE },
     mandatary: { registeredAddress: DEMO_ADDRESS, phone: DEMO_PHONE, representative: '示範負責人' },
     manager: { mailingAddress: DEMO_ADDRESS, phone: DEMO_PHONE },
-    managementTerms: { ...NOTICE_FIELDS.managementTerms, optionalItems, feeOtherNote: undefined },
+    // 委託人的電子通知同意由委託人本人選（#1321，contract-flow 的 mandatorChoosesNotice），業者的補丁只帶受託人的部分
+    managementTerms: { ...NOTICE_FIELDS.managementTerms, electronicNotice: { mandatary: NOTICE_FIELDS.managementTerms?.electronicNotice?.mandatary }, optionalItems, feeOtherNote: undefined },
     statusAnnex: filledManagementAnnexWithContent(),
   };
 }

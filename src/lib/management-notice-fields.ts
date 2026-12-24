@@ -8,6 +8,7 @@
 // 只有純函式，沒有 fs，client 端的 wizard 也能引用。
 
 import { MAX_DELIVERY_DAYS, MIN_REVIEW_DAYS } from './management-notice-clauses';
+import { MANDATOR_NOTICE_CHOICE_LABEL, MANDATOR_NOTICE_PENDING_MESSAGE, mandatorNoticeState } from './mandator-notice-choice';
 import {
   MANAGEMENT_OPTIONAL_ITEM_CODES,
   closesManagementBlanks,
@@ -96,6 +97,17 @@ export function managementNoticeInputIssueItems(f: ManagementContractFields): Ar
 export const MANDATOR_CONTACT_LABELS: readonly string[] = ['委託人戶籍地址', '委託人通訊地址', '委託人聯絡電話'];
 
 /**
+ * 只有委託人本人能處理的缺項：三個聯絡資料，加上電子通知的同意（#1321）。
+ * 送簽被擋下時回 `mandator_contact_required`，畫面寫「等委託人」，不叫業者去補。
+ */
+export const MANDATOR_PENDING_LABELS: readonly string[] = [...MANDATOR_CONTACT_LABELS, MANDATOR_NOTICE_CHOICE_LABEL];
+
+/** 委託人缺項的說明：聯絡資料寫「請委託人填寫」，電子通知寫「正在等委託人選擇」。 */
+export function mandatorPendingMessage(label: string): string {
+  return label === MANDATOR_NOTICE_CHOICE_LABEL ? MANDATOR_NOTICE_PENDING_MESSAGE : `${label}還沒填，請委託人填寫`;
+}
+
+/**
  * 範本 v3 送簽前的必填檢核。公告應記載事項的欄位都要有值，沒有的欄位不得用空白讓人事後補寫。
  * 不含 `managementNoticeInputIssues`，呼叫端兩個一起用。
  * @param mandateItems 委託標的清單。沒有帶（呼叫端沒載入）時不檢查租賃單位的標示。
@@ -110,6 +122,8 @@ export function managementNoticeSendIssues(f: ManagementContractFields, mandateI
   if (!filled(mandator.registeredAddress)) missing.push(MANDATOR_CONTACT_LABELS[0]);
   if (!filled(mandator.mailingAddress)) missing.push(MANDATOR_CONTACT_LABELS[1]);
   if (!filled(mandator.phone)) missing.push(MANDATOR_CONTACT_LABELS[2]);
+  // 第十三點：電子通知的同意由委託人本人選。還沒選不當作同意，也不當作不同意（#1321）。代辦帳號不問這一題
+  if (mandatorNoticeState(f) === 'pending') missing.push(MANDATOR_NOTICE_CHOICE_LABEL);
   const mandatary = f.mandatary ?? {};
   if (!filled(mandatary.entityName)) missing.push('受託人公司名稱');
   if (!filled(mandatary.representative)) missing.push('受託人代表人姓名');
