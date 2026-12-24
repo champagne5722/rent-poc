@@ -117,7 +117,9 @@ const eslintConfig = defineConfig([
     "src/components/reui/cascader/**",
     "src/components/reui/hooks/**",
     // shadcn/ui 官方工具裝的元件（ADR-0119）：不手改，由 official-components.guard.test.ts 守住。
-    "src/components/reui/official/**",
+    // 只略過雜湊檢查涵蓋的 ui/ 與 hooks/（scripts/ui/official-components.mjs）；同一個目錄的其他檔照常檢查（#1364）。
+    "src/components/reui/official/ui/**",
+    "src/components/reui/official/hooks/**",
   ]),
   // 可用性基準（第 1 層，共用正本的 usability-baseline skill）：jsx-a11y 的 strict 規則，前台與後台的畫面都適用，不分框架。
   // components 把各框架的元件對應到原生元素，規則才認得 antd、shadcn/ui 與 Next 的 Button、Input、Link。
@@ -227,13 +229,14 @@ const eslintConfig = defineConfig([
     },
   },
   // 官方範例原始碼（#1222）：G1 只放行官方原本的類別；G4 只匯入官方工具裝的元件（official/ui，ADR-0119）、狀態的型別（ListRow）、範例與資料表的形狀，不碰業務模組。
+  // 例外：產品名稱用後台側欄的 BRAND_NAME（AdminSidebar），不另寫字面值（#1364）。
   {
     files: ["src/components/reui/blocks/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { rent: rentPlugin },
     rules: {
       "rent/ds-no-raw-values": ["error", { official: officialBlockClasses }],
-      "rent/ds-layer-imports": ["error", { allow: [...baseImports.filter((name) => name !== "@/components/reui/ui/"), "@/components/reui/official/ui/", "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/showcase/ShellPreview", "@/components/reui/templates/list-table", "./", "../tasks/"] }],
+      "rent/ds-layer-imports": ["error", { allow: [...baseImports.filter((name) => name !== "@/components/reui/ui/"), "@/components/reui/official/ui/", "@tanstack/react-table", "@/components/reui/ReuiRoot", "@/components/reui/patterns/ListRow", "@/components/reui/showcase/ShellPreview", "@/components/reui/templates/list-table", "@/components/shell/AdminSidebar", "./", "../tasks/"] }],
     },
   },
   // G5（#1130）：路由登記表裡已遷移的頁面檔與主元件只組合。頁面檔可匯入它的主元件。範圍隨登記表自動增加。

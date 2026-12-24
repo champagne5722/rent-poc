@@ -103,9 +103,9 @@ export default function PrototypeTemplate({ title, description = '', mark, shell
   return (
     <PageShell sidebar={sidebarFromPreview(shell, account)} parent={parent} title={title} template="shell">
       <Banner mark={mark} />
-      <h1 data-slot="page-heading" className="text-2xl font-semibold tracking-tight">
-        {title}
-      </h1>
+      <div data-slot="page-heading" className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      </div>
       {pending && (
         <Empty>
           <EmptyHeader>

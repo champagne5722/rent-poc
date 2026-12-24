@@ -108,6 +108,7 @@
 設計系統展示站（`/settings/design-system`）的每一頁，CI 會拍 1 倍的截圖，和進版控的基準比對（#1132）。使用者 2026-12-21 的要求是展示站只確認畫面正確，所以只比畫面，不看後端。
 
 - 範圍：ReUI 版 17 頁（`e2e/flows/design-system-reui.e2e.ts`）、Linear 版 7 頁（`e2e/flows/design-system-showcase.e2e.ts`）。頁名清單在 `scripts/e2e/visual-baseline-map.mjs` 的 `EXPECTED_BASELINES`。
+- 原型頁（`/settings/design-system/prototypes/`）刻意不放截圖基準：原型會依使用者的意見一直改，截圖只給人看（`e2e/flows/design-system-prototypes.e2e.ts` 檔頭的說明，`e2e/screenshots/design-system-prototype-*.png`）。
 - 基準位置：`e2e/screenshots/flows/<測試檔名>/<主題>-<頁名>.png`。基準只能取自 CI（Linux 字型），不得在開發機產生。
 - 開發機（非 Linux）不比對，印出原因並在測試記錄留下 `baseline-skipped`，這不算比對通過。
 - 基準還沒有時，測試必須失敗，訊息寫出哪一頁。候選圖（1 倍）在 CI 產物 `design-system-screenshots`，檔名 `design-system-baseline-<主題>-<頁名>.png`。
@@ -136,7 +137,7 @@
 | 同一個業務狀態在每一頁都是同一種顏色。名稱與色調取自 `src/lib/status-presentation.ts`，不另寫 | `statusColorProblems` |
 | 每頁至多一個主要動作，在頁首右端。例外：資料列表的 ReUI 版照官方 Tasks 放在工具列右端（使用者 2026-12-22「既然找了框架就直接用」，#1222） | `primaryProblems`（傳入主要動作的位置）；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts`、`blocks.render.test.ts` 檢查 |
 | 文字、字重、按鈕高度、點擊目標、對比 | `commonProblems`（展示站每一頁共用） |
-| 用官方設定的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版）和 shadcn/ui 官方原樣一樣，不套展示站其他頁的規則（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這兩頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過 | `officialPartProblems`（逐一元素和官方頁量到的值比對）；`src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
+| 用官方設定的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版，以及原型頁）和 shadcn/ui 官方原樣一樣，不套展示站其他頁的規則（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這幾頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過。原型頁沒有截圖基準（見上面「展示站的截圖基準」） | `officialPartProblems`（逐一元素和官方頁量到的值比對）；`src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
 
 列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，產品的列表預設關閉；展示站的 ReUI 版照官方範例一律開啟（`docs/ui/list-spec.md`「刻意不做」）。
 

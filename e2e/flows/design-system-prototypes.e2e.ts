@@ -60,8 +60,9 @@ test('案件列表：檢視、排序、換頁、顯示欄位', async () => {
   await page.getByRole('columnheader', { name: '步驟' }).getByRole('button').click();
   await page.getByRole('menuitem', { name: '由小到大' }).click();
   await expect(page.getByRole('columnheader', { name: '步驟' })).toHaveAttribute('aria-sort', 'ascending');
-  // 被擋住的案件排在最前面，寫出等什麼
-  await expect(rows().first()).toContainText(/等.+生效/);
+  // 照底層的步驟排序（和正式的案件列表相同）：最前面是「建立」，被擋住的案件和「準備合約與文件」排在一起，不排在最前面
+  await expect(rows().first()).toContainText('建立');
+  await expect(rows().first()).not.toContainText(/等.+生效/);
 
   await expect(page.getByRole('columnheader', { name: '迄日' })).toHaveCount(0);
   await page.getByRole('button', { name: '顯示欄位' }).click();

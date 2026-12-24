@@ -355,9 +355,9 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
     if (state?.kind === 'unavailable')
       return (
         <>
-          <h1 data-slot="page-heading" className="text-2xl font-semibold tracking-tight">
-            {state.title}
-          </h1>
+          <div data-slot="page-heading" className="flex flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">{state.title}</h1>
+          </div>
           <Empty>
             <EmptyHeader>
               <EmptyTitle>{state.title}</EmptyTitle>

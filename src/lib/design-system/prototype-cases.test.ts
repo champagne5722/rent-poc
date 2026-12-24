@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { caseModel } from '@/lib/case-model';
+import { caseModel, SPINE_STEPS } from '@/lib/case-model';
+import { initialListState, queryOf, runQuery } from '@/components/reui/templates/list-table';
 import { prototypeListRow } from './prototype-case-detail';
 import { CASES_PROTOTYPE_HREF, NEW_CASE_ID, PROTOTYPE_CASES, PROTOTYPE_SITUATIONS, casePagePrototype, caseTables, casesPrototype } from './prototype-cases';
 
@@ -33,6 +34,16 @@ describe('案件列表原型的畫面資料', () => {
   it('被前提案件擋住時，步驟寫等哪一件生效', () => {
     const blocked = PROTOTYPE_CASES.find((row) => row.blockedBy.length > 0)!;
     expect(caseTables([blocked])[0].rows[0].values.step).toBe(`等${blocked.blockedBy[0]}生效`);
+  });
+
+  it('步驟欄照底層的步驟排序，被擋住的列和它的步驟排在一起（和正式的案件列表 CaseListNext 相同）', () => {
+    const all = caseTables(PROTOTYPE_CASES.map(prototypeListRow))[1];
+    const stepOf = new Map(PROTOTYPE_CASES.map((r) => [r.id, SPINE_STEPS.indexOf(r.step)]));
+    for (const direction of ['asc', 'desc'] as const) {
+      const sorted = runQuery(all, { ...queryOf(initialListState([all]), all), sort: { key: 'step', direction }, pageSize: 50 }).rows.map((r) => stepOf.get(r.id)!);
+      const expected = [...sorted].sort((a, b) => (direction === 'asc' ? a - b : b - a));
+      expect(sorted, direction).toEqual(expected);
+    }
   });
 
   it('五種狀況各有自己的網址；不認得的值當成一般', () => {
