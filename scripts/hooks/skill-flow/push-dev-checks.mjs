@@ -71,7 +71,7 @@ export function gitCurrentBranch(cwd) {
 
 const MESSAGE = capMessage([
   '直接推送到 `dev` 被擋下。成果必須經合併 PR 併入 `dev`，合併前會跑 CI。',
-  '補法：1. 把成果推到功能分支或整合分支，例如 `git push origin <分支>`。2. 開 PR，目標分支是 `dev`。3. CI 通過後，用 `gh pr merge <編號>` 併入。',
+  '補法：1. 把成果推到功能分支或整合分支，例如 `git push origin <分支>`。2. 開 PR，目標分支是 `dev`。3. CI 通過後，用 `gh pr merge <編號> --auto --merge --subject "合併 #<票號>：<摘要>（PR <編號>）"` 併入，一次一張。',
 ]);
 
 /** S2-04 的判斷函式：{ id, evaluate }，與 runCheck、trial-run 收的檢查相同。 */
