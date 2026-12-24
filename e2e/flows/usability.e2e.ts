@@ -43,6 +43,11 @@ interface Target {
   waitForButton?: string;
   /** 等這段文字出現才量。給用測試資料組網址的頁用：開到「找不到」的頁不會有這段文字，所以量到零違規也不會被當成通過 */
   waitForText?: string | RegExp;
+  /**
+   * 量完之後留一張 1280 寬的圖給人看（#1394）：檔名寫在這裡（e2e/screenshots/design-system-*.png，CI 隨 design-system-screenshots 產物上傳，不進版控）。
+   * 這張圖不是截圖基準，不比對。拍圖在所有量測之後，拍完把視窗改回原來的大小，量測的結果與下一個畫面都不受影響。
+   */
+  screenshot?: string;
   /** 載入後點列表的這一列，量右側摘要開著的樣子。值是列的文字 */
   openRow?: RegExp;
   /** 用業者的身分開（包租合約屬於業者組織，預設登入的組織看不到）。沒寫是預設登入的組織 */
@@ -176,7 +181,8 @@ const TARGETS: Target[] = [
   { name: '新版案件列表', path: '/cases', ...OFFICIAL },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
   // 案件詳情換成官方外觀（#1394）：和案件列表一樣量官方外框（OFFICIAL），不量後台外框；下面四筆案件詳情同上
-  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...OFFICIAL, waitForText: /和平東路二段 100 號 3 樓/ },
+  // 這一筆量完留一張 1280 寬的圖，給 PR 附（#1394）
+  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...OFFICIAL, waitForText: /和平東路二段 100 號 3 樓/, screenshot: 'design-system-case-detail-real-1280.png' },
   // 共有人同意區（#1052）：用測試建立的共有物件。個資告知記在當事人上，別的測試可能已同意過，所以告知前要先退回再量。依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
   // 業者主辦與送簽後的樣子沒有量：沒有互動元件，結構與下面這三個狀態共用同一組元素
   { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...OFFICIAL, prepare: (p, s) => resetCoOwnerNotice(p, s.coOwnedContractId), waitForButton: '不同意' },
@@ -327,7 +333,24 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
   const focus = await invisibleFocusCount(page, 30, focusFound);
   if (focus > 0) focusFindings[target.name] = focusFound;
   if (focus > 0) counts['focus-not-visible'] = focus;
+  if (target.screenshot) await keepScreenshot(page, target.screenshot);
   return counts;
+}
+
+/** 量完之後拍一張 1280 寬的圖（#1394）。拍不成只印警告，不影響量測；不論成敗都把視窗改回原來的大小。 */
+async function keepScreenshot(page: Page, file: string): Promise<void> {
+  const original = page.viewportSize();
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => document.fonts.ready);
+    const dir = path.join(__dirname, '..', 'screenshots');
+    fs.mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: path.join(dir, file) });
+  } catch (error) {
+    console.warn(`留圖失敗（${file}），量測結果不受影響：${String(error)}`);
+  } finally {
+    if (original) await page.setViewportSize(original);
+  }
 }
 
 /** 這次要量的畫面。名稱對不上清單時失敗，不會默默少量。 */
