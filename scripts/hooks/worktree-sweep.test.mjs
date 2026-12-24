@@ -9,7 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { cleanOne, collect, formatList, isTimeoutError, REMOVE_TIMEOUT_MS } from './worktree-sweep.mjs';
+import { cleanOne, collect, formatList, isTimeoutError, REBUILDABLE_IGNORED, REMOVE_TIMEOUT_MS } from './worktree-sweep.mjs';
 import { buildSummary, runHook } from './worktree-summary-hook.mjs';
 
 const HOOK = fileURLToPath(new URL('./worktree-summary-hook.mjs', import.meta.url));
@@ -500,9 +500,9 @@ function put(dir, rel, text = 'x') {
 
 test('被忽略的檔案：只有可以重建的項目時照常可清', () => {
   const e = makeEnv();
-  ignoreInRepo(e, ['node_modules/', '.next/', '.next-e2e-1/', 'out/', 'build/', 'coverage/', 'e2e-results/', '*.tsbuildinfo', 'next-env.d.ts', '.DS_Store', '__pycache__/', 'vitest-report.json', 'npm-debug.log*', 'e2e/screenshots/*.png', '.vercel']);
+  ignoreInRepo(e, ['node_modules/', '.next/', '.next-e2e-1/', 'out/', 'build/', 'coverage/', 'e2e-results/', '*.tsbuildinfo', 'next-env.d.ts', '.DS_Store', '__pycache__/', 'vitest-report.json', 'npm-debug.log*', 'e2e/screenshots/*.png']);
   const a = e.addWt('a', { merge: true });
-  for (const rel of ['node_modules/x/index.js', '.next/cache/a', '.next-e2e-1/a', 'out/a', 'build/a', 'coverage/a', 'e2e-results/a', 'tsconfig.tsbuildinfo', 'next-env.d.ts', '.DS_Store', 'scripts/__pycache__/a.pyc', 'vitest-report.json', 'npm-debug.log.1', 'e2e/screenshots/design-system-a.png', '.vercel/project.json']) put(a.dir, rel);
+  for (const rel of ['node_modules/x/index.js', '.next/cache/a', '.next-e2e-1/a', 'out/a', 'build/a', 'coverage/a', 'e2e-results/a', 'tsconfig.tsbuildinfo', 'next-env.d.ts', '.DS_Store', 'scripts/__pycache__/a.pyc', 'vitest-report.json', 'npm-debug.log.1', 'e2e/screenshots/design-system-a.png']) put(a.dir, rel);
   const w = find(collect(e.deps()), a.dir);
   assert.equal(w.cleanable, true, w.reasons.join());
 });
@@ -665,4 +665,101 @@ test('路徑比對用 realpathSync.native；符號連結的路徑也能指定工
   const r = cleanOne(link, e.deps());
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(fs.existsSync(a.dir), false);
+});
+
+// ---- PR 1509 審查後續（A 到 D） ----
+
+test('A：開對話的摘要寫明清理指令在使用那個工作資料夾的對話結束後，從主工作目錄執行', () => {
+  const e = makeEnv();
+  e.addWt('a', { merge: true });
+  const s = buildSummary(e.deps());
+  assert.match(s, /對話結束後/);
+  assert.match(s, /主工作目錄/);
+  assert.match(s, /npm run worktree:clean -- <路徑>/);
+});
+
+test('B：白名單不含 .vercel 與 .vercel/；有 .vercel/ 的工作資料夾不能清，原因含名稱', () => {
+  assert.equal(REBUILDABLE_IGNORED.exact.has('.vercel'), false);
+  assert.equal(REBUILDABLE_IGNORED.exact.has('.vercel/'), false);
+  const e = makeEnv();
+  ignoreInRepo(e, ['.vercel/', 'node_modules/']);
+  const a = e.addWt('a', { merge: true });
+  put(a.dir, '.vercel/project.json', '{"projectId":"x"}');
+  put(a.dir, 'node_modules/x/i.js');
+  const w = find(collect(e.deps()), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /\.vercel/);
+  assert.equal(cleanOne(a.dir, e.deps()).ok, false);
+  assert.ok(fs.existsSync(a.dir));
+});
+
+test('C：quick 模式的行程查詢逾時不超過剩餘的時間預算；沒有預算時沿用預設', () => {
+  const e = makeEnv();
+  e.addWt('a', { merge: true });
+  for (const budget of [3000, 40]) {
+    const seen = [];
+    buildSummary(e.deps({ now: () => 5_000_000, lsof: (o) => (seen.push(o?.timeout), []) }), budget);
+    assert.equal(seen.length, 1);
+    assert.equal(typeof seen[0], 'number');
+    assert.ok(seen[0] >= 1 && seen[0] <= budget, `行程查詢的逾時 ${seen[0]} 超過預算 ${budget}`);
+    assert.equal(seen[0], Math.min(4000, budget));
+  }
+  const seen = [];
+  collect(e.deps({ lsof: (o) => (seen.push(o?.timeout), []) }));
+  assert.ok(seen[0] > 3000);
+});
+
+/** 一個會跳的時鐘：git status 被呼叫之後，時間往前跳 jump 毫秒。 */
+function jumpingClock(e, jump) {
+  let t = 1_000_000;
+  const now = () => t;
+  const git = wrapGit(e, (args) => {
+    if (args.includes('status')) {
+      const out = execFileSync('git', args, { cwd: e.lastStatusCwd, encoding: 'utf8' });
+      t += jump;
+      return out;
+    }
+    return undefined;
+  });
+  return { now, git, start: t };
+}
+
+test('C：被忽略資料夾的展開超過期限時停止，工作資料夾判成時間不夠、不能清', () => {
+  const e = makeEnv();
+  ignoreInRepo(e, ['e2e/screenshots/*.png']);
+  const a = e.addWt('a', { merge: true });
+  put(a.dir, 'e2e/screenshots/a.png');
+  put(a.dir, 'e2e/screenshots/b.png');
+  e.lastStatusCwd = a.dir;
+  // 沒有逾期：照常可清
+  const ok = jumpingClock(e, 0);
+  const w1 = find(collect(e.deps({ git: ok.git, now: ok.now }), { quick: true, onlyWorktrees: true, deadline: ok.start + 5000 }), a.dir);
+  assert.equal(w1.cleanable, true, w1.reasons.join());
+  // git status 之後時間已過期限：展開被忽略資料夾之前就停止
+  const late = jumpingClock(e, 10_000);
+  const w2 = find(collect(e.deps({ git: late.git, now: late.now }), { quick: true, onlyWorktrees: true, deadline: late.start + 5000 }), a.dir);
+  assert.equal(w2.cleanable, false);
+  assert.match(w2.reasons.join(), /時間不夠，沒有檢查完/);
+  assert.ok(!/不能重建/.test(w2.reasons.join()));
+});
+
+test('C：摘要也不把時間不夠的工作資料夾算成可清', () => {
+  const e = makeEnv();
+  ignoreInRepo(e, ['e2e/screenshots/*.png']);
+  const a = e.addWt('a', { merge: true });
+  put(a.dir, 'e2e/screenshots/a.png');
+  e.lastStatusCwd = a.dir;
+  const late = jumpingClock(e, 10_000);
+  assert.equal(buildSummary(e.deps({ git: late.git, now: late.now }), 5000), '');
+});
+
+test('D：git status 帶 --untracked-files=normal，參數順序固定', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const rec = recordGit(e);
+  collect(e.deps({ git: rec.git }));
+  assert.equal(cleanOne(a.dir, e.deps({ git: rec.git })).ok, true);
+  const statuses = rec.calls.filter((c) => c.args.includes('status'));
+  assert.ok(statuses.length > 0);
+  for (const c of statuses) assert.deepEqual(c.args, ['--no-optional-locks', 'status', '--porcelain', '--ignored', '--untracked-files=normal']);
 });

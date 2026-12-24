@@ -30,6 +30,7 @@
     "e2e:baseline:update": "node scripts/e2e/update-visual-baseline.mjs",
     "db:migrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrate.mjs",
     "heavy:orphans": "scripts/heavy-orphans.sh",
+    "test-tmp:sweep": "node scripts/ci/test-tmp-sweep.mjs",
     "worktree:list": "node scripts/hooks/worktree-sweep.mjs list",
     "worktree:clean": "node scripts/hooks/worktree-sweep.mjs clean",
     "db:catalog": "HEAVY_COST=2 scripts/heavy.sh db-catalog node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db/catalog.mjs",

@@ -12,7 +12,8 @@ import { signingLease } from './test-fixtures';
 // 沒有內容的頁籤不顯示、預設開哪一個、網址參數、下一步的連結、別的組織的成員看到什麼。
 
 const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), useSearchParams: () => nav.params }));
+// 官方外框讀目前的網址（側欄反白，#1394）
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => nav.params }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const base = signingLease();
@@ -116,10 +117,14 @@ describe('新版案件詳情的頁籤骨架（#1046）', () => {
   });
 
   it('骨架沒有按鈕，也沒有示範專用提示：每個頁籤至多一顆 primary 由放內容的票負責', () => {
-    const html = render(view({ state: 'settling' }), ALL_PANES);
+    // 改寫（#1394）：官方外框的側欄與頁首有自己的按鈕（收合側欄、使用者選單），只看內容區
+    const html = render(view({ state: 'settling' }), ALL_PANES).split('data-scroll-region="workspace"')[1];
     expect(html.match(/<button\b[^>]*>/g)!.every((b) => b.includes('role="tab"') || b.includes('aria-label='))).toBe(true);
     // 示範資料的地址有「（示範）」，那是資料；骨架自己的程式不得有示範專用的提示或分支（#983）
-    const skeleton = ['src/components/case-detail/CaseDetailTabs.tsx', 'src/lib/case-detail/tabs.ts'].map(readRepoFile).join('\n');
+    // 改寫（#1394）：頁籤列改用詳情頁版型（DashboardDetailTemplate）畫，CaseDetailTabs.tsx 已移除；改查畫面資料與正式頁
+    // 掃描清單不含 src/components/reui/templates/DashboardDetailTemplate.tsx：它是原型與正式頁共用的版型，展示站的外框由屬性（shell、banner）傳入，
+    // 檔裡本來就有示範內容的說明與 <Button>，不屬於案件詳情骨幹自己的程式；骨幹傳給它的資料在下面這幾個檔
+    const skeleton = ['src/components/case-detail/CaseDetailNext.tsx', 'src/lib/case-detail/detail-blocks.ts', 'src/lib/case-detail/tabs.ts'].map(readRepoFile).join('\n');
     expect(skeleton).not.toMatch(/示範|demo|模擬/i);
     expect(skeleton).not.toMatch(/<Button\b|from '(antd|@ant-design)/);
   });

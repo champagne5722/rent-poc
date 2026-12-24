@@ -12,6 +12,8 @@
 //    在寫系統暫存，分不出是誰建的。`TEST_TMP_STRICT=0` 在 CI 也關掉判失敗。
 //    環境變數 `TEST_TMP_WATCH_DIRS`（以 path.delimiter 分隔）換掉要監看的資料夾，測試用它指到私有資料夾。
 //
+// 5. 結束時順手啟動「測試暫存的自動清理」（scripts/ci/test-tmp-sweep.mjs，#1019）：獨立行程、立刻返回，CI=true 與 TEST_TMP_SWEEP=0 不啟動。
+//
 // 寫新測試時暫存放哪裡：見 docs/agents/implementing.md 的「本機驗證」一節。
 import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -147,9 +149,20 @@ export async function globalSetup() {
   }
 }
 
+/** 啟動自動清理（#1019 E）：獨立行程、立刻返回、任何錯誤都吞掉，不影響測試的通過與否。TMPDIR 要指回原本的系統暫存（共用根目錄已刪）。 */
+async function launchTmpSweep() {
+  try {
+    const { launchSweep } = await import('./test-tmp-sweep.mjs');
+    launchSweep({ env: { ...process.env, TMPDIR: state.base } });
+  } catch {
+    // 清理是順手做的事，失敗不得影響測試結果
+  }
+}
+
 export async function globalTeardown() {
   if (!state) return;
   cleanupSync();
+  await launchTmpSweep();
   const leftovers = [];
   if (safeStat(state.root)) leftovers.push(state.root);
   leftovers.push(...addedSince(state.before, snapshot(state.watched)));

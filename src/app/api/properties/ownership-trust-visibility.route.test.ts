@@ -16,6 +16,7 @@ import { GET as getOwnership, POST as postOwnership } from './[id]/ownership/rou
 import { POST as postProperty } from './route';
 
 // #1272（依據 #416）：唯讀成員讀不到信託的關係人。規則在 getPropertyOwnership 一處，由伺服端拿掉欄位。
+// #1384：同一處也把使用者主張的所有權人（claimed_owner_name）的原文拿掉，唯讀成員只讀到核對後的遮罩姓名；核對前是空字串。
 // 每個會回傳送件文字的入口各一題：物件所有權、同意書、登錄申請三個 API，與物件詳情、登錄申請詳情兩個頁面載入。
 // 資產詳情的載入在 src/lib/asset-detail/load.test.ts。
 
@@ -77,29 +78,30 @@ async function uploadTrustTranscript(id: string) {
   expect((await postOwnership(new NextRequest('http://localhost/x', { method: 'POST', body: form }), ctx(id))).status).toBe(201);
 }
 
-/** 營運者判定通過，遮罩姓名是「王○明」。判定完回到管理員身分。 */
-async function judgeVerified() {
+/** 營運者送出判定，判完回到管理員身分。 */
+async function judge(body: Record<string, unknown>) {
   const [{ id: itemId }] = await kit.kit.asOwner(async (db) =>
     (await db.query<{ id: string }>(`SELECT id FROM registry.review_items WHERE type = 'leasing_authority' AND status = 'open' ORDER BY created_at`)).rows,
   );
   const op = await kit.operatorAccount();
   actAsContext(await resolveRequestContext(op.token, new Date(Date.now() + 120_000), 'test'));
-  const res = await deskDecision(
-    new Request('http://localhost/x', {
-      method: 'POST',
-      body: JSON.stringify({
-        key_match: true,
-        holder_match: true,
-        holder_masked: '王○明',
-        reason: '謄本相符',
-        roster: { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ holder_masked: '王○明', is_applicant: true }] },
-      }),
-    }),
-    ctx(itemId),
-  );
+  const res = await deskDecision(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify(body) }), ctx(itemId));
   expect(res.status).toBe(200);
   actAs(kit.kit.orgA);
 }
+
+/** 營運者判定通過，遮罩姓名是「王○明」。 */
+const judgeVerified = () =>
+  judge({
+    key_match: true,
+    holder_match: true,
+    holder_masked: '王○明',
+    reason: '謄本相符',
+    roster: { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ holder_masked: '王○明', is_applicant: true }] },
+  });
+
+/** 營運者判定登記名義人不符（核對未通過），謄本上已遮罩的名義人是「王○明」。 */
+const judgeFailed = () => judge({ key_match: true, holder_match: false, holder_masked: '王○明', reason: '登記名義人不符' });
 
 const ownership = async (id: string) => json(await getOwnership(new NextRequest('http://localhost/x'), ctx(id)));
 
@@ -115,6 +117,7 @@ describe('物件所有權 API：關係人只有能管理物件的成員讀得到
     });
     asRole('staff');
     expect((await ownership(id)).data.submission.trust.related_parties).toBe(RELATED);
+    expect((await ownership(id)).data.submission.claimed_owner_name).toBe('王大明');
   });
 
   it('唯讀成員：回應沒有關係人欄位（不是空字串），整份回應也沒有關係人的文字；仍看得到信託登記與出租條款', async () => {
@@ -130,7 +133,6 @@ describe('物件所有權 API：關係人只有能管理物件的成員讀得到
     expect(submission.trust).toMatchObject({ registration_status: '信託登記中', lease_clause: '受託人得出租' });
   });
 
-  // 範圍外：submission.claimed_owner_name（使用者主張的所有權人原名）目前對所有成員照給，不在這張票處理，已寫進回報
   it('唯讀成員：信託的受託人只顯示核對後的遮罩姓名，不顯示使用者填的原文', async () => {
     const id = await createRegistration();
     await uploadTrustTranscript(id);
@@ -151,13 +153,61 @@ describe('物件所有權 API：關係人只有能管理物件的成員讀得到
     expect(JSON.stringify(data.submission.trust)).not.toContain('王大明');
   });
 
-  it('唯讀成員：核對狀態、訊息與能不能送出和管理員一致，只有信託欄位不同', async () => {
+  it('唯讀成員：主張的所有權人只顯示核對後的遮罩姓名，整份回應沒有原文；核對前是空字串（#1384）', async () => {
+    const id = await createRegistration();
+    await uploadTrustTranscript(id);
+    asRole('viewer');
+    const pending = await getOwnership(new NextRequest('http://localhost/x'), ctx(id));
+    const pendingText = await pending.text();
+    expect(JSON.parse(pendingText).data.submission.claimed_owner_name).toBe('');
+    expect(pendingText).not.toContain('王大明');
+    actAs(kit.kit.orgA);
+    await judgeVerified();
+    asRole('viewer');
+    const verified = await getOwnership(new NextRequest('http://localhost/x'), ctx(id));
+    const verifiedText = await verified.text();
+    expect(JSON.parse(verifiedText).data.submission.claimed_owner_name).toBe('王○明');
+    expect(verifiedText).not.toContain('王大明');
+  });
+
+  it('唯讀成員：核對未通過（failed）時，主張的所有權人是遮罩姓名，整份回應沒有使用者填的原文（#1384）', async () => {
+    const id = await createRegistration();
+    await uploadTrustTranscript(id);
+    await judgeFailed();
+    asRole('viewer');
+    const res = await getOwnership(new NextRequest('http://localhost/x'), ctx(id));
+    const text = await res.text();
+    const { data } = JSON.parse(text);
+    expect(data.node_status).toBe('failed');
+    expect(data.submission.claimed_owner_name).toBe('王○明');
+    expect(text).not.toContain('王大明');
+  });
+
+  it('唯讀成員：沒有信託資料的送件，主張的所有權人也只顯示遮罩姓名（#1384）', async () => {
+    const id = await createRegistration();
+    const consent = await postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: consentBody() }), ctx(id));
+    expect(consent.status).toBe(200);
+    const form = new FormData();
+    form.set('claimed_owner', '陳小華');
+    form.set('acquired_at', '2026-11-01');
+    form.set('file', new File([PDF as BlobPart], '謄本.pdf', { type: 'application/pdf' }));
+    expect((await postOwnership(new NextRequest('http://localhost/x', { method: 'POST', body: form }), ctx(id))).status).toBe(201);
+    asRole('viewer');
+    const res = await getOwnership(new NextRequest('http://localhost/x'), ctx(id));
+    const text = await res.text();
+    const { submission } = JSON.parse(text).data;
+    expect(submission.trust).toBeNull();
+    expect(submission.claimed_owner_name).toBe('');
+    expect(text).not.toContain('陳小華');
+  });
+
+  it('唯讀成員：核對狀態、訊息與能不能送出和管理員一致，只有信託欄位與主張的所有權人不同', async () => {
     const id = await createRegistration();
     await uploadTrustTranscript(id);
     const admin = (await ownership(id)).data;
     asRole('viewer');
     const viewer = (await ownership(id)).data;
-    const strip = (d: Record<string, any>) => ({ ...d, submission: { ...d.submission, trust: null } }); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const strip = (d: Record<string, any>) => ({ ...d, submission: { ...d.submission, trust: null, claimed_owner_name: null } }); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(strip(viewer)).toEqual(strip(admin));
   });
 
@@ -180,11 +230,15 @@ describe('同意書 API', () => {
     const id = await createRegistration();
     await uploadTrustTranscript(id);
     const agreed = await postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: consentBody() }), ctx(id));
-    expect((await json(agreed)).data.submission.trust.related_parties).toBe(RELATED);
+    const agreedData = (await json(agreed)).data;
+    expect(agreedData.submission.trust.related_parties).toBe(RELATED);
+    expect(agreedData.submission.claimed_owner_name).toBe('王大明');
     asRole('viewer');
     const denied = await postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: consentBody() }), ctx(id));
     expect(denied.status).toBeGreaterThanOrEqual(400);
-    expect(await denied.text()).not.toContain('某某銀行');
+    const deniedText = await denied.text();
+    expect(deniedText).not.toContain('某某銀行');
+    expect(deniedText).not.toContain('王大明');
   });
 });
 
@@ -198,7 +252,10 @@ describe('登錄申請 API 與頁面載入', () => {
     const text = await res.text();
     expect(res.status).toBe(200);
     expect(text).not.toContain('某某銀行');
-    expect('related_parties' in JSON.parse(text).data.ownership.submission.trust).toBe(false);
+    const parsed = JSON.parse(text);
+    expect('related_parties' in parsed.data.ownership.submission.trust).toBe(false);
+    expect(text).not.toContain('王大明');
+    expect(parsed.data.ownership.submission.claimed_owner_name).toBe('');
   });
 
   it('登錄申請詳情頁的載入：唯讀成員沒有關係人欄位；管理員照舊', async () => {
@@ -206,11 +263,14 @@ describe('登錄申請 API 與頁面載入', () => {
     await uploadTrustTranscript(id);
     const admin = await loadRegistrationDetail(id);
     expect(admin.kind === 'ok' && admin.registration.ownership.submission?.trust?.related_parties).toBe(RELATED);
+    expect(admin.kind === 'ok' && admin.registration.ownership.submission?.claimed_owner_name).toBe('王大明');
     asRole('viewer');
     const viewer = await loadRegistrationDetail(id);
     expect(viewer.kind).toBe('ok');
     if (viewer.kind !== 'ok') return;
     expect(JSON.stringify(viewer)).not.toContain('某某銀行');
+    expect(JSON.stringify(viewer)).not.toContain('王大明');
+    expect(viewer.registration.ownership.submission?.claimed_owner_name).toBe('');
     expect('related_parties' in viewer.registration.ownership.submission!.trust!).toBe(false);
   });
 
@@ -220,11 +280,14 @@ describe('登錄申請 API 與頁面載入', () => {
     await judgeVerified();
     const admin = await loadPropertyDetail(id);
     expect(admin.kind === 'ok' && admin.ownership.submission?.trust?.related_parties).toBe(RELATED);
+    expect(admin.kind === 'ok' && admin.ownership.submission?.claimed_owner_name).toBe('王大明');
     asRole('viewer');
     const viewer = await loadPropertyDetail(id);
     expect(viewer.kind).toBe('ok');
     if (viewer.kind !== 'ok') return;
     expect(JSON.stringify(viewer.ownership)).not.toContain('某某銀行');
+    expect(JSON.stringify(viewer.ownership)).not.toContain('王大明');
+    expect(viewer.ownership.submission?.claimed_owner_name).toBe('王○明');
     expect('related_parties' in viewer.ownership.submission!.trust!).toBe(false);
   });
 });

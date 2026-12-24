@@ -190,8 +190,9 @@ const STATE_NEXT_STEPS = [
   ['草稿', '房屋委託租賃契約書：可以送簽'],
   ['簽署中', '住宅租賃契約書：等簽署完成'],
   ['生效中', '生效中，沒有待處理的項目'],
-  ['退租中', '案件已結束'],
-  ['結算中', '案件已結束'],
+  // 退租中與結算中還沒結案，寫還要做的事（#1394 留言 8038653305：原本寫「案件已結束」是寫錯）
+  ['退租中', '完成退租點交'],
+  ['結算中', '在系統外完成結算後，到「系統外結算」記錄並結案'],
   ['已結案', '案件已結束'],
   ['已放棄', '案件已放棄'],
   ['已終止', '委託已終止，案件已結束'],
@@ -266,7 +267,7 @@ test('案件詳情：頁籤照案件狀態顯示，下一步帶到對應的頁�
   await nextStep().getByRole('link', { name: '前往「點交與修繕」' }).click();
   await expect(page).toHaveURL(/tab=handover/);
   await expect(page.getByRole('tab', { name: '點交與修繕' })).toHaveAttribute('aria-selected', 'true');
-  // 切換頁籤時寫回網址（照正式頁 CaseDetailTabs 的 history.replaceState），重新整理後停在同一個頁籤
+  // 切換頁籤時寫回網址（照詳情頁版型 DashboardDetailTemplate（src/components/reui/templates/）的 history.replaceState），重新整理後停在同一個頁籤
   await page.getByRole('tab', { name: '帳務' }).click();
   await expect(page).toHaveURL(/tab=billing/);
   await page.reload();

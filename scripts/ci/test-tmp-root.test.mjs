@@ -150,7 +150,8 @@ function runNodeTest({ fixture, base, env = {}, detached = false }) {
   const child = spawn(process.execPath, ['--test', `--test-global-setup=${path.join(REPO, SETUP)}`, FIX(fixture)], {
     cwd: REPO,
     detached,
-    env: { ...clean, TMPDIR: base, TEST_TMP_WATCH_DIRS: base, ...env },
+    // TEST_TMP_SWEEP=0：整組結束時不啟動自動清理（#1019），免得測試替身以外的清理碰到真的暫存；要驗證啟動的案例自己覆蓋它。
+    env: { ...clean, TMPDIR: base, TEST_TMP_WATCH_DIRS: base, TEST_TMP_SWEEP: '0', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -246,4 +247,50 @@ test('殘留檢查：測試把暫存建在共用根目錄以外，嚴格模式�
   assert.match(local.out, /本機預設只警告/);
   const none = await runNodeTest({ fixture: 'clean', base: privateDir(t), env: { TEST_TMP_STRICT: '1' } }).done;
   assert.equal(none.code, 0, none.out);
+});
+
+// ---- 整組結束時啟動自動清理（#1019 E4）----
+
+/** 替身清理腳本：被啟動時把收到的參數與 TMPDIR 寫進標記檔，再睡 3 秒（驗證結束的測試不等它）。 */
+function stubSweep(dir) {
+  const marker = path.join(dir, 'sweep-marker');
+  const script = path.join(dir, 'stub-sweep.mjs');
+  writeFileSync(script, `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({ args: process.argv.slice(2), tmpdir: process.env.TMPDIR })); await new Promise((r) => setTimeout(r, 3000));`);
+  return { marker, script };
+}
+
+test('整組跑完：啟動獨立的清理行程（參數 --background、TMPDIR 是原本的系統暫存），測試不等它跑完', async (t) => {
+  const base = privateDir(t);
+  const aux = privateDir(t);
+  const stub = stubSweep(aux);
+  const t0 = Date.now();
+  const { code, out } = await runNodeTest({ fixture: 'clean', base, env: { TEST_TMP_SWEEP: '', TEST_TMP_SWEEP_SCRIPT: stub.script, XDG_STATE_HOME: path.join(aux, 'state') } }).done;
+  assert.equal(code, 0, out);
+  assert.ok(Date.now() - t0 < 2900, '整組不得等清理行程跑完');
+  assert.ok(await waitFor(() => existsSync(stub.marker), 5000), '沒有啟動清理');
+  const got = JSON.parse(readFileSync(stub.marker, 'utf8'));
+  assert.deepEqual(got.args, ['--background']);
+  assert.equal(realpathSync(got.tmpdir), realpathSync(base), '清理要對原本的系統暫存，不是已刪掉的共用根目錄');
+});
+
+test('整組跑完：CI=true 或 TEST_TMP_SWEEP=0 時不啟動清理；測試失敗時照樣啟動，結果不變', async (t) => {
+  const aux = privateDir(t);
+  const stub = stubSweep(aux);
+  const env = { TEST_TMP_SWEEP: '', TEST_TMP_SWEEP_SCRIPT: stub.script, XDG_STATE_HOME: path.join(aux, 'state') };
+  const ci = await runNodeTest({ fixture: 'clean', base: privateDir(t), env: { ...env, CI: 'true' } }).done;
+  assert.equal(ci.code, 0, ci.out);
+  const off = await runNodeTest({ fixture: 'clean', base: privateDir(t), env: { ...env, TEST_TMP_SWEEP: '0' } }).done;
+  assert.equal(off.code, 0, off.out);
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(existsSync(stub.marker), false);
+  const failing = await runNodeTest({ fixture: 'failing', base: privateDir(t), env }).done;
+  assert.notEqual(failing.code, 0, '清理不得讓失敗變成通過');
+  assert.ok(await waitFor(() => existsSync(stub.marker), 5000));
+});
+
+test('整組跑完：清理的腳本不存在或啟動失敗，不影響測試通過與否', async (t) => {
+  const aux = privateDir(t);
+  const env = { TEST_TMP_SWEEP: '', TEST_TMP_SWEEP_SCRIPT: path.join(aux, 'no-such-script.mjs'), XDG_STATE_HOME: path.join(aux, 'state') };
+  const ok = await runNodeTest({ fixture: 'clean', base: privateDir(t), env }).done;
+  assert.equal(ok.code, 0, ok.out);
 });
