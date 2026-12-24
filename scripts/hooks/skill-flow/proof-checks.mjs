@@ -7,8 +7,10 @@
 // 不依賴 Claude Code。GitHub 查詢、圖冊目錄與登記表的讀取都可注入，測試不連線。
 import fs from 'node:fs';
 import path from 'node:path';
-import { ghFetchComments, gitReadAtlas, judgeS109, judgeS110, repoRoot } from './atlas-checks.mjs';
+import { ghFetchComments, ghFetchCommentsMany, gitReadAtlas, judgeS109, judgeS110, parseCloseTarget, repoRoot } from './atlas-checks.mjs';
+import { atlasScope } from './atlas-scope.mjs';
 import { checkStatus, GithubUnavailable } from './check-lib.mjs';
+import { createCommentStore } from './comment-store.mjs';
 import { defaultFreshDeps, evaluateFreshness } from './atlas-fresh-checks.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { createAuditCheck } from './decision-audit-checks.mjs';
@@ -54,6 +56,16 @@ export function isCloseEvent(event) {
   }
 }
 
+/** 這次關票的指令要關的票號（#1346）：關票之前還沒有活動紀錄，所以由指令取。 */
+function closeTargets(event) {
+  try {
+    const ops = findOperations(event.tool_input.command, (t) => (detectCheckpoint(t) === 'close' ? 'close' : null), { cwd: event.cwd || process.cwd() });
+    return ops.map((op) => parseCloseTarget(op.text).number).filter(Number.isInteger);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * 專案進度這一列的觸發活動，與中文名稱。活動紀錄保留，#677（S2-01）用它決定「這個回合要不要查專案進度列」。
  */
@@ -76,23 +88,28 @@ async function progressRow(ctx) {
   return v.violation ? { reason: v.reason, message: v.message.replace(/專案進度被擋下：/, '專案進度）：') } : null;
 }
 
+// 高層設計圖（#1346）：只查這個對話動過的列，範圍的算法在 atlas-scope.mjs。沒有相關的列時不向 GitHub 查任何票。
 async function atlasRow(ctx) {
   const { cwd, comments, readAtlas, legacyIds } = ctx;
-  const closed = [...new Set(ctx.records().filter((r) => r?.type === 'activity' && r.kind === 'issue-close' && Number.isInteger(r.issue)).map((r) => r.issue))];
+  const records = ctx.records();
   const head = `${READS[ctx.phase]}被擋下（S1-06，高層設計圖）：`;
-  // S1-09：這個對話關過的票，答「畫，放圖冊」的，圖冊目錄必須有它
-  for (const n of closed) {
-    const v = judgeS109(n, await comments(n, { cwd }), () => readAtlas({ cwd, mode: 'current' }), { head: `${head}#${n} ` });
-    if (v.violation) return v;
-  }
-  // S1-10：目錄每一列對得到「畫，放圖冊」的答案
   const text = readAtlas({ cwd, mode: 'current' });
   if (typeof text !== 'string') throw new Error('讀不到圖冊目錄');
-  const v = await judgeS110(text, legacyIds, (n) => comments(n, { cwd }), { head });
+  const scope = await atlasScope({ records, text, deps: ctx.fresh, cwd, closing: ctx.closing });
+  // 需要留言的票先用一次批次查詢取回，之後同一張票不再查
+  await ctx.prefetch(scope.tickets, { cwd });
+  const closed = [...new Set(records.filter((r) => r?.type === 'activity' && r.kind === 'issue-close' && Number.isInteger(r.issue)).map((r) => r.issue))];
+  // S1-09：這個對話關過的票，答「畫，放圖冊」的，圖冊目錄必須有它
+  for (const n of closed) {
+    const v = judgeS109(n, await comments(n, { cwd }), () => text, { head: `${head}#${n} ` });
+    if (v.violation) return v;
+  }
+  // S1-10：相關的目錄列對得到「畫，放圖冊」的答案
+  const v = await judgeS110(text, legacyIds, (n) => comments(n, { cwd }), { head, onlyIds: scope.ids });
   if (v.violation) return v;
   // S2-02（#678）：圖不得比依據舊、頁面與目錄一致、結束回合前已發佈。S2-02 還是 log-only 時由它自己的檢查記錄，這裡不擋。
   if (checkStatus(ctx.map, 'S2-02') === 'block') {
-    return evaluateFreshness({ cwd, phase: ctx.phase === 'stop' ? 'stop' : 'publish', records: ctx.records(), deps: ctx.fresh, head: `${head}（S2-02）` });
+    return evaluateFreshness({ cwd, phase: ctx.phase === 'stop' ? 'stop' : 'publish', records, deps: ctx.fresh, head: `${head}（S2-02）`, onlyIds: scope.ids });
   }
   return null;
 }
@@ -130,20 +147,24 @@ export const ROW_CONDITIONS = [
  * 建 S1-06。
  * readRegistry({ cwd })：回傳登記表全文。fetchComments(number, { cwd })：回傳留言陣列，查不到丟 GithubUnavailable。
  * readAtlas({ cwd, mode })：回傳圖冊目錄全文。conditions：每一列的條件，預設是 ROW_CONDITIONS。
+ * fetchManyComments(numbers, { cwd })：一次回傳多張票的留言 Map，沒有注入而 fetchComments 是預設值時用 GraphQL。
+ * fresh：S2-02 用的讀取與時間查詢，沒有給的欄位用預設值；預設的 ticketTime 走和 S1-09、S1-10 同一份留言快取。
  */
 export function createProofChecks({
   readRegistry = ({ cwd }) => fs.readFileSync(path.join(repoRoot(cwd), PROOF_REGISTRY), 'utf8'),
   fetchComments = ghFetchComments,
+  fetchManyComments = fetchComments === ghFetchComments ? ghFetchCommentsMany : undefined,
   readAtlas = gitReadAtlas,
   conditions = ROW_CONDITIONS,
-  fresh = defaultFreshDeps(),
+  fresh = {},
+  store = createCommentStore({ fetchComments, fetchMany: fetchManyComments }),
   progress = {},
   demo = {},
   audit = {},
   errorLog = {},
 } = {}) {
-  // 同一組檢查內，同一張票只查一次。結束回合的 hook 每次是新的行程，試跑才會多次用到。
-  const memo = new Map();
+  // 同一組檢查內，同一張票只查一次（含 S1-09、S1-10 與 S2-02）。結束回合的 hook 每次是新的行程，試跑才會多次用到。
+  const freshDeps = { ...defaultFreshDeps({ fetchComments: store.get }), ...fresh };
   const s106 = {
     id: 'S1-06',
     evaluate: async (event, ctx) => {
@@ -154,11 +175,9 @@ export function createProofChecks({
       const cwd = event.cwd || process.cwd();
       const rows = parseProofRegistry(readRegistry({ cwd })).filter((r) => r.inEffect);
       if (rows.length === 0) throw new Error('登記表沒有已生效的列');
-      const comments = async (n, opts) => {
-        if (!memo.has(n)) memo.set(n, await fetchComments(n, opts));
-        return memo.get(n);
-      };
-      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh, logDir: ctx.logDir, progressDeps: progress, demoDeps: demo, auditDeps: audit, errorLogDeps: errorLog };
+      const comments = (n, opts) => store.get(n, opts);
+      const closing = phase === 'close' ? closeTargets(event) : [];
+      const rowCtx = { phase, cwd, comments, prefetch: store.prefetch, closing, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh: freshDeps, logDir: ctx.logDir, progressDeps: progress, demoDeps: demo, auditDeps: audit, errorLogDeps: errorLog };
       const violations = [];
       let unavailable = null;
       for (const row of rows) {

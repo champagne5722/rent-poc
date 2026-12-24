@@ -1,11 +1,14 @@
 import type { PartyCode, TenantCode } from './codes';
 
-// 所有權人與關係人（規格 1.1、2.1）。自然人只存遮罩姓名，法人存完整名稱。
+// 所有權人與關係人（規格 1.1、2.1）。自然人的 name 是遮罩姓名（謄本所有權部的寫法），法人存完整名稱。
+// fullName 是自然人送件時主張的完整假姓名（#1286）：契約上屋主那一方印它，所以不得是遮罩姓名或 Email 前段（seed.test.ts 擋）。
 // 統編用檢查碼不成立的 8 碼。規格沒有給信託受託人與外部所有權人的統編，補 00000012、00000013。
 
 export interface PartyRec {
   code: PartyCode;
   name: string;
+  /** 自然人送件時主張的完整假姓名。法人沒有這一欄，用 name。 */
+  fullName?: string;
   kind: 'natural' | 'legal';
   taxId?: string;
   minor?: boolean;
@@ -17,24 +20,27 @@ export interface PartyRec {
 }
 
 export const PARTIES = [
-  { code: 'PT-LIN', name: '林○萱', kind: 'natural', hasAccount: true, note: '示範資料' },
-  { code: 'PT-CHEN-MING', name: '陳○明', kind: 'natural', hasAccount: true, note: '示範資料' },
-  { code: 'PT-CHEN-HUA', name: '陳○華', kind: 'natural', hasAccount: true, note: '示範資料' },
-  { code: 'PT-CHEN-MEI', name: '陳○美', kind: 'natural', hasAccount: false, note: '示範資料' },
-  { code: 'PT-CHEN-AN', name: '陳○安', kind: 'natural', minor: true, guardian: 'PT-CHEN-MING', hasAccount: false, note: '示範資料' },
-  { code: 'PT-SU', name: '蘇○德', kind: 'natural', hasAccount: false, note: '示範資料' },
-  { code: 'PT-WANG', name: '王○宏', kind: 'natural', hasAccount: true, note: '示範資料' },
-  { code: 'PT-HUANG-TING', name: '黃○婷', kind: 'natural', hasAccount: true, note: '示範資料' },
-  { code: 'PT-HUANG-LING', name: '黃○玲', kind: 'natural', hasAccount: false, note: '示範資料' },
-  { code: 'PT-CHANG', name: '張○德', kind: 'natural', hasAccount: true, note: '示範資料' },
+  { code: 'PT-LIN', name: '林○萱', fullName: '林雅萱', kind: 'natural', hasAccount: true, note: '示範資料' },
+  { code: 'PT-CHEN-MING', name: '陳○明', fullName: '陳志明', kind: 'natural', hasAccount: true, note: '示範資料' },
+  { code: 'PT-CHEN-HUA', name: '陳○華', fullName: '陳建華', kind: 'natural', hasAccount: true, note: '示範資料' },
+  { code: 'PT-CHEN-MEI', name: '陳○美', fullName: '陳秀美', kind: 'natural', hasAccount: false, note: '示範資料' },
+  { code: 'PT-CHEN-AN', name: '陳○安', fullName: '陳子安', kind: 'natural', minor: true, guardian: 'PT-CHEN-MING', hasAccount: false, note: '示範資料' },
+  { code: 'PT-SU', name: '蘇○德', fullName: '蘇明德', kind: 'natural', hasAccount: false, note: '示範資料' },
+  { code: 'PT-WANG', name: '王○宏', fullName: '王志宏', kind: 'natural', hasAccount: true, note: '示範資料' },
+  { code: 'PT-HUANG-TING', name: '黃○婷', fullName: '黃雅婷', kind: 'natural', hasAccount: true, note: '示範資料' },
+  { code: 'PT-HUANG-LING', name: '黃○玲', fullName: '黃美玲', kind: 'natural', hasAccount: false, note: '示範資料' },
+  { code: 'PT-CHANG', name: '張○德', fullName: '張文德', kind: 'natural', hasAccount: true, note: '示範資料' },
   { code: 'PT-TRUST', name: '示範信託商業銀行股份有限公司', kind: 'legal', taxId: '00000012', hasAccount: false, note: '示範資料' },
-  { code: 'PT-LEE', name: '李○妹', kind: 'natural', hasAccount: false, note: '示範資料' },
-  { code: 'PT-ZENG', name: '曾○傑', kind: 'natural', hasAccount: true, note: '示範資料' },
-  { code: 'PT-LUO-TING', name: '羅○婷', kind: 'natural', hasAccount: true, note: '示範資料' },
-  { code: 'PT-LUO-XIONG', name: '羅○雄', kind: 'natural', hasAccount: false, note: '示範資料' },
+  { code: 'PT-LEE', name: '李○妹', fullName: '李阿妹', kind: 'natural', hasAccount: false, note: '示範資料' },
+  { code: 'PT-ZENG', name: '曾○傑', fullName: '曾俊傑', kind: 'natural', hasAccount: true, note: '示範資料' },
+  { code: 'PT-LUO-TING', name: '羅○婷', fullName: '羅玉婷', kind: 'natural', hasAccount: true, note: '示範資料' },
+  { code: 'PT-LUO-XIONG', name: '羅○雄', fullName: '羅志雄', kind: 'natural', hasAccount: false, note: '示範資料' },
   { code: 'PT-HAOJU', name: '好居投資股份有限公司', kind: 'legal', taxId: '00000011', representative: 'PT-SU', hasAccount: false, note: '示範資料' },
   { code: 'PT-APPLIANCE-CO', name: '示範家電租賃有限公司', kind: 'legal', taxId: '00000013', hasAccount: false, note: '示範資料' },
 ] as const satisfies readonly PartyRec[];
+
+/** 送件時屋主主張的姓名：自然人是完整的假姓名，法人是名稱（#1286）。 */
+export const claimedNameOf = (party: PartyRec): string => party.fullName ?? party.name;
 
 // 承租人與次承租人（規格 1.4）：沒有帳號，只當合約當事人與簽署人。手機一律 0900-000-0xx。
 export interface TenantRec {

@@ -11,6 +11,51 @@ export const DEFAULT_GH_TIMEOUT_MS = 4000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 const NOT_FOUND = /Could not resolve to an? (?:Issue|PullRequest)|not found|HTTP 404/i;
 
+/** 整次執行查 GitHub 的時間總額（#1346）。結束回合 10 秒，關票、提交與發佈前 8 秒。 */
+export const GITHUB_BUDGET_STOP_MS = 10000;
+export const GITHUB_BUDGET_GATE_MS = 8000;
+
+/**
+ * 這個事件的時間總額（毫秒）。不套用時回傳 null：子代理的結束與回報（SubagentStop、SubagentHandback）、其他事件。
+ * 理由：spawnSync 是同步的，check-lib 的計時器在查詢期間不會觸發，所以由這裡把剩餘時間當每次查詢的逾時。
+ */
+export function githubBudgetMs(event) {
+  const name = event?.hook_event_name;
+  if (name === 'Stop') return event.agent_id ? null : GITHUB_BUDGET_STOP_MS;
+  if (name === 'PreToolUse') return event.tool_name === 'SubagentHandback' ? null : GITHUB_BUDGET_GATE_MS;
+  return null;
+}
+
+let deadline = null;
+
+/** 時間總額剩下的毫秒數；沒有總額時回傳 null。 */
+export function githubRemainingMs() {
+  return deadline === null ? null : Math.max(0, deadline - Date.now());
+}
+
+/**
+ * 在時間總額內執行 fn（同步或 async）。已有總額在跑時，沿用它，不重算。
+ * 總額用完後，runGh 立即丟 GithubUnavailable，不再開 gh。fn 結束時還原。
+ */
+export async function withGithubBudget(totalMs, fn) {
+  if (deadline !== null || !Number.isFinite(totalMs)) return fn();
+  deadline = Date.now() + totalMs;
+  try {
+    return await fn();
+  } finally {
+    deadline = null;
+  }
+}
+
+/**
+ * 批次查詢的逾時（#1346）：批次卡住時不得用完全部的時間總額，要替後面的檢查留時間。
+ * 有總額時是 min(剩餘, max(4000, 剩餘 - 4000))：結束回合開始時 6 秒，發佈、關票、提交 4 秒。沒有總額時 30 秒。
+ */
+export function githubBatchTimeoutMs() {
+  const left = githubRemainingMs();
+  return left === null ? 30000 : Math.min(left, Math.max(4000, left - 4000));
+}
+
 /** 判斷函式查不到 GitHub 時丟這個錯。runCheck 放行並留 github-unavailable。 */
 export class GithubUnavailable extends Error {
   constructor(message = '查不到 GitHub') {
@@ -20,11 +65,18 @@ export class GithubUnavailable extends Error {
 }
 
 /**
- * 執行 gh，回傳 spawnSync 的結果（status、stdout、stderr、error）。不丟錯。
+ * 執行 gh，回傳 spawnSync 的結果（status、stdout、stderr、error）。
  * 逾時有特別理由的呼叫端傳 timeoutMs，例如 Stop hook 的逾時是 30 秒，可以多等。
+ * 有時間總額（withGithubBudget）時，每次的逾時不超過剩餘時間；剩餘時間用完時丟 GithubUnavailable，不開 gh。沒有總額時不丟錯。
  */
 export function runGh(args, { cwd, env, timeoutMs = DEFAULT_GH_TIMEOUT_MS, input } = {}) {
-  return spawnSync('gh', args, { cwd, env, input, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: MAX_BUFFER });
+  let timeout = timeoutMs;
+  if (deadline !== null) {
+    const left = deadline - Date.now();
+    if (left <= 0) throw new GithubUnavailable('查 GitHub 的時間總額已用完');
+    timeout = Math.min(timeoutMs, left);
+  }
+  return spawnSync('gh', args, { cwd, env, input, encoding: 'utf8', timeout, killSignal: 'SIGKILL', maxBuffer: MAX_BUFFER });
 }
 
 /** 執行 gh，回傳 stdout。出錯、逾時、結束碼不是 0 時丟 GithubUnavailable。 */

@@ -15,6 +15,7 @@
 // 4. 只改畫面、base 是 dev 的 PR：related 取代 test，畫面只量受影響的，其餘照跑。
 // 5. 其他有後台程式改動的 ready PR：test 全部跑，畫面只量受影響的，其餘照跑。
 // 6. push dev、push demo 與手動重跑：image 一律跑。static 與 test 找得到依據就略過（見 findEvidence 與 findMergeEvidence）。
+//    依據含 PR 的 run 實際測的合併 commit：tree 與這次相同才算（#1360，標題格式見 parseTestedMerge）。
 // 7. push demo 與在 demo 手動重跑：另外要求全站畫面量過。相同內容沒有全站通過的紀錄就跑全站，失敗時 check 失敗，不部署。
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -169,10 +170,50 @@ async function findRun({ repo, sha, runId, api, judge }) {
   return null;
 }
 
+// PR 的 run 測的是 GitHub 產生的合併 commit（pull_request 事件的 github.sha），runs API 的 head_sha 卻是 PR 的 head。
+// ci-deploy.yml 的 run-name 在 pull_request 事件把合併 commit 寫在標題開頭：`[merge:<40 碼小寫十六進位>] <PR 標題>`（#1360）。
+// 解析只認標題開頭的固定格式。PR 標題是別人寫的，只出現在前綴之後，不參與解析。格式不符一律回傳 null。
+const TESTED_MERGE_TITLE = /^\[merge:([0-9a-f]{40})\] \S/;
+export const parseTestedMerge = (title) => (typeof title === 'string' ? (title.match(TESTED_MERGE_TITLE)?.[1] ?? null) : null);
+
+// PR 那次 run 實際測的合併 commit 和這次 commit 的 tree 相同，而且那次 run 符合 judge，才算依據。
+// 下列任一項不成立就不算：run 來自本 repo、事件是 pull_request（push 的標題是 commit 訊息，別人寫得出相同格式）、
+// 標題格式正確、合併 commit 讀得到、它的 parents 含這次的第二個 parent（PR head）、tree 相同。
+// firstParent 有值時，合併 commit 的第一個 parent 也必須等於它（只改畫面的依據用，見 findEvidence）。
+// 單一個 run 查詢失敗只跳過那一個。但列出 run 的查詢（第一個 api 呼叫）失敗會拋出例外，plan() 把整次判斷改成跑全部。全部找不到時，呼叫端也跑全部。
+async function findTestedMergeRun({ repo, head, tree, firstParent, runId, api, judge }) {
+  const runs = await api(`repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?head_sha=${head}&per_page=100`);
+  for (const run of runs.workflow_runs ?? []) {
+    if (run.id === runId) continue;
+    if (run.head_repository?.full_name !== repo) continue;
+    if (run.event !== 'pull_request') continue;
+    const mergeCommit = parseTestedMerge(run.display_title);
+    if (!mergeCommit) continue;
+    try {
+      const commit = await api(`repos/${repo}/git/commits/${mergeCommit}`);
+      if (commit.tree?.sha !== tree) continue;
+      if (!(commit.parents ?? []).some((p) => p.sha === head)) continue;
+      if (firstParent && commit.parents?.[0]?.sha !== firstParent) continue;
+      const { jobs } = await api(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
+      const kind = judge(jobs ?? []);
+      if (kind) return { candidate: head, mergeCommit, runId: run.id, kind };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 // 候選：commit 自己（同一個 commit 先推 dev 再推 demo）與它的每一個 parent
-// （`--no-ff` 合併 commit 的第二個 parent 是 PR 的 head，tree 相同）。候選的 tree 必須與這個 commit 相同。
-// PR 的 run 跑在 PR 與 base 的合併結果上。收票腳本要求 PR head 已含最新的 dev，這時合併結果的 tree 等於 head 的 tree。
-export async function findEvidence({ repo, sha, runId, api, judge = judgeRunJobs }) {
+// （`--no-ff` 合併 commit 的第二個 parent 是 PR 的 head）。候選的 tree 必須與這個 commit 相同。
+// PR 的 run 跑在 PR 與當時 dev 的合併結果上。PR head 已含最新的 dev 時，合併結果的 tree 等於 head 的 tree，上面的候選就找得到。
+// head 落後時 tree 不同，所以最後多一個候選：第二個 parent 的 pull_request run 實際測的合併 commit，tree 相同才算（#1360）。
+//
+// sameFirstParent：只改畫面的 run（isUiRun）只跑 test-related，它的範圍來自 `git diff HEAD^1 HEAD`，
+// 所以第一個 parent 不同時，跑過的測試不同。這時測過的合併 commit 的第一個 parent 也必須等於這次的第一個 parent。
+// 完整測試（judgeRunJobs）測整份內容，推 demo 的全站畫面（isFullUsabilityRun）也量整份內容，所以兩者不加這個條件。
+// 原本的候選（PR head 的 tree 等於這次的 tree）對只改畫面的 run 沒有這個條件，是既有的缺口，不在 #1360 範圍。
+export async function findEvidence({ repo, sha, runId, api, judge = judgeRunJobs, sameFirstParent = false }) {
   const self = await api(`repos/${repo}/git/commits/${sha}`);
   const tree = self.tree.sha;
   const candidates = [sha];
@@ -185,6 +226,8 @@ export async function findEvidence({ repo, sha, runId, api, judge = judgeRunJobs
     const found = await findRun({ repo, sha: candidate, runId, api, judge });
     if (found) return { candidate, ...found };
   }
+  const head = self.parents?.[1]?.sha;
+  if (head) return findTestedMergeRun({ repo, head, tree, firstParent: sameFirstParent ? self.parents[0].sha : null, runId, api, judge });
   return null;
 }
 
@@ -227,7 +270,7 @@ export async function findMergeEvidence({ repo, sha, runId, api }) {
   const found = await findRun({ repo, sha: parent, runId, api, judge: judgeRunJobs });
   if (!found) return null;
   // 只改畫面：除了第一個 parent 的依據，還要有這份內容「只改畫面」的檢查結果。沒有時由這次 run 補跑
-  const uiRun = ui ? await findEvidence({ repo, sha, runId, api, judge: isUiRun }) : null;
+  const uiRun = ui ? await findEvidence({ repo, sha, runId, api, judge: isUiRun, sameFirstParent: true }) : null;
   return { parent, category, ui, uiRunId: uiRun?.runId ?? null, fileCount: paths.length, ...found };
 }
 
@@ -237,7 +280,7 @@ async function planPush({ event, repo, sha, ref, runId, api }) {
   // 推 dev、推 demo 與手動重跑：image 一律跑，只有 static 與測試可能沿用
   const evidence = await findEvidence({ repo, sha, runId, api });
   if (evidence) {
-    const from = evidence.candidate === sha ? '同一個 commit' : `tree 相同的 parent ${evidence.candidate}`;
+    const from = evidence.mergeCommit ? `PR 測過的合併 commit ${evidence.mergeCommit}（tree 相同，PR head ${evidence.candidate}）` : evidence.candidate === sha ? '同一個 commit' : `tree 相同的 parent ${evidence.candidate}`;
     return { ...JOBS.reuse, category: null, reason: `沿用 ${from} 的 run ${evidence.runId}：check 成功，${describeKind(evidence.kind)}。image 照跑` };
   }
   if (event === 'push' && ref === 'dev') {

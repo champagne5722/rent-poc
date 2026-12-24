@@ -115,8 +115,9 @@ test('對話合併過 PR、之後沒寫試算表，結束回合：S2-01 還是 l
   }
 });
 
-test('圖冊目錄有不在白名單、對不到答案的列，結束回合擋下', async () => {
+test('圖冊目錄有不在白名單、對不到答案的列，而且這個對話動過那一列的依據，結束回合擋下', async () => {
   const { dir, env } = setup();
+  activity(dir, 'decision-comment', { issue: 700 });
   const r = await runStopChecks(stop(), mapBlock, make({ atlas: ATLAS([ROW('D-99', '#700')]), comments: { 700: [] } }), { env });
   assert.equal(r.block, true);
   assert.match(r.message, /D-99/);
@@ -124,7 +125,12 @@ test('圖冊目錄有不在白名單、對不到答案的列，結束回合擋�
 });
 
 // ---------- [skip-flow] 與同一回合最多擋 2 次 ----------
-const blockedSetup = () => setup();
+// 這個對話送過 #700 的定案留言，所以依據含 #700 的目錄列算相關（#1346：高層設計圖只查這個對話動過的列）
+const blockedSetup = () => {
+  const s = setup();
+  activity(s.dir, 'decision-comment', { issue: 700 });
+  return s;
+};
 // 專案進度列目前沒有條件，擋下的案例用圖冊目錄有一列對不到答案
 const blocking = () => make({ atlas: ATLAS([ROW('D-99', '#700')]), comments: { 700: [] } });
 

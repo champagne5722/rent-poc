@@ -101,13 +101,15 @@ const READS = /\b(readFile|readFileSync|readdir|readdirSync|createReadStream|exe
 /**
  * 只改畫面的 PR 也一律要跑的測試：會讀原始檔的守門測試。
  * 略過 API 與資料庫目錄的測試（它們讀的是同目錄的程式、migration 或暫存檔，只改畫面的 PR 動不到），但守門與用詞檢查例外：它們掃全部的檔。
+ * includeApiPg 為 true 時不略過這兩個目錄（`.pg.test.ts` 要真實的 PostgreSQL，仍然略過）：本機的 verify 用在所有改動，不只畫面（#1006）。CI 的 test-related 不傳它，行為不變。
  */
-export function sourceReadingTests({ root, graph = createGraph(root) }) {
+export function sourceReadingTests({ root, graph = createGraph(root), includeApiPg = false }) {
   const readers = new Set(SOURCE_READERS);
   return [...listFiles(root, 'src'), ...listFiles(root, 'eslint-rules')].filter((file) => {
     if (!isTest(file)) return false;
     if (/\.(guard|lint)\.test\.ts$/.test(file)) return true;
-    if (/^src\/(app\/api|lib\/pg)\//.test(file) || file.endsWith('.pg.test.ts')) return false;
+    if (file.endsWith('.pg.test.ts')) return false; // 要真實的 PostgreSQL，本機不跑（交給 CI 的分片）
+    if (!includeApiPg && /^src\/(app\/api|lib\/pg)\//.test(file)) return false;
     const source = readFileSync(path.join(root, file), 'utf8');
     if (USES_FS.test(source) && READS.test(source)) return true;
     return [...graph.closure([file])].some((f) => readers.has(f));
@@ -115,9 +117,9 @@ export function sourceReadingTests({ root, graph = createGraph(root) }) {
 }
 
 /** 交給 vitest related 的路徑：改動的原始檔，加上一律要跑的守門測試。 */
-export function relatedInputs({ root, changes, graph = createGraph(root) }) {
+export function relatedInputs({ root, changes, graph = createGraph(root), includeApiPg = false }) {
   const changed = changes.filter((c) => !c.deleted && /^(src|e2e|eslint-rules)\/.*\.(ts|tsx|mjs|css|json)$/.test(c.path)).map((c) => c.path);
-  return [...new Set([...changed, ...sourceReadingTests({ root, graph })])];
+  return [...new Set([...changed, ...sourceReadingTests({ root, graph, includeApiPg })])];
 }
 
 /** 解析 `git diff --name-status --no-renames -z` 的輸出。 */

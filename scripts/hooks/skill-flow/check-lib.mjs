@@ -2,7 +2,7 @@
 // 每道新檢查只寫「判斷函式」，狀態、出錯放行、逾時、判斷紀錄與統計都由 runCheck 處理。
 // 不依賴 Claude Code：輸入事件、對照表與判斷函式，輸出決策並寫一筆判斷紀錄。
 import { readLoads, readSessionRecords } from './artifact-gate-lib.mjs';
-import { GithubUnavailable } from './gh-lib.mjs';
+import { GithubUnavailable, githubBudgetMs, withGithubBudget } from './gh-lib.mjs';
 import { appendRecord, baseRecord, capMessage, decisionLogPath, defaultLogDir, isEnforced, logError } from './lib.mjs';
 
 /** 檢查的兩種狀態。對照表 `checks.<編號>.status` 沒寫時是 log-only。 */
@@ -42,6 +42,7 @@ export function checkStatus(map, id) {
 export async function runCheck(check, event, map, { env = process.env, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   const id = check?.id;
   const status = checkStatus(map, id);
+  const startedAt = Date.now();
   let result;
   try {
     if (typeof id !== 'string' || !ID_RE.test(id)) throw new Error('檢查的編號格式錯誤');
@@ -55,7 +56,8 @@ export async function runCheck(check, event, map, { env = process.env, timeoutMs
       env,
       map,
     };
-    const verdict = await withTimeout(Promise.resolve().then(() => check.evaluate(event, ctx)), timeoutMs);
+    // 查 GitHub 有整次執行的時間總額（#1346）：spawnSync 是同步的，下面的計時器擋不住它
+    const verdict = await withGithubBudget(githubBudgetMs(event), () => withTimeout(Promise.resolve().then(() => check.evaluate(event, ctx)), timeoutMs));
     const reason = typeof verdict?.reason === 'string' && REASON_RE.test(verdict.reason) ? verdict.reason : 'no-reason';
     if (!verdict?.violation) result = { action: 'allow', reason, status };
     else {
@@ -67,11 +69,11 @@ export async function runCheck(check, event, map, { env = process.env, timeoutMs
     result = { action: 'note', reason, status };
     logError(env, `check:${id}`, event, e);
   }
-  writeDecision(env, id, event, result, check?.recordTool === true);
+  writeDecision(env, id, event, result, check?.recordTool === true, Date.now() - startedAt);
   return result;
 }
 
-function writeDecision(env, id, event, result, recordTool = false) {
+function writeDecision(env, id, event, result, recordTool = false, ms = null) {
   try {
     appendRecord(decisionLogPath(defaultLogDir(env), event?.session_id), {
       ...baseRecord(checkType(String(id)), event),
@@ -79,6 +81,8 @@ function writeDecision(env, id, event, result, recordTool = false) {
       status: result.status,
       reason: result.reason,
       action: result.action,
+      // 執行毫秒數（#1346）：gate-stats 用它看每道檢查花多久。只記數字
+      ...(Number.isFinite(ms) ? { ms: Math.max(0, Math.round(ms)) } : {}),
       // 檢查設 recordTool 時，紀錄多一個欄位：工具名稱（S1-01，#664）。只記名稱，不記工具的輸入。
       ...(recordTool && typeof event?.tool_name === 'string' ? { tool_name: event.tool_name.slice(0, 200) } : {}),
     });

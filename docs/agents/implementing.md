@@ -6,13 +6,49 @@
 
 ## 本機與 CI 的分工（#1007）
 
-- CI 會跑的檢查，本機不重跑。PR 開了之後，CI 跑型別檢查、lint、分片的完整 vitest（含真實 PostgreSQL；只改畫面的 PR 只跑有關的測試，見 `docs/deployment.md` 的「依風險分級」）、可用性的 E2E 與部署用映像的冒煙。本機不重跑這些的完整版；只有要先在本機重現 CI 的失敗時才跑，而且只跑失敗的那個檔案。
-- 重任務預設由 CI 跑：完整 vitest、E2E、真實 PostgreSQL 測試、正式建置。本機只做讀檔、改檔、型別檢查與動到的單一測試檔。
+- CI 會跑的檢查，本機不重跑。PR 開了之後，CI 跑型別檢查、lint、分片的完整 vitest（含真實 PostgreSQL；只改畫面的 PR 只跑有關的測試，見 `docs/deployment.md` 的「依風險分級」）、可用性的 E2E 與部署用映像的冒煙。本機不重跑這些的完整版；只有要先在本機重現 CI 的失敗時才跑，而且只跑失敗的那個檔案。完整測試交給 CI，合併前必須通過 CI 的完整檢查；這條規則只寫在這裡，其他地方引用。
+- 重任務預設由 CI 跑：完整 vitest、E2E、真實 PostgreSQL 測試、正式建置。本機只做讀檔、改檔、`npm run verify`（下一節）與動到的單一測試檔。
 - 必須在本機跑的重任務，一次一個，而且經 `scripts/heavy.sh`。不得開第二個終端同時跑另一個重任務。
-- 工作對話（同時開著的 worktree 與子代理）的平行上限是 3 個。理由：
+- 同時開工的工人名額是 2 個，兩條線各 1 個（#845，使用者定的）。以工人名額為準：兩個名額都有人在用時，新的工作等前面的結束。
+- 工作對話（同時開著的 worktree 與子代理，含已做完、等合併的）的常駐上限是 3 個。它不是工人名額：它限制記憶體與磁碟的常駐佔用，兩個數字管不同的事，衝突時以工人名額為準。理由：
   - 記憶體：16 GB 扣掉常駐的 Docker 虛擬機約 5 GB，再扣系統與瀏覽器，剩的給重任務只夠一個。每個工作對話本身（Claude 與編輯用的 node 行程）常駐約 1 GB。
   - 磁碟：每個 worktree 含 `node_modules` 與 `.next` 約 1.3 GB，2026-12-19 的 17 GB 來自 13 個多數已合併的 worktree。
   - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉。
+
+## 本機驗證：`npm run verify`（#1006）
+
+| 指令 | 跑什麼 | 本機要不要跑 |
+|---|---|---|
+| `npm run verify` | 型別檢查、和這個分支的改動有關的 vitest、整組 node 測試（有任何改動就跑）、改到的 `.sh` 對應的 shell 測試、改到的檔案的 lint（`--max-warnings=0`）、被忽略檔案檢查 | 跑，時機照「回報前」一節 |
+| `npm run verify:full` | 型別檢查、完整 vitest、完整 lint、被忽略檔案檢查 | 不要求，CI 會跑 |
+
+- 範圍由程式算，不由工人挑：`scripts/ci/verify-scope.mjs`。「改動」是這個分支相對 `origin/dev` 的共同祖先的差異，含已提交、已暫存、未暫存與未追蹤的檔。
+- 基準固定是 `origin/dev`，沒有環境變數或旗標可以改它。改名算「舊路徑刪掉、新路徑新增」。檔案還在磁碟上、只是不在版控裡的，不當成刪除。
+- 改到 `src`、`e2e`、`eslint-rules` 的檔：vitest 用 CI 的 `test-related` 工作同一份算法（`scripts/ci/affected.mjs` 的 `relatedInputs`）。和 CI 的差別：verify 用在所有改動，所以不只改畫面時，多收 `src/app/api` 與 `src/lib/pg` 的讀檔測試（CI 的 `test-related` 不變）。`relatedInputs` 不把 `.pg.test.ts` 當讀檔測試收進來；改到的 `.pg.test.ts` 本身仍交給 vitest，沒有 `TEST_DATABASE_URL` 時它靜默跳過，所以不算驗過，由 CI 與驗證者執行（見「真實 PostgreSQL 測試」）。只改測試檔時，守門測試也跑。
+- node 測試不猜哪些有關：只要有任何改動（含只改文件），就跑整組。清單只有一份定義，是 `package.json` 的 `test:scripts` 裡 `node --test` 的那幾個 glob，`npm run test:scripts` 與 `npm run verify` 讀同一份（`scripts/ci/node-test-globs.mjs`）。整組不因為慢而改成只跑一部分：超過 60 秒時照實回報秒數，不改回用猜的選測試。
+- shell 測試（`scripts/heavy.test.sh`、`scripts/scratch-data.test.sh`、`scripts/pg-test.test.sh`）：改到對應的 `.sh`（`scripts/heavy.sh`、`scripts/heavy-orphans.sh`；`scripts/lib/scratch-data.sh`；`scripts/pg-test.sh`、`scripts/lib/pg-test-container.sh`、兩支 `rehearse-local.sh`、`deploy/smoke-test.sh`）或測試本身時，跑那一個。它們全程用替身的 `docker`，不碰真的 Docker。對不到任何 shell 測試的 `.sh`（例如 `scripts/verify.sh`），以及新增或改到不在對應表的 `.test.sh`，verify 印出「另跑 `npm run test:scripts`」並判成範圍無法判斷。
+- 改到 lint 規則（`eslint-rules/`、`eslint.config.mjs`）：跑完整 lint，其餘只 lint 改到的檔（含 `.mts`、`.cts`）。
+- 算不出範圍時（改到共用設定、資料庫結構、測試環境、CI 設定，刪掉或改名程式類的檔，改到對不到 shell 測試的 `.sh`，或讀不到改動清單與整組 node 測試的清單），印出「範圍無法判斷，完整測試交給合併前檢查」和原因，並照跑已經算得出的有關 vitest 與整組 node 測試。
+- 沒有任何改動時，印出「沒有相關的測試」，結束碼 0。型別檢查照跑。有改動時一定跑整組 node 測試，所以不會出現「範圍無法判斷又沒跑到任何測試」。
+- 任何一項實際失敗，結束碼非 0；其餘項照樣跑完，讓一次看到全部的失敗。
+- 完成檢查（skill-flow）：`npm run verify` 記為「部分測試」，`npm run verify:full` 記為「完整測試」。最後一次測試必須通過，這一條沒有放寬。比舊版更嚴的地方有下列幾處：
+  - verify 失敗時，`RESULT mode=` 那一行有任何一項 `名稱=數字` 的數字不是 0（shell 測試每個檔各一項，例如 `shell-test-heavy=1`），記成失敗。指令接了 `; echo` 或 `| tail` 時結束碼是 0，失敗明細也可能沒有 vitest 的失敗標記，所以不能只靠它們。
+  - 失敗先查，只有成功的事件才可能不記，所以任何失敗都會記成失敗。
+  - verify 的輸出寫 `ran=no`（一個測試都沒跑到）時，只略過 verify 那個陳述，不記成測試通過；同一個指令裡的其他測試照記。
+  - 用 `run_in_background` 跑的測試指令，成功的事件不記（啟動時就回傳成功，之後失敗不會更新）；失敗的事件仍記成失敗。
+  - node 測試或 shell 測試結束碼 0 卻沒有摘要（`tests N`、「通過 N，失敗 M」）時，verify 視為失敗。
+
+## 久的命令與背景行程（#1006）
+
+這一節是這條規則的唯一正本，其他文件引用這裡。
+
+1. 預期要 2 分鐘以上的命令，用 Claude Code 的背景執行（Bash 工具的 `run_in_background`），由完成通知接續。命令跑完時對話會收到通知；收到之前去做別的事。例外：回報前最後一次 `npm run verify` 在前景跑，Bash 的 `timeout` 設 `600000`。背景執行的成功測試，完成檢查不記成通過。前景的 verify 逾時（超過 `600000`）時，再跑一次；仍逾時就照第 7 點「排隊逾時兩次」處理：不再重試，直接推送由 CI 驗，回報寫「verify 逾時兩次，本機沒有驗，由 CI 驗」，CI 通過前不算完成。
+2. 不用 `sleep` 或迴圈等結果，不得用 `nohup` 或 `&` 把命令丟到背景。這兩種做法沒有完成通知，行程也不在對話的管理之內，結束時容易殘留。
+3. 預期不到 2 分鐘的命令在前景跑完。
+4. 推送後不在原地輪詢 CI。用背景指令執行 `gh pr checks <編號> --watch`，由完成通知接續。
+5. 回報前收掉自己啟動的行程：背景命令、dev server、瀏覽器、vitest。先執行 `npm run heavy:orphans` 查（唯讀，只列出 next、vitest、playwright、無頭瀏覽器與 PGlite 的行程與是否孤兒），確認是自己啟動的才結束。回報寫明收掉了哪些，沒有殘留就寫「沒有殘留行程」。
+6. 不得結束不是自己啟動的行程。
+7. `scripts/heavy.sh` 回傳 75（排隊逾時）兩次就不再重試，也不在原地反覆重試（重試會一直占排隊的位置，#1006 的 C 線逾時就是這樣）。直接推送，由 CI 驗，回報寫「排隊逾時兩次，本機沒有驗，由 CI 驗」，CI 通過前不算完成。完成檢查不因此放寬：沒有通過的測試紀錄時仍會擋下，擋住時回報主控，由使用者用 `[skip-flow]` 放行（見 `scripts/hooks/skill-flow/README.md`）。
 
 ## 開工
 
@@ -34,21 +70,22 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 | 指定檔案或目錄的測試 | `npm test -- <路徑>` | 3 GB |
 | eslint | `npm run lint -- --max-warnings=0` | 3 GB |
 | 型別檢查 | `npm run typecheck` | 1 GB |
-| 三項檢查加被忽略檔案檢查 | `npm run verify` | 4 GB |
+| 有關的測試、型別檢查、改到的檔案的 lint 加被忽略檔案檢查 | `npm run verify` | 4 GB |
+| 完整的三項加被忽略檔案檢查 | `npm run verify:full` | 4 GB |
 | 正式建置 | `npm run build:local` | 3 GB |
 | 其他吃記憶體的命令 | `scripts/heavy.sh <標籤> <命令>` | 3 GB |
 
 排程的規則在 `scripts/heavy.sh` 的檔頭註解，那裡也有所有環境變數。重點如下：
 
 - 預算 8 GB。命令的成本加上已佔用的成本超過預算時，命令排隊。
-- 回傳 75 代表排隊逾時。稍後再試，不要繞過。
+- 回傳 75 代表排隊逾時。不要繞過排程；處理照「久的命令與背景行程」第 7 點。
 - 回傳 76 代表系統空閒記憶體不足。停下來回報。
 - 回傳 77 代表資料磁碟可用空間不足。停下來回報。
 - 回傳 78 代表命令的行程群組實際用量超過「成本加 2 GB」，整組已被收掉。回報，不要重跑。
 - 回傳 79 代表執行中系統空閒記憶體掉到 10% 以下，整組已被收掉。回報。
-- 回傳 80 代表標籤含 `e2e` 的命令在同一目錄已連續失敗 2 次，不再執行。回報失敗原因，不要重跑；修好後用 `HEAVY_RESET_FAILS=1` 歸零。
+- 回傳 80 代表標籤含 `e2e` 的命令在同一目錄已連續失敗 2 次，不再執行。回報失敗原因，不要重跑；修好後用 `HEAVY_RESET_FAILS=1` 歸零。失敗計數的規則：以「標籤加目錄」計，成功一次歸零，超過 1 小時也自動歸零。理由：連續兩次失敗代表原因不是偶發，再跑一次只是多占一個 9 GB 的名額（2026-12-19 一小時內重跑 9 次）；1 小時後占用的記憶體與 port 已經不同，原因可能已消失，所以讓計數自然過期，不必每次人工歸零。
 - 命令執行期間排程用 `caffeinate` 綁住睡眠。
-- 結束或被收掉時，命令的整個行程群組（dev server、瀏覽器、vitest）一起收掉。懷疑還有殘留時，執行 `npm run heavy:orphans`：唯讀，只列出 next、vitest、playwright、無頭瀏覽器與 PGlite 的行程與是否孤兒。要結束哪個，確認是自己啟動的再結束。
+- 結束或被收掉時，命令的整個行程群組（dev server、瀏覽器、vitest）一起收掉。懷疑還有殘留時，照「久的命令與背景行程」第 5 點查。
 - 回傳 124 代表命令超過逾時，整個行程群組已被收掉。
 - 排程能重入。`scripts/heavy.sh x npm test` 的內層不會再排隊。
 - `CI=true` 時直接放行。
@@ -58,9 +95,9 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 
 使用規則：
 
-- 每個命令在前景跑完，不留背景行程。
+- 久的命令與背景行程怎麼處理，照「久的命令與背景行程」一節。
 - 開發中只跑動到的目錄。
-- 完整測試只在回報前跑一次。
+- 完整測試與回報前跑什麼，照「本機與 CI 的分工」與「回報前」兩節。
 - 新增大量 PGlite 測試後，用 `scripts/measure/measure-full-run.sh` 重新量測尖峰。逐檔量測用 `scripts/measure/measure-test-mem.sh`。兩者的用法在檔頭，都要經過 `scripts/heavy.sh`。
 
 ## 冒煙：PGlite dev server 與 API
@@ -220,7 +257,7 @@ npm run test:pg
 
 CI 的 `test (N/12)` 工作把同一組測試分成 12 片跑，每一片連自己的 PostgreSQL。`check` 工作合併 12 份報告，並用同一個檢查腳本。變數沒設、某個 pg 測試檔沒有執行或有測試被跳過、報告少於 12 份時，`check` 失敗。
 
-`check` 要多久看 `docs/deployment.md` 的「測試分片」。`gh pr checks <編號> --watch` 用背景指令執行，不設 10 分鐘以內的上限。工作名稱固定：`check` 是彙整工作，要等的是它。分片與加片數的做法見 `docs/deployment.md` 的「測試分片」。
+`check` 要多久看 `docs/deployment.md` 的「測試分片」。`gh pr checks <編號> --watch` 的執行方式照「久的命令與背景行程」一節，不設 10 分鐘以內的上限。工作名稱固定：`check` 是彙整工作，要等的是它。分片與加片數的做法見 `docs/deployment.md` 的「測試分片」。
 
 ### 只跑一個檔案
 
@@ -289,7 +326,7 @@ docker stop rentpoc-pg-verify
 ## 回報前
 
 1. 執行 `git fetch origin && git merge origin/<主幹分支>`。
-2. 執行 `npm run verify`。它依序跑 typecheck、test、lint（`--max-warnings=0`），三項都必須通過。
+2. 在前景執行 `npm run verify`（Bash 的 `timeout` 設 `600000`；內容與範圍見「本機驗證」一節）。它跑的每一項都必須通過。
 3. PR 本文必須有「驗收條件對照」一節：把票上的驗收條件逐條列出，每條寫做到了沒有與對應的檔或測試。CI 的自動審查靠這一節對照 Spec（MIL-215，見 `docs/agents/pr-review.md`）。
 4. 單一步驟卡住超過 10 分鐘時，放棄那一步並寫進回報。
 

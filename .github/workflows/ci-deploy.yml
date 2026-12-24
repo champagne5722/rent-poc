@@ -18,6 +18,8 @@
 #       而且那次 run 真的跑過測試，就略過 static 與 test。
 #       依據的鏈條：PR 的 head 真的跑過測試 -> 合併 commit 推 dev（第二個 parent 是 PR 的 head，tree 相同，略過測試，
 #       `reuse` 工作成功）-> 同一個 commit 推 demo（依據是推 dev 那次的 run，它的鏈條最後回到真的跑過測試的 run）。
+#       PR 的 head 落後 dev 時，PR 測的合併結果和 head 的 tree 不同，上面找不到。這時多一個候選（#1360）：第二個 parent 的 pull_request run，
+#       取它標題（run-name）記的合併 commit，合併 commit 的 parents 含這個第二個 parent 而且 tree 與這次相同才算，再用同一個判斷。
 #       略過測試的 run，它的 `check` 也是成功，但只有 static 與 test 都成功或 `reuse` 成功的 run 才算依據。
 #       draft、只改文件與只改工作習慣環境的 PR 的 `check` 沒有這兩者，所以不會被當成依據。
 #    b. 【新增的略過條件 3】只有推 dev：找不到 a 的依據時，取這個 commit 的第一個 parent，用比較 API 列出兩者之間改的檔。
@@ -34,6 +36,12 @@
 # 部署用 Workload Identity Federation，repo 內沒有長期金鑰。設定值與步驟見 docs/deployment.md。
 # push demo 部署成功後，`acceptance` 工作用驗證用帳密跑冒煙（#1009），失敗只讓 workflow 失敗，不回滾。密碼從 Secret Manager 讀（#1020）。
 name: ci-deploy
+
+# 執行的標題（#1360）。pull_request 事件的 github.sha 是 GitHub 產生的合併 commit（PR 的 head 併入當時的 base），PR 的 run 測的就是它，
+# 但執行紀錄的 head_sha 是 PR 的 head。把合併 commit 寫在標題開頭，推 dev 時 plan.mjs 不必下載紀錄檔就能查到 PR 測過哪個 commit。
+# 格式 `[merge:<40 碼小寫十六進位>] <PR 標題>` 由 plan.mjs 的 parseTestedMerge 嚴格解析，前綴不得改。PR 標題只放在前綴之後。
+# 其他事件的 run-name 是空字串，GitHub 改用預設標題：push 是 commit 訊息，手動重跑是 workflow 名稱。
+run-name: ${{ github.event_name == 'pull_request' && format('[merge:{0}] {1}', github.sha, github.event.pull_request.title) || '' }}
 
 on:
   pull_request:
