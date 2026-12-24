@@ -1,5 +1,6 @@
 {
   "登入": ["src/app/login/page.tsx"],
+  "首頁（登入後的簡單落點）": ["src/app/home/page.tsx"],
   "我的待辦": ["src/app/(workbench)/page.tsx"],
   "我的待辦的摘要": ["src/app/(workbench)/page.tsx"],
   "新版案件列表": ["src/app/cases/(list)/page.tsx"],

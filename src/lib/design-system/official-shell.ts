@@ -10,7 +10,15 @@ const OFFICIAL_SHELL_PATHS = new Set([`${DESIGN_SYSTEM_HREF}/compositions/shell`
  * 路由的動態段寫成 `[id]`，只對網址的一段（不是空的、不含 /）。
  * 加一頁的做法照 docs/agents/ui.md 的「正式頁登記使用官方外框」。
  */
-export const OFFICIAL_SHELL_PAGES: readonly string[] = ['/cases', '/cases/[id]'];
+export const OFFICIAL_SHELL_PAGES: readonly string[] = [
+  '/cases',
+  '/cases/[id]',
+  // 登入後的簡單落點頁與示範站的信件、簡訊紀錄（#1520，ADR-0121 決議 3）：頁面自己畫置中的官方卡片，沒有側欄，後台外框讓出位置
+  // 這三頁沒有官方外框的側欄，所以渲染後量測不標 official（e2e/flows/usability.e2e.ts）。示範站的驗證碼頁登入前就看得到，本來就是登入前的畫面（auth-screens.ts）。
+  '/home',
+  '/demo/mail',
+  '/demo/sms',
+];
 
 /** 網址是否是登記的這一頁：逐段比，`[id]` 這類動態段對任何一段不是空的網址。 */
 function matchesPage(pathname: string, page: string): boolean {

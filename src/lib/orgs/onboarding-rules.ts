@@ -66,22 +66,25 @@ export function validatePracticeForm(input: {
   return { ok: true, value: { name: name.value, taxId, entityType, kinds } };
 }
 
+/** 案件列表：組織身分（屋主組織、業者）的落點。兩種組織都有 case.list 權限（src/lib/access/actions/case.ts，所有角色可讀）。 */
+export const CASE_LIST_PATH = '/cases';
+/** 簡單落點頁：案件列表不支援的身分（平台營運者、沒有任何身分）的落點，不靠舊框架（ADR-0121）。 */
+export const SIMPLE_HOME_PATH = '/home';
+
 /**
- * 登入後的落地頁（MIL-106，MIL-94，MIL-121）。帳號的所有身分都是屋主組織時落到 /owner，
- * 只有承租人身分時落到 /tenant，其餘（含組織與承租人並存）落到工作台，由身分切換器選擇。
- * 審核台還沒有自己的首頁（MIL-109），先落到工作台。
+ * 以某個身分為目前身分時的落地頁（#1520）：組織身分（屋主、業者）到案件列表，承租人到 /tenant，其餘到簡單落點頁。
+ * 登入後（landingPath）與切換身分後共用這一個判斷。
  */
-export function landingPath(options: readonly IdentityOption[]): string {
-  if (options.length > 0 && options.every((o) => o.kind === 'owner')) return '/owner';
-  if (options.length > 0 && options.every((o) => o.kind === 'party')) return TENANT_ROOT_HREF;
-  return '/';
+export function landingPathFor(option: IdentityOption): string {
+  if (option.kind === 'owner' || option.kind === 'practice') return CASE_LIST_PATH;
+  if (option.kind === 'party') return TENANT_ROOT_HREF;
+  return SIMPLE_HOME_PATH;
 }
 
-/** 切換到某個身分之後的落地頁：屋主組織到 /owner，承租人到 /tenant，其餘到工作台。 */
-export function landingPathFor(option: IdentityOption): string {
-  if (option.kind === 'owner') return '/owner';
-  if (option.kind === 'party') return TENANT_ROOT_HREF;
-  return '/';
+/** 登入後的落地頁：目前身分是選項的第一個（login-flow.ts 的 identity = options[0]）。沒有任何身分時到簡單落點頁。 */
+export function landingPath(options: readonly IdentityOption[]): string {
+  const current = options[0];
+  return current ? landingPathFor(current) : SIMPLE_HOME_PATH;
 }
 
 export type { IdentityOption };

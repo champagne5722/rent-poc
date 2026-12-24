@@ -78,7 +78,7 @@ export type CompleteLoginResult =
       token: string;
       expiresAt: Date;
       identity: SessionIdentity;
-      /** 登入後的落地頁：帳號的所有身分都是屋主組織時是 /owner，其餘是 /（MIL-106）。 */
+      /** 登入後的落地頁：照 onboarding-rules.ts 的 landingPath（#1520）：組織身分到案件列表，承租人到 /tenant，其餘到 /home。 */
       landing: string;
     };
 
