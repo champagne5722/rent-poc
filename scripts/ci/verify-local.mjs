@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { nodeTestFlags } from './node-test-globs.mjs';
 import { MSG_NONE, computeScope } from './verify-scope.mjs';
 
 const TIMEOUTS = ['--testTimeout=60000', '--hookTimeout=60000'];
@@ -15,7 +16,7 @@ export function commandFor(step) {
   switch (step.name) {
     case 'typecheck': return { cmd: 'npm', args: ['run', '--silent', 'typecheck'], keep: { tail: 5 } };
     case 'vitest': return { cmd: 'npx', args: ['vitest', 'related', '--run', '--passWithNoTests', ...TIMEOUTS, ...step.files], keep: { grep: /Test Files|Tests |FAIL|No test files/ } };
-    case 'node-test': return { cmd: 'node', args: ['--test', ...step.files], keep: { grep: /^# (tests|pass|fail)|^ℹ (tests|pass|fail)|not ok/ } };
+    case 'node-test': return { cmd: 'node', args: ['--test', ...(step.flags ?? []), ...step.files], keep: { grep: /^# (tests|pass|fail)|^ℹ (tests|pass|fail)|not ok/ } };
     case 'shell-test': return { cmd: 'bash', args: [...step.files], keep: { grep: /^FAIL|通過 \d+，失敗 \d+/ } };
     case 'lint': return { cmd: 'npm', args: ['run', '--silent', 'lint', '--', '--no-warn-ignored', ...step.files], keep: { tail: 5 } };
     case 'test-full': return { cmd: 'npm', args: ['test', '--silent', '--', ...TIMEOUTS], keep: { grep: /Test Files|Tests |FAIL/ } };
@@ -67,7 +68,16 @@ export function judge({ step, status, signal, error, stdout, stderr }) {
 
 /** 真實的執行器：回傳 { status, output }。spawn 可替換，測試用。 */
 export function realRun(step, cwd, spawn = spawnSync) {
-  const { cmd, args } = commandFor(step);
+  // node 測試的旗標（#1457：暫存根目錄的全域設定）從 package.json 讀，和 npm run test:scripts 同一組
+  let flags = [];
+  if (step.name === 'node-test' && !step.flags) {
+    try {
+      flags = nodeTestFlags(cwd);
+    } catch {
+      flags = [];
+    }
+  }
+  const { cmd, args } = commandFor(flags.length > 0 ? { ...step, flags } : step);
   const r = spawn(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   return judge({ step, status: r.status, signal: r.signal, error: r.error, stdout: r.stdout, stderr: r.stderr });
 }
