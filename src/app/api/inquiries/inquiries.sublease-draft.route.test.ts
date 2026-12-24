@@ -13,6 +13,7 @@ import { POST as submit } from '../rent/listings/[id]/inquiries/route';
 import { GET as frontGet } from '../rent/listings/[id]/route';
 import { POST as createContract } from '../contracts/route';
 import { GET as getContractOne } from '../contracts/[id]/route';
+import { checkSend } from '../contracts/send-check-test-kit';
 import { GET as list } from './route';
 import { GET as getOne } from './[id]/route';
 
@@ -20,7 +21,7 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
-// #1454：包租業者從自己刊登的詢問擬約，伺服端依「這個組織憑什麼出租這個租賃單位」建轉租案件。
+// #1454：包租業者從自己刊登的詢問擬約，伺服端依「組織憑哪一種申請持有這個租賃單位」建轉租案件。
 // 舊畫面的按鈕一律送 case_kind: 'lease'（src/lib/inquiries/display.ts 的 draftRequestBody），測試照這個請求本文打正式的 route。
 // 甲組織（kit.orgA）是包租業者，乙組織（kit.orgB）是屋主。PGlite，app_rw，RLS 生效。
 // 日期由今天推出，不寫死（避免測試過一段時間後自己失敗）。
@@ -99,6 +100,10 @@ async function scenario(): Promise<Scenario> {
   return { propertyId: granted.propertyId, masterCaseId, listingId, inquiryId };
 }
 
+const MASTER_CODES = ['no_valid_master_lease', 'sublease_exceeds_master_period', 'no_sublease_consent'];
+/** 送簽前檢查 API 列出的原因碼，只取包租相關的三個。這個檢查不送簽。 */
+const masterCodes = async (contractId: string) => (await checkSend(contractId)).reasons.map((r) => r.code).filter((c) => MASTER_CODES.includes(c));
+
 const caseCount = async () => (await inPractice<{ n: number }>(`SELECT count(*)::int AS n FROM org.cases WHERE case_kind = 'sublease'`, []))[0].n;
 
 describe('包租業者從詢問擬約，建立轉租案件（#1454）', () => {
@@ -163,14 +168,25 @@ describe('包租業者從詢問擬約，建立轉租案件（#1454）', () => {
     });
   }
 
-  it('轉租同意的出租權源已失效：回應和「發起流動」建立轉租時相同', async () => {
+  it('從詢問建的轉租草稿送得出去：送簽前檢查沒有包租相關的原因碼', async () => {
+    const s = await scenario();
+    const res = await draft({ property_id: s.propertyId, case_kind: 'lease', inquiry_id: s.inquiryId });
+    expect(res.status).toBe(201);
+    expect(await masterCodes((await json(res)).data.id as string)).toEqual([]);
+  });
+
+  it('轉租同意的出租權源已失效：建立照樣回 201，送簽前檢查回 no_sublease_consent；和「發起流動」相同', async () => {
     const s = await scenario();
     await asOwnerOf(`UPDATE org.leasing_authorities SET status = 'lapsed', lapsed_at = now(), lapse_reason = 'user' WHERE source_case_id = $1`, [s.masterCaseId]);
-    const fromInquiry = await draft({ property_id: s.propertyId, case_kind: 'lease', inquiry_id: s.inquiryId });
-    const direct = await draft({ property_id: s.propertyId, case_kind: 'sublease' });
-    const a = await json(fromInquiry);
-    const b = await json(direct);
-    expect({ status: fromInquiry.status, code: a.code, case_kind: a.data?.case_kind }).toEqual({ status: direct.status, code: b.code, case_kind: b.data?.case_kind });
+    for (const payload of [
+      { property_id: s.propertyId, case_kind: 'lease', inquiry_id: s.inquiryId },
+      { property_id: s.propertyId, case_kind: 'sublease' },
+    ]) {
+      const res = await draft(payload);
+      const body = await json(res);
+      expect({ status: res.status, case_kind: body.data?.case_kind }, JSON.stringify(payload)).toEqual({ status: 201, case_kind: 'sublease' });
+      expect(await masterCodes(body.data.id as string), JSON.stringify(payload)).toEqual(['no_sublease_consent']);
+    }
   });
 
   it('別的租賃單位的詢問、別的組織的詢問、格式錯誤：回 409 inquiry_invalid，不建案件', async () => {
@@ -200,7 +216,7 @@ describe('包租業者從詢問擬約，建立轉租案件（#1454）', () => {
   });
 });
 
-describe('依組織的出租依據決定案件種類，只有一處判斷（leaseOutCaseKindOn）', () => {
+describe('依組織憑哪一種申請持有這個租賃單位決定案件種類，只有一處判斷（leaseOutCaseKindOn）', () => {
   const kindOn = (orgId: string, propertyId: string) =>
     withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, async (tx) => {
       const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);

@@ -80,7 +80,7 @@ export interface PropertyDraftInput {
   requestId?: unknown;
   /**
    * 從詢問擬約（#762、#1454）。只有呼叫端要的是租賃或轉租案件時得帶；格式錯誤、不屬於這個物件的刊登時回 inquiry_invalid。
-   * 帶了詢問時，案件種類由伺服端依組織的出租依據決定（leaseOutCaseKindOn），呼叫端傳的 lease 或 sublease 不採用。
+   * 帶了詢問時，案件種類由伺服端依組織憑哪一種申請持有這個租賃單位決定（leaseOutCaseKindOn），呼叫端傳的 lease 或 sublease 不採用。
    */
   inquiryId?: unknown;
   /** 從詢問擬約時覆蓋租期。只有種子傳（route 不傳，也不讀請求內容）。 */
@@ -110,7 +110,7 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   if (input.inquiryId !== undefined) {
     inquiry = caseKind !== 'master_lease' && isUlid(input.inquiryId) ? await inquiryForDraft(tx, input.inquiryId) : null;
     if (!inquiry || inquiry.propertyId !== propertyId) return { kind: 'refused', status: 409, message: '這筆詢問不能用來擬約', code: 'inquiry_invalid' };
-    // 要建哪一種案件由組織憑什麼出租這個租賃單位決定（#1454）：屋主與代管業者建租賃案件，包租業者建轉租案件。
+    // 要建哪一種案件由組織憑哪一種申請持有這個租賃單位決定（#1454）：屋主與代管業者建租賃案件，包租業者建轉租案件。
     // 舊畫面一律送 lease，所以這裡不採用呼叫端的種類。包租案件無效時由下面的建立擋下，原因和「發起流動」建轉租相同
     caseKind = await leaseOutCaseKindOn(tx, property.rental_unit_id);
   }
