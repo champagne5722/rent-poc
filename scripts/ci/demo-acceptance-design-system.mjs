@@ -41,6 +41,7 @@ export const PAGES = [
   { key: 'compositions-shell', label: '應用組合（外框）', path: `${BASE}/compositions/shell`, official: true },
   { key: 'compositions-list', label: '應用組合（資料列表）', path: `${BASE}/compositions/list`, official: true },
   { key: 'prototypes-cases', label: '原型（案件列表）', path: `${BASE}/prototypes/cases`, official: true },
+  { key: 'prototypes-case-detail', label: '原型（案件詳情）', path: `${BASE}/prototypes/cases/case-1`, official: true },
 ];
 
 const THEME_SELECTOR = '[data-theme="reui"]';
@@ -89,6 +90,8 @@ export async function switchTheme(page, theme) {
  */
 export async function switchBackToLinear(page) {
   await openOverview(page);
+  // 先確認回到總覽時還是 ReUI 主題，切換才有意義；沒有時代表前面的步驟沒有切成功，不按（#1364）
+  if ((await page.locator(THEME_SELECTOR).count()) === 0) throw new Error(`回到總覽後沒有 ReUI 主題（找不到 ${THEME_SELECTOR}），無法確認切回「${UI.linear}」`);
   await switchTheme(page, 'linear');
 }
 
@@ -152,7 +155,7 @@ const sameSize = (a, b) => Math.abs(a - b) < 0.1;
 
 /**
  * 在瀏覽器裡量這一頁（交給 page.evaluate）。回傳可序列化的量測值。
- * 標題：頁首的 h1 優先；頁首是麵包屑時取內容欄的 h1；都沒有就是 null（麵包屑頁沒有可比對的頁面標題）。
+ * 標題：頁首的 h1 優先；官方外框的頁取內容區 page-heading 的 h1（和頁首的 h1 一樣比相等）；頁首是麵包屑時取內容欄的 h1；都沒有就是 null（麵包屑頁沒有可比對的頁面標題）。
  * 頁首：版型的 page-header；官方外框的頁是 data-official 底下的 shell-header。
  * 內文：第一個可見的卡片內容，沒有就用官方資料表的分頁內容（tabs-content，只看官方外框的頁），再沒有用工作區。按鈕：可見的預設按鈕，不含頁首、密度區塊與 inert 預覽。
  */
@@ -164,8 +167,10 @@ export function measureInBrowser() {
   };
   const header = document.querySelector('[data-slot="page-header"], [data-official] [data-slot="shell-header"]');
   const headerH1 = header ? Array.from(header.querySelectorAll('h1')).find(visible) : null;
+  // 官方外框的頁：頁面標題在內容區的 page-heading（#1222），和頁首的 h1 一樣比相等
+  const headingH1 = headerH1 ? null : Array.from(document.querySelectorAll('[data-official] [data-slot="page-heading"] h1')).find((el) => visible(el) && !el.closest('[inert]'));
   const contentH1 = Array.from(document.querySelectorAll('h1')).find((el) => visible(el) && !el.closest('[inert]') && !(header && header.contains(el)));
-  const title = headerH1 ?? contentH1 ?? null;
+  const title = headerH1 ?? headingH1 ?? contentH1 ?? null;
   const titleStyle = title ? getComputedStyle(title) : null;
   const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]')) ?? document.querySelector('[data-official] [data-slot="tabs-content"]') ?? document.querySelector('[data-scroll-region="workspace"]');
   const bodyStyle = body ? getComputedStyle(body) : null;
@@ -174,7 +179,7 @@ export function measureInBrowser() {
     .map((el) => el.offsetHeight);
   return {
     headerHeight: header ? header.offsetHeight : null,
-    title: titleStyle ? { inHeader: Boolean(headerH1), size: Number.parseFloat(titleStyle.fontSize), weight: Number(titleStyle.fontWeight) } : null,
+    title: titleStyle ? { inHeader: Boolean(headerH1), inHeading: Boolean(headingH1), size: Number.parseFloat(titleStyle.fontSize), weight: Number(titleStyle.fontWeight) } : null,
     bodySize: bodyStyle ? Number.parseFloat(bodyStyle.fontSize) : null,
     bodyColor: bodyStyle ? bodyStyle.color : null,
     buttons,
@@ -187,7 +192,7 @@ export function measureProblems(m, expected) {
   if (m.headerHeight === null) out.push('量不到頁首');
   else if (!near(m.headerHeight, expected.headerHeight)) out.push(`頁首高 ${m.headerHeight}px，應為 ${expected.headerHeight}px`);
   if (m.title) {
-    if (m.title.inHeader) {
+    if (m.title.inHeader || m.title.inHeading) {
       if (!sameSize(m.title.size, expected.titleSize)) out.push(`頁面標題字級 ${m.title.size}px，應為 ${expected.titleSize}px`);
     } else if (!(m.title.size >= expected.titleSize)) out.push(`內容欄的 h1 字級 ${m.title.size}px，不得小於頁面標題 ${expected.titleSize}px`);
     if (m.title.weight !== expected.titleWeight) out.push(`標題字重 ${m.title.weight}，應為 ${expected.titleWeight}`);
@@ -207,7 +212,7 @@ export function measureDetail(m) {
   const heights = [...new Set(m.buttons)];
   return [
     `頁首 ${m.headerHeight ?? '無'}px`,
-    m.title ? `標題 ${m.title.size}px／${m.title.weight}${m.title.inHeader ? '' : '（內容欄）'}` : '標題 無（麵包屑）',
+    m.title ? `標題 ${m.title.size}px／${m.title.weight}${m.title.inHeader || m.title.inHeading ? '' : '（內容欄）'}` : '標題 無（麵包屑）',
     `內文 ${m.bodySize ?? '無'}px`,
     heights.length > 0 ? `按鈕 ${heights.join('、')}px（${m.buttons.length} 個）` : '按鈕 無',
     `文字色 ${m.bodyColor ?? '無'}`,
