@@ -287,6 +287,18 @@ describe('起日：存檔當天不晚於來源案件迄日時鎖住，超過迄�
     expect(await fieldsOf(contractId)).toMatchObject({ startDate: '2100-01-01', endDate: '2102-01-31', rent: 40000 });
   });
 
+  it('存檔的回應帶 start_date_reverted_to：起日被改回時是改回的日期，沒被改回或不是續約草稿時是 null', async () => {
+    const source = await activeLease();
+    const { contractId } = await renew(source.caseId);
+    const draft = await fieldsOf(contractId);
+    const reverted = await putFields(contractId, { ...draft, startDate: '2100-02-01', endDate: '2102-01-31' });
+    expect((await json(reverted)).data).toEqual({ id: contractId, start_date_reverted_to: '2100-01-01' });
+    const kept = await putFields(contractId, { ...draft, startDate: '2100-01-01' });
+    expect((await json(kept)).data).toEqual({ id: contractId, start_date_reverted_to: null });
+    const unlocked = await saveAt(contractId, '2100-01-02T04:00:00Z', { ...draft, startDate: '2100-01-20', endDate: '2101-01-19' });
+    expect((await json(unlocked)).data).toEqual({ id: contractId, start_date_reverted_to: null });
+  });
+
   it('到期前存檔：請求沒帶起日或帶空字串，也改回迄日的次日', async () => {
     const source = await activeLease();
     const { contractId } = await renew(source.caseId);

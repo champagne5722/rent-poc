@@ -67,6 +67,8 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   });
 }
 
+// 存檔（PUT）：回 200 `{ data: { id, start_date_reverted_to } }`。start_date_reverted_to 是續約草稿在到期前存檔、請求的起日被改回上一份迄日的次日時，
+// 改回的那一天（YYYY-MM-DD）；沒被改回、不是續約草稿時是 null（#1475）。
 export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
@@ -185,9 +187,13 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       }
     }
     // 續約草稿在存檔當天（台灣日期）不晚於來源案件的租期迄日時，起日固定是迄日的次日（#1474）：請求裡的起日一律改回。存檔當天已超過迄日時起日得改
+    // 回應的 start_date_reverted_to：請求的起日被改回時是改回的日期，給畫面提示屋主；沒被改回是 null（#1475）
+    let startDateRevertedTo: string | null = null;
     if (contract.contract_type === 'lease' && caseId !== null) {
       const lockedStart = await lockedRenewalStart(tx, caseId);
-      if (lockedStart) (fields as { startDate?: string }).startDate = lockedStart;
+      const term = fields as { startDate?: string };
+      if (lockedStart && term.startDate !== lockedStart) startDateRevertedTo = lockedStart;
+      if (lockedStart) term.startDate = lockedStart;
     }
     // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
     if (contract.contract_type !== 'management') fields = await refreshPracticeFields(tx, contract, fields);
@@ -205,7 +211,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
       if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
     }
-    return jsonOk({ data: { id } });
+    return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo } });
   });
 }
 
