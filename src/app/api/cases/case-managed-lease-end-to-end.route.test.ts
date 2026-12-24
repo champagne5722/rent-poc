@@ -17,6 +17,7 @@ import {
   type OwnerAccount,
   type PracticeKit,
 } from '@/lib/mandate-requests/test-kit';
+import { seedManager } from '@/lib/proxy-requests/proxy-management-kit';
 import { MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
@@ -58,7 +59,7 @@ import { POST as postTenantConfirm } from '../tenant/cases/[id]/inspections/[ins
 
 // 委託代管整條（#1431）：屋主把房子委託業者代管，業者替屋主出租，走到入住點交證明簽完。
 // 一支測試只經過 API 的 route handler，每一步用該角色的身分（actAsAccount、營運者、承租人）呼叫。
-// 資料準備只有三件直接寫資料庫：建組織（verifiedPractice、ownerAccount）、業別核對與登記證字號（verifiedPractice 內加一句更新）、
+// 資料準備只有三件直接寫資料庫：建組織（verifiedPractice、ownerAccount）、業別送件時業者填的登記證字號（業別核對只比對不寫入，這裡直接寫一句更新）、
 // 管理人員的證書與任職核對（seedManager）。簽署走 mock 模式的模擬路徑，不向點點簽發請求。
 // 步驟依序執行，前一步失敗時後面的步驟直接回報「前一步失敗」，看得出停在哪一步。
 // 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。
@@ -157,32 +158,6 @@ async function asTenant(): Promise<void> {
   actAsContext(await resolveRequestContext(flow.tenantToken, new Date(), 'test'));
 }
 
-let managerSeq = 0;
-/** 資料準備：業者的專任管理人員證書與任職，已核對。證書與任職的核對流程另有測試，這裡直接寫。 */
-async function seedManager(account: Account): Promise<string> {
-  managerSeq += 1;
-  const party = newUlid();
-  const practitioner = newUlid();
-  const employment = newUlid();
-  const kind = 'rental_housing_manager';
-  const serial = String(300000 + managerSeq);
-  const key = `${kind}:112:內授營:${serial}`;
-  await pk.kit.asOwner(async (db) => {
-    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [party, `mgr-e2e-${managerSeq}@example.com`, '陳管理']);
-    await db.query(
-      `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
-       VALUES ($1, $2, $3, '112', '內授營', $4, $5, '2024-03-01', '2036-03-01', 'verified')`,
-      [practitioner, party, kind, serial, key],
-    );
-    await db.query(
-      `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on)
-       VALUES ($1, $2, $3, $4, (SELECT id FROM registry.practice_entities WHERE org_id = $5), 'verified', '2026-01-01')`,
-      [employment, practitioner, key, kind, account.orgId],
-    );
-  });
-  return employment;
-}
-
 /** 屋主登錄物件、同意個資告知、上傳謄本，平台營運者在審核台判定通過。 */
 async function registerAndVerifyProperty(account: OwnerAccount & { name: string }): Promise<{ propertyId: string; unitId: string }> {
   asOwner(account);
@@ -234,11 +209,11 @@ beforeAll(async () => {
   owner = await ownerAccount(pk, 'wang-e2e@example.com', '王先生');
   stranger = await ownerAccount(pk, 'lee-e2e@example.com', '李先生');
   operatorToken = (await pk.operatorAccount()).token;
-  // 業別核對時營運者填的登記證字號（委託管理合約的受託人登記證字號取自它），這裡跟著業別核對一起直接寫
+  // 登記證字號由業者在業別送件時填（POST /api/practice/licenses 的 permitNo），營運者核對時只比對不寫入；委託管理合約的受託人登記證字號取自它，這裡直接寫
   await pk.kit.asOwner((db) =>
     db.query(`UPDATE registry.practice_licenses SET permit_no = '測試字第123456號' WHERE kind = 'management' AND entity_id = (SELECT id FROM registry.practice_entities WHERE org_id = $1)`, [practice.orgId]),
   );
-  managerEmployment = await seedManager(practice);
+  managerEmployment = await seedManager(pk, practice);
 }, 120_000);
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -431,6 +406,9 @@ describe('委託代管整條：屋主登錄物件到入住點交證明簽完', (
     const { res, check } = await checkThenSend(flow.leaseContractId);
     expect({ status: res.status, sendable: check.sendable, reasons: check.reasons }).toEqual({ status: 200, sendable: true, reasons: [] });
     expect((await caseOf(flow.leaseCaseId)).case.state).toBe('signing');
+    // 簽署人只有承租人與出租人，沒有管理人員
+    const progress = (await json(await getContract(req('GET'), ctx(flow.leaseContractId)))).signing_progress;
+    expect(progress.signers.map((s: { role: string }) => s.role).sort()).toEqual(['party_a', 'party_b']);
   }, 120_000);
 
   step('14. 屋主讀得到這件租賃案件與簽署進度（簽署中）；無關的組織讀不到，與案件不存在逐位元相同', async () => {
