@@ -150,7 +150,7 @@ test('#658 第一則留言的做法：主控刪掉報告的一條再送出，報
 });
 
 test('報告不是專用子代理回報的（這個對話沒有記下任何摘要值）：擋下並寫出缺什麼', async () => {
-  const { dir, env } = setup();
+  const { env } = setup();
   const r = await run(make(), postAudit(auditComment({ digest: specDigest })), env);
   assert.equal(r.action, 'block');
   assert.equal(r.reason, 'audit-report-not-recorded');
