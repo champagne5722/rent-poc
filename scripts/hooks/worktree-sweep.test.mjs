@@ -1,0 +1,429 @@
+// 工作資料夾清單與「清一個」的測試（#1019）。
+// 全部用暫存的 git repo（origin 為 bare repo，主工作目錄是它的 clone），不碰真實 repo。
+// 行程查詢（lsof）、docker、gh、殘留行程清單都用替身，CI 是 Linux 不依賴真的 lsof。
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { cleanOne, collect, formatList } from './worktree-sweep.mjs';
+import { buildSummary, runHook } from './worktree-summary-hook.mjs';
+
+const HOOK = fileURLToPath(new URL('./worktree-summary-hook.mjs', import.meta.url));
+const SWEEP = fileURLToPath(new URL('./worktree-sweep.mjs', import.meta.url));
+
+function git(cwd, ...args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** 建一個暫存環境：bare origin、主工作目錄（在 dev）、放工作資料夾的資料夾。 */
+function makeEnv() {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wt-sweep-')));
+  const origin = path.join(root, 'origin.git');
+  const main = path.join(root, 'main');
+  fs.mkdirSync(origin);
+  git(origin, 'init', '--bare', '-b', 'dev');
+  git(root, 'clone', '-q', origin, main);
+  const cfg = (cwd) => {
+    git(cwd, 'config', 'user.email', 't@example.com');
+    git(cwd, 'config', 'user.name', 't');
+    git(cwd, 'config', 'commit.gpgsign', 'false');
+  };
+  cfg(main);
+  git(main, 'checkout', '-q', '-b', 'dev');
+  fs.writeFileSync(path.join(main, 'README.md'), 'x\n');
+  git(main, 'add', '.');
+  git(main, 'commit', '-q', '-m', 'init');
+  git(main, 'push', '-q', '-u', 'origin', 'dev');
+  const wts = path.join(root, 'wts');
+  fs.mkdirSync(wts);
+
+  const env = {
+    root,
+    main,
+    wts,
+    /** 開一個工作資料夾。own：是否有自己的提交；merge：是否以合併提交併入 dev；push：是否推送分支；deleteRemote：併入後刪遠端分支。 */
+    addWt(name, { own = true, merge = false, push = false, deleteRemote = false } = {}) {
+      const dir = path.join(wts, name);
+      const branch = `claude/${name}`;
+      git(main, 'worktree', 'add', '-q', '-b', branch, dir, 'origin/dev');
+      cfg(dir);
+      if (own) {
+        fs.writeFileSync(path.join(dir, `${name}.txt`), name);
+        git(dir, 'add', '.');
+        git(dir, 'commit', '-q', '-m', `work ${name}`);
+      }
+      if (push || merge) git(dir, 'push', '-q', 'origin', branch);
+      if (merge) {
+        git(main, 'merge', '-q', '--no-ff', '-m', `merge ${name}`, `origin/${branch}`);
+        git(main, 'push', '-q', 'origin', 'dev');
+        if (deleteRemote) {
+          git(main, 'push', '-q', 'origin', '--delete', branch);
+          git(main, 'fetch', '-q', '-p');
+        }
+      }
+      return { dir, branch };
+    },
+    deps(extra = {}) {
+      return {
+        cwd: main,
+        lsof: () => [],
+        keep: [],
+        docker: () => null,
+        gh: () => null,
+        heavyOrphans: () => '沒有符合的殘留行程',
+        ...extra,
+      };
+    },
+  };
+  return env;
+}
+
+function find(data, dir) {
+  return data.worktrees.find((w) => w.path === dir);
+}
+
+test('已併入、乾淨、有自己提交、無行程、遠端同一個 commit 或沒有遠端：列為可清', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true }); // 遠端還在，同一個 commit
+  const b = e.addWt('b', { merge: true, deleteRemote: true }); // 沒有遠端
+  const data = collect(e.deps());
+  assert.equal(find(data, a.dir).cleanable, true);
+  assert.equal(find(data, b.dir).cleanable, true);
+});
+
+test('有未提交檔案的留下', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  fs.writeFileSync(path.join(a.dir, 'wip.txt'), 'x');
+  const w = find(collect(e.deps()), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /未提交/);
+});
+
+test('已併入但本機與遠端不同 commit 的留下', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  // 合併後又在本機追加一個提交，遠端沒有；再把它併進 dev 讓它仍是 origin/dev 的祖先不成立，所以改成遠端領先
+  fs.writeFileSync(path.join(a.dir, 'more.txt'), 'm');
+  git(a.dir, 'add', '.');
+  git(a.dir, 'commit', '-q', '-m', 'more');
+  git(a.dir, 'push', '-q', 'origin', a.branch);
+  git(main(e), 'merge', '-q', '--no-ff', '-m', 'merge more', `origin/${a.branch}`);
+  git(main(e), 'push', '-q', 'origin', 'dev');
+  // 本機分支倒回第一個提交：已併入 dev，但和遠端分支不同 commit
+  git(a.dir, 'reset', '-q', '--hard', 'HEAD~1');
+  const w = find(collect(e.deps()), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /遠端/);
+});
+
+function main(e) {
+  return e.main;
+}
+
+test('鎖定的留下', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  git(e.main, 'worktree', 'lock', a.dir);
+  const w = find(collect(e.deps()), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /鎖定/);
+});
+
+test('沒合併的分支留下', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { push: true });
+  const w = find(collect(e.deps()), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /還沒併入/);
+});
+
+test('分支停在 dev 主線上（沒有自己的提交）的留下', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { own: false });
+  const w = find(collect(e.deps()), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /主線/);
+});
+
+test('有行程在裡面的留下，行程在子資料夾也算', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  fs.mkdirSync(path.join(a.dir, 'sub'));
+  const w = find(collect(e.deps({ lsof: () => [path.join(a.dir, 'sub')] })), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /行程/);
+});
+
+test('名稱只是前綴相同的資料夾的行程不算在裡面', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const w = find(collect(e.deps({ lsof: () => [`${a.dir}-other`] })), a.dir);
+  assert.equal(w.cleanable, true);
+});
+
+test('查不到行程的留下', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const w = find(collect(e.deps({ lsof: () => null })), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /查不到行程/);
+});
+
+test('lsof 丟出例外也當成查不到行程', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const w = find(
+    collect(
+      e.deps({
+        lsof: () => {
+          throw new Error('boom');
+        },
+      }),
+    ),
+    a.dir,
+  );
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /查不到行程/);
+});
+
+test('保留清單裡的留下，並寫出登記的理由', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const keep = [{ path: path.relative(e.main, a.dir), reason: '2026-12-24 派工指示保留' }];
+  const data = collect(e.deps({ keep }));
+  const w = find(data, a.dir);
+  assert.equal(w.cleanable, false);
+  assert.equal(w.registered, true);
+  assert.match(w.reasons.join(), /2026-12-24 派工指示保留/);
+  assert.match(formatList(data), /登記保留/);
+});
+
+test('保留清單的路徑相對於主工作目錄，可寫 ../ 開頭', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const rel = path.relative(e.main, a.dir);
+  assert.ok(rel.startsWith('..'));
+  const w = find(collect(e.deps({ keep: [{ path: rel, reason: 'r' }] })), a.dir);
+  assert.equal(w.registered, true);
+});
+
+test('主工作目錄與 dev 不出現在工作資料夾清單，也不能被清', () => {
+  const e = makeEnv();
+  const data = collect(e.deps());
+  assert.equal(data.worktrees.length, 0);
+  const r = cleanOne(e.main, e.deps());
+  assert.equal(r.ok, false);
+  assert.ok(fs.existsSync(path.join(e.main, '.git')));
+  assert.equal(git(e.main, 'rev-parse', '--abbrev-ref', 'HEAD'), 'dev');
+});
+
+test('分支是 dev、demo、main 的工作資料夾不動', () => {
+  const e = makeEnv();
+  for (const name of ['demo', 'main']) {
+    git(e.main, 'branch', name, 'origin/dev');
+    const dir = path.join(e.wts, name);
+    git(e.main, 'worktree', 'add', '-q', dir, name);
+    const w = find(collect(e.deps()), dir);
+    assert.equal(w.cleanable, false, name);
+    assert.match(w.reasons.join(), /不動/);
+  }
+});
+
+test('分離 HEAD 的留下', () => {
+  const e = makeEnv();
+  const dir = path.join(e.wts, 'det');
+  git(e.main, 'worktree', 'add', '-q', '--detach', dir, 'origin/dev');
+  const w = find(collect(e.deps()), dir);
+  assert.equal(w.cleanable, false);
+});
+
+test('清一個：移除符合的工作資料夾並刪掉它的本機分支，別的不動', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const b = e.addWt('b', { merge: true });
+  const r = cleanOne(a.dir, e.deps());
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(fs.existsSync(a.dir), false);
+  assert.throws(() => git(e.main, 'rev-parse', '--verify', `refs/heads/${a.branch}`));
+  assert.ok(fs.existsSync(b.dir));
+  git(e.main, 'rev-parse', '--verify', `refs/heads/${b.branch}`);
+  // 遠端分支不動
+  git(e.main, 'rev-parse', '--verify', `refs/remotes/origin/${a.branch}`);
+});
+
+test('清一個：相對路徑與相對於 cwd 的路徑都能指定', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const r = cleanOne(path.relative(e.main, a.dir), e.deps());
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(fs.existsSync(a.dir), false);
+});
+
+test('清一個：不符合的目標不動任何東西並回傳原因', () => {
+  const e = makeEnv();
+  const cases = {
+    dirty: (a) => fs.writeFileSync(path.join(a.dir, 'wip.txt'), 'x'),
+    locked: (a) => git(e.main, 'worktree', 'lock', a.dir),
+  };
+  for (const [name, setup] of Object.entries(cases)) {
+    const a = e.addWt(name, { merge: true });
+    setup(a);
+    const before = git(e.main, 'for-each-ref', '--format=%(refname) %(objectname)');
+    const r = cleanOne(a.dir, e.deps());
+    assert.equal(r.ok, false, name);
+    assert.ok(r.reasons.length > 0, name);
+    assert.ok(fs.existsSync(a.dir), name);
+    assert.equal(git(e.main, 'for-each-ref', '--format=%(refname) %(objectname)'), before, name);
+  }
+  const unmerged = e.addWt('unmerged', { push: true });
+  const rr = cleanOne(unmerged.dir, e.deps());
+  assert.equal(rr.ok, false);
+  assert.ok(fs.existsSync(unmerged.dir));
+  const proc = e.addWt('proc', { merge: true });
+  assert.equal(cleanOne(proc.dir, e.deps({ lsof: () => [proc.dir] })).ok, false);
+  assert.ok(fs.existsSync(proc.dir));
+  assert.equal(cleanOne(proc.dir, e.deps({ lsof: () => null })).ok, false);
+  const reg = e.addWt('reg', { merge: true });
+  const r3 = cleanOne(reg.dir, e.deps({ keep: [{ path: path.relative(e.main, reg.dir), reason: 'r' }] }));
+  assert.equal(r3.ok, false);
+  assert.ok(fs.existsSync(reg.dir));
+});
+
+test('清一個：不是工作資料夾的路徑回傳原因，不動任何東西', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const r = cleanOne(path.join(e.root, 'nope'), e.deps());
+  assert.equal(r.ok, false);
+  assert.ok(fs.existsSync(a.dir));
+  const r2 = cleanOne(e.wts, e.deps());
+  assert.equal(r2.ok, false);
+  assert.ok(fs.existsSync(a.dir));
+});
+
+test('清單：本機分支與遠端分支的分類', () => {
+  const e = makeEnv();
+  e.addWt('merged', { merge: true });
+  e.addWt('open', { push: true });
+  git(e.main, 'branch', 'plain', 'origin/dev');
+  const data = collect(e.deps());
+  assert.ok(data.localMerged.some((b) => b.name === 'claude/merged'));
+  assert.ok(data.localUnmerged.some((b) => b.name === 'claude/open'));
+  assert.ok(!data.localMerged.some((b) => b.name === 'dev'));
+  assert.ok(data.localOnMainline.some((b) => b.name === 'plain'));
+  assert.ok(data.remoteMerged.some((b) => b.name === 'origin/claude/merged'));
+  assert.ok(!data.remoteMerged.some((b) => b.name === 'origin/dev'));
+  assert.ok(data.remoteUnmerged.some((b) => b.name === 'origin/claude/open'));
+});
+
+test('清單：預設不查 GitHub；給選項才查，PR 已關閉但沒合併的遠端分支列出編號', () => {
+  const e = makeEnv();
+  e.addWt('closed', { push: true });
+  e.addWt('reopened', { push: true });
+  let called = 0;
+  const gh = () => {
+    called += 1;
+    return [
+      { number: 7, headRefName: 'claude/closed', state: 'CLOSED', mergedAt: null },
+      { number: 8, headRefName: 'claude/reopened', state: 'CLOSED', mergedAt: null },
+      { number: 9, headRefName: 'claude/reopened', state: 'OPEN', mergedAt: null },
+    ];
+  };
+  const d1 = collect(e.deps({ gh }));
+  assert.equal(called, 0);
+  assert.equal(d1.closedPrs, null);
+  const d2 = collect(e.deps({ gh }), { github: true });
+  assert.equal(called, 1);
+  assert.deepEqual(
+    d2.closedPrs.map((p) => [p.name, p.pr]),
+    [['origin/claude/closed', 7]],
+  );
+});
+
+test('清單：docker 用替身，查不到時略過；殘留行程沿用清單輸出', () => {
+  const e = makeEnv();
+  const d1 = collect(e.deps({ docker: () => null, heavyOrphans: () => '123 1 50 01:00 孤兒 next dev' }));
+  assert.equal(d1.containers, null);
+  const text1 = formatList(d1);
+  assert.match(text1, /略過/);
+  assert.match(text1, /next dev/);
+  const d2 = collect(e.deps({ docker: () => ['abc\tpg\tpostgres\tUp 1 hour'] }));
+  assert.match(formatList(d2), /postgres/);
+});
+
+test('hook 摘要：沒有可清的東西時沒有輸出', () => {
+  const e = makeEnv();
+  e.addWt('open', { push: true });
+  assert.equal(buildSummary(e.deps()), '');
+});
+
+test('hook 摘要：有可清的東西時是一行，寫出數量與指令，不放整份清單', () => {
+  const e = makeEnv();
+  e.addWt('a', { merge: true });
+  e.addWt('b', { merge: true });
+  const s = buildSummary(e.deps());
+  assert.equal(s.split('\n').length, 1);
+  assert.match(s, /2/);
+  assert.match(s, /worktree:list/);
+  assert.ok(!s.includes('claude/a'));
+});
+
+test('hook 摘要：不查 GitHub、不問 docker', () => {
+  const e = makeEnv();
+  e.addWt('a', { merge: true });
+  const boom = () => {
+    throw new Error('不該被呼叫');
+  };
+  assert.match(buildSummary(e.deps({ gh: boom, docker: boom })), /1/);
+});
+
+test('hook：任何出錯都結束碼 0、不輸出', () => {
+  const r = runHook(
+    {
+      lsof: () => {
+        throw new Error('x');
+      },
+      cwd: os.tmpdir(),
+    },
+    { write: () => assert.fail('不該輸出') },
+  );
+  assert.equal(r, 0);
+  const out = [];
+  const code = runHook({ cwd: path.join(os.tmpdir(), 'no-such-dir-1019') }, { write: (s) => out.push(s) });
+  assert.equal(code, 0);
+  assert.deepEqual(out, []);
+});
+
+test('hook：有可清的東西時輸出 additionalContext 的 JSON', () => {
+  const e = makeEnv();
+  e.addWt('a', { merge: true });
+  const out = [];
+  const code = runHook(e.deps(), { write: (s) => out.push(s) });
+  assert.equal(code, 0);
+  const j = JSON.parse(out.join(''));
+  assert.equal(j.hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.match(j.hookSpecificOutput.additionalContext, /worktree:list/);
+});
+
+test('hook 程式：在不是 git repo 的資料夾執行，結束碼 0、沒有輸出', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-sweep-nogit-'));
+  const r = spawnSync('node', [HOOK], { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(dir) } });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+});
+
+test('指令：clean 沒給路徑或給多個路徑時拒絕，沒有「全部」的寫法', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const b = e.addWt('b', { merge: true });
+  const run = (...args) => spawnSync('node', [SWEEP, 'clean', ...args], { cwd: e.main, encoding: 'utf8' });
+  assert.notEqual(run().status, 0);
+  assert.notEqual(run(a.dir, b.dir).status, 0);
+  assert.notEqual(run('--all').status, 0);
+  assert.notEqual(run('all').status, 0);
+  assert.ok(fs.existsSync(a.dir) && fs.existsSync(b.dir));
+});
