@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { authorize } from '@/lib/authorize';
 import { getContract, getContractCaseId, saveDraft } from '@/lib/contracts';
-import { withParty } from '@/lib/contract-types';
+import { withSignatory } from '@/lib/contract-types/signatory';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { loadMasterLeaseSendFacts } from '@/lib/master-lease-validity/facts';
@@ -123,10 +123,11 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const caseId = await getContractCaseId(tx, id);
     if (caseId) await authorize(tx, 'case_member.manage', { type: 'case', id: caseId });
     await replaceAssignments(tx, id, assignments, resolved.value.seats);
-    // 執業主體是甲方或乙方時，那一方的姓名與 email 由所選的當事人簽署人帶入（ADR-0018 決議 2）。email 在這裡補，不經過瀏覽器
+    // 執業主體是甲方或乙方時，那一方的簽署人姓名與 email 由所選的當事人簽署人帶入（ADR-0018 決議 2）。email 在這裡補，不經過瀏覽器。
+    // 當事人名稱是公司的登記名稱，由下面的 refreshPracticeFields 帶入；簽署人姓名是核對過的姓名，沒有核對過時是空字串（#1287）
     let fields = locked.fields;
     for (const fill of resolved.value.partyFills) {
-      fields = withParty({ contract_type: locked.contract_type, fields }, fill.role, { name: fill.name, email: fill.email });
+      fields = withSignatory({ contract_type: locked.contract_type, fields }, fill.role, { name: fill.name, email: fill.email });
     }
     // 改派之後，契約上的執業人員與業者登記資料跟著換（#855）
     fields = await refreshPracticeFields(tx, locked, fields);

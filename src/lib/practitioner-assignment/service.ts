@@ -7,7 +7,7 @@
 // 別的組織的 ID 與不存在的 ID 回應相同。選項的回傳形狀不含 email，合約欄位要用的 email 由伺服端依所選的人補（見 route）。
 
 import { credentialStatusAt, type RenewalWindow } from '../credential-status';
-import { REQUIRED_BUSINESS_ITEM_CODE } from '../registry-rules';
+import { CERTIFICATE_KINDS, REQUIRED_BUSINESS_ITEM_CODE } from '../registry-rules';
 import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type CertificateKind, type LicenseKind } from '../labels';
 import type { LeasingAuthoritySendFactsInput } from '../leasing-authority/preconditions';
 import type { CoOwnerConsentFactsInput } from '../ownership/consent-threshold';
@@ -42,9 +42,10 @@ import {
 import { buildCredentialSnapshot } from '../signature-records/snapshot';
 import type { ContractSendRecord } from '../signature-records/types';
 import { normalizeEmail } from '../signing-module/progress';
-import { DEFAULT_CONTRACT_TYPE, partyOfFields, type PartyFields } from '../contract-types';
+import { DEFAULT_CONTRACT_TYPE, type PartyFields } from '../contract-types';
+import { signerOf } from '../contract-types/signatory';
 import type { ContractType } from '../labels';
-import type { ContractPartyRole } from '../types';
+import type { ContractFields, ContractPartyRole } from '../types';
 import type { CaseSeatMember } from './repository';
 import {
   licenseKindForSeat,
@@ -92,10 +93,25 @@ interface ResolvedSeat {
   candidate: PractitionerCandidate | null;
   entity: PracticeEntity | null;
   partySigner: PartySignerCandidate | null;
+  /** 當事人簽署人核對過的姓名（#1287）。沒有核對過、或沒有選簽署人時是 null。 */
+  signerName: string | null;
 }
 
+/**
+ * 這一方簽署的人：執業主體那一方是當事人簽署人，其他方是當事人本人。`fields` 要是整份合約欄位（簽署人姓名在 `terms` 或 `mandatary` 底下）。
+ */
 function partyField(input: EvaluateSendInput, role: ContractPartyRole) {
-  return partyOfFields(input.contractType ?? DEFAULT_CONTRACT_TYPE, input.fields, role);
+  return signerOf({ contract_type: input.contractType ?? DEFAULT_CONTRACT_TYPE, fields: input.fields as unknown as ContractFields }, role);
+}
+
+/**
+ * 當事人簽署人核對過的姓名（#1287）：這個人在同一執業主體持有證書與任職都已驗證、證書未過期的執業人員紀錄，姓名取自那筆紀錄。
+ * 帳號的顯示名稱沒有人核對過，不採用。沒有這樣的紀錄回 null。
+ * 條件與簽章人員可簽章的判定相同（credentialStatusAt，不含業別層），任何一種證書都算。
+ */
+export async function verifiedSignerName(registry: PracticeRegistry, signer: PartySignerCandidate, licenseKind: LicenseKind): Promise<string | null> {
+  const people = await registry.listPractitioners(signer.entityId, { certificateKinds: CERTIFICATE_KINDS, fullTime: false, licenseKind });
+  return people.find((p) => p.partyId === signer.partyId)?.name ?? null;
 }
 
 async function resolveSeat(
@@ -106,13 +122,14 @@ async function resolveSeat(
 ): Promise<ResolvedSeat> {
   const assignment = assignments.find((a) => a.slot === seat.ruleId);
   const licenseKind = licenseKindForSeat(routing, seat);
-  if (!assignment || !licenseKind) return { seat, assignment, candidate: null, entity: null, partySigner: null };
+  if (!assignment || !licenseKind) return { seat, assignment, candidate: null, entity: null, partySigner: null, signerName: null };
   const [candidate, entity, partySigner] = await Promise.all([
     registry.getPractitioner(assignment.practitionerId, { licenseKind }),
     registry.getEntity(assignment.entityId),
     assignment.partySignerId ? registry.getPartySigner(assignment.partySignerId) : Promise.resolve(null),
   ]);
-  return { seat, assignment, candidate, entity, partySigner };
+  const signerName = partySigner && partySigner.entityId === assignment.entityId ? await verifiedSignerName(registry, partySigner, licenseKind) : null;
+  return { seat, assignment, candidate, entity, partySigner, signerName };
 }
 
 function printedOf(resolved: ResolvedSeat): PrintedPractitioner | null {
@@ -228,18 +245,23 @@ export async function evaluateSend(
     if (!partyRole || !r.assignment) continue;
     const partySeat = route.plan.seats.find((s) => s.role === partyRole);
     const label = signerRoleTitle(partyRole, contractTypeOfFacts(routing));
-    const reason = (code: 'party_signer_not_assigned' | 'party_signer_mismatch', message: string) =>
+    const reason = (code: 'party_signer_not_assigned' | 'party_signer_mismatch' | 'party_signer_name_unverified', message: string) =>
       extraReasons.push({ code, message, seatRuleId: partySeat?.ruleId });
     if (!r.assignment.partySignerId) {
       reason('party_signer_not_assigned', `尚未指派${label}的當事人簽署人`);
     } else if (!r.partySigner || r.partySigner.entityId !== r.assignment.entityId) {
       reason('party_signer_mismatch', `${label}的當事人簽署人必須是所選執業主體的成員`);
+    } else if (r.signerName === null) {
+      // 簽署人的姓名會印在契約與簽署信上，必須有人核對過（#1287）。帳號的顯示名稱沒有人核對過
+      reason(
+        'party_signer_name_unverified',
+        `${label}的當事人簽署人「${r.partySigner.name}」沒有核對過的姓名，不能印在契約上。平台核對過姓名的只有持有已驗證證書與任職的人員，請改選這樣的人`,
+      );
     } else {
       const current = partyField(input, partyRole);
-      // 委託租賃契約的受託人欄位印公司名稱（範本的「受託人」是公司），簽署的人只比對 email
-      const sameName = routing.documentType === 'letting_mandate' || current.name === r.partySigner.name;
-      if (!sameName || normalizeEmail(current.email) !== normalizeEmail(r.partySigner.email)) {
-        reason('party_signer_mismatch', `${label}的姓名與 email 必須與所選的當事人簽署人相同，請重新選擇`);
+      // 契約上的簽署人姓名與 email 必須是平台帶入的：姓名取自核對過的紀錄，email 取自所選的簽署人（當事人名稱是公司，不比對）
+      if (current.name !== r.signerName || normalizeEmail(current.email) !== normalizeEmail(r.partySigner.email)) {
+        reason('party_signer_mismatch', `${label}的簽署人姓名與 email 必須與所選的當事人簽署人相同，請重新選擇`);
       }
     }
   }
@@ -559,6 +581,7 @@ export type { PrintedPractitioner, SendNotice };
 /** 存指派時補進合約欄位的當事人。email 是真實的，只在伺服端用，不回給瀏覽器（MIL-200）。 */
 export interface PartyFill {
   role: ContractPartyRole;
+  /** 簽署人核對過的姓名（#1287）。沒有核對過的姓名時是空字串，送簽前檢查擋下。不是帳號的顯示名稱。 */
   name: string;
   email: string;
 }
@@ -605,7 +628,7 @@ export async function resolveAssignmentFacts(
     if (partyRole && a.partySignerId) {
       const signer = await registry.getPartySigner(a.partySignerId);
       if (!signer || signer.entityId !== a.entityId) return { ok: false, error: NOT_OWN_PARTY_SIGNER };
-      partyFills.push({ role: partyRole, name: signer.name, email: signer.email });
+      partyFills.push({ role: partyRole, name: (await verifiedSignerName(registry, signer, licenseKind)) ?? '', email: signer.email });
     }
   }
   return { ok: true, value: { seats, partyFills } };

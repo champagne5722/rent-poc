@@ -1,6 +1,7 @@
 import { boundTemplateVersion } from '../contract-clauses';
 import { signingMethodOf } from '../contracts/signing-method';
 import { partyOf } from '../contract-types';
+import { legalPartyName } from '../contract-types/signatory';
 import { contractStatusLabel } from '../status-presentation';
 import type { Contract } from '../types';
 import { blankConditionAnnex } from '../master-lease-annex';
@@ -35,7 +36,7 @@ export function annexViewOfContract(
   const editable = isDraft && access.canWrite;
   const statusLabel = contractStatusLabel(contract.status, contract.contract_type);
   const lessorName = partyOf(contract, 'party_a').name;
-  const operatorName = partyOf(contract, 'party_b').name;
+  const operatorName = legalPartyName(contract, 'party_b');
   const meta = ANNEX_META[kind];
   const signingMethod = signingMethodOf(contract);
   return {

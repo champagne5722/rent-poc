@@ -1,6 +1,7 @@
 // 業者與執業人員的登記資料由平台帶入合約（#855 的補充需求，外部 PRD 評估第 22 項）。伺服器端使用。
 //
 // 業者的名稱、統一編號、登記證字號，與經紀人、租賃住宅管理人員的姓名、證書字號，一律取自核對過的登錄資料。
+// 業者那一方的當事人名稱（欄位的 `*Name`）是公司的登記名稱，簽署人姓名另存（contract-types/signatory.ts，#1287）。
 // 使用者不得在合約上改：草稿每次存檔、改派與送簽前都重新帶入，請求裡帶的值一律被覆蓋。
 //
 //   合約            業者是哪一方    業別          簽章人員
@@ -39,7 +40,9 @@ async function refreshLeaseFamilyTerms(
   const terms: LeaseFamilyTerms = { ...fields.terms };
   if (entity) terms[side] = { ...terms[side], entityName: entity.name, taxId: entity.taxId, ...(entity.licenseNo ? { licenseNo: entity.licenseNo } : {}) };
   if (manager) terms.manager = { ...terms.manager, name: manager.name, certificateNo: manager.certificateNo };
-  return { ...fields, terms };
+  // 當事人名稱是公司的登記名稱，不是簽署人的名字（#1287）。簽署人姓名在 terms[side].signatoryName
+  const partyName = entity ? (side === 'partyA' ? { landlordName: entity.name } : { tenantName: entity.name }) : {};
+  return { ...fields, ...partyName, terms };
 }
 
 /** 把平台資料重新帶入草稿的欄位。契約沒有業者登記欄位時原樣回傳。 */

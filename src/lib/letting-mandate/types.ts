@@ -55,7 +55,8 @@ export interface LettingMandateFields extends TemplateBinding {
   mandatorContact: LettingPartyContact;
   mandataryName: string;
   mandataryEmail: string;
-  mandatary: LettingPartyContact & { representative: string; taxId: string };
+  /** `signatoryName` 是代表受託人簽署的人（#1287）：平台帶入，取自已核對的證書與任職，使用者不能改。 */
+  mandatary: LettingPartyContact & { representative: string; taxId: string; signatoryName?: string };
   /** 經紀人。經紀業條例第 22 條第 1 項第 1 款要求簽章。 */
   broker: LettingPartyContact & { name: string; certificateNo: string };
 

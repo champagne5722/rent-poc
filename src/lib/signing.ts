@@ -1,4 +1,5 @@
-import { contractTypeDefinition, listSummaryOf, partyOf } from './contract-types';
+import { contractTypeDefinition, listSummaryOf } from './contract-types';
+import { signerOf } from './contract-types/signatory';
 import { practitionerTitle, signerRoleTitle, type ContractType } from './labels';
 import { shortUlid } from './pg/ulid';
 import {
@@ -45,7 +46,7 @@ export function prepareContractSigners(
 
   const assignees: Record<string, SeatAssignee> = { ...practitioners };
   for (const seat of route.plan.seats) {
-    if (seat.role === 'party_a' || seat.role === 'party_b') assignees[seat.ruleId] = partyOf(contract, seat.role);
+    if (seat.role === 'party_a' || seat.role === 'party_b') assignees[seat.ruleId] = signerOf(contract, seat.role);
     const identity = identities[seat.ruleId];
     if (identity && assignees[seat.ruleId]) assignees[seat.ruleId] = { ...assignees[seat.ruleId], identity };
   }

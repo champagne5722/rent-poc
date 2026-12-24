@@ -9,8 +9,10 @@ import type { ManagementContractFields } from './types';
 const FIELDS: ManagementContractFields = {
   mandatorName: '陳屋主',
   mandatorEmail: 'owner@example.com',
-  mandataryName: '王建國',
+  // 當事人名稱是公司的登記名稱，代表簽署的人另存（#1287）
+  mandataryName: '北辰租賃住宅管理股份有限公司',
   mandataryEmail: 'wang@beichen.example.com',
+  mandatary: { entityName: '北辰租賃住宅管理股份有限公司', signatoryName: '王建國' },
   termStart: '2027-01-01',
   termEnd: '2027-12-31',
   feeMode: 'monthly_fixed',
@@ -97,7 +99,8 @@ describe('委託管理契約書 PDF', () => {
     const sign = textOf((await render())[1]);
     expect(sign).toContain(squash('甲方（委託人）：陳屋主'));
     expect(sign).toContain(squash('Email：owner@example.com'));
-    expect(sign).toContain(squash('乙方（受託人）：王建國'));
+    expect(sign).toContain(squash('乙方（受託人）：北辰租賃住宅管理股份有限公司'));
+    expect(sign).toContain(squash('簽署人：王建國'));
     expect(sign).toContain(squash('Email：wang@beichen.example.com'));
     expect(sign).toContain(squash('執業人員：陳怡君（租賃住宅管理人員）'));
     expect(sign).toContain(squash('執業主體：北辰租賃住宅管理股份有限公司'));
@@ -124,7 +127,7 @@ describe('委託管理契約書 PDF', () => {
     const sign = textOf(pages[1]);
     expect(sign).toContain(squash('執業人員：＿＿＿＿＿＿（租賃住宅管理人員）'));
     expect(sign).toContain(squash('執業主體：＿＿＿＿＿＿'));
-    expect(textOf(pages[0])).toContain(squash('受託人：王建國（以下簡稱乙方）'));
+    expect(textOf(pages[0])).toContain(squash('受託人：北辰租賃住宅管理股份有限公司（以下簡稱乙方）'));
   });
 
   it('附件頁列出每個租賃單位的名稱、地址與委託範圍', async () => {
@@ -154,5 +157,29 @@ describe('委託管理契約書 PDF', () => {
     const pages = await render(FIELDS, many);
     expect(pages.length).toBeGreaterThan(3);
     for (const page of pages.slice(2)) expect(textOf(page)).toContain(squash('委託範圍'));
+  });
+});
+
+describe('委託管理契約書 PDF：當事人名稱與簽署人（#1287）', () => {
+  it('前言與簽署欄的受託人都是公司的登記名稱，簽署人的名字只出現在簽署欄', async () => {
+    const pages = await render();
+    expect(textOf(pages[0])).not.toContain('王建國');
+    const sign = textOf(pages[1]);
+    expect(sign).toContain(squash('乙方（受託人）：北辰租賃住宅管理股份有限公司'));
+    expect(sign).toContain(squash('簽署人：王建國'));
+  });
+
+  it('舊資料（欄位是簽署人的名字、沒有簽署人姓名）：與改版前一樣，已指派時前言印執業主體，簽署欄印欄位的值', async () => {
+    const legacy: ManagementContractFields = { ...FIELDS, mandataryName: '王建國', mandatary: { entityName: '北辰租賃住宅管理股份有限公司' } };
+    const pages = await render(legacy);
+    expect(textOf(pages[0])).toContain(squash('受託人：北辰租賃住宅管理股份有限公司'));
+    const sign = textOf(pages[1]);
+    expect(sign).toContain(squash('乙方（受託人）：王建國'));
+    expect(sign).not.toContain('簽署人：');
+  });
+
+  it('簽署人姓名是空字串（沒有核對過）時不印簽署人那一段', async () => {
+    const pages = await render({ ...FIELDS, mandatary: { entityName: '北辰租賃住宅管理股份有限公司', signatoryName: '' } });
+    expect(textOf(pages[1])).not.toContain('簽署人：');
   });
 });

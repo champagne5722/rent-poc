@@ -1,7 +1,8 @@
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import type { BusinessType, StatutoryCaseKind } from '../cases';
 import { getContract } from '../contracts';
-import { contractTypeForCaseKind, partyOfFields, withParty, type PartyFields, type PartyIdentity } from '../contract-types';
+import { contractTypeForCaseKind, withParty, type PartyIdentity } from '../contract-types';
+import { signerOf } from '../contract-types/signatory';
 import { PRACTITIONER_TITLE, signerRoleTitle, type ContractType } from '../labels';
 import type { OrgTx } from '../pg/with-tx';
 import type { PracticeRegistryResolution } from '../practice-registry';
@@ -210,7 +211,8 @@ function seatContext(facts: CertificateSendFacts, plan: SignaturePlan): SeatCont
   const partyBSeat = plan.seats.find((s) => s.role === 'party_b')!;
   return {
     fields,
-    partyOf: (role) => partyOfFields(contract.contract_type, fields as PartyFields, role),
+    // 簽署的人：執業主體那一方是當事人簽署人，不是公司（#1287）
+    partyOf: (role) => signerOf({ contract_type: contract.contract_type, fields }, role),
     titleType: contractTypeForCaseKind(kase.caseKind),
     partyBSeat,
     extra: coLessees.map((lessee, i) => ({ slot: `${partyBSeat.ruleId}${SEAT_SEPARATOR}${i + 2}`, lessee })),

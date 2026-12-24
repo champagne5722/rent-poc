@@ -8,6 +8,7 @@
 //   周大衛（證書已失效）、許文傑（任職已結束）。兼營代管與包租。
 // - 星河：登記了代管業別，但業別尚未驗證（委託管理合約的受託人被擋下，MIL-74）。邢雅芳是它的專任管理人員。
 // - 北辰的當事人簽署人王建國、李淑芬，以及陳怡君本人（與執業人員同一人，MIL-76 的合併案例）。
+//   王建國與各業者的簽署人持有已驗證的證書，姓名有核對來源；李淑芬沒有證書，姓名沒有核對過（#1287）。
 // - 雲頂不動產經紀：趙經紀（經紀人）、孫小美（經紀營業員，不得簽章）。
 
 import { addMonths, type CredentialState } from '../registry-rules';
@@ -59,6 +60,8 @@ interface SeedPractitioner {
   employmentState?: CredentialState | null;
   /** 任職結束距今幾個月（負數代表已結束） */
   employmentEndMonths?: number;
+  /** 自然人的 party ID。同一個人也是當事人簽署人時，與簽署人候選的 partyId 相同。沒有指定時由 ID 推出。 */
+  partyId?: string;
 }
 
 const SEED_PRACTITIONERS: readonly SeedPractitioner[] = [
@@ -175,6 +178,21 @@ const SEED_PRACTITIONERS: readonly SeedPractitioner[] = [
     entityId: 'org-pe-yunding',
     certMonths: 24,
   },
+  // 當事人簽署人也持有已驗證的證書與任職，姓名因此有核對來源，可以印在契約上（#1287）。
+  // 他們是各業者的負責人，持不動產經紀人證書，不是專任管理人員，不出現在管理人員席位的選項。
+  // 陳怡君本來就是執業人員。李淑芬、雲海濤沒有證書，留作「姓名沒有核對過」的案例。
+  ...SEED_PARTY_SIGNERS.filter((s) => !['party-chen', 'party-ps-li', 'party-ps-yun'].includes(s.partyId)).map(
+    (s): SeedPractitioner => ({
+      id: `pr-${s.id.slice(3)}-signer`,
+      name: s.name,
+      accountEmail: s.email,
+      certificateKind: 'real_estate_broker',
+      fullTime: false,
+      entityId: s.entityId,
+      certMonths: 24,
+      partyId: s.partyId,
+    }),
+  ),
 ];
 
 // 假證號：種類代碼加固定序號，只用於 seed 資料
@@ -189,6 +207,7 @@ const CERT_PREFIX: Record<CertificateKind, string> = {
  * 同姓的人（例如蘇志明與蘇雅婷）是不同人，partyId 不同。
  */
 function seedPartyId(seed: SeedPractitioner): string {
+  if (seed.partyId) return seed.partyId;
   return seed.id === 'pr-chen' ? 'party-chen' : `party-${seed.id}`;
 }
 

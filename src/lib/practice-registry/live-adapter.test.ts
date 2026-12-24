@@ -40,7 +40,7 @@ describe('own：自己的組織看得到證號原文、真實 email、全部任�
   it('列出全部任職，含待驗證、證書失效與任職結束的人', async () => {
     const view = await rawView(k.world.beichen.orgId, k.world.beichen.entityId);
     expect(view.practitioners.map((p) => p.employment_id).sort()).toEqual(
-      [k.world.chen, k.world.lin, k.world.wu, k.world.zhou, k.world.xu].map((p) => p.employmentId).sort(),
+      [k.world.chen, k.world.wang, k.world.lin, k.world.wu, k.world.zhou, k.world.xu].map((p) => p.employmentId).sort(),
     );
   });
 
@@ -104,7 +104,7 @@ describe('bound：案件成員綁定，證號遮罩，email 遮罩，核對紀�
 
   it('列出任職時只回證書與任職都已驗證的人', async () => {
     const view = await rawView(k.world.caseBoundOrgId, k.world.beichen.entityId);
-    expect(view.practitioners.map((p) => p.employment_id).sort()).toEqual([k.world.chen.employmentId, k.world.lin.employmentId].sort());
+    expect(view.practitioners.map((p) => p.employment_id).sort()).toEqual([k.world.chen.employmentId, k.world.wang.employmentId, k.world.lin.employmentId].sort());
     expect(JSON.stringify(view)).not.toContain('"certificate_no":{');
   });
 

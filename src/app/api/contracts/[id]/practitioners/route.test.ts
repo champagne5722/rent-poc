@@ -54,7 +54,7 @@ function actAsOrg(orgId: string, orgKind: 'owner' | 'practice'): void {
 /** 在某個組織下建一份草稿合約，分流條件是轉租，掛在一個轉租案件下。 */
 async function draftIn(orgId: string): Promise<string> {
   return withTx({ kind: 'org', orgId }, async (tx) => {
-    const id = await createContract(tx, { property_id: null, fields: MASTER_LEASE_FIELDS });
+    const id = await createContract(tx, { property_id: null, contract_type: 'sublease', fields: MASTER_LEASE_FIELDS });
     await ensureTestCase(tx, id);
     return id;
   });
@@ -170,15 +170,40 @@ describe('PUT：別的組織的人與不存在的人，回應逐位元相同', (
   });
 });
 
-describe('PUT：自家組織指派成功，email 由伺服端補進合約欄位', () => {
-  it('合約欄位的甲方姓名與 email 是所選當事人簽署人的，回應沒有 email', async () => {
+describe('PUT：自家組織指派成功，簽署人與 email 由伺服端補進合約欄位', () => {
+  // 業者的登記資料（公司名稱、統一編號）要由組織成員讀，所以讓測試的登入者成為北辰的成員（改派時帶入平台資料，#855、#1287）
+  beforeAll(async () => {
+    await live.owner(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
+    await live.owner(`INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [TEST_USER_ID, TEST_PARTY_ID]);
+    await live.owner(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin') ON CONFLICT DO NOTHING`, [newUlid(), beichen().orgId, TEST_USER_ID]);
+  });
+
+  it('甲方（業者）的名稱是公司的登記名稱，簽署人姓名是核對過的姓名，Email 是所選簽署人的，回應沒有 email', async () => {
     actAsOrg(beichen().orgId, 'practice');
     const id = await draftIn(beichen().orgId);
     const res = await put(id, [assignment({})]);
     expect(res.status).toBe(200);
     expect(await res.text()).not.toMatch(/@/);
     const contract = await withTx({ kind: 'org', orgId: beichen().orgId }, (tx) => getContract(tx, id));
-    expect(contract?.fields).toMatchObject({ landlordName: '王建國', landlordEmail: beichen().people.wang.email });
+    expect(contract?.fields).toMatchObject({
+      landlordName: '北辰租賃住宅管理股份有限公司',
+      landlordEmail: beichen().people.wang.email,
+      terms: { partyA: { entityName: '北辰租賃住宅管理股份有限公司', signatoryName: '王建國' } },
+    });
+  });
+
+  it('簽署人沒有證書：簽署人姓名是空字串，不取帳號的顯示名稱，送簽前評估擋下並說明', async () => {
+    actAsOrg(beichen().orgId, 'practice');
+    const id = await draftIn(beichen().orgId);
+    expect((await put(id, [assignment({ partySignerId: beichen().people.li.membershipId })])).status).toBe(200);
+    const contract = await withTx({ kind: 'org', orgId: beichen().orgId }, (tx) => getContract(tx, id));
+    const fields = contract?.fields as unknown as { landlordName: string; landlordEmail: string; terms: { partyA: { signatoryName: string } } };
+    expect(fields.terms.partyA.signatoryName).toBe('');
+    expect(fields.landlordName).toBe('北辰租賃住宅管理股份有限公司');
+    expect(fields.landlordEmail).toBe(beichen().people.li.email);
+    const body = (await (await get(id)).json()) as { data: { evaluation: { reasons: Array<{ code: string; message: string }> } } };
+    const reason = body.data.evaluation.reasons.find((r) => r.code === 'party_signer_name_unverified');
+    expect(reason?.message).toContain('李淑芬');
   });
 
   it('送簽前評估通過：合約欄位與所選的人一致', async () => {
@@ -187,6 +212,7 @@ describe('PUT：自家組織指派成功，email 由伺服端補進合約欄位'
     await put(id, [assignment({})]);
     const body = (await (await get(id)).json()) as { data: { evaluation: { reasons: Array<{ code: string }> } } };
     expect(body.data.evaluation.reasons.map((r) => r.code)).not.toContain('party_signer_mismatch');
+    expect(body.data.evaluation.reasons.map((r) => r.code)).not.toContain('party_signer_name_unverified');
     expect(body.data.evaluation.reasons.map((r) => r.code)).not.toContain('practitioner_not_found');
   });
 });

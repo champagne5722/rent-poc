@@ -61,8 +61,9 @@ export async function queueSubleaseOwnerNotice(tx: OrgTx, caseId: string, option
   // 屋主的帳號沒有可寄的 email（例如保留網域 .invalid）：不寄，只提醒業者去通知
   if (!owner || !isMailableOwnerEmail(owner.email)) return { kind: 'no_recipient' };
 
-  const operatorName = ((await getOrgName(tx, record.orgId)) ?? '包租業者').slice(0, 100);
   const fields = contract.fields;
+  // 業者的名稱與契約相同：公司的登記名稱（#1287）。契約沒有登記名稱時才用組織名稱
+  const operatorName = (str(contract.fields.terms?.partyA?.entityName).trim() || ((await getOrgName(tx, record.orgId)) ?? '包租業者')).slice(0, 100);
   const terms = fields.terms;
   const partyB = terms?.partyB;
   // 範圍與通訊地址的取值規則，屋主讀四項的定義者函式有同一份：db/migrations/0327_owner_reads_sublease_notice.sql。兩處必須一起改

@@ -1,4 +1,5 @@
 import { contractTypeDefinition, partyOf, partyFieldLabels } from '../contract-types';
+import { signatoryNameOf } from '../contract-types/signatory';
 import type { LettingMandateFields } from '../letting-mandate/types';
 import { LETTING_FEE_CAP_HINT, LETTING_MANDATE_FIELDS, lettingMandateIssues } from '../letting-mandate/fields';
 import { FEE_PAY_METHOD_LABELS, FEE_PERIOD_HINT, ITEMS_HINT, MANDATOR_CONTACT_STATUS, UNIT_RANGE_LABELS, UNIT_RANGE_NOTE_HINT } from '../labels/management-wizard-labels';
@@ -579,7 +580,10 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null, lo
   const party = (role: ContractPartyRole, p: { name: string; email: string }, names: readonly [string, string], title: string): ReadoutRow[] => {
     const anchor = assigned.includes(role) ? PRACTITIONER_ANCHOR : undefined;
     const prefix = role === 'party_a' ? 'a' : 'b';
-    return [row(`${prefix}-name`, title, p.name, [names[0]], anchor), row(`${prefix}-email`, `${title} Email`, anchor && p.email.trim() !== '' ? '已由系統帶入' : p.email, [names[1]], anchor)];
+    const rows = [row(`${prefix}-name`, title, p.name, [names[0]], anchor), row(`${prefix}-email`, `${title} Email`, anchor && p.email.trim() !== '' ? '已由系統帶入' : p.email, [names[1]], anchor)];
+    // 執業主體那一方的名稱是公司的登記名稱，簽署的人另列（#1287）。簽署人姓名是核對過的姓名，沒有核對過時留空，送簽前檢查說明原因
+    const signatory = signatoryNameOf(contract, role);
+    return signatory === undefined ? rows : [...rows, row(`${prefix}-signatory`, `${title}的簽署人`, signatory, [`${title}的簽署人`], anchor)];
   };
   const partyA = party('party_a', a, [aName, aEmail], def.labels.partyA);
   const partyB = party('party_b', b, [bName, bEmail], def.labels.partyB);

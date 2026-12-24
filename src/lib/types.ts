@@ -737,6 +737,12 @@ export interface LeasePartyContact {
   representative?: string;
   taxId?: string;
   licenseNo?: string;
+  /**
+   * 當事人是執業主體時，代表它簽署的人（當事人簽署人）的姓名（#1287）。當事人名稱（欄位的 `*Name`、`entityName`）是公司的登記名稱，
+   * 不是這個人。姓名由平台帶入，取自這個人在同一執業主體已核對的證書與任職，不取帳號的顯示名稱，使用者不能改。
+   * 沒有核對過的姓名時是空字串，送簽前檢查擋下。
+   */
+  signatoryName?: string;
 }
 
 /** 租賃住宅管理人員的資料。公告要求載明證書字號，ADR-0018 決議 14 決定簽署欄不印證號，這裡只在有填時印。 */
