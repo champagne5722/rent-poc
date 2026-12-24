@@ -17,6 +17,7 @@ const RULE_DOCS = [
   'docs/agents/ui.md',
   'docs/agents/usability.md',
   'docs/ui/backoffice-framework.md',
+  'docs/ui/composite-components.md',
   'docs/ui/linear-patterns.md',
   'docs/ui/linear-parity.md',
   'docs/ui/list-spec.md',

@@ -65,7 +65,7 @@
 
 做新頁分兩段：
 
-1. 原型：放在展示站的 `/settings/design-system/prototypes/`，用版型 `PrototypeTemplate`（`src/components/reui/templates/`）與假資料。必須做出沒有資料、資料很多、載入中、載入失敗。假資料用正式資料的型別（例如 `CaseListRow`），名稱取自系統現有的定義。
+1. 原型：放在展示站的 `/settings/design-system/prototypes/`，用版型 `PrototypeTemplate`（`src/components/reui/templates/`）與假資料。必須做出沒有資料、資料很長、載入中、載入失敗。假資料用正式資料的型別（例如 `CaseListRow`），名稱取自系統現有的定義。
 2. 串接：使用者確認原型後才做。頁面與元件沿用原型的，把假資料換成正式資料。正式頁和原型的差別照 ADR-0119 決議 8。
 
 哪些頁要先給使用者看原型，照 ADR-0119 決議 6。
