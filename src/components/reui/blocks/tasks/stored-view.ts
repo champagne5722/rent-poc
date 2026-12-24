@@ -11,7 +11,7 @@ export interface StoredTableView {
 }
 
 /** 要存的內容。states 是每張表目前的條件（data-table 的 ViewState）。 */
-export function storedViewOf(states: Readonly<Record<string, { columnVisibility: Record<string, boolean>; sorting: { id: string; desc: boolean }[] }>>): string {
+export function storedViewOf<S extends { columnVisibility: Record<string, boolean>; sorting: { id: string; desc: boolean }[] }>(states: Readonly<Record<string, S>>): string {
   const tables = Object.fromEntries(Object.entries(states).map(([id, s]) => [id, { columnVisibility: s.columnVisibility, sorting: s.sorting }]));
   return JSON.stringify({ v: VERSION, tables });
 }

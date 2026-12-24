@@ -731,6 +731,7 @@ export function DataTable({
     } catch {
       return
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 只在掛載時讀一次瀏覽器的設定（和 ListWorkspace 相同）
     setStates((old) =>
       Object.fromEntries(
         tables.map((t) => {
