@@ -11,7 +11,7 @@ import { todayOf, type WriteClock } from './clock';
 export const HOLDING_MODES = ['sole', 'common', 'joint', 'trust'] as const;
 export type HoldingMode = (typeof HOLDING_MODES)[number];
 
-/** 公同關係的依據：繼承、合夥、數位信託受託人、其他法律或習慣。 */
+/** 公同關係的依據：繼承、合夥、多位信託受託人、其他法律或習慣。 */
 export const JOINT_BASES = ['inheritance', 'partnership', 'co_trustees', 'other_law_or_custom'] as const;
 export type JointBasis = (typeof JOINT_BASES)[number];
 
