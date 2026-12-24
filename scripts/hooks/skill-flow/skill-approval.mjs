@@ -25,11 +25,38 @@ const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 // ---- 檔案清單（只有這一處走訪） ----
 
+/** 清掉 GIT_ 開頭的環境變數（GIT_DIR、GIT_INDEX_FILE、GIT_WORK_TREE 等），避免 git 動到別的倉庫或索引。 */
+export function cleanGitEnv(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('GIT_')));
+}
+
+/** 把 git -z 的輸出切成路徑。不是合法 UTF-8 的檔名放進 invalid（十六進位位元組），不無聲略過。 */
+export function splitGitPaths(buf) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const paths = [];
+  const invalid = [];
+  let start = 0;
+  while (start < buf.length) {
+    let end = buf.indexOf(0, start);
+    if (end < 0) end = buf.length;
+    const raw = buf.subarray(start, end);
+    start = end + 1;
+    if (raw.length === 0) continue;
+    try {
+      paths.push(decoder.decode(raw));
+    } catch {
+      invalid.push([...raw].map((b) => b.toString(16).padStart(2, '0')).join(' '));
+    }
+  }
+  return { paths, invalid };
+}
+
 /**
  * 列出 .claude/skills/ 底下的檔案，來源是 git：追蹤的檔加上未被 .gitignore 排除的新檔。
  * 被 .gitignore 排除的資料夾與暫存檔不在清單裡；被追蹤的檔，即使符合 .gitignore 也在清單裡。
  * 磁碟上已經不存在的追蹤檔不列入（雜湊比對會報「少了」）。不在 git 倉庫時丟出例外。
- * 回傳 { names: Skill 資料夾名稱, files: { 名稱: 相對路徑[] }, topLevelFiles: 第一層的非資料夾項目, symlinks: 符號連結的路徑 }。
+ * 回傳 { names: Skill 資料夾名稱, files: { 名稱: 相對路徑[] }, topLevelFiles: 第一層的非資料夾項目, symlinks: 符號連結的路徑,
+ *        directories: git 列到卻是資料夾的路徑（git clone 的子倉庫列成結尾有斜線的路徑，gitlink 與 submodule 列成不含斜線的路徑）, invalidNames: 不是合法 UTF-8 的檔名 }。
  */
 export function listSkillFiles(root) {
   let out;
@@ -37,6 +64,7 @@ export function listSkillFiles(root) {
     out = execFileSync('git', ['-C', root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', SKILLS_DIR], {
       encoding: 'buffer',
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: cleanGitEnv(),
     });
   } catch (error) {
     throw new Error(`用 git 列不出 ${SKILLS_DIR} 的檔案（必須在 git 倉庫內）：${String(error.stderr ?? error.message).trim()}`);
@@ -45,13 +73,19 @@ export function listSkillFiles(root) {
   const files = {};
   const topLevelFiles = [];
   const symlinks = [];
-  for (const p of new Set(out.toString('utf8').split('\0').filter(Boolean))) {
+  const directories = [];
+  const { paths, invalid } = splitGitPaths(out);
+  for (const p of new Set(paths)) {
     if (!p.startsWith(prefix)) continue;
     const rel = p.slice(prefix.length);
     let st;
     try {
       st = fs.lstatSync(path.join(root, p));
     } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
+      directories.push(rel.replace(/\/$/, ''));
       continue;
     }
     if (st.isSymbolicLink()) {
@@ -68,7 +102,7 @@ export function listSkillFiles(root) {
   }
   const names = Object.keys(files).sort(byCodeUnit);
   for (const n of names) files[n].sort(byCodeUnit);
-  return { names, files, topLevelFiles: topLevelFiles.sort(byCodeUnit), symlinks: symlinks.sort(byCodeUnit) };
+  return { names, files, topLevelFiles: topLevelFiles.sort(byCodeUnit), symlinks: symlinks.sort(byCodeUnit), directories: directories.sort(byCodeUnit), invalidNames: invalid };
 }
 
 const readSkillFile = (root, name, rel) => fs.readFileSync(path.join(root, SKILLS_DIR, name, rel));
@@ -158,15 +192,17 @@ function readFrontmatter(lines) {
 export const SAFE_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch', 'Skill', 'Task', 'TodoWrite', 'AskUserQuestion']);
 /**
  * `antd` 可以的子指令：只讀本機資料、掃描專案，或讀本機的 npm 設定，不寫檔、不改設定。
- * 排除 migrate（加 --apply 與 --confirm 會自動修改檔案，萬用字元會一起放行）、setup（寫設定）、upgrade、bug、bug-cli、mcp。
+ * 排除 migrate（說明寫 optional auto-fix；6.7.0 的程式碼查不到會改檔，先列出由人決定）、setup（寫設定）、upgrade、bug、bug-cli、mcp。
  * antd 6.7.0 每次執行另有每日一次的版本檢查（讀 npm registry 的最新版本號，不下載、不執行），不影響這個判斷。
  */
 export const ANTD_SAFE_SUBCOMMANDS = new Set(['info', 'doc', 'demo', 'token', 'semantic', 'design.md', 'list', 'changelog', 'usage', 'lint', 'doctor', 'env']);
-export const GIT_SAFE_SUBCOMMANDS = new Set(['status', 'diff', 'log', 'show']);
 const NAME = /^[A-Za-z0-9._-]+$/;
-const SCRIPT_NAME = /^[A-Za-z0-9:._-]+$/;
-const PACKAGE_NAME = /^@?[A-Za-z0-9._/-]+(@[A-Za-z0-9._^~-]+)?$/;
+const WHICH_NAME = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 
+/**
+ * 可以的 Bash 寫法只有兩種（#1366 第 3 輪縮小）：antd 的唯讀子指令，與 which 加一個字面名稱（第一個字元不是 -）。
+ * npm run、npx --no-install、git 都不在其中：目前沒有 Skill 使用，要用時逐條列在核可紀錄並寫原因。
+ */
 function classifyBashPattern(raw) {
   let p = raw.trim();
   if (p === '') return '空的 Bash 規則，等於預先核准任意指令';
@@ -181,19 +217,11 @@ function classifyBashPattern(raw) {
   if (words.length === 0) return '指令名稱看不懂';
   if (!NAME.test(words[0])) return '第一個字看不懂';
   if (glued && words.length === 1) return '第一個字後面直接接萬用字元，不是完整的字';
-  const last = words.length - 1;
-  const sub = (cmd, allowed) => (words.length >= 2 && allowed.has(words[1]) ? null : `${cmd} ${words[1] ?? ''}`.trim() + ' 不在可以的子指令清單');
   switch (words[0]) {
     case 'antd':
-      return sub('antd', ANTD_SAFE_SUBCOMMANDS);
-    case 'git':
-      return sub('git', GIT_SAFE_SUBCOMMANDS);
+      return words.length >= 2 && ANTD_SAFE_SUBCOMMANDS.has(words[1]) ? null : `antd ${words[1] ?? ''}`.trim() + ' 不在可以的子指令清單';
     case 'which':
-      return words.length === 2 && !glued && NAME.test(words[1]) ? null : 'which 後面必須是一個字面的指令名稱';
-    case 'npm':
-      return words[1] === 'run' && words.length >= 3 && SCRIPT_NAME.test(words[2]) && !(glued && last === 2) ? null : 'npm 只可以 `npm run <字面的 script 名稱>`';
-    case 'npx':
-      return words[1] === '--no-install' && words.length >= 3 && PACKAGE_NAME.test(words[2]) && !(glued && last === 2) ? null : 'npx 只可以 `npx --no-install <字面的套件名稱> …`（旗標必須緊接在 npx 後面）';
+      return words.length === 2 && !glued && WHICH_NAME.test(words[1]) ? null : 'which 後面必須是一個字面的指令名稱，第一個字元不能是 -';
     default:
       return `${words[0]} 不在可以的寫法清單`;
   }
@@ -201,7 +229,7 @@ function classifyBashPattern(raw) {
 
 /**
  * 判斷一項 allowed-tools。回傳 null 代表是可以的寫法，回傳字串是原因（其餘一律算）。
- * 可以的寫法：SAFE_TOOLS 裡的工具；Bash 加上 antd、which、npm run、npx --no-install、git 的特定形狀（見 classifyBashPattern）。
+ * 可以的寫法：SAFE_TOOLS 裡的工具；Bash 加上 antd 的唯讀子指令或 which 加一個字面名稱（見 classifyBashPattern）。
  */
 export function classifyAllowedTool(entry) {
   const m = /^([A-Za-z0-9_.:-]+)(?:\(([\s\S]*)\))?$/.exec(entry.trim());
@@ -215,7 +243,7 @@ export function classifyAllowedTool(entry) {
 
 /**
  * 掃一份 SKILL.md。回傳 [{ kind, text, reason }]：
- * - auto-run：載入時自動執行的指令。依官方文件（https://code.claude.com/docs/en/skills，「Shell command injection」一節）：
+ * - auto-run：載入時自動執行的指令。依官方文件（https://code.claude.com/docs/en/skills，「Advanced patterns」底下的「Inject dynamic context」一節）：
  *   `!` 加反引號的寫法只在 `!` 位於行首或緊接在空白後面時才會執行，`KEY=!`cmd`` 這類不執行；多行寫法是以 ```! 開頭的區塊。
  *   另外把 ~~~ 開頭的 `!` 區塊也算（官方沒有寫，收斂規則）。檔頭的 hooks 也算。
  * - pre-approved：檔頭 allowed-tools 裡，classifyAllowedTool 判成不是「可以的寫法」的項目。
@@ -286,6 +314,12 @@ export function checkSkills({ root, approvals }) {
   const listing = listSkillFiles(root);
   for (const s of listing.symlinks) {
     problems.push(`${SKILLS_DIR}/${s}：符號連結。Skill 必須用複製安裝（不用符號連結）：連到外面的內容，核可紀錄比對不到`);
+  }
+  for (const d of listing.directories) {
+    problems.push(`${SKILLS_DIR}/${d}：是資料夾（子倉庫或 submodule），git 只記一個指標，裡面的檔案核可紀錄比對不到。Skill 必須用複製安裝：把檔案直接放進這個 repo，不用 git clone 或 submodule`);
+  }
+  for (const hex of listing.invalidNames) {
+    problems.push(`${SKILLS_DIR} 裡有檔名不是合法 UTF-8（位元組 ${hex}），檢查程式不能無聲略過。改掉檔名`);
   }
   for (const f of listing.topLevelFiles) {
     problems.push(`${SKILLS_DIR}/${f}：第一層只能放 Skill 資料夾，這個檔不認得。移到 Skill 資料夾內，或刪除`);

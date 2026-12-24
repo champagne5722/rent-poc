@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkSkills, classifyAllowedTool, hashSkillDir, inspectSkillMd, installerTreeHash, listSkillFiles, updateApprovals } from './skill-approval.mjs';
+import { checkSkills, classifyAllowedTool, cleanGitEnv, hashSkillDir, inspectSkillMd, installerTreeHash, listSkillFiles, splitGitPaths, updateApprovals } from './skill-approval.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
@@ -16,7 +16,9 @@ const CLI = path.join(here, 'skill-approval.mjs');
 const DOC = path.join(repoRoot, 'docs/agents/third-party-skills.md');
 
 const skillMd = (header = '', body = '本文。\n') => `---\nname: x\ndescription: 測試\n${header}---\n\n${body}`;
-const git = (root, ...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+// 測試的暫時倉庫也清掉 GIT_ 開頭的環境變數，避免動到真的索引。
+const git = (root, ...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: cleanGitEnv() });
+const gitCommit = (root, msg = 'i') => git(root, '-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', msg);
 
 /** 在暫時的 git 倉庫寫出 .claude/skills/<名稱>/<檔案>。回傳 root。 */
 function makeRoot(skills, { gitignore } = {}) {
@@ -158,7 +160,7 @@ test('擋：檔頭多了載入時自動執行的指令（!` 寫法、```! 區塊
 });
 
 test('自動執行的判斷照官方定義：! 在行首或空白後面才算，KEY=!`cmd` 與 `h-8!` 不算', () => {
-  // 官方文件 https://code.claude.com/docs/en/skills 「Shell command injection」：
+  // 官方文件 https://code.claude.com/docs/en/skills 「Advanced patterns」底下的「Inject dynamic context」：
   // 「The inline form is only recognized when ! appears at the start of a line or immediately after whitespace.」
   const auto = (body) => inspectSkillMd(skillMd('', body)).filter((f) => f.kind === 'auto-run');
   assert.equal(auto('!`date`\n').length, 1);
@@ -179,19 +181,17 @@ test('自動執行只看 SKILL.md：其他檔裡的 !` 寫法不算（官方沒�
 });
 
 // 預先核准的判斷表：每一列的例子。ok 是可以的寫法，flagged 是算（要逐條列在紀錄並寫原因）。
+// 第 3 輪縮小：可以的 Bash 寫法只剩 antd 的唯讀子指令與 which；npm run、npx --no-install、git 都改成算。
 const ROWS = {
   B1: { ok: ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch', 'Skill', 'Task', 'TodoWrite', 'AskUserQuestion', 'Read(src/**)', 'WebFetch(domain:example.com)'] },
   B2: { flagged: ['mcp__x__y', 'PowerShell(Get-ChildItem)', 'Shell(ls)', 'NotebookEdit', 'SomethingNew', '???'] },
   B3: { flagged: ['Bash', 'Bash()', 'Bash(*)', 'Bash( )'] },
   B4: { ok: ['Bash(antd info*)', 'Bash(antd demo*)', 'Bash(antd semantic*)', 'Bash(antd token*)', 'Bash(antd design.md*)', 'Bash(antd doc*)', 'Bash(antd lint *)', 'Bash(antd usage*)', 'Bash(antd list*)', 'Bash(antd changelog*)', 'Bash(antd env*)', 'Bash(antd doctor*)'] },
   B5: { flagged: ['Bash(antd migrate*)', 'Bash(antd setup*)', 'Bash(antd upgrade*)', 'Bash(antd bug*)', 'Bash(antd bug-cli*)', 'Bash(antd mcp*)', 'Bash(antd*)', 'Bash(antd *)'] },
-  B6: { ok: ['Bash(which antd)'], flagged: ['Bash(which *)', 'Bash(which antd*)', 'Bash(which antd foo)'] },
-  B7: { ok: ['Bash(npm run lint)', 'Bash(npm run lint *)', 'Bash(npm run lint:fix)'], flagged: ['Bash(npm run *)', 'Bash(npm run lint*)', 'Bash(npm install foo)', 'Bash(npm exec foo)', 'Bash(npm test)', 'Bash(pnpm run lint)', 'Bash(yarn dlx x)'] },
-  B8: { ok: ['Bash(npx --no-install shadcn *)', 'Bash(npx --no-install shadcn@4.24.1 info)', 'Bash(npx --no-install @scope/pkg *)'], flagged: ['Bash(npx shadcn@latest *)', 'Bash(npx foo --no-install)', 'Bash(npx --no-install *)', 'Bash(npx *)', 'Bash(npx --no-install shadcn*)'] },
-  B9: { ok: ['Bash(git status*)', 'Bash(git diff *)', 'Bash(git log --oneline *)', 'Bash(git show HEAD)'], flagged: ['Bash(git push *)', 'Bash(git clone x)', 'Bash(git *)', 'Bash(git diff --output=x)'] },
-  B10: { flagged: ['Bash(foo | sh)', 'Bash(a; b)', 'Bash($(x))', 'Bash(git status && rm x)', 'Bash(git log > x)', 'Bash(git status `x`)', 'Bash(which "antd")', 'Bash(FOO=1 git status)', 'Bash(git sta*tus)', "Bash(which 'antd')"] },
-  B11: { flagged: ['Bash(np*)', 'Bash(npm*)', 'Bash(git*)', 'Bash(an*)', 'Bash(which*)'] },
-  B12: { flagged: ['Bash(pipx run foo)', 'Bash(uv run foo)', 'Bash(docker run x)', 'Bash(curl https://example.com/x.sh)', 'Bash(bunx x)', 'Bash(pnpm dlx x)', 'Bash(bash -c x)', 'Bash(node x.js)', 'Bash(python3 x.py)', 'Bash(/usr/bin/curl x)', 'Bash(env FOO=1 x)'] },
+  B6: { ok: ['Bash(which antd)', 'Bash(which node.js)'], flagged: ['Bash(which *)', 'Bash(which antd*)', 'Bash(which antd foo)', 'Bash(which -a)', 'Bash(which --version)', 'Bash(which -)'] },
+  B7: { flagged: ['Bash(foo | sh)', 'Bash(a; b)', 'Bash($(x))', 'Bash(which antd && rm x)', 'Bash(antd info > x)', 'Bash(which `x`)', 'Bash(which "antd")', 'Bash(FOO=1 which antd)', 'Bash(antd in*fo)', "Bash(which 'antd')"] },
+  B8: { flagged: ['Bash(np*)', 'Bash(npm*)', 'Bash(git*)', 'Bash(an*)', 'Bash(which*)', 'Bash(antd*)'] },
+  B9: { flagged: ['Bash(npm run lint)', 'Bash(npm run lint *)', 'Bash(npm run --prefix *)', 'Bash(npx --no-install shadcn *)', 'Bash(npx --no-install -- *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git difftool)', 'Bash(pipx run foo)', 'Bash(uv run foo)', 'Bash(docker run x)', 'Bash(curl https://example.com/x.sh)', 'Bash(bunx x)', 'Bash(pnpm dlx x)', 'Bash(bash -c x)', 'Bash(node x.js)', 'Bash(python3 x.py)', 'Bash(/usr/bin/curl x)', 'Bash(env FOO=1 x)'] },
 };
 
 test('預先核准的判斷表：只列可以的寫法，其餘一律算（每一列各有例子）', () => {
@@ -203,7 +203,7 @@ test('預先核准的判斷表：只列可以的寫法，其餘一律算（每�
 });
 
 test('擋：檔頭多了預先核准的指令（不在可以的寫法清單），訊息有原因', () => {
-  const bad = ['Bash(npx shadcn@latest *)', 'Bash(pnpm dlx shadcn@latest *)', 'Bash(bunx --bun shadcn@latest *)', 'Bash(pipx run foo)', 'Bash(uv run foo)', 'Bash(np*)', 'Bash', 'Bash(*)', 'mcp__x__y', 'Bash(foo | sh)', 'Bash(antd migrate*)'];
+  const bad = ['Bash(npx shadcn@latest *)', 'Bash(pnpm dlx shadcn@latest *)', 'Bash(bunx --bun shadcn@latest *)', 'Bash(pipx run foo)', 'Bash(uv run foo)', 'Bash(np*)', 'Bash', 'Bash(*)', 'mcp__x__y', 'Bash(foo | sh)', 'Bash(antd migrate*)', 'Bash(npm run lint)', 'Bash(npx --no-install shadcn *)', 'Bash(git status*)'];
   for (const entry of bad) {
     const root = makeRoot({ third: { 'SKILL.md': skillMd(`allowed-tools: ${entry}\n`) } });
     const approvals = approve(root, { third: THIRD() });
@@ -232,7 +232,7 @@ test('檔頭讀不懂時當成有：沒有 frontmatter、沒有結尾、括號�
   assert.match(noFm[0].reason, /看不懂/);
   assert.equal(inspectSkillMd('---\nname: x\n').length, 1);
   assert.equal(inspectSkillMd(skillMd('allowed-tools: Bash(npx a *\n')).length, 1);
-  cover('B13');
+  cover('B10');
 });
 
 test('已逐條列在核可紀錄並寫原因的指令放行；沒寫原因或指令已不存在都擋', () => {
@@ -322,6 +322,113 @@ test('擋：被追蹤的 .pyc 即使符合 .gitignore 也照樣比對', () => {
   const { problems } = run(root, approvals);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /改了：scripts\/__pycache__\/x\.pyc/);
+});
+
+test('擋：.claude/skills 第一層是子倉庫（git clone）或 gitlink', () => {
+  // 實測（git 2.x）：沒加入追蹤的子倉庫，git ls-files 列成「路徑加結尾斜線」；git add 之後與 submodule 是 gitlink，列成不含斜線的路徑，磁碟上都是資料夾。
+  const root = makeRoot({ third: BASE.third });
+  for (const name of ['cloned', 'added']) {
+    fs.mkdirSync(skillPath(root, name), { recursive: true });
+    git(skillPath(root, name), 'init', '-q');
+    fs.writeFileSync(skillPath(root, `${name}/SKILL.md`), skillMd());
+    gitCommit(skillPath(root, name));
+  }
+  git(root, 'add', '.claude/skills/added');
+  const raw = spawnSync('git', ['-C', root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '.claude/skills'], { encoding: 'utf8', env: cleanGitEnv() }).stdout.split('\0');
+  assert.ok(raw.includes('.claude/skills/cloned/'), '沒加入追蹤的子倉庫有結尾斜線');
+  assert.ok(raw.includes('.claude/skills/added'), 'gitlink 沒有結尾斜線');
+  const approvals = approve(root, { third: THIRD() });
+  const text = run(root, approvals).problems.join('\n');
+  assert.match(text, /\.claude\/skills\/cloned：是資料夾（子倉庫或 submodule）/);
+  assert.match(text, /\.claude\/skills\/added：是資料夾（子倉庫或 submodule）/);
+  assert.match(text, /複製安裝/);
+});
+
+test('擋：Skill 資料夾裡面有子倉庫', () => {
+  const root = makeRoot({ third: BASE.third });
+  const nested = skillPath(root, 'third/vendor/lib');
+  fs.mkdirSync(nested, { recursive: true });
+  git(nested, 'init', '-q');
+  fs.writeFileSync(path.join(nested, 'x.md'), 'x');
+  gitCommit(nested);
+  const approvals = approve(root, { third: THIRD() });
+  const { problems } = run(root, approvals);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /\.claude\/skills\/third\/vendor\/lib：是資料夾（子倉庫或 submodule）/);
+});
+
+test('擋：真的 submodule 放在第一層與 Skill 資料夾裡面', () => {
+  const origin = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-approval-1366-origin-'));
+  git(origin, 'init', '-q');
+  fs.writeFileSync(path.join(origin, 'SKILL.md'), skillMd());
+  git(origin, 'add', '-A');
+  gitCommit(origin);
+  const root = makeRoot({ third: BASE.third });
+  for (const dest of ['.claude/skills/subm', '.claude/skills/third/vendor']) {
+    const r = git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', origin, dest);
+    assert.equal(r.status, 0, r.stderr);
+  }
+  const approvals = approve(root, { third: THIRD() });
+  const text = run(root, approvals).problems.join('\n');
+  assert.match(text, /\.claude\/skills\/subm：是資料夾（子倉庫或 submodule）/);
+  assert.match(text, /\.claude\/skills\/third\/vendor：是資料夾（子倉庫或 submodule）/);
+});
+
+test('擋：檔名不是合法 UTF-8 時不無聲略過', () => {
+  const { paths, invalid } = splitGitPaths(Buffer.concat([Buffer.from('.claude/skills/a/ok.md\0'), Buffer.from([0x2e, 0x63, 0x6c, 0xff, 0xfe, 0x2f, 0x78, 0x00]), Buffer.from('.claude/skills/b/ok.md\0')]));
+  assert.deepEqual(paths, ['.claude/skills/a/ok.md', '.claude/skills/b/ok.md']);
+  assert.equal(invalid.length, 1);
+  assert.match(invalid[0], /2e 63 6c ff fe 2f 78/);
+});
+
+test('git 的環境變數（GIT_DIR、GIT_INDEX_FILE、GIT_WORK_TREE）被清掉：不會動到別的倉庫的索引', () => {
+  const env = cleanGitEnv({ GIT_DIR: '/x', GIT_INDEX_FILE: '/y', GIT_WORK_TREE: '/z', GIT_OBJECT_DIRECTORY: '/o', PATH: '/bin', HOME: '/h' });
+  assert.deepEqual(env, { PATH: '/bin', HOME: '/h' });
+  const decoy = makeRoot({ decoy: BASE.third });
+  const root = makeRoot({ third: BASE.third });
+  writeRecord(root, { third: THIRD() });
+  const indexBefore = fs.existsSync(path.join(decoy, '.git/index')) ? fs.readFileSync(path.join(decoy, '.git/index')) : null;
+  const r = spawnSync('node', [CLI, '--root', root, '--update'], { encoding: 'utf8', env: { ...process.env, GIT_DIR: path.join(decoy, '.git'), GIT_WORK_TREE: decoy, GIT_INDEX_FILE: path.join(decoy, '.git/other-index') } });
+  assert.match(r.stdout, /third\/rules\/a\.md：多了/);
+  assert.doesNotMatch(r.stdout, /decoy\//);
+  const indexAfter = fs.existsSync(path.join(decoy, '.git/index')) ? fs.readFileSync(path.join(decoy, '.git/index')) : null;
+  assert.deepEqual(indexAfter, indexBefore);
+  assert.equal(fs.existsSync(path.join(decoy, '.git/other-index')), false);
+});
+
+test('文件的更新步驟：git add -N 之後 git diff HEAD 看得到修改、刪除、新增三種變動', () => {
+  const root = makeRoot({ third: BASE.third });
+  git(root, 'add', '-A');
+  gitCommit(root);
+  fs.writeFileSync(skillPath(root, 'third/rules/a.md'), 'A 被改過\n');
+  fs.rmSync(skillPath(root, 'third/rules/b.md'));
+  fs.writeFileSync(skillPath(root, 'third/rules/c.md'), '新的\n');
+  const plain = git(root, 'diff', 'HEAD', '--', '.claude/skills/third').stdout;
+  assert.doesNotMatch(plain, /c\.md/, '沒有 add -N 時新增的檔看不到');
+  git(root, 'add', '-N', '.claude/skills/third');
+  const diff = git(root, 'diff', 'HEAD', '--', '.claude/skills/third').stdout;
+  assert.match(diff, /^-A$/m);
+  assert.match(diff, /^\+A 被改過$/m);
+  assert.match(diff, /deleted file mode[\s\S]*b\.md|b\.md[\s\S]*deleted file mode/);
+  assert.match(diff, /new file mode[\s\S]*\+新的/);
+  const doc = fs.readFileSync(DOC, 'utf8');
+  assert.match(doc, /git add -N \.claude\/skills\/<名稱>/);
+  assert.match(doc, /git diff HEAD -- \.claude\/skills\/<名稱>/);
+});
+
+test('官方文件的段名正確：Advanced patterns 底下的 Inject dynamic context', () => {
+  const sources = [DOC, path.join(here, 'skill-approval.mjs')].map((f) => fs.readFileSync(f, 'utf8'));
+  for (const text of sources) {
+    assert.match(text, /Inject dynamic context/);
+    assert.doesNotMatch(text, /Shell command injection/);
+  }
+});
+
+test('文件如實寫出本機與 CI 的差異，以及自動執行區塊只記第一行', () => {
+  const doc = fs.readFileSync(DOC, 'utf8');
+  assert.doesNotMatch(doc, /本機與 CI 看到的相同/);
+  assert.match(doc, /全域忽略設定/);
+  assert.match(doc, /只記第一行/);
 });
 
 test('repo 的 .gitignore 排除 __pycache__/', () => {
