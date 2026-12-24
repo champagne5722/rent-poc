@@ -8,6 +8,7 @@ import type { CaseDetailMember, CaseDetailView } from '@/lib/case-detail/view';
 import { BUSINESS_DEFINITIONS, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseState, type DocumentFacts } from '@/lib/case-model';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import type { CaseMemberRelation } from '@/lib/cases';
+import { adminMenuFor } from '@/lib/nav';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -60,6 +61,7 @@ export function ownerViewHref(p: OwnerViewParams): string {
 const TODAY_NOW = new Date('2026-12-24T04:00:00Z');
 const CREATED_ON = '2026-11-20';
 const HOST = '安心租賃管理';
+const LESSOR = '陳美玲';
 const TITLE = '民生東路二段 88 號 3 樓之 2';
 const LONG_SUFFIX = '（含地下二層平面車位編號 137 與屋頂儲藏室，管理委員會登記的門牌另有一個）';
 const KIND = 'master_lease' as const;
@@ -88,7 +90,7 @@ function documentsOf(phase: Phase): DocumentFacts[] {
 const LONG_NAMES = { lessor: '歐陽志明（與其他共有人另有登記的英文名 Alexander Montgomery-Fitzgerald）', lessee: `${HOST}股份有限公司桃園中壢服務中心暨北區租賃住宅管理部`, practitioner: '司馬怡君（租賃住宅管理人員，另有英文名 Penelope Wellington-Smythe）' };
 
 function membersOf(phase: Phase, viewer: OwnerViewParams['who'], long: boolean): { relation: CaseMemberRelation; view: CaseDetailMember }[] {
-  const names = long ? LONG_NAMES : { lessor: '陳美玲', lessee: HOST, practitioner: '林志豪' };
+  const names = long ? LONG_NAMES : { lessor: LESSOR, lessee: HOST, practitioner: '林志豪' };
   const relations: CaseMemberRelation[] = phase === 'before' ? ['lessor', 'lessee'] : ['lessor', 'lessee', 'practitioner'];
   return relations.map((relation, i) => ({
     relation,
@@ -213,6 +215,17 @@ function situationsOf(p: OwnerViewParams): Situations[] {
   ];
 }
 
+/**
+ * 原型外框（側欄上方的組織、選單、左下角的帳號）跟著「誰在看」換：業者是業者的人與組織；屋主是出租人自己，
+ * 個人屋主的組織用稱呼命名（示範種子的做法），選單用屋主身分的選單。側欄選到的「案件」連回原型自己。
+ */
+function shellOf(p: OwnerViewParams, lessorName: string) {
+  const shell = prototypeShell();
+  if (p.who === 'host') return shell;
+  const groups = adminMenuFor('owner').groups.map((group) => ({ ...group, items: group.items.map((item) => (item.key === shell.selected ? { ...item, href: CASES_PROTOTYPE_HREF } : item)) }));
+  return { ...shell, org: lessorName, menu: { ...adminMenuFor('owner'), groups }, user: { name: lessorName, org: lessorName } };
+}
+
 export const OWNER_VIEW_MARK = { title: PROTOTYPE_MARK.title, note: '下面的切換是原型用的，正式頁沒有。內容都是假的，操作不會存檔。' };
 
 /** 屋主看包租案件的原型。每一種組合是一個網址（ownerViewHref）。 */
@@ -220,7 +233,7 @@ export function ownerViewPrototype(p: OwnerViewParams): PrototypeTemplateProps {
   const v = viewOf(p);
   const title = v.long ? `${TITLE}${LONG_SUFFIX}` : TITLE;
   const hostName = v.long ? LONG_NAMES.lessee : HOST;
-  const base = { mark: OWNER_VIEW_MARK, shell: prototypeShell(), parent: { label: NAV_LABEL.cases, href: CASES_PROTOTYPE_HREF }, situations: situationsOf(p), title };
+  const base = { mark: OWNER_VIEW_MARK, shell: shellOf(p, v.long ? LONG_NAMES.lessor : LESSOR), parent: { label: NAV_LABEL.cases, href: CASES_PROTOTYPE_HREF }, situations: situationsOf(p), title };
   if (p.state === 'loading') return { ...base, detail: { state: { kind: 'loading' } } };
   if (p.state === 'error') {
     const retry = { label: '重新載入', href: ownerViewHref({ ...p, state: 'normal' }) };

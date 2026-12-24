@@ -264,3 +264,49 @@ describe('切換標明是原型用的', () => {
     expect(g[0].options[0].href).toBe(ownerViewHref({ who: 'host', way: '1', phase: 'after', state: 'normal' }));
   });
 });
+
+describe('原型外框：登入的人跟著「誰在看」換', () => {
+  const keysOf = (p: Partial<OwnerViewParams>) => view(p).shell.menu.groups.flatMap((g) => g.items.map((i) => i.key));
+
+  it('業者：外框是業者的人與組織，不變', () => {
+    const shell = view(HOST).shell;
+    expect(shell.org).toBe('安心租賃管理');
+    expect(shell.user).toEqual({ name: '陳建宏', org: '安心租賃管理' });
+  });
+
+  it('屋主：外框是出租人自己，組織與帳號都不出現業者的人與組織', () => {
+    for (const p of [OWNER1, OWNER2, { ...OWNER1, phase: 'after' } as const, { ...OWNER1, state: 'no-todo' } as const]) {
+      const shell = view(p).shell;
+      expect(shell.org, JSON.stringify(p)).toBe('陳美玲');
+      expect(shell.user, JSON.stringify(p)).toEqual({ name: '陳美玲', org: '陳美玲' });
+      expect(JSON.stringify(shell.user)).not.toMatch(/陳建宏|安心租賃管理/);
+      expect(shell.org).not.toBe('安心租賃管理');
+    }
+  });
+
+  it('屋主的選單是屋主身分的選單，選到的「案件」連回原型自己', () => {
+    const keys = keysOf(OWNER1);
+    expect(keys).toContain('cases');
+    expect(view(OWNER1).shell.selected).toBe('cases');
+    const cases = view(OWNER1).shell.menu.groups.flatMap((g) => g.items).find((i) => i.key === 'cases');
+    expect(cases?.href).toBe('/settings/design-system/prototypes/cases');
+  });
+
+  it('載入中與載入失敗時，屋主的外框也是屋主', () => {
+    for (const state of ['loading', 'error'] as const) {
+      expect(view({ ...OWNER1, state }).shell.user).toEqual({ name: '陳美玲', org: '陳美玲' });
+    }
+  });
+
+  it('資料很長：屋主的帳號用長姓名，業者的外框不用', () => {
+    const owner = view({ ...OWNER1, state: 'long' }).shell;
+    expect(owner.user?.name.length).toBeGreaterThan(20);
+    expect(owner.user?.name.startsWith('歐陽志明')).toBe(true);
+    expect(owner.org).toBe(owner.user?.name);
+    expect(JSON.stringify(owner.user)).not.toMatch(/陳建宏|安心租賃管理/);
+  });
+
+  it('頁面內容的案件事實不變：屋主看到的主辦仍是業者', () => {
+    expect(detailOf(OWNER1).context).toBe('包租案件，主辦：安心租賃管理');
+  });
+});
