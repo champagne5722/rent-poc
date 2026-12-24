@@ -177,6 +177,17 @@ try {
 - 第 3 步之後，這個交易看得到整個組織的資料。callback 內不得直接寫 SQL，只呼叫收 `CaseMemberTx` 的 repository 方法。
 - 新的案件範圍表必須在 `CASE_SCOPED_READS` 登記可讀的關係。
 
+## 續約（#1473，規格 #1471）
+
+屋主對生效中的租賃自管案件續約：開一件新的租賃自管案件與一份租賃契約草稿，新案件記下續約自哪一件案件。
+
+- 入口：`POST /api/cases/[id]/renewal`（`src/app/api/cases/[id]/renewal/route.ts`），不讀請求內容。成功回 201 `{ data: { case_id, contract_id, source_case_id } }`。
+- 核心：`createRenewalCaseDraft`（`src/lib/contracts/create-draft.ts`）呼叫 `createCaseDraftFromProperty` 的同一個核心，續約是它的另一種來源（`input.renewal`），不另寫建立路徑。草稿是一般新草稿的內容，帶入上一份契約的值由 #1474 做。
+- 續約的事實在 `src/lib/case-store/renewal.ts`：`lockRenewalSource` 寫入前鎖住來源案件（`FOR NO KEY UPDATE`），同一件來源案件的兩個請求同時到達時第二個排隊，之後回 `renewal_exists`。`renewalBlock` 判斷能不能續約：生效中而且目前的合約是已簽完的租賃契約（`case_not_in_force`），沒有進行中的續約案件，即狀態不是已放棄也不是已結案（`renewal_exists`）。租期是否屆滿不是條件，生效中的任何時點都得續約。`linkRenewal` 記關係、新舊案件各寫一筆案件事件（`renewal_started`、`renewed_from`）、稽核鏈記 `case.renew`。
+- 別的組織的、不存在的、不是租賃自管的（代管、包租、轉租、委託）案件，與沒有權限的呼叫者，回應都與「案件不存在」相同。權限是讀得到來源案件（`case.read_summary`），加上和「從物件建立契約草稿」同一個動作（`contract.draft_send`，對象是來源案件的物件）。
+- 物件已封存或沒有通過文件核對時，沿用建立案件既有的擋下與原因碼。被擋下時沒有任何寫入。來源案件與來源契約都不改寫。
+- 關係存在 `org.case_renewals`（migration 0480），不存在 `org.case_links`。這是「接續」，不是前提：`org.case_links` 的每一列都被當成前提，來源案件沒生效時後面的案件會被擋住（`registry.case_prerequisites`）。接續不參與這個判斷，來源案件結束後，續約案件照常進行。資料庫擋下跨組織（外鍵含 `org_id`）、指向自己、種類不符（兩邊都必須是租賃自管）、同一件來源案件同時兩件進行中的續約案件，寫入後不得修改。讀取政策：主辦組織與現任出租人。測試在 `src/lib/case-store/case-renewals-suite.ts`（PGlite 與真實 PostgreSQL 共用）。
+
 ## 承租人端（MIL-121）
 
 承租人登入、我的案件、已簽 PDF 下載與承租人換 email，見 `src/lib/tenant/README.md`。成員異動的案件事件有下列幾種，payload 只放關係與 party 編號：
