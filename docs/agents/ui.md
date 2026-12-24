@@ -10,6 +10,20 @@
 
 ## 後台
 
+### 現行與舊的
+
+這一節是「新畫面用什麼、舊的怎麼處理」的唯一正本，其他文件引用這裡。依據：ADR-0119 決議 5、10，使用者 2026-12-25「舊的框架那些東西清一清，只留需要的就好」（#1513）。
+
+| 東西 | 位置 | 狀態 |
+| -- | -- | -- |
+| 官方元件、官方外框與官方的值 | `src/components/reui/official/`、`src/components/reui/blocks/`、`theme-official.css` | 現行。新畫面與新元件一律用它，做法見「使用官方元件」 |
+| antd 的頁與元件、`DESIGN.md`、`src/components/page/` | 還沒換的後台頁 | 舊的。只維護：修錯與接後端的欄位。不得用它做新頁，不得新增元件 |
+| 舊的自製基礎元件、Linear 尺寸與 ReUI 預設尺寸 | `src/components/reui/ui/`、`theme-linear.css`、`theme-reui.css` | 舊的。只維護。官方已有的元件，新頁用官方版，不得在這裡新增元件 |
+
+- 這份文件裡提到 antd、`DESIGN.md`、`theme-linear.css` 的段落，只適用還沒換的頁。
+- 還沒換的頁的清單是頁面登記表 `src/lib/ui-structure/route-registry.mjs` 裡 `status` 是 `pending` 的頁。全部換完後，antd 由 #1142 移除，`theme-linear.css` 與 `DESIGN.md` 照 ADR-0119 決議 10 處理。
+- 前端的換頁工作在使用者提供新的設計系統與範例之前暫停（使用者 2026-12-25）。暫停期間不為了移除舊框架而重寫頁面。
+
 實作或修改後台的畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）時，必須先用 Skill tool 載入這兩個專案 skill，並照它們的流程做：
 
 1. `.claude/skills/impeccable`：設計流程與稽核指令。
