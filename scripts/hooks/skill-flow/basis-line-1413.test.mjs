@@ -141,14 +141,14 @@ const NESTED = [
   ['函式（function 關鍵字）', (f) => `function mk { gh issue create --title "$1" --body-file "$2"; }; mk x ${f}`],
   ['for', (f) => `for f in ${f}; do gh issue create --title x --body-file "$f"; done`],
   ['while', (f) => `while read f; do gh issue create --title x --body-file "$f"; done < ${f}`],
-  ['until', (f) => `until gh issue create --title x --body-file "$f"; do sleep 1; done`],
-  ['if', (f) => `if true; then gh issue create --title x --body-file "$f"; fi`],
-  ['else', (f) => `if false; then echo no; else gh issue create --title x --body-file "$f"; fi`],
-  ['大括號群組', (f) => `{ gh issue create --title x --body-file "$f"; }`],
-  ['for 加前綴字', (f) => `for f in a; do time gh issue create --title x --body-file "$f"; done`],
-  ['for 加環境變數', (f) => `for f in a; do GH_HOST=github.com gh issue create --title x --body-file "$f"; done`],
-  ['for 加 gh api', (f) => `for f in a; do gh api repos/o/r/issues -f title=x -F body=@"$f"; done`],
-  ['case', (f) => `case a in a) gh issue create --title x --body-file "$f";; esac`],
+  ['until', () => `until gh issue create --title x --body-file "$f"; do sleep 1; done`],
+  ['if', () => `if true; then gh issue create --title x --body-file "$f"; fi`],
+  ['else', () => `if false; then echo no; else gh issue create --title x --body-file "$f"; fi`],
+  ['大括號群組', () => `{ gh issue create --title x --body-file "$f"; }`],
+  ['for 加前綴字', () => `for f in a; do time gh issue create --title x --body-file "$f"; done`],
+  ['for 加環境變數', () => `for f in a; do GH_HOST=github.com gh issue create --title x --body-file "$f"; done`],
+  ['for 加 gh api', () => `for f in a; do gh api repos/o/r/issues -f title=x -F body=@"$f"; done`],
+  ['case', () => `case a in a) gh issue create --title x --body-file "$f";; esac`],
 ];
 
 for (const [name, build] of NESTED) {
