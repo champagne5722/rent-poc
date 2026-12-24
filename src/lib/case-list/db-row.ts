@@ -36,6 +36,8 @@ export interface DbCaseInput {
   createdOn: string;
   targetCount: number;
   coOwned: boolean;
+  /** 仲介成交（#1378）。經紀業者讀不到前提關係，靠它知道；讀得到前提的人，有仲介成交的前提也算。 */
+  brokered: boolean;
   /** 共有人同意有沒有完成（#484）。沒有答案是 null。false 代表需要共有人處理，業者讀不到所有權部時靠它知道。 */
   coOwnerConsentMet: boolean | null;
   /** 現在有效的成員。 */
@@ -72,7 +74,7 @@ const caseNameOf = (kind: string) => (isKnownKind(kind) ? BUSINESS_DEFINITIONS[k
  */
 export function factsOfDbCase(input: DbCaseInput): CaseFacts {
   const def = BUSINESS_DEFINITIONS[input.caseKind as CaseKind];
-  const conditions = { businessType: input.businessType, brokered: input.prerequisites.some((p) => p.link === 'brokered_under'), coOwned: input.coOwned || input.coOwnerConsentMet === false };
+  const conditions = { businessType: input.businessType, brokered: input.brokered || input.prerequisites.some((p) => p.link === 'brokered_under'), coOwned: input.coOwned || input.coOwnerConsentMet === false };
   const required = caseModel.requirementsOf(input.caseKind, conditions).prerequisites;
   const prerequisites = input.isHost
     ? input.prerequisites
@@ -103,7 +105,7 @@ export function factsOfDbCase(input: DbCaseInput): CaseFacts {
   };
 }
 
-/** 每份有簽署標的的文件的簽署狀態。別組織主辦的案件讀不到文件資料，不放任何狀態。 */
+/** 每份有簽署標的的文件的簽署狀態（文件狀態篩選用）。別組織主辦的案件不放任何狀態：成員讀得到項目的狀態（#1378），篩選仍只給主辦組織。 */
 function documentStatesOf(input: DbCaseInput, facts: CaseFacts): DocumentSignState[] {
   if (!input.isHost) return [];
   // 共有人同意沒有簽署標的，factsOfDbCase 為了算完成度才放入 completed，不算一份已簽署的文件（#484）
