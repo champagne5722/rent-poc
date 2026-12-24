@@ -52,9 +52,12 @@ export async function GET() {
 //   email 由申請的委託人（屋主）帶入，不取自呼叫端，也不是建立案件的業者。申請讀不到委託人時回 409 `request_principal_unavailable`。
 // - 轉租案件（MIL-211）：`owner` 成員由伺服端取自包租案件的出租人（屋主），呼叫端不能指定。包租案件必須 active 而且包租合約已簽完。
 //   包租合約的租期帶入轉租合約的 `masterLeaseStart`、`masterLeaseEnd`。
-// - 從詢問擬約（#762，#569 定案）：租賃案件得帶 `inquiry_id`。詢問必須屬於這個組織、指向這個物件的刊登、還沒擬約、
-//   聯絡資料還在，否則回 409 `inquiry_invalid`（各種原因同一個回應）。承租人的姓名與 Email 由詢問帶入，租金、押金與起租日
-//   由刊登帶入，刊登者之後得改。承租人的手機帶入租約承租人的聯絡電話（ADR-0108 決議 3）。
+// - 從詢問擬約（#762，#569 定案）：`case_kind` 是 `lease` 或 `sublease` 時得帶 `inquiry_id`（`master_lease` 帶了回 `inquiry_invalid`）。
+//   詢問必須屬於這個組織、指向這個物件的刊登、還沒擬約、聯絡資料還在，否則回 409 `inquiry_invalid`（各種原因同一個回應）。
+//   帶了詢問時，案件種類由伺服端依「組織憑哪一種申請持有這個租賃單位」決定，不採用 body 的 `case_kind`（#1454，`leaseOutCaseKindOn`）：
+//   屋主與代管業者建租賃案件，包租業者建轉租案件。包租案件無效時回的原因碼和直接建轉租案件相同（例如 `no_valid_master_lease`）。
+//   承租人的姓名與 Email 由詢問帶入，租金、押金與起租日由刊登帶入，刊登者之後得改。承租人的手機帶入合約的承租人聯絡電話
+//   （ADR-0108 決議 3；轉租合約在 `terms.partyB`）。回應的 `case_kind` 是實際建立的種類。
 //   建好合約後詢問變成已擬約，並記下合約。承租人的 party 仍在送簽時建立。
 // 被擋下回 409：`property_not_verified`，或 decideCaseCreation 的原因碼（例如 `host_org_not_allowed`、`no_valid_master_lease`）。
 async function createFromCaseKind(input: {
@@ -67,6 +70,8 @@ async function createFromCaseKind(input: {
 }): Promise<Response> {
   if (!isPropertyCaseKind(input.case_kind)) return jsonError(400, '不認得的案件種類');
   const caseKind = input.case_kind;
+  // 這裡用請求的 case_kind 比對 contract_type。帶 inquiry_id 時，實際的案件種類之後由伺服端決定（leaseOutCaseKindOn），
+  // 所以這個比對只檢查請求本身前後一致，不代表建出的合約類型：包租業者送 lease 加 contract_type: 'lease' 仍會建出轉租合約
   const type = contractTypeForNewCase(caseKind);
   if (input.contract_type !== undefined && input.contract_type !== type) return jsonError(400, '合約類型與案件種類不符');
   if (!isUlid(input.property_id)) return propertyNotFound();
