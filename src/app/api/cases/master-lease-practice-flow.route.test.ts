@@ -441,10 +441,10 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
     actAsAccount(w.owner, 'owner');
     const history = await getCaseHistory(req('GET'), ctx(w.ownerPropertyId));
     expect(history.status, await history.clone().text()).toBe(200);
-    const entries = (await json(history)).data as Array<{ caseKind: string; periodStart: string; periodEnd: string; endedOn: string; endReason: string }>;
-    // 包租的期間是契約的起訖（今天起三年），結束日是提前終止的今天
+    const entries = (await json(history)).data as Array<{ caseKind: string; periodStart: string; periodEnd: string; endedOn: string; endReason: string; endReasonText: string }>;
+    // 包租的期間從契約起日（今天）開始；提前終止時期間的最後一天是終止日（case-history/index.ts），這裡也是今天
     expect(entries.filter((e) => e.caseKind === 'master_lease')).toEqual([
-      expect.objectContaining({ caseKind: 'master_lease', periodStart: taipeiDate(0), periodEnd: taipeiDate(3 * 365), endedOn: taipeiDate(0), endReason: 'early_termination' }),
+      expect.objectContaining({ periodStart: taipeiDate(0), periodEnd: taipeiDate(0), endedOn: taipeiDate(0), endReason: 'early_termination', endReasonText: '包租業者與屋主合意提前結束' }),
     ]);
     const ownerRow = await assetRowOf(w.owner, 'owner', w.ownerPropertyId);
     expect(ownerRow!.units.map((u) => u.flow)).toEqual(['idle']);
