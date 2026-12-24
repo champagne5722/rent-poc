@@ -74,6 +74,7 @@ const REQUIRED = [
   shot('ml-inquiry-draft-1454', '5. 業者按「用這筆詢問擬約」的結果（#1454）'),
   shot('ml-sublease-created', '5. 從資產詳情建立轉租案件'),
   shot('ml-consent-delivered', '5. 轉租同意確認書交付給次承租人'),
+  shot('ml-listing-unlisted-on-send', '5. 轉租送簽後，業者的刊登已自動下架'),
   shot('ml-sublease-active', '5. 轉租案件頁：生效中'),
   shot('ml-lessor-notice', '5. 轉租案件頁：通知出租人的狀態'),
   shot('ml-move-in-submitted', '6. 業者送出入住點交'),
@@ -210,7 +211,9 @@ async function openCase(page: Page, caseId: string): Promise<void> {
 
 /** 案件頁切到頁籤（點頁籤名稱）。頁籤沒有出現就失敗，寫出現有的頁籤（同 scripts/ci/demo-acceptance-lifecycle.mjs 的 openTab）。 */
 async function openTab(page: Page, caseId: string, name: string): Promise<void> {
-  await openCase(page, caseId);
+  // 退租中的案件頁預設停在「點交與修繕」，看不到「文件項目」（CI run 51612836562），所以只等頁首
+  await visit(on(page), `/cases/${caseId}`);
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 60_000 });
   const tab = page.getByRole('tab', { name, exact: true });
   if (!(await tab.waitFor({ timeout: 20_000 }).then(() => true, () => false))) {
     throw new Error(`案件頁沒有「${name}」頁籤（現有：${(await page.getByRole('tab').allInnerTexts()).join('、') || '沒有頁籤列'}）`);
@@ -734,6 +737,12 @@ test(MAIN_TEST, async ({ browser }) => {
       await expect(row.getByText('已取得連結', { exact: true })).toBeVisible({ timeout: 30_000 });
       observe('5. 交付後', `次承租人那一列：${await row.innerText()}`);
     }, { shot: true, shotId: 'ml-consent-delivered', keepGoing: true });
+    await b.step('5. 轉租送簽後，業者的刊登區：刊登已自動下架', 'screen', async () => {
+      await visit(on(pp()), `/properties/${practicePropertyId}`);
+      await expect(listingRegion().getByText(/下架/).first(), '刊登區寫已下架').toBeVisible({ timeout: 60_000 });
+      await listingRegion().scrollIntoViewIfNeeded();
+      observe('5. 轉租送簽後的刊登區', await listingRegion().innerText());
+    }, { shot: true, shotId: 'ml-listing-unlisted-on-send', keepGoing: true });
     await b.step('5. 簽署：業者與次承租人簽轉租契約書（模擬簽署）', 'api', () => target.completeContract(pp(), subContractId), { gap: target.signingGap });
     await b.step('5. 轉租案件頁：生效中', 'screen', () => expectActiveOnScreen(pp(), subCaseId), { shot: true, shotId: 'ml-sublease-active', keepGoing: true });
     await b.step('5. 轉租案件頁：通知出租人的狀態', 'screen', async () => {
@@ -813,26 +822,40 @@ test(MAIN_TEST, async ({ browser }) => {
     });
 
     // ---- 9. 結束之後：刊登已下架、不能再建新的轉租、屋主在出租履歷看到期間與結束原因 ----
-    await b.step('9. 業者的資產詳情：刊登已下架，前台找租屋頁沒有這筆', 'screen', async () => {
+    await b.step('9. 房客的找租屋頁：沒有這筆刊登', 'screen', async () => {
       await visit(on(tp()), '/rent/search');
       await waitContentReady(tp());
       await expect(tp().getByRole('link', { name: new RegExp(escape(LISTING_TITLE)) }), '前台找租屋頁沒有這筆刊登').toHaveCount(0, { timeout: 30_000 });
+    }, { shot: true, keepGoing: true });
+    // 包租結案後，業者可能已看不到這間房子（CI run 51612836562 實走看到「找不到物件」）：照實記下畫面，看得到時才看刊登區與「發起流動」
+    const practiceDetailGone = async (): Promise<boolean> => {
       await visit(on(pp()), `/properties/${practicePropertyId}`);
-      await expect(listingRegion()).toBeVisible({ timeout: 60_000 });
+      await expect(pp().getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
+      return pp().getByRole('heading', { name: '找不到物件', level: 1 }).isVisible();
+    };
+    await b.step('9. 業者的資產詳情：刊登已下架', 'screen', async () => {
+      if (await practiceDetailGone()) {
+        observe('9. 業者的資產詳情', `包租結案後業者打開這間房子的資產詳情：${(await pp().locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 160)}`);
+        return;
+      }
       await expect(listingRegion().getByText(/下架/).first(), '刊登區寫已下架').toBeVisible({ timeout: 30_000 });
       await listingRegion().scrollIntoViewIfNeeded();
       observe('9. 業者的刊登區', await listingRegion().innerText());
     }, { shot: true, shotId: 'ml-practice-listing-ended', keepGoing: true });
-    await b.step('9. 業者的資產詳情：「發起流動」沒有「新增轉租案件」', 'screen', async () => {
-      await visit(on(pp()), `/properties/${practicePropertyId}`);
-      await expect(pp().getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
-      const flow = pp().getByRole('button', { name: '發起流動', exact: true });
-      if (await flow.isVisible().catch(() => false)) {
-        await flow.click();
-        await expect(pp().getByRole('menuitem').first()).toBeVisible();
-        await expect(pp().getByRole('menuitem', { name: '新增轉租案件' })).toHaveCount(0);
-        observe('9. 業者的發起流動', `選單項目：${(await pp().getByRole('menuitem').allInnerTexts()).join('、')}`);
-      } else observe('9. 業者的發起流動', '資產詳情沒有「發起流動」按鈕（沒有能建立的案件）');
+    await b.step('9. 業者：這間房子不能再建新的轉租', 'screen', async () => {
+      if (!(await practiceDetailGone())) {
+        const flow = pp().getByRole('button', { name: '發起流動', exact: true });
+        if (await flow.isVisible().catch(() => false)) {
+          await flow.click();
+          await expect(pp().getByRole('menuitem').first()).toBeVisible();
+          await expect(pp().getByRole('menuitem', { name: '新增轉租案件' })).toHaveCount(0);
+          observe('9. 業者的發起流動', `選單項目：${(await pp().getByRole('menuitem').allInnerTexts()).join('、')}`);
+        } else observe('9. 業者的發起流動', '資產詳情沒有「發起流動」按鈕（沒有能建立的案件）');
+      } else observe('9. 業者的發起流動', '業者看不到這間房子的資產詳情，畫面上沒有建立轉租的入口');
+      // 同時確認建立轉租的請求被擋下（畫面入口已不在，這是讀回，不是被驗收的操作）
+      const res = await call<{ error?: string }>(pp(), 'POST', '/api/contracts', { data: { case_kind: 'sublease', property_id: practicePropertyId } });
+      observe('9. 建立轉租的請求', `回應 ${res.status}：${JSON.stringify(res.body).slice(0, 200)}`);
+      expect(res.ok, '包租結案後不能再建轉租').toBe(false);
     }, { shot: true, shotId: 'ml-practice-no-sublease', keepGoing: true });
     await b.step('9. 屋主的資產詳情「案件」分頁：出租履歷有這次包租的期間與結束原因', 'screen', async () => {
       await visit(on(op()), `/properties/${ownerPropertyId}?tab=cases`);
