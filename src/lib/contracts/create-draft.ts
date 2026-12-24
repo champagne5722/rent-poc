@@ -8,6 +8,7 @@ import {
   findCoveringMasterLeaseCase,
   getCase,
   hostRoleOn,
+  leaseOutCaseKindOn,
   linkBrokeringCase,
   linkRenewal,
   lockRenewalSource,
@@ -79,7 +80,10 @@ export interface PropertyDraftInput {
   caseKind: NewLeaseCaseKind;
   /** 包租案件的來源申請。其他種類不讀。格式錯誤當作沒帶。 */
   requestId?: unknown;
-  /** 租賃案件從詢問擬約。格式錯誤、不屬於這個物件的刊登時回 inquiry_invalid。 */
+  /**
+   * 從詢問擬約（#762、#1454）。只有呼叫端要的是租賃或轉租案件時得帶；格式錯誤、不屬於這個物件的刊登時回 inquiry_invalid。
+   * 帶了詢問時，案件種類由伺服端依組織憑哪一種申請持有這個租賃單位決定（leaseOutCaseKindOn），呼叫端傳的 lease 或 sublease 不採用。
+   */
   inquiryId?: unknown;
   /** 從詢問擬約時覆蓋租期。只有種子傳（route 不傳，也不讀請求內容）。 */
   leaseTerm?: { start?: string; end?: string };
@@ -93,9 +97,9 @@ export interface PropertyDraftInput {
 /** 從物件與案件種類建立（MIL-209，ADR-0030）。 */
 export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, input: PropertyDraftInput, at?: Date): Promise<DraftCreateResult> {
   const now = at ?? (await dbNow(tx));
-  const { caseKind, propertyId } = input;
+  const { propertyId } = input;
+  let caseKind = input.caseKind;
   await assertClock(tx, 'case.create', now);
-  const type = contractTypeForNewCase(caseKind);
   const property = await getProperty(tx, propertyId);
   if (!property) return { kind: 'property_not_found' };
   if (property.archived_at) return { kind: 'refused', status: 409, message: '物件已封存，不能建立合約' };
@@ -106,9 +110,13 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   // 從詢問擬約：寫入任何資料前先檢查
   let inquiry: Awaited<ReturnType<typeof inquiryForDraft>> = null;
   if (input.inquiryId !== undefined) {
-    inquiry = caseKind === 'lease' && isUlid(input.inquiryId) ? await inquiryForDraft(tx, input.inquiryId) : null;
+    inquiry = caseKind !== 'master_lease' && isUlid(input.inquiryId) ? await inquiryForDraft(tx, input.inquiryId) : null;
     if (!inquiry || inquiry.propertyId !== propertyId) return { kind: 'refused', status: 409, message: '這筆詢問不能用來擬約', code: 'inquiry_invalid' };
+    // 要建哪一種案件由組織憑哪一種申請持有這個租賃單位決定（#1454）：屋主與代管業者建租賃案件，包租業者建轉租案件。
+    // 舊畫面一律送 lease，所以這裡不採用呼叫端的種類。包租案件無效時由下面的建立擋下，原因和「發起流動」建轉租相同
+    caseKind = await leaseOutCaseKindOn(tx, property.rental_unit_id);
   }
+  const type = contractTypeForNewCase(caseKind);
   // 主辦的角色由關係決定（#855 丙段）：靠申請持有是業者，自己的物件是屋主
   const hostRole = await hostRoleOn(tx, property.rental_unit_id);
   let caseId: string;
@@ -171,17 +179,22 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     fields = await renewalFieldsFrom(tx, { caseId: source.id, contract: sourceContract }, fields as LeaseContractFields);
   }
   if (inquiry) {
-    // 承租人與刊登的條件帶入。租賃案件的合約類型一定是 lease，欄位是 LeaseContractFields
+    // 承租人與刊登的條件帶入。案件種類只會是租賃或轉租，兩者的租期、租金與承租人欄位相同。
+    // 承租人的手機：租賃合約放 partyB，轉租合約放 terms.partyB（條文印的乙方聯絡資料）
     fields = withParty({ contract_type: type, fields }, 'party_b', { name: inquiry.name, email: inquiry.email });
-    const lease = fields as LeaseContractFields;
-    fields = {
-      ...lease,
+    const terms = fields as LeaseContractFields;
+    const withTerms = {
+      ...terms,
       rent: inquiry.rent,
       deposit: inquiry.deposit,
-      startDate: input.leaseTerm?.start ?? inquiry.availableFrom ?? lease.startDate,
+      startDate: input.leaseTerm?.start ?? inquiry.availableFrom ?? terms.startDate,
       ...(input.leaseTerm?.end ? { endDate: input.leaseTerm.end } : {}),
-      ...(inquiry.phone ? { partyB: { ...lease.partyB, phone: inquiry.phone } } : {}),
     };
+    if (!inquiry.phone) fields = withTerms;
+    else if (caseKind === 'sublease') {
+      const sublease = withTerms as SubleaseContractFields;
+      fields = { ...sublease, terms: { ...sublease.terms, partyB: { ...sublease.terms?.partyB, phone: inquiry.phone } } };
+    } else fields = { ...withTerms, partyB: { ...terms.partyB, phone: inquiry.phone } };
   }
   const contractId = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId }, now);
   await attachContract(tx, caseId, contractId, { actor: { partyId: actor.partyId }, now });
