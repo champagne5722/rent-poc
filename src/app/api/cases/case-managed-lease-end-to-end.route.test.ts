@@ -58,7 +58,7 @@ import { POST as postTenantConfirm } from '../tenant/cases/[id]/inspections/[ins
 
 // 委託代管整條（#1431）：屋主把房子委託業者代管，業者替屋主出租，走到入住點交證明簽完。
 // 一支測試只經過 API 的 route handler，每一步用該角色的身分（actAsAccount、營運者、承租人）呼叫。
-// 資料準備只有三件直接寫資料庫：建組織（verifiedPractice、ownerAccount）、業別核對（verifiedPractice 內）、
+// 資料準備只有三件直接寫資料庫：建組織（verifiedPractice、ownerAccount）、業別核對與登記證字號（verifiedPractice 內加一句更新）、
 // 管理人員的證書與任職核對（seedManager）。簽署走 mock 模式的模擬路徑，不向點點簽發請求。
 // 步驟依序執行，前一步失敗時後面的步驟直接回報「前一步失敗」，看得出停在哪一步。
 // 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。
@@ -224,6 +224,8 @@ async function registerAndVerifyProperty(account: OwnerAccount & { name: string 
 }
 
 beforeAll(async () => {
+  // 指派與送簽用真實的登錄 adapter（讀資料庫）。vitest 預設是假資料，假資料的執業人員不在這個資料庫裡
+  vi.stubEnv('PRACTICE_REGISTRY', 'live');
   pk = await setupPracticeKit();
   holder.pk = pk;
   await pk.reset();
@@ -232,9 +234,14 @@ beforeAll(async () => {
   owner = await ownerAccount(pk, 'wang-e2e@example.com', '王先生');
   stranger = await ownerAccount(pk, 'lee-e2e@example.com', '李先生');
   operatorToken = (await pk.operatorAccount()).token;
+  // 業別核對時營運者填的登記證字號（委託管理合約的受託人登記證字號取自它），這裡跟著業別核對一起直接寫
+  await pk.kit.asOwner((db) =>
+    db.query(`UPDATE registry.practice_licenses SET permit_no = '測試字第123456號' WHERE kind = 'management' AND entity_id = (SELECT id FROM registry.practice_entities WHERE org_id = $1)`, [practice.orgId]),
+  );
   managerEmployment = await seedManager(practice);
 }, 120_000);
 afterAll(async () => {
+  vi.unstubAllEnvs();
   setMailer(undefined);
   await pk.close();
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
@@ -280,7 +287,7 @@ describe('委託代管整條：屋主登錄物件到入住點交證明簽完', (
 
   step('4. 業者列出管理人員候選並接受申請，業者的物件列表多出來源是這份申請的物件', async () => {
     asPractice();
-    const candidates = (await json(await getManagerCandidates(req('GET')))).data as Array<{ employment_id: string }>;
+    const candidates = (await json(await getManagerCandidates())).data as Array<{ employment_id: string }>;
     expect(candidates.map((c) => c.employment_id)).toContain(managerEmployment);
     const accepted = await postAccept(req('POST', { manager_employment_id: managerEmployment }), ctx(flow.requestId));
     expect({ status: accepted.status }).toEqual({ status: 200 });
