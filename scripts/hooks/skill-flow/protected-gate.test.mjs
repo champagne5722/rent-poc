@@ -7,7 +7,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { appendRecord, loadLogPath } from './lib.mjs';
-import { classifyFiles, commitsAll, decideCommit, injectTrailers, isGitCommit } from './protected-files.mjs';
+import { parseCommitCommand, spliceTrailers } from './commit-ops.mjs';
+import { classifyFiles, decideCommit, isGitCommit } from './protected-files.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const GATE = path.join(here, 'protected-gate.mjs');
@@ -56,10 +57,12 @@ test('指令判斷：git commit、-a 與插入 trailer 後仍是合法 git 指�
   assert.ok(isGitCommit('git add . && git commit -m x'));
   assert.ok(!isGitCommit('git status'));
   assert.ok(!isGitCommit('echo "git commit"'));
-  assert.ok(commitsAll('git commit -am x'));
-  assert.ok(commitsAll('git commit --all -m x'));
-  assert.ok(!commitsAll('git commit -m "fix a bug -a"'));
-  assert.equal(injectTrailers('git commit -m x', ["A: it's"]), "git commit --trailer 'A: it'\\''s' -m x");
+  const all = (command) => parseCommitCommand(command, { cwd: here }).ops.find((o) => o.kind === 'commit').all;
+  assert.ok(all('git commit -am x'));
+  assert.ok(all('git commit --all -m x'));
+  assert.ok(!all('git commit -m "fix a bug -a"'));
+  const parsed = parseCommitCommand('git commit -m x', { cwd: here });
+  assert.equal(spliceTrailers(parsed.source, [{ insertAt: parsed.ops[0].insertAt, trailers: ["A: it's"] }]), "git commit --trailer 'A: it'\\''s' -m x");
 });
 
 // 建一個含初始 commit 的暫時 repo，回傳環境與執行函式
