@@ -27,6 +27,8 @@ import {
   matchesAny,
   patternsFromText,
   runSweep,
+  REFUSED_SHARED_TMP,
+  isSharedTmp,
   stateDir,
   sweepTmp,
   templateToPattern,
@@ -411,7 +413,8 @@ test('E5 紀錄：每次實際執行加一行，含時間、刪了幾個、略�
   assert.equal(r.status, 'ran');
   const log = fs.readFileSync(logPath(stateDir(env)), 'utf8').trimEnd().split('\n');
   assert.equal(log.length, 1);
-  assert.match(log[0], /^\d{4}-\d\d-\d\dT[\d:.]+Z 刪 1 個，略過 2 個（.*太新 1.*）/);
+  assert.match(log[0], /^\d{4}-\d\d-\d\dT[\d:.]+Z 掃 \S+，刪 1 個，略過 2 個（.*太新 1.*）/);
+  assert.ok(log[0].includes(` 掃 ${base}，`), '紀錄寫出這次掃的資料夾（真實路徑）');
   assert.match(log[0], /使用中 1/);
   assert.match(log[0], /花 1\.5 秒$/);
   assert.equal(log[0], r.line);
@@ -452,6 +455,85 @@ test('E5 formatLine：沒有略過時不加括號；dry-run 與提早結束有�
   const dry = formatLine({ at, result: { ...empty, wouldDelete: ['a', 'b'], skipped: { 太新: 1 } }, seconds: 2, dryRun: true });
   assert.match(dry, /只列不刪，會刪 2 個，略過 1 個（太新 1）/);
   assert.match(formatLine({ at, result: { ...empty, aborted: true }, seconds: 90 }), /超過時間上限提早結束/);
+  assert.equal(
+    formatLine({ at, result: { ...empty, base: '/x/y' }, seconds: 1 }),
+    '2026-12-25T01:02:03.000Z 掃 /x/y，刪 0 個，略過 0 個，花 1.0 秒',
+  );
+});
+
+test('R3 背景行程沒有 setTimeout 最後防線（同步執行時不會觸發）', () => {
+  const code = fs.readFileSync(SCRIPT, 'utf8').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  assert.equal(/setTimeout\s*\(/.test(code), false);
+});
+
+// ---------------- R1 系統暫存本身不掃（全部用替身，不讀、不刪真的 /tmp）
+
+const SHARED = ['/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp', '/'];
+
+test('R1 isSharedTmp：四個系統暫存路徑與檔案系統根目錄是，其他不是', () => {
+  for (const p of SHARED) assert.equal(isSharedTmp(p), true, p);
+  for (const p of ['/tmp/x', '/private/tmp/rent-poc', '/var/folders/ab/cd/T', '/Users/u/tmp', '/tmpx']) assert.equal(isSharedTmp(p), false, p);
+});
+
+test('R1 base 的真實路徑是系統暫存：沒有讀資料夾、沒有查行程、沒有呼叫刪除，紀錄寫出原因', () => {
+  for (const real of SHARED) {
+    const calls = [];
+    const r = sweepTmp({
+      ...base0,
+      base: '/some/link-to-tmp', // 原路徑看不出來，靠真實路徑判斷
+      realpath: () => real,
+      readDir: (p) => { calls.push(['readDir', p]); return ['wt-sweep-Ab12Zz']; },
+      openPaths: () => { calls.push(['openPaths']); return MANY; },
+      removeTree: (p) => { calls.push(['removeTree', p]); },
+    });
+    assert.deepEqual(calls, [], real);
+    assert.deepEqual(r.deleted, []);
+    assert.equal(r.refused, REFUSED_SHARED_TMP);
+    assert.equal(r.base, real);
+    const line = formatLine({ at: NOW, result: r, seconds: 0 });
+    assert.ok(line.includes(` 掃 ${real}，`), line);
+    assert.ok(line.includes(REFUSED_SHARED_TMP), line);
+  }
+});
+
+test('R1 真實路徑查不到時，原路徑本身是系統暫存也擋', () => {
+  const calls = [];
+  const r = sweepTmp({
+    ...base0,
+    base: '/tmp',
+    realpath: () => { throw new Error('ENOENT'); },
+    readDir: (p) => { calls.push(p); return []; },
+    removeTree: (p) => { calls.push(p); },
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(r.refused, REFUSED_SHARED_TMP);
+});
+
+test('R1 runSweep：base 是系統暫存時照樣寫紀錄與完成時間，但不刪（removeTree 替身沒被呼叫）', (t) => {
+  const env = { XDG_STATE_HOME: priv(t, 'state') };
+  const calls = [];
+  const r = runSweep({
+    env,
+    base: '/tmp',
+    patterns: PATS,
+    now: () => NOW,
+    uid: process.getuid(),
+    openPaths: () => { calls.push('openPaths'); return MANY; },
+    removeTree: (p) => { calls.push(p); },
+  });
+  assert.equal(r.status, 'ran');
+  assert.deepEqual(calls, []);
+  const log = fs.readFileSync(logPath(stateDir(env)), 'utf8');
+  assert.ok(log.includes(REFUSED_SHARED_TMP));
+  assert.match(log, / 掃 \/(private\/)?tmp，/);
+});
+
+test('R1 base 是真的私有資料夾（不是系統暫存）時照常掃', (t) => {
+  const base = priv(t);
+  mk(base, 'wt-sweep-Ab12Zz');
+  const r = sweepTmp({ ...base0, base });
+  assert.equal(r.refused, null);
+  assert.deepEqual(r.deleted, ['wt-sweep-Ab12Zz']);
 });
 
 // ---------------- E7 手動入口

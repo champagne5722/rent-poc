@@ -11,9 +11,13 @@
 // 不擋人：
 //   - 開對話的掛鉤（scripts/hooks/test-tmp-sweep-hook.mjs）與整組 node 測試結束（test-tmp-root.mjs）只呼叫
 //     launchSweep：啟動獨立的行程就返回，不等結果，任何錯誤都吞掉。
-//   - 清理整體上限 90 秒，超過就自己結束，剩下的留到下次。
+//   - 清理整體上限 90 秒：期限在資料夾與資料夾之間檢查，單一資料夾的刪除不中斷，所以實際結束時間最多比 90 秒多一個資料夾的刪除時間。
+//     沒有計時器當最後防線：同步執行時計時器不會觸發。
 //   - 同一時間只有一個清理在跑（鎖；鎖超過 10 分鐘視為失效）。距離上次完成不到 15 分鐘時，背景啟動的不跑。
 //   - CI=true 或 TEST_TMP_SWEEP=0 時不啟動。
+//
+// 掃的資料夾是系統暫存本身（真實路徑是 /tmp、/private/tmp、/var/tmp、/private/var/tmp 或檔案系統根目錄）時，一個都不刪，也不讀那個資料夾的內容，
+// 紀錄寫出原因。
 //
 // 不動到：rent-poc-test-run-* 根目錄（test-tmp-root.mjs 原本的機制處理）、/tmp、各對話的草稿區、名稱不符合樣式的任何東西。
 //
@@ -81,7 +85,7 @@ export function templateToPattern(template, tail = TAIL) {
     if (!seenHole) fixed += c;
   }
   if (fixed.length < MIN_FIXED_PREFIX) return null;
-  return { source: `${template}`, fixed, re: new RegExp(`^${re}${tail}$`) };
+  return { source: template, fixed, re: new RegExp(`^${re}${tail}$`) };
 }
 
 const JS_JOIN_RE = /tmpdir\(\)\s*,\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1\s*([,)]?)/g;
@@ -235,11 +239,21 @@ function newestMtime(dir, cutoff, ctx) {
   return { newest };
 }
 
+/** 這些真實路徑是系統共用的暫存本身，不是這個 repo 的測試專用資料夾：不讀、不刪。 */
+export const SHARED_TMP_REALPATHS = new Set(['/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp']);
+export const REFUSED_SHARED_TMP = '掃的是系統暫存，一個都不動';
+
+/** base 的真實路徑是系統暫存或檔案系統根目錄時回傳 true。 */
+export function isSharedTmp(realBase) {
+  return SHARED_TMP_REALPATHS.has(realBase) || path.parse(realBase).root === realBase;
+}
+
 /**
  * 掃 base 第一層一次。
  * 參數：base、patterns、now()、uid、openPaths()（回傳路徑陣列或 null；測試用替身）、deadline（毫秒時間戳）、dryRun、
- *       removeTree（測試可換）、minTrusted。
- * 回傳：{ deleted: [名稱], wouldDelete: [名稱], skipped: { 原因: 數量 }, candidates, aborted }
+ *       removeTree、realpath、readDir（測試可換）、minTrusted。
+ * 回傳：{ base（真實路徑）, deleted: [名稱], wouldDelete: [名稱], skipped: { 原因: 數量 }, candidates, aborted, refused }
+ * base 的真實路徑是系統暫存時，refused 寫原因，不讀資料夾、不刪、不查行程。
  */
 export function sweepTmp({
   base,
@@ -251,14 +265,27 @@ export function sweepTmp({
   dryRun = false,
   removeTree = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }),
   minTrusted = MIN_TRUSTED_PATHS,
+  realpath = (p) => fs.realpathSync.native(p),
+  readDir = (p) => fs.readdirSync(p),
 }) {
-  const result = { deleted: [], wouldDelete: [], skipped: {}, candidates: 0, aborted: false };
+  const result = { base, deleted: [], wouldDelete: [], skipped: {}, candidates: 0, aborted: false, refused: null };
   const skip = (why, n = 1) => {
     result.skipped[why] = (result.skipped[why] ?? 0) + n;
   };
+  let realBase = base;
+  try {
+    realBase = realpath(base);
+  } catch {
+    // 真實路徑查不到：用原路徑判斷；原路徑本身是系統暫存也要擋
+  }
+  result.base = realBase;
+  if (isSharedTmp(realBase) || isSharedTmp(base)) {
+    result.refused = REFUSED_SHARED_TMP;
+    return result;
+  }
   let names;
   try {
-    names = fs.readdirSync(base).filter((n) => matchesAny(n, patterns));
+    names = readDir(base).filter((n) => matchesAny(n, patterns));
   } catch {
     return result;
   }
@@ -275,12 +302,6 @@ export function sweepTmp({
   if (!Array.isArray(open) || open.length < minTrusted) {
     skip('查不到行程', names.length);
     return result;
-  }
-  let realBase = base;
-  try {
-    realBase = fs.realpathSync.native(base);
-  } catch {
-    // 用原路徑
   }
   const busy = busyNames(open, [...new Set([base, realBase])]);
 
@@ -349,15 +370,17 @@ export function sweepTmp({
   return result;
 }
 
-/** 紀錄的那一行：時間、刪了幾個、略過幾個與原因分類、花了幾秒。 */
+/** 紀錄的那一行：時間、掃的資料夾（真實路徑）、刪了幾個、略過幾個與原因分類、花了幾秒。 */
 export function formatLine({ at, result, seconds, dryRun = false }) {
+  const where = result.base ? ` 掃 ${result.base}，` : ' ';
   const skippedTotal = Object.values(result.skipped).reduce((a, b) => a + b, 0);
   const reasons = Object.entries(result.skipped)
     .filter(([, n]) => n > 0)
     .map(([why, n]) => `${why} ${n}`)
     .join('、');
   const action = dryRun ? `只列不刪，會刪 ${result.wouldDelete.length} 個` : `刪 ${result.deleted.length} 個`;
-  return `${new Date(at).toISOString()} ${action}，略過 ${skippedTotal} 個${reasons ? `（${reasons}）` : ''}${result.aborted ? '，超過時間上限提早結束' : ''}，花 ${seconds.toFixed(1)} 秒`;
+  const refused = result.refused ? `，沒有掃：${result.refused}` : '';
+  return `${new Date(at).toISOString()}${where}${action}，略過 ${skippedTotal} 個${reasons ? `（${reasons}）` : ''}${result.aborted ? '，超過時間上限提早結束' : ''}${refused}，花 ${seconds.toFixed(1)} 秒`;
 }
 
 // ---------------------------------------------------------------- 狀態、鎖、紀錄
@@ -548,8 +571,7 @@ export function cli(argv, { out = process.stdout, err = process.stderr, run = ru
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync.native(process.argv[1]) === fs.realpathSync.native(SELF)) {
-  // 背景行程：整體上限 90 秒（掃的迴圈自己檢查期限；這個計時器是最後防線）。
-  if (process.argv.includes('--background')) setTimeout(() => process.exit(0), HARD_CAP_MS + 10000).unref();
+  // 背景行程的 90 秒上限由掃的迴圈在資料夾與資料夾之間檢查；單一資料夾的刪除不中斷。這裡不設計時器：同步執行時它不會觸發。
   try {
     process.exitCode = cli(process.argv.slice(2));
   } catch (e) {

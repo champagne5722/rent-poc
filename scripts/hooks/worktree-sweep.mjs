@@ -46,13 +46,13 @@ function matchesRebuildable(rel) {
   return rel.startsWith(r.pngUnder) && !rel.endsWith('/') && rel.endsWith('.png');
 }
 
+/** 展開被忽略的資料夾時超過期限。collect 接住它，把那個工作資料夾判成「時間不夠，沒有檢查完」。 */
+export class DeadlineError extends Error {}
+
 /**
  * 工作資料夾 dir 裡被忽略的項目 rel 是不是可以重建的。
  * git 會把整個被忽略的資料夾收合成一項（例如 `e2e/`）；收合的資料夾不在白名單時，逐一確認裡面每一項。
  */
-/** 展開被忽略的資料夾時超過期限。collect 接住它，把那個工作資料夾判成「時間不夠，沒有檢查完」。 */
-export class DeadlineError extends Error {}
-
 export function isRebuildableIgnored(rel, dir, { deadline, now = Date.now } = {}) {
   if (matchesRebuildable(rel)) return true;
   if (!rel.endsWith('/')) return false;
