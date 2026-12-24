@@ -21,7 +21,7 @@ export interface PremisesAccessoryBuilding {
   area: number;
 }
 
-/** 一筆共有部分：建號、權利範圍（照謄本寫，例如 10000 分之 123）與持分面積（平方公尺）。 */
+/** 一筆共有部分：建號、權利範圍（照謄本寫，例如 10000 分之 123）與這一戶依權利範圍分到的共有部分面積（平方公尺）。 */
 export interface PremisesCommonPart {
   buildingNo: string;
   rightsScope: string;

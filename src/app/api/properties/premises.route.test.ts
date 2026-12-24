@@ -223,7 +223,9 @@ describe('物件成立之後', () => {
     const data = await readAs(kit.kit.orgA, wang);
     expect(data.mark).toEqual(PARTIAL);
     expect(data.can_edit).toBe(false);
-    expect((await writeAs(kit.kit.orgA, wang, COMPLETE)).status).toBe(409);
+    const archivedRes = await writeAs(kit.kit.orgA, wang, COMPLETE);
+    expect(archivedRes.status).toBe(409);
+    expect((await json(archivedRes)).code).toBe('archived');
     expect((await readAs(kit.kit.orgB, brother)).can_edit).toBe(true);
     expect((await writeAs(kit.kit.orgB, brother, COMPLETE)).status).toBe(200);
   });
