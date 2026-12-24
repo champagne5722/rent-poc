@@ -1,6 +1,6 @@
 ---
 name: backoffice-ui
-description: 規範 rent-poc 後台（Next.js 加 antd）頁面的類型、區塊分組、容器、主要動作位置、說明文字、選單與頁首命名。新增、修改或審查後台的列表、詳情、表單、精靈、設定、工作台、結果、空狀態頁，以及共用版型、側邊選單、頂部列、Modal 與抽屜的選擇時使用。使用者只說「排一下版」「卡片太多」「看起來亂」「像亂塞」「說明文字太多」「和背景混在一起」時也使用。不處理行銷網站、token 的值、antd 元件 API、純後端。
+description: 規範 rent-poc 後台頁面的類型、區塊分組、容器、主要動作位置、說明文字、選單與頁首命名。新增、修改或審查後台的列表、詳情、表單、精靈、設定、工作台、結果、空狀態頁，以及共用版型、側邊選單、頂部列、Modal 與抽屜的選擇時使用。使用者只說「排一下版」「卡片太多」「看起來亂」「像亂塞」「說明文字太多」「和背景混在一起」時也使用。不處理行銷網站、token 的值、antd 元件 API、純後端。
 ---
 
 # backoffice-ui
@@ -13,7 +13,7 @@ description: 規範 rent-poc 後台（Next.js 加 antd）頁面的類型、區�
 2. 會改變操作步驟的結構變更，實作的人必須先回報主控（派這件工作給你的人或對話），不得直接做。主控依 `docs/ui/backoffice-framework.md` 與本 skill 定案。例：拆頁、把彈窗改成獨立頁、改頁籤的分法、增減精靈的步驟。
 3. 合約與法律用詞不改。領域詞照 `GLOSSARY.md`。
 
-UI/UX 以 Linear 為主模型、用 ReUI 實作，決定與統一規則在 `docs/ui/backoffice-framework.md`，與本 skill 衝突時以它為準。本 skill 的分組、容器與主要動作規則仍適用；Ant Design 設計準則只用在還沒移到新版的 antd 頁面。
+新畫面用什麼、舊的怎麼處理，以 `docs/agents/ui.md` 的「現行與舊的」為準：新畫面與新元件用官方元件，還沒刪的舊後台頁（antd 與 ReUI 時期的自製元件）整套刪除，刪除之前只修錯（ADR-0121）。`docs/ui/backoffice-framework.md`（Linear 為主模型、用 ReUI 實作）與 Ant Design 設計準則只適用還沒刪的舊頁；修舊頁的錯時，它與本 skill 衝突以它為準。本 skill 的分組、容器與主要動作規則對新舊頁都適用。
 
 ## 分工
 
