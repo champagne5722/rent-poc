@@ -36,8 +36,10 @@ function snapshot(dir: string): Record<string, string> {
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const PRESET_CSS = readFileSync(join(REPO, OFFICIAL, 'fixtures/preset.css'), 'utf8');
 const MANIFEST = JSON.parse(readFileSync(join(REPO, OFFICIAL, 'fixtures/preset.json'), 'utf8'));
+/** 字型和目前不同的另一組設定：目前是 Inter 時用 bJ1（Noto Sans），不是時用 b27GcrRo（Inter）。 */
+const [OTHER, OTHER_FONT] = MANIFEST.font.id === 'inter' ? ['bJ1', 'noto-sans'] : ['b27GcrRo', 'inter'];
 
-/** 現在裝的官方元件：當作官方工具給 b27GcrRo 的結果。 */
+/** 現在裝的官方元件：當作官方工具給目前這組設定（MANIFEST.code）的結果。 */
 function installed() {
   const files: Record<string, string> = {};
   for (const sub of ['ui', 'hooks']) for (const name of readdirSync(join(REPO, OFFICIAL, sub))) files[`${sub}/${name}`] = readFileSync(join(REPO, OFFICIAL, sub, name), 'utf8');
@@ -48,7 +50,7 @@ function fakeTool(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     version: () => '4.24.1',
     checkNetwork: async () => null,
-    stage: async () => ({ css: PRESET_CSS, componentsJson: { style: 'radix-rhea', iconLibrary: 'lucide', menuColor: 'default', menuAccent: 'subtle', tailwind: { baseColor: 'neutral' } }, files: installed() }),
+    stage: async () => ({ css: PRESET_CSS, componentsJson: { ...JSON.parse(readFileSync(join(REPO, OFFICIAL, 'components.json'), 'utf8')), style: MANIFEST.style }, files: installed() }),
     fetchFont: async () => ({
       ...MANIFEST.font,
       woff2: readFileSync(join(REPO, OFFICIAL, 'fonts', MANIFEST.font.file)),
@@ -69,7 +71,7 @@ describe('換官方外觀的指令：失敗時不改任何檔並寫出原因', (
     ['官方工具版本和鎖定的不同', 'bJ1', { version: () => '4.25.0' }, /官方工具的版本是 4\.25\.0，package\.json 鎖定 4\.24\.1/],
     ['沒有網路', 'bJ1', { checkNetwork: async () => 'getaddrinfo ENOTFOUND ui.shadcn.com' }, /連不到官方元件庫.*ENOTFOUND/],
     ['官方工具失敗', 'bJ1', { stage: async () => { throw new Error('apply 結束碼 1'); } }, /官方工具執行失敗：apply 結束碼 1/],
-    ['取不到字型', 'bJ1', { fetchFont: async () => { throw new Error('npm pack 結束碼 1'); } }, /取不到字型 noto-sans：npm pack 結束碼 1/],
+    ['取不到字型', OTHER, { fetchFont: async () => { throw new Error('npm pack 結束碼 1'); } }, new RegExp(`取不到字型 ${OTHER_FONT}：npm pack 結束碼 1`)],
   ];
   for (const [title, code, overrides, message] of cases) {
     it(title, async () => {
@@ -105,21 +107,21 @@ describe('換官方外觀的指令：失敗時不改任何檔並寫出原因', (
 });
 
 describe('換官方外觀的指令：成功時', () => {
-  it('給目前的 b27GcrRo：每個檔都不變；字型取紀錄的版本，不取最新版', async () => {
+  it('給目前這組設定（現在是 b27GcrRo）：每個檔都不變；字型取紀錄的版本，不取最新版', async () => {
     const before = snapshot(root);
     const asked: unknown[][] = [];
     const base = fakeTool();
-    const exit = await applyPreset({ root, code: 'b27GcrRo', tool: { ...base, fetchFont: async (...args: unknown[]) => (asked.push(args), base.fetchFont()) }, log: quiet().log });
+    const exit = await applyPreset({ root, code: MANIFEST.code, tool: { ...base, fetchFont: async (...args: unknown[]) => (asked.push(args), base.fetchFont()) }, log: quiet().log });
     expect(exit).toBe(0);
     expect(snapshot(root)).toEqual(before);
-    expect(asked).toEqual([['inter', MANIFEST.font.version]]);
+    expect(asked).toEqual([[MANIFEST.font.id, MANIFEST.font.version]]);
   });
 
   it('換成別的字型：取最新版', async () => {
     const asked: unknown[][] = [];
     const base = fakeTool();
-    await applyPreset({ root, code: 'bJ1', tool: { ...base, fetchFont: async (...args: unknown[]) => (asked.push(args), base.fetchFont()) }, log: quiet().log });
-    expect(asked).toEqual([['noto-sans', undefined]]);
+    await applyPreset({ root, code: OTHER, tool: { ...base, fetchFont: async (...args: unknown[]) => (asked.push(args), base.fetchFont()) }, log: quiet().log });
+    expect(asked).toEqual([[OTHER_FONT, undefined]]);
   });
 
   it('給另一組：元件、設定、主題值、字型與雜湊都換掉，共用的工具檔不變，專用目錄沒有安裝殘留', async () => {

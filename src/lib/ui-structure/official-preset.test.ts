@@ -1,11 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, deriveOfficialTheme, presetTokens } from '../../../scripts/ui/official-preset.mjs';
-import { readRepoFile } from './source-scan';
 
 // 換官方外觀的指令（#1372）：主題值由官方工具產生的樣式檔轉出，專案加深的兩個顏色照新的值重算對比。
 // 期望值的來源：ADR-0119 決議 4 與 theme-official.css 的註解（官方的值 4.34:1 與 4.05:1，加深後的值 0.53 與 0.52 0.22）。
+// 樣式檔是官方工具給 b27GcrRo 的輸出節錄（寫死在這裡：repo 的 fixtures/preset.css 會跟著換外觀改變）。
 
-const B27 = readRepoFile('src/components/reui/official/fixtures/preset.css');
+const B27 = `@theme inline {
+    --color-muted: var(--muted);
+}
+
+:root {
+    --background: oklch(1 0 0);
+    --primary: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --chart-1: oklch(0.87 0 0);
+    --radius: 0.625rem;
+}
+
+.dark {
+    --muted-foreground: oklch(0.708 0 0);
+}
+`;
 
 /** 把官方樣式檔 :root 的某些值換掉，模擬另一組官方設定。 */
 const withRoot = (css: string, values: Record<string, string>) =>

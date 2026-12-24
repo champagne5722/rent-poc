@@ -1,10 +1,15 @@
 // 官方外觀的主題值（#1372、ADR-0119）：由官方工具產生的樣式檔轉出，不手抄。
 // 只有純函式，不讀寫檔案。換外觀的指令（scripts/ui/apply-preset.mjs）與守門測試（src/lib/ui-structure/official-theme.guard.test.ts）共用。
 
-/** 官方設定的樣式檔裡 :root 的代號（不含 .dark 與 @theme），依出現的順序。 */
+/**
+ * 官方設定的樣式檔裡 :root 的代號（不含 .dark 與 @theme），依出現的順序。
+ * @param {string} css
+ * @returns {Record<string, string>}
+ */
 export function presetTokens(css) {
   const root = /(?:^|\n):root\s*\{([^}]*)\}/.exec(css.replace(/\/\*[\s\S]*?\*\//g, ''));
   if (!root) throw new Error('官方樣式檔沒有 :root 區塊');
+  /** @type {Record<string, string>} */
   const out = {};
   for (const part of root[1].split(';')) {
     const colon = part.indexOf(':');
