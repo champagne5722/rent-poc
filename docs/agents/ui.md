@@ -90,19 +90,19 @@
 
 待辦：原型套到真實頁時才改的三件事（#1128 留言 8016868309），由換頁的票（#1138 到 #1141）處理：
 
-1. 側欄第一組的標題與麵包屑第一層「首頁」，改用真實的選單。案件列表已做完（#1392，真實選單與登入身分；案件詳情與表單頁換頁時照同樣的做法，見下一節）。
-2. 合約文件暫用頁的麵包屑，補上第一層「案件」。
-3. 詳情的屬性補上委託案件的「到期日」。
+1. 側欄第一組的標題與麵包屑第一層「首頁」，改用真實的選單。案件列表（#1392）與案件詳情（#1394）已做完，用真實選單與登入身分；表單頁換頁時照同樣的做法，見下一節。
+2. 合約文件暫用頁的麵包屑，補上第一層「案件」。案件詳情的合約文件連到真實的合約文件頁，它的麵包屑第一層已是「案件」（#1394）。
+3. 詳情的屬性補上委託案件的「到期日」。已做完（#1394）：原型與正式頁用同一份規則（`src/lib/case-detail/mandate-end.ts` 的 `mandateEndFact`）。
 
 #### 正式頁登記使用官方外框
 
-現有頁換成官方外觀時，照下列步驟讓這一頁改用官方外框（第一頁是案件列表，#1392）。這一節是這個做法的唯一正本，其他文件與註解引用這裡。
+現有頁換成官方外觀時，照下列步驟讓這一頁改用官方外框（第一頁是案件列表，#1392；第二頁是案件詳情，#1394）。這一節是這個做法的唯一正本，其他文件與註解引用這裡。
 
-1. 在 `src/lib/design-system/official-shell.ts` 的 `OFFICIAL_SHELL_PAGES` 加這一頁的網址。只認完全相同的網址，底下的頁（例如 `/cases/<id>`）不跟著換；要換時各自登記。後台外框（`AppShell`）在登記的頁讓出位置，頁面自己畫官方外框。
+1. 在 `src/lib/design-system/official-shell.ts` 的 `OFFICIAL_SHELL_PAGES` 加這一頁的網址。只認完全相同的網址，底下的頁不跟著換；要換時各自登記。動態段照路由寫成 `[id]`，只對網址的一段（例如 `/cases/[id]` 對 `/cases/<編號>`，不對 `/cases/<編號>/<下一層>`）。後台外框（`AppShell`）在登記的頁讓出位置，頁面自己畫官方外框。
 2. 頁面元件用原型的同一個版型（例如 `DashboardListTemplate`），外框傳 `src/components/shell/use-official-sidebar.ts` 的結果：側欄的選單、組織、使用者與麵包屑第一層取自真實的選單（`adminMenuFor`）與登入身分，和後台外框同一個來源。不得用展示站的示範內容（`demoShellView`）。側欄最上面那一格是身分切換：資料與切換動作和後台外框同一份（`shell-data.ts` 的 `useIdentities`），有兩種以上身分時是下拉選單，只有一種時是回首頁的連結。
 3. 這一頁的每一種狀況都用同一個頁面元件畫：載入中（`loading.tsx`）、載入失敗、沒有權限、沒有資料。外框讓出位置後，舊的 antd 空狀態與骨架不再有外框，所以不得沿用。
-4. 在 `src/lib/ui-structure/route-registry.mjs` 把這一頁的版型改成 `official-list`（詳情與建立頁換的時候，照同樣的方式加版型），主元件改成新的頁面元件。改成 `migrated` 之前，畫面上的字必須先登記進文案檢查（`src/lib/ui-copy/pages.ts` 的渲染設定）；案件列表還沒登記，維持 `pending`。
-5. 量測：`e2e/flows/usability.e2e.ts` 的清單與 `e2e/flows/usability-pages.json` 照常登記，這一頁標成 `OFFICIAL`（`official: true`，不標 `BACKOFFICE`）。標成 `OFFICIAL` 的頁由這支量測量官方外框：每個元素的尺寸用 `e2e/helpers/official-parts.ts` 的 `OFFICIAL_SHELL_PARTS`（和展示站同一份目標值），加上視窗不捲動、內容區只有一個主要捲動區、頁首捲動時不動（捲動結構和後台外框同一份量法，`e2e/helpers/frame.ts` 的 `official` 模式；官方外框沒有浮起的卡片、捲軸寬度照官方範例，所以不量那兩項）；違規數寫進 `usability-baseline.json`，基準是 0，CI 的 usability 工作會跑。之後換成官方外觀的頁只要標成 `OFFICIAL` 就會被量。另寫這一頁的流程測試，至少量 1280 與 1440 寬沒有橫向捲動、axe 通過、外框的側欄與麵包屑是真實選單、從這一頁到還沒換的頁再回來都正常（案件列表的範例：`e2e/flows/case-list-official.e2e.ts`）。
+4. 在 `src/lib/ui-structure/route-registry.mjs` 把這一頁的版型改成 `official-list`（詳情是 `official-detail`，#1394；建立頁換的時候，照同樣的方式加版型），主元件改成新的頁面元件。改成 `migrated` 之前，畫面上的字必須先登記進文案檢查（`src/lib/ui-copy/pages.ts` 的渲染設定）；案件列表還沒登記，維持 `pending`。
+5. 量測：`e2e/flows/usability.e2e.ts` 的清單與 `e2e/flows/usability-pages.json` 照常登記，這一頁標成 `OFFICIAL`（`official: true`，不標 `BACKOFFICE`）。標成 `OFFICIAL` 的頁由這支量測量官方外框：每個元素的尺寸用 `e2e/helpers/official-parts.ts` 的 `OFFICIAL_SHELL_PARTS`（和展示站同一份目標值），加上視窗不捲動、內容區只有一個主要捲動區、頁首捲動時不動（捲動結構和後台外框同一份量法，`e2e/helpers/frame.ts` 的 `official` 模式；官方外框沒有浮起的卡片、捲軸寬度照官方範例，所以不量那兩項）；違規數寫進 `usability-baseline.json`，基準是 0，CI 的 usability 工作會跑。之後換成官方外觀的頁只要標成 `OFFICIAL` 就會被量。另寫這一頁的流程測試，至少量 1280 與 1440 寬沒有橫向捲動、axe 通過、外框的側欄與麵包屑是真實選單、從這一頁到還沒換的頁再回來都正常（案件列表的範例：`e2e/flows/case-list-official.e2e.ts`；案件詳情：`e2e/flows/case-detail-official.e2e.ts`）。
 
 安裝與使用官方元件的步驟（指令一律用 `npx --no-install shadcn`，版本是根目錄 `package.json` 鎖定的那一版，不用 `shadcn@latest`）：
 

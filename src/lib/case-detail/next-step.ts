@@ -8,11 +8,14 @@ import type { CaseDetailItem, CaseDetailView } from './view';
 
 type NextStep = CaseDetailView['nextStep'];
 
-/** 主辦組織看到的下一步：已放棄、等前提、生效中、已結束，否則是第一個還沒完成的到簽約項目。 */
+/** 主辦組織看到的下一步：已放棄、等前提、生效中、退租中、結算中、已結束，否則是第一個還沒完成的到簽約項目。 */
 export function nextStepOf(state: CaseState, step: SpineStep, waiting: readonly string[], items: readonly CaseDetailItem[]): NextStep {
   if (state === 'aborted') return { headline: '案件已放棄', owner: null, tone: 'neutral' };
   if (waiting.length > 0) return { headline: `等${waiting.join('、')}生效`, owner: null, tone: 'warning' };
   if (state === 'active') return { headline: '生效中，沒有待處理的項目', owner: null, tone: 'success' };
+  // 退租中與結算中在骨幹第六步（ended），但還沒結案：寫還要做的事，文字用舊版（case-next-step.ts）主辦組織的標題（#1394，留言 8038653305）
+  if (state === 'move_out') return { headline: '完成退租點交', owner: null, tone: 'progress' };
+  if (state === 'settling') return { headline: '在系統外完成結算後，到「系統外結算」記錄並結案', owner: null, tone: 'progress' };
   if (step === 'ended') return { headline: '案件已結束', owner: null, tone: 'neutral' };
   const open = items.find((i) => i.status !== 'done' && i.next);
   return open ? { headline: `${open.title}：${open.next}`, owner: null, tone: 'progress' } : { headline: '沒有待處理的項目', owner: null, tone: 'neutral' };

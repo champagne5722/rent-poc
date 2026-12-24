@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { CaseState, SpineStep } from '../case-model';
 import type { CaseDetailItem } from './view';
 import { caseDetailNextStep, mandateNextStep, memberNextStep, nextStepOf } from './next-step';
 
@@ -33,5 +34,33 @@ describe('案件詳情的下一步', () => {
 
   it('案件成員身分寫案件狀態，文件項目由主辦組織處理', () => {
     expect(memberNextStep('signing')).toEqual({ headline: '案件簽署中，文件項目由主辦組織處理', owner: null, tone: 'progress' });
+  });
+
+  // #1394 留言 8038653305：退租中與結算中還沒結案，「下一步」寫還要做的事，文字用舊版（case-next-step.ts）主辦組織的標題；兩者的骨幹步驟都是 ended
+  it('退租中與結算中的下一步寫還要做的事，不寫案件已結束（#1394）', () => {
+    expect(caseDetailNextStep({ kind: 'lease', state: 'move_out', step: 'ended', waiting: [], items: [] }).headline).toBe('完成退租點交');
+    expect(caseDetailNextStep({ kind: 'lease', state: 'settling', step: 'ended', waiting: [], items: [] }).headline).toBe('在系統外完成結算後，到「系統外結算」記錄並結案');
+    expect(nextStepOf('move_out', 'ended', [], []).headline).toBe('完成退租點交');
+    expect(nextStepOf('settling', 'ended', [], []).headline).toBe('在系統外完成結算後，到「系統外結算」記錄並結案');
+  });
+
+  it('九種案件狀態各自的下一步直接寫出，還沒結案的狀態都不寫已結束（#1394）', () => {
+    const doc = [item({ title: '住宅租賃契約書', next: '等簽署完成' })];
+    const cases: [CaseState, SpineStep, string][] = [
+      ['draft', 'documents', '住宅租賃契約書：等簽署完成'],
+      ['signing', 'documents', '住宅租賃契約書：等簽署完成'],
+      ['active', 'ongoing', '生效中，沒有待處理的項目'],
+      ['move_out', 'ended', '完成退租點交'],
+      ['settling', 'ended', '在系統外完成結算後，到「系統外結算」記錄並結案'],
+      ['closed', 'ended', '案件已結束'],
+      ['aborted', 'ended', '案件已放棄'],
+    ];
+    for (const [state, step, headline] of cases) {
+      const actual = nextStepOf(state, step, [], doc).headline;
+      expect(actual, state).toBe(headline);
+      if (['draft', 'signing', 'active', 'move_out', 'settling'].includes(state)) expect(actual, state).not.toContain('已結束');
+    }
+    expect(caseDetailNextStep({ kind: 'management', state: 'terminated', step: 'ended', waiting: [], items: [] }).headline).toBe('委託已終止，案件已結束');
+    expect(caseDetailNextStep({ kind: 'letting_mandate', state: 'expired', step: 'ended', waiting: [], items: [] }).headline).toBe('委託已到期，案件已結束');
   });
 });

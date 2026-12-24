@@ -10,7 +10,8 @@ import { signingLease } from './test-fixtures';
 // 新版案件詳情的主要動作（#945）。動作由 lib/contract-doc/actions 的同一份判斷給出（load.test.ts 與 actions.test.ts 驗證），
 // 這裡檢查畫面：按鈕種類與順序、每個畫面至多一顆主要按鈕、缺項的說明、案件成員與沒有權限的人看不到。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+// 官方外框讀目前的網址（側欄反白），頁籤讀網址的 tab 參數（#1394）
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const base = signingLease();
@@ -58,7 +59,8 @@ describe('案件詳情的主要動作', () => {
     expect(primaries(html)).toHaveLength(1);
   });
 
-  it('動作放在屬性欄上方的動作區，主要動作在撤回之前', () => {
+  // 改寫名稱（#1394）：詳情沒有屬性欄，撤回在那一項文件的列底下，所以主要動作仍在撤回之前。這條只斷言順序；主要動作在頁首右端的位置由 CaseDetailNext.official.test.ts 驗
+  it('主要動作排在撤回之前', () => {
     const html = render(action({ keys: ['copy', 'void'], primary: 'copy', sendPlan: null }));
     expect(html.indexOf('>複製為新草稿<')).toBeLessThan(html.indexOf('>撤回<'));
   });
