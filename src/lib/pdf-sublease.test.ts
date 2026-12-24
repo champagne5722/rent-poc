@@ -63,6 +63,12 @@ describe('範本 v4：附件一照轉租公告', () => {
     expect(await last('paper')).toContain(squash('簽章日期：＿年＿月＿日'));
   });
 
+  it('每一頁的頁尾印這個範本版本未經法務審閱（v4 已登錄，印範本名稱與版本）', async () => {
+    const { pdf } = await render(V4);
+    const texts = (await readPdfItems(pdf)).map(pageText);
+    for (const text of texts) expect(text).toContain(squash('住宅轉租契約書範本 v4 未經法務審閱，不得用於正式簽約'));
+  });
+
   it('還沒填附件一時印公告的空白表單，第 12 項由設備清單帶入', async () => {
     const { pdf, pages } = await render({ ...V4, conditionAnnex: undefined });
     const annex = (await readPdfItems(pdf)).map(pageText).slice(pages.signaturePage + 1).join('');
