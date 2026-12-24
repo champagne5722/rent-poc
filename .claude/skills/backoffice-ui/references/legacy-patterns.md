@@ -30,7 +30,7 @@
 
 ### WorkspaceFrame
 
-- 現況：新框架（ReUI）的案件詳情、合約文件與附件、資產詳情與建約用 `src/components/workspace/WorkspaceFrame`：中間一欄，右邊一欄放屬性與動作，視窗小於 1024px 時右欄收進頁首的按鈕。檢查表 K34 到 K40 與 `WorkspaceFrame.test.ts` 守住它現在的結構。
+- 現況：新框架（ReUI）的案件詳情、合約文件與附件、資產詳情與建約用 `src/components/workspace/WorkspaceFrame`：版型原本叫「工作區加屬性欄」：中間是置中窄欄（最寬 760px），右邊是屬性欄（寬 300px），動作在屬性欄上方；視窗小於 1024px 時屬性欄收進頁首的按鈕。檢查表 K34 到 K40 與 `WorkspaceFrame.test.ts` 守住它現在的結構。
 - 目標：換成官方外觀的版型：一欄，沒有右欄，主要動作在頁首右端，屬性在「下一步」之下、頁籤之外；建立頁是整頁表單或對話框。
 - 移除條件：用 `WorkspaceFrame` 的頁都換成官方外觀，K34 到 K40 一起刪掉。
 - 受影響的規則：K34 到 K40。

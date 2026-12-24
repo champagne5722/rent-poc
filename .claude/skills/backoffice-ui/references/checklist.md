@@ -41,7 +41,7 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 | K19 | `Tabs` 有 2 到 6 項，每個標籤 2 到 6 個中文字 | 守門測試 `tabs.guard.test.ts`（案件詳情只剩 1 個頁籤時不畫頁籤列，算合規） |
 | K28 | 卡片之間的 `gap` 是 `large` | 部分 |
 | K29 | 頁面程式碼沒有 `boxShadow` 與寫死的色碼 | 規則 `rent/ui-no-hardcoded-style`（tsx）；守門測試 `css-style.guard.test.ts`（`*.module.css`） |
-| K30 | 新增與編輯的容器符合欄位數：5 個以下 Modal，6 到 12 個抽屜，更多是獨立頁 | 部分：腳本數 `Form.Item` |
+| K30 | 新增與編輯的容器是對話框或獨立頁，沒有抽屜（`page-types.md` 的「新增與編輯的容器」） | 部分：搜尋 `Drawer` |
 
 ## 列表頁
 
