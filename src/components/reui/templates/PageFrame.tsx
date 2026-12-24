@@ -99,7 +99,7 @@ export default function PageFrame({ template, variant, title, breadcrumb, tools,
         )}
         {(tools || action || theme) && (
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            {theme && <ThemeSwitch theme={theme} />}
+            {theme && theme !== 'reui' && <ThemeSwitch theme={theme} />}
             {tools}
             {action}
           </div>
