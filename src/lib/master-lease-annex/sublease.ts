@@ -7,7 +7,16 @@
 // 內容的標記寫法同 definition.ts：`[鍵=值]` 是勾選框，`{鍵}` 是填寫處。
 
 import type { OfficialDeviation } from '../official-forms';
+import type { TemplateBinding } from '../types';
 import { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_ITEMS, type ConditionAnnexItem } from './definition';
+
+/** 住宅轉租契約書範本從這個版本起附上附件一（#1318）。v3 以下的合約維持平台自訂的現況確認附件（status-annex），內容與版面不變（ADR-0005）。 */
+export const SUBLEASE_CONDITION_ANNEX_SINCE_VERSION = 4;
+
+/** 這份轉租合約是否附附件一。不引用 contract-clauses 的 boundTemplateVersion，附件的模組才不會帶進條文庫：沒有綁版本是 v1。 */
+export function usesSubleaseConditionAnnex(binding: TemplateBinding): boolean {
+  return (binding.templateVersion ?? 1) >= SUBLEASE_CONDITION_ANNEX_SINCE_VERSION;
+}
 
 /** 簽章欄的三方，照公告的順序。 */
 export const SUBLEASE_CONDITION_ANNEX_SIGNERS: readonly string[] = ['包租業', '租賃住宅管理人員', '承租人'];
