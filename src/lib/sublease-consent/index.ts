@@ -4,21 +4,60 @@
 // 它是獨立的簽署文件，只有出租人簽章。轉租時交給次承租人（條例第 29 條第 2 項），所以不含包租契約的租金。
 // 只有純函式，沒有 fs，client 端也能引用。PDF 在 pdf.ts。
 
-import { SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
+import { SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clause-library';
 import { items } from '../lease-family-clauses';
 import { resolveLeaseFamilyTerms } from '../lease-family-terms';
 import { LESSOR_TERMINATION_REASONS, OPERATOR_TERMINATION_REASONS } from '../master-lease-clauses';
-import { box, fill, rocDate } from '../official-forms';
+import { ELECTRONIC_CONTRACT_DAY, contractDayText, lessorLetterSigningDateLine, requiresContractDate, usesContractDateRule, type ContractDatePrint } from '../master-lease-annex/contract-date';
+import { box, fill, rocDate, type OfficialDeviation } from '../official-forms';
+import type { SigningMethod } from '../signing-module/provider';
 import { isCalendarDate } from '../review-period';
 import type { MasterLeaseContractFields } from '../types';
 import type { SubleaseConsent, SubleaseConsentUnit } from './types';
 
 export type { SubleaseConsent, SubleaseConsentUnit } from './types';
 
+/** 範本 v1：由包租契約書範本 v4 以下帶出，印立約日。 */
 const TEMPLATE_BINDING = {
+  templateId: SUBLEASE_CONSENT_TEMPLATE_V1.id,
+  templateVersion: SUBLEASE_CONSENT_TEMPLATE_V1.version,
+};
+
+/** 範本 v2（#1315）：由包租契約書範本 v5 帶出，簽約日依簽署方式。 */
+const TEMPLATE_BINDING_V2 = {
   templateId: SUBLEASE_CONSENT_TEMPLATE.id,
   templateVersion: SUBLEASE_CONSENT_TEMPLATE.version,
 };
+
+/**
+ * 附件二和官方原文不同的地方（#1315 起登記）。逐字比對的測試把官方原文換成這裡的文字。
+ */
+export const SUBLEASE_CONSENT_DEVIATIONS: readonly OfficialDeviation[] = [
+  {
+    where: '附件二本文（範本 v2，線上簽署）',
+    official: '民國＿＿年＿＿月＿＿日',
+    ours: ELECTRONIC_CONTRACT_DAY,
+    reason: '#1315：線上簽署的簽約日是租賃雙方完成電子簽署之日（#845 主控的決定，包租公告第二十二點）。契約在送簽前就定稿，印不出那一天，所以寫成這一句。紙本簽署印契約書的立約日，和官方的填寫處相同。',
+  },
+  {
+    where: '附件二簽署欄（範本 v2，線上簽署）',
+    official: '中華民國＿年＿月＿日',
+    ours: `中華民國　簽署日期以${ELECTRONIC_CONTRACT_DAY}（簽約日）為準`,
+    reason: '#1315：和契約書同一個簽約日（contract-date.ts 的 lessorLetterSigningDateLine）。',
+  },
+  {
+    where: '附件二簽署欄（範本 v2，紙本簽署）',
+    official: '中華民國＿年＿月＿日',
+    ours: '中華民國（印契約書的立約日）',
+    reason: '#1315：官方留空白由簽署人填寫。紙本簽署由業者填立約日，契約書與三份附件印同一天。',
+  },
+  {
+    where: '附件二簽署欄（範本 v1）',
+    official: '中華民國＿年＿月＿日',
+    ours: '中華民國　簽署日期以電子簽署完成日為準',
+    reason: '範本 v1（由包租契約書 v4 帶出）的線上簽署沿用附件三的日期句。紙本簽署印官方的空白日期。',
+  },
+];
 
 function blankUnit(): SubleaseConsentUnit {
   return { address: '', scope: null, partLocation: '', startDate: '', endDate: '', earlyTermination: null };
@@ -51,12 +90,15 @@ export function subleaseConsentFromMasterLease(
   { masterLeaseContractDate }: { masterLeaseContractDate: string },
 ): SubleaseConsent {
   if (!isCalendarDate(masterLeaseContractDate)) throw new RangeError('產出附件二需要住宅包租契約書的立約日（YYYY-MM-DD）');
+  return { ...TEMPLATE_BINDING, ...contentOf(fields), masterLeaseContractDate };
+}
+
+/** 由包租契約帶入的內容，不含範本與日期。 */
+function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'lessorName' | 'operatorName' | 'units' | 'terminationReasons'> {
   const terms = resolveLeaseFamilyTerms(fields.terms);
   return {
-    ...TEMPLATE_BINDING,
     lessorName: fields.landlordName,
     operatorName: fields.tenantName,
-    masterLeaseContractDate,
     units: [
       {
         address: fields.propertyAddress,
@@ -72,11 +114,37 @@ export function subleaseConsentFromMasterLease(
   };
 }
 
+/**
+ * 由包租契約書帶出附件二，依契約書的範本版本與簽署方式（#1315）。立約日要填卻沒填時回 null。
+ * - 範本 v4 以下：附件二範本 v1，印立約日（subleaseConsentFromMasterLease），簽署方式不影響內容。
+ * - 範本 v5 起：附件二範本 v2。線上與還沒選簽署方式：不印日期；紙本：印立約日。
+ */
+export function subleaseConsentOfMasterLease(fields: MasterLeaseContractFields, signingMethod: SigningMethod | null): SubleaseConsent | null {
+  const needsDate = requiresContractDate(fields, signingMethod);
+  if (needsDate && !isCalendarDate(fields.contractDate)) return null;
+  if (!usesContractDateRule(fields)) return subleaseConsentFromMasterLease(fields, { masterLeaseContractDate: fields.contractDate! });
+  return {
+    ...TEMPLATE_BINDING_V2,
+    ...contentOf(fields),
+    masterLeaseContractDate: needsDate ? fields.contractDate! : null,
+    signingMethod: signingMethod === 'paper' ? 'paper' : 'online',
+  };
+}
+
+/** 附件二印的簽約日。v1 沒有簽署方式，回 null：照舊印立約日。 */
+function contractDatePrintOfConsent(consent: SubleaseConsent): ContractDatePrint | null {
+  if (consent.signingMethod === 'online') return { kind: 'electronic' };
+  if (consent.signingMethod === 'paper') return { kind: 'date', date: consent.masterLeaseContractDate };
+  return null;
+}
+
 export interface SubleaseConsentDocument {
   number: string;
   title: string;
   body: string;
   addressee: readonly [string, string];
+  /** 出租人簽署欄的日期句。只有範本 v2 才有（#1315）；沒有時依簽署方式印附件三同一句。 */
+  signingDateLine?: string;
   scheduleTitle: string;
   columns: readonly string[];
   /** 明細表的列，欄位順序同 `columns`。 */
@@ -104,13 +172,15 @@ function unitRow(unit: SubleaseConsentUnit, index: number): string[] {
 
 /** 附件二的全部文字。欄位進、文字出。 */
 export function renderSubleaseConsent(consent: SubleaseConsent): SubleaseConsentDocument {
+  const print = contractDatePrintOfConsent(consent);
   return {
     number: '附件二',
     title: SUBLEASE_CONSENT_TEMPLATE.name,
-    body: `出租人${fill(consent.lessorName)}將後列住宅出租予包租業${fill(consent.operatorName)}，並於民國${rocDate(
-      consent.masterLeaseContractDate,
-    )}簽訂住宅包租契約書在案，茲同意包租業得於租賃期間將住宅轉租，但包租業應於簽訂轉租契約三十日內，將轉租範圍、期間、次承租人之姓名及其通訊地址等相關資料告知本人。本人同意轉租範圍及租賃相關事項如附明細表。`,
+    body: `出租人${fill(consent.lessorName)}將後列住宅出租予包租業${fill(consent.operatorName)}，並於${
+      print ? contractDayText(print) : `民國${rocDate(consent.masterLeaseContractDate)}`
+    }簽訂住宅包租契約書在案，茲同意包租業得於租賃期間將住宅轉租，但包租業應於簽訂轉租契約三十日內，將轉租範圍、期間、次承租人之姓名及其通訊地址等相關資料告知本人。本人同意轉租範圍及租賃相關事項如附明細表。`,
     addressee: ['此致', '包租業'],
+    ...(print ? { signingDateLine: lessorLetterSigningDateLine(print) } : {}),
     scheduleTitle: '出租人同意轉租範圍、租賃期間及終止租約事由明細表（請逐戶填載）',
     columns: ['租賃住宅標的', '轉租之範圍', '租賃起迄期間', '有無提前終止租約之約定', '備註'],
     rows: consent.units.map(unitRow),
@@ -124,7 +194,8 @@ export function subleaseConsentIssues(consent: SubleaseConsent): string[] {
   const issues: string[] = [];
   if (consent.lessorName.trim() === '') issues.push('請填出租人姓名');
   if (consent.operatorName.trim() === '') issues.push('請填包租業名稱');
-  if (!isCalendarDate(consent.masterLeaseContractDate)) issues.push('請填住宅包租契約書的立約日');
+  // 範本 v2 的線上簽署不印日期（#1315）
+  if (consent.signingMethod !== 'online' && !isCalendarDate(consent.masterLeaseContractDate)) issues.push('請填住宅包租契約書的立約日');
   if (consent.units.length === 0) issues.push('請至少填一戶租賃住宅標的');
   consent.units.forEach((unit, index) => {
     const at = `第 ${index + 1} 戶`;

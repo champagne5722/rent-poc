@@ -142,5 +142,17 @@ export const CONDITION_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
     ours: '核能安全委員會',
     reason: '機關已改制。內政部 113 年 11 月 21 日修正的住宅轉租契約書範本附件一用核能安全委員會。',
   },
-  { where: '附件一簽署欄', official: '簽章日期：＿年＿月＿日', ours: '簽章日期：以電子簽署完成日為準', reason: '日期以電子簽署的完成日為準。紙本簽署時印官方的空白日期（conditionAnnexSigningDateLine）。' },
+  { where: '附件一簽署欄', official: '簽章日期：＿年＿月＿日', ours: '簽章日期：以電子簽署完成日為準', reason: '範本 v4。日期以電子簽署的完成日為準。紙本簽署時印官方的空白日期（conditionAnnexSigningDateLine）。' },
+  {
+    where: '附件一簽署欄（範本 v5 起，線上簽署）',
+    official: '簽章日期：＿年＿月＿日',
+    ours: '簽章日期：以租賃雙方完成電子簽署之日（簽約日）為準',
+    reason: '#1315：和契約書同一個簽約日。線上簽署的簽約日是租賃雙方完成電子簽署之日（#845 主控的決定），契約在送簽前就定稿，印不出那一天（contract-date.ts 的 conditionAnnexSigningLine）。',
+  },
+  {
+    where: '附件一簽署欄（範本 v5 起，紙本簽署）',
+    official: '簽章日期：＿年＿月＿日',
+    ours: '簽章日期：（印契約書的立約日）',
+    reason: '#1315：官方留空白由簽署人填寫。紙本簽署由業者填立約日，契約書與三份附件印同一天，同一份契約只有一個生效依據。',
+  },
 ];

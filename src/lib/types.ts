@@ -796,7 +796,10 @@ export interface LeaseFamilyTerms {
  */
 export interface MasterLeaseContractFields extends LeaseTermsFields {
   terms?: LeaseFamilyTerms;
-  /** 立約日（YYYY-MM-DD）。印在契約書的效力條款、簽署欄、附件二與附件三。範本 v4 起送簽前必填（#855）。 */
+  /**
+   * 立約日（YYYY-MM-DD）。範本 v4：印在契約書的效力條款、簽署欄、附件二與附件三，送簽前必填（#855）。
+   * 範本 v5 起只有紙本簽署要填，契約書與三份附件印同一天；線上簽署不印，簽約日是租賃雙方完成電子簽署之日（#1315）。
+   */
   contractDate?: string;
   /** 附件一「租賃標的現況確認書」的內容（ADR-0112 決議 5）。範本 v4 起才印，v3 以下的合約有這個鍵也不印。 */
   conditionAnnex?: ConditionAnnex;

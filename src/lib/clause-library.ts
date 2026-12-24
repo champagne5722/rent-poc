@@ -55,8 +55,10 @@ export const MASTER_LEASE_TEMPLATE: ContractTemplate = {
   // v2（MIL-204）：PDF 標題改用法定文件名「住宅包租契約」，條文不變。
   // v3（#586）：法定文件名補「書」字，改為「住宅包租契約書」，PDF 標題跟著改，條文不變。v2 以下維持舊名。
   // v4（#862）：租賃標的現況確認書（附件一）放進同一份文件（ADR-0112 決議 5），第一條指到附件一，第十條第二項照應約定事項原文指到附件二與附件三，附件三也在同一份文件，第二十一條加火災警報器的分工，每頁印未經法務審閱。v3 以下的輸出不變。
-  //   v4 是現行版本：新建的包租合約綁 v4（template-registry 取該類型最新的版本）。
-  version: 4,
+  // v5（#1315）：簽約日依簽署方式。線上以租賃雙方完成電子簽署之日為簽約日，第二十二條、簽署欄、附件一、附件二、附件三都不印業者填的日期；
+  //   紙本由業者填立約日，契約書與三份附件印同一天。v4 以下的輸出與送簽檢核不變。
+  //   v5 是現行版本：新建的包租合約綁 v5（template-registry 取該類型最新的版本）。
+  version: 5,
   provider: '平台提供',
   note: '條款依內政部住宅包租契約應約定及不得約定事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
@@ -99,7 +101,9 @@ export const LETTING_MANDATE_TEMPLATE: ContractTemplate = {
 export const SUBLEASE_CONSENT_TEMPLATE: ContractTemplate = {
   id: 'sublease-consent',
   name: '出租人同意轉租範圍、租賃期間及終止租約事由確認書',
-  version: 1,
+  // v2（#1315）：由包租契約書範本 v5 帶出。線上簽署時本文與簽署欄寫「租賃雙方完成電子簽署之日」，紙本印契約書的立約日。
+  //   由 v4 以下的包租契約書帶出的仍綁 v1，內容不變（sublease-consent 的 subleaseConsentOfMasterLease）。
+  version: 2,
   provider: '平台提供',
   note: '內容依內政部住宅包租契約書範本附件二撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
@@ -131,6 +135,8 @@ export const MANAGEMENT_TEMPLATE_V4: ContractTemplate = { ...MANAGEMENT_TEMPLATE
 export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 1 };
 export const MASTER_LEASE_TEMPLATE_V2: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 2 };
 export const MASTER_LEASE_TEMPLATE_V3: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 3 };
+export const MASTER_LEASE_TEMPLATE_V4: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 4 };
+export const SUBLEASE_CONSENT_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_CONSENT_TEMPLATE, version: 1 };
 export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 1 };
 export const SUBLEASE_TEMPLATE_V2: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 2 };
 
