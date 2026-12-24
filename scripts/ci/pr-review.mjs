@@ -51,11 +51,12 @@ const COUNT_ATTEMPTS = 3;
  *   createClient  (apiKey) => 有 messages.create 與 messages.countTokens 的物件
  *   readTrusted   (相對路徑) => 字串或 null。讀 base 分支的檔
  *   getDiff       () => 字串。PR 的 unified diff
+ *   getHeadSha    () => 字串。實際審的 commit：取出的 PR 合併 commit 的第二個 parent（#1364）。沒給時用 API 回的 head
  *   writeSummary  (文字) => void。寫入工作摘要
  *   log           (一行文字) => void
  */
 export async function runReview(deps) {
-  const { env, github, createClient, readTrusted, getDiff, log = console.log, writeSummary = () => {}, nonce = randomBytes(6).toString('hex') } = deps;
+  const { env, github, createClient, readTrusted, getDiff, getHeadSha, log = console.log, writeSummary = () => {}, nonce = randomBytes(6).toString('hex') } = deps;
 
   const apiKey = (env.ANTHROPIC_API_KEY ?? '').trim();
   if (!apiKey) {
@@ -83,7 +84,20 @@ export async function runReview(deps) {
     log(`略過審查：${decision.reason}`);
     return { status: 'gated', reason: decision.reason };
   }
-  const sha = pr.head?.sha;
+  // 留言寫的 commit 必須是實際審的內容。API 回的 head 是執行當下的，重跑舊的 run、加標籤後馬上推送時已經不同（#1364）。
+  let sha = pr.head?.sha;
+  if (getHeadSha) {
+    try {
+      sha = String(getHeadSha()).trim();
+    } catch (err) {
+      log(`::warning::取不到實際審的 commit，略過審查。${redact(String(err?.message ?? err)).slice(0, 120)}`);
+      return { status: 'no-sha' };
+    }
+    if (!/^[0-9a-f]{40}$/i.test(sha)) {
+      log('::warning::實際審的 commit 格式不對，略過審查');
+      return { status: 'no-sha' };
+    }
+  }
 
   const promptText = readTrusted(PROMPT_FILE);
   if (!promptText) {
@@ -92,12 +106,15 @@ export async function runReview(deps) {
   }
 
   // body 可以是字串，或是收到既有留言本文（沒有時為 null）後回傳新本文的函式。
+  // 回傳留言有沒有貼成功。只有貼成功才算審過（#1364）。
   const postComment = async (summary, body) => {
     writeSummary(summary);
     try {
       await upsertComment(github, number, body);
+      return true;
     } catch (err) {
       log(`::warning::寫入 PR 留言失敗。${classifyError(err).detail}`);
+      return false;
     }
   };
   const skip = async ({ reason, detail, kind }) => {
@@ -150,7 +167,8 @@ export async function runReview(deps) {
     const review = parseReview(text);
     const cost = estimateCost(model, response.usage);
     const body = renderReview(review, { model, effort, usage: response.usage, cost, sha, limits, selection, hasAcceptance, costCapApplied });
-    await postComment(body, body);
+    const posted = await postComment(body, body);
+    if (!posted) return { status: 'post-failed', cost };
     log(`審查完成：${body.split('\n')[1]}，估計費用 ${cost === null ? '未知' : cost.toFixed(4)} 美元`);
     return { status: 'reviewed', conclusion: body.split('\n')[1], cost };
   } catch (err) {
@@ -175,7 +193,7 @@ async function countInputTokens(client, request, charCount) {
     if (Number.isFinite(res?.input_tokens)) return res.input_tokens;
   } catch (err) {
     const kind = classifyError(err).kind;
-    if (kind === 'credit' || kind === 'auth') throw err;
+    if (kind === 'credit' || kind === 'auth' || kind === 'spend_limit') throw err;
   }
   return Math.ceil(charCount / 2);
 }
@@ -257,6 +275,8 @@ async function main() {
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
     });
+  // 實際審的 commit：取出的 PR 合併 commit 的第二個 parent。
+  const getHeadSha = () => execFileSync('git', ['-C', prDir, 'rev-parse', 'HEAD^2'], { encoding: 'utf8' }).trim();
   const writeSummary = (text) => {
     if (env.GITHUB_STEP_SUMMARY) {
       try {
@@ -267,7 +287,7 @@ async function main() {
     }
   };
   const github = createGithubClient({ token: env.GITHUB_TOKEN, repo: env.GITHUB_REPOSITORY, apiUrl: env.GITHUB_API_URL || undefined });
-  const result = await runReview({ env, github, createClient: defaultCreateClient, readTrusted, getDiff, writeSummary });
+  const result = await runReview({ env, github, createClient: defaultCreateClient, readTrusted, getDiff, getHeadSha, writeSummary });
   const out = reviewedOutput(result);
   if (out && env.GITHUB_OUTPUT) {
     try {

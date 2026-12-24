@@ -1,7 +1,7 @@
 // 合併 PR 前的 CI 檢查（#453）。規格是 #298。
 // 不依賴 Claude Code：parseMergeTarget 解析指令，summarizeChecks 判斷檢查結果，runMergeChecks 查 gh。
 // 查不到（沒有網路、gh 出錯、逾時、輸出不是預期的 JSON）一律回傳 unknown，由呼叫端放行。
-import { spawnSync } from 'node:child_process';
+import { GithubUnavailable, runGh } from './gh-lib.mjs';
 
 /** 預設的 gh 逾時（毫秒）。必須小於 Claude Code 對 hook 設的 timeout（10 秒），逾時時才有機會留紀錄。 */
 export const DEFAULT_TIMEOUT_MS = 6000;
@@ -21,8 +21,9 @@ const VALUE_FLAGS = new Set(['-R', '--repo', '-b', '--body', '-F', '--body-file'
  * 回傳 { selector, repo, auto }。selector 是編號、網址或分支，沒寫時是 null（gh 用目前分支的 PR）。
  */
 export function parseMergeTarget(text) {
-  const api = String(text).match(/\brepos\/([^\s/"']+\/[^\s/"']+)\/pulls\/(\d+)\/merge\b/);
-  if (api) return { selector: api[2], repo: api[1], auto: false };
+  const api = String(text).match(/\brepos\/([^\s/"']+\/[^\s/"']+)\/pulls\/(\d+|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)\/merge\b/);
+  // {owner}/{repo} 是 gh api 的佔位字，由 gh 依目前的目錄換成實際的 repo，這裡當成沒寫（#1364）
+  if (api) return { selector: api[2], repo: /[{$]/.test(api[1]) ? null : api[1], auto: false };
   const tokens = tokenize(text);
   const start = tokens.findIndex((t, i) => t === 'merge' && tokens[i - 1] === 'pr');
   let selector = null;
@@ -65,9 +66,18 @@ export function summarizeChecks(checks) {
 /** 自動合併時，GitHub 必須等到這一項必要檢查。`check` 彙整型別檢查、ESLint 與所有測試分片。 */
 export const AUTO_MERGE_REQUIRED = 'check';
 
-/** 執行 gh，回傳解析後的 JSON，或 { error }。 */
+/**
+ * 執行 gh，回傳解析後的 JSON，或 { error }。
+ * 走 gh-lib 的 runGh：閘門有整次執行的時間總額（withGithubBudget）時，每次的逾時不超過剩餘時間，用完時回傳 { error }（#1364）。
+ */
 function ghJson(op, args, env, timeoutMs) {
-  const r = spawnSync('gh', args, { cwd: op.cwd, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', env });
+  let r;
+  try {
+    r = runGh(args, { cwd: op.cwd, env, timeoutMs });
+  } catch (e) {
+    if (e instanceof GithubUnavailable) return { error: 'budget-exhausted' };
+    throw e;
+  }
   if (r.error) return { error: r.error.code ?? 'spawn-error' };
   // gh 在有檢查失敗（結束碼 1）或還在跑（結束碼 8）時仍輸出 JSON，所以不看結束碼，只看輸出。
   try {

@@ -46,12 +46,21 @@ test('ai-review 項目只在審過時執行：沒審時顯示略過，審過時�
   assert.doesNotMatch(done, /exit 1/);
 });
 
-test('review 工作的名稱不再叫 ai-review，避免清單上同名兩項', () => {
-  assert.doesNotMatch(job('review'), /name: ai-review\s*$/m);
+test('review 工作的名稱看得出「這一項通過不代表審過」，不叫 ai-review', () => {
+  const review = job('review');
+  assert.match(review, /name: ai-review-run（通過不代表審過）/);
+  assert.doesNotMatch(review, /name: ai-review\s*$/m);
 });
 
-test('同一張 PR 的審查不被推送事件的空跑取消', () => {
-  assert.match(code, /group: pr-review-\$\{\{[^}]*\}\}-\$\{\{[^}]*labeled[^}]*\}\}/);
+test('concurrency：只有 ready-to-merge 的 labeled 事件與手動重跑進審查那一組，其他事件不得取消進行中的審查', () => {
+  const group = code.match(/group: (pr-review-.*)\n/)[1];
+  assert.match(group, /github\.event\.action == 'labeled'/);
+  assert.match(group, /github\.event\.label\.name == 'ready-to-merge'/, '其他標籤（例如 skip-ai-review）的 labeled 事件不進審查那一組');
+  assert.match(group, /github\.event_name == 'workflow_dispatch'/, '手動重跑進審查那一組');
+  assert.match(group, /&& 'review' \|\| 'idle'/);
+  // 兩個條件都不成立時才是 idle
+  const review = group.match(/\(([^)]*\([^)]*\)[^)]*|[^)]*)\) && 'review'/);
+  assert.ok(review, '審查那一組的條件用括號包起來');
 });
 
 test('權限、金鑰檢查與安全設定不變', () => {

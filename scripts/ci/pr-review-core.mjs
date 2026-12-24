@@ -311,10 +311,6 @@ export function formatUsd(n) {
 // 錯誤分類
 
 /**
- * 把 SDK 或網路的錯誤分類。決定 4：額度、帳務、驗證類錯誤與其他任何錯誤，都不讓工作變紅。
- * 回傳 { kind, reason, detail }。detail 只含狀態碼、錯誤型別與 request id，不含金鑰或完整回應。
- */
-/**
  * 從錯誤訊息取出恢復時間，只取日期與時間（例如 2027-01-01 at 00:00 UTC 取成 `2027-01-01 00:00 UTC`），其他文字不留。
  * 取不到回傳 null。
  */
@@ -323,6 +319,11 @@ export function extractResumeTime(text) {
   return m ? `${m[1]} ${m[2]} UTC` : null;
 }
 
+/**
+ * 把 SDK 或網路的錯誤分類。決定 4：額度、帳務、驗證類錯誤與其他任何錯誤，都不讓工作變紅。
+ * 回傳 { kind, reason, detail }。detail 只含狀態碼、錯誤型別與 request id，不含金鑰或完整回應。
+ * 花費上限（kind spend_limit）的 detail 另含恢復時間，只取日期與時間。
+ */
 export function classifyError(err) {
   const status = typeof err?.status === 'number' ? err.status : null;
   const body = err?.error;
@@ -564,7 +565,7 @@ function renderFooter(meta) {
   }
   if (meta.costCapApplied) lines.push('- 花費上限限制了輸入長度。');
   if (meta.sha) lines.push(`- 審查的 commit：\`${String(meta.sha).slice(0, 12)}\`。`);
-  lines.push('', '這則留言由 CI 自動產生，每次推送會更新。標籤 `skip-ai-review` 能略過審查。');
+  lines.push('', '這則留言由 CI 自動產生。內容有改動後要重審，請移除標籤 `ready-to-merge` 再加；標籤 `skip-ai-review` 能略過審查。');
   return lines;
 }
 
@@ -601,6 +602,6 @@ export function renderSkip({ reason, detail, model, sha }) {
   lines.push('', '主控請改用子代理審查這張 PR。');
   if (model) lines.push('', `模型：\`${model}\`。`);
   if (sha) lines.push(`審查的 commit：\`${String(sha).slice(0, 12)}\`。`);
-  lines.push('', '這則留言由 CI 自動產生。下一次推送成功審查後，會更新成審查結果。');
+  lines.push('', '這則留言由 CI 自動產生。移除標籤 `ready-to-merge` 再加，審查成功後會更新成審查結果。');
   return lines.join('\n');
 }

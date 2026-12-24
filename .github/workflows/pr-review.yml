@@ -35,9 +35,9 @@ permissions:
   contents: read
   pull-requests: write
 
-# 同一張 PR 的新一輪審查取消舊的一輪審查。推送事件的空跑另一組，不會取消進行中的審查。
+# 同一張 PR 的新一輪審查取消舊的一輪審查。只有 ready-to-merge 的 labeled 事件與手動重跑進審查那一組，其他事件（推送、其他標籤）的空跑另一組，不會取消進行中的審查。
 concurrency:
-  group: pr-review-${{ github.event.pull_request.number || inputs.pr_number }}-${{ github.event.action == 'labeled' && 'review' || 'idle' }}
+  group: pr-review-${{ github.event.pull_request.number || inputs.pr_number }}-${{ (github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'ready-to-merge')) && 'review' || 'idle' }}
   cancel-in-progress: true
 
 # 上限與模型。要改這裡改。模型也能用 repo variable PR_REVIEW_MODEL 覆寫，不用改檔。
@@ -58,7 +58,7 @@ env:
 
 jobs:
   review:
-    name: ai-review-run
+    name: ai-review-run（通過不代表審過）
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # 不是必要檢查，任何失敗都不能影響合併。

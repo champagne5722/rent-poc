@@ -51,15 +51,13 @@ test('parseCiReview：取最後一個 commit 行（程式寫的頁尾），模�
   assert.deepEqual(parseCiReview(body), { commit: HEAD.slice(0, 12) });
 });
 
-test('parseMasterReview：開頭標記、審查的 commit、結論都要有，結論必須是可以合併或通過', () => {
-  assert.deepEqual(parseMasterReview(masterBody(HEAD)), { commit: HEAD.slice(0, 12) });
-  assert.deepEqual(parseMasterReview(masterBody(HEAD, '通過，Standards 與 Spec 兩軸都沒有必改')), { commit: HEAD.slice(0, 12) });
-  assert.deepEqual(parseMasterReview(`【審查】PR 5 對象 ${HEAD.slice(0, 9)}\n\n結論：可以合併。`), { commit: HEAD.slice(0, 9) }, '慣用寫法：第一行「對象 <commit>」');
-  assert.deepEqual(parseMasterReview(`【審查】PR 1320（commit ${HEAD.slice(0, 9)}），獨立審查者一位。結論：可以合併，前提是 CI 全部通過。`), { commit: HEAD.slice(0, 9) }, '既有的寫法：第一行「（commit <hex>）」，結論在同一行');
-  assert.deepEqual(parseMasterReview(`【審查】PR 1274（#1268，head ${HEAD.slice(0, 9)}）\n\n結論：通過`), { commit: HEAD.slice(0, 9) }, '第一行「head <hex>」');
-  assert.equal(parseMasterReview(`【審查】PR 5（commit ${HEAD.slice(0, 9)}）。結論：不通過`), null);
-  assert.equal(parseMasterReview(masterBody(HEAD, '還不能合併。必改 1 項')), null, '結論不是通過');
-  assert.equal(parseMasterReview(masterBody(HEAD, '不通過')), null);
+test('parseMasterReview：開頭標記、行首的審查的 commit、結論都要有；嚴格的規則另見 review-gate-1364-r2.test.mjs', () => {
+  assert.deepEqual(parseMasterReview(masterBody(HEAD)), { commit: HEAD.slice(0, 12), pass: true });
+  assert.deepEqual(parseMasterReview(masterBody(HEAD, '通過，Standards 與 Spec 兩軸都沒有必改')), { commit: HEAD.slice(0, 12), pass: true });
+  assert.deepEqual(parseMasterReview(`【審查】PR 5 對象 ${HEAD.slice(0, 9)}\n\n結論：可以合併。`), { commit: HEAD.slice(0, 9), pass: true }, '慣用寫法：第一行「對象 <commit>」');
+  assert.deepEqual(parseMasterReview(`【審查】PR 1320（commit ${HEAD.slice(0, 9)}），獨立審查者一位。結論：可以合併，前提是 CI 全部通過。`), { commit: HEAD.slice(0, 9), pass: true }, '既有的寫法：第一行「（commit <hex>）」，結論在同一行');
+  assert.equal(parseMasterReview(masterBody(HEAD, '還不能合併。必改 1 項')).pass, false, '結論不是通過');
+  assert.equal(parseMasterReview(`【審查】PR 5（commit ${HEAD.slice(0, 9)}）。結論：不通過`).pass, false);
   assert.equal(parseMasterReview(`審查 PR 5\n審查的 commit：${HEAD.slice(0, 12)}\n結論：可以合併`), null, '沒有開頭標記');
   assert.equal(parseMasterReview('【審查】PR 5\n結論：可以合併'), null, '沒有 commit');
   assert.equal(parseMasterReview(`【審查】PR 5\n審查的 commit：abc12\n結論：可以合併`), null, 'commit 少於 7 碼');
@@ -82,10 +80,10 @@ test('reviewEvidence：只認 github-actions 機器人與有寫入權限的人�
   assert.deepEqual(reviewEvidence(null), []);
 });
 
-test('normalizePatch 與 sameOwnContent：只比新增與刪除的行，行號與前後文不同仍算相同', () => {
-  assert.deepEqual(normalizePatch('@@ -1,3 +1,3 @@\n ctx\n-舊\n+新\n ctx\n\\ No newline at end of file'), ['-舊', '+新']);
+test('normalizePatch 與 sameOwnContent：行號不同仍算相同；前後文、新增與刪除都比（細節見 r2 測試）', () => {
+  assert.deepEqual(normalizePatch('@@ -1,3 +1,3 @@\n ctx\n-舊\n+新\n ctx\n\\ No newline at end of file'), ['@@', ' ctx', '-舊', '+新', ' ctx', '\\ No newline at end of file']);
   const a = [file('a.ts', '@@ -1,3 +1,3 @@\n x\n-舊\n+新'), file('b.ts', '@@ -9 +9 @@\n+b')];
-  const b = [file('b.ts', '@@ -40 +41 @@\n y\n+b'), file('a.ts', '@@ -5,3 +5,3 @@\n z\n-舊\n+新')];
+  const b = [file('b.ts', '@@ -40 +41 @@\n+b'), file('a.ts', '@@ -5,3 +5,3 @@\n x\n-舊\n+新')];
   assert.equal(sameOwnContent(a, b), true);
   assert.equal(sameOwnContent(a, [a[0]]), false, '多或少一個檔');
   assert.equal(sameOwnContent(a, [a[0], file('b.ts', '@@ -9 +9 @@\n+c')]), false, '內容不同');
@@ -256,7 +254,7 @@ test('CLI：審查之後又推送、內容改了：擋下；只併入 dev、內�
 });
 
 test('CLI：查不到 GitHub（gh 出錯、輸出不是 JSON、逾時）放行並留 github-unavailable', () => {
-  for (const body of ['echo boom >&2; exit 1', 'echo not-json', 'sleep 5']) {
+  for (const body of ['echo "error connecting to api.github.com" >&2; exit 1', 'echo not-json', 'sleep 5']) {
     const t0 = Date.now();
     const r = runGate(bash('gh pr merge 5'), body, { extraEnv: { SKILL_FLOW_MERGE_TIMEOUT_MS: '300' } });
     assert.equal(r.status, 0, body);
