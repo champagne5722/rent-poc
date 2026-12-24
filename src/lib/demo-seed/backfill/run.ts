@@ -2,8 +2,11 @@ import { appendAudit } from '../../audit';
 import { attachContract } from '../../case-store';
 import { currentDocument } from '../../case-documents/repository';
 import { prepareConsentOfCase, sendSubleaseConsent } from '../../case-documents/sublease-consent';
-import { copyContractAsDraft, getContract, getContractCaseId, setDraftSigningMethod, setReviewDelivery } from '../../contracts';
+import { OPERATOR_REPRESENTATIVE_LABEL, operatorRepresentativeIssues } from '../../contract-types/lease-family';
+import { practiceRoleOf } from '../../contract-types/signatory';
+import { copyContractAsDraft, getContract, getContractCaseId, saveDraft, setDraftSigningMethod, setReviewDelivery } from '../../contracts';
 import { sendContractForSigning } from '../../contracts/send';
+import { refreshFieldsForSend } from '../../contracts/send-check';
 import { withTx } from '../../pg/database';
 import { taipeiToday } from '../../jobs/dates';
 import { loadMasterLeaseSendFacts } from '../../master-lease-validity/facts';
@@ -36,6 +39,8 @@ import { liveProviderOf, seedSigningFor, type SeedSigning } from '../mock-data/s
 /** 撤回原因。寫進合約歷程，也用來找出「撤回之後還沒重新送簽」的草稿，所以內容固定。 */
 export const BACKFILL_VOID_REASON = '補示範資料：改送點點簽沙盒';
 const VOID_NOTE = `撤回原因：${BACKFILL_VOID_REASON}`;
+/** 包租與轉租缺包租業代表人姓名時不撤回的原因（#1287）。 */
+const REPRESENTATIVE_MISSING = `${OPERATOR_REPRESENTATIVE_LABEL}沒填，重新送簽會被擋下，沒有撤回`;
 
 /** 訊息固定、不含資料的錯誤（設定缺漏）。入口程式只印這一類的訊息；其他例外只印類別與錯誤碼，Actions 的紀錄是公開的。 */
 export class BackfillError extends Error {}
@@ -86,16 +91,23 @@ async function pendingDrafts(org: OrgHandle): Promise<string[]> {
   );
 }
 
-/** 撤回簽署中的合約，再複製為新草稿。複製的規則與 POST /api/contracts/[id]/copy 相同。回傳新草稿，不能複製時回原因。 */
+/** 撤回簽署中的合約，再複製為新草稿。複製的規則與 POST /api/contracts/[id]/copy 相同，之後再帶入送簽時會帶入的欄位與沿用交付日。回傳新草稿，不能複製或送不出去時回原因。 */
 async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contractId: string): Promise<{ ok: true; newId: string } | { ok: false; reason: string }> {
-  // 撤回不可逆，所以先確認複製得出來（只讀，不撥時鐘）：轉租合約的包租已失效時不撤回，留在簽署中，回報跳過
-  const blocked = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+  // 撤回不可逆，所以先確認複製得出來、送得出去（只讀，不撥時鐘），不行時不撤回，留在簽署中，回報跳過：
+  // - 轉租合約的包租已失效
+  // - 包租與轉租沒有包租業代表人姓名（#1287 之前送出的合約）：複製不改業者填的欄位，重新送簽一定被擋
+  const blocked = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx): Promise<string | null> => {
     const source = await getContract(tx, contractId);
-    if (source?.contract_type !== 'sublease') return false;
+    if (source?.contract_type === 'master_lease' || source?.contract_type === 'sublease') {
+      // 包租業是哪一方，照 signatory.ts 的 practiceRoleOf：包租的乙方、轉租的甲方
+      const side = practiceRoleOf(source.contract_type) === 'party_a' ? 'partyA' : 'partyB';
+      if (operatorRepresentativeIssues(source.fields, side).length > 0) return REPRESENTATIVE_MISSING;
+    }
+    if (source?.contract_type !== 'sublease') return null;
     const facts = await loadMasterLeaseSendFacts(tx, source);
-    return Boolean(facts && masterLeaseProblem(facts.master, facts.sublease, taipeiToday(ctx.now)));
+    return facts && masterLeaseProblem(facts.master, facts.sublease, taipeiToday(ctx.now)) ? '轉租的包租已失效，不能複製，沒有撤回' : null;
   });
-  if (blocked) return { ok: false, reason: '轉租的包租已失效，不能複製，沒有撤回' };
+  if (blocked) return { ok: false, reason: blocked };
   await s.signing.voidTask(contractSubject(contractId), { reason: BACKFILL_VOID_REASON });
   return s.inOrg(async (tx) => {
     const source = await getContract(tx, contractId, 'share');
@@ -107,6 +119,14 @@ async function voidAndCopy(ctx: SeedCtx, org: OrgHandle, s: SeedSigning, contrac
     await copyMandateItems(tx, contractId, newId);
     // 複製不帶簽署方式（#1137）。撤回的是線上簽署的任務，新草稿也選線上，下面才送得出去
     await setDraftSigningMethod(tx, newId, 'online', ctx.now);
+    // 送簽前會重新帶入的欄位，在沿用交付日之前先帶入（送簽用同一份 refreshFieldsForSend，記法與 POST /api/contracts/[id]/review-delivery 相同）：
+    // #1287 之前送出的業者合約，當事人欄位是簽署人的名字，沒有簽署人姓名。送簽時才帶入公司登記名稱與簽署人姓名，內容改變，資料庫清空交付日，
+    // 審閱期的合約就送不出去。新草稿還沒記過交付日，這裡改內容不會清空任何交付日，也不設交付日的下限
+    const draft = await getContract(tx, newId);
+    if (draft) {
+      const fields = await refreshFieldsForSend(tx, draft);
+      if (JSON.stringify(fields) !== JSON.stringify(draft.fields)) await saveDraft(tx, newId, { fields, signature_fields: draft.signature_fields }, ctx.now);
+    }
     // 複製不帶交付日。審閱期的合約沿用撤回前的交付日（過去的日期，審閱期仍然已滿），記法與 POST /api/contracts/[id]/review-delivery 相同
     if (source.review_delivered_on && (await setReviewDelivery(tx, newId, source.review_delivered_on))) {
       await appendAudit(tx, { action: 'contract.review_delivery', object: { type: 'contract', id: newId }, payload: { deliveredOn: source.review_delivered_on } });

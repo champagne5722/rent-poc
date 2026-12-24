@@ -68,7 +68,8 @@ async function assign(id: string): Promise<void> {
   expect(res.status).toBe(200);
 }
 
-const FAKE = { entityName: '偽造公司', taxId: '00000000', licenseNo: '偽造字號' };
+// 簽署人姓名也是平台依所選的簽署人帶入，請求裡自訂的不收（#1287）
+const FAKE = { entityName: '偽造公司', taxId: '00000000', licenseNo: '偽造字號', signatoryName: '偽造的簽署人' };
 const FAKE_PERSON = { name: '偽造的人', certificateNo: '偽造證號' };
 
 async function expectPlatformFilled(id: string, tampered: Record<string, unknown>, read: (fields: Record<string, any>) => Record<string, unknown>, expected: Record<string, unknown>) { // eslint-disable-line @typescript-eslint/no-explicit-any

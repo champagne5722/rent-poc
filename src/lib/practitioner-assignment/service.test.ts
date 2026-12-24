@@ -12,28 +12,30 @@ import {
 
 const TODAY = '2026-11-09';
 const AT = '2026-11-09T12:00:00+08:00';
-const seed: PracticeRegistryResolution = {
-  available: true,
+const seed = {
+  available: true as const,
   registry: createSeedPracticeRegistry({ today: () => TODAY }),
 };
 
 const MASTER_LEASE: RoutingFacts = { documentType: 'lease', caseKind: 'sublease', brokerMediated: false };
 const PRACTITIONER_SLOT = 'lease.master_lease.practitioner';
 
-// 包租業者北辰，當事人簽署人王建國，專任管理人員陳怡君
+// 包租業者北辰，當事人簽署人王建國，專任管理人員陳怡君。當事人名稱是公司的登記名稱，簽署人姓名另存（#1287）
+const COMPANY = '北辰租賃住宅管理股份有限公司';
 const FIELDS = {
-  landlordName: '王建國',
+  landlordName: COMPANY,
   landlordEmail: 'wang.jianguo@beichen.example.com',
   tenantName: '王租客',
   tenantEmail: 'tenant@example.com',
+  terms: { partyA: { entityName: COMPANY, signatoryName: '王建國' } },
 };
 const ASSIGNMENT: PractitionerAssignmentInput = { slot: PRACTITIONER_SLOT, entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' };
 
 function input(patch: Partial<EvaluateSendInput> = {}): EvaluateSendInput {
-  return { routing: MASTER_LEASE, fields: FIELDS, assignments: [ASSIGNMENT], at: AT, ...patch };
+  return { routing: MASTER_LEASE, contractType: 'sublease', fields: FIELDS, assignments: [ASSIGNMENT], at: AT, ...patch };
 }
 
-const codes = async (patch: Partial<EvaluateSendInput> = {}, resolution = seed) =>
+const codes = async (patch: Partial<EvaluateSendInput> = {}, resolution: PracticeRegistryResolution = seed) =>
   (await evaluateSend(input(patch), resolution)).reasons.map((r) => r.code);
 
 describe('evaluateSend：由指派與登錄資料組出送簽前檢查的輸入', () => {
@@ -116,10 +118,43 @@ describe('evaluateSend：由指派與登錄資料組出送簽前檢查的輸入'
     it('簽署人不屬於所選的執業主體：被擋下', async () => {
       expect(await codes({ assignments: [{ ...ASSIGNMENT, partySignerId: 'ps-su' }] })).toContain('party_signer_mismatch');
     });
+
+    describe('當事人簽署人不要求持證（ADR-0018 決議 2，#1287 的法律查證）', () => {
+      // 李淑芬是北辰的成員，沒有任何證書
+      const LI = { ...FIELDS, landlordEmail: 'li.shufen@beichen.example.com', terms: { partyA: { entityName: COMPANY, signatoryName: '李淑芬' } } } as never;
+
+      it('沒有證書的組織成員當當事人簽署人：送簽前評估通過', async () => {
+        const result = await evaluateSend(input({ assignments: [{ ...ASSIGNMENT, partySignerId: 'ps-li' }], fields: LI }), seed);
+        expect(result.reasons).toEqual([]);
+        expect(result.ok).toBe(true);
+      });
+
+      it('簽署人沒有證書時，專任管理人員席位的檢查照舊：沒有指派、證書失效、不是專任都被擋下', async () => {
+        const li = { ...ASSIGNMENT, partySignerId: 'ps-li' };
+        expect(await codes({ fields: LI, assignments: [] })).toEqual(['practitioner_not_assigned']);
+        expect(await codes({ fields: LI, assignments: [{ ...li, practitionerId: 'pr-zhou' }] })).toEqual(['credential_not_signable']);
+        expect(await codes({ fields: LI, assignments: [{ ...li, practitionerId: 'pr-wu' }] })).toEqual(expect.arrayContaining(['not_full_time']));
+        expect(await codes({ fields: LI, assignments: [{ ...li, practitionerId: 'pr-zhang' }] })).toContain('certificate_missing');
+      });
+
+      it('合約上的簽署人姓名與所選的簽署人不同：被擋下', async () => {
+        expect(await codes({ fields: { ...FIELDS, terms: { partyA: { entityName: COMPANY, signatoryName: '王大明' } } } as never })).toEqual(['party_signer_mismatch']);
+      });
+
+      it('簽署人姓名是空字串：被擋下', async () => {
+        expect(await codes({ fields: { ...FIELDS, terms: { partyA: { entityName: COMPANY, signatoryName: '' } } } as never })).toEqual(['party_signer_mismatch']);
+      });
+
+      it('當事人名稱是公司的登記名稱，不必等於簽署人的名字；簽署人與執業人員各自一個席位', async () => {
+        const result = await evaluateSend(input(), seed);
+        expect(result.reasons).toEqual([]);
+        expect(Object.keys(result.identities)).toHaveLength(2);
+      });
+    });
     it('簽署人與執業人員是同一人：合併成一位簽署人，不再因 email 重複被擋下（MIL-76，細節在 service.merge.test.ts）', async () => {
       const result = await evaluateSend(
         input({
-          fields: { ...FIELDS, landlordName: '陳怡君', landlordEmail: 'chen.yijun@beichen.example.com' },
+          fields: { ...FIELDS, landlordEmail: 'chen.yijun@beichen.example.com', terms: { partyA: { entityName: COMPANY, signatoryName: '陳怡君' } } } as never,
           assignments: [{ ...ASSIGNMENT, partySignerId: 'ps-chen' }],
         }),
         seed,
@@ -139,7 +174,7 @@ describe('evaluateSend：由指派與登錄資料組出送簽前檢查的輸入'
     };
     it('乙方的當事人簽署人與專任管理人員齊全：可送簽', async () => {
       const result = await evaluateSend(
-        input({ routing: reversed, fields, assignments: [{ ...ASSIGNMENT, slot }] }),
+        input({ routing: reversed, contractType: 'lease', fields, assignments: [{ ...ASSIGNMENT, slot }] }),
         seed,
       );
       expect(result.reasons).toEqual([]);
@@ -147,8 +182,27 @@ describe('evaluateSend：由指派與登錄資料組出送簽前檢查的輸入'
     });
     it('乙方資料與所選簽署人不同：被擋下', async () => {
       expect(
-        await codes({ routing: reversed, fields: { ...fields, tenantName: '別人' }, assignments: [{ ...ASSIGNMENT, slot }] }),
+        await codes({ routing: reversed, contractType: 'lease', fields: { ...fields, tenantName: '別人' }, assignments: [{ ...ASSIGNMENT, slot }] }),
       ).toEqual(['party_signer_mismatch']);
+    });
+  });
+
+  describe('委託租賃：受託人（經紀業者）的簽署人比對姓名與 Email（#1287）', () => {
+    // 雲頂不動產經紀有限公司，當事人簽署人雲海濤，經紀人趙經紀。受託人欄位印公司名稱，簽署人姓名另存在 mandatary.signatoryName
+    const letting: RoutingFacts = { documentType: 'letting_mandate', caseKind: 'letting_mandate', brokerMediated: false } as RoutingFacts;
+    const assignment = { slot: 'letting_mandate.brokerage.practitioner', entityId: 'org-pe-yunding', practitionerId: 'pr-zhao', partySignerId: 'ps-yun' };
+    const fields = (mandatary: { signatoryName: string }, email = 'yun.haitao@yunding.example.com') =>
+      ({ mandatorName: '林屋主', mandatorEmail: 'owner@example.com', mandataryName: '雲頂不動產經紀有限公司', mandataryEmail: email, mandatary }) as never;
+    const lettingCodes = (f: never) => codes({ routing: letting, contractType: 'letting_mandate', fields: f, assignments: [assignment] });
+
+    it('簽署人姓名與 Email 都和所選的簽署人相同：沒有簽署人的原因；受託人名稱是公司名稱，不比對', async () => {
+      expect((await lettingCodes(fields({ signatoryName: '雲海濤' }))).filter((c) => c.startsWith('party_signer'))).toEqual([]);
+    });
+    it('Email 相同、簽署人姓名不同：被擋下', async () => {
+      expect(await lettingCodes(fields({ signatoryName: '別人' }))).toContain('party_signer_mismatch');
+    });
+    it('簽署人姓名相同、Email 不同：被擋下', async () => {
+      expect(await lettingCodes(fields({ signatoryName: '雲海濤' }, 'other@example.com'))).toContain('party_signer_mismatch');
     });
   });
 

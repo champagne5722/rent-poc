@@ -3,7 +3,7 @@ import { authorizeIgnoringState } from '@/lib/authorize';
 import { appendAudit } from '@/lib/audit';
 import { getContract, saveDraft, setReviewDelivery } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
-import { withPlatformParties } from '@/lib/contracts/platform-parties';
+import { refreshFieldsForSend } from '@/lib/contracts/send-check';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTx, readJson } from '@/lib/org-route';
 import { REVIEW_DELIVERY_BEFORE_CHANGE_CODE, reviewDeliveryDateIssue, reviewSignableOn } from '@/lib/review-period';
@@ -13,7 +13,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const NOT_DRAFT = '僅草稿可記錄交付日；已送簽的合約請先撤回';
 
-/** 帶入更正後的 Email 或核對過的姓名之後才發現日期早於下限：丟出去讓交易回滾，Email 帶入與交付日清空都不留在資料庫（#1312）。 */
+/** 帶入平台的欄位（更正後的 Email、核對過的屋主姓名、業者登記名稱等）之後才發現日期早於下限：丟出去讓交易回滾，Email 帶入與交付日清空都不留在資料庫（#1312）。 */
 class DeliveryBeforeChange extends Error {}
 
 // 記錄交付契約全文的日期（MIL-242，審閱期）。業者把契約全文交給對方之後，在草稿填交付的日期（台北日期）。
@@ -48,10 +48,11 @@ function recordDelivery(id: string, deliveredOn: string): Promise<Response> {
     const locked = await getContract(tx, id, 'update');
     if (!locked) return contractNotFound();
     if (locked.status !== 'draft') return jsonError(409, NOT_DRAFT);
-    // 乙方在案件更正過 email、屋主核對過的姓名（#1268、#1286）先帶入：預覽的 PDF 已是帶入後的。送簽時才帶入會清空交付日，業者要再交付一次
-    const corrected = await withPlatformParties(tx, locked);
-    const partiesRefreshed = corrected !== locked;
-    if (partiesRefreshed) await saveDraft(tx, id, { fields: corrected.fields, signature_fields: locked.signature_fields });
+    // 送簽前會重新帶入的欄位，在記錄之前先帶入（送簽用同一份 refreshFieldsForSend）：乙方在案件更正過的 email、屋主核對過的姓名（#1268、#1286），
+    // 業者的登記名稱與簽署人姓名（#1287）等。交付的全文就是會送出的內容；送簽時才帶入會清空交付日，業者要再交付一次
+    const fields = await refreshFieldsForSend(tx, locked);
+    const partiesRefreshed = JSON.stringify(fields) !== JSON.stringify(locked.fields);
+    if (partiesRefreshed) await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields });
     // 下限用寫入之後的：帶入更正後的 Email 或核對過的姓名也是內容改動。第一次記錄時還沒有交付日，觸發器不設下限，平台外的舊日期照樣能填；記錄過之後帶入，下限是今天
     const changedOn = partiesRefreshed ? ((await getContract(tx, id))?.changed_after_delivery_on ?? null) : (locked.changed_after_delivery_on ?? null);
     const beforeChange = reviewDeliveryDateIssue(deliveredOn, new Date(), changedOn);
