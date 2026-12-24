@@ -257,7 +257,7 @@ async function prepareMasterLease(pp: Page, contractId: string): Promise<void> {
   const b = { page: 0, x: 0.1, y: 0.1, ...signBox };
   await must(pp, '補包租契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
-      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, contractDate: taipeiDate(0) },
+      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, contractDate: taipeiDate(0), terms: { partyB: { representative: '王代表' } } },
       signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...b },
@@ -462,6 +462,7 @@ test('包租', async ({ browser }) => {
       { path: ['deposit'], value: 60000 },
       { path: ['payDay'], value: 5 },
       { path: ['contractDate'], value: taipeiDate(0) },
+      { path: ['terms', 'partyB', 'representative'], value: '王代表' },
       STATUS_ANNEX,
     ]), { shot: true, timeoutMs: 240_000 });
     // 包租的交付日是選填（DraftFields 的 review 區，spec.ts 第 599 到 610 行），先記錄，再指派：指派存檔把業者與租賃住宅管理人員帶入合約欄位
@@ -572,6 +573,7 @@ test('轉租', async ({ browser }) => {
       { path: ['payDay'], value: 5 },
       { path: ['terms', 'scope'], value: 'whole' },
       { path: ['terms', 'partyB', 'mailingAddress'], value: '台北市士林區某路 3 號' },
+      { path: ['terms', 'partyA', 'representative'], value: '王代表' },
       STATUS_ANNEX,
     ]), { shot: true, timeoutMs: 240_000 });
     await b.step('草稿：指派執業人員，選完並存好', 'screen', () => pickAll(pp), { shot: true, timeoutMs: 240_000 });

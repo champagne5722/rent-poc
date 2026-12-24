@@ -113,7 +113,7 @@ async function seedMasterLease(browser: Browser, owner: Actor, practice: Practic
   const box = { page: 0, x: 0.1, y: 0.1, ...signBox };
   await must(pp, '補包租契約欄位', 'PUT', `/api/contracts/${contractId}`, {
     data: {
-      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...annexes, contractDate: taipeiDate(0) },
+      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...annexes, contractDate: taipeiDate(0), terms: { partyB: { representative: '王代表' } } },
       signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
@@ -147,7 +147,7 @@ async function seedConsentLink(browser: Browser, owner: Actor, practice: Practic
     data: {
       fields: {
         tenantName: '李小姐', tenantEmail: `sub-tenant-${uniqueSuffix()}@example.com`, startDate: taipeiDate(1), endDate: taipeiDate(365), rent: 20000, deposit: 40000, payDay: 5,
-        terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } },
+        terms: { scope: 'whole', partyA: { representative: '王代表' }, partyB: { mailingAddress: '台北市士林區某路 3 號' } },
         statusAnnex: { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const })) },
       },
     },
