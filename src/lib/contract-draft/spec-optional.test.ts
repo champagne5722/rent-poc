@@ -56,11 +56,10 @@ describe('委託管理的電子通知與審閱日數', () => {
     const f = byPath(draft('management'), 'managementTerms.reviewDays');
     expect(f).toMatchObject({ kind: 'number', min: 3, optional: true });
   });
-  it('委託人與受託人各自同意電子郵件與站內通知，共 4 個選填勾選', () => {
-    for (const who of ['mandator', 'mandatary']) {
-      for (const way of ['email', 'platform']) {
-        expect(byPath(draft('management'), `managementTerms.electronicNotice.${who}.${way}`)).toMatchObject({ kind: 'check', optional: true });
-      }
+  it('業者只勾受託人的電子郵件與站內通知，共 2 個選填勾選；委託人的部分由委託人本人選（#1321）', () => {
+    for (const way of ['email', 'platform']) {
+      expect(byPath(draft('management'), `managementTerms.electronicNotice.mandatary.${way}`)).toMatchObject({ kind: 'check', optional: true });
+      expect(byPath(draft('management'), `managementTerms.electronicNotice.mandator.${way}`)).toBeUndefined();
     }
   });
   it('審閱日數不到 3 日的缺項連到審閱日數欄位', () => {
@@ -126,7 +125,7 @@ describe('存檔內容（自動存草稿、重新整理不遺失）', () => {
     const l = draft('lease');
     expect(draftPayload(buildDraftSpec(l, null), l.fields as unknown as Record<string, unknown>)).toHaveProperty('equipmentAnnex');
     const m = draft('management');
-    const fields = setAt(m.fields as unknown as Record<string, unknown>, ['managementTerms', 'electronicNotice', 'mandator', 'email'], true);
-    expect(draftPayload(buildDraftSpec(m, null), fields).managementTerms).toMatchObject({ electronicNotice: { mandator: { email: true } } });
+    const fields = setAt(m.fields as unknown as Record<string, unknown>, ['managementTerms', 'electronicNotice', 'mandatary', 'email'], true);
+    expect(draftPayload(buildDraftSpec(m, null), fields).managementTerms).toMatchObject({ electronicNotice: { mandatary: { email: true } } });
   });
 });

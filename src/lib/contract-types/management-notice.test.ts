@@ -23,8 +23,8 @@ function draftV3(): ManagementContractFields {
 }
 
 describe('委託管理合約：範本 v3 的必填檢核', () => {
-  it('新建立的草稿綁最新範本（v4 起標題改名，v5 起標示與現況確認書不留空白）', () => {
-    expect(draftV3().templateVersion).toBe(5);
+  it('新建立的草稿綁最新範本（v4 起標題改名，v5 起標示與現況確認書不留空白，v6 起委託人的電子通知只印本人的選擇）', () => {
+    expect(draftV3().templateVersion).toBe(6);
   });
 
   it('wizard 的檢核只看舊欄位：公告欄位還沒填不擋第②步', () => {

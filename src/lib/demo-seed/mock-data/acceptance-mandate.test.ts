@@ -70,6 +70,16 @@ const asOwner = async <T,>(caseId: string, fn: Parameters<typeof withCaseMemberT
   withCaseMemberTx({ kind: 'party', userId: 'seed-test', partyId: await ownerPartyId(), requestId: 't' }, { caseId, action: 'repair.manage' }, fn);
 
 describe('驗收專用的委託案件（#1188）', () => {
+  it('委託管理合約的電子通知同意由委託人本人選（#1321）：選的人是案件的委託人，業者沒有代選', async () => {
+    const rows = await inHost<{ choice: Record<string, unknown> | null; mandator: string }>(
+      `SELECT c.fields #> '{managementTerms,electronicNotice,mandator}' AS choice, m.party_id AS mandator
+         FROM org.contracts c JOIN org.case_members m ON m.org_id = c.org_id AND m.case_id = c.case_id AND m.relation = 'mandator'
+        WHERE c.org_id = current_setting('app.org_id', true) AND c.contract_type = 'management' AND c.status = 'completed'`,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.choice).toMatchObject({ email: true, platform: true, textVersion: 1, partyId: row.mandator });
+  });
+
   it('第一次建出資料，沒有做不到的項目；第二次執行不新增任何資料', () => {
     expect(first.some((s) => s.result === 'created')).toBe(true);
     expect(first.filter((s) => s.result === 'blocked')).toEqual([]);

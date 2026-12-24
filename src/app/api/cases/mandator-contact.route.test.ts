@@ -5,7 +5,10 @@ import { roster, row } from '@/lib/ownership/outcome-cases';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import { MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { POST as createContract } from '../contracts/route';
+import { PUT as putContract } from '../contracts/[id]/route';
+import { POST as remindMandator } from '../contracts/[id]/mandator-reminder/route';
 import { GET as getMandatorContact, PUT as putMandatorContact } from './[id]/mandator-contact/route';
 
 // 委託人自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二，公告應記載事項第 15 點）。
@@ -76,7 +79,7 @@ describe('委託人寫自己的三個欄位', () => {
     asOwner(WANG);
     const res = await putMandatorContact(jsonReq('PUT', CONTACT), ids(mine.caseId));
     expect(res.status).toBe(200);
-    expect((await json(res)).data).toEqual({ contactFilled: true, editable: true, contact: CONTACT });
+    expect((await json(res)).data).toEqual({ contactFilled: true, editable: true, contact: CONTACT, notice: { applicable: true, choice: null } });
     const after = await contractFields(mine.contractId);
     const { mandatorContact, ...restAfter } = after;
     const { mandatorContact: previous, ...restBefore } = before;
@@ -122,7 +125,7 @@ describe('委託人寫自己的三個欄位', () => {
     const { mine } = await setupBoth();
     asOwner(WANG);
     const empty = await getMandatorContact(jsonReq('GET'), ids(mine.caseId));
-    expect((await json(empty)).data).toEqual({ contactFilled: false, editable: true, contact: { registeredAddress: '', mailingAddress: '', phone: '' } });
+    expect((await json(empty)).data).toEqual({ contactFilled: false, editable: true, contact: { registeredAddress: '', mailingAddress: '', phone: '' }, notice: { applicable: true, choice: null } });
     await putMandatorContact(jsonReq('PUT', CONTACT), ids(mine.caseId));
     expect((await json(await getMandatorContact(jsonReq('GET'), ids(mine.caseId)))).data).toMatchObject({ contactFilled: true, contact: CONTACT });
   });
@@ -221,5 +224,112 @@ describe('只在草稿時能寫', () => {
     expect(res.status).toBe(409);
     expect((await json(res)).code).toBe('not_draft');
     expect(await contractFields(mine.contractId)).toEqual(before);
+  });
+});
+
+// 電子通知的同意（#1321）：委託人本人在同一張卡和聯絡資料一起選。業者寫不進去，直接寫資料庫也一樣。
+describe('委託人選電子通知的同意', () => {
+  const NOTICE = { email: true, platform: false, textVersion: MANDATOR_NOTICE_TEXT_VERSION };
+  const mandatorOf = async (contractId: string) =>
+    ((await contractFields(contractId)) as { managementTerms?: { electronicNotice?: { mandator?: Record<string, unknown> } } }).managementTerms?.electronicNotice?.mandator;
+
+  it('和聯絡資料一起存：記錄選的人、時間與文字版本，畫面讀回選擇', async () => {
+    const { mine } = await setupBoth();
+    asOwner(WANG);
+    const empty = (await json(await getMandatorContact(jsonReq('GET'), ids(mine.caseId)))).data;
+    expect(empty.notice).toEqual({ applicable: true, choice: null });
+    const res = await putMandatorContact(jsonReq('PUT', { ...CONTACT, electronicNotice: { ...NOTICE, partyId: STRANGER, chosenAt: '1999-01-01T00:00:00Z' } }), ids(mine.caseId));
+    expect(res.status).toBe(200);
+    const stored = await mandatorOf(mine.contractId);
+    expect(stored).toMatchObject({ email: true, platform: false, textVersion: MANDATOR_NOTICE_TEXT_VERSION, partyId: WANG });
+    expect(stored?.chosenAt).not.toContain('1999');
+    expect((await json(res)).data.notice).toEqual({ applicable: true, choice: { email: true, platform: false, chosenAt: stored?.chosenAt } });
+  });
+
+  it('沒改選擇時再存一次，不重寫選擇的時間', async () => {
+    const { mine } = await setupBoth();
+    asOwner(WANG);
+    await putMandatorContact(jsonReq('PUT', { ...CONTACT, electronicNotice: NOTICE }), ids(mine.caseId));
+    const first = await mandatorOf(mine.contractId);
+    await putMandatorContact(jsonReq('PUT', { ...CONTACT, phone: '0911-111-111', electronicNotice: NOTICE }), ids(mine.caseId));
+    expect(await mandatorOf(mine.contractId)).toEqual(first);
+  });
+
+  it.each([
+    ['少選一項', { email: true, textVersion: MANDATOR_NOTICE_TEXT_VERSION }, 400, 'notice_choice_required'],
+    ['文字版本過期', { email: true, platform: true, textVersion: MANDATOR_NOTICE_TEXT_VERSION + 1 }, 409, 'notice_stale'],
+  ])('選擇不合格（%s）：什麼都不寫', async (_name, electronicNotice, status, code) => {
+    const { mine } = await setupBoth();
+    const before = await contractFields(mine.contractId);
+    asOwner(WANG);
+    const res = await putMandatorContact(jsonReq('PUT', { ...CONTACT, electronicNotice }), ids(mine.caseId));
+    expect(res.status).toBe(status);
+    expect((await json(res)).code).toBe(code);
+    expect(await contractFields(mine.contractId)).toEqual(before);
+  });
+
+  it('業者存草稿帶了委託人的選擇：丟掉，委託人本人選的不變', async () => {
+    const { mine } = await setupBoth();
+    asOwner(WANG);
+    await putMandatorContact(jsonReq('PUT', { ...CONTACT, electronicNotice: NOTICE }), ids(mine.caseId));
+    const chosen = await mandatorOf(mine.contractId);
+    asPractice();
+    const forged = { fields: { managementTerms: { electronicNotice: { mandator: { email: false, platform: true, textVersion: 1, partyId: WANG, chosenAt: '2026-01-01T00:00:00Z' }, mandatary: { email: true, platform: true } } } } };
+    expect((await putContract(jsonReq('PUT', forged), ids(mine.contractId))).status).toBe(200);
+    expect(await mandatorOf(mine.contractId)).toEqual(chosen);
+  });
+
+  it('業者直接寫資料庫也寫不進去（觸發器，42501）', async () => {
+    const { mine } = await setupBoth();
+    const before = await contractFields(mine.contractId);
+    await expect(
+      withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) =>
+        tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{managementTerms}', $2::jsonb) WHERE id = $1`, [mine.contractId, JSON.stringify({ electronicNotice: { mandator: NOTICE } })]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+    expect(await contractFields(mine.contractId)).toEqual(before);
+  });
+
+  it('委託人選完改了契約內容：已記錄的交付日清空', async () => {
+    const { mine } = await setupBoth();
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = (now() AT TIME ZONE 'Asia/Taipei')::date WHERE id = $1`, [mine.contractId]));
+    asOwner(WANG);
+    await putMandatorContact(jsonReq('PUT', { ...CONTACT, electronicNotice: NOTICE }), ids(mine.caseId));
+    const delivered = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<{ d: string | null }>('SELECT review_delivered_on AS d FROM org.contracts WHERE id = $1', [mine.contractId])).rows[0].d);
+    expect(delivered).toBeNull();
+  });
+});
+
+// 業者再請委託人處理（#1321）：草稿頁的「通知委託人」。通知寫進屋主組織，屋主讀過還沒處理才再寫一則。
+describe('業者通知委託人處理', () => {
+  const NOTICE = { email: false, platform: false, textVersion: MANDATOR_NOTICE_TEXT_VERSION };
+  const remind = (contractId: string) => remindMandator(jsonReq('POST'), ids(contractId));
+  const ownerNotices = (caseId: string) =>
+    withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG }, async (tx) => (await tx.query<{ kind: string }>('SELECT kind FROM org.notifications WHERE link_path = $1 ORDER BY id', [`/owner/cases/${caseId}`])).rows.map((r) => r.kind));
+
+  it('委託人讀過還沒處理：再通知一次；還沒讀不重複；處理完回不用通知', async () => {
+    const { mine } = await setupBoth();
+    asPractice();
+    // 建立草稿時已通知一次，屋主還沒讀
+    expect((await json(await remind(mine.contractId))).data).toEqual({ outcome: 'already_notified' });
+    await withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG }, (tx) => tx.query(`UPDATE org.notifications SET read_at = now(), read_by_party_id = $1`, [WANG]));
+    const res = await remind(mine.contractId);
+    expect(res.status).toBe(200);
+    expect((await json(res)).data).toEqual({ outcome: 'notified' });
+    expect(await ownerNotices(mine.caseId)).toEqual(['mandate.fill_contact', 'mandate.fill_contact_again']);
+
+    asOwner(WANG);
+    await putMandatorContact(jsonReq('PUT', { ...CONTACT, electronicNotice: NOTICE }), ids(mine.caseId));
+    asPractice();
+    expect((await json(await remind(mine.contractId))).data).toEqual({ outcome: 'not_needed' });
+  });
+
+  it('不是業者（委託人、別的屋主）或不存在的合約：404，不寫通知', async () => {
+    const { mine } = await setupBoth();
+    asOwner(WANG);
+    expect((await remind(mine.contractId)).status).toBe(404);
+    asPractice();
+    expect((await remind(newUlid())).status).toBe(404);
+    expect(await ownerNotices(mine.caseId)).toEqual(['mandate.fill_contact']);
   });
 });

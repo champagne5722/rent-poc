@@ -347,10 +347,29 @@ test('委託管理', async ({ browser }) => {
       contractId = await submitCreate(pp, '委託管理案件');
     }, { shot: true });
     const caseId = await caseOfContract(pp, contractId);
-    await b.step('備委託人聯絡資料：屋主填寫', 'api', () => must(owner.page, '委託人填聯絡資料', 'PUT', `/api/cases/${caseId}/mandator-contact`, {
-      data: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' },
-    }), { gap: '委託人自己填的聯絡資料（屋主端畫面，不在草稿四步內，沒有驗證）' });
+    // 委託人本人在自己的案件頁填聯絡資料、選電子通知的同意（#1321）：業者不能代選，所以走屋主的畫面
+    await b.step('委託人：在自己的案件頁填聯絡資料，選是否同意以電子方式收受通知', 'screen', async () => {
+      const op = on(owner.page);
+      await op.goto(`/owner/cases/${caseId}`);
+      const card = op.getByText('委託人資料', { exact: true }).locator('xpath=ancestor::div[contains(@class,"ant-card")][1]');
+      await expect(card, '委託人資料卡出現').toBeVisible({ timeout: 30_000 });
+      await card.getByLabel('戶籍地址').fill('台北市中正區某路 1 號');
+      await card.getByLabel('通訊地址').fill('台北市中正區某路 2 號');
+      await card.getByLabel('聯絡電話').fill('0912-345-678');
+      await card.getByRole('radiogroup', { name: '以契約記載的電子郵件信箱收受通知' }).getByLabel('同意', { exact: true }).check();
+      await card.getByRole('radiogroup', { name: '以平台的站內通知收受通知' }).getByLabel('不同意', { exact: true }).check();
+      await card.getByRole('button', { name: /儲\s?存/ }).click();
+      await expect(card.getByRole('status'), '存檔後顯示已儲存').toHaveText('已儲存', { timeout: 30_000 });
+    }, { shot: true, shotId: 'management-mandator-notice-owner' });
+    on(pp);
     await b.step('草稿：進入續編頁', 'screen', () => openEditor(pp, contractId), { shot: true });
+    await b.step('草稿：業者看到委託人的選擇與時間，不能改', 'screen', async () => {
+      const readout = pp.getByRole('region', { name: '委託人填寫的資料' });
+      await expect(readout.getByText('電子郵件信箱：同意；平台站內通知：不同意'), '業者看到委託人的選擇').toBeVisible({ timeout: 30_000 });
+      await expect(readout.getByText('委託人選擇的時間'), '業者看到選擇的時間').toBeVisible();
+      await expect(pp.locator('[id^="f-managementTerms-electronicNotice-mandator"]'), '業者沒有委託人的勾選框').toHaveCount(0);
+      await readout.scrollIntoViewIfNeeded();
+    }, { shot: true, shotId: 'management-mandator-notice-practice' });
     await b.step('草稿：選線上簽署', 'screen', () => chooseOnline(pp, { reviewRequired: true }), { shot: true });
     await b.step('草稿：填契約欄位', 'screen', fieldsStep('management', pp, async () => [
       { path: ['termStart'], value: taipeiDate(0) },

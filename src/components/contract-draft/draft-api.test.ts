@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { fetchPractitioners, savePractitioners, fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchPractitioners, savePractitioners, fetchDraftReadback, fetchSendCheck, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod, remindMandator } from './draft-api';
 
 // 草稿續編打既有 API 的請求（#949）。檢查全在 API，這裡只確認送出的內容與錯誤換成一句話。
 
@@ -166,5 +166,19 @@ describe('執業人員的指派（#1282）', () => {
   it('指派之後讀回合約欄位與交付日（同一支讀回）', async () => {
     const readback = await fetchDraftReadback('C1', vi.fn().mockResolvedValue(ok({ data: { review_delivered_on: null, fields: { landlordName: '王' } } })));
     expect(readback).toEqual({ reviewDeliveredOn: null, changedAfterDeliveryOn: null, tenantEmail: undefined, fields: { landlordName: '王' } });
+  });
+});
+
+describe('remindMandator（#1321）', () => {
+  it('POST /api/contracts/[id]/mandator-reminder，結果換成給業者看的一句話', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok({ data: { outcome: 'notified' } }));
+    expect(await remindMandator('C1', fetcher)).toEqual({ ok: true, message: '已通知委託人' });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/mandator-reminder', expect.objectContaining({ method: 'POST' }));
+    expect(await remindMandator('C1', vi.fn().mockResolvedValue(ok({ data: { outcome: 'already_notified' } })))).toEqual({ ok: true, message: '委託人還沒讀上一則通知，這次不重複通知' });
+    expect(await remindMandator('C1', vi.fn().mockResolvedValue(ok({ data: { outcome: 'not_needed' } })))).toEqual({ ok: true, message: '委託人已經處理完，不用再通知' });
+  });
+  it('失敗與網路失敗：說明沒有通知', async () => {
+    expect(await remindMandator('C1', vi.fn().mockResolvedValue(fail('合約不存在')))).toEqual({ ok: false, message: '合約不存在' });
+    expect(await remindMandator('C1', vi.fn().mockRejectedValue(new Error('x')))).toEqual({ ok: false, message: '網路連線失敗，還沒有通知委託人' });
   });
 });

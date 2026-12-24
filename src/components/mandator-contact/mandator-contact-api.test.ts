@@ -2,12 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MANDATOR_CONTACT_TEXT, mandatorContactSaveErrorText } from '@/lib/labels/mandator-contact-labels';
 import { MANDATOR_CONTACT_MESSAGES } from '@/lib/mandator-contact-rules';
+import { MANDATOR_NOTICE_MESSAGES, MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { getMandatorContact, putMandatorContact } from './mandator-contact-api';
 
 // 委託人資料 API 的呼叫與錯誤文字對照（MIL-212 畫面段乙）。
 
 const CASE_ID = '01HZ0000000000000000000001';
-const VIEW = { contactFilled: true, editable: true, contact: { registeredAddress: '甲地址', mailingAddress: '乙地址', phone: '0912-345-678' } };
+const VIEW = { contactFilled: true, editable: true, contact: { registeredAddress: '甲地址', mailingAddress: '乙地址', phone: '0912-345-678' }, notice: { applicable: false, choice: null } };
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -41,6 +42,19 @@ describe('API 呼叫', () => {
     expect(init.method).toBe('PUT');
     expect(JSON.parse(init.body as string)).toEqual(VIEW.contact);
     expect(result).toEqual({ ok: true, data: VIEW });
+  });
+
+  it('存檔帶電子通知的選擇（#1321）：本文多一個 electronicNotice，附現行的文字版本', async () => {
+    const fn = mockFetch(200, { data: VIEW });
+    await putMandatorContact(CASE_ID, { ...VIEW.contact }, { email: true, platform: false });
+    const [, init] = fn.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ ...VIEW.contact, electronicNotice: { email: true, platform: false, textVersion: MANDATOR_NOTICE_TEXT_VERSION } });
+  });
+
+  it('存檔：409 notice_stale 回請重新整理的說明', async () => {
+    mockFetch(409, { error: 'x', code: 'notice_stale' });
+    const result = await putMandatorContact(CASE_ID, { ...VIEW.contact }, { email: true, platform: true });
+    expect(result).toMatchObject({ ok: false, status: 409, message: MANDATOR_NOTICE_MESSAGES.stale });
   });
 
   it('存檔：409 not_draft 回固定說明', async () => {

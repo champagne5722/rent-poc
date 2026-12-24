@@ -5,16 +5,18 @@ import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
 import { MANDATOR_CONTACT_FIELD_LABELS, MANDATOR_CONTACT_TEXT } from '@/lib/labels/mandator-contact-labels';
 import { MANDATOR_CONTACT_REVIEW_NOTE } from '@/lib/labels/review-period-labels';
+import { MANDATOR_NOTICE_TEXT } from '@/lib/mandator-notice-choice';
 import type { MandatorContactView } from '@/lib/mandator-contact-rules';
 import { MandatorContactPanelBody, type Feedback, type PanelLoad } from './MandatorContactPanel';
 
 // 委託人資料卡的畫面（MIL-212 畫面段乙）：能填、已填、唯讀、讀不到不顯示、存檔回饋。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面文字。API 呼叫在 mandator-contact-api.test.ts。
 
-const EMPTY: MandatorContactView = { contactFilled: false, editable: true, contact: { registeredAddress: '', mailingAddress: '', phone: '' } };
+const EMPTY: MandatorContactView = { contactFilled: false, editable: true, contact: { registeredAddress: '', mailingAddress: '', phone: '' }, notice: { applicable: true, choice: null } };
 const FILLED: MandatorContactView = {
   contactFilled: true,
   editable: true,
+  notice: { applicable: true, choice: { email: true, platform: false, chosenAt: '2026-12-24T02:30:00.000Z' } },
   contact: { registeredAddress: '台北市中正區仁愛路一段 1 號', mailingAddress: '新北市板橋區文化路一段 2 號', phone: '0912-345-678' },
 };
 
@@ -70,7 +72,7 @@ describe('委託人資料卡', () => {
   it('合約已送出簽署：唯讀顯示現值，沒有輸入框與儲存按鈕', () => {
     const html = render({ status: 'ready', view: { ...FILLED, editable: false } });
     expect(html).toContain(FILLED.contact.phone);
-    expect(html).toContain(MANDATOR_CONTACT_TEXT.readOnlyNote);
+    expect(html).toContain(MANDATOR_CONTACT_TEXT.readOnlyNoteWithNotice);
     expect(html).not.toContain(MANDATOR_CONTACT_REVIEW_NOTE);
     expect(html).not.toContain('<textarea');
     expect(html).not.toContain('type="submit"');
@@ -92,5 +94,41 @@ describe('委託人資料卡', () => {
     const html = render({ status: 'ready', view: FILLED }, { kind: 'error', message: MANDATOR_CONTACT_TEXT.saveFailed });
     expect(html).toContain(MANDATOR_CONTACT_TEXT.saveFailed);
     expect(html).toContain(FILLED.contact.phone);
+  });
+
+  describe('電子通知的同意（#1321）', () => {
+    it('能填時：兩項各有同意與不同意可選，說明寫在選項之前，必填', () => {
+      const html = render({ status: 'ready', view: EMPTY });
+      expect(html).toContain(MANDATOR_NOTICE_TEXT.title);
+      expect(html).toContain(MANDATOR_NOTICE_TEXT.intro);
+      expect(html).toContain(MANDATOR_NOTICE_TEXT.email);
+      expect(html).toContain(MANDATOR_NOTICE_TEXT.platform);
+      expect(html.match(/type="radio"/g)).toHaveLength(4);
+      // 還沒選：沒有預先選好的選項
+      expect(html).not.toMatch(/type="radio"[^>]*checked/);
+      expect(html.indexOf(MANDATOR_NOTICE_TEXT.title)).toBeLessThan(html.indexOf('type="submit"'));
+    });
+
+    it('選過：帶入選擇', () => {
+      const html = render({ status: 'ready', view: FILLED });
+      expect(html.match(/type="radio"[^>]*checked|checked[^>]*type="radio"/g)).toHaveLength(2);
+    });
+
+    it('唯讀：顯示選擇與選擇時間，沒有選項', () => {
+      const html = render({ status: 'ready', view: { ...FILLED, editable: false } });
+      expect(html).toContain(MANDATOR_NOTICE_TEXT.email);
+      expect(html).toContain(MANDATOR_NOTICE_TEXT.agree);
+      expect(html).toContain(MANDATOR_NOTICE_TEXT.chosenAt);
+      expect(html).not.toContain('type="radio"');
+    });
+
+    it('三項填了、還沒選：標籤是尚未填寫', () => {
+      expect(render({ status: 'ready', view: { ...FILLED, notice: { applicable: true, choice: null } } })).toContain(MANDATOR_CONTACT_TEXT.unfilledTag);
+    });
+
+    it('這份合約不問（代辦帳號、舊範本）：不顯示這一題', () => {
+      const html = render({ status: 'ready', view: { ...EMPTY, notice: { applicable: false, choice: null } } });
+      expect(html).not.toContain(MANDATOR_NOTICE_TEXT.title);
+    });
   });
 });

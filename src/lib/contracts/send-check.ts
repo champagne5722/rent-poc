@@ -4,7 +4,8 @@ import { caseTermAvailable, isBrokeredCase } from '../case-store';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
-import { MANDATOR_CONTACT_LABELS } from '../management-notice-fields';
+import { MANDATOR_PENDING_LABELS, mandatorPendingMessage } from '../management-notice-fields';
+import { withoutUnrecordedMandatorTicks } from '../mandator-notice-choice';
 import type { MandateItem } from '../mandate-schedule';
 import { getMandateItems } from '../mandate-schedule/repository';
 import { usesConditionAnnex } from '../master-lease-clauses';
@@ -18,7 +19,7 @@ import { isCalendarDate } from '../review-period';
 import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
 import type { SigningMethod } from '../signing-module/provider';
 import { statusAnnexPageMap } from '../status-annex/server';
-import type { Contract, ContractFields } from '../types';
+import type { Contract, ContractFields, ManagementContractFields } from '../types';
 import { getContractCaseId } from './repository';
 import { withCorrectedTenantEmail } from './tenant-email';
 
@@ -138,7 +139,9 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
 
 /** 送簽前重新帶入的欄位：平台的欄位（業者與執業人員的登記資料），與乙方在案件更正過的 email（#1268）。送簽 API 與唯讀的檢查共用。 */
 export async function refreshFieldsForSend(tx: OrgTx, contract: Contract): Promise<ContractFields> {
-  return refreshPracticeFields(tx, contract, (await withCorrectedTenantEmail(tx, contract)).fields);
+  const fields = await refreshPracticeFields(tx, contract, (await withCorrectedTenantEmail(tx, contract)).fields);
+  // 舊草稿裡業者代勾的委託人電子通知同意不印進契約（#1321）。拿掉後內容有變，交付日照現在的規則清空
+  return contract.contract_type === 'management' ? withoutUnrecordedMandatorTicks(fields as ManagementContractFields) : fields;
 }
 
 /**
@@ -152,16 +155,19 @@ export async function contractAsSent(tx: OrgTx, contract: Contract): Promise<Con
   return { ...contract, fields, review_delivered_on: null } as Contract;
 }
 
-/** 欄位缺漏：一個欄位一項原因。委託人的聯絡資料只由委託人自己填，另給原因碼，畫面提示「請委託人填寫」（MIL-212 資料段二）。 */
+/**
+ * 欄位缺漏：一個欄位一項原因。委託人的聯絡資料只由委託人自己填，另給原因碼，畫面提示「請委託人填寫」（MIL-212 資料段二）。
+ * 電子通知的同意也只由委託人本人選，同一個原因碼，說明寫「正在等委託人選擇」（#1321）。
+ */
 function fieldsBlock(contract: Contract, missing: string[]): SendBlock {
-  const mandator = (label: string) => contract.contract_type === 'management' && MANDATOR_CONTACT_LABELS.includes(label);
+  const mandator = (label: string) => contract.contract_type === 'management' && MANDATOR_PENDING_LABELS.includes(label);
   const needsMandator = missing.some(mandator);
   return refusedBlock(
     400,
     `請先完成欄位：${missing.join('、')}`,
     needsMandator ? 'mandator_contact_required' : 'fields_missing',
     missing.map((label) =>
-      mandator(label) ? { code: 'mandator_contact_required', message: `${label}還沒填，請委託人填寫`, field: label } : { code: 'fields_missing', message: `${label}還沒填`, field: label },
+      mandator(label) ? { code: 'mandator_contact_required', message: mandatorPendingMessage(label), field: label } : { code: 'fields_missing', message: `${label}還沒填`, field: label },
     ),
   );
 }

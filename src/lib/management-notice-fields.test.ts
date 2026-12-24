@@ -6,6 +6,7 @@ import {
   managementNoticeSendIssues,
 } from './management-notice-fields';
 import { mandateScopesForItems } from './management-notice';
+import { splitSendMissing } from './management-send-missing';
 import { NOTICE_FIELDS, NOTICE_FIELDS_V5, NOTICE_ITEMS, filledManagementAnnex } from './management-notice-fixtures';
 import type { ManagementContractFields } from './types';
 
@@ -26,6 +27,24 @@ const BARE: ManagementContractFields = {
   templateVersion: 3,
   clauses: [],
 };
+
+describe('委託人的電子通知同意（#1321）', () => {
+  const legacy = { ...NOTICE_FIELDS, managementTerms: { ...NOTICE_FIELDS.managementTerms, electronicNotice: { mandator: { email: true, platform: true }, mandatary: { email: true, platform: false } } } };
+
+  it('業者代勾的舊勾選不算委託人選過：送簽前列一項，緊接在委託人的聯絡資料之後', () => {
+    expect(managementNoticeSendIssues(legacy, NOTICE_ITEMS)).toEqual(['委託人的電子通知同意']);
+    const issues = managementNoticeSendIssues(BARE, NOTICE_ITEMS);
+    expect(issues.slice(0, 4)).toEqual(['委託人戶籍地址', '委託人通訊地址', '委託人聯絡電話', '委託人的電子通知同意']);
+  });
+
+  it('委託人是代辦帳號：不問這一題，不擋送簽', () => {
+    expect(managementNoticeSendIssues({ ...legacy, mandatorEmail: 'owner-01jtest@proxy.invalid' }, NOTICE_ITEMS)).toEqual([]);
+  });
+
+  it('同一份缺漏清單分組時，這一項歸給委託人處理', () => {
+    expect(splitSendMissing(['委託人的電子通知同意', '報酬給付日'])).toEqual({ practice: ['報酬給付日'], mandator: ['委託人的電子通知同意'] });
+  });
+});
 
 describe('送簽前的必填檢核', () => {
   it('全部欄位填完：沒有問題', () => {

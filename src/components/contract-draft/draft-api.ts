@@ -166,3 +166,19 @@ export async function fetchPractitioners(id: string, fetcher: typeof fetch = fet
     return { ok: false, message: '網路連線失敗，讀不到執業人員的候選清單' };
   }
 }
+
+const REMIND_TEXT: Record<string, string> = {
+  notified: '已通知委託人',
+  already_notified: '委託人還沒讀上一則通知，這次不重複通知',
+  not_needed: '委託人已經處理完，不用再通知',
+  proxy_owner: '委託人是代辦帳號，收不到平台的通知',
+};
+
+/** 再請委託人處理（#1321）：通知委託人填聯絡資料、選電子通知。回給業者看的一句話。 */
+export async function remindMandator(id: string, fetcher: typeof fetch = fetch): Promise<{ ok: boolean; message: string }> {
+  const sent = await send(`/api/contracts/${enc(id)}/mandator-reminder`, 'POST', {}, fetcher);
+  if (!sent) return { ok: false, message: '網路連線失敗，還沒有通知委託人' };
+  if (!sent.response.ok) return { ok: false, message: typeof sent.json.error === 'string' ? sent.json.error : '通知失敗，請再試一次' };
+  const outcome = (sent.json.data as { outcome?: string } | undefined)?.outcome ?? '';
+  return { ok: true, message: REMIND_TEXT[outcome] ?? REMIND_TEXT.notified };
+}

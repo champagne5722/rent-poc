@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { PUT as putMandatorContact } from '@/app/api/cases/[id]/mandator-contact/route';
 import { POST as createContract } from '@/app/api/contracts/route';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { deriveMandatorCases, type OverviewFacts } from '@/lib/owner-overview';
 import { getRequestMandatorCaseId } from '@/lib/mandate-requests/owner-repository';
 import { readOwnerOverviewFacts } from '@/lib/owner-overview-pg-source';
@@ -88,10 +89,17 @@ describe('屋主是委託人', () => {
     expect(list.closed).toEqual([]);
   });
 
-  it('委託人填完三個欄位後，contactFilled 是 true，不再待填寫；地址與電話不進事實', async () => {
+  it('只填三個欄位、還沒選電子通知：仍是待填寫（#1321）', async () => {
     const mine = await mandateCase(WANG);
     asOwner(WANG);
     expect((await putMandatorContact(jsonReq('PUT', CONTACT), ids(mine.caseId))).status).toBe(200);
+    expect((await readFacts(WANG)).mandatorCases[0].contactFilled).toBe(false);
+  });
+
+  it('委託人填完三個欄位、選了電子通知後，contactFilled 是 true，不再待填寫；地址與電話不進事實', async () => {
+    const mine = await mandateCase(WANG);
+    asOwner(WANG);
+    expect((await putMandatorContact(jsonReq('PUT', { ...CONTACT, electronicNotice: { email: true, platform: true, textVersion: MANDATOR_NOTICE_TEXT_VERSION } }), ids(mine.caseId))).status).toBe(200);
     const facts = await readFacts(WANG);
     expect(facts.mandatorCases[0]).toMatchObject({ caseId: mine.caseId, contactFilled: true });
     expect(deriveMandatorCases(facts).current[0].pendingFill).toBe(false);
