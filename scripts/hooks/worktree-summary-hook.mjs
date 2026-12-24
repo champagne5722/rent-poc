@@ -12,10 +12,10 @@ export const BUDGET_MS = 6000;
 
 /** 回傳一行摘要；沒有可清的東西時回傳空字串。出錯時丟出例外（由 runHook 接住）。 */
 export function buildSummary(deps = {}, budgetMs = BUDGET_MS) {
-  const data = collect(deps, { quick: true, onlyWorktrees: true, deadline: Date.now() + budgetMs });
+  const data = collect(deps, { quick: true, onlyWorktrees: true, deadline: (deps.now ?? Date.now)() + budgetMs });
   const n = data.worktrees.filter((w) => w.cleanable).length;
   if (n === 0) return '';
-  return `[工作資料夾] 有 ${n} 個工作資料夾符合清理條件（已併入 dev、乾淨、沒有行程）。程式不會自動移除。看清單：npm run worktree:list；只清自己用的：npm run worktree:clean -- <路徑>，不得清別的對話的工作資料夾。`;
+  return `[工作資料夾] 有 ${n} 個工作資料夾符合清理條件（已併入 dev、乾淨、沒有行程）。程式不會自動移除。看清單：npm run worktree:list；只清自己用的：在使用那個工作資料夾的對話結束後，從主工作目錄執行 npm run worktree:clean -- <路徑>，不得清別的對話的工作資料夾。`;
 }
 
 /** 執行掛鉤。回傳結束碼（永遠 0）。out.write 收輸出的字串。 */
