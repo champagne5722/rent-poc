@@ -14,21 +14,25 @@ const ARGS = [
   ['init', false], ['init --preset base-nova', false], ['init -y -d', false], ['create', false], ['apply abc', false], ['apply abc --only theme', false], ['apply --preset abc', false],
   ['add button --overwrite', false], ['add button -o', false], ['add button -yo', false], ['add button -oy', false], ['add button -so', false], ['add -o button', false], ['add button --overwrite --dry-run', false],
   ['add --all', false], ['add -a', false], ['add -ya', false], ['add button -sa', false], ['add --all --yes', false], ['add button --all', false],
+  ['add font-inter', false], ['add index', false], ['add theme-blue', false], ['add style', false], ['add button font-geist', false], ['add @shadcn/theme-x', false], ['add theme.json', false], ['add @a/x.json', false], ['add @acme/card', true], ['add fonts', true],
   ['add', false], ['add https://x.dev/r/a.json', false], ['add ./a.json', false], ['add button --bogus', false], ['add button -c /elsewhere', false], ['add button -c ..', false],
   ['build', false], ['migrate icons', false], ['mcp init', false], ['registry add @a', false], ['eject', false], ['diff button', false], ['preset apply abc', false], ['search --bogus', false], ['--bogus', false],
 ];
 
 /** 執行方式：[名稱, 範本（%V 換成套件寫法、%A 換成參數）, 版本寫法的表：[寫法, 本機/寫版本的預期合格] ]。 */
 const LAUNCH = [
-  ['npx', 'npx %V %A', [['shadcn', true], ['--no-install shadcn', true], ['shadcn@4.24.1', true], ['-y shadcn@4.24.1', true], ['--yes --no-install shadcn', true], ['shadcn@latest', false], ['shadcn@canary', false], ['--no-install shadcn@latest', false], ['shadcn@4', false], ['shadcn@4.25.0', false], ['shadcn@^4.24.1', false], ['shadcn-ui@latest', false], ['shadcn-ui', false]]],
-  ['npm exec', 'npm exec %V %A', [['-- shadcn', true], ['-- shadcn@4.24.1', true], ['--yes -- shadcn@latest', false], ['--package=shadcn@4.24.1 -- shadcn', true], ['--package=shadcn@latest -- shadcn', false], ['-p shadcn@4.24.1 -- shadcn', true], ['-p shadcn@next -- shadcn', false]]],
-  ['pnpm dlx', 'pnpm dlx %V %A', [['shadcn@4.24.1', true], ['shadcn@latest', false], ['shadcn', false], ['shadcn@4', false]]],
-  ['yarn dlx', 'yarn dlx %V %A', [['shadcn@4.24.1', true], ['shadcn@latest', false], ['shadcn', false]]],
-  ['bunx', 'bunx %V %A', [['shadcn@4.24.1', true], ['--bun shadcn@4.24.1', true], ['--bun shadcn@latest', false], ['shadcn@latest', false], ['shadcn', true]]],
-  ['pnpm exec', 'pnpm exec shadcn %A', [['', true]]],
-  ['yarn exec', 'yarn exec shadcn %A', [['', true]]],
-  ['bin', '%V %A', [['./node_modules/.bin/shadcn', true], ['node_modules/.bin/shadcn', true], [`${ROOT}/node_modules/.bin/shadcn`, true], ['/usr/local/bin/shadcn', false], ['shadcn', false], ['/tmp/x/node_modules/.bin/shadcn', false]]],
-  ['node', 'node %V %A', [['node_modules/shadcn/dist/index.js', true], ['/tmp/x/node_modules/shadcn/dist/index.js', false]]],
+  ['npx', 'npx %V %A', [['shadcn', true], ['--no-install shadcn', true], ['shadcn@4.24.1', true], ['-y shadcn@4.24.1', true], ['--yes shadcn@4.24.1', true], ['--yes --no-install shadcn', true], ['shadcn@latest', false], ['shadcn@canary', false], ['--no-install shadcn@latest', false], ['shadcn@4', false], ['shadcn@4.25.0', false], ['shadcn@^4.24.1', false], ['shadcn-ui@latest', false], ['shadcn-ui', false]]],
+  // 其他執行方式認出是在執行 shadcn 就擋下（訊息給 npx --no-install shadcn），不論版本與子指令
+  ['npx -p/-c', 'npx %V %A', [['-p shadcn@4.24.1 shadcn', false], ['--package=shadcn@4.24.1 shadcn', false], ['--prefix /tmp shadcn@4.24.1', false]]],
+  ['npm exec', 'npm exec %V %A', [['-- shadcn', false], ['-- shadcn@4.24.1', false], ['--package=shadcn@4.24.1 -- shadcn', false]]],
+  ['pnpm dlx', 'pnpm dlx %V %A', [['shadcn@4.24.1', false], ['shadcn@latest', false], ['shadcn', false]]],
+  ['yarn dlx', 'yarn dlx %V %A', [['shadcn@4.24.1', false], ['shadcn', false]]],
+  ['bunx', 'bunx %V %A', [['shadcn@4.24.1', false], ['--bun shadcn@4.24.1', false], ['shadcn', false]]],
+  ['pnpx', 'pnpx %V %A', [['shadcn@4.24.1', false]]],
+  ['pnpm exec', 'pnpm exec shadcn %A', [['', false]]],
+  ['yarn exec', 'yarn exec shadcn %A', [['', false]]],
+  ['bin', '%V %A', [['./node_modules/.bin/shadcn', false], ['node_modules/.bin/shadcn', false], [`${ROOT}/node_modules/.bin/shadcn`, false], ['/usr/local/bin/shadcn', false], ['shadcn', false]]],
+  ['node', 'node %V %A', [['node_modules/shadcn/dist/index.js', false], ['/tmp/x/node_modules/shadcn/dist/index.js', false]]],
 ];
 
 /** 包裝：回傳新的指令，或 null（這個指令放不進這個包裝）。transparent 為 false 的包裝一律擋下。 */
@@ -66,15 +70,13 @@ const WRAP = [
   ['find -exec', (c) => `find . -maxdepth 1 -exec ${c} \\;`, false],
 ];
 
-const IN_PROJECT = (c) => c;
-
 function* cases() {
   for (const [launcher, template, versions] of LAUNCH) {
     for (const [v, versionOk] of versions) {
       for (const [args, argsOk] of ARGS) {
         const command = template.replace('%V', v).replace('%A', args).replace(/ +/g, ' ').trim();
         for (const [wrapName, wrap, transparent] of WRAP) {
-          const wrapped = wrap(IN_PROJECT(command));
+          const wrapped = wrap(command);
           if (wrapped === null) continue;
           const expected = transparent ? (versionOk && argsOk ? 'allow' : 'block') : 'block';
           yield { launcher, wrapName, command: wrapped, expected };
@@ -149,7 +151,6 @@ test('語料：只是文字提到（echo、grep、rg、commit 訊息、gh 留言
   const handled = [];
   for (const sample of TEXT_SAMPLES) {
     for (const make of TEXT) {
-      if (/['"]/.test(sample) && false) continue;
       const command = make(sample);
       total += 1;
       const r = verdict(command);

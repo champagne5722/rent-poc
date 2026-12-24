@@ -62,7 +62,8 @@ test('驗收 3：npx、pnpm dlx、bunx、npm exec、專案內的執行檔、串�
 test('驗收 4：固定版本的 add <元件>、info、docs、search、view、--dry-run、--diff 照常可用；只是文字提到時不處理', () => {
   for (const c of ['add button', 'info', 'docs button', 'search @shadcn -q x', 'view @shadcn/button', 'add button --dry-run', 'add button --diff button.tsx']) {
     assert.equal(verdict(`npx --no-install shadcn ${c}`).kind, 'allow', c);
-    assert.equal(verdict(`pnpm dlx shadcn@4.24.1 ${c}`).kind, 'allow', c);
+    assert.equal(verdict(`npx shadcn@4.24.1 ${c}`).kind, 'allow', c);
+    assert.equal(verdict(`pnpm dlx shadcn@4.24.1 ${c}`).kind, 'block', c); // 只有 npx 有接受的分支
   }
   for (const r of rows('E')) assert.equal(run(r).kind, 'none', r[1]);
 });
@@ -125,15 +126,26 @@ test('閘門：[skip-flow] 放行一次，之後再擋', () => {
   assert.equal(second.status, 2, '放行只有一次');
 });
 
-test('閘門：固定版本的 info 放行（只留 allow 紀錄），只是文字提到的指令放行且不留 S2-11 紀錄', () => {
-  const okRun = runGate('npx --no-install shadcn info --json');
-  assert.equal(okRun.status, 0, okRun.stderr);
-  const textRun = runGate('echo "npx shadcn@latest init"');
-  assert.equal(textRun.status, 0, textRun.stderr);
-  const plain = runGate('git status');
-  assert.equal(plain.status, 0);
-  const has = (dir) => fs.readdirSync(dir).some((f) => f.endsWith('.decisions.jsonl') && fs.readFileSync(path.join(dir, f), 'utf8').includes('"check":"S2-11"'));
-  assert.equal(has(plain.logDir), false, '沒有 shadcn 的指令不留 S2-11 紀錄');
+function s211Records(dir) {
+  return fs.readdirSync(dir).filter((f) => f.endsWith('.decisions.jsonl')).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').trim().split('\n').map((l) => JSON.parse(l))).filter((l) => l.check === 'S2-11');
+}
+
+test('閘門：固定版本的 info 放行並留一筆 allow 紀錄', () => {
+  const r = runGate('npx --no-install shadcn info --json');
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(s211Records(r.logDir).map((x) => [x.action, x.reason]), [['allow', 'shadcn-allowed']]);
+});
+
+test('閘門：只是文字提到的指令放行並留一筆 text-only 紀錄', () => {
+  const r = runGate('echo "npx shadcn@latest init"');
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(s211Records(r.logDir).map((x) => [x.action, x.reason]), [['allow', 'text-only']]);
+});
+
+test('閘門：指令沒有 shadcn 時不跑 S2-11，沒有 S2-11 紀錄', () => {
+  const r = runGate('git status');
+  assert.equal(r.status, 0);
+  assert.deepEqual(s211Records(r.logDir), []);
 });
 
 test('對照表登記 S2-11 狀態 block，README 有這一列、寫明放行方式與已知漏掉的寫法', () => {
@@ -144,4 +156,33 @@ test('對照表登記 S2-11 狀態 block，README 有這一列、寫明放行方
   assert.ok(row, 'README 要有 S2-11 那一列');
   assert.match(row, /\[skip-flow\]/);
   assert.match(readme, /已知漏掉的寫法/);
+});
+
+// ---------- repo 外的例外：用真實檔案系統（真實路徑、符號連結、工作樹清單）----------
+test('repo 外的例外：真實檔案系統，符號連結指回 repo、工作樹與上層資料夾被擋下，空白專案放行', () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shadcn-outside-')));
+  const mk = (p, text = '{}') => (fs.mkdirSync(path.dirname(p), { recursive: true }), fs.writeFileSync(p, text));
+  const main = path.join(tmp, 'main');
+  const wt = path.join(tmp, 'work', 'wt');
+  mk(path.join(main, 'package.json'));
+  mk(path.join(main, '.git', 'worktrees', 'wt', 'gitdir'), `${wt}/.git\n`);
+  mk(path.join(wt, 'package.json'));
+  mk(path.join(wt, '.git'), `gitdir: ${main}/.git/worktrees/wt\n`);
+  const empty = path.join(tmp, 'empty');
+  mk(path.join(empty, 'package.json'));
+  fs.symlinkSync(main, path.join(tmp, 'link'));
+  const run = (dir, rootDir) => checkShadcn(`npx -y shadcn@4.24.1 init -c ${dir}`, { cwd: tmp, rootDir, fsx: undefined });
+  const withPin = (rootDir) => fs.writeFileSync(path.join(rootDir, 'package.json'), JSON.stringify({ devDependencies: { shadcn: '4.24.1' } }));
+  withPin(main);
+  withPin(wt);
+  for (const rootDir of [main, wt]) {
+    assert.equal(run(empty, rootDir).kind, 'allow', `空白專案（rootDir ${path.basename(rootDir)}）`);
+    assert.equal(run(path.join(tmp, 'link'), rootDir).kind, 'block', '符號連結指回 repo');
+    assert.equal(run(main, rootDir).kind, 'block', 'repo');
+    assert.equal(run(wt, rootDir).kind, 'block', '工作樹');
+    assert.equal(run(path.join(tmp, 'work'), rootDir).kind, 'block', '工作樹的上層');
+    assert.equal(run(tmp, rootDir).kind, 'block', 'repo 的上層');
+  }
+  fs.rmSync(path.join(main, '.git', 'worktrees'), { recursive: true });
+  assert.equal(run(empty, main).kind, 'block', '讀不到工作樹清單');
 });

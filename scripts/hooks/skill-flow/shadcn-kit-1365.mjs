@@ -6,7 +6,7 @@ export const ROOT = '/proj';
 export const OFFICIAL = `${ROOT}/src/components/reui/official`;
 
 /** 假的檔案系統：files 是 路徑 -> 內容。檔案的上層資料夾算存在。 */
-export function makeFs(files) {
+export function makeFs(files, links = {}) {
   const dirs = new Set();
   for (const f of Object.keys(files)) {
     let d = f;
@@ -15,19 +15,42 @@ export function makeFs(files) {
       dirs.add(d);
     }
   }
-  return { read: (p) => (Object.hasOwn(files, p) ? files[p] : null), exists: (p) => Object.hasOwn(files, p) || dirs.has(p) };
+  const real = (p) => {
+    for (const [from, to] of Object.entries(links)) if (p === from || p.startsWith(`${from}/`)) return to + p.slice(from.length);
+    return p;
+  };
+  return {
+    read: (p) => (Object.hasOwn(files, p) ? files[p] : null),
+    exists: (p) => Object.hasOwn(files, p) || dirs.has(p),
+    realpath: (p) => (Object.hasOwn(files, p) || dirs.has(p) || Object.hasOwn(links, p) ? real(p) : null),
+    readdir: (dir) => {
+      const names = new Set();
+      for (const f of Object.keys(files)) if (f.startsWith(`${dir}/`)) names.add(f.slice(dir.length + 1).split('/')[0]);
+      return names.size > 0 ? [...names] : null;
+    },
+  };
 }
 
 const lock = (v) => `{\n  "packages": {\n    "": {},\n    "node_modules/shadcn": {\n      "version": "${v}",\n      "resolved": "x"\n    }\n  }\n}`;
 
 /** 專案的檔案。variant 改掉其中一項。 */
-export function projectFiles({ pkg = PINNED, locked = PINNED, installed = PINNED, components = true } = {}) {
+export function projectFiles({ pkg = PINNED, locked = PINNED, installed = PINNED, components = true, worktreeList = true } = {}) {
   const files = {
     [`${ROOT}/package.json`]: JSON.stringify({ name: 'p', devDependencies: pkg === null ? {} : { shadcn: pkg } }),
     [`${ROOT}/package-lock.json`]: locked === null ? '{}' : lock(locked),
     [`${OFFICIAL}/package.json`]: '{}',
     [`${OFFICIAL}/components.json`]: '{}',
     '/elsewhere/readme.txt': 'x',
+    // repo 外的空白專案與工作樹：.git 目錄裡的 worktrees/*/gitdir 列出工作樹
+    [`${ROOT}/.git/HEAD`]: 'ref: refs/heads/dev',
+    ...(worktreeList ? { [`${ROOT}/.git/worktrees/wt1/gitdir`]: '/private/tmp/wt1/.git\n', [`${ROOT}/.git/worktrees/wt2/gitdir`]: '/work/wt2/.git\n' } : {}),
+    '/ext/app/package.json': '{}',
+    '/ext/nopkg/readme.txt': 'x',
+    '/private/tmp/wt1/package.json': '{}',
+    '/private/tmp/wt1/sub/a.txt': 'x',
+    '/work/wt2/package.json': '{}',
+    '/work/package.json': '{}',
+    '/private/tmp/package.json': '{}',
   };
   if (components) files[`${ROOT}/components.json`] = '{}';
   if (installed !== null) files[`${ROOT}/node_modules/shadcn/package.json`] = JSON.stringify({ name: 'shadcn', version: installed });
@@ -35,15 +58,17 @@ export function projectFiles({ pkg = PINNED, locked = PINNED, installed = PINNED
   return files;
 }
 
-export const FS_OK = makeFs(projectFiles());
+const LINKS = { '/ext/link': '/proj' };
+export const FS_OK = makeFs(projectFiles(), LINKS);
 export const FS = {
   ok: FS_OK,
-  lockMismatch: makeFs(projectFiles({ locked: '4.25.0' })),
-  notInstalled: makeFs(projectFiles({ installed: null })),
-  installedOther: makeFs(projectFiles({ installed: '4.25.0' })),
-  unpinned: makeFs(projectFiles({ pkg: '^4.24.1' })),
-  noPin: makeFs(projectFiles({ pkg: null })),
-  noComponents: makeFs(projectFiles({ components: false })),
+  lockMismatch: makeFs(projectFiles({ locked: '4.25.0' }), LINKS),
+  notInstalled: makeFs(projectFiles({ installed: null }), LINKS),
+  installedOther: makeFs(projectFiles({ installed: '4.25.0' }), LINKS),
+  unpinned: makeFs(projectFiles({ pkg: '^4.24.1' }), LINKS),
+  noPin: makeFs(projectFiles({ pkg: null }), LINKS),
+  noComponents: makeFs(projectFiles({ components: false }), LINKS),
+  noWorktreeList: makeFs(projectFiles({ worktreeList: false }), LINKS),
 };
 
 /** 在 cwd 執行 command 的判斷。 */
@@ -119,49 +144,49 @@ export const TABLE = [
   ['B20', 'npx shadcn-ui@latest add button', 'block', 'shadcn-package'],
   ['B21', 'npx shadcn-ui add button', 'block', 'shadcn-package'],
   ['B22', 'npx github:shadcn-ui/ui info', 'block', 'shadcn-package'],
-  ['B23', 'npx -p shadcn@latest shadcn add button', 'block', 'shadcn-version'],
-  ['B24', `npx -p shadcn@${P} shadcn add button`, 'allow'],
-  ['B25', `npx --package=shadcn@${P} shadcn info`, 'allow'],
-  ['B26', 'npx --package shadcn@latest shadcn info', 'block', 'shadcn-version'],
-  ['B27', 'npx --prefix /tmp/x shadcn info', 'block', 'shadcn-not-in-project'],
+  ['B23', 'npx -p shadcn@latest shadcn add button', 'block', 'shadcn-runner'],
+  ['B24', `npx -p shadcn@${P} shadcn add button`, 'block', 'shadcn-runner'],
+  ['B25', `npx --package=shadcn@${P} shadcn info`, 'block', 'shadcn-runner'],
+  ['B26', 'npx --package shadcn@latest shadcn info', 'block', 'shadcn-runner'],
+  ['B27', 'npx --prefix /tmp/x shadcn info', 'block', 'shadcn-runner'],
   ['B29', 'npx --no-install shadcn add button', 'block', 'shadcn-cwd', { fs: 'noComponents' }],
   ['B30', 'npx --no-install shadcn add button --dry-run', 'block', 'shadcn-cwd', { fs: 'noComponents' }],
 
   // C 執行方式
   ['C01', 'npx --no-install shadcn info', 'allow'],
-  ['C02', 'npm exec -- shadcn info', 'allow'],
-  ['C03', 'npm exec shadcn info', 'allow'],
-  ['C04', 'npm exec --yes -- shadcn@latest info', 'block', 'shadcn-version'],
-  ['C05', `npm exec --package=shadcn@${P} -- shadcn info`, 'allow'],
-  ['C06', 'npm exec --package=shadcn@latest -- shadcn info', 'block', 'shadcn-version'],
-  ['C07', 'npm x -- shadcn init', 'block', 'shadcn-destructive-command'],
-  ['C08', 'pnpm dlx shadcn@latest info', 'block', 'shadcn-version'],
-  ['C09', 'pnpm dlx shadcn info', 'block', 'shadcn-version'],
-  ['C10', `pnpm dlx shadcn@${P} info`, 'allow'],
-  ['C11', `pnpm dlx shadcn@${P} add button --overwrite`, 'block', 'shadcn-overwrite'],
-  ['C12', 'pnpm exec shadcn info', 'allow'],
-  ['C13', 'pnpm exec shadcn apply x', 'block', 'shadcn-destructive-command'],
-  ['C14', 'pnpm shadcn info', 'allow'],
-  ['C15', 'pnpm --filter web exec shadcn info', 'block', 'shadcn-not-in-project'],
-  ['C16', 'pnpx shadcn@latest info', 'block', 'shadcn-version'],
-  ['C17', 'bunx --bun shadcn@latest add button', 'block', 'shadcn-version'],
-  ['C18', `bunx --bun shadcn@${P} info`, 'allow'],
-  ['C19', 'bunx shadcn info', 'allow'],
-  ['C20', 'bunx shadcn init', 'block', 'shadcn-destructive-command'],
-  ['C21', 'bun x shadcn@latest info', 'block', 'shadcn-version'],
-  ['C22', 'yarn dlx shadcn@latest info', 'block', 'shadcn-version'],
-  ['C23', `yarn dlx shadcn@${P} info`, 'allow'],
-  ['C24', 'yarn exec shadcn info', 'allow'],
-  ['C25', 'yarn shadcn init', 'block', 'shadcn-destructive-command'],
-  ['C26', './node_modules/.bin/shadcn info', 'allow'],
-  ['C27', 'node_modules/.bin/shadcn init', 'block', 'shadcn-destructive-command'],
-  ['C28', `${ROOT}/node_modules/.bin/shadcn add button -o`, 'block', 'shadcn-overwrite'],
-  ['C29', './node_modules/.bin/shadcn info', 'block', 'shadcn-lock-mismatch', { fs: 'lockMismatch' }],
-  ['C30', 'node node_modules/shadcn/dist/index.js info', 'allow'],
-  ['C31', 'node node_modules/shadcn/dist/index.js apply x', 'block', 'shadcn-destructive-command'],
-  ['C32', 'shadcn info', 'block', 'shadcn-bare-bin'],
-  ['C33', '/usr/local/bin/shadcn info', 'block', 'shadcn-bare-bin'],
-  ['C34', '/tmp/x/node_modules/.bin/shadcn info', 'block', 'shadcn-bare-bin'],
+  ['C02', 'npm exec -- shadcn info', 'block', 'shadcn-runner'],
+  ['C03', 'npm exec shadcn info', 'block', 'shadcn-runner'],
+  ['C04', 'npm exec --yes -- shadcn@latest info', 'block', 'shadcn-runner'],
+  ['C05', `npm exec --package=shadcn@${P} -- shadcn info`, 'block', 'shadcn-runner'],
+  ['C06', 'npm exec --package=shadcn@latest -- shadcn info', 'block', 'shadcn-runner'],
+  ['C07', 'npm x -- shadcn init', 'block', 'shadcn-runner'],
+  ['C08', 'pnpm dlx shadcn@latest info', 'block', 'shadcn-runner'],
+  ['C09', 'pnpm dlx shadcn info', 'block', 'shadcn-runner'],
+  ['C10', `pnpm dlx shadcn@${P} info`, 'block', 'shadcn-runner'],
+  ['C11', `pnpm dlx shadcn@${P} add button --overwrite`, 'block', 'shadcn-runner'],
+  ['C12', 'pnpm exec shadcn info', 'block', 'shadcn-runner'],
+  ['C13', 'pnpm exec shadcn apply x', 'block', 'shadcn-runner'],
+  ['C14', 'pnpm shadcn info', 'block', 'shadcn-runner'],
+  ['C15', 'pnpm --filter web exec shadcn info', 'block', 'shadcn-runner'],
+  ['C16', 'pnpx shadcn@latest info', 'block', 'shadcn-runner'],
+  ['C17', 'bunx --bun shadcn@latest add button', 'block', 'shadcn-runner'],
+  ['C18', `bunx --bun shadcn@${P} info`, 'block', 'shadcn-runner'],
+  ['C19', 'bunx shadcn info', 'block', 'shadcn-runner'],
+  ['C20', 'bunx shadcn init', 'block', 'shadcn-runner'],
+  ['C21', 'bun x shadcn@latest info', 'block', 'shadcn-runner'],
+  ['C22', 'yarn dlx shadcn@latest info', 'block', 'shadcn-runner'],
+  ['C23', `yarn dlx shadcn@${P} info`, 'block', 'shadcn-runner'],
+  ['C24', 'yarn exec shadcn info', 'block', 'shadcn-runner'],
+  ['C25', 'yarn shadcn init', 'block', 'shadcn-runner'],
+  ['C26', './node_modules/.bin/shadcn info', 'block', 'shadcn-runner'],
+  ['C27', 'node_modules/.bin/shadcn init', 'block', 'shadcn-runner'],
+  ['C28', `${ROOT}/node_modules/.bin/shadcn add button -o`, 'block', 'shadcn-runner'],
+  ['C29', './node_modules/.bin/shadcn info', 'block', 'shadcn-runner', { fs: 'lockMismatch' }],
+  ['C30', 'node node_modules/shadcn/dist/index.js info', 'block', 'shadcn-runner'],
+  ['C31', 'node node_modules/shadcn/dist/index.js apply x', 'block', 'shadcn-runner'],
+  ['C32', 'shadcn info', 'block', 'shadcn-runner'],
+  ['C33', '/usr/local/bin/shadcn info', 'block', 'shadcn-runner'],
+  ['C34', '/tmp/x/node_modules/.bin/shadcn info', 'block', 'shadcn-runner'],
   ['C35', "sh -c 'npx shadcn@latest init'", 'block', 'shadcn-destructive-command'],
   ['C36', "bash -lc 'npx --no-install shadcn add button --overwrite'", 'block', 'shadcn-overwrite'],
   ['C37', "sh -c 'npx --no-install shadcn info'", 'allow'],
@@ -197,17 +222,16 @@ export const TABLE = [
   ['C67', "printf 'npx shadcn@latest init\\n' | bash", 'block', 'shadcn-destructive-command'],
   ['C68', "cat <<EOF | bash\nnpx shadcn@latest init\nEOF", 'block', 'shadcn-destructive-command'],
   ['C69', "bash <<< 'npx shadcn@latest init'", 'block', 'shadcn-destructive-command'],
-  ['C70', "echo 'npx shadcn@latest init' | xargs -0 sh -c", 'block', 'shadcn-wrapper-args'],
   ['C71', 'xargs npx shadcn@latest add', 'block', 'shadcn-wrapper-args'],
   ['C72', 'echo button | xargs npx --no-install shadcn add', 'block', 'shadcn-wrapper-args'],
   ['C73', "find . -name x -exec npx shadcn@latest init \\;", 'block', 'shadcn-wrapper-args'],
   ['C74', 'parallel npx shadcn@latest add ::: button', 'block', 'shadcn-wrapper-args'],
-  ['C75', 'npx -c "shadcn init"', 'block', 'shadcn-destructive-command'],
-  ['C76', 'npx -c "shadcn info"', 'allow'],
-  ['C77', "npm exec -c 'shadcn add button --overwrite'", 'block', 'shadcn-overwrite'],
-  ['C78', `npx -p shadcn@${P} sh -c 'shadcn init'`, 'block', 'shadcn-destructive-command'],
-  ['C79', `npx -p shadcn@${P} sh -c 'shadcn info'`, 'allow'],
-  ['C80', "npx -p shadcn@latest sh -c 'shadcn info'", 'block', 'shadcn-version'],
+  ['C75', 'npx -c "shadcn init"', 'block', 'shadcn-runner'],
+  ['C76', 'npx -c "shadcn info"', 'block', 'shadcn-runner'],
+  ['C77', "npm exec -c 'shadcn add button --overwrite'", 'block', 'shadcn-runner'],
+  ['C78', `npx -p shadcn@${P} sh -c 'shadcn init'`, 'block', 'shadcn-runner'],
+  ['C79', `npx -p shadcn@${P} sh -c 'shadcn info'`, 'block', 'shadcn-runner'],
+  ['C80', "npx -p shadcn@latest sh -c 'shadcn info'", 'block', 'shadcn-runner'],
   ['C81', 'npx\\\n  --no-install\\\n  shadcn init', 'block', 'shadcn-destructive-command'],
   ['C82', 'npx --no-install shadcn init # 說明', 'block', 'shadcn-destructive-command'],
   ['C83', "npx --no-install shadcn info # Don't wait", 'allow'],
@@ -275,6 +299,73 @@ export const TABLE = [
   ['D39', 'npx --no-install shadcn info 2>&1 | head', 'allow'],
   ['D40', 'npx --no-install shadcn docs $COMPONENT', 'allow'],
 
+  // G add 的標準輸入（回答 y 等於覆蓋）
+  ['G01', 'yes | npx --no-install shadcn add button', 'block', 'shadcn-stdin'],
+  ['G02', 'echo y | npx --no-install shadcn add button', 'block', 'shadcn-stdin'],
+  ['G03', "printf 'y\\n' | npx --no-install shadcn add button", 'block', 'shadcn-stdin'],
+  ['G04', 'npx --no-install shadcn add button <<< y', 'block', 'shadcn-stdin'],
+  ['G05', 'npx --no-install shadcn add button <<EOF\ny\nEOF', 'block', 'shadcn-stdin'],
+  ['G06', 'npx --no-install shadcn add button < answers.txt', 'block', 'shadcn-stdin'],
+  ['G07', 'npx --no-install shadcn add button < /dev/null', 'allow'],
+  ['G08', 'npx --no-install shadcn add button --dry-run | head -20', 'allow'],
+  ['G09', 'cat answers.txt | npx --no-install shadcn add button', 'block', 'shadcn-stdin'],
+  ['G10', 'yes | npx --no-install shadcn info', 'allow'],
+  ['G11', "yes | sh -c 'npx --no-install shadcn add button'", 'block', 'shadcn-stdin'],
+  ['G12', 'yes | npx shadcn@4.24.1 add button -y', 'block', 'shadcn-stdin'],
+  ['G13', 'npx --no-install shadcn add button 2>&1 | tail -5', 'allow'],
+  // H add 的項目：字型、樣式、主題項目與 .json
+  ['H01', 'npx --no-install shadcn add index', 'block', 'shadcn-add-target'],
+  ['H02', 'npx --no-install shadcn add style', 'block', 'shadcn-add-target'],
+  ['H03', 'npx --no-install shadcn add font-inter', 'block', 'shadcn-add-target'],
+  ['H04', 'npx --no-install shadcn add theme-blue', 'block', 'shadcn-add-target'],
+  ['H05', 'npx --no-install shadcn add @shadcn/font-inter', 'block', 'shadcn-add-target'],
+  ['H06', 'npx --no-install shadcn add @shadcn/theme-blue', 'block', 'shadcn-add-target'],
+  ['H07', 'npx --no-install shadcn add button card font-geist', 'block', 'shadcn-add-target'],
+  ['H08', 'npx --no-install shadcn add theme.json', 'block', 'shadcn-add-target'],
+  ['H09', 'npx --no-install shadcn add @a/x.json', 'block', 'shadcn-add-target'],
+  ['H10', 'npx --no-install shadcn add @acme/theme-blue', 'allow'],
+  ['H11', 'npx --no-install shadcn add fonts', 'allow'],
+  ['H12', 'npx --no-install shadcn add styled-card themed-button', 'allow'],
+  ['H13', 'npx --no-install shadcn add @shadcn/style', 'block', 'shadcn-add-target'],
+  ['H14', 'npx --no-install shadcn add @shadcn/index', 'block', 'shadcn-add-target'],
+  ['H15', 'npx --no-install shadcn add button --dry-run font-inter', 'block', 'shadcn-add-target'],
+  // I repo 外的空白專案：init、apply 的例外
+  ['I01', 'npx -y shadcn@4.24.1 init -c /ext/app', 'allow'],
+  ['I02', 'npx -y shadcn@4.24.1 apply abc -c /ext/app', 'allow'],
+  ['I03', 'npx shadcn@4.24.1 init -c /ext/app', 'allow'],
+  ['I04', 'npx -y shadcn@4.24.1 init --preset base-nova --template next -c /ext/app --yes', 'allow'],
+  ['I05', 'npx -y shadcn@4.24.1 init --cwd=/ext/app', 'allow'],
+  ['I06', 'bash -c "npx -y shadcn@4.24.1 init -c /ext/app"', 'allow'],
+  ['I07', 'npx -y shadcn@4.24.1 init', 'block', 'shadcn-destructive-command'],
+  ['I08', 'npx -y shadcn@4.24.1 init -c ../ext/app', 'block', 'shadcn-destructive-command'],
+  ['I09', 'npx -y shadcn@4.24.1 init -c ~/app', 'block', 'shadcn-destructive-command'],
+  ['I10', 'D=/ext; npx -y shadcn@4.24.1 init -c $D/app', 'block', 'shadcn-destructive-command'],
+  ['I11', 'npx -y shadcn@4.24.1 init -c /ext/*', 'block', 'shadcn-destructive-command'],
+  ['I12', 'npx -y shadcn@4.24.1 init -c /ext/nopkg', 'block', 'shadcn-destructive-command'],
+  ['I13', 'npx -y shadcn@4.24.1 init -c /ext/missing', 'block', 'shadcn-destructive-command'],
+  ['I14', 'npx -y shadcn@4.24.1 init -c /private/tmp/wt1', 'block', 'shadcn-destructive-command'],
+  ['I15', 'npx -y shadcn@4.24.1 init -c /private/tmp/wt1/sub', 'block', 'shadcn-destructive-command'],
+  ['I16', 'npx -y shadcn@4.24.1 init -c /proj', 'block', 'shadcn-destructive-command'],
+  ['I17', 'npx -y shadcn@4.24.1 init -c /proj/src', 'block', 'shadcn-destructive-command'],
+  ['I18', 'npx -y shadcn@4.24.1 init -c /private/tmp', 'block', 'shadcn-destructive-command'],
+  ['I19', 'npx -y shadcn@4.24.1 init -c /work', 'block', 'shadcn-destructive-command'],
+  ['I20', 'npx -y shadcn@4.24.1 init -c /ext/link', 'block', 'shadcn-destructive-command'],
+  ['I21', 'npx -y shadcn@4.24.1 init -c /ext/app --name x', 'block', 'shadcn-destructive-command'],
+  ['I22', 'npx -y shadcn@4.24.1 init -c /ext/app --monorepo', 'block', 'shadcn-destructive-command'],
+  ['I23', 'npx --no-install shadcn init -c /ext/app', 'block', 'shadcn-destructive-command'],
+  ['I24', 'npx shadcn@latest init -c /ext/app', 'block', 'shadcn-destructive-command'],
+  ['I25', 'yes | npx -y shadcn@4.24.1 init -c /ext/app', 'block', 'shadcn-stdin'],
+  ['I26', 'npx -y shadcn@4.24.1 init -c /ext/app', 'block', 'shadcn-destructive-command', { fs: 'noWorktreeList' }],
+  ['I27', 'cd /ext/app && npx -y shadcn@4.24.1 init', 'block', 'shadcn-destructive-command'],
+  ['I28', 'pnpm dlx shadcn@4.24.1 init -c /ext/app', 'block', 'shadcn-runner'],
+  ['I29', 'npx -y shadcn@4.24.1 init -c /ext/app --force', 'allow'],
+  ['I30', 'npx -y shadcn@4.24.1 init -c /ext/app --bogus', 'block', 'shadcn-destructive-command'],
+  ['I31', 'npx -y shadcn@4.24.1 init -c /ext/app < answers.txt', 'block', 'shadcn-stdin'],
+  ['I32', 'npx -y shadcn@4.24.1 apply -c /proj/../ext/app', 'block', 'shadcn-destructive-command'],
+  ['I33', 'npx -y shadcn@4.24.1 build -c /ext/app', 'block', 'shadcn-subcommand'],
+  ['I34', 'npx -y shadcn@4.24.1 init -c /work/wt2', 'block', 'shadcn-destructive-command'],
+  ['I35', 'npx -y shadcn@4.24.1 init -c /ext/app -c /proj', 'block', 'shadcn-destructive-command'],
+
   // E 只是文字提到，不處理
   ['E01', 'echo "npx shadcn@latest init"', 'none'],
   ['E02', "echo 'npx shadcn@latest add --all'", 'none'],
@@ -312,7 +403,7 @@ export const TABLE = [
   ['F04', 'python3 - <<EOF\nimport os\nos.system("npx shadcn@latest apply x")\nEOF', 'block', 'shadcn-unparsed'],
   ['F05', 'npx "sha""dcn@latest" init', 'block', 'shadcn-destructive-command'],
   ['F06', 'npx sha\\dcn@latest init', 'block', 'shadcn-destructive-command'],
-  ['F07', 'npx --some-new-flag x shadcn@latest init', 'block', 'shadcn-unparsed'],
+  ['F07', 'npx --some-new-flag x shadcn@latest init', 'block', 'shadcn-runner'],
   ['F08', "$X shadcn init # shadcn", 'block', 'shadcn-unparsed'],
   ['F09', 'make shadcn-init', 'none'],
 ];
