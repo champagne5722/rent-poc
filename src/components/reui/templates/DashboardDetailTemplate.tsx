@@ -66,7 +66,7 @@ export interface DetailItem {
 
 export type DetailBlock =
   | { kind: 'items'; items: readonly DetailItem[] }
-  | { kind: 'table'; columns: readonly { key: string; label: string }[]; rows: readonly { id: string; cells: Record<string, string>; muted?: boolean }[]; /** 沒有資料列時的一句話；不寫時整個區塊由呼叫端決定要不要放。 */ empty?: string }
+  | { kind: 'table'; columns: readonly { key: string; label: string }[]; rows: readonly { id: string; cells: Record<string, string>; muted?: boolean }[] }
   | { kind: 'pairs'; groups: readonly { id: string; pairs: readonly { label: string; value: string | readonly string[] }[] }[] }
   | { kind: 'confirm'; lines: readonly string[]; action: DetailConfirm }
   | { kind: 'text'; text: string };
@@ -210,7 +210,6 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
         </ItemGroup>
       );
     case 'table':
-      if (block.rows.length === 0) return block.empty ? <p className="text-sm text-muted-foreground">{block.empty}</p> : null;
       return (
         <Table>
           <TableHeader>
@@ -307,15 +306,16 @@ function Loading() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
       <div role="progressbar" aria-label="載入中" className="sr-only" />
-      {/* 順序和載入後相同：頁首、下一步、屬性、頁籤與分區 */}
+      {/* 順序和載入後相同：頁首、下一步、屬性（欄數同 detail-facts）、頁籤列、分區 */}
       <Skeleton className="h-8 w-1/2" />
       <Skeleton className="h-4 w-1/3" />
       <Skeleton className="h-24" />
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {['a', 'b', 'c', 'd'].map((id) => (
           <Skeleton key={id} className="h-10" />
         ))}
       </div>
+      <Skeleton className="h-8 w-1/2" />
       <Skeleton className="h-40" />
     </div>
   );

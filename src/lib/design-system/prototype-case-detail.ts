@@ -469,6 +469,6 @@ export function prototypeDocument(segment: string): PrototypeTemplateProps {
     mark: PROTOTYPE_MARK,
     shell: prototypeShell(),
     parent: back,
-    pending: { title: '合約文件頁尚未製作', description: '案件詳情確認之後，才做這一頁。', back: { label: view ? '回案件詳情' : backTo(NAV_LABEL.cases), href: back.href } },
+    pending: { title: '合約文件頁尚未製作', description: '案件詳情確認之後，才做這一頁。', back: { label: view ? '返回案件詳情' : backTo(NAV_LABEL.cases), href: back.href } },
   };
 }

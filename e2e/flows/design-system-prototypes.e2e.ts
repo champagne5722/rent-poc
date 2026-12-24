@@ -228,7 +228,7 @@ test('案件詳情：頁籤照案件狀態顯示，下一步帶到對應的頁�
   await page.getByRole('tab', { name: '概況' }).click();
   await page.getByRole('region', { name: '到簽約的文件項目' }).getByRole('link').first().click();
   await expect(page.getByText('合約文件頁尚未製作')).toBeVisible();
-  await page.getByRole('link', { name: '回案件詳情' }).click();
+  await page.getByRole('link', { name: '返回案件詳情' }).click();
   await expect(page).toHaveURL(new RegExp(`${CASES}/case-10$`));
 });
 

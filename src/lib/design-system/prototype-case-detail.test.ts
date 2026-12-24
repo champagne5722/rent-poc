@@ -136,6 +136,7 @@ describe('案件詳情原型的假資料', () => {
   it('文件代號只解碼一次；解不開時當成找不到，不拋出例外', () => {
     // 網址上原樣的一段（~ 編成 %7E）解一次就對得到
     expect(prototypeDocument('case-1%7Elease.contract').parent?.href).toBe(`${CASES_PROTOTYPE_HREF}/case-1`);
+    expect(prototypeDocument('case-1%7Elease.contract').pending?.back.label).toBe('返回案件詳情');
     // 編了兩次的代號只解一次，對不到案件
     expect(prototypeDocument('case-1%257Elease.contract').parent?.href).toBe(CASES_PROTOTYPE_HREF);
     for (const bad of ['%E0%A4%A', '%', 'case-1%7E%ZZ']) {
