@@ -118,7 +118,7 @@ test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
-  assert.equal(PAGES.length, 14);
+  assert.equal(PAGES.length, 15);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 
@@ -157,10 +157,10 @@ test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（
   assert.equal(changed.color, '#000000');
 });
 
-test('官方外框的 6 頁（#1222、#1353、#1354）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
+test('官方外框的 7 頁（#1222、#1353、#1354）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
   const official = { headerHeight: 64, titleSize: 24, titleWeight: 600, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
   assert.deepEqual(loadOfficialExpected(), official);
-  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-property-new', 'prototypes-case-new']);
+  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-case-owner-view', 'prototypes-property-new', 'prototypes-case-new']);
   const good = { headerHeight: 64, title: { inHeader: false, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
   assert.deepEqual(measureProblems(good, official), []);
   // 部署後的瀏覽器把同一個顏色回報成 lab()（ci-deploy run 51290939400）
@@ -393,6 +393,7 @@ function fakeDom(found) {
     if (selector === '[data-slot="card-content"]') return els.card ? [els.card] : [];
     if (selector === '[data-official] form [data-slot="field-label"]') return els.label ? [els.label] : [];
     if (selector === '[data-official] [data-slot="tabs-content"]') return els.tabs ? [els.tabs] : [];
+    if (selector === '[data-official] [data-slot="detail-body"]') return els.detail ? [els.detail] : [];
     if (selector === '[data-scroll-region="workspace"]') return els.workspace ? [els.workspace] : [];
     return [];
   };
@@ -531,3 +532,9 @@ test('switchLinkInteractive（#1387）：切換連結有 React 掛上的 onClick
   assert.equal(withDocument([anchor(UI.reui, { onClick: () => {} })], () => switchLinkInteractive(arg)), true);
 });
 
+// #1379：屋主看包租案件的原型只有一個頁籤，詳情版型不畫頁籤列，所以沒有分頁內容（tabs-content），內文退到工作區的 16px（PR 1430 的 CI run 51566392477）。
+// 詳情版型的分區容器（detail-body）在分頁內容之後、工作區之前。
+test('measureInBrowser（#1379）：詳情頁沒有分頁內容時，內文量分區容器，不退到工作區容器的 16px', () => {
+  assert.equal(withFakeDom({ detail: [14, 'rgb(5, 5, 5)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 14);
+  assert.equal(withFakeDom({ tabs: [15, 'rgb(3, 3, 3)'], detail: [14, 'rgb(5, 5, 5)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 15, '有分頁內容時仍量分頁內容');
+});

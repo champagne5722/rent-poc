@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { usesOfficialShell } from './official-shell';
+import { OFFICIAL_SHELL_PAGES, usesOfficialShell } from './official-shell';
 
 // 應用組合的 ReUI 版（#1222）：整頁就是 shadcn/ui 官方的 sidebar-07，後台外框（AppShell）讓出位置。
 // 只有應用組合的兩頁、而且是 ReUI 版時才讓；其他後台頁面與 Linear 版一律用後台外框。
@@ -24,8 +24,15 @@ describe('哪些頁用官方外框', () => {
   });
 
   it('展示站的其他頁與一般後台頁面，就算是 ReUI 版也用後台外框', () => {
-    for (const path of ['/settings/design-system', '/settings/design-system/templates/list', '/settings/design-system/compositions', '/settings/design-system/compositions/list/x', '/cases']) {
+    for (const path of ['/settings/design-system', '/settings/design-system/templates/list', '/settings/design-system/compositions', '/settings/design-system/compositions/list/x', '/properties']) {
       expect(usesOfficialShell(path, 'reui', 'reui'), path).toBe(false);
     }
+  });
+
+  it('登記使用官方外框的正式頁：只有登記的那一頁，不含它底下的頁，不看主題（#1392）', () => {
+    expect(OFFICIAL_SHELL_PAGES).toEqual(['/cases']);
+    for (const theme of [undefined, 'linear', 'reui']) expect(usesOfficialShell('/cases', theme, undefined), String(theme)).toBe(true);
+    // 案件詳情、合約文件等還沒換的頁照舊用後台外框
+    for (const path of ['/cases/abc', '/cases/new', '/contracts/abc', '/']) expect(usesOfficialShell(path, 'reui', 'reui'), path).toBe(false);
   });
 });

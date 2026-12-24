@@ -7,6 +7,7 @@ import { defaultStatusAnnex } from '../../src/lib/status-annex';
 import { resetCoOwnerNotice, seedCoOwnerConsent, seedInquiry, seedProperty, seedPublishedListing, seedVerifiedProperty, TWO_HALVES_ROSTER, uniqueSuffix, verifyPropertyViaApi } from '../helpers/api';
 import { acceptedRequest, addPractitioner, advanceContract, assignPractitioner, createDraft, deliverReview, managerEmploymentId, must, ownerProperty, pdfPageCount, practitionerSeat, sendContract, signBox, startOwner, startPractice, taipeiDate, type Actor, type PracticeActor } from '../helpers/business';
 import { frameViolations } from '../helpers/frame';
+import { OFFICIAL_SHELL_PARTS, officialPartProblems } from '../helpers/official-parts';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 import { clickUntil } from '../helpers/ui';
 import { waitForButtonOrReload } from '../helpers/wait-for-button';
@@ -36,6 +37,8 @@ interface Target {
   anonymous?: boolean;
   /** 後台外框：量捲動結構 */
   frame?: boolean;
+  /** 官方外框（sidebar-07）：量外框各元素的尺寸（和展示站同一份目標值）與視窗不捲動，基準是 0 */
+  official?: boolean;
   /** 等這個名稱的按鈕出現才量。給頁面載入後才出現的內容用，例如地圖的租金標籤 */
   waitForButton?: string;
   /** 等這段文字出現才量。給用測試資料組網址的頁用：開到「找不到」的頁不會有這段文字，所以量到零違規也不會被當成通過 */
@@ -70,6 +73,8 @@ interface Seeded {
 }
 
 const BACKOFFICE = { frame: true };
+/** 換成官方外觀的頁（docs/agents/ui.md 的「正式頁登記使用官方外框」）：外框是官方的 sidebar-07，不量後台外框（frame），改量官方外框的尺寸與視窗不捲動（official）。 */
+const OFFICIAL = { official: true };
 
 /** 建立一份草稿合約，回傳合約與它所屬的案件（建立合約的回應帶案件編號） */
 async function seedDraftWithCase(page: Page, propertyId: string): Promise<{ contractId: string; caseId: string }> {
@@ -166,8 +171,9 @@ const TARGETS: Target[] = [
   // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦（詢問）量
   { name: '我的待辦', path: '/', ...BACKOFFICE },
   { name: '我的待辦的摘要', path: '/', ...BACKOFFICE, openRow: /回覆詢問/ },
-  { name: '新版案件列表', path: '/cases', ...BACKOFFICE },
-  { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
+  // 案件列表換成官方外觀（#1392）：點一列直接進案件詳情，沒有側邊摘要，所以「新版案件列表的摘要」拿掉。
+  // 外框是官方的 sidebar-07，不是後台外框的浮起工作區卡片，所以不量後台外框的卡片邊距與捲軸寬度（workspace 模式）；在下面的 officialShellViolations 量官方外框的各元素尺寸，以及 official 模式的捲動結構（視窗不捲動、單一捲動區、頁首不動，e2e/helpers/frame.ts）（OFFICIAL），官方外框的尺寸另在 case-list-official.e2e.ts 以 1280 與 1440 寬量
+  { name: '新版案件列表', path: '/cases', ...OFFICIAL },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   // 共有人同意區（#1052）：用測試建立的共有物件。個資告知記在當事人上，別的測試可能已同意過，所以告知前要先退回再量。依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
@@ -210,7 +216,8 @@ const TARGETS: Target[] = [
   { name: '新版資產總覽', path: '/owner' },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
   // 舊的合約網址導到新頁（#955）：列表導到案件列表，建立合約導到資產的案件分頁，量的是導向後的頁面
-  { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },
+  // 導到 /cases，外框是官方的（#1392）
+  { name: '舊網址：合約列表', path: '/contracts', ...OFFICIAL },
   { name: '舊網址：建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   { name: '詢問', path: '/inquiries', ...BACKOFFICE },
   { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE, waitForText: '詢問內容' },
@@ -260,6 +267,18 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
   }
 }
 
+/** 官方外框的違規：每個尺寸不對的元素算一項（official:元素名稱），捲動結構用 frame: 開頭的名稱（和後台外框同一份量法，只量視窗不捲動、單一捲動區、頁首不動）。基準全部是 0 */
+async function officialShellViolations(page: Page): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  for (const problem of await officialPartProblems(page, OFFICIAL_SHELL_PARTS)) {
+    const key = `official:${problem.startsWith('根字級') ? '根字級' : problem.split('：')[0]}`;
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  // 捲動結構和後台外框同一份量法（e2e/helpers/frame.ts 的 official 模式）：視窗不捲動、只有一個主要捲動區、頁首捲動時不動
+  Object.assign(counts, await frameViolations(page, 'official'));
+  return counts;
+}
+
 /** 焦點不可見的元素清單（依頁面名稱）。失敗訊息附上，讓人不用開 trace 就知道是哪個元件 */
 const focusFindings: Record<string, string[]> = {};
 /** axe 違規的元素清單（依頁面名稱）：多於基準時附在失敗訊息上 */
@@ -302,6 +321,7 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
     if (small > 0) counts['touch-target-under-44px'] = small;
   }
   if (target.frame) Object.assign(counts, await frameViolations(page));
+  if (target.official) Object.assign(counts, await officialShellViolations(page));
   const focusFound: string[] = [];
   const focus = await invisibleFocusCount(page, 30, focusFound);
   if (focus > 0) focusFindings[target.name] = focusFound;

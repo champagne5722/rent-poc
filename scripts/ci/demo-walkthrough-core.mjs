@@ -1,8 +1,8 @@
 import { redact, scrubLinks } from './demo-acceptance-core.mjs';
 
-// 五種業務走查（#1278）的純邏輯：步驟紀錄、停在哪一步、必備截圖的對照與摘要。不碰網路與瀏覽器。
+// 走查（#1278）的純邏輯：步驟紀錄、停在哪一步、必備截圖的對照與摘要。不碰網路與瀏覽器。五種業務走查（five-businesses.walk.ts）與屋主自租走查（self-rental.walk.ts）共用。
 // 走查的步驟在 e2e/walkthrough/，這裡只管紀錄。規則：
-// - 一個業務的某一步失敗，記成失敗並停在那一步，不改用 API 繞過；其他業務照走。
+// - 一個業務的某一步失敗，記成失敗，其他業務照走。預設停在那一步，不改用 API 繞過；步驟帶 keepGoing 時，失敗仍記成失敗，呼叫端得接著跑標明「用 API 接續」的步驟，但接續的步驟不讓失敗的那一步變成通過。
 // - 失敗的那一步也留一張截圖，看得出停在哪個畫面。
 // - 失敗原因與摘要不得含密碼、驗證碼、token 與簽署連結的完整網址。
 
@@ -70,9 +70,10 @@ export const STEP_TIMEOUT_MS = { screen: 120_000, api: 240_000 };
  * shoot：拍一張截圖到指定的相對檔名（由呼叫端綁定頁面與輸出目錄）。
  * secrets：失敗原因寫進紀錄前先遮掉的值。傳入的陣列可以事後再加值（帳號建好之後才知道 email），每次遮罩都讀當下的內容。
  * onTimeout：步驟逾時、失敗截圖拍完之後呼叫。逾時的操作還在原來的頁面上跑，呼叫端在這裡關掉那個頁面，後面的業務才不受干擾。
- * @param {{ shoot: (file: string) => Promise<void>, secrets?: string[], onUpdate?: (key: string, snapshot: any) => void, stepTimeoutMs?: { screen: number, api: number }, onTimeout?: (key: string, step: any) => Promise<void> | void }} options
+ * businesses：認得的業務清單，預設是五種業務。屋主自租走查（self-rental.walk.ts）傳自己的清單。
+ * @param {{ shoot: (file: string) => Promise<void>, secrets?: string[], onUpdate?: (key: string, snapshot: any) => void, stepTimeoutMs?: { screen: number, api: number }, onTimeout?: (key: string, step: any) => Promise<void> | void, businesses?: Array<{ key: string, label: string }> }} options
  */
-export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepTimeoutMs = STEP_TIMEOUT_MS, onTimeout = () => {} }) {
+export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepTimeoutMs = STEP_TIMEOUT_MS, onTimeout = () => {}, businesses: known = BUSINESSES }) {
   const businesses = [];
   const steps = [];
   // 終端機色碼（ESC[...m）會讓摘要的錯誤訊息變成亂碼，先拿掉
@@ -89,7 +90,7 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
   }
 
   async function business(key, fn) {
-    const info = BUSINESSES.find((b) => b.key === key);
+    const info = known.find((b) => b.key === key);
     if (!info) throw new Error(`未知的業務：${key}`);
     const record = { key, label: info.label, ok: true, stoppedAt: null };
     businesses.push(record);
@@ -97,8 +98,10 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
     // 每一步與結束都通知呼叫端存檔：Playwright 測試失敗或逾時後會換行程，記憶體裡的紀錄會消失
     const publish = (finished) => onUpdate(key, { business: { ...record }, steps: steps.filter((x) => x.business === key), finished });
     class Stop extends Error {}
+    // keepGoing：這一步失敗時記成失敗（業務停在第一個失敗的步驟），但不中斷，呼叫端得標明「用 API 接續」再往下走，看得到後面的畫面。
+    // step 回傳這一步有沒有通過；沒有 keepGoing 的失敗照舊中斷這個業務。
     const b = {
-      async step(label, mode, run, { shot = false, shotId = null, gap = null, timeoutMs = stepTimeoutMs[mode] ?? stepTimeoutMs.api } = {}) {
+      async step(label, mode, run, { shot = false, shotId = null, gap = null, timeoutMs = stepTimeoutMs[mode] ?? stepTimeoutMs.api, keepGoing = false } = {}) {
         n += 1;
         const started = Date.now();
         let timer;
@@ -123,7 +126,7 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
           const step = { business: key, n, label, mode, ok: false, detail: clean(first), shot: failShot, shotExpected: true, shotId: null, gap, ms: Date.now() - started };
           steps.push(step);
           record.ok = false;
-          record.stoppedAt = step;
+          record.stoppedAt ??= step;
           publish(false);
           if (timedOut) {
             try {
@@ -132,11 +135,13 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
               // 收拾失敗不改變這一步的結果
             }
           }
+          if (keepGoing) return false;
           throw new Stop(step.detail);
         }
         const file = shot ? await takeShot(key, n, label) : null;
         steps.push({ business: key, n, label, mode, ok: true, detail: '', shot: file, shotExpected: shot, shotId, gap, ms: Date.now() - started });
         publish(false);
+        return true;
       },
     };
     try {
@@ -147,7 +152,7 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
         const step = { business: key, n: n + 1, label: '（步驟之外）', mode: 'api', ok: false, detail: clean(String(error instanceof Error ? error.message : error).split('\n')[0]), shot: null, shotExpected: false, shotId: null, gap: null, ms: 0 };
         steps.push(step);
         record.ok = false;
-        record.stoppedAt = step;
+        record.stoppedAt ??= step;
       }
     }
     publish(true);
@@ -160,11 +165,11 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
  * 缺少的截圖：必備截圖裡沒有「通過而且有截圖」的項目，加上要求截圖（shotExpected）卻沒存到的步驟
  * （截圖失敗，或載入中的骨架等不到消失）。
  */
-export function missingShots(steps) {
-  const required = REQUIRED_SHOTS.filter((req) => !steps.some((s) => s.ok && s.shot && s.shotId === req.id));
+export function missingShots(steps, requiredShots = REQUIRED_SHOTS, businesses = BUSINESSES) {
+  const required = requiredShots.filter((req) => !steps.some((s) => s.ok && s.shot && s.shotId === req.id));
   const unsaved = steps
     .filter((s) => s.shotExpected && !s.shot)
-    .map((s) => ({ id: `step:${s.business}:${s.n}`, business: s.business, description: `${BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business}第 ${s.n} 步「${s.label}」沒有存到截圖` }));
+    .map((s) => ({ id: `step:${s.business}:${s.n}`, business: s.business, description: `${businesses.find((b) => b.key === s.business)?.label ?? s.business}第 ${s.n} 步「${s.label}」沒有存到截圖` }));
   return [...required, ...unsaved];
 }
 
@@ -192,13 +197,14 @@ const cell = (text) => String(text).replaceAll('|', '\\|');
 
 /**
  * workflow 的步驟摘要（Markdown）。target 是 local（PR 當下的程式）或 demo（示範站）。skipped 是畫面上沒有而略過的欄位，依業務。
+ * title、businesses、requiredShots 預設是五種業務走查的；屋主自租走查傳自己的。
  * @param {any} recorder
- * @param {{ target: string, commit: string, skipped?: Array<{ business: string, fields: string[] }> }} options
+ * @param {{ target: string, commit: string, skipped?: Array<{ business: string, fields: string[] }>, title?: string, businesses?: Array<{ key: string, label: string }>, requiredShots?: typeof REQUIRED_SHOTS }} options
  */
-export function renderWalkthroughSummary(recorder, { target, commit, skipped = [] }) {
+export function renderWalkthroughSummary(recorder, { target, commit, skipped = [], title = '五種業務走查', businesses = BUSINESSES, requiredShots = REQUIRED_SHOTS }) {
   const done = new Map(recorder.businesses().map((b) => [b.key, b]));
-  const lines = [`## 五種業務走查（對象：${target === 'demo' ? '示範站' : 'PR 當下的程式，簽署走 mock'}，commit：${commit || '未知'}）`, '', '| 業務 | 結果 | 說明 |', '|---|---|---|'];
-  for (const { key, label } of BUSINESSES) {
+  const lines = [`## ${title}（對象：${target === 'demo' ? '示範站' : 'PR 當下的程式，簽署走 mock'}，commit：${commit || '未知'}）`, '', '| 業務 | 結果 | 說明 |', '|---|---|---|'];
+  for (const { key, label } of businesses) {
     const b = done.get(key);
     if (!b) lines.push(`| ${label} | 未執行 | |`);
     else if (b.ok) {
@@ -209,7 +215,7 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
   }
   lines.push('', '### 步驟', '', '| 業務 | 步驟 | 方式 | 結果 | 截圖 |', '|---|---|---|---|---|');
   for (const s of recorder.steps()) {
-    const label = BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business;
+    const label = businesses.find((b) => b.key === s.business)?.label ?? s.business;
     lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${s.ok ? '通過' : '失敗'} | ${s.shot ?? ''} |`);
   }
   // 完成的定義（#1278 留言）：填契約欄位、指派執業人員、放簽名框、記錄交付契約全文的日期都要走畫面。
@@ -217,19 +223,19 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
   const gaps = recorder.steps().filter((s) => s.gap);
   if (gaps.length > 0) {
     lines.push('', '### 目前用 API 代替、還沒走畫面的步驟', '');
-    for (const s of gaps) lines.push(`- ${BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.gap)}）`);
+    for (const s of gaps) lines.push(`- ${businesses.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}（${cell(s.gap)}）`);
   }
   const onApi = draftPrepOnApi(recorder.steps());
   if (onApi.length > 0) {
     lines.push('', '### 草稿四步沒有走畫面', '');
-    for (const s of onApi) lines.push(`- ${BUSINESSES.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}`);
+    for (const s of onApi) lines.push(`- ${businesses.find((b) => b.key === s.business)?.label ?? s.business}：${s.n}. ${cell(s.label)}`);
   }
   const skippedLines = skipped.filter((x) => x.fields.length > 0);
   if (skippedLines.length > 0) {
     lines.push('', '### 畫面上沒有的欄位（略過）', '');
-    for (const x of skippedLines) lines.push(`- ${BUSINESSES.find((b) => b.key === x.business)?.label ?? x.business}：${x.fields.map(cell).join('、')}`);
+    for (const x of skippedLines) lines.push(`- ${businesses.find((b) => b.key === x.business)?.label ?? x.business}：${x.fields.map(cell).join('、')}`);
   }
-  const missing = missingShots(recorder.steps());
+  const missing = missingShots(recorder.steps(), requiredShots, businesses);
   if (missing.length > 0) lines.push('', '### 缺少的截圖', '', ...missing.map((m) => `- ${m.description}（${m.id}）`));
   return `${lines.join('\n')}\n`;
 }

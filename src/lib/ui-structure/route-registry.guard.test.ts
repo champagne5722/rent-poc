@@ -44,6 +44,13 @@ describe('G6 路由版型登記表', () => {
     expect(migratedSources()).toContain('src/app/desk/(list)/page.tsx');
   });
 
+  it('案件列表的目標版型是官方外觀的列表（#1392）；畫面上的字登記進文案檢查之前維持 pending', () => {
+    const cases = ROUTE_REGISTRY.find((e) => e.route === '/cases');
+    expect(cases).toMatchObject({ template: 'official-list', status: 'pending', mains: ['src/components/case-list/CaseListPage.tsx'] });
+    expect(TEMPLATE_TAGS['official-list']).toBe('DashboardListTemplate');
+    expect(templateProblems({ ...cases!, status: 'migrated' }, (p) => stripComments(readRepoFile(p)))).toEqual([]);
+  });
+
   it('共有人同意書核對已遷移成資訊頁版型（#1131）', () => {
     const consent = ROUTE_REGISTRY.find((e) => e.route === '/desk/co-owner-consents/[id]');
     expect(consent).toMatchObject({ template: 'info', status: 'migrated', mains: ['src/components/CoOwnerConsentReviewPanel.tsx'] });

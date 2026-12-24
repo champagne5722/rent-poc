@@ -3,6 +3,7 @@ import { Button } from '@/components/reui/ui/button';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import { Label } from '@/components/reui/ui/label';
 import type { BusinessOption } from '@/lib/case-create/businesses';
+import { createCaseNote, RETRY_LABEL } from '@/lib/case-create/dialog-state';
 import type { AssetChoice } from '@/lib/case-create/submit';
 import type { CreationBlockedNext } from '@/lib/property-case-entry';
 import type { NewCaseKind } from '@/lib/property-case-entry';
@@ -15,8 +16,7 @@ import type { NewCaseKind } from '@/lib/property-case-entry';
 
 const LEASE_ONLY: readonly BusinessOption[] = [{ kind: 'lease', label: '租賃案件', blocked: null }];
 
-/** 由申請帶入、使用者不能改的說明（委託管理與委託租賃）。 */
-export const FROM_REQUEST_NOTE = '委託人、受託人與標的由申請帶入，在草稿不能修改。';
+export { FROM_REQUEST_NOTE } from '@/lib/case-create/dialog-state';
 
 export interface RequestSourceView {
   /** 選單的值。包租與委託管理是申請編號；委託租賃一個租賃單位一個來源，是申請編號加租賃單位編號。 */
@@ -61,6 +61,7 @@ export interface CreateCaseFormProps {
 export default function CreateCaseForm({ fixedAsset, choices, selectedId, onSelect, notice, disabled = false, options = LEASE_ONLY, kind = 'lease', onKind, sources = [], sourceKey, onSource }: CreateCaseFormProps) {
   const source = sources.find((x) => x.key === sourceKey) ?? sources[0];
   const fromRequest = kind === 'master_lease' || kind === 'management' || kind === 'letting_mandate';
+  const note = createCaseNote(kind, source);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
@@ -110,16 +111,13 @@ export default function CreateCaseForm({ fixedAsset, choices, selectedId, onSele
           </NativeSelect>
         </div>
       )}
-      {kind === 'master_lease' && source && <p className="text-sm text-muted-foreground">{`包租案件涵蓋申請在這件資產的 ${source.unitCount} 個租賃單位。`}</p>}
-      {kind === 'management' && source && <p className="text-sm text-muted-foreground">{`委託管理案件涵蓋申請在這件資產的 ${source.unitCount} 個租賃單位。${FROM_REQUEST_NOTE}`}</p>}
-      {kind === 'letting_mandate' && source && <p className="text-sm text-muted-foreground">{`委託租賃案件針對租賃單位「${source.unitName ?? '這個單位'}」。${FROM_REQUEST_NOTE}`}</p>}
-      {kind === 'sublease' && <p className="text-sm text-muted-foreground">包租案件的租期會帶入轉租合約，在草稿不能修改。</p>}
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
       {notice && (
         <div role={notice.pending ? 'status' : 'alert'} className={`flex flex-col gap-1 rounded-md border px-3 py-2 text-sm ${notice.pending ? 'border-border text-muted-foreground' : 'border-destructive/40'}`}>
           <p className="break-words">{notice.message}</p>
           {notice.retry && (
             <Button type="button" size="sm" variant="outline" className="self-start" onClick={notice.retry}>
-              重新讀取
+              {RETRY_LABEL}
             </Button>
           )}
           {notice.next && (
