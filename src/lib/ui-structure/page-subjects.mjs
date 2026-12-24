@@ -6,7 +6,7 @@
 // 路由的種類（kind）仍讀 route-registry.mjs。
 //
 // 新增頁面時：
-//   1. 先看下面 SUBJECTS 與 PAGE_SUBJECTS，同一個主角已有同一種頁面就沿用那一頁，不新增第二頁。
+//   1. 先看下面 SUBJECTS 與 PAGE_SUBJECTS，同一個主角已有同一種頁面就沿用那一頁，不得新增第二頁。
 //   2. 真的是新的主角，才在 SUBJECTS 加一筆（附一句說明），再在 PAGE_SUBJECTS 登記路由。
 //   3. 確實必須有第二頁時，在 SUBJECT_EXCEPTIONS 登記例外，寫決策依據（ADR-編號或 #票號）。
 
@@ -34,7 +34,7 @@ export const SUBJECTS = {
   組織成員: '組織成員',
   資產總覽: '屋主端的資產總覽',
   設計系統: '設計系統展示站（營運者專用，不是業務畫面）',
-  設計代幣: '展示站的設計代幣設定',
+  設計變數: '展示站的設計變數設定',
   元件示範: '展示站的元件說明',
   版型示範: '展示站的三種版型示範',
   組合示範: '展示站的應用組合示範',
@@ -70,7 +70,7 @@ export const PAGE_SUBJECTS = {
   '/requests/proxy/[id]': '代辦申請',
   '/requests/proxy/new': '代辦申請',
   '/settings/design-system': '設計系統',
-  '/settings/design-system/tokens': '設計代幣',
+  '/settings/design-system/tokens': '設計變數',
   '/settings/design-system/components/[id]': '元件示範',
   '/settings/design-system/templates/single': '版型示範',
   '/settings/design-system/templates/list': '版型示範',
@@ -105,7 +105,7 @@ export const PAGE_SUBJECTS = {
  * @typedef {{ match: string, basis: readonly string[], note?: string }} SubjectException
  * match：路由，或路由的前綴（比對整段，`/tenant` 包含 `/tenant/cases/[id]`）。
  * basis：決策依據，`ADR-0100` 或 `#1426`，至少一筆。ADR 必須在 docs/adr 查得到；票號只檢查寫法，存不存在由審查者核對。
- * 例外對不到任何頁面時測試失敗，所以頁面退場後例外一定要移除；不查票有沒有關（測試不連網路）。
+ * 例外對不到任何頁面時測試失敗，所以頁面退場後必須移除例外；不查票有沒有關（測試不連網路）。
  */
 
 /** 例外：同一個主角、同一種頁面確實必須有第二頁。每筆必須寫依據。 */
@@ -123,7 +123,7 @@ export function pageType(/** @type {string} */ kind) {
   return kind === '引導式建立' ? '建立' : kind;
 }
 
-const matches = (/** @type {SubjectException} */ e, /** @type {string} */ route) => route === e.match || route.startsWith(`${e.match}/`);
+const exceptionCoversRoute = (/** @type {SubjectException} */ exception, /** @type {string} */ route) => route === exception.match || route.startsWith(`${exception.match}/`);
 
 /**
  * 主角登記的問題。純函式。
@@ -132,34 +132,34 @@ const matches = (/** @type {SubjectException} */ e, /** @type {string} */ route)
  */
 export function subjectProblems({ registry, subjects, exceptions, subjectNames }) {
   const problems = [];
-  const routes = new Set(registry.map((e) => e.route));
-  const missing = registry.filter((e) => !(e.route in subjects)).map((e) => e.route);
+  const routes = new Set(registry.map((entry) => entry.route));
+  const missing = registry.filter((entry) => !(entry.route in subjects)).map((entry) => entry.route);
   if (missing.length) problems.push(`這些頁面沒有登記主角：${missing.join('、')}。改法：在 src/lib/ui-structure/page-subjects.mjs 的 PAGE_SUBJECTS 加一筆（路由 → 主角）。先看 SUBJECTS 有沒有現成的主角；沒有頁面可看的頁面（重導、找不到、示範工具）寫 NO_SUBJECT。`);
-  for (const r of Object.keys(subjects)) if (!routes.has(r)) problems.push(`PAGE_SUBJECTS 登記的 ${r} 不在 route-registry.mjs，頁面已刪除或改名，請移除或更新這一筆`);
-  for (const e of registry) {
-    const s = subjects[e.route];
-    if (s === undefined) continue;
-    if (s === NO_SUBJECT) {
-      if (!NO_SUBJECT_KINDS.includes(e.kind)) problems.push(`${e.route} 是${e.kind}頁，必須登記主角，不得寫 NO_SUBJECT（只有重導、找不到、其他可以）`);
-    } else if (!subjectNames.includes(s)) problems.push(`${e.route} 的主角「${s}」不在 SUBJECTS。先確認沒有現成的主角能沿用，真的是新主角再在 SUBJECTS 加一筆`);
+  for (const subjectRoute of Object.keys(subjects)) if (!routes.has(subjectRoute)) problems.push(`PAGE_SUBJECTS 登記的 ${subjectRoute} 不在 route-registry.mjs，頁面已刪除或改名，請移除或更新這一筆`);
+  for (const entry of registry) {
+    const subject = subjects[entry.route];
+    if (subject === undefined) continue;
+    if (subject === NO_SUBJECT) {
+      if (!NO_SUBJECT_KINDS.includes(entry.kind)) problems.push(`${entry.route} 是${entry.kind}頁，必須登記主角，不得寫 NO_SUBJECT（只有重導、找不到、其他可以）`);
+    } else if (!subjectNames.includes(subject)) problems.push(`${entry.route} 的主角「${subject}」不在 SUBJECTS。先確認沒有現成的主角能沿用，真的是新主角再在 SUBJECTS 加一筆`);
   }
-  for (const x of exceptions) if (!registry.some((e) => matches(x, e.route))) problems.push(`例外 ${x.match} 對不到任何頁面。頁面已退場時，請移除這筆例外`);
+  for (const exception of exceptions) if (!registry.some((entry) => exceptionCoversRoute(exception, entry.route))) problems.push(`例外 ${exception.match} 對不到任何頁面。頁面已退場時，請移除這筆例外`);
 
   // 主角 -> 頁面種類 -> 路由
   /** @type {Map<string, Map<string, string[]>>} */
   const groups = new Map();
-  for (const e of registry) {
-    const s = subjects[e.route];
-    if (s === undefined || s === NO_SUBJECT || exceptions.some((x) => matches(x, e.route))) continue;
-    const byType = groups.get(s) ?? new Map();
-    groups.set(s, byType);
-    const type = pageType(e.kind);
-    byType.set(type, [...(byType.get(type) ?? []), e.route]);
+  for (const entry of registry) {
+    const subject = subjects[entry.route];
+    if (subject === undefined || subject === NO_SUBJECT || exceptions.some((exception) => exceptionCoversRoute(exception, entry.route))) continue;
+    const byType = groups.get(subject) ?? new Map();
+    groups.set(subject, byType);
+    const type = pageType(entry.kind);
+    byType.set(type, [...(byType.get(type) ?? []), entry.route]);
   }
   for (const [subject, byType] of groups) {
-    for (const [type, list] of byType) {
-      if (list.length < 2) continue;
-      problems.push(`主角「${subject}」的${type}頁已經有 ${list[0]}，又出現 ${list.slice(1).join('、')}。改法：沿用已有的那一頁，不新增第二頁。確實必須不同時，在 page-subjects.mjs 的 SUBJECT_EXCEPTIONS 登記例外：寫 match（路由或前綴）與 basis（ADR-編號或 #票號）`);
+    for (const [type, routesOfType] of byType) {
+      if (routesOfType.length < 2) continue;
+      problems.push(`主角「${subject}」的${type}頁已經有 ${routesOfType[0]}，又出現 ${routesOfType.slice(1).join('、')}。改法：沿用已有的那一頁，不新增第二頁。確實必須不同時，在 page-subjects.mjs 的 SUBJECT_EXCEPTIONS 登記例外：寫 match（路由或前綴）與 basis（ADR-編號或 #票號）`);
     }
   }
   return problems;
@@ -175,11 +175,11 @@ export function basisProblems(exception, adrExists) {
   const where = `例外 ${exception.match}`;
   if (!exception.basis.length) return [`${where} 沒有寫決策依據。改法：basis 寫 ADR-編號 或 #票號`];
   const problems = [];
-  for (const b of exception.basis) {
-    const adr = /^ADR-(\d{4})$/.exec(b);
-    if (adr) {
-      if (!adrExists(adr[1])) problems.push(`${where} 的依據 ${b} 在 docs/adr 查不到`);
-    } else if (!/^#\d+$/.test(b)) problems.push(`${where} 的依據「${b}」格式不對，必須是 ADR-0100 或 #1426 這種寫法`);
+  for (const basis of exception.basis) {
+    const adrMatch = /^ADR-(\d{4})$/.exec(basis);
+    if (adrMatch) {
+      if (!adrExists(adrMatch[1])) problems.push(`${where} 的依據 ${basis} 在 docs/adr 查不到`);
+    } else if (!/^#\d+$/.test(basis)) problems.push(`${where} 的依據「${basis}」格式不對，必須是 ADR-0100 或 #1426 這種寫法`);
   }
   return problems;
 }

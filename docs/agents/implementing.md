@@ -348,7 +348,7 @@ docker stop rentpoc-pg-verify
 - 新的 `org` 表唯一鍵：必須含 `org_id`。需要跨組織唯一時（只有 registry 與主要出租權源），把索引登記在 `rls-cases.ts` 的 `CROSS_ORG_UNIQUE_KEY_EXCEPTIONS`，並寫一句理由。
 - 新的動作：新增 `src/lib/access/actions/<模組>.ts`，在彙總檔 `src/lib/access/actions.ts` 登記，再在 `decide-access.test.ts` 加預期列。細節見 `src/lib/access/README.md`。
 - 新的選單項目：新增 `src/lib/nav/<模組>.ts`，在彙總檔 `src/lib/nav.ts` 登記。新的 key 要在 `src/components/AppShell.tsx` 的 `NAV_ICONS` 補 icon。
-- 新的後台頁面：在 `src/lib/ui-structure/route-registry.mjs` 登記版型，並在 `src/lib/ui-structure/page-subjects.mjs` 登記主角（這一頁在看或在處理的東西）。同一個主角已有同一種頁面（列表、詳情、建立）時沿用，不新增；確實必須有第二頁時登記例外並寫決策依據。缺登記或有第二頁時 `page-subjects.guard.test.ts`（G7）失敗。
+- 新的後台頁面：在 `src/lib/ui-structure/route-registry.mjs` 登記版型，並在 `src/lib/ui-structure/page-subjects.mjs` 登記主角（這一頁在看或在處理的東西）。同一個主角已有同一種頁面（列表、詳情、建立）時沿用，不得新增。例外的規則見 `page-subjects.mjs` 的註解。缺登記或有第二頁時 `page-subjects.guard.test.ts`（G7）失敗。
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
 - 案件範圍的寫入：用 `withCaseMemberTx`。見 `src/lib/cases/README.md`。
 - 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
