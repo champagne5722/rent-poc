@@ -1,5 +1,5 @@
 // #1304：語料產生器。前綴、結尾、真的 commit 的寫法、只是文字的寫法，組出數千個指令。commit-corpus-1304.test.mjs 與
-// command-equivalence-1304.test.mjs 共用。每個指令標明是不是真的 commit（truth）與是不是包裝類（wrapped）。
+// 現在只有 commit-corpus-1304.test.mjs 用（第 4 輪刪掉了共用函式的一次性比對測試）。每個指令標明是不是真的 commit（truth）與是不是包裝類（wrapped）。
 // 真的 commit。multi：結尾是 heredoc 的結束行，後面只能接換行。wrapped：現在得當成包裝類擋下。
 export const COMMITS = [
   { t: 'git commit -q -m x' },

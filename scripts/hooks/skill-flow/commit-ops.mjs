@@ -294,7 +294,7 @@ function dashCDir(git, vars, curDir, badCd) {
  *                 insertAt 是 trailer 要插入的位置（commit 這個字之後，在 source 裡的位置）
  *   wrapped       有 commit 寫在 bash -c、eval、xargs、命令替換、餵給 shell 的 heredoc 等包裝裡
  *   unparsable    看不懂（引號沒配對、切不開），而且讀起來像 git commit
- *   unrecognized  基準版的正規式命中引號外的 git commit，但新解析沒有認出來，也不是包裝類（保底：擋下，要求改寫）
+ *   unrecognized  基準版的正規式命中引號外的 git commit，但新解析沒有認出來，也不是包裝類（保底：擋下，要求改寫；另一條路：git 陳述被沒加引號的命令替換切斷、還沒讀到子指令，而同層後面的陳述以 commit 開頭）
  * cwd 是事件的目錄。
  */
 export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } = {}) {

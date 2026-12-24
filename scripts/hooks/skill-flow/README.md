@@ -563,7 +563,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 | `commit-unparsable` | 引號沒配對、切不開、而且讀起來像 `git commit` 的指令 |
 | `commit-unrecognized` | 保底：基準版的正規式（`git commit` 接在行首或 `;`、`&`、`\|`、`(` 之後）在去掉註解與 heredoc 內文、引號之後命中，而解析沒有認出它也不是包裝類。程式讀不懂的陳述才會走到這裡（例如巢狀引號太深）；能確定是文字（`echo`、`grep`、commit 訊息、寫檔的引數、`git commit-tree`）時不擋。另一條路：`git` 陳述被沒加引號的命令替換切斷、還沒讀到子指令（`git -C $(git rev-parse --show-toplevel) commit`、`git -c user.name=$(whoami) commit`），而同層後面的陳述以 `commit` 開頭時，也走這裡。`git commit -m $(date +%s)` 這種 commit 之後才被切斷的，資料夾算得準，維持接受 |
 
-所有擋下的訊息都給可以照抄的寫法：`git -C <完整路徑> commit …`，單獨一個指令；或先單獨一行 `cd <完整路徑>`，再用另一個指令執行 `git commit …`。
+所有擋下的訊息都給可以照抄的寫法：`git -C <完整路徑> commit …`，單獨一個指令；或 `cd <完整路徑> && git commit …`（`cd` 與 `git commit` 必須在同一個指令裡：子代理每個指令都從主資料夾開始，不能分成兩個指令）。
 
 其他規則：
 
@@ -574,7 +574,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - `atlas-gate.mjs`（S1-10）：它第一道的 commit 判斷（`COMMIT` 正規式）沒有改，只認得 `git commit`，不認得 `git -C <路徑> commit`，所以 `git -C W commit` 不會觸發圖冊的檢查。它後面取出 commit 操作的 `commitOps`（`atlas-checks.mjs`）呼叫 `protected-files.mjs` 的 `isGitCommit`，改用這次的解析（只改變陳述本身是 `git -C … commit` 這類寫法時的判斷）。
 - 測試：`commit-rules-1304.test.mjs`（規則表，接受的每一筆用真實的 bash 執行一個印出目錄的假 git，核對資料夾與 trailer 位置）、`commit-corpus-1304.test.mjs`（語料比對，基準版的正規式凍結在測試裡）、`commit-path-1304.test.mjs` 與 `commit-path-1304-r2.test.mjs`（經過 hook 的端到端，真實的 git 暫存 repo 加 worktree）。語料與規則表只涵蓋裡面列的寫法。commit 自己的訊息（`-m "$(cat <<'EOF' … EOF)"`、`-F -` 的 heredoc）裡獨立一行的 `cd`、`pushd`、`popd` 不算 cd，不會因此擋下。
 - 限制：`git commit --amend` 帶新訊息（`-m`、`-F`）時，舊 commit 訊息尾端的 trailer 不會保留，只有這次檢查寫的；`git commit <路徑>`（只提交指定路徑）、`git merge`、`git cherry-pick`、`git rebase` 產生的 commit 不在檢查範圍，和先前相同；`git -C` 與 `cd` 之外改變資料夾的方式（`alias`、函式、`GIT_DIR` 以外的環境變數）認不出來。
-- 程式認不出、要靠 CI 擋的寫法（審查列出；CI 的 `skill-flow-protected-files` 仍會查每個 commit 的受保護檔案，沒有負責 skill 的載入紀錄也沒有放行紀錄就失敗）：背景執行的括號群組（`(cd W && git commit) &` 的後面再提交）；`a && cd W && b || git commit`（`||` 之前的 `&&` 串到底是否執行）；變數改值（`+=`、`unset`、`source` 進來的檔案）；`GIT_DIR=$(…)`、`GIT_WORK_TREE=$(…)`（陳述被切斷，環境變數不被認得）；`env -C <路徑> git commit`；`sudo -u <使用者> git commit`；經 `scripts/heavy.sh` 等包裝腳本執行的 commit；寫在腳本檔裡、由指令執行的 commit；`alias`、shell 函式定義在別的指令裡。
+- 程式認不出、要靠 CI 擋的寫法（審查列出；CI 的 `skill-flow-protected-files` 仍會查每個 commit 的受保護檔案，沒有負責 skill 的載入紀錄也沒有放行紀錄就失敗）：背景執行的括號群組（`cd /別處 && (npm run dev) & git commit`）；`a && cd W && b || git commit`（`||` 之前的 `&&` 串到底是否執行）；變數改值（`+=`、`unset`、`source` 進來的檔案）；`GIT_DIR=$(…)`、`GIT_WORK_TREE=$(…)`（陳述被切斷，環境變數不被認得）；`env -C <路徑> git commit`；`sudo -u <使用者> git commit`；經 `scripts/heavy.sh` 等包裝腳本執行的 commit；寫在腳本檔裡、由指令執行的 commit；`alias`、shell 函式定義在別的指令裡；被沒加引號的命令替換切斷、而切斷之後才出現子指令的 git 寫法，只認得「同層後面的陳述以 `commit` 開頭」這一種，`git -C $(…)/sub commit`（切斷後的字接在路徑後面）、`git -C $(…) --no-pager commit`（切斷後先接全域選項）、`git commit -m x --author=$(…) -a`（`-a` 在命令替換之後，程式讀不到，未暫存的已追蹤檔案不會被算進去）仍認不出。
 
 ### 檢查腳本的路徑（#732）
 
