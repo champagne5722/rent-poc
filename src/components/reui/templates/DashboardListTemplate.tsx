@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import type { AppSidebarData } from '@/components/reui/blocks/sidebar-07/app-sidebar';
 import { EMPTY_SIDEBAR, HOME, PageShell, sidebarFromPreview } from '@/components/reui/blocks/sidebar-07/page-shell';
 import type { AccountActions } from '@/components/reui/blocks/sidebar-07/nav-user';
 import type { ShellPreviewData } from '@/components/reui/showcase/ShellPreview';
@@ -16,11 +17,16 @@ import { useListOrder } from './use-list-order';
 // 主要動作照 Tasks 放在工具列右端、「顯示欄位」的右邊，不在頁首；用官方的預設大小，和旁邊的「顯示欄位」同高（這組設定的 size="sm" 矮一級）。依據：使用者 2026-12-22「既然找了框架就直接用」。
 //   這和後台列表的規則「主要動作在頁首右端」不同，只限這一頁（展示站的應用組合）；產品的列表照舊。
 // 展示站的切換（尺寸、勾選方式）與回設計系統的路不放在這一頁：使用者 2026-12-23 要它和官方範例一樣。尺寸在設計系統的總覽切換。
-// 和 ListTemplate 吃同一份資料（tables、selection、status），只給設計系統展示站的應用組合用。
+// 和 ListTemplate 吃同一份資料（tables、selection、status）。展示站的應用組合與原型用 shell（示範內容）；
+// 換成官方外觀的正式頁（#1392，docs/agents/ui.md 的「正式頁登記使用官方外框」）傳 sidebar 與 parent：真實的選單與登入身分。
 
 export interface DashboardListTemplateProps extends ListTemplateProps {
-  /** 官方外框的側欄用外框示範的同一份資料（組織、選單、使用者）。 */
-  shell: ShellPreviewData;
+  /** 官方外框的側欄用外框示範的同一份資料（組織、選單、使用者）。有 sidebar 時不用。 */
+  shell?: ShellPreviewData;
+  /** 正式頁的側欄：真實的選單與登入身分。有這一項時不用 shell；沒有權限時也照樣顯示（選單不是資料）。 */
+  sidebar?: AppSidebarData;
+  /** 麵包屑的第一層。沒有寫是首頁（展示站）。 */
+  parent?: { label: string; href: string };
   /** 表格上方的標題與一行說明（Tasks 的「Welcome back!」那一塊）。 */
   heading?: { title: string; description: string };
   /** 標題上方的提示（原型的「假資料」標示）。 */
@@ -31,7 +37,7 @@ export interface DashboardListTemplateProps extends ListTemplateProps {
   actionNode?: ReactNode;
 }
 
-export default function DashboardListTemplate({ title, action, tables = [], selection, status, filterLabel = '搜尋與篩選', notice, shell, heading, banner, account, actionNode: customAction }: DashboardListTemplateProps) {
+export default function DashboardListTemplate({ title, action, tables = [], selection, status, filterLabel = '搜尋與篩選', notice, shell, sidebar, parent = HOME, heading, banner, account, actionNode: customAction }: DashboardListTemplateProps) {
   const [order, setOrder] = useState<readonly string[]>([]);
   useListOrder(notice || status ? [] : order);
   const actionNode = customAction ?? (action ? (
@@ -40,7 +46,7 @@ export default function DashboardListTemplate({ title, action, tables = [], sele
     </Button>
   ) : undefined);
   return (
-    <PageShell sidebar={notice ? EMPTY_SIDEBAR : sidebarFromPreview(shell, account)} parent={HOME} title={title} template="list">
+    <PageShell sidebar={sidebar ?? (notice || !shell ? EMPTY_SIDEBAR : sidebarFromPreview(shell, account))} parent={parent} title={title} template="list">
       {notice || tables.length === 0 ? (
         <Empty>
           <EmptyHeader>

@@ -70,6 +70,8 @@ interface Seeded {
 }
 
 const BACKOFFICE = { frame: true };
+/** 換成官方外觀的頁（docs/agents/ui.md 的「正式頁登記使用官方外框」）：外框是官方的 sidebar-07，後台外框的量測不適用。 */
+const OFFICIAL = {};
 
 /** 建立一份草稿合約，回傳合約與它所屬的案件（建立合約的回應帶案件編號） */
 async function seedDraftWithCase(page: Page, propertyId: string): Promise<{ contractId: string; caseId: string }> {
@@ -166,8 +168,9 @@ const TARGETS: Target[] = [
   // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦（詢問）量
   { name: '我的待辦', path: '/', ...BACKOFFICE },
   { name: '我的待辦的摘要', path: '/', ...BACKOFFICE, openRow: /回覆詢問/ },
-  { name: '新版案件列表', path: '/cases', ...BACKOFFICE },
-  { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
+  // 案件列表換成官方外觀（#1392）：點一列直接進案件詳情，沒有側邊摘要，所以「新版案件列表的摘要」拿掉。
+  // 外框是官方的 sidebar-07，不是後台外框的浮起工作區卡片，所以不量後台外框的 L1 到 L3（frame）；官方外框的量測在 e2e/flows/case-list-official.e2e.ts
+  { name: '新版案件列表', path: '/cases', ...OFFICIAL },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   // 共有人同意區（#1052）：用測試建立的共有物件。個資告知記在當事人上，別的測試可能已同意過，所以告知前要先退回再量。依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
@@ -210,7 +213,8 @@ const TARGETS: Target[] = [
   { name: '新版資產總覽', path: '/owner' },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
   // 舊的合約網址導到新頁（#955）：列表導到案件列表，建立合約導到資產的案件分頁，量的是導向後的頁面
-  { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },
+  // 導到 /cases，外框是官方的（#1392）
+  { name: '舊網址：合約列表', path: '/contracts', ...OFFICIAL },
   { name: '舊網址：建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
   { name: '詢問', path: '/inquiries', ...BACKOFFICE },
   { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE, waitForText: '詢問內容' },
