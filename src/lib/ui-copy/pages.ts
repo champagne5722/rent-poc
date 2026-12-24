@@ -10,6 +10,7 @@ import DemoSingle from '@/components/design-system-settings/DemoSingle';
 import DesignSystemComponent from '@/components/design-system-settings/DesignSystemComponent';
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
+import ContractsPrototype from '@/components/design-system-settings/ContractsPrototype';
 import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPrototype';
 import PendingPrototype from '@/components/design-system-settings/PendingPrototype';
 import PropertiesPrototype from '@/components/design-system-settings/PropertiesPrototype';
@@ -32,6 +33,7 @@ import { NEW_CASE_ID, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype
 import { PROPERTY_TYPES } from '@/lib/types';
 import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prototype-property-new';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
+import { contractCopyRenders } from '@/lib/design-system/prototype-contract-copy';
 import { OWNER_VIEW_PHASES, OWNER_VIEW_SITUATIONS, OWNER_VIEW_WAYS, ownerViewHref, ownerViewParams, ownerViewPrototype, type OwnerViewParams } from '@/lib/design-system/prototype-owner-view';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
@@ -375,7 +377,16 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     ...ownerViewCombos().map((params) => ownerViewRender(params)),
     { name: '屋主看包租案件原型 不是平台營運者', html: html(createElement(OwnerViewPrototype, { params: ownerViewParams({}), forbidden: true })), userData: [] },
   ],
-  '/settings/design-system/prototypes/documents/[id]': () => [{ name: '文件項目的暫用頁', html: html(createElement(CasesPrototype, { documentId: 'case-1~lease.contract' })), userData: [] as string[] }],
+  // 合約文件頁與擬約頁（#1468）：每一種合約狀態、狀況與簽署方式各一頁；確認視窗、擋下的清單與結果在靜態畫面看不到，放 extra
+  '/settings/design-system/prototypes/documents/[id]': () => [
+    { name: '文件項目的暫用頁', html: html(createElement(ContractsPrototype, { documentId: 'case-1~lease.property_disclosure', page: 'doc' })), userData: [] as string[] },
+    ...contractCopyRenders('doc').map((r) => ({ ...r, html: html(createElement(ContractsPrototype, { documentId: r.segment, page: 'doc', params: r.params })) })),
+    { name: '合約文件頁原型 不是平台營運者', html: html(createElement(ContractsPrototype, { documentId: 'case-11~lease.contract', page: 'doc', forbidden: true })), userData: [] },
+  ],
+  '/settings/design-system/prototypes/documents/[id]/edit': () => [
+    ...contractCopyRenders('draft').map((r) => ({ ...r, html: html(createElement(ContractsPrototype, { documentId: r.segment, page: 'draft', params: r.params })) })),
+    { name: '擬約頁原型 不是平台營運者', html: html(createElement(ContractsPrototype, { documentId: 'case-11~lease.contract', page: 'draft', forbidden: true })), userData: [] },
+  ],
   // 登錄物件（#1354）：五種狀況各一頁；送出後的結果與失敗在靜態畫面看不到，放 extra
   '/settings/design-system/prototypes/properties/new': () => [
     ...PROPERTY_NEW_SITUATIONS.map((state) => ({ name: `登錄物件原型（${state}）`, html: html(createElement(PropertiesPrototype, { state })), userData: PROPERTY_USER_DATA, extra: PROPERTY_EXTRA })),
@@ -449,7 +460,7 @@ function ownerViewRender(params: OwnerViewParams): CopyRender {
     name: `屋主看包租案件原型（${ownerViewHref(params).split('?')[1]}）`,
     html: html(createElement(OwnerViewPrototype, { params })),
     userData,
-    extra: confirms.flatMap((c) => [c.dialog.title, c.dialog.description, ...(c.dialog.lines ?? []), c.dialog.confirm, c.dialog.cancel, c.result]),
+    extra: confirms.flatMap((c) => [...(c.dialog ? [c.dialog.title, c.dialog.description, ...(c.dialog.lines ?? []), c.dialog.confirm, c.dialog.cancel] : []), c.result]),
   };
 }
 
@@ -473,7 +484,7 @@ function detailRender(caseId: string, state?: string): CopyRender {
     name: `案件詳情原型（${caseId}${state ? `，${state}` : ''}）`,
     html: html(createElement(CasesPrototype, { caseId, state })),
     userData,
-    extra: confirms.flatMap((c) => [c.dialog.title, c.dialog.description, ...(c.dialog.lines ?? []), c.dialog.confirm, c.dialog.cancel, c.result]),
+    extra: confirms.flatMap((c) => [...(c.dialog ? [c.dialog.title, c.dialog.description, ...(c.dialog.lines ?? []), c.dialog.confirm, c.dialog.cancel] : []), c.result]),
   };
 }
 
@@ -507,7 +518,11 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/prototype-property-new.ts',
   'src/lib/design-system/prototype-form-situations.ts',
   'src/lib/design-system/prototype-pending.ts',
+  'src/lib/design-system/prototype-contract-case.ts',
+  'src/lib/design-system/prototype-contract-doc.ts',
+  'src/lib/design-system/prototype-contract-draft.ts',
   'src/components/reui/templates/DashboardDetailTemplate.tsx',
+  'src/components/reui/templates/DashboardFormTemplate.tsx',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',
   'src/components/reui/showcase/specimens.tsx',
@@ -551,6 +566,23 @@ const SHOWCASE_SOURCE_ONLY = [
   'src/lib/properties/registration-display.ts',
   'src/components/case-create/CreateCaseDialog.tsx',
   'src/components/case-create/CreateCaseForm.tsx',
+  // 屋主自租的合約文件頁與擬約頁（#1468）：狀態、動作、送簽、撤回、重寄、簽署連結、合約歷程、範本、簽署方式、交付日與費用的名稱取自正式系統
+  'src/components/contract-doc/DocActionButtons.tsx',
+  'src/lib/contract-doc/sign-actions.ts',
+  'src/lib/sign-link/copy-sign-link.ts',
+  'src/lib/contract-detail.ts',
+  'src/lib/contract-doc/derive.ts',
+  'src/lib/labels/index.ts',
+  'src/lib/labels/paper-signing-labels.ts',
+  'src/lib/labels/review-period-labels.ts',
+  'src/lib/labels/lease-family-labels.ts',
+  'src/lib/lease-family-terms.ts',
+  'src/lib/contract-types/lease.ts',
+  'src/lib/template-registry.ts',
+  'src/lib/clause-library.ts',
+  'src/lib/contract-draft/spec.ts',
+  'src/lib/contract-draft/save-status.ts',
+  'src/components/contract-draft/draft-saver.ts',
 ] as const;
 const SHOWCASE_PREFIX = '/settings/design-system';
 const isShowcase = (route: string) => route.startsWith(SHOWCASE_PREFIX);

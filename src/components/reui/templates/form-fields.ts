@@ -28,12 +28,21 @@ interface FieldBase {
   pattern?: { regex: RegExp; message: string };
   /** 成對：另一格有填、這格沒填時擋下。 */
   pairedWith?: { name: string; message: string };
+  /** 有填時再檢查和其他欄位的關係（例如押金不得超過二個月租金，#1468）。回錯誤訊息，沒有錯是 null。 */
+  check?: (values: FormValues) => string | null;
+  /** 標籤旁的標記，例如「待確認」（#1468）。 */
+  badge?: string;
 }
 
 export type FieldDef =
   | (FieldBase & { kind: 'text'; inputMode?: 'numeric' | 'decimal' | 'text'; maxLength?: number })
   | (FieldBase & { kind: 'number'; min?: number; max?: number; step?: number })
-  | (FieldBase & { kind: 'textarea'; rows?: number })
+  | (FieldBase & { kind: 'textarea'; rows?: number; maxLength?: number })
+  | (FieldBase & { kind: 'date' })
+  /** 單選（2 到 5 個選項）。 */
+  | (FieldBase & { kind: 'radio'; options: Dynamic<readonly FieldOption[]> })
+  /** 複選。值是選到的 value 用「,」接起來，沒選是空字串。 */
+  | (FieldBase & { kind: 'checks'; options: Dynamic<readonly FieldOption[]> })
   | (FieldBase & {
       kind: 'select';
       options: Dynamic<readonly FieldOption[]>;
@@ -48,6 +57,8 @@ export interface FormGroupDef {
   id: string;
   /** 小標題。只有一組時得不寫。 */
   title?: string;
+  /** 小標題下的一句說明（例如固定印在契約上的條文）。 */
+  description?: Dynamic<string | undefined>;
   rows: readonly (readonly FieldDef[])[];
 }
 
@@ -72,6 +83,7 @@ export function fieldError(groups: readonly FormGroupDef[], name: string, values
   if (field.required && !filled(value)) return field.required;
   if (field.pattern && filled(value) && !field.pattern.regex.test(value!)) return field.pattern.message;
   if (field.pairedWith && !filled(value) && filled(values[field.pairedWith.name])) return field.pairedWith.message;
+  if (field.check && filled(value)) return field.check(values);
   return null;
 }
 
@@ -89,6 +101,9 @@ export function formErrors(groups: readonly FormGroupDef[], values: FormValues):
 export function firstErrorName(groups: readonly FormGroupDef[], errors: Readonly<Record<string, string>>): string | null {
   return allFields(groups).find((field) => errors[field.name] !== undefined)?.name ?? null;
 }
+
+/** 複選欄位的值換成清單。 */
+export const checkedValues = (value: string | undefined): string[] => (value ?? '').split(',').filter(Boolean);
 
 /** 改一個欄位的值，並清掉定義裡寫的下層欄位。 */
 export function changeValue(groups: readonly FormGroupDef[], values: FormValues, name: string, value: string): FormValues {

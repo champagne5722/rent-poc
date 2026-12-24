@@ -102,7 +102,8 @@ function Banner({ mark, situations }: Pick<PrototypeTemplateProps, 'mark' | 'sit
 
 export default function PrototypeTemplate({ title, description = '', mark, shell, account, parent = HOME, situations, list, listDialog, detail, form, pending, notice }: PrototypeTemplateProps) {
   if (form) {
-    const current = situations && 'current' in situations ? situations.current : undefined;
+    // 好幾組切換時（例如狀況加簽署方式，#1468），任一組換了都重新開始
+    const current = situations === undefined ? undefined : 'current' in situations ? situations.current : situations.map((group) => group.current).join('|');
     // 換狀況就重新開始：上一種狀況填的內容與錯誤不留下來
     return <DashboardFormTemplate key={current} {...form} title={title} shell={shell} account={account} parent={parent} notice={notice} banner={<Banner mark={mark} situations={situations} />} />;
   }

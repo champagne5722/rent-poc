@@ -52,6 +52,8 @@ export const PAGES = [
   { key: 'prototypes-case-owner-view', label: '原型（屋主看包租案件）', path: `${BASE}/prototypes/case-owner-view`, official: true },
   { key: 'prototypes-property-new', label: '原型（登錄物件）', path: `${BASE}/prototypes/properties/new`, official: true },
   { key: 'prototypes-case-new', label: '原型（新增案件對話框）', path: `${BASE}/prototypes/cases/new`, official: true },
+  { key: 'prototypes-contract-doc', label: '原型（合約文件頁）', path: `${BASE}/prototypes/documents/case-11~lease.contract`, official: true },
+  { key: 'prototypes-contract-draft', label: '原型（擬約頁）', path: `${BASE}/prototypes/documents/case-11~lease.contract/edit`, official: true },
 ];
 
 const THEME_SELECTOR = '[data-theme="reui"]';
