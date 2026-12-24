@@ -414,3 +414,30 @@ function commandOutput(inner, ctx) {
   if (/[;&|()\n]/.test(text.trim().replace(/'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g, ''))) return null;
   return outputOf(shellWords(text), { ...ctx, heredoc, piped: null });
 }
+
+/** 去掉引號、命令替換與反斜線之後的字元，只留引號外的字。判斷引號外有沒有萬用字元用（#1304）。 */
+export function stripQuoted(text) {
+  const s = String(text);
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    try {
+      if (c === '\\') i += 2;
+      else if (c === "'") i = skipSingle(s, i);
+      else if (c === '"') i = skipDouble(s, i);
+      else if (c === '$' && s[i + 1] === '(') i = skipParen(s, i + 2);
+      else if (c === '`') {
+        const k = s.indexOf('`', i + 1);
+        i = k < 0 ? s.length : k + 1;
+      } else {
+        out += c;
+        i += 1;
+      }
+    } catch (e) {
+      if (!(e instanceof TooDeep)) throw e;
+      break;
+    }
+  }
+  return out;
+}

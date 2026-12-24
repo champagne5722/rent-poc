@@ -46,8 +46,8 @@ function mergeHeads(cwd) {
  * 合併中只算和每一個 MERGE_HEAD 都不同的檔案（#738）：和某個被合併分支相同的檔案，是對方已經有的改動。
  * 帶 -a 時，暫存區或工作目錄任一個和該被合併分支不同，就算不同。
  */
-export function changedFiles(cwd, allOrCommand) {
-  const all = allOrCommand === true;
+export function changedFiles(cwd, includeUnstaged) {
+  const all = includeUnstaged === true;
   const files = new Set(gitFiles(cwd, ['diff', '--cached', '--name-only', '-z']));
   if (all) for (const f of gitFiles(cwd, ['diff', '--name-only', '-z'])) files.add(f);
   const heads = mergeHeads(cwd);
@@ -70,9 +70,10 @@ const ADVICE = [
   '確實不能寫完整路徑時，由使用者在指令中寫 [skip-flow]。',
 ];
 const WHY = {
-  cd: '前面的 `cd` 目標算不出來（變數、命令替換或 `cd -`）',
-  'dash-c': '`git -C` 的路徑算不出來（變數或命令替換）',
-  option: '指令用了 `--git-dir`、`--work-tree`、`GIT_DIR` 或 `GIT_WORK_TREE`',
+  cd: '前面的 `cd` 目標算不出來（變數、命令替換、`cd -`，或路徑含引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`）',
+  'dash-c': '`git -C` 的路徑算不出來（變數、命令替換，或路徑含引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`）',
+  option: '指令用了 `--git-dir`、`--work-tree`、`GIT_DIR` 或 `GIT_WORK_TREE`。請改用 `git -C <完整路徑> commit`，一律擋下',
+  missing: '算出來的資料夾不存在，或不是資料夾（同一個指令才建立的資料夾也算）。請先建好資料夾，再用另一個指令提交',
 };
 /** 路徑認不出來的擋下訊息。 */
 const pathUnknownMessage = (why) => ['commit 被擋下：程式認不出這個 git commit 在哪個資料夾執行，無法確認要提交的檔案有沒有受保護檔案。', `原因：${WHY[why] ?? WHY.option}。`, ...ADVICE].join('\n');

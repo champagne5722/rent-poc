@@ -1,7 +1,7 @@
 // 受保護檔案的 commit 前檢查邏輯（#310）。規格是 #298。
 // 這些函式不依賴 Claude Code：輸入檔案清單、對照表與載入狀態，輸出決策與 trailer。
 // 紀錄格式見 COMMIT-RECORDS.md。
-import { parseCommitCommand, spliceTrailers } from './commit-ops.mjs';
+import { parseCommitCommand } from './commit-ops.mjs';
 
 /** 把路徑樣式轉成正則。`**` 跨資料夾，`*` 只代表單一層名稱。 */
 export function globToRegex(glob) {
@@ -39,24 +39,12 @@ export function classifyFiles(files, map) {
 /** 指令裡有 git commit（含先 cd 到路徑、或用 git 的 -C 旗標指定路徑的寫法）。只是文字提到、`git commit-tree`、`git log --grep commit` 都不算。 */
 export const isGitCommit = (command) => typeof command === 'string' && parseCommitCommand(command).ops.some((o) => o.kind === 'commit');
 
-/**
- * 同一個指令是否同時有 `git add` 與 `git commit`（#732）。看指令的形狀，不看改了哪些檔。
- * commit 前的檢查在指令執行前判斷，同一個指令暫存的檔案此時還看不到，所以要求分成兩個指令。
- */
-export function hasAddAndCommit(command) {
-  const { ops } = parseCommitCommand(command);
-  return ops.some((o) => o.kind === 'add') && ops.some((o) => o.kind === 'commit');
-}
-
 export const SPLIT_MESSAGE = [
   'commit 被擋下：同一個指令同時有 `git add` 與 `git commit`。',
   'commit 前的檢查在指令執行前判斷，此時 `git add` 還沒執行，看不到會進 commit 的檔案。',
   '請分成兩個指令：先執行 `git add`，再用另一個指令執行 `git commit`。',
   '確實不能分開時，由使用者在指令中寫 [skip-flow]。',
 ].join('\n');
-
-/** 指令的第一個 git commit 是否帶 -a 或 --all（此時未暫存的已追蹤檔案也會進 commit）。 */
-export const commitsAll = (command) => parseCommitCommand(command).ops.find((o) => o.kind === 'commit')?.all ?? false;
 
 /**
  * 判斷一次 commit。
@@ -75,6 +63,7 @@ export function blockMessage(missing) {
     'commit 被擋下：這次 commit 變動了受保護檔案，但負責的 skill 在這個對話沒有載入。',
     ...missing.map((m) => `- ${m.file}（${m.name}）需要 skill：${ownersOf(m).join(' 或 ')}${m.where ? `；提交的資料夾：${m.where}` : ''}`),
     '先用 Skill 工具載入上面列的 skill（列出多個時載入任一個即可），照它的流程修改，再重新 commit。',
+    '載入以發出這個指令的對話為準：主對話先載入該 skill；子代理提交時，子代理自己載入，主對話的載入不算。也可以交給載入過這個 skill 的子代理提交。',
     '確實不能載入時，由使用者在指令中寫 [skip-flow]。',
   ].join('\n');
 }
@@ -88,10 +77,4 @@ export function buildTrailers({ loadedSkills, passed }) {
   if (loadedSkills.length > 0) trailers.push(`Skill-Loaded: ${[...loadedSkills].sort().join(', ')}`);
   for (const m of passed) trailers.push(`Skill-Flow-Pass: ${m.reason ?? 'enforce-off'} ${m.file}`);
   return trailers;
-}
-
-/** 在每個 git commit 後插入 --trailer 參數（每個 commit 同一組）。要每個 commit 各寫各的，用 commit-ops.mjs 的 spliceTrailers。 */
-export function injectTrailers(command, trailers) {
-  const parsed = parseCommitCommand(command);
-  return spliceTrailers(parsed.source, parsed.ops.filter((o) => o.kind === 'commit').map((o) => ({ insertAt: o.insertAt, trailers })));
 }

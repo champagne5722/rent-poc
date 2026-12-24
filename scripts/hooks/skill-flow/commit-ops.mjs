@@ -6,7 +6,8 @@
 // 不依賴 Claude Code：輸入指令與目錄，輸出判斷用的資料。路徑認不出來時不猜，標成 problem，由呼叫端擋下。
 import { findOperations } from './command-ops.mjs';
 import { scanComments } from './merge-form.mjs';
-import { ASSIGN_WORD, PREFIX_WORDS, TooDeep, commandName, expandWord, pathOfWord, rawOf, shellWords, skipDouble, skipParen, skipSingle } from './shell-text.mjs';
+import fs from 'node:fs';
+import { ASSIGN_WORD, PREFIX_WORDS, TooDeep, commandName, expandWord, pathOfWord, rawOf, shellWords, skipDouble, skipParen, skipSingle, stripQuoted } from './shell-text.mjs';
 
 /** 一個陳述切成字，每個字帶在陳述文字裡的位置。 */
 function wordSpans(s) {
@@ -36,11 +37,15 @@ function wordSpans(s) {
 
 /** 字 = { raw, word, start, end }。raw 是引號與反斜線處理後的原樣（變數與命令替換不展開）。 */
 function wordsOf(text) {
-  return wordSpans(text).map((sp) => {
+  const out = [];
+  for (const sp of wordSpans(text)) {
     const parsed = shellWords(text.slice(sp.start, sp.end));
+    // 反斜線換行（行接續）讀出來是空的：不是字，丟掉。下一行的縮排因此不影響位置（#1304 審查 A）
+    if (parsed.length === 0) continue;
     const word = parsed.length === 1 && parsed[0].parts ? parsed[0] : { parts: [{ text: text.slice(sp.start, sp.end) }] };
-    return { raw: rawOf(word), word, start: sp.start, end: sp.end };
-  });
+    out.push({ raw: rawOf(word), word, start: sp.start, end: sp.end });
+  }
+  return out;
 }
 
 const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
@@ -48,7 +53,7 @@ const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--
 const COMMIT_SHORT_WITH_VALUE = new Set(['m', 'F', 'C', 'c', 't']);
 const COMMIT_SHORT_OPTIONAL = new Set(['u', 'S']); // 值只能接在旗標後面
 const COMMIT_LONG_WITH_VALUE = new Set(['--message', '--file', '--reuse-message', '--reedit-message', '--template', '--author', '--date', '--cleanup', '--trailer', '--fixup', '--squash', '--pathspec-from-file']);
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'source', '.']);
 // 這些程式會執行後面接的指令：後面出現 git commit 時，看不出路徑也寫不進紀錄
 const WRAPPERS = new Set(['xargs', 'timeout', 'nice', 'ionice', 'stdbuf', 'setsid', 'flock', 'caffeinate', 'watch', 'find', 'parallel', 'script', 'chronic', 'arch']);
 const ENV_GIT_PATH = /^(?:GIT_DIR|GIT_WORK_TREE)=/;
@@ -78,7 +83,7 @@ function skipLeading(words) {
  * sub 是子指令（commit、add、log…），subWord 是它的字（含位置），after 是子指令後面的字。
  * dirs 是 -C 的值（字），dirProblem 是路徑認不出來的原因（--git-dir、--work-tree、GIT_DIR、GIT_WORK_TREE）或 null。
  */
-export function parseGitStatement(text) {
+function parseGitStatement(text) {
   let words;
   try {
     words = wordsOf(text);
@@ -98,7 +103,7 @@ export function parseGitStatement(text) {
     if (GIT_OPTS_WITH_VALUE.has(flag)) {
       const value = eq > 0 ? null : words[i + 1];
       if (flag === '-C') {
-        if (value) dirs.push(value.word);
+        if (value) dirs.push({ word: value.word, src: text.slice(value.start, value.end) });
         else dirProblem = dirProblem ?? 'option';
       }
       if (flag === '--git-dir' || flag === '--work-tree') dirProblem = dirProblem ?? 'option';
@@ -114,7 +119,7 @@ export function parseGitStatement(text) {
 }
 
 /** git commit 後面的字有沒有 -a、--all（跳過 -m 等選項的值）。 */
-export function commitsAllWords(after) {
+function commitsAllWords(after) {
   for (let i = 0; i < after.length; i += 1) {
     const raw = after[i].raw;
     if (raw === '--') return false;
@@ -139,8 +144,46 @@ export function commitsAllWords(after) {
   return false;
 }
 
+/** 一段文字當成指令讀，裡面有沒有 git commit（深度加一，最多三層）。 */
+const hasCommit = (text, depth) => parseCommitCommand(text, { depth: depth + 1 }).ops.some((o) => o.kind === 'commit');
+
+/**
+ * 餵給 shell 的標準輸入（heredoc、here-string、管線前面的 heredoc）當成指令讀，裡面有沒有 git commit（#1304 審查 D）。
+ * shell 帶了腳本檔（不是 -s、/dev/stdin、-）時，標準輸入不是指令。
+ */
+function stdinScriptHasCommit(words, index, depth, info) {
+  const operands = words.slice(index + 1).filter((w) => !w.raw.startsWith('-') && !/^[<>]/.test(w.raw) && !/^\d?[<>]/.test(w.raw));
+  const hereStringAt = words.findIndex((w) => w.raw === '<<<');
+  const stringTexts = [];
+  if (hereStringAt >= 0 && words[hereStringAt + 1]) stringTexts.push(expandWord(words[hereStringAt + 1].word, {}).text);
+  for (const w of words) if (w.raw.startsWith('<<<') && w.raw.length > 3) stringTexts.push(w.raw.slice(3));
+  const stringOperand = hereStringAt >= 0 ? words[hereStringAt + 1] : null;
+  const files = operands.filter((w) => w !== stringOperand && !['/dev/stdin', '-'].includes(w.raw));
+  if (files.length > 0 && !words.some((w) => w.raw === '-s')) return false;
+  const bodies = [info.heredoc, info.piped?.heredoc, ...stringTexts].filter((b) => typeof b === 'string');
+  return bodies.some((b) => hasCommit(b, depth));
+}
+
+/** 雙引號或反引號裡的命令替換有沒有 git commit。不加引號的 `$( )` 已被切成獨立的陳述，不在這裡（#1304 審查 D）。 */
+function nestedHasCommit(text, depth) {
+  if (depth > 2) return false;
+  let words;
+  try {
+    words = shellWords(text);
+  } catch {
+    return false;
+  }
+  for (const w of words) {
+    for (const p of w.parts ?? []) {
+      const inner = p.sub !== undefined ? p.sub : typeof p.raw === 'string' && p.raw.startsWith('`') ? p.raw.replace(/^`|`$/g, '') : null;
+      if (inner && hasCommit(inner, depth)) return true;
+    }
+  }
+  return false;
+}
+
 /** 包裝類：shell 的 -c 字串、eval、xargs 等後面接的指令裡有 git commit。 */
-function isWrappedCommit(text, depth) {
+function isWrappedCommit(text, depth, info = {}) {
   if (depth > 2) return false;
   let words;
   try {
@@ -154,13 +197,15 @@ function isWrappedCommit(text, depth) {
   if (SHELLS.has(prog)) {
     const c = words.findIndex((w, k) => k > index && /^-[A-Za-z]*c[A-Za-z]*$/.test(w.raw));
     const inner = c >= 0 ? words[c + 1] : null;
-    if (!inner) return false;
-    const { text: innerText, unknownAt } = expandWord(inner.word, {});
-    return unknownAt < 0 && parseCommitCommand(innerText, { depth: depth + 1 }).ops.some((o) => o.kind === 'commit');
+    if (inner) {
+      const { text: innerText, unknownAt } = expandWord(inner.word, {});
+      return unknownAt < 0 && hasCommit(innerText, depth);
+    }
+    return stdinScriptHasCommit(words, index, depth, info);
   }
   if (prog === 'eval') {
     const joined = words.slice(index + 1).map((w) => expandWord(w.word, {}).text).join(' ');
-    return parseCommitCommand(joined, { depth: depth + 1 }).ops.some((o) => o.kind === 'commit');
+    return hasCommit(joined, depth);
   }
   if (WRAPPERS.has(prog)) {
     for (let g = index + 1; g < words.length; g += 1) {
@@ -170,33 +215,43 @@ function isWrappedCommit(text, depth) {
   return false;
 }
 
-/** 陳述的種類：commit、add、wrapped，不是時 null。 */
-const classifyStatement = (text, depth) => {
+/** 陳述的種類：commit、add、wrapped，不是時 null。info 是 findOperations 給的 { heredoc, piped }。 */
+const classifyStatement = (text, depth, info) => {
   const g = parseGitStatement(text);
   if (g) return g.sub === 'commit' ? 'commit' : g.sub === 'add' ? 'add' : null;
-  return isWrappedCommit(text, depth) ? 'wrapped' : null;
+  return isWrappedCommit(text, depth, info) || nestedHasCommit(text, depth) ? 'wrapped' : null;
 };
 
 // 讀起來像 git commit 的字樣：引號沒配對、切不開的指令用它決定要不要擋
 const LOOSE_COMMIT = /\bgit\b[^\n;&|]*\bcommit\b(?!-)/;
 
+/** 引號外有 * ? [ { 或 ~名稱（shell 會展開）。 */
+const expandsInShell = (src) => /[*?[{]|(?:^|\s)~[^/\s]/.test(stripQuoted(src));
+
 /**
  * 這個 commit 在哪個資料夾執行。從 findOperations 的目錄（cd 推算的）加上 -C。
- * 回傳 { dir, problem }：problem 是 null、'cd'（cd 的目標算不出來）、'dash-c'（-C 的值算不出來）或 'option'（--git-dir、--work-tree、GIT_DIR）。
+ * 回傳 { dir, problem }：problem 是 null、'cd'（cd 的目標算不出來，含萬用字元）、'dash-c'（-C 的值算不出來，含變數或萬用字元）、
+ * 'option'（--git-dir、--work-tree、GIT_DIR）或 'missing'（算出來的資料夾不存在，或不是資料夾）。
  */
 function resolveDir(op, git) {
   let dir = op.cwd;
   let known = op.cwdKnown !== false;
   if (git.dirProblem) return { dir, problem: 'option' };
-  for (const w of git.dirs) {
+  for (const { word, src } of git.dirs) {
     const ctx = { cwd: dir, vars: op.vars, written: op.written, cache: op.cache, heredoc: op.heredoc, piped: op.piped };
-    const r = pathOfWord(w, ctx);
-    const text = expandWord(w, ctx).text;
-    if (!r.known || !(known || /^[/~]/.test(text))) return { dir, problem: 'dash-c' };
+    const r = pathOfWord(word, ctx);
+    const text = expandWord(word, ctx).text;
+    if (!r.known || expandsInShell(src) || !(known || /^[/~]/.test(text))) return { dir, problem: 'dash-c' };
     dir = r.file;
     known = true;
   }
-  return known ? { dir, problem: null } : { dir, problem: 'cd' };
+  if (!known) return { dir, problem: 'cd' };
+  try {
+    if (!fs.statSync(dir).isDirectory()) return { dir, problem: 'missing' };
+  } catch {
+    return { dir, problem: 'missing' };
+  }
+  return { dir, problem: null };
 }
 
 /**
@@ -221,7 +276,7 @@ export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } =
   out.source = source;
   let found;
   try {
-    found = findOperations(source, (t) => classifyStatement(t, depth), { cwd });
+    found = findOperations(source, (t, info) => classifyStatement(t, depth, info), { cwd });
   } catch {
     out.unparsable = LOOSE_COMMIT.test(source);
     return out;
