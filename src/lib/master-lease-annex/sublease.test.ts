@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canonical, withDeviations } from '../official-forms/verbatim-kit';
-import { blankConditionAnnex, conditionAnnexDateLine, conditionAnnexIssues, renderConditionAnnex, subleaseConditionAnnexOf, type ConditionAnnex } from './index';
+import { blankConditionAnnex, conditionAnnexDateLine, conditionAnnexIssueList, conditionAnnexIssues, renderConditionAnnex, subleaseConditionAnnexOf, type ConditionAnnex } from './index';
 import { OFFICIAL_CONDITION_ITEMS } from './official.fixture';
 import {
   CONDITION_ANNEX_VARIANT_DIFFERENCES,
@@ -121,5 +121,20 @@ describe('包租契約已填的現況帶入轉租', () => {
   it('包租契約沒有附件一時，只帶入設備', () => {
     const annex = subleaseConditionAnnexOf(undefined, [{ name: '冷氣', quantity: 2 }]);
     expect(annex.choices).toEqual({ 'equipment:冷氣': 'on' });
+  });
+});
+
+describe('缺漏清單的穩定代碼（給畫面對照）', () => {
+  it('每一項有代碼、項次與給人看的文字；文字和送簽前還差的同一句', () => {
+    const list = conditionAnnexIssueList(blankConditionAnnex(), 'sublease');
+    expect(list.map((i) => i.message)).toEqual(conditionAnnexIssues(blankConditionAnnex(), 'sublease'));
+    expect(list[0]).toEqual({ code: 'condition_annex.filled_on', item: null, message: '現況確認書請填填表日期' });
+    expect(list).toContainEqual({ code: 'condition_annex.item9.water', item: 9, message: '現況確認書第 9 項請選供水及排水是否正常' });
+    expect(new Set(list.map((i) => i.code)).size).toBe(list.length);
+  });
+
+  it('條件式的項目：選了「有滲漏水」才要求位置與處理方式', () => {
+    const codes = conditionAnnexIssueList({ ...FILLED, choices: { ...FILLED.choices, leak: 'yes' } }, 'sublease').map((i) => i.code);
+    expect(codes).toEqual(['condition_annex.item5.leak_place', 'condition_annex.item5.leak_handling']);
   });
 });

@@ -131,20 +131,32 @@ export function conditionAnnexDateLine(annex: ConditionAnnex | undefined, varian
   return `填表日期${variant === 'sublease' ? '' : '民國'}${rocDate(read(annex, 'filledOn'))}`;
 }
 
-/** 缺漏的說明，每一條帶官方的項次。沒有問題回空陣列。 */
+/** 缺漏的說明，每一條帶官方的項次。沒有問題回空陣列。送簽前檢核與畫面用這一份文字。 */
 export function conditionAnnexIssues(annex: ConditionAnnex | undefined, variant: ConditionAnnexVariant = 'master_lease'): string[] {
-  const issues: string[] = [];
+  return conditionAnnexIssueList(annex, variant).map((issue) => issue.message);
+}
+
+/** 一條缺漏。`code` 是穩定的代碼，畫面用它對到附件的位置；`item` 是公告附件一的項次，填表日期是 null。 */
+export interface ConditionAnnexIssue {
+  code: string;
+  item: number | null;
+  message: string;
+}
+
+/** 缺漏清單，帶穩定的代碼（#1318）。文字和 conditionAnnexIssues 相同，順序也相同。 */
+export function conditionAnnexIssueList(annex: ConditionAnnex | undefined, variant: ConditionAnnexVariant = 'master_lease'): ConditionAnnexIssue[] {
+  const issues: ConditionAnnexIssue[] = [];
   const choice = (key: string) => readChoice(annex, key, variant);
   const value = (key: string) => read(annex?.values, key);
-  const add = (no: number, missing: boolean, message: string) => {
-    if (missing) issues.push(`現況確認書第 ${no} 項${message}`);
+  const add = (no: number, missing: boolean, message: string, code: string) => {
+    if (missing) issues.push({ code: `condition_annex.${code}`, item: no, message: `現況確認書第 ${no} 項${message}` });
   };
   /** 選了「其他」就要寫內容。 */
   const handlingMissing = (key: string) => choice(key) === '' || (choice(key) === 'other' && value(`${key}Other`) === '');
 
-  if (!isCalendarDate(read(annex, 'filledOn'))) issues.push('現況確認書請填填表日期');
+  if (!isCalendarDate(read(annex, 'filledOn'))) issues.push({ code: 'condition_annex.filled_on', item: null, message: '現況確認書請填填表日期' });
 
-  add(1, choice('unregistered') === '', '請選有無未登記之改建、增建、加建或違建');
+  add(1, choice('unregistered') === '', '請選有無未登記之改建、增建、加建或違建', 'item1.unregistered');
   if (choice('unregistered') === 'yes') {
     const places: [string, string[]][] = [
       ['unregisteredFirst', ['unregisteredFirstArea']],
@@ -153,36 +165,36 @@ export function conditionAnnexIssues(annex: ConditionAnnex | undefined, variant:
       ['unregisteredOther', ['unregisteredOtherPlace', 'unregisteredOtherArea']],
     ];
     const chosen = places.filter(([key]) => choice(key) === 'on');
-    add(1, chosen.length === 0 || chosen.some(([, keys]) => keys.some((k) => value(k) === '')), '請選未登記部分的位置並填面積');
+    add(1, chosen.length === 0 || chosen.some(([, keys]) => keys.some((k) => value(k) === '')), '請選未登記部分的位置並填面積', 'item1.unregistered_place');
   }
-  add(2, value('buildingType') === '', '請填建物型態');
-  add(2, ['rooms', 'halls', 'baths'].some((k) => value(k) === ''), '請填房、廳、衛的數量');
-  add(2, choice('partition') === '', '請選有無隔間');
-  add(4, choice('smokeAlarm') === '', '請選有無住宅用火災警報器');
-  add(4, choice('fireEquipment') === '', '請選有無其他消防設施');
-  add(4, choice('fireEquipment') === 'yes' && value('fireEquipment1') === '', '請填其他消防設施的項目');
-  add(4, choice('fireInspection') === '', '請選有無定期辦理消防安全檢查');
-  add(5, choice('leak') === '', '請選有無滲漏水');
-  add(5, choice('leak') === 'yes' && value('leakPlace') === '', '請填滲漏水處');
-  add(5, choice('leak') === 'yes' && handlingMissing('leakHandling'), '請選滲漏水的處理方式');
-  add(6, choice('radiationTest') === '', '請選有無做過輻射屋檢測');
-  add(6, choice('radiationTest') === 'yes' && choice('radiationAbnormal') === '', '請選輻射檢測是否異常');
-  add(6, choice('radiationAbnormal') === 'yes' && handlingMissing('radiationHandling'), '請選輻射異常的處理方式');
-  add(7, choice('chlorideTest') === '', '請選有無做過氯離子含量檢測');
-  add(7, choice('chlorideTest') === 'yes' && value('chlorideResult') === '', '請填氯離子檢測結果');
-  add(8, choice('deathDuring') === '', '請選產權持有期間有無非自然死亡之情事');
-  add(8, choice('deathBefore') === '', '請選產權持有前有無非自然死亡之情事');
-  add(9, choice('water') === '', '請選供水及排水是否正常');
-  add(9, choice('water') === 'no' && choice('waterRepair') === '', '請選由誰負責維修');
-  add(10, choice('bylaws') === '', '請選有無公寓大廈規約');
-  add(10, choice('bylaws') === 'yes' && choice('bylawsAttached') === '', '請選有無檢附規約');
-  add(11, choice('committee') === '', '請選有無管理委員會');
-  add(11, choice('committee') === 'yes' && choice('managementFee') === '', '請選租賃住宅管理費的繳納方式');
+  add(2, value('buildingType') === '', '請填建物型態', 'item2.building_type');
+  add(2, ['rooms', 'halls', 'baths'].some((k) => value(k) === ''), '請填房、廳、衛的數量', 'item2.layout');
+  add(2, choice('partition') === '', '請選有無隔間', 'item2.partition');
+  add(4, choice('smokeAlarm') === '', '請選有無住宅用火災警報器', 'item4.smoke_alarm');
+  add(4, choice('fireEquipment') === '', '請選有無其他消防設施', 'item4.fire_equipment');
+  add(4, choice('fireEquipment') === 'yes' && value('fireEquipment1') === '', '請填其他消防設施的項目', 'item4.fire_equipment_items');
+  add(4, choice('fireInspection') === '', '請選有無定期辦理消防安全檢查', 'item4.fire_inspection');
+  add(5, choice('leak') === '', '請選有無滲漏水', 'item5.leak');
+  add(5, choice('leak') === 'yes' && value('leakPlace') === '', '請填滲漏水處', 'item5.leak_place');
+  add(5, choice('leak') === 'yes' && handlingMissing('leakHandling'), '請選滲漏水的處理方式', 'item5.leak_handling');
+  add(6, choice('radiationTest') === '', '請選有無做過輻射屋檢測', 'item6.radiation_test');
+  add(6, choice('radiationTest') === 'yes' && choice('radiationAbnormal') === '', '請選輻射檢測是否異常', 'item6.radiation_abnormal');
+  add(6, choice('radiationAbnormal') === 'yes' && handlingMissing('radiationHandling'), '請選輻射異常的處理方式', 'item6.radiation_handling');
+  add(7, choice('chlorideTest') === '', '請選有無做過氯離子含量檢測', 'item7.chloride_test');
+  add(7, choice('chlorideTest') === 'yes' && value('chlorideResult') === '', '請填氯離子檢測結果', 'item7.chloride_result');
+  add(8, choice('deathDuring') === '', '請選產權持有期間有無非自然死亡之情事', 'item8.death_during');
+  add(8, choice('deathBefore') === '', '請選產權持有前有無非自然死亡之情事', 'item8.death_before');
+  add(9, choice('water') === '', '請選供水及排水是否正常', 'item9.water');
+  add(9, choice('water') === 'no' && choice('waterRepair') === '', '請選由誰負責維修', 'item9.water_repair');
+  add(10, choice('bylaws') === '', '請選有無公寓大廈規約', 'item10.bylaws');
+  add(10, choice('bylaws') === 'yes' && choice('bylawsAttached') === '', '請選有無檢附規約', 'item10.bylaws_attached');
+  add(11, choice('committee') === '', '請選有無管理委員會', 'item11.committee');
+  add(11, choice('committee') === 'yes' && choice('managementFee') === '', '請選租賃住宅管理費的繳納方式', 'item11.management_fee');
   for (const [key, label] of [['managementFee', '租賃住宅管理費'], ['parkingFee', '停車位管理費']] as const) {
     const suffix = choice(key).replace(/^./, (c) => c.toUpperCase());
-    add(11, suffix !== '' && value(`${key}${suffix}`) === '', `請填${label}的金額`);
+    add(11, suffix !== '' && value(`${key}${suffix}`) === '', `請填${label}的金額`, `item11.${key === 'managementFee' ? 'management_fee' : 'parking_fee'}_amount`);
   }
-  add(11, choice('arrears') === '', '請選有無積欠管理費');
-  add(11, choice('arrears') === 'yes' && value('arrearsAmount') === '', '請填積欠的管理費金額');
+  add(11, choice('arrears') === '', '請選有無積欠管理費', 'item11.arrears');
+  add(11, choice('arrears') === 'yes' && value('arrearsAmount') === '', '請填積欠的管理費金額', 'item11.arrears_amount');
   return issues;
 }
