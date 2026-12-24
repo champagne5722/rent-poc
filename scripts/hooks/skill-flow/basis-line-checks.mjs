@@ -10,11 +10,11 @@ import { basisLine, parseBasis } from './basis-line-parse.mjs';
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { GithubUnavailable, REPO as DEFAULT_REPO, ghIssueExists } from './gh-lib.mjs';
 import { commentBodyHead } from './checkpoint-lib.mjs';
-import { createPlacementTracker, wordsOfStatement } from './commit-ops.mjs';
+import { commandStart, createPlacementTracker, stripLeadingText, wordsOfStatement } from './placement.mjs';
 import { findOperationsOrWhole } from './command-ops.mjs';
 import { isMapIssue } from './completion-checks.mjs';
 import { fetchTicketWithGh } from './precondition-lib.mjs';
-import { PREFIX_WORDS, argsOf, commandName, rawOf, shellWords, skipPrefix } from './shell-text.mjs';
+import { argsOf, commandName, rawOf, shellWords } from './shell-text.mjs';
 import { cleanGitEnv } from './skill-approval.mjs';
 
 export { basisLine, parseBasis };
@@ -58,12 +58,8 @@ export function inspectIssueCreate(text) {
   } catch {
     return 'none';
   }
-  let args = skipPrefix(argsOf(words), true);
-  while (rawOf(args[0]) === 'function') { // function a { function b { gh … 也要穿過去
-    const open = args.findIndex((w) => rawOf(w) === '{');
-    if (open < 0) return 'none';
-    args = skipPrefix(args.slice(open + 1), true);
-  }
+  const all = argsOf(words);
+  const args = all.slice(commandStart(all.map(rawOf))); // 略過前綴與區塊開頭字：和位置判斷同一份規則（placement.mjs）
   if (args.length === 0 || commandName(args[0]) !== 'gh') return 'none';
   const tokens = args.map(rawOf);
   const i = afterGlobalFlags(tokens);
@@ -74,10 +70,8 @@ export function inspectIssueCreate(text) {
   return 'none';
 }
 
-const escapeWord = (w) => w.replace(/[{}!]/g, '\\$&');
-const PREFIX_RE = new RegExp(`^\\s*(?:(?:${[...PREFIX_WORDS].map(escapeWord).join('|')})\\s+)+`);
-/** 去掉陳述開頭的區塊前綴與函式定義，留下從 gh（或開頭的環境變數）起算的文字。讀本文與上層票號用。 */
-const stripBlockPrefix = (text) => String(text).replace(/^\s*function\s+\S+\s*\{\s*/, '').replace(PREFIX_RE, '');
+/** 去掉陳述開頭的前綴與區塊開頭字，留下從 gh（或開頭的環境變數）起算的文字。讀本文與上層票號用。 */
+const stripBlockPrefix = stripLeadingText;
 
 const KIND = 'issue-create';
 const KIND_NESTED = 'issue-create-nested';
@@ -90,7 +84,7 @@ const KIND_NESTED = 'issue-create-nested';
 function createClassifier() {
   const tracker = createPlacementTracker();
   return (text, st) => {
-    const placed = st ? tracker.place(st, wordsOfStatement(text)) : null;
+    const placed = st ? tracker.place(wordsOfStatement(text)) : null;
     try {
       const seen = inspectIssueCreate(text);
       if (seen === 'excluded' || (seen === 'none' && !detectIssueCreate(text))) return null;

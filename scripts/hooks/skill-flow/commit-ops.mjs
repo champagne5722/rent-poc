@@ -70,12 +70,7 @@ function skipLeading(words) {
   for (;;) {
     const raw = words[i]?.raw;
     if (raw === undefined) break;
-    if (raw === 'function') {
-      // `function name {` 後面接的才是第一個指令（#1413：`function f { git commit …; }` 的 commit 也認得；前面可有 { 或別的 function）
-      const open = words.findIndex((w, k) => k > i && w.raw === '{');
-      if (open < 0) break;
-      i = open + 1;
-    } else if (ASSIGN_WORD.test(raw)) {
+    if (ASSIGN_WORD.test(raw)) {
       if (ENV_GIT_PATH.test(raw)) envGit = true;
       i += 1;
     } else if (PREFIX_WORDS.has(raw)) {
@@ -234,74 +229,9 @@ function substitutionHasCd(inner) {
 
 // ---- 資料夾 ----
 const BASELINE = /(^|[;&|(\n]\s*)git\s+commit\b/; // 基準版（2fa5277d4）的偵測正規式，只當保底
+const OPENERS = new Set(['if', 'while', 'until', 'for', 'select', 'case', 'function', '{']);
 const LEADERS = new Set(['then', 'else', 'elif', 'do']);
 const CLOSERS = new Set(['fi', 'done', 'esac', '}']);
-
-/**
- * 陳述的位置追蹤（#1304 的 commit 與 #1413 的開票共用）：依序餵每個陳述，回傳這個陳述有沒有在還沒關的
- * 函式、大括號、迴圈、條件、case 區塊裡（inCompound），以及它在區塊開頭字之後的第一個指令字的位置（lead）。
- * 陳述必須依原文的順序，每個陳述呼叫一次 place，再呼叫 after。括號與命令替換（st.depth）不算區塊，由呼叫端自己看。
- */
-export function createPlacementTracker() {
-  let blockDepth = 0; // 迴圈、條件、函式、大括號群組的深度
-  let pendingFunction = false; // 前一個陳述是 `function name`（括號把 `{` 切到下一個陳述）：下一個陳述開頭的 { 屬於它，不另算一層
-  return {
-    place(st, words) {
-      const lead = skipLeading(words);
-      const first = words[0]?.raw;
-      const headRaws = words.slice(0, lead.index).map((w) => w.raw);
-      const isCloser = CLOSERS.has(first);
-      const counted = isCloser ? { n: 0, header: false } : countOpens(words, pendingFunction);
-      const opens = counted.n;
-      pendingFunction = counted.header;
-      const isLeader = headRaws.some((r) => LEADERS.has(r));
-      if (isCloser) blockDepth = Math.max(0, blockDepth - 1);
-      const inCompound = blockDepth > 0 || opens > 0 || isLeader;
-      return { lead, first, isCloser, opens, isOpener: opens > 0, isLeader, inCompound };
-    },
-    after(placed) {
-      blockDepth += placed.opens;
-    },
-  };
-}
-
-/**
- * 一個陳述開幾層區塊（#1413：`{ if … ` 與 `function f { if …` 一個陳述開兩層，不是一層）。
- * 從開頭依序看：前綴字與環境變數指定略過；if、while、until、{ 各開一層，後面還可以接指令，繼續看；
- * for、case、select 開一層，後面是它的參數，停止；function 開一層，名稱略過，名稱後面的 { 屬於它，不另算。
- * 括號把函式的 { 切到下一個陳述（`function f() {`、`f() {`）時：`function f` 自己開一層，下一個陳述開頭的 { 不另算（skipBrace）。
- */
-function countOpens(words, skipBrace) {
-  let n = 0;
-  let skip = skipBrace;
-  let header = false; // 最後一個是沒有 { 的 function name（括號把 { 切到下一個陳述）
-  for (let i = 0; i < words.length; i += 1) {
-    const raw = words[i].raw;
-    if (PREFIX_WORDS.has(raw) && !['if', 'while', 'until', '{'].includes(raw)) continue;
-    if (ASSIGN_WORD.test(raw)) continue;
-    if (raw === '{') {
-      if (skip) skip = false;
-      else n += 1;
-    } else if (['if', 'while', 'until'].includes(raw)) n += 1;
-    else if (['for', 'case', 'select'].includes(raw)) return { n: n + 1, header };
-    else if (raw === 'function') {
-      n += 1;
-      i += 1; // 函式名稱
-      if (words[i + 1]?.raw === '{') i += 1; // 名稱後面的 { 屬於這個函式
-      else header = true;
-    } else return { n, header };
-  }
-  return { n, header };
-}
-
-/** 陳述文字切成字（placement 與外部呼叫端用）。切不開時回傳空陣列。 */
-export function wordsOfStatement(text) {
-  try {
-    return wordsOf(text);
-  } catch {
-    return [];
-  }
-}
 const CD_WORDS = /(?:^|[\s;&|("'\x60])(?:cd|pushd|popd)(?=[\s"'\x60]|$)/;
 const isDir = (d) => {
   try {
@@ -403,7 +333,7 @@ export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } =
   let curMissing = false;
   let badCd = false; // 前面有 cd、pushd、popd 寫在算不準的地方
   let pendingCut = null; // git 陳述被沒加引號的命令替換切斷、還沒讀到子指令：同層後面接 commit 開頭的陳述時認不出來
-  const placement = createPlacementTracker();
+  let blockDepth = 0; // 迴圈、條件、函式、大括號群組的深度
   let chainConditionalCd = false; // 這串 && 裡有 cd 接在別的指令後面：這串結束之後，目前的目錄就不準
   let chainHasOr = false;
   let chainCds = 0;
@@ -424,10 +354,16 @@ export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } =
       chainCds = 0;
     }
     if (j === 'or') chainHasOr = true;
-    const placed = placement.place(st, words);
-    const { lead, first, inCompound } = placed;
+    const lead = skipLeading(words);
     const li = words[lead.index] && commandName(words[lead.index].word) === 'builtin' ? lead.index + 1 : lead.index;
     const prog = commandName(words[li]?.word);
+    const headRaws = words.slice(0, lead.index).map((w) => w.raw);
+    const first = words[0]?.raw;
+    const isCloser = CLOSERS.has(first);
+    const isOpener = !isCloser && (OPENERS.has(first) || headRaws.some((r) => ['if', 'while', 'until', '{'].includes(r)));
+    const isLeader = headRaws.some((r) => LEADERS.has(r));
+    if (isCloser) blockDepth = Math.max(0, blockDepth - 1);
+    const inCompound = blockDepth > 0 || isOpener || isLeader;
     const top = st.depth === 0 && !inCompound && !st.background && !st.pipeOut && !st.pipedFrom;
     // 整串 && 在背景執行：這串裡的 cd 都沒有影響到目前的 shell
     if (st.background && chainCds > 0) badCd = true;
@@ -487,7 +423,7 @@ export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } =
       if (wrappedHit(text, words, li, info) || nestedHit(text, (inner) => substitutionRunsCommit(inner, depth))) out.wrapped = true;
       else if (BASELINE.test(stripQuoted(text))) out.unrecognized = true;
     }
-    placement.after(placed);
+    if (isOpener) blockDepth += 1;
   });
   return out;
 }

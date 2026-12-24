@@ -554,7 +554,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 ### S2-05 依據行檢查的判斷表（#1413）
 
-#1413 之前，這道檢查有兩處判斷錯：決策紀錄只查目前資料夾（資料夾落後 `dev` 時查不到新的紀錄，擋錯）；`gh issue create` 寫在函式或迴圈裡時，認不出是開票（沒有檢查）。判斷在 `basis-line-checks.mjs`，接在 `artifact-gate.mjs`。指令拆解沿用 `command-ops.mjs` 的 `findOperations`、`shell-text.mjs` 的 `shellWords`、`skipPrefix`，位置（在不在函式、迴圈、條件、大括號裡）沿用 #1304 提交檢查的 `commit-ops.mjs` 的 `createPlacementTracker`（commit 的 `nested` 判斷用同一份），不另寫一套。追蹤器補了兩處：一、一個陳述開幾層就加幾層（`{ if …`、`function f { if …`、`do case …`、`then for …` 都開兩層，不是一層），否則函式或大括號的第一個指令是 `if`、`for` 等時，後面的開票仍被當成最外層。二、`function f {` 與 `function f() {` 都只算一層（括號把 `{` 切到下一個陳述時，不重複算），所以 `function mk() { echo hi; }; gh issue create …` 回到最外層，不再誤判。提交檢查用同一份，兩個變化都跟著：`function f { …; }`、`{ if …; fi; git commit …; }` 這類的 commit 認得是在區塊裡（變嚴）；`function f() { …; }; git commit …` 回到最外層（修正誤擋）；`function f { git commit …; }` 的 commit 以前認不出，現在認得。位置的測試用產生器組合 1110 種結構（`placement-1413.test.mjs`）。這一節的表是判斷的正本，`basis-line-1413.test.mjs` 每一列都有對應的測試。
+#1413 之前，這道檢查有兩處判斷錯：決策紀錄只查目前資料夾（資料夾落後 `dev` 時查不到新的紀錄，擋錯）；`gh issue create` 寫在函式或迴圈裡時，認不出是開票（沒有檢查）。判斷在 `basis-line-checks.mjs`，接在 `artifact-gate.mjs`。指令拆解沿用 `command-ops.mjs` 的 `findOperations`（傳給分類函式的第二個參數是陳述本身）與 `shell-text.mjs` 的 `shellWords`；位置（在不在函式、迴圈、條件、大括號裡）在自己的模組 `placement.mjs`，只給 S2-05 用。位置追蹤：一個陳述開幾層就加幾層（`{ if …`、`function f { if …`、`do case …` 都開兩層），`function f {` 與 `function f() {` 都只算一層，所以 `function mk() { echo hi; }; gh issue create …` 回到最外層。略過的前綴只有一份規則（辨識開票與判斷位置都用它）：`!`、`time`（後面可接 `-p`）、環境變數指定。**提交檢查（`commit-ops.mjs`）這張票沒有改**，它的位置判斷維持原樣。位置的測試用產生器組合結構（`placement-1413.test.mjs`）。這一節的表是判斷的正本，`basis-line-1413.test.mjs` 每一列都有對應的測試。
 
 下表只在這個對話載入過 `to-spec` 或 `to-tickets` 時適用。沒載入時，任何寫法都是 `not-spec-or-ticket`，放行。
 
@@ -598,7 +598,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 **限制（不在 #1413 的範圍）**
 
-- 前綴字帶選項認不出：`time -p`、`env -i`、`sudo -u x` 後面接的 `gh issue create` 不會被認成開票。
+- 只認 `!`、`time`、`time -p`、環境變數指定這幾種前綴。`env -i`、`sudo -u x`、`command`、`nohup`、`exec` 等其他前綴後面接的 `gh issue create` 不會被認成開票。
 - 「開票前必須先載入 skill」的檢查（`artifact-gate-lib.mjs` 的 `decideArtifacts`）與 `activity.mjs` 仍用舊的辨識（正規式），函式與迴圈裡的開票在那兩處還是認不出。
 - 第 9、10 列。
 
