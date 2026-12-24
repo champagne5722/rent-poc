@@ -1,19 +1,16 @@
-import { NEW_CASE_TITLE, newCaseLabel } from '@/components/case-create/CreateCaseDialog';
-import { FROM_REQUEST_NOTE } from '@/components/case-create/CreateCaseForm';
 import type { FormDialogTemplateProps, FormNotice } from '@/components/reui/templates/FormDialogTemplate';
-import type { FormGroupDef, FormValues } from '@/components/reui/templates/form-fields';
-import { businessOptions, chooseSource, creationPermissionNotice, mandateSources, masterLeaseSources, sourceKeyOf, type MandateSource, type RequestLite } from '@/lib/case-create/businesses';
+import type { FormValues } from '@/components/reui/templates/form-fields';
+import type { RequestLite } from '@/lib/case-create/businesses';
+import { NEW_CASE_TITLE, createCaseFormView, type CreateCaseData, type NewCaseBody } from '@/lib/case-create/dialog-state';
 import { assetChoices, submitNewCase, type PropertyGroupLite } from '@/lib/case-create/submit';
 import { availableCaseKinds, caseKindBlocks, type CaseEntryFacts, type PracticeEligibility } from '@/lib/cases/creation';
-import { isRequestSourcedKind, type NewCaseKind } from '@/lib/property-case-entry';
+import type { NewCaseKind } from '@/lib/property-case-entry';
 import { CASES_PROTOTYPE_HREF, PROTOTYPE_CASES, prototypeHref } from './prototype-cases';
 import { FORM_SITUATIONS, formSituationOf, type FormSituation } from './prototype-form-situations';
 
 // 新增案件對話框的原型（#1354、ADR-0119）：案件列表原型的「新增案件」打開它。資料全是假的，不讀資料庫、不寫入資料。
-// 正式的對話框是 components/case-create/CreateCaseDialog.tsx：資產、業務、來源申請三個欄位，規則都在正式的純函式，這裡照它的順序組起來：
-//   業務選項與擋下的原因 businessOptions，資產 assetChoices，來源 masterLeaseSources、mandateSources、chooseSource，
-//   這件資產能建哪些案件與使用者能排除的原因 availableCaseKinds、caseKindBlocks（伺服端 GET /api/properties/[id] 用的同一份規則），送出 submitNewCase。
-// 正式的對話框把這段組合寫在元件裡，沒有抽成純函式，所以這裡照抄同樣的步驟（回報列出，串接時把兩邊合成一份）。
+// 欄位、選項、原因與送出的組合和正式的對話框同一份（lib/case-create/dialog-state.ts 的 createCaseFormView，#1392），這裡只給假資料：
+//   資產 assetChoices，這件資產能建哪些案件與使用者能排除的原因 availableCaseKinds、caseKindBlocks（伺服端 GET /api/properties/[id] 用的同一份規則），送出 submitNewCase。
 // 送出成功時正式頁到合約草稿（/contracts/<id>）；原型到那一件案件的詳情原型（專案指示，#1354 的派工單）。
 
 /** 原型的「今天」：和案件詳情的原型同一天。 */
@@ -70,12 +67,7 @@ const FACTS: Readonly<Record<string, CaseEntryFacts>> = {
 
 const CHOICES = assetChoices(CREATE_CASE_ASSETS);
 
-/**
- * 還沒選資產就送出時，資產欄位的錯誤。正式系統沒有這句（正式的對話框一律停用送出，CreateCaseDialog），
- * 句型比照登錄物件頁的「請選縣市」。原型不停用送出鈕：可用性規則 F10（不得用停用代替驗證）。
- */
-export const ASSET_REQUIRED = '請選資產';
-const dateOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
+export { ASSET_REQUIRED } from '@/lib/case-create/dialog-state';
 
 export interface CreateCaseContext {
   /** 唯讀成員是 false。 */
@@ -86,7 +78,7 @@ export interface CreateCaseContext {
 }
 
 export interface CreateCaseInput {
-  body: { propertyId?: string; kind: NewCaseKind; requestId?: string; rentalUnitId?: string };
+  body: NewCaseBody;
   /** 送出後要去的案件（案件列表原型的那一件）。 */
   destination: string | null;
 }
@@ -97,81 +89,23 @@ function destinationOf(assetTitle: string, kind: NewCaseKind): string | null {
   return (same.find((row) => row.state === 'draft') ?? same[0])?.id ?? null;
 }
 
-const noticeOf = (blocked: { message: string; next?: { href: string; label: string } } | null): FormNotice | null =>
-  blocked ? { message: blocked.message, ...(blocked.next ? { link: { label: blocked.next.label, href: prototypeHref(blocked.next.href) } } : {}) } : null;
-
-/** 對話框目前的樣子。步驟照 CreateCaseDialog 的同名變數。 */
-export function createCaseView(raw: FormValues, ctx: CreateCaseContext = {}) {
-  const targetId = raw.asset ?? '';
-  const target = CHOICES.find((c) => c.id === targetId) ?? null;
-  const unitIds = targetId ? (target?.unitIds ?? [targetId]) : null;
-  const facts = targetId ? FACTS[targetId] : undefined;
-  const options = businessOptions({
-    requests: REQUESTS,
-    assetId: targetId || null,
-    unitIds,
-    availableKinds: facts ? availableCaseKinds(facts) : null,
-    hostRole: facts?.hostRole ?? null,
-    caseBlocks: facts ? caseKindBlocks(facts, NOW) : null,
-  });
-  const option = options.find((o) => o.kind === raw.kind) ?? options[0]!;
-  const kind = option.kind;
-  const sources: MandateSource[] = !unitIds ? [] : kind === 'master_lease' ? masterLeaseSources(REQUESTS, unitIds) : kind === 'management' || kind === 'letting_mandate' ? mandateSources(kind, REQUESTS, unitIds) : [];
-  const source = chooseSource(sources, raw.source ?? '', undefined);
-  const sourceViews = sources.map((s) => {
-    const date = `${dateOf(REQUESTS.find((r) => r.id === s.requestId)?.accepted_at) ?? '已'} 接受`;
-    return { key: sourceKeyOf(s), label: s.unitName ? `${date}・${s.unitName}` : date, unitCount: s.unitCount, unitName: s.unitName };
-  });
-  const sourceView = sourceViews.find((x) => x.key === (source ? sourceKeyOf(source) : '')) ?? sourceViews[0];
-  const visibleChoices = kind === 'master_lease' ? CHOICES.filter((c) => masterLeaseSources(REQUESTS, c.unitIds).length > 0) : CHOICES;
-  const known = kind === 'lease' || kind === 'master_lease' ? (target?.blocked ?? null) : null;
-  const preBlocked = creationPermissionNotice(ctx.canCreate) ?? option.blocked ?? known;
-  const needsSource = isRequestSourcedKind(kind) && source === null;
-  const pending = ctx.pending ?? false;
-  const values: FormValues = { asset: targetId, kind, source: source ? sourceKeyOf(source) : '' };
-
-  const fromRequest = kind === 'master_lease' || kind === 'management' || kind === 'letting_mandate';
-  const note =
-    kind === 'master_lease' && sourceView
-      ? `包租案件涵蓋申請在這件資產的 ${sourceView.unitCount} 個租賃單位。`
-      : kind === 'management' && sourceView
-        ? `委託管理案件涵蓋申請在這件資產的 ${sourceView.unitCount} 個租賃單位。${FROM_REQUEST_NOTE}`
-        : kind === 'letting_mandate' && sourceView
-          ? `委託租賃案件針對租賃單位「${sourceView.unitName ?? '這個單位'}」。${FROM_REQUEST_NOTE}`
-          : kind === 'sublease'
-            ? '包租案件的租期會帶入轉租合約，在草稿不能修改。'
-            : undefined;
-
-  const groups: FormGroupDef[] = [
-    {
-      id: 'case',
-      rows: [
-        [{ kind: 'select', name: 'asset', label: '資產', required: ASSET_REQUIRED, placeholder: '選擇資產', options: visibleChoices.map((c) => ({ value: c.id, label: c.blocked ? `${c.title}（尚未核對）` : c.title })) }],
-        [{ kind: 'select', name: 'kind', label: '業務', options: options.map((o) => ({ value: o.kind, label: o.label })), disabled: options.length < 2 }],
-        [{ kind: 'select', name: 'source', label: '來源申請', options: sourceViews.map((x) => ({ value: x.key, label: x.label })), hidden: !(fromRequest && sourceViews.length > 1) }],
-      ],
-    },
-  ];
-
-  const mandateKind = kind === 'management' || kind === 'letting_mandate';
-  const propertyId = kind === 'master_lease' && source ? source.propertyId : targetId;
-  // 還沒選資產時送出鈕仍可按：按下後資產欄位顯示錯誤（FormDialogTemplate）。已知會被擋下的組合才停用
-  const canSubmit = !pending && preBlocked === null && !needsSource;
+/** 選了這件資產時，原型的「伺服器」回的事實（正式頁打 GET /api/properties/[id]）。 */
+function prototypeData(assetId: string, canCreate: boolean | undefined): CreateCaseData {
+  const facts = FACTS[assetId];
   return {
-    title: NEW_CASE_TITLE,
-    description: '建立後進入合約草稿，在草稿填寫內容。',
-    groups,
-    values,
-    note,
-    notice: ctx.serverNotice ?? noticeOf(preBlocked),
-    submitLabel: pending ? '新增中' : newCaseLabel(option.label),
-    canSubmit,
-    input: canSubmit && targetId
-      ? ({
-          body: mandateKind ? { kind, requestId: source?.requestId, rentalUnitId: source?.rentalUnitId } : { propertyId, kind, requestId: source?.requestId },
-          destination: destinationOf(target?.title ?? '', kind),
-        } satisfies CreateCaseInput)
-      : null,
+    choices: CHOICES,
+    requests: REQUESTS,
+    canCreate,
+    assetFacts: facts ? { id: assetId, availableKinds: availableCaseKinds(facts), hostRole: facts.hostRole, caseBlocks: caseKindBlocks(facts, NOW) } : null,
+  };
+}
+
+/** 對話框目前的樣子：正式的組合規則加上假資料；去處換成原型裡的位置。 */
+export function createCaseView(raw: FormValues, ctx: CreateCaseContext = {}) {
+  const { body, state, ...view } = createCaseFormView(prototypeData(raw.asset ?? '', ctx.canCreate), raw, { pending: ctx.pending ?? false, notice: ctx.serverNotice ?? null }, prototypeHref);
+  return {
+    ...view,
+    input: body ? ({ body, destination: destinationOf(state.target?.title ?? '', state.kind) } satisfies CreateCaseInput) : null,
   };
 }
 
@@ -188,7 +122,7 @@ export async function submitPrototypeCase(input: CreateCaseInput, outcome: 'ok' 
   const id = input.destination ?? '';
   const result = await submitNewCase(input.body, fakeFetch(outcome, id));
   if (result.ok) return { kind: 'done', href: `${CASES_PROTOTYPE_HREF}/${encodeURIComponent(id)}` };
-  return { kind: 'failed', notice: noticeOf(result.next ? { message: result.message, next: result.next } : { message: result.message })! };
+  return { kind: 'failed', notice: { message: result.message, ...(result.next ? { link: { label: result.next.label, href: prototypeHref(result.next.href) } } : {}) } };
 }
 
 // ---- 原型的狀況 ----

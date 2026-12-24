@@ -62,7 +62,7 @@ export const PAGES: PageSpec[] = [
   },
   { id: '11-properties-list', title: '物件列表', phase: 3, layout: '列表', role: 'owner', route: '/properties', sources: ['src/app/properties/(list)/page.tsx', 'src/components/asset-list/AssetListNext.tsx'] },
   { id: '12-property-detail', title: '物件詳情', phase: 3, layout: '詳情', role: 'owner', route: '/properties/{property}', sources: ['src/app/properties/[id]/(detail)/page.tsx', 'src/components/asset-detail/AssetDetailNext.tsx'] },
-  { id: '13-cases-list', title: '案件列表', phase: 4, layout: '列表', role: 'owner', route: '/cases', sources: ['src/app/cases/(list)/page.tsx', 'src/components/case-list/CaseListNext.tsx'] },
+  { id: '13-cases-list', title: '案件列表', phase: 4, layout: '列表', role: 'owner', route: '/cases', sources: ['src/app/cases/(list)/page.tsx', 'src/components/case-list/CaseListPage.tsx'] },
   { id: '14-case-detail-overview', title: '案件詳情（概況）', phase: 4, layout: '詳情', role: 'owner', route: '/cases/{case}', sources: ['src/app/cases/[id]/(detail)/page.tsx', 'src/components/case-detail/CaseDetailNext.tsx'] },
   { id: '16-payment-accounts', title: '收款帳戶', phase: 4, layout: '列表', role: 'owner', route: '/payment-accounts', sources: ['src/app/payment-accounts/(list)/page.tsx', 'src/components/PaymentAccountList.tsx'] },
   { id: '17-notifications', title: '站內通知', phase: 4, layout: '列表', role: 'owner', route: '/notifications', sources: ['src/app/notifications/(list)/page.tsx', 'src/components/NotificationList.tsx'] },

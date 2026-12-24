@@ -4,6 +4,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { newUserContext, signIn } from '../baseline/session';
 import AxeBuilder from '@axe-core/playwright';
 import { infoLayoutProblems } from '../helpers/info-layout';
+import { OFFICIAL_SHELL_PARTS, officialPartProblems, type PartSize } from '../helpers/official-parts';
 import { checkBaseline, compareToSnapshot, pageShot, toCssScale } from '../helpers/visual-baseline';
 import { copyHitsIn } from '../../src/lib/ui-copy/check';
 
@@ -75,38 +76,6 @@ const OFFICIAL = {
   },
 } as const;
 
-/** 一個元素要量的值。寬只在官方是固定寬時寫；沒寫的不量。單位 px，字重是數字，內距照 CSS 的寫法。 */
-interface PartSize {
-  name: string;
-  selector: string;
-  w?: number;
-  h?: number;
-  font?: number;
-  weight?: number;
-  pad?: string;
-  gap?: number;
-  radius?: number;
-}
-/** 外框的元素：兩頁都有。側欄的內容寬 255：256 扣掉 1px 的線。 */
-const OFFICIAL_SHELL_PARTS: readonly PartSize[] = [
-  { name: '側欄', selector: '[data-slot="sidebar-container"]', w: 256, pad: '0px' },
-  { name: '工作區（貼齊，沒有圓角）', selector: '[data-slot="sidebar-inset"]', radius: 0 },
-  { name: '組織', selector: '[data-slot="sidebar-header"] [data-slot="sidebar-menu-button"]', w: 239, h: 48, font: 14, pad: '8px 12px', gap: 8, radius: 19.6 },
-  { name: '組織標誌', selector: '[data-slot="sidebar-header"] .aspect-square', w: 32, h: 32, radius: 14 },
-  { name: '組織名稱', selector: '[data-slot="sidebar-header"] span.font-medium', font: 14, weight: 500 },
-  { name: '選單群組', selector: '[data-slot="sidebar-group"]', w: 255, pad: '8px' },
-  { name: '選單群組標題', selector: '[data-slot="sidebar-group-label"]', w: 239, h: 32, font: 12, weight: 500, pad: '0px 12px', radius: 19.6 },
-  { name: '選單項目', selector: '[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"]:not([data-active="true"])', w: 239, h: 32, font: 14, weight: 400, gap: 8, radius: 19.6 },
-  { name: '選單圖示', selector: '[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"] svg', w: 16, h: 16 },
-  { name: '使用者', selector: '[data-slot="sidebar-footer"] button', w: 239, h: 48, font: 14, weight: 400, pad: '8px 10px 8px 12px', gap: 8, radius: 14 },
-  { name: '頁首', selector: '[data-slot="shell-header"]', h: 64, gap: 8 },
-  { name: '側欄開關', selector: '[data-slot="shell-header"] [data-slot="sidebar-trigger"]', w: 28, h: 28, radius: 18 },
-  { name: '頁首的分隔線', selector: '[data-slot="shell-header"] [data-slot="separator"]', w: 1, h: 16 },
-  { name: '麵包屑的上一層', selector: '[data-slot="breadcrumb-link"]', font: 14, weight: 400 },
-  { name: '麵包屑的這一頁', selector: '[data-slot="breadcrumb-page"]', h: 20, font: 14, weight: 400 },
-  { name: '頁面標題', selector: '[data-slot="page-heading"] h1', h: 32, font: 24, weight: 600 },
-  { name: '標題下的說明', selector: '[data-slot="page-heading"] p', h: 24, font: 16, weight: 400 },
-];
 /** 資料列表的元素：Tasks 範例有的才量。分頁籤取自 dashboard-01，兩份原始碼的一致由單元測試檢查。 */
 const OFFICIAL_LIST_PARTS: readonly PartSize[] = [
   ...OFFICIAL_SHELL_PARTS,
@@ -556,46 +525,6 @@ function headingProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[
   }, [frame.body ?? '[data-slot="card-content"]', 'h1'] as const);
 }
 
-/**
- * 官方原樣的頁（#1222）：每個元素的寬、高、字級、字重、內距、間距、圓角等於官方頁量到的值，根字級是 16px。
- * 同一種元素有很多個時量第一個看得到的；找不到也算違規。給 report 時把量到的值印在測試輸出，審閱時拿來和官方的值並排（CI 的 usability 工作）。
- */
-async function officialPartProblems(page: Page, parts: readonly PartSize[], report?: string): Promise<string[]> {
-  const { problems, rows } = await page.evaluate(
-    ([list, root, tolerance]) => {
-      const out: string[] = [];
-      const measured: string[] = [];
-      const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      if (rootSize !== root) out.push(`根字級 ${rootSize}px，應為 ${root}px`);
-      for (const part of list) {
-        const el = Array.from(document.querySelectorAll<HTMLElement>(part.selector)).find((e) => e.getBoundingClientRect().width > 0.5);
-        if (!el) {
-          out.push(`${part.name}：找不到（${part.selector}）`);
-          continue;
-        }
-        const rect = el.getBoundingClientRect();
-        const style = getComputedStyle(el);
-        measured.push(
-          [part.name, `${rect.width}x${rect.height}`, style.fontSize, style.fontWeight, style.padding, style.columnGap, style.borderTopLeftRadius].join(' | '),
-        );
-        const near = (label: string, actual: number, want: number | undefined, within: number) => {
-          if (want !== undefined && !(Math.abs(actual - want) <= within)) out.push(`${part.name}：${label} ${actual}，官方 ${want}`);
-        };
-        near('寬', rect.width, part.w, tolerance);
-        near('高', rect.height, part.h, tolerance);
-        near('字級', parseFloat(style.fontSize), part.font, 0.05);
-        near('字重', Number(style.fontWeight), part.weight, 0);
-        near('間距', parseFloat(style.columnGap), part.gap, 0.05);
-        near('圓角', parseFloat(style.borderTopLeftRadius), part.radius, 0.05);
-        if (part.pad !== undefined && style.padding !== part.pad) out.push(`${part.name}：內距 ${style.padding}，官方 ${part.pad}`);
-      }
-      return { problems: out, rows: measured };
-    },
-    [parts, OFFICIAL.root, TOLERANCE] as const,
-  );
-  if (report) console.log([`【尺寸】${report}（${page.viewportSize()?.width} 寬）：名稱 | 寬x高 | 字級 | 字重 | 內距 | 間距 | 圓角`, ...rows].join('\n'));
-  return problems;
-}
 
 /** 頁首右端到卡片右緣的距離，與左端的側欄開關到卡片左緣的距離：沒寫 frame.edge 時兩者一致，寫了時各自等於指定值（差 1px 內）。 */
 function headerEdgeProblems(page: Page, frame: Frame = REUI_FRAME): Promise<string[]> {

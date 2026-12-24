@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/reui/official/ui/alert';
@@ -14,7 +14,7 @@ import { firstErrorName, formErrors, recheckErrors, settleSubmit, type FormGroup
 // 對話框的表單（#1354、ADR-0119）：官方的 Dialog，欄位用整頁表單同一份 FormFields，以定義傳入。
 // 由上而下：標題與一行說明、欄位、補充說明、擋下的原因與去處、按鈕列（取消在左、送出在右，官方 Dialog 範例的順序）。
 // 換一個對話框只換資料：view 依目前的值算出欄位、說明、原因與能不能送出（規則在 @/lib/，例如 design-system/prototype-case-create.ts）。
-// 送出前就知道會被擋下的組合（例如資產還沒核對），原因寫在按鈕上方（官方 Alert，role=alert），送出停用。
+// 送出前就知道會被擋下的組合（例如資產還沒核對），原因寫在按鈕上方（官方 Alert；讀取中是 role=progressbar，其他原因是 role=alert），送出停用。
 // 還沒填完的必填欄位不停用送出（frontend-guidance F10）：按下送出後欄位顯示錯誤、錯誤關聯到欄位，焦點移到第一個錯的欄位；離開欄位時也檢查那一欄（F8）。
 // 送出中按鈕停用並轉圈；失敗時留在對話框，寫出原因，焦點移到那一則原因；送出拋出例外時按鈕也恢復。
 // 打開對話框的按鈕由呼叫端傳入（trigger）：它是列表頁的主要動作，放在頁首或工具列，不屬於這個版型。
@@ -24,6 +24,10 @@ export interface FormNotice {
   message: string;
   /** 去處：可以排除原因的頁。 */
   link?: { label: string; href: string };
+  /** 有值時畫出重試鈕（需要呼叫端給 onRetry）。 */
+  retryLabel?: string;
+  /** 讀取中：不是錯誤，用一般樣式；不是 live region，用 role=progressbar 表示載入中（frontend-guidance A9）。 */
+  pending?: boolean;
 }
 
 export interface FormDialogView {
@@ -55,9 +59,36 @@ export interface FormDialogTemplateProps {
   view: (values: FormValues, state: { pending: boolean; notice: FormNotice | null }) => FormDialogView;
   submit: (values: FormValues) => Promise<FormDialogResult>;
   cancel: string;
+  /** 打開或關上時通知呼叫端（例如正式頁在打開時讀資料、關上時清掉讀過的資料）。 */
+  onOpenChange?: (open: boolean) => void;
+  /** 值改變時通知呼叫端（例如選了資產後，正式頁去讀這件資產的資料）。 */
+  onValuesChange?: (values: FormValues) => void;
+  /** 原因帶 retryLabel 時，按重試鈕要做的事（例如重讀這件資產的資料）。 */
+  onRetry?: () => void;
 }
 
-export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = false, closeHref, start, view, submit, cancel }: FormDialogTemplateProps) {
+/** 對話框的原因框：讀取中是一般樣式加 role=progressbar（不播報，A9），其他原因是錯誤（官方 Alert 的 destructive，role=alert）。 */
+export function FormDialogNotice({ notice, onRetry, ref }: { notice: FormNotice; onRetry?: () => void; ref?: Ref<HTMLDivElement> }) {
+  return (
+    <Alert ref={ref} tabIndex={-1} role={notice.pending ? 'progressbar' : 'alert'} aria-label={notice.pending ? notice.message : undefined} aria-busy={notice.pending || undefined} variant={notice.pending ? 'default' : 'destructive'} className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <AlertDescription className="flex flex-col gap-1">
+        <p className="break-words">{notice.message}</p>
+        {notice.retryLabel && onRetry && (
+          <Button type="button" size="sm" variant="outline" className="self-start" onClick={onRetry}>
+            {notice.retryLabel}
+          </Button>
+        )}
+        {notice.link && (
+          <Link href={notice.link.href} className="font-medium underline underline-offset-4">
+            {notice.link.label}
+          </Link>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = false, closeHref, start, view, submit, cancel, onOpenChange, onValuesChange, onRetry }: FormDialogTemplateProps) {
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [values, setValues] = useState<FormValues>(start.values);
@@ -73,6 +104,10 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
     if (failureCount > 0) noticeRef.current?.focus();
   }, [failureCount]);
 
+  useEffect(() => {
+    onValuesChange?.(values);
+  }, [values, onValuesChange]);
+
   const changeOpen = (next: boolean) => {
     if (!next) {
       setValues(start.values);
@@ -82,6 +117,7 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
       if (closeHref) router.replace(closeHref, { scroll: false });
     }
     setOpen(next);
+    onOpenChange?.(next);
   };
 
   const onSubmit = async () => {
@@ -147,18 +183,7 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
             onBlur={(name) => setErrors((prev) => recheckErrors(shown.groups, prev, name, shown.values))}
           />
           {shown.note && <FieldDescription>{shown.note}</FieldDescription>}
-          {shown.notice && (
-            <Alert ref={noticeRef} tabIndex={-1} variant="destructive" className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <AlertDescription className="flex flex-col gap-1">
-                <p className="break-words">{shown.notice.message}</p>
-                {shown.notice.link && (
-                  <Link href={shown.notice.link.href} className="font-medium underline underline-offset-4">
-                    {shown.notice.link.label}
-                  </Link>
-                )}
-              </AlertDescription>
-            </Alert>
-          )}
+          {shown.notice && <FormDialogNotice ref={noticeRef} notice={shown.notice} onRetry={onRetry} />}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">

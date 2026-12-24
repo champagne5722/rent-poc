@@ -3,7 +3,6 @@
   "我的待辦": ["src/app/(workbench)/page.tsx"],
   "我的待辦的摘要": ["src/app/(workbench)/page.tsx"],
   "新版案件列表": ["src/app/cases/(list)/page.tsx"],
-  "新版案件列表的摘要": ["src/app/cases/(list)/page.tsx"],
   "新版案件詳情（真實案件）": ["src/app/cases/[id]/(detail)/page.tsx"],
   "新版案件詳情的共有人同意（告知前）": ["src/app/cases/[id]/(detail)/page.tsx"],
   "新版案件詳情的共有人同意（上傳表單）": ["src/app/cases/[id]/(detail)/page.tsx"],
