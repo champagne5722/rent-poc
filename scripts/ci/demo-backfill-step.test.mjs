@@ -146,8 +146,25 @@ test('丟出的不是 Error（字串、物件）：印未知例外，不印內�
   assert.doesNotMatch(r.text, /fake-pw|example\.invalid/);
 });
 
-test('入口程式第一個 import 就是 last-resort，後面的 import 失敗也接得住', () => {
+test('入口程式第一個 import 就是 last-resort，後面的動態 import 失敗接得住（靜態 import 失敗接不到）', () => {
   const src = readFileSync(path.join(ROOT, 'scripts/demo-backfill.mjs'), 'utf8');
   const firstImport = src.split('\n').find((l) => /^import /.test(l));
   assert.match(firstImport, /'\.\/demo-backfill\/last-resort\.mjs'/);
+});
+
+test('GUARD_SECRET_ENV 列出這個步驟的所有環境變數（FILE_STORE 與它自己除外）', () => {
+  const lines = yml.split('\n');
+  const start = lines.findIndex((l) => l.trim() === '- name: 補示範資料');
+  const envAt = lines.findIndex((l, i) => i > start && l === '        env:');
+  const names = [];
+  for (const l of lines.slice(envAt + 1)) {
+    if (l.trim() === '') continue;
+    if (!l.startsWith('          ')) break;
+    const m = l.match(/^ {10}([A-Z][A-Z0-9_]*):/);
+    if (m) names.push(m[1]);
+  }
+  const guarded = (yml.match(/GUARD_SECRET_ENV: (\S+)/)?.[1] ?? '').split(',');
+  const expected = names.filter((n) => n !== 'FILE_STORE' && n !== 'GUARD_SECRET_ENV');
+  assert.ok(expected.length >= 6, `讀到的變數太少：${names}`);
+  assert.deepEqual(expected.filter((n) => !guarded.includes(n)), [], '有變數沒列進 GUARD_SECRET_ENV');
 });

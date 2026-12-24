@@ -1,8 +1,8 @@
 // workflow 步驟用：檢查輸出檔後才印出並寫進摘要（#1414）。紀錄與摘要用同一份檢查過的內容。
 // 用法：node scripts/ci/guard-step-output.mjs <輸出檔> --rc <原結束碼> --title <摘要標題>
 // 環境變數 GUARD_SECRET_ENV：以逗號分隔的環境變數名稱，這些變數的值不得出現在輸出裡。
-// 結束碼：原結束碼不是 0 時沿用；輸出被隱藏或檢查程式出錯時，原結束碼是 0 也改成 1。
-// 檢查程式自己出錯時只印固定訊息，不印例外內容。
+// 結束碼：檢查正常時，原結束碼不是 0 就沿用，輸出被隱藏時原結束碼是 0 也改成 1。
+// 檢查程式自己出錯（讀不到輸出檔等）時只印固定訊息，不印例外內容，結束碼一律是 1，不論原結束碼。
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { GUARD_FAILED_MESSAGE, guardOutput } from './output-guard.mjs';

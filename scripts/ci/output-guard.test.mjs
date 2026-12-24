@@ -18,6 +18,11 @@ const SAFE = [
   '補示範資料失敗：Error（錯誤碼 ECONNREFUSED）',
   '種子的登入收不回（錯誤碼 28P01）',
   '',
+  // pg 8.23.1 的警告走 stderr，會進輸出檔；不是 email
+  '(node:1234) Warning: SECURITY WARNING: The SSL modes \'prefer\', \'require\', and \'verify-ca\' are treated as aliases for \'verify-full\'. In the next major version (pg-connection-string@3.0.0 and pg@9.0.), these modes will adopt standard libpq semantics. See https://example.invalid/ for more.',
+  'will be removed in pg@9.0. Use something else',
+  '(node:1) Warning at node_modules/@fake-scope/fake-pkg/lib/x.js:10',
+  'loaded /app/node_modules/@fake-scope/fake-pkg@1.2.3/dist/index.js',
 ];
 for (const text of SAFE) {
   test(`可以印：${JSON.stringify(text)}`, () => {
@@ -33,6 +38,12 @@ const HIDE = {
   'redis scheme': 'REDIS://localhost:6379',
   'password= 形式': 'host=127.0.0.1 password=fake-pw dbname=x',
   'email': '寄給 fake.person@example.invalid 失敗',
+  'email：加號標籤': 'user+tag@fake-mail.example.invalid ok',
+  'email：子網域與大寫': 'To FAKE.User@Mail.Sub.Example.INVALID done',
+  'email：句尾有句點': '寄給 fake@example.invalid.',
+  'email：全形句點前的中文': '信箱fake_user@example.co.invalid失敗',
+  'email：IDN 網域': 'fake@例え.jp ok',
+  'email：punycode 網域': 'fake@xn--fake-example.invalid ok',
   '金鑰值': 'client secret is fake-secret-value-0001 ok',
   '專案 ID 值': 'bucket fake-project-id-0002-files-signed',
   '網址編碼後的金鑰值': `x ${encodeURIComponent('fake secret/value 0003')} y`,

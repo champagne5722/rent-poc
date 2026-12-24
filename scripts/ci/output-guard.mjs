@@ -11,7 +11,8 @@ const PATTERNS = [
   /[a-z][a-z0-9+.-]*:\/\/[^\s/?#]*@/i, // 任何帶帳號（或帳密）的網址：scheme://user[:pw]@host
   /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver):\/\//i, // 資料庫類連線字串，不論有沒有帳密
   /\bpassword\s*=/i, // key=value 形式的連線字串
-  /[^\s@]+@[^\s@]+\.[^\s@]+/, // email
+  // email：網域最後一段必須是英文字母（或 xn-- 開頭）的頂級網域。pg@9.0.、套件路徑 node_modules/@scope/pkg 因此不算
+  /[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+(?:xn--[a-z0-9-]+|\p{L}{2,})/iu,
 ];
 
 /**
