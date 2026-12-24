@@ -2,10 +2,13 @@
 // POST /api/contracts 與送簽流程的租賃邏輯，搬到這裡，行為不變。
 
 import { bindTemplate, upgradedTemplateBinding } from '../clause-library';
+import { usesLeaseNotice } from '../contract-clauses';
+import { leaseNoticeTermIssues } from '../lease-notice/terms';
 import { documentNameOf, partyLabels } from '../labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
-import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
+import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES, currentTemplate } from '../template-registry';
 import type { ContractPartyRole, ContractTemplate, LeaseContractFields, LeaseTermsFields, OptionalClause } from '../types';
+import { noticeLimitIssues } from './lease-family';
 import type { ContractListSummary, ContractTypeDefinition, InitialFieldsInput, LeasePartyFields, PartyIdentity } from './types';
 
 const LABELS = partyLabels('lease');
@@ -36,7 +39,17 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
   else if (fields.startDate && fields.endDate < fields.startDate) {
     missing.push('租期迄日（不得早於起日）');
   }
-  return [...missing, ...statusAnnexMissing(fields)];
+  return [...missing, ...leaseNoticeMissing(fields), ...statusAnnexMissing(fields)];
+}
+
+/**
+ * 公告與法律的檢查（#1335）：
+ * - 押金與租期的限制，不分範本版本（和包租、轉租同一組）。押金不得逾二個月之租金總額是租賃住宅市場發展及管理條例第 7 條第 1 項的強制規定；
+ *   租期少於三十日的契約不適用該條例（第 4 條），平台的住宅租賃契約書不用來簽。這兩項讓位給法律，不照 ADR-0005 保留舊版的檢查。
+ * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。
+ */
+function leaseNoticeMissing(fields: LeaseContractFields): string[] {
+  return [...noticeLimitIssues(fields), ...(usesLeaseNotice(fields) ? leaseNoticeTermIssues(fields.leaseTerms) : [])];
 }
 
 /** 轉租案件的租賃合約必附現況確認附件（MIL-71），附件沒填完時列入缺漏。其他組合不檢查。 */
@@ -53,7 +66,7 @@ export function leaseMissingFieldsForSend(f: LeaseContractFields): string[] {
   if (!EMAIL_PATTERN.test(f.tenantEmail)) missing.push(PARTY_FIELD_LABELS.party_b[1]);
   if (!f.startDate || !f.endDate) missing.push('租期起迄');
   if (f.rent == null) missing.push('租金');
-  return [...missing, ...statusAnnexMissing(f)];
+  return [...missing, ...leaseNoticeMissing(f), ...statusAnnexMissing(f)];
 }
 
 export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
@@ -103,7 +116,8 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
       endDate: '',
       payDay: 5,
       extra: '',
-      ...bindTemplate(),
+      // 新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）
+      ...bindTemplate([], { template: currentTemplate('lease') ?? undefined }),
     };
   },
 
@@ -163,5 +177,5 @@ export function upgradeDraftFields(
   fields: LeaseContractFields,
   options: { template?: ContractTemplate; library?: readonly OptionalClause[] } = {},
 ): LeaseContractFields {
-  return { ...fields, ...upgradedTemplateBinding(fields, options) };
+  return { ...fields, ...upgradedTemplateBinding(fields, { template: currentTemplate('lease') ?? undefined, ...options }) };
 }

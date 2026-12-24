@@ -43,12 +43,18 @@ export interface ContractPdfRenderer<F extends ContractFields = ContractFields> 
   ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }>;
 }
 
+// 租賃合約範本 v7 起效力條依簽署方式（#1335），v6 以下不看簽署方式。
+const leaseAttachments = (attachments: ContractAttachments | undefined) => ({
+  statusAnnex: attachments?.statusAnnex,
+  reviewDeliveredOn: attachments?.reviewDeliveredOn,
+  signingMethod: attachments?.signingMethod,
+});
+
 const leaseRenderer: ContractPdfRenderer<LeaseContractFields> = {
   pageSize: PDF_PAGE_SIZE,
   render: async (fields, practitioners, attachments) =>
-    (await generateContractPdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn })).pdf,
-  renderWithPages: (fields, practitioners, attachments) =>
-    generateContractPdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn }),
+    (await generateContractPdfWithPages(fields, practitioners, leaseAttachments(attachments))).pdf,
+  renderWithPages: (fields, practitioners, attachments) => generateContractPdfWithPages(fields, practitioners, leaseAttachments(attachments)),
 };
 
 const managementRenderer: ContractPdfRenderer<ManagementContractFields> = {

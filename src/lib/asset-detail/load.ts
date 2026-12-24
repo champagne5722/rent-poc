@@ -66,7 +66,7 @@ async function casesOnUnits(tx: OrgTx, unitIds: readonly string[]): Promise<Load
   return rows.map((r) => ({
     id: r.id,
     hostOrgId: r.host_org_id,
-    caseKind: r.case_kind,
+    caseKind: r.case_kind as CaseKind,
     state: r.state,
     businessType: r.business_type,
     hostOrgName: r.host_org_name,
@@ -162,7 +162,7 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
     const capabilities = await readCapabilities(tx);
     const rentableIds = new Set(rentableUnitsOf(siblings.map((u) => ({ property_id: u.property_id, archived_at: u.archived_at, unit: { unit_type: u.unit_type } }))).flatMap((u) => (unitOf.has(u.property_id) ? [unitOf.get(u.property_id)!] : [])));
     const canCreateCase = (await checkAccess(tx, 'contract.draft_send', { type: 'org' })).allowed;
-    const caseOf = (rentalUnitId: string) => (canListCases ? cases.filter((c) => c.rentalUnitIds.includes(rentalUnitId)).map((c) => ({ kind: c.caseKind as CaseKind, state: c.state, hostOrg: c.hostOrgId, termStart: c.termStart, termEnd: c.termEnd })) : []);
+    const caseOf = (rentalUnitId: string) => (canListCases ? cases.filter((c) => c.rentalUnitIds.includes(rentalUnitId)).map((c) => ({ kind: c.caseKind, state: c.state, hostOrg: c.hostOrgId, termStart: c.termStart, termEnd: c.termEnd })) : []);
     const flowUnits = unitIds
       .filter((u) => rentableIds.has(u))
       .map((rentalUnitId) => ({ rentalUnitId, cases: caseOf(rentalUnitId) }));
