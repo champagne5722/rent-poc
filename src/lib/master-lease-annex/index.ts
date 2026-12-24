@@ -1,13 +1,38 @@
 // 附件一「租賃標的現況確認書」（#862、ADR-0112 決議 5）：內容的形狀、產出文字與缺漏檢核。
 // 包租契約書範本 v4 起附在同一份文件。只有純函式，沒有 fs，client 端也能引用。PDF 的畫法在 pdf-condition-annex.ts。
+// 住宅轉租契約書範本 v4 起也附附件一（#1318），文字照轉租公告（sublease.ts）。函式的 variant 參數選公告，沒帶是包租。
 
 import { box, fill, rocDate } from '../official-forms';
 import { isCalendarDate } from '../review-period';
-import { CONDITION_ANNEX_EQUIPMENT, CONDITION_ANNEX_ITEMS, CONDITION_ANNEX_VERSION } from './definition';
-import type { AnnexSigningMethod, ConditionAnnex } from './types';
+import { CONDITION_ANNEX_EQUIPMENT, CONDITION_ANNEX_ITEMS, CONDITION_ANNEX_VERSION, type ConditionAnnexItem } from './definition';
+import { SUBLEASE_AGREEMENT_KEYS, SUBLEASE_CONDITION_ANNEX_ITEMS } from './sublease';
+import type { AnnexSigningMethod, ConditionAnnex, ConditionAnnexVariant } from './types';
 
 export { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_EQUIPMENT, CONDITION_ANNEX_ITEMS, CONDITION_ANNEX_VERSION } from './definition';
-export type { AnnexSigningMethod, ConditionAnnex } from './types';
+export { SUBLEASE_CONDITION_ANNEX_DEVIATIONS, SUBLEASE_CONDITION_ANNEX_ITEMS, SUBLEASE_CONDITION_ANNEX_SIGNERS } from './sublease';
+export type { AnnexSigningMethod, ConditionAnnex, ConditionAnnexVariant } from './types';
+
+/** 這份公告的 12 項。 */
+export function conditionAnnexItemsOf(variant: ConditionAnnexVariant = 'master_lease'): readonly ConditionAnnexItem[] {
+  return variant === 'sublease' ? SUBLEASE_CONDITION_ANNEX_ITEMS : CONDITION_ANNEX_ITEMS;
+}
+
+/** 每個勾選鍵在這份公告能選的值，取自內容標記。 */
+const OPTIONS: Record<ConditionAnnexVariant, ReadonlyMap<string, ReadonlySet<string>>> = {
+  master_lease: optionsOf(CONDITION_ANNEX_ITEMS),
+  sublease: optionsOf(SUBLEASE_CONDITION_ANNEX_ITEMS),
+};
+
+function optionsOf(items: readonly ConditionAnnexItem[]): ReadonlyMap<string, ReadonlySet<string>> {
+  const map = new Map<string, Set<string>>();
+  for (const { content } of items) {
+    for (const [, key, value] of content.matchAll(/\[([^\]=]+)=([^\]]+)\]/g)) {
+      if (!map.has(key)) map.set(key, new Set());
+      map.get(key)!.add(value);
+    }
+  }
+  return map;
+}
 
 export const CONDITION_ANNEX_NUMBER = '附件一';
 export const CONDITION_ANNEX_TITLE = '租賃標的現況確認書';
@@ -56,12 +81,41 @@ export interface ConditionAnnexRow {
   remark: string;
 }
 
+/**
+ * 包租契約已填的附件一帶入轉租契約（#1318）。屋況的事實照帶，業者能改；誰修繕、誰維修是各自契約的約定（SUBLEASE_AGREEMENT_KEYS），
+ * 不帶入；轉租公告沒有的選項不帶入；填表日期留空。第 12 項附屬設備照轉租契約自己的設備清單，和條文列的設備一致。
+ * 包租契約沒有附件一時，只帶入設備。
+ */
+export function subleaseConditionAnnexOf(
+  master: ConditionAnnex | undefined,
+  equipment: readonly { name: string; quantity: number }[],
+): ConditionAnnex {
+  const annex = conditionAnnexFromEquipment(equipment);
+  if (!master) return annex;
+  const carried = (key: string) => !key.startsWith('equipment:') && !SUBLEASE_AGREEMENT_KEYS.includes(key);
+  for (const key of Object.keys(master.choices ?? {})) {
+    const value = read(master.choices, key);
+    if (carried(key) && OPTIONS.sublease.get(key)?.has(value)) annex.choices[key] = value;
+  }
+  for (const key of Object.keys(master.values ?? {})) {
+    const value = read(master.values, key);
+    if (carried(key) && value !== '') annex.values[key] = value;
+  }
+  return annex;
+}
+
+/** 讀一個勾選。這份公告沒有的值當成沒選，畫面、PDF 與檢核看到同一個結果。 */
+function readChoice(annex: ConditionAnnex | undefined, key: string, variant: ConditionAnnexVariant): string {
+  const value = read(annex?.choices, key);
+  return OPTIONS[variant].get(key)?.has(value) ? value : '';
+}
+
 /** 12 項的文字。沒有內容時是官方的空白表單。 */
-export function renderConditionAnnex(annex: ConditionAnnex | undefined): ConditionAnnexRow[] {
-  return CONDITION_ANNEX_ITEMS.map(({ no, content, remark }) => ({
+export function renderConditionAnnex(annex: ConditionAnnex | undefined, variant: ConditionAnnexVariant = 'master_lease'): ConditionAnnexRow[] {
+  return conditionAnnexItemsOf(variant).map(({ no, content, remark }) => ({
     no,
     content: content
-      .replace(/\[([^\]=]+)=([^\]]+)\]/g, (_mark, key: string, value: string) => box(read(annex?.choices, key) === value))
+      .replace(/\[([^\]=]+)=([^\]]+)\]/g, (_mark, key: string, value: string) => box(readChoice(annex, key, variant) === value))
       .replace(/\{([^}]+)\}/g, (_mark, key: string) => fill(read(annex?.values, key))),
     remark,
   }));
@@ -72,15 +126,15 @@ export function conditionAnnexSigningDateLine(signingMethod: AnnexSigningMethod)
   return signingMethod === 'paper' ? '簽章日期：＿年＿月＿日' : '簽章日期：以電子簽署完成日為準';
 }
 
-/** 「填表日期民國＿年＿月＿日」。 */
-export function conditionAnnexDateLine(annex: ConditionAnnex | undefined): string {
-  return `填表日期民國${rocDate(read(annex, 'filledOn'))}`;
+/** 「填表日期民國＿年＿月＿日」。轉租公告的表頭沒有「民國」二字：「填表日期＿年＿月＿日」。 */
+export function conditionAnnexDateLine(annex: ConditionAnnex | undefined, variant: ConditionAnnexVariant = 'master_lease'): string {
+  return `填表日期${variant === 'sublease' ? '' : '民國'}${rocDate(read(annex, 'filledOn'))}`;
 }
 
 /** 缺漏的說明，每一條帶官方的項次。沒有問題回空陣列。 */
-export function conditionAnnexIssues(annex: ConditionAnnex | undefined): string[] {
+export function conditionAnnexIssues(annex: ConditionAnnex | undefined, variant: ConditionAnnexVariant = 'master_lease'): string[] {
   const issues: string[] = [];
-  const choice = (key: string) => read(annex?.choices, key);
+  const choice = (key: string) => readChoice(annex, key, variant);
   const value = (key: string) => read(annex?.values, key);
   const add = (no: number, missing: boolean, message: string) => {
     if (missing) issues.push(`現況確認書第 ${no} 項${message}`);
