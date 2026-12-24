@@ -47,9 +47,9 @@ describe('不動產的列', () => {
 
   it('流動狀況的統計與租賃單位上的狀況一致', () => {
     const row = property(ADDRESS.minsheng);
-    expect(row.flowCounts).toEqual({ renting: 1, letting: 3, idle: 0 });
+    expect(row.flowCounts).toEqual({ renting: 1, letting: 3, awaiting_sublease: 0, idle: 0 });
     expect(row.units.map((u) => [u.label, u.flow])).toEqual([['0001 套房', 'renting'], ['0002 套房', 'letting'], ['0003 雅房', 'letting'], ['0004 雅房', 'letting']]);
-    expect(property(ADDRESS.roosevelt).flowCounts).toEqual({ renting: 0, letting: 0, idle: 1 });
+    expect(property(ADDRESS.roosevelt).flowCounts).toEqual({ renting: 0, letting: 0, awaiting_sublease: 0, idle: 1 });
   });
 
   it('每個單位底下列放在那裡的使用中動產，不再使用的不列', () => {

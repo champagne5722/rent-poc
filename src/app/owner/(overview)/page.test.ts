@@ -54,7 +54,7 @@ beforeEach(() => {
 describe('屋主資產總覽頁', () => {
   it('讀資料庫：用登入者的組織脈絡，沒有示範帳號切換', async () => {
     state.source = {
-      rows: [{ view: 'property', id: 'P1', title: '臺北市某路 1 號', established: true, health: 'on_track', healthReasons: ['沒有逾期、空置、修繕或到期的問題'], currentFlow: '沒有進行中的案件', flowCounts: { renting: 0, letting: 0, idle: 1 } }],
+      rows: [{ view: 'property', id: 'P1', title: '臺北市某路 1 號', established: true, health: 'on_track', healthReasons: ['沒有逾期、空置、修繕或到期的問題'], currentFlow: '沒有進行中的案件', flowCounts: { renting: 0, letting: 0, awaiting_sublease: 0, idle: 1 } }],
       hrefs: new Map([['P1', '/properties/P1']]),
     };
     const el = await openNext();
@@ -74,7 +74,7 @@ describe('屋主資產總覽頁', () => {
 
   it('帶 account 與沒帶的結果相同：讀資料庫，不讀示範資料；不存在的帳號也不是找不到（#986）', async () => {
     state.source = {
-      rows: [{ view: 'property', id: 'P1', title: '臺北市某路 1 號', established: true, health: 'on_track', healthReasons: [], currentFlow: '沒有進行中的案件', flowCounts: { renting: 0, letting: 0, idle: 1 } }],
+      rows: [{ view: 'property', id: 'P1', title: '臺北市某路 1 號', established: true, health: 'on_track', healthReasons: [], currentFlow: '沒有進行中的案件', flowCounts: { renting: 0, letting: 0, awaiting_sublease: 0, idle: 1 } }],
       hrefs: new Map([['P1', '/properties/P1']]),
     };
     const plain = await openNext();

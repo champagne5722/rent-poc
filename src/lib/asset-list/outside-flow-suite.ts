@@ -93,6 +93,20 @@ export function describeOutsideFlow(label: string, open: () => Promise<MovableEn
         await caseOn(u.unitId, env.practice.orgId, 'lease', 'active');
         expect(await codeAs(env.practice, u.unitId)).toBeNull();
       });
+
+      // #1323：承租單位的包租業者自己的包租案件不產生 rented，所以不會蓋掉他自己的「待轉租」與「招租中」；
+      // 屋主與受委託招租的另一家業者讀到 rented，看到「出租中」
+      it.each(['active', 'move_out'])('呼叫者自己主辦的包租案件%s：不在這裡，不蓋掉包租業者自己的待轉租與招租中', async (state) => {
+        const u = await unit();
+        await caseOn(u.unitId, env.practice.orgId, 'master_lease', state);
+        expect(await codeAs(env.practice, u.unitId)).toBeNull();
+      });
+
+      it('包租業者主辦的包租案件生效中：屋主讀到 rented', async () => {
+        const u = await unit();
+        await caseOn(u.unitId, env.practice.orgId, 'master_lease', 'active');
+        expect(await codeAs(env.owner, u.unitId)).toBe('rented');
+      });
     });
 
     describe('招租中（listed）：屋主自己公開中的刊登', () => {
