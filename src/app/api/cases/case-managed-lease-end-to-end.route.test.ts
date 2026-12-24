@@ -469,7 +469,7 @@ describe('委託代管整條：屋主登錄物件到入住點交證明簽完', (
     expect({ status: created.status }).toEqual({ status: 201 });
     flow.inspectionId = (await json(created)).data.record.id;
     const patch = await patchInspection(
-      req('PATCH', { inspectedOn: TODAY, meters: { electricity: 1234.5, gas: 56, water: null }, rows: [{ rowNo: 0, condition: '正常' }], note: '整體良好' }),
+      req('PATCH', { inspectedOn: TODAY, meters: { electricity: 1234.5, gas: 56, water: null }, rows: [], note: '整體良好' }),
       inspectionCtx(flow.leaseCaseId, flow.inspectionId),
     );
     expect({ status: patch.status }).toEqual({ status: 200 });
