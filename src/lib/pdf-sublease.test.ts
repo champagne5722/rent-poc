@@ -36,7 +36,8 @@ describe('範本 v4：附件一照轉租公告', () => {
     const annex = texts.slice(pages.signaturePage + 1).join('');
     expect(texts[pages.signaturePage + 1].startsWith(squash('附件一　租賃標的現況確認書'))).toBe(true);
     expect(annex).toContain(squash('填表日期115年12月24日'));
-    expect(annex).toContain(squash('由□包租業□承租人負責維修'));
+    // 示範內容選了供水不正常、由承租人維修（轉租公告才有的選項）
+    expect(annex).toContain(squash('由□包租業■承租人負責維修'));
     expect(annex).toContain(squash(OFFICIAL_SUBLEASE_CONDITION_ITEMS[0].remark));
     expect(texts.join('')).not.toContain('現況確認附件');
     expect(pages.statusAnnexPage).toBeNull();
@@ -88,7 +89,8 @@ describe('線上簽署時，附件一的三個簽名框由平台放', () => {
     ]);
     // 簽署欄每一列的形狀相同，第 i 個框落在第 i 列的「簽章：」
     expect(fields.map((f) => f.y)).toEqual(spots.map((s) => stampFieldRect(s.stampBaseline).y));
-    expect(fields[0].y).toBeGreaterThan(fields[1].y);
+    // 框的 y 從頁面上緣算起：包租業在最上面
+    expect(fields[0].y).toBeLessThan(fields[1].y);
   });
 
   it('v3 的合約不補框，執業人員仍在精靈自己放', async () => {

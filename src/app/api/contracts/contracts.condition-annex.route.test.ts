@@ -71,6 +71,13 @@ async function scenario(options: { masterAnnex?: boolean } = {}): Promise<{ mast
   expect(created.status).toBe(201);
   const master = (await json(created)).data;
   if (options.masterAnnex !== false) expect((await put(master.id, { conditionAnnex: MASTER_ANNEX })).status).toBe(200);
+  // 包租合約沒有附件一的內容（例如欄位是舊資料）：送簽前拿掉。送簽之後的合約內容不能改寫
+  else
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.contracts SET fields = fields - 'conditionAnnex' WHERE id = $1`, [master.id]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
   await activateCase(kit, kit.orgA, master.case_id, { startDate: '2027-01-01', endDate: '2029-12-31' });
   const sub = await post({ property_id: g.propertyId, case_kind: 'sublease' });
   expect(sub.status).toBe(201);
@@ -151,11 +158,6 @@ describe('GET /api/contracts/[id]/condition-annex/master-lease', () => {
 
   it('包租合約沒填過附件一：200，annex 是 null', async () => {
     const { subleaseId } = await scenario({ masterAnnex: false });
-    await kit.asOwner(async (db) => {
-      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-      await db.query(`UPDATE org.contracts SET fields = fields - 'conditionAnnex' WHERE contract_type = 'master_lease'`);
-      await db.query(`SELECT set_config('app.org_id', '', false)`);
-    });
     expect((await json(await getMasterLeaseAnnex(req('GET'), ctx(subleaseId)))).data).toEqual({ annex: null, masterContractId: null });
   });
 
