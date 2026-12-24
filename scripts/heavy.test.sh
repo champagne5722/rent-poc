@@ -253,10 +253,15 @@ expect_eq "非 E2E 的命令不計次（測試紅燈可重跑）" 0 $?
 # --- caffeinate（#1006）：命令執行期間綁住睡眠 ---
 if command -v caffeinate >/dev/null 2>&1; then
   d=$(new_dir)
-  n=$(heavy HEAVY_DIR="$d" "$HEAVY" t sh -c 'pgrep -f "caffeinate -i -w $HEAVY_HELD" | wc -l | tr -d " "')
+  # 只查這次排程行程自己的 caffeinate：執行中把 HEAVY_HELD（排程行程的編號）記到檔案，結束後用 `caffeinate -i -w <編號>$` 查。
+  # 結尾的 $ 避免 123 比對到 1234。不比較全系統的數量，因為外層的 npm run verify 與別的 worktree 的重命令各有自己的 caffeinate。
+  held="$d/held"
+  n=$(heavy HEAVY_DIR="$d" "$HEAVY" t sh -c 'echo "$HEAVY_HELD" > "'"$held"'"; pgrep -f "caffeinate -i -w $HEAVY_HELD$" | wc -l | tr -d " "')
   expect_eq "執行期間有 caffeinate 綁著排程行程" 1 "$n"
+  pid=$(cat "$held" 2>/dev/null)
+  [ -n "$pid" ] && ok "記到排程行程的編號" || bad "記到排程行程的編號" "編號是空的"
   sleep 1
-  expect_eq "結束後 caffeinate 已收掉" 0 "$(pgrep -f "caffeinate -i -w" | wc -l | tr -d ' ')"
+  expect_eq "結束後這次排程行程的 caffeinate 已收掉" 0 "$(pgrep -f "caffeinate -i -w ${pid:-none}\$" | wc -l | tr -d ' ')"
 fi
 
 # --- 殘留行程清單（唯讀）---

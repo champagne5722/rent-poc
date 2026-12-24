@@ -33,7 +33,7 @@ import { getProperty } from '../properties';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
 import { createContract } from './repository';
-import { selfManagedLessorOf } from './self-managed-lessor';
+import { draftOwnerName, resolveOwnerNameOfUnits } from './owner-name';
 
 // 建立案件與合約草稿的核心（route 與種子共用）。三種來源：
 // 1. 從物件與案件種類建立租賃、包租、轉租（createCaseDraftFromProperty）。
@@ -123,11 +123,13 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);
   // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
   let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing }));
+  // 屋主那一方的姓名是核對過的姓名（#1286）。沒有可用的姓名時先空著，送簽前檢查會擋下
+  const ownerName = async () => draftOwnerName(await resolveOwnerNameOfUnits(tx, [{ rentalUnitId: property.rental_unit_id, label: property.name }]));
   if (caseKind === 'master_lease') {
-    // 出租人是案件的 lessor 成員（申請的委託人）。姓名與 email 由資料庫的成員與當事人帶入，使用者不能改（PUT 合約時鎖住）
+    // 出租人是案件的 lessor 成員（申請的委託人）。email 由資料庫的成員帶入，使用者不能改（PUT 合約時鎖住）
     const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
     if (!lessor) throw new Error('包租案件已建立，但找不到出租人成員');
-    fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
+    fields = withParty({ contract_type: type, fields }, 'party_a', { name: await ownerName(), email: lessor.email });
   } else if (caseKind === 'sublease') {
     // 轉租期間不得逾包租期間：把已簽完的包租合約的租期帶入轉租合約，之後使用者不能改（PUT 合約時鎖住）
     const masterLease = await findCoveringMasterLeaseCase(tx, property.rental_unit_id);
@@ -135,15 +137,15 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
       fields = { ...(fields as SubleaseContractFields), masterLeaseStart: masterLease.leaseStart, masterLeaseEnd: masterLease.leaseEnd };
     }
   } else if (routing.caseKind === 'lease' && routing.businessType === 'managed') {
-    // 代管的租賃案件：合約的出租人是委託人（屋主）。姓名與 email 取自案件的 lessor 成員，它取自委託管理案件的 mandator（MIL-212 資料段二）
+    // 代管的租賃案件：合約的出租人是委託人（屋主）。email 取自案件的 lessor 成員，它取自委託管理案件的 mandator（MIL-212 資料段二）
     const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
     if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
-    fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
+    fields = withParty({ contract_type: type, fields }, 'party_a', { name: await ownerName(), email: lessor.email });
   } else if (routing.caseKind === 'lease' && routing.businessType === 'self_managed') {
-    // 屋主自營租賃：出租人是屋主自己。姓名用組織登記的名稱，不用帳號的顯示名稱（#1125）
-    const lessor = await selfManagedLessorOf(tx, actor.orgId, caseId);
-    if (!lessor) throw new Error('自營租賃案件已建立，但找不到出租人的登記姓名或 Email');
-    fields = withParty({ contract_type: type, fields }, 'party_a', lessor);
+    // 屋主自營租賃：出租人是屋主自己。email 是建立案件的屋主帳號（案件的 lessor 成員），簽署連結寄到這裡
+    const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
+    if (!lessor) throw new Error('自營租賃案件已建立，但找不到出租人成員');
+    fields = withParty({ contract_type: type, fields }, 'party_a', { name: await ownerName(), email: lessor.email });
   }
   if (inquiry) {
     // 承租人與刊登的條件帶入。租賃案件的合約類型一定是 lease，欄位是 LeaseContractFields
@@ -186,11 +188,13 @@ export async function createManagementCaseDraft(tx: OrgTx, actor: DraftActor, in
   // 受託人（乙方）預設是建約的使用者，擬約時可以改成別的簽約代表
   const { rows } = await tx.query<{ display_name: string; email: string }>('SELECT display_name, email FROM control.parties WHERE id = $1', [actor.partyId]);
   const items = created.units.map((unit) => mandateItemFromProperty({ id: unit.propertyId, name: unit.name, address: unit.address, rentalUnitId: unit.rentalUnitId }));
+  // 委託人的姓名是核對過的姓名（#1286）。委託標的的姓名不同或沒有時先空著，送簽前檢查會擋下
+  const mandatorName = draftOwnerName(await resolveOwnerNameOfUnits(tx, created.units.map((u) => ({ rentalUnitId: u.rentalUnitId, label: u.name }))));
   // 平台帶入的欄位（受託人、管理人員、每個單位的建號與權利範圍）一開始就寫進草稿，之後每次存檔與送簽前都重新帶入
   const fields = applyPlatformManagementData(
     {
       ...(initialFieldsFor('management', {}) as ManagementContractFields),
-      mandatorName: created.principal.displayName,
+      mandatorName,
       mandatorEmail: created.principal.email,
       mandataryName: rows[0]?.display_name ?? '',
       mandataryEmail: rows[0]?.email ?? '',
@@ -226,13 +230,15 @@ export async function createLettingMandateCaseDraft(tx: OrgTx, actor: DraftActor
   const unit = created.units[0];
   const { rows } = await tx.query<{ email: string }>('SELECT email FROM control.parties WHERE id = $1', [actor.partyId]);
   const initial = initialFieldsFor('letting_mandate', {}) as LettingMandateContractFields;
+  // 委託人與標的的所有權人是核對過的姓名（#1286）
+  const mandatorName = draftOwnerName(await resolveOwnerNameOfUnits(tx, [{ rentalUnitId: unit.rentalUnitId, label: unit.name }]));
   const fields = applyLettingPlatformData(
     {
       ...initial,
-      mandatorName: created.principal.displayName,
+      mandatorName,
       mandatorEmail: created.principal.email,
       mandataryEmail: rows[0]?.email ?? '',
-      property: { ...initial.property, owners: created.principal.displayName, address: unit.address },
+      property: { ...initial.property, owners: mandatorName, address: unit.address },
     },
     await loadLettingPlatformData(tx, input.requestId, unit.rentalUnitId, null),
   );

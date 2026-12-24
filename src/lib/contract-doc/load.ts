@@ -9,6 +9,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { contractSubject, signing } from '../signing-module';
+import { withPlatformParties } from '../contracts/platform-parties';
 import { checkContractSendForView, contractAsSent, loadSendFacts, type SendFacts } from '../contracts/send-check';
 import { dbNow } from '../pg/clock';
 import { contractDocOf, type ContractDocInput } from './derive';
@@ -82,7 +83,8 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         canWrite,
         canSign,
         canRefetch,
-        contract,
+        // 草稿的當事人在記憶體帶入平台的資料（屋主核對過的姓名、更正後的 email），和送簽的相同（#1286）
+        contract: await withPlatformParties(tx, contract),
         caseRecord: { id: caseRecord.id, title: caseRecord.title, caseKind: caseRecord.caseKind, state: caseRecord.state },
         hostName,
         members,

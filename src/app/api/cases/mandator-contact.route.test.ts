@@ -108,7 +108,8 @@ describe('委託人寫自己的三個欄位', () => {
     expect(res.status).toBe(200);
     const after = await contractFields(mine.contractId);
     expect(after).toEqual({ ...before, mandatorContact: expect.objectContaining(CONTACT) });
-    expect(after.mandatorName).toBe('王先生');
+    // 委託人姓名是屋主送件核對過的姓名（#1286，test-kit 預設），請求裡的「偽造」不收
+    expect(after.mandatorName).toBe('王大明');
     const status = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<{ status: string }>('SELECT status FROM org.contracts WHERE id = $1', [mine.contractId])).rows[0].status);
     expect(status).toBe('draft');
   });

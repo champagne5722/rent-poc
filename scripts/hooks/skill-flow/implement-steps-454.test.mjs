@@ -9,10 +9,12 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { checkCompletion, NO_TESTABLE_RE } from './completion-checks.mjs';
+import { checkCompletion, checkImplement, NO_TESTABLE_RE } from './completion-checks.mjs';
 import { createFileStore, decide, MAX_BLOCKS } from './completion-gate.mjs';
 import { assignmentLogPath } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
+import { realRun, runVerify } from '../../ci/verify-local.mjs';
+import { splitStatements } from './command-ops.mjs';
 import { classifyStatement, extractRuns } from './test-run-lib.mjs';
 
 const RECORDER = fileURLToPath(new URL('./tool-run-recorder.mjs', import.meta.url));
@@ -41,7 +43,12 @@ test('classifyStatement：認得測試、型別檢查、開 PR，含記憶體排
   assert.deepEqual(classifyStatement('SKILL_FLOW_LOG_DIR=/tmp/x node --test scripts/hooks/skill-flow/a.test.mjs'), { kind: 'test', scope: 'partial' });
   assert.deepEqual(classifyStatement('scripts/heavy.sh test vitest run'), { kind: 'test', scope: 'full' });
   assert.deepEqual(classifyStatement('scripts/heavy.sh t vitest run src/a.test.ts'), { kind: 'test', scope: 'partial' });
-  assert.deepEqual(classifyStatement('npm run verify'), { kind: 'test', scope: 'full' });
+  // #1006：verify 只跑和改動有關的測試，所以是 partial；完整的三項是 verify:full（或 verify.sh --full）
+  assert.deepEqual(classifyStatement('npm run verify'), { kind: 'test', scope: 'partial' });
+  assert.deepEqual(classifyStatement('scripts/verify.sh'), { kind: 'test', scope: 'partial' });
+  assert.deepEqual(classifyStatement('npm run verify:full'), { kind: 'test', scope: 'full' });
+  assert.deepEqual(classifyStatement('scripts/verify.sh --full'), { kind: 'test', scope: 'full' });
+  assert.deepEqual(classifyStatement('scripts/heavy.sh verify scripts/verify.sh --full'), { kind: 'test', scope: 'full' });
   assert.deepEqual(classifyStatement('npm run typecheck'), { kind: 'typecheck', scope: null });
   assert.deepEqual(classifyStatement('gh pr create --base dev --title x'), { kind: 'pr-create', scope: null });
   assert.deepEqual(classifyStatement('gh -R a/b pr create --base dev'), { kind: 'pr-create', scope: null });
@@ -114,7 +121,7 @@ test('完整做完：先失敗後通過、最後一次通過、已開 PR 且先�
 test('真實案例重放：載入了 skill，沒有執行測試就回報完成，擋下並寫出怎麼補', async () => {
   const r = await check({ toolRuns: [PRC('2026-12-03T02:00:00.000Z')] });
   assert.equal(r.ok, false);
-  assert.match(r.missing.join('\n'), /沒有執行過測試.*npm test/);
+  assert.match(r.missing.join('\n'), /沒有執行過測試.*npm run verify/);
   assert.match(r.missing.join('\n'), /先有一次失敗/);
 });
 
@@ -269,5 +276,189 @@ test('fetchPrStateWithGh：gh 不在 PATH 時是 error，不是 missing', async 
     assert.equal(fetchPrStateWithGh('o/r', 1), 'error');
   } finally {
     process.env.PATH = saved;
+  }
+});
+
+// #1006 審查修正：完成檢查只能一樣嚴或更嚴
+
+const verifyEv = (command, stdout, extra = {}) => ({ ...ev(command, { stdout }), tool_input: { command, ...extra } });
+const VERIFY_RAN = 'RESULT mode=related typecheck=0 vitest=0 lint=0 ran=yes\nRESULT run=0 ignored=0 head=abc1234';
+const VERIFY_NONE = 'RESULT mode=none typecheck=0 lint=0 ran=no\nRESULT run=0 ignored=0 head=abc1234';
+
+test('S8：verify 的輸出顯示沒有跑到任何測試時，不記成測試通過的紀錄', () => {
+  assert.deepEqual(extractRuns(verifyEv('npm run verify', VERIFY_NONE)), []);
+  assert.deepEqual(extractRuns(verifyEv('scripts/heavy.sh verify scripts/verify.sh', VERIFY_NONE)), []);
+  assert.deepEqual(extractRuns(verifyEv('npm run verify', VERIFY_RAN)), [{ kind: 'test', scope: 'partial', ok: true }]);
+  // 沒有 RESULT 行（輸出被截斷或格式不認得）時照舊記錄，不放寬也不多擋
+  assert.equal(extractRuns(verifyEv('npm run verify', 'whatever'))[0].ok, true);
+  // 失敗的 verify 照樣記成失敗
+  assert.equal(extractRuns(ev('npm run verify', { failed: true }))[0].ok, false);
+});
+
+test('S8：沒跑到測試的 verify 不能讓「沒有執行過測試」的檢查通過', async () => {
+  const runs = extractRuns(verifyEv('npm run verify', VERIFY_NONE)).map((r, i) => ({ ...r, ts: i }));
+  const out = await checkImplement({ skills: ['implement'], report: '產出物：#1', source: 'worker', repo: 'o/r', fetchPrState: async () => 'pr', runs, loadTimes: { pr: 1 } });
+  assert.ok(out.missing.some((m) => m.includes('沒有執行過測試')));
+});
+
+test('S9：背景執行的測試指令不記成通過，前景的照舊', () => {
+  assert.deepEqual(extractRuns(verifyEv('npm test', undefined, { run_in_background: true })), []);
+  assert.deepEqual(extractRuns(verifyEv('node --test a.test.mjs', '# fail 0', { run_in_background: true })), []);
+  assert.deepEqual(extractRuns(verifyEv('npm run verify', VERIFY_RAN, { run_in_background: true })), []);
+  assert.equal(extractRuns(verifyEv('npm test', ' Test Files  1 passed (1)', { run_in_background: false }))[0].ok, true);
+  // 型別檢查與 PR 不受影響
+  assert.equal(extractRuns(verifyEv('npm run typecheck', undefined, { run_in_background: true }))[0].kind, 'typecheck');
+});
+
+test('S9：先前景失敗、再背景重跑，最後一次測試仍是失敗', async () => {
+  const runs = [...extractRuns(ev('npm test', { failed: true })), ...extractRuns(verifyEv('npm test', '', { run_in_background: true }))].map((r, i) => ({ ...r, ts: i }));
+  const out = await checkImplement({ skills: ['implement'], report: '產出物：#1', source: 'worker', repo: 'o/r', fetchPrState: async () => 'pr', runs, loadTimes: { pr: 1 } });
+  assert.ok(out.missing.some((m) => m.includes('最後一次測試沒有通過')));
+});
+
+test('S7：沒有執行過測試的訊息叫人跑 npm run verify', async () => {
+  const out = await checkImplement({ skills: ['implement'], report: '產出物：#1', source: 'worker', repo: 'o/r', fetchPrState: async () => 'pr', runs: [], loadTimes: { pr: 1 } });
+  const msg = out.missing.find((m) => m.includes('沒有執行過測試'));
+  assert.ok(msg.includes('npm run verify'));
+  assert.ok(!msg.includes('回報前再執行一次 `npm test`'));
+});
+
+// #1006 審查第 2 輪：完成檢查不得比 origin/dev 鬆。失敗標記先查；ran=no 只略過 verify 那個陳述；背景執行只略過成功的事件。
+
+const FAIL_OUT = ' Test Files  1 failed (1)\n      Tests  2 failed | 10 passed (12)';
+const PASS_OUT = ' Test Files  3 passed (3)\n      Tests  12 passed (12)';
+
+test('必改 2：verify 寫 ran=no 但輸出有失敗標記時，仍記 false（失敗先查，不被略過）', () => {
+  const runs = extractRuns(verifyEv('npm run verify', `${VERIFY_NONE}\n${FAIL_OUT}`));
+  assert.deepEqual(runs, [{ kind: 'test', scope: 'partial', ok: false }]);
+  assert.deepEqual(extractRuns(verifyEv('npm run verify', `${VERIFY_NONE}\n# fail 2`)), [{ kind: 'test', scope: 'partial', ok: false }]);
+  assert.deepEqual(extractRuns(ev('npm run verify', { failed: true, stdout: VERIFY_NONE })), [{ kind: 'test', scope: 'partial', ok: false }]);
+});
+
+test('必改 2：一個指令含兩個測試時，ran=no 只略過 verify 那個陳述，其他測試照記', () => {
+  assert.deepEqual(extractRuns(verifyEv('npm run verify; npm test', `${VERIFY_NONE}\n${PASS_OUT}`)), [{ kind: 'test', scope: 'full', ok: true }]);
+  assert.deepEqual(extractRuns(verifyEv('npm test; npm run verify', `${PASS_OUT}\n${VERIFY_NONE}`)), [{ kind: 'test', scope: 'full', ok: true }]);
+  assert.deepEqual(extractRuns(verifyEv('npm run verify && node --test a.test.mjs', `${VERIFY_NONE}\nℹ tests 3\nℹ fail 0`)), [{ kind: 'test', scope: 'partial', ok: true }]);
+  // 兩個都是 verify 時都略過
+  assert.deepEqual(extractRuns(verifyEv('npm run verify; npm run verify', VERIFY_NONE)), []);
+  // 其中一個測試失敗：整個指令的輸出有失敗標記，兩個陳述都記 false（和 origin/dev 一樣）
+  assert.deepEqual(extractRuns(verifyEv('npm run verify; npm test', `${VERIFY_NONE}\n${FAIL_OUT}`)).map((r) => r.ok), [false, false]);
+});
+
+test('必改 2：背景執行的測試收到失敗事件時仍記 false，只略過成功的事件', () => {
+  const bg = { run_in_background: true };
+  assert.deepEqual(extractRuns({ ...ev('npm test', { failed: true }), tool_input: { command: 'npm test', ...bg } }), [{ kind: 'test', scope: 'full', ok: false }]);
+  assert.deepEqual(extractRuns(verifyEv('npm test', FAIL_OUT, bg)), [{ kind: 'test', scope: 'full', ok: false }]);
+  assert.deepEqual(extractRuns(verifyEv('npm test', PASS_OUT, bg)), []);
+  assert.deepEqual(extractRuns(verifyEv('npm run verify', VERIFY_RAN, bg)), []);
+  // 型別檢查與 PR 不受影響
+  assert.equal(extractRuns(verifyEv('npm run typecheck', undefined, bg))[0].kind, 'typecheck');
+});
+
+test('必改 2：背景失敗之後，前景通過之前，最後一次測試是失敗', async () => {
+  const runs = [...extractRuns(verifyEv('npm test', PASS_OUT)), ...extractRuns(verifyEv('npm run verify', FAIL_OUT, { run_in_background: true }))].map((r, i) => ({ ...r, ts: i }));
+  const out = await checkImplement({ skills: ['implement'], report: '產出物：#1', source: 'worker', repo: 'o/r', fetchPrState: async () => 'pr', runs, loadTimes: { pr: 1 } });
+  assert.ok(out.missing.some((m) => m.includes('最後一次測試沒有通過')));
+});
+
+// origin/dev 的 extractRuns 判斷 ok 的部分（逐字取自 dev：失敗事件 false；輸出有失敗標記 false；其餘 true），沒有略過任何陳述。
+const DEV_FAIL_MARKERS = [/^\s*Test Files\s.*\bfailed\b/m, /^\s*Tests\s.*\bfailed\b/m, /^# fail [1-9]/m, /^ℹ fail [1-9]/m, /^✖ failing tests:/m];
+function devExtractRuns(event) {
+  if (event?.tool_name !== 'Bash' || typeof event?.tool_input?.command !== 'string') return [];
+  const failed = event.hook_event_name === 'PostToolUseFailure';
+  const out = typeof event.tool_response === 'string' ? event.tool_response : typeof event.tool_response?.stdout === 'string' ? event.tool_response.stdout : null;
+  const runs = [];
+  for (const st of splitStatements(event.tool_input.command)) {
+    const c = classifyStatement(st.text);
+    if (!c) continue;
+    let ok = !failed;
+    if (ok && c.kind === 'test' && out !== null && DEV_FAIL_MARKERS.some((re) => re.test(out))) ok = false;
+    runs.push({ kind: c.kind, ok });
+  }
+  return runs;
+}
+
+test('必改 2：和 origin/dev 逐案比對，沒有一處變鬆（失敗的記錄不少、通過的記錄不多、其他種類不變）', () => {
+  const commands = ['npm run verify', 'npm run verify; npm test', 'npm test; npm run verify', 'npm run verify && node --test a.test.mjs', 'npm run typecheck && npm run verify', 'npm test', 'npm run verify:full', 'scripts/verify.sh --full; npm run verify'];
+  const outs = [undefined, VERIFY_NONE, VERIFY_RAN, `${VERIFY_NONE}\n${FAIL_OUT}`, `${VERIFY_NONE}\n# fail 2`, FAIL_OUT, PASS_OUT, `${VERIFY_NONE}\n${PASS_OUT}`, `${PASS_OUT}\n${VERIFY_NONE}`, 'ℹ fail 3'];
+  let compared = 0;
+  for (const command of commands) {
+    for (const stdout of outs) {
+      for (const failed of [false, true]) {
+        for (const background of [false, true]) {
+          const event = { ...ev(command, { stdout, failed }), tool_input: { command, ...(background ? { run_in_background: true } : {}) } };
+          const dev = devExtractRuns(event);
+          const now = extractRuns(event);
+          const label = JSON.stringify({ command, stdout: stdout?.slice(0, 30), failed, background });
+          const count = (runs, kind, ok) => runs.filter((r) => r.kind === kind && r.ok === ok).length;
+          assert.ok(count(now, 'test', false) >= count(dev, 'test', false), `失敗的測試記錄變少：${label}`);
+          assert.ok(count(now, 'test', true) <= count(dev, 'test', true), `通過的測試記錄變多：${label}`);
+          for (const kind of ['typecheck', 'pr-create']) assert.deepEqual(now.filter((r) => r.kind === kind).map((r) => r.ok), dev.filter((r) => r.kind === kind).map((r) => r.ok), label);
+          compared += 1;
+        }
+      }
+    }
+  }
+  assert.equal(compared, commands.length * outs.length * 4);
+});
+
+// 第 3 輪必改 2：verify 失敗但輸出沒有 vitest 的失敗標記、指令接了 `; echo` 或 `| tail`（結束碼 0）時，也要記成失敗。
+// 輸出用 verify-local 真的會印的（realRun 加假的 spawn，失敗明細在 stderr 且超過 20 行）。
+const detail = (n) => Array.from({ length: n }, (_, i) => `detail line ${i}`).join('\n');
+function realVerifyOutput(failing, fakeOut = {}) {
+  const scope = { mode: 'related', vitestFiles: ['src/a.test.ts'], nodeGlobs: ['scripts/*.test.mjs'], shellTests: ['scripts/heavy.test.sh'], lintFiles: ['src/a.ts'], reasons: [], message: null };
+  const spawn = (cmd, args) => {
+    const step = cmd === 'bash' ? 'shell-test' : cmd === 'node' ? 'node-test' : args.includes('typecheck') ? 'typecheck' : args[0] === 'vitest' ? 'vitest' : 'lint';
+    const ok = {
+      vitest: ' Test Files  1 passed (1)',
+      'node-test': 'ℹ tests 5\nℹ pass 5\nℹ fail 0',
+      'shell-test': '通過 3，失敗 0',
+      typecheck: '',
+      lint: '',
+    }[step];
+    if (step !== failing) return { status: 0, stdout: ok, stderr: '' };
+    return { status: 1, stdout: fakeOut[step] ?? '', stderr: detail(40) };
+  };
+  const lines = [];
+  runVerify({ full: false, scope, run: (st) => realRun(st, '/x', spawn), log: (l) => lines.push(l) });
+  return lines.join('\n');
+}
+
+test('第 3 輪必改 2：verify 的各種失敗（型別檢查、vitest、node、shell、lint），輸出沒有失敗標記也記 false', () => {
+  for (const failing of ['typecheck', 'vitest', 'node-test', 'shell-test', 'lint']) {
+    const out = realVerifyOutput(failing);
+    for (const command of ['npm run verify', 'npm run verify; echo done', 'npm run verify | tail -5']) {
+      // `| tail -5`：指令只看得到最後 5 行；截斷後 RESULT mode= 那一行必須還在，結果仍要記失敗
+      const fed = command.includes('| tail -5') ? out.split('\n').slice(-5).join('\n') : out;
+      if (command.includes('| tail -5')) assert.match(fed, /^RESULT mode=/m, `${failing}：截斷後 RESULT mode= 那一行不見了`);
+      const runs = extractRuns({ ...ev(command), tool_response: { stdout: fed } });
+      assert.equal(runs.find((r) => r.kind === 'test').ok, false, `${failing}：${command}`);
+    }
+  }
+  // 全部通過時仍記通過；RESULT run=… head=… 那一行以數字開頭的 head 不得拿來判斷
+  const pass = `${realVerifyOutput('none')}\nRESULT run=0 ignored=0 head=1234abc`;
+  assert.equal(extractRuns({ ...ev('npm run verify'), tool_response: { stdout: pass } })[0].ok, true);
+  assert.equal(extractRuns({ ...ev('npm run verify'), tool_response: { stdout: 'RESULT run=0 ignored=0 head=9abc' } })[0].ok, true);
+  assert.equal(extractRuns({ ...ev('npm run verify'), tool_response: { stdout: 'RESULT run=1 ignored=0 head=abc' } })[0].ok, true, '只看 RESULT mode= 那一行');
+});
+
+test('第 3 輪必改 2：和 origin/dev 比對，兩邊用各自真的會印的輸出，新的一邊失敗的記錄不少', () => {
+  // origin/dev 的 verify.sh 失敗時印：tsc 最後 5 行、vitest 的 `Test Files|Tests |FAIL` 行、lint 最後 2 行，最後一行 RESULT typecheck=N test=N lint=N
+  const devOutputs = {
+    vitest: '== typecheck\n== test\n Test Files  1 failed (1)\n      Tests  2 failed (5)\n== lint\nRESULT typecheck=0 test=1 lint=0 ignored=0 head=abc1234',
+    typecheck: '== typecheck\nerror TS2322\n== test\n Test Files  1 passed (1)\nRESULT typecheck=2 test=0 lint=0 ignored=0 head=abc1234',
+    lint: '== typecheck\n== test\n Test Files  1 passed (1)\n== lint\n1 problem\nRESULT typecheck=0 test=0 lint=1 ignored=0 head=abc1234',
+  };
+  for (const [failing, devOut] of Object.entries(devOutputs)) {
+    const newOut = realVerifyOutput(failing);
+    // `| tail -5` 的案例：兩邊的輸出都先截成最後 5 行再餵（真的接了 tail 時，指令只看得到最後 5 行）
+    const lastFive = (text) => text.split('\n').slice(-5).join('\n');
+    for (const [command, pick] of [['npm run verify', (t) => t], ['npm run verify; echo x', (t) => t], ['npm run verify | tail -5', lastFive]]) {
+      const dev = devExtractRuns({ ...ev(command), tool_response: { stdout: pick(devOut) } });
+      const now = extractRuns({ ...ev(command), tool_response: { stdout: pick(newOut) } });
+      const count = (runs, ok) => runs.filter((r) => r.kind === 'test' && r.ok === ok).length;
+      assert.ok(count(now, false) >= count(dev, false), `${failing}：${command}`);
+      assert.ok(count(now, true) <= count(dev, true), `${failing}：${command}`);
+    }
   }
 });

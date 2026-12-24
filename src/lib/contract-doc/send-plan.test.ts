@@ -169,6 +169,10 @@ describe('draftSendPlan', () => {
       expect(ownerOf({ code: 'mandator_contact_required', message: '委託人戶籍地址還沒填，請委託人填寫', field: '委託人戶籍地址' })).toBeNull();
     });
 
+    it.each(['owner_name_missing', 'owner_name_masked', 'owner_name_mismatch'] as const)('屋主的契約姓名（%s）：訊息已寫明誰能處理，不另加一句（#1286）', (code) => {
+      expect(ownerOf({ code, message: '「大安一號」核對過的屋主姓名「林○華」含遮罩字元' })).toBeNull();
+    });
+
     it('有連結的項目不另寫找誰', () => {
       expect(ownerOf({ code: 'fields_missing', message: '租金還沒填', field: '租金' })).toBeNull();
     });

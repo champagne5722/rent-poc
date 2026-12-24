@@ -338,7 +338,8 @@ describe('PUT /api/contracts/[id]', () => {
     expect(await json(res)).toEqual({ data: { id } });
 
     const one = (await json(await getOne(req('GET'), ctx(id)))).data;
-    expect(one.fields).toMatchObject({ landlordName: '林房東', rent: 30000, propertyName: '大安區溫馨兩房' });
+    // 出租人姓名是屋主核對過的姓名（#1286，test-kit 預設「王大明」），請求裡的值不收
+    expect(one.fields).toMatchObject({ landlordName: '王大明', rent: 30000, propertyName: '大安區溫馨兩房' });
     expect(one.signature_fields).toEqual(sig);
     expect(one.updated_at).toMatch(/^\d{4}-/);
   });

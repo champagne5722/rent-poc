@@ -61,6 +61,7 @@ const OWNER: OwnerSpec = {
   email: ACCEPTANCE_OWNER_EMAIL,
   orgName: ACCEPTANCE_OWNER_ORG_NAME,
   holder: '蘇○明',
+  ownerName: '蘇志明',
   address: { city: '臺北市', district: '大安區', line: '和平東路三段 68 號', buildingNo: '98002' },
 };
 /** 規格組織代碼表以外的代碼：只給 ensureLicenseVerified 取業別證明的字號，不進 ctx.orgs。 */
