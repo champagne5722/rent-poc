@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -113,7 +113,7 @@ test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
-  assert.equal(PAGES.length, 11);
+  assert.equal(PAGES.length, 14);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 
@@ -152,10 +152,10 @@ test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（
   assert.equal(changed.color, '#000000');
 });
 
-test('官方外框的 3 頁（#1222）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
+test('官方外框的 6 頁（#1222、#1353、#1354）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
   const official = { headerHeight: 64, titleSize: 24, titleWeight: 600, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
   assert.deepEqual(loadOfficialExpected(), official);
-  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list', 'prototypes-cases']);
+  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-property-new', 'prototypes-case-new']);
   const good = { headerHeight: 64, title: { inHeader: false, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
   assert.deepEqual(measureProblems(good, official), []);
   // 部署後的瀏覽器把同一個顏色回報成 lab()（ci-deploy run 51290939400）
@@ -305,13 +305,13 @@ test('沒有權限的提示文字：對得上展示站的 FORBIDDEN_NOTICE', () 
   for (const text of FORBIDDEN_TEXTS) assert.ok(SOURCE.includes(text.replace('設計系統', '')), text);
 });
 
-test('展示站的頁面對得到 src/app 的路由；元件頁的代號在元件目錄裡', () => {
+test('展示站的頁面對得到 src/app 的路由；元件頁的代號在元件目錄裡，案件詳情與新增案件對話框的原型對到 cases/[id]', () => {
   const catalog = readFileSync(join(ROOT, 'src/lib/design-system/catalog.ts'), 'utf8');
   for (const p of PAGES) {
     const route = new URL(p.path, 'https://x').pathname.replace(/^\/settings\/design-system\/components\/([^/]+)$/, (_m, id) => {
       assert.ok(catalog.includes(`ui('${id}'`), `元件目錄沒有 ${id}`);
       return '/settings/design-system/components/[id]';
-    });
+    }).replace(/^\/settings\/design-system\/prototypes\/cases\/[^/]+$/, '/settings/design-system/prototypes/cases/[id]');
     assert.ok(existsSync(join(ROOT, 'src/app', route.replace(/^\//, ''), 'page.tsx')), `${p.path} 在 src/app 找不到 page.tsx`);
   }
 });
@@ -334,9 +334,9 @@ test('demo-acceptance.mjs：展示站的項目排在點點簽沙盒之前，原�
 
 // 部署 run 51440125495（#1222）：官方外框的頁沒有頁首的尺寸切換，最後一頁停在官方外框的頁時，「切回 Linear 尺寸」找不到連結而逾時。
 // 假頁面照每頁有沒有切換導覽來回應：official 的頁沒有導覽，找不到時和真的瀏覽器一樣逾時。
-function navAwarePage() {
+function navAwarePage(start = 'reui') {
   let path = '/';
-  let theme = 'reui';
+  let theme = start;
   const hasNav = () => !PAGES.some((p) => p.official && p.path.split('?')[0] === path);
   return {
     goto: async (to) => { path = to.split('?')[0]; return { ok: () => true, status: () => 200 }; },
@@ -357,4 +357,71 @@ test('切回 Linear 尺寸：逐頁開完之後（最後一頁是官方外框的
   await assert.rejects(switchTheme(page, 'linear'), /Timeout/, '直接在官方外框的頁上切，找不到連結（根因）');
   await switchBackToLinear(page);
   assert.equal(await page.locator('[data-theme="reui"]').count(), 0);
+});
+
+test('切回 Linear 尺寸：回到總覽後先確認有 ReUI 主題才按；沒有時失敗，不按（#1364）', async () => {
+  const page = navAwarePage('linear');
+  let clicked = false;
+  const getByRole = page.getByRole;
+  page.getByRole = (...args) => ({ getByRole: (...inner) => ({ click: async () => { clicked = true; return getByRole(...args).getByRole(...inner).click(); } }) });
+  await assert.rejects(switchBackToLinear(page), /回到總覽後沒有 ReUI 主題/);
+  assert.equal(clicked, false);
+});
+
+test('measureProblems：官方外框的頁的標題在內容區的 page-heading，字級必須和樣式檔的值相等（#1364）', () => {
+  const official = loadOfficialExpected();
+  const good = { headerHeight: 64, title: { inHeader: false, inHeading: true, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
+  assert.deepEqual(measureProblems(good, official), []);
+  // 故意寫錯：比樣式檔大也不行（舊的判斷只要求不得小於）
+  assert.match(measureProblems({ ...good, title: { ...good.title, size: 30 } }, official).join('；'), /頁面標題字級 30px，應為 24px/);
+  assert.match(measureProblems({ ...good, title: { ...good.title, size: 20 } }, official).join('；'), /頁面標題字級 20px，應為 24px/);
+});
+
+// #1354：部署後驗收（run 51522092073）在登錄物件頁量到 16px。那一頁是表單，沒有卡片也沒有分頁內容，內文退到工作區容器（瀏覽器根字級 16px），不是使用者讀的字。
+// 用假的 document 驗證 measureInBrowser 挑哪個元素當內文：它在瀏覽器裡執行，單元測試只能餵假的 DOM。
+function fakeDom(found) {
+  const element = (name, fontSize, color = 'rgb(10, 10, 10)') => ({ name, fontSize, color, dataset: {}, offsetHeight: 32, getBoundingClientRect: () => ({ width: 100, height: 20 }), closest: () => null, contains: () => false });
+  const els = Object.fromEntries(Object.entries(found).map(([k, [size, color]]) => [k, element(k, size, color)]));
+  const bySelector = (selector) => {
+    if (selector === '[data-slot="card-content"]') return els.card ? [els.card] : [];
+    if (selector === '[data-official] form [data-slot="field-label"]') return els.label ? [els.label] : [];
+    if (selector === '[data-official] [data-slot="tabs-content"]') return els.tabs ? [els.tabs] : [];
+    if (selector === '[data-scroll-region="workspace"]') return els.workspace ? [els.workspace] : [];
+    return [];
+  };
+  globalThis.document = { querySelector: (s) => bySelector(s)[0] ?? null, querySelectorAll: bySelector };
+  globalThis.getComputedStyle = (el) => ({ fontSize: `${el.fontSize}px`, color: el.color, fontWeight: '600', visibility: 'visible', display: 'block' });
+  return els;
+}
+const withFakeDom = (found, run) => {
+  const saved = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
+  try {
+    fakeDom(found);
+    return run();
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.getComputedStyle = saved.getComputedStyle;
+  }
+};
+
+test('measureInBrowser（#1354）：表單頁沒有卡片也沒有分頁內容時，內文量欄位標籤，不退到工作區容器的 16px', () => {
+  const m = withFakeDom({ label: [14, 'rgb(1, 2, 3)'], workspace: [16, 'rgb(9, 9, 9)'] }, measureInBrowser);
+  assert.equal(m.bodySize, 14);
+  assert.equal(m.bodyColor, 'rgb(1, 2, 3)', '文字色量同一個元素');
+  // 反例：沒有欄位標籤時仍是舊的行為（工作區），證明上面的 14 來自欄位標籤
+  assert.equal(withFakeDom({ workspace: [16, 'rgb(9, 9, 9)'] }, measureInBrowser).bodySize, 16);
+});
+
+test('measureInBrowser（#1354）：卡片內容優先於欄位標籤，欄位標籤優先於分頁內容與工作區', () => {
+  assert.equal(withFakeDom({ card: [14, 'rgb(1, 1, 1)'], label: [13, 'rgb(2, 2, 2)'], tabs: [15, 'rgb(3, 3, 3)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 14);
+  assert.equal(withFakeDom({ label: [13, 'rgb(2, 2, 2)'], tabs: [15, 'rgb(3, 3, 3)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 13);
+  assert.equal(withFakeDom({ tabs: [15, 'rgb(3, 3, 3)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 15);
+});
+
+test('measureInBrowser（#1354）：選到欄位標籤的選擇器對得上畫面原始碼（官方外框的根節點、form、field-label）', () => {
+  const source = readFileSync(join(ROOT, 'src/components/reui/templates/DashboardFormTemplate.tsx'), 'utf8');
+  assert.match(source, /<form /);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/official/ui/field.tsx'), 'utf8'), /data-slot="field-label"/);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/templates/FormFields.tsx'), 'utf8'), /<FieldLabel /);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/blocks/sidebar-07/page-shell.tsx'), 'utf8'), /data-official=""/);
 });

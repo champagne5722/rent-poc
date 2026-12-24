@@ -1,6 +1,6 @@
 import { BUSINESS_DEFINITIONS, caseModel, RENTAL_MODE_LABEL, type CaseConditions, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts } from '../case-model';
 import { ENDED_CASE_STATES } from '../asset-list/actions';
-import { deriveFlowStatus } from '../asset-list/flow';
+import { deriveFlowStatus, type OutsideFlow } from '../asset-list/flow';
 import { isWholeCaseVisible } from '../asset-list/whole-cases';
 import { ASSET_HEALTH_LABEL, type AssetCaseLine, type AssetFact, type AssetHolding, type AssetUnit, type AssetWholeCase } from '../asset-list/row';
 import { statusPresentation } from '../status-presentation';
@@ -50,6 +50,8 @@ export interface LiveAssetInput {
   cases: readonly LiveCase[];
   /** 有公開中刊登的租賃單位。 */
   publicListingUnitIds: ReadonlySet<string>;
+  /** 別的組織造成的狀況碼（#1114）：只有碼，不帶案件。沒有碼的單位不在內。 */
+  outsideFlow?: ReadonlyMap<string, OutsideFlow>;
   /** 持有方式。呼叫者讀不到所有權資料（受託的業者）時是 null。 */
   holding: AssetHolding | null;
   movables: readonly LiveMovable[];
@@ -123,7 +125,7 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
     );
     return {
       label: unitLabelOf(u),
-      flow: deriveFlowStatus(view, input.publicListingUnitIds.has(u.rentalUnitId)),
+      flow: deriveFlowStatus(view, input.publicListingUnitIds.has(u.rentalUnitId), input.outsideFlow?.get(u.rentalUnitId) ?? null),
       rentalMode: view.rentalMode ? RENTAL_MODE_LABEL[view.rentalMode] : null,
       cases: here
         .filter(open)

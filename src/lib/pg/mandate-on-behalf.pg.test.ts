@@ -15,6 +15,8 @@ import { createWithTx, type WithTx } from './with-tx';
 //   3. 業者能改自己建的分租單位列的內容欄位，來源欄位不能改。
 //   4. registry.notify_mandate_ended 只寫屋主組織，同一個案件只通知一次。
 //   5. registry.notify_mandator_fill_contact（#252，migration 0085_request_grants_and_cases）：同一個案件只通知一次（唯一鍵，兩個交易同時呼叫也只有一則），代辦申請不通知。
+//   6. 委託人的電子通知同意（#1321，migration 0462_mandator_notice_choice）：業者寫不進委託人的選擇（42501），委託人本人寫的由資料庫記錄選的人與時間；
+//      屋主讀過通知還沒處理時，業者能再通知一次。
 // 只在有 TEST_DATABASE_URL 時執行，說明見 pg-integration.test.ts。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
@@ -235,5 +237,98 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     // 接受時為申請含的單位建的來源列仍然不能改
     const sourceRow = (await dbh.owner.query<{ id: string }>('SELECT id FROM org.properties WHERE source_request_id = $1 AND rental_unit_id = $2', [requestId, unit.unitId])).rows[0];
     expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = '改' WHERE id = $1`, [sourceRow.id])))).toBe('42501');
+  });
+
+  describe('委託人的電子通知同意（#1321）', () => {
+    const PATH = ['managementTerms', 'electronicNotice', 'mandator'];
+    const CHOICE = { email: true, platform: false, textVersion: 1 };
+    /** 委託人本人寫：和 withCaseMemberTx 一樣，先用 party 脈絡，再切到案件所在的組織。 */
+    const asMandator = <T>(fn: Parameters<WithTx>[1]) =>
+      withTx({ kind: 'party', partyId: ownerParty }, async (tx) => {
+        await tx.query("SELECT set_config('app.org_id', $1, true)", [practiceOrg]);
+        return (fn as (t: typeof tx) => Promise<T>)(tx);
+      }) as Promise<T>;
+    const setChoice = (value: unknown) => `UPDATE org.contracts SET fields = jsonb_set(jsonb_set(fields, '{managementTerms}', coalesce(fields -> 'managementTerms', '{}'::jsonb) || '{"electronicNotice":{}}'::jsonb), '{managementTerms,electronicNotice,mandator}', '${JSON.stringify(value)}'::jsonb) WHERE id = $1`;
+    const stored = async (contractId: string) =>
+      (await dbh.owner.query<{ v: Record<string, unknown> | null }>('SELECT fields #> $2 AS v FROM org.contracts WHERE id = $1', [contractId, PATH])).rows[0].v;
+
+    it('業者寫不進委託人的選擇：寫入、改寫、拿掉都是 42501，值不變', async () => {
+      const m = await seedMandate(['repair']);
+      expect(await failure(() => asPractice((tx) => tx.query(setChoice(CHOICE), [m.contractId])))).toBe('42501');
+      expect(await stored(m.contractId)).toBeNull();
+      // 帶了選的人與時間也一樣
+      expect(await failure(() => asPractice((tx) => tx.query(setChoice({ ...CHOICE, partyId: ownerParty, chosenAt: '2026-01-01T00:00:00Z' }), [m.contractId])))).toBe('42501');
+
+      expect(await failure(() => asMandator((tx) => tx.query(setChoice(CHOICE), [m.contractId])))).toBeNull();
+      const chosen = await stored(m.contractId);
+      expect(await failure(() => asPractice((tx) => tx.query(setChoice({ ...CHOICE, email: false }), [m.contractId])))).toBe('42501');
+      expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.contracts SET fields = fields #- $2 WHERE id = $1`, [m.contractId, PATH])))).toBe('42501');
+      // 業者改別的欄位照常：委託人的選擇原樣留著
+      expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.contracts SET fields = fields || '{"termStart":"2027-01-01"}'::jsonb WHERE id = $1`, [m.contractId])))).toBeNull();
+      expect(await stored(m.contractId)).toEqual(chosen);
+      // 別的業者看不到這份合約，寫不到
+      await asRival((tx) => tx.query(setChoice(CHOICE), [m.contractId]));
+      expect(await stored(m.contractId)).toEqual(chosen);
+    });
+
+    it('委託人本人寫：選的人與時間由資料庫寫，請求帶的丟掉；格式不合 22023', async () => {
+      const m = await seedMandate(['repair']);
+      await asMandator((tx) => tx.query(setChoice({ ...CHOICE, partyId: rivalParty, chosenAt: '1999-01-01T00:00:00Z' }), [m.contractId]));
+      const value = await stored(m.contractId);
+      expect(value).toMatchObject({ ...CHOICE, partyId: ownerParty });
+      expect(String(value?.chosenAt)).not.toContain('1999');
+      for (const bad of [{ email: 'yes', platform: false, textVersion: 1 }, { email: true, platform: false }, { email: true, platform: false, textVersion: 0 }]) {
+        expect(await failure(() => asMandator((tx) => tx.query(setChoice(bad), [m.contractId])))).toBe('22023');
+      }
+    });
+
+    it('新增的合約帶了選擇紀錄：拿掉，要委託人重新選；業者代勾的舊格式留著，業者能拿掉', async () => {
+      const insert = (fields: unknown) =>
+        asPractice<string>(async (tx) => {
+          const id = newUlid();
+          await tx.query(`INSERT INTO org.contracts (id, org_id, contract_type, fields, signature_fields) VALUES ($1, $2, 'management', $3::jsonb, '[]'::jsonb)`, [id, practiceOrg, JSON.stringify(fields)]);
+          return id;
+        });
+      const copy = await insert({ managementTerms: { electronicNotice: { mandator: { ...CHOICE, partyId: ownerParty, chosenAt: '2026-01-01T00:00:00Z' } } } });
+      expect(await stored(copy)).toBeNull();
+      // 撤回後複製（derived_from）：原合約上同一筆紀錄帶過來；和原合約不同的拿掉
+      const m = await seedMandate(['repair']);
+      await asMandator((tx) => tx.query(setChoice(CHOICE), [m.contractId]));
+      const original = await stored(m.contractId);
+      const derive = (mandator: unknown) =>
+        asPractice<string>(async (tx) => {
+          const id = newUlid();
+          await tx.query(`INSERT INTO org.contracts (id, org_id, contract_type, fields, signature_fields, case_id, derived_from) VALUES ($1, $2, 'management', $3::jsonb, '[]'::jsonb, $4, $5)`, [id, practiceOrg, JSON.stringify({ managementTerms: { electronicNotice: { mandator } } }), m.mandateCase, m.contractId]);
+          return id;
+        });
+      expect(await stored(await derive(original))).toEqual(original);
+      expect(await stored(await derive({ ...original, email: false }))).toBeNull();
+      const legacy = await insert({ managementTerms: { electronicNotice: { mandator: { email: true, platform: true } } } });
+      expect(await stored(legacy)).toEqual({ email: true, platform: true });
+      expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.contracts SET fields = fields #- $2 WHERE id = $1`, [legacy, PATH])))).toBeNull();
+      expect(await stored(legacy)).toBeNull();
+    });
+
+    it('通知：屋主讀過還沒處理，業者能再通知一次；還沒讀不重複；處理完不通知', async () => {
+      const m = await seedMandate(['repair']);
+      const notify = () => asPractice<string>(async (tx) => ((await tx.query('SELECT outcome FROM registry.notify_mandator_fill_contact($1, $2)', [m.mandateCase, newUlid()])) as { rows: Array<{ outcome: string }> }).rows[0].outcome);
+      const kinds = () => asOwner<string[]>(async (tx) => ((await tx.query(`SELECT kind FROM org.notifications WHERE link_path = $1 ORDER BY id`, [`/owner/cases/${m.mandateCase}`])) as { rows: Array<{ kind: string }> }).rows.map((r) => r.kind));
+      const readAll = () => asOwner((tx) => tx.query(`UPDATE org.notifications SET read_at = now(), read_by_party_id = $2 WHERE link_path = $1`, [`/owner/cases/${m.mandateCase}`, ownerParty]));
+      expect(await notify()).toBe('notified');
+      expect(await notify()).toBe('already_notified');
+      await readAll();
+      const again = await Promise.all([notify(), notify()]);
+      expect(again.filter((o) => o === 'notified')).toHaveLength(1);
+      expect(await kinds()).toEqual(['mandate.fill_contact', 'mandate.fill_contact_again']);
+      // 三項填了、電子通知也選了（範本 v3 起）：不用再通知
+      await readAll();
+      await asMandator((tx) =>
+        tx.query(`UPDATE org.contracts SET fields = fields || '{"templateVersion":6,"mandatorContact":{"registeredAddress":"a","mailingAddress":"b","phone":"0912"}}'::jsonb WHERE id = $1`, [m.contractId]),
+      );
+      expect(await notify()).toBe('notified');
+      await readAll();
+      await asMandator((tx) => tx.query(setChoice(CHOICE), [m.contractId]));
+      expect(await notify()).toBe('not_needed');
+    });
   });
 });

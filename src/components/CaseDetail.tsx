@@ -12,7 +12,8 @@ import { caseLifecycleFact, caseLifecycleSteps, type AsideFact } from '@/lib/wor
 import { CASE_STATE_LABELS } from '@/lib/labels/case-labels';
 import ListTable from '@/components/page/ListTable';
 import EmptyState from '@/components/page/EmptyState';
-import type { CaseContractRow, CaseEventRecord, CaseMemberRecord } from '@/lib/case-store';
+import type { CaseContractRow, CaseEventRecord } from '@/lib/case-store';
+import type { PublicCaseMember } from '@/lib/case-detail-public';
 import type { CaseDetailData } from '@/lib/case-detail-load';
 import { caseNextStep } from '@/lib/case-next-step';
 import { CASE_TAB, caseTabsPlan, type CaseTabKey } from '@/lib/case-detail-tabs';
@@ -72,7 +73,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
   const [addOpen, setAddOpen] = useState(false);
   const [form] = Form.useForm<{ name: string; email: string }>();
   // 更新承租人 email（MIL-121）：正在更新哪一位成員。null 表示 Modal 關閉
-  const [replacing, setReplacing] = useState<CaseMemberRecord | null>(null);
+  const [replacing, setReplacing] = useState<PublicCaseMember | null>(null);
   const [replacingBusy, setReplacingBusy] = useState(false);
   const [replaceForm] = Form.useForm<{ email: string }>();
 
@@ -196,7 +197,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
 
       {(detail.members.length > 0 || canEdit) && (
         <Card size="small" title={`案件成員 ${activeMembers}`} extra={canEdit ? <Button onClick={() => setAddOpen(true)}>加入共同承租人</Button> : undefined}>
-          <ListTable<CaseMemberRecord>
+          <ListTable<PublicCaseMember>
             table={{
               rowKey: 'id',
               dataSource: detail.members,
@@ -204,7 +205,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
               columns: [
                 { title: '關係', width: 110, render: (_, m) => CASE_MEMBER_RELATION_LABELS[m.relation] },
                 { title: '姓名', dataIndex: 'displayName' },
-                { title: 'Email', dataIndex: 'email' },
+                // email 只給主辦組織與成員自己（#1377）：一個值都沒有時不顯示這一欄
+                ...(detail.members.some((m) => m.email) ? [{ title: 'Email', dataIndex: 'email' as const }] : []),
                 { title: '加入時間', width: 150, render: (_, m) => formatTaipei(m.validFrom) },
                 { title: '狀態', width: 80, render: (_, m) => (m.validUntil === null ? '有效' : '已結束') },
                 ...(canEdit
@@ -213,7 +215,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
                         title: '操作',
                         width: 110,
                         fixed: 'right' as const,
-                        render: (_: unknown, m: CaseMemberRecord) =>
+                        render: (_: unknown, m: PublicCaseMember) =>
                           m.validUntil === null && isTenantRelation(m.relation) ? (
                             <Button type="link" size="small" onClick={() => setReplacing(m)}>
                               更新 email

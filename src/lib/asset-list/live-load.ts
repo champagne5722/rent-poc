@@ -10,6 +10,7 @@ import { listPropertyGroups } from '../properties';
 import { toDbContext } from '../request-context';
 import { taipeiDateOf } from '../review-period';
 import type { FlowSourceUnitIds, OrgCapability } from './actions';
+import { readOutsideFlow } from './outside-flow';
 import { readListedSince, readOpenRepairs, rentableUnitsOf } from './health-facts';
 import {
   buildLiveAssetRows,
@@ -28,6 +29,7 @@ import type { AssetListRow } from './row';
 //   動產     listMovableRows（src/lib/movables）：自己組織的動產
 //   案件     org.cases 加 org.case_targets：自己主辦的，加上自己是出租人、委託人、受託人或屋主的案件
 //   刊登     org.listings：自己組織公開中的刊登（別的組織的刊登不在可讀範圍）
+//   別人的狀況 registry.unit_outside_flow：只有狀態碼（出租中、招租中），不帶案件、組織與期間（#1114）
 //   修繕     org.repair_records：未完成的修繕紀錄的報修日（#937）
 // 還沒寫進資料庫的資料（#856 第二批：帳務）不在這裡。健康度只依讀得到的案件、租期、刊登與修繕推導（live-health.ts）。
 
@@ -193,6 +195,7 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
     movables: access.movables ? await readMovables(tx, assets) : [],
     cases: access.cases ? await readCases(tx) : [],
     publishedUnitIds,
+    outsideFlow: await readOutsideFlow(tx, properties.flatMap((p) => [...p.units.map((u) => u.rentalUnitId), ...(p.retiredUnitIds ?? [])])),
     listedSince,
     openRepairs: access.cases ? await readOpenRepairs(tx) : new Map(),
     sourceRequestUnitIds: await readSourceRequestUnits(tx, now, capabilities),

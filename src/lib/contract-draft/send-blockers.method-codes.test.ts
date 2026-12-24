@@ -11,7 +11,9 @@ import { createSeedPracticeRegistry, type PracticeRegistryResolution } from '../
 import { loadSendInputs, prepareContractSend } from '../practitioner-assignment/send';
 import { defaultStatusAnnex } from '../status-annex';
 import type { Contract, ContractFields, SignatureField } from '../types';
-import { ONLINE_ONLY_CODES, PAPER_ONLY_CODES } from './send-blockers';
+import { ONLINE_ONLY_CODES, PAPER_ONLY_CODES, mergeDraftBlockers } from './send-blockers';
+import { initialFieldsFor } from '../contract-types';
+import { FILLED_MASTER_ANNEXES } from '../master-lease-annex/filled.fixture';
 
 // 對照測試（#1137）：畫面把「只屬於一種簽署方式」的原因碼列成兩份清單（send-blockers.ts），剛改選、檢查還沒更新時用它過濾。
 // 檢查本身不看這兩份清單，所以用實際的檢查產生原因：同一份資料分別用線上與紙本檢查，只出現在其中一邊的原因碼，
@@ -141,5 +143,39 @@ describe('只屬於一種簽署方式的原因碼，和送簽檢查實際產生�
   it('兩份清單和實際只出現在一邊的原因碼完全相同', () => {
     expect([...seenOnline].sort()).toEqual([...ONLINE_ONLY_CODES].sort());
     expect([...seenPaper].sort()).toEqual([...PAPER_ONLY_CODES].sort());
+  });
+});
+
+describe('包租契約書範本 v5 的立約日只屬於紙本（#1315）', () => {
+  it('原因碼兩種方式都是 fields_missing；剛從紙本改選線上、檢查還沒更新時，「送簽前還差」立刻不列立約日', async () => {
+    const propertyId = await createVerifiedProperty(kit);
+    const fields = {
+      ...(initialFieldsFor('master_lease', { property: { id: propertyId, name: '整戶', address: '台北市大安區某路 1 號', type: '整層住家', size: 20, default_rent: 30000, note: '' } } as never) as object),
+      ...READY,
+      ...FILLED_MASTER_ANNEXES,
+      contractDate: '',
+    };
+    expect(fields).toMatchObject({ templateVersion: 5 });
+    const id = await inA((tx) => createContract(tx, { property_id: propertyId, contract_type: 'master_lease', fields: fields as ContractFields, signature_fields: [] }));
+    await inA((tx) => setDraftSigningMethod(tx, id, 'paper'));
+    const facts = await factsOf(id);
+    const paper = sendCheckReasons(await evaluateContractSend(facts, 'paper', NOW));
+    const online = sendCheckReasons(await evaluateContractSend(facts, 'online', NOW));
+    expect(paper).toContainEqual(expect.objectContaining({ code: 'fields_missing', field: '立約日' }));
+    expect(online.map((r) => r.field)).not.toContain('立約日');
+
+    // 檢查還停在紙本，畫面已改選線上
+    const nowOnline = { ...facts.contract, signing_method: 'online' } as Contract;
+    const merged = mergeDraftBlockers({ contract: nowOnline, mandateItems: null, caseId: null, check: { reasons: paper, method: 'paper' }, local: [] });
+    expect(merged.items.map((i) => i.text)).not.toContain('立約日還沒填');
+    // 仍是紙本時照列
+    const stillPaper = mergeDraftBlockers({ contract: facts.contract, mandateItems: null, caseId: null, check: { reasons: paper, method: 'paper' }, local: [] });
+    expect(stillPaper.items.map((i) => i.text)).toContain('立約日還沒填');
+  });
+
+  it('附件二的立約日擋下也一樣：改選線上時不列', () => {
+    const contract = { id: 'C1', contract_type: 'master_lease', status: 'draft', signing_method: 'online', signature_fields: [], review_delivered_on: null, fields: { ...FILLED_MASTER_ANNEXES, templateId: 'master-lease-agreement', templateVersion: 5, contractDate: '' } } as unknown as Contract;
+    const reasons = [{ code: 'consent_not_sendable', message: '請先填包租契約書的立約日' }] as never;
+    expect(mergeDraftBlockers({ contract, mandateItems: null, caseId: null, check: { reasons, method: 'paper' }, local: [] }).items).toEqual([]);
   });
 });

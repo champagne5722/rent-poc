@@ -5,6 +5,7 @@
 // 只有純函式，沒有 fs，client 端也能引用。PDF 的畫法在 pdf-repair-annex.ts。
 
 import { BLANK, box, fill, rocDate, type OfficialDeviation } from '../official-forms';
+import { contractDayText, lessorLetterSigningDateLine, type ContractDatePrint } from './contract-date';
 import type { AnnexSigningMethod, RepairAnnex, RepairEntry } from './types';
 
 export type { RepairAnnex, RepairEntry } from './types';
@@ -29,7 +30,25 @@ const EXTRA_ROWS = 3;
 /** 和官方原文不同的地方。逐字比對的測試涵蓋兩處條號，其餘是版面與日期。 */
 export const REPAIR_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
   { where: '附件三本文', official: '依本契約第＿條第＿項約定', ours: '依本契約第十條第二項約定', reason: '指到附件三的是包租契約書第十條第二項。' },
-  { where: '附件三簽署欄', official: '中華民國＿年＿月＿日', ours: '中華民國　簽署日期以電子簽署完成日為準', reason: '日期以電子簽署的完成日為準。紙本簽署時印官方的空白日期（repairAnnexSigningDateLine）。' },
+  { where: '附件三簽署欄', official: '中華民國＿年＿月＿日', ours: '中華民國　簽署日期以電子簽署完成日為準', reason: '範本 v4。日期以電子簽署的完成日為準。紙本簽署時印官方的空白日期（repairAnnexSigningDateLine）。' },
+  {
+    where: '附件三本文（範本 v5 起，線上簽署）',
+    official: '民國＿年＿月＿日',
+    ours: '租賃雙方完成電子簽署之日',
+    reason: '#1315：線上簽署的簽約日是租賃雙方完成電子簽署之日（#845 主控的決定），契約在送簽前就定稿，印不出那一天。紙本簽署印契約書的立約日，和官方的填寫處相同。',
+  },
+  {
+    where: '附件三簽署欄（範本 v5 起，線上簽署）',
+    official: '中華民國＿年＿月＿日',
+    ours: '中華民國　簽署日期以租賃雙方完成電子簽署之日（簽約日）為準',
+    reason: '#1315：和契約書同一個簽約日（contract-date.ts 的 lessorLetterSigningDateLine）。',
+  },
+  {
+    where: '附件三簽署欄（範本 v5 起，紙本簽署）',
+    official: '中華民國＿年＿月＿日',
+    ours: '中華民國（印契約書的立約日）',
+    reason: '#1315：官方留空白由簽署人填寫。紙本簽署由業者填立約日，契約書與三份附件印同一天。',
+  },
   { where: '附件三附註 4', official: '同本契約第＿條之出租人及包租業基本資料', ours: '同本契約第二十三條之出租人及包租業基本資料', reason: '基本資料在包租契約書第二十三條。' },
   { where: '附件三明細表', official: '客餐廳及臥室的「天花板」印了兩組相同的勾選框', ours: '一組', reason: '官方檔案的重複印刷。' },
   { where: '附件三明細表', official: '最後三列「其他」整列空白', ours: '三列都印勾選框', reason: '自己加的設備也要選點交狀態、責任歸屬與費用負擔。' },
@@ -89,6 +108,8 @@ export interface RepairAnnexDocument {
   title: string;
   body: string;
   addressee: readonly [string, string];
+  /** 出租人簽署欄的日期句。只有包租契約書範本 v5 起才有（#1315）；沒有時依簽署方式印 repairAnnexSigningDateLine。 */
+  signingDateLine?: string;
   scheduleTitle: string;
   columns: readonly string[];
   rows: readonly (readonly string[])[];
@@ -98,10 +119,17 @@ export interface RepairAnnexDocument {
 /**
  * 附件三的全部文字。沒有內容時是官方的空白表單。
  * @param contractDate 包租契約書上印的立約日（YYYY-MM-DD）。還沒有這個欄位時傳 null，印底線。
+ * @param contractDatePrint 包租契約書範本 v5 起的簽約日（#1315，contract-date.ts 的 contractDatePrintOf）。
+ *   有給時本文與簽署欄都照它印，不看 contractDate；v4 以下不給，照舊印 contractDate。
  */
 export function renderRepairAnnex(
   annex: RepairAnnex | undefined,
-  { lessorName, operatorName, contractDate }: { lessorName: string; operatorName: string; contractDate: string | null },
+  {
+    lessorName,
+    operatorName,
+    contractDate,
+    contractDatePrint,
+  }: { lessorName: string; operatorName: string; contractDate: string | null; contractDatePrint?: ContractDatePrint | null },
 ): RepairAnnexDocument {
   // 範本的填寫處後面接「公司」，填了名稱就不重複印
   const operator = operatorName.trim() || `${BLANK}公司`;
@@ -109,10 +137,11 @@ export function renderRepairAnnex(
   return {
     number: '附件三',
     title: REPAIR_ANNEX_TITLE,
-    body: `出租人${fill(lessorName)}將住宅出租予包租業${operator}，並於民國${rocDate(
-      contractDate,
-    )}簽訂住宅包租契約書在案，茲同意依本契約第十條第二項約定出具本租賃住宅負擔修繕費用之項目及範圍之確認書如附明細表。（以下僅為例示，應由租賃雙方依實際情形自行約定後確認之）`,
+    body: `出租人${fill(lessorName)}將住宅出租予包租業${operator}，並於${
+      contractDatePrint ? contractDayText(contractDatePrint) : `民國${rocDate(contractDate)}`
+    }簽訂住宅包租契約書在案，茲同意依本契約第十條第二項約定出具本租賃住宅負擔修繕費用之項目及範圍之確認書如附明細表。（以下僅為例示，應由租賃雙方依實際情形自行約定後確認之）`,
     addressee: ['此致', '包租業'],
+    ...(contractDatePrint ? { signingDateLine: lessorLetterSigningDateLine(contractDatePrint) } : {}),
     scheduleTitle: '出租人負擔修繕費用之項目及範圍明細表',
     columns: ['區域', '設備或設施及數量', '點交狀態', '租賃期間損壞責任歸屬', '修繕費用之負擔', '備註'],
     rows: rowsOf(annex).map(({ area, item, entry }) => [

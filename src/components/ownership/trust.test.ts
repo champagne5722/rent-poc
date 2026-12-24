@@ -29,6 +29,11 @@ describe('trustDescriptionItems', () => {
     expect(items).toHaveLength(4);
   });
 
+  it('登記名義人是空字串時（唯讀成員在核對有結果前，#1272），這一列的值寫「—」', () => {
+    const items = trustDescriptionItems({ registered_owner: '', registration_status: '已登記', lease_clause: '得出租' });
+    expect(items.map((i) => i.children)).toEqual(['—', '已登記', '得出租']);
+  });
+
   it('沒有信託登記時不顯示任何一列', () => {
     expect(trustDescriptionItems(null)).toEqual([]);
     expect(trustDescriptionItems(undefined)).toEqual([]);

@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadCaseDetail } from '@/lib/case-detail-load';
 import { completeRequestForCase } from '@/lib/mandate-requests/link-repository';
 import { getContract } from '@/lib/contracts';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
@@ -399,6 +400,36 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
     // 承租人端的案件詳情只給承租人與共同承租人，屋主與「案件不存在」相同
     actAsContext({ kind: 'party', userId: newUlid(), partyId: OWNER_PARTY, requestId: 't' });
     expect(await snap(await getTenantCase(req('GET'), ctx(sub.caseId)))).toEqual(await snap(await getTenantCase(req('GET'), ctx(ghost))));
+  });
+
+  // #1377：屋主的案件頁（loadCaseDetail）與案件 API 對同一件轉租案件、同一位屋主，送到瀏覽器的案件欄位與成員必須相同
+  it('屋主的案件頁與案件 API 對同一件轉租案件給出相同的案件欄位：月租金、目前合約都是空值，成員只有自己的 email', async () => {
+    const { g } = await masterLeaseDone();
+    const sub = await createSublease(g.propertyId);
+    await fillDraft(sub.id, { landlordName: '乙公司', landlordEmail: 'practice@example.com', tenantName: '李小姐', tenantEmail: LI_EMAIL });
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => onContractSentForCase(tx, (await getContract(tx, sub.id))!));
+    // 主辦組織讀得到租金與目前合約（不變），作為對照
+    const hostPage = await loadCaseDetail(sub.caseId);
+    expect(hostPage).toMatchObject({ kind: 'ok', isHost: true });
+    if (hostPage.kind !== 'ok') throw new Error('unreachable');
+    expect(hostPage.case.monthlyRent).not.toBeNull();
+    expect(hostPage.case.currentContractId).not.toBeNull();
+
+    actAsOwner();
+    const api = (await json(await getCase(req('GET'), ctx(sub.caseId)))).data;
+    const page = await loadCaseDetail(sub.caseId);
+    expect(page.kind).toBe('ok');
+    if (page.kind !== 'ok') throw new Error('unreachable');
+    expect(api.case.monthlyRent).toBeNull();
+    expect(page.case.monthlyRent).toBeNull();
+    expect(api.case.currentContractId).toBeNull();
+    expect(page.case.currentContractId).toBeNull();
+    // 兩條路徑的案件欄位逐欄相同
+    expect(JSON.parse(JSON.stringify(page.case))).toEqual(api.case);
+    expect(page.members.map((m) => ({ relation: m.relation, email: m.email }))).toEqual(api.members.map((m: { relation: string; email: string | null }) => ({ relation: m.relation, email: m.email })));
+    // 成員自己的 email 照常顯示
+    expect(page.members).toEqual([expect.objectContaining({ relation: 'owner', email: OWNER_EMAIL })]);
+    expect(JSON.stringify(page)).not.toContain(LI_EMAIL);
   });
 
   it('次承租人（李小姐）讀不到王先生的資料，也讀不到包租案件與包租合約', async () => {

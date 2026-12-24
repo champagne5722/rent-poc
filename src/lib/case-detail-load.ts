@@ -11,9 +11,8 @@ import {
   withCaseMemberTx,
   type CaseContractRow,
   type CaseEventRecord,
-  type CaseMemberRecord,
-  type CaseRecord,
 } from './case-store';
+import { publicCaseDetail, type PublicCaseMember, type PublicCaseRecord } from './case-detail-public';
 import { abandonBlocker, type AbandonBlocker } from './cases';
 import { loadCaseDocumentViews, type CaseDocumentView } from './case-documents/view';
 import { requestContext } from './current-request-context';
@@ -27,13 +26,12 @@ import { getRecordedNoticeDateForOwner } from './sublease-owner-notice/external-
 // 格式錯誤的 ID、別的組織的 ID、不存在的 ID、不是成員，對外同一個畫面（P0-02 AC1）。
 
 export interface CaseDetailData {
-  /** 預設收款帳戶 ID 已移除，連到的包租案件 ID 只給主辦組織。 */
-  case: Omit<CaseRecord, 'defaultRentAccountId' | 'defaultDepositAccountId' | 'linkedMasterLeaseCaseId'> & {
-    linkedMasterLeaseCaseId?: string | null;
-  };
+  /** 預設收款帳戶 ID 已移除，連到的包租案件 ID 只給主辦組織，只有 owner 關係的屋主讀不到月租金與目前合約（#1377）。 */
+  case: PublicCaseRecord;
   orgName: string | null;
   isHost: boolean;
-  members: CaseMemberRecord[];
+  /** email 只給主辦組織與成員自己（#1377）。 */
+  members: PublicCaseMember[];
   contracts: CaseContractRow[];
   events: CaseEventRecord[];
   /** 畫面用它決定要不要顯示「加入共同承租人」。真正的檢查在寫入的 route。 */
@@ -107,19 +105,15 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
       const abandon = await checkAccess(tx, 'case.abandon', { type: 'case', id });
       const sendOwnerNotice = await checkAccess(tx, 'sublease_owner_notice.send', { type: 'case', id });
       const recordOwnerNotice = await checkAccess(tx, 'sublease_owner_notice.record', { type: 'case', id });
-      // 預設收款帳戶 ID 不給案件的所有成員：承租人用不到，要看走 ledger.read_case_setup（MIL-123）
-      const { defaultRentAccountId: _rent, defaultDepositAccountId: _deposit, ...publicRecord } = record;
-      void _rent;
-      void _deposit;
-      // 轉租案件連到的包租案件是主辦組織自己的案件（ADR-0030 決議 5），別組織的成員不需要它的 ID
-      const isHost = record.orgId === rc.orgId;
-      const { linkedMasterLeaseCaseId, ...rest } = publicRecord;
+      // 預設收款帳戶、連到的包租案件、轉租租金與成員 email 的過濾：和 GET /api/cases/[id] 共用同一份（#1377）
+      const view = await publicCaseDetail(tx, rc, record, members);
+      const isHost = view.isHost;
       return {
         kind: 'ok',
-        case: isHost ? { ...rest, linkedMasterLeaseCaseId } : rest,
+        case: view.case,
         orgName,
         isHost,
-        members,
+        members: view.members,
         contracts,
         events,
         canManageMembers: manage.allowed,

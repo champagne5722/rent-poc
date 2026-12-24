@@ -120,7 +120,7 @@ describe('建立委託管理案件與合約草稿', () => {
       [body.id],
     );
     expect(contract).toMatchObject({ contract_type: 'management', property_id: null, case_id: body.case_id });
-    expect(contract.fields).toMatchObject({ mandatorName: '王先生', mandatorEmail: 'wang@example.com', templateId: 'management-agreement' });
+    expect(contract.fields).toMatchObject({ mandatorName: '王大明', mandatorEmail: 'wang@example.com', templateId: 'management-agreement' });
     const items = await rows<{ rental_unit_id: string; property_id: string; scopes: string[] }>(
       kit.orgA,
       'SELECT rental_unit_id, property_id, scopes FROM org.contract_mandate_items WHERE contract_id = $1',
@@ -130,7 +130,7 @@ describe('建立委託管理案件與合約草稿', () => {
     // 稽核：案件、合約與讀委託人各一筆，payload 不放姓名與 email
     const audit = await rows<{ action: string; payload: unknown }>(kit.orgA, `SELECT action, payload FROM audit.events WHERE action IN ('case.create', 'contract.create', 'request.principal_read') ORDER BY seq`);
     expect(audit.map((a) => a.action).sort()).toEqual(['case.create', 'contract.create', 'request.principal_read']);
-    expect(JSON.stringify(audit)).not.toMatch(/王先生|wang@example/);
+    expect(JSON.stringify(audit)).not.toMatch(/王先生|王大明|wang@example/);
   });
 
   it('申請含多個單位：一個案件、一份合約，清單列出每個單位', async () => {
@@ -309,6 +309,6 @@ describe('送簽前提逐個受託單位檢查', () => {
     expect(reasons).toHaveLength(1);
     expect(reasons[0].message).toMatch(/^第二間套房：/);
     // 回應不含屋主的資料
-    expect(JSON.stringify(reasons)).not.toMatch(/王先生|wang@example|屋主的/);
+    expect(JSON.stringify(reasons)).not.toMatch(/王先生|王大明|wang@example|屋主的/);
   });
 });

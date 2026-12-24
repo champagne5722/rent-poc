@@ -27,16 +27,18 @@ export interface DashboardListTemplateProps extends ListTemplateProps {
   banner?: ReactNode;
   /** 使用者選單的動作。 */
   account?: AccountActions;
+  /** 主要動作改成自己的元件（例如打開對話框的按鈕）。有這一項時不畫 action 的連結。 */
+  actionNode?: ReactNode;
 }
 
-export default function DashboardListTemplate({ title, action, tables = [], selection, status, filterLabel = '搜尋與篩選', notice, shell, heading, banner, account }: DashboardListTemplateProps) {
+export default function DashboardListTemplate({ title, action, tables = [], selection, status, filterLabel = '搜尋與篩選', notice, shell, heading, banner, account, actionNode: customAction }: DashboardListTemplateProps) {
   const [order, setOrder] = useState<readonly string[]>([]);
   useListOrder(notice || status ? [] : order);
-  const actionNode = action ? (
+  const actionNode = customAction ?? (action ? (
     <Button asChild>
       <Link href={action.href}>{action.label}</Link>
     </Button>
-  ) : undefined;
+  ) : undefined);
   return (
     <PageShell sidebar={notice ? EMPTY_SIDEBAR : sidebarFromPreview(shell, account)} parent={HOME} title={title} template="list">
       {notice || tables.length === 0 ? (

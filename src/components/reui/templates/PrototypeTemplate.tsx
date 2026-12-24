@@ -10,11 +10,21 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/
 import { Button } from '@/components/reui/official/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/reui/official/ui/empty';
 import { ToggleGroup, ToggleGroupItem } from '@/components/reui/official/ui/toggle-group';
+import DashboardDetailTemplate, { type DashboardDetailTemplateProps } from './DashboardDetailTemplate';
+import DashboardFormTemplate, { type DashboardFormTemplateProps } from './DashboardFormTemplate';
 import DashboardListTemplate from './DashboardListTemplate';
+import FormDialogTemplate, { type FormDialogTemplateProps } from './FormDialogTemplate';
 import type { ListTemplateProps } from './ListTemplate';
 
 // 原型的版型（#1222、ADR-0119）：官方的外框，內容最上面固定標示這是原型與假資料，可以切換沒有資料、載入失敗等狀況。
-// 列表（list）用應用組合「資料列表」的同一個版型；還沒做的頁（pending）寫明尚未製作。確認後串接時，頁面改用 DashboardListTemplate，拿掉這一層。
+// 列表（list）用應用組合「資料列表」的同一個版型，詳情（detail）用詳情頁的版型 DashboardDetailTemplate，表單（form）用表單頁的版型 DashboardFormTemplate；
+// 還沒做的頁（pending）寫明尚未製作。確認後串接時，頁面改用 Dashboard*Template，拿掉這一層。
+
+export interface Situations {
+  label: string;
+  current: string;
+  options: readonly { id: string; label: string; href: string }[];
+}
 
 export interface PrototypeTemplateProps {
   title: string;
@@ -26,55 +36,77 @@ export interface PrototypeTemplateProps {
   account?: AccountActions;
   /** 麵包屑的上一層。沒有寫是首頁。 */
   parent?: { label: string; href: string };
-  situations?: { label: string; current: string; options: readonly { id: string; label: string; href: string }[] };
+  /** 標示列上的切換。可以有多組（例如案件狀態一組、狀況一組）。 */
+  situations?: Situations | readonly Situations[];
   list?: Pick<ListTemplateProps, 'tables' | 'action' | 'status'>;
-  pending?: { title: string; description: string; back: { label: string; href: string } };
+  /**
+   * 列表的主要動作改成打開對話框的按鈕（#1354）：按鈕是這個版型畫的（列表的主要動作，官方預設大小），對話框用 FormDialogTemplate。
+   * 有這一項時不畫 list.action 的連結。resetKey 變了就整個重新開始（換對話框的狀況）。
+   */
+  listDialog?: { label: string; resetKey: string; dialog: Omit<FormDialogTemplateProps, 'trigger'> };
+  /** 表單：版型、欄位與送出照 DashboardFormTemplate。title 與麵包屑用上面的。 */
+  form?: Omit<DashboardFormTemplateProps, 'title' | 'shell' | 'account' | 'parent' | 'banner' | 'notice'>;
+  /** 詳情：版型、資料與區塊照 DashboardDetailTemplate。title 與麵包屑用上面的。 */
+  detail?: Omit<DashboardDetailTemplateProps, 'title' | 'shell' | 'account' | 'parent' | 'banner' | 'notice'>;
+  pending?: { title: string; description: string; back: { label: string; href: string }; /** 上一頁送出後的結果（例如「已送出登錄申請」）。 */ result?: string };
   /** 沒有權限時的原因。有這一項時不顯示任何資料。 */
   notice?: string;
 }
 
 function Banner({ mark, situations }: Pick<PrototypeTemplateProps, 'mark' | 'situations'>) {
   const router = useRouter();
+  const groups: readonly Situations[] = situations === undefined ? [] : 'options' in situations ? [situations] : situations;
   return (
     <Alert role="note" data-slot="prototype-banner">
       <FlaskConicalIcon aria-hidden />
       <AlertTitle>{mark.title}</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
         {mark.note}
-        {situations && (
+        {groups.map((group) => (
           <ToggleGroup
+            key={group.label}
             type="single"
             variant="outline"
             size="sm"
-            aria-label={situations.label}
+            aria-label={group.label}
             className="flex-wrap"
-            value={situations.current}
+            value={group.current}
             onValueChange={(id) => {
-              const next = situations.options.find((option) => option.id === id);
+              const next = group.options.find((option) => option.id === id);
               if (next) router.push(next.href, { scroll: false });
             }}
           >
-            {situations.options.map((option) => (
+            {group.options.map((option) => (
               <ToggleGroupItem key={option.id} value={option.id}>
                 {option.label}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-        )}
+        ))}
       </AlertDescription>
     </Alert>
   );
 }
 
-export default function PrototypeTemplate({ title, description = '', mark, shell, account, parent = HOME, situations, list, pending, notice }: PrototypeTemplateProps) {
+export default function PrototypeTemplate({ title, description = '', mark, shell, account, parent = HOME, situations, list, listDialog, detail, form, pending, notice }: PrototypeTemplateProps) {
+  if (form) {
+    const current = situations && 'current' in situations ? situations.current : undefined;
+    // 換狀況就重新開始：上一種狀況填的內容與錯誤不留下來
+    return <DashboardFormTemplate key={current} {...form} title={title} shell={shell} account={account} parent={parent} notice={notice} banner={<Banner mark={mark} situations={situations} />} />;
+  }
+  if (detail) {
+    const current = situations === undefined ? [] : 'options' in situations ? [situations.current] : situations.map((group) => group.current);
+    return <DashboardDetailTemplate key={[title, ...current, detail.tabs?.current].join('|')} {...detail} title={title} shell={shell} account={account} parent={parent} notice={notice} banner={<Banner mark={mark} situations={situations} />} />;
+  }
   if (notice || list) {
     return (
       <DashboardListTemplate
         // 換狀況就重新開始：上一種狀況的搜尋、篩選與頁數不留下來
-        key={situations?.current}
+        key={situations === undefined ? undefined : 'current' in situations ? situations.current : situations.map((group) => group.current).join('|')}
         title={title}
         views={[]}
         {...list}
+        actionNode={listDialog && <FormDialogTemplate key={listDialog.resetKey} {...listDialog.dialog} trigger={<Button>{listDialog.label}</Button>} />}
         notice={notice}
         shell={shell}
         account={account}
@@ -86,9 +118,14 @@ export default function PrototypeTemplate({ title, description = '', mark, shell
   return (
     <PageShell sidebar={sidebarFromPreview(shell, account)} parent={parent} title={title} template="shell">
       <Banner mark={mark} />
-      <h1 data-slot="page-heading" className="text-2xl font-semibold tracking-tight">
-        {title}
-      </h1>
+      <div data-slot="page-heading" className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      </div>
+      {pending?.result && (
+        <Alert role="status">
+          <AlertDescription>{pending.result}</AlertDescription>
+        </Alert>
+      )}
       {pending && (
         <Empty>
           <EmptyHeader>

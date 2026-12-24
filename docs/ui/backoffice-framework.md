@@ -45,14 +45,14 @@ Linear 管的是會結束的工作；我們管的是不會結束的資產，工�
 | 2 | Stripe 發票 | 先選主體，後面依它帶入；自動存草稿 | 先選物件 |
 | 3 | Shopify 開店指引 | 「還差幾項」的清單，每項附直接處理的動作 | 標題下的「送簽前要完成」清單 |
 | 4 | Adobe Sign、DocuSign | 送出前檢查每位簽署人都有簽名框 | 最後一步的送出檢查 |
-| 5 | Linear | 置中窄欄、右側屬性欄；外框不動 | 所有頁面的外觀與手感 |
+| 5 | Linear | 外框不動。詳情與建立的版面原本也照 Linear 的議題頁，2026-12-24 起改照使用者認可的原型（ADR-0119 決議 9） | 所有頁面的外框 |
 
 ## 統一規則與檢查
 
 | 編號 | 項目 | 規則 | 檢查 |
 | -- | -- | -- | -- |
 | 1 | 外框 | 列表、詳情、引導式建立都放在同一個工作區卡片，只有中間捲動 | `npm run e2e -- e2e/flows/usability.e2e.ts` 的 `frame:` 項目。這項檢查隨 #817 加入，合併前這一列沒有自動檢查 |
-| 2 | 版面位置 | 照 Linear 的議題頁（#877）：要完成的清單在標題下，主要動作在右側屬性欄上方；詳情頁與建立頁位置相同。細節在 `backoffice-ui` 的 `references/page-types.md`「工作區加屬性欄」 | `npx vitest run src/components/workspace src/lib/ui-structure` |
+| 2 | 版面位置 | 照使用者 2026-12-24 認可的三頁原型（ADR-0119 決議 9）：列表的建立動作在工具列右端；詳情一欄，主要動作在頁首右端，屬性在頁籤外；建立是整頁表單或對話框。細節在 `backoffice-ui` 的 `references/page-types.md`「官方外觀的版型」 | `npx vitest run src/components/reui/templates src/lib/ui-structure` |
 | 3 | 元件 | 只用 ReUI 與 shadcn/ui 元件；不為某個來源另做樣式 | `npm run lint` |
 | 4 | 數值 | 色、字級、間距、圓角只用 `DESIGN.md` 與 `src/components/reui/reui.css` 的值 | `impeccable detect` 的違規數不增加 |
 | 5 | 用詞 | 按鈕寫下一個動作的名稱；領域詞照 `GLOSSARY.md` | 審查時對照詞彙表 |

@@ -5,6 +5,7 @@
 
 import { blank, documentNameOfBound, documentUsesStatutoryTitles } from './contract-clauses';
 import { PRACTITIONER_TITLE, partyLabels } from './labels';
+import { contractDateLine, contractDatePrintOf } from './master-lease-annex/contract-date';
 import { buildMasterLeaseClauses, usesConditionAnnex } from './master-lease-clauses';
 import { rocDate } from './official-forms';
 import { BODY_SIZE, SIGNATURE_BLOCK_HEADING, type PdfPageMap } from './pdf-layout';
@@ -54,6 +55,12 @@ function printedSeats(type: LeaseFamilyPdfType, fields: LeaseFamilyFields): Seat
   return printOrder(evaluation.ok ? evaluation.seats : partyOnlySeats(type));
 }
 
+/** 包租契約書簽署欄最後一行。範本 v4 印立約日；v5 起依簽署方式（#1315）。 */
+function signatureClosing(fields: MasterLeaseContractFields, signingMethod: SigningMethod): string {
+  const print = contractDatePrintOf(fields, signingMethod);
+  return print ? contractDateLine(print) : `中華民國${rocDate(fields.contractDate)}`;
+}
+
 async function generate(
   type: LeaseFamilyPdfType,
   fields: LeaseFamilyFields,
@@ -87,7 +94,7 @@ async function generate(
     if (seat.role === 'party_a') return [`${labels.partyA}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
     if (seat.role === 'party_b') return [`${labels.partyB}：${blank(fields.tenantName)}`, `Email：${blank(fields.tenantEmail)}`];
     return practitionerBlockLines(seat, practitioners[seat.ruleId]);
-  }, printsContractDate ? { heading: SIGNATURE_BLOCK_HEADING, closing: `中華民國${rocDate((fields as MasterLeaseContractFields).contractDate)}` } : undefined);
+  }, printsContractDate ? { heading: SIGNATURE_BLOCK_HEADING, closing: signatureClosing(fields as MasterLeaseContractFields, signingMethod) } : undefined);
   const signaturePage = w.doc.getPageCount() - 1;
 
   // 轉租合約的現況確認附件

@@ -22,10 +22,18 @@ const doc: ContractDocMemberView = {
     { order: 2, role: '包租業者', status: 'current', statusLabel: '輪到簽署', signedOn: null },
   ],
   signedPdfHref: null,
+  contractDate: null,
 };
 const render = (d: ContractDocMemberView) => renderToStaticMarkup(createElement(ContractDocMember, { doc: d }));
 
 describe('ContractDocMember', () => {
+  it('簽完之後，屬性欄寫簽約日（#1315）；還沒有時不寫', () => {
+    const html = render({ ...doc, statusLabel: '已完成', contractDate: '2026-12-23' });
+    expect(html).toContain('簽約日');
+    expect(html).toContain('2026-12-23');
+    expect(render(doc)).not.toContain('簽約日');
+  });
+
   it('標題、下一步、當事人稱謂與簽署進度（含已簽日期）', () => {
     const html = render(doc);
     expect(html).toContain('住宅包租契約書');
