@@ -58,6 +58,21 @@ vi.mock('@/lib/db', async (importOriginal) => {
   const pathMod = await import('node:path');
   return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'case-document-signing-')) };
 });
+// 讓第 N 次 readInOrgTx 讀取失敗，模擬「過了權限檢查之後，讀文件完成方式時讀取失敗」（#1370）
+const readFault = vi.hoisted(() => ({ failOnCall: 0, calls: 0 }));
+vi.mock('@/lib/org-route', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/org-route')>();
+  return {
+    ...original,
+    readInOrgTx: async (...args: Parameters<typeof original.readInOrgTx>) => {
+      readFault.calls += 1;
+      if (readFault.failOnCall && readFault.calls === readFault.failOnCall) {
+        return { ok: false as const, response: Response.json({ error: '資料庫暫時無法讀取', code: 'read_failed' }, { status: 503 }) };
+      }
+      return original.readInOrgTx(...args);
+    },
+  };
+});
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
@@ -88,6 +103,8 @@ beforeEach(async () => {
   provider.resent.length = 0;
   provider.links.length = 0;
   provider.failure = null;
+  readFault.failOnCall = 0;
+  readFault.calls = 0;
   await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '王大明')`, [OWNER, OWNER_EMAIL]));
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   actAs('admin');
@@ -263,6 +280,17 @@ describe('只有簽署中的文件可以用', () => {
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
     await expectRefused(doc, 'document_signing_task_missing');
+  });
+});
+
+describe('讀取失敗', () => {
+  it('讀文件完成方式時讀取失敗：回讀取本身的錯誤，不誤報成找不到簽署任務', async () => {
+    const doc = await sentMasterLease();
+    readFault.calls = 0;
+    readFault.failOnCall = 2; // 第 1 次是文件與權限，第 2 次是完成方式
+    const resent = await resendDocument(req('POST'), target(doc));
+    expect([resent.status, (await json(resent)).code]).toEqual([503, 'read_failed']);
+    expect(provider.resent).toEqual([]);
   });
 });
 
