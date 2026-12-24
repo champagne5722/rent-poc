@@ -79,10 +79,10 @@ web
 - 合約條款由平台鎖定。主約條文經法務審閱，房東不能改寫，只能編輯欄位（租金、押金、租期等）。UI 不得提供修改主約條文的入口。
 - 法律舉證靠點點簽的 Audit Trail File。平台的合約歷程只是活動性質的時間軸（ADR-0007）。UI 文案不得暗示平台歷程具法律效力。
 - 後台的新畫面一律用官方元件（shadcn/ui，官方設定 `b27GcrRo`），外觀以官方設定為準（ADR-0119 決議 1、5、10）。規則的正本在 `docs/agents/ui.md` 的「現行與舊的」。
-- 還沒換成官方外觀的後台頁仍用 antd 與 DESIGN.md 的 token（ADR-0009、ADR-0090）。這些頁只維護，不得用舊框架做新畫面。
+- 還沒刪的舊後台頁仍用 antd 與 DESIGN.md 的 token（ADR-0009、ADR-0090）。這些頁整套刪除，前端照新的設計系統重做（ADR-0121）；刪除之前只修錯，不得用舊框架做新畫面。
 - 操作模式參考 Linear（`docs/ui/linear-patterns.md`）。目前只做桌機與亮色介面，不做鍵盤操作、手機版與深色模式。
 - 所有 UI 文案與錯誤訊息用繁體中文與台灣用語。領域詞以 GLOSSARY.md 為準。
-- 技術棧：Next.js（App Router）、React、shadcn/ui（官方元件）、PostgreSQL（ADR-0012）。還沒換的後台頁仍用 Ant Design，換完後移除（#1142）。
+- 技術棧：Next.js（App Router）、React、shadcn/ui（官方元件）、PostgreSQL（ADR-0012）。還沒刪的舊後台頁仍用 Ant Design，刪完後移除（#1142，ADR-0121）。
 
 ## Evidence on Hand
 

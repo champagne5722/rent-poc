@@ -10,7 +10,7 @@
 - 讀過的指南：`css`、`html`、`forms`、`accessibility`、`performance`、`interactions-in-complex-layouts`、`ime-safe-enter-submit`、`validate-input-after-interaction`、`accessible-error-announcement`、`dark-mode`、`form-factor-adaptation`、`respect-os-text-scale`、`natural-interactions`、`motion`、`dialog`、`sortable-table`、`tabs`。
 - 技術：Next.js 16、React 19、TypeScript、CSS Modules、Ant Design 6（antd）。
 - 設計 token 以 `DESIGN.md` 為準。
-- 上面兩行與清單裡提到 antd、`DESIGN.md` 的寫法，只適用還沒換成官方外觀的後台頁。用官方元件的頁，條目的要求不變，做法改用官方元件的對應寫法，色與字取 `theme-official.css`（`docs/agents/ui.md` 的「現行與舊的」）。
+- 上面兩行與清單裡提到 antd、`DESIGN.md` 的寫法，只適用還沒刪的舊後台頁（ADR-0121）。用官方元件的頁，條目的要求不變，做法改用官方元件的對應寫法，色與字取 `theme-official.css`（`docs/agents/ui.md` 的「現行與舊的」）。
 - 範圍：新增或修改的畫面。既有畫面的差距由 MIL-230 盤點，不在每張票補齊。
 - 本專案已有的規則不在這裡重寫。
 - inline style 是 lint 錯誤（MIL-185）。
