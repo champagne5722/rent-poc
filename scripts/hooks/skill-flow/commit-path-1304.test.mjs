@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ADR, DM, git, headOf, setup, tmp, trailersOf, write } from './commit-path-kit.mjs';
+import { ADR, DM, git, headOf, setup, trailersOf, write } from './commit-path-kit.mjs';
 import { parseCommitCommand } from './commit-ops.mjs';
 import { handlePrompt } from './skip-flow.mjs';
 
