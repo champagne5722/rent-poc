@@ -389,6 +389,30 @@ export const TABLE = [
   ['K03', 'npx -y shadcn@4.24.1 init -c /ext/app --preset --cwd=/proj', 'block', 'shadcn-destructive-command'],
   ['K04', 'npx -y shadcn@4.24.1 init -c /ext/app', 'block', 'shadcn-destructive-command', { fs: 'relativeGitdir' }],
 
+  // L 不認得的程式裡的執行呼叫（引號前有反斜線、反引號字串、清單）與 xargs、find 以外的包裝
+  ['L01', 'python3 -c "import os; os.system(\\"npx shadcn@latest init\\")"', 'block', 'shadcn-unparsed'],
+  ['L02', 'node -e "require(\'child_process\').execSync(\\"npx --no-install shadcn add button --overwrite\\")"', 'block', 'shadcn-unparsed'],
+  ['L03', "node -e 'require(\"child_process\").execSync(`npx shadcn@latest init`)'", 'block', 'shadcn-unparsed'],
+  ['L04', "node <<'EOF'\nrequire('child_process').execSync(`npx shadcn@latest init`)\nEOF", 'block', 'shadcn-unparsed'],
+  ['L05', 'python3 -c "import subprocess; subprocess.run([\\"npx\\",\\"shadcn@latest\\",\\"init\\"])"', 'block', 'shadcn-unparsed'],
+  ['L06', 'script -q /dev/null npx shadcn@latest init', 'block', 'shadcn-wrapper-args'],
+  ['L07', 'flock /tmp/l npx shadcn@latest init', 'block', 'shadcn-wrapper-args'],
+  ['L08', 'docker run --rm node npx shadcn@latest init', 'block', 'shadcn-wrapper-args'],
+  ['L09', 'ssh host npx shadcn@latest init', 'block', 'shadcn-wrapper-args'],
+  ['L10', 'docker exec c grep shadcn', 'none'],
+  ['L11', 'find . -name a -exec echo {} \\; -exec npx shadcn@latest init \\;', 'block', 'shadcn-wrapper-args'],
+  ['L12', 'xargs --arg-file list.txt npx shadcn@latest init', 'block', 'shadcn-wrapper-args'],
+  ['L13', 'xargs --arg-file list.txt grep -l shadcn', 'none'],
+  ['L14', 'xargs --max-args 1 npx --no-install shadcn info', 'block', 'shadcn-wrapper-args'],
+  ['L15', "python3 - <<'E'\nprint('| execSync(`、`exec @ARGV` shadcn npx 說明')\nE", 'none'],
+  ['L16', 'ssh host grep -n shadcn file', 'none'],
+  ['L17', 'python3 -c "import os; os.system(\'sh -c \\"npx shadcn@latest init\\"\')"', 'block', 'shadcn-unparsed'],
+
+  // M 已知漏掉的寫法（README 的限制）：目前放行，改了程式要同步改文件
+  ['M01', 'pnpm --silent shadcn init', 'none'],
+  ['M02', "npx sh -c 'npx shadcn@latest init'", 'none'],
+  ['M03', 'python3 -c "import subprocess; subprocess.run(args=[\\"npx\\",\\"shadcn@latest\\",\\"init\\"])"', 'none'],
+  ['M04', 'ruby -e \'Kernel.system "npx shadcn@latest init"\'', 'none'],
   // E 只是文字提到，不處理
   ['E01', 'echo "npx shadcn@latest init"', 'none'],
   ['E02', "echo 'npx shadcn@latest add --all'", 'none'],

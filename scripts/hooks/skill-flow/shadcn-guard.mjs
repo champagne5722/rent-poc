@@ -292,7 +292,9 @@ const RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'bunx', 'pnpx']);
 const TEXT_PROGRAMS = new Set(['echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'cat', 'sed', 'awk', 'head', 'tail', 'wc', 'sort', 'uniq', 'ls', 'git', 'gh', 'tee', 'test', '[', '[[', 'true', 'false', 'less', 'jq', 'cut', 'tr', 'diff', 'mkdir', 'rm', 'cp', 'mv', 'touch', 'cd', 'pushd', 'popd', 'open', 'stat', 'file', 'ln', 'chmod', 'basename', 'dirname', 'realpath', 'readlink', 'which', 'type', 'wait', 'sleep', 'export', 'unset', 'local', 'declare', 'readonly', 'set', 'shift', 'return', 'exit', 'read', 'yes']);
 const BLOCK_WORDS = new Set(['then', 'else', 'elif', 'do', '{', '!', 'if', 'while', 'until']);
 const STATE_WORDS = new Set(['cd', 'pushd', 'export', 'local', 'declare', 'readonly', 'unset', 'set', 'read', 'for', 'popd']);
-const XARGS_VALUE_FLAGS = new Set(['-I', '-n', '-P', '-L', '-l', '-d', '-E', '-s', '-a', '-J']);
+const XARGS_VALUE_FLAGS = new Set(['-I', '-n', '-P', '-L', '-l', '-d', '-E', '-s', '-a', '-J', '--arg-file', '--max-args', '--max-procs', '--max-lines', '--max-chars', '--delimiter', '--eof', '--process-slot-var']);
+/** 包裝（script、flock、docker、ssh 等）後面逐字找的執行程式：npx、npm 類、sh 類、node、eval、shadcn 本體。 */
+const isExecProgram = (t) => ['npx', 'node', 'tsx', 'deno', 'eval'].includes(base(t)) || RUNNERS.has(base(t)) || SHELLS.has(base(t)) || (isShadcnToken(t) && t.includes('/')) || /^\.{0,2}\/(?:.*\/)?shadcn$/.test(t);
 const PASS_VALUE_FLAGS = new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U', '-S', '-s', '-k', '-n', '-i', '-o', '-e']);
 
 const SPEC = /^(@[^/@]+\/[^@]+|[^@]+?)(?:@(.*))?$/;
@@ -319,10 +321,11 @@ const hasShape = (text) => SHAPES.some((re) => re.test(String(text).replace(/['"
  * 不認得的程式（python、node、perl 等）要真的在「執行」才算：執行的呼叫（os.system(、subprocess.run(、execSync(、exec @ARGV 等）
  * 的第一個參數是字串或清單，而且 200 字內出現執行 shadcn 的樣子。只是改文件、把指令寫進字串的腳本不算，連正規式的原始碼本身也不算。
  */
+const BACKTICK = '\u0060';
 const TARGET = String.raw`[^]{0,200}?(?:npx|pnpx|bunx|dlx|\.bin\/|npm:|\bshadcn)`;
 const EXEC_CALL = new RegExp(
-  String.raw`(?:\bos\.(?:system|popen)\s*\(|\bsubprocess\.\w+\s*\(|\b(?:popen|execSync|execFileSync|spawnSync?|exec(?:v|ve|vp|l|le|lp)?|system|shell_exec|passthru|proc_open)\s*\(|\b(?:Open3|Kernel)\.\w+\s*\()\s*(?:[\[(]\s*)?[fFrRbBuU]{0,2}['"]${TARGET}` +
-    `|\\bexec\\s+@ARGV['"]?${TARGET}|%x[({]${TARGET}`,
+  String.raw`(?:\bos\.(?:system|popen)\s*\(|\bsubprocess\.\w+\s*\(|\b(?:popen|execSync|execFileSync|spawnSync?|exec(?:v|ve|vp|l|le|lp)?|system|shell_exec|passthru|proc_open)\s*\(|\b(?:Open3|Kernel)\.\w+\s*\()\s*(?:[\[(]\s*)?[fFrRbBuU]{0,2}\\*['"${BACKTICK}](?=[\w./$-])${TARGET}` +
+    `|\\bexec\\s+@ARGV['"]${TARGET}|%x[({]${TARGET}`,
   'i',
 );
 const shapeFallback = (tokens, op) => {
@@ -460,11 +463,15 @@ function analyzeTokens(tokens, c) {
     return rest.every((t) => t.known) ? analyzeScript(joined, { ...here, fed: c.fed }, depth + 1) : [finding('shadcn-unparsed', 'eval 的內容含有算不出來的變數，又含有 shadcn')];
   }
   if (FANOUT.has(prog)) {
-    // 找出內層程式（find 是 -exec 之後，其他是旗標之後的第一個字），再用同一個判斷往下看：內層在執行 shadcn 就擋下，內層只是搜尋文字的程式（grep 等）不處理
-    const exec = prog === 'find' ? tokens.findIndex((t) => /^-(?:exec|execdir|ok|okdir)$/.test(t.t)) + 1 : programIndex(tokens, XARGS_VALUE_FLAGS);
-    if (exec <= 0) return tokens.some((t) => isShadcnToken(t.t)) && prog !== 'find' ? [finding('shadcn-unparsed', `${prog} 要執行的程式找不出來，又含有 shadcn`)] : [];
-    const inner = analyzeTokens(tokens.slice(exec), { ...c, fed: true });
-    return inner.length > 0 ? [finding('shadcn-wrapper-args', `包在 ${prog} 裡執行 shadcn，會再加上算不出來的參數或在別處執行，無法確認子指令與版本`)] : [];
+    // 內層程式：find 是每一個 -exec 之後，xargs 是旗標（含帶值的長旗標）之後的第一個字，其他包裝逐字找認得的執行程式。
+    // 用同一個判斷往下看：內層在執行 shadcn 就擋下，內層只是搜尋文字的程式（grep 等）不處理
+    let starts;
+    if (prog === 'find') starts = tokens.flatMap((t, i) => (/^-(?:exec|execdir|ok|okdir)$/.test(t.t) ? [i + 1] : []));
+    else if (prog === 'xargs') starts = [programIndex(tokens, XARGS_VALUE_FLAGS)];
+    else starts = tokens.flatMap((t, i) => (i > 0 && t.known && (isExecProgram(t.t) || (t.t === 'shadcn' && (KNOWN_SUBCOMMANDS.has(tokens[i + 1]?.t) || GLOBAL_FLAGS.has(tokens[i + 1]?.t) || tokens[i + 1]?.t === 'help'))) ? [i] : []));
+    const hit = starts.some((i) => i > 0 && i < tokens.length && analyzeTokens(tokens.slice(i), { ...c, fed: true }).length > 0);
+    if (hit) return [finding('shadcn-wrapper-args', `包在 ${prog} 裡執行 shadcn，會再加上算不出來的參數或在別處執行，無法確認子指令與版本`)];
+    return starts.length > 0 && starts.every((i) => i <= 0) && tokens.some((t) => isShadcnToken(t.t)) ? [finding('shadcn-unparsed', `${prog} 要執行的程式找不出來，又含有 shadcn`)] : shapeFallback(tokens, op);
   }
   if (prog === 'npx') return npxCase(rest, c);
   if (RUNNERS.has(prog)) {

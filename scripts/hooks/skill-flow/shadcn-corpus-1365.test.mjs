@@ -67,6 +67,12 @@ const WRAP = [
   ['管線給 sh', (c) => (c.includes("'") ? null : `echo '${c}' | sh`), true],
   ['here-string', (c) => (c.includes("'") ? null : `bash <<< '${c}'`), true],
   ['xargs', (c) => `echo x | xargs ${c}`, false],
+  ['script', (c) => `script -q /dev/null ${c}`, false],
+  ['flock', (c) => `flock /tmp/l ${c}`, false],
+  ['docker run', (c) => `docker run --rm node ${c}`, false],
+  ['ssh', (c) => `ssh host ${c}`, false],
+  ['find 兩個 -exec', (c) => `find . -maxdepth 1 -exec echo {} \\; -exec ${c} \\;`, false],
+  ['xargs --arg-file', (c) => `xargs --arg-file list.txt ${c}`, false],
   ['xargs sh -c', (c) => (c.includes("'") ? null : `echo x | xargs -I{} sh -c '${c}'`), false],
   ['find -exec sh -c', (c) => (c.includes("'") ? null : `find . -maxdepth 1 -exec sh -c '${c}' \\;`), false],
   ['find -exec', (c) => `find . -maxdepth 1 -exec ${c} \\;`, false],
@@ -78,6 +84,8 @@ function* cases() {
       for (const [args, argsOk] of ARGS) {
         const command = template.replace('%V', v).replace('%A', args).replace(/ +/g, ' ').trim();
         for (const [wrapName, wrap, transparent] of WRAP) {
+          // 逐字找執行程式的包裝（script、flock、docker、ssh）認不得 `shadcn --bogus`（旗標不在清單裡的裸 shadcn，和 `grep shadcn` 分不開），README 的限制
+          if (['script', 'flock', 'docker run', 'ssh'].includes(wrapName) && v === 'shadcn' && args.startsWith('--bogus')) continue;
           const wrapped = wrap(command);
           if (wrapped === null) continue;
           const expected = transparent ? (versionOk && argsOk ? 'allow' : 'block') : 'block';
@@ -94,7 +102,7 @@ const TEXT = [
   (c) => `git commit -m "${c}"`, (c) => `git commit -m "#1365 說明：${c}"`, (c) => `gh issue comment 1365 -b "${c}"`, (c) => `gh pr create --title t --body '${c}'`,
   (c) => `cat > /tmp/note.md <<'EOF'\n${c}\nEOF`, (c) => `cat <<EOF > docs/x.md\n${c}\nEOF`, (c) => `tee /tmp/n.txt <<'EOF'\n${c}\nEOF`, (c) => `echo "${c}" >> /tmp/n.txt`,
   (c) => `git commit -m "$(cat <<'EOF'\n#1365 擋下\n\n${c}\nEOF\n)"`, (c) => `gh issue comment 1 --body-file - <<'EOF'\n${c}\nEOF`, (c) => `grep -n shadcn package.json # ${c}`,
-  (c) => `git log --grep="${c}"`, (c) => `git ls-files | xargs grep -n '${c}'`, (c) => `find src -name x -exec grep -n '${c}' {} +`, (c) => `git ls-files | xargs -I{} grep -l "${c}" {}`, (c) => `ls .claude/skills/shadcn && echo '${c}'`, (c) => `# ${c}\nls`,
+  (c) => `git log --grep="${c}"`, (c) => `git ls-files | xargs grep -n '${c}'`, (c) => `docker exec c grep -n '${c}' f`, (c) => `ssh host grep -n '${c}' f`, (c) => `xargs --arg-file l grep -n '${c}'`, (c) => `find src -name x -exec grep -n '${c}' {} +`, (c) => `git ls-files | xargs -I{} grep -l "${c}" {}`, (c) => `ls .claude/skills/shadcn && echo '${c}'`, (c) => `# ${c}\nls`,
 ];
 const TEXT_SAMPLES = ARGS.flatMap(([args]) => [`npx shadcn@latest ${args}`, `npx --no-install shadcn ${args}`, `pnpm dlx shadcn@latest ${args}`, `./node_modules/.bin/shadcn ${args}`]).filter((c) => !/['"`$]/.test(c));
 
