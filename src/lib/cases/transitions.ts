@@ -160,6 +160,10 @@ export const CASE_EVENT_TYPES = [
   'sublease_consent_delivery',
   /** 承辦人改派。payload 只放成員 ID。 */
   'assignee_changed',
+  /** 來源案件：已建立續約案件（#1473）。payload 只放續約案件的編號。 */
+  'renewal_started',
+  /** 續約案件：續約自上一件案件（#1473）。payload 只放來源案件的編號。 */
+  'renewed_from',
 ] as const;
 export type CaseEventType = (typeof CASE_EVENT_TYPES)[number];
 

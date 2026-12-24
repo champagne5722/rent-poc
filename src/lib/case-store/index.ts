@@ -100,3 +100,13 @@ export {
   type EntryProperty,
 } from './property-entry';
 export { openSubleasesOf } from './open-subleases';
+export {
+  CASE_NOT_IN_FORCE_CODE,
+  linkRenewal,
+  lockRenewalSource,
+  openRenewalOf,
+  RENEWAL_EXISTS_CODE,
+  renewalBlock,
+  type RenewalBlock,
+  type RenewalSource,
+} from './renewal';
