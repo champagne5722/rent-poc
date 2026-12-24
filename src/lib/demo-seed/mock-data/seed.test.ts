@@ -299,10 +299,10 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
     }
   });
 
-  it('包租契約書用現行的第 4 版範本', async () => {
+  it('包租契約書用現行的第 5 版範本（#1315）', async () => {
     const rows = await inOrg<{ v: number | null }>('好室包租股份有限公司', `SELECT (fields->>'templateVersion')::int AS v FROM org.contracts WHERE contract_type = 'master_lease'`);
     expect(rows.length).toBeGreaterThan(0);
-    expect(new Set(rows.map((r) => r.v))).toEqual(new Set([4]));
+    expect(new Set(rows.map((r) => r.v))).toEqual(new Set([5]));
   });
 
   it('包租業者 B 在 RE-10 的 0004、0005 刊登公開中（LS-04、LS-05）', async () => {

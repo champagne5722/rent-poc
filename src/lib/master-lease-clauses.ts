@@ -34,6 +34,7 @@ import {
 } from './lease-family-clauses';
 import { SUBLEASE_CONSENT_TEMPLATE } from './clause-library';
 import { partyLabels } from './labels';
+import { ELECTRONIC_CONTRACT_DAY, contractDatePrintOf } from './master-lease-annex/contract-date';
 import { REPAIR_ANNEX_TITLE } from './master-lease-annex/repair';
 import { rocDate, type OfficialDeviation } from './official-forms';
 import type { MasterLeaseContractFields, TemplateBinding } from './types';
@@ -387,11 +388,14 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
   ];
 }
 
-/** 第二十二條第一項。範本 v4 起印立約日，並分線上與紙本（#855）。v3 以下維持原文。 */
+/**
+ * 第二十二條第一項。範本 v4 印立約日，並分線上與紙本（#855）。v3 以下維持原文。
+ * 範本 v5 起（#1315）：線上以租賃雙方完成電子簽署之日為簽約日，不印業者填的日期；紙本印立約日。
+ */
 function effectParagraph(f: MasterLeaseContractFields, signingMethod: SigningMethod): string {
-  if (!usesConditionAnnex(f)) {
-    return '本契約以電子文件方式作成，自租賃雙方完成電子簽署之日（簽約日）起生效，租賃雙方各自留存一份電子檔，效力與契約正本相同。';
-  }
+  const electronic = `本契約以電子文件方式作成，自${ELECTRONIC_CONTRACT_DAY}（簽約日）起生效，租賃雙方各自留存一份電子檔，效力與契約正本相同。`;
+  if (!usesConditionAnnex(f)) return electronic;
+  if (contractDatePrintOf(f, signingMethod)?.kind === 'electronic') return electronic;
   const contractDate = `民國${rocDate(f.contractDate)}（簽約日）`;
   return signingMethod === 'paper'
     ? `本契約自${contractDate}起生效，租賃雙方各執一份契約正本。`

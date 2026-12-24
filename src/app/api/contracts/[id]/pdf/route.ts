@@ -9,8 +9,7 @@ import { readInOrgTx } from '@/lib/org-route';
 import { contractPdfRenderer } from '@/lib/contract-pdf';
 import { usesConditionAnnex } from '@/lib/master-lease-clauses';
 import { appendPdf } from '@/lib/pdf-append';
-import { isCalendarDate } from '@/lib/review-period';
-import { subleaseConsentFromMasterLease } from '@/lib/sublease-consent';
+import { subleaseConsentOfMasterLease } from '@/lib/sublease-consent';
 import { generateSubleaseConsentPdf } from '@/lib/sublease-consent/pdf';
 import { getPracticeRegistry } from '@/lib/practice-registry';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
@@ -51,10 +50,8 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   const signingMethod = signingMethodOf(contract) ?? 'online';
   let pdf = await renderer.render(contract.fields, printed, { mandateItems, statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod });
   // 紙本的包租契約書：附件二接在後面一起列印、一起簽（#855）。立約日還沒填時先不附
-  if (signingMethod === 'paper' && contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields) && isCalendarDate(contract.fields.contractDate)) {
-    const consent = subleaseConsentFromMasterLease(contract.fields, { masterLeaseContractDate: contract.fields.contractDate });
-    pdf = await appendPdf(pdf, (await generateSubleaseConsentPdf(consent, 'paper')).pdf);
-  }
+  const paperConsent = signingMethod === 'paper' && contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields) ? subleaseConsentOfMasterLease(contract.fields, 'paper') : null;
+  if (paperConsent) pdf = await appendPdf(pdf, (await generateSubleaseConsentPdf(paperConsent, 'paper')).pdf);
   return new Response(Buffer.from(pdf), {
     headers: {
       'Content-Type': 'application/pdf',

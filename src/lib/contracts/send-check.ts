@@ -195,14 +195,16 @@ export async function evaluateContractSend(facts: SendFacts, requested: SigningM
     const message = '這個合約類型尚未支援送簽';
     return { ok: false, blocks: [refusedBlock(400, message, 'type_not_supported')] };
   }
-  const missing = missingFieldsForSendOf(contract, facts.mandateItems ? { mandateItems: facts.mandateItems } : undefined);
-  const pages = await annexPagesOf(facts, missing);
+  // 必填欄位依簽署方式：包租契約書範本 v5 起，立約日只有紙本要填（#1315）
+  const missingFor = (signingMethod: SigningMethod | undefined) =>
+    missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
   const method = effectiveSendMethod(contract, requested);
-  if (method) return evaluateWithMethod(facts, method, now, missing, pages);
+  const pages = await annexPagesOf(facts, missingFor(method ?? undefined));
+  if (method) return evaluateWithMethod(facts, method, now, missingFor(method), pages);
 
   // 還沒選：兩種方式各判斷一次，只留兩邊都有的原因。哪些項目只屬於一種方式由判斷本身決定，這裡不另列清單
-  const online = await evaluateWithMethod(facts, 'online', now, missing, pages);
-  const paper = await evaluateWithMethod(facts, 'paper', now, missing, pages);
+  const online = await evaluateWithMethod(facts, 'online', now, missingFor('online'), pages);
+  const paper = await evaluateWithMethod(facts, 'paper', now, missingFor('paper'), pages);
   return { ok: false, blocks: [SIGNING_METHOD_REQUIRED_BLOCK, ...commonBlocks(online, paper)] };
 }
 
@@ -279,7 +281,7 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
 
   // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二送不出去時兩份都不送
   if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
-    const blocked = subleaseConsentSendBlock(contract, facts.consentDocument);
+    const blocked = subleaseConsentSendBlock(contract, facts.consentDocument, method);
     if (blocked) blocks.push(refusedBlock(409, blocked, 'consent_not_sendable'));
   }
 

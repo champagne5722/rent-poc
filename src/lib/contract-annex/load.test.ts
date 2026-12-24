@@ -99,7 +99,7 @@ describe('loadContractAnnex', () => {
   it('草稿：有編輯權限的成員可以改寫；唯讀成員（viewer）只看內容，也帶未經法務審閱的標示（#1195）', async () => {
     const id = await newMasterLease();
     const admin = await loadContractAnnex(id, 'condition');
-    expect(admin.kind === 'ok' && admin.view).toMatchObject({ editable: true, lockedReason: null, legalNotice: '住宅包租契約書範本 v4 未經法務審閱，不得用於正式簽約' });
+    expect(admin.kind === 'ok' && admin.view).toMatchObject({ editable: true, lockedReason: null, legalNotice: '住宅包租契約書範本 v5 未經法務審閱，不得用於正式簽約' });
     actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
     for (const kind of ['condition', 'repair'] as const) {
       const viewer = await loadContractAnnex(id, kind);
