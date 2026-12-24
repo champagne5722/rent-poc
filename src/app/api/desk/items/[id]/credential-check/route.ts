@@ -9,6 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // 登錄證書、任職或同意書核對（MIL-111，ADR-0017 決議 10）。只有平台營運者。項目類型決定要填的欄位。
 // 證書相符：登錄 resim 的效期，影本刪除。任職相符前先判定專任，別家已有已驗證任職時回 422。
 // 不符：維持待驗證，通知補件。
+// 核對管道依項目類型：證書與任職只接受 resim 人工查詢，同意書只接受文件核對（#1521）。
 
 export async function POST(request: Request, { params }: Ctx): Promise<Response> {
   const { id } = await params;
@@ -24,7 +25,8 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
     case 'recorded':
       return jsonOk({ data: { checkId: result.checkId, from: result.from, to: result.to, result: result.result, warnings: result.warnings } });
     case 'invalid':
-      return jsonError(400, result.message, { extra: { field: result.field } });
+      // 管道不符這類項目時帶 code: 'channel_not_allowed'（#1521）
+      return jsonError(400, result.message, { extra: { field: result.field, ...(result.code ? { code: result.code } : {}) } });
     case 'exclusivity_blocked':
       return jsonError(422, result.message, { extra: { code: 'exclusivity_blocked' } });
     case 'certificate_taken':

@@ -43,7 +43,8 @@ export function certificateKey(kind: CertificateKind, no: CertificateNumber): st
   return `${kind}:${no.year}:${no.word}:${no.serial}`;
 }
 
-type Fail<F extends string> = { ok: false; field: F; message: string };
+/** code 只在需要讓呼叫端分辨原因時帶（#1521）。 */
+type Fail<F extends string> = { ok: false; field: F; message: string; code?: string };
 const fail = <F extends string>(field: F, message: string): Fail<F> => ({ ok: false, field, message });
 
 function checkFiles(raw: unknown, required: boolean): { ok: true; files: CheckedEvidenceUpload[] } | Fail<'files'> {
@@ -151,8 +152,29 @@ export interface LayerCheckForm extends BaseCheckForm {
   validUntil: string | null;
 }
 
-function validateBase(input: Record<string, unknown>): { ok: true; value: BaseCheckForm } | Fail<'channel' | 'querySource' | 'result' | 'note'> {
+/**
+ * 每種核對項目只接受一種管道（#1521）：證書與任職查 resim，同意書看文件。
+ * 審核台的畫面依類型只給這一個選項，API 也照這張表擋。
+ */
+export const CREDENTIAL_CHECK_CHANNEL = {
+  certificate: 'resim_manual',
+  employment: 'resim_manual',
+  consent: 'document_review',
+} as const satisfies Record<string, ManualChannel>;
+type CredentialCheckType = keyof typeof CREDENTIAL_CHECK_CHANNEL;
+
+const CHANNEL_NOT_ALLOWED: Record<CredentialCheckType, string> = {
+  certificate: '證書核對只能用 resim（人工查詢）',
+  employment: '任職核對只能用 resim（人工查詢）',
+  consent: '同意書核對只能用文件核對',
+};
+
+function validateBase(
+  input: Record<string, unknown>,
+  type: CredentialCheckType,
+): { ok: true; value: BaseCheckForm } | Fail<'channel' | 'querySource' | 'result' | 'note'> {
   if (!(MANUAL_CHANNELS as readonly unknown[]).includes(input.channel)) return fail('channel', '請選擇核對管道');
+  if (input.channel !== CREDENTIAL_CHECK_CHANNEL[type]) return { ...fail('channel', CHANNEL_NOT_ALLOWED[type]), code: 'channel_not_allowed' };
   const querySource = typeof input.querySource === 'string' ? input.querySource.trim() : '';
   if (querySource === '') return fail('querySource', '請填查詢的頁別');
   if (querySource.length > QUERY_SOURCE_MAX) return fail('querySource', `查詢頁別不得超過 ${QUERY_SOURCE_MAX} 字`);
@@ -173,7 +195,7 @@ function validateDate(raw: unknown, required: boolean, message: string): { ok: t
 
 /** 證書核對：相符時必須登錄 resim 的效期（ADR-0017 決議 8）。 */
 export function validateCertificateCheckForm(input: Record<string, unknown>): { ok: true; value: LayerCheckForm } | Fail<CertificateCheckField> {
-  const base = validateBase(input);
+  const base = validateBase(input, 'certificate');
   if (!base.ok) return base;
   const until = validateDate(input.validUntil, base.value.result === 'match', '相符時請登錄 resim 查到的效期');
   if (!until.ok) return until;
@@ -182,13 +204,13 @@ export function validateCertificateCheckForm(input: Record<string, unknown>): { 
 
 /** 任職核對：沒有額外欄位。 */
 export function validateEmploymentCheckForm(input: Record<string, unknown>): { ok: true; value: LayerCheckForm } | Fail<CertificateCheckField> {
-  const base = validateBase(input);
+  const base = validateBase(input, 'employment');
   return base.ok ? { ok: true, value: { ...base.value, validUntil: null } } : base;
 }
 
 /** 同意書核對：效期選填。 */
 export function validateConsentCheckForm(input: Record<string, unknown>): { ok: true; value: LayerCheckForm } | Fail<CertificateCheckField> {
-  const base = validateBase(input);
+  const base = validateBase(input, 'consent');
   if (!base.ok) return base;
   const until = validateDate(input.validUntil, false, '');
   if (!until.ok) return until;
