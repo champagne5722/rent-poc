@@ -1,6 +1,6 @@
 import { BUSINESS_DEFINITIONS, caseModel, RENTAL_MODE_LABEL, type CaseConditions, type CaseKind, type CaseState, type OwnerCaseFacts, type OwnerSubleaseFacts } from '../case-model';
 import { ENDED_CASE_STATES } from '../asset-list/actions';
-import { deriveFlowStatus, type OutsideFlow } from '../asset-list/flow';
+import { deriveFlowStatus, lesseeFactsOf, type OutsideFlow } from '../asset-list/flow';
 import { isWholeCaseVisible } from '../asset-list/whole-cases';
 import { ASSET_HEALTH_LABEL, type AssetCaseLine, type AssetFact, type AssetHolding, type AssetUnit, type AssetWholeCase } from '../asset-list/row';
 import { statusPresentation } from '../status-presentation';
@@ -21,7 +21,7 @@ export interface LiveUnit {
 
 export interface LiveCase {
   id: string;
-  caseKind: string;
+  caseKind: CaseKind;
   state: CaseState;
   businessType: CaseConditions['businessType'];
   hostOrgName: string;
@@ -98,7 +98,7 @@ function subleaseFacts(c: LiveCase, rentalUnitId: string): OwnerSubleaseFacts {
 const termText = (c: Pick<LiveCase, 'termStart' | 'termEnd'>) => (c.termStart && c.termEnd ? `${c.termStart} 至 ${c.termEnd}` : null);
 
 function lineOf(c: LiveCase): AssetCaseLine {
-  return { kind: c.caseKind as CaseKind, caseName: caseNameOf(c.caseKind), state: c.state, stateLabel: statusPresentation('case', c.state).label, host: c.hostOrgName, term: termText(c) };
+  return { kind: c.caseKind, caseName: caseNameOf(c.caseKind), state: c.state, stateLabel: statusPresentation('case', c.state).label, host: c.hostOrgName, term: termText(c) };
 }
 
 /**
@@ -125,7 +125,12 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
     );
     return {
       label: unitLabelOf(u),
-      flow: deriveFlowStatus(view, input.publicListingUnitIds.has(u.rentalUnitId), input.outsideFlow?.get(u.rentalUnitId) ?? null),
+      flow: deriveFlowStatus(
+        view,
+        input.publicListingUnitIds.has(u.rentalUnitId),
+        input.outsideFlow?.get(u.rentalUnitId) ?? null,
+        lesseeFactsOf(here.map((c) => ({ kind: c.caseKind, state: c.state, termEnd: c.termEnd, hostOrgId: c.hostOrgId })), input.viewer?.orgId, new Date(`${today}T04:00:00Z`)),
+      ),
       rentalMode: view.rentalMode ? RENTAL_MODE_LABEL[view.rentalMode] : null,
       cases: here
         .filter(open)
@@ -161,7 +166,7 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
     const state = statusPresentation('case', c.state);
     return {
       id: c.id,
-      kind: c.caseKind as CaseKind,
+      kind: c.caseKind,
       caseName: caseNameOf(c.caseKind),
       state: c.state,
       stateLabel: state.label,
