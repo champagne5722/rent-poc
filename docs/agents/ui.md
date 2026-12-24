@@ -72,10 +72,6 @@
 
 安裝與使用官方元件的步驟（指令一律用 `npx --no-install shadcn`，版本是根目錄 `package.json` 鎖定的那一版，不用 `shadcn@latest`）：
 
-- `.claude/skills/shadcn/SKILL.md` 有本機修改（#1364）：拿掉載入時自動執行的指令與預先放行的 `allowed-tools`，指令改用鎖定的版本。所以它的內容和 `skills-lock.json` 記的來源雜湊不同；升級這個 Skill 時，必須重做這個修改。
-- shadcn Skill 的 `design-system.md`、`design-system-page.md` 與 preset 的段落不適用這個 repo：它們會建立新專案、整批安裝並手改已安裝的元件，和下面第 6、7 步衝突。
-
-
 1. 新增或修改任何畫面前，必須先用 Skill 工具載入 `shadcn`（`.claude/skills/shadcn`），元件的用法照它的規則。實測（2026-12-23）：沒寫這條時 3 次都沒有載入，寫了之後 5 次都有。
 2. 先找現成的：整頁或區塊查 https://ui.shadcn.com/blocks ，元件查 https://ui.shadcn.com/docs/components ，或執行 `npx --no-install shadcn search @shadcn -q "<關鍵字>"`。
 3. 看用法：`npx --no-install shadcn docs <元件>`。
@@ -85,6 +81,9 @@
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
    - 實測（2026-12-24，`shadcn@4.24.1`，在 repo 外的副本）：在專用目錄執行 `shadcn apply <代碼> -c src/components/reui/official`，官方工具認不出框架，直接停止，不改任何檔。
    - 替專用目錄補上框架標記後，同一個指令會改寫共用的 `src/lib/utils.ts`，並留下 `node_modules/` 與 `package-lock.json`。換樣式時，23 個元件檔改了 18 個。
+
+- `.claude/skills/shadcn/SKILL.md` 有本機修改（#1364、#1354）：拿掉載入時自動執行的指令與預先放行的 `allowed-tools`，檔內所有指令改成 `npx --no-install shadcn`（鎖定的版本），「已注入的專案資訊」的描述改成自己執行 `info`，並在檔頭寫明 design-system 與 preset 的段落不適用這個 repo。所以它的內容和 `skills-lock.json` 記的來源雜湊不同；升級這個 Skill 時，必須重做這些修改。
+- shadcn Skill 的 `design-system.md`、`design-system-page.md` 與 preset 的段落不適用這個 repo：它們會建立新專案、整批安裝並手改已安裝的元件，和上面第 6、7 步衝突。
 
 官方文件：[安裝](https://ui.shadcn.com/docs/installation)、[指令](https://ui.shadcn.com/docs/cli)、[components.json](https://ui.shadcn.com/docs/components-json)、[主題](https://ui.shadcn.com/docs/theming)、[側欄](https://ui.shadcn.com/docs/components/sidebar)、[skill](https://ui.shadcn.com/docs/skills)。
 
