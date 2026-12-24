@@ -174,7 +174,7 @@ const op = () => owner.page;
 const tp = () => (tenant as { page: Page }).page;
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-type StepOptions = { shotId?: string; timeoutMs?: number };
+type StepOptions = { shotId?: string; timeoutMs?: number; shot?: boolean };
 interface Walk {
   skip(label: string, reason: string): void;
   step(label: string, mode: 'screen' | 'api', run: () => Promise<void>, options?: { shot?: boolean; shotId?: string; gap?: string; timeoutMs?: number; keepGoing?: boolean }): Promise<boolean>;
@@ -330,6 +330,9 @@ async function startMoveOutOnScreen(page: Page, caseId: string, reason: string, 
   await dialog.getByRole('button', { name: '發起退租', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '確認發起', exact: true }).click();
   await expect.poll(() => caseState(page, caseId), { timeout: 60_000 }).toBe('move_out');
+  // 發起後頁面在重新讀取，截圖等不到載入完成（CI run 51615218915）：重開頁籤再拍
+  await openTab(page, caseId, '點交與修繕');
+  await expect(region(page, '退租點交')).toBeVisible({ timeout: 30_000 });
 }
 
 async function startMoveOutViaApi(page: Page, caseId: string, reason: string, isMasterLease: boolean): Promise<void> {
@@ -349,14 +352,18 @@ async function certificateOnScreen(page: Page, caseId: string, step: string): Pr
     observe(step, '退租點交確認後，案件直接進入結算中，沒有要求點交證明');
     return;
   }
-  const area = region(page, '點交證明');
+  // 入住點交與退租點交各有一區「點交證明」，退租的在後面
+  const area = region(page, '點交證明').last();
   await area.getByRole('button', { name: '記錄證明在系統外完成', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '記錄證明在系統外完成' });
   await dialog.getByLabel('備註', { exact: true }).fill('測試資料：點交證明已在系統外由雙方簽章');
   await dialog.getByRole('button', { name: '記錄', exact: true }).click();
-  await expect(area.getByText('證明在系統外完成').first()).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => caseState(page, caseId), { timeout: 60_000 }).toBe('settling');
-  observe(step, `點交證明區：${(await area.innerText()).slice(0, 200)}`);
+  // 記錄後頁面重新讀取，區塊會換掉：重開頁籤再讀畫面上的結果
+  await openTab(page, caseId, '點交與修繕');
+  const done = page.getByText('證明在系統外完成').first();
+  await expect(done).toBeVisible({ timeout: 30_000 });
+  observe(step, `記錄後的畫面：${(await page.getByText(/點交證明在系統外完成/).first().innerText()).slice(0, 200)}`);
 }
 
 async function certificateViaApi(page: Page, caseId: string): Promise<void> {
@@ -511,10 +518,11 @@ test(MAIN_TEST, async ({ browser }) => {
         await pp().getByRole('link', { name: /擬定包租合約/ }).first().click();
         await expect(pp().getByRole('dialog', { name: '新增案件' })).toBeVisible({ timeout: 60_000 });
       }, { shotId: 'ml-master-created' }],
+      // 這一步不拍：新草稿的文件頁在 CI 等不到載入完成（run 51615218915），下一步的續編頁照拍
       ['2. 按「新增包租案件」：進入合約草稿', async () => {
         masterContractId = await submitCreate(pp(), '包租案件');
         masterCaseId = await caseOfContract(pp(), masterContractId);
-      }],
+      }, { shot: false }],
       ['2. 草稿：進入續編頁', () => openEditor(on(pp()), masterContractId)],
       ['2. 草稿：選線上簽署', () => chooseOnline(pp(), { reviewRequired: false })],
       ['2. 草稿：填契約欄位', async () => noteSkipped('2. 包租草稿', await fillFields(pp(), masterFields)), { timeoutMs: 240_000 }],
