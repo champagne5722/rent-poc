@@ -319,12 +319,13 @@ const SHAPES = [
 const hasShape = (text) => SHAPES.some((re) => re.test(String(text).replace(/['"\\]/g, '')));
 /**
  * 不認得的程式（python、node、perl 等）要真的在「執行」才算：執行的呼叫（os.system(、subprocess.run(、execSync(、exec @ARGV 等）
- * 的第一個參數是字串或清單，而且 200 字內出現執行 shadcn 的樣子。只是改文件、把指令寫進字串的腳本不算，連正規式的原始碼本身也不算。
+ * 的第一個參數是字串或清單（引號可以是單引號、雙引號、反引號或三引號，前面可有反斜線與 f、r 前綴；引號後面可有空白或換行，接著是指令的開頭：字母、數字、. / $ ~ ( { [ -），而且 200 字內出現執行 shadcn 的樣子。只是改文件、把指令寫進字串的腳本不算，連正規式的原始碼本身也不算。
  */
+// 反引號寫成跳脫字元：下面的正規式放在 String.raw 的樣板字串裡，直接寫反引號會結束樣板字串
 const BACKTICK = '\u0060';
 const TARGET = String.raw`[^]{0,200}?(?:npx|pnpx|bunx|dlx|\.bin\/|npm:|\bshadcn)`;
 const EXEC_CALL = new RegExp(
-  String.raw`(?:\bos\.(?:system|popen)\s*\(|\bsubprocess\.\w+\s*\(|\b(?:popen|execSync|execFileSync|spawnSync?|exec(?:v|ve|vp|l|le|lp)?|system|shell_exec|passthru|proc_open)\s*\(|\b(?:Open3|Kernel)\.\w+\s*\()\s*(?:[\[(]\s*)?[fFrRbBuU]{0,2}\\*['"${BACKTICK}](?=[\w./$-])${TARGET}` +
+  String.raw`(?:\bos\.(?:system|popen)\s*\(|\bsubprocess\.\w+\s*\(|\b(?:popen|execSync|execFileSync|spawn(?:Sync)?|exec(?:v|ve|vp|l|le|lp)?|system|shell_exec|passthru|proc_open)\s*\(|\b(?:Open3|Kernel)\.\w+\s*\()\s*(?:[\[(]\s*)?[fFrRbBuU]{0,2}(?:\\*['"${BACKTICK}]){1,3}(?=\s*[\w./$~({\[-])${TARGET}` +
     `|\\bexec\\s+@ARGV['"]${TARGET}|%x[({]${TARGET}`,
   'i',
 );

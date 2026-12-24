@@ -176,3 +176,31 @@ test('語料：文字語料的每一句，直接執行時都有被擋下或接�
   const missed = TEXT_SAMPLES.filter((c) => verdict(c).kind === 'none');
   assert.deepEqual(missed.slice(0, 10), []);
 });
+
+// ---------- 執行呼叫語料：呼叫函式 × 引號種類 × 開頭 ----------
+test('語料：不認得的程式裡的執行呼叫（函式 × 引號 × 開頭），該擋的漏掉 0；說明文件字串不處理', (t) => {
+  const python = [(q) => `os.system(${q})`, (q) => `subprocess.run(${q}, shell=True)`, (q) => `os.popen(${q})`, (q) => `subprocess.check_output(${q}, shell=True)`];
+  const node = [(q) => `execSync(${q})`, (q) => `execFileSync(${q})`, (q) => `spawnSync(${q}, { shell: true })`, (q) => `spawn(${q}, { shell: true })`];
+  const pyQuotes = ["'", '"', '"'.repeat(3), "'".repeat(3)];
+  const jsQuotes = ["'", '"', '`'];
+  const heads = ['npx shadcn@latest init', ' npx shadcn@latest init', '\nnpx shadcn@latest init', '(cd x && npx shadcn@latest init)', '  \n  npx --no-install shadcn add button --overwrite', '$NPX shadcn@latest init', './node_modules/.bin/shadcn init'];
+  const missed = [];
+  let total = 0;
+  const check = (command) => {
+    total += 1;
+    if (verdict(command).kind !== 'block') missed.push(command.replace(/\n/g, '⏎'));
+  };
+  for (const call of python) for (const q of pyQuotes) for (const h of heads) check(`python3 - <<'E'\nimport os, subprocess\n${call(`${q}${h}${q}`)}\nE`);
+  for (const call of python) for (const h of heads) check(`python3 - <<'E'\nimport os, subprocess\nNPX = 'npx'\n${call(`f"{NPX} ${h.trim()}"`)}\nE`);
+  for (const call of node) for (const q of jsQuotes) for (const h of heads) check(`node <<'EOF'\nconst { execSync, execFileSync, spawnSync, spawn } = require('child_process');\n${call(`${q}${h}${q}`)}\nEOF`);
+  // 放在 bash -c 的雙引號裡：引號前有反斜線
+  const inline = heads.filter((x) => !/[$"\n]/.test(x));
+  for (const call of python) for (const h of inline) check(`python3 -c "import os, subprocess; ${call(`\\"${h}\\"`)}"`);
+  for (const call of node) for (const h of inline) check(`node -e "const { execSync, execFileSync, spawnSync, spawn } = require('child_process'); ${call(`\\"${h}\\"`)}"`);
+  t.diagnostic(`執行呼叫語料 ${total} 筆；漏掉 ${missed.length}`);
+  assert.ok(total >= 250, `語料太少：${total}`);
+  assert.deepEqual(missed.slice(0, 8), [], `該擋的漏掉 ${missed.length}`);
+  // 說明文件字串：引號後面接的是標點或說明，不是指令的開頭
+  const docs = ["print('| execSync(`、`exec @ARGV` shadcn npx 說明')", "print('os.system(`、subprocess.` 與 shadcn npx 都只是文字')", 'print("| `os.system(` | shadcn |")'];
+  for (const d of docs) assert.equal(verdict(`python3 - <<'E'\n${d}\nE`).kind, 'none', d);
+});

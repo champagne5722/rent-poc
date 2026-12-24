@@ -408,6 +408,13 @@ export const TABLE = [
   ['L16', 'ssh host grep -n shadcn file', 'none'],
   ['L17', 'python3 -c "import os; os.system(\'sh -c \\"npx shadcn@latest init\\"\')"', 'block', 'shadcn-unparsed'],
 
+  // N 執行呼叫的引號後面：三引號、換行、空白、括號、{ 開頭
+  ['N01', "python3 -c 'import subprocess; subprocess.run(\"\"\"npx shadcn@latest init\"\"\", shell=True)'", 'block', 'shadcn-unparsed'],
+  ['N02', "node <<'EOF'\nrequire('child_process').execSync(`\nnpx shadcn@latest init`)\nEOF", 'block', 'shadcn-unparsed'],
+  ['N03', "python3 -c 'import os; os.system(\" npx shadcn@latest init\")'", 'block', 'shadcn-unparsed'],
+  ['N04', "python3 -c 'import os; os.system(\"(cd x && npx shadcn@latest init)\")'", 'block', 'shadcn-unparsed'],
+  ['N05', "python3 -c 'import os; NPX=\"npx\"; os.system(f\"{NPX} shadcn@latest init\")'", 'block', 'shadcn-unparsed'],
+  ['N06', "python3 -c 'import os; os.system(\"\"\"\n  npx shadcn@latest init\"\"\")'", 'block', 'shadcn-unparsed'],
   // M 已知漏掉的寫法（README 的限制）：目前放行，改了程式要同步改文件
   ['M01', 'pnpm --silent shadcn init', 'none'],
   ['M02', "npx sh -c 'npx shadcn@latest init'", 'none'],
