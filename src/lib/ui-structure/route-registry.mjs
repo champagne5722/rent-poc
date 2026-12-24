@@ -7,17 +7,18 @@
 //   page      src/app 底下的 page.tsx。
 //   mains     page.tsx 渲染的主元件（沒有畫面的頁面是空陣列）。
 //   template  目標版型：'list'（列表）、'info'（資訊頁）、'single'（單欄）、'shell'（展示站的外框示範頁，不是產品頁的版型）、'prototype'（展示站的原型，假資料）、
-//             'official-list'（換成官方外觀的列表，用原型的同一個版型，docs/agents/ui.md 的「正式頁登記使用官方外框」）、'n/a'（不適用）。
+//             'official-list'（換成官方外觀的列表，用原型的同一個版型，docs/agents/ui.md 的「正式頁登記使用官方外框」）、
+//             'official-detail'（換成官方外觀的詳情，同上，#1394）、'n/a'（不適用）。
 //   status    'migrated' 已改用版型，G5、G6 生效；'pending' 待遷移，只檢查舊的共用外框（K1）。
 //   kind      頁面種類，盤點用（.scratch/layout-inventory 的分類）。
 //   reason    template 是 'n/a' 時必填，寫為什麼不適用。
 // 新增 page.tsx 沒有登記時，route-registry.guard.test.ts 失敗。
 
-/** @typedef {'list' | 'info' | 'single' | 'shell' | 'prototype' | 'official-list' | 'n/a'} Template */
+/** @typedef {'list' | 'info' | 'single' | 'shell' | 'prototype' | 'official-list' | 'official-detail' | 'n/a'} Template */
 /** @typedef {{ route: string, page: string, mains: readonly string[], template: Template, status: 'migrated' | 'pending', kind: string, reason?: string }} RouteEntry */
 
 /** 版型對應到主元件裡必須出現的標籤。 */
-export const TEMPLATE_TAGS = { list: 'ListTemplate', info: 'InfoTemplate', single: 'SingleTemplate', shell: 'ShellTemplate', prototype: 'PrototypeTemplate', 'official-list': 'DashboardListTemplate' };
+export const TEMPLATE_TAGS = { list: 'ListTemplate', info: 'InfoTemplate', single: 'SingleTemplate', shell: 'ShellTemplate', prototype: 'PrototypeTemplate', 'official-list': 'DashboardListTemplate', 'official-detail': 'DashboardDetailTemplate' };
 
 const NO_SHELL_PUBLIC = '公開連結頁或登入頁，沒有左側選單（#1128 範圍外）';
 const REDIRECT = '只導向其他網址，沒有畫面';
@@ -30,7 +31,7 @@ const NOT_FOUND = '找不到頁面，沒有版型';
 export const ROUTE_REGISTRY = [
   { route: '/', page: 'src/app/(workbench)/page.tsx', mains: ['src/components/my-todo/MyTodo.tsx'], template: 'list', status: 'pending', kind: '列表' },
   { route: '/cases', page: 'src/app/cases/(list)/page.tsx', mains: ['src/components/case-list/CaseListPage.tsx'], template: 'official-list', status: 'pending', kind: '列表' },
-  { route: '/cases/[id]', page: 'src/app/cases/[id]/(detail)/page.tsx', mains: ['src/components/case-detail/CaseDetailNext.tsx'], template: 'info', status: 'pending', kind: '詳情' },
+  { route: '/cases/[id]', page: 'src/app/cases/[id]/(detail)/page.tsx', mains: ['src/components/case-detail/CaseDetailNext.tsx'], template: 'official-detail', status: 'pending', kind: '詳情' },
   { route: '/contracts', page: 'src/app/contracts/(list)/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '重導', reason: REDIRECT },
   { route: '/contracts/[id]', page: 'src/app/contracts/[id]/(detail)/page.tsx', mains: ['src/components/contract-doc/ContractDocNext.tsx'], template: 'info', status: 'pending', kind: '詳情' },
   { route: '/contracts/[id]/attachments/[annex]', page: 'src/app/contracts/[id]/attachments/[annex]/page.tsx', mains: ['src/components/contract-annex/ContractAnnexNext.tsx'], template: 'info', status: 'pending', kind: '詳情' },

@@ -40,8 +40,9 @@ describe('案件詳情原型的假資料', () => {
     draft: '房屋委託租賃契約書：可以送簽',
     signing: '住宅租賃契約書：等簽署完成',
     active: '生效中，沒有待處理的項目',
-    move_out: '案件已結束',
-    settling: '案件已結束',
+    // 退租中與結算中還沒結案，寫還要做的事（#1394 留言 8038653305：原本寫「案件已結束」是寫錯，改用舊版的說法）
+    move_out: '完成退租點交',
+    settling: '在系統外完成結算後，到「系統外結算」記錄並結案',
     closed: '案件已結束',
     aborted: '案件已放棄',
     terminated: '委託已終止，案件已結束',
@@ -74,6 +75,19 @@ describe('案件詳情原型的假資料', () => {
     const d = detailOf('case-1');
     expect(d.context).toBe('租賃案件，主辦：安心租賃管理');
     expect(d.facts?.map((f) => f.label)).toEqual(['狀態', '步驟', '案件種類', '物件', '主辦', '承租人', '期間', '到簽約的進度', '建立時間']);
+  });
+
+  it('委託案件的屬性有「到期日」，規則和正式頁相同（#1394）；其他案件沒有這一列', () => {
+    // 南京東路五段：委託租賃，生效中，迄日 2027-03-31；原型的今天是 2026-12-24
+    const active = PROTOTYPE_CASES.find((r) => r.title.startsWith('南京東路五段'))!;
+    const facts = detailOf(active.id).facts!;
+    expect(facts.find((f) => f.label === '到期日')?.value).toBe('2027-03-31（還有 97 天）');
+    expect(facts.findIndex((f) => f.label === '到期日')).toBe(facts.findIndex((f) => f.label === '期間') + 1);
+    const expired = PROTOTYPE_CASES.find((r) => r.title.startsWith('基隆路二段'))!;
+    expect(detailOf(expired.id).facts!.find((f) => f.label === '到期日')?.value).toBe('2026-06-30（已到期）');
+    for (const row of PROTOTYPE_CASES.filter((r) => r.kind !== 'management' && r.kind !== 'letting_mandate')) {
+      expect(detailOf(row.id).facts!.map((f) => f.label), row.id).not.toContain('到期日');
+    }
   });
 
   it('有前提案件時看得到前提是否已生效，連到那一件的詳情', () => {
@@ -162,7 +176,8 @@ describe('案件詳情原型的假資料', () => {
     const lease = detailOf('case-1', 'long').facts!.map((f) => f.label);
     expect(lease).not.toContain('共同承租人');
     const management = prototypeCaseDetail('case-2', { long: true })!;
-    const seatFacts = management.facts.filter((f) => !['狀態', '步驟', '案件種類', '物件', '主辦', '期間', '到簽約的進度', '建立時間'].includes(f.label));
+    // 改寫（#1394）：委託管理多了「到期日」一列，它不是席位，所以也排除
+    const seatFacts = management.facts.filter((f) => !['狀態', '步驟', '案件種類', '物件', '主辦', '期間', '到期日', '到簽約的進度', '建立時間'].includes(f.label));
     expect(seatFacts.length).toBeGreaterThan(2);
     expect(seatFacts.length).toBe(management.members!.filter((m) => m.active && m.relationLabel !== '出租人').length);
   });

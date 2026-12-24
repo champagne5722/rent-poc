@@ -39,13 +39,19 @@ describe('WorkspaceSkeleton', () => {
 
 describe('四個頁面的 loading.tsx 用新版骨架', () => {
   const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+  // 改寫（#1394）：案件詳情換成官方外觀，載入中改用官方外框裡的同一個詳情元件（CaseDetailNext 的 loading），不再用 WorkspaceSkeleton；另一條測試確認它
   it.each([
-    'src/app/cases/[id]/(detail)/loading.tsx',
     'src/app/contracts/[id]/(detail)/loading.tsx',
     'src/app/owner/cases/[id]/loading.tsx',
   ])('%s 用 WorkspaceSkeleton，不再用舊版的詳情骨架', (path) => {
     const source = read(path);
     expect(source).toContain('WorkspaceSkeleton');
+    expect(source).not.toContain('DetailPageSkeleton');
+  });
+
+  it('案件詳情（#1394）用官方外框裡的詳情骨架，不再用舊版的詳情骨架', () => {
+    const source = read('src/app/cases/[id]/(detail)/loading.tsx');
+    expect(source).toContain('<CaseDetailNext status="loading" />');
     expect(source).not.toContain('DetailPageSkeleton');
   });
 
