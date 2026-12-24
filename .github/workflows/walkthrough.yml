@@ -1,20 +1,18 @@
-# 五種業務走查（#1278）、屋主自租走查與委託代管走查（#1431）：用 PR 當下的程式起站（PGlite 資料庫與正式建置的伺服器都在執行機內，簽署走 mock），
+# 五種業務走查（#1278）：用 PR 當下的程式起站（PGlite 資料庫與正式建置的伺服器都在執行機內，簽署走 mock），
 # 把租賃、委託管理、包租、轉租、委託租賃各從入口走到合約生效，每一步留截圖，上傳成品。不需要任何密碼或 GCP 登入。
 # 啟動方式只有兩種，都不是 dev 的必要檢查，也不會拖慢其他 PR：
 # 1. 手動：Actions 頁籤執行 walkthrough，分支任選；或 gh workflow run walkthrough.yml --ref <分支>。
 # 2. 只在走查相關檔案有改動的 PR 自動執行（下方 paths）。其他 PR 不會啟動這個 workflow。
-# 步驟寫在 e2e/walkthrough/five-businesses.walk.ts、self-rental.walk.ts（屋主自租：從登錄物件到雙方簽完）與 managed-lease.walk.ts
-# （委託代管：從屋主登錄物件到業者完成入住點交證明），不在 npm run e2e 裡。
+# 步驟寫在 e2e/walkthrough/five-businesses.walk.ts 與 self-rental.walk.ts（屋主自租：從登錄物件到雙方簽完），不在 npm run e2e 裡。
 # 對示範站執行的那一段（WALK_TARGET=demo）這一輪只寫好，不在這裡啟動。
-# 手動執行時得填 only，只跑名稱符合的走查（Playwright 的 --grep，例如「屋主自租」或「委託代管」），縮短一輪的時間；不填時照舊全跑。PR 觸發沒有這個輸入，照舊全跑。
-# 只跑委託代管：gh workflow run walkthrough.yml --ref <分支> -f only=委託代管
+# 手動執行時得填 only，只跑名稱符合的走查（Playwright 的 --grep，例如「屋主自租」），縮短一輪的時間；不填時照舊全跑。PR 觸發沒有這個輸入，照舊全跑。
 name: walkthrough
 
 on:
   workflow_dispatch:
     inputs:
       only:
-        description: '只跑名稱符合的走查（Playwright --grep，例如：屋主自租、委託代管）。不填就全跑'
+        description: '只跑名稱符合的走查（Playwright --grep，例如：屋主自租）。不填就全跑'
         required: false
         default: ''
         type: string
@@ -39,9 +37,9 @@ concurrency:
 jobs:
   walkthrough:
     runs-on: ubuntu-latest
-    # 125 分鐘：安裝與建置約 15 分鐘，加上 5 個業務測試各 600 秒與彙整 60 秒（共 51 分鐘），再加屋主自租 900 秒與彙整 60 秒（共 16 分鐘），
-    # 再加委託代管 2400 秒與彙整 60 秒（共 41 分鐘）。e2e/walkthrough/ 底下每一個 .walk.ts 的加總由靜態測試檢查
-    timeout-minutes: 125
+    # 85 分鐘：安裝與建置約 15 分鐘，加上 5 個業務測試各 600 秒與彙整 60 秒（共 51 分鐘），再加屋主自租 900 秒與彙整 60 秒（共 16 分鐘）。
+    # e2e/walkthrough/ 底下每一個 .walk.ts 的加總由靜態測試檢查
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -54,7 +52,7 @@ jobs:
       # 外殼先正式建置，再用 next start 起伺服器（同 usability 工作）。WALK_OUT 在 e2e-results 之外：Playwright 開跑時會清空它的輸出目錄。
       # 不上傳 trace 與伺服器 log：它們含登入驗證碼。失敗的步驟自己留截圖，摘要寫出停在哪一步。
       # 手動輸入經環境變數傳入，不直接展開在指令裡（輸入是任意文字）
-      - name: 五種業務、屋主自租與委託代管走查
+      - name: 五種業務與屋主自租走查
         run: scripts/e2e/run-e2e.sh walkthrough ${WALK_ONLY:+--grep "$WALK_ONLY"}
         env:
           WALK_OUT: walkthrough-out
@@ -65,7 +63,7 @@ jobs:
         if: ${{ always() }}
         run: |
           found=0
-          for f in walkthrough-out/summary.md walkthrough-out/self-rental/summary.md walkthrough-out/managed-lease/summary.md; do
+          for f in walkthrough-out/summary.md walkthrough-out/self-rental/summary.md; do
             if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; found=1; fi
           done
           [ "$found" = 1 ] || echo "沒有產生走查摘要" >> "$GITHUB_STEP_SUMMARY"

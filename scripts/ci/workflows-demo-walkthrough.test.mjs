@@ -196,8 +196,7 @@ test('結束前的收拾有自己的上限，workflow 提醒人工確認沒下�
 });
 
 test('審核台找不到自己那一筆時，用看得懂的訊息失敗（寫明清單筆數與上限）', async () => {
-  // 登錄與核對的步驟在共用檔（#1431 起，屋主自租與委託代管共用）
-  const walk = code(await read('e2e/walkthrough/shared-steps.ts'));
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
   assert.ok((walk.match(/deskMissingMessage\(/g) ?? []).length >= 2, '畫面與用 API 接續都要用');
 });
 
@@ -251,7 +250,7 @@ test('九步全走：送簽在示範站只按一次，失敗不用 API 重送；
 });
 
 test('用 API 接續判定出租權源時，只判定這次自己建的屋主組織送的項目', async () => {
-  const walk = code(await read('e2e/walkthrough/shared-steps.ts'));
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
   assert.match(walk, /i\.type === 'leasing_authority' && i\.summary\.claimantOrgName === owner\.orgName &&/);
 });
 
