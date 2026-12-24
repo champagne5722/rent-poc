@@ -13,6 +13,7 @@ import {
 import { resolveAnnexInput } from '@/lib/contracts/equipment-annex';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { ownerNameOf, refreshOwnerName } from '@/lib/contracts/owner-name';
+import { lockedRenewalStart } from '@/lib/contracts/renewal-draft';
 import { selfManagedLessorEmailOf } from '@/lib/contracts/self-managed-lessor';
 import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
 import { withPlatformParties } from '@/lib/contracts/platform-parties';
@@ -182,6 +183,11 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
         locked.masterLeaseStart = stored.masterLeaseStart;
         locked.masterLeaseEnd = stored.masterLeaseEnd;
       }
+    }
+    // 到期前建立的續約草稿，起日固定是來源案件迄日的次日（#1474）：請求裡的起日一律改回。到期後建立的草稿起日得改
+    if (contract.contract_type === 'lease' && caseId !== null) {
+      const lockedStart = await lockedRenewalStart(tx, caseId, contract.created_at);
+      if (lockedStart) (fields as { startDate?: string }).startDate = lockedStart;
     }
     // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
     if (contract.contract_type !== 'management') fields = await refreshPracticeFields(tx, contract, fields);
