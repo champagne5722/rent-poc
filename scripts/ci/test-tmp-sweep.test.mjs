@@ -432,7 +432,7 @@ test('E5 紀錄只留最後 200 行', (t) => {
 
 test('E5 紀錄位置：XDG_STATE_HOME 優先，沒有時是 $HOME/.local/state/rent-poc/test-tmp-sweep.log', () => {
   assert.equal(logPath(stateDir({ XDG_STATE_HOME: '/x/state' })), '/x/state/rent-poc/test-tmp-sweep.log');
-  assert.equal(logPath(stateDir({ HOME: '/home/u' })), '/home/u/.local/state/rent-poc/test-tmp-sweep.log');
+  assert.equal(logPath(stateDir({ HOME: '/home/user' })), '/home/user/.local/state/rent-poc/test-tmp-sweep.log');
 });
 
 test('E5 紀錄寫不進去不影響清理的結果；dry-run 不寫紀錄', (t) => {
@@ -472,7 +472,7 @@ const SHARED = ['/tmp', '/private/tmp', '/var/tmp', '/private/var/tmp', '/'];
 
 test('R1 isSharedTmp：四個系統暫存路徑與檔案系統根目錄是，其他不是', () => {
   for (const p of SHARED) assert.equal(isSharedTmp(p), true, p);
-  for (const p of ['/tmp/x', '/private/tmp/rent-poc', '/var/folders/ab/cd/T', '/Users/u/tmp', '/tmpx']) assert.equal(isSharedTmp(p), false, p);
+  for (const p of ['/tmp/x', '/private/tmp/rent-poc', '/var/folders/ab/cd/T', '/Users/user/tmp', '/tmpx']) assert.equal(isSharedTmp(p), false, p);
 });
 
 test('R1 base 的真實路徑是系統暫存：沒有讀資料夾、沒有查行程、沒有呼叫刪除，紀錄寫出原因', () => {
