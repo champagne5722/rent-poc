@@ -13,6 +13,8 @@ import {
   conditionAnnexSigningDateLine,
   conditionAnnexFromEquipment,
   renderConditionAnnex,
+  type ConditionAnnex,
+  type ConditionAnnexVariant,
 } from './master-lease-annex';
 import { conditionAnnexSigningLine, contractDatePrintOf } from './master-lease-annex/contract-date';
 import { drawSignatureBlock, type Writer } from './pdf';
@@ -29,10 +31,10 @@ import type { SeatView } from './signature-routing';
 import type { MasterLeaseContractFields } from './types';
 
 const LABELS = partyLabels('master_lease');
-const MANAGER_TITLE = practitionerTitle('rental_housing_manager');
+export const MANAGER_TITLE = practitionerTitle('rental_housing_manager');
 
 /** 分流條件有問題而沒有管理人員席位時用的席位，簽署欄仍然印三列。 */
-const UNASSIGNED_MANAGER_SEAT: SeatView = {
+export const UNASSIGNED_MANAGER_SEAT: SeatView = {
   ruleId: '',
   role: 'practitioner',
   label: MANAGER_TITLE,
@@ -54,14 +56,7 @@ export function drawConditionAnnex(
   practitioners: Readonly<Record<string, PrintedPractitioner>>,
   signingMethod: SigningMethod = 'online',
 ): void {
-  const annex = fields.conditionAnnex ?? conditionAnnexFromEquipment(contractEquipmentAnnex(fields));
-  const table = { columns: CONDITION_ANNEX_COLUMNS, widths: CONDITION_ANNEX_COLUMN_WIDTHS, size: CONDITION_ANNEX_CELL_SIZE };
-
-  w.addPage();
-  w.center(`${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}`, ANNEX_TITLE_SIZE, ANNEX_TITLE_GAP_AFTER);
-  w.text(conditionAnnexDateLine(annex), BODY_SIZE, { gapAfter: 8 });
-  w.tableRow(table.columns, { head: true, widths: table.widths, size: table.size });
-  for (const row of renderConditionAnnex(annex)) w.pagedTableRow([String(row.no), row.content, row.remark], table);
+  drawConditionAnnexTable(w, fields.conditionAnnex ?? conditionAnnexFromEquipment(contractEquipmentAnnex(fields)));
 
   const manager = seats.find((seat) => seat.practitionerTitle === MANAGER_TITLE) ?? UNASSIGNED_MANAGER_SEAT;
   const signers = [...seats.filter((seat) => seat.role !== 'practitioner'), manager];
@@ -76,4 +71,17 @@ export function drawConditionAnnex(
     },
     { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: conditionAnnexClosing(fields, signingMethod) },
   );
+}
+
+/**
+ * 附件一的標題、填表日期與 12 項的表格，另起一頁，排不下時接到下一頁。包租與轉租共用（#1318），文字依公告的變體。
+ * 簽署欄由呼叫端畫：兩份公告的簽章人不同。
+ */
+export function drawConditionAnnexTable(w: Writer, annex: ConditionAnnex, variant: ConditionAnnexVariant = 'master_lease'): void {
+  const table = { columns: CONDITION_ANNEX_COLUMNS, widths: CONDITION_ANNEX_COLUMN_WIDTHS, size: CONDITION_ANNEX_CELL_SIZE };
+  w.addPage();
+  w.center(`${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}`, ANNEX_TITLE_SIZE, ANNEX_TITLE_GAP_AFTER);
+  w.text(conditionAnnexDateLine(annex, variant), BODY_SIZE, { gapAfter: 8 });
+  w.tableRow(table.columns, { head: true, widths: table.widths, size: table.size });
+  for (const row of renderConditionAnnex(annex, variant)) w.pagedTableRow([String(row.no), row.content, row.remark], table);
 }
