@@ -275,7 +275,7 @@ function mainActionOf(state: CaseState, blocked: boolean, item: CaseDetailView['
 const PROTOTYPE_RESULT = '這是原型，沒有寫入資料。';
 const pendingText = (label: string) => `「${label}」的內容尚未製作。`;
 
-function itemsSection(id: string, title: string, items: CaseDetailView['signingItems'], count?: string): DetailSection {
+export function itemsSection(id: string, title: string, items: CaseDetailView['signingItems'], count?: string): DetailSection {
   return {
     id,
     title,
@@ -328,7 +328,7 @@ function deadlineSection(deadlines: readonly CaseDetailDeadline[]): DetailSectio
   };
 }
 
-function abandonSection(view: NonNullable<CaseDetailView['abandon']>): DetailSection {
+export function abandonSection(view: NonNullable<CaseDetailView['abandon']>): DetailSection {
   const lines =
     view.mode === 'withdraw_first'
       ? [CASE_ABANDON_TEXT.signingLead]
@@ -345,7 +345,7 @@ function abandonSection(view: NonNullable<CaseDetailView['abandon']>): DetailSec
   return { id: 'abandon', title: CASE_ABANDON_TEXT.title, block: { kind: 'confirm', lines: [...lines, CASE_ABANDON_TEXT.notTerminate], action } };
 }
 
-function membersSection(members: readonly CaseDetailMember[]): DetailSection {
+export function membersSection(members: readonly CaseDetailMember[]): DetailSection {
   const withEmail = members.some((m) => m.email);
   return {
     id: 'members',
