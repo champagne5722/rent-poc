@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PARTIES } from '../demo-seed/mock-data/parties';
@@ -94,6 +94,14 @@ describe('0461：示範送件的遮罩姓名換成完整的假姓名', () => {
 
   it('命中條件用的雜湊是種子謄本檔的 sha256', () => {
     expect(MIGRATION).toContain(`'${SEED_SHA}'`);
+  });
+
+  it('種子帳號清單涵蓋示範種子程式裡的每一個 example.com 帳號（漏一個，那個帳號的送件就不會被改）', () => {
+    const dir = path.join(process.cwd(), 'src/lib/demo-seed');
+    const sources = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
+    const emails = new Set(sources.flatMap((f) => [...readFileSync(path.join(dir, f), 'utf8').matchAll(/['`]([A-Za-z0-9.-]+@example\.com)['`]/g)].map((m) => m[1].toLowerCase())));
+    expect(emails.size).toBeGreaterThan(50);
+    expect([...emails].filter((email) => !MIGRATION.includes(`'${email}'`))).toEqual([]);
   });
 
   it('對照表涵蓋舊種子的每一個遮罩姓名（parties.ts 的 name 對 fullName）', () => {
