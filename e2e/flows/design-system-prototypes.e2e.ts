@@ -813,6 +813,8 @@ test('屋主看包租案件：切換是原型用的；點切換到每一種組�
 // 截圖給人看：SHOTS_1468 有值時拍到那個資料夾（1280 寬、2 倍），沒有時拍到 e2e/screenshots/
 
 const DOC = '/settings/design-system/prototypes/documents/case-11~lease.contract';
+// 日期欄用瀏覽器介面語系的格式：拍圖時用繁體中文（context 的 locale 只管 Accept-Language 與 Intl，管不到原生日期欄）
+test.use({ launchOptions: { args: ['--lang=zh-TW'] } });
 const DRAFT = `${DOC}/edit`;
 const SHOTS = process.env.SHOTS_1468 ?? 'e2e/screenshots';
 const shot = (name: string) => pageShot(page, { path: `${SHOTS}/${name}.png` });
@@ -836,8 +838,10 @@ test('屋主自租：從案件列表一路點到契約生效（列表、詳情�
   await shot('03-doc-draft-missing');
   // 還差項目時按送簽：被擋下，列出缺的每一項，每一項連到擬約頁的那一欄
   await page.locator('[data-slot="page-actions"]').getByRole('button', { name: '送簽' }).click();
-  const blocked = page.getByRole('note').filter({ hasText: '還不能送簽' });
-  await expect(blocked.getByRole('link')).toHaveText(['選簽署方式', '出租人聯絡電話還沒填', '室內裝修的返還方式還沒填']);
+  await expect(page.getByRole('note').filter({ hasText: '還不能送簽' })).toContainText('3 項');
+  // 清單只在「下一步」一份，焦點移到那裡
+  await expect(page.getByRole('region', { name: '下一步' })).toBeFocused();
+  await expect(page.getByRole('region', { name: '下一步' }).getByRole('listitem').getByRole('link')).toHaveText(['選簽署方式', '出租人聯絡電話還沒填', '室內裝修的返還方式還沒填']);
   await shot('04-doc-send-blocked');
   // 繼續編輯：第一個可操作的項目是簽署方式
   await clickToUrl(page, page.getByRole('region', { name: '下一步' }).getByRole('link', { name: '繼續編輯' }), /\/edit\?contract=draft-missing/);
@@ -858,8 +862,7 @@ test('屋主自租：從案件列表一路點到契約生效（列表、詳情�
   await page.locator('[data-slot="page-actions"]').getByRole('button', { name: '送簽' }).click();
   const confirm = page.getByRole('alertdialog');
   await expect(confirm).toContainText('送簽後合約內容不能再修改');
-  await expect(confirm).toContainText('1. 承租人 蔡宜庭');
-  await expect(confirm).toContainText('2. 出租人 黃國華');
+  await expect(confirm.getByRole('definition')).toHaveText(['住宅租賃契約書', /線上簽署/, '1. 承租人 蔡宜庭2. 出租人 黃國華']);
   await expect(confirm).toContainText('線上簽署');
   await shot('08-doc-send-confirm');
   await clickToUrl(page, confirm.getByRole('button', { name: '確認送簽' }), /contract=awaiting-tenant/);
@@ -954,7 +957,7 @@ test('擬約頁：押金超過二個月、租期少於三十日寫明原因並�
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(`${DRAFT}?state=deposit`);
   await expect(checklist()).toContainText('押金最高不得超過二個月租金的總額');
-  await expect(draftForm().getByText('押金最高不得超過二個月租金的總額')).toBeVisible();
+  await expect(draftForm().locator('#contract-draft-deposit-error')).toHaveText('押金最高不得超過二個月租金的總額');
   await open(`${DRAFT}?state=short`);
   await expect(checklist()).toContainText('租賃期間至少三十日');
   await open(`${DRAFT}?state=unsaved`);

@@ -54,22 +54,27 @@ describe('合約文件頁', () => {
     expect(detail({ contract: 'voided' }).action?.label).toBe('複製為新草稿');
   });
 
-  it('草稿還差項目：按送簽被擋下，列出每一項，每一項連到擬約頁的那一欄', () => {
+  it('草稿還差項目：按送簽被擋下，結果寫原因與項數；每一項列在「下一步」一次，連到擬約頁的那一欄', () => {
     const d = detail();
-    const blocked = d.action!.blocked!;
-    expect(texts(blocked.items)).toEqual(['選簽署方式', '出租人聯絡電話還沒填', '室內裝修的返還方式還沒填']);
-    expect(blocked.items[1].href).toMatch(/\/documents\/case-11~lease\.contract\/edit\?contract=draft-missing#contract-draft-landlordPhone$/);
-    expect(d.lead?.items).toEqual(blocked.items);
+    expect(d.action!.blocked!.title).toBe('還不能送簽：送簽前還差 3 項，清單在「下一步」。');
+    const items = d.lead!.items!;
+    expect(texts(items)).toEqual(['選簽署方式', '出租人聯絡電話還沒填', '室內裝修的返還方式還沒填']);
+    expect(items[1].href).toMatch(/\/documents\/case-11~lease\.contract\/edit\?contract=draft-missing#contract-draft-landlordPhone$/);
+  });
+
+  it('下一步只寫要做什麼，不寫負責人（ADR-0119 決議 8）', () => {
+    for (const contract of CONTRACT_SAMPLES) expect(detail({ contract }).lead?.owner, contract).toBeUndefined();
   });
 
   it('送簽的確認對話框寫明簽署人、順序、簽署方式與送簽後內容不能再改；確認後換到待承租人簽', () => {
     const action = detail({ contract: 'draft-ready' }).action!;
     expect(action.blocked).toBeUndefined();
     expect(action.dialog?.description).toBe(SEND_TEXT.warning);
-    const lines = action.dialog!.lines!.join('\n');
-    expect(lines).toContain(SEND_TEXT.methodOnline);
-    expect(lines).toContain(`1. 承租人 ${c.tenant}`);
-    expect(lines).toContain(`2. 出租人 ${c.landlord}`);
+    expect(action.dialog!.pairs).toEqual([
+      { label: '合約', value: c.documentName },
+      { label: '簽署方式', value: SEND_TEXT.methodOnline },
+      { label: '簽署順序', value: [`1. 承租人 ${c.tenant}`, `2. 出租人 ${c.landlord}`] },
+    ]);
     expect(action.href).toContain('contract=awaiting-tenant');
     expect(detail({ contract: 'awaiting-tenant', sent: '1' }).status?.label).toBe('待承租人簽');
   });

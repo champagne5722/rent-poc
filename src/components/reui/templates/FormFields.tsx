@@ -123,7 +123,7 @@ function ChoiceField({ field, idPrefix, values, errors, disabled, onChange, onBl
     <FieldSet data-invalid={error ? true : undefined} data-disabled={fieldDisabled || undefined} aria-describedby={describedBy}>
       {legend}
       {field.kind === 'radio' ? (
-        <RadioGroup name={field.name} value={value} onValueChange={(next) => onChange(next)} onBlur={() => onBlur()} disabled={fieldDisabled} aria-invalid={error ? true : undefined} aria-required={field.required ? true : undefined}>
+        <RadioGroup name={field.name} value={value} onValueChange={(next) => onChange(field.name, next)} onBlur={() => onBlur(field.name)} disabled={fieldDisabled} aria-invalid={error ? true : undefined} aria-required={field.required ? true : undefined}>
           {options.map((option, i) => (
             <Field key={option.value} orientation="horizontal">
               <RadioGroupItem id={optionId(i)} value={option.value} />
@@ -144,8 +144,8 @@ function ChoiceField({ field, idPrefix, values, errors, disabled, onChange, onBl
                 checked={checked.includes(option.value)}
                 disabled={fieldDisabled}
                 aria-invalid={error ? true : undefined}
-                onCheckedChange={(on) => onChange((on === true ? [...checked, option.value] : checked.filter((v) => v !== option.value)).filter((v, j, all) => all.indexOf(v) === j).join(','))}
-                onBlur={() => onBlur()}
+                onCheckedChange={(on) => onChange(field.name, (on === true ? [...checked, option.value] : checked.filter((v) => v !== option.value)).filter((v, j, all) => all.indexOf(v) === j).join(','))}
+                onBlur={() => onBlur(field.name)}
               />
               <FieldLabel htmlFor={optionId(i)} className="font-normal">
                 {option.label}

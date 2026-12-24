@@ -67,6 +67,8 @@ export interface DashboardFormTemplateProps {
   cancel?: { label: string; href: string };
   autosave?: FormAutosave;
   checklist?: (values: FormValues) => FormChecklist;
+  /** 頁面很長時（#1468），清單之下列出每一組的小標題當作本頁的錨點連結。值是這一列給報讀器的名稱。 */
+  sectionLinks?: string;
   state?: FormPageState;
   leave: LeaveConfirmText;
   /** 打開時的樣子（原型用來切換狀況）：已按過送出而有欄位錯誤、送出中、送出失敗的原因。 */
@@ -111,7 +113,7 @@ function Checklist({ list, onPick }: { list: FormChecklist; onPick: (name: strin
   );
 }
 
-export default function DashboardFormTemplate({ title, groups, initialValues, pristineValues = initialValues, submit, done, cancel, autosave, checklist, state, leave, start = {}, unavailable, notice, shell, account, parent, banner, idPrefix = 'form' }: DashboardFormTemplateProps) {
+export default function DashboardFormTemplate({ title, groups, initialValues, pristineValues = initialValues, submit, done, cancel, autosave, checklist, sectionLinks, state, leave, start = {}, unavailable, notice, shell, account, parent, banner, idPrefix = 'form' }: DashboardFormTemplateProps) {
   const router = useRouter();
   const [values, setValues] = useState<FormValues>(initialValues);
   // 自動存檔：最後存好的值是「沒有未存的內容」的基準
@@ -278,6 +280,21 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
         ) : (
           <form noValidate aria-label={title} onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-6">
             {checklist && <Checklist list={checklist(values)} onPick={focusField} />}
+            {sectionLinks && (
+              <nav aria-label={sectionLinks} data-slot="form-section-links">
+                <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                  {groups
+                    .filter((group) => group.title)
+                    .map((group) => (
+                      <li key={group.id}>
+                        <Button asChild variant="link" className="h-auto p-0">
+                          <a href={`#${fieldId(idPrefix, `group-${group.id}`)}`}>{group.title}</a>
+                        </Button>
+                      </li>
+                    ))}
+                </ul>
+              </nav>
+            )}
             <FormFields idPrefix={idPrefix} groups={groups} values={values} errors={errors} onChange={onChange} onBlur={onBlur} />
             <div role="status" aria-live="polite" className="empty:hidden">
               {failure && (

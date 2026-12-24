@@ -167,10 +167,10 @@ function contentSections(values: FormValues, long: boolean): DetailSection[] {
         groups: [
           pairs('property', [
             ['門牌', v('propertyAddress')],
-            ['基地坐落', v('landSection')],
+            ['基地坐落', join([v('landSection'), v('landSubSection'), v('landNo') ? `${v('landNo')} 地號` : undefined], ' ')],
             ['專有部分建號', v('buildingNo')],
             ['權利範圍', v('rightsScope')],
-            ['面積共計', v('area') ? `${v('area')} 平方公尺` : ''],
+            ['專有部分面積共計', v('area') ? `${v('area')} 平方公尺` : ''],
             [LEASE_SCOPE_TEXT.scopeLabel, join([choiceLabel(values, 'leaseScope'), v('scopeNote')])],
             ['車位', choiceLabel(values, 'parking')],
             ['他項權利', choiceLabel(values, 'encumbrance')],
@@ -270,40 +270,39 @@ export function contractDocPrototype(segment: string, params: ContractParams = {
   const signers = signersOf(c, status, values);
   const current = signers.find((s) => s.status === 'current');
   const state = statusOf(status);
-  const owner = values.landlordName || c.landlord;
 
-  // 下一步：標題照正式文件頁（derive.ts 的 nextStepOf），屋主自租時主辦就是出租人本人
+  // 下一步：標題照正式文件頁（derive.ts 的 nextStepOf）。只寫要做什麼，不寫負責人與輪到誰（ADR-0119 決議 8）；輪到誰寫在「簽署狀態」的簽署人清單
   const lead = (() => {
     switch (status) {
       case 'draft':
         return blockers.length > 0
-          ? { headline: '草稿，還沒送簽', owner, detail: `${SEND_TEXT.blockersHeading} ${blockers.length} 項：`, items: blockerItems, link: { label: DOC_ACTION_LABELS.edit, href: editHref } }
-          : { headline: '草稿，還沒送簽', owner, detail: '送簽前的檢查都通過了，可以送簽。', link: { label: DOC_ACTION_LABELS.edit, href: editHref } };
+          ? { headline: '草稿，還沒送簽', detail: `${SEND_TEXT.blockersHeading} ${blockers.length} 項：`, items: blockerItems, link: { label: DOC_ACTION_LABELS.edit, href: editHref } }
+          : { headline: '草稿，還沒送簽', detail: '送簽前的檢查都通過了，可以送簽。', link: { label: DOC_ACTION_LABELS.edit, href: editHref } };
       case 'completed':
-        return { headline: '已完成，所有簽署人都已簽署', owner: null, detail: '雙方都簽完，契約生效。', link: { label: '返回案件詳情', href: c.caseHref } };
+        return { headline: '已完成，所有簽署人都已簽署', detail: '雙方都簽完，契約生效。', link: { label: '返回案件詳情', href: c.caseHref } };
       case 'voided':
-        return { headline: '已撤回，要修改請複製為新草稿', owner };
+        return { headline: '已撤回，要修改請複製為新草稿' };
       case 'declined':
-        return { headline: `${signerRoleTitle('party_b', 'lease')}已拒簽：${DECLINE_REASON}`, owner };
+        return { headline: `${signerRoleTitle('party_b', 'lease')}已拒簽：${DECLINE_REASON}` };
       default:
-        return { headline: `等${current?.role ?? ''}簽署`, owner: current?.name ?? null };
+        return { headline: `等${current?.role ?? ''}簽署` };
     }
   })();
 
   const method = values.signingMethod;
-  const sendLines = [
-    `合約　${c.documentName}`,
-    `${SEND_TEXT.methodHeading}　${method === 'paper' ? SEND_TEXT.methodPaper : SEND_TEXT.methodOnline}`,
-    ...(method === 'paper' ? [SEND_TEXT.paperAfter] : []),
-    `${SEND_TEXT.orderHeading}：${signers.map((s) => `${s.order}. ${s.role} ${s.name}`).join('，')}`,
+  // 確認對話框的三列照正式頁的 SendConfirmSummary：合約、簽署方式、簽署順序，都是標籤加值
+  const sendPairs = [
+    { label: '合約', value: c.documentName },
+    { label: SEND_TEXT.methodHeading, value: method === 'paper' ? SEND_TEXT.methodPaper : SEND_TEXT.methodOnline },
+    { label: SEND_TEXT.orderHeading, value: signers.map((s) => `${s.order}. ${s.role} ${s.name}`) },
   ];
   const action: DetailConfirm | undefined =
     status === 'draft'
       ? {
           label: DOC_ACTION_LABELS.send,
           variant: 'primary',
-          blocked: blockers.length > 0 ? { title: `還不能送簽。${SEND_TEXT.blockersHeading}：`, items: blockerItems } : undefined,
-          dialog: { title: SEND_TEXT.title(c.documentName), description: SEND_TEXT.warning, lines: sendLines, confirm: SEND_TEXT.confirm, cancel: SEND_TEXT.cancel },
+          blocked: blockers.length > 0 ? { title: `還不能送簽：${SEND_TEXT.blockersHeading} ${blockers.length} 項，清單在「下一步」。` } : undefined,
+          dialog: { title: SEND_TEXT.title(c.documentName), description: SEND_TEXT.warning, pairs: sendPairs, lines: method === 'paper' ? [SEND_TEXT.paperAfter] : undefined, confirm: SEND_TEXT.confirm, cancel: SEND_TEXT.cancel },
           result: `已送簽「${c.documentName}」。${PROTOTYPE_NOTE}`,
           href: docHref('awaiting-tenant', { sent: '1' }),
         }

@@ -23,7 +23,8 @@ function fakeData(): string[] {
   return [...new Set([c.assetTitle, c.landlord, c.tenant, ...values].filter((v) => v && !/^[a-z_.,]+$/.test(v)))];
 }
 
-const dialogText = (d: { title: string; description: string; confirm: string; cancel: string; lines?: readonly string[] } | undefined) => (d ? [d.title, d.description, d.confirm, d.cancel, ...(d.lines ?? [])] : []);
+const dialogText = (d: { title: string; description: string; confirm: string; cancel: string; lines?: readonly string[]; pairs?: readonly { label: string; value: string | readonly string[] }[] } | undefined) =>
+  d ? [d.title, d.description, d.confirm, d.cancel, ...(d.lines ?? []), ...(d.pairs ?? []).flatMap((p) => [p.label, ...(typeof p.value === 'string' ? [p.value] : p.value)])] : [];
 const itemsText = (items: readonly DetailItem[]) => items.flatMap((i) => [...(i.copy ? [i.copy.result] : []), ...(i.action ? [...dialogText(i.action.dialog), i.action.result] : [])]);
 const sectionText = (sections: readonly DetailSection[]) => sections.flatMap((s) => (s.block.kind === 'items' ? itemsText(s.block.items) : s.block.kind === 'confirm' ? [...dialogText(s.block.action.dialog), s.block.action.result] : []));
 
@@ -31,7 +32,7 @@ function docExtra(view: PrototypeTemplateProps): string[] {
   const d = view.detail;
   if (!d) return [];
   const a = d.action;
-  return [...(a ? [a.result, ...dialogText(a.dialog), ...(a.blocked ? [a.blocked.title, ...a.blocked.items.map((i) => i.text)] : [])] : []), ...(d.tabs?.items.flatMap((t) => sectionText(t.sections ?? [])) ?? [])];
+  return [...(a ? [a.result, ...dialogText(a.dialog), ...(a.blocked ? [a.blocked.title] : [])] : []), ...(d.tabs?.items.flatMap((t) => sectionText(t.sections ?? [])) ?? [])];
 }
 
 export function contractCopyRenders(page: 'doc' | 'draft'): ContractCopyRender[] {

@@ -131,21 +131,26 @@ export function contractDraftGroups(equipment: readonly PrototypeEquipment[] = E
     {
       id: 'property',
       title: '租賃標的',
-      description: '門牌、地號、登記面積與車位從物件帶入，可以修改。',
+      description: '門牌、地號、面積與車位從物件帶入，可以修改。',
       rows: [
         [{ kind: 'text', name: 'propertyAddress', label: '門牌' }],
-        [{ kind: 'text', name: 'landSection', label: '基地坐落段、小段、地號' }],
+        // 名稱照 #1478 留言 8039257261 的登記標示清單（物件與契約同一組名稱）
+        [
+          { kind: 'text', name: 'landSection', label: '基地坐落：段' },
+          { kind: 'text', name: 'landSubSection', label: '小段', description: '沒有小段就留空' },
+          { kind: 'text', name: 'landNo', label: '地號', description: '多筆寫在同一格，用頓號分開' },
+        ],
         [
           { kind: 'text', name: 'buildingNo', label: '專有部分建號' },
           { kind: 'text', name: 'rightsScope', label: '權利範圍（專有部分）', disabled: true },
-          { kind: 'number', name: 'area', label: '面積共計（平方公尺）', min: 0 },
+          { kind: 'number', name: 'area', label: '專有部分面積共計（平方公尺）', min: 0 },
         ],
         [{ kind: 'radio', name: 'leaseScope', label: LEASE_SCOPE_TEXT.scopeLabel, options: options(['whole', LEASE_SCOPE_TEXT.whole], ['part', LEASE_SCOPE_TEXT.part]) }],
         [{ kind: 'text', name: 'scopeNote', label: LEASE_SCOPE_TEXT.noteLabel, hidden: isNot('leaseScope', 'part') }],
         [{ kind: 'radio', name: 'parking', label: '車位', options: YES_NO }],
         [
-          { kind: 'number', name: 'carCount', label: '汽車停車位（個）', min: 0, hidden: isNot('parking', 'yes'), check: (v) => (v.parking === 'yes' && Number(v.carCount) === 0 && Number(v.scooterCount || 0) === 0 ? PARKING_ZERO_TEXT : null) },
-          { kind: 'number', name: 'scooterCount', label: '機車停車位（個）', min: 0, hidden: isNot('parking', 'yes') },
+          { kind: 'number', name: 'carCount', label: '汽車停車位', min: 0, hidden: isNot('parking', 'yes'), check: (v) => (v.parking === 'yes' && Number(v.carCount) === 0 && Number(v.scooterCount || 0) === 0 ? PARKING_ZERO_TEXT : null) },
+          { kind: 'number', name: 'scooterCount', label: '機車停車位', min: 0, hidden: isNot('parking', 'yes') },
         ],
         [{ kind: 'radio', name: 'encumbrance', label: '有無設定他項權利', options: YES_NO }],
         [{ kind: 'text', name: 'encumbranceKind', label: '權利種類', hidden: isNot('encumbrance', 'yes') }],
@@ -296,7 +301,7 @@ export function contractDraftGroups(equipment: readonly PrototypeEquipment[] = E
 const SEND_REQUIRED: ReadonlySet<string> = new Set([
   'landlordRegisteredAddress', 'landlordMailingAddress', 'landlordPhone',
   'tenantName', 'tenantEmail', 'tenantRegisteredAddress', 'tenantMailingAddress', 'tenantPhone',
-  'propertyAddress', 'landSection', 'buildingNo', 'area', 'leaseScope', 'scopeNote', 'parking', 'carCount', 'scooterCount', 'encumbrance', 'encumbranceKind', 'seizure',
+  'propertyAddress', 'landSection', 'landNo', 'buildingNo', 'area', 'leaseScope', 'scopeNote', 'parking', 'carCount', 'scooterCount', 'encumbrance', 'encumbranceKind', 'seizure',
   'startDate', 'endDate',
   'rent', 'payDay', 'payMethod', 'payBank', 'payAccountName', 'payAccount', 'payOther',
   'fee.management', 'fee.management.amount', 'fee.management.other', 'fee.water', 'fee.water.other', 'fee.electricity', 'fee.electricity.billing', 'fee.gas', 'fee.gas.other', 'fee.internet', 'fee.internet.other',
@@ -362,7 +367,9 @@ export function readyValues(c: ContractCase, equipment: readonly PrototypeEquipm
     tenantMailingAddress: '新北市板橋區文化路一段 25 號 3 樓',
     tenantPhone: '0987-654-321',
     propertyAddress: c.assetTitle,
-    landSection: '大安段二小段 123-4 地號',
+    landSection: '大安段',
+    landSubSection: '二小段',
+    landNo: '123-4',
     buildingNo: '01234-000',
     rightsScope: RIGHTS_SCOPE,
     area: '86.5',
@@ -486,7 +493,7 @@ export function draftStartValues(c: ContractCase, situation: Situation, sample: 
       return { ...base, startDate: '2027-02-01', endDate: '2027-02-20' };
     // 物件還沒填地號、登記面積與車位：從物件帶不進來，送簽前還差列出這幾項
     case 'property-gaps':
-      return { ...base, landSection: '', area: '', parking: '' };
+      return { ...base, landSection: '', landSubSection: '', landNo: '', area: '', parking: '' };
     default:
       return base;
   }
@@ -542,6 +549,8 @@ export function contractDraftPrototype(segment: string, params: ContractParams =
         delayMs: situation === 'unsaved' ? 60_000 : undefined,
       },
       checklist: (values) => ({ title: '送簽前還差', empty: '都填好了，回合約文件頁就能送簽。', items: draftBlockers(groups, values) }),
+      // 頁面很長：送簽前還差之下列出本頁的段落，按下捲到那一組
+      sectionLinks: '本頁段落',
       leave: LEAVE,
       start: situation === 'invalid' || situation === 'deposit' || situation === 'short' ? { showErrors: true } : {},
       state: situation === 'loading' ? { kind: 'loading' } : situation === 'error' ? { kind: 'error', text: '草稿讀取失敗。請重新載入，仍然讀不到時請聯絡管理員。', retry: { label: '重新載入', href: here({ state: '' }) } } : undefined,
