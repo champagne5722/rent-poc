@@ -14,6 +14,7 @@
     "test": "scripts/heavy.sh test vitest run",
     "manual:accounts": "node scripts/docs/sync-manual-accounts.mjs",
     "design:sync": "node scripts/docs/sync-design-md.mjs",
+    "ui:preset": "node scripts/ui/apply-preset.mjs",
     "slop": "node scripts/ci/check-impeccable-slop.mjs",
     "slop:update": "node scripts/ci/check-impeccable-slop.mjs --update",
     "test:scripts": "node --test \"scripts/hooks/*.test.mjs\" \"scripts/hooks/skill-flow/*.test.mjs\" \"scripts/ci/*.test.mjs\" \"scripts/demo-reset/*.test.mjs\" && scripts/heavy.test.sh && scripts/scratch-data.test.sh && scripts/pg-test.test.sh",

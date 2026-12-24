@@ -1,13 +1,15 @@
 /*
- * 官方外框的頁（#1222、ADR-0119）：頁面裡有 data-official 時（blocks/sidebar-07/page-shell.tsx），代號的值是使用者選的官方設定 b27GcrRo。
- * 依據：使用者 2026-12-23「都先用預設的就好 --preset b27GcrRo」。顏色是官方的 neutral（主色是黑色），字型是 Inter，圓角 0.625rem。
- * 官方工具套用設定時一定寫進全站的樣式檔，會改到其他頁，所以值抄在這裡，只在這兩頁生效。
- * 抄得對不對由 src/lib/ui-structure/official-theme.guard.test.ts 比對官方工具產生的樣式檔（official/fixtures/preset-b27GcrRo.css）。
+ * 官方外框的頁（#1222、ADR-0119）：頁面裡有 data-official 時（blocks/sidebar-07/page-shell.tsx），代號的值是官方設定的值。
+ * 依據：使用者 2026-12-23「都先用預設的就好 --preset b27GcrRo」。目前用哪一組設定、字型與工具版本，寫在下面產生的區段開頭與 official/fixtures/preset.json。
+ * 官方工具套用設定時一定寫進全站的樣式檔，會改到其他頁，所以值寫在這裡，只在這幾頁生效。
+ * 「官方設定的值」區段由 npm run ui:preset（scripts/ui/apply-preset.mjs，#1372）從官方工具產生的樣式檔（official/fixtures/preset.css）轉出，不得手改；
+ * src/lib/ui-structure/official-theme.guard.test.ts 檢查區段等於轉出的結果。區段外是專案自己寫的規則，指令不動。
  * 元件的尺寸與外觀寫在官方的元件檔（official/ui/），這裡不寫。
  * 狀態色沿用 theme-reui.css：官方設定沒有「成功、警示、進行中」這幾種顏色。
  */
 
-/* Inter：官方設定的字型，SIL OFL 1.1（official/fonts/LICENSE）。只有英文與數字，中文用系統字型 */
+/* ==== 官方設定的值（開始）：由 npm run ui:preset 產生，不得手改。換外觀的做法見 docs/agents/ui.md「換官方外觀的指令」 ==== */
+/* 官方設定 b27GcrRo（shadcn 4.24.1，樣式 radix-rhea）。字型 Inter（@fontsource-variable/inter 5.3.2），授權在 official/fonts/LICENSE。只有拉丁字母與數字，中文用系統字型 */
 @font-face {
   font-family: 'Inter Variable';
   font-style: normal;
@@ -29,11 +31,11 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  /* 和官方不同的顏色只有兩個，都只加深明度，讓字在選取列的底色上有 4.5:1（可用性基準）。
-     次要文字：官方 0.556，只有 4.34:1。紅字：官方 0.577，疊在淺紅的標籤底上只有 4.05:1 */
+  /* 次要文字：官方 oklch(0.556 0 0) 在選取列的底色上 4.34:1，加深後 4.84:1（可用性基準 4.5:1，ADR-0119 決議 4） */
   --muted-foreground: oklch(0.53 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
+  /* 紅字：官方 oklch(0.577 0.245 27.325) 在淺紅的標籤底（紅色 10% 疊在底色上）上 3.99:1，加深後 5.01:1（可用性基準 4.5:1，ADR-0119 決議 4） */
   --destructive: oklch(0.52 0.22 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
@@ -47,10 +49,13 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --official-font: 'Inter Variable', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+}
+/* ==== 官方設定的值（結束） ==== */
 
+:root:has([data-official]) {
   /* 以下是 Tailwind 的預設值，官方設定沒有改；後台其他頁改過，這裡寫回來 */
   --official-root-size: 100%;
-  --official-font: 'Inter Variable', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
   --spacing: 0.25rem;
   --radius-control: var(--radius);
   /* 元件直接讀這兩個變數。reui.css 的 @theme inline 不輸出它們，沒寫時會讀到 Tailwind 的預設 */

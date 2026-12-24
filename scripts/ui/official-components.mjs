@@ -9,11 +9,13 @@ import { fileURLToPath } from 'node:url';
 const DIR = fileURLToPath(new URL('../../src/components/reui/official/', import.meta.url));
 const FILE = path.join(DIR, 'fixtures/hashes.json');
 
-/** 目前的檔案。回傳 { 相對路徑: 雜湊 }，依路徑排序。 */
-export function currentHashes() {
-  const files = ['ui', 'hooks'].flatMap((sub) => readdirSync(path.join(DIR, sub)).map((name) => `${sub}/${name}`)).sort();
-  return Object.fromEntries(files.map((file) => [file, createHash('sha256').update(readFileSync(path.join(DIR, file))).digest('hex').slice(0, 16)]));
+/** 某個專用目錄的元件檔與 hooks。回傳 { 相對路徑: 雜湊 }，依路徑排序。換外觀的指令（apply-preset.mjs）也用它。 */
+export function hashesOf(dir) {
+  const files = ['ui', 'hooks'].flatMap((sub) => readdirSync(path.join(dir, sub)).map((name) => `${sub}/${name}`)).sort();
+  return Object.fromEntries(files.map((file) => [file, createHash('sha256').update(readFileSync(path.join(dir, file))).digest('hex').slice(0, 16)]));
 }
+/** 目前的檔案。 */
+export const currentHashes = () => hashesOf(DIR);
 /** 安裝時記下的雜湊。 */
 export const recordedHashes = () => JSON.parse(readFileSync(FILE, 'utf8'));
 

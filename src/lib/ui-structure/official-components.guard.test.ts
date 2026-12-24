@@ -27,9 +27,9 @@ describe('官方元件檔', () => {
     expect(currentHashes(), '改法：還原檔案。要換元件時用官方工具安裝，再執行 node scripts/ui/official-components.mjs --update（docs/agents/ui.md「使用官方元件」）').toEqual(recordedHashes());
   });
 
-  it('專用目錄的設定是使用者選的樣式，裝進專用目錄', () => {
+  it('專用目錄的設定是換外觀的指令最後套用的樣式（preset.json），裝進專用目錄', () => {
     const config = JSON.parse(readRepoFile(`${OFFICIAL}/components.json`));
-    expect(config.style).toBe('radix-rhea');
+    expect(config.style).toBe(JSON.parse(readRepoFile(`${OFFICIAL}/fixtures/preset.json`)).style);
     expect(config.aliases.ui).toBe('@/components/reui/official/ui');
   });
 });
