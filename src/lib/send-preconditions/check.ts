@@ -114,7 +114,6 @@ export type SendBlockCode =
   | 'practitioner_not_found'
   | 'party_signer_not_assigned'
   | 'party_signer_mismatch'
-  | 'party_signer_name_unverified'
   // 範本閘門（MIL-73），由送簽流程的 prepareContractSend 產生，不是七項檢查
   | 'template_not_reviewed'
   // 現況確認附件頁沒有執業人員的簽署區域（MIL-71），由 status-annex.ts 產生，不是七項檢查

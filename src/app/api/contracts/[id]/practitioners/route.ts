@@ -124,7 +124,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     if (caseId) await authorize(tx, 'case_member.manage', { type: 'case', id: caseId });
     await replaceAssignments(tx, id, assignments, resolved.value.seats);
     // 執業主體是甲方或乙方時，那一方的簽署人姓名與 email 由所選的當事人簽署人帶入（ADR-0018 決議 2）。email 在這裡補，不經過瀏覽器。
-    // 當事人名稱是公司的登記名稱，由下面的 refreshPracticeFields 帶入；簽署人姓名是核對過的姓名，沒有核對過時是空字串（#1287）
+    // 當事人名稱是公司的登記名稱，由下面的 refreshPracticeFields 帶入；簽署人姓名是所選簽署人帳號的顯示名稱，平台沒有核對過（#1287）
     let fields = locked.fields;
     for (const fill of resolved.value.partyFills) {
       fields = withSignatory({ contract_type: locked.contract_type, fields }, fill.role, { name: fill.name, email: fill.email });

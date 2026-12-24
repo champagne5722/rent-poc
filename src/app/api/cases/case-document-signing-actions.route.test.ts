@@ -123,7 +123,7 @@ async function sentMasterLease(method: 'online' | 'paper' = 'online'): Promise<{
   const box = { page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
   const put = await putContract(
     req('PUT', {
-      fields: { startDate: '2027-01-01', endDate: '2029-12-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES },
+      fields: { startDate: '2027-01-01', endDate: '2029-12-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES, terms: { partyB: { representative: '王代表' } } },
       signing_method: method,
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },

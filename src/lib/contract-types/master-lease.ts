@@ -17,6 +17,7 @@ import {
   leaseFamilyMissingFields,
   leaseFamilyParty,
   leaseFamilyWithParty,
+  operatorRepresentativeIssues,
 } from './lease-family';
 import type { ContractAttachments, ContractTypeDefinition, InitialFieldsInput } from './types';
 
@@ -32,11 +33,12 @@ function missingMasterLeaseFields(f: MasterLeaseContractFields): string[] {
 }
 
 /**
- * 範本 v4 起，送簽前另檢查立約日、附件一、附件三，以及由契約帶出的附件二（ADR-0112 決議 5）。
+ * 送簽前另檢查包租業的代表人姓名。範本 v4 起，另檢查立約日、附件一、附件三，以及由契約帶出的附件二（ADR-0112 決議 5）。
  * 立約日：v4 一律要填；v5 起只有紙本要填，線上與還沒選簽署方式都不要求（#1315、#1137）。
  */
 function missingMasterLeaseFieldsForSend(f: MasterLeaseContractFields, attachments?: ContractAttachments): string[] {
-  const missing = missingMasterLeaseFields(f);
+  // 包租業（乙方）的代表人姓名，各版範本的當事人基本資料條都印（#1287）
+  const missing = [...missingMasterLeaseFields(f), ...operatorRepresentativeIssues(f, 'partyB')];
   if (!usesConditionAnnex(f)) return missing;
   const method = attachments?.signingMethod ?? null;
   const consent = subleaseConsentOfMasterLease(f, method);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ContractFields } from '../types';
-import { keepStoredSignatory, legalPartyName, practiceRoleOf, printedPartyName, signatoryLine, signatoryNameOf, signerOf, withSignatory } from './signatory';
+import { keepStoredSignatory, practiceRoleOf, printedPartyName, signatoryLine, signatoryNameOf, signerOf, withSignatory, withSignatoryName } from './signatory';
 
 // 業者那一方的當事人名稱與簽署人姓名分成兩個欄位（#1287）。
 
@@ -74,15 +74,14 @@ describe('簽署人與當事人是兩個名字', () => {
     expect(signatoryLine(contract, 'party_a')).toBeNull();
   });
 
-  it('舊資料（還沒有簽署人姓名）：當事人欄位當簽署人，契約本文原樣印欄位的值，附件與通知用公司的登記名稱', () => {
+  it('舊資料（還沒有簽署人姓名）：當事人欄位當簽署人，契約本文與附件原樣印欄位的值（ADR-0006）', () => {
     const legacy = master({ tenantName: '王建國', terms: { partyB: { entityName: COMPANY } } });
     expect(signerOf(legacy, 'party_b')).toEqual({ name: '王建國', email: 'wang@beichen.example.com' });
     expect(printedPartyName(legacy, 'party_b')).toBe('王建國');
-    expect(legalPartyName(legacy, 'party_b')).toBe(COMPANY);
     expect(signatoryLine(legacy, 'party_b')).toBeNull();
   });
 
-  it('沒有核對過的姓名是空字串：簽署人姓名是空的，不退回當事人欄位', () => {
+  it('簽署人姓名是空字串：簽署人姓名是空的，不退回當事人欄位', () => {
     const none = master({ terms: { partyB: { entityName: COMPANY, signatoryName: '' } } });
     expect(signatoryNameOf(none, 'party_b')).toBe('');
     expect(signerOf(none, 'party_b').name).toBe('');
@@ -115,9 +114,11 @@ describe('選定簽署人之後帶入合約', () => {
     expect(next).toMatchObject({ mandataryName: COMPANY, mandataryEmail: 'li@beichen.example.com', mandatary: { entityName: COMPANY, signatoryName: '李建華' } });
   });
 
-  it('沒有核對過的姓名時帶入空字串', () => {
-    const next = withSignatory(management(), 'party_b', { name: '', email: 'li@beichen.example.com' });
-    expect(next).toMatchObject({ mandatary: { signatoryName: '' } });
+  it('寫入或拿掉簽署人姓名：其他欄位不動，不是業者那一方原樣回傳', () => {
+    expect(withSignatoryName(management(), 'party_b', '李建華')).toMatchObject({ mandataryEmail: 'wang@beichen.example.com', mandatary: { entityName: COMPANY, signatoryName: '李建華' } });
+    expect((withSignatoryName(sublease(), 'party_a', undefined) as unknown as { terms: { partyA: Record<string, unknown> } }).terms.partyA).toEqual({ entityName: COMPANY });
+    const other = sublease();
+    expect(withSignatoryName(other, 'party_b', '李建華')).toBe(other.fields);
   });
 });
 

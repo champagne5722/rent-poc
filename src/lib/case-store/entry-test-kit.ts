@@ -75,27 +75,7 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
         [newUlid(), id, brokerKey, entityId],
       );
     }
-    const signerCredential = async () => {
-      // 測試帳號是這家業者的成員，可以當當事人簽署人。簽署人的姓名要有核對來源（#1287）：給他一筆已驗證的證書與任職。
-      // 證書種類用經紀營業員：不在管理人員與經紀人席位的候選清單，不改變既有測試的席位選項
-      const agentSerial = String(Math.floor(100000 + Math.random() * 899999));
-      const agentKey = `real_estate_sales_agent:112:北市地登:${agentSerial}`;
-      const agentId = newUlid();
-      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '簽署人') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID, `signer-${TEST_PARTY_ID.toLowerCase()}@example.com`]);
-      await db.query(
-        `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
-         VALUES ($1, $2, 'real_estate_sales_agent', '112', '北市地登', $3, $4, '2024-03-01', '2036-03-01', 'verified')
-         ON CONFLICT DO NOTHING`,
-        [agentId, TEST_PARTY_ID, agentSerial, agentKey],
-      );
-      await db.query(
-        `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on)
-         SELECT $1, p.id, p.certificate_key, p.certificate_kind, $3, 'verified', '2026-01-01'
-           FROM registry.practitioners p WHERE p.party_id = $2 AND p.certificate_kind = 'real_estate_sales_agent'`,
-        [newUlid(), TEST_PARTY_ID, entityId],
-      );
-    };
-    if (options.withManager === false) return signerCredential();
+    if (options.withManager === false) return;
     const practitionerId = newUlid();
     const managerPartyId = options.managerPartyId ?? TEST_PARTY_ID;
     await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '管理人員') ON CONFLICT DO NOTHING`, [managerPartyId, `manager-${managerPartyId.toLowerCase()}@example.com`]);
@@ -109,7 +89,6 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
        VALUES ($1, $2, $3, 'rental_housing_manager', $4, 'verified', '2026-01-01')`,
       [newUlid(), practitionerId, key, entityId],
     );
-    await signerCredential();
   });
 }
 

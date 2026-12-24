@@ -129,14 +129,6 @@ export function signedBeforeAwaited(ctx: SeedCtx, rec: CaseRec, emails: readonly
   return Math.min(Math.max(specSigned, count > 1 ? 1 : 0), Math.max(count - 1, 0));
 }
 
-/**
- * 當事人簽署人：先取與承辦人是同一個人的成員。簽署人的姓名要有核對來源（#1287），只有持有已驗證證書與任職的人有，
- * 示範資料裡就是承辦的執業人員。找不到同名的成員時取第一位（送簽前檢查會說明姓名沒有核對過）。
- */
-function partySignerOf<S extends { id: string; name: string }>(entity: { partySigners: readonly S[] }, practitioner: { name: string }): S | undefined {
-  return entity.partySigners.find((s) => s.name === practitioner.name) ?? entity.partySigners[0];
-}
-
 /** 執業人員席位：自家的執業主體與案件承辦人（找不到同名時取第一位）。經紀人席位由經紀業者自己指派，不在這裡。席位都已指派時不動。 */
 export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contractId: string, rec: CaseRec, at: Date): Promise<void> {
   const loaded = await s.inOrg((tx) => loadContractRoutingFacts(tx, contractId));
@@ -152,7 +144,7 @@ export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contract
     if (!entity) throw new FlowBlocked(`席位 ${seat.label} 沒有可選的執業主體`);
     const practitioner = entity.practitioners.find((p) => p.name === wanted) ?? entity.practitioners[0];
     if (!practitioner) throw new FlowBlocked(`席位 ${seat.label} 沒有可簽署的執業人員`);
-    assignments.push({ slot: seat.ruleId, entityId: entity.id, practitionerId: practitioner.id, partySignerId: seat.partyRole ? (partySignerOf(entity, practitioner)?.id ?? null) : null });
+    assignments.push({ slot: seat.ruleId, entityId: entity.id, practitionerId: practitioner.id, partySignerId: seat.partyRole ? (entity.partySigners[0]?.id ?? null) : null });
   }
   const stored = await s.inOrg((tx) => getAssignments(tx, contractId));
   if (assignments.every((a) => stored.some((x) => x.slot === a.slot))) return;

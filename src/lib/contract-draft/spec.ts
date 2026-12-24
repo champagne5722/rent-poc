@@ -1,5 +1,6 @@
 import { contractTypeDefinition, partyOf, partyFieldLabels } from '../contract-types';
 import { signatoryNameOf } from '../contract-types/signatory';
+import { OPERATOR_REPRESENTATIVE_LABEL } from '../contract-types/lease-family';
 import type { LettingMandateFields } from '../letting-mandate/types';
 import { LETTING_FEE_CAP_HINT, LETTING_MANDATE_FIELDS, lettingMandateIssues } from '../letting-mandate/fields';
 import { FEE_PAY_METHOD_LABELS, FEE_PERIOD_HINT, ITEMS_HINT, MANDATOR_CONTACT_STATUS, UNIT_RANGE_LABELS, UNIT_RANGE_NOTE_HINT } from '../labels/management-wizard-labels';
@@ -205,6 +206,11 @@ function leaseFamilySections(contract: Contract, lock: TenantLock | null | undef
     sections.push({ id: 'subtenant', title: '承租人聯絡資料', fields: [...(editable ? tenantFields(contract) : []), mailing] });
   } else if (editable) {
     sections.push({ id: 'tenant', title: '承租人', fields: tenantFields(contract) });
+  }
+  // 包租業的代表人姓名（#1287）：應記載事項要求記載，登錄沒有這筆資料，由業者填。公司名稱、統一編號與登記證字號由平台帶入，不在這裡
+  if (type === 'master_lease' || type === 'sublease') {
+    const side = type === 'sublease' ? 'partyA' : 'partyB';
+    sections.push({ id: 'operator', title: TERMS.masterLessor, fields: [field(['terms', side, 'representative'], OPERATOR_REPRESENTATIVE_LABEL, 'text', { match: [OPERATOR_REPRESENTATIVE_LABEL] })] });
   }
   // 立約日：範本 v4 一律要填；v5 起只有紙本要填，線上以租賃雙方完成電子簽署之日為簽約日，不顯示這一欄（#1315）
   if (type === 'master_lease' && usesConditionAnnex(contract.fields as never) && requiresContractDate(contract.fields as never, contract.signing_method ?? null)) {
@@ -581,7 +587,7 @@ function readoutsOf(contract: Contract, items: readonly MandateItem[] | null, lo
     const anchor = assigned.includes(role) ? PRACTITIONER_ANCHOR : undefined;
     const prefix = role === 'party_a' ? 'a' : 'b';
     const rows = [row(`${prefix}-name`, title, p.name, [names[0]], anchor), row(`${prefix}-email`, `${title} Email`, anchor && p.email.trim() !== '' ? '已由系統帶入' : p.email, [names[1]], anchor)];
-    // 執業主體那一方的名稱是公司的登記名稱，簽署的人另列（#1287）。簽署人姓名是核對過的姓名，沒有核對過時留空，送簽前檢查說明原因
+    // 執業主體那一方的名稱是公司的登記名稱，簽署的人另列（#1287）。簽署人姓名是所選簽署人帳號的顯示名稱
     const signatory = signatoryNameOf(contract, role);
     return signatory === undefined ? rows : [...rows, row(`${prefix}-signatory`, `${title}的簽署人`, signatory, [`${title}的簽署人`], anchor)];
   };

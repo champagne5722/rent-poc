@@ -75,12 +75,10 @@ const OWNERS: Record<string, string | null> = {
   owner_name_missing: null,
   owner_name_masked: null,
   owner_name_mismatch: null,
-  // 簽署人姓名沒有核對過（#1287）：訊息已寫明改選誰
-  party_signer_name_unverified: null,
 };
 
 /** 缺指派或指派對不上的原因：業者在草稿的執業人員簽章區重選就能補（#1282）。證書、任職等資格問題不在這裡。 */
-const ASSIGNMENT_CODES: readonly string[] = ['practitioner_not_assigned', 'entity_not_selected', 'practitioner_not_found', 'party_signer_not_assigned', 'party_signer_mismatch', 'party_signer_name_unverified'];
+const ASSIGNMENT_CODES: readonly string[] = ['practitioner_not_assigned', 'entity_not_selected', 'practitioner_not_found', 'party_signer_not_assigned', 'party_signer_mismatch'];
 
 export type BlockerLink = { href: string; label: string } | null;
 

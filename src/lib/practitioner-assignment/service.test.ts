@@ -4,7 +4,6 @@ import type { RoutingFacts } from '../signature-routing';
 import type { PractitionerAssignmentInput } from './seats';
 import {
   evaluateSend,
-  verifiedSignerName,
   loadPrintedPractitioners,
   loadPrintedPractitionersWithParties,
   loadSeatOptions,
@@ -120,53 +119,35 @@ describe('evaluateSend：由指派與登錄資料組出送簽前檢查的輸入'
       expect(await codes({ assignments: [{ ...ASSIGNMENT, partySignerId: 'ps-su' }] })).toContain('party_signer_mismatch');
     });
 
-    describe('簽署人姓名要有核對來源（#1287）', () => {
-      const without = (partyId: string): PracticeRegistryResolution => ({
-        available: true,
-        registry: {
-          ...seed.registry,
-          listPractitioners: async (entityId, query) => (await seed.registry.listPractitioners(entityId, query)).filter((p) => p.partyId !== partyId),
-        },
+    describe('當事人簽署人不要求持證（ADR-0018 決議 2，#1287 的法律查證）', () => {
+      // 李淑芬是北辰的成員，沒有任何證書
+      const LI = { ...FIELDS, landlordEmail: 'li.shufen@beichen.example.com', terms: { partyA: { entityName: COMPANY, signatoryName: '李淑芬' } } } as never;
+
+      it('沒有證書的組織成員當當事人簽署人：送簽前評估通過', async () => {
+        const result = await evaluateSend(input({ assignments: [{ ...ASSIGNMENT, partySignerId: 'ps-li' }], fields: LI }), seed);
+        expect(result.reasons).toEqual([]);
+        expect(result.ok).toBe(true);
       });
 
-      it('簽署人持有已驗證的證書與任職：姓名取自那筆紀錄，可送簽', async () => {
-        expect(await verifiedSignerName(seed.registry, (await seed.registry.getPartySigner('ps-wang'))!, 'master_lease')).toBe('王建國');
-        expect(await codes()).toEqual([]);
+      it('簽署人沒有證書時，專任管理人員席位的檢查照舊：沒有指派、證書失效、不是專任都被擋下', async () => {
+        const li = { ...ASSIGNMENT, partySignerId: 'ps-li' };
+        expect(await codes({ fields: LI, assignments: [] })).toEqual(['practitioner_not_assigned']);
+        expect(await codes({ fields: LI, assignments: [{ ...li, practitionerId: 'pr-zhou' }] })).toEqual(['credential_not_signable']);
+        expect(await codes({ fields: LI, assignments: [{ ...li, practitionerId: 'pr-wu' }] })).toEqual(expect.arrayContaining(['not_full_time']));
+        expect(await codes({ fields: LI, assignments: [{ ...li, practitionerId: 'pr-zhang' }] })).toContain('certificate_missing');
       });
 
-      it('簽署人沒有證書：姓名沒有核對過，被擋下並寫出簽署人與改選的方向', async () => {
-        const result = await evaluateSend(
-          input({ assignments: [{ ...ASSIGNMENT, partySignerId: 'ps-li' }], fields: { ...FIELDS, landlordEmail: 'li.shufen@beichen.example.com', terms: { partyA: { signatoryName: '李淑芬' } } } as never }),
-          seed,
-        );
-        expect(result.reasons.map((r) => r.code)).toEqual(['party_signer_name_unverified']);
-        expect(result.reasons[0].message).toContain('李淑芬');
-        expect(result.reasons[0].message).toContain('沒有核對過的姓名');
-        expect(result.reasons[0].message).toContain('持有已驗證證書與任職');
-      });
-
-      it('簽署人的證書已不可簽章（失效、任職結束）：姓名不再算核對過', async () => {
-        expect(await codes({}, without('party-ps-wang'))).toEqual(['party_signer_name_unverified']);
-      });
-
-      it('合約上的簽署人姓名不是核對過的姓名：被擋下，帳號的顯示名稱不算', async () => {
+      it('合約上的簽署人姓名與所選的簽署人不同：被擋下', async () => {
         expect(await codes({ fields: { ...FIELDS, terms: { partyA: { entityName: COMPANY, signatoryName: '王大明' } } } as never })).toEqual(['party_signer_mismatch']);
       });
 
-      it('簽署人姓名是空字串（存指派時沒有核對過）：被擋下', async () => {
+      it('簽署人姓名是空字串：被擋下', async () => {
         expect(await codes({ fields: { ...FIELDS, terms: { partyA: { entityName: COMPANY, signatoryName: '' } } } as never })).toEqual(['party_signer_mismatch']);
       });
 
-      it('當事人名稱是公司的登記名稱，不必等於簽署人的名字', async () => {
+      it('當事人名稱是公司的登記名稱，不必等於簽署人的名字；簽署人與執業人員各自一個席位', async () => {
         const result = await evaluateSend(input(), seed);
         expect(result.reasons).toEqual([]);
-        expect(FIELDS.landlordName).not.toBe('王建國');
-      });
-
-      it('送簽時簽署的人是簽署人，不是公司：簽署序列的姓名取簽署人姓名', async () => {
-        const result = await evaluateSend(input(), seed);
-        expect(result.ok).toBe(true);
-        // 簽署人與執業人員是不同的人，兩個席位各自簽署
         expect(Object.keys(result.identities)).toHaveLength(2);
       });
     });

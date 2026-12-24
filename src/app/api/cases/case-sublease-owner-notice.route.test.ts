@@ -101,7 +101,7 @@ interface Done {
 }
 
 /** 包租案件簽完，業者建轉租案件並填欄位，送簽（案件進 signing）。還沒簽完。 */
-async function subleaseSent(options: { legacyMaster?: boolean; ownerParty?: string } = {}): Promise<Done> {
+async function subleaseSent(options: { legacyMaster?: boolean; ownerParty?: string; legacyContract?: boolean } = {}): Promise<Done> {
   const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: options.ownerParty ?? OWNER_PARTY });
   let masterCaseId: string;
   if (options.legacyMaster) {
@@ -123,6 +123,8 @@ async function subleaseSent(options: { legacyMaster?: boolean; ownerParty?: stri
   expect(sub.status).toBe(201);
   const data = (await json(sub)).data;
   expect((await putContract(req('PUT', { fields: SUBLEASE_FIELDS }), ctx(data.id))).status).toBe(200);
+  // 送簽過的轉租合約有業者的簽署人姓名（指派簽署人時帶入，#1287）。這裡不走指派，直接寫入；legacyContract 是 #1287 之前送簽、沒有這個欄位的合約
+  if (!options.legacyContract) await asOwnerOf(`UPDATE org.contracts SET fields = jsonb_set(fields, '{terms,partyA,signatoryName}', '"王建國"') WHERE id = $1`, [data.id]);
   await inPractice(async (tx) => onContractSentForCase(tx, (await getContract(tx, data.id))!));
   return { propertyId: g.propertyId, masterCaseId, subleaseId: data.id, subleaseCaseId: data.case_id };
 }
@@ -179,6 +181,13 @@ describe('轉租合約簽完：自動排入通知屋主的 email（決定 5、6�
     expect(email.from_name).toBe('測試管理公司');
     const outbox = await rows<{ action: string; status: string }>(`SELECT action, status FROM org.outbox WHERE action = 'send_email'`);
     expect(outbox).toEqual([{ action: 'send_email', status: 'pending' }]);
+  });
+
+  it('#1287 之前送簽的合約（沒有簽署人姓名）：寄件名義沿用組織名稱，和改版前相同', async () => {
+    const s = await subleaseSent({ legacyContract: true });
+    await complete(s);
+    const [email] = await rows<{ from_name: string }>('SELECT from_name FROM org.notification_emails');
+    expect(email.from_name).toBe('A 組織');
   });
 
   it('呼叫端沒有任何入口能指定收件人：兩位不同屋主的案件，各自的通知只寄給自己的屋主', async () => {

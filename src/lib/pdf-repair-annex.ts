@@ -8,7 +8,7 @@ import { renderRepairAnnex, repairAnnexFromScopeNote } from './master-lease-anne
 import type { Writer } from './pdf';
 import { BODY_SIZE, REPAIR_ANNEX_CELL_SIZE, REPAIR_ANNEX_COLUMN_WIDTHS } from './pdf-layout';
 import { drawLessorLetter } from './pdf-lessor-letter';
-import { legalPartyName } from './contract-types/signatory';
+import { printedPartyName } from './contract-types/signatory';
 import type { MasterLeaseContractFields } from './types';
 
 /** 畫附件三。回傳出租人簽署欄所在的頁（0-based）。 */
@@ -16,7 +16,7 @@ export function drawRepairAnnex(w: Writer, fields: MasterLeaseContractFields, si
   const annex = fields.repairAnnex ?? repairAnnexFromScopeNote(resolveLeaseFamilyTerms(fields.terms).repairScopeNote);
   const doc = renderRepairAnnex(annex, {
     lessorName: fields.landlordName,
-    operatorName: legalPartyName({ contract_type: 'master_lease', fields }, 'party_b'),
+    operatorName: printedPartyName({ contract_type: 'master_lease', fields }, 'party_b'),
     contractDate: fields.contractDate ?? null,
     contractDatePrint: contractDatePrintOf(fields, signingMethod),
   });

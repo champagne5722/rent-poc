@@ -39,8 +39,6 @@ export interface LiveWorld {
   xinghe: LiveEntity;
   /** 北辰的專任管理人員 */
   chen: { employmentId: string; certificateNo: string };
-  /** 北辰的負責人，持經紀人證書：當事人簽署人的姓名有核對來源（#1287） */
-  wang: { employmentId: string };
   lin: { employmentId: string };
   wu: { employmentId: string };
   zhou: { employmentId: string };
@@ -172,14 +170,11 @@ export async function setupLiveKit(): Promise<LiveKit> {
   const rhm = 'rental_housing_manager';
   const p = beichen.people;
   const chenEmployment = await credential(p.chen, beichen.entityId, { kind: rhm, serial: '1234567', certState: 'verified', validUntil: '2029-12-31', employmentState: 'verified' });
-  // 王建國是北辰的負責人，持已驗證的不動產經紀人證書與任職：他當當事人簽署人時，姓名有核對來源（#1287）。李淑芬沒有證書，姓名沒有核對過
-  const wangEmployment = await credential(p.wang, beichen.entityId, { kind: 'real_estate_broker', serial: '2000005', certState: 'verified', validUntil: '2029-12-31', employmentState: 'verified' });
   const world: LiveWorld = {
     beichen,
     yunding,
     xinghe,
     chen: { employmentId: chenEmployment, certificateNo: '112年內授營字第1234567號' },
-    wang: { employmentId: wangEmployment },
     // 證書 3 個月後期滿：在換證窗口內，仍可簽章
     lin: { employmentId: await credential(p.lin, beichen.entityId, { kind: rhm, serial: '2000001', certState: 'verified', validUntil: '2027-02-09', employmentState: 'verified' }) },
     // 任職還在待驗證：不是專任，也不可簽章

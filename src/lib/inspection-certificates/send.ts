@@ -206,7 +206,7 @@ function seatContext(facts: CertificateSendFacts, plan: SignaturePlan): SeatCont
   const { contract, kase, lessees } = facts;
   const [primary, ...coLessees] = lessees;
   // 乙方不是執業主體時，乙方是案件目前有效的承租人（點交由他們確認，也由他們簽署）。
-  // 乙方是執業主體（包租案件的包租業）時，乙方取自合約，因為當事人簽署人已經在合約核對過
+  // 乙方是執業主體（包租案件的包租業）時，乙方取自合約：合約送簽前已比對過當事人簽署人與合約欄位一致
   const fields = entityPartyRoleOf(plan) === 'party_b' ? contract.fields : withParty(contract, 'party_b', { name: primary.name, email: primary.email });
   const partyBSeat = plan.seats.find((s) => s.role === 'party_b')!;
   return {

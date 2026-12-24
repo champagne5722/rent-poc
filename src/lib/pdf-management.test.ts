@@ -178,7 +178,7 @@ describe('委託管理契約書 PDF：當事人名稱與簽署人（#1287）', (
     expect(sign).not.toContain('簽署人：');
   });
 
-  it('簽署人姓名是空字串（沒有核對過）時不印簽署人那一段', async () => {
+  it('簽署人姓名是空字串時不印簽署人那一段', async () => {
     const pages = await render({ ...FIELDS, mandatary: { entityName: '北辰租賃住宅管理股份有限公司', signatoryName: '' } });
     expect(textOf(pages[1])).not.toContain('簽署人：');
   });

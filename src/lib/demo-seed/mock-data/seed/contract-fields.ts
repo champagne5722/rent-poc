@@ -36,6 +36,16 @@ const filledStatusAnnex = () => {
   return { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const, note: '' })) };
 };
 
+/** 示範資料的業者代表人姓名。登錄沒有代表人，由業者填（#1287）。 */
+const DEMO_REPRESENTATIVE = '示範負責人';
+
+type Terms = Record<string, unknown> & { partyA?: Record<string, unknown>; partyB?: Record<string, unknown> };
+
+async function currentTerms(s: SeedSigning, contractId: string): Promise<Terms> {
+  const current = await s.inOrg((tx) => getContract(tx, contractId));
+  return ((current?.fields as { terms?: Terms } | undefined)?.terms ?? {}) as Terms;
+}
+
 export async function leasePatch(ctx: SeedCtx, rec: LeaseCase | SubleaseCase, s?: SeedSigning, contractId?: string): Promise<Record<string, unknown>> {
   const tenantCode = rec.kind === 'lease' ? rec.lessee : rec.sublessee;
   const tenant = tenantCode ? ctx.data.tenants.find((t) => t.code === tenantCode) : undefined;
@@ -53,11 +63,10 @@ export async function leasePatch(ctx: SeedCtx, rec: LeaseCase | SubleaseCase, s?
   }
   // 轉租合約必附現況確認附件（ADR-0030 決議 6）：示範資料每項填「正常」
   if (rec.kind === 'sublease') patch.statusAnnex = filledStatusAnnex();
-  // 轉租合約必填次承租人通訊地址：示範值。條款的其他內容照草稿保留
+  // 轉租合約必填次承租人通訊地址與包租業代表人姓名（#1287）：示範值。條款的其他內容照草稿保留
   if (rec.kind === 'sublease' && s && contractId) {
-    const current = await s.inOrg((tx) => getContract(tx, contractId));
-    const terms = ((current?.fields as { terms?: { partyB?: Record<string, unknown> } & Record<string, unknown> } | undefined)?.terms ?? {}) as { partyB?: Record<string, unknown> } & Record<string, unknown>;
-    patch.terms = { ...terms, partyB: { ...(terms.partyB ?? {}), mailingAddress: DEMO_ADDRESS } };
+    const terms = await currentTerms(s, contractId);
+    patch.terms = { ...terms, partyA: { ...(terms.partyA ?? {}), representative: DEMO_REPRESENTATIVE }, partyB: { ...(terms.partyB ?? {}), mailingAddress: DEMO_ADDRESS } };
   }
   return patch;
 }
@@ -115,9 +124,12 @@ function lettingPatch(rec: LettingMandateCase): Record<string, unknown> {
   };
 }
 
-async function masterLeasePatch(ctx: SeedCtx, rec: MasterLeaseCase): Promise<Record<string, unknown>> {
+async function masterLeasePatch(ctx: SeedCtx, rec: MasterLeaseCase, s: SeedSigning, contractId: string): Promise<Record<string, unknown>> {
   const plan = planOf(ctx, rec);
+  const terms = await currentTerms(s, contractId);
   return {
+    // 包租業（乙方）的代表人姓名必填（#1287）。條款的其他內容照草稿保留
+    terms: { ...terms, partyB: { ...(terms.partyB ?? {}), representative: DEMO_REPRESENTATIVE } },
     rent: rec.masterRent,
     deposit: rec.agreedDeposit ?? rec.masterRent * 2,
     startDate: rec.termStart,
@@ -139,7 +151,7 @@ export async function upstreamPatch(ctx: SeedCtx, rec: CaseRec, s: SeedSigning, 
     case 'letting_mandate':
       return lettingPatch(rec);
     case 'master_lease':
-      return masterLeasePatch(ctx, rec);
+      return masterLeasePatch(ctx, rec, s, contractId);
     default:
       return {};
   }

@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createContract, getContract } from '@/lib/contracts';
+import { createContract, getContract, setReviewDelivery } from '@/lib/contracts';
 import { withTx } from '@/lib/pg/database';
+import type { OrgTx } from '@/lib/pg/with-tx';
 import { actAsContext, TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { createLivePracticeRegistry, registerLivePracticeRegistry, requestOrgRunner } from '@/lib/practice-registry';
@@ -10,6 +11,9 @@ import { ensureTestCase } from '@/lib/practitioner-assignment/case-seat-test-kit
 import { getAssignments } from '@/lib/practitioner-assignment/repository';
 import { NOT_OWN_ASSIGNMENT, NOT_OWN_PARTY_SIGNER, NOT_OWN_PRACTITIONER } from '@/lib/practitioner-assignment/service';
 import type { ContractFields } from '@/lib/types';
+import { contractAsSent } from '@/lib/contracts/send-check';
+import { taipeiDateOf } from '@/lib/review-period';
+import { POST as recordDelivery } from '../review-delivery/route';
 import { GET, PUT } from './route';
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -178,7 +182,7 @@ describe('PUT：自家組織指派成功，簽署人與 email 由伺服端補進
     await live.owner(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin') ON CONFLICT DO NOTHING`, [newUlid(), beichen().orgId, TEST_USER_ID]);
   });
 
-  it('甲方（業者）的名稱是公司的登記名稱，簽署人姓名是核對過的姓名，Email 是所選簽署人的，回應沒有 email', async () => {
+  it('甲方（業者）的名稱是公司的登記名稱，簽署人姓名是所選簽署人帳號的顯示名稱，Email 是所選簽署人的，回應沒有 email', async () => {
     actAsOrg(beichen().orgId, 'practice');
     const id = await draftIn(beichen().orgId);
     const res = await put(id, [assignment({})]);
@@ -192,18 +196,34 @@ describe('PUT：自家組織指派成功，簽署人與 email 由伺服端補進
     });
   });
 
-  it('簽署人沒有證書：簽署人姓名是空字串，不取帳號的顯示名稱，送簽前評估擋下並說明', async () => {
+  it('簽署人沒有證書：照樣能當當事人簽署人，送簽前評估沒有簽署人的原因（ADR-0018 決議 2）', async () => {
     actAsOrg(beichen().orgId, 'practice');
     const id = await draftIn(beichen().orgId);
     expect((await put(id, [assignment({ partySignerId: beichen().people.li.membershipId })])).status).toBe(200);
     const contract = await withTx({ kind: 'org', orgId: beichen().orgId }, (tx) => getContract(tx, id));
     const fields = contract?.fields as unknown as { landlordName: string; landlordEmail: string; terms: { partyA: { signatoryName: string } } };
-    expect(fields.terms.partyA.signatoryName).toBe('');
+    expect(fields.terms.partyA.signatoryName).toBe('李淑芬');
     expect(fields.landlordName).toBe('北辰租賃住宅管理股份有限公司');
     expect(fields.landlordEmail).toBe(beichen().people.li.email);
-    const body = (await (await get(id)).json()) as { data: { evaluation: { reasons: Array<{ code: string; message: string }> } } };
-    const reason = body.data.evaluation.reasons.find((r) => r.code === 'party_signer_name_unverified');
-    expect(reason?.message).toContain('李淑芬');
+    const body = (await (await get(id)).json()) as { data: { evaluation: { reasons: Array<{ code: string }> } } };
+    expect(body.data.evaluation.reasons.map((r) => r.code).filter((c) => c.startsWith('party_signer'))).toEqual([]);
+  });
+
+  it('印出的簽署人姓名來源：帳號的顯示名稱。持證的人也一樣，執業人員的姓名同樣取自帳號（審查的必改 1）', async () => {
+    actAsOrg(beichen().orgId, 'practice');
+    const chen = beichen().people.chen;
+    await live.owner(`UPDATE control.parties SET display_name = '陳怡君（帳號改名）' WHERE id = $1`, [chen.partyId]);
+    try {
+      const id = await draftIn(beichen().orgId);
+      expect((await put(id, [assignment({ partySignerId: chen.membershipId })])).status).toBe(200);
+      const contract = await withTx({ kind: 'org', orgId: beichen().orgId }, (tx) => getContract(tx, id));
+      const fields = contract?.fields as unknown as { terms: { partyA: { signatoryName: string }; manager: { name: string } } };
+      // 陳怡君持有已驗證的管理人員證書與任職；改了帳號的顯示名稱，簽署人姓名與執業人員姓名都跟著變
+      expect(fields.terms.partyA.signatoryName).toBe('陳怡君（帳號改名）');
+      expect(fields.terms.manager.name).toBe('陳怡君（帳號改名）');
+    } finally {
+      await live.owner(`UPDATE control.parties SET display_name = $2 WHERE id = $1`, [chen.partyId, chen.name]);
+    }
   });
 
   it('送簽前評估通過：合約欄位與所選的人一致', async () => {
@@ -212,7 +232,54 @@ describe('PUT：自家組織指派成功，簽署人與 email 由伺服端補進
     await put(id, [assignment({})]);
     const body = (await (await get(id)).json()) as { data: { evaluation: { reasons: Array<{ code: string }> } } };
     expect(body.data.evaluation.reasons.map((r) => r.code)).not.toContain('party_signer_mismatch');
-    expect(body.data.evaluation.reasons.map((r) => r.code)).not.toContain('party_signer_name_unverified');
     expect(body.data.evaluation.reasons.map((r) => r.code)).not.toContain('practitioner_not_found');
   });
+
+  // #1287 之前存的草稿：業者那一方的欄位是簽署人的名字，沒有簽署人姓名。送簽前帶入公司名稱會改變內容，觸發器清空交付日（0450）
+
+  const inBeichen = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: beichen().orgId, partyId: TEST_PARTY_ID }, fn);
+  const makeOld = async (id: string) => {
+    const updated = await inBeichen((tx) =>
+      tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields #- '{terms,partyA,signatoryName}', '{landlordName}', '"王建國"') WHERE id = $1`, [id]),
+    );
+    expect(updated.rowCount).toBe(1);
+    const old = (await inBeichen((tx) => getContract(tx, id)))!.fields as unknown as { landlordName: string; terms: { partyA: Record<string, unknown> } };
+    expect(old.landlordName).toBe('王建國');
+    expect(old.terms.partyA.signatoryName).toBeUndefined();
+  };
+  const deliver = (id: string, on: string) =>
+    recordDelivery(new NextRequest('http://localhost/api/contracts/x/review-delivery', { method: 'POST', body: JSON.stringify({ delivered_on: on }) }), ctx(id));
+
+  it('舊草稿記錄交付日：記錄前先帶入公司名稱與簽署人姓名，交付的就是送出的內容，送簽前不再要求重新交付（審查的必改 4）', async () => {
+    actAsOrg(beichen().orgId, 'practice');
+    const id = await draftIn(beichen().orgId);
+    await put(id, [assignment({})]);
+    await makeOld(id);
+    const today = taipeiDateOf(new Date());
+    expect((await deliver(id, today)).status).toBe(200);
+    const contract = (await inBeichen((tx) => getContract(tx, id)))!;
+    expect(contract.fields).toMatchObject({ landlordName: '北辰租賃住宅管理股份有限公司', terms: { partyA: { signatoryName: '王建國' } } });
+    expect(contract.review_delivered_on).toBe(today);
+    expect((await inBeichen((tx) => contractAsSent(tx, contract))).review_delivered_on).toBe(today);
+  });
+
+  it('舊草稿已記錄過交付日：送簽前的唯讀檢查先算出交付日會被清空、要重新交付，資料庫不動', async () => {
+    actAsOrg(beichen().orgId, 'practice');
+    const id = await draftIn(beichen().orgId);
+    await put(id, [assignment({})]);
+    await makeOld(id);
+    const today = taipeiDateOf(new Date());
+    await inBeichen((tx) => setReviewDelivery(tx, id, today));
+    expect((await inBeichen((tx) => getContract(tx, id)))!.review_delivered_on).toBe(today);
+    // 送簽前檢查的畫面與 API 都先經 contractAsSent：帶入之後內容有變，交付日在記憶體裡清空，檢查就列出「要重新交付」
+    const stored = (await inBeichen((tx) => getContract(tx, id)))!;
+    const asSent = await inBeichen((tx) => contractAsSent(tx, stored));
+    expect(asSent.review_delivered_on).toBeNull();
+    expect(asSent.fields).toMatchObject({ landlordName: '北辰租賃住宅管理股份有限公司', terms: { partyA: { signatoryName: '王建國' } } });
+    const after = (await inBeichen((tx) => getContract(tx, id)))!;
+    expect(after.review_delivered_on).toBe(today);
+    expect(after.fields).toMatchObject({ landlordName: '王建國' });
+  });
+
+
 });
