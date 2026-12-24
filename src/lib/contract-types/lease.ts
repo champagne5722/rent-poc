@@ -66,6 +66,8 @@ export function leaseMissingFieldsForSend(f: LeaseContractFields): string[] {
   if (!f.tenantName.trim()) missing.push(PARTY_FIELD_LABELS.party_b[0]);
   if (!EMAIL_PATTERN.test(f.tenantEmail)) missing.push(PARTY_FIELD_LABELS.party_b[1]);
   if (!f.startDate || !f.endDate) missing.push('租期起迄');
+  // 迄日早於起日（#1475）：續約草稿存檔時起日會被改回上一份迄日的次日，送出的迄日可能因此早於起日。標籤和第②步的檢核相同
+  else if (f.endDate < f.startDate) missing.push('租期迄日（不得早於起日）');
   if (f.rent == null) missing.push('租金');
   return [...missing, ...leaseNoticeMissing(f), ...statusAnnexMissing(f)];
 }

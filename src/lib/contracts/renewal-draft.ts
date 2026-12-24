@@ -126,6 +126,63 @@ export function renewalStartLocked(savedOn: string, sourceTermEnd: string | null
 }
 
 /**
+ * 續約起租日的兩項假設，只寫在這一處（#1475）。程式庫其他地方不得另寫這兩條規則的值。
+ */
+export const RENEWAL_ASSUMPTIONS = {
+  /** 假設，待使用者確認（協調者 2026-12-24 先定）：到期後補簽時，起租日最多選到送簽後幾日：送簽當天加這個日數是最後一天。 */
+  lateStartMaxDaysAfterSend: 31,
+  /** 假設，待使用者確認（協調者 2026-12-24 先定）：簽署中而起租日已經過了，只提醒，不擋簽署，不自動撤回。 */
+  startPassedWhileSigning: 'remind_only',
+} as const satisfies { lateStartMaxDaysAfterSend: number; startPassedWhileSigning: 'remind_only' };
+
+export type RenewalStartIssueCode = 'renewal_term_overlaps' | 'renewal_term_gap' | 'renewal_start_too_late';
+
+/** 起日不合規則時的原因碼，與允許的起日範圍（earliest 到 latest，都含當日）。 */
+export interface RenewalStartIssue {
+  code: RenewalStartIssueCode;
+  earliest: string;
+  latest: string;
+}
+
+/**
+ * 送簽前檢查續約的起日（#1471「定案：續約的起租日」與補充留言）。sendDay 是送簽當天（台灣日期，資料庫的現在換算）。
+ * - 起日不晚於來源案件的迄日：renewal_term_overlaps。
+ * - 送簽當天不晚於迄日（到期前簽）：起日必須是迄日的次日，晚於時 renewal_term_gap。判斷用起日鎖的同一個函式 renewalStartLocked。
+ * - 送簽當天已超過迄日（到期後補簽）：起日得在迄日的次日到送簽後 RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend 日之間，超過時 renewal_start_too_late。
+ * 起日沒填或格式不對、來源案件沒有迄日時回 null：缺漏由必填檢查擋下。rules 只給測試換設定值用，呼叫端不傳。
+ */
+export function renewalStartIssue(
+  input: { startDate: string; sourceTermEnd: string | null; sendDay: string },
+  rules: { lateStartMaxDaysAfterSend: number } = RENEWAL_ASSUMPTIONS,
+): RenewalStartIssue | null {
+  const { startDate, sourceTermEnd, sendDay } = input;
+  if (!sourceTermEnd || !parseDate(sourceTermEnd) || !parseDate(startDate)) return null;
+  const earliest = addDays(sourceTermEnd, 1);
+  const locked = renewalStartLocked(sendDay, sourceTermEnd);
+  const latest = locked ?? addDays(sendDay, rules.lateStartMaxDaysAfterSend);
+  if (startDate <= sourceTermEnd) return { code: 'renewal_term_overlaps', earliest, latest };
+  if (startDate > latest) return { code: locked ? 'renewal_term_gap' : 'renewal_start_too_late', earliest, latest };
+  return null;
+}
+
+/**
+ * 來源契約照舊條件延續到哪一天：新契約起日的前一日（民法第 451 條）。到期前簽的續約就是來源案件的迄日。
+ * 起日沒填、格式不對、不晚於來源案件的迄日，或來源案件沒有迄日時回 null。
+ */
+export function renewalSourceContinuesUntil(startDate: string, sourceTermEnd: string | null): string | null {
+  if (!sourceTermEnd || !parseDate(sourceTermEnd) || !parseDate(startDate) || startDate <= sourceTermEnd) return null;
+  return addDays(startDate, -1);
+}
+
+/**
+ * 簽署中而起租日已經過了（今天晚於起日；起日當天不算過）。結果只用來提醒，處理方式見 RENEWAL_ASSUMPTIONS.startPassedWhileSigning：
+ * 不擋簽署，系統不自動撤回。
+ */
+export function renewalStartPassedWhileSigning(input: { signing: boolean; startDate: string; today: string }): boolean {
+  return input.signing && parseDate(input.startDate) !== null && input.today > input.startDate;
+}
+
+/**
  * 續約草稿的欄位：`base` 是現行範本的新草稿（已帶入平台的欄位），`previous` 是上一份契約帶入承租人規則之後的欄位。
  * 上一份的值蓋上新草稿，不帶入的鍵（RENEWAL_NOT_CARRIED_KEYS）留新草稿的值。上一份沒有的新欄位，維持新草稿的預設值。
  * 選用條款：上一份勾了哪幾條就勾哪幾條，條文與範本版本取平台最新的（平台已下架的條款原樣保留）。

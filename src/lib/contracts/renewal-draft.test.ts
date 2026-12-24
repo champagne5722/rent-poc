@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OPTIONAL_CLAUSES } from '../clause-library';
 import type { LeaseContractFields } from '../types';
-import { carryOverRenewalFields, renewalDefaultTerm, renewalStartLocked, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
+import { carryOverRenewalFields, renewalDefaultTerm, RENEWAL_ASSUMPTIONS, renewalSourceContinuesUntil, renewalStartIssue, renewalStartLocked, renewalStartPassedWhileSigning, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
 
 // 續約草稿帶入上一份契約（#1474）的純函式。資料庫與 route 的行為在 src/app/api/cases/case-renewal-carry-over.route.test.ts。
 
@@ -102,6 +102,63 @@ const base: LeaseContractFields = {
   rightsScope: { kind: 'whole' },
   newOnlyField: '新範本才有',
 } as unknown as LeaseContractFields;
+
+describe('renewalStartIssue：送簽前檢查續約的起日（#1475）', () => {
+  const termEnd = '2026-12-31';
+  const issue = (startDate: string, sendDay: string, rules?: { lateStartMaxDaysAfterSend: number }) => renewalStartIssue({ startDate, sourceTermEnd: termEnd, sendDay }, rules)?.code ?? null;
+
+  it.each([
+    ['起日早於迄日', '2026-12-01', '2026-12-10', 'renewal_term_overlaps'],
+    ['起日等於迄日', '2026-12-31', '2026-12-10', 'renewal_term_overlaps'],
+    ['到期後送簽，起日仍等於迄日', '2026-12-31', '2027-01-05', 'renewal_term_overlaps'],
+    ['到期前送簽，起日是迄日的次日', '2027-01-01', '2026-12-10', null],
+    ['迄日當天送簽算到期前，起日是次日', '2027-01-01', '2026-12-31', null],
+    ['到期前送簽，起日晚於迄日的次日', '2027-01-02', '2026-12-10', 'renewal_term_gap'],
+    ['迄日當天送簽，起日晚於次日', '2027-02-01', '2026-12-31', 'renewal_term_gap'],
+    ['到期後送簽，起日是迄日的次日', '2027-01-01', '2027-03-10', null],
+    ['到期後送簽，起日是送簽後第 31 日', '2027-02-10', '2027-01-10', null],
+    ['到期後送簽，起日是送簽後第 32 日', '2027-02-11', '2027-01-10', 'renewal_start_too_late'],
+  ])('%s：起日 %s、送簽 %s → %s', (_name, startDate, sendDay, code) => {
+    expect(issue(startDate, sendDay)).toBe(code);
+  });
+
+  it('上限只寫在 RENEWAL_ASSUMPTIONS 一處：改設定值，檢查的結果跟著變', () => {
+    expect(RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend).toBe(31);
+    expect(issue('2027-01-20', '2027-01-10')).toBeNull();
+    expect(issue('2027-01-20', '2027-01-10', { ...RENEWAL_ASSUMPTIONS, lateStartMaxDaysAfterSend: 5 })).toBe('renewal_start_too_late');
+    expect(issue('2027-02-20', '2027-01-10', { ...RENEWAL_ASSUMPTIONS, lateStartMaxDaysAfterSend: 60 })).toBeNull();
+  });
+
+  it('擋下時帶允許的範圍，畫面用來說明', () => {
+    expect(renewalStartIssue({ startDate: '2027-02-11', sourceTermEnd: termEnd, sendDay: '2027-01-10' })).toEqual({ code: 'renewal_start_too_late', earliest: '2027-01-01', latest: '2027-02-10' });
+    expect(renewalStartIssue({ startDate: '2027-01-02', sourceTermEnd: termEnd, sendDay: '2026-12-10' })).toEqual({ code: 'renewal_term_gap', earliest: '2027-01-01', latest: '2027-01-01' });
+    expect(renewalStartIssue({ startDate: '2026-12-31', sourceTermEnd: termEnd, sendDay: '2026-12-10' })).toEqual({ code: 'renewal_term_overlaps', earliest: '2027-01-01', latest: '2027-01-01' });
+  });
+
+  it('起日沒填或格式不對、來源案件沒有迄日：不判（缺漏由必填檢查擋下）', () => {
+    expect(issue('', '2026-12-10')).toBeNull();
+    expect(issue('2027-13-01', '2026-12-10')).toBeNull();
+    expect(renewalStartIssue({ startDate: '2027-01-01', sourceTermEnd: null, sendDay: '2026-12-10' })).toBeNull();
+  });
+});
+
+describe('renewalSourceContinuesUntil 與 renewalStartPassedWhileSigning（#1475）', () => {
+  it('來源契約照舊條件延續到新契約起日的前一日；起日沒填或不晚於迄日時是 null', () => {
+    expect(renewalSourceContinuesUntil('2027-01-01', '2026-12-31')).toBe('2026-12-31');
+    expect(renewalSourceContinuesUntil('2027-02-15', '2026-12-31')).toBe('2027-02-14');
+    expect(renewalSourceContinuesUntil('', '2026-12-31')).toBeNull();
+    expect(renewalSourceContinuesUntil('2026-12-31', '2026-12-31')).toBeNull();
+    expect(renewalSourceContinuesUntil('2027-01-01', null)).toBeNull();
+  });
+
+  it('簽署中而起租日已經過了才提醒：起租日當天還不算過', () => {
+    expect(RENEWAL_ASSUMPTIONS.startPassedWhileSigning).toBe('remind_only');
+    expect(renewalStartPassedWhileSigning({ signing: true, startDate: '2027-01-01', today: '2027-01-02' })).toBe(true);
+    expect(renewalStartPassedWhileSigning({ signing: true, startDate: '2027-01-01', today: '2027-01-01' })).toBe(false);
+    expect(renewalStartPassedWhileSigning({ signing: false, startDate: '2027-01-01', today: '2027-01-02' })).toBe(false);
+    expect(renewalStartPassedWhileSigning({ signing: true, startDate: '', today: '2027-01-02' })).toBe(false);
+  });
+});
 
 describe('carryOverRenewalFields：以新草稿為底，蓋上上一份的值', () => {
   it('上一份的起迄日算不出來時，租期留新草稿的值', () => {
