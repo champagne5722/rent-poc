@@ -21,7 +21,7 @@ import { checkThenSend } from './send-check-test-kit';
 
 // 審閱期（MIL-242 資料段）：業者記錄交付契約全文的日期，滿三個曆日才能線上送簽。
 // 閘門：送簽前的檢查（prepareContractSend，預覽共用）與合約訂閱者的 beforeSend（最後防線）。
-// 邊界用假時鐘：只假冒 Date，不動計時器，PGlite 照常運作。資料庫自己的 now() 不受影響，所以交付日一律用「現在的台北日期」。
+// 邊界用假時鐘：只假冒 Date，不動計時器，PGlite 照常運作。資料庫的現在（control.clock_now()）也跟著撥（#1474 的測試結果），交付日一律用「現在的台北日期」。
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');

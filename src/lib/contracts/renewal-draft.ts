@@ -12,7 +12,11 @@ import { fieldsForCopy } from './tenant-email';
 // 日期一律是 YYYY-MM-DD 字串（台灣日期），用 UTC 計算，不依賴執行環境的時區。
 
 /**
- * 不從上一份契約帶入的欄位。它們由平台在建立草稿時重新帶入，或續約自己決定：
+ * 續約時每一個鍵取哪一份的值，這張表是唯一的正本（#1475 第 8 項）。new_draft：取新草稿的值；previous：取上一份契約的值。
+ * 新草稿多了一個鍵時，必須在這裡分類：case-renewal-carry-over.route.test.ts 用正式的建立路徑取新草稿的全部鍵，沒有分類的鍵讓測試失敗。
+ * 只存在於上一份契約、這張表沒有的鍵照帶（例如範本不認得的鍵）。
+ *
+ * new_draft 的鍵由平台在建立草稿時重新帶入，或續約自己決定：
  * - 出租人的核對姓名與 Email、房子的標示（名稱、地址、類型、坪數）、權利範圍、設備附件、分流條件、範本版本：取新草稿的值。
  *   房子的標示記在不動產上，契約從不動產帶入，不取上一份契約的值（使用者 2026-12-24 16:08 UTC）。
  * - 登記標示（premises）：由 withPremisesMark 從物件帶入（#1481）。物件現在沒有登記標示時，新草稿沒有這個鍵，續約草稿也沒有，不帶上一份的舊值。
@@ -20,26 +24,38 @@ import { fieldsForCopy } from './tenant-email';
  * - 租期起迄日：由 renewalDefaultTerm 算。
  * - 審閱交付日（四種寫法，同 review-period.ts）：新契約要重新交付審閱。簽署紀錄與已簽檔案不在 fields 裡。
  * - 現況確認附件：只有轉租案件的租賃契約用，續約的是屋主自租。
+ * previous 的鍵是雙方約定的條件與承租人：承租人的姓名與 Email、聯絡資料、租金、押金、繳款日、特約、公告要雙方選的項目。
  */
-export const RENEWAL_NOT_CARRIED_KEYS: readonly string[] = [
-  'landlordName',
-  'landlordEmail',
-  'propertyName',
-  'propertyAddress',
-  'propertyType',
-  'propertySize',
-  'premises',
-  'rightsScope',
-  'equipmentAnnex',
-  'routing',
-  'statusAnnex',
-  'templateId',
-  'templateVersion',
-  'clauses',
-  'startDate',
-  'endDate',
-  ...REVIEW_DELIVERY_FIELD_KEYS,
-];
+export const RENEWAL_KEY_SOURCE: Readonly<Record<string, 'new_draft' | 'previous'>> = {
+  landlordName: 'new_draft',
+  landlordEmail: 'new_draft',
+  propertyName: 'new_draft',
+  propertyAddress: 'new_draft',
+  propertyType: 'new_draft',
+  propertySize: 'new_draft',
+  premises: 'new_draft',
+  rightsScope: 'new_draft',
+  equipmentAnnex: 'new_draft',
+  routing: 'new_draft',
+  statusAnnex: 'new_draft',
+  templateId: 'new_draft',
+  templateVersion: 'new_draft',
+  clauses: 'new_draft',
+  startDate: 'new_draft',
+  endDate: 'new_draft',
+  ...Object.fromEntries(REVIEW_DELIVERY_FIELD_KEYS.map((key) => [key, 'new_draft' as const])),
+  tenantName: 'previous',
+  tenantEmail: 'previous',
+  partyB: 'previous',
+  rent: 'previous',
+  deposit: 'previous',
+  payDay: 'previous',
+  extra: 'previous',
+  leaseTerms: 'previous',
+};
+
+/** 不從上一份契約帶入的鍵：RENEWAL_KEY_SOURCE 裡取新草稿的那些。 */
+export const RENEWAL_NOT_CARRIED_KEYS: readonly string[] = Object.keys(RENEWAL_KEY_SOURCE).filter((key) => RENEWAL_KEY_SOURCE[key] === 'new_draft');
 
 const formatDate = (date: Date): string => date.toISOString().slice(0, 10);
 
