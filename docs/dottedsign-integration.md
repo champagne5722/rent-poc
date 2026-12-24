@@ -266,6 +266,15 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 - 簽署連結與 `code` 只在驗收程式的記憶體裡。摘要與紀錄的錯誤訊息只寫步驟、狀態碼與點點簽的 `error_key`，寫進摘要前再遮掉網址與 JWT（`scrubLinks`）。
 - 「從 code 讀任務編號」讀不到時，「簽署連結讀得到任務編號」失敗，不會送簽。退路是把「簽完到合約生效」改成只驗到取得簽署連結（現有的「簽署連結與重寄」已經做到），並另開票決定任務編號從哪裡來。
 
+### 沙盒的任務額度（#1445）
+
+- **上限：** 沙盒每 24 小時只能建立 20 個簽署任務（官方文件 Sandbox 頁的 Usage Limitation，Task「20 per 24 hours」）。上限往回算 24 小時，不是每天歸零。超過時 `POST /v1/sign_tasks` 回 403，本文是 `{"error_code":403032,"error_message":"over task usage","error_key":"over_task_usage"}`。
+- **查額度的做法：** adapter 的 `taskQuota()` 呼叫任務清單 `GET /v1/sign_tasks/list?status=all&sort_type=created_at&order_by=desc&per_page=20&page=<n>`（scope `sign_tasks.general.read`，參數照官方定義：`per_page` 上限 20，回應每筆的 `created_at` 單位是秒），依建立時間新到舊翻頁，遇到超過 24 小時的任務就停。往回 24 小時的任務數是已用份數；已用到 20 份時，下一份的釋出時間是第 20 新的任務建立時間加 24 小時。不足 20 份時是現在就可以。任務缺建立時間時丟例外，不當成額度足夠。
+- **沙盒還是正式環境：** `DOTTEDSIGN_API_BASE` 沒設或是 `https://api.sandbox.dottedsign.com` 時是沙盒，其他是正式環境（`src/lib/dottedsign.ts` 的 `dottedsignEnvironment`）。只有沙盒查額度；模擬簽署與正式環境回不適用。
+- **額度用完時的訊息：** 建立任務收到 `over_task_usage` 時，adapter 丟 `TaskQuotaExceeded`（`src/lib/signing-module/task-quota.ts`），送簽 API 回 429，`code` 是 `task_quota_exceeded`。沙盒的訊息是「點點簽測試環境每 24 小時最多送出 20 份，目前已用完，最早可在 2026/12/25 04:18（台北時間）之後再送簽」；查不到釋出時間時是「點點簽測試環境每 24 小時最多送出 20 份，目前已用完，請稍後再試」。正式環境的訊息是「電子簽署服務的任務額度已用完，請聯絡平台營運者」，不寫沙盒的數字。訊息不帶點點簽的原始回應。送簽失敗時合約留在草稿，已記錄的交付日不變。
+- **自動流程的門檻：** 部署後驗收與補示範資料往回 24 小時已建立的任務達到 12 份（`AUTOMATION_TASK_THRESHOLD`）時不送簽，保留至少 8 份給人用。做法與「這次沒驗」的意思見 `docs/deployment.md` 的「點點簽沙盒的任務額度」。
+- **已知的限制：** 任務清單的 `status=all` 不含已刪除（`deleted`）的任務。點點簽是否把已刪除的任務算進額度，官方文件沒有寫；沙盒裡有刪除過的任務時，查到的已用份數可能少於實際，這時送簽仍可能被 `over_task_usage` 擋下，訊息照上面的寫法。
+
 ### 主動查詢補償：webhook 遺失時合約仍會生效（#1126）
 
 網站原本只靠 webhook 的 `completed` 讓合約生效。`drain-inbox` 只重試已收到的事件，收不到的事件沒有人補。補償路徑是排程工作 `reconcile-signing`：

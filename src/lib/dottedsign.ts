@@ -1,3 +1,4 @@
+
 // 點點簽 HTTP client：認證、token 快取與帶 token 的請求。細節見 docs/dottedsign-integration.md。
 // 請求內容的翻譯在 signing-module/dottedsign-adapter.ts。
 //
@@ -18,6 +19,22 @@ export function verifySignersEnabled(env: Record<string, string | undefined> = p
   return env.DOTTEDSIGN_VERIFY_SIGNERS === '1';
 }
 
+/** 接的是點點簽沙盒還是正式環境（#1445）。 */
+export type DottedSignEnvironment = 'sandbox' | 'production';
+
+const SANDBOX_API_BASE = 'https://api.sandbox.dottedsign.com';
+
+// 接的是點點簽沙盒還是正式環境（#1445）：DOTTEDSIGN_API_BASE 沒設或是沙盒的網址時是沙盒，其他是正式環境。
+// 沙盒每 24 小時只能建立 20 個任務，正式環境照方案的額度，所以額度查詢與額度用完的訊息依它分開。
+export function dottedsignEnvironment(env: Record<string, string | undefined> = process.env): DottedSignEnvironment {
+  const base = env.DOTTEDSIGN_API_BASE ?? SANDBOX_API_BASE;
+  try {
+    return new URL(base).hostname === new URL(SANDBOX_API_BASE).hostname ? 'sandbox' : 'production';
+  } catch {
+    return 'production';
+  }
+}
+
 export function dsClientSecret(): string {
   return CLIENT_SECRET ?? '';
 }
@@ -33,7 +50,7 @@ type Env = Record<string, string | undefined>;
 // 依傳入的 env 建立點點簽請求函式。網站用 process.env 的那一個（dsFetch）；種子（#973）用自己收到的 env，
 // 這樣「是不是 live」的判斷與實際連線讀同一份環境變數。token 快取各函式各自一份，網站那一個放在 globalThis 撐過熱更新。
 export function createDsFetch(env: Env, fetchImpl: typeof fetch = fetch, cache: { current?: TokenCache } = {}) {
-  const apiBase = env.DOTTEDSIGN_API_BASE ?? 'https://api.sandbox.dottedsign.com';
+  const apiBase = env.DOTTEDSIGN_API_BASE ?? SANDBOX_API_BASE;
   async function getAccessToken(): Promise<string> {
     const cached = cache.current;
     if (cached && cached.expiresAt > Date.now() + 60_000) return cached.accessToken;

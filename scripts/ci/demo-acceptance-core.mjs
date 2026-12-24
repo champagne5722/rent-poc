@@ -50,19 +50,29 @@ export function failureReason(message) {
 
 /**
  * 執行一個驗收項目並記錄結果。失敗不往外丟，讓後面的項目照跑。
- * requires：前置項目（名稱）有任一個沒有通過時，這一項不執行，標為略過並算失敗。
+ * requires：前置項目（名稱）有任一個沒有通過時，這一項不執行：前置項目有失敗時標為略過並算失敗；
+ *   前置項目只是「這次沒驗」時，這一項同樣是「這次沒驗」（#1445）。
  * secrets：失敗原因寫進摘要前先遮掉的值。
+ * 三種結果：通過（ok）、失敗、這次沒驗（unverified，不算通過也不算失敗）。
  */
 export async function runCheck(results, name, fn, { requires = [], secrets = [] } = {}) {
   const missing = requires.filter((r) => !results.some((x) => x.name === r && x.ok));
   if (missing.length > 0) {
-    results.push({ name, ok: false, skipped: true, detail: `前置項目沒有通過：${missing.join('、')}`, ms: 0 });
+    const onlyUnverified = missing.every((r) => results.some((x) => x.name === r && x.unverified));
+    results.push(onlyUnverified
+      ? { name, ok: false, unverified: true, detail: `依賴的項目這次沒驗：${missing.join('、')}`, ms: 0 }
+      : { name, ok: false, skipped: true, detail: `前置項目沒有通過：${missing.join('、')}`, ms: 0 });
     return;
   }
   const started = Date.now();
   try {
-    // fn 回傳 { skip: '原因' } 代表這一項因外部限制略過：算通過，摘要寫略過與原因
+    // fn 回傳 { skip: '原因' } 代表這一項因外部限制略過：算通過，摘要寫略過與原因。
+    // 回傳 { notVerified: '原因' } 代表這次沒驗（#1445）：不算通過也不算失敗，摘要寫「這次沒驗」與原因
     const outcome = await fn();
+    if (typeof outcome?.notVerified === 'string') {
+      results.push({ name, ok: false, unverified: true, detail: outcome.notVerified.slice(0, 300), ms: Date.now() - started });
+      return;
+    }
     const skipNote = typeof outcome?.skip === 'string' ? outcome.skip : '';
     results.push({ name, ok: true, detail: skipNote || (typeof outcome?.detail === 'string' ? outcome.detail : ''), ms: Date.now() - started, ...(skipNote ? { skipNote } : {}) });
   } catch (error) {
@@ -73,28 +83,48 @@ export async function runCheck(results, name, fn, { requires = [], secrets = [] 
   }
 }
 
+/** 失敗的項目。「這次沒驗」不算失敗。 */
 export function failedItems(results) {
-  return results.filter((r) => !r.ok).map((r) => r.name);
+  return results.filter((r) => !r.ok && !r.unverified).map((r) => r.name);
+}
+
+/** 這次沒驗的項目（#1445）。 */
+export function unverifiedItems(results) {
+  return results.filter((r) => r.unverified).map((r) => r.name);
 }
 
 const cell = (text) => String(text).replaceAll('|', '\\|');
+const verdict = (r) => (r.unverified ? '這次沒驗' : r.skipNote ? '略過' : r.ok ? '通過' : r.skipped ? '略過' : '失敗');
 
-/** workflow 的步驟摘要（Markdown）。 */
+/** workflow 的步驟摘要（Markdown）。總結句分開寫通過、失敗、這次沒驗；有沒驗或失敗時不寫「全部通過」。 */
 export function renderSummary(results, origin) {
-  const failed = results.filter((r) => !r.ok);
+  const failed = results.filter((r) => !r.ok && !r.unverified);
+  const unverified = results.filter((r) => r.unverified);
+  const passed = results.filter((r) => r.ok);
   const lines = [
     '## 部署後驗收示範站',
     '',
     `網址：${origin}`,
     '',
-    failed.length === 0 ? `結果：全部通過（${results.length} 項）` : `結果：失敗 ${failed.length} 項，通過 ${results.length - failed.length} 項。部署不回滾`,
+    failed.length === 0 && unverified.length === 0
+      ? `結果：全部通過（${results.length} 項）`
+      : `結果：通過 ${passed.length} 項，失敗 ${failed.length} 項，這次沒驗 ${unverified.length} 項。${failed.length > 0 ? '部署不回滾' : '「這次沒驗」不算失敗'}`,
     '',
     '| 項目 | 結果 | 秒數 | 說明 |',
     '| -- | -- | -- | -- |',
-    ...results.map((r) => `| ${cell(r.name)} | ${r.skipNote ? '略過' : r.ok ? '通過' : r.skipped ? '略過' : '失敗'} | ${(r.ms / 1000).toFixed(1)} | ${cell(r.detail)} |`),
+    ...results.map((r) => `| ${cell(r.name)} | ${verdict(r)} | ${(r.ms / 1000).toFixed(1)} | ${cell(r.detail)} |`),
   ];
   if (failed.length > 0) lines.push('', '失敗項目：', ...failed.map((r) => `- ${r.name}`));
+  if (unverified.length > 0) lines.push('', '這次沒驗的項目：', ...unverified.map((r) => `- ${r.name}`));
   return `${lines.join('\n')}\n`;
+}
+
+/**
+ * 驗收的結束碼與要不要啟動補示範資料。只有「這次沒驗」而沒有失敗時結束碼是 0：ci-deploy 的驗收工作成功，
+ * 自動部署（auto-deploy-demo.mjs 的 deployProblem）不回報失敗。補資料只看份數：沒送簽的那一次不記份數，所以不因此啟動。
+ */
+export function acceptanceOutcome(results, remaining, { allowed }) {
+  return { exitCode: failedItems(results).length === 0 ? 0 : 1, refill: Boolean(allowed) && lowKinds(remaining).length > 0 };
 }
 
 /**
@@ -355,6 +385,34 @@ export function refillLines(remaining, { allowed }) {
  *   quickSign(link)、getContract(id)、caseOfContract(id)，由呼叫端接到示範站與沙盒。onRemaining(n)（選填）：數完可送簽的合約後呼叫，用完（n 是 0）時也先呼叫再失敗（#1340）。
  * 點點簽通知會延遲且可能亂序（docs/dottedsign-integration.md），所以簽完一位後輪詢，等網站輪到下一位或合約完成。
  */
+// ---- #1445：點點簽沙盒每 24 小時只能建 20 個任務，自動流程保留額度給人 ----
+// 驗收沒有點點簽的金鑰，額度由示範站的 GET /api/signing-quota 回答（只有數字與時間）。門檻（automation_threshold）由示範站一併回，
+// 唯一的定義在 src/lib/signing-module/task-quota.ts 的 AUTOMATION_TASK_THRESHOLD。
+
+// 驗收腳本是 .mjs，目前不 import src 的檔（src/lib/ownership/format.ts 的 formatTaipeiDateTime 是同樣的台北時間寫法），所以這裡留一份自己的。
+const TAIPEI_MINUTE = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function taipeiMinute(iso) {
+  const parts = Object.fromEntries(TAIPEI_MINUTE.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+/**
+ * 額度查詢的回應（{ status, body }）擋不擋送簽：可以送回 null，不送回原因。查不到或回應不完整時不送：不得當成額度足夠。
+ * 最早可再驗的時間：已用 used、門檻 T 時，要釋出 used − T + 1 份才低於門檻，也就是由舊到新第 used − T + 1 份的釋出時間。
+ */
+export function quotaBlock(res) {
+  const d = res?.status === 200 ? res.body?.data : null;
+  const valid = d?.applicable === true && [d.used, d.limit, d.automation_threshold].every(Number.isInteger) && Array.isArray(d.release_times);
+  if (!valid) return `查不到點點簽沙盒的任務額度（${res ? `回應 ${res.status}` : '查詢失敗'}），這次不送簽`;
+  if (d.used < d.automation_threshold) return null;
+  const at = d.release_times[d.used - d.automation_threshold];
+  const when = typeof at === 'string' && !Number.isNaN(Date.parse(at)) ? `最早可在 ${taipeiMinute(at)}（台北時間）之後再驗` : '查不到最早可再驗的時間';
+  return `點點簽沙盒往回 24 小時已建立 ${d.used} 份，達到自動流程的門檻 ${d.automation_threshold} 份（上限 ${d.limit} 份，其餘留給人用），這次不送簽；${when}`;
+}
+
+/** 送簽回應是不是任務額度用完：網站的 429 task_quota_exceeded，或舊版網站包成 502 的 over_task_usage。403032 要有字邊界，和 src 的 isOverTaskUsage 一致。 */
+const isTaskQuotaResponse = (res) => res.body?.code === 'task_quota_exceeded' || /over_task_usage|\b403032\b/.test(JSON.stringify(res.body ?? ''));
+
 export const EFFECT_TIMEOUT_MS = 30 * 60 * 1000;
 // 前 4 分鐘每 5 秒輪詢；之後放慢到每 15 秒，30 分鐘內輪詢約 153 次
 const FAST_POLL_MS = 4 * 60 * 1000;
@@ -365,15 +423,22 @@ export async function contractToEffectFlow(steps, { timeoutMs = EFFECT_TIMEOUT_M
   await requireLiveMode(steps.meta);
   const contracts = await steps.listContracts();
   const signable = signableContracts(contracts);
-  // 先數剩幾份可送簽的（用完時是 0），再取合約：用完時下面會失敗，呼叫端仍要拿得到份數去啟動補資料（#1340）
-  steps.onRemaining?.(signable.length);
   const inProgress = contracts.find((c) => SIGNING_STATUSES.includes(c.status));
   const waiting = inProgress ? null : signable[0];
+  // 要建新任務時先查額度（#1445）。達到門檻或查不到時不送簽，這次沒驗；也不數份數，所以不因此啟動補資料
+  if (waiting) {
+    const blocked = quotaBlock(await (steps.quota ? steps.quota().catch(() => null) : null));
+    if (blocked) return { notVerified: blocked };
+  }
+  // 先數剩幾份可送簽的（用完時是 0），再取合約：用完時下面會失敗，呼叫端仍要拿得到份數去啟動補資料（#1340）
+  steps.onRemaining?.(signable.length);
   const target = inProgress ?? waiting;
   if (!target) throw new Error(EXHAUSTED);
   const id = target.id;
   if (waiting) {
     const sent = await steps.send(id);
+    // 點點簽以任務額度用完擋下（over_task_usage）：這次沒驗，不判失敗。訊息是網站的說明，不含點點簽的原始回應
+    if (sent.status !== 200 && isTaskQuotaResponse(sent)) return { notVerified: `點點簽拒絕建立任務：任務額度已用完（${String(sent.body?.code === 'task_quota_exceeded' ? sent.body.error : '點點簽沙盒回 over_task_usage').slice(0, 160)}），這次沒驗` };
     if (sent.status !== 200) throw new Error(`送簽回應 ${failureOf(sent)}`);
   }
 

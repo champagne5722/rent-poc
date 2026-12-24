@@ -506,9 +506,16 @@ test('walkScope：兩個選項對到走到送簽前與九步全走；沒有設�
   assert.throws(() => walkScope('全部'), /WALK_UNTIL/);
 });
 
-test('sandboxQuotaExhausted：送簽回 502 而且帶點點簽的 over_task_usage 才算額度用完；其他失敗不算', () => {
+test('sandboxQuotaExhausted：送簽回 429 task_quota_exceeded（新版），或 502 加 over_task_usage、403032（舊版）才算額度用完；其他失敗不算', () => {
   const body = '{"error":"點點簽 API /v1/sign_tasks 失敗（403）：{\\"error_code\\":403032,\\"error_message\\":\\"over task usage\\",\\"error_key\\":\\"over_task_usage\\"}"}';
   assert.equal(sandboxQuotaExhausted(502, body), true);
+  assert.equal(sandboxQuotaExhausted(502, '{"error":"點點簽 API 失敗（403）：error_code 403032"}'), true);
+  // 新版網站（#1445）：額度用完回 429，code 是 task_quota_exceeded，訊息不含 over_task_usage
+  const fresh = '{"error":"點點簽測試環境每 24 小時最多送出 20 份，目前已用完，最早可在 2026/12/25 04:18（台北時間）之後再送簽","code":"task_quota_exceeded"}';
+  assert.equal(sandboxQuotaExhausted(429, fresh), true);
+  assert.equal(sandboxQuotaExhausted(429, '{"error":"太多請求"}'), false);
+  assert.equal(sandboxQuotaExhausted(429, 'not json'), false);
+  assert.equal(sandboxQuotaExhausted(500, fresh), false);
   assert.equal(sandboxQuotaExhausted(502, '{"error":"點點簽 API /v1/sign_tasks 失敗（500）"}'), false);
   assert.equal(sandboxQuotaExhausted(400, '{"error":"請先記錄交付日"}'), false);
   assert.equal(sandboxQuotaExhausted(200, 'over_task_usage'), false);
