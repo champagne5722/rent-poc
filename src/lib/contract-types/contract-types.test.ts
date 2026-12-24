@@ -222,7 +222,7 @@ describe('依合約類型建立草稿欄位', () => {
     });
   });
 
-  it('委託管理合約：空白的兩方當事人、委託期間與報酬，綁定範本 v4，沒有選用條款', () => {
+  it('委託管理合約：空白的兩方當事人、委託期間與報酬，綁定範本 v5，沒有選用條款', () => {
     expect(initialFieldsFor('management', {})).toEqual({
       mandatorName: '',
       mandatorEmail: '',
@@ -234,7 +234,7 @@ describe('依合約類型建立草稿欄位', () => {
       feeValue: null,
       extra: '',
       templateId: 'management-agreement',
-      templateVersion: 4,
+      templateVersion: 5,
       clauses: [],
     });
   });

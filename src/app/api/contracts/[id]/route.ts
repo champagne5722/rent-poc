@@ -28,7 +28,7 @@ import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
 import { annexInputError } from '@/lib/master-lease-annex/input';
-import { statusAnnexInputError } from '@/lib/status-annex';
+import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -85,7 +85,11 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const routingError = routingInputError(isRecord(body.fields) ? body.fields.routing : undefined, contract.contract_type);
     if (routingError) return jsonError(400, routingError);
     // 現況確認附件隨草稿保存（MIL-71）。只檢查形狀，填沒填完由送簽前的必填檢核擋
-    const annexError = statusAnnexInputError(isRecord(body.fields) ? body.fields.statusAnnex : undefined);
+    // 備註字數上限依合約綁定的範本：委託管理 v5 起 200 字（#1313），其餘 30 字
+    const annexError = statusAnnexInputError(
+      isRecord(body.fields) ? body.fields.statusAnnex : undefined,
+      statusAnnexNoteMax(contract.contract_type, contract.fields as never),
+    );
     if (annexError) return jsonError(400, annexError);
     // 包租契約書的附件一與附件三（#862）隨草稿保存。同樣只檢查形狀與長度，填沒填完由送簽前的檢核擋
     const conditionAnnexError = annexInputError('condition', isRecord(body.fields) ? body.fields.conditionAnnex : undefined);

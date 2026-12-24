@@ -91,3 +91,51 @@ describe('委託租賃', () => {
     expect(text(html)).toContain('新增設備');
   });
 });
+
+// #1313：委託管理的標示欄位與現況確認書備註在畫面上能填。
+describe('委託管理的標示與現況確認書（#1313）', () => {
+  const ITEMS = [{ propertyId: 'P1', propertyName: '一號房', propertyAddress: '某路 1 號', scopes: [] }];
+  function managementView(version: number, units: Record<string, unknown> = { P1: { hasEncumbrance: false, hasParking: true } }) {
+    const base = initialFieldsFor('management', {});
+    const contract = { id: 'C1', contract_type: 'management', status: 'draft', fields: { ...base, templateVersion: version, units }, review_delivered_on: null, signature_fields: [] } as unknown as Contract;
+    return renderToStaticMarkup(
+      createElement(DraftFormView, {
+        spec: buildDraftSpec(contract, ITEMS),
+        fields: initialDraftFields(contract),
+        contractType: 'management',
+        missingIds: new Set<string>(),
+        touchedIds: new Set<string>(),
+        disabled: false,
+        onChange: () => undefined,
+        onTouch: () => undefined,
+        review: { on: null, at: null, cleared: false, earliest: null, message: null, error: null, busy: false, today: '2026-12-21', now: new Date('2026-12-21T12:00:00+08:00'), method: 'online', onRecord: () => undefined, onEdit: () => undefined },
+      }),
+    );
+  }
+
+  it('租賃單位區塊有地號、總面積、主建物、附屬建物、共有部分、車位有無與車位數', () => {
+    const html = managementView(5);
+    for (const id of ['f-units-P1-lotNo', 'f-units-P1-totalArea', 'f-units-P1-mainBuilding', 'f-units-P1-accessoryBuilding', 'f-units-P1-commonPart', 'f-units-P1-hasParking', 'f-units-P1-parkingCars', 'f-units-P1-parkingMotorcycles']) {
+      expect(html, id).toContain(`id="${id}"`);
+    }
+    const t = text(html);
+    expect(t).toContain('基地坐落地號');
+    expect(t).toContain('專有部分面積共計');
+    expect(t).toContain('汽車停車位數');
+    expect(t).toContain('機車停車位數');
+  });
+
+  it('沒選有車位時不顯示車位數', () => {
+    expect(managementView(5, { P1: { hasEncumbrance: false, hasParking: false } })).not.toContain('f-units-P1-parkingCars');
+  });
+
+  it('v5：現況確認書的備註上限 200 字，「已記載」的項目標必填；v4 維持 30 字', () => {
+    const v5 = managementView(5);
+    expect(v5).toContain('maxLength="200"');
+    expect(v5).toContain('建物型態與現況格局的備註（選「已記載」時必填）');
+    const v4 = managementView(4);
+    expect(v4).toContain('maxLength="30"');
+    expect(v4).not.toContain('maxLength="200"');
+    expect(v4).not.toContain('時必填');
+  });
+});

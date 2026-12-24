@@ -6,12 +6,12 @@ import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/leas
 import { TERMS } from '../labels';
 import { usesEquipmentAnnex } from '../contract-clauses';
 import { usesConditionAnnex } from '../master-lease-clauses';
-import { MANAGEMENT_OPTIONAL_ITEMS, usesManagementNotice } from '../management-notice';
+import { MANAGEMENT_OPTIONAL_ITEMS, closesManagementBlanks, usesManagementNotice } from '../management-notice';
 import { REVIEW_DELIVERY_TEXT } from '../labels/review-period-labels';
 import { reviewGateApplies } from '../review-period';
 import { MAX_DELIVERY_DAYS } from '../management-notice-clauses';
 import type { MandateItem } from '../mandate-schedule';
-import { statusAnnexRequired } from '../status-annex';
+import { statusAnnexNoteMax, statusAnnexRequired } from '../status-annex';
 import { entityPartyRoles } from '../practitioner-assignment/seats';
 import { evaluateRouting } from '../signature-routing';
 import { MANAGEMENT_FEE_PAY_METHODS, MANAGEMENT_OPTIONAL_ITEM_CODES, type Contract, type ContractPartyRole } from '../types';
@@ -59,6 +59,8 @@ export interface FieldSpec {
   optional?: boolean;
   /** 要向伺服器載入候選資料的欄位帶合約編號（設備附件載入可挑的動產）。 */
   contractId?: string;
+  /** 現況確認書：選「已記載」的項目必須寫內容（委託管理範本 v5 起，#1313）。 */
+  recordedNeedsContent?: boolean;
   /** 瀏覽器的 autocomplete 值。填的是別人的資料時用區段名稱，瀏覽器不把操作者自己的資料填進去。 */
   autoComplete?: string;
 }
@@ -287,10 +289,40 @@ function managementSections(contract: Contract, items: readonly MandateItem[]): 
     const name = item.propertyName;
     const hasEncumbrance = getAt(fields, p('hasEncumbrance'));
     const range = getAt(fields, p('range'));
+    const hasParking = getAt(fields, p('hasParking'));
+    // 範本 v5（#1313）起，地號、專有部分面積、主建物與車位有無必填；v4 以下條文印「未填」，維持選填
+    const closed = closesManagementBlanks(contract.fields as never);
+    const markField = (key: string, label: string, kind: FieldKind, extra: Partial<FieldSpec>): FieldSpec => field(p(key), label, kind, { ...(closed ? {} : { optional: true }), ...extra });
     sections.push({
       id: `unit-${item.propertyId}`,
       title: `租賃單位：${name}`,
       fields: [
+        markField('lotNo', '基地坐落地號', 'text', { hint: '例：信義段一小段 45 地號。', match: [`${name}的基地坐落地號`] }),
+        markField('totalArea', '專有部分面積共計', 'number', {
+          unit: '平方公尺',
+          min: 0,
+          hint: '專有部分的主建物、附屬建物加共有部分持分的面積合計。',
+          match: [`${name}的專有部分面積共計`],
+          matchPrefix: [`${name}的專有部分面積共計（`],
+        }),
+        markField('mainBuilding', '主建物面積與用途', 'text', { hint: '例：五層 45.5 平方公尺，用途住家。', match: [`${name}的主建物面積與用途`] }),
+        field(p('accessoryBuilding'), '附屬建物用途與面積', 'text', { optional: true, hint: closed ? '沒有請留空，條文印「無」。' : '沒有請填「無」。' }),
+        field(p('commonPart'), '共有部分建號、權利範圍與持分面積', 'text', { optional: true, hint: closed ? '沒有請留空，條文印「無」。' : '沒有請填「無」。' }),
+        markField('hasParking', '有無車位', 'bool', { match: [`${name}有無車位`] }),
+        markField('parkingCars', '汽車停車位數', 'number', {
+          unit: '個',
+          min: 0,
+          match: [`${name}的汽車停車位數`, `${name}選了有車位，汽車與機車車位數不可都是 0`],
+          matchPrefix: [`${name}的汽車停車位數（`],
+          visible: () => hasParking === true,
+        }),
+        markField('parkingMotorcycles', '機車停車位數', 'number', {
+          unit: '個',
+          min: 0,
+          match: [`${name}的機車停車位數`],
+          matchPrefix: [`${name}的機車停車位數（`],
+          visible: () => hasParking === true,
+        }),
         field(p('hasEncumbrance'), '有無設定他項權利', 'bool', { match: [`${name}有無設定他項權利`] }),
         field(p('encumbranceKinds'), '他項權利的種類', 'text', { match: [`${name}的他項權利種類`], visible: () => hasEncumbrance === true }),
         field(p('hasSeizure'), '有無查封登記', 'bool', { match: [`${name}有無查封登記`] }),
@@ -319,7 +351,12 @@ function managementSections(contract: Contract, items: readonly MandateItem[]): 
         field(['managementTerms', 'reviewDays'], '審閱日數', 'number', { unit: '日', min: 3, optional: true, hint: '至少 3 日。沒填時條文印 3 日。沒有勾選的電子通知，條文印「不同意」。', match: ['審閱日數'] }),
       ],
     },
-    { id: 'status-annex', title: '委託管理標的現況確認書', fields: [field(['statusAnnex'], '現況確認書', 'status-annex', { matchPrefix: ['現況確認書'] })] },
+    {
+      id: 'status-annex',
+      title: '委託管理標的現況確認書',
+      // max 是備註的字數上限：範本 v5 起 200 字，之前 30 字（#1313）
+      fields: [field(['statusAnnex'], '現況確認書', 'status-annex', { matchPrefix: ['現況確認書'], max: statusAnnexNoteMax('management', contract.fields as never), recordedNeedsContent: closesManagementBlanks(contract.fields as never) })],
+    },
     { id: 'extra', title: '其他約定', fields: [field(['extra'], '其他約定事項', 'textarea', { optional: true, hint: '沒有請留空。內容不得記載公告的不得記載事項。' })] },
   );
   return sections;

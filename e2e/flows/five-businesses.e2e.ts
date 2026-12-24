@@ -140,8 +140,8 @@ test('委託管理：屋主送出申請，業者接受後擬約，委託人填�
         mandatary: { representative: '陳代表', registeredAddress: '台北市信義區某路 2 號', phone: '0223456789' },
         manager: { mailingAddress: '台北市信義區某路 2 號', phone: '0223456789' },
         managementTerms: { feePeriodMonths: 1, feePayDay: 5, feePayMethods: ['other'], feeOtherNote: '現金給付', dunningDays: 7, optionalItems: [], reviewDays: 3 },
-        units: { [unitId]: { hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
-        statusAnnex: { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const })) },
+        units: { [unitId]: { lotNo: '示範段 1 地號', totalArea: 45.5, mainBuilding: '五層 45.5 平方公尺，用途住家', hasParking: false, hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
+        statusAnnex: { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const, note: row.id === 'layout' || row.id === 'parking' || row.id === 'bylaws' || row.id === 'fees' || row.id === 'equipment' ? '示範內容：依現況記載' : '' })) },
       },
     },
   });

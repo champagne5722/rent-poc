@@ -16,7 +16,7 @@ import {
   STATUS_ANNEX_UNFILLED_LABEL,
   STATUS_ANNEX_VERSION,
 } from './items';
-import { defaultManagementStatusAnnex, managementStatusLabel } from './management';
+import { defaultManagementStatusAnnex, managementStatusAnnexNoteMax, managementStatusLabel } from './management';
 import { STATUS_ANNEX_STATUSES, type StatusAnnex, type StatusAnnexRow } from './types';
 
 export {
@@ -30,8 +30,11 @@ export {
 export { STATUS_ANNEX_STATUSES, type StatusAnnex, type StatusAnnexRow, type StatusAnnexStatus } from './types';
 export {
   MANAGEMENT_STATUS_ANNEX_ITEMS,
+  MANAGEMENT_STATUS_ANNEX_NOTE_MAX,
   MANAGEMENT_STATUS_ANNEX_VERSION,
   defaultManagementStatusAnnex,
+  managementStatusAnnexNoteMax,
+  requiresContentWhenNormal,
   managementStatusAnnexIssues,
   managementStatusLabel,
   type ManagementStatusAnnexItemDef,
@@ -63,7 +66,12 @@ export function statusAnnexIssues(annex: StatusAnnex | undefined): string[] {
   return issues;
 }
 
-function rowInputError(row: unknown): string | null {
+/** 這種合約的現況確認附件備註字數上限。委託管理範本 v5 起放寬，其餘 30 字。 */
+export function statusAnnexNoteMax(contractType: ContractType, binding?: TemplateBinding): number {
+  return contractType === 'management' ? managementStatusAnnexNoteMax(binding) : STATUS_ANNEX_NOTE_MAX;
+}
+
+function rowInputError(row: unknown, noteMax: number): string | null {
   if (!row || typeof row !== 'object') return '現況確認附件的列格式不正確';
   const { id, label, status, note } = row as Record<string, unknown>;
   if (typeof id !== 'string' || id === '' || typeof label !== 'string') return '現況確認附件的列缺少項目';
@@ -71,19 +79,19 @@ function rowInputError(row: unknown): string | null {
     return `現況確認附件「${label}」的狀態不正確`;
   }
   if (typeof note !== 'string') return `現況確認附件「${label}」的備註格式不正確`;
-  if (note.length > STATUS_ANNEX_NOTE_MAX) return `現況確認附件「${label}」的備註不得超過 ${STATUS_ANNEX_NOTE_MAX} 字`;
+  if (note.length > noteMax) return `現況確認附件「${label}」的備註不得超過 ${noteMax} 字`;
   return null;
 }
 
 /** 存草稿時檢查 `fields.statusAnnex` 的形狀。沒有帶（undefined）或形狀正確回 null。 */
-export function statusAnnexInputError(value: unknown): string | null {
+export function statusAnnexInputError(value: unknown, noteMax: number = STATUS_ANNEX_NOTE_MAX): string | null {
   if (value === undefined) return null;
   if (!value || typeof value !== 'object') return '現況確認附件的格式不正確';
   const { version, rows } = value as Record<string, unknown>;
   if (typeof version !== 'number' || !Array.isArray(rows)) return '現況確認附件的格式不正確';
   if (rows.length > 50) return '現況確認附件的項目過多';
   for (const row of rows) {
-    const error = rowInputError(row);
+    const error = rowInputError(row, noteMax);
     if (error) return error;
   }
   return null;

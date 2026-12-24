@@ -6,7 +6,7 @@ import {
   managementNoticeSendIssues,
 } from './management-notice-fields';
 import { mandateScopesForItems } from './management-notice';
-import { NOTICE_FIELDS, NOTICE_ITEMS } from './management-notice-fixtures';
+import { NOTICE_FIELDS, NOTICE_FIELDS_V5, NOTICE_ITEMS, filledManagementAnnex } from './management-notice-fixtures';
 import type { ManagementContractFields } from './types';
 
 // 委託管理範本 v3 的欄位檢核與寫入（MIL-238）。
@@ -198,4 +198,75 @@ describe('平台帶入與使用者輸入的分界', () => {
     expect(next.mandatorContact).toBeUndefined();
   });
 
+});
+
+// #1313：範本 v5 起，標示的地號、專有部分面積、車位送簽前必填；現況確認書選「已記載」必須寫內容。
+describe('範本 v5：標示與現況確認書的送簽前檢核（#1313）', () => {
+  const unit = (patch: Record<string, unknown>) => ({
+    ...NOTICE_FIELDS_V5,
+    units: { ...NOTICE_FIELDS_V5.units, '7': { ...NOTICE_FIELDS_V5.units?.['7'], ...patch } },
+  });
+
+  it('全部欄位填完：沒有問題，大安套房沒有附屬建物與共有部分也不擋', () => {
+    expect(managementNoticeSendIssues(NOTICE_FIELDS_V5, NOTICE_ITEMS)).toEqual([]);
+    expect(managementNoticeInputIssues(NOTICE_FIELDS_V5)).toEqual([]);
+    expect(NOTICE_FIELDS_V5.units?.['9']?.accessoryBuilding).toBeUndefined();
+    expect(NOTICE_FIELDS_V5.units?.['9']?.commonPart).toBeUndefined();
+  });
+
+  it('地號沒填（空白字元也算）：列出是哪個租賃單位', () => {
+    expect(managementNoticeSendIssues(unit({ lotNo: undefined }), NOTICE_ITEMS)).toEqual(['信義小宅的基地坐落地號']);
+    expect(managementNoticeSendIssues(unit({ lotNo: '  ' }), NOTICE_ITEMS)).toEqual(['信義小宅的基地坐落地號']);
+  });
+
+  it('專有部分面積共計與主建物沒填：各列一項', () => {
+    expect(managementNoticeSendIssues(unit({ totalArea: null, mainBuilding: '' }), NOTICE_ITEMS)).toEqual([
+      '信義小宅的專有部分面積共計',
+      '信義小宅的主建物面積與用途',
+    ]);
+  });
+
+  it('有無車位沒選：列出一項', () => {
+    expect(managementNoticeSendIssues(unit({ hasParking: null }), NOTICE_ITEMS)).toEqual(['信義小宅有無車位']);
+  });
+
+  it('選有車位：汽車與機車車位數都必須填，不可都是 0', () => {
+    expect(managementNoticeSendIssues(unit({ hasParking: true, parkingCars: null, parkingMotorcycles: null }), NOTICE_ITEMS)).toEqual([
+      '信義小宅的汽車停車位數',
+      '信義小宅的機車停車位數',
+    ]);
+    expect(managementNoticeSendIssues(unit({ hasParking: true, parkingCars: 0, parkingMotorcycles: 0 }), NOTICE_ITEMS)).toEqual([
+      '信義小宅選了有車位，汽車與機車車位數不可都是 0',
+    ]);
+    expect(managementNoticeSendIssues(unit({ hasParking: true, parkingCars: 0, parkingMotorcycles: 2 }), NOTICE_ITEMS)).toEqual([]);
+  });
+
+  it('選無車位：不要求數量', () => {
+    expect(managementNoticeSendIssues(unit({ hasParking: false, parkingCars: undefined, parkingMotorcycles: undefined }), NOTICE_ITEMS)).toEqual([]);
+  });
+
+  it('附屬建物與共有部分沒填：不擋送簽', () => {
+    expect(managementNoticeSendIssues(unit({ accessoryBuilding: '', commonPart: undefined }), NOTICE_ITEMS)).toEqual([]);
+  });
+
+  it('現況確認書選「已記載」而備註空白：不能送簽，指出是哪一項', () => {
+    const issues = managementNoticeSendIssues({ ...NOTICE_FIELDS_V5, statusAnnex: filledManagementAnnex() }, NOTICE_ITEMS);
+    expect(issues).toContain('現況確認書「建物型態與現況格局」選了「已記載」，請填寫內容');
+    expect(issues).toContain('現況確認書「附屬設備項目」選了「已記載」，請填寫內容');
+    expect(issues).toHaveLength(5);
+  });
+
+  it('格式：面積須大於 0、車位數須是 0 以上的整數', () => {
+    expect(managementNoticeSendIssues(unit({ totalArea: 0, hasParking: true, parkingCars: -1, parkingMotorcycles: 1.5 }), NOTICE_ITEMS)).toEqual([
+      '信義小宅的專有部分面積共計（須大於 0）',
+      '信義小宅的汽車停車位數（0 以上的整數）',
+      '信義小宅的機車停車位數（0 以上的整數）',
+    ]);
+  });
+
+  it('v4 以下維持原樣：標示沒填、備註空白都不擋', () => {
+    const v4 = { ...NOTICE_FIELDS, templateVersion: 4, units: { '7': { ...NOTICE_FIELDS.units?.['7'], lotNo: undefined, totalArea: null }, '9': { ...NOTICE_FIELDS.units?.['9'], hasParking: undefined } } };
+    expect(managementNoticeSendIssues(v4, NOTICE_ITEMS)).toEqual([]);
+    expect(managementNoticeSendIssues({ ...v4, units: { ...v4.units, '7': { ...v4.units['7'], totalArea: 0 } } }, NOTICE_ITEMS)).toEqual([]);
+  });
 });
