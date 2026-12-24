@@ -191,7 +191,7 @@ export function measureInBrowser() {
   const contentH1 = Array.from(document.querySelectorAll('h1')).find((el) => visible(el) && !el.closest('[inert]') && !(header && header.contains(el)));
   const title = headerH1 ?? headingH1 ?? contentH1 ?? null;
   const titleStyle = title ? getComputedStyle(title) : null;
-  // 表單頁（登錄物件，#1354）沒有卡片也沒有分頁內容：量欄位標籤（field-label）。使用者在表單頁讀的字是欄位標籤與輸入框，標籤是 text-sm（src/components/reui/official/ui/label.tsx 第 15 行，FieldLabel 包住 Label）；
+  // 表單頁（登錄物件，#1354）沒有卡片也沒有分頁內容：量欄位標籤（field-label）。使用者在表單頁讀的字是欄位標籤與輸入框，標籤是 text-sm（src/components/reui/official/ui/label.tsx 的 Label，FieldLabel 包住 Label）；
   // 輸入框是 text-base md:text-sm（official/ui/input.tsx），桌面寬度同為 14px，但輸入框的字級隨視窗寬度變，標籤不會，所以量標籤，文字色也量同一個元素。
   // 不能退到工作區容器：它的 16px 是瀏覽器的根字級，不是使用者讀的字（部署後驗收 run 51522092073 因此誤判失敗）。
   const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]'))

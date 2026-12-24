@@ -462,13 +462,40 @@ test('合併前的量測（#1387）：涵蓋清單的每一頁，各用它的預
   assert.match(demo, /spec\.official \? DS_OFFICIAL_EXPECTED : DS_EXPECTED/, '部署後驗收選預期值的寫法改了，E2E 檔要跟著改');
 });
 
-test('量測腳本的說明（#1387）：欄位標籤是 14px 的出處，指到實際設定字級的元件檔與行', () => {
-  const m = /text-sm（(src\/[\w./-]+\.tsx) 第 (\d+) 行/.exec(ACCEPTANCE);
-  assert.ok(m, '說明要寫出「檔案 第 N 行」');
-  const lines = readFileSync(join(ROOT, m[1]), 'utf8').split('\n');
-  assert.match(lines[Number(m[2]) - 1], /\btext-sm\b/, `${m[1]} 第 ${m[2]} 行沒有 text-sm`);
-  assert.equal(m[1], 'src/components/reui/official/ui/label.tsx', 'FieldLabel 包住 Label，字級在 Label 的檔，不在 field.tsx');
-  assert.doesNotMatch(readFileSync(join(ROOT, 'src/components/reui/official/ui/field.tsx'), 'utf8').split('\n').slice(99, 116).join('\n'), /text-sm/, '前提：FieldLabel 本身沒有 text-sm');
+/** 元件檔裡 `function 名稱(` 到下一個頂層 `}` 的內容。用內容找，不用行號：元件檔多一行或少一行，結果不變。 */
+function componentSource(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  if (start < 0) return null;
+  const end = src.indexOf('\n}\n', start);
+  return src.slice(start, end < 0 ? undefined : end + 2);
+}
+const TEXT_SIZE = /\btext-(xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])\b/;
+/** 欄位標籤的字級從哪裡來：FieldLabel 包住 Label、自己不設字級，字級是 Label 設的。回傳 Label 設的字級類別；不是這個結構時回傳 null。 */
+function fieldLabelSize(labelSrc, fieldSrc) {
+  const fieldLabel = componentSource(fieldSrc, 'FieldLabel');
+  const label = componentSource(labelSrc, 'Label');
+  if (!fieldLabel || !label) return null;
+  if (!/<Label\b/.test(fieldLabel) || !fieldLabel.includes('data-slot="field-label"') || TEXT_SIZE.test(fieldLabel)) return null;
+  return TEXT_SIZE.exec(label)?.[0] ?? null;
+}
+const LABEL_TSX = 'src/components/reui/official/ui/label.tsx';
+const FIELD_TSX = 'src/components/reui/official/ui/field.tsx';
+
+test('量測腳本的說明（#1387）：欄位標籤是 14px 的出處，指到實際設定字級的元件（用內容比對，不寫行號）', () => {
+  const m = /標籤是 (text-\w+)（(src\/[\w./-]+\.tsx) 的 (\w+)，FieldLabel 包住 \3）/.exec(ACCEPTANCE);
+  assert.ok(m, '說明要寫出「標籤是 text-…（檔案 的 元件，FieldLabel 包住 元件）」');
+  assert.deepEqual([m[2], m[3]], [LABEL_TSX, 'Label'], 'FieldLabel 包住 Label，字級在 Label 的檔，不在 field.tsx');
+  assert.doesNotMatch(ACCEPTANCE, /label\.tsx 第 \d+ 行/, '說明不寫行號：元件檔多一行就錯');
+  assert.equal(fieldLabelSize(readFileSync(join(ROOT, LABEL_TSX), 'utf8'), readFileSync(join(ROOT, FIELD_TSX), 'utf8')), m[1], '說明寫的字級和 Label 實際設的不同，或 FieldLabel 自己設了字級');
+});
+
+test('欄位標籤字級的比對（#1387）：元件檔多一行或少一行時結果不變；FieldLabel 自己設字級時判不符', () => {
+  const label = readFileSync(join(ROOT, LABEL_TSX), 'utf8');
+  const field = readFileSync(join(ROOT, FIELD_TSX), 'utf8');
+  assert.equal(fieldLabelSize(label, field), 'text-sm');
+  assert.equal(fieldLabelSize(`// 多一行\n${label}`, `// 多一行\n\n${field}`), 'text-sm');
+  assert.equal(fieldLabelSize(label.replace('\n', ''), field.replace(/\n\n/, '\n')), 'text-sm');
+  assert.equal(fieldLabelSize(label, field.replace('"group/field-label ', '"group/field-label text-base ')), null);
 });
 
 // 本機 E2E（#1387）第一次跑：開發伺服器剛編譯完，頁首的切換連結還沒 hydrate 就被點下去，只照 href 換了網址、cookie 沒寫，
