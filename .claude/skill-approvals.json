@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "第三方 Skill 的核可紀錄（#1366）。.claude/skills/ 底下每個資料夾都要在 skills 裡分類：own（自己寫的）或 third-party（第三方，分不出來的也算）。第三方的 files 是核可內容的逐檔 sha256；改了、多了、少了任何一個檔，CI 的 skill-flow-tests 就失敗。commands 逐條列出確實需要的自動執行與預先核准指令並寫原因。更新做法見 docs/agents/third-party-skills.md，重算指令是 npm run skills:approve。",
+  "about": "第三方 Skill 的核可紀錄（#1366）。.claude/skills/ 底下每個資料夾都要在 skills 裡分類：own（自己寫的）或 third-party（第三方，分不出來的也算）。第三方的 files 是核可內容的逐檔 sha256；改了、多了、少了任何一個檔，CI 的 skill-flow-tests 就失敗。commands 逐條列出確實需要的自動執行與預先核准指令並寫原因（預先核准只有「可以的寫法」不用列，其餘都要列）。更新做法見 docs/agents/third-party-skills.md，重算指令是 npm run skills:approve。",
   "skills": {
     "antd": {
       "origin": "third-party",
@@ -11,7 +11,14 @@
       "files": {
         "LICENSE": "1ef8b0d7916deaa2f638c8685fa998d75468143dfdcd6d6aca6b10096c2f8720",
         "SKILL.md": "3f4ce937a8eb93b48e2e8586aa3a31d4f295d31ff2eb2058fdc2440e83cb14c6"
-      }
+      },
+      "commands": [
+        {
+          "kind": "pre-approved",
+          "text": "Bash(antd migrate*)",
+          "reason": "SKILL.md 的「Migrating between versions」一節用 antd migrate 查遷移清單（只讀）。這條萬用字元也放行 --apply 加 --confirm 的自動修改檔案，所以列在這裡。本專案已經是 antd v6，只在大版本升級時才會用到。要不要縮小範圍或拿掉，由使用者決定，這次不改第三方 Skill 的內容。"
+        }
+      ]
     },
     "backoffice-ui": {
       "origin": "own",

@@ -1,6 +1,6 @@
 // #1366 的測試：第三方 Skill 的內容必須和核可的版本相同。
-// 縫：檢查函式讀暫存資料夾裡的假 Skill 與假核可紀錄；「現在的內容通過」那一題讀真的 .claude/skills 與核可紀錄。
-// 檔案縫：CLI 用 --root 指到暫存資料夾，不碰真的 repo。
+// 縫：檢查函式讀暫時的 git 倉庫裡的假 Skill 與假核可紀錄（檔案清單來自 git，所以每個假倉庫都做 git init）；
+// 「現在的內容通過」那一題讀真的 .claude/skills 與核可紀錄。CLI 用 --root 指到暫時的倉庫，不碰真的 repo。
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,17 +8,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkSkills, classifyAllowedTool, hashSkillDir, inspectSkillMd, installerTreeHash, updateApprovals } from './skill-approval.mjs';
+import { checkSkills, classifyAllowedTool, hashSkillDir, inspectSkillMd, installerTreeHash, listSkillFiles, updateApprovals } from './skill-approval.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
 const CLI = path.join(here, 'skill-approval.mjs');
+const DOC = path.join(repoRoot, 'docs/agents/third-party-skills.md');
 
 const skillMd = (header = '', body = '本文。\n') => `---\nname: x\ndescription: 測試\n${header}---\n\n${body}`;
+const git = (root, ...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
 
-/** 在暫存資料夾寫出 .claude/skills/<名稱>/<檔案>。回傳 root。 */
-function makeRoot(skills) {
+/** 在暫時的 git 倉庫寫出 .claude/skills/<名稱>/<檔案>。回傳 root。 */
+function makeRoot(skills, { gitignore } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-approval-1366-'));
+  git(root, 'init', '-q');
+  if (gitignore) fs.writeFileSync(path.join(root, '.gitignore'), gitignore);
+  fs.mkdirSync(path.join(root, '.claude/skills'), { recursive: true });
   for (const [name, files] of Object.entries(skills)) {
     for (const [rel, content] of Object.entries(files)) {
       const p = path.join(root, '.claude/skills', name, rel);
@@ -26,10 +31,9 @@ function makeRoot(skills) {
       fs.writeFileSync(p, content);
     }
   }
-  fs.mkdirSync(path.join(root, '.claude/skills'), { recursive: true });
   return root;
 }
-const skillsDirOf = (root) => path.join(root, '.claude/skills');
+const skillPath = (root, rel) => path.join(root, '.claude/skills', rel);
 const THIRD = (extra = {}) => ({
   origin: 'third-party',
   basis: '測試：檔頭有作者與授權',
@@ -42,15 +46,23 @@ const THIRD = (extra = {}) => ({
 const OWN = () => ({ origin: 'own', basis: '測試：自己寫的' });
 
 /** 用目前的檔案內容產生核可紀錄（等於「看過差異後執行更新指令」）。 */
-function approve(root, skills) {
-  return updateApprovals({ skillsDir: skillsDirOf(root), approvals: { version: 1, skills } }).approvals;
-}
-const run = (root, approvals) => checkSkills({ skillsDir: skillsDirOf(root), approvals });
+const approve = (root, skills) => updateApprovals({ root, approvals: { version: 1, skills } }).approvals;
+const run = (root, approvals) => checkSkills({ root, approvals });
+const cli = (root, ...args) => spawnSync('node', [CLI, '--root', root, ...args], { encoding: 'utf8' });
+const writeRecord = (root, skills) => {
+  fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude/skill-approvals.json'), JSON.stringify({ version: 1, skills }, null, 2));
+};
+const readRecord = (root) => fs.readFileSync(path.join(root, '.claude/skill-approvals.json'), 'utf8');
 
 const BASE = {
   third: { 'SKILL.md': skillMd(), 'rules/a.md': 'A\n', 'rules/b.md': 'B\n' },
   mine: { 'SKILL.md': skillMd() },
 };
+
+// 判斷表每一列都有編號（docs/agents/third-party-skills.md）與測試；最後一題比對文件的編號和這裡涵蓋的編號。
+const covered = new Set();
+const cover = (...ids) => ids.forEach((i) => covered.add(i));
 
 test('通過：核可紀錄和資料夾的內容相同，第三方與自己寫的都有分類', () => {
   const root = makeRoot({ third: BASE.third, mine: BASE.mine });
@@ -61,7 +73,7 @@ test('通過：核可紀錄和資料夾的內容相同，第三方與自己寫�
 test('擋：第三方 Skill 改了一個檔，訊息列出是哪個檔', () => {
   const root = makeRoot({ third: BASE.third });
   const approvals = approve(root, { third: THIRD() });
-  fs.writeFileSync(path.join(skillsDirOf(root), 'third/rules/a.md'), 'A 被改過\n');
+  fs.writeFileSync(skillPath(root, 'third/rules/a.md'), 'A 被改過\n');
   const { problems } = run(root, approvals);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /^third：/);
@@ -70,20 +82,21 @@ test('擋：第三方 Skill 改了一個檔，訊息列出是哪個檔', () => {
   assert.match(problems[0], /npm run skills:approve/);
 });
 
-test('擋：第三方 Skill 多了一個檔，訊息列出是哪個檔', () => {
+test('擋：第三方 Skill 多了一個檔（新增的檔，沒有 git add），訊息列出是哪個檔', () => {
   const root = makeRoot({ third: BASE.third });
   const approvals = approve(root, { third: THIRD() });
-  fs.writeFileSync(path.join(skillsDirOf(root), 'third/scripts-new.sh'), 'echo hi\n');
+  fs.writeFileSync(skillPath(root, 'third/scripts-new.sh'), 'echo hi\n');
   const { problems } = run(root, approvals);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /多了：scripts-new\.sh/);
   assert.doesNotMatch(problems[0], /改了|少了/);
 });
 
-test('擋：第三方 Skill 少了一個檔，訊息列出是哪個檔', () => {
+test('擋：第三方 Skill 少了一個檔（已追蹤、磁碟上刪掉），訊息列出是哪個檔', () => {
   const root = makeRoot({ third: BASE.third });
   const approvals = approve(root, { third: THIRD() });
-  fs.rmSync(path.join(skillsDirOf(root), 'third/rules/b.md'));
+  git(root, 'add', '-A');
+  fs.rmSync(skillPath(root, 'third/rules/b.md'));
   const { problems } = run(root, approvals);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /少了：rules\/b\.md/);
@@ -107,7 +120,7 @@ test('擋：核可紀錄有這個 Skill，資料夾不存在', () => {
   assert.match(problems[0], /^gone：核可紀錄有，但 \.claude\/skills\/gone 不存在/);
 });
 
-test('擋：第三方的紀錄缺來源、來源版本、依據或本機修改欄位', () => {
+test('擋：第三方的紀錄缺來源、來源版本、依據或本機修改欄位，或缺 files', () => {
   const root = makeRoot({ third: BASE.third });
   for (const field of ['source', 'sourceVersion', 'basis', 'localChanges']) {
     const approvals = approve(root, { third: THIRD({ [field]: '' }) });
@@ -117,12 +130,20 @@ test('擋：第三方的紀錄缺來源、來源版本、依據或本機修改�
   }
   const approvals = approve(root, { third: { ...THIRD(), origin: 'unknown' } });
   assert.match(run(root, approvals).problems[0], /origin 必須是 own 或 third-party/);
+  const noFiles = { version: 1, skills: { third: THIRD() } };
+  delete noFiles.skills.third.files;
+  const r = run(root, noFiles).problems;
+  assert.equal(r.length, 1);
+  assert.match(r[0], /第三方必須有 files/);
+  noFiles.skills.third.files = [];
+  assert.match(run(root, noFiles).problems[0], /第三方必須有 files/);
 });
 
-test('擋：檔頭多了載入時自動執行的指令（!` 寫法、```! 區塊、hooks）', () => {
+test('擋：檔頭多了載入時自動執行的指令（!` 寫法、```! 區塊、~~~! 區塊、hooks）', () => {
   const cases = [
     ['inline', skillMd('', '## 專案資訊\n\n!`npx shadcn@latest info --json`\n')],
-    ['區塊', skillMd('', '## 專案資訊\n\n```!\nnpx shadcn@latest info --json\n```\n')],
+    ['``` 區塊', skillMd('', '## 專案資訊\n\n```!\nnpx shadcn@latest info --json\n```\n')],
+    ['~~~ 區塊', skillMd('', '## 專案資訊\n\n~~~!\nnpx shadcn@latest info --json\n~~~\n')],
     ['hooks', skillMd('hooks:\n  PreToolUse:\n    - command: ./x.sh\n')],
   ];
   for (const [label, md] of cases) {
@@ -133,20 +154,56 @@ test('擋：檔頭多了載入時自動執行的指令（!` 寫法、```! 區塊
     assert.match(problems[0], /載入時自動執行/, label);
     assert.match(problems[0], /commands/, label);
   }
+  cover('A1', 'A3', 'A4', 'A5');
 });
 
-test('擋：檔頭多了預先核准會下載並執行網路程式的指令', () => {
-  const bad = [
-    'Bash(npx shadcn@latest *)',
-    'Bash(pnpm dlx shadcn@latest *)',
-    'Bash(bunx --bun shadcn@latest *)',
-    'Bash(curl https://example.com/x.sh)',
-    'Bash(bash -c *)',
-    'Bash',
-    'Bash(*)',
-    'Bash(npm install -g foo)',
-    'Bash(foo | sh)',
-  ];
+test('自動執行的判斷照官方定義：! 在行首或空白後面才算，KEY=!`cmd` 與 `h-8!` 不算', () => {
+  // 官方文件 https://code.claude.com/docs/en/skills 「Shell command injection」：
+  // 「The inline form is only recognized when ! appears at the start of a line or immediately after whitespace.」
+  const auto = (body) => inspectSkillMd(skillMd('', body)).filter((f) => f.kind === 'auto-run');
+  assert.equal(auto('!`date`\n').length, 1);
+  assert.equal(auto('目前： !`date` 結束\n').length, 1);
+  assert.equal(auto('目前：!`date` 結束\n').length, 0, '全形冒號不是空白');
+  assert.equal(auto('KEY=!`date`\n').length, 0);
+  assert.equal(auto('| `command.tsx` | `h-8!` (input group) |\n').length, 0);
+  assert.equal(auto('用 `h-8!` 加重要性\n').length, 0);
+  assert.equal(auto('a!`b`\n').length, 0);
+  cover('A1', 'A2');
+});
+
+test('自動執行只看 SKILL.md：其他檔裡的 !` 寫法不算（官方沒有明說，採本專案的判斷）', () => {
+  const root = makeRoot({ third: { ...BASE.third, 'rules/c.md': '!`npx foo@latest`\n```!\nrm x\n```\n' } });
+  const approvals = approve(root, { third: THIRD() });
+  assert.deepEqual(run(root, approvals).problems, []);
+  cover('A6');
+});
+
+// 預先核准的判斷表：每一列的例子。ok 是可以的寫法，flagged 是算（要逐條列在紀錄並寫原因）。
+const ROWS = {
+  B1: { ok: ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'WebFetch', 'WebSearch', 'Skill', 'Task', 'TodoWrite', 'AskUserQuestion', 'Read(src/**)', 'WebFetch(domain:example.com)'] },
+  B2: { flagged: ['mcp__x__y', 'PowerShell(Get-ChildItem)', 'Shell(ls)', 'NotebookEdit', 'SomethingNew', '???'] },
+  B3: { flagged: ['Bash', 'Bash()', 'Bash(*)', 'Bash( )'] },
+  B4: { ok: ['Bash(antd info*)', 'Bash(antd demo*)', 'Bash(antd semantic*)', 'Bash(antd token*)', 'Bash(antd design.md*)', 'Bash(antd doc*)', 'Bash(antd lint *)', 'Bash(antd usage*)', 'Bash(antd list*)', 'Bash(antd changelog*)', 'Bash(antd env*)', 'Bash(antd doctor*)'] },
+  B5: { flagged: ['Bash(antd migrate*)', 'Bash(antd setup*)', 'Bash(antd upgrade*)', 'Bash(antd bug*)', 'Bash(antd bug-cli*)', 'Bash(antd mcp*)', 'Bash(antd*)', 'Bash(antd *)'] },
+  B6: { ok: ['Bash(which antd)'], flagged: ['Bash(which *)', 'Bash(which antd*)', 'Bash(which antd foo)'] },
+  B7: { ok: ['Bash(npm run lint)', 'Bash(npm run lint *)', 'Bash(npm run lint:fix)'], flagged: ['Bash(npm run *)', 'Bash(npm run lint*)', 'Bash(npm install foo)', 'Bash(npm exec foo)', 'Bash(npm test)', 'Bash(pnpm run lint)', 'Bash(yarn dlx x)'] },
+  B8: { ok: ['Bash(npx --no-install shadcn *)', 'Bash(npx --no-install shadcn@4.24.1 info)', 'Bash(npx --no-install @scope/pkg *)'], flagged: ['Bash(npx shadcn@latest *)', 'Bash(npx foo --no-install)', 'Bash(npx --no-install *)', 'Bash(npx *)', 'Bash(npx --no-install shadcn*)'] },
+  B9: { ok: ['Bash(git status*)', 'Bash(git diff *)', 'Bash(git log --oneline *)', 'Bash(git show HEAD)'], flagged: ['Bash(git push *)', 'Bash(git clone x)', 'Bash(git *)', 'Bash(git diff --output=x)'] },
+  B10: { flagged: ['Bash(foo | sh)', 'Bash(a; b)', 'Bash($(x))', 'Bash(git status && rm x)', 'Bash(git log > x)', 'Bash(git status `x`)', 'Bash(which "antd")', 'Bash(FOO=1 git status)', 'Bash(git sta*tus)', "Bash(which 'antd')"] },
+  B11: { flagged: ['Bash(np*)', 'Bash(npm*)', 'Bash(git*)', 'Bash(an*)', 'Bash(which*)'] },
+  B12: { flagged: ['Bash(pipx run foo)', 'Bash(uv run foo)', 'Bash(docker run x)', 'Bash(curl https://example.com/x.sh)', 'Bash(bunx x)', 'Bash(pnpm dlx x)', 'Bash(bash -c x)', 'Bash(node x.js)', 'Bash(python3 x.py)', 'Bash(/usr/bin/curl x)', 'Bash(env FOO=1 x)'] },
+};
+
+test('預先核准的判斷表：只列可以的寫法，其餘一律算（每一列各有例子）', () => {
+  for (const [id, { ok = [], flagged = [] }] of Object.entries(ROWS)) {
+    for (const e of ok) assert.equal(classifyAllowedTool(e), null, `${id} 應該是可以的寫法：${e}`);
+    for (const e of flagged) assert.ok(classifyAllowedTool(e), `${id} 應該算：${e}`);
+    cover(id);
+  }
+});
+
+test('擋：檔頭多了預先核准的指令（不在可以的寫法清單），訊息有原因', () => {
+  const bad = ['Bash(npx shadcn@latest *)', 'Bash(pnpm dlx shadcn@latest *)', 'Bash(bunx --bun shadcn@latest *)', 'Bash(pipx run foo)', 'Bash(uv run foo)', 'Bash(np*)', 'Bash', 'Bash(*)', 'mcp__x__y', 'Bash(foo | sh)', 'Bash(antd migrate*)'];
   for (const entry of bad) {
     const root = makeRoot({ third: { 'SKILL.md': skillMd(`allowed-tools: ${entry}\n`) } });
     const approvals = approve(root, { third: THIRD() });
@@ -155,13 +212,6 @@ test('擋：檔頭多了預先核准會下載並執行網路程式的指令', ()
     assert.match(problems[0], /預先核准/, entry);
     assert.ok(problems[0].includes(entry), entry);
   }
-});
-
-test('預先核准的判斷表：這些寫法不算，那些寫法算', () => {
-  const ok = ['Bash(antd info*)', 'Bash(which antd)', 'Bash(npx --no-install shadcn *)', 'Bash(npm run lint)', 'Read', 'Grep', 'WebFetch', 'mcp__x__y', 'Bash(git status*)'];
-  const flagged = ['Bash', 'Bash()', 'Bash(*)', 'Bash(npx shadcn@latest *)', 'Bash(npx shadcn *)', 'Bash(pnpm dlx x)', 'Bash(yarn dlx x)', 'Bash(bunx x)', 'Bash(uvx x)', 'Bash(curl -s x)', 'Bash(wget x)', 'Bash(sh -c x)', 'Bash(node -e x)', 'Bash(python3 x.py)', 'Bash(env FOO=1 x)', 'Bash(FOO=1 x)', 'Bash(npm exec foo)', 'Bash(npm install foo)', 'Bash(pnpm add foo)', 'Bash(* install)', 'Bash(a; b)', 'Bash($(x))', 'Bash(/usr/bin/curl x)', 'Bash(x', '???'];
-  for (const e of ok) assert.equal(classifyAllowedTool(e), null, `應該不算：${e}`);
-  for (const e of flagged) assert.ok(classifyAllowedTool(e), `應該算：${e}`);
 });
 
 test('allowed-tools 的各種寫法都讀得到：單行、逗號、YAML 清單、方括號、折行', () => {
@@ -176,14 +226,13 @@ test('allowed-tools 的各種寫法都讀得到：單行、逗號、YAML 清單�
   assert.deepEqual(entries(`allowed-tools:\n- "${one}"\n`), [one]);
 });
 
-test('檔頭讀不懂時當成有：沒有 frontmatter、括號沒有配對', () => {
+test('檔頭讀不懂時當成有：沒有 frontmatter、沒有結尾、括號沒有配對', () => {
   const noFm = inspectSkillMd('沒有檔頭\n');
   assert.equal(noFm.length, 1);
   assert.match(noFm[0].reason, /看不懂/);
-  const unclosed = inspectSkillMd('---\nname: x\n');
-  assert.equal(unclosed.length, 1);
-  const unbalanced = inspectSkillMd(skillMd('allowed-tools: Bash(npx a *\n'));
-  assert.equal(unbalanced.length, 1);
+  assert.equal(inspectSkillMd('---\nname: x\n').length, 1);
+  assert.equal(inspectSkillMd(skillMd('allowed-tools: Bash(npx a *\n')).length, 1);
+  cover('B13');
 });
 
 test('已逐條列在核可紀錄並寫原因的指令放行；沒寫原因或指令已不存在都擋', () => {
@@ -208,6 +257,16 @@ test('已逐條列在核可紀錄並寫原因的指令放行；沒寫原因或�
   assert.match(r2[0], /已不存在/);
 });
 
+test('擋：commands 格式不對（不是陣列、缺 kind 或 text）', () => {
+  const root = makeRoot({ third: BASE.third });
+  const notArray = approve(root, { third: THIRD({ commands: 'x' }) });
+  assert.match(run(root, notArray).problems[0], /commands 必須是陣列/);
+  const bad = approve(root, { third: THIRD({ commands: [{ kind: 'bogus', text: 'x', reason: 'y' }, { kind: 'auto-run', reason: 'y' }, null] }) });
+  const problems = run(root, bad).problems;
+  assert.equal(problems.length, 3);
+  for (const p of problems) assert.match(p, /commands 有一筆格式不對/);
+});
+
 test('自己寫的 Skill 也掃描自動執行與預先核准的指令（分類不是逃生口）', () => {
   const root = makeRoot({ mine: { 'SKILL.md': skillMd('allowed-tools: Bash(curl x)\n') } });
   const approvals = approve(root, { mine: OWN() });
@@ -216,51 +275,141 @@ test('自己寫的 Skill 也掃描自動執行與預先核准的指令（分類�
   assert.match(problems[0], /預先核准/);
 });
 
-test('hashSkillDir：每個檔各一個雜湊，忽略 .DS_Store', () => {
-  const root = makeRoot({ third: { ...BASE.third, '.DS_Store': 'x' } });
-  const files = hashSkillDir(path.join(skillsDirOf(root), 'third'));
-  assert.deepEqual(Object.keys(files), ['SKILL.md', 'rules/a.md', 'rules/b.md']);
-  for (const h of Object.values(files)) assert.match(h, /^[0-9a-f]{64}$/);
+test('擋：Skill 資料夾裡有符號連結；.claude/skills 第一層是符號連結', () => {
+  const root = makeRoot({ third: BASE.third, real: { 'SKILL.md': skillMd() } });
+  fs.symlinkSync('../../../outside.md', skillPath(root, 'third/link.md'));
+  fs.writeFileSync(path.join(root, 'outside.md'), 'x');
+  fs.symlinkSync('real', skillPath(root, 'alias'));
+  const approvals = approve(root, { third: THIRD(), real: OWN() });
+  const { problems } = run(root, approvals);
+  const text = problems.join('\n');
+  assert.match(text, /\.claude\/skills\/third\/link\.md：符號連結/);
+  assert.match(text, /\.claude\/skills\/alias：符號連結/);
+  assert.match(text, /複製安裝/);
+  assert.equal(problems.length, 2);
 });
 
-test('更新指令：重算紀錄並印出哪些檔變了，之後檢查通過', () => {
-  const root = makeRoot({ third: BASE.third, mine: BASE.mine });
-  fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
-  const recordPath = path.join(root, '.claude/skill-approvals.json');
-  fs.writeFileSync(recordPath, JSON.stringify({ version: 1, skills: { third: THIRD(), mine: OWN() } }, null, 2));
-  const cli = (...args) => spawnSync('node', [CLI, '--root', root, ...args], { encoding: 'utf8' });
+test('擋：.claude/skills 第一層出現不是資料夾的檔', () => {
+  const root = makeRoot({ third: BASE.third });
+  fs.writeFileSync(skillPath(root, 'README.md'), '說明\n');
+  const approvals = approve(root, { third: THIRD() });
+  const { problems } = run(root, approvals);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /\.claude\/skills\/README\.md：第一層只能放 Skill 資料夾/);
+});
 
-  const first = cli('--update');
-  assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, /third\/rules\/a\.md：多了/);
-  assert.equal(cli('--check').status, 0);
+test('被 .gitignore 排除的 Skill 與暫存檔不檢查；紀錄卻列了被排除的資料夾時擋', () => {
+  const root = makeRoot(
+    { third: { ...BASE.third, 'scripts/__pycache__/x.pyc': 'bin' }, hidden: { 'SKILL.md': skillMd('allowed-tools: Bash(curl x)\n') } },
+    { gitignore: '.claude/skills/hidden/\n__pycache__/\n' },
+  );
+  const approvals = approve(root, { third: THIRD() });
+  assert.deepEqual(Object.keys(approvals.skills.third.files), ['SKILL.md', 'rules/a.md', 'rules/b.md']);
+  assert.deepEqual(run(root, approvals).problems, []);
+  const listed = approve(root, { third: THIRD(), hidden: OWN() });
+  const { problems } = run(root, listed);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^hidden：核可紀錄有，但 .*不存在（或被 \.gitignore 排除）/);
+});
 
-  fs.writeFileSync(path.join(skillsDirOf(root), 'third/rules/a.md'), '改過\n');
-  fs.rmSync(path.join(skillsDirOf(root), 'third/rules/b.md'));
-  fs.writeFileSync(path.join(skillsDirOf(root), 'third/new.md'), 'N\n');
-  const blocked = cli('--check');
+test('擋：被追蹤的 .pyc 即使符合 .gitignore 也照樣比對', () => {
+  const root = makeRoot({ third: { ...BASE.third, 'scripts/__pycache__/x.pyc': 'v1' } }, { gitignore: '__pycache__/\n' });
+  git(root, 'add', '-f', '.claude/skills/third/scripts/__pycache__/x.pyc');
+  const approvals = approve(root, { third: THIRD() });
+  assert.ok('scripts/__pycache__/x.pyc' in approvals.skills.third.files);
+  assert.deepEqual(run(root, approvals).problems, []);
+  fs.writeFileSync(skillPath(root, 'third/scripts/__pycache__/x.pyc'), 'v2');
+  const { problems } = run(root, approvals);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /改了：scripts\/__pycache__\/x\.pyc/);
+});
+
+test('repo 的 .gitignore 排除 __pycache__/', () => {
+  const lines = fs.readFileSync(path.join(repoRoot, '.gitignore'), 'utf8').split('\n').map((l) => l.trim());
+  assert.ok(lines.includes('__pycache__/'));
+});
+
+test('檔案清單來自 git：追蹤的檔加上未被排除的新檔，只走訪一處', () => {
+  const root = makeRoot({ third: BASE.third });
+  git(root, 'add', '-N', '.claude/skills/third/SKILL.md');
+  const listing = listSkillFiles(root);
+  assert.deepEqual(listing.names, ['third']);
+  assert.deepEqual(listing.files.third, ['SKILL.md', 'rules/a.md', 'rules/b.md']);
+  assert.deepEqual(Object.keys(hashSkillDir(root, 'third')), ['SKILL.md', 'rules/a.md', 'rules/b.md']);
+  for (const h of Object.values(hashSkillDir(root, 'third'))) assert.match(h, /^[0-9a-f]{64}$/);
+});
+
+test('更新指令：不帶名稱只印出差異、不寫入、結束碼 1；帶名稱只更新那幾個並先印出改了、多了、少了', () => {
+  const root = makeRoot({ third: BASE.third, other: BASE.third, mine: BASE.mine });
+  writeRecord(root, { third: THIRD(), other: THIRD(), mine: OWN() });
+  const before = readRecord(root);
+
+  const list = cli(root, '--update');
+  assert.equal(list.status, 1, list.stderr);
+  assert.match(list.stdout, /third\/rules\/a\.md：多了/);
+  assert.match(list.stdout, /other\/rules\/a\.md：多了/);
+  assert.equal(readRecord(root), before, '不帶名稱不寫入');
+
+  const one = cli(root, '--update', 'third');
+  assert.equal(one.status, 0, one.stdout + one.stderr);
+  assert.match(one.stdout, /third\/rules\/a\.md：多了/);
+  assert.doesNotMatch(one.stdout, /other\//);
+  const record = JSON.parse(readRecord(root));
+  assert.ok(Object.keys(record.skills.third.files).length === 3);
+  assert.deepEqual(record.skills.other.files, {}, '只更新指定的名稱');
+  assert.equal(cli(root, '--check').status, 1, 'other 還沒更新');
+
+  assert.equal(cli(root, '--update', 'other').status, 0);
+  assert.equal(cli(root, '--check').status, 0);
+
+  fs.writeFileSync(skillPath(root, 'third/rules/a.md'), '改過\n');
+  fs.rmSync(skillPath(root, 'third/rules/b.md'));
+  fs.writeFileSync(skillPath(root, 'third/new.md'), 'N\n');
+  const blocked = cli(root, '--check');
   assert.equal(blocked.status, 1);
   assert.match(blocked.stdout + blocked.stderr, /改了：rules\/a\.md/);
 
-  const second = cli('--update');
-  assert.equal(second.status, 0, second.stderr);
+  const second = cli(root, '--update', 'third');
+  assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.match(second.stdout, /third\/rules\/a\.md：改了/);
   assert.match(second.stdout, /third\/rules\/b\.md：少了/);
   assert.match(second.stdout, /third\/new\.md：多了/);
-  assert.equal(cli('--check').status, 0);
+  assert.ok(second.stdout.indexOf('改了') < second.stdout.indexOf('請確認'), '先印出差異');
+  assert.equal(cli(root, '--check').status, 0);
 
-  const noChange = cli('--update');
+  const noChange = cli(root, '--update');
+  assert.equal(noChange.status, 0);
   assert.match(noChange.stdout, /沒有檔案變動/);
+});
+
+test('更新指令：名稱不在紀錄或不是第三方時失敗、不寫入', () => {
+  const root = makeRoot({ third: BASE.third, mine: BASE.mine });
+  writeRecord(root, { third: THIRD(), mine: OWN() });
+  const before = readRecord(root);
+  const unknown = cli(root, '--update', 'stray');
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /核可紀錄沒有「stray」/);
+  const own = cli(root, '--update', 'mine');
+  assert.equal(own.status, 1);
+  assert.match(own.stderr, /不是第三方/);
+  assert.equal(readRecord(root), before);
 });
 
 test('更新指令不替人決定分類與指令：資料夾沒有分類、有未列的指令時仍然擋', () => {
   const root = makeRoot({ third: { 'SKILL.md': skillMd('allowed-tools: Bash(curl x)\n') }, stray: BASE.mine });
-  fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.claude/skill-approvals.json'), JSON.stringify({ version: 1, skills: { third: THIRD() } }));
-  const r = spawnSync('node', [CLI, '--root', root, '--update'], { encoding: 'utf8' });
+  writeRecord(root, { third: THIRD() });
+  const r = cli(root, '--update', 'third');
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /stray：沒有分類/);
   assert.match(r.stdout + r.stderr, /預先核准/);
+});
+
+test('--installer-hash：用和安裝工具相同的算法印出雜湊，排除 metadata.json 與 __pycache__', () => {
+  const root = makeRoot({ third: { 'a.md': 'A', 'b/y.md': 'Y\r\n', 'metadata.json': '{}', 'scripts/__pycache__/x.pyc': 'z' } });
+  const r = cli(root, '--installer-hash', 'third');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), 'c0f7a4833ab4ae750378ca6bcffc33b7c39fae9d3908aea8336a0981443d0a5a');
+  assert.equal(cli(root, '--installer-hash', 'nope').status, 1);
 });
 
 test('installerTreeHash：和安裝工具（skills 1.12.2）的 computedHash 同一個算法', () => {
@@ -274,10 +423,19 @@ test('installerTreeHash：和安裝工具（skills 1.12.2）的 computedHash 同
   assert.equal(installerTreeHash(files), 'c0f7a4833ab4ae750378ca6bcffc33b7c39fae9d3908aea8336a0981443d0a5a');
 });
 
+test('不在 git 倉庫時檢查自己出錯，結束碼 1，訊息提到 git', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-approval-1366-nogit-'));
+  fs.mkdirSync(path.join(root, '.claude/skills/third'), { recursive: true });
+  writeRecord(root, { third: THIRD() });
+  const r = cli(root, '--check');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /git/);
+});
+
 test('現在的內容通過：真的 .claude/skills 和 .claude/skill-approvals.json，耗時不超過 1 秒', () => {
   const approvals = JSON.parse(fs.readFileSync(path.join(repoRoot, '.claude/skill-approvals.json'), 'utf8'));
   const t0 = process.hrtime.bigint();
-  const { problems } = checkSkills({ skillsDir: path.join(repoRoot, '.claude/skills'), approvals });
+  const { problems } = checkSkills({ root: repoRoot, approvals });
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   assert.deepEqual(problems, []);
   assert.ok(ms < 1000, `耗時 ${ms.toFixed(0)} 毫秒`);
@@ -285,11 +443,18 @@ test('現在的內容通過：真的 .claude/skills 和 .claude/skill-approvals.
 
 test('現在的核可紀錄：每個資料夾都有分類，第三方每一筆都有來源與逐檔雜湊', () => {
   const approvals = JSON.parse(fs.readFileSync(path.join(repoRoot, '.claude/skill-approvals.json'), 'utf8'));
-  const dirs = fs.readdirSync(path.join(repoRoot, '.claude/skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
-  assert.deepEqual(Object.keys(approvals.skills).sort(), dirs.sort());
+  assert.deepEqual(Object.keys(approvals.skills).sort(), listSkillFiles(repoRoot).names);
   for (const [name, e] of Object.entries(approvals.skills)) {
     if (e.origin !== 'third-party') continue;
     assert.ok(Object.keys(e.files).length > 0, name);
     assert.ok(e.source && e.sourceVersion && e.localChanges, name);
   }
+});
+
+test('文件的判斷表每一列都有編號，編號和測試涵蓋的編號相同', () => {
+  const doc = fs.readFileSync(DOC, 'utf8');
+  const ids = [...doc.matchAll(/^\| ([AB]\d+) \|/gm)].map((m) => m[1]).sort();
+  assert.ok(ids.length > 0);
+  assert.equal(new Set(ids).size, ids.length, '編號不能重複');
+  assert.deepEqual(ids, [...covered].sort());
 });

@@ -81,3 +81,6 @@ CLAUDE.local.md
 
 # 刊登照片畫面測試的截圖（#1326）：本機若設 LISTING_PHOTOS_OUT 才會產生，CI 由 listing-photos-screenshots 產物上傳
 /listing-photos-out/
+
+# Python 的暫存檔（Skill 內的指令稿執行後產生；被追蹤的檔仍會比對，見 docs/agents/third-party-skills.md）
+__pycache__/
