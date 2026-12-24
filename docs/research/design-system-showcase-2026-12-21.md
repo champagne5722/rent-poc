@@ -136,7 +136,7 @@
 
 ## 對到 repo 現有檔案
 
-以下為 #1132 的 worktree（`/Users/miles_jian/Side-project/GitHub/rent-poc-wt-1132`）的現況；目前這個對話所在的目錄沒有這些檔。
+以下為 #1132 的 worktree（`#1132 worktree 根目錄`）的現況；目前這個對話所在的目錄沒有這些檔。
 
 - `src/components/reui/ui/`：45 個基礎元件（accordion 到 tooltip），對應「基礎元件」大類。另有 `filters/`、`cascader/`、`hooks/` 屬基礎元件。
 - `src/components/reui/patterns/`：`FilterBar`、`RowGroup`、`ListRow` 三個組合元件，`README.md` 有目錄表，並由 `patterns.guard.test.ts` 守住（目錄少列一個元件、或有元件只被一處用到，測試失敗）。對應「組合元件」大類。
