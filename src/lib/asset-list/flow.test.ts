@@ -43,6 +43,14 @@ describe('流動狀況', () => {
     expect(deriveFlowStatus(view(), true)).toBe('letting');
   });
 
+  it('別的組織造成的狀況碼（#1114）：rented 是出租中，listed 是招租中，rented 優先於自己的刊登', () => {
+    expect(deriveFlowStatus(view(), false, 'rented')).toBe('renting');
+    expect(deriveFlowStatus(view(), false, 'listed')).toBe('letting');
+    expect(deriveFlowStatus(view(), true, 'rented')).toBe('renting');
+    expect(deriveFlowStatus(view({ rent: [row('lease', 'draft')] }), false, 'rented')).toBe('renting');
+    expect(deriveFlowStatus(view(), false, null)).toBe('idle');
+  });
+
   it('草擬或簽署中的租約是招租中', () => {
     expect(deriveFlowStatus(view({ rent: [row('lease', 'draft')] }), false)).toBe('letting');
     expect(deriveFlowStatus(view({ rent: [row('lease', 'signing')] }), false)).toBe('letting');
