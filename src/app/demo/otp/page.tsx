@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import DemoOtpList, { type DemoMailRow } from '@/components/DemoOtpList';
+import DemoOtpList, { type DemoMailRow } from '@/components/demo/DemoOtpList';
 import { AUTH_CONFIG } from '@/lib/auth/config';
 import { recentLoggedMail } from '@/lib/mailer';
 

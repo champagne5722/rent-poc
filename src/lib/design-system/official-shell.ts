@@ -9,7 +9,14 @@ const OFFICIAL_SHELL_PATHS = new Set([`${DESIGN_SYSTEM_HREF}/compositions/shell`
  * 換成官方外觀的正式頁（#1392）：只認完全相同的網址，底下的頁不跟著換。不看主題。
  * 加一頁的做法照 docs/agents/ui.md 的「正式頁登記使用官方外框」。
  */
-export const OFFICIAL_SHELL_PAGES: readonly string[] = ['/cases'];
+export const OFFICIAL_SHELL_PAGES: readonly string[] = [
+  '/cases',
+  // 登入後的簡單落點頁與示範站的信件、簡訊紀錄（#1520，ADR-0121 決議 3）：頁面自己畫置中的官方卡片，沒有側欄，後台外框讓出位置
+  // 這三頁沒有官方外框的側欄，所以渲染後量測不標 official（e2e/flows/usability.e2e.ts）。示範站的驗證碼頁登入前就看得到，本來就是登入前的畫面（auth-screens.ts）。
+  '/home',
+  '/demo/mail',
+  '/demo/sms',
+];
 
 /** 原型只有官方外框的版本，不看主題。 */
 const PROTOTYPE_PREFIX = `${DESIGN_SYSTEM_HREF}/prototypes/`;

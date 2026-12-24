@@ -21,6 +21,7 @@ export const TEMPLATE_TAGS = { list: 'ListTemplate', info: 'InfoTemplate', singl
 
 const NO_SHELL_PUBLIC = '公開連結頁或登入頁，沒有左側選單（#1128 範圍外）';
 const REDIRECT = '只導向其他網址，沒有畫面';
+const SIMPLE_HOME = '登入後的簡單落點頁：一張置中的官方卡片，沒有側欄（ADR-0121 決議 3，#1520）';
 const DEMO = '示範與內部工具，不是產品畫面（#1128 範圍外）';
 const TENANT = '承租人不登入後台（ADR-0100），去留另案（#1128 範圍外）';
 const NOT_FOUND = '找不到頁面，沒有版型';
@@ -103,6 +104,7 @@ export const ROUTE_REGISTRY = [
   { route: '/tenant/cases/[id]', page: 'src/app/tenant/cases/[id]/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '詳情', reason: TENANT },
   // 登入與公開連結頁
   { route: '/login', page: 'src/app/login/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: NO_SHELL_PUBLIC },
+  { route: '/home', page: 'src/app/home/page.tsx', mains: ['src/components/auth/SimpleHome.tsx'], template: 'n/a', status: 'pending', kind: '其他', reason: SIMPLE_HOME },
   { route: '/confirm/[code]', page: 'src/app/confirm/[code]/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: NO_SHELL_PUBLIC },
   { route: '/proxy-confirm/[code]', page: 'src/app/proxy-confirm/[code]/page.tsx', mains: [], template: 'n/a', status: 'pending', kind: '其他', reason: NO_SHELL_PUBLIC },
   { route: '/sublease-consent/[code]', page: 'src/app/sublease-consent/[code]/page.tsx', mains: [], template: 'n/a', status: 'migrated', kind: '其他', reason: NO_SHELL_PUBLIC },

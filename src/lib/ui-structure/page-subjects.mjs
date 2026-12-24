@@ -91,6 +91,7 @@ export const PAGE_SUBJECTS = {
   '/tenant/[...rest]': NO_SUBJECT,
   '/tenant/cases/[id]': '案件',
   '/login': NO_SUBJECT,
+  '/home': NO_SUBJECT,
   '/confirm/[code]': NO_SUBJECT,
   '/proxy-confirm/[code]': NO_SUBJECT,
   '/sublease-consent/[code]': NO_SUBJECT,

@@ -30,9 +30,9 @@ describe('哪些頁用官方外框', () => {
   });
 
   it('登記使用官方外框的正式頁：只有登記的那一頁，不含它底下的頁，不看主題（#1392）', () => {
-    expect(OFFICIAL_SHELL_PAGES).toEqual(['/cases']);
+    expect(OFFICIAL_SHELL_PAGES).toEqual(['/cases', '/home', '/demo/mail', '/demo/sms']);
     for (const theme of [undefined, 'linear', 'reui']) expect(usesOfficialShell('/cases', theme, undefined), String(theme)).toBe(true);
     // 案件詳情、合約文件等還沒換的頁照舊用後台外框
-    for (const path of ['/cases/abc', '/cases/new', '/contracts/abc', '/']) expect(usesOfficialShell(path, 'reui', 'reui'), path).toBe(false);
+    for (const path of ['/cases/abc', '/cases/new', '/contracts/abc', '/', '/home/x', '/demo/mail/x']) expect(usesOfficialShell(path, 'reui', 'reui'), path).toBe(false);
   });
 });

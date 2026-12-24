@@ -1,5 +1,5 @@
 import { Alert, Button, Flex, Skeleton, Typography } from 'antd';
-import { PRODUCT_NAME } from '@/components/AuthPanel';
+import { PRODUCT_NAME } from '@/components/auth/product-name';
 import styles from './PublicScreens.module.css';
 
 // 公開確認頁共用的外殼與固定畫面（紙本簽署 MIL-250、代辦申請 MIL-258）。只畫畫面，不呼叫 API，也不持有狀態。

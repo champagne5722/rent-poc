@@ -5,12 +5,10 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 import rentPlugin from "./eslint-rules/index.mjs";
 import { ROUTE_REGISTRY } from "./src/lib/ui-structure/route-registry.mjs";
 
-// 承租人端與 demo 頁不在 UI 重構範圍（MIL-167），不套用 inline style 規則。
+// 承租人端不在 UI 重構範圍（MIL-167），不套用 inline style 規則。示範站三頁換成官方元件後（#1520）沒有 inline style，不再需要例外。
 const inlineStyleExempt = [
   "src/app/tenant/**",
   "src/components/Tenant*.tsx",
-  "src/app/demo/**",
-  "src/components/DemoOtpList.tsx",
 ];
 
 // 頁面結構規則（#277，規則在 eslint-rules/ui-*.mjs，條目編號對應 backoffice-ui 的 references/checklist.md）的適用範圍：
@@ -38,16 +36,16 @@ export const uiStructureExempt = [
   // 前台（/rent）：給找房的人用，有自己的版型與設計系統（ADR-0107，front-site-ui skill），不套後台的 backoffice-ui。
   "src/app/rent/**",
   "src/components/front/**",
-  // 登入頁：沒有殼層。
+  // 登入頁與登入後的簡單落點頁：沒有殼層（官方元件的簡單版，#1520）。
   "src/app/login/**",
-  "src/components/LoginForm.tsx",
-  "src/components/AuthPanel.tsx",
+  "src/app/home/**",
+  "src/components/auth/**",
   // 設計系統展示站的元件範例（#1132）：刻意把每種變體並排（主要按鈕、摺疊清單等），不是頁面。
   // 頁面規則改由展示站自己的渲染後量測守：範例以外的主要按鈕只能在頁首（e2e/flows/design-system-*.e2e.ts）。G1、G2、G4 照常檢查。
   "src/components/reui/showcase/**",
   // demo 頁：展示用，不是產品畫面。
   "src/app/demo/**",
-  "src/components/DemoOtpList.tsx",
+  "src/components/demo/**",
   // 骨架畫面：只模仿版型的外形，沒有標題與按鈕，本來就違反內容規則。
   "**/*Skeleton.tsx",
   // ReUI 的元件原始碼（#778）：第三方元件，不是頁面。
@@ -137,7 +135,7 @@ const eslintConfig = defineConfig([
   // 可用性基準的例外。每一項寫原因。
   {
     // 登入與首次設定頁只有一件事要做（輸入 email 或驗證碼），進頁自動聚焦是使用者預期的行為，不會打斷閱讀。
-    files: ["src/components/LoginForm.tsx", "src/components/OnboardingForm.tsx"],
+    files: ["src/components/auth/LoginForm.tsx", "src/components/auth/OnboardingForm.tsx"],
     rules: { "jsx-a11y/no-autofocus": "off" },
   },
   {
@@ -151,7 +149,7 @@ const eslintConfig = defineConfig([
     rules: { "jsx-a11y/no-noninteractive-element-interactions": "off" },
   },
   // inline style（style 屬性）一律禁止（MIL-174、ADR-0090、MIL-185）。範圍內的違規是 0，任何新增都是錯誤。
-  // 例外只有承租人端與 demo 頁（上面的 inlineStyleExempt）。
+  // 例外只有承租人端（上面的 inlineStyleExempt）。
   // 規則的說明在 eslint-rules/no-inline-style.mjs，用法在 docs/ui/composite-components.md。
   {
     files: ["src/**/*.{tsx,jsx}"],
@@ -300,7 +298,6 @@ const eslintConfig = defineConfig([
   // 要逐頁確認後改成一顆。預計移除：尚未開票（母票 #197）。
   { files: ["src/components/DeskItemPanel.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/InquiryDetail.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
-  { files: ["src/components/OnboardingForm.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/PractitionerPanel.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 2 }] } },
   { files: ["src/components/mandate-requests/DraftContractEntry.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   { files: ["src/components/mandate-requests/RequestNewPage.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },

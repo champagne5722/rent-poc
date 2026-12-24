@@ -74,8 +74,8 @@ export const PAGES: PageSpec[] = [
   { id: '28-desk-queue', title: '審核台佇列', phase: 4, layout: '列表', role: 'operator', route: '/desk', sources: ['src/app/desk/(list)/page.tsx', 'src/components/DeskQueue.tsx'] },
   { id: '29-desk-item-license', title: '審核台項目（業別核對）', phase: 4, layout: '詳情', role: 'operator', route: '/desk/items/{deskLicense}', sources: ['src/app/desk/items/[id]/page.tsx', 'src/components/DeskItemPanel.tsx', 'src/components/CredentialReviewPanel.tsx'] },
   { id: '30-desk-item-credential', title: '審核台項目（證書或任職核對）', phase: 4, layout: '詳情', role: 'operator', route: '/desk/items/{deskCredential}', sources: ['src/app/desk/items/[id]/page.tsx', 'src/components/DeskItemPanel.tsx', 'src/components/CredentialReviewPanel.tsx'] },
-  { id: '31-login', title: '登入頁', phase: 4, layout: '登入', role: 'anonymous', route: '/login', sources: ['src/app/login/page.tsx', 'src/components/LoginForm.tsx'] },
-  { id: '32-onboarding', title: '登入後選身分（第一次登入）', phase: 4, layout: '登入', role: 'anonymous', route: '/login?notice=no-identity', sources: ['src/components/OnboardingForm.tsx'] },
+  { id: '31-login', title: '登入頁', phase: 4, layout: '登入', role: 'anonymous', route: '/login', sources: ['src/app/login/page.tsx', 'src/components/auth/LoginForm.tsx'] },
+  { id: '32-onboarding', title: '登入後選身分（第一次登入）', phase: 4, layout: '登入', role: 'anonymous', route: '/login?notice=no-identity', sources: ['src/components/auth/OnboardingForm.tsx'] },
   {
     id: '33-master-lease-detail',
     title: '合約詳情（包租，執業人員兼甲方）',

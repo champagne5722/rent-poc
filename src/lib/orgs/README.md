@@ -8,7 +8,7 @@ ADR-0022 決議 4 到 6。登入與 session 在 `src/lib/auth/`，這裡只管�
 
 | 檔案 | 匯出 | 說明 |
 |---|---|---|
-| `onboarding-rules.ts` | `validateOwnerForm`、`validatePracticeForm`、`landingPath`、`landingPathFor` | 純函式。個體商號選代管或包租回 `company_required`（用 `registry-rules` 的 `checkLicenseEligibility`，不看營業項目）。登入落地：所有身分都是屋主組織才到 `/owner` |
+| `onboarding-rules.ts` | `validateOwnerForm`、`validatePracticeForm`、`landingPath`、`landingPathFor` | 純函式。個體商號選代管或包租回 `company_required`（用 `registry-rules` 的 `checkLicenseEligibility`，不看營業項目）。登入落地（#1520）：看目前身分，組織身分（屋主、業者）到 `/cases`，承租人到 `/tenant`，其餘到 `/home`；切換身分後同一套規則 |
 | `onboarding.ts` | `createOwnerOrg`、`createPracticeOrg` | 帳號沒有任何身分時建第一個組織。一個交易：組織、第一位 admin、session 切到新組織、稽核（`org.create`、`member.grant`）。經理人另呼叫 `registry.claim_practice_entity` |
 | `members.ts` | `listMembers`、`inviteMember`、`cancelInvitation`、`changeRole`、`removeMember` | 在目前組織的 org 脈絡內呼叫。只有 admin 能管理（`decideAccess` 的 `org_member.manage`）。至少留一位 admin |
 | `invitations.ts` | `pendingInvitationsFor`、`acceptInvitation` | 給 `login-flow.completeLogin` 用：被邀請者登入時轉成成員 |

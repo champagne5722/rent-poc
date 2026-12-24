@@ -76,35 +76,45 @@ const practiceOrg = (orgId: string): IdentityOption => ({ identity: { kind: 'org
 const operator: IdentityOption = { identity: { kind: 'operator' }, kind: 'operator', label: '平台營運者' };
 const party: IdentityOption = { identity: { kind: 'party' }, kind: 'party', label: '承租人' };
 
-describe('landingPath', () => {
-  it('只有屋主身分的帳號落到 /owner', () => {
-    expect(landingPath([owner('a')])).toBe('/owner');
-    expect(landingPath([owner('a'), owner('b')])).toBe('/owner');
+describe('landingPath（登入後：目前身分是選項的第一個，#1520）', () => {
+  it('第一個身分是屋主組織或業者組織：到案件列表', () => {
+    expect(landingPath([owner('a')])).toBe('/cases');
+    expect(landingPath([owner('a'), owner('b')])).toBe('/cases');
+    expect(landingPath([practiceOrg('b')])).toBe('/cases');
   });
 
-  it('只有承租人身分的帳號落到 /tenant（MIL-121）', () => {
+  it('第一個身分是承租人：照舊到 /tenant', () => {
     expect(landingPath([party])).toBe('/tenant');
   });
 
   it.each([
-    ['屋主加經理人', [owner('a'), practiceOrg('b')]],
-    ['只有經理人', [practiceOrg('b')]],
-    ['屋主加平台營運者', [owner('a'), operator]],
-    ['屋主加承租人', [owner('a'), party]],
-    ['經理人加承租人', [practiceOrg('b'), party]],
-    ['承租人加平台營運者', [party, operator]],
+    ['只有平台營運者', [operator]],
     ['沒有任何身分', []],
-  ])('%s 落到工作台', (_name, options) => {
-    expect(landingPath(options)).toBe('/');
+  ])('%s：到簡單落點頁', (_name, options) => {
+    expect(landingPath(options)).toBe('/home');
+  });
+
+  it.each([
+    ['組織加平台營運者', [owner('a'), operator], '/cases'],
+    ['組織加承租人', [practiceOrg('b'), party], '/cases'],
+    ['承租人加平台營運者', [party, operator], '/tenant'],
+    ['平台營運者加承租人', [operator, party], '/home'],
+  ])('多種身分：%s 看第一個', (_name, options, expected) => {
+    expect(landingPath(options)).toBe(expected);
+  });
+
+  it('登入後的落點與切換到同一個身分的落點是同一套規則', () => {
+    for (const option of [owner('a'), practiceOrg('b'), party, operator]) {
+      expect(landingPath([option])).toBe(landingPathFor(option));
+    }
   });
 });
 
 describe('landingPathFor', () => {
-  it('切到屋主組織落 /owner，承租人落 /tenant，其餘落工作台', () => {
-    expect(landingPathFor(owner('a'))).toBe('/owner');
-    expect(landingPathFor(practiceOrg('b'))).toBe('/');
-    expect(landingPathFor(operator)).toBe('/');
-    // MIL-121 改：原本承租人落工作台（'/'），承租人端建好後落 /tenant
+  it('組織身分（屋主、業者）落案件列表，承租人落 /tenant，其餘落簡單落點頁', () => {
+    expect(landingPathFor(owner('a'))).toBe('/cases');
+    expect(landingPathFor(practiceOrg('b'))).toBe('/cases');
     expect(landingPathFor(party)).toBe('/tenant');
+    expect(landingPathFor(operator)).toBe('/home');
   });
 });

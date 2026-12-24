@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import DemoMailList, { type DemoMailRow } from './DemoMailList';
+import DemoMailList, { type DemoMailRow } from '@/components/demo/DemoMailList';
 import { listMockMail } from '@/lib/mailer';
 
 export const metadata: Metadata = { title: 'demo 寄件紀錄｜租房雲端管理平台' };

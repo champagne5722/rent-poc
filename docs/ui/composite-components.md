@@ -308,7 +308,7 @@ lint 規則 `rent/no-inline-style` 擋下所有 JSX 的 `style` 屬性（規則�
 範圍內的 inline style 已清到 0（MIL-185），規則是錯誤等級：
 
 - 任何 `style` 屬性都讓 `npm run lint` 失敗，沒有基準額度。
-- 承租人端（`src/app/tenant/**`、`src/components/Tenant*.tsx`）與 demo 頁（`src/app/demo/**`、`src/components/DemoOtpList.tsx`）不在重構範圍，例外清單在 `eslint.config.mjs` 的 `inlineStyleExempt`。
+- 承租人端（`src/app/tenant/**`、`src/components/Tenant*.tsx`）不在重構範圍，例外清單在 `eslint.config.mjs` 的 `inlineStyleExempt`。
 - 新增頁面不得加入例外清單。
 
 ## 設定類頁面（MIL-181）
