@@ -327,6 +327,11 @@ export function findOperationsOrWhole(command, classify, { cwd = process.cwd(), 
     return findOperations(command, classify, { cwd, readFile, written });
   } catch {
     const kind = classify(command);
-    return kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null }] : [];
+    return kind ? [wholeOperation(kind, command, cwd)] : [];
   }
+}
+
+/** 整串指令當作一個操作（備案與呼叫端補操作都用它，備案的寫法只有這一份）。 */
+export function wholeOperation(kind, command, cwd = process.cwd()) {
+  return { kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null };
 }
