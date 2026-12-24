@@ -136,7 +136,7 @@
 | 同一個業務狀態在每一頁都是同一種顏色。名稱與色調取自 `src/lib/status-presentation.ts`，不另寫 | `statusColorProblems` |
 | 每頁至多一個主要動作，在頁首右端。例外：資料列表的 ReUI 版照官方 Tasks 放在工具列右端（使用者 2026-12-22「既然找了框架就直接用」，#1222） | `primaryProblems`（傳入主要動作的位置）；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts`、`blocks.render.test.ts` 檢查 |
 | 文字、字重、按鈕高度、點擊目標、對比 | `commonProblems`（展示站每一頁共用） |
-| 用官方設定的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版，以及原型頁）和 shadcn/ui 官方原樣一樣，不套展示站其他頁的規則（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這幾頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過。原型頁沒有截圖基準（見上面「展示站的截圖基準」） | `officialPartProblems`（逐一元素和官方頁量到的值比對）；`src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
+| 用官方設定的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版，以及原型頁）和 shadcn/ui 官方原樣一樣，不套展示站其他頁的規則（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這幾頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過。原型頁沒有截圖基準（見上面「展示站的截圖基準」） | 外框與資料列表：`officialPartProblems`（`e2e/flows/design-system-reui.e2e.ts`，逐一元素和官方頁量到的值比對）。原型頁不跑它：那個函式與對照值寫在 reui 測試檔內，對照值含「標題下的說明」等原型頁沒有的元素，直接套會誤報找不到。原型頁的側欄與頁首是同一個官方外框，由「外框」頁的量測涵蓋；其餘靠 `e2e/flows/design-system-prototypes.e2e.ts`（操作、1280 與 1440 寬的橫向捲動、axe）、部署後驗收（`scripts/ci/demo-acceptance-design-system.mjs` 的頁首高、h1、內文字級、按鈕高、文字色）與 `src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
 
 列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，產品的列表預設關閉；展示站的 ReUI 版照官方範例一律開啟（`docs/ui/list-spec.md`「刻意不做」）。
 

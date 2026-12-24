@@ -42,7 +42,8 @@ function Control({ field, id, value, invalid, describedBy, disabled, onChange, o
       const emptyText = resolve(field.emptyText, values);
       return (
         <Select
-          value={value === '' ? undefined : value}
+          // 沒選時傳空字串，Radix 才顯示提示文字；傳 undefined 會變成不受控，換縣市清掉下層欄位時，選單留著舊的值
+          value={value}
           onValueChange={onChange}
           open={open}
           onOpenChange={(next) => {

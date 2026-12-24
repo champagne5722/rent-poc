@@ -9,6 +9,8 @@ import { pageShot } from '../helpers/visual-baseline';
 const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
 const CASES = '/settings/design-system/prototypes/cases';
 const SITUATIONS = ['normal', 'empty', 'long', 'loading', 'error'] as const;
+/** 骨幹步驟的順序（src/lib/case-model/labels.ts 的 SPINE_STEP_LABELS）。 */
+const STEP_ORDER = ['建立', '確認當事人', '準備合約與文件', '簽署', '進行中', '結束'];
 
 let context: BrowserContext;
 let page: Page;
@@ -16,6 +18,8 @@ let page: Page;
 test.beforeAll(async ({ browser }) => {
   context = await newUserContext(browser, { deviceScaleFactor: 2, viewport: { width: 1280, height: 800 } });
   page = await context.newPage();
+  // 表單有未送出的內容時，重新整理或換網址會跳出瀏覽器自己的確認（beforeunload）：測試換頁時一律按「離開」
+  page.on('dialog', (d) => void d.accept());
   await signIn(page, OPERATOR_EMAIL);
 });
 
@@ -60,9 +64,19 @@ test('案件列表：檢視、排序、換頁、顯示欄位', async () => {
   await page.getByRole('columnheader', { name: '步驟' }).getByRole('button').click();
   await page.getByRole('menuitem', { name: '由小到大' }).click();
   await expect(page.getByRole('columnheader', { name: '步驟' })).toHaveAttribute('aria-sort', 'ascending');
-  // 照底層的步驟排序（和正式的案件列表相同）：最前面是「建立」，被擋住的案件和「準備合約與文件」排在一起，不排在最前面
-  await expect(rows().first()).toContainText('建立');
+  // 照底層的步驟排序（和正式的案件列表相同）：被擋住的案件和「準備合約與文件」排在一起，不排在最前面。
+  // 步驟取自每一件的詳情（prototypeListRow）：沒有任何一件是「建立」（連當事人都還沒填的案件，詳情推導的步驟是「確認當事人」），所以最前面是「確認當事人」。
+  // 整頁的順序也要由小到大：每一列的名次不小於上一列
+  await expect(rows().first()).toContainText('確認當事人');
   await expect(rows().first()).not.toContainText(/等.+生效/);
+  const column = await page.getByRole('columnheader', { name: '步驟' }).evaluate((th) => Array.from(th.parentElement!.children).indexOf(th));
+  const texts = await rows().evaluateAll((trs, at) => trs.map((tr) => (tr.children[at] as HTMLElement).innerText.trim()), column);
+  const rank = (text: string) => (/^等.+生效$/.test(text) ? STEP_ORDER.indexOf('準備合約與文件') : STEP_ORDER.indexOf(text));
+  expect(texts.length).toBe(10);
+  texts.forEach((text, i) => {
+    expect(rank(text), `步驟「${text}」不在已知的步驟裡`).toBeGreaterThanOrEqual(0);
+    if (i > 0) expect(rank(text), `第 ${i + 1} 列「${text}」排在「${texts[i - 1]}」後面`).toBeGreaterThanOrEqual(rank(texts[i - 1]));
+  });
 
   await expect(page.getByRole('columnheader', { name: '迄日' })).toHaveCount(0);
   await page.getByRole('button', { name: '顯示欄位' }).click();
@@ -71,7 +85,7 @@ test('案件列表：檢視、排序、換頁、顯示欄位', async () => {
   await expect(page.getByRole('columnheader', { name: '迄日' })).toHaveCount(1);
 });
 
-test('案件列表：點一列到那一筆的詳情，麵包屑回列表；「新增案件」到寫明尚未製作的頁，側欄留在原型', async () => {
+test('案件列表：點一列到那一筆的詳情，麵包屑回列表；「新增案件」開對話框，側欄留在原型', async () => {
   await open();
   const title = (await rows().first().getByRole('link').first().textContent()) ?? '';
   await rows().first().getByRole('link').first().click();
@@ -86,8 +100,11 @@ test('案件列表：點一列到那一筆的詳情，麵包屑回列表；「�
   await expect(page).toHaveURL(new RegExp(`${CASES}/long-\\d+$`));
   await expect(page.getByRole('region', { name: '下一步' })).toBeVisible();
   await open();
-  await page.getByRole('link', { name: '新增案件' }).click();
-  await expect(page.getByText('新增案件的表單尚未製作')).toBeVisible();
+  await page.getByRole('button', { name: '新增案件' }).click();
+  await expect(page.getByRole('dialog', { name: '新增案件' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${CASES}$`));
   await page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '案件' }).click();
   await expect(page).toHaveURL(new RegExp(`${CASES}$`));
 });
@@ -291,3 +308,338 @@ test('案件詳情：九種案件狀態的那一筆都不破版、無障礙檢�
     expect.soft(violations.flatMap((v) => v.nodes.map((node) => `${label} axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
   }
 });
+
+// ---- 登錄物件與新增案件（#1354） ----
+
+const FORM = '/settings/design-system/prototypes/properties/new';
+const FORM_SITUATIONS = ['normal', 'invalid', 'submitting', 'failed', 'forbidden'] as const;
+const submitForm = () => page.getByRole('button', { name: '送出登錄申請' });
+const formStates = () => page.getByRole('radiogroup', { name: '切換要看的狀況' });
+/** 點開選單、點選項。選單的選項是 Radix 放在 body 底下的清單，不在欄位裡。 */
+const choose = async (label: string, option: string | RegExp) => {
+  await page.getByRole('combobox', { name: label }).click();
+  await page.getByRole('option', { name: option }).click();
+};
+/** 用鍵盤選：Enter 打開、↓ 移到那個選項（最多 10 下）、Enter 選。 */
+const pickByKeyboard = async (option: string | RegExp) => {
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  const target = page.getByRole('option', { name: option });
+  for (let i = 0; i < 10 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown');
+  await expect(target).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+};
+const fillForm = async () => {
+  await page.getByLabel('物件名稱').fill('大安區溫馨兩房');
+  await page.getByLabel('完整地址').fill('臺北市大安區金華街 120 號 3 樓');
+  await page.getByLabel('坪數').fill('28.5');
+  await page.getByLabel('預設租金（元/月）').fill('32000');
+  await choose('縣市', '臺北市');
+  await choose('鄉鎮市區', '大安區');
+  await choose('段小段', /金華 二/);
+  await page.getByLabel('建號', { exact: true }).fill('1234');
+};
+const REQUIRED_MESSAGES = ['請輸入名稱', '請輸入地址', '請選縣市', '請選鄉鎮市區', '請選段小段', '請填建號'];
+
+test('登錄物件：空白送出時指出缺哪幾欄，錯誤關聯到欄位，焦點移到第一個錯的欄位', async () => {
+  await open(FORM);
+  await expect(page.getByRole('heading', { level: 1, name: '登錄物件' })).toBeVisible();
+  await submitForm().click();
+  const invalid = page.locator('[aria-invalid="true"]');
+  await expect(invalid).toHaveCount(6);
+  await expect(page.getByLabel('物件名稱')).toBeFocused();
+  const described = await invalid.evaluateAll((els) => els.map((el) => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ')));
+  expect(described.map((text) => REQUIRED_MESSAGES.filter((m) => text.includes(m)).join())).toEqual(REQUIRED_MESSAGES);
+  // 寫了名稱之後離開那一欄，那一欄的錯誤馬上消失；其他欄位的錯誤還在
+  await page.getByLabel('物件名稱').fill('大安區溫馨兩房');
+  await page.getByLabel('完整地址').focus();
+  await expect(invalid).toHaveCount(5);
+});
+
+test('登錄物件：選單打開時不提早顯示「請選縣市」，關上之後離開才檢查（Radix Select 的 blur）', async () => {
+  await open(FORM);
+  const city = page.getByRole('combobox', { name: '縣市' });
+  await city.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await expect(page.getByText('請選縣市', { exact: true })).toHaveCount(0);
+  await page.getByRole('option', { name: '臺北市' }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByText('請選縣市', { exact: true })).toHaveCount(0);
+  // 鄉鎮市區：打開又不選就關上。焦點回到欄位，還沒離開，所以還沒有錯誤；按 Tab 離開才檢查
+  const town = page.getByRole('combobox', { name: '鄉鎮市區' });
+  await town.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(town).toBeFocused();
+  await expect(page.getByText('請選鄉鎮市區', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(page.getByText('請選鄉鎮市區', { exact: true })).toBeVisible();
+  // 選了縣市之後，換縣市會清掉下層：先選鄉鎮市區再換縣市，鄉鎮市區回到提示文字
+  await choose('鄉鎮市區', '大安區');
+  await expect(town).toContainText('大安區');
+  await choose('縣市', '新北市');
+  await expect(town).toContainText('選鄉鎮市區');
+});
+
+test('登錄物件：選單的預設值「整層住家」在伺服端渲染就有，不用等載入完（Radix Select 的 SSR）', async () => {
+  const response = await page.request.get(FORM);
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  const trigger = body.match(/<button[^>]*id="property-new-type"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+  expect(trigger, '找不到「型態」的選單').not.toBe('');
+  expect(trigger).toContain('整層住家');
+  await open(FORM);
+  await expect(page.getByRole('combobox', { name: '型態' })).toContainText('整層住家');
+});
+
+test('登錄物件：填完送出，送出中按鈕停用並顯示進行中，成功後到下一頁看到結果；不用重新整理', async () => {
+  await open(FORM);
+  await fillForm();
+  await submitForm().click();
+  await expect(submitForm()).toBeDisabled();
+  await expect(submitForm()).toHaveAttribute('aria-busy', 'true');
+  await expect(page).toHaveURL(/\/prototypes\/registrations\/prototype-registration$/);
+  await expect(page.getByRole('status').filter({ hasText: '已送出登錄申請' })).toBeVisible();
+  await expect(page.getByText('登錄申請頁尚未製作')).toBeVisible();
+  // 送出成功後換頁不會再問「確定離開」
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('登錄物件：只用鍵盤填完並送出', async () => {
+  await open(FORM);
+  await page.getByLabel('物件名稱').focus();
+  const type = async (text: string) => {
+    await page.keyboard.type(text);
+    await page.keyboard.press('Tab');
+  };
+  const pick = async () => {
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await page.keyboard.press('Tab');
+  };
+  await type('大安區溫馨兩房');
+  await type('臺北市大安區金華街 120 號 3 樓');
+  await page.keyboard.press('Tab'); // 型態：用預設值
+  await type('28.5');
+  await type('32000');
+  await page.keyboard.press('Tab'); // 備註：不填
+  await pick(); // 縣市：第一個
+  await pick(); // 鄉鎮市區：第一個
+  await pick(); // 段小段：第一個
+  await type('1234');
+  await expect(page.getByLabel('建號', { exact: true })).toHaveValue('1234');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab'); // 分號、緯度、經度：不填
+  await expect(submitForm()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/prototypes\/registrations\/prototype-registration$/);
+});
+
+test('登錄物件：送出失敗時保留已填的內容並顯示原因，可以再送', async () => {
+  await open(`${FORM}?state=failed`);
+  await expect(page.getByLabel('物件名稱')).toHaveValue('大安區溫馨兩房');
+  await expect(page.getByText('儲存失敗', { exact: true })).toBeVisible();
+  await submitForm().click();
+  await expect(submitForm()).toBeDisabled();
+  await expect(page.getByText('儲存失敗', { exact: true })).toBeVisible();
+  await expect(submitForm()).toBeEnabled();
+  await expect(page).toHaveURL(new RegExp(`${FORM}\\?state=failed$`));
+  await expect(page.getByLabel('物件名稱')).toHaveValue('大安區溫馨兩房');
+  await expect(page.getByLabel('完整地址')).toHaveValue('臺北市大安區金華街 120 號 3 樓');
+  await expect(page.getByLabel('建號', { exact: true })).toHaveValue('1234');
+});
+
+test('登錄物件：有改過的內容再離開會先確認（站內連結攔得到），沒改時不問', async () => {
+  await open(FORM);
+  await page.getByLabel('物件名稱').fill('測試');
+  // 側欄的連結是 next/link：document 的 capture 監聽要攔得到
+  await page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '案件' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('填寫的內容還沒有送出');
+  await expect(page).toHaveURL(new RegExp(`${FORM}$`));
+  await dialog.getByRole('button', { name: '繼續填寫' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel('物件名稱')).toHaveValue('測試');
+  await expect(page).toHaveURL(new RegExp(`${FORM}$`));
+  // 取消也是連結
+  await page.getByRole('link', { name: '取消' }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '離開' }).click();
+  await expect(page).toHaveURL(/\/prototypes\/properties$/);
+  await expect(page.getByText('不動產頁尚未製作')).toBeVisible();
+
+  // 沒改內容：側欄與取消都直接離開
+  await open(FORM);
+  await page.locator('[data-slot="sidebar-content"]').getByRole('link', { name: '不動產', exact: true }).click();
+  await expect(page).toHaveURL(/\/prototypes\/properties$/);
+  await expect(dialog).toHaveCount(0);
+  await open(FORM);
+  await page.getByLabel('物件名稱').fill('測試');
+  await page.getByLabel('物件名稱').fill('');
+  await page.getByRole('link', { name: '取消' }).click();
+  await expect(page).toHaveURL(/\/prototypes\/properties$/);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('登錄物件：從標示列切換五種狀況', async () => {
+  await open(FORM);
+  const pick = (name: string) => formStates().getByRole('radio', { name }).click();
+  await pick('欄位錯誤');
+  await expect(page.locator('[aria-invalid="true"]')).toHaveCount(6);
+  await pick('送出中');
+  await expect(submitForm()).toBeDisabled();
+  await expect(submitForm()).toHaveAttribute('aria-busy', 'true');
+  await pick('送出失敗');
+  await expect(page.getByText('儲存失敗', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('物件名稱')).toHaveValue('大安區溫馨兩房');
+  await pick('沒有權限');
+  await expect(page.getByText('目前的身分沒有登錄物件的權限。請從左上角切換身分，或回到不動產。')).toBeVisible();
+  await expect(page.getByRole('form')).toHaveCount(0);
+  await pick('一般');
+  await expect(page.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(page.getByLabel('物件名稱')).toHaveValue('');
+  await expect(submitForm()).toBeEnabled();
+});
+
+for (const state of FORM_SITUATIONS) {
+  test(`登錄物件（${state}）：1280 與 1440 寬不破版、無障礙檢查通過`, async () => {
+    const path = state === 'normal' ? FORM : `${FORM}?state=${state}`;
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await open(path);
+      expect.soft((await overflowAt()).page, `${width} 寬時整頁橫向捲動`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(path);
+    await pageShot(page, { path: `e2e/screenshots/design-system-prototype-property-new-${state}.png` });
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+  });
+}
+
+// 新增案件對話框：案件列表的「新增案件」
+const dialog = () => page.getByRole('dialog', { name: '新增案件' });
+const createStates = () => page.getByRole('radiogroup', { name: '切換新增案件的狀況' });
+const chooseIn = async (label: string, option: string | RegExp) => {
+  await dialog().getByRole('combobox', { name: label }).click();
+  await page.getByRole('option', { name: option }).click();
+};
+const openDialog = async () => {
+  await open();
+  await page.getByRole('button', { name: '新增案件' }).click();
+  await expect(dialog()).toBeVisible();
+};
+
+test('新增案件：被擋下的組合寫出原因並停用送出；可以辦的組合送出後到案件詳情原型', async () => {
+  await openDialog();
+  // 還沒選資產：不能送
+  await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeDisabled();
+  // 沒有核對的資產
+  await chooseIn('資產', '長安東路一段 18 號 6 樓（尚未核對）');
+  await expect(dialog().getByRole('alert')).toContainText('物件尚未通過平台的文件核對');
+  await expect(dialog().getByRole('link', { name: '查看物件的核對狀態' })).toBeVisible();
+  await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeDisabled();
+  // 沒有已接受的申請
+  await chooseIn('資產', /南京東路五段 250 號 9 樓/);
+  await chooseIn('業務', '委託管理案件');
+  await expect(dialog().getByRole('alert')).toContainText('這件資產沒有已接受的委託管理申請。委託管理案件由受託的業者從已接受的申請建立。');
+  await expect(dialog().getByRole('link', { name: '前往申請' })).toBeVisible();
+  await expect(dialog().getByRole('button', { name: '新增委託管理案件' })).toBeDisabled();
+  // 可以辦的組合：沒有原因，送出後到那一件案件的詳情原型
+  await chooseIn('資產', /新竹市東區光復路二段 101 號 11 樓/);
+  await chooseIn('業務', '委託管理案件');
+  await expect(dialog().getByRole('alert')).toHaveCount(0);
+  await expect(dialog()).toContainText('委託管理案件涵蓋申請在這件資產的 1 個租賃單位。');
+  const submit = dialog().getByRole('button', { name: '新增委託管理案件' });
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  // 送出中：按鈕字換成「新增中」，停用
+  const busy = dialog().getByRole('button', { name: '新增中' });
+  await expect(busy).toBeDisabled();
+  await expect(busy).toHaveAttribute('aria-busy', 'true');
+  await expect(page).toHaveURL(new RegExp(`${CASES}/case-13$`));
+  await expect(page.getByRole('heading', { level: 1, name: '新竹市東區光復路二段 101 號 11 樓' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('新增案件：來源申請有兩份時多一個欄位；關掉再開是乾淨的', async () => {
+  await openDialog();
+  await chooseIn('資產', /臺中市西屯區市政路 500 號 18 樓/);
+  await chooseIn('業務', '委託租賃案件');
+  await expect(dialog().getByRole('combobox', { name: '來源申請' })).toBeVisible();
+  await expect(dialog()).toContainText('「A 房」');
+  await chooseIn('來源申請', /B 房/);
+  await expect(dialog()).toContainText('「B 房」');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '新增案件' }).click();
+  await expect(dialog().getByRole('combobox', { name: '資產' })).toContainText('選擇資產');
+  await expect(dialog().getByRole('combobox', { name: '業務' })).toContainText('租賃案件');
+});
+
+test('新增案件：只用鍵盤填完並送出', async () => {
+  await open();
+  await page.getByRole('button', { name: '新增案件' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog()).toBeVisible();
+  // 開啟後焦點在對話框裡第一個可操作的欄位：資產
+  await expect(dialog().getByRole('combobox', { name: '資產' })).toBeFocused();
+  await pickByKeyboard(/新竹市東區光復路二段 101 號 11 樓/);
+  await expect(dialog().getByRole('combobox', { name: '資產' })).toContainText('新竹市東區光復路二段 101 號 11 樓');
+  await page.keyboard.press('Tab');
+  await expect(dialog().getByRole('combobox', { name: '業務' })).toBeFocused();
+  await pickByKeyboard('委託管理案件');
+  await expect(dialog().getByRole('combobox', { name: '業務' })).toContainText('委託管理案件');
+  await page.keyboard.press('Tab'); // 取消
+  await page.keyboard.press('Tab');
+  await expect(dialog().getByRole('button', { name: '新增委託管理案件' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`${CASES}/case-13$`));
+});
+
+test('新增案件：從標示列切換五種狀況', async () => {
+  const pick = async (name: string) => {
+    await open();
+    await createStates().getByRole('radio', { name }).click();
+    await expect(dialog()).toBeVisible();
+  };
+  await pick('一般');
+  await expect(dialog().getByRole('alert')).toHaveCount(0);
+  await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeDisabled();
+  await pick('欄位錯誤');
+  await expect(dialog().getByRole('alert')).toContainText('物件尚未通過平台的文件核對');
+  await pick('送出中');
+  await expect(dialog().getByRole('button', { name: '新增中' })).toBeDisabled();
+  await pick('送出失敗');
+  await expect(dialog().getByRole('alert')).toContainText('網路連線失敗，請檢查連線後再試');
+  // 再送一次也失敗：留在對話框，已選的內容還在
+  await dialog().getByRole('button', { name: '新增租賃案件' }).click();
+  await expect(dialog().getByRole('button', { name: '新增租賃案件' })).toBeEnabled();
+  await expect(dialog().getByRole('alert')).toContainText('網路連線失敗，請檢查連線後再試');
+  await expect(dialog().getByRole('combobox', { name: '資產' })).toContainText('林森北路 380 號 12 樓');
+  await pick('沒有權限');
+  await expect(dialog().getByRole('alert')).toContainText('你的角色是唯讀，沒有新增案件的權限。');
+});
+
+for (const state of FORM_SITUATIONS) {
+  test(`新增案件對話框（${state}）：1280 與 1440 寬不破版、無障礙檢查通過`, async () => {
+    const path = state === 'normal' ? `${CASES}/new` : `${CASES}/new?state=${state}`;
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await open(path);
+      await expect(dialog()).toBeVisible();
+      expect.soft((await overflowAt()).page, `${width} 寬時整頁橫向捲動`).toBeLessThanOrEqual(0);
+      const box = await dialog().boundingBox();
+      expect.soft(box !== null && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 800, `${width} 寬時對話框超出視窗`).toBe(true);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(path);
+    await expect(dialog()).toBeVisible();
+    await pageShot(page, { path: `e2e/screenshots/design-system-prototype-case-new-${state}.png`, fullPage: false });
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
+  });
+}
