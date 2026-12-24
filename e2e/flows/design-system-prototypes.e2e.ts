@@ -869,7 +869,7 @@ test('屋主自租：從案件列表一路點到契約生效（列表、詳情�
   // 取得簽署連結：複製，回饋寫明是哪一位；畫面不顯示網址
   await page.getByRole('button', { name: '取得蔡宜庭的簽署連結' }).click();
   await expect(page.getByRole('note').filter({ hasText: '已複製蔡宜庭的簽署連結' })).toBeVisible();
-  expect(await page.locator('main').innerText()).not.toMatch(/https?:\/\//);
+  expect(await page.locator('body').innerText()).not.toMatch(/https?:\/\//);
   await shot('10-doc-sign-link-copied');
   await clickUntil(contractGroup().getByRole('radio', { name: '待出租人簽' }), contractGroup().getByRole('radio', { name: '待出租人簽', checked: true }));
   await expect(page.getByRole('region', { name: '簽署人' })).toContainText('2026-12-21 簽署');
