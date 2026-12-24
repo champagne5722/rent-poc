@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { createPropertyAt, lapseOwnership, verifyProperty } from '@/lib/ownership/test-kit';
+import { withTx } from '@/lib/pg/database';
 import { actAs, nextAnchorKey } from '@/lib/pg/route-test-kit';
 import { setupPracticeKit, type PracticeKit } from '@/lib/practice-entities/test-kit';
 import { PREMISES_MARK_LIMITS } from '@/lib/premises-mark';
@@ -72,14 +73,8 @@ async function register(key = nextAnchorKey()): Promise<string> {
 }
 
 async function archive(orgId: string, propertyId: string): Promise<void> {
-  await kit.kit.asOwner(async (db) => {
-    await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
-    try {
-      await db.query('UPDATE org.properties SET archived_at = now() WHERE id = $1', [propertyId]);
-    } finally {
-      await db.query(`SELECT set_config('app.org_id', '', false)`);
-    }
-  });
+  // 和 listing-photos.route.test.ts 相同：以組織自己的脈絡標上封存時間
+  await withTx({ kind: 'org', orgId }, (tx) => tx.query('UPDATE org.properties SET archived_at = now() WHERE id = $1', [propertyId]));
 }
 
 describe('登錄申請階段', () => {

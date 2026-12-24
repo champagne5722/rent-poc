@@ -169,17 +169,16 @@ describe.skipIf(!adminUrl)('物件的登記標示（真實 PostgreSQL）', () =>
     const a = await registered(0, '9207');
     expect(await verified(0, a.anchorId, twoHalves(1))).toBe('verified');
     expect(await put(0, a.unitId, { landSection: '甲' })).toBe('ok');
-    const client = await dbh.pool.connect();
+    // lapse_ownership_node 是定義者函式，受 org.ownership_nodes 的 RLS 約束：先進入屋主組織（照 practice-visibility.pg.test.ts）
+    const { rows } = await dbh.owner.query<{ id: string }>(`SELECT id FROM org.ownership_nodes WHERE anchor_id = $1 AND org_id = $2 AND status = 'verified'`, [a.anchorId, orgs[0]]);
+    expect(rows).toHaveLength(1);
+    await dbh.owner.query('SET ROLE app_owner');
     try {
-      await client.query('BEGIN');
-      await client.query('SET LOCAL ROLE app_owner');
-      await client.query(`SELECT set_config('app.org_id', $1, true)`, [orgs[0]]);
-      const { rows } = await client.query<{ id: string }>(`SELECT id FROM org.ownership_nodes WHERE status = 'verified' AND anchor_id = $1`, [a.anchorId]);
-      expect(rows).toHaveLength(1);
-      await client.query('SELECT registry.lapse_ownership_node($1)', [rows[0].id]);
-      await client.query('COMMIT');
+      await dbh.owner.query(`SELECT set_config('app.org_id', $1, false)`, [orgs[0]]);
+      await dbh.owner.query('SELECT registry.lapse_ownership_node($1)', [rows[0].id]);
     } finally {
-      client.release();
+      await dbh.owner.query(`SELECT set_config('app.org_id', '', false)`);
+      await dbh.owner.query('RESET ROLE');
     }
     expect(await put(0, a.unitId, { landSection: '改' })).toBe('not_verified');
     expect(await get(0, a.unitId)).toEqual([{ mark: { landSection: '甲' }, can_edit: false }]);
