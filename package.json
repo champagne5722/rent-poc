@@ -9,7 +9,7 @@
     "build": "next build",
     "build:local": "scripts/heavy.sh build next build",
     "start": "next start",
-    "lint": "scripts/heavy.sh lint eslint",
+    "lint": "scripts/heavy.sh lint eslint --max-warnings=0",
     "typecheck": "scripts/heavy.sh typecheck sh -c 'next typegen && tsc --noEmit'",
     "test": "scripts/heavy.sh test vitest run",
     "manual:accounts": "node scripts/docs/sync-manual-accounts.mjs",

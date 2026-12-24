@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { checkCompletion } from './completion-checks.mjs';
 import { createFileStore, decide } from './completion-gate.mjs';
 import { assignmentLogPath, findAssignment, recordAssignment } from './dispatch-rules.mjs';
-import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
+import { appendRecord, loadLogPath } from './lib.mjs';
 import { extractToolRun, extractToolRuns } from './tool-run-recorder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
