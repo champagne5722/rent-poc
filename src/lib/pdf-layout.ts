@@ -142,6 +142,11 @@ export interface PdfPageMap {
   statusAnnexPage: number | null;
   /** 包租合約附件三的出租人簽署欄所在的頁，落點是 `statusAnnexStampBaseline`。其他合約沒有這個鍵。 */
   repairAnnexPage?: number;
+  /**
+   * 轉租合約範本 v4 起附件一的簽署欄所在的頁（#1318），落點與 `signatureBlockLayout` 相同，三個簽名框由平台放（annex-signature-fields.ts）。
+   * 這時 `statusAnnexPage` 是 null：沒有要使用者在精靈放框的現況確認附件頁。其他合約沒有這個鍵。
+   */
+  conditionAnnexPage?: number;
 }
 
 function squash(text: string): string {

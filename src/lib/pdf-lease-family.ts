@@ -6,6 +6,8 @@
 import { blank, documentNameOfBound, documentUsesStatutoryTitles } from './contract-clauses';
 import { PRACTITIONER_TITLE, partyLabels } from './labels';
 import { contractDateLine, contractDatePrintOf } from './master-lease-annex/contract-date';
+import { usesSubleaseConditionAnnex } from './master-lease-annex/sublease';
+import { drawSubleaseConditionAnnex } from './pdf-sublease-condition-annex';
 import { buildMasterLeaseClauses, usesConditionAnnex } from './master-lease-clauses';
 import { rocDate } from './official-forms';
 import { BODY_SIZE, SIGNATURE_BLOCK_HEADING, type PdfPageMap } from './pdf-layout';
@@ -101,9 +103,15 @@ async function generate(
   }, printsContractDate ? { heading: SIGNATURE_BLOCK_HEADING, closing: signatureClosing(fields as MasterLeaseContractFields, signingMethod) } : undefined);
   const signaturePage = w.doc.getPageCount() - 1;
 
-  // 轉租合約的現況確認附件
+  // 轉租合約範本 v4 起的附件一（#1318），三方簽署欄在最後一頁。v3 以下印現況確認附件
   let statusAnnexPage: number | null = null;
-  if (type === 'sublease' && attachments.statusAnnex) {
+  let conditionAnnexPage: number | undefined;
+  if (type === 'sublease' && usesSubleaseConditionAnnex(fields)) {
+    drawSubleaseConditionAnnex(w, fields as SubleaseContractFields, seats, practitioners, signingMethod);
+    conditionAnnexPage = w.doc.getPageCount() - 1;
+    const notice = unreviewedNotice(boundTemplateOf(type, fields));
+    if (notice) w.footer(notice);
+  } else if (type === 'sublease' && attachments.statusAnnex) {
     const signer = seats.find((seat) => seat.requiresStatusAnnex);
     drawStatusAnnex(
       w,
@@ -126,7 +134,16 @@ async function generate(
   }
 
   const pdf = await w.doc.save();
-  return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage, ...(repairAnnexPage === undefined ? {} : { repairAnnexPage }) } };
+  return {
+    pdf,
+    pages: {
+      pageCount: w.doc.getPageCount(),
+      signaturePage,
+      statusAnnexPage,
+      ...(repairAnnexPage === undefined ? {} : { repairAnnexPage }),
+      ...(conditionAnnexPage === undefined ? {} : { conditionAnnexPage }),
+    },
+  };
 }
 
 export function generateMasterLeasePdfWithPages(

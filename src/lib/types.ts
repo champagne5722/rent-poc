@@ -857,6 +857,11 @@ export interface SubleaseContractFields extends LeaseTermsFields {
   /** 包租契約的租賃期間（YYYY-MM-DD）。轉租期間不得逾包租契約的租賃期間，有填時檢核。 */
   masterLeaseStart?: string;
   masterLeaseEnd?: string;
+  /**
+   * 附件一「租賃標的現況確認書」的內容（#1318）：轉租公告的 12 項，形狀與包租合約的 `conditionAnnex` 相同。
+   * 範本 v4 起才印，這時不再印 `statusAnnex`；v3 以下的合約有這個鍵也不印。
+   */
+  conditionAnnex?: ConditionAnnex;
 }
 
 // 報酬約定的形式（MIL-74）。保守版本只有兩種：每月固定金額、每月租金百分比。待法務確認（MIL-62）。
