@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ADR, DM, git, setup, trailersOf, write } from './commit-path-kit.mjs';
+import { ADR, DM, git, setup, tmp, trailersOf, write } from './commit-path-kit.mjs';
 
 const CONT = '\\\n  '; // 反斜線換行，下一行縮排
 
@@ -225,6 +225,8 @@ test('[N3] 包裝類帶變數、heredoc 寫成「<< \'EOF\'」、輸出導到檔
     const r = t.run(command, { loads: [DM] });
     assert.equal(r.out.permissionDecision, 'deny', command);
     assert.equal(t.records().at(-1).reason, 'commit-wrapped', command);
+    assert.match(r.out.permissionDecisionReason, /拿掉 `xargs` 或 `timeout`/);
+    assert.match(r.out.permissionDecisionReason, /cd <完整路徑> && git commit …/);
   }
 });
 
@@ -234,4 +236,23 @@ test('[N4] 包裝類與看不懂的指令放行（總開關 false）時沒有 co
   assert.equal(r.out.updatedInput, undefined);
   assert.match(r.out.additionalContext, /只記錄/);
   assert.deepEqual(t.records().map((x) => [x.action, x.reason]), [['warn', 'commit-wrapped']]);
+});
+
+test('[N5] 算出來的資料夾和事件的目錄不同，而且不是 git repo：擋下，不走「讀不到就放行」', () => {
+  const t = setup();
+  const notRepo = tmp('notrepo');
+  for (const command of [`git -C ${notRepo} commit -q -m a`, `git -C ${notRepo} commit -q -m a; git -C ${t.wt} commit -q -m b`]) {
+    const r = t.run(command, { loads: [DM] });
+    assert.equal(r.out.permissionDecision, 'deny', command);
+    assert.match(r.out.permissionDecisionReason, /不是 git repo/);
+    assert.equal(t.records().at(-1).reason, 'commit-path-unknown');
+  }
+});
+
+test('[N5] repo 裡的子資料夾算 repo：照常查暫存的檔案；事件的目錄本身不是 repo 時維持原本的放行', () => {
+  const t = setup();
+  assert.equal(t.run(`git -C ${t.wt}/docs/adr commit -q -m x`).out.permissionDecision, 'deny');
+  const notRepo = tmp('notrepo');
+  const r = t.run('git commit -q -m x', { cwd: notRepo });
+  assert.equal(r.stdout, '', '事件的目錄不是 repo：讀不到，放行，原本的行為');
 });

@@ -543,7 +543,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 三次事故（PR 1301、1332、1361）的原因相同：對話的目錄是主資料夾，指令用 `cd <工作樹的完整路徑> && git commit …` 提交，檢查看到主資料夾的暫存區（空的），判成沒有受保護檔案，CI 的 `skill-flow-protected-files` 才擋下。子代理每個指令前目錄都會回到主資料夾，所以子代理一律會碰到。
 
-做法和 #1364 的合併指令一樣：只接受簡單、算得準的寫法，其餘擋下並給可以照抄的寫法，不去算複雜寫法的資料夾（第 3 輪，主控定案）。程式在 `commit-ops.mjs`，只給 commit 檢查用。共用的 `command-ops.mjs`（`findOperations` 的目錄推算與 `splitStatements`）的行為和基準版 2fa5277d4 完全相同，只多了幾個給 `commit-ops.mjs` 用的欄位（`begin`、`depth`、`pipeOut`、`background`）；其他檢查（推送、留言、圖冊、合併）的輸出由 `command-equivalence-1304.test.mjs` 逐一比對。
+做法和 #1364 的合併指令一樣：只接受簡單、算得準的寫法，其餘擋下並給可以照抄的寫法，不去算複雜寫法的資料夾（第 3 輪，主控定案）。程式在 `commit-ops.mjs`，只給 commit 檢查用。共用的 `command-ops.mjs`（`findOperations` 的目錄推算與 `splitStatements`）的行為和基準版 2fa5277d4 完全相同，只多了幾個給 `commit-ops.mjs` 用的欄位（`begin`、`depth`、`pipeOut`、`background`）。這一點用語料逐一比對新舊輸出驗證過（含 cwd，差異 0，數字在 PR 本文），是一次性驗證，驗證用的測試與基準版原檔已刪除，不留在 repo；日後要再動共用函式，必須重做這個比對。
 
 接受的寫法：
 
@@ -558,10 +558,10 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 | `reason` | 原因 |
 |---|---|
 | `commit-nested` | commit 在括號、命令替換、迴圈、條件、函式、大括號群組或背景裡。要求拆成單獨一個指令 |
-| `commit-path-unknown` | 前面任何一個 `cd`、`pushd`、`popd` 寫在括號、命令替換、管線、背景、條件、迴圈裡，或用 `\|\|` 串接，或目標算不出來（變數、命令替換、`cd -`、引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`），而 commit 沒有用 `-C <完整路徑>`：不去算它會不會影響。另外：`-C` 的路徑算不出來（變數、命令替換、萬用字元）；資料夾不存在或不是資料夾（同一個指令才建立的也算）；`--git-dir`、`--work-tree`、環境變數 `GIT_DIR`、`GIT_WORK_TREE` 一律擋下，請改用 `-C`。`${名稱}` 不是大括號展開 |
+| `commit-path-unknown` | 前面任何一個 `cd`、`pushd`、`popd` 寫在括號、命令替換、管線、背景、條件、迴圈裡，或用 `\|\|` 串接，或目標算不出來（變數、命令替換、`cd -`、引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`），而 commit 沒有用 `-C <完整路徑>`：不去算它會不會影響。另外：`-C` 的路徑算不出來（變數、命令替換、萬用字元）；資料夾不存在或不是資料夾（同一個指令才建立的也算）；`--git-dir`、`--work-tree`、環境變數 `GIT_DIR`、`GIT_WORK_TREE` 一律擋下，請改用 `-C`。`${名稱}` 不是大括號展開。`cd`、`pushd` 的目標是沒加引號的命令替換（`cd $(git rev-parse --show-toplevel)`、`cd /repos/$(basename x)`）時，陳述被命令替換切斷，一律算不準。算出來的資料夾和事件的目錄不同、而且不是 git repo（也不在 repo 裡）時也擋下，不走「讀不到就放行」；事件的目錄本身不是 repo 時維持原本的放行 |
 | `commit-wrapped` | 包裝類：`bash -c`、`sh -c`、`eval`、`xargs`、`timeout` 等後面接的內文；餵給 shell 的 heredoc（`<<` 後面有沒有空格都算、輸出導到檔案也算）、here-string、`source /dev/stdin`、管線前面的 `echo`、`printf`、`cat` heredoc；雙引號或反引號的命令替換裡的指令。外層可再有 `timeout`、`env`、`sudo`。只要內文出現 `git`、可有全域選項、再接 `commit` 這個子指令，不論有沒有變數，一律擋下（`echo "$(echo git commit)"` 也擋，因為看不出 `git` 是指令還是文字）。命令替換裡只是別的指令（例如 `cat` 的 heredoc 內文提到 git commit）不擋 |
 | `commit-unparsable` | 引號沒配對、切不開、而且讀起來像 `git commit` 的指令 |
-| `commit-unrecognized` | 保底：基準版的正規式（`git commit` 接在行首或 `;`、`&`、`\|`、`(` 之後）在去掉註解與 heredoc 內文、引號之後命中，而解析沒有認出它也不是包裝類。程式讀不懂的陳述才會走到這裡（例如巢狀引號太深）；能確定是文字（`echo`、`grep`、commit 訊息、寫檔的引數、`git commit-tree`）時不擋 |
+| `commit-unrecognized` | 保底：基準版的正規式（`git commit` 接在行首或 `;`、`&`、`\|`、`(` 之後）在去掉註解與 heredoc 內文、引號之後命中，而解析沒有認出它也不是包裝類。程式讀不懂的陳述才會走到這裡（例如巢狀引號太深）；能確定是文字（`echo`、`grep`、commit 訊息、寫檔的引數、`git commit-tree`）時不擋。另一條路：`git` 陳述被沒加引號的命令替換切斷、還沒讀到子指令（`git -C $(git rev-parse --show-toplevel) commit`、`git -c user.name=$(whoami) commit`），而同層後面的陳述以 `commit` 開頭時，也走這裡。`git commit -m $(date +%s)` 這種 commit 之後才被切斷的，資料夾算得準，維持接受 |
 
 所有擋下的訊息都給可以照抄的寫法：`git -C <完整路徑> commit …`，單獨一個指令；或先單獨一行 `cd <完整路徑>`，再用另一個指令執行 `git commit …`。
 
@@ -572,8 +572,9 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 總開關 `enforce` 不是 `true` 時，上面的擋下只記錄（判斷紀錄 `action: warn`）並放行。有 commit 可以插入紀錄時（`commit-nested`、`commit-path-unknown`），commit 照樣寫 `Skill-Flow-Record` 與這個對話的 `Skill-Loaded`，沒有 `Skill-Flow-Pass`（程式不知道有哪些檔案）。**包裝類、引號沒配對、保底（`commit-wrapped`、`commit-unparsable`、`commit-unrecognized`）放行時不寫紀錄**：沒有可以插入 `--trailer` 的 commit，指令原樣執行。使用者的 `[skip-flow]` 放行這一次指令（一個指令算一次操作），規則同上；授權只給主對話，子代理沒有。CI 的 `skill-flow-protected-files` 仍會查這個 commit 的受保護檔案：沒有負責 skill 的載入紀錄也沒有 `Skill-Flow-Pass` 時，PR 仍會失敗。
 - 放行改寫指令時，註解會被去掉（程式用去掉註解的版本找位置），其餘原樣，只在每個真的 commit 的 `commit` 這個字後面插入 `--trailer`。
 - `atlas-gate.mjs`（S1-10）：它第一道的 commit 判斷（`COMMIT` 正規式）沒有改，只認得 `git commit`，不認得 `git -C <路徑> commit`，所以 `git -C W commit` 不會觸發圖冊的檢查。它後面取出 commit 操作的 `commitOps`（`atlas-checks.mjs`）呼叫 `protected-files.mjs` 的 `isGitCommit`，改用這次的解析（只改變陳述本身是 `git -C … commit` 這類寫法時的判斷）。
-- 測試：`commit-rules-1304.test.mjs`（規則表，接受的每一筆用真實的 bash 執行一個印出目錄的假 git，核對資料夾與 trailer 位置）、`commit-corpus-1304.test.mjs`（語料比對，基準版的正規式凍結在測試裡）、`command-equivalence-1304.test.mjs`（共用函式新舊輸出比對，基準版原檔是 `command-ops-2fa5277d4.fixture.mjs`）、`commit-path-1304.test.mjs` 與 `commit-path-1304-r2.test.mjs`（經過 hook 的端到端，真實的 git 暫存 repo 加 worktree）。語料與規則表只涵蓋裡面列的寫法。
+- 測試：`commit-rules-1304.test.mjs`（規則表，接受的每一筆用真實的 bash 執行一個印出目錄的假 git，核對資料夾與 trailer 位置）、`commit-corpus-1304.test.mjs`（語料比對，基準版的正規式凍結在測試裡）、`commit-path-1304.test.mjs` 與 `commit-path-1304-r2.test.mjs`（經過 hook 的端到端，真實的 git 暫存 repo 加 worktree）。語料與規則表只涵蓋裡面列的寫法。commit 自己的訊息（`-m "$(cat <<'EOF' … EOF)"`、`-F -` 的 heredoc）裡獨立一行的 `cd`、`pushd`、`popd` 不算 cd，不會因此擋下。
 - 限制：`git commit --amend` 帶新訊息（`-m`、`-F`）時，舊 commit 訊息尾端的 trailer 不會保留，只有這次檢查寫的；`git commit <路徑>`（只提交指定路徑）、`git merge`、`git cherry-pick`、`git rebase` 產生的 commit 不在檢查範圍，和先前相同；`git -C` 與 `cd` 之外改變資料夾的方式（`alias`、函式、`GIT_DIR` 以外的環境變數）認不出來。
+- 程式認不出、要靠 CI 擋的寫法（審查列出；CI 的 `skill-flow-protected-files` 仍會查每個 commit 的受保護檔案，沒有負責 skill 的載入紀錄也沒有放行紀錄就失敗）：背景執行的括號群組（`(cd W && git commit) &` 的後面再提交）；`a && cd W && b || git commit`（`||` 之前的 `&&` 串到底是否執行）；變數改值（`+=`、`unset`、`source` 進來的檔案）；`GIT_DIR=$(…)`、`GIT_WORK_TREE=$(…)`（陳述被切斷，環境變數不被認得）；`env -C <路徑> git commit`；`sudo -u <使用者> git commit`；經 `scripts/heavy.sh` 等包裝腳本執行的 commit；寫在腳本檔裡、由指令執行的 commit；`alias`、shell 函式定義在別的指令裡。
 
 ### 檢查腳本的路徑（#732）
 

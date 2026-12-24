@@ -203,6 +203,30 @@ function substitutionRunsCommit(inner, depth) {
   return q.ops.some((o) => o.kind === 'commit') || q.wrapped || q.unparsable || q.unrecognized;
 }
 
+/**
+ * 命令替換（雙引號或反引號裡）的指令有沒有 cd、pushd、popd。用陳述判斷，heredoc 內文與 commit 訊息裡獨立一行的 cd 不算。
+ */
+function substitutionHasCd(inner) {
+  let inner_statements;
+  try {
+    inner_statements = splitStatements(inner);
+  } catch {
+    return CD_WORDS.test(inner);
+  }
+  return inner_statements.some((st) => {
+    let w;
+    try {
+      w = wordsOf(st.text.trim());
+    } catch {
+      return false;
+    }
+    const l = skipLeading(w);
+    const k = w[l.index] && commandName(w[l.index].word) === 'builtin' ? l.index + 1 : l.index;
+    const name = commandName(w[k]?.word);
+    return ['cd', 'pushd', 'popd'].includes(name) || (['eval', 'source', '.'].includes(name) && CD_WORDS.test(st.text));
+  });
+}
+
 // ---- 資料夾 ----
 const BASELINE = /(^|[;&|(\n]\s*)git\s+commit\b/; // 基準版（2fa5277d4）的偵測正規式，只當保底
 const OPENERS = new Set(['if', 'while', 'until', 'for', 'select', 'case', 'function', '{']);
@@ -308,6 +332,7 @@ export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } =
   let curDir = cwd;
   let curMissing = false;
   let badCd = false; // 前面有 cd、pushd、popd 寫在算不準的地方
+  let pendingCut = null; // git 陳述被沒加引號的命令替換切斷、還沒讀到子指令：同層後面接 commit 開頭的陳述時認不出來
   let blockDepth = 0; // 迴圈、條件、函式、大括號群組的深度
   let chainConditionalCd = false; // 這串 && 裡有 cd 接在別的指令後面：這串結束之後，目前的目錄就不準
   let chainHasOr = false;
@@ -359,7 +384,7 @@ export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } =
 
     if (prog === 'cd' || prog === 'pushd' || prog === 'popd') {
       const joinOk = (j === 'start' || j === 'seq' || j === 'and') && !chainHasOr;
-      const target = prog === 'cd' && top && joinOk && ['end', 'seq', 'and'].includes(next) ? cdTarget(words, li, text, vars, curDir) : null;
+      const target = prog === 'cd' && top && !st.cut && joinOk && ['end', 'seq', 'and'].includes(next) ? cdTarget(words, li, text, vars, curDir) : null;
       if (target !== null) {
         if (chainCds === 0 && !(j === 'start' || j === 'seq')) chainConditionalCd = true; // 接在別的指令後面
         curDir = target;
@@ -367,10 +392,15 @@ export function parseCommitCommand(command, { cwd = process.cwd(), depth = 0 } =
         chainCds += 1;
       } else badCd = true;
     } else {
-      if ((['eval', 'source', '.'].includes(prog) && CD_WORDS.test(text)) || nestedHit(text, (inner) => CD_WORDS.test(inner))) badCd = true;
+      if ((['eval', 'source', '.'].includes(prog) && CD_WORDS.test(text)) || nestedHit(text, substitutionHasCd)) badCd = true;
     }
 
     const g = parseGitStatement(text);
+    if (pendingCut && st.depth <= pendingCut.depth) {
+      if (st.depth === pendingCut.depth && words[lead.index]?.raw === 'commit') out.unrecognized = true;
+      pendingCut = null;
+    }
+    if (!g && st.cut && commandName(words[li]?.word) === 'git') pendingCut = { depth: st.depth };
     if (g && (g.sub === 'commit' || g.sub === 'add')) {
       if (g.sub === 'add') {
         out.ops.push({ kind: 'add', text, dir: curDir, problem: null, all: false, insertAt: -1 });

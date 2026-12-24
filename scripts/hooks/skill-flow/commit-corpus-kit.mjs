@@ -28,6 +28,11 @@ export const COMMITS = [
   { t: 'D={W}; cd ${D} && git commit -q -m x' },
   { t: 'W2={W}; git -C ${W2} commit -q -m x' },
   { t: 'for i in 1; do git -C {W} commit -q -m x; done' },
+  { t: 'cd $(git rev-parse --show-toplevel) && git commit -q -m x' },
+  { t: 'cd {W}/$(basename x) && git commit -q -m x' },
+  { t: 'git -C $(git rev-parse --show-toplevel) commit -q -m x' },
+  { t: 'git -c user.name=$(whoami) commit -q -m x' },
+  { t: 'git commit -q -m $(date +%s)' },
 ];
 
 // 不是 commit，只是文字、別的 git 指令或寫檔。

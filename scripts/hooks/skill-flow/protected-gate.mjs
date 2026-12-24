@@ -33,6 +33,15 @@ function gitFiles(cwd, args) {
   return out.split('\0').filter(Boolean);
 }
 
+/** 這個資料夾是不是在 git 工作樹裡。 */
+function isGitRepo(dir) {
+  try {
+    return gitFiles(dir, ['rev-parse', '--is-inside-work-tree'])[0]?.trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
 /** 合併中的被合併分支：MERGE_HEAD 每一行一個 commit。不在合併中時回傳空陣列。 */
 function mergeHeads(cwd) {
   const file = execFileSync('git', ['rev-parse', '--git-path', 'MERGE_HEAD'], { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -62,11 +71,12 @@ export function changedFiles(cwd, includeUnstaged) {
   return result;
 }
 
-const COPY = ['可以照抄的寫法（單獨一個指令，不接在括號、迴圈、條件、背景、`bash -c` 裡）：', '  git -C <完整路徑> commit …', '或先單獨一行 `cd <完整路徑>`，再用另一個指令執行 `git commit …`。', '確實不能改時，由使用者在指令中寫 [skip-flow]（CI 仍會查受保護檔案）。'];
+const COPY = ['可以照抄的寫法（單獨一個指令，不接在括號、迴圈、條件、背景、`bash -c` 裡）：', '  git -C <完整路徑> commit …', '或在同一個指令裡（子代理的每個指令都從主資料夾開始，不能分成兩個指令）：', '  cd <完整路徑> && git commit …', '確實不能改時，由使用者在指令中寫 [skip-flow]（CI 仍會查受保護檔案）。'];
 const WHY = {
   cd: '前面的 `cd`、`pushd`、`popd` 寫在括號、命令替換、管線、背景、條件、迴圈裡，或用 `||` 串接，或目標算不出來（變數、命令替換、`cd -`、引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`）；程式不去算它會不會影響，所以不認',
   'dash-c': '`git -C` 的路徑不是完整路徑，或算不出來（變數、命令替換、引號外的萬用字元 `*`、`?`、`[`、`{`、`~名稱`）。`-C` 的路徑必須是完整路徑，或同一個指令前面用字面值指定過的變數（`$W`、`${W}`）',
   option: '指令用了 `--git-dir`、`--work-tree`、`GIT_DIR` 或 `GIT_WORK_TREE`。請改用 `git -C <完整路徑> commit`，一律擋下',
+  notrepo: '算出來的資料夾和事件的目錄不同，而且不是 git repo（也不在 repo 裡），無法查要提交的檔案。請確認路徑是 repo 或工作樹的完整路徑',
   missing: '算出來的資料夾不存在，或不是資料夾（同一個指令才建立的資料夾也算）。請先建好資料夾，再用另一個指令提交',
   nested: 'commit 寫在括號、命令替換、反引號、迴圈、條件、函式、大括號群組或背景執行裡，程式不去算那裡的資料夾',
 };
@@ -74,7 +84,7 @@ const WHY = {
 const pathUnknownMessage = (why) => ['commit 被擋下：程式認不出這個 git commit 在哪個資料夾執行，無法確認要提交的檔案有沒有受保護檔案。', `原因：${WHY[why] ?? WHY.option}。`, ...COPY].join('\n');
 /** 擋下訊息的第一句，拿掉「commit 被擋下：」，警告用。 */
 const firstLine = (e) => e.message.split('\n')[0].replace(/^commit 被擋下：/, '');
-const WRAPPED_MESSAGE = ['commit 被擋下：`git … commit` 寫在 `bash -c`、`sh -c`、`eval`、`xargs`、命令替換、餵給 shell 的 heredoc 或 here-string 等包裝裡，程式看不出它在哪個資料夾提交，也無法把紀錄寫進這個 commit。', ...COPY].join('\n');
+const WRAPPED_MESSAGE = ['commit 被擋下：`git … commit` 寫在 `bash -c`、`sh -c`、`eval`、`xargs`、命令替換、餵給 shell 的 heredoc 或 here-string 等包裝裡，程式看不出它在哪個資料夾提交，也無法把紀錄寫進這個 commit。', '如果只是搜尋文字（例如 `xargs grep "git commit"`），拿掉 `xargs` 或 `timeout` 這類包裝，直接執行 `grep`。', ...COPY].join('\n');
 const UNPARSABLE_MESSAGE = ['commit 被擋下：指令裡有沒配對的引號，程式看不懂這個指令，也無法排除裡面有受保護檔案的 commit。', '請修正引號，或把指令拆成單純的 git commit。', ...COPY.slice(1)].join('\n');
 const UNRECOGNIZED_MESSAGE = ['commit 被擋下：指令裡有一段 `git commit`，但程式認不出它的寫法，無法確認資料夾與受保護檔案。', ...COPY].join('\n');
 
@@ -123,6 +133,11 @@ export async function main(env = process.env, out = process.stdout) {
     for (const op of commits) {
       if (op.problem) {
         entries.push({ op, problem: op.problem === 'nested' ? 'commit-nested' : 'commit-path-unknown', message: pathUnknownMessage(op.problem) });
+        continue;
+      }
+      // 算出來的資料夾和事件的目錄不同，而且不是 git repo：擋下，不走「讀不到就放行」。事件的目錄本身不是 repo 時維持原本的行為
+      if (path.resolve(op.dir) !== path.resolve(cwd) && !isGitRepo(op.dir)) {
+        entries.push({ op, problem: 'commit-path-unknown', message: pathUnknownMessage('notrepo') });
         continue;
       }
       let files;

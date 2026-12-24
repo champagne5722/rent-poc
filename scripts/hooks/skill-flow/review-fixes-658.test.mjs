@@ -33,7 +33,7 @@ test('第 5 條：findOperations 丟錯時退回整串比對，只回傳一個�
 test('第 5 條：備案的寫法只出現在 command-ops.mjs', () => {
   const offenders = fs
     .readdirSync(here)
-    .filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && !f.endsWith('.fixture.mjs') && f !== 'command-ops.mjs')
+    .filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && f !== 'command-ops.mjs')
     .filter((f) => /heredoc: null, cwd(?::[^,}]+)?, written: new Map\(\)/.test(read(f)));
   assert.deepEqual(offenders, []);
 });
