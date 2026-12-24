@@ -5,7 +5,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { insertCaseEvent } from './repository';
 
 // 屋主自租案件的續約（#1473，規格 #1471）。續約是一件新的租賃自管案件，新案件記下續約自哪一件案件（org.case_renewals，migration 0480）。
-// 這是「接續」，不是前提：不進 org.case_links，也不參與前提是否生效的判斷（ADR-0112 決議 3）。來源案件結束後，續約案件照常進行。
+// 這是「接續」，不是前提：不進 org.case_links，也不參與前提是否生效的判斷。前提關係的定義在 ADR-0112 決議 3；續約是接續、不是前提，依據是規格 #1471 與 #1428。來源案件結束後，續約案件照常進行。
 // 建立案件與草稿走 createCaseDraftFromProperty 的同一個核心（src/lib/contracts/create-draft.ts 的 createRenewalCaseDraft 呼叫它），
 // 這裡只放續約自己的事實：鎖住來源案件、能不能續約、記關係、案件事件與稽核。
 

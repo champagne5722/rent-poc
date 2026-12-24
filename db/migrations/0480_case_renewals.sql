@@ -3,13 +3,15 @@
 -- org.case_renewals：一列代表「case_id 是續約案件，續約自 source_case_id」。
 -- 這是案件之間的「接續」關係，不是前提（org.case_links）。不放進 case_links 的原因：
 --   1. case_links 的每一列都被當成前提：registry.case_prerequisites 回它的生效與否，來源案件沒生效時後面的案件會被擋住。
---      接續關係不參與這個判斷，來源案件結束後，續約案件照常進行（ADR-0112 決議 3）。
+--      接續關係不參與這個判斷，來源案件結束後，續約案件照常進行。
+--      前提關係的定義在 ADR-0112 決議 3；續約是接續、不是前提，依據是規格 #1471 與 #1428。
 --   2. 前提案件可以屬於別的組織，所以 case_links 沒有指向前提案件的外鍵。續約限同一個組織，外鍵含 org_id，由資料庫保證。
 -- 限制：
 --   - 兩邊都必須是租賃自管案件（case_kind = 'lease'、business_type = 'self_managed'）。
 --   - 同一個組織（外鍵含 org_id）、不得指向自己、一件案件最多續約自一件案件。
 --   - 同一件來源案件同時最多一件進行中的續約案件（狀態不是已放棄，也不是已結案）；續約案件放棄或結案之後得再續約。
---     這一條是最後一道防線。應用程式在寫入前鎖住來源案件（org.cases 的列），所以並行的請求會排隊。
+--     這一條是最後一道防線：觸發器自己先鎖住來源案件那一列（FOR NO KEY UPDATE）再檢查，並行的寫入會排隊。
+--     應用程式也在寫入前鎖住同一列，讓被擋下時能回原因碼，不必等資料庫的錯誤。
 --   - 寫入後不得修改。
 -- 讀取：主辦組織（org_isolation），與續約案件或來源案件的現任出租人（member_read）。承租人與別的組織讀不到。
 -- org.case_events 的 type 多兩種：renewal_started（來源案件：已建立續約）、renewed_from（續約案件：續約自上一件案件）。
@@ -69,6 +71,9 @@ BEGIN
          AND k.case_kind = 'lease' AND k.business_type = 'self_managed') <> 2 THEN
     RAISE EXCEPTION '續約只限租賃自管案件接續租賃自管案件' USING ERRCODE = '23514', CONSTRAINT = 'case_renewals_kind_matches_case';
   END IF;
+  -- 鎖住來源案件（和應用程式的 lockRenewalSource 同一個強度）。READ COMMITTED 下兩個沒有先上鎖的交易同時寫入，
+  -- 下面的 EXISTS 兩邊都看不到對方；先鎖，第二個交易等第一個結束，才看得到第一個寫的列
+  PERFORM 1 FROM org.cases s WHERE s.org_id = NEW.org_id AND s.id = NEW.source_case_id FOR NO KEY UPDATE;
   IF EXISTS (
        SELECT 1 FROM org.case_renewals r JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
         WHERE r.org_id = NEW.org_id AND r.source_case_id = NEW.source_case_id AND n.state NOT IN ('aborted', 'closed')) THEN

@@ -5,9 +5,9 @@ import { loadPrerequisites } from '@/lib/case-store/gate-facts';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt, lapseOwnership } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
-import { actAs, actAsContext, actAsParty, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, actAsError, actAsParty, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
-import type { OrgRole } from '@/lib/request-context';
+import { Unauthenticated, type OrgRole } from '@/lib/request-context';
 import { POST as postContract } from '../contracts/route';
 import { POST as postAbandon } from './[id]/abandon/route';
 import { POST as postRenewal } from './[id]/renewal/route';
@@ -240,13 +240,15 @@ describe('案件不存在的回應：逐位元相同', () => {
     expect(await counts()).toEqual(before);
   });
 
-  it('同組織的 viewer、沒有組織身分的人、沒登入的人：與不存在相同或 401', async () => {
+  it('同組織的 viewer、沒有組織身分的人、沒登入的人：401', async () => {
     const source = await activeLease();
     const before = await counts();
     asRole('viewer');
     expect(await snap(await renew(source.caseId))).toEqual(NOT_FOUND);
     actAsParty();
     expect(await snap(await renew(source.caseId))).toEqual(NOT_FOUND);
+    actAsError(new Unauthenticated());
+    expect((await renew(source.caseId)).status).toBe(401);
     expect(await counts()).toEqual(before);
   });
 });

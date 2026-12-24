@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx, WithTx } from '../pg/with-tx';
-import { lockRenewalSource } from './renewal';
+import { lockRenewalSource, openRenewalOf } from './renewal';
 
 // 續約關係（org.case_renewals，migration 0480，#1473）的資料庫限制與讀取政策。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
 // 連線是 app_rw，RLS 與觸發器都生效。
@@ -176,29 +176,69 @@ export function describeCaseRenewals(label: string, open: () => Promise<CaseRene
       });
     });
 
-    it('寫入前鎖住來源案件：第二個交易等第一個結束', { skip: !options.concurrentConnections }, async () => {
-      const source = await inA((tx) => newCase(tx));
+    /** 兩個交易各自一條連線。第一個做完 `firstWork` 後停住（還沒結束），第二個開始做 `secondWork`；回傳第二個在第一個結束前有沒有做完。 */
+    async function raceTwo<A, B>(firstWork: (tx: OrgTx) => Promise<A>, secondWork: (tx: OrgTx) => Promise<B>): Promise<{ first: A; second: B; secondDoneBeforeFirstEnds: boolean }> {
       let releaseFirst: () => void = () => {};
       const firstHolds = new Promise<void>((resolve) => (releaseFirst = resolve));
-      let firstLocked: () => void = () => {};
-      const locked = new Promise<void>((resolve) => (firstLocked = resolve));
+      let firstReady: () => void = () => {};
+      const ready = new Promise<void>((resolve) => (firstReady = resolve));
       const first = inA(async (tx) => {
-        expect(await lockRenewalSource(tx, env.orgA, source)).not.toBeNull();
-        firstLocked();
+        const out = await firstWork(tx);
+        firstReady();
         await firstHolds;
+        return out;
       });
-      await locked;
+      await ready;
       let secondDone = false;
       const second = inA(async (tx) => {
-        await lockRenewalSource(tx, env.orgA, source);
+        const out = await secondWork(tx);
         secondDone = true;
+        return out;
       });
       await new Promise((resolve) => setTimeout(resolve, 300));
-      expect(secondDone).toBe(false);
+      const secondDoneBeforeFirstEnds = secondDone;
       releaseFirst();
-      await first;
-      await second;
-      expect(secondDone).toBe(true);
+      return { first: await first, second: await second, secondDoneBeforeFirstEnds };
+    }
+    const renewalCount = (sourceCaseId: string) =>
+      inA(async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.case_renewals WHERE source_case_id = $1', [sourceCaseId])).rows[0].n);
+
+    it('寫入前鎖住來源案件：第二個交易等第一個結束，之後看得到第一個寫的續約案件', { skip: !options.concurrentConnections }, async () => {
+      const source = await inA((tx) => newCase(tx));
+      const { first, second, secondDoneBeforeFirstEnds } = await raceTwo(
+        async (tx) => {
+          expect(await lockRenewalSource(tx, env.orgA, source)).not.toBeNull();
+          const renewal = await newCase(tx, 'lease', { state: 'draft' });
+          await link(tx, renewal, source);
+          return renewal;
+        },
+        async (tx) => {
+          // createRenewalCaseDraft 的順序：先鎖來源案件，再看有沒有進行中的續約案件
+          await lockRenewalSource(tx, env.orgA, source);
+          return openRenewalOf(tx, source);
+        },
+      );
+      expect(secondDoneBeforeFirstEnds).toBe(false);
+      expect(second).toBe(first);
+      expect(await renewalCount(source)).toBe(1);
+    });
+
+    it('資料庫自己也擋並行：兩個交易都沒有先鎖來源案件，第二個等第一個結束後被擋下', { skip: !options.concurrentConnections }, async () => {
+      const source = await inA((tx) => newCase(tx));
+      const { second, secondDoneBeforeFirstEnds } = await raceTwo(
+        async (tx) => {
+          const renewal = await newCase(tx, 'lease', { state: 'draft' });
+          await link(tx, renewal, source);
+        },
+        async (tx) => {
+          const renewal = await newCase(tx, 'lease', { state: 'draft' });
+          return failure(tx, () => link(tx, renewal, source));
+        },
+      );
+      expect(secondDoneBeforeFirstEnds).toBe(false);
+      expect(second.code).toBe('23505');
+      expect(second.constraint).toBe('case_renewals_one_open_per_source');
+      expect(await renewalCount(source)).toBe(1);
     });
   });
 }

@@ -190,12 +190,13 @@ export async function createRenewalCaseDraft(tx: OrgTx, actor: DraftActor, input
   if (!source || !source.propertyId || !source.rentalUnitId || (await hostRoleOn(tx, source.rentalUnitId)) !== 'owner') return { kind: 'property_not_found' };
   const block = await renewalBlock(tx, source);
   if (block) return { kind: 'refused', status: 409, message: block.message, code: block.code };
-  // 出租人成員與來源案件相同。來源案件沒有現任出租人時（資料不一致）退回呼叫者
+  // 出租人成員與來源案件相同。來源案件沒有現任出租人是資料不一致，不悄悄改用呼叫者
   const lessor = await findActiveMemberIdentity(tx, source.id, 'lessor');
+  if (!lessor) throw new Error(`續約的來源案件 ${source.id} 找不到出租人成員`);
   return createCaseDraftFromProperty(
     tx,
     actor,
-    { propertyId: source.propertyId, caseKind: 'lease', renewal: { sourceCaseId: source.id, lessorPartyId: lessor?.partyId ?? actor.partyId } },
+    { propertyId: source.propertyId, caseKind: 'lease', renewal: { sourceCaseId: source.id, lessorPartyId: lessor.partyId } },
     now,
   );
 }
