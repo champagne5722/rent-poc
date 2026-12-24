@@ -1,3 +1,4 @@
+import { ownerNameOf, refreshOwnerName } from '../../../contracts/owner-name';
 import { getContract, saveDraft, setDraftSigningMethod, setReviewDelivery } from '../../../contracts';
 import { sendContractForSigning, type ContractSendResult } from '../../../contracts/send';
 import { defaultFieldRect } from '../../../signature-layout';
@@ -61,7 +62,8 @@ export async function fillAndDeliver(s: SeedSigning, contractId: string, patch: 
   await s.inOrg(async (tx) => {
     const current = await getContract(tx, contractId, 'update');
     if (!current) throw new FlowBlocked('合約不存在');
-    const fields = { ...current.fields, ...patch } as ContractFields;
+    // 屋主那一方的姓名和存檔 API 一樣重新帶入核對過的姓名（#1286），交付之後送簽才不會改到內容
+    const fields = await refreshOwnerName(tx, current, { ...current.fields, ...patch } as ContractFields, ownerNameOf(current));
     await setDraftSigningMethod(tx, contractId, 'online', at);
     await saveDraft(tx, contractId, { fields, signature_fields: current.signature_fields }, at);
     const withFields = (await getContract(tx, contractId))!;

@@ -98,6 +98,17 @@ const HOST_RELATION: Partial<Record<CaseKind, string>> = {
   sublease: 'lessor',
 };
 
+/**
+ * 屋主在這種案件裡站的那一方（#1286）。名稱取自合約欄位：平台帶入的核對過的姓名，和契約本文、簽署人相同。
+ * 不取案件成員的顯示名稱：那是帳號的名稱，預設是 Email 的前段。
+ */
+const OWNER_RELATION: Partial<Record<CaseKind, string>> = {
+  lease: 'lessor',
+  master_lease: 'lessor',
+  management: 'mandator',
+  letting_mandate: 'mandator',
+};
+
 function partiesOf(input: ContractDocInput): ContractDocParty[] {
   const { contract, caseRecord, members, hostName } = input;
   const seats = BUSINESS_DEFINITIONS[caseRecord.caseKind].seats.filter((s) => s.step === 'parties');
@@ -107,7 +118,9 @@ function partiesOf(input: ContractDocInput): ContractDocParty[] {
     const fromMembers = members.filter((m) => relations.includes(m.relation)).map((m) => m.displayName);
     const own = HOST_RELATION[caseRecord.caseKind] === seat.relation;
     const fromFields = names[index]?.trim() ? [names[index].trim()] : [];
-    return { relation: seat.relation, title: seat.title, names: own ? [hostName] : fromMembers.length > 0 ? fromMembers : fromFields, note: null };
+    if (own) return { relation: seat.relation, title: seat.title, names: [hostName], note: null };
+    if (OWNER_RELATION[caseRecord.caseKind] === seat.relation && fromFields.length > 0) return { relation: seat.relation, title: seat.title, names: fromFields, note: null };
+    return { relation: seat.relation, title: seat.title, names: fromMembers.length > 0 ? fromMembers : fromFields, note: null };
   });
 }
 
