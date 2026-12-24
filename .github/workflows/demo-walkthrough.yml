@@ -4,7 +4,7 @@
 #   走到送簽前（預設，第 1 到 6 步，不對點點簽發任何請求，不用沙盒額度）：
 #     gh workflow run demo-walkthrough.yml --ref demo
 #   九步全走（送簽一次，用 1 份點點簽沙盒額度；沙盒上限是往回算 24 小時 20 份）：
-#     gh workflow run demo-walkthrough.yml --ref demo -f until=九步全走（用 1 份點點簽額度）
+#     gh workflow run demo-walkthrough.yml --ref demo -f "until=九步全走（用 1 份點點簽額度）"
 # 示範站只在送簽（第 7 步）才建立點點簽的任務。一次執行最多送簽一次，失敗不重送；沙盒額度用完時摘要寫明「不是產品的問題」。
 # 在其他分支啟動時，refuse 工作明確失敗，walk 工作不執行，不登入 GCP，不讀密碼。
 # 登入 GCP 與讀驗證用密碼的做法照 demo-acceptance.yml：Workload Identity Federation 加 Secret Manager 的 demo-verify-auth-password，

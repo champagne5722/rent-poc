@@ -224,10 +224,12 @@ test('示範站走查：手動輸入選走到哪裡，兩個選項和程式的�
 
 test('文件與 workflow 檔頭寫出兩種啟動方式的完整指令', async () => {
   const { WALK_SCOPE_OPTIONS } = await import('./demo-walkthrough-core.mjs');
-  for (const path of ['docs/deployment.md', WORKFLOW]) {
+  for (const path of ['docs/deployment.md', 'docs/agents/implementing.md', WORKFLOW]) {
     const text = await read(path);
     assert.ok(text.includes('gh workflow run demo-walkthrough.yml --ref demo'), `${path}：走到送簽前`);
-    assert.ok(text.includes(`gh workflow run demo-walkthrough.yml --ref demo -f until=${WALK_SCOPE_OPTIONS.all}`), `${path}：九步全走`);
+    // 值有空格（「用 1 份」），沒加引號時殼層會拆開，照抄會失敗
+    assert.ok(text.includes(`gh workflow run demo-walkthrough.yml --ref demo -f "until=${WALK_SCOPE_OPTIONS.all}"`), `${path}：九步全走要加引號`);
+    assert.ok(!text.includes(`-f until=${WALK_SCOPE_OPTIONS.all}`), `${path}：不得有沒加引號的寫法`);
   }
 });
 
@@ -254,5 +256,38 @@ test('用 API 接續判定出租權源時，只判定這次自己建的屋主組
 
 test('收拾拋出例外時，紀錄寫刊登名稱並請人工確認', async () => {
   const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
-  assert.match(walk, /line = `下架時發生錯誤：[^`]*請人工到找租屋頁確認「\$\{LISTING_TITLE\}」已下架`/);
+  // 第三輪起提醒放句首（見下方「收拾的紀錄」）
+  assert.match(walk, /line = `請人工到找租屋頁確認「\$\{LISTING_TITLE\}」已下架。下架時發生錯誤：/);
+});
+
+// ---- PR 1442 第三輪 ----
+
+test('第 7 步送簽：步驟有自己的上限，等送簽回應的時間比它短；回應讀不到時先輪詢案件狀態再判定，不重送', async () => {
+  const { SEND_RESPONSE_TIMEOUT_MS, SEND_SETTLE_MS, SEND_STEP_TIMEOUT_MS } = await import('./demo-walkthrough-core.mjs');
+  assert.ok(SEND_RESPONSE_TIMEOUT_MS < SEND_STEP_TIMEOUT_MS, '等回應先到期');
+  assert.ok(SEND_SETTLE_MS >= 60_000 && SEND_SETTLE_MS <= 90_000);
+  assert.ok(SEND_STEP_TIMEOUT_MS >= SEND_RESPONSE_TIMEOUT_MS + SEND_SETTLE_MS, '步驟上限容得下等回應加輪詢');
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /timeout: SEND_RESPONSE_TIMEOUT_MS/);
+  assert.match(walk, /timeoutMs: SEND_STEP_TIMEOUT_MS/);
+  // 送簽送出之後，和步驟失敗後的判定，都先輪詢案件狀態 SEND_SETTLE_MS；本機照舊 60 秒
+  assert.match(walk, /expect\.poll\(\(\) => caseState\(ownerPage, caseId\), \{ timeout: DEMO \? SEND_SETTLE_MS : 60_000 \}\)/);
+  assert.match(walk, /expect\.poll\(\(\) => caseState\(ownerPage, caseId\), \{ timeout: SEND_SETTLE_MS \}\)\.toBe\('signing'\)/);
+});
+
+test('收拾的紀錄：人工確認的提醒與刊登名稱在句首，截字只截錯誤訊息', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /line = `請人工到找租屋頁確認「\$\{LISTING_TITLE\}」已下架。下架時發生錯誤：\$\{[^`]*\.slice\(0, 200\)\}`/);
+  assert.doesNotMatch(walk, /writeFileSync\(CLEANUP, scrubWalkthroughText\(line\)\.slice\(/);
+});
+
+test('摘要說明：九步全走只寫這次選了九步全走，有沒有用到額度看第 7 步', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /'這次選了「九步全走」：有沒有用到點點簽沙盒額度（往回算 24 小時 20 份）看第 7 步送簽的結果'/);
+  assert.doesNotMatch(walk, /送簽一次，用 1 份點點簽沙盒額度/);
+});
+
+test('文件：額度用完時 workflow 顯示失敗，先看摘要上的原因', async () => {
+  const deploy = await read('docs/deployment.md');
+  assert.match(deploy, /額度用完時這支 workflow 會顯示失敗（九步沒有走完），先看步驟摘要上的原因/);
 });

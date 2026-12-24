@@ -595,9 +595,9 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
   | 選項 | 做什麼 | 指令 |
   |---|---|---|
   | 走到送簽前（第 1 到 6 步，不用點點簽額度）（預設） | 登錄物件到填完草稿，不送簽，不對點點簽發任何請求。第 7 到 9 步在摘要標成「這次沒有執行」 | `gh workflow run demo-walkthrough.yml --ref demo` |
-  | 九步全走（用 1 份點點簽額度） | 送簽一次，在點點簽沙盒簽完，走到案件生效 | `gh workflow run demo-walkthrough.yml --ref demo -f until=九步全走（用 1 份點點簽額度）` |
+  | 九步全走（用 1 份點點簽額度） | 送簽一次，在點點簽沙盒簽完，走到案件生效 | `gh workflow run demo-walkthrough.yml --ref demo -f "until=九步全走（用 1 份點點簽額度）"` |
 
-- 點點簽沙盒的上限是往回算 24 小時 20 份，部署後驗收也用同一份額度。示範站只在送簽時建立點點簽的任務。一次執行最多送簽一次，任何失敗都不重送；額度用完時（點點簽回 403 `over_task_usage`，網站轉成 502），摘要把第 7 步標成「點點簽沙盒額度用完，不是產品的問題」，後面的步驟標成「這次沒有執行」，請等額度恢復後再跑。
+- 點點簽沙盒的上限是往回算 24 小時 20 份，部署後驗收也用同一份額度。示範站只在送簽時建立點點簽的任務。一次執行最多送簽一次，任何失敗都不重送；額度用完時（點點簽回 403 `over_task_usage`，網站轉成 502），摘要把第 7 步標成「點點簽沙盒額度用完，不是產品的問題」，後面的步驟標成「這次沒有執行」，請等額度恢復後再跑。額度用完時這支 workflow 會顯示失敗（九步沒有走完），先看步驟摘要上的原因，不要當成產品壞了。
 - 登入 GCP 與讀驗證用密碼的做法和 `acceptance` 相同（部署用 service account）；另用同一個身分讀 Cloud Run 服務的映像標籤，記下每一步當時的版本。沒有新增 secret 或權限。
 - 每次新登錄一間名稱帶「測試」的物件與一位假承租人，email 只用 example.com。交付契約全文的日期填 4 天前，只限這次自己建的假資料，審閱期的規則不變。簽署在點點簽沙盒用 Quick Sign；地圖用真的圖資。結束前（含中途失敗）把自己那筆刊登下架；收拾沒跑完時，步驟摘要提醒人工到找租屋頁確認。
 - 成品（截圖與摘要）由這支 workflow 自己上傳，保存 3 天；`demo-acceptance.yml` 照舊不上傳成品（#1020）。審核台與找租屋頁是共用清單，截圖只拍自己那一列或那張卡。程式在 `e2e/walkthrough/self-rental.walk.ts` 與 `e2e/walkthrough/target-demo.ts`，檢查在 `scripts/ci/workflows-demo-walkthrough.test.mjs`。

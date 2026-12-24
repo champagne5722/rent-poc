@@ -89,6 +89,16 @@ export const DEMO_OPERATOR_EMAIL = 'ops.reviewer@example.com';
  */
 export const CLEANUP_TIMEOUT_MS = 120_000;
 
+/**
+ * 示範站第 7 步送簽的時間。產品送簽時同步建立點點簽的任務，可能很慢：
+ * - 等送簽回應最多 SEND_RESPONSE_TIMEOUT_MS；讀不到或逾時時，再輪詢案件狀態 SEND_SETTLE_MS，看有沒有進入簽署中。
+ * - 這一步的上限 SEND_STEP_TIMEOUT_MS 容得下兩段加上按鈕與畫面檢查，所以不會在送簽還在跑時先逾時、誤判沒送出。
+ * 不論結果都不重送：一次執行最多送簽一次。
+ */
+export const SEND_RESPONSE_TIMEOUT_MS = 90_000;
+export const SEND_SETTLE_MS = 90_000;
+export const SEND_STEP_TIMEOUT_MS = 240_000;
+
 /** 審核台待核對清單的上限：最多 200 筆，舊的在前（src/lib/practice-entities/desk.ts 的 review_queue）。畫面沒有搜尋或篩選。 */
 export const DESK_QUEUE_LIMIT = 200;
 
@@ -377,8 +387,8 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
     else if (b.ok) {
       const mine = recorder.steps().filter((x) => x.business === key);
       const api = mine.filter((x) => x.gap).length;
-      const skipped = mine.filter((x) => x.skipped).length;
-      const reached = skipped > 0 ? `有執行的 ${mine.length - skipped} 步都通過；${skipped} 步這次沒有執行` : '走到合約生效';
+      const notRunCount = mine.filter((x) => x.skipped).length;
+      const reached = notRunCount > 0 ? `有執行的 ${mine.length - notRunCount} 步都通過；${notRunCount} 步這次沒有執行` : '走到合約生效';
       lines.push(`| ${label} | 通過 | ${reached}${api > 0 ? `（${api} 步用 API 代替）` : ''} |`);
     }
     else if (b.stoppedAt.blocked) lines.push(`| ${label} | 沒有走完 | 停在第 ${b.stoppedAt.n} 步「${cell(b.stoppedAt.label)}」：${cell(b.stoppedAt.blocked)}（${cell(b.stoppedAt.detail)}） |`);

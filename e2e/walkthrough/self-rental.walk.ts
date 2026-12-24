@@ -13,6 +13,9 @@ import {
   renderWalkthroughSummary,
   SANDBOX_QUOTA_NOTE,
   sandboxQuotaExhausted,
+  SEND_RESPONSE_TIMEOUT_MS,
+  SEND_SETTLE_MS,
+  SEND_STEP_TIMEOUT_MS,
   scrubWalkthroughText,
   selfRentalTimeoutMs,
   sharedListPage,
@@ -287,11 +290,13 @@ test.afterEach(async () => {
       new Promise<string>((resolve) => (timer = setTimeout(resolve, CLEANUP_TIMEOUT_MS, `收拾超過 ${CLEANUP_TIMEOUT_MS / 1000} 秒沒有完成，請人工確認找租屋頁有沒有「${LISTING_TITLE}」`))),
     ]);
   } catch (error) {
-    line = `下架時發生錯誤：${String(error instanceof Error ? error.message : error).split('\n')[0]}。請人工到找租屋頁確認「${LISTING_TITLE}」已下架`;
+    // 提醒與刊登名稱放句首，只截錯誤訊息那一段，提醒不會被截掉
+    line = `請人工到找租屋頁確認「${LISTING_TITLE}」已下架。下架時發生錯誤：${scrubWalkthroughText(String(error instanceof Error ? error.message : error).split('\n')[0]).slice(0, 200)}`;
   }
   clearTimeout(timer);
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(CLEANUP, scrubWalkthroughText(line).slice(0, 300));
+  // 其他情況的那一句由 unlistOwnListing 組好，長度有限，不截字（截了可能截掉刊登名稱與提醒）
+  writeFileSync(CLEANUP, scrubWalkthroughText(line));
 });
 
 test.afterAll(async () => {
@@ -615,21 +620,23 @@ test(MAIN_TEST, async ({ browser }) => {
       ['7. 按「確認送簽」：送出後的畫面', async () => {
         // 示範站：讀送簽的回應，分辨點點簽沙盒額度用完（不是產品的問題）
         const sendResponse = DEMO
-          ? ownerPage.waitForResponse((r) => new URL(r.url()).pathname === `/api/contracts/${contractId}/send` && r.request().method() === 'POST', { timeout: 120_000 })
+          ? ownerPage.waitForResponse((r) => new URL(r.url()).pathname === `/api/contracts/${contractId}/send` && r.request().method() === 'POST', { timeout: SEND_RESPONSE_TIMEOUT_MS }).catch(() => null)
           : null;
         await ownerPage.getByRole('alertdialog').getByRole('button', { name: '確認送簽' }).click();
         if (sendResponse) {
           const res = await sendResponse;
-          if (sandboxQuotaExhausted(res.status(), await res.text().catch(() => ''))) {
+          // 讀不到回應（產品建任務很慢而逾時）：不判定失敗，下面輪詢案件狀態看有沒有進入簽署中
+          if (!res) observe('7. 送簽', `${SEND_RESPONSE_TIMEOUT_MS / 1000} 秒內沒有讀到送簽的回應，改看案件有沒有進入簽署中（不重送）`);
+          if (res && sandboxQuotaExhausted(res.status(), await res.text().catch(() => ''))) {
             sandboxQuota = true;
             throw Object.assign(new Error(`送簽回應 ${res.status()}：點點簽沙盒回 403 over_task_usage`), { blocked: SANDBOX_QUOTA_NOTE });
           }
         }
-        await expect.poll(() => caseState(ownerPage, caseId), { timeout: 60_000 }).toBe('signing');
+        await expect.poll(() => caseState(ownerPage, caseId), { timeout: DEMO ? SEND_SETTLE_MS : 60_000 }).toBe('signing');
         await expect(ownerPage.getByRole('alertdialog')).toHaveCount(0, { timeout: 30_000 });
         // 送簽成功後導到合約文件頁，頁面上的提示文字（src/app/contracts/[id]/(detail)/page.tsx 的 NOTICES.sent）
         await expect(ownerPage.getByRole('status').filter({ hasText: '已送簽，合約進入簽署流程，內容不能再修改' })).toBeVisible({ timeout: 30_000 });
-      }, { shotId: 'self-sent' }],
+      }, { shotId: 'self-sent', ...(DEMO ? { timeoutMs: SEND_STEP_TIMEOUT_MS } : {}) }],
     ];
     if (DEMO) {
       // 示範站：一次執行只送簽一次。失敗時不用 API 接續（那等於再送一次），也不重試
@@ -641,7 +648,9 @@ test(MAIN_TEST, async ({ browser }) => {
         }
       }
       // 畫面的檢查沒過、但送簽其實成功（案件已在簽署中）時，照常往下走；送簽沒成功時，後面的步驟不執行
-      const signing = sendFailed && !sandboxQuota ? (await caseState(ownerPage, caseId).catch(() => '')) === 'signing' : !sendFailed;
+      // 判定前先輪詢一段時間：步驟失敗時送簽可能還在產品端跑，晚一點才進入簽署中
+      const settled = () => expect.poll(() => caseState(ownerPage, caseId), { timeout: SEND_SETTLE_MS }).toBe('signing').then(() => true, () => false);
+      const signing = sendFailed && !sandboxQuota ? await settled() : !sendFailed;
       if (!signing) {
         const reason = sandboxQuota ? SANDBOX_QUOTA_NOTE : `第 7 步「${sendFailed}」沒有成功，一次執行只送簽一次，這次不重送`;
         for (const label of ['8. 簽署', '9. 案件頁：生效中']) b.skip(label, reason);
@@ -715,7 +724,7 @@ test('屋主自租：彙整摘要，每一步都通過，截圖都在', async ()
   const requiredShots = SCOPE === 'before-send' ? REQUIRED.filter((r) => !AFTER_SEND_SHOTS.includes(r.id)) : REQUIRED;
   const notes = DEMO
     ? [
-        SCOPE === 'before-send' ? '這次選「走到送簽前」：沒有送簽，沒有對點點簽發任何請求，沒有用沙盒額度' : '這次選「九步全走」：送簽一次，用 1 份點點簽沙盒額度（往回算 24 小時 20 份）',
+        SCOPE === 'before-send' ? '這次選「走到送簽前」：沒有送簽，沒有對點點簽發任何請求，沒有用沙盒額度' : '這次選了「九步全走」：有沒有用到點點簽沙盒額度（往回算 24 小時 20 份）看第 7 步送簽的結果',
         `第 6 步交付契約全文的日期填 4 天前（${names.reviewDate}）：只限這次走查自己建的假資料，審閱期滿 3 日才能送簽的規則沒有修改也沒有繞過`,
         `資料：物件「${names.propertyName}」、刊登「${names.listingTitle}」與承租人「${names.tenantName}」都是這次新建的假資料，email 只用 example.com；沒有改動或刪除示範站既有的資料，也沒有用既有的草稿`,
         SCOPE === 'before-send' ? '地圖用示範站真的圖資' : '地圖用示範站真的圖資；簽署在點點簽沙盒，用 Quick Sign 代替簽署人操作點點簽的畫面',
