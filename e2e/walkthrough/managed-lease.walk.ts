@@ -295,8 +295,7 @@ test(MAIN_TEST, async ({ browser }) => {
         const dialog = page.getByRole('dialog', { name: /接受申請並指派/ });
         await dialog.getByRole('radio').first().check();
         await dialog.getByRole('button', { name: '接受申請' }).click();
-        await expect(page.getByText('申請已接受')).toBeVisible({ timeout: 60_000 });
-        await expect(page.getByText('委託人與管理人員')).toBeVisible();
+        await expect(page.getByText('指派的管理人員')).toBeVisible({ timeout: 60_000 });
         await expect(page.getByText('已接受').first()).toBeVisible();
       }, { shotId: 'managed-practice-accepted' }],
     ], {
