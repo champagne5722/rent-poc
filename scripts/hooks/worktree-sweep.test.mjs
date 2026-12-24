@@ -9,7 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { cleanOne, collect, formatList } from './worktree-sweep.mjs';
+import { cleanOne, collect, formatList, isTimeoutError, REMOVE_TIMEOUT_MS } from './worktree-sweep.mjs';
 import { buildSummary, runHook } from './worktree-summary-hook.mjs';
 
 const HOOK = fileURLToPath(new URL('./worktree-summary-hook.mjs', import.meta.url));
@@ -534,4 +534,69 @@ test('被忽略的檔案：認不得的被忽略檔留下；e2e/screenshots 底�
   const b = e.addWt('png', { merge: true });
   put(b.dir, 'e2e/screenshots/a.png');
   assert.equal(find(collect(e.deps()), b.dir).cleanable, true);
+});
+
+/** 真的 git，但可以攔截特定指令。 */
+function wrapGit(e, intercept) {
+  return (args, o = {}) => {
+    const r = intercept(args, o);
+    if (r !== undefined) return r;
+    return execFileSync('git', args, { cwd: o.cwd ?? e.main, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: o.timeout });
+  };
+}
+
+test('移除逾時：逾時是 10 分鐘；逾時與 git 拒絕分開回報；逾時的訊息寫明可能只刪了一部分', () => {
+  assert.equal(REMOVE_TIMEOUT_MS, 10 * 60 * 1000);
+  const timeoutErr = Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT', signal: 'SIGTERM' });
+  assert.equal(isTimeoutError(timeoutErr), true);
+  assert.equal(isTimeoutError(Object.assign(new Error('x'), { status: 128, stderr: 'fatal' })), false);
+  assert.equal(isTimeoutError(null), false);
+
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  let removeTimeout = null;
+  const slow = wrapGit(e, (args, o) => {
+    if (args[0] === 'worktree' && args[1] === 'remove') {
+      removeTimeout = o.timeout;
+      throw timeoutErr;
+    }
+  });
+  const r = cleanOne(a.dir, e.deps({ git: slow }));
+  assert.equal(removeTimeout, REMOVE_TIMEOUT_MS);
+  assert.equal(r.ok, false);
+  assert.equal(r.timedOut, true);
+  assert.match(r.reasons.join(), /逾時/);
+  assert.match(r.reasons.join(), /一部分/);
+  assert.ok(!/拒絕/.test(r.reasons.join()));
+  assert.ok(fs.existsSync(path.join(e.main, '.git')));
+  git(e.main, 'rev-parse', '--verify', `refs/heads/${a.branch}`); // 分支沒有刪
+
+  const refuse = wrapGit(e, (args) => {
+    if (args[0] === 'worktree' && args[1] === 'remove') throw Object.assign(new Error('boom'), { status: 128, stderr: 'fatal: contains modified files\n' });
+  });
+  const r2 = cleanOne(a.dir, e.deps({ git: refuse }));
+  assert.equal(r2.ok, false);
+  assert.equal(r2.timedOut, false);
+  assert.match(r2.reasons.join(), /拒絕/);
+  assert.ok(!/逾時/.test(r2.reasons.join()));
+});
+
+test('清一個：移除前再查一次行程；那時有行程或查不到行程就不移除', () => {
+  const e = makeEnv();
+  for (const [name, second] of [['appeared', (dir) => [dir]], ['unknown', () => null], ['throws', () => { throw new Error('x'); }]]) {
+    const a = e.addWt(name, { merge: true });
+    let calls = 0;
+    const lsof = () => {
+      calls += 1;
+      return calls === 1 ? [] : second(a.dir);
+    };
+    const r = cleanOne(a.dir, e.deps({ lsof }));
+    assert.equal(r.ok, false, name);
+    assert.equal(calls, 2, name);
+    assert.match(r.reasons.join(), /行程/, name);
+    assert.ok(fs.existsSync(a.dir), name);
+    git(e.main, 'rev-parse', '--verify', `refs/heads/${a.branch}`);
+  }
+  const ok = e.addWt('fine', { merge: true });
+  assert.equal(cleanOne(ok.dir, e.deps()).ok, true);
 });

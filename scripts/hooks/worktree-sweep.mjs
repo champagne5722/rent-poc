@@ -60,6 +60,14 @@ export function isRebuildableIgnored(rel, dir) {
   }
 }
 
+/** `git worktree remove` 的逾時：含 node_modules 的資料夾約 1.3 GB，刪除要花的時間遠超過一般 git 指令。 */
+export const REMOVE_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** execFileSync 因逾時而丟出的錯誤。 */
+export function isTimeoutError(e) {
+  return Boolean(e) && (e.code === 'ETIMEDOUT' || (e.killed === true && e.signal === 'SIGTERM'));
+}
+
 const KEEP_FILE = path.join(HERE, 'worktree-keep.json');
 
 function real(p) {
@@ -368,7 +376,17 @@ export function cleanOne(target, deps = {}) {
   const w = data.worktrees.find((x) => x.realPath === want);
   if (!w) return { ok: false, reasons: [`${target} 不是這個 repo 的工作資料夾`] };
   if (!w.cleanable) return { ok: false, target: w.path, reasons: w.reasons };
-  const git = deps.git ?? ((args, o = {}) => exec('git', args, { cwd: o.cwd ?? cwd }));
+  const git = deps.git ?? ((args, o = {}) => exec('git', args, { cwd: o.cwd ?? cwd, timeout: o.timeout }));
+  // 移除前再查一次行程：從判斷到現在可能有行程進了這個資料夾。查不到也不移除。
+  let procsNow;
+  try {
+    const r = deps.lsof ? deps.lsof() : defaultLsof();
+    procsNow = Array.isArray(r) ? r.map(real) : null;
+  } catch {
+    procsNow = null;
+  }
+  if (procsNow === null) return { ok: false, target: w.path, reasons: ['移除前再查行程時查不到，當成不能清'] };
+  if (procsNow.some((c) => inside(c, w.realPath))) return { ok: false, target: w.path, reasons: ['移除前再查行程時，有行程的工作目錄在裡面'] };
   // 最後一刻再確認分支還是已併入（遠端與本機的狀態可能剛變）。
   try {
     git(['merge-base', '--is-ancestor', `refs/heads/${w.branch}`, 'origin/dev'], { cwd: data.main });
@@ -376,9 +394,12 @@ export function cleanOne(target, deps = {}) {
     return { ok: false, target: w.path, reasons: ['分支已不在 origin/dev 之內'] };
   }
   try {
-    git(['worktree', 'remove', w.path], { cwd: data.main });
+    git(['worktree', 'remove', w.path], { cwd: data.main, timeout: REMOVE_TIMEOUT_MS });
   } catch (e) {
-    return { ok: false, target: w.path, reasons: [`git worktree remove 拒絕：${String(e.stderr || e.message).trim().split('\n')[0]}`] };
+    if (isTimeoutError(e)) {
+      return { ok: false, timedOut: true, target: w.path, reasons: [`git worktree remove 逾時（超過 ${REMOVE_TIMEOUT_MS / 60000} 分鐘）：資料夾可能只刪了一部分，本機分支沒有刪；要人工查看 ${w.path}`] };
+    }
+    return { ok: false, timedOut: false, target: w.path, reasons: [`git worktree remove 拒絕：${String(e.stderr || e.message).trim().split('\n')[0]}`] };
   }
   let branchDeleted = false;
   let branchError = null;
