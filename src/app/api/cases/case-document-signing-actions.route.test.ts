@@ -292,6 +292,15 @@ describe('讀取失敗', () => {
     expect([resent.status, (await json(resent)).code]).toEqual([503, 'read_failed']);
     expect(provider.resent).toEqual([]);
   });
+
+  it('取得連結時讀完成方式失敗：回讀取本身的錯誤，不回 document_signing_task_missing，也沒向簽署服務商要連結', async () => {
+    const doc = await sentMasterLease();
+    readFault.calls = 0;
+    readFault.failOnCall = 2;
+    const link = await documentSignLink(req('GET'), target(doc));
+    expect([link.status, (await json(link)).code]).toEqual([503, 'read_failed']);
+    expect(provider.links).toEqual([]);
+  });
 });
 
 describe('稽核紀錄', () => {

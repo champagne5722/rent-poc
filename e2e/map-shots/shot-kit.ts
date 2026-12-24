@@ -52,11 +52,11 @@ export async function saveShot(browser: Browser, page: Page, file: string, scale
   rmSync(target, { force: true });
   const view = page.viewportSize();
   if (!view) throw new Error('讀不到視窗大小');
-  // fonts.ready 自己沒有逾時；字型載不到會卡到整個測試逾時，所以限時 10 秒並寫出原因
-  await Promise.race([
-    page.evaluate(() => document.fonts.ready),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('字型沒載入：10 秒內 document.fonts.ready 沒有完成，不拍字型缺漏的截圖')), 10_000)),
-  ]);
+  // fonts.ready 自己沒有逾時；字型載不到會卡到整個測試逾時，所以限時 10 秒並寫出原因。
+  // 依據：CSS Font Loading 規格的 FontFaceSet.status 在沒有字型載入中時是 'loaded'，頁面沒有網路字型也一樣
+  await expect
+    .poll(() => page.evaluate(() => document.fonts.status), { timeout: 10_000, message: '字型沒載入：10 秒內 document.fonts.status 沒有變成 loaded，不拍字型缺漏的截圖' })
+    .toBe('loaded');
   writeFileSync(target, await addCaption(browser, await page.screenshot(), view.width, view.height, scale));
   return target;
 }
