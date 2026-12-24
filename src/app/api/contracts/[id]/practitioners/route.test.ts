@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createContract, getContract, setReviewDelivery } from '@/lib/contracts';
+import { createContract, getContract, setDraftSigningMethod, setReviewDelivery } from '@/lib/contracts';
 import { withTx } from '@/lib/pg/database';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { actAsContext, TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-kit';
@@ -12,9 +12,11 @@ import { getAssignments } from '@/lib/practitioner-assignment/repository';
 import { NOT_OWN_ASSIGNMENT, NOT_OWN_PARTY_SIGNER, NOT_OWN_PRACTITIONER } from '@/lib/practitioner-assignment/service';
 import type { ContractFields } from '@/lib/types';
 import { contractAsSent } from '@/lib/contracts/send-check';
-import { taipeiDateOf } from '@/lib/review-period';
+import { OPERATOR_REPRESENTATIVE_LABEL } from '@/lib/contract-types/lease-family';
+import { REVIEW_NOT_DELIVERED_CODE, REVIEW_PERIOD_OPEN_CODE, taipeiDateOf } from '@/lib/review-period';
 import { POST as recordDelivery } from '../review-delivery/route';
 import { PUT as saveDraftRoute } from '../route';
+import { GET as sendCheck } from '../send-check/route';
 import { GET, PUT } from './route';
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -302,5 +304,43 @@ describe('PUT：自家組織指派成功，簽署人與 email 由伺服端補進
     expect(after.fields).toMatchObject({ terms: { partyA: { representative: '王代表' } } });
     expect(after.review_delivered_on).toBeNull();
     expect(after.changed_after_delivery_on).toBe(today);
+  });
+
+  it('已記錄交付日的包租草稿補填包租業代表人姓名：交付日清空，但包租不受審閱期管，送簽前檢查不要求重新交付', async () => {
+    actAsOrg(beichen().orgId, 'practice');
+    // 自管案件、承租人是包租業者：北辰是乙方（包租業）
+    const id = await withTx({ kind: 'org', orgId: beichen().orgId }, async (tx) => {
+      const created = await createContract(tx, {
+        property_id: null,
+        contract_type: 'master_lease',
+        fields: { routing: { caseKind: 'master_lease', brokerMediated: false }, landlordName: '林屋主', landlordEmail: 'owner@example.com', tenantName: '', tenantEmail: '' } as unknown as ContractFields,
+      });
+      await ensureTestCase(tx, created);
+      // 審閱期只管線上簽署，選了線上，送簽前檢查才會判斷交付日
+      await setDraftSigningMethod(tx, created, 'online');
+      return created;
+    });
+    expect((await put(id, [assignment({ slot: 'lease.self_managed_lessee_master_lessor.practitioner' })])).status).toBe(200);
+    const assigned = (await inBeichen((tx) => getContract(tx, id)))!;
+    expect(assigned.fields).toMatchObject({ tenantName: '北辰租賃住宅管理股份有限公司', terms: { partyB: { signatoryName: '王建國' } } });
+    const codesOf = async () =>
+      ((await (await sendCheck(new NextRequest('http://localhost/api/contracts/x/send-check?method=online'), ctx(id))).json()) as { data: { reasons: Array<{ code: string; field?: string }> } }).data.reasons;
+    // 代表人姓名沒填：送簽前檢查列出缺漏
+    expect(await codesOf()).toContainEqual(expect.objectContaining({ code: 'fields_missing', field: OPERATOR_REPRESENTATIVE_LABEL }));
+
+    const today = taipeiDateOf(new Date());
+    expect((await deliver(id, today)).status).toBe(200);
+    const terms = ((await inBeichen((tx) => getContract(tx, id)))!.fields as unknown as { terms: Record<string, Record<string, unknown>> }).terms;
+    const res = await saveDraftRoute(
+      new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: { terms: { ...terms, partyB: { ...terms.partyB, representative: '王代表' } } } }) }),
+      ctx(id),
+    );
+    expect(res.status).toBe(200);
+    const after = (await inBeichen((tx) => getContract(tx, id)))!;
+    expect(after.fields).toMatchObject({ terms: { partyB: { representative: '王代表' } } });
+    expect(after.review_delivered_on).toBeNull();
+    const reasons = await codesOf();
+    expect(reasons.filter((r) => r.field === OPERATOR_REPRESENTATIVE_LABEL)).toEqual([]);
+    expect(reasons.map((r) => r.code).filter((c) => c === REVIEW_NOT_DELIVERED_CODE || c === REVIEW_PERIOD_OPEN_CODE)).toEqual([]);
   });
 });

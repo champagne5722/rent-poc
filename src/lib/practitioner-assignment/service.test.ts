@@ -187,6 +187,25 @@ describe('evaluateSend：由指派與登錄資料組出送簽前檢查的輸入'
     });
   });
 
+  describe('委託租賃：受託人（經紀業者）的簽署人比對姓名與 Email（#1287）', () => {
+    // 雲頂不動產經紀有限公司，當事人簽署人雲海濤，經紀人趙經紀。受託人欄位印公司名稱，簽署人姓名另存在 mandatary.signatoryName
+    const letting: RoutingFacts = { documentType: 'letting_mandate', caseKind: 'letting_mandate', brokerMediated: false } as RoutingFacts;
+    const assignment = { slot: 'letting_mandate.brokerage.practitioner', entityId: 'org-pe-yunding', practitionerId: 'pr-zhao', partySignerId: 'ps-yun' };
+    const fields = (mandatary: { signatoryName: string }, email = 'yun.haitao@yunding.example.com') =>
+      ({ mandatorName: '林屋主', mandatorEmail: 'owner@example.com', mandataryName: '雲頂不動產經紀有限公司', mandataryEmail: email, mandatary }) as never;
+    const lettingCodes = (f: never) => codes({ routing: letting, contractType: 'letting_mandate', fields: f, assignments: [assignment] });
+
+    it('簽署人姓名與 Email 都和所選的簽署人相同：沒有簽署人的原因；受託人名稱是公司名稱，不比對', async () => {
+      expect((await lettingCodes(fields({ signatoryName: '雲海濤' }))).filter((c) => c.startsWith('party_signer'))).toEqual([]);
+    });
+    it('Email 相同、簽署人姓名不同：被擋下', async () => {
+      expect(await lettingCodes(fields({ signatoryName: '別人' }))).toContain('party_signer_mismatch');
+    });
+    it('簽署人姓名相同、Email 不同：被擋下', async () => {
+      expect(await lettingCodes(fields({ signatoryName: '雲海濤' }, 'other@example.com'))).toContain('party_signer_mismatch');
+    });
+  });
+
   describe('居間：經紀人席位', () => {
     const brokered: RoutingFacts = { ...MASTER_LEASE, brokerMediated: true } as RoutingFacts;
     const broker = { slot: 'lease.broker', entityId: 'org-pe-yunding', practitionerId: 'pr-zhao', partySignerId: null };
