@@ -48,6 +48,12 @@ const EMAIL_TEXT = 'Email 的格式不對';
 /** 交付日沒記錄：正式草稿頁的同一句（lib/contract-draft/review-field.ts 的 reviewMissingItem）。 */
 export const REVIEW_MISSING_TEXT = '還沒記錄交付契約全文的日期';
 
+/**
+ * 日期欄：寫成 YYYY-MM-DD（和正式頁 antd DatePicker 的格式相同）。不用原生的日期欄：它的格式跟著瀏覽器的介面語系，
+ * 英文介面會顯示成 mm/dd/yyyy，和頁面上唯讀的日期寫法不同。
+ */
+const DATE = { placeholder: 'YYYY-MM-DD', pattern: { regex: /^\d{4}-\d{2}-\d{2}$/, message: '日期請寫成 YYYY-MM-DD，例如 2026-12-18' } } as const;
+
 const depositCheck = (v: FormValues) => (Number(v.deposit) > Number(v.rent || 0) * 2 && v.rent ? DEPOSIT_OVER_TEXT : null);
 const termCheck = (v: FormValues) => {
   const days = termDays(v.startDate, v.endDate);
@@ -89,7 +95,7 @@ export function contractDraftGroups(equipment: readonly PrototypeEquipment[] = E
     // 正式草稿頁：簽署方式（labels/paper-signing-labels.ts）、交付日（labels/review-period-labels.ts）
     {
       id: 'signing',
-      title: SIGNING_METHOD_TEXT.title,
+      title: `${SIGNING_METHOD_TEXT.title}與${REVIEW_DELIVERY_TEXT.dateLabel}`,
       rows: [
         [
           {
@@ -97,10 +103,10 @@ export function contractDraftGroups(equipment: readonly PrototypeEquipment[] = E
             name: 'signingMethod',
             label: SIGNING_METHOD_TEXT.title,
             options: options(['online', SIGNING_METHOD_TEXT.online], ['paper', SIGNING_METHOD_TEXT.paper]),
-            description: (v) => (v.signingMethod === 'online' ? SIGNING_METHOD_TEXT.onlineHint : v.signingMethod === 'paper' ? SIGNING_METHOD_TEXT.paperHint : SIGNING_METHOD_TEXT.previewUnchosen),
+            description: (v) => (v.signingMethod === 'online' ? SIGNING_METHOD_TEXT.onlineHint : v.signingMethod === 'paper' ? SIGNING_METHOD_TEXT.paperHint : undefined),
           },
         ],
-        [{ kind: 'date', name: 'deliveredOn', label: REVIEW_DELIVERY_TEXT.dateLabel, description: REVIEW_DELIVERY_TEXT.gateRule }],
+        [{ kind: 'text', name: 'deliveredOn', label: REVIEW_DELIVERY_TEXT.dateLabel, description: REVIEW_DELIVERY_TEXT.gateRule, ...DATE }],
       ],
     },
     // #1337 分組四、五：當事人的姓名、地址、電話。姓名由平台帶入（正式草稿頁的唯讀區）
@@ -163,8 +169,8 @@ export function contractDraftGroups(equipment: readonly PrototypeEquipment[] = E
       title: '租賃期間',
       rows: [
         [
-          { kind: 'date', name: 'startDate', label: '租期起日' },
-          { kind: 'date', name: 'endDate', label: '租期迄日', check: termCheck },
+          { kind: 'text', name: 'startDate', label: '租期起日', ...DATE },
+          { kind: 'text', name: 'endDate', label: '租期迄日', check: termCheck, ...DATE },
         ],
       ],
     },

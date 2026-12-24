@@ -813,8 +813,6 @@ test('屋主看包租案件：切換是原型用的；點切換到每一種組�
 // 截圖給人看：SHOTS_1468 有值時拍到那個資料夾（1280 寬、2 倍），沒有時拍到 e2e/screenshots/
 
 const DOC = '/settings/design-system/prototypes/documents/case-11~lease.contract';
-// 日期欄用瀏覽器介面語系的格式：拍圖時用繁體中文（context 的 locale 只管 Accept-Language 與 Intl，管不到原生日期欄）
-test.use({ launchOptions: { args: ['--lang=zh-TW'] } });
 const DRAFT = `${DOC}/edit`;
 const SHOTS = process.env.SHOTS_1468 ?? 'e2e/screenshots';
 const shot = (name: string) => pageShot(page, { path: `${SHOTS}/${name}.png` });
