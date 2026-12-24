@@ -333,7 +333,7 @@ test('demoVersionOf：取映像的 commit 前 9 碼，不含專案與映像路�
 
 test('recorder 的 version：每一步結束時記下當時的版本（通過與失敗都記）；讀版本失敗不影響步驟', async () => {
   const { shoot } = shooter();
-  const versions = ['aaa', 'aaa', 'bbb'];
+  const versions = ['aaaaaaaaa', 'aaaaaaaaa', 'bbbbbbbbb'];
   const rec = createRecorder({ shoot, version: async () => versions.shift() ?? (() => { throw new Error('gcloud 失敗'); })() });
   await rec.business('lease', async (b) => {
     await b.step('一', 'screen', async () => {});
@@ -341,7 +341,7 @@ test('recorder 的 version：每一步結束時記下當時的版本（通過與
     await b.step('三', 'screen', async () => { throw new Error('壞了'); }, { keepGoing: true });
     await b.step('四', 'screen', async () => {});
   });
-  assert.deepEqual(rec.steps().map((s) => s.version), ['aaa', 'aaa', 'bbb', '讀不到']);
+  assert.deepEqual(rec.steps().map((s) => s.version), ['aaaaaaaaa', 'aaaaaaaaa', 'bbbbbbbbb', '讀不到']);
   assert.deepEqual(rec.steps().map((s) => s.ok), [true, true, false, true]);
 });
 
@@ -369,7 +369,7 @@ test('recorder 的 screenText：失敗的步驟記下畫面原文（遮掉 email
 
 test('摘要：有版本時步驟表多一欄示範站版本，版本改變的步驟標出來；另列版本改變的步驟', async () => {
   const { shoot } = shooter();
-  const versions = ['aaa', 'aaa', 'bbb'];
+  const versions = ['aaaaaaaaa', 'aaaaaaaaa', 'bbbbbbbbb'];
   const rec = createRecorder({ shoot, version: async () => versions.shift() });
   await rec.business('lease', async (b) => {
     await b.step('一', 'screen', async () => {});
@@ -378,9 +378,9 @@ test('摘要：有版本時步驟表多一欄示範站版本，版本改變的�
   });
   const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'abc' });
   assert.match(md, /\| 業務 \| 步驟 \| 方式 \| 結果 \| 截圖 \| 示範站版本 \|/);
-  assert.match(md, /\| 1\. 一 \|.*\| aaa \|/);
-  assert.match(md, /\| 3\. 三 \|.*\| bbb（版本改變） \|/);
-  assert.match(md, /### 示範站版本[\s\S]*開始時：aaa[\s\S]*第 3 步「三」：aaa 變成 bbb，這一步受影響/);
+  assert.match(md, /\| 1\. 一 \|.*\| aaaaaaaaa \|/);
+  assert.match(md, /\| 3\. 三 \|.*\| bbbbbbbbb（版本改變） \|/);
+  assert.match(md, /### 示範站版本[\s\S]*開始時：aaaaaaaaa[\s\S]*第 3 步「三」：aaaaaaaaa 變成 bbbbbbbbb，這一步受影響/);
 });
 
 test('摘要：沒有版本時步驟表照舊五欄（本機走查不變）', async () => {
@@ -415,4 +415,18 @@ test('示範站的時間上限：簽署的步驟上限大於簽署等待的上�
 
 test('示範站的平台營運者是示範資料的審核部帳號，email 是 example.com', () => {
   assert.equal(DEMO_OPERATOR_EMAIL, 'ops.reviewer@example.com');
+});
+
+test('摘要：讀不到版本與部署中不算版本改變，也不取代上一次讀到的版本', async () => {
+  const { shoot } = shooter();
+  const versions = ['aaaaaaaaa', '讀不到', '部署中（新版本 bbbbbbbbb 還沒就緒）', 'aaaaaaaaa', 'bbbbbbbbb'];
+  const rec = createRecorder({ shoot, version: async () => versions.shift() });
+  await rec.business('lease', async (b) => {
+    for (const label of ['一', '二', '三', '四', '五']) await b.step(label, 'screen', async () => {});
+  });
+  const md = renderWalkthroughSummary(rec, { target: 'demo', commit: 'abc' });
+  assert.match(md, /\| 2\. 二 \|.*\| 讀不到 \|/);
+  assert.doesNotMatch(md, /第 2 步|第 3 步|第 4 步/);
+  assert.match(md, /第 5 步「五」：aaaaaaaaa 變成 bbbbbbbbb，這一步受影響/);
+  assert.match(md, /\| 5\. 五 \|.*\| bbbbbbbbb（版本改變） \|/);
 });

@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page, type Request, type Response } from '@playwright/test';
 import { INQUIRY_NOTICE_VERSION } from '../../src/lib/inquiries/notice';
 import { createRecorder, DEMO_OPERATOR_EMAIL, DEMO_SIGN_STEP_TIMEOUT_MS, fromSnapshots, missingShots, renderWalkthroughSummary, scrubWalkthroughText, selfRentalTimeoutMs } from '../../scripts/ci/demo-walkthrough-core.mjs';
-import { isTileUrl, tileProblem } from '../../scripts/ci/map-shots-core.mjs';
+import { isTileUrl } from '../../scripts/ci/map-shots-core.mjs';
 import { newUserContext, signIn } from '../baseline/session';
 import { seedProperty, uniqueBuildingNo, uniqueSuffix } from '../helpers/api';
 import { must, startOwner, taipeiDate, type Actor } from '../helpers/business';
@@ -246,7 +246,11 @@ test.afterAll(async () => {
 test(MAIN_TEST, async ({ browser }) => {
   test.setTimeout(900_000);
   // 示範站多加簽署那一步的上限（DEMO_SIGN_STEP_TIMEOUT_MS），步驟上限不大於測試上限
-  if (DEMO) test.setTimeout(selfRentalTimeoutMs('demo'));
+  if (DEMO) {
+    test.setTimeout(selfRentalTimeoutMs('demo'));
+    // 同一個輸出資料夾跑第二次時，不讓上一次的收拾結果混進這一次的摘要
+    rmSync(CLEANUP, { force: true });
+  }
   target = await loadTarget();
   SECRETS.push(...(target.secrets ?? []));
   // 不是被驗收的步驟：屋主帳號（email 驗證碼登入、建屋主組織）。顯示名稱取自 email 前段
@@ -376,11 +380,14 @@ test(MAIN_TEST, async ({ browser }) => {
         await dialog.getByLabel('租金', { exact: true }).fill('18000');
         await dialog.getByLabel('押金', { exact: true }).fill('36000');
         if (tiles) {
-          // 示範站用真的地圖：等圖磚載到而且沒有失敗，再按「標在地圖中心」（地圖建好才按得下去），驗證地圖能標位置
+          // 示範站用真的地圖：等至少一張圖磚載到，再按「標在地圖中心」（地圖建好才按得下去），驗證地圖能標位置。
+          // 個別圖磚失敗（超出範圍的 404、地圖重畫時中斷的請求）不讓這一步失敗，張數記在畫面觀察
+          const loaded = () => tiles.events.filter((e) => typeof e.status === 'number' && e.status < 400).length;
           try {
-            await expect.poll(() => tileProblem(tiles.events), { timeout: 60_000, message: '地圖的圖磚沒有載到' }).toBeNull();
+            await expect.poll(loaded, { timeout: 60_000, message: '60 秒內沒有載到任何一張地圖的圖磚' }).toBeGreaterThan(0);
             await dialog.getByRole('button', { name: '標在地圖中心' }).click({ timeout: 60_000 });
-            observe('3. 刊登的位置（真的地圖）', `載到 ${tiles.events.filter((e) => typeof e.status === 'number' && e.status < 400).length} 張圖磚，按「標在地圖中心」標位置`);
+            const failed = tiles.events.filter((e) => e.status === null || (typeof e.status === 'number' && e.status >= 400)).length;
+            observe('3. 刊登的位置（真的地圖）', `載到 ${loaded()} 張圖磚${failed > 0 ? `，${failed} 張失敗` : ''}，按「標在地圖中心」標位置`);
           } finally {
             tiles.stop();
           }

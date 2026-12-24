@@ -66,7 +66,7 @@ export function demoTarget(): WalkTarget {
     async signContractOnScreen(page, contractId, note) {
       const started = Date.now();
       const signed = new Set<string>();
-      const button = () => page.getByRole('button', { name: SIGN_LINK_BUTTON }).first();
+      const buttons = () => page.getByRole('button', { name: SIGN_LINK_BUTTON });
       for (;;) {
         const contract = await must<{ data: { status: string } }>(page, '讀合約', 'GET', `/api/contracts/${contractId}`);
         if (contract.data.status === 'completed') return signed.size;
@@ -75,20 +75,23 @@ export function demoTarget(): WalkTarget {
         }
         // 重新開文件頁：網站輪到下一位時，按鈕換成下一位的姓名
         await visit(page, `/contracts/${contractId}`);
-        if (await button().isVisible({ timeout: 30_000 }).catch(() => false)) {
-          const label = await button().innerText();
-          if (!signed.has(label)) {
-            const response = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/contracts/${contractId}/sign-link` && r.request().method() === 'GET', { timeout: 60_000 });
-            await button().click();
-            const res = await response;
-            const body = (await res.json().catch(() => null)) as { data?: { sign_link?: string } } | null;
-            const feedback = page.getByRole('status').filter({ hasText: /簽署連結/ }).or(page.getByRole('alert').filter({ hasText: /簽署連結|失敗/ }));
-            note(`8. 按「${label}」後的回饋`, await feedback.first().innerText({ timeout: 30_000 }).catch(() => '（30 秒內沒有看到回饋文字）'));
-            if (res.status() !== 200 || !body?.data?.sign_link) throw new Error(`按「${label}」後，取得簽署連結回應 ${res.status()}`);
-            await quickSign(String(body.data.sign_link)); // 只認點點簽沙盒的網址；錯誤訊息不含連結
-            signed.add(label);
-            note('8. 點點簽沙盒', `${label.replace(/^取得|的簽署連結$/g, '')}已用 Quick Sign 簽完，等網站收到通知`);
-          }
+        await buttons().first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+        // 畫面同時有幾個按鈕時，挑還沒簽的那一位
+        const labels = await buttons().allInnerTexts();
+        const index = labels.findIndex((l) => !signed.has(l));
+        if (index >= 0) {
+          const label = labels[index];
+          const button = buttons().nth(index);
+          const response = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/contracts/${contractId}/sign-link` && r.request().method() === 'GET', { timeout: 60_000 });
+          await button.click();
+          const res = await response;
+          const body = (await res.json().catch(() => null)) as { data?: { sign_link?: string } } | null;
+          const feedback = page.getByRole('status').filter({ hasText: /簽署連結/ }).or(page.getByRole('alert').filter({ hasText: /簽署連結|失敗/ }));
+          note(`8. 按「${label}」後的回饋`, await feedback.first().innerText({ timeout: 30_000 }).catch(() => '（30 秒內沒有看到回饋文字）'));
+          if (res.status() !== 200 || !body?.data?.sign_link) throw new Error(`按「${label}」後，取得簽署連結回應 ${res.status()}`);
+          await quickSign(String(body.data.sign_link)); // 只認點點簽沙盒的網址；錯誤訊息不含連結
+          signed.add(label);
+          note('8. 點點簽沙盒', `${label.replace(/^取得|的簽署連結$/g, '')}已用 Quick Sign 簽完，等網站收到通知`);
         }
         await sleep(pollInterval(Date.now() - started));
       }

@@ -25,13 +25,18 @@ concurrency:
 
 jobs:
   refuse:
-    if: ${{ github.ref != 'refs/heads/demo' }}
+    # 不在 demo 分支，或 demo 分支上缺 GCP_PROJECT_ID（走查會被略過而看似通過）時，明確失敗
+    if: ${{ github.ref != 'refs/heads/demo' || vars.GCP_PROJECT_ID == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: 只在 demo 分支執行
+      - name: 只在 demo 分支、而且設定齊全時執行
         run: |
-          echo "::error::示範站走查只在 demo 分支執行，這次是 ${GITHUB_REF}。請改用：gh workflow run demo-walkthrough.yml --ref demo"
+          if [ "$GITHUB_REF" != refs/heads/demo ]; then
+            echo "::error::示範站走查只在 demo 分支執行，這次是 ${GITHUB_REF}。請改用：gh workflow run demo-walkthrough.yml --ref demo"
+          else
+            echo "::error::repo 變數 GCP_PROJECT_ID 是空的，連不到示範站，走查沒有執行（設定見 docs/deployment.md）"
+          fi
           exit 1
 
   walk:

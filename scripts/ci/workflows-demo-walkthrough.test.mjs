@@ -34,7 +34,7 @@ test('示範站走查：只在 demo 分支登入 GCP 與讀密碼；其他分支
   assert.match(walk, /^\s{4}if: \$\{\{ github\.ref == 'refs\/heads\/demo'/m);
   assert.match(walk, /id-token: write/);
   const refuse = job(text, 'refuse');
-  assert.match(refuse, /^\s{4}if: \$\{\{ github\.ref != 'refs\/heads\/demo' \}\}/m);
+  assert.match(refuse, /^\s{4}if: \$\{\{ github\.ref != 'refs\/heads\/demo' \|\| vars\.GCP_PROJECT_ID == '' \}\}/m, 'demo 分支缺設定時也明確失敗，不靜默略過');
   assert.match(refuse, /exit 1/);
   assert.doesNotMatch(refuse, /google-github-actions|verify-secret|id-token|PASSWORD/);
   // 登入與讀密碼只出現在走查的 job

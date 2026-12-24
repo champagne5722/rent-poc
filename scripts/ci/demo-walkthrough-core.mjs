@@ -257,6 +257,9 @@ export function fromSnapshots(snapshots) {
   return { businesses: () => businesses, steps: () => steps };
 }
 
+/** 讀得到的版本：commit 前幾碼。「讀不到」與「部署中…」不算。 */
+const isKnownVersion = (version) => typeof version === 'string' && /^[0-9a-f]{7,40}$/.test(version);
+
 const cell = (text) => String(text).replaceAll('|', '\\|');
 
 /**
@@ -287,15 +290,17 @@ export function renderWalkthroughSummary(recorder, { target, commit, skipped = [
     const label = businesses.find((b) => b.key === s.business)?.label ?? s.business;
     let version = '';
     if (versioned) {
-      const changed = previous !== null && s.version !== undefined && s.version !== previous;
+      // 讀不到與部署中只是當下不確定，不算改變，也不取代上一次讀到的版本
+      const known = isKnownVersion(s.version);
+      const changed = known && previous !== null && s.version !== previous;
       if (changed) changes.push({ s, from: previous });
       version = ` ${cell(s.version ?? '')}${changed ? '（版本改變）' : ''} |`;
-      if (s.version !== undefined) previous = s.version;
+      if (known) previous = s.version;
     }
     lines.push(`| ${label} | ${s.n}. ${cell(s.label)} | ${s.mode === 'screen' ? '畫面' : 'API／備資料'} | ${s.ok ? '通過' : '失敗'} | ${s.shot ?? ''} |${version}`);
   }
   if (versioned) {
-    const first = recorder.steps().find((s) => s.version !== undefined)?.version ?? '讀不到';
+    const first = recorder.steps().find((s) => isKnownVersion(s.version))?.version ?? '讀不到';
     lines.push('', '### 示範站版本', '', `- 開始時：${cell(first)}`);
     if (changes.length === 0) lines.push('- 途中沒有改變');
     for (const { s, from } of changes) lines.push(`- 第 ${s.n} 步「${cell(s.label)}」：${cell(from)} 變成 ${cell(s.version)}，這一步受影響`);
