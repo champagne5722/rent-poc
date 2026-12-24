@@ -37,7 +37,7 @@ export const OFFICIAL_SHELL_PARTS: readonly PartSize[] = [
   { name: '頁首的分隔線', selector: '[data-slot="shell-header"] [data-slot="separator"]', w: 1, h: 16 },
   { name: '麵包屑的上一層', selector: '[data-slot="breadcrumb-link"]', font: 14, weight: 400 },
   { name: '麵包屑的這一頁', selector: '[data-slot="breadcrumb-page"]', h: 20, font: 14, weight: 400 },
-  { name: '頁面標題', selector: '[data-slot="page-heading"] h1', h: 40, font: 24, weight: 600 },
+  { name: '頁面標題', selector: '[data-slot="page-heading"] h1', h: 32, font: 24, weight: 600 },
   { name: '標題下的說明', selector: '[data-slot="page-heading"] p', h: 24, font: 16, weight: 400 },
 ];
 
