@@ -2,10 +2,13 @@
 // POST /api/contracts 與送簽流程的租賃邏輯，搬到這裡，行為不變。
 
 import { bindTemplate, upgradedTemplateBinding } from '../clause-library';
+import { usesLeaseNotice } from '../contract-clauses';
+import { leaseNoticeTermIssues } from '../lease-notice/terms';
 import { documentNameOf, partyLabels } from '../labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, ContractTemplate, LeaseContractFields, LeaseTermsFields, OptionalClause } from '../types';
+import { noticeLimitIssues } from './lease-family';
 import type { ContractListSummary, ContractTypeDefinition, InitialFieldsInput, LeasePartyFields, PartyIdentity } from './types';
 
 const LABELS = partyLabels('lease');
@@ -36,7 +39,15 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
   else if (fields.startDate && fields.endDate < fields.startDate) {
     missing.push('租期迄日（不得早於起日）');
   }
-  return [...missing, ...statusAnnexMissing(fields)];
+  return [...missing, ...leaseNoticeMissing(fields), ...statusAnnexMissing(fields)];
+}
+
+/**
+ * 範本 v7 起的公告檢查（#1335）：押金與租期的限制（和包租、轉租同一組），與公告要雙方選的項目。
+ * v6 以下的合約與草稿不檢查，送簽的結果不因平台改版而改變（ADR-0005）。
+ */
+function leaseNoticeMissing(fields: LeaseContractFields): string[] {
+  return usesLeaseNotice(fields) ? [...noticeLimitIssues(fields), ...leaseNoticeTermIssues(fields.leaseTerms)] : [];
 }
 
 /** 轉租案件的租賃合約必附現況確認附件（MIL-71），附件沒填完時列入缺漏。其他組合不檢查。 */
@@ -53,7 +64,7 @@ export function leaseMissingFieldsForSend(f: LeaseContractFields): string[] {
   if (!EMAIL_PATTERN.test(f.tenantEmail)) missing.push(PARTY_FIELD_LABELS.party_b[1]);
   if (!f.startDate || !f.endDate) missing.push('租期起迄');
   if (f.rent == null) missing.push('租金');
-  return [...missing, ...statusAnnexMissing(f)];
+  return [...missing, ...leaseNoticeMissing(f), ...statusAnnexMissing(f)];
 }
 
 export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {

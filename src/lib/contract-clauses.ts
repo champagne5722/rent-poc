@@ -7,7 +7,9 @@
 
 import { clauseSnapshots } from './clause-library';
 import { contractEquipmentAnnex, formatEquipmentItem } from './equipment';
+import { buildLeaseNoticeContractClauses } from './lease-notice/clauses';
 import { TERMS, documentNameAtVersion, partyLabels, usesStatutoryTitles, type ContractType } from './labels';
+import type { SigningMethod } from './signing-module/provider';
 import type { LeaseContractFields, RightsScope, TemplateBinding } from './types';
 
 export interface ContractClause {
@@ -60,6 +62,14 @@ export function usesRightsScope(binding: TemplateBinding): boolean {
 
 /** 租賃合約範本從這個版本起，第一條是契約審閱期（MIL-242，公告應記載事項第 1 點）。v4 以下的合約條文不變。 */
 export const REVIEW_CLAUSE_SINCE_VERSION = 5;
+
+/** 租賃合約範本從這個版本起，條文依內政部公告逐點撰寫（#1335，lease-notice/clauses.ts）。v6 以下的合約條文不變。 */
+export const LEASE_NOTICE_SINCE_VERSION = 7;
+
+/** 這份合約是否用公告逐點的條文、選擇項目與公告的送簽檢查。 */
+export function usesLeaseNotice(binding: TemplateBinding): boolean {
+  return boundTemplateVersion(binding) >= LEASE_NOTICE_SINCE_VERSION;
+}
 
 /** 這份合約是否印契約審閱期條文。已建立與已完成的 v4 以下合約不因平台改版而改變。 */
 export function usesReviewClause(binding: TemplateBinding): boolean {
@@ -209,9 +219,11 @@ function trailingClauses(f: LeaseContractFields): ContractClause[] {
 /**
  * 合約條款區的完整條文（含條號）。
  * @param reviewDeliveredOn 交付契約全文的日期（合約的 review_delivered_on）。範本 v5 起的審閱期條文印它，沒有時不印那一句。
- * 選用條款一律用合約自己的快照，不回頭查平台條款庫；勾了幾條，後面的條號就往後推幾號。
+ * @param signingMethod 範本 v7 起，效力條依簽署方式寫作成方式，其他條文相同。沒有帶時是線上。v6 以下不看。
+ * 選用條款一律用合約自己的快照，不回頭查平台條款庫。v6 以下勾了幾條，後面的條號就往後推幾號；v7 收在第二十一條，條數不變。
  */
-export function buildContractClauses(fields: LeaseContractFields, reviewDeliveredOn?: string | null): ContractClause[] {
+export function buildContractClauses(fields: LeaseContractFields, reviewDeliveredOn?: string | null, signingMethod?: SigningMethod): ContractClause[] {
+  if (usesLeaseNotice(fields)) return buildLeaseNoticeContractClauses(fields, { reviewDeliveredOn, signingMethod });
   const optional = clauseSnapshots(fields).map((clause) => ({ title: clause.title, body: clause.body }));
   return [...leadingClauses(fields, reviewDeliveredOn), ...optional, ...trailingClauses(fields)].map((clause, index) => ({
     title: `第${clauseNumeral(index + 1)}條　${clause.title}`,
@@ -221,5 +233,6 @@ export function buildContractClauses(fields: LeaseContractFields, reviewDelivere
 
 /** 「其他約定事項」現在是第幾條（wizard 的欄位標籤要跟著勾選數量走）。 */
 export function extraClauseLabel(binding: TemplateBinding): string {
+  if (usesLeaseNotice(binding)) return '第二十一條';
   return `第${clauseNumeral(leadingClauseCount(binding) + clauseSnapshots(binding).length + 1)}條`;
 }

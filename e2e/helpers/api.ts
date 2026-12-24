@@ -1,6 +1,7 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { createPracticeOrg, newUserContext, signIn } from '../baseline/session';
 import { INQUIRY_NOTICE_VERSION } from '../../src/lib/inquiries/notice';
+import { FILLED_LEASE_NOTICE_TERMS } from '../../src/lib/lease-notice/fixtures';
 
 // 測試資料的準備。這些只是「前置條件」，被測的行為一律走畫面。
 // 資料每次執行都重新建立，名稱帶隨機尾碼，不依賴既有資料，也不依賴測試的執行順序。
@@ -163,6 +164,8 @@ export const READY_FIELDS = {
   tenantEmail: 'tenant@example.com',
   startDate: '2026-09-01',
   endDate: '2027-08-31',
+  // 住宅租賃契約 v7 的雙方約定事項（#1335），沒選時送簽前會擋下
+  leaseTerms: FILLED_LEASE_NOTICE_TERMS,
 };
 
 const SIGNATURE_FIELDS = [

@@ -4,7 +4,8 @@ import { LETTING_FEE_CAP_HINT, LETTING_MANDATE_FIELDS, lettingMandateIssues } fr
 import { FEE_PAY_METHOD_LABELS, FEE_PERIOD_HINT, ITEMS_HINT, MANDATOR_CONTACT_STATUS, UNIT_RANGE_LABELS, UNIT_RANGE_NOTE_HINT } from '../labels/management-wizard-labels';
 import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
 import { TERMS } from '../labels';
-import { usesEquipmentAnnex } from '../contract-clauses';
+import { usesEquipmentAnnex, usesLeaseNotice } from '../contract-clauses';
+import { leaseNoticeSection } from '../lease-notice/draft-fields';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { requiresContractDate } from '../master-lease-annex/contract-date';
 import { MANAGEMENT_OPTIONAL_ITEMS, closesManagementBlanks, usesManagementNotice } from '../management-notice';
@@ -235,6 +236,8 @@ function leaseFamilySections(contract: Contract, lock: TenantLock | null | undef
   if (type !== 'lease' || usesEquipmentAnnex(contract.fields as never)) {
     sections.push({ id: 'equipment', title: '設備附件', fields: [field(['equipmentAnnex'], '設備附件', 'equipment-annex', { optional: true, contractId: contract.id })] });
   }
+  // 住宅租賃範本 v7 起，公告要雙方選擇的項目（#1335）。沒有預設值，沒選的列在送簽前還差
+  if (type === 'lease' && usesLeaseNotice(contract.fields as never)) sections.push(leaseNoticeSection(fields, field));
   sections.push({ id: 'extra', title: '其他約定', fields: [field(['extra'], '其他約定事項', 'textarea', { optional: true, hint: '沒有請留空。' })] });
   return sections;
 }

@@ -21,8 +21,8 @@ const BUMPED: OptionalClause[] = OPTIONAL_CLAUSES.map((c) =>
 const BUMPED_TEMPLATE = { ...DEFAULT_TEMPLATE, version: DEFAULT_TEMPLATE.version + 1 };
 
 describe('範本（平台資料）', () => {
-  it('目前是 v6：文件名改為「住宅租賃契約書」（#586），v5 起第一條契約審閱期（MIL-242），v4 起租賃標的條印權利範圍（MIL-226），v3 起標題與條文用法定稱謂（MIL-204），v2 起附屬設備條文引用附件（ADR-0008）', () => {
-    expect(DEFAULT_TEMPLATE.version).toBe(6);
+  it('目前是 v7：條文依公告逐點撰寫（#1335）；v6 起文件名改為「住宅租賃契約書」（#586），v5 起第一條契約審閱期（MIL-242），v4 起租賃標的條印權利範圍（MIL-226），v3 起標題與條文用法定稱謂（MIL-204），v2 起附屬設備條文引用附件（ADR-0008）', () => {
+    expect(DEFAULT_TEMPLATE.version).toBe(7);
   });
 });
 
@@ -79,7 +79,7 @@ describe('bindTemplate（建約時綁定範本版本）', () => {
   });
 
   it('可一併帶入勾選條款的快照', () => {
-    expect(bindTemplate(['sublet']).clauses.map((c) => c.id)).toEqual(['sublet']);
+    expect(bindTemplate(['utilities']).clauses.map((c) => c.id)).toEqual(['utilities']);
   });
 });
 
@@ -125,7 +125,7 @@ describe('reselectClauses（wizard 改勾選）', () => {
 });
 
 describe('upgradeNotice（草稿遇新版的升版提示）', () => {
-  const bound = bindTemplate(['pet', 'sublet']);
+  const bound = bindTemplate(['pet', 'utilities']);
 
   it('綁的就是當下版本時沒有任何提示', () => {
     expect(upgradeNotice(bound)).toEqual({ template: null, clauses: [], hasUpgrade: false });
@@ -146,7 +146,7 @@ describe('upgradeNotice（草稿遇新版的升版提示）', () => {
   });
 
   it('沒勾的條款改版不會提示', () => {
-    expect(upgradeNotice(bindTemplate(['sublet']), { library: BUMPED }).hasUpgrade).toBe(false);
+    expect(upgradeNotice(bindTemplate(['utilities']), { library: BUMPED }).hasUpgrade).toBe(false);
   });
 
   it('條款從平台下架時不提示升版（快照照舊留在合約裡）', () => {
@@ -165,12 +165,12 @@ describe('upgradeNotice（草稿遇新版的升版提示）', () => {
 });
 
 describe('upgradedTemplateBinding（升版＝重新快照）', () => {
-  const bound = bindTemplate(['pet', 'sublet']);
+  const bound = bindTemplate(['pet', 'utilities']);
 
   it('重新綁最新範本版本並重取已勾條款的最新條文', () => {
     const upgraded = upgradedTemplateBinding(bound, { template: BUMPED_TEMPLATE, library: BUMPED });
     expect(upgraded.templateVersion).toBe(BUMPED_TEMPLATE.version);
-    expect(upgraded.clauses.map((c) => c.id)).toEqual(['pet', 'sublet']);
+    expect(upgraded.clauses.map((c) => c.id)).toEqual(['pet', 'utilities']);
     expect(upgraded.clauses[0]).toMatchObject({ version: findClause('pet')!.version + 1, body: '（改版後的寵物條款條文）' });
     expect(upgraded.clauses[1]).toEqual(bound.clauses[1]);
   });

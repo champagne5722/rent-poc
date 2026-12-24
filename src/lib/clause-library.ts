@@ -18,7 +18,11 @@ export const DEFAULT_TEMPLATE: ContractTemplate = {
   // v5（MIL-242）：第一條補「契約審閱期」（公告應記載事項第 1 點），印交付契約全文的日期。形狀與轉租合約的第一條相同。
   //   v4 以下的合約條文不變。條文改動，法務審閱的旗標重設為未審閱（待法務確認）。
   // v6（#586）：文件名改為內政部範本的名稱「住宅租賃契約書」，PDF 標題跟著改，條文不變。v5 以下維持舊名。
-  version: 6,
+  // v7（#1335）：條文依內政部「住宅租賃定型化契約應記載及不得記載事項」（114 年 4 月 18 日修正）逐點撰寫，二十三條的條次就是公告的點次
+  //   （lease-notice/clauses.ts）。公告要雙方選的室內裝修返還、任意終止、電子通知與公證沒有預設值，沒選的印空白勾選框並在送簽前擋下；
+  //   押金超過二個月租金、租期少於三十日也擋下送簽。選用條款不再提供「提前解約違約金」與「禁止轉租」（RETIRED_FROM_V7）。
+  //   線上與紙本只有效力條的作成方式不同。v6 以下的合約條文、版面、選用條款與檢查不變。
+  version: 7,
   provider: '平台提供',
   note: '條款全文由平台維護並經法務審閱，出租人只編輯欄位。',
   // 範本審閱屬 MIL-48，審閱完成前是未審閱，正式金鑰下擋下送簽（P0-10 AC5）
@@ -120,6 +124,7 @@ export const DEFAULT_TEMPLATE_V2: ContractTemplate = { ...DEFAULT_TEMPLATE, name
 export const DEFAULT_TEMPLATE_V3: ContractTemplate = { ...DEFAULT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.lease, version: 3 };
 export const DEFAULT_TEMPLATE_V4: ContractTemplate = { ...DEFAULT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.lease, version: 4 };
 export const DEFAULT_TEMPLATE_V5: ContractTemplate = { ...DEFAULT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.lease, version: 5 };
+export const DEFAULT_TEMPLATE_V6: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 6 };
 export const MANAGEMENT_TEMPLATE_V1: ContractTemplate = {
   ...MANAGEMENT_TEMPLATE,
   name: '委託管理契約',
@@ -172,6 +177,16 @@ export const OPTIONAL_CLAUSES: readonly OptionalClause[] = [
   },
 ] as const;
 
+/**
+ * 住宅租賃契約範本 v7 起不再提供的選用條款（#1335）。已勾選的 v6 以下合約與草稿，快照原樣保留（ADR-0005）。
+ * - early-exit「提前解約違約金」：寫死任一方得提前終止並給付一個月租金，和第十四條「□得□不得任意終止」由雙方選擇、違約金「最高不得超過一個月租金額」衝突。
+ * - sublet「禁止轉租」：第八條第三項已規定經出租人同意始得轉租；條款寫「違反者出租人得逕行終止」，和第十七條第二項要三十日前書面通知衝突。
+ */
+export const RETIRED_FROM_V7: readonly string[] = ['sublet', 'early-exit'];
+
+/** 範本 v7 起的選用條款庫。 */
+export const OPTIONAL_CLAUSES_V7: readonly OptionalClause[] = OPTIONAL_CLAUSES.filter((clause) => !RETIRED_FROM_V7.includes(clause.id));
+
 export function findClause(id: string, library: readonly OptionalClause[] = OPTIONAL_CLAUSES): OptionalClause | null {
   return library.find((clause) => clause.id === id) ?? null;
 }
@@ -188,6 +203,11 @@ export function snapshotClauses(
   return library.filter((clause) => wanted.has(clause.id)).map((clause) => ({ ...clause }));
 }
 
+/** 這個範本當下提供的選用條款：住宅租賃契約範本 v7 起不含 RETIRED_FROM_V7。 */
+export function defaultLibraryOf(template: ContractTemplate): readonly OptionalClause[] {
+  return template.id === DEFAULT_TEMPLATE.id && template.version >= 7 ? OPTIONAL_CLAUSES_V7 : OPTIONAL_CLAUSES;
+}
+
 /** 建約（含複製為新草稿以外的新建路徑）時綁定當下的範本版本，並快照勾選條款。 */
 export function bindTemplate(
   clauseIds: readonly string[] = [],
@@ -197,7 +217,7 @@ export function bindTemplate(
   return {
     templateId: template.id,
     templateVersion: template.version,
-    clauses: snapshotClauses(clauseIds, options.library ?? OPTIONAL_CLAUSES),
+    clauses: snapshotClauses(clauseIds, options.library ?? defaultLibraryOf(template)),
   };
 }
 
@@ -280,6 +300,7 @@ export function upgradeNotice(binding: TemplateBinding, options: LibraryOptions 
 /**
  * 升版＝重新快照：綁上最新範本版本，已勾條款重取平台最新條文。
  * 回傳新物件，原快照不被就地改寫；平台已下架的條款原樣保留。
+ * 例外：升到住宅租賃契約範本 v7 時，和公告衝突的 RETIRED_FROM_V7 不帶過去（#1335）。
  */
 export function upgradedTemplateBinding(
   binding: TemplateBinding,
@@ -287,10 +308,11 @@ export function upgradedTemplateBinding(
 ): Required<TemplateBinding> {
   const template = options.template ?? DEFAULT_TEMPLATE;
   const library = options.library ?? OPTIONAL_CLAUSES;
+  const dropped = defaultLibraryOf(template) === OPTIONAL_CLAUSES_V7 ? RETIRED_FROM_V7 : [];
   return {
     templateId: template.id,
     templateVersion: template.version,
-    clauses: clauseSnapshots(binding).map((snapshot) => {
+    clauses: clauseSnapshots(binding).filter((snapshot) => !dropped.includes(snapshot.id)).map((snapshot) => {
       const latest = findClause(snapshot.id, library);
       return latest ? { ...latest } : { ...snapshot };
     }),

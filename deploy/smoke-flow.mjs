@@ -129,6 +129,8 @@ const updated = await json('PUT', `/api/contracts/${contractId}`, {
     tenantEmail: 'smoke-tenant@example.com',
     startDate: '2026-09-01',
     endDate: '2027-08-31',
+    // 住宅租賃契約 v7 的雙方約定事項（#1335），沒選時送簽前會擋下。值同 src/lib/lease-notice/fixtures.ts
+    leaseTerms: { restoreOnReturn: 'restore', earlyTermination: 'not_allowed', electronicNotice: 'agreed', electronicNoticeWays: ['email'], notarization: 'not_agreed' },
   },
   signature_fields: [
     { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
