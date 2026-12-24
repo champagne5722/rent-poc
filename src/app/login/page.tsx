@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import LoginForm from '@/components/LoginForm';
+import LoginForm from '@/components/auth/LoginForm';
 import { SESSION_COOKIE } from '@/lib/auth/config';
 import { demoLoginAccountsFor } from '@/lib/demo-seed/login-accounts';
 import { listSessionIdentities } from '@/lib/auth/login-flow';
 import { safeNextPath } from '@/lib/auth/safe-next';
 import { requestContext } from '@/lib/current-request-context';
-import { landingPath } from '@/lib/orgs/onboarding-rules';
+import { landingPath, landingPathFor } from '@/lib/orgs/onboarding-rules';
 import { Unauthenticated } from '@/lib/request-context';
 
 export const metadata: Metadata = { title: '登入｜租房雲端管理平台' };
@@ -30,7 +30,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     // 沒有明確的 ?next= 時，依身分落地（MIL-106）
     if (next !== '/') redirect(next);
     const list = await listSessionIdentities((await cookies()).get(SESSION_COOKIE)?.value, new Date());
-    redirect(list ? landingPath(list.options) : '/');
+    // 目前身分的落點；session 沒有目前身分時看第一個選項（和登入當下的規則相同）
+    redirect(list ? (list.current ? landingPathFor(list.current) : landingPath(list.options)) : '/');
   }
 
   return <LoginForm next={next} noIdentity={noIdentity} demoAccounts={demoLoginAccountsFor()} />;

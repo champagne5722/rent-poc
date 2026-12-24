@@ -27,8 +27,6 @@ describe('resolveNavKey（側邊選單高亮）', () => {
     expect(resolveNavKey('/properties')).toBe('properties');
     // 合約是案件底下的文件，沒有自己的選單項目（ADR-0113 決議 8）
     expect(resolveNavKey('/contracts')).toBe('cases');
-    // 設計不在選單內（#249），網址保留，所以沒有選單高亮
-    expect(resolveNavKey('/design')).toBeNull();
   });
 
   it('子頁面沿用一級頁面的高亮', () => {
@@ -111,7 +109,6 @@ describe('shellFor（依路徑選殼層）', () => {
     ['/contracts', 'admin'],
     ['/contracts/new', 'admin'],
     ['/properties/7/edit', 'admin'],
-    ['/design', 'admin'],
     ['/owners', 'admin'],
     ['/ownerx/1', 'admin'],
     ['/contracts/owner', 'admin'],
@@ -145,7 +142,7 @@ describe('resolveOwnerNavKey（屋主端選單高亮）', () => {
 
   it('屋主端選單沒有建立合約，也沒有業者專屬的頁面', () => {
     expect(OWNER_NAV_ITEMS.some((i) => i.label.includes('建立合約'))).toBe(false);
-    const operatorOnlyHrefs = ['/contracts', '/desk', '/practice', '/practitioner', '/payment-accounts', '/design', '/settings/design-system'];
+    const operatorOnlyHrefs = ['/contracts', '/desk', '/practice', '/practitioner', '/payment-accounts', '/settings/design-system'];
     for (const item of OWNER_NAV_ITEMS) expect(operatorOnlyHrefs).not.toContain(item.href);
   });
 
@@ -175,11 +172,6 @@ describe('resolveNavLabel 與 resolveRegionName（頂部列的區域名稱，#24
     expect(resolveRegionName('/inquiries')).toBe('');
     expect(resolveRegionName('/inquiries/01ABC')).toBe('詢問');
     expect(resolveRegionName('/desk/items/01ABC')).toBe('審核台');
-  });
-
-  it('設計頁沒有選單入口，仍有名稱；它是一級頁面所以頂部列不顯示', () => {
-    expect(resolveNavLabel('/design')).toBe('設計');
-    expect(resolveRegionName('/design')).toBe('');
   });
 
   it('成員頁在側邊選單底部，用後台殼層，高亮成員', () => {
@@ -250,15 +242,6 @@ describe('adminMenuFor（後台側邊選單，#877 依線框圖分組）', () =>
     });
   });
 
-  it('任何身分的選單都不含設計，也不含 /design', () => {
-    for (const kind of ['practice', 'owner', 'operator', 'party', null]) {
-      const menu = adminMenuFor(kind);
-      const all = [...menu.top, ...menu.groups.flatMap((g) => g.items), ...menu.bottom];
-      expect(all.map((e) => e.label)).not.toContain('設計');
-      expect(all.map((e) => e.href)).not.toContain('/design');
-    }
-  });
-
   // K22：不綁特定選單內容。選單加減項目時，只要結構規則仍成立，這條不用改。
   it('每個身分的選單：有標題的群組各有 1 到 5 項（K22）', () => {
     for (const kind of ['practice', 'owner', 'operator', 'party', null]) {
@@ -320,8 +303,9 @@ function adminPagePaths(): string[] {
   };
   if (existsSync(join(root, 'page.tsx'))) paths.push('/');
   walk(root, []);
+  // /home 是登入後的簡單落點頁（#1520）：自己畫置中的卡片，後台殼層讓出位置（OFFICIAL_SHELL_PAGES），沒有頂部列，所以沒有區域名稱
   // /request/x 是申請連結頁（MIL-206），/confirm/x 是紙本簽署的確認頁（MIL-250），/proxy-confirm/x 是代辦申請的確認頁（MIL-258）：登入前的獨立頁面，不套後台殼層，所以沒有區域名稱
-  return paths.filter((p) => !p.startsWith('/api') && !p.startsWith('/demo') && !p.startsWith('/request/') && !p.startsWith('/confirm/') && !p.startsWith('/proxy-confirm/') && !p.startsWith('/sublease-consent/') && !isAuthScreen(p) && shellFor(p) === 'admin');
+  return paths.filter((p) => !p.startsWith('/api') && !p.startsWith('/demo') && p !== '/home' && !p.startsWith('/request/') && !p.startsWith('/confirm/') && !p.startsWith('/proxy-confirm/') && !p.startsWith('/sublease-consent/') && !isAuthScreen(p) && shellFor(p) === 'admin');
 }
 
 describe('後台每一頁都屬於一個選單名稱（MIL-174、#249）', () => {

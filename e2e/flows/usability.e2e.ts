@@ -172,6 +172,8 @@ const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: t
 
 const TARGETS: Target[] = [
   { name: '登入', path: '/login', anonymous: true },
+  // 登入後的簡單落點頁（#1520）：一張置中的官方卡片，沒有側欄，所以不標 frame 與 official
+  { name: '首頁（登入後的簡單落點）', path: '/home' },
   // 讀資料庫的我的待辦（#910）：測試開頭建立的草稿案件與一筆新的詢問都在清單裡。
   // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦（詢問）量
   { name: '我的待辦', path: '/', ...BACKOFFICE },

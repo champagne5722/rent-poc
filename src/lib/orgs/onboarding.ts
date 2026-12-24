@@ -6,7 +6,7 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { SessionRow } from '../auth/session-service';
 import type { FormField } from './onboarding-rules';
-import { validateOwnerForm, validatePracticeForm } from './onboarding-rules';
+import { CASE_LIST_PATH, validateOwnerForm, validatePracticeForm } from './onboarding-rules';
 
 // 第一次登入建組織（MIL-106，ADR-0022 決議 4）。帳號還沒有任何身分時，選「我是屋主」或「我是經理人」。
 //
@@ -69,7 +69,7 @@ export async function createOwnerOrg(token: string | undefined, rawForm: { name?
     if (error instanceof IdentityTaken) return { status: 'has_identity' };
     throw error;
   }
-  return { status: 'ok', landing: '/owner' };
+  return { status: 'ok', landing: CASE_LIST_PATH };
 }
 
 /**
@@ -113,5 +113,5 @@ export async function createPracticeOrg(token: string | undefined, rawForm: Reco
     if (error instanceof IdentityTaken) return { status: 'has_identity' };
     throw error;
   }
-  return { status: 'ok', landing: '/' };
+  return { status: 'ok', landing: CASE_LIST_PATH };
 }
