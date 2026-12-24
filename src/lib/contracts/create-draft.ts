@@ -1,5 +1,6 @@
 import {
   attachContract,
+  carryCoLessees,
   CaseCreationBlocked,
   contractTypeForNewCase,
   createCaseFromProperty,
@@ -222,12 +223,15 @@ export async function createRenewalCaseDraft(tx: OrgTx, actor: DraftActor, input
   // 出租人成員與來源案件相同。來源案件沒有現任出租人是資料不一致，不悄悄改用呼叫者
   const lessor = await findActiveMemberIdentity(tx, source.id, 'lessor');
   if (!lessor) throw new Error(`續約的來源案件 ${source.id} 找不到出租人成員`);
-  return createCaseDraftFromProperty(
+  const created = await createCaseDraftFromProperty(
     tx,
     actor,
     { propertyId: source.propertyId, caseKind: 'lease', renewal: { sourceCaseId: source.id, lessorPartyId: lessor.partyId } },
     now,
   );
+  // 共同承租人和上一份相同（#1475）：帶入來源案件現在的共同承租人，送簽前檢查的「承租人相同」不必屋主再加一次
+  if (created.kind === 'created') await carryCoLessees(tx, { caseId: created.caseId, sourceCaseId: source.id, actorPartyId: actor.partyId, now });
+  return created;
 }
 
 /** 業者從已接受的申請建立委託管理案件與合約草稿（MIL-212 資料段一，ADR-0029、ADR-0030 決議 1）。 */

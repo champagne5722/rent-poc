@@ -3,8 +3,9 @@ import type { CaseState } from '../cases';
 import { buildCaseEvent } from '../cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import { findCurrentLessee, listActiveLessees, listActiveTenants } from './current-lessee';
-import { insertCaseEvent } from './repository';
+import { listActiveLessees, listActiveTenants } from './current-lessee';
+import { addCaseMember } from './commands';
+import { insertCaseEvent, normalizePartyEmail } from './repository';
 
 // 屋主自租案件的續約（#1473，規格 #1471）。續約是一件新的租賃自管案件，新案件記下續約自哪一件案件（org.case_renewals，migration 0480）。
 // 這是「接續」，不是前提：不進 org.case_links，也不參與前提是否生效的判斷。前提關係的定義在 ADR-0112 決議 3；續約是接續、不是前提，依據是規格 #1471 與 #1428。來源案件結束後，續約案件照常進行。
@@ -137,17 +138,77 @@ export async function renewalInProgressOf(tx: OrgTx, sourceCaseId: string): Prom
 }
 
 export const RENEWAL_LESSEE_CHANGED_CODE = 'renewal_lessee_changed';
-export const RENEWAL_LESSEE_CHANGED_MESSAGE = '續約的承租人必須和上一份完全相同（人數與身分）。上一份有共同承租人時，請先把同一批人加入續約案件；承租人不同時，請另建新案件';
+export const RENEWAL_LESSEE_CHANGED_MESSAGE =
+  '續約的承租人必須和上一份完全相同（人數與身分）。同一位承租人換了 Email 時，請先在上一件案件更正 Email；換了承租人時，請另建新案件';
+export const RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE = 'renewal_source_lessee_unclear';
+/** 來源案件的有效承租人不是剛好一位（#1268 之前換過人的舊資料）：系統認不出續約要接續哪一位。這不是屋主換了承租人，所以不叫他另建案件。 */
+export const renewalSourceLesseeUnclearMessage = (count: number) =>
+  `上一件案件現在有 ${count} 位有效的承租人，續約只能接續一位，系統認不出要接續哪一位。請聯絡平台整理上一件案件的承租人，再送簽`;
+
+export type RenewalLesseeCheck = { kind: 'same' } | { kind: 'changed' } | { kind: 'source_unclear'; count: number };
+
+/** 一件案件的更正 Email 紀錄：更正前的當事人 → 更正後的當事人。同一個人更正過兩次時取最後一次。 */
+async function replacementsOf(tx: OrgTx, caseId: string, relation: 'lessee' | 'co_lessee'): Promise<Map<string, string>> {
+  const { rows } = await tx.query<{ from: string; to: string }>(
+    `SELECT payload ->> 'fromPartyId' AS "from", payload ->> 'toPartyId' AS "to" FROM org.case_events
+      WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND type = 'member_replaced' AND payload ->> 'relation' = $2 ORDER BY id`,
+    [caseId, relation],
+  );
+  return new Map(rows.map((r) => [r.from, r.to]));
+}
 
 /**
- * 續約契約的承租人和來源案件不同（#1471 留言 8039427749 第 3 條）：人數或身分不同時回 true。
- * - 契約的乙方：沿著來源案件的更正 Email 紀錄對到來源案件現在的承租人（findCurrentLessee），所以只更正 Email 不算不同。
- *   來源案件現在的承租人必須剛好一位。
- * - 共同承租人：續約案件與來源案件現在有效的共同承租人，必須是同一組人。
+ * 和來源案件現在的某一位（start）是同一個人的當事人：來源案件裡更正成 start 之前的每一個，加上續約案件從它們更正過去的每一個。
+ * 系統靠 Email 認人，更正 Email 會換成新的當事人（replaceTenantMemberEmail），所以只比對當事人編號會把「只更正 Email」當成換人。
  */
-export async function renewalLesseeChanged(tx: OrgTx, input: { caseId: string; sourceCaseId: string; tenantEmail: string }): Promise<boolean> {
-  const lessee = await findCurrentLessee(tx, input.sourceCaseId, input.tenantEmail);
-  if (!lessee || (await listActiveLessees(tx, input.sourceCaseId)).length !== 1) return true;
-  const coLessees = async (caseId: string) => (await listActiveTenants(tx, caseId, 'co_lessee')).map((m) => m.partyId).sort();
-  return JSON.stringify(await coLessees(input.sourceCaseId)) !== JSON.stringify(await coLessees(input.caseId));
+function samePersonAs(start: string, source: Map<string, string>, renewal: Map<string, string>): Set<string> {
+  const set = new Set([start]);
+  // 往回：來源案件裡更正成這些人之前的當事人
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [from, to] of source) if (set.has(to) && !set.has(from)) changed = Boolean(set.add(from));
+  }
+  // 往後：續約案件從這些人更正過去的當事人
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [from, to] of renewal) if (set.has(from) && !set.has(to)) changed = Boolean(set.add(to));
+  }
+  return set;
+}
+
+/**
+ * 續約契約的承租人和來源案件相同嗎（#1471 留言 8039427749 第 3 條）。tenantEmail 是送簽時的乙方 Email（已照 withCorrectedTenantEmail 帶入兩邊的更正）。
+ * - 乙方：必須是來源案件現在那一位承租人，或是他在兩邊更正 Email 前後的任何一個當事人（samePersonAs）。只更正 Email 不算不同。
+ *   來源案件的有效承租人不是剛好一位時回 source_unclear，不判斷。
+ * - 共同承租人：人數相同，而且續約案件的每一位都對得到來源案件的一位（同樣容許更正 Email），不重複。
+ * 系統靠 Email 認人：屋主直接把乙方改成兩邊的更正紀錄都對不到的 Email，分不出是同一人還是換人，一律算不同（主控定案）。
+ */
+export async function renewalLesseeCheck(tx: OrgTx, input: { caseId: string; sourceCaseId: string; tenantEmail: string }): Promise<RenewalLesseeCheck> {
+  const lessees = await listActiveLessees(tx, input.sourceCaseId);
+  if (lessees.length !== 1) return { kind: 'source_unclear', count: lessees.length };
+  const email = normalizePartyEmail(input.tenantEmail ?? '');
+  const party = email === null ? undefined : (await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email])).rows[0]?.id;
+  if (!party || !samePersonAs(lessees[0].partyId, await replacementsOf(tx, input.sourceCaseId, 'lessee'), await replacementsOf(tx, input.caseId, 'lessee')).has(party)) return { kind: 'changed' };
+
+  const sourceCo = await listActiveTenants(tx, input.sourceCaseId, 'co_lessee');
+  const renewalCo = await listActiveTenants(tx, input.caseId, 'co_lessee');
+  if (sourceCo.length !== renewalCo.length) return { kind: 'changed' };
+  const [sourceMap, renewalMap] = [await replacementsOf(tx, input.sourceCaseId, 'co_lessee'), await replacementsOf(tx, input.caseId, 'co_lessee')];
+  const unmatched = sourceCo.map((m) => samePersonAs(m.partyId, sourceMap, renewalMap));
+  for (const member of renewalCo) {
+    const index = unmatched.findIndex((people) => people.has(member.partyId));
+    if (index < 0) return { kind: 'changed' };
+    unmatched.splice(index, 1);
+  }
+  return { kind: 'same' };
+}
+
+/**
+ * 建立續約時帶入來源案件現在的共同承租人（#1475，主控定案）：續約限承租人和上一份完全相同，屋主不用再加一次。
+ * 走加入成員的正式寫入（addCaseMember），寫案件事件與稽核。承租人本人送簽時才由契約的乙方決定（settleContractLessee），這裡不加。
+ */
+export async function carryCoLessees(tx: OrgTx, input: { caseId: string; sourceCaseId: string; actorPartyId: string; now: Date }): Promise<void> {
+  for (const member of await listActiveTenants(tx, input.sourceCaseId, 'co_lessee')) {
+    await addCaseMember(tx, input.caseId, { partyId: member.partyId, relation: 'co_lessee' }, { now: input.now, actor: { partyId: input.actorPartyId } });
+  }
 }

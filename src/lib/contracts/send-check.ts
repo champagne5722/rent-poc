@@ -15,7 +15,15 @@ import type { OrgTx } from '../pg/with-tx';
 import { refreshPracticeFields } from '../practice-platform-fields';
 import { getPracticeRegistry } from '../practice-registry';
 import { loadSendInputs, prepareContractSend, type PreparedContractSend, type SendInputs } from '../practitioner-assignment/send';
-import { renewalLesseeChanged, renewalSourceOf, RENEWAL_LESSEE_CHANGED_CODE, RENEWAL_LESSEE_CHANGED_MESSAGE } from '../case-store/renewal';
+import {
+  renewalLesseeCheck,
+  renewalSourceLesseeUnclearMessage,
+  renewalSourceOf,
+  RENEWAL_LESSEE_CHANGED_CODE,
+  RENEWAL_LESSEE_CHANGED_MESSAGE,
+  RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE,
+  type RenewalLesseeCheck,
+} from '../case-store/renewal';
 import { dbNow } from '../pg/clock';
 import { isCalendarDate, taipeiDateOf } from '../review-period';
 import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
@@ -57,6 +65,7 @@ export type SendCheckCode =
   | 'consent_not_sendable'
   | RenewalStartIssueCode
   | typeof RENEWAL_LESSEE_CHANGED_CODE
+  | typeof RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE
   | OwnerNameCode;
 
 /** 一項擋下送簽的原因。`code` 穩定，畫面依它決定連到哪裡；`message` 是給使用者看的說明。 */
@@ -103,8 +112,8 @@ export interface RenewalSendFacts {
   sourceTermEnd: string | null;
   /** 送簽當天：資料庫的現在換成台灣日期，和起日鎖的「存檔當天」同一個來源（lockedRenewalStart）。 */
   sendDay: string;
-  /** 承租人的人數或身分和來源案件不同。 */
-  lesseeChanged: boolean;
+  /** 承租人和來源案件相同嗎：same、changed（人數或身分不同），或 source_unclear（來源案件的有效承租人不是剛好一位）。 */
+  lessee: RenewalLesseeCheck;
 }
 
 export type SendEvaluation =
@@ -184,7 +193,7 @@ async function loadRenewalSendFacts(tx: OrgTx, caseId: string, tenantEmail: stri
   return {
     sourceTermEnd: source.termEnd,
     sendDay: taipeiDateOf(await dbNow(tx)),
-    lesseeChanged: await renewalLesseeChanged(tx, { caseId, sourceCaseId: source.sourceCaseId, tenantEmail }),
+    lessee: await renewalLesseeCheck(tx, { caseId, sourceCaseId: source.sourceCaseId, tenantEmail }),
   };
 }
 
@@ -201,7 +210,8 @@ function renewalBlocks(contract: Contract, renewal: RenewalSendFacts): SendBlock
   const startDate = contract.contract_type === 'lease' ? contract.fields.startDate : '';
   const issue = renewalStartIssue({ startDate, sourceTermEnd: renewal.sourceTermEnd, sendDay: renewal.sendDay });
   if (issue) blocks.push(refusedBlock(409, RENEWAL_START_MESSAGE[issue.code](issue, renewal.sourceTermEnd ?? ''), issue.code));
-  if (renewal.lesseeChanged) blocks.push(refusedBlock(409, RENEWAL_LESSEE_CHANGED_MESSAGE, RENEWAL_LESSEE_CHANGED_CODE));
+  if (renewal.lessee.kind === 'changed') blocks.push(refusedBlock(409, RENEWAL_LESSEE_CHANGED_MESSAGE, RENEWAL_LESSEE_CHANGED_CODE));
+  if (renewal.lessee.kind === 'source_unclear') blocks.push(refusedBlock(409, renewalSourceLesseeUnclearMessage(renewal.lessee.count), RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE));
   return blocks;
 }
 

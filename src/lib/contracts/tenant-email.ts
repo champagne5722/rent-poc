@@ -1,4 +1,5 @@
 import { findCurrentLessee, listActiveLessees } from '../case-store/current-lessee';
+import { renewalSourceOf } from '../case-store/renewal';
 import type { OrgTx } from '../pg/with-tx';
 import { lockCase } from '../sublease-consent-delivery/store';
 import { isLeaseFamilyContract, type Contract, type ContractFields } from '../types';
@@ -20,8 +21,34 @@ export async function withCorrectedTenantEmail<C extends Contract>(tx: OrgTx, co
   if (contract.status !== 'draft' || !isLeaseFamilyContract(contract)) return contract;
   const caseId = await getContractCaseId(tx, contract.id);
   if (caseId === null) return contract;
-  const lessee = await findCurrentLessee(tx, caseId, contract.fields.tenantEmail);
-  return lessee?.corrected ? { ...contract, fields: { ...contract.fields, tenantEmail: lessee.email } } : contract;
+  const email = await currentTenantEmail(tx, caseId, contract.fields.tenantEmail);
+  return email !== contract.fields.tenantEmail ? { ...contract, fields: { ...contract.fields, tenantEmail: email } } : contract;
+}
+
+/**
+ * 乙方 Email 照更正紀錄帶入後的值。一般的草稿只看自己的案件。
+ * 續約案件的草稿（#1475）另看來源案件：續約草稿建好之後，屋主在來源案件更正承租人的 Email，草稿也要換，簽署邀請才不會寄到已被更正掉的地址。
+ * 規則：先照續約案件自己的更正，再照來源案件的更正，重複到兩邊都沒有更正為止（最多 4 輪，防更正紀錄互相指回去）。
+ * - 同一個人在兩邊各更正成不同的 Email（來源 A 改 B、續約 A 改 C）：續約案件自己的更正優先，用 C。A 在兩邊都被更正掉，不會用到。
+ * - 續約案件更正成的 Email 之後又在來源案件被更正（續約 A 改 C、來源 C 改 D）：用 D。
+ * 結果一定是兩邊都沒有再更正掉的 Email。
+ */
+async function currentTenantEmail(tx: OrgTx, caseId: string, tenantEmail: string): Promise<string> {
+  const source = await renewalSourceOf(tx, caseId);
+  const cases = source ? [caseId, source.sourceCaseId] : [caseId];
+  let email = tenantEmail;
+  for (let round = 0; round < 4; round += 1) {
+    let changed = false;
+    for (const id of cases) {
+      const lessee = await findCurrentLessee(tx, id, email);
+      if (lessee?.corrected && lessee.email !== email) {
+        email = lessee.email;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return email;
 }
 
 /**
