@@ -27,6 +27,7 @@ import Link from "next/link"
 
 import { AppSidebar, type AppSidebarData } from "./app-sidebar"
 import { type AccountActions } from "./nav-user"
+import { BRAND_NAME } from "@/components/shell/AdminSidebar"
 
 export function PageShell({
   sidebar,
@@ -41,7 +42,7 @@ export function PageShell({
   /** 麵包屑的最後一段：目前這一頁。 */
   title: string
   /** 渲染後量測用的版型名稱（data-template）。 */
-  template: "shell" | "list"
+  template: "shell" | "list" | "detail"
   children: React.ReactNode
 }) {
   return (
@@ -97,8 +98,8 @@ export function PageShell({
 
 /** 第一組選單的標題，也是麵包屑的第一層。 */
 export const HOME = { label: "首頁", href: "/" }
-/** 組織名稱下面的一行：產品名稱（src/app/layout.tsx 的 title）。 */
-const PRODUCT = "租房雲端管理平台"
+/** 組織名稱下面的一行：產品名稱，和後台側欄同一個常數（components/shell/AdminSidebar.tsx 的 BRAND_NAME），不另寫字面值。 */
+const PRODUCT = BRAND_NAME
 
 /** 外框示範的資料（ShellPreviewData）換成側欄要的形狀。選單項目沒有網址時連回首頁。 */
 export function sidebarFromPreview(data: ShellPreviewData, account?: AccountActions): AppSidebarData {

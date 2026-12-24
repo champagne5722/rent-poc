@@ -18,8 +18,11 @@ export interface ListColumn {
   key: string;
   label: string;
   kind: ListColumnKind;
-  /** 狀態欄的排序順序，寫狀態名稱。 */
-  order?: readonly string[];
+  /**
+   * 排序順序，寫格子的字（狀態欄寫狀態名稱）。一項寫成陣列時，陣列裡的字排在同一個位置（例如「等前提生效」和它底層的步驟）。
+   * 不在順序裡的字排在所有已知的字後面。
+   */
+  order?: readonly (string | readonly string[])[];
   /** 天數欄：從幾天起用警示色。 */
   warnFrom?: number;
   /** 預設不顯示，使用者從「顯示欄位」選單打開。只有應用組合的 ReUI 版（blocks/tasks 的資料表）看這一項。 */
@@ -95,10 +98,16 @@ export function matchesSearch(table: Pick<ListTableData, 'search'>, row: ListTab
 
 const matchesFacet = (row: ListTableRow, key: string, picked: readonly string[] | undefined) => !picked?.length || picked.includes(cellText(row.values[key]));
 
+/** 這個字在指定順序裡的位置。不在順序裡時排在最後（不是 -1，否則會排到所有已知的字前面）。 */
+function rankOf(order: NonNullable<ListColumn['order']>, text: string): number {
+  const at = order.findIndex((entry) => (typeof entry === 'string' ? entry === text : entry.includes(text)));
+  return at === -1 ? order.length : at;
+}
+
 /** 兩個有值的格子的先後（由小到大）：數字相減、狀態照指定的順序、其他照中文排序。 */
 export function compareValues(column: ListColumn, x: ListCellValue, y: ListCellValue): number {
   if (typeof x === 'number' && typeof y === 'number') return x - y;
-  if (column.order) return column.order.indexOf(cellText(x)) - column.order.indexOf(cellText(y));
+  if (column.order) return rankOf(column.order, cellText(x)) - rankOf(column.order, cellText(y));
   return cellText(x).localeCompare(cellText(y), 'zh-Hant', { numeric: true });
 }
 
