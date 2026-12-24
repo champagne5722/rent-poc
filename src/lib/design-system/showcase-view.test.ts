@@ -50,6 +50,8 @@ describe('總覽', () => {
     expect(v.sections.find((s) => s.id === 'prototypes')!.gallery!.map((g) => [g.title, g.href])).toEqual([
       ['案件列表', `${SHOWCASE_HREF}/prototypes/cases`],
       ['案件詳情', `${SHOWCASE_HREF}/prototypes/cases/case-1`],
+      ['登錄物件', `${SHOWCASE_HREF}/prototypes/properties/new`],
+      ['新增案件', `${SHOWCASE_HREF}/prototypes/cases/new`],
     ]);
     expect(v.sections.find((s) => s.id === 'layers')!.rows).toHaveLength(4);
   });

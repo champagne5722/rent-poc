@@ -113,7 +113,7 @@ test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
-  assert.equal(PAGES.length, 12);
+  assert.equal(PAGES.length, 14);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 
@@ -152,10 +152,10 @@ test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（
   assert.equal(changed.color, '#000000');
 });
 
-test('官方外框的 4 頁（#1222、#1353）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
+test('官方外框的 6 頁（#1222、#1353、#1354）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
   const official = { headerHeight: 64, titleSize: 24, titleWeight: 600, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
   assert.deepEqual(loadOfficialExpected(), official);
-  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail']);
+  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-property-new', 'prototypes-case-new']);
   const good = { headerHeight: 64, title: { inHeader: false, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
   assert.deepEqual(measureProblems(good, official), []);
   // 部署後的瀏覽器把同一個顏色回報成 lab()（ci-deploy run 51290939400）
@@ -305,7 +305,7 @@ test('沒有權限的提示文字：對得上展示站的 FORBIDDEN_NOTICE', () 
   for (const text of FORBIDDEN_TEXTS) assert.ok(SOURCE.includes(text.replace('設計系統', '')), text);
 });
 
-test('展示站的頁面對得到 src/app 的路由；元件頁的代號在元件目錄裡，案件詳情原型的代號對到 cases/[id]', () => {
+test('展示站的頁面對得到 src/app 的路由；元件頁的代號在元件目錄裡，案件詳情與新增案件對話框的原型對到 cases/[id]', () => {
   const catalog = readFileSync(join(ROOT, 'src/lib/design-system/catalog.ts'), 'utf8');
   for (const p of PAGES) {
     const route = new URL(p.path, 'https://x').pathname.replace(/^\/settings\/design-system\/components\/([^/]+)$/, (_m, id) => {
