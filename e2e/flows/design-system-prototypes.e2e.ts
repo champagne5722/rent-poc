@@ -340,20 +340,31 @@ test('案件詳情：九種案件狀態的那一筆都不破版、無障礙檢�
 
 // 換頁的過場（#1433）：用戶端換頁時新頁的內容先出現，標題晚一點才補上（CI 量到 300 毫秒以上）。
 // 掃描要等過場結束；頁面真的沒有標題時仍然要失敗。下面兩題用「拿掉 <title>」模擬這兩種情況。
-/** 拿掉頁面的 <title>，回傳原本的標題文字，之後可以用 restoreTitleAfter 放回。 */
+type TitleGuardWindow = { titleGuard?: MutationObserver };
+/**
+ * 拿掉頁面的 <title>，回傳原本的標題文字。
+ * 框架可能在幾百毫秒內又把標題補回去（CI 上看到的），所以同時設一個守衛：補回 head 的 <title> 馬上再拿掉，
+ * 這樣「沒有標題」的狀態不靠時間。要讓標題回來時用 restoreTitleAfter，測試結束前用 stopTitleGuard 收掉守衛。
+ */
 const removeTitle = () =>
   page.evaluate(() => {
     const title = document.querySelector('head > title');
     if (!title) throw new Error('頁面原本就沒有 <title>');
     const text = title.textContent ?? '';
+    const guard = new MutationObserver(() => document.querySelectorAll('head > title').forEach((node) => node.remove()));
+    guard.observe(document.head, { childList: true });
+    (window as unknown as TitleGuardWindow).titleGuard = guard;
     title.remove();
     return text;
   });
-/** 過了 afterMs 毫秒在 <head> 補回標題：模擬換頁時標題晚一點才補上。 */
+/** 收掉守衛，之後框架補回來的標題照常留著。 */
+const stopTitleGuard = () => page.evaluate(() => (window as unknown as TitleGuardWindow).titleGuard?.disconnect());
+/** 過了 afterMs 毫秒收掉守衛並在 <head> 補回標題：模擬換頁時標題晚一點才補上。 */
 const restoreTitleAfter = (text: string, afterMs: number) =>
   page.evaluate(
     ({ text: titleText, ms }) => {
       setTimeout(() => {
+        (window as unknown as TitleGuardWindow).titleGuard?.disconnect();
         const title = document.createElement('title');
         title.textContent = titleText;
         document.head.append(title);
@@ -379,11 +390,11 @@ test('案件詳情：頁面一直沒有標題時，無障礙檢查仍然失敗�
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(DETAIL);
   await removeTitle();
-  // 框架可能在幾百毫秒內又把標題補回去（CI 上看到的）。這題要的是「標題一直不在」，所以補回來的 <title> 馬上再拿掉
-  await page.evaluate(() => {
-    new MutationObserver(() => document.querySelectorAll('head > title').forEach((title) => title.remove())).observe(document.head, { childList: true });
-  });
-  expect(await axeViolations(page, { titleTimeout: 1_000 })).toEqual(['axe:document-title html']);
+  try {
+    expect(await axeViolations(page, { titleTimeout: 1_000 })).toEqual(['axe:document-title html']);
+  } finally {
+    await stopTitleGuard();
+  }
 });
 
 // ---- 登錄物件與新增案件（#1354） ----
