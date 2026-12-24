@@ -11,7 +11,8 @@ import { signingLease } from './test-fixtures';
 // 新版案件詳情文件項目列上的操作（#1047）：重送附件二、送簽不動產說明書、下載已簽檔。
 // 判斷由 lib/case-detail/document-actions 給出；這裡檢查畫面：按鈕出現的位置、停用原因、確認內容、主要按鈕數量。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+// 官方外框讀目前的網址（側欄反白），頁籤讀網址的 tab 參數（#1394）
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const base = signingLease();

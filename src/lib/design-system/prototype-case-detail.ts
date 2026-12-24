@@ -1,17 +1,17 @@
-import type { DetailConfirm, DetailItem, DetailSection, DetailState } from '@/components/reui/templates/DashboardDetailTemplate';
+import type { DetailState } from '@/components/reui/templates/DashboardDetailTemplate';
 import type { PrototypeTemplateProps } from '@/components/reui/templates/PrototypeTemplate';
-import { SEND_TEXT } from '@/components/contract-doc/SendActions';
 import { abandonPanelView } from '@/lib/case-abandon-view';
 import { caseNameOf, deriveDetailParts } from '@/lib/case-detail/derive';
+import { mandateEndFact, mandateEndView } from '@/lib/case-detail/mandate-end';
 import { memberFactsOf } from '@/lib/case-detail/member-facts';
-import { CASE_TAB, type CaseTabKey } from '@/lib/case-detail-tabs';
+import type { CaseTabKey } from '@/lib/case-detail-tabs';
+import { CASE_DETAIL_TEXT, abandonSection, caseDetailBlocks as sharedCaseDetailBlocks, itemsSection as sharedItemsSection, membersSection, overviewSections as overviewSectionsOf, type CaseDetailLinks } from '@/lib/case-detail/detail-blocks';
 import { caseDetailNextStep, memberNextStep } from '@/lib/case-detail/next-step';
-import { CASE_TAB_PARAM, caseDetailTabs } from '@/lib/case-detail/tabs';
+import { CASE_TAB_PARAM } from '@/lib/case-detail/tabs';
 import type { CaseDetailDeadline, CaseDetailMember, CaseDetailPrerequisite, CaseDetailView, CaseMainAction } from '@/lib/case-detail/view';
 import { BUSINESS_DEFINITIONS, SPINE_STEP_LABELS, SPINE_STEPS, caseModel, type CaseFacts, type CaseKind, type CaseState, type DocumentFacts } from '@/lib/case-model';
 import type { CaseListRow } from '@/lib/case-list/row';
-import { DOC_ACTION_LABELS, primaryDocAction, visibleDocActionKeys } from '@/lib/contract-doc/actions';
-import { CASE_ABANDON_TEXT } from '@/lib/labels/case-abandon-labels';
+import { primaryDocAction, visibleDocActionKeys } from '@/lib/contract-doc/actions';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import type { CaseMemberRelation } from '@/lib/cases';
 import { draftDeadline } from '@/lib/my-todo/real-todo';
@@ -224,6 +224,8 @@ export function prototypeCaseDetail(id: string, overrides: Overrides = {}): Case
   }
 
   const blocked = parts.waiting.length > 0;
+  // 委託管理與委託租賃的「到期日」：和正式頁同一份規則（case-detail/mandate-end，load.ts 的 endFact）
+  const endFact = mandateEndView({ kind, state: row.state, canTerminate: false }) ? mandateEndFact({ state: row.state, termEnd: row.termEnd, today: TODAY }) : null;
   const nextItem = signingItems.find((i) => i.status !== 'done' && i.next);
   const mainAction = mainActionOf(row.state, blocked, nextItem);
   const abandon = abandonPanelView({
@@ -241,7 +243,7 @@ export function prototypeCaseDetail(id: string, overrides: Overrides = {}): Case
     signingItems,
     otherItems,
     deadlines,
-    facts: [baseFacts[0], { label: '步驟', value: `${SPINE_STEP_LABELS[parts.step]}（第 ${parts.stepNumber}／${SPINE_STEPS.length} 步）` }, ...baseFacts.slice(1), { label: '到簽約的進度', value: parts.progress.total > 0 ? `${parts.progress.done}/${parts.progress.total}` : '沒有要算的項目' }, created],
+    facts: [baseFacts[0], { label: '步驟', value: `${SPINE_STEP_LABELS[parts.step]}（第 ${parts.stepNumber}／${SPINE_STEPS.length} 步）` }, ...baseFacts.slice(1), ...(endFact ? [endFact] : []), { label: '到簽約的進度', value: parts.progress.total > 0 ? `${parts.progress.done}/${parts.progress.total}` : '沒有要算的項目' }, created],
     scope: 'host',
     canAddCoLessee: false,
     canCorrectMemberEmail: false,
@@ -270,142 +272,27 @@ function mainActionOf(state: CaseState, blocked: boolean, item: CaseDetailView['
   return { contractId: item.documentId, documentName: item.title, keys, primary: primaryDocAction(keys) };
 }
 
-// ---- CaseDetailView 換成詳情頁版型的資料與區塊 ----
+// ---- CaseDetailView 換成詳情頁版型的資料與區塊：和正式頁同一份（lib/case-detail/detail-blocks.ts），這裡只給原型的連結 ----
 
-const PROTOTYPE_RESULT = '這是原型，沒有寫入資料。';
-const pendingText = (label: string) => `「${label}」的內容尚未製作。`;
-
-export function itemsSection(id: string, title: string, items: CaseDetailView['signingItems'], count?: string): DetailSection {
+/** 原型的連結：案件與文件項目連到展示站的頁，頁籤的入口帶著網址上要保留的參數（狀況）。 */
+function prototypeLinks(id: string, query: string): CaseDetailLinks {
   return {
-    id,
-    title,
-    count,
-    block: {
-      kind: 'items',
-      items: items.map((item) => ({
-        id: item.requirementKey,
-        title: item.title,
-        suffix: item.required ? undefined : '（選填）',
-        note: item.next,
-        meta: item.statusLabel,
-        tone: item.tone,
-        href: item.documentId ? documentHref(item.documentId) : undefined,
-      })),
-    },
+    caseHref: pageHref,
+    documentHref,
+    tabHref: (key: CaseTabKey) => `${pageHref(id)}?${new URLSearchParams([...new URLSearchParams(query), [CASE_TAB_PARAM, key]]).toString()}`,
   };
 }
 
-function prerequisiteItem(p: CaseDetailPrerequisite, index: number): DetailItem {
-  return {
-    id: `prerequisite-${index}`,
-    title: p.caseName,
-    suffix: p.own ? `（${p.stateLabel}）` : '（別家業者）',
-    meta: p.effective ? '已生效' : '尚未生效',
-    tone: p.effective ? 'done' : 'todo',
-    href: p.own && p.caseId ? pageHref(p.caseId) : undefined,
-  };
-}
+/** 文件項目的分區（屋主看的案件詳情原型也用）：連到展示站的暫用頁。 */
+export const itemsSection = (id: string, title: string, items: CaseDetailView['signingItems'], count?: string) => sharedItemsSection(id, title, items, count, documentHref);
+export { abandonSection, membersSection };
 
-/** 期限的依據：文字與我的待辦的摘要相同（components/my-todo/DeadlineBasis）。 */
-function deadlineSection(deadlines: readonly CaseDetailDeadline[]): DetailSection {
-  return {
-    id: 'deadlines',
-    title: '期限的依據',
-    block: {
-      kind: 'pairs',
-      groups: deadlines.map((d, i) => ({
-        id: `deadline-${i}`,
-        pairs: [
-          ...(d.dueDate || d.dueText ? [{ label: d.dueLabel, value: [d.dueDate, d.dueText].filter(Boolean).join('，') }] : []),
-          { label: '來源', value: d.basis.originLabel },
-          { label: '規則', value: d.basis.label },
-          { label: '起算點', value: d.basis.startPoint },
-          ...(d.basis.legalBasis.length > 0 ? [{ label: '條文', value: d.basis.legalBasis }] : []),
-          ...(d.basis.note ? [{ label: d.basis.origin === 'statutory' ? '說明' : '理由', value: d.basis.note }] : []),
-        ],
-      })),
-    },
-  };
-}
-
-export function abandonSection(view: NonNullable<CaseDetailView['abandon']>): DetailSection {
-  const lines =
-    view.mode === 'withdraw_first'
-      ? [CASE_ABANDON_TEXT.signingLead]
-      : view.mode === 'abandon_completed'
-        ? [CASE_ABANDON_TEXT.completedLead, CASE_ABANDON_TEXT.completedOrder]
-        : [view.draft ? CASE_ABANDON_TEXT.draftLead : CASE_ABANDON_TEXT.signingIdleLead];
-  const action: DetailConfirm = {
-    label: CASE_ABANDON_TEXT.submit,
-    variant: 'danger',
-    disabledReason: view.mode === 'withdraw_first' ? CASE_ABANDON_TEXT.signingOrder : undefined,
-    dialog: { title: CASE_ABANDON_TEXT.confirmTitle, description: CASE_ABANDON_TEXT.confirmBody, lines: [CASE_ABANDON_TEXT.notTerminate], confirm: CASE_ABANDON_TEXT.confirmOk, cancel: CASE_ABANDON_TEXT.confirmCancel },
-    result: `已確認放棄案件。${PROTOTYPE_RESULT}`,
-  };
-  return { id: 'abandon', title: CASE_ABANDON_TEXT.title, block: { kind: 'confirm', lines: [...lines, CASE_ABANDON_TEXT.notTerminate], action } };
-}
-
-export function membersSection(members: readonly CaseDetailMember[]): DetailSection {
-  const withEmail = members.some((m) => m.email);
-  return {
-    id: 'members',
-    title: '案件成員',
-    count: String(members.filter((m) => m.active).length),
-    block: {
-      kind: 'table',
-      columns: [{ key: 'relation', label: '關係' }, { key: 'name', label: '姓名' }, ...(withEmail ? [{ key: 'email', label: 'Email' }] : []), { key: 'joinedOn', label: '加入日期' }],
-      rows: members.map((m) => ({ id: m.id, muted: !m.active, cells: { relation: m.relationLabel, name: m.name, email: m.email ?? '', joinedOn: `${m.joinedOn}${m.active ? '' : '・已結束'}` } })),
-    },
-  };
-}
-
-/** 概況的分區，順序照正式頁（components/case-detail/CaseDetailNext）。這次不做的區塊不放。 */
-export function overviewSections(view: CaseDetailView): DetailSection[] {
-  const scope = view.scope ?? 'host';
-  const sections: DetailSection[] = [];
-  if (view.deadlines.length > 0) sections.push(deadlineSection(view.deadlines));
-  if (view.prerequisites.length > 0) sections.push({ id: 'prerequisites', title: '前提案件', block: { kind: 'items', items: view.prerequisites.map(prerequisiteItem) } });
-  if (view.signingItems.length > 0) sections.push(itemsSection('signing', '到簽約的文件項目', view.signingItems, `${view.progress.done}/${view.progress.total}`));
-  if (view.otherItems.length > 0) sections.push(itemsSection('other', '選填與生效後的文件項目', view.otherItems));
-  if (view.signingItems.length + view.otherItems.length === 0) {
-    sections.push({ id: 'documents', title: '文件項目', block: { kind: 'text', text: scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。' } });
-  }
-  // 沒有成員時整區不顯示，和正式頁 components/case-detail/CaseMembers.tsx 相同（原型沒有加入共同承租人的入口）
-  if (view.members && view.members.length > 0) sections.push(membersSection(view.members));
-  if (scope === 'host' && view.abandon) sections.push(abandonSection(view.abandon));
-  return sections;
-}
+/** 概況的分區，順序照正式頁。 */
+export const overviewSections = (view: CaseDetailView) => overviewSectionsOf(view, prototypeLinks(view.id, ''));
 
 /** 詳情頁版型要的資料。query 是網址上要保留的參數（狀況），頁籤的入口帶著它。 */
 export function caseDetailBlocks(view: CaseDetailView, tab: string | undefined, query = ''): NonNullable<PrototypeTemplateProps['detail']> {
-  const scope = view.scope ?? 'host';
-  const plan = caseDetailTabs({ kind: view.kind, state: view.state, scope, available: [CASE_TAB.billing, CASE_TAB.handover, CASE_TAB.settlement, CASE_TAB.events] });
-  const current = plan.tabs.find((t) => t.key === tab)?.key ?? plan.defaultKey;
-  const tabHref = (key: CaseTabKey) => `${pageHref(view.id)}?${new URLSearchParams([...new URLSearchParams(query), [CASE_TAB_PARAM, key]]).toString()}`;
-  const gotoLabel = plan.linkToTab ? plan.tabs.find((t) => t.key === plan.linkToTab)?.label : undefined;
-  const main = scope === 'host' && view.mainAction?.primary === 'send' ? view.mainAction : undefined;
-  return {
-    status: { label: view.stateLabel, tone: view.stateTone },
-    context: `${view.caseName}，主辦：${view.host}`,
-    facts: view.facts,
-    action: main && {
-      label: DOC_ACTION_LABELS.send,
-      variant: 'primary',
-      dialog: { title: SEND_TEXT.title(main.documentName), description: SEND_TEXT.warning, confirm: SEND_TEXT.confirm, cancel: SEND_TEXT.cancel },
-      result: `已確認送簽「${main.documentName}」。${PROTOTYPE_RESULT}`,
-    },
-    lead: {
-      headline: view.nextStep.headline,
-      owner: view.nextStep.owner,
-      link: plan.linkToTab && gotoLabel ? { label: `前往「${gotoLabel}」`, href: tabHref(plan.linkToTab), tab: plan.linkToTab } : undefined,
-    },
-    tabs: {
-      label: '案件詳情的頁籤',
-      current,
-      param: CASE_TAB_PARAM,
-      items: plan.tabs.map((t) => (t.key === CASE_TAB.overview ? { key: t.key, label: t.label, sections: overviewSections(view) } : { key: t.key, label: t.label, pending: pendingText(t.label) })),
-    },
-  };
+  return sharedCaseDetailBlocks(view, tab, prototypeLinks(view.id, query));
 }
 
 // ---- 原型的狀況與頁面 ----
@@ -424,8 +311,8 @@ type Situation = (typeof SITUATIONS)[number]['id'];
 export const CASE_DETAIL_SITUATIONS: readonly Situation[] = SITUATIONS.map((s) => s.id);
 
 const LIST = { label: NAV_LABEL.cases, href: CASES_PROTOTYPE_HREF };
-const MISSING: DetailState = { kind: 'unavailable', title: '找不到案件', text: '這個案件不存在，或你不是這個案件的成員。請回到案件列表選擇案件。', back: { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF } };
-const FORBIDDEN: DetailState = { kind: 'unavailable', title: '案件詳情', text: '目前的身分沒有查看案件的權限。請從左上角切換身分。', back: { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF } };
+const MISSING: DetailState = { kind: 'unavailable', title: CASE_DETAIL_TEXT.missingTitle, text: CASE_DETAIL_TEXT.missing, back: { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF } };
+const FORBIDDEN: DetailState = { kind: 'unavailable', title: CASE_DETAIL_TEXT.title, text: CASE_DETAIL_TEXT.forbidden, back: { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF } };
 
 export function caseDetailPrototype(id: string, param?: string | string[], tab?: string | string[]): PrototypeTemplateProps {
   const situation: Situation = SITUATIONS.find((s) => s.id === param)?.id ?? 'normal';
@@ -445,7 +332,7 @@ export function caseDetailPrototype(id: string, param?: string | string[], tab?:
   if (!view || situation === 'missing') return unavailable(MISSING, '找不到案件');
   if (situation === 'forbidden') return unavailable(FORBIDDEN, '案件詳情');
   if (situation === 'loading') return { ...base, title: view.title, detail: { state: { kind: 'loading' } } };
-  if (situation === 'error') return { ...base, title: view.title, detail: { state: { kind: 'error', text: '案件讀取失敗。請重新載入，仍然讀不到時請聯絡管理員。', retry: { label: '重新載入', href: pageHref(id) } } } };
+  if (situation === 'error') return { ...base, title: view.title, detail: { state: { kind: 'error', text: CASE_DETAIL_TEXT.error, retry: { label: '重新載入', href: pageHref(id) } } } };
   return { ...base, title: view.title, detail: caseDetailBlocks(view, typeof tab === 'string' ? tab : undefined, query) };
 }
 

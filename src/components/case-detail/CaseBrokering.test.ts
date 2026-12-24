@@ -11,7 +11,8 @@ import { signingLease } from './test-fixtures';
 // 經紀業者在委託租賃案件頁的兩個操作（#1048）：指派經紀人、上傳不動產說明書。
 // 欄位各 1 個，不到 5 個，所以用對話框（Modal）；容器在按下之前不出現。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+// 改寫（#1394）：案件詳情畫官方外框，外框讀目前的網址（側欄反白），所以多 mock usePathname
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => new URLSearchParams() }));
 
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const base = signingLease();
