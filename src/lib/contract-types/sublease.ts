@@ -6,7 +6,7 @@
 
 import { documentNameOf, partyLabels } from '../labels';
 import { SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
-import { conditionAnnexFromEquipment, conditionAnnexIssues } from '../master-lease-annex';
+import { conditionAnnexIssues } from '../master-lease-annex';
 import { usesSubleaseConditionAnnex } from '../master-lease-annex/sublease';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
@@ -69,11 +69,9 @@ export const subleaseDefinition: ContractTypeDefinition<SubleaseContractFields> 
   sendSupported: true,
   requiresProperty: true,
 
-  initialFields: (input: InitialFieldsInput): SubleaseContractFields => {
-    const fields: SubleaseContractFields = leaseFamilyInitialFields('sublease', input);
-    // 範本 v4 起附件一的第 12 項由設備清單帶入。有包租契約的附件一時，建立草稿時另外帶入（contracts/create-draft.ts）
-    return usesSubleaseConditionAnnex(fields) ? { ...fields, conditionAnnex: conditionAnnexFromEquipment(fields.equipmentAnnex ?? []) } : fields;
-  },
+  // 新草稿仍綁 v3（#1318：附件一的新填寫畫面完成前不綁 v4）。接上 v4 時，在這裡用 subleaseConditionAnnexOf 帶入附件一：
+  // 第 12 項由設備清單帶入；包租合約有附件一時，由 contracts/create-draft.ts 的轉租分支帶入屋況
+  initialFields: (input: InitialFieldsInput): SubleaseContractFields => leaseFamilyInitialFields('sublease', input),
 
   listSummary: leaseFamilyListSummary,
 };

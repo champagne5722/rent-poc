@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { FILLED_SUBLEASE_CONDITION_ANNEX } from '../master-lease-annex/filled.fixture';
+import { subleaseConditionAnnexOf } from '../master-lease-annex';
 import { defaultStatusAnnex, statusAnnexOf, statusAnnexRequired } from '../status-annex';
 import { currentTemplate } from '../template-registry';
 import type { SubleaseContractFields } from '../types';
 import { contractTypeDefinition } from './index';
 
-// 住宅轉租契約書範本 v4 起附上公告的附件一（#1318）。接縫是合約類型定義（initialFields、missingFields）與現況確認附件的必附判斷。
+// 住宅轉租契約書範本 v4 附上公告的附件一（#1318）。接縫是合約類型定義（initialFields、missingFields）與現況確認附件的必附判斷。
+// 附件一的新填寫畫面完成前，新草稿仍綁 v3；v4 的行為用明確指定 templateVersion: 4 的欄位驗。
 // v3 以下已建立的合約（含草稿）維持原本的現況確認附件，內容與版面不變（ADR-0005）。
 
 const definition = contractTypeDefinition('sublease');
@@ -21,36 +23,40 @@ const filledParties = (f: SubleaseContractFields): SubleaseContractFields => ({
   endDate: '2027-12-31',
   terms: { ...f.terms, partyB: { mailingAddress: '台北市信義區某路 2 號' } },
 });
+const v4 = (): SubleaseContractFields => {
+  const f = filledParties(initial());
+  return { ...f, templateVersion: 4, conditionAnnex: subleaseConditionAnnexOf(undefined, f.equipmentAnnex ?? []) };
+};
 
-describe('新建的轉租合約綁範本 v4，附上附件一', () => {
-  it('現行範本是 v4；新合約的附件一由設備清單帶入第 12 項，其他空白', () => {
-    expect(currentTemplate('sublease')?.version).toBe(4);
+describe('新草稿仍綁 v3（新畫面完成前）', () => {
+  it('現行範本是 v3，新草稿沒有附件一', () => {
+    expect(currentTemplate('sublease')?.version).toBe(3);
     const fields = initial();
-    expect(fields.templateVersion).toBe(4);
-    expect(fields.conditionAnnex?.choices).toEqual({ 'equipment:冷氣': 'on' });
-    expect(fields.conditionAnnex?.values).toEqual({ 'equipment:冷氣': '2' });
+    expect(fields.templateVersion).toBe(3);
+    expect(fields.conditionAnnex).toBeUndefined();
   });
+});
 
-  it('v4 不再附平台自訂的現況確認附件', () => {
-    const fields = initial();
+describe('明確綁 v4 的轉租合約', () => {
+  it('不再附平台自訂的現況確認附件', () => {
+    const fields = v4();
     expect(statusAnnexRequired(fields.routing, 'sublease', fields)).toBe(false);
     expect(statusAnnexOf('draft', 'sublease', fields)).toBeNull();
   });
 
-  it('附件一沒填完的項目列在缺漏，填完就不列', () => {
-    const fields = filledParties(initial());
-    const missing = definition.missingFieldsForSend(fields);
-    expect(missing.some((m) => m.startsWith('現況確認書第 1 項'))).toBe(true);
-    expect(missing.some((m) => m.startsWith('現況確認附件'))).toBe(false);
+  it('附件一沒填完的項目列在缺漏（送簽前還差），填完就不列', () => {
+    const fields = v4();
+    for (const missing of [definition.missingFields(fields), definition.missingFieldsForSend(fields)]) {
+      expect(missing.some((m) => m.startsWith('現況確認書第 1 項'))).toBe(true);
+      expect(missing.some((m) => m.startsWith('現況確認附件'))).toBe(false);
+    }
     expect(definition.missingFieldsForSend({ ...fields, conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX })).toEqual([]);
   });
 });
 
-describe('v3 以下已建立的轉租合約不變', () => {
-  const v3 = (): SubleaseContractFields => ({ ...filledParties(initial()), templateVersion: 3, conditionAnnex: undefined });
-
-  it('仍附現況確認附件，缺漏照舊', () => {
-    const fields = v3();
+describe('v3 的轉租合約不變', () => {
+  it('仍附現況確認附件，缺漏照舊，有 conditionAnnex 也不看', () => {
+    const fields = { ...filledParties(initial()), conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX };
     expect(statusAnnexRequired(fields.routing, 'sublease', fields)).toBe(true);
     expect(statusAnnexOf('draft', 'sublease', fields)).toEqual(defaultStatusAnnex());
     expect(definition.missingFieldsForSend(fields)).toEqual([`現況確認附件尚有 ${defaultStatusAnnex().rows.length} 項未填狀態`]);

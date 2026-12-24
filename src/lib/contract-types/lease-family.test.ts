@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { FILLED_SUBLEASE_CONDITION_ANNEX } from '../master-lease-annex/filled.fixture';
 import { LEGACY_TERMS, partyLabels } from '../labels';
 import { contractPdfRenderer } from '../contract-pdf';
 import { SUBLEASE_TEMPLATE, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3 } from '../clause-library';
@@ -231,7 +230,9 @@ describe('建立草稿與欄位檢核', () => {
 
   it('轉租期間不得逾包租契約的租賃期間（有填包租契約期間時）', () => {
     const base = filled<SubleaseContractFields>('sublease');
-    const ok = { ...base, terms: { partyB: { mailingAddress: '台北市中正區某路 1 號' } }, conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX, masterLeaseStart: '2027-01-01', masterLeaseEnd: '2027-12-31' };
+    const annex = defaultStatusAnnex();
+    const rows = annex.rows.map((r) => ({ ...r, status: 'normal' as const }));
+    const ok = { ...base, terms: { partyB: { mailingAddress: '台北市中正區某路 1 號' } }, statusAnnex: { ...annex, rows }, masterLeaseStart: '2027-01-01', masterLeaseEnd: '2027-12-31' };
     expect(missingFieldsOf({ contract_type: 'sublease', fields: ok })).toEqual([]);
     const over = { ...ok, masterLeaseEnd: '2027-06-30' };
     expect(missingFieldsOf({ contract_type: 'sublease', fields: over })).toEqual(['租期迄日（不得逾包租契約之租賃期間）']);
@@ -290,16 +291,15 @@ describe('現況確認附件只跟轉租合約', () => {
     expect(statusAnnexRequired(undefined, 'lease')).toBe(false);
   });
 
-  // 轉租合約範本 v4 起改附公告的附件一（#1318，sublease-condition-annex.test.ts）。v3 以下的合約維持現況確認附件
-  it('轉租合約（範本 v3）的必填檢核包含附件，包租合約不檢查附件', () => {
-    const sub = { ...filled<SubleaseContractFields>('sublease'), templateVersion: 3 };
+  it('轉租合約的必填檢核包含附件，包租合約不檢查附件', () => {
+    const sub = filled<SubleaseContractFields>('sublease');
     expect(missingFieldsOf({ contract_type: 'sublease', fields: sub })).toContain('現況確認附件尚有 10 項未填狀態');
     const master = filled<MasterLeaseContractFields>('master_lease');
     expect(missingFieldsOf({ contract_type: 'master_lease', fields: master })).toEqual([]);
   });
 
-  it('轉租合約（範本 v3）的草稿印預設附件，包租合約沒有附件', () => {
-    const sub = { ...filled<SubleaseContractFields>('sublease'), templateVersion: 3 };
+  it('草稿印預設附件，包租合約沒有附件', () => {
+    const sub = filled<SubleaseContractFields>('sublease');
     expect(statusAnnexOf('draft', 'sublease', sub)).toEqual(defaultStatusAnnex());
     expect(statusAnnexOf('draft', 'master_lease', filled<MasterLeaseContractFields>('master_lease'))).toBeNull();
   });
@@ -398,10 +398,10 @@ describe('PDF', () => {
     for (const legacy of [...LEGACY_TERMS.everywhere, ...LEGACY_TERMS.contractPdfAndLessee]) expect(scanned).not.toContain(legacy);
   });
 
-  it('轉租合約（範本 v3）：標題是住宅轉租契約書，條文是住宅轉租契約，現況確認附件排在簽署欄之後', async () => {
+  it('轉租合約：標題是住宅轉租契約書，條文是住宅轉租契約，現況確認附件排在簽署欄之後', async () => {
     const renderer = contractPdfRenderer('sublease');
     if (!renderer) throw new Error('轉租合約應該有 PDF 產出函式');
-    const fields = { ...filled<SubleaseContractFields>('sublease'), templateVersion: 3 };
+    const fields = filled<SubleaseContractFields>('sublease');
     const annex = statusAnnexOf('draft', 'sublease', fields);
     const { pdf, pages } = await renderer.renderWithPages(fields, {}, { statusAnnex: annex });
     const text = await pdfPages(pdf);
@@ -420,9 +420,9 @@ describe('PDF', () => {
     expect(text[pages.signaturePage]).toContain('執業人員');
   });
 
-  it('轉租合約（範本 v3）沒有傳附件內容時不印附件頁', async () => {
+  it('轉租合約沒有傳附件內容時不印附件頁', async () => {
     const renderer = contractPdfRenderer('sublease')!;
-    const { pages } = await renderer.renderWithPages({ ...filled<SubleaseContractFields>('sublease'), templateVersion: 3 }, {}, { statusAnnex: null });
+    const { pages } = await renderer.renderWithPages(filled<SubleaseContractFields>('sublease'), {}, { statusAnnex: null });
     expect(pages.statusAnnexPage).toBeNull();
   });
 });
