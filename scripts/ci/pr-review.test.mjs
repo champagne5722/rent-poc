@@ -27,7 +27,7 @@ import {
   selectDiff,
   splitDiff,
 } from './pr-review-core.mjs';
-import { createGithubClient, runReview, upsertComment } from './pr-review.mjs';
+import { createGithubClient, reviewedOutput, runReview, upsertComment } from './pr-review.mjs';
 
 // ---------------------------------------------------------------------------
 // 測試資料
@@ -747,4 +747,82 @@ test('提示詞的義務詞規則：「不得」表示禁止是正確用詞，�
   assert.match(prompt, /正例：「檔案不得超過 10 MB」/);
   assert.match(prompt, /反例：.*「不可以」「不能」「禁止」/);
   assert.match(prompt, /這條只約束 spec、票與需求描述。畫面文字與程式註解不照這條挑/);
+});
+
+// ---------------------------------------------------------------------------
+// #1364：花費上限、略過時的輸出
+
+const SPEND_MSG = 'You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.';
+const WS_SPEND_MSG = 'You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.';
+
+test('花費上限（HTTP 400，訊息開頭是 You have reached your specified API usage limits）：原因是用到自己設的花費上限，不是請求被拒', () => {
+  for (const msg of [SPEND_MSG, WS_SPEND_MSG]) {
+    const c = classifyError(apiError(400, 'invalid_request_error', msg));
+    assert.equal(c.kind, 'spend_limit');
+    assert.match(c.reason, /用到自己設的花費上限/);
+    assert.match(c.detail, /HTTP 400/);
+    assert.match(c.detail, /恢復時間 2027-01-01 00:00 UTC/);
+    assert.doesNotMatch(c.detail, /You have reached/, '不放 API 的原文');
+  }
+});
+
+test('真的請求格式錯誤（HTTP 400）仍寫成請求被拒', () => {
+  const c = classifyError(apiError(400, 'invalid_request_error', 'messages: Input should be a valid list'));
+  assert.equal(c.kind, 'request');
+  assert.match(c.reason, /API 拒絕了請求/);
+  assert.doesNotMatch(c.detail, /恢復時間/);
+});
+
+test('方案的每月花費上限（HTTP 429，error_code 是 enforced_spend_limit_reached）也是花費上限，一般限流不是', () => {
+  const err = apiError(429, 'rate_limit_error', 'You have reached your API usage limits: your organization has crossed its monthly API usage threshold. You will regain access on 2027-01-01 at 00:00 UTC.');
+  err.error.error.details = { error_code: 'enforced_spend_limit_reached' };
+  const c = classifyError(err);
+  assert.equal(c.kind, 'spend_limit');
+  assert.match(c.detail, /恢復時間 2027-01-01 00:00 UTC/);
+  assert.equal(classifyError(apiError(429, 'rate_limit_error', 'Number of request tokens has exceeded your per-minute rate limit')).kind, 'rate');
+});
+
+test('恢復時間只取日期與時間：訊息裡的其他文字與金鑰不進留言', () => {
+  const evil = 'You have reached your specified API usage limits. sk-ant-api03-LEAKED regain access on 2027-02-03 at 04:05 UTC <script>x</script> @someone';
+  const c = classifyError(apiError(400, 'invalid_request_error', evil));
+  assert.equal(c.kind, 'spend_limit');
+  assert.match(c.detail, /恢復時間 2027-02-03 04:05 UTC/);
+  assert.doesNotMatch(c.detail, /LEAKED|script|someone/);
+  const none = classifyError(apiError(400, 'invalid_request_error', 'You have reached your specified API usage limits.'));
+  assert.equal(none.kind, 'spend_limit');
+  assert.doesNotMatch(none.detail, /恢復時間/);
+});
+
+test('額度用完、花費上限、金鑰失效、請求格式錯誤：留言各寫出自己的原因', async () => {
+  const cases = [
+    [apiError(400, 'invalid_request_error', SPEND_MSG), 'spend_limit', /用到自己設的花費上限/],
+    [apiError(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API.'), 'credit', /額度用完/],
+    [apiError(401, 'authentication_error', 'invalid x-api-key'), 'auth', /金鑰失效/],
+    [apiError(400, 'invalid_request_error', 'messages: bad'), 'request', /API 拒絕了請求/],
+  ];
+  for (const [err, kind, re] of cases) {
+    const client = fakeClient({
+      create: () => {
+        throw err;
+      },
+    });
+    const t = setup({ client });
+    const res = await runReview(t.deps);
+    assert.deepEqual([res.status, res.kind], ['skipped', kind]);
+    assert.match(t.github.state.created[0].body, re);
+  }
+  const client = fakeClient({
+    create: () => {
+      throw apiError(400, 'invalid_request_error', SPEND_MSG);
+    },
+  });
+  const t = setup({ client });
+  await runReview(t.deps);
+  assert.match(t.github.state.created[0].body, /恢復時間 2027-01-01 00:00 UTC/);
+});
+
+test('reviewedOutput：只有真的審過才寫 reviewed=true，其餘（略過、沒有金鑰、錯誤）不寫', () => {
+  assert.equal(reviewedOutput({ status: 'reviewed' }), 'reviewed=true\n');
+  for (const status of ['skipped', 'no-key', 'gated', 'empty-diff', 'no-prompt', 'github-error', 'bad-input']) assert.equal(reviewedOutput({ status }), '');
+  assert.equal(reviewedOutput(undefined), '');
 });

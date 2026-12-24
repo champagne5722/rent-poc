@@ -14,6 +14,8 @@ import { detectIssueCreate, readLoads } from './artifact-gate-lib.mjs';
 import { decideCheckpoints, detectCheckpoint } from './checkpoint-lib.mjs';
 import r02Check from './basis-checks.mjs';
 import spreadCheck from './adr-spread-checks.mjs';
+import reviewCheck from './review-checks.mjs';
+import { withGithubBudget } from './gh-lib.mjs';
 import { runCheck } from './check-lib.mjs';
 import { contextNotice } from './context-notice.mjs';
 import { runFinalCommentChecks } from './final-comment-checks.mjs';
@@ -42,6 +44,7 @@ const hasOperation = (event, classify) => {
 };
 
 export async function main(env = process.env) {
+  const startedAt = Date.now();
   let event = null;
   try {
     const input = await readStdinJson();
@@ -120,6 +123,15 @@ export async function main(env = process.env) {
       if (s206.action === 'block') {
         blockMessage = s206.message;
         blockedResult = { action: 'block', reason: s206.reason, skill: null };
+      }
+    }
+    // S2-10（#1364）：合併前，PR 目前的內容必須有獨立審查的紀錄（CI 的審查留言，或主控的【審查】留言）。不是合併的指令不跑，不留紀錄。
+    // 前面的 CI 檢查與 S2-06 已經用掉一部分時間，hook 的逾時是 10 秒，所以剩下的時間給這道檢查（至少 1.5 秒）。
+    if (!blockedResult && hasOperation(event, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null))) {
+      const s210 = await withGithubBudget(Math.max(1500, 9000 - (Date.now() - startedAt)), () => runCheck(reviewCheck, event, map, { env }));
+      if (s210.action === 'block') {
+        blockMessage = s210.message;
+        blockedResult = { action: 'block', reason: s210.reason, skill: null };
       }
     }
     // S2-07（#685）：決定查核留言的格式、「畫」的定案留言、建規格的子票，必須有不過期的查核報告。只在 gh 的留言與建票指令跑。

@@ -205,7 +205,7 @@ PR 的決定：
 
 每一個工作都要重跑 `npm ci`（約 1 分鐘），所以片數越多，總工作分鐘數越多。這個 repo 是公開的，Actions 分鐘數不計費。同時執行的工作數有上限（免費方案 20 個）。一次完整的 CI 用 17 個工作（`plan`、`static`、12 片、`usability`、`slop`、`image`），所以同時有兩個以上的 PR 在跑時，後面的工作會排隊。只改畫面的 PR 用 6 個。
 
-PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於上表的 job，也不是必要檢查。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
+PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於上表的 job，也不是必要檢查。審查只在加標籤 `ready-to-merge` 時執行；沒審時檢查清單的 `ai-review` 顯示略過，合併前另由檢查點閘門 S2-10 要求有審查紀錄（#1364）。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
 
 ### 映像冒煙測試
 

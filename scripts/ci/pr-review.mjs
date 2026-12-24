@@ -160,6 +160,14 @@ export async function runReview(deps) {
   }
 }
 
+/**
+ * 寫進 GITHUB_OUTPUT 的內容（#1364）。只有真的審過才寫 reviewed=true。
+ * workflow 的 ai-review 項目靠它判斷：沒審（略過、沒有金鑰、錯誤）時顯示略過，審過時顯示通過。
+ */
+export function reviewedOutput(result) {
+  return result?.status === 'reviewed' ? 'reviewed=true\n' : '';
+}
+
 /** 量輸入 token。額度或驗證錯誤照丟（呼叫端會處理）。其他錯誤改用保守估計，不因此放棄審查。 */
 async function countInputTokens(client, request, charCount) {
   try {
@@ -259,7 +267,15 @@ async function main() {
     }
   };
   const github = createGithubClient({ token: env.GITHUB_TOKEN, repo: env.GITHUB_REPOSITORY, apiUrl: env.GITHUB_API_URL || undefined });
-  await runReview({ env, github, createClient: defaultCreateClient, readTrusted, getDiff, writeSummary });
+  const result = await runReview({ env, github, createClient: defaultCreateClient, readTrusted, getDiff, writeSummary });
+  const out = reviewedOutput(result);
+  if (out && env.GITHUB_OUTPUT) {
+    try {
+      appendFileSync(env.GITHUB_OUTPUT, out);
+    } catch {
+      // 寫不進去時，項目顯示略過，不影響審查。
+    }
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
