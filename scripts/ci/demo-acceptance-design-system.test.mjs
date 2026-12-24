@@ -483,3 +483,12 @@ test('switchTheme（#1387）：連結還沒 hydrate 時點下去沒有寫 cookie
 test('switchTheme 反例（#1387）：一直點都沒有寫入 cookie 時失敗，並說明是 cookie 沒寫入', async () => {
   await assert.rejects(switchTheme(fakePage({ unhydratedClicks: 99 }), 'reui'), /cookie.*ds-theme/);
 });
+
+test('切回 Linear 尺寸（#1387）：總覽也沒有切換連結時失敗（拿掉切換連結，合併前的測試就會失敗）', async () => {
+  const page = navAwarePage();
+  const goto = page.goto;
+  // 所有頁都沒有切換導覽：和真的瀏覽器一樣，找不到連結而逾時
+  page.getByRole = () => ({ getByRole: () => ({ click: async () => { throw new Error('locator.click: Timeout 15000ms exceeded.'); } }) });
+  page.goto = goto;
+  await assert.rejects(switchBackToLinear(page), /Timeout/);
+});
