@@ -409,15 +409,6 @@
       }
     },
     {
-      "text": "名稱與地址為必填",
-      "kind": "message",
-      "source": {
-        "type": "code",
-        "file": "src/lib/properties/input.ts",
-        "symbol": "名稱與地址為必填"
-      }
-    },
-    {
       "text": "開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。",
       "kind": "message",
       "source": {

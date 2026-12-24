@@ -1,8 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { FILLED_VALUES, SERVER_REJECTION, propertyNewPrototype } from '@/lib/design-system/prototype-property-new';
+import { FILLED_VALUES, propertyNewPrototype } from '@/lib/design-system/prototype-property-new';
 import { createCaseView } from '@/lib/design-system/prototype-case-create';
+import { SAVE_FAILED_MESSAGE } from '@/lib/properties/editor-form';
 import DashboardFormTemplate, { type DashboardFormTemplateProps } from './DashboardFormTemplate';
 import FormFields from './FormFields';
 import PrototypeTemplate from './PrototypeTemplate';
@@ -108,9 +109,9 @@ describe('表單頁的版型', () => {
     const out = html('failed');
     expect(tagWithId(out, 'property-new-name')).toContain(`value="${FILLED_VALUES.name}"`);
     const status = out.slice(out.indexOf('role="status" aria-live="polite"'));
-    // 原因是假的伺服端回的後端原文，不是通用的「儲存失敗」
-    expect(status.indexOf(SERVER_REJECTION)).toBeGreaterThan(-1);
-    expect(status.indexOf(SERVER_REJECTION)).toBeLessThan(status.indexOf('data-slot="form-actions"'));
+    // 原因是正式頁在連不上或伺服器錯誤時顯示的那一句
+    expect(status.indexOf(SAVE_FAILED_MESSAGE)).toBeGreaterThan(-1);
+    expect(status.indexOf(SAVE_FAILED_MESSAGE)).toBeLessThan(status.indexOf('data-slot="form-actions"'));
     // 原因那一則可以接收焦點（送出失敗後焦點移到這裡）
     expect(status).toMatch(/<div[^>]*tabindex="-1"[^>]*role="note"|<div[^>]*role="note"[^>]*tabindex="-1"/);
   });

@@ -511,15 +511,13 @@ test('登錄物件：只用鍵盤填完並送出', async () => {
   expectNoWrites();
 });
 
-// 假的伺服端回後端的原文（parsePropertyCreateInput 的一句，prototype-property-new.test.ts 檢查兩者相同），畫面照正式頁顯示那一句，不是通用的「儲存失敗」
-const SERVER_REASON = '名稱與地址為必填';
-const failureNote = () => page.getByRole('note').filter({ hasText: SERVER_REASON });
+// 送出失敗的原因：正式頁連不上或伺服器錯誤時顯示的那一句（SAVE_FAILED_MESSAGE），沒有更細的原因
+const failureNote = () => page.getByRole('note').filter({ hasText: '儲存失敗' });
 
-test('登錄物件：送出失敗時保留已填的內容並顯示後端的原因，焦點移到原因，可以再送', async () => {
+test('登錄物件：送出失敗時保留已填的內容並顯示原因，焦點移到原因，可以再送', async () => {
   await open(`${FORM}?state=failed`);
   await expect(page.getByLabel('物件名稱')).toHaveValue('大安區溫馨兩房');
   await expect(failureNote()).toBeVisible();
-  await expect(page.getByText('儲存失敗', { exact: true })).toHaveCount(0);
   await clickUntil(submitForm(), page.getByRole('button', { name: '送出登錄申請', disabled: true }));
   await expect(submitForm()).toBeDisabled();
   await expect(failureNote()).toBeVisible();

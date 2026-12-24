@@ -1,8 +1,7 @@
 import type { FieldOption, FormGroupDef, FormValues } from '@/components/reui/templates/form-fields';
 import type { PrototypeTemplateProps } from '@/components/reui/templates/PrototypeTemplate';
 import { NAV_LABEL } from '@/lib/nav/labels';
-import { buildPropertyPayload } from '@/lib/properties/editor-form';
-import { parsePropertyCreateInput } from '@/lib/properties/input';
+import { SAVE_FAILED_MESSAGE, buildPropertyPayload } from '@/lib/properties/editor-form';
 import { submitRegistration } from '@/lib/properties/register-submit';
 import { PROPERTY_TYPES } from '@/lib/types';
 import { PROTOTYPE_MARK, prototypeHref, prototypeShell } from './prototype-cases';
@@ -160,19 +159,14 @@ export function propertyPayload(values: FormValues): Record<string, unknown> {
 }
 
 /**
- * 假的伺服端擋下登錄時回的原因：正式後端的檢查（POST /api/properties 用的 parsePropertyCreateInput）對空的請求本文回的那一句。
- * 用正式的函式取得，不另寫文字；畫面照正式頁（register-submit.ts）顯示後端的原文。
+ * 原型的「伺服器」：成功時回一份新的登錄申請；失敗時回 500、本文沒有 error 文字。
+ * 欄位都填對時，後端沒有任何一句檢查訊息說得通，正式頁在這種情況（連不上或伺服器錯誤）實際顯示的是
+ * 通用的「儲存失敗」：register-submit.ts 的 server_error 分支由 saveErrorMessage 給出，已填的內容保留。
  */
-export const SERVER_REJECTION: string = (() => {
-  const parsed = parsePropertyCreateInput({});
-  return parsed.ok ? '' : parsed.error;
-})();
-
-/** 原型的「伺服器」：成功時回一份新的登錄申請，失敗時回 400 和後端的原因（正式頁顯示那一句，已填的內容保留）。 */
 const fakeFetch = (outcome: 'ok' | 'fail'): typeof fetch =>
   (async () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
-    if (outcome === 'fail') return new Response(JSON.stringify({ error: SERVER_REJECTION }), { status: 400 });
+    if (outcome === 'fail') return new Response(JSON.stringify({}), { status: 500 });
     return new Response(JSON.stringify({ data: { id: 'prototype-registration', verification_status: 'pending_verification' } }), { status: 201 });
   }) as typeof fetch;
 
@@ -212,7 +206,7 @@ export function propertyNewPrototype(param?: string | string[]): PrototypeTempla
       submit: { label: '送出登錄申請', run: (values) => submitPrototypeRegistration(values, current === 'failed' ? 'fail' : 'ok') },
       cancel: { label: '取消', href: list },
       leave: LEAVE,
-      start: current === 'invalid' ? { showErrors: true } : current === 'submitting' ? { submitting: true } : current === 'failed' ? { failure: SERVER_REJECTION } : {},
+      start: current === 'invalid' ? { showErrors: true } : current === 'submitting' ? { submitting: true } : current === 'failed' ? { failure: SAVE_FAILED_MESSAGE } : {},
       unavailable: current === 'forbidden' ? FORBIDDEN_TEXT : undefined,
     },
   };
