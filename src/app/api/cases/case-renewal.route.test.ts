@@ -240,7 +240,7 @@ describe('案件不存在的回應：逐位元相同', () => {
     expect(await counts()).toEqual(before);
   });
 
-  it('同組織的 viewer、沒有組織身分的人、沒登入的人：401', async () => {
+  it('同組織的 viewer、沒有組織身分的人：與不存在相同；沒登入的人：401', async () => {
     const source = await activeLease();
     const before = await counts();
     asRole('viewer');
