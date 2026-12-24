@@ -456,7 +456,7 @@ test('E5 formatLine：沒有略過時不加括號；dry-run 與提早結束有�
 
 // ---------------- E7 手動入口
 
-test('E7 手動入口：package.json 有 test-tmp:sweep；前景執行並印出那一行；--dry-run 只列不刪；不認得的參數拒絕', (t) => {
+test('E7 手動入口：package.json 有 test-tmp:sweep；前景執行並印出那一行；--dry-run 只列不刪；不認得的參數拒絕', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
   assert.equal(pkg.scripts['test-tmp:sweep'], 'node scripts/ci/test-tmp-sweep.mjs');
   const out = [];
