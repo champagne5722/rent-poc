@@ -32,7 +32,9 @@ import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
-import { routingInputError } from '@/lib/signature-routing';
+import { evaluateRouting, routingInputError } from '@/lib/signature-routing';
+import { signatureFieldsError } from '@/lib/signature-fields-check';
+import { contractPreviewPageCount } from '@/lib/contracts/preview-pdf';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
@@ -199,6 +201,19 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       const disclosure = await currentDocument(tx, caseId, 'property_disclosure');
       if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
       if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
+    }
+    // 簽名框（#1521，ADR-0121 決議 4）：存檔的 API 自己檢查，不靠編輯器擋。只查這次帶來的框，沒帶時沿用存著的，不因舊框擋下欄位的存檔
+    if (Array.isArray(body.signature_fields)) {
+      const sent = body.signature_fields as unknown[];
+      const routed = evaluateRouting((fields as { routing?: unknown }).routing, contract.contract_type);
+      const method = body.signing_method === 'online' || body.signing_method === 'paper' ? body.signing_method : contract.signing_method;
+      // 頁數要照這次存檔之後的內容產出 PDF 才知道（和編輯器看的預覽同一份）。產 PDF 吃 CPU，所以清空簽名框時不產
+      const pageCount =
+        sent.length === 0
+          ? null
+          : await contractPreviewPageCount(await withPlatformParties(tx, { ...contract, fields, signing_method: method } as Contract), await getMandateItems(tx, id));
+      const invalid = signatureFieldsError(sent, { pageCount, seats: routed.ok ? routed.seats : null });
+      if (invalid) return jsonError(400, invalid.message, invalid.code);
     }
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();

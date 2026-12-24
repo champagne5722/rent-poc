@@ -306,9 +306,9 @@ export function snapPosition(
 
 // ── 重疊警示 ───────────────────────────────────────────────────────────────
 
-/** 兩框是否真的相交；邊貼邊不算重疊。 */
+/** 兩框是否真的相交；邊貼邊不算重疊。相交不到 EPS 的只是浮點數的尾數（例如 0.1 + 0.2），也算邊貼邊（#1521）。 */
 export function rectsOverlap(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  return a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS;
 }
 
 export interface CrossSignerOverlap {

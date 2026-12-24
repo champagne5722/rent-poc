@@ -344,6 +344,33 @@ describe('PUT /api/contracts/[id]', () => {
     expect(one.updated_at).toMatch(/^\d{4}-/);
   });
 
+  // #1521 第 5 項：不經編輯器直接呼叫 API，伺服器自己檢查簽名框
+  it('簽名框超出頁面、頁碼不存在、不同席位重疊、席位不是這份合約的：回 400 與錯誤代碼，存著的框不變', async () => {
+    const { id } = await newContract();
+    const good = [
+      { id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.7, w: 0.3, h: 0.05 },
+      { id: 'b', signer: 'party_b', page: 0, x: 0.5, y: 0.7, w: 0.3, h: 0.05 },
+    ];
+    expect((await PUT(req('PUT', { signature_fields: good }), ctx(id))).status).toBe(200);
+    const cases: Array<[unknown[], string]> = [
+      [[{ ...good[0], x: 0.9 }], 'signature_field_off_page'],
+      [[{ ...good[0], page: 99 }], 'signature_field_off_page'],
+      [[good[0], { ...good[1], x: 0.2 }], 'signature_field_overlap'],
+      [[{ ...good[0], signer: 'practitioner' }], 'signature_field_unknown_seat'],
+      [[{ ...good[0], slot: 'no_such_seat' }], 'signature_field_unknown_seat'],
+      [[{ id: 'c', signer: 'party_a' }], 'signature_fields_invalid'],
+    ];
+    for (const [sent, code] of cases) {
+      const res = await PUT(req('PUT', { signature_fields: sent }), ctx(id));
+      expect({ status: res.status, code: (await json(res)).code }, JSON.stringify(sent)).toEqual({ status: 400, code });
+    }
+    const overlap = await PUT(req('PUT', { signature_fields: [good[0], { ...good[1], x: 0.2 }] }), ctx(id));
+    expect((await json(overlap)).error).toBe('第 1 頁有甲乙簽名框重疊，請分開擺放避免簽名蓋到彼此');
+    expect((await json(await getOne(req('GET'), ctx(id)))).data.signature_fields).toEqual(good);
+    // 清空照常存得進去
+    expect((await PUT(req('PUT', { signature_fields: [] }), ctx(id))).status).toBe(200);
+  });
+
   it('沒帶 signature_fields 時保留原值', async () => {
     const { id } = await newContract();
     const sig = [{ id: 'f1', signer: 'party_b', page: 0, x: 0, y: 0, w: 1, h: 1 }];
