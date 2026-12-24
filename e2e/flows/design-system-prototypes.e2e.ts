@@ -237,7 +237,8 @@ test('案件詳情：從標示列切換七種狀況', async () => {
   const pick = (name: string) => situationGroup().getByRole('radio', { name }).click();
   await pick('欄位沒有值');
   await expect(page.locator('[data-slot="detail-facts"]')).toContainText('—');
-  await expect(page.getByText('沒有案件成員。')).toBeVisible();
+  // 沒有成員時案件成員整區不顯示，和正式頁 CaseMembers 相同
+  await expect(page.getByRole('region', { name: '案件成員', exact: true })).toHaveCount(0);
   await pick('資料很長');
   await expect(page.getByRole('region', { name: '案件成員' }).locator('tbody tr')).toHaveCount(16);
   await pick('沒有權限');

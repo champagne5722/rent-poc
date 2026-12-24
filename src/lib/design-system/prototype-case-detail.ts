@@ -352,7 +352,6 @@ function membersSection(members: readonly CaseDetailMember[]): DetailSection {
       kind: 'table',
       columns: [{ key: 'relation', label: '關係' }, { key: 'name', label: '姓名' }, ...(withEmail ? [{ key: 'email', label: 'Email' }] : []), { key: 'joinedOn', label: '加入日期' }],
       rows: members.map((m) => ({ id: m.id, muted: !m.active, cells: { relation: m.relationLabel, name: m.name, email: m.email ?? '', joinedOn: `${m.joinedOn}${m.active ? '' : '・已結束'}` } })),
-      empty: '沒有案件成員。',
     },
   };
 }
@@ -368,7 +367,8 @@ export function overviewSections(view: CaseDetailView): DetailSection[] {
   if (view.signingItems.length + view.otherItems.length === 0) {
     sections.push({ id: 'documents', title: '文件項目', block: { kind: 'text', text: scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。' } });
   }
-  if (view.members) sections.push(membersSection(view.members));
+  // 沒有成員時整區不顯示，和正式頁 components/case-detail/CaseMembers.tsx 相同（原型沒有加入共同承租人的入口）
+  if (view.members && view.members.length > 0) sections.push(membersSection(view.members));
   if (scope === 'host' && view.abandon) sections.push(abandonSection(view.abandon));
   return sections;
 }

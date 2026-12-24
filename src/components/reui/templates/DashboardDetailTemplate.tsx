@@ -66,7 +66,7 @@ export interface DetailItem {
 
 export type DetailBlock =
   | { kind: 'items'; items: readonly DetailItem[] }
-  | { kind: 'table'; columns: readonly { key: string; label: string }[]; rows: readonly { id: string; cells: Record<string, string>; muted?: boolean }[]; empty: string }
+  | { kind: 'table'; columns: readonly { key: string; label: string }[]; rows: readonly { id: string; cells: Record<string, string>; muted?: boolean }[]; /** 沒有資料列時的一句話；不寫時整個區塊由呼叫端決定要不要放。 */ empty?: string }
   | { kind: 'pairs'; groups: readonly { id: string; pairs: readonly { label: string; value: string | readonly string[] }[] }[] }
   | { kind: 'confirm'; lines: readonly string[]; action: DetailConfirm }
   | { kind: 'text'; text: string };
@@ -210,9 +210,8 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
         </ItemGroup>
       );
     case 'table':
-      return block.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{block.empty}</p>
-      ) : (
+      if (block.rows.length === 0) return block.empty ? <p className="text-sm text-muted-foreground">{block.empty}</p> : null;
+      return (
         <Table>
           <TableHeader>
             <TableRow>

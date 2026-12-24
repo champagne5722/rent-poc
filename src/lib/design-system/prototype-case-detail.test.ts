@@ -198,10 +198,11 @@ describe('案件詳情原型的狀況', () => {
     expect(detailOf('case-1', 'x')).toEqual(detailOf('case-1'));
   });
 
-  it('欄位沒有值：主辦是空的，沒有成員', () => {
+  it('欄位沒有值：主辦是空的；沒有成員時案件成員整區不顯示（和正式頁 CaseMembers 相同）', () => {
     const d = detailOf('case-1', 'empty');
     expect(d.facts?.find((f) => f.label === '主辦')?.value).toBe('');
-    expect(section('case-1', 'members', 'empty')?.block).toMatchObject({ kind: 'table', rows: [] });
+    expect(prototypeCaseDetail('case-1', { empty: true })!.members).toEqual([]);
+    expect(section('case-1', 'members', 'empty')).toBeUndefined();
   });
 
   it('資料很長：長地址、很多成員、更多文件項目', () => {
