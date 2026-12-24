@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SendCheckReason } from '../contracts/send-check';
+import { DEFAULT_TEMPLATE, bindTemplate } from '../clause-library';
 import { initialFieldsFor } from '../contract-types';
 import { NOTICE_FIELDS_V5, NOTICE_ITEMS } from '../management-notice-fixtures';
 import type { Contract } from '../types';
@@ -140,6 +141,15 @@ describe('localDraftReasons', () => {
     const item = items.find((i) => i.text.startsWith('委託人還沒選'))!;
     expect([item.href, item.owner]).toEqual([null, null]);
     expect(anchors.has('r-mc-notice')).toBe(true);
+  });
+  it('住宅租賃 v6 的草稿：押金超過二個月租金、租期少於三十日時列為缺項（#1335）；剛好二個月與三十日不列', () => {
+    const filled = { landlordName: '王大明', landlordEmail: 'owner@example.com', tenantName: '李小姐', tenantEmail: 'lee@example.com', rent: 30000, startDate: '2027-02-01' };
+    const fieldsOf = (over: Record<string, unknown>) =>
+      localDraftReasons({ contract: lease({}, { ...filled, ...over, ...bindTemplate([], { template: DEFAULT_TEMPLATE }) }), mandateItems: null, method: 'paper', pages: null, now: new Date() })
+        .filter((r) => r.code === 'fields_missing')
+        .map((r) => r.field);
+    expect(fieldsOf({ deposit: 90000, endDate: '2027-02-20' })).toEqual(['租期（不得少於三十日）', '押金（最高不得超過二個月租金）']);
+    expect(fieldsOf({ deposit: 60000, endDate: '2027-03-02' })).toEqual([]);
   });
   it('席位沒有簽名框：signature_field_missing', () => {
     const reasons = localDraftReasons({ contract: lease({}, { routing: undefined }), mandateItems: null, method: 'online', pages: null, now: new Date() });

@@ -53,7 +53,13 @@ describe('範本依合約類型查詢', () => {
 });
 
 describe('新草稿綁的版本上限（#1335）', () => {
-  it('住宅租賃登錄到 v7，新草稿仍綁 v6；開關只有 NEW_DRAFT_VERSION_CAP 這一處', () => {
+  it('DEFAULT_TEMPLATE 必須等於住宅租賃的新草稿範本：打開上限時要一起改 DEFAULT_TEMPLATE（clause-library 不能引用本檔，用這個測試鎖住兩處一致）', () => {
+    expect(DEFAULT_TEMPLATE).toBe(currentTemplate('lease'));
+    // 上限拿掉後，新草稿綁 v7，但沒帶範本的 bindTemplate 仍綁 DEFAULT_TEMPLATE，兩者不一致：這時這個測試必須失敗
+    expect(currentTemplate('lease', TEMPLATES, {})).not.toBe(DEFAULT_TEMPLATE);
+  });
+
+  it('住宅租賃登錄到 v7，新草稿仍綁 v6；上限在 NEW_DRAFT_VERSION_CAP，沒帶範本的綁定函式用 DEFAULT_TEMPLATE', () => {
     expect(NEW_DRAFT_VERSION_CAP).toEqual({ lease: 6 });
     expect(latestTemplate('lease')).toBe(LEASE_TEMPLATE_V7);
     expect(currentTemplate('lease')).toBe(DEFAULT_TEMPLATE);

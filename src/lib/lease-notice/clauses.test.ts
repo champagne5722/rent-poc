@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LEASE_TEMPLATE_V7, bindTemplate } from '../clause-library';
+import { LEASE_TEMPLATE_V7, OPTIONAL_CLAUSES, RETIRED_FROM_V7, bindTemplate } from '../clause-library';
 import { clauseNumeral } from '../contract-clauses';
 import { canonical, withDeviations } from '../official-forms/verbatim-kit';
 import type { SigningMethod } from '../signing-module/provider';
@@ -273,6 +273,21 @@ function sharedTexts(titles: shared.NoticeTitles): string[] {
     ...shared.enforcementItems(titles),
   ];
 }
+
+describe('住宅租賃契約 v7：已停用的選用條款不印', () => {
+  it('合約快照帶著提前解約違約金、禁止轉租、水電費分擔時，條文不含它們；其他選用條款照印', () => {
+    const snapshots = bindTemplate(['early-exit', 'sublet', 'utilities', 'pet'], { template: LEASE_TEMPLATE_V7, library: OPTIONAL_CLAUSES }).clauses;
+    expect(snapshots.map((c) => c.id)).toEqual(expect.arrayContaining([...RETIRED_FROM_V7]));
+    const text = allText({ ...FILLED, clauses: snapshots });
+    for (const id of RETIRED_FROM_V7) {
+      const clause = snapshots.find((c) => c.id === id)!;
+      expect(text).not.toContain(clause.title);
+      expect(text).not.toContain(clause.body);
+    }
+    const pet = snapshots.find((c) => c.id === 'pet')!;
+    expect(text).toContain(`${pet.title}：${pet.body}`);
+  });
+});
 
 describe('和住宅轉租契約共用的寫法', () => {
   it('共用的段落在兩份公告都逐字存在，只換稱謂', () => {

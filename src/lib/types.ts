@@ -721,7 +721,7 @@ export interface LeaseContractFields extends LeaseTermsFields {
   statusAnnex?: StatusAnnex;
   /**
    * 公告要租賃雙方選擇的項目（#1335，範本 v7 起）。沒有預設值：沒選過的鍵不存在，條文印空白的勾選框，送簽前列為缺漏。
-   * v6 以下的合約沒有這個鍵，條文與檢查不變。
+   * v6 以下的合約沒有這個鍵，條文不變，也不檢查這些項目（押金與租期的限制不分版本，見 contract-types/lease.ts）。
    */
   leaseTerms?: LeaseNoticeTerms;
 }

@@ -7,8 +7,8 @@ import type { Contract, LeaseContractFields } from '../types';
 import { initialFieldsFor, missingFieldsForSendOf, missingFieldsOf } from './index';
 import { noticeLimitIssues } from './lease-family';
 
-// 住宅租賃契約 v7 的送簽前檢查（#1335）：公告要雙方選的項目沒選時擋下；押金超過二個月租金、租期少於三十日時擋下，
-// 和包租、轉租用同一組檢查。v6 以下的合約檢查不變（ADR-0005）。
+// 住宅租賃契約的送簽前檢查（#1335）：公告要雙方選的項目沒選時擋下，只有 v7 起檢查，v6 以下不檢查（ADR-0005）；
+// 押金超過二個月租金、租期少於三十日時擋下，和包租、轉租用同一組檢查，不分範本版本。
 
 const PROPERTY = { name: '信義小宅', address: '臺北市（示範）信義區測試路 1 號', type: '整層住家', size: 25, default_rent: 30000 } as never;
 

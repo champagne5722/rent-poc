@@ -44,8 +44,9 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
 
 /**
  * 公告與法律的檢查（#1335）：
- * - 押金與租期的限制，不分範本版本（和包租、轉租同一組）。押金不得逾二個月之租金總額是租賃住宅市場發展及管理條例第 7 條第 1 項的強制規定；
- *   租期少於三十日的契約不適用該條例（第 4 條），平台的住宅租賃契約書不用來簽。這兩項讓位給法律，不照 ADR-0005 保留舊版的檢查。
+ * - 押金與租期的限制，不分範本版本（和包租、轉租同一組）。
+ *   押金不得逾二個月之租金總額，是租賃住宅市場發展及管理條例第 7 條第 1 項的明文規定，所以不照 ADR-0005 保留舊版的檢查。
+ *   租期少於三十日的契約，依同條例第 4 條不適用該條例。法律沒有明文禁止簽這種契約，是平台的選擇：住宅租賃契約書不拿來簽這種契約，所以一起擋。
  * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。
  */
 function leaseNoticeMissing(fields: LeaseContractFields): string[] {
@@ -116,7 +117,7 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
       endDate: '',
       payDay: 5,
       extra: '',
-      // 新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）
+      // 新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）；打開上限時 clause-library 的 DEFAULT_TEMPLATE 要一起改
       ...bindTemplate([], { template: currentTemplate('lease') ?? undefined }),
     };
   },

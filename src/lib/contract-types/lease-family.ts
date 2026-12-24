@@ -22,7 +22,7 @@ export function termTooShort(startDate: string, endDate: string): boolean {
 }
 
 /**
- * 公告限制的檢查：租期不得少於三十日、押金最高不得超過二個月租金。住宅租賃（範本 v7 起，#1335）、包租與轉租用同一組。
+ * 公告限制的檢查：租期不得少於三十日、押金最高不得超過二個月租金。住宅租賃（不分範本版本，#1335）、包租與轉租用同一組。
  * 租期沒填完或順序顛倒時不判租期（由必填檢核處理）；租金或押金沒填時不判押金。
  */
 export function noticeLimitIssues(f: Pick<LeaseTermsFields, 'startDate' | 'endDate' | 'rent' | 'deposit'>): string[] {

@@ -44,10 +44,14 @@ export const TEMPLATES: TemplateRegistry = {
 };
 
 /**
- * 新建草稿綁的範本版本上限（#1335）。這張表是唯一的開關：有列的合約類型，新草稿綁「不超過上限的最新版本」；沒有列的綁最新版本。
+ * 新建草稿綁的範本版本上限（#1335）。有列的合約類型，經 `currentTemplate` 建立的新草稿綁「不超過上限的最新版本」；沒有列的綁最新版本。
  * 已登錄的新版本（例如租賃 v7）照常存在，明確綁定它的合約照新版的條文、選擇項目與送簽檢查（boundTemplateOf 查得到）。
  * 用途：新版本要使用者在新的簽約頁填新欄位，而新的簽約頁還沒串接。舊的草稿頁沒有那些欄位，新草稿綁新版本會永遠卡在送簽前還差。
- * - lease：上限 6。打開的條件：新的簽約頁串接完成，能填住宅租賃契約 v7 的雙方約定事項（lease-notice/terms.ts）。打開時刪掉這一列。
+ * 這張表不是唯一的一處：clause-library.ts 的 `bindTemplate`、`upgradeNotice` 與 `upgradedTemplateBinding` 沒帶範本時用 `DEFAULT_TEMPLATE`，
+ * 而 clause-library 不能引用本檔（會循環引用）。所以打開上限時必須一起改 `DEFAULT_TEMPLATE`，
+ * 漏改時 template-registry.test.ts 的一致性測試（DEFAULT_TEMPLATE 必須等於 currentTemplate('lease')）會失敗。
+ * 委託租賃合約（letting-mandate/index.ts）直接綁定自己的範本，不經過這張表，目前只有一版。
+ * - lease：上限 6。打開的條件：新的簽約頁串接完成，能填住宅租賃契約 v7 的雙方約定事項（lease-notice/terms.ts）。打開時刪掉這一列，並把 `DEFAULT_TEMPLATE` 換成 v7。
  * 轉租等其他類型的新版本也用這張表（例如 #1318 的轉租 v4），不另做一套。
  */
 export const NEW_DRAFT_VERSION_CAP: Readonly<Partial<Record<ContractType, number>>> = {

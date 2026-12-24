@@ -11,7 +11,7 @@
 // 線上簽署與紙本簽署印出的條文相同，只有第二十二條第一項的作成方式不同。
 // 只有純函式與字串（不碰 fs / pdf-lib），client 端也能引用。
 
-import { clauseSnapshots } from '../clause-library';
+import { RETIRED_FROM_V7, clauseSnapshots } from '../clause-library';
 import { rightsScopeText, type ContractClause } from '../contract-clauses';
 import { contractEquipmentAnnex } from '../equipment';
 import { depositMonthsText } from '../lease-family-terms';
@@ -154,7 +154,10 @@ function specs(f: LeaseContractFields, options: LeaseNoticeOptions): { title: st
   const enforced = enforcement === 'agreed' ? (t.enforcementItems ?? []) : [];
   const [vacate, arrears, deposit] = enforcementItems(TITLES);
   const extra = f.extra && f.extra.trim() ? f.extra.trim() : '無。';
-  const optional = clauseSnapshots(f).map((c) => `${c.title}：${c.body}`);
+  // 已停用的選用條款（RETIRED_FROM_V7）和公告衝突，v7 不印，不論合約的快照裡有沒有
+  const optional = clauseSnapshots(f)
+    .filter((c) => !RETIRED_FROM_V7.includes(c.id))
+    .map((c) => `${c.title}：${c.body}`);
   const bodies: string[] = [
     // 1
     `住宅租賃契約（以下簡稱本契約）於民國${rocDate(options.reviewDeliveredOn)}經${LESSEE}攜回審閱（契約審閱期間至少三日）。`,
