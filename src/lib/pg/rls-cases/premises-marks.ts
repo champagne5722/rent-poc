@@ -13,7 +13,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '回傳登記標示的內容、版本、來源、最後修改時間與呼叫者能不能改。不回錨點、組織或使用者的 ID。登記標示是公開登記的房屋事實，不含執業人員資料，隔離由上面的 probe 驗證',
+        '回傳登記標示的內容、版本、來源、最後修改時間與呼叫者能不能改。不回錨點、組織或使用者的 ID。登記標示是公開登記的物件事實，不含執業人員資料，隔離由上面的 probe 驗證',
     },
   },
   'registry.put_premises_mark': {
