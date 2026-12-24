@@ -1,0 +1,14 @@
+# Project config for rent-poc PM gate
+project: rent-poc
+ssot_dirs:
+  - docs
+skills:
+  packs:
+    - diagram-design
+  extra: .claude/skills
+gates:
+  forbid_scratch: true
+  forbid_local_paths: true
+  check_broken_links: true
+  pm_report_globs:
+    - "reports/**/*.html"
