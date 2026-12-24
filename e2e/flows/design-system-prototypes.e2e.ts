@@ -375,13 +375,24 @@ const expectInvalidOnly = async (labels: readonly string[]) => {
     else await expect(propertyField(role, name), `${name} 不該標成無效`).not.toHaveAttribute('aria-invalid', 'true');
   }
 };
-/** 用鍵盤選：Enter 打開、↓ 移到那個選項（最多 10 下）、Enter 選。 */
+/** 目前焦點若在選單選項上，回傳選項文字，否則回傳 null。 */
+const focusedOptionText = () => page.evaluate(() => (document.activeElement?.getAttribute('role') === 'option' ? (document.activeElement.textContent ?? '') : null));
+/**
+ * 用鍵盤選：Enter 打開、↓ 移到那個選項（最多 10 下）、Enter 選。
+ * 選單元件按方向鍵後才延後一個工作階段移動焦點，而且下一個選項是從按鍵當下的焦點算起：
+ * 所以選單打開後先等焦點落進選項，之後每按一下都等焦點換到另一個選項才判斷與再按（不用固定秒數）。
+ */
 const pickByKeyboard = async (option: string | RegExp) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('listbox')).toBeVisible();
   const target = page.getByRole('option', { name: option });
-  for (let i = 0; i < 10 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown');
-  await expect(target).toBeFocused();
+  await expect.poll(focusedOptionText, { message: '選單打開後焦點要落在某個選項上' }).not.toBeNull();
+  for (let i = 0; i < 10 && !(await target.evaluate((el) => el === document.activeElement)); i++) {
+    const before = await focusedOptionText();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(focusedOptionText, { message: `第 ${i + 1} 次按 ↓ 後焦點要離開「${before}」，目標選項是 ${String(option)}` }).not.toBe(before);
+  }
+  await expect(target, `按 ↓ 最多 10 次後焦點要在目標選項 ${String(option)}`).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('listbox')).toHaveCount(0);
 };

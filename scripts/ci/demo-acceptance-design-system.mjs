@@ -159,7 +159,7 @@ const sameSize = (a, b) => Math.abs(a - b) < 0.1;
  * 在瀏覽器裡量這一頁（交給 page.evaluate）。回傳可序列化的量測值。
  * 標題：頁首的 h1 優先；官方外框的頁取內容區 page-heading 的 h1（和頁首的 h1 一樣比相等）；頁首是麵包屑時取內容欄的 h1；都沒有就是 null（麵包屑頁沒有可比對的頁面標題）。
  * 頁首：版型的 page-header；官方外框的頁是 data-official 底下的 shell-header。
- * 內文：第一個可見的卡片內容，沒有就用官方資料表的分頁內容（tabs-content，只看官方外框的頁），再沒有用工作區。按鈕：可見的預設按鈕，不含頁首、密度區塊與 inert 預覽。
+ * 內文：第一個可見的卡片內容，沒有就用官方表單的第一個可見的欄位標籤（#1354），再沒有用官方資料表的分頁內容（tabs-content，只看官方外框的頁），最後才用工作區。按鈕：可見的預設按鈕，不含頁首、密度區塊與 inert 預覽。
  */
 export function measureInBrowser() {
   const visible = (el) => {
@@ -174,7 +174,13 @@ export function measureInBrowser() {
   const contentH1 = Array.from(document.querySelectorAll('h1')).find((el) => visible(el) && !el.closest('[inert]') && !(header && header.contains(el)));
   const title = headerH1 ?? headingH1 ?? contentH1 ?? null;
   const titleStyle = title ? getComputedStyle(title) : null;
-  const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]')) ?? document.querySelector('[data-official] [data-slot="tabs-content"]') ?? document.querySelector('[data-scroll-region="workspace"]');
+  // 表單頁（登錄物件，#1354）沒有卡片也沒有分頁內容：量欄位標籤（field-label）。使用者在表單頁讀的字是欄位標籤與輸入框，標籤是 text-sm（src/components/reui/official/ui/label.tsx 第 15 行，FieldLabel 包住 Label）；
+  // 輸入框是 text-base md:text-sm（official/ui/input.tsx），桌面寬度同為 14px，但輸入框的字級隨視窗寬度變，標籤不會，所以量標籤，文字色也量同一個元素。
+  // 不能退到工作區容器：它的 16px 是瀏覽器的根字級，不是使用者讀的字（部署後驗收 run 51522092073 因此誤判失敗）。
+  const body = Array.from(document.querySelectorAll('[data-slot="card-content"]')).find((el) => visible(el) && !el.closest('[inert]'))
+    ?? Array.from(document.querySelectorAll('[data-official] form [data-slot="field-label"]')).find((el) => visible(el) && !el.closest('[inert]'))
+    ?? document.querySelector('[data-official] [data-slot="tabs-content"]')
+    ?? document.querySelector('[data-scroll-region="workspace"]');
   const bodyStyle = body ? getComputedStyle(body) : null;
   const buttons = Array.from(document.querySelectorAll('.cn-button-size-default, [data-official] :is(a, button)[data-size="default"]'))
     .filter((el) => visible(el) && el.dataset.slot !== 'sidebar-menu-button' && !el.closest('[inert], nextjs-portal, [data-density]') && !(header && header.contains(el)))
