@@ -6,6 +6,10 @@
 // - 租賃代管合約：出租人是案件的 lessor 成員，取自委託管理案件的委託人。
 // 伺服器端（PUT /api/contracts/[id]）與畫面端（建約精靈停用欄位）共用這個判斷，兩邊不會各寫一套。
 // 這是縮緊：只多鎖欄位，不放寬任何權限。
+//
+// 自營租賃的出租人不在這裡整個鎖住，但姓名由伺服器鎖住（#1286）：存檔時一律重新帶入核對過的姓名，
+// 請求裡的姓名不收（src/lib/contracts/owner-name.ts 的 refreshOwnerName）。Email 等其他欄位照 #1125 保留使用者填的值。
+// 上面三種合約的甲方姓名同樣是核對過的姓名，不是申請或案件成員的帳號名稱。
 
 import type { ContractType } from './labels';
 import type { RoutingFacts } from './signature-routing/types';

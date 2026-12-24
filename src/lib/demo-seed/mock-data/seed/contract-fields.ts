@@ -1,3 +1,4 @@
+import { claimedNameOf } from '../parties';
 import { blankLettingMandate } from '../../../letting-mandate';
 import { LETTING } from '../../../letting-mandate/fixtures';
 import { FILLED_MASTER_ANNEXES } from '../../../master-lease-annex/filled.fixture';
@@ -22,7 +23,8 @@ export const DEMO_ADDRESS = '臺北市（示範）中正區測試路 1 號';
 async function ownerIdentity(ctx: SeedCtx, hostOrOwner: CaseRec['host']): Promise<{ name: string; email: string }> {
   const org = orgOf(ctx, hostOrOwner);
   const party = ctx.data.organizations.find((o) => o.code === hostOrOwner)?.ownerParties[0];
-  const name = party ? ctx.data.parties.find((p) => p.code === party)!.name : '示範屋主';
+  // 送件時主張的完整假姓名（#1286）。存檔與送簽前仍由平台重新帶入核對過的姓名
+  const name = party ? claimedNameOf(ctx.data.parties.find((p) => p.code === party)!) : '示範屋主';
   return withTx({ kind: 'control' }, async (tx) => {
     const { rows } = await tx.query<{ email: string }>('SELECT email FROM control.parties WHERE id = $1', [org.admin.partyId]);
     return { name, email: rows[0].email };

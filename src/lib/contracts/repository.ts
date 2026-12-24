@@ -13,6 +13,7 @@ import type {
   ContractStatus,
   SignatureField,
 } from '@/lib/types';
+import { refreshOwnerName } from './owner-name';
 import { fieldsForCopy } from './tenant-email';
 
 // 合約與合約歷程的 repository（MIL-83）。形狀照 src/lib/properties/repository.ts：
@@ -248,7 +249,8 @@ export async function setReviewDelivery(tx: OrgTx, id: string, deliveredOn: stri
 
 /**
  * 複製為新草稿，回傳新合約 ID。來源不存在（含別的組織的合約）回 null。
- * 欄位沿用來源；乙方是案件現在的承租人（#1268，fieldsForCopy）。來源契約不改。
+ * 欄位沿用來源；乙方是案件現在的承租人（#1268，fieldsForCopy），屋主那一方是現在核對過的姓名（#1286）。來源契約不改。
+ * 姓名在這裡就帶入，之後記錄的交付日才不會在送簽前的帶入時被清空（補示範資料的撤回後重送沿用舊交付日）。
  * 新約記「建立」、來源記「被複製為新草稿」，與稽核事件同交易寫入。
  * 衍生關聯（derived_from 欄位加建立事件附註）只在撤回修約路徑記錄；
  * 拒簽後的複製是純省時便利，不記衍生關聯（ADR-0006）。
@@ -262,7 +264,8 @@ export async function copyContractAsDraft(tx: OrgTx, sourceId: string, now: Date
   const id = newUlid();
   // 新草稿留在同一個案件（P0-09 AC7）。案件的目前合約改指向它，由呼叫端的 attachContract 在同交易處理
   const caseId = await getContractCaseId(tx, source.id);
-  const fields = await fieldsForCopy(tx, caseId, source);
+  // 沒有可用的核對姓名時留空白，和建立草稿相同，不沿用來源契約的舊名稱
+  const fields = await refreshOwnerName(tx, source, await fieldsForCopy(tx, caseId, source), '');
   await tx.query(
     `INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields, derived_from, case_id, created_at)
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8)`,
