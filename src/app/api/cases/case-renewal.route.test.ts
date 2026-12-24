@@ -255,6 +255,8 @@ describe('案件不存在的回應：逐位元相同', () => {
 
 describe('同時到達的兩個請求', () => {
   it('同一件來源案件的兩個續約請求同時到達，只有一個成功（寫入前鎖住來源案件）', async () => {
+    // 驗的是路由層的結果：兩個請求一起送，回一個 201、一個 409 renewal_exists，最後只有一件續約案件。PGlite 只有一條連線，兩個交易實際上依序執行，
+    // 所以這裡驗不到「第二個交易等第一個的鎖」；鎖的等待由 case-renewals.pg.test.ts（真實 PostgreSQL）驗
     const source = await activeLease();
     const results = await Promise.all([renew(source.caseId), renew(source.caseId)]);
     const out = await Promise.all(results.map(async (r) => ({ status: r.status, code: (await json(r)).code as string | undefined })));
