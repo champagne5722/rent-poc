@@ -30,6 +30,7 @@ import { withRightsScope } from '../ownership/consent-facts';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
+import { withPremisesMark } from '../premises-mark/contract-draft';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
 import { createContract } from './repository';
@@ -123,6 +124,11 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);
   // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
   let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing }));
+  // 登記標示由物件當時的那一份帶入（#1481，ADR-0120 決議 6）。物件還沒有時草稿沒有這個鍵。
+  // 讀不到只會發生在呼叫者沒有持有這個物件，而上面已經讀到物件，所以視為程式錯誤
+  const withPremises = await withPremisesMark(tx, type, property.rental_unit_id, fields);
+  if (!withPremises) throw new Error('物件讀得到，登記標示卻讀不到');
+  fields = withPremises;
   // 屋主那一方的姓名是核對過的姓名（#1286）。沒有可用的姓名時先空著，送簽前檢查會擋下
   const ownerName = async () => draftOwnerName(await resolveOwnerNameOfUnits(tx, [{ rentalUnitId: property.rental_unit_id, label: property.name }]));
   if (caseKind === 'master_lease') {
