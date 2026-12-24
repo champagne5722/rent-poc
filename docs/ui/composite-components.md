@@ -244,7 +244,8 @@ export default function Loading() {
 規則：
 
 - 區段用 `Card size="small"` 加標題。卡片裡不再放卡片。
-- 頁首的動作只放次要動作，例如下載。主要動作放在「下一步」區塊，每個畫面至多一顆 primary Button。
+- `DetailPage` 是還沒換成官方外觀的 antd 詳情頁的元件。新頁與換過的頁不用它，版面照 `backoffice-ui` 的 `references/page-types.md`「官方外觀的版型」，主要動作在頁首右端。
+- 還沒換的頁：`header.extra` 只放次要動作，例如下載（lint K4），主要動作在 `NextStep` 的 `actions`，每個畫面至多一顆 primary Button。
 - 沒有內容的區段不顯示，不放空狀態。
 - 不用頁籤時，本身很高的內容放 `wide`。放進主要內容欄會讓它比側欄高出一截，impeccable 會報 `first-viewport-column-overflow`。
 - 舊的合約詳情（`ContractDetail`）曾是唯一用頁籤的頁面，已在 #903 移除。案件、申請、審核項目的詳情頁用 `children` 加 `aside`；屋主端的案件詳情（`CaseDetail`）仍用頁籤。

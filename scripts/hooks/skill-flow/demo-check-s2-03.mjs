@@ -6,7 +6,9 @@ import { createDemoCheck } from './demo-checks.mjs';
 
 const inner = createDemoCheck();
 
-export default {
+const check = {
   id: inner.id,
   evaluate: (event, ctx) => inner.evaluate(event?.hook_event_name === 'Stop' ? { ...event, cwd: process.cwd() } : event, ctx),
 };
+
+export default check;

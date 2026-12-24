@@ -2,6 +2,7 @@ import { BUSINESS_DEFINITIONS, type CaseKind, type CaseState, type OwnerUnitView
 import { ENDED_CASE_STATES } from '../asset-list/actions';
 import { liveHealthInputOf, readListedSince, readOpenRepairs, rentableUnitsOf } from '../asset-list/health-facts';
 import { liveHealthOf, type HealthCase } from '../asset-list/live-health';
+import { readOutsideFlow } from '../asset-list/outside-flow';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from '../asset-list/flow';
 import { ASSET_HOLDING_LABEL, ASSET_USAGE_LABEL, NO_LOCATION, NO_OPEN_CASE, type AssetHealth } from '../asset-list/row';
 import { listAssets, type Asset } from '../movables';
@@ -130,6 +131,7 @@ export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<Ass
   const casesByUnit = await readCases(tx, unitIds);
   const { publishedUnitIds: listingUnits, listedSince } = await readListedSince(tx);
   const repairsByUnit = await readOpenRepairs(tx);
+  const outsideFlow = await readOutsideFlow(tx, unitIds);
 
   const hrefs = new Map<string, string>();
   const rows: OverviewSourceRow[] = [];
@@ -146,7 +148,7 @@ export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<Ass
     const caseRows = units.flatMap((u) => casesByUnit.get(u.rental_unit_id) ?? []);
     const openCases = [...new Map(caseRows.filter((c) => !ENDED_CASE_STATES.has(c.state)).map((c) => [c.id, c])).values()];
     // 流動狀況的件數與資產列表同一個範圍：整戶切成分租單位後不再單獨出租，不算（#912、#1111）
-    const flows: FlowStatus[] = rentableUnitsOf(group.units).map((u) => deriveFlowStatus(viewOf(casesByUnit.get(u.rental_unit_id) ?? []), listingUnits.has(u.rental_unit_id)));
+    const flows: FlowStatus[] = rentableUnitsOf(group.units).map((u) => deriveFlowStatus(viewOf(casesByUnit.get(u.rental_unit_id) ?? []), listingUnits.has(u.rental_unit_id), outsideFlow.get(u.rental_unit_id) ?? null));
     // 與資產列表同一份推導與同一個範圍：租賃單位（asset-list/health-facts.ts、live-health.ts，#963）
     const { level: health, reasons } = liveHealthOf(
       liveHealthInputOf({

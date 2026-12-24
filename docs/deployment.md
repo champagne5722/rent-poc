@@ -164,6 +164,11 @@ PR 的決定：
 
 - base 不是 `dev` 時，`skill-flow-tests` 不會執行，所以工作習慣環境的 PR 照常跑全部。
 - push `dev`、push `demo` 與手動重跑：`image` 一律跑。`static` 與 `test` 找得到依據就沿用（依據是 tree 相同而且 `check` 成功的 commit，見 `plan.mjs`）。
+- PR 的 head 落後 `dev` 時，PR 的 run 測的合併結果和 head 的 tree 不同（#1360）。所以 PR 的 run 標題（`run-name`，`ci-deploy.yml` 最上面）開頭寫它測的合併 commit：`[merge:<40 碼小寫十六進位>] <PR 標題>`，只有 `pull_request` 事件這樣寫，其他事件的 `run-name` 是空字串，GitHub 用預設標題（推 `dev` 是 commit 訊息，手動重跑是 workflow 名稱）。推 `dev` 時 `plan` 多查一個依據：合併 commit 的第二個 parent（PR 的 head）的 `pull_request` run，讀標題裡的合併 commit，同時成立才沿用：
+  - 那次 run 來自本 repo（fork 不算），事件是 `pull_request`，標題開頭符合上面的格式（解析只看開頭，PR 標題在前綴之後，不參與解析）。
+  - 合併 commit 讀得到，它的 parents 含這次的第二個 parent，它的 tree 和這次的 tree 完全相同。`dev` 在 PR 檢查之後又前進、tree 不同時，跑全部。
+  - 那次 run 照 `judgeRunJobs` 算得上依據（`check` 成功，而且真的跑過測試或本身是沿用）。draft、只改文件的 run 不算。
+  只改畫面的判斷（`isUiRun`）用同一個比法，另外要求測過的合併 commit 的第一個 parent 等於這次的第一個 parent：它只跑 `test-related`，範圍來自 `git diff HEAD^1 HEAD`，第一個 parent 不同時跑過的測試不同，這時補跑畫面的部分。推 `demo` 的全站畫面紀錄量整份內容，用同一個比法，不加第一個 parent 的條件。查不到、格式不符或 API 失敗時跑全部，`judgeRunJobs`、`isUiRun`、必要檢查與測試項目都不放寬。標題改版前的舊 run 沒有這個標題，不會被沿用。
 - push `dev` 找不到上述依據時，`plan` 取這個 commit 的第一個 parent，用 GitHub 的比較 API 列出兩者之間改的檔。全部是工作習慣環境或文件，而且第一個 parent 有依據，就沿用。只改畫面的條件見「依風險分級」。檔案清單被截斷（300 個檔）、查詢失敗或含其他後台程式時，跑全部。
 - 判斷失敗時一律跑全部，`image` 也是 `true`。
 - `deploy` 的條件不變：`check` 與 `image` 都必須是 success。
@@ -205,7 +210,7 @@ PR 的決定：
 
 每一個工作都要重跑 `npm ci`（約 1 分鐘），所以片數越多，總工作分鐘數越多。這個 repo 是公開的，Actions 分鐘數不計費。同時執行的工作數有上限（免費方案 20 個）。一次完整的 CI 用 17 個工作（`plan`、`static`、12 片、`usability`、`slop`、`image`），所以同時有兩個以上的 PR 在跑時，後面的工作會排隊。只改畫面的 PR 用 6 個。
 
-PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於上表的 job，也不是必要檢查。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
+PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於上表的 job，也不是必要檢查。審查只在加標籤 `ready-to-merge` 時執行；沒審時檢查清單的 `ai-review` 顯示略過，合併前另由檢查點閘門 S2-10 要求有審查紀錄（#1364）。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
 
 ### 映像冒煙測試
 

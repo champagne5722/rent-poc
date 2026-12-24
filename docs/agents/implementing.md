@@ -19,7 +19,7 @@
 
 | 指令 | 跑什麼 | 本機要不要跑 |
 |---|---|---|
-| `npm run verify` | 型別檢查、和這個分支的改動有關的 vitest、整組 node 測試（有任何改動就跑）、改到的 `.sh` 對應的 shell 測試、改到的檔案的 lint（`--max-warnings=0`）、被忽略檔案檢查 | 跑，時機照「回報前」一節 |
+| `npm run verify` | 型別檢查、和這個分支的改動有關的 vitest、整組 node 測試（有任何改動就跑）、改到的 `.sh` 對應的 shell 測試、改到的檔案的 lint（呼叫 `npm run lint`，有警告就失敗）、被忽略檔案檢查 | 跑，時機照「回報前」一節 |
 | `npm run verify:full` | 型別檢查、完整 vitest、完整 lint、被忽略檔案檢查 | 不要求，CI 會跑 |
 
 - 範圍由程式算，不由工人挑：`scripts/ci/verify-scope.mjs`。「改動」是這個分支相對 `origin/dev` 的共同祖先的差異，含已提交、已暫存、未暫存與未追蹤的檔。
@@ -68,12 +68,14 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 |---|---|---|
 | 完整測試 | `npm test` | 4 GB |
 | 指定檔案或目錄的測試 | `npm test -- <路徑>` | 3 GB |
-| eslint | `npm run lint -- --max-warnings=0` | 3 GB |
+| eslint | `npm run lint` | 3 GB |
 | 型別檢查 | `npm run typecheck` | 1 GB |
 | 有關的測試、型別檢查、改到的檔案的 lint 加被忽略檔案檢查 | `npm run verify` | 4 GB |
 | 完整的三項加被忽略檔案檢查 | `npm run verify:full` | 4 GB |
 | 正式建置 | `npm run build:local` | 3 GB |
 | 其他吃記憶體的命令 | `scripts/heavy.sh <標籤> <命令>` | 3 GB |
+
+lint 的標準（#1374）：有警告就失敗。這個標準只寫在 `package.json` 的 `lint` 指令（`--max-warnings=0`），CI 的 static 工作與本機的 `npm run verify` 都呼叫 `npm run lint`，不另外帶旗標。`scripts/ci/lint-standard-1374.test.mjs` 確認兩邊一致。
 
 排程的規則在 `scripts/heavy.sh` 的檔頭註解，那裡也有所有環境變數。重點如下：
 

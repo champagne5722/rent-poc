@@ -26,7 +26,6 @@ import { formatTaiwanTime } from './signature-records/view';
 import { signerRoleTitle, type ContractType } from './labels';
 import {
   buildSigningSteps,
-  signerRoleOfStatus,
   signingStepStateLabel,
   stepsShowSignerDetail,
   type SigningProgressInput,

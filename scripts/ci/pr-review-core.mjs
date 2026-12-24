@@ -311,8 +311,18 @@ export function formatUsd(n) {
 // 錯誤分類
 
 /**
+ * 從錯誤訊息取出恢復時間，只取日期與時間（例如 2027-01-01 at 00:00 UTC 取成 `2027-01-01 00:00 UTC`），其他文字不留。
+ * 取不到回傳 null。
+ */
+export function extractResumeTime(text) {
+  const m = String(text).match(/regain access on (\d{4}-\d{2}-\d{2})(?: at |T| )(\d{2}:\d{2})(?::\d{2})?(?:Z| UTC)?/i);
+  return m ? `${m[1]} ${m[2]} UTC` : null;
+}
+
+/**
  * 把 SDK 或網路的錯誤分類。決定 4：額度、帳務、驗證類錯誤與其他任何錯誤，都不讓工作變紅。
  * 回傳 { kind, reason, detail }。detail 只含狀態碼、錯誤型別與 request id，不含金鑰或完整回應。
+ * 花費上限（kind spend_limit）的 detail 另含恢復時間，只取日期與時間。
  */
 export function classifyError(err) {
   const status = typeof err?.status === 'number' ? err.status : null;
@@ -321,13 +331,23 @@ export function classifyError(err) {
   const requestId = String(err?.requestID ?? err?.request_id ?? body?.request_id ?? '').slice(0, 60);
   const message = String(err?.message ?? '');
   const creditLike = /credit balance|spend limit|billing/i.test(message) || type === 'billing_error';
+  // 用到自己設的花費上限：HTTP 400，訊息開頭是 You have reached your specified (workspace) API usage limits。
+  // 方案的每月上限：HTTP 429，error.details.error_code 是 enforced_spend_limit_reached。
+  // 官方說明：platform.claude.com/docs/en/api/rate-limits 的 Spending limits 與 Setting your own spend limit。
+  const apiMessage = String(body?.error?.message ?? body?.message ?? '');
+  const errorCode = String(body?.error?.details?.error_code ?? '');
+  const spendLimit =
+    /You have reached your specified (?:workspace )?API usage limits/i.test(`${message}\n${apiMessage}`) || errorCode === 'enforced_spend_limit_reached';
   const parts = [];
   if (status !== null) parts.push(`HTTP ${status}`);
   if (type) parts.push(`型別 ${type}`);
   if (requestId) parts.push(`request id ${requestId}`);
   if (!parts.length) parts.push(`錯誤 ${String(err?.name ?? 'Error').slice(0, 60)}`);
+  const resumeAt = spendLimit ? extractResumeTime(`${apiMessage}\n${message}`) : null;
+  if (resumeAt) parts.push(`恢復時間 ${resumeAt}`);
   const detail = redact(parts.join('，'));
 
+  if (spendLimit) return { kind: 'spend_limit', reason: errorCode === 'enforced_spend_limit_reached' ? '用到方案的每月花費上限' : '用到自己設的花費上限', detail };
   if (creditLike || status === 402) return { kind: 'credit', reason: 'API 額度用完，或帳務、花費上限有問題', detail };
   if (status === 401 || status === 403) return { kind: 'auth', reason: 'API 金鑰失效，或沒有權限', detail };
   if (status === 429) return { kind: 'rate', reason: '請求被限流，或達到花費上限', detail };
@@ -545,7 +565,7 @@ function renderFooter(meta) {
   }
   if (meta.costCapApplied) lines.push('- 花費上限限制了輸入長度。');
   if (meta.sha) lines.push(`- 審查的 commit：\`${String(meta.sha).slice(0, 12)}\`。`);
-  lines.push('', '這則留言由 CI 自動產生，每次推送會更新。標籤 `skip-ai-review` 能略過審查。');
+  lines.push('', '這則留言由 CI 自動產生。內容有改動後要重審，請移除標籤 `ready-to-merge` 再加；標籤 `skip-ai-review` 能略過審查。');
   return lines;
 }
 
@@ -582,6 +602,6 @@ export function renderSkip({ reason, detail, model, sha }) {
   lines.push('', '主控請改用子代理審查這張 PR。');
   if (model) lines.push('', `模型：\`${model}\`。`);
   if (sha) lines.push(`審查的 commit：\`${String(sha).slice(0, 12)}\`。`);
-  lines.push('', '這則留言由 CI 自動產生。下一次推送成功審查後，會更新成審查結果。');
+  lines.push('', '這則留言由 CI 自動產生。移除標籤 `ready-to-merge` 再加，審查成功後會更新成審查結果。');
   return lines.join('\n');
 }

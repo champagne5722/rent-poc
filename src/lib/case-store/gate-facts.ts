@@ -1,8 +1,8 @@
 import type { CaseFacts } from '../case-model';
 import type { OrgTx } from '../pg/with-tx';
 
-// 案件的兩件跨組織事實（#484）：共有人同意有沒有完成、前提是否生效。
-// 誰讀得到由資料庫決定（migration 0410 的函式說明），這裡不另外篩選。兩支都一次讀多件案件。
+// 案件的跨組織事實（#484）：共有人同意有沒有完成、前提是否生效，與案件的條件（是不是共有、有沒有經紀，#1378）。
+// 誰讀得到由資料庫決定（migration 0410 與 0463 的函式說明），這裡不另外篩選。每一支都一次讀多件案件。
 
 /**
  * 每一件案件的共有人同意有沒有完成。看得到案件的人都讀得到，只有布林。
@@ -31,4 +31,22 @@ export async function loadPrerequisites(tx: OrgTx, caseIds: readonly string[], t
   const out = new Map<string, CaseFacts['prerequisites']>();
   for (const r of rows) out.set(r.case_id, [...(out.get(r.case_id) ?? []), { link: r.kind, effective: r.effective }]);
   return out;
+}
+
+/** 案件的條件（#1378）：租賃單位是不是共有、是不是仲介成交。看不到案件時是 null。 */
+export interface CaseConditionFacts {
+  coOwned: boolean | null;
+  brokered: boolean | null;
+}
+
+/**
+ * 每一件案件的條件。看得到案件的人（主辦組織與有效的案件成員）讀到相同的答案，只有是或否（migration 0463）：
+ * 主辦的業者讀不到所有權部的名單，仍知道是不是共有；經紀業者讀不到前提關係，仍知道是不是仲介成交。
+ */
+export async function loadCaseConditions(tx: OrgTx, caseIds: readonly string[]): Promise<Map<string, CaseConditionFacts>> {
+  const { rows } = await tx.query<{ case_id: string; co_owned: boolean | null; brokered: boolean | null }>(
+    'SELECT c.id AS case_id, registry.case_co_owned(c.id) AS co_owned, registry.case_brokered(c.id) AS brokered FROM unnest($1::text[]) AS c(id)',
+    [caseIds],
+  );
+  return new Map(rows.map((r) => [r.case_id, { coOwned: r.co_owned, brokered: r.brokered }]));
 }
