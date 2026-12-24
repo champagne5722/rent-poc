@@ -611,6 +611,8 @@ test(MAIN_TEST, async ({ browser }) => {
     // ---- 7. 確認送簽 ----
     /** 示範站的送簽回應是點點簽沙盒額度用完。 */
     let sandboxQuota = false;
+    /** 示範站：等不到送簽的回應（讀不到時無法排除額度用完）。 */
+    let sendResponseMissing = false;
     const sendSteps: Array<[label: string, run: () => Promise<void>, options?: { shotId?: string; timeoutMs?: number }]> = [
       ['7. 文件頁按「送簽」：確認視窗', async () => {
         await visit(on(ownerPage), `/contracts/${contractId}`);
@@ -626,6 +628,7 @@ test(MAIN_TEST, async ({ browser }) => {
         if (sendResponse) {
           const res = await sendResponse;
           // 讀不到回應（產品建任務很慢而逾時）：不判定失敗，下面輪詢案件狀態看有沒有進入簽署中
+          if (!res) sendResponseMissing = true;
           if (!res) observe('7. 送簽', `${SEND_RESPONSE_TIMEOUT_MS / 1000} 秒內沒有讀到送簽的回應，改看案件有沒有進入簽署中（不重送）`);
           if (res && sandboxQuotaExhausted(res.status(), await res.text().catch(() => ''))) {
             sandboxQuota = true;
@@ -652,7 +655,9 @@ test(MAIN_TEST, async ({ browser }) => {
       const settled = () => expect.poll(() => caseState(ownerPage, caseId), { timeout: SEND_SETTLE_MS }).toBe('signing').then(() => true, () => false);
       const signing = sendFailed && !sandboxQuota ? await settled() : !sendFailed;
       if (!signing) {
-        const reason = sandboxQuota ? SANDBOX_QUOTA_NOTE : `第 7 步「${sendFailed}」沒有成功，一次執行只送簽一次，這次不重送`;
+        const reason = sandboxQuota
+          ? SANDBOX_QUOTA_NOTE
+          : `第 7 步「${sendFailed}」沒有成功，一次執行只送簽一次，這次不重送${sendResponseMissing ? `；${SEND_RESPONSE_TIMEOUT_MS / 1000} 秒內沒有看到送簽的回應，無法排除點點簽沙盒額度用完（往回算 24 小時 20 份）` : ''}`;
         for (const label of ['8. 簽署', '9. 案件頁：生效中']) b.skip(label, reason);
         return;
       }

@@ -56,7 +56,8 @@ jobs:
   walk:
     if: ${{ github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != '' }}
     runs-on: ubuntu-latest
-    # 70 分鐘：安裝約 10 分鐘；測試上限 47 分鐘（屋主自租 900 秒加簽署那一步 32 分鐘，scripts/ci/demo-walkthrough-core.mjs 的 selfRentalTimeoutMs）；
+    # 70 分鐘：安裝約 10 分鐘；測試上限約 54 分鐘（屋主自租 900 秒、簽署那一步 32 分鐘、送簽那一步 5 分鐘、送簽失敗後輪詢 90 秒，
+    # scripts/ci/demo-walkthrough-core.mjs 的 selfRentalTimeoutMs）；
     # 結束前的收拾自己限 120 秒（CLEANUP_TIMEOUT_MS：Playwright 在測試逾時後給 afterEach 的時間和測試上限一樣長，所以另外限）；彙整 60 秒。
     # 由 scripts/ci/workflows-demo-walkthrough.test.mjs 檢查
     timeout-minutes: 70

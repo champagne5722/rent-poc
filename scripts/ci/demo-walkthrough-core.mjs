@@ -74,9 +74,12 @@ export const DEMO_SIGN_STEP_TIMEOUT_MS = DEMO_SIGN_TIMEOUT_MS + 2 * 60_000;
 /** 屋主自租走查的測試上限（本機）。self-rental.walk.ts 寫成字面值，workflows-walkthrough.test.mjs 加總用。 */
 export const SELF_RENTAL_BASE_TIMEOUT_MS = 900_000;
 
-/** 屋主自租走查的測試上限：示範站多加簽署那一步的上限，步驟上限不會大於測試上限。 */
+/**
+ * 屋主自租走查的測試上限：示範站多加簽署那一步的上限，以及送簽那一步（SEND_STEP_TIMEOUT_MS）與失敗後輪詢案件狀態（SEND_SETTLE_MS），
+ * 步驟上限不會大於測試上限。本機照舊 900 秒。
+ */
 export function selfRentalTimeoutMs(targetName) {
-  return targetName === 'demo' ? SELF_RENTAL_BASE_TIMEOUT_MS + DEMO_SIGN_STEP_TIMEOUT_MS : SELF_RENTAL_BASE_TIMEOUT_MS;
+  return targetName === 'demo' ? SELF_RENTAL_BASE_TIMEOUT_MS + DEMO_SIGN_STEP_TIMEOUT_MS + SEND_STEP_TIMEOUT_MS + SEND_SETTLE_MS : SELF_RENTAL_BASE_TIMEOUT_MS;
 }
 
 /** 示範站的平台營運者：示範資料的審核部帳號（src/lib/demo-seed/mock-data/organizations.ts），登入走 /demo/otp。本機用 BASELINE_OPERATOR_EMAIL。 */
@@ -85,19 +88,19 @@ export const DEMO_OPERATOR_EMAIL = 'ops.reviewer@example.com';
 /**
  * 結束前收拾（下架自己的刊登）的上限。Playwright 1.65 在測試逾時後，afterEach 與 fixture 的收尾共用一段時間，
  * 長度是專案上限與這個測試上限較大的那個（node_modules/playwright/lib/worker/workerProcessEntry.js 的 afterHooksSlot），
- * 示範站是 47 分鐘，太長。所以收拾自己限 2 分鐘，workflow 的 timeout-minutes 才算得準。
+ * 示範站約 54 分鐘，太長。所以收拾自己限 2 分鐘，workflow 的 timeout-minutes 才算得準。
  */
 export const CLEANUP_TIMEOUT_MS = 120_000;
 
 /**
  * 示範站第 7 步送簽的時間。產品送簽時同步建立點點簽的任務，可能很慢：
  * - 等送簽回應最多 SEND_RESPONSE_TIMEOUT_MS；讀不到或逾時時，再輪詢案件狀態 SEND_SETTLE_MS，看有沒有進入簽署中。
- * - 這一步的上限 SEND_STEP_TIMEOUT_MS 容得下兩段加上按鈕與畫面檢查，所以不會在送簽還在跑時先逾時、誤判沒送出。
+ * - 這一步的上限 SEND_STEP_TIMEOUT_MS 容得下兩段，加上確認視窗消失與送簽提示各 30 秒、按鈕與截圖 30 秒，所以不會在送簽還在跑時先逾時、誤判沒送出。
  * 不論結果都不重送：一次執行最多送簽一次。
  */
 export const SEND_RESPONSE_TIMEOUT_MS = 90_000;
 export const SEND_SETTLE_MS = 90_000;
-export const SEND_STEP_TIMEOUT_MS = 240_000;
+export const SEND_STEP_TIMEOUT_MS = 300_000;
 
 /** 審核台待核對清單的上限：最多 200 筆，舊的在前（src/lib/practice-entities/desk.ts 的 review_queue）。畫面沒有搜尋或篩選。 */
 export const DESK_QUEUE_LIMIT = 200;

@@ -266,8 +266,12 @@ test('第 7 步送簽：步驟有自己的上限，等送簽回應的時間比�
   const { SEND_RESPONSE_TIMEOUT_MS, SEND_SETTLE_MS, SEND_STEP_TIMEOUT_MS } = await import('./demo-walkthrough-core.mjs');
   assert.ok(SEND_RESPONSE_TIMEOUT_MS < SEND_STEP_TIMEOUT_MS, '等回應先到期');
   assert.ok(SEND_SETTLE_MS >= 60_000 && SEND_SETTLE_MS <= 90_000);
-  assert.ok(SEND_STEP_TIMEOUT_MS >= SEND_RESPONSE_TIMEOUT_MS + SEND_SETTLE_MS, '步驟上限容得下等回應加輪詢');
+  // 步驟內依序：等回應、輪詢案件狀態、確認視窗消失 30 秒、送簽提示 30 秒，再留 30 秒給按鈕與截圖
+  assert.ok(SEND_STEP_TIMEOUT_MS >= SEND_RESPONSE_TIMEOUT_MS + SEND_SETTLE_MS + 30_000 + 30_000 + 30_000, '步驟上限容得下步驟內每一段等待的加總');
+  const { selfRentalTimeoutMs, SELF_RENTAL_BASE_TIMEOUT_MS, DEMO_SIGN_STEP_TIMEOUT_MS } = await import('./demo-walkthrough-core.mjs');
+  assert.ok(selfRentalTimeoutMs('demo') >= SELF_RENTAL_BASE_TIMEOUT_MS + DEMO_SIGN_STEP_TIMEOUT_MS + SEND_STEP_TIMEOUT_MS + SEND_SETTLE_MS, '測試上限要算進送簽步驟與失敗後的輪詢');
   const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /sendResponseMissing/, '沒看到送簽回應時，摘要寫明無法排除額度用完');
   assert.match(walk, /timeout: SEND_RESPONSE_TIMEOUT_MS/);
   assert.match(walk, /timeoutMs: SEND_STEP_TIMEOUT_MS/);
   // 送簽送出之後，和步驟失敗後的判定，都先輪詢案件狀態 SEND_SETTLE_MS；本機照舊 60 秒
