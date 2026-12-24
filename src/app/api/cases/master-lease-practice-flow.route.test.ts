@@ -1,0 +1,434 @@
+import fs from 'node:fs';
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadAssetList } from '@/lib/asset-list/live-load';
+import type { PropertyAssetRow } from '@/lib/asset-list/row';
+import { DATA_DIR } from '@/lib/db';
+import { INQUIRY_NOTICE_VERSION } from '@/lib/inquiries/notice';
+import { setMailer } from '@/lib/mailer';
+import { createMockMailer } from '@/lib/mailer/mock-mailer';
+import { FILLED_MASTER_ANNEXES } from '@/lib/master-lease-annex/filled.fixture';
+import { actAsAccount, establishProperty, json, jsonRequest, loginNow, ownerAccount, sampleDraft, setupPracticeKit, verifiedPractice, type Account, type OwnerAccount, type PracticeKit } from '@/lib/mandate-requests/test-kit';
+import { withTx } from '@/lib/pg/database';
+import { actAsContext } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import { POST as postContract } from '../contracts/route';
+import { PUT as putContract } from '../contracts/[id]/route';
+import { GET as getPractitioners, PUT as putPractitioners } from '../contracts/[id]/practitioners/route';
+import { POST as postReviewDelivery } from '../contracts/[id]/review-delivery/route';
+import { checkThenSend } from '../contracts/send-check-test-kit';
+import { GET as listInquiries } from '../inquiries/route';
+import { POST as publishListing } from '../listings/[id]/publish/route';
+import { POST as postCreateRequest } from '../mandate-requests/route';
+import { POST as postClaim } from '../mandate-requests/link/[code]/claim/route';
+import { POST as postAccept } from '../mandate-requests/[id]/accept/route';
+import { postSubmit } from '../mandate-requests/submit-test-kit';
+import { POST as advanceContract } from '../mock/advance/route';
+import { GET as getCaseHistory } from '../properties/[id]/case-history/route';
+import { GET as getListing, POST as postListing } from '../properties/[id]/listing/route';
+import { GET as getPropertiesRoute, POST as postProperty } from '../properties/route';
+import { POST as submitInquiry } from '../rent/listings/[id]/inquiries/route';
+import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
+import { POST as advanceDocument } from './[id]/documents/[documentId]/advance/route';
+import { GET as listInspections, POST as postInspection } from './[id]/inspections/route';
+import { PATCH as patchInspection } from './[id]/inspections/[inspectionId]/route';
+import { POST as postExternalCompletion } from './[id]/inspections/[inspectionId]/external-completion/route';
+import { POST as postOnSiteConfirm } from './[id]/inspections/[inspectionId]/on-site-confirm/route';
+import { POST as submitInspection } from './[id]/inspections/[inspectionId]/submit/route';
+import { POST as postMoveOut } from './[id]/move-out/route';
+import { POST as cancelMoveOut } from './[id]/move-out/cancel/route';
+import { GET as getCase } from './[id]/route';
+import { POST as postSettlement } from './[id]/settlement/route';
+import { GET as consentDelivery } from './[id]/sublease-consent-delivery/route';
+import { POST as issueConsentLink } from './[id]/sublease-consent-delivery/link/route';
+import { GET as lessorNotice } from './[id]/sublease-owner-notice/route';
+
+// 包租給業者的整條商業邏輯（#1456，上層 #1234，地圖 #845）。使用者 2026-12-24：「你只要先让后端确保商业逻辑是通了就好」。
+// 九步照票 #1456，每一步都經過正式的 route handler（業者、屋主、次承租人各用自己的身分），對回應下斷言，不直接改資料表的狀態。
+// 資料準備走既有的測試工具：登入、建組織、業別核對（mandate-requests/test-kit.ts）、物件核對（establishProperty 走謄本與營運者判定）、
+// 管理人員的證書與任職（直接寫 registry，同 mandate-requests-decisions.route.test.ts 的 seedManager）。簽署走模擬（POST /api/mock/advance 與文件的 advance）。
+// 讓租約結束不改時間：轉租與包租都用「提前終止」，終止日是今天（伺服器照常檢查在租期內）。轉租的交付契約全文日期填 4 天前（審閱期滿 3 日才能線上送簽）。
+// 已知走不通的地方照實標成 it.fails 並寫票號：從詢問擬約對包租業者失敗（#1454）；包租取消退租後轉租同意不恢復（#1455，另一題）。
+// 步驟之間共用狀態，所以同一個 describe 依序執行；前一步失敗時後面的步驟跟著失敗，第一個失敗的就是走不通的那一步。
+
+vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext }));
+vi.mock('@/lib/db', async (importOriginal) => {
+  const os = await import('node:os');
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'master-lease-flow-')) };
+});
+let pk: PracticeKit;
+vi.mock('@/lib/file-store', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/file-store')>()), getFileStore: () => pk.store }));
+
+beforeAll(async () => {
+  vi.stubEnv('PRACTICE_REGISTRY', 'live');
+  setMailer(createMockMailer());
+  pk = await setupPracticeKit();
+}, 60_000);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await pk.close();
+  fs.rmSync(DATA_DIR, { recursive: true, force: true });
+});
+
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const inspectionCtx = (id: string, inspectionId: string) => ({ params: Promise.resolve({ id, inspectionId }) });
+const req = (method: string, body?: unknown, url = '/x') => jsonRequest(url, method, body);
+/** 臺北日期（YYYY-MM-DD），今天加上 days 天。 */
+const taipeiDate = (days = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(Date.now() + days * 86_400_000));
+const ADDRESS = '台北市大安區和平東路二段 168 號 6 樓';
+const TENANT = { name: '李小姐', email: 'sub-tenant@example.com', phone: '0912-345-678' };
+const box = { page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
+
+/** 業者的租賃住宅管理人員：證書與任職直接寫 registry（同 mandate-requests-decisions.route.test.ts 的 seedManager）。回傳任職編號。 */
+async function seedManager(account: Account): Promise<string> {
+  const party = newUlid();
+  const practitioner = newUlid();
+  const employment = newUlid();
+  const serial = String(300000 + Math.floor(Math.random() * 600000));
+  const key = `rental_housing_manager:112:內授營:${serial}`;
+  await pk.kit.asOwner(async (db) => {
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '林管理')`, [party, `mgr-${serial}@example.com`]);
+    await db.query(
+      `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
+       VALUES ($1, $2, 'rental_housing_manager', '112', '內授營', $3, $4, '2024-03-01', '2036-03-01', 'verified')`,
+      [practitioner, party, serial, key],
+    );
+    await db.query(
+      `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on)
+       VALUES ($1, $2, $3, 'rental_housing_manager', (SELECT id FROM registry.practice_entities WHERE org_id = $4), 'verified', '2026-01-01')`,
+      [employment, practitioner, key, account.orgId],
+    );
+  });
+  return employment;
+}
+
+/** 合約的執業人員席位都指派第一位可選的人（PUT /api/contracts/[id]/practitioners）。回傳席位編號。 */
+async function assignAll(contractId: string): Promise<string> {
+  const { options } = (await json(await getPractitioners(req('GET'), ctx(contractId)))).data;
+  const seat = options.seats[0];
+  const entity = seat.entities.find((e: { practitioners: unknown[]; partySigners: unknown[] }) => e.practitioners.length > 0 && e.partySigners.length > 0);
+  expect(entity, JSON.stringify(options).slice(0, 400)).toBeTruthy();
+  const res = await putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners[0].id, partySignerId: entity.partySigners[0].id }] }), ctx(contractId));
+  expect(res.status, await res.clone().text()).toBe(200);
+  return seat.ruleId as string;
+}
+
+async function sendOk(contractId: string): Promise<void> {
+  const { res } = await checkThenSend(contractId, 'online');
+  expect(res.status, await res.clone().text()).toBe(200);
+}
+
+const caseOf = async (caseId: string) => (await json(await getCase(req('GET'), ctx(caseId)))).data;
+const stateOf = async (caseId: string) => (await caseOf(caseId)).case.state as string;
+const mock = (contractId: string, event: 'signed' | 'completed') => advanceContract(req('POST', { contract_id: contractId, event }));
+
+/** 案件的某一份簽署文件（附件二）簽到完成：每打一次 advance 簽一位（同 e2e/walkthrough/target.ts 的 completeDocument）。 */
+async function completeDocument(caseId: string, type: string): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    const doc = ((await caseOf(caseId)).documents as Array<{ type: string; id: string | null; status: string | null }>).find((d) => d.type === type);
+    expect(doc?.id, `${type} 已送簽`).toBeTruthy();
+    if (doc!.status === 'completed') return;
+    expect((await advanceDocument(req('POST', { event: 'signed' }), { params: Promise.resolve({ id: caseId, documentId: doc!.id! }) })).status).toBe(200);
+  }
+  throw new Error(`${type} 簽了 6 次仍沒有完成`);
+}
+
+/** 點交：建立、填日期度數與每一列設備、送出。回傳點交編號。 */
+async function submittedInspection(caseId: string, kind: 'move_in' | 'move_out', meter: number): Promise<string> {
+  const created = await postInspection(req('POST', { kind }), ctx(caseId));
+  expect(created.status, await created.clone().text()).toBe(201);
+  const view = (await json(created)).data as { record: { id: string; rows: Array<{ rowNo: number }> } };
+  const id = view.record.id;
+  const patched = await patchInspection(
+    req('PATCH', { inspectedOn: taipeiDate(0), meters: { electricity: meter, gas: meter }, rows: view.record.rows.map((r) => ({ rowNo: r.rowNo, condition: '正常' })) }),
+    inspectionCtx(caseId, id),
+  );
+  expect(patched.status, await patched.clone().text()).toBe(200);
+  const submitted = await submitInspection(req('POST'), inspectionCtx(caseId, id));
+  expect(submitted.status, await submitted.clone().text()).toBe(200);
+  expect((await json(submitted)).data.record.state).toBe('pending_lessee_confirmation');
+  return id;
+}
+
+const inspectionState = async (caseId: string, id: string) =>
+  ((await json(await listInspections(req('GET'), ctx(caseId)))).data as Array<{ record: { id: string; state: string } }>).find((v) => v.record.id === id)?.record.state;
+
+/** 轉租同意（出租權源）的狀態：讀業者組織的 org.leasing_authorities，只讀不寫。 */
+const subleaseConsentAuthority = (orgId: string, caseId: string) =>
+  withTx({ kind: 'org', orgId }, async (tx) =>
+    (await tx.query<{ status: string; lapse_reason: string | null }>(`SELECT status, lapse_reason FROM org.leasing_authorities WHERE kind = 'sublease_consent' AND source_case_id = $1`, [caseId])).rows,
+  );
+
+interface World {
+  practice: Account;
+  owner: OwnerAccount;
+  manager: string;
+  ownerPropertyId: string;
+  ownerUnitId: string;
+  requestId: string;
+  practicePropertyId: string;
+  masterContractId: string;
+  masterCaseId: string;
+}
+
+/** 第 1 步：業者產生住宅包租申請連結，屋主綁定、同意送出者資料告知、選租賃單位送出，業者接受並指派管理人員。 */
+async function acceptedMasterLeaseRequest(tag: string): Promise<Omit<World, 'masterContractId' | 'masterCaseId'>> {
+  const practice = await verifiedPractice(pk, `practice-${tag}@example.com`);
+  const manager = await seedManager(practice);
+  const owner = await ownerAccount(pk, `owner-${tag}@example.com`, '王大明');
+  actAsAccount(owner, 'owner');
+  const registered = await postProperty(req('POST', sampleDraft({ name: `包租物件 ${tag}`, address: ADDRESS }), '/api/properties'));
+  expect(registered.status).toBe(201);
+  const ownerPropertyId = (await json(registered)).data.id as string;
+  await establishProperty(pk, owner, ownerPropertyId);
+
+  actAsAccount(practice, 'practice');
+  const created = await postCreateRequest(req('POST', { kind: 'master_lease' }, '/api/mandate-requests'));
+  expect(created.status).toBe(201);
+  const { id: requestId, link_path } = (await json(created)).data as { id: string; link_path: string };
+
+  actAsAccount(owner, 'owner');
+  const claim = await postClaim(jsonRequest('/x', 'POST', {}, { cookie: `${(await import('@/lib/auth/config')).SESSION_COOKIE}=${owner.token}` }), { params: Promise.resolve({ code: link_path.replace('/request/', '') }) });
+  expect(claim.status).toBe(200);
+  const units = (await json(await getPropertiesRoute(new NextRequest('http://localhost/api/properties')))).data as Array<{ id: string; rental_unit_id: string }>;
+  const ownerUnitId = units.find((p) => p.id === ownerPropertyId)!.rental_unit_id;
+  const submitted = await postSubmit(req('POST', { unit_ids: [ownerUnitId] }), ctx(requestId));
+  expect(submitted.status, await submitted.clone().text()).toBe(200);
+
+  actAsAccount(practice, 'practice');
+  const accepted = await postAccept(req('POST', { manager_employment_id: manager }), ctx(requestId));
+  expect(accepted.status, await accepted.clone().text()).toBe(200);
+  const mine = (await json(await getPropertiesRoute(new NextRequest('http://localhost/api/properties')))).data as Array<{ id: string; source: { request_id: string } | null }>;
+  const practicePropertyId = mine.find((p) => p.source?.request_id === requestId)?.id ?? '';
+  expect(practicePropertyId, '業者接受後有來源是這份申請的物件').not.toBe('');
+  return { practice, owner, manager, ownerPropertyId, ownerUnitId, requestId, practicePropertyId };
+}
+
+/** 第 2 步：從申請建立包租案件、填契約書與附件、指派、送簽，契約書與附件二模擬簽署完成。回傳生效中的包租案件。 */
+async function activeMasterLease(base: Omit<World, 'masterContractId' | 'masterCaseId'>): Promise<World> {
+  actAsAccount(base.practice, 'practice');
+  const created = await postContract(req('POST', { property_id: base.practicePropertyId, case_kind: 'master_lease', request_id: base.requestId }));
+  expect(created.status, await created.clone().text()).toBe(201);
+  const { id: masterContractId, case_id: masterCaseId } = (await json(created)).data as { id: string; case_id: string };
+  const slot = await assignAll(masterContractId);
+  const put = await putContract(
+    req('PUT', {
+      fields: { startDate: taipeiDate(0), endDate: taipeiDate(3 * 365), rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES },
+      signing_method: 'online',
+      signature_fields: [{ id: 'a', signer: 'party_a', ...box }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }, { id: 'p', signer: 'practitioner', slot, ...box, y: 0.5 }],
+    }),
+    ctx(masterContractId),
+  );
+  expect(put.status, await put.clone().text()).toBe(200);
+  await sendOk(masterContractId);
+  expect(await stateOf(masterCaseId)).toBe('signing');
+  expect((await mock(masterContractId, 'completed')).status).toBe(200);
+  // 契約書完成、附件二還沒簽：案件仍在簽署中
+  expect(await stateOf(masterCaseId)).toBe('signing');
+  await completeDocument(masterCaseId, 'sublease_consent');
+  expect(await stateOf(masterCaseId)).toBe('active');
+  return { ...base, masterContractId, masterCaseId };
+}
+
+/** 轉租草稿：建立、填次承租人與租期、指派、簽名框、交付日（4 天前）。回傳合約與案件。 */
+async function subleaseDraft(w: World): Promise<{ contractId: string; caseId: string }> {
+  actAsAccount(w.practice, 'practice');
+  const created = await postContract(req('POST', { property_id: w.practicePropertyId, case_kind: 'sublease' }));
+  expect(created.status, await created.clone().text()).toBe(201);
+  const { id: contractId, case_id: caseId } = (await json(created)).data as { id: string; case_id: string };
+  const slot = await assignAll(contractId);
+  const put = await putContract(
+    req('PUT', {
+      fields: { tenantName: TENANT.name, tenantEmail: TENANT.email, startDate: taipeiDate(0), endDate: taipeiDate(365), rent: 20000, deposit: 40000, payDay: 5, terms: { scope: 'whole', partyB: { mailingAddress: '台北市士林區某路 3 號' } } },
+      signing_method: 'online',
+      signature_fields: [{ id: 'a', signer: 'party_a', ...box }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }, { id: 'p', signer: 'practitioner', slot, ...box, y: 0.5 }],
+    }),
+    ctx(contractId),
+  );
+  expect(put.status, await put.clone().text()).toBe(200);
+  const review = await postReviewDelivery(req('POST', { delivered_on: taipeiDate(-4) }), ctx(contractId));
+  expect(review.status, await review.clone().text()).toBe(200);
+  return { contractId, caseId };
+}
+
+const assetRowOf = async (account: { orgId: string; partyId: string; userId: string }, kind: 'owner' | 'practice', propertyId: string) => {
+  actAsAccount(account, kind);
+  const load = await loadAssetList();
+  expect(load.kind).toBe('ok');
+  return (load.kind === 'ok' ? load.rows : []).find((r) => r.id === propertyId) as PropertyAssetRow | undefined;
+};
+
+/** 提前終止、終止日今天的發起退租本文。包租要說明是不是屋主提前終止。 */
+const earlyTermination = (reason: string, masterLease: boolean) => ({ endReason: 'early_termination', terminationDate: taipeiDate(0), reason, ...(masterLease ? { terminatedByLessor: false } : {}) });
+
+describe('包租給業者：從屋主同意申請到轉租與包租結案（#1456）', () => {
+  let w: World;
+  let listingId = '';
+  let sub: { contractId: string; caseId: string };
+  let tenant: { partyId: string; userId: string };
+  const asPractice = () => actAsAccount(w.practice, 'practice');
+
+  it('1. 業者產生住宅包租申請，屋主選租賃單位並送出，業者接受並指派管理人員', async () => {
+    const base = await acceptedMasterLeaseRequest('main');
+    w = { ...base, masterContractId: '', masterCaseId: '' };
+  }, 120_000);
+
+  it('2. 從申請建立包租案件、填契約、送簽；契約書與附件二完成後生效，轉租同意有效', async () => {
+    w = await activeMasterLease(w);
+    expect(await subleaseConsentAuthority(w.practice.orgId, w.masterCaseId)).toEqual([{ status: 'verified', lapse_reason: null }]);
+  }, 120_000);
+
+  it('3. 業者與屋主各自讀到這間房子的租賃單位是「出租中」，案件是包租', async () => {
+    for (const [account, kind, propertyId] of [[w.practice, 'practice', w.practicePropertyId], [w.owner, 'owner', w.ownerPropertyId]] as const) {
+      const row = await assetRowOf(account, kind, propertyId);
+      expect(row, `${kind} 的資產列表有這間`).toBeTruthy();
+      expect(row!.units.map((u) => u.flow), kind).toEqual(['renting']);
+      expect(row!.currentFlow, kind).toContain('包租');
+    }
+  });
+
+  it('4. 業者建立並發布刊登；房客在前台送出詢問，業者的詢問列表有這筆', async () => {
+    asPractice();
+    const created = await postListing(req('POST', { title: '大安區包租轉租套房', rent: 20000, deposit: 40000, marked_lat: 25.0262, marked_lng: 121.5435 }), ctx(w.practicePropertyId));
+    expect(created.status, await created.clone().text()).toBe(201);
+    listingId = (await json(created)).data.id;
+    const published = await publishListing(req('POST'), ctx(listingId));
+    expect(published.status, await published.clone().text()).toBe(200);
+    const sent = await submitInquiry(req('POST', { ...TENANT, viewing_note: '平日晚上', message: '想約看屋', consent: true, notice_version: INQUIRY_NOTICE_VERSION }), ctx(listingId));
+    expect(sent.status, await sent.clone().text()).toBe(201);
+    asPractice();
+    const rows = (await json(await listInquiries())).data as Array<{ listing_id: string; name: string }>;
+    expect(rows).toEqual([expect.objectContaining({ listing_id: listingId, name: TENANT.name })]);
+  });
+
+  // #1454：從詢問擬約固定建租賃（代管）案件，包租業者沒有委託管理案件，一定被擋。轉租改從物件建立（下一題）
+  it.fails('5a. 業者用這筆詢問擬約（#1454：包租業者預期失敗）', async () => {
+    asPractice();
+    const inquiryId = ((await json(await listInquiries())).data as Array<{ id: string }>)[0].id;
+    const res = await postContract(req('POST', { property_id: w.practicePropertyId, case_kind: 'lease', inquiry_id: inquiryId }));
+    expect(res.status, await res.clone().text()).toBe(201);
+  });
+
+  it('5. 建立轉租案件、送簽（刊登自動下架）、轉租同意確認書交付次承租人、簽署後生效，通知出租人', async () => {
+    sub = await subleaseDraft(w);
+    await sendOk(sub.contractId);
+    expect(await stateOf(sub.caseId)).toBe('signing');
+    // 轉租送簽時，這個租賃單位的刊登自動下架
+    expect((await json(await getListing(req('GET'), ctx(w.practicePropertyId)))).data).toMatchObject({ id: listingId, status: 'unlisted' });
+    // 附件二交付：每位承租人一列；取得下載連結後狀態跟著改
+    const delivery = (await json(await consentDelivery(req('GET'), ctx(sub.caseId)))).data;
+    expect(delivery).toMatchObject({ applicable: true, recipients: [expect.objectContaining({ relation: 'lessee', name: TENANT.name })] });
+    const issued = await issueConsentLink(req('POST', { recipient_party_id: delivery.recipients[0].partyId }), ctx(sub.caseId));
+    expect(issued.status, await issued.clone().text()).toBe(201);
+    expect((await json(issued)).data.link_path).toMatch(/\/sublease-consent\//);
+    tenant = { partyId: delivery.recipients[0].partyId, userId: '' };
+    // 業者與次承租人簽完：轉租生效，通知出租人那一區適用
+    expect((await mock(sub.contractId, 'completed')).status).toBe(200);
+    expect(await stateOf(sub.caseId)).toBe('active');
+    const notice = (await json(await lessorNotice(req('GET'), ctx(sub.caseId)))).data;
+    expect(notice).toMatchObject({ applicable: true, hasOwner: true });
+    expect(notice.notices.length).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('6. 轉租的入住點交：業者送出，次承租人用自己的帳號確認', async () => {
+    asPractice();
+    const id = await submittedInspection(sub.caseId, 'move_in', 100);
+    // 次承租人用 email 驗證碼登入（送簽時已是案件成員），在承租人端確認
+    await loginNow(pk, TENANT.email);
+    const users = await pk.registry<{ id: string; party_id: string }>(`SELECT u.id, u.party_id FROM control.users u JOIN control.parties p ON p.id = u.party_id WHERE p.email = $1`, [TENANT.email]);
+    expect(users.map((u) => u.party_id), '登入的帳號就是案件上的次承租人').toEqual([tenant.partyId]);
+    tenant.userId = users[0].id;
+    actAsContext({ kind: 'party', userId: tenant.userId, partyId: tenant.partyId, requestId: 't' });
+    const confirmed = await tenantConfirm(req('POST'), inspectionCtx(sub.caseId, id));
+    expect(confirmed.status, await confirmed.clone().text()).toBe(200);
+    expect((await json(confirmed)).data.completed).toBe(true);
+    asPractice();
+    expect(await inspectionState(sub.caseId, id)).toBe('confirmed');
+  }, 120_000);
+
+  it('7. 轉租結束：提前終止發起退租、退租點交與次承租人確認、點交證明（系統外完成）、結算、結案', async () => {
+    asPractice();
+    const started = await postMoveOut(req('POST', earlyTermination('次承租人提前退租', false)), ctx(sub.caseId));
+    expect(started.status, await started.clone().text()).toBe(200);
+    expect(await stateOf(sub.caseId)).toBe('move_out');
+    const id = await submittedInspection(sub.caseId, 'move_out', 200);
+    actAsContext({ kind: 'party', userId: tenant.userId, partyId: tenant.partyId, requestId: 't' });
+    const confirmed = await tenantConfirm(req('POST'), inspectionCtx(sub.caseId, id));
+    expect(confirmed.status, await confirmed.clone().text()).toBe(200);
+    // 轉租要等點交證明：承租人確認後案件仍在退租中
+    expect((await json(confirmed)).data.caseAdvanced).toBe(false);
+    asPractice();
+    expect(await stateOf(sub.caseId)).toBe('move_out');
+    const external = await postExternalCompletion(req('POST', { completedOn: taipeiDate(0), note: '點交證明已在系統外由雙方簽章' }), inspectionCtx(sub.caseId, id));
+    expect(external.status, await external.clone().text()).toBe(201);
+    expect(await stateOf(sub.caseId)).toBe('settling');
+    const settled = await postSettlement(req('POST', { settledOn: taipeiDate(0), note: '系統外結算，押金已結清', unsettledReason: '押金未實際收付' }), ctx(sub.caseId));
+    expect(settled.status, await settled.clone().text()).toBe(201);
+    expect(await stateOf(sub.caseId)).toBe('closed');
+  }, 120_000);
+
+  it('8. 包租結束：業者提前終止發起退租、退租點交、記錄承租人（業者）的現場確認、點交證明、結算、結案', async () => {
+    asPractice();
+    const started = await postMoveOut(req('POST', earlyTermination('包租業者與屋主合意提前結束', true)), ctx(w.masterCaseId));
+    expect(started.status, await started.clone().text()).toBe(200);
+    expect((await json(started)).data).toEqual({ state: 'move_out', subleaseNotice: null });
+    // 包租離開生效中：轉租同意改成失效
+    expect(await subleaseConsentAuthority(w.practice.orgId, w.masterCaseId)).toEqual([{ status: 'lapsed', lapse_reason: 'case_ended' }]);
+    const id = await submittedInspection(w.masterCaseId, 'move_out', 300);
+    const onSite = await postOnSiteConfirm(req('POST', {}), inspectionCtx(w.masterCaseId, id));
+    expect(onSite.status, await onSite.clone().text()).toBe(200);
+    expect((await json(onSite)).data).toMatchObject({ completed: true, caseAdvanced: false });
+    expect(await stateOf(w.masterCaseId)).toBe('move_out');
+    const external = await postExternalCompletion(req('POST', { completedOn: taipeiDate(0), note: '點交證明已在系統外由雙方簽章' }), inspectionCtx(w.masterCaseId, id));
+    expect(external.status, await external.clone().text()).toBe(201);
+    const settled = await postSettlement(req('POST', { settledOn: taipeiDate(0), note: '系統外結算，押金已結清', unsettledReason: '押金未實際收付' }), ctx(w.masterCaseId));
+    expect(settled.status, await settled.clone().text()).toBe(201);
+    expect(await stateOf(w.masterCaseId)).toBe('closed');
+  }, 120_000);
+
+  it('9. 結束之後：刊登仍是下架、轉租同意失效、不能再建新的轉租、屋主的出租履歷有這次包租的期間與結束原因', async () => {
+    asPractice();
+    expect(await subleaseConsentAuthority(w.practice.orgId, w.masterCaseId)).toEqual([{ status: 'lapsed', lapse_reason: 'case_ended' }]);
+    const again = await postContract(req('POST', { property_id: w.practicePropertyId, case_kind: 'sublease' }));
+    expect(again.ok, `包租結案後建立轉租被擋下：${again.status} ${await again.clone().text()}`).toBe(false);
+    // 實走（CI run 51617293642）看到包租結案後業者讀不到這間房子：照實記下，讀得到時刊登必須是下架
+    const listing = await getListing(req('GET'), ctx(w.practicePropertyId));
+    if (listing.status === 200) expect((await json(listing)).data).toMatchObject({ id: listingId, status: 'unlisted' });
+    else expect(listing.status).toBe(404);
+    const practiceRow = await assetRowOf(w.practice, 'practice', w.practicePropertyId);
+    expect(practiceRow?.actions.map((a) => a.kind) ?? [], '業者的資產沒有建立轉租的入口').not.toContain('sublease');
+
+    actAsAccount(w.owner, 'owner');
+    const history = await getCaseHistory(req('GET'), ctx(w.ownerPropertyId));
+    expect(history.status, await history.clone().text()).toBe(200);
+    const text = JSON.stringify((await json(history)).data);
+    expect(text).toContain('master_lease');
+    expect(text).toContain('early_termination');
+    expect(text).toContain(taipeiDate(0));
+    const ownerRow = await assetRowOf(w.owner, 'owner', w.ownerPropertyId);
+    expect(ownerRow!.units.map((u) => u.flow)).toEqual(['idle']);
+  }, 120_000);
+});
+
+describe('包租取消退租之後（#1455）', () => {
+  let w: World;
+  let sub: { contractId: string; caseId: string };
+
+  it('包租發起退租再取消，回到生效中；轉租草稿建得出來', async () => {
+    w = await activeMasterLease(await acceptedMasterLeaseRequest('cancel'));
+    actAsAccount(w.practice, 'practice');
+    expect((await postMoveOut(req('POST', { endReason: 'expiry' }), ctx(w.masterCaseId))).status).toBe(200);
+    expect((await cancelMoveOut(req('POST'), ctx(w.masterCaseId))).status).toBe(200);
+    expect(await stateOf(w.masterCaseId)).toBe('active');
+    sub = await subleaseDraft(w);
+  }, 180_000);
+
+  // #1455：包租離開生效中時轉租同意改成失效，取消退租回到生效中後不恢復，新的轉租送簽被擋下。修好後把 it.fails 改成 it
+  it.fails('取消退租後，新的轉租能送簽（#1455：現在被擋下）', async () => {
+    actAsAccount(w.practice, 'practice');
+    const { res } = await checkThenSend(sub.contractId, 'online');
+    expect(res.status, await res.clone().text()).toBe(200);
+  });
+});
