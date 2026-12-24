@@ -269,7 +269,7 @@ export function measureDetail(m) {
 /**
  * 開一頁（網址不帶 theme，靠 cookie），逐條判定並量測。不通過時丟出所有原因；通過時回傳 { detail }，寫進步驟摘要。
  * @param {Page} page
- * @param {PageSpec} spec
+ * @param {string} spec
  * @param {{ expected?: Expected }} [options]
  * @returns {Promise<{ detail: string }>}
  */
