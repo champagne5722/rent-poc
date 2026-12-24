@@ -175,21 +175,22 @@ const TARGETS: Target[] = [
   // 外框是官方的 sidebar-07，不是後台外框的浮起工作區卡片，所以不量後台外框的卡片邊距與捲軸寬度（workspace 模式）；在下面的 officialShellViolations 量官方外框的各元素尺寸，以及 official 模式的捲動結構（視窗不捲動、單一捲動區、頁首不動，e2e/helpers/frame.ts）（OFFICIAL），官方外框的尺寸另在 case-list-official.e2e.ts 以 1280 與 1440 寬量
   { name: '新版案件列表', path: '/cases', ...OFFICIAL },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
-  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
+  // 案件詳情換成官方外觀（#1394）：和案件列表一樣量官方外框（OFFICIAL），不量後台外框；下面四筆案件詳情同上
+  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...OFFICIAL, waitForText: /和平東路二段 100 號 3 樓/ },
   // 共有人同意區（#1052）：用測試建立的共有物件。個資告知記在當事人上，別的測試可能已同意過，所以告知前要先退回再量。依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
   // 業者主辦與送簽後的樣子沒有量：沒有互動元件，結構與下面這三個狀態共用同一組元素
-  { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...BACKOFFICE, prepare: (p, s) => resetCoOwnerNotice(p, s.coOwnedContractId), waitForButton: '不同意' },
+  { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...OFFICIAL, prepare: (p, s) => resetCoOwnerNotice(p, s.coOwnedContractId), waitForButton: '不同意' },
   {
     name: '新版案件詳情的共有人同意（上傳表單）',
     path: (s) => `/cases/${s.coOwnedCaseId}`,
-    ...BACKOFFICE,
+    ...OFFICIAL,
     prepare: (p, s) => agreeCoOwnerNotice(p, s.coOwnedContractId),
     waitForButton: '上傳同意書',
   },
   {
     name: '新版案件詳情的共有人同意（待核對）',
     path: (s) => `/cases/${s.coOwnedCaseId}`,
-    ...BACKOFFICE,
+    ...OFFICIAL,
     prepare: (p, s) => seedCoOwnerConsent(p, s.coOwnedContractId),
     waitForButton: '撤下',
   },
@@ -229,7 +230,7 @@ const TARGETS: Target[] = [
   { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, waitForText: /NT\$\s?18,000/ },
   { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 }, waitForText: /NT\$\s?18,000/ },
   // 轉租案件詳情的「轉租同意確認書的交付」區（#1051）：轉租契約書送簽後、業者取得了承租人的連結。測試環境不寄信，狀態是已取得連結，能再取得連結；案件成員區有更正 Email 的入口
-  { name: '新版案件詳情的轉租同意確認書交付', path: (s) => `/cases/${s.consentCaseId}`, as: 'practice', ...BACKOFFICE, waitForText: '轉租同意確認書的交付' },
+  { name: '新版案件詳情的轉租同意確認書交付', path: (s) => `/cases/${s.consentCaseId}`, as: 'practice', ...OFFICIAL, waitForText: '轉租同意確認書的交付' },
   // 附件二的公開下載頁（#1053）：次承租人用手機開，不必登入，所以量觸控目標
   { name: '轉租同意確認書下載頁', path: (s) => s.consentLinkPath, ...FRONT, waitForText: '下載文件（PDF）' },
   { name: '轉租同意確認書下載頁（連結失效）', path: `/sublease-consent/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
