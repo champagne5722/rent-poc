@@ -1,0 +1,265 @@
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { findOrCreateParty, insertCaseMember, listCaseMembers, replaceTenantMemberEmail } from '@/lib/case-store';
+import { activateCase } from '@/lib/case-store/entry-test-kit';
+import { createPropertyAt } from '@/lib/ownership/test-kit';
+import { withTx } from '@/lib/pg/database';
+import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { PUT as putContract } from '../contracts/[id]/route';
+import { deliverDraft } from '../contracts/review-delivery-test-kit';
+import { POST as postContract } from '../contracts/route';
+import { checkSend } from '../contracts/send-check-test-kit';
+import { POST as postRenewal } from './[id]/renewal/route';
+
+// 續約草稿帶入上一份契約（#1474，規格 #1471）。接縫是 POST /api/cases/[id]/renewal 建出來的草稿，與 PUT /api/contracts/[id] 存檔。
+// 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。純函式（租期預設、帶入規則）在 src/lib/contracts/renewal-draft.test.ts。
+
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  kit = await setupRouteDb();
+});
+afterAll(() => kit.close());
+beforeEach(async () => {
+  await kit.reset();
+  actAs(kit.orgA);
+});
+
+const ids = (id: string) => ({ params: Promise.resolve({ id }) });
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const rowsOf = <T>(sql: string, params: unknown[] = []) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<T>(sql, params)).rows);
+const ownerSql = (sql: string, params: unknown[] = []) =>
+  kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+    try {
+      return (await db.query(sql, params)).rows;
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+
+type Fields = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const fieldsOf = async (contractId: string): Promise<Fields> => (await rowsOf<{ fields: Fields }>('SELECT fields FROM org.contracts WHERE id = $1', [contractId]))[0].fields;
+
+/** 上一份契約的內容：每一類都填成和新草稿的預設值不同的值，另外放幾個「平台會重新帶入」的舊值。 */
+const PREVIOUS = {
+  tenantName: '王租客',
+  tenantEmail: 'tenant@example.com',
+  partyB: { phone: '0912345678', mailingAddress: '台北市中山區某路 2 號' },
+  rent: 31234,
+  deposit: 62468,
+  payDay: 17,
+  extra: '特約：不得飼養寵物',
+  leaseTerms: { earlyTermination: 'allowed', notarization: 'not_agreed' },
+  // 平台重新帶入的欄位：上一份的舊值
+  landlordName: '舊的出租人名稱',
+  propertyName: '舊物件名',
+  propertyAddress: '舊地址',
+  propertyType: '舊類型',
+  propertySize: 999,
+  rightsScope: { kind: 'share', num: 1, den: 3 },
+  equipmentAnnex: [{ movableId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', provider: 'host', name: 'STALE舊設備', quantity: 1, repair: 'landlord', note: '' }],
+  reviewDeliveredOn: '2020-01-01',
+  review_delivered_on: '2020-01-01',
+};
+
+/** 組織 A 的已核對物件上，建租賃自管案件，填上一份的內容，加承租人成員，推到生效中（合約已簽完）。 */
+async function activeLease(opts: { startDate?: string; endDate?: string; patch?: Fields; omit?: string[] } = {}): Promise<{ caseId: string; contractId: string; propertyId: string }> {
+  const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+  const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
+  expect(res.status).toBe(201);
+  const data = (await json(res)).data as { id: string; case_id: string };
+  const startDate = opts.startDate ?? '2098-01-01';
+  const endDate = opts.endDate ?? '2099-12-31';
+  const patch = { ...PREVIOUS, startDate, endDate, ...opts.patch };
+  await ownerSql(`UPDATE org.contracts SET fields = (fields || $2::jsonb) ${(opts.omit ?? []).map((k) => `- '${k}'`).join(' ')} WHERE id = $1`, [data.id, JSON.stringify(patch)]);
+  await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+    await insertCaseMember(tx, data.case_id, { partyId: await findOrCreateParty(tx, patch.tenantEmail, '帳號的顯示名稱'), relation: 'lessee' }, new Date());
+  });
+  await activateCase(kit, kit.orgA, data.case_id, { startDate, endDate });
+  return { caseId: data.case_id, contractId: data.id, propertyId };
+}
+
+async function renew(caseId: string): Promise<{ caseId: string; contractId: string }> {
+  const res = await postRenewal(new NextRequest('http://localhost/api/x', { method: 'POST' }), ids(caseId));
+  expect(res.status, await res.clone().text()).toBe(201);
+  const data = (await json(res)).data as { case_id: string; contract_id: string };
+  return { caseId: data.case_id, contractId: data.contract_id };
+}
+
+const putFields = (contractId: string, fields: Fields) =>
+  putContract(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields }) }), ids(contractId));
+
+describe('帶入上一份契約的值', () => {
+  it('當事人與條件逐類帶入：承租人姓名、Email、聯絡資料；租金、押金、繳款日、費用負擔與條款選項、特約', async () => {
+    const source = await activeLease();
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect(draft).toMatchObject({
+      tenantName: '王租客',
+      tenantEmail: 'tenant@example.com',
+      partyB: PREVIOUS.partyB,
+      rent: 31234,
+      deposit: 62468,
+      payDay: 17,
+      extra: '特約：不得飼養寵物',
+      leaseTerms: PREVIOUS.leaseTerms,
+    });
+  });
+
+  it('上一份的租金與押金和物件的預設值不同時，草稿用上一份的值', async () => {
+    const source = await activeLease();
+    const [property] = await rowsOf<{ default_rent: number | null }>('SELECT default_rent FROM org.properties WHERE id = $1', [source.propertyId]);
+    expect(property.default_rent === null || property.default_rent !== 31234).toBe(true);
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect([draft.rent, draft.deposit]).toEqual([31234, 62468]);
+  });
+
+  it('承租人的 Email 在來源案件更正過時，草稿用更正後的 Email', async () => {
+    const source = await activeLease();
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const member = (await listCaseMembers(tx, source.caseId)).find((m) => m.relation === 'lessee')!;
+      expect(await replaceTenantMemberEmail(tx, source.caseId, member.id, { email: 'after@example.com' })).toMatchObject({ ok: true });
+    });
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect(draft.tenantEmail).toBe('after@example.com');
+    expect(draft.tenantName).toBe('王租客');
+  });
+
+  it('帶入的規則沿用複製草稿：來源契約的乙方不是案件現在的承租人時，姓名與 Email 換成現在的，前一位的聯絡資料不帶', async () => {
+    const source = await activeLease({ patch: { tenantEmail: 'previous@example.com', tenantName: '前一位' } });
+    // 案件現在的承租人是另一個人，案件的另一份合約上有他的姓名
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const old = (await listCaseMembers(tx, source.caseId)).find((m) => m.relation === 'lessee')!;
+      await tx.query(`UPDATE org.case_members SET valid_period = tstzrange(lower(valid_period), now(), '[)') WHERE id = $1`, [old.id]);
+      await insertCaseMember(tx, source.caseId, { partyId: await findOrCreateParty(tx, 'current@example.com', 'current'), relation: 'lessee' }, new Date());
+    });
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect(draft.tenantEmail).toBe('current@example.com');
+    expect(draft.partyB).toBeUndefined();
+    expect(draft.rent).toBe(31234);
+  });
+});
+
+describe('平台重新帶入的欄位不取上一份的值', () => {
+  it('出租人是現在核對過的姓名與 Email；房子的標示、權利範圍、設備附件是新草稿的內容，不是上一份契約的舊值', async () => {
+    const source = await activeLease();
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    const [property] = await rowsOf<{ name: string; address: string; type: string; size: number | null }>('SELECT name, address, type, size FROM org.properties WHERE id = $1', [source.propertyId]);
+    expect(draft).toMatchObject({ propertyName: property.name, propertyAddress: property.address, propertyType: property.type, propertySize: property.size });
+    expect(draft.landlordName).not.toBe('舊的出租人名稱');
+    expect(draft.landlordEmail).toBe((await rowsOf<{ email: string }>('SELECT email FROM control.parties WHERE id = $1', [TEST_PARTY_ID]))[0].email);
+    expect(draft.rightsScope).not.toEqual(PREVIOUS.rightsScope);
+    expect(JSON.stringify(draft.equipmentAnnex ?? [])).not.toContain('STALE');
+  });
+
+  it('房子的標示和同一間房子的新草稿相同', async () => {
+    const source = await activeLease();
+    const renewed = await fieldsOf((await renew(source.caseId)).contractId);
+    // 同一個物件的另一份新草稿：來源案件放棄後，同一間房子可以再開新案件
+    await ownerSql(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [source.caseId]);
+    const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: source.propertyId, case_kind: 'lease' }) }));
+    expect(res.status, await res.clone().text()).toBe(201);
+    const fresh = await fieldsOf(((await json(res)).data as { id: string }).id);
+    for (const key of ['propertyName', 'propertyAddress', 'propertyType', 'propertySize', 'rightsScope', 'equipmentAnnex']) expect(renewed[key]).toEqual(fresh[key]);
+  });
+});
+
+describe('不帶入的東西', () => {
+  it('草稿沒有審閱交付日、沒有簽署紀錄；來源契約沒有被改寫', async () => {
+    const source = await activeLease();
+    const before = await rowsOf('SELECT id, status, fields, review_delivered_on, signature_fields FROM org.contracts WHERE id = $1', [source.contractId]);
+    const renewed = await renew(source.caseId);
+    const draft = await fieldsOf(renewed.contractId);
+    for (const key of ['reviewDeliveredOn', 'reviewDeliveredAt', 'review_delivered_on', 'review_delivered_at']) expect(key in draft).toBe(false);
+    const [row] = await rowsOf<{ review_delivered_on: string | null; status: string; signature_fields: unknown[] }>('SELECT review_delivered_on, status, signature_fields FROM org.contracts WHERE id = $1', [renewed.contractId]);
+    expect(row.review_delivered_on).toBeNull();
+    expect(row.status).toBe('draft');
+    expect(await rowsOf('SELECT 1 FROM org.contract_events WHERE contract_id = $1 AND type IN (\'sent\', \'signer_signed\', \'tenant_signed\', \'landlord_signed\')', [renewed.contractId])).toEqual([]);
+    expect(await rowsOf('SELECT id, status, fields, review_delivered_on, signature_fields FROM org.contracts WHERE id = $1', [source.contractId])).toEqual(before);
+  });
+
+  it('現行範本比上一份多出的欄位，草稿維持新草稿的預設值；範本版本取現行的', async () => {
+    // 上一份沒有繳款日與條款快照（舊範本沒有）
+    const source = await activeLease({ omit: ['payDay', 'clauses', 'templateVersion'], patch: { payDay: undefined } });
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect(draft.payDay).toBe(5);
+    expect(draft.templateVersion).toBeGreaterThan(0);
+    expect(Array.isArray(draft.clauses)).toBe(true);
+  });
+});
+
+describe('租期', () => {
+  it('上一份 2098-01-01 到 2099-12-31：草稿是 2100-01-01 到 2101-12-31（整月數 24 個月）', async () => {
+    const source = await activeLease();
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect([draft.startDate, draft.endDate]).toEqual(['2100-01-01', '2101-12-31']);
+  });
+
+  it('非整月：取相同的天數', async () => {
+    const source = await activeLease({ startDate: '2098-01-01', endDate: '2098-02-14' });
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect([draft.startDate, draft.endDate]).toEqual(['2098-02-15', '2098-03-31']);
+  });
+});
+
+describe('起日：到期前建立的草稿鎖住，到期後建立的草稿得改', () => {
+  it('到期前建立：存檔時起日被改成別的日期，改回迄日的次日；迄日與其他欄位照存', async () => {
+    const source = await activeLease();
+    const { contractId } = await renew(source.caseId);
+    const draft = await fieldsOf(contractId);
+    const res = await putFields(contractId, { ...draft, startDate: '2100-02-01', endDate: '2102-01-31', rent: 40000 });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await fieldsOf(contractId)).toMatchObject({ startDate: '2100-01-01', endDate: '2102-01-31', rent: 40000 });
+  });
+
+  it('到期前建立：請求沒帶起日或帶空字串，也改回迄日的次日', async () => {
+    const source = await activeLease();
+    const { contractId } = await renew(source.caseId);
+    const draft = await fieldsOf(contractId);
+    expect((await putFields(contractId, { ...draft, startDate: '' })).status).toBe(200);
+    expect((await fieldsOf(contractId)).startDate).toBe('2100-01-01');
+  });
+
+  it('到期後建立：起日預設是迄日的次日，存檔時得改成別的日期', async () => {
+    const source = await activeLease({ startDate: '2020-01-01', endDate: '2020-12-31' });
+    const { contractId } = await renew(source.caseId);
+    const draft = await fieldsOf(contractId);
+    expect([draft.startDate, draft.endDate]).toEqual(['2021-01-01', '2021-12-31']);
+    const res = await putFields(contractId, { ...draft, startDate: '2026-12-20', endDate: '2027-12-19' });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await fieldsOf(contractId)).toMatchObject({ startDate: '2026-12-20', endDate: '2027-12-19' });
+  });
+
+  it('不是續約的租賃草稿：起日照樣能改（鎖只對續約草稿）', async () => {
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
+    const id = ((await json(res)).data as { id: string }).id;
+    const draft = await fieldsOf(id);
+    expect((await putFields(id, { ...draft, startDate: '2030-05-05', endDate: '2031-05-04' })).status).toBe(200);
+    expect(await fieldsOf(id)).toMatchObject({ startDate: '2030-05-05' });
+  });
+});
+
+const SIGNATURE_FIELDS = [
+  { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
+  { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
+];
+
+describe('照一般流程能存檔、能過送簽前檢查', () => {
+  it('不改任何欄位照樣存檔；審閱交付日沒填時送簽前檢查擋下，填了之後可以送簽（必填欄位都有）', async () => {
+    const source = await activeLease();
+    const { contractId } = await renew(source.caseId);
+    const draft = await fieldsOf(contractId);
+    const saved = await putContract(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: draft, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }) }), ids(contractId));
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const before = await checkSend(contractId, 'online');
+    expect(before.sendable).toBe(false);
+    expect(before.reasons.map((r) => r.code)).toEqual(['review_not_delivered']);
+    await deliverDraft(contractId);
+    const after = await checkSend(contractId, 'online');
+    expect(after, JSON.stringify(after.reasons)).toMatchObject({ sendable: true, reasons: [] });
+  });
+});

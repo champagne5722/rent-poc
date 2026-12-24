@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import type { LeaseContractFields } from '../types';
+import { carryOverRenewalFields, renewalDefaultTerm, renewalStartLocked, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
+
+// 續約草稿帶入上一份契約（#1474）的純函式。資料庫與 route 的行為在 src/app/api/cases/case-renewal-carry-over.route.test.ts。
+
+describe('renewalDefaultTerm：租期接在上一份之後', () => {
+  it.each([
+    ['整年', '2026-01-01', '2026-12-31', '2027-01-01', '2027-12-31'],
+    ['整月：6 個月', '2026-03-01', '2026-08-31', '2026-09-01', '2027-02-28'],
+    ['整月：從月中起算', '2026-01-15', '2026-07-14', '2026-07-15', '2027-01-14'],
+    ['整月：1 個月', '2026-02-01', '2026-02-28', '2026-03-01', '2026-03-31'],
+    ['整月：跨閏年，上一份含 2 月 29 日', '2027-03-01', '2028-02-29', '2028-03-01', '2029-02-28'],
+    ['整月：新約跨閏年', '2027-09-01', '2028-08-31', '2028-09-01', '2029-08-31'],
+    ['整月：月底起算，新約的月份比較短', '2026-01-31', '2026-02-27', '2026-02-28', '2026-03-27'],
+    ['非整月：45 天', '2026-01-01', '2026-02-14', '2026-02-15', '2026-03-31'],
+    ['非整月：跨閏年的天數照算', '2027-12-15', '2028-03-10', '2028-03-11', '2028-06-05'],
+    ['非整月：40 天', '2026-06-01', '2026-07-10', '2026-07-11', '2026-08-19'],
+    ['一天', '2026-05-05', '2026-05-05', '2026-05-06', '2026-05-06'],
+  ])('%s：%s 到 %s，新約 %s 到 %s', (_name, start, end, nextStart, nextEnd) => {
+    const term = renewalDefaultTerm({ startDate: start, endDate: end });
+    expect(term).toEqual({ startDate: nextStart, endDate: nextEnd });
+  });
+
+  it('起迄日不是有效日期、迄日早於起日：不預設，回 null', () => {
+    expect(renewalDefaultTerm({ startDate: '', endDate: '2026-12-31' })).toBeNull();
+    expect(renewalDefaultTerm({ startDate: '2026-01-01', endDate: 'x' })).toBeNull();
+    expect(renewalDefaultTerm({ startDate: '2026-12-31', endDate: '2026-01-01' })).toBeNull();
+    expect(renewalDefaultTerm({ startDate: '2026-02-30', endDate: '2026-12-31' })).toBeNull();
+  });
+});
+
+describe('renewalStartLocked：到期前建立的草稿鎖起日', () => {
+  it('建立日在來源案件迄日當天或之前：鎖住，起日是迄日的次日', () => {
+    expect(renewalStartLocked('2026-12-30', '2026-12-31')).toBe('2027-01-01');
+    expect(renewalStartLocked('2026-12-31', '2026-12-31')).toBe('2027-01-01');
+  });
+  it('建立日在迄日之後：不鎖', () => {
+    expect(renewalStartLocked('2027-01-01', '2026-12-31')).toBeNull();
+  });
+  it('來源案件沒有迄日：不鎖', () => {
+    expect(renewalStartLocked('2026-12-30', null)).toBeNull();
+  });
+});
+
+const previous: LeaseContractFields = {
+  routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false },
+  landlordName: '舊的出租人名稱',
+  landlordEmail: 'old-landlord@example.com',
+  tenantName: '王租客',
+  tenantEmail: 'tenant@example.com',
+  propertyName: '舊物件名',
+  propertyAddress: '舊地址',
+  propertyType: '舊類型',
+  propertySize: 11,
+  rent: 25000,
+  deposit: 60000,
+  startDate: '2026-01-01',
+  endDate: '2026-12-31',
+  payDay: 10,
+  extra: '禁止養寵物',
+  templateId: 'lease',
+  templateVersion: 1,
+  clauses: [],
+  equipmentAnnex: [{ id: 'old' } as never],
+  rightsScope: { kind: 'share', num: 1, den: 2 },
+  partyB: { phone: '0912', mailingAddress: '台北市' },
+  reviewDeliveredOn: '2026-01-02',
+  reviewDeliveredAt: '2026-01-02T00:00:00Z',
+  review_delivered_on: '2026-01-02',
+  review_delivered_at: '2026-01-02T00:00:00Z',
+  futureField: '日後新增的欄位',
+} as unknown as LeaseContractFields;
+
+const base: LeaseContractFields = {
+  routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false },
+  landlordName: '核對過的姓名',
+  landlordEmail: 'lessor@example.com',
+  tenantName: '',
+  tenantEmail: '',
+  propertyName: '新物件名',
+  propertyAddress: '新地址',
+  propertyType: '新類型',
+  propertySize: 22,
+  rent: 20000,
+  deposit: 40000,
+  startDate: '',
+  endDate: '',
+  payDay: 5,
+  extra: '',
+  templateId: 'lease',
+  templateVersion: 9,
+  clauses: [],
+  equipmentAnnex: [{ id: 'new' } as never],
+  rightsScope: { kind: 'whole' },
+  newOnlyField: '新範本才有',
+} as unknown as LeaseContractFields;
+
+describe('carryOverRenewalFields：以新草稿為底，蓋上上一份的值', () => {
+  it('上一份的起迄日算不出來時，租期留新草稿的值', () => {
+    const bad = { ...previous, startDate: '', endDate: '' };
+    expect(carryOverRenewalFields({ ...base, startDate: 'X', endDate: 'Y' }, bad)).toMatchObject({ startDate: 'X', endDate: 'Y' });
+  });
+
+  const result = carryOverRenewalFields(base, previous) as unknown as Record<string, unknown>;
+
+  it('當事人與條件用上一份的值', () => {
+    expect(result).toMatchObject({ tenantName: '王租客', tenantEmail: 'tenant@example.com', rent: 25000, deposit: 60000, payDay: 10, extra: '禁止養寵物', partyB: { phone: '0912', mailingAddress: '台北市' } });
+  });
+
+  it('平台帶入的欄位留新草稿的值：出租人、房子的標示、權利範圍、設備附件、範本版本、分流條件', () => {
+    expect(result).toMatchObject({
+      landlordName: '核對過的姓名',
+      landlordEmail: 'lessor@example.com',
+      propertyName: '新物件名',
+      propertyAddress: '新地址',
+      propertyType: '新類型',
+      propertySize: 22,
+      rightsScope: { kind: 'whole' },
+      equipmentAnnex: [{ id: 'new' }],
+      templateVersion: 9,
+    });
+  });
+
+  it('租期、審閱交付日不帶入：租期是接在上一份之後的預設值，不是上一份的起迄日；交付日四個鍵都沒有', () => {
+    expect(result.startDate).toBe('2027-01-01');
+    expect(result.endDate).toBe('2027-12-31');
+    for (const key of ['reviewDeliveredOn', 'reviewDeliveredAt', 'review_delivered_on', 'review_delivered_at']) expect(key in result).toBe(false);
+  });
+
+  it('上一份沒有的新欄位維持新草稿的預設值；上一份有、新草稿沒有的欄位照帶（不逐欄列舉，新增欄位不漏）', () => {
+    expect(result.newOnlyField).toBe('新範本才有');
+    expect(result.futureField).toBe('日後新增的欄位');
+  });
+
+  it('不改傳入的物件', () => {
+    expect(previous.rent).toBe(25000);
+    expect(base.tenantName).toBe('');
+  });
+
+  it('不帶入的鍵清單包含平台帶入與審閱交付日', () => {
+    for (const key of ['landlordName', 'landlordEmail', 'propertyName', 'propertyAddress', 'propertyType', 'propertySize', 'rightsScope', 'equipmentAnnex', 'startDate', 'endDate', 'reviewDeliveredOn']) {
+      expect(RENEWAL_NOT_CARRIED_KEYS).toContain(key);
+    }
+  });
+});
