@@ -40,7 +40,7 @@
 
 | 範圍 | 讀到什麼 | 來源 |
 | -- | -- | -- |
-| 後台 | `design-system.css` 第 12 行 `font-family: var(--font-family)`；變數值來自 DESIGN.md 第 45 行：`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', ...`。堆疊內沒有任何 CJK 字型名稱，也沒有載入網頁字型（`src/app` 只有 `rent/layout.tsx` 用 `next/font`） | `/Users/miles_jian/Side-project/GitHub/rent-poc-wt-1132/src/app/design-system.css`、`DESIGN.md` |
+| 後台 | `design-system.css` 第 12 行 `font-family: var(--font-family)`；變數值來自 DESIGN.md 第 45 行：`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', ...`。堆疊內沒有任何 CJK 字型名稱，也沒有載入網頁字型（`src/app` 只有 `rent/layout.tsx` 用 `next/font`） | `src/app/design-system.css`、`DESIGN.md` |
 | 後台中文 | `src/app/layout.tsx` 第 50 行 `<html lang="zh-Hant-TW">`；中文字由瀏覽器依 lang 做字型後備。實際落到哪一款，本次沒有在 macOS 與 Windows 實機驗證 | repo 檔案；實機：未驗證 |
 | 前台 `/rent` | `rent.css` 第 83 行：`-apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif`；標題用 Huninn（只載入 weight 400） | `src/app/rent/rent.css`、`src/app/rent/layout.tsx` 第 8 行 |
 | PDF | 內嵌 `assets/fonts/NotoSansTC-Regular.ttf`（僅 Regular） | `src/lib/pdf.ts` 第 48 行 |
