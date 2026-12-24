@@ -120,7 +120,8 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
   const [values, setValues] = useState<FormValues>(initialValues);
   // 自動存檔：最後存好的值是「沒有未存的內容」的基準
   const [savedValues, setSavedValues] = useState<FormValues>(pristineValues);
-  const [save, setSave] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'failed'>(autosave?.startFailed ? 'failed' : 'idle');
+  // 最後一次存檔的結果。「還沒儲存」不另存一份：有和最後存好的值不同的內容就是（見 saveShown）
+  const [save, setSave] = useState<'idle' | 'saving' | 'saved' | 'failed'>(autosave?.startFailed ? 'failed' : 'idle');
   const [errors, setErrors] = useState<Record<string, string>>(() => (start.showErrors ? formErrors(groups, initialValues) : {}));
   const [submitting, setSubmitting] = useState(start.submitting ?? false);
   const [failure, setFailure] = useState<string | null>(start.failure ?? null);
@@ -131,11 +132,13 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
   // 已經送出成功或確認要離開：不再攔
   const [finished, setFinished] = useState(false);
   const guard = isDirty(autosave ? savedValues : pristineValues, values) && !finished;
+  const unsaved = isDirty(savedValues, values);
+  // 存檔失敗與存檔中照實寫；否則有未存的內容是「還沒儲存」
+  const saveShown = save === 'failed' || save === 'saving' ? save : unsaved ? 'dirty' : save;
 
   // 自動存檔：停手 800 毫秒後存。存失敗留著「儲存失敗」，下一次改動再試
   useEffect(() => {
     if (!autosave || !isDirty(savedValues, values)) return;
-    setSave((prev) => (prev === 'failed' ? prev : 'dirty'));
     const timer = setTimeout(() => {
       setSave('saving');
       void autosave.run(values).then((ok) => {
@@ -243,8 +246,8 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
         <div data-slot="page-heading" className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {autosave && !unavailable && !state && (
-            <p role="status" aria-live="polite" data-slot="form-save-status" data-save={save} className={save === 'failed' ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
-              {autosave.text[save]}
+            <p role="status" aria-live="polite" data-slot="form-save-status" data-save={saveShown} className={saveShown === 'failed' ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
+              {autosave.text[saveShown]}
             </p>
           )}
         </div>
@@ -322,7 +325,7 @@ export default function DashboardFormTemplate({ title, groups, initialValues, pr
                 </Button>
               )}
               {done && (
-                <Button asChild>
+                <Button asChild variant="outline">
                   <Link href={done.href(values)}>{done.label}</Link>
                 </Button>
               )}

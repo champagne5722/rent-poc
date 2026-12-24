@@ -268,7 +268,6 @@ export function contractDocPrototype(segment: string, params: ContractParams = {
   const editHref = contractDraftHref(segment, draftQuery);
   const blockerItems = blockers.map((b) => ({ id: b.key, text: b.text, href: `${editHref}#${draftFieldId(b.field)}` }));
   const signers = signersOf(c, status, values);
-  const current = signers.find((s) => s.status === 'current');
   const state = statusOf(status);
 
   // 下一步：標題照正式文件頁（derive.ts 的 nextStepOf）。只寫要做什麼，不寫負責人與輪到誰（ADR-0119 決議 8）；輪到誰寫在「簽署狀態」的簽署人清單
