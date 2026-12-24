@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { CaseKind } from '../case-model';
 import type { AssetHolding } from '../asset-list/row';
 import { buildLiveAssetDetail, unitLabelOf, type LiveAssetInput, type LiveCase } from './live';
 
@@ -9,7 +10,7 @@ const WHOLE = { rentalUnitId: 'U0', suffix: '0000', label: null };
 const ROOM_A = { rentalUnitId: 'U1', suffix: '0001', label: 'A 房' };
 const ROOM_B = { rentalUnitId: 'U2', suffix: '0002', label: 'B 房' };
 
-const kase = (id: string, caseKind: string, state: LiveCase['state'], over: Partial<LiveCase> = {}): LiveCase => ({
+const kase = (id: string, caseKind: CaseKind, state: LiveCase['state'], over: Partial<LiveCase> = {}): LiveCase => ({
   id,
   caseKind,
   state,
@@ -269,6 +270,8 @@ describe('待轉租：只有承租這個單位的包租業者看得到（#1323�
     const rooms = { units: [ROOM_A, ROOM_B] };
     const both = { ...master, rentalUnitIds: ['U1', 'U2'] };
     expect(flowsOf(OPERATOR, [both, sub('active', 'U1')], rooms)).toEqual(['renting', 'awaiting_sublease']);
-    expect(flowsOf(OPERATOR, [{ ...both, state: 'expired' }], rooms)).toEqual(['idle', 'idle']);
+    // 租期屆滿不轉移狀態（ADR-0016）：狀態仍是生效中、迄日已過（今天 2026-12-17）也不是待轉租
+    expect(flowsOf(OPERATOR, [{ ...both, termEnd: '2026-12-16' }], rooms)).not.toContain('awaiting_sublease');
+    expect(flowsOf(OPERATOR, [{ ...both, state: 'closed' }], rooms)).toEqual(['idle', 'idle']);
   });
 });

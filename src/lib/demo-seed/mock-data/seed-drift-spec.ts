@@ -69,7 +69,7 @@ export function specUnitFlow(unit: UnitCode, viewerOrg: OrgCode | null = null): 
     SPEC_NOW,
   );
   const hasListing = LISTINGS.some((l) => l.unit === unit && l.status === 'public');
-  const lessee = lesseeFactsOf(onUnit.map((c) => ({ kind: c.kind, state: c.state, hostOrgId: c.host })), viewerOrg);
+  const lessee = lesseeFactsOf(onUnit.map((c) => ({ kind: c.kind, state: c.state, termEnd: c.termEnd ?? null, hostOrgId: c.host })), viewerOrg, SPEC_NOW);
   return deriveFlowStatus(view, hasListing, null, lessee);
 }
 

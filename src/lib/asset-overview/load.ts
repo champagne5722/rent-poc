@@ -19,7 +19,7 @@ import type { OverviewSourceRow } from './derive';
 //   動產   listAssets（org.asset_inventory）加每件動產放的租賃單位。
 //   案件   org.cases 與 org.case_targets：自己組織主辦的，加上登入者是成員的案件（member_read）。
 //   刊登   org.listings 公開中的；修繕 org.repair_records 未完成的（RLS 決定讀得到哪些）。兩者與資產列表共用同一份查詢（asset-list/health-facts.ts）。
-// 查詢數固定，不隨物件與案件增加：物件、申請、動產、動產位置、案件、刊登、修繕各一次。
+// 查詢數固定，不隨物件與案件增加：組織脈絡、物件、申請、動產、動產位置、案件、刊登、修繕各一次。
 // 帳務逾期、押金結算、確認當事人卡住、代收交付逾期的來源還沒有寫入資料庫，健康度不判斷它們（推導在 asset-list/live-health.ts，與資產列表同一份，#963）。
 
 export interface AssetOverviewSource {
@@ -115,8 +115,10 @@ async function readMovableUnits(tx: OrgTx): Promise<Map<string, string>> {
 
 const toHealthCase = (c: CaseRow): HealthCase => ({ kind: c.case_kind, state: c.state, termStart: c.term_start, termEnd: c.term_end });
 
-export async function loadAssetOverviewSource(tx: OrgTx, now: Date, orgId: string): Promise<AssetOverviewSource> {
+export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<AssetOverviewSource> {
   const today = taipeiDateOf(now);
+  // 看的人是哪個組織：交易的組織脈絡（app.org_id），待轉租只給承租單位的包租業者（#1323）
+  const orgId = (await tx.query<{ org_id: string | null }>(`SELECT nullif(current_setting('app.org_id', true), '') AS org_id`)).rows[0]?.org_id ?? null;
   const groups = (await listPropertyGroups(tx, { scope: 'all' })).filter((g) => g.stage === 'property');
   const registrations = await listRegistrations(tx);
   const assets = await listAssets(tx, { assetType: 'movable', usageStatus: 'all' });
@@ -152,7 +154,7 @@ export async function loadAssetOverviewSource(tx: OrgTx, now: Date, orgId: strin
     // 流動狀況的件數與資產列表同一個範圍：整戶切成分租單位後不再單獨出租，不算（#912、#1111）
     const flows: FlowStatus[] = rentableUnitsOf(group.units).map((u) => {
       const unitCases = casesByUnit.get(u.rental_unit_id) ?? [];
-      return deriveFlowStatus(viewOf(unitCases), listingUnits.has(u.rental_unit_id), outsideFlow.get(u.rental_unit_id) ?? null, lesseeFactsOf(unitCases.map((c) => ({ kind: c.case_kind, state: c.state, hostOrgId: c.host_org_id })), orgId));
+      return deriveFlowStatus(viewOf(unitCases), listingUnits.has(u.rental_unit_id), outsideFlow.get(u.rental_unit_id) ?? null, lesseeFactsOf(unitCases.map((c) => ({ kind: c.case_kind, state: c.state, termEnd: c.term_end, hostOrgId: c.host_org_id })), orgId, now));
     });
     // 與資產列表同一份推導與同一個範圍：租賃單位（asset-list/health-facts.ts、live-health.ts，#963）
     const { level: health, reasons } = liveHealthOf(

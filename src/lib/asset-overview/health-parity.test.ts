@@ -37,7 +37,7 @@ describe('同一個物件在資產列表與資產總覽的健康度', () => {
   for (const orgName of ORGS) {
     it(`${orgName}：每個物件的健康度與原因相同`, async () => {
       const orgId = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [orgName])).rows[0].id);
-      const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW, orgId));
+      const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW));
       const list = await withTx({ kind: 'org', orgId }, async (tx) => buildLiveAssetRows(await readLiveAssetInput(tx, orgId, NOW, { cases: true, movables: true })));
 
       // 用物件編號對（兩頁的列編號都是物件群組的編號），不用地址：同一個地址可以有多個物件
@@ -57,7 +57,7 @@ describe('同一個物件在資產列表與資產總覽的流動狀況件數（#
   for (const orgName of [...ORGS, ...OPERATORS]) {
     it(`${orgName}：每個物件的出租中、招租中、待轉租、閒置件數相同，整戶不算`, async () => {
       const orgId = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [orgName])).rows[0].id);
-      const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW, orgId));
+      const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW));
       const list = await withTx({ kind: 'org', orgId }, async (tx) => buildLiveAssetRows(await readLiveAssetInput(tx, orgId, NOW, { cases: true, movables: true })));
       const pick = <R extends { view: string; established?: boolean; id: string; flowCounts?: unknown }>(rows: readonly R[]) =>
         new Map(rows.flatMap((r) => (r.view === 'property' && r.established ? [[r.id, r.flowCounts] as const] : [])));
@@ -73,7 +73,7 @@ describe('待轉租只給承租單位的包租業者（#1323）', () => {
   const flowCountsOf = async (orgName: string) => {
     const orgId = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [orgName])).rows[0].id);
     const list = await withTx({ kind: 'org', orgId }, async (tx) => buildLiveAssetRows(await readLiveAssetInput(tx, orgId, NOW, { cases: true, movables: true })));
-    const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW, orgId));
+    const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW));
     const pickOf = (rows: readonly { view: string; title?: string; flowCounts?: unknown }[]) => rows.find((r) => r.view === 'property' && r.title?.includes('文化路一段（示範）66 號 4 樓'))?.flowCounts;
     return { list: pickOf(list), overview: pickOf(overview.rows) };
   };

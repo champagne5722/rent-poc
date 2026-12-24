@@ -406,7 +406,7 @@ describe('整戶被分租單位取代之後，整戶上的案件仍列在列上�
 // 待轉租（#1323）：看的人是承租這個單位的包租業者時，包租生效而還沒轉租、也還沒招租。屋主與其他業者看不到。
 describe('待轉租：只有承租這個單位的包租業者看得到（#1323）', () => {
   const OTHER_OPERATOR = 'ORG-OTHER-OPERATOR';
-  const master = (unitIds: string[], over: Partial<LiveCase> = {}) => lcase({ id: 'M1', kind: 'master_lease', state: 'active', unitIds, hostOrgId: OPERATOR, hostOrgName: '全方位', ...over });
+  const master = (unitIds: string[], over: Partial<LiveCase> = {}) => lcase({ id: 'M1', kind: 'master_lease', state: 'active', unitIds, hostOrgId: OPERATOR, hostOrgName: '全方位', termStart: '2026-01-01', termEnd: '2028-12-31', ...over });
   const sublease = (id: string, state: LiveCase['state'], unitIds: string[]) => lcase({ id, kind: 'sublease', state, unitIds, hostOrgId: OPERATOR, hostOrgName: '全方位' });
   const flowOf = (viewerOrgId: string, cases: LiveCase[], over: Partial<LiveAssetInput> = {}, owned = viewerOrgId === OWNER) => {
     const p = property({ id: 'P9', owned, units: [unit('X')] });
@@ -461,7 +461,7 @@ describe('待轉租：只有承租這個單位的包租業者看得到（#1323�
     expect(row.flowCounts).toEqual({ renting: 1, letting: 2, awaiting_sublease: 1, idle: 0 });
   });
 
-  it.each(['closed', 'expired', 'terminated', 'move_out', 'settling', 'signing'] as const)('包租案件%s：不再顯示待轉租', (state) => {
+  it.each(['closed', 'aborted', 'move_out', 'settling', 'signing'] as const)('包租案件%s：不再顯示待轉租', (state) => {
     expect(flowOf(OPERATOR, [master(['X'], { state })]).flow).not.toBe('awaiting_sublease');
   });
 
@@ -469,17 +469,21 @@ describe('待轉租：只有承租這個單位的包租業者看得到（#1323�
     expect(flowOf(OPERATOR, [master(['X'], { state: 'move_out' })]).flow).toBe('renting');
   });
 
-  it('包租結束或屆滿後：沒有其他案件時是閒置', () => {
-    expect(flowOf(OPERATOR, [master(['X'], { state: 'expired' })]).flow).toBe('idle');
+  it('包租結束後：沒有其他案件時是閒置', () => {
     expect(flowOf(OPERATOR, [master(['X'], { state: 'closed' })]).flow).toBe('idle');
+    expect(flowOf(OPERATOR, [master(['X'], { state: 'aborted' })]).flow).toBe('idle');
+  });
+
+  // 租期屆滿不轉移狀態（ADR-0016）：案件仍是生效中，但迄日已過（今天是 2026-12-18）。業者不再看到待轉租
+  it('包租租期屆滿（狀態仍是生效中、迄日已過）：業者不再看到待轉租；迄日當天還在', () => {
+    expect(flowOf(OPERATOR, [master(['X'], { termEnd: '2026-12-17' })]).flow).not.toBe('awaiting_sublease');
+    expect(flowOf(OPERATOR, [master(['X'], { termEnd: '2026-12-18' })]).flow).toBe('awaiting_sublease');
   });
 
   it('受委託招租的另一家業者：包租生效中或退租中時看到出租中（狀態碼 rented），看不到待轉租', () => {
-    for (const code of ['rented'] as const) {
-      const { row, flow } = flowOf(OTHER_OPERATOR, [], { outsideFlow: new Map([['X', code]]) }, false);
-      expect(flow).toBe('renting');
-      expect(row.flowCounts.awaiting_sublease).toBe(0);
-    }
+    const { row, flow } = flowOf(OTHER_OPERATOR, [], { outsideFlow: new Map([['X', 'rented']]) }, false);
+    expect(flow).toBe('renting');
+    expect(row.flowCounts.awaiting_sublease).toBe(0);
     // 另一家業者讀得到的案件裡，包租案件不是自己主辦的：同樣不是待轉租
     expect(flowOf(OTHER_OPERATOR, [master(['X'])], {}, false).flow).toBe('renting');
   });

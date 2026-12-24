@@ -135,29 +135,38 @@ describe('待轉租：只有承租這個單位的包租業者看得到', () => {
 });
 
 describe('看的人是不是承租這個單位的包租業者', () => {
-  const c = (kind: CaseKind, state: CaseState, hostOrgId?: string) => ({ kind, state, hostOrgId });
+  const NOW = new Date('2026-12-24T04:00:00Z');
+  const c = (kind: CaseKind, state: CaseState, hostOrgId?: string, termEnd: string | null = '2028-12-31') => ({ kind, state, termEnd, hostOrgId });
 
   it('自己主辦的包租案件生效中才是；退租中、簽署中、已結束都不是', () => {
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], 'OP')).toEqual({ subleaseBeforeActive: false });
-    expect(lesseeFactsOf([c('master_lease', 'move_out', 'OP')], 'OP')).toBeNull();
-    expect(lesseeFactsOf([c('master_lease', 'signing', 'OP')], 'OP')).toBeNull();
-    expect(lesseeFactsOf([c('master_lease', 'expired', 'OP')], 'OP')).toBeNull();
-    expect(lesseeFactsOf([c('master_lease', 'terminated', 'OP')], 'OP')).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], 'OP', NOW)).toEqual({ subleaseBeforeActive: false });
+    expect(lesseeFactsOf([c('master_lease', 'move_out', 'OP')], 'OP', NOW)).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'signing', 'OP')], 'OP', NOW)).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'settling', 'OP')], 'OP', NOW)).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'closed', 'OP')], 'OP', NOW)).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'aborted', 'OP')], 'OP', NOW)).toBeNull();
+  });
+
+  // 租期屆滿不轉移狀態（ADR-0016），屆滿的包租仍是 active：要看迄日（迄日當天還算生效）
+  it('包租租期屆滿後不是：狀態仍是生效中，但迄日已過', () => {
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP', '2026-12-23')], 'OP', NOW)).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP', '2026-12-24')], 'OP', NOW)).toEqual({ subleaseBeforeActive: false });
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP', '2026-12-25')], 'OP', NOW)).toEqual({ subleaseBeforeActive: false });
   });
 
   it('別人主辦的包租案件不算：屋主與受委託招租的另一家業者', () => {
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], 'OWNER')).toBeNull();
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], 'OTHER-OP')).toBeNull();
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], undefined)).toBeNull();
-    expect(lesseeFactsOf([c('master_lease', 'active', undefined)], 'OP')).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], 'OWNER', NOW)).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], 'OTHER-OP', NOW)).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP')], undefined, NOW)).toBeNull();
+    expect(lesseeFactsOf([c('master_lease', 'active', undefined)], 'OP', NOW)).toBeNull();
   });
 
   it('轉租在簽署前（草擬、簽署中）記成 subleaseBeforeActive', () => {
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'draft', 'OP')], 'OP')).toEqual({ subleaseBeforeActive: true });
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'signing', 'OP')], 'OP')).toEqual({ subleaseBeforeActive: true });
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'active', 'OP')], 'OP')).toEqual({ subleaseBeforeActive: false });
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'draft', 'OP')], 'OP', NOW)).toEqual({ subleaseBeforeActive: true });
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'signing', 'OP')], 'OP', NOW)).toEqual({ subleaseBeforeActive: true });
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'active', 'OP')], 'OP', NOW)).toEqual({ subleaseBeforeActive: false });
     // 不是看的人主辦的轉租（讀得到也不算），和包租案件的條件一致
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'draft', 'OTHER')], 'OP')).toEqual({ subleaseBeforeActive: false });
-    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'signing', undefined)], 'OP')).toEqual({ subleaseBeforeActive: false });
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'draft', 'OTHER')], 'OP', NOW)).toEqual({ subleaseBeforeActive: false });
+    expect(lesseeFactsOf([c('master_lease', 'active', 'OP'), c('sublease', 'signing', undefined)], 'OP', NOW)).toEqual({ subleaseBeforeActive: false });
   });
 });

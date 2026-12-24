@@ -1,4 +1,4 @@
-import type { CaseKind, CaseState, OwnerUnitView } from '../case-model';
+import { caseModel, type CaseKind, type CaseState, type OwnerUnitView } from '../case-model';
 
 // 租賃單位的流動狀況（#873 決定 6）：出租中、招租中、待轉租（#1323）、閒置。
 // 它是由案件與刊登推導出來的畫面詞，不是資產上的狀態欄；資料庫與示範資料都不存它。
@@ -32,12 +32,17 @@ export interface LesseeFacts {
 }
 
 /**
- * 看的人是不是承租這個單位的包租業者：自己主辦的包租案件生效中（退租中、簽署中、已結束都不算）。
- * cases 是這個租賃單位上讀得到的案件；hostOrgId 沒給的案件不算是自己主辦的。
+ * 看的人是不是承租這個單位的包租業者：自己主辦的包租案件生效中，而且租期還沒屆滿（isCaseInForce：狀態是生效中，迄日含當天還沒過）。
+ * 退租中、簽署中、已結束都不算。租期屆滿不轉移狀態（ADR-0016），所以屆滿的包租看迄日，不再是待轉租。
+ * cases 是這個租賃單位上讀得到的案件；hostOrgId 沒給的案件不算是自己主辦的。now 是今天（呼叫端傳入，臺北日期由 isCaseInForce 算）。
  */
-export function lesseeFactsOf(cases: readonly { kind: CaseKind; state: CaseState; hostOrgId?: string }[], viewerOrgId: string | null | undefined): LesseeFacts | null {
+export function lesseeFactsOf(
+  cases: readonly { kind: CaseKind; state: CaseState; termEnd: string | null; hostOrgId?: string }[],
+  viewerOrgId: string | null | undefined,
+  now: Date,
+): LesseeFacts | null {
   if (!viewerOrgId) return null;
-  if (!cases.some((c) => c.kind === 'master_lease' && c.state === 'active' && c.hostOrgId === viewerOrgId)) return null;
+  if (!cases.some((c) => c.kind === 'master_lease' && c.hostOrgId === viewerOrgId && caseModel.isCaseInForce({ caseKind: c.kind, state: c.state, termEnd: c.termEnd }, now))) return null;
   return { subleaseBeforeActive: cases.some((c) => c.kind === 'sublease' && c.hostOrgId === viewerOrgId && (c.state === 'draft' || c.state === 'signing')) };
 }
 

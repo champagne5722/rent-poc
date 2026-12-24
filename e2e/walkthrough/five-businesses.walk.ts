@@ -533,8 +533,8 @@ test('轉租', async ({ browser }) => {
     await b.step('備包租：走到生效（含附件二）', 'api', async () => {
       master = await masterLeaseActiveViaApi(browser, '轉租物件', 4);
     }, { gap: '包租業務已另走畫面（轉租的前置條件，這裡用 API 備）' });
-    // 待轉租（#1323）：包租生效、還沒有轉租也還沒招租，承租的包租業者在資產列表看到「待轉租」，不是「出租中」
-    await b.step('資產列表：包租生效、還沒轉租，業者看到待轉租', 'screen', async () => {
+    // 待轉租（#1323）。前提：這間包租的物件沒有公開刊登（有刊登時業者看到招租中）。包租生效、還沒有轉租也還沒招租，承租的包租業者在資產列表看到「待轉租」，不是「出租中」
+    await b.step('資產列表：包租生效、還沒轉租、物件沒有公開刊登，業者看到待轉租', 'screen', async () => {
       await visit(on(pp), '/properties');
       const row = pp.locator('[data-list-row]').filter({ hasText: addressOf(4) });
       await expect(row).toHaveCount(1, { timeout: 60_000 });

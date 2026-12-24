@@ -268,7 +268,7 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
       ownerViewOf(u.rentalUnitId, onProperty, now),
       input.publishedUnitIds.has(u.rentalUnitId),
       input.outsideFlow?.get(u.rentalUnitId) ?? null,
-      lesseeFactsOf(onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)), input.viewer.orgId),
+      lesseeFactsOf(onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)), input.viewer.orgId, now),
     ),
   );
   const units: AssetUnit[] = p.units.map((u, i) => {
