@@ -2357,12 +2357,33 @@
       }
     },
     {
-      "text": "輪到：{title}",
+      "text": "負責人：{title}",
       "kind": "detail",
       "source": {
         "type": "code",
         "file": "src/components/reui/templates/DashboardDetailTemplate.tsx",
         "symbol": "lead.owner"
+      },
+      "keepsAvoided": {
+        "words": [
+          "負責人"
+        ],
+        "reason": "GLOSSARY.md「承辦人」的 _Avoid_ 寫明負責人在畫面上指目前要做事的一方，和正式頁 src/components/workspace/NextStepLine.tsx 的「負責人：」相同；「出資人」「合夥人」的 _Avoid_ 指的是商業登記上的負責人，不是這個意思。"
+      }
+    },
+    {
+      "text": "{any}契約書：{any}",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/case-detail/next-step.ts",
+        "symbol": "nextStepOf"
+      },
+      "keepsAvoided": {
+        "words": [
+          "契約"
+        ],
+        "reason": "下一步的前半是文件項目的名稱，都是內政部範本的法定文件名（src/lib/case-model/definitions/），不得改名。"
       }
     }
   ],
@@ -2596,6 +2617,20 @@
         "avoid:物件建立"
       ],
       "reason": "正式系統放棄案件的確認文字（src/lib/labels/case-abandon-labels.ts）。「從物件建立新的案件」是從物件開新案件，不是「物件成立」；斷詞的誤判。案件詳情原型照原文顯示。"
+    },
+    {
+      "text": "負責人：",
+      "rules": [
+        "avoid:負責人"
+      ],
+      "reason": "GLOSSARY.md「承辦人」的 _Avoid_ 寫明負責人在畫面上指目前要做事的一方，和正式頁 src/components/workspace/NextStepLine.tsx 的「負責人：」相同；「出資人」「合夥人」的 _Avoid_ 指的是商業登記上的負責人，不是這個意思。"
+    },
+    {
+      "text": "{any}契約書：{any}",
+      "rules": [
+        "avoid:房屋"
+      ],
+      "reason": "案件詳情的下一步（src/lib/case-detail/next-step.ts 的 nextStepOf，正式頁與原型共用）寫「文件項目的名稱：下一步」，名稱是內政部範本的法定文件名（src/lib/case-model/definitions/），不得改名。「房屋」是「房屋委託租賃契約書」這份法定文件名的一部分，不是在稱呼物件（「契約」由登記表那一筆的 keepsAvoided 放行）。"
     }
   ]
 }

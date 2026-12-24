@@ -18,7 +18,8 @@ export const CASES_PROTOTYPE_HREF = `${DESIGN_SYSTEM_HREF}/prototypes/cases`;
 export const NEW_CASE_ID = 'new';
 const pageHref = (id: string) => `${CASES_PROTOTYPE_HREF}/${id}`;
 
-type Fixture = readonly [title: string, kind: CaseKind, state: CaseState, step: SpineStep | { blockedBy: string }, progress: readonly [done: number, total: number], host: string, term: readonly [string, string] | null, parties: string];
+/** signed 是已簽完的到簽約文件份數：詳情推導文件項目的事實。簽署中的案件至少還有一份在簽，所以小於要簽的份數。列表與詳情顯示的進度都由詳情推導（prototype-case-detail.ts 的 prototypeListRow），這裡不寫。 */
+type Fixture = readonly [title: string, kind: CaseKind, state: CaseState, step: SpineStep | { blockedBy: string }, signed: number, host: string, term: readonly [string, string] | null, parties: string];
 
 const MANAGEMENT_CASE = statusPresentation('caseKind', 'management').label;
 const MASTER_LEASE_CASE = statusPresentation('caseKind', 'master_lease').label;
@@ -26,39 +27,39 @@ const OURS = '安心租賃管理';
 const OTHER = '大安包租代管';
 
 const FIXTURES: readonly Fixture[] = [
-  ['信義路三段 120 號 5 樓', 'lease', 'signing', 'signing', [1, 2], OURS, ['2027-01-01', '2027-12-31'], '王小明 林志豪'],
-  ['信義路三段 120 號 5 樓', 'management', 'active', 'ongoing', [2, 2], OURS, ['2026-11-01', '2028-10-31'], '王小明'],
-  ['民生東路二段 88 號 3 樓之 2', 'master_lease', 'signing', 'signing', [2, 3], OURS, ['2027-01-15', '2030-01-14'], '陳美玲'],
-  ['民生東路二段 88 號 3 樓之 2，A 房', 'sublease', 'draft', { blockedBy: MASTER_LEASE_CASE }, [0, 3], OURS, null, '許雅婷'],
-  ['中山北路一段 33 號 7 樓', 'management', 'signing', 'signing', [1, 2], OURS, ['2027-01-01', '2028-12-31'], '張家豪'],
-  ['中山北路一段 33 號 7 樓', 'lease', 'draft', { blockedBy: MANAGEMENT_CASE }, [1, 3], OURS, null, '張家豪 吳佩珊'],
-  ['新北市板橋區文化路一段 188 巷 25 弄 7 號 12 樓之 3', 'lease', 'active', 'ongoing', [2, 2], OURS, ['2026-03-01', '2027-02-28'], '歐陽志明 周怡君'],
-  ['南京東路五段 250 號 9 樓', 'letting_mandate', 'active', 'ongoing', [2, 2], OURS, ['2026-10-01', '2027-03-31'], '林淑芬'],
-  ['南京東路五段 250 號 9 樓', 'lease', 'draft', 'parties', [0, 2], OURS, null, '林淑芬'],
-  ['忠孝東路四段 216 號 6 樓', 'lease', 'move_out', 'ongoing', [2, 2], OURS, ['2026-01-01', '2026-12-31'], '黃國華 許志偉'],
-  ['桃園市中壢區中央西路二段 30 巷 12 弄 8 號 15 樓之 10（含地下二層平面車位編號 137）', 'lease', 'signing', 'signing', [1, 3], OURS, ['2027-02-01', '2028-01-31'], '黃國華 蔡宜庭'],
-  ['和平東路二段 96 號 4 樓', 'lease', 'settling', 'ongoing', [2, 2], OURS, ['2025-12-16', '2026-12-15'], '吳佩珊 游智翔'],
-  ['新竹市東區光復路二段 101 號 11 樓', 'management', 'draft', 'documents', [1, 2], OURS, ['2027-01-01', '2028-12-31'], '劉建良'],
-  ['羅斯福路三段 128 號 2 樓，雅房 1', 'sublease', 'active', 'ongoing', [3, 3], OURS, ['2026-07-01', '2027-06-30'], '莊凱文'],
-  ['羅斯福路三段 128 號 2 樓，雅房 2', 'sublease', 'active', 'ongoing', [3, 3], OURS, ['2026-08-01', '2027-07-31'], '江承恩'],
-  ['羅斯福路三段 128 號 2 樓', 'master_lease', 'active', 'ongoing', [3, 3], OURS, ['2026-05-01', '2029-04-30'], '鄭淑惠'],
-  ['敦化南路二段 65 號 13 樓', 'lease', 'active', 'ongoing', [2, 2], OTHER, ['2026-01-05', '2028-01-04'], '洪俊宏'],
-  ['新北市中和區景平路 420 號 5 樓', 'lease', 'active', 'ongoing', [2, 2], OTHER, ['2026-04-10', '2027-04-09'], '羅婉瑜'],
-  ['內湖路一段 285 號 5 樓', 'management', 'active', 'ongoing', [2, 2], OTHER, ['2025-09-01', '2027-08-31'], '莊凱文'],
-  ['林森北路 380 號 12 樓', 'lease', 'draft', 'create', [0, 2], OURS, null, ''],
-  ['高雄市左營區博愛二路 366 號 21 樓', 'lease', 'signing', 'signing', [1, 2], OTHER, ['2027-01-20', '2028-01-19'], '潘子軒'],
-  ['新北市新店區北新路三段 88 號 9 樓', 'lease', 'active', 'ongoing', [2, 2], OURS, ['2026-06-15', '2027-06-14'], '游智翔'],
-  ['臺中市西屯區市政路 500 號 18 樓', 'letting_mandate', 'draft', 'documents', [0, 2], OURS, null, '溫思妤'],
-  ['仁愛路四段 300 號 8 樓', 'lease', 'active', 'ongoing', [2, 2], OURS, ['2026-09-01', '2027-08-31'], '方文彬 何雅雯'],
-  ['仁愛路四段 300 號 8 樓', 'lease', 'closed', 'ended', [2, 2], OURS, ['2025-08-01', '2026-07-31'], '方文彬 簡志明'],
-  ['松江路 77 號 6 樓', 'management', 'terminated', 'ended', [2, 2], OURS, ['2025-01-01', '2026-12-31'], '鍾美雲'],
-  ['復興南路一段 219 號 10 樓', 'lease', 'aborted', 'ended', [0, 0], OURS, null, '賴冠宇'],
-  ['基隆路二段 13 號 4 樓', 'letting_mandate', 'expired', 'ended', [2, 2], OURS, ['2026-01-01', '2026-06-30'], '沈佳穎'],
-  ['新生南路三段 56 號 3 樓', 'lease', 'closed', 'ended', [2, 2], OTHER, ['2025-05-01', '2026-04-30'], '戴志遠'],
+  ['信義路三段 120 號 5 樓', 'lease', 'signing', 'signing', 0, OURS, ['2027-01-01', '2027-12-31'], '王小明 林志豪'],
+  ['信義路三段 120 號 5 樓', 'management', 'active', 'ongoing', 2, OURS, ['2026-11-01', '2028-10-31'], '王小明'],
+  ['民生東路二段 88 號 3 樓之 2', 'master_lease', 'signing', 'signing', 1, OURS, ['2027-01-15', '2030-01-14'], '陳美玲'],
+  ['民生東路二段 88 號 3 樓之 2，A 房', 'sublease', 'draft', { blockedBy: MASTER_LEASE_CASE }, 0, OURS, null, '許雅婷'],
+  ['中山北路一段 33 號 7 樓', 'management', 'signing', 'signing', 0, OURS, ['2027-01-01', '2028-12-31'], '張家豪'],
+  ['中山北路一段 33 號 7 樓', 'lease', 'draft', { blockedBy: MANAGEMENT_CASE }, 1, OURS, null, '張家豪 吳佩珊'],
+  ['新北市板橋區文化路一段 188 巷 25 弄 7 號 12 樓之 3', 'lease', 'active', 'ongoing', 2, OURS, ['2026-03-01', '2027-02-28'], '歐陽志明 周怡君'],
+  ['南京東路五段 250 號 9 樓', 'letting_mandate', 'active', 'ongoing', 2, OURS, ['2026-10-01', '2027-03-31'], '林淑芬'],
+  ['南京東路五段 250 號 9 樓', 'lease', 'draft', 'parties', 0, OURS, null, '林淑芬'],
+  ['忠孝東路四段 216 號 6 樓', 'lease', 'move_out', 'ongoing', 2, OURS, ['2026-01-01', '2026-12-31'], '黃國華 許志偉'],
+  ['桃園市中壢區中央西路二段 30 巷 12 弄 8 號 15 樓之 10（含地下二層平面車位編號 137）', 'lease', 'signing', 'signing', 0, OURS, ['2027-02-01', '2028-01-31'], '黃國華 蔡宜庭'],
+  ['和平東路二段 96 號 4 樓', 'lease', 'settling', 'ongoing', 2, OURS, ['2025-12-16', '2026-12-15'], '吳佩珊 游智翔'],
+  ['新竹市東區光復路二段 101 號 11 樓', 'management', 'draft', 'documents', 1, OURS, ['2027-01-01', '2028-12-31'], '劉建良'],
+  ['羅斯福路三段 128 號 2 樓，雅房 1', 'sublease', 'active', 'ongoing', 3, OURS, ['2026-07-01', '2027-06-30'], '莊凱文'],
+  ['羅斯福路三段 128 號 2 樓，雅房 2', 'sublease', 'active', 'ongoing', 3, OURS, ['2026-08-01', '2027-07-31'], '江承恩'],
+  ['羅斯福路三段 128 號 2 樓', 'master_lease', 'active', 'ongoing', 3, OURS, ['2026-05-01', '2029-04-30'], '鄭淑惠'],
+  ['敦化南路二段 65 號 13 樓', 'lease', 'active', 'ongoing', 2, OTHER, ['2026-01-05', '2028-01-04'], '洪俊宏'],
+  ['新北市中和區景平路 420 號 5 樓', 'lease', 'active', 'ongoing', 2, OTHER, ['2026-04-10', '2027-04-09'], '羅婉瑜'],
+  ['內湖路一段 285 號 5 樓', 'management', 'active', 'ongoing', 2, OTHER, ['2025-09-01', '2027-08-31'], '莊凱文'],
+  ['林森北路 380 號 12 樓', 'lease', 'draft', 'create', 0, OURS, null, ''],
+  ['高雄市左營區博愛二路 366 號 21 樓', 'lease', 'signing', 'signing', 1, OTHER, ['2027-01-20', '2028-01-19'], '潘子軒'],
+  ['新北市新店區北新路三段 88 號 9 樓', 'lease', 'active', 'ongoing', 2, OURS, ['2026-06-15', '2027-06-14'], '游智翔'],
+  ['臺中市西屯區市政路 500 號 18 樓', 'letting_mandate', 'draft', 'documents', 0, OURS, null, '溫思妤'],
+  ['仁愛路四段 300 號 8 樓', 'lease', 'active', 'ongoing', 2, OURS, ['2026-09-01', '2027-08-31'], '方文彬 何雅雯'],
+  ['仁愛路四段 300 號 8 樓', 'lease', 'closed', 'ended', 2, OURS, ['2025-08-01', '2026-07-31'], '方文彬 簡志明'],
+  ['松江路 77 號 6 樓', 'management', 'terminated', 'ended', 2, OURS, ['2025-01-01', '2026-12-31'], '鍾美雲'],
+  ['復興南路一段 219 號 10 樓', 'lease', 'aborted', 'ended', 0, OURS, null, '賴冠宇'],
+  ['基隆路二段 13 號 4 樓', 'letting_mandate', 'expired', 'ended', 2, OURS, ['2026-01-01', '2026-06-30'], '沈佳穎'],
+  ['新生南路三段 56 號 3 樓', 'lease', 'closed', 'ended', 2, OTHER, ['2025-05-01', '2026-04-30'], '戴志遠'],
 ];
 
 /** 假資料，形狀和案件列表的正式資料相同。 */
-export const PROTOTYPE_CASES: readonly CaseListRow[] = FIXTURES.map(([title, kind, state, step, [done, total], host, term, parties], i) => ({
+export const PROTOTYPE_CASES: readonly CaseListRow[] = FIXTURES.map(([title, kind, state, step, , host, term, parties], i) => ({
   id: `case-${i + 1}`,
   title,
   property: title.split('，')[0],
@@ -67,7 +68,8 @@ export const PROTOTYPE_CASES: readonly CaseListRow[] = FIXTURES.map(([title, kin
   statusClass: CASE_STATUS_CLASS[state],
   step: typeof step === 'string' ? step : 'documents',
   blockedBy: typeof step === 'string' ? [] : [step.blockedBy],
-  progress: { done, total },
+  // 進度由詳情推導後填入（prototypeListRow）；這裡的 0/0 不顯示
+  progress: { done: 0, total: 0 },
   host,
   termStart: term?.[0] ?? null,
   termEnd: term?.[1] ?? null,
@@ -76,6 +78,9 @@ export const PROTOTYPE_CASES: readonly CaseListRow[] = FIXTURES.map(([title, kin
   facts: [],
   documents: [],
 }));
+
+/** 每一件已簽完的到簽約文件份數（詳情推導文件項目用）。 */
+export const SIGNED_DOCUMENTS: ReadonlyMap<string, number> = new Map(FIXTURES.map((fixture, i) => [`case-${i + 1}`, fixture[4]]));
 
 /** 資料很多、地址很長：200 件，每一件的名稱都超過一欄的寬度。 */
 export const longCases = (): CaseListRow[] =>
@@ -164,10 +169,14 @@ export function prototypeShell() {
 
 export const PROTOTYPE_MARK = { title: '原型，假資料', note: '這一頁給你確認畫面與操作。內容都是假的，操作不會存檔。' };
 
-export function casesPrototype(param?: string | string[]): PrototypeTemplateProps {
+/**
+ * 案件列表的原型。listRow 把一列換成要顯示的列：進度與狀態取自那一件的詳情（prototype-case-detail.ts 的 prototypeListRow），
+ * 列表與詳情才是同一個來源。這個檔不匯入詳情的模組，免得兩個模組互相匯入。
+ */
+export function casesPrototype(param: string | string[] | undefined, listRow: (row: CaseListRow) => CaseListRow): PrototypeTemplateProps {
   const current: Situation = SITUATIONS.find((s) => s.id === param)?.id ?? 'normal';
   const state = DEMO_STATES.find((s) => s === current);
-  const cases = current === 'long' ? longCases() : state ? [] : PROTOTYPE_CASES;
+  const cases = (current === 'long' ? longCases() : state ? [] : PROTOTYPE_CASES).map(listRow);
   return {
     title: NAV_LABEL.cases,
     description: '每件案件進行到哪一步，被什麼擋住，在這裡一次看完。',

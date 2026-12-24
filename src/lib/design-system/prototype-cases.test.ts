@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { caseModel } from '@/lib/case-model';
+import { prototypeListRow } from './prototype-case-detail';
 import { CASES_PROTOTYPE_HREF, NEW_CASE_ID, PROTOTYPE_CASES, PROTOTYPE_SITUATIONS, casePagePrototype, caseTables, casesPrototype } from './prototype-cases';
 
 // 案件列表的原型（#1222）：假資料也要符合系統的規則，使用者看到的才是真的會出現的情況。
@@ -16,10 +17,14 @@ describe('案件列表原型的假資料', () => {
     expect(all.rows).toHaveLength(active.rows.length + ended.rows.length);
   });
 
-  it('進度不超過總數；生效之後的案件進度已滿', () => {
-    for (const { progress, state, title } of PROTOTYPE_CASES) {
+  it('已簽完的文件份數不是負數；列表顯示的進度不超過總數，生效之後的案件進度已滿', () => {
+    for (const row of PROTOTYPE_CASES) {
+      const { progress, state, title } = prototypeListRow(row);
+      expect(progress.done, title).toBeGreaterThanOrEqual(0);
       expect(progress.done, title).toBeLessThanOrEqual(progress.total);
       if (state !== 'draft' && state !== 'signing') expect(progress.done, title).toBe(progress.total);
+      // 簽署中的案件至少還有一份文件在簽
+      if (state === 'signing' && progress.total > 0) expect(progress.done, title).toBeLessThan(progress.total);
     }
   });
 });
@@ -31,16 +36,16 @@ describe('案件列表原型的畫面資料', () => {
   });
 
   it('五種狀況各有自己的網址；不認得的值當成一般', () => {
-    const current = (param: string) => { const s = casesPrototype(param).situations; return s && 'current' in s ? s.current : undefined; };
+    const current = (param: string) => { const s = casesPrototype(param, prototypeListRow).situations; return s && 'current' in s ? s.current : undefined; };
     for (const id of PROTOTYPE_SITUATIONS) expect(current(id)).toBe(id);
     expect(current('x')).toBe('normal');
-    expect(casesPrototype('long').list?.tables?.[1].rows).toHaveLength(200);
-    expect(casesPrototype('empty').list?.tables?.every((t) => t.rows.length === 0)).toBe(true);
-    expect(casesPrototype('error').list?.status?.kind).toBe('error');
+    expect(casesPrototype('long', prototypeListRow).list?.tables?.[1].rows).toHaveLength(200);
+    expect(casesPrototype('empty', prototypeListRow).list?.tables?.every((t) => t.rows.length === 0)).toBe(true);
+    expect(casesPrototype('error', prototypeListRow).list?.status?.kind).toBe('error');
   });
 
   it('側欄的「案件」與每一列都留在原型裡，不連到正式的案件頁', () => {
-    const view = casesPrototype();
+    const view = casesPrototype(undefined, prototypeListRow);
     const selected = view.shell.menu.groups.flatMap((g) => g.items).find((item) => item.key === view.shell.selected);
     expect(selected?.href).toBe(CASES_PROTOTYPE_HREF);
     for (const row of view.list?.tables?.[1].rows ?? []) expect(row.href.startsWith(`${CASES_PROTOTYPE_HREF}/`)).toBe(true);
