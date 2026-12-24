@@ -485,3 +485,53 @@ test('目標裡面有別的工作資料夾時不能清，原因寫出裡面的�
   assert.equal(r.ok, false);
   assert.ok(fs.existsSync(inner));
 });
+
+/** 讓暫存 repo 忽略一組檔案（寫在共用的 info/exclude，所有工作資料夾都適用）。 */
+function ignoreInRepo(e, patterns) {
+  const f = path.join(e.main, '.git', 'info', 'exclude');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.appendFileSync(f, `${patterns.join('\n')}\n`);
+}
+
+function put(dir, rel, text = 'x') {
+  fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+  fs.writeFileSync(path.join(dir, rel), text);
+}
+
+test('被忽略的檔案：只有可以重建的項目時照常可清', () => {
+  const e = makeEnv();
+  ignoreInRepo(e, ['node_modules/', '.next/', '.next-e2e-1/', 'out/', 'build/', 'coverage/', 'e2e-results/', '*.tsbuildinfo', 'next-env.d.ts', '.DS_Store', '__pycache__/', 'vitest-report.json', 'npm-debug.log*', 'e2e/screenshots/*.png', '.vercel']);
+  const a = e.addWt('a', { merge: true });
+  for (const rel of ['node_modules/x/index.js', '.next/cache/a', '.next-e2e-1/a', 'out/a', 'build/a', 'coverage/a', 'e2e-results/a', 'tsconfig.tsbuildinfo', 'next-env.d.ts', '.DS_Store', 'scripts/__pycache__/a.pyc', 'vitest-report.json', 'npm-debug.log.1', 'e2e/screenshots/design-system-a.png', '.vercel/project.json']) put(a.dir, rel);
+  const w = find(collect(e.deps()), a.dir);
+  assert.equal(w.cleanable, true, w.reasons.join());
+});
+
+test('被忽略的檔案：有 .scratch/ 時留下，原因含名稱', () => {
+  const e = makeEnv();
+  ignoreInRepo(e, ['.scratch/', 'node_modules/']);
+  const a = e.addWt('a', { merge: true });
+  put(a.dir, '.scratch/notes.md');
+  put(a.dir, 'node_modules/x/i.js');
+  const w = find(collect(e.deps()), a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /\.scratch\//);
+  assert.ok(!w.reasons.join().includes('node_modules'));
+  assert.equal(cleanOne(a.dir, e.deps()).ok, false);
+  assert.ok(fs.existsSync(path.join(a.dir, '.scratch', 'notes.md')));
+});
+
+test('被忽略的檔案：認不得的被忽略檔留下；e2e/screenshots 底下不是 png 的也留下', () => {
+  const e = makeEnv();
+  ignoreInRepo(e, ['.env.local', 'data/', '*.pem', 'secret.key', 'e2e/screenshots/*']);
+  for (const [name, rel] of [['env', '.env.local'], ['data', 'data/files/a'], ['pem', 'k.pem'], ['unknown', 'secret.key'], ['shot', 'e2e/screenshots/notes.txt']]) {
+    const a = e.addWt(name, { merge: true });
+    put(a.dir, rel);
+    const w = find(collect(e.deps()), a.dir);
+    assert.equal(w.cleanable, false, name);
+    assert.match(w.reasons.join(), /被忽略/, name);
+  }
+  const b = e.addWt('png', { merge: true });
+  put(b.dir, 'e2e/screenshots/a.png');
+  assert.equal(find(collect(e.deps()), b.dir).cleanable, true);
+});

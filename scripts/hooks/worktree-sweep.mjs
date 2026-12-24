@@ -6,7 +6,7 @@
 // 「可清」的條件，全部成立才可清：
 //   不在保留清單；沒有鎖定；分支不是 dev、demo、main；分支已併入 origin/dev；分支有自己的提交（頂端不在
 //   origin/dev 的第一親代線上）；本機與遠端分支同一個 commit 或沒有遠端；沒有行程的工作目錄在裡面；
-//   `git status --porcelain` 沒有輸出。查不到行程、查不到狀態時一律當成「不能清」。
+//   `git status --porcelain --ignored` 沒有未提交的檔案，被忽略的檔案只有 REBUILDABLE_IGNORED 的（可以重建的）項目；保留清單與別的工作資料夾也要沒問題。查不到行程、查不到狀態時一律當成「不能清」。
 // 主工作目錄永遠不動。程式不移除別的對話的工作資料夾：清單只說「符合條件」，要不要清由指定路徑的人負責。
 // 不 fetch、不刪遠端分支、不結束行程、不啟動或停止 Docker。
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -16,6 +16,50 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROTECTED_BRANCHES = new Set(['dev', 'demo', 'main']);
+
+/**
+ * 被 git 忽略、但清掉也不會丟東西的項目（路徑相對於工作資料夾根目錄；資料夾以 / 結尾）。
+ * 這裡只放可以重建的東西。不可重建的（.scratch/、.env*、data/、.claude/settings.local.json、CLAUDE.local.md、*.pem）
+ * 一律不得加進來；有疑問就不加，認不得的被忽略檔會擋下清理。
+ */
+export const REBUILDABLE_IGNORED = {
+  // 完整相對路徑。
+  exact: new Set(['node_modules/', 'scripts/ci/review-deps/node_modules/', '.next/', 'out/', 'build/', 'coverage/', 'e2e-results/', 'walkthrough-out/', 'map-shots-out/', 'listing-photos-out/', 'playwright-report/', 'vitest-report.json', 'next-env.d.ts', '.claude/skill-flow-loads/', '.vercel', '.vercel/']),
+  // 根目錄下 `.next-` 開頭的資料夾。
+  rootDirPrefix: ['.next-'],
+  // 任何位置的檔名或資料夾名。
+  baseNames: [/^\.DS_Store$/, /^__pycache__\/?$/, /\.tsbuildinfo$/, /^npm-debug\.log/, /^yarn-debug\.log/, /^yarn-error\.log/, /^\.pnpm-debug\.log/],
+  // 這個資料夾底下被忽略的 png。
+  pngUnder: 'e2e/screenshots/',
+};
+
+/** 單一項目本身是不是白名單（不往裡面看）。 */
+function matchesRebuildable(rel) {
+  const r = REBUILDABLE_IGNORED;
+  if (r.exact.has(rel)) return true;
+  if (r.rootDirPrefix.some((p) => rel.startsWith(p) && rel.indexOf('/') === rel.length - 1)) return true;
+  const base = rel.replace(/\/$/, '').split('/').pop();
+  if (r.baseNames.some((re) => re.test(base))) return true;
+  return rel.startsWith(r.pngUnder) && !rel.endsWith('/') && rel.endsWith('.png');
+}
+
+/**
+ * 工作資料夾 dir 裡被忽略的項目 rel 是不是可以重建的。
+ * git 會把整個被忽略的資料夾收合成一項（例如 `e2e/`）；收合的資料夾不在白名單時，逐一確認裡面每一項。
+ */
+export function isRebuildableIgnored(rel, dir) {
+  if (matchesRebuildable(rel)) return true;
+  if (!rel.endsWith('/')) return false;
+  try {
+    for (const ent of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+      if (!isRebuildableIgnored(`${rel}${ent.name}${ent.isDirectory() ? '/' : ''}`, dir)) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const KEEP_FILE = path.join(HERE, 'worktree-keep.json');
 
 function real(p) {
@@ -227,8 +271,11 @@ export function collect(deps = {}, opts = {}) {
         if (fs.existsSync(wt.path)) {
           try {
             const timeout = opts.deadline ? Math.max(500, Math.min(15000, opts.deadline - Date.now())) : 20000;
-            const st = git(['status', '--porcelain'], { cwd: wt.path, timeout });
-            if (st.trim() !== '') w.reasons.push('有未提交的檔案');
+            const st = git(['--no-optional-locks', 'status', '--porcelain', '--ignored'], { cwd: wt.path, timeout });
+            const lines = st.split('\n').filter((l) => l !== '');
+            if (lines.some((l) => !l.startsWith('!! '))) w.reasons.push('有未提交的檔案');
+            const blocked = lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3)).filter((rel) => !isRebuildableIgnored(rel, wt.path));
+            if (blocked.length) w.reasons.push(`有被忽略但不能重建的檔案，清掉會遺失：${blocked.join('、')}`);
           } catch {
             w.reasons.push('查不到工作區狀態，當成不能清');
           }
