@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Actor, MovableEnv } from '@/lib/movables/movable-test-env';
 import { newUlid } from '@/lib/pg/ulid';
+import { loadCaseListRows } from '@/lib/case-list/db-rows';
+import { readCaseDetail } from '@/lib/case-detail/load';
 
 // 案件成員與主辦組織讀到同一個到簽約的進度（#1378，migration 0463）。PGlite 與真實 PostgreSQL 共用這份測試本體。
 // 三個定義者函式：看得到案件的人都得到相同的答案，看不到與不存在的回應相同，而且不回名單、合約內容與 ID。
@@ -87,6 +89,60 @@ export function describeCaseProgressReads(label: string, open: () => Promise<Mov
         const roster = (actor: Actor) => rows(actor, 'SELECT * FROM registry.get_ownership_roster($1)', [coOwnedUnit]);
         expect(await roster(env.practice)).toEqual([]);
         expect(await roster(env.owner)).toHaveLength(2);
+      });
+
+      // 委託管理案件的標的跟著委託標的清單。清單整份換掉（先刪全部、再寫新的，和 mandate-schedule 的 replaceMandateItems 相同）之後，
+      // 是不是共有以現在的標的為準，不看已經不是標的的舊單位
+      describe('委託標的清單整份換掉之後，以現在的標的為準', () => {
+        const NOW = new Date();
+        const items = (actor: Actor, contractId: string, unitIds: string[]) =>
+          env.as(actor, async (tx) => {
+            await tx.query('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [contractId]);
+            for (const [position, unitId] of unitIds.entries()) {
+              await tx.query(
+                `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
+                 VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, '物件', '地址', '[]'::jsonb, $5)`,
+                [newUlid(), contractId, position, newUlid(), unitId],
+              );
+            }
+          });
+        /** 業者主辦、屋主是委託人的委託管理案件，委託標的清單先是 from，再整份換成 to。 */
+        async function replaced(fromRows: number, toRows: number): Promise<string> {
+          const from = await env.ownerUnit();
+          const to = await env.ownerUnit();
+          await writeRoster(from.anchorId, fromRows);
+          await writeRoster(to.anchorId, toRows);
+          const caseId = await env.kit.seedCase(null, from.unitId, { caseKind: 'management' });
+          await addMember(caseId, env.owner, 'mandator');
+          const contractId = await env.kit.attachContract(env.practice.orgId, caseId, 'draft');
+          await items(env.practice, contractId, [from.unitId]);
+          await items(env.practice, contractId, [to.unitId]);
+          const targets = await rows<{ rental_unit_id: string }>(env.practice, 'SELECT rental_unit_id FROM org.case_targets WHERE case_id = $1', [caseId]);
+          expect(targets.map((t) => t.rental_unit_id)).toEqual([to.unitId]);
+          return caseId;
+        }
+        const listed = (actor: Actor, caseId: string) =>
+          env.as(actor, async (tx) => (await loadCaseListRows(tx, NOW)).find((r) => r.id === caseId));
+        async function expectCoOwned(caseId: string, expected: boolean) {
+          for (const actor of [env.practice, env.owner]) expect(await one(actor, 'case_co_owned', caseId)).toBe(expected);
+          const hostRow = await listed(env.practice, caseId);
+          const ownerRow = await listed(env.owner, caseId);
+          for (const row of [hostRow, ownerRow]) expect(row?.documents.some((d) => d.title === '共有人同意書')).toBe(expected);
+          expect(ownerRow?.progress).toEqual(hostRow?.progress);
+          const detail = await env.as(env.practice, (tx) => readCaseDetail(tx, { caseId, now: NOW }));
+          expect(detail?.scope).toBe('host');
+          const detailItems = [...detail!.signingItems, ...detail!.otherItems].filter((i) => i.status !== 'not_applicable');
+          expect(detailItems.some((i) => i.requirementKey === 'management.co_owner_consent')).toBe(expected);
+          expect(detail!.progress).toEqual(hostRow?.progress);
+        }
+
+        it('原本的單位是共有、新的單位不是共有：主辦組織與屋主都讀到不是共有', async () => {
+          await expectCoOwned(await replaced(2, 1), false);
+        });
+
+        it('原本的單位不是共有、新的單位是共有：主辦組織與屋主都讀到是共有', async () => {
+          await expectCoOwned(await replaced(1, 2), true);
+        });
       });
 
       it('看不到案件與案件不存在的回應相同：空值', async () => {

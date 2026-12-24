@@ -64,8 +64,12 @@ describe('案件列表與案件詳情的步驟相同', () => {
 
 describe('共有的案件：主辦組織的案件詳情和屋主讀到的項目數相同（#1378）', () => {
   it('屋主列出共有人同意書的別家主辦案件，主辦組織的詳情也列出，到簽約的進度相同', async () => {
+    // 屋主自己的組織名稱從資料庫讀，不寫死：種子改名時這個測試不受影響
+    const ownOrg = await inOrgOf('chen.ming@example.com', async (tx) =>
+      (await tx.query<{ name: string }>(`SELECT o.name FROM control.orgs o WHERE o.id = current_setting('app.org_id', true)`)).rows[0].name,
+    );
     const ownerRows = (await inOrgOf('chen.ming@example.com', (tx) => loadCaseListRows(tx, NOW))).filter(
-      (r) => r.host !== '陳家' && r.documents.some((d) => d.title === '共有人同意書'),
+      (r) => r.host !== ownOrg && r.documents.some((d) => d.title === '共有人同意書'),
     );
     expect(ownerRows.length).toBeGreaterThan(0);
     for (const row of ownerRows) {
