@@ -56,6 +56,10 @@ const inUseOnly = (view: AssetView): ListRule[] => [rule('view', [view]), rule('
 const isProperty = (row: AssetListRow): row is PropertyAssetRow => row.view === 'property';
 const optionOf = <T extends string>(values: readonly T[], labels: Record<T, string>) => values.map((v) => ({ value: v, label: labels[v] }));
 
+/** 篩選選項：待轉租只有承租單位的包租業者看得到，這份列裡沒有時不列選項，屋主的畫面不出現（#1323）。 */
+const flowStatusesOf = (rows: readonly AssetListRow[]): FlowStatus[] =>
+  FLOW_STATUS_ORDER.filter((s) => s !== 'awaiting_sublease' || rows.some((r) => isProperty(r) && r.flowCounts.awaiting_sublease > 0));
+
 /** 列的連結開到物件詳情。 */
 export function assetListConfig(rows: readonly AssetListRow[], onInitiate: (row: PropertyAssetRow, action: AssetFlowAction) => void, canRegister = false): ListConfig<AssetListRow> {
   const locations = [...new Set(rows.flatMap((r) => (isProperty(r) ? [] : [r.location])))].sort((a, b) => (a === NO_LOCATION ? 1 : b === NO_LOCATION ? -1 : a.localeCompare(b, 'zh-Hant')));
@@ -93,7 +97,7 @@ export function assetListConfig(rows: readonly AssetListRow[], onInitiate: (row:
     ],
     filters: [
       { id: 'view', label: '資產類型', kind: 'select', options: optionOf(ASSET_VIEW_ORDER, ASSET_VIEW_LABEL), valuesOf: (row) => [row.view] },
-      { id: 'flow', label: '流動狀況', kind: 'select', options: optionOf(FLOW_STATUS_ORDER, FLOW_STATUS_LABEL), valuesOf: (row) => (isProperty(row) ? [...new Set<FlowStatus>(row.units.map((u) => u.flow))] : []) },
+      { id: 'flow', label: '流動狀況', kind: 'select', options: optionOf(flowStatusesOf(rows), FLOW_STATUS_LABEL), valuesOf: (row) => (isProperty(row) ? [...new Set<FlowStatus>(row.units.map((u) => u.flow))] : []) },
       { id: 'usage', label: '使用狀態', kind: 'select', options: optionOf(['in_use', 'retired'] as const satisfies readonly AssetUsage[], ASSET_USAGE_LABEL), valuesOf: (row) => (isProperty(row) ? [] : [row.usage]) },
       { id: 'health', label: '健康度', kind: 'select', options: optionOf(ASSET_HEALTH_ORDER, ASSET_HEALTH_LABEL), valuesOf: (row) => (isProperty(row) ? [row.health] : []) },
       { id: 'holding', label: '持有', kind: 'select', options: optionOf(HOLDING_ORDER, ASSET_HOLDING_LABEL), valuesOf: (row) => [row.holding.form] },
