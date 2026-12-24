@@ -1,4 +1,4 @@
-// 走查（#1278：五種業務走查與屋主自租走查）的 workflow 與接線的靜態檢查。不解析 YAML，只做文字比對，和 workflows-secret.test.mjs 同一做法。
+// 走查（#1278：五種業務走查與屋主自租走查；#1456：包租給業者走查）的 workflow 與接線的靜態檢查。不解析 YAML，只做文字比對，和 workflows-secret.test.mjs 同一做法。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readdir, readFile } from 'node:fs/promises';
@@ -55,7 +55,7 @@ test('CI 其他工作不跑走查：ci-deploy.yml 沒有 walkthrough', async () 
 });
 
 test('走查的檔案不含密碼、驗證碼或簽署連結的輸出', async () => {
-  for (const path of ['e2e/walkthrough/five-businesses.walk.ts', 'e2e/walkthrough/self-rental.walk.ts', 'e2e/walkthrough/target.ts', 'e2e/walkthrough/target-demo.ts']) {
+  for (const path of ['e2e/walkthrough/five-businesses.walk.ts', 'e2e/walkthrough/self-rental.walk.ts', 'e2e/walkthrough/master-lease-practice.walk.ts', 'e2e/walkthrough/target.ts', 'e2e/walkthrough/target-demo.ts']) {
     const text = await read(path);
     assert.doesNotMatch(code(text), /console\.(log|info|error)\([^)]*(password|PASSWORD|sign_link|sign-link|otp)/, path);
   }
@@ -64,7 +64,7 @@ test('走查的檔案不含密碼、驗證碼或簽署連結的輸出', async ()
 test('測試逾時加總不超過 workflow 逾時（扣掉安裝與建置的 15 分鐘）：加總 e2e/walkthrough/ 底下每一個 .walk.ts', async () => {
   const dir = new URL('e2e/walkthrough/', root);
   const files = (await readdir(dir)).filter((f) => f.endsWith('.walk.ts'));
-  assert.ok(files.includes('five-businesses.walk.ts') && files.includes('self-rental.walk.ts'), files.join('、'));
+  assert.ok(['five-businesses.walk.ts', 'self-rental.walk.ts', 'master-lease-practice.walk.ts'].every((f) => files.includes(f)), files.join('、'));
   const walk = (await Promise.all(files.map((f) => read(`e2e/walkthrough/${f}`)))).join('\n');
   const total = [...walk.matchAll(/test\.setTimeout\((\d+(?:_\d+)*)\)/g)].map((m) => Number(m[1].replaceAll('_', ''))).reduce((a, b) => a + b, 0) / 1000;
   const minutes = Number((await read('.github/workflows/walkthrough.yml')).match(/timeout-minutes:\s*(\d+)/)[1]);
@@ -98,4 +98,18 @@ test('步驟摘要也寫屋主自租走查的摘要', async () => {
   const text = code(await read('.github/workflows/walkthrough.yml'));
   assert.match(text, /walkthrough-out\/summary\.md/);
   assert.match(text, /walkthrough-out\/self-rental\/summary\.md/);
+});
+
+test('步驟摘要也寫包租給業者走查的摘要（#1456）', async () => {
+  const text = code(await read('.github/workflows/walkthrough.yml'));
+  assert.match(text, /walkthrough-out\/master-lease-practice\/summary\.md/);
+});
+
+test('包租給業者走查的測試標題能單獨用 only 選到，不和五種業務的「包租」「轉租」撞名（#1456）', async () => {
+  const walks = await Promise.all(['five-businesses.walk.ts', 'self-rental.walk.ts'].map((f) => read(`e2e/walkthrough/${f}`)));
+  const mine = await read('e2e/walkthrough/master-lease-practice.walk.ts');
+  const titles = (text) => [...text.matchAll(/^(?:test\(|const MAIN_TEST = )'([^']+)'/gm)].map((m) => m[1]);
+  const own = titles(mine);
+  assert.ok(own.length >= 2 && own.every((t) => t.startsWith('包租給業者：')), own.join('、'));
+  for (const other of walks.flatMap(titles)) assert.ok(!other.includes('包租給業者'), other);
 });
