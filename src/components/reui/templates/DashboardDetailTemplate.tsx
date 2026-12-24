@@ -28,7 +28,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/official/ui/tabs';
 
 // 詳情頁的版型（#1353、ADR-0119）：和 DashboardListTemplate 同一層，外框是官方的 sidebar-07（blocks/sidebar-07/page-shell.tsx）。
-// 由上而下：頁首（標題、狀態標籤、一行脈絡、右端的主要動作）、屬性、下一步、頁籤、分區。
+// 由上而下：頁首（標題、狀態標籤、一行脈絡、右端的主要動作）、下一步、屬性、頁籤、分區。
+// 下一步排在屬性前面：一眼看到現在要做什麼，和正式頁 components/case-detail/CaseDetailNext.tsx 的主欄相同。
 // 內容一律以資料傳入：分區是幾種固定的區塊（項目列、表格、成對的欄位、要再次確認的動作、一句話），換一頁詳情只換資料。
 // 元件全部是官方工具裝的（official/ui），這裡只排版，不寫顏色與尺寸的值。
 // 不能復原的動作一律先開官方的確認對話框。原型不寫入資料：確認後只在頁首下方顯示結果（result）。
@@ -100,10 +101,13 @@ export interface DashboardDetailTemplateProps {
   facts?: readonly { label: string; value: string }[];
   /** 主要動作：頁首右端，至多一個。 */
   action?: DetailConfirm;
-  /** 下一步：現在輪到誰、要做什麼。 */
+  /** 下一步：要做什麼；有負責人時寫「負責人：」，沒有時不顯示那一行。 */
   lead?: { headline: string; owner?: string | null; detail?: string | null; link?: { label: string; href: string; /** 連到這一頁的某個頁籤時，按下就切到那個頁籤。 */ tab?: string } };
-  /** 頁籤至少兩個時才畫頁籤列；只有一個時直接畫 sections。 */
-  tabs?: { label: string; current: string; items: readonly DetailTab[] };
+  /**
+   * 頁籤至少兩個時才畫頁籤列；只有一個時直接畫 sections。
+   * param 是網址上記頁籤的參數：切換頁籤時寫回網址，重新整理後停在同一個頁籤（和正式頁 CaseDetailTabs 相同）。
+   */
+  tabs?: { label: string; current: string; items: readonly DetailTab[]; param?: string };
   sections?: readonly DetailSection[];
   state?: DetailState;
   /** 沒有權限時的原因。有這一項時不顯示任何資料。 */
@@ -115,6 +119,16 @@ export interface DashboardDetailTemplateProps {
 }
 
 export const EMPTY_FACT = '—';
+
+/**
+ * 把頁籤寫進網址，不重新載入伺服器資料（照 components/case-detail/CaseDetailTabs.tsx 的 writeTabToUrl）。
+ * 第一個參數必須是 null：history.state 帶 Next.js 的內部鍵時，Next.js 會把這個呼叫當成自己發出的，之後用舊網址洗掉參數。
+ */
+function writeTabToUrl(param: string, key: string): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set(param, key);
+  window.history.replaceState(null, '', url);
+}
 
 const TONE_ICON = {
   done: CircleCheckIcon,
@@ -360,44 +374,37 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
     const shownTabs = tabs && tabs.items.length > 1 ? tabs : undefined;
     return (
       <>
-        <div data-slot="page-heading" className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{title}</h1>
-              {status && <StatusTag status={status} />}
-            </div>
-            {context && <p className="break-words text-muted-foreground">{context}</p>}
-          </div>
-          {action && (
-            <div data-slot="page-actions" className="shrink-0">
-              <ConfirmButton action={action} onDone={setResult} />
-            </div>
-          )}
-        </div>
-        <div role="status" aria-live="polite" className="empty:hidden">
-          {result && (
-            <Alert role="note">
-              <AlertDescription>{result}</AlertDescription>
-            </Alert>
-          )}
-        </div>
-        {facts.length > 0 && (
-          <dl data-slot="detail-facts" className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            {facts.map((fact) => (
-              <div key={fact.label} className="flex min-w-0 flex-col gap-1">
-                <dt className="text-muted-foreground">{fact.label}</dt>
-                <dd className="break-words">{fact.value || EMPTY_FACT}</dd>
+        {/* 頁首與結果區包在一起：結果區一直留在頁面上（報讀器才唸得到之後放進來的結果），空的時候高度是 0，也不多出一段間距 */}
+        <div className="flex flex-col">
+          <div data-slot="page-heading" className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{title}</h1>
+                {status && <StatusTag status={status} />}
               </div>
-            ))}
-          </dl>
-        )}
+              {context && <p className="break-words text-muted-foreground">{context}</p>}
+            </div>
+            {action && (
+              <div data-slot="page-actions" className="shrink-0">
+                <ConfirmButton action={action} onDone={setResult} />
+              </div>
+            )}
+          </div>
+          <div role="status" aria-live="polite" className="not-empty:mt-6">
+            {result && (
+              <Alert role="note">
+                <AlertDescription>{result}</AlertDescription>
+              </Alert>
+            )}
+          </div>
+        </div>
         {lead && (
           <>
             <Separator />
             <section aria-label="下一步" data-slot="detail-lead" className="flex flex-col gap-1 text-sm">
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <h2 className="text-base font-medium break-words">{lead.headline}</h2>
-                {lead.owner && <span className="text-muted-foreground">輪到：{lead.owner}</span>}
+                {lead.owner && <span className="text-muted-foreground">負責人：{lead.owner}</span>}
               </div>
               {lead.detail && <p className="break-words text-muted-foreground">{lead.detail}</p>}
               {lead.link && (
@@ -409,8 +416,25 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
             <Separator />
           </>
         )}
+        {facts.length > 0 && (
+          <dl data-slot="detail-facts" className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {facts.map((fact, i) => (
+              // 同一個標籤可能有好幾列（例如好幾位承租人）
+              <div key={`${fact.label}-${i}`} className="flex min-w-0 flex-col gap-1">
+                <dt className="text-muted-foreground">{fact.label}</dt>
+                <dd className="break-words">{fact.value || EMPTY_FACT}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {shownTabs ? (
-          <Tabs value={tab ?? shownTabs.current} onValueChange={setTab}>
+          <Tabs
+            value={tab ?? shownTabs.current}
+            onValueChange={(key) => {
+              setTab(key);
+              if (shownTabs.param) writeTabToUrl(shownTabs.param, key);
+            }}
+          >
             <TabsList aria-label={shownTabs.label}>
               {shownTabs.items.map((tab) => (
                 <TabsTrigger key={tab.key} value={tab.key}>
