@@ -1,7 +1,7 @@
 // 五種業務走查（#1278）的 workflow 與接線的靜態檢查。不解析 YAML，只做文字比對，和 workflows-secret.test.mjs 同一做法。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
@@ -55,14 +55,17 @@ test('CI 其他工作不跑走查：ci-deploy.yml 沒有 walkthrough', async () 
 });
 
 test('走查的檔案不含密碼、驗證碼或簽署連結的輸出', async () => {
-  for (const path of ['e2e/walkthrough/five-businesses.walk.ts', 'e2e/walkthrough/target.ts', 'e2e/walkthrough/target-demo.ts']) {
+  for (const path of ['e2e/walkthrough/five-businesses.walk.ts', 'e2e/walkthrough/self-rental.walk.ts', 'e2e/walkthrough/target.ts', 'e2e/walkthrough/target-demo.ts']) {
     const text = await read(path);
     assert.doesNotMatch(code(text), /console\.(log|info|error)\([^)]*(password|PASSWORD|sign_link|sign-link|otp)/, path);
   }
 });
 
-test('測試逾時加總不超過 workflow 逾時（扣掉安裝與建置的 15 分鐘）', async () => {
-  const walk = await read('e2e/walkthrough/five-businesses.walk.ts');
+test('測試逾時加總不超過 workflow 逾時（扣掉安裝與建置的 15 分鐘）：加總 e2e/walkthrough/ 底下每一個 .walk.ts', async () => {
+  const dir = new URL('e2e/walkthrough/', root);
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.walk.ts'));
+  assert.ok(files.includes('five-businesses.walk.ts') && files.includes('self-rental.walk.ts'), files.join('、'));
+  const walk = (await Promise.all(files.map((f) => read(`e2e/walkthrough/${f}`)))).join('\n');
   const total = [...walk.matchAll(/test\.setTimeout\((\d+(?:_\d+)*)\)/g)].map((m) => Number(m[1].replaceAll('_', ''))).reduce((a, b) => a + b, 0) / 1000;
   const minutes = Number((await read('.github/workflows/walkthrough.yml')).match(/timeout-minutes:\s*(\d+)/)[1]);
   assert.ok(total > 0, '找不到 test.setTimeout');
@@ -78,4 +81,21 @@ test('走查 workflow 的 paths 涵蓋它依賴的 helper、基準與設定檔�
 test('走查用真實時間：外殼設 WALK_REAL_TIME，專案設 actionTimeout', async () => {
   assert.match(await read('scripts/e2e/run-e2e.sh'), /walkthrough \] && export WALK_REAL_TIME=1/);
   assert.match(await read('playwright.config.ts'), /name: 'walkthrough'[\s\S]*actionTimeout: 20_000/);
+});
+
+test('手動執行可以只跑名稱符合的走查：選用的輸入經環境變數傳給外殼，不直接展開在指令裡；PR 觸發時是空值，照舊全跑', async () => {
+  const text = code(await read('.github/workflows/walkthrough.yml'));
+  assert.match(text, /^\s{2}workflow_dispatch:\n\s{4}inputs:\n\s{6}only:\n/m);
+  assert.match(text, /^\s{8}required: false$/m);
+  assert.match(text, /^\s{8}default: ''$/m);
+  assert.match(text, /WALK_ONLY: \$\{\{ inputs\.only \}\}/);
+  const run = text.match(/run: (.*run-e2e\.sh walkthrough.*)/)[1];
+  assert.doesNotMatch(run, /\$\{\{/, '輸入不得直接展開在 run 裡');
+  assert.match(run, /\$\{WALK_ONLY:\+--grep "\$WALK_ONLY"\}/);
+});
+
+test('步驟摘要也寫屋主自租走查的摘要', async () => {
+  const text = code(await read('.github/workflows/walkthrough.yml'));
+  assert.match(text, /walkthrough-out\/summary\.md/);
+  assert.match(text, /walkthrough-out\/self-rental\/summary\.md/);
 });

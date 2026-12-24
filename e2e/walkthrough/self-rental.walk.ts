@@ -1,0 +1,497 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { INQUIRY_NOTICE_VERSION } from '../../src/lib/inquiries/notice';
+import { createRecorder, fromSnapshots, missingShots, renderWalkthroughSummary, scrubWalkthroughText } from '../../scripts/ci/demo-walkthrough-core.mjs';
+import { newUserContext, signIn } from '../baseline/session';
+import { seedProperty, uniqueBuildingNo, uniqueSuffix } from '../helpers/api';
+import { must, startOwner, taipeiDate, type Actor } from '../helpers/business';
+import { chooseOption, clickUntil, visit } from '../helpers/ui';
+import { chooseOnline, expectSendable, fillFields, finishDraft, openEditor, placeSignatureBoxes, recordReviewDate, type FieldEntry } from './draft-ui';
+import { loadTarget, type WalkTarget } from './target';
+
+// 屋主自租走查（#1278 第一段，使用者 2026-12-24：「從自租開始」）：屋主自己出租，從登錄物件走到雙方簽完，每一步留截圖。
+// 和 five-businesses.walk.ts 的「租賃」不同：那一條用 API 登錄並核對物件，從資產的「發起流動」直接建案件；
+// 這一條照屋主實際會走的路：登錄物件、平台營運者核對、刊登並發布、承租人在前台詢問、屋主從詢問擬約、填草稿、送簽、簽署、生效。
+// 規則（派工單的完成條件）：
+// - 九步裡除了簽署，全部走畫面，只用角色、文字與 label 找元素（草稿四步沿用 draft-ui.ts）。登入、建屋主組織、讀回編號這些不是被驗收的步驟。
+// - 簽署在 local 對象走 mock，標成 api，摘要的「用 API 代替」寫明。送簽後另外確認畫面上有「取得簽署連結」並照實記錄按下去的結果。
+// - 某一步走不通：記成失敗（摘要停在那一步），再用標明「用 API 接續」的步驟往下走，看得到後面的畫面。接續的步驟不讓這一步變成通過。
+// 不在 npm run e2e 裡（playwright.config.ts 的 walkthrough 專案），由 scripts/e2e/run-e2e.sh walkthrough 與 .github/workflows/walkthrough.yml 啟動。
+
+test.use({
+  storageState: { cookies: [], origins: [] },
+  // 刊登要在地圖上標位置，前台找租屋頁也有地圖：執行機沒有顯示卡，地圖要用軟體繪圖才有 WebGL（同 playwright.config.ts 的 map-shots）
+  launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+});
+test.describe.configure({ mode: 'default' });
+
+const OUT = path.join(process.env.WALK_OUT ?? 'walkthrough-out', 'self-rental');
+const SCREENS = path.join(process.env.WALK_OUT ?? 'walkthrough-out', 'screens');
+const RESULTS_DIR = path.join(OUT, 'results');
+const OBSERVED = path.join(OUT, 'observed.jsonl');
+const OPERATOR_EMAIL = process.env.BASELINE_OPERATOR_EMAIL ?? 'e2e-operator@example.com';
+const sfx = uniqueSuffix();
+
+const BUSINESS = { key: 'self_rental', label: '屋主自租' };
+/** 這條走查的必備截圖：九步各一張代表畫面。 */
+const REQUIRED = [
+  { id: 'self-register-form', business: BUSINESS.key, description: '1. 登錄物件頁填好資料' },
+  { id: 'self-transcript-sent', business: BUSINESS.key, description: '1. 同意個資告知、上傳謄本之後' },
+  { id: 'self-desk-confirm', business: BUSINESS.key, description: '2. 審核台的判定確認視窗' },
+  { id: 'self-listing-published', business: BUSINESS.key, description: '3. 刊登已發布' },
+  { id: 'self-inquiry-done', business: BUSINESS.key, description: '4. 承租人送出詢問' },
+  { id: 'self-draft-created', business: BUSINESS.key, description: '5. 從詢問擬約' },
+  { id: 'self-draft-review-date', business: BUSINESS.key, description: '6. 最後記錄交付契約全文的日期' },
+  { id: 'self-sent', business: BUSINESS.key, description: '7. 確認送簽後的畫面' },
+  { id: 'self-sign-link-entry', business: BUSINESS.key, description: '8. 送簽後的「取得簽署連結」入口' },
+  { id: 'self-active', business: BUSINESS.key, description: '9. 案件頁生效中' },
+];
+
+// 假資料：名稱與地址帶「測試」，email 用保留網域，姓名不用真人
+const PROPERTY_NAME = `測試 自租套房 ${sfx}`;
+const ADDRESS = `台北市大安區和平東路二段 151 號 3 樓（測試 ${sfx}）`;
+const LISTING_TITLE = `測試 大安區自租套房 ${sfx}`;
+const TENANT = { name: `測試承租人${sfx}`, phone: '0912-345-678', email: `walk-self-tenant-${sfx}@example.com` };
+const CLAIMED_OWNER = '王大明';
+const HOLDER_MASKED = '王○明';
+const BUILDING_NO = uniqueBuildingNo();
+/** 交付契約全文的日期：線上送簽要滿三個曆日，所以填 4 天前（只限這次執行自己建的假資料）。 */
+const REVIEW_DATE = () => taipeiDate(-4);
+const TRANSCRIPT = { name: '測試用第二類謄本.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%E2E 測試用謄本\n') };
+
+const SHOT_HEIGHT = 2600;
+const NORMAL_VIEWPORT = { width: 1440, height: 900 };
+const SECRETS: string[] = [process.env.DEMO_VERIFY_PASSWORD ?? '', OPERATOR_EMAIL, TENANT.email];
+
+let target: WalkTarget;
+let owner: Actor;
+let operator: { context: BrowserContext; page: Page } | undefined;
+let tenant: { context: BrowserContext; page: Page } | undefined;
+/** 截圖用的頁面：每個步驟開頭指定。 */
+let screen: Page;
+
+/** 等到載入中的骨架與忙碌標示都消失，再拍（同 five-businesses.walk.ts）。 */
+async function waitContentReady(page: Page): Promise<void> {
+  await page.locator('h1').first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await page.locator('.animate-pulse, [data-slot="skeleton"], [aria-busy="true"]').first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {
+    throw new Error('載入中的骨架 20 秒內沒有消失，不拍截圖');
+  });
+}
+
+const recorder = createRecorder({
+  businesses: [BUSINESS],
+  secrets: SECRETS,
+  onUpdate: (key: string, snapshot: unknown) => {
+    mkdirSync(RESULTS_DIR, { recursive: true });
+    writeFileSync(path.join(RESULTS_DIR, `${key}.json`), JSON.stringify(snapshot));
+  },
+  shoot: async (file: string) => {
+    const full = path.join(SCREENS, file);
+    mkdirSync(path.dirname(full), { recursive: true });
+    await waitContentReady(screen);
+    await screen.setViewportSize({ width: NORMAL_VIEWPORT.width, height: SHOT_HEIGHT });
+    try {
+      await waitContentReady(screen);
+      await screen.screenshot({ path: full });
+    } finally {
+      await screen.setViewportSize(NORMAL_VIEWPORT).catch(() => undefined);
+    }
+  },
+});
+
+/** 畫面上看到的回饋文字（例如按「取得簽署連結」後的結果），寫進摘要的「畫面觀察」。先遮掉 email、連結與驗證碼。 */
+function observe(step: string, text: string): void {
+  mkdirSync(OUT, { recursive: true });
+  appendFileSync(OBSERVED, `${JSON.stringify({ step, text: scrubWalkthroughText(text.replace(/\s+/g, ' ').trim()).slice(0, 300) })}\n`);
+}
+
+/** 地圖圖資改成空的，結果不受外部服務影響（做法同 e2e/flows/listing-photos.e2e.ts）。 */
+async function stubMapTiles(context: BrowserContext): Promise<void> {
+  await context.route('https://tiles.openfreemap.org/**', (route) =>
+    route.request().url().endsWith('/planet')
+      ? route.fulfill({ json: { tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/empty/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14, attribution: '' } })
+      : route.fulfill({ body: '' }),
+  );
+}
+
+const on = (page: Page) => {
+  screen = page;
+  return page;
+};
+
+interface Walk {
+  step(label: string, mode: 'screen' | 'api', run: () => Promise<void>, options?: { shot?: boolean; shotId?: string; gap?: string; timeoutMs?: number; keepGoing?: boolean }): Promise<boolean>;
+}
+
+/** 一段畫面步驟：依序走，任一步失敗就記成失敗，接著用 API 補完這一段（標明「用 API 接續」），後面的段照走。 */
+async function screenGroup(
+  b: Walk,
+  steps: Array<[label: string, run: () => Promise<void>, options?: { shotId?: string; timeoutMs?: number }]>,
+  fallback: { label: string; run: () => Promise<void> },
+): Promise<boolean> {
+  for (const [label, run, options] of steps) {
+    if (!(await b.step(label, 'screen', run, { shot: true, keepGoing: true, ...options }))) {
+      await b.step(`用 API 接續：${fallback.label}`, 'api', fallback.run, { gap: `「${label}」在畫面上走不通，用 API 接續（這一步仍記成失敗）` });
+      return false;
+    }
+  }
+  return true;
+}
+
+async function caseState(page: Page, caseId: string): Promise<string> {
+  return (await must<{ data: { case: { state: string } } }>(page, '讀案件', 'GET', `/api/cases/${caseId}`)).data.case.state;
+}
+
+/** 合約所屬的案件編號（讀回，不是被驗收的步驟）。 */
+async function caseOfContract(page: Page, contractId: string): Promise<string> {
+  const list = await must<{ data: Array<{ id: string }> }>(page, '案件列表', 'GET', '/api/cases');
+  for (const row of list.data) {
+    const detail = await must<{ data: { contracts?: Array<{ id: string }> } }>(page, '讀案件', 'GET', `/api/cases/${row.id}`);
+    if ((detail.data.contracts ?? []).some((c) => c.id === contractId)) return row.id;
+  }
+  throw new Error(`找不到合約 ${contractId} 所屬的案件`);
+}
+
+test.afterAll(async () => {
+  for (const actor of [owner, operator, tenant]) await actor?.context.close().catch(() => undefined);
+});
+
+// 900 秒：九步全走畫面，加上這個行程的帳號準備。workflows-walkthrough.test.mjs 檢查所有 .walk.ts 的逾時加總
+test('屋主自租：從登錄物件到雙方簽完', async ({ browser }) => {
+  test.setTimeout(900_000);
+  target = await loadTarget();
+  // 不是被驗收的步驟：屋主帳號（email 驗證碼登入、建屋主組織）。顯示名稱取自 email 前段
+  owner = await startOwner(browser, '測試自租', `walk.self.owner.${sfx.toLowerCase()}`);
+  SECRETS.push(owner.email);
+  await stubMapTiles(owner.context);
+  const op = owner.page;
+
+  await recorder.business(BUSINESS.key, async (b: Walk) => {
+    let propertyId = '';
+    let listingId = '';
+    let inquiryId = '';
+    let contractId = '';
+    let caseId = '';
+
+    // ---- 1. 屋主登錄物件：填資料、同意個資告知、上傳謄本 ----
+    await screenGroup(b, [
+      ['1. 資產列表按「新增物件」：登錄物件頁', async () => {
+        await visit(on(op), '/properties');
+        await clickUntil(op.getByRole('link', { name: '新增物件' }).or(op.getByRole('button', { name: '新增物件' })).first(), op.getByRole('heading', { name: '登錄物件' }));
+        await expect(op).toHaveURL(/\/properties\/new/);
+      }],
+      ['1. 填基本資料與建號', async () => {
+        await op.getByLabel('物件名稱').fill(PROPERTY_NAME);
+        await op.getByLabel('完整地址').fill(ADDRESS);
+        await op.getByLabel('預設租金（元/月）').fill('18000');
+        await chooseOption(op.getByLabel('縣市'), '臺北市');
+        await chooseOption(op.getByLabel('鄉鎮市區'), '大安區');
+        await chooseOption(op.getByLabel('段小段'), /（0021）$/);
+        await op.getByLabel('建號').fill(BUILDING_NO);
+        // 座標選填。填了，刊登的位置欄才有「使用這個位置」的建議
+        await op.getByLabel('緯度（選填）').fill('25.0262');
+        await op.getByLabel('經度（選填）').fill('121.5435');
+        await op.getByLabel('經度（選填）').blur();
+      }, { shotId: 'self-register-form' }],
+      ['1. 按「送出登錄申請」：登錄申請詳情', async () => {
+        await op.getByRole('button', { name: '送出登錄申請' }).click();
+        await op.waitForURL(/\/registrations\/[^/?#]+/, { timeout: 60_000 });
+        propertyId = new URL(op.url()).pathname.split('/')[2];
+        await expect(op.getByText('這是一份登錄申請')).toBeVisible({ timeout: 60_000 });
+      }],
+      ['1. 個資告知按「同意並繼續」', async () => {
+        await clickUntil(op.getByRole('button', { name: '同意並繼續' }), op.getByText(/你已同意「/));
+      }],
+      ['1. 選謄本檔、填所有權人與取得時間，按「送出謄本」：等待平台核對', async () => {
+        const chooser = op.waitForEvent('filechooser');
+        await op.getByRole('button', { name: '選擇檔案' }).click();
+        await (await chooser).setFiles(TRANSCRIPT);
+        await op.getByLabel('你主張的所有權人').fill(CLAIMED_OWNER);
+        // 日期欄位按 Enter 會直接送出表單，所以填完改用失去焦點讓日期生效（同 e2e/flows/ownership-review.e2e.ts）
+        await op.getByLabel('謄本取得時間').fill(taipeiDate(-3));
+        await op.getByLabel('謄本取得時間').blur();
+        await op.getByRole('button', { name: '送出謄本' }).click();
+        await expect(op.getByText('文件已送出，等待平台核對').first()).toBeVisible({ timeout: 60_000 });
+      }, { shotId: 'self-transcript-sent' }],
+    ], {
+      label: '登錄物件並送出謄本',
+      run: async () => {
+        if (!propertyId) propertyId = (await seedProperty(op, PROPERTY_NAME, ADDRESS)).id;
+        const own = await must<{ data: { consent: { version: number; agreed: boolean }; can_submit: boolean } }>(op, '讀出租權源', 'GET', `/api/properties/${propertyId}/ownership`);
+        if (!own.data.consent.agreed) await must(op, '同意個資告知', 'POST', `/api/properties/${propertyId}/ownership/consent`, { data: { decision: 'agree', version: own.data.consent.version } });
+        if (own.data.can_submit) await must(op, '上傳謄本', 'POST', `/api/properties/${propertyId}/ownership`, { multipart: { claimed_owner: CLAIMED_OWNER, acquired_at: taipeiDate(-3), file: TRANSCRIPT } });
+      },
+    });
+
+    // ---- 2. 平台營運者在審核台判定通過 ----
+    // 不是被驗收的步驟：營運者用 email 驗證碼登入
+    const ctx = await newUserContext(browser);
+    operator = { context: ctx, page: await ctx.newPage() };
+    await signIn(operator.page, OPERATOR_EMAIL);
+    const dp = operator.page;
+    await screenGroup(b, [
+      ['2. 營運者的審核台：待核對有這一筆', async () => {
+        await visit(on(dp), '/desk');
+        await expect(dp.getByRole('listitem').filter({ hasText: owner.orgName }).first()).toBeVisible({ timeout: 60_000 });
+      }],
+      ['2. 開核對畫面，判定建號與名義人相符、填所有權部與理由，按「送出判定」：確認視窗', async () => {
+        await dp.getByRole('listitem').filter({ hasText: owner.orgName }).first().getByRole('link').first().click();
+        await dp.waitForURL(/\/desk\/ownership\//, { timeout: 60_000 });
+        await expect(dp.getByRole('heading', { name: '出租權源核對' })).toBeVisible({ timeout: 60_000 });
+        await dp.getByRole('radio', { name: '建號相符' }).check();
+        await dp.getByRole('radio', { name: '名義人相符' }).check();
+        await dp.getByLabel('謄本列印日期').fill(taipeiDate(-3));
+        await dp.getByRole('radio', { name: '單獨所有' }).check();
+        await dp.getByLabel('第 1 列的登記次序').fill('0001');
+        await dp.getByLabel('第 1 列的遮罩姓名').fill(HOLDER_MASKED);
+        await dp.getByLabel('判定理由').fill('測試資料：建號與名義人都和謄本相符');
+        await dp.getByRole('button', { name: '送出判定' }).click();
+        await expect(dp.getByRole('dialog', { name: '確認判定結果' }).getByRole('button', { name: '確認送出判定' })).toBeVisible({ timeout: 30_000 });
+      }, { shotId: 'self-desk-confirm' }],
+      ['2. 按「確認送出判定」：回到審核台', async () => {
+        await dp.getByRole('dialog', { name: '確認判定結果' }).getByRole('button', { name: '確認送出判定' }).click();
+        await dp.waitForURL(/\/desk$/, { timeout: 60_000 });
+        await expect(dp.getByRole('listitem').filter({ hasText: owner.orgName })).toHaveCount(0, { timeout: 30_000 });
+      }],
+    ], {
+      label: '營運者判定通過',
+      run: async () => {
+        const queue = await must<{ data: { items: Array<{ id: string; type: string; summary: { claimedKey?: { buildingNo: string } } }> } }>(dp, '讀審核台佇列', 'GET', '/api/desk/queue?status=open');
+        const item = queue.data.items.find((i) => i.type === 'leasing_authority' && new RegExp(`^0*${BUILDING_NO}$`).test(i.summary.claimedKey?.buildingNo ?? ''));
+        if (!item) throw new Error(`審核台找不到建號 ${BUILDING_NO} 的項目`);
+        await must(dp, '營運者判定', 'POST', `/api/desk/ownership/${item.id}/decision`, {
+          data: { key_match: true, holder_match: true, holder_masked: HOLDER_MASKED, reason: '測試資料：文件相符', roster: { printed_on: taipeiDate(-3), ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: HOLDER_MASKED, share_num: null, share_den: null, is_applicant: true }] } },
+        });
+      },
+    });
+
+    // ---- 3. 屋主刊登並發布 ----
+    const listingRegion = () => op.getByRole('region', { name: '刊登', exact: true });
+    await screenGroup(b, [
+      ['3. 屋主開資產詳情：已成立為物件，刊登區可以建立刊登', async () => {
+        await visit(on(op), `/properties/${propertyId}`);
+        await expect(op).toHaveURL(new RegExp(`/properties/${propertyId}`), { timeout: 60_000 });
+        await expect(listingRegion().getByRole('button', { name: '建立刊登' })).toBeVisible({ timeout: 60_000 });
+      }],
+      ['3. 按「建立刊登」，填標題、租金、押金，標位置', async () => {
+        await clickUntil(listingRegion().getByRole('button', { name: '建立刊登' }), op.getByRole('dialog', { name: '建立刊登' }));
+        const dialog = op.getByRole('dialog', { name: '建立刊登' });
+        await dialog.getByLabel('標題', { exact: true }).fill(LISTING_TITLE);
+        await dialog.getByLabel('租金', { exact: true }).fill('18000');
+        await dialog.getByLabel('押金', { exact: true }).fill('36000');
+        const suggestion = dialog.getByRole('button', { name: '使用這個位置' });
+        if (await suggestion.isVisible().catch(() => false)) await suggestion.click();
+        else await dialog.getByRole('button', { name: '標在地圖中心' }).click({ timeout: 60_000 });
+        await expect(dialog.getByText('已標位置。再點一次地圖能改位置。')).toBeVisible({ timeout: 30_000 });
+      }],
+      ['3. 按「儲存」：刊登是草稿', async () => {
+        await op.getByRole('dialog', { name: '建立刊登' }).getByRole('button', { name: '儲存', exact: true }).click();
+        await expect(op.getByRole('dialog', { name: '建立刊登' })).toHaveCount(0, { timeout: 30_000 });
+        await expect(listingRegion().getByText('草稿', { exact: true })).toBeVisible({ timeout: 30_000 });
+      }],
+      ['3. 按「發布」：確認視窗', async () => {
+        await listingRegion().getByRole('button', { name: '發布', exact: true }).click();
+        await expect(op.getByRole('alertdialog', { name: '確定發布這筆刊登？' })).toBeVisible({ timeout: 30_000 });
+      }],
+      ['3. 確認發布：刊登中', async () => {
+        await op.getByRole('alertdialog', { name: '確定發布這筆刊登？' }).getByRole('button', { name: '發布', exact: true }).click();
+        // 刊登區裡的照片區也有自己的狀態文字，所以用文字找
+        await expect(listingRegion().getByRole('status').filter({ hasText: '已發布' })).toBeVisible({ timeout: 60_000 });
+      }, { shotId: 'self-listing-published' }],
+    ], {
+      label: '建立並發布刊登',
+      run: async () => {
+        const current = await must<{ data: { id: string; status: string } | null }>(op, '讀刊登', 'GET', `/api/properties/${propertyId}/listing`);
+        let id = current.data?.id;
+        if (!id) {
+          const created = await must<{ data: { id: string } }>(op, '建立刊登', 'POST', `/api/properties/${propertyId}/listing`, { data: { title: LISTING_TITLE, rent: 18000, deposit: 36000, marked_lat: 25.0262, marked_lng: 121.5435 } });
+          id = created.data.id;
+        }
+        if (current.data?.status !== 'published') await must(op, '發布刊登', 'POST', `/api/listings/${id}/publish`);
+      },
+    });
+    listingId = (await must<{ data: { id: string } | null }>(op, '讀刊登', 'GET', `/api/properties/${propertyId}/listing`)).data?.id ?? '';
+
+    // ---- 4. 承租人在租屋前台送出詢問（沒有登入） ----
+    const tctx = await newUserContext(browser);
+    await stubMapTiles(tctx);
+    tenant = { context: tctx, page: await tctx.newPage() };
+    const tp = tenant.page;
+    await screenGroup(b, [
+      ['4. 承租人在找租屋頁看到這間', async () => {
+        await visit(on(tp), '/rent/search');
+        await expect(tp.getByRole('link', { name: new RegExp(LISTING_TITLE) }).first()).toBeVisible({ timeout: 60_000 });
+      }],
+      ['4. 點進租屋頁，按「詢問刊登者」，填姓名、手機、Email、看屋時間、留言並勾同意', async () => {
+        await tp.getByRole('link', { name: new RegExp(LISTING_TITLE) }).first().click();
+        await tp.waitForURL(/\/rent\/listings\/[^/]+$/, { timeout: 60_000 });
+        await tp.getByRole('link', { name: '詢問刊登者' }).first().click();
+        await tp.waitForURL(/\/inquiry$/, { timeout: 60_000 });
+        await tp.getByLabel('姓名（必填）').fill(TENANT.name);
+        await tp.getByLabel('手機（必填）').fill(TENANT.phone);
+        await tp.getByLabel('Email（必填）').fill(TENANT.email);
+        await tp.getByLabel('方便看屋的時間（選填）').fill('平日晚上');
+        await tp.getByLabel('想問刊登者的事（選填）').fill('測試留言：想約看屋');
+        await tp.getByRole('checkbox', { name: /我已閱讀上方的個人資料告知/ }).check();
+      }],
+      ['4. 按「送出詢問」：送出完成', async () => {
+        await tp.getByRole('button', { name: '送出詢問' }).click();
+        await tp.waitForURL(/\/inquiry\/done$/, { timeout: 60_000 });
+      }, { shotId: 'self-inquiry-done' }],
+    ], {
+      label: '送出詢問',
+      run: async () => {
+        await must(tp, '送出詢問', 'POST', `/api/rent/listings/${listingId}/inquiries`, {
+          data: { name: TENANT.name, phone: TENANT.phone, email: TENANT.email, viewing_note: '平日晚上', message: '測試留言', consent: true, notice_version: INQUIRY_NOTICE_VERSION },
+        });
+      },
+    });
+
+    // ---- 5. 屋主從那筆詢問擬約 ----
+    await screenGroup(b, [
+      ['5. 屋主的詢問列表有這筆', async () => {
+        await visit(on(op), '/inquiries');
+        await expect(op.getByRole('row').filter({ hasText: TENANT.name })).toHaveCount(1, { timeout: 60_000 });
+      }],
+      ['5. 按「查看」：詢問詳情', async () => {
+        await op.getByRole('row').filter({ hasText: TENANT.name }).getByRole('link', { name: '查看' }).click();
+        await op.waitForURL(/\/inquiries\/[^/?#]+/, { timeout: 60_000 });
+        inquiryId = new URL(op.url()).pathname.split('/')[2];
+        await expect(op.getByRole('button', { name: '用這筆詢問擬約' })).toBeVisible({ timeout: 60_000 });
+      }],
+      ['5. 按「用這筆詢問擬約」：合約文件頁', async () => {
+        await op.getByRole('button', { name: '用這筆詢問擬約' }).click();
+        await op.waitForURL(/\/contracts\/[^/?#]+$/, { timeout: 60_000 });
+        contractId = new URL(op.url()).pathname.split('/')[2];
+        await expect(op.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
+      }, { shotId: 'self-draft-created' }],
+    ], {
+      label: '從詢問擬約',
+      run: async () => {
+        if (!inquiryId) {
+          const list = await must<{ data: Array<{ id: string; listing_id: string }> }>(op, '詢問列表', 'GET', '/api/inquiries');
+          inquiryId = list.data.find((i) => i.listing_id === listingId)?.id ?? '';
+          if (!inquiryId) throw new Error('詢問列表找不到這筆刊登的詢問');
+        }
+        const created = await must<{ data: { id: string } }>(op, '擬約', 'POST', '/api/contracts', { data: { property_id: propertyId, case_kind: 'lease', inquiry_id: inquiryId } });
+        contractId = created.data.id;
+        await visit(op, `/contracts/${contractId}`);
+      },
+    });
+    caseId = await caseOfContract(op, contractId);
+
+    // ---- 6. 填合約草稿，最後才記錄交付契約全文的日期 ----
+    const leaseFields: FieldEntry[] = [
+      { path: ['tenantName'], value: TENANT.name },
+      { path: ['tenantEmail'], value: TENANT.email },
+      { path: ['startDate'], value: taipeiDate(0) },
+      { path: ['endDate'], value: taipeiDate(364) },
+      { path: ['rent'], value: 18000 },
+      { path: ['deposit'], value: 36000 },
+      { path: ['payDay'], value: 5 },
+      { path: ['statusAnnex'], value: 'all-normal', kind: 'status-annex' },
+    ];
+    await screenGroup(b, [
+      ['6. 文件頁按「繼續編輯」：續編頁', () => openEditor(on(op), contractId)],
+      ['6. 草稿：選線上簽署', () => chooseOnline(op, { reviewRequired: true })],
+      ['6. 草稿：填契約欄位', async () => {
+        const left = await fillFields(op, leaseFields);
+        if (left.length > 0) observe('6. 草稿：填契約欄位', `畫面上沒有的欄位（略過）：${left.join('、')}`);
+      }, { timeoutMs: 240_000 }],
+      ['6. 草稿：放簽名框', () => placeSignatureBoxes(op), { timeoutMs: 240_000 }],
+      ['6. 草稿：最後記錄交付契約全文的日期（4 天前）', () => recordReviewDate(op, REVIEW_DATE()), { shotId: 'self-draft-review-date' }],
+      ['6. 草稿：沒有缺項，按「儲存並回到文件頁」', async () => {
+        await expectSendable(op);
+        await finishDraft(op, contractId);
+      }],
+    ], {
+      label: '補齊草稿（欄位、簽名框、交付日）',
+      run: async () => {
+        const box = { page: 0, w: 0.2, h: 0.06, x: 0.1 };
+        await must(op, '補草稿欄位', 'PUT', `/api/contracts/${contractId}`, {
+          data: {
+            fields: { tenantName: TENANT.name, tenantEmail: TENANT.email, startDate: taipeiDate(0), endDate: taipeiDate(364), rent: 18000, deposit: 36000, payDay: 5 },
+            signing_method: 'online',
+            signature_fields: [{ id: 'a', signer: 'party_a', ...box, y: 0.1 }, { id: 'b', signer: 'party_b', ...box, y: 0.3 }],
+          },
+        });
+        await must(op, '記錄交付日', 'POST', `/api/contracts/${contractId}/review-delivery`, { data: { delivered_on: REVIEW_DATE() } });
+        await visit(op, `/contracts/${contractId}`);
+      },
+    });
+
+    // ---- 7. 確認送簽 ----
+    await screenGroup(b, [
+      ['7. 文件頁按「送簽」：確認視窗', async () => {
+        await visit(on(op), `/contracts/${contractId}`);
+        await op.getByRole('button', { name: '送簽', exact: true }).click();
+        await expect(op.getByRole('alertdialog').getByRole('button', { name: '確認送簽' })).toBeVisible({ timeout: 30_000 });
+      }],
+      ['7. 按「確認送簽」：送出後的畫面', async () => {
+        await op.getByRole('alertdialog').getByRole('button', { name: '確認送簽' }).click();
+        await expect.poll(() => caseState(op, caseId), { timeout: 60_000 }).toBe('signing');
+        await expect(op.getByRole('alertdialog')).toHaveCount(0, { timeout: 30_000 });
+      }, { shotId: 'self-sent' }],
+    ], {
+      label: '送簽',
+      run: async () => {
+        await must(op, '合約送簽', 'POST', `/api/contracts/${contractId}/send`);
+      },
+    });
+
+    // ---- 8. 兩位簽署人簽完 ----
+    const signLink = () => op.getByRole('button', { name: /^取得.+的簽署連結$/ });
+    await b.step('8. 送簽後的文件頁：看得到「取得簽署連結」的入口', 'screen', async () => {
+      await visit(on(op), `/contracts/${contractId}`);
+      await expect(signLink().first()).toBeVisible({ timeout: 60_000 });
+      observe('8. 取得簽署連結的入口', `按鈕文字：${await signLink().first().innerText()}`);
+    }, { shot: true, shotId: 'self-sign-link-entry', keepGoing: true });
+    await b.step('8. 按「取得簽署連結」：照實記錄畫面的回饋（local 沒有點點簽）', 'screen', async () => {
+      await signLink().first().click();
+      const feedback = op.getByRole('status').filter({ hasText: /簽署連結|複製/ }).or(op.getByRole('alert').filter({ hasText: /簽署連結|複製|失敗/ }));
+      await expect(feedback.first()).toBeVisible({ timeout: 30_000 });
+      observe('8. 按「取得簽署連結」後的回饋', await feedback.first().innerText());
+    }, { shot: true, keepGoing: true });
+    await b.step('8. 簽署：兩位簽署人模擬簽署完成', 'api', () => target.completeContract(op, contractId), { gap: target.signingGap });
+
+    // ---- 9. 案件頁顯示生效中 ----
+    await b.step('9. 案件頁：生效中', 'screen', async () => {
+      await expect.poll(() => caseState(op, caseId), { timeout: 60_000 }).toBe('active');
+      await visit(on(op), `/cases/${caseId}`);
+      await expect(op.getByText('文件項目').first()).toBeVisible({ timeout: 60_000 });
+      const badge = op.getByText('生效中', { exact: true }).first();
+      await expect(badge).toBeVisible();
+      const [badgeBox, itemsBox] = [await badge.boundingBox(), await op.getByText('文件項目').first().boundingBox()];
+      expect(badgeBox && itemsBox && badgeBox.y < itemsBox.y, '案件自己的狀態標示在「文件項目」之前').toBe(true);
+    }, { shot: true, shotId: 'self-active' });
+  });
+});
+
+// 彙整：寫摘要與結果檔；任何一步失敗或缺必備截圖，這個測試失敗
+test('屋主自租：彙整摘要，每一步都通過，截圖都在', async () => {
+  test.setTimeout(60_000);
+  mkdirSync(OUT, { recursive: true });
+  const snapshots = existsSync(RESULTS_DIR)
+    ? readdirSync(RESULTS_DIR).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(RESULTS_DIR, f), 'utf8')))
+    : [];
+  const all = fromSnapshots(snapshots);
+  const observed: Array<{ step: string; text: string }> = existsSync(OBSERVED)
+    ? readFileSync(OBSERVED, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    : [];
+  let summary = renderWalkthroughSummary(all, {
+    target: process.env.WALK_TARGET === 'demo' ? 'demo' : 'local',
+    commit: process.env.WALK_COMMIT?.slice(0, 9) ?? process.env.GITHUB_SHA?.slice(0, 9) ?? '',
+    title: '屋主自租走查：從登錄物件到雙方簽完',
+    businesses: [BUSINESS],
+    requiredShots: REQUIRED,
+  });
+  if (observed.length > 0) summary += `\n### 畫面觀察\n\n${observed.map((o) => `- ${o.step}：${o.text.replaceAll('|', '\\|')}`).join('\n')}\n`;
+  writeFileSync(path.join(OUT, 'summary.md'), summary);
+  writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ businesses: all.businesses(), steps: all.steps() }, null, 2));
+  console.log(summary);
+  const failed = all.steps().filter((s: { ok: boolean }) => !s.ok).map((s: { n: number; label: string }) => `第 ${s.n} 步「${s.label}」`);
+  expect(all.businesses().length, '屋主自租有執行').toBe(1);
+  expect(failed, '失敗的步驟').toEqual([]);
+  expect(missingShots(all.steps(), REQUIRED, [BUSINESS]).map((m: { description: string }) => m.description), '缺少的截圖').toEqual([]);
+});

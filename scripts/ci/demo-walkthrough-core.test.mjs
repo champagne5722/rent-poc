@@ -240,3 +240,47 @@ test('摘要：略過的欄位寫出是哪個業務的；沒有略過就沒有�
   const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'x', skipped: [{ business: 'management', fields: ['mandatary.phone', 'manager.phone'] }] });
   assert.match(md, /畫面上沒有的欄位（略過）[\s\S]*委託管理：mandatary\.phone、manager\.phone/);
 });
+
+// 屋主自租走查（#1278 第一段）：用同一套紀錄器，但業務清單、必備截圖與摘要標題由呼叫端給。
+const SELF = [{ key: 'self_rental', label: '屋主自租' }];
+
+test('自訂業務清單：紀錄器接受呼叫端給的業務，不認得的仍擋下', async () => {
+  const rec = createRecorder({ shoot: async () => {}, businesses: SELF });
+  await rec.business('self_rental', async (b) => {
+    await b.step('登錄物件', 'screen', async () => {});
+  });
+  assert.equal(rec.businesses()[0].label, '屋主自租');
+  await assert.rejects(() => rec.business('lease', async () => {}), /未知的業務/);
+});
+
+test('keepGoing：這一步失敗記成失敗並停在這一步，但後面的步驟照走；step 回傳這一步通過沒有', async () => {
+  const rec = createRecorder({ shoot: async () => {}, businesses: SELF });
+  const results = [];
+  await rec.business('self_rental', async (b) => {
+    results.push(await b.step('審核台判定', 'screen', async () => { throw new Error('找不到「送出判定」'); }, { keepGoing: true }));
+    results.push(await b.step('用 API 接續：審核台判定', 'api', async () => {}, { gap: '畫面失敗，用 API 接續' }));
+    results.push(await b.step('刊登並發布', 'screen', async () => { throw new Error('沒有「發布」'); }, { keepGoing: true }));
+  });
+  assert.deepEqual(results, [false, true, false]);
+  const [biz] = rec.businesses();
+  assert.equal(biz.ok, false);
+  // 停在第一個失敗的步驟，不被後面的失敗蓋掉
+  assert.deepEqual({ n: biz.stoppedAt.n, label: biz.stoppedAt.label }, { n: 1, label: '審核台判定' });
+  assert.deepEqual(rec.steps().map((s) => [s.n, s.ok]), [[1, false], [2, true], [3, false]]);
+});
+
+test('自訂摘要：標題、業務清單與必備截圖由呼叫端給，不列五種業務的必備截圖', async () => {
+  const rec = createRecorder({ shoot: async () => {}, businesses: SELF });
+  await rec.business('self_rental', async (b) => {
+    await b.step('登錄物件', 'screen', async () => {}, { shot: true, shotId: 'self-register' });
+    await b.step('簽署：模擬簽署完成', 'api', async () => {}, { gap: '模擬簽署' });
+  });
+  const required = [{ id: 'self-register', business: 'self_rental', description: '登錄物件' }, { id: 'self-active', business: 'self_rental', description: '案件頁生效中' }];
+  const md = renderWalkthroughSummary(rec, { target: 'local', commit: 'abc', businesses: SELF, requiredShots: required, title: '屋主自租走查' });
+  assert.match(md, /^## 屋主自租走查（對象：PR 當下的程式，簽署走 mock，commit：abc）/);
+  assert.match(md, /\| 屋主自租 \| 通過 \|/);
+  assert.doesNotMatch(md, /租賃 \| 未執行|資產列表的「發起流動」/);
+  assert.match(md, /- 屋主自租：2\. 簽署：模擬簽署完成（模擬簽署）/);
+  assert.match(md, /- 案件頁生效中（self-active）/);
+  assert.deepEqual(missingShots(rec.steps(), required).map((m) => m.id), ['self-active']);
+});
