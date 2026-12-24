@@ -37,6 +37,7 @@ export const BLOCK_CASES = {
     { file: 'atlas-update-681.test.mjs', name: '圖冊更新紀錄：新增的一筆沒有票號或 ADR，被擋下' },
   ],
   'S2-06': [{ file: 'adr-spread-682.test.mjs', name: '驗收條件 5（假操作，無真實案例）：改到 ADR、PR 本文沒有擴散清單的合併，擋下' }],
+  'S2-10': [{ file: 'review-gate-1364.test.mjs', name: 'S2-10 取自 #1364 的 12 張 PR：沒有審查紀錄，合併被擋下' }],
   'S2-07': [
     { file: 'decision-audit-685.test.mjs', name: '#658 第一則留言的做法：主控刪掉報告的一條再送出' },
     { file: 'decision-audit-685.test.mjs', name: '處理結果少一列：擋下' },

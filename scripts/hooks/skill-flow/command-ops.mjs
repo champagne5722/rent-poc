@@ -14,13 +14,15 @@ import { BLOCK_LEADERS, BLOCK_OPENERS, HEREDOC, TooDeep, argsOf, commandName, ex
 export function splitStatements(command) {
   const s = String(command);
   const stmts = [];
-  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '' });
+  const fresh = (pipedFrom = null) => ({ text: '', heredoc: null, pipedFrom, cut: false, end: '', inParen: false });
   let cur = fresh();
   let line = []; // 這一行內的陳述，heredoc 內文給整行的陳述
   let pending = [];
+  let paren = 0; // 還沒關的 ( 與 $( 的數量（#1364：陳述在子殼層、群組或命令替換裡時 inParen 是 true）
   const push = (end = '') => {
     if (!cur.text.trim()) return; // 空的陳述不留，管線的來源留給下一個（管線之後換行）
     cur.end = end;
+    cur.inParen = paren > 0;
     stmts.push(cur);
     line.push(cur);
     cur = fresh();
@@ -81,10 +83,13 @@ export function splitStatements(command) {
       i += 1;
     } else if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')') {
       push(c);
+      if (c === '(') paren += 1;
+      else if (c === ')') paren = Math.max(0, paren - 1);
       i += 1;
     } else if (c === '$' && s[i + 1] === '(') {
       cur.cut = true;
       push();
+      paren += 1;
       i += 2;
     } else {
       cur.text += c;
@@ -322,6 +327,11 @@ export function findOperationsOrWhole(command, classify, { cwd = process.cwd(), 
     return findOperations(command, classify, { cwd, readFile, written });
   } catch {
     const kind = classify(command);
-    return kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null }] : [];
+    return kind ? [wholeOperation(kind, command, cwd)] : [];
   }
+}
+
+/** 整串指令當作一個操作（備案與呼叫端補操作都用它，備案的寫法只有這一份）。 */
+export function wholeOperation(kind, command, cwd = process.cwd()) {
+  return { kind, text: command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null };
 }

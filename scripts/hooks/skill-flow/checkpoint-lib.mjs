@@ -1,24 +1,22 @@
 // 檢查點閘門的函式（#315）：寫留言、關票、開 PR，加圖的檔案。規格是 #298。
 // 不依賴 Claude Code：輸入事件、對照表與載入狀態，輸出決策。檢查點的設定放在對照表的 `checkpoints` 欄位。
 import path from 'node:path';
-import { findOperations, findOperationsOrWhole } from './command-ops.mjs';
+import { findOperations, findOperationsOrWhole, wholeOperation } from './command-ops.mjs';
 import { hasCommentOperation, interactiveWithoutBody, isGhStatement, operationBody, skipTargets, startsWithMarker } from './comment-lib.mjs';
 import { AUTO_MERGE_REQUIRED, parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
+import { checkMergeForm } from './merge-form.mjs';
 
 const START = '(?:^|[;&|(\\n])\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*gh\\b';
 const GH_ISSUE_CLOSE = new RegExp(`${START}[^;&|\\n]*?\\bissue\\s+close\\b`);
 const GH_PR_CREATE = new RegExp(`${START}[^;&|\\n]*?\\bpr\\s+create\\b`);
-const GH_PR_MERGE = new RegExp(`${START}[^;&|\\n]*?\\bpr\\s+merge\\b(?![^;&|\\n]*--disable-auto)`);
-const API_MERGE_WRITES = /(?:-X\s*PUT|--method[\s=]PUT)/i;
 const GH_API = new RegExp(`(?:^|[;&|(\\n])\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*gh\\s+api\\b([^;&|\\n]*)`);
 const WRITES = /(?:-X\s*(?:POST|PATCH)|--method[\s=](?:POST|PATCH)|\s-[fF]\s|\s--(?:field|raw-field)[\s=]|\s--input\s)/i;
 const REPO = '\\/?repos\\/[^\\s/"\']+\\/[^\\s/"\']+';
 const END = '(?=$|[\\s"\'])';
 const LEAD = '(?:^|[\\s"\'])';
 const API_PULLS = new RegExp(`${LEAD}${REPO}\\/pulls${END}`);
-const API_MERGE = new RegExp(`${LEAD}${REPO}\\/pulls\\/\\d+\\/merge${END}`);
 const API_ISSUE = new RegExp(`${LEAD}${REPO}\\/issues\\/\\d+${END}`);
 
 /** 刪掉 heredoc 的內文，避免留言內文裡剛好以 `gh ...` 開頭的行被當成指令。 */
@@ -37,6 +35,9 @@ export function stripHeredocs(command) {
   return out.join('\n');
 }
 
+/** 基準版的合併偵測（正規式）。定義在 merge-form.mjs，這裡轉出去給測試用。 */
+export { legacyMergeDetected as legacyDetectsMerge } from './merge-form.mjs';
+
 /** 命令的種類：'comment'、'close'、'pr'、'merge'，或 null。 */
 export function detectCheckpoint(command) {
   if (typeof command !== 'string') return null;
@@ -44,9 +45,10 @@ export function detectCheckpoint(command) {
   if (hasCommentOperation(command)) return 'comment';
   if (GH_ISSUE_CLOSE.test(c)) return 'close';
   if (GH_PR_CREATE.test(c)) return 'pr';
-  if (GH_PR_MERGE.test(c)) return 'merge';
+  // 合併：用 shellWords 看實際執行的程式與參數（merge-form.mjs），不用正規式比對整段文字（#1364 第 3 輪）。
+  // 准許的寫法與不准許的寫法都算合併（不准許的由 S2-10 的寫法檢查擋下）。只是文字提到合併的指令不算。
+  if (checkMergeForm(c).kind !== 'none') return 'merge';
   const api = c.match(GH_API)?.[1];
-  if (api !== undefined && API_MERGE_WRITES.test(` ${api}`) && API_MERGE.test(api)) return 'merge';
   if (api !== undefined && WRITES.test(` ${api}`)) {
     if (API_PULLS.test(api)) return 'pr';
     if (API_ISSUE.test(api) && /state=closed?\b/.test(api)) return 'close';
@@ -145,7 +147,9 @@ export function decideCheckpoints(event, map, ctx = {}) {
     // 一般合併：CI 必須全部跑完且沒有失敗。
     // 自動合併（--auto）：GitHub 只等必要檢查。必要檢查含 `check`（彙整全部測試），而且還沒有失敗時放行，由 GitHub 等 CI 跑完才合併。
     // 必要檢查沒有 `check`，或查不到必要檢查時，照一般合併判斷。
-    const auto = parseMergeTarget(op.text).auto;
+    // 整個指令是准許的合併時，auto 取自 checkMergeForm（註解裡的 --auto 不算）；否則照這個陳述的旗標（#1364 第 5 輪）
+    const form = typeof input.command === 'string' ? checkMergeForm(input.command) : null;
+    const auto = form?.kind === 'merge' ? form.auto : parseMergeTarget(op.text).auto;
     let r;
     try {
       r = ctx.mergeChecks ? ctx.mergeChecks(op) : { status: 'unknown', error: 'no-checker' };
@@ -202,6 +206,10 @@ export function decideCheckpoints(event, map, ctx = {}) {
     if (typeof input.command !== 'string') return [{ action: 'allow' }];
     const cwd = event.cwd || process.cwd();
     const ops = findOperationsOrWhole(input.command, detectCheckpoint, { cwd, readFile: ctx.readFile, written: ctx.written });
+    // checkMergeForm 判定是准許的合併，但重切陳述之後沒有合併操作（例如前一行的註解有單引號，後面的合併被吞進去）：
+    // 補一個合併操作，CI 檢查不因為重切看不到而不跑（#1364 小建議）。編號、repo、auto 取自 checkMergeForm。
+    const form = checkMergeForm(input.command);
+    if (form.kind === 'merge' && !ops.some((o) => o.kind === 'merge')) ops.push(wholeOperation('merge', form.text ?? input.command, cwd));
     return ops.length === 0 ? [{ action: 'allow' }] : ops.map(decideOp);
   }
 
