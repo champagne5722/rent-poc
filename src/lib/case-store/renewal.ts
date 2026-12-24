@@ -90,3 +90,16 @@ export async function linkRenewal(tx: OrgTx, input: { caseId: string; sourceCase
     payload: { source_case_id: input.sourceCaseId, case_id: input.caseId },
   });
 }
+
+/**
+ * 續約案件的來源案件的租期迄日（YYYY-MM-DD）。沒有迄日回 null；這件案件不是續約案件回 undefined。
+ * 續約草稿存檔時，起日的鎖用它（src/lib/contracts/renewal-draft.ts）。
+ */
+export async function renewalSourceTermEnd(tx: OrgTx, caseId: string): Promise<string | null | undefined> {
+  const { rows } = await tx.query<{ term_end: string | null }>(
+    `SELECT to_char(k.term_end, 'YYYY-MM-DD') AS term_end FROM org.case_renewals r JOIN org.cases k ON k.org_id = r.org_id AND k.id = r.source_case_id
+      WHERE r.org_id = current_setting('app.org_id', true) AND r.case_id = $1`,
+    [caseId],
+  );
+  return rows[0] ? rows[0].term_end : undefined;
+}
