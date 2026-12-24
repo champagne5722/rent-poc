@@ -2394,6 +2394,15 @@
         ],
         "reason": "下一步的前半是文件項目的名稱，都是內政部範本的法定文件名（src/lib/case-model/definitions/），不得改名。"
       }
+    },
+    {
+      "text": "共有人同意書：{any}",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/lib/case-detail/next-step.ts",
+        "symbol": "nextStepOf"
+      }
     }
   ],
   "exceptions": [

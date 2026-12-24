@@ -767,3 +767,44 @@ for (const state of FORM_SITUATIONS) {
     expect(violations.flatMap((v) => v.nodes.map((node) => `axe:${v.id} ${node.target.join(' ')}`))).toEqual([]);
   });
 }
+
+// 屋主看包租案件（#1379）：業者與屋主（兩種做法）在送簽之前與之後各看到什麼，切換用滑鼠點，每一種組合有自己的網址。
+const OWNER_VIEW = '/settings/design-system/prototypes/case-owner-view';
+const ownerGroup = (name: string) => page.getByRole('radiogroup', { name });
+const ownerPick = async (group: string, option: string) => {
+  await ownerGroup(group).getByRole('radio', { name: option, exact: true }).click();
+};
+
+test('屋主看包租案件：切換是原型用的；點切換到每一種組合，網址跟著改，內容照做法與送簽前後', async () => {
+  await open(OWNER_VIEW);
+  await expect(page.locator('[data-slot="prototype-banner"]')).toContainText('切換是原型用的，正式頁沒有');
+  await expect(ownerGroup('屋主看到的做法')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: '到簽約的文件項目' })).toBeVisible();
+  await ownerPick('誰在看', '屋主（案件成員）');
+  await expect(page).toHaveURL(/who=owner&way=1&phase=before/);
+  // 做法一，送簽之前：沒有進度數字與文件項目清單，一句話說明其餘文件由主辦組織準備中
+  await expect(page.getByText('其餘文件由主辦組織準備中。')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: '到簽約的文件項目' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '填寫聯絡資料' })).toBeVisible();
+  // 做法二：和業者相同的進度與文件狀態
+  await ownerPick('屋主看到的做法', '做法二：和業者相同的進度與文件狀態');
+  await expect(page).toHaveURL(/who=owner&way=2&phase=before/);
+  await expect(page.getByRole('heading', { level: 2, name: '到簽約的文件項目' })).toBeVisible();
+  // 送簽之後：做法一也看得到進度
+  await ownerPick('屋主看到的做法', '做法一：只看步驟與輪到自己的事');
+  await ownerPick('案件走到哪', '送簽之後');
+  await expect(page).toHaveURL(/who=owner&way=1&phase=after/);
+  await expect(page.getByRole('heading', { level: 2, name: '到簽約的文件項目' })).toBeVisible();
+  // 輪到自己的事先再次確認，確認後只顯示結果，不寫入。兩件輪到自己的事各有自己的按鈕名稱（簽署合約、簽署確認書），讀螢幕的人分得出來
+  await expect(page.getByRole('button', { name: '簽署確認書', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '簽署合約', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '確認', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: '沒有寫入資料' })).toBeVisible();
+  expectNoWrites();
+  // 狀況：沒有輪到自己的事、載入失敗
+  await ownerPick('狀況', '沒有輪到自己的事');
+  await expect(page.getByText('目前沒有輪到你處理的事。')).toBeVisible();
+  await ownerPick('狀況', '載入失敗');
+  await expect(page.getByRole('alert').filter({ hasText: '案件讀取失敗' })).toBeVisible();
+  expect((await overflowAt()).page).toBeLessThanOrEqual(0);
+});

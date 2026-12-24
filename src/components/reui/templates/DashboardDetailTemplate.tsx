@@ -63,6 +63,8 @@ export interface DetailItem {
   tone: DetailTone;
   /** 有網址時標題是連結。 */
   href?: string;
+  /** 這一列輪到使用者處理的事：右端多一顆按鈕，按下先開確認對話框（和頁首的主要動作同一個元件）。 */
+  action?: DetailConfirm;
 }
 
 export type DetailBlock =
@@ -204,7 +206,10 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
                   </ItemTitle>
                   {item.note && <ItemDescription className="break-words">{item.note}</ItemDescription>}
                 </ItemContent>
-                <ItemActions className="text-muted-foreground">{item.meta}</ItemActions>
+                <ItemActions>
+                  <span className="text-muted-foreground">{item.meta}</span>
+                  {item.action && <ConfirmButton action={item.action} onDone={onDone} />}
+                </ItemActions>
               </Item>
             );
           })}
@@ -275,9 +280,11 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
   }
 }
 
+// 分區容器的字級是 text-sm，和分頁內容（TabsContent 的 text-sm）相同：只有一個頁籤時不畫頁籤列，內文仍是同一個字級（#1379）。
+// data-slot 給設計系統驗收量內文用（scripts/ci/demo-acceptance-design-system.mjs 的 measureInBrowser）。
 function Sections({ sections, onDone }: { sections: readonly DetailSection[]; onDone: (result: string) => void }) {
   return (
-    <div className="flex flex-col gap-8">
+    <div data-slot="detail-body" className="flex flex-col gap-8 text-sm">
       {visibleSections(sections).map((section) => (
         <section key={section.id} aria-labelledby={`detail-${section.id}`} data-slot="detail-section" className="flex flex-col gap-3">
           <div className="flex items-baseline gap-2">
