@@ -22,7 +22,7 @@ export const CASES_PROTOTYPE_HREF = `${PROTOTYPES_HREF}/cases`;
 export const NEW_CASE_ID = 'new';
 const pageHref = (id: string) => `${CASES_PROTOTYPE_HREF}/${id}`;
 
-/** signed 是已簽完的到簽約文件份數：詳情推導文件項目的事實。簽署中的案件至少還有一份在簽，所以小於要簽的份數。列表與詳情顯示的進度都由詳情推導（prototype-case-detail.ts 的 prototypeListRow），這裡不寫。 */
+/** step 與 blockedBy 是詳情推導步驟的輸入事實（還沒建立、還在填當事人、被前提擋住）；signed 是已簽完的到簽約文件份數，簽署中的案件至少還有一份在簽，所以小於要簽的份數。列表顯示的狀態、步驟、被擋住的前提與進度都由詳情推導（prototype-case-detail.ts 的 prototypeListRow），不直接用這裡的值。 */
 type Fixture = readonly [title: string, kind: CaseKind, state: CaseState, step: SpineStep | { blockedBy: string }, signed: number, host: string, term: readonly [string, string] | null, parties: string];
 
 const MANAGEMENT_CASE = statusPresentation('caseKind', 'management').label;
@@ -72,7 +72,7 @@ export const PROTOTYPE_CASES: readonly CaseListRow[] = FIXTURES.map(([title, kin
   statusClass: CASE_STATUS_CLASS[state],
   step: typeof step === 'string' ? step : 'documents',
   blockedBy: typeof step === 'string' ? [] : [step.blockedBy],
-  // 進度由詳情推導後填入（prototypeListRow）；這裡的 0/0 不顯示
+  // 步驟、被擋住的前提與進度由詳情推導後填入（prototypeListRow）；這裡的值只是詳情的輸入事實
   progress: { done: 0, total: 0 },
   host,
   termStart: term?.[0] ?? null,
