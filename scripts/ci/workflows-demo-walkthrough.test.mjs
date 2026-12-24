@@ -132,3 +132,73 @@ test('示範站走查：第一層保護的標頭只給示範站，page.request �
   assert.match(target, /addOriginHeaders\(context\.request, headers\)/);
   assert.match(target, /authHeadersFor\(new URL\(url, origin\)\.href, config\)/);
 });
+
+// ---- PR 1442 審查的修正 ----
+
+test('第 8 步：取得簽署連結不是 200 時記下回饋、等一下再按，不直接失敗', async () => {
+  const target = code(await read('e2e/walkthrough/target-demo.ts'));
+  const loop = target.slice(target.indexOf('async signContractOnScreen'), target.indexOf('async version'));
+  assert.match(loop, /signLinkOutcome\(/);
+  assert.doesNotMatch(loop, /res\.status\(\) !== 200[^\n]*throw/);
+});
+
+test('示範站的截圖與畫面原文不帶出別人的資料：共用清單頁只拍自己那一列或那張卡，找不到時遮住整個內容區；畫面原文只取標題與回饋訊息', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  const shoot = walk.slice(walk.indexOf('shoot: async'), walk.indexOf('\n});', walk.indexOf('shoot: async')));
+  assert.match(shoot, /DEMO/);
+  assert.match(shoot, /sharedListPage\(screen\.url\(\)\)/);
+  assert.match(shoot, /mask: \[/);
+  assert.match(walk, /desk: \(page[^\n]*getByRole\('listitem'\)\.filter\(\{ hasText: owner/);
+  assert.match(walk, /rent: \(page[^\n]*getByRole\('link'/);
+  const screenText = walk.slice(walk.indexOf('screenText:'), walk.indexOf('\n', walk.indexOf('screenText:')));
+  assert.doesNotMatch(screenText, /locator\('body'\)/);
+  assert.match(walk, /FEEDBACK_SELECTOR = '[^']*\[role="alert"\][^']*'/);
+  const comment = await read(WORKFLOW);
+  assert.match(comment, /共用清單頁（審核台、找租屋頁）只拍自己那一列或那張卡/);
+});
+
+test('本機走查的截圖不變：共用清單頁的處理只在示範站', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /if \(DEMO\) \{\s*const kind = sharedListPage\(screen\.url\(\)\)/);
+});
+
+test('真的地圖要軟體繪圖：屋主自租走查的瀏覽器帶 SwiftShader 參數（同 map-shots 專案）', async () => {
+  const walk = await read('e2e/walkthrough/self-rental.walk.ts');
+  const use = walk.slice(walk.indexOf('test.use({'), walk.indexOf('});', walk.indexOf('test.use({')));
+  for (const arg of ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']) assert.ok(use.includes(`'${arg}'`), arg);
+});
+
+test('讀版本不拖慢走查：重用一段時間內讀到的值，單次 gcloud 上限 15 秒', async () => {
+  const target = code(await read('e2e/walkthrough/target-demo.ts'));
+  assert.match(target, /cachedReader\(/);
+  assert.match(target, /timeout: 15_000/);
+});
+
+test('摘要寫這次實際建的名稱：主測試寫進 run.json，彙整測試讀它（主測試失敗時彙整在另一個 worker，名稱尾碼會重新產生）', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /writeFileSync\(RUN_FILE,/);
+  assert.match(walk, /readFileSync\(RUN_FILE,/);
+});
+
+test('結束前的收拾有自己的上限，workflow 提醒人工確認沒下架的刊登', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.match(walk, /CLEANUP_TIMEOUT_MS/);
+  const text = code(await read(WORKFLOW));
+  const summary = text.slice(text.indexOf('name: 寫入步驟摘要'), text.indexOf('actions/upload-artifact'));
+  assert.match(summary, /cleanup\.txt/);
+  assert.match(summary, /run\.json/);
+  assert.match(summary, /找租屋頁/);
+});
+
+test('審核台找不到自己那一筆時，用看得懂的訊息失敗（寫明清單筆數與上限）', async () => {
+  const walk = code(await read('e2e/walkthrough/self-rental.walk.ts'));
+  assert.ok((walk.match(/deskMissingMessage\(/g) ?? []).length >= 2, '畫面與用 API 接續都要用');
+});
+
+test('文件寫明示範站走查與啟動方式', async () => {
+  const deploy = await read('docs/deployment.md');
+  assert.match(deploy, /demo-walkthrough\.yml/);
+  assert.match(deploy, /gh workflow run demo-walkthrough\.yml --ref demo/);
+  const implementing = await read('docs/agents/implementing.md');
+  assert.match(implementing, /demo-walkthrough/);
+});

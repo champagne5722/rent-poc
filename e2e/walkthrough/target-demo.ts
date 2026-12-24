@@ -5,7 +5,7 @@ import { contextInitializers } from '../baseline/session';
 import { must } from '../helpers/business';
 import { visit } from '../helpers/ui';
 import { authHeadersFor, basicAuthHeader, installOriginAuth, quickSign } from '../../scripts/ci/demo-acceptance-core.mjs';
-import { addOriginHeaders, DEMO_SIGN_TIMEOUT_MS, demoVersionOf } from '../../scripts/ci/demo-walkthrough-core.mjs';
+import { addOriginHeaders, cachedReader, DEMO_SIGN_TIMEOUT_MS, demoVersionOf, signLinkOutcome } from '../../scripts/ci/demo-walkthrough-core.mjs';
 import type { WalkTarget } from './target';
 
 // 示範站對象（#1278 示範站那一段）。只由 .github/workflows/demo-walkthrough.yml 在 demo 分支啟動；開發機不對示範站發請求。
@@ -16,7 +16,7 @@ import type { WalkTarget } from './target';
 //    之後仍走 email 驗證碼（/demo/otp），和 local 相同。
 // 2. 簽署：點點簽沙盒。屋主自租在畫面上按「取得〈姓名〉的簽署連結」，從頁面自己的請求取得連結，再替那位簽署人 Quick Sign，等網站收到完成通知。
 //    五種業務走查（completeContract）照舊直接打取得連結的 API。簽署連結只在記憶體，不印出、不進摘要（畫面也不顯示連結）。
-// 3. 版本：每一步讀 Cloud Run 服務的映像標籤（gcloud，部署用 service account），只記 commit 前 9 碼。
+// 3. 版本：讀 Cloud Run 服務的映像標籤（gcloud，部署用 service account），只記 commit 前 9 碼。60 秒內重用上一次的值，單次最多 15 秒，不拖慢走查。
 // 附件二與不動產說明書的簽署連結取得方式還沒有範例（部署後驗收只做契約書），completeDocument 先明確失敗，不假裝通過（包租與轉租不在這一段）。
 
 const run = promisify(execFile);
@@ -35,6 +35,15 @@ export function demoTarget(): WalkTarget {
     addOriginHeaders(context.request, headers);
     // 「取得簽署連結」把連結複製到剪貼簿：允許示範站寫剪貼簿，畫面的回饋才是「已複製」。連結本身從頁面的請求取得
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  });
+
+  // 讀版本：60 秒內重用上一次的值（cachedReader），版本改變最多晚 60 秒才看得到
+  const readVersion = cachedReader(async () => {
+    const { DEMO_SERVICE: service, DEMO_REGION: region, DEMO_PROJECT: project } = process.env;
+    if (!service || !region || !project) return '讀不到（沒有設定 DEMO_SERVICE、DEMO_REGION、DEMO_PROJECT）';
+    // 輸出含專案 ID 與映像路徑，只在記憶體解析，不印出；錯誤訊息也不印出（cachedReader 把例外記成「讀不到」）
+    const { stdout } = await run('gcloud', ['run', 'services', 'describe', service, '--region', region, '--project', project, '--format=json'], { timeout: 15_000, maxBuffer: 8 * 1024 * 1024 });
+    return demoVersionOf(JSON.parse(stdout));
   });
 
   return {
@@ -66,12 +75,15 @@ export function demoTarget(): WalkTarget {
     async signContractOnScreen(page, contractId, note) {
       const started = Date.now();
       const signed = new Set<string>();
+      /** 最後一次取不到連結的原因，逾時的訊息帶出來 */
+      let lastRetry = '';
+      let lastFeedback = '';
       const buttons = () => page.getByRole('button', { name: SIGN_LINK_BUTTON });
       for (;;) {
         const contract = await must<{ data: { status: string } }>(page, '讀合約', 'GET', `/api/contracts/${contractId}`);
         if (contract.data.status === 'completed') return signed.size;
         if (Date.now() - started > DEMO_SIGN_TIMEOUT_MS) {
-          throw new Error(`逾時：等了 ${Math.round(DEMO_SIGN_TIMEOUT_MS / 1000)} 秒，網站還沒收到完成通知（已在點點簽沙盒簽 ${signed.size} 位，合約狀態 ${contract.data.status}）`);
+          throw new Error(`逾時：等了 ${Math.round(DEMO_SIGN_TIMEOUT_MS / 1000)} 秒，網站還沒收到完成通知（已在點點簽沙盒簽 ${signed.size} 位，合約狀態 ${contract.data.status}${lastRetry ? `；最後一次取得簽署連結${lastRetry}` : ''}）`);
         }
         // 重新開文件頁：網站輪到下一位時，按鈕換成下一位的姓名
         await visit(page, `/contracts/${contractId}`);
@@ -85,28 +97,27 @@ export function demoTarget(): WalkTarget {
           const response = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/contracts/${contractId}/sign-link` && r.request().method() === 'GET', { timeout: 60_000 });
           await button.click();
           const res = await response;
-          const body = (await res.json().catch(() => null)) as { data?: { sign_link?: string } } | null;
+          const outcome = signLinkOutcome(res.status(), await res.json().catch(() => null));
           const feedback = page.getByRole('status').filter({ hasText: /簽署連結/ }).or(page.getByRole('alert').filter({ hasText: /簽署連結|失敗/ }));
-          note(`8. 按「${label}」後的回饋`, await feedback.first().innerText({ timeout: 30_000 }).catch(() => '（30 秒內沒有看到回饋文字）'));
-          if (res.status() !== 200 || !body?.data?.sign_link) throw new Error(`按「${label}」後，取得簽署連結回應 ${res.status()}`);
-          await quickSign(String(body.data.sign_link)); // 只認點點簽沙盒的網址；錯誤訊息不含連結
-          signed.add(label);
-          note('8. 點點簽沙盒', `${label.replace(/^取得|的簽署連結$/g, '')}已用 Quick Sign 簽完，等網站收到通知`);
+          const shown = await feedback.first().innerText({ timeout: 30_000 }).catch(() => '（30 秒內沒有看到回饋文字）');
+          // 等待中會一再按同一個按鈕：回饋和上一次相同就不重複記
+          if (shown !== lastFeedback) note(`8. 按「${label}」後的回饋`, shown);
+          lastFeedback = shown;
+          if (outcome.link) {
+            await quickSign(outcome.link); // 只認點點簽沙盒的網址；錯誤訊息不含連結
+            signed.add(label);
+            lastRetry = '';
+            note('8. 點點簽沙盒', `${label.replace(/^取得|的簽署連結$/g, '')}已用 Quick Sign 簽完，等網站收到通知`);
+          } else {
+            // 點點簽的任務建好後約 10 秒才能簽（400035 task_not_waiting），或網站還沒更新：等一下再按，到簽署等待的上限才失敗
+            if (outcome.retry !== lastRetry) note('8. 取得簽署連結', `${outcome.retry}，等一下再按`);
+            lastRetry = outcome.retry ?? '';
+          }
         }
         await sleep(pollInterval(Date.now() - started));
       }
     },
-    async version() {
-      const { DEMO_SERVICE: service, DEMO_REGION: region, DEMO_PROJECT: project } = process.env;
-      if (!service || !region || !project) return '讀不到（沒有設定 DEMO_SERVICE、DEMO_REGION、DEMO_PROJECT）';
-      try {
-        // 輸出含專案 ID 與映像路徑，只在記憶體解析，不印出；錯誤訊息也不印出
-        const { stdout } = await run('gcloud', ['run', 'services', 'describe', service, '--region', region, '--project', project, '--format=json'], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
-        return demoVersionOf(JSON.parse(stdout));
-      } catch {
-        return '讀不到';
-      }
-    },
+    version: readVersion,
     async completeDocument(page: Page, caseId: string, type) {
       // 取得文件簽署連結的 API 還沒有驗收範例，先確認文件存在再明確失敗
       await must(page, '讀案件文件', 'GET', `/api/cases/${caseId}`);

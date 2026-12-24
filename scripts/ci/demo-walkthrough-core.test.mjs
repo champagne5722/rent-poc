@@ -430,3 +430,64 @@ test('摘要：讀不到版本與部署中不算版本改變，也不取代上�
   assert.match(md, /第 5 步「五」：aaaaaaaaa 變成 bbbbbbbbb，這一步受影響/);
   assert.match(md, /\| 5\. 五 \|.*\| bbbbbbbbb（版本改變） \|/);
 });
+
+// ---- PR 1442 審查的修正 ----
+import { CLEANUP_TIMEOUT_MS, DESK_QUEUE_LIMIT, cachedReader, deskMissingMessage, sharedListPage, signLinkOutcome } from './demo-walkthrough-core.mjs';
+
+test('signLinkOutcome：200 而且有連結才簽；任務還沒準備好（400035 task_not_waiting）等一下再按，不失敗；原因不含連結', () => {
+  assert.deepEqual(signLinkOutcome(200, { data: { sign_link: 'https://x' } }), { link: 'https://x' });
+  const waiting = signLinkOutcome(400, { error: '點點簽任務還沒準備好', error_key: 'task_not_waiting' });
+  assert.equal(waiting.link, undefined);
+  assert.match(waiting.retry, /400/);
+  assert.match(waiting.retry, /task_not_waiting/);
+  assert.match(signLinkOutcome(200, { data: {} }).retry, /沒有連結/);
+  assert.doesNotMatch(signLinkOutcome(409, { error: 'see https://sign.example/x?code=abc' }).retry, /https|abc/);
+  assert.match(signLinkOutcome(500, null).retry, /500/);
+});
+
+test('sharedListPage：審核台清單與前台的找租屋清單是共用清單頁；核對畫面、自己的租屋頁與後台其他頁不是', () => {
+  const base = 'https://demo.example';
+  assert.equal(sharedListPage(`${base}/desk`), 'desk');
+  assert.equal(sharedListPage(`${base}/desk?view=resolved`), 'desk');
+  assert.equal(sharedListPage(`${base}/rent/search`), 'rent');
+  assert.equal(sharedListPage(`${base}/rent/search?q=1`), 'rent');
+  assert.equal(sharedListPage(`${base}/rent`), 'rent');
+  assert.equal(sharedListPage(`${base}/desk/ownership/01ABC`), null);
+  assert.equal(sharedListPage(`${base}/rent/listings/01ABC`), null);
+  assert.equal(sharedListPage(`${base}/rent/listings/01ABC/inquiry`), null);
+  assert.equal(sharedListPage(`${base}/properties`), null);
+  assert.equal(sharedListPage('not a url'), null);
+});
+
+test('cachedReader：60 秒內重用上一次讀到的值，不重讀；過期才重讀；讀失敗記「讀不到」，下一次再試', async () => {
+  let t = 0;
+  let calls = 0;
+  const values = ['aaaaaaaaa', new Error('x'), 'bbbbbbbbb'];
+  const read = cachedReader(async () => {
+    calls += 1;
+    const v = values.shift();
+    if (v instanceof Error) throw v;
+    return v;
+  }, { maxAgeMs: 60_000, now: () => t });
+  assert.equal(await read(), 'aaaaaaaaa');
+  t = 59_000;
+  assert.equal(await read(), 'aaaaaaaaa');
+  assert.equal(calls, 1);
+  t = 61_000;
+  assert.equal(await read(), '讀不到');
+  t = 62_000;
+  assert.equal(await read(), 'bbbbbbbbb', '讀不到不快取');
+  assert.equal(calls, 3);
+});
+
+test('deskMissingMessage：找不到自己那一筆時寫明清單筆數，到上限時寫可能是超過上限', () => {
+  assert.equal(DESK_QUEUE_LIMIT, 200);
+  assert.match(deskMissingMessage('測試屋主', 200), /200 筆.*上限 200 筆.*舊的在前.*可能是清單超過上限/);
+  const fewer = deskMissingMessage('測試屋主', 12);
+  assert.match(fewer, /12 筆/);
+  assert.doesNotMatch(fewer, /超過上限/);
+});
+
+test('結束前的收拾有自己的上限：2 分鐘', () => {
+  assert.equal(CLEANUP_TIMEOUT_MS, 120_000);
+});

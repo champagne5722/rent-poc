@@ -2,7 +2,19 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync, rmSyn
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page, type Request, type Response } from '@playwright/test';
 import { INQUIRY_NOTICE_VERSION } from '../../src/lib/inquiries/notice';
-import { createRecorder, DEMO_OPERATOR_EMAIL, DEMO_SIGN_STEP_TIMEOUT_MS, fromSnapshots, missingShots, renderWalkthroughSummary, scrubWalkthroughText, selfRentalTimeoutMs } from '../../scripts/ci/demo-walkthrough-core.mjs';
+import {
+  CLEANUP_TIMEOUT_MS,
+  createRecorder,
+  DEMO_OPERATOR_EMAIL,
+  DEMO_SIGN_STEP_TIMEOUT_MS,
+  deskMissingMessage,
+  fromSnapshots,
+  missingShots,
+  renderWalkthroughSummary,
+  scrubWalkthroughText,
+  selfRentalTimeoutMs,
+  sharedListPage,
+} from '../../scripts/ci/demo-walkthrough-core.mjs';
 import { isTileUrl } from '../../scripts/ci/map-shots-core.mjs';
 import { newUserContext, signIn } from '../baseline/session';
 import { seedProperty, uniqueBuildingNo, uniqueSuffix } from '../helpers/api';
@@ -43,6 +55,12 @@ const OPERATOR_EMAIL = DEMO ? DEMO_OPERATOR_EMAIL : (process.env.BASELINE_OPERAT
 const MAIN_TEST = '屋主自租：從登錄物件到雙方簽完';
 /** 結束前的收拾（示範站）：主測試的 afterEach 寫，彙整測試讀進摘要。主測試失敗時彙整在另一個 worker 跑，所以經檔案傳。 */
 const CLEANUP = path.join(OUT, 'cleanup.txt');
+/** 這次實際建的名稱（示範站）：主測試寫，彙整測試讀。主測試失敗時彙整在另一個 worker 跑，模組層的名稱尾碼會重新產生，不能直接用。 */
+const RUN_FILE = path.join(OUT, 'run.json');
+/**
+ * 示範站的畫面原文只取標題與回饋訊息，不取整頁：共用清單頁有別人的資料。看得出卡在哪一頁、畫面說了什麼。
+ */
+const FEEDBACK_SELECTOR = 'h1, [role="alert"], [role="status"], [role="alertdialog"], .ant-form-item-explain-error';
 const sfx = uniqueSuffix();
 
 const BUSINESS = { key: 'self_rental', label: '屋主自租' };
@@ -88,6 +106,16 @@ let tenantPage: Page;
 let screen: Page;
 /** 這次登錄的物件：結束前下架刊登用（示範站）。 */
 const created = { propertyId: '' };
+/** 不會出現在畫面上的字串：屋主帳號還沒建好時，「自己那一列」一列都不對到。 */
+const NO_MATCH = `\u0000沒有這一列${Math.random()}`;
+/**
+ * 示範站的共用清單頁（scripts/ci/demo-walkthrough-core.mjs 的 sharedListPage）上，自己那一列或那張卡。
+ * 截圖只拍它；找不到（例如判定後已不在待核對）時整個內容區遮住。本機不用。
+ */
+const OWN_ON_SHARED = {
+  desk: (page: Page) => page.getByRole('listitem').filter({ hasText: owner?.orgName ?? NO_MATCH }).first(),
+  rent: (page: Page) => page.getByRole('link', { name: new RegExp(LISTING_TITLE) }).first(),
+};
 
 /** 等到載入中的骨架與忙碌標示都消失，再拍（同 five-businesses.walk.ts）。 */
 async function waitContentReady(page: Page): Promise<void> {
@@ -104,7 +132,7 @@ const recorder = createRecorder({
   ...(DEMO
     ? {
         version: () => target?.version?.() ?? Promise.resolve('讀不到'),
-        screenText: () => screen.locator('body').innerText({ timeout: 10_000 }),
+        screenText: async () => (await screen.locator(FEEDBACK_SELECTOR).allInnerTexts()).filter((t) => t.trim()).join(' ／ '),
       }
     : {}),
   // 步驟逾時時，逾時的操作還在原來的頁面上跑。三個帳號的頁面都換成新頁（舊頁面關掉，操作隨之失敗），後面的步驟才不受干擾（同 five-businesses.walk.ts）
@@ -130,6 +158,16 @@ const recorder = createRecorder({
     await screen.setViewportSize({ width: NORMAL_VIEWPORT.width, height: SHOT_HEIGHT });
     try {
       await waitContentReady(screen);
+      // 示範站的成品放在公開的 repo：共用清單頁只拍自己那一列或那張卡，找不到時遮住內容區與每一列。本機照舊拍整頁
+      if (DEMO) {
+        const kind = sharedListPage(screen.url());
+        if (kind) {
+          const own = OWN_ON_SHARED[kind as keyof typeof OWN_ON_SHARED](screen);
+          if (await own.isVisible().catch(() => false)) await own.screenshot({ path: full });
+          else await screen.screenshot({ path: full, mask: [screen.locator('main'), screen.getByRole('listitem'), screen.getByRole('link')] });
+          return;
+        }
+      }
       await screen.screenshot({ path: full });
     } finally {
       await screen.setViewportSize(NORMAL_VIEWPORT).catch(() => undefined);
@@ -229,11 +267,17 @@ async function caseOfContract(page: Page, contractId: string): Promise<string> {
 test.afterEach(async () => {
   if (!DEMO || test.info().title !== MAIN_TEST) return;
   let line: string;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    line = await unlistOwnListing();
+    // 測試逾時後 afterEach 最多能用到測試上限那麼久（CLEANUP_TIMEOUT_MS 的說明），收拾自己限 2 分鐘
+    line = await Promise.race([
+      unlistOwnListing(),
+      new Promise<string>((resolve) => (timer = setTimeout(resolve, CLEANUP_TIMEOUT_MS, `收拾超過 ${CLEANUP_TIMEOUT_MS / 1000} 秒沒有完成，請人工確認找租屋頁有沒有「${LISTING_TITLE}」`))),
+    ]);
   } catch (error) {
     line = `下架時發生錯誤：${String(error instanceof Error ? error.message : error).split('\n')[0]}`;
   }
+  clearTimeout(timer);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(CLEANUP, scrubWalkthroughText(line).slice(0, 300));
 });
@@ -250,6 +294,8 @@ test(MAIN_TEST, async ({ browser }) => {
     test.setTimeout(selfRentalTimeoutMs('demo'));
     // 同一個輸出資料夾跑第二次時，不讓上一次的收拾結果混進這一次的摘要
     rmSync(CLEANUP, { force: true });
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(RUN_FILE, JSON.stringify({ propertyName: PROPERTY_NAME, listingTitle: LISTING_TITLE, tenantName: TENANT.name, reviewDate: REVIEW_DATE() }));
   }
   target = await loadTarget();
   SECRETS.push(...(target.secrets ?? []));
@@ -331,7 +377,12 @@ test(MAIN_TEST, async ({ browser }) => {
     await screenGroup(b, [
       ['2. 營運者的審核台：待核對有這一筆', async () => {
         await visit(on(deskPage), '/desk');
-        await expect(deskPage.getByRole('listitem').filter({ hasText: owner.orgName }).first()).toBeVisible({ timeout: 60_000 });
+        // 待核對最多 200 筆、舊的在前，畫面沒有搜尋或篩選：找不到時寫明清單筆數，不讓人以為只是慢
+        const mine = deskPage.getByRole('listitem').filter({ hasText: owner.orgName }).first();
+        if (!(await mine.waitFor({ timeout: 60_000 }).then(() => true, () => false))) {
+          const queue = await must<{ data: { items: unknown[] } }>(deskPage, '讀審核台佇列', 'GET', '/api/desk/queue?status=open');
+          throw new Error(deskMissingMessage(owner.orgName, queue.data.items.length));
+        }
       }],
       ['2. 開核對畫面，判定建號與名義人相符、填所有權部與理由，按「送出判定」：確認視窗', async () => {
         await deskPage.getByRole('listitem').filter({ hasText: owner.orgName }).first().getByRole('link').first().click();
@@ -357,7 +408,7 @@ test(MAIN_TEST, async ({ browser }) => {
       run: async () => {
         const queue = await must<{ data: { items: Array<{ id: string; type: string; summary: { claimedKey?: { buildingNo: string } } }> } }>(deskPage, '讀審核台佇列', 'GET', '/api/desk/queue?status=open');
         const item = queue.data.items.find((i) => i.type === 'leasing_authority' && new RegExp(`^0*${buildingNo}$`).test(i.summary.claimedKey?.buildingNo ?? ''));
-        if (!item) throw new Error(`審核台找不到建號 ${buildingNo} 的項目`);
+        if (!item) throw new Error(`${deskMissingMessage(owner.orgName, queue.data.items.length)}（建號 ${buildingNo}）`);
         await must(deskPage, '營運者判定', 'POST', `/api/desk/ownership/${item.id}/decision`, {
           data: { key_match: true, holder_match: true, holder_masked: HOLDER_MASKED, reason: '測試資料：文件相符', roster: { printed_on: taipeiDate(-3), ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: HOLDER_MASKED, share_num: null, share_den: null, is_applicant: true }] } },
         });
@@ -606,12 +657,16 @@ test('屋主自租：彙整摘要，每一步都通過，截圖都在', async ()
     ? readFileSync(OBSERVED, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
     : [];
   // 示範站：寫明只限假資料的設定與結束前的收拾。本機不寫，摘要照舊
+  // 這次實際建的名稱：主測試寫的 run.json；沒有時才用這個行程的名稱（主測試在建資料前就停了）
+  const run = (existsSync(RUN_FILE) ? JSON.parse(readFileSync(RUN_FILE, 'utf8')) : {}) as Partial<Record<'propertyName' | 'listingTitle' | 'tenantName' | 'reviewDate', string>>;
+  const names = { propertyName: run.propertyName ?? PROPERTY_NAME, listingTitle: run.listingTitle ?? LISTING_TITLE, tenantName: run.tenantName ?? TENANT.name, reviewDate: run.reviewDate ?? REVIEW_DATE() };
   const notes = DEMO
     ? [
-        `第 6 步交付契約全文的日期填 4 天前（${REVIEW_DATE()}）：只限這次走查自己建的假資料，審閱期滿 3 日才能送簽的規則沒有修改也沒有繞過`,
-        `資料：物件「${PROPERTY_NAME}」、刊登「${LISTING_TITLE}」與承租人「${TENANT.name}」都是這次新建的假資料，email 只用 example.com；沒有改動或刪除示範站既有的資料，也沒有用既有的草稿`,
+        `第 6 步交付契約全文的日期填 4 天前（${names.reviewDate}）：只限這次走查自己建的假資料，審閱期滿 3 日才能送簽的規則沒有修改也沒有繞過`,
+        `資料：物件「${names.propertyName}」、刊登「${names.listingTitle}」與承租人「${names.tenantName}」都是這次新建的假資料，email 只用 example.com；沒有改動或刪除示範站既有的資料，也沒有用既有的草稿`,
         '地圖用示範站真的圖資；簽署在點點簽沙盒，用 Quick Sign 代替簽署人操作點點簽的畫面',
-        `結束前的收拾：${existsSync(CLEANUP) ? readFileSync(CLEANUP, 'utf8') : '沒有紀錄（主測試沒有跑到收拾那一段），請人工確認找租屋頁有沒有這次的刊登'}`,
+        '截圖：審核台與找租屋頁是共用清單，只拍自己那一列或那張卡；找不到時內容區整塊遮住。失敗步驟的畫面原文只取頁面標題與回饋訊息',
+        `結束前的收拾：${existsSync(CLEANUP) ? readFileSync(CLEANUP, 'utf8') : `沒有紀錄（主測試沒有跑到收拾那一段），請到找租屋頁確認「${names.listingTitle}」已下架`}`,
       ]
     : [];
   let summary = renderWalkthroughSummary(all, {

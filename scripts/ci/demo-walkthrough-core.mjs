@@ -82,6 +82,69 @@ export function selfRentalTimeoutMs(targetName) {
 /** 示範站的平台營運者：示範資料的審核部帳號（src/lib/demo-seed/mock-data/organizations.ts），登入走 /demo/otp。本機用 BASELINE_OPERATOR_EMAIL。 */
 export const DEMO_OPERATOR_EMAIL = 'ops.reviewer@example.com';
 
+/**
+ * 結束前收拾（下架自己的刊登）的上限。Playwright 1.65 在測試逾時後，afterEach 與 fixture 的收尾共用一段時間，
+ * 長度是專案上限與這個測試上限較大的那個（node_modules/playwright/lib/worker/workerProcessEntry.js 的 afterHooksSlot），
+ * 示範站是 47 分鐘，太長。所以收拾自己限 2 分鐘，workflow 的 timeout-minutes 才算得準。
+ */
+export const CLEANUP_TIMEOUT_MS = 120_000;
+
+/** 審核台待核對清單的上限：最多 200 筆，舊的在前（src/lib/practice-entities/desk.ts 的 review_queue）。畫面沒有搜尋或篩選。 */
+export const DESK_QUEUE_LIMIT = 200;
+
+/** 審核台找不到自己那一筆時的訊息。清單到上限時，寫明可能是新的那一筆排在 200 筆之後。 */
+export function deskMissingMessage(orgName, count) {
+  const full = count >= DESK_QUEUE_LIMIT;
+  return `審核台的待核對有 ${count} 筆，找不到「${orgName}」這一筆${full ? `：清單上限 ${DESK_QUEUE_LIMIT} 筆、舊的在前，可能是清單超過上限，新的這一筆排不進來` : ''}`;
+}
+
+/**
+ * 取得簽署連結的回應怎麼處理：200 而且有連結才簽；其他情況等一下再按。
+ * 點點簽的任務建好後約 10 秒才能簽，這段時間回 400035 task_not_waiting（docs/dottedsign-integration.md）；最後一位簽完、網站還沒更新時也取不到。
+ * 部署後驗收的 contractToEffectFlow 同樣繼續等。retry 是原因，不含網址。
+ */
+export function signLinkOutcome(status, body) {
+  const link = body?.data?.sign_link;
+  if (status === 200 && typeof link === 'string' && link) return { link };
+  const reason = [body?.error_key, body?.error ?? body?.message].filter(Boolean).map(String).join(' ').slice(0, 120);
+  return { retry: scrubLinks(status === 200 ? '回應 200 但沒有連結' : `回應 ${status}${reason ? ` ${reason}` : ''}`) };
+}
+
+/**
+ * 示範站上會列出別人資料的共用清單頁：審核台的清單（各組織的待核對項目）與前台的找租屋清單（既有的刊登）。
+ * 回傳 'desk'、'rent' 或 null。核對畫面、單一租屋頁與詢問頁只有自己的資料，不算。
+ */
+export function sharedListPage(url) {
+  let pathname;
+  try {
+    pathname = new URL(url).pathname.replace(/\/$/, '');
+  } catch {
+    return null;
+  }
+  if (pathname === '/desk') return 'desk';
+  if (pathname === '/rent' || pathname === '/rent/search') return 'rent';
+  return null;
+}
+
+/**
+ * 讀網站版本，maxAgeMs 內重用上一次讀到的值，不每一步都呼叫 gcloud。讀失敗回「讀不到」而且不快取，下一次再試。
+ * 代價：版本改變最多晚 maxAgeMs 才看得到，受影響的步驟可能標晚一步。
+ */
+export function cachedReader(read, { maxAgeMs = 60_000, now = Date.now } = {}) {
+  let cached = null;
+  return async () => {
+    if (cached && now() - cached.at < maxAgeMs) return cached.value;
+    try {
+      const value = await read();
+      cached = { value, at: now() };
+      return value;
+    } catch {
+      cached = null;
+      return '讀不到';
+    }
+  };
+}
+
 const REQUEST_METHODS = ['fetch', 'get', 'post', 'put', 'patch', 'delete', 'head'];
 
 /**
@@ -136,7 +199,7 @@ export function createRecorder({ shoot, secrets = [], onUpdate = () => {}, stepT
   async function extras(step) {
     if (version) {
       let timer;
-      step.version = await Promise.race([Promise.resolve().then(version), new Promise((resolve) => (timer = setTimeout(resolve, 45_000, '讀不到')))]).catch(() => '讀不到');
+      step.version = await Promise.race([Promise.resolve().then(version), new Promise((resolve) => (timer = setTimeout(resolve, 20_000, '讀不到')))]).catch(() => '讀不到');
       clearTimeout(timer);
     }
     if (!step.ok && screenText) step.screenText = scrub(await Promise.resolve().then(screenText).catch(() => '（讀不到畫面文字）')).replace(/\s+/g, ' ').trim().slice(0, 600);

@@ -9,6 +9,8 @@
 # 資料：每次新登錄一間名稱帶「測試」的物件與一位假承租人，email 只用 example.com；交付契約全文的日期填 4 天前，只限這次自己建的假資料，審閱期的規則不變。
 # 結束前（含中途失敗）把自己那筆刊登下架，不留在公開的找租屋頁。
 # 成品只有截圖與摘要（walkthrough-out），保存 3 天。repo 是公開的：截圖、摘要與紀錄不含密碼、驗證碼與簽署連結；不留 trace（內含標頭與驗證碼）。
+# 截圖只含這次執行自己建的假資料：共用清單頁（審核台、找租屋頁）只拍自己那一列或那張卡，找不到時內容區整塊遮住；
+# 失敗步驟的畫面原文只取頁面標題與回饋訊息（e2e/walkthrough/self-rental.walk.ts 的 OWN_ON_SHARED 與 FEEDBACK_SELECTOR）。
 # demo-acceptance.yml 不改：#1020 的「驗收流程不得上傳成品」維持，截圖由這支獨立的 workflow 上傳。
 name: demo-walkthrough
 
@@ -43,7 +45,8 @@ jobs:
     if: ${{ github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != '' }}
     runs-on: ubuntu-latest
     # 70 分鐘：安裝約 10 分鐘；測試上限 47 分鐘（屋主自租 900 秒加簽署那一步 32 分鐘，scripts/ci/demo-walkthrough-core.mjs 的 selfRentalTimeoutMs）；
-    # 彙整 60 秒；結束前的收拾 120 秒。由 scripts/ci/workflows-demo-walkthrough.test.mjs 檢查
+    # 結束前的收拾自己限 120 秒（CLEANUP_TIMEOUT_MS：Playwright 在測試逾時後給 afterEach 的時間和測試上限一樣長，所以另外限）；彙整 60 秒。
+    # 由 scripts/ci/workflows-demo-walkthrough.test.mjs 檢查
     timeout-minutes: 70
     permissions:
       contents: read
@@ -89,11 +92,18 @@ jobs:
           DEMO_SERVICE: rent-poc-demo
           DEMO_REGION: asia-east1
           DEMO_PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      # 手動取消或收拾沒跑完（沒有 cleanup.txt）時提醒人工確認：這次的刊登可能還在公開的找租屋頁。名稱讀 run.json（這次實際建的）
       - name: 寫入步驟摘要
         if: ${{ always() }}
         run: |
-          if [ -f walkthrough-out/self-rental/summary.md ]; then cat walkthrough-out/self-rental/summary.md >> "$GITHUB_STEP_SUMMARY"
+          dir=walkthrough-out/self-rental
+          if [ -f "$dir/summary.md" ]; then cat "$dir/summary.md" >> "$GITHUB_STEP_SUMMARY"
           else echo "沒有產生走查摘要" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ ! -f "$dir/cleanup.txt" ]; then
+            title=$(node -e 'try { process.stdout.write(String(require(process.argv[1]).listingTitle ?? "")) } catch {}' "$PWD/$dir/run.json")
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "**請人工確認：** 結束前的收拾沒有跑完（例如手動取消），請到示範站的找租屋頁確認名稱帶「測試」的刊登${title:+「$title」}已下架。" >> "$GITHUB_STEP_SUMMARY"
+          fi
       # 截圖只含這次執行自己建的假資料，沒有密碼、驗證碼與簽署連結（畫面不顯示連結）。保存期限短：3 天。
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}

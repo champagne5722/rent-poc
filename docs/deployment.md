@@ -559,7 +559,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 |---|---|---|
 | 帳號 | `demo` | `verify` |
 | 密碼存放 | Secret Manager `demo-basic-auth-password` | 只在 Secret Manager `demo-verify-auth-password`（#1020 起不再有 GitHub secret） |
-| 誰用 | 使用者與示範對象 | CI 的 `acceptance` 工作（`demo-acceptance.yml`），用 Workload Identity Federation 登入後讀 `:latest` |
+| 誰用 | 使用者與示範對象 | CI 的 `acceptance` 工作（`demo-acceptance.yml`）與示範站走查（`demo-walkthrough.yml`，#1278），都用 Workload Identity Federation 登入後讀 `:latest` |
 
 - 驗證用的密碼由程式隨機產生，不寫進 repo、issue、PR 與任何紀錄。沒有人需要看到它。
 - `acceptance` 在 `deploy` 成功之後執行 `scripts/ci/demo-acceptance.mjs`：以 a.admin、haoju.admin、lin 三個示範帳號登入（驗證碼從 `/demo/otp` 取），檢查 a.admin 的案件列表與一件案件詳情、haoju.admin 的不動產詳情與刊登區、屋主 lin 的物件列表（#1091：必須看得到自己名下的示範物件，並能開啟一件物件的詳情）、下載一份已簽 PDF 並確認內容是 PDF、前台 `/rent/search` 的地圖載入完成。
@@ -587,6 +587,14 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
   - 「前台租屋頁：公開租屋都標在地圖上」接在「前台租屋頁的地圖載入完成」之後（那一項照舊；它失敗時這一項跟著判失敗）。判定四條：示範組織的公開刊登有任何一間沒標在地圖上，判失敗並寫出幾間；頁面寫的「另有 N 間沒有標在地圖上」必須等於資料裡沒有位置的間數；地圖標示的間數（分開的標籤加上群組標籤「這裡有 N 間租屋」的數字）必須等於列表間數扣掉沒標位置的間數；頁面沒有任何公開租屋也判失敗。標籤畫出來要時間：每 0.25 秒數一次，數量符合就判定，最多等 10 秒，逾時的訊息寫出實際數到幾間。
   - 分辨示範組織與使用者自己建立的刊登：示範種子的刊登說明都以「示範資料，不是真實租屋。」開頭，使用者自己建立的刊登沒有這句。使用者自己建立的刊登沒標位置時不判失敗，只在摘要寫出間數。程式的常數 `DEMO_DESCRIPTION` 與種子的原始檔由 `demo-acceptance-map.test.mjs` 對照，種子改字時測試先失敗。
 - 第二組不影響第一組：服務沒有設定環境變數 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
+
+示範站走查（#1278）：`demo-walkthrough.yml` 對示範站走一次屋主自租，從登錄物件到雙方簽完，每一步留截圖。它不是部署後驗收，部署不會啟動它。
+
+- 啟動方式只有手動，而且只在 `demo` 分支：在 GitHub 的 Actions 頁籤執行 `demo-walkthrough`，分支選 `demo`；或執行 `gh workflow run demo-walkthrough.yml --ref demo`。不在本機下指令。在其他分支啟動，或 `demo` 分支缺 `GCP_PROJECT_ID` 時，workflow 明確失敗，不登入 GCP、不讀密碼。
+- 登入 GCP 與讀驗證用密碼的做法和 `acceptance` 相同（部署用 service account）；另用同一個身分讀 Cloud Run 服務的映像標籤，記下每一步當時的版本。沒有新增 secret 或權限。
+- 每次新登錄一間名稱帶「測試」的物件與一位假承租人，email 只用 example.com。交付契約全文的日期填 4 天前，只限這次自己建的假資料，審閱期的規則不變。簽署在點點簽沙盒用 Quick Sign；地圖用真的圖資。結束前（含中途失敗）把自己那筆刊登下架；收拾沒跑完時，步驟摘要提醒人工到找租屋頁確認。
+- 成品（截圖與摘要）由這支 workflow 自己上傳，保存 3 天；`demo-acceptance.yml` 照舊不上傳成品（#1020）。審核台與找租屋頁是共用清單，截圖只拍自己那一列或那張卡。程式在 `e2e/walkthrough/self-rental.walk.ts` 與 `e2e/walkthrough/target-demo.ts`，檢查在 `scripts/ci/workflows-demo-walkthrough.test.mjs`。
+- 一次約 20 到 30 分鐘，上限 70 分鐘。
 
 輪換驗證用的密碼（#1020）：在 GitHub 的 Actions 頁籤執行 `rotate-verify-password`，分支選 `demo`；或執行 `gh workflow run rotate-verify-password.yml --ref demo`。不在本機下指令。它依序做：
 
@@ -619,7 +627,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 
 **必須在 #1020 合併後、第一次推 demo 之前完成。** 沒做時，部署本身成功，但 `acceptance` 讀不到 secret 而失敗（不回滾部署）。
 
-`acceptance` 與輪換 workflow 都用部署用 service account（`DEPLOY_SA`，`rent-poc-deployer@<專案 ID>.iam.gserviceaccount.com`）登入。它對 `demo-verify-auth-password` 需要兩個權限，只限這個 secret，不給整個專案：
+`acceptance`、示範站走查（`demo-walkthrough.yml`）與輪換 workflow 都用部署用 service account（`DEPLOY_SA`，`rent-poc-deployer@<專案 ID>.iam.gserviceaccount.com`）登入。它對 `demo-verify-auth-password` 需要兩個權限，只限這個 secret，不給整個專案：
 
 | 角色 | 用途 |
 |---|---|
