@@ -13,6 +13,7 @@ import {
 import { resolveAnnexInput } from '@/lib/contracts/equipment-annex';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { ownerNameOf, refreshOwnerName } from '@/lib/contracts/owner-name';
+import { lockedRenewalStart } from '@/lib/contracts/renewal-draft';
 import { selfManagedLessorEmailOf } from '@/lib/contracts/self-managed-lessor';
 import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
 import { withPlatformParties } from '@/lib/contracts/platform-parties';
@@ -25,6 +26,8 @@ import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { mergeLettingDraft } from '@/lib/letting-mandate/draft';
 import { mergeManagementDraft } from '@/lib/management-draft';
+import { parsePremisesMark } from '@/lib/premises-mark';
+import { carriesPremises } from '@/lib/premises-mark/contract-draft';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
@@ -123,6 +126,21 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
         if (!annex.ok) return jsonError(400, annex.error, annex.code);
         fields = { ...fields, equipmentAnnex: annex.rows } as ContractFields;
       }
+      // 登記標示（#1481）：草稿上得修改，值經過和物件相同的形狀檢查，不認得的鍵丟掉。null 代表這份契約不記登記標示。
+      // 沒傳這個鍵時保留草稿原本的值（改版前的草稿仍然沒有這個鍵）。存檔不動物件的登記標示。
+      // 不帶登記標示的契約類型（包租、轉租，等 #1317）不收這個鍵
+      if (isRecord(body.fields) && 'premises' in body.fields) {
+        const record = fields as unknown as Record<string, unknown>;
+        if (!carriesPremises(contract.contract_type) || body.fields.premises === null) {
+          delete record.premises;
+        } else {
+          const parsed = parsePremisesMark(body.fields.premises);
+          if (!parsed.ok) {
+            return jsonError(400, parsed.error, { extra: { field: parsed.field, ...(parsed.rowIndex === undefined ? {} : { row_index: parsed.rowIndex }) } });
+          }
+          record.premises = parsed.value;
+        }
+      }
     }
     // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
     for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];
@@ -165,6 +183,11 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
         locked.masterLeaseStart = stored.masterLeaseStart;
         locked.masterLeaseEnd = stored.masterLeaseEnd;
       }
+    }
+    // 續約草稿在存檔當天（台灣日期）不晚於來源案件的租期迄日時，起日固定是迄日的次日（#1474）：請求裡的起日一律改回。存檔當天已超過迄日時起日得改
+    if (contract.contract_type === 'lease' && caseId !== null) {
+      const lockedStart = await lockedRenewalStart(tx, caseId);
+      if (lockedStart) (fields as { startDate?: string }).startDate = lockedStart;
     }
     // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
     if (contract.contract_type !== 'management') fields = await refreshPracticeFields(tx, contract, fields);

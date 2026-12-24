@@ -139,6 +139,18 @@ describe('屋主讀自己的資產', () => {
     const text = JSON.stringify(asViewer.detail);
     expect(text).not.toContain('關係人');
     expect(text).not.toContain('委託人兼受益人');
+    // 主張的所有權人原名（#1384）：唯讀成員的資產詳情不帶，來源是送件的 claimed_owner_name。
+    // 排除條件從資料庫讀，不從輸出讀（從輸出讀的話，規則被拿掉時原文出現在輸出裡就被排除，測試變弱）：
+    // 主張姓名和所屬節點的 holder_masked 相同的那幾筆不列入。法人不遮罩，示範資料的信託受託人就是這樣，那個姓名核對後本來就會顯示。
+    const claimed = await withTx(toDbContext(admin), async (tx) =>
+      (
+        await tx.query<{ name: string }>(
+          'SELECT s.claimed_owner_name AS name FROM org.ownership_submissions s JOIN org.ownership_nodes n ON n.id = s.node_id WHERE s.claimed_owner_name IS DISTINCT FROM n.holder_masked',
+        )
+      ).rows.map((r) => r.name),
+    );
+    expect(claimed.length).toBeGreaterThan(0);
+    for (const name of claimed) expect(text).not.toContain(name);
     // 其餘內容與管理員相同
     expect(fact(asViewer.detail, '依據')).toEqual(fact(asAdmin.detail, '依據'));
   });

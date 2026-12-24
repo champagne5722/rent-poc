@@ -8,7 +8,8 @@ import { signingLease } from './test-fixtures';
 
 // 新版案件詳情的放棄案件（#1049）：位置在概況最後，只給主辦組織，每個頁籤至多一顆 primary。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+// 官方外框讀目前的網址（側欄反白），頁籤讀網址的 tab 參數（#1394）
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => new URLSearchParams() }));
 
 const base = signingLease();
 const render = (abandon: CaseDetailAbandon | undefined, over: Partial<CaseDetailView> = {}) =>
@@ -21,7 +22,9 @@ describe('概況的放棄案件', () => {
     const abandon = html.indexOf('aria-label="放棄案件"');
     expect(abandon).toBeGreaterThan(-1);
     expect(abandon).toBeGreaterThan(html.indexOf('aria-label="案件成員"'));
-    expect(abandon).toBeGreaterThan(html.indexOf('aria-label="到簽約的文件項目"'));
+    // 改寫（#1394）：官方外觀的分區用標題的 id 命名
+    expect(abandon).toBeGreaterThan(html.indexOf('aria-labelledby="detail-signing"'));
+    expect(html.indexOf('aria-labelledby="detail-signing"')).toBeGreaterThan(-1);
     expect(html.indexOf('aria-label="放棄案件"', abandon + 1)).toBe(-1);
   });
 

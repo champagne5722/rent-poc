@@ -99,7 +99,7 @@ describe.skipIf(!adminUrl)('組織與成員：真實 PostgreSQL 的併發', () =
     const { createPracticeOrg } = await import('./onboarding');
     const form = { name: '併發公司', taxId: '87654321', entityType: 'company', kinds: ['management'] };
     const results = await Promise.all([createPracticeOrg(a, form, { now: now() }), createPracticeOrg(b, form, { now: now() })]);
-    expect(results).toEqual([{ status: 'ok', landing: '/' }, { status: 'ok', landing: '/' }]);
+    expect(results).toEqual([{ status: 'ok', landing: '/cases' }, { status: 'ok', landing: '/cases' }]);
     const entities = await db.owner.query("SELECT count(*)::int AS n FROM registry.practice_entities WHERE tax_id = '87654321'");
     expect(entities.rows[0].n).toBe(1);
     const claims = await db.owner.query("SELECT count(*)::int AS n FROM registry.review_items WHERE type = 'entity_claim'");

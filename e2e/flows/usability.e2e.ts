@@ -43,6 +43,11 @@ interface Target {
   waitForButton?: string;
   /** 等這段文字出現才量。給用測試資料組網址的頁用：開到「找不到」的頁不會有這段文字，所以量到零違規也不會被當成通過 */
   waitForText?: string | RegExp;
+  /**
+   * 量完之後留一張 1280 寬的圖給人看（#1394）：檔名寫在這裡（e2e/screenshots/design-system-*.png，CI 隨 design-system-screenshots 產物上傳，不進版控）。
+   * 這張圖不是截圖基準，不比對。拍圖在所有量測之後，拍完把視窗改回原來的大小，量測的結果與下一個畫面都不受影響。
+   */
+  screenshot?: string;
   /** 載入後點列表的這一列，量右側摘要開著的樣子。值是列的文字 */
   openRow?: RegExp;
   /** 用業者的身分開（包租合約屬於業者組織，預設登入的組織看不到）。沒寫是預設登入的組織 */
@@ -167,6 +172,8 @@ const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: t
 
 const TARGETS: Target[] = [
   { name: '登入', path: '/login', anonymous: true },
+  // 登入後的簡單落點頁（#1520）：一張置中的官方卡片，沒有側欄，所以不標 frame 與 official
+  { name: '首頁（登入後的簡單落點）', path: '/home' },
   // 讀資料庫的我的待辦（#910）：測試開頭建立的草稿案件與一筆新的詢問都在清單裡。
   // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦（詢問）量
   { name: '我的待辦', path: '/', ...BACKOFFICE },
@@ -175,21 +182,23 @@ const TARGETS: Target[] = [
   // 外框是官方的 sidebar-07，不是後台外框的浮起工作區卡片，所以不量後台外框的卡片邊距與捲軸寬度（workspace 模式）；在下面的 officialShellViolations 量官方外框的各元素尺寸，以及 official 模式的捲動結構（視窗不捲動、單一捲動區、頁首不動，e2e/helpers/frame.ts）（OFFICIAL），官方外框的尺寸另在 case-list-official.e2e.ts 以 1280 與 1440 寬量
   { name: '新版案件列表', path: '/cases', ...OFFICIAL },
   // 案件詳情一律讀資料庫（#913、#986）：示範代號的網址已是找不到，原本的 /cases/L-05c 併入這一筆（開測試開頭建立的草稿案件）
-  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE, waitForText: /和平東路二段 100 號 3 樓/ },
+  // 案件詳情換成官方外觀（#1394）：和案件列表一樣量官方外框（OFFICIAL），不量後台外框；下面四筆案件詳情同上
+  // 這一筆量完留一張 1280 寬的圖，給 PR 附（#1394）
+  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}`, ...OFFICIAL, waitForText: /和平東路二段 100 號 3 樓/, screenshot: 'design-system-case-detail-real-1280.png' },
   // 共有人同意區（#1052）：用測試建立的共有物件。個資告知記在當事人上，別的測試可能已同意過，所以告知前要先退回再量。依序量告知前、同意告知後的上傳表單、已有待核對的同意書。
   // 業者主辦與送簽後的樣子沒有量：沒有互動元件，結構與下面這三個狀態共用同一組元素
-  { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...BACKOFFICE, prepare: (p, s) => resetCoOwnerNotice(p, s.coOwnedContractId), waitForButton: '不同意' },
+  { name: '新版案件詳情的共有人同意（告知前）', path: (s) => `/cases/${s.coOwnedCaseId}`, ...OFFICIAL, prepare: (p, s) => resetCoOwnerNotice(p, s.coOwnedContractId), waitForButton: '不同意' },
   {
     name: '新版案件詳情的共有人同意（上傳表單）',
     path: (s) => `/cases/${s.coOwnedCaseId}`,
-    ...BACKOFFICE,
+    ...OFFICIAL,
     prepare: (p, s) => agreeCoOwnerNotice(p, s.coOwnedContractId),
     waitForButton: '上傳同意書',
   },
   {
     name: '新版案件詳情的共有人同意（待核對）',
     path: (s) => `/cases/${s.coOwnedCaseId}`,
-    ...BACKOFFICE,
+    ...OFFICIAL,
     prepare: (p, s) => seedCoOwnerConsent(p, s.coOwnedContractId),
     waitForButton: '撤下',
   },
@@ -229,7 +238,7 @@ const TARGETS: Target[] = [
   { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, waitForText: /NT\$\s?18,000/ },
   { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 }, waitForText: /NT\$\s?18,000/ },
   // 轉租案件詳情的「轉租同意確認書的交付」區（#1051）：轉租契約書送簽後、業者取得了承租人的連結。測試環境不寄信，狀態是已取得連結，能再取得連結；案件成員區有更正 Email 的入口
-  { name: '新版案件詳情的轉租同意確認書交付', path: (s) => `/cases/${s.consentCaseId}`, as: 'practice', ...BACKOFFICE, waitForText: '轉租同意確認書的交付' },
+  { name: '新版案件詳情的轉租同意確認書交付', path: (s) => `/cases/${s.consentCaseId}`, as: 'practice', ...OFFICIAL, waitForText: '轉租同意確認書的交付' },
   // 附件二的公開下載頁（#1053）：次承租人用手機開，不必登入，所以量觸控目標
   { name: '轉租同意確認書下載頁', path: (s) => s.consentLinkPath, ...FRONT, waitForText: '下載文件（PDF）' },
   { name: '轉租同意確認書下載頁（連結失效）', path: `/sublease-consent/${'A'.repeat(43)}`, ...FRONT, waitForText: '連結無法使用' },
@@ -268,9 +277,10 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
 }
 
 /** 官方外框的違規：每個尺寸不對的元素算一項（official:元素名稱），捲動結構用 frame: 開頭的名稱（和後台外框同一份量法，只量視窗不捲動、單一捲動區、頁首不動）。基準全部是 0 */
-async function officialShellViolations(page: Page): Promise<Record<string, number>> {
+async function officialShellViolations(page: Page, name: string): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   for (const problem of await officialPartProblems(page, OFFICIAL_SHELL_PARTS)) {
+    (officialFindings[name] ??= []).push(problem);
     const key = `official:${problem.startsWith('根字級') ? '根字級' : problem.split('：')[0]}`;
     counts[key] = (counts[key] ?? 0) + 1;
   }
@@ -283,6 +293,8 @@ async function officialShellViolations(page: Page): Promise<Record<string, numbe
 const focusFindings: Record<string, string[]> = {};
 /** axe 違規的元素清單（依頁面名稱）：多於基準時附在失敗訊息上 */
 const axeFindings: Record<string, string[]> = {};
+/** 官方外框不符的部位與值（依頁面名稱）：official: 的項目多於基準時附在失敗訊息上，例如「組織：內距 …，官方 …」 */
+const officialFindings: Record<string, string[]> = {};
 
 async function measure(page: Page, target: Target, seeded: Seeded): Promise<Record<string, number>> {
   if (target.viewport) await page.setViewportSize(target.viewport);
@@ -321,12 +333,29 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
     if (small > 0) counts['touch-target-under-44px'] = small;
   }
   if (target.frame) Object.assign(counts, await frameViolations(page));
-  if (target.official) Object.assign(counts, await officialShellViolations(page));
+  if (target.official) Object.assign(counts, await officialShellViolations(page, target.name));
   const focusFound: string[] = [];
   const focus = await invisibleFocusCount(page, 30, focusFound);
   if (focus > 0) focusFindings[target.name] = focusFound;
   if (focus > 0) counts['focus-not-visible'] = focus;
+  if (target.screenshot) await keepScreenshot(page, target.screenshot);
   return counts;
+}
+
+/** 量完之後拍一張 1280 寬的圖（#1394）。拍不成只印警告，不影響量測；不論成敗都把視窗改回原來的大小。 */
+async function keepScreenshot(page: Page, file: string): Promise<void> {
+  const original = page.viewportSize();
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => document.fonts.ready);
+    const dir = path.join(__dirname, '..', 'screenshots');
+    fs.mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: path.join(dir, file) });
+  } catch (error) {
+    console.warn(`留圖失敗（${file}），量測結果不受影響：${String(error)}`);
+  } finally {
+    if (original) await page.setViewportSize(original);
+  }
 }
 
 /** 這次要量的畫面。名稱對不上清單時失敗，不會默默少量。 */
@@ -415,7 +444,7 @@ async function measureAll(targets: Target[], page: Page, practicePage: Page, bro
     for (const key of new Set([...Object.keys(now), ...Object.keys(before)])) {
       const a = now[key] ?? 0;
       const b = before[key] ?? 0;
-      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : key.startsWith('axe:') ? `。元素：${(axeFindings[target.name] ?? []).filter((x) => x.startsWith(key)).join('；')}` : ''}`);
+      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : key.startsWith('axe:') ? `。元素：${(axeFindings[target.name] ?? []).filter((x) => x.startsWith(key)).join('；')}` : key.startsWith('official:') ? `。不符：${(officialFindings[target.name] ?? []).filter((x) => x.startsWith(key.slice('official:'.length))).join('；')}` : ''}`);
       if (a < b) diffs.push(`${target.name}：${key} 從 ${b} 降到 ${a}，請把基準降下來`);
     }
   }

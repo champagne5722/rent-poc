@@ -189,7 +189,7 @@ components:
 | `components` | antd 元件層 token | `ConfigProvider` 的 `theme.components` |
 | 以上全部 | CSS 變數（`--color-*`、`--space-*`、`--radius-*`、`--type-*`） | `src/app/globals.css`、`src/app/design-system.css` |
 
-元件原則：**一律優先用 antd 元件，非不得已不自訂元件**。視覺客製透過 token 派生完成，不覆寫元件內部樣式。允許組合元件：只組合 antd 元件、不改外觀，例如頁首、狀態標籤、空狀態（ADR-0090）。
+元件原則（只適用還沒刪的舊後台頁；新畫面與新元件用官方元件，不用 antd，見 `docs/agents/ui.md` 的「現行與舊的」與 ADR-0121）：**一律優先用 antd 元件，非不得已不自訂元件**。視覺客製透過 token 派生完成，不覆寫元件內部樣式。允許組合元件：只組合 antd 元件、不改外觀，例如頁首、狀態標籤、空狀態（ADR-0090）。
 
 解析失敗時（檔案缺少、YAML 壞掉、沒有 front matter），畫面退回 antd 預設 theme，伺服器記錄 error，不擋啟動。單一欄位無法解析時（例如參照不存在），只略過該欄位並記錄 error。
 

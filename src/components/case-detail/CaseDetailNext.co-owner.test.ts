@@ -9,7 +9,8 @@ import CaseDetailNext from './CaseDetailNext';
 // 案件詳情的共有人同意區掛在概況（#1052）。這裡檢查整頁：哪些案件看得到這一區、業者主辦的 HTML 沒有票數、姓名與列號。
 // 不引用示範資料：詳情資料在這個檔案內建。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+// 官方外框讀目前的網址（側欄反白），頁籤讀網址的 tab 參數（#1394）
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }), usePathname: () => '/cases/C1', useSearchParams: () => new URLSearchParams() }));
 
 const detail = (over: Partial<CaseDetailView> = {}): CaseDetailView => ({
   id: 'C1',

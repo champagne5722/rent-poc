@@ -52,7 +52,7 @@ async function auditActions(orgId: string): Promise<string[]> {
 /** 新帳號登入，直接建一個屋主組織。回傳 token 與組織 ID。 */
 async function ownerAccount(email: string, orgName = '屋主組織') {
   const { token } = await login(email);
-  expect(await createOwnerOrg(token, { name: orgName }, { now: now() })).toEqual({ status: 'ok', landing: '/owner' });
+  expect(await createOwnerOrg(token, { name: orgName }, { now: now() })).toEqual({ status: 'ok', landing: '/cases' });
   const session = (await loadLiveSession(token, now()))!;
   if (session.identity?.kind !== 'org') throw new Error('建完組織後 session 應該是組織身分');
   return { token, orgId: session.identity.orgId, userId: session.userId, partyId: session.partyId };
@@ -81,7 +81,7 @@ describe('第一次登入：沒有任何身分', () => {
 
   it('「我是屋主」：建 owner 組織，帳號是 admin，session 切到新組織，落地 /owner', async () => {
     const { token } = await login('owner@example.com');
-    expect(await createOwnerOrg(token, { name: '王小明的屋主組織' }, { now: now() })).toEqual({ status: 'ok', landing: '/owner' });
+    expect(await createOwnerOrg(token, { name: '王小明的屋主組織' }, { now: now() })).toEqual({ status: 'ok', landing: '/cases' });
 
     const rc = await resolveRequestContext(token, now(), 'r');
     expect(rc).toMatchObject({ kind: 'org', hasPracticeEntity: false, role: 'admin' });
@@ -141,7 +141,7 @@ async function registry<T>(sql: string, params: unknown[] = []): Promise<T[]> {
 describe('「我是經理人」：建執業主體組織與待驗證的業別', () => {
   it('建 practice 組織與待驗證的執業主體，業別是 pending，排一筆 license 審核項目', async () => {
     const { token } = await login('mgr@example.com');
-    expect(await createPracticeOrg(token, practiceForm({ kinds: ['management', 'brokerage'] }), { now: now() })).toEqual({ status: 'ok', landing: '/' });
+    expect(await createPracticeOrg(token, practiceForm({ kinds: ['management', 'brokerage'] }), { now: now() })).toEqual({ status: 'ok', landing: '/cases' });
 
     const rc = await resolveRequestContext(token, now(), 'r');
     expect(rc).toMatchObject({ kind: 'org', hasPracticeEntity: true, role: 'admin' });
@@ -231,7 +231,7 @@ describe('邀請與成員管理', () => {
 
     const login2 = await login('staff@example.com');
     expect(login2.identity).toEqual({ kind: 'org', orgId: admin.orgId });
-    expect(login2.landing).toBe('/owner');
+    expect(login2.landing).toBe('/cases');
     const rc = await resolveRequestContext(login2.token, now(), 'r');
     expect(rc).toMatchObject({ kind: 'org', orgId: admin.orgId, role: 'staff' });
 
@@ -432,10 +432,10 @@ describe('身分切換器', () => {
     const a = await ownerAccount('a@example.com', 'A 屋主');
     await asMember(a.token, (tx, actor) => inviteMember(tx, actor, { email: 'ops@example.com', role: 'viewer', now: now() }));
     const ops = await login('ops@example.com');
-    expect(ops.landing).toBe('/'); // 屋主組織加平台營運者，不是只有屋主身分
-    expect(await switchIdentity(ops.token, { kind: 'operator' }, now())).toEqual({ status: 'ok', landing: '/' });
+    expect(ops.landing).toBe('/cases'); // 目前身分是第一個選項（屋主組織）
+    expect(await switchIdentity(ops.token, { kind: 'operator' }, now())).toEqual({ status: 'ok', landing: '/home' });
     expect(await resolveRequestContext(ops.token, now(), 'r')).toMatchObject({ kind: 'operator' });
-    expect(await switchIdentity(ops.token, { kind: 'org', orgId: a.orgId }, now())).toEqual({ status: 'ok', landing: '/owner' });
+    expect(await switchIdentity(ops.token, { kind: 'org', orgId: a.orgId }, now())).toEqual({ status: 'ok', landing: '/cases' });
     expect(await resolveRequestContext(ops.token, now(), 'r')).toMatchObject({ kind: 'org', orgId: a.orgId, role: 'viewer' });
   });
 
@@ -470,27 +470,27 @@ describe('身分切換器', () => {
 describe('登入落地', () => {
   const landing = async (email: string) => (await login(email)).landing;
 
-  it('只有屋主身分的帳號落到 /owner', async () => {
+  it('屋主身分的帳號落到案件列表', async () => {
     await ownerAccount('owner@example.com');
-    expect(await landing('owner@example.com')).toBe('/owner');
+    expect(await landing('owner@example.com')).toBe('/cases');
   });
 
-  it('經理人落到工作台', async () => {
+  it('經理人落到案件列表', async () => {
     const { token } = await login('mgr@example.com');
     await createPracticeOrg(token, practiceForm(), { now: now() });
-    expect(await landing('mgr@example.com')).toBe('/');
+    expect(await landing('mgr@example.com')).toBe('/cases');
   });
 
-  it('平台營運者落到工作台', async () => {
-    expect(await landing('ops@example.com')).toBe('/');
+  it('平台營運者落到簡單落點頁', async () => {
+    expect(await landing('ops@example.com')).toBe('/home');
   });
 
-  it('同時是屋主與經理人的帳號落到工作台', async () => {
+  it('同時是屋主與經理人的帳號落到案件列表', async () => {
     const owner = await ownerAccount('both@example.com', '屋主');
     const mgr = await login('mgr@example.com');
     await createPracticeOrg(mgr.token, practiceForm(), { now: now() });
     await asMember(owner.token, (tx, actor) => inviteMember(tx, actor, { email: 'mgr@example.com', role: 'staff', now: now() }));
-    expect(await landing('mgr@example.com')).toBe('/');
+    expect(await landing('mgr@example.com')).toBe('/cases');
   });
 });
 

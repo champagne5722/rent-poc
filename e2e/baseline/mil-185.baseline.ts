@@ -143,7 +143,6 @@ test('MIL-185 第一段截圖與 audit', async () => {
       { id: 'owner-overview', title: '屋主資產總覽', context: 'owner', url: '/owner' },
       { id: 'owner-not-found', title: '屋主端 找不到頁面', context: 'owner', url: '/owner/not-a-page', ready: '找不到這個頁面' },
       { id: 'members', title: '成員管理', context: 'owner', url: '/settings/members' },
-      { id: 'design', title: '設計樣式頁', context: 'owner', url: '/design' },
       { id: 'practice', title: '執業主體（長組織名稱的帳號列）', context: 'practice', url: '/practice' },
       { id: 'practitioner', title: '我的證書', context: 'practice', url: '/practitioner' },
       { id: 'desk-queue', title: '審核台佇列', context: 'operator', url: '/desk', ready: '待核對' },

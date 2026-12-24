@@ -89,14 +89,14 @@ async function ownerAdmin(email = 'admin@example.com') {
 }
 
 describe('登入落地', () => {
-  it('沒有身分的帳號登入後導向建組織；平台營運者落工作台；屋主建完組織落 /owner', async () => {
+  it('沒有身分的帳號登入後導向建組織；只有平台營運者身分的帳號落簡單落點頁；屋主建完組織落案件列表', async () => {
     const fresh = await login('new@example.com');
     expect(fresh.body.data.redirectTo).toBe('/login?notice=no-identity');
-    expect((await login('ops@example.com')).body.data.redirectTo).toBe('/');
+    expect((await login('ops@example.com')).body.data.redirectTo).toBe('/home');
 
     const built = await call(ownerOnboarding, 'POST', '/api/onboarding/owner', { name: '我的屋主組織' }, fresh.token);
-    expect(await json(built)).toEqual({ data: { redirectTo: '/owner' } });
-    expect((await login('new@example.com')).body.data.redirectTo).toBe('/owner');
+    expect(await json(built)).toEqual({ data: { redirectTo: '/cases' } });
+    expect((await login('new@example.com')).body.data.redirectTo).toBe('/cases');
   });
 });
 
@@ -163,8 +163,8 @@ describe('身分切換 route', () => {
     const list = await json(await call(identitiesRoute, 'GET', '/api/auth/identities', undefined, ops.token));
     expect(list.data.options.map((o: { label: string }) => o.label)).toEqual(['屋主組織', '平台營運者']);
 
-    expect(await json(await call(identityRoute, 'POST', '/api/auth/identity', { kind: 'org', orgId: (admin as { orgId: string }).orgId }, ops.token))).toEqual({ data: { redirectTo: '/owner' } });
-    expect(await json(await call(identityRoute, 'POST', '/api/auth/identity', { kind: 'operator' }, ops.token))).toEqual({ data: { redirectTo: '/' } });
+    expect(await json(await call(identityRoute, 'POST', '/api/auth/identity', { kind: 'org', orgId: (admin as { orgId: string }).orgId }, ops.token))).toEqual({ data: { redirectTo: '/cases' } });
+    expect(await json(await call(identityRoute, 'POST', '/api/auth/identity', { kind: 'operator' }, ops.token))).toEqual({ data: { redirectTo: '/home' } });
     expect((await call(identityRoute, 'POST', '/api/auth/identity', { kind: 'party' }, ops.token)).status).toBe(404);
     expect((await call(identityRoute, 'POST', '/api/auth/identity', { kind: 'operator' })).status).toBe(401);
   });

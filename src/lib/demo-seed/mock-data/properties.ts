@@ -22,7 +22,7 @@ export interface Holding {
   potentialShares?: boolean;
   /** 未成年人與法定代理人；證明待營運端核對。 */
   guardianship?: { minor: PartyCode; guardian: PartyCode; proof: 'pending_review' | 'verified' };
-  /** 信託：所有權人是受託人，關係人另記。 */
+  /** 信託：所有權人是信託受託人，關係人另記。 */
   trust?: { related: PartyCode; relatedRole: '委託人兼受益人' };
 }
 

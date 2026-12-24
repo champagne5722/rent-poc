@@ -29,10 +29,21 @@ describe('哪些頁用官方外框', () => {
     }
   });
 
+  // 改寫（#1394）：案件詳情 /cases/[id] 換成官方外框後也登記進來，所以預期的清單從只有 '/cases' 變成 '/cases' 加 '/cases/[id]'；
+  // 原本放在「照舊用後台外框」清單的 /cases/abc 與 /cases/new 都對到 [id]，改到下一條測試檢查
   it('登記使用官方外框的正式頁：只有登記的那一頁，不含它底下的頁，不看主題（#1392）', () => {
-    expect(OFFICIAL_SHELL_PAGES).toEqual(['/cases']);
+    expect(OFFICIAL_SHELL_PAGES).toEqual(['/cases', '/cases/[id]', '/home', '/demo/mail', '/demo/sms']);
     for (const theme of [undefined, 'linear', 'reui']) expect(usesOfficialShell('/cases', theme, undefined), String(theme)).toBe(true);
-    // 案件詳情、合約文件等還沒換的頁照舊用後台外框
-    for (const path of ['/cases/abc', '/cases/new', '/contracts/abc', '/']) expect(usesOfficialShell(path, 'reui', 'reui'), path).toBe(false);
+    // 合約文件等還沒換的頁照舊用後台外框
+    for (const path of ['/contracts/abc', '/contracts/abc/edit', '/', '/home/x', '/demo/mail/x']) expect(usesOfficialShell(path, 'reui', 'reui'), path).toBe(false);
+  });
+
+  it('案件詳情（#1394）：/cases/[id] 的 [id] 只對一段網址，底下的頁不跟著換', () => {
+    for (const theme of [undefined, 'linear', 'reui']) expect(usesOfficialShell('/cases/01HZX0000000000000000000AB', theme, undefined), String(theme)).toBe(true);
+    // 不是案件編號的網址也是案件詳情這一頁（找不到案件），一樣用官方外框
+    expect(usesOfficialShell('/cases/abc', undefined, undefined)).toBe(true);
+    // /cases/new 不是路由（src/app/cases/ 底下只有 (list) 與 [id]），和 /cases/abc 一樣對到 [id]，用官方外框
+    expect(usesOfficialShell('/cases/new', undefined, undefined)).toBe(true);
+    for (const path of ['/cases/abc/x', '/cases/', '/cases//', '/owner/cases/abc', '/tenant/cases/abc']) expect(usesOfficialShell(path, undefined, undefined), path).toBe(false);
   });
 });

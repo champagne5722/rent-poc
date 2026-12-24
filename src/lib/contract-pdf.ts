@@ -73,12 +73,17 @@ const masterLeaseRenderer: ContractPdfRenderer<MasterLeaseContractFields> = {
 };
 
 // 現況確認附件跟著轉租合約，內容存在欄位，由呼叫端算好傳入（statusAnnexOf）。
+// 範本 v4 起的附件一看範本版本（pdf-lease-family.ts），簽章日期依簽署方式（#1318）。
+const subleaseAttachments = (attachments: ContractAttachments | undefined) => ({
+  statusAnnex: attachments?.statusAnnex,
+  reviewDeliveredOn: attachments?.reviewDeliveredOn,
+  signingMethod: attachments?.signingMethod,
+});
+
 const subleaseRenderer: ContractPdfRenderer<SubleaseContractFields> = {
   pageSize: PDF_PAGE_SIZE,
-  render: async (fields, practitioners, attachments) =>
-    (await generateSubleasePdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn })).pdf,
-  renderWithPages: (fields, practitioners, attachments) =>
-    generateSubleasePdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn }),
+  render: async (fields, practitioners, attachments) => (await generateSubleasePdfWithPages(fields, practitioners, subleaseAttachments(attachments))).pdf,
+  renderWithPages: (fields, practitioners, attachments) => generateSubleasePdfWithPages(fields, practitioners, subleaseAttachments(attachments)),
 };
 
 // 執業人員取自席位的指派，不取欄位裡的經紀人：欄位的經紀人由送簽前的平台資料帶入，兩者相同。

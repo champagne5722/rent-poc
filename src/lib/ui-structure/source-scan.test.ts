@@ -24,7 +24,6 @@ describe('isUiStructureExempt', () => {
       'src/app/proxy-confirm/[code]/page.tsx',
       'src/app/request/[code]/page.tsx',
       'src/app/login/page.tsx',
-      'src/app/design/page.tsx',
       'src/app/demo/page.tsx',
       'src/components/page/DetailPageSkeleton.tsx',
       'src/components/Foo.test.tsx',

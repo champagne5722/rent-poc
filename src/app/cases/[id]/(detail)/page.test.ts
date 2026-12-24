@@ -5,14 +5,17 @@ import CaseDetailNext, { type CaseDetailNextProps } from '@/components/case-deta
 import { Unauthenticated } from '@/lib/request-context';
 import CaseDetailPage from './page';
 import ForbiddenDetail from './ForbiddenDetail';
+import Loading from './loading';
+import CaseNotFound from './not-found';
 
 // 案件詳情（#874、#955、#986）：新版是唯一的畫面（不帶 ui=next），要登入。一律讀資料庫，不讀示範資料，也不讀 ?account=。
 
-const state = vi.hoisted(() => ({ error: null as Error | null, notFound: false, next: null as unknown, loads: 0 }));
+const state = vi.hoisted(() => ({ error: null as Error | null, loadError: null as Error | null, notFound: false, next: null as unknown, loads: 0 }));
 vi.mock('@/lib/case-detail/server', () => ({
   loadCaseDetailNext: async () => {
     state.loads += 1;
     if (state.error) throw state.error;
+    if (state.loadError) throw state.loadError;
     return state.next;
   },
 }));
@@ -30,6 +33,10 @@ vi.mock('next/navigation', () => ({
     state.notFound = true;
     throw new Error('not-found');
   },
+  // Next 自己的控制流程例外（redirect、notFound）交還給 Next，不當成讀取失敗
+  unstable_rethrow: (error: unknown) => {
+    if (error instanceof Error && (error.message === 'not-found' || error.message.startsWith('redirect:'))) throw error;
+  },
   useRouter: () => ({ push: () => undefined }),
 }));
 
@@ -45,6 +52,7 @@ const openNext = async (id: string, account?: string) => {
 
 beforeEach(() => {
   state.error = null;
+  state.loadError = null;
   state.notFound = false;
   state.next = null;
   state.loads = 0;
@@ -90,7 +98,8 @@ describe('案件詳情頁：真實案件（#913）', () => {
     state.next = { kind: 'ok', detail: realDetail };
     const el = await openNext(REAL_ID);
     expect(el.type).toBe(CaseDetailNext);
-    expect(el.props.detail.id).toBe(REAL_ID);
+    // 改寫（#1394）：props 多了載入中、找不到等狀況，detail 可能沒有，所以用 ?.
+    expect(el.props.detail?.id).toBe(REAL_ID);
     // 頁籤內容（#1040）：真實案件帶 panes
     expect(Object.keys(el.props)).toEqual(['detail', 'panes']);
   });
@@ -117,5 +126,40 @@ describe('案件詳情頁：真實案件（#913）', () => {
   it('沒有登入時導向登入頁，登入後回到同一件案件', async () => {
     state.error = new Unauthenticated();
     await expect(openNext(REAL_ID)).rejects.toThrow(`redirect:/login?next=%2Fcases%2F${REAL_ID}`);
+  });
+});
+
+describe('案件詳情頁的每一種狀況都用同一個頁面元件畫（官方外框，#1394）', () => {
+  const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  it('沒有權限：ForbiddenDetail 是官方外框裡的同一個詳情元件', () => {
+    const el = (ForbiddenDetail as () => ReactElement<CaseDetailNextProps>)();
+    expect(el.type).toBe(CaseDetailNext);
+    expect(el.props).toEqual({ status: 'forbidden' });
+  });
+
+  it('找不到案件：not-found 是同一個詳情元件', () => {
+    const el = (CaseNotFound as () => ReactElement<CaseDetailNextProps>)();
+    expect(el.type).toBe(CaseDetailNext);
+    expect(el.props).toEqual({ status: 'not_found' });
+  });
+
+  it('載入中：loading 是同一個詳情元件的骨架', () => {
+    const el = (Loading as () => ReactElement<CaseDetailNextProps>)();
+    expect(el.type).toBe(CaseDetailNext);
+    expect(el.props).toEqual({ status: 'loading' });
+  });
+
+  it('讀取失敗：顯示載入失敗與重新載入，不是整頁錯誤；原因留在伺服器的紀錄', async () => {
+    const spy = quiet();
+    try {
+      state.loadError = new Error('db down');
+      const el = await openNext(REAL_ID);
+      expect(el.type).toBe(CaseDetailNext);
+      expect(el.props).toEqual({ status: 'error', caseId: REAL_ID });
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
