@@ -55,9 +55,13 @@ export interface FormDialogTemplateProps {
   view: (values: FormValues, state: { pending: boolean; notice: FormNotice | null }) => FormDialogView;
   submit: (values: FormValues) => Promise<FormDialogResult>;
   cancel: string;
+  /** 打開或關上時通知呼叫端（例如正式頁在打開時讀資料、關上時清掉讀過的資料）。 */
+  onOpenChange?: (open: boolean) => void;
+  /** 值改變時通知呼叫端（例如選了資產後，正式頁去讀這件資產的資料）。 */
+  onValuesChange?: (values: FormValues) => void;
 }
 
-export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = false, closeHref, start, view, submit, cancel }: FormDialogTemplateProps) {
+export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = false, closeHref, start, view, submit, cancel, onOpenChange, onValuesChange }: FormDialogTemplateProps) {
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [values, setValues] = useState<FormValues>(start.values);
@@ -73,6 +77,10 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
     if (failureCount > 0) noticeRef.current?.focus();
   }, [failureCount]);
 
+  useEffect(() => {
+    onValuesChange?.(values);
+  }, [values, onValuesChange]);
+
   const changeOpen = (next: boolean) => {
     if (!next) {
       setValues(start.values);
@@ -82,6 +90,7 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
       if (closeHref) router.replace(closeHref, { scroll: false });
     }
     setOpen(next);
+    onOpenChange?.(next);
   };
 
   const onSubmit = async () => {

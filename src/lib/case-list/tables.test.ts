@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { initialListState, queryOf, runQuery } from '@/components/reui/templates/list-table';
+import { caseRow, CASE_ROWS } from '@/components/case-list/test-fixtures';
+import { CASE_LIST_HEADING, caseTables } from './tables';
+
+// 案件列表的表格資料（#1392）：正式頁與原型用同一份（ADR-0119 決議 8），只差每一列連到哪裡。
+// 欄位、檢視、篩選、搜尋與排序照認可的原型（docs/ui/list-spec.md 的「案件列表」）。
+
+const href = (id: string) => `/cases/${encodeURIComponent(id)}`;
+
+describe('案件列表的表格資料', () => {
+  it('標題與說明照原型', () => {
+    expect(CASE_LIST_HEADING).toEqual({ title: '案件', description: '每件案件進行到哪一步，被什麼擋住，在這裡一次看完。' });
+  });
+
+  it('三個檢視：進行中（預設，不含已結束）、全部、已結束', () => {
+    const tables = caseTables(CASE_ROWS, href);
+    expect(tables.map((t) => t.label)).toEqual(['進行中', '全部', '已結束']);
+    expect(tables[0].rows.map((r) => r.id)).not.toContain('C-ABORTED');
+    expect(tables[1].rows).toHaveLength(CASE_ROWS.length);
+    expect(tables[2].rows.map((r) => r.id)).toEqual(['C-ABORTED']);
+  });
+
+  it('欄位依序是物件、案件種類、狀態、步驟、到簽約的進度；主辦與迄日預設不顯示', () => {
+    const [active] = caseTables(CASE_ROWS, href);
+    expect(active.columns.map((c) => c.label)).toEqual(['物件', '案件種類', '狀態', '步驟', '到簽約的進度', '主辦', '迄日']);
+    expect(active.columns.filter((c) => c.hidden).map((c) => c.label)).toEqual(['主辦', '迄日']);
+  });
+
+  it('每一列連到呼叫端給的網址：正式頁是案件詳情', () => {
+    const [active] = caseTables([caseRow({ id: 'A/1' })], href);
+    expect(active.rows[0].href).toBe('/cases/A%2F1');
+  });
+
+  it('篩選只有狀態、案件種類、主辦，沒有文件狀態與租期（#1392 照原型拿掉）', () => {
+    const [active] = caseTables(CASE_ROWS, href);
+    expect(active.facets.map((f) => f.label)).toEqual(['狀態', '案件種類', '主辦']);
+  });
+
+  it('搜尋物件、案件種類或當事人', () => {
+    const all = caseTables(CASE_ROWS, href)[1];
+    const search = (text: string) => runQuery(all, { ...queryOf(initialListState([all]), all), search: text }).rows.map((r) => r.id);
+    expect(search('新北市')).toEqual(['C-ACTIVE']);
+    expect(search('王出租')).toEqual(['C-MGMT']);
+    expect(search('委託管理')).toEqual(['C-MGMT']);
+  });
+
+  it('依迄日排序，快到期的在前，沒有迄日的排在最後（找快到期的租約用排序，#1392）', () => {
+    const rows = [
+      caseRow({ id: 'LATE', termEnd: '2028-01-01' }),
+      caseRow({ id: 'NONE', termEnd: null }),
+      caseRow({ id: 'SOON', termEnd: '2027-01-31' }),
+    ];
+    const all = caseTables(rows, href)[1];
+    expect(all.sort).toEqual({ key: 'termEnd', direction: 'asc' });
+    expect(runQuery(all, queryOf(initialListState([all]), all)).rows.map((r) => r.id)).toEqual(['SOON', 'LATE', 'NONE']);
+  });
+});
