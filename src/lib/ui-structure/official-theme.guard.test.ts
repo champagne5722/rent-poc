@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { deriveOfficialTheme, fontStack, readThemeBlock, renderThemeBlock } from '../../../scripts/ui/official-preset.mjs';
+import { PASS_CONTRAST, deriveOfficialTheme, fontStack, readThemeBlock, renderThemeBlock } from '../../../scripts/ui/official-preset.mjs';
 import { readRepoFile } from './source-scan';
 import { REUI_THEME_FILE, isTokenRule, parseCssRules, tokenValues } from './reui-theme';
 
@@ -25,6 +25,13 @@ describe('官方外觀的主題值由指令產生', () => {
   it('官方樣式檔與字型檔就是指令取得的那一份（雜湊等於 preset.json 的紀錄）', () => {
     expect(sha256(presetCss), HOW).toBe(MANIFEST.sha256.css);
     expect(sha256(readFileSync(join(process.cwd(), 'src/components/reui/official/fonts', MANIFEST.font.file))), HOW).toBe(MANIFEST.sha256.font);
+  });
+
+  it('preset.json 記的官方工具版本等於根目錄 package.json 鎖定的版本', () => {
+    const pkg = JSON.parse(readRepoFile('package.json'));
+    const locked = pkg.devDependencies?.shadcn ?? pkg.dependencies?.shadcn;
+    expect(locked, 'package.json 沒有鎖定 shadcn 的版本').toMatch(/^\d+\.\d+\.\d+$/);
+    expect(MANIFEST.shadcn, `${HOW}。升級官方工具後要重新執行指令`).toBe(locked);
   });
 
   it('主題檔裡「官方設定的值」區段等於由官方樣式檔轉出的結果', () => {
@@ -50,8 +57,8 @@ describe('官方外框的頁：主題值照官方設定', () => {
     expect(derived.checks.map((c) => c.name)).toEqual(['--muted-foreground', '--destructive']);
   });
 
-  it('加深的兩個顏色在各自的底色上至少 4.5:1', () => {
-    for (const check of derived.checks) expect(check.ratio, `${check.name} 在${check.on}`).toBeGreaterThanOrEqual(4.5);
+  it('加深的兩個顏色在各自的底色上至少 4.5:1，含色域換算的餘量（PASS_CONTRAST）', () => {
+    for (const check of derived.checks) expect(check.ratio, `${check.name} 在${check.on}`).toBeGreaterThanOrEqual(PASS_CONTRAST);
   });
 
   it('元件直接讀的圓角變數，算法等於官方', () => {

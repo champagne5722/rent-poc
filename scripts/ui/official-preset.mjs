@@ -63,6 +63,14 @@ export const DARKER = [
   { name: '--destructive', lightness: 0.52, chroma: 0.22, label: '紅字', on: { alpha: 0.1, base: '--background', label: '淺紅的標籤底（紅色 10% 疊在底色上）' } },
 ];
 export const MIN_CONTRAST = 4.5;
+/**
+ * 色域外的顏色（例如紅字）在這裡用裁切換成 sRGB，瀏覽器的換算不同，量到的對比差約 0.06
+ * （b27GcrRo 官方的紅字：這裡 3.99:1，瀏覽器 4.05:1）。合格門檻加上這個餘量（取 0.1），
+ * 讓指令判合格時瀏覽器量到的也一定到 4.5:1。
+ */
+export const GAMUT_MARGIN = 0.1;
+/** 指令判合格的門檻：可用性基準加上換算的餘量。 */
+export const PASS_CONTRAST = MIN_CONTRAST + GAMUT_MARGIN;
 
 const fmt = (n) => String(Number(n.toFixed(4)));
 
@@ -96,8 +104,11 @@ export function deriveOfficialTheme(presetCss) {
     return { name: rule.name, label: rule.label, on: rule.on.label, value: tokens[rule.name], officialValue: preset[rule.name], bg: mine.bg, ratio: mine.ratio, officialRatio: official.ratio };
   });
   const problems = checks
-    .filter((c) => c.ratio < MIN_CONTRAST)
-    .map((c) => `${c.name}（${c.value}）在 ${c.bg}上只有 ${c.ratio.toFixed(2)}:1，不到 ${MIN_CONTRAST}:1（${c.label}，${c.on}）`);
+    .filter((c) => c.ratio < PASS_CONTRAST)
+    .map(
+      (c) =>
+        `${c.name}（${c.value}）在 ${c.bg}上量到 ${c.ratio.toFixed(2)}:1，不到門檻 ${PASS_CONTRAST.toFixed(2)}:1（可用性基準 ${MIN_CONTRAST}:1 加上色域換算的誤差 ${GAMUT_MARGIN}；${c.label}，${c.on}）`,
+    );
   return { tokens, checks, problems };
 }
 

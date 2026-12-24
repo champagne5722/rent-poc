@@ -101,7 +101,7 @@ describe('換官方外觀的指令：失敗時不改任何檔並寫出原因', (
     const css = PRESET_CSS.replace(/(:root \{[\s\S]*?\n\s*--muted: )[^;]+;/, '$1oklch(0.75 0 0);');
     const exit = await applyPreset({ root, code: 'bJ1', tool: fakeTool({ stage: async () => ({ ...(await fakeTool().stage()), css }) }), log });
     expect(exit).not.toBe(0);
-    expect(lines.join('\n')).toMatch(/--muted-foreground（oklch\(0\.53 0 0\)）在 --muted（oklch\(0\.75 0 0\)）上只有 \d\.\d\d:1/);
+    expect(lines.join('\n')).toMatch(/--muted-foreground（oklch\(0\.53 0 0\)）在 --muted（oklch\(0\.75 0 0\)）上量到 \d\.\d\d:1，不到門檻 4\.60:1/);
     expect(snapshot(root)).toEqual(before);
   });
 });
