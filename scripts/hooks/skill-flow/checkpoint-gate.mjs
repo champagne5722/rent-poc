@@ -174,7 +174,8 @@ export async function main(env = process.env) {
         }
       }
       // S2-06（#682）：改到決策紀錄的 PR，合併前必須有擴散清單。不是合併的指令不跑，不留紀錄。
-      if (!blockedResult && hasOperation(event, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null))) {
+      // checkMergeForm 判定是合併時直接跑，不看重切陳述之後的 detectCheckpoint（註解裡的單引號會讓重切看不到合併，#1364 小建議）。
+      if (!blockedResult && (form.kind === 'merge' || hasOperation(event, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null)))) {
         const s206 = await runCheck(spreadCheck, event, map, { env });
         if (s206.action === 'block') {
           blockMessage = s206.message;

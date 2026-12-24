@@ -206,6 +206,10 @@ export function decideCheckpoints(event, map, ctx = {}) {
     if (typeof input.command !== 'string') return [{ action: 'allow' }];
     const cwd = event.cwd || process.cwd();
     const ops = findOperationsOrWhole(input.command, detectCheckpoint, { cwd, readFile: ctx.readFile, written: ctx.written });
+    // checkMergeForm 判定是准許的合併，但重切陳述之後沒有合併操作（例如前一行的註解有單引號，後面的合併被吞進去）：
+    // 補一個合併操作，CI 檢查不因為重切看不到而不跑（#1364 小建議）。編號、repo、auto 取自 checkMergeForm。
+    const form = checkMergeForm(input.command);
+    if (form.kind === 'merge' && !ops.some((o) => o.kind === 'merge')) ops.push({ kind: 'merge', text: form.text ?? input.command, heredoc: null, cwd, written: new Map(), vars: new Map(), piped: null });
     return ops.length === 0 ? [{ action: 'allow' }] : ops.map(decideOp);
   }
 
