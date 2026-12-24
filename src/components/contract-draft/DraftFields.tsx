@@ -49,6 +49,15 @@ export interface DraftFormViewProps {
   review: ReviewFieldProps;
   /** 後端把承租人 Email 換成案件更正後的值時，欄位旁的說明（#1268、#1281）。 */
   tenantEmailNotice?: string | null;
+  /** 委託管理：再請委託人處理（#1321）。區塊要有 remindMandator 才顯示按鈕。 */
+  mandatorReminder?: MandatorReminderProps | null;
+}
+
+export interface MandatorReminderProps {
+  busy: boolean;
+  /** 按下後的結果，寫在按鈕旁。 */
+  message: string | null;
+  onRemind: () => void;
 }
 
 /** 交付契約全文日期欄的狀態（#1164）。 */
@@ -79,7 +88,7 @@ export interface ReviewFieldProps {
 const GRID = 'grid gap-1.5';
 const HINT = 'text-xs text-muted-foreground';
 
-function Readout({ readout, missingIds }: { readout: ReadoutSpec; missingIds: ReadonlySet<string> }) {
+function Readout({ readout, missingIds, reminder }: { readout: ReadoutSpec; missingIds: ReadonlySet<string>; reminder: MandatorReminderProps | null }) {
   return (
     <section aria-label={readout.title}>
       <h2 className="min-h-9 text-sm font-medium leading-9">{readout.title}</h2>
@@ -95,6 +104,16 @@ function Readout({ readout, missingIds }: { readout: ReadoutSpec; missingIds: Re
         ))}
       </dl>
       {readout.note && <p className={`mt-2 ${HINT}`}>{readout.note}</p>}
+      {readout.remindMandator && reminder && (
+        <div className="mt-2 flex flex-wrap items-center gap-2.5">
+          <Button type="button" variant="outline" size="sm" disabled={reminder.busy} onClick={reminder.onRemind}>
+            通知委託人
+          </Button>
+          <p role="status" className="text-xs">
+            {reminder.message ?? ''}
+          </p>
+        </div>
+      )}
     </section>
   );
 }
@@ -619,11 +638,11 @@ function missingReason(f: FieldSpec, value: unknown): string {
   return `${label}還沒填`;
 }
 
-export default function DraftFormView({ spec, fields, contractType, missingIds, touchedIds, disabled, onChange, onTouch, review, tenantEmailNotice = null }: DraftFormViewProps) {
+export default function DraftFormView({ spec, fields, contractType, missingIds, touchedIds, disabled, onChange, onTouch, review, tenantEmailNotice = null, mandatorReminder = null }: DraftFormViewProps) {
   return (
     <div className="flex flex-col gap-6">
       {spec.readouts.map((readout) => (
-        <Readout key={readout.id} readout={readout} missingIds={missingIds} />
+        <Readout key={readout.id} readout={readout} missingIds={missingIds} reminder={disabled ? null : mandatorReminder} />
       ))}
       {spec.sections.map((section) => {
         const visible = section.fields.filter((f) => f.visible?.(fields) ?? true);

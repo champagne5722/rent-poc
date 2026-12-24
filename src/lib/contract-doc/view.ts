@@ -95,4 +95,9 @@ export interface ContractDocView {
    * 只在兩個操作會出現時帶（簽署中、線上簽署、有寫入權限）；沒有寫入權限的人不帶，email 不離開伺服器。
    */
   currentSigner: { name: string; email: string } | null;
+  /**
+   * 包租契約書簽完之後的實際簽約日（#1315，台北日期 YYYY-MM-DD）。線上簽署是租賃雙方都完成電子簽署的那一天，
+   * 紙本與範本 v4 是契約書印的立約日。還沒簽完、讀不到簽署日或其他合約類型是 null。有值時也列在屬性欄。
+   */
+  contractDate: string | null;
 }

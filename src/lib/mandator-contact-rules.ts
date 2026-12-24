@@ -13,6 +13,11 @@ export interface MandatorContactView {
   editable: boolean;
   /** 已填的值。沒填的鍵是空字串。 */
   contact: MandatorContact;
+  /**
+   * 電子通知的同意（#1321）。applicable 是這份合約要不要委託人選（範本 v3 起，代辦帳號不問）。
+   * choice 是委託人本人選過的紀錄；業者代勾的舊勾選不算，是 null。
+   */
+  notice: { applicable: boolean; choice: { email: boolean; platform: boolean; chosenAt: string } | null };
 }
 
 export const ADDRESS_MAX = 200;

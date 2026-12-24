@@ -139,6 +139,7 @@ test('總覽：四層架構、元件與版型，各連到自己的頁面，截�
   await expect(root.locator(`a[href^="${BASE}/components/"]`)).toHaveCount(49);
   for (const kind of ['single', 'list', 'info']) await expect(root.locator(`a[href="${BASE}/templates/${kind}"]`)).toHaveCount(1);
   await expect(root.locator(`a[href="${BASE}/prototypes/cases"]`)).toHaveCount(1);
+  await expect(root.locator(`a[href="${BASE}/prototypes/cases/case-1"]`)).toHaveCount(1);
   for (const kind of ['shell', 'list']) await expect(root.locator(`a[href="${BASE}/compositions/${kind}"]`)).toHaveCount(1);
   expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});

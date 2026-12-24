@@ -10,7 +10,7 @@ import { OWNER_ROOT_HREF } from '@/lib/nav/shared';
 import { cn } from '@/lib/utils';
 
 // 案件成員（屋主、委託人）的文件頁縮減檢視（#952，規格 #992，ADR-0117）。
-// 沿用完整文件頁的版型（WorkspaceFrame）：標題、下一步、當事人、簽署進度。只讀：沒有操作區、附件、歷程與合約條件，屬性欄只有狀態。
+// 沿用完整文件頁的版型（WorkspaceFrame）：標題、下一步、當事人、簽署進度。只讀：沒有操作區、附件、歷程與合約條件，屬性欄只有狀態，包租契約書簽完之後加上簽約日（#1315）。
 // 這裡只排版；內容由白名單 mapper（lib/contract-doc/member-view.ts）決定，畫面不會多出 mapper 沒給的欄位。
 // 已簽 PDF 是整頁唯一的動作，只在這個身分現在下載得到時出現，是次要動作（沒有待辦，所以沒有 primary，backoffice-ui 主要動作第 5 條）。
 
@@ -43,7 +43,7 @@ export default function ContractDocMember({ doc }: { doc: ContractDocMemberView 
           </Button>
         ) : undefined
       }
-      aside={{ facts: [{ label: '狀態', value: doc.statusLabel }] }}
+      aside={{ facts: [{ label: '狀態', value: doc.statusLabel }, ...(doc.contractDate ? [{ label: '簽約日', value: doc.contractDate }] : [])] }}
     >
       <NextStepLine headline={doc.nextStep.headline} tone={doc.nextStep.tone} />
 

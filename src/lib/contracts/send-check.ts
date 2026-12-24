@@ -4,7 +4,8 @@ import { caseTermAvailable, isBrokeredCase } from '../case-store';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
-import { MANDATOR_CONTACT_LABELS } from '../management-notice-fields';
+import { MANDATOR_PENDING_LABELS, mandatorPendingMessage } from '../management-notice-fields';
+import { recordedMandatorChoice, withoutUnrecordedMandatorTicks } from '../mandator-notice-choice';
 import type { MandateItem } from '../mandate-schedule';
 import { getMandateItems } from '../mandate-schedule/repository';
 import { usesConditionAnnex } from '../master-lease-clauses';
@@ -18,7 +19,7 @@ import { isCalendarDate } from '../review-period';
 import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
 import type { SigningMethod } from '../signing-module/provider';
 import { statusAnnexPageMap } from '../status-annex/server';
-import type { Contract, ContractFields } from '../types';
+import type { Contract, ContractFields, ManagementContractFields } from '../types';
 import { getContractCaseId } from './repository';
 import { withCorrectedTenantEmail } from './tenant-email';
 
@@ -138,7 +139,28 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
 
 /** 送簽前重新帶入的欄位：平台的欄位（業者與執業人員的登記資料），與乙方在案件更正過的 email（#1268）。送簽 API 與唯讀的檢查共用。 */
 export async function refreshFieldsForSend(tx: OrgTx, contract: Contract): Promise<ContractFields> {
-  return refreshPracticeFields(tx, contract, (await withCorrectedTenantEmail(tx, contract)).fields);
+  const fields = await refreshPracticeFields(tx, contract, (await withCorrectedTenantEmail(tx, contract)).fields);
+  if (contract.contract_type !== 'management') return fields;
+  // 舊草稿裡業者代勾的委託人電子通知同意不印進契約（#1321）。拿掉後內容有變，交付日照現在的規則清空
+  return withoutStaleMandatorChoice(tx, contract.id, withoutUnrecordedMandatorTicks(fields as ManagementContractFields));
+}
+
+/**
+ * 選擇紀錄的人已不是案件目前有效的委託人時拿掉，當作還沒選（#1321）。正常路徑由 case_members 的觸發器清掉（migration 0462），
+ * 這裡是送簽前的第二道防線。資料庫放行拿掉這種紀錄。
+ */
+async function withoutStaleMandatorChoice(tx: OrgTx, contractId: string, fields: ManagementContractFields): Promise<ContractFields> {
+  const choice = recordedMandatorChoice(fields);
+  if (!choice) return fields;
+  const { rows } = await tx.query<{ ok: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM org.contracts c JOIN org.case_members m ON m.org_id = c.org_id AND m.case_id = c.case_id
+                     WHERE c.id = $1 AND m.party_id = $2 AND m.relation = 'mandator' AND m.valid_period @> now()) AS ok`,
+    [contractId, choice.partyId],
+  );
+  if (rows[0]?.ok) return fields;
+  const { mandator: _stale, ...notice } = fields.managementTerms?.electronicNotice ?? {};
+  void _stale;
+  return { ...fields, managementTerms: { ...fields.managementTerms, electronicNotice: notice } };
 }
 
 /**
@@ -152,16 +174,19 @@ export async function contractAsSent(tx: OrgTx, contract: Contract): Promise<Con
   return { ...contract, fields, review_delivered_on: null } as Contract;
 }
 
-/** 欄位缺漏：一個欄位一項原因。委託人的聯絡資料只由委託人自己填，另給原因碼，畫面提示「請委託人填寫」（MIL-212 資料段二）。 */
+/**
+ * 欄位缺漏：一個欄位一項原因。委託人的聯絡資料只由委託人自己填，另給原因碼，畫面提示「請委託人填寫」（MIL-212 資料段二）。
+ * 電子通知的同意也只由委託人本人選，同一個原因碼，說明寫「正在等委託人選擇」（#1321）。
+ */
 function fieldsBlock(contract: Contract, missing: string[]): SendBlock {
-  const mandator = (label: string) => contract.contract_type === 'management' && MANDATOR_CONTACT_LABELS.includes(label);
+  const mandator = (label: string) => contract.contract_type === 'management' && MANDATOR_PENDING_LABELS.includes(label);
   const needsMandator = missing.some(mandator);
   return refusedBlock(
     400,
     `請先完成欄位：${missing.join('、')}`,
     needsMandator ? 'mandator_contact_required' : 'fields_missing',
     missing.map((label) =>
-      mandator(label) ? { code: 'mandator_contact_required', message: `${label}還沒填，請委託人填寫`, field: label } : { code: 'fields_missing', message: `${label}還沒填`, field: label },
+      mandator(label) ? { code: 'mandator_contact_required', message: mandatorPendingMessage(label), field: label } : { code: 'fields_missing', message: `${label}還沒填`, field: label },
     ),
   );
 }
@@ -186,14 +211,16 @@ export async function evaluateContractSend(facts: SendFacts, requested: SigningM
     const message = '這個合約類型尚未支援送簽';
     return { ok: false, blocks: [refusedBlock(400, message, 'type_not_supported')] };
   }
-  const missing = missingFieldsForSendOf(contract, facts.mandateItems ? { mandateItems: facts.mandateItems } : undefined);
-  const pages = await annexPagesOf(facts, missing);
+  // 必填欄位依簽署方式：包租契約書範本 v5 起，立約日只有紙本要填（#1315）
+  const missingFor = (signingMethod: SigningMethod | undefined) =>
+    missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
   const method = effectiveSendMethod(contract, requested);
-  if (method) return evaluateWithMethod(facts, method, now, missing, pages);
+  const pages = await annexPagesOf(facts, missingFor(method ?? undefined));
+  if (method) return evaluateWithMethod(facts, method, now, missingFor(method), pages);
 
   // 還沒選：兩種方式各判斷一次，只留兩邊都有的原因。哪些項目只屬於一種方式由判斷本身決定，這裡不另列清單
-  const online = await evaluateWithMethod(facts, 'online', now, missing, pages);
-  const paper = await evaluateWithMethod(facts, 'paper', now, missing, pages);
+  const online = await evaluateWithMethod(facts, 'online', now, missingFor('online'), pages);
+  const paper = await evaluateWithMethod(facts, 'paper', now, missingFor('paper'), pages);
   return { ok: false, blocks: [SIGNING_METHOD_REQUIRED_BLOCK, ...commonBlocks(online, paper)] };
 }
 
@@ -267,7 +294,7 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
 
   // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二送不出去時兩份都不送
   if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
-    const blocked = subleaseConsentSendBlock(contract, facts.consentDocument);
+    const blocked = subleaseConsentSendBlock(contract, facts.consentDocument, method);
     if (blocked) blocks.push(refusedBlock(409, blocked, 'consent_not_sendable'));
   }
 

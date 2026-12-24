@@ -191,3 +191,34 @@ describe('委託管理的標示欄位（#1313）', () => {
     expect(annexOf(withUnit({}, 4)).max).toBe(30);
   });
 });
+
+describe('包租契約書的立約日（#1315）', () => {
+  const withMethod = (signing_method: 'online' | 'paper' | null, templateVersion?: number) => {
+    const c = draft('master_lease', templateVersion ? { templateVersion } : {});
+    return { ...c, signing_method } as Contract;
+  };
+  const hasDateField = (c: Contract) => specFields(buildDraftSpec(c, null)).some((f) => f.path.join('.') === 'contractDate');
+
+  it('範本 v5：只有紙本簽署有立約日的欄位，缺漏連到它', () => {
+    const paper = withMethod('paper');
+    expect(hasDateField(paper)).toBe(true);
+    expect(missingFieldsForSendOf(paper)).toContain('立約日');
+    expect(blockerAnchor(paper, null, '立約日還沒填')).toBe('f-contractDate');
+  });
+
+  it('範本 v5：線上簽署與還沒選簽署方式，不顯示也不要求立約日', () => {
+    for (const method of ['online', null] as const) {
+      const c = withMethod(method);
+      expect(hasDateField(c), String(method)).toBe(false);
+      expect(missingFieldsForSendOf(c), String(method)).not.toContain('立約日');
+    }
+  });
+
+  it('範本 v4 的舊草稿照舊：一律有立約日的欄位，也要求填', () => {
+    for (const method of ['online', 'paper', null] as const) {
+      const c = withMethod(method, 4);
+      expect(hasDateField(c), String(method)).toBe(true);
+      expect(missingFieldsForSendOf(c), String(method)).toContain('立約日');
+    }
+  });
+});

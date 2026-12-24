@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canonical } from '../official-forms/verbatim-kit';
-import { blankRepairAnnex, renderRepairAnnex, repairAnnexFromScopeNote, repairAnnexIssues, repairAnnexSigningDateLine, type RepairAnnex } from './repair';
+import { canonical, withDeviations } from '../official-forms/verbatim-kit';
+import { REPAIR_ANNEX_DEVIATIONS, blankRepairAnnex, renderRepairAnnex, repairAnnexFromScopeNote, repairAnnexIssues, repairAnnexSigningDateLine, type RepairAnnex } from './repair';
 import { OFFICIAL_REPAIR } from './repair-official.fixture';
 
 // 附件三「出租人負擔修繕費用之項目及範圍確認書」（#862）。
@@ -77,5 +77,25 @@ describe('簽署欄的日期句', () => {
   it('電子簽署以完成日為準；紙本簽署印官方的空白日期', () => {
     expect(repairAnnexSigningDateLine('online')).toBe('中華民國　簽署日期以電子簽署完成日為準');
     expect(repairAnnexSigningDateLine('paper')).toBe('中華民國＿年＿月＿日');
+  });
+});
+
+describe('範本 v5 的簽約日（#1315）', () => {
+  it('線上：本文與簽署欄寫租賃雙方完成電子簽署之日，差異登記在 REPAIR_ANNEX_DEVIATIONS', () => {
+    const doc = renderRepairAnnex(blankRepairAnnex(), { ...PARTIES, contractDate: '2026-12-20', contractDatePrint: { kind: 'electronic' } });
+    const official = canonical(OFFICIAL_REPAIR.body);
+    expect(canonical(doc.body.replace('第十條第二項', '第條第項'))).toBe(withDeviations(official, '附件三本文（範本 v5 起，線上簽署）', REPAIR_ANNEX_DEVIATIONS));
+    expect(canonical(doc.signingDateLine!)).toBe(withDeviations('中華民國＿年＿月＿日', '附件三簽署欄（範本 v5 起，線上簽署）', REPAIR_ANNEX_DEVIATIONS));
+  });
+
+  it('紙本：本文與簽署欄印契約書的立約日', () => {
+    const doc = renderRepairAnnex(blankRepairAnnex(), { ...PARTIES, contractDate: '2026-12-20', contractDatePrint: { kind: 'date', date: '2026-12-20' } });
+    expect(doc.body).toContain('並於民國115年12月20日簽訂');
+    expect(doc.signingDateLine).toBe('中華民國115年12月20日');
+  });
+
+  it('v4 以下不給簽約日：輸出和之前相同，沒有簽署欄的日期句', () => {
+    expect(renderRepairAnnex(FILLED, { ...PARTIES, contractDate: '2026-12-20' })).not.toHaveProperty('signingDateLine');
+    expect(renderRepairAnnex(FILLED, { ...PARTIES, contractDate: '2026-12-20', contractDatePrint: null })).toEqual(renderRepairAnnex(FILLED, { ...PARTIES, contractDate: '2026-12-20' }));
   });
 });

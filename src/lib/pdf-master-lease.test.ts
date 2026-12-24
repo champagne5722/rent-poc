@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contractPdfRenderer } from './contract-pdf';
 import { unreviewedNotice } from './template-registry';
-import { MASTER_LEASE_TEMPLATE } from './clause-library';
+import { MASTER_LEASE_TEMPLATE_V4 } from './clause-library';
 import { MASTER_LEASE_ADDITIONS } from './master-lease-clauses';
 import { signatureBlockLayout, statusAnnexStampBaseline } from './pdf-layout';
 import { OFFICIAL_CONDITION_ITEMS } from './master-lease-annex/official.fixture';
@@ -150,10 +150,74 @@ describe('範本 v4：附件一放進同一份文件', () => {
     expect(texts.join('')).toContain('以現況交屋');
   });
 
-  it('每一頁都印「未經法務審閱」', async () => {
+  it('每一頁都印「未經法務審閱」，寫合約綁的範本版本', async () => {
     const { texts } = await read(MASTER_FIELDS_V4);
-    const notice = unreviewedNotice(MASTER_LEASE_TEMPLATE)!;
+    const notice = unreviewedNotice(MASTER_LEASE_TEMPLATE_V4)!;
+    expect(notice).toContain('範本 v4');
     expect(notice).toContain('未經法務審閱');
     for (const text of texts) expect(text).toContain(squash(notice));
+  });
+});
+
+describe('範本 v5：契約書與三份附件用同一個簽約日（#1315）', () => {
+  const read = async (fields: MasterLeaseContractFields, signingMethod?: 'online' | 'paper') => {
+    const { pdf, pages } = await contractPdfRenderer('master_lease')!.renderWithPages(fields, MANAGER, signingMethod ? { signingMethod } : {});
+    const texts = (await readPdfItems(pdf)).map(pageText);
+    return { texts, pages, all: texts.join('') };
+  };
+  const V5 = { ...MASTER_FIELDS_V4, templateVersion: 5 };
+
+  it('線上：第二十二條、簽署欄、附件一、附件三都以租賃雙方完成電子簽署之日為準，不印業者填的日期', async () => {
+    const { texts, pages, all } = await read(V5, 'online');
+    expect(all).toContain(squash('自租賃雙方完成電子簽署之日（簽約日）起生效'));
+    expect(texts[pages.signaturePage]).toContain(squash('中華民國　簽約日以租賃雙方完成電子簽署之日為準'));
+    expect(texts[pages.statusAnnexPage!]).toContain(squash('簽章日期：以租賃雙方完成電子簽署之日（簽約日）為準'));
+    expect(texts[pages.repairAnnexPage!]).toContain(squash('並於租賃雙方完成電子簽署之日簽訂住宅包租契約書在案'));
+    expect(texts[pages.repairAnnexPage!]).toContain(squash('中華民國　簽署日期以租賃雙方完成電子簽署之日（簽約日）為準'));
+    expect(all).not.toContain(squash('115年12月20日'));
+  });
+
+  it('還沒選簽署方式的預覽用線上的寫法', async () => {
+    expect((await read(V5)).all).not.toContain(squash('115年12月20日'));
+  });
+
+  it('紙本：契約書與附件一、附件三印同一天', async () => {
+    const { texts, pages, all } = await read(V5, 'paper');
+    expect(all).toContain(squash('本契約自民國115年12月20日（簽約日）起生效'));
+    expect(texts[pages.signaturePage]).toContain(squash('中華民國115年12月20日'));
+    expect(texts[pages.statusAnnexPage!]).toContain(squash('簽章日期：115年12月20日'));
+    expect(texts[pages.repairAnnexPage!]).toContain(squash('並於民國115年12月20日簽訂'));
+    expect(texts[pages.repairAnnexPage!]).toContain(squash('中華民國115年12月20日'));
+    expect(all).not.toContain('電子簽署');
+  });
+
+  it('紙本沒填立約日：印底線', async () => {
+    const { texts, pages } = await read({ ...V5, contractDate: '' }, 'paper');
+    expect(texts[pages.statusAnnexPage!]).toContain(squash('簽章日期：＿年＿月＿日'));
+  });
+});
+
+describe('範本 v4 的輸出不變（#1315 之前的寫法）', () => {
+  const read = async (signingMethod: 'online' | 'paper') => {
+    const { pdf, pages } = await contractPdfRenderer('master_lease')!.renderWithPages(MASTER_FIELDS_V4, MANAGER, { signingMethod });
+    const texts = (await readPdfItems(pdf)).map(pageText);
+    return { texts, pages, all: texts.join('') };
+  };
+
+  it('線上：第二十二條與簽署欄印立約日，附件一、附件三寫電子簽署完成日（對照檔另見上方）', async () => {
+    const { texts, pages, all } = await read('online');
+    expect(all).toContain(squash('自民國115年12月20日（簽約日）起生效'));
+    expect(texts[pages.signaturePage]).toContain(squash('中華民國115年12月20日'));
+    expect(texts[pages.statusAnnexPage!]).toContain(squash('簽章日期：以電子簽署完成日為準'));
+    expect(texts[pages.repairAnnexPage!]).toContain(squash('並於民國115年12月20日簽訂'));
+    expect(texts[pages.repairAnnexPage!]).toContain(squash('中華民國　簽署日期以電子簽署完成日為準'));
+    expect(all).not.toContain('租賃雙方完成電子簽署之日');
+  });
+
+  it('紙本：附件一、附件三的簽署欄是官方的空白日期', async () => {
+    const { texts, pages, all } = await read('paper');
+    expect(all).toContain(squash('本契約自民國115年12月20日（簽約日）起生效，租賃雙方各執一份契約正本。'));
+    expect(texts[pages.statusAnnexPage!]).toContain(squash('簽章日期：＿年＿月＿日'));
+    expect(texts[pages.repairAnnexPage!]).toContain(squash('中華民國＿年＿月＿日'));
   });
 });

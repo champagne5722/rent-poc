@@ -5,7 +5,7 @@
 //   第二行寫所屬的組織，不寫 email；沒有大頭照，用名字的第一個字。
 //   選單只放有作用的項目：通知（連到通知頁）與登出，由外面傳進來（account），沒傳的不顯示。
 //     原檔的 Upgrade to Pro、Account、Billing 我們沒有對應的功能，拿掉。
-//   登出進行中時停用，失敗時恢復可按並寫出原因。
+//   登出進行中時停用，失敗時恢復可按，原因寫在選單外面（選單裡只能放選單項目）。
 import * as React from "react"
 import Link from "next/link"
 
@@ -61,7 +61,8 @@ export function NavUser({
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <DropdownMenu>
+        {/* 不是強制回應的選單：強制回應時 Radix 會把選單以外的內容設成 aria-hidden，選單外面的失敗提示就讀不到 */}
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
@@ -121,15 +122,16 @@ export function NavUser({
                   <LogOutIcon />
                   {logoutState === "busy" ? "登出中" : "登出"}
                 </DropdownMenuItem>
-                {logoutState === "failed" && (
-                  <p role="alert" className="px-2 py-1.5 text-sm text-destructive">
-                    沒有登出成功，請再試一次。
-                  </p>
-                )}
               </>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {/* 失敗的提示放在選單外面：role=menu 底下只能有選單項目（axe 的 aria-required-children） */}
+        {logoutState === "failed" && (
+          <p role="alert" className="px-2 py-1.5 text-sm text-destructive">
+            沒有登出成功，請再試一次。
+          </p>
+        )}
       </SidebarMenuItem>
     </SidebarMenu>
   )

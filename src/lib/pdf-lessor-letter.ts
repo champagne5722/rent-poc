@@ -14,6 +14,8 @@ export interface LessorLetter {
   title: string;
   body: string;
   addressee: readonly [string, string];
+  /** 簽署欄的日期句。包租契約書範本 v5 起由內容決定（#1315）；沒有時依簽署方式印 repairAnnexSigningDateLine。 */
+  signingDateLine?: string;
 }
 
 /** 畫在目前這一頁。呼叫端先換到新的一頁。 */
@@ -26,6 +28,6 @@ export function drawLessorLetter(w: Writer, letter: LessorLetter, lessorName: st
 
   w.y = statusAnnexSignTop();
   w.text(`${TERMS.lessor}：${blank(lessorName)}`, BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
-  w.text(repairAnnexSigningDateLine(signingMethod), BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
+  w.text(letter.signingDateLine ?? repairAnnexSigningDateLine(signingMethod), BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
   w.text('簽章：', BODY_SIZE);
 }

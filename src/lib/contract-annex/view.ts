@@ -1,3 +1,4 @@
+import type { ContractDatePrint } from '../master-lease-annex/contract-date';
 import { CONDITION_ANNEX_NUMBER, CONDITION_ANNEX_TITLE } from '../master-lease-annex';
 import { REPAIR_ANNEX_TITLE } from '../master-lease-annex/repair';
 import type { AnnexSigningMethod, ConditionAnnex, RepairAnnex } from '../master-lease-annex/types';
@@ -32,6 +33,11 @@ export interface ContractAnnexView {
   operatorName: string;
   /** 契約書的立約日（YYYY-MM-DD）。還沒有時是 null，附件三印底線。 */
   contractDate: string | null;
+  /**
+   * 包租契約書範本 v5 起的簽約日（#1315）：線上與還沒選是電子簽署完成之日，紙本是立約日。
+   * 有值時附件三本文與兩份附件的簽署欄照它印；v4 以下是 null，照舊。
+   */
+  contractDatePrint: ContractDatePrint | null;
   /** 只有草稿可以改寫（data-model 2.2：送簽之後內容凍結）。 */
   editable: boolean;
   /** 不能改寫時的說明。 */

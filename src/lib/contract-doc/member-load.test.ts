@@ -101,7 +101,7 @@ describe('案件成員的縮減檢視', () => {
     expect(result.kind).toBe('member');
     if (result.kind !== 'member') return;
     const doc = result.doc;
-    expect(Object.keys(doc).sort()).toEqual(['caseId', 'caseTitle', 'documentName', 'id', 'nextStep', 'parties', 'signedPdfHref', 'signing', 'statusLabel']);
+    expect(Object.keys(doc).sort()).toEqual(['caseId', 'caseTitle', 'contractDate', 'documentName', 'id', 'nextStep', 'parties', 'signedPdfHref', 'signing', 'statusLabel']);
     expect(doc.id).toBe(s.contractId);
     expect(doc.caseId).toBe(s.caseId);
     expect(doc.parties.length).toBeGreaterThan(0);
