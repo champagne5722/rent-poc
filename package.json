@@ -17,6 +17,8 @@
     "slop": "node scripts/ci/check-impeccable-slop.mjs",
     "slop:update": "node scripts/ci/check-impeccable-slop.mjs --update",
     "test:scripts": "node --test \"scripts/hooks/*.test.mjs\" \"scripts/hooks/skill-flow/*.test.mjs\" \"scripts/ci/*.test.mjs\" \"scripts/demo-reset/*.test.mjs\" && scripts/heavy.test.sh && scripts/scratch-data.test.sh && scripts/pg-test.test.sh",
+    "skills:check": "node scripts/hooks/skill-flow/skill-approval.mjs --check",
+    "skills:approve": "node scripts/hooks/skill-flow/skill-approval.mjs --update",
     "skill-flow:skip-stats": "node scripts/hooks/skill-flow/skip-flow-stats.mjs",
     "skill-flow:gate-stats": "node scripts/hooks/skill-flow/gate-stats.mjs",
     "skill-flow:reapply-flags": "node scripts/hooks/skill-flow/reapply-flags.mjs",
