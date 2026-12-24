@@ -1,20 +1,22 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import { errors, type Page } from '@playwright/test';
 
 // 可用性基準（usability-baseline skill）的渲染檢查。框架無關：只看渲染後的 DOM。
 // 回傳「規則 → 違規的節點數」，由測試和基準比對。條目編號對應 usability-baseline 的 references/checklist.md。
 
 /** WCAG 2.2 的 A 與 AA。axe 的 target-size 屬於 wcag22aa（U7-1）。 */
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /**
  * 等換頁的過場結束（頁面有標題）才往下（#1433）。
- * 用戶端換頁時，框架先畫出新頁的內容，標題可能晚一點才補上：CI 量到最長 300 毫秒（換頁約 4000 次出現 3 次），
+ * 用戶端換頁時，框架先畫出新頁的內容，標題可能晚一點才補上：CI 量到 300 毫秒以上（換頁約 4000 次出現 3 次），
  * 有預先載入的頁每次約一個畫格。在這段時間掃描，會把過場當成「頁面沒有標題」。
- * 等不到標題時不丟出例外：照常往下掃描，由 document-title 規則回報，所以頁面真的沒有標題時測試仍然失敗。
+ * 等到逾時不丟出例外（其他錯誤照常丟出）：照常往下掃描，由 document-title 規則回報，所以頁面真的沒有標題時測試仍然失敗。
  */
 export async function waitForDocumentTitle(page: Page, timeout = 5_000): Promise<void> {
-  await page.waitForFunction(() => document.title.trim() !== '', undefined, { timeout }).catch(() => undefined);
+  await page.waitForFunction(() => document.title.trim() !== '', undefined, { timeout }).catch((error: unknown) => {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+  });
 }
 
 /** 掃描整頁的 WCAG 2.2 A 與 AA，每個違規的元素一行（`axe:規則 選擇器`）。先等換頁的過場結束。 */

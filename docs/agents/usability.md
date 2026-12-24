@@ -30,7 +30,7 @@
 - `jsx-a11y` 的規則在 `eslint.config.mjs` 的可用性基準區塊。
 - 後台用 antd 時，非同步結果訊息與欄位錯誤的朗讀由 `message`、`notification`、`Form.Item` 內建，自製元件要人工檢查。
 - 頁面語言是 `zh-Hant` 或 `zh-TW`。
-- 無障礙掃描一律經 `e2e/helpers/usability.ts` 的 `axeCounts`、`axeViolations`，或先呼叫 `waitForDocumentTitle`：用戶端換頁後標題會晚一點才補上，直接掃描會把過場當成頁面沒有標題（#1433）。等不到標題時照常掃描並失敗，不放行。
+- CI 的 `usability` 工作會跑的無障礙掃描（`e2e/flows/usability.e2e.ts` 與 `design-system-*.e2e.ts`）必須經 `e2e/helpers/usability.ts` 的 `axeCounts`、`axeViolations`，或先呼叫 `waitForDocumentTitle`：用戶端換頁後標題會晚一點才補上，直接掃描會把過場當成頁面沒有標題（#1433）。等到逾時仍沒有標題時照常掃描並失敗，不放行。刻意重現過場的測試除外。
 - 分組間距與視覺焦點照 `backoffice-ui` 的 R9、R10。前台寬 390 的橫向捲動由 `front-site-ui` 的 R1 檢查。
 - 不申請無障礙標章：法律沒有明文要求民間平台通過檢測（《身心障礙者權益保障法》第 52 條之 2 只列政府機關與學校網站）。以 WCAG 2.2 AA 為基準。
 
