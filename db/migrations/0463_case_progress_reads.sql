@@ -19,28 +19,35 @@
 --   false  沒有任何一個單位符合，含案件沒有租賃單位、單位沒有所有權部。
 --   空值   呼叫者看不到案件，或案件不存在。
 -- 最新的所有權部：和共有人同意的判斷相同（0410 的 registry.co_owner_consent_basis），取單位錨點的存續錨點上，
---   印製日期最新、再來記錄時間最新的那一份。
+--   列印日期最新、再來記錄時間最新的那一份。
 -- 主辦的業者仍讀不到名單：registry.get_ownership_roster 的規則不變。業者只多知道「是不是共有」這一個是或否（主控 2026-12-24 的定案）。
--- 租賃單位由 registry.case_terms 讀，不經 org.case_targets，所以不用切換組織脈絡。
+-- 租賃單位：讀 org.case_targets 現在的標的，不讀 registry.case_terms。
+--   case_terms 刪除標的時保留最後一列（0311 的 registry.sync_case_target_terms），委託管理案件的委託標的清單整份換掉之後，
+--   鏡像會留著最後一個舊單位。讀它會把已經不是標的的單位算成共有。
+-- 不用切換組織脈絡：org.case_targets 的讀取政策和 org.cases 相同（主辦組織走 org_isolation，案件成員走 member_read，
+--   關係的清單相同），看得到案件的人本來就讀得到這件案件的標的。標的只用來判斷，不回給呼叫者。
 CREATE FUNCTION registry.case_co_owned(p_case_id text) RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
+DECLARE
+  v_org text;
 BEGIN
   -- org.cases 是 FORCE RLS，定義者也受讀取政策限制：看不到就是找不到
-  IF NOT EXISTS (SELECT 1 FROM org.cases k WHERE k.id = p_case_id) THEN
+  SELECT k.org_id INTO v_org FROM org.cases k WHERE k.id = p_case_id;
+  IF NOT FOUND THEN
     RETURN NULL;
   END IF;
   RETURN EXISTS (
     SELECT 1
-      FROM registry.case_terms t
+      FROM org.case_targets t
       JOIN registry.rental_units u ON u.id = t.rental_unit_id
       CROSS JOIN LATERAL (
         SELECT r.row_count FROM registry.ownership_rosters r
          WHERE r.anchor_id = registry.anchor_survivor(u.anchor_id)
          ORDER BY r.printed_on DESC, r.recorded_at DESC, r.id DESC
          LIMIT 1) latest
-     WHERE t.case_id = p_case_id AND latest.row_count > 1);
+     WHERE t.org_id = v_org AND t.case_id = p_case_id AND latest.row_count > 1);
 END
 $$;
 REVOKE ALL ON FUNCTION registry.case_co_owned(text) FROM PUBLIC;

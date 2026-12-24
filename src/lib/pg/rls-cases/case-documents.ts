@@ -92,7 +92,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.brokering_assignments': { reason: `${ASSIGNMENT_PURPOSE}。app_rw 沒有任何權限：主辦組織要是能寫，就能把別家的人填進來，再讀那個人的登錄資料` },
   'registry.case_terms': {
-    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts、case_term_available 與 case_co_owned，函式不回別的組織是誰`,
+    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts 與 case_term_available，函式不回別的組織是誰`,
   },
 };
 
@@ -110,7 +110,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
   'registry.case_co_owned': {
     probe: (tx) => tx.query('SELECT registry.case_co_owned($1) AS r', [newUlid()]).then((r) => r.rows),
-    reason: `看得到案件的人（主辦組織與有效的案件成員）才有答案，看不到與不存在都是空值（#1378）。${NO_OBJECT_ID}`,
+    reason: `看得到案件的人（主辦組織與有效的案件成員）才有答案，看不到與不存在都是空值（#1378）。單位讀 org.case_targets 現在的標的（和 org.cases 同一組讀取政策），不讀 registry.case_terms 的鏡像。${NO_OBJECT_ID}`,
     disclosure: {
       kind: 'none',
       reason: '只回布林或空值：租賃單位最新的所有權部是不是兩列以上。不回共有人的人數、姓名、應有部分、登記日期與原因，也不回所有權部與單位的 ID',
