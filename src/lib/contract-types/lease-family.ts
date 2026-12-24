@@ -22,6 +22,17 @@ export function termTooShort(startDate: string, endDate: string): boolean {
 }
 
 /**
+ * 公告限制的檢查：租期不得少於三十日、押金最高不得超過二個月租金。住宅租賃（不分範本版本，#1335）、包租與轉租用同一組。
+ * 租期沒填完或順序顛倒時不判租期（由必填檢核處理）；租金或押金沒填時不判押金。
+ */
+export function noticeLimitIssues(f: Pick<LeaseTermsFields, 'startDate' | 'endDate' | 'rent' | 'deposit'>): string[] {
+  const issues: string[] = [];
+  if (f.startDate && f.endDate && termTooShort(f.startDate, f.endDate)) issues.push('租期（不得少於三十日）');
+  if (!depositWithinLimit(f.rent, f.deposit)) issues.push('押金（最高不得超過二個月租金）');
+  return issues;
+}
+
+/**
  * 兩方當事人與租金、押金、租期的必填檢核，標籤由呼叫端給（包租合約與轉租合約的稱謂不同）。
  * 公告限制一併檢核：租期不得少於三十日，押金最高不得超過二個月租金。
  */
@@ -38,8 +49,7 @@ export function leaseFamilyMissingFields(
   if (!f.startDate) missing.push('租期起日');
   if (!f.endDate) missing.push('租期迄日');
   else if (f.startDate && f.endDate < f.startDate) missing.push('租期迄日（不得早於起日）');
-  else if (f.startDate && termTooShort(f.startDate, f.endDate)) missing.push('租期（不得少於三十日）');
-  if (!depositWithinLimit(f.rent, f.deposit)) missing.push('押金（最高不得超過二個月租金）');
+  missing.push(...noticeLimitIssues(f));
   return missing;
 }
 
