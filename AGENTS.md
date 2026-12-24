@@ -12,6 +12,18 @@ commit 訊息、issue 內容與文件一律用繁體中文。程式碼識別字�
 
 Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止用「不得」，許可用「得」，建議用「建議」並附條件。「應」只用在合約條文。領域詞以 `GLOSSARY.md` 為準：用定義欄的詞，避開 `_Avoid_` 欄的詞。
 
+## 規則來源的分工
+
+開工前先分清楚三處來源，各管各的，不互相複製：
+
+| 來源 | 放什麼 | 在哪裡 |
+| -- | -- | -- |
+| 跨專案共用核心 | 跨專案通用的核心工作法，以及 PR 的自動把關（`.github/workflows/pm-gate.yml` 鎖定 `champagne5722/pm-core` 的固定版本執行）。自動把關與通用規則以這裡為唯一正本 | 公開的 `champagne5722/pm-core`，說明在 `https://github.com/champagne5722/pm-core/blob/main/pm-gate/skills/pm-core/SKILL.md` |
+| 個人工作手冊 | 個人目標底稿、開需求流程、長報告與畫圖規範、踩雷紀錄 | 私人的 `champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo` |
+| 這個專案 | 租屋業務規則、領域詞、專案流程與程式碼，以及本專案自己的 skill-flow 檢查 | 本 repo 的 `project.yaml`、`docs/`、`GLOSSARY.md` 與 `scripts/hooks/skill-flow/` |
+
+三處說法衝突時：租屋業務以這個專案為準，跨專案的自動把關以共用核心為準，個人報告格式以個人工作手冊為準。
+
 ## 分工
 
 使用者是產品經理，回答產品要做什麼。工程的事由主控決定，技術的選擇列在交給使用者的證明裡。依據是 #698 與 #620 的【定案】留言。
@@ -57,16 +69,16 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 ### 接點表
 
-共用正本（home repo，安裝在 `~/.claude/home-repo`）的流程只寫步驟，這個專案的每一步用下表的工具。範本在 `~/.claude/home-repo/docs/adapters.md`。skill 的位置與規則以 `scripts/hooks/skill-flow/skill-map.json` 為準，這張表不複製它。
+個人工作手冊（`champagne5722/pm-agent-playbook`，本機安裝在 `~/.claude/home-repo`）的流程只寫步驟，這個專案的每一步用下表的工具。範本在 `https://github.com/champagne5722/pm-agent-playbook/blob/main/docs/adapters.md`。skill 的位置與規則以 `scripts/hooks/skill-flow/skill-map.json` 為準，這張表不複製它。
 
 新需求或痛點的順序：
 
-1. 先照 `~/.claude/home-repo/docs/request-flow.md` 做第 1 到 2 步：目標講法、問「這樣對嗎」、查是否已在規劃中。使用者說對之後，才做下一步。
+1. 先照 `https://github.com/champagne5722/pm-agent-playbook/blob/main/docs/request-flow.md` 做第 1 到 2 步：目標講法、問「這樣對嗎」、查是否已在規劃中。使用者說對之後，才做下一步。
 2. 第 2 步之後，照「流程第一步卡」與下表選 skill。拆票、決定查核沿用這個專案既有的做法。
 
 | 步驟 | 做什麼 | 這個專案用 |
 | -- | -- | -- |
-| 目標講法 | 開需求流程第 1 步：翻成目標講法，用固定的表問「這樣對嗎」 | `~/.claude/home-repo/docs/request-flow.md` |
+| 目標講法 | 開需求流程第 1 步：翻成目標講法，用固定的表問「這樣對嗎」 | `https://github.com/champagne5722/pm-agent-playbook/blob/main/docs/request-flow.md` |
 | 查既有規劃 | 開需求流程第 2 步：這件事是不是已在規劃中 | `wayfinder:map` 標籤的 issue，含 Notes、「還沒定」與 Out of scope 段 |
 | 地圖 | 列出一大塊工作要定的決策票 | `wayfinder` |
 | 提問釐清 | 一輪問多題，附建議 | `grilling`、`grill-with-docs` |
