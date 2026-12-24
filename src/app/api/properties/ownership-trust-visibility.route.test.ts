@@ -141,6 +141,16 @@ describe('物件所有權 API：關係人只有能管理物件的成員讀得到
     expect(JSON.stringify(data.submission.trust)).not.toContain('王大明');
   });
 
+  it('唯讀成員：核對還沒有結果時，信託的登記名義人是空字串，不給使用者填的原文', async () => {
+    const id = await createRegistration();
+    await uploadTrustTranscript(id);
+    asRole('viewer');
+    const { data } = await ownership(id);
+    expect(data.node_status).toBe('pending_verification');
+    expect(data.submission.trust.registered_owner).toBe('');
+    expect(JSON.stringify(data.submission.trust)).not.toContain('王大明');
+  });
+
   it('唯讀成員：核對狀態、訊息與能不能送出和管理員一致，只有信託欄位不同', async () => {
     const id = await createRegistration();
     await uploadTrustTranscript(id);

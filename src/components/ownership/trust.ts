@@ -22,7 +22,8 @@ export function trustDescriptionItems(trust: Partial<Record<TrustViewKey, string
   return TRUST_FIELDS.filter((field) => field !== 'relatedParties' || RELATED_PARTIES_KEY in trust).map((field) => ({
     key: `trust-${field}`,
     label: `信託：${TRUST_FIELD_LABELS[field]}`,
-    // 關係人：欄位不存在代表唯讀成員不能看（#416、#1272），整列不顯示；存在但空白才寫「—」
-    children: (field === 'relatedParties' ? trust[trustViewKey(field)] || null : trust[trustViewKey(field)]) ?? '—',
+    // 關係人：欄位不存在代表唯讀成員不能看（#416、#1272），整列不顯示；存在但空白才寫「—」。
+    // 其他三項空白時也寫「—」：唯讀成員在核對有結果前，信託的登記名義人是空字串（#1272）
+    children: trust[trustViewKey(field)] || '—',
   }));
 }

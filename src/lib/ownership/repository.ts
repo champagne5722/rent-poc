@@ -239,9 +239,9 @@ export function toSubmissionView(row: SubmissionRow): OwnershipSubmissionView {
 }
 
 /**
- * 唯讀成員看到的信託資料（#1272，依據 #416）：看不到關係人，受託人只顯示核對後的遮罩姓名。
+ * 唯讀成員看到的信託資料（#1272，依據 #416）：看不到關係人，信託受託人只顯示核對後的遮罩姓名。
  * 關係人整個欄位不放進回應，畫面才分得出「沒有權限」與「沒有填」。信託登記狀態與出租權限條款照給。
- * 沒有核對後的遮罩姓名（還在核對中）時，受託人欄是空字串，畫面寫「—」。
+ * 沒有核對後的遮罩姓名（還在核對中）時，信託受託人欄是空字串，畫面由 trustDescriptionItems 寫「—」。
  */
 function withheldTrust(trust: OwnershipTrustView, holderMasked: string | null): OwnershipTrustView {
   return {
@@ -289,10 +289,12 @@ export async function getPropertyOwnership(tx: OrgTx, propertyId: string, partyI
   const consent = await latestConsent(tx, { notice: TRANSCRIPT_NOTICE, subject: { partyId } });
   // 謄本的信託關係人是第三人個資（#416、#1272）：能管理物件的成員（admin、staff）才讀得到，唯讀成員由這裡拿掉。
   // 所有入口（物件所有權、同意書、登錄申請三個 API，與資產、物件、登錄申請三個頁面的載入）都經這個函式，規則只寫這一處。
-  // 平台營運者讀審核台的 listSubmissions，不經這裡
+  // 平台營運者的審核台讀 getSubmissionById，不經這裡
   const canSeeRelatedParties = (await checkAccess(tx, 'property.manage', { type: 'property', id: propertyId })).allowed;
   const latest = submissions[0] ?? null;
-  const submission = latest && latest.trust && !canSeeRelatedParties ? { ...latest, trust: withheldTrust(latest.trust, node?.holder_masked ?? null) } : latest;
+  // 遮罩姓名和下面的 holder_masked 同一個條件：核對有結果（verified、failed）才給，不只靠資料庫在核對前把它清空
+  const verifiedHolderMasked = node?.status === 'verified' || node?.status === 'failed' ? node.holder_masked : null;
+  const submission = latest && latest.trust && !canSeeRelatedParties ? { ...latest, trust: withheldTrust(latest.trust, verifiedHolderMasked) } : latest;
 
   return {
     property_id: propertyId,
@@ -301,7 +303,7 @@ export async function getPropertyOwnership(tx: OrgTx, propertyId: string, partyI
     messages: anchor.viaRequest ? [VERIFIED_NOTE] : messagesFor(node),
     verified_note: node?.status === 'verified' || anchor.viaRequest ? VERIFIED_NOTE : null,
     checked_at: node?.checked_at ? node.checked_at.toISOString() : null,
-    holder_masked: node?.status === 'verified' || node?.status === 'failed' ? node.holder_masked : null,
+    holder_masked: verifiedHolderMasked,
     submission,
     submission_count: submissions.length,
     has_key: anchor.hasKey,
