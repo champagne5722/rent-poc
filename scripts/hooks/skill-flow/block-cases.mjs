@@ -38,6 +38,10 @@ export const BLOCK_CASES = {
   ],
   'S2-06': [{ file: 'adr-spread-682.test.mjs', name: '驗收條件 5（假操作，無真實案例）：改到 ADR、PR 本文沒有擴散清單的合併，擋下' }],
   'S2-10': [{ file: 'review-gate-1364.test.mjs', name: 'S2-10 取自 #1364 的 12 張 PR：沒有審查紀錄，合併被擋下' }],
+  'S2-11': [
+    { file: 'shadcn-guard-1365.test.mjs', name: '驗收 1：init、apply、add 帶 --overwrite（含短寫）或 --all（含短寫）被擋下，訊息寫得出原因與該用的做法' },
+    { file: 'shadcn-guard-1365.test.mjs', name: '閘門：npx shadcn@latest init 擋下，結束碼 2，stderr 有訊息與判斷紀錄' },
+  ],
   'S2-07': [
     { file: 'decision-audit-685.test.mjs', name: '#658 第一則留言的做法：主控刪掉報告的一條再送出' },
     { file: 'decision-audit-685.test.mjs', name: '處理結果少一列：擋下' },
