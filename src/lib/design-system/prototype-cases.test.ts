@@ -63,6 +63,6 @@ describe('案件列表原型的畫面資料', () => {
   });
 
   it('新增案件的頁寫明尚未製作', () => {
-    expect(casePagePrototype(NEW_CASE_ID)).toMatchObject({ title: '新增案件', pending: { title: '新增案件的表單尚未製作' } });
+    expect(casePagePrototype(NEW_CASE_ID)).toMatchObject({ title: '新增案件', pending: { title: '新增案件的表單尚未製作', back: { label: '返回案件' } } });
   });
 });

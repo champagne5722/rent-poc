@@ -307,14 +307,15 @@ function Loading() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
       <div role="progressbar" aria-label="載入中" className="sr-only" />
+      {/* 順序和載入後相同：頁首、下一步、屬性、頁籤與分區 */}
       <Skeleton className="h-8 w-1/2" />
       <Skeleton className="h-4 w-1/3" />
+      <Skeleton className="h-24" />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {['a', 'b', 'c', 'd'].map((id) => (
           <Skeleton key={id} className="h-10" />
         ))}
       </div>
-      <Skeleton className="h-24" />
       <Skeleton className="h-40" />
     </div>
   );

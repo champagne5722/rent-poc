@@ -141,7 +141,8 @@ describe('案件詳情原型的假資料', () => {
     for (const bad of ['%E0%A4%A', '%', 'case-1%7E%ZZ']) {
       expect(() => prototypeDocument(bad), bad).not.toThrow();
       expect(prototypeDocument(bad).parent?.href, bad).toBe(CASES_PROTOTYPE_HREF);
-      expect(prototypeDocument(bad).pending?.back.label, bad).toBe('回案件列表');
+      // 回列表的動作寫「返回」加選單名稱（backoffice-ui 的名稱規則，不加「列表」）
+      expect(prototypeDocument(bad).pending?.back.label, bad).toBe('返回案件');
     }
   });
 

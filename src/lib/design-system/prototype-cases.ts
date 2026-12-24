@@ -4,7 +4,7 @@ import { CASE_STATUS_CLASS, CASE_STATUS_CLASS_LABEL, type CaseListRow } from '@/
 import { SPINE_STEP_LABELS } from '@/lib/case-model/labels';
 import { SPINE_STEPS, type CaseKind, type CaseState, type SpineStep } from '@/lib/case-model';
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
-import { NAV_LABEL } from '@/lib/nav/labels';
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { statusPresentation, statusValues } from '@/lib/status-presentation';
 import { demoShellView } from './demo-shell';
 import { DEMO_STATES } from './demo-state';
@@ -211,7 +211,7 @@ export function casePagePrototype(id: string): PrototypeTemplateProps {
     pending: {
       title: '新增案件的表單尚未製作',
       description: '列表確認之後，才做這一頁。',
-      back: { label: '回案件列表', href: CASES_PROTOTYPE_HREF },
+      back: { label: backTo(NAV_LABEL.cases), href: CASES_PROTOTYPE_HREF },
     },
   };
 }
