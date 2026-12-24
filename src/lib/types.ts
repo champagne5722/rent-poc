@@ -6,6 +6,7 @@ import type { LettingMandateFields } from './letting-mandate/types';
 import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
 import type { ConditionAnnex, RepairAnnex } from './master-lease-annex/types';
+import type { TenantRepairAnnex } from './lease-notice/repair-annex-types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
@@ -724,6 +725,16 @@ export interface LeaseContractFields extends LeaseTermsFields {
    * v6 以下的合約沒有這個鍵，條文與檢查不變。
    */
   leaseTerms?: LeaseNoticeTerms;
+  /**
+   * 附件一「租賃標的現況確認書」的內容（#1338，範本 v7 起）：住宅租賃公告的 12 項，形狀與包租、轉租合約的 `conditionAnnex` 相同。
+   * 第 12 項由設備表產生，存的第 12 項內容不算數（master-lease-annex 的 leaseConditionAnnexOf）。v6 以下的合約有這個鍵也不印。
+   */
+  conditionAnnex?: ConditionAnnex;
+  /**
+   * 附件三「承租人負責修繕項目及範圍確認書」的內容（#1338，範本 v7 起，lease-notice/repair-annex.ts）。列的項目由承租人修繕，沒列的由出租人修繕。
+   * v6 以下的合約有這個鍵也不印。
+   */
+  tenantRepairAnnex?: TenantRepairAnnex;
 }
 
 /** 公證書載明應逕受強制執行的事項（住宅租賃公告第二十一點第二項的三款）。 */
