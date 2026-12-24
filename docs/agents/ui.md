@@ -72,10 +72,6 @@
 
 安裝與使用官方元件的步驟（指令一律用 `npx --no-install shadcn`，版本是根目錄 `package.json` 鎖定的那一版，不用 `shadcn@latest`）：
 
-- `.claude/skills/shadcn/SKILL.md` 有本機修改（#1364）：拿掉載入時自動執行的指令與預先放行的 `allowed-tools`，指令改用鎖定的版本。所以它的內容和 `skills-lock.json` 記的來源雜湊不同；升級這個 Skill 時，必須重做這個修改。
-- shadcn Skill 的 `design-system.md`、`design-system-page.md` 與 preset 的段落不適用這個 repo：它們會建立新專案、整批安裝並手改已安裝的元件，和下面第 6、7 步衝突。
-
-
 1. 新增或修改任何畫面前，必須先用 Skill 工具載入 `shadcn`（`.claude/skills/shadcn`），元件的用法照它的規則。實測（2026-12-23）：沒寫這條時 3 次都沒有載入，寫了之後 5 次都有。
 2. 先找現成的：整頁或區塊查 https://ui.shadcn.com/blocks ，元件查 https://ui.shadcn.com/docs/components ，或執行 `npx --no-install shadcn search @shadcn -q "<關鍵字>"`。
 3. 看用法：`npx --no-install shadcn docs <元件>`。
@@ -85,6 +81,9 @@
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
    - 實測（2026-12-24，`shadcn@4.24.1`，在 repo 外的副本）：在專用目錄執行 `shadcn apply <代碼> -c src/components/reui/official`，官方工具認不出框架，直接停止，不改任何檔。
    - 替專用目錄補上框架標記後，同一個指令會改寫共用的 `src/lib/utils.ts`，並留下 `node_modules/` 與 `package-lock.json`。換樣式時，23 個元件檔改了 18 個。
+
+- `.claude/skills/shadcn/SKILL.md` 有本機修改（#1364、#1354）：拿掉載入時自動執行的指令與預先放行的 `allowed-tools`，檔內所有指令改成 `npx --no-install shadcn`（鎖定的版本），「已注入的專案資訊」的描述改成自己執行 `info`，並在檔頭寫明 design-system 與 preset 的段落不適用這個 repo。所以它的內容和 `skills-lock.json` 記的來源雜湊不同；升級這個 Skill 時，必須重做這些修改。
+- shadcn Skill 的 `design-system.md`、`design-system-page.md` 與 preset 的段落不適用這個 repo：它們會建立新專案、整批安裝並手改已安裝的元件，和上面第 6、7 步衝突。
 
 官方文件：[安裝](https://ui.shadcn.com/docs/installation)、[指令](https://ui.shadcn.com/docs/cli)、[components.json](https://ui.shadcn.com/docs/components-json)、[主題](https://ui.shadcn.com/docs/theming)、[側欄](https://ui.shadcn.com/docs/components/sidebar)、[skill](https://ui.shadcn.com/docs/skills)。
 
@@ -137,7 +136,7 @@
 | 同一個業務狀態在每一頁都是同一種顏色。名稱與色調取自 `src/lib/status-presentation.ts`，不另寫 | `statusColorProblems` |
 | 每頁至多一個主要動作，在頁首右端。例外：資料列表的 ReUI 版照官方 Tasks 放在工具列右端（使用者 2026-12-22「既然找了框架就直接用」，#1222） | `primaryProblems`（傳入主要動作的位置）；結構另由 `ListTable.render.test.ts`、`ShellTemplate.render.test.ts`、`blocks.render.test.ts` 檢查 |
 | 文字、字重、按鈕高度、點擊目標、對比 | `commonProblems`（展示站每一頁共用） |
-| 用官方設定的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版，以及原型頁）和 shadcn/ui 官方原樣一樣，不套展示站其他頁的規則（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這幾頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過。原型頁沒有截圖基準（見上面「展示站的截圖基準」） | `officialPartProblems`（逐一元素和官方頁量到的值比對）；`src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
+| 用官方設定的頁（根節點帶 `data-official`：「外框」與「資料列表」的 ReUI 版，以及原型頁）和 shadcn/ui 官方原樣一樣，不套展示站其他頁的規則（ADR-0119）。元件的尺寸在官方的元件檔，不得在頁面用 px 蓋掉。改這幾頁時，把截圖和 `e2e/references/shadcn-b27GcrRo/` 的官方原樣並排看過。原型頁沒有截圖基準（見上面「展示站的截圖基準」） | 外框與資料列表：`officialPartProblems`（`e2e/flows/design-system-reui.e2e.ts`，逐一元素和官方頁量到的值比對）。原型頁不跑它：那個函式與對照值寫在 reui 測試檔內，對照值含「標題下的說明」等原型頁沒有的元素，直接套會誤報找不到。原型頁的側欄與頁首是同一個官方外框，由「外框」頁的量測涵蓋；其餘靠 `e2e/flows/design-system-prototypes.e2e.ts`（操作、1280 與 1440 寬的橫向捲動、axe）、部署後驗收（`scripts/ci/demo-acceptance-design-system.mjs` 的頁首高、h1、內文字級、按鈕高、文字色）與 `src/lib/ui-structure/official-theme.guard.test.ts`、`official-components.guard.test.ts` |
 
 列表的勾選框不算可填欄位：G8 規定可填欄位只在篩選列，勾選框只選取列，不寫入資料。它是資料列表的選用變體，產品的列表預設關閉；展示站的 ReUI 版照官方範例一律開啟（`docs/ui/list-spec.md`「刻意不做」）。
 

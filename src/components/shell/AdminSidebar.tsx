@@ -52,12 +52,12 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/reui/ui/sidebar';
+import { BRAND_NAME } from '@/lib/brand-name';
 import type { AdminMenu, AdminMenuEntry, AdminMenuKey } from '@/lib/nav';
 import { NAV_GROUP_LABEL } from '@/lib/nav/labels';
 import { identityOptionLabel, logout, sameIdentity, useAccountName, type useIdentities } from './shell-data';
 import { SIDEBAR_TOGGLE_LABEL } from './SidebarToggle';
 
-export const BRAND_NAME = '租房雲端管理平台';
 
 const MENU_ICONS: Record<AdminMenuKey, ComponentType<LucideProps>> = {
   workbench: ListTodo,

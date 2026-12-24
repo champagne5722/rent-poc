@@ -400,6 +400,15 @@
       }
     },
     {
+      "text": "*",
+      "kind": "detail",
+      "source": {
+        "type": "code",
+        "file": "src/components/reui/templates/FormFields.tsx",
+        "symbol": "{field.required && ("
+      }
+    },
+    {
       "text": "開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。",
       "kind": "message",
       "source": {
@@ -2631,6 +2640,41 @@
         "avoid:房屋"
       ],
       "reason": "案件詳情的下一步（src/lib/case-detail/next-step.ts 的 nextStepOf，正式頁與原型共用）寫「文件項目的名稱：下一步」，名稱是內政部範本的法定文件名（src/lib/case-model/definitions/），不得改名。「房屋」是「房屋委託租賃契約書」這份法定文件名的一部分，不是在稱呼物件（「契約」由登記表那一筆的 keepsAvoided 放行）。"
+    },
+    {
+      "text": "座標請同時填緯度與經度",
+      "rules": [
+        "avoid:座標"
+      ],
+      "reason": "登錄物件原型（#1354）。驗收條件規定欄位的驗證訊息和正式頁一字不差（src/components/AnchorFields.tsx 的 pairedWith）。「座標」改詞是正式頁的另一張票，尚未開票。"
+    },
+    {
+      "text": "你的角色是唯讀，沒有新增案件的權限。需要新增時，請洽組織管理員調整角色。",
+      "rules": [
+        "avoid:角色"
+      ],
+      "reason": "新增案件對話框原型（#1354）。擋下的原因由正式系統的 creationPermissionNotice（src/lib/case-create/businesses.ts）產生，原型照原文顯示。「角色」改詞是正式頁的另一張票，尚未開票。"
+    },
+    {
+      "text": "執業主體",
+      "rules": [
+        "avoid:業主"
+      ],
+      "reason": "「執業主體」是側欄的選單名稱（src/lib/nav/labels.ts 的 NAV_LABEL.practice），「業主」是斷詞的誤判。"
+    },
+    {
+      "text": "執業主體頁尚未製作",
+      "rules": [
+        "avoid:業主"
+      ],
+      "reason": "同上：選單名稱「執業主體」加上暫用頁的說明，「業主」是斷詞的誤判。"
+    },
+    {
+      "text": "套房",
+      "rules": [
+        "avoid:套房"
+      ],
+      "reason": "登錄物件原型（#1354）。「套房」是「型態」欄位的選項，來源是正式頁的型態清單（src/lib/types.ts 的 PROPERTY_TYPES）；GLOSSARY.md「租賃單位」的 _Avoid_ 欄寫「套房只當型態」，這是允許的用法。選項照正式頁，不改名。"
     }
   ]
 }

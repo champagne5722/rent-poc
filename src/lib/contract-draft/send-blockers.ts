@@ -5,6 +5,7 @@ import { CONTRACT_DATE_REQUIRED_MESSAGE, requiresContractDate } from '../master-
 import type { SendCheckReason } from '../contracts/send-check';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
 import type { MandateItem } from '../mandate-schedule';
+import { MANDATOR_PENDING_LABELS, mandatorPendingMessage } from '../management-notice-fields';
 import type { PdfPageMap } from '../pdf-layout';
 import { reviewPeriodSendReasons } from '../send-preconditions';
 import { reviewMissingItem } from './review-field';
@@ -98,7 +99,11 @@ export function localDraftReasons({ contract, mandateItems, method, pages, now }
     labels = [];
   }
   const reasons: SendCheckReason[] = method === null ? [{ code: 'signing_method_required', message: SIGNING_METHOD_TEXT.required }] : [];
-  for (const field of labels) reasons.push({ code: 'fields_missing', message: `${field}還沒填`, field });
+  // 委託人本人才能處理的缺項（聯絡資料、電子通知的同意）用送簽前檢查的同一個原因碼與說明（#1321）
+  const mandator = (field: string) => contract.contract_type === 'management' && MANDATOR_PENDING_LABELS.includes(field);
+  for (const field of labels) {
+    reasons.push(mandator(field) ? { code: 'mandator_contact_required', message: mandatorPendingMessage(field), field } : { code: 'fields_missing', message: `${field}還沒填`, field });
+  }
   for (const message of signatureBoxBlockers(contract, pages)) reasons.push({ code: message.endsWith('還沒有簽名框') ? 'signature_field_missing' : 'status_annex_signature_missing', message });
   // 只有線上受審閱期的閘門管；包租不套審閱期（#1164、#910）
   const item = reviewMissingItem(contract, method, now);

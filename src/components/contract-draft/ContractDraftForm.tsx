@@ -8,7 +8,7 @@ import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { SendCheckReason } from '@/lib/contracts/send-check';
 import { checkIsFresh, draftFieldAnchors, draftSendState, localDraftReasons, mergeDraftBlockers } from '@/lib/contract-draft/send-blockers';
-import { shouldGuardLinkClick } from '@/lib/contract-draft/leave-guard';
+import { shouldGuardLinkClick } from '@/lib/leave-guard';
 import { applyAssignmentReadback } from '@/lib/contract-draft/assignment-readback';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import type { SeatOptions } from '@/lib/practitioner-assignment/service';
@@ -32,7 +32,7 @@ import SignatureArea, { SeatSummary } from './SignatureArea';
 import { createDraftSaver, type SaveState } from './draft-saver';
 import { afterRecordAttempt, afterReviewReadback, decideReviewCommit, laterChangedAfterDeliveryOn, reviewDateFromReadback, reviewRecordedMessage, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
-import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, remindMandator, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
 // - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在動作旁（role=status）。
@@ -141,6 +141,13 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
   // 剛記錄的交付日。提示文字由它與目前的簽署方式算（reviewRecordedMessage），改選簽署方式時才會跟著變
   const [recordedOn, setRecordedOn] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
+  // 再請委託人處理（#1321）：按鈕在「委託人填寫的資料」區
+  const [remind, setRemind] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
+  const onRemindMandator = useCallback(async () => {
+    setRemind({ busy: true, message: null });
+    const result = await remindMandator(contract.id);
+    setRemind({ busy: false, message: result.message });
+  }, [contract.id]);
   const [leaving, setLeaving] = useState(false);
   const [sigFields, setSigFields] = useState<SignatureField[]>(contract.signature_fields ?? []);
   const [sigSave, setSigSave] = useState<SaveState>({ kind: 'idle' });
@@ -571,6 +578,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
           onChange={onChange}
           onTouch={onTouch}
           tenantEmailNotice={emailNotice && emailNotice.email === fields.tenantEmail ? emailNotice.notice : null}
+          mandatorReminder={{ ...remind, onRemind: () => void onRemindMandator() }}
           review={{ ...review, earliest: changedAfterDeliveryOn, message: reviewRecordedMessage({ recordedOn, currentOn: review.on, method }), error: reviewError, busy: reviewBusy, today, now: new Date(), method, onRecord: (d) => void onReviewDate(d), onEdit: () => setReviewError(null) }}
         />
       </div>

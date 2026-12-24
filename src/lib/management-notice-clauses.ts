@@ -30,6 +30,7 @@ import {
   MANAGEMENT_OPTIONAL_ITEM_CODES,
   UNFILLED_TEXT,
   closesManagementBlanks,
+  mandatorChoiceRequired,
   allUnitsVerified,
   coOwnedUnitIds,
   listNames,
@@ -39,6 +40,7 @@ import {
   unitRangeText,
 } from './management-notice';
 import type { ElectronicNoticeConsent, ManagementContractFields, ManagementFeePayMethod } from './types';
+import { isProxyMandator, mandatorConsentForClause } from './mandator-notice-choice';
 
 const LABELS = partyLabels('management');
 const A = LABELS.partyA; // 委託人
@@ -96,6 +98,17 @@ function optionalItemLines(f: ManagementContractFields): string[] {
 function consentText(title: string, email: string, consent: ElectronicNoticeConsent | undefined): string {
   const agree = (on: boolean | undefined) => (on ? '同意' : '不同意');
   return `${title}${agree(consent?.email)}以本契約所記載之電子郵件信箱（${blank(email)}）、${agree(consent?.platform)}以平台站內通知，作為書面通知。`;
+}
+
+/**
+ * 委託人對電子通知的同意（第十三點）。範本 v6 起（#1321）只認委託人本人的選擇：
+ * 還沒選不印同意也不印不同意；代辦帳號收不到平台的信，寫以郵寄通知。v5 以下照勾選印，條文不變（ADR-0005）。
+ */
+function mandatorConsentText(f: ManagementContractFields): string {
+  if (!mandatorChoiceRequired(f)) return consentText(`${A}`, f.mandatorEmail, f.managementTerms?.electronicNotice?.mandator);
+  if (isProxyMandator(f)) return `${A}未約定以電子方式收受通知，${B}對${A}之通知以郵寄為之。`;
+  const choice = mandatorConsentForClause(f);
+  return choice ? consentText(`${A}`, f.mandatorEmail, choice) : `${A}尚未選擇是否同意以電子方式收受通知。`;
 }
 
 function specs(f: ManagementContractFields, mandateItems: readonly MandateItem[], reviewDeliveredOn: string | null | undefined): ClauseSpec[] {
@@ -250,7 +263,7 @@ function specs(f: ManagementContractFields, mandateItems: readonly MandateItem[]
       body: paragraphs(
         '除本契約另有約定外，委任雙方相互間之通知，以郵寄為之者，應以本契約所記載之地址為準；如因地址變更未告知他方，致通知無法到達時，以第一次郵遞之日期推定為到達日。',
         '前項之通知得經委任雙方約定以電子郵件信箱或平台站內通知，以文字顯示方式為之。',
-        consentText(`${A}`, f.mandatorEmail, t.electronicNotice?.mandator),
+        mandatorConsentText(f),
         consentText(`${B}`, f.mandataryEmail, t.electronicNotice?.mandatary),
         '同意電子通知者，通知內容應完整呈現並得於日後取出供查驗，並得隨時以書面通知他方停止採用電子通知。',
       ),

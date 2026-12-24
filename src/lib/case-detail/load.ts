@@ -18,6 +18,7 @@ import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '.
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { getSubleaseOwnerNoticeStatus, type SubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
 import { lessorNoticeItemWords, lessorNoticeView } from './lessor-notice';
+import { memberFactsOf } from './member-facts';
 import { getConsentDeliveryStatus } from '../sublease-consent-delivery/reads';
 import { consentDeliveryView } from './consent-delivery';
 import { missingFieldsForSendOf } from '../contract-types';
@@ -420,7 +421,6 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const canAddCoLessee = isHost && record.kind === 'lease' && can?.addCoLessee === true;
   const kind = record.caseKind as CaseKind;
   const definition = BUSINESS_DEFINITIONS[kind];
-  const seatTitle = (relation: string) => definition.seats.find((s) => s.relation === relation)?.title;
   const state = statusPresentation('case', record.state);
   const period = record.termStart && record.termEnd ? [{ label: '期間', value: `${record.termStart} 至 ${record.termEnd}` }] : [];
   const created = { label: '建立時間', value: taipeiDateOf(new Date(record.createdAt)) };
@@ -429,10 +429,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     { label: '案件種類', value: caseNameOf(kind) },
     { label: '物件', value: record.title },
     { label: '主辦', value: host },
-    ...members.flatMap((m) => {
-      const title = seatTitle(m.relation);
-      return title && (!isHost || (m.relation !== 'lessor' && m.relation !== 'practitioner')) ? [{ label: title, value: m.displayName }] : [];
-    }),
+    ...memberFactsOf(kind, members.map((m) => ({ relation: m.relation, name: m.displayName })), isHost),
     ...period,
   ];
 
