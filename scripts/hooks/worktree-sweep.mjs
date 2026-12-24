@@ -27,7 +27,7 @@ const PROTECTED_BRANCHES = new Set(['dev', 'demo', 'main']);
  */
 export const REBUILDABLE_IGNORED = {
   // 完整相對路徑。
-  exact: new Set(['node_modules/', 'scripts/ci/review-deps/node_modules/', '.next/', 'out/', 'build/', 'coverage/', 'e2e-results/', 'walkthrough-out/', 'map-shots-out/', 'listing-photos-out/', 'playwright-report/', 'vitest-report.json', 'next-env.d.ts', '.claude/skill-flow-loads/', '.vercel', '.vercel/']),
+  exact: new Set(['node_modules/', 'scripts/ci/review-deps/node_modules/', '.next/', 'out/', 'build/', 'coverage/', 'e2e-results/', 'walkthrough-out/', 'map-shots-out/', 'listing-photos-out/', 'playwright-report/', 'vitest-report.json', 'next-env.d.ts', '.claude/skill-flow-loads/']),
   // 根目錄下 `.next-` 開頭的資料夾。
   rootDirPrefix: ['.next-'],
   // 任何位置的檔名或資料夾名。
@@ -46,21 +46,27 @@ function matchesRebuildable(rel) {
   return rel.startsWith(r.pngUnder) && !rel.endsWith('/') && rel.endsWith('.png');
 }
 
+/** 展開被忽略的資料夾時超過期限。collect 接住它，把那個工作資料夾判成「時間不夠，沒有檢查完」。 */
+export class DeadlineError extends Error {}
+
 /**
  * 工作資料夾 dir 裡被忽略的項目 rel 是不是可以重建的。
  * git 會把整個被忽略的資料夾收合成一項（例如 `e2e/`）；收合的資料夾不在白名單時，逐一確認裡面每一項。
  */
-export function isRebuildableIgnored(rel, dir) {
+export function isRebuildableIgnored(rel, dir, { deadline, now = Date.now } = {}) {
   if (matchesRebuildable(rel)) return true;
   if (!rel.endsWith('/')) return false;
+  if (deadline && now() >= deadline) throw new DeadlineError('展開被忽略的資料夾超過期限');
+  let entries;
   try {
-    for (const ent of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
-      if (!isRebuildableIgnored(`${rel}${ent.name}${ent.isDirectory() ? '/' : ''}`, dir)) return false;
-    }
-    return true;
+    entries = fs.readdirSync(path.join(dir, rel), { withFileTypes: true });
   } catch {
     return false;
   }
+  for (const ent of entries) {
+    if (!isRebuildableIgnored(`${rel}${ent.name}${ent.isDirectory() ? '/' : ''}`, dir, { deadline, now })) return false;
+  }
+  return true;
 }
 
 /** `git worktree remove` 的逾時：含 node_modules 的資料夾約 1.3 GB，刪除要花的時間遠超過一般 git 指令。 */
@@ -195,9 +201,10 @@ export function collect(deps = {}, opts = {}) {
   const cwd = deps.cwd ?? process.cwd();
   const rawGit = deps.git ?? ((args, o = {}) => exec('git', args, { cwd: o.cwd ?? cwd, timeout: o.timeout }));
   // 有時間預算（quick 的掛鉤）時，每個 git 指令的逾時都不超過剩餘的時間。
+  const now = deps.now ?? Date.now;
   const git = (args, o = {}) => {
     const base = o.timeout ?? DEFAULT_GIT_TIMEOUT_MS;
-    const timeout = opts.deadline ? Math.max(1, Math.min(base, opts.deadline - Date.now())) : base;
+    const timeout = opts.deadline ? Math.max(1, Math.min(base, opts.deadline - now())) : base;
     return rawGit(args, { ...o, timeout });
   };
   const wtText = git(['worktree', 'list', '--porcelain']);
@@ -236,7 +243,10 @@ export function collect(deps = {}, opts = {}) {
     if (procsLoaded) return procs;
     procsLoaded = true;
     try {
-      const r = deps.lsof ? deps.lsof() : defaultLsof({ timeout: opts.quick ? 4000 : 10000 });
+      // 有時間預算時，行程查詢的逾時不超過剩餘的時間。
+      const base = opts.quick ? 4000 : 10000;
+      const timeout = opts.deadline ? Math.max(1, Math.min(base, opts.deadline - now())) : base;
+      const r = deps.lsof ? deps.lsof({ timeout }) : defaultLsof({ timeout });
       procs = Array.isArray(r) ? r.map(real) : null;
     } catch {
       procs = null;
@@ -276,7 +286,7 @@ export function collect(deps = {}, opts = {}) {
       }
     }
     // 昂貴的檢查：前面都沒有擋下，或不是 quick 模式時才做（清單要列全部原因）。
-    const expensiveOk = !opts.deadline || Date.now() < opts.deadline;
+    const expensiveOk = !opts.deadline || now() < opts.deadline;
     if (w.reasons.length === 0 || !opts.quick) {
       if (!expensiveOk) {
         w.reasons.push('時間不夠，沒有檢查完');
@@ -286,11 +296,22 @@ export function collect(deps = {}, opts = {}) {
         else if (p.some((c) => inside(c, dir))) w.reasons.push('有行程的工作目錄在裡面');
         if (fs.existsSync(wt.path)) {
           try {
-            const st = git(['--no-optional-locks', 'status', '--porcelain', '--ignored'], { cwd: wt.path });
+            const st = git(['--no-optional-locks', 'status', '--porcelain', '--ignored', '--untracked-files=normal'], { cwd: wt.path });
             const lines = st.split('\n').filter((l) => l !== '');
             if (lines.some((l) => !l.startsWith('!! '))) w.reasons.push('有未提交的檔案');
-            const blocked = lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3)).filter((rel) => !isRebuildableIgnored(rel, wt.path));
+            const blocked = [];
+            let ranOut = false;
+            for (const rel of lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3))) {
+              try {
+                if (!isRebuildableIgnored(rel, wt.path, { deadline: opts.deadline, now })) blocked.push(rel);
+              } catch (e) {
+                if (!(e instanceof DeadlineError)) throw e;
+                ranOut = true;
+                break;
+              }
+            }
             if (blocked.length) w.reasons.push(`有被忽略但不能重建的檔案，清掉會遺失：${blocked.join('、')}`);
+            if (ranOut) w.reasons.push('時間不夠，沒有檢查完');
           } catch {
             w.reasons.push('查不到工作區狀態，當成不能清');
           }
@@ -388,7 +409,7 @@ export function cleanOne(target, deps = {}) {
   // 移除前再查一次行程：從判斷到現在可能有行程進了這個資料夾。查不到也不移除。
   let procsNow;
   try {
-    const r = deps.lsof ? deps.lsof() : defaultLsof();
+    const r = deps.lsof ? deps.lsof({ timeout: 10000 }) : defaultLsof();
     procsNow = Array.isArray(r) ? r.map(real) : null;
   } catch {
     procsNow = null;
