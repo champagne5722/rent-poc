@@ -64,7 +64,7 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   // 外框、標題、說明、檢視分頁與表格欄位照原型；沒有「原型，假資料」標示與切換狀況的按鈕
   const root = page.getByRole('main');
   await expect(root).toBeVisible();
-  await expect(page.getByRole('button', { name: '收合或展開側欄' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '收合或展開側欄' }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: '案件', level: 1 })).toBeVisible();
   await expect(page.getByText('每件案件進行到哪一步，被什麼擋住，在這裡一次看完。')).toBeVisible();
   for (const view of ['進行中', '全部', '已結束']) await expect(page.getByRole('tab', { name: new RegExp(view) })).toBeVisible();
@@ -176,7 +176,7 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await page2.getByRole('link', { name: '案件', exact: true }).first().click();
   await expect(page2).toHaveURL(/\/cases$/);
   await expect(page2.getByRole('main')).toBeVisible();
-  await expect(page2.getByRole('button', { name: '收合或展開側欄' })).toBeVisible();
+  await expect(page2.getByRole('button', { name: '收合或展開側欄' }).first()).toBeVisible();
   // 側欄最上面那一格換成新的身分，選單裡目前的身分也跟著換
   await expect(switcher).not.toHaveAttribute('aria-label', before ?? '');
   await switcher.click();
