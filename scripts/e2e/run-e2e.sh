@@ -29,7 +29,7 @@
 #
 # baseline（MIL-170）專用：平台營運者沒有自助註冊，由環境變數建立，所以外殼替 dev server 設
 # PLATFORM_OPERATOR_EMAILS（BASELINE_OPERATOR_EMAIL，預設 e2e-operator@example.com）。
-# flows、visual 與 walkthrough（五種業務走查，#1278）也會設：MIL-201 的出租權源核對流程要平台營運者登入，MIL-205 起建立合約前要先核對物件，
+# flows、visual 與 walkthrough（五種業務走查與屋主自租走查，#1278）也會設：MIL-201 的出租權源核對流程要平台營運者登入，MIL-205 起建立合約前要先核對物件，
 # 資料準備由營運者判定通過（e2e/helpers/api.ts 的 seedVerifiedProperty）。baseline 要開 CDP port 給 impeccable detect，
 # port 由 BASELINE_CDP_PORT 指定（預設 9333），瀏覽器由測試自己啟動，結束時跟著測試關閉。
 set -u

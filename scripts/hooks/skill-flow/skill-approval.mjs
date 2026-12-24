@@ -2,7 +2,7 @@
 // 核可紀錄是 .claude/skill-approvals.json：.claude/skills/ 底下每個資料夾都要分類（own 或 third-party）。
 // 第三方每一筆記來源、來源版本、本機改了什麼，以及每個檔的 sha256；檢查時重算，不同就失敗，訊息列出哪個檔。
 // 另外檢查「載入時自動執行的指令」與「預先核准的指令」，判斷表在 docs/agents/third-party-skills.md。
-// 不連網路、不執行 Skill 裡的任何程式，只讀檔。檔案清單來自 git（追蹤的檔加上未被 .gitignore 排除的新檔），本機與 CI 看到的相同。
+// 不連網路、不執行 Skill 裡的任何程式，只讀檔。檔案清單來自 git（追蹤的檔加上未被 .gitignore 排除的新檔）。本機與 CI 看到的檔可能不同（個人的全域忽略設定、還沒提交的新檔只影響本機），差異見 docs/agents/third-party-skills.md。
 //
 // 用法（repo 根目錄）：
 //   node scripts/hooks/skill-flow/skill-approval.mjs            檢查（等同 --check），有問題結束碼 1
