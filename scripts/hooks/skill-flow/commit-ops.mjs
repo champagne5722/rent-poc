@@ -234,7 +234,6 @@ function substitutionHasCd(inner) {
 
 // ---- 資料夾 ----
 const BASELINE = /(^|[;&|(\n]\s*)git\s+commit\b/; // 基準版（2fa5277d4）的偵測正規式，只當保底
-const OPENERS = new Set(['if', 'while', 'until', 'for', 'select', 'case', 'function', '{']);
 const LEADERS = new Set(['then', 'else', 'elif', 'do']);
 const CLOSERS = new Set(['fi', 'done', 'esac', '}']);
 
