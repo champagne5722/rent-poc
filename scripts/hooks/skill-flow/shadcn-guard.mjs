@@ -143,7 +143,8 @@ function parseOptions(tokens, table) {
       const kind = table.long[name];
       const next = tokens[i + 1];
       if (!kind) bad(`旗標 ${name} 不在這個子指令的清單裡`);
-      else if (kind === 'b') (eq > 0 ? bad(`旗標 ${name} 不帶值`) : set(name, true));
+      else if (kind === 'b' && eq > 0) bad(`旗標 ${name} 不帶值`);
+      else if (kind === 'b') set(name, true);
       else if (eq > 0) set(name, { t: t.slice(eq + 1), known: true });
       else if (kind === 'v' && (!next || next.t.startsWith('-'))) bad(`旗標 ${name} 缺值`);
       else if (next && !next.t.startsWith('-')) {
