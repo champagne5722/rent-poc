@@ -142,7 +142,9 @@ describe('屋主讀自己的資產', () => {
     // 主張的所有權人原名（#1384）：唯讀成員的資產詳情不帶，來源是送件的 claimed_owner_name
     const claimed = await withTx(toDbContext(admin), async (tx) => (await tx.query<{ name: string }>('SELECT claimed_owner_name AS name FROM org.ownership_submissions')).rows.map((r) => r.name));
     expect(claimed.length).toBeGreaterThan(0);
-    for (const name of claimed) expect(text).not.toContain(name);
+    // 法人的主張姓名與核對後的遮罩姓名相同（法人不遮罩，示範資料的信託受託人就是這樣），那個姓名本來就會顯示，不列入
+    const shown = new Set(fact(asViewer.detail, '受託人'));
+    for (const name of claimed.filter((n) => !shown.has(n))) expect(text).not.toContain(name);
     // 其餘內容與管理員相同
     expect(fact(asViewer.detail, '依據')).toEqual(fact(asAdmin.detail, '依據'));
   });
