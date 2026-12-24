@@ -72,8 +72,11 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
     for (const missing of both(lease({ rent: 30000, deposit: 60000, startDate: '2027-02-01', endDate: '2027-03-02' }))) expect(missing).toEqual([]);
   });
 
-  it('v6 的草稿不加新的檢查：沒有選擇項目、押金三個月、租期二十日也照舊', () => {
+  it('v6 的草稿不檢查雙方約定事項；押金與租期的限制是法律規定，不分版本照樣擋下', () => {
+    // 租賃住宅市場發展及管理條例第 7 條第 1 項：押金不得逾二個月之租金總額。租期少於三十日不適用該條例（第 4 條）
     const v6 = lease({ ...bindTemplate([], { template: DEFAULT_TEMPLATE }), leaseTerms: undefined, deposit: 90000, rent: 30000, endDate: '2027-02-20' });
-    for (const missing of both(v6)) expect(missing).toEqual([]);
+    for (const missing of both(v6)) expect(missing).toEqual(['租期（不得少於三十日）', '押金（最高不得超過二個月租金）']);
+    const legal = lease({ ...bindTemplate([], { template: DEFAULT_TEMPLATE }), leaseTerms: undefined, deposit: 60000, rent: 30000 });
+    for (const missing of both(legal)) expect(missing).toEqual([]);
   });
 });

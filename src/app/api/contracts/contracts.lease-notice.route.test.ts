@@ -133,7 +133,17 @@ describe('存草稿收雙方約定事項', () => {
   });
 });
 
-describe('押金與租期的限制（v7）', () => {
+describe('押金與租期的限制（不分範本版本）', () => {
+  it('新草稿（v6）押金超過二個月、租期少於三十日：檢查列出，送簽擋下', async () => {
+    const id = await create();
+    await put(id, { ...READY, deposit: 63000, startDate: '2026-09-01', endDate: '2026-09-20' });
+    expect((await read(id)).fields.templateVersion).toBe(6);
+    await deliverDraft(id);
+    const { res, check } = await checkThenSend(id);
+    expect(check.reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field)).toEqual(['租期（不得少於三十日）', '押金（最高不得超過二個月租金）']);
+    expect(res.status).toBe(400);
+  });
+
   it('押金超過二個月、租期少於三十日：檢查列出，送簽擋下', async () => {
     const id = await create();
     await put(id, { ...READY, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS, deposit: 63000, startDate: '2026-09-01', endDate: '2026-09-20' });

@@ -43,11 +43,13 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
 }
 
 /**
- * 範本 v7 起的公告檢查（#1335）：押金與租期的限制（和包租、轉租同一組），與公告要雙方選的項目。
- * v6 以下的合約與草稿不檢查，送簽的結果不因平台改版而改變（ADR-0005）。
+ * 公告與法律的檢查（#1335）：
+ * - 押金與租期的限制，不分範本版本（和包租、轉租同一組）。押金不得逾二個月之租金總額是租賃住宅市場發展及管理條例第 7 條第 1 項的強制規定；
+ *   租期少於三十日的契約不適用該條例（第 4 條），平台的住宅租賃契約書不用來簽。這兩項讓位給法律，不照 ADR-0005 保留舊版的檢查。
+ * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。
  */
 function leaseNoticeMissing(fields: LeaseContractFields): string[] {
-  return usesLeaseNotice(fields) ? [...noticeLimitIssues(fields), ...leaseNoticeTermIssues(fields.leaseTerms)] : [];
+  return [...noticeLimitIssues(fields), ...(usesLeaseNotice(fields) ? leaseNoticeTermIssues(fields.leaseTerms) : [])];
 }
 
 /** 轉租案件的租賃合約必附現況確認附件（MIL-71），附件沒填完時列入缺漏。其他組合不檢查。 */
