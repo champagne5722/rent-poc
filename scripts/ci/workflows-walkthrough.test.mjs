@@ -1,4 +1,4 @@
-// 五種業務走查（#1278）的 workflow 與接線的靜態檢查。不解析 YAML，只做文字比對，和 workflows-secret.test.mjs 同一做法。
+// 走查（#1278：五種業務走查與屋主自租走查）的 workflow 與接線的靜態檢查。不解析 YAML，只做文字比對，和 workflows-secret.test.mjs 同一做法。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readdir, readFile } from 'node:fs/promises';
