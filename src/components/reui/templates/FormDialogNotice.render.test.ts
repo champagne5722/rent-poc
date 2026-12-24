@@ -3,13 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { FormDialogNotice } from './FormDialogTemplate';
 
-// 對話框的原因框（#1392）：讀取中是一般狀態（role=status、不是紅色），其他原因是錯誤（role=alert、紅色），和資產頁的對話框（#1255）同一個行為。
+// 對話框的原因框（#1392）：讀取中是一般樣式、不是 live region，用 role=progressbar 表示載入中（frontend-guidance A9）；其他原因是錯誤（role=alert、紅色）。
 
 describe('FormDialogNotice', () => {
-  it('讀取中：role=status，不用錯誤樣式', () => {
+  it('讀取中：不是 live region，用 progressbar 表示載入中，不用錯誤樣式', () => {
     const html = renderToStaticMarkup(createElement(FormDialogNotice, { notice: { message: '正在讀取這件資產的資料。', pending: true } }));
-    expect(html).toContain('role="status"');
+    expect(html).not.toContain('role="status"');
     expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain('aria-live');
+    expect(html).toContain('role="progressbar"');
     expect(html).not.toContain('text-destructive');
     expect(html).toContain('正在讀取這件資產的資料。');
   });

@@ -14,7 +14,7 @@ import { firstErrorName, formErrors, recheckErrors, settleSubmit, type FormGroup
 // 對話框的表單（#1354、ADR-0119）：官方的 Dialog，欄位用整頁表單同一份 FormFields，以定義傳入。
 // 由上而下：標題與一行說明、欄位、補充說明、擋下的原因與去處、按鈕列（取消在左、送出在右，官方 Dialog 範例的順序）。
 // 換一個對話框只換資料：view 依目前的值算出欄位、說明、原因與能不能送出（規則在 @/lib/，例如 design-system/prototype-case-create.ts）。
-// 送出前就知道會被擋下的組合（例如資產還沒核對），原因寫在按鈕上方（官方 Alert，role=alert），送出停用。
+// 送出前就知道會被擋下的組合（例如資產還沒核對），原因寫在按鈕上方（官方 Alert；讀取中是 role=progressbar，其他原因是 role=alert），送出停用。
 // 還沒填完的必填欄位不停用送出（frontend-guidance F10）：按下送出後欄位顯示錯誤、錯誤關聯到欄位，焦點移到第一個錯的欄位；離開欄位時也檢查那一欄（F8）。
 // 送出中按鈕停用並轉圈；失敗時留在對話框，寫出原因，焦點移到那一則原因；送出拋出例外時按鈕也恢復。
 // 打開對話框的按鈕由呼叫端傳入（trigger）：它是列表頁的主要動作，放在頁首或工具列，不屬於這個版型。
@@ -26,7 +26,7 @@ export interface FormNotice {
   link?: { label: string; href: string };
   /** 有值時畫出重試鈕（需要呼叫端給 onRetry）。 */
   retryLabel?: string;
-  /** 讀取中：不是錯誤，用一般樣式與 role=status（和資產頁的對話框同一個行為，#1255）。 */
+  /** 讀取中：不是錯誤，用一般樣式；不是 live region，用 role=progressbar 表示載入中（frontend-guidance A9）。 */
   pending?: boolean;
 }
 
@@ -67,10 +67,10 @@ export interface FormDialogTemplateProps {
   onRetry?: () => void;
 }
 
-/** 對話框的原因框：讀取中是一般狀態（role=status），其他原因是錯誤（官方 Alert 的 destructive，role=alert）。 */
+/** 對話框的原因框：讀取中是一般樣式加 role=progressbar（不播報，A9），其他原因是錯誤（官方 Alert 的 destructive，role=alert）。 */
 export function FormDialogNotice({ notice, onRetry, ref }: { notice: FormNotice; onRetry?: () => void; ref?: Ref<HTMLDivElement> }) {
   return (
-    <Alert ref={ref} tabIndex={-1} role={notice.pending ? 'status' : 'alert'} variant={notice.pending ? 'default' : 'destructive'} className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <Alert ref={ref} tabIndex={-1} role={notice.pending ? 'progressbar' : 'alert'} aria-label={notice.pending ? notice.message : undefined} aria-busy={notice.pending || undefined} variant={notice.pending ? 'default' : 'destructive'} className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <AlertDescription className="flex flex-col gap-1">
         <p className="break-words">{notice.message}</p>
         {notice.retryLabel && onRetry && (
