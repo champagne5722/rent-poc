@@ -67,6 +67,24 @@ async function detailOf(orgName: string, code: string) {
 }
 const fact = (d: Awaited<ReturnType<typeof detailOf>>, label: string) => d.facts.filter((f) => f.label === label).map((f) => f.value);
 
+describe('業者的流動狀況與資產列表一致（#1114）', () => {
+  for (const orgName of ['大城不動產經紀股份有限公司', '全方位租賃股份有限公司', '安家租賃管理股份有限公司']) {
+    it(`${orgName}：每個物件的各租賃單位，詳情與列表的流動狀況相同，列上的案件只列自己主辦的`, async () => {
+      const rc = await rcOf(orgName);
+      const input = await withTx(toDbContext(rc), (tx) => readLiveAssetInput(tx, rc.orgId, new Date(), { cases: true, movables: true }));
+      const rows = buildLiveAssetRows(input).filter((r): r is PropertyAssetRow => r.view === 'property' && r.established);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        const result = await load(rc, row.id);
+        if (result.kind !== 'ok') throw new Error(`${orgName} 讀不到 ${row.title}：${result.kind}`);
+        expect(result.detail.units.map((u) => [u.label, u.flow]), row.title).toEqual(row.units.map((u) => [u.label, u.flow]));
+        // 受託的物件：列上只列自己主辦的案件，別人的案件不出現
+        if (!input.properties.find((p) => p.id === row.id)?.owned) for (const u of row.units) for (const c of u.cases) expect(c.host, `${row.title} 列上不得出現別人的案件`).toBe(orgName);
+      }
+    });
+  }
+});
+
 describe('屋主讀自己的資產', () => {
   it('單獨所有：標題是地址，屬性欄有健康度、持有方式、所有權人、管理方、出租方式、動產', async () => {
     const d = await detailOf('林小姐', 'RE-01');
