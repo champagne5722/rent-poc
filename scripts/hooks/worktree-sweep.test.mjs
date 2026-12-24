@@ -427,3 +427,61 @@ test('指令：clean 沒給路徑或給多個路徑時拒絕，沒有「全部�
   assert.notEqual(run('all').status, 0);
   assert.ok(fs.existsSync(a.dir) && fs.existsSync(b.dir));
 });
+
+// ---- 第一輪審查（PR 1509）的修正 ----
+
+test('保留清單：JSON 解析失敗時所有工作資料夾都不能清，原因寫出是哪個檔；摘要不輸出；clean 拒絕', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const bad = path.join(e.root, 'bad-keep.json');
+  fs.writeFileSync(bad, '{ 這不是 JSON');
+  const deps = e.deps({ keep: undefined, keepFiles: [bad] });
+  const data = collect(deps);
+  const w = find(data, a.dir);
+  assert.equal(w.cleanable, false);
+  assert.match(w.reasons.join(), /保留清單讀不懂/);
+  assert.ok(w.reasons.join().includes(bad));
+  assert.equal(buildSummary(deps), '');
+  const r = cleanOne(a.dir, deps);
+  assert.equal(r.ok, false);
+  assert.ok(fs.existsSync(a.dir));
+});
+
+test('保留清單：keep 不是陣列，或有項目沒有字串的 path，都當成讀不懂', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const cases = { notArray: '{"keep": {"path": "x"}}', noPath: '{"keep": [{"reason": "r"}]}', numPath: '{"keep": [{"path": 3}]}', nullItem: '{"keep": [null]}', topArray: '[]', missingKey: '{}' };
+  for (const [name, text] of Object.entries(cases)) {
+    const f = path.join(e.root, `keep-${name}.json`);
+    fs.writeFileSync(f, text);
+    const w = find(collect(e.deps({ keep: undefined, keepFiles: [f] })), a.dir);
+    assert.equal(w.cleanable, false, name);
+    assert.match(w.reasons.join(), /保留清單讀不懂/, name);
+  }
+});
+
+test('保留清單：只有檔案不存在才當成空清單；格式正確的檔案照常運作', () => {
+  const e = makeEnv();
+  const a = e.addWt('a', { merge: true });
+  const missing = path.join(e.root, 'no-such-keep.json');
+  assert.equal(find(collect(e.deps({ keep: undefined, keepFiles: [missing] })), a.dir).cleanable, true);
+  const good = path.join(e.root, 'good-keep.json');
+  fs.writeFileSync(good, JSON.stringify({ keep: [{ path: path.relative(e.main, a.dir), reason: 'r' }] }));
+  const w = find(collect(e.deps({ keep: undefined, keepFiles: [good] })), a.dir);
+  assert.equal(w.registered, true);
+  assert.equal(w.cleanable, false);
+});
+
+test('目標裡面有別的工作資料夾時不能清，原因寫出裡面的路徑', () => {
+  const e = makeEnv();
+  const outer = e.addWt('outer', { merge: true });
+  const inner = path.join(outer.dir, 'inner-wt');
+  git(e.main, 'worktree', 'add', '-q', '-b', 'claude/inner', inner, 'origin/dev');
+  const data = collect(e.deps());
+  const w = find(data, outer.dir);
+  assert.equal(w.cleanable, false);
+  assert.ok(w.reasons.join().includes(inner), w.reasons.join());
+  const r = cleanOne(outer.dir, e.deps());
+  assert.equal(r.ok, false);
+  assert.ok(fs.existsSync(inner));
+});

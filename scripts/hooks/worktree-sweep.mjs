@@ -74,20 +74,41 @@ export function defaultHeavyOrphans() {
   return (r.stdout ?? '').trim();
 }
 
+/**
+ * 讀一份保留清單。回傳 { entries, error }。
+ * 只有檔案不存在才當成空清單；解析失敗、`keep` 不是陣列、任何項目沒有字串的 `path` 都是 error。
+ */
 function readKeepFile(file) {
+  let text;
   try {
-    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return Array.isArray(j.keep) ? j.keep.filter((k) => typeof k?.path === 'string') : [];
-  } catch {
-    return [];
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return { entries: [], error: null };
+    return { entries: [], error: `${file}：讀不到（${String(e.message).split('\n')[0]}）` };
   }
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch (e) {
+    return { entries: [], error: `${file}：JSON 解析失敗（${String(e.message).split('\n')[0]}）` };
+  }
+  if (j === null || typeof j !== 'object' || !Array.isArray(j.keep)) return { entries: [], error: `${file}：缺少陣列 keep` };
+  const bad = j.keep.findIndex((k) => k === null || typeof k !== 'object' || typeof k.path !== 'string');
+  if (bad !== -1) return { entries: [], error: `${file}：keep 第 ${bad + 1} 項沒有字串的 path` };
+  return { entries: j.keep, error: null };
 }
 
-/** 保留清單：這支程式自己的那份，加上主工作目錄的那份（取聯集）。 */
-function loadKeep(main) {
-  const own = readKeepFile(KEEP_FILE);
-  const inMain = readKeepFile(path.join(main, 'scripts', 'hooks', 'worktree-keep.json'));
-  return [...own, ...inMain];
+/** 保留清單：這支程式自己的那份，加上主工作目錄的那份（取聯集）。任何一份讀不懂就整體算讀不懂。 */
+function loadKeep(main, files) {
+  const list = files ?? [KEEP_FILE, path.join(main, 'scripts', 'hooks', 'worktree-keep.json')];
+  const entries = [];
+  const errors = [];
+  for (const f of list) {
+    const r = readKeepFile(f);
+    entries.push(...r.entries);
+    if (r.error) errors.push(r.error);
+  }
+  return { entries, error: errors.length ? errors.join('；') : null };
 }
 
 function parseWorktrees(text) {
@@ -144,7 +165,8 @@ export function collect(deps = {}, opts = {}) {
     }
   }
 
-  const keepEntries = deps.keep ?? loadKeep(main);
+  const keepInfo = deps.keep ? { entries: deps.keep, error: null } : loadKeep(main, deps.keepFiles);
+  const keepEntries = keepInfo.entries;
   const keepMap = new Map(keepEntries.map((k) => [real(path.resolve(main, k.path)), k.reason ?? '']));
 
   // 行程查詢只做一次，而且晚一點才做（沒有任何工作資料夾需要時不查）。
@@ -167,6 +189,11 @@ export function collect(deps = {}, opts = {}) {
     const dir = real(wt.path);
     const w = { path: wt.path, realPath: dir, branch: wt.branch, reasons: [], cleanable: false, registered: false, locked: wt.locked };
     worktrees.push(w);
+    if (keepInfo.error) w.reasons.push(`保留清單讀不懂，所有工作資料夾都不清：${keepInfo.error}`);
+    for (const other of all) {
+      const otherReal = real(other.path);
+      if (otherReal !== dir && inside(otherReal, dir)) w.reasons.push(`裡面有別的工作資料夾：${other.path}`);
+    }
     if (keepMap.has(dir)) {
       w.registered = true;
       w.reasons.push(`保留清單：${keepMap.get(dir) || '（沒寫理由）'}`);
