@@ -275,9 +275,10 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
 }
 
 /** 官方外框的違規：每個尺寸不對的元素算一項（official:元素名稱），捲動結構用 frame: 開頭的名稱（和後台外框同一份量法，只量視窗不捲動、單一捲動區、頁首不動）。基準全部是 0 */
-async function officialShellViolations(page: Page): Promise<Record<string, number>> {
+async function officialShellViolations(page: Page, name: string): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   for (const problem of await officialPartProblems(page, OFFICIAL_SHELL_PARTS)) {
+    (officialFindings[name] ??= []).push(problem);
     const key = `official:${problem.startsWith('根字級') ? '根字級' : problem.split('：')[0]}`;
     counts[key] = (counts[key] ?? 0) + 1;
   }
@@ -290,6 +291,8 @@ async function officialShellViolations(page: Page): Promise<Record<string, numbe
 const focusFindings: Record<string, string[]> = {};
 /** axe 違規的元素清單（依頁面名稱）：多於基準時附在失敗訊息上 */
 const axeFindings: Record<string, string[]> = {};
+/** 官方外框不符的部位與值（依頁面名稱）：official: 的項目多於基準時附在失敗訊息上，例如「組織：內距 …，官方 …」 */
+const officialFindings: Record<string, string[]> = {};
 
 async function measure(page: Page, target: Target, seeded: Seeded): Promise<Record<string, number>> {
   if (target.viewport) await page.setViewportSize(target.viewport);
@@ -328,7 +331,7 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
     if (small > 0) counts['touch-target-under-44px'] = small;
   }
   if (target.frame) Object.assign(counts, await frameViolations(page));
-  if (target.official) Object.assign(counts, await officialShellViolations(page));
+  if (target.official) Object.assign(counts, await officialShellViolations(page, target.name));
   const focusFound: string[] = [];
   const focus = await invisibleFocusCount(page, 30, focusFound);
   if (focus > 0) focusFindings[target.name] = focusFound;
@@ -439,7 +442,7 @@ async function measureAll(targets: Target[], page: Page, practicePage: Page, bro
     for (const key of new Set([...Object.keys(now), ...Object.keys(before)])) {
       const a = now[key] ?? 0;
       const b = before[key] ?? 0;
-      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : key.startsWith('axe:') ? `。元素：${(axeFindings[target.name] ?? []).filter((x) => x.startsWith(key)).join('；')}` : ''}`);
+      if (a > b) diffs.push(`${target.name}：${key} 從 ${b} 增加到 ${a}，請修正（見 usability-baseline 的 checklist）${key === 'focus-not-visible' ? `。元素：${(focusFindings[target.name] ?? []).join('；')}` : key.startsWith('axe:') ? `。元素：${(axeFindings[target.name] ?? []).filter((x) => x.startsWith(key)).join('；')}` : key.startsWith('official:') ? `。不符：${(officialFindings[target.name] ?? []).filter((x) => x.startsWith(key.slice('official:'.length))).join('；')}` : ''}`);
       if (a < b) diffs.push(`${target.name}：${key} 從 ${b} 降到 ${a}，請把基準降下來`);
     }
   }
