@@ -28,6 +28,7 @@ import { demoGuidedView, demoListView, EMPTY_GUIDED } from '@/lib/design-system/
 import { demoListComposition } from '@/lib/design-system/demo-list';
 import { CREATE_CASE_ASSETS, CREATE_CASE_SITUATIONS, createCaseStart, createCaseView } from '@/lib/design-system/prototype-case-create';
 import { NEW_CASE_ID, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype-cases';
+import { PROPERTY_TYPES } from '@/lib/types';
 import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prototype-property-new';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
@@ -383,7 +384,8 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
 /** 登錄物件原型的假資料：填好的表單（送出中、送出失敗）。 */
 // 選單裡的段小段名稱是段碼表的真實資料（代號與名稱），選到的那一個也不算用詞
 const PROPERTY_USER_DATA = [...Object.values(FILLED_VALUES).filter(Boolean), '金華 二（0201）'];
-const PROPERTY_EXTRA = ['確定離開這一頁？', '填寫的內容還沒有送出，離開後不會保留。', '離開', '繼續填寫'];
+// 型態的選項（正式頁的型態清單）：關著的選單在靜態畫面看不到，放 extra 照樣檢查；「套房」靠 terms.json 的例外放行
+const PROPERTY_EXTRA = ['確定離開這一頁？', '填寫的內容還沒有送出，離開後不會保留。', '離開', '繼續填寫', ...PROPERTY_TYPES];
 
 /**
  * 新增案件對話框的字：每一件資產、每一種業務選出來之後的說明、原因、去處與按鈕（extra）。
