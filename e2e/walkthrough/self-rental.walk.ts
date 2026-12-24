@@ -632,7 +632,7 @@ test(MAIN_TEST, async ({ browser }) => {
           if (!res) observe('7. 送簽', `${SEND_RESPONSE_TIMEOUT_MS / 1000} 秒內沒有讀到送簽的回應，改看案件有沒有進入簽署中（不重送）`);
           if (res && sandboxQuotaExhausted(res.status(), await res.text().catch(() => ''))) {
             sandboxQuota = true;
-            throw Object.assign(new Error(`送簽回應 ${res.status()}：點點簽沙盒回 403 over_task_usage`), { blocked: SANDBOX_QUOTA_NOTE });
+            throw Object.assign(new Error(`送簽回應 ${res.status()}：點點簽沙盒的任務額度用完（新版回 429 task_quota_exceeded，舊版回 502 帶 over_task_usage）`), { blocked: SANDBOX_QUOTA_NOTE });
           }
         }
         await expect.poll(() => caseState(ownerPage, caseId), { timeout: DEMO ? SEND_SETTLE_MS : 60_000 }).toBe('signing');

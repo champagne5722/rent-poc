@@ -6,7 +6,7 @@ import { createContractSubscriber } from '../contract-signing';
 import { createCertificateSubscriber } from '../inspection-certificates/subscriber';
 import { DATA_DIR } from '../db';
 import { getFileStore } from '../file-store';
-import { dsClientSecret, dsFetch, isMockMode, verifySignersEnabled } from '../dottedsign';
+import { dottedsignEnvironment, dsClientSecret, dsFetch, isMockMode, verifySignersEnabled } from '../dottedsign';
 import { createPaperScanReader } from '../paper-signing/scan-reader';
 import { withTx } from '../pg/database';
 import type { ContractFileKind } from '../types';
@@ -33,6 +33,7 @@ export const signing = createSigningModule({
         request: dsFetch,
         clientSecret: dsClientSecret(),
         verifySigners: verifySignersEnabled(),
+        environment: dottedsignEnvironment(),
       }),
   // 紙本簽署（MIL-207）。送簽時用 method: 'paper' 指定，沒有指定的呼叫端不受影響。
   // readScan 讀回業者上傳的掃描檔（MIL-248，物件鍵的規則在 paper-signing/scan-key.ts，上傳在 MIL-249）。
