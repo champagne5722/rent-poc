@@ -41,9 +41,7 @@ export type FieldDef =
       clears?: readonly string[];
       /** 沒有選項時，選單裡的一句話。 */
       emptyText?: Dynamic<string | undefined>;
-    })
-  /** 已知、不能改的值（例如從資產頁打開時的資產）：只顯示文字。 */
-  | (FieldBase & { kind: 'static'; value: string });
+    });
 
 /** 一組欄位。rows 的每一列是同一排的欄位（同一排的欄位寬度相等）。 */
 export interface FormGroupDef {
@@ -69,7 +67,7 @@ const filled = (value: string | undefined) => (value ?? '').trim() !== '';
 /** 一個欄位目前的錯誤；沒有錯誤或看不到時是 null。 */
 export function fieldError(groups: readonly FormGroupDef[], name: string, values: FormValues): string | null {
   const field = visibleFields(groups, values).find((f) => f.name === name);
-  if (!field || field.kind === 'static') return null;
+  if (!field) return null;
   const value = values[name];
   if (field.required && !filled(value)) return field.required;
   if (field.pattern && filled(value) && !field.pattern.regex.test(value!)) return field.pattern.message;

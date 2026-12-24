@@ -14,15 +14,13 @@ import type { FormGroupDef, FormValues } from './form-fields';
 // 對話框的表單（#1354、ADR-0119）：官方的 Dialog，欄位用整頁表單同一份 FormFields，以定義傳入。
 // 由上而下：標題與一行說明、欄位、補充說明、擋下的原因與去處、按鈕列（取消在左、送出在右，官方 Dialog 範例的順序）。
 // 換一個對話框只換資料：view 依目前的值算出欄位、說明、原因與能不能送出（規則在 @/lib/，例如 design-system/prototype-case-create.ts）。
-// 送出前就知道會被擋下時，原因寫在按鈕上方，送出停用；送出中按鈕停用並轉圈；失敗時留在對話框，寫出原因。
+// 送出前就知道會被擋下時，原因寫在按鈕上方（官方 Alert，role=alert），送出停用；送出中按鈕停用並轉圈；失敗時留在對話框，寫出原因。
 // 關閉時清掉這一次的選擇與錯誤，下次打開是乾淨的（和正式的新增案件對話框相同）。
 
 export interface FormNotice {
   message: string;
   /** 去處：可以排除原因的頁。 */
   link?: { label: string; href: string };
-  /** 正在讀取：不是錯誤，不用錯誤的樣子。 */
-  pending?: boolean;
 }
 
 export interface FormDialogView {
@@ -120,7 +118,7 @@ export default function FormDialogTemplate({ trigger, idPrefix, defaultOpen = fa
           />
           {shown.note && <FieldDescription>{shown.note}</FieldDescription>}
           {shown.notice && (
-            <Alert variant={shown.notice.pending ? 'default' : 'destructive'} role={shown.notice.pending ? 'status' : 'alert'}>
+            <Alert variant="destructive">
               <AlertDescription className="flex flex-col gap-1">
                 <p className="break-words">{shown.notice.message}</p>
                 {shown.notice.link && (

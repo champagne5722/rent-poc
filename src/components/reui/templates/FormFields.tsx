@@ -31,12 +31,6 @@ function Control({ field, id, value, invalid, describedBy, disabled, onChange, o
   const placeholder = resolve(field.placeholder, values);
   const common = { id, 'aria-invalid': invalid || undefined, 'aria-describedby': describedBy, disabled };
   switch (field.kind) {
-    case 'static':
-      return (
-        <p id={id} className="text-sm font-medium break-words">
-          {field.value}
-        </p>
-      );
     case 'textarea':
       return <Textarea {...common} rows={field.rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />;
     case 'number':
