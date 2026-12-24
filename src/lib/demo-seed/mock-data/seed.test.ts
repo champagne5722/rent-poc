@@ -83,12 +83,12 @@ describe('runMockSeed：契約上屋主的姓名（#1286）', () => {
   });
 
   it('契約上屋主那一方的姓名都是完整的假姓名', async () => {
-    const rows = await everyOrg<{ name: string | null }>(
-      `SELECT CASE WHEN contract_type IN ('management', 'letting_mandate') THEN fields ->> 'mandatorName' ELSE fields ->> 'landlordName' END AS name
-         FROM org.contracts WHERE contract_type IN ('lease', 'master_lease', 'management', 'letting_mandate') AND status <> 'draft'`,
+    const rows = await everyOrg<{ name: string | null; contract_type: string; status: string }>(
+      `SELECT CASE WHEN contract_type IN ('management', 'letting_mandate') THEN fields ->> 'mandatorName' ELSE fields ->> 'landlordName' END AS name, contract_type, status
+         FROM org.contracts WHERE contract_type IN ('lease', 'master_lease', 'management', 'letting_mandate')`,
     );
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.map((r) => r.name ?? '').filter(looksIncomplete)).toEqual([]);
+    expect(rows.some((r) => r.status === 'draft')).toBe(true);
+    expect(rows.filter((r) => looksIncomplete(r.name ?? ''))).toEqual([]);
   });
 });
 

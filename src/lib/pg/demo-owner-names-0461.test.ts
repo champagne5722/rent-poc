@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PARTIES } from '../demo-seed/mock-data/parties';
+import { DEMO_TRANSCRIPT_BYTES } from '../demo-seed/mock-data/seed/properties';
+import { sha256Hex } from '../file-store';
 import { createPropertyAt } from '../ownership/test-kit';
 import { withTx } from './database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
@@ -9,7 +11,8 @@ import { newUlid } from './ulid';
 
 // #1286 的一次性資料調整（migration 0461）：示範站既有的示範送件是遮罩姓名，契約上印不出來。
 // 0461 只改示範種子建立的送件：送件人的帳號在種子的 example.com 清單裡（或代辦帳號的申請由種子帳號建立），
-// 而且主張的姓名是舊種子的遮罩姓名。做法是以擁有者身分新增一份同內容、完整假姓名的送件，並設為節點目前的送件。
+// 主張的姓名是舊種子的遮罩姓名，而且謄本檔是種子那一份（sha256 相同）。示範站的登入頁列出種子帳號，
+// 使用者多半用這些帳號自己建資料，所以只看送件人分不出種子資料，謄本檔才分得出。做法是以擁有者身分新增一份同內容、完整假姓名的送件，並設為節點目前的送件。
 // 測試先蓋出舊版樣貌的資料，再重跑 0461（建立測試資料庫時已跑過一次，空資料庫是無動作）。
 
 const MIGRATION = readFileSync(path.join(process.cwd(), 'db/migrations/0461_demo_owner_full_names.sql'), 'utf8');
@@ -21,6 +24,8 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 
 const OUTSIDER = newUlid();
+const SEED_SHA = sha256Hex(DEMO_TRANSCRIPT_BYTES);
+const USER_SHA = 'b'.repeat(64);
 
 beforeEach(async () => {
   await kit.reset();
@@ -49,8 +54,8 @@ const runMigration = () => kit.asOwner((db) => db.exec(MIGRATION));
 
 describe('0461：示範送件的遮罩姓名換成完整的假姓名', () => {
   it('示範屋主的契約姓名變成完整姓名；使用者自己的遮罩姓名資料、已完成的契約不變；重跑沒有動作', async () => {
-    const demoProperty = await createPropertyAt(kit, 'verified', { orgId: kit.orgA, partyId: TEST_PARTY_ID, claimedOwner: '林○萱' });
-    const outsiderProperty = await createPropertyAt(kit, 'verified', { orgId: kit.orgB, partyId: OUTSIDER, claimedOwner: '林○萱' });
+    const demoProperty = await createPropertyAt(kit, 'verified', { orgId: kit.orgA, partyId: TEST_PARTY_ID, claimedOwner: '林○萱', transcriptSha256: SEED_SHA });
+    const outsiderProperty = await createPropertyAt(kit, 'verified', { orgId: kit.orgB, partyId: OUTSIDER, claimedOwner: '林○萱', transcriptSha256: SEED_SHA });
     const demoUnit = await unitOf(kit.orgA, TEST_PARTY_ID, demoProperty);
     const outsiderUnit = await unitOf(kit.orgB, OUTSIDER, outsiderProperty);
     expect(await namesOf(kit.orgA, TEST_PARTY_ID, demoUnit)).toEqual(['林○萱']);
@@ -75,6 +80,20 @@ describe('0461：示範送件的遮罩姓名換成完整的假姓名', () => {
     await runMigration();
     expect(await submissionCount(kit.orgA)).toBe(before);
     expect(await namesOf(kit.orgA, TEST_PARTY_ID, demoUnit)).toEqual(['林雅萱']);
+  });
+
+  it('使用者用種子帳號自己送的件：主張同一個遮罩姓名，但謄本檔不是種子那一份，不改', async () => {
+    const userProperty = await createPropertyAt(kit, 'verified', { orgId: kit.orgA, partyId: TEST_PARTY_ID, claimedOwner: '林○萱', transcriptSha256: USER_SHA });
+    const userUnit = await unitOf(kit.orgA, TEST_PARTY_ID, userProperty);
+    const before = await submissionCount(kit.orgA);
+
+    await runMigration();
+    expect(await namesOf(kit.orgA, TEST_PARTY_ID, userUnit)).toEqual(['林○萱']);
+    expect(await submissionCount(kit.orgA)).toBe(before);
+  });
+
+  it('命中條件用的雜湊是種子謄本檔的 sha256', () => {
+    expect(MIGRATION).toContain(`'${SEED_SHA}'`);
   });
 
   it('對照表涵蓋舊種子的每一個遮罩姓名（parties.ts 的 name 對 fullName）', () => {

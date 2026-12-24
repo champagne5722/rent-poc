@@ -1,7 +1,13 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
+import path from 'node:path';
 import { DATA_DIR } from '@/lib/db';
+import { attachContract } from '@/lib/case-store';
+import { copyContractAsDraft, getContractCaseId, setDraftSigningMethod, setReviewDelivery } from '@/lib/contracts';
+import { DELIVERED_LONG_AGO } from '@/lib/contracts/review-delivery-test-kit';
+import { DEMO_TRANSCRIPT_BYTES } from '@/lib/demo-seed/mock-data/seed/properties';
+import { sha256Hex } from '@/lib/file-store';
 import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
@@ -109,17 +115,72 @@ describe('自營租賃：出租人是核對過的姓名', () => {
     expect(one.signing_progress.signers.find((s: { role: string }) => s.role === 'party_a')).toMatchObject({ name: VERIFIED });
   });
 
+  it('唯讀範圍外的成員讀不到姓名：別的組織的成員讀這份契約與送簽前檢查都是 404，回應不含姓名', async () => {
+    const id = await selfManagedDraft();
+    actAs(kit.orgB);
+    for (const res of [await getOne(req('GET'), ctx(id)), await sendCheck(new NextRequest('http://localhost/api/x'), ctx(id))]) {
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain(VERIFIED);
+    }
+  });
+
   it('核對過的姓名含遮罩字元時擋下送簽，線上與紙本相同', async () => {
     const id = await selfManagedDraft('林○華');
     expect((await PUT(req('PUT', READY_LEASE), ctx(id))).status).toBe(200);
     await deliverDraft(id);
-    const message = '「測試物件」核對過的屋主姓名「林○華」含遮罩字元，不能印在契約上。請屋主用完整姓名重新送出出租權源文件，等平台核對通過後再送簽';
+    const message = '「測試物件」核對過的屋主姓名「林○華」含遮罩字元，不能印在契約上。已核對的物件目前不收新的送件，請洽平台營運人員處理';
     for (const method of ['online', 'paper'] as const) {
       expect(await reasonsOf(id, method)).toContainEqual({ code: 'owner_name_masked', message });
     }
     const res = await send(req('POST'), ctx(id));
     expect(res.status).toBe(409);
     expect(await json(res)).toMatchObject({ error: message, code: 'owner_name_masked' });
+  });
+});
+
+describe('送簽前重新帶入的姓名和記錄交付日時不同（#1312 的交付日規則）', () => {
+  it('記錄交付日之後核對過的姓名變了：送簽前帶入改了內容，交付日清空，要重新記錄才送得出去', async () => {
+    // 示範站的情境：核對過的姓名是舊示範種子的遮罩姓名，草稿記錄過交付日；部署 0461 後核對過的姓名換成完整的假姓名
+    const propertyId = await createVerifiedProperty(kit, { claimedOwner: '林○萱', transcriptSha256: sha256Hex(DEMO_TRANSCRIPT_BYTES) });
+    const created = await create(req('POST', { property_id: propertyId, case_kind: 'lease' }));
+    const id = (await json(created)).data.id as string;
+    expect((await PUT(req('PUT', READY_LEASE), ctx(id))).status).toBe(200);
+    await deliverDraft(id);
+    // 遮罩姓名不能用，草稿的出租人先空著
+    expect(await storedFieldsOf(kit.orgA, id)).toMatchObject({ landlordName: '' });
+
+    await kit.asOwner((db) => db.exec(fs.readFileSync(path.join(process.cwd(), 'db/migrations/0461_demo_owner_full_names.sql'), 'utf8')));
+    expect((await reasonsOf(id)).map((r) => r.code)).toContain('review_not_delivered');
+    const blocked = await send(req('POST'), ctx(id));
+    expect(blocked.status).not.toBe(200);
+    expect((await json(blocked)).reasons).toContainEqual(expect.objectContaining({ code: 'review_not_delivered' }));
+    // 送簽前的帶入已寫入：草稿是新的姓名，交付日已清空
+    const [row] = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) =>
+      (await tx.query<{ fields: Record<string, unknown>; review_delivered_on: string | null }>('SELECT fields, review_delivered_on FROM org.contracts WHERE id = $1', [id])).rows,
+    );
+    expect(row).toMatchObject({ fields: { landlordName: '林雅萱' }, review_delivered_on: null });
+
+    await deliverDraft(id, new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }));
+    expect((await reasonsOf(id)).map((r) => r.code)).not.toContain('review_not_delivered');
+  });
+
+  it('複製為新草稿時帶入核對過的姓名：補示範資料的「撤回、複製、沿用交付日、重新送簽」不被交付日擋下', async () => {
+    const id = await selfManagedDraft();
+    expect((await PUT(req('PUT', READY_LEASE), ctx(id))).status).toBe(200);
+    // 舊示範站的合約：出租人是帳號的顯示名稱
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query(`UPDATE org.contracts SET fields = fields || '{"landlordName":"lin"}'::jsonb WHERE id = $1`, [id]));
+    // 同 src/lib/demo-seed/backfill/run.ts 的 voidAndCopy：複製、接到案件、選線上、沿用舊的交付日
+    const copyId = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const newId = (await copyContractAsDraft(tx, id))!;
+      const caseId = (await getContractCaseId(tx, id))!;
+      await attachContract(tx, caseId, newId, { now: new Date(), actor: { partyId: TEST_PARTY_ID }, derivedFrom: null });
+      await setDraftSigningMethod(tx, newId, 'online');
+      await setReviewDelivery(tx, newId, DELIVERED_LONG_AGO);
+      return newId;
+    });
+    expect(await storedFieldsOf(kit.orgA, copyId)).toMatchObject({ landlordName: VERIFIED });
+    const res = await send(req('POST'), ctx(copyId));
+    expect(res.status).toBe(200);
   });
 });
 

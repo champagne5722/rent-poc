@@ -85,7 +85,14 @@ export function rosterOf(ctx: SeedCtx, property: PropertyRec, printedOn: string)
   };
 }
 
-export const TRANSCRIPT = { fileName: '示範謄本.pdf', contentType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。') } as const;
+/**
+ * 示範謄本檔的內容。種子的每一份謄本送件（自營、代辦、驗收組織）都用這一份，所以雜湊固定。
+ * migration 0461 用它的 sha256 分辨示範種子的送件與使用者自己的送件（#1286）。示範站既有的送件都用這份內容，
+ * 所以不得改內容；要改時，先確認 0461 已在示範站執行過（demo-owner-names-0461.test.ts 比對兩邊的雜湊）。
+ */
+export const DEMO_TRANSCRIPT_BYTES = new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。');
+
+export const TRANSCRIPT = { fileName: '示範謄本.pdf', contentType: 'application/pdf', bytes: DEMO_TRANSCRIPT_BYTES } as const;
 
 async function findPropertyId(ctx: SeedCtx, property: PropertyRec): Promise<string | null> {
   return withTx(orgContextOf(ctx, property.org), async (tx) => {

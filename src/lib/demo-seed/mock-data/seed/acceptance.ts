@@ -15,7 +15,7 @@ import { createSubletUnit, parsePropertyCreateInput, registerProperty } from '..
 import { addDays, type SpecDate } from '../dates';
 import { contractIdOfCase, fillAndDeliver } from './contract-flow';
 import { record, type OrgHandle, type SeedCtx, type SeedStepResult } from './ctx';
-import { anchorKeyFor } from './properties';
+import { anchorKeyFor, DEMO_TRANSCRIPT_BYTES } from './properties';
 import { seedSigningFor } from './signing';
 import { createOrgFor } from './support';
 
@@ -54,7 +54,7 @@ const TENANTS = ['陳雅婷', '林志豪', '黃淑芬', '張家豪', '李欣怡'
 const DAY = 86_400_000;
 
 const taipeiDate = (at: Date) => new Date(at.getTime() + 8 * 3_600_000).toISOString().slice(0, 10) as SpecDate;
-const TRANSCRIPT = { fileName: '謄本.pdf', contentType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實謄本。') } as const;
+const TRANSCRIPT = { fileName: '謄本.pdf', contentType: 'application/pdf', bytes: DEMO_TRANSCRIPT_BYTES } as const;
 
 async function orgIdByName(name: string): Promise<string | null> {
   return withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [name])).rows[0]?.id ?? null);

@@ -13,17 +13,30 @@ import { getContractCaseId } from './repository';
 //
 // 什麼時候帶入：
 // - 建立草稿時帶入（create-draft.ts）。
-// - 每次存檔時重新帶入（PUT /api/contracts/[id]）。請求裡的姓名一律丟掉，畫面上不能改。要改就請屋主重新送件核對。
+// - 每次存檔時重新帶入（PUT /api/contracts/[id]）。請求裡的姓名一律丟掉，畫面上不能改。
+// - 複製為新草稿時帶入（repository.ts 的 copyContractAsDraft），之後記錄的交付日不會在送簽前被清空。
 // - 送簽前重新帶入（send-check.ts 的 refreshFieldsForSend），所以既有草稿也會更正。內容改變時，資料庫照既有規則清空審閱期的交付日。
 // - 讀草稿、預覽 PDF 時在記憶體帶入（withPlatformParties），畫面與送簽的相同。
 // 已送簽與已完成的契約不變（ADR-0006）。
 //
 // 擋下送簽（send-check.ts）：沒有可用的姓名、姓名含遮罩字元、委託標的的姓名不同。線上與紙本相同，不用其他名稱代替。
+// 訊息寫明誰能處理（送簽前檢查的畫面因此不另加「請洽平台營運人員處理」，send-plan.ts 的 OWNERS）：
+// - 物件還沒有通過核對的送件：屋主送件、平台核對。
+// - 已核對但姓名含遮罩字元或沒有可用的姓名：已核對的物件不收新的送件（#1367），目前洽平台營運人員處理。
+// - 姓名不同：業者分開建立案件。
 
 /** 擋下送簽的原因碼。 */
 export type OwnerNameCode = 'owner_name_missing' | 'owner_name_masked' | 'owner_name_mismatch';
 
 export type OwnerNameResolution = { ok: true; name: string } | { ok: false; code: OwnerNameCode; message: string };
+
+/** 擋下訊息裡屋主那一方的稱呼。 */
+export type OwnerRole = '委託人' | '出租人';
+
+/** 委託管理與委託租賃的屋主是委託人，包租與租賃是出租人。 */
+export function ownerRoleOf(contractType: Contract['contract_type']): OwnerRole {
+  return contractType === 'management' || contractType === 'letting_mandate' ? '委託人' : '出租人';
+}
 
 /** 一個租賃單位與資料庫函式回的姓名（每個屋主組織一個）。label 是使用者認得的名稱（物件名稱）。 */
 export interface UnitOwnerNames {
@@ -43,19 +56,26 @@ const missing = (label: string): OwnerNameResolution => ({
   message: `「${label}」沒有平台核對過的屋主姓名。請屋主送出出租權源文件，等平台核對通過後再送簽`,
 });
 
+/** 已核對的物件不收新的送件（#1367），所以不寫「請屋主重新送件」，寫目前能處理的人。 */
+const VERIFIED_FIX = '已核對的物件目前不收新的送件，請洽平台營運人員處理';
+
 /** 每個單位的姓名合成契約上的一個姓名。缺、遮罩、不同時回擋下的原因。 */
-export function resolveOwnerName(units: readonly UnitOwnerNames[]): OwnerNameResolution {
+export function resolveOwnerName(units: readonly UnitOwnerNames[], role: OwnerRole = '委託人'): OwnerNameResolution {
   if (units.length === 0) return missing('租賃單位');
   const picked: { label: string; name: string }[] = [];
   for (const unit of units) {
     const names = [...new Set(unit.names.map((n) => n.trim()).filter((n) => n !== ''))];
-    if (names.length === 0) return missing(unit.label);
+    // 資料庫函式沒有回列：物件還沒有通過核對的送件。回了列但都是空白：已核對，卻沒有可用的姓名
+    if (unit.names.length === 0) return missing(unit.label);
+    if (names.length === 0) {
+      return { ok: false, code: 'owner_name_missing', message: `「${unit.label}」核對過的送件沒有可用的屋主姓名。${VERIFIED_FIX}` };
+    }
     for (const name of names) {
       if (MASK_CHARS.test(name)) {
         return {
           ok: false,
           code: 'owner_name_masked',
-          message: `「${unit.label}」核對過的屋主姓名「${name}」含遮罩字元，不能印在契約上。請屋主用完整姓名重新送出出租權源文件，等平台核對通過後再送簽`,
+          message: `「${unit.label}」核對過的屋主姓名「${name}」含遮罩字元，不能印在契約上。${VERIFIED_FIX}`,
         };
       }
       picked.push({ label: unit.label, name });
@@ -66,7 +86,7 @@ export function resolveOwnerName(units: readonly UnitOwnerNames[]): OwnerNameRes
     return {
       ok: false,
       code: 'owner_name_mismatch',
-      message: `委託標的的屋主姓名不同：${picked.map((p) => `「${p.label}」是${p.name}`).join('，')}。一份契約只能有一位委託人，請分開建立案件`,
+      message: `${role === '委託人' ? '委託標的' : '租賃標的'}的屋主姓名不同：${picked.map((p) => `「${p.label}」是${p.name}`).join('，')}。一份契約只能有一位${role}，請分開建立案件`,
     };
   }
   return { ok: true, name: picked[0].name };
@@ -82,13 +102,13 @@ export interface OwnerUnit {
 }
 
 /** 讀每個單位的姓名再合成。 */
-export async function resolveOwnerNameOfUnits(tx: OrgTx, units: readonly OwnerUnit[]): Promise<OwnerNameResolution> {
+export async function resolveOwnerNameOfUnits(tx: OrgTx, units: readonly OwnerUnit[], role: OwnerRole = '委託人'): Promise<OwnerNameResolution> {
   const named: UnitOwnerNames[] = [];
   for (const unit of units) {
     const { rows } = await tx.query<{ owner_name: string }>('SELECT owner_name FROM registry.unit_owner_names($1)', [unit.rentalUnitId]);
     named.push({ label: unit.label, names: rows.map((r) => r.owner_name) });
   }
-  return resolveOwnerName(named);
+  return resolveOwnerName(named, role);
 }
 
 /** 契約的甲方是不是屋主。轉租的甲方是包租業者；租賃只有自營與代管的出租人是屋主。 */
@@ -140,7 +160,7 @@ export async function resolveContractOwnerName(tx: OrgTx, contract: Pick<Contrac
     routing = loaded.ok ? loaded.facts : null;
   }
   if (!ownerIsPartyA(contract.contract_type, routing)) return null;
-  return resolveOwnerNameOfUnits(tx, await unitsOf(tx, contract, caseId));
+  return resolveOwnerNameOfUnits(tx, await unitsOf(tx, contract, caseId), ownerRoleOf(contract.contract_type));
 }
 
 /** 契約上屋主那一方的姓名欄位。 */

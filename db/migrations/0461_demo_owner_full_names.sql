@@ -5,12 +5,17 @@
 --   已核對的節點不收新的送件，種子的權限等同網站（ADR-0115），所以補示範資料改不了；開發階段的舊資料得依狀況調整
 --   （#617 的定案，docs/agents/implementing.md「開發階段的資料」）。
 --
--- 改哪些列：組織的已核對節點（status = 'verified'），它目前的那一份送件同時符合下列兩項：
+-- 改哪些列：組織的已核對節點（status = 'verified'），它目前的那一份送件同時符合下列三項：
 --   1. 主張的姓名是舊示範種子的遮罩姓名之一（下面的對照表，對照 src/lib/demo-seed/mock-data/parties.ts 的 name 與 fullName，
 --      加上驗收專用組織的 周○生、蘇○明，與沒有所有權人時的「示範申請人」）。
 --   2. 是示範種子送的：送件人（uploaded_by）的帳號 Email 在示範種子的帳號清單裡（保留網域 example.com），
 --      或送件的組織是代辦帳號（registry.proxy_owners），而那份代辦申請由清單裡的帳號建立。
---   使用者自己在示範站建立的帳號不在清單裡，它們的送件不改。正式環境沒有這些帳號，這個檔是無動作。
+--   3. 謄本檔是示範種子那一份：送件的 sha256（謄本檔內容的雜湊，0070）等於種子謄本檔的雜湊。種子的每一份謄本送件
+--      （自營、代辦、驗收組織）都用同一份固定內容（src/lib/demo-seed/mock-data/seed/properties.ts 的 DEMO_TRANSCRIPT_BYTES，
+--      從 MIL-205 起沒有改過），代辦申請轉給屋主組織時也沿用同一份檔與雜湊。
+--   為什麼要第 3 項：示範站的登入頁列出種子帳號，使用者多半用這些帳號自己建資料，所以只看送件人分不出種子資料。
+--   使用者自己上傳的謄本檔雜湊不同，它們的送件不改；它們若填了遮罩姓名，送簽照樣擋下（正確行為）。
+--   使用者自己在示範站建立的帳號不在清單裡，它們的送件也不改。正式環境沒有這些帳號與這份檔，這個檔是無動作。
 -- 怎麼改：送件只增不改（觸發器 ownership_submissions_no_update_delete），所以不改舊的那一列。
 --   以擁有者身分新增一份同內容的送件（同一份謄本檔、同樣的鍵，序號加 1），只有主張的姓名換成完整的假姓名，
 --   再把節點目前的送件指向它。節點的狀態、核對結果與判定紀錄（registry.ownership_decisions 指向舊的送件）都不變，
@@ -101,6 +106,8 @@ DECLARE
     'zhao.wenjie@example.com',
     'zhiming.lin@example.com'
   ];
+  -- 種子謄本檔的 sha256（'%PDF-1.7\n示範資料，不是真實謄本。' 的 UTF-8）
+  v_seed_sha text := '6a13485706eaaf6eab15f137c5d21b8d5feb1ba59b1373778f0dc1b4ebd9101a';
   v_org   text;
   v_row   record;
   v_id    text;
@@ -115,6 +122,7 @@ BEGIN
        WHERE n.org_id = v_org
          AND n.status = 'verified'
          AND v_map ? s.claimed_owner_name
+         AND s.sha256 = v_seed_sha
          AND (
            EXISTS (SELECT 1 FROM control.parties p WHERE p.id = s.uploaded_by AND lower(p.email) = ANY (v_seed))
            OR EXISTS (
