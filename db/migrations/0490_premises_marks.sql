@@ -18,7 +18,7 @@
 --   not_found     呼叫者組織沒有持有這個單位，或單位不存在。與讀取的零列一樣，看不出別人有沒有登錄過。
 --   read_only     呼叫者只因為申請而持有（業者）。app_owner 的政策看不到有來源的列，所以這裡只認組織自己登錄的列。
 --   archived      呼叫者自己指向這個單位的列都已封存。只看自己的列，其他持有的組織不受影響。
---   not_verified  物件已成立，但呼叫者在這個物件上沒有已核對的所有權（verified_ownership_keys）。
+--   not_verified  物件已成立，但呼叫者在這個物件上沒有已核對的所有權節點（registry.org_established_on）。
 --   ok            物件還沒成立：寫在單位自己的錨點（登錄申請）。物件已成立而且呼叫者的所有權已核對：寫在存續的錨點。
 --   結果只取決於呼叫者自己的資料列與節點，不因別的組織的申請而不同（ADR-0028 決議 1）。
 --
@@ -76,16 +76,9 @@ BEGIN
     RETURN QUERY SELECT 'ok'::text, v_anchor;
     RETURN;
   END IF;
-  IF EXISTS (
-    WITH RECURSIVE chain (id, merged_into_id, depth) AS (
-      SELECT a.id, a.merged_into_id, 0 FROM registry.anchors a WHERE a.id = v_anchor
-      UNION ALL
-      SELECT n.id, n.merged_into_id, c.depth + 1
-        FROM chain c JOIN registry.anchors n ON n.id = c.merged_into_id
-       WHERE c.depth < 10
-    )
-    SELECT 1 FROM registry.verified_ownership_keys v WHERE v.org_id = v_org AND v.anchor_id IN (SELECT ch.id FROM chain ch)
-  ) THEN
+  -- 和新增分租單位的閘相同（registry.org_established_on）：呼叫者自己在單位的錨點上有已核對的節點。
+  -- 加入為共有人的一方，節點掛在自己的錨點，錨點併入存續的錨點，所以這裡用單位自己的錨點。
+  IF registry.org_established_on(v_org, v_anchor) THEN
     RETURN QUERY SELECT 'ok'::text, registry.anchor_survivor(v_anchor);
   ELSE
     RETURN QUERY SELECT 'not_verified'::text, NULL::text;
