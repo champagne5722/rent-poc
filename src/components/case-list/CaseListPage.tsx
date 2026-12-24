@@ -12,8 +12,8 @@ import { CASE_LIST_ERROR_TEXT, CASE_LIST_HEADING, caseTables } from '@/lib/case-
 // 資料、權限與登入的行為沿用原本的正式頁（page.tsx 的 loadCaseListNext、loadCanCreateCase）。點一列直接進案件詳情，沒有側邊摘要。
 // 這一頁用官方外框的登記在 lib/design-system/official-shell.ts（做法見 docs/agents/ui.md 的「正式頁登記使用官方外框」）。
 
-/** 沒有權限時的原因。左上角的身分切換在還沒換成官方外框的頁（我的待辦）。 */
-export const CASE_LIST_FORBIDDEN = '目前的身分沒有查看案件的權限。請到「我的待辦」，從左上角切換身分。';
+/** 沒有權限時的原因，和原型相同。身分切換在側欄最上面那一格（有兩種以上身分時）。 */
+export const CASE_LIST_FORBIDDEN = '目前的身分沒有查看案件的權限。請從左上角切換身分。';
 
 const hrefOf = (id: string) => `/cases/${encodeURIComponent(id)}`;
 

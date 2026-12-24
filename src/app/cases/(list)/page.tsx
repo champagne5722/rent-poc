@@ -20,7 +20,7 @@ export default async function CasesPage() {
   } catch (error) {
     if (error instanceof Unauthenticated) redirect('/login?next=%2Fcases');
     // 讀取失敗：照認可的原型顯示載入失敗與「重新載入」，不是整頁的錯誤畫面。原因留在伺服器的紀錄
-    console.error('案件列表讀取失敗', error);
+    console.error('[cases] 案件列表讀取失敗', error);
     return <CaseListPage status="error" />;
   }
   if (result.kind === 'forbidden') return <CaseListPage forbidden />;

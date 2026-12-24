@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { signIn } from '../baseline/session';
 import { READY_FIELDS, uniqueSuffix } from '../helpers/api';
 import { createDraft, deliverReview, must, ownerProperty, sendContract, signBox, startOwner, taipeiDate, type Actor } from '../helpers/business';
 import { clickToUrl, clickUntil, visit } from '../helpers/ui';
@@ -17,9 +18,11 @@ const shot = async (page: Page, name: string) => {
 };
 
 let owner: Actor;
+let other: Actor | undefined;
 
 test.afterAll(async () => {
   await owner?.context.close().catch(() => undefined);
+  await other?.context.close().catch(() => undefined);
 });
 
 async function seedLease(browser: Parameters<typeof ownerProperty>[0], name: string, endOffset: number, send: boolean): Promise<void> {
@@ -43,7 +46,7 @@ async function seedLease(browser: Parameters<typeof ownerProperty>[0], name: str
 
 const rows = (page: Page) => page.locator('tbody tr');
 
-test('案件列表：官方外觀、真實資料；迄日排序找快到期的租約；新增案件；換到還沒換的頁再回來', async ({ browser }) => {
+test('案件列表：官方外觀、真實資料；迄日排序找快到期的租約；新增案件；換到還沒換的頁再回來；切換身分', async ({ browser }) => {
   test.setTimeout(600_000);
   const sfx = uniqueSuffix();
   owner = await startOwner(browser, 'cases');
@@ -131,4 +134,35 @@ test('案件列表：官方外觀、真實資料；迄日排序找快到期的�
   await expect(page).toHaveURL(/\/cases$/);
   await expect(root).toBeVisible();
   await expect(page.getByRole('heading', { name: '案件', level: 1 })).toBeVisible();
+
+  // 切換身分：側欄最上面那一格，和後台外框同一份身分與同一個切換動作（#1392）。
+  // 另一個帳號有自己的屋主組織，又被邀請進這個組織（重新登入時接受邀請），所以有兩種身分
+  other = await startOwner(browser, 'cases-switch');
+  await must(page, '邀請成員', 'POST', '/api/org/members', { data: { email: other.email, role: 'staff' } });
+  await must(other.page, '登出', 'POST', '/api/auth/logout');
+  await signIn(other.page, other.email);
+  const page2 = other.page;
+  await page2.setViewportSize({ width: 1280, height: 800 });
+  await visit(page2, '/cases');
+  const switcher = page2.locator('[data-slot="sidebar-header"]').getByRole('button', { name: /切換身分/ });
+  await expect(switcher).toBeVisible();
+  const before = await switcher.getAttribute('aria-label');
+  await switcher.click();
+  const identityMenu = page2.getByRole('menu');
+  await expect(identityMenu.getByRole('menuitem')).toHaveCount(2);
+  await expect(identityMenu.getByRole('menuitem', { disabled: true })).toHaveCount(1);
+  await shot(page2, 'cases-identity-switch-1280');
+  const target = identityMenu.getByRole('menuitem', { disabled: false });
+  const targetLabel = (await target.innerText()).trim();
+  await target.click();
+  // 切換成功後整頁換到那個身分的落地頁（和後台外框相同），再從選單回到案件
+  await expect(page2).not.toHaveURL(/\/cases$/);
+  await page2.getByRole('link', { name: '案件', exact: true }).first().click();
+  await expect(page2).toHaveURL(/\/cases$/);
+  await expect(page2.locator('[data-official][data-template="list"]')).toBeVisible();
+  // 側欄最上面那一格換成新的身分，選單裡目前的身分也跟著換
+  await expect(switcher).not.toHaveAttribute('aria-label', before ?? '');
+  await switcher.click();
+  await expect(identityMenu.getByRole('menuitem', { disabled: true })).toHaveText(targetLabel);
+  await page2.keyboard.press('Escape');
 });

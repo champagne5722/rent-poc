@@ -15,6 +15,13 @@ vi.mock('next/navigation', async (orig) => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
 }));
 
+// 身分：預設只有一種（沒有切換）；identities.list 換掉時是有兩種身分的帳號
+const identities = vi.hoisted(() => ({ list: null as null | { current: { kind: 'practice' | 'owner'; label: string; orgId: string }; options: { kind: 'practice' | 'owner'; label: string; orgId: string }[] } }));
+vi.mock('@/components/shell/shell-data', async (orig) => ({
+  ...(await orig<typeof import('@/components/shell/shell-data')>()),
+  useIdentities: () => ({ list: identities.list, switching: false, choose: async () => undefined }),
+}));
+
 const html = (props: Parameters<typeof CaseListPage>[0]) => renderToStaticMarkup(createElement(CaseListPage, props));
 
 describe('正式的案件列表', () => {
@@ -69,9 +76,28 @@ describe('正式的案件列表', () => {
     expect(out).toMatch(/<a[^>]*href="\/cases"[^>]*>重新載入<\/a>/);
   });
 
-  it('沒有權限：不顯示任何案件，寫出原因與去處', () => {
+  it('沒有權限：不顯示任何案件，寫出原因與去處（左上角的身分切換，和原型相同）', () => {
     const out = html({ forbidden: true });
-    expect(out).toContain('目前的身分沒有查看案件的權限。');
+    expect(out).toContain('目前的身分沒有查看案件的權限。請從左上角切換身分。');
+    expect(out).not.toContain('我的待辦」，從左上角');
     expect(out).not.toContain('href="/cases/');
+  });
+
+  it('有兩種以上身分：側欄最上面那一格是切換身分的選單，名稱是目前的身分', () => {
+    const practice = { kind: 'practice' as const, label: '甲管理公司', orgId: 'org-1' };
+    identities.list = { current: practice, options: [practice, { kind: 'owner', label: '王小明', orgId: 'org-2' }] };
+    try {
+      const header = html({ rows: CASE_ROWS, canCreate: true }).split('data-slot="sidebar-header"')[1].split('data-slot="sidebar-content"')[0];
+      expect(header).toMatch(/<button[^>]*aria-label="甲管理公司，切換身分"[^>]*data-slot="dropdown-menu-trigger"|<button[^>]*data-slot="dropdown-menu-trigger"[^>]*aria-label="甲管理公司，切換身分"/);
+      expect(header).not.toContain('href="/"');
+    } finally {
+      identities.list = null;
+    }
+  });
+
+  it('只有一種身分：最上面那一格照原型是回首頁的連結，沒有切換', () => {
+    const header = html({ rows: CASE_ROWS, canCreate: true }).split('data-slot="sidebar-header"')[1].split('data-slot="sidebar-content"')[0];
+    expect(header).toContain('href="/"');
+    expect(header).not.toContain('切換身分');
   });
 });
