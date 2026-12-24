@@ -420,13 +420,13 @@ describe('委託代管整條：屋主登錄物件到入住點交證明簽完', (
       rent: 18000,
       deposit: 36000,
       payDay: 5,
-      equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
     };
     const signatureFields: SignatureField[] = [
       { id: 'lease-b', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
       { id: 'lease-a', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
     ];
-    expect((await putContract(req('PUT', { fields, signature_fields: signatureFields, signing_method: 'online' }), ctx(flow.leaseContractId))).status).toBe(200);
+    const saved = await putContract(req('PUT', { fields, signature_fields: signatureFields, signing_method: 'online' }), ctx(flow.leaseContractId));
+    expect({ status: saved.status, body: saved.status === 200 ? null : await saved.text() }).toEqual({ status: 200, body: null });
     await deliverDraft(flow.leaseContractId, DELIVERED_LONG_AGO);
     const { res, check } = await checkThenSend(flow.leaseContractId);
     expect({ status: res.status, sendable: check.sendable, reasons: check.reasons }).toEqual({ status: 200, sendable: true, reasons: [] });
@@ -439,7 +439,11 @@ describe('委託代管整條：屋主登錄物件到入住點交證明簽完', (
     expect({ status: seen.status }).toEqual({ status: 200 });
     const data = (await json(seen)).data;
     expect(data.case).toMatchObject({ id: flow.leaseCaseId, state: 'signing' });
-    expect(data.contracts).toEqual([expect.objectContaining({ id: flow.leaseContractId, status: 'signing' })]);
+    expect(data.contracts).toEqual([expect.objectContaining({ id: flow.leaseContractId, status: 'awaiting_tenant' })]);
+    // 查證（#1431）：屋主看簽署進度只有案件端點的合約整體狀態；逐個簽署人的進度在 GET /api/contracts/[id] 的
+    // signing_progress，但合約屬於業者的組織，屋主讀不到（404）。畫面要逐人進度，後端得另開給屋主的讀取。
+    expect(Object.keys(data.contracts[0]).sort()).toEqual(['createdAt', 'derivedFrom', 'id', 'isCurrent', 'status']);
+    expect((await getContract(req('GET'), ctx(flow.leaseContractId))).status).toBe(404);
 
     asOwner(stranger);
     const strangerView = await getCase(req('GET'), ctx(flow.leaseCaseId));
