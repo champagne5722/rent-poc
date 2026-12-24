@@ -101,7 +101,7 @@ function blockResult(found) {
     reason: first.reason,
     message: [
       `shadcn 指令被擋下（${CHECK_ID}，#1365）：${whys.join('；')}`,
-      '規則：只准專案固定的版本（package.json 的 shadcn），子指令只准 `add <元件>`（不帶 --overwrite、-o、--all、-a）、`info`、`docs`、`search`、`view`、`preset resolve`；`init`、`apply`、`add --overwrite`、`add --all` 會整批蓋掉後台元件與設定，一律不准。',
+      '規則：只准專案固定的版本（package.json 的 shadcn），子指令只准 `add <元件>`（不帶 --overwrite、-o、--all、-a）、`info`、`docs`、`search`（`list`）、`view`、`preset resolve|info|decode|url|open`、`help`、`<子指令> --help`；`init`、`apply`、`add --overwrite`、`add --all` 會整批蓋掉後台元件與設定，一律不准。',
       '可以直接照抄：',
       COPY,
       '使用者在提示寫 `[skip-flow]` 時，得放行這一次指令。',
@@ -222,13 +222,13 @@ const NAMESPACED = /^@[a-z0-9_-]+\/[a-z0-9._/-]+$/i;
  * （index.js 的 add 動作，`on(r)` 回報錯誤 1、3 時先建檔，之後才判斷 dry-run）。
  */
 function addTargetProblem(cwdFlag, ctx) {
-  const base = ctx.cwd;
-  const root = projectRoot(base, ctx.fsx);
+  const start = ctx.cwd;
+  const root = projectRoot(start, ctx.fsx);
   if (!root) return finding('shadcn-not-in-project', '不在專案內執行（往上找不到 package.json）');
-  let dir = base;
+  let dir = start;
   if (cwdFlag && cwdFlag !== true) {
     if (!lit(cwdFlag) || /[~$`]/.test(cwdFlag.t)) return finding('shadcn-cwd', '`-c` 的資料夾含有算不出來的變數');
-    dir = path.resolve(base, cwdFlag.t);
+    dir = path.resolve(start, cwdFlag.t);
   }
   const rel = path.relative(root, dir);
   if (rel.startsWith('..') || path.isAbsolute(rel)) return finding('shadcn-cwd', '`-c` 的資料夾不在專案內');
@@ -291,7 +291,7 @@ const PASS = new Set(['env', 'command', 'exec', 'sudo', 'doas', 'time', 'nohup',
 const FANOUT = new Set(['xargs', 'find', 'parallel', 'watch', 'ssh', 'su', 'docker', 'script', 'unbuffer', 'flock', 'chroot', 'podman']);
 const LAUNCHERS = new Set(['npx', 'pnpx', 'bunx', 'npm', 'pnpm', 'yarn', 'bun']);
 /** 只印、只搜尋、只讀的程式。參數裡的 shadcn 只是文字。 */
-const TEXT_PROGRAMS = new Set(['echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'cat', 'sed', 'awk', 'head', 'tail', 'wc', 'sort', 'uniq', 'ls', 'git', 'gh', 'tee', 'test', '[', '[[', 'true', 'false', 'less', 'jq', 'cut', 'tr', 'diff', 'mkdir', 'rm', 'cp', 'mv', 'touch', 'cd', 'pushd', 'popd', 'open', 'find-text', 'stat', 'file', 'ln', 'chmod', 'basename', 'dirname', 'realpath', 'readlink', 'which', 'type', 'wait', 'sleep', 'export', 'unset', 'local', 'declare', 'readonly', 'set', 'shift', 'return', 'exit', 'read']);
+const TEXT_PROGRAMS = new Set(['echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'cat', 'sed', 'awk', 'head', 'tail', 'wc', 'sort', 'uniq', 'ls', 'git', 'gh', 'tee', 'test', '[', '[[', 'true', 'false', 'less', 'jq', 'cut', 'tr', 'diff', 'mkdir', 'rm', 'cp', 'mv', 'touch', 'cd', 'pushd', 'popd', 'open', 'stat', 'file', 'ln', 'chmod', 'basename', 'dirname', 'realpath', 'readlink', 'which', 'type', 'wait', 'sleep', 'export', 'unset', 'local', 'declare', 'readonly', 'set', 'shift', 'return', 'exit', 'read']);
 
 const SPEC = /^(@[^/@]+\/[^@]+|[^@]+?)(?:@(.*))?$/;
 /** 套件規格（shadcn@4.24.1）。回傳 { name, version }。 */
@@ -340,7 +340,7 @@ function localProblem(ctx, { noInstall = false } = {}) {
   return null;
 }
 
-/** 寫了版本時：必須等於 package.json 固定的版本。固定的版本取自這個目錄的專案，不在專案內時取自 hook 所在的專案。 */
+/** 寫了版本時：必須等於 package.json 固定的版本。固定的版本以 hook 所在的專案為準，讀不到時才用目前資料夾所在的專案。 */
 function specProblem(spec, ctx) {
   const { name, version } = parseSpec(spec);
   if (!isShadcnName(name)) return finding('shadcn-package', `套件 ${name} 不是專案固定的 shadcn`);
@@ -416,16 +416,16 @@ function analyzeScript(text, ctx, depth) {
 }
 
 /** 讓 findOperations 追蹤變數與 cd：只有純指定、cd、export 這類狀態陳述不當成要檢查的操作。 */
+const BLOCK_WORDS = new Set(['then', 'else', 'elif', 'do', '{', '!', 'if', 'while', 'until']);
 const STATE_WORDS = new Set(['cd', 'pushd', 'export', 'local', 'declare', 'readonly', 'unset', 'set', 'read', 'for', 'popd']);
 function classifyStatement(text) {
   const words = shellWords(text).filter((w) => w.parts);
   let i = 0;
-  while (i < words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rawOf(words[i])) || ['then', 'else', 'elif', 'do', '{', '!', 'if', 'while', 'until'].includes(rawOf(words[i])))) i += 1;
+  while (i < words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rawOf(words[i])) || BLOCK_WORDS.has(rawOf(words[i])))) i += 1;
   if (i >= words.length) return null; // 純指定或只有區塊字
   return STATE_WORDS.has(rawOf(words[i])) ? null : 'stmt';
 }
 
-const BLOCK_WORDS = new Set(['then', 'else', 'elif', 'do', '{', '!', 'if', 'while', 'until']);
 
 function analyzeStatement(op, ctx, depth) {
   const here = { ...ctx, cwd: op.cwd };

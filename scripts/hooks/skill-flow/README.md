@@ -531,7 +531,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 **只是文字提到時不處理**：`echo`、`printf`、`grep`、`rg`、`git commit` 訊息、`gh` 留言與 PR 本文、`cat`／`tee` 寫檔的 heredoc、`ls`、`git add` 等。`python3`、`node -e`、`perl -e` 這類不認得的程式，只有在執行的呼叫（`os.system(`、`subprocess.`、`execSync(`、`exec @ARGV` 等）後面 200 字內出現執行 shadcn 的樣子時才擋下；只是改文件、把指令寫進字串的腳本不擋。
 
-**放行方式**與其他檢查相同：只有使用者親自送出的提示含 `[skip-flow]`，才放行下一個被擋下的操作（見「緊急出口」）。擋下的訊息寫出原因、規則與可以照抄的指令。檢查不查網路，每次指令只讀 `package.json`、鎖定檔與 `node_modules/shadcn/package.json`。
+**放行方式**與其他檢查相同：只有使用者親自送出的提示含 `[skip-flow]`，才放行下一個被擋下的操作（見「緊急出口」）。擋下的訊息寫出原因、規則與可以照抄的指令。檢查不查網路。讀的檔：`package.json`、鎖定檔、`node_modules/shadcn/package.json`、`add -c` 的資料夾裡的 `package.json` 與 `components.json`，以及 `bash 檔`、`source 檔` 指到的腳本（只在內容含 `shadcn` 時往下看）。
 
 **已知漏掉的寫法**（不是設計上放行，是程式看不出來）：
 
