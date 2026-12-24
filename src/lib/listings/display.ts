@@ -48,6 +48,8 @@ export const UNLIST_REASON_LABEL: Record<UnlistReason, string> = {
   case_signing: '合約送簽，自動下架',
   property_changed: '物件地址讀不到縣市與鄉鎮市區，自動下架',
   case_ended: '包租或委託租賃結束，自動下架',
+  whole_unit_sublet: '整戶的轉租送簽，分租單位的刊登自動下架',
+  sublet_unit_sublet: '分租單位的轉租送簽，整戶的刊登自動下架',
 };
 
 /** 刊登的下架原因文字。沒有原因（草稿、刊登中）時回 null。 */
@@ -160,4 +162,13 @@ export const LISTING_BLOCKED_MESSAGE = {
   archived: '物件已封存，不能刊登',
   property_not_verified: '物件的所有權通過核對後才能刊登',
   unit_leased: '這個租賃單位有簽署中或生效中的租約，不能刊登',
+} as const;
+
+/**
+ * 同一件包租之下另一邊的轉租送簽或生效時，不能刊登的原因（#1260）。route 回 409 的訊息與畫面共用同一句。
+ * 鍵是 ListingEligibility 的 blockedBy。
+ */
+export const RELATED_SUBLET_BLOCKED_MESSAGE = {
+  whole_unit: '這個物件的整戶有簽署中或生效中的轉租，分租單位不能刊登',
+  sublet_unit: '這個物件的分租單位有簽署中或生效中的轉租，整戶不能刊登',
 } as const;

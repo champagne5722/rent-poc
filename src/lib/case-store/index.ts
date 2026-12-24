@@ -39,11 +39,13 @@ export {
   normalizePartyEmail,
   setCurrentContract,
   caseTermAvailable,
+  caseTermConflict,
   linkBrokeringCase,
   setPrerequisite,
   updateLeaseTerms,
   type CaseContractRow,
   type CaseSummary,
+  type CaseTermConflict,
 } from './repository';
 export { justActivated, onCaseActivated } from './activation';
 export {
@@ -100,3 +102,13 @@ export {
   type EntryProperty,
 } from './property-entry';
 export { openSubleasesOf } from './open-subleases';
+export {
+  CASE_NOT_IN_FORCE_CODE,
+  linkRenewal,
+  lockRenewalSource,
+  openRenewalOf,
+  RENEWAL_EXISTS_CODE,
+  renewalBlock,
+  type RenewalBlock,
+  type RenewalSource,
+} from './renewal';

@@ -166,6 +166,7 @@ describe('系統目錄檢查：每個 app_rw 能執行而且收時間或日期�
     'control.note_demo_write': '稽核本身',
     'control.inbox_insert': 'p_occurred_at 是簽署服務商的事件時間原值（重送時可能很早），在這裡不限制；事件進合約歷程與簽署人時，由 org.contract_events 等的觸發器套用服務商事件的界線',
     'registry.case_term_available': '兩個日期是合約期間（使用者填的租期），不是系統的時間點；函式只讀，回傳期間有沒有重疊',
+    'registry.case_term_conflict': '兩個日期是合約期間（使用者填的租期），不是系統的時間點；函式只讀，回傳期間和哪一種案件衝突（#1260）',
     'registry.create_employment': 'p_started_on 是任職起日，營運事實由使用者申報（任職的事實日），不是系統時間；之後由營運者審核',
     'registry.end_employment': 'p_ended_on 是任職迄日，由使用者申報的營運事實，不是系統時間',
     'registry.decide_co_owner_consent': 'p_period_start、p_period_end 是共有人同意書上寫的授權期間，是文件內容，不是系統時間',
