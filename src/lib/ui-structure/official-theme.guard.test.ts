@@ -13,8 +13,10 @@ const rules = parseCssRules(readRepoFile(OFFICIAL_FILE));
 const own = tokenValues(rules);
 const preset = tokenValues(parseCssRules(readRepoFile(PRESET_FILE)).filter((r) => r.selector === ':root'));
 
-/** 和官方不同的值，只有這兩個：只加深明度，讓對比到 4.5:1（ADR-0119 決議 4）。 */
+/** 和官方不同的值，有三個（ADR-0119 決議 4）。前兩個加深官方預設值（全站的代號），讓文字對比到 4.5:1。 */
 const DARKER = { '--muted-foreground': 'oklch(0.53 0 0)', '--destructive': 'oklch(0.52 0.22 27.325)' };
+/** 第三個是官方沒有的代號：沒有勾選的核取方塊的邊框，只套在核取方塊，不動 --input（#1635）。 */
+const CHECKBOX_BORDER = { '--checkbox-border': 'oklch(0.64 0 0)' };
 
 /** 灰階 oklch(L 0 0) 的相對亮度是 L 的三次方；對比照 WCAG。 */
 const contrast = (a: number, b: number) => (Math.max(a, b) ** 3 + 0.05) / (Math.min(a, b) ** 3 + 0.05);
@@ -25,10 +27,33 @@ describe('官方外框的頁：主題值照官方設定 b27GcrRo', () => {
     for (const rule of rules) for (const selector of rule.selector.split(/,(?![^()]*\))/)) expect(selector.trim().startsWith(OFFICIAL_ROOT), selector).toBe(true);
   });
 
-  it('顏色與圓角等於官方工具產生的值，不同的只有登記的兩個', () => {
+  it('顏色與圓角等於官方工具產生的值，不同的只有登記的三個', () => {
     const names = Object.keys(preset).filter((name) => !name.startsWith('--chart-'));
     expect(names.length).toBeGreaterThan(25);
     expect(Object.fromEntries(names.map((name) => [name, own[name]]))).toEqual({ ...Object.fromEntries(names.map((name) => [name, preset[name]])), ...DARKER });
+    // 官方沒有的顏色代號只有登記的那一個（--state-info-* 與 --official-* 等不是 oklch 值）
+    const extra = Object.keys(own).filter((name) => /^oklch\(/.test(own[name]) && !(name in preset));
+    expect(Object.fromEntries(extra.map((name) => [name, own[name]]))).toEqual(CHECKBOX_BORDER);
+  });
+
+  it('沒有勾選的核取方塊：邊框對白底與淺灰底至少 3:1，官方的值不到；--input 沒有動', () => {
+    const lightness = (value: string) => Number(/^oklch\(([\d.]+) 0 0\)$/.exec(value)?.[1]);
+    const border = lightness(own['--checkbox-border']);
+    for (const surface of ['--background', '--card', '--muted', '--secondary', '--accent', '--sidebar']) {
+      expect(contrast(border, lightness(own[surface])), surface).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(lightness(preset['--input']), lightness(own['--background']))).toBeLessThan(3);
+    expect(own['--input']).toBe(preset['--input']);
+    // 選最淺的整齊數字：再淺 0.01 就不到 3:1
+    expect(contrast(border + 0.01, lightness(own['--muted']))).toBeLessThan(3);
+  });
+
+  it('核取方塊的邊框規則只管沒有勾選、沒有錯誤、沒有鍵盤焦點、沒有停用的方塊，且讀 --checkbox-border', () => {
+    const rule = rules.find((r) => r.selector.includes("[data-slot='checkbox']"));
+    expect(rule?.declarations).toEqual([{ name: 'border-color', value: 'var(--checkbox-border)' }]);
+    const selector = rule?.selector ?? '';
+    expect(selector.startsWith(OFFICIAL_ROOT)).toBe(true);
+    for (const excluded of ["[data-state='unchecked']", ":not([aria-invalid='true'])", ':not(:focus-visible)', ':not(:disabled)']) expect(selector, excluded).toContain(excluded);
   });
 
   it('次要文字在選取列的底色上至少 4.5:1；官方的值不到（所以才加深）', () => {

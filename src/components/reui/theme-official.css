@@ -29,14 +29,19 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  /* 和官方不同的顏色只有兩個，都只加深明度，讓字在選取列的底色上有 4.5:1（可用性基準）。
-     次要文字：官方 0.556，只有 4.34:1。紅字：官方 0.577，疊在淺紅的標籤底上只有 4.05:1 */
+  /* 和官方不同的顏色有三個（ADR-0119 決議 4），都只加深明度（可用性基準）。
+     次要文字：官方 0.556，在選取列的底色上只有 4.34:1，改成 4.5:1。紅字：官方 0.577，疊在淺紅的標籤底上只有 4.05:1，改成 4.5:1。
+     第三個是下面的 --checkbox-border，官方沒有這個代號 */
   --muted-foreground: oklch(0.53 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.52 0.22 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
+  /* 沒有勾選的核取方塊的邊框（#1635）。官方的方塊只有 bg-input/90 的底，對白底 1.23:1，達不到操作元件的 3:1。
+     --input 還給輸入框、下拉選單、文字區用，不能動，所以另設代號，只給下面的核取方塊規則讀。
+     對白底 3.36:1、對 --muted 的淺灰底 3.08:1、對 --sidebar 更高；再淺 0.01 就在 --muted 上只有 2.97:1 */
+  --checkbox-border: oklch(0.64 0 0);
   --ring: oklch(0.708 0 0);
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
@@ -116,4 +121,10 @@
    彈出層掛在 body，所以不限在根容器裡：側欄展開時，官方用 hidden 藏起選單的提示 */
 :root:has([data-official]) [hidden]:where(:not([hidden='until-found'])) {
   display: none !important;
+}
+
+/* 沒有勾選的核取方塊：邊框用 --checkbox-border。勾選、錯誤、鍵盤焦點、停用的樣子照官方元件檔，不在這裡改。
+   官方元件檔不手改（ADR-0119 決議 2），所以在主題層寫。權重比元件的 border-transparent 高 */
+:root:has([data-official]) [data-slot='checkbox'][data-state='unchecked']:not([aria-invalid='true']):not(:focus-visible):not(:disabled) {
+  border-color: var(--checkbox-border);
 }
