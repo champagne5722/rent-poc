@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { authorize } from '@/lib/authorize';
-import { getContract, getContractCaseId, saveDraft } from '@/lib/contracts';
+import { getContract, getContractCaseId, lockCaseDrafts, saveDraft } from '@/lib/contracts';
 import { withSignatory } from '@/lib/contract-types/signatory';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -116,6 +116,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
 
   // 寫入時再鎖合約確認仍是草稿：驗證期間合約可能已被送簽
   return inOrgTx(async (tx) => {
+    await lockCaseDrafts(tx, id);
     const locked = await getContract(tx, id, 'update');
     if (!locked) return contractNotFound();
     if (locked.status !== 'draft') return jsonError(409, NOT_DRAFT);

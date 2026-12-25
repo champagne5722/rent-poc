@@ -79,11 +79,13 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
 };
 
 const PURPOSE = '每一件有標的的案件，在每一個租賃單位上的種類、狀態與期間，含所有組織。只有觸發器寫入';
+const HOLD_PURPOSE = '送簽處理中的案件暫時佔用的期間（#1639），一次送簽在一個租賃單位上一列，含所有組織。只有 org.outbox 的觸發器寫入與刪除';
 const BROKERED_PURPOSE = '居間關係的鏡像：哪一件租賃案件在哪一件委託租賃案件之下。只有觸發器寫入';
 const ASSIGNMENT_PURPOSE = '經紀業者替仲介成交的租約指派的自家經紀人。只有 org.assign_broker 寫入';
 const CONSENT_SCOPE_PURPOSE = '每件包租案件最後簽完的附件二，明細表是不是每一列都是「全部」（#1260）。只有觸發器與 0430 的補資料寫入';
 const registryTables: Record<string, RegistryTableCase> = {
   'registry.case_terms': { purpose: PURPOSE },
+  'registry.case_term_holds': { purpose: HOLD_PURPOSE },
   'registry.master_lease_consent_scopes': { purpose: CONSENT_SCOPE_PURPOSE },
   'registry.brokered_cases': { purpose: BROKERED_PURPOSE },
   'registry.brokering_assignments': { purpose: ASSIGNMENT_PURPOSE },
@@ -95,6 +97,9 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.brokering_assignments': { reason: `${ASSIGNMENT_PURPOSE}。app_rw 沒有任何權限：主辦組織要是能寫，就能把別家的人填進來，再讀那個人的登錄資料` },
   'registry.case_terms': {
     reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts、case_term_available、case_term_conflict、case_term_overlap（#1605）與 caller_master_leases_covering（#1260），函式不回別的組織是誰`,
+  },
+  'registry.case_term_holds': {
+    reason: `${HOLD_PURPOSE}。app_rw 沒有任何權限，比對只經 registry.case_term_overlap 與觸發器，只回重疊的期間與哪一個單位，不回別的組織是誰`,
   },
   'registry.master_lease_consent_scopes': {
     reason: `${CONSENT_SCOPE_PURPOSE}。app_rw 沒有任何權限，只由 registry.master_lease_covers_unit（不開放給 app_rw）讀，經 case_prerequisites、unit_case_facts 與 caller_master_leases_covering 只回判斷的結果`,

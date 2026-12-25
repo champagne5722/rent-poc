@@ -26,7 +26,7 @@
 
 ## 簽署模組的擴充點
 
-- `signing.send(subject, document, signers, { alsoInTx?, verifyInTx?, context? })`：`context` 原樣交給訂閱者 `onSent(tx, subject, { signers, context })`。合約的 `context` 是 `ContractSendContext`，由 `prepareContractSend` 的 `sendContext` 提供。`verifyInTx` 在建立任務之前與寫回結果之前各呼叫一次，確認要簽的文件和現在的業務資料相同，不同時丟 `SigningRefusal`（#1589）。
+- `signing.send(subject, document, signers, { alsoInTx?, verifyInTx?, context? })`：`context` 原樣交給訂閱者 `onSent(tx, subject, { signers, context })`。合約的 `context` 是 `ContractSendContext`，由 `prepareContractSend` 的 `sendContext` 提供。`verifyInTx` 在建立任務之前與寫回結果之前各呼叫一次，確認要簽的文件和現在的業務資料相同，不同時丟 `SigningRefusal`（#1589）。合約用 `compareDraftContent`：先依編號鎖住案件的全部草稿，再比對（#1639）。
 - `SigningSubscriber.prepareOutcome?(subject, event, eventAt, read)`：簽署事件進交易之前呼叫，沒有 `tx`。`read(fn)` 開一個短的唯讀組織交易，查完就提交。外部來源（登錄資料）在 `read` 之外查。回傳值放進 `onOutcome` 的 `outcomeContext.prepared`。丟例外時模組記 log 並當作沒有準備。
 - `SigningSubscriber.onOutcome(tx, subject, outcome, { eventAt, prepared })`：`eventAt` 是事件時間，服務商沒提供時用模組的現在時間。判定一律用 `eventAt`。
 

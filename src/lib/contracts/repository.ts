@@ -122,6 +122,22 @@ export async function getContract(tx: OrgTx, id: string, lock?: 'update' | 'shar
   return rows[0] ? toContract(rows[0]) : null;
 }
 
+/**
+ * 鎖住這份合約，和同一件案件的全部草稿。之後要改或比對簽章的席位時，在讀寫任何一份之前呼叫（#1639）。
+ * 席位是案件的，寫席位的觸發器會鎖住案件的全部草稿（0521）。先鎖自己的合約再寫席位時，同一件案件的兩份草稿會互等。
+ * 依編號排序，和觸發器的順序相同。一開始就用 FOR UPDATE：先用較弱的鎖再升級，兩邊也會互等。
+ * 鎖的順序是合約、案件，和 #1268（case-store/contract-subscription.ts）相同。
+ */
+export async function lockCaseDrafts(tx: OrgTx, contractId: string): Promise<void> {
+  await tx.query(
+    `SELECT 1 FROM org.contracts c
+      WHERE c.org_id = current_setting('app.org_id', true)
+        AND (c.id = $1 OR (c.status = 'draft' AND c.case_id = (SELECT x.case_id FROM org.contracts x WHERE x.id = $1 AND x.org_id = current_setting('app.org_id', true))))
+      ORDER BY c.id FOR UPDATE OF c`,
+    [contractId],
+  );
+}
+
 // --- 合約歷程（ADR-0007）---
 
 export interface ContractEventInput {

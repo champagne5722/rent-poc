@@ -1,5 +1,6 @@
 // 委託人填資料表單的文字（MIL-212 畫面段乙）。純常數與純函式，畫面與測試共用。
 // 稱謂用「委託人」，不印「甲方」。文字不含任何地址或電話的值。
+import { CONTRACT_SENDING_CODE } from '../contract-sending';
 import { MANDATOR_CONTACT_MESSAGES, type MandatorContactKey } from '../mandator-contact-rules';
 import { MANDATOR_NOTICE_MESSAGES } from '../mandator-notice-choice';
 
@@ -20,6 +21,8 @@ export const MANDATOR_CONTACT_TEXT = {
   loadFailed: '目前無法讀取委託人資料，請稍後重新整理頁面。',
   saveFailed: '儲存失敗，輸入的資料還在，請稍後再試。',
   notDraft: '合約已送出簽署，這三項資料不能再修改。',
+  /** 送簽處理中（#1639）。委託人不能刪除合約，所以不用後端給業者的那一句。 */
+  sending: '這份合約正在送簽，暫時不能修改，請稍後重新整理再試',
 } as const;
 
 export const MANDATOR_CONTACT_FIELD_LABELS: Record<MandatorContactKey, string> = {
@@ -40,6 +43,7 @@ const KNOWN_VALIDATION_MESSAGES: ReadonlySet<string> = new Set(Object.values(MAN
 /** 存檔失敗的固定文字。400 只採用規則檔的四句訊息，其他伺服器訊息一律不顯示。 */
 export function mandatorContactSaveErrorText(status: number, code: string | null, serverMessage?: string | null): string {
   if (status === 409 && code === 'not_draft') return MANDATOR_CONTACT_TEXT.notDraft;
+  if (status === 409 && code === CONTRACT_SENDING_CODE) return MANDATOR_CONTACT_TEXT.sending;
   // 電子通知的選擇（#1321）
   if (status === 409 && code === 'notice_stale') return MANDATOR_NOTICE_MESSAGES.stale;
   if (status === 400 && code === 'notice_choice_required') return MANDATOR_NOTICE_MESSAGES.required;

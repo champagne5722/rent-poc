@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { contractSendingResponse } from '@/lib/contract-sending';
 import { MANDATOR_CONTACT_TEXT, mandatorContactSaveErrorText } from '@/lib/labels/mandator-contact-labels';
 import { MANDATOR_CONTACT_MESSAGES } from '@/lib/mandator-contact-rules';
 import { MANDATOR_NOTICE_MESSAGES, MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
@@ -61,6 +62,13 @@ describe('API 呼叫', () => {
     mockFetch(409, { error: '合約已送出，不能再修改', code: 'not_draft' });
     const result = await putMandatorContact(CASE_ID, { ...VIEW.contact });
     expect(result).toEqual({ ok: false, status: 409, code: 'not_draft', message: MANDATOR_CONTACT_TEXT.notDraft });
+  });
+
+  it('存檔：送簽處理中（409 contract_sending）說明正在送簽，不說儲存失敗（#1639）', async () => {
+    const refused = contractSendingResponse();
+    mockFetch(refused.status, await refused.json());
+    const result = await putMandatorContact(CASE_ID, { ...VIEW.contact });
+    expect(result).toEqual({ ok: false, status: 409, code: 'contract_sending', message: '這份合約正在送簽，暫時不能修改，請稍後重新整理再試' });
   });
 
   it('存檔：400 只採用規則檔的訊息', async () => {

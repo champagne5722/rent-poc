@@ -98,6 +98,26 @@ import { GET as listCases } from './route';
 // 步驟之間共用狀態，所以同一個 describe 依序執行；前一步失敗時後面的步驟跟著失敗，第一個失敗的就是走不通的那一步。
 
 vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext }));
+/** 服務商建立任務的期間執行一次，那時送簽正在處理中（#1639）。丟出例外就是服務商拒絕。 */
+const provider = vi.hoisted(() => ({ duringCreate: null as null | (() => Promise<void>) }));
+vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/signing-module/mock-adapter')>();
+  return {
+    ...real,
+    createMockProvider: (...args: Parameters<typeof real.createMockProvider>) => {
+      const made = real.createMockProvider(...args);
+      return {
+        ...made,
+        createTask: async (input: Parameters<typeof made.createTask>[0]) => {
+          const hook = provider.duringCreate;
+          provider.duringCreate = null;
+          await hook?.();
+          return made.createTask(input);
+        },
+      };
+    },
+  };
+});
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
   const fsMod = await import('node:fs');
@@ -1132,8 +1152,18 @@ describe('整戶與分租單位的轉租期間重疊，送簽前擋下（#1260�
 
     // 接在隔天的整戶能送簽，之後換成整戶佔著，分租單位擋下
     const whole = term(366, 700);
-    await sendOk((await subleaseDraft(w, undefined, whole)).contractId);
+    // 整戶還在送簽處理中時就擋下，說明和送簽成立之後相同（#1639）
     const late = term(600, 900);
-    await expectOverlap(w, (await subleaseDraft(r301, undefined, late)).contractId, `這個物件的整戶在 ${late.startDate} 到 ${whole.endDate} 已經有轉租，期間不得重疊`, 'whole_unit');
+    const lateDraft = (await subleaseDraft(r301, undefined, late)).contractId;
+    const wholeTaken = `這個物件的整戶在 ${late.startDate} 到 ${whole.endDate} 已經有轉租，期間不得重疊`;
+    const wholeDraft = (await subleaseDraft(w, undefined, whole)).contractId;
+    let blockedWhileSending = false;
+    provider.duringCreate = async () => {
+      await expectOverlap(w, lateDraft, wholeTaken, 'whole_unit');
+      blockedWhileSending = true;
+    };
+    await sendOk(wholeDraft);
+    expect(blockedWhileSending).toBe(true);
+    await expectOverlap(w, lateDraft, wholeTaken, 'whole_unit');
   }, 180_000);
 });

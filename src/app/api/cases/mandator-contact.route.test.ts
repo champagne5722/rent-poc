@@ -2,8 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { getContract } from '@/lib/contracts';
-import { loadSendFacts } from '@/lib/contracts/send-check';
-import { assertContentUnchanged, contentKey } from '@/lib/contracts/send-content';
+import { compareDraftContent, readContentKey } from '@/lib/contracts/send-content';
 import { MANDATE_SCOPES } from '@/lib/mandate-schedule';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { roster, row } from '@/lib/ownership/outcome-cases';
@@ -414,11 +413,8 @@ describe('業者送簽處理中', () => {
   it('產生 PDF 之後改了委託標的清單或委託人的聯絡資料：和印出去的內容比對不同', async () => {
     const { mine } = await setupBoth();
     const printedNow = () =>
-      inPractice(async (tx) => {
-        const facts = await loadSendFacts(tx, (await getContract(tx, mine.contractId))!);
-        return contentKey({ contract: facts.previewContract!, caseId: facts.caseId, mandateItems: facts.mandateItems, assignments: facts.inputs.assignments });
-      });
-    const verify = (printed: string) => inPractice((tx) => assertContentUnchanged(tx, mine.contractId, printed));
+      inPractice(async (tx) => readContentKey(tx, (await getContract(tx, mine.contractId))!));
+    const verify = (printed: string) => inPractice((tx) => compareDraftContent(tx, mine.contractId, printed));
 
     const first = await printedNow();
     await verify(first);
