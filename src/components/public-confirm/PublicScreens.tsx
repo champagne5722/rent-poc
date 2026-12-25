@@ -1,5 +1,6 @@
 import { Alert, Button, Flex, Skeleton, Typography } from 'antd';
 import { PRODUCT_NAME } from '@/components/auth/product-name';
+import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
 import styles from './PublicScreens.module.css';
 
 // 公開確認頁共用的外殼與固定畫面（紙本簽署 MIL-250、代辦申請 MIL-258）。只畫畫面，不呼叫 API，也不持有狀態。
@@ -29,7 +30,7 @@ export function PublicFrame({ children }: { children: React.ReactNode }) {
 export function InvalidScreen({ message }: { message: string }) {
   return (
     <PublicFrame>
-      <h1 className="type-page-title">連結無法使用</h1>
+      <h1 className="type-page-title">{FRAME_TEXT.invalidTitle}</h1>
       <Alert type="warning" showIcon title={message} />
     </PublicFrame>
   );
@@ -38,11 +39,11 @@ export function InvalidScreen({ message }: { message: string }) {
 export function FailedScreen({ onReload }: { onReload: () => void }) {
   return (
     <PublicFrame>
-      <h1 className="type-page-title">暫時無法開啟</h1>
-      <Alert type="error" showIcon title="頁面載入失敗，請稍後再試。" />
+      <h1 className="type-page-title">{FRAME_TEXT.failedTitle}</h1>
+      <Alert type="error" showIcon title={FRAME_TEXT.failedMessage} />
       <Flex>
         <Button size="large" className={styles.touchTarget} onClick={onReload}>
-          重新整理頁面
+          {FRAME_TEXT.reload}
         </Button>
       </Flex>
     </PublicFrame>
@@ -52,7 +53,7 @@ export function FailedScreen({ onReload }: { onReload: () => void }) {
 export function LoadingScreen() {
   return (
     <PublicFrame>
-      <div role="progressbar" aria-label="正在載入頁面" aria-busy="true">
+      <div role="progressbar" aria-label={FRAME_TEXT.loadingLabel} aria-busy="true">
         <Skeleton active />
       </div>
     </PublicFrame>
@@ -67,7 +68,7 @@ export function DoneScreen({ title }: { title: string }) {
           <h1 className="type-page-title" tabIndex={-1} ref={focusOnMount}>
             {title}
           </h1>
-          <Typography.Paragraph>你可以關閉這個頁面。</Typography.Paragraph>
+          <Typography.Paragraph>{FRAME_TEXT.doneHint}</Typography.Paragraph>
         </Flex>
       </div>
     </PublicFrame>

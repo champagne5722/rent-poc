@@ -11,6 +11,7 @@ import DesignSystemComponent from '@/components/design-system-settings/DesignSys
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
 import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPrototype';
+import PaperConfirmPrototype from '@/components/design-system-settings/PaperConfirmPrototype';
 import SignatureEditorPrototype from '@/components/design-system-settings/SignatureEditorPrototype';
 import PendingPrototype from '@/components/design-system-settings/PendingPrototype';
 import PropertiesPrototype from '@/components/design-system-settings/PropertiesPrototype';
@@ -34,6 +35,10 @@ import { PROPERTY_TYPES } from '@/lib/types';
 import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prototype-property-new';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
 import { SIGNATURE_EDITOR_SITUATIONS } from '@/lib/design-system/prototype-signature-editor';
+import { PAPER_CONFIRM_SITUATIONS, PAPER_CONFIRM_USER_DATA } from '@/lib/design-system/prototype-paper-confirm';
+import { CONFIRM_BUTTON_LABEL, CONFIRM_TEXT, DECLINE_BUTTON_LABEL, DONE_TITLES, gateHint, reasonLabel, reviewPrompt } from '@/lib/paper-signing/screen-texts';
+import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
+import { PAPER_NOTICE_STALE_MESSAGE, PAPER_PROCESSING_FAILED_MESSAGE } from '@/lib/paper-signing/texts';
 import { OWNER_VIEW_PHASES, OWNER_VIEW_SITUATIONS, OWNER_VIEW_WAYS, ownerViewHref, ownerViewParams, ownerViewPrototype, type OwnerViewParams } from '@/lib/design-system/prototype-owner-view';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
@@ -388,12 +393,36 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     ...SIGNATURE_EDITOR_SITUATIONS.map(({ id }) => ({ name: `簽名框編輯器（${id}）`, html: html(createElement(SignatureEditorPrototype, { state: id })), userData: [] as string[] })),
     { name: '簽名框編輯器 不是平台營運者', html: html(createElement(SignatureEditorPrototype, { forbidden: true })), userData: [] },
   ],
+  // 紙本簽署確認頁（#1537）：八種狀況各一頁。公司、姓名、地址與文件名稱是假資料，不算用詞。
+  // 再確認一次、送出後、送出失敗與內容已更新在互動之後才出現，靜態畫面看不到，放 extra 照樣檢查
+  '/settings/design-system/prototypes/paper-confirm': () => [
+    ...PAPER_CONFIRM_SITUATIONS.map(({ id }) => ({ name: `紙本簽署確認頁（${id}）`, html: html(createElement(PaperConfirmPrototype, { state: id })), userData: PAPER_CONFIRM_USER_DATA, extra: PAPER_CONFIRM_EXTRA })),
+    { name: '紙本簽署確認頁 不是平台營運者', html: html(createElement(PaperConfirmPrototype, { forbidden: true })), userData: [] },
+  ],
   // 還沒做原型的頁：原型裡連得到的每一種
   '/settings/design-system/prototypes/[...path]': () =>
     [['registrations', 'prototype-registration'], ['properties'], ['properties', 'asset-6'], ['requests'], ['practice'], ['unknown']].map((path) => ({ name: `暫用頁（${path.join('/')}）`, html: html(createElement(PendingPrototype, { path })), userData: [] as string[] })).concat([
       { name: '暫用頁 不是平台營運者', html: html(createElement(PendingPrototype, { path: ['practice'], forbidden: true })), userData: [] },
     ]),
 };
+
+/** 紙本簽署確認頁在互動之後才出現的字：再確認一次（確認與否認）、送出後、送出失敗、內容已更新、載入失敗與連結無法使用。 */
+const PAPER_CONFIRM_EXTRA = [
+  CONFIRM_TEXT.reviewTitle,
+  CONFIRM_TEXT.submitConfirm,
+  CONFIRM_TEXT.submitDecline,
+  CONFIRM_TEXT.back,
+  reviewPrompt('confirmed'),
+  reviewPrompt('declined'),
+  reasonLabel(),
+  gateHint(),
+  CONFIRM_BUTTON_LABEL,
+  DECLINE_BUTTON_LABEL,
+  ...Object.values(DONE_TITLES),
+  ...Object.values(FRAME_TEXT),
+  PAPER_NOTICE_STALE_MESSAGE,
+  PAPER_PROCESSING_FAILED_MESSAGE,
+];
 
 /** 登錄物件原型的假資料：填好的表單（送出中、送出失敗）。 */
 // 選單裡的段小段名稱是段碼表的真實資料（代號與名稱），選到的那一個也不算用詞
@@ -498,6 +527,8 @@ const COPY_SOURCES: Record<string, string[]> = {
   '/desk': ['src/lib/practice-entities/display.ts'],
   '/desk/co-owner-consents/[id]': ['src/lib/co-owner-consent/desk-view.ts', 'src/lib/co-owner-consent/review.ts'],
   '/sublease-consent/[code]': ['src/components/sublease-consent-link/ConsentLinkScreen.tsx', 'src/lib/sublease-consent-delivery/texts.ts'],
+  // 紙本簽署確認頁（#1537）：畫面元件與外殼的原始碼
+  '/settings/design-system/prototypes/paper-confirm': ['src/components/paper-confirm/OfficialConfirmScreen.tsx', 'src/components/paper-confirm/PrototypeFlow.tsx', 'src/components/public-confirm/OfficialScreens.tsx'],
 };
 
 /** 展示站的資料檔：畫面上的字寫在這些檔，來源就是它們（CopyPage 的 derivedFrom）。掃禁用詞時也掃它們。 */
@@ -517,6 +548,9 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/prototype-form-situations.ts',
   'src/lib/design-system/prototype-pending.ts',
   'src/lib/design-system/prototype-signature-editor.ts',
+  'src/lib/design-system/prototype-paper-confirm.ts',
+  // 公開連結頁三頁共用的外殼文字（#1537）
+  'src/lib/public-confirm/frame-texts.ts',
   // 簽名框編輯器（#1536）：合約編輯頁用的同一個元件，字寫在元件檔
   'src/components/signature-editor/SignatureEditor.tsx',
   'src/components/signature-editor/EditorPages.tsx',
@@ -532,6 +566,10 @@ const SHOWCASE_DATA = [
 /** 畫面上的字來自這些檔，但它們是全站共用的，不掃禁用詞（狀態名稱與選單名稱的改動是各自的票）：寫在這裡的字有來源，檢查仍然套用在畫面上。 */
 // 案件詳情原型（#1353）的字取自正式系統：下一步（和正式頁同一份規則）、案件成員的關係名稱、頁籤、放棄案件與送簽的文字、文件項目的名稱與下一步、期限的依據
 const SHOWCASE_SOURCE_ONLY = [
+  // 紙本簽署確認頁的個資告知、確認文字與 API 訊息取自系統現有的來源（#1537）。字句由法律文件與 API 決定，不在這裡改
+  'src/lib/paper-signing/texts.ts',
+  // 現行確認頁的固定文字，一字不改搬來（#1537）。現行頁用「契約」，詞彙表的 _Avoid_ 欄列了它；改用詞不在 #1537 範圍，這裡不掃禁用詞
+  'src/lib/paper-signing/screen-texts.ts',
   'src/lib/status-presentation.ts',
   'src/lib/types.ts',
   'src/lib/nav/labels.ts',

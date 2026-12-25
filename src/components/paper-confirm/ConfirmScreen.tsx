@@ -1,6 +1,22 @@
 import { Alert, Button, Checkbox, Descriptions, Flex, Input, Typography } from 'antd';
 import { DoneScreen, FailedScreen, focusOnMount, InvalidScreen, LoadingScreen, PublicFrame as Frame } from '@/components/public-confirm/PublicScreens';
-import { scanPath, type Answer, type ConfirmationView } from './api';
+import {
+  ACKNOWLEDGE_LABEL,
+  CONFIRM_BUTTON_LABEL,
+  CONFIRM_TEXT,
+  DECLINE_BUTTON_LABEL,
+  DONE_TITLES,
+  formatSignedOn,
+  gateHint,
+  REASON_MAX_LENGTH,
+  reasonLabel,
+  reviewPrompt,
+  SCAN_UNAVAILABLE_HINT,
+  seatLine,
+} from '@/lib/paper-signing/screen-texts';
+import { FRAME_TEXT } from '@/lib/public-confirm/frame-texts';
+import { scanPath, type ConfirmationView } from './api';
+import type { AnswerError, Review, ScreenHandlers, ScreenState } from './screen-types';
 import styles from './ConfirmScreen.module.css';
 
 // 紙本簽署的公開確認頁畫面（MIL-250 畫面段乙，spec MIL-207，ADR-0032）。
@@ -10,47 +26,9 @@ import styles from './ConfirmScreen.module.css';
 // 不顯示：物件是否在平台、合約或物件的編號、別的對方的資料、連結的期限。這些資料 API 本來就不回。
 // 用詞：用「確認」，不用「電子簽署」，不宣稱確認有電子簽章的效力（ADR-0032 決議 3）。
 
-export const ACKNOWLEDGE_LABEL = '我已閱讀個人資料告知';
-export const CONFIRM_BUTTON_LABEL = '這是我簽的契約';
-export const DECLINE_BUTTON_LABEL = '我沒有簽這份契約';
-export const SCAN_UNAVAILABLE_HINT = '掃描檔打不開時，請向業者索取新的連結。';
-export const REASON_MAX_LENGTH = 200;
-export const DONE_TITLES: Record<Answer, string> = { confirmed: '已記錄你的確認', declined: '已記錄你的否認' };
-
-export type AnswerError = { kind: 'stale' | 'retry'; message: string };
-
-/** 對方按了其中一個按鈕之後的「再確認一次」步驟。 */
-export interface Review {
-  answer: Answer;
-  reason: string;
-  submitting: boolean;
-  error: AnswerError | null;
-}
-
-export type ScreenState =
-  | { phase: 'loading' }
-  | { phase: 'invalid'; message: string }
-  | { phase: 'failed' }
-  | { phase: 'ready'; view: ConfirmationView; acknowledged: boolean; review: Review | null }
-  | { phase: 'done'; outcome: Answer };
-
-export interface ScreenHandlers {
-  onAcknowledge: (checked: boolean) => void;
-  onStart: (answer: Answer) => void;
-  onReason: (reason: string) => void;
-  onBack: () => void;
-  onSubmit: () => void;
-  onReload: () => void;
-}
-
-const SIGNED_ON = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** 簽署日。YYYY-MM-DD 寫成「2026 年 11 月 1 日」，格式不符時照原文。 */
-export function formatSignedOn(value: string): string {
-  const match = SIGNED_ON.exec(value);
-  if (!match) return value;
-  return `${match[1]} 年 ${Number(match[2])} 月 ${Number(match[3])} 日`;
-}
+// 文字與格式在 src/lib/paper-signing/screen-texts.ts，型別在 screen-types.ts：官方元件的畫面（OfficialConfirmScreen，#1537）用同一份。
+export { ACKNOWLEDGE_LABEL, CONFIRM_BUTTON_LABEL, DECLINE_BUTTON_LABEL, DONE_TITLES, formatSignedOn, REASON_MAX_LENGTH, SCAN_UNAVAILABLE_HINT };
+export type { AnswerError, Review, ScreenHandlers, ScreenState };
 
 function ContractSummary({ view }: { view: ConfirmationView }) {
   const address = view.property_address.trim();
@@ -60,11 +38,11 @@ function ContractSummary({ view }: { view: ConfirmationView }) {
       size="small"
       column={1}
       items={[
-        { key: 'practice', label: '業者', children: view.practice_name },
+        { key: 'practice', label: CONFIRM_TEXT.practiceLabel, children: view.practice_name },
         { key: 'a', label: view.party_a.title, children: view.party_a.name },
         { key: 'b', label: view.party_b.title, children: view.party_b.name },
-        ...(address === '' ? [] : [{ key: 'address', label: '租賃標的地址', children: address }]),
-        { key: 'signed', label: '簽署日', children: formatSignedOn(view.signed_on) },
+        ...(address === '' ? [] : [{ key: 'address', label: CONFIRM_TEXT.addressLabel, children: address }]),
+        { key: 'signed', label: CONFIRM_TEXT.signedOnLabel, children: formatSignedOn(view.signed_on) },
       ]}
     />
   );
@@ -79,7 +57,7 @@ function AnswerErrorAlert({ error, onReload }: { error: AnswerError; onReload: (
       action={
         error.kind === 'stale' ? (
           <Button size="small" onClick={onReload}>
-            重新整理頁面
+            {FRAME_TEXT.reload}
           </Button>
         ) : undefined
       }
@@ -89,21 +67,20 @@ function AnswerErrorAlert({ error, onReload }: { error: AnswerError; onReload: (
 
 function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; review: Review; handlers: ScreenHandlers }) {
   const confirming = review.answer === 'confirmed';
-  const choice = confirming ? CONFIRM_BUTTON_LABEL : DECLINE_BUTTON_LABEL;
   return (
     <Flex vertical gap="middle">
       <h2 className="type-section-title" tabIndex={-1} ref={focusOnMount}>
-        再確認一次
+        {CONFIRM_TEXT.reviewTitle}
       </h2>
       <Typography.Paragraph>
-        你要記錄「{choice}」嗎？送出後不能更改。
+        {reviewPrompt(review.answer)}
       </Typography.Paragraph>
       {confirming ? (
         <Typography.Paragraph className={styles.statement}>{view.statement.text}</Typography.Paragraph>
       ) : (
         <div>
           <label htmlFor="paper-confirm-reason" className={styles.fieldLabel}>
-            原因（選填，{REASON_MAX_LENGTH} 字以內）
+            {reasonLabel()}
           </label>
           <Input.TextArea
             id="paper-confirm-reason"
@@ -127,10 +104,10 @@ function ReviewPanel({ view, review, handlers }: { view: ConfirmationView; revie
           loading={review.submitting}
           onClick={handlers.onSubmit}
         >
-          {confirming ? '送出確認' : '送出否認'}
+          {confirming ? CONFIRM_TEXT.submitConfirm : CONFIRM_TEXT.submitDecline}
         </Button>
         <Button size="large" block className={styles.touchTarget} disabled={review.submitting} onClick={handlers.onBack}>
-          回上一步
+          {CONFIRM_TEXT.back}
         </Button>
       </Flex>
     </Flex>
@@ -148,7 +125,7 @@ function ChoicePanel({
 }) {
   return (
     <Flex vertical gap="middle">
-      <h2 className="type-section-title">你的確認</h2>
+      <h2 className="type-section-title">{CONFIRM_TEXT.choiceTitle}</h2>
       <Typography.Paragraph className={styles.statement}>{view.statement.text}</Typography.Paragraph>
       <Flex vertical gap="small">
         <Button
@@ -175,7 +152,7 @@ function ChoicePanel({
       </Flex>
       {!acknowledged && (
         <Typography.Text id="paper-confirm-gate-hint" type="secondary" className="type-caption">
-          勾選「{ACKNOWLEDGE_LABEL}」後，才能按下按鈕。
+          {gateHint()}
         </Typography.Text>
       )}
     </Flex>
@@ -199,15 +176,15 @@ function ReadyScreen({
     <Frame>
       <Flex vertical gap="small">
         <h1 className="type-page-title">{view.document_name}</h1>
-        <Typography.Paragraph>請讀完下面的內容，再確認這份契約是不是你簽的。</Typography.Paragraph>
+        <Typography.Paragraph>{CONFIRM_TEXT.intro}</Typography.Paragraph>
       </Flex>
       <ContractSummary view={view} />
-      <Typography.Paragraph strong>你是這份契約的{view.seat_title}。</Typography.Paragraph>
+      <Typography.Paragraph strong>{seatLine(view.seat_title)}</Typography.Paragraph>
 
       <section aria-labelledby="paper-confirm-notice-title">
         <Flex vertical gap="small">
           <h2 id="paper-confirm-notice-title" className="type-section-title">
-            個人資料告知
+            {CONFIRM_TEXT.noticeTitle}
           </h2>
           <div className={styles.notice}>
             {view.notice.paragraphs.map((paragraph, index) => (
@@ -227,10 +204,10 @@ function ReadyScreen({
       <section aria-labelledby="paper-confirm-scan-title">
         <Flex vertical gap="small">
           <h2 id="paper-confirm-scan-title" className="type-section-title">
-            契約掃描檔
+            {CONFIRM_TEXT.scanTitle}
           </h2>
           <a href={scanPath(code)} target="_blank" rel="noopener noreferrer" className={styles.scanLink}>
-            開啟契約掃描檔（新分頁）
+            {CONFIRM_TEXT.scanLink}
           </a>
           <Typography.Text type="secondary" className="type-caption">
             {SCAN_UNAVAILABLE_HINT}
@@ -238,7 +215,7 @@ function ReadyScreen({
         </Flex>
       </section>
 
-      <section aria-label="確認">
+      <section aria-label={CONFIRM_TEXT.sectionLabel}>
         {review ? (
           <ReviewPanel view={view} review={review} handlers={handlers} />
         ) : (

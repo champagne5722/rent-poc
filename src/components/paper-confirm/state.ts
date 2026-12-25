@@ -1,5 +1,5 @@
 import type { Answer, AnswerResult, PageLoad } from './api';
-import type { ScreenState } from './ConfirmScreen';
+import type { ScreenState } from './screen-types';
 
 // 確認頁的狀態轉移（MIL-250 畫面段乙）。純函式，不碰網路與畫面，測試直接呼叫。
 // 規則：

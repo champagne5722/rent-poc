@@ -7,7 +7,7 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { Contract, ContractFields } from '../types';
 import { createContract, getContract } from './index';
-import { withCorrectedTenantEmail } from './tenant-email';
+import { fieldsForCopy, withCorrectedTenantEmail } from './tenant-email';
 
 // 草稿的乙方帶入更正後的 email（#1268）。呼叫端只給合約，案件由函式自己查。
 // 各入口（存檔、記錄交付日、預覽、讀取、送簽）的行為在 src/app/api/cases/case-tenant-switch.route.test.ts。
@@ -54,6 +54,45 @@ describe('withCorrectedTenantEmail', () => {
       expect(await withCorrectedTenantEmail(tx, sent)).toBe(sent);
       const loose = await draftOf(tx, null);
       expect(await withCorrectedTenantEmail(tx, loose)).toBe(loose);
+    });
+  });
+});
+
+// Email 空白的草稿記著原本的 Email（partyBEmail，#1337）：更正跟著換；複製與續約不帶。
+describe('partyBEmail（承租人 Email 空白期間記下的原本 Email）', () => {
+  const blankWith = (draft: Contract, partyBEmail: string): Contract =>
+    ({ ...draft, fields: { ...draft.fields, tenantEmail: '', partyBEmail, partyB: { phone: '0922000222' } } }) as Contract;
+
+  it('草稿 Email 空白：記著的 Email 跟著案件更正換成更正後的，Email 仍是空白，聯絡資料不動', async () => {
+    const caseId = await correctedCase();
+    await inA(async (tx) => {
+      const blank = blankWith(await draftOf(tx, caseId), 'before@example.com');
+      const corrected = await withCorrectedTenantEmail(tx, blank);
+      expect(corrected.fields).toMatchObject({ tenantEmail: '', partyBEmail: 'after@example.com', partyB: { phone: '0922000222' } });
+    });
+  });
+
+  it('記著的 Email 沒被更正過：回傳原本的那一份', async () => {
+    const caseId = await correctedCase();
+    await inA(async (tx) => {
+      const blank = blankWith(await draftOf(tx, caseId), 'someone-else@example.com');
+      expect(await withCorrectedTenantEmail(tx, blank)).toBe(blank);
+    });
+  });
+
+  it('複製：來源就算帶著殘值（沒有案件、承租人沒換、換成現在的承租人三條路徑），新草稿都沒有 partyBEmail', async () => {
+    const caseId = await correctedCase();
+    await inA(async (tx) => {
+      const draft = await draftOf(tx, caseId);
+      const sameLessee = { ...draft, status: 'voided', fields: { ...draft.fields, tenantEmail: 'after@example.com', partyBEmail: 'old@example.com' } } as Contract;
+      expect(await fieldsForCopy(tx, caseId, sameLessee)).not.toHaveProperty('partyBEmail');
+      const otherLessee = { ...draft, status: 'voided', fields: { ...draft.fields, tenantEmail: 'gone@example.com', partyBEmail: 'old@example.com', partyB: { phone: '1' } } } as Contract;
+      const copied = await fieldsForCopy(tx, caseId, otherLessee);
+      expect(copied).not.toHaveProperty('partyBEmail');
+      expect(copied).toMatchObject({ tenantEmail: 'after@example.com' });
+      expect((copied as { partyB?: unknown }).partyB).toBeUndefined();
+      // 沒有案件：原樣沿用，暫存記錄一樣不帶
+      expect(await fieldsForCopy(tx, null, sameLessee)).not.toHaveProperty('partyBEmail');
     });
   });
 });

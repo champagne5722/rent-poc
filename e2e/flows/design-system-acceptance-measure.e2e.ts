@@ -52,7 +52,7 @@ test('驗收清單的每一頁量測都沒有問題，最後一步「切回 Line
   const officialExpected = loadOfficialExpected();
   const failures: string[] = [];
   for (const spec of PAGES) {
-    await visitPage(page, spec, { expected: spec.official ? officialExpected : expected }).catch((error: Error) => void failures.push(`${spec.label}：${error.message}`));
+    await visitPage(page, spec, { expected: spec.official || spec.standalone ? officialExpected : expected }).catch((error: Error) => void failures.push(`${spec.label}：${error.message}`));
   }
   // 最後一步：官方外框的頁沒有尺寸切換，要回總覽再按。部署後驗收在這一步失敗過（error-log 2026-12-24）
   await switchBackToLinear(page).catch((error: Error) => void failures.push(`切回「Linear 尺寸」：${error.message}`));

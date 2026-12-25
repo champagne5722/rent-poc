@@ -2,7 +2,7 @@
 // 真實 PostgreSQL 才有兩條連線同時進行，PGlite 依序執行，結論相同。API 的行為在 contracts.layout-diagram.route.test.ts。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getContract } from '../contracts/repository';
-import { attachLayoutDiagram, layoutDiagramIdOf, releaseLayoutDiagram, type LayoutDiagramFile } from '../lease-premises/layout-diagram';
+import { attachLayoutDiagram, deleteDraftReleasingDiagram, releaseLayoutDiagram, type LayoutDiagramFile } from '../lease-premises/layout-diagram';
 import { newUlid } from './ulid';
 import type { OrgTx, WithTx } from './with-tx';
 
@@ -47,7 +47,10 @@ export function describeLayoutDiagram(open: () => Promise<LayoutDiagramEnv>): vo
         const contractId = await newContract();
         const link = run((tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_build_object('layoutDiagramId', $2::text) WHERE id = $1`, [contractId, file.id]));
         const drop = run((tx) => releaseLayoutDiagram(tx, file.id));
-        await Promise.allSettled([link, drop]);
+        const outcomes = await Promise.allSettled([link, drop]);
+        // 至少一方成功；失敗的一方只能是資料庫擋下的那兩種（23503：圖已被刪、或還有契約引用），其他例外都是測試要抓的錯
+        expect(outcomes.some((o) => o.status === 'fulfilled')).toBe(true);
+        for (const o of outcomes) if (o.status === 'rejected') expect((o.reason as { code?: string }).code).toBe('23503');
         const referenced = (await referencedBy(contractId)) === file.id;
         // 有引用就必須還有這一列；沒有引用才可以被刪掉
         if (referenced) expect(await diagramExists(file.id)).toBe(true);
@@ -61,14 +64,8 @@ export function describeLayoutDiagram(open: () => Promise<LayoutDiagramEnv>): vo
         const replacement = newFile();
         await insertDiagram(original);
         const contractId = await newContract(original.id);
-        // 刪草稿：和 DELETE /api/contracts/[id] 同一個順序，先鎖住契約再讀編號、刪契約、沒有別的契約引用才刪圖
-        const removeDraft = run(async (tx) => {
-          const locked = await getContract(tx, contractId, 'update');
-          if (!locked) return;
-          const diagramId = layoutDiagramIdOf(locked.fields);
-          await tx.query('DELETE FROM org.contracts WHERE id = $1', [contractId]);
-          if (diagramId) await releaseLayoutDiagram(tx, diagramId);
-        });
+        // 刪草稿：和 DELETE /api/contracts/[id] 同一個函式（先鎖住契約再讀編號、刪契約、沒有別的契約引用才刪圖）
+        const removeDraft = run((tx) => deleteDraftReleasingDiagram(tx, contractId));
         // 換圖：和 POST .../layout-diagram 同一個順序，鎖住契約，契約還在才附上新圖（附上時寫新圖的資料列）
         await Promise.all([removeDraft, replaceDraft(contractId, replacement)]);
         const orphans = await run(async (tx) =>

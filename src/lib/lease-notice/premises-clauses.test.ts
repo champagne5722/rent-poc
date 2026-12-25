@@ -7,6 +7,7 @@ import type { LeaseContractFields, LeasePremisesTerms } from '../types';
 import { buildLeaseNoticeClauses } from './clauses';
 import { canonical } from '../official-forms/verbatim-kit';
 import { LEASE_NOTICE_FILLING_RULES } from './deviations';
+import { partRangeText } from './premises-clause';
 import { FILLED_LEASE_NOTICE_TERMS } from './fixtures';
 import { OFFICIAL_RECORDED_POINTS } from './official.fixture';
 
@@ -216,6 +217,26 @@ describe('第二條租賃標的：使用者已經寫了字尾時不再加一次�
     expect(text).toContain('編號第12號車位1個');
     expect(text).toContain('編號第5號或其位置示意圖');
     expect(text).not.toContain('號號');
+  });
+
+  it('車位編號：填「12號車位」印「編號第12號車位」，不印「號車位號車位」（#1337 第二段）', () => {
+    const text = point(2, withMark({ hasParking: true, carSpaces: 1, motorcycleSpaces: 0, carParking: { level: 'below', floor: 'B1', kind: 'flat', spaceNo: '12號車位' } }));
+    expect(text).toContain('編號第12號車位1個');
+    expect(text).not.toContain('號車位號車位');
+    expect(text).not.toContain('車位車位');
+  });
+
+  it('只填字尾的欄位印空格，不印空字串：樓層「層」、室號「室」、地號「地號」、車位編號「號」與「號車位」', () => {
+    const part = point(2, withTerms({ scope: 'part', partFloor: '層', partRoomKind: 'unit', partUnitNo: '室', partArea: 20 }));
+    expect(part).toContain('第＿＿＿層□房間＿＿＿間■第＿＿＿室，面積20平方公尺');
+    const lot = point(2, withMark({ landLotNos: '地號' }));
+    expect(lot).toContain('＿＿＿地號');
+    const parking = point(2, withMark({ hasParking: true, carSpaces: 1, motorcycleSpaces: 1, carParking: { level: 'below', floor: '層', kind: 'flat', spaceNo: '號車位' }, motorcycleParking: { floor: '層', spaceNo: '號' } }));
+    expect(parking).toContain('地下第＿＿＿層■平面式停車位');
+    expect(parking).toContain('編號第＿＿＿號車位1個');
+    expect(parking).toContain('編號第＿＿＿號或其位置示意圖');
+    const range = partRangeText({ partFloor: '層', partRoomKind: 'unit', partUnitNo: '室', partArea: 20 });
+    expect(range).toBe('第＿＿＿層第＿＿＿室，面積20平方公尺');
   });
 
   it('沒有重複字尾的值照舊；空白前後去掉', () => {

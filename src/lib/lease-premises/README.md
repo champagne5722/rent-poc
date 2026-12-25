@@ -11,7 +11,7 @@
 | 登記標示：基地坐落、專有部分面積、主建物、附屬建物、共有部分、車位的有無與位置、無門牌時的房屋稅籍編號 | `premises`（型別 `PremisesMark`，`src/lib/premises-mark/`） | 建立草稿時從物件帶入，之後與物件脫鉤，草稿上得修改；重新帶入是 `POST /api/contracts/[id]/premises/reload` |
 | 門牌 | `propertyAddress` | 物件的地址快照 |
 | 專有部分建號 | `propertyBuildingNo` | 建立草稿時從物件的建號資料帶入（`anchorKeyText`，例如 `01234-000`）；舊物件沒有建號資料時沒有這個鍵，草稿上得手填 |
-| 專有部分權利範圍 | `rightsScope` | 伺服器端建立草稿時從最新核對的所有權部算出，不讓人改 |
+| 專有部分權利範圍 | `rightsScope` | 伺服器端建立草稿時算出，不讓人改：屋主自管用最新核對的所有權部；業者代管讀不到屋主的所有權部，改用委託管理申請的值（`registry.request_unit_marks`，`ownership/consent-facts.ts` 的 `practiceRightsScopeOf`，和委託管理契約同一個來源與換算，只有委託人自己的應有部分，不含其他共有人的資料）；兩個來源都沒有時不帶 |
 | 租賃範圍、車位使用時間、其他、有無他項權利與種類、有無查封登記 | `premisesTerms`（型別 `LeasePremisesTerms`） | 每份契約自己填，物件沒有 |
 
 `premises` 是空物件與沒有這個鍵視為同一件事：存檔與重新帶入用 `settlePremisesKey`（`src/lib/premises-mark/contract-draft.ts`），兩種寫法互換不算內容改動，審閱期的交付日不會被清空。條文都印公告的空白表單。
@@ -42,7 +42,7 @@
 | 選「部分」 | 租賃範圍：樓層、房間數或室號、面積；租賃住宅位置格局示意圖 | 對應的值沒填；沒有位置格局示意圖（見下） |
 | 車位使用時間 | 車位使用時間；車位使用時間的說明 | 有車位而沒選；選「其他」而沒寫說明（沒有車位時留著的值不擋） |
 
-權利範圍：沒有時不列缺漏，改用送簽前檢查的提醒（`notices`，`code` 是 `rights_scope_empty`，不擋送簽）。它由伺服器端算出、使用者不能改，沒有所有權部資料的物件沒有這個值，列為缺漏會讓契約永遠送不出去；業者改不了，所以只告訴他這一格是空的，條文照舊印空格。只有範本 v7 起印這一格的住宅租賃契約才提醒（`send-check.ts` 的 `premisesNotices`，文字是 `RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE`）。提醒在草稿缺漏、送不出去時也照樣列出。
+權利範圍：兩個來源都沒有時不列缺漏，改用送簽前檢查的提醒（`notices`，`code` 是 `rights_scope_empty`，不擋送簽）。它由伺服器端算出、使用者不能改，沒有所有權部資料的物件沒有這個值，列為缺漏會讓契約永遠送不出去；業者改不了，所以只告訴他這一格是空的，條文照舊印空格。只有範本 v7 起印這一格的住宅租賃契約才提醒（`send-check.ts` 的 `premisesNotices`，文字是 `RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE`）。提醒在草稿缺漏、送不出去時也照樣列出。
 
 車位個數：選有車位時，汽車與機車兩種個數都要填，沒有的填 0，而且不得都是 0；少一種就列缺漏「車位個數」（`parkingSpaces`，規則在 `premises-mark/missing.ts`，物件頁用同一份），條文把沒填的那一種印空格，不印 0 個。
 
@@ -59,13 +59,16 @@
 | 送簽前 | 選「部分」沒有圖時缺漏「租賃住宅位置格局示意圖」（`hasLayoutDiagram` 讀 `layoutDiagramId`） | `terms.ts` |
 | 印製 | 範本 v7 起、選「部分」而且有圖時，整份 PDF 最後加一頁：標題、一行門牌與租賃範圍、等比例縮放的圖。放最後，簽名頁與附件頁的頁碼不變。選「全部」與 v6 以前不印 | `layout-diagram-page.ts`、`src/lib/pdf-layout-diagram.ts` |
 | 讀圖 | 有沒有這一頁由契約欄位決定，算頁數與頁面地圖帶 `'measure'`，不讀檔。預覽、送簽、列印必須帶圖：讀不到檔案或 SHA-256 不符時停止（預覽與讀圖回 409 `layout_diagram_unreadable`，送簽回 409 且不呼叫簽署服務商），不印空白框 | `loadLayoutDiagramPrint` |
+| 圖頁的門牌 | 標題下一行寫門牌與租賃範圍；沒有門牌（登記標示選了「無門牌」）時改寫「房屋稅籍編號」與編號，判斷和第二條相同（`doorplateOf`） | `layout-diagram-page.ts` |
+| 提交結果不明 | 上傳或換圖時交易丟出例外，先查新圖的資料列在不在：確定不在才刪剛寫的檔，不確定（連查詢都失敗）就留著檔案，留孤兒檔比刪掉契約正在引用的圖安全 | `committedOutcome`（API 的 `route.ts`） |
+| 刪草稿 | 鎖契約、讀圖的編號、刪草稿、釋放圖收成 `deleteDraftReleasingDiagram`，DELETE API 與並行測試共用 | `layout-diagram.ts` |
 | 複製與續約 | 複製為新草稿沿用同一張圖；續約的 `layoutDiagramId` 取上一份的（圖跟著租賃範圍走） | `RENEWAL_KEY_SOURCE` |
 
 條文照公告印那一句（`scopeLine` 已寫出「位置格局示意圖」的名稱），不改條文。出租全部時不出現，也不擋。送簽前檢查（唯讀）不讀檔，檔案壞掉到預覽或送簽才發現。
 
 ## 印製
 
-條文（`lease-notice/premises-clause.ts`）已經接了字尾的欄位（室號的「室」、地號的「地號」、車位編號的「號」），使用者已經寫了字尾時去掉，不印兩次，做法同樓層。填寫後才出現的寫法（主建物層數隨列數、多筆附屬建物與共有部分用「；」相接、「地上（下）」印成選的那一個、沒有時印「無」）登記在 `lease-notice/deviations.ts` 的 `LEASE_NOTICE_FILLING_RULES`。
+條文（`lease-notice/premises-clause.ts`）已經接了字尾的欄位（樓層的「層」、室號的「室」、地號的「地號」、車位編號的「號」，汽車位也認「號車位」），使用者已經寫了字尾時去掉，不印兩次；樓層與其他欄位共用同一個做法（`bareOf`）。只填了字尾的欄位印空格。填寫後才出現的寫法（主建物層數隨列數、多筆附屬建物與共有部分用「；」相接、「地上（下）」印成選的那一個、沒有時印「無」）登記在 `lease-notice/deviations.ts` 的 `LEASE_NOTICE_FILLING_RULES`。
 
 ## 存草稿
 

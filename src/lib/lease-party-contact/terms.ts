@@ -101,25 +101,59 @@ const emailKey = (email: string | undefined): string => (email ?? '').trim().toL
 const CONTACT_ITEMS = ['registeredAddress', 'mailingAddress', 'phone'] as const;
 const trimmed = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+/** 換人判斷用到的欄位。`partyBEmail` 只在 Email 空白的期間存在，由伺服器寫（見 settleLesseeContact）。 */
+export interface LesseeContactFields {
+  tenantEmail: string;
+  partyB?: LeasePartyContact;
+  partyBEmail?: string;
+}
+
+/** 設定或拿掉 `partyBEmail`。已經一樣時回傳同一個物件。 */
+function withPartyBEmail<F extends LesseeContactFields>(fields: F, email: string | undefined): F {
+  if (fields.partyBEmail === email) return fields;
+  const { partyBEmail: _previous, ...rest } = fields; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return (email === undefined ? rest : { ...rest, partyBEmail: email }) as F;
+}
+
+const hasContact = (contact: LeasePartyContact | undefined): boolean => contact !== undefined && Object.keys(contact).length > 0;
+
 /**
- * 草稿存檔時，承租人的 Email 換成另一個（換了一位承租人）：前一位的聯絡資料不留給新的承租人（#1337）。
- * 逐項和存著的比對：戶籍或營業登記地址、通訊地址、電話裡，和存著的相同的清掉，新填的留下。
- * 個人或公司的選擇：三項裡有任一項是新填的，用請求的值；沒有新填的，三項與選擇一起清掉。整理後沒有任何內容時拿掉 `partyB`。
- * 原本沒有 Email、後來才填，不算換人。Email 只有大小寫或前後空白不同也不算換人。
- * 這裡的 `stored` 必須是已帶入案件更正後 Email 的那一份（更正 Email 不算換人，聯絡資料保留，見 tenant-email.ts）。
+ * 草稿存檔時，承租人聯絡資料跟著「是不是同一位承租人」處理（#1337）。回新的欄位，與這次有沒有因為換人清掉前一位的資料（給前端重讀草稿用）。
+ * `stored` 必須是已帶入案件更正後 Email 的那一份（更正 Email 不算換人，聯絡資料保留，見 tenant-email.ts）。`next` 帶的 `partyBEmail` 一律丟掉，只認 `stored` 的。
+ * - Email 變空白不算換人：資料留著，同時在 `partyBEmail` 記下原本的 Email。空白期間每次存檔都保留這個記錄。
+ * - 空白之後填回同一個 Email（大小寫與前後空白不同也一樣）：資料保留，拿掉記錄。
+ * - 空白之後填另一個，或 Email 直接換成另一個：換人。戶籍或營業登記地址、通訊地址、電話三項各自和存著的比對，相同的清掉，新填的留下；
+ *   個人或公司的選擇：三項裡有任一項是新填的，用請求的值，沒有新填的就三項與選擇一起清掉。整理後沒有任何內容時拿掉 `partyB`。拿掉記錄。
+ * - 從來沒有 Email（沒有記錄、存著的也是空白）的草稿第一次填：不算換人，資料保留。
+ * 沒有聯絡資料要護的時候（`next.partyB` 沒有內容）不記 Email，記著的也一併拿掉。
  */
-export function clearLesseeContactOnChange<F extends { tenantEmail: string; partyB?: LeasePartyContact }>(stored: F, next: F): F {
-  if (emailKey(stored.tenantEmail) === '' || emailKey(stored.tenantEmail) === emailKey(next.tenantEmail) || next.partyB === undefined) return next;
+export function settleLesseeContact<F extends LesseeContactFields>(stored: F, next: F): { fields: F; cleared: boolean } {
+  const nextKey = emailKey(next.tenantEmail);
+  const storedKey = emailKey(stored.tenantEmail);
+  if (nextKey === '') {
+    if (!hasContact(next.partyB)) return { fields: withPartyBEmail(next, undefined), cleared: false };
+    const remembered = storedKey !== '' ? stored.tenantEmail.trim() : stored.partyBEmail;
+    return { fields: withPartyBEmail(next, remembered), cleared: false };
+  }
+  const rememberedKey = storedKey !== '' ? storedKey : emailKey(stored.partyBEmail);
+  const base = withPartyBEmail(next, undefined);
+  if (rememberedKey === '' || rememberedKey === nextKey || base.partyB === undefined) return { fields: base, cleared: false };
   const previous = stored.partyB ?? {};
   const kept: Record<string, unknown> = {};
   for (const item of CONTACT_ITEMS) {
-    if (trimmed(next.partyB[item]) !== '' && trimmed(next.partyB[item]) !== trimmed(previous[item])) kept[item] = next.partyB[item];
+    if (trimmed(base.partyB[item]) !== '' && trimmed(base.partyB[item]) !== trimmed(previous[item])) kept[item] = base.partyB[item];
   }
-  if (Object.keys(kept).length === 0) return withoutLesseeContact(next);
+  const cleared = CONTACT_ITEMS.some((item) => trimmed(previous[item]) !== '' && !(item in kept));
+  if (Object.keys(kept).length === 0) return { fields: withoutLesseeContact(base), cleared };
   // 和存著的相同的項目一項也沒有：全部是新填的，原樣
-  if (CONTACT_ITEMS.every((item) => item in kept || trimmed(next.partyB?.[item]) === '')) return next;
-  if (next.partyB.kind !== undefined) kept.kind = next.partyB.kind;
-  return { ...next, partyB: kept as LeasePartyContact };
+  if (CONTACT_ITEMS.every((item) => item in kept || trimmed(base.partyB?.[item]) === '')) return { fields: base, cleared };
+  if (base.partyB.kind !== undefined) kept.kind = base.partyB.kind;
+  return { fields: { ...base, partyB: kept as LeasePartyContact }, cleared };
+}
+
+/** `settleLesseeContact` 只取欄位的寫法。 */
+export function clearLesseeContactOnChange<F extends LesseeContactFields>(stored: F, next: F): F {
+  return settleLesseeContact(stored, next).fields;
 }
 
 /** 整理存檔的聯絡資料：去掉 null 與空字串、前後空白。格式已先經 partyContactInputError 檢查。 */

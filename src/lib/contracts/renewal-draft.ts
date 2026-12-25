@@ -31,8 +31,9 @@ import { fieldsForCopy } from './tenant-email';
  * 位置格局示意圖（layoutDiagramId，#1337）跟著租賃範圍走，取上一份的值：續約沿用同一張圖（和上一份引用同一個資料列，還有契約引用時不刪）。
  * 租賃標的的契約項目（premisesTerms，#1337）取上一份的值，但有無他項權利與查封每次重新確認，不帶入（RENEWAL_RECONFIRM_PREMISES_TERMS_KEYS）：
  * 租賃範圍、車位使用時間與其他是雙方約定的條件，和租金同類；他項權利與查封是房子當時的狀態，隔了一期可能已經不同。
- * 出租人的聯絡資料（partyA，#1337）取上一份的值：續約案件的出租人成員和來源案件是同一位（createRenewalCaseDraft），屋主自管的租賃契約，平台沒有這位屋主地址與電話的來源，上一份是最新的資料（業者代管的租賃契約，下一段才從委託管理契約帶入）。
+ * 出租人的聯絡資料（partyA，#1337）取上一份的值：續約案件的出租人成員和來源案件是同一位（createRenewalCaseDraft），屋主自管的租賃契約，平台沒有這位屋主地址與電話的來源，上一份是最新的資料（業者代管的租賃契約建立草稿時從委託管理契約帶入；續約只屋主自管，所以沒有這條路徑）。
  * 承租人的聯絡資料（partyB）本來就取上一份的值；承租人的 Email 被案件更正過時，只換 Email，聯絡資料保留（更正不算換人，#1337）。
+ * partyBEmail 是承租人 Email 空白期間草稿存檔的暫存記錄，不帶入（取新草稿的，新草稿沒有這個鍵）。
  * 租金支付、費用與稅費（paymentTerms，#1336）是雙方約定的條件，和租金、繳款日同類，取上一份的值。其中的收款帳號不在合約欄位，只帶遮罩與版本號，
  * 完整帳號由建立續約草稿的路徑用 preparePayeeCopy 取得、草稿列建立之後由它的 commit 寫入（create-draft.ts、payee-account.ts）。
  */
@@ -58,6 +59,7 @@ export const RENEWAL_KEY_SOURCE: Readonly<Record<string, 'new_draft' | 'previous
   tenantName: 'previous',
   tenantEmail: 'previous',
   partyB: 'previous',
+  partyBEmail: 'new_draft',
   partyA: 'previous',
   premisesTerms: 'previous',
   layoutDiagramId: 'previous',

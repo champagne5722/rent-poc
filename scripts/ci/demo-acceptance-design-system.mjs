@@ -32,9 +32,10 @@ const BASE = '/settings/design-system';
 // 下面的 JSDoc 寫明 E2E 會用到的匯出的參數與回傳型別，參數改了形狀時型別檢查失敗（沒寫時參數被推斷成 any，型別檢查抓不到）。
 /** @typedef {import('@playwright/test').Page} Page */
 /** @typedef {'reui' | 'linear'} Theme */
-/** @typedef {{ key: string, label: string, path: string, official?: boolean }} PageSpec */
+/** @typedef {{ key: string, label: string, path: string, official?: boolean, standalone?: boolean }} PageSpec */
 /** @typedef {{ headerHeight: number, titleSize: number, titleWeight: number, bodySize: number, buttonHeight: number, color: string }} Expected */
-/** 要開的 16 頁。key 是截圖檔名的一部分。official：整頁是 shadcn/ui 官方外框（#1222），尺寸照官方，預期值另外讀 theme-official.css。 */
+/** 要開的 17 頁。key 是截圖檔名的一部分。official：整頁是 shadcn/ui 官方外框（#1222），尺寸照官方，預期值另外讀 theme-official.css。
+ * standalone：沒有後台外框的整頁（簽署人用手機看的頁，#1537），沒有頁首與側欄，不量頁首與標題的尺寸；改量它有的東西（standaloneProblems）。 */
 /** @type {readonly PageSpec[]} */
 export const PAGES = [
   { key: 'overview', label: '總覽', path: BASE },
@@ -52,6 +53,7 @@ export const PAGES = [
   { key: 'prototypes-case-owner-view', label: '原型（屋主看包租案件）', path: `${BASE}/prototypes/case-owner-view`, official: true },
   { key: 'prototypes-property-new', label: '原型（登錄物件）', path: `${BASE}/prototypes/properties/new`, official: true },
   { key: 'prototypes-case-new', label: '原型（新增案件對話框）', path: `${BASE}/prototypes/cases/new`, official: true },
+  { key: 'prototypes-paper-confirm', label: '原型（紙本簽署確認頁）', path: `${BASE}/prototypes/paper-confirm`, standalone: true },
   { key: 'prototypes-signature-editor', label: '原型（簽名框編輯器）', path: `${BASE}/prototypes/signature-editor`, official: true },
 ];
 
@@ -62,6 +64,8 @@ const THEME_SELECTOR = '[data-theme="reui"]';
  * 官方外框的頁（#1222）沒有 page-header，頁面標題在根節點 data-official 底下的 page-heading。
  */
 export const HEADING_SELECTOR = '[data-slot="page-header"] h1, [data-slot="page-header"] [data-slot="breadcrumb"], [data-official] [data-slot="page-heading"] h1';
+/** 沒有後台外框的整頁（PAGES 的 standalone）：頁面標題在簽署人看到的內容裡，不在頁首。 */
+export const STANDALONE_HEADING = '[data-slot="prototype-standalone"] main h1';
 /** 被導向登入頁或 /demo/otp 時，不量也不當成展示站的內容。 */
 const NOT_SHOWCASE = (pathname) => pathname.startsWith('/login') || pathname.startsWith('/demo/otp');
 
@@ -237,6 +241,59 @@ export function measureInBrowser() {
   };
 }
 
+/** 點擊目標的下限（像素）：簽署人用手機。 */
+const TOUCH_MIN = 44;
+
+/**
+ * 沒有後台外框的整頁（PAGES 的 standalone）在瀏覽器裡的量測（交給 page.evaluate）。只量這一頁有的東西：
+ * 固定的原型標示、有沒有後台的側欄與頁首、橫向捲動、簽署人內容裡每個可以點的元素的高度（核取方塊看包住它的整列標籤）。
+ */
+export function measureStandaloneInBrowser() {
+  const visible = (el) => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && style.display !== 'none';
+  };
+  const main = document.querySelector('[data-slot="prototype-standalone"] main');
+  const targets = main
+    ? Array.from(main.querySelectorAll('button, a[href], [role="checkbox"], textarea'))
+        .filter(visible)
+        .map((el) => {
+          const box = el.getAttribute('role') === 'checkbox' ? (el.closest('label') ?? el) : el;
+          return { name: (box.textContent ?? '').trim().slice(0, 20) || el.tagName.toLowerCase(), height: Math.round(box.getBoundingClientRect().height) };
+        })
+    : [];
+  // 內文：簽署人內容的第一個可見的卡片內容，和其他官方頁量同一種東西（字級與文字色）
+  const body = main ? Array.from(main.querySelectorAll('[data-slot="card-content"]')).find(visible) : null;
+  const bodyStyle = body ? getComputedStyle(body) : null;
+  return {
+    bodySize: bodyStyle ? Number.parseFloat(bodyStyle.fontSize) : null,
+    bodyColor: bodyStyle ? bodyStyle.color : null,
+    banner: document.querySelector('[data-slot="prototype-banner"]') !== null,
+    backoffice: document.querySelector('[data-sidebar], [data-slot="shell-header"], [data-slot="page-header"]') !== null,
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    h1: main ? main.querySelectorAll('h1').length : 0,
+    targets,
+  };
+}
+
+/**
+ * 沒有後台外框的整頁的量測判定。回傳不符的說明（空陣列代表通過）。純函式。
+ * expected 是官方外框的預期值（theme-official.css），內文字級與文字色和其他官方頁同一個標準；沒有頁首，所以不比頁首高與標題。
+ */
+export function standaloneProblems(m, expected) {
+  const out = [];
+  if (m.bodySize === null) out.push('量不到內文');
+  else if (!sameSize(m.bodySize, expected.bodySize)) out.push(`內文字級 ${m.bodySize}px，應為 ${expected.bodySize}px`);
+  if (m.bodyColor !== null && !sameColor(m.bodyColor, expected.color)) out.push(`文字主色 ${m.bodyColor}，應為 ${expected.color}`);
+  if (!m.banner) out.push('沒有「原型，假資料」標示');
+  if (m.backoffice) out.push('出現後台的側欄或頁首');
+  if (m.overflow) out.push('出現橫向捲動');
+  if (m.h1 !== 1) out.push(`簽署人內容的 h1 有 ${m.h1} 個，應為 1 個`);
+  for (const t of m.targets) if (t.height < TOUCH_MIN) out.push(`「${t.name}」高 ${t.height}px，不足 ${TOUCH_MIN}px`);
+  return out;
+}
+
 /** 量到的值和預期值比對。回傳不符的說明（空陣列代表通過）。純函式。 */
 export function measureProblems(m, expected) {
   const out = [];
@@ -282,12 +339,17 @@ export async function visitPage(page, spec, { expected } = {}) {
   const finalPath = new URL(page.url()).pathname;
   const redirected = NOT_SHOWCASE(finalPath);
   let hasHeading = false;
-  if (!redirected) hasHeading = await page.locator(HEADING_SELECTOR).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  if (!redirected) hasHeading = await page.locator(spec.standalone ? STANDALONE_HEADING : HEADING_SELECTOR).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
   const hasTheme = (await page.locator(THEME_SELECTOR).count()) > 0;
   const bodyText = redirected ? '' : await page.locator('body').innerText();
   const problems = pageProblems({ path: spec.path, status: response?.status(), finalPath, hasTheme, hasHeading, bodyText });
   let measured = null;
-  if (!redirected && expected) {
+  if (!redirected && spec.standalone) {
+    if (!expected) throw new Error(`${spec.path} 是沒有後台外框的整頁，必須傳官方外框的預期值（expected）`);
+    // 沒有頁首與標題的官方尺寸可比，只量這一頁有的東西（#1537）
+    const standalone = await page.evaluate(measureStandaloneInBrowser);
+    problems.push(...standaloneProblems(standalone, expected).map((p) => `${spec.path} ${p}`));
+  } else if (!redirected && expected) {
     measured = await page.evaluate(measureInBrowser);
     problems.push(...measureProblems(measured, expected).map((p) => `${spec.path} ${p}`));
   }
