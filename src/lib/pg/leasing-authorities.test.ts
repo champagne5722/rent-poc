@@ -1,6 +1,8 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { openPgliteMovableEnv } from '../movables/movable-test-env';
 import { pgliteDriver } from './drivers';
+import { describeConsentAfterCancelledMoveOut } from './leasing-authorities-suite';
 import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
@@ -223,3 +225,6 @@ describe('org.leasing_authorities', () => {
     });
   });
 });
+
+// 取消退租後重新登錄、守門與既有資料的補登。同一份測試在真實 PostgreSQL 執行：leasing-authorities.pg.test.ts
+describeConsentAfterCancelledMoveOut('取消退租後的轉租同意（#1455）', openPgliteMovableEnv);
