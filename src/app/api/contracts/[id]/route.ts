@@ -346,7 +346,7 @@ function withContractTerms(fields: LeaseContractFields, sent: Record<string, unk
   const next: LeaseContractFields = { ...fields };
   const record = next as unknown as Record<string, unknown>;
   // 整理後是空的（沒有任何一項有值）就拿掉那個鍵，不存成空物件：空物件也會讓合約內容改動、清空審閱期的交付日（#1337）
-  const put = (key: string, value: Record<string, unknown> | null) => {
+  const put = (key: string, value: object | null) => {
     if (value === null || Object.keys(value).length === 0) delete record[key];
     else record[key] = value;
   };
