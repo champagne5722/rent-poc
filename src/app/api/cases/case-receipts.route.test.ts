@@ -345,3 +345,62 @@ describe('POST /api/cases/[id]/receipts', () => {
     });
   });
 });
+
+describe('GET /api/cases/[id]/ledger：屋主讀業者登錄的入帳（#1591）', () => {
+  it('包租案件的屋主讀得到每一筆，合計和應收期別的已入帳金額一致；收款帳戶名稱是空值，回應裡沒有銀行代碼與帳號末碼', async () => {
+    const caseId = await insertCase(kit.orgA, { caseKind: 'master_lease', businessType: null });
+    const account = await newAccount(kit.orgA);
+    const owner = await addMemberRow(kit.orgA, caseId, 'lessor', 'owner@example.com', '陳屋主');
+    expect((await postReceipt(jsonReq(body(account, { amount: 30000 })), ctx(caseId))).status).toBe(201);
+    expect((await postReceipt(jsonReq(body(account, { amount: 12000, valueDate: '2026-12-08' })), ctx(caseId))).status).toBe(201);
+
+    asOrg(kit.orgB, owner);
+    const res = await getLedger(getReq(), ctx(caseId));
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const ledger = JSON.parse(text).data;
+    expect(ledger.receipts).toEqual([
+      expect.objectContaining({ purpose: 'rent', amount: 12000, valueDate: '2026-12-08', source: 'manual', accountName: null }),
+      expect.objectContaining({ purpose: 'rent', amount: 30000, valueDate: '2026-11-08', source: 'manual', accountName: null }),
+    ]);
+    expect(ledger.periods.map((p: { periodKey: string; allocated: number }) => [p.periodKey, p.allocated])).toEqual([
+      ['2026-11', 30000],
+      ['2026-12', 12000],
+      ['2027-01', 0],
+    ]);
+    // newAccount 的帳戶名稱、銀行代碼與帳號末碼。代碼與末碼比對整個 JSON 值，不和 ULID 的片段混淆
+    for (const secret of ['王先生的帳戶', '"812"', '"0123"']) expect(text, secret).not.toContain(secret);
+  });
+
+  it('承租人、別的組織與轉租案件的屋主照舊讀不到：回應和案件不存在相同', async () => {
+    const masterCase = await insertCase(kit.orgA, { caseKind: 'master_lease', businessType: null });
+    const subCase = await insertCase(kit.orgA, { caseKind: 'sublease', businessType: null });
+    const account = await newAccount(kit.orgA);
+    const owner = await addMemberRow(kit.orgA, masterCase, 'lessor', 'owner@example.com', '陳屋主');
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => insertCaseMember(tx, subCase, { partyId: owner, relation: 'owner' }, PAST));
+    const lessee = await addMemberRow(kit.orgA, subCase, 'lessee', 'sub-tenant@example.com', '次承租人');
+    for (const caseId of [masterCase, subCase]) expect((await postReceipt(jsonReq(body(account)), ctx(caseId))).status).toBe(201);
+
+    for (const [label, partyId, caseId] of [
+      ['轉租案件的屋主', owner, subCase],
+      ['轉租案件的承租人', lessee, subCase],
+      ['別的組織讀包租案件', TEST_PARTY_ID, masterCase],
+    ]) {
+      asOrg(kit.orgB, partyId);
+      expect(await snap(await getLedger(getReq(), ctx(caseId))), label).toEqual(NOT_FOUND);
+    }
+  });
+
+  it('關係已結束的出租人讀不到：回應和案件不存在相同', async () => {
+    const caseId = await insertCase(kit.orgA, { caseKind: 'master_lease', businessType: null });
+    const account = await newAccount(kit.orgA);
+    const owner = await addMemberRow(kit.orgA, caseId, 'lessor', 'owner@example.com', '陳屋主');
+    expect((await postReceipt(jsonReq(body(account)), ctx(caseId))).status).toBe(201);
+    asOrg(kit.orgB, owner);
+    expect((await json(await getLedger(getReq(), ctx(caseId)))).data.receipts, '對照：結束前').toHaveLength(1);
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
+      tx.query(`UPDATE org.case_members SET valid_period = tstzrange(now() - interval '2 days', now() - interval '1 day', '[)') WHERE case_id = $1 AND party_id = $2`, [caseId, owner]),
+    );
+    expect(await snap(await getLedger(getReq(), ctx(caseId)))).toEqual(NOT_FOUND);
+  });
+});

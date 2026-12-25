@@ -1,8 +1,8 @@
-// 入帳確認、配置與持有人確認紀錄（MIL-125，migration 0060_ledger）。三張表都是 org 表，沒有 registry 函式，所以沒有個資揭露登記。
+// 入帳確認、配置與持有人確認紀錄（MIL-125，migration 0060_ledger）。三張表都是 org 表。registry 函式只有 case_receipt_cash（#1591，migration 0516）。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import { seedLedgerCase, seedLedgerJournal } from './ledger';
-import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
+import type { CaseScopedRead, OrgTableCase, RegistryFunctionCase, RlsRegistration } from './types';
 
 /** 建收款帳戶。銀行帳戶沒有唯一限制，所以同一個組織呼叫多次也不會撞。 */
 async function seedAccount(tx: OrgTx, orgId: string): Promise<string> {
@@ -86,4 +86,12 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
   },
 };
 
-export const receiptsRls: RlsRegistration = { orgTables, caseScopedReads };
+const registryFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.case_receipt_cash': {
+    probe: (tx) => tx.query('SELECT * FROM registry.case_receipt_cash($1)', [newUlid()]).then((r) => r.rows),
+    reason: '讀得到入帳確認的人（主辦組織與有效的出租人）才有列，讀不到與不存在都是零列（#1591）。取得讀得到的入帳之後切換到主辦組織的脈絡讀，讀完還原。參數是案件 ID，不是物件或租賃單位的 ID。跨組織的比對在 receipt-reads-suite.ts',
+    disclosure: { kind: 'none', reason: '每一筆入帳只回它自己的編號與是不是現金收取。不回收款帳戶的名稱、銀行代碼、帳號末四碼與持有人' },
+  },
+};
+
+export const receiptsRls: RlsRegistration = { orgTables, caseScopedReads, registryFunctions };
