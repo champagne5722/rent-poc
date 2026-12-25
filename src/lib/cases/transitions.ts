@@ -60,7 +60,7 @@ interface CaseSnapshotBase {
   /** 案件只認自己的文件項目的送簽、完成、拒簽、撤回（ADR-0016 決議 11，ADR-0112 決議 4）。 */
   documents: readonly SnapshotDocument[];
   /** 案件有任何一份合約在簽署中，包括文件項目目前沒有指向的那一份。只有放棄案件看它（#1664）。 */
-  contractInSigning?: boolean;
+  contractInSigning: boolean;
 }
 
 export interface LeaseCaseSnapshot extends CaseSnapshotBase {

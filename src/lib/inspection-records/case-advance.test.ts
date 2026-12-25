@@ -12,6 +12,7 @@ const settling = (caseKind: 'lease' | 'sublease'): CaseSnapshot => ({
   id: 'C1',
   stateVersion: 1,
   documents: [],
+  contractInSigning: false,
   state: 'settling',
   caseKind,
   businessType: caseKind === 'lease' ? 'self_managed' : null,
