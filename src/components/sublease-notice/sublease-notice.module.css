@@ -1,4 +1,4 @@
-/* 通知屋主區塊的版型（MIL-211 畫面段甲）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+/* 通知屋主區塊的版型（MIL-211 畫面段甲）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。
    窄螢幕不橫向捲動：長 email 與信件原文換行。 */
 
 .body {

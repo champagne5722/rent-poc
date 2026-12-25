@@ -1,4 +1,4 @@
-/* 物件頁建號區塊的修正建號狀態（MIL-219 畫面段）。只放 antd 排不出來的版面，尺寸引用 DESIGN.md 的 CSS 變數。 */
+/* 物件頁建號區塊的修正建號狀態（MIL-219 畫面段）。只放 antd 排不出來的版面，尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。 */
 
 /* 個資告知本文帶換行，照原樣顯示 */
 .noticeText {

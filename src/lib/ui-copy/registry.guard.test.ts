@@ -21,7 +21,7 @@ import { copyOkReason, copyStringsOf, sourceLiterals, visibleSourceCopy } from '
 // 修正方式：先看這個詞是不是使用者會講的詞。是，就在 terms.json 登記並寫來源（GLOSSARY.md 的詞條、同類產品的用詞加網址，或既有的名稱來源）；
 // 不是，就改用登記表裡已經有的詞。
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), usePathname: () => '/settings/design-system' }));
 
 // 「第 n／共 m」與上一筆、下一筆（InfoTemplate 的 Pager）在載入後才讀瀏覽器存的列表順序：靜態渲染不跑 effect，也沒有 sessionStorage。
 // 渲染「從列表進來」的畫面時，把 Pager 的初始狀態（唯一一個 useState(null)）換成列表順序。只在 listPosition.armed 時生效。

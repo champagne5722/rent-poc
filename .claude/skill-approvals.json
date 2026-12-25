@@ -7,10 +7,10 @@
       "basis": "SKILL.md 檔內註解寫明來源與授權，同資料夾有 Ant Design 的 LICENSE；git 紀錄只有加入的那一次（23bf79364，MIL-169）",
       "source": "ant-design/ant-design-cli 的 skills/antd/SKILL.md",
       "sourceVersion": "commit 4136c96（2026-11-04），MIT（出處是 SKILL.md 檔內註解）",
-      "localChanges": "MIL-169：allowed-tools 移除 antd bug*、antd bug-cli*、antd upgrade*、npm install -g（這些指令會對外開 issue 或改動全域安裝）；Setup 改成由主控手動安裝 CLI；移除回報 bug、升級 CLI、MCP server 三節與 Key Rules 的第 6、7 條；新增「本專案的用法」一節。",
+      "localChanges": "MIL-169：allowed-tools 移除 antd bug*、antd bug-cli*、antd upgrade*、npm install -g（這些指令會對外開 issue 或改動全域安裝）；Setup 改成由主控手動安裝 CLI；移除回報 bug、升級 CLI、MCP server 三節與 Key Rules 的第 6、7 條；新增「本專案的用法」一節。2026-12-25：「本專案的用法」改寫明 antd 只在還沒刪的舊後台頁使用，值的位置從 DESIGN.md 改成 src/lib/legacy-antd-theme.yaml（ADR-0119 決議 11）。",
       "files": {
         "LICENSE": "1ef8b0d7916deaa2f638c8685fa998d75468143dfdcd6d6aca6b10096c2f8720",
-        "SKILL.md": "3f4ce937a8eb93b48e2e8586aa3a31d4f295d31ff2eb2058fdc2440e83cb14c6"
+        "SKILL.md": "5dd130458ae310bfef2eb41182feb6e797ce463a60d472875c3139bcd40b2265"
       },
       "commands": [
         {

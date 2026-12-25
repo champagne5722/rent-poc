@@ -12,6 +12,7 @@ import { loadTenantCaseDetail } from '@/lib/tenant';
 import { POST as createContract } from '../contracts/route';
 import { GET as getCase } from './[id]/route';
 import { GET as getMandateItems } from './[id]/mandate-items/route';
+import { GET as getLedger } from './[id]/ledger/route';
 import { POST as postInspection } from './[id]/inspections/route';
 import { POST as postReceipt } from './[id]/receipts/route';
 import { POST as postRepair } from './[id]/repairs/route';
@@ -317,6 +318,43 @@ describe('R7（ADR-0014 決議 2）：登記入帳限出租人，以及委託範
     const account = await openLedgerWithAccount(leaseCaseId);
     asOwnerParty(WANG);
     expect(await snap(await postReceipt(jsonReq('POST', { ...receiptBody(), paymentAccountId: account }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('屋主讀得到業者代收的每一筆入帳，收款帳戶名稱是空值；承租人讀不到（#1591）', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['rent_collection']);
+    const account = await openLedgerWithAccount(leaseCaseId);
+    asPractice();
+    for (const amount of [20000, 5000]) expect((await postReceipt(jsonReq('POST', { ...receiptBody(), amount, paymentAccountId: account }), ids(leaseCaseId))).status).toBe(201);
+
+    asOwnerParty(WANG);
+    const res = await getLedger(getReq(), ids(leaseCaseId));
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const ledger = JSON.parse(text).data;
+    expect(ledger.receipts.map((r: { amount: number; accountName: string | null }) => [r.amount, r.accountName])).toEqual([
+      [5000, null],
+      [20000, null],
+    ]);
+    expect(ledger.periods.reduce((sum: number, p: { allocated: number }) => sum + p.allocated, 0)).toBe(25000);
+    for (const secret of ['業者代收戶', '"812"', '"0123"']) expect(text, secret).not.toContain(secret);
+
+    asOwnerParty(LIN);
+    expect(await snap(await getLedger(getReq(), ids(leaseCaseId))), '別的屋主').toEqual(NOT_FOUND);
+
+    // 這件案件真正的承租人：在自己的組織脈絡是 404，用個人身分登入沒有組織脈絡，是 403
+    const tenant = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const partyId = await findOrCreateParty(tx, 'tenant@example.com', '承租人');
+      expect(await insertCaseMember(tx, leaseCaseId, { partyId, relation: 'lessee' }, new Date('2026-01-01T00:00:00Z'))).toBe(true);
+      return partyId;
+    });
+    asOwnerParty(tenant);
+    expect(await snap(await getLedger(getReq(), ids(leaseCaseId))), '這件案件的承租人，組織脈絡').toEqual(NOT_FOUND);
+    asTenant(tenant);
+    const denied = await getLedger(getReq(), ids(leaseCaseId));
+    expect(denied.status, '這件案件的承租人，個人身分').toBe(403);
+    expect(await denied.text()).not.toContain('receipts');
   });
 });
 

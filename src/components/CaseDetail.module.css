@@ -1,4 +1,4 @@
-/* 案件詳情頁的版型補充（MIL-263 段二）。顏色與間距引用 DESIGN.md 的 token。 */
+/* 案件詳情頁的版型補充（MIL-263 段二）。顏色與間距引用 legacy-antd-theme.yaml 的 token。 */
 
 /* 進入結算中時，焦點會移到結算區段的標題，這裡讓它看得見 */
 .settlementTitle:focus-visible {

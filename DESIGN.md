@@ -1,301 +1,217 @@
 ---
-version: alpha
-name: rent-cloud-admin-design
-description: "亮色後台介面：淺灰畫布（canvas）、純白面板（surface-1）、近黑文字（ink），強調色是 Linear 的靛藍（primary），只用在主要動作、連結與選中態。版面取自 Linear 的設計語言（亮色版）。色票與 rounded.lg 的值取自現行主題檔（docs/agents/ui.md 的「換主題的步驟」），由 npm run design:sync 產生，測試（G13）確認沒有差異；antd 與 shadcn 元件共用同一組值。"
-
-# design-sync:begin colors（由 npm run design:sync 從主題檔產生，不手改）
+name: 不動產資產管理平台 後台
+description: 官方 shadcn/ui 設定 b27GcrRo（Rhea 樣式、中性灰階、主色黑）的後台介面，亮色、桌機。
 colors:
-  primary: "#5e6ad2"
-  on-primary: "#ffffff"
-  primary-hover: "#4f5ac4"
-  primary-subtle: "#eceefb"
-  primary-border: "#7f89dc"
-  ink: "#1b1b1b"
-  ink-muted: "#59595b"
-  ink-subtle: "#69696c"
-  canvas: "#f9f9fa"
-  surface-1: "#ffffff"
-  surface-2: "#ffffff"
-  hairline: "#e2e2e2"
-  hairline-strong: "#d4d4d6"
-  semantic-success: "#187a31"
-  semantic-success-subtle: "#eef6f0"
-  semantic-success-border: "#c5e0cc"
-  semantic-error: "#c02631"
-  semantic-warning: "#a3560b"
-  semantic-warning-subtle: "#fdf5ea"
-  semantic-warning-border: "#efd9bb"
-  semantic-info: "#4f5ac4"
-  semantic-info-subtle: "#eceefb"
-  semantic-info-border: "#7f89dc"
-# design-sync:end colors
-
+  background: "oklch(1 0 0)"
+  foreground: "oklch(0.145 0 0)"
+  card: "oklch(1 0 0)"
+  card-foreground: "oklch(0.145 0 0)"
+  popover: "oklch(1 0 0)"
+  popover-foreground: "oklch(0.145 0 0)"
+  primary: "oklch(0.205 0 0)"
+  primary-foreground: "oklch(0.985 0 0)"
+  secondary: "oklch(0.97 0 0)"
+  secondary-foreground: "oklch(0.205 0 0)"
+  muted: "oklch(0.97 0 0)"
+  muted-foreground: "oklch(0.53 0 0)"
+  accent: "oklch(0.97 0 0)"
+  accent-foreground: "oklch(0.205 0 0)"
+  destructive: "oklch(0.52 0.22 27.325)"
+  border: "oklch(0.922 0 0)"
+  input: "oklch(0.922 0 0)"
+  ring: "oklch(0.708 0 0)"
+  sidebar: "oklch(0.985 0 0)"
+  sidebar-foreground: "oklch(0.145 0 0)"
+  sidebar-primary: "oklch(0.205 0 0)"
+  sidebar-primary-foreground: "oklch(0.985 0 0)"
+  sidebar-accent: "oklch(0.97 0 0)"
+  sidebar-accent-foreground: "oklch(0.205 0 0)"
+  sidebar-border: "oklch(0.922 0 0)"
+  sidebar-ring: "oklch(0.708 0 0)"
 typography:
-  record-title:
-    fontSize: 24px
-    fontWeight: 600
-    lineHeight: 1.35
   page-title:
-    fontSize: 20px
+    fontFamily: "'Inter Variable', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
+    fontSize: 1.5rem
     fontWeight: 600
-    lineHeight: 1.4
+    lineHeight: 2rem
   section-title:
-    fontSize: 16px
-    fontWeight: 600
-    lineHeight: 1.5
-  body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'"
-    fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.5
-  caption:
-    fontSize: 12px
-    fontWeight: 400
-    lineHeight: 1.5
-
-rounded:
-  sm: 4px
-  md: 6px
-  # design-sync:begin rounded.lg（由 npm run design:sync 從主題檔產生，不手改）
-  lg: 8px
-  # design-sync:end rounded.lg
-
-motion:
-  ease-out: "cubic-bezier(0.22, 1, 0.36, 1)"
-  ease-in: "cubic-bezier(0.64, 0, 0.78, 0)"
-
-spacing:
-  xxs: 4px
-  xs: 8px
-  sm: 12px
-  md: 16px
-  lg: 24px
-  xl: 32px
-  xxl: 48px
-
-components:
-  Layout:
-    bodyBg: "{colors.canvas}"
-    headerBg: "{colors.surface-1}"
-    headerColor: "{colors.ink}"
-    headerHeight: 48px
-    headerPadding: 0 32px
-    lightSiderBg: "{colors.surface-1}"
-    lightTriggerBg: "{colors.surface-1}"
-    lightTriggerColor: "{colors.ink-muted}"
-  Menu:
-    itemHeight: 32px
-    itemBorderRadius: "{rounded.md}"
-    itemMarginInline: "{spacing.xs}"
-    itemMarginBlock: "{spacing.xxs}"
-    itemPaddingInline: "{spacing.xs}"
-    iconSize: 16px
-    groupTitleFontSize: 12px
-    groupTitleColor: "{colors.ink-subtle}"
-    itemColor: "{colors.ink-muted}"
-    itemHoverColor: "{colors.ink}"
-    itemHoverBg: "{colors.canvas}"
-    itemSelectedColor: "{colors.ink}"
-    itemSelectedBg: "{colors.hairline}"
-    activeBarBorderWidth: 0
-    activeBarHeight: 0
-    horizontalItemBorderRadius: "{rounded.md}"
-    horizontalItemHoverColor: "{colors.ink}"
-    horizontalItemHoverBg: "{colors.canvas}"
-    horizontalItemSelectedColor: "{colors.ink}"
-    horizontalItemSelectedBg: "{colors.hairline}"
-  Table:
-    headerBg: "{colors.canvas}"
-    headerColor: "{colors.ink-muted}"
-    headerSplitColor: "{colors.canvas}"
-    borderColor: "{colors.hairline}"
-    cellPaddingBlock: 12px
-    cellPaddingInline: "{spacing.md}"
-    cellPaddingBlockMD: "{spacing.xs}"
-    cellPaddingInlineMD: "{spacing.sm}"
-    cellPaddingBlockSM: 6px
-    cellPaddingInlineSM: "{spacing.sm}"
-    rowHoverBg: "{colors.canvas}"
-    rowSelectedBg: "{colors.primary-subtle}"
-    rowSelectedHoverBg: "{colors.primary-subtle}"
-    headerBorderRadius: "{rounded.md}"
-  Card:
-    headerBg: "{colors.surface-1}"
-    headerFontSize: 16px
-    headerHeight: 48px
-    headerPadding: "{spacing.md}"
-    headerHeightSM: 40px
-    headerPaddingSM: "{spacing.sm}"
-    bodyPadding: "{spacing.md}"
-    bodyPaddingSM: "{spacing.sm}"
-  Button:
+    fontSize: 1rem
     fontWeight: 500
-    paddingInline: "{spacing.sm}"
-    paddingInlineSM: "{spacing.xs}"
-    defaultShadow: none
-    primaryShadow: none
-    dangerShadow: none
-    defaultBorderColor: "{colors.hairline-strong}"
-    defaultHoverBg: "{colors.canvas}"
-    defaultHoverColor: "{colors.ink}"
-    defaultHoverBorderColor: "{colors.hairline-strong}"
-    defaultActiveBg: "{colors.hairline}"
-    defaultActiveColor: "{colors.ink}"
-    defaultActiveBorderColor: "{colors.hairline-strong}"
-    textHoverBg: "{colors.canvas}"
-  Tag:
-    defaultBg: "{colors.canvas}"
-    defaultColor: "{colors.ink-muted}"
-  Descriptions:
-    labelColor: "{colors.ink-muted}"
-    contentColor: "{colors.ink}"
-    titleColor: "{colors.ink}"
-    labelBg: "{colors.canvas}"
-    titleMarginBottom: "{spacing.sm}"
-    itemPaddingBottom: "{spacing.xs}"
-  Form:
-    labelColor: "{colors.ink}"
-    labelFontSize: 14px
-    labelHeight: 32px
-    labelRequiredMarkColor: "{colors.semantic-error}"
-    itemMarginBottom: 20px
-    verticalLabelPadding: 0 0 6px
-  Alert:
-    defaultPadding: 8px 12px
-    withDescriptionPadding: 12px 16px
-    withDescriptionIconSize: 20px
-  Steps:
-    iconSize: 24px
-    iconSizeSM: 20px
-    iconFontSize: 12px
-    dotSize: 6px
-    dotCurrentSize: 8px
+    lineHeight: 1.5rem
+  body:
+    fontSize: 0.875rem
+    fontWeight: 400
+    lineHeight: 1.25rem
+  label:
+    fontSize: 0.75rem
+    fontWeight: 500
+    lineHeight: 1rem
+rounded:
+  base: 0.625rem
+  xl: 0.875rem
+  2xl: 1.125rem
+  3xl: 1.375rem
+  4xl: 1.625rem
+spacing:
+  unit: 0.25rem
+  control-height: 2rem
+  header-height: 4rem
+components:
+  button-default:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.primary-foreground}"
+    typography: "{typography.body}"
+    rounded: "{rounded.2xl}"
+    height: "{spacing.control-height}"
+    padding: 0 0.75rem
+  button-outline:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.2xl}"
+    height: "{spacing.control-height}"
+  badge-secondary:
+    backgroundColor: "{colors.secondary}"
+    textColor: "{colors.secondary-foreground}"
+    typography: "{typography.label}"
+    rounded: "{rounded.2xl}"
+    height: 1.25rem
 ---
 
-# 租房雲端管理平台 後台設計語言
+# 後台設計系統
+
+這份文件寫後台新畫面的外觀，讀完就能做出一頁。前台（`/rent`）不適用，照 `front-site-ui` skill。
+
+值的正本是程式：`src/components/reui/theme-official.css`。上面的 front matter 由測試 `src/lib/ui-structure/design-doc.guard.test.ts` 比對，兩邊不同時測試失敗，以程式為準改這份。
+
+| 要知道的事 | 正本 |
+| -- | -- |
+| 哪些頁與元件是現行的，還沒刪的舊頁怎麼處理 | `docs/agents/ui.md` 的「現行與舊的」 |
+| 找、安裝與升級官方元件 | `docs/agents/ui.md` 的「使用官方元件」 |
+| 每種頁面由上而下放什麼、動作放哪 | `backoffice-ui` skill 的 `references/page-types.md`「官方外觀的版型」 |
+| 對比、點擊目標、鍵盤、回饋 | `usability-baseline` skill |
+| 為什麼是這套外觀 | `docs/adr/0119-*.md` |
 
 ## Overview
 
-這份檔案是後台視覺語言的來源之一（ADR-0009、ADR-0090、ADR-0118）：`colors` 與 `rounded.lg` 的值由現行主題檔產生（現在是 `src/components/reui/theme-linear.css`），數值的正本是主題檔，不手改 DESIGN.md 裡有 `design-sync` 標記的區塊。改主題檔後執行 `npm run design:sync`；守門測試 G13 在兩邊有差異時失敗。`typography` 的字級與行高、`components.Layout.headerHeight` 在主題檔有對應代號，但 antd 頁面用現在的值，使用者確認 ReUI 版之前不改；兩邊的差異逐項登記在 `src/lib/ui-structure/design-typography.ts`，守門測試在差異未登記、登記過期或換成 ReUI 版時失敗並列出要改的欄位。其他欄位（`spacing`、`components` 的其餘項與 `rounded.sm`、`rounded.md`）主題檔沒有對應代號，維持手寫。兩層各有用途：
+外觀就是官方 shadcn/ui 的 `b27GcrRo` 設定，不另外設計。使用者整天用它處理案件與物件，所以畫面安靜：白底、黑字、灰階，只有狀態與不能復原的動作有顏色。看起來像官方的 [Tasks 範例](https://ui.shadcn.com/examples/tasks) 加 [sidebar-07](https://ui.shadcn.com/blocks/sidebar)，就是對的。官方原樣的截圖在 `e2e/references/shadcn-b27GcrRo/`。
 
-- **YAML front matter**：機器可讀的 design token。由 `src/lib/design-theme.ts` 解析成三種輸出，注入畫面。改 token 存檔即生效，不改程式。
-- **本文（以下章節）**：給寫 UI 的人與 coding agent 讀的使用慣例。token 給精確值，本文說怎麼用。
+每一頁都符合下列事項：
 
-解析後的三種輸出：
-
-| front matter 欄位 | 輸出 | 用在哪裡 |
-|---|---|---|
-| `colors`、`rounded`、`spacing`、`typography` | antd Seed Token 與字級 token | `ConfigProvider` 的 `theme.token` |
-| `components` | antd 元件層 token | `ConfigProvider` 的 `theme.components` |
-| 以上全部 | CSS 變數（`--color-*`、`--space-*`、`--radius-*`、`--type-*`） | `src/app/globals.css`、`src/app/design-system.css` |
-
-元件原則（只適用還沒刪的舊後台頁；新畫面與新元件用官方元件，不用 antd，見 `docs/agents/ui.md` 的「現行與舊的」與 ADR-0121）：**一律優先用 antd 元件，非不得已不自訂元件**。視覺客製透過 token 派生完成，不覆寫元件內部樣式。允許組合元件：只組合 antd 元件、不改外觀，例如頁首、狀態標籤、空狀態（ADR-0090）。
-
-解析失敗時（檔案缺少、YAML 壞掉、沒有 front matter），畫面退回 antd 預設 theme，伺服器記錄 error，不擋啟動。單一欄位無法解析時（例如參照不存在），只略過該欄位並記錄 error。
+- **固定骨架**：外框、頁首列、標題的位置每頁相同，由版型提供。
+- **一頁一個主角**：至多一顆黑色主要按鈕，最大的字只有頁面標題。
+- **同類的東西長得一樣**：同一種狀態、欄位、動作，在每一頁用同一個元件。
+- **由粗到細**：先標題與一行說明，再下一步或工具列，最後才是細節。
 
 ## Colors
 
-- 色票由現行主題檔產生，對照表在 `src/lib/ui-structure/theme-file.ts` 的 `DESIGN_THEME_COLOR_MAP`：`primary` 對 `--brand`、`ink` 對 `--foreground`、`ink-muted` 對 `--muted-foreground`、`ink-subtle` 對 `--tertiary-foreground`、`canvas` 對 `--background`、`hairline` 對 `--border`。值不同時測試失敗（G13），修正方式是執行 `npm run design:sync`。
-- `primary` 是靛藍，是整個後台唯一的強調，只用於主要動作（primary Button）、連結、focus 與控制項選中態（Checkbox、Radio、Tabs）。不要拿它做裝飾、圖示上色或大面積填色。
-- `primary-subtle` 是 `primary` 的淡色底，只用於「被選取的列」、選中的選項這類需要輕量強調的底色。它不是第二個強調色。`primary-border` 是選中與聚焦的邊線。antd 由 `primary` 自動派生的淡色與邊線和主題檔不同，所以這兩個值明確指定。
-- `semantic-info-subtle` 與 `semantic-info-border` 是資訊提示（Alert）的底色與邊線，理由同上。
-- `semantic-info` 與 `primary-hover` 同值。antd 的資訊色與連結色因此是強調色的深一階，畫面上沒有 antd 預設藍；`primary` 在畫布底只有 4.47:1，這一階有 5.2:1。連結靠文字位置與游標辨識；在一段文字中間的連結必須加底線，不只靠顏色。
-- 頁面底是 `canvas`，卡片與容器是 `surface-1`，浮層（Dropdown、Modal）是 `surface-2`。層級靠亮度差與 `hairline` 邊線表達，不用陰影堆疊。
-- 導覽（側欄、頂部選單）的選中態用灰階：底色 `hairline`，文字 `ink`。導覽不用強調色。
-- 文字三級：`ink` 主文、`ink-muted` 次要說明、`ink-subtle` 佔位文字與第三級文字（欄位提示、統計標題、選單群組標題）。三級在白底、canvas 與 #f5f5f5 上都至少 4.5:1（WCAG 1.4.3），所以 `ink-subtle` 也能承載要讀的文字，停用狀態另外用 antd 的 disabled 樣式。不要自創第四級灰。`ink-subtle` 同時對到 antd 的 `colorTextPlaceholder`，下拉選單與輸入框的 placeholder 因此不再是 antd 預設的 #bfbfbf（1.83:1）。
-- `semantic-success-subtle` 與 `semantic-success-border` 是成功提示（Alert、message）的底色與邊線，飽和度比 antd 由 `semantic-success` 自動派生的綠底低。文字色不變，仍是 `ink`，對比度不降。
-- `semantic-warning-subtle` 與 `semantic-warning-border` 是警告提示的底色與邊線。`semantic-warning` 是深琥珀色，antd 由它自動派生的淡底會變灰濁（文字對比降到 3.92:1），所以明確指定。`semantic-success`、`semantic-warning`、`semantic-error` 在白底、canvas 與各自的淡底上都至少 4.5:1；`semantic-error` 疊在自己 10% 的淡底（危險標籤）上也至少 4.5:1（#1132，由 `theme-contrast.guard.test.ts` 檢查）。
-- 狀態色只用 `semantic-*`：成功綠、錯誤紅、警告橙。合約狀態 Tag 也從這三色與 `primary` 取，不引入新色。
+用語意類別，例如 `bg-background`、`text-muted-foreground`、`border-border`。
 
-## Motion
+| 代號 | 用在哪裡 |
+| -- | -- |
+| `background`、`foreground` | 頁面底色與主要文字。列表、詳情、表單的內容直接放在上面 |
+| `primary` | 主要按鈕的底色，黑色。每個畫面至多一處 |
+| `secondary` | 中性標籤的底色 |
+| `muted`、`muted-foreground` | 淡灰底；說明、欄位名稱等次要文字 |
+| `accent` | 選單項目滑過與聚焦的底色 |
+| `destructive` | 不能復原的動作與錯誤文字 |
+| `border`、`input`、`ring` | 分隔線、輸入框、焦點框 |
+| `card`、`popover` | Card 與浮層的底色 |
+| `sidebar-*` | 側欄，由外框使用，頁面不直接用 |
 
-- 動態曲線只有兩條，定義在 front matter 的 `motion`：`ease-out`（指數減速，進場與展開）與 `ease-in`（退場）。
-- antd 預設的 `motionEaseOutBack` 與 `motionEaseInBack` 帶回彈（超過終點再回來），不符合後台的克制語氣。這兩個 antd token 被 `motion` 取代，Tabs、Checkbox、Radio、Switch 等元件的動態因此沒有回彈。
-- 頁面程式碼不手寫 `cubic-bezier`，不做回彈與彈性動畫。
+`muted-foreground` 與 `destructive` 比官方值深一點，讓文字對比達到 4.5:1。
+
+業務狀態的顏色只由 `StatusTag`（`src/components/reui/blocks/tasks/status-tag.tsx`）畫，頁面只給名稱與色調。名稱與色調取自 `src/lib/status-presentation.ts`。那裡還沒有的狀態，原型先在自己的資料檔照下表選色調，接真實資料時再加進去。
+
+| 色調 | 意思 | 樣子 |
+| -- | -- | -- |
+| `neutral` | 草稿、已結束 | 淡灰底 |
+| `progress` | 進行中 | 白底、黑字、灰邊 |
+| `success` | 生效、已完成 | 淡綠底、深綠字 |
+| `warning` | 待處理、快到期、待補件 | 淡橙底、深橙字 |
+| `error` | 逾期、不符 | 淡紅底、紅字 |
 
 ## Typography
 
-字階有五級。每級有字級、字重、行高，定義在 front matter 的 `typography`。
+英文與數字是 Inter，中文是系統字型（蘋方、思源黑體、微軟正黑體）。
 
-| 級別 | token 名稱 | 字級／字重／行高 | 用在哪裡 | 頁面怎麼用 |
-|---|---|---|---|---|
-| 詳情標題 | `record-title` | 24px／600／1.35 | 詳情與建立頁的標題，Linear 議題頁的值（#877） | 只由 `WorkspaceFrame` 使用，class `type-record-title` |
-| 頁面標題 | `page-title` | 20px／600／1.4 | 每頁一個標題 | `Typography.Title level={4}` 或 class `type-page-title` |
-| 區段標題 | `section-title` | 16px／600／1.5 | Card 標題、頁面內的區段 | `Typography.Title level={5}` 或 class `type-section-title` |
-| 內文 | `body` | 14px／400／1.5 | 表格、表單、一般文字 | 不寫，預設就是 |
-| 輔助文字 | `caption` | 12px／400／1.5 | 說明、時間戳、欄位提示 | `Typography.Text` 搭 `type-caption`，或 antd 的 `size="small"` 元件 |
+| 用途 | 類別 |
+| -- | -- |
+| 頁面標題（`h1`，每頁一個） | `text-2xl font-semibold tracking-tight` |
+| 分區標題（`h2`）、「下一步」的標題 | `text-base font-medium` |
+| 內文、表格、表單、按鈕 | `text-sm` |
+| 狀態標籤、選單分組標題 | `text-xs` |
 
-規則：
-
-- 頁面程式碼只用上表的「頁面怎麼用」。不手寫 `font-size`、`font-weight`、`line-height`，也不寫 inline style。
-- 五級以外的字級一律不用。Typography.Title 的 level 1 到 3 不在後台使用。
-- antd 的標題字重只有一個 token（`fontWeightStrong`），取 `page-title` 的字重。改區段標題的字重時，要同時確認 antd 元件的標題是否受影響。
-- 字體是 `body.fontFamily`，與 antd 預設字體堆疊相同。中文為主的介面，不引入自訂字體。
-- 全站數字等寬（`font-variant-numeric: tabular-nums`）。數字對齊的欄位（金額、日期）在 Table 內靠右對齊。
+標題下的一行說明用 `text-muted-foreground`，字級不寫，是預設的 `1rem`。次要的字靠顏色變淡，不靠縮小。金額與數量加 `tabular-nums`，表格裡靠右對齊，日期寫 YYYY-MM-DD。詳情的值是空的寫「—」，表格的空值留白。
 
 ## Layout
 
-- 版面留白引用 spacing scale，不寫魔術數字：頁面區塊之間 `lg`（24px）、同群組欄位之間 `sm`（12px）、行內元素間 `xs`（8px）、頁面外框 padding `xl`（32px）。
-- 排版容器優先用 antd 的 `Flex`、`Space`、`Row/Col`，以 `gap` 屬性吃 spacing 值，不用 margin 串接。
-- 頁面由哪些區塊組成、怎麼分組、動作放哪，不寫在這份檔案。規則在 `.claude/skills/backoffice-ui`。
+每一頁都在同一個外框 `PageShell`（`src/components/reui/blocks/sidebar-07/page-shell.tsx`）裡：左邊側欄，右邊由上而下是頁首列（側欄開關與麵包屑）與內容區。只有內容區捲動。外框的樣子看展示站的「外框」，那一頁內容區的卡片與右欄不照抄，內容照下表的版型排。版型已經包好外框，所以做頁時選版型並傳資料，不自己排外框。
+
+| 頁面的主任務 | 版型（`src/components/reui/templates/`） | 內容寬度 |
+| -- | -- | -- |
+| 找、篩、比較一群東西 | `DashboardListTemplate` | 滿版 |
+| 看一件東西並做下一步 | `DashboardDetailTemplate` | `max-w-5xl` |
+| 填很多欄位並送出 | `DashboardFormTemplate` | `max-w-3xl` |
+| 在列表直接建立，只有幾欄 | `FormDialogTemplate` | 對話框預設 |
+| 還沒接資料的原型（任何一種） | `PrototypeTemplate`，傳 `list`、`detail`、`form` 或 `content`；簽署人看的、沒有側欄的頁傳 `standalone` | 照上面各列 |
+
+登入等沒有側欄的頁用 `src/components/auth/AuthPanel.tsx`。
+
+- 一頁一欄，沒有右欄。內容靠標題與間距分組。
+- 間距是 `0.25rem` 的倍數：按鈕之間 `gap-2`，表單的欄位之間、詳情與表單的區塊之間 `gap-6`，列表的區塊之間、詳情的分區之間 `gap-8`。版型已經排好。
+- 1280 與 1440 寬都沒有橫向捲動。表格只截短 `title` 欄，滑過或聚焦時看得到全文；其他欄照文字的長度撐開，所以長度不固定的內容（使用者寫的問題描述、備註）放在詳情，不做成表格的欄，否則狀態欄會被擠出畫面。連同標題共 6 欄、其他欄都是短內容時，1280 寬放得下。
+
+官方外觀靠外框根節點的 `data-official` 生效，版型與 `AuthPanel` 已經加上。畫面出現別的字型或彩色按鈕時，先查這一頁的外層有沒有它。
+
+## Elevation & Depth
+
+頁面是平的，內容直接放在白底上。陰影由官方元件自帶，頁面不另外加：Card 是 `shadow-sm`，選單與 Popover 是 `shadow-lg`，Dialog 與 Sheet 是 `shadow-xl`。區塊之間要分開時，用間距，其次用 `Separator`。
+
+## Shapes
+
+圓角偏大，全部由 `--radius` 換算，元件已經寫好：選單項目 `xl`，按鈕、輸入框、標籤、Alert `2xl`，Popover `3xl`，Card 與 Dialog `4xl`（上限 24px）。
+
+圖示用 `lucide-react`，大小由元件決定，跟在文字前面。只有圖示的按鈕必須有 `aria-label`。
 
 ## Components
 
-### 元件層 token 怎麼用
+元件只從下列位置匯入：
 
-`components` 欄位的結構是 `元件名稱：token 名稱：值`。元件名稱與 token 名稱必須與 antd 的 `theme.components` 相同，可用 `antd token <元件>` 查詢。值有三種寫法：
+| 要什麼 | 從哪裡 |
+| -- | -- |
+| 按鈕、輸入框、對話框等基礎元件 | `@/components/reui/official/ui/*` |
+| 外框、資料表、狀態標籤 | `@/components/reui/blocks/*` |
+| 版型 | `@/components/reui/templates/` 裡「Layout」列出的版型 |
 
-- 數字或 px：`headerHeight: 48px` 解析成數字 48。
-- 多值字串：`headerPadding: 0 24px` 原樣輸出。
-- 參照：`headerBg: "{colors.canvas}"`。花括號內是 front matter 的路徑，可指向 `colors`、`spacing`、`rounded`、`typography`。參照找不到時，該欄位被略過並記錄 error。
+清單裡沒有的基礎元件用 `npx --no-install shadcn add <名稱>` 安裝，步驟照 `docs/agents/ui.md`。官方元件檔原樣使用，尺寸與外觀用它的 `variant` 與 `size`。
 
-優先用參照，不重複寫色碼與間距。改 `colors.canvas` 時，所有參照它的元件跟著變。
+- **按鈕**：主要動作 `default`，次要 `outline`，表格列上的動作 `ghost`，不能復原 `destructive`。都用預設大小。按鈕寫動作的名稱，例如「送出申請」。
+- **確認**：不能復原的動作先開 `AlertDialog`，確認鍵寫動作的名稱。
+- **表格**：欄位用 `ListTableData` 定義（`templates/list-table.ts`），寫名稱與種類，對齊與格式由資料表決定。整列連到詳情，所以列表和詳情一起做。建立動作在工具列右端，由版型排好。
+- **表單**：欄位用 `FormGroupDef` 定義（`templates/form-fields.ts`）。標籤在上方，錯誤寫在欄位下方。欄位有文字、數字、多行文字、下拉四種。在列表直接建立時，原型用 `PrototypeTemplate` 的 `listDialog`（正式頁用 `DashboardListTemplate` 的 `actionNode`）接上對話框，送出後前往新資料的詳情。
+- **提示**：影響整頁的限制或錯誤用一個 `Alert`。
+- **沒有資料**：用 `Empty`，寫原因與接下來做什麼。
+- **載入中**：用 `Skeleton`，形狀和載入後相同；送出中的按鈕放 `Spinner` 並停用。
 
-### 現有的元件層 token 與設計意圖
+每一頁都做完這些狀況：正常、沒有資料、資料很長、載入中、載入失敗、沒有權限。表單與對話框另外做：欄位錯誤、送出中、送出失敗。
 
-| 元件 | 意圖 |
-|---|---|
-| Table | 密度接近 Linear。`size="middle"` 列高約 37px，`small` 約 33px。標頭是畫布色、文字 `ink-muted`。hover 列是畫布色，選取列是 `primary-subtle`。 |
-| Card | 白底、`hairline` 邊線、無陰影。標題列 48px，內距 16px。`size="small"` 用於側欄屬性與摘要。 |
-| Button | 無陰影，字重 500，左右內距 12px。default 按鈕的邊線是 `hairline-strong`，hover 只換底色。 |
-| Tag | 預設底是畫布色，文字 `ink-muted`。狀態色用 antd 的 `color` 屬性。 |
-| Menu | 亮色側欄與屋主端頂部選單。側欄項目高 32px，圓角 6px，左右留 8px。選中態是灰階，頂部選單沒有底線與強調色。 |
-| Layout | 頂部列高 48px，白底，左右內距 32px，與頁面外框 `xl` 對齊。亮色側欄（`Sider theme="light"`）白底，內容區是畫布色。後台與屋主端共用 `ShellHeader`（`src/components/ShellHeader.tsx`）當頂部列。 |
-| Descriptions | 標籤 `ink-muted`、內容 `ink`。項目間距 8px。 |
-| Form | `layout="vertical"`。項目間距 20px，標籤與欄位間距 6px。 |
-| Alert | 緊湊內距。有 description 的 Alert 內距 12px 16px。 |
-| Steps | 圖示 24px，字級 12px。 |
+### 做一頁原型
 
-### 使用慣例
+照認可的案件列表抄結構，換掉資料：
 
-這一節只寫元件的外觀與屬性。按鈕的數量與位置、確認元件、回饋方式、資訊用哪種容器呈現，規則在 `.claude/skills/backoffice-ui`。
+1. 資料：`src/lib/design-system/prototype-cases.ts`。假資料用正式資料的型別；正式資料還沒有的，型別寫在原型的資料檔。同一個檔提供 `PROTOTYPE_MARK`（原型標示）、`prototypeShell`（側欄，參數是目前所在的選單項；還沒有選單項的新頁傳空字串）、`prototypeHref`（連到別的原型頁）。
+2. 主元件：`src/components/design-system-settings/CasesPrototype.tsx`，只選版型並傳資料。沒有權限時傳 `notice`，文字用 `FORBIDDEN_NOTICE`。
+3. 頁面：`src/app/settings/design-system/prototypes/cases/page.tsx`，用 `openDesignSystem` 檢查身分，並把網址的 `state` 傳給主元件。
+4. 狀況：網址用 `state=empty`、`long`、`loading`、`error` 切換，頁面上方放切換鈕（`situations`）。載入中與載入失敗傳 `list.status`，沒有資料寫在 `emptyText`。平常的假資料就放一筆很長的文字；`long` 放很多筆（案件列表是 200 筆）。
+5. 登記：路由寫進 `src/lib/ui-structure/route-registry.mjs`，這一頁的主角寫進 `src/lib/ui-structure/page-subjects.mjs`，並加進 `src/lib/design-system/catalog.ts` 的 `PROTOTYPES`，展示站的總覽才看得到。畫面文字的檢查在 `src/lib/ui-copy/pages.ts` 的 `RENDERERS` 加一筆，假資料檔加進同一個檔的 `SHOWCASE_DATA`。
 
-- **Table**：`size="middle"`，一定給 `rowKey`；狀態欄用 `StatusTag`（`src/components/StatusTag.tsx`）。合約、案件、移交、審核台項目的狀態名稱與色調只在 `src/lib/status-presentation.ts` 定義，頁面不另寫顏色對照。
-- **Form**：`layout="vertical"`；必填靠 rules 標示。
-- **Button**：危險動作用 `danger`，次要動作用 default。
-
-### 什麼時候加新 token
-
-1. 先用既有 token 與 antd 預設。畫面看起來對，就不加。
-2. 同一個外觀需求在兩個以上的畫面出現，才加。
-3. antd 的元件層 token 做得到，加到 `components`。做不到，才寫進 `src/app/design-system.css`。
-4. 新的顏色必須先有語意。不為單一畫面加色，也不加第二個強調色。
-5. 新值寫在 front matter，並用參照指向既有的色彩、間距與圓角。
-6. 加完後開 `/design` 對照，並確認 `design-theme.test.ts` 通過。
-
-### 全域 CSS 的規則
-
-`src/app/design-system.css` 只放 antd token 做不到的視覺，例如字階 class、數字等寬、捲軸。規則：
-
-- 數值只能是 `var(--...)`。不寫色碼、px 或數字。
-- 不選取 antd 的內部 class（`.ant-*`）。
-- CSS 變數由 `designCssText()` 輸出成 `<style>`，在 `src/app/layout.tsx` 的 `<head>`。
+詳情與表單的範本是 `prototype-case-detail.ts`、`prototype-property-new.ts`、`prototype-case-create.ts`。
 
 ## Do's and Don'ts
 
-- Do：頁面結構照 `backoffice-ui` skill。既有頁面與 skill 不一致時以 skill 為準，不照抄既有頁面。
-- Do：色彩、圓角、間距一律引用 token 名稱思考，需要新值先回這份檔案加 token。
-- Do：需要版面或資訊結構的重複 pattern 時，用組合元件。組合元件只組合 antd 元件，不改外觀（ADR-0090）。
-- Don't：不要 inline style 寫死色碼與 px 間距（版面 gap 引用 spacing 值除外）。
-- Don't：不要自訂元件，也不要覆寫 antd 內部 class。自訂元件指自己畫外觀的元件。覺得醜先回報，評估加 token 或元件級覆寫（走 ADR-0009 的重評程序）。
-- 注意：`colors.*` 一律用 hex 色值；深淺色判斷只認 hex，rgb()/oklch() 會被當成淺色。
+- Do：先選版型，再傳資料。版型做不到時，用官方元件組成另一個元件檔，放進 `PrototypeTemplate` 的 `content`，並在 `eslint.config.mjs` 放行主元件匯入這個檔（照 `SignatureEditorPrototype` 的寫法）。
+- Do：做完和 `e2e/references/shadcn-b27GcrRo/` 並排看，再看 1280 與 1440 寬。
+- Do：需要的顏色或尺寸不在這份文件時，回到官方元件的 `variant`、`size` 找。
+- Don't：不寫色碼、任意值（例如 `text-[13px]`）與 inline style。
+- Don't：不用顏色、漸層、圖示或插圖做裝飾。
+- Don't：不用卡片包住整頁內容，卡片不放在卡片裡。

@@ -4,7 +4,7 @@ slug: rent-cloud-admin
 source-url: none
 created: 2026-11-30
 updated: 2026-11-30
-notes: rent-poc 的 DESIGN.md；系統字型；深色欄為推導值
+notes: rent-poc 的舊主題 src/lib/legacy-antd-theme.yaml；系統字型；深色欄為推導值
 -->
 # Style Guide
 
@@ -241,9 +241,9 @@ Four options:
 
 ---
 
-## 品牌來源：rent-poc 的 DESIGN.md
+## 品牌來源：rent-poc 的舊主題
 
-這個設定檔的色彩與字型取自 rent-poc 的 `DESIGN.md`（後台設計語言，ADR-0009）。
+這個設定檔的色彩與字型取自 rent-poc 的 `src/lib/legacy-antd-theme.yaml`（舊後台頁的主題，ADR-0009）。
 
 | 角色 | 來源 | 說明 |
 |---|---|---|
@@ -253,13 +253,13 @@ Four options:
 | `rule-solid` | `colors.hairline-strong` `#d0d3d8` | 原值 |
 | `accent` | `colors.primary` `#5e6ad2` | 加深成 `#5c68ce`。原值在 `paper` 上的對比是 4.42:1，低於文字要求的 4.5:1。加深後是 4.56:1 |
 | `soft` | `colors.ink-subtle` `#8a8f98` | 改用 `#6b6f7a`。原值在 `paper` 上的對比是 3.05:1，不能當文字。改後是 4.72:1 |
-| `link` | 由 `colors.primary` 推導 | `#414ba6`，與強調色同色相、較深。DESIGN.md 只有一個彩色強調，所以不引入第二個色相 |
+| `link` | 由 `colors.primary` 推導 | `#414ba6`，與強調色同色相、較深。它只有一個彩色強調，所以不引入第二個色相 |
 | `ink-strong` | `colors.on-primary` `#ffffff` | 強調色底上的文字用白色 |
-| `paper-2`、深色欄 | 推導 | DESIGN.md 沒有深色主題。深色欄依反轉規則推導，尚未在產品上使用 |
+| `paper-2`、深色欄 | 推導 | 它沒有深色主題。深色欄依反轉規則推導，尚未在產品上使用 |
 
 字型：
 
-- DESIGN.md 規定不引入自訂字體，所以 `Font source` 是 `system`，圖不載入 Google Fonts。
+- 舊主題不引入自訂字體，所以 `Font source` 是 `system`，圖不載入 Google Fonts。
 - `title` 與 `node-name` 用這個字型堆疊，中文在堆疊後面接繁體中文字型：
 
 ```text

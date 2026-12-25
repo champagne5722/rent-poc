@@ -52,8 +52,8 @@ Ignore any "Update available" notice. Do not run `antd upgrade`.
 ## 本專案的用法
 
 - 本專案用 antd v6。查詢時加 `--version 6.x`，或不加讓 CLI 讀專案的版本。
-- 外觀只來自 `DESIGN.md`（ADR-0009、ADR-0090）。`antd token` 與 `antd semantic` 只用來查「有哪些 token 與 semantic 欄位可設」，值寫回 `DESIGN.md`，不寫在頁面程式碼。
-- `antd design.md` 是 antd 官方的設計語言摘要，只當參考，不取代本專案的 `DESIGN.md`。
+- antd 只在還沒刪的舊後台頁，外觀只來自 `src/lib/legacy-antd-theme.yaml`（ADR-0009、ADR-0121）。新畫面用官方 shadcn/ui 元件，照 `DESIGN.md`。`antd token` 與 `antd semantic` 只用來查「有哪些 token 與 semantic 欄位可設」，值寫回 `src/lib/legacy-antd-theme.yaml`，不寫在頁面程式碼。
+- `antd design.md` 是 antd 官方的設計語言摘要，只當參考，不取代本專案的主題檔。
 - 改完 antd 程式碼後，對改動的檔案跑 `antd lint <檔案> --only deprecated --format json`。
 - 不得執行 `antd bug`、`antd bug-cli`、`antd upgrade`。
 

@@ -14,12 +14,12 @@ const root = parseThemeVars(reui.slice(reui.indexOf('\n:root {')));
 const linear = parseThemeVars(readRepoFile('src/components/reui/theme-linear.css'));
 const reuiTheme = parseThemeVars(readRepoFile('src/components/reui/theme-reui.css'));
 const official = tokenValues(parseCssRules(readRepoFile('src/components/reui/theme-official.css')));
-/** DESIGN.md 的顏色由根版型寫成 --color-<名稱>。還沒換主題的頁靠它。 */
-const design = Object.fromEntries([...readRepoFile('DESIGN.md').matchAll(/^ {2}([a-z0-9-]+): "(#[0-9a-f]{6})"$/gim)].map((m) => [`--color-${m[1]}`, m[2]]));
+/** legacy-antd-theme.yaml 的顏色由根版型寫成 --color-<名稱>。還沒換主題的頁靠它。 */
+const design = Object.fromEntries([...readRepoFile('src/lib/legacy-antd-theme.yaml').matchAll(/^ {2}([a-z0-9-]+): "(#[0-9a-f]{6})"$/gim)].map((m) => [`--color-${m[1]}`, m[2]]));
 
 const PAGES: Record<string, Record<string, string>> = {
   合約編輯頁: { ...design, ...root },
-  // 不放 DESIGN.md：它刪掉之後，官方外觀的頁仍要有顏色
+  // 不放 legacy-antd-theme.yaml：它刪掉之後，官方外觀的頁仍要有顏色
   官方外觀的頁: { ...root, ...linear, ...reuiTheme, ...official },
 };
 

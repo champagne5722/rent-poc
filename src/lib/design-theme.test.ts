@@ -21,7 +21,7 @@ const emptyDesign = (overrides: Partial<DesignTheme> = {}): DesignTheme => ({
   ...overrides,
 });
 
-describe('parseDesignTheme（DESIGN.md front matter → 可序列化 theme 資料）', () => {
+describe('parseDesignTheme（legacy-antd-theme.yaml front matter → 可序列化 theme 資料）', () => {
   it('colors.primary 映射為 colorPrimary', () => {
     const design = parseDesignTheme(md('colors:\n  primary: "#5e6ad2"'));
     expect(design?.token.colorPrimary).toBe('#5e6ad2');
@@ -105,7 +105,7 @@ describe('parseDesignTheme（DESIGN.md front matter → 可序列化 theme 資�
 });
 
 describe('parseDesignFrontMatter（原始 token 資料，給設計頁呈現）', () => {
-  it('照 DESIGN.md 寫的內容回傳具名 scale，不經映射', () => {
+  it('照 legacy-antd-theme.yaml 寫的內容回傳具名 scale，不經映射', () => {
     const data = parseDesignFrontMatter(
       md('colors:\n  primary: "#5e6ad2"\nspacing:\n  md: 16px\n  lg: 24px'),
     );
@@ -343,8 +343,8 @@ describe('CSS 變數（給全域 CSS 引用）', () => {
   });
 });
 
-describe('現行 DESIGN.md（欄位完整性）', () => {
-  const design = parseDesignTheme(readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8'));
+describe('現行 legacy-antd-theme.yaml（欄位完整性）', () => {
+  const design = parseDesignTheme(readFileSync(join(process.cwd(), 'src/lib/legacy-antd-theme.yaml'), 'utf8'));
 
   it('解析時沒有 warnings', () => {
     expect(design?.warnings).toEqual([]);
@@ -368,7 +368,7 @@ describe('現行 DESIGN.md（欄位完整性）', () => {
     expect(design?.token.colorInfo).toBe(design?.token.colorPrimaryHover);
   });
 
-  it('字體堆疊明寫在 DESIGN.md，且 --font-family 與 antd 的 fontFamily token 相同', () => {
+  it('字體堆疊明寫在 legacy-antd-theme.yaml，且 --font-family 與 antd 的 fontFamily token 相同', () => {
     expect(design?.cssVars['--font-family']).toContain('-apple-system');
     expect(design?.cssVars['--font-family']).toBe(design?.token.fontFamily);
   });
@@ -378,11 +378,11 @@ describe('現行 DESIGN.md（欄位完整性）', () => {
   });
 });
 
-// #803：主要色改成近黑的 stone 色後，antd 自動派生的淡色底會變成深灰（資訊 Alert 整塊變深）。淡色底與邊線由 DESIGN.md 明確指定
+// #803：主要色改成近黑的 stone 色後，antd 自動派生的淡色底會變成深灰（資訊 Alert 整塊變深）。淡色底與邊線由 legacy-antd-theme.yaml 明確指定
 describe('近黑主要色的淡色底（#803）', () => {
-  const design = parseDesignTheme(readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8'));
+  const design = parseDesignTheme(readFileSync(join(process.cwd(), 'src/lib/legacy-antd-theme.yaml'), 'utf8'));
 
-  it('資訊提示與主要色的淡色底、邊線都來自 DESIGN.md，不由 antd 派生', () => {
+  it('資訊提示與主要色的淡色底、邊線都來自 legacy-antd-theme.yaml，不由 antd 派生', () => {
     const token = design?.token ?? {};
     for (const key of ['colorInfoBg', 'colorInfoBorder', 'colorPrimaryBg', 'colorPrimaryBorder'] as const) {
       expect(token[key], key).toMatch(/^#[0-9a-f]{6}$/);
@@ -403,8 +403,8 @@ describe('近黑主要色的淡色底（#803）', () => {
 // #793：渲染檢查量到後台文字對比不足。色值是第 3 層，改值讓畫面達 WCAG 1.4.3（4.5:1），不放寬規則。
 describe('文字色的對比（#793，WCAG 1.4.3）', () => {
   const css = (key: string) => String(design?.token[key]);
-  const design = parseDesignTheme(readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8'));
-  const colors = parseDesignFrontMatter(readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8'))?.colors ?? {};
+  const design = parseDesignTheme(readFileSync(join(process.cwd(), 'src/lib/legacy-antd-theme.yaml'), 'utf8'));
+  const colors = parseDesignFrontMatter(readFileSync(join(process.cwd(), 'src/lib/legacy-antd-theme.yaml'), 'utf8'))?.colors ?? {};
 
   const channel = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const luminance = (hex: string) => {
@@ -446,5 +446,5 @@ describe('文字色的對比（#793，WCAG 1.4.3）', () => {
     expect(design?.token.colorTextPlaceholder).toBe(colors['ink-subtle']);
   });
 
-  // reui.css 舊值與 ink-subtle 同色的檢查已由 G13 取代（src/lib/ui-structure/theme-sync.guard.test.ts：DESIGN.md 對主題檔）。
+  // reui.css 舊值與 ink-subtle 同色的檢查已由 G13 取代（src/lib/ui-structure/theme-sync.guard.test.ts：legacy-antd-theme.yaml 對主題檔）。
 });

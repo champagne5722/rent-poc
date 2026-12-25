@@ -1,4 +1,4 @@
-/* 申請畫面（MIL-206 畫面段）共用的版面。尺寸與顏色引用 DESIGN.md 的 CSS 變數，不寫死數值與色碼。 */
+/* 申請畫面（MIL-206 畫面段）共用的版面。尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值與色碼。 */
 
 /* 代填物件資料的欄位寬度（同物件登錄表單） */
 .typeSelect {
@@ -19,7 +19,7 @@
   min-width: calc(var(--space-xxl) * 5);
 }
 
-/* 租賃單位的選項：整列都能按，手機上拇指好按。被選取的列用 primary-subtle（DESIGN.md 的選取底色）。 */
+/* 租賃單位的選項：整列都能按，手機上拇指好按。被選取的列用 primary-subtle（legacy-antd-theme.yaml 的選取底色）。 */
 .unit,
 .unitSelected {
   display: flex;
@@ -72,7 +72,7 @@ label.managerOption {
   }
 }
 
-/* 屋主端的主要按鈕與可按的目標：手機上至少 44 px 高（DESIGN.md 的 xl 加 sm） */
+/* 屋主端的主要按鈕與可按的目標：手機上至少 44 px 高（legacy-antd-theme.yaml 的 xl 加 sm） */
 .touchTarget {
   min-block-size: calc(var(--space-xl) + var(--space-sm));
 }

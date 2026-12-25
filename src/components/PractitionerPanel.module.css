@@ -1,4 +1,4 @@
-/* 我的證書的欄寬（MIL-181）。antd 沒有欄寬 token，這裡取 DESIGN.md 的 spacing 倍數。 */
+/* 我的證書的欄寬（MIL-181）。antd 沒有欄寬 token，這裡取 legacy-antd-theme.yaml 的 spacing 倍數。 */
 .noticeText {
   white-space: pre-wrap;
   margin-bottom: 0;

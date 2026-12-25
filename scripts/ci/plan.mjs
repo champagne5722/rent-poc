@@ -34,7 +34,7 @@ export const CATEGORY_LABEL = { [CODE]: '後台程式', [HARNESS]: '工作習慣
 // 所以新增目錄時忘了登記，結果是多跑測試，不會漏跑。
 // 先列出「測試會讀」的例外，它們即使看起來像文件也是後台程式：
 // - 條款原文（docs/research/asset-mgmt-platform/legal-sources/）：條款測試讀公告原文
-// - 根目錄的 GLOSSARY.md、DESIGN.md：用詞檢查與設計 token 測試讀它們
+// - 根目錄的 GLOSSARY.md、DESIGN.md：用詞檢查與設計文件的測試讀它們
 // - src、eslint-rules、scripts、db、.github 等目錄下的 Markdown：raw-text-terms 檢查掃 src 的所有文字檔
 export const RULES = [
   { name: 'legal-sources', category: CODE, test: /^docs\/research\/asset-mgmt-platform\/legal-sources\// },
@@ -90,6 +90,7 @@ const UI_PATHS = [
   // 畫面測試本身與截圖基準
   /^e2e\//,
   /^DESIGN\.md$/,
+  /^src\/lib\/legacy-antd-theme\.yaml$/,
 ];
 export const isUiPath = (path) => !UI_EXCEPT.has(path) && UI_PATHS.some((re) => re.test(path));
 

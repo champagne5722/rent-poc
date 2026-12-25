@@ -1,5 +1,5 @@
 /* 代辦申請的公開確認頁（MIL-258 畫面段乙）。外殼的樣式在 src/components/public-confirm/PublicScreens.module.css。
-   顏色與間距引用 DESIGN.md 的 CSS 變數。對方用手機打開，年長的屋主也會用：
+   顏色與間距引用 legacy-antd-theme.yaml 的 CSS 變數。對方用手機打開，年長的屋主也會用：
    告知與確認文字用 16 px 的字級，段落之間留空隙，單欄排列。 */
 
 .intro {

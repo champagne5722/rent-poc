@@ -38,7 +38,7 @@ ADR-0110 與 ADR-0119 決議 10 的做法是逐頁把後台頁換成官方外觀
 | ADR | 這份決策改了什麼 | 仍然有效 |
 | -- | -- | -- |
 | [ADR-0110](0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md) | 最後一步「後台不再依賴 antd」不等每一頁換完：舊頁直接刪除（決議 2） | antd 頁不沿用到新版；元件原始碼放在 repo |
-| [ADR-0119](0119-composition-pages-use-official-shadcn-preset-and-blocks-installed-by-cli-in-their-own-directory.md) 決議 10 | 「現有頁改用官方外觀」「最後一批換完時移除 `theme-linear.css`、處理 `DESIGN.md`」改成：舊頁刪除，`theme-linear.css`、`theme-reui.css` 與 `DESIGN.md` 在最後一批刪除時一起處理 | 官方設定 `b27GcrRo` 的值是現行外觀的唯一來源；官方元件由官方工具安裝、不手改（決議 1 到 4） |
+| [ADR-0119](0119-composition-pages-use-official-shadcn-preset-and-blocks-installed-by-cli-in-their-own-directory.md) 決議 10 | 「現有頁改用官方外觀」「最後一批換完時移除 `theme-linear.css`、處理 `DESIGN.md`」改成：舊頁刪除，`theme-linear.css`、`theme-reui.css` 與舊主題的值（`src/lib/legacy-antd-theme.yaml`，原本在 `DESIGN.md`，2026-12-25 依 ADR-0119 決議 11 搬出）在最後一批刪除時一起刪 | 官方設定 `b27GcrRo` 的值是現行外觀的唯一來源；官方元件由官方工具安裝、不手改（決議 1 到 4） |
 | ADR-0119 決議 6、8 | 沒有改 | 新頁先做原型、使用者確認後才串接；已認可的三頁原型繼續有效，直到使用者提供新的設計系統 |
 
 ## 考慮過的做法

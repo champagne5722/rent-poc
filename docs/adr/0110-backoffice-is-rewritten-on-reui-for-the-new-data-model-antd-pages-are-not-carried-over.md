@@ -18,7 +18,7 @@ status: accepted
    - 重寫之前，這四個頁面裡還沒有對應新元件的區塊（例如合約的簽名框編輯、封存確認）得沿用 antd。
    - 重寫只換畫面，不換業務規則。法律規則與已定案的業務規則照舊有效。
 
-3. **共存期間，兩套用同一組色、圓角與間距的值。** antd 頁面的值來自 `DESIGN.md`，新頁面的值來自 `src/components/reui/reui.css`。改一邊時必須改另一邊。antd 移除時，兩份合成一份。
+3. **共存期間，兩套用同一組色、圓角與間距的值。** antd 頁面的值來自 `src/lib/legacy-antd-theme.yaml`（2026-12-25 由 `DESIGN.md` 搬出，ADR-0119 決議 11），新頁面的值來自 `src/components/reui/reui.css`。改一邊時必須改另一邊。antd 移除時，兩份合成一份。
 
 4. **後台載入 Tailwind，但不載入它的基礎樣式重設。** 基礎樣式只套在新元件的範圍內，antd 頁面的外觀不受影響。
 
@@ -29,7 +29,7 @@ status: accepted
 | ADR | 取代 | 仍然有效 |
 | -- | -- | -- |
 | [ADR-0001](0001-react-antd-over-vue.md) | 用 antd 當元件庫 | 用 React，不用 Vue |
-| [ADR-0009](0009-design-md-single-source-driving-antd-theme.md) | antd 元件優先；`DESIGN.md` 是後台外觀的唯一來源 | `DESIGN.md` 在執行時直接驅動 antd 主題，直到 antd 移除 |
+| [ADR-0009](0009-design-md-single-source-driving-antd-theme.md) | antd 元件優先；`DESIGN.md` 是後台外觀的唯一來源 | 驅動 antd 主題的檔（原為 `DESIGN.md`，2026-12-25 起是 `src/lib/legacy-antd-theme.yaml`，ADR-0119 決議 11）用到 antd 移除為止 |
 | [ADR-0090](0090-linear-design-language-on-antd-component-overrides.md) | 決議 1「不換元件庫」；重構範圍不含無障礙標準 | 決議 2、3 只適用於還沒重寫的 antd 頁面；頁面程式碼不寫死色碼與 px；同一個狀態的顏色與名稱全站只有一份定義 |
 | [ADR-0107](0107-front-site-is-a-route-group-of-the-same-app-reads-only-published-snapshot.md) | 決議 5 的「後台維持 antd，ReUI 之後評估」；Consequences 的「Tailwind 只在 `/rent` 載入」 | 其餘全部 |
 

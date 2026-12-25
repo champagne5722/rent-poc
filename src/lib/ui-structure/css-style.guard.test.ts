@@ -27,7 +27,7 @@ describe('K29 CSS 模組沒有 box-shadow 與寫死的色碼', () => {
     }
     expect(
       hits,
-      'K29：CSS 模組有陰影或寫死的色碼。改法：層級只靠邊線與明暗差，顏色引用 DESIGN.md 的 CSS 變數，見 backoffice-ui 的「核心規則」表面分層。',
+      'K29：CSS 模組有陰影或寫死的色碼。改法：層級只靠邊線與明暗差，顏色引用 legacy-antd-theme.yaml 的 CSS 變數，見 backoffice-ui 的 references/legacy-look.md。',
     ).toEqual([]);
   });
 

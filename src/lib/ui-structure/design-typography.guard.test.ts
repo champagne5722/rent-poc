@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
 import { REUI_THEME_FILE } from './reui-theme';
-import { DESIGN_FILE, THEME_FILE } from './theme-file';
+import { LEGACY_THEME_DATA_FILE, THEME_FILE } from './theme-file';
 import { DESIGN_THEME_FILES, DESIGN_THEME_FILES_REUI } from './design-sync';
 import { KNOWN_DESIGN_DIFFS, activeKnownDiffs, designTypographyDiffs, designTypographyProblems, type KnownDiff } from './design-typography';
 
-// DESIGN.md 手寫的字級、行高與頁首高要和主題檔綁住（#1132）。
+// legacy-antd-theme.yaml 手寫的字級、行高與頁首高要和主題檔綁住（#1132）。
 // 現行主題下已知的差異逐項登記；沒登記的差異、登記的值過期、差異消失了還留著登記，測試都失敗。
 // 換成 ReUI 版（DESIGN_THEME_FILES_REUI）時不接受任何已知差異，測試列出每一個要改的欄位與新值。
 
-const design = readRepoFile(DESIGN_FILE);
+const design = readRepoFile(LEGACY_THEME_DATA_FILE);
 const linear = readRepoFile(THEME_FILE);
 const reui = readRepoFile(REUI_THEME_FILE);
 const current = DESIGN_THEME_FILES.map((f) => readRepoFile(f));
 const known = activeKnownDiffs(DESIGN_THEME_FILES);
 
-describe('DESIGN.md 的字級、行高、頁首高對照主題檔', () => {
+describe('legacy-antd-theme.yaml 的字級、行高、頁首高對照主題檔', () => {
   it('現行主題下，差異都已登記，登記的值沒過期', () => {
     expect(designTypographyProblems(design, current, known)).toEqual([]);
   });
@@ -37,7 +37,7 @@ describe('DESIGN.md 的字級、行高、頁首高對照主題檔', () => {
   });
 
   describe('故意寫錯時失敗', () => {
-    it('DESIGN.md 的字級改掉：未登記的差異', () => {
+    it('legacy-antd-theme.yaml 的字級改掉：未登記的差異', () => {
       const broken = design.replace(/(page-title:\n\s+fontSize: )20px/, '$118px');
       expect(broken).not.toBe(design);
       const problems = designTypographyProblems(broken, current, known);

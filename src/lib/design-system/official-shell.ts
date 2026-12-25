@@ -1,8 +1,8 @@
 import { DESIGN_SYSTEM_HREF } from '@/lib/nav/design-system';
-import { resolveDsTheme } from './ds-theme';
+import { compositionTheme } from './ds-theme';
 
 // 應用組合的 ReUI 版（#1222）用 shadcn/ui 官方的 sidebar-07當整頁的外框：後台外框（AppShell）讓出位置，不再把官方外框縮小放在裡面。
-// 依據：使用者 2026-12-22「既然找了框架就直接用」。應用組合的這兩頁只限 ReUI 版；Linear 版、展示站的其他頁與還沒換的後台頁面照舊用後台外框。
+// 依據：使用者 2026-12-22「既然找了框架就直接用」。應用組合的這兩頁打開就是官方外框；網址明寫 theme=linear 的舊版、展示站的舊版頁與還沒換的後台頁面照舊用後台外框。
 const OFFICIAL_SHELL_PATHS = new Set([`${DESIGN_SYSTEM_HREF}/compositions/shell`, `${DESIGN_SYSTEM_HREF}/compositions/list`]);
 
 /**
@@ -13,6 +13,8 @@ const OFFICIAL_SHELL_PATHS = new Set([`${DESIGN_SYSTEM_HREF}/compositions/shell`
 export const OFFICIAL_SHELL_PAGES: readonly string[] = [
   '/cases',
   '/cases/[id]',
+  // 設計系統展示站的總覽（ADR-0119 決議 11）：列出現行的示範與原型
+  DESIGN_SYSTEM_HREF,
   // 登入後的簡單落點頁與示範站的信件、簡訊紀錄（#1520，ADR-0121 決議 3）：頁面自己畫置中的官方卡片，沒有側欄，後台外框讓出位置
   // 這三頁沒有官方外框的側欄，所以渲染後量測不標 official（e2e/flows/usability.e2e.ts）。示範站的驗證碼頁登入前就看得到，本來就是登入前的畫面（auth-screens.ts）。
   '/home',
@@ -30,8 +32,8 @@ function matchesPage(pathname: string, page: string): boolean {
 /** 原型只有官方外框的版本，不看主題。 */
 const PROTOTYPE_PREFIX = `${DESIGN_SYSTEM_HREF}/prototypes/`;
 
-/** 這一頁是否用官方外框。主題的判斷和頁面相同：網址參數優先，其次是 cookie（resolveDsTheme）。 */
-export function usesOfficialShell(pathname: string, themeParam: string | string[] | undefined, themeCookie: string | undefined): boolean {
+/** 這一頁是否用官方外框。主題的判斷和頁面相同（compositionTheme）。 */
+export function usesOfficialShell(pathname: string, themeParam?: string | string[]): boolean {
   if (pathname.startsWith(PROTOTYPE_PREFIX) || OFFICIAL_SHELL_PAGES.some((page) => matchesPage(pathname, page))) return true;
-  return OFFICIAL_SHELL_PATHS.has(pathname) && resolveDsTheme(themeParam, themeCookie) === 'reui';
+  return OFFICIAL_SHELL_PATHS.has(pathname) && compositionTheme(themeParam) === 'reui';
 }

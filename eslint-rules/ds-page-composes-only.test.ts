@@ -16,6 +16,11 @@ describe('rent/ds-page-composes-only（G5）', () => {
     expect(lint(code, ['@/components/DeskQueue'])).toEqual([]);
   });
 
+  it('官方外框的側欄資料可以匯入；同一個資料夾的其他檔不行', () => {
+    expect(lint(`import { useOfficialSidebar } from '@/components/shell/use-official-sidebar';`)).toEqual([]);
+    expect(lint(`import AdminSidebar from '@/components/shell/AdminSidebar';`)).toHaveLength(1);
+  });
+
   describe('故意寫錯時失敗', () => {
     it('className', () => {
       expect(lint(`const a = <ListTemplate className="p-4" />;`)).toHaveLength(1);

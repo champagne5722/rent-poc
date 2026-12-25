@@ -1,6 +1,6 @@
 'use client';
 
-import { BriefcaseBusiness, ChevronDown, ChevronRight, CircleAlert, House, Inbox, Bell, ListTodo, MessagesSquare, PanelLeft, Settings } from 'lucide-react';
+import { BriefcaseBusiness, ChevronDown, ChevronRight, CircleAlert, ClipboardCheck, House, Inbox, Bell, ListTodo, MessagesSquare, PanelLeft, Settings } from 'lucide-react';
 import { StatusBadge, type ListRowData } from '@/components/reui/patterns/ListRow';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/reui/ui/breadcrumb';
@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils';
 // 收合成圖示的樣子由外層的 data-collapsible="icon" 帶出來，元件的收合樣式讀的就是這個屬性。
 // 工作區不用 SidebarInset：它是 <main>，頁面已經有一個。側欄開關不用 SidebarTrigger：它會收合真正的側欄。
 
-const ICONS = { ListTodo, House, MessagesSquare, BriefcaseBusiness, Inbox, Bell };
+const ICONS = { ListTodo, House, MessagesSquare, BriefcaseBusiness, Inbox, Bell, ClipboardCheck };
 
 /** 選單項目的圖示。和後台側欄（AdminSidebar 的 MENU_ICONS）同一組，兩邊是否一致由 ShellTemplate.render.test.ts 檢查。 */
 export const MENU_ICON_NAMES: Record<string, keyof typeof ICONS> = {
@@ -41,6 +41,7 @@ export const MENU_ICON_NAMES: Record<string, keyof typeof ICONS> = {
   cases: 'BriefcaseBusiness',
   requests: 'Inbox',
   notifications: 'Bell',
+  desk: 'ClipboardCheck',
 };
 
 interface MenuEntry {

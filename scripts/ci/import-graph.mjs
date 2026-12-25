@@ -14,7 +14,7 @@ const EXTENSIONS = ['', '.ts', '.tsx', '.mjs', '.js', '.jsx', '.json', '.css', '
  */
 export const FS_EDGES = {
   'src/lib/design-system/theme-source.ts': ['src/components/reui/theme-linear.css', 'src/components/reui/theme-reui.css'],
-  'src/lib/design-theme-loader.ts': ['DESIGN.md'],
+  'src/lib/design-theme-loader.ts': ['src/lib/legacy-antd-theme.yaml'],
 };
 
 /** 取出一個檔匯入的路徑（原文）。 */

@@ -15,7 +15,7 @@ export const REPAIR_STATE_LABELS: Record<RepairState, string> = {
   cancelled: '已取消',
 };
 
-/** 標籤色：沿用 antd Tag 的語意色，來源是 DESIGN.md 的 semantic-* 與 primary。 */
+/** 標籤色：沿用 antd Tag 的語意色，來源是 legacy-antd-theme.yaml 的 semantic-* 與 primary。 */
 export const REPAIR_STATE_TAG_COLORS: Record<RepairState, 'default' | 'processing' | 'success' | 'warning'> = {
   reported: 'warning',
   in_progress: 'processing',

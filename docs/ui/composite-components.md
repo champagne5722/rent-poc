@@ -6,7 +6,7 @@
 
 本文只說明元件的 props 與檔案怎麼放。頁面該由哪些區塊組成、標題怎麼命名、動作放哪，規則在 `.claude/skills/backoffice-ui`，與本文不一致時以 skill 為準。
 
-組合元件只組合 antd 元件，不覆寫外觀。顏色、字級、列高來自 `DESIGN.md`。元件放在 `src/components/page/`。
+組合元件只組合 antd 元件，不覆寫外觀。顏色、字級、列高來自 `src/lib/legacy-antd-theme.yaml`。元件放在 `src/components/page/`。
 
 `src/components/page/` 的每個元件都標記為 client component。原因是 antd 的靜態成員（`Skeleton.Input`、`Empty.PRESENTED_IMAGE_SIMPLE`）與 `@ant-design/icons` 在 server component 取不到。server component 照常 import 並渲染它們，只是不能傳事件處理函式當 prop。
 

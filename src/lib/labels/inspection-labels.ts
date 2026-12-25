@@ -14,7 +14,7 @@ export const INSPECTION_STATE_LABELS: Record<HandoverRecordState, string> = {
   deemed_completed: '視為完成',
 };
 
-/** 標籤色：沿用 antd Tag 的語意色，來源是 DESIGN.md 的 semantic-* 與 primary。 */
+/** 標籤色：沿用 antd Tag 的語意色，來源是 legacy-antd-theme.yaml 的 semantic-* 與 primary。 */
 export const INSPECTION_STATE_TAG_COLORS: Record<HandoverRecordState, 'default' | 'processing' | 'success' | 'warning'> = {
   draft: 'default',
   pending_lessee_confirmation: 'processing',

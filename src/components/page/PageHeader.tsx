@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import styles from './PageHeader.module.css';
 
 // 頁首（MIL-174、ADR-0090）：標題、狀態標籤（選用）、主要動作、返回連結（選用）。
-// 只組合 antd 的 Flex，字階用 DESIGN.md 的 type-page-title class。
+// 只組合 antd 的 Flex，字階用 legacy-antd-theme.yaml 的 type-page-title class。
 // 標記為 client component，因為 @ant-design/icons 的圖示不能在 server component 載入；server component 仍然能渲染它。
 // 標題怎麼命名照 .claude/skills/backoffice-ui 的 references/navigation.md：列表頁的標題等於選單名稱。
 // 一級頁面的標題與返回連結的文字都取自 src/lib/nav/labels.ts（NAV_LABEL、backTo），不在各頁另寫字串（#249）。

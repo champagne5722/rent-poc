@@ -309,8 +309,8 @@ async function ownerReads(w: World, sub: { contractId: string; caseId: string },
 
 /**
  * 屋主後來讀到的，和兩件案件都生效時讀到的（baseline）比對狀態碼與全部內容。只有下列欄位因為案件往前走而必然不同，其他欄位一個都不能變：
- * - 兩件案件詳情的 state、stateVersion、updatedAt：狀態每轉換一次就改寫。
- * - 包租詳情的 events：每次狀態轉換多一筆。原有的事件必須原樣在前，多出來的只能是 added 列的狀態。
+ * - 兩件案件詳情的 state、stateVersion、updatedAt：狀態每轉換一次就改寫。stateVersion 必須比生效時大。
+ * - 包租詳情的 events：每次狀態轉換多一筆。原有的事件必須原樣在前，多出來的只能是 added 列的狀態，而且沒有 endSource（結束的來源只給主辦組織，#1556）。
  * - 包租點交：退租點交確認之後，出租人多看到那一筆（moveOutInspection）。生效時還沒有點交，是空的。
  */
 function expectOwnerReadsUnchanged(now: OwnerReads, baseline: OwnerReads, progress: { master: string; sublease: string; added: string[]; moveOutInspection: boolean }): void {
@@ -321,6 +321,9 @@ function expectOwnerReadsUnchanged(now: OwnerReads, baseline: OwnerReads, progre
   expected.包租詳情.body.data.events.push(...progress.added.map((toState) => expect.objectContaining({ toState })));
   if (progress.moveOutInspection) expected.包租點交.body.data.push(expect.objectContaining({ record: expect.objectContaining({ kind: 'move_out', state: 'confirmed' }) }));
   expect(now).toEqual(expected);
+  for (const name of ['包租詳情', '轉租詳情']) expect(now[name].body.data.case.stateVersion, `${name}的 stateVersion`).toBeGreaterThan(baseline[name].body.data.case.stateVersion);
+  const addedEvents = now.包租詳情.body.data.events.slice(baseline.包租詳情.body.data.events.length) as Array<{ toState: string; payload: Record<string, unknown> }>;
+  for (const event of addedEvents) expect(event.payload, `屋主讀到的事件（${event.toState}）`).not.toHaveProperty('endSource');
 }
 /** 兩件案件都結案之後，屋主的讀取和生效時的差別。 */
 const BOTH_CLOSED = { master: 'closed', sublease: 'closed', added: ['move_out', 'settling', 'closed'], moveOutInspection: true };
@@ -661,9 +664,11 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
     ownerReadsWhileActive = await ownerReads(w, sub, masterContractId);
     expect(Object.entries(ownerReadsWhileActive).filter(([, r]) => r.status === 200).map(([name]) => name), '屋主讀得到的').toEqual(['包租詳情', '包租帳務', '包租點交', '包租修繕', '轉租詳情']);
     expect(Object.values(ownerReadsWhileActive).filter((r) => r.status !== 200).map((r) => r.status), '其餘 13 項都和不存在相同').toEqual(Array(13).fill(404));
-    // 現況，不是正確行為（#1591）：業者登錄了一筆 30,000 元入帳，屋主的入帳明細卻是空的，因為讀取時連到只有主辦組織讀得到的收款帳戶。
-    // 應收期別已經算進這筆入帳。#1591 修好時，這裡要改成屋主讀得到那一筆
-    expect(ownerReadsWhileActive.包租帳務.body.data.receipts, '現況（#1591）').toEqual([]);
+    // 屋主讀得到業者登錄的每一筆入帳，內容和業者讀到的相同，只有收款帳戶名稱是空值（#1591）
+    asPractice();
+    const hostReceipts = (await json(await getLedger(req('GET'), ctx(w.masterCaseId)))).data.receipts as Array<Record<string, unknown>>;
+    expect(hostReceipts).toEqual([expect.objectContaining({ purpose: 'rent', amount: 30000, accountName: `收租帳戶 ${w.masterCaseId}` })]);
+    expect(ownerReadsWhileActive.包租帳務.body.data.receipts).toEqual(hostReceipts.map((r) => ({ ...r, accountName: null })));
     expect((ownerReadsWhileActive.包租帳務.body.data.periods as Array<{ allocated: number }>).reduce((sum, p) => sum + p.allocated, 0)).toBe(30000);
     expect(ownerReadsWhileActive.包租修繕.body.data).toHaveLength(1);
   });
