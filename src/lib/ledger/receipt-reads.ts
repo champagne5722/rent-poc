@@ -108,7 +108,8 @@ export async function getDepositCollected(tx: OrgTx, caseId: string): Promise<nu
 }
 
 export interface ReceiptListItem extends ReceiptConfirmation {
-  accountName: string;
+  /** 收款帳戶的名稱。只有主辦組織讀得到收款帳戶，案件的屋主讀到的是 null（#1591）。 */
+  accountName: string | null;
   /** 現金收取。畫面的來源標示：現金收取或使用者登錄。 */
   isCash: boolean;
   /** 登錄者的顯示名稱。讀不到時是 null。 */
@@ -122,14 +123,14 @@ export interface ReceiptListItem extends ReceiptConfirmation {
 /** 案件的入帳確認，新的在前。 */
 export async function listReceipts(tx: OrgTx, caseId: string): Promise<ReceiptListItem[]> {
   const { rows } = await tx.query<
-    ConfirmationRow & { account_name: string; account_kind: 'general' | 'cash'; recorded_by_name: string | null; reversed: boolean; holder_acknowledged: boolean }
+    ConfirmationRow & { account_name: string | null; account_kind: 'general' | 'cash'; recorded_by_name: string | null; reversed: boolean; holder_acknowledged: boolean }
   >(
     `SELECT ${CONFIRMATION_COLUMNS},
             a.name AS account_name, a.account_kind, p.display_name AS recorded_by_name,
             EXISTS (SELECT 1 FROM org.ledger_journals r WHERE r.org_id = c.org_id AND r.reverses_journal_id = c.journal_id) AS reversed,
             EXISTS (SELECT 1 FROM org.deposit_holder_acknowledgments h WHERE h.org_id = c.org_id AND h.receipt_confirmation_id = c.id) AS holder_acknowledged
        FROM org.receipt_confirmations c
-       JOIN org.payment_accounts a ON a.org_id = c.org_id AND a.id = c.payment_account_id
+       LEFT JOIN org.payment_accounts a ON a.org_id = c.org_id AND a.id = c.payment_account_id
        LEFT JOIN control.parties p ON p.id = c.recorded_by_party_id
       WHERE c.case_id = $1
       ORDER BY c.id DESC`,
