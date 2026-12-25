@@ -57,8 +57,8 @@ async function isHandlerOrg(t: Tx, orgId: string, caseId: string): Promise<boole
  *   委託終止後受託人的列已關閉，結案不關閉（ADR-0016 決議 15）。
  * - 經手方的成員：目前脈絡是組織脈絡，且組織是這件案件今天的經手方（ADR-0122）。不看案件的 `org_id`：那是資料放在哪裡，換手之後不變。
  * - 代管案件的 `onBehalf`：目前身分是經手方的成員，而且交易是組織脈絡時，由 `loadOnBehalfFacts` 載入（MIL-212 資料段二）。
- *   沒有有效的委託、不是主辦組織成員、不是組織脈絡（例如案件成員的交易）時是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
- *   寫入動作（凍結規則，MIL-245）也要載入：委託無效時主辦組織的寫入一律拒絕，只有 `MANDATE_FREEZE_EXEMPT_ACTIONS` 例外。
+ *   沒有有效的委託、不是經手方的成員、不是組織脈絡（例如案件成員的交易）時是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
+ *   寫入動作（凍結規則，MIL-245）也要載入：委託無效時經手方的寫入一律拒絕，只有 `MANDATE_FREEZE_EXEMPT_ACTIONS` 例外。
  * - 事實欄位來源見 `src/lib/access/README.md`。
  */
 async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
@@ -91,7 +91,7 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnB
     state: row.state as LeaseCaseState,
     caseKind: row.case_kind,
     businessType: row.business_type,
-    // 只有代管租賃案件的主辦組織路徑用得到。其餘一律不查，不讀委託管理案件
+    // 只有代管租賃案件的經手方路徑用得到。其餘一律不查，不讀委託管理案件
     onBehalf:
       needsOnBehalf && row.case_kind === 'lease' && row.business_type === 'managed' && base.isHandlerOrgMember && t.kind === 'org'
         ? await loadOnBehalfFacts(t as OrgTx, caseId)

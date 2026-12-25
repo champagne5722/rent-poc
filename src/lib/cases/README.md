@@ -135,6 +135,7 @@
 | `repository.ts` | 讀寫三張表的 SQL，`findOrCreateParty` |
 | `contract-subscription.ts` | 案件訂閱合約的送簽、完成、拒簽、撤回。由 `contract-signing.ts` 的合約訂閱者呼叫 |
 | `member-tx.ts` | `withCaseMemberTx`：成員寫入別的組織資料的唯一入口 |
+| `handler-tx.ts` | `withCaseHandlerTx`：接手的組織寫入別的組織的案件的唯一入口（ADR-0122） |
 
 ### 規則
 
@@ -146,7 +147,7 @@
 
 ### 給 E 線與 B 線：用 `withCaseMemberTx` 寫入別的組織的資料
 
-承租人確認點交、標示異議、報修，以及屋主確認點交，寫入的是別的組織的資料表。入口只有 `withCaseMemberTx`：
+承租人確認點交、標示異議、報修，以及屋主確認點交，寫入的是別的組織的資料表。案件成員的入口只有 `withCaseMemberTx`：
 
 ```ts
 // repository 方法收 CaseMemberTx，內部查詢一律用 tx.caseId 過濾，不接受呼叫端傳別的案件。

@@ -4,7 +4,8 @@ import { isAuditAction, type AuditAction } from './actions';
 // 寫稽核事件的唯一入口（ADR-0019 決議 2、3，MIL-82）。只呼叫資料庫函式 audit.append()。
 //
 // 介面的規則：
-// - 鏈由交易的 app.org_id 決定，這裡沒有參數可以指定。沒有組織脈絡（control、party 脈絡，
+// - 鏈由交易的 app.org_id 決定，這裡沒有參數可以指定。例外是接手的組織（withCaseHandlerTx，ADR-0122）：
+//   寫在 app.actor_org_id 的鏈，資料庫自動補 caseId。沒有組織脈絡（control、party 脈絡，
 //   或 org_id 為空字串）時寫平台組織的鏈。
 // - 必須在業務資料的同一個交易內呼叫，用呼叫端自己的 tx。交易回滾時事件跟著回滾，序號不推進。
 // - 同一條鏈的寫入在鏈頭的列鎖排隊，直到提交。交易要短，callback 內不得有外部呼叫（withTx 的規則）。

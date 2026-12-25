@@ -154,6 +154,7 @@ CREATE TRIGGER cases_first_custody AFTER INSERT ON org.cases
 -- 誰能呼叫：app_rw。只能替自己問：p_org_id 是交易的組織、代表的組織（app.actor_org_id，見下），或目前身分是它的成員
 --   （案件成員的交易沒有組織脈絡）。替別人問、案件不存在、不是經手方，三種都回 NULL，分不出差別。
 -- 以交易開始的時間判斷，和案件成員的有效期間用同一個時鐘。
+-- 「建立案件」那一筆不看起日：它之前沒有別的經手方。資料庫的時鐘被往回校正時，案件不會變成沒有人能處理。
 CREATE FUNCTION org.handled_case_org(p_org_id text, p_case_id text) RETURNS text
 LANGUAGE plpgsql
 VOLATILE
@@ -179,7 +180,7 @@ BEGIN
   SELECT u.org_id INTO v_result
     FROM org.case_custodies u
    WHERE u.case_id = p_case_id AND u.handler_org_id = p_org_id
-     AND u.started_at <= now() AND (u.ended_at IS NULL OR u.ended_at > now());
+     AND (u.started_at <= now() OR u.basis = 'case_created') AND (u.ended_at IS NULL OR u.ended_at > now());
   PERFORM set_config('app.org_id', previous, true);
   RETURN v_result;
 END
@@ -247,6 +248,9 @@ BEGIN
     END IF;
   END IF;
   IF v_case IS NOT NULL THEN
+    IF v_payload ->> 'caseId' <> v_case THEN
+      RAISE EXCEPTION '稽核事件的案件編號和正在處理的案件不同';
+    END IF;
     v_payload := coalesce(v_payload, '{}'::jsonb) || jsonb_build_object('caseId', v_case);
   END IF;
   RETURN audit.write_event(audit.current_chain(), v_type, v_id, p_action, p_object_type, p_object_id, v_payload);

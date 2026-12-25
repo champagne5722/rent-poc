@@ -28,7 +28,7 @@ export interface OnBehalfFacts {
 }
 
 interface CaseAccessFactsBase {
-  /** 目前身分的組織今天是不是這個案件的經手方（ADR-0122）。欄位以外的「主辦組織」路徑（`host_org`）指的就是它。 */
+  /** 目前身分的組織今天是不是這個案件的經手方（ADR-0122）。通過時的路徑代號是 `host_org`。 */
   isHandlerOrgMember: boolean;
   /**
    * 目前身分的 party 在這個案件的成員關係。

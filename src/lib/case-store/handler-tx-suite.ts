@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appendAudit } from '../audit';
+import { appendAudit, verifyChain } from '../audit';
 import { authorize, bindAccessContext, Forbidden } from '../authorize';
 import { buildCaseEvent } from '../cases';
 import { withTx } from '../pg/database';
@@ -92,6 +92,25 @@ export function describeCaseHandler(label: string, open: () => Promise<CaseCusto
       expect(events.map((e) => e.payload.note)).toEqual(['handler']);
       expect(await auditOf(env.orgB, 'case_member.end')).toEqual([{ reason: 'test', caseId }]);
       expect(await auditOf(env.orgA, 'case_member.end')).toEqual([]);
+    });
+
+    it('稽核事件自己帶了別的案件編號：整個交易被擋下，不會悄悄改掉', async () => {
+      const caseId = await newCase();
+      await toB(caseId);
+      const other = newUlid();
+      const attempt = withCaseHandlerTx(rcOf(env.orgB), { caseId, action: 'case_member.manage' }, async (tx) => {
+        await note(tx);
+        await appendAudit(tx, { action: 'case_member.add', payload: { caseId: other } });
+      });
+      await expect(attempt).rejects.toThrow(/案件編號和正在處理的案件不同/);
+      expect(await env.withTx({ kind: 'org', orgId: env.orgA }, (tx) => listCaseEvents(tx, caseId))).toEqual([]);
+    });
+
+    it('接手的組織寫入之後，兩個組織的稽核鏈都驗得過', async () => {
+      for (const orgId of [env.orgA, env.orgB]) {
+        const report = await env.withTx({ kind: 'org', orgId }, (tx) => verifyChain(tx));
+        expect(report.issues).toEqual([]);
+      }
     });
 
     it('一般的寫入不受影響：稽核仍在自己的鏈，payload 不多欄位，下一個交易不留設定', async () => {

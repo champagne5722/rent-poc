@@ -5,7 +5,7 @@ import { withTx } from '../pg/database';
 import type { OrgTx, Tx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
 
-// withCaseMemberTx：案件成員寫入別的組織資料的唯一入口（ADR-0016 決議 16，MIL-115）。
+// withCaseMemberTx：案件成員寫入別的組織資料的唯一入口（ADR-0016 決議 16，MIL-115）。接手的組織走 withCaseHandlerTx（ADR-0122）。
 // 承租人確認點交、標示異議、報修，以及屋主確認點交，都要寫入別的組織的資料表。
 //
 // 依序執行四步，同一個交易：

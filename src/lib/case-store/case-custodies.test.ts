@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { pgliteDriver } from '../pg/drivers';
 import { asRole, createTestDb, MIGRATIONS_DIR, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
@@ -13,6 +13,7 @@ beforeAll(async () => {
   testDb = await createTestDb();
 });
 afterAll(() => testDb.close());
+afterEach(() => vi.useRealTimers());
 
 async function openDb() {
   const db = await testDb.fresh();
@@ -57,4 +58,19 @@ it('部署時補既有案件：每件剛好一筆，起日是案件建立的時�
     });
     expect(rows).toEqual(cases.filter((c) => c.orgId === orgId).map((c) => ({ case_id: c.id, ok: true })).sort((a, b) => (a.case_id < b.case_id ? -1 : 1)));
   }
+});
+
+it('資料庫的時鐘被校正到建立案件之前：案件仍由建立它的組織經手，不會變成沒有人', async () => {
+  const { db, orgA, orgB, withTx } = await openDb();
+  const caseId = newUlid();
+  const handledBy = (orgId: string) =>
+    withTx({ kind: 'org', orgId }, async (tx) => (await tx.query<{ at: string | null }>('SELECT org.handled_case_org($1, $2) AS at', [orgId, caseId])).rows[0].at);
+  await withTx({ kind: 'org', orgId: orgA }, (tx) =>
+    tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '案件')`, [caseId, orgA]),
+  );
+  // PGlite 的時鐘跟著 Date 走
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 60 * 60 * 1000 });
+  expect([await handledBy(orgA), await handledBy(orgB)]).toEqual([orgA, null]);
+  vi.useRealTimers();
+  await db.close();
 });
