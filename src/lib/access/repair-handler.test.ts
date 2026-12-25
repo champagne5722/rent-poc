@@ -26,7 +26,7 @@ const CASES: ReadonlyArray<[string, OnBehalfFacts | null, 'host' | 'owner']> = [
 
 const hostFacts = (onBehalf: OnBehalfFacts | null): AccessFacts => ({
   orgRole: 'staff',
-  caseFacts: { kind: 'lease', state: 'active', caseKind: 'lease', businessType: 'managed', isHostOrgMember: true, relations: [], onBehalf },
+  caseFacts: { kind: 'lease', state: 'active', caseKind: 'lease', businessType: 'managed', isHandlerOrgMember: true, relations: [], onBehalf },
 });
 
 describe('repairHandlerOf', () => {

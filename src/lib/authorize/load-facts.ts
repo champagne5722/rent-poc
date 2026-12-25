@@ -44,25 +44,30 @@ async function resolveObject(t: Tx, rc: RequestContext, object: AuthObject): Pro
   return rows.length > 0 ? { exists: true, caseId: rows[0].case_id } : ABSENT;
 }
 
+/** 這個組織今天是不是案件的經手方。案件的狀態與成員不影響這個判斷。 */
+async function isHandlerOrg(t: Tx, orgId: string, caseId: string): Promise<boolean> {
+  const { rows } = await t.query<{ handles: boolean }>('SELECT org.handled_case_org($1, $2) IS NOT NULL AS handles', [orgId, caseId]);
+  return rows[0].handles;
+}
+
 /**
- * 載入案件事實：案件種類與狀態、是不是主辦組織成員、目前身分的成員關係。
+ * 載入案件事實：案件種類與狀態、是不是經手方的成員、目前身分的成員關係。
  *
  * - 成員關係只取查詢時點 `valid_period` 有效的列（資料庫的 `now()`，與讀取政策同一個時鐘）。
  *   委託終止後受託人的列已關閉，結案不關閉（ADR-0016 決議 15）。
- * - 主辦組織成員：目前脈絡是組織脈絡，且組織就是案件的 `org_id`。
- * - 代管案件的 `onBehalf`：目前身分是主辦組織的成員，而且交易是組織脈絡時，由 `loadOnBehalfFacts` 載入（MIL-212 資料段二）。
- *   沒有有效的委託、不是主辦組織成員、不是組織脈絡（例如案件成員的交易）時是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
- *   寫入動作（凍結規則，MIL-245）也要載入：委託無效時主辦組織的寫入一律拒絕，只有 `MANDATE_FREEZE_EXEMPT_ACTIONS` 例外。
+ * - 經手方的成員：目前脈絡是組織脈絡，且組織是這件案件今天的經手方（ADR-0122）。不看案件的 `org_id`：那是資料放在哪裡，換手之後不變。
+ * - 代管案件的 `onBehalf`：目前身分是經手方的成員，而且交易是組織脈絡時，由 `loadOnBehalfFacts` 載入（MIL-212 資料段二）。
+ *   沒有有效的委託、不是經手方的成員、不是組織脈絡（例如案件成員的交易）時是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
+ *   寫入動作（凍結規則，MIL-245）也要載入：委託無效時經手方的寫入一律拒絕，只有 `MANDATE_FREEZE_EXEMPT_ACTIONS` 例外。
  * - 事實欄位來源見 `src/lib/access/README.md`。
  */
 async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
   const { rows } = await t.query<{
-    org_id: string;
     state: string;
     business_type: BusinessType | null;
     case_kind: StatutoryCaseKind;
   }>(
-    'SELECT org_id, state, business_type, case_kind FROM org.cases WHERE id = $1',
+    'SELECT state, business_type, case_kind FROM org.cases WHERE id = $1',
     [caseId],
   );
   const row = rows[0];
@@ -72,7 +77,7 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnB
     [caseId, rc.partyId],
   );
   const base = {
-    isHostOrgMember: rc.kind === 'org' && rc.orgId === row.org_id,
+    isHandlerOrgMember: rc.kind === 'org' && (await isHandlerOrg(t, rc.orgId, caseId)),
     relations: memberRows.map((r) => r.relation),
   };
   // 委託租賃案件的狀態與權限和委託管理案件相同（#855）
@@ -86,9 +91,9 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnB
     state: row.state as LeaseCaseState,
     caseKind: row.case_kind,
     businessType: row.business_type,
-    // 只有代管租賃案件的主辦組織路徑用得到。其餘一律不查，不讀委託管理案件
+    // 只有代管租賃案件的經手方路徑用得到。其餘一律不查，不讀委託管理案件
     onBehalf:
-      needsOnBehalf && row.case_kind === 'lease' && row.business_type === 'managed' && base.isHostOrgMember && t.kind === 'org'
+      needsOnBehalf && row.case_kind === 'lease' && row.business_type === 'managed' && base.isHandlerOrgMember && t.kind === 'org'
         ? await loadOnBehalfFacts(t as OrgTx, caseId)
         : null,
     ...base,

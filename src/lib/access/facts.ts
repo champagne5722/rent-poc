@@ -28,8 +28,8 @@ export interface OnBehalfFacts {
 }
 
 interface CaseAccessFactsBase {
-  /** 目前身分的組織是不是這個案件的主辦組織。 */
-  isHostOrgMember: boolean;
+  /** 目前身分的組織今天是不是這個案件的經手方（ADR-0122）。通過時的路徑代號是 `host_org`。 */
+  isHandlerOrgMember: boolean;
   /**
    * 目前身分的 party 在這個案件的成員關係。
    * 載入者必須只放在查詢時點 `valid_period` 有效的列（委託終止後受託人的列已關閉）。

@@ -21,6 +21,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 - `authorize(t, action, object)` 回 `{ via, onBehalf }`。代操作（`onBehalf: true`）時，呼叫端必須把它放進自己的稽核事件。
 - `checkAccess(t, action, object)` 同上，但拒絕時回 `{ allowed: false, forbidden }`，不丟錯。要保留自己的 403 訊息的呼叫端用（成員管理 route）。
 - 在 `inOrgTx`、`inOrgTxAs`（`src/lib/org-route.ts`）開的交易內呼叫。它們開交易時呼叫 `bindAccessContext(tx, rc)`，把請求脈絡綁在 tx 上。沒綁定的 tx 丟程式錯誤（不是 `Forbidden`），不會被當成放行或拒絕。
+- `withCaseMemberTx`（案件成員）與 `withCaseHandlerTx`（接手的組織，ADR-0122）自己綁定並呼叫 `authorize()`，呼叫端不必再叫一次。
 - 交易外要先過權限、再進簽署模組的 route，用 `authorizeOnly(action, object)`（`org-route.ts`）。通過回 `null`，拒絕回 response。
 - `Forbidden` 在 `inOrgTx`、`inOrgTxAs` 統一轉成 response。route 不必自己 catch。
 - `authorizeAuditExport(t)`：稽核紀錄匯出的權限檢查，只限 admin。匯出 route 還不存在，等做的人在交易內第一個呼叫它。route 另外要做到：只查目前組織的鏈、不收 chain 參數（P0-23 AC6）。
@@ -67,7 +68,7 @@ response body 不含原因碼。原因碼在 `Forbidden.reason`，只給內部�
 兩個接線處都在 `load-facts.ts`，檔內有標記：
 
 1. **`resolveObject`**：合約表加 `case_id` 後，查詢改成 `SELECT case_id FROM org.contracts ...`，回傳 `caseId`。新增 `{ type: 'case', id }` 物件時，在這裡處理。
-2. **`loadCaseFacts`**：目前拋錯（拒絕處理，不放行）。實作時依 `src/lib/access/README.md` 的 `loadAccessFacts` 表載入案件種類與狀態、`isHostOrgMember`、`relations`（只取 `valid_period` 含 `now` 的列）、代管案件的 `onBehalf`。`now` 由呼叫端傳入。
+2. **`loadCaseFacts`**：目前拋錯（拒絕處理，不放行）。實作時依 `src/lib/access/README.md` 的 `loadAccessFacts` 表載入案件種類與狀態、`isHandlerOrgMember`、`relations`（只取 `valid_period` 含 `now` 的列）、代管案件的 `onBehalf`。`now` 由呼叫端傳入。
 
 `withCaseMemberTx`（ADR-0016 決議 16）：
 

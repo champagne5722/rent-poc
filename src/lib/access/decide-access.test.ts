@@ -74,7 +74,7 @@ function leasePersona(id: string, spec: LeaseSpec, opts: PersonaOpts): Persona {
         state: state as LeaseCaseState,
         caseKind: spec.caseKind,
         businessType: spec.businessType,
-        isHostOrgMember: opts.host,
+        isHandlerOrgMember: opts.host,
         relations: opts.relations,
         onBehalf: spec.caseKind === 'lease' && spec.businessType === 'managed' ? FULL_MANDATE : null,
       },
@@ -91,7 +91,7 @@ function mgmtPersona(id: string, opts: PersonaOpts): Persona {
       caseFacts: {
         kind: 'management',
         state: state as ManagementCaseState,
-        isHostOrgMember: opts.host,
+        isHandlerOrgMember: opts.host,
         relations: opts.relations,
       },
     }),
@@ -750,7 +750,7 @@ describe('decideAccess 允許結果的路徑與代操作旗標', () => {
     if (base === null || base.kind !== 'lease') throw new Error('unreachable');
     const mixed: AccessFacts = {
       orgRole: 'staff',
-      caseFacts: { ...base, isHostOrgMember: true, relations: ['lessee'] },
+      caseFacts: { ...base, isHandlerOrgMember: true, relations: ['lessee'] },
     };
     expect(decideAccess(mixed, 'ledger.record_payment')).toMatchObject({ allowed: true, via: 'host_org' });
     expect(decideAccess(mixed, 'repair.report')).toMatchObject({ allowed: true, via: 'case_relation' });
@@ -782,7 +782,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
       state: state as 'active',
       caseKind: 'lease',
       businessType: 'managed',
-      isHostOrgMember: true,
+      isHandlerOrgMember: true,
       relations: [],
       onBehalf,
     },
@@ -847,7 +847,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
     for (const spec of [SELF, MASTER_LEASE, SUBLEASE]) {
       const facts: AccessFacts = {
         orgRole: 'staff',
-        caseFacts: { kind: 'lease', state: 'active', ...spec, isHostOrgMember: true, relations: [], onBehalf: null },
+        caseFacts: { kind: 'lease', state: 'active', ...spec, isHandlerOrgMember: true, relations: [], onBehalf: null },
       };
       expect(decideAccess(facts, 'ledger.record_deposit')).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
     }
@@ -861,7 +861,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
         state: 'active',
         caseKind: 'lease',
         businessType: 'managed',
-        isHostOrgMember: false,
+        isHandlerOrgMember: false,
         relations: ['lessor'],
         onBehalf: { ...FULL_MANDATE, mandateCaseActive: false },
       },
@@ -885,7 +885,7 @@ describe('修繕的處理者（MIL-133 決定 4、7）', () => {
       kind: 'lease',
       state: 'active',
       ...spec,
-      isHostOrgMember: over.host ?? true,
+      isHandlerOrgMember: over.host ?? true,
       relations: over.relations ?? [],
       onBehalf: over.onBehalf === undefined ? null : over.onBehalf,
     },
@@ -946,7 +946,7 @@ describe('修繕的處理者（MIL-133 決定 4、7）', () => {
     }
     const management: AccessFacts = {
       orgRole: 'admin',
-      caseFacts: { kind: 'management', state: 'active', isHostOrgMember: true, relations: [] },
+      caseFacts: { kind: 'management', state: 'active', isHandlerOrgMember: true, relations: [] },
     };
     for (const action of ['repair.read', 'repair.manage', 'repair.forward', 'repair.report'] as const) {
       expect(decideAccess(management, action).allowed, action).toBe(false);
@@ -969,7 +969,7 @@ describe('修繕的處理者（MIL-133 決定 4、7）', () => {
 describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () => {
   const managedHostFacts = (state: CaseState, onBehalf: OnBehalfFacts | null, role: OrgRole = 'admin'): AccessFacts => ({
     orgRole: role,
-    caseFacts: { kind: 'lease', state: state as LeaseCaseState, caseKind: 'lease', businessType: 'managed', isHostOrgMember: true, relations: [], onBehalf },
+    caseFacts: { kind: 'lease', state: state as LeaseCaseState, caseKind: 'lease', businessType: 'managed', isHandlerOrgMember: true, relations: [], onBehalf },
   });
 
   /** 租賃代管案件的主辦組織路徑能執行的案件動作，依讀寫分。 */
@@ -1071,7 +1071,7 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
   it('案件成員路徑不受凍結影響：屋主的修繕與確認點交、承租人的報修在委託無效時照常通過', () => {
     const member = (relation: CaseMemberRelation, role: OrgRole | null): AccessFacts => ({
       orgRole: role,
-      caseFacts: { kind: 'lease', state: 'active', caseKind: 'lease', businessType: 'managed', isHostOrgMember: false, relations: [relation], onBehalf: null },
+      caseFacts: { kind: 'lease', state: 'active', caseKind: 'lease', businessType: 'managed', isHandlerOrgMember: false, relations: [relation], onBehalf: null },
     });
     expect(decideAccess(member('lessor', 'staff'), 'repair.manage').allowed).toBe(true);
     expect(decideAccess(member('lessor', 'staff'), 'inspection.confirm').allowed).toBe(true);
@@ -1084,11 +1084,11 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
     for (const spec of [SELF, MASTER_LEASE, SUBLEASE]) {
       const facts: AccessFacts = {
         orgRole: 'staff',
-        caseFacts: { kind: 'lease', state: 'active', ...spec, isHostOrgMember: true, relations: [], onBehalf: null },
+        caseFacts: { kind: 'lease', state: 'active', ...spec, isHandlerOrgMember: true, relations: [], onBehalf: null },
       };
       expect(decideAccess(facts, 'case_member.manage'), JSON.stringify(spec)).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
     }
-    const management: AccessFacts = { orgRole: 'staff', caseFacts: { kind: 'management', state: 'active', isHostOrgMember: true, relations: [] } };
+    const management: AccessFacts = { orgRole: 'staff', caseFacts: { kind: 'management', state: 'active', isHandlerOrgMember: true, relations: [] } };
     expect(decideAccess(management, 'case_member.manage').allowed).toBe(true);
   });
 });
@@ -1101,7 +1101,7 @@ describe('結束此案件與屋主結案（MIL-246）', () => {
       state: state as LeaseCaseState,
       caseKind: spec.caseKind,
       businessType: spec.businessType,
-      isHostOrgMember: who.host,
+      isHandlerOrgMember: who.host,
       relations: who.relations,
       onBehalf: null,
     },
@@ -1144,7 +1144,7 @@ describe('結束此案件與屋主結案（MIL-246）', () => {
       expect(decideAccess(lease(MASTER_LEASE, 'active', { host: false, role: null, relations: [relation] }), 'case.release'), relation).toEqual({ allowed: false, reason: 'not_granted' });
     }
     expect(decideAccess(lease(MASTER_LEASE, 'active', { host: false, role: 'viewer', relations: ['lessor'] }), 'case.release')).toEqual({ allowed: false, reason: 'viewer_read_only' });
-    const management: AccessFacts = { orgRole: 'admin', caseFacts: { kind: 'management', state: 'active', isHostOrgMember: true, relations: [] } };
+    const management: AccessFacts = { orgRole: 'admin', caseFacts: { kind: 'management', state: 'active', isHandlerOrgMember: true, relations: [] } };
     expect(decideAccess(management, 'case.release')).toEqual({ allowed: false, reason: 'not_granted' });
   });
 

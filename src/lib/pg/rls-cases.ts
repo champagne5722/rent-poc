@@ -10,6 +10,7 @@ import type {
   RlsRegistration,
 } from './rls-cases/types';
 import { auditRls } from './rls-cases/audit';
+import { caseCustodiesRls } from './rls-cases/case-custodies';
 import { caseDocumentsRls } from './rls-cases/case-documents';
 import { caseHistoryRls } from './rls-cases/case-history';
 import { caseRenewalsRls } from './rls-cases/case-renewals';
@@ -96,6 +97,7 @@ export type {
 
 const RLS_MODULES: readonly RlsRegistration[] = [
   auditRls,
+  caseCustodiesRls,
   caseDocumentsRls,
   caseHistoryRls,
   caseRenewalsRls,

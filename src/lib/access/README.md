@@ -32,7 +32,7 @@
 
 | 路徑 | 誰 | 怎麼判斷 |
 |---|---|---|
-| 主辦組織 | 案件主辦組織的成員 | `isHostOrgMember` 為真，且 `orgRole` 在該列 `hostRoles[變體]` 內 |
+| 主辦組織（`host_org`） | 案件今天經手方的成員（ADR-0122） | `isHandlerOrgMember` 為真，且 `orgRole` 在該列 `hostRoles[變體]` 內 |
 | 案件成員 | 在 `case_members` 有關係的 party | `relations` 其中之一在該列 `relations[變體]` 內 |
 
 任一條通過就允許。都不通過時回傳第一條路徑的原因。變體由案件種類推出（MIL-198，`src/lib/cases/rule-variant.ts`）：`lease_self_managed`、`lease_managed`、`master_lease`（包租案件）、`sublease`（轉租案件）、`management`（委託管理案件）。租賃案件再依業務類型分自管與代管。包租案件的主辦組織角色沿用租賃自管的規則（待法務確認）。同一個關係在不同變體意義不同：`lessor` 在租賃自管是出租人，在租賃代管是屋主，在包租案件是屋主（由申請帶入，MIL-211），在轉租是包租業者。包租案件的案件成員關係比照租賃代管案件：屋主能讀，沒有擬約、送簽、撤回、取得簽署連結與記帳的寫入權（撤回與取得簽署連結只檢查動作表就進簽署服務。現在的 route 以合約為授權物件，非主辦組織解析不到合約，所以先被擋，動作表是第二道）。`decide-access.test.ts` 的全矩陣逐格檢查五種變體，並確認包租案件的主辦組織角色與租賃自管案件相同，案件成員關係與租賃代管案件相同。
@@ -72,7 +72,7 @@
 ### 已知的取捨，載入事實時要注意
 
 - **委託終止後凍結（MIL-245）。** 委託無效（`registry.on_behalf_mandate` 回零列，事實的 `onBehalf` 是 `null`）時，主辦組織對代管租賃案件的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`repair.forward`。例外是 `src/lib/access/mandate-freeze.ts` 的 `MANDATE_FREEZE_EXEMPT_ACTIONS`：`case.close` 與 `case.release`（MIL-246），以及 `case.abandon` 與 `contract.void`（MIL-253，草稿與簽署中的案件才有出口：簽署中先撤回送簽，回到草稿後放棄）。只有這四個，送簽、複製為新草稿、重寄與簽署連結在委託無效時仍然被拒。讀取不受影響，案件成員（屋主、承租人）的寫入不受影響。不在案件上存旗標，續約生效後自動恢復。下一條是凍結之前的舊說明，保留作對照。
-- **（舊說明）委託終止後、移交生效前。** 受託人組織仍是主辦組織成員。非代操作的動作（讀取、`contract.draft_send`、`case_member.manage`）原本不查委託，會通過。十個代操作動作（ADR-0023 決議 7 的六個，加 MIL-135 的 `inspection.record`，加 MIL-136 的 `inspection.demand_notice`、`inspection.deem_complete`、`move_out.cancel`）由 `mandateCaseActive` 擋下。ADR-0023 決議 4 規定這段期間關閉受託人在連結案件的成員 `valid_period`：MIL-212 資料段二在 `dispatch()` 處理 `close_mandatary_valid_period`（`src/lib/case-store/mandate-end.ts`），並通知屋主。載入者沒有把 `isHostOrgMember` 設為 `false`：委託管理案件不在生效中時，`registry.on_behalf_mandate` 回零列，`onBehalf` 是 `null`，代操作動作一律回 `no_mandate_link`。
+- **（舊說明）委託終止後、移交生效前。** 受託人組織仍是主辦組織成員。非代操作的動作（讀取、`contract.draft_send`、`case_member.manage`）原本不查委託，會通過。十個代操作動作（ADR-0023 決議 7 的六個，加 MIL-135 的 `inspection.record`，加 MIL-136 的 `inspection.demand_notice`、`inspection.deem_complete`、`move_out.cancel`）由 `mandateCaseActive` 擋下。ADR-0023 決議 4 規定這段期間關閉受託人在連結案件的成員 `valid_period`：MIL-212 資料段二在 `dispatch()` 處理 `close_mandatary_valid_period`（`src/lib/case-store/mandate-end.ts`），並通知屋主。載入者沒有把 `isHandlerOrgMember` 設為 `false`：委託管理案件不在生效中時，`registry.on_behalf_mandate` 回零列，`onBehalf` 是 `null`，代操作動作一律回 `no_mandate_link`。
 - **`case_member.manage` 在代管案件。** 只有主辦組織（受託人）得更新，屋主（`lessor` 關係）無此權限。ADR-0023 決議 5 的「出租人或受託人」在代管案件對應主辦組織。屋主若要更新承租人 email，必須另開動作。
 - **允許狀態是推論。** P0-09 與 ADR 沒有逐動作寫案件狀態。`ledger.*`、`repair.*` 在 `active`、`move_out`、`settling`，`inspection.confirm` 在 `active`、`move_out`，`inspection.supplement` 在 `active`、`move_out`、`settling`，`move_out.start` 只在 `active`，`deposit.dispute` 在 `move_out`、`settling`，是依 ADR-0016 決議 3、6、7 推出。E 線 spec 若不同，改 `ACTIONS` 該列與測試預期表。
 
@@ -160,7 +160,7 @@ async function authorize(t: Tx, action: ActionId, object: AuthObject): Promise<v
 |---|---|
 | `orgRole` | `ctx.kind === 'org'` 時取 `ctx.role`，其他脈絡是 `null` |
 | `caseFacts.kind`、`state`、`businessType` | `cases` |
-| `isHostOrgMember` | `ctx.orgId === cases.org_id` |
+| `isHandlerOrgMember` | `org.handled_case_org(ctx.orgId, 案件)` 有值：組織是案件今天的經手方（ADR-0122）。不看 `cases.org_id` |
 | `relations` | `case_members` 以 `ctx.partyId` 經 `self_read` 查，只取 `valid_period` 含 `now` 的列 |
 | `onBehalf` | 只在代管租賃案件、主辦組織成員、動作標了 `onBehalfScope` 時載入（MIL-212 資料段二，`src/lib/authorize/on-behalf-facts.ts`）。委託事實來自資料庫函式 `registry.on_behalf_mandate`（申請已完成且仍有效、委託管理案件生效中、合約已完成、單位在清單上），業者資格來自 `registry.my_registration()` 與任職。沒有有效的委託是 `null`。清單存的範圍字串 `handover` 對應動作表的 `inspection` |
 
@@ -176,6 +176,15 @@ ADR-0016 決議 16 的四個步驟，第 2 步呼叫同一個 `authorize()`：
 4. 執行固定的 repository 方法，同交易寫稽核紀錄。
 
 `withCaseMemberTx` 只接受 `ACTIONS` 內 `relations` 列有案件成員路徑的動作（例如 `deposit.dispute`、`repair.report`、`inspection.confirm`）。傳入沒有案件成員路徑的動作時，`decideAccess` 回 `not_granted`。
+
+### `withCaseHandlerTx`（#1592，ADR-0122）
+
+接手的組織寫入放在別的組織的案件，只走這個入口（`src/lib/case-store/handler-tx.ts`）：
+
+1. `org.handled_case_org` 查今天是不是經手方。不是就丟 `object_not_found`。
+2. 切到案件所在的組織，並記下代表哪個組織、處理哪件案件，給稽核用。
+3. `authorize(t, action, caseObject)`。沒過就整個交易回滾。
+4. 執行固定的 repository 方法。稽核寫在經手的組織自己的鏈，資料庫自動補案件編號。
 
 ### 既有 route 改走 `authorize()`
 
