@@ -191,8 +191,18 @@ const inspectionState = async (caseId: string, id: string) =>
 /** 轉租同意（出租權源）的狀態：讀業者組織的 org.leasing_authorities，只讀不寫。 */
 const subleaseConsentAuthority = (orgId: string, caseId: string) =>
   withTx({ kind: 'org', orgId }, async (tx) =>
-    (await tx.query<{ status: string; lapse_reason: string | null }>(`SELECT status, lapse_reason FROM org.leasing_authorities WHERE kind = 'sublease_consent' AND source_case_id = $1`, [caseId])).rows,
+    (await tx.query<{ status: string; lapse_reason: string | null }>(`SELECT status, lapse_reason FROM org.leasing_authorities WHERE kind = 'sublease_consent' AND source_case_id = $1 ORDER BY registered_at`, [caseId])).rows,
   );
+
+/** 業者建立並發布這間房子的刊登。回傳刊登編號。 */
+async function publishedListing(w: World): Promise<string> {
+  const created = await postListing(req('POST', { title: '大安區包租轉租套房', rent: 20000, deposit: 40000, marked_lat: 25.0262, marked_lng: 121.5435 }), ctx(w.practicePropertyId));
+  expect(created.status, await created.clone().text()).toBe(201);
+  const listingId = (await json(created)).data.id as string;
+  const published = await publishListing(req('POST'), ctx(listingId));
+  expect(published.status, await published.clone().text()).toBe(200);
+  return listingId;
+}
 
 interface World {
   practice: Account;
@@ -363,11 +373,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
 
   it('4. 業者建立並發布刊登；前台的詢問人送出詢問，業者的詢問列表有這筆', async () => {
     asPractice();
-    const created = await postListing(req('POST', { title: '大安區包租轉租套房', rent: 20000, deposit: 40000, marked_lat: 25.0262, marked_lng: 121.5435 }), ctx(w.practicePropertyId));
-    expect(created.status, await created.clone().text()).toBe(201);
-    listingId = (await json(created)).data.id;
-    const published = await publishListing(req('POST'), ctx(listingId));
-    expect(published.status, await published.clone().text()).toBe(200);
+    listingId = await publishedListing(w);
     // 前台的詢問人沒有登入
     actAsError(new Unauthenticated('未登入'));
     expect((await getPublicListing(req('GET'), { params: Promise.resolve({ id: listingId }) })).status, '前台讀得到公開中的刊登').toBe(200);
@@ -514,24 +520,56 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
 
 describe('包租取消退租之後（#1455）', () => {
   let w: World;
-  let sub: { contractId: string; caseId: string };
-
-  it('包租發起退租再取消，回到生效中；轉租草稿建得出來', async () => {
-    w = await activeMasterLease(await acceptedMasterLeaseRequest('cancel'));
+  let listingId = '';
+  /** 退租之前就建好的轉租草稿：退租中送簽要被擋下。 */
+  let early: { contractId: string; caseId: string };
+  const listingStatus = async () => (await json(await getListing(req('GET'), ctx(w.practicePropertyId)))).data.status as string;
+  /** 前台的詢問人沒有登入，讀這筆刊登的狀態碼。讀完換回業者。 */
+  const publicStatus = async () => {
+    actAsError(new Unauthenticated('未登入'));
+    const { status } = await getPublicListing(req('GET'), { params: Promise.resolve({ id: listingId }) });
     actAsAccount(w.practice, 'practice');
+    return status;
+  };
+
+  it('包租發起退租：刊登自動下架，轉租同意失效，退租前建好的轉租草稿不能送簽', async () => {
+    w = await activeMasterLease(await acceptedMasterLeaseRequest('cancel'));
+    listingId = await publishedListing(w);
+    early = await subleaseDraft(w);
     expect((await postMoveOut(req('POST', { endReason: 'expiry' }), ctx(w.masterCaseId))).status).toBe(200);
-    expect((await cancelMoveOut(req('POST'), ctx(w.masterCaseId))).status).toBe(200);
-    expect(await stateOf(w.masterCaseId)).toBe('active');
-    sub = await subleaseDraft(w);
+    expect(await stateOf(w.masterCaseId)).toBe('move_out');
+    expect(await listingStatus()).toBe('unlisted');
+    expect(await subleaseConsentAuthority(w.practice.orgId, w.masterCaseId)).toEqual([{ status: 'lapsed', lapse_reason: 'case_ended' }]);
+    const { res } = await checkThenSend(early.contractId, 'online');
+    expect(res.status, await res.clone().text()).toBe(400);
+    expect(sendCodesOf(await res.json())).toContain('no_valid_master_lease');
   }, 180_000);
 
-  // #1455（缺陷現況）：包租離開生效中時轉租同意改成失效，取消退租回到生效中後不恢復，新的轉租送簽被擋下（400、no_sublease_consent）。
-  // 這一題斷言現況。#1455 修好時這一題會失敗：修的人把期望改成送簽回 200，並移除原因碼的斷言。
-  it('取消退租後，新的轉租送簽被擋下：no_sublease_consent（#1455 的缺陷現況）', async () => {
+  it('取消退租：回到生效中，另外登錄一筆有效的轉租同意，原本那一筆維持已失效', async () => {
     actAsAccount(w.practice, 'practice');
-    const { res, check } = await checkThenSend(sub.contractId, 'online');
-    expect(res.status, await res.clone().text()).toBe(400);
-    expect(sendCodesOf(await res.clone().json()), '送簽擋下的原因').toEqual(['no_sublease_consent']);
-    expect(check.reasons.map((r) => r.code), '送簽前檢查列出同一個原因').toEqual(['no_sublease_consent']);
+    expect((await cancelMoveOut(req('POST'), ctx(w.masterCaseId))).status).toBe(200);
+    expect(await stateOf(w.masterCaseId)).toBe('active');
+    expect(await subleaseConsentAuthority(w.practice.orgId, w.masterCaseId)).toEqual([
+      { status: 'lapsed', lapse_reason: 'case_ended' },
+      { status: 'verified', lapse_reason: null },
+    ]);
   });
+
+  it('取消退租不自動重新上架刊登；業者自己重新發布後，前台讀得到', async () => {
+    actAsAccount(w.practice, 'practice');
+    expect(await listingStatus()).toBe('unlisted');
+    expect(await publicStatus()).toBe(404);
+    const published = await publishListing(req('POST'), ctx(listingId));
+    expect(published.status, await published.clone().text()).toBe(200);
+    expect(await listingStatus()).toBe('published');
+    expect(await publicStatus()).toBe(200);
+  });
+
+  it('同一個租賃單位的新轉租能建立、送簽、生效', async () => {
+    const sub = await subleaseDraft(w);
+    await sendOk(sub.contractId);
+    expect(await stateOf(sub.caseId)).toBe('signing');
+    expect((await mock(sub.contractId, 'completed')).status).toBe(200);
+    expect(await stateOf(sub.caseId)).toBe('active');
+  }, 120_000);
 });
