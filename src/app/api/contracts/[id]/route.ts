@@ -1,4 +1,4 @@
-import { currentDocument, hasDocumentInSigning } from '@/lib/case-documents/repository';
+import { currentDocument, hasDocumentInSigning, isDocumentSending } from '@/lib/case-documents/repository';
 import { NextRequest } from 'next/server';
 import { authorize, authorizeIgnoringState } from '@/lib/authorize';
 import { caseHasContracts, dispatch, getCaseSourceRequestId } from '@/lib/case-store';
@@ -358,10 +358,13 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   fields = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
   // 仲介成交：不動產說明書由這兩位當事人簽（經紀業條例第 23 條第 2 項、第 24 條第 1 項），送簽之後契約不能換成別人。
   // 更正 email 與帶入核對過的姓名是同一個人，所以存著的那一份也先帶入再比
-  if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged((await withPlatformParties(tx, contract)).fields, fields as typeof contract.fields)) {
+  if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged(contract.fields, fields as LeaseContractFields)) {
+    const changed = disclosurePartiesChanged((await withPlatformParties(tx, contract)).fields, fields as LeaseContractFields);
     const disclosure = await currentDocument(tx, caseId, 'property_disclosure');
-    if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
-    if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
+    // 不動產說明書送簽處理中，而且只是帶入：這四個欄位先保留存著的，下次存檔再帶入。寫進去會被資料庫當成換人擋下（0526），其他欄位就存不了（#1654）
+    if (!changed && disclosure && (await isDocumentSending(tx, disclosure))) fields = { ...fields, ...disclosurePartiesOf(contract.fields) } as ContractFields;
+    if (changed && disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
+    if (changed && disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
   }
   // 收款帳號（#1336）：完整帳號存進帳號表，合約欄位只留遮罩與版本號。先拿計畫（不寫東西），檢查都過了才 commit。
   // 量頁數的那份內容印完整帳號，和主辦組織讀 GET .../pdf 看到的相同
@@ -428,8 +431,14 @@ function withLesseeContact(fields: LeaseContractFields, sent: Record<string, unk
 
 /** 簽說明書的兩位當事人有沒有換。 */
 function disclosurePartiesChanged(before: LeaseContractFields, after: LeaseContractFields): boolean {
-  return (['landlordName', 'landlordEmail', 'tenantName', 'tenantEmail'] as const).some((key) => before[key] !== after[key]);
+  return JSON.stringify(disclosurePartiesOf(before)) !== JSON.stringify(disclosurePartiesOf(after));
 }
+
+/**
+ * 簽不動產說明書的兩位當事人。這四個欄位寫在三處，改一處必須改另外兩處：這裡、送簽的 readSigners（src/lib/case-documents/property-disclosure.ts）、
+ * 資料庫的 org.contracts_disclosure_sending_guard（migration 0526）。
+ */
+const disclosurePartiesOf = ({ landlordName, landlordEmail, tenantName, tenantEmail }: LeaseContractFields) => ({ landlordName, landlordEmail, tenantName, tenantEmail });
 
 export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
@@ -440,6 +449,8 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     const caseId = await getContractCaseId(tx, id);
+    // 先鎖住契約再看文件的狀態：不動產說明書正在寫回送簽的結果時等它提交，才看得到它已在簽署中（#1654）
+    await getContract(tx, id, 'update');
     // 其他文件還在簽署中時，刪掉契約草稿會讓它們沒有人能撤回
     if (caseId && (await hasDocumentInSigning(tx, caseId))) return jsonError(409, '還有文件在簽署中，請先撤回，再刪除草稿', 'document_in_signing');
     // 鎖住契約、讀圖的編號、刪草稿、釋放圖：和換圖並行測試共用同一個函式（deleteDraftReleasingDiagram）

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { bindAccessContext, checkAccess } from '@/lib/authorize';
 import { abandonCase, getCase, type AbandonCaseResult } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
+import { sendingResponseOf } from '@/lib/contract-sending';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk } from '@/lib/http';
 import { readJson } from '@/lib/org-route';
@@ -19,6 +20,7 @@ import { Unauthenticated, toDbContext } from '@/lib/request-context';
 //   200 `{ data: { state: 'aborted' } }`。案件事件是 `aborted`，同交易寫 `case.abandon` 稽核。
 //   409 `wrong_state`：案件已生效或已結束。
 //   409 `document_in_signing`：還有文件在簽署中。
+//   409 `disclosure_sending`：不動產說明書正在送簽，資料庫擋下（migration 0526，#1654）。超過 10 分鐘沒有結果時不再擋。
 //   409 `completed_contract_needs_agreement`：契約已簽完，缺雙方同意終止的確認或原因。
 //   404：案件不存在、格式錯誤、不是主辦組織的 admin 或 staff，回應逐位元相同。
 //   409 只有通過身分與角色檢查的主辦組織成員看得到，所以不洩漏案件存在。
@@ -59,15 +61,21 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   // 沒有組織身分的人（承租人、屋主的個人身分、營運者）不可能是主辦組織的成員，與案件不存在相同
   if (rc.kind !== 'org') return caseNotFound();
 
-  return withTx(toDbContext(rc), async (tx) => {
-    bindAccessContext(tx, rc);
-    const check = await checkAccess(tx, 'case.abandon', { type: 'case', id: caseId });
-    if (!check.allowed) {
-      if (!STATE_DENIALS.includes(check.forbidden.reason)) return caseNotFound();
-      // 已通過身分與角色檢查的主辦組織成員，讀案件狀態算出說明文字
-      const record = await getCase(tx, caseId);
-      return record ? wrongState() : caseNotFound();
-    }
-    return abandonResponse(await abandonCase(tx, caseId, { actorPartyId: rc.partyId, reason, contractEndedByAgreement: body.contract_ended_by_agreement === true }));
-  });
+  try {
+    return await withTx(toDbContext(rc), async (tx) => {
+      bindAccessContext(tx, rc);
+      const check = await checkAccess(tx, 'case.abandon', { type: 'case', id: caseId });
+      if (!check.allowed) {
+        if (!STATE_DENIALS.includes(check.forbidden.reason)) return caseNotFound();
+        // 已通過身分與角色檢查的主辦組織成員，讀案件狀態算出說明文字
+        const record = await getCase(tx, caseId);
+        return record ? wrongState() : caseNotFound();
+      }
+      return abandonResponse(await abandonCase(tx, caseId, { actorPartyId: rc.partyId, reason, contractEndedByAgreement: body.contract_ended_by_agreement === true }));
+    });
+  } catch (error) {
+    const sending = sendingResponseOf(error);
+    if (sending) return sending;
+    throw error;
+  }
 }

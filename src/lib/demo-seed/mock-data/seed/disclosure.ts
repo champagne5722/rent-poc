@@ -124,7 +124,7 @@ export async function driveDisclosure(ctx: SeedCtx, s: SeedSigning, rec: CaseRec
     s.setClock(plan.sentAt);
     const prepared = await asOrg(ctx, rec.host, plan.sentAt, 'disclosure.send', allowed('contract.draft_send', { type: 'contract', id: contractId }), (tx) => s.withRegistryIn(tx, () => prepareDisclosure(tx, caseId, plan.sentAt)));
     if (!prepared.ok) throw new FlowBlocked(`不動產說明書送不出去：${prepared.message}`);
-    await sendDisclosure(prepared, { signing: s.signing, at: plan.sentAt, files: ctx.deps.store });
+    await sendDisclosure(prepared, { signing: s.signing, at: plan.sentAt, files: ctx.deps.store, inRegistry: s.withRegistryIn });
     acted = true;
   }
   const documentId = document.id;
