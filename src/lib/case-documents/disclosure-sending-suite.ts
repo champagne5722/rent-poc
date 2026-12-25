@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -135,8 +136,9 @@ export function createDisclosureKit(db: ConcurrentRouteDb) {
 
 export type DisclosureKit = ReturnType<typeof createDisclosureKit>;
 
-/** 檔案儲存區現有的檔案數。擋下的上傳不得留下檔案。 */
-export const storedFiles = (): number => fs.readdirSync(DATA_DIR, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length;
+/** 儲存區裡上傳的說明書有幾份。擋下的上傳不得留下檔案。只數上傳的資料夾：模擬的簽署服務商也把 PDF 存在同一個暫存位置。 */
+export const uploadedFiles = (): number =>
+  fs.readdirSync(DATA_DIR, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.parentPath.split(path.sep).includes('case-documents')).length;
 
 /** 開資料庫並備好兩個組織，測試結束後收掉。 */
 export function useDisclosureKit(open: () => Promise<ConcurrentRouteDb>): { readonly d: DisclosureKit; readonly db: ConcurrentRouteDb } {
@@ -168,9 +170,10 @@ export function describeDisclosureSending(label: string, open: () => Promise<Con
       let blocked!: Reply;
       const sent = await s.d.send(lease, {
         during: async () => {
-          const before = storedFiles();
+          const before = uploadedFiles();
+          expect(before).toBeGreaterThan(0);
           blocked = await s.d.upload(lease, NEW_FILE);
-          expect(storedFiles(), '擋下的檔案不留在儲存區').toBe(before);
+          expect(uploadedFiles(), '擋下的檔案不留在儲存區').toBe(before);
         },
       });
       expect(blocked).toEqual(UPLOAD_BLOCKED);

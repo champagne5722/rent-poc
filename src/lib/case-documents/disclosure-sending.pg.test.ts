@@ -4,7 +4,7 @@ import { DATA_DIR } from '@/lib/db';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver, type PausedQuery } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
-import { describeDisclosureSending, NEW_FILE, OLD_FILE, SEND_REFUSED, storedFiles, UPLOAD_BLOCKED, UPLOADED, useDisclosureKit, type Reply } from './disclosure-sending-suite';
+import { describeDisclosureSending, NEW_FILE, OLD_FILE, SEND_REFUSED, uploadedFiles, UPLOAD_BLOCKED, UPLOADED, useDisclosureKit, type Reply } from './disclosure-sending-suite';
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -67,7 +67,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
 
     it('送簽先開始，正在寫入「送簽處理中」：換檔案等它提交後擋下，送簽成立', async () => {
       const lease = await s.d.readyToSend();
-      const before = storedFiles();
+      const before = uploadedFiles();
       let uploading!: Promise<Reply>;
       const [sent, uploaded] = await overlap(
         pausable.pauseAfter(/INSERT INTO org\.outbox/),
@@ -78,7 +78,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
       expect(uploaded).toEqual(UPLOAD_BLOCKED);
       expect(sent).toMatchObject({ status: 200, sentFile: OLD_FILE });
       expect(await s.d.stateOf(lease)).toEqual({ status: 'signing', keptFile: OLD_FILE, outbox: ['done'] });
-      expect(storedFiles(), '擋下的檔案不留在儲存區').toBe(before);
+      expect(uploadedFiles(), '擋下的檔案不留在儲存區').toBe(before);
     });
 
     it('送簽先開始，正在寫回結果：換檔案等它提交，說明已在簽署中', async () => {
