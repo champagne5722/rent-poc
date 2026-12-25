@@ -150,6 +150,16 @@ describe('續約案件：續約自哪一件、等起租或新租期中、舊約�
     expect((await detail(source.caseId)).renewal?.renewedFrom).toBeNull();
   });
 
+  it('來源案件那一側也讀得到續約的起租日與舊約延續到哪一天：續約還是草稿時取契約草稿的起日', async () => {
+    const source = await activeLease();
+    const renewal = await renew(source.caseId);
+    expect((await detail(source.caseId)).renewal).toMatchObject({ renewalCase: { caseId: renewal.caseId, startDate: '2027-01-01' }, sourceContinuesUntil: '2026-12-31' });
+    await ownerSql(`UPDATE org.contracts SET fields = fields || '{"startDate":"2027-02-15","endDate":"2028-02-14"}'::jsonb WHERE id = $1`, [renewal.contractId]);
+    expect((await detail(source.caseId, '2027-01-20')).renewal).toMatchObject({ renewalCase: { startDate: '2027-02-15' }, sourceContinuesUntil: '2027-02-14' });
+    // 和續約案件那一側取同一個起日
+    expect((await detail(renewal.caseId, '2027-01-20')).renewal?.startDate).toBe('2027-02-15');
+  });
+
   it('來源契約照舊條件延續到新契約起日的前一日', async () => {
     const source = await activeLease();
     const renewal = await renew(source.caseId);

@@ -283,13 +283,16 @@ export interface CaseDetailRenewal {
   blockCode: 'not_self_managed_lease' | 'case_not_in_force' | 'renewal_exists' | null;
   /** 快到期：生效中的租賃自管案件，租期迄日前 60 日內（含迄日當天）或已屆滿。60 日取自「我的待辦」的租約將到期。其他狀態是 false。 */
   expiringSoon: boolean;
-  /** 進行中的續約案件（狀態不是已放棄，也不是已結案）與它的租期起日（送簽後才有，之前是 null）。沒有時是 null。 */
+  /** 進行中的續約案件（狀態不是已放棄，也不是已結案）與它的起租日（案件的租期起日；還沒送簽時取契約草稿的起日，沒填是 null）。沒有時是 null。 */
   renewalCase: { caseId: string; state: CaseState; startDate: string | null } | null;
   /** 這件案件是續約案件時，續約自哪一件：來源案件的編號、標題、租期迄日。不是續約案件時是 null。 */
   renewedFrom: { caseId: string; title: string; termEnd: string | null } | null;
   /** 續約案件生效後：awaiting_start 是已簽約，等起租（今天早於起租日）；in_term 是新租期中。還沒生效或不是續約案件時是 null。 */
   phase: 'awaiting_start' | 'in_term' | null;
-  /** 續約案件：來源契約照舊條件延續到哪一天（新契約起日的前一日，民法第 451 條）。起日還沒填或不是續約案件時是 null。 */
+  /**
+   * 來源契約照舊條件延續到哪一天（新契約起日的前一日，民法第 451 條）。兩邊都讀得到：續約案件那一側用自己的起日，
+   * 來源案件那一側用進行中續約案件的起日。起日還沒填、沒有續約時是 null。
+   */
   sourceContinuesUntil: string | null;
   /** 續約案件在簽署中而起租日已經過了（起租日當天不算）。只提醒，不擋簽署，系統不自動撤回。 */
   startPassedWhileSigning: boolean;

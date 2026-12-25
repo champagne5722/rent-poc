@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addCaseMember, findOrCreateParty, insertCaseMember, listCaseMembers } from '@/lib/case-store';
 import { activateCase } from '@/lib/case-store/entry-test-kit';
+import { addDays, RENEWAL_ASSUMPTIONS } from '@/lib/contracts/renewal-draft';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -62,7 +63,6 @@ const atDay = (day: string) => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(`${day}T12:00:00+08:00`));
 };
-const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 const TENANT = { tenantName: '王租客', tenantEmail: 'tenant@example.com' };
 const SIGNATURE_FIELDS = [
@@ -154,10 +154,12 @@ describe('起日和上一份的租期（renewal_term_overlaps、renewal_term_gap
 describe('到期後補簽的起日上限（renewal_start_too_late）', () => {
   const SOURCE = { startDate: '2026-01-01', endDate: '2026-12-31' };
   const SEND_DAY = '2027-01-10';
+  /** 上限只讀設定，測試不另寫一次。 */
+  const MAX = RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend;
 
-  it('起日在迄日的次日到送簽後 31 日之間：不擋', async () => {
+  it(`起日在迄日的次日到送簽後 ${MAX} 日之間：不擋`, async () => {
     atDay(SEND_DAY);
-    for (const startDate of ['2027-01-01', '2027-01-20', addDays(SEND_DAY, 31)]) {
+    for (const startDate of ['2027-01-01', addDays(SEND_DAY, Math.floor(MAX / 2)), addDays(SEND_DAY, MAX)]) {
       const { contractId } = await renew((await activeLease(SOURCE)).caseId);
       await prepare(contractId, { startDate, endDate: addDays(startDate, 364) });
       const check = await checkSend(contractId, 'online');
@@ -166,14 +168,14 @@ describe('到期後補簽的起日上限（renewal_start_too_late）', () => {
     }
   });
 
-  it('起日晚於送簽後 31 日：擋下 renewal_start_too_late，訊息寫出最晚的起日', async () => {
+  it(`起日晚於送簽後 ${MAX} 日：擋下 renewal_start_too_late，訊息寫出最晚的起日`, async () => {
     atDay(SEND_DAY);
     const { contractId } = await renew((await activeLease(SOURCE)).caseId);
-    const startDate = addDays(SEND_DAY, 32);
+    const startDate = addDays(SEND_DAY, MAX + 1);
     await prepare(contractId, { startDate, endDate: addDays(startDate, 364) });
     const { res, check } = await checkThenSend(contractId, 'online');
     expect(renewalCodesOf(check)).toEqual(['renewal_start_too_late']);
-    expect(check.reasons.find((r) => r.code === 'renewal_start_too_late')?.message).toContain(addDays(SEND_DAY, 31));
+    expect(check.reasons.find((r) => r.code === 'renewal_start_too_late')?.message).toContain(addDays(SEND_DAY, MAX));
     expect(res.status).toBe(409);
   });
 });

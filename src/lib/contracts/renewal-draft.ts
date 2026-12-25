@@ -15,6 +15,8 @@ import { fieldsForCopy } from './tenant-email';
  * 續約時每一個鍵取哪一份的值，這張表是唯一的正本（#1475 第 8 項）。new_draft：取新草稿的值；previous：取上一份契約的值。
  * 新草稿多了一個鍵時，必須在這裡分類：case-renewal-carry-over.route.test.ts 用正式的建立路徑取新草稿的全部鍵，沒有分類的鍵讓測試失敗。
  * 只存在於上一份契約、這張表沒有的鍵照帶（例如範本不認得的鍵）。
+ * 限制：分類測試只涵蓋全新草稿一建立就有的鍵。之後才因屋主編輯出現的鍵（全新草稿沒有、上一份契約有）不在測試範圍內，照上一份帶入；
+ * 這種鍵要改成取新草稿的值時，必須自己加進這張表。
  *
  * new_draft 的鍵由平台在建立草稿時重新帶入，或續約自己決定：
  * - 出租人的核對姓名與 Email、房子的標示（名稱、地址、類型、坪數）、權利範圍、設備附件、分流條件、範本版本：取新草稿的值。
@@ -132,7 +134,12 @@ export function renewalStartLocked(savedOn: string, sourceTermEnd: string | null
 export const RENEWAL_ASSUMPTIONS = {
   /** 假設，待使用者確認（協調者 2026-12-24 先定）：到期後補簽時，起租日最多選到送簽後幾日：送簽當天加這個日數是最後一天。 */
   lateStartMaxDaysAfterSend: 31,
-  /** 假設，待使用者確認（協調者 2026-12-24 先定）：簽署中而起租日已經過了，只提醒，不擋簽署，不自動撤回。 */
+  /**
+   * 假設，待使用者確認（協調者 2026-12-24 先定）：簽署中而起租日已經過了，只提醒，不擋簽署，不自動撤回。
+   * 目前沒有程式讀這個值來分支：它記下現在的規則是哪一種，給人看。要改規則時改這兩處：
+   * 提醒的判斷 renewalStartPassedWhileSigning（本檔）與「下一步」的提醒 renewalNextStep（src/lib/case-detail/renewal.ts）；
+   * 改成擋簽署時，另在送簽前檢查（src/lib/contracts/send-check.ts 的 renewalBlocks）與簽署完成的訂閱者加判斷。
+   */
   startPassedWhileSigning: 'remind_only',
 } as const satisfies { lateStartMaxDaysAfterSend: number; startPassedWhileSigning: 'remind_only' };
 

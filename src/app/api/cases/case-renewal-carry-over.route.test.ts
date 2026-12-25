@@ -300,6 +300,12 @@ describe('起日：存檔當天不晚於來源案件迄日時鎖住，超過迄�
     void _omitted;
     const omitted = await putFields(contractId, withoutStart);
     expect((await json(omitted)).data).toEqual({ id: contractId, start_date_reverted_to: null });
+    // 起日是空字串或 null：沒有填起日，存成鎖定的起日，不算改回
+    for (const startDate of ['', null]) {
+      const blank = await putFields(contractId, { ...draft, startDate });
+      expect((await json(blank)).data, String(startDate)).toEqual({ id: contractId, start_date_reverted_to: null });
+      expect((await fieldsOf(contractId)).startDate).toBe('2100-01-01');
+    }
     const unlocked = await saveAt(contractId, '2100-01-02T04:00:00Z', { ...draft, startDate: '2100-01-20', endDate: '2101-01-19' });
     expect((await json(unlocked)).data).toEqual({ id: contractId, start_date_reverted_to: null });
   });

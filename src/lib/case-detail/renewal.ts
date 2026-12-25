@@ -37,7 +37,8 @@ export async function readCaseRenewal(tx: OrgTx, record: CaseRecord, today: stri
     renewalCase: open ? { caseId: open.caseId, state: open.state, startDate: open.termStart } : null,
     renewedFrom: source ? { caseId: source.sourceCaseId, title: source.title, termEnd: source.termEnd } : null,
     phase: source && record.state === 'active' && record.termStart ? (today < record.termStart ? 'awaiting_start' : 'in_term') : null,
-    sourceContinuesUntil: source ? renewalSourceContinuesUntil(startDate, source.termEnd) : null,
+    // 舊約延續到哪一天：續約案件那一側用自己的起日與來源案件的迄日；來源案件那一側用進行中續約案件的起日與自己的迄日
+    sourceContinuesUntil: source ? renewalSourceContinuesUntil(startDate, source.termEnd) : open?.termStart ? renewalSourceContinuesUntil(open.termStart, record.termEnd) : null,
     startPassedWhileSigning: source !== null && renewalStartPassedWhileSigning({ signing: record.state === 'signing', startDate, today }),
     startDate: source && startDate ? startDate : null,
   };

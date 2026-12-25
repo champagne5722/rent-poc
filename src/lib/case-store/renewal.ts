@@ -117,10 +117,14 @@ export async function renewalSourceTermEnd(tx: OrgTx, caseId: string): Promise<s
   return source ? source.termEnd : undefined;
 }
 
-/** 來源案件進行中的續約案件與它的狀態（狀態不是已放棄，也不是已結案）。沒有時回 null。 */
+/**
+ * 來源案件進行中的續約案件、它的狀態（不是已放棄，也不是已結案）與起租日。沒有時回 null。
+ * 起租日：案件的租期起日（送簽時由契約寫入）；還沒送簽時取目前契約草稿的起日，和案件詳情續約案件那一側的取法相同。沒填時是 null。
+ */
 export async function openRenewalCaseOf(tx: OrgTx, sourceCaseId: string): Promise<{ caseId: string; state: CaseState; termStart: string | null } | null> {
   const { rows } = await tx.query<{ case_id: string; state: CaseState; term_start: string | null }>(
-    `SELECT r.case_id, n.state, to_char(n.term_start, 'YYYY-MM-DD') AS term_start FROM org.case_renewals r JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
+    `SELECT r.case_id, n.state,
+            coalesce(to_char(n.term_start, 'YYYY-MM-DD'), nullif((SELECT c.fields ->> 'startDate' FROM org.contracts c WHERE c.org_id = n.org_id AND c.id = org.case_contract_id(n.org_id, n.id)), '')) AS term_start FROM org.case_renewals r JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
       WHERE r.org_id = current_setting('app.org_id', true) AND r.source_case_id = $1 AND n.state NOT IN ('aborted', 'closed')
       ORDER BY r.id LIMIT 1`,
     [sourceCaseId],

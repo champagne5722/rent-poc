@@ -24,7 +24,8 @@ const OWNER: OwnerSpec = {
   ownerName: '何建德',
   address: { city: '臺北市', district: '大安區', line: '和平東路三段 70 號', buildingNo: '98003' },
 };
-const TENANT = { tenantName: '江雅琪', tenantEmail: 'chiang.tenant@example.com', partyB: { phone: '0900000000' } };
+export const RENEWAL_DEMO_TENANT_EMAIL = 'chiang.tenant@example.com';
+const TENANT = { tenantName: '江雅琪', tenantEmail: RENEWAL_DEMO_TENANT_EMAIL, partyB: { phone: '0900000000' } };
 /** 規格組織代碼表以外的代碼：只給種子的計畫用，不進 ctx.orgs。 */
 const HOST_CODE = 'RNW' as OrgCode;
 
