@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { NO_KEY_ANCHOR, ownership, registrationDetail } from '@/components/registration/registration-fixtures';
+import { NO_KEY_ANCHOR, ownership, registrationDetail } from '@/lib/properties/registration-fixtures';
 import { REGISTRATION_LOCKED_NOTE, REGISTRATION_NOTICE, WITHDRAW_CONFIRM } from '@/lib/properties/registration-display';
 import type { RegistrationDetail as RegistrationDetailData, RegistrationStep } from '@/lib/types';
 import RegistrationDetail from './RegistrationDetail';

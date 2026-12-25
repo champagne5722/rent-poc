@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AssetListNext, { type AssetListNextProps } from '@/components/asset-list/AssetListNext';
 import type { AssetListRow } from '@/lib/asset-list/row';
 import { Unauthenticated } from '@/lib/request-context';
-import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
+import { propertyGroup, registration } from '@/lib/properties/registration-fixtures';
 import RegistrationsPage from '@/components/RegistrationsPage';
 import type { PropertyListLoad } from '@/lib/property-list-load';
 import PropertiesPage from './page';

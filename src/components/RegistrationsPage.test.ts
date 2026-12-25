@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { registration } from '@/components/registration/registration-fixtures';
+import { registration } from '@/lib/properties/registration-fixtures';
 import { REGISTRATIONS_EMPTY_TEXT } from '@/lib/properties/registration-display';
 import type { Registration } from '@/lib/types';
 import RegistrationsPage from './RegistrationsPage';

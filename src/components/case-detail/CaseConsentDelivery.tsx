@@ -8,7 +8,7 @@ import { Button } from '@/components/reui/ui/button';
 import type { CaseDetailConsentDelivery, CaseDetailConsentRecipient } from '@/lib/case-detail/view';
 import { CONSENT_LINK_TEXT, createConsentLinkCopy, type ConsentLinkCopy } from '@/lib/sign-link/copy-consent-link';
 import { cn } from '@/lib/utils';
-import { issueConsentLink, resendConsentDelivery } from './consent-delivery-api';
+import { issueConsentLink, resendConsentDelivery } from '@/lib/case-detail/consent-delivery-api';
 import { INITIAL_LINK_FLOW, linkFlowClosed, linkFlowSettled, linkFlowStarted, resendSettled, type LinkFlowView } from './consent-link-flow';
 import { BADGE_VARIANT, Row } from './section-parts';
 

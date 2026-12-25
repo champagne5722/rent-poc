@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cellText, initialListState, queryOf, runQuery, titleOf } from '@/components/reui/templates/list-table';
-import { caseRow, CASE_ROWS } from '@/components/case-list/test-fixtures';
+import { caseRow, CASE_ROWS } from './test-fixtures';
 import { CASE_LIST_HEADING, caseTables } from './tables';
 
 // 案件列表的表格資料（#1392）：正式頁與原型用同一份（ADR-0119 決議 8），只差每一列連到哪裡。

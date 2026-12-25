@@ -2598,7 +2598,7 @@
         "avoid:契約",
         "avoid:房屋"
       ],
-      "reason": "送簽確認視窗的標題（src/components/contract-doc/SendActions.tsx 的 SEND_TEXT.title），裡面是法定文件名。住宅租賃契約書等是內政部範本的法定文件名（src/lib/case-model/definitions/），案件詳情原型（#1353）照正式系統的名稱顯示，不得改名。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」，是指一般稱呼。"
+      "reason": "送簽確認視窗的標題（src/lib/labels/contract-send-labels.ts 的 SEND_TEXT.title），裡面是法定文件名。住宅租賃契約書等是內政部範本的法定文件名（src/lib/case-model/definitions/），案件詳情原型（#1353）照正式系統的名稱顯示，不得改名。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」，是指一般稱呼。"
     },
     {
       "text": "已確認送簽「{any}契約書」。這是原型，沒有寫入資料。",

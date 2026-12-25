@@ -5,7 +5,7 @@ import { App as AntApp } from 'antd';
 import { describe, expect, it } from 'vitest';
 import { CERTIFICATE_LAPSE_REASON_TEXT, CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
 import type { SeatOption, SeatOptions } from '@/lib/practitioner-assignment/service';
-import { certificate } from './certificate-fixtures';
+import { certificate } from '@/lib/inspection-certificates/certificate-fixtures';
 import type { CheckState } from './certificate-view';
 import {
   InspectionCertificateSectionBody,
