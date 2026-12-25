@@ -1316,7 +1316,7 @@ test('紙本簽署確認頁：沒有勾選的核取方塊在白底與淺灰底�
     expect(contrastOf(idleLum, await luminanceOf(await token(surface))), `對 ${surface}`).toBeGreaterThanOrEqual(3);
   }
   // 輸入框、下拉選單用的 --input 沒有被加深
-  expect(await token('--input')).toBe('oklch(0.922 0 0)');
+  expect(await luminanceOf(await token('--input'))).toBeCloseTo(await luminanceOf('oklch(0.922 0 0)'), 4);
 
   // 勾選：邊框是主色
   await ack.click();
