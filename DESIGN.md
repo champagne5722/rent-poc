@@ -19,6 +19,7 @@ colors:
   destructive: "oklch(0.52 0.22 27.325)"
   border: "oklch(0.922 0 0)"
   input: "oklch(0.922 0 0)"
+  checkbox-border: "oklch(0.64 0 0)"
   ring: "oklch(0.708 0 0)"
   sidebar: "oklch(0.985 0 0)"
   sidebar-foreground: "oklch(0.145 0 0)"
@@ -115,10 +116,13 @@ components:
 | `accent` | 選單項目滑過與聚焦的底色 |
 | `destructive` | 不能復原的動作與錯誤文字 |
 | `border`、`input`、`ring` | 分隔線、輸入框、焦點框 |
+| `checkbox-border` | 沒有勾選與部分選取的核取方塊的邊框，只給核取方塊用 |
 | `card`、`popover` | Card 與浮層的底色 |
 | `sidebar-*` | 側欄，由外框使用，頁面不直接用 |
 
 `muted-foreground` 與 `destructive` 比官方值深一點，讓文字對比達到 4.5:1。
+
+`checkbox-border` 是官方沒有的代號：沒有勾選與部分選取（列表表頭勾一列之後）的核取方塊的邊框，只給核取方塊用。官方的方塊只有淺灰底，對白底 1.23:1，手機上看不出要勾哪裡；這個值對白底 3.36:1，對淺灰底（`muted` 3.08:1、`sidebar` 更高）至少 3:1（操作元件的基準，#1635）。`input` 不改，輸入框、下拉選單與文字區仍用它。
 
 業務狀態的顏色只由 `StatusTag`（`src/components/reui/blocks/tasks/status-tag.tsx`）畫，頁面只給名稱與色調。名稱與色調取自 `src/lib/status-presentation.ts`。那裡還沒有的狀態，原型先在自己的資料檔照下表選色調，接真實資料時再加進去。
 
