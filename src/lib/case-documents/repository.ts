@@ -92,6 +92,12 @@ export async function hasDocumentInSigning(tx: OrgTx, caseId: string): Promise<b
   return rows.length > 0;
 }
 
+/** 文件是不是送簽處理中：已開始建立簽署任務，結果還沒寫回。超過 10 分鐘不算。規則只在資料庫的 org.subject_sending（0523）。 */
+export async function isDocumentSending(tx: OrgTx, document: Pick<CaseDocument, 'id' | 'type'>): Promise<boolean> {
+  const { rows } = await tx.query<{ sending: boolean }>(`SELECT org.subject_sending(current_setting('app.org_id', true), $1, $2) AS sending`, [document.type, document.id]);
+  return rows[0].sending;
+}
+
 export interface DraftContent {
   sourceContractId?: string | null;
   fieldValues?: SubleaseConsent | Record<string, never>;

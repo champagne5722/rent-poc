@@ -4,7 +4,7 @@ import { DATA_DIR } from '@/lib/db';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver, type PausedQuery } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
-import { describeDisclosureSending, NEW_FILE, OLD_FILE, SEND_REFUSED, uploadedFiles, UPLOAD_BLOCKED, UPLOADED, useDisclosureKit, type Reply } from './disclosure-sending-suite';
+import { describeDisclosureSending, NEW_FILE, OLD_FILE, SEND_REFUSED, SENDING_BLOCKED, uploadedFiles, UPLOADED, useDisclosureKit, type Reply } from './disclosure-sending-suite';
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -75,7 +75,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         () => s.d.send(lease, { during: async () => void (await uploading) }),
         () => (uploading = s.d.upload(lease, NEW_FILE)),
       );
-      expect(uploaded).toEqual(UPLOAD_BLOCKED);
+      expect(uploaded).toEqual(SENDING_BLOCKED);
       expect(sent).toMatchObject({ status: 200, sentFile: OLD_FILE });
       expect(await s.d.stateOf(lease)).toEqual({ status: 'signing', keptFile: OLD_FILE, outbox: ['done'] });
       expect(uploadedFiles(), '擋下的檔案不留在儲存區').toBe(before);
