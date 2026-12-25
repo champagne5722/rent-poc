@@ -66,6 +66,11 @@ export function changedSignatureFields(sent: readonly SignatureField[], stored: 
   });
 }
 
+/** 只留簽名框已知的欄位（#1536）。存檔前用，請求多帶的鍵不寫進資料庫。呼叫前必須先過 signatureFieldsError 的形狀檢查。 */
+export function knownSignatureFieldKeys(fields: readonly SignatureField[]): SignatureField[] {
+  return fields.map(({ id, signer, slot, page, x, y, w, h }) => ({ id, signer, ...(slot === undefined ? {} : { slot }), page, x, y, w, h }));
+}
+
 type Problem = { code: 'signature_field_off_page' | 'signature_field_unknown_seat'; message: string };
 
 const signerOf = (field: SignatureField, contractType: ContractType) => signerRoleTitle(field.signer, contractType);

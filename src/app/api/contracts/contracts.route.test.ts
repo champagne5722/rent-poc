@@ -486,6 +486,73 @@ describe('PUT /api/contracts/[id]', () => {
       // 刪掉舊框照常存得進去
       expect((await PUT(req('PUT', { signature_fields: [added] }), ctx(id))).status).toBe(200);
     });
+
+    // #1536 第 7 點：同一頁的欄位存檔與簽名框存檔是兩個排程，會同時進行。`during` 是第幾次量頁數的途中發生的事
+    async function saveBoxWhile(id: string, during: Array<() => Promise<unknown>>) {
+      const actual = await vi.importActual<typeof import('@/lib/contracts/preview-pdf')>('@/lib/contracts/preview-pdf');
+      const steps = [...during];
+      pageCount.mockImplementation(async (...args) => {
+        await steps.shift()?.();
+        return actual.contractPreviewPageCount(...args);
+      });
+      try {
+        const res = await PUT(req('PUT', { signature_fields: [box({})] }), ctx(id));
+        return { status: res.status, body: await json(res), left: steps.length };
+      } finally {
+        pageCount.mockImplementation(actual.contractPreviewPageCount);
+      }
+    }
+    const saveOk = async (id: string, body: unknown) => expect((await PUT(req('PUT', body), ctx(id))).status).toBe(200);
+    const rentAndBoxes = async (id: string) => {
+      const one = (await json(await getOne(req('GET'), ctx(id)))).data;
+      return { rent: one.fields.rent, sig: one.signature_fields };
+    };
+
+    it('同時存欄位與簽名框：兩個請求都成功，兩邊的內容都在', async () => {
+      const { id } = await newContract();
+      const saved = await saveBoxWhile(id, [() => saveOk(id, { fields: { rent: 31000 } })]);
+      expect(saved).toMatchObject({ status: 200, left: 0 });
+      expect(await rentAndBoxes(id)).toEqual({ rent: 31000, sig: [box({})] });
+    });
+
+    // 委託管理的一次欄位存檔分兩個請求（欄位、委託範圍），兩個都會改排版內容
+    it('同一頁的一次存檔接連改了兩次排版內容：重量之後照常存檔，兩邊的內容都在', async () => {
+      const { id } = await newContract();
+      const saved = await saveBoxWhile(id, [() => saveOk(id, { fields: { rent: 31000 } }), () => saveOk(id, { fields: { rent: 32000 } })]);
+      expect(saved).toMatchObject({ status: 200, left: 0 });
+      expect(await rentAndBoxes(id)).toEqual({ rent: 32000, sig: [box({})] });
+    });
+
+    it('量頁數的途中，欄位連續存檔但排版內容沒有變：不必重量，照常存檔', async () => {
+      const { id } = await newContract();
+      const again = () => saveOk(id, { fields: { rent: 20000 } });
+      expect(await saveBoxWhile(id, [again, again, again])).toMatchObject({ status: 200, left: 2 });
+      expect(await rentAndBoxes(id)).toEqual({ rent: 20000, sig: [box({})] });
+    });
+
+    it('量頁數的途中，別的簽名框或簽署方式（還沒選改成線上）被存：頁數不受影響，不必重量', async () => {
+      const { id } = await newContract();
+      const other = () => saveOk(id, { signature_fields: [], signing_method: 'online' });
+      expect(await saveBoxWhile(id, [other, other, other])).toMatchObject({ status: 200, left: 2 });
+      expect((await rentAndBoxes(id)).sig).toEqual([box({})]);
+    });
+
+    it('每次量頁數的途中，排版內容都被別人改掉：回 409，簽名框不寫入，也不蓋掉別人存的欄位', async () => {
+      const { id } = await newContract();
+      let rent = 30000;
+      const change = () => saveOk(id, { fields: { rent: (rent += 1000) } });
+      const saved = await saveBoxWhile(id, Array.from({ length: 10 }, () => change));
+      expect(saved).toMatchObject({ status: 409, body: { code: 'contract_changed', error: '合約內容剛被改動，請重新整理後再存一次' } });
+      expect(await rentAndBoxes(id)).toEqual({ rent, sig: [] });
+    });
+
+    it('多帶的鍵不寫進資料庫：新的框、沒動過的框都只留已知的欄位', async () => {
+      const { id } = await newContract();
+      const extra = { note: '多帶的鍵', style: { color: 'red' } };
+      await storeFields(id, [box({ ...extra, slot: 'lease.self_managed.party_a' })]);
+      await saveOk(id, { signature_fields: [box({ ...extra, slot: 'lease.self_managed.party_a' }), box({ id: 'b', signer: 'party_b', x: 0.5, ...extra })] });
+      expect(await storedOf(id)).toEqual([box({ slot: 'lease.self_managed.party_a' }), box({ id: 'b', signer: 'party_b', x: 0.5 })]);
+    });
   });
 
   it('沒帶 signature_fields 時保留原值', async () => {

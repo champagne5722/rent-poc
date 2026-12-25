@@ -14,9 +14,29 @@ import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import type { Contract } from '../types';
 import { signingMethodOf } from './signing-method';
 
+/**
+ * 預覽 PDF 從合約讀的欄位，也就是會影響頁數的欄位。產出預覽的函式只收這幾個，
+ * 要多讀一個欄位時型別檢查會擋下，先加進這裡，下面的 previewLayoutKey 才會跟著比對它。
+ */
+const PREVIEW_KEYS = ['contract_type', 'status', 'fields', 'signing_method', 'review_delivered_on'] as const;
+type PickPreview<C> = C extends Contract ? Pick<C, (typeof PREVIEW_KEYS)[number]> : never;
+export type PreviewContract = PickPreview<Contract>;
+
+/** 預覽用的簽署方式。還沒選簽署方式的草稿也能預覽，先用線上的版面（#1137）。只影響預覽，不寫回草稿；送簽前一定要先選。 */
+const previewMethodOf = (contract: PreviewContract) => signingMethodOf(contract) ?? 'online';
+
+/**
+ * 排版內容的比對值（#1536）：兩次的值相同，預覽 PDF 的頁數就相同。
+ * 只含 PREVIEW_KEYS 與委託標的。不含 updated_at、signature_fields 這類不影響頁數的欄位：
+ * 同一頁的簽名框存檔與欄位存檔會同時進行，把它們算進來會誤判成合約被別人改過。
+ */
+export function previewLayoutKey(contract: PreviewContract, mandateItems: readonly MandateItem[]): string {
+  return JSON.stringify([PREVIEW_KEYS.map((key) => (key === 'signing_method' ? previewMethodOf(contract) : contract[key])), mandateItems]);
+}
+
 /** 產出預覽 PDF。這種合約沒有預覽時回 null。 */
 export async function renderContractPreviewPdf(
-  contract: Contract,
+  contract: PreviewContract,
   printed: Readonly<Record<string, PrintedPractitioner>>,
   mandateItems: readonly MandateItem[],
 ): Promise<Uint8Array | null> {
@@ -24,8 +44,7 @@ export async function renderContractPreviewPdf(
   if (!renderer) return null;
   // 現況確認附件：草稿依分流條件印，送簽後只印凍結的內容（舊的包租合約沒有內容就不印）
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
-  // 還沒選簽署方式的草稿也能預覽，先用線上的版面（#1137）。只影響預覽，不寫回草稿；送簽前一定要先選
-  const signingMethod = signingMethodOf(contract) ?? 'online';
+  const signingMethod = previewMethodOf(contract);
   let pdf = await renderer.render(contract.fields, printed, { mandateItems, statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod });
   // 紙本的包租契約書：附件二接在後面一起列印、一起簽（#855）。立約日還沒填時先不附
   const paperConsent = signingMethod === 'paper' && contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields) ? subleaseConsentOfMasterLease(contract.fields, 'paper') : null;
@@ -37,7 +56,7 @@ export async function renderContractPreviewPdf(
  * 預覽 PDF 的頁數。這種合約沒有預覽時回 null。
  * 頁數不受執業人員姓名影響（同 status-annex/server.ts 的 statusAnnexPageMap），所以用空的指派產出，不必查執業人員。
  */
-export async function contractPreviewPageCount(contract: Contract, mandateItems: readonly MandateItem[]): Promise<number | null> {
+export async function contractPreviewPageCount(contract: PreviewContract, mandateItems: readonly MandateItem[]): Promise<number | null> {
   const pdf = await renderContractPreviewPdf(contract, {}, mandateItems);
   return pdf ? (await PDFDocument.load(pdf)).getPageCount() : null;
 }
