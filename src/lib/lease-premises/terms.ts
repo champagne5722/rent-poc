@@ -97,8 +97,9 @@ export function hasLayoutDiagram(fields: Pick<LeaseContractFields, 'layoutDiagra
 
 /**
  * 專有部分權利範圍是空的時，送簽前檢查的提醒（不是缺漏，#1337）。
- * 權利範圍由伺服器端建立草稿時從最新核對的所有權部算出，業者改不了（PUT /api/contracts/[id] 丟掉請求的值），
- * 沒有所有權部資料的物件沒有這個值，列為缺漏會讓這份契約永遠送不出去。條文印空格，所以用提醒告訴業者這一格是空的。
+ * 權利範圍由伺服器端建立草稿時算出，業者改不了（PUT /api/contracts/[id] 丟掉請求的值）：屋主自管用最新核對的所有權部；
+ * 業者代管讀不到屋主的所有權部，改用委託管理申請的值（registry.request_unit_marks，ownership/consent-facts.ts 的 practiceRightsScopeOf）。
+ * 兩個來源都沒有的（沒有所有權部資料的舊物件、委託人不在最新的所有權部）沒有這個值，列為缺漏會讓這份契約永遠送不出去。條文印空格，所以用提醒告訴業者這一格是空的。
  * 只有範本 v7 起印這一格的住宅租賃契約才提醒，呼叫端判斷。
  */
 export const RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE = `${L.rightsScope}是空的，契約印空格。這一格由平台依所有權部資料帶入，草稿上不能修改，送簽前請確認。`;
