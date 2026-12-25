@@ -41,7 +41,7 @@ describe('signatureFieldsError', () => {
   it('編輯器存的值（經過 clampRect）在容許誤差 1e-9 下都算在頁內，包含貼齊右緣與下緣、浮點數尾數的位置', () => {
     for (const raw of [{ x: 0.95, y: 0.97, w: 0.1, h: 0.05 }, { x: 0.1 + 0.2, y: 0.7, w: 0.3, h: 0.05 }, { x: -0.2, y: 2, w: 1 / 3, h: 0.07 }, { x: 0.9, y: 0.9, w: 1.4, h: 0.2 }]) {
       const rect = clampRect(raw);
-      expect(check([box(rect)]), JSON.stringify(rect)).toBeNull();
+      expect(check([box({ ...rect })]), JSON.stringify(rect)).toBeNull();
     }
   });
 
