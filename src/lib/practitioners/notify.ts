@@ -1,3 +1,4 @@
+import { BRAND_NAME } from '../brand-name';
 import type { Mailer } from '../mailer';
 import type { ControlTx } from '../pg/with-tx';
 import type { SupplementRequest } from './desk';
@@ -33,7 +34,7 @@ export async function sendPractitionerSupplement(mailer: Mailer, to: string, req
     await mailer.send({
       to,
       subject: `${LAYER_LABEL[request.layer]}需要補件`,
-      text: `平台營運者核對後，需要你補件。\n\n項目：${LAYER_LABEL[request.layer]}\n判定理由：${request.note}\n\n請登入租房雲端管理平台，到「我的證書」頁面（${PRACTITIONER_PAGE_PATH}）補件。`,
+      text: `平台營運者核對後，需要你補件。\n\n項目：${LAYER_LABEL[request.layer]}\n判定理由：${request.note}\n\n請登入${BRAND_NAME}，到「我的證書」頁面（${PRACTITIONER_PAGE_PATH}）補件。`,
       kind: PRACTITIONER_SUPPLEMENT_MAIL_KIND,
     });
     return true;

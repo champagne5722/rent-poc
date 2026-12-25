@@ -27,7 +27,7 @@ describe('OwnerShell 的選單列', () => {
     const out = html(session);
     expect(out).toContain('aria-label="屋主端選單"');
     const links = [...out.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[2], m[1]]);
-    expect(links.filter(([label]) => label !== '租房雲端管理平台')).toEqual(
+    expect(links.filter(([label]) => label !== '不動產資產管理平台')).toEqual(
       expect.arrayContaining([
         ['資產總覽', '/owner'],
         ['不動產', '/properties'],
@@ -36,11 +36,13 @@ describe('OwnerShell 的選單列', () => {
         ['通知', '/notifications'],
       ]),
     );
-    expect(out.indexOf('資產總覽')).toBeLessThan(out.indexOf('不動產'));
-    expect(out.indexOf('不動產')).toBeLessThan(out.indexOf('案件'));
-    expect(out.indexOf('案件')).toBeLessThan(out.indexOf('申請'));
-    expect(out.indexOf('申請')).toBeLessThan(out.indexOf('通知'));
-    expect(out).toContain('租房雲端管理平台');
+    // 平台名稱含「不動產」，比選單順序時先拿掉
+    const nav = out.replace('不動產資產管理平台', '');
+    expect(nav.indexOf('資產總覽')).toBeLessThan(nav.indexOf('不動產'));
+    expect(nav.indexOf('不動產')).toBeLessThan(nav.indexOf('案件'));
+    expect(nav.indexOf('案件')).toBeLessThan(nav.indexOf('申請'));
+    expect(nav.indexOf('申請')).toBeLessThan(nav.indexOf('通知'));
+    expect(out).toContain('不動產資產管理平台');
     expect(out).toContain('頁面內容');
   });
 

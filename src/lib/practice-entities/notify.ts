@@ -1,3 +1,4 @@
+import { BRAND_NAME } from '../brand-name';
 import type { Mailer } from '../mailer';
 import type { ControlTx } from '../pg/with-tx';
 
@@ -41,7 +42,7 @@ export async function sendSupplementRequested(
       await mailer.send({
         to,
         subject: '執業主體登錄需要補件',
-        text: `平台營運者核對後，需要你補件。\n\n判定理由：${note}\n\n請登入租房雲端管理平台，到「執業主體」頁面（${PRACTICE_PAGE_PATH}）補件。`,
+        text: `平台營運者核對後，需要你補件。\n\n判定理由：${note}\n\n請登入${BRAND_NAME}，到「執業主體」頁面（${PRACTICE_PAGE_PATH}）補件。`,
         kind: SUPPLEMENT_MAIL_KIND,
       });
       sent += 1;
