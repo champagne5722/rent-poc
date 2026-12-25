@@ -9,7 +9,7 @@
 export const NOT_CLOSED: Record<string, string> = {
   case_custodies: '經手紀錄本身。app_rw 沒有權限，只經定義者函式讀',
   case_record_versions: '前一手的紀錄從這裡讀。app_rw 沒有權限，只經 org.handled_case_record 讀，到迄日為止',
-  consent_records: '使用者對告知事項的同意，屬於登錄的組織。關聯對象只有代管申請，不指到案件',
+  consent_records: '使用者對告知事項的同意，屬於登錄的組織。關聯對象只有委託管理申請，不指到案件',
   consent_sign_request_contacts: '共有人的聯絡資料。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手',
   consent_sign_requests: '共有人同意的簽署要求。app_rw 沒有權限，讀寫的函式由 0534 擋下前一手',
   equipment_vocabulary: '組織自己的設備詞彙，只從組織自己的設定頁寫，案件不寫它',
@@ -23,9 +23,9 @@ export const NOT_CLOSED: Record<string, string> = {
   movable_photos: '組織自己的動產的照片，只從動產頁寫，案件不寫它',
   movables: '組織自己的動產。案件結束時會寫回點交內容，經手過、今天不再經手的組織由 registry.write_back_on_case_end 略過（0534）',
   notifications: '通知收件組織的站內通知。換手之後的通知寫進現在的經手方的組織，前一手沒有新的一筆（actor-suite.ts）',
-  ownership_nodes: '組織自己登錄的房屋的所有權核對結果，由謄本與平台核對寫，案件不寫它',
+  ownership_nodes: '組織自己登錄的物件的所有權核對結果，由謄本與平台核對寫，案件不寫它',
   ownership_submissions: '組織自己送出的謄本，案件不寫它',
-  properties: '組織自己的房屋資料，只從房屋頁與接受代管申請寫，案件不寫它',
+  properties: '組織自己的物件資料，只從物件頁與接受委託管理申請寫，案件不寫它',
 };
 
 /** 關上了、但前一手的紀錄裡不放的表。 */

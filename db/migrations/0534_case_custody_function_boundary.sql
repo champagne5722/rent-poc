@@ -23,6 +23,7 @@ END
 $$;
 REVOKE ALL ON FUNCTION org.is_closed_to_caller(text, text) FROM PUBLIC;
 
+-- 問的是動作的組織：經手的組織切到別的組織處理案件時，看它自己經手過什麼（app.actor_org_id）。
 -- p_host_org_id 是案件資料所在的組織。資料就放在目前的組織時，看 is_handed_over：經手的組織切過來處理時不擋。
 CREATE FUNCTION org.formerly_handled(p_host_org_id text, p_case_id text) RETURNS boolean
 LANGUAGE sql
@@ -31,7 +32,10 @@ SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT CASE WHEN p_host_org_id = current_setting('app.org_id', true) THEN org.is_handed_over('case', p_case_id)
-              ELSE EXISTS (SELECT 1 FROM org.ended_custody_of(p_case_id)) END
+              ELSE coalesce(current_setting('app.operator_id', true), '') = '' AND coalesce((
+                SELECT bool_and(u.ended_at IS NOT NULL) FROM org.case_custodies u
+                 WHERE u.case_id = p_case_id
+                   AND u.handler_org_id = coalesce(nullif(current_setting('app.actor_org_id', true), ''), nullif(current_setting('app.org_id', true), ''))), false) END
 $$;
 REVOKE ALL ON FUNCTION org.formerly_handled(text, text) FROM PUBLIC;
 
@@ -87,7 +91,7 @@ $$;
 SET LOCAL ROLE app_owner;
 
 -- 平台為了一筆案件資料進入組織（withTx 的 operator 脈絡帶 record）。案件交出去之後，存取紀錄寫在現在的經手方的鏈並帶案件編號；
--- 沒有交出去過、或那一筆不屬於任何案件時，和 audit.record_operator_access 相同。寫完把設定還原。
+-- 沒有交出去過、或那一筆不屬於任何案件時，和 audit.record_operator_access 相同。寫完把設定清空：營運者的交易開始時沒有這兩個設定。
 -- 誰能呼叫：app_rw。寫什麼由資料庫讀交易的設定，沒有營運者身分與工單號就拒絕。
 CREATE FUNCTION org.record_operator_access(p_scope_kind text, p_scope_id text) RETURNS void
 LANGUAGE plpgsql

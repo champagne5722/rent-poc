@@ -191,6 +191,10 @@ $$;
 ALTER TABLE org.case_custodies ADD COLUMN last_version_id bigint;
 ALTER TABLE org.case_custodies ADD CONSTRAINT case_custodies_end_mark CHECK ((ended_at IS NULL) = (last_version_id IS NULL));
 
+-- 經手的組織切到別的組織處理案件時，資料庫函式仍讀得到它自己經手的那幾筆（0530 的 handler_read 只看 app.org_id）
+CREATE POLICY actor_read ON org.case_custodies FOR SELECT
+  USING (handler_org_id = nullif(current_setting('app.actor_org_id', true), ''));
+
 -- 名稱排在 case_custodies_immutable 之後：那一個先確認只填迄日，這一個再補編號。
 -- 迄日得早於現在（每日換手的迄日是當天 00:00，排程晚一點才跑），不得在未來：現在的資料在填迄日時就關上。
 CREATE FUNCTION org.case_custodies_mark_end() RETURNS trigger

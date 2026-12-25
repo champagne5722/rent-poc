@@ -1,19 +1,16 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { insertCaseEvent } from '../case-store';
 import { handOver } from '../case-store/case-custodies-suite';
 import { buildCaseEvent } from '../cases';
-import { MIGRATIONS_DIR } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { capturedTables } from './boundary-suite';
 import { getHandedOverCase } from './index';
 import type { CustodyRecordEnv } from './test-env';
 
 // 部署時補既有資料的版本（migration 0533）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
-// 0533 逐一補每個組織，要用自己的資料庫，不和其他測試共用。
+// backfill 是 0533 的內容，由測試檔讀。0533 逐一補每個組織，要用自己的資料庫，不和其他測試共用。
 
-export function describeRecordBackfill(label: string, open: () => Promise<CustodyRecordEnv>): void {
+export function describeRecordBackfill(label: string, open: () => Promise<CustodyRecordEnv>, backfill: string): void {
   describe(label, () => {
     let env: CustodyRecordEnv;
     beforeAll(async () => {
@@ -57,7 +54,6 @@ export function describeRecordBackfill(label: string, open: () => Promise<Custod
         return out;
       };
       expect(await versions()).toEqual([]);
-      const backfill = readFileSync(path.join(MIGRATIONS_DIR, '0533_case_record_versions_backfill.sql'), 'utf8');
       for (let run = 0; run < 2; run += 1) {
         await env.execAsOwner(backfill);
         expect(await versions(), `第 ${run + 1} 次`).toEqual(

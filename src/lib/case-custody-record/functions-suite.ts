@@ -83,14 +83,15 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
     afterAll(() => env?.close());
 
     const write = (sql: string, params: unknown[] = []) => env.ownerQuery(sql, params, env.practice.orgId);
-    /** 業者的案件交給 to。擁有者的查詢工具每一句各自設定組織，所以交易用 BEGIN 與 COMMIT 包起來。 */
-    async function giveTo(to: Actor, caseId: string) {
-      await write('BEGIN');
+    /** 案件交給 to。資料放在 host，沒寫時是業者。擁有者的查詢工具每一句各自設定組織，所以交易用 BEGIN 與 COMMIT 包起來。 */
+    async function giveTo(to: Actor, caseId: string, host: Actor = env.practice) {
+      const own = (sql: string, params: unknown[] = []) => env.ownerQuery(sql, params, host.orgId);
+      await own('BEGIN');
       try {
-        await handOver(async (sql, params) => ({ rows: (await write(sql, params as unknown[])) as never }), { orgId: env.practice.orgId, caseId, to: to.orgId });
-        await write('COMMIT');
+        await handOver(async (sql, params) => ({ rows: (await own(sql, params as unknown[])) as never }), { orgId: host.orgId, caseId, to: to.orgId });
+        await own('COMMIT');
       } catch (error) {
-        await write('ROLLBACK');
+        await own('ROLLBACK');
         throw error;
       }
     }
@@ -374,6 +375,15 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       // 資料庫擋下時的說明是同一份
       const blocked = write(`UPDATE registry.case_terms SET state = 'active', term_start = '2026-01-01', term_end = '2099-12-31' WHERE case_id = $1`, [drafts.practice]);
       await expect(blocked).rejects.toMatchObject({ code: '23P01', detail: expect.stringMatching(/"end": null/) });
+
+      // 前一手之後經手放在別的組織的案件，切到那個組織處理時也一樣：看的是它自己經手過什麼，不是資料所在的組織
+      await giveTo(env.practice, lease);
+      await giveTo(env.stranger, drafts.owner, env.owner);
+      const asStranger = await env.as(env.stranger, async (tx) => {
+        await tx.query(`SELECT set_config('app.actor_org_id', $1, true), set_config('app.actor_case_id', $2, true), set_config('app.org_id', $3, true)`, [env.stranger.orgId, drafts.owner, env.owner.orgId]);
+        return (await tx.query<{ r: { start: string; end: string | null } }>(`SELECT registry.case_term_overlap($1, '2026-01-01', '2099-12-31') AS r`, [drafts.owner])).rows[0].r;
+      });
+      expect([asStranger.start, asStranger.end]).toEqual(['2026-01-01', null]);
     });
   });
 }
