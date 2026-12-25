@@ -116,8 +116,8 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
         },
       });
       await signing.send({ type: 'contract', id: contractId }, { fileName: 'x', pdf: new Uint8Array([1]), pageSize: { width: 1, height: 1 } }, [
-        { role: 'party_b', name: '乙方', email: 'b@example.com', signatureFields: [] },
-        { role: 'party_a', name: '甲方', email: 'a@example.com', signatureFields: [] },
+        { role: 'party_b', name: '承租人', email: 'b@example.com', signatureFields: [] },
+        { role: 'party_a', name: '出租人', email: 'a@example.com', signatureFields: [] },
       ]);
       await toB(caseId);
       const event = (type: 'signed' | 'declined', email: string) =>
