@@ -9,7 +9,7 @@ import { reverseJournal } from './post';
 import { listPeriodViews, listReceipts, type ReceiptListItem } from './receipt-reads';
 
 // 屋主（案件的出租人）讀業者登錄的入帳（#1591，migration 0516）。PGlite 與真實 PostgreSQL 共用這份測試本體。
-// 屋主讀到的和主辦組織相同，只有收款帳戶名稱是空值。收款帳戶的讀取權限不變：屋主只多知道「是不是現金收取」。
+// 屋主讀到的和主辦組織相同，只差兩處：收款帳戶名稱是空值，以及與讀不到的證明檔重複使用（evidenceReuseOf）依讀的人調整。收款帳戶的讀取權限不變：屋主只多知道「是不是現金收取」。
 
 export function describeOwnerReceiptReads(label: string, open: () => Promise<MovableEnv>): void {
   describe(label, () => {
@@ -124,6 +124,15 @@ export function describeOwnerReceiptReads(label: string, open: () => Promise<Mov
         expect(JSON.stringify(seen)).not.toContain(other.id);
       });
 
+      it('同一位屋主是兩件案件的出租人，業者用同一份證明檔登錄兩件：屋主讀得到另一件的入帳編號', async () => {
+        const otherCase = await openedCase('lease', [[env.owner, 'lessor']]);
+        const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
+        const file = newUlid();
+        const other = await record(otherCase, 30000, bankAccount, file);
+        const own = await record(caseId, 30000, bankAccount, file);
+        for (const actor of [env.practice, env.owner]) expect(await reuse(actor, caseId)).toEqual([[own.id, other.id]]);
+      });
+
       it('同一件案件內重複使用：屋主照舊讀到同一件案件的那一筆', async () => {
         const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
         const file = newUlid();
@@ -154,7 +163,7 @@ export function describeOwnerReceiptReads(label: string, open: () => Promise<Mov
          LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, registry, pg_temp AS $$ SELECT NULL::text, NULL::boolean WHERE false $$`,
       );
       try {
-        for (const actor of [env.practice, env.owner]) await expect(read(actor, caseId)).rejects.toThrow('入帳對不到是不是現金收取');
+        for (const actor of [env.practice, env.owner]) await expect(read(actor, caseId)).rejects.toThrow(`入帳對不到是不是現金收取（案件 ${caseId}）`);
       } finally {
         await env.ownerQuery(definition);
       }

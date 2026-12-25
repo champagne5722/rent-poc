@@ -121,7 +121,7 @@ export interface ReceiptListItem extends ReceiptConfirmation {
 }
 
 /**
- * 案件的入帳確認，新的在前。主辦組織與案件的出租人讀到相同的每一筆，出租人只差收款帳戶名稱是 null（#1591）。
+ * 案件的入帳確認，新的在前。主辦組織與案件的出租人讀到相同的每一筆，出租人只差兩處：收款帳戶名稱是 null，以及與讀不到的證明檔重複使用（evidenceReuseOf）依讀的人調整（#1591）。
  * 收款帳戶只有主辦組織讀得到，所以用 LEFT JOIN，是不是現金收取由 registry.case_receipt_cash 讀（migration 0516）。
  * 對不到是不是現金時丟錯，不當成使用者登錄。
  *
@@ -150,7 +150,7 @@ export async function listReceipts(tx: OrgTx, caseId: string): Promise<ReceiptLi
     [caseId],
   );
   return rows.map((row) => {
-    if (row.is_cash === null) throw new Error('入帳對不到是不是現金收取');
+    if (row.is_cash === null) throw new Error(`入帳對不到是不是現金收取（案件 ${caseId}）`);
     return {
       ...toConfirmation(row),
       evidenceReuseOf: row.visible_reuse_of,
