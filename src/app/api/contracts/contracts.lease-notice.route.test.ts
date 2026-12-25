@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
@@ -41,6 +41,7 @@ afterAll(async () => {
   await kit.close();
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
 });
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
   await kit.reset();
   actAs(kit.orgA);
