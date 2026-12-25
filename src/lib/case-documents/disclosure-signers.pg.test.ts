@@ -4,7 +4,7 @@ import { DATA_DIR } from '@/lib/db';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { overlapping, pausableDriver, setupPgRouteDb, type ConcurrentRouteDb, type PausableDriver, type PausedQuery } from '@/lib/pg/concurrent-route-test-kit';
 import { useTxDriver as installTxDriver } from '@/lib/pg/database';
-import { OLD_FILE, SENDING_BLOCKED, useDisclosureKit, type Reply } from './disclosure-sending-suite';
+import { OLD_FILE, OTHER_BROKER, SENDING_BLOCKED, useDisclosureKit, type Reply } from './disclosure-sending-suite';
 import { describeDisclosureSigners, SIGNER_CHANGES, UNCHANGED } from './disclosure-signers-suite';
 
 vi.mock('@/lib/db', async (importOriginal) => {
