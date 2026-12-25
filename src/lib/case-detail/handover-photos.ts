@@ -1,4 +1,4 @@
-import { checkPhotoFile } from '@/components/inspection/photo-check';
+import { checkPhotoFile } from '@/lib/file-store/photo-check';
 import { MAX_PHOTOS_PER_RECORD } from '../inspection-records/content';
 import type { InspectionPhoto } from '../inspection-records/types';
 

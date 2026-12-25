@@ -11,7 +11,7 @@ import { Label } from '@/components/reui/ui/label';
 import { Textarea } from '@/components/reui/ui/textarea';
 import { errorProps } from '@/components/field-error';
 import { addSupplement, photoUrl } from '@/components/inspection/inspection-api';
-import { checkPhotoFile } from '@/components/inspection/photo-check';
+import { checkPhotoFile } from '@/lib/file-store/photo-check';
 import { formatTaipei } from '@/lib/case-display';
 import { MAX_PHOTOS_PER_SUPPLEMENT, SUPPLEMENT_MAX_CHARS } from '@/lib/inspection-records/content';
 import type { InspectionPhoto, InspectionRow, InspectionSupplement } from '@/lib/inspection-records/types';

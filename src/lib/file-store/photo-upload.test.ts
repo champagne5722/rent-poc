@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FileStore } from './file-store';
 import { sha256Hex } from './file-store';
+import { PHOTO_MAX_BYTES } from './photo-check';
 import {
   discardPhoto,
-  PHOTO_MAX_BYTES,
   readPhotoUpload,
   readVerifiedPhoto,
   safeUploadName,

@@ -57,7 +57,7 @@ test('照片 workflow 的 paths 涵蓋後台元件、前台元件與頁面、照
     'src/lib/file-store/**',
     'db/migrations/*listing*',
     'src/components/asset-detail/AssetDetailNext.tsx',
-    'src/components/inspection/photo-check.ts',
+    'src/lib/file-store/photo-check.ts',
     'src/app/properties/**',
     'src/lib/asset-detail/**',
     'src/lib/front/**',
