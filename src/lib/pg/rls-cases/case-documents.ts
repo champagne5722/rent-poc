@@ -94,7 +94,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.brokering_assignments': { reason: `${ASSIGNMENT_PURPOSE}。app_rw 沒有任何權限：主辦組織要是能寫，就能把別家的人填進來，再讀那個人的登錄資料` },
   'registry.case_terms': {
-    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts、case_term_available、case_term_conflict 與 caller_master_leases_covering（#1260），函式不回別的組織是誰`,
+    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts、case_term_available、case_term_conflict、case_term_overlap（#1605）與 caller_master_leases_covering（#1260），函式不回別的組織是誰`,
   },
   'registry.master_lease_consent_scopes': {
     reason: `${CONSENT_SCOPE_PURPOSE}。app_rw 沒有任何權限，只由 registry.master_lease_covers_unit（不開放給 app_rw）讀，經 case_prerequisites、unit_case_facts 與 caller_master_leases_covering 只回判斷的結果`,
@@ -143,6 +143,11 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     probe: (tx) => tx.query('SELECT registry.case_term_conflict($1, CURRENT_DATE, NULL) AS c', [newUlid()]).then((r) => r.rows),
     reason: `只看呼叫者組織自己的案件，其他案件一律回空值（#1260）。${NO_OBJECT_ID}`,
     disclosure: { kind: 'none', reason: '只回衝突的種類（同一種、租約與包租、整戶或分租單位的轉租）。不說是哪一家或哪一件案件佔著' },
+  },
+  'registry.case_term_overlap': {
+    probe: (tx) => tx.query('SELECT registry.case_term_overlap($1, CURRENT_DATE, NULL) AS o', [newUlid()]).then((r) => r.rows),
+    reason: `只看呼叫者組織自己的案件，其他案件一律回空值（#1605）。${NO_OBJECT_ID}`,
+    disclosure: { kind: 'none', reason: '只回重疊的期間、案件種類、規則、整戶或分租單位，與分租單位的房號（規格 #1585：說明寫明哪一個分租單位佔著）。不回案件編號、組織與當事人' },
   },
   'registry.case_term_available': {
     probe: (tx) => tx.query('SELECT registry.case_term_available($1, CURRENT_DATE, NULL) AS ok', [newUlid()]).then((r) => r.rows),

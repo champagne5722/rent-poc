@@ -1,0 +1,375 @@
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
+import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { addDays } from '@/lib/contracts/renewal-draft';
+import { createPropertyAt } from '@/lib/ownership/test-kit';
+import { withTx } from '@/lib/pg/database';
+import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import { taipeiDateOf } from '@/lib/review-period';
+import { PUT as putContract } from '../contracts/[id]/route';
+import { POST as postSend } from '../contracts/[id]/send/route';
+import { deliverDraft } from '../contracts/review-delivery-test-kit';
+import { POST as postContract } from '../contracts/route';
+import { checkThenSend } from '../contracts/send-check-test-kit';
+import { POST as mockAdvance } from '../mock/advance/route';
+import { POST as postSublet } from '../properties/[id]/sublet-units/route';
+import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
+import { PATCH as patchInspection } from './[id]/inspections/[inspectionId]/route';
+import { POST as submitInspection } from './[id]/inspections/[inspectionId]/submit/route';
+import { POST as postInspection } from './[id]/inspections/route';
+import { POST as cancelMoveOut } from './[id]/move-out/cancel/route';
+import { POST as startMoveOut } from './[id]/move-out/route';
+import { POST as postRenewal } from './[id]/renewal/route';
+import { GET as getCase } from './[id]/route';
+
+// 同一個單位的租約或轉租期間重疊時，送簽前擋下（#1605，規格 #1585「期間重疊」，與 #1260 留言 8058661090）。
+// 接縫是 GET /api/contracts/[id]/send-check、POST /api/contracts/[id]/send（checkThenSend 斷言兩者一致）與退租的 route。
+// 甲組織（kit.orgA）是出租人或包租業者。佔著期間的那一件用 activateCase 直接寫成生效中，被擋的那一件一律走 route。
+
+vi.mock('@/lib/db', async (importOriginal) => {
+  const os = await import('node:os');
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'case-term-overlap-')) };
+});
+vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext }));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  kit = await setupRouteDb();
+});
+afterAll(() => kit.close());
+beforeEach(async () => {
+  await kit.reset();
+  actAs(kit.orgA);
+});
+
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const inspectionCtx = (id: string, inspectionId: string) => ({ params: Promise.resolve({ id, inspectionId }) });
+const req = (method: string, body?: unknown) => new NextRequest('http://localhost/x', { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const ok = async (res: Response, status = 200) => {
+  expect(res.status, await res.clone().text()).toBe(status);
+  return (await json(res)).data;
+};
+const ownerSql = (sql: string, params: unknown[] = []) =>
+  kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+    try {
+      return (await db.query(sql, params)).rows as Record<string, unknown>[];
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+
+const TODAY = taipeiDateOf(new Date());
+const day = (offset: number) => addDays(TODAY, offset);
+interface Term {
+  startDate: string;
+  endDate: string;
+}
+const term = (from: number, to: number): Term => ({ startDate: day(from), endDate: day(to) });
+interface Draft {
+  id: string;
+  case_id: string;
+}
+
+const SIGNATURE_FIELDS = [
+  { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
+  { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
+];
+const PARTIES = { landlordName: '林房東', landlordEmail: 'landlord@example.com', tenantName: '王租客', tenantEmail: 'tenant@example.com' };
+
+/** 擋下的說明。who 是「整戶」或「分租單位「301」」，noun 是「租約」或「轉租」。 */
+const overlapMessage = (who: string, noun: string, start: string, end: string) => `這個物件的${who}在 ${start} 到 ${end} 已經有${noun}，期間不得重疊`;
+
+async function splitRoom(propertyId: string, label: string): Promise<string> {
+  return (await ok(await postSublet(req('POST', { label, confirmed: true }), ctx(propertyId)), 201)).id as string;
+}
+const createDraft = async (propertyId: string, kind: 'lease' | 'sublease'): Promise<Draft> => ok(await postContract(req('POST', { property_id: propertyId, case_kind: kind })), 201);
+
+/** 填好、選線上簽署並記交付日的草稿，可以送簽。 */
+async function readyLease(propertyId: string, t: Term): Promise<Draft> {
+  const draft = await createDraft(propertyId, 'lease');
+  await ok(await putContract(req('PUT', { fields: { ...PARTIES, ...t, rent: 21000 }, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(draft.id)));
+  await deliverDraft(draft.id);
+  return draft;
+}
+/** 生效中的租約，承租人是案件成員。回傳案件編號與承租人。 */
+async function activeLease(propertyId: string, t: Term): Promise<{ caseId: string; contractId: string; lessee: string }> {
+  const draft = await createDraft(propertyId, 'lease');
+  await ownerSql(`UPDATE org.contracts SET fields = fields || $2::jsonb WHERE id = $1`, [draft.id, JSON.stringify({ ...PARTIES, rent: 21000, deposit: 42000, ...t })]);
+  const lessee = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+    const partyId = await findOrCreateParty(tx, PARTIES.tenantEmail, PARTIES.tenantName);
+    await insertCaseMember(tx, draft.case_id, { partyId, relation: 'lessee' }, new Date());
+    return partyId;
+  });
+  await activateCase(kit, kit.orgA, draft.case_id, t);
+  return { caseId: draft.case_id, contractId: draft.id, lessee };
+}
+
+/** 檢查與送簽都被擋下，說明相同，而且沒有建立簽署任務、合約仍是草稿。 */
+async function expectBlocked(contractId: string, message: string, blockedBy: 'whole_unit' | 'sublet_unit'): Promise<void> {
+  const { res, check } = await checkThenSend(contractId);
+  expect(check.reasons.filter((r) => r.code === 'term_overlap').map((r) => r.message)).toEqual([message]);
+  expect(res.status).toBe(409);
+  expect(await json(res)).toMatchObject({ error: message, code: 'term_overlap', blocked_by: blockedBy });
+  expect(await ownerSql('SELECT status FROM org.contracts WHERE id = $1', [contractId])).toEqual([{ status: 'draft' }]);
+  expect(await signTasksOf(contractId)).toBe(0);
+}
+const signTasksOf = async (contractId: string) => (await ownerSql(`SELECT 1 FROM org.sign_tasks WHERE subject_id = $1`, [contractId])).length;
+async function sendOk(contractId: string): Promise<void> {
+  const { res, check } = await checkThenSend(contractId);
+  expect(check.reasons).toEqual([]);
+  expect(res.status, await res.clone().text()).toBe(200);
+}
+const caseStateOf = async (caseId: string) => (await ok(await getCase(req('GET'), ctx(caseId)))).case.state as string;
+
+describe('租賃：期間重疊在送簽前擋下', () => {
+  const property = () => createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+
+  it('租賃對租賃：同一個整戶，訊息寫重疊的那一段與整戶', async () => {
+    const id = await property();
+    await activeLease(id, term(-30, 300));
+    const next = await readyLease(id, term(200, 500));
+    await expectBlocked(next.id, overlapMessage('整戶', '租約', day(200), day(300)), 'whole_unit');
+  });
+
+  it('租賃對租賃：同一個分租單位，訊息寫是哪一個分租單位', async () => {
+    const id = await property();
+    const room = await splitRoom(id, '301');
+    await activeLease(room, term(-30, 300));
+    const next = await readyLease(room, term(100, 200));
+    await expectBlocked(next.id, overlapMessage('分租單位「301」', '租約', day(100), day(200)), 'sublet_unit');
+  });
+
+  it('整戶對分租：分租單位先有租約，整戶送簽擋下', async () => {
+    const id = await property();
+    const room = await splitRoom(id, '301');
+    await activeLease(room, term(-30, 300));
+    const whole = await readyLease(id, term(300, 600));
+    await expectBlocked(whole.id, overlapMessage('分租單位「301」', '租約', day(300), day(300)), 'sublet_unit');
+  });
+
+  it('分租對整戶：整戶先有租約，分租單位送簽擋下', async () => {
+    const id = await property();
+    const room = await splitRoom(id, '301');
+    await activeLease(id, term(-30, 300));
+    const lease = await readyLease(room, term(10, 400));
+    await expectBlocked(lease.id, overlapMessage('整戶', '租約', day(10), day(300)), 'whole_unit');
+  });
+
+  it('舊約對新約：續約的起日落在舊約期間內，擋下的原因也列出重疊的期間', async () => {
+    const old = await activeLease(await property(), term(-300, 30));
+    const renewal = await ok(await postRenewal(req('POST'), ctx(old.caseId)), 201);
+    await ownerSql(`UPDATE org.contracts SET fields = fields || $2::jsonb, signing_method = 'online' WHERE id = $1`, [renewal.contract_id, JSON.stringify(term(20, 400))]);
+    const { res, check } = await checkThenSend(renewal.contract_id, 'online');
+    expect(check.reasons.filter((r) => r.code === 'term_overlap').map((r) => r.message)).toEqual([overlapMessage('整戶', '租約', day(20), day(30))]);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(await signTasksOf(renewal.contract_id)).toBe(0);
+  });
+
+  it('接在隔天能送簽', async () => {
+    const id = await property();
+    await activeLease(id, term(-30, 300));
+    await sendOk((await readyLease(id, term(301, 600))).id);
+  });
+
+  it('續約接在舊約隔天能送簽', async () => {
+    const old = await activeLease(await property(), term(-300, 30));
+    const renewal = await ok(await postRenewal(req('POST'), ctx(old.caseId)), 201);
+    const fields = (await ownerSql('SELECT fields FROM org.contracts WHERE id = $1', [renewal.contract_id]))[0]!.fields;
+    await ok(await putContract(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS, signing_method: 'online' }), ctx(renewal.contract_id)));
+    await ownerSql(`UPDATE org.contracts SET fields = fields || $2::jsonb WHERE id = $1`, [renewal.contract_id, JSON.stringify(term(31, 395))]);
+    await deliverDraft(renewal.contract_id);
+    await sendOk(renewal.contract_id);
+  });
+
+  it('草稿不佔期間，先送簽的那一件成功，另一件之後才被擋下', async () => {
+    const id = await property();
+    const first = await readyLease(id, term(10, 300));
+    const second = await readyLease(id, term(10, 300));
+    await sendOk(first.id);
+    await expectBlocked(second.id, overlapMessage('整戶', '租約', day(10), day(300)), 'whole_unit');
+  });
+
+  it('兩個分租單位彼此不擋', async () => {
+    const id = await property();
+    await activeLease(await splitRoom(id, '301'), term(-30, 300));
+    await sendOk((await readyLease(await splitRoom(id, '302'), term(-30, 300))).id);
+  });
+});
+
+describe('轉租：業者送簽前就擋下', () => {
+  const WANG = newUlid();
+  const asPractice = () => actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+
+  /** 整戶的包租已生效，附件二的範圍是「全部」，之後分出兩間。 */
+  async function masterLeased(): Promise<{ whole: string; room: string; room2: string }> {
+    await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生')`, [WANG]));
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    asPractice();
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: WANG });
+    const master = (await ok(await postContract(req('POST', { property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId })), 201)) as Draft;
+    const consent = newUlid();
+    const fieldValues = { units: [{ address: '地址', scope: 'whole', partLocation: '', ...term(-365, 1095), earlyTermination: true }] };
+    await ownerSql(`INSERT INTO org.documents (id, org_id, case_id, document_type, field_values) VALUES ($1, $2, $3, 'sublease_consent', $4::jsonb)`, [consent, kit.orgA, master.case_id, JSON.stringify(fieldValues)]);
+    await ownerSql(`UPDATE org.documents SET status = 'signing' WHERE id = $1`, [consent]);
+    await ownerSql(`UPDATE org.documents SET status = 'completed', completed_at = now() WHERE id = $1`, [consent]);
+    await activateCase(kit, kit.orgA, master.case_id, term(-365, 1095));
+    return { whole: g.propertyId, room: await splitRoom(g.propertyId, '301'), room2: await splitRoom(g.propertyId, '302') };
+  }
+  /** 欄位填齊、選線上簽署的轉租草稿。業者與執業人員的席位沒有指派，所以清單可能另有原因，但期間重疊排在它們前面。 */
+  async function subleaseDraft(propertyId: string, t: Term): Promise<Draft> {
+    const draft = await createDraft(propertyId, 'sublease');
+    await ownerSql(`UPDATE org.contracts SET fields = fields || $2::jsonb, signing_method = 'online' WHERE id = $1`, [draft.id, JSON.stringify({ tenantName: '李小姐', tenantEmail: 'miss-li@example.com', rent: 20000, deposit: 40000, payDay: 5, ...t })]);
+    return draft;
+  }
+  async function activeSublease(propertyId: string, t: Term): Promise<void> {
+    await activateCase(kit, kit.orgA, (await subleaseDraft(propertyId, t)).case_id, t);
+  }
+  /** 檢查列出重疊，送簽被擋、沒有建立簽署任務。 */
+  async function expectSubleaseBlocked(contractId: string, message: string): Promise<void> {
+    const { res, check } = await checkThenSend(contractId);
+    expect(check.reasons.filter((r) => r.code === 'term_overlap').map((r) => r.message)).toEqual([message]);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(await signTasksOf(contractId)).toBe(0);
+  }
+  const overlapCodes = async (contractId: string) => (await checkThenSend(contractId)).check.reasons.filter((r) => r.code === 'term_overlap');
+
+  it('轉租對轉租：同一個單位擋下', async () => {
+    const m = await masterLeased();
+    await activeSublease(m.whole, term(-30, 300));
+    await expectSubleaseBlocked((await subleaseDraft(m.whole, term(200, 500))).id, overlapMessage('整戶', '轉租', day(200), day(300)));
+  });
+
+  it('整戶的轉租先佔著：分租單位送簽擋下，說整戶佔著', async () => {
+    const m = await masterLeased();
+    await activeSublease(m.whole, term(-30, 300));
+    await expectSubleaseBlocked((await subleaseDraft(m.room, term(300, 500))).id, overlapMessage('整戶', '轉租', day(300), day(300)));
+  });
+
+  it('分租單位的轉租先佔著：整戶送簽擋下，說是哪一個分租單位', async () => {
+    const m = await masterLeased();
+    await activeSublease(m.room, term(-30, 300));
+    await expectSubleaseBlocked((await subleaseDraft(m.whole, term(100, 500))).id, overlapMessage('分租單位「301」', '轉租', day(100), day(300)));
+  });
+
+  it('接在隔天、分租單位彼此之間：不擋', async () => {
+    const m = await masterLeased();
+    await activeSublease(m.room, term(-30, 300));
+    expect(await overlapCodes((await subleaseDraft(m.whole, term(301, 500))).id)).toEqual([]);
+    expect(await overlapCodes((await subleaseDraft(m.room2, term(-30, 300))).id)).toEqual([]);
+  });
+});
+
+describe('期間的終點：租期迄日、終止日、退租點交完成日，取最早的一天', () => {
+  const earlyEnd = (terminationDate: string) => ({ endReason: 'early_termination', terminationDate, reason: '工作調動' });
+  async function occupied(): Promise<{ propertyId: string; caseId: string; contractId: string; lessee: string }> {
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    return { propertyId, ...(await activeLease(propertyId, term(-30, 300))) };
+  }
+  /** 退租點交送出，承租人確認。確認日是今天。 */
+  async function submitMoveOut(caseId: string): Promise<string> {
+    const view = await ok(await postInspection(req('POST', { kind: 'move_out' }), ctx(caseId)), 201);
+    const id = view.record.id as string;
+    await ok(await patchInspection(req('PATCH', { inspectedOn: TODAY, meters: { electricity: 1, gas: 1, water: null }, rows: view.record.rows.map((r: { rowNo: number }) => ({ rowNo: r.rowNo, condition: '正常' })) }), inspectionCtx(caseId, id)));
+    await ok(await submitInspection(req('POST'), inspectionCtx(caseId, id)));
+    return id;
+  }
+  async function confirmMoveOut(o: { caseId: string; lessee: string }): Promise<void> {
+    const id = await submitMoveOut(o.caseId);
+    actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId: o.lessee, requestId: 't' });
+    await ok(await tenantConfirm(req('POST'), inspectionCtx(o.caseId, id)));
+    actAs(kit.orgA);
+  }
+
+  it('提前終止：終止日當天仍佔著，隔天起能送簽', async () => {
+    const o = await occupied();
+    await ok(await startMoveOut(req('POST', earlyEnd(day(60))), ctx(o.caseId)));
+    await expectBlocked((await readyLease(o.propertyId, term(60, 400))).id, overlapMessage('整戶', '租約', day(60), day(60)), 'whole_unit');
+    await sendOk((await readyLease(o.propertyId, term(61, 400))).id);
+  });
+
+  it('退租點交完成日早於終止日：以點交完成日為準，隔天起能送簽', async () => {
+    const o = await occupied();
+    await ok(await startMoveOut(req('POST', earlyEnd(day(60))), ctx(o.caseId)));
+    await confirmMoveOut(o);
+    await expectBlocked((await readyLease(o.propertyId, term(0, 400))).id, overlapMessage('整戶', '租約', day(0), day(0)), 'whole_unit');
+    await sendOk((await readyLease(o.propertyId, term(1, 400))).id);
+  });
+
+  it('到期退租、點交還沒完成：終點仍是租期迄日', async () => {
+    const o = await occupied();
+    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
+    await expectBlocked((await readyLease(o.propertyId, term(61, 400))).id, overlapMessage('整戶', '租約', day(61), day(300)), 'whole_unit');
+  });
+
+  it('點交完成日早於起租日：不佔期間，也沒有系統錯誤', async () => {
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    const o = { propertyId, ...(await activeLease(propertyId, term(30, 300))) };
+    await ok(await startMoveOut(req('POST'), ctx(o.caseId)));
+    await confirmMoveOut(o);
+    expect(await caseStateOf(o.caseId)).toBe('settling');
+    await sendOk((await readyLease(o.propertyId, term(30, 300))).id);
+  });
+
+  it('取消退租：延後的那一段已有另一份簽署中的契約時擋下，同一句說明，案件與退租點交都不變', async () => {
+    const o = await occupied();
+    await ok(await startMoveOut(req('POST', earlyEnd(day(60))), ctx(o.caseId)));
+    const inspectionId = await submitMoveOut(o.caseId);
+    await sendOk((await readyLease(o.propertyId, term(61, 400))).id);
+
+    const res = await cancelMoveOut(req('POST'), ctx(o.caseId));
+    expect(res.status).toBe(409);
+    expect(await json(res)).toEqual({ error: overlapMessage('整戶', '租約', day(61), day(300)), code: 'term_overlap', blocked_by: 'whole_unit' });
+    expect(await caseStateOf(o.caseId)).toBe('move_out');
+    expect(await ownerSql('SELECT state FROM org.inspection_records WHERE id = $1', [inspectionId])).toEqual([{ state: 'pending_lessee_confirmation' }]);
+  });
+
+  it('取消退租：延後的那一段沒有別的契約時照常取消，期間回到租期迄日', async () => {
+    const o = await occupied();
+    await ok(await startMoveOut(req('POST', earlyEnd(day(60))), ctx(o.caseId)));
+    await ok(await cancelMoveOut(req('POST'), ctx(o.caseId)));
+    expect(await caseStateOf(o.caseId)).toBe('active');
+    await expectBlocked((await readyLease(o.propertyId, term(61, 400))).id, overlapMessage('整戶', '租約', day(61), day(300)), 'whole_unit');
+  });
+});
+
+describe('已經佔著期間的案件只改狀態、資料庫擋下', () => {
+  /** 規則上線前就重疊的兩件：關掉守衛寫入第二件。 */
+  async function legacyOverlap(fn: () => Promise<void>): Promise<void> {
+    await kit.asOwner((db) => db.query('ALTER TABLE registry.case_terms DISABLE TRIGGER case_terms_no_overlap'));
+    await fn();
+    await kit.asOwner((db) => db.query('ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_no_overlap'));
+  }
+
+  it('既有的重疊：簽完、發起退租、取消到期退租、點交後的狀態改變都不擋', async () => {
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    const sending = await readyLease(propertyId, term(10, 300));
+    await sendOk(sending.id);
+    await legacyOverlap(async () => {
+      await activeLease(propertyId, term(-30, 300));
+    });
+    await ok(await mockAdvance(req('POST', { contract_id: sending.id, event: 'completed' })));
+    expect(await caseStateOf(sending.case_id)).toBe('active');
+    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(sending.case_id)));
+    await ok(await cancelMoveOut(req('POST'), ctx(sending.case_id)));
+    expect(await caseStateOf(sending.case_id)).toBe('active');
+  });
+
+  it('檢查通過之後才被佔走：資料庫擋下時回 409 與檢查相同的說明，合約與案件仍是草稿', async () => {
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    await activeLease(propertyId, term(-30, 300));
+    const next = await readyLease(propertyId, term(200, 500));
+    // 模擬檢查的當下還沒有重疊：檢查函式回空值，只剩資料庫的守衛
+    await kit.asOwner((db) => db.exec(`CREATE OR REPLACE FUNCTION registry.case_term_overlap(p_case_id text, p_term_start date, p_term_end date) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT NULL::jsonb $$`));
+    const res = await postSend(req('POST'), ctx(next.id));
+    expect(res.status).toBe(409);
+    expect(await json(res)).toEqual({ error: overlapMessage('整戶', '租約', day(200), day(300)), code: 'term_overlap', blocked_by: 'whole_unit' });
+    expect(await ownerSql('SELECT status FROM org.contracts WHERE id = $1', [next.id])).toEqual([{ status: 'draft' }]);
+    expect(await caseStateOf(next.case_id)).toBe('draft');
+  });
+});

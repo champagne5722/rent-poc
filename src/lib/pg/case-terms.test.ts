@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { caseModel, CASE_STATES } from '../case-model';
 import { LINK_CASE_SQL } from '../case-store/link-sql';
 import { pgliteDriver } from './drivers';
-import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
+import { asRole, asSeed, createTestDb, MIGRATIONS_DIR, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
@@ -124,7 +126,7 @@ describe('租約與包租的期間不得並存（#855 丁段，ADR-0013 決議 1
     await expect(setState(broker, open, 'signing')).rejects.toThrow(/不得並存/);
   });
 
-  it('草稿與結束的案件不佔期間；轉租不受影響；租賃與租賃不比對', async () => {
+  it('草稿與結束的案件不佔期間；轉租不受影響', async () => {
     const draftMaster = await newCase(operator, 'master_lease', { state: 'draft' });
     await expect(newCase(owner, 'lease')).resolves.toBeTruthy();
     // 租約已經生效，包租送簽被擋下
@@ -133,8 +135,6 @@ describe('租約與包租的期間不得並存（#855 丁段，ADR-0013 決議 1
     const closed = await newCase(owner, 'lease', { state: 'closed' });
     expect(closed).toBeTruthy();
     await expect(newCase(broker, 'sublease')).resolves.toBeTruthy();
-    // 兩份租約同時生效是租賃自己的事（同一個單位的租賃單位重複由別的檢查擋），這條不比對
-    await expect(newCase(broker, 'lease')).resolves.toBeTruthy();
   });
 
   it('已經佔著期間的列，只改狀態時不重新檢查：簽完是法律事實', async () => {
@@ -152,6 +152,119 @@ describe('租約與包租的期間不得並存（#855 丁段，ADR-0013 決議 1
     expect(await ask(owner, mine, '2027-02-01', '2027-03-01')).toBe(false);
     expect(await ask(owner, mine, '2028-02-01', '2028-03-01')).toBe(true);
     expect(await ask(broker, mine, '2027-02-01', '2027-03-01')).toBe(true);
+  });
+});
+
+describe('租約與轉租的期間不得重疊（#1605）', () => {
+  const overlapOf = (orgId: string, caseId: string, start: string, end: string | null) =>
+    inOrg(orgId, (tx) => tx.query<{ o: unknown }>('SELECT registry.case_term_overlap($1, $2, $3) AS o', [caseId, start, end])).then((r) => r.rows[0]!.o);
+  /** 直接寫發起或取消退租的事件，和 dispatch 相同的順序：先改狀態，再寫事件。 */
+  const moveOut = async (orgId: string, caseId: string, type: 'move_out_started' | 'move_out_cancelled', payload: object = {}) => {
+    const [from, to] = type === 'move_out_started' ? ['active', 'move_out'] : ['move_out', 'active'];
+    await inOrg(orgId, async (tx) => {
+      await tx.query('UPDATE org.cases SET state = $2 WHERE id = $1', [caseId, to]);
+      await tx.query(`INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, now())`, [newUlid(), orgId, caseId, type, from, to, JSON.stringify(payload)]);
+    });
+  };
+  const early = (terminationDate: string) => ({ endReason: 'early_termination', terminationDate });
+  const mirror = (caseId: string) =>
+    asRole(db, 'app_owner', () => db.query<{ terminated_on: string | null; handed_back_on: string | null }>('SELECT terminated_on::text, handed_back_on::text FROM registry.case_terms WHERE case_id = $1', [caseId])).then((r) => r.rows[0]);
+
+  it.each(['lease', 'sublease'])('%s：別的組織佔著同一個單位時也擋下，檢查與資料庫給同一段期間，不含對方的案件與組織', async (kind) => {
+    await newCase(operator, kind, { start: '2027-01-01', end: '2027-12-31' });
+    const mine = await newCase(broker, kind, { state: 'draft', start: '2027-06-01', end: '2028-05-31' });
+    const detail = { case_kind: kind, rule: 'same_unit', occupied_by: 'whole_unit', unit_label: null, start: '2027-06-01', end: '2027-12-31' };
+    expect(await overlapOf(broker, mine, '2027-06-01', '2028-05-31')).toEqual(detail);
+    const error = await setState(broker, mine, 'signing').then(
+      () => null,
+      (e: { code: string; constraint: string; detail: string }) => e,
+    );
+    expect(error).toMatchObject({ code: '23P01', constraint: `case_terms_${kind}_same_unit_overlap` });
+    expect(JSON.parse(error!.detail)).toEqual(detail);
+    // 不是自己的案件：和沒有重疊相同
+    expect(await overlapOf(owner, mine, '2027-06-01', '2028-05-31')).toBeNull();
+  });
+
+  it('兩邊都沒有迄日：重疊的那一段沒有終點', async () => {
+    await newCase(operator, 'lease', { end: null });
+    const mine = await newCase(owner, 'lease', { state: 'draft' });
+    expect(await overlapOf(owner, mine, '2027-06-01', null)).toMatchObject({ start: '2027-06-01', end: null });
+  });
+
+  it('起日晚於迄日的期間是空的，不出現日期範圍的錯誤', async () => {
+    await newCase(operator, 'lease');
+    const mine = await newCase(owner, 'lease', { state: 'draft' });
+    expect(await overlapOf(owner, mine, '2027-06-02', '2027-06-01')).toBeNull();
+  });
+
+  it('包租提前終止：隔天起租約與包租都能送簽，取消退租時延後的那一段被佔走就擋下', async () => {
+    const master = await newCase(operator, 'master_lease');
+    await moveOut(operator, master, 'move_out_started', early('2027-06-30'));
+    const lease = await newCase(owner, 'lease', { state: 'draft', start: '2027-07-01', end: '2027-09-30' });
+    await setState(owner, lease, 'signing');
+    await expect(newCase(broker, 'master_lease', { start: '2027-10-01', end: '2028-09-30' })).resolves.toBeTruthy();
+    await expect(moveOut(operator, master, 'move_out_cancelled')).rejects.toMatchObject({ code: '23P01' });
+    expect(await mirror(master)).toEqual({ terminated_on: '2027-06-30', handed_back_on: null });
+  });
+
+  it('終止日早於起租日：不佔期間，不出現系統錯誤，取消退租照常檢查整段', async () => {
+    const lease = await newCase(owner, 'lease', { start: '2027-06-01', end: '2027-12-31' });
+    await moveOut(owner, lease, 'move_out_started', early('2027-05-01'));
+    const next = await newCase(owner, 'lease', { state: 'draft', start: '2027-06-01', end: '2027-06-30' });
+    await setState(owner, next, 'signing');
+    await expect(moveOut(owner, lease, 'move_out_cancelled')).rejects.toMatchObject({ detail: expect.stringContaining('"end": "2027-06-30"') });
+  });
+
+  it('終止日不是存在的日期（舊資料）：當作沒有終止日', async () => {
+    const lease = await newCase(owner, 'lease');
+    await moveOut(owner, lease, 'move_out_started', early('2027-02-30'));
+    expect(await mirror(lease)).toEqual({ terminated_on: null, handed_back_on: null });
+  });
+
+  describe('部署時的補資料與清單（migration 0515）', () => {
+    const BACKFILL = readFileSync(path.join(MIGRATIONS_DIR, '0515_case_term_overlap_backfill.sql'), 'utf8');
+    /** 執行補資料，回傳印出的 NOTICE。 */
+    const backfill = async () => {
+      const notices: string[] = [];
+      await asRole(db, 'app_owner', () => db.exec(BACKFILL, { onNotice: (n) => void notices.push(n.message ?? '') }));
+      return notices;
+    };
+    const withoutTrigger = async (table: string, trigger: string, fn: () => Promise<unknown>) => {
+      await asRole(db, 'app_owner', () => db.query(`ALTER TABLE ${table} DISABLE TRIGGER ${trigger}`));
+      await fn();
+      await asRole(db, 'app_owner', () => db.query(`ALTER TABLE ${table} ENABLE TRIGGER ${trigger}`));
+    };
+
+    it('沒有重疊：印出 0 筆', async () => {
+      await newCase(owner, 'lease');
+      expect(await backfill()).toEqual(['案件期間的鏡像補了終止日或點交完成日 0 筆', '既有的期間重疊共 0 筆，沒有改動']);
+    });
+
+    it('補上上線前的終止日，取消過的不補；重跑不再補', async () => {
+      const ended = await newCase(owner, 'lease', { end: '2027-12-31' });
+      const cancelled = await newCase(owner, 'lease', { start: '2028-01-01', end: '2028-12-31' });
+      await withoutTrigger('org.case_events', 'case_events_mirror_termination', async () => {
+        await moveOut(owner, ended, 'move_out_started', early('2027-06-30'));
+        await moveOut(owner, cancelled, 'move_out_started', early('2028-06-30'));
+        await moveOut(owner, cancelled, 'move_out_cancelled');
+      });
+      expect((await backfill())[0]).toBe('案件期間的鏡像補了終止日或點交完成日 1 筆');
+      expect([await mirror(ended), await mirror(cancelled)]).toEqual([{ terminated_on: '2027-06-30', handed_back_on: null }, { terminated_on: null, handed_back_on: null }]);
+      expect((await backfill())[0]).toBe('案件期間的鏡像補了終止日或點交完成日 0 筆');
+    });
+
+    it('既有的重疊：每一對印一行，只有案件編號、種類與期間；案件原樣留著', async () => {
+      const first = await newCase(operator, 'lease', { start: '2027-01-01', end: '2027-12-31' });
+      let second = '';
+      await withoutTrigger('registry.case_terms', 'case_terms_no_overlap', async () => {
+        second = await newCase(broker, 'lease', { start: '2027-06-01', end: '2028-05-31' });
+      });
+      const all = () => asRole(db, 'app_owner', () => db.query('SELECT * FROM registry.case_terms ORDER BY case_id')).then((r) => r.rows);
+      const before = await all();
+      const [a, b] = [first, second].sort();
+      expect((await backfill()).slice(1)).toEqual([`既有的期間重疊：案件 ${a} 與 ${b}，租賃與租賃，2027-06-01 到 2027-12-31`, '既有的期間重疊共 1 筆，沒有改動']);
+      expect(await all()).toEqual(before);
+    });
   });
 });
 

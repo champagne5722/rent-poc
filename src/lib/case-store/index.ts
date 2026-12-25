@@ -39,13 +39,12 @@ export {
   normalizePartyEmail,
   setCurrentContract,
   caseTermAvailable,
-  caseTermConflict,
+  caseTermOverlap,
   linkBrokeringCase,
   setPrerequisite,
   updateLeaseTerms,
   type CaseContractRow,
   type CaseSummary,
-  type CaseTermConflict,
 } from './repository';
 export { justActivated, onCaseActivated } from './activation';
 export {

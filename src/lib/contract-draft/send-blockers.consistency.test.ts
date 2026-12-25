@@ -40,6 +40,8 @@ async function factsOf(fields: object, { deliver = true, signatureFields = BOXES
   return inA(async (tx) => loadSendFacts(tx, (await getContract(tx, id))!));
 }
 
+const OVERLAP = { case_kind: 'lease', rule: 'same_unit', occupied_by: 'whole_unit', unit_label: null, start: '2026-12-01', end: '2027-03-31' } as const;
+
 async function screenAndCheck(facts: SendFacts) {
   const method = facts.contract.signing_method ?? null;
   const check = await checkContractSend(facts, null, NOW);
@@ -62,7 +64,7 @@ describe('畫面的送簽判斷與送簽前檢查對照', () => {
     ['沒有簽名框', () => factsOf(READY, { signatureFields: [] })],
     ['審閱期沒記錄交付日', () => factsOf(READY, { deliver: false })],
     ['不動產說明書沒完成', async () => ({ ...(await factsOf(READY)), disclosurePending: true })],
-    ['期間重疊', async () => ({ ...(await factsOf(READY)), termAvailable: false })],
+    ['期間重疊', async () => ({ ...(await factsOf(READY)), termOverlap: OVERLAP })],
   ])('%s：畫面不說可以送簽，檢查列出的每一項畫面都有', async (_name, make) => {
     const { check, state, items } = await screenAndCheck(await make());
     expect(check.sendable).toBe(false);
@@ -80,7 +82,7 @@ describe('畫面的送簽判斷與送簽前檢查對照', () => {
 
   it.each([null, 'online', 'paper'] as const)('簽署方式 %s（#1137）：缺漏的草稿，畫面的清單和檢查同一批原因，沒有多也沒有少', async (method) => {
     const facts = await factsOf({ ...READY, rent: null }, { deliver: false, signatureFields: [], method });
-    const { check, items } = await screenAndCheck({ ...facts, termAvailable: false });
+    const { check, items } = await screenAndCheck({ ...facts, termOverlap: OVERLAP });
     expect(items.map((i) => i.text)).toEqual(check.reasons.map((r) => r.message));
   });
 
