@@ -367,7 +367,9 @@ describe('印製', () => {
     const printed = await pdfPages(id);
     expect((await put(id, { premisesTerms: { ...PART, scope: 'whole' } })).status).toBe(200);
     const whole = await pdfPages(id);
-    expect(whole.join('')).not.toContain(TITLE);
+    // 條文裡引用圖的名稱，所以看有沒有一頁以標題開頭
+    expect(whole.some((page) => page.startsWith(TITLE))).toBe(false);
+    expect(whole).toHaveLength(printed.length - 1);
     expect((await read(id)).fields.layoutDiagramId).toBe(diagramId);
     expect(await diagramRows()).toEqual([diagramId]);
     expect((await put(id, { premisesTerms: PART })).status).toBe(200);
@@ -381,7 +383,7 @@ describe('印製', () => {
     const without = await pdfPages(id);
     await uploaded(id);
     expect(await pdfPages(id)).toEqual(without);
-    expect((await pdfPages(id)).join('')).not.toContain(TITLE);
+    expect((await pdfPages(id)).some((page) => page.startsWith(TITLE))).toBe(false);
   });
 
   it('算頁數不用讀圖：檔案不見了，存新的簽名框（要量頁數）與送簽前檢查照常，不會因為讀不到圖而失敗', async () => {
@@ -411,7 +413,8 @@ describe('印製', () => {
   });
 
   it('選「全部」時圖壞了也不影響預覽與送簽：不印就不讀', async () => {
-    const { id } = await sendableDraft();
+    const id = await partDraft();
+    await uploaded(id);
     expect((await put(id, { premisesTerms: { ...PART, scope: 'whole' } })).status).toBe(200);
     await deliverDraft(id);
     stored.clear();
@@ -423,7 +426,6 @@ describe('印製', () => {
 describe('送簽前', () => {
   it('選「部分」沒有圖：列為缺漏，送簽被擋下；上傳之後缺漏消失，送簽成功', async () => {
     const id = await partDraft();
-    await deliverDraft(id);
     const blocked = await checkThenSend(id);
     expect(blocked.check.reasons.map((r) => r.field)).toContain(T.layoutDiagram);
     expect(blocked.res.status).toBe(400);
