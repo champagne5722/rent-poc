@@ -2,7 +2,7 @@
 // G1 的 CSS 部分、G2（代號白名單）、G13（legacy-antd-theme.yaml 與主題檔一致，見 design-sync.ts）都從這裡讀主題檔。
 
 export const THEME_FILE = 'src/components/reui/theme-linear.css';
-export const DESIGN_FILE = 'src/lib/legacy-antd-theme.yaml';
+export const LEGACY_THEME_DATA_FILE = 'src/lib/legacy-antd-theme.yaml';
 
 /** 去掉 CSS 的 /* *\/ 註解。 */
 function stripCssComments(css: string): string {

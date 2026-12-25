@@ -13,7 +13,7 @@ import { statusPresentation } from '@/lib/status-presentation';
 import type { TenantCaseDetail } from '@/lib/tenant';
 import { tenantContractStatusLabel } from '@/lib/tenant/labels';
 
-// 承租人端的案件詳情（MIL-121，P0-21）。分頁呈現（legacy-antd-theme.yaml「Layout」）：第一頁「概況」有合約與案件資訊。
+// 承租人端的案件詳情（MIL-121，P0-21）。分頁呈現：第一頁「概況」有合約與案件資訊。
 //
 // 給 E 線：押金台帳、點交、報修用 extraTabs 加分頁，每個分頁一個 { key, label, children }。
 // 結案後唯讀（P0-09 AC6）：readOnly 在這裡依案件狀態算好，分頁內容若有寫入入口，請接 readOnly 隱藏。

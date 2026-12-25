@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
 import { REUI_THEME_FILE } from './reui-theme';
-import { DESIGN_FILE, THEME_FILE } from './theme-file';
+import { LEGACY_THEME_DATA_FILE, THEME_FILE } from './theme-file';
 import { DESIGN_THEME_FILES, DESIGN_THEME_FILES_REUI } from './design-sync';
 import { KNOWN_DESIGN_DIFFS, activeKnownDiffs, designTypographyDiffs, designTypographyProblems, type KnownDiff } from './design-typography';
 
@@ -9,7 +9,7 @@ import { KNOWN_DESIGN_DIFFS, activeKnownDiffs, designTypographyDiffs, designTypo
 // 現行主題下已知的差異逐項登記；沒登記的差異、登記的值過期、差異消失了還留著登記，測試都失敗。
 // 換成 ReUI 版（DESIGN_THEME_FILES_REUI）時不接受任何已知差異，測試列出每一個要改的欄位與新值。
 
-const design = readRepoFile(DESIGN_FILE);
+const design = readRepoFile(LEGACY_THEME_DATA_FILE);
 const linear = readRepoFile(THEME_FILE);
 const reui = readRepoFile(REUI_THEME_FILE);
 const current = DESIGN_THEME_FILES.map((f) => readRepoFile(f));

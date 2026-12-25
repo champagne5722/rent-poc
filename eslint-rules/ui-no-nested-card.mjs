@@ -27,7 +27,7 @@ const rule = {
             if (name && INNER.has(name)) {
               found.push({
                 node: inner,
-                message: `K7 卡片巢狀：Card 裡面又放了 ${name}。改法：內層改成小標題加不通欄的分隔線，或把內層搬到外層旁邊並列。見 backoffice-ui 的「核心規則」表面分層與「關聯度與容器」。`,
+                message: `K7 卡片巢狀：Card 裡面又放了 ${name}。改法：內層改成小標題加不通欄的分隔線，或把內層搬到外層旁邊並列。見 backoffice-ui 的「核心規則」表面與「關聯度與容器」。`,
               });
             }
           });

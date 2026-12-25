@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readRepoFile } from './source-scan';
 import { REUI_THEME_FILE } from './reui-theme';
-import { DESIGN_FILE, DESIGN_THEME_COLOR_MAP, THEME_FILE } from './theme-file';
+import { LEGACY_THEME_DATA_FILE, DESIGN_THEME_COLOR_MAP, THEME_FILE } from './theme-file';
 import { DESIGN_SYNC_COMMAND, DESIGN_THEME_FILES, PROSE_HEX_ALLOWED, designSyncProblems, withGeneratedDesign } from './design-sync';
 
 // G13（#1129、#1132）：legacy-antd-theme.yaml 的 colors 與 rounded.lg 由主題檔產生，這個檢查確認兩者沒有差異。
 // legacy-antd-theme.yaml 驅動還沒刪的 antd 頁，主題檔驅動同一批頁的其他元件。數值唯一正本是主題檔，legacy-antd-theme.yaml 的對應區塊用腳本產生。
 // 失敗時：執行 npm run design:sync，再提交 legacy-antd-theme.yaml。
 
-const design = readRepoFile(DESIGN_FILE);
+const design = readRepoFile(LEGACY_THEME_DATA_FILE);
 const themes = DESIGN_THEME_FILES.map((file) => readRepoFile(file));
 const linear = readRepoFile(THEME_FILE);
 const reui = readRepoFile(REUI_THEME_FILE);

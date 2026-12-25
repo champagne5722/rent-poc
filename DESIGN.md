@@ -1,5 +1,5 @@
 ---
-name: 租房雲端管理平台 後台
+name: 不動產資產管理平台 後台
 description: 官方 shadcn/ui 設定 b27GcrRo（Rhea 樣式、中性灰階、主色黑）的後台介面，亮色、桌機。
 colors:
   background: "oklch(1 0 0)"
@@ -95,7 +95,7 @@ components:
 
 外觀就是官方 shadcn/ui 的 `b27GcrRo` 設定，不另外設計。使用者整天用它處理案件與物件，所以畫面安靜：白底、黑字、灰階，只有狀態與不能復原的動作有顏色。看起來像官方的 [Tasks 範例](https://ui.shadcn.com/examples/tasks) 加 [sidebar-07](https://ui.shadcn.com/blocks/sidebar)，就是對的。官方原樣的截圖在 `e2e/references/shadcn-b27GcrRo/`。
 
-每一頁都符合四件事：
+每一頁都符合下列事項：
 
 - **固定骨架**：外框、頁首列、標題的位置每頁相同，由版型提供。
 - **一頁一個主角**：至多一顆黑色主要按鈕，最大的字只有頁面標題。
@@ -145,7 +145,7 @@ components:
 
 ## Layout
 
-每一頁都在同一個外框 `PageShell`（`src/components/reui/blocks/sidebar-07/page-shell.tsx`）裡：左邊側欄，右邊由上而下是頁首列（側欄開關與麵包屑）與內容區。只有內容區捲動。版型已經包好外框，所以做頁時選版型並傳資料，不自己排外框。
+每一頁都在同一個外框 `PageShell`（`src/components/reui/blocks/sidebar-07/page-shell.tsx`）裡：左邊側欄，右邊由上而下是頁首列（側欄開關與麵包屑）與內容區。只有內容區捲動。外框的樣子看展示站的「外框」，那一頁內容區的卡片與右欄不照抄，內容照下表的版型排。版型已經包好外框，所以做頁時選版型並傳資料，不自己排外框。
 
 | 頁面的主任務 | 版型（`src/components/reui/templates/`） | 內容寬度 |
 | -- | -- | -- |

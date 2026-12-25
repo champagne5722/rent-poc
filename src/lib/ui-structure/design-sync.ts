@@ -7,10 +7,10 @@ import { DESIGN_THEME_COLOR_MAP, DESIGN_THEME_ROUNDED_MAP, THEME_FILE, parseThem
 
 /**
  * 現行主題：legacy-antd-theme.yaml 的數值取自這一份清單的檔案，後面的檔案疊在前面的檔案之上。
- * 現在是 linear 一份。使用者確認 ReUI 版之後，改成 [THEME_FILE, REUI_THEME_FILE]，再執行 npm run design:sync（步驟在 docs/agents/ui.md）。
+ * 只有 linear 一份，不再切換：新畫面用官方外觀，這份只供還沒刪的舊頁，隨舊頁一起刪除（ADR-0121）。
  */
 export const DESIGN_THEME_FILES: readonly string[] = [THEME_FILE];
-// 切換到 ReUI 時用的清單，測試與說明引用。
+// ReUI 尺寸的清單，只有 design-typography.guard.test.ts 用，隨舊展示頁一起刪除。
 export const DESIGN_THEME_FILES_REUI: readonly string[] = [THEME_FILE, REUI_THEME_FILE];
 
 export const DESIGN_SYNC_COMMAND = 'npm run design:sync';

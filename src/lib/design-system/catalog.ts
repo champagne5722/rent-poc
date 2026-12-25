@@ -395,7 +395,7 @@ export interface Composition {
 }
 
 export const COMPOSITIONS: readonly Composition[] = [
-  { id: 'shell', label: '外框', kind: '外框', summary: '側欄、頁首與內容區放在一起的樣子，側欄有展開與收合兩種。', href: '/settings/design-system/compositions/shell' },
+  { id: 'shell', label: '外框', kind: '外框', summary: '看側欄與頁首，側欄能展開與收合。內容怎麼排看「案件詳情」。', href: '/settings/design-system/compositions/shell' },
   { id: 'list', label: '資料列表', kind: '列表', summary: '合約與應收款項的表格，有搜尋、篩選、排序與分頁，也能勾選多筆。', href: '/settings/design-system/compositions/list' },
 ];
 

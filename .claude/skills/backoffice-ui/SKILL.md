@@ -13,7 +13,7 @@ description: 規範 rent-poc 後台（官方 shadcn/ui 元件）頁面的類型�
 2. 會改變操作步驟的結構變更，實作的人必須先回報主控（派這件工作給你的人或對話），不得直接做。主控依本 skill 定案。例：拆頁、把彈窗改成獨立頁、改頁籤的分法、增減精靈的步驟。
 3. 合約與法律用詞不改。領域詞照 `GLOSSARY.md`。
 
-新畫面用什麼、舊的怎麼處理，以 `docs/agents/ui.md` 的「現行與舊的」為準：新畫面與新元件用官方元件，還沒刪的舊後台頁（antd 與 ReUI 時期的自製元件）整套刪除，刪除之前只修錯（ADR-0121）。`docs/ui/backoffice-framework.md`（Linear 為主模型、用 ReUI 實作）與 Ant Design 設計準則只適用還沒刪的舊頁；修舊頁的錯時，它與本 skill 衝突以它為準。本 skill 的分組、容器與主要動作規則對新舊頁都適用。
+新畫面用什麼、舊的怎麼處理，以 `docs/agents/ui.md` 的「現行與舊的」為準：新畫面與新元件用官方元件，還沒刪的舊後台頁（antd 與 ReUI 時期的自製元件）整套刪除，刪除之前只修錯（ADR-0121）。`docs/ui/backoffice-framework.md`（Linear 為主模型、用 ReUI 實作）與 Ant Design 設計準則只適用還沒刪的舊頁；修舊頁的錯時，它與本 skill 衝突以它為準。本 skill 的分組與主要動作規則對新舊頁都適用；舊頁的容器與間距照 `references/legacy-look.md`。
 
 ## 分工
 
@@ -132,6 +132,7 @@ description: 規範 rent-poc 後台（官方 shadcn/ui 元件）頁面的類型�
 - 選單、頂部列、標題、返回、麵包屑、步驟條、頁籤：`references/navigation.md`。
 - 交付前：`references/checklist.md`。
 - 碰到共用元件與目標規則不一致：`references/legacy-patterns.md`。
+- 修還沒刪的舊頁：`references/legacy-look.md`。
 - 維護本 skill、查規則來源：`references/sources.md`。執行任務時不用讀。
 
 ## 例子
