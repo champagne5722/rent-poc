@@ -555,6 +555,8 @@ const SHOWCASE_DATA = [
   'src/components/signature-editor/EditorPages.tsx',
   'src/components/signature-editor/SeatSummary.tsx',
   'src/components/signature-editor/StaleFields.tsx',
+  'src/components/signature-editor/ResultNotice.tsx',
+  'src/components/signature-editor/SignatureEditorDemo.tsx',
   'src/components/reui/templates/DashboardDetailTemplate.tsx',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',

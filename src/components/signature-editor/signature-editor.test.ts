@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PdfPageMap } from '@/lib/pdf-layout';
 import { evaluateRouting, type SeatView } from '@/lib/signature-routing';
 import type { SignatureField } from '@/lib/types';
@@ -27,6 +27,15 @@ vi.mock('@/components/reui/official/ui/button', async (importOriginal) => {
     },
   };
 });
+// 刪除後的結果文字由 hook 的 state 決定，靜態輸出看不到；要驗「可編輯與否」的顯示規則時，由測試給定結果文字
+const removal = vi.hoisted(() => ({ forced: null as string | null }));
+vi.mock('./ResultNotice', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ResultNotice')>();
+  return {
+    ...actual,
+    useRemovalNotice: () => (removal.forced === null ? actual.useRemovalNotice() : { noticeRef: { current: null }, notice: removal.forced, removeWithNotice: (_name: string, remove: () => void) => remove(), clearNotice: () => undefined }),
+  };
+});
 vi.mock('react-rnd', () => ({
   Rnd: (props: { children?: unknown }) => {
     drawn.boxes.push(props);
@@ -35,7 +44,8 @@ vi.mock('react-rnd', () => ({
 }));
 
 // PDF 的讀取要瀏覽器，換成測試給的狀態
-interface PdfState { pages: { index: number; dataUrl: string; cssWidth: number; cssHeight: number }[] | null; pageMap: PdfPageMap | null; current: boolean; error: string | null }
+interface PdfState { pages: { index: number; dataUrl: string; cssWidth: number; cssHeight: number }[] | null; pageMap: PdfPageMap | null; current: boolean; error: string | null; reloading: boolean; reload: () => void }
+const reload = vi.hoisted(() => vi.fn());
 const pdf = vi.hoisted(() => ({ state: null as unknown }));
 vi.mock('./use-pdf-pages', () => ({ usePdfPages: () => pdf.state }));
 
@@ -46,6 +56,8 @@ const loaded = (pageCount: number, over: Partial<PdfState> = {}): PdfState => ({
   pageMap: { pageCount, signaturePage: pageCount - 1, statusAnnexPage: null },
   current: true,
   error: null,
+  reloading: false,
+  reload,
   ...over,
 });
 
@@ -72,6 +84,7 @@ const changed = () => onChange.mock.lastCall![0];
 
 beforeEach(() => {
   onChange.mockReset();
+  reload.mockReset();
   pdf.state = loaded(3);
 });
 
@@ -88,6 +101,16 @@ describe('每位簽署人的簽名框數', () => {
     const pages = { pageCount: 3, signaturePage: 1, statusAnnexPage: 2 };
     expect(summary([box(), tenantBox()], pages, seats)).toBe('|承租人|1 個簽名框|現況確認附件頁還沒有|出租人|1 個簽名框|');
     expect(summary([box(), tenantBox({ page: 2 })], pages, seats)).not.toContain('現況確認附件頁還沒有');
+  });
+});
+
+describe('簽署人清單的列間分隔線', () => {
+  it('用每一列自己的上邊框（第一列除外）；divide- 會被邊框重設蓋掉，不用', () => {
+    const html = renderToStaticMarkup(createElement(SeatSummary, { seats: SEATS, fields: [], pages: null }));
+    expect(html).not.toContain('divide-');
+    const rows = html.match(/<li class="[^"]*"/g) ?? [];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toMatch(/\bborder-t\b.*\bfirst:border-t-0\b/);
   });
 });
 
@@ -163,20 +186,83 @@ describe('不能放簽名框的狀態', () => {
 });
 
 describe('讀取 PDF', () => {
-  it('讀取中有進度標示，不用 live region 播報；讀不到時寫出原因', () => {
-    pdf.state = { pages: null, pageMap: null, current: false, error: null };
+  const failedRead = (over: Partial<PdfState> = {}): PdfState => ({ pages: null, pageMap: null, current: false, error: 'Failed to fetch http://localhost:3000/api/x.pdf', reloading: false, reload, ...over });
+  const pressReload = () => {
+    const found = buttons().filter((b) => b.children === '重新讀取' || b.children === '重新讀取中…');
+    expect(found, '重新讀取按鈕').toHaveLength(1);
+    found[0].onClick?.({});
+  };
+
+  it('讀取中有進度標示，不用 live region 播報', () => {
+    pdf.state = { pages: null, pageMap: null, current: false, error: null, reloading: false, reload };
     const loading = render().html;
     expect(loading).toMatch(/role="progressbar"[^>]*aria-label="載入合約 PDF"/);
     expect(loading).not.toContain('aria-label="Loading"');
-    pdf.state = { pages: null, pageMap: null, current: false, error: '連線中斷' };
-    expect(render().html).toMatch(/data-slot="alert"[^>]*role="alert"[^>]*><div data-slot="alert-title"[^>]*>合約預覽讀不到：連線中斷/);
   });
 
-  it('重新讀取時留著舊的預覽，說明正在更新；更新失敗時說明沒有更新', () => {
+  it('讀不到時只有中文說明與重新讀取，沒有英文原文與網址', () => {
+    pdf.state = failedRead();
+    const { html, text } = render();
+    expect(html).toMatch(/data-slot="alert"[^>]*role="alert"/);
+    expect(text).toContain('合約預覽讀不到');
+    expect(text).toContain('重新讀取');
+    expect(html).not.toMatch(/Failed|fetch|http|localhost|\.pdf/i);
+  });
+
+  it('按重新讀取只重讀合約：編輯器沒有換掉，還沒存的簽名框仍在清單裡', () => {
+    pdf.state = failedRead();
+    expect(render({ fields: [box({ id: 'unsaved' })] }).text).toContain('合約預覽讀不到');
+    pressReload();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('只有可以編輯時才說簽名框都還在；唯讀與只看預覽不寫', () => {
+    pdf.state = failedRead();
+    expect(render().text).toContain('簽名框都還在');
+    expect(render({ readOnly: true }).text).not.toContain('簽名框');
+    expect(render({ method: null }).text).not.toContain('簽名框');
+    expect(render({ method: 'paper' }).text).not.toContain('簽名框');
+    expect(render({ readOnly: true }).text).toContain('重新讀取');
+  });
+
+  it('重新讀取中：說明留著，按鈕改寫重新讀取中並且不再觸發', () => {
+    pdf.state = failedRead({ reloading: true });
+    const { text } = render();
+    expect(text).toContain('合約預覽讀不到');
+    expect(text).toContain('重新讀取中…');
+    pressReload();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('重新讀取時留著舊的預覽，說明正在更新；更新失敗時說明沒有更新、可重新讀取，不寫原文', () => {
     pdf.state = loaded(2, { current: false });
     expect(render().text).toContain('預覽更新中…');
-    pdf.state = loaded(2, { current: false, error: '連線中斷' });
-    expect(render().text).toContain('預覽沒有更新：連線中斷');
+    pdf.state = loaded(2, { current: false, error: 'Failed to fetch http://x/y.pdf' });
+    const { html, text } = render();
+    expect(text).toContain('預覽沒有更新');
+    expect(html).not.toMatch(/Failed|http/i);
+    pressReload();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('刪除合約頁面上的簽名框', () => {
+  afterEach(() => {
+    removal.forced = null;
+  });
+
+  it('「已刪除…」只在可以編輯時顯示；改成紙本、還沒選簽署方式或唯讀之後不顯示', () => {
+    removal.forced = '已刪除出租人簽名框';
+    expect(render({ fields: [box()] }).text).toContain('已刪除出租人簽名框');
+    for (const over of [{ method: 'paper' as const }, { method: null }, { readOnly: true }]) expect(render({ ...over, fields: [box()] }).text).not.toContain('已刪除');
+  });
+
+  // 焦點落在同一頁的結果文字、讀出「已刪除…」，要真的瀏覽器才量得到，在 e2e（design-system-prototypes.e2e.ts）
+  it('刪掉那一個，其他的留著', () => {
+    render({ fields: [box(), tenantBox()] });
+    press('刪除承租人簽名框');
+    expect(changed()).toEqual([box()]);
   });
 });
 
@@ -210,8 +296,8 @@ describe('不會被接受的簽名框', () => {
   });
 
   it.each([
-    ['還沒讀完', { pages: null, pageMap: null, current: false, error: null }],
-    ['讀取失敗', { pages: null, pageMap: null, current: false, error: '連線中斷' }],
+    ['還沒讀完', { pages: null, pageMap: null, current: false, error: null, reloading: false, reload }],
+    ['讀取失敗', { pages: null, pageMap: null, current: false, error: '連線中斷', reloading: false, reload }],
     ['重新讀取中（舊的頁數不能用）', loaded(3, { current: false })],
     ['重新讀取失敗', loaded(3, { current: false, error: '連線中斷' })],
   ])('PDF %s：頁數未知，不判定不在任何頁上；席位的問題照列', (_label, state) => {

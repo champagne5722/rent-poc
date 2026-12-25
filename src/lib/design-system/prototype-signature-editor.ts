@@ -23,6 +23,7 @@ export const SIGNATURE_EDITOR_SITUATIONS = [
   { id: 'preview', label: '只看預覽' },
   { id: 'loading', label: '載入中' },
   { id: 'error', label: '讀取失敗' },
+  { id: 'refresh', label: '預覽沒有更新' },
 ] as const;
 type Situation = (typeof SIGNATURE_EDITOR_SITUATIONS)[number]['id'];
 
@@ -50,6 +51,7 @@ const FIELDS: Record<Situation, SignatureField[]> = {
   preview: [LESSOR],
   loading: [LESSOR],
   error: [LESSOR],
+  refresh: [LESSOR],
 };
 
 /** 示範合約的網址。載入中是還沒有網址；讀取失敗用一個不存在的網址，走真的失敗路徑。 */
@@ -85,5 +87,7 @@ export function signatureEditorDemo(state: string | string[] | undefined): Signa
     contractType: 'lease',
     method: current === 'preview' ? null : 'online',
     readOnly: current === 'readonly',
+    // 預覽沒有更新：先讀得到，按「換一份合約」之後換成讀不到的網址（每次加版本參數，和合約頁存檔後換網址一樣）
+    ...(current === 'refresh' ? { otherSource: `${SAMPLE_CONTRACT_HREF}/missing` } : {}),
   };
 }
