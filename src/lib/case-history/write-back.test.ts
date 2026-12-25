@@ -6,6 +6,7 @@ import { createInspection, updateDraft } from '@/lib/inspection-records';
 import type { Movable } from '@/lib/types';
 import { newUlid } from '@/lib/pg/ulid';
 import { openPgliteMovableEnv, type MovableEnv } from '@/lib/movables/movable-test-env';
+import { describeCaseHistoryReasonVisibility } from './reason-visibility-suite';
 import { listUnitCaseHistory } from './index';
 
 // 結案時寫回資產的跨組織部分（#1038，migration 0401）。安全相關：
@@ -124,3 +125,5 @@ describe('租賃單位的履歷（registry.rental_unit_history_for）', () => {
     await expect(env.as(env.owner, (tx) => tx.query('SELECT * FROM registry.rental_unit_history'))).rejects.toThrow(/permission denied/);
   });
 });
+
+describeCaseHistoryReasonVisibility('結束原因文字：屋主不是當事人的案件不給（PGlite）', openPgliteMovableEnv);

@@ -15,7 +15,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.rental_unit_history_for': {
     probe: (tx, target) => tx.query('SELECT * FROM registry.rental_unit_history_for($1)', [target.unitId]).then((r) => r.rows),
     reason: '呼叫者組織沒有持有這個單位時，只回自己組織的案件，和單位不存在相同',
-    disclosure: { kind: 'none', reason: '別的組織的案件只回業務、期間、結束日與結束原因，案件編號是空值。不回組織、當事人與任何個資' },
+    disclosure: { kind: 'none', reason: '別的組織的案件只回業務、期間、結束日與結束原因，案件編號是空值；別的組織主辦的轉租案件連原因文字也不回（0512）。不回組織、當事人與任何個資' },
   },
 };
 
