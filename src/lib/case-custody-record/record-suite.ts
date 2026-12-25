@@ -6,6 +6,7 @@ import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-su
 import { buildCaseEvent } from '../cases';
 import { getContract } from '../contracts';
 import { removeDraftPhoto } from '../inspection-records';
+import { attachLayoutDiagram, deleteDraftReleasingDiagram, detachLayoutDiagram, findLayoutDiagram, releaseLayoutDiagram } from '../lease-premises/layout-diagram';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
@@ -231,6 +232,72 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       expect(await byB((tx) => removeDraftPhoto(tx, { caseId, recordId, photoId: old }))).toEqual({ ok: true, objectKey: null });
       expect(await byB((tx) => removeDraftPhoto(tx, { caseId, recordId, photoId: added }))).toMatchObject({ ok: true, objectKey: expect.any(String) });
       expect((await recordOf(env.orgA, caseId))!.files.map((f) => f.id)).toEqual([old]);
+    });
+
+    describe('契約的位置格局示意圖', () => {
+      const own = <T,>(fn: (tx: OrgTx) => Promise<T>) => inOrg(env.orgA, fn);
+      const newDraft = async (caseId: string) => {
+        const id = newUlid();
+        await own((tx) => tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [id, env.orgA, caseId]));
+        return id;
+      };
+      /** 上傳一張新圖掛到草稿，和換圖的 route 同一個順序。回新圖與提交之後要刪的舊檔。 */
+      const upload = async (tx: OrgTx, contractId: string) => {
+        const id = newUlid();
+        const file = { id, objectKey: `org/${env.orgA}/layout-diagram/${id}.jpg`, sha256: 'a'.repeat(64), width: 100, height: 80 };
+        const { saved, replacedObjectKey } = await attachLayoutDiagram(tx, (await getContract(tx, contractId, 'update'))!, file);
+        expect(saved).toBe(true);
+        return { ...file, replacedObjectKey };
+      };
+      const visible = async (id: string) => (await own((tx) => findLayoutDiagram(tx, id))) !== null;
+      const deletedDirectly = (id: string) => own(async (tx) => (await tx.query('DELETE FROM org.contract_layout_diagrams WHERE id = $1 RETURNING id', [id])).rows.length);
+      const diagrams = async (caseId: string) => (await recordOf(env.orgA, caseId))!.files.filter((f) => f.kind === 'layout_diagram').map((f) => [f.recordId, f.id]);
+
+      it('只被交出去的合約引用的圖、乙上傳的圖：甲讀不到也刪不掉，紀錄裡仍是當時引用的那一張；乙換掉它，檔案留著', async () => {
+        const caseId = await newCase();
+        const contractId = await newDraft(caseId);
+        const old = await own((tx) => upload(tx, contractId));
+        expect(await visible(old.id)).toBe(true);
+        await giveTo(env.orgB, caseId);
+        const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) => asHandler(env.orgB, caseId, fn);
+        expect([await visible(old.id), await deletedDirectly(old.id), await own((tx) => releaseLayoutDiagram(tx, old.id))]).toEqual([false, 0, null]);
+        expect(await byB((tx) => findLayoutDiagram(tx, old.id))).toMatchObject({ id: old.id });
+        expect(await diagrams(caseId)).toEqual([[contractId, old.id]]);
+
+        // 乙換圖：舊圖在甲的紀錄裡，不刪。乙自己再換一次：沒有人引用的那一張照舊刪
+        const second = await byB((tx) => upload(tx, contractId));
+        expect(second.replacedObjectKey).toBeNull();
+        const third = await byB((tx) => upload(tx, contractId));
+        expect(third.replacedObjectKey).toBe(second.objectKey);
+        expect([await visible(old.id), await visible(third.id), await deletedDirectly(old.id), await deletedDirectly(third.id)]).toEqual([false, false, 0, 0]);
+        expect(await byB((tx) => findLayoutDiagram(tx, third.id))).toMatchObject({ id: third.id });
+        // 甲拿乙的圖掛到自己的草稿：和圖不存在相同
+        const mine = await newDraft(await newCase());
+        const link = (diagramId: string) => own((tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_build_object('layoutDiagramId', $2::text) WHERE id = $1`, [mine, diagramId]));
+        const refusals = await Promise.all([link(third.id), link(newUlid())].map((p) => p.then(() => 'ok', (e: { code?: string; message: string }) => `${e.code} ${e.message}`)));
+        expect(refusals[0]).toBe(refusals[1]);
+        expect(refusals[0]).toMatch(/^23503 /);
+
+        // 乙刪掉整份草稿：甲的紀錄不變，圖也讀得到
+        expect(await byB((tx) => deleteDraftReleasingDiagram(tx, contractId))).toEqual({ result: 'deleted', releasedObjectKey: third.objectKey });
+        expect(await diagrams(caseId)).toEqual([[contractId, old.id]]);
+        expect(await own((tx) => findHandedOverFile(tx, caseId, 'layout_diagram', old.id))).toMatchObject({ objectKey: old.objectKey, sha256: old.sha256, contentType: 'image/jpeg' });
+        expect(await visible(old.id)).toBe(false);
+      });
+
+      it('甲自己還在經手的合約也引用同一張圖：甲照常使用；甲不再引用之後看不到它，檔案留給交出去的合約', async () => {
+        const [caseId, kept] = [await newCase(), await newCase()];
+        const [handed, mine] = [await newDraft(caseId), await newDraft(kept)];
+        const file = await own((tx) => upload(tx, handed));
+        await own((tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_build_object('layoutDiagramId', $2::text) WHERE id = $1`, [mine, file.id]));
+        await giveTo(env.orgB, caseId);
+        expect(await visible(file.id)).toBe(true);
+        expect(await own((tx) => releaseLayoutDiagram(tx, file.id))).toBeNull();
+        const detached = await own(async (tx) => detachLayoutDiagram(tx, (await getContract(tx, mine, 'update'))!));
+        expect(detached).toEqual({ saved: true, removedObjectKey: null });
+        expect(await visible(file.id)).toBe(false);
+        expect(await asHandler(env.orgB, caseId, (tx) => findLayoutDiagram(tx, file.id))).toMatchObject({ id: file.id });
+      });
     });
 
     it('迄日填在未來：資料庫拒絕', async () => {

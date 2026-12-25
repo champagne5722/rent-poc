@@ -71,20 +71,14 @@ export async function findLayoutDiagram(tx: OrgTx, id: string): Promise<LayoutDi
   return rows[0] ? toFile(rows[0]) : null;
 }
 
-/** 還有沒有契約（任何狀態）引用這張圖。 */
-export async function isLayoutDiagramReferenced(tx: OrgTx, id: string): Promise<boolean> {
-  const { rows } = await tx.query(`SELECT 1 FROM org.contracts WHERE fields ->> 'layoutDiagramId' = $1 LIMIT 1`, [id]);
-  return rows.length > 0;
-}
-
 /**
  * 沒有契約引用時刪掉這張圖的資料列，回檔案位置讓呼叫端在提交之後刪檔；還有引用、或圖不存在時回 null。
+ * 查引用由資料庫函式做：交出去的合約這個組織看不到，前一手紀錄裡的合約誰都看不到，兩種引用都要算（#1593，migration 0532）。
  * 先查再刪：資料庫的觸發器是最後一道（還有引用時擋下刪除），這裡不讓正常流程撞到它。
  */
 export async function releaseLayoutDiagram(tx: OrgTx, id: string): Promise<string | null> {
-  if (await isLayoutDiagramReferenced(tx, id)) return null;
-  const { rows } = await tx.query<{ object_key: string }>('DELETE FROM org.contract_layout_diagrams WHERE id = $1 RETURNING object_key', [id]);
-  return rows[0]?.object_key ?? null;
+  const { rows } = await tx.query<{ object_key: string | null }>('SELECT org.release_layout_diagram($1) AS object_key', [id]);
+  return rows[0].object_key;
 }
 
 /**

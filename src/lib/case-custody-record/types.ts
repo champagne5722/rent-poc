@@ -23,13 +23,14 @@ export type HandedOverFileKind =
   | 'inspection_scan'
   | 'repair_photo'
   | 'receipt_evidence'
-  | 'settlement_evidence';
+  | 'settlement_evidence'
+  | 'layout_diagram';
 
 export interface HandedOverFile {
   kind: HandedOverFileKind;
   /** 檔案所在那一列的編號，下載時用。 */
   id: string;
-  /** 檔案屬於哪一筆紀錄：簽署標的、文件、點交、修繕、收款或結清。 */
+  /** 檔案屬於哪一筆紀錄：簽署標的、文件、點交、修繕、收款、結清或合約（位置格局示意圖）。 */
   recordId: string;
   fileName: string;
   contentType: string;

@@ -225,7 +225,13 @@ function filesOf(tables: Tables): HandedOverFileRef[] {
       if (!objectKey || !sha256) return [];
       return [{ kind, id: text(r.id), recordId: text(f.recordId), fileName: textOrNull(f.name) ?? kind, contentType: textOrNull(f.type) ?? PDF, objectKey, sha256 }];
     });
+  const diagrams = new Map((tables.contract_layout_diagrams ?? []).map((d) => [d.id, d]));
   return [
+    ...(tables.contracts ?? []).flatMap((c): HandedOverFileRef[] => {
+      const d = diagrams.get(objectOf(c.fields).layoutDiagramId);
+      if (!d) return [];
+      return [{ kind: 'layout_diagram', id: text(d.id), recordId: text(c.id), fileName: '位置格局示意圖.jpg', contentType: 'image/jpeg', objectKey: text(d.object_key), sha256: text(d.sha256) }];
+    }),
     ...pick('sign_task_files', 'signed_file', (r) => ({
       recordId: subjectOfTask.get(r.sign_task_id),
       key: r.status === 'saved' ? r.object_key : null,

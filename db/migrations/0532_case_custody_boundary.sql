@@ -250,8 +250,11 @@ $$;
 -- ============================================================================
 -- 3. 現在的資料對前一手關上
 
+-- 位置格局示意圖由哪個組織上傳。只有經手方不是資料所在的組織時才有值，空的代表資料所在的組織自己上傳
+ALTER TABLE org.contract_layout_diagrams ADD COLUMN uploaded_by_org_id text DEFAULT nullif(current_setting('app.actor_org_id', true), '');
+
 -- org.handed_over：資料放在目前組織、但今天由別的組織經手的案件與它的下層編號。
--- p_kind 是要哪一種編號：case、contract、subject（簽署標的）、sign_task、paper_signing。
+-- p_kind 是要哪一種編號：case、contract、subject（簽署標的）、sign_task、paper_signing、layout_diagram（位置格局示意圖）。
 -- 下列情況回零列，看得到現在的資料：
 --   沒有組織脈絡（案件成員用自己的身分讀，另有成員的政策）
 --   經手的組織切過來處理（app.actor_org_id）
@@ -275,6 +278,21 @@ BEGIN
   SELECT array_agg(u.case_id) INTO v_cases
     FROM org.case_custodies u
    WHERE u.org_id = v_org AND u.ended_at IS NULL AND u.handler_org_id <> u.org_id AND u.handler_org_id <> v_actor;
+  -- 一張圖可以被好幾份合約引用，也可能放在交出去的案件之外。目前的組織還在經手的合約（含沒有掛案件的）引用它，就照常使用；
+  -- 沒有的話，下列三種關上：別的組織上傳的、交出去的合約正在引用的、交出去的合約曾經引用的（換掉之後又看得到，等於說出有人換了圖）
+  IF p_kind = 'layout_diagram' THEN
+    v_cases := coalesce(v_cases, '{}');
+    RETURN QUERY
+    SELECT d.id FROM org.contract_layout_diagrams d
+     WHERE d.org_id = v_org
+       AND (coalesce(d.uploaded_by_org_id, d.org_id) <> v_actor
+            OR EXISTS (SELECT 1 FROM org.contracts c WHERE c.org_id = v_org AND c.fields ->> 'layoutDiagramId' = d.id AND c.case_id = ANY (v_cases))
+            OR EXISTS (SELECT 1 FROM org.case_record_versions v
+                        WHERE v.org_id = v_org AND v.source_table = 'contracts' AND v.scope_id = ANY (v_cases) AND v.content -> 'fields' ->> 'layoutDiagramId' = d.id))
+       AND NOT EXISTS (SELECT 1 FROM org.contracts c
+                        WHERE c.org_id = v_org AND c.fields ->> 'layoutDiagramId' = d.id AND (c.case_id IS NULL OR c.case_id <> ALL (v_cases)));
+    RETURN;
+  END IF;
   IF v_cases IS NULL THEN
     RETURN;
   END IF;
@@ -350,6 +368,7 @@ BEGIN
         ('case_targets', 'case_id', 'case'),
         ('contracts', 'case_id', 'case'),
         ('contract_events', 'contract_id', 'contract'),
+        ('contract_layout_diagrams', 'id', 'layout_diagram'),
         ('contract_mandate_items', 'contract_id', 'contract'),
         ('contract_payee_accounts', 'contract_id', 'contract'),
         ('co_owner_consents', 'contract_id', 'contract'),
@@ -450,6 +469,60 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION org.case_record_as_of(text[], text[], timestamptz, bigint) FROM PUBLIC;
 
+-- 還有沒有人引用這張位置格局示意圖：現在的合約，或某個前一手的紀錄裡的合約。看得到全部引用，不受界線限制。
+-- 呼叫前 app.org_id 必須是資料所在的組織。
+CREATE FUNCTION org.layout_diagram_in_use(p_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (SELECT 1 FROM org.contracts c WHERE c.org_id = current_setting('app.org_id', true) AND c.fields ->> 'layoutDiagramId' = p_id)
+      OR EXISTS (
+        SELECT 1 FROM org.case_custodies u
+         CROSS JOIN LATERAL org.case_record_as_of(ARRAY['contracts'], ARRAY[u.case_id], u.ended_at, u.last_version_id) r
+         WHERE u.org_id = current_setting('app.org_id', true) AND u.ended_at IS NOT NULL AND r.content -> 'fields' ->> 'layoutDiagramId' = p_id)
+$$;
+REVOKE ALL ON FUNCTION org.layout_diagram_in_use(text) FROM PUBLIC;
+
+-- 和 0520 相同，只換兩件事：以擁有者的身分查引用（刪的人看不到交出去的合約），前一手紀錄裡的引用也算。
+CREATE OR REPLACE FUNCTION org.contract_layout_diagrams_guard() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION '位置格局示意圖建立後不得修改，請上傳新的圖';
+  END IF;
+  PERFORM 1 FROM org.contract_layout_diagrams d WHERE d.org_id = OLD.org_id AND d.id = OLD.id FOR UPDATE;
+  IF org.layout_diagram_in_use(OLD.id) THEN
+    RAISE EXCEPTION '還有契約引用這張位置格局示意圖，不得刪除' USING ERRCODE = '23503';
+  END IF;
+  RETURN OLD;
+END
+$$;
+
+-- 沒有人引用時刪掉這張圖的資料列，回檔案位置；還有引用、或圖不存在時回 NULL。
+-- 誰能呼叫：app_rw，在資料所在組織的交易裡。只刪得掉沒有人引用的圖，所以不另外檢查是誰上傳的。
+CREATE FUNCTION org.release_layout_diagram(p_id text) RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_key text;
+BEGIN
+  IF NOT org.layout_diagram_in_use(p_id) THEN
+    DELETE FROM org.contract_layout_diagrams d WHERE d.org_id = current_setting('app.org_id', true) AND d.id = p_id RETURNING d.object_key INTO v_key;
+  END IF;
+  RETURN v_key;
+END
+$$;
+REVOKE ALL ON FUNCTION org.release_layout_diagram(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.release_layout_diagram(text) TO app_rw;
+
 -- 一列在紀錄裡要給這個組織看的內容。接手的組織日後也變成前一手時，看不到更前一手寫的內部備註與原因文字。
 -- 判斷看那段文字第一次出現的時間，不看這一列最後改的時間：別人經手時寫的原因，後來因為改別的欄位又存了一版，仍是別人寫的。
 -- 內部備註整列不回（NULL），其他只清空那個欄位。呼叫前 app.org_id 必須是資料所在的組織。
@@ -544,6 +617,11 @@ BEGIN
               SELECT * FROM org.case_record_as_of(ARRAY['sign_tasks'], v_subjects, b.ended_at, b.last_version_id)
               UNION ALL
               SELECT * FROM org.case_record_as_of(ARRAY['sign_task_files'], v_tasks, b.ended_at, b.last_version_id)
+              UNION ALL
+              -- 當時的合約引用的位置格局示意圖。圖建立後不得修改，紀錄引用著就刪不掉，所以直接讀現在的列
+              SELECT 'contract_layout_diagrams', to_jsonb(d) FROM org.contract_layout_diagrams d
+               WHERE d.org_id = b.host_org_id AND d.id IN (
+                 SELECT k.content -> 'fields' ->> 'layoutDiagramId' FROM org.case_record_as_of(ARRAY['contracts'], ARRAY[p_case_id], b.ended_at, b.last_version_id) k)
             ) r
         ) x
        WHERE x.content IS NOT NULL

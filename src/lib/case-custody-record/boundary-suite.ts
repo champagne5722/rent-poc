@@ -90,6 +90,15 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
     /** 在 host 建一列與它所屬的案件。登記用的資料有的沒有案件（合約草稿），這裡補掛上去。 */
     async function seedRow(host: string, t: CapturedTable): Promise<{ id: string; caseId: string }> {
       const id = await inOrg(host, (tx) => ORG_TABLE_CASES[`org.${t.table}`].seed(tx, host));
+      // 位置格局示意圖沒有案件欄位，由引用它的合約決定屬於誰
+      if (t.kind === 'layout_diagram') {
+        const caseId = newUlid();
+        await inOrg(host, async (tx) => {
+          await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '案件')`, [caseId, host]);
+          await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, fields) VALUES ($1, $2, $3, jsonb_build_object('layoutDiagramId', $4::text))`, [newUlid(), host, caseId, id]);
+        });
+        return { id, caseId };
+      }
       const caseOf = () =>
         env.asOwner((query) =>
           asRowOwner(query, host, t.table, async () => {
