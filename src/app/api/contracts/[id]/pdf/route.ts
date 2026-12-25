@@ -5,7 +5,6 @@ import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/con
 import { withPlatformParties } from '@/lib/contracts/platform-parties';
 import { jsonError } from '@/lib/http';
 import { readInOrgTx } from '@/lib/org-route';
-import { contractPdfRenderer } from '@/lib/contract-pdf';
 import { renderContractPreviewPdf } from '@/lib/contracts/preview-pdf';
 import { getPracticeRegistry } from '@/lib/practice-registry';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
@@ -34,12 +33,11 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   if (!read.value) return contractNotFound();
   const { contract, routing, assignments, mandateItems } = read.value;
 
-  if (!contractPdfRenderer(contract.contract_type)) return jsonError(400, '這個合約類型尚未支援預覽');
-
   // 簽署欄印已指派的執業人員（姓名、法定稱謂、執業主體）。分流條件有問題或尚未指派時留底線
   const printed = routing.ok ? await loadPrintedPractitioners(routing.facts, assignments, getPracticeRegistry()) : {};
-  // 產出的做法和存簽名框時算頁數的相同（#1521），放在 renderContractPreviewPdf
-  const pdf = (await renderContractPreviewPdf(contract, printed, mandateItems))!;
+  // 產出的做法和存簽名框時算頁數的相同（#1521），放在 renderContractPreviewPdf。這種合約沒有預覽時回 null
+  const pdf = await renderContractPreviewPdf(contract, printed, mandateItems);
+  if (!pdf) return jsonError(400, '這個合約類型尚未支援預覽');
   return new Response(Buffer.from(pdf), {
     headers: {
       'Content-Type': 'application/pdf',

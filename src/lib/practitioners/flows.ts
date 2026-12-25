@@ -230,7 +230,7 @@ async function notifyPractitioner(request: SupplementRequest, deps: FlowDeps): P
 
 export type CredentialCheckFlowResult =
   | CredentialCheckOutcome
-  | { status: 'invalid'; field: CertificateCheckField; message: string; code?: string }
+  | { status: 'invalid'; field: CertificateCheckField; message: string; code?: 'channel_not_allowed' }
   | { status: 'conflict' }
   /** 同一證號已有另一位已驗證的執業人員。營運者要先判定哪一位是本人。 */
   | { status: 'certificate_taken'; message: string }

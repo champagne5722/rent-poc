@@ -44,7 +44,7 @@ export function certificateKey(kind: CertificateKind, no: CertificateNumber): st
 }
 
 /** code 只在需要讓呼叫端分辨原因時帶（#1521）。 */
-type Fail<F extends string> = { ok: false; field: F; message: string; code?: string };
+type Fail<F extends string> = { ok: false; field: F; message: string; code?: 'channel_not_allowed' };
 const fail = <F extends string>(field: F, message: string): Fail<F> => ({ ok: false, field, message });
 
 function checkFiles(raw: unknown, required: boolean): { ok: true; files: CheckedEvidenceUpload[] } | Fail<'files'> {
