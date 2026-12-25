@@ -216,10 +216,9 @@ describe('平台重新帶入的欄位不取上一份的值', () => {
     const lessor = { registeredAddress: '出租人戶籍地址', mailingAddress: '出租人通訊地址', phone: '0911000111' };
     const premisesTerms = { scope: 'whole', parkingUse: 'night', otherNote: '另有儲藏室', encumbrance: 'yes', encumbranceKind: '抵押權', seizure: 'no' };
     const source = await activeLease({ patch: { propertyBuildingNo: '舊建號-000', premisesTerms, partyA: lessor } });
-    const [property] = await rowsOf<{ id: string }>('SELECT id FROM org.properties WHERE id = $1', [source.propertyId]);
-    expect(property.id).toBe(source.propertyId);
     const draft = await fieldsOf((await renew(source.caseId)).contractId);
-    expect(draft.propertyBuildingNo).not.toBe('舊建號-000');
+    // 建號取新草稿的（物件現在的建號資料），不是上一份寫的舊值；物件的建號是 5 碼加 3 碼的格式
+    expect(draft.propertyBuildingNo).toMatch(/^\d{5}-\d{3}$/);
     expect(draft.premisesTerms).toEqual({ scope: 'whole', parkingUse: 'night', otherNote: '另有儲藏室' });
     expect(draft.partyA).toEqual(lessor);
     expect(draft.partyB).toEqual(PREVIOUS.partyB);

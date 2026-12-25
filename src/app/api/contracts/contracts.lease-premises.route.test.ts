@@ -7,6 +7,7 @@ import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
 import { FILLED_LEASE_PREMISES_FIELDS } from '@/lib/lease-notice/premises-fixtures';
 import { FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { FILLED_PREMISES_MARK, FILLED_PREMISES_TERMS } from '@/lib/lease-premises/fixtures';
+import { signing } from '@/lib/signing-module';
 import { PREMISES_TERM_LABELS as T } from '@/lib/lease-premises/terms';
 import { PARTY_CONTACT_LABELS as C } from '@/lib/lease-party-contact/terms';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
@@ -116,14 +117,13 @@ describe('送簽前還差', () => {
     const id = await create();
     expect((await put(id, BASE)).status).toBe(200);
     await deliverDraft(id);
-    const fieldsOf = (await read(id)).fields;
+    // 建號由建立草稿時從物件的建號資料帶入（見「建立草稿」），所以不在缺漏裡
+    expect((await read(id)).fields.propertyBuildingNo).toMatch(/^\d{5}-\d{3}$/);
     const check = await checkSend(id);
     const missing = check.reasons.filter((r) => r.code === 'fields_missing');
-    const expected = fieldsOf.propertyBuildingNo ? [] : [T.buildingNo];
     expect(missing.map((r) => r.field)).toEqual([
       '基地坐落：段',
       '地號',
-      ...expected,
       '專有部分面積共計',
       '主建物各層面積',
       '主建物用途',
@@ -141,20 +141,23 @@ describe('送簽前還差', () => {
     for (const reason of missing) expect(reason.message).toBe(`${reason.field}還沒填`);
   });
 
-  it('全部填好後沒有缺漏，送簽成功；送出的 PDF 印租賃標的與當事人的地址電話', async () => {
+  it('全部填好後沒有缺漏，送簽成功；送給簽署模組的實際檔案印租賃標的與當事人的地址電話', async () => {
     const id = await create();
     expect((await put(id, READY)).status).toBe(200);
-    const text = await pdfText(id);
     // 出租人的姓名是核對過的屋主姓名，由伺服器端帶入（#1286）
     const landlord = (await read(id)).fields.landlordName as string;
+    await deliverDraft(id);
+    const send = vi.spyOn(signing, 'send');
+    const { res, check } = await checkThenSend(id);
+    expect(check.reasons).toEqual([]);
+    expect(res.status).toBe(200);
+    expect(send).toHaveBeenCalledTimes(1);
+    const text = squash((await readPdfItems(new Uint8Array(send.mock.calls[0][1].pdf))).map(pageText).join('\n'));
+    send.mockRestore();
     expect(text).toContain(squash('（基地坐落測試段一小段123-4地號。）'));
     expect(text).toContain(squash('面積共計45.67平方公尺'));
     expect(text).toContain(squash('（一）承租人之姓名：王租客、戶籍地址：新北市（示範）板橋區測試街 20 號、通訊地址：新北市（示範）板橋區測試街 20 號 5 樓、聯絡電話：0922-000-222。'));
     expect(text).toContain(squash(`（二）出租人之姓名：${landlord}、戶籍地址：臺北市（示範）大安區測試路 10 號`));
-    await deliverDraft(id);
-    const { res, check } = await checkThenSend(id);
-    expect(check.reasons).toEqual([]);
-    expect(res.status).toBe(200);
   });
 
   it('專有部分權利範圍是空的：不擋送簽（業者改不了這一格），送簽前檢查用提醒告訴業者', async () => {

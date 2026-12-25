@@ -198,7 +198,7 @@ export function premisesTermsInputError(value: unknown): string | null {
   if (!isRecord(value)) return `${L.premisesTerms}的格式有誤`;
   for (const [key, v] of Object.entries(value)) {
     if (v === null || v === undefined) {
-      if (!(key in CHOICES) && !(key in TEXT_LIMITS) && !['partRooms', 'partArea'].includes(key)) return `${L.premisesTerms}有不認得的欄位`;
+      if (!Object.hasOwn(CHOICES, key) && !Object.hasOwn(TEXT_LIMITS, key) && !['partRooms', 'partArea'].includes(key)) return `${L.premisesTerms}有不認得的欄位`;
       continue;
     }
     if (Object.hasOwn(CHOICES, key)) {

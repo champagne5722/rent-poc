@@ -132,6 +132,12 @@ describe('送簽前的缺漏', () => {
 });
 
 describe('存草稿的形狀檢查：premisesTerms', () => {
+  it('原型鏈上的名稱（constructor、toString）不是認得的欄位', () => {
+    for (const key of ['constructor', 'toString', '__proto__']) {
+      for (const value of ['"x"', 'null']) expect(premisesTermsInputError(JSON.parse(`{"${key}":${value}}`)), `${key}=${value}`).toBe(`${L.premisesTerms}有不認得的欄位`);
+    }
+  });
+
   it.each([
     ['不是物件', [], `${L.premisesTerms}的格式有誤`],
     ['不認得的鍵', { hacked: 1 }, `${L.premisesTerms}有不認得的欄位`],
