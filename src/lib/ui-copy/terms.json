@@ -1795,14 +1795,6 @@
       }
     },
     {
-      "text": "{title} | 租房雲端管理平台",
-      "kind": "message",
-      "source": {
-        "type": "generic",
-        "reason": "瀏覽器分頁標題，格式是「頁名 | 系統名稱」，全站同一格式（exceptions 登記了系統名稱的舊名）。"
-      }
-    },
-    {
       "text": "審核項目載入失敗。請按「重新載入」，仍然失敗時請回審核台，稍後再開啟這個項目。",
       "kind": "message",
       "source": {
@@ -2092,27 +2084,21 @@
       }
     },
     {
-      "text": "轉租同意確認書｜不動產資產管理平台",
+      "text": "轉租同意確認書",
       "kind": "page",
       "source": {
         "type": "glossary",
-        "term": "系統名稱",
-        "quote": "不動產資產管理平台"
+        "term": "合約交付連結",
+        "quote": "轉租同意確認書"
       }
     },
     {
-      "text": "租房雲端管理平台",
+      "text": "不動產資產管理平台",
       "kind": "detail",
       "source": {
         "type": "code",
         "file": "src/lib/brand-name.ts",
         "symbol": "BRAND_NAME"
-      },
-      "keepsAvoided": {
-        "words": [
-          "租房雲端管理平台"
-        ],
-        "reason": "公開連結頁共用外殼（PublicFrame）的品牌字，和登入頁用同一個常數（PRODUCT_NAME，值取自 BRAND_NAME）。全站改名是另一張票的範圍，這裡只放行共用外殼現在的字。"
       }
     },
     {
@@ -2460,13 +2446,6 @@
     }
   ],
   "exceptions": [
-    {
-      "text": "{title} | 租房雲端管理平台",
-      "rules": [
-        "avoid:租房雲端管理平台"
-      ],
-      "reason": "瀏覽器分頁標題全站都用這個舊系統名稱（GLOSSARY.md「系統名稱」列為舊名）。改名動到每一頁的標題，是另一張票的範圍，這一張只放行已遷移頁面檔裡的這個格式。"
-    },
     {
       "text": "停用",
       "rules": [

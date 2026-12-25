@@ -5,8 +5,9 @@ import { propertyHref } from '@/lib/properties/registration-display';
 import { loadRegistrationDetail, type RegistrationDetailLoad } from '@/lib/registration-detail-load';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenRegistration from './ForbiddenRegistration';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '登錄申請｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('登錄申請') };
 
 // 登錄申請詳情（MIL-221，ADR-0031）。資料在 server component 載入，RegistrationDetail 只管畫面與操作。
 // 這一筆已成立為物件（或所有權已變更）時，導到 /properties/[id]。反過來，/properties/[id] 遇到登錄申請時導到這裡。
