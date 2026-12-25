@@ -1,8 +1,9 @@
--- 補既有案件的終止日與退租點交完成日，並列出既有的期間重疊（#1605，規則在 0514）
+-- 補既有案件的終止日與退租點交完成日，並印出既有期間重疊的筆數（#1605，規則在 0514）
 --
 -- 執行身分是 app_owner（scripts/migrate.mjs），org 的表是 FORCE RLS，所以逐一換組織脈絡，做完換回空的。
 -- 兩個日期只會讓終點提前，守衛不會擋。能重跑：每次都由事件與點交紀錄重新算出。空資料庫只印 0 筆。
--- 清單只印案件編號、種類與重疊的期間（#1605 的驗收條件，由主控附到票上），不印姓名、地址與組織名稱，也不改任何一件案件。
+-- 部署紀錄是公開的，所以只印每一類的筆數與總筆數，不印案件編號與期間。不改任何一件案件。
+-- 要知道是哪幾件，由有權限的人在資料庫執行 SELECT * FROM registry.existing_term_overlaps()。
 DO $$
 DECLARE
   v_org  record;
@@ -35,9 +36,9 @@ BEGIN
   RAISE NOTICE '案件期間的鏡像補了終止日或點交完成日 % 筆', v_n;
 
   v_n := 0;
-  FOR v_row IN SELECT * FROM registry.existing_term_overlaps() LOOP
-    v_n := v_n + 1;
-    RAISE NOTICE '既有的期間重疊：案件 % 與 %，%，% 到 %', v_row.case_a, v_row.case_b, v_row.kinds, v_row.overlap_start, coalesce(v_row.overlap_end::text, '沒有迄日');
+  FOR v_row IN SELECT o.kinds, count(*)::integer AS n FROM registry.existing_term_overlaps() o GROUP BY o.kinds ORDER BY o.kinds LOOP
+    v_n := v_n + v_row.n;
+    RAISE NOTICE '既有的期間重疊：% % 筆', v_row.kinds, v_row.n;
   END LOOP;
   RAISE NOTICE '既有的期間重疊共 % 筆，沒有改動', v_n;
 END

@@ -14,7 +14,7 @@
 --                      重複登錄的錨點合併後，同一個物件會有兩個整戶單位，實際上是同一間房子。
 --        whole_sublet  租賃對租賃（新）、轉租對轉租（0430）：整戶與分租單位。分租單位彼此不比對。
 --   4. 三個守衛合成一個（registry.guard_case_term_overlap），鎖整個物件，兩件同時送簽時只有一件成功。
---   5. 既有重疊的清單 registry.existing_term_overlaps。補資料與列出清單在 0515。不改既有的案件資料，只有新的送簽才擋。
+--   5. 既有重疊的清單 registry.existing_term_overlaps。補資料與印出筆數在 0515。不改既有的案件資料，只有新的送簽才擋。
 --
 -- 佔著期間的狀態不變：簽署中、生效中、退租中、結算中。草稿不佔。沒有起日的列不比對。
 -- 只檢查「新佔用的那一段」：剛離開草稿時檢查整段；已經佔著期間、只改狀態或終點提前時不檢查（簽完是法律事實，不得被擋下）；
@@ -289,7 +289,7 @@ $$;
 -- ============================================================================
 -- 5. 既有重疊的清單
 --
--- 每一對案件一列。誰能呼叫：只有 app_owner（0515 與測試），app_rw 沒有執行權限。
+-- 每一對案件一列。誰能呼叫：只有 app_owner（0515、有權限的人在資料庫查、測試），app_rw 沒有執行權限：回傳含別的組織的案件編號。
 CREATE FUNCTION registry.existing_term_overlaps() RETURNS TABLE (case_a text, case_b text, kinds text, overlap_start date, overlap_end date)
 LANGUAGE sql STABLE
 SECURITY DEFINER

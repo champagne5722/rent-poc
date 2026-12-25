@@ -229,7 +229,7 @@ describe('租約與轉租的期間不得重疊（#1605）', () => {
     expect(await mirror(lease)).toEqual({ terminated_on: null, handed_back_on: null });
   });
 
-  describe('部署時的補資料與清單（migration 0515）', () => {
+  describe('部署時的補資料與既有重疊的筆數（migration 0515）', () => {
     const BACKFILL = readFileSync(path.join(MIGRATIONS_DIR, '0515_case_term_overlap_backfill.sql'), 'utf8');
     /** 執行補資料，回傳印出的 NOTICE。 */
     const backfill = async () => {
@@ -261,17 +261,29 @@ describe('租約與轉租的期間不得重疊（#1605）', () => {
       expect((await backfill())[0]).toBe('案件期間的鏡像補了終止日或點交完成日 0 筆');
     });
 
-    it('既有的重疊：每一對印一行，只有案件編號、種類與期間；案件原樣留著', async () => {
-      const first = await newCase(operator, 'lease', { start: '2027-01-01', end: '2027-12-31' });
-      let second = '';
+    it('既有的重疊：紀錄只印每一類的筆數與總筆數，不印案件編號與期間；哪幾件由資料庫函式查；案件原樣留著', async () => {
+      const lease = await newCase(operator, 'lease', { start: '2027-01-01', end: '2027-12-31' });
+      const sublease = await newCase(operator, 'sublease', { start: '2027-01-01', end: '2027-12-31' });
+      const others: string[] = [];
       await withoutTrigger('registry.case_terms', 'case_terms_no_overlap', async () => {
-        second = await newCase(broker, 'lease', { start: '2027-06-01', end: '2028-05-31' });
+        others.push(await newCase(broker, 'lease', { start: '2027-06-01', end: '2027-08-31' }));
+        others.push(await newCase(broker, 'lease', { start: '2027-10-01', end: '2028-05-31' }));
+        others.push(await newCase(broker, 'sublease', { start: '2027-12-31', end: '2028-05-31' }));
       });
       const all = () => asRole(db, 'app_owner', () => db.query('SELECT * FROM registry.case_terms ORDER BY case_id')).then((r) => r.rows);
       const before = await all();
-      const [a, b] = [first, second].sort();
-      expect((await backfill()).slice(1)).toEqual([`既有的期間重疊：案件 ${a} 與 ${b}，租賃與租賃，2027-06-01 到 2027-12-31`, '既有的期間重疊共 1 筆，沒有改動']);
+      const notices = (await backfill()).slice(1);
+      expect([...notices].sort()).toEqual(['既有的期間重疊共 3 筆，沒有改動', '既有的期間重疊：租賃與租賃 2 筆', '既有的期間重疊：轉租與轉租 1 筆'].sort());
+      expect(notices.at(-1)).toBe('既有的期間重疊共 3 筆，沒有改動');
       expect(await all()).toEqual(before);
+
+      const listed = await asRole(db, 'app_owner', () => db.query('SELECT case_a, case_b, kinds, overlap_start::text AS s, overlap_end::text AS e FROM registry.existing_term_overlaps()'));
+      const pair = (x: string, y: string) => { const [case_a, case_b] = [x, y].sort(); return { case_a, case_b }; };
+      expect(listed.rows).toEqual([
+        { ...pair(lease, others[0]!), kinds: '租賃與租賃', s: '2027-06-01', e: '2027-08-31' },
+        { ...pair(lease, others[1]!), kinds: '租賃與租賃', s: '2027-10-01', e: '2027-12-31' },
+        { ...pair(sublease, others[2]!), kinds: '轉租與轉租', s: '2027-12-31', e: '2027-12-31' },
+      ]);
     });
   });
 });
