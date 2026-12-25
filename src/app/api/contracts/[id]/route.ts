@@ -31,7 +31,7 @@ import { getFileStore } from '@/lib/file-store';
 import { parsePremisesMark } from '@/lib/premises-mark';
 import { carriesPremises, settlePremisesKey } from '@/lib/premises-mark/contract-draft';
 import { premisesMarkInvalid } from '@/lib/premises-mark/invalid';
-import { clearLesseeContactOnChange, normalizePartyContact, partyContactInputError, partyContactProfileOf } from '@/lib/lease-party-contact/terms';
+import { normalizePartyContact, partyContactInputError, partyContactProfileOf, settleLesseeContact } from '@/lib/lease-party-contact/terms';
 import { buildingNoInputError, normalizeBuildingNo, normalizePremisesTerms, premisesProfileOf, premisesTermsInputError } from '@/lib/lease-premises/terms';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
@@ -194,6 +194,8 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
   // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
   let fields: ContractFields;
+  // 這次存檔因為換了承租人而清掉前一位的聯絡資料：回應告訴前端，前端必須重讀草稿，不得用舊內容再存（#1337）
+  let lesseeContactCleared = false;
   if (contract.contract_type === 'management') {
     const items = await getMandateItems(tx, id);
     const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
@@ -206,6 +208,10 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     const storedDiagram = (contract.fields as { layoutDiagramId?: unknown }).layoutDiagramId;
     if (storedDiagram === undefined) delete (fields as unknown as Record<string, unknown>).layoutDiagramId;
     else (fields as unknown as Record<string, unknown>).layoutDiagramId = storedDiagram;
+    // 承租人 Email 空白期間記下的原本 Email（partyBEmail）只由伺服器寫：請求帶的值一律丟掉，保留存著的（#1337）
+    const storedPartyBEmail = (contract.fields as { partyBEmail?: unknown }).partyBEmail;
+    if (storedPartyBEmail === undefined) delete (fields as unknown as Record<string, unknown>).partyBEmail;
+    else (fields as unknown as Record<string, unknown>).partyBEmail = storedPartyBEmail;
     // 不收租金支付、費用與稅費的合約類型（包租、轉租，等 #1316）：請求帶了也丟掉，完整帳號不得進合約欄位（#1336）
     if (!paymentProfile) delete (fields as unknown as Record<string, unknown>).paymentTerms;
     // 租賃標的的契約項目與出租人的聯絡資料：不收的合約類型（包租、轉租，等 #1317）請求帶了也丟掉
@@ -224,7 +230,9 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       // 承租人的 Email 換成另一個才算換人。案件更正過 Email 不算換人（#1277）：存著的那一份和請求的都先帶入更正後的 Email 再比（#1337）
       const storedNow = (await withCorrectedTenantEmail(tx, contract)).fields;
       const requestedNow = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
-      fields = withContractTerms(requestedNow as LeaseContractFields, sent, storedNow as LeaseContractFields);
+      const settled = withContractTerms(requestedNow as LeaseContractFields, sent, storedNow as LeaseContractFields);
+      fields = settled.fields;
+      lesseeContactCleared = settled.cleared;
     }
     // 業者那一方的簽署人姓名由平台依所選的簽署人帶入（#1287），請求裡的值一律丟掉
     fields = keepStoredSignatory(contract, fields);
@@ -341,14 +349,16 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
     if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
   }
-  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo } });
+  // lessee_contact_cleared 只在清過時帶（true）：伺服器分不出「舊內容再存一次」和「新承租人剛好同一個地址」，所以由前端重讀草稿，不在這裡猜（#1337）
+  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo, ...(lesseeContactCleared ? { lessee_contact_cleared: true } : {}) } });
 }
 
 /**
  * 住宅租賃契約草稿存檔時的租賃標的與當事人聯絡資料（#1337）：請求帶的值整理過（去掉 null 與空字串）再收；
- * 承租人的 Email 換成另一個、而請求沒有同時改聯絡資料時，前一位承租人的聯絡資料清掉。格式已先檢查過。
+ * 承租人聯絡資料跟著是不是同一位承租人處理（settleLesseeContact：Email 變空白記下原本的 Email、換成另一位時逐項清掉前一位的資料）。格式已先檢查過。
+ * `cleared` 是這次有沒有因為換人清掉前一位的資料。
  */
-function withContractTerms(fields: LeaseContractFields, sent: Record<string, unknown>, stored: LeaseContractFields): LeaseContractFields {
+function withContractTerms(fields: LeaseContractFields, sent: Record<string, unknown>, stored: LeaseContractFields): { fields: LeaseContractFields; cleared: boolean } {
   const next: LeaseContractFields = { ...fields };
   const record = next as unknown as Record<string, unknown>;
   // 整理後是空的（沒有任何一項有值）就拿掉那個鍵，不存成空物件：空物件也會讓合約內容改動、清空審閱期的交付日（#1337）
@@ -365,7 +375,7 @@ function withContractTerms(fields: LeaseContractFields, sent: Record<string, unk
   for (const key of ['partyA', 'partyB'] as const) {
     if (key in sent) put(key, isRecord(sent[key]) ? normalizePartyContact(sent[key]) : null);
   }
-  return clearLesseeContactOnChange(stored, next);
+  return settleLesseeContact(stored, next);
 }
 
 /** 簽說明書的兩位當事人有沒有換。 */
