@@ -226,6 +226,13 @@ describe('送簽：outbox 與路由列', () => {
       await expect(signing.send(subject, document, signers, { alsoInTx: async () => { throw new Error('快照寫入失敗'); } })).rejects.toThrow('快照寫入失敗');
       const dead = await inA((tx) => listDeadOutbox(tx));
       expect(dead).toEqual([expect.objectContaining({ providerTaskRef: 'task-1589', lastError: '快照寫入失敗。撤回服務商任務失敗，需要人工處理：點點簽 API 失敗（503）' })]);
+      // 維運的告警條件（docs/deployment.md「人工處理清單」）
+      expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('轉人工處理清單');
+
+      // 建立簽署任務不能重試。就算有人把這一列改回 pending，也不得離開清單，編號與原因不得消失
+      await inA((tx) => tx.query(`UPDATE org.outbox SET status = 'pending', attempts = 0 WHERE id = $1`, [dead[0].id]));
+      await signing.drainOutbox(kit.orgA, 10);
+      expect(await inA((tx) => listDeadOutbox(tx))).toEqual([expect.objectContaining({ id: dead[0].id, providerTaskRef: 'task-1589', lastError: dead[0].lastError })]);
     });
 
     it('其實已經提交，只是提交的回應沒收到：送簽成立，不撤回', async () => {
@@ -264,6 +271,7 @@ describe('送簽：outbox 與路由列', () => {
       await expect(signing.send(second, document, signers)).rejects.toMatchObject({ status: 409 });
       expect(voidTask).not.toHaveBeenCalled();
       expect((await outboxRows())[1]).toMatchObject({ status: 'dead', provider_task_ref: 'shared' });
+      expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('轉人工處理清單');
       expect(await statusOf(first.id)).toBe('awaiting_tenant');
     });
   });

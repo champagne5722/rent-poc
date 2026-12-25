@@ -458,8 +458,10 @@ export function createSigningModule({
       const row = await claimOutbox(tx, outboxId);
       if (!row) return null;
       if (row.action === 'create_sign_task') {
-        // 建立簽署任務的文件只在記憶體，無從重送。不該排進來，保險起見直接轉失敗
-        await failOutbox(tx, row, '建立簽署任務不重試');
+        // 建立簽署任務的文件只在記憶體，無從重送。不該排進來，保險起見直接轉失敗。
+        // 帶任務編號的是沒有撤回成功的任務（#1589）：留在人工處理清單，編號與原因不得消失
+        if (row.providerTaskRef) await recordUnrecordedTask(tx, row.id, { providerTaskRef: row.providerTaskRef, note: row.lastError ?? '建立簽署任務不重試', reclaimed: false });
+        else await failOutbox(tx, row, '建立簽署任務不重試');
         return null;
       }
       return { row, task: await findSignTask(tx, row.subject) };
@@ -678,7 +680,7 @@ export function createSigningModule({
       } catch (e) {
         console.error(`[signing] ${describeSubject(subject, subscriber)}送簽：服務商任務已建立（${taskRef}），但寫入平台失敗：${errorMessage(e)}`);
         // 提交的回應沒收到、其實已經提交：這次送簽成立，不得撤回
-        if ((await reclaimUnrecordedTask(ctx, outbox.id, chosen, taskRef, errorMessage(e))) === 'recorded') return { subject, mode: chosen.mode };
+        if (await reclaimUnrecordedTask(ctx, outbox.id, chosen, taskRef, errorMessage(e))) return { subject, mode: chosen.mode };
         throw e;
       }
       return { subject, mode: chosen.mode };
@@ -1043,10 +1045,11 @@ export function createSigningModule({
    *
    * 交易丟出例外不代表沒有提交：連線在提交時中斷，資料庫可能已經提交。寫回的交易提交之前改過自己的 outbox 列，
    * 所以先鎖住那一列再讀：交易還沒結束時會等，讀到的是確定的結果。
-   * - 已經記下來：回 recorded，不撤回。
+   * - 已經記下來：回 true，這次送簽成立，不撤回。其餘都回 false。
    * - 沒有記下來：先留下任務編號與「還沒撤回」（人工處理清單），再撤回，成功後改記已撤回。中途程序終止時，清單上仍有這一筆。
    * - 任務編號記在別的簽署標的上：那是別人有效的任務，不撤回，留給人工處理。
    * - 查不到結果：不撤回，任務編號只留在 log。
+   * 需要人工處理的 log 都有「轉人工處理清單」，維運用它告警（docs/deployment.md）。
    */
   async function reclaimUnrecordedTask(
     ctx: OrgContext,
@@ -1054,7 +1057,7 @@ export function createSigningModule({
     taskProvider: SigningProvider,
     taskRef: string,
     reason: string
-  ): Promise<'recorded' | 'not_recorded' | 'unknown'> {
+  ): Promise<boolean> {
     let state: 'recorded' | 'owned_by_other' | 'unrecorded';
     try {
       state = await db.inOrg(ctx, async (tx) => {
@@ -1067,18 +1070,21 @@ export function createSigningModule({
         return owned ? 'owned_by_other' : 'unrecorded';
       });
     } catch (e) {
-      console.error(`[signing] 無法確認服務商任務（${taskRef}）有沒有記下來，沒有撤回，需要人工處理：${errorMessage(e)}`);
-      return 'unknown';
+      console.error(`[signing] 無法確認服務商任務（${taskRef}）有沒有記下來，沒有撤回，轉人工處理清單：${errorMessage(e)}`);
+      return false;
     }
-    if (state === 'recorded') return 'recorded';
-    if (state === 'owned_by_other') return 'not_recorded';
+    if (state === 'recorded') return true;
+    if (state === 'owned_by_other') {
+      console.error(`[signing] 服務商任務（${taskRef}）已記在別的簽署標的，沒有撤回，轉人工處理清單`);
+      return false;
+    }
 
     let outcome: { note: string; reclaimed: boolean };
     try {
       await taskProvider.voidTask(taskRef);
       outcome = { note: '服務商任務已撤回', reclaimed: true };
     } catch (e) {
-      console.error(`[signing] 撤回服務商任務（${taskRef}）失敗，需要人工處理：${errorMessage(e)}`);
+      console.error(`[signing] 撤回服務商任務（${taskRef}）失敗，轉人工處理清單：${errorMessage(e)}`);
       outcome = { note: `撤回服務商任務失敗，需要人工處理：${errorMessage(e)}`, reclaimed: false };
     }
     try {
@@ -1087,7 +1093,7 @@ export function createSigningModule({
     } catch (e) {
       console.error(`[signing] 記錄服務商任務（${taskRef}）的撤回結果時出錯：${errorMessage(e)}`);
     }
-    return 'not_recorded';
+    return false;
   }
 }
 

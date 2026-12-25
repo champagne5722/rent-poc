@@ -16,6 +16,7 @@ import type { SignableDocument, Signer, SigningProvider } from '@/lib/signing-mo
 import type { SigningDb } from '@/lib/signing-module/db';
 import { CONTRACT_SENDING_SQLSTATE } from '../contract-sending';
 import { withPayeeAccount } from './payee-account';
+import { getMandateItems } from '../mandate-schedule/repository';
 import { getContract, getContractCaseId, setReviewDelivery } from './repository';
 import { getAssignments } from '../practitioner-assignment/repository';
 import { assertContentUnchanged, contentKey } from './send-content';
@@ -105,16 +106,29 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     return { open, opened };
   }
 
-  async function newDraft(caseId: string | null = null): Promise<string> {
+  /** 草稿有全部印進契約的資料：欄位、收款帳號、委託標的清單與案件的簽章席位。委託管理契約才印委託標的清單。 */
+  async function newDraft(inCase?: string): Promise<string> {
     const id = newUlid();
-    await run((tx) => tx.query('INSERT INTO org.contracts (id, org_id, case_id, contract_type, fields) VALUES ($1, $2, $3, $4, $5::jsonb)', [id, org, caseId, 'lease', JSON.stringify(FIELDS)]));
+    const caseId = inCase ?? (await env.createCaseOf(org, 'management'));
+    await run((tx) => tx.query('INSERT INTO org.contracts (id, org_id, case_id, contract_type, fields) VALUES ($1, $2, $3, $4, $5::jsonb)', [id, org, caseId, 'management', JSON.stringify(FIELDS)]));
     await run((tx) => tx.query('INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, $4)', [newUlid(), org, id, '123-456-7890']));
+    await run((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'practitioner', 'test.practitioner', 'e', 'm')`, [newUlid(), org, caseId, party]));
+    // 清單的租賃單位要有整套登記資料。這裡只測鎖，所以由管理者關掉外鍵檢查，直接放一列
+    await dbh.owner.query('BEGIN');
+    await dbh.owner.query('SET LOCAL session_replication_role = replica');
+    await dbh.owner.query(
+      `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id) VALUES ($1, $2, $3, 0, $4, '物件', '地址', '["listing"]'::jsonb, $5)`,
+      [newUlid(), org, id, newUlid(), newUlid()],
+    );
+    await dbh.owner.query('COMMIT');
     await run((tx) => setReviewDelivery(tx, id, '2026-01-01'));
     return id;
   }
   /** 產生 PDF 那一刻的內容。 */
   const printedOf = (id: string) =>
-    run(async (tx) => contentKey({ contract: await withPayeeAccount(tx, (await getContract(tx, id))!), caseId: await getContractCaseId(tx, id), assignments: await getAssignments(tx, id) }));
+    run(async (tx) =>
+      contentKey({ contract: await withPayeeAccount(tx, (await getContract(tx, id))!), caseId: await getContractCaseId(tx, id), mandateItems: await getMandateItems(tx, id), assignments: await getAssignments(tx, id) }),
+    );
 
   /** 送簽，服務商用替身。during 在服務商建立任務的期間執行；db 可換掉開交易的方式。 */
   async function startSend(id: string, options: { during?: () => Promise<void>; verify?: (tx: OrgTx, check: () => Promise<void>) => Promise<void>; inOrg?: SigningDb['inOrg'] } = {}) {
@@ -156,7 +170,17 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     return rows[0];
   };
   const changeRent = (tx: OrgTx, id: string) => tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{rent}', '88000') WHERE id = $1`, [id]);
-  /** 等到有連線卡在列鎖。 */
+  const CHANGES: [string, (tx: OrgTx, id: string) => Promise<unknown>][] = [
+    ['契約欄位', changeRent],
+    ['簽名框', (tx, id) => tx.query(`UPDATE org.contracts SET signature_fields = '[{"id":"moved"}]'::jsonb WHERE id = $1`, [id])],
+    ['收款帳號', (tx, id) => tx.query(`UPDATE org.contract_payee_accounts SET account_number = '999-999' WHERE contract_id = $1`, [id])],
+    ['刪除收款帳號', (tx, id) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id])],
+    ['刪除委託標的', (tx, id) => tx.query('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [id])],
+    ['簽章席位', (tx, id) => tx.query(`DELETE FROM org.case_members WHERE slot IS NOT NULL AND case_id = (SELECT case_id FROM org.contracts WHERE id = $1)`, [id])],
+  ];
+  const DELETE_DRAFT: (typeof CHANGES)[number] = ['刪除草稿', (tx, id) => tx.query('DELETE FROM org.contracts WHERE id = $1', [id])];
+
+  /** 等到有連線卡在列鎖。有的案例在交易的 callback 內呼叫它：要在送簽持有鎖的時候確認另一方真的在等，所以刻意停在交易裡。 */
   const waitForLockWaiter = () =>
     vi.waitFor(
       async () => {
@@ -176,12 +200,7 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     expect(await stateOf(id)).toEqual({ status: 'awaiting_tenant', rent: 20000, outbox: 'done' });
   });
 
-  it.each<[string, (tx: OrgTx, id: string) => Promise<unknown>]>([
-    ['契約欄位', changeRent],
-    ['收款帳號', (tx, id) => tx.query(`UPDATE org.contract_payee_accounts SET account_number = '999-999' WHERE contract_id = $1`, [id])],
-    ['刪除收款帳號', (tx, id) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id])],
-    ['簽名框', (tx, id) => tx.query(`UPDATE org.contracts SET signature_fields = '[{"id":"moved"}]'::jsonb WHERE id = $1`, [id])],
-  ])('改%s的交易先寫、還沒提交，送簽才開始：送簽等它提交，看到改動，不建立任務', async (label, change) => {
+  it.each(CHANGES)('改%s的交易先寫、還沒提交，送簽才開始：送簽等它提交，看到改動，不建立任務', async (label, change) => {
     const id = await newDraft();
     const written = signal();
     const commit = signal();
@@ -227,55 +246,35 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     expect(await stateOf(id)).toEqual({ status: 'awaiting_tenant', rent: 20000, outbox: 'done' });
   });
 
-  it.each<[string, (tx: OrgTx, id: string) => Promise<unknown>]>([
-    ['契約欄位', changeRent],
-    ['收款帳號', (tx, id) => tx.query(`UPDATE org.contract_payee_accounts SET account_number = '999-999' WHERE contract_id = $1`, [id])],
-    ['刪除收款帳號', (tx, id) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id])],
-    ['刪除草稿', (tx, id) => tx.query('DELETE FROM org.contracts WHERE id = $1', [id])],
-  ])('送簽的第一個交易持有鎖的時候改%s：等到它提交，然後被擋下', async (_, change) => {
+  it.each([
+    ...[...CHANGES, DELETE_DRAFT].map(([label, change]) => [label, '第一個', change] as const),
+    ...[...CHANGES, DELETE_DRAFT].map(([label, change]) => [label, '第二個', change] as const),
+  ])('改%s，在送簽的%s交易持有鎖的時候開始：等到它提交，然後被擋下，簽的和留存的相同', async (_, which, change) => {
     const id = await newDraft();
+    const before = await printedOf(id);
     // 在送簽的交易之外等訊號再開始：withTx 不得巢狀
     const locked = signal();
     const edit = locked.opened.then(() => run((tx) => change(tx, id)));
     edit.catch(() => {});
-    let first = true;
+    let nth = 0;
     const send = await startSend(id, {
       verify: async (_tx, check) => {
         await check();
-        if (!first) return;
-        first = false;
+        nth += 1;
+        if (nth !== (which === '第一個' ? 1 : 2)) return;
         // 合約已經鎖住。改的一方在這時開始，必須卡在鎖上
         locked.open();
         await waitForLockWaiter();
       },
-      during: async () => void (await edit.catch(() => {})),
+      during: async () => void (which === '第一個' && (await edit.catch(() => {}))),
     });
     await send.result;
-    await expect(edit).rejects.toMatchObject(blocked);
+    // 送簽已經完成時，合約本身由原本的凍結規則擋（42501），其他資料由送簽處理中的規則擋
+    await expect(edit).rejects.toMatchObject({ code: expect.stringMatching(which === '第一個' ? /^CS001$/ : /^(CS001|42501)$/) });
     expect(send.voided).toEqual([]);
     expect(await stateOf(id)).toEqual({ status: 'awaiting_tenant', rent: 20000, outbox: 'done' });
-  });
-
-  it('改簽章席位的交易比送簽早開始、在建立任務的期間才提交：送簽不成立，任務撤回', async () => {
-    const caseId = await env.createCaseOf(org, 'lease');
-    const id = await newDraft(caseId);
-    const written = signal();
-    const commit = signal();
-    const edit = run(async (tx) => {
-      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'practitioner', 'lease.test.practitioner', 'e', 'm')`, [newUlid(), org, caseId, party]);
-      written.open();
-      await commit.opened;
-    });
-    await written.opened;
-    const send = await startSend(id, {
-      during: async () => {
-        commit.open();
-        await edit;
-      },
-    });
-    await expect(send.result).rejects.toMatchObject(contentChanged);
-    expect(send.voided).toEqual([send.taskRef]);
-    expect(await stateOf(id)).toEqual({ status: 'draft', rent: 20000, outbox: 'failed' });
+    // 只有狀態變了，印進契約的資料都沒有變
+    expect(await printedOf(id)).toBe(before);
   });
 
   it('委託人從自己的組織寫（withCaseMemberTx）：看得到業者組織的 outbox，建立任務的期間被擋下', async () => {

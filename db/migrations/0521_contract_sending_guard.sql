@@ -73,54 +73,69 @@ END
 $$;
 REVOKE ALL ON FUNCTION org.contracts_content_freeze() FROM PUBLIC;
 
--- 2. 不在合約欄位、但印進契約的資料：委託標的清單與收款帳號。
--- 先鎖住合約列再判斷：送簽的第一個交易持有合約的 FOR UPDATE 鎖，兩邊因此排隊，不會各自看不到對方。
--- 合約列已經不在（刪草稿連帶刪除）時放行：刪草稿本身由第 1 段擋。
-CREATE FUNCTION org.contract_parts_sending_guard() RETURNS trigger
+-- 2. 不在合約欄位、但印進契約的資料：委託標的清單、收款帳號與簽章的執業人員（案件成員的席位列）。
+--
+-- 三張表用同一個函式：先鎖住合約列再判斷。送簽的兩個交易都持有合約的 FOR UPDATE 鎖，兩邊因此排隊：
+-- - 改的一方先寫：送簽等它提交，比對時看得到改動。
+-- - 送簽先鎖：改的一方等到送簽的交易提交，看到送簽處理中，或合約已經離開草稿。兩種都擋下。
+-- 等鎖之前是草稿、等到之後不是，代表送簽在這段期間完成。這時 outbox 已不是 sending，所以要另外比狀態。
+-- 等鎖之前就不是草稿的合約不看，由各表原本的規則管。合約列已經不在（刪草稿連帶刪除）時放行：刪草稿本身由第 1 段擋。
+CREATE FUNCTION org.refuse_while_sending(p_org_id text, p_contract_ids text[]) RETURNS void
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  v_org      text := CASE WHEN TG_OP = 'DELETE' THEN OLD.org_id ELSE NEW.org_id END;
-  v_contract text := CASE WHEN TG_OP = 'DELETE' THEN OLD.contract_id ELSE NEW.contract_id END;
+  v_drafts text[] := ARRAY(SELECT c.id FROM org.contracts c WHERE c.org_id = p_org_id AND c.id = ANY (p_contract_ids) AND c.status = 'draft');
 BEGIN
-  PERFORM 1 FROM org.contracts c
-    WHERE c.org_id = v_org AND (c.id = v_contract OR (TG_OP = 'UPDATE' AND c.id = OLD.contract_id))
-    ORDER BY c.id FOR KEY SHARE;
-  IF FOUND AND (org.contract_sending(v_org, v_contract) OR (TG_OP = 'UPDATE' AND org.contract_sending(OLD.org_id, OLD.contract_id))) THEN
+  PERFORM 1 FROM org.contracts c WHERE c.org_id = p_org_id AND c.id = ANY (v_drafts) ORDER BY c.id FOR KEY SHARE;
+  IF EXISTS (SELECT 1 FROM org.contracts c
+              WHERE c.org_id = p_org_id AND c.id = ANY (v_drafts) AND (c.status <> 'draft' OR org.contract_sending(c.org_id, c.id))) THEN
     RAISE EXCEPTION '送簽處理中的合約內容不得改寫' USING ERRCODE = 'CS001';
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION org.refuse_while_sending(text, text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.refuse_while_sending(text, text[]) TO app_rw;
+
+CREATE FUNCTION org.contract_parts_sending_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    PERFORM org.refuse_while_sending(OLD.org_id, ARRAY[OLD.contract_id]);
+  END IF;
+  IF TG_OP <> 'DELETE' THEN
+    PERFORM org.refuse_while_sending(NEW.org_id, ARRAY[NEW.contract_id]);
   END IF;
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END
 $$;
 REVOKE ALL ON FUNCTION org.contract_parts_sending_guard() FROM PUBLIC;
 
-CREATE TRIGGER contract_mandate_items_sending_guard BEFORE INSERT OR UPDATE OR DELETE ON org.contract_mandate_items
+-- 觸發器照名稱的順序執行。名稱排在原本的守門（contract_mandate_items_guard、contract_payee_accounts_guard）之前，
+-- 原本的守門讀合約狀態時合約已經鎖住，不會讀到送簽提交之前的草稿。
+CREATE TRIGGER contract_mandate_items_block_sending BEFORE INSERT OR UPDATE OR DELETE ON org.contract_mandate_items
   FOR EACH ROW EXECUTE FUNCTION org.contract_parts_sending_guard();
-CREATE TRIGGER contract_payee_accounts_sending_guard BEFORE INSERT OR UPDATE OR DELETE ON org.contract_payee_accounts
+CREATE TRIGGER contract_payee_accounts_block_sending BEFORE INSERT OR UPDATE OR DELETE ON org.contract_payee_accounts
   FOR EACH ROW EXECUTE FUNCTION org.contract_parts_sending_guard();
 
--- 3. 簽章的執業人員（案件成員的席位列）也印進契約。案件的合約送簽處理中時，席位不得改。
--- 只看有席位的列。承租人、委託人等一般成員不受影響。
--- 這裡不鎖合約：改席位的交易比送簽早開始、比送簽的第一個交易晚提交時，由第二個交易的比對擋下。
+-- 案件成員只看有席位的列。承租人、委託人等一般成員不受影響。
 CREATE FUNCTION org.case_seats_sending_guard() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
-DECLARE
-  v_org  text := CASE WHEN TG_OP = 'DELETE' THEN OLD.org_id ELSE NEW.org_id END;
-  v_case text := CASE WHEN TG_OP = 'DELETE' THEN OLD.case_id ELSE NEW.case_id END;
 BEGIN
-  IF (TG_OP <> 'DELETE' AND NEW.slot IS NOT NULL) OR (TG_OP <> 'INSERT' AND OLD.slot IS NOT NULL) THEN
-    IF EXISTS (SELECT 1 FROM org.contracts c
-                WHERE c.org_id = v_org AND c.case_id = v_case AND c.status = 'draft' AND org.contract_sending(c.org_id, c.id)) THEN
-      RAISE EXCEPTION '送簽處理中的合約不得改簽章的執業人員' USING ERRCODE = 'CS001';
-    END IF;
+  IF TG_OP <> 'INSERT' AND OLD.slot IS NOT NULL THEN
+    PERFORM org.refuse_while_sending(OLD.org_id, ARRAY(SELECT c.id FROM org.contracts c WHERE c.org_id = OLD.org_id AND c.case_id = OLD.case_id));
+  END IF;
+  IF TG_OP <> 'DELETE' AND NEW.slot IS NOT NULL THEN
+    PERFORM org.refuse_while_sending(NEW.org_id, ARRAY(SELECT c.id FROM org.contracts c WHERE c.org_id = NEW.org_id AND c.case_id = NEW.case_id));
   END IF;
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END
 $$;
 REVOKE ALL ON FUNCTION org.case_seats_sending_guard() FROM PUBLIC;
 
-CREATE TRIGGER case_members_sending_guard BEFORE INSERT OR UPDATE OR DELETE ON org.case_members
+CREATE TRIGGER case_members_block_sending BEFORE INSERT OR UPDATE OR DELETE ON org.case_members
   FOR EACH ROW EXECUTE FUNCTION org.case_seats_sending_guard();

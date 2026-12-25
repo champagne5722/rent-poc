@@ -119,7 +119,18 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
     const master = contract;
     const caseId = facts.caseId;
-    const drafted = await inOrg((tx) => prepareSubleaseConsent(tx, caseId, master, { now }));
+    // 先鎖住合約並比對（#1589）：兩個人同時送簽時，讀到舊內容的那一次不得覆寫另一次備好的附件二
+    let drafted: PreparedConsent | null;
+    try {
+      drafted = await inOrg(async (tx) => {
+        await assertContentUnchanged(tx, id, printedContent);
+        return (await getContract(tx, id))?.status === 'draft' ? prepareSubleaseConsent(tx, caseId, master, { now }) : null;
+      });
+    } catch (e) {
+      if (e instanceof ContractContentChanged) return contentChangedResult(e);
+      throw e;
+    }
+    if (!drafted) return NOT_DRAFT_BLOCK.response;
     // 檢查之後附件二被別人送出時的最後防線，原因與檢查相同
     if (!drafted.ok) return { kind: 'refused', status: 409, message: drafted.message, extra: { code: 'consent_not_sendable' } };
     consent = drafted.done ? null : drafted;
@@ -165,7 +176,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     return { kind: 'sent', data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices, ...(consentFailure ? { consent_failure: consentFailure } : {}) } };
   } catch (e) {
     // 產生 PDF 之後內容有改動（#1589）：這次送簽不成立，合約還是草稿
-    if (e instanceof ContractContentChanged) return { kind: 'refused', status: e.status, message: e.message, extra: { code: e.code } };
+    if (e instanceof ContractContentChanged) return contentChangedResult(e);
     // 審閱期閘門（MIL-242）：prepareContractSend 已先擋，這裡是交易內的最後防線（例如讀取之後內容被改動、交付日被清空）
     // 代辦帳號的線上簽署擋（MIL-258 資料段二）：prepareContractSend 已先擋，這裡是交易內的最後防線
     if (e instanceof ProxyOwnerSignRefusal) return { kind: 'refused', status: e.status, message: e.message, extra: { code: e.code } };
@@ -175,6 +186,8 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     return { kind: 'signing_failed', error: e };
   }
 }
+
+const contentChangedResult = (e: ContractContentChanged): ContractSendResult => ({ kind: 'refused', status: e.status, message: e.message, extra: { code: e.code } });
 
 /** 送簽前檢查擋下時，回第一個擋下的回應（順序沿用 #1116 之前的送簽）。 */
 function blockedResult(evaluation: SendEvaluation): ContractSendResult {

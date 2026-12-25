@@ -1287,7 +1287,12 @@ done
 
 - 查 inbox：用 `app_owner` 連線，執行 `SELECT id, provider_task_ref, event_type, attempts, last_error, received_at FROM control.inbox_messages WHERE status = 'dead' ORDER BY id;`
 - 查 outbox：`org.outbox` 有組織 RLS。用 break-glass 步驟進入該組織，查 `status = 'dead'` 的列。
-- 處理方式：確認原因後，手動把 `status` 改回 `pending` 並把 `attempts` 歸零。下一次排程會重試。
+- 處理方式：確認原因後，手動把 `status` 改回 `pending` 並把 `attempts` 歸零。下一次排程會重試。`create_sign_task` 的列除外，用下一項的方式。
+- `create_sign_task` 的列（#1589）：服務商的任務已建立，平台沒有記下，也沒有撤回成功。這種列不會自動重試，不得改回 `pending`。
+  1. 用 `provider_task_ref` 查 `control.sign_task_routes`。查得到時，這個任務屬於別的簽署標的，是有效的任務，不得撤回。
+  2. 查不到時，到服務商的後台撤回這個任務。簽署人可能已收到邀請。
+  3. 處理完，把 `status` 改成 `failed`。
+- 送簽寫回失敗，又查不到有沒有提交時，`org.outbox` 沒有 `dead` 的列。log 有任務編號與「無法確認服務商任務」。用任務編號查 `control.sign_task_routes`：查得到時送簽已成立，不得撤回；查不到時照上面的第 2 步處理。
 
 ### 稽核鏈錨定與每日驗證
 
