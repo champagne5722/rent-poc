@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterRenderHook } from '@/lib/contracts/after-render-hook-test-kit';
 import { DATA_DIR } from '@/lib/db';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { pageText, readPdfItems } from '@/lib/pdf-text-kit';
@@ -30,26 +31,9 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
-/** 產生 PDF 之後、建立簽署任務之前執行 afterRender。 */
-const renderer = vi.hoisted(() => ({ afterRender: null as null | (() => Promise<void>) }));
-vi.mock('@/lib/contract-pdf', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/lib/contract-pdf')>();
-  return {
-    ...real,
-    contractPdfRenderer: (...args: Parameters<typeof real.contractPdfRenderer>) => {
-      const found = real.contractPdfRenderer(...args);
-      if (!found) return found;
-      const renderWithPages: typeof found.renderWithPages = async (...input) => {
-        const rendered = await found.renderWithPages(...input);
-        const hook = renderer.afterRender;
-        renderer.afterRender = null;
-        await hook?.();
-        return rendered;
-      };
-      return { ...found, renderWithPages };
-    },
-  };
-});
+vi.mock('@/lib/contract-pdf', async (importOriginal) =>
+  (await import('@/lib/contracts/after-render-hook-test-kit')).withAfterRenderHook(await importOriginal<typeof import('@/lib/contract-pdf')>()),
+);
 
 /** 替身服務商：記下收到的 PDF 與撤回的任務，建立任務的期間執行 duringCreate。 */
 const provider = vi.hoisted(() => ({
@@ -96,7 +80,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await kit.reset();
   actAs(kit.orgA);
-  renderer.afterRender = null;
+  afterRenderHook.run = null;
   provider.duringCreate = null;
   provider.documents = [];
   provider.created = [];
@@ -245,7 +229,7 @@ describe.each<Method>(['online', 'paper'])('產生 PDF 之後、建立簽署任�
     ['收款帳號', { fields: PAYMENT }],
   ])('改了%s：不建立任務，請使用者重新送簽，之後能再送一次', async (_, change) => {
     const id = await readyDraft(method);
-    renderer.afterRender = async () => {
+    afterRenderHook.run = async () => {
       const saved = await PUT(req('PUT', change), ctx(id));
       expect(saved.status, await saved.clone().text()).toBe(200);
     };
@@ -259,7 +243,7 @@ describe.each<Method>(['online', 'paper'])('產生 PDF 之後、建立簽署任�
 
   it('草稿被刪除：不建立任務', async () => {
     const id = await readyDraft(method);
-    renderer.afterRender = async () => void (await removeContract(req('DELETE'), ctx(id)));
+    afterRenderHook.run = async () => void (await removeContract(req('DELETE'), ctx(id)));
     expect((await send(req('POST'), ctx(id))).status).toBe(404);
     expect(provider.created).toEqual([]);
   });
