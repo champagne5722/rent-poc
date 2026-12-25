@@ -106,21 +106,24 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     return { open, opened };
   }
 
-  /** 草稿有全部印進契約的資料：欄位、收款帳號、委託標的清單與案件的簽章席位。委託管理契約才印委託標的清單。 */
-  async function newDraft(inCase?: string): Promise<string> {
+  type Kind = 'lease' | 'management';
+  /** 草稿有這種契約會印的全部資料。收款帳號只印在租賃契約，委託標的清單只印在委託管理契約。 */
+  async function newDraft(kind: Kind = 'lease', inCase?: string): Promise<string> {
     const id = newUlid();
-    const caseId = inCase ?? (await env.createCaseOf(org, 'management'));
-    await run((tx) => tx.query('INSERT INTO org.contracts (id, org_id, case_id, contract_type, fields) VALUES ($1, $2, $3, $4, $5::jsonb)', [id, org, caseId, 'management', JSON.stringify(FIELDS)]));
+    const caseId = inCase ?? (await env.createCaseOf(org, kind));
+    await run((tx) => tx.query('INSERT INTO org.contracts (id, org_id, case_id, contract_type, fields) VALUES ($1, $2, $3, $4, $5::jsonb)', [id, org, caseId, kind, JSON.stringify(FIELDS)]));
     await run((tx) => tx.query('INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, $4)', [newUlid(), org, id, '123-456-7890']));
     await run((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'practitioner', 'test.practitioner', 'e', 'm')`, [newUlid(), org, caseId, party]));
-    // 清單的租賃單位要有整套登記資料。這裡只測鎖，所以由管理者關掉外鍵檢查，直接放一列
-    await dbh.owner.query('BEGIN');
-    await dbh.owner.query('SET LOCAL session_replication_role = replica');
-    await dbh.owner.query(
-      `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id) VALUES ($1, $2, $3, 0, $4, '物件', '地址', '["listing"]'::jsonb, $5)`,
-      [newUlid(), org, id, newUlid(), newUlid()],
-    );
-    await dbh.owner.query('COMMIT');
+    if (kind === 'management') {
+      // 清單的租賃單位要有整套登記資料。這裡只測鎖，所以由管理者關掉外鍵檢查，直接放一列
+      await dbh.owner.query('BEGIN');
+      await dbh.owner.query('SET LOCAL session_replication_role = replica');
+      await dbh.owner.query(
+        `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id) VALUES ($1, $2, $3, 0, $4, '物件', '地址', '["listing"]'::jsonb, $5)`,
+        [newUlid(), org, id, newUlid(), newUlid()],
+      );
+      await dbh.owner.query('COMMIT');
+    }
     await run((tx) => setReviewDelivery(tx, id, '2026-01-01'));
     return id;
   }
@@ -170,12 +173,12 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     return rows[0];
   };
   const changeRent = (tx: OrgTx, id: string) => tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{rent}', '88000') WHERE id = $1`, [id]);
-  const CHANGES: [string, (tx: OrgTx, id: string) => Promise<unknown>][] = [
+  const CHANGES: [string, (tx: OrgTx, id: string) => Promise<unknown>, Kind?][] = [
     ['契約欄位', changeRent],
     ['簽名框', (tx, id) => tx.query(`UPDATE org.contracts SET signature_fields = '[{"id":"moved"}]'::jsonb WHERE id = $1`, [id])],
     ['收款帳號', (tx, id) => tx.query(`UPDATE org.contract_payee_accounts SET account_number = '999-999' WHERE contract_id = $1`, [id])],
     ['刪除收款帳號', (tx, id) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id])],
-    ['刪除委託標的', (tx, id) => tx.query('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [id])],
+    ['刪除委託標的', (tx, id) => tx.query('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [id]), 'management'],
     ['簽章席位', (tx, id) => tx.query(`DELETE FROM org.case_members WHERE slot IS NOT NULL AND case_id = (SELECT case_id FROM org.contracts WHERE id = $1)`, [id])],
   ];
   const DELETE_DRAFT: (typeof CHANGES)[number] = ['刪除草稿', (tx, id) => tx.query('DELETE FROM org.contracts WHERE id = $1', [id])];
@@ -200,8 +203,8 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     expect(await stateOf(id)).toEqual({ status: 'awaiting_tenant', rent: 20000, outbox: 'done' });
   });
 
-  it.each(CHANGES)('改%s的交易先寫、還沒提交，送簽才開始：送簽等它提交，看到改動，不建立任務', async (label, change) => {
-    const id = await newDraft();
+  it.each(CHANGES)('改%s的交易先寫、還沒提交，送簽才開始：送簽等它提交，看到改動，不建立任務', async (label, change, kind) => {
+    const id = await newDraft(kind);
     const written = signal();
     const commit = signal();
     const edit = run(async (tx) => {
@@ -247,10 +250,10 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
   });
 
   it.each([
-    ...[...CHANGES, DELETE_DRAFT].map(([label, change]) => [label, '第一個', change] as const),
-    ...[...CHANGES, DELETE_DRAFT].map(([label, change]) => [label, '第二個', change] as const),
-  ])('改%s，在送簽的%s交易持有鎖的時候開始：等到它提交，然後被擋下，簽的和留存的相同', async (_, which, change) => {
-    const id = await newDraft();
+    ...[...CHANGES, DELETE_DRAFT].map(([label, change, kind]) => [label, '第一個', change, kind] as const),
+    ...[...CHANGES, DELETE_DRAFT].map(([label, change, kind]) => [label, '第二個', change, kind] as const),
+  ])('改%s，在送簽的%s交易持有鎖的時候開始：等到它提交，然後被擋下，簽的和留存的相同', async (_, which, change, kind) => {
+    const id = await newDraft(kind);
     const before = await printedOf(id);
     // 在送簽的交易之外等訊號再開始：withTx 不得巢狀
     const locked = signal();
@@ -279,7 +282,7 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
 
   it('委託人從自己的組織寫（withCaseMemberTx）：看得到業者組織的 outbox，建立任務的期間被擋下', async () => {
     const caseId = await env.createCaseOf(org, 'management');
-    const id = await newDraft(caseId);
+    const id = await newDraft('management', caseId);
     const mandator = await env.createParty();
     await run((tx) => tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'mandator')`, [newUlid(), org, caseId, mandator]));
     const write = () =>
