@@ -1,5 +1,6 @@
 // 轉租契約書 PDF 測試的欄位（#1318）。只給測試引用（檔名 .fixture.ts）。示範值，不含真實個資。
 
+import { FILLED_SUBLEASE_CONDITION_ANNEX } from './master-lease-annex/filled.fixture';
 import type { SubleaseContractFields } from './types';
 
 /** 範本 v3 的轉租合約：附平台自訂的現況確認附件。v4 的對照組。 */
@@ -26,4 +27,12 @@ export const SUBLEASE_FIELDS_V3: SubleaseContractFields = {
   templateId: 'sublease-agreement',
   templateVersion: 3,
   clauses: [],
+};
+
+/** 範本 v4 的轉租合約：附件一照轉租公告（#1318），第十一條用一段文字寫修繕範圍。v5 的對照組。 */
+export const SUBLEASE_FIELDS_V4: SubleaseContractFields = {
+  ...SUBLEASE_FIELDS_V3,
+  templateVersion: 4,
+  conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX,
+  terms: { ...SUBLEASE_FIELDS_V3.terms, repairScopeNote: '熱水器、流理台' },
 };
