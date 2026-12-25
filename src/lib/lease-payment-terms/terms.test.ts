@@ -105,8 +105,9 @@ describe('存草稿的形狀檢查', () => {
     ['金額有小數', { notarizationFee: 1.5 }, `${L.notarizationFee}必須是 0 以上的整數`],
     ['說明太長', { waterFeeOtherNote: '字'.repeat(201) }, `${L.waterFeeOtherNote}最多 200 字`],
     ['其他費用太長', { otherFeesNote: '字'.repeat(501) }, `${L.otherFeesNote}最多 500 字`],
-    ['帳號有英文字', { transferAccount: '12AB5678' }, `${L.transferAccount}只能有數字與「-」，數字 4 到 20 碼`],
-    ['帳號太短', { transferAccount: '123' }, `${L.transferAccount}只能有數字與「-」，數字 4 到 20 碼`],
+    ['帳號有英文字', { transferAccount: '12AB5678' }, `${L.transferAccount}只能有數字與「-」，數字 4 到 20 碼，含「-」最多 30 個字元`],
+    ['帳號太短', { transferAccount: '123' }, `${L.transferAccount}只能有數字與「-」，數字 4 到 20 碼，含「-」最多 30 個字元`],
+    ['帳號含「-」超過 30 個字元', { transferAccount: `${'1'.repeat(9)}${'-1'.repeat(11)}` }, `${L.transferAccount}只能有數字與「-」，數字 4 到 20 碼，含「-」最多 30 個字元`],
     ['不認得的欄位', { constructor: 'x' }, '租金支付、費用與稅費有不認得的欄位'],
   ])('%s', (_name, value, error) => {
     expect(paymentTermsInputError(value, LEASE_PAYMENT_PROFILE)).toBe(error);

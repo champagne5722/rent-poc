@@ -6,10 +6,13 @@ import { usesLeaseNotice } from '../contract-clauses';
 import { contractEquipmentAnnex } from '../equipment';
 import { tenantRepairAnnexIssues } from '../lease-notice/repair-annex';
 import { leaseNoticeTermIssues } from '../lease-notice/terms';
+import { partyContactIssues } from '../lease-party-contact/terms';
+import { premisesIssues } from '../lease-premises/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
 import { LEASE_PAYMENT_PROFILE, paymentTermIssues } from '../lease-payment-terms/terms';
 import { conditionAnnexIssues } from '../master-lease-annex';
 import { documentNameOf, partyLabels } from '../labels';
+import { anchorKeyText } from '../properties/anchor-display';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES, currentTemplate } from '../template-registry';
 import type { ContractPartyRole, ContractTemplate, LeaseContractFields, LeaseTermsFields, OptionalClause } from '../types';
@@ -53,7 +56,8 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
  *   押金不得逾二個月之租金總額，是租賃住宅市場發展及管理條例第 7 條第 1 項的明文規定，所以不照 ADR-0005 保留舊版的檢查。
  *   租期少於三十日的契約，依同條例第 4 條不適用該條例。法律沒有明文禁止簽這種契約，是平台的選擇：住宅租賃契約書不拿來簽這種契約，所以一起擋。
  * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。順序照公告的點次：
- *   第四、六、七點的租金支付、費用與稅費（#1336），再接第十點以後的雙方約定事項（#1335）。
+ *   第二點的租賃標的（#1337），第四、六、七點的租金支付、費用與稅費（#1336），第十點以後的雙方約定事項（#1335），第二十三點的當事人地址與電話（#1337）。
+ *   第二十點的通知沒有自己的欄位：郵寄用第二十三點的通訊地址，電子郵件與簡訊用契約上本來就有的 Email 與聯絡電話（#1337）。
  * - 附件一與附件三（#1338）也只有範本 v7 起才檢查：附件一沒填完的項目，附件三的修繕聯絡方式與已列的項目。附件三沒有任何一列不算缺漏。
  */
 function leaseNoticeMissing(fields: LeaseContractFields): string[] {
@@ -64,8 +68,10 @@ function leaseNoticeMissing(fields: LeaseContractFields): string[] {
   );
   return [
     ...noticeLimitIssues(fields),
+    ...premisesIssues(fields),
     ...payment,
     ...leaseNoticeTermIssues(fields.leaseTerms),
+    ...partyContactIssues(fields),
     ...conditionAnnexIssues(fields.conditionAnnex, 'lease'),
     ...tenantRepairAnnexIssues(fields.tenantRepairAnnex, contractEquipmentAnnex(fields)),
   ];
@@ -146,6 +152,8 @@ export function initialLeaseFields({ property, equipmentAnnex, routing }: Initia
     propertyAddress: property.address,
     propertyType: property.type,
     propertySize: property.size,
+    // 專有部分建號從物件的建號資料帶入（#1337）；舊物件沒有建號資料時沒有這個鍵，送簽前列為缺漏，草稿上得手填
+    ...(anchorKeyText(property.anchor) ? { propertyBuildingNo: anchorKeyText(property.anchor) as string } : {}),
     // 設備附件（ADR-0008）：由租賃單位裡的動產帶入，修繕責任預設出租人，之後逐約調整
     equipmentAnnex: equipmentAnnex ?? [],
     rent: property.default_rent,

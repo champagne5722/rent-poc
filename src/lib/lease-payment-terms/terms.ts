@@ -221,7 +221,7 @@ const SERVER_KEYS = ['transferAccountMasked', 'transferAccountRevision'] as cons
 const has = <K extends string>(list: readonly K[], key: string): key is K => (list as readonly string[]).includes(key);
 
 /** 帳號的格式說明，也是格式不對時的錯誤文字。 */
-export const ACCOUNT_FORMAT_ERROR = `${PAYMENT_TERM_LABELS.transferAccount}只能有數字與「-」，數字 4 到 20 碼`;
+export const ACCOUNT_FORMAT_ERROR = `${PAYMENT_TERM_LABELS.transferAccount}只能有數字與「-」，數字 4 到 20 碼，含「-」最多 ${ACCOUNT_MAX_LENGTH} 個字元`;
 
 /**
  * 存草稿（PUT /api/contracts/[id]）時 `paymentTerms` 的形狀檢查。只看形狀、選項與長度，選沒選完由送簽前的檢查擋。

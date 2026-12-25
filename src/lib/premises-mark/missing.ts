@@ -7,7 +7,7 @@ import type { MissingPremisesItem, PremisesMark, PremisesMarkItem } from './type
 // - 段與地號必填。小段得留空：有的段沒有小段（#1478 留言，主控 2026-12-25）。
 // - 專有部分面積共計必填。
 // - 主建物至少一層，用途必填。
-// - 車位有無必須選。選有車位時，汽車與機車個數不得都是 0。
+// - 車位有無必須選。選有車位時，汽車與機車個數兩種都要填，沒有的填 0，而且不得都是 0。
 //   有汽車位時，地上或地下、樓層、平面或機械、編號都必填。有機車位時，樓層與編號必填。
 // - 無門牌時，房屋稅籍編號必填。
 // - 附屬建物與共有部分得不填。
@@ -21,7 +21,7 @@ export const PREMISES_MARK_ITEM_LABELS: Readonly<Record<PremisesMarkItem, string
   mainFloors: '主建物各層面積',
   mainUse: '主建物用途',
   hasParking: '車位',
-  parkingSpaces: '汽車停車位、機車停車位',
+  parkingSpaces: '車位個數',
   carParking: '汽車停車位的位置',
   motorcycleParking: '機車停車位的位置',
 };
@@ -42,7 +42,8 @@ export function missingPremisesItems(mark: PremisesMark | null): MissingPremises
   if (m.hasParking === true) {
     const cars = m.carSpaces ?? 0;
     const motorcycles = m.motorcycleSpaces ?? 0;
-    if (cars === 0 && motorcycles === 0) missing.push('parkingSpaces');
+    // 兩種個數都要填，沒有的填 0；只填一種時契約不得把另一種印成 0 個（#1337）
+    if (m.carSpaces === undefined || m.motorcycleSpaces === undefined || (cars === 0 && motorcycles === 0)) missing.push('parkingSpaces');
     const car = m.carParking ?? {};
     if (cars > 0 && !(car.level && filled(car.floor) && car.kind && filled(car.spaceNo))) missing.push('carParking');
     const motorcycle = m.motorcycleParking ?? {};

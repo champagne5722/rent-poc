@@ -19,13 +19,16 @@ import { getContractCaseId, listCaseContracts } from './repository';
  * - 例外是改派執業人員（PUT /api/contracts/[id]/practitioners）：它也重新帶入平台的欄位（refreshPracticeFields）並存檔，但不帶入更正後的 email。
  *   草稿仍存更正前的，等下一次存檔、記錄交付日或送簽才換掉。
  * 要改回更正前的 email 時，在案件的成員更正回去。
+ * 更正 Email 不算換人（#1277 驗收條件）：住宅租賃契約的承租人聯絡資料（地址、電話、個人或公司）保留，不清掉（#1337）。
+ * 真的換成另一位承租人的路徑才清：草稿存檔時 Email 換成另一個（clearLesseeContactOnChange）與複製給不同的承租人（fieldsForCopy）。
  */
 export async function withCorrectedTenantEmail<C extends Contract>(tx: OrgTx, contract: C): Promise<C> {
   if (contract.status !== 'draft' || !isLeaseFamilyContract(contract)) return contract;
   const caseId = await getContractCaseId(tx, contract.id);
   if (caseId === null) return contract;
   const email = await currentTenantEmail(tx, caseId, contract.fields.tenantEmail);
-  return email !== contract.fields.tenantEmail ? { ...contract, fields: { ...contract.fields, tenantEmail: email } } : contract;
+  if (email === contract.fields.tenantEmail) return contract;
+  return { ...contract, fields: { ...contract.fields, tenantEmail: email } };
 }
 
 /**
@@ -53,7 +56,7 @@ async function currentTenantEmail(tx: OrgTx, caseId: string, tenantEmail: string
 
 /**
  * 複製出來的新草稿的欄位：乙方是案件現在的承租人。
- * - 來源的乙方就是現在的承租人：原樣沿用；更正過 email 時，只換成更正後的 email。
+ * - 來源的乙方就是現在的承租人：原樣沿用；更正過 email 時，換成更正後的 email，承租人的聯絡資料保留（更正不算換人，#1337，同 withCorrectedTenantEmail）。
  * - 來源是前一位承租人的合約（換人之後複製更早的一份）：姓名與 email 換成現在的承租人，前一位的聯絡資料不帶，新的承租人才不會看到。
  *   姓名取自案件的合約（tenantNameOnContracts），不取帳號的顯示名稱：對方自己登入過平台時，那是 email 的前半段。
  * - 案件現在沒有承租人，或不是租賃類的合約：原樣沿用。
@@ -63,7 +66,9 @@ export async function fieldsForCopy(tx: OrgTx, caseId: string | null, source: Co
   // 和更正 email 依序進行，才不會帶到更正前的 email。上鎖順序是合約、案件，在寫任何東西之前
   await lockCase(tx, caseId);
   const same = await findCurrentLessee(tx, caseId, source.fields.tenantEmail);
-  if (same) return same.corrected ? { ...source.fields, tenantEmail: same.email } : source.fields;
+  if (same) {
+    return same.corrected ? { ...source.fields, tenantEmail: same.email } : source.fields;
+  }
   const lessee = (await listActiveLessees(tx, caseId)).at(-1);
   if (!lessee) return source.fields;
   const party = { tenantName: await tenantNameOnContracts(tx, caseId, lessee.partyId), tenantEmail: lessee.email };

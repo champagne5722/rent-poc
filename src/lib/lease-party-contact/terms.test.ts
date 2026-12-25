@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest';
+import type { LeasePartyContact } from '../types';
+import { FILLED_LESSEE_CONTACT, FILLED_LESSOR_CONTACT } from './fixtures';
+import {
+  LEASE_PARTY_CONTACT_PROFILE,
+  PARTY_CONTACT_LABELS as L,
+  partyContactIssues,
+  partyContactInputError,
+  clearLesseeContactOnChange,
+  normalizePartyContact,
+  partyContactProfileOf,
+  withoutLesseeContact,
+} from './terms';
+
+// 當事人的地址與電話（公告第二十三點）：送簽前的缺漏與存草稿的形狀檢查（#1337）。
+
+describe('partyContactProfileOf：哪些合約類型收', () => {
+  it('只有住宅租賃收；包租與轉租等 #1317 接上', () => {
+    expect(partyContactProfileOf('lease')).toBe(LEASE_PARTY_CONTACT_PROFILE);
+    for (const type of ['master_lease', 'sublease', 'management', 'letting_mandate'] as const) expect(partyContactProfileOf(type)).toBeNull();
+  });
+});
+
+describe('送簽前的缺漏', () => {
+  const issues = (partyA: LeasePartyContact | undefined, partyB: LeasePartyContact | undefined) => partyContactIssues({ partyA, partyB });
+
+  it('全部填好沒有缺漏', () => {
+    expect(issues(FILLED_LESSOR_CONTACT, FILLED_LESSEE_CONTACT)).toEqual([]);
+  });
+
+  it('全部沒填：承租人在前、出租人在後（公告第二十三點（一）承租人、（二）出租人），每人三項', () => {
+    expect(issues(undefined, undefined)).toEqual([
+      L.lessee.registeredAddress.person,
+      L.lessee.mailingAddress,
+      L.lessee.phone,
+      L.lessor.registeredAddress.person,
+      L.lessor.mailingAddress,
+      L.lessor.phone,
+    ]);
+  });
+
+  it('公司：標籤換成營業登記地址，通訊地址與電話一樣要填（公司也要印通訊地址）', () => {
+    expect(issues({ kind: 'company' }, undefined)).toEqual([
+      L.lessee.registeredAddress.person,
+      L.lessee.mailingAddress,
+      L.lessee.phone,
+      L.lessor.registeredAddress.company,
+      L.lessor.mailingAddress,
+      L.lessor.phone,
+    ]);
+    expect(L.lessor.registeredAddress.company).toBe('出租人營業登記地址');
+    expect(L.lessee.registeredAddress.person).toBe('承租人戶籍地址');
+  });
+
+  it('只有空白算沒填；通訊地址和戶籍地址相同時兩格都要有值（同戶籍地址是畫面的輔助，後端只認實際地址）', () => {
+    expect(issues({ ...FILLED_LESSOR_CONTACT, mailingAddress: '  ' }, FILLED_LESSEE_CONTACT)).toEqual([L.lessor.mailingAddress]);
+  });
+});
+
+describe('存草稿的形狀檢查', () => {
+  it.each([
+    ['不是物件', [], '出租人的聯絡資料格式有誤'],
+    ['不認得的欄位', { hacked: 'x' }, '出租人的聯絡資料有不認得的欄位'],
+    ['個人或公司不認得', { kind: 'trust' }, '出租人的個人或公司選項有誤'],
+    ['戶籍地址太長', { registeredAddress: '字'.repeat(201) }, '出租人的戶籍地址最多 200 字'],
+    ['通訊地址不是文字', { mailingAddress: 5 }, '出租人的通訊地址必須是文字'],
+    ['電話格式', { phone: 'abc' }, '出租人的聯絡電話格式有誤'],
+    ['電話太短', { phone: '123' }, '出租人的聯絡電話格式有誤'],
+  ])('%s：回說明', (_name, value, error) => {
+    expect(partyContactInputError(value, 'party_a')).toBe(error);
+  });
+
+  it('承租人的說明用承租人的稱謂；公司的地址欄用營業登記地址', () => {
+    expect(partyContactInputError({ phone: 'abc' }, 'party_b')).toBe('承租人的聯絡電話格式有誤');
+    expect(partyContactInputError({ kind: 'company', registeredAddress: '字'.repeat(201) }, 'party_b')).toBe('承租人的營業登記地址最多 200 字');
+  });
+
+  it('沒有值、null、空物件、全部填好、欄位清成 null 都通過', () => {
+    for (const ok of [undefined, null, {}, FILLED_LESSOR_CONTACT, { phone: null, kind: null }, { phone: '' }]) expect(partyContactInputError(ok, 'party_a')).toBeNull();
+  });
+});
+
+describe('更換承租人時清掉承租人的聯絡資料', () => {
+  it('地址、電話、個人或公司都清掉；出租人的聯絡資料與其他欄位不動', () => {
+    const fields = { landlordName: '王大明', partyA: FILLED_LESSOR_CONTACT, partyB: FILLED_LESSEE_CONTACT };
+    const next = withoutLesseeContact(fields);
+    expect('partyB' in next).toBe(false);
+    expect(next.partyA).toBe(FILLED_LESSOR_CONTACT);
+    expect(next.landlordName).toBe('王大明');
+    expect(fields.partyB).toBe(FILLED_LESSEE_CONTACT);
+  });
+
+  it('沒有 partyB 的欄位原樣回傳', () => {
+    const fields = { partyA: FILLED_LESSOR_CONTACT };
+    expect(withoutLesseeContact(fields)).toBe(fields);
+  });
+});
+
+describe('草稿存檔時承租人換成另一個人', () => {
+  const stored = { tenantEmail: 'a@example.com', partyB: FILLED_LESSEE_CONTACT };
+
+  it('Email 換成另一個、聯絡資料原封不動：清掉；同時給了新的聯絡資料：用新的', () => {
+    expect('partyB' in clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...FILLED_LESSEE_CONTACT } })).toBe(false);
+    const fresh = { phone: '0987654321' };
+    expect(clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: fresh }).partyB).toBe(fresh);
+  });
+
+  it('Email 沒換（含大小寫與前後空白不同）、沒有舊的聯絡資料：原樣', () => {
+    const same = { tenantEmail: ' A@Example.com ', partyB: FILLED_LESSEE_CONTACT };
+    expect(clearLesseeContactOnChange(stored, same)).toBe(same);
+    const none = { tenantEmail: 'b@example.com' };
+    expect(clearLesseeContactOnChange({ tenantEmail: 'a@example.com' }, none)).toBe(none);
+  });
+});
+
+describe('換成另一位承租人時逐項比對（#1337 第 3、4 項）', () => {
+  const stored = { tenantEmail: 'a@example.com', partyB: { kind: 'company', ...FILLED_LESSEE_CONTACT } as LeasePartyContact };
+  const NEW_PHONE = '0987-654-321';
+
+  it('只改電話：和存著的相同的地址清掉，新填的電話留下，前一位的地址不印進新承租人的契約', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, phone: NEW_PHONE } });
+    expect(next.partyB).toEqual({ kind: 'company', phone: NEW_PHONE });
+  });
+
+  it('只改一個地址：另一個地址與電話清掉', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, mailingAddress: '新北市（示範）新店區測試路 9 號' } });
+    expect(next.partyB).toEqual({ kind: 'company', mailingAddress: '新北市（示範）新店區測試路 9 號' });
+  });
+
+  it('三項都沒有新填的：個人或公司的選擇也一起清掉', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB } });
+    expect('partyB' in next).toBe(false);
+  });
+
+  it('三項裡有新填的、個人或公司也改了：用請求的值', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, kind: 'person', phone: NEW_PHONE } });
+    expect(next.partyB).toEqual({ kind: 'person', phone: NEW_PHONE });
+  });
+
+  it('比較時前後空白不算不同', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, registeredAddress: ` ${stored.partyB.registeredAddress} `, phone: NEW_PHONE } });
+    expect(next.partyB).toEqual({ kind: 'company', phone: NEW_PHONE });
+  });
+
+  it('原本沒有 Email、後來才填：不算換人，已填的地址電話保留', () => {
+    const blank = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT };
+    const next = { tenantEmail: 'b@example.com', partyB: { ...FILLED_LESSEE_CONTACT } };
+    expect(clearLesseeContactOnChange(blank, next)).toBe(next);
+  });
+});
+
+describe('整理存檔的值', () => {
+  it('去掉 null 與空字串、前後空白；全部清空時回空物件', () => {
+    expect(normalizePartyContact({ kind: null, registeredAddress: ' 臺北市 ', mailingAddress: '', phone: undefined })).toEqual({ registeredAddress: '臺北市' });
+    expect(normalizePartyContact({ phone: '' })).toEqual({});
+  });
+});

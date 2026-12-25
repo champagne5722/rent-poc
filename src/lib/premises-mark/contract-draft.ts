@@ -9,6 +9,7 @@ import type { PremisesMark } from './types';
 // - 草稿的鍵是 `premises`，型別是 PremisesMark，值是物件當時的那一份，整份取代草稿原本的值。
 // - 物件還沒有登記標示時，草稿沒有 `premises` 鍵。
 // - 帶入之後與物件脫鉤：物件之後被修改，草稿不變；契約上改的值不寫回物件。
+// - 草稿的 premises 是空物件與沒有這個鍵視為同一件事（#1337）：物件的標示是空物件時草稿不帶鍵；存檔與重新帶入用 settlePremisesKey，不因為兩種寫法互換而改動合約內容。
 // - 這裡不看契約狀態：只對草稿呼叫，由呼叫端負責（重新帶入對草稿以外回 409）。
 
 /** 會帶入登記標示的契約類型。目前只有住宅租賃契約（屋主自租與租賃代管）。 */
@@ -26,5 +27,23 @@ export async function withPremisesMark<F extends object>(tx: OrgTx, contractType
   const view = await readPremisesMark(tx, rentalUnitId);
   if (!view) return null;
   const { premises: _previous, ...rest } = fields as F & { premises?: PremisesMark }; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return (view.mark ? { ...rest, premises: view.mark } : rest) as F;
+  return (isEmptyPremises(view.mark) ? rest : { ...rest, premises: view.mark }) as F;
+}
+
+/** 登記標示沒有任何一項有值：沒有鍵、null、空物件都算。 */
+export function isEmptyPremises(mark: PremisesMark | null | undefined): boolean {
+  return mark === undefined || mark === null || Object.values(mark).every((v) => v === undefined);
+}
+
+/**
+ * 存檔與重新帶入之後，整理草稿的 `premises` 鍵（#1337）：空物件與沒有鍵視為同一件事。
+ * 新的是空的：草稿原本就有空物件時保持原樣，其他情形不寫這個鍵。兩種寫法互換不算內容改動，審閱期的交付日不會被清空。
+ * 不改傳入的物件。
+ */
+export function settlePremisesKey<F extends object>(fields: F, stored: object): F {
+  const next = (fields as { premises?: PremisesMark | null }).premises;
+  if (!isEmptyPremises(next)) return fields;
+  const { premises: _empty, ...rest } = fields as F & { premises?: PremisesMark | null }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const was = (stored as { premises?: PremisesMark | null }).premises;
+  return (was !== undefined && was !== null && isEmptyPremises(was) ? { ...rest, premises: was } : rest) as F;
 }

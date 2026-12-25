@@ -13,8 +13,7 @@
 // 只有純函式與字串（不碰 fs / pdf-lib），client 端也能引用。
 
 import { RETIRED_FROM_V7, clauseSnapshots } from '../clause-library';
-import { rightsScopeText, type ContractClause } from '../contract-clauses';
-import { contractEquipmentAnnex } from '../equipment';
+import type { ContractClause } from '../contract-clauses';
 import { depositMonthsText } from '../lease-family-terms';
 import { items, numberClauses, paragraphs, type NoticeClause, type NoticePoint } from '../lease-family-clauses';
 import { partyLabels } from '../labels';
@@ -23,6 +22,7 @@ import type { SigningMethod } from '../signing-module/provider';
 import type { LeaseContractFields, LeaseNoticeTerms } from '../types';
 import { ELECTRONIC_EFFECT_PARAGRAPH } from './deviations';
 import { feeClause, rentPaymentClause, taxClause } from './payment-clauses';
+import { partiesClause, premisesClause } from './premises-clause';
 import {
   DEEMED_HANDOVER_PARAGRAPH,
   enforcementItems,
@@ -92,30 +92,6 @@ export interface LeaseNoticeOptions {
   signingMethod?: SigningMethod;
 }
 
-function propertyMark(f: LeaseContractFields): string {
-  const scope = f.rightsScope ? rightsScopeText(f.rightsScope) : BLANK;
-  const hasEquipment = contractEquipmentAnnex(f).length > 0;
-  return paragraphs(
-    '（一）租賃住宅標示：',
-    `1、門牌：${fill(f.propertyAddress)}（基地坐落${BLANK}段${BLANK}小段${BLANK}地號。）。無門牌者，其房屋稅籍編號：${BLANK}或其位置略圖。`,
-    `2、專有部分建號${BLANK}，權利範圍${scope}，面積共計${BLANK}平方公尺。`,
-    `（1）主建物面積：${BLANK}層${BLANK}平方公尺，${BLANK}層${BLANK}平方公尺，${BLANK}層${BLANK}平方公尺共計${BLANK}平方公尺，用途${BLANK}。`,
-    `（2）附屬建物用途${BLANK}，面積${BLANK}平方公尺。`,
-    `3、共有部分建號${BLANK}，權利範圍${BLANK}，持分面積${BLANK}平方公尺。`,
-    `4、車位：□有（汽車停車位${BLANK}個、機車停車位${BLANK}個）□無。`,
-    `5、□有□無設定他項權利，若有，權利種類：${BLANK}。`,
-    '6、□有□無查封登記。',
-    '（二）租賃範圍：',
-    `1、租賃住宅□全部□部分：第${BLANK}層□房間${BLANK}間□第${BLANK}室，面積${BLANK}平方公尺（如「租賃住宅位置格局示意圖」標註之租賃範圍）。`,
-    '2、車位（如無則免填）：',
-    `（1）汽車停車位種類及編號：地上（下）第${BLANK}層□平面式停車位□機械式停車位，編號第${BLANK}號車位${BLANK}個。（如無則免填）`,
-    `（2）機車停車位：地上（下）第${BLANK}層編號第${BLANK}號或其位置示意圖。`,
-    `（3）使用時間：□全日□日間□夜間□其他${BLANK}。`,
-    `3、租賃附屬設備：${box(hasEquipment)}有${box(!hasEquipment)}無附屬設備，若有，詳如附件一租賃標的現況確認書。`,
-    `4、其他：${BLANK}。`,
-  );
-}
-
 function noticeEmailText(f: LeaseContractFields): string {
   return `${LESSOR} ${fill(f.landlordEmail)}、${LESSEE} ${fill(f.tenantEmail)}`;
 }
@@ -139,7 +115,7 @@ function specs(f: LeaseContractFields, options: LeaseNoticeOptions): { title: st
     // 1
     `住宅租賃契約（以下簡稱本契約）於民國${rocDate(options.reviewDeliveredOn)}經${LESSEE}攜回審閱（契約審閱期間至少三日）。`,
     // 2
-    propertyMark(f),
+    premisesClause(f),
     // 3
     `租賃期間自民國${rocDate(f.startDate)}起至民國${rocDate(f.endDate)}止。（租賃期間至少三十日以上）`,
     // 4
@@ -259,13 +235,7 @@ function specs(f: LeaseContractFields, options: LeaseNoticeOptions): { title: st
     // 22
     paragraphs(method === 'paper' ? '本契約自簽約日起生效，租賃雙方各執一份契約正本。' : ELECTRONIC_EFFECT_PARAGRAPH, '本契約廣告及相關附件視為本契約之一部分。'),
     // 23
-    paragraphs(
-      '本契約應記載當事人及其基本資料：',
-      items([
-        `${LESSEE}之姓名（名稱）、統一編號（身分證明文件編號）、戶籍地址（營業登記地址）、通訊地址、聯絡電話。`,
-        `${LESSOR}之姓名（名稱）、統一編號（身分證明文件編號）、戶籍地址（營業登記地址）、通訊地址、聯絡電話。`,
-      ]),
-    ),
+    partiesClause(f, TITLES, method),
   ];
   return LEASE_RECORDED_POINTS.map((p, i) => ({ title: p.title, body: bodies[i] }));
 }
