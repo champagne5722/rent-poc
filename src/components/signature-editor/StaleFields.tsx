@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/
 import { Button } from '@/components/reui/official/ui/button';
 import { signerRoleTitle, type ContractType } from '@/lib/labels';
 import type { StaleSignatureField } from '@/lib/signature-fields-check';
-import { RemovalNotice, useRemovalNotice } from './RemovalNotice';
+import { ResultNotice, useRemovalNotice } from './ResultNotice';
 
 // 不會被接受的簽名框（#1536）：落在不存在的頁上（預覽上看不到），或簽署人不是這份合約的席位。
 // 哪些框算，由規則層的 staleSignatureFields 判斷，和送簽前檢查同一份。只列出，使用者按下才刪。
@@ -20,7 +20,7 @@ export default function StaleFields({ stale, contractType, onRemove }: { stale: 
   };
   return (
     <>
-      <RemovalNotice noticeRef={noticeRef} notice={notice} />
+      <ResultNotice noticeRef={noticeRef} notice={notice} />
       {stale.length > 0 && (
         <Alert variant="destructive" role="group" aria-labelledby={titleId}>
           <AlertTitle id={titleId}>{stale.length} 個簽名框要刪除才能送簽</AlertTitle>

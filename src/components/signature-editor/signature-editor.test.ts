@@ -95,6 +95,16 @@ describe('每位簽署人的簽名框數', () => {
   });
 });
 
+describe('簽署人清單的列間分隔線', () => {
+  it('用每一列自己的上邊框（第一列除外）；divide- 會被邊框重設蓋掉，不用', () => {
+    const html = renderToStaticMarkup(createElement(SeatSummary, { seats: SEATS, fields: [], pages: null }));
+    expect(html).not.toContain('divide-');
+    const rows = html.match(/<li class="[^"]*"/g) ?? [];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toMatch(/\bborder-t\b.*\bfirst:border-t-0\b/);
+  });
+});
+
 describe('放簽名框', () => {
   it('每一頁都能替每位簽署人新增；新的框帶席位，落在那一頁內', () => {
     render();
@@ -196,6 +206,15 @@ describe('讀取 PDF', () => {
     pressReload();
     expect(reload).toHaveBeenCalledTimes(1);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('只有可以編輯時才說簽名框都還在；唯讀與只看預覽不寫', () => {
+    pdf.state = failedRead();
+    expect(render().text).toContain('簽名框都還在');
+    expect(render({ readOnly: true }).text).not.toContain('簽名框');
+    expect(render({ method: null }).text).not.toContain('簽名框');
+    expect(render({ method: 'paper' }).text).not.toContain('簽名框');
+    expect(render({ readOnly: true }).text).toContain('重新讀取');
   });
 
   it('重新讀取中：說明留著，按鈕改寫重新讀取中並且不再觸發', () => {

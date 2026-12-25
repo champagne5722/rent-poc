@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
 import { Spinner } from '@/components/reui/official/ui/spinner';
@@ -10,6 +10,8 @@ import type { PdfPageMap } from '@/lib/pdf-layout';
 import { canPlaceSignatureFields, staleSignatureFields } from '@/lib/signature-fields-check';
 import type { SeatView } from '@/lib/signature-routing';
 import type { SignatureField } from '@/lib/types';
+import { reloadResultShown } from './pdf-reload';
+import { ResultNotice } from './ResultNotice';
 import EditorPages, { type ChangeFields } from './EditorPages';
 import StaleFields from './StaleFields';
 import { usePdfPages } from './use-pdf-pages';
@@ -40,9 +42,9 @@ export interface SignatureEditorProps {
 }
 
 // 讀取中仍留在畫面上（只改文字、不重複觸發），按鈕才不會在按下的瞬間消失而丟掉鍵盤焦點。
-function ReloadButton({ reloading, onReload }: { reloading: boolean; onReload: () => void }) {
+function ReloadButton({ reloading, onReload }: { reloading: boolean; onReload: (focusWasHere: boolean) => void }) {
   return (
-    <Button type="button" size="sm" variant="outline" aria-disabled={reloading} onClick={() => !reloading && onReload()}>
+    <Button type="button" size="sm" variant="outline" aria-disabled={reloading} onClick={(e) => !reloading && onReload(typeof document !== 'undefined' && document.activeElement === e.currentTarget)}>
       {reloading ? '重新讀取中…' : '重新讀取'}
     </Button>
   );
@@ -50,6 +52,17 @@ function ReloadButton({ reloading, onReload }: { reloading: boolean; onReload: (
 
 export default function SignatureEditor({ source, fields, seats, contractType, method, readOnly, onChange, onPageMap }: SignatureEditorProps) {
   const { pages, pageMap, current, error, reload, reloading } = usePdfPages(source, onPageMap);
+  // 焦點原本在「重新讀取」上才在讀完後把焦點移到結果；焦點在別處時不搶（#1566）
+  const [announce, setAnnounce] = useState(false);
+  const reloadNoticeRef = useRef<HTMLParagraphElement>(null);
+  const reloaded = reloadResultShown({ announce, error, reloading, current });
+  useEffect(() => {
+    if (reloaded) reloadNoticeRef.current?.focus();
+  }, [reloaded]);
+  const reloadFrom = (focusWasHere: boolean) => {
+    setAnnounce(focusWasHere);
+    reload();
+  };
   // 還沒重新渲染就連續改兩次時，第二次接著第一次的結果
   const latest = useRef(fields);
   useEffect(() => {
@@ -65,12 +78,13 @@ export default function SignatureEditor({ source, fields, seats, contractType, m
 
   return (
     <div className="flex flex-col gap-3">
+      <ResultNotice noticeRef={reloadNoticeRef} notice={reloaded ? '合約已重新讀取' : ''} />
       {editable && <StaleFields stale={stale} contractType={contractType} onRemove={(id) => change((all) => all.filter((f) => f.id !== id))} />}
       {pages ? (
         <>
           <div className="flex min-h-6 flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-busy={!current && (!error || reloading)}>
             <p>{error && !reloading ? '預覽沒有更新，畫面上是上一次讀到的合約。' : current ? ' ' : '預覽更新中…'}</p>
-            {error && <ReloadButton reloading={reloading} onReload={reload} />}
+            {error && <ReloadButton reloading={reloading} onReload={reloadFrom} />}
           </div>
           <EditorPages pages={pages} pageMap={pageMap} fields={readOnly || method !== null ? fields : []} seats={seats} editable={editable} change={change} />
         </>
@@ -78,8 +92,8 @@ export default function SignatureEditor({ source, fields, seats, contractType, m
         <Alert variant="destructive">
           <AlertTitle>合約預覽讀不到</AlertTitle>
           <AlertDescription>
-            <p>網路可能暫時不通，或合約還沒準備好。你放好的簽名框都還在，按「重新讀取」再試一次。</p>
-            <ReloadButton reloading={reloading} onReload={reload} />
+            <p>網路可能暫時不通，或合約還沒準備好。{editable && '你放好的簽名框都還在。'}按「重新讀取」再試一次。</p>
+            <ReloadButton reloading={reloading} onReload={reloadFrom} />
           </AlertDescription>
         </Alert>
       ) : (

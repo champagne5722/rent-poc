@@ -1084,7 +1084,50 @@ test('簽名框編輯器：讀取失敗後按重新讀取，仍失敗就維持�
   await expect(failure).toHaveCount(0);
   await expect(signatureBox('出租人')).toBeVisible();
   await expect(seatRow('出租人')).toContainText('1 個簽名框');
+  // 按鈕不見了，焦點移到結果文字，不是回到頁首
+  await expect(page.getByText('合約已重新讀取', { exact: true })).toBeFocused();
   expectNoWrites();
+});
+
+test('簽名框編輯器：讀取失敗時焦點在重新讀取上才移焦點；焦點已在別處就不搶', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sample = await page.request.get('/api/settings/design-system/sample-contract');
+  const body = await sample.body();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let held = false;
+  let working = false;
+  await page.route('**/sample-contract/missing', async (route) => {
+    if (!working) return route.fulfill({ status: 404, body: 'Not Found' });
+    held = true;
+    await gate;
+    return route.fulfill({ status: 200, contentType: 'application/pdf', body });
+  });
+  await openSignature('error');
+  const failure = page.getByRole('alert').filter({ hasText: '合約預覽讀不到' });
+  working = true;
+  await failure.getByRole('button', { name: '重新讀取', exact: true }).click();
+  await expect.poll(() => held).toBe(true);
+  // 讀取中：說明與按鈕還在，按鈕仍有焦點；使用者把焦點移去別處
+  await expect(failure.getByRole('button', { name: '重新讀取中…', exact: true })).toBeFocused();
+  const elsewhere = page.getByRole('radio', { name: '沒有簽名框', exact: true });
+  await elsewhere.focus();
+  release();
+  await expect(contractPage(1)).toBeVisible({ timeout: 60_000 });
+  await expect(elsewhere).toBeFocused();
+  await expect(page.getByText('合約已重新讀取')).toHaveCount(0);
+  expectNoWrites();
+});
+
+test('簽名框編輯器：簽署人清單的每一列之間有 1px 分隔線，顏色和上下緣相同', async () => {
+  await openSignature();
+  const lines = await page.evaluate(() => {
+    const list = document.querySelector('ul[aria-label="每位簽署人的簽名框"]')!;
+    const rows = Array.from(list.children).map((row) => getComputedStyle(row));
+    const own = getComputedStyle(list);
+    return { top: own.borderTopWidth, bottom: own.borderBottomWidth, edge: own.borderTopColor, first: rows[0].borderTopWidth, second: rows[1].borderTopWidth, secondColor: rows[1].borderTopColor };
+  });
+  expect(lines).toEqual({ top: '1px', bottom: '1px', edge: lines.edge, first: '0px', second: '1px', secondColor: lines.edge });
 });
 
 test('簽名框編輯器：用鍵盤刪除合約頁面上的簽名框，焦點留在同一頁並讀出結果', async () => {
