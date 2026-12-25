@@ -9,6 +9,8 @@ import {
   clearLesseeContactOnChange,
   normalizePartyContact,
   partyContactProfileOf,
+  settleLesseeContact,
+  type LesseeContactFields,
   withoutLesseeContact,
 } from './terms';
 
@@ -146,6 +148,78 @@ describe('換成另一位承租人時逐項比對（#1337 第 3、4 項）', () 
     const blank = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT };
     const next = { tenantEmail: 'b@example.com', partyB: { ...FILLED_LESSEE_CONTACT } };
     expect(clearLesseeContactOnChange(blank, next)).toBe(next);
+  });
+});
+
+describe('Email 變空白不算換人，記下原本的 Email（#1337 第二段 B1）', () => {
+  const A = 'a@example.com';
+  const stored: LesseeContactFields = { tenantEmail: A, partyB: FILLED_LESSEE_CONTACT };
+
+  it('A 存成空白：資料留著，記下原本的 Email', () => {
+    const { fields, cleared } = settleLesseeContact(stored, { tenantEmail: '', partyB: { ...FILLED_LESSEE_CONTACT } });
+    expect(fields).toEqual({ tenantEmail: '', partyB: FILLED_LESSEE_CONTACT, partyBEmail: A });
+    expect(cleared).toBe(false);
+  });
+
+  it('空白期間再存一次（Email 仍空白）：記著的 Email 不變，請求帶的 partyBEmail 丟掉', () => {
+    const blank: LesseeContactFields = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT, partyBEmail: A };
+    const { fields } = settleLesseeContact(blank, { tenantEmail: '', partyB: { ...FILLED_LESSEE_CONTACT }, partyBEmail: 'forged@example.com' });
+    expect(fields.partyBEmail).toBe(A);
+  });
+
+  it('空白之後改回 A（含大小寫與空白不同）：資料保留，拿掉記著的 Email', () => {
+    const blank: LesseeContactFields = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT, partyBEmail: A };
+    const { fields, cleared } = settleLesseeContact(blank, { tenantEmail: ` ${A.toUpperCase()} `, partyB: { ...FILLED_LESSEE_CONTACT }, partyBEmail: A });
+    expect(fields.partyB).toEqual(FILLED_LESSEE_CONTACT);
+    expect('partyBEmail' in fields).toBe(false);
+    expect(cleared).toBe(false);
+  });
+
+  it('空白之後填另一位 C：照換人的規則逐項清（只改電話時地址清掉），拿掉記著的 Email，回報清過', () => {
+    const blank: LesseeContactFields = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT, partyBEmail: A };
+    const { fields, cleared } = settleLesseeContact(blank, { tenantEmail: 'c@example.com', partyB: { ...FILLED_LESSEE_CONTACT, phone: '0987654321' } });
+    expect(fields.partyB).toEqual({ phone: '0987654321' });
+    expect('partyBEmail' in fields).toBe(false);
+    expect(cleared).toBe(true);
+  });
+
+  it('空白之後填 C、資料原封不動：整個 partyB 拿掉，回報清過', () => {
+    const blank: LesseeContactFields = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT, partyBEmail: A };
+    const { fields, cleared } = settleLesseeContact(blank, { tenantEmail: 'c@example.com', partyB: { ...FILLED_LESSEE_CONTACT } });
+    expect('partyB' in fields).toBe(false);
+    expect(cleared).toBe(true);
+  });
+
+  it('從來沒有 Email 的草稿第一次填：不算換人，資料保留', () => {
+    const none: LesseeContactFields = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT };
+    const next: LesseeContactFields = { tenantEmail: 'c@example.com', partyB: { ...FILLED_LESSEE_CONTACT } };
+    const { fields, cleared } = settleLesseeContact(none, next);
+    expect(fields).toBe(next);
+    expect(cleared).toBe(false);
+  });
+
+  it('既有的舊草稿存檔、內容沒變：回傳原物件，不多記任何鍵', () => {
+    const next: LesseeContactFields = { tenantEmail: '', partyB: { ...FILLED_LESSEE_CONTACT } };
+    expect(settleLesseeContact({ tenantEmail: '', partyB: FILLED_LESSEE_CONTACT }, next).fields).toBe(next);
+    const same: LesseeContactFields = { tenantEmail: A, partyB: { ...FILLED_LESSEE_CONTACT } };
+    expect(settleLesseeContact(stored, same).fields).toBe(same);
+  });
+
+  it('沒有聯絡資料可護：Email 存成空白時不記 Email；空白期間資料被清掉後也拿掉記著的 Email', () => {
+    expect('partyBEmail' in settleLesseeContact({ tenantEmail: A }, { tenantEmail: '' }).fields).toBe(false);
+    const blank: LesseeContactFields = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT, partyBEmail: A };
+    expect('partyBEmail' in settleLesseeContact(blank, { tenantEmail: '' }).fields).toBe(false);
+  });
+
+  it('換成另一位（A 直接改 C）：回報清過；資料請求自己都換成新填的就沒有清', () => {
+    expect(settleLesseeContact(stored, { tenantEmail: 'c@example.com', partyB: { ...FILLED_LESSEE_CONTACT } }).cleared).toBe(true);
+    const fresh = { registeredAddress: '新的戶籍', mailingAddress: '新的通訊', phone: '0900111222' };
+    expect(settleLesseeContact(stored, { tenantEmail: 'c@example.com', partyB: fresh }).cleared).toBe(false);
+  });
+
+  it('clearLesseeContactOnChange 仍只回欄位', () => {
+    const blank: LesseeContactFields = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT, partyBEmail: A };
+    expect('partyB' in clearLesseeContactOnChange(blank, { tenantEmail: 'c@example.com', partyB: { ...FILLED_LESSEE_CONTACT } })).toBe(false);
   });
 });
 

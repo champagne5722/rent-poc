@@ -120,13 +120,13 @@ describe('送簽前的缺漏', () => {
       expect(hasLayoutDiagram({})).toBe(false);
     });
 
-    it('房間數要是 1 以上的整數、室號不得空白、面積必須大於 0', () => {
+    it('房間數要是 1 以上的整數、室號不得空白、面積必須大於 0：每一種只缺那一項，其餘（含示意圖缺漏）照次序列出', () => {
       const base = { scope: 'part' as const, partFloor: '3', partArea: 20 };
-      expect(part({ ...base, partRoomKind: 'rooms', partRooms: 0 })).toContain(L.partRoom);
-      expect(part({ ...base, partRoomKind: 'unit', partUnitNo: ' ' })).toContain(L.partRoom);
-      expect(part({ ...base, partRoomKind: 'rooms', partRooms: 2, partArea: 0 })).toContain(L.partArea);
+      expect(part({ ...base, partRoomKind: 'rooms', partRooms: 0 })).toEqual([L.partRoom, L.layoutDiagram]);
+      expect(part({ ...base, partRoomKind: 'unit', partUnitNo: ' ' })).toEqual([L.partRoom, L.layoutDiagram]);
+      expect(part({ ...base, partRoomKind: 'rooms', partRooms: 2, partArea: 0 })).toEqual([L.partArea, L.layoutDiagram]);
       // 選房間數時，留著的室號不算
-      expect(part({ ...base, partRoomKind: 'rooms', partUnitNo: '301' })).toContain(L.partRoom);
+      expect(part({ ...base, partRoomKind: 'rooms', partUnitNo: '301' })).toEqual([L.partRoom, L.layoutDiagram]);
     });
   });
 

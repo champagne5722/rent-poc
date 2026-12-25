@@ -721,8 +721,13 @@ export interface LeaseContractFields extends LeaseTermsFields {
    */
   partyB?: LeasePartyContact;
   /**
+   * 承租人 Email 變成空白的期間，記下原本的 Email（#1337）：Email 變空白不算換人，`partyB` 留著；之後填回同一個，資料保留，填另一個就照換人的規則逐項清。
+   * 只在 Email 空白、而且 `partyB` 有內容時存在，填好 Email 就拿掉。由伺服器寫：存檔請求帶的值丟掉，存著的保留；案件更正 Email 時跟著更正；複製與續約不帶。
+   */
+  partyBEmail?: string;
+  /**
    * 出租人（甲方）的聯絡資料（#1337，公告第二十三點）。和 `partyB` 同一個型別，位置在合約欄位最上層；包租與轉租的同類資料在 `terms.partyA`、`terms.partyB`，
-   * #1317 接上時兩邊用同一份規則（src/lib/lease-party-contact/）。屋主自管的租賃契約，平台沒有出租人地址與電話的來源，由出租人或業者手填；業者代管的租賃契約，出租人就是委託人，地址與電話在同一家業者的委託管理契約裡，下一段建立草稿時帶入。選填：範本 v7 以前的合約沒有這個鍵。
+   * #1317 接上時兩邊用同一份規則（src/lib/lease-party-contact/）。屋主自管的租賃契約，平台沒有出租人地址與電話的來源，由出租人或業者手填；業者代管的租賃契約，出租人就是委託人，建立草稿時從同一家業者對這個單位目前有效、已簽完的委託管理契約的 `mandatorContact` 帶入，草稿上得修改（contracts/managed-lessor-contact.ts）。選填：範本 v7 以前的合約沒有這個鍵。
    */
   partyA?: LeasePartyContact;
   /**

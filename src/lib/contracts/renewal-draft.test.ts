@@ -273,6 +273,13 @@ describe('carryOverRenewalFields：租賃標的與當事人聯絡資料的新鍵
     expect('layoutDiagramId' in without).toBe(false);
   });
 
+  it('承租人 Email 空白期間記下的原本 Email（partyBEmail）是存檔的暫存記錄，續約不帶，聯絡資料照舊帶', () => {
+    const carried = carryOverRenewalFields(base, { ...previous, partyB: { kind: 'company', registeredAddress: '承租人地址' }, partyBEmail: 'old@example.com' } as unknown as LeaseContractFields) as unknown as Record<string, unknown>;
+    expect('partyBEmail' in carried).toBe(false);
+    expect(RENEWAL_KEY_SOURCE.partyBEmail).toBe('new_draft');
+    expect(carried.partyB).toMatchObject({ kind: 'company', registeredAddress: '承租人地址' });
+  });
+
   it('上一份的 premisesTerms 只有要重新確認的項目時，草稿沒有這個鍵', () => {
     const only = carryOverRenewalFields(base, { ...previous, premisesTerms: { encumbrance: 'no', seizure: 'no' } } as unknown as LeaseContractFields) as unknown as Record<string, unknown>;
     expect('premisesTerms' in only).toBe(false);
