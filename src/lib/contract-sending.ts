@@ -10,19 +10,15 @@ export const CONTRACT_SENDING_MESSAGE = '這份合約正在送簽，暫時不能
 
 export const DISCLOSURE_SENDING_SQLSTATE = 'CS002';
 export const DISCLOSURE_SENDING_CODE = 'disclosure_sending';
-export const DISCLOSURE_SENDING_MESSAGE = '這份說明書正在送簽，暫時不能更換檔案，請稍後重新整理再試';
+export const DISCLOSURE_SENDING_MESSAGE = '這份不動產說明書正在送簽，暫時不能更換檔案，請稍後重新整理再試';
 
 const sqlstateOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
-
-export function isContractSendingError(error: unknown): boolean {
-  return sqlstateOf(error) === CONTRACT_SENDING_SQLSTATE;
-}
 
 export const contractSendingResponse = (): Response => jsonError(409, CONTRACT_SENDING_MESSAGE, CONTRACT_SENDING_CODE);
 
 /** 資料庫因為送簽處理中而擋下時，回給使用者的 409。其他錯誤回 null。 */
 export function sendingResponseOf(error: unknown): Response | null {
-  if (isContractSendingError(error)) return contractSendingResponse();
+  if (sqlstateOf(error) === CONTRACT_SENDING_SQLSTATE) return contractSendingResponse();
   if (sqlstateOf(error) === DISCLOSURE_SENDING_SQLSTATE) return jsonError(409, DISCLOSURE_SENDING_MESSAGE, DISCLOSURE_SENDING_CODE);
   return null;
 }

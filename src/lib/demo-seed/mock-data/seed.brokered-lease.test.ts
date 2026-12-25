@@ -6,6 +6,7 @@ import { verifyChain } from '../../audit';
 import { parseObjectKey } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { useTxDriver as installTxDriver, withTx } from '../../pg/database';
+import { tapQueries } from '../../pg/driver-test-kit';
 import { pgliteDriver } from '../../pg/drivers';
 import type { TxDriver } from '../../pg/executor';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
@@ -39,30 +40,18 @@ let writesSecond: Record<string, number>;
 /** 種子寫席位的每一個交易，寫席位之前鎖合約的查詢，依序。 */
 const seatWriteLocks: string[][] = [];
 
-function recordSeatWriteLocks(driver: TxDriver): TxDriver {
-  return {
-    close: () => driver.close(),
-    async acquire() {
-      const lease = await driver.acquire();
-      let locks: string[] = [];
-      let recorded = false;
-      return {
-        release: (broken) => lease.release(broken),
-        conn: {
-          exec: (sql) => lease.conn.exec(sql),
-          async query<T>(sql: string, params?: unknown[]) {
-            if (/FROM org\.contracts/.test(sql) && /FOR UPDATE/.test(sql)) locks = [...locks, sql];
-            if (!recorded && /DELETE FROM org\.case_members/.test(sql) && /slot IS NOT NULL/.test(sql)) {
-              recorded = true;
-              seatWriteLocks.push(locks);
-            }
-            return lease.conn.query<T>(sql, params);
-          },
-        },
-      };
-    },
-  };
-}
+const recordSeatWriteLocks = (driver: TxDriver): TxDriver =>
+  tapQueries(driver, () => {
+    const locks: string[] = [];
+    let recorded = false;
+    return (sql) => {
+      if (/FROM org\.contracts/.test(sql) && /FOR UPDATE/.test(sql) && !recorded) locks.push(sql);
+      if (!recorded && /DELETE FROM org\.case_members/.test(sql) && /slot IS NOT NULL/.test(sql)) {
+        recorded = true;
+        seatWriteLocks.push(locks);
+      }
+    };
+  });
 
 const recOf = <T extends CaseRec = CaseRec>(code: string) => (ctx.data.cases as readonly CaseRec[]).find((c) => c.code === code) as T;
 const inOrg = async <T extends Record<string, unknown>>(code: OrgCode, sql: string, params: unknown[] = []): Promise<T[]> => {

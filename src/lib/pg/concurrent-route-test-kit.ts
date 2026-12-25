@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import type { RequestContext } from '../request-context';
 import { useTxDriver as installTxDriver } from './database';
+import { lockWaiters, tapQueries } from './driver-test-kit';
 import { pgDriver } from './drivers';
 import { fromPgClient, type TxDriver } from './executor';
 import { createPgTestDatabase } from './pg-database-kit';
@@ -50,28 +51,13 @@ export function pausableDriver(base: TxDriver): PausableDriver {
       pauses.push({ sql, reach, resumed });
       return { reached, resume };
     },
-    driver: {
-      close: () => base.close(),
-      async acquire() {
-        const lease = await base.acquire();
-        return {
-          release: (broken) => lease.release(broken),
-          conn: {
-            exec: (sql) => lease.conn.exec(sql),
-            async query<T>(sql: string, params?: unknown[]) {
-              const result = await lease.conn.query<T>(sql, params);
-              const index = pauses.findIndex((p) => p.sql.test(sql));
-              if (index >= 0) {
-                const [pause] = pauses.splice(index, 1);
-                pause.reach();
-                await pause.resumed;
-              }
-              return result;
-            },
-          },
-        };
-      },
-    },
+    driver: tapQueries(base, () => async (sql) => {
+      const index = pauses.findIndex((p) => p.sql.test(sql));
+      if (index < 0) return;
+      const [pause] = pauses.splice(index, 1);
+      pause.reach();
+      await pause.resumed;
+    }),
   };
 }
 
@@ -107,10 +93,7 @@ export async function setupPgRouteDb(adminUrl: string, poolMax: number): Promise
   return {
     kit,
     driver,
-    async lockWaiters() {
-      const { rows } = await owner.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
-      return rows[0].n;
-    },
+    lockWaiters: () => lockWaiters(async (sql) => (await owner.query(sql)).rows),
     async close() {
       installTxDriver(undefined);
       await dbh.close();

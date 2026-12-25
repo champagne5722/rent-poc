@@ -6,11 +6,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { PUT as putPractitioners } from '@/app/api/contracts/[id]/practitioners/route';
 import { ATTACH_CONTRACT_SQL } from '../case-store/link-sql';
 import { useTxDriver as installTxDriver, withTx } from '../pg/database';
+import { lockWaiters, tapQueries } from '../pg/driver-test-kit';
 import type { TxDriver } from '../pg/executor';
 import { actAsContext } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import { createSendKit, lockWaiters, signal, type OverlappingSendDatabase, type SendKit } from './overlapping-send-suite';
+import { createSendKit, signal, type OverlappingSendDatabase, type SendKit } from './overlapping-send-suite';
 import { createContract, getContract, setReviewDelivery } from './repository';
 import { compareDraftContent, readContentKey } from './send-content';
 import type { ContractFields } from '../types';
@@ -30,26 +31,11 @@ const locksContracts = (sql: string) => /org\.contracts/.test(sql) && /FOR (UPDA
 /** 從現在起第一次鎖合約的查詢執行完之後，在同一個交易裡先執行 `then`，再往下走。`then` 收到那次鎖住幾份合約。 */
 function afterFirstContractLock(driver: TxDriver, then: (locked: number) => Promise<void>): TxDriver {
   let done = false;
-  return {
-    close: () => driver.close(),
-    async acquire() {
-      const lease = await driver.acquire();
-      return {
-        release: (broken) => lease.release(broken),
-        conn: {
-          exec: (sql) => lease.conn.exec(sql),
-          async query<T>(sql: string, params?: unknown[]) {
-            const result = await lease.conn.query<T>(sql, params);
-            if (!done && locksContracts(sql)) {
-              done = true;
-              await then(result.rows.length);
-            }
-            return result;
-          },
-        },
-      };
-    },
-  };
+  return tapQueries(driver, () => async (sql, rowCount) => {
+    if (done || !locksContracts(sql)) return;
+    done = true;
+    await then(rowCount);
+  });
 }
 
 /**
@@ -58,29 +44,15 @@ function afterFirstContractLock(driver: TxDriver, then: (locked: number) => Prom
  */
 function meetAtFirstContractLock(driver: TxDriver, owner: SeatLockDatabase['owner']): TxDriver {
   let arrived = 0;
-  return {
-    close: () => driver.close(),
-    async acquire() {
-      const lease = await driver.acquire();
-      let met = false;
-      return {
-        ...lease,
-        release: (broken) => lease.release(broken),
-        conn: {
-          exec: (sql) => lease.conn.exec(sql),
-          async query<T>(sql: string, params?: unknown[]) {
-            const result = await lease.conn.query<T>(sql, params);
-            if (!met && /org\.contracts/.test(sql) && /FOR UPDATE/.test(sql)) {
-              met = true;
-              arrived += 1;
-              await vi.waitFor(async () => expect(arrived >= 2 || (await lockWaiters(owner)) > 0).toBe(true), { timeout: 5000 });
-            }
-            return result;
-          },
-        },
-      };
-    },
-  };
+  return tapQueries(driver, () => {
+    let met = false;
+    return async (sql) => {
+      if (met || !/org\.contracts/.test(sql) || !/FOR UPDATE/.test(sql)) return;
+      met = true;
+      arrived += 1;
+      await vi.waitFor(async () => expect(arrived >= 2 || (await lockWaiters(owner)) > 0).toBe(true), { timeout: 5000 });
+    };
+  });
 }
 
 export function describeSeatLockOrder(label: string, open: () => Promise<SeatLockDatabase>, options: { concurrentConnections: boolean }): void {

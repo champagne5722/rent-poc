@@ -45,9 +45,9 @@ export const OLD_FILE = 500;
 export const NEW_FILE = 600;
 
 /** 送簽處理中上傳：資料庫擋下，使用者看到一句說明。 */
-export const UPLOAD_BLOCKED = { status: 409, body: { error: '這份說明書正在送簽，暫時不能更換檔案，請稍後重新整理再試', code: 'disclosure_sending' } };
+export const UPLOAD_BLOCKED = { status: 409, body: { error: '這份不動產說明書正在送簽，暫時不能更換檔案，請稍後重新整理再試', code: 'disclosure_sending' } };
 /** 讀檔之後檔案換過：這次送簽不成立。 */
-export const SEND_REFUSED = { status: 409, body: { error: '說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽', code: 'disclosure_changed' } };
+export const SEND_REFUSED = { status: 409, body: { error: '不動產說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽', code: 'disclosure_changed' } };
 export const UPLOADED = { status: 201, body: { data: { ok: true } } };
 
 export interface Reply {

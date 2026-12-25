@@ -89,7 +89,7 @@ export async function prepareDisclosure(tx: OrgTx, caseId: string, now: Date): P
   };
 }
 
-export const DISCLOSURE_CHANGED_MESSAGE = '說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽';
+export const DISCLOSURE_CHANGED_MESSAGE = '不動產說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽';
 export const DISCLOSURE_CHANGED_CODE = 'disclosure_changed';
 
 /** 讀檔之後檔案換過。這次送簽不成立（#1641）。 */
