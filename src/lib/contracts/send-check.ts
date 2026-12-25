@@ -3,6 +3,7 @@ import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
 import { caseTermOverlap, isBrokeredCase } from '../case-store';
 import { termOverlapRefusal, type CaseTermOverlap } from '../case-term-overlap';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { extraTermsNotice, type ExtraTermsNotice } from '../lease-notice/prohibited-points';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
@@ -33,7 +34,8 @@ import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-precond
 import type { SigningMethod } from '../signing-module/provider';
 import { needsStatusAnnexPages } from '../status-annex/server';
 import type { Contract, ContractFields, LeasePremisesFields, ManagementContractFields } from '../types';
-import { evaluateRouting } from '../signature-routing';
+import { evaluateRouting, routeSignatures } from '../signature-routing';
+import { seatsOffSignaturePage } from '../signing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
 import { RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE } from '../lease-premises/terms';
@@ -78,6 +80,8 @@ export type SendCheckCode =
   // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。只有線上擋
   | 'signature_field_off_page'
   | 'signature_field_unknown_seat'
+  // 席位有簽名框，但簽署頁上沒有（#1492）。只有由雙方約定的範本版本、線上簽署才擋
+  | 'signature_page_field_missing'
   | OwnerNameCode;
 
 /** 一項擋下送簽的原因。`code` 穩定，畫面依它決定連到哪裡；`message` 是給使用者看的說明。 */
@@ -325,6 +329,8 @@ interface PdfPages {
   annex: PdfPageMap | undefined;
   /** 線上簽署的 PDF 有幾頁，用來找落在不存在的頁上的簽名框（#1521）。 */
   fieldPages: number | null;
+  /** 線上簽署的 PDF 的簽署頁在哪一頁，從 0 起（#1492）。和 fieldPages 同時有值。 */
+  signaturePage: number | null;
 }
 
 /**
@@ -336,12 +342,12 @@ interface PdfPages {
 async function pdfPagesOf({ contract, previewContract, mandateItems }: SendFacts, method: SigningMethod | null, missing: string[]): Promise<PdfPages> {
   const checksAnnex = needsStatusAnnexPages(contract);
   const checksFields = method !== 'paper' && (contract.signature_fields ?? []).length > 0;
-  const unknown: PdfPages = { annex: undefined, fieldPages: null };
+  const unknown: PdfPages = { annex: undefined, fieldPages: null, signaturePage: null };
   if (!checksAnnex && !checksFields) return unknown;
   try {
     const pages = await contractPreviewPageMap({ ...(previewContract ?? contract), signing_method: method ?? 'online' }, mandateItems ?? []);
     if (!pages) return unknown;
-    return { annex: checksAnnex ? pages : undefined, fieldPages: checksFields ? pages.pageCount : null };
+    return { annex: checksAnnex ? pages : undefined, fieldPages: checksFields ? pages.pageCount : null, signaturePage: checksFields ? pages.signaturePage : null };
   } catch (e) {
     if (missing.length === 0) throw e;
     return unknown;
@@ -363,8 +369,20 @@ function staleSignatureFieldsBlock(contract: Contract, pageCount: number | null)
   return refusedBlock(400, reasons.map((r) => r.message).join('。'), reasons[0].code, reasons);
 }
 
+/**
+ * 每個席位在簽署頁至少要有一個簽名框（#1492）。放好框之後改內容，簽署頁會往前或往後移，框留在原來的頁碼。
+ * 只對由雙方約定的範本版本檢查，更早的版本照舊。平台不搬框：放在哪裡由使用者決定。
+ */
+function signaturePageBlock({ contract, inputs }: SendFacts, signaturePage: number | null): SendBlock | null {
+  if (signaturePage === null || !inputs.routing.ok || !usesAgreedTerms(contract.contract_type, contract.fields)) return null;
+  const route = routeSignatures(inputs.routing.facts);
+  if (route.kind !== 'sequence') return null;
+  const reasons: SendCheckReason[] = seatsOffSignaturePage(contract, route.plan, signaturePage).map((r) => ({ code: 'signature_page_field_missing', ...r }));
+  return reasons.length > 0 ? refusedBlock(400, reasons.map((r) => r.message).join('。'), 'signature_page_field_missing', reasons) : null;
+}
+
 /** 用一種確定的簽署方式判斷。 */
-async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], { annex, fieldPages }: PdfPages): Promise<SendEvaluation> {
+async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], { annex, fieldPages, signaturePage }: PdfPages): Promise<SendEvaluation> {
   const { contract, inputs } = facts;
   const blocks: SendBlock[] = [];
   if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
@@ -405,6 +423,8 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   if (method === 'online') {
     const stale = staleSignatureFieldsBlock(contract, fieldPages);
     if (stale) blocks.push(stale);
+    const offPage = signaturePageBlock(facts, signaturePage);
+    if (offPage) blocks.push(offPage);
   }
 
   // 紙本：規則表必須有這個合約的主辦席位，簽署人中至少有一位對方，否則上傳之後沒有人能確認，任務會停在簽署中
@@ -440,7 +460,7 @@ export interface ContractSendCheck {
   /** 檢查用的簽署方式。null 是還沒選（#1137），這時一定不能送簽。 */
   method: SigningMethod | null;
   reasons: SendCheckReason[];
-  /** 提醒：換證窗口內、專有部分權利範圍是空的。仍得送簽。 */
+  /** 提醒：換證窗口內、專有部分權利範圍是空的、其他約定事項有填文字。仍得送簽。 */
   notices: ContractSendNotice[];
   /** 合約所在的案件。畫面把不動產說明書的缺項連到案件頁。 */
   caseId: string | null;
@@ -453,7 +473,7 @@ export interface RightsScopeEmptyNotice {
 }
 
 /** 送簽前檢查的提醒：執業人員的換證窗口（send-preconditions），加上草稿內容的提醒。 */
-export type ContractSendNotice = SendNotice | RightsScopeEmptyNotice;
+export type ContractSendNotice = SendNotice | RightsScopeEmptyNotice | ExtraTermsNotice;
 
 /**
  * 草稿內容的提醒（#1337、#1317）：住宅租賃 v7、包租 v6、轉租 v5 起印專有部分權利範圍這一格，值是空的時提醒業者。業者改不了這一格，所以不擋送簽。
@@ -464,6 +484,12 @@ function premisesNotices(contract: Contract): RightsScopeEmptyNotice[] {
   return [{ code: 'rights_scope_empty', message: RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE }];
 }
 
+/** 其他約定事項有填文字的提醒（#1492）。和送簽擋不擋無關，所以送不出去時也照樣提醒。 */
+function extraNotices(contract: Contract): ExtraTermsNotice[] {
+  const notice = extraTermsNotice(contract.contract_type, contract.fields);
+  return notice ? [notice] : [];
+}
+
 /** 唯讀的送簽前檢查。facts 由呼叫端在交易內用 loadSendFacts 讀好，這裡在交易外判斷。requested 沒有指定（null）時用草稿的選擇。 */
 export async function checkContractSend(facts: SendFacts, requested: SigningMethod | null, now: Date): Promise<ContractSendCheck> {
   const evaluation = await evaluateContractSend(facts, requested, now);
@@ -471,7 +497,7 @@ export async function checkContractSend(facts: SendFacts, requested: SigningMeth
     sendable: evaluation.ok,
     method: effectiveSendMethod(facts.contract, requested),
     reasons: sendCheckReasons(evaluation),
-    notices: [...(evaluation.ok ? evaluation.prepared.notices : []), ...premisesNotices(facts.contract)],
+    notices: [...(evaluation.ok ? evaluation.prepared.notices : []), ...premisesNotices(facts.contract), ...extraNotices(facts.contract)],
     caseId: facts.caseId,
   };
 }

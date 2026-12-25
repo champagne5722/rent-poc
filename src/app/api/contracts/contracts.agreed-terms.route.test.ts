@@ -21,6 +21,7 @@ import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practit
 import { GET as getOne, PUT as putContract } from './[id]/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { deliverDraft } from './review-delivery-test-kit';
+import { readyToSend } from './signature-page-test-kit';
 import { POST } from './route';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
@@ -192,7 +193,7 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
   it('全部選好後送得出去；送出的 PDF 印選的內容與完整帳號，合約欄位、操作紀錄與合約歷程沒有帳號的明文', async () => {
     const id = await createDraft(type);
     await fillDraft(type, id, paymentOf(type));
-    await deliverDraft(id);
+    await readyToSend(id);
     const send = vi.spyOn(signing, 'send');
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
@@ -227,6 +228,28 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
         ? ['是否同意以其他方式供他人居住', '是否同意室內裝修', '期限屆滿前得否終止租約', '是否約定以電子方式通知', '是否辦理公證']
         : ['室內裝修的返還方式', '期限屆滿前得否終止租約', '是否約定以電子方式通知', '是否辦理公證'];
     expect(listed).toEqual([...payment, ...notice]);
+  });
+
+  it('其他約定事項有填文字：檢查的提醒列出這一份公告不得記載的項目（#1492）', async () => {
+    const id = await createDraft(type);
+    const codes = async () => ((await checkSend(id)).notices as { code: string; items?: string[] }[]).filter((n) => n.code === 'extra_terms_prohibited_points');
+    expect(await codes()).toEqual([]);
+    expect((await put(id, { extra: '每年清洗冷氣一次。' })).status).toBe(200);
+    const [notice] = await codes();
+    expect(notice.items).toHaveLength(type === 'master_lease' ? 7 : 10);
+  });
+
+  it('線上簽署的簽名框不在簽署頁：每個席位各列一項，含執業人員，送簽被擋下（#1492）', async () => {
+    const id = await createDraft(type);
+    await fillDraft(type, id, paymentOf(type));
+    const offPage = async () => (await checkSend(id)).reasons.filter((r) => r.code === 'signature_page_field_missing').map((r) => r.message.replace(/在簽署頁（第 \d+ 頁）沒有簽名框，請在簽署頁放一個$/, ''));
+    expect((await offPage()).sort()).toEqual((type === 'master_lease' ? ['出租人', '包租業', '執業人員'] : ['包租業', '承租人', '執業人員']).sort());
+    await deliverDraft(id);
+    const { res } = await checkThenSend(id);
+    expect(res.status).toBe(400);
+    expect((await json(res)).code).toBe('signature_page_field_missing');
+    await readyToSend(id);
+    expect(await offPage()).toEqual([]);
   });
 
   it('選轉帳、欄位有遮罩而帳號表沒有那一列時，送簽前列出帳號', async () => {
@@ -297,7 +320,7 @@ describe('複製為新草稿', () => {
   it.each(['master_lease', 'sublease'] as const)('%s 新版本撤回後複製：新草稿帶著同一個完整帳號、選好的項目、租賃標的與聯絡資料', async (type) => {
     const id = await createDraft(type);
     await fillDraft(type, id, paymentOf(type));
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkThenSend(id)).res.status).toBe(200);
     expect((await voidRoute(req('POST', { reason: '改租金' }), ctx(id))).status).toBe(200);
     const source = await stored(id);

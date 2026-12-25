@@ -59,7 +59,7 @@ export function notarizationPayerLines(payer: NotarizationFeePayer | undefined, 
 export function feeClause(f: LeaseContractFields, titles: NoticeTitles): string {
   const { lessor, lessee } = titles;
   // 管理費金額沒在這裡填時，用附件一第 11 項的月繳金額（annex-fees.ts）
-  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex) ?? {};
+  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises) ?? {};
   const tenantPaysManagement = t.managementFee === 'party_b';
   const tenantPaysElectricity = t.electricityFee === 'party_b';
   const [lessorLine, lesseeLine, otherLine] = payerLines(t.managementFee, t.managementFeeOtherNote, titles);

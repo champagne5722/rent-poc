@@ -295,10 +295,8 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
   },
 ];
 
-/** 公告要求、但由其他票處理的點。條文照公告印空白的勾選框與填寫處。 */
-export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [
-  { point: 6, ticket: 1492, what: '第六點第一款的停車位每月金額：車位有無已有欄位（`premises.hasParking`），但送簽前還沒有依它要求填寫，沒填印空白' },
-];
+/** 公告要求、但由其他票處理的點。目前沒有：最後一點（第六點的停車位每月金額）由 #1492 補上。條文照公告印空白的勾選框與填寫處。 */
+export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [];
 
 /**
  * 有填寫時才出現的寫法（#1337）。空白草稿印公告的空白表單，所以這些差異不在 LEASE_NOTICE_DEVIATIONS 的逐字比對裡；

@@ -11,6 +11,7 @@ import { leaseFamilyContactIssues } from '../lease-party-contact/lease-family';
 import { partyContactProfileOf } from '../lease-party-contact/terms';
 import { leaseNoticeTermIssues, noticeTermsProfileOf } from '../lease-notice/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
+import { rentDepositIssues } from '../lease-payment-terms/rent-deposit';
 import { paymentTermIssues, paymentTermsProfileOf } from '../lease-payment-terms/terms';
 import { premisesIssues, premisesProfileOf } from '../lease-premises/terms';
 import { anchorKeyText } from '../properties/anchor-display';
@@ -43,8 +44,10 @@ export function noticeLimitIssues(f: Pick<LeaseTermsFields, 'startDate' | 'endDa
 /**
  * 兩方當事人與租金、押金、租期的必填檢核，標籤由呼叫端給（包租合約與轉租合約的稱謂不同）。
  * 公告限制一併檢核：租期不得少於三十日，押金最高不得超過二個月租金。
+ * 由雙方約定的版本另檢查租金是正數、押金有填（#1492）。
  */
 export function leaseFamilyMissingFields(
+  type: LeaseFamilyNewType,
   f: LeaseTermsFields,
   labels: { partyA: readonly [string, string]; partyB: readonly [string, string] },
 ): string[] {
@@ -57,7 +60,7 @@ export function leaseFamilyMissingFields(
   if (!f.startDate) missing.push('租期起日');
   if (!f.endDate) missing.push('租期迄日');
   else if (f.startDate && f.endDate < f.startDate) missing.push('租期迄日（不得早於起日）');
-  missing.push(...noticeLimitIssues(f));
+  missing.push(...rentDepositIssues(type, f), ...noticeLimitIssues(f));
   return missing;
 }
 
@@ -99,7 +102,7 @@ export function agreedTermIssues(type: LeaseFamilyNewType, f: MasterLeaseContrac
   const notice = noticeTermsProfileOf(type);
   if (!usesAgreedTerms(type, f) || !payment || !notice) return [];
   return [
-    ...paymentTermIssues({ payDay: f.payDay, paymentTerms: paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises ?? {}), notarized: f.leaseTerms?.notarization === 'agreed', hasParking: f.premises?.hasParking }, payment),
+    ...paymentTermIssues({ payDay: f.payDay, paymentTerms: paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises), notarized: f.leaseTerms?.notarization === 'agreed', hasParking: f.premises?.hasParking }, payment),
     ...leaseNoticeTermIssues(f.leaseTerms, notice),
   ];
 }

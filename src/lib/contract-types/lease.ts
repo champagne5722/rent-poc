@@ -9,6 +9,7 @@ import { leaseNoticeTermIssues } from '../lease-notice/terms';
 import { partyContactIssues } from '../lease-party-contact/terms';
 import { premisesIssues } from '../lease-premises/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
+import { rentDepositIssues } from '../lease-payment-terms/rent-deposit';
 import { LEASE_PAYMENT_PROFILE, paymentTermIssues } from '../lease-payment-terms/terms';
 import { conditionAnnexIssues } from '../master-lease-annex';
 import { documentNameOf, partyLabels } from '../labels';
@@ -55,6 +56,7 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
  * - 押金與租期的限制，不分範本版本（和包租、轉租同一組）。
  *   押金不得逾二個月之租金總額，是租賃住宅市場發展及管理條例第 7 條第 1 項的明文規定，所以不照 ADR-0005 保留舊版的檢查。
  *   租期少於三十日的契約，依同條例第 4 條不適用該條例。法律沒有明文禁止簽這種契約，是平台的選擇：住宅租賃契約書不拿來簽這種契約，所以一起擋。
+ * - 租金必須是正數、押金必須填（沒有押金時填 0），只有範本 v7 起才檢查（#1492）。
  * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。順序照公告的點次：
  *   第二點的租賃標的（#1337），第四、六、七點的租金支付、費用與稅費（#1336），第十點以後的雙方約定事項（#1335），第二十三點的當事人地址與電話（#1337）。
  *   第二十點的通知沒有自己的欄位：郵寄用第二十三點的通訊地址，電子郵件與簡訊用契約上本來就有的 Email 與聯絡電話（#1337）。
@@ -63,10 +65,16 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
 function leaseNoticeMissing(fields: LeaseContractFields): string[] {
   if (!usesLeaseNotice(fields)) return noticeLimitIssues(fields);
   const payment = paymentTermIssues(
-    { payDay: fields.payDay, paymentTerms: paymentTermsWithAnnexFees(fields.paymentTerms, fields.conditionAnnex), notarized: fields.leaseTerms?.notarization === 'agreed' },
+    {
+      payDay: fields.payDay,
+      paymentTerms: paymentTermsWithAnnexFees(fields.paymentTerms, fields.conditionAnnex, fields.premises),
+      notarized: fields.leaseTerms?.notarization === 'agreed',
+      hasParking: fields.premises?.hasParking,
+    },
     LEASE_PAYMENT_PROFILE,
   );
   return [
+    ...rentDepositIssues('lease', fields),
     ...noticeLimitIssues(fields),
     ...premisesIssues(fields),
     ...payment,

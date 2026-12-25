@@ -50,6 +50,7 @@ import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { tenantRepairAnnexInputError } from '@/lib/lease-notice/repair-annex';
 import { usesAgreedTerms } from '@/lib/lease-notice/agreed-terms';
 import { leaseNoticeTermsInputError, noticeTermsProfileOf } from '@/lib/lease-notice/terms';
+import { rentDepositInputError } from '@/lib/lease-payment-terms/rent-deposit';
 import { paymentTermsInputError, paymentTermsProfileOf } from '@/lib/lease-payment-terms/terms';
 import { planPayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
 import type { Contract, ContractFields, LeaseContractFields, LeaseFamilyTerms, SignatureField, SubleaseContractFields } from '@/lib/types';
@@ -196,7 +197,13 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   const premisesProfile = premisesProfileOf(contract.contract_type, contract.fields);
   const partyProfile = partyContactProfileOf(contract.contract_type, contract.fields);
   const sent = isRecord(body.fields) ? body.fields : {};
-  const premisesError = premisesProfile ? (premisesTermsInputError(sent.premisesTerms) ?? buildingNoInputError(sent.propertyBuildingNo)) : null;
+  // 租金與押金（#1492）：由雙方約定的版本才檢查，更早的版本照舊存
+  const agreed = usesAgreedTerms(contract.contract_type, contract.fields);
+  const rentDepositError = agreed ? rentDepositInputError(sent) : null;
+  if (rentDepositError) return jsonError(400, rentDepositError);
+  // 面積最多兩位小數（#1492）：住宅租賃 v6 以下的存檔照舊，不限
+  const areaRule = { anyDecimals: !agreed };
+  const premisesError = premisesProfile ? (premisesTermsInputError(sent.premisesTerms, areaRule) ?? buildingNoInputError(sent.propertyBuildingNo)) : null;
   if (premisesError) return jsonError(400, premisesError);
   // 住宅租賃的聯絡資料在最上層；包租 v6、轉租 v5 起在 terms，另有包租業與管理人員的（#1317）
   const familyType = partyProfile?.at === 'terms' && (contract.contract_type === 'master_lease' || contract.contract_type === 'sublease') ? contract.contract_type : null;
@@ -276,7 +283,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       if (!premisesProfile || body.fields.premises === null) {
         delete record.premises;
       } else {
-        const parsed = parsePremisesMark(body.fields.premises);
+        const parsed = parsePremisesMark(body.fields.premises, areaRule);
         if (!parsed.ok) return premisesMarkInvalid(parsed);
         record.premises = parsed.value;
       }

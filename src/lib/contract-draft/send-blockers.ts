@@ -49,6 +49,8 @@ export const ONLINE_ONLY_CODES: readonly string[] = [
   // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）
   'signature_field_off_page',
   'signature_field_unknown_seat',
+  // 簽署頁上沒有這個席位的簽名框（#1492）
+  'signature_page_field_missing',
   'proxy_owner_online_sign_unavailable',
   ...REVIEW_CODES,
 ];

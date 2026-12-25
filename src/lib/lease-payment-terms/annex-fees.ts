@@ -40,13 +40,12 @@ export function annexFeeAmounts(annex: ConditionAnnex | undefined): AnnexFeeAmou
 /**
  * 第六條的費用約定，沒自己填的金額用附件一的。管理費由承租人負擔時才帶（金額只印在「由承租人負擔」之下）。
  * 沒有第六條的資料（`undefined`）時不憑空生出資料。不改傳進來的物件。
- * `premises`（#1317）：包租契約書 v6 與轉租契約書 v5 帶登記標示，有沒有車位只看 `hasParking`，和租賃標的那一條相同，不看附件一第 3 項。
- * 住宅租賃契約不帶，照舊看附件一（改看登記標示屬 #1492）。
+ * 有沒有車位只看登記標示的 `hasParking`，和租賃標的那一條相同，不看附件一第 3 項（包租與轉租 #1317，住宅租賃 #1492）。
  */
-export function paymentTermsWithAnnexFees(terms: LeasePaymentTerms | undefined, annex: ConditionAnnex | undefined, premises?: Pick<PremisesMark, 'hasParking'>): LeasePaymentTerms | undefined {
+export function paymentTermsWithAnnexFees(terms: LeasePaymentTerms | undefined, annex: ConditionAnnex | undefined, premises: Pick<PremisesMark, 'hasParking'> | undefined): LeasePaymentTerms | undefined {
   if (!terms) return terms;
-  // 沒有車位時，第六條不印停車位管理費：第六條自己存的金額也不用。沒有附件一或 parking 沒選時維持現狀
-  const noParking = premises ? premises.hasParking === false : annex?.choices.parking === 'no';
+  // 沒有車位時，不印停車位管理費：這一條自己存的金額也不用。還沒選有無車位時照印
+  const noParking = premises?.hasParking === false;
   const t: LeasePaymentTerms = noParking ? { ...terms, parkingFeeMonthly: null } : terms;
   if (t.managementFee !== 'party_b') return t;
   const carried = annexFeeAmounts(annex);

@@ -23,7 +23,7 @@ import { DELETE as deleteContract, GET as getOne, PUT } from './[id]/route';
 import { POST as send } from './[id]/send/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { POST as createRoute } from './route';
-import { deliverDraft } from './review-delivery-test-kit';
+import { readyToSend } from './signature-page-test-kit';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // #1337：住宅租賃契約的位置格局示意圖。上傳、換圖、移除、讀取、引用與刪除、預覽與送簽的讀檔核對。
@@ -177,7 +177,7 @@ async function partDraft(): Promise<string> {
 async function sendableDraft(): Promise<{ id: string; diagramId: string }> {
   const id = await partDraft();
   const diagramId = await uploaded(id);
-  await deliverDraft(id);
+  await readyToSend(id);
   return { id, diagramId };
 }
 
@@ -499,7 +499,7 @@ describe('印製', () => {
     const id = await partDraft();
     await uploaded(id);
     expect((await put(id, { premisesTerms: { ...PART, scope: 'whole' } })).status).toBe(200);
-    await deliverDraft(id);
+    await readyToSend(id);
     stored.clear();
     expect((await pdfRoute(new NextRequest('http://localhost/api/contracts/x/pdf'), ctx(id))).status).toBe(200);
     expect((await checkThenSend(id)).res.status).toBe(200);
@@ -513,7 +513,7 @@ describe('送簽前', () => {
     expect(blocked.check.reasons.map((r) => r.field)).toContain(T.layoutDiagram);
     expect(blocked.res.status).toBe(400);
     await uploaded(id);
-    await deliverDraft(id);
+    await readyToSend(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons.map((r) => r.field)).not.toContain(T.layoutDiagram);
     expect(res.status).toBe(200);

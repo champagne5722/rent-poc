@@ -116,6 +116,7 @@ function linkOf(contract: Contract, mandateItems: readonly MandateItem[] | null,
     case 'status_annex_signature_missing':
     case 'signature_field_off_page':
     case 'signature_field_unknown_seat':
+    case 'signature_page_field_missing':
       return edit(SIGNATURE_ANCHOR);
     case 'review_not_delivered':
     case 'review_period_open':

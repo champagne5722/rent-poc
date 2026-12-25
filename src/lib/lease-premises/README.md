@@ -54,6 +54,10 @@
 
 權利範圍：兩個來源都沒有時不列缺漏，改用送簽前檢查的提醒（`notices`，`code` 是 `rights_scope_empty`，不擋送簽）。它由伺服器端算出、使用者不能改，沒有所有權部資料的物件沒有這個值，列為缺漏會讓契約永遠送不出去；業者改不了，所以只告訴他這一格是空的，條文照舊印空格。只有印這一格的契約才提醒（住宅租賃 v7、包租 v6、轉租 v5 起）（`send-check.ts` 的 `premisesNotices`，文字是 `RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE`）。提醒在草稿缺漏、送不出去時也照樣列出。
 
+其他約定事項（`extra`，#1492）：有填文字時，送簽前檢查回一則提醒（`notices`，`code` 是 `extra_terms_prohibited_points`，`items` 逐項列出這一份公告不得記載或不得約定的事項），不擋送簽，也不用關鍵字判斷內容。住宅租賃 v7 用租賃公告的十項、包租 v6 用包租公告的七項、轉租 v5 用轉租公告的十項，更早的版本沒有（`lease-notice/prohibited-points.ts`）。
+
+簽名框（#1492）：這三個版本線上簽署時，每個簽署席位在簽署頁至少要有一個簽名框。放好框之後改內容，簽署頁可能往前或往後移，框留在原來的頁碼。沒有時送簽前擋下（`signature_page_field_missing`），訊息寫明是誰、簽署頁是第幾頁。平台不自動搬框；簽署頁以外多放的框照舊允許；紙本不檢查（`send-check.ts` 的 `signaturePageBlock`）。
+
 車位個數：選有車位時，汽車與機車兩種個數都要填，沒有的填 0，而且不得都是 0；少一種就列缺漏「車位個數」（`parkingSpaces`，規則在 `premises-mark/missing.ts`，物件頁用同一份），條文把沒填的那一種印空格，不印 0 個。
 
 ## 位置格局示意圖
@@ -82,6 +86,8 @@
 
 ## 存草稿
 
+面積（登記面積與租賃範圍的面積）最多兩位小數，超過回 400 並寫明是哪一項，不四捨五入（#1492）：條文印到小數第二位，存三位會印出和登記不同的數字。物件的登記標示寫入介面用同一個規則。住宅租賃 v6 以下的草稿存檔照舊，不限小數位（`anyDecimals`）。
+
 `PUT /api/contracts/[id]` 收 `fields.premisesTerms`、`fields.propertyBuildingNo`、`fields.premises`：形狀、選項與長度錯誤回 400（`premisesTermsInputError`、`buildingNoInputError`、`parsePremisesMark`）；`premises` 的 400 回應由 `premisesMarkInvalid` 組，和物件的寫入介面同一個函式。不收這些欄位的合約（包租 v5 以下、轉租 v4 以下）請求帶了也丟掉。值整理過再存：去掉 null 與空字串、前後空白；傳 null 是清除；整理後是空的就拿掉那個鍵，不存空物件。重新帶入（`premises/reload`）也用 `settlePremisesKey`，草稿原本存空物件、物件也沒有登記標示時內容不變。
 
 ## 複製與續約
@@ -94,3 +100,9 @@
 沒有自己的欄位（主控的判斷 6.1 到 6.4）：郵寄用第二十三條的通訊地址；電子郵件信箱用契約上的出租人與承租人 Email；手機簡訊用雙方的聯絡電話。三項本來就是必填，選了簡訊或電子郵件不會多出缺漏。
 
 包租與轉租的條文相同（包租第二十點、轉租第二十一點），差別是選手機簡訊或即時通訊軟體時契約印雙方的聯絡電話（`lease-family-agreed-clauses.ts`）。
+
+## 還沒做（新簽約頁）
+
+- 送簽前檢查的 `notices` 要顯示：`rights_scope_empty` 顯示 `message`；`extra_terms_prohibited_points` 顯示 `message`，並逐項列出 `items`。目前草稿頁與文件頁都沒有顯示 `notices`。
+- `signature_page_field_missing` 已經列在「送簽前還差」，連結帶到簽署區域編輯器。編輯器要讓使用者看得出哪一頁是簽署頁。
+- 存檔回 400 的面積、月租金與押金，畫面要把說明顯示在那一格旁邊。

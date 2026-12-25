@@ -11,7 +11,7 @@ import type {
 } from './types';
 
 // 登記標示的形狀檢查（#1480，規格 #1478 第 4 點）。物件的寫入介面與契約草稿的 `premises` 經過同一個檢查。
-// 只檢查形狀與範圍：文字長度上限、面積大於 0、個數是 0 以上的整數、清單的列數上限、選項的值。
+// 只檢查形狀與範圍：文字長度上限、面積大於 0 而且最多兩位小數（登記面積記到小數兩位，#1492）、個數是 0 以上的整數、清單的列數上限、選項的值。
 // 填沒填齊不在這裡擋（見 missing.ts）。不認得的鍵丟掉，包含清單的每一列與停車位的位置。
 // 文字去掉前後空白，空字串與 null 視為沒填。
 
@@ -49,6 +49,8 @@ class Invalid extends Error {
     readonly field: string,
     message: string,
     readonly rowIndex?: number,
+    /** 面積超過兩位小數：清單換成列的訊息時，要寫明是這個原因。 */
+    readonly decimals = false,
   ) {
     super(message);
   }
@@ -66,12 +68,23 @@ function text(field: string, value: unknown, max: number = PREMISES_MARK_LIMITS.
   return trimmed;
 }
 
+/** 最多兩位小數。面積不替使用者四捨五入，超過時擋下（#1492）。 */
+export const hasAtMostTwoDecimals = (value: number): boolean => Math.round(value * 100) / 100 === value;
+
+type ReadArea = (field: string, value: unknown) => number | undefined;
+
 function area(field: string, value: unknown): number | undefined {
   if (absent(value)) return undefined;
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > PREMISES_MARK_LIMITS.areaMax) {
     throw new Invalid(field, `${LABELS[field]}必須是大於 0 的平方公尺數`);
   }
   return value;
+}
+
+function areaWithTwoDecimals(field: string, value: unknown): number | undefined {
+  const v = area(field, value);
+  if (v !== undefined && !hasAtMostTwoDecimals(v)) throw new Invalid(field, `${LABELS[field]}最多兩位小數`, undefined, true);
+  return v;
 }
 
 function count(field: string, value: unknown): number | undefined {
@@ -106,7 +119,8 @@ function list<T>(field: string, value: unknown, row: (r: Record<string, unknown>
       return parsed;
     } catch (error) {
       if (!(error instanceof Invalid)) throw error;
-      throw new Invalid(field, `${LABELS[field]}第 ${i + 1} 列的每個欄位都要填，面積必須大於 0`, i);
+      const row = `${LABELS[field]}第 ${i + 1} 列的`;
+      throw new Invalid(field, error.decimals ? `${row}面積最多兩位小數` : `${row}每個欄位都要填，面積必須大於 0`, i);
     }
   });
 }
@@ -129,8 +143,12 @@ function omitUndefined<T extends object>(obj: T): T {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
 }
 
-/** 檢查一份登記標示的形狀與範圍。回傳去掉不認得的鍵與空值之後的內容。 */
-export function parsePremisesMark(input: unknown): ParsePremisesMarkResult {
+/**
+ * 檢查一份登記標示的形狀與範圍。回傳去掉不認得的鍵與空值之後的內容。
+ * `anyDecimals`：不限面積的小數位。只給更早範本版本（住宅租賃 v6 以下）的草稿存檔用，那些版本的存檔行為不變（#1492）。
+ */
+export function parsePremisesMark(input: unknown, { anyDecimals = false }: { anyDecimals?: boolean } = {}): ParsePremisesMarkResult {
+  const readArea: ReadArea = anyDecimals ? area : areaWithTwoDecimals;
   if (!isRecord(input)) return { ok: false, field: 'mark', error: '登記標示的格式不正確' };
   try {
     const value: PremisesMark = omitUndefined({
@@ -139,19 +157,19 @@ export function parsePremisesMark(input: unknown): ParsePremisesMarkResult {
       landSection: text('landSection', input.landSection),
       landSubSection: text('landSubSection', input.landSubSection),
       landLotNos: text('landLotNos', input.landLotNos, PREMISES_MARK_LIMITS.landLotNosMax),
-      exclusiveArea: area('exclusiveArea', input.exclusiveArea),
+      exclusiveArea: readArea('exclusiveArea', input.exclusiveArea),
       mainFloors: list<PremisesMainFloor>('mainFloors', input.mainFloors, (r) =>
-        complete({ floor: text('mainFloors', r.floor), area: area('mainFloors', r.area) }),
+        complete({ floor: text('mainFloors', r.floor), area: readArea('mainFloors', r.area) }),
       ),
       mainUse: text('mainUse', input.mainUse),
       accessoryBuildings: list<PremisesAccessoryBuilding>('accessoryBuildings', input.accessoryBuildings, (r) =>
-        complete({ use: text('accessoryBuildings', r.use), area: area('accessoryBuildings', r.area) }),
+        complete({ use: text('accessoryBuildings', r.use), area: readArea('accessoryBuildings', r.area) }),
       ),
       commonParts: list<PremisesCommonPart>('commonParts', input.commonParts, (r) =>
         complete({
           buildingNo: text('commonParts', r.buildingNo),
           rightsScope: text('commonParts', r.rightsScope),
-          area: area('commonParts', r.area),
+          area: readArea('commonParts', r.area),
         }),
       ),
       hasParking: flag('hasParking', input.hasParking),

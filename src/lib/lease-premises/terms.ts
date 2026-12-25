@@ -9,7 +9,7 @@
 
 import type { ContractType } from '../labels';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
-import { missingPremisesItems, type PremisesMark } from '../premises-mark';
+import { hasAtMostTwoDecimals, missingPremisesItems, type PremisesMark } from '../premises-mark';
 import {
   LEASE_SCOPES,
   PARKING_USE_TIMES,
@@ -213,8 +213,9 @@ const TEXT_LIMITS = {
 /**
  * 存草稿（PUT /api/contracts/[id]）時 `premisesTerms` 的形狀檢查：不認得的鍵、不認得的選項、負數與非整數、過長的文字都回說明。
  * 只看形狀，選沒選完由送簽前的檢查擋。選項與數字清成 null 是清除。回 null 是沒問題。
+ * `anyDecimals`：不限面積的小數位，只給住宅租賃 v6 以下的草稿存檔用（#1492，和 parsePremisesMark 相同）。
  */
-export function premisesTermsInputError(value: unknown): string | null {
+export function premisesTermsInputError(value: unknown, { anyDecimals = false }: { anyDecimals?: boolean } = {}): string | null {
   if (value === undefined || value === null) return null;
   if (!isRecord(value)) return `${L.premisesTerms}的格式有誤`;
   for (const [key, v] of Object.entries(value)) {
@@ -232,6 +233,7 @@ export function premisesTermsInputError(value: unknown): string | null {
       if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > PART_ROOMS_MAX) return `${L.partRoom}的房間數必須是 1 到 ${PART_ROOMS_MAX} 的整數`;
     } else if (key === 'partArea') {
       if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > PART_AREA_MAX) return `${L.partArea}必須是大於 0 的平方公尺數`;
+      if (!anyDecimals && !hasAtMostTwoDecimals(v)) return `${L.partArea}最多兩位小數`;
     } else {
       return `${L.premisesTerms}有不認得的欄位`;
     }

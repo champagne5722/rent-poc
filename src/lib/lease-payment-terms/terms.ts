@@ -138,7 +138,7 @@ export interface PaymentTermIssueInput {
   paymentTerms: LeasePaymentTerms | undefined;
   /** 雙方是否同意辦理公證（leaseTerms.notarization）。同意時才要填公證費與公證代辦費。 */
   notarized: boolean;
-  /** 租賃標的有車位（登記標示的 `hasParking`）。包租契約書 v6 與轉租契約書 v5 帶它，住宅租賃契約不帶（#1492）。 */
+  /** 租賃標的有車位（登記標示的 `hasParking`）。三種合約都帶（#1317、#1492）。 */
   hasParking?: boolean;
 }
 

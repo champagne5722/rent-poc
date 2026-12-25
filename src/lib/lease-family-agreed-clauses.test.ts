@@ -429,6 +429,17 @@ describe('租賃標的（包租第一條、轉租第二條，#1317）', () => {
   });
 });
 
+describe('租金與押金（#1492）', () => {
+  it.each([['master_lease', 5], ['sublease', 4]] as const)('%s：新範本的押金空白、租金不是正數列為缺漏，押金填 0 算有填；上一版（v%i）照舊', (type, previous) => {
+    expect(missingOf(type, { extra: { deposit: null } })).toContain('押金');
+    expect(missingOf(type, { extra: { deposit: 0 } })).not.toContain('押金');
+    for (const rent of [0, -1]) expect(missingOf(type, { extra: { rent, deposit: 0 } })).toContain('月租金（必須大於 0）');
+    expect(missingOf(type, { extra: { rent: null } }).filter((m) => m.startsWith('月租金'))).toEqual(['月租金']);
+    const old = missingOf(type, { extra: { templateVersion: previous, rent: 0, deposit: null } });
+    for (const label of ['押金', '月租金（必須大於 0）']) expect(old).not.toContain(label);
+  });
+});
+
 describe('停車位每月管理費（#1317）：有沒有車位只看租賃標的', () => {
   const SIDES = [['master_lease', 5], ['sublease', 6]] as const;
   const at = (hasParking: boolean | undefined, payment: LeasePaymentTerms): Patch => ({ payment, extra: { ...PREMISES, premises: { ...FILLED_PREMISES_MARK, hasParking } } });

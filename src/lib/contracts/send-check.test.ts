@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bindTemplate } from '../clause-library';
+import { bindTemplate, LEASE_TEMPLATE_V7 } from '../clause-library';
 import { CONTRACT_TYPES, initialFieldsFor } from '../contract-types';
 import { createContract, getContract, setDraftSigningMethod } from '../contracts';
 import { deliverContractAs } from './review-delivery-test-kit';
@@ -11,10 +11,11 @@ import { getProperty } from '../properties';
 import { routingFactsOf } from '../signature-routing';
 import type { Contract, ContractFields, SignatureField } from '../types';
 import { defaultStatusAnnex } from '../status-annex';
+import { contractPreviewPageMap } from './preview-pdf';
 import { checkContractSend, evaluateContractSend, loadSendFacts, sendCheckReasons, type SendCheckReason, type SendEvaluation, type SendFacts } from './send-check';
 
-// 數產了幾份合約 PDF（#1536）：照常產出，只記下次數與印的欄位
-const rendered = vi.hoisted(() => ({ count: 0, fields: [] as unknown[] }));
+// 數產了幾份合約 PDF（#1536）：照常產出，只記下次數、印的欄位與簽署方式
+const rendered = vi.hoisted(() => ({ count: 0, fields: [] as unknown[], methods: [] as unknown[] }));
 vi.mock('../contract-pdf', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../contract-pdf')>();
   return {
@@ -25,6 +26,7 @@ vi.mock('../contract-pdf', async (importOriginal) => {
       const counted = <A extends unknown[], R>(fn: (...a: A) => R) => (...a: A) => {
         rendered.count += 1;
         rendered.fields.push(a[0]);
+        rendered.methods.push((a[2] as { signingMethod?: unknown } | undefined)?.signingMethod);
         return fn(...a);
       };
       return { ...renderer, render: counted(renderer.render), renderWithPages: counted(renderer.renderWithPages) };
@@ -258,6 +260,24 @@ describe('一次檢查產幾份合約 PDF（#1536）', () => {
     expect((await countOf(plain, 'online')).pdfs).toBe(0);
     expect((await countOf(await factsOf(), 'paper')).pdfs).toBe(0);
     expect((await countOf(await factsOf(), 'online')).pdfs).toBe(1);
+  });
+
+  // #1492 第 10 項：附件頁在第幾頁照送簽要用的簽署方式算。兩種方式印的內容不同（例如紙本多印統一編號的空格），頁碼可能不同
+  it.each(['online', 'paper'] as const)('住宅租賃契約 v7（%s）：現況確認附件的頁碼用這一種簽署方式的版面算', async (method) => {
+    const v7 = { ...ANNEX_FIELDS, ...bindTemplate([], { template: LEASE_TEMPLATE_V7 }) };
+    const facts = await factsOf(v7, { signingMethod: method, signatureFields: slots(0) });
+    rendered.methods = [];
+    await evaluateContractSend(facts, method, NOW);
+    expect(rendered.methods).toEqual([method]);
+    if (method === 'paper') return;
+    // 線上：框放在線上版面的附件頁就不列，放在別頁就列
+    const page = (await contractPreviewPageMap({ ...facts.contract, signing_method: 'online' }, []))!.statusAnnexPage!;
+    const missing = async (at: number) => {
+      const boxes: SignatureField[] = [...slots(0), { id: 'p', signer: 'practitioner', slot: 'lease.master_lease.practitioner', page: at, x: 0.1, y: 0.5, w: 0.2, h: 0.1 }];
+      return codes(await evaluateContractSend({ ...facts, contract: { ...facts.contract, signature_fields: boxes } as Contract }, 'online', NOW)).includes('status_annex_signature_missing');
+    };
+    expect(await missing(page)).toBe(false);
+    expect(await missing(page - 1)).toBe(true);
   });
 
   // #1336：送簽的 PDF 印完整的收款帳號，算頁數與附件頁位置的這一份也要一樣
