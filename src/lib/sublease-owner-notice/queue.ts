@@ -5,7 +5,7 @@ import { printedPartyName, signatoryNameOf } from '../contract-types/signatory';
 import { taipeiToday } from '../jobs/dates';
 import { assertValidMessage } from '../mailer/types';
 import { notify } from '../notifications/notify';
-import { leaseScopeOf } from '../lease-premises/scope';
+import { leaseScopeOf, premisesPlaceOf } from '../lease-premises/scope';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { buildSubleaseOwnerNotice, SUBLEASE_OWNER_NOTICE_KIND } from './content';
@@ -70,10 +70,10 @@ export async function queueSubleaseOwnerNotice(tx: OrgTx, caseId: string, option
   const partyB = fields.terms?.partyB;
   // 租賃範圍：轉租契約書 v5 起讀租賃標的（#1317），v4 以下讀 terms
   const range = leaseScopeOf('sublease', fields);
-  // 範圍與通訊地址的取值規則，屋主讀四項的定義者函式有同一份：db/migrations/0524_owner_sublease_notice_premises_scope.sql。兩處必須一起改
+  // 標的、範圍與通訊地址的取值規則，屋主讀四項的定義者函式有同一份：db/migrations/0525_owner_sublease_notice_no_doorplate.sql。兩處必須一起改
   const notice = buildSubleaseOwnerNotice({
     operatorName,
-    propertyAddress: str(fields.propertyAddress),
+    propertyAddress: str(premisesPlaceOf('sublease', fields)),
     scope: range.scope,
     scopeNote: range.note,
     startDate: str(fields.startDate),

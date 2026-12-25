@@ -18,7 +18,7 @@ import { drawOperatorRepairAnnex } from './pdf-operator-repair-annex';
 import { drawRepairAnnex } from './pdf-repair-annex';
 import { drawStatusAnnex } from './pdf-status-annex';
 import { drawLayoutDiagramPage } from './pdf-layout-diagram';
-import { layoutDiagramPageRequired, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
+import { layoutDiagramCaption, layoutDiagramPageRequired, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
 import { createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
 import { printedPartyName } from './contract-types/signatory';
 import { partySignLines } from './pdf-party-lines';
@@ -138,7 +138,7 @@ async function generate(
     repairAnnexPage = drawRepairAnnex(w, fields, signingMethod);
   }
 
-  if (layoutDiagramPageRequired(type, fields)) await drawLayoutDiagramPage(w, fields, attachments.layoutDiagram);
+  if (layoutDiagramPageRequired(type, fields)) await drawLayoutDiagramPage(w, layoutDiagramCaption(fields), attachments.layoutDiagram);
 
   // 「未經法務審閱」印在每一頁的頁尾，所以排在所有頁之後。有附件一的版本（包租 v4、轉租 v4 起）才印
   if (type === 'master_lease' ? usesConditionAnnex(fields) : usesSubleaseConditionAnnex(fields)) {

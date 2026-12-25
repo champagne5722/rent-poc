@@ -3,18 +3,18 @@
 
 import { ANNEX_TITLE_GAP_AFTER, ANNEX_TITLE_SIZE, BODY_SIZE, MARGIN, PAGE_W } from './pdf-layout';
 import type { Writer } from './pdf';
-import { LAYOUT_DIAGRAM_PAGE_TITLE, LayoutDiagramMissingError, layoutDiagramCaption, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
-import type { PremisesClauseFields } from './lease-notice/premises-clause';
+import { LAYOUT_DIAGRAM_PAGE_TITLE, LayoutDiagramMissingError, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
 
 /** 圖與說明之間留的空白。 */
 const IMAGE_GAP = 10;
 
-export async function drawLayoutDiagramPage(w: Writer, fields: PremisesClauseFields, diagram: LayoutDiagramPrint | undefined): Promise<void> {
+/** `caption` 是標題下一行（layoutDiagramCaption）。契約書與附件二（#1492）共用。 */
+export async function drawLayoutDiagramPage(w: Writer, caption: string, diagram: LayoutDiagramPrint | undefined): Promise<void> {
   // 沒有圖就停止：寧可讓預覽與送簽失敗，也不印出沒有圖的一頁
   if (diagram === undefined) throw new LayoutDiagramMissingError();
   w.addPage();
   w.center(LAYOUT_DIAGRAM_PAGE_TITLE, ANNEX_TITLE_SIZE, ANNEX_TITLE_GAP_AFTER);
-  w.text(layoutDiagramCaption(fields), BODY_SIZE, { gapAfter: IMAGE_GAP });
+  w.text(caption, BODY_SIZE, { gapAfter: IMAGE_GAP });
   if (diagram === 'measure') return;
   const image = await w.doc.embedJpg(diagram.jpeg);
   const maxWidth = PAGE_W - MARGIN * 2;

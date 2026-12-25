@@ -30,7 +30,7 @@
 | 檔案 | 內容 |
 |---|---|
 | `terms.ts` | 標籤（也是缺漏的 `field`）、選項、字數上限、`premisesIssues`（送簽前的缺漏）、`premisesTermsInputError`（存草稿的形狀檢查）、`buildingNoInputError`、整理存檔的值 |
-| `scope.ts` | `leaseScopeOf`：這份契約的租賃範圍，給契約本文以外的地方讀（附件二、轉租後通知出租人的信）。新版本讀 `premisesTerms`，舊版本讀 `terms.scope`。資料庫的 `org.owner_sublease_notice`（migration 0524）是同一個規則，兩邊要一起改 |
+| `scope.ts` | 給契約本文以外的地方讀（附件二、轉租後通知出租人的信）。`leaseScopeOf`：這份契約的租賃範圍，新版本讀 `premisesTerms`，舊版本讀 `terms.scope`。`premisesPlaceOf`：租賃標的寫哪一間，新版本而且沒有門牌時是房屋稅籍編號，其餘是地址（#1492）。資料庫的 `org.owner_sublease_notice`（migration 0525）是同一個規則，兩邊要一起改 |
 | `layout-diagram*.ts` | 位置格局示意圖：影像、資料與檔案、印這一頁的判斷（見下一節） |
 | `fixtures.ts` | 測試用：填好的登記標示與契約的項目 |
 
@@ -73,6 +73,7 @@
 | 送簽前 | 選「部分」沒有圖時缺漏「租賃住宅位置格局示意圖」（`hasLayoutDiagram` 讀 `layoutDiagramId`） | `terms.ts` |
 | 印製 | 住宅租賃 v7、包租 v6、轉租 v5 起，選「部分」而且有圖時，整份 PDF 最後加一頁：標題、一行門牌與租賃範圍、等比例縮放的圖。放最後，簽名頁與附件頁的頁碼不變。選「全部」與更早的版本不印 | `layout-diagram-page.ts`、`src/lib/pdf-layout-diagram.ts` |
 | 讀圖 | 有沒有這一頁由契約欄位決定，算頁數與頁面地圖帶 `'measure'`，不讀檔。預覽、送簽、列印必須帶圖：讀不到檔案或 SHA-256 不符時停止（預覽與讀圖回 409 `layout_diagram_unreadable`，送簽回 409 且不呼叫簽署服務商），不印空白框 | `loadLayoutDiagramPrint` |
+| 附件二也附同一張圖（#1492） | 包租 v6 起，附件二（同意轉租範圍確認書）的最後一頁也是這一頁，線上與紙本都附：官方備註「同意轉租範圍如為一部者，應檢附該部分位置示意圖」，而且附件二單獨交給次承租人。附件二的內容記下圖的編號，換了圖就是內容變了，出租人要重簽。單獨重送附件二時圖讀不到，回 409 `layout_diagram_unreadable`，不送出 | `src/lib/sublease-consent/`、`src/lib/case-documents/sublease-consent.ts` |
 | 圖頁的門牌 | 標題下一行寫門牌與租賃範圍；沒有門牌（登記標示選了「無門牌」）時改寫「房屋稅籍編號」與編號，判斷和第二條相同（`doorplateOf`） | `layout-diagram-page.ts` |
 | 提交結果不明 | 上傳或換圖時交易丟出例外，先查新圖的資料列在不在：確定不在才刪剛寫的檔，不確定（連查詢都失敗）就留著檔案，留孤兒檔比刪掉契約正在引用的圖安全 | `committedOutcome`（API 的 `route.ts`） |
 | 刪草稿 | 鎖契約、讀圖的編號、刪草稿、釋放圖收成 `deleteDraftReleasingDiagram`，DELETE API 與並行測試共用 | `layout-diagram.ts` |

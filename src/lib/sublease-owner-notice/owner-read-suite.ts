@@ -3,11 +3,11 @@ import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { newUlid } from '@/lib/pg/ulid';
 import type { Actor, MovableEnv } from '@/lib/movables/movable-test-env';
 import { partRangeText } from '@/lib/lease-notice/premises-clause';
-import { leaseScopeOf } from '@/lib/lease-premises/scope';
+import { leaseScopeOf, premisesPlaceOf } from '@/lib/lease-premises/scope';
 import type { LeasePremisesTerms, SubleaseContractFields } from '@/lib/types';
 import { getSubleaseNoticeForOwner } from './owner-read';
 
-// 屋主讀轉租通知四項的定義者函式 org.owner_sublease_notice（migration 0327、0524，#1025、#1317）。安全相關：跨組織讀取。
+// 屋主讀轉租通知四項的定義者函式 org.owner_sublease_notice（migration 0327、0524、0525，#1025、#1317、#1492）。安全相關：跨組織讀取。
 // PGlite 與真實 PostgreSQL 共用這一份。案件、合約與通知列直接以管理者連線寫入，觸發器照常生效。
 // 每個判定條件各有一個不成立的案例，結果都是 null，與案件不存在相同。
 // 經由 route 產生通知、合約全文被拒的案例在 src/app/api/cases/case-sublease-owner-notice-owner-read.route.test.ts。
@@ -29,6 +29,8 @@ interface SeedOptions {
   templateVersion?: unknown;
   /** 轉租契約書 v5 起的租賃範圍（#1317）。型別放寬，理由同上。 */
   premisesTerms?: unknown;
+  /** 登記標示（#1492）。型別放寬，理由同上。 */
+  premises?: unknown;
   /** 成為 owner 成員的人，預設是屋主。 */
   ownerParty?: string;
 }
@@ -66,6 +68,7 @@ export function describeSubleaseOwnerRead(label: string, open: () => Promise<Mov
         deposit: 40000,
         ...(options.templateVersion === undefined ? {} : { templateVersion: options.templateVersion }),
         ...(options.premisesTerms === undefined ? {} : { premisesTerms: options.premisesTerms }),
+        ...(options.premises === undefined ? {} : { premises: options.premises }),
         terms: {
           ...(options.scope === undefined ? {} : { scope: options.scope }),
           ...(options.scopeNote === undefined ? {} : { scopeNote: options.scopeNote }),
@@ -202,6 +205,15 @@ export function describeSubleaseOwnerRead(label: string, open: () => Promise<Mov
       }
       const notice = await readAsOwner((await sentNotice({ templateVersion: 5, premisesTerms: { scope: 'part', partFloor: '3\u3000層', partArea: 20 } })).caseId);
       expect(notice?.scopeNote).toBe('第3層，面積20平方公尺');
+    });
+
+    it('沒有門牌的物件（#1492）：v5 起是房屋稅籍編號，和通知信、附件二、契約本文相同；有門牌與 v4 以下照舊是地址', async () => {
+      const place = async (templateVersion: number, premises: unknown) => (await readAsOwner((await sentNotice({ templateVersion, premises, premisesTerms: { scope: 'whole' } })).caseId))?.propertyAddress;
+      const expected = (templateVersion: number, premises: unknown) => premisesPlaceOf('sublease', { templateVersion, premises, propertyAddress: PROPERTY_ADDRESS } as unknown as SubleaseContractFields);
+      expect(await place(5, { noDoorplate: true, houseTaxNo: '12345678' })).toBe('房屋稅籍編號：12345678');
+      expect(await place(4, { noDoorplate: true, houseTaxNo: '12345678' })).toBe(PROPERTY_ADDRESS);
+      const SHAPES = [{ noDoorplate: true, houseTaxNo: '\u3000 123 456 \t' }, { noDoorplate: true }, { noDoorplate: true, houseTaxNo: ' ' }, { noDoorplate: true, houseTaxNo: 123 }, { noDoorplate: 'true', houseTaxNo: '1' }, { noDoorplate: false, houseTaxNo: '1' }, { houseTaxNo: '1' }, {}, [], 'x'];
+      for (const premises of SHAPES) for (const version of [4, 5]) expect(await place(version, premises), JSON.stringify({ version, premises })).toBe(expected(version, premises));
     });
 
     it('轉租契約書 v4 以下照舊讀舊的欄位，欄位裡有新的鍵也不讀', async () => {

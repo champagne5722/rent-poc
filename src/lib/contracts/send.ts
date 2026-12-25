@@ -137,7 +137,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(printed.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(layoutDiagram ? { layoutDiagram } : {}), ...(mandateItems ? { mandateItems } : {}) });
   // 紙本：附件二接在契約書後面一起列印、一起簽，不另建簽署任務
   const paperConsent = method === 'paper' ? consent : null;
-  const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper')).pdf) : contractPdf;
+  const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper', layoutDiagram)).pdf) : contractPdf;
   try {
     const task = await deps.signing.send(
       contractSubject(contract.id),

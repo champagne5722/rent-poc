@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { withPayeeAccount } from '@/lib/contracts/payee-account';
@@ -16,7 +18,10 @@ import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb }
 import { newUlid } from '@/lib/pg/ulid';
 import { signing } from '@/lib/signing-module';
 import type { Contract } from '@/lib/types';
+import { POST as resendConsent } from '../cases/[id]/documents/sublease-consent/send/route';
 import { POST as copyRoute } from './[id]/copy/route';
+import { POST as postDiagram } from './[id]/layout-diagram/route';
+import { GET as pdfRoute } from './[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
 import { GET as getOne, PUT as putContract } from './[id]/route';
 import { POST as voidRoute } from './[id]/void/route';
@@ -258,6 +263,71 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
     expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.transferAccount);
     await asHost((tx) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id]));
     expect((await checkSend(id)).reasons.map((r) => r.field)).toContain(P.transferAccount);
+  });
+});
+
+describe('包租出租一部分：附件二也附上位置格局示意圖（#1492）', () => {
+  const PART = { ...FILLED_PREMISES_FIELDS.premisesTerms, scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 };
+  const TITLE = squash('租賃住宅位置格局示意圖');
+  const textsOf = async (pdf: Uint8Array) => (await readPdfItems(new Uint8Array(pdf))).map(pageText);
+  async function partDraft(): Promise<string> {
+    const id = await createDraft('master_lease');
+    await fillDraft('master_lease', id, paymentOf('master_lease'));
+    expect((await put(id, { premisesTerms: PART })).status).toBe(200);
+    const form = new FormData();
+    const jpeg = await sharp({ create: { width: 600, height: 400, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+    form.append('diagram', new File([new Uint8Array(jpeg)], '格局.jpg', { type: 'image/jpeg' }));
+    const uploaded = await postDiagram(new NextRequest('http://localhost/api/x', { method: 'POST', body: form }), ctx(id));
+    expect(uploaded.status, await uploaded.clone().text()).toBe(201);
+    return id;
+  }
+
+  it('線上簽署：送出的附件二最後一頁是示意圖，內容記下圖的編號', async () => {
+    const id = await partDraft();
+    await readyToSend(id);
+    const send = vi.spyOn(signing, 'send');
+    const { res } = await checkThenSend(id);
+    expect([res.status, (await json(res)).data.consent_failure]).toEqual([200, undefined]);
+    const [contract, consent] = await Promise.all(send.mock.calls.map((call) => textsOf(call[1].pdf)));
+    send.mockRestore();
+    expect(contract.at(-1)!.startsWith(TITLE)).toBe(true);
+    expect(consent.at(-1)!.startsWith(TITLE)).toBe(true);
+    expect(consent.at(-1)).toContain(squash('租賃範圍：第3層房間2間，面積20平方公尺'));
+    const [document] = await asHost(async (tx) => (await tx.query<{ v: { layoutDiagram: unknown } }>(`SELECT field_values AS v FROM org.documents WHERE document_type = 'sublease_consent'`)).rows);
+    expect(document.v.layoutDiagram).toMatchObject({ id: (await stored(id)).layoutDiagramId });
+  });
+
+  it('單獨重送附件二：圖讀不到時回 409，附件二沒有送出；讀得到時照樣附上', async () => {
+    const id = await partDraft();
+    await readyToSend(id);
+    const original = signing.send.bind(signing);
+    const send = vi.spyOn(signing, 'send').mockImplementationOnce(original).mockRejectedValueOnce(new Error('附件二沒有送出（測試）'));
+    const { res } = await checkThenSend(id);
+    expect((await json(res)).data.consent_failure).toMatch(/附件二/);
+    const caseId = await asHost(async (tx) => (await tx.query<{ case_id: string }>('SELECT case_id FROM org.contracts WHERE id = $1', [id])).rows[0].case_id);
+    send.mockClear();
+    // 本機的檔案目錄先移開，圖就讀不到（暫存目錄，測完刪除）
+    const files = path.join(DATA_DIR, 'files', 'general');
+    fs.renameSync(files, `${files}-moved`);
+    const unreadable = await resendConsent(req('POST'), ctx(caseId));
+    expect([unreadable.status, (await json(unreadable)).code]).toEqual([409, 'layout_diagram_unreadable']);
+    expect(send).not.toHaveBeenCalled();
+    fs.rmSync(files, { recursive: true, force: true });
+    fs.renameSync(`${files}-moved`, files);
+    expect((await resendConsent(req('POST'), ctx(caseId))).status).toBe(200);
+    const pages = await textsOf(send.mock.calls[0][1].pdf);
+    send.mockRestore();
+    expect(pages.at(-1)!.startsWith(TITLE)).toBe(true);
+  });
+
+  it('紙本：契約書與接在後面的附件二各有一頁示意圖，附件二才能單獨交給次承租人', async () => {
+    const id = await partDraft();
+    expect((await putContract(req('PUT', { fields: { contractDate: '2026-12-20' }, signing_method: 'paper' }), ctx(id))).status).toBe(200);
+    const res = await pdfRoute(req('GET'), ctx(id));
+    expect(res.status, await res.clone().text()).toBe(200);
+    const pages = await textsOf(new Uint8Array(await res.arrayBuffer()));
+    expect(pages.filter((page) => page.startsWith(TITLE))).toHaveLength(2);
+    expect(pages.at(-1)!.startsWith(TITLE)).toBe(true);
   });
 });
 
