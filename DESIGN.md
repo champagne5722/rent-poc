@@ -141,7 +141,7 @@ components:
 | 內文、表格、表單、按鈕 | `text-sm` |
 | 狀態標籤、選單分組標題 | `text-xs` |
 
-標題下的一行說明用 `text-muted-foreground`。次要的字靠顏色變淡，不靠縮小。金額與數量加 `tabular-nums`，表格裡靠右對齊，日期寫 YYYY-MM-DD。值是空的寫「—」。
+標題下的一行說明用 `text-muted-foreground`，字級不寫，是預設的 `1rem`。次要的字靠顏色變淡，不靠縮小。金額與數量加 `tabular-nums`，表格裡靠右對齊，日期寫 YYYY-MM-DD。值是空的寫「—」。
 
 ## Layout
 
@@ -153,15 +153,15 @@ components:
 | 看一件東西並做下一步 | `DashboardDetailTemplate` | `max-w-5xl` |
 | 填很多欄位並送出 | `DashboardFormTemplate` | `max-w-3xl` |
 | 在列表直接建立，只有幾欄 | `FormDialogTemplate` | 對話框預設 |
-| 還沒接資料的原型（任何一種） | `PrototypeTemplate`，傳 `list`、`detail`、`form` 或 `content` | 照上面各列 |
+| 還沒接資料的原型（任何一種） | `PrototypeTemplate`，傳 `list`、`detail`、`form` 或 `content`；簽署人看的、沒有側欄的頁傳 `standalone` | 照上面各列 |
 
 登入等沒有側欄的頁用 `src/components/auth/AuthPanel.tsx`。
 
 - 一頁一欄，沒有右欄。內容靠標題與間距分組。
-- 間距是 `0.25rem` 的倍數：按鈕之間 `gap-2`，區塊之間 `gap-4`，表單欄位之間 `gap-6`，詳情的分區之間 `gap-8`。
-- 1280 與 1440 寬都沒有橫向捲動。表格只截短 `title` 欄，滑過或聚焦時看得到全文；其他欄照文字的長度撐開。會寫成一整句的內容（問題描述、備註）放在詳情，不做成表格的欄，否則狀態欄會被擠出畫面。
+- 間距是 `0.25rem` 的倍數：按鈕之間 `gap-2`，表單的欄位之間、詳情與表單的區塊之間 `gap-6`，列表的區塊之間、詳情的分區之間 `gap-8`。版型已經排好。
+- 1280 與 1440 寬都沒有橫向捲動。表格只截短 `title` 欄，滑過或聚焦時看得到全文；其他欄照文字的長度撐開，所以長度不固定的內容（使用者寫的問題描述、備註）放在詳情，不做成表格的欄，否則狀態欄會被擠出畫面。
 
-官方外觀靠外框根節點的 `data-official` 生效，它由 `PageShell` 與 `AuthPanel` 加上。畫面出現別的字型或彩色按鈕時，先查這一頁有沒有經過這兩個外框。
+官方外觀靠外框根節點的 `data-official` 生效，版型與 `AuthPanel` 已經加上。畫面出現別的字型或彩色按鈕時，先查這一頁的外層有沒有它。
 
 ## Elevation & Depth
 
@@ -203,13 +203,13 @@ components:
 2. 主元件：`src/components/design-system-settings/CasesPrototype.tsx`，只選版型並傳資料。沒有權限時傳 `notice`，文字用 `FORBIDDEN_NOTICE`。
 3. 頁面：`src/app/settings/design-system/prototypes/cases/page.tsx`，用 `openDesignSystem` 檢查身分，並把網址的 `state` 傳給主元件。
 4. 狀況：網址用 `state=empty`、`loading`、`error` 切換，頁面上方放切換鈕（`situations`）。載入中與載入失敗傳 `list.status`，沒有資料寫在 `emptyText`。很長的文字與很多筆放在平常的假資料裡。
-5. 登記：路由寫進 `src/lib/ui-structure/route-registry.mjs`，並加進 `src/lib/design-system/catalog.ts` 的 `PROTOTYPES`，展示站的總覽才看得到。
+5. 登記：路由寫進 `src/lib/ui-structure/route-registry.mjs`，並加進 `src/lib/design-system/catalog.ts` 的 `PROTOTYPES`，展示站的總覽才看得到。畫面文字的檢查在 `src/lib/ui-copy/pages.ts` 的 `RENDERERS` 加一筆。
 
 詳情與表單的範本是 `prototype-case-detail.ts`、`prototype-property-new.ts`、`prototype-case-create.ts`。
 
 ## Do's and Don'ts
 
-- Do：先選版型，再傳資料。版型做不到時，用官方元件組，放進 `PrototypeTemplate` 的 `content`。
+- Do：先選版型，再傳資料。版型做不到時，用官方元件組成另一個元件檔，放進 `PrototypeTemplate` 的 `content`，並在 `eslint.config.mjs` 放行主元件匯入這個檔（照 `SignatureEditorPrototype` 的寫法）。
 - Do：做完和 `e2e/references/shadcn-b27GcrRo/` 並排看，再看 1280 與 1440 寬。
 - Do：需要的顏色或尺寸不在這份文件時，回到官方元件的 `variant`、`size` 找。
 - Don't：不寫色碼、任意值（例如 `text-[13px]`）與 inline style。

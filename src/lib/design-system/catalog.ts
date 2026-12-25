@@ -1,7 +1,7 @@
 // 設計系統展示站的清單（#1132）：後台用到的每一個基礎元件、組合元件與版型各一筆。
 // 展示站的總覽與元件頁都從這裡產生；src/lib/ui-structure/showcase-catalog.guard.test.ts 拿它和實際檔案比對，
 // 新增元件或版型而沒有登記時測試失敗。實際的範例（真的元件）在 src/components/reui/showcase/specimens.tsx。
-// 守住每一筆的檢查用規格 #1128 第四節的 G 編號：白話名稱在 GUARD_PLAIN，只用在總覽的「自動檢查」區段。
+// 守住每一筆的檢查用規格 #1128 第四節的 G 編號，不顯示在畫面上。
 
 export type CatalogLayer = 'ui' | 'patterns' | 'templates';
 export type CatalogGroup = 'form' | 'layout' | 'navigation' | 'overlay' | 'feedback' | 'display' | 'pattern' | 'template';
