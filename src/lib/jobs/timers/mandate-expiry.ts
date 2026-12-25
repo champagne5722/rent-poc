@@ -1,3 +1,4 @@
+import { actForCurrentHandler } from '../../case-store/acting-handler';
 import { expireMandateCase } from '../../case-store/mandate-expiry';
 import { decideMandateExpiry } from '../../registry-rules';
 import type { ManagementCaseState } from '../../cases';
@@ -38,6 +39,7 @@ export const mandateExpiryTimer: OrgTimer = {
   },
 
   async fire(tx: OrgTx, fire: TimerFire): Promise<void> {
+    await actForCurrentHandler(tx, { kind: 'case', id: fire.subjectId });
     // now 是處理當下的時間：案件模組的純函式用它對照期限，不用掃描時的日期
     await expireMandateCase(tx, fire.subjectId, { now: new Date() });
   },

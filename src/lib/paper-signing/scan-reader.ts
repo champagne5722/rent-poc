@@ -24,7 +24,7 @@ export function createPaperScanReader({ files, inControl, inOrg }: PaperScanRead
       return rows[0] ?? null;
     });
     if (!route) return null;
-    const scan = await inOrg({ kind: 'org', orgId: route.org_id }, async (tx) => {
+    const scan = await inOrg({ kind: 'org', orgId: route.org_id, system: true }, async (tx) => {
       const { rows } = await tx.query<{ scan_key: string; scan_sha256: string }>(
         `SELECT ps.scan_key, ps.scan_sha256
            FROM org.paper_signings ps

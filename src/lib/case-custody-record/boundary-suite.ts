@@ -159,6 +159,30 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
       }
     }, 300_000);
 
+    it('共有人同意書的簽署任務：標的是同意要求，不是合約，換手之後前一手一樣讀不到', async () => {
+      const [caseId, contractId, requestId, taskId, party] = [newUlid(), newUlid(), newUlid(), newUlid(), newUlid()];
+      await inOrg(env.orgA, async (tx) => {
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '案件')`, [caseId, env.orgA]);
+        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contractId, env.orgA, caseId]);
+        await tx.query(
+          `INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', $1, 'co_owner_consent', $3)`,
+          [taskId, env.orgA, requestId],
+        );
+      });
+      await env.asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+        await query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'consent-requester@example.com', 'x')`, [party]);
+        await query(
+          `INSERT INTO org.consent_sign_requests (id, org_id, created_by, contract_id, covered_row_no, covered_holder_masked, matter, template_version, sign_task_id)
+           VALUES ($1, $2, $3, $4, 1, '王*明', 'lease', 'v1', $5)`,
+          [requestId, env.orgA, party, contractId, taskId],
+        );
+      });
+      expect(await inOrg(env.orgA, (tx) => count(tx, 'sign_tasks', taskId))).toBe(1);
+      await toB(caseId);
+      expect(await inOrg(env.orgA, (tx) => count(tx, 'sign_tasks', taskId))).toBe(0);
+    });
+
     it('每張有留版本的表：換手之後前一手直接查是零列、改不到、刪不到，紀錄逐位元停在換手那一刻', async () => {
       expect(tables.length).toBeGreaterThan(25);
       for (const t of tables) {

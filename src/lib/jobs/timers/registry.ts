@@ -38,7 +38,11 @@ interface TimerBase {
  */
 export type AfterCommit = () => Promise<void>;
 
-/** 資料在組織內的計時器（org schema）。scan-timers 逐組織開組織交易，所以 scan 與 fire 只看得到該組織的資料。 */
+/**
+ * 資料在組織內的計時器（org schema）。scan-timers 逐組織開組織交易，所以 scan 與 fire 只看得到該組織的資料。
+ * 交易是系統工作，也看得到已經換手的案件（#1593）。fire 處理案件時，寫稽核或通知之前必須先呼叫 actForCurrentHandler，
+ * 否則到期與提醒會記在前一手。
+ */
 export interface OrgTimer extends TimerBase {
   scope: 'org';
   /** today 是台灣日期（YYYY-MM-DD）。 */

@@ -42,7 +42,7 @@ CREATE POLICY org_isolation ON org.case_record_versions
 CREATE INDEX case_record_versions_by_row ON org.case_record_versions (org_id, source_table, row_id, id DESC);
 CREATE INDEX case_record_versions_by_scope ON org.case_record_versions (org_id, scope_id, source_table);
 
--- 合約、簽署標的（合約、文件、點交證明書）或簽署任務屬於哪一件案件。呼叫前 app.org_id 必須是資料所在的組織。
+-- 合約、簽署標的（合約、文件、點交證明書、共有人同意要求）或簽署任務屬於哪一件案件。呼叫前 app.org_id 必須是資料所在的組織。
 -- 上層的列已經不在時（刪除合約連帶刪它的明細，明細的觸發器先執行），從版本紀錄找它最後屬於誰。
 -- 上層的列還在但沒有掛案件時回 NULL，不去翻以前掛過誰。
 CREATE FUNCTION org.case_of_record(p_scope_kind text, p_scope_id text) RETURNS text
@@ -74,6 +74,8 @@ BEGIN
       SELECT c.case_id FROM org.contracts c WHERE c.org_id = v_org AND c.id = v_subject
       UNION ALL SELECT d.case_id FROM org.documents d WHERE p_scope_kind <> 'contract' AND d.org_id = v_org AND d.id = v_subject
       UNION ALL SELECT i.case_id FROM org.inspection_certificates i WHERE p_scope_kind <> 'contract' AND i.org_id = v_org AND i.id = v_subject
+      UNION ALL SELECT c.case_id FROM org.consent_sign_requests q JOIN org.contracts c ON c.org_id = q.org_id AND c.id = q.contract_id
+                 WHERE p_scope_kind <> 'contract' AND q.org_id = v_org AND q.id = v_subject
     ) s LIMIT 1;
   IF NOT FOUND THEN
     SELECT v.scope_id INTO v_case FROM org.case_record_versions v
@@ -284,6 +286,8 @@ BEGIN
       SELECT c.id FROM org.contracts c WHERE c.org_id = v_org AND c.case_id = ANY (v_cases)
       UNION ALL SELECT d.id FROM org.documents d WHERE d.org_id = v_org AND d.case_id = ANY (v_cases)
       UNION ALL SELECT i.id FROM org.inspection_certificates i WHERE i.org_id = v_org AND i.case_id = ANY (v_cases)
+      UNION ALL SELECT q.id FROM org.consent_sign_requests q JOIN org.contracts c ON c.org_id = q.org_id AND c.id = q.contract_id
+                 WHERE q.org_id = v_org AND c.case_id = ANY (v_cases)
     ) s;
   IF p_kind = 'subject' THEN
     RETURN QUERY SELECT unnest(v_ids);
@@ -512,6 +516,7 @@ BEGIN
   SELECT coalesce(array_agg(r.content ->> 'id') FILTER (WHERE r.source_table = 'contracts'), '{}'), coalesce(array_agg(r.content ->> 'id'), '{}')
     INTO v_contracts, v_subjects
     FROM org.case_record_as_of(ARRAY['contracts', 'documents', 'inspection_certificates'], ARRAY[p_case_id], b.ended_at, b.last_version_id) r;
+  v_subjects := v_subjects || ARRAY(SELECT q.id FROM org.consent_sign_requests q WHERE q.org_id = b.host_org_id AND q.contract_id = ANY (v_contracts));
   SELECT coalesce(array_agg(r.content ->> 'id'), '{}') INTO v_tasks
     FROM org.case_record_as_of(ARRAY['sign_tasks'], v_subjects, b.ended_at, b.last_version_id) r;
 
