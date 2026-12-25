@@ -120,17 +120,21 @@ export interface ReceiptListItem extends ReceiptConfirmation {
   holderAcknowledged: boolean;
 }
 
-/** 案件的入帳確認，新的在前。 */
+/**
+ * 案件的入帳確認，新的在前。主辦組織與案件的出租人讀到相同的每一筆，出租人只差收款帳戶名稱是 null（#1591）。
+ * 收款帳戶只有主辦組織讀得到，所以用 LEFT JOIN，是不是現金收取由 registry.case_receipt_cash 讀（migration 0516）。
+ */
 export async function listReceipts(tx: OrgTx, caseId: string): Promise<ReceiptListItem[]> {
   const { rows } = await tx.query<
-    ConfirmationRow & { account_name: string | null; account_kind: 'general' | 'cash'; recorded_by_name: string | null; reversed: boolean; holder_acknowledged: boolean }
+    ConfirmationRow & { account_name: string | null; is_cash: boolean; recorded_by_name: string | null; reversed: boolean; holder_acknowledged: boolean }
   >(
     `SELECT ${CONFIRMATION_COLUMNS},
-            a.name AS account_name, a.account_kind, p.display_name AS recorded_by_name,
+            a.name AS account_name, k.is_cash, p.display_name AS recorded_by_name,
             EXISTS (SELECT 1 FROM org.ledger_journals r WHERE r.org_id = c.org_id AND r.reverses_journal_id = c.journal_id) AS reversed,
             EXISTS (SELECT 1 FROM org.deposit_holder_acknowledgments h WHERE h.org_id = c.org_id AND h.receipt_confirmation_id = c.id) AS holder_acknowledged
        FROM org.receipt_confirmations c
        LEFT JOIN org.payment_accounts a ON a.org_id = c.org_id AND a.id = c.payment_account_id
+       LEFT JOIN registry.case_receipt_cash($1) k ON k.receipt_confirmation_id = c.id
        LEFT JOIN control.parties p ON p.id = c.recorded_by_party_id
       WHERE c.case_id = $1
       ORDER BY c.id DESC`,
@@ -139,7 +143,7 @@ export async function listReceipts(tx: OrgTx, caseId: string): Promise<ReceiptLi
   return rows.map((row) => ({
     ...toConfirmation(row),
     accountName: row.account_name,
-    isCash: row.account_kind === 'cash',
+    isCash: row.is_cash,
     recordedByName: row.recorded_by_name,
     reversed: row.reversed,
     holderAcknowledged: row.holder_acknowledged,

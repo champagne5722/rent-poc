@@ -1,0 +1,147 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openCaseLedger } from '@/lib/case-ledger';
+import type { Actor, MovableEnv } from '@/lib/movables/movable-test-env';
+import { registerPaymentAccount } from '@/lib/payment-accounts';
+import { newUlid } from '@/lib/pg/ulid';
+import { confirmReceipt } from './confirm-receipt';
+import { reverseJournal } from './post';
+import { listPeriodViews, listReceipts, type ReceiptListItem } from './receipt-reads';
+
+// 屋主（案件的出租人）讀業者登錄的入帳（#1591，migration 0516）。PGlite 與真實 PostgreSQL 共用這份測試本體。
+// 屋主讀到的和主辦組織相同，只有收款帳戶名稱是空值。收款帳戶的讀取權限不變：屋主只多知道「是不是現金收取」。
+
+export function describeOwnerReceiptReads(label: string, open: () => Promise<MovableEnv>): void {
+  describe(label, () => {
+    let env: MovableEnv;
+    let tenant: Actor;
+    let bankAccount: string;
+    let cashAccount: string;
+
+    const read = (actor: Actor, caseId: string) => env.as(actor, (tx) => listReceipts(tx, caseId));
+    const ownerView = (receipts: ReceiptListItem[]) => receipts.map((r) => ({ ...r, accountName: null }));
+
+    /** 業者主辦、已開帳務的案件。成員的關係由呼叫端給。 */
+    async function openedCase(caseKind: 'master_lease' | 'lease' | 'sublease', members: Array<[Actor, string]>): Promise<string> {
+      const caseId = await env.kit.seedCase(null, (await env.ownerUnit()).unitId, { caseKind, state: 'active' });
+      for (const [actor, relation] of members) {
+        await env.ownerQuery('INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)', [newUlid(), env.practice.orgId, caseId, actor.partyId, relation], env.practice.orgId);
+      }
+      await env.as(env.practice, (tx) => openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 }));
+      return caseId;
+    }
+
+    /** 業者登錄一筆租金入帳。回傳入帳確認。 */
+    async function record(caseId: string, amount: number, paymentAccountId = bankAccount) {
+      const result = await env.as(env.practice, (tx) =>
+        confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount, valueDate: '2026-11-08', paymentAccountId, recordedByPartyId: env.practice.partyId, onBehalf: false }),
+      );
+      if (!result.ok) throw new Error(`入帳失敗：${JSON.stringify(result.failure)}`);
+      return result.confirmation;
+    }
+
+    beforeAll(async () => {
+      env = await open();
+      tenant = await env.newOrg();
+      const registered = await env.as(env.practice, (tx) =>
+        registerPaymentAccount(tx, { name: '業者的收租帳戶', holderKind: 'manager', holderName: '安心代管', method: 'bank', bankCode: '812', accountLast4: '0123' }, env.practice.partyId),
+      );
+      if (!registered.ok || !registered.cashAccountId) throw new Error('登錄收款帳戶失敗');
+      bankAccount = registered.id;
+      cashAccount = registered.cashAccountId;
+    }, 120_000);
+    afterAll(() => env?.close());
+
+    describe.each([
+      ['包租案件', 'master_lease'],
+      ['代管的租賃案件', 'lease'],
+    ] as const)('%s', (_label, caseKind) => {
+      it('屋主讀得到每一筆，合計和應收期別的已入帳金額一致', async () => {
+        const caseId = await openedCase(caseKind, [[env.owner, 'lessor']]);
+        await record(caseId, 30000);
+        await record(caseId, 12000, cashAccount);
+        const receipts = await read(env.owner, caseId);
+        expect(receipts.map((r) => [r.amount, r.valueDate, r.purpose, r.accountName])).toEqual([
+          [12000, '2026-11-08', 'rent', null],
+          [30000, '2026-11-08', 'rent', null],
+        ]);
+        const periods = await env.as(env.owner, (tx) => listPeriodViews(tx, caseId));
+        expect(periods.reduce((sum, p) => sum + p.allocated, 0)).toBe(42000);
+      });
+
+      it('來源：業者登錄的現金收取，屋主讀到的也是現金收取', async () => {
+        const caseId = await openedCase(caseKind, [[env.owner, 'lessor']]);
+        await record(caseId, 30000);
+        await record(caseId, 12000, cashAccount);
+        expect((await read(env.owner, caseId)).map((r) => [r.amount, r.source, r.isCash])).toEqual([
+          [12000, 'manual', true],
+          [30000, 'manual', false],
+        ]);
+      });
+
+      it('登錄者：屋主讀到業者登錄者的顯示名稱，和主辦組織讀到的相同', async () => {
+        const caseId = await openedCase(caseKind, [[env.owner, 'lessor']]);
+        await record(caseId, 30000);
+        const [{ display_name: practiceName }] = await env.ownerQuery<{ display_name: string }>('SELECT display_name FROM control.parties WHERE id = $1', [env.practice.partyId]);
+        for (const actor of [env.practice, env.owner]) {
+          expect(await read(actor, caseId)).toEqual([expect.objectContaining({ recordedByPartyId: env.practice.partyId, recordedByName: practiceName })]);
+        }
+      });
+
+      it('沖銷：業者沖銷其中一筆之後，屋主讀到同一筆已沖銷，其他欄位也和主辦組織相同', async () => {
+        const caseId = await openedCase(caseKind, [[env.owner, 'lessor']]);
+        const wrong = await record(caseId, 30000);
+        await record(caseId, 12000, cashAccount);
+        const reversed = await env.as(env.practice, (tx) => reverseJournal(tx, { journalId: wrong.journalId, eventId: newUlid(), reason: '金額登錄錯誤', effectiveDate: '2026-11-09', caseId }));
+        expect(reversed.ok).toBe(true);
+        const host = await read(env.practice, caseId);
+        expect(host.map((r) => [r.amount, r.reversed, r.accountName])).toEqual([
+          [12000, false, expect.any(String)],
+          [30000, true, '業者的收租帳戶'],
+        ]);
+        expect(await read(env.owner, caseId)).toEqual(ownerView(host));
+      });
+    });
+
+    describe('收款帳戶與入帳的讀取權限不變', () => {
+      it('屋主直接讀收款帳戶是零列；registry.case_receipt_cash 只回入帳的編號與是不是現金收取', async () => {
+        const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
+        const receipt = await record(caseId, 12000, cashAccount);
+        const seen = await env.as(env.owner, async (tx) => ({
+          accounts: (await tx.query('SELECT * FROM org.payment_accounts WHERE id = ANY ($1)', [[bankAccount, cashAccount]])).rows,
+          cash: (await tx.query('SELECT * FROM registry.case_receipt_cash($1)', [caseId])).rows,
+        }));
+        expect(seen).toEqual({ accounts: [], cash: [{ receipt_confirmation_id: receipt.id, is_cash: true }] });
+      });
+
+      it('讀完之後呼叫者的組織脈絡還原', async () => {
+        const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
+        await record(caseId, 30000);
+        const org = await env.as(env.owner, async (tx) => {
+          expect(await listReceipts(tx, caseId)).toHaveLength(1);
+          return (await tx.query<{ org: string }>(`SELECT current_setting('app.org_id', true) AS org`)).rows[0].org;
+        });
+        expect(org).toBe(env.owner.orgId);
+      });
+
+      it('承租人、轉租案件的屋主、別的組織與不存在的案件：入帳與是不是現金都是零列', async () => {
+        const masterCase = await openedCase('master_lease', [[env.owner, 'lessor']]);
+        const leaseCase = await openedCase('lease', [[env.owner, 'lessor'], [tenant, 'lessee']]);
+        const subCase = await openedCase('sublease', [[env.owner, 'owner'], [tenant, 'lessee']]);
+        for (const caseId of [masterCase, leaseCase, subCase]) {
+          await record(caseId, 30000);
+          expect(await read(env.practice, caseId), '對照：主辦組織讀得到').toHaveLength(1);
+        }
+        for (const [name, actor, caseId] of [
+          ['代管租賃案件的承租人', tenant, leaseCase],
+          ['轉租案件的承租人', tenant, subCase],
+          ['轉租案件的屋主', env.owner, subCase],
+          ['別的組織', env.stranger, masterCase],
+          ['不存在的案件', env.owner, newUlid()],
+        ] as const) {
+          expect(await read(actor, caseId), name).toEqual([]);
+          expect(await env.as(actor, async (tx) => (await tx.query('SELECT * FROM registry.case_receipt_cash($1)', [caseId])).rows), name).toEqual([]);
+        }
+      });
+    });
+  });
+}
