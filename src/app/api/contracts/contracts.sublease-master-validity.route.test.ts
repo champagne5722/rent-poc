@@ -114,7 +114,7 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
 
   it('包租案件的狀態不是 active：no_valid_master_lease，預覽與送簽一致', async () => {
     const s = await scenario();
-    for (const state of ['move_out', 'closed']) {
+    for (const state of ['move_out', 'settling', 'closed']) {
       await asOwnerOf(`UPDATE org.cases SET state = $2 WHERE id = $1`, [s.masterCaseId, state]);
       expect(await previewMasterCodes(s.subleaseId), state).toEqual(['no_valid_master_lease']);
       const send = await sendMasterCodes(s.subleaseId, '2027-06-01T12:00:00+08:00');
