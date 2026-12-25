@@ -31,6 +31,7 @@ import { getFileStore } from '@/lib/file-store';
 import { parsePremisesMark } from '@/lib/premises-mark';
 import { settlePremisesKey } from '@/lib/premises-mark/contract-draft';
 import { premisesMarkInvalid } from '@/lib/premises-mark/invalid';
+import { keepManagerIdentity, leaseFamilyContactInputError, normalizeLeaseFamilyContacts, settleSublesseeContact } from '@/lib/lease-party-contact/lease-family';
 import { normalizePartyContact, partyContactInputError, partyContactProfileOf, settleLesseeContact } from '@/lib/lease-party-contact/terms';
 import { buildingNoInputError, normalizeBuildingNo, normalizePremisesTerms, premisesProfileOf, premisesTermsInputError } from '@/lib/lease-premises/terms';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
@@ -51,7 +52,7 @@ import { usesAgreedTerms } from '@/lib/lease-notice/agreed-terms';
 import { leaseNoticeTermsInputError, noticeTermsProfileOf } from '@/lib/lease-notice/terms';
 import { paymentTermsInputError, paymentTermsProfileOf } from '@/lib/lease-payment-terms/terms';
 import { planPayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
-import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
+import type { Contract, ContractFields, LeaseContractFields, LeaseFamilyTerms, SignatureField, SubleaseContractFields } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -193,11 +194,18 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   if (paymentTermsError) return jsonError(400, paymentTermsError);
   // 租賃標的的契約項目與當事人的聯絡資料（#1337）隨草稿保存。只檢查形狀、選項與長度，填沒填完由送簽前的檢查擋
   const premisesProfile = premisesProfileOf(contract.contract_type, contract.fields);
-  const partyProfile = partyContactProfileOf(contract.contract_type);
+  const partyProfile = partyContactProfileOf(contract.contract_type, contract.fields);
   const sent = isRecord(body.fields) ? body.fields : {};
   const premisesError = premisesProfile ? (premisesTermsInputError(sent.premisesTerms) ?? buildingNoInputError(sent.propertyBuildingNo)) : null;
   if (premisesError) return jsonError(400, premisesError);
-  const contactError = partyProfile ? (partyContactInputError(sent.partyA, 'party_a') ?? partyContactInputError(sent.partyB, 'party_b')) : null;
+  // 住宅租賃的聯絡資料在最上層；包租 v6、轉租 v5 起在 terms，另有包租業與管理人員的（#1317）
+  const familyType = partyProfile?.at === 'terms' && (contract.contract_type === 'master_lease' || contract.contract_type === 'sublease') ? contract.contract_type : null;
+  const contactError =
+    partyProfile?.at === 'fields'
+      ? (partyContactInputError(sent.partyA, 'party_a') ?? partyContactInputError(sent.partyB, 'party_b'))
+      : familyType
+        ? leaseFamilyContactInputError(familyType, sent.terms)
+        : null;
   if (contactError) return jsonError(400, contactError);
 
   // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
@@ -228,7 +236,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       delete (fields as unknown as Record<string, unknown>).premisesTerms;
       delete (fields as unknown as Record<string, unknown>).propertyBuildingNo;
     }
-    if (!partyProfile) {
+    if (partyProfile?.at !== 'fields') {
       delete (fields as unknown as Record<string, unknown>).partyA;
       // 最上層的 partyB 是住宅租賃契約的承租人聯絡資料，沒有檢查就不能收：請求帶了丟掉，保留存著的值（包租與轉租的在 terms.partyB，#1317）
       const storedPartyB = (contract.fields as { partyB?: unknown }).partyB;
@@ -236,11 +244,19 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       else (fields as unknown as Record<string, unknown>).partyB = storedPartyB;
     }
     if (premisesProfile) fields = withPremisesFields(fields, sent);
-    if (partyProfile) {
+    if (familyType && 'terms' in sent) {
+      const terms = keepManagerIdentity((contract.fields as SubleaseContractFields).terms, normalizeLeaseFamilyContacts(sent.terms as LeaseFamilyTerms | null));
+      putGroup(fields as unknown as Record<string, unknown>, 'terms', terms ?? null);
+    }
+    if (partyProfile?.at === 'fields' || familyType === 'sublease') {
       // 承租人的 Email 換成另一個才算換人。案件更正過 Email 不算換人（#1277）：存著的那一份和請求的都先帶入更正後的 Email 再比（#1337）
       const storedNow = (await withCorrectedTenantEmail(tx, contract)).fields;
       const requestedNow = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
-      const settled = withLesseeContact(requestedNow as LeaseContractFields, sent, storedNow as LeaseContractFields);
+      // 轉租的在 terms.partyB（#1317）。包租契約的出租人由申請決定、乙方是業者自己，不會換人
+      const settled =
+        familyType === 'sublease'
+          ? settleSublesseeContact(storedNow as SubleaseContractFields, requestedNow as SubleaseContractFields)
+          : withLesseeContact(requestedNow as LeaseContractFields, sent, storedNow as LeaseContractFields);
       fields = settled.fields;
       lesseeContactCleared = settled.cleared;
     }

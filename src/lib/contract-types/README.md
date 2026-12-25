@@ -11,7 +11,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `types.ts` | `ContractTypeDefinition<F>` 介面、`PartyIdentity`、`ContractListSummary` |
 | `lease.ts` | 租賃合約的定義。必填欄位檢核、建立草稿欄位、當事人取值，從原本的 wizard 與 `POST /api/contracts` 搬來。加公告的檢查（#1335）：雙方約定事項（`leaseTerms`）沒選時擋下送簽，只有範本 v7 起才檢查；押金與租期超出限制時也擋下送簽，不分範本版本。v7 另檢查租賃標的（`premises` 與 `premisesTerms`，`src/lib/lease-premises/`，#1337）、租金支付、費用與稅費（`paymentTerms`，`src/lib/lease-payment-terms/`，#1336）與當事人的地址與電話（`partyA`、`partyB`，`src/lib/lease-party-contact/`，#1337）。缺漏的順序照公告的點次：租期與押金的限制、第二點、第四六七點、第十點以後的雙方約定事項、第二十三點，最後是附件一與附件三 |
 | `management.ts` | 委託管理合約的定義（MIL-74）。兩方當事人、委託期間、報酬約定的必填檢核，`mergeManagementFields`，建立草稿時綁範本 v1。`sendSupported` 是 `false`，送簽屬 MIL-77 |
-| `lease-family.ts` | 包租合約與轉租合約共用的檢核、當事人取值與建立草稿（MIL-199）。包租 v6 與轉租 v5 起，送簽前列出還沒選的租金支付、費用負擔與雙方約定事項（`agreedTermIssues`），每月繳款日不預填（#1316）。公告限制（`noticeLimitIssues`）：租期不得少於三十日，押金最高不得超過二個月租金。住宅租賃合約也用同一組，不分範本版本 |
+| `lease-family.ts` | 包租合約與轉租合約共用的檢核、當事人取值與建立草稿（MIL-199）。包租 v6 與轉租 v5 起，送簽前列出還沒選的租金支付、費用負擔與雙方約定事項（`agreedTermIssues`），每月繳款日不預填（#1316）；另列還沒填的租賃標的（`leaseFamilyPremisesIssues`）與當事人、管理人員的聯絡資料（`leaseFamilyPartyIssues`，#1317）。公告限制（`noticeLimitIssues`）：租期不得少於三十日，押金最高不得超過二個月租金。住宅租賃合約也用同一組，不分範本版本 |
 | `master-lease.ts` | 包租合約的定義（MIL-199）。出租人與包租業，條文依住宅包租契約應約定事項。範本 v4 起附附件一「租賃標的現況確認書」（#862） |
 | `sublease.ts` | 轉租合約的定義（MIL-199）。包租業與承租人，條文依住宅轉租契約應記載事項。現況確認附件跟著轉租合約，必附與否看簽章分流規則表 |
 | `case-kind.ts` | `contractTypeForCaseKind`：建立合約的地方由案件種類決定合約類型（包租案件建包租合約，轉租案件建轉租合約）。反向的 `caseKindForContractType`，與包租合約、轉租合約的分流條件快照 `routingSnapshotFor` |
@@ -38,7 +38,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 
 ## 欄位型別
 
-`Contract` 是以 `contract_type` 判別的聯集：`LeaseContract`、`ManagementContract`、`MasterLeaseContract`、`SubleaseContract`（MIL-199）。三種租賃類合約共用 `LeaseTermsFields`（兩方當事人、物件快照、租金、押金、租期），包租與轉租合約另有 `terms`（公告的選項型約定，沒填用 `lease-family-terms.ts` 的預設值；包租 v6 與轉租 v5 起，租金支付、費用負擔與雙方約定事項改存 `paymentTerms` 與 `leaseTerms`，沒有預設值，#1316）。`isLeaseFamilyContract` 判斷是不是租賃類合約。欄位物件本身不帶類型，既有合約沒有類型欄位前建立，讀入後 `contract_type` 是 `lease`。`ContractFields` 是兩種欄位的聯集。租賃專用程式（PDF、條款、詳情頁）收 `LeaseContractFields` 或 `LeaseContract`，要從 `Contract` 取得它，先檢查 `contract_type === 'lease'`。
+`Contract` 是以 `contract_type` 判別的聯集：`LeaseContract`、`ManagementContract`、`MasterLeaseContract`、`SubleaseContract`（MIL-199）。三種租賃類合約共用 `LeaseTermsFields`（兩方當事人、物件快照、租金、押金、租期），包租與轉租合約另有 `terms`（公告的選項型約定，沒填用 `lease-family-terms.ts` 的預設值；包租 v6 與轉租 v5 起，租金支付、費用負擔與雙方約定事項改存 `paymentTerms` 與 `leaseTerms`，沒有預設值，#1316；租賃標的改存 `premises`、`premisesTerms`、`propertyBuildingNo` 與 `rightsScope`，#1317）。`isLeaseFamilyContract` 判斷是不是租賃類合約。欄位物件本身不帶類型，既有合約沒有類型欄位前建立，讀入後 `contract_type` 是 `lease`。`ContractFields` 是兩種欄位的聯集。租賃專用程式（PDF、條款、詳情頁）收 `LeaseContractFields` 或 `LeaseContract`，要從 `Contract` 取得它，先檢查 `contract_type === 'lease'`。
 
 ## 周邊的接點
 
@@ -77,15 +77,15 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 |---|---|---|---|---|
 | `lease` | 住宅租賃契約書 | 出租人 | 承租人 | `residential-lease` v7 已登錄（條文依公告逐點撰寫，#1335）；新草稿綁 v6，直到新的簽約頁串接完成 |
 | `management` | 租賃住宅委託管理契約書 | 委託人 | 受託人 | `management-agreement` v4（v3 起條文逐點對應公告，MIL-238） |
-| `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v6 已登錄（v4 起附件一與附件三在同一份文件，見下方；v6 起租金支付、費用負擔與雙方約定事項由雙方選，#1316）；新草稿綁 v5，直到新的簽約頁串接完成 |
-| `sublease` | 住宅轉租契約書 | 包租業 | 承租人 | `sublease-agreement` v5 已登錄（v4 起附附件一，#1318；v5 起附附件三，第十一條第二項是公告原文，#1319，租金支付、費用負擔與雙方約定事項由雙方選，#1316）；新草稿綁 v3，直到新的簽約頁串接完成 |
+| `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v6 已登錄（v4 起附件一與附件三在同一份文件，見下方；v6 起租金支付、費用負擔與雙方約定事項由雙方選，#1316，租賃標的與當事人基本資料照公告填寫，#1317）；新草稿綁 v5，直到新的簽約頁串接完成 |
+| `sublease` | 住宅轉租契約書 | 包租業 | 承租人 | `sublease-agreement` v5 已登錄（v4 起附附件一，#1318；v5 起附附件三，第十一條第二項是公告原文，#1319，租金支付、費用負擔與雙方約定事項由雙方選，#1316，租賃標的與當事人基本資料照公告填寫，#1317）；新草稿綁 v3，直到新的簽約頁串接完成 |
 
 - 文件改印法定稱謂與法定文件名（MIL-204）：租賃 v3、委託管理 v2、包租與轉租 v2 起，PDF 標題用法定文件名，當事人、條文與簽署欄用法定稱謂，不印「甲方」「乙方」。舊版範本的合約維持原文，已建立與已完成的合約不因平台改版而改變。判定在 `src/lib/labels` 的 `STATUTORY_TITLES_SINCE_VERSION` 與 `src/lib/contract-clauses.ts` 的 `documentUsesStatutoryTitles(contractType, binding)`，沒綁版本的早期合約視為 v1。
 - 法定文件名依內政部範本更正（#586）：租賃、包租、轉租補「書」字，委託管理改字序為「租賃住宅委託管理契約書」。改名的範本版本是租賃 v6、委託管理 v4、包租與轉租 v3（`DOCUMENT_NAME_CURRENT_SINCE_VERSION`）。更早版本的 PDF 標題與範本名稱維持改名前的名稱（`PREVIOUS_DOCUMENT_NAMES`），由 `documentNameAtVersion` 與 `documentNameOfBound` 取用。畫面顯示合約類型時用現行名稱（`documentNameOf`）。
 - 合約類型的值與案件種類同名同義。
 - 既有合約不回填，仍是 `lease`。簽章分流規則表不動，`documentType` 維持 `lease`。
 - 兩份新範本的 `legalReviewed` 是 `false`，正式金鑰下送簽被 `templateReviewBlock` 擋下。
-- 範本的選項型約定：包租 v5 以下、轉租 v4 以下存在 `fields.terms`，沒填的印系統預設值。包租 v6、轉租 v5 起存在 `fields.paymentTerms` 與 `fields.leaseTerms`（#1316）：沒有預設值，沒選的印空白勾選框並在送簽前列為缺漏；不讀 `fields.terms` 的對應鍵。租賃範圍、標示與當事人聯絡資料仍讀 `fields.terms`。兩種合約目前都沒有編輯畫面。
+- 範本的選項型約定：包租 v5 以下、轉租 v4 以下存在 `fields.terms`，沒填的印系統預設值。包租 v6、轉租 v5 起存在 `fields.paymentTerms` 與 `fields.leaseTerms`（#1316）：沒有預設值，沒選的印空白勾選框並在送簽前列為缺漏；不讀 `fields.terms` 的對應鍵。租賃範圍與標示同時改讀 `premisesTerms`、`premises`，不再讀 `terms.scope`、`terms.scopeNote`、`terms.titleNote`（`src/lib/lease-premises/`，#1317）。當事人與管理人員的聯絡資料仍在 `fields.terms`，新版本才檢查形狀與缺漏（`src/lib/lease-party-contact/`，#1317）。兩種合約目前都沒有編輯畫面。
 - 由雙方選的條文在 `src/lib/lease-family-agreed-clauses.ts`，逐字比對公告原文，差異登記在 `src/lib/lease-family-deviations.ts`。選項、缺漏與存檔檢查用 `src/lib/lease-payment-terms/` 與 `src/lib/lease-notice/terms.ts`，三份公告的差異寫成 profile。包租與轉租從哪個版本起適用，看 `src/lib/lease-notice/agreed-terms.ts` 的 `usesAgreedTerms`。
 - 包租附件二的「得否提前終止」：契約書 v6 起讀 `fields.leaseTerms`，v5 以下讀 `fields.terms`（#1316）。
 

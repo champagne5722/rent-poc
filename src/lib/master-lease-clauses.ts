@@ -39,6 +39,7 @@ import {
   masterLeaseFeeParagraphs,
   masterLeaseRenovationParagraphs,
   notarizationParagraphs,
+  partiesParagraphs,
   otherUseParagraph,
   rentParagraphs,
   taxParagraphs,
@@ -399,7 +400,7 @@ function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): Clau
     // 23
     {
       title: '當事人及相關人員基本資料',
-      body: paragraphs(
+      body: agreed ? partiesParagraphs('master_lease', f, TITLES) : paragraphs(
         '本契約應記載當事人、租賃住宅管理人員及其基本資料如下：',
         items([
           partyContactLine(`${LESSOR}之`, { name: f.landlordName, email: f.landlordEmail }, t.partyA, false),

@@ -7,6 +7,8 @@ import { bindTemplate } from '../clause-library';
 import { depositWithinLimit, leaseTermDays, MIN_LEASE_TERM_DAYS } from '../lease-family-terms';
 import { TERMS, type ContractType } from '../labels';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { leaseFamilyContactIssues } from '../lease-party-contact/lease-family';
+import { partyContactProfileOf } from '../lease-party-contact/terms';
 import { leaseNoticeTermIssues, noticeTermsProfileOf } from '../lease-notice/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
 import { paymentTermIssues, paymentTermsProfileOf } from '../lease-payment-terms/terms';
@@ -77,6 +79,15 @@ export function operatorRepresentativeIssues(f: { terms?: LeaseFamilyTerms }, si
  */
 export function leaseFamilyPremisesIssues(type: LeaseFamilyNewType, f: MasterLeaseContractFields | SubleaseContractFields): string[] {
   return premisesProfileOf(type, f) ? premisesIssues(f) : [];
+}
+
+/**
+ * 當事人與管理人員的地址、電話與信箱還沒填的項目（#1317，包租公告第二十三點、轉租公告第二十四點）。
+ * 包租業的代表人姓名（operatorRepresentativeIssues）與轉租承租人的通訊地址（sublease.ts）由既有的檢查列，這裡不重複。
+ * 包租 v5 以下、轉租 v4 以下的合約不檢查，回空陣列。
+ */
+export function leaseFamilyPartyIssues(type: LeaseFamilyNewType, f: MasterLeaseContractFields | SubleaseContractFields): string[] {
+  return partyContactProfileOf(type, f) ? leaseFamilyContactIssues(type, f.terms) : [];
 }
 
 /**

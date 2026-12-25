@@ -17,6 +17,7 @@ import {
   leaseFamilyListSummary,
   leaseFamilyMissingFields,
   leaseFamilyParty,
+  leaseFamilyPartyIssues,
   leaseFamilyPremisesIssues,
   leaseFamilyWithParty,
   operatorRepresentativeIssues,
@@ -36,7 +37,7 @@ function missingMasterLeaseFields(f: MasterLeaseContractFields): string[] {
 
 /**
  * 送簽前另檢查包租業的代表人姓名。範本 v4 起，另檢查立約日、附件一、附件三，以及由契約帶出的附件二（ADR-0112 決議 5）。
- * 範本 v6 起，另檢查租賃標的（#1317），與租金支付、費用負擔與雙方約定事項（#1316）。
+ * 範本 v6 起，另檢查租賃標的（#1317），租金支付、費用負擔與雙方約定事項（#1316），與當事人和管理人員的聯絡資料（#1317）。
  * 立約日：v4 一律要填；v5 起只有紙本要填，線上與還沒選簽署方式都不要求（#1315、#1137）。
  */
 function missingMasterLeaseFieldsForSend(f: MasterLeaseContractFields, attachments?: ContractAttachments): string[] {
@@ -50,6 +51,7 @@ function missingMasterLeaseFieldsForSend(f: MasterLeaseContractFields, attachmen
     ...missing,
     ...premises,
     ...agreedTermIssues('master_lease', f),
+    ...leaseFamilyPartyIssues('master_lease', f),
     ...(requiresContractDate(f, method) && !isCalendarDate(f.contractDate) ? ['立約日'] : []),
     ...conditionAnnexIssues(f.conditionAnnex),
     ...repairAnnexIssues(f.repairAnnex),

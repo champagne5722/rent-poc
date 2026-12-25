@@ -45,6 +45,7 @@ import {
   earlyTerminationText,
   electronicNoticeParagraph,
   notarizationParagraphs,
+  partiesParagraphs,
   rentParagraphs,
   restoreParagraph,
   subleaseFeeParagraphs,
@@ -384,7 +385,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
     // 24
     {
       title: '當事人及相關人員基本資料',
-      body: paragraphs(
+      body: agreed ? partiesParagraphs('sublease', f, TITLES) : paragraphs(
         '本契約應記載當事人、租賃住宅管理人員及其基本資料如下：',
         items([
           partyContactLine(`${LESSEE}之`, { name: f.tenantName, email: f.tenantEmail }, t.partyB, false),

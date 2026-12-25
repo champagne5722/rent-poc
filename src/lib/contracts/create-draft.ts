@@ -29,12 +29,13 @@ import { usesConditionAnnex } from '../master-lease-clauses';
 import { mandateItemFromProperty } from '../mandate-schedule';
 import { replaceMandateItems } from '../mandate-schedule/repository';
 import { applyPlatformManagementData } from '../management-notice-fields';
-import { loadManagementPlatformData } from '../management-platform';
+import { loadManagementPlatformData, loadProxyMandatorContact } from '../management-platform';
 import { annexMovables } from '../movables';
 import { canCreateCase, PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '../ownership/gate';
 import { getOwnershipGate } from '../ownership/repository';
 import { requestRightsScopeOf, withRightsScope } from '../ownership/consent-facts';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { carriedContact } from '../lease-party-contact/lease-family';
 import { premisesProfileOf } from '../lease-premises/terms';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -168,6 +169,9 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     if (premisesProfileOf(type, fields) && sourceRequestId) {
       const rightsScope = await requestRightsScopeOf(tx, sourceRequestId, property.rental_unit_id);
       if (rightsScope) fields = { ...(fields as MasterLeaseContractFields), rightsScope };
+      // 出租人的戶籍地址、通訊地址與電話：來源申請上有屋主自己填的資料時帶入，草稿上得修改。沒有時空著，送簽前列為缺漏
+      const contact = carriedContact(await loadProxyMandatorContact(tx, sourceRequestId), ['registeredAddress', 'mailingAddress', 'phone']);
+      if (contact) fields = { ...(fields as MasterLeaseContractFields), terms: { ...(fields as MasterLeaseContractFields).terms, partyA: contact } };
     }
   } else if (caseKind === 'sublease') {
     // 轉租期間不得逾包租期間：把已簽完的包租合約的租期帶入轉租合約，之後使用者不能改（PUT 合約時鎖住）
@@ -181,6 +185,9 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
       const signed = await coveringMasterLeaseOf(tx, property.rental_unit_id);
       const rightsScope = signed && usesAgreedTerms('master_lease', signed) ? signed.rightsScope : undefined;
       if (rightsScope) fields = { ...(fields as SubleaseContractFields), rightsScope };
+      // 包租業的代表人、營業地址與電話：同一家業者在包租契約（乙方）簽過的，草稿上得修改。管理人員的資料要等指派之後才帶（practice-platform-fields.ts）
+      const operator = carriedContact(signed?.terms?.partyB, ['representative', 'registeredAddress', 'phone']);
+      if (operator) fields = { ...(fields as SubleaseContractFields), terms: { ...(fields as SubleaseContractFields).terms, partyA: operator } };
     }
     // 範本 v5 起的附件三（#1319）：帶入包租合約附件三已填的設備、數量與點交狀態，業者能改。責任由轉租雙方另外約定，留空
     if (usesOperatorRepairAnnex(fields)) {

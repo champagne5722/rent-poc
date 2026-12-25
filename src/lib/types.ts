@@ -727,7 +727,7 @@ export interface LeaseContractFields extends LeaseTermsFields {
   partyBEmail?: string;
   /**
    * 出租人（甲方）的聯絡資料（#1337，公告第二十三點）。和 `partyB` 同一個型別，位置在合約欄位最上層；包租與轉租的同類資料在 `terms.partyA`、`terms.partyB`，
-   * #1317 接上時兩邊用同一份規則（src/lib/lease-party-contact/）。屋主自管的租賃契約，平台沒有出租人地址與電話的來源，由出租人或業者手填；業者代管的租賃契約，出租人就是委託人，建立草稿時從同一家業者對這個單位目前有效、已簽完的委託管理契約的 `mandatorContact` 帶入，草稿上得修改（contracts/managed-lessor-contact.ts）。選填：範本 v7 以前的合約沒有這個鍵。
+   * 兩邊用同一份規則（src/lib/lease-party-contact/）。屋主自管的租賃契約，平台沒有出租人地址與電話的來源，由出租人或業者手填；業者代管的租賃契約，出租人就是委託人，建立草稿時從同一家業者對這個單位目前有效、已簽完的委託管理契約的 `mandatorContact` 帶入，草稿上得修改（contracts/managed-lessor-contact.ts）。選填：範本 v7 以前的合約沒有這個鍵。
    */
   partyA?: LeasePartyContact;
   /**
@@ -937,10 +937,10 @@ export type LeaseFeeItem = (typeof LEASE_FEE_ITEMS)[number];
 export interface LeasePartyContact {
   /**
    * 當事人是個人或公司（#1337，住宅租賃契約第二十三條）。只換條文裡的標籤（姓名或名稱、戶籍地址或營業登記地址），不是契約的約定。
-   * 沒有這個鍵視為個人。包租與轉租用 `entityName` 判斷公司，不讀這個鍵（#1317 接上時再統一）。
+   * 沒有這個鍵視為個人。包租 v6 與轉租 v5 起，個人那一方（包租的出租人、轉租的承租人）也讀這個鍵；包租業那一方一定是公司，不讀（#1317）。
    */
   kind?: 'person' | 'company';
-  /** 個人：戶籍地址。公司：營業地址。 */
+  /** 個人：戶籍地址。公司：營業登記地址（包租業是營業地址）。 */
   registeredAddress?: string;
   mailingAddress?: string;
   phone?: string;
@@ -1005,6 +1005,10 @@ export interface LeaseFamilyTerms {
   notarization?: 'agreed' | 'not_agreed';
   /** 修繕責任的項目與範圍（包租合約是出租人負擔修繕費用的項目，轉租合約是包租業負責修繕的項目）。 */
   repairScopeNote?: string;
+  /**
+   * 兩方當事人與管理人員的聯絡資料。包租契約書 v6 與轉租契約書 v5 起存檔時檢查形狀、送簽前列缺漏（#1317，src/lib/lease-party-contact/lease-family.ts）。
+   * 轉租的包租業與管理人員資料，建立草稿與指派時從涵蓋這個單位的包租契約帶入。
+   */
   partyA?: LeasePartyContact;
   partyB?: LeasePartyContact;
   manager?: LeaseManagerContact;
@@ -1039,6 +1043,8 @@ export interface MasterLeaseContractFields extends LeaseTermsFields, LeasePremis
 export interface SubleaseContractFields extends LeaseTermsFields, LeasePremisesFields {
   statusAnnex?: StatusAnnex;
   terms?: LeaseFamilyTerms;
+  /** 承租人 Email 空白期間記下的原本 Email（#1317，範本 v5 起）。用途與規則同 `LeaseContractFields.partyBEmail`，護的是 `terms.partyB`。只有伺服器寫。 */
+  partyBEmail?: string;
   /** 租金支付、費用與稅費（#1316）。範本 v5 起才用，v4 以下讀 `terms`，存草稿時也不收。收款帳號只有遮罩。 */
   paymentTerms?: LeasePaymentTerms;
   /** 由租賃雙方選擇的項目（#1316）。範本 v5 起才用，v4 以下讀 `terms`。 */

@@ -12,23 +12,46 @@
 //   委託租賃        受託人          經紀業        不動產經紀人（letting-mandate/platform.ts，另帶建號與權利範圍）
 //   租賃            契約沒有業者的登記欄位（出租人是屋主）
 //
+// 包租 v6 與轉租 v5 起，指派管理人員時另帶入他的聯絡資料，之後使用者得修改（#1317，managerContactSource）。
+//
 // 沒有對應的登錄資料時不動原值：送簽前檢查另外會擋下沒有業別或沒有指派的合約。
 
+import { coveringMasterLeaseOf } from './contracts/covering-master-lease';
 import type { LicenseKind } from './labels';
+import { assignedManagerContact, carriedContact } from './lease-party-contact/lease-family';
+import { partyContactProfileOf } from './lease-party-contact/terms';
 import { refreshLettingPlatformFields } from './letting-mandate/platform';
 import { refreshManagementPlatformFields } from './management-platform';
 import type { OrgTx } from './pg/with-tx';
 import { getMyRegistration } from './practice-entities/applicant';
-import { readSeatPerson } from './practitioner-assignment/seat-person';
+import { readSeatPerson, readSeatPersonEmail } from './practitioner-assignment/seat-person';
 import { getAssignments } from './practitioner-assignment/repository';
 import { practiceRoleOf, withSignatoryName } from './contract-types/signatory';
-import type { Contract, ContractFields, LeaseFamilyTerms, MasterLeaseContractFields, SubleaseContractFields } from './types';
+import type { Contract, ContractFields, LeaseFamilyTerms, LeaseManagerContact, MasterLeaseContractFields, SubleaseContractFields } from './types';
 
 /** 自己組織的執業主體。沒有登錄回 null。登記證字號只在這種業別有登錄時有值。 */
 async function readEntity(tx: OrgTx, kind: LicenseKind): Promise<{ name: string; taxId: string; licenseNo: string | null } | null> {
   const registration = await getMyRegistration(tx);
   if (!registration) return null;
   return { name: registration.name, taxId: registration.taxId, licenseNo: registration.licenses.find((l) => l.kind === kind)?.permitNo ?? null };
+}
+
+/**
+ * 新指派的管理人員帶得到的聯絡資料（#1317）。
+ * - 轉租：涵蓋這個單位、已簽完的包租契約記的是同一位（證書字號相同）時，帶入那份契約的通訊地址、電話與信箱。不是同一位時不帶，別人的資料不得印進這份契約。
+ * - 電子郵件信箱沒有別的來源時用這一位的帳號 Email。
+ */
+async function managerContactSource(tx: OrgTx, contractId: string, type: 'master_lease' | 'sublease', certificateNo: string): Promise<LeaseManagerContact> {
+  const email = await readSeatPersonEmail(tx, contractId, 'rental_housing_manager');
+  const account: LeaseManagerContact = email ? { email } : {};
+  if (type === 'master_lease') return account;
+  const { rows } = await tx.query<{ rental_unit_id: string }>(
+    `SELECT p.rental_unit_id FROM org.contracts c JOIN org.properties p ON p.org_id = c.org_id AND p.id = c.property_id WHERE c.id = $1`,
+    [contractId],
+  );
+  const signed = rows[0] ? (await coveringMasterLeaseOf(tx, rows[0].rental_unit_id))?.terms?.manager : undefined;
+  if (!signed || signed.certificateNo !== certificateNo) return account;
+  return { ...account, ...carriedContact(signed, ['mailingAddress', 'phone', 'email']) };
 }
 
 async function refreshLeaseFamilyTerms(
@@ -42,7 +65,14 @@ async function refreshLeaseFamilyTerms(
   if (!entity && !manager) return fields;
   const terms: LeaseFamilyTerms = { ...fields.terms };
   if (entity) terms[side] = { ...terms[side], entityName: entity.name, taxId: entity.taxId, ...(entity.licenseNo ? { licenseNo: entity.licenseNo } : {}) };
-  if (manager) terms.manager = { ...terms.manager, name: manager.name, certificateNo: manager.certificateNo };
+  if (manager) {
+    // 聯絡資料（#1317）：換了人或第一次指派時才帶入，同一位時使用者改過的留著。包租 v5 以下、轉租 v4 以下照舊只換姓名與證書字號
+    const type = side === 'partyA' ? 'sublease' : 'master_lease';
+    terms.manager =
+      partyContactProfileOf(type, fields) && terms.manager?.certificateNo !== manager.certificateNo
+        ? assignedManagerContact(terms.manager, manager, await managerContactSource(tx, contractId, type, manager.certificateNo))
+        : { ...terms.manager, name: manager.name, certificateNo: manager.certificateNo };
+  }
   // 當事人名稱是公司的登記名稱，不是簽署人的名字（#1287）。簽署人姓名在 terms[side].signatoryName
   const partyName = entity ? (side === 'partyA' ? { landlordName: entity.name } : { tenantName: entity.name }) : {};
   return { ...fields, ...partyName, terms };

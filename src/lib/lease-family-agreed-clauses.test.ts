@@ -4,12 +4,13 @@ import { MASTER_LEASE_TEMPLATE_V6, SUBLEASE_TEMPLATE_V5, bindTemplate } from './
 import { clauseNumeral } from './contract-clauses';
 import { contractTypeDefinition } from './contract-types';
 import { LEASE_FAMILY_FILLING_RULES, MASTER_LEASE_AGREED_DEVIATIONS, SUBLEASE_AGREED_DEVIATIONS } from './lease-family-deviations';
+import { FILLED_LESSEE_CONTACT, FILLED_LESSOR_CONTACT, FILLED_MASTER_LEASE_CONTACTS, FILLED_SUBLEASE_CONTACTS } from './lease-party-contact/fixtures';
 import { MASTER_LEASE_NOTICE_TERMS_PROFILE, SUBLEASE_NOTICE_TERMS_PROFILE } from './lease-notice/terms';
 import { FAKE_ACCOUNT } from './lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS as P } from './lease-payment-terms/terms';
 import { FILLED_PREMISES_FIELDS as PREMISES, FILLED_PREMISES_MARK, FILLED_PREMISES_TERMS } from './lease-premises/fixtures';
 import { PREMISES_TERM_LABELS as T } from './lease-premises/terms';
-import { FILLED_MASTER_ANNEXES } from './master-lease-annex/filled.fixture';
+import { FILLED_MASTER_ANNEXES, FILLED_OPERATOR_REPAIR_ANNEX } from './master-lease-annex/filled.fixture';
 import { buildMasterLeaseNoticeClauses, MASTER_LEASE_AGREED_POINTS } from './master-lease-clauses';
 import { canonical, withDeviations } from './official-forms/verbatim-kit';
 import { buildSubleaseNoticeClauses, SUBLEASE_RECORDED_POINTS } from './sublease-clauses';
@@ -61,19 +62,20 @@ function officialBody(type: Type, point: number): string {
   const heading = (n: number) => `\n${clauseNumeral(n)}、${points[n - 1].title}\n`;
   const normalized = text.replace(/\n\s+/g, '\n');
   const start = normalized.indexOf(heading(point));
-  const end = normalized.indexOf(heading(point + 1), start);
+  // 最後一點的後面是「貳、不得約定（記載）事項」
+  const end = normalized.indexOf(point < points.length ? heading(point + 1) : '\n貳、', start);
   if (start < 0 || end < 0) throw new Error(`${file} 找不到第 ${point} 點`);
   return normalized.slice(start + heading(point).length, end);
 }
 
 describe('空白草稿逐字對照公告', () => {
   it.each([
-    ...[1, 3, 5, 6, 7, 9, 13, 20, 21].map((point) => ['master_lease', point] as const),
-    ...[2, 4, 6, 7, 10, 14, 21, 22].map((point) => ['sublease', point] as const),
+    ...[1, 3, 5, 6, 7, 9, 13, 20, 21, 23].map((point) => ['master_lease', point] as const),
+    ...[2, 4, 6, 7, 10, 14, 21, 22, 24].map((point) => ['sublease', point] as const),
   ])('%s 第 %i 條和公告同一點逐字相同，差異都有登記', (type, point) => {
     const deviations = type === 'master_lease' ? MASTER_LEASE_AGREED_DEVIATIONS : SUBLEASE_AGREED_DEVIATIONS;
     const official = officialBody(type, point).replace(/\s/g, '').replace(/第([一二三四五六七八九十]+)點/g, '第$1條');
-    const body = bodyOf(type, point, { extra: { rent: null, propertyAddress: '' } });
+    const body = bodyOf(type, point, { extra: { rent: null, propertyAddress: '', landlordName: '', landlordEmail: '', tenantName: '', tenantEmail: '' } });
     expect(canonical(body)).toBe(withDeviations(official, `第${clauseNumeral(point)}點`, deviations));
     // 附屬設備的有無由設備清單決定，沒有設備時勾「無」；其他由雙方選的都不預先勾
     expect(body.replace('■無附屬設備', '□無附屬設備')).not.toContain('■');
@@ -127,7 +129,7 @@ const notarizationRow = (type: Type, point: number, lessor: string, lessee: stri
   chosen: { payment: { notarizationFee: 3000, notarizationFeePayer: 'split', notarizationAgentFee: 1200, notarizationAgentFeePayer: 'other', notarizationAgentFeePayerOtherNote: '先申請的一方負擔' } },
   printed: `（一）公證費3,000元整。\n□由${lessor}負擔。\n□由${lessee}負擔。\n■由租賃雙方平均負擔。\n□其他：＿＿＿。\n（二）公證代辦費1,200元整。\n□由${lessor}負擔。\n□由${lessee}負擔。\n□由租賃雙方平均負擔。\n■其他：先申請的一方負擔。`,
 });
-const commonRows = (type: Type, at: { rent: number; tax: number; end: number; notice: number; other: number }, labels: typeof M, emails: string): Row[] => [
+const commonRows = (type: Type, at: { rent: number; tax: number; end: number; notice: number; other: number }, labels: typeof M, emails: string, phones: string): Row[] => [
   {
     name: '租金支付方式',
     type,
@@ -146,7 +148,7 @@ const commonRows = (type: Type, at: { rent: number; tax: number; end: number; no
     missing: [labels.electronicNotice],
     blank: '前項之通知得經租賃雙方約定以□電子郵件信箱：＿＿＿□手機簡訊□即時通訊軟體以文字顯示方式為之。',
     chosen: { terms: { electronicNotice: 'agreed', electronicNoticeWays: ['email', 'messaging'] } },
-    printed: `前項之通知得經租賃雙方約定以■電子郵件信箱：${emails}□手機簡訊■即時通訊軟體以文字顯示方式為之。`,
+    printed: `前項之通知得經租賃雙方約定以■電子郵件信箱：${emails}□手機簡訊■即時通訊軟體：${phones}以文字顯示方式為之。`,
   },
   { name: '是否辦理公證', type, point: at.other, missing: [labels.notarization], blank: '本契約租賃雙方□同意□不同意辦理公證。', chosen: { terms: { notarization: 'not_agreed' } }, printed: '本契約租賃雙方□同意■不同意辦理公證。' },
   {
@@ -162,8 +164,8 @@ const commonRows = (type: Type, at: { rent: number; tax: number; end: number; no
 ];
 
 const ROWS: Row[] = [
-  ...commonRows('master_lease', { rent: 3, tax: 6, end: 13, notice: 20, other: 21 }, M, '出租人 a@example.com、包租業 b@example.com'),
-  ...commonRows('sublease', { rent: 4, tax: 7, end: 14, notice: 21, other: 22 }, S, '包租業 a@example.com、承租人 b@example.com'),
+  ...commonRows('master_lease', { rent: 3, tax: 6, end: 13, notice: 20, other: 21 }, M, '出租人 a@example.com、包租業 b@example.com', '出租人 ＿＿＿、包租業 ＿＿＿'),
+  ...commonRows('sublease', { rent: 4, tax: 7, end: 14, notice: 21, other: 22 }, S, '包租業 a@example.com、承租人 b@example.com', '包租業 ＿＿＿、承租人 ＿＿＿'),
   {
     name: '費用負擔（一）管理費',
     type: 'master_lease',
@@ -467,9 +469,111 @@ describe('附件一的管理費帶到費用條文', () => {
   });
 });
 
+describe('當事人與管理人員的基本資料（包租第二十三條、轉租第二十四條，#1317）', () => {
+  const PLATFORM = { entityName: '測試包租公司', taxId: '12345678', licenseNo: '測試包租字第 1 號' };
+  const MANAGER_ID = { name: '張經理', certificateNo: '（114）測試登字第 000001 號' };
+  const CONTACTS = {
+    master_lease: { ...FILLED_MASTER_LEASE_CONTACTS, partyB: { ...FILLED_MASTER_LEASE_CONTACTS.partyB, ...PLATFORM }, manager: { ...FILLED_MASTER_LEASE_CONTACTS.manager, ...MANAGER_ID } },
+    sublease: { ...FILLED_SUBLEASE_CONTACTS, partyA: { ...FILLED_SUBLEASE_CONTACTS.partyA, ...PLATFORM }, manager: { ...FILLED_SUBLEASE_CONTACTS.manager, ...MANAGER_ID } },
+  };
+  const OPERATOR_LINE = (email: string) =>
+    `（二）包租業之公司名稱：測試包租公司、代表人姓名：王代表、統一編號：12345678、登記證字號：測試包租字第 1 號、營業地址：臺北市（示範）中正區測試路 30 號、聯絡電話：02-0000-3333、電子郵件信箱：${email}。`;
+  const MANAGER_LINE = '（三）租賃住宅管理人員之姓名：張經理、證書字號：（114）測試登字第 000001 號、通訊地址：臺北市（示範）中正區測試路 30 號 2 樓、聯絡電話：0933-000-444、電子郵件信箱：manager@example.com。';
+
+  it('包租：出租人、包租業、管理人員照公告的次序與項目印', () => {
+    expect(bodyOf('master_lease', 23, { extra: { terms: CONTACTS.master_lease } }).split('\n')).toEqual([
+      '本契約應記載當事人、租賃住宅管理人員及其基本資料如下：',
+      `（一）出租人之姓名：甲方公司、戶籍地址：${FILLED_LESSOR_CONTACT.registeredAddress}、通訊地址：${FILLED_LESSOR_CONTACT.mailingAddress}、聯絡電話：${FILLED_LESSOR_CONTACT.phone}。`,
+      OPERATOR_LINE('b@example.com'),
+      MANAGER_LINE,
+    ]);
+  });
+
+  it('轉租：承租人、包租業、管理人員照公告的次序與項目印', () => {
+    expect(bodyOf('sublease', 24, { extra: { terms: CONTACTS.sublease } }).split('\n')).toEqual([
+      '本契約應記載當事人、租賃住宅管理人員及其基本資料如下：',
+      `（一）承租人之姓名：乙方公司、戶籍地址：${FILLED_LESSEE_CONTACT.registeredAddress}、通訊地址：${FILLED_LESSEE_CONTACT.mailingAddress}、聯絡電話：${FILLED_LESSEE_CONTACT.phone}。`,
+      OPERATOR_LINE('a@example.com'),
+      MANAGER_LINE,
+    ]);
+  });
+
+  it.each([['master_lease', 23, 'partyA', '出租人'], ['sublease', 24, 'partyB', '承租人']] as const)('%s：個人那一方是公司時印名稱與營業登記地址；不印統一編號', (type, point, key, title) => {
+    const terms = { ...CONTACTS[type], [key]: { ...CONTACTS[type][key], kind: 'company' } };
+    const line = bodyOf(type, point, { extra: { terms } }).split('\n')[1];
+    expect(line).toMatch(new RegExp(`^（一）${title}之名稱：.+、營業登記地址：.+、通訊地址：.+、聯絡電話：.+。$`));
+    expect(line).not.toMatch(/統一編號|身分證/);
+    expect(bodyOf(type, point, { extra: { terms: CONTACTS[type] } }).split('\n')[1]).not.toMatch(/統一編號|身分證/);
+  });
+
+  const PERSON = { master_lease: ['出租人戶籍地址', '出租人通訊地址', '出租人聯絡電話'], sublease: ['次承租人通訊地址', '承租人戶籍地址', '承租人聯絡電話'] };
+  const OTHERS = ['包租業代表人姓名', '包租業營業地址', '包租業聯絡電話', '租賃住宅管理人員通訊地址', '租賃住宅管理人員聯絡電話', '租賃住宅管理人員電子郵件信箱'];
+  it.each(['master_lease', 'sublease'] as const)('%s：公告列的每一項沒填都列缺漏，而且只列一次；填好就不列', (type) => {
+    const before = missingOf(type);
+    for (const label of [...PERSON[type], ...OTHERS]) expect(before.filter((m) => m === label), label).toHaveLength(1);
+    expect(before.filter((m) => m.endsWith('通訊地址'))).toHaveLength(2);
+    expect(new Set(before).size).toBe(before.length);
+    const after = missingOf(type, { extra: { terms: CONTACTS[type] } });
+    for (const label of [...PERSON[type], ...OTHERS]) expect(after).not.toContain(label);
+  });
+
+  it.each([['master_lease', 5, 23], ['sublease', 4, 24]] as const)('%s v%i：不檢查新的項目，條文照舊', (type, templateVersion, point) => {
+    const missing = missingOf(type, { extra: { templateVersion } });
+    for (const label of [...PERSON[type], ...OTHERS].filter((l) => l !== '包租業代表人姓名' && l !== '次承租人通訊地址')) expect(missing).not.toContain(label);
+    expect(bodyOf(type, point, { extra: { templateVersion, terms: CONTACTS[type] } })).toContain('，電子郵件信箱：a@example.com');
+  });
+
+  it.each([['master_lease', 20, '出租人 0912-000-111、包租業 02-0000-3333'], ['sublease', 21, '包租業 02-0000-3333、承租人 0922-000-222']] as const)(
+    '%s：電子通知選手機簡訊或即時通訊軟體時印雙方的聯絡電話，看得出送到哪裡；沒選時不印，也不列缺漏',
+    (type, point, phones) => {
+      const body = (ways: ('email' | 'sms' | 'messaging')[]) => bodyOf(type, point, { terms: { electronicNotice: 'agreed', electronicNoticeWays: ways }, extra: { terms: CONTACTS[type] } });
+      expect(body(['sms'])).toContain(`□電子郵件信箱：＿＿＿■手機簡訊：${phones}□即時通訊軟體以文字顯示方式為之。`);
+      expect(body(['messaging'])).toContain(`□手機簡訊■即時通訊軟體：${phones}以文字顯示方式為之。`);
+      expect(body(['email'])).not.toMatch(/0912|0922|02-0000/);
+    },
+  );
+
+  it.each([['master_lease', '出租人聯絡電話'], ['sublease', '包租業聯絡電話']] as const)(
+    '%s：附件三的聯絡方式選「同本契約基本資料」時，負責修繕那一方的電話沒填會列缺漏，所以契約一定印得出來',
+    (type, label) => {
+      const annex =
+        type === 'master_lease'
+          ? { ...FILLED_MASTER_ANNEXES, repairAnnex: { ...FILLED_MASTER_ANNEXES.repairAnnex, contact: 'clause' } }
+          : { operatorRepairAnnex: { ...FILLED_OPERATOR_REPAIR_ANNEX, contact: 'clause' } };
+      const terms = { ...CONTACTS[type], partyA: { ...CONTACTS[type].partyA, phone: '' } };
+      expect(missingOf(type, { extra: { ...annex, terms } as never })).toContain(label);
+      expect(missingOf(type, { extra: { ...annex, terms: CONTACTS[type] } as never })).not.toContain(label);
+    },
+  );
+});
+
+describe('有填寫時才出現的寫法都登記（#1316、#1317）', () => {
+  it.each([
+    ['master_lease', 9, 20, 23],
+    ['sublease', 10, 21, 24],
+  ] as const)('%s：裝修選「其他」的冒號、電子通知的稱謂與電話、公司的名稱', (type, renovation, notice, parties) => {
+    const company = type === 'master_lease' ? { partyA: { kind: 'company' as const } } : { partyB: { kind: 'company' as const } };
+    const patch: Patch = {
+      terms: { renovation: 'allowed', renovationCostPayer: 'other', restoreOnReturn: 'other', electronicNotice: 'agreed', electronicNoticeWays: ['email', 'sms', 'messaging'] },
+      extra: { landlordName: '', tenantName: '', landlordEmail: '', tenantEmail: '', terms: company },
+    };
+    for (const point of [renovation, notice, parties]) {
+      const where = `第${clauseNumeral(point)}點`;
+      const rules = LEASE_FAMILY_FILLING_RULES[type].filter((d) => d.where === where);
+      expect(rules.length, where).toBeGreaterThan(0);
+      const official = canonical(officialBody(type, point));
+      const printed = canonical(bodyOf(type, point, patch));
+      for (const rule of rules) {
+        expect(official, rule.official).toContain(canonical(rule.official));
+        expect(printed, rule.ours).toContain(canonical(rule.ours));
+      }
+    }
+  });
+});
+
 describe('送簽前的缺漏', () => {
   it('包租 v6：照公告點次列出，排在契約的必填欄位之後、附件之前；全部選好時沒有缺漏', () => {
-    const filled = { ...FILLED_MASTER_ANNEXES, ...PREMISES, terms: { partyB: { representative: '王大明' } } };
+    const filled = { ...FILLED_MASTER_ANNEXES, ...PREMISES, terms: FILLED_MASTER_LEASE_CONTACTS };
     expect(missingOf('master_lease', { extra: filled })).toEqual([
       P.payDay, P.rentPayment, P.managementFee, P.waterFee, P.electricityFee, P.gasFee, P.internetFee,
       M.otherUse, M.renovation, M.earlyTermination, M.electronicNotice, M.notarization,
