@@ -12,8 +12,11 @@
 // 輸入：標準輸入的 JSON（tool_name、tool_input.command）。
 // 輸出：要擋時結束碼 2 加 stderr 訊息（Claude Code 會把 stderr 交給模型）。其他情況結束碼 0。
 // CI=true 時一律放行，與 heavy.sh 的行為一致。
+// 同一個入口也擋下會印出金鑰的查行程命令，判斷在 guard-process-list.mjs（#1646）。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { decideProcessList } from './guard-process-list.mjs';
 
 const HEAVY_WRAPPERS = new Set(['heavy.sh', 'verify.sh']);
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
@@ -290,8 +293,8 @@ async function main() {
   if (payload?.tool_name !== 'Bash') return 0;
   const command = payload?.tool_input?.command;
   if (typeof command !== 'string') return 0;
-  const result = decide(command);
-  if (!result.block) return 0;
+  const result = [decide(command), decideProcessList(command)].find((r) => r.block);
+  if (!result) return 0;
   process.stderr.write(`${result.message}\n`);
   return 2;
 }
