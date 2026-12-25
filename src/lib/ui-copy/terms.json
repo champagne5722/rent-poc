@@ -269,7 +269,7 @@
       "kind": "fact",
       "source": {
         "type": "code",
-        "file": "src/components/DeskQueue.tsx",
+        "file": "src/lib/practice-entities/queue-view.ts",
         "symbol": "超過 3 日"
       }
     },
@@ -413,7 +413,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。"
       }
     },
@@ -647,7 +647,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "核對同意書原檔並判定"
       }
     },
@@ -665,7 +665,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "平台營運者"
       }
     },
@@ -1151,7 +1151,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "共有人通知撤回同意時，在下方記錄。"
       }
     },
@@ -1223,7 +1223,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "已通過核對，不需要處理"
       }
     },
@@ -1241,7 +1241,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "這份同意書不再計入門檻。"
       }
     },
@@ -1259,7 +1259,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "已記錄撤回同意，不需要處理"
       }
     },
@@ -1268,7 +1268,7 @@
       "kind": "status",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "已退回"
       }
     },
@@ -1277,7 +1277,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "退回的同意書不計入門檻。"
       }
     },
@@ -1286,7 +1286,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "已退回，等待屋主重新上傳"
       }
     },
@@ -1313,7 +1313,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "撤下的同意書不計入門檻，原檔不能開啟。"
       }
     },
@@ -1331,7 +1331,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/CoOwnerConsentReviewPanel.tsx",
+        "file": "src/lib/co-owner-consent/desk-view.ts",
         "symbol": "屋主已撤下，不需要處理"
       }
     },

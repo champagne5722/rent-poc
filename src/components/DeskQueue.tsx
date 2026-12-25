@@ -1,10 +1,9 @@
 import { NAV_LABEL } from '@/lib/nav/labels';
 import ListTemplate, { type ListRowData } from '@/components/reui/templates/ListTemplate';
 import { practitionerTitle, statutoryTitle, type LicenseKind } from '@/lib/labels';
-import { ownershipItemStatus } from '@/lib/ownership/review-status';
-import { claimedKeyText, formatWaiting, isBacklogged, queueTypeLabel, resolutionLabel, reviewHref } from '@/lib/practice-entities/display';
+import { claimedKeyText, queueTypeLabel, resolutionLabel, reviewHref } from '@/lib/practice-entities/display';
 import type { QueueItem } from '@/lib/practice-entities/desk';
-import { statusPresentation } from '@/lib/status-presentation';
+import { queueItemStatus, queueWaiting } from '@/lib/practice-entities/queue-view';
 
 // 審核台佇列（MIL-109、MIL-180，GLOSSARY「審核台」）：平台營運者處理待核對項目。列表版型（#1130），資料由 server component 載入，這個檔只把資料整理成版型要的列。
 // 這個檔不寫樣式與原生元素（G5，路由登記表 src/lib/ui-structure/route-registry.mjs）。點一列直接進核對畫面。
@@ -30,26 +29,12 @@ function detailsOf(item: QueueItem): string[] {
   return [queueTypeLabel(item.type), describeKinds(item), entity, item.summary.permitNo].filter((v): v is string => Boolean(v));
 }
 
-/** 狀態：出租權源項目有自己的狀態（待處理、超過 1 個工作日），其餘項目只有待核對與已結案。 */
-function statusOf(item: QueueItem): ListRowData['status'] {
-  return item.type === 'leasing_authority'
-    ? statusPresentation('ownershipItem', ownershipItemStatus({ status: item.status, resolution: item.resolution, overdue: item.overdue, held: item.summary.held === true }))
-    : statusPresentation('reviewItem', item.status);
-}
-
-/** 等待時間：出租權源只算工作日，其餘項目算日曆日。超過門檻時用警示色。 */
-function waitingOf(item: QueueItem): NonNullable<ListRowData['trailing']> {
-  if (item.type === 'leasing_authority') return { text: formatWaiting(item.waitingBusinessMs), warn: item.overdue };
-  const backlogged = isBacklogged(item.waitingMs);
-  return { text: backlogged ? `${formatWaiting(item.waitingMs)}（超過 3 日）` : formatWaiting(item.waitingMs), warn: backlogged };
-}
-
 const toRow = (item: QueueItem, trailing: ListRowData['trailing']): ListRowData => ({
   id: item.id,
   href: reviewHref(item),
   title: titleOf(item),
   details: detailsOf(item),
-  status: statusOf(item),
+  status: queueItemStatus(item),
   trailing,
 });
 
@@ -62,7 +47,7 @@ export default function DeskQueue({ open, resolved, notice }: { open: QueueItem[
         {
           id: 'open',
           label: '待核對',
-          rows: open.map((item) => toRow(item, waitingOf(item))),
+          rows: open.map((item) => toRow(item, queueWaiting(item))),
           emptyText: '沒有待核對的項目。',
         },
         {
