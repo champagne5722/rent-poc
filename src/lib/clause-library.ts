@@ -62,7 +62,7 @@ export const MASTER_LEASE_TEMPLATE: ContractTemplate = {
   // v4（#862）：租賃標的現況確認書（附件一）放進同一份文件（ADR-0112 決議 5），第一條指到附件一，第十條第二項照應約定事項原文指到附件二與附件三，附件三也在同一份文件，第二十一條加火災警報器的分工，每頁印未經法務審閱。v3 以下的輸出不變。
   // v5（#1315）：簽約日依簽署方式。線上以租賃雙方完成電子簽署之日為簽約日，第二十二條、簽署欄、附件一、附件二、附件三都不印業者填的日期；
   //   紙本由業者填立約日，契約書與三份附件印同一天。v4 以下的輸出與送簽檢核不變。
-  //   v5 是現行版本：新建的包租合約綁 v5（template-registry 取該類型最新的版本）。
+  //   新建的包租合約綁 v5。v6 已登錄，還沒開放給新草稿（MASTER_LEASE_TEMPLATE_V6）。
   version: 5,
   provider: '平台提供',
   note: '條款依內政部住宅包租契約應約定及不得約定事項撰寫，尚未經法務審閱，不得用於正式簽約。',
@@ -157,6 +157,13 @@ export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMP
 export const MASTER_LEASE_TEMPLATE_V2: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 2 };
 export const MASTER_LEASE_TEMPLATE_V3: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 3 };
 export const MASTER_LEASE_TEMPLATE_V4: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 4 };
+/**
+ * 住宅包租契約書範本 v6（#1316）：第三、五、六、七、九、十三、二十、二十一條照公告印勾選框，租金支付、費用負擔與雙方約定事項由雙方選，
+ * 沒有系統預設值；沒選的印空白勾選框，送簽前列為缺漏。資料存在 `paymentTerms` 與 `leaseTerms`，不讀 `terms` 的舊鍵。
+ * 附件二的「得否終止」也改讀 `leaseTerms`。v5 以下的條文、版面與檢查不變。
+ * 新的簽約頁能填這些項目之前，新草稿不綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP 上限 5）。
+ */
+export const MASTER_LEASE_TEMPLATE_V6: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 6 };
 export const SUBLEASE_CONSENT_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_CONSENT_TEMPLATE, version: 1 };
 export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 1 };
 export const SUBLEASE_TEMPLATE_V2: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 2 };
@@ -170,6 +177,8 @@ export const SUBLEASE_TEMPLATE_V4: ContractTemplate = { ...SUBLEASE_TEMPLATE, ve
 /**
  * 住宅轉租契約書範本 v5（#1319）：附上轉租公告的附件三「包租業負責修繕項目及範圍確認書」（master-lease-annex/operator-repair.ts），
  * 第十一條第二項改成公告原文，引用附件二與附件三；附件一第 4 項備註改回公告的「住宅所有權人」。
+ * 第四、六、七、十、十四、二十一、二十二條照公告印勾選框（#1316）：租金支付、費用負擔與雙方約定事項由雙方選，沒有系統預設值，
+ * 資料存在 `paymentTerms` 與 `leaseTerms`。這一段加進 v5 時還沒有草稿綁 v5，所以不升版。
  * v4 已凍結，內容與版面不再改（ADR-0005）；pdf-frozen-versions.test.ts 鎖住。新草稿不綁 v5，原因與 v4 相同。
  */
 export const SUBLEASE_TEMPLATE_V5: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 5 };

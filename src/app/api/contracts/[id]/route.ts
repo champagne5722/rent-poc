@@ -47,7 +47,8 @@ import { annexInputError } from '@/lib/master-lease-annex/input';
 import { operatorRepairAnnexInputError } from '@/lib/master-lease-annex/operator-repair';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { tenantRepairAnnexInputError } from '@/lib/lease-notice/repair-annex';
-import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
+import { usesAgreedTerms } from '@/lib/lease-notice/agreed-terms';
+import { leaseNoticeTermsInputError, noticeTermsProfileOf } from '@/lib/lease-notice/terms';
 import { paymentTermsInputError, paymentTermsProfileOf } from '@/lib/lease-payment-terms/terms';
 import { planPayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
 import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
@@ -180,11 +181,14 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   // 住宅租賃契約書 v7 的附件三（#1338）隨草稿保存。同樣只檢查形狀與長度，填沒填完由送簽前的檢查擋
   const tenantRepairError = contract.contract_type === 'lease' ? tenantRepairAnnexInputError(isRecord(body.fields) ? body.fields.tenantRepairAnnex : undefined) : null;
   if (tenantRepairError) return jsonError(400, tenantRepairError);
-  // 住宅租賃契約 v7 的雙方約定事項（#1335）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
-  const leaseTermsError = contract.contract_type === 'lease' ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined) : null;
+  // 包租 v5 以下與轉租 v4 以下的草稿不收下面兩組欄位，存檔行為不變（#1316）。住宅租賃各版本都檢查
+  const takesAgreedTerms = contract.contract_type === 'lease' || usesAgreedTerms(contract.contract_type, contract.fields);
+  // 雙方約定事項（#1335、#1316）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
+  const noticeProfile = takesAgreedTerms ? noticeTermsProfileOf(contract.contract_type) : null;
+  const leaseTermsError = noticeProfile ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined, noticeProfile) : null;
   if (leaseTermsError) return jsonError(400, leaseTermsError);
-  // 租金支付、費用與稅費（#1336）隨草稿保存。只檢查形狀、選項與長度，選沒選完由送簽前的檢查擋
-  const paymentProfile = paymentTermsProfileOf(contract.contract_type);
+  // 租金支付、費用與稅費（#1336、#1316）隨草稿保存。只檢查形狀、選項與長度，選沒選完由送簽前的檢查擋
+  const paymentProfile = takesAgreedTerms ? paymentTermsProfileOf(contract.contract_type) : null;
   const paymentTermsError = paymentProfile ? paymentTermsInputError(isRecord(body.fields) ? body.fields.paymentTerms : undefined, paymentProfile) : null;
   if (paymentTermsError) return jsonError(400, paymentTermsError);
   // 租賃標的的契約項目與當事人的聯絡資料（#1337）隨草稿保存。只檢查形狀、選項與長度，填沒填完由送簽前的檢查擋
@@ -217,7 +221,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     const storedPartyBEmail = (contract.fields as { partyBEmail?: unknown }).partyBEmail;
     if (storedPartyBEmail === undefined) delete (fields as unknown as Record<string, unknown>).partyBEmail;
     else (fields as unknown as Record<string, unknown>).partyBEmail = storedPartyBEmail;
-    // 不收租金支付、費用與稅費的合約類型（包租、轉租，等 #1316）：請求帶了也丟掉，完整帳號不得進合約欄位（#1336）
+    // 不收租金支付、費用與稅費的草稿（包租 v5 以下、轉租 v4 以下）：請求帶了也丟掉，完整帳號不得進合約欄位（#1336、#1316）
     if (!paymentProfile) delete (fields as unknown as Record<string, unknown>).paymentTerms;
     // 租賃標的的契約項目與出租人的聯絡資料：不收的合約類型（包租、轉租，等 #1317）請求帶了也丟掉
     if (!premisesProfile) {
