@@ -4,8 +4,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchLinkInteractive, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, STANDALONE_HEADING, UI, expectedFromCss, loadExpected,
+  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchLinkInteractive, switchTheme, standaloneProblems, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -118,7 +118,7 @@ test('量到的值不符時，錯誤訊息也寫出量到的值', async () => {
 
 test('展示站的頁面清單都在 /settings/design-system 底下，不含登入頁與 /demo/otp', () => {
   for (const p of PAGES) assert.ok(p.path.startsWith('/settings/design-system'), p.path);
-  assert.equal(PAGES.length, 16);
+  assert.equal(PAGES.length, 17);
   assert.equal(new Set(PAGES.map((p) => p.key)).size, PAGES.length);
 });
 
@@ -537,4 +537,25 @@ test('switchLinkInteractive（#1387）：切換連結有 React 掛上的 onClick
 test('measureInBrowser（#1379）：詳情頁沒有分頁內容時，內文量分區容器，不退到工作區容器的 16px', () => {
   assert.equal(withFakeDom({ detail: [14, 'rgb(5, 5, 5)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 14);
   assert.equal(withFakeDom({ tabs: [15, 'rgb(3, 3, 3)'], detail: [14, 'rgb(5, 5, 5)'], workspace: [16, 'rgb(4, 4, 4)'] }, measureInBrowser).bodySize, 15, '有分頁內容時仍量分頁內容');
+});
+
+// ---- 沒有後台外框的整頁（#1537）：紙本簽署確認頁 ----
+test('紙本簽署確認頁登記成 standalone：不是官方外框，不量頁首；清單最後一頁仍是官方外框的頁', () => {
+  const spec = PAGES.find((p) => p.key === 'prototypes-paper-confirm');
+  assert.equal(spec?.path, '/settings/design-system/prototypes/paper-confirm');
+  assert.equal(spec?.standalone, true);
+  assert.equal(spec?.official, undefined);
+  assert.equal(PAGES.at(-1).official, true);
+  assert.match(STANDALONE_HEADING, /prototype-standalone/);
+  assert.match(readFileSync(join(ROOT, 'src/components/reui/templates/PrototypeTemplate.tsx'), 'utf8'), /data-slot="prototype-standalone"/);
+});
+
+test('standaloneProblems：標示、後台外框、橫向捲動、h1 數量、點擊目標，每一項不符都報', () => {
+  const good = { banner: true, backoffice: false, overflow: false, h1: 1, targets: [{ name: '這是我簽的契約', height: 44 }, { name: '勾選', height: 48 }] };
+  assert.deepEqual(standaloneProblems(good), []);
+  assert.match(standaloneProblems({ ...good, banner: false }).join(), /原型，假資料/);
+  assert.match(standaloneProblems({ ...good, backoffice: true }).join(), /側欄或頁首/);
+  assert.match(standaloneProblems({ ...good, overflow: true }).join(), /橫向捲動/);
+  assert.match(standaloneProblems({ ...good, h1: 0 }).join(), /h1 有 0 個/);
+  assert.match(standaloneProblems({ ...good, targets: [{ name: '小按鈕', height: 43 }] }).join(), /「小按鈕」高 43px/);
 });

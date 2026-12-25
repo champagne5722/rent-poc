@@ -2188,7 +2188,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "file": "src/lib/paper-signing/screen-texts.ts",
         "symbol": "連結無法使用"
       }
     },
@@ -2197,7 +2197,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "file": "src/lib/paper-signing/screen-texts.ts",
         "symbol": "暫時無法開啟"
       }
     },
@@ -2206,7 +2206,7 @@
       "kind": "message",
       "source": {
         "type": "code",
-        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "file": "src/lib/paper-signing/screen-texts.ts",
         "symbol": "頁面載入失敗，請稍後再試。"
       }
     },
@@ -2215,7 +2215,7 @@
       "kind": "action",
       "source": {
         "type": "code",
-        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "file": "src/lib/paper-signing/screen-texts.ts",
         "symbol": "重新整理頁面"
       }
     },
@@ -2224,7 +2224,7 @@
       "kind": "aria",
       "source": {
         "type": "code",
-        "file": "src/components/public-confirm/PublicScreens.tsx",
+        "file": "src/lib/paper-signing/screen-texts.ts",
         "symbol": "正在載入頁面"
       }
     },
@@ -2402,6 +2402,60 @@
         "type": "code",
         "file": "src/lib/case-detail/next-step.ts",
         "symbol": "nextStepOf"
+      }
+    },
+    {
+      "text": "你得向{any}行使五項權利。一是查詢或請求閱覽。二是請求製給複製本。三是請求補充或更正。四是請求停止蒐集處理或利用。五是請求刪除。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/texts.ts",
+        "symbol": "PAPER_NOTICE_V2_PARAGRAPHS"
+      }
+    },
+    {
+      "text": "如果你否認這份契約，檔案仍會保留，供{any}作為爭議的證據。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/texts.ts",
+        "symbol": "PAPER_NOTICE_V2_PARAGRAPHS"
+      }
+    },
+    {
+      "text": "蒐集的目的是履行{any}與你之間的契約，以及保存契約的證據。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/texts.ts",
+        "symbol": "PAPER_NOTICE_V2_PARAGRAPHS"
+      }
+    },
+    {
+      "text": "行使方式：你得向{any}提出，由{any}轉知本平台。查詢、閱覽與複製，本平台應在十五日內答覆。其他請求，應在三十日內答覆。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/texts.ts",
+        "symbol": "PAPER_NOTICE_V2_PARAGRAPHS"
+      }
+    },
+    {
+      "text": "資料的保存期間，自契約屆滿或終止之日起五年。期間屆滿後，本平台應在三十日內刪除。保存的對象是{any}與本平台。本平台不為自己的目的使用契約內容。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/texts.ts",
+        "symbol": "PAPER_NOTICE_V2_PARAGRAPHS"
+      }
+    },
+    {
+      "text": "這份契約由{any}蒐集你的個人資料。本平台由租房雲端管理平台的營運者營運。本平台受{any}委託，依{any}的指示保存並顯示這份契約。",
+      "kind": "message",
+      "source": {
+        "type": "code",
+        "file": "src/lib/paper-signing/texts.ts",
+        "symbol": "PAPER_NOTICE_V2_PARAGRAPHS"
       }
     }
   ],
@@ -2684,6 +2738,120 @@
         "avoid:套房"
       ],
       "reason": "登錄物件原型（#1354）。「套房」是「型態」欄位的選項，來源是正式頁的型態清單（src/lib/types.ts 的 PROPERTY_TYPES）；GLOSSARY.md「租賃單位」的 _Avoid_ 欄寫「套房只當型態」，這是允許的用法。選項照正式頁，不改名。"
+    },
+    {
+      "text": "你得不確認這份契約。你不確認或否認時，本平台不會把這份契約標示為已確認。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+    },
+    {
+      "text": "你得向{any}行使五項權利。一是查詢或請求閱覽。二是請求製給複製本。三是請求補充或更正。四是請求停止蒐集處理或利用。五是請求刪除。",
+      "rules": [
+        "avoid:停止",
+        "avoid:更正"
+      ],
+      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+    },
+    {
+      "text": "你是這份契約的承租人。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "你要記錄「我沒有簽這份契約」嗎？送出後不能更改。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "你要記錄「這是我簽的契約」嗎？送出後不能更改。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "契約上的簽名是我本人簽署，或我承認並同意受此契約拘束。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+    },
+    {
+      "text": "契約掃描檔",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "如果你否認這份契約，檔案仍會保留，供{any}作為爭議的證據。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+    },
+    {
+      "text": "我沒有簽這份契約",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "蒐集的目的是履行{any}與你之間的契約，以及保存契約的證據。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+    },
+    {
+      "text": "請讀完下面的內容，再確認這份契約是不是你簽的。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "資料的保存期間，自契約屆滿或終止之日起五年。期間屆滿後，本平台應在三十日內刪除。保存的對象是{any}與本平台。本平台不為自己的目的使用契約內容。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+    },
+    {
+      "text": "資料的類別包含姓名、聯絡方式、證件字號、地址與簽名。這些資料都在你和{any}簽署的契約內。",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+    },
+    {
+      "text": "這份契約由{any}蒐集你的個人資料。本平台由租房雲端管理平台的營運者營運。本平台受{any}委託，依{any}的指示保存並顯示這份契約。",
+      "rules": [
+        "avoid:契約",
+        "avoid:租房雲端管理平台"
+      ],
+      "reason": "個資告知與確認文字是有版本的告知文字（src/lib/paper-signing/texts.ts 的 PAPER_NOTICE_TEXTS、PAPER_STATEMENT_TEXT），改字必須升版，不得為了用詞檢查改字。GLOSSARY.md「合約」的 _Avoid_ 欄列了「契約」等詞，這是現行確認頁的原文。"
+    },
+    {
+      "text": "這是我簽的契約",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
+    },
+    {
+      "text": "開啟契約掃描檔（新分頁）",
+      "rules": [
+        "avoid:契約"
+      ],
+      "reason": "現行確認頁（/confirm/[code]，src/lib/paper-signing/screen-texts.ts）的原文，#1537 規定沿用，句子一字不改；改用詞不在 #1537 範圍。"
     }
   ]
 }
