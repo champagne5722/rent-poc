@@ -25,14 +25,14 @@ vi.mock('@/lib/case-documents/disclosure-pdf', async (importOriginal) =>
 
 afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
-// 換簽的人、放棄案件或刪除租約草稿，和送簽的兩個交易真的重疊，真實 PostgreSQL 版（#1654）。只在有 TEST_DATABASE_URL 時執行。
+// 換簽署人、放棄案件或刪除租約草稿，和送簽的兩個交易真的重疊，真實 PostgreSQL 版（#1654）。只在有 TEST_DATABASE_URL 時執行。
 // 兩邊都從使用者的入口（route）走。先開始的一方停在交易裡，等後到的一方真的卡在鎖上，再放行。
 // 兩邊互等時，資料庫會中止其中一個交易，route 回系統錯誤，下面的斷言就不成立。
 const adminUrl = process.env.TEST_DATABASE_URL;
 const open = () => setupPgRouteDb(adminUrl!, 4);
 
 describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
-  describeDisclosureSigners('不動產說明書送簽處理中換簽的人（真實 PostgreSQL）', open);
+  describeDisclosureSigners('不動產說明書送簽處理中換簽署人（真實 PostgreSQL）', open);
 
   describe('和送簽同時進行', () => {
     let pausable: PausableDriver;

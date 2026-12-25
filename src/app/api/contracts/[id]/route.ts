@@ -361,7 +361,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged(contract.fields, fields as LeaseContractFields)) {
     const changed = disclosurePartiesChanged((await withPlatformParties(tx, contract)).fields, fields as LeaseContractFields);
     const disclosure = await currentDocument(tx, caseId, 'property_disclosure');
-    // 說明書送簽處理中，而且只是帶入：這四個欄位先保留存著的，下次存檔再帶入。寫進去會被資料庫當成換人擋下（0526），其他欄位就存不了（#1654）
+    // 不動產說明書送簽處理中，而且只是帶入：這四個欄位先保留存著的，下次存檔再帶入。寫進去會被資料庫當成換人擋下（0526），其他欄位就存不了（#1654）
     if (!changed && disclosure && (await isDocumentSending(tx, disclosure))) fields = { ...fields, ...disclosurePartiesOf(contract.fields) } as ContractFields;
     if (changed && disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
     if (changed && disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
@@ -434,7 +434,10 @@ function disclosurePartiesChanged(before: LeaseContractFields, after: LeaseContr
   return JSON.stringify(disclosurePartiesOf(before)) !== JSON.stringify(disclosurePartiesOf(after));
 }
 
-/** 簽說明書的兩位當事人。資料庫擋的是同樣四個欄位（0526），改一處必須改另一處。 */
+/**
+ * 簽不動產說明書的兩位當事人。這四個欄位寫在三處，改一處必須改另外兩處：這裡、送簽的 readSigners（src/lib/case-documents/property-disclosure.ts）、
+ * 資料庫的 org.contracts_disclosure_sending_guard（migration 0526）。
+ */
 const disclosurePartiesOf = ({ landlordName, landlordEmail, tenantName, tenantEmail }: LeaseContractFields) => ({ landlordName, landlordEmail, tenantName, tenantEmail });
 
 export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx) {
@@ -446,7 +449,7 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     const caseId = await getContractCaseId(tx, id);
-    // 先鎖住契約再看文件的狀態：說明書正在寫回送簽的結果時等它提交，才看得到它已在簽署中（#1654）
+    // 先鎖住契約再看文件的狀態：不動產說明書正在寫回送簽的結果時等它提交，才看得到它已在簽署中（#1654）
     await getContract(tx, id, 'update');
     // 其他文件還在簽署中時，刪掉契約草稿會讓它們沒有人能撤回
     if (caseId && (await hasDocumentInSigning(tx, caseId))) return jsonError(409, '還有文件在簽署中，請先撤回，再刪除草稿', 'document_in_signing');

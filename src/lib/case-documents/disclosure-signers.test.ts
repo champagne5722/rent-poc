@@ -23,8 +23,8 @@ vi.mock('@/lib/case-documents/disclosure-pdf', async (importOriginal) =>
 
 afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 
-// 送簽處理中換簽的人、放棄案件或刪除租約草稿，PGlite 版（#1654）。兩個交易真的重疊的案例在 disclosure-signers.pg.test.ts。
-describeDisclosureSigners('不動產說明書送簽處理中換簽的人（PGlite）', async () => {
+// 送簽處理中換簽署人、放棄案件或刪除租約草稿，PGlite 版（#1654）。兩個交易真的重疊的案例在 disclosure-signers.pg.test.ts。
+describeDisclosureSigners('不動產說明書送簽處理中換簽署人（PGlite）', async () => {
   const kit = await setupRouteDb();
   await kit.reset();
   return { kit, driver: await kit.asOwner(async (db) => pgliteDriver(db)), close: () => kit.close() };

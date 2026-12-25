@@ -27,7 +27,7 @@ import { OUTBOX_STALE_MS } from '../signing-module/outbox';
 import { afterReadHook } from './after-read-hook-test-kit';
 
 // 不動產說明書送簽處理中換檔案（#1641）的測試本體。PGlite 版是 disclosure-sending.test.ts，真實 PostgreSQL 版是 disclosure-sending.pg.test.ts。
-// 送簽的工具（useDisclosureKit）和換簽的人、放棄案件的測試共用（disclosure-signers-suite.ts，#1654）。
+// 送簽的工具（useDisclosureKit）和換簽署人、放棄案件的測試共用（disclosure-signers-suite.ts，#1654）。
 // 上傳與送簽都從使用者的入口（route）走。「送簽處理中」是服務商建立任務的期間，在兩個交易之間，PGlite 也測得到。
 // 使用的測試檔必須自己 vi.mock 請求的身分（callerRequestContext）、模擬服務商（withCreateTaskHook）、說明書的 PDF（withAfterReadHook）與 DATA_DIR。
 
@@ -53,7 +53,7 @@ const widthOf = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).get
 export const OLD_FILE = 500;
 export const NEW_FILE = 600;
 
-/** 送簽處理中換檔案、換簽的人、放棄案件或刪除租約草稿：資料庫擋下，使用者看到同一句說明。 */
+/** 送簽處理中換檔案、換簽署人、放棄案件或刪除租約草稿：資料庫擋下，使用者看到同一句說明。 */
 export const SENDING_BLOCKED = { status: 409, body: { error: '不動產說明書正在送簽，暫時不能做這項變更，請稍後重新整理再試', code: 'disclosure_sending' } };
 /** 讀檔之後檔案換過：這次送簽不成立。 */
 export const SEND_REFUSED = { status: 409, body: { error: '不動產說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽', code: 'disclosure_changed' } };
@@ -129,7 +129,7 @@ export function createDisclosureKit(db: ConcurrentRouteDb) {
   const correctLesseeEmail = (lease: Lease, memberId: string, email: string): Promise<Reply> =>
     callAs(host, async () => reply(await patchMember(req('PATCH', { email }), params({ id: lease.caseId, memberId }))));
 
-  /** 屋主撤回簽署中的說明書。 */
+  /** 屋主撤回簽署中的不動產說明書。 */
   async function withdraw(lease: Lease): Promise<Reply> {
     const [{ id }] = await inHost<{ id: string }>(`SELECT id FROM org.documents WHERE case_id = $1 AND document_type = 'property_disclosure' ORDER BY id DESC LIMIT 1`, [lease.caseId]);
     return callAs(host, async () => reply(await postVoid(req('POST'), params({ id: lease.caseId, documentId: id }))));
@@ -195,7 +195,7 @@ export function createDisclosureKit(db: ConcurrentRouteDb) {
     return { caseState: kase.state, draft: draft ? pick(draft.fields) : null, broker: seat.party_id === OTHER_BROKER.partyId ? OTHER_BROKER.name : BROKER.name };
   }
 
-  /** 說明書的簽署任務上，依序是誰。還沒有簽署任務時是空的。 */
+  /** 不動產說明書的簽署任務上，依序是誰。還沒有簽署任務時是空的。 */
   const signersOf = async (lease: Lease): Promise<string[]> =>
     (
       await inHost<{ who: string }>(

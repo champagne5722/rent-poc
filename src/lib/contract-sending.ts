@@ -1,8 +1,8 @@
 import { jsonError } from './http';
 
-// 送簽處理中不得改草稿（#1589）。不動產說明書送簽處理中，也不得換檔案（#1641）、換簽的人、放棄案件或刪除租約草稿（#1654）。
-// 擋下的是資料庫（migration 0521、0523、0526），契約的錯誤代碼固定是 CS001，說明書是 CS002。
-// 這裡把它轉成使用者看得懂的 409。寫草稿與上傳說明書的 route 都經過 inOrgTxAs（org-route.ts），委託人與放棄案件的 route 自己接。
+// 送簽處理中不得改草稿（#1589）。不動產說明書送簽處理中，也不得換檔案（#1641）、換簽署人、放棄案件或刪除租約草稿（#1654）；簽署中也不得改派經紀人。
+// 擋下的是資料庫（migration 0521、0523、0526），契約的錯誤代碼固定是 CS001，不動產說明書是 CS002。
+// 這裡把它轉成使用者看得懂的 409。寫草稿與上傳不動產說明書的 route 都經過 inOrgTxAs（org-route.ts），委託人與放棄案件的 route 自己接。
 
 export const CONTRACT_SENDING_SQLSTATE = 'CS001';
 export const CONTRACT_SENDING_CODE = 'contract_sending';

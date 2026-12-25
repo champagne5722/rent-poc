@@ -31,7 +31,7 @@ import type { DocumentSendContext } from './subscriber';
 /** 簽章紀錄的 rule_id。不動產說明書不在簽章分流規則表裡，席位固定。 */
 const DISCLOSURE_RULE_ID = 'property_disclosure.broker';
 
-/** 說明書現在該怎麼簽：三位簽署人、他們取自哪一份租約草稿，與經紀人的簽章紀錄。 */
+/** 不動產說明書現在該怎麼簽：三位簽署人、他們取自哪一份租約草稿，與經紀人的簽章紀錄。 */
 interface DisclosureSigners {
   ok: true;
   /** 出租人與承租人取自哪一份租約草稿。 */
@@ -59,7 +59,11 @@ export async function prepareDisclosure(tx: OrgTx, caseId: string, now: Date): P
   return current.ok ? { ...current, document } : current;
 }
 
-/** 讀現在該由誰簽說明書。送簽前的檢查與送簽時的比對共用，兩邊的規則才會相同。 */
+/**
+ * 讀現在該由誰簽不動產說明書。送簽前的檢查與送簽時的比對共用，兩邊的規則才會相同。
+ * 當事人的四個欄位（姓名與 Email）寫在三處，改一處必須改另外兩處：這裡、合約 route 的 disclosurePartiesOf
+ *（src/app/api/contracts/[id]/route.ts）、資料庫的 org.contracts_disclosure_sending_guard（migration 0526）。
+ */
 async function readSigners(tx: OrgTx, record: CaseRecord, now: Date): Promise<DisclosureSigners | Refusal> {
   // 出租人是核對過的姓名（#1286）：草稿存的是舊的姓名時，說明書也用帶入後的，和之後送簽的租約相同
   const stored = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
@@ -107,7 +111,7 @@ async function readSigners(tx: OrgTx, record: CaseRecord, now: Date): Promise<Di
 
 export const DISCLOSURE_CHANGED_CODE = 'disclosure_changed';
 
-/** 讀取之後，說明書的檔案、簽的人、案件或租約草稿變了。這次送簽不成立（#1641、#1654）。訊息寫明是哪一種。 */
+/** 讀取之後，不動產說明書的檔案、簽署人、案件或租約草稿變了。這次送簽不成立（#1641、#1654）。訊息寫明是哪一種。 */
 export class DisclosureChanged extends SigningRefusal {
   readonly code = DISCLOSURE_CHANGED_CODE;
   constructor(message: string) {
@@ -123,7 +127,12 @@ function signersDifference(before: DisclosureSigners, now: DisclosureSigners): s
   return brokerRegistration(before) === brokerRegistration(now) ? null : '經紀人的登錄資料剛有變更，這次沒有送出。請確認後重新送簽';
 }
 
-/** 簽署頁與簽章紀錄用到的經紀人登錄。不含判定時點與查驗編號：例行重新查驗也會換，簽的內容沒有變。 */
+/**
+ * 簽署頁與寄送用到的經紀人資料（姓名、Email、經紀業者），加上遮罩證號與證書的有效期限。簽章紀錄的其他欄位不比對：
+ * - 判定時點與查驗編號：例行重新查驗也會換，簽的內容沒有變。
+ * - 證書種類、各層狀態、許可期限、任職起迄：不印在簽署頁。能不能簽章由 readSigners 用現在的登錄重新判定，不能簽章時送簽不成立。
+ *   仍然能簽章時照常送出，簽章紀錄留的是送簽前讀到的值。
+ */
 function brokerRegistration({ signers, record }: DisclosureSigners): string {
   const broker = signers.find((s) => s.role === 'practitioner')!;
   const { certificateNoMasked, validUntil } = record.snapshotAtSend;
@@ -135,17 +144,17 @@ type RegistryScope = <R>(tx: OrgTx, fn: () => Promise<R>) => Promise<R>;
 /**
  * 和送簽前讀到的比對，不同時丟 DisclosureChanged，呼叫端的交易回滾。和契約的 compareDraftContent 同一個做法（#1589）。
  *
- * 依序鎖住租約草稿、案件、說明書，順序和其他路徑相同（lockCaseDrafts、lockCase）。鎖在交易結束才放開，
+ * 依序鎖住租約草稿、案件、不動產說明書，順序和修改的路徑相同（lockCaseDrafts、lockCase），和簽署結果與撤回相反（見下方）。鎖在交易結束才放開，
  * 所以比對之後、提交之前沒有人能換檔案、換當事人、改派經紀人、放棄案件或刪除草稿（migration 0523、0526）。
  * 檔案比的是內容：重新上傳同一份檔案不算換過。
- * 說明書不存在或已經離開草稿時不比對，由簽署訂閱者擋下並說明原因。
+ * 不動產說明書不存在或已經離開草稿時不比對，由簽署模組與簽署訂閱者擋下並說明原因。
  */
 async function compareDisclosure(tx: OrgTx, prepared: PreparedDisclosure, at: Date | undefined, inRegistry: RegistryScope): Promise<void> {
   const { document } = prepared;
-  // 已離開草稿時不鎖合約與案件：簽署結果與撤回先鎖說明書再寫案件，這裡握著案件等說明書就會互等。
-  // 草稿沒有簽署任務，所以往下鎖的時候不會遇到它們
-  if ((await getDocument(tx, document.id))?.status !== 'draft') return;
   await lockCaseDrafts(tx, prepared.contractId);
+  // 已離開草稿時不鎖案件：簽署結果與撤回先鎖不動產說明書再寫案件，這裡握著案件等不動產說明書就會互等。它們不鎖合約，所以握著合約沒有關係。
+  // 必須在鎖住合約之後才看：另一次送簽也先鎖合約，等到它提交，才看得到不動產說明書已在簽署中。看到草稿之後，別的送簽進不來，它就一直是草稿
+  if ((await getDocument(tx, document.id))?.status !== 'draft') return;
   await lockCase(tx, document.caseId);
   const locked = await getDocument(tx, document.id, { lock: true });
   if (locked?.status !== 'draft') return;

@@ -48,7 +48,7 @@ export async function inOrgTxAs(
   } catch (error) {
     // withTx 已回滾。拒絕與「資料不存在」對外同一個回應（P0-02 AC1）
     if (error instanceof Forbidden) return forbiddenResponse(error);
-    // 送簽處理中改草稿（#1589）、換說明書的檔案（#1641）或換簽的人（#1654），資料庫擋下。這些 route 都經過這裡
+    // 送簽處理中改草稿（#1589）、換不動產說明書的檔案（#1641）或換簽署人（#1654），資料庫擋下。這些 route 都經過這裡
     const sending = sendingResponseOf(error);
     if (sending) return sending;
     throw error;

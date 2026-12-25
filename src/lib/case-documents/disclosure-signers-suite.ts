@@ -4,11 +4,11 @@ import type { ConcurrentRouteDb } from '../pg/concurrent-route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { OLD_FILE, OTHER_BROKER, SENDING_BLOCKED, useDisclosureKit, type DisclosureKit, type Lease, type Reply } from './disclosure-sending-suite';
 
-// 不動產說明書送簽處理中，簽的人被換掉、案件被放棄或租約草稿被刪除（#1654）的測試本體。
+// 不動產說明書送簽處理中，簽署人被換掉、案件被放棄或租約草稿被刪除（#1654）的測試本體。
 // PGlite 版是 disclosure-signers.test.ts，真實 PostgreSQL 版是 disclosure-signers.pg.test.ts（另有兩個交易真的重疊的案例）。
-// 全部從使用者的入口（route）走。使用的測試檔要做的 vi.mock 和 disclosure-sending-suite.ts 相同。
+// 從使用者的入口（route）走，只有「簽署中換經紀人的席位」直接寫資料庫：route 會先擋下，走不到席位的守門。使用的測試檔要做的 vi.mock 和 disclosure-sending-suite.ts 相同。
 
-/** 這次送簽不成立：讀取之後，簽的人、案件或租約草稿變了。message 說明是哪一種。 */
+/** 這次送簽不成立：讀取之後，簽署人、案件或租約草稿變了。message 說明是哪一種。 */
 const refused = (message: string) => ({ status: 409, body: { error: message, code: 'disclosure_changed' } });
 
 export interface SignerChange {
@@ -136,7 +136,7 @@ export function describeDisclosureSigners(label: string, open: () => Promise<Con
       expect(sent).toMatchObject({ status: 200 });
     });
 
-    it('讀取之後重新指派同一位經紀人：簽的人沒有變，送簽照常成立', async () => {
+    it('讀取之後重新指派同一位經紀人：簽署人沒有變，送簽照常成立', async () => {
       const lease = await s.d.readyToSend();
       const sent = await s.d.send(lease, { afterRead: async () => expect(await s.d.assignBroker(lease, s.d.broker)).toMatchObject({ status: 200 }) });
       expect(sent).toMatchObject({ status: 200 });
