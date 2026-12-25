@@ -34,7 +34,7 @@ export interface ProxyRequestView {
   /** 業者有沒有作廢連結。這是業者自己的動作，與屋主的行為無關。 */
   link_revoked: boolean;
   has_transcript: boolean;
-  /** 屋主填三項的狀態。只有讀單一申請時有值，列表不帶。 */
+  /** 屋主填三項的狀態。列表與讀單一申請都有值（列表在同一個查詢裡一次查出整頁，#1579）。 */
   owner_contact?: ProxyOwnerContactState;
 }
 
@@ -53,6 +53,8 @@ interface ProxyRow {
   link_expires_at: Date;
   link_revoked: boolean;
   has_transcript: boolean;
+  /** 只有列表查詢帶；單筆讀取另外查。 */
+  owner_contact?: ProxyOwnerContactState | null;
 }
 
 function toView(row: ProxyRow): ProxyRequestView {
@@ -69,14 +71,22 @@ function toView(row: ProxyRow): ProxyRequestView {
     link_expires_at: row.link_expires_at.toISOString(),
     link_revoked: row.link_revoked,
     has_transcript: row.has_transcript,
+    ...(row.owner_contact ? { owner_contact: row.owner_contact } : {}),
   };
 }
 
 const COLUMNS = 'request_id, kind, stage, status, owner_name, created_at, link_expires_at, link_revoked, has_transcript';
 
-/** 業者自己的代辦申請，最新的 200 筆。 */
+/**
+ * 業者自己的代辦申請，最新的 200 筆，每筆帶屋主填三項的狀態。
+ * 一個查詢查完整頁：在同一句 SQL 裡對每一列呼叫 registry.proxy_contact_status，查詢次數不隨筆數增加（#1579）。
+ */
 export async function listProxyRequests(tx: OrgTx, now: Date): Promise<ProxyRequestView[]> {
-  const { rows } = await tx.query<ProxyRow>(`SELECT ${COLUMNS} FROM registry.proxy_requests_for_practice(NULL, $1)`, [now]);
+  const { rows } = await tx.query<ProxyRow>(
+    `SELECT ${COLUMNS}, (SELECT c.status FROM registry.proxy_contact_status(p.request_id, $1) c) AS owner_contact
+       FROM registry.proxy_requests_for_practice(NULL, $1) p`,
+    [now],
+  );
   return rows.map(toView);
 }
 

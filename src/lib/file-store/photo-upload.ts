@@ -35,15 +35,31 @@ export interface PhotoUpload {
   fileName: string;
 }
 
-/** 驗上傳的檔案。通過回 bytes、類型與安全的檔名。 */
-export async function readPhotoUpload(file: { size: number; name: string; arrayBuffer(): Promise<ArrayBuffer> }): Promise<
+/** 讀檔頭判斷類型要用的位元組數。要涵蓋 sniffPhotoType 看的最長簽名（PNG 的 8 個位元組）。 */
+const SNIFF_BYTES = 8;
+
+/** readPhotoUpload 收的檔案：瀏覽器的 File 與 Blob 都符合。slice 讓伺服器只讀開頭，不必把超過上限的檔整個讀進記憶體。 */
+export interface PhotoUploadSource {
+  size: number;
+  name: string;
+  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+/**
+ * 驗上傳的檔案。通過回 bytes、類型與安全的檔名。
+ * 回報原因的順序：空檔、類型、大小，與畫面的 checkPhotoFile 相同（#1578）。
+ * 類型看檔頭；先只讀開頭的位元組，類型正確而且沒超過上限才把整個檔讀進記憶體。
+ */
+export async function readPhotoUpload(file: PhotoUploadSource): Promise<
   { ok: true; upload: PhotoUpload } | { ok: false; error: PhotoUploadError }
 > {
   if (file.size === 0) return { ok: false, error: 'empty' };
+  const head = new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer());
+  const contentType = sniffPhotoType(head);
+  if (!contentType) return { ok: false, error: 'bad_type' };
   if (file.size > PHOTO_MAX_BYTES) return { ok: false, error: 'too_large' };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const contentType = sniffPhotoType(bytes);
-  if (!contentType) return { ok: false, error: 'bad_type' };
   return { ok: true, upload: { bytes, contentType, fileName: safeUploadName(file.name, `照片.${PHOTO_TYPES[contentType]}`) } };
 }
 
