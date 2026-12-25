@@ -4,14 +4,22 @@
 // 說明不寫對方是誰：資料庫給的內容就沒有案件編號、組織與當事人。
 
 /** 這一段期間和已經佔著期間的案件重疊。欄位由 migration 0514 的 registry.term_overlap_detail 決定。 */
-export interface CaseTermOverlap {
+export type CaseTermOverlap = EntrustmentOverlap | LeaseOverlap;
+
+/**
+ * same_kind：同一個單位上同一種委託管理、包租或委託租賃。lease_master：同一個單位上租約與包租並存。
+ * 說明用不到期間與單位，對方又可能是別的組織，所以資料庫不回傳。
+ */
+interface EntrustmentOverlap {
   /** 被擋下的這一件的案件種類。 */
-  case_kind: 'lease' | 'sublease' | 'master_lease' | 'management' | 'letting_mandate';
-  /**
-   * same_kind：同一個單位上同一種委託管理、包租或委託租賃。lease_master：同一個單位上租約與包租並存。
-   * same_unit：同一個單位的兩份租約或兩份轉租。whole_sublet：整戶與分租單位的兩份租約或兩份轉租。
-   */
-  rule: 'same_kind' | 'lease_master' | 'same_unit' | 'whole_sublet';
+  case_kind: 'lease' | 'master_lease' | 'management' | 'letting_mandate';
+  rule: 'same_kind' | 'lease_master';
+}
+
+/** same_unit：同一個單位的兩份租約或兩份轉租。whole_sublet：整戶與分租單位的兩份租約或兩份轉租。 */
+interface LeaseOverlap {
+  case_kind: 'lease' | 'sublease';
+  rule: 'same_unit' | 'whole_sublet';
   /** 佔著期間的是整戶還是分租單位，值和刊登的 blockedBy 相同（#1260）。 */
   occupied_by: 'whole_unit' | 'sublet_unit';
   /** 佔著期間的分租單位的房號，沒有房號時是單位後綴。整戶是 null。 */
@@ -24,7 +32,7 @@ export interface CaseTermOverlap {
 /** 擋下的說明與回應要帶的欄位。狀態碼一律是 409。 */
 export interface TermOverlapRefusal {
   message: string;
-  extra: { code: 'term_overlap'; blocked_by?: CaseTermOverlap['occupied_by'] };
+  extra: { code: 'term_overlap'; blocked_by?: LeaseOverlap['occupied_by'] };
 }
 
 export function termOverlapRefusal(o: CaseTermOverlap): TermOverlapRefusal {

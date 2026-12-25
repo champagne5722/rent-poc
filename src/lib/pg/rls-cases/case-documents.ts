@@ -147,7 +147,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.case_term_overlap': {
     probe: (tx) => tx.query('SELECT registry.case_term_overlap($1, CURRENT_DATE, NULL) AS o', [newUlid()]).then((r) => r.rows),
     reason: `只看呼叫者組織自己的案件，其他案件一律回空值（#1605）。${NO_OBJECT_ID}`,
-    disclosure: { kind: 'none', reason: '只回重疊的期間、案件種類、規則、整戶或分租單位，與分租單位的房號（規格 #1585：說明寫明哪一個分租單位佔著）。不回案件編號、組織與當事人' },
+    disclosure: { kind: 'none', reason: '兩份租約或兩份轉租時回案件種類、規則、重疊的期間、整戶或分租單位，與分租單位的房號（規格 #1585：說明寫明哪一個分租單位佔著）。委託與包租的規則只回案件種類與規則。不回案件編號、組織與當事人' },
   },
   'registry.case_term_available': {
     probe: (tx) => tx.query('SELECT registry.case_term_available($1, CURRENT_DATE, NULL) AS ok', [newUlid()]).then((r) => r.rows),

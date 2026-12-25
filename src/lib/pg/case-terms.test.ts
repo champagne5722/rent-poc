@@ -46,12 +46,12 @@ beforeEach(async () => {
 
 const inOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId }, fn);
 
-async function newCase(orgId: string, kind: string, o: { state?: string; start?: string | null; end?: string | null; businessType?: string } = {}): Promise<string> {
+async function newCase(orgId: string, kind: string, o: { state?: string; start?: string | null; end?: string | null; businessType?: string; unit?: string } = {}): Promise<string> {
   const id = newUlid();
   await inOrg(orgId, (tx) =>
     tx.query(
       `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id, term_start, term_end) VALUES ($1, $2, $3, $4, $5, '案件', $6, $7, $8)`,
-      [id, orgId, kind, o.state ?? 'active', kind === 'lease' ? (o.businessType ?? 'self_managed') : null, unitId, o.start === undefined ? '2027-01-01' : o.start, o.end === undefined ? '2027-12-31' : o.end],
+      [id, orgId, kind, o.state ?? 'active', kind === 'lease' ? (o.businessType ?? 'self_managed') : null, o.unit ?? unitId, o.start === undefined ? '2027-01-01' : o.start, o.end === undefined ? '2027-12-31' : o.end],
     ),
   );
   return id;
@@ -183,6 +183,39 @@ describe('租約與轉租的期間不得重疊（#1605）', () => {
     expect(JSON.parse(error!.detail)).toEqual(detail);
     // 不是自己的案件：和沒有重疊相同
     expect(await overlapOf(owner, mine, '2027-06-01', '2028-05-31')).toBeNull();
+  });
+
+  it.each([
+    ['management', 'management', 'same_kind'],
+    ['master_lease', 'lease', 'lease_master'],
+    ['lease', 'master_lease', 'lease_master'],
+  ])('%s 佔著、%s 送簽：說明用不到期間與單位，檢查與資料庫都不回傳對方的', async (other, kind, rule) => {
+    await newCase(operator, other);
+    const mine = await newCase(broker, kind, { state: 'draft', start: '2027-06-01', end: '2028-05-31' });
+    const detail = { case_kind: kind, rule };
+    expect(await overlapOf(broker, mine, '2027-06-01', '2028-05-31')).toEqual(detail);
+    const error = await setState(broker, mine, 'signing').then(() => null, (e: { detail: string }) => e);
+    expect(JSON.parse(error!.detail)).toEqual(detail);
+  });
+
+  it.each(['lease', 'sublease'])('%s：重複登錄的物件合併後，兩個整戶算同一個單位；合併前不算', async (kind) => {
+    const [otherAnchor, otherWhole] = [newUlid(), newUlid()];
+    await asRole(db, 'app_owner', async () => {
+      await db.query(`INSERT INTO registry.anchors (id) VALUES ($1)`, [otherAnchor]);
+      await db.query(`INSERT INTO registry.rental_units (id, anchor_id, suffix, unit_type) VALUES ($1, $2, '0000', 'whole')`, [otherWhole, otherAnchor]);
+      await db.exec('ALTER TABLE org.properties DISABLE TRIGGER properties_a_origin_guard');
+    });
+    await inOrg(broker, (tx) => tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '重複登錄的物件', '地址')`, [newUlid(), broker, otherWhole]));
+    await asRole(db, 'app_owner', () => db.exec('ALTER TABLE org.properties ENABLE TRIGGER properties_a_origin_guard'));
+    await newCase(operator, kind);
+    const mine = await newCase(broker, kind, { state: 'draft', unit: otherWhole });
+    expect(await overlapOf(broker, mine, '2027-06-01', '2027-12-31')).toBeNull();
+
+    await asRole(db, 'app_owner', () =>
+      db.query(`UPDATE registry.anchors SET status = 'merged', merged_into_id = (SELECT u.anchor_id FROM registry.rental_units u WHERE u.id = $2) WHERE id = $1`, [otherAnchor, unitId]),
+    );
+    expect(await overlapOf(broker, mine, '2027-06-01', '2027-12-31')).toMatchObject({ rule: 'same_unit', occupied_by: 'whole_unit', start: '2027-06-01', end: '2027-12-31' });
+    await expect(setState(broker, mine, 'signing')).rejects.toMatchObject({ code: '23P01', constraint: `case_terms_${kind}_same_unit_overlap` });
   });
 
   it('兩邊都沒有迄日：重疊的那一段沒有終點', async () => {

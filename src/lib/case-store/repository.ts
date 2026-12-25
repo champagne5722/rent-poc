@@ -161,7 +161,7 @@ export async function caseTermAvailable(tx: OrgTx, caseId: string, term: { start
 
 /**
  * 這件案件用這段期間送簽，和已經佔著期間的案件重疊在哪一段（`registry.case_term_overlap`，#1605）。沒有重疊回 null，有多段時回最早的那一段。
- * 內容說是整戶還是哪一個分租單位佔著，不說是哪一家或哪一件案件。說明由 `termOverlapRefusal`（../case-term-overlap）組。
+ * 兩份租約或兩份轉租時，內容說重疊的期間、整戶還是哪一個分租單位佔著；其他規則只說種類。都不說是哪一家或哪一件案件。說明由 `termOverlapRefusal`（../case-term-overlap）組。
  */
 export async function caseTermOverlap(tx: OrgTx, caseId: string, term: { start: string; end: string }): Promise<CaseTermOverlap | null> {
   const { rows } = await tx.query<{ overlap: CaseTermOverlap | null }>('SELECT registry.case_term_overlap($1, $2::date, $3::date) AS overlap', [caseId, term.start, term.end]);

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
@@ -6,6 +8,7 @@ import { addDays } from '@/lib/contracts/renewal-draft';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { MIGRATIONS_DIR } from '@/lib/pg/test-harness';
 import { newUlid } from '@/lib/pg/ulid';
 import { taipeiDateOf } from '@/lib/review-period';
 import { PUT as putContract } from '../contracts/[id]/route';
@@ -16,6 +19,8 @@ import { checkThenSend } from '../contracts/send-check-test-kit';
 import { POST as mockAdvance } from '../mock/advance/route';
 import { POST as postSublet } from '../properties/[id]/sublet-units/route';
 import { POST as tenantConfirm } from '../tenant/cases/[id]/inspections/[inspectionId]/confirm/route';
+import { POST as postDeem } from './[id]/inspections/[inspectionId]/deem-complete/route';
+import { POST as postNotice } from './[id]/inspections/[inspectionId]/demand-notices/route';
 import { PATCH as patchInspection } from './[id]/inspections/[inspectionId]/route';
 import { POST as submitInspection } from './[id]/inspections/[inspectionId]/submit/route';
 import { POST as postInspection } from './[id]/inspections/route';
@@ -130,6 +135,11 @@ async function sendOk(contractId: string): Promise<void> {
   expect(check.reasons).toEqual([]);
   expect(res.status, await res.clone().text()).toBe(200);
 }
+/** 取消退租寫的稽核：撤回退租點交，與取消退租本身。 */
+const cancelAudits = () =>
+  withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) =>
+    (await tx.query(`SELECT action, object_type, object_id, payload FROM audit.events WHERE action IN ('inspection.withdraw', 'move_out.cancel') ORDER BY seq`)).rows,
+  );
 const caseStateOf = async (caseId: string) => (await ok(await getCase(req('GET'), ctx(caseId)))).case.state as string;
 
 /** 退租點交送出，承租人確認。確認日是今天。 */
@@ -333,6 +343,69 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
     expect(await json(res)).toEqual({ error: overlapMessage('整戶', '租約', day(61), day(300)), code: 'term_overlap', blocked_by: 'whole_unit' });
     expect(await caseStateOf(o.caseId)).toBe('move_out');
     expect(await ownerSql('SELECT state FROM org.inspection_records WHERE id = $1', [inspectionId])).toEqual([{ state: 'pending_lessee_confirmation' }]);
+    // 整個交易回滾，沒有留下撤回或取消的稽核
+    expect(await cancelAudits()).toEqual([]);
+  });
+
+  it('取消退租：和送簽相同，拿到物件的鎖之後才寫稽核（順序相反時兩邊會互等）；撤回與取消各記一筆', async () => {
+    const o = await occupied();
+    const next = await readyLease(o.propertyId, term(301, 400));
+    await ok(await startMoveOut(req('POST', earlyEnd(day(60))), ctx(o.caseId)));
+    const inspectionId = await submitMoveOut(o.caseId);
+    // 寫稽核會握住組織的稽核鏈。記下每一筆稽核寫入的當下，這個交易有沒有握著物件的鎖（pg_advisory_xact_lock）
+    // 稽核表不屬於 app_owner，所以用測試庫的管理者裝這個記錄
+    const asSuperuser = <T,>(fn: Parameters<typeof kit.asOwner<T>>[0]) =>
+      kit.asOwner(async (db) => {
+        await db.exec('RESET ROLE');
+        return fn(db);
+      });
+    await asSuperuser((db) =>
+      db.exec(`
+        CREATE TABLE public.test_lock_log (n serial, action text, property_locked boolean);
+        CREATE FUNCTION public.test_log_lock() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+          INSERT INTO public.test_lock_log (action, property_locked) VALUES (NEW.action, EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'));
+          RETURN NULL;
+        END $$;
+        CREATE TRIGGER test_log_lock AFTER INSERT ON audit.events FOR EACH ROW EXECUTE FUNCTION public.test_log_lock();`),
+    );
+    const takeLog = () =>
+      asSuperuser(async (db) => (await db.query<{ action: string; property_locked: boolean }>('WITH d AS (DELETE FROM public.test_lock_log RETURNING *) SELECT action, property_locked FROM d ORDER BY n')).rows);
+
+    await ok(await cancelMoveOut(req('POST'), ctx(o.caseId)));
+    expect(await takeLog()).toEqual([{ action: 'inspection.withdraw', property_locked: true }, { action: 'move_out.cancel', property_locked: true }]);
+    expect(await cancelAudits()).toEqual([
+      { action: 'inspection.withdraw', object_type: 'inspection', object_id: inspectionId, payload: { caseId: o.caseId } },
+      { action: 'move_out.cancel', object_type: 'case', object_id: o.caseId, payload: { caseId: o.caseId } },
+    ]);
+
+    await sendOk(next.id);
+    const sent = await takeLog();
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.filter((r) => !r.property_locked)).toEqual([]);
+  });
+
+  it('退租點交視為完成：以標記視為完成的那一天為準，隔天起能送簽', async () => {
+    const o = await occupied();
+    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
+    const id = await submitMoveOut(o.caseId);
+    await ok(await postNotice(req('POST', { noticedOn: TODAY, deadlineOn: day(5), method: 'registered_letter', content: '請會同點交' }), inspectionCtx(o.caseId, id)), 201);
+    // 催告的期限過了才能標記。只撥檢查期限用的「今天」，完成的時間仍是現在
+    await kit.asOwner((db) => db.exec(`CREATE OR REPLACE FUNCTION org.inspection_today() RETURNS date LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$ SELECT (now() AT TIME ZONE 'Asia/Taipei')::date + 6 $$`));
+    await ok(await postDeem(req('POST'), inspectionCtx(o.caseId, id)));
+    await expectBlocked((await readyLease(o.propertyId, term(0, 400))).id, overlapMessage('整戶', '租約', day(0), day(0)), 'whole_unit');
+    await sendOk((await readyLease(o.propertyId, term(1, 400))).id);
+  });
+
+  it('規則上線前就完成的退租點交：部署時補上完成日，隔天起能送簽', async () => {
+    const o = await occupied();
+    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(o.caseId)));
+    await kit.asOwner((db) => db.query('ALTER TABLE org.inspection_records DISABLE TRIGGER inspection_records_mirror_handed_back'));
+    await confirmMoveOut(o);
+    await kit.asOwner((db) => db.query('ALTER TABLE org.inspection_records ENABLE TRIGGER inspection_records_mirror_handed_back'));
+    const next = await readyLease(o.propertyId, term(1, 400));
+    await expectBlocked(next.id, overlapMessage('整戶', '租約', day(1), day(300)), 'whole_unit');
+    await kit.asOwner((db) => db.exec(readFileSync(path.join(MIGRATIONS_DIR, '0515_case_term_overlap_backfill.sql'), 'utf8')));
+    await sendOk(next.id);
   });
 
   it('取消退租：延後的那一段沒有別的契約時照常取消，期間回到租期迄日', async () => {

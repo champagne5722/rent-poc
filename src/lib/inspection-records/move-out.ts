@@ -132,6 +132,7 @@ export async function startMoveOut(
  * - 退租點交待承租人確認：撤回這筆紀錄（migration 0400），承租人不能再確認，重新發起退租後建新的退租點交。
  *   部分承租人的確認與已記的催告留在撤回的紀錄上，當作歷史。
  * - 退租點交已確認或視為完成：雙方已確認，不能取消（inspection_submitted）。
+ * - 終點延後的那一段已有別的契約：資料庫擋下，丟出 23P01（termOverlapRefusalOf 轉成說明），呼叫端的交易必須回滾（#1605）。
  */
 export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
   const kase = await getCase(tx, input.caseId);
@@ -140,16 +141,19 @@ export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPar
   if (kase.state !== 'move_out') return { ok: false, reason: 'wrong_state' };
   const record = await findRecord(tx, input.caseId, { kind: 'move_out' }, 'lessor', true);
   if (record && record.state !== 'draft' && record.state !== 'pending_lessee_confirmation') return { ok: false, reason: 'inspection_submitted' };
-  if (record?.state === 'pending_lessee_confirmation') {
+  const withdrawn = record?.state === 'pending_lessee_confirmation' ? record : null;
+  if (withdrawn) {
     // 先撤回再轉移：資料庫要求撤回時案件仍在退租中
     await tx.query(
       `UPDATE org.inspection_records SET state = 'withdrawn', withdrawn_at = now(), withdrawn_by_party_id = $3
         WHERE id = $1 AND case_id = $2 AND org_id = current_setting('app.org_id', true)`,
-      [record.id, input.caseId, input.actorPartyId],
+      [withdrawn.id, input.caseId, input.actorPartyId],
     );
-    await appendAudit(tx, { action: 'inspection.withdraw', object: { type: 'inspection', id: record.id }, payload: { caseId: input.caseId } });
   }
+  // 期間的終點延後時，資料庫在這裡鎖住物件再檢查重疊（migration 0514）。稽核一律在這之後才寫：寫稽核會握住組織的稽核鏈，
+  // 送簽是先鎖物件、再寫稽核，順序相反時兩邊同時發生會互等，資料庫會中止其中一方
   const result = await dispatch(tx, input.caseId, { type: 'cancel_move_out' }, { actor: { partyId: input.actorPartyId } });
+  if (withdrawn) await appendAudit(tx, { action: 'inspection.withdraw', object: { type: 'inspection', id: withdrawn.id }, payload: { caseId: input.caseId } });
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
   await appendAudit(tx, { action: 'move_out.cancel', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
   return { ok: true, state: 'active' };

@@ -171,19 +171,19 @@ $$;
 REVOKE ALL ON FUNCTION registry.find_overlapping_terms(text, text, text, date, date) FROM PUBLIC;
 
 -- 給應用程式組說明的內容（src/lib/case-term-overlap.ts 的 CaseTermOverlap）。守衛的 DETAIL 與送簽前檢查回同一種，所以說明是同一句。
--- 只有案件種類、規則、整戶或分租單位、分租單位的房號與重疊的期間。不含案件編號、組織與當事人。
+-- 兩份租約或兩份轉租：案件種類、規則、整戶或分租單位、分租單位的房號與重疊的期間。不含案件編號、組織與當事人。
+-- same_kind 與 lease_master 的說明用不到期間與單位，對方又可能是別的組織，所以只回案件種類與規則。
 CREATE FUNCTION registry.term_overlap_detail(p_case_kind text, p_rule text, p_other_unit_id text, p_start date, p_end date) RETURNS jsonb
 LANGUAGE sql STABLE
 SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
-  SELECT jsonb_build_object(
-           'case_kind', p_case_kind,
-           'rule', p_rule,
+  SELECT jsonb_build_object('case_kind', p_case_kind, 'rule', p_rule)
+         || CASE WHEN p_rule IN ('same_unit', 'whole_sublet') THEN jsonb_build_object(
            'occupied_by', CASE u.unit_type WHEN 'whole' THEN 'whole_unit' ELSE 'sublet_unit' END,
            'unit_label', CASE u.unit_type WHEN 'sublet' THEN coalesce(u.label, u.suffix) END,
            'start', to_char(p_start, 'YYYY-MM-DD'),
-           'end', to_char(p_end, 'YYYY-MM-DD'))
+           'end', to_char(p_end, 'YYYY-MM-DD')) ELSE '{}'::jsonb END
     FROM registry.rental_units u WHERE u.id = p_other_unit_id
 $$;
 REVOKE ALL ON FUNCTION registry.term_overlap_detail(text, text, text, date, date) FROM PUBLIC;
@@ -255,7 +255,7 @@ $$;
 -- 4. 送簽前先問：這件案件用這段期間送簽，會和誰重疊
 --
 -- 誰能呼叫：app_rw，在組織脈絡內，只看呼叫者組織自己的案件，其他案件一律回空值。
--- 回什麼：沒有重疊是空值；有重疊時是最早的那一段（registry.term_overlap_detail）。不說是哪一家或哪一件案件。
+-- 回什麼：沒有重疊是空值；有重疊時是最早的那一段，內容見 registry.term_overlap_detail。不說是哪一家或哪一件案件。
 CREATE FUNCTION registry.case_term_overlap(p_case_id text, p_term_start date, p_term_end date) RETURNS jsonb
 LANGUAGE sql STABLE
 SECURITY DEFINER

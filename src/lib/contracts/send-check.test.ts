@@ -104,7 +104,7 @@ describe('evaluateContractSend', () => {
 
   it('期間重疊：term_overlap，409。租約與包租並存的說明不變，不帶 blocked_by', async () => {
     const facts = await factsOf();
-    const e = await evaluateContractSend({ ...facts, termOverlap: { ...OVERLAP, rule: 'lease_master' } }, 'online', NOW);
+    const e = await evaluateContractSend({ ...facts, termOverlap: { case_kind: 'lease', rule: 'lease_master' } }, 'online', NOW);
     expect(codes(e)).toEqual(['term_overlap']);
     expect(firstResponse(e)).toEqual({ kind: 'refused', status: 409, message: '這個租賃單位在這段期間已經有包租，租約與包租的期間不得並存，請調整期間', extra: { code: 'term_overlap' } });
   });
