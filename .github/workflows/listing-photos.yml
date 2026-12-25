@@ -22,6 +22,7 @@ on:
       - 'src/components/asset-detail/ListingSection.tsx'
       - 'src/components/asset-detail/AssetDetailNext.tsx'
       - 'src/lib/file-store/photo-check.ts'
+      - 'src/lib/image-render/**'
       - 'src/app/properties/**'
       - 'src/lib/asset-detail/**'
       - 'src/lib/front/**'

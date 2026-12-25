@@ -21,6 +21,7 @@
 | 檔案 | 內容 |
 |---|---|
 | `terms.ts` | 標籤（也是缺漏的 `field`）、選項、字數上限、`premisesIssues`（送簽前的缺漏）、`premisesTermsInputError`（存草稿的形狀檢查）、`buildingNoInputError`、整理存檔的值 |
+| `layout-diagram*.ts` | 位置格局示意圖：影像、資料與檔案、印這一頁的判斷（見下一節） |
 | `fixtures.ts` | 測試用：填好的登記標示與契約的項目 |
 
 條文在 `src/lib/lease-notice/premises-clause.ts`（各份公告的文字不同，各自寫）。
@@ -38,20 +39,29 @@
 | 他項權利 | 有無設定他項權利；他項權利的種類 | 沒選；選「有」而沒寫種類（選「無」時留著的種類不擋） |
 | 查封 | 有無查封登記 | 沒選 |
 | 租賃範圍 | 租賃住宅全部或部分 | 沒選 |
-| 選「部分」 | 租賃範圍：樓層、房間數或室號、面積；租賃住宅位置格局示意圖 | 對應的值沒填；位置格局示意圖目前一律缺（見下） |
+| 選「部分」 | 租賃範圍：樓層、房間數或室號、面積；租賃住宅位置格局示意圖 | 對應的值沒填；沒有位置格局示意圖（見下） |
 | 車位使用時間 | 車位使用時間；車位使用時間的說明 | 有車位而沒選；選「其他」而沒寫說明（沒有車位時留著的值不擋） |
 
 權利範圍：沒有時不列缺漏，改用送簽前檢查的提醒（`notices`，`code` 是 `rights_scope_empty`，不擋送簽）。它由伺服器端算出、使用者不能改，沒有所有權部資料的物件沒有這個值，列為缺漏會讓契約永遠送不出去；業者改不了，所以只告訴他這一格是空的，條文照舊印空格。只有範本 v7 起印這一格的住宅租賃契約才提醒（`send-check.ts` 的 `premisesNotices`，文字是 `RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE`）。提醒在草稿缺漏、送不出去時也照樣列出。
 
 車位個數：選有車位時，汽車與機車兩種個數都要填，沒有的填 0，而且不得都是 0；少一種就列缺漏「車位個數」（`parkingSpaces`，規則在 `premises-mark/missing.ts`，物件頁用同一份），條文把沒填的那一種印空格，不印 0 個。
 
-## 下一段要接的位置：位置格局示意圖
+## 位置格局示意圖
 
-出租一部分時，公告第二點（二）1 引用「租賃住宅位置格局示意圖」標註租賃範圍。上傳與印製要新表，在下一段做。這一段：
+出租一部分時，公告第二點（二）1 引用「租賃住宅位置格局示意圖」標註租賃範圍。做法（#1337 第二段，migration 0520）：
 
-- `terms.ts` 的 `hasLayoutDiagram` 一律回 `false`，所以選「部分」時缺漏一定有「租賃住宅位置格局示意圖」，送不出去。下一段把它改成讀上傳的檔案。
-- 條文照公告印那一句，不印圖。下一段在 `lease-notice/premises-clause.ts` 的 `premisesClause` 之後，把圖接到契約書附件，並在 `scopeLine` 指向它。
-- 出租全部時不出現，也不擋。
+| 項目 | 做法 | 位置 |
+|---|---|---|
+| 資料 | 一份契約一張圖，資料列在 `org.contract_layout_diagrams`（組織隔離、建立後不得改寫）；編號放契約欄位最上層 `layoutDiagramId`，只有伺服器能寫，`PUT` 帶的值丟掉、存著的保留 | `layout-diagram.ts`、`db/migrations/0520_contract_layout_diagrams.sql` |
+| 上傳與影像 | JPEG 或 PNG、10 MB 以內，檢查沿用刊登照片。只存重新編碼過的 JPEG：照拍攝方向轉正、長邊 2000 像素以內、白底，不留原檔與拍攝位置。排隊與像素上限和刊登照片共用 | `layout-diagram-image.ts`、`src/lib/image-render/shared.ts` |
+| API | `/api/contracts/[id]/layout-diagram`：`POST` 上傳或換圖、`DELETE` 移除、`GET` 讀圖。寫入的權限同改草稿且只收草稿，讀的權限同讀契約；只收住宅租賃契約（包租與轉租等 #1317 打開） | `src/app/api/contracts/[id]/layout-diagram/route.ts` |
+| 引用與刪除 | 還有契約（任何狀態）引用的圖，資料庫擋刪除；契約的欄位引用別的組織或不存在的圖，資料庫擋寫入。換圖、移除、刪草稿時，沒有別的契約引用才刪資料列，檔案在提交之後刪 | `releaseLayoutDiagram` |
+| 送簽前 | 選「部分」沒有圖時缺漏「租賃住宅位置格局示意圖」（`hasLayoutDiagram` 讀 `layoutDiagramId`） | `terms.ts` |
+| 印製 | 範本 v7 起、選「部分」而且有圖時，整份 PDF 最後加一頁：標題、一行門牌與租賃範圍、等比例縮放的圖。放最後，簽名頁與附件頁的頁碼不變。選「全部」與 v6 以前不印 | `layout-diagram-page.ts`、`src/lib/pdf-layout-diagram.ts` |
+| 讀圖 | 有沒有這一頁由契約欄位決定，算頁數與頁面地圖帶 `'measure'`，不讀檔。預覽、送簽、列印必須帶圖：讀不到檔案或 SHA-256 不符時停止（預覽與讀圖回 409 `layout_diagram_unreadable`，送簽回 409 且不呼叫簽署服務商），不印空白框 | `loadLayoutDiagramPrint` |
+| 複製與續約 | 複製為新草稿沿用同一張圖；續約的 `layoutDiagramId` 取上一份的（圖跟著租賃範圍走） | `RENEWAL_KEY_SOURCE` |
+
+條文照公告印那一句（`scopeLine` 已寫出「位置格局示意圖」的名稱），不改條文。出租全部時不出現，也不擋。送簽前檢查（唯讀）不讀檔，檔案壞掉到預覽或送簽才發現。
 
 ## 印製
 

@@ -28,6 +28,7 @@ import { fieldsForCopy } from './tenant-email';
  * - 現況確認附件：只有轉租案件的租賃契約用，續約的是屋主自租。
  * - 專有部分建號（propertyBuildingNo，#1337）：和房子的地址一樣記在不動產上，契約從不動產帶入，取新草稿的值。
  * previous 的鍵是雙方約定的條件與承租人：承租人的姓名與 Email、聯絡資料、租金、押金、繳款日、特約、公告要雙方選的項目。
+ * 位置格局示意圖（layoutDiagramId，#1337）跟著租賃範圍走，取上一份的值：續約沿用同一張圖（和上一份引用同一個資料列，還有契約引用時不刪）。
  * 租賃標的的契約項目（premisesTerms，#1337）取上一份的值，但有無他項權利與查封每次重新確認，不帶入（RENEWAL_RECONFIRM_PREMISES_TERMS_KEYS）：
  * 租賃範圍、車位使用時間與其他是雙方約定的條件，和租金同類；他項權利與查封是房子當時的狀態，隔了一期可能已經不同。
  * 出租人的聯絡資料（partyA，#1337）取上一份的值：續約案件的出租人成員和來源案件是同一位（createRenewalCaseDraft），屋主自管的租賃契約，平台沒有這位屋主地址與電話的來源，上一份是最新的資料（業者代管的租賃契約，下一段才從委託管理契約帶入）。
@@ -59,6 +60,7 @@ export const RENEWAL_KEY_SOURCE: Readonly<Record<string, 'new_draft' | 'previous
   partyB: 'previous',
   partyA: 'previous',
   premisesTerms: 'previous',
+  layoutDiagramId: 'previous',
   rent: 'previous',
   deposit: 'previous',
   payDay: 'previous',

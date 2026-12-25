@@ -8,6 +8,7 @@ import {
   RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE,
   PREMISES_TERM_LABELS as L,
   buildingNoInputError,
+  hasLayoutDiagram,
   normalizeBuildingNo,
   normalizePremisesTerms,
   premisesIssues,
@@ -101,10 +102,22 @@ describe('送簽前的缺漏', () => {
       expect(part({ scope: 'whole', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 })).toEqual([]);
     });
 
-    it('選「部分」：樓層、房間數或室號、面積都必填，而且位置格局示意圖（下一段才能上傳）列為缺漏', () => {
+    it('選「部分」：樓層、房間數或室號、面積都必填，而且沒有位置格局示意圖時列為缺漏', () => {
       expect(part({ scope: 'part' })).toEqual([L.partFloor, L.partRoom, L.partArea, L.layoutDiagram]);
       expect(part({ scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 })).toEqual([L.layoutDiagram]);
       expect(part({ scope: 'part', partFloor: '3', partRoomKind: 'unit', partUnitNo: '301', partArea: 20 })).toEqual([L.layoutDiagram]);
+    });
+
+    it('位置格局示意圖看契約欄位的 layoutDiagramId：有編號就不缺；選「全部」時有沒有圖都不影響', () => {
+      const filled = { scope: 'part' as const, partFloor: '3', partRoomKind: 'rooms' as const, partRooms: 2, partArea: 20 };
+      const withDiagram = (layoutDiagramId: string | undefined, terms: LeasePremisesTerms = filled) =>
+        issues({ premisesTerms: { ...FILLED_PREMISES_TERMS, ...terms }, layoutDiagramId });
+      expect(withDiagram('01KDIAGRAM000000000000000A')).toEqual([]);
+      expect(withDiagram('')).toEqual([L.layoutDiagram]);
+      expect(withDiagram(undefined)).toEqual([L.layoutDiagram]);
+      expect(withDiagram(undefined, { scope: 'whole' })).toEqual([]);
+      expect(hasLayoutDiagram({ layoutDiagramId: '01KDIAGRAM000000000000000A' })).toBe(true);
+      expect(hasLayoutDiagram({})).toBe(false);
     });
 
     it('房間數要是 1 以上的整數、室號不得空白、面積必須大於 0', () => {
