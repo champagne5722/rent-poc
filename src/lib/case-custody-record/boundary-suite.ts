@@ -3,16 +3,11 @@ import { handOver, type CaseCustodiesEnv, type OwnerQuery } from '../case-store/
 import { ORG_TABLE_CASES } from '../pg/rls-cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { NOT_CLOSED, NOT_RECORDED } from './coverage';
 
 // 前一手的讀取界線（#1593，migration 0532）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
 // 接縫是資料庫：以 app_rw 的身分，用每一種交易脈絡讀寫案件資料表，看換手之後誰讀得到、讀到哪一刻。
 // 換手用擁有者直接寫經手紀錄（handOver），開放換手的流程由 #1594 寫。
-
-export interface HandledRecord {
-  startedAt: string;
-  endedAt: string;
-  tables: Record<string, Array<Record<string, unknown>>>;
-}
 
 export interface CapturedTable {
   table: string;
@@ -90,7 +85,6 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
     }
     const recordText = (orgId: string, caseId: string) =>
       inOrg(orgId, async (tx) => (await tx.query<{ r: string | null }>('SELECT org.handled_case_record($1)::text AS r', [caseId])).rows[0].r);
-    const recordOf = async (orgId: string, caseId: string) => JSON.parse((await recordText(orgId, caseId)) ?? 'null') as HandledRecord | null;
     const count = (tx: OrgTx, table: string, id: string) => tx.query(`SELECT 1 FROM org.${table} WHERE id = $1`, [id]).then((r) => r.rows.length);
 
     /** 在 host 建一列與它所屬的案件。登記用的資料有的沒有案件（合約草稿），這裡補掛上去。 */
@@ -139,6 +133,23 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
       if (attached.case_id !== caseId) throw new Error(`org.${t.table} 的測試資料掛不上案件`);
       return { id, caseId };
     }
+
+    it('每張指到案件的 org 表都對前一手關上，也留了版本；沒有的在 coverage.ts 寫明原因', async () => {
+      const { pointing, closed } = await env.asOwner(async (query) => ({
+        pointing: (
+          await query<{ name: string }>(
+            `SELECT DISTINCT c.relname AS name FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND NOT a.attisdropped
+              WHERE c.relnamespace = 'org'::regnamespace AND c.relkind IN ('r', 'p')
+                AND a.attname IN ('case_id', 'contract_id', 'sign_task_id', 'subject_id', 'paper_signing_id', 'source_case_id') ORDER BY 1`,
+          )
+        ).rows.map((r) => r.name),
+        closed: new Set((await closedTables(query)).map((t) => t.table)),
+      }));
+      const recorded = new Set(tables.map((t) => t.table));
+      expect(pointing.length).toBeGreaterThan(40);
+      expect(pointing.filter((t) => !closed.has(t)), '沒有關上的表').toEqual(Object.keys(NOT_CLOSED).sort());
+      expect(pointing.filter((t) => closed.has(t) && !recorded.has(t)), '關上了但沒有留版本的表').toEqual(Object.keys(NOT_RECORDED).sort());
+    });
 
     it('每張和案件有關的表：換手之後前一手直接查是零列，經手方與系統工作照舊讀得到', async () => {
       const closed = await env.asOwner(closedTables);

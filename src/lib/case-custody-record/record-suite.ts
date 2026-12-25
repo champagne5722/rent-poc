@@ -1,0 +1,309 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ACTION_IDS, ACTIONS, type ActionId, type ActionRule } from '../access';
+import { Forbidden } from '../authorize';
+import { insertCaseEvent, insertCaseMember, listCaseEvents, listCaseMembers, withCaseHandlerTx } from '../case-store';
+import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
+import { buildCaseEvent } from '../cases';
+import { getContract } from '../contracts';
+import { newUlid } from '../pg/ulid';
+import type { OrgTx } from '../pg/with-tx';
+import type { RequestContext } from '../request-context';
+import { findHandedOverFile, getHandedOverCase, listHandedOverCases } from './index';
+
+// 前一手讀得到的紀錄（#1593）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
+// 接縫是 src/lib/case-custody-record 的公開介面：甲經手一件案件、換給乙、乙再做事，看甲讀到什麼。
+
+const TENANT = { name: '王小明', email: 'tenant-contact@example.com', phone: '0912345678' };
+/** 這些字出現在紀錄裡，就推得出之後還有資料，或是不該給人看的內部欄位。 */
+const FORBIDDEN_KEYS = /^(seq|postedTxid|stateVersion|updatedAt|objectKey|sha256|lastVersionId|orgId|actorPartyId|.*email.*|.*phone.*)$/i;
+
+function keysOf(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(keysOf);
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([k, v]) => [k, ...keysOf(v)]);
+}
+
+export function describeHandedOverRecord(label: string, open: () => Promise<CaseCustodiesEnv>): void {
+  describe(label, () => {
+    let env: CaseCustodiesEnv;
+    const party = newUlid();
+    beforeAll(async () => {
+      env = await open();
+      await env.asOwner((query) => query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [party, TENANT.email, TENANT.name]));
+    }, 120_000);
+    afterAll(() => env?.close());
+
+    const inOrg = <T,>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => env.withTx({ kind: 'org', orgId }, fn);
+    /** 以現在的經手方處理甲的案件（withCaseHandlerTx 設的三個值）。 */
+    const asHandler = <T,>(handler: string, caseId: string, fn: (tx: OrgTx) => Promise<T>) =>
+      inOrg(handler, async (tx) => {
+        await tx.query(`SELECT set_config('app.actor_org_id', $1, true), set_config('app.actor_case_id', $2, true), set_config('app.org_id', $3, true)`, [handler, caseId, env.orgA]);
+        return fn(tx);
+      });
+    const giveTo = (to: string, caseId: string) => env.asOwner((query) => handOver(query, { orgId: env.orgA, caseId, to }));
+    const recordOf = (orgId: string, caseId: string) => inOrg(orgId, (tx) => getHandedOverCase(tx, caseId));
+    async function newOrg(): Promise<string> {
+      const id = newUlid();
+      await env.asOwner((query) => query(`INSERT INTO control.orgs (id, name) VALUES ($1, '丙')`, [id]));
+      return id;
+    }
+    async function newCase(): Promise<string> {
+      const id = newUlid();
+      await inOrg(env.orgA, (tx) =>
+        tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '換手前的標題')`, [id, env.orgA]),
+      );
+      return id;
+    }
+    const addEvent = async (tx: OrgTx, caseId: string, note: string) => {
+      await insertCaseEvent(tx, caseId, { event: buildCaseEvent('member_added', new Date(), { note }), actorPartyId: null });
+      return true;
+    };
+
+    /** 各寫一筆事件、押金收款、點交、修繕。tag 標記是誰、什麼時候寫的。回傳每一筆的編號。 */
+    async function work(tx: OrgTx, caseId: string, tag: string, amount: number): Promise<string[]> {
+      const host = env.orgA;
+      const [journal, account, receipt, inspection, repair, photo, internalNote] = Array.from({ length: 7 }, () => newUlid());
+      await addEvent(tx, caseId, `事件 ${tag}`);
+      await tx.query(
+        `INSERT INTO org.payment_accounts (id, org_id, name, holder_kind, holder_name, account_kind, bank_code, account_last4) VALUES ($1, $2, '帳戶', 'other', 'x', 'general', '812', '0123')`,
+        [account, host],
+      );
+      await tx.query(
+        `INSERT INTO org.ledger_journals (id, org_id, case_id, business_event_type, business_event_id, effective_date) VALUES ($1, $2, $3, 'receipt_confirmed', $1, '2026-11-08')`,
+        [journal, host, caseId],
+      );
+      await tx.query(
+        `INSERT INTO org.ledger_entries (id, org_id, case_id, journal_id, line_no, account, debit, credit) VALUES
+           ($1, $2, $3, $4, 1, $5, $6::int, 0), ($7, $2, $3, $4, 2, $8, 0, $6::int)`,
+        [newUlid(), host, caseId, journal, `asset.bank.${account}`, amount, newUlid(), `liability.deposit.${caseId}`],
+      );
+      await tx.query(
+        `INSERT INTO org.receipt_confirmations (id, org_id, case_id, purpose, amount, value_date, payment_account_id, source, external_id, journal_id)
+         VALUES ($1, $2, $3, 'security_deposit', $4, '2026-11-08', $5, 'manual', $1, $6)`,
+        [receipt, host, caseId, amount, account, journal],
+      );
+      await tx.query(
+        `INSERT INTO org.inspection_records (id, org_id, case_id, kind, equipment_rows, note, created_by_party_id) VALUES ($1, $2, $3, $4, '[]'::jsonb, $5, $6)`,
+        [inspection, host, caseId, tag === '換手前' ? 'move_in' : 'move_out', `點交 ${tag}`, party],
+      );
+      await tx.query(
+        `INSERT INTO org.repair_records (id, org_id, case_id, reporter_party_id, reporter_relation, description, created_by_party_id) VALUES ($1, $2, $3, $4, 'host', $5, $4)`,
+        [repair, host, caseId, party, `修繕 ${tag}`],
+      );
+      await tx.query(
+        `INSERT INTO org.repair_photos (id, org_id, case_id, record_id, object_key, sha256, content_type, byte_size, file_name, uploaded_by_party_id)
+         VALUES ($1, $2, $3, $4, $5, $6, 'image/jpeg', 10, 'a.jpg', $7)`,
+        [photo, host, caseId, repair, `org/${host}/repair/${repair}/${photo}.jpg`, 'a'.repeat(64), party],
+      );
+      await tx.query(`INSERT INTO org.repair_internal_notes (id, org_id, case_id, record_id, author_party_id, body) VALUES ($1, $2, $3, $4, $5, $6)`, [
+        internalNote,
+        host,
+        caseId,
+        repair,
+        party,
+        `備註 ${tag}`,
+      ]);
+      return [journal, receipt, inspection, repair, photo, internalNote];
+    }
+
+    it('換手前後各寫一筆事件、收款、點交、修繕：前一手只讀得到換手前的，件數與押金餘額是換手前的', async () => {
+      const caseId = await newCase();
+      const before = await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
+      expect(await recordOf(env.orgA, caseId), '還在經手時讀現在的資料，沒有前一手的紀錄').toBeNull();
+      await giveTo(env.orgB, caseId);
+      const atHandOver = await recordOf(env.orgA, caseId);
+      const after = await asHandler(env.orgB, caseId, async (tx) => {
+        const made = await work(tx, caseId, '換手後', 70000);
+        await tx.query(`UPDATE org.cases SET title = '換手後的標題', state = 'move_out' WHERE id = $1`, [caseId]);
+        await tx.query(`UPDATE org.repair_records SET state = 'in_progress', started_at = now() WHERE id = $1`, [before[3]]);
+        return made;
+      });
+
+      const record = (await recordOf(env.orgA, caseId))!;
+      expect(record).toEqual(atHandOver);
+      expect(record).toMatchObject({ title: '換手前的標題', state: 'active', deposit: { expectedAmount: null, balance: 1000 } });
+      expect(record.events.map((e) => e.note)).toEqual(['事件 換手前']);
+      expect(record.receipts.map((r) => r.amount)).toEqual([1000]);
+      expect(record.journals).toHaveLength(1);
+      expect(record.inspections.map((i) => i.note)).toEqual(['點交 換手前']);
+      expect(record.repairs.map((r) => [r.description, r.state, r.internalNotes.map((n) => n.body)])).toEqual([['修繕 換手前', 'reported', ['備註 換手前']]]);
+      expect(record.files.map((f) => f.id)).toEqual([before[4]]);
+      const body = JSON.stringify(record);
+      for (const id of after) expect(body).not.toContain(id);
+      expect(body).not.toContain('換手後');
+
+      const file = (id: string) => inOrg(env.orgA, (tx) => findHandedOverFile(tx, caseId, 'repair_photo', id));
+      expect(await file(before[4])).toMatchObject({ id: before[4], recordId: before[3] });
+      expect([await file(after[4]), await file(newUlid())]).toEqual([null, null]);
+    });
+
+    it('紀錄裡沒有流水號、版本與最後修改時間，也沒有承租人的聯絡資料；前一手讀不到成員與合約上的聯絡資料', async () => {
+      const caseId = await newCase();
+      const contractId = newUlid();
+      await inOrg(env.orgA, async (tx) => {
+        await work(tx, caseId, '換手前', 1000);
+        await insertCaseMember(tx, caseId, { partyId: party, relation: 'lessee' }, new Date());
+        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, fields) VALUES ($1, $2, $3, $4)`, [
+          contractId,
+          env.orgA,
+          caseId,
+          JSON.stringify({ tenantName: TENANT.name, tenantEmail: TENANT.email, partyB: { phone: TENANT.phone }, rent: 20000 }),
+        ]);
+      });
+      const contacts = () =>
+        inOrg(env.orgA, async (tx) => ({ members: (await listCaseMembers(tx, caseId)).length, contract: await getContract(tx, contractId).then((c) => c !== null && c !== undefined) }));
+      expect(await contacts()).toEqual({ members: 1, contract: true });
+      await giveTo(env.orgB, caseId);
+      expect(await contacts()).toEqual({ members: 0, contract: false });
+
+      const record = (await recordOf(env.orgA, caseId))!;
+      expect(record.contracts).toMatchObject([{ id: contractId, parties: { partyB: TENANT.name }, rent: 20000 }]);
+      expect(keysOf(record).filter((k) => FORBIDDEN_KEYS.test(k))).toEqual([]);
+      expect(JSON.stringify(record)).not.toContain(TENANT.email);
+      expect(JSON.stringify(record)).not.toContain(TENANT.phone);
+    });
+
+    it('迄日早於填寫的時間（排程晚跑）：迄日之後、填寫之前寫的也讀不到', async () => {
+      const caseId = await newCase();
+      await inOrg(env.orgA, (tx) => addEvent(tx, caseId, '迄日前'));
+      const cut = await env.asOwner(async (query) => (await query<{ at: Date }>('SELECT clock_timestamp() AS at')).rows[0].at);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await inOrg(env.orgA, (tx) => addEvent(tx, caseId, '迄日後'));
+      await env.asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+        await query(`UPDATE org.case_custodies SET ended_at = $2 WHERE case_id = $1`, [caseId, new Date(cut.getTime() + 5)]);
+        await query(
+          `INSERT INTO org.case_custodies (org_id, case_id, handler_org_id, basis, basis_id, started_at)
+           SELECT org_id, case_id, $2, 'mandate_ended', $3, ended_at FROM org.case_custodies WHERE case_id = $1`,
+          [caseId, env.orgB, newUlid()],
+        );
+      });
+      expect((await recordOf(env.orgA, caseId))!.events.map((e) => e.note)).toEqual(['迄日前']);
+    });
+
+    it('迄日填在未來：資料庫拒絕', async () => {
+      const caseId = await newCase();
+      const attempt = env.asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+        await query(`UPDATE org.case_custodies SET ended_at = clock_timestamp() + interval '1 hour' WHERE case_id = $1`, [caseId]);
+      });
+      await expect(attempt).rejects.toThrow(/迄日不得在未來/);
+    });
+
+    it('甲交給乙、乙交回甲、甲再交給丙：各自讀到自己最後一次迄日的紀錄，看不到別人寫的內部備註與原因', async () => {
+      const orgC = await newOrg();
+      const stranger = await newOrg();
+      const caseId = await newCase();
+      await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
+      await giveTo(env.orgB, caseId);
+      await asHandler(env.orgB, caseId, (tx) => work(tx, caseId, '乙經手', 200));
+      await giveTo(env.orgA, caseId);
+      expect(await recordOf(env.orgA, caseId), '甲又是經手方，讀現在的資料').toBeNull();
+      expect((await inOrg(env.orgA, (tx) => listCaseEvents(tx, caseId))).length).toBe(2);
+      await inOrg(env.orgA, (tx) => addEvent(tx, caseId, '事件 甲第二次'));
+      await giveTo(orgC, caseId);
+      await asHandler(orgC, caseId, (tx) => addEvent(tx, caseId, '事件 丙經手'));
+
+      const a = (await recordOf(env.orgA, caseId))!;
+      expect(a.events.map((e) => e.note)).toEqual(['事件 換手前', null, '事件 甲第二次']);
+      expect(a.repairs.flatMap((r) => r.internalNotes.map((n) => n.body))).toEqual(['備註 換手前']);
+      expect(a.deposit.balance).toBe(1200);
+      const b = (await recordOf(env.orgB, caseId))!;
+      expect(b.events.map((e) => e.note)).toEqual([null, '事件 乙經手']);
+      expect(b.repairs.flatMap((r) => r.internalNotes.map((n) => n.body))).toEqual(['備註 乙經手']);
+      expect(await recordOf(orgC, caseId)).toBeNull();
+      expect(await recordOf(stranger, caseId)).toBeNull();
+    });
+
+    it('經手過的案件清單：標題與狀態停在迄日那一刻；今天在經手的、別人的、從來沒有換過手的都不列', async () => {
+      const orgC = await newOrg();
+      const [handed, kept] = [await newCase(), await newCase()];
+      await giveTo(orgC, handed);
+      const dOrg = await newOrg();
+      await giveTo(dOrg, handed);
+      await asHandler(dOrg, handed, (tx) => tx.query(`UPDATE org.cases SET title = '丁改過' WHERE id = $1`, [handed]));
+      const list = (orgId: string) => inOrg(orgId, listHandedOverCases);
+      expect(await list(orgC)).toEqual([expect.objectContaining({ caseId: handed, title: '換手前的標題', state: 'active' })]);
+      expect(await list(dOrg)).toEqual([]);
+      const mine = (await list(env.orgA)).map((c) => c.caseId);
+      expect(mine).toContain(handed);
+      expect(mine).not.toContain(kept);
+    });
+
+    it('沒有換過手的案件：沒有前一手的紀錄，讀寫照舊', async () => {
+      const caseId = await newCase();
+      await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
+      expect([await recordOf(env.orgA, caseId), await recordOf(env.orgB, caseId), await recordOf(env.orgA, newUlid())]).toEqual([null, null, null]);
+      expect((await inOrg(env.orgA, (tx) => listCaseEvents(tx, caseId))).length).toBe(1);
+    });
+
+    it('前一手新增任何一種案件資料都被拒；同一筆由經手方新增就收得下', async () => {
+      const caseId = await newCase();
+      await inOrg(env.orgA, (tx) => work(tx, caseId, '換手前', 1000));
+      await giveTo(env.orgB, caseId);
+      const tries: Array<[string, (tx: OrgTx) => Promise<unknown>]> = [
+        ['事件', (tx) => addEvent(tx, caseId, '前一手')],
+        ['成員', (tx) => insertCaseMember(tx, caseId, { partyId: party, relation: 'lessee' }, new Date())],
+        ['合約', (tx) => tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [newUlid(), env.orgA, caseId])],
+        ['應收', (tx) =>
+          tx.query(
+            `INSERT INTO org.receivable_periods (id, org_id, case_id, period_key, period_start, period_end, due_date, amount) VALUES ($1, $2, $3, '2026-11', '2026-11-01', '2026-11-30', '2026-11-05', 1)`,
+            [newUlid(), env.orgA, caseId],
+          )],
+        ['點交、收款、修繕', (tx) => work(tx, caseId, '前一手', 1)],
+      ];
+      for (const [name, write] of tries) {
+        await expect(inOrg(env.orgA, write), name).rejects.toMatchObject({ code: '42501' });
+        await expect(asHandler(env.orgB, caseId, write), name).resolves.toBeDefined();
+      }
+    });
+
+    it('前一手走處理案件的入口：每一種寫入動作的拒絕都和案件不存在相同', async () => {
+      const caseId = await newCase();
+      await giveTo(env.orgB, caseId);
+      const rc: Extract<RequestContext, { kind: 'org' }> = { kind: 'org', orgId: env.orgA, hasPracticeEntity: false, userId: newUlid(), partyId: party, role: 'admin', requestId: 't' };
+      const reason = (id: string, action: ActionId) =>
+        withCaseHandlerTx(rc, { caseId: id, action }, async () => undefined).then(
+          () => '允許',
+          (error: unknown) => {
+            if (error instanceof Forbidden) return error.reason;
+            throw error;
+          },
+        );
+      const writes = ACTION_IDS.filter((id) => {
+        const rule: ActionRule = ACTIONS[id];
+        return rule.scope === 'case' && rule.effect === 'write';
+      });
+      expect(writes.length).toBeGreaterThan(10);
+      for (const action of writes) {
+        expect([await reason(caseId, action), await reason(newUlid(), action)], action).toEqual(['object_not_found', 'object_not_found']);
+      }
+    });
+
+    it('案件成員與平台營運者：換手之後照舊讀得到現在的資料', async () => {
+      const caseId = await newCase();
+      await inOrg(env.orgA, (tx) => insertCaseMember(tx, caseId, { partyId: party, relation: 'lessor' }, new Date()));
+      await giveTo(env.orgB, caseId);
+      await asHandler(env.orgB, caseId, (tx) => addEvent(tx, caseId, '換手後'));
+      const title = (tx: { query: OrgTx['query'] }) => tx.query<{ title: string }>('SELECT title FROM org.cases WHERE id = $1', [caseId]).then((r) => r.rows.length);
+      expect(await env.withTx({ kind: 'party', partyId: party }, title)).toBe(1);
+      const events = await env.withTx({ kind: 'operator', operatorId: newUlid(), orgId: env.orgA, ticketId: 'T-1' }, (tx) => listCaseEvents(tx, caseId));
+      expect(events).toHaveLength(1);
+    });
+
+    it('換手之後刪除合約草稿連同它的明細：前一手的紀錄不變', async () => {
+      const caseId = await newCase();
+      const contractId = newUlid();
+      await inOrg(env.orgA, async (tx) => {
+        await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contractId, env.orgA, caseId]);
+        await tx.query(`INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, '00012345678')`, [newUlid(), env.orgA, contractId]);
+      });
+      await giveTo(env.orgB, caseId);
+      const stored = () => inOrg(env.orgA, async (tx) => (await tx.query<{ r: string }>('SELECT org.handled_case_record($1)::text AS r', [caseId])).rows[0].r);
+      const before = await stored();
+      expect(JSON.parse(before).tables).toMatchObject({ contracts: [{ id: contractId }], contract_payee_accounts: [{ contract_id: contractId }] });
+      await asHandler(env.orgB, caseId, (tx) => tx.query('DELETE FROM org.contracts WHERE id = $1', [contractId]));
+      expect(await stored()).toBe(before);
+    });
+  });
+}
