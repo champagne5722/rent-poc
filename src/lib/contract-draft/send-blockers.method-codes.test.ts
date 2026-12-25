@@ -118,6 +118,18 @@ describe('只屬於一種簽署方式的原因碼，和送簽檢查實際產生�
     record(diff);
   });
 
+  it('存著的簽名框落在不存在的頁上、簽署人不是這份合約的席位：線上才列（#1521）', async () => {
+    const stale = [
+      ...BOXES,
+      { id: 'gone', signer: 'party_b', slot: 'lease.self_managed.party_b', page: 99, x: 0.1, y: 0.1, w: 0.2, h: 0.1 },
+      { id: 'orphan', signer: 'practitioner', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.1 },
+    ] as SignatureField[];
+    const facts = await factsOf(await contractOf(READY, stale, 0));
+    const diff = onlyOneSide(codesOf(sendCheckReasons(await evaluateContractSend(facts, 'online', NOW))), codesOf(sendCheckReasons(await evaluateContractSend(facts, 'paper', NOW))));
+    expect(diff.online).toEqual(expect.arrayContaining(['signature_field_off_page', 'signature_field_unknown_seat']));
+    record(diff);
+  });
+
   it('分流條件不支援紙本：紙本才列 paper_not_supported', async () => {
     const facts = await factsOf(await contractOf(READY, BOXES, 0));
     const broken: SendFacts = {

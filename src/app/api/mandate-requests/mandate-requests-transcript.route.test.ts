@@ -2,6 +2,7 @@ import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '@/lib/pg/database';
+import { EVIDENCE_MAX_BYTES } from '@/lib/practice-entities';
 import {
   actAsAccount,
   cookieOf,
@@ -162,6 +163,13 @@ describe('業者代傳謄本', () => {
     expect((await upload(data.id, { file: { bytes: new TextEncoder().encode('純文字'), name: 'a.txt', type: 'text/plain' } })).status).toBe(400);
     expect((await upload(data.id, { claimedOwner: null })).status).toBe(400);
     expect((await upload(data.id, { acquiredAt: '2999-01-01' })).status).toBe(400);
+    // #1521 第 7 項：內容不是 PDF 或圖片（只有副檔名對）、檔案超過上限、所有權人超過 100 字，也由伺服器擋
+    expect((await upload(data.id, { file: { bytes: new TextEncoder().encode('純文字'), name: '謄本.pdf', type: 'application/pdf' } })).status).toBe(400);
+    const big = new Uint8Array(EVIDENCE_MAX_BYTES + 1);
+    big.set(PDF);
+    expect((await upload(data.id, { file: { bytes: big, name: '謄本.pdf', type: 'application/pdf' } })).status).toBe(400);
+    const tooLong = await upload(data.id, { claimedOwner: '王'.repeat(101) });
+    expect({ status: tooLong.status, field: (await json(tooLong)).field }).toEqual({ status: 400, field: 'claimedOwner' });
     expect(requestFiles()).toEqual([]);
     expect((await rowOf(data.id)).draft_transcript).toBeNull();
   });

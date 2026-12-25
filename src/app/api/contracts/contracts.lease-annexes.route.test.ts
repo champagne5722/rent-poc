@@ -210,3 +210,22 @@ describe('GET /api/contracts/[id]/pdf', () => {
     expect(text).not.toContain('附屬設備清單');
   });
 });
+
+describe('存簽名框的頁數檢查（v7 有附件一與附件三）', () => {
+  it('頁數照預覽 PDF 算：框放在附件三那一頁可以存，放在頁數之外回 signature_field_off_page', async () => {
+    const id = await create();
+    await put(id, { conditionAnnex: FILLED_LEASE_CONDITION_ANNEX, tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX });
+    const pdf = new Uint8Array(await (await getPdf(get(id), ctx(id))).arrayBuffer());
+    const texts = (await readPdfItems(pdf)).map(pageText);
+    const pageCount = texts.length;
+    // 預覽 PDF 的最後一頁是附件三的簽署欄，附件頁算進頁數
+    expect(texts[pageCount - 1]).toContain(squash('附件三　承租人負責修繕項目及範圍確認書　簽署欄'));
+    const box = (page: number): SignatureField[] => [{ id: 'b1', signer: 'party_a', page, x: 0.6, y: 0.8, w: 0.2, h: 0.1 }, BOXES[1]];
+    const saveBoxes = (page: number) =>
+      PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ signature_fields: box(page) }) }), ctx(id));
+    expect((await saveBoxes(pageCount - 1)).status).toBe(200);
+    const over = await saveBoxes(pageCount);
+    expect(over.status).toBe(400);
+    expect((await json(over)).code).toBe('signature_field_off_page');
+  });
+});

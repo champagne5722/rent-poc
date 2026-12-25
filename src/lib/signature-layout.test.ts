@@ -210,6 +210,8 @@ describe('重疊偵測', () => {
     const a = { x: 0.25, y: 0.25, w: 0.25, h: 0.25 };
     expect(rectsOverlap(a, { x: 0.375, y: 0.375, w: 0.25, h: 0.25 })).toBe(true);
     expect(rectsOverlap(a, { x: 0.5, y: 0.25, w: 0.25, h: 0.25 })).toBe(false); // 邊貼邊不算
+    // 浮點數的尾數不算重疊：0.1 + 0.2 是 0.30000000000000004，緊貼在 0.3 的框仍是邊貼邊（#1521，存檔的 API 也用這條判斷）
+    expect(rectsOverlap({ x: 0.1, y: 0.8, w: 0.2, h: 0.06 }, { x: 0.3, y: 0.8, w: 0.2, h: 0.06 })).toBe(false);
     expect(rectsOverlap(a, { x: 0.75, y: 0.75, w: 0.25, h: 0.25 })).toBe(false);
   });
 

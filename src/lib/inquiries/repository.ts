@@ -55,8 +55,15 @@ export function isManualStatus(value: unknown): value is ManualStatus {
   return (MANUAL_STATUSES as readonly unknown[]).includes(value);
 }
 
-export async function setInquiryStatus(tx: OrgTx, id: string, status: ManualStatus): Promise<void> {
-  await tx.query(`UPDATE org.listing_inquiries SET status = $2 WHERE id = $1 AND status <> 'drafted'`, [id, status]);
+/** 條件和 status-rule.ts 的 manualStatusBlock 相同，在寫入當下再擋一次（同時有人改時）。沒有寫入時回 false。 */
+export async function setInquiryStatus(tx: OrgTx, id: string, status: ManualStatus): Promise<boolean> {
+  const { rows } = await tx.query(
+    `UPDATE org.listing_inquiries SET status = $2
+      WHERE id = $1 AND status IN ('new', 'contacted') AND contact_purged_at IS NULL AND ($2 <> 'contacted' OR status = 'new')
+      RETURNING id`,
+    [id, status],
+  );
+  return rows.length > 0;
 }
 
 export interface InquiryDraftFacts {

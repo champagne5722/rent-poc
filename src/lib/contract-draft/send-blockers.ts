@@ -43,7 +43,15 @@ const REVIEW_CODES: readonly string[] = ['review_not_delivered', 'review_period_
  * 只屬於一種簽署方式的原因碼。剛改選、檢查還沒更新時（檢查用的方式和目前的選擇不同），用它去掉不屬於目前選擇的項目；
  * 方式相同時不過濾，照檢查說的列。檢查本身不看這兩份清單，所以 send-blockers.method-codes.test.ts 用實際的檢查對照，兩邊不一致測試會失敗。
  */
-export const ONLINE_ONLY_CODES: readonly string[] = ['signature_field_missing', 'status_annex_signature_missing', 'proxy_owner_online_sign_unavailable', ...REVIEW_CODES];
+export const ONLINE_ONLY_CODES: readonly string[] = [
+  'signature_field_missing',
+  'status_annex_signature_missing',
+  // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）
+  'signature_field_off_page',
+  'signature_field_unknown_seat',
+  'proxy_owner_online_sign_unavailable',
+  ...REVIEW_CODES,
+];
 export const PAPER_ONLY_CODES: readonly string[] = ['paper_not_supported', 'paper_no_counterparty'];
 
 function appliesToMethod(code: string, method: 'online' | 'paper' | null): boolean {
