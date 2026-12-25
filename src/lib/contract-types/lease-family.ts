@@ -24,7 +24,7 @@ const EMAIL_PATTERN = /.+@.+\..+/;
 
 export type LeaseFamilyNewType = Extract<ContractType, 'master_lease' | 'sublease'>;
 
-/** 租期的公告限制：不得少於三十日。起迄沒填完或順序顛倒由其他檢核處理，這裡回 false。 */
+/** 租期的公告限制：不得少於三十日（住宅租賃第三點、住宅包租第二點、住宅轉租第三點）。起迄沒填完或順序顛倒由其他檢核處理，這裡回 false。 */
 export function termTooShort(startDate: string, endDate: string): boolean {
   const days = leaseTermDays(startDate, endDate);
   return days !== null && days < MIN_LEASE_TERM_DAYS;
