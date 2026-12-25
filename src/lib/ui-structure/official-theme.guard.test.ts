@@ -15,7 +15,7 @@ const preset = tokenValues(parseCssRules(readRepoFile(PRESET_FILE)).filter((r) =
 
 /** 和官方不同的值，有三個（ADR-0119 決議 4）。前兩個加深官方預設值（全站的代號），讓文字對比到 4.5:1。 */
 const DARKER = { '--muted-foreground': 'oklch(0.53 0 0)', '--destructive': 'oklch(0.52 0.22 27.325)' };
-/** 第三個是官方沒有的代號：沒有勾選的核取方塊的邊框，只套在核取方塊，不動 --input（#1635）。 */
+/** 第三個是官方沒有的代號：沒有勾選與部分選取的核取方塊的邊框，只套在核取方塊，不動 --input（#1635）。 */
 const CHECKBOX_BORDER = { '--checkbox-border': 'oklch(0.64 0 0)' };
 
 /** 灰階 oklch(L 0 0) 的相對亮度是 L 的三次方；對比照 WCAG。 */
@@ -48,12 +48,12 @@ describe('官方外框的頁：主題值照官方設定 b27GcrRo', () => {
     expect(contrast(border + 0.01, lightness(own['--muted']))).toBeLessThan(3);
   });
 
-  it('核取方塊的邊框規則只管沒有勾選、沒有錯誤、沒有鍵盤焦點、沒有停用的方塊，且讀 --checkbox-border', () => {
+  it('核取方塊的邊框規則只管沒有勾選與部分選取、沒有錯誤、沒有鍵盤焦點、沒有停用的方塊，且讀 --checkbox-border', () => {
     const rule = rules.find((r) => r.selector.includes("[data-slot='checkbox']"));
     expect(rule?.declarations).toEqual([{ name: 'border-color', value: 'var(--checkbox-border)' }]);
     const selector = rule?.selector ?? '';
     expect(selector.startsWith(OFFICIAL_ROOT)).toBe(true);
-    for (const excluded of ["[data-state='unchecked']", ":not([aria-invalid='true'])", ':not(:focus-visible)', ':not(:disabled)']) expect(selector, excluded).toContain(excluded);
+    for (const included of ["[data-state='unchecked']", "[data-state='indeterminate']", ":not([aria-invalid='true'])", ':not(:focus-visible)', ':not(:disabled)']) expect(selector, included).toContain(included);
   });
 
   it('次要文字在選取列的底色上至少 4.5:1；官方的值不到（所以才加深）', () => {
