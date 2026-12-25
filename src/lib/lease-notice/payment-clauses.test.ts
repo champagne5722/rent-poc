@@ -37,6 +37,12 @@ describe('第四條　租金約定及支付', () => {
     expect(body(4, undefined)).toContain('出租人於租賃期間亦不得藉任何理由要求調漲租金。');
   });
 
+  it('繳款日不是 1 到 31 的整數：每月的框不勾，日期印空格，不印成已約定', () => {
+    for (const bad of ['', 0, 45, 1.5]) {
+      expect(body(4, undefined, { payDay: bad as unknown as number })).toContain('並於□每月＿＿＿日□每期＿＿＿前支付');
+    }
+  });
+
   it('沒選支付方式：三個框都不勾，金融機構、戶名、帳號都是底線', () => {
     expect(body(4, undefined)).toContain('租金支付方式：□現金繳付□轉帳繳付：金融機構：＿＿＿，戶名：＿＿＿，帳號：＿＿＿。□其他：＿＿＿。');
   });
@@ -48,7 +54,7 @@ describe('第四條　租金約定及支付', () => {
   it('轉帳：印完整的帳號；讀不到完整帳號的人拿到的欄位只有遮罩，印遮罩', () => {
     const transfer: LeasePaymentTerms = { rentPayment: 'transfer', transferBank: '測試銀行信義分行', transferAccountName: '王大明', transferAccount: FAKE_ACCOUNT, transferAccountMasked: maskAccountNumber(FAKE_ACCOUNT) };
     expect(body(4, transfer)).toContain(`□現金繳付■轉帳繳付：金融機構：測試銀行信義分行，戶名：王大明，帳號：${FAKE_ACCOUNT}。□其他：＿＿＿。`);
-    const { transferAccount: _omit, ...masked } = transfer;
+    const masked: LeasePaymentTerms = { ...transfer, transferAccount: undefined };
     expect(body(4, masked)).toContain('帳號：****-****-6789。');
   });
 

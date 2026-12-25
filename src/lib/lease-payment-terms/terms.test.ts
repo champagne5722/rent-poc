@@ -7,6 +7,8 @@ import {
   PAYMENT_TERM_LABELS as L,
   RENT_MONTHS_PER_PERIOD,
   SUBLEASE_PAYMENT_PROFILE,
+  maskAccountNumber,
+  normalizeAccountNumber,
   paymentTermIssues,
   paymentTermsInputError,
 } from './terms';
@@ -19,6 +21,13 @@ const issues = (terms: LeasePaymentTerms | undefined, opts: { payDay?: number | 
 describe('送簽前的缺漏', () => {
   it('全部沒選：列出繳款日、支付方式與五項費用，順序照公告的點次；其他費用與其他稅費不是必填', () => {
     expect(issues(undefined, { payDay: null })).toEqual([L.payDay, L.rentPayment, L.managementFee, L.waterFee, L.electricityFee, L.gasFee, L.internetFee]);
+  });
+
+  it('每月繳款日不是 1 到 31 的整數：列為缺漏（空字串、0、32、45、1.5、非數字）', () => {
+    for (const bad of ['', 0, 32, 45, 1.5, -1, 'abc', Number.NaN]) {
+      expect(issues(FILLED_LEASE_PAYMENT_TERMS, { payDay: bad as unknown as number })).toEqual([L.payDay]);
+    }
+    for (const good of [1, 15, 31]) expect(issues(FILLED_LEASE_PAYMENT_TERMS, { payDay: good })).toEqual([]);
   });
 
   it('全部選好時沒有缺漏', () => {
@@ -101,5 +110,24 @@ describe('存草稿的形狀檢查', () => {
     ['不認得的欄位', { constructor: 'x' }, '租金支付、費用與稅費有不認得的欄位'],
   ])('%s', (_name, value, error) => {
     expect(paymentTermsInputError(value, LEASE_PAYMENT_PROFILE)).toBe(error);
+  });
+});
+
+describe('帳號的格式與遮罩', () => {
+  it('帳號：數字 4 到 20 碼，含「-」總長度最多 30 個字元', () => {
+    expect(normalizeAccountNumber('1234')).toBe('1234');
+    expect(normalizeAccountNumber('1'.repeat(20))).toBe('1'.repeat(20));
+    expect(normalizeAccountNumber('123')).toBeNull();
+    expect(normalizeAccountNumber('1'.repeat(21))).toBeNull();
+    // 20 碼數字加 11 個「-」共 31 個字元
+    expect(normalizeAccountNumber(`${'1'.repeat(9)}${'-1'.repeat(11)}`)).toBeNull();
+    expect(normalizeAccountNumber(`${'1'.repeat(10)}${'-1'.repeat(10)}`)).not.toBeNull();
+  });
+
+  it('遮罩：數字少於 8 碼時全部換成「*」，8 碼以上保留末四碼，「-」與長度不變', () => {
+    expect(maskAccountNumber('1234')).toBe('****');
+    expect(maskAccountNumber('12-34567')).toBe('**-*****');
+    expect(maskAccountNumber('12345678')).toBe('****5678');
+    expect(maskAccountNumber('0001-2345-6789')).toBe('****-****-6789');
   });
 });

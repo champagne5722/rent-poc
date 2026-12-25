@@ -29,6 +29,26 @@ describe('annexFeeAmounts：附件一第 11 項能帶的金額', () => {
   });
 });
 
+describe('附件一第 3 項選「無停車位」：第六條不印停車位管理費', () => {
+  const noParking = annex({ committee: 'yes', managementFee: 'monthly', parkingFee: 'monthly', parking: 'no' }, { managementFeeMonthly: '1,500', parkingFeeMonthly: '800' });
+
+  it('不從附件一帶入停車位的金額，管理費照帶', () => {
+    expect(annexFeeAmounts(noParking)).toEqual({ managementFeeMonthly: 1500 });
+  });
+
+  it('第六條自己存的停車位金額也去掉（管理費金額不受影響）', () => {
+    expect(paymentTermsWithAnnexFees({ ...TENANT_PAYS, parkingFeeMonthly: 900 }, noParking)).toMatchObject({ managementFeeMonthly: 1500, parkingFeeMonthly: null });
+    // 管理費不是由承租人負擔時也一樣
+    expect(paymentTermsWithAnnexFees({ ...TENANT_PAYS, managementFee: 'party_a', parkingFeeMonthly: 900 }, noParking)?.parkingFeeMonthly).toBeNull();
+  });
+
+  it('沒有附件一、或 parking 沒選、選有：維持現狀', () => {
+    expect(paymentTermsWithAnnexFees({ ...TENANT_PAYS, parkingFeeMonthly: 900 }, undefined)?.parkingFeeMonthly).toBe(900);
+    expect(paymentTermsWithAnnexFees({ ...TENANT_PAYS, parkingFeeMonthly: 900 }, WITH_FEES)?.parkingFeeMonthly).toBe(900);
+    expect(paymentTermsWithAnnexFees({ ...TENANT_PAYS, parkingFeeMonthly: 900 }, annex({ ...WITH_FEES.choices, parking: 'yes' }, WITH_FEES.values))?.parkingFeeMonthly).toBe(900);
+  });
+});
+
 describe('paymentTermsWithAnnexFees：第六條沒自己填金額時，用附件一的', () => {
   it('費用由承租人負擔、第六條沒填：帶入附件一的兩個金額', () => {
     expect(paymentTermsWithAnnexFees(TENANT_PAYS, WITH_FEES)).toMatchObject({ managementFeeMonthly: 1500, parkingFeeMonthly: 800 });

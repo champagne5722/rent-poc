@@ -30,7 +30,8 @@ export function annexFeeAmounts(annex: ConditionAnnex | undefined): AnnexFeeAmou
   if (annex?.choices.committee !== 'yes') return {};
   const out: AnnexFeeAmounts = {};
   if (annex.choices.managementFee === 'monthly') out.managementFeeMonthly = amountOf(annex.values.managementFeeMonthly);
-  if (annex.choices.parkingFee === 'monthly') out.parkingFeeMonthly = amountOf(annex.values.parkingFeeMonthly);
+  // 附件一第 3 項選「無停車位」：沒有停車位管理費可帶
+  if (annex.choices.parkingFee === 'monthly' && annex.choices.parking !== 'no') out.parkingFeeMonthly = amountOf(annex.values.parkingFeeMonthly);
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as AnnexFeeAmounts;
 }
 
@@ -39,11 +40,14 @@ export function annexFeeAmounts(annex: ConditionAnnex | undefined): AnnexFeeAmou
  * 沒有第六條的資料（`undefined`）時不憑空生出資料。不改傳進來的物件。
  */
 export function paymentTermsWithAnnexFees(terms: LeasePaymentTerms | undefined, annex: ConditionAnnex | undefined): LeasePaymentTerms | undefined {
-  if (!terms || terms.managementFee !== 'party_b') return terms;
+  if (!terms) return terms;
+  // 附件一第 3 項選「無停車位」時，第六條不印停車位管理費：第六條自己存的金額也不用。沒有附件一或 parking 沒選時維持現狀
+  const t: LeasePaymentTerms = annex?.choices.parking === 'no' ? { ...terms, parkingFeeMonthly: null } : terms;
+  if (t.managementFee !== 'party_b') return t;
   const carried = annexFeeAmounts(annex);
   return {
-    ...terms,
-    ...(terms.managementFeeMonthly == null && carried.managementFeeMonthly !== undefined ? { managementFeeMonthly: carried.managementFeeMonthly } : {}),
-    ...(terms.parkingFeeMonthly == null && carried.parkingFeeMonthly !== undefined ? { parkingFeeMonthly: carried.parkingFeeMonthly } : {}),
+    ...t,
+    ...(t.managementFeeMonthly == null && carried.managementFeeMonthly !== undefined ? { managementFeeMonthly: carried.managementFeeMonthly } : {}),
+    ...(t.parkingFeeMonthly == null && carried.parkingFeeMonthly !== undefined ? { parkingFeeMonthly: carried.parkingFeeMonthly } : {}),
   };
 }

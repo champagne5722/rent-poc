@@ -6,7 +6,7 @@
 // 只有純函式與字串，client 端也能引用。
 
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
-import { RENT_MONTHS_PER_PERIOD } from '../lease-payment-terms/terms';
+import { isValidPayDay, RENT_MONTHS_PER_PERIOD } from '../lease-payment-terms/terms';
 import { paragraphs } from '../lease-family-clauses';
 import { BLANK, box, fill, fillAmount } from '../official-forms';
 import type { LeaseContractFields, LeaseFeePayer } from '../types';
@@ -26,7 +26,7 @@ export function rentPaymentClause(f: LeaseContractFields, { lessor, lessee }: No
   // 讀不到完整帳號的人，欄位裡只有遮罩（payee-account.ts），印遮罩
   const account = t.transferAccount ?? t.transferAccountMasked;
   return paragraphs(
-    `${lessee}每月租金為新臺幣（下同）${fillAmount(f.rent)}元整，每期應繳納${RENT_MONTHS_PER_PERIOD}個月租金，並於${box(f.payDay != null)}每月${fill(f.payDay)}日□每期${BLANK}前支付，不得藉任何理由拖延或拒絕；${lessor}於租賃期間亦不得藉任何理由要求調漲租金。`,
+    `${lessee}每月租金為新臺幣（下同）${fillAmount(f.rent)}元整，每期應繳納${RENT_MONTHS_PER_PERIOD}個月租金，並於${box(isValidPayDay(f.payDay))}每月${fill(isValidPayDay(f.payDay) ? f.payDay : undefined)}日□每期${BLANK}前支付，不得藉任何理由拖延或拒絕；${lessor}於租賃期間亦不得藉任何理由要求調漲租金。`,
     `租金支付方式：${box(m === 'cash')}現金繳付${box(transfer)}轉帳繳付：金融機構：${noteIf(transfer, t.transferBank)}，戶名：${noteIf(transfer, t.transferAccountName)}，帳號：${noteIf(
       transfer,
       account,

@@ -111,6 +111,9 @@ export const PAYMENT_LONG_NOTE_MAX = 500;
 /** 金額的上限（元）。 */
 export const PAYMENT_AMOUNT_MAX = 100_000_000;
 
+/** 每月繳款日：1 到 31 的整數才算約定。條文的勾選與送簽前檢查共用這一個判斷。 */
+export const isValidPayDay = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 31;
+
 const nonEmpty = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
 
 export interface PaymentTermIssueInput {
@@ -126,7 +129,7 @@ export function paymentTermIssues({ payDay, paymentTerms, notarized }: PaymentTe
   const t = paymentTerms ?? {};
   const L = PAYMENT_TERM_LABELS;
   const issues: string[] = [];
-  if (payDay == null) issues.push(L.payDay);
+  if (!isValidPayDay(payDay)) issues.push(L.payDay);
   if (!t.rentPayment) issues.push(L.rentPayment);
   else if (t.rentPayment === 'transfer') {
     if (!nonEmpty(t.transferBank)) issues.push(L.transferBank);
@@ -152,17 +155,23 @@ export function paymentTermIssues({ payDay, paymentTerms, notarized }: PaymentTe
   return issues;
 }
 
-/** 帳號：數字與「-」，數字 4 到 20 碼。空白會先拿掉。 */
+/** 帳號含「-」的總長度上限（0500 的 CHECK 同值）。 */
+export const ACCOUNT_MAX_LENGTH = 30;
+
+/** 帳號：數字與「-」，數字 4 到 20 碼，含「-」總長度最多 30 個字元。空白會先拿掉。 */
 export function normalizeAccountNumber(value: string): string | null {
   const text = value.replace(/\s/g, '');
   if (!/^[0-9-]+$/.test(text)) return null;
   const digits = text.replace(/-/g, '').length;
-  return digits >= 4 && digits <= 20 ? text : null;
+  return digits >= 4 && digits <= 20 && text.length <= ACCOUNT_MAX_LENGTH ? text : null;
 }
 
-/** 遮罩：只留末四個數字，其他數字換成「*」，「-」與長度不變（PDF 的換行和完整帳號相同）。 */
+/**
+ * 遮罩：數字 8 碼以上只留末四個數字，其他數字換成「*」；少於 8 碼時全部換成「*」（4 碼的帳號留末四碼等於明文）。
+ * 「-」與長度不變（PDF 的換行和完整帳號相同）。
+ */
 export function maskAccountNumber(account: string): string {
-  let keep = 4;
+  let keep = account.replace(/\D/g, '').length >= 8 ? 4 : 0;
   return [...account]
     .reverse()
     .map((ch) => {

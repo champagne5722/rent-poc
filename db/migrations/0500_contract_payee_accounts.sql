@@ -13,8 +13,8 @@ CREATE TABLE org.contract_payee_accounts (
   id             text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   org_id         text NOT NULL REFERENCES control.orgs (id),
   contract_id    text NOT NULL,
-  -- 數字與「-」，數字 4 到 20 碼（格式檢查在 src/lib/lease-payment-terms/terms.ts 的 normalizeAccountNumber）
-  account_number text NOT NULL CHECK (account_number ~ '^[0-9-]+$' AND char_length(regexp_replace(account_number, '-', '', 'g')) BETWEEN 4 AND 20),
+  -- 數字與「-」，數字 4 到 20 碼，含「-」總長度最多 30 個字元（格式檢查在 src/lib/lease-payment-terms/terms.ts 的 normalizeAccountNumber）
+  account_number text NOT NULL CHECK (account_number ~ '^[0-9-]+$' AND char_length(regexp_replace(account_number, '-', '', 'g')) BETWEEN 4 AND 20 AND char_length(account_number) <= 30),
   UNIQUE (org_id, id),
   UNIQUE (org_id, contract_id),
   FOREIGN KEY (org_id, contract_id) REFERENCES org.contracts (org_id, id) ON DELETE CASCADE
