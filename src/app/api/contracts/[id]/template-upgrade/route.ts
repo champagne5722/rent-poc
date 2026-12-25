@@ -17,6 +17,7 @@ import { currentTemplate } from '@/lib/template-registry';
 // 做的事：
 // - 綁上新的版本，勾選的選用條款換成平台最新條文；升到 v7 時拿掉已停用的（clause-library.ts 的 RETIRED_FROM_V7）。
 // - 登記標示照建立草稿的規則，換成物件現在的那一份（withPremisesMark）：草稿上改過的登記標示會被取代。
+// - 每月繳款日還是舊版的預填值時清空，由雙方重新約定（upgradeDraftFields）；使用者改過的保留。
 // - 其他欄位與簽名框不動。內容有改動，審閱期的交付日由資料庫清空，要重新交付。
 // 授權和編輯草稿（PUT /api/contracts/[id]）相同：contract.draft_send。別的組織的、不存在的、格式錯誤的 ID 回 contractNotFound()。
 // 拒絕（409，契約不變）：
@@ -25,7 +26,8 @@ import { currentTemplate } from '@/lib/template-registry';
 // - template_already_latest：草稿綁的版本不比新草稿會綁的舊。
 // - premises_source_unavailable：呼叫者讀不到物件的登記標示。
 // - contract_sending：送簽處理中，由資料庫擋下（contract-sending.ts）。
-// 回應：200 { data: { id, template_id, template_version, previous_template_version, removed_clauses: { id, title }[] } }。
+// 回應：200 { data: { id, template_id, template_version, previous_template_version, removed_clauses: { id, title }[], pay_day_cleared } }。
+// pay_day_cleared：這次有沒有清空每月繳款日，畫面用它說明要重選。
 // previous_template_version 在早期沒綁範本的草稿是 null。
 
 const refuse = (message: string, code: string) => jsonError(409, message, code);
@@ -52,8 +54,9 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
 
     const kept = selectedClauseIds(fields);
     const removed = clauseSnapshots(contract.fields).filter((clause) => !kept.includes(clause.id)).map(({ id: clauseId, title }) => ({ id: clauseId, title }));
+    const payDayCleared = contract.fields.payDay !== null && fields.payDay === null;
     if (!(await saveDraft(tx, id, { fields, signature_fields: contract.signature_fields }))) return contractNotFound();
-    await appendAudit(tx, { action: 'contract.template_upgrade', object: { type: 'contract', id }, payload: { from, to: template.version, removedClauses: removed } });
-    return jsonOk({ data: { id, template_id: template.id, template_version: template.version, previous_template_version: from, removed_clauses: removed } });
+    await appendAudit(tx, { action: 'contract.template_upgrade', object: { type: 'contract', id }, payload: { from, to: template.version, removedClauses: removed, payDayCleared } });
+    return jsonOk({ data: { id, template_id: template.id, template_version: template.version, previous_template_version: from, removed_clauses: removed, pay_day_cleared: payDayCleared } });
   });
 }

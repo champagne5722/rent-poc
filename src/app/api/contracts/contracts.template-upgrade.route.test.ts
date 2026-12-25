@@ -12,6 +12,7 @@ import { POST as recordDelivery } from './[id]/review-delivery/route';
 import { PUT } from './[id]/route';
 import { POST as upgrade } from './[id]/template-upgrade/route';
 import { POST } from './route';
+import { checkSend } from './send-check-test-kit';
 
 // #1492：住宅租賃草稿升到新草稿現在會綁的範本版本。接縫：POST /api/contracts/[id]/template-upgrade。
 // v7 還沒開放，測試用環境變數 NEW_DRAFT_TEMPLATE_VERSIONS 指定（unopened-template.ts）。
@@ -58,7 +59,7 @@ async function draft(fields: Json = {}): Promise<{ id: string; propertyId: strin
 
 describe('升到新草稿現在會綁的版本', () => {
   it('v6 升到 v7：拿掉停用的選用條款並列出來，寵物飼養換成最新條文，其他欄位不變', async () => {
-    const { id } = await draft({ clauses: [{ ...findClause('pet')!, body: '舊版條文', version: 1 }, ...snapshotClauses(['sublet', 'early-exit', 'utilities'])] });
+    const { id } = await draft({ payDay: 10, clauses: [{ ...findClause('pet')!, body: '舊版條文', version: 1 }, ...snapshotClauses(['sublet', 'early-exit', 'utilities'])] });
     const before = (await row(id)).fields;
     expect(before.templateVersion).toBe(6);
     openV7();
@@ -68,11 +69,11 @@ describe('升到新草稿現在會綁的版本', () => {
       { id: 'utilities', title: '水電費分擔' },
     ];
     const { status, body } = await upgradeOf(id);
-    expect([status, body]).toEqual([200, { data: { id, template_id: 'residential-lease', template_version: 7, previous_template_version: 6, removed_clauses: removed } }]);
+    expect([status, body]).toEqual([200, { data: { id, template_id: 'residential-lease', template_version: 7, previous_template_version: 6, removed_clauses: removed, pay_day_cleared: false } }]);
     const { fields } = await row(id);
     expect(fields).toEqual({ ...before, templateVersion: 7, clauses: [{ ...findClause('pet')! }] });
     // 操作紀錄只有版本與拿掉的條款的代號、標題，沒有條文
-    expect(await audits(id)).toEqual([{ from: 6, to: 7, removedClauses: removed }]);
+    expect(await audits(id)).toEqual([{ from: 6, to: 7, removedClauses: removed, payDayCleared: false }]);
   });
 
   it('沒有停用的條款時，拿掉的清單是空的；內容改動清空交付日', async () => {
@@ -83,6 +84,24 @@ describe('升到新草稿現在會綁的版本', () => {
     openV7();
     expect((await upgradeOf(id)).body.data.removed_clauses).toEqual([]);
     expect((await row(id)).review_delivered_on).toBeNull();
+  });
+
+  it('每月繳款日還是 v6 的預填值 5 日：清空、回應與操作紀錄註明，並列入送簽前還差（#1492）', async () => {
+    const { id } = await draft();
+    expect((await row(id)).fields.payDay).toBe(5);
+    openV7();
+    expect((await upgradeOf(id)).body.data.pay_day_cleared).toBe(true);
+    expect((await row(id)).fields.payDay).toBeNull();
+    expect(await audits(id)).toEqual([{ from: 6, to: 7, removedClauses: [], payDayCleared: true }]);
+    expect((await checkSend(id)).reasons.map((reason) => reason.field)).toContain('每月繳款日');
+  });
+
+  it('每月繳款日改過（10 日）：保留，不列入送簽前還差（#1492）', async () => {
+    const { id } = await draft({ payDay: 10 });
+    openV7();
+    expect((await upgradeOf(id)).body.data.pay_day_cleared).toBe(false);
+    expect((await row(id)).fields.payDay).toBe(10);
+    expect((await checkSend(id)).reasons.map((reason) => reason.field)).not.toContain('每月繳款日');
   });
 
   it('登記標示照建立草稿的規則，換成物件現在的那一份', async () => {

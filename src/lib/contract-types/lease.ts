@@ -10,7 +10,7 @@ import { partyContactIssues } from '../lease-party-contact/terms';
 import { premisesIssues } from '../lease-premises/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
 import { rentDepositIssues } from '../lease-payment-terms/rent-deposit';
-import { LEASE_PAYMENT_PROFILE, paymentTermIssues } from '../lease-payment-terms/terms';
+import { LEASE_PAYMENT_PROFILE, paymentTermIssues, PREFILLED_PAY_DAY } from '../lease-payment-terms/terms';
 import { conditionAnnexIssues } from '../master-lease-annex';
 import { documentNameOf, partyLabels } from '../labels';
 import { anchorKeyText } from '../properties/anchor-display';
@@ -168,7 +168,7 @@ export function initialLeaseFields({ property, equipmentAnnex, routing }: Initia
     deposit: property.default_rent != null ? property.default_rent * 2 : null,
     startDate: '',
     endDate: '',
-    payDay: usesLeaseNotice(binding) ? null : 5,
+    payDay: usesLeaseNotice(binding) ? null : PREFILLED_PAY_DAY,
     extra: '',
     ...binding,
   };
@@ -214,11 +214,14 @@ export function mergeEditableFields<F extends LeaseTermsFields>(base: F, values:
 
 /**
  * 草稿升版重建（ADR-0005）：綁上平台最新範本版本、已勾條款重取最新條文。
+ * 由 v6 以下升到 v7 以上時，每月繳款日還是預填值的清空，由雙方重新約定（#1492）：v7 會把它印成約定，而沒選過的不印成約定。其他日期是使用者改過的，保留。
  * 回傳新物件，原草稿欄位不被就地改寫。
  */
 export function upgradeDraftFields(
   fields: LeaseContractFields,
   options: { template?: ContractTemplate; library?: readonly OptionalClause[] } = {},
 ): LeaseContractFields {
-  return { ...fields, ...upgradedTemplateBinding(fields, { template: currentTemplate('lease') ?? undefined, ...options }) };
+  const upgraded = { ...fields, ...upgradedTemplateBinding(fields, { template: currentTemplate('lease') ?? undefined, ...options }) };
+  const prefilled = !usesLeaseNotice(fields) && usesLeaseNotice(upgraded) && fields.payDay === PREFILLED_PAY_DAY;
+  return prefilled ? { ...upgraded, payDay: null } : upgraded;
 }

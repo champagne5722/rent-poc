@@ -12,7 +12,7 @@ import { partyContactProfileOf } from '../lease-party-contact/terms';
 import { leaseNoticeTermIssues, noticeTermsProfileOf } from '../lease-notice/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
 import { rentDepositIssues } from '../lease-payment-terms/rent-deposit';
-import { paymentTermIssues, paymentTermsProfileOf } from '../lease-payment-terms/terms';
+import { paymentTermIssues, paymentTermsProfileOf, PREFILLED_PAY_DAY } from '../lease-payment-terms/terms';
 import { premisesIssues, premisesProfileOf } from '../lease-premises/terms';
 import { anchorKeyText } from '../properties/anchor-display';
 import { currentTemplate } from '../template-registry';
@@ -154,7 +154,7 @@ export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, e
     startDate: '',
     endDate: '',
     // 由雙方約定的版本不預填：預填的日期會被當成雙方已經約定（#1316）
-    payDay: usesAgreedTerms(type, binding) ? null : 5,
+    payDay: usesAgreedTerms(type, binding) ? null : PREFILLED_PAY_DAY,
     extra: '',
     ...binding,
   };
