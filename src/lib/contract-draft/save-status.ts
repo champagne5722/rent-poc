@@ -1,5 +1,5 @@
-import type { AssignState } from '../../components/contract-draft/practitioner-assigner';
-import type { SaveState } from '../../components/contract-draft/draft-saver';
+import type { AssignState } from './practitioner-assigner';
+import type { SaveState } from './draft-saver';
 
 // 草稿頁儲存狀態的文字（#1281）。承租人 Email 格式不對時，存檔把這一欄存成空白（draftPayload），其他欄位照存，
 // 所以狀態不得寫成「已儲存」，要說草稿目前沒有承租人 Email。

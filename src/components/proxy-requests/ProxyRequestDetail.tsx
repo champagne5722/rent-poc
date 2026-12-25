@@ -15,7 +15,7 @@ import ProxyLinkDialog, { type ProxyLinkDialogKind } from './ProxyLinkDialog';
 import ProxyLinkReveal from './ProxyLinkReveal';
 import ProxyStageTag from './ProxyStageTag';
 import ProxyTranscriptForm from './ProxyTranscriptForm';
-import { PROXY_NEW_HREF, proxyActions, proxyDetailHref, proxyNextStep, proxyDisplay, type ProxyRequestView } from './proxy-request-view';
+import { PROXY_NEW_HREF, proxyActions, proxyDetailHref, proxyNextStep, proxyDisplay, type ProxyRequestView } from '@/lib/proxy-requests/proxy-request-view';
 
 /** 視窗種類對應的 API 呼叫。重發與補填回新連結，作廢回作廢結果。 */
 const DIALOG_CALLS: Record<ProxyLinkDialogKind, (id: string) => ReturnType<typeof reissueProxyLinkCall> | ReturnType<typeof revokeProxyLinkCall>> = {

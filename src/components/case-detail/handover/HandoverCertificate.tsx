@@ -19,8 +19,9 @@ import {
   voidCertificate,
   type CertificateSigningInfo,
 } from '@/components/inspection/certificate-api';
-import { certificateViewOf, checkStateOf, currentCertificateOf, practitionerChoiceOf, type CheckState } from '@/components/inspection/certificate-view';
-import { getExternalCompletion } from '@/components/inspection/external-completion-api';
+import { certificateViewOf, checkStateOf, currentCertificateOf, type CheckState } from '@/components/inspection/certificate-view';
+import { getExternalCompletion } from '@/lib/inspection-external-completion/external-completion-api';
+import { practitionerChoiceOf } from '@/lib/case-detail/handover-practitioner';
 import { externalDone, externalEntryKind, type ExternalLoad } from '@/lib/case-detail/handover-external';
 import { contractTypeForCaseKind } from '@/lib/contract-types/case-kind';
 import type { StatutoryCaseKind } from '@/lib/cases/case-kind';

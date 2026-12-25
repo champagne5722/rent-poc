@@ -5,8 +5,7 @@
 import type { CertificateState, InspectionCertificateView } from '@/lib/inspection-certificates/types';
 import { CERTIFICATE_LAPSE_REASON_TEXT, CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
 import type { InspectionKind } from '@/lib/labels/inspection-labels';
-import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
-import type { CertificateApiResult, CertificateBlockReason, CertificateCheckResult, PractitionerChoice } from './certificate-api';
+import type { CertificateApiResult, CertificateBlockReason, CertificateCheckResult } from './certificate-api';
 
 /** 案件在這兩個狀態才能產出與送簽（動作 inspection_certificate.issue）。撤回與放棄不看案件狀態。 */
 export const ISSUE_CASE_STATES: readonly string[] = ['active', 'move_out'];
@@ -32,12 +31,6 @@ export type CheckState =
 export function checkStateOf(result: CertificateApiResult<CertificateCheckResult>): CheckState {
   if (!result.ok) return result.reasons.length > 0 ? { status: 'blocked', reasons: result.reasons } : { status: 'error', message: result.message };
   return result.data.ok ? { status: 'ok', result: result.data } : { status: 'blocked', reasons: result.data.reasons };
-}
-
-/** 選單的指派轉成 API 的 practitioner。還沒選到執業人員時是 null，伺服器沿用合約上的專任管理人員。 */
-export function practitionerChoiceOf(assignments: readonly PractitionerAssignmentInput[]): PractitionerChoice | null {
-  const picked = assignments.find((a) => a.entityId !== '' && a.practitionerId !== '');
-  return picked ? { entityId: picked.entityId, practitionerId: picked.practitionerId, partySignerId: picked.partySignerId } : null;
 }
 
 export interface CertificateViewInput {

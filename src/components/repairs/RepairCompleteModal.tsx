@@ -5,7 +5,7 @@ import { App as AntApp, Alert, Button, Flex, Modal } from 'antd';
 import { REPAIR_PAYER_LABELS, REPAIR_TEXT, SETTLEMENT_METHOD_LABELS } from '@/lib/labels/repair-labels';
 import type { RepairRecord } from '@/lib/repairs/types';
 import { ErrorList, RepairForm, SelectField, TextAreaField, TextField } from './RepairField';
-import { transitionRepair, transitionRepairByOwner } from './repair-api';
+import { transitionRepair, transitionRepairByOwner } from '@/lib/repairs/repair-api';
 import {
   COMPLETE_FIELD_ORDER,
   emptyCompleteForm,
@@ -18,7 +18,7 @@ import {
   validateCancelReason,
   validateComplete,
   type CompleteForm,
-} from './form-state';
+} from '@/lib/repairs/form-state';
 import styles from './repairs.module.css';
 
 // 開始處理（屋主處理時）、完成與取消（MIL-133 畫面段）。兩者都是只能往前的狀態轉移，完成與取消之後整列不能再修改。

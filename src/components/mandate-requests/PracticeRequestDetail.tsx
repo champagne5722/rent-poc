@@ -11,8 +11,9 @@ import ContractNotice from '@/components/ContractNotice';
 import StatusTag from '@/components/StatusTag';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { requestLinkUrl } from '@/lib/mandate-requests/view';
-import { draftState, DRAFT_STATE_TEXT, managementEntry, showUnitsSection, type DraftFailure } from '@/lib/mandate-requests/practice-detail';
+import { draftState, DRAFT_STATE_TEXT, hasManagementEntry, managementEntry, practiceActions, practiceMainSections, type DraftFailure } from '@/lib/mandate-requests/practice-detail';
 import {
+  assigneeTerm,
   canEndRequest,
   DECLINE_CONFIRM_TEXT,
   decisionErrorReloads,
@@ -24,7 +25,9 @@ import {
   ONLY_ADMIN_RESPOND_TEXT,
   practiceCanRespond,
   practiceClosedByText,
+  practiceDeadlineLabel,
   practiceDeadlineText,
+  practiceLinkIsOpen,
   practiceMayShowUnits,
   practiceNextStep,
   PRACTICE_END_CONFIRM_TEXT,
@@ -136,7 +139,7 @@ function PracticeRequestDetailBody({
   const [issued, setIssued] = useState<IssuedLink | null>(initialIssued ?? null);
   const draft = useManagementDraft(request.id, initialDraftFailure ?? null);
   // 剛重新產生的連結只在待屋主確認時有意義。重新載入後申請離開這個狀態，就不畫新連結的卡片與那個警告，提示框才至多一個。
-  const shownIssued = request.status === 'pending_owner' ? issued : null;
+  const shownIssued = practiceLinkIsOpen(request) ? issued : null;
 
   const step = practiceNextStep(request);
   const draftData = request.draft;
@@ -147,15 +150,13 @@ function PracticeRequestDetailBody({
   const canRespond = practiceCanRespond(request);
   const canEnd = canEndRequest(request);
   const noManager = candidates.length === 0;
-  // 委託租賃申請指派的是經紀人（經紀業管理條例第 22 條）
-  const managerTerm = request.kind === 'letting_mandate' ? '經紀人' : '管理人員';
+  const managerTerm = assigneeTerm(request.kind);
   // 擬約：狀態對所有種類都一樣（已接受才有）。委託管理申請另有一顆按鈕或已有案件的連結，住宅包租申請的入口在租賃單位列
   const draftInput = { request, canDraft, principal };
   const draftStatus = draftState(draftInput);
   const entry = managementEntry({ ...draftInput, cases });
-  const afterAccept = request.accepted_at !== null;
-  const showUnits = showUnitsSection(request);
-  const showParties = request.status === 'accepted' || request.status === 'completed';
+  const allowed = practiceActions({ status: request.status, isAdmin, canReissueLink, hasDraftEntry: hasManagementEntry(entry) });
+  const sections = practiceMainSections(request);
 
   // 動作成功：更新畫面並請 server component 重新載入。失敗：顯示固定訊息，狀態已改變時重新載入。
   const call = async (action: 'accept' | 'decline' | 'end', body?: unknown): Promise<{ ok: boolean; error?: string }> => {
@@ -250,15 +251,13 @@ function PracticeRequestDetailBody({
     });
   };
 
-  const mayReissue = canReissueLink && request.status === 'pending_owner';
-  const hasDraftButton = entry.caseId !== null || (entry.state === 'ready' || entry.state === 'principal_unavailable');
   // 主要按鈕至多一顆：剛重新產生時，「複製連結」是 primary，這裡的「重新產生連結」改 default。
   // 「接受」與「不接受」是決策，兩顆都 default（不替使用者預設答案）。
-  const actions = mayReissue ? (
+  const actions = allowed.reissue ? (
     <Button type={shownIssued ? 'default' : 'primary'} onClick={askReissue}>
       重新產生連結
     </Button>
-  ) : isAdmin && canRespond ? (
+  ) : allowed.respond ? (
       <>
         <Button
           disabled={noManager || busy !== null}
@@ -274,10 +273,10 @@ function PracticeRequestDetailBody({
           不接受
         </Button>
       </>
-    ) : hasDraftButton || (isAdmin && canEnd) ? (
+    ) : allowed.draft || allowed.end ? (
       <>
-        <ManagementDraftButton entry={entry} draft={draft} />
-        {isAdmin && canEnd && (
+        {allowed.draft && <ManagementDraftButton entry={entry} draft={draft} />}
+        {allowed.end && (
           <Button danger disabled={busy !== null} onClick={askEnd}>
             結束申請
           </Button>
@@ -291,9 +290,9 @@ function PracticeRequestDetailBody({
   // 頁首下那個與「下一步」內的提示框不會同時出現（狀態不同）。
   const draftNote = draftStatus === 'none' || draftStatus === 'ready' ? null : DRAFT_STATE_TEXT[draftStatus];
   const nextStepNote = (() => {
-    if (mayReissue) return <Typography.Text type="secondary">{REISSUE_HINT_TEXT}</Typography.Text>;
+    if (allowed.reissue) return <Typography.Text type="secondary">{REISSUE_HINT_TEXT}</Typography.Text>;
     if (!isAdmin && canRespond) return <Typography.Text type="secondary">{ONLY_ADMIN_RESPOND_TEXT}</Typography.Text>;
-    if (isAdmin && canRespond && noManager) {
+    if (allowed.respond && noManager) {
       return (
         <ContractNotice
           items={[
@@ -340,7 +339,7 @@ function PracticeRequestDetailBody({
             ? [
                 {
                   key: 'deadline',
-                  label: request.status === 'pending_practice' ? '業者回覆的期限' : request.status === 'accepted' ? '送出合約的期限' : '連結失效時間',
+                  label: practiceDeadlineLabel(request.status),
                   children: deadlineText,
                 },
               ]
@@ -348,7 +347,7 @@ function PracticeRequestDetailBody({
           ...(request.submitted_at ? [{ key: 'submitted', label: '屋主送出時間', children: formatTaipeiDateTime(request.submitted_at) }] : []),
           ...(request.withdrawn_at ? [{ key: 'withdrawn', label: '屋主收回時間', children: formatTaipeiDateTime(request.withdrawn_at) }] : []),
           ...(request.accepted_at ? [{ key: 'accepted', label: '接受時間', children: formatTaipeiDateTime(request.accepted_at) }] : []),
-          ...(request.accepted_at && !showParties ? [{ key: 'manager', label: `指派的${managerTerm}`, children: managerName ?? '—' }] : []),
+          ...(request.accepted_at && !sections.parties ? [{ key: 'manager', label: `指派的${managerTerm}`, children: managerName ?? '—' }] : []),
           ...(request.status === 'declined' && request.closed_at ? [{ key: 'declined', label: '未接受時間', children: formatTaipeiDateTime(request.closed_at) }] : []),
           ...(request.status === 'ended' && request.closed_at
             ? [{ key: 'ended', label: '結束時間', children: closedByText ? `${formatTaipeiDateTime(request.closed_at)}，${closedByText}` : formatTaipeiDateTime(request.closed_at) }]
@@ -383,15 +382,15 @@ function PracticeRequestDetailBody({
   );
 
   // 主要內容：接受之前是代填資料。接受之後是受託的租賃單位與委託人。接受後沒有任何區塊可放時（已結束、已失效），申請資訊占滿寬度
-  const mainSections = afterAccept ? (
-    <>
-      {showUnits && <RequestUnitsSection request={request} marks={unitMarks} cases={cases} canDraft={canDraft} principal={principal} draft={draft} />}
-      {showParties && <RequestPartiesSection principal={principal} managerTerm={managerTerm} managerName={managerName} managerCertificateNo={managerCertificateNo} />}
-    </>
-  ) : (
+  const mainSections = sections.draft ? (
     draftSection
+  ) : (
+    <>
+      {sections.units && <RequestUnitsSection request={request} marks={unitMarks} cases={cases} canDraft={canDraft} principal={principal} draft={draft} />}
+      {sections.parties && <RequestPartiesSection principal={principal} managerTerm={managerTerm} managerName={managerName} managerCertificateNo={managerCertificateNo} />}
+    </>
   );
-  const hasMain = !afterAccept || showUnits || showParties;
+  const hasMain = sections.draft || sections.units || sections.parties;
 
   return (
     <>

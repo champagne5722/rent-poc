@@ -143,6 +143,10 @@ party 脈絡，經 `withCaseMemberTx`。回應經白名單 mapper `toTenantRepai
 `countOpenRepairsByUnit(tx, unitIds?)` 回 `Record<租賃單位 ID, 數量>`。未完成是 `state IN ('reported', 'in_progress')`，只算修繕紀錄，不算「已轉知屋主」，沒有租賃單位的紀錄不列。
 範圍完全由資料庫的政策決定，函式沒有 `org_id` 或案件參數：主辦組織脈絡數自己組織的紀錄，屋主組織脈絡加 `partyId` 時再數到自己是出租人（`lessor`）的案件。總覽已接（MIL-102 資料段），但沒有呼叫這個函式：`owner-overview-pg-source.ts` 在案件查詢裡用子查詢數同一個條件，才能分辨「讀不到修繕」（null）與「沒有未完成修繕」（0）。
 
+## 給畫面用的檔（#1541 從 `src/components/repairs/` 搬來）
+
+`form-state.ts`（各表單的檢查與送出內容）、`repair-api.ts`（呼叫 API）、`photo-upload.ts`（逐張上傳照片）。這三個檔不碰資料庫，畫面直接匯入檔案，不從 `index.ts` 匯入。
+
 ## 規則
 
 - 權限拒絕、不是成員、案件或紀錄不存在，對外是同一個 404。

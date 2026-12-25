@@ -12,7 +12,7 @@ import {
   getExternalCompletion,
   recordExternalCompletion,
   type ExternalCompletionReadResult,
-} from './external-completion-api';
+} from '@/lib/inspection-external-completion/external-completion-api';
 import {
   emptyExternalCompletionForm,
   externalCompletionAriaProps,

@@ -3,6 +3,7 @@
 // 狀態、核對項、表單到 body 的轉換、API 回應到固定訊息的對照。
 // 錯誤訊息一律用固定文字。範圍備註的內容不放進任何錯誤訊息，也不放進網址（備註可能被誤填個資）。
 
+import type { DeskNextStep } from '../practice-entities/desk-next-step';
 import type { CoOwnerConsentKind, CoOwnerConsentStatus } from '../types';
 import {
   CHECK_FAILED_MESSAGES,
@@ -29,6 +30,47 @@ export function consentStatusOf(preview: { resolution: 'withdrawn' | 'verified' 
   if (preview.resolution === 'rejected') return 'rejected';
   if (preview.resolution === 'withdrawn') return 'withdrawn';
   return 'pending_review';
+}
+
+/** 核對頁的「下一步」：做什麼、由誰處理、說明。 */
+type ConsentStep = Omit<DeskNextStep, 'tone'>;
+
+const STEPS: Record<CoOwnerConsentStatus, ConsentStep> = {
+  pending_review: { headline: '核對同意書原檔並判定', owner: '平台營運者', detail: '開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。' },
+  verified: { headline: '已通過核對，不需要處理', owner: '平台營運者', detail: '共有人通知撤回同意時，在下方記錄。' },
+  rejected: { headline: '已退回，等待屋主重新上傳', owner: '屋主', detail: '退回的同意書不計入門檻。' },
+  ended: { headline: '已記錄撤回同意，不需要處理', owner: '平台營運者', detail: '這份同意書不再計入門檻。' },
+  withdrawn: { headline: '屋主已撤下，不需要處理', owner: '屋主', detail: '撤下的同意書不計入門檻，原檔不能開啟。' },
+};
+
+export interface ConsentReviewView {
+  status: CoOwnerConsentStatus;
+  step: ConsentStep;
+  /** 顯示哪一張表單：待核對是判定，已通過是記錄撤回同意，其餘沒有。 */
+  form: 'review' | 'end' | null;
+  /** 待核對時重驗的問題碼。有值時只能退回，不能通過。不是待核對時一律是 null。 */
+  problem: string | null;
+  /** 同意書綁的是委託申請（申請加租賃單位），不是合約。 */
+  forRequest: boolean;
+}
+
+/** 核對頁依同意書的狀態決定下一步、表單與綁的目標。送出後的檢查在伺服端，這裡只決定畫面。 */
+export function consentReviewView(preview: {
+  resolution: 'withdrawn' | 'verified' | 'rejected' | null;
+  ended: boolean;
+  problem: string | null;
+  contractId: string | null;
+  requestId: string | null;
+}): ConsentReviewView {
+  const status = consentStatusOf(preview);
+  const pending = status === 'pending_review';
+  return {
+    status,
+    step: STEPS[status],
+    form: pending ? 'review' : status === 'verified' ? 'end' : null,
+    problem: pending ? preview.problem : null,
+    forRequest: preview.contractId === null && preview.requestId !== null,
+  };
 }
 
 /**

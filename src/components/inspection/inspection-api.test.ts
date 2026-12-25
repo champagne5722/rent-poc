@@ -2,10 +2,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INSPECTION_ERROR_TEXT, INSPECTION_TEXT, createBlockedCode, inspectionErrorText } from '@/lib/labels/inspection-labels';
 import { addSupplement, confirmOnSite, createMoveIn, listInspections, photoUrl, saveDraft, submitInspection, uploadDraftPhoto } from './inspection-api';
-import { checkPhotoFile, PHOTO_MAX_BYTES } from './photo-check';
 import { tenantConfirmationRows } from './confirmation-status';
 
-// 入住點交的 API 呼叫、錯誤碼對照、照片檢查、承租人確認狀態（MIL-135 畫面段）。
+// 入住點交的 API 呼叫、錯誤碼對照、承租人確認狀態（MIL-135 畫面段）。照片檢查在 lib/file-store/photo-check.test.ts。
 
 const CASE_ID = '01HZ0000000000000000000001';
 const REC_ID = '01HZ0000000000000000000010';
@@ -162,19 +161,6 @@ describe('createBlockedCode', () => {
       expect(createBlockedCode(kind, 'signing')).toBe('wrong_state');
       expect(createBlockedCode(kind, 'move_out')).toBe('wrong_state');
     }
-  });
-});
-
-describe('checkPhotoFile', () => {
-  it('接受 JPEG 與 PNG', () => {
-    expect(checkPhotoFile({ type: 'image/jpeg', size: 100 })).toBeNull();
-    expect(checkPhotoFile({ type: 'image/png', size: PHOTO_MAX_BYTES })).toBeNull();
-  });
-
-  it('拒絕其他類型、空檔與超過 10 MB', () => {
-    expect(checkPhotoFile({ type: 'image/gif', size: 100 })).toContain('JPEG 與 PNG');
-    expect(checkPhotoFile({ type: 'image/jpeg', size: 0 })).toContain('空');
-    expect(checkPhotoFile({ type: 'image/jpeg', size: PHOTO_MAX_BYTES + 1 })).toContain('10 MB');
   });
 });
 

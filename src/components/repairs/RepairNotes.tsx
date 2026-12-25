@@ -6,8 +6,8 @@ import { formatTaipei } from '@/lib/case-display';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 import type { RepairInternalNote } from '@/lib/repairs/types';
 import { RepairForm, TextAreaField } from './RepairField';
-import { addRepairNote } from './repair-api';
-import { fieldId, validateNote } from './form-state';
+import { addRepairNote } from '@/lib/repairs/repair-api';
+import { fieldId, validateNote } from '@/lib/repairs/form-state';
 import styles from './repairs.module.css';
 
 // 內部備註（MIL-133 畫面段）：只有主辦組織看得到與新增。屋主與承租人收到的 internalNotes 是 null，這個區塊不會出現。

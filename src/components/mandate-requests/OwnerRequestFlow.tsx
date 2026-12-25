@@ -12,9 +12,7 @@ import { ownerCaseHref, REQUEST_CASE_LINK_LABEL } from '@/lib/owner-overview-mes
 import { PROPERTY_NOT_ESTABLISHED_MESSAGE } from '@/lib/mandate-requests/messages';
 import {
   backfillView,
-  noticeAllowsSubmit,
   principalNoticeRequired,
-  submitNoticeHint,
   submitNoticePhase,
   type SubmitNoticePhase,
 } from '@/lib/mandate-requests/principal-notice';
@@ -22,9 +20,12 @@ import {
   canPickUnit,
   linkExpiredText,
   ownerEffectiveStep,
+  ownerRequestScreen,
   ownerSteps,
+  ownerSubmitState,
   propertyIdOfUnit,
-  submitBlockedText,
+  showsOwnerSteps,
+  showsTranscriptStep,
   unitChoices,
   type UnitChoice,
 } from '@/lib/mandate-requests/owner-steps';
@@ -221,15 +222,15 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
   const choices = useMemo(() => (current ? unitChoices(current.groups, current.states) : []), [current]);
   const optionsLoading = current === null;
   const step = ownerEffectiveStep(request, states);
-  const stepsView = ownerSteps(request, states);
+  const stepsView = showsOwnerSteps(request.status) ? ownerSteps(request, states) : null;
   const pickableIds = useMemo(() => new Set(choices.filter(canPickUnit).map((choice) => choice.unitId)), [choices]);
   // 只有能送出的租賃單位算已選。選單重新載入後，不能選的單位自動退出
   const pickedUnits = picked.filter((id) => pickableIds.has(id));
-  const pending = request.status === 'pending_owner';
+  const screen = ownerRequestScreen(request.status);
   const hasDraft = request.draft !== null;
   const draftConfirmed = request.confirmed_unit_id !== null || confirmed !== null;
   const transcriptPropertyId = current ? propertyIdOfUnit(current.groups, request.confirmed_unit_id) : null;
-  const showTranscript = pending && transcriptPropertyId !== null && (step === 'confirmed_awaiting_transcript' || step === 'under_review' || step === 'not_passed');
+  const showTranscript = showsTranscriptStep({ status: request.status, step, propertyId: transcriptPropertyId });
 
   const refreshRequest = async () => {
     const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}`);
@@ -375,8 +376,8 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
     });
   };
 
-  if (!pending) {
-    if (request.status === 'expired') {
+  if (screen !== 'fill') {
+    if (screen === 'expired') {
       // 連結過期：申請不再往下走。屋主自己的物件與登錄申請都還在（MIL-224）
       const text = linkExpiredText(choices.length > 0);
       return <Alert type="warning" showIcon title={text.title} description={text.description} />;
@@ -389,7 +390,7 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
           <PrincipalNoticeBlock mode="backfill" requestId={request.id} requestStatus={request.status} canConsent={canConsent} initial={initialNotice} onRecorded={() => void refreshRequest()} />
         )}
         {(backfill === 'not_submitter' || backfill === 'viewer') && <BackfillNotice view={backfill} />}
-        {stepsView && request.status === 'pending_practice' && <OwnerRequestSteps view={stepsView} />}
+        {stepsView && <OwnerRequestSteps view={stepsView} />}
         <SettingsSection title="申請內容">
           <Descriptions
             size="small"
@@ -509,13 +510,8 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
       </SettingsSection>
     ) : null;
 
-  const blockedText = pickedUnits.length === 0 ? submitBlockedText(step) : null;
   const waitingForDraft = hasDraft && !draftConfirmed;
-  // 送出步驟才要告知。同意之後才能送出
-  const showNotice = step === 'ready_to_submit' || pickedUnits.length > 0;
-  const noticeHint = showNotice ? submitNoticeHint(noticePhase) : null;
-  const submitHint = blockedText ?? noticeHint;
-  const submitDisabled = pickedUnits.length === 0 || (showNotice && !noticeAllowsSubmit(noticePhase));
+  const submitState = ownerSubmitState({ step, pickedCount: pickedUnits.length, noticePhase });
 
   return (
     <Flex vertical gap="large">
@@ -551,7 +547,7 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
         )}
         <CardNote>{UNIT_PICK_NOTE}</CardNote>
       </SettingsSection>
-      {showNotice && (
+      {submitState.showNotice && (
         <PrincipalNoticeBlock
           mode="submit"
           requestId={request.id}
@@ -564,9 +560,9 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
       <Flex vertical gap="small">
         {waitingForDraft && <Alert type="warning" showIcon title="你還沒確認業者代填的資料。直接送出時，代填的資料會被刪除，不會登錄。" />}
         {submitError && <Alert type="error" showIcon title={submitError} role="alert" />}
-        {submitHint && (
+        {submitState.hint && (
           <Typography.Paragraph type="secondary" id="owner-submit-blocked" className={styles.blockedText}>
-            {submitHint}
+            {submitState.hint}
           </Typography.Paragraph>
         )}
         <Typography.Text type="secondary">已選 {pickedUnits.length} 個租賃單位</Typography.Text>
@@ -576,8 +572,8 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
             size="large"
             className={`${styles.submitButton} ${styles.touchTarget}`}
             loading={submitting}
-            disabled={submitDisabled}
-            aria-describedby={submitHint ? 'owner-submit-blocked' : undefined}
+            disabled={submitState.disabled}
+            aria-describedby={submitState.hint ? 'owner-submit-blocked' : undefined}
             onClick={() => void submit()}
           >
             送出申請

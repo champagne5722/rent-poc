@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ApiResult, RepairListData } from '@/components/repairs/repair-api';
+import type { ApiResult, RepairListData } from '@/lib/repairs/repair-api';
 import { applyLoadResult, createLatestGate, type RepairsLoad } from './repairs-load';
 
 // 修繕區的載入狀態（#1107）：重新載入失敗時保留上一次的資料並顯示原因；舊回應不得蓋掉新資料。

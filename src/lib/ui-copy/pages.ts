@@ -546,7 +546,7 @@ const SHOWCASE_SOURCE_ONLY = [
   'src/lib/labels/case-labels.ts',
   'src/lib/case-detail-tabs.ts',
   'src/lib/labels/case-abandon-labels.ts',
-  'src/components/contract-doc/SendActions.tsx',
+  'src/lib/labels/contract-send-labels.ts',
   'src/lib/contract-doc/actions.ts',
   'src/lib/case-detail/words.ts',
   'src/lib/case-model/definitions/lease.ts',

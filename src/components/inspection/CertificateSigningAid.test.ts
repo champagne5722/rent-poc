@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it } from 'vitest';
 import { CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
-import { certificate } from './certificate-fixtures';
+import { certificate } from '@/lib/inspection-certificates/certificate-fixtures';
 import { CertificateSigningAidView, type CertificateSigningAidState } from './CertificateSigningAid';
 import { InspectionCertificateSectionBody, type InspectionCertificateSectionBodyProps } from './InspectionCertificateSection';
 

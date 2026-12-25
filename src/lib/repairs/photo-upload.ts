@@ -1,8 +1,8 @@
 // 修繕照片的批次上傳（MIL-133 畫面段）。伺服器一次收一張，所以逐張上傳。
-// 先用 photo-check.ts 檢查類型與大小（只讀，不修改入住點交的檔）。某一張失敗不中斷其他張，失敗的列出來讓使用者重試。
+// 先用 lib/file-store/photo-check.ts 檢查類型與大小。某一張失敗不中斷其他張，失敗的列出來讓使用者重試。
 
 import { MAX_PHOTOS_PER_REPAIR } from '@/lib/repairs/content';
-import { checkPhotoFile } from '@/components/inspection/photo-check';
+import { checkPhotoFile } from '@/lib/file-store/photo-check';
 import { uploadRepairPhoto } from './repair-api';
 
 export interface FailedPhoto {

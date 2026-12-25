@@ -5,6 +5,7 @@
 import { rightsScopeText } from '../contract-clauses';
 import { creationBlockedNext, newCaseDialogHref, PROPERTY_LIST_HREF, type CreationBlockedNext } from '../property-case-entry';
 import type { PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrincipal, PracticeRequestUnit, PracticeRequestUnitMark } from '../types';
+import { canEndRequest, practiceCanRespond, practiceLinkIsOpen } from './view';
 
 export const UNITS_SECTION_TITLE = '受託的租賃單位';
 export const UNITS_SECTION_DESCRIPTION = '這是屋主送出申請時交給你的租賃單位。建號與權利範圍只列委託人自己的部分。';
@@ -177,4 +178,54 @@ export function draftFailure(code: string | undefined, serverMessage: string | u
     default:
       return { message, reloads: false, next: null };
   }
+}
+
+// 申請詳情的動作與主要內容 -------------------------------------------------------------------------------------------
+
+/** 「下一步」有沒有委託管理的擬約入口。讀不到委託人時按鈕停用，仍然顯示。 */
+export function hasManagementEntry(entry: ManagementEntry): boolean {
+  return entry.caseId !== null || entry.state === 'ready' || entry.state === 'principal_unavailable';
+}
+
+export interface PracticeActions {
+  /** 重新產生連結。 */
+  reissue: boolean;
+  /** 接受與不接受。 */
+  respond: boolean;
+  /** 擬定委託管理合約，或前往已有的案件。 */
+  draft: boolean;
+  /** 結束申請。 */
+  end: boolean;
+}
+
+/**
+ * 業者在申請詳情「下一步」看到哪些動作。只看狀態與身分，不看屋主有沒有打開或綁定連結。
+ * 這裡只決定畫面，權限與狀態由各 route 與資料庫函式再檢查。
+ */
+export function practiceActions(input: {
+  status: PracticeMandateRequest['status'];
+  isAdmin: boolean;
+  /** 身分能重新產生連結（admin、staff）。 */
+  canReissueLink: boolean;
+  hasDraftEntry: boolean;
+}): PracticeActions {
+  const reissue = input.canReissueLink && practiceLinkIsOpen(input);
+  const respond = input.isAdmin && practiceCanRespond(input);
+  const rest = !reissue && !respond;
+  return { reissue, respond, draft: rest && input.hasDraftEntry, end: input.isAdmin && canEndRequest(input) };
+}
+
+export interface PracticeMainSections {
+  /** 代填的物件資料。 */
+  draft: boolean;
+  /** 受託的租賃單位。 */
+  units: boolean;
+  /** 委託人與管理人員。 */
+  parties: boolean;
+}
+
+/** 申請詳情的主要內容。接受之前是代填資料，接受之後是租賃單位與委託人。三項都沒有時，申請資訊占滿寬度。 */
+export function practiceMainSections(request: Pick<PracticeMandateRequest, 'status' | 'accepted_at' | 'units'>): PracticeMainSections {
+  if (request.accepted_at === null) return { draft: true, units: false, parties: false };
+  return { draft: false, units: showUnitsSection(request), parties: request.status === 'accepted' || request.status === 'completed' };
 }

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
-import { downloadRepairExport, sendRepairExport } from '@/components/repairs/repair-api';
+import { downloadRepairExport, sendRepairExport } from '@/lib/repairs/repair-api';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 
 // 轉租的修繕紀錄匯出（#1041，R4，後端 #1036）：下載 PDF（只要讀得到），或寄給案件目前有效的承租人（要能管理）。

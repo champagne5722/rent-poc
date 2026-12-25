@@ -1,7 +1,7 @@
 import type { StatusTone } from '../status-presentation';
 import { resolutionLabel } from './display';
 
-// 審核台項目詳情頂端的「下一步」（MIL-180）。出租權源項目有自己的版本（OwnershipReviewPanel），這裡管其餘類型。
+// 審核台項目詳情頂端的「下一步」（MIL-180）。出租權源與修正建號項目有自己的版本（../ownership/review-view.ts），這裡管其餘類型。
 // 純函式。文案不暗示平台的判定具法律效力：判定只是平台營運者的人工核對紀錄。
 
 export interface DeskNextStep {

@@ -5,7 +5,7 @@ import { App as AntApp, Alert, Button, Typography } from 'antd';
 import { LIABILITY_BASIS_LABELS, REPAIR_CHANNEL_LABELS, REPAIR_TEXT } from '@/lib/labels/repair-labels';
 import type { RepairRecord } from '@/lib/repairs/types';
 import { ErrorList, RepairForm, SelectField, TextAreaField, TextField } from './RepairField';
-import { saveDetails } from './repair-api';
+import { saveDetails } from '@/lib/repairs/repair-api';
 import {
   CHANNEL_VALUES,
   fieldId,
@@ -16,7 +16,7 @@ import {
   toProcessPatch,
   validateProcess,
   type ProcessForm,
-} from './form-state';
+} from '@/lib/repairs/form-state';
 import styles from './repairs.module.css';
 
 // 處理過程（MIL-133 畫面段）：通知出租人、催告、所定期限、出租人回應、入內修繕通知、影響居住、承租人終止租約、責任依據。

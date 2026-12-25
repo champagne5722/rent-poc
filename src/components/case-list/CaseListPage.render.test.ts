@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BRAND_NAME } from '@/lib/brand-name';
 import { PROTOTYPE_MARK } from '@/lib/design-system/prototype-cases';
 import CaseListPage from './CaseListPage';
-import { CASE_ROWS } from './test-fixtures';
+import { CASE_ROWS } from '@/lib/case-list/test-fixtures';
 
 // 正式的案件列表（#1392）：沿用認可的原型的畫面元件（DashboardListTemplate、官方外框），內容是真實的列。
 // 和原型的差別只有三件（ADR-0119 決議 8）：沒有「原型，假資料」標示、沒有切換狀況的按鈕、內容是真實資料。

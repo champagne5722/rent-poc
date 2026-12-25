@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrincipal, PracticeRequestUnit, PracticeRequestUnitMark } from '../types';
+import type { MandateRequestStatus, PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrincipal, PracticeRequestUnit, PracticeRequestUnitMark } from '../types';
 import {
   draftFailure,
   draftState,
+  hasManagementEntry,
   lettingEntry,
   managementEntry,
   masterLeaseEntry,
+  practiceActions,
+  practiceMainSections,
   PRINCIPAL_UNAVAILABLE_TEXT,
   showUnitsSection,
   unitRows,
@@ -186,5 +189,72 @@ describe('業者自己新增的分租單位（#1255）', () => {
     expect(entry.rows.map((r) => r.propertyId)).toEqual([unit(1).property_id]);
     const letting = lettingEntry({ request: request({ kind: 'letting_mandate', units: [unit(1), added] }), cases: [], marks: [], canDraft: true, principal: GRANTED });
     expect(letting.rows.map((r) => r.propertyId)).toEqual([unit(1).property_id]);
+  });
+});
+
+describe('業者申請詳情的動作（哪個角色、哪個狀態）', () => {
+  const actions = (extra: Partial<Parameters<typeof practiceActions>[0]> = {}) => practiceActions({ status: 'accepted', isAdmin: true, canReissueLink: true, hasDraftEntry: false, ...extra });
+  const NONE = { reissue: false, respond: false, draft: false, end: false };
+  const ALL: MandateRequestStatus[] = ['pending_owner', 'pending_practice', 'accepted', 'declined', 'withdrawn', 'ended', 'completed', 'expired'];
+
+  it('重新產生連結：只有待屋主確認，而且身分能重新產生', () => {
+    expect(actions({ status: 'pending_owner' })).toEqual({ ...NONE, reissue: true });
+    expect(actions({ status: 'pending_owner', isAdmin: false })).toEqual({ ...NONE, reissue: true });
+    expect(actions({ status: 'pending_owner', canReissueLink: false })).toEqual(NONE);
+    for (const status of ALL.filter((s) => s !== 'pending_owner')) expect(actions({ status }).reissue, status).toBe(false);
+  });
+
+  it('接受與不接受：只有待業者接受，而且是組織管理員', () => {
+    expect(actions({ status: 'pending_practice' })).toEqual({ ...NONE, respond: true });
+    expect(actions({ status: 'pending_practice', isAdmin: false })).toEqual(NONE);
+    for (const status of ALL.filter((s) => s !== 'pending_practice')) expect(actions({ status }).respond, status).toBe(false);
+  });
+
+  it('已接受：管理員能結束，有擬約入口時一起顯示；非管理員只有擬約入口', () => {
+    expect(actions()).toEqual({ ...NONE, end: true });
+    expect(actions({ hasDraftEntry: true })).toEqual({ ...NONE, draft: true, end: true });
+    expect(actions({ hasDraftEntry: true, isAdmin: false })).toEqual({ ...NONE, draft: true });
+  });
+
+  it('已完成而且有案件：只剩前往案件', () => {
+    expect(actions({ status: 'completed', hasDraftEntry: true })).toEqual({ ...NONE, draft: true });
+  });
+
+  it('未接受、已收回、已結束、已失效：沒有動作', () => {
+    for (const status of ['declined', 'withdrawn', 'ended', 'expired'] as const) expect(actions({ status }), status).toEqual(NONE);
+  });
+
+  it('重新產生連結與回覆優先，這時不顯示擬約入口', () => {
+    expect(actions({ status: 'pending_owner', hasDraftEntry: true })).toEqual({ ...NONE, reissue: true });
+    expect(actions({ status: 'pending_practice', hasDraftEntry: true })).toEqual({ ...NONE, respond: true });
+  });
+});
+
+describe('委託管理申請有沒有擬約入口', () => {
+  it('已有案件、能擬約、或讀不到委託人（按鈕停用）時有', () => {
+    expect(hasManagementEntry({ state: 'none', caseId: 'CASE1' })).toBe(true);
+    expect(hasManagementEntry({ state: 'ready', caseId: null })).toBe(true);
+    expect(hasManagementEntry({ state: 'principal_unavailable', caseId: null })).toBe(true);
+  });
+
+  it('不是已接受、已失效、身分不能擬約時沒有', () => {
+    for (const state of ['none', 'invalid', 'no_permission'] as const) expect(hasManagementEntry({ state, caseId: null }), state).toBe(false);
+  });
+});
+
+describe('業者申請詳情的主要內容', () => {
+  const at = '2026-11-12T02:00:00.000Z';
+
+  it('接受之前是代填資料', () => {
+    expect(practiceMainSections({ status: 'pending_owner', accepted_at: null, units: [] })).toEqual({ draft: true, units: false, parties: false });
+  });
+
+  it('已接受與已完成是租賃單位與委託人，看不到租賃單位時只有委託人', () => {
+    expect(practiceMainSections({ status: 'accepted', accepted_at: at, units: [unit(1)] })).toEqual({ draft: false, units: true, parties: true });
+    expect(practiceMainSections({ status: 'completed', accepted_at: at, units: [] })).toEqual({ draft: false, units: false, parties: true });
+  });
+
+  it('接受之後才結束或失效：沒有主要內容', () => {
+    for (const status of ['ended', 'expired'] as const) expect(practiceMainSections({ status, accepted_at: at, units: [unit(1)] }), status).toEqual({ draft: false, units: false, parties: false });
   });
 });

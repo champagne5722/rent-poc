@@ -9,7 +9,7 @@ import { Button } from '@/components/reui/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/reui/ui/field';
 import { Input } from '@/components/reui/ui/input';
 import { errorProps } from '@/components/field-error';
-import { errorId, fieldId } from '@/components/repairs/form-state';
+import { errorId, fieldId } from '@/lib/repairs/form-state';
 import { getSettlement, recordSettlement, settlementEvidenceUrl, type SettlementReadResult } from '@/components/settlement/settlement-api';
 import { todayInTaipei } from '@/components/settlement/settlement-form';
 import { AreaRow, TextRow } from '../repairs/RepairFields';

@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
 import type { DraftSendSigner } from '@/lib/contract-doc/send-plan';
-import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
+import { SEND_TEXT } from '@/lib/labels/contract-send-labels';
+import type { SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { sendContract } from './doc-actions-api';
 
 // 送簽（#945）。文件頁與案件詳情共用：同一個按鈕、同一個確認視窗，行為只寫一處。
@@ -15,23 +16,6 @@ import { sendContract } from './doc-actions-api';
 // 送出中兩個按鈕都停用、Esc 與點背景不關閉，避免以為取消了、請求卻已送出。
 // 被 API 擋下（出租權源、執業人員指派、審閱期等）時視窗保持開啟，顯示原因；成功後導到文件頁，那裡看得到簽署進度與回饋。
 // 沒填完或還沒到可簽日的草稿不畫送簽按鈕，改列出還差哪幾項（SendBlockersNote）：不讓人按了才被擋下。
-
-export const SEND_TEXT = {
-  button: '送簽',
-  busy: '送簽中…',
-  title: (documentName: string) => `送簽「${documentName}」？`,
-  warning: '送簽後合約內容不能再修改。要改內容，只能撤回後複製為新草稿，重新送簽。',
-  orderHeading: '簽署順序',
-  assignedAtSend: '送簽時指派',
-  confirm: '確認送簽',
-  cancel: '取消',
-  blockersHeading: '送簽前還差',
-  continueEdit: '繼續編輯',
-  methodHeading: SIGNING_METHOD_TEXT.title,
-  methodOnline: `${SIGNING_METHOD_TEXT.online}：${SIGNING_METHOD_TEXT.onlineHint}`,
-  methodPaper: `${SIGNING_METHOD_TEXT.paper}：${SIGNING_METHOD_TEXT.paperHint}`,
-  paperAfter: '送出後，請列印合約，雙方簽章後上傳掃描檔。平台不寄信，確認連結由你交給對方。',
-} as const;
 
 /** 確認視窗的內容：合約名稱與簽署順序。 */
 export function SendConfirmSummary({ documentName, signers, method }: { documentName: string; signers: readonly DraftSendSigner[]; method: SigningMethodChoice }) {

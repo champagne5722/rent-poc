@@ -9,7 +9,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/reui/ui/field'
 import { Input } from '@/components/reui/ui/input';
 import { errorProps } from '@/components/field-error';
 import { todayInTaipei } from '@/components/inspection/external-completion-form';
-import { errorId, fieldId } from '@/components/repairs/form-state';
+import { errorId, fieldId } from '@/lib/repairs/form-state';
 import { SelectRow, TextRow } from '../repairs/RepairFields';
 import { emptyReceiptForm, firstReceiptError, money, receiptSuccessText, toReceiptFormData, validateReceipt, type ReceiptForm } from '@/lib/case-detail/ledger';
 import { HOLDER_KIND_LABELS } from '@/lib/payment-accounts/input';

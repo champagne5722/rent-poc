@@ -21,7 +21,7 @@ on:
       - 'src/components/asset-detail/ListingPhotos.tsx'
       - 'src/components/asset-detail/ListingSection.tsx'
       - 'src/components/asset-detail/AssetDetailNext.tsx'
-      - 'src/components/inspection/photo-check.ts'
+      - 'src/lib/file-store/photo-check.ts'
       - 'src/app/properties/**'
       - 'src/lib/asset-detail/**'
       - 'src/lib/front/**'

@@ -6,7 +6,7 @@ import { REPAIR_CHANNEL_LABELS, REPAIR_TEXT } from '@/lib/labels/repair-labels';
 import type { RepairView } from '@/lib/repairs/types';
 import { ErrorList, RepairForm, SelectField, TextAreaField, TextField } from './RepairField';
 import { reporterOptions, type ReporterMember } from './RepairCreateForm';
-import { forwardRepair } from './repair-api';
+import { forwardRepair } from '@/lib/repairs/repair-api';
 import {
   CHANNEL_VALUES,
   emptyForwardForm,
@@ -16,7 +16,7 @@ import {
   toForwardBody,
   validateForward,
   type ForwardForm,
-} from './form-state';
+} from '@/lib/repairs/form-state';
 import styles from './repairs.module.css';
 
 // 記錄已轉知屋主（MIL-133 畫面段）。代管案件的委託範圍不含修繕時，業者不處理修繕，只記錄「已轉知屋主」。

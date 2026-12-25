@@ -15,6 +15,7 @@ import { FAILED_NOTIFICATION_KIND, FAILED_NOTIFICATION_TITLE, LAPSED_NOTIFICATIO
 import { ROSTER_MAX_ROWS } from './roster';
 import { getNodeById, getSubmissionById, openTranscript, type OwnershipNodeView } from './repository';
 import { getRosterForReview } from './roster-repository';
+import { outcomeOfCheck } from './status';
 
 // 審核台的出租權源核對（MIL-201，ADR-0026 決議 7，ADR-0028 決議 3）。
 //
@@ -258,7 +259,7 @@ export async function decideOwnershipFlow(
     if (!header || header.type !== 'leasing_authority') return { header: null, held: false, unconfirmed: false };
     if (header.status !== 'open') return { header, held: false, unconfirmed: false };
     const held = (await precheckConflict(tx, itemId, { keyMatch, holderMatch, holderMasked, reason, roster }, newUlid())) === 'held';
-    if (held || confirmChange || !(keyMatch && holderMatch)) return { header, held, unconfirmed: false };
+    if (held || confirmChange || outcomeOfCheck({ keyMatch, holderMatch }) === 'failed') return { header, held, unconfirmed: false };
     const preview = await previewOutcome(tx, itemId, { keyMatch, holderMatch, holderMasked, roster });
     return { header, held, unconfirmed: preview?.outcome === 'ownership_change' };
   });

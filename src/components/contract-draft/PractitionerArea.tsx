@@ -7,7 +7,7 @@ import { PRACTITIONER_ANCHOR, PRACTITIONER_AREA_TITLE } from '@/lib/contract-dra
 import { signerRoleTitle, type ContractType } from '@/lib/labels';
 import type { PractitionerPayload } from '@/lib/practitioner-assignment/payload';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
-import type { AssignState } from './practitioner-assigner';
+import type { AssignState } from '@/lib/contract-draft/practitioner-assigner';
 
 // 草稿的執業人員簽章區（#1282）。業者在這裡選執業主體、當事人簽署人與執業人員；人選只來自自家組織在平台登錄的人員，不開放手填。
 // 選單與點交證明選專任管理人員共用 SeatPicker（資格判斷在後端的候選清單，這裡不另寫）。簽署人的 Email 由伺服端帶入，畫面不顯示。

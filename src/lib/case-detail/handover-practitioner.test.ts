@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickEntity, pickPartySigner, pickPractitioner, assignmentOf } from './handover-practitioner';
-import { practitionerChoiceOf } from '@/components/inspection/certificate-view';
+import { pickEntity, pickPartySigner, pickPractitioner, assignmentOf, practitionerChoiceOf } from './handover-practitioner';
 
 // 點交證明送簽時選專任管理人員（#1100）：選單狀態的轉換。API 的形狀在 certificate-api.test.ts。
 
@@ -30,5 +29,11 @@ describe('選專任管理人員的狀態轉換', () => {
     const list = pickEntity(pickEntity([], 'seat-1', 'E1'), 'seat-2', 'E9');
     expect(list).toHaveLength(2);
     expect(assignmentOf(list, 'seat-1')?.entityId).toBe('E1');
+  });
+
+  it('選單轉人選：沒選到執業人員是 null（伺服器沿用合約上的指派），選到了帶出三個 ID', () => {
+    expect(practitionerChoiceOf([])).toBeNull();
+    expect(practitionerChoiceOf([{ slot: 's', entityId: 'e1', practitionerId: '', partySignerId: null }])).toBeNull();
+    expect(practitionerChoiceOf([{ slot: 's', entityId: 'e1', practitionerId: 'p1', partySignerId: 'ps1' }])).toEqual({ entityId: 'e1', practitionerId: 'p1', partySignerId: 'ps1' });
   });
 });

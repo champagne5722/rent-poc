@@ -4,7 +4,7 @@
 
 import { PROXY_REQUEST_TEXT as T } from '@/lib/labels/proxy-request-labels';
 import type { MandateRequestKind } from '@/lib/types';
-import type { ProxyRequestView } from './proxy-request-view';
+import type { ProxyRequestView } from '@/lib/proxy-requests/proxy-request-view';
 
 export type ApiResult<D> = { ok: true; data: D } | { ok: false; message: string; code?: string; field?: string };
 

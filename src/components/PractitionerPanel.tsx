@@ -16,6 +16,7 @@ import type { PractitionerPhase } from '@/lib/practice-entities/display';
 import { EVIDENCE_MAX_BYTES, EVIDENCE_MAX_FILES } from '@/lib/practice-entities/rules';
 import { CERTIFICATE_KINDS, certificateBadge, checkValidUntilConsistency, prefillValidUntil } from '@/lib/registry-rules';
 import type { MyCertificate, MyEmployment } from '@/lib/practitioners/applicant';
+import { certificateEntryMode, certificateNoticeStep } from '@/lib/practitioners/certificate-entry';
 import { taiwanDate } from '@/lib/practitioners/dates';
 import type { PractitionerMe } from '@/lib/practitioners/me';
 import { CERT_WORD_MAX, formatCertificateNumber } from '@/lib/practitioners/rules';
@@ -191,9 +192,9 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
   const header = { title: NAV_LABEL.practitioner };
 
   // 第一步：個資告知。目前版本沒有同意就只顯示告知
-  const agreed = data.consent?.decision === 'agree' && data.consent.isCurrentVersion;
-  if (!agreed) {
-    const objected = data.consent?.decision === 'object' && data.consent.isCurrentVersion;
+  const noticeStep = certificateNoticeStep(data.consent);
+  if (noticeStep !== 'agreed') {
+    const objected = noticeStep === 'objected';
     return (
       <SettingsPage header={header}>
         <SettingsSection title={data.notice.title}>
@@ -220,8 +221,7 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
   }
 
   const selectedCert = data.certificates.find((c) => c.kind === kind);
-  const liveEmployment = (certificateId: string) => data.myEmployments.some((e) => e.practitionerId === certificateId && e.state !== 'lapsed');
-  const canJustEmploy = selectedCert !== undefined && selectedCert.state === 'verified' && !liveEmployment(selectedCert.id);
+  const entryMode = certificateEntryMode(selectedCert, data.myEmployments);
   const consistency = issuedOn && validUntil && /^\d{4}-\d{2}-\d{2}$/.test(issuedOn) && /^\d{4}-\d{2}-\d{2}$/.test(validUntil) ? checkValidUntilConsistency(issuedOn, validUntil) : null;
   const needsAction = data.certificates.filter((c) => c.phase === 'needs_resubmission' || c.phase === 'lapsed');
   const employmentsNeedingAction = data.myEmployments.filter((e) => e.phase === 'needs_resubmission' || e.consentPhase === 'needs_resubmission');
@@ -375,14 +375,14 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
               <Select options={KIND_OPTIONS} onChange={() => setBlocked(null)} />
             </Form.Item>
 
-            {canJustEmploy && selectedCert ? (
+            {entryMode === 'create_employment' && selectedCert ? (
               <Flex vertical gap="small" align="flex-start">
                 <Alert type="info" showIcon title="這張證書已驗證，換公司時不需要重新送件。建立任職後，平台營運者只需要核對任職。" />
                 <Button type="primary" loading={busy} onClick={() => void createEmployment(selectedCert.id)}>
                   在這個執業主體建立任職
                 </Button>
               </Flex>
-            ) : selectedCert?.state === 'verified' ? (
+            ) : entryMode === 'nothing_to_do' ? (
               <Alert type="success" showIcon title="這張證書已驗證，不需要再送件。" />
             ) : (
               <>

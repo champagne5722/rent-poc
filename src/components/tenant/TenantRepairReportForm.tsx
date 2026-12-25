@@ -4,7 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { App as AntApp, Alert, Button, Typography } from 'antd';
 import { annexOptions } from '@/components/repairs/RepairCreateForm';
 import { ErrorList, RepairForm, SelectField, TextAreaField, TextField } from '@/components/repairs/RepairField';
-import { fieldId, firstErrorField } from '@/components/repairs/form-state';
+import { fieldId, firstErrorField } from '@/lib/repairs/form-state';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 import { TENANT_REPAIR_TEXT } from '@/lib/labels/tenant-repair-labels';
 import type { TenantAnnexRow } from '@/lib/tenant';

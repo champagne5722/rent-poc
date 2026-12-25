@@ -2,17 +2,11 @@
 // 每個函式回 { ok: true, data } 或 { ok: false, status, code, message, reasons }，不丟例外。網路失敗時 status 是 0。
 // 不沿用 inspection-api.ts 的 call：送簽被檢查擋下時，400 的本文有 reasons，那個 call 不收。
 
+import type { PractitionerChoice } from '@/lib/case-detail/handover-practitioner';
 import type { InspectionCertificateView } from '@/lib/inspection-certificates/types';
 import { certificateErrorText } from '@/lib/labels/certificate-labels';
 import type { SeatOptions } from '@/lib/practitioner-assignment/service';
 import type { SendBlockReason, SendNotice } from '@/lib/send-preconditions';
-
-/** 送簽時指派的專任管理人員。席位由規則表決定，所以不帶 slot。 */
-export interface PractitionerChoice {
-  entityId: string;
-  practitionerId: string;
-  partySignerId: string | null;
-}
 
 /** 送簽前檢查的原因。與伺服器的 SendBlockReason 同形，coOwnerConsent 只出現在合約，這裡不用。 */
 export type CertificateBlockReason = Pick<SendBlockReason, 'message' | 'seatRuleId'> & { code: string };

@@ -424,7 +424,7 @@ describe('簽署方式與紙本列印說明（#951）', () => {
 
 describe('不用 antd', () => {
   it('草稿續編的程式不引用 antd 與 @ant-design', () => {
-    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', 'draft-api.ts', '../signature-editor/SignatureEditor.tsx']) {
+    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', '../../lib/contract-draft/draft-api.ts', '../signature-editor/SignatureEditor.tsx']) {
       expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/from 'antd|@ant-design/);
     }
   });

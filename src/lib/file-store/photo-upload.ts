@@ -1,6 +1,7 @@
 import { newUlid } from '../pg/ulid';
 import { sha256Hex, type FileStore } from './file-store';
 import { buildObjectKey, parseObjectKey, type ObjectKey } from './object-key';
+import { PHOTO_MAX_BYTES, PHOTO_TYPES, type PhotoContentType, type PhotoUploadError } from './photo-check';
 
 // 照片加雜湊的共用 helper（MIL-135 建立，MIL-133 修繕沿用）。
 //
@@ -12,15 +13,7 @@ import { buildObjectKey, parseObjectKey, type ObjectKey } from './object-key';
 //   5. 下載：交易內查出 key 與 SHA-256，交易外 readVerifiedPhoto(store, record)，內容與紀錄不符時回 null，不提供下載。
 //
 // 交易內不得有 I/O（ADR-0012 決議 10），所以這裡的函式都不收 tx。key 一律含 org_id（見 object-key.ts）。
-// 只收 JPEG 與 PNG，看檔案開頭的位元組判斷，不信任瀏覽器回報的 Content-Type。
-
-export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-
-export const PHOTO_TYPES = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-} as const;
-export type PhotoContentType = keyof typeof PHOTO_TYPES;
+// 只收 JPEG 與 PNG，看檔案開頭的位元組判斷，不信任瀏覽器回報的 Content-Type。大小上限、類型與說明文字在 photo-check.ts，畫面用同一份。
 
 export function sniffPhotoType(bytes: Uint8Array): PhotoContentType | null {
   const startsWith = (...sig: number[]) => sig.every((b, i) => bytes[i] === b);
@@ -35,8 +28,6 @@ export function safeUploadName(name: string, fallback: string): string {
   const cut = [...base].slice(0, 200).join('');
   return cut === '' ? fallback : cut;
 }
-
-export type PhotoUploadError = 'empty' | 'too_large' | 'bad_type';
 
 export interface PhotoUpload {
   bytes: Uint8Array;
@@ -55,12 +46,6 @@ export async function readPhotoUpload(file: { size: number; name: string; arrayB
   if (!contentType) return { ok: false, error: 'bad_type' };
   return { ok: true, upload: { bytes, contentType, fileName: safeUploadName(file.name, `照片.${PHOTO_TYPES[contentType]}`) } };
 }
-
-export const PHOTO_ERROR_MESSAGES: Record<PhotoUploadError, string> = {
-  empty: '照片是空的',
-  too_large: '照片不得超過 10 MB',
-  bad_type: '照片只收 JPEG 與 PNG',
-};
 
 export interface StoredPhoto {
   objectKey: ObjectKey;

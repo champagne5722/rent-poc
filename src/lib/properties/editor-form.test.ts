@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
+import { propertyGroup, registration } from './registration-fixtures';
 import { buildPropertyPayload, propertyEditorMode, SAVE_FAILED_MESSAGE, saveErrorMessage } from './editor-form';
 
 // 物件登錄與編輯表單的模式與送出內容（MIL-222 畫面段）。
