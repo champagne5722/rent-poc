@@ -56,7 +56,7 @@
 
 其他約定事項（`extra`，#1492）：有填文字時，送簽前檢查回一則提醒（`notices`，`code` 是 `extra_terms_prohibited_points`，`items` 逐項列出這一份公告不得記載或不得約定的事項），不擋送簽，也不用關鍵字判斷內容。住宅租賃 v7 用租賃公告的十項、包租 v6 用包租公告的七項、轉租 v5 用轉租公告的十項，更早的版本沒有（`lease-notice/prohibited-points.ts`）。
 
-簽名框（#1492）：這三個版本線上簽署時，每個簽署席位在簽署頁至少要有一個簽名框。放好框之後改內容，簽署頁可能往前或往後移，框留在原來的頁碼。沒有時送簽前擋下（`signature_page_field_missing`），訊息寫明是誰、簽署頁是第幾頁。平台不自動搬框；簽署頁以外多放的框照舊允許；紙本不檢查（`send-check.ts` 的 `signaturePageBlock`）。
+簽名框（#1492）：這三個版本線上簽署時，每個簽署席位在簽名頁至少要有一個簽名框。放好框之後改內容，簽名頁可能往前或往後移，框留在原來的頁碼。沒有時送簽前擋下（`signature_page_field_missing`），訊息寫明是誰、簽名頁是第幾頁。平台不自動搬框；簽名頁以外多放的框照舊允許；紙本不檢查（`send-check.ts` 的 `signaturePageBlock`）。
 
 車位個數：選有車位時，汽車與機車兩種個數都要填，沒有的填 0，而且不得都是 0；少一種就列缺漏「車位個數」（`parkingSpaces`，規則在 `premises-mark/missing.ts`，物件頁用同一份），條文把沒填的那一種印空格，不印 0 個。
 
@@ -87,7 +87,7 @@
 
 ## 存草稿
 
-面積（登記面積與租賃範圍的面積）最多兩位小數，超過回 400 並寫明是哪一項，不四捨五入（#1492）：條文印到小數第二位，存三位會印出和登記不同的數字。物件的登記標示寫入介面用同一個規則。住宅租賃 v6 以下的草稿存檔照舊，不限小數位（`anyDecimals`）。
+面積（登記面積與租賃範圍的面積）最多兩位小數，超過回 400 並寫明是哪一項，不四捨五入（#1492）：條文印到小數第二位，存三位會印出和登記不同的數字。物件的登記標示寫入介面用同一個規則。住宅租賃 v6 以下的草稿存檔照舊，不限小數位（`anyDecimals`）。存檔擋不到的值有三種來源：v6 草稿升版、物件的舊登記標示、續約帶入上一份。新範本送簽前由 `premisesIssues` 逐項列出，寫明是哪一項、第幾列、怎麼改。
 
 `PUT /api/contracts/[id]` 收 `fields.premisesTerms`、`fields.propertyBuildingNo`、`fields.premises`：形狀、選項與長度錯誤回 400（`premisesTermsInputError`、`buildingNoInputError`、`parsePremisesMark`）；`premises` 的 400 回應由 `premisesMarkInvalid` 組，和物件的寫入介面同一個函式。不收這些欄位的合約（包租 v5 以下、轉租 v4 以下）請求帶了也丟掉。值整理過再存：去掉 null 與空字串、前後空白；傳 null 是清除；整理後是空的就拿掉那個鍵，不存空物件。重新帶入（`premises/reload`）也用 `settlePremisesKey`，草稿原本存空物件、物件也沒有登記標示時內容不變。
 
@@ -105,6 +105,6 @@
 ## 還沒做（新簽約頁）
 
 - 送簽前檢查的 `notices` 必須顯示：`rights_scope_empty` 顯示 `message`；`extra_terms_prohibited_points` 顯示 `message`，並逐項列出 `items`。目前草稿頁與文件頁都沒有顯示 `notices`。
-- `signature_page_field_missing` 已經列在「送簽前還差」，連結帶到簽署區域編輯器。編輯器必須讓使用者看得出哪一頁是簽署頁。
+- `signature_page_field_missing` 已經列在「送簽前還差」，連結帶到簽署區域編輯器。編輯器必須讓使用者看得出哪一頁是簽名頁。
 - 存檔回 400 的面積、月租金與押金，畫面必須把說明顯示在那一格旁邊。
 - 範本升版 `POST /api/contracts/{id}/template-upgrade`（只有住宅租賃契約的草稿）：畫面必須放按鈕，按之前寫明兩件事：草稿上改過的登記標示會換成物件現在的那一份，內容改動後要重新交付契約全文。成功後逐條顯示 `removed_clauses` 的標題；`pay_day_cleared` 是 `true` 時，畫面必須說明每月繳款日已清空、必須重選。原因寫「原本的 5 日和系統預填值相同，無法確認是不是雙方約定的」，不寫「你沒有選過」：使用者自己選 5 日的草稿也會清空。再重讀草稿。回 409 時顯示 `error`。

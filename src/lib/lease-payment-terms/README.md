@@ -10,7 +10,7 @@
 |---|---|
 | `terms.ts` | 標籤（也是缺漏的 `field`）、選項、`paymentTermIssues`（送簽前的缺漏）、`paymentTermsInputError`（存草稿的形狀檢查）、帳號的格式與遮罩、三份公告的差異 `PaymentTermsProfile`、只做月繳的假設 `RENT_MONTHS_PER_PERIOD` |
 | `fixtures.ts` | 測試用：全部選好的值（住宅租賃與轉租共用一份，包租一份）與假帳號 |
-| `rent-deposit.ts` | 月租金與押金（#1492）：送簽前，租金必須是正數、押金必須填（沒有押金時填 0）；存草稿時兩者必須是空值或 0 以上的整數，其他回 400。只對下面「哪些範本版本用這一層」的版本生效 |
+| `rent-deposit.ts` | 月租金與押金（#1492）：送簽前，租金必須是正數、押金必須填（沒有押金時填 0）而且不得為負，兩者都必須是整數；存草稿時兩者必須是空值或 0 以上的整數，其他回 400。只對下面「哪些範本版本用這一層」的版本生效 |
 | `annex-fees.ts` | 附件一第 11 項的月繳管理費金額帶到費用條文（住宅租賃與轉租第六條、包租第五條；#1338 的接點；沒有車位時去掉停車位金額，判斷見「哪些範本版本用這一層」）：`annexFeeAmounts` 取得能帶的金額，`paymentTermsWithAnnexFees` 在管理費由承租人負擔、第六條沒填金額時補上。條文與送簽前檢查都先經過它，業者在第六條填的金額優先。畫面預填第六條的欄位時用 `annexFeeAmounts` |
 
 資料形狀是 `src/lib/types.ts` 的 `LeasePaymentTerms`，存在合約欄位的 `paymentTerms`。負擔人用合約位置（`party_a`、`party_b`）。

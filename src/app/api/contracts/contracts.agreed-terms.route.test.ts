@@ -26,7 +26,7 @@ import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practit
 import { GET as getOne, PUT as putContract } from './[id]/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { deliverDraft } from './review-delivery-test-kit';
-import { readyToSend } from './signature-page-test-kit';
+import { readyToSend, signaturePageOf } from './signature-page-test-kit';
 import { POST } from './route';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
@@ -115,6 +115,10 @@ describe.each(['master_lease', 'sublease'] as const)('%s：存草稿', (type) =>
     ['公證代辦費是負數', { paymentTerms: { notarizationAgentFee: -1 } }, `${P.notarizationAgentFee}必須是 0 以上的整數`],
     ['得否終止的選項不對', { leaseTerms: { earlyTermination: 'maybe' } }, '期限屆滿前得否終止租約的選項有誤'],
     ['不認得的約定事項', { leaseTerms: { hacked: 1 } }, '雙方約定事項有不認得的欄位'],
+    ['租金有小數', { rent: 30000.5 }, '月租金必須是 0 以上的整數'],
+    ['押金是負數', { deposit: -1 }, '押金必須是 0 以上的整數'],
+    ['租賃範圍的面積有三位小數', { premisesTerms: { partArea: 20.123 } }, '租賃範圍：面積最多兩位小數'],
+    ['登記標示的面積有三位小數', { premises: { ...FILLED_PREMISES_FIELDS.premises, exclusiveArea: 45.678 } }, '專有部分面積共計最多兩位小數'],
   ])('新版本的形狀檢查：%s 回 400，草稿不變', async (_name, fields, error) => {
     const id = await createDraft(type);
     const before = await stored(id);
@@ -122,6 +126,15 @@ describe.each(['master_lease', 'sublease'] as const)('%s：存草稿', (type) =>
     expect(res.status).toBe(400);
     expect((await json(res)).error).toBe(error);
     expect(await stored(id)).toEqual(before);
+  });
+
+  it('存著三位小數的面積（物件的舊登記標示、上一份契約帶入）：送簽前還差列出是哪一項、怎麼改（#1492）', async () => {
+    const id = await createDraft(type);
+    expect((await put(id, { ...FILLED_PREMISES_FIELDS })).status).toBe(200);
+    await asHost((tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_set(jsonb_set(fields, '{premises,exclusiveArea}', '45.678'), '{premisesTerms}', '{"scope": "part", "partArea": 20.123}') WHERE id = $1`, [id]));
+    expect((await checkSend(id)).reasons.map((r) => r.field)).toEqual(
+      expect.arrayContaining(['專有部分面積共計（最多兩位小數，請改成兩位以內）', '租賃範圍：面積（最多兩位小數，請改成兩位以內）']),
+    );
   });
 
   it('新草稿現在綁的版本存檔行為不變：paymentTerms 丟掉、不檢查，不寫帳號表；leaseTerms 不檢查', async () => {
@@ -244,10 +257,10 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
     expect(notice.items).toHaveLength(type === 'master_lease' ? 7 : 10);
   });
 
-  it('線上簽署的簽名框不在簽署頁：每個席位各列一項，含執業人員，送簽被擋下（#1492）', async () => {
+  it('線上簽署的簽名框不在簽名頁：每個席位各列一項，含執業人員，送簽被擋下（#1492）', async () => {
     const id = await createDraft(type);
     await fillDraft(type, id, paymentOf(type));
-    const offPage = async () => (await checkSend(id)).reasons.filter((r) => r.code === 'signature_page_field_missing').map((r) => r.message.replace(/在簽署頁（第 \d+ 頁）沒有簽名框，請在簽署頁放一個$/, ''));
+    const offPage = async () => (await checkSend(id)).reasons.filter((r) => r.code === 'signature_page_field_missing').map((r) => r.message.replace(/在簽名頁（第 \d+ 頁）沒有簽名框，請在簽名頁放一個$/, ''));
     expect((await offPage()).sort()).toEqual((type === 'master_lease' ? ['出租人', '包租業', '執業人員'] : ['包租業', '承租人', '執業人員']).sort());
     await deliverDraft(id);
     const { res } = await checkThenSend(id);
@@ -255,6 +268,17 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
     expect((await json(res)).code).toBe('signature_page_field_missing');
     await readyToSend(id);
     expect(await offPage()).toEqual([]);
+  });
+
+  it('更早的版本（包租 v5、轉租 v4）不檢查簽名框在不在簽名頁（#1492）', async () => {
+    const id = await createDraft(type, { versions: 'sublease:4' });
+    expect((await stored(id)).templateVersion).toBe(NEW_VERSION[type] - 1);
+    await fillDraft(type, id, {});
+    const page = await signaturePageOf(id);
+    const { data } = await json(await getOne(req('GET'), ctx(id)));
+    expect(page).toBeGreaterThan(0);
+    expect(data.signature_fields.map((f: { page: number }) => f.page)).toEqual([0, 0, 0]);
+    expect((await checkSend(id)).reasons.map((r) => r.code)).not.toContain('signature_page_field_missing');
   });
 
   it('選轉帳、欄位有遮罩而帳號表沒有那一列時，送簽前列出帳號', async () => {

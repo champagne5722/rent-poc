@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { appendAudit } from '@/lib/audit';
 import { authorizeIgnoringState } from '@/lib/authorize';
-import { clauseSnapshots, selectedClauseIds } from '@/lib/clause-library';
+import { findClause, selectedClauseIds } from '@/lib/clause-library';
 import { upgradeDraftFields } from '@/lib/contract-types/lease';
 import { getContract, saveDraft } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
@@ -20,9 +20,9 @@ import { currentTemplate } from '@/lib/template-registry';
 // - 每月繳款日還是舊版的預填值時清空，由雙方重新約定（upgradeDraftFields）；使用者改過的保留。
 // - 其他欄位與簽名框不動。內容有改動，審閱期的交付日由資料庫清空，要重新交付。
 // 授權和編輯草稿（PUT /api/contracts/[id]）相同：contract.draft_send。別的組織的、不存在的、格式錯誤的 ID 回 contractNotFound()。
-// 拒絕（409，契約不變）：
+// 拒絕（409，合約不變）：
 // - template_upgrade_unsupported：不是住宅租賃契約。
-// - template_upgrade_not_draft：契約已送簽、已生效、已撤回或已拒簽。
+// - template_upgrade_not_draft：合約已送簽、已生效、已撤回或已拒簽。
 // - template_already_latest：草稿綁的版本不比新草稿會綁的舊。
 // - premises_source_unavailable：呼叫者讀不到物件的登記標示。
 // - contract_sending：送簽處理中，由資料庫擋下（contract-sending.ts）。
@@ -53,10 +53,16 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     const fields = settlePremisesKey(loaded, contract.fields);
 
     const kept = selectedClauseIds(fields);
-    const removed = clauseSnapshots(contract.fields).filter((clause) => !kept.includes(clause.id)).map(({ id: clauseId, title }) => ({ id: clauseId, title }));
+    // 標題取平台條款庫的，不取草稿快照的：存草稿不檢查快照的標題，裡面可能是使用者輸入的文字
+    const removed = selectedClauseIds(contract.fields)
+      .filter((clauseId) => !kept.includes(clauseId))
+      .flatMap((clauseId) => findClause(clauseId) ?? [])
+      .map(({ id: clauseId, title }) => ({ id: clauseId, title }));
     const payDayCleared = contract.fields.payDay !== null && fields.payDay === null;
     if (!(await saveDraft(tx, id, { fields, signature_fields: contract.signature_fields }))) return contractNotFound();
-    await appendAudit(tx, { action: 'contract.template_upgrade', object: { type: 'contract', id }, payload: { from, to: template.version, removedClauses: removed, payDayCleared } });
+    // 操作紀錄刪不掉（ADR-0019 決議 5）：只放版本、條款代號與有沒有清空，不放任何使用者能改的文字
+    const payload = { from, to: template.version, removedClauses: removed.map((clause) => clause.id), payDayCleared };
+    await appendAudit(tx, { action: 'contract.template_upgrade', object: { type: 'contract', id }, payload });
     return jsonOk({ data: { id, template_id: template.id, template_version: template.version, previous_template_version: from, removed_clauses: removed, pay_day_cleared: payDayCleared } });
   });
 }

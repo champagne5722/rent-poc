@@ -15,8 +15,8 @@ import { deliverDraft } from './review-delivery-test-kit';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 import { moveBoxesToSignaturePage, signaturePageOf } from './signature-page-test-kit';
 
-// 簽名框落在錯的頁（#1492）：先放簽名框、再改長內容，本文多一頁時框的頁碼仍有效，但已經不在簽署頁。
-// 新範本線上簽署時，每個席位在簽署頁至少要有一個框，沒有時送簽前擋下。這裡用住宅租賃契約 v7；包租 v6 與轉租 v5 在 contracts.agreed-terms.route.test.ts。
+// 簽名框落在錯的頁（#1492）：先放簽名框、再改長內容，本文多一頁時框的頁碼仍有效，但已經不在簽名頁。
+// 新範本線上簽署時，每個席位在簽名頁至少要有一個框，沒有時送簽前擋下。這裡用住宅租賃契約 v7；包租 v6 與轉租 v5 在 contracts.agreed-terms.route.test.ts。
 // 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP）；測試用環境變數 NEW_DRAFT_TEMPLATE_VERSIONS 指定 v7（contracts/unopened-template.ts）。
 
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -88,16 +88,16 @@ const V6 = { ...BASE, leaseTerms: undefined, paymentTerms: undefined, conditionA
 const CODE = 'signature_page_field_missing';
 const onPage = async (id: string) => (await checkSend(id)).reasons.filter((r) => r.code === CODE);
 
-describe('線上簽署：每個席位在簽署頁至少一個簽名框', () => {
-  it('框都不在簽署頁：每個席位一項，寫明是誰、簽署頁是第幾頁，送簽被擋下', async () => {
+describe('線上簽署：每個席位在簽名頁至少一個簽名框', () => {
+  it('框都不在簽名頁：每個席位一項，寫明是誰、簽名頁是第幾頁，送簽被擋下', async () => {
     const id = await create();
     await save(id, { fields: READY, signature_fields: BOXES, signing_method: 'online' });
     await deliverDraft(id);
     const page = (await signaturePageOf(id)) + 1;
     const { res, check } = await checkThenSend(id);
     expect(check.reasons.map(({ code, message }) => ({ code, message }))).toEqual([
-      { code: CODE, message: `承租人在簽署頁（第 ${page} 頁）沒有簽名框，請在簽署頁放一個` },
-      { code: CODE, message: `出租人在簽署頁（第 ${page} 頁）沒有簽名框，請在簽署頁放一個` },
+      { code: CODE, message: `承租人在簽名頁（第 ${page} 頁）沒有簽名框，請在簽名頁放一個` },
+      { code: CODE, message: `出租人在簽名頁（第 ${page} 頁）沒有簽名框，請在簽名頁放一個` },
     ]);
     expect(res.status).toBe(400);
     expect((await json(res)).code).toBe(CODE);
@@ -105,7 +105,7 @@ describe('線上簽署：每個席位在簽署頁至少一個簽名框', () => {
     expect((await stored(id)).signature_fields).toEqual(BOXES);
   });
 
-  it('簽署頁有框、別的頁也多放一個：照舊允許，送簽成功', async () => {
+  it('簽名頁有框、別的頁也多放一個：照舊允許，送簽成功', async () => {
     const id = await create();
     await save(id, { fields: READY, signature_fields: BOXES, signing_method: 'online' });
     const page = await moveBoxesToSignaturePage(id);
@@ -116,12 +116,12 @@ describe('線上簽署：每個席位在簽署頁至少一個簽名框', () => {
     expect(res.status).toBe(200);
   });
 
-  it('只有一方不在簽署頁：只列那一方；完全沒有框的席位由原本的檢查列，不重複', async () => {
+  it('只有一方不在簽名頁：只列那一方；完全沒有框的席位由原本的檢查列，不重複', async () => {
     const id = await create();
     await save(id, { fields: READY, signature_fields: BOXES, signing_method: 'online' });
     const page = await signaturePageOf(id);
     await save(id, { signature_fields: [{ ...BOXES[0], page }, BOXES[1]] });
-    expect((await onPage(id)).map((r) => r.message)).toEqual([expect.stringMatching(/^承租人在簽署頁/)]);
+    expect((await onPage(id)).map((r) => r.message)).toEqual([expect.stringMatching(/^承租人在簽名頁/)]);
     await save(id, { signature_fields: [BOXES[1]] });
     const reasons = (await checkSend(id)).reasons.filter((r) => r.code !== 'review_not_delivered');
     expect(reasons.map((r) => r.code)).toEqual(['signature_field_missing', CODE]);
@@ -129,7 +129,7 @@ describe('線上簽署：每個席位在簽署頁至少一個簽名框', () => {
     expect(reasons[1].message).toContain('承租人');
   });
 
-  it('放好框之後把內容改長、簽署頁往後移：擋下並寫新的頁碼', async () => {
+  it('放好框之後把內容改長、簽名頁往後移：擋下並寫新的頁碼', async () => {
     const id = await create();
     await save(id, { fields: READY, signature_fields: BOXES, signing_method: 'online' });
     const before = await moveBoxesToSignaturePage(id);

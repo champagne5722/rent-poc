@@ -729,7 +729,7 @@ export interface LeaseContractFields extends LeaseTermsFields {
    * 承租人 Email 空白的期間，`partyB` 的地址與電話裡新填了哪幾項（#1492）：這幾項屬於新的人，之後填另一個 Email 時留下。只記項目名稱，不印在契約上。
    * 和 `partyBEmail` 同時存在、同時拿掉，由伺服器寫，請求帶的值丟掉；複製與續約不帶。沒有這個鍵代表空白期間沒有新填的。
    */
-  partyBNewItems?: readonly ('registeredAddress' | 'mailingAddress' | 'phone')[];
+  partyBNewItems?: readonly LesseeContactItem[];
   /**
    * 出租人（甲方）的聯絡資料（#1337，公告第二十三點）。和 `partyB` 同一個型別，位置在合約欄位最上層；包租與轉租的同類資料在 `terms.partyA`、`terms.partyB`，
    * 兩邊用同一份規則（src/lib/lease-party-contact/）。屋主自管的租賃契約，平台沒有出租人地址與電話的來源，由出租人或業者手填；業者代管的租賃契約，出租人就是委託人，建立草稿時從同一家業者對這個單位目前有效、已簽完的委託管理契約的 `mandatorContact` 帶入，草稿上得修改（contracts/managed-lessor-contact.ts）。選填：範本 v7 以前的合約沒有這個鍵。
@@ -962,6 +962,9 @@ export interface LeasePartyContact {
   signatoryName?: string;
 }
 
+/** 當事人聯絡資料裡的地址與電話三項（#1492）。換承租人時逐項判斷是前一位的還是新填的，見 lease-party-contact/terms.ts。 */
+export type LesseeContactItem = 'registeredAddress' | 'mailingAddress' | 'phone';
+
 /** 租賃住宅管理人員的資料。公告要求載明證書字號，ADR-0018 決議 14 決定簽署欄不印證號，這裡只在有填時印。 */
 export interface LeaseManagerContact {
   name?: string;
@@ -1051,7 +1054,7 @@ export interface SubleaseContractFields extends LeaseTermsFields, LeasePremisesF
   /** 承租人 Email 空白期間記下的原本 Email（#1317，範本 v5 起）。用途與規則同 `LeaseContractFields.partyBEmail`，護的是 `terms.partyB`。只有伺服器寫。 */
   partyBEmail?: string;
   /** 承租人 Email 空白期間新填了哪幾項（#1492）。規則同 `LeaseContractFields.partyBNewItems`。只有伺服器寫。 */
-  partyBNewItems?: readonly ('registeredAddress' | 'mailingAddress' | 'phone')[];
+  partyBNewItems?: readonly LesseeContactItem[];
   /** 租金支付、費用與稅費（#1316）。範本 v5 起才用，v4 以下讀 `terms`，存草稿時也不收。收款帳號只有遮罩。 */
   paymentTerms?: LeasePaymentTerms;
   /** 由租賃雙方選擇的項目（#1316）。範本 v5 起才用，v4 以下讀 `terms`。 */

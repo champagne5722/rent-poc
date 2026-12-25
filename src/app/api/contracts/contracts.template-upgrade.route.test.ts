@@ -72,8 +72,46 @@ describe('升到新草稿現在會綁的版本', () => {
     expect([status, body]).toEqual([200, { data: { id, template_id: 'residential-lease', template_version: 7, previous_template_version: 6, removed_clauses: removed, pay_day_cleared: false } }]);
     const { fields } = await row(id);
     expect(fields).toEqual({ ...before, templateVersion: 7, clauses: [{ ...findClause('pet')! }] });
-    // 操作紀錄只有版本與拿掉的條款的代號、標題，沒有條文
-    expect(await audits(id)).toEqual([{ from: 6, to: 7, removedClauses: removed, payDayCleared: false }]);
+    // 操作紀錄只有版本與拿掉的條款的代號，沒有標題與條文
+    expect(await audits(id)).toEqual([{ from: 6, to: 7, removedClauses: ['sublet', 'early-exit', 'utilities'], payDayCleared: false }]);
+  });
+
+  it('草稿存著的條款標題被改過：操作紀錄與回應都沒有那段文字，回應用平台條款庫的標題（ADR-0019 決議 5）', async () => {
+    const typed = '王示範 0900-000-000';
+    const { id } = await draft({ clauses: [{ ...findClause('sublet')!, title: typed }] });
+    expect((await row(id)).fields.clauses[0].title).toBe(typed);
+    openV7();
+    const { status, body } = await upgradeOf(id);
+    expect([status, body.data.removed_clauses]).toEqual([200, [{ id: 'sublet', title: '禁止轉租' }]]);
+    const [payload] = await audits(id);
+    expect(payload.removedClauses).toEqual(['sublet']);
+    for (const written of [body, payload]) expect(JSON.stringify(written)).not.toContain(typed);
+  });
+
+  it('沒綁範本的草稿與綁 v5 的草稿：都升到 v7，回應寫原本的版本', async () => {
+    const { id } = await draft();
+    openV7();
+    for (const [stored, previous] of [[null, null], [5, 5]] as const) {
+      await sql(`UPDATE org.contracts SET fields = CASE WHEN $2::int IS NULL THEN fields - 'templateId' - 'templateVersion' - 'clauses' ELSE fields || jsonb_build_object('templateVersion', $2::int) END WHERE id = $1`, [id, stored]);
+      expect((await row(id)).fields.templateVersion ?? null).toBe(stored);
+      const { status, body } = await upgradeOf(id);
+      expect([status, body.data?.previous_template_version, body.data?.template_version]).toEqual([200, previous, 7]);
+      expect((await row(id)).fields).toMatchObject({ templateId: 'residential-lease', templateVersion: 7, clauses: [] });
+    }
+    expect((await audits(id)).map(({ from, to }) => ({ from, to }))).toEqual(expect.arrayContaining([{ from: null, to: 7 }, { from: 5, to: 7 }]));
+  });
+
+  it('v6 存著三位小數的面積：升版後在送簽前還差列出是哪一項、怎麼改；物件舊的登記標示帶進來的也列（#1492）', async () => {
+    const { id, propertyId } = await draft({ premisesTerms: { scope: 'part', partArea: 20.123 } });
+    const mark = { landSection: '測試段', landLotNos: '123-4', hasParking: false, exclusiveArea: 45.67 };
+    expect((await putPremises(req('PUT', { mark }), ctx(propertyId))).status).toBe(200);
+    // 物件的寫入介面現在擋三位小數，舊資料直接寫進資料庫
+    await kit.asOwner((db) => db.query(`UPDATE registry.premises_marks SET mark = mark || '{"exclusiveArea": 45.678}'`));
+    openV7();
+    expect((await upgradeOf(id)).status).toBe(200);
+    expect((await checkSend(id)).reasons.map((reason) => reason.field)).toEqual(
+      expect.arrayContaining(['專有部分面積共計（最多兩位小數，請改成兩位以內）', '租賃範圍：面積（最多兩位小數，請改成兩位以內）']),
+    );
   });
 
   it('沒有停用的條款時，拿掉的清單是空的；內容改動清空交付日', async () => {

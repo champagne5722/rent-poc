@@ -71,6 +71,23 @@ function text(field: string, value: unknown, max: number = PREMISES_MARK_LIMITS.
 /** 最多兩位小數。面積不替使用者四捨五入，超過時擋下（#1492）。 */
 export const hasAtMostTwoDecimals = (value: number): boolean => Math.round(value * 100) / 100 === value;
 
+/** 登記標示裡記面積的項目。 */
+export type PremisesAreaItem = 'exclusiveArea' | 'mainFloors' | 'accessoryBuildings' | 'commonParts';
+
+/**
+ * 登記標示裡超過兩位小數的面積，清單寫明是第幾列（從 1 起）。給契約送簽前的檢查用（#1492）：
+ * 寫入介面擋得到新存的值，擋不到規則加上之前就存著、之後帶進契約的值。
+ */
+export function overPreciseAreas(mark: PremisesMark): { key: PremisesAreaItem; label: string }[] {
+  const found: { key: PremisesAreaItem; label: string }[] = [];
+  if (mark.exclusiveArea !== undefined && !hasAtMostTwoDecimals(mark.exclusiveArea)) found.push({ key: 'exclusiveArea', label: LABELS.exclusiveArea });
+  for (const key of ['mainFloors', 'accessoryBuildings', 'commonParts'] as const) {
+    const rows = (mark[key] ?? []).flatMap((row, i) => (hasAtMostTwoDecimals(row.area) ? [] : [i + 1]));
+    if (rows.length > 0) found.push({ key, label: `${LABELS[key]}第 ${rows.join('、')} 列` });
+  }
+  return found;
+}
+
 type ReadArea = (field: string, value: unknown) => number | undefined;
 
 function area(field: string, value: unknown): number | undefined {

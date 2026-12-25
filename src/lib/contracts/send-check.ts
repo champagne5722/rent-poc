@@ -80,7 +80,7 @@ export type SendCheckCode =
   // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。只有線上擋
   | 'signature_field_off_page'
   | 'signature_field_unknown_seat'
-  // 席位有簽名框，但簽署頁上沒有（#1492）。只有由雙方約定的範本版本、線上簽署才擋
+  // 席位有簽名框，但簽名頁上沒有（#1492）。只有由雙方約定的範本版本、線上簽署才擋
   | 'signature_page_field_missing'
   | OwnerNameCode;
 
@@ -329,7 +329,7 @@ interface PdfPages {
   annex: PdfPageMap | undefined;
   /** 線上簽署的 PDF 有幾頁，用來找落在不存在的頁上的簽名框（#1521）。 */
   fieldPages: number | null;
-  /** 線上簽署的 PDF 的簽署頁在哪一頁，從 0 起（#1492）。和 fieldPages 同時有值。 */
+  /** 線上簽署的 PDF 的簽名頁在哪一頁，從 0 起（#1492）。和 fieldPages 同時有值。 */
   signaturePage: number | null;
 }
 
@@ -370,7 +370,7 @@ function staleSignatureFieldsBlock(contract: Contract, pageCount: number | null)
 }
 
 /**
- * 每個席位在簽署頁至少要有一個簽名框（#1492）。放好框之後改內容，簽署頁會往前或往後移，框留在原來的頁碼。
+ * 每個席位在簽名頁至少要有一個簽名框（#1492）。放好框之後改內容，簽名頁會往前或往後移，框留在原來的頁碼。
  * 只對由雙方約定的範本版本檢查，更早的版本照舊。平台不搬框：放在哪裡由使用者決定。
  */
 function signaturePageBlock({ contract, inputs }: SendFacts, signaturePage: number | null): SendBlock | null {

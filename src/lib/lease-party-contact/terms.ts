@@ -12,7 +12,7 @@ import { partyLabels, type ContractType } from '../labels';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
 import { ADDRESS_MAX, PHONE_PATTERN } from '../mandator-contact-rules';
 import { normalizePartyEmail } from '../party-email';
-import type { ContractPartyRole, LeasePartyContact, TemplateBinding } from '../types';
+import type { ContractPartyRole, LeasePartyContact, LesseeContactItem, TemplateBinding } from '../types';
 
 /** 一份公告的哪一點用到這一組欄位。條文的文字各照各的公告寫，不放這裡。 */
 export interface PartyContactProfile {
@@ -116,9 +116,7 @@ export function withoutLesseeContact<F extends object>(fields: F): F {
 /** 比對用的 Email：去掉前後空白、不分大小寫。空白與格式不對的（例如打到一半的 `abc@`）都是空字串，當成還沒填（#1492）。 */
 const emailKey = (email: string | undefined): string => normalizePartyEmail(email ?? '') ?? '';
 
-const CONTACT_ITEMS = ['registeredAddress', 'mailingAddress', 'phone'] as const;
-/** 地址與電話三項的鍵。 */
-export type LesseeContactItem = (typeof CONTACT_ITEMS)[number];
+const CONTACT_ITEMS: readonly LesseeContactItem[] = ['registeredAddress', 'mailingAddress', 'phone'];
 const trimmed = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 /** 換人判斷用到的欄位。`partyBEmail` 與 `partyBNewItems` 只在 Email 空白的期間存在，由伺服器寫（見 settleLesseeContact）。 */
