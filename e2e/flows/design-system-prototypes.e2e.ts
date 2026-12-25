@@ -868,7 +868,7 @@ test('屋主看包租案件：切換是原型用的；點切換到每一種組�
 // ---- 簽名框編輯器（#1536）：合約編輯頁用的同一個元件，配示範合約與示範席位 ----
 
 const SIGNATURE = '/settings/design-system/prototypes/signature-editor';
-const SIGNATURE_SITUATIONS = ['normal', 'empty', 'long', 'overlap', 'stale', 'readonly', 'preview', 'loading', 'error'] as const;
+const SIGNATURE_SITUATIONS = ['normal', 'empty', 'long', 'overlap', 'stale', 'readonly', 'preview', 'loading', 'error', 'refresh'] as const;
 type SignatureSituation = (typeof SIGNATURE_SITUATIONS)[number];
 const pdfLoading = () => page.getByRole('progressbar', { name: '載入合約 PDF' });
 const contractPage = (n: number) => page.getByRole('img', { name: `合約第 ${n} 頁`, exact: true });
@@ -1060,7 +1060,7 @@ test('簽名框編輯器：讀取失敗後按重新讀取，仍失敗就維持�
   let hits = 0;
   const sample = await page.request.get('/api/settings/design-system/sample-contract');
   const body = await sample.body();
-  await page.route('**/sample-contract/missing', (route) => {
+  await page.route('**/sample-contract/missing*', (route) => {
     hits += 1;
     return working ? route.fulfill({ status: 200, contentType: 'application/pdf', body }) : route.fulfill({ status: 404, body: 'Not Found' });
   });
@@ -1097,7 +1097,7 @@ test('簽名框編輯器：讀取失敗時焦點在重新讀取上才移焦點�
   const gate = new Promise<void>((resolve) => (release = resolve));
   let held = false;
   let working = false;
-  await page.route('**/sample-contract/missing', async (route) => {
+  await page.route('**/sample-contract/missing*', async (route) => {
     if (!working) return route.fulfill({ status: 404, body: 'Not Found' });
     held = true;
     await gate;
@@ -1114,8 +1114,59 @@ test('簽名框編輯器：讀取失敗時焦點在重新讀取上才移焦點�
   await elsewhere.focus();
   release();
   await expect(contractPage(1)).toBeVisible({ timeout: 60_000 });
+  // 焦點沒被搶；結果文字照寫（同一個來源讀成功了），只是不移焦點
   await expect(elsewhere).toBeFocused();
+  await expect(page.getByText('合約已重新讀取', { exact: true })).toBeVisible();
+  expectNoWrites();
+});
+
+test('簽名框編輯器：預覽沒有更新時留著舊合約；重新讀取成功後焦點到結果文字，之後換來源讀完不搶輸入中的焦點', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sample = await page.request.get('/api/settings/design-system/sample-contract');
+  const body = await sample.body();
+  let working = false;
+  let hits = 0;
+  await page.route('**/sample-contract/missing*', (route) => {
+    hits += 1;
+    return working ? route.fulfill({ status: 200, contentType: 'application/pdf', body }) : route.fulfill({ status: 404, body: 'Not Found' });
+  });
+  await openSignature('refresh');
+  const changeSource = page.getByRole('button', { name: '換一份合約', exact: true });
+  const reload = page.getByRole('button', { name: '重新讀取', exact: true });
+
+  // 換成讀不到的合約：舊的預覽留著，說明沒有更新，可以重新讀取
+  await changeSource.click();
+  await expect(page.getByText('預覽沒有更新，畫面上是上一次讀到的合約。', { exact: true })).toBeVisible();
+  await expect(contractPage(1)).toBeVisible();
+  await expect(reload).toBeVisible();
+
+  // 重新讀取成功：按鈕消失，焦點落在結果文字
+  working = true;
+  await reload.click();
+  await expect(page.getByText('合約已重新讀取', { exact: true })).toBeFocused();
+  await expect(reload).toHaveCount(0);
+
+  // 之後換來源（像合約頁存檔後換網址）：焦點在別處就不動，結果文字也不留著
+  const typing = page.getByRole('radio', { name: '沒有簽名框', exact: true });
+  await typing.focus();
+  const before = hits;
+  await changeSource.evaluate((button) => (button as HTMLButtonElement).click());
+  await expect.poll(() => hits).toBeGreaterThan(before);
+  await expect(page.getByText('預覽更新中…')).toHaveCount(0);
+  await expect(typing).toBeFocused();
   await expect(page.getByText('合約已重新讀取')).toHaveCount(0);
+  expectNoWrites();
+});
+
+test('簽名框編輯器：「已刪除…」在新增簽名框之後清掉', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSignature();
+  await page.getByRole('button', { name: '刪除出租人簽名框', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('已刪除出租人簽名框', { exact: true })).toBeFocused();
+  await page.getByRole('button', { name: '新增承租人簽名框（第 1 頁）' }).click();
+  await expect(signatureBox('承租人')).toBeVisible();
+  await expect(page.getByText('已刪除出租人簽名框')).toHaveCount(0);
   expectNoWrites();
 });
 

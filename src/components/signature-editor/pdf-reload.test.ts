@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { isReloading, reloadResultShown } from './pdf-reload';
+import { focusIsFree, isReloading, reloadResultShown } from './pdf-reload';
 
 // 重新讀取的狀態由「這個來源的這次重讀有沒有結果」推出來，不另記會過期的旗標（#1566）。
 
@@ -26,17 +26,32 @@ describe('isReloading：這個來源的這次重讀還沒有結果', () => {
   });
 });
 
-describe('reloadResultShown：讀完之後才寫「合約已重新讀取」並移焦點', () => {
-  const done = { announce: true, error: null, reloading: false, current: true };
-  it('焦點原本在重新讀取上，讀完成功：顯示', () => {
+describe('reloadResultShown：讀完之後才寫「合約已重新讀取」', () => {
+  const done = { pending: '/a.pdf', source: '/a.pdf', error: null, reloading: false, current: true };
+  it('在重新讀取上按下、讀完成功：顯示', () => {
     expect(reloadResultShown(done)).toBe(true);
   });
-  it('焦點原本不在重新讀取上：不搶', () => {
-    expect(reloadResultShown({ ...done, announce: false })).toBe(false);
+  it('沒有在重新讀取上按下（pending 是 null）：不顯示', () => {
+    expect(reloadResultShown({ ...done, pending: null })).toBe(false);
   });
-  it('還在讀、仍失敗、或讀完的不是目前來源：不顯示', () => {
+  it('來源換掉：結果文字消失，之後讀完也不會再出現', () => {
+    expect(reloadResultShown({ ...done, source: '/a.pdf?v=2', current: false })).toBe(false);
+    expect(reloadResultShown({ ...done, source: '/a.pdf?v=2' })).toBe(false);
+  });
+  it('還在讀、仍失敗、讀完的不是目前來源：不顯示', () => {
     expect(reloadResultShown({ ...done, reloading: true })).toBe(false);
     expect(reloadResultShown({ ...done, error: 'x' })).toBe(false);
     expect(reloadResultShown({ ...done, current: false })).toBe(false);
+  });
+});
+
+describe('focusIsFree：讀完的當下焦點沒人要才移', () => {
+  it('沒有焦點、或按鈕消失後落回頁面：可以移', () => {
+    expect(focusIsFree(null)).toBe(true);
+    expect(focusIsFree({ tagName: 'BODY' })).toBe(true);
+  });
+  it('焦點在別的元件（輸入欄、選項）：不搶', () => {
+    expect(focusIsFree({ tagName: 'INPUT' })).toBe(false);
+    expect(focusIsFree({ tagName: 'BUTTON' })).toBe(false);
   });
 });

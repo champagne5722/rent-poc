@@ -10,7 +10,7 @@ import type { PdfPageMap } from '@/lib/pdf-layout';
 import { canPlaceSignatureFields, staleSignatureFields } from '@/lib/signature-fields-check';
 import type { SeatView } from '@/lib/signature-routing';
 import type { SignatureField } from '@/lib/types';
-import { reloadResultShown } from './pdf-reload';
+import { focusIsFree, reloadResultShown } from './pdf-reload';
 import { ResultNotice } from './ResultNotice';
 import EditorPages, { type ChangeFields } from './EditorPages';
 import StaleFields from './StaleFields';
@@ -52,15 +52,15 @@ function ReloadButton({ reloading, onReload }: { reloading: boolean; onReload: (
 
 export default function SignatureEditor({ source, fields, seats, contractType, method, readOnly, onChange, onPageMap }: SignatureEditorProps) {
   const { pages, pageMap, current, error, reload, reloading } = usePdfPages(source, onPageMap);
-  // 焦點原本在「重新讀取」上才在讀完後把焦點移到結果；焦點在別處時不搶（#1566）
-  const [announce, setAnnounce] = useState(false);
+  // 在「重新讀取」上按下時記住是哪個來源；讀完的當下焦點沒人要才移到結果文字，別處有焦點就不搶（#1566）
+  const [pending, setPending] = useState<string | null>(null);
   const reloadNoticeRef = useRef<HTMLParagraphElement>(null);
-  const reloaded = reloadResultShown({ announce, error, reloading, current });
+  const reloaded = reloadResultShown({ pending, source, error, reloading, current });
   useEffect(() => {
-    if (reloaded) reloadNoticeRef.current?.focus();
+    if (reloaded && focusIsFree(document.activeElement)) reloadNoticeRef.current?.focus();
   }, [reloaded]);
   const reloadFrom = (focusWasHere: boolean) => {
-    setAnnounce(focusWasHere);
+    setPending(focusWasHere ? source : null);
     reload();
   };
   // 還沒重新渲染就連續改兩次時，第二次接著第一次的結果

@@ -18,12 +18,14 @@ export function useRemovalNotice() {
     });
     noticeRef.current?.focus();
   };
-  return { noticeRef, notice, removeWithNotice };
+  /** 結果文字不再適用時清掉，例如接著新增了簽名框。 */
+  const clearNotice = () => setNotice('');
+  return { noticeRef, notice, removeWithNotice, clearNotice };
 }
 
 export function ResultNotice({ noticeRef, notice }: { noticeRef: RefObject<HTMLParagraphElement | null>; notice: string }) {
   return (
-    <p ref={noticeRef} tabIndex={-1} data-result-notice="" className="text-sm text-muted-foreground empty:sr-only">
+    <p ref={noticeRef} tabIndex={-1} className="text-sm text-muted-foreground empty:sr-only">
       {notice}
     </p>
   );

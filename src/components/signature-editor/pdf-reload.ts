@@ -17,7 +17,15 @@ export function isReloading(request: ReloadRequest | null, source: string | null
   return !results.some((result) => result.source === source && result.n >= request.n);
 }
 
-/** 該寫「合約已重新讀取」並把焦點移過去：焦點原本在重新讀取上（announce），而且這次讀成功了。 */
-export function reloadResultShown({ announce, error, reloading, current }: { announce: boolean; error: string | null; reloading: boolean; current: boolean }): boolean {
-  return announce && error === null && !reloading && current;
+/**
+ * 該寫「合約已重新讀取」：這次要求是在 pending 這個來源上按的（按的當下焦點在重新讀取上），而且現在的來源還是它、讀成功了。
+ * 來源換掉就不成立，所以結果文字會跟著消失，之後讀完不會再動焦點；按下一次重新讀取會重新判斷。
+ */
+export function reloadResultShown({ pending, source, error, reloading, current }: { pending: string | null; source: string | null; error: string | null; reloading: boolean; current: boolean }): boolean {
+  return pending !== null && pending === source && error === null && !reloading && current;
+}
+
+/** 讀完的當下，焦點是不是沒人要：沒有焦點，或按鈕消失後落回頁面本身。在別的元件上就不搶。 */
+export function focusIsFree(active: { tagName: string } | null): boolean {
+  return active === null || active.tagName === 'BODY';
 }

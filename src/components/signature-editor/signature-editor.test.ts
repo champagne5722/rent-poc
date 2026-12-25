@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PdfPageMap } from '@/lib/pdf-layout';
 import { evaluateRouting, type SeatView } from '@/lib/signature-routing';
 import type { SignatureField } from '@/lib/types';
@@ -25,6 +25,15 @@ vi.mock('@/components/reui/official/ui/button', async (importOriginal) => {
       drawn.buttons.push(props);
       return actual.Button(props);
     },
+  };
+});
+// 刪除後的結果文字由 hook 的 state 決定，靜態輸出看不到；要驗「可編輯與否」的顯示規則時，由測試給定結果文字
+const removal = vi.hoisted(() => ({ forced: null as string | null }));
+vi.mock('./ResultNotice', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ResultNotice')>();
+  return {
+    ...actual,
+    useRemovalNotice: () => (removal.forced === null ? actual.useRemovalNotice() : { noticeRef: { current: null }, notice: removal.forced, removeWithNotice: (_name: string, remove: () => void) => remove(), clearNotice: () => undefined }),
   };
 });
 vi.mock('react-rnd', () => ({
@@ -239,6 +248,16 @@ describe('讀取 PDF', () => {
 });
 
 describe('刪除合約頁面上的簽名框', () => {
+  afterEach(() => {
+    removal.forced = null;
+  });
+
+  it('「已刪除…」只在可以編輯時顯示；改成紙本、還沒選簽署方式或唯讀之後不顯示', () => {
+    removal.forced = '已刪除出租人簽名框';
+    expect(render({ fields: [box()] }).text).toContain('已刪除出租人簽名框');
+    for (const over of [{ method: 'paper' as const }, { method: null }, { readOnly: true }]) expect(render({ ...over, fields: [box()] }).text).not.toContain('已刪除');
+  });
+
   // 焦點落在同一頁的結果文字、讀出「已刪除…」，要真的瀏覽器才量得到，在 e2e（design-system-prototypes.e2e.ts）
   it('刪掉那一個，其他的留著', () => {
     render({ fields: [box(), tenantBox()] });
