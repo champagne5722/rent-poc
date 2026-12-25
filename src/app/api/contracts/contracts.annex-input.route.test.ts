@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { blankConditionAnnex, conditionAnnexFromEquipment } from '@/lib/master-lease-annex';
 import { blankRepairAnnex } from '@/lib/master-lease-annex/repair';
 import { withTx } from '@/lib/pg/database';
@@ -102,5 +102,40 @@ describe('PUT /api/contracts/[id] 不收 paymentTerms 的合約類型（#1336）
     const fields = await stored(id);
     expect(fields).not.toHaveProperty('paymentTerms');
     expect(JSON.stringify(fields)).not.toContain('2345');
+  });
+});
+
+describe('PUT /api/contracts/[id] 不收租賃標的與當事人聯絡資料的合約類型（#1337）', () => {
+  const NEW_FIELDS = {
+    premisesTerms: { scope: 'part', partFloor: '3', encumbrance: 'yes', encumbranceKind: '抵押權' },
+    propertyBuildingNo: '01234-000',
+    partyA: { registeredAddress: '臺北市（示範）大安區測試路 10 號', mailingAddress: '臺北市（示範）大安區測試路 10 號 3 樓', phone: '0912-000-111' },
+  };
+
+  it('包租合約帶 premisesTerms、propertyBuildingNo、partyA 存檔：200，合約欄位沒有這三個鍵', async () => {
+    const id = await createDraft();
+    const res = await put(id, { ...NEW_FIELDS, extra: 'x' });
+    expect(res.status).toBe(200);
+    const fields = await stored(id);
+    for (const key of Object.keys(NEW_FIELDS)) expect(fields, key).not.toHaveProperty(key);
+    expect(fields.extra).toBe('x');
+  });
+
+  it('轉租合約帶同樣的欄位存檔：200，合約欄位沒有這三個鍵', async () => {
+    const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: OWNER_PARTY });
+    const master = await POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId }) }));
+    expect(master.status).toBe(201);
+    const masterBody = (await json(master)).data;
+    const filled = { tenantName: '乙公司', tenantEmail: 'practice-signer@example.com', startDate: '2027-01-01', endDate: '2029-12-31', rent: 30000, deposit: 60000, payDay: 5 };
+    expect((await put(masterBody.id, filled)).status).toBe(200);
+    await activateCase(kit, kit.orgA, masterBody.caseId ?? masterBody.case_id, { startDate: '2027-01-01', endDate: '2029-12-31' });
+    const created = await POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: g.propertyId, case_kind: 'sublease' }) }));
+    expect(created.status).toBe(201);
+    const id = (await json(created)).data.id as string;
+    const res = await put(id, { ...NEW_FIELDS, extra: 'x' });
+    expect(res.status).toBe(200);
+    const fields = await stored(id);
+    for (const key of Object.keys(NEW_FIELDS)) expect(fields, key).not.toHaveProperty(key);
+    expect(fields.extra).toBe('x');
   });
 });
