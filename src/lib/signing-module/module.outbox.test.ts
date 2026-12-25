@@ -193,6 +193,81 @@ describe('送簽：outbox 與路由列', () => {
     expect(row.last_error).toContain('歷程寫入失敗');
   });
 
+  describe('服務商的任務已建立，寫回平台的交易丟出例外（#1589）', () => {
+    /** 每次在組織脈絡開交易時呼叫，n 是第幾次。用來模擬提交的回應沒收到、或查不到結果。 */
+    const moduleOver = (provider: SigningProvider, onTx: (n: number, run: () => Promise<unknown>) => Promise<unknown>) => {
+      let n = 0;
+      return createSigningModule({
+        provider,
+        subscribers: { contract: createContractSubscriber() },
+        files: createLocalFileStore(dataDir),
+        db: { ...dbFor(kit.orgA), inOrg: (ctx, fn) => onTx(++n, () => withTx(ctx, fn)) as ReturnType<typeof fn> },
+      });
+    };
+    const liveWithVoid = (voidTask: SigningProvider['voidTask'], taskRef = 'task-1589') => liveProvider({ createTask: async () => ({ taskRef }), voidTask });
+    beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
+
+    it('平台沒有記下來：撤回剛建立的任務，之後能再送一次', async () => {
+      const subject = await newDraft();
+      const voidTask = vi.fn(async () => {});
+      const signing = moduleWith(liveWithVoid(voidTask));
+      await expect(signing.send(subject, document, signers, { alsoInTx: async () => { throw new Error('快照寫入失敗'); } })).rejects.toThrow('快照寫入失敗');
+      expect(voidTask.mock.calls).toEqual([['task-1589']]);
+      expect(await outboxRows()).toEqual([
+        { action: 'create_sign_task', status: 'failed', attempts: 1, last_error: '快照寫入失敗。服務商任務已撤回', provider_task_ref: 'task-1589' },
+      ]);
+      await signing.send(subject, document, signers);
+      expect(await statusOf(subject.id)).toBe('awaiting_tenant');
+    });
+
+    it('撤回失敗：任務編號與原因留在人工處理清單', async () => {
+      const subject = await newDraft();
+      const signing = moduleWith(liveWithVoid(async () => { throw new Error('點點簽 API 失敗（503）'); }));
+      await expect(signing.send(subject, document, signers, { alsoInTx: async () => { throw new Error('快照寫入失敗'); } })).rejects.toThrow('快照寫入失敗');
+      const dead = await inA((tx) => listDeadOutbox(tx));
+      expect(dead).toEqual([expect.objectContaining({ providerTaskRef: 'task-1589', lastError: '快照寫入失敗。撤回服務商任務失敗，需要人工處理：點點簽 API 失敗（503）' })]);
+    });
+
+    it('其實已經提交，只是提交的回應沒收到：送簽成立，不撤回', async () => {
+      const subject = await newDraft();
+      const voidTask = vi.fn(async () => {});
+      // 第 1 次是檢查並寫 outbox，第 2 次是寫回結果
+      const signing = moduleOver(liveWithVoid(voidTask), async (n, run) => {
+        const result = await run();
+        if (n === 2) throw new Error('連線中斷');
+        return result;
+      });
+      await expect(signing.send(subject, document, signers)).resolves.toMatchObject({ subject });
+      expect(voidTask).not.toHaveBeenCalled();
+      expect(await statusOf(subject.id)).toBe('awaiting_tenant');
+      expect(await outboxRows()).toEqual([expect.objectContaining({ status: 'done', provider_task_ref: 'task-1589' })]);
+    });
+
+    it('查不到有沒有提交：不撤回，把任務編號寫進 log', async () => {
+      const subject = await newDraft();
+      const voidTask = vi.fn(async () => {});
+      const signing = moduleOver(liveWithVoid(voidTask), async (n, run) => {
+        if (n >= 2) throw new Error('連不到資料庫');
+        return run();
+      });
+      await expect(signing.send(subject, document, signers)).rejects.toThrow('連不到資料庫');
+      expect(voidTask).not.toHaveBeenCalled();
+      expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain('無法確認服務商任務（task-1589）');
+    });
+
+    it('任務編號已記在別的合約：那是別人有效的任務，不撤回，留給人工處理', async () => {
+      const voidTask = vi.fn(async () => {});
+      const signing = moduleWith(liveWithVoid(voidTask, 'shared'));
+      const first = await newDraft();
+      await signing.send(first, document, signers);
+      const second = await newDraft();
+      await expect(signing.send(second, document, signers)).rejects.toMatchObject({ status: 409 });
+      expect(voidTask).not.toHaveBeenCalled();
+      expect((await outboxRows())[1]).toMatchObject({ status: 'dead', provider_task_ref: 'shared' });
+      expect(await statusOf(first.id)).toBe('awaiting_tenant');
+    });
+  });
+
   it('alsoInTx 與簽署任務同一個交易：它失敗時簽署任務、路由列、合約狀態都回滾', async () => {
     const subject = await newDraft();
     vi.spyOn(console, 'error').mockImplementation(() => {});

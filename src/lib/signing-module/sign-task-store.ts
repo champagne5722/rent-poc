@@ -174,6 +174,12 @@ export async function findSignTaskRoute(
   return rows[0] ? { orgId: rows[0].org_id, signTaskId: rows[0].sign_task_id } : null;
 }
 
+/** 這個服務商任務編號已經記在某個簽署標的上（任何組織）。路由列沒有組織的 RLS，組織的交易也讀得到。 */
+export async function signTaskRouteExists(tx: OrgTx, provider: SigningProviderId, taskRef: string): Promise<boolean> {
+  const { rows } = await tx.query('SELECT 1 FROM control.sign_task_routes WHERE provider = $1 AND provider_task_ref = $2', [provider, taskRef]);
+  return rows.length > 0;
+}
+
 export function currentSignerOf(task: Pick<SignTaskRecord, 'status' | 'signers'>): CurrentSigner | null {
   if (task.status !== 'in_progress') return null;
   const next = task.signers.find((s) => s.status === 'pending');
