@@ -16,6 +16,7 @@ import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { deskNextStep } from '@/lib/practice-entities/desk-next-step';
 import { formatWaiting, queueTypeLabel, resolutionLabel, stateLabel } from '@/lib/practice-entities/display';
 import { NOTE_MAX, QUERY_SOURCE_MAX } from '@/lib/practice-entities/rules';
+import { competingEmploymentNotice } from '@/lib/practitioners/competing-employments';
 import type { CredentialCheck, CredentialReview } from '@/lib/practitioners/desk';
 import { formatCertificateNumber } from '@/lib/practitioners/rules';
 
@@ -74,7 +75,7 @@ function Inner({ review, nowIso }: { review: CredentialReview; nowIso: string })
   const open = item.status === 'open';
   const itemId = item.id;
   const type = item.type as keyof typeof CHANNEL_OPTIONS;
-  const verifiedElsewhere = competing.some((c) => c.state === 'verified');
+  const competingNotice = competingEmploymentNotice({ itemType: item.type, certificateKind: practitioner?.kind ?? null, competing });
   const step = deskNextStep(item);
 
   async function submit(values: FormValues) {
@@ -112,17 +113,7 @@ function Inner({ review, nowIso }: { review: CredentialReview; nowIso: string })
     <DetailPage
       header={{ title: queueTypeLabel(item.type), tag: <StatusTag kind="reviewItem" value={item.status} />, back: { href: '/desk', label: backTo(NAV_LABEL.desk) } }}
       notices={
-        type === 'employment' && competing.length > 0 ? (
-          <Alert
-            type={verifiedElsewhere && practitioner?.kind === 'rental_housing_manager' ? 'warning' : 'info'}
-            showIcon
-            title={
-              verifiedElsewhere && practitioner?.kind === 'rental_housing_manager'
-                ? '同一證號在別的執業主體已有已驗證的專任任職，不能判定這一筆相符，除非那一筆先結束。'
-                : '同一證號在別的執業主體也有任職。請依 resim 任職查詢判定哪一家相符。'
-            }
-          />
-        ) : undefined
+        competingNotice ? <Alert type={competingNotice.blocksMatch ? 'warning' : 'info'} showIcon title={competingNotice.text} /> : undefined
       }
       nextStep={<NextStep headline={step.headline} owner={step.owner} detail={step.detail} tone={step.tone} />}
       aside={
