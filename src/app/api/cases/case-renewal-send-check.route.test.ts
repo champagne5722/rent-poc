@@ -4,12 +4,14 @@ import { addCaseMember, findOrCreateParty, insertCaseMember, listCaseMembers } f
 import { activateCase } from '@/lib/case-store/entry-test-kit';
 import { addDays, RENEWAL_ASSUMPTIONS } from '@/lib/contracts/renewal-draft';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
+import { listTenantCases, loadTenantCaseDetail } from '@/lib/tenant/service';
 import { withTx } from '@/lib/pg/database';
 import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { GET as getContract, PUT as putContract } from '../contracts/[id]/route';
 import { POST as copyContract } from '../contracts/[id]/copy/route';
 import { POST as voidContract } from '../contracts/[id]/void/route';
+import { POST as mockAdvance } from '../mock/advance/route';
 import { deliverDraft } from '../contracts/review-delivery-test-kit';
 import { POST as postContract } from '../contracts/route';
 import { checkSend, checkThenSend } from '../contracts/send-check-test-kit';
@@ -283,73 +285,88 @@ describe('承租人和上一份相同（renewal_lessee_changed）', () => {
     expect((await recipientOf(copy)).email).toBe('after@example.com');
   });
 
-  it('同一個人在兩邊各更正成不同的 Email（來源 A 改 B、續約 A 改 C）：續約案件自己的更正優先，寄到 C，不寄到已被更正掉的 A', async () => {
+  it('來源 A 改 B 之後，屋主在續約案件把 B 改回 A（來源案件沒有改回）：寄到 A，續約案件之後的更正為準', async () => {
     const source = await activeLease(SOURCE);
     const { caseId, contractId } = await renew(source.caseId);
+    await correct(source.caseId, 'lessee', TENANT.tenantEmail, 'after@example.com');
     await prepare(contractId);
     await sendOk(contractId);
-    await correct(source.caseId, 'lessee', TENANT.tenantEmail, 'after@example.com');
-    await correct(caseId, 'lessee', TENANT.tenantEmail, 'renewal.fixed@example.com');
+    expect((await recipientOf(contractId)).email).toBe('after@example.com');
+    await correct(caseId, 'lessee', 'after@example.com', TENANT.tenantEmail);
     const copy = await voidAndCopy(contractId);
-    expect((await fieldsOf(copy)).tenantEmail).toBe('renewal.fixed@example.com');
+    expect((await fieldsOf(copy)).tenantEmail).toBe(TENANT.tenantEmail);
     await sendOk(copy);
-    expect((await recipientOf(copy)).email).toBe('renewal.fixed@example.com');
+    expect((await recipientOf(copy)).email).toBe(TENANT.tenantEmail);
   });
 
-  it('續約案件把承租人更正成 C 之後，來源案件又把 C 更正成 D：寄到 D，不寄到來源案件已更正掉的 C', async () => {
+  it('續約案件簽署中時，來源案件把 A 改 C、再把 C 改 D：續約案件的成員跟著改，撤回再複製後寄到 D', async () => {
     const source = await activeLease(SOURCE);
-    const { caseId, contractId } = await renew(source.caseId);
+    const { contractId } = await renew(source.caseId);
     await prepare(contractId);
     await sendOk(contractId);
     await correct(source.caseId, 'lessee', TENANT.tenantEmail, 'c@example.com');
-    await correct(caseId, 'lessee', TENANT.tenantEmail, 'c@example.com');
     await correct(source.caseId, 'lessee', 'c@example.com', 'd@example.com');
     const copy = await voidAndCopy(contractId);
     expect((await fieldsOf(copy)).tenantEmail).toBe('d@example.com');
     await sendOk(copy);
+    expect((await recipientOf(copy)).email).toBe('d@example.com');
   });
 
-  it('建立續約時帶入來源案件現在的共同承租人：不必手動加人就能送簽', async () => {
+  it('共同承租人在送簽時才帶入續約案件：草稿時不在續約案件，屋主不用手動加人也能送簽；送簽後是續約案件的成員', async () => {
     const source = await activeLease(SOURCE);
     const coLessee = await addCoLessee(source.caseId, 'co@example.com');
     const { caseId, contractId } = await renew(source.caseId);
-    const members = await inA((tx) => listCaseMembers(tx, caseId));
-    expect(members.filter((m) => m.relation === 'co_lessee' && m.validUntil === null).map((m) => m.partyId)).toEqual([coLessee]);
+    const activeCo = async () => (await inA((tx) => listCaseMembers(tx, caseId))).filter((m) => m.relation === 'co_lessee' && m.validUntil === null).map((m) => m.partyId);
+    expect(await activeCo()).toEqual([]);
     await prepare(contractId);
     const check = await checkSend(contractId, 'online');
     expect(renewalCodesOf(check)).toEqual([]);
     expect(check.sendable, JSON.stringify(check.reasons)).toBe(true);
+    await sendOk(contractId);
+    expect(await activeCo()).toEqual([coLessee]);
   });
 
-  it('只更正共同承租人的 Email：在來源案件或在續約案件更正都不擋', async () => {
+  it('只更正共同承租人的 Email：在來源案件更正（送簽前或送簽後），或在續約案件更正，都不擋', async () => {
+    // 送簽前在來源案件更正：送簽時帶入的是更正後的人
+    const before = await activeLease(SOURCE);
+    await addCoLessee(before.caseId, 'co@example.com');
+    const beforeRenewal = await renew(before.caseId);
+    await correct(before.caseId, 'co_lessee', 'co@example.com', 'co.fixed@example.com');
+    await prepare(beforeRenewal.contractId);
+    expect(renewalCodesOf(await checkSend(beforeRenewal.contractId, 'online'))).toEqual([]);
+    // 送簽後在來源案件或續約案件更正，撤回再複製
     for (const where of ['source', 'renewal'] as const) {
       const source = await activeLease(SOURCE);
       await addCoLessee(source.caseId, 'co@example.com');
       const { caseId, contractId } = await renew(source.caseId);
-      await correct(where === 'source' ? source.caseId : caseId, 'co_lessee', 'co@example.com', 'co.fixed@example.com');
       await prepare(contractId);
-      expect(renewalCodesOf(await checkSend(contractId, 'online')), where).toEqual([]);
+      await sendOk(contractId);
+      await correct(where === 'source' ? source.caseId : caseId, 'co_lessee', 'co@example.com', 'co.fixed@example.com');
+      const copy = await voidAndCopy(contractId);
+      expect(renewalCodesOf(await checkSend(copy, 'online')), where).toEqual([]);
     }
   });
 
-  it('共同承租人人數不同或換了人：擋下', async () => {
-    // 續約建好之後，來源案件才加入共同承租人：人數不同
-    const late = await activeLease(SOURCE);
-    const lateRenewal = await renew(late.caseId);
-    await addCoLessee(late.caseId, 'co@example.com');
-    await prepare(lateRenewal.contractId);
-    expect(renewalCodesOf(await checkSend(lateRenewal.contractId, 'online'))).toEqual(['renewal_lessee_changed']);
-    // 人數相同但換了人：續約案件結束原本那位，加入另一位
+  it('屋主手動加減共同承租人：多加一位、或拿掉帶入的那位換成別人，都擋下', async () => {
+    // 多加一位：來源案件沒有共同承租人
+    const extra = await activeLease(SOURCE);
+    const extraRenewal = await renew(extra.caseId);
+    await addCoLessee(extraRenewal.caseId, 'other.co@example.com');
+    await prepare(extraRenewal.contractId);
+    expect(renewalCodesOf(await checkSend(extraRenewal.contractId, 'online'))).toEqual(['renewal_lessee_changed']);
+    // 人數相同但換了人：送簽後在續約案件結束帶入的那位、加入另一位，撤回再複製
     const source = await activeLease(SOURCE);
     await addCoLessee(source.caseId, 'co@example.com');
     const { caseId, contractId } = await renew(source.caseId);
+    await prepare(contractId);
+    await sendOk(contractId);
     await inA(async (tx) => {
-      const member = (await listCaseMembers(tx, caseId)).find((m) => m.relation === 'co_lessee')!;
+      const member = (await listCaseMembers(tx, caseId)).find((m) => m.relation === 'co_lessee' && m.validUntil === null)!;
       await tx.query(`UPDATE org.case_members SET valid_period = tstzrange(lower(valid_period), now(), '[)') WHERE id = $1`, [member.id]);
     });
     await addCoLessee(caseId, 'other.co@example.com');
-    await prepare(contractId);
-    expect(renewalCodesOf(await checkSend(contractId, 'online'))).toEqual(['renewal_lessee_changed']);
+    const copy = await voidAndCopy(contractId);
+    expect(renewalCodesOf(await checkSend(copy, 'online'))).toEqual(['renewal_lessee_changed']);
   });
 
   it('來源案件的有效承租人不是剛好一位（#1268 之前換過人的舊資料）：擋下 renewal_source_lessee_unclear，訊息說明實際原因', async () => {
@@ -364,6 +381,101 @@ describe('承租人和上一份相同（renewal_lessee_changed）', () => {
     const message = check.reasons.find((r) => r.code === 'renewal_source_lessee_unclear')!.message;
     expect(message).toContain('2 位');
     expect(message).not.toContain('另建新案件');
+  });
+
+  it('來源案件的有效承租人是 0 位：擋下 renewal_source_lessee_unclear', async () => {
+    const source = await activeLease(SOURCE);
+    const { contractId } = await renew(source.caseId);
+    await inA(async (tx) => {
+      await tx.query(`UPDATE org.case_members SET valid_period = tstzrange(lower(valid_period), now(), '[)') WHERE case_id = $1 AND relation = 'lessee'`, [source.caseId]);
+    });
+    await prepare(contractId);
+    const check = await checkSend(contractId, 'online');
+    expect(renewalCodesOf(check)).toEqual(['renewal_source_lessee_unclear']);
+    expect(check.reasons.find((r) => r.code === 'renewal_source_lessee_unclear')!.message).toContain('0 位');
+  });
+});
+
+describe('承租人端：被更正掉的地址讀不到續約案件（來源案件的更正帶到續約案件）', () => {
+  const SOURCE = { startDate: '2098-01-01', endDate: '2099-12-31' };
+  const ctxOf = (id: string, memberId: string) => ({ params: Promise.resolve({ id, memberId }) });
+  async function correct(caseId: string, relation: 'lessee' | 'co_lessee', from: string, to: string): Promise<void> {
+    const member = (await inA((tx) => listCaseMembers(tx, caseId))).find((m) => m.relation === relation && m.validUntil === null && m.email === from);
+    expect(member, `${caseId} 找不到 ${relation} ${from}`).toBeDefined();
+    const res = await patchMember(new NextRequest('http://localhost/x', { method: 'PATCH', body: JSON.stringify({ email: to }) }), ctxOf(caseId, member!.id));
+    expect(res.status, await res.clone().text()).toBe(200);
+  }
+  const partyOf = (email: string) => inA((tx) => findOrCreateParty(tx, email, email));
+  const asTenant = async (email: string) => {
+    const partyId = await partyOf(email);
+    return { kind: 'party' as const, userId: partyId, partyId, requestId: 't' };
+  };
+  /** 這個 Email 的人在承租人端列得到續約案件，也讀得到詳情。 */
+  async function seesRenewal(email: string, renewalCaseId: string): Promise<{ listed: boolean; detail: boolean }> {
+    const rc = await asTenant(email);
+    const listed = (await listTenantCases(rc)).some((c) => c.id === renewalCaseId);
+    const detail = await loadTenantCaseDetail(rc, renewalCaseId).then(
+      () => true,
+      () => false,
+    );
+    return { listed, detail };
+  }
+  async function signingRenewal(): Promise<{ sourceCaseId: string; caseId: string; contractId: string }> {
+    const source = await activeLease(SOURCE);
+    await inA(async (tx) => {
+      await addCaseMember(tx, source.caseId, { partyId: await findOrCreateParty(tx, 'co@example.com', '共同承租人'), relation: 'co_lessee' });
+    });
+    const { caseId, contractId } = await renew(source.caseId);
+    await prepare(contractId);
+    const { res, check } = await checkThenSend(contractId, 'online');
+    expect(check.sendable, JSON.stringify(check.reasons)).toBe(true);
+    expect(res.status).toBe(200);
+    return { sourceCaseId: source.caseId, caseId, contractId };
+  }
+
+  it('建立續約草稿後，共同承租人在承租人端列不到續約案件；送簽後列得到', async () => {
+    const source = await activeLease(SOURCE);
+    await inA(async (tx) => {
+      await addCaseMember(tx, source.caseId, { partyId: await findOrCreateParty(tx, 'co@example.com', '共同承租人'), relation: 'co_lessee' });
+    });
+    const { caseId, contractId } = await renew(source.caseId);
+    expect(await seesRenewal('co@example.com', caseId)).toEqual({ listed: false, detail: false });
+    await prepare(contractId);
+    const { res } = await checkThenSend(contractId, 'online');
+    expect(res.status).toBe(200);
+    expect(await seesRenewal('co@example.com', caseId)).toEqual({ listed: true, detail: true });
+  });
+
+  it('續約簽署中時在來源案件更正承租人（A 改 B）與共同承租人的 Email：舊地址列不到也讀不到續約案件，新地址讀得到', async () => {
+    const { sourceCaseId, caseId } = await signingRenewal();
+    expect(await seesRenewal(TENANT.tenantEmail, caseId)).toEqual({ listed: true, detail: true });
+    await correct(sourceCaseId, 'lessee', TENANT.tenantEmail, 'after@example.com');
+    await correct(sourceCaseId, 'co_lessee', 'co@example.com', 'co.fixed@example.com');
+    expect(await seesRenewal(TENANT.tenantEmail, caseId)).toEqual({ listed: false, detail: false });
+    expect(await seesRenewal('co@example.com', caseId)).toEqual({ listed: false, detail: false });
+    expect(await seesRenewal('after@example.com', caseId)).toEqual({ listed: true, detail: true });
+    expect(await seesRenewal('co.fixed@example.com', caseId)).toEqual({ listed: true, detail: true });
+  });
+
+  it('續約已生效（等起租）時在來源案件更正：舊地址列不到也讀不到續約案件，新地址讀得到', async () => {
+    const { sourceCaseId, caseId, contractId } = await signingRenewal();
+    const advance = (event: string) => mockAdvance(new NextRequest('http://localhost/api/mock/advance', { method: 'POST', body: JSON.stringify({ contract_id: contractId, event }) }));
+    expect((await advance('signed')).status).toBe(200);
+    expect((await advance('completed')).status).toBe(200);
+    expect(((await ownerSql('SELECT state FROM org.cases WHERE id = $1', [caseId]))[0] as { state: string }).state).toBe('active');
+    await correct(sourceCaseId, 'lessee', TENANT.tenantEmail, 'after@example.com');
+    await correct(sourceCaseId, 'co_lessee', 'co@example.com', 'co.fixed@example.com');
+    expect(await seesRenewal(TENANT.tenantEmail, caseId)).toEqual({ listed: false, detail: false });
+    expect(await seesRenewal('co@example.com', caseId)).toEqual({ listed: false, detail: false });
+    expect(await seesRenewal('after@example.com', caseId)).toEqual({ listed: true, detail: true });
+    expect(await seesRenewal('co.fixed@example.com', caseId)).toEqual({ listed: true, detail: true });
+  });
+
+  it('反方向不帶：在續約案件更正，來源案件的成員不變（舊約的成員由屋主在舊約那一件自己更正）', async () => {
+    const { sourceCaseId, caseId } = await signingRenewal();
+    await correct(caseId, 'lessee', TENANT.tenantEmail, 'renewal.fixed@example.com');
+    const sourceLessees = (await inA((tx) => listCaseMembers(tx, sourceCaseId))).filter((m) => m.relation === 'lessee' && m.validUntil === null).map((m) => m.email);
+    expect(sourceLessees).toEqual([TENANT.tenantEmail]);
   });
 });
 

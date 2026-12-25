@@ -104,7 +104,6 @@ export {
 } from './property-entry';
 export { openSubleasesOf } from './open-subleases';
 export {
-  carryCoLessees,
   CASE_NOT_IN_FORCE_CODE,
   linkRenewal,
   lockRenewalSource,

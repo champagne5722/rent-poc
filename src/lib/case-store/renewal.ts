@@ -3,6 +3,7 @@ import type { CaseState } from '../cases';
 import { buildCaseEvent } from '../cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { loadCorrections, samePerson } from './corrections';
 import { listActiveLessees, listActiveTenants } from './current-lessee';
 import { addCaseMember } from './commands';
 import { insertCaseEvent, normalizePartyEmail } from './repository';
@@ -151,56 +152,30 @@ export const renewalSourceLesseeUnclearMessage = (count: number) =>
 
 export type RenewalLesseeCheck = { kind: 'same' } | { kind: 'changed' } | { kind: 'source_unclear'; count: number };
 
-/** 一件案件的更正 Email 紀錄：更正前的當事人 → 更正後的當事人。同一個人更正過兩次時取最後一次。 */
-async function replacementsOf(tx: OrgTx, caseId: string, relation: 'lessee' | 'co_lessee'): Promise<Map<string, string>> {
-  const { rows } = await tx.query<{ from: string; to: string }>(
-    `SELECT payload ->> 'fromPartyId' AS "from", payload ->> 'toPartyId' AS "to" FROM org.case_events
-      WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND type = 'member_replaced' AND payload ->> 'relation' = $2 ORDER BY id`,
-    [caseId, relation],
-  );
-  return new Map(rows.map((r) => [r.from, r.to]));
-}
-
-/**
- * 和來源案件現在的某一位（start）是同一個人的當事人：來源案件裡更正成 start 之前的每一個，加上續約案件從它們更正過去的每一個。
- * 系統靠 Email 認人，更正 Email 會換成新的當事人（replaceTenantMemberEmail），所以只比對當事人編號會把「只更正 Email」當成換人。
- */
-function samePersonAs(start: string, source: Map<string, string>, renewal: Map<string, string>): Set<string> {
-  const set = new Set([start]);
-  // 往回：來源案件裡更正成這些人之前的當事人
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const [from, to] of source) if (set.has(to) && !set.has(from)) changed = Boolean(set.add(from));
-  }
-  // 往後：續約案件從這些人更正過去的當事人
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const [from, to] of renewal) if (set.has(from) && !set.has(to)) changed = Boolean(set.add(to));
-  }
-  return set;
-}
-
 /**
  * 續約契約的承租人和來源案件相同嗎（#1471 留言 8039427749 第 3 條）。tenantEmail 是送簽時的乙方 Email（已照 withCorrectedTenantEmail 帶入兩邊的更正）。
- * - 乙方：必須是來源案件現在那一位承租人，或是他在兩邊更正 Email 前後的任何一個當事人（samePersonAs）。只更正 Email 不算不同。
+ * 「是不是同一人」走兩件案件合起來的更正紀錄（corrections.ts 的 samePerson），和乙方 Email 的帶入共用同一份紀錄與走法。
+ * - 乙方：必須和來源案件現在那一位承租人是同一人。只更正 Email 不算不同。
  *   來源案件的有效承租人不是剛好一位時回 source_unclear，不判斷。
- * - 共同承租人：人數相同，而且續約案件的每一位都對得到來源案件的一位（同樣容許更正 Email），不重複。
- * 系統靠 Email 認人：屋主直接把乙方改成兩邊的更正紀錄都對不到的 Email，分不出是同一人還是換人，一律算不同（主控定案）。
+ * - 共同承租人：續約案件現在的共同承租人，加上送簽時才會帶入的（pendingRenewalCoLessees），必須和來源案件現在的共同承租人一位對一位是同一人。
+ *   屋主在續約案件手動多加一位，或拿掉帶入的那位換成別人，都算不同。
+ * 系統靠 Email 認人：屋主直接把乙方改成兩邊的更正紀錄都連不到的 Email，分不出是同一人還是換人，一律算不同（主控定案）。
  */
 export async function renewalLesseeCheck(tx: OrgTx, input: { caseId: string; sourceCaseId: string; tenantEmail: string }): Promise<RenewalLesseeCheck> {
   const lessees = await listActiveLessees(tx, input.sourceCaseId);
   if (lessees.length !== 1) return { kind: 'source_unclear', count: lessees.length };
   const email = normalizePartyEmail(input.tenantEmail ?? '');
   const party = email === null ? undefined : (await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email])).rows[0]?.id;
-  if (!party || !samePersonAs(lessees[0].partyId, await replacementsOf(tx, input.sourceCaseId, 'lessee'), await replacementsOf(tx, input.caseId, 'lessee')).has(party)) return { kind: 'changed' };
+  const cases = [input.caseId, input.sourceCaseId];
+  if (!party || !samePerson(party, lessees[0].partyId, await loadCorrections(tx, cases, 'lessee'))) return { kind: 'changed' };
 
+  const coCorrections = await loadCorrections(tx, cases, 'co_lessee');
   const sourceCo = await listActiveTenants(tx, input.sourceCaseId, 'co_lessee');
-  const renewalCo = await listActiveTenants(tx, input.caseId, 'co_lessee');
+  const renewalCo = [...(await listActiveTenants(tx, input.caseId, 'co_lessee')).map((m) => m.partyId), ...(await pendingRenewalCoLessees(tx, input.caseId, input.sourceCaseId))];
   if (sourceCo.length !== renewalCo.length) return { kind: 'changed' };
-  const [sourceMap, renewalMap] = [await replacementsOf(tx, input.sourceCaseId, 'co_lessee'), await replacementsOf(tx, input.caseId, 'co_lessee')];
-  const unmatched = sourceCo.map((m) => samePersonAs(m.partyId, sourceMap, renewalMap));
-  for (const member of renewalCo) {
-    const index = unmatched.findIndex((people) => people.has(member.partyId));
+  const unmatched = sourceCo.map((m) => m.partyId);
+  for (const partyId of renewalCo) {
+    const index = unmatched.findIndex((s) => samePerson(partyId, s, coCorrections));
     if (index < 0) return { kind: 'changed' };
     unmatched.splice(index, 1);
   }
@@ -208,11 +183,27 @@ export async function renewalLesseeCheck(tx: OrgTx, input: { caseId: string; sou
 }
 
 /**
- * 建立續約時帶入來源案件現在的共同承租人（#1475，主控定案）：續約限承租人和上一份完全相同，屋主不用再加一次。
- * 走加入成員的正式寫入（addCaseMember），寫案件事件與稽核。承租人本人送簽時才由契約的乙方決定（settleContractLessee），這裡不加。
+ * 送簽時才帶入續約案件的共同承租人：來源案件現在的共同承租人裡，續約案件從來沒有過同一人的成員列（有效或已結束都算）的那些。
+ * 屋主在續約案件拿掉帶入的那一位之後，下次送簽不會再帶回來，「承租人相同」的檢查會擋下。回當事人編號。
  */
-export async function carryCoLessees(tx: OrgTx, input: { caseId: string; sourceCaseId: string; actorPartyId: string; now: Date }): Promise<void> {
-  for (const member of await listActiveTenants(tx, input.sourceCaseId, 'co_lessee')) {
-    await addCaseMember(tx, input.caseId, { partyId: member.partyId, relation: 'co_lessee' }, { now: input.now, actor: { partyId: input.actorPartyId } });
+export async function pendingRenewalCoLessees(tx: OrgTx, caseId: string, sourceCaseId: string): Promise<string[]> {
+  const { rows } = await tx.query<{ party_id: string }>(
+    `SELECT DISTINCT party_id FROM org.case_members WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND relation = 'co_lessee'`,
+    [caseId],
+  );
+  const corrections = await loadCorrections(tx, [caseId, sourceCaseId], 'co_lessee');
+  return (await listActiveTenants(tx, sourceCaseId, 'co_lessee')).map((m) => m.partyId).filter((s) => !rows.some((r) => samePerson(r.party_id, s, corrections)));
+}
+
+/**
+ * 續約契約送簽時，把 pendingRenewalCoLessees 帶入續約案件（#1475，主控定案）：承租人本人也是送簽時才成為續約案件的成員（settleContractLessee），
+ * 共同承租人照同一條規則，草稿階段承租人端看不到續約案件。屋主不用手動加人。不是續約案件時什麼都不做。
+ * 走加入成員的正式寫入（addCaseMember），寫案件事件與稽核。呼叫端是送簽（contract-subscription.ts），已鎖住案件。
+ */
+export async function carryRenewalCoLessees(tx: OrgTx, caseId: string, now: Date): Promise<void> {
+  const source = await renewalSourceOf(tx, caseId);
+  if (!source) return;
+  for (const partyId of await pendingRenewalCoLessees(tx, caseId, source.sourceCaseId)) {
+    await addCaseMember(tx, caseId, { partyId, relation: 'co_lessee' }, { now });
   }
 }
