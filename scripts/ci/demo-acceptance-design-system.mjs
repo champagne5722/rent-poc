@@ -38,7 +38,7 @@ const BASE = '/settings/design-system';
  * standalone：沒有後台外框的整頁（簽署人用手機看的頁，#1537），沒有頁首與側欄，不量頁首與標題的尺寸；改量它有的東西（standaloneProblems）。 */
 /** @type {readonly PageSpec[]} */
 export const PAGES = [
-  { key: 'overview', label: '總覽', path: BASE },
+  { key: 'overview', label: '總覽', path: BASE, official: true },
   { key: 'tokens', label: '設計變數', path: `${BASE}/tokens` },
   { key: 'components-button', label: '元件頁（按鈕）', path: `${BASE}/components/button` },
   { key: 'components-input', label: '元件頁（輸入框）', path: `${BASE}/components/input` },
@@ -81,15 +81,18 @@ export function pageProblems({ path, status, finalPath, hasTheme, hasHeading, bo
   return problems;
 }
 
+/** 有頁首尺寸切換的頁：設計變數（舊版的展示頁）。總覽是官方外框，沒有切換（#1633）。 */
+export const SWITCH_PATH = `${BASE}/tokens`;
+
 /**
- * 不帶任何參數開總覽（切換前的狀態）。被導向登入頁或回應失敗時丟出說明。
+ * 不帶任何參數開有尺寸切換的頁（切換前的狀態）。被導向登入頁或回應失敗時丟出說明。
  * @param {Page} page
  * @returns {Promise<void>}
  */
-export async function openOverview(page) {
-  const response = await page.goto(PAGES[0].path);
-  if (!response || !response.ok()) throw new Error(`${PAGES[0].path} 回應 ${response?.status() ?? '無'}`);
-  if (new URL(page.url()).pathname.startsWith('/login')) throw new Error(`${PAGES[0].path} 被導向登入頁`);
+export async function openSwitchPage(page) {
+  const response = await page.goto(SWITCH_PATH);
+  if (!response || !response.ok()) throw new Error(`${SWITCH_PATH} 回應 ${response?.status() ?? '無'}`);
+  if (new URL(page.url()).pathname.startsWith('/login')) throw new Error(`${SWITCH_PATH} 被導向登入頁`);
   await page.locator(HEADING_SELECTOR).first().waitFor({ timeout: 20_000 });
 }
 
@@ -127,14 +130,14 @@ export async function switchTheme(page, theme) {
 
 /**
  * 逐頁開完之後切回 Linear 尺寸。官方外框的頁（PAGES 的 official）沒有頁首的尺寸切換，清單最後一頁就是官方外框的頁，
- * 所以先回總覽（有切換導覽的頁；cookie 仍是 reui，總覽帶 ReUI 主題）再按。部署 run 51440125495 在官方外框的頁上找不到連結而逾時。
+ * 所以先開設計變數（有切換導覽的頁；cookie 仍是 reui，帶 ReUI 主題）再按。部署 run 51440125495 在官方外框的頁上找不到連結而逾時。
  * @param {Page} page
  * @returns {Promise<void>}
  */
 export async function switchBackToLinear(page) {
-  await openOverview(page);
-  // 先確認回到總覽時還是 ReUI 主題，切換才有意義；沒有時代表前面的步驟沒有切成功，不按（#1364）
-  if ((await page.locator(THEME_SELECTOR).count()) === 0) throw new Error(`回到總覽後沒有 ReUI 主題（找不到 ${THEME_SELECTOR}），無法確認切回「${UI.linear}」`);
+  await openSwitchPage(page);
+  // 先確認回到設計變數時還是 ReUI 主題，切換才有意義；沒有時代表前面的步驟沒有切成功，不按（#1364）
+  if ((await page.locator(THEME_SELECTOR).count()) === 0) throw new Error(`回到設計變數後沒有 ReUI 主題（找不到 ${THEME_SELECTOR}），無法確認切回「${UI.linear}」`);
   await switchTheme(page, 'linear');
 }
 

@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 //   - 找頁面名稱的選擇器抓到被藏起來的麵包屑（執行 50766463035，docs/agents/error-log.md 2026-12-21）
 //   - 最後一步「切回 Linear 尺寸」在沒有切換連結的官方外框頁找不到連結（執行 51437698252，error-log 2026-12-24）
 //   - 登錄物件頁的內文量到工作區容器的 16px（執行 51522092073，#1354）
-// 這支測試和部署後驗收（scripts/ci/demo-acceptance.mjs 的設計系統段）照同一個順序做：登入、開總覽、切到「ReUI 預設」、
+// 這支測試和部署後驗收（scripts/ci/demo-acceptance.mjs 的設計系統段）照同一個順序做：登入、開設計變數、切到「ReUI 預設」、
 // 清單 PAGES 的每一頁（官方外框的頁用 loadOfficialExpected()，其餘的頁用 loadExpected()）、最後一步「切回 Linear 尺寸」。
 // 清單、量測、預期值與每一步的操作都匯入正式那一份，不另抄，也不篩掉任何一頁。只有登入不同：本機用 e2e 的營運者帳號。
 // 這支測試由 CI 的 usability 工作跑（design-system-*.e2e.ts）；開發機不跑（#1006）。
@@ -28,12 +28,12 @@ let page: Page;
 
 test.beforeAll(async ({ browser }) => {
   acceptance = await loadAcceptance();
-  const { openOverview, switchTheme } = acceptance;
+  const { openSwitchPage, switchTheme } = acceptance;
   context = await newUserContext(browser);
   page = await context.newPage();
   await signIn(page, OPERATOR_EMAIL);
-  // 和部署後驗收相同：先開總覽、切到 ReUI 預設（切換記在 cookie），之後逐頁開時網址不帶參數
-  await openOverview(page);
+  // 和部署後驗收相同：先開設計變數、切到 ReUI 預設（切換記在 cookie），之後逐頁開時網址不帶參數
+  await openSwitchPage(page);
   await switchTheme(page, 'reui');
 });
 
@@ -54,7 +54,7 @@ test('驗收清單的每一頁量測都沒有問題，最後一步「切回 Line
   for (const spec of PAGES) {
     await visitPage(page, spec, { expected: spec.official || spec.standalone ? officialExpected : expected }).catch((error: Error) => void failures.push(`${spec.label}：${error.message}`));
   }
-  // 最後一步：官方外框的頁沒有尺寸切換，要回總覽再按。部署後驗收在這一步失敗過（error-log 2026-12-24）
+  // 最後一步：官方外框的頁沒有尺寸切換，要回設計變數再按。部署後驗收在這一步失敗過（error-log 2026-12-24）
   await switchBackToLinear(page).catch((error: Error) => void failures.push(`切回「Linear 尺寸」：${error.message}`));
   expect(failures, '驗收腳本的設計系統項目有不符的步驟').toEqual([]);
 });

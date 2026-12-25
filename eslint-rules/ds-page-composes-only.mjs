@@ -3,12 +3,13 @@
 //   2. style 屬性。
 //   3. 原生元素（小寫開頭的 JSX 標籤，例如 div、h1、button）：頁面的結構由版型提供。
 //   4. 匯入白名單以外的東西：antd、圖示庫、樣式檔、基礎元件（@/components/reui/ui 等），或沒列在 allowImports 的元件。
-//      白名單：@/lib/、next、next/navigation、react、版型（@/components/reui/templates/）、組合元件（@/components/reui/patterns/），
+//      白名單：@/lib/、next、next/navigation、react、版型（@/components/reui/templates/）、組合元件（@/components/reui/patterns/）、
+//      官方外框的側欄資料（use-official-sidebar：只回傳資料，不畫東西，官方外觀的頁都要傳給版型，見 docs/agents/ui.md，#1633），
 //      加上選項 allowImports 列出的路徑（頁面檔列它的主元件）。
 // 修正方式都一樣：把這段畫面做進版型或組合元件，頁面只傳資料。
 
 const ALLOWED_PREFIXES = ['@/lib/', '@/components/reui/templates/', '@/components/reui/patterns/'];
-const ALLOWED_EXACT = ['next', 'next/navigation', 'react'];
+const ALLOWED_EXACT = ['next', 'next/navigation', 'react', '@/components/shell/use-official-sidebar'];
 
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {

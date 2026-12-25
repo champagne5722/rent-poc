@@ -13,7 +13,7 @@ import { mapCoverageFlow } from './demo-acceptance-map.mjs';
 import { photosFlow } from './demo-acceptance-photos.mjs';
 import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-mandate.mjs';
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
-import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
+import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openSwitchPage, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 import { collectDetailLinks as collectDetailLinksIn } from './demo-acceptance-links.mjs';
 import { homeContentFlow, landingCheckName, landingOutcome, loadLandingPaths, settledPath } from './demo-acceptance-landing.mjs';
 import { acceptanceOutcome, authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, failureReason, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow, unverifiedItems } from './demo-acceptance-core.mjs';
@@ -208,7 +208,7 @@ await check('下載已簽 PDF', async () => {
   throw new Error(tried.length > 0 ? `已簽 PDF 的下載回應 ${tried.join('、')}，內容不是 PDF` : '三個帳號的案件裡都找不到已簽 PDF 的下載連結');
 }, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
 
-// #1132：設計系統展示站。平台營運者 admin@example.com 登入後只看展示站：不帶參數開總覽，按頁首的「ReUI 預設」，逐頁開 16 頁，最後切回「Linear 尺寸」。
+// #1132：設計系統展示站。平台營運者 admin@example.com 登入後只看展示站：不帶參數開設計變數，按頁首的「ReUI 預設」，逐頁開 16 頁，最後切回「Linear 尺寸」。
 // 除了切換尺寸不按任何會寫入的動作（品牌色不儲存）。不存截圖、不上傳成品；每頁量到的值（頁首高、標題、內文、按鈕高、文字色）和 theme-reui.css 比對，寫進摘要那一列。
 // 排在點點簽等長時間項目之前。
 const DS_EXPECTED = loadExpected();
@@ -222,7 +222,7 @@ await landingCheck('operator', [DS_LOGIN], async () => {
 });
 await check(DS_SWITCH, async () => {
   const { page } = sessions.operator;
-  await openOverview(page);
+  await openSwitchPage(page);
   await switchTheme(page, 'reui');
 }, [DS_LOGIN]);
 for (const spec of DESIGN_SYSTEM_PAGES) {

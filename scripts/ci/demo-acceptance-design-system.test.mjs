@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { COOKIE_NAME, FORBIDDEN_TEXTS, HEADING_SELECTOR, OPERATOR_EMAIL, PAGES, STANDALONE_HEADING, UI, expectedFromCss, loadExpected,
-  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openOverview, pageProblems, readThemeTokens, switchBackToLinear, switchLinkInteractive, switchTheme, standaloneProblems, visitPage } from './demo-acceptance-design-system.mjs';
+  loadOfficialExpected, measureDetail, measureInBrowser, sameColor, measureProblems, openSwitchPage, pageProblems, readThemeTokens, switchBackToLinear, switchLinkInteractive, switchTheme, standaloneProblems, visitPage } from './demo-acceptance-design-system.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const GOOD = { path: '/settings/design-system', status: 200, finalPath: '/settings/design-system', hasTheme: true, hasHeading: true, bodyText: '設計系統 總覽' };
@@ -83,12 +83,12 @@ test('switchTheme：只點尺寸切換的連結，不點其他東西', async () 
   assert.deepEqual(toLinear.log.filter((l) => l.startsWith('click:')), [`click:${UI.switchNav}>${UI.linear}`]);
 });
 
-test('openOverview：不帶參數開總覽；被導向登入頁時失敗', async () => {
+test('openSwitchPage：不帶參數開設計變數；被導向登入頁時失敗', async () => {
   const page = fakePage();
-  await openOverview(page);
-  assert.deepEqual(page.log, ['goto:/settings/design-system']);
-  await assert.rejects(openOverview(fakePage({ redirectTo: '/login' })), /導向登入/);
-  await assert.rejects(openOverview(fakePage({ status: 500 })), /回應 500/);
+  await openSwitchPage(page);
+  assert.deepEqual(page.log, ['goto:/settings/design-system/tokens']);
+  await assert.rejects(openSwitchPage(fakePage({ redirectTo: '/login' })), /導向登入/);
+  await assert.rejects(openSwitchPage(fakePage({ status: 500 })), /回應 500/);
 });
 
 test('switchTheme 反例：切到 ReUI 後沒有 ReUI 主題時失敗；切回 Linear 後還有 ReUI 主題時失敗', async () => {
@@ -157,10 +157,10 @@ test('預期值跟著 theme-reui.css 走：CSS 的值改了，預期值也改（
   assert.equal(changed.color, '#000000');
 });
 
-test('官方外框的 8 頁（#1222、#1353、#1354、#1536）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
+test('官方外框的 9 頁（#1222、#1353、#1354、#1536、#1633）：預期值取自 theme-official.css，頁首 64、標題 24／600、內文 14、按鈕 32、文字色是官方的中性色', () => {
   const official = { headerHeight: 64, titleSize: 24, titleWeight: 600, bodySize: 14, buttonHeight: 32, color: 'oklch(0.145 0 0)' };
   assert.deepEqual(loadOfficialExpected(), official);
-  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-case-owner-view', 'prototypes-property-new', 'prototypes-case-new', 'prototypes-signature-editor']);
+  assert.deepEqual(PAGES.filter((p) => p.official).map((p) => p.key), ['overview', 'compositions-shell', 'compositions-list', 'prototypes-cases', 'prototypes-case-detail', 'prototypes-case-owner-view', 'prototypes-property-new', 'prototypes-case-new', 'prototypes-signature-editor']);
   const good = { headerHeight: 64, title: { inHeader: false, size: 24, weight: 600 }, bodySize: 14, bodyColor: 'oklch(0.145 0 0)', buttons: [32] };
   assert.deepEqual(measureProblems(good, official), []);
   // 部署後的瀏覽器把同一個顏色回報成 lab()（ci-deploy run 51290939400）
@@ -366,12 +366,12 @@ test('切回 Linear 尺寸：逐頁開完之後（最後一頁是官方外框的
   assert.equal(await page.locator('[data-theme="reui"]').count(), 0);
 });
 
-test('切回 Linear 尺寸：回到總覽後先確認有 ReUI 主題才按；沒有時失敗，不按（#1364）', async () => {
+test('切回 Linear 尺寸：回到設計變數後先確認有 ReUI 主題才按；沒有時失敗，不按（#1364）', async () => {
   const page = navAwarePage('linear');
   let clicked = false;
   const getByRole = page.getByRole;
   page.getByRole = (...args) => ({ getByRole: (...inner) => ({ click: async () => { clicked = true; return getByRole(...args).getByRole(...inner).click(); } }) });
-  await assert.rejects(switchBackToLinear(page), /回到總覽後沒有 ReUI 主題/);
+  await assert.rejects(switchBackToLinear(page), /回到設計變數後沒有 ReUI 主題/);
   assert.equal(clicked, false);
 });
 
@@ -449,13 +449,13 @@ test('合併前的量測（#1387）：型別取自驗收腳本本身，不手寫
 test('合併前的量測（#1387）：E2E 用到的名稱都是驗收腳本實際匯出的（匯出改名時這個測試也失敗）', async () => {
   const exported = await import('./demo-acceptance-design-system.mjs');
   const names = namesTakenFromAcceptance();
-  assert.ok(names.length >= 6, `E2E 檔應從驗收腳本取出清單、兩份預期值、開總覽、切換與逐頁量測，目前只有 ${names.join('、')}`);
+  assert.ok(names.length >= 6, `E2E 檔應從驗收腳本取出清單、兩份預期值、開設計變數、切換與逐頁量測，目前只有 ${names.join('、')}`);
   for (const name of names) assert.ok(name in exported, `E2E 檔用到的「${name}」不在驗收腳本的匯出裡`);
 });
 
 test('合併前的量測（#1387）：涵蓋清單的每一頁，各用它的預期值，並跑最後一步「切回 Linear 尺寸」', () => {
   const names = namesTakenFromAcceptance();
-  for (const name of ['PAGES', 'loadExpected', 'loadOfficialExpected', 'visitPage', 'switchBackToLinear', 'openOverview', 'switchTheme']) assert.ok(names.includes(name), `E2E 檔沒有取用 ${name}`);
+  for (const name of ['PAGES', 'loadExpected', 'loadOfficialExpected', 'visitPage', 'switchBackToLinear', 'openSwitchPage', 'switchTheme']) assert.ok(names.includes(name), `E2E 檔沒有取用 ${name}`);
   assert.doesNotMatch(E2E_MEASURE, /PAGES\.filter\(/, '清單不得篩掉任何一頁');
   assert.match(E2E_MEASURE, /spec\.official \|\| spec\.standalone\s*\?\s*officialExpected\s*:\s*expected/, '官方外框的頁與其餘的頁，各用自己的預期值（和 demo-acceptance.mjs 相同）');
   assert.match(E2E_MEASURE, /await switchBackToLinear\(/, '同一個測試要跑完最後一步');

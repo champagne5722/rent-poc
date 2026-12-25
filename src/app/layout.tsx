@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { cookies, headers } from 'next/headers';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import AppConfigProvider from '@/components/AppConfigProvider';
@@ -7,7 +7,6 @@ import AppShell from '@/components/AppShell';
 import { PATH_HEADER } from '@/lib/auth/config';
 import { isSessionExemptPath } from '@/lib/auth/session-gate';
 import { requestContext } from '@/lib/current-request-context';
-import { DS_THEME_COOKIE } from '@/lib/design-system/ds-theme';
 import { loadBrandOverrideCss } from '@/lib/design-system/load';
 import { designCssText } from '@/lib/design-theme';
 import { loadDesignTheme } from '@/lib/design-theme-loader';
@@ -47,8 +46,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const design = loadDesignTheme();
   // 平台營運者在「設定 › 設計系統」存的品牌色（#1132）。沒有覆寫或讀不到時是空字串，不輸出任何東西
   const brandCss = await loadBrandOverrideCss();
-  // 設計系統展示站的尺寸主題（#1222）：後台外框靠它判斷應用組合的 ReUI 版要不要讓出位置（src/lib/design-system/official-shell.ts）
-  const dsThemeCookie = (await cookies()).get(DS_THEME_COOKIE)?.value;
   return (
     <html lang="zh-Hant-TW">
       <head>
@@ -60,7 +57,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body>
         <AntdRegistry>
           <AppConfigProvider design={design}>
-            <AppShell dsThemeCookie={dsThemeCookie}>{children}</AppShell>
+            <AppShell>{children}</AppShell>
           </AppConfigProvider>
         </AntdRegistry>
       </body>

@@ -811,60 +811,6 @@ function cardHeaderAlignProblems(page: Page): Promise<string[]> {
   }, TOLERANCE);
 }
 
-/**
- * 總覽的元件卡片的留白：預覽區到標題必須 16px；說明到卡片底至少 16px（容許 1px）。
- * 同一排的卡片等高，說明較短的卡片底部本來就會多留白，所以另外要求同一排至少有一張剛好 16px（說明最長的那張）。
- * 只量卡片自己的標題列與預覽區，不量預覽區裡面的範例（範例裡也有卡片與標題）。
- */
-function galleryCardSpacingProblems(page: Page): Promise<string[]> {
-  return page.evaluate(
-    ([want, tolerance]) => {
-      const out: string[] = [];
-      const rows = new Map<number, { title: string; below: number }[]>();
-      for (const card of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"]'))) {
-        const preview = card.querySelector<HTMLElement>(':scope > [data-slot="specimen"]');
-        const title = card.querySelector<HTMLElement>(':scope > [data-slot="card-header"] [data-slot="card-title"]');
-        const description = card.querySelector<HTMLElement>(':scope > [data-slot="card-header"] [data-slot="card-description"]');
-        if (!preview || !title || !description || card.getBoundingClientRect().width <= 1) continue;
-        const name = (title.textContent ?? '').trim().slice(0, 8);
-        const above = title.getBoundingClientRect().top - preview.getBoundingClientRect().bottom;
-        const below = card.getBoundingClientRect().bottom - description.getBoundingClientRect().bottom;
-        if (Math.abs(above - want) > tolerance) out.push(`預覽區到標題 ${above}px，應為 ${want}px：「${name}」`);
-        if (below < want - tolerance) out.push(`說明到卡片底 ${below}px，至少 ${want}px：「${name}」`);
-        const key = Math.round(card.getBoundingClientRect().top);
-        rows.set(key, [...(rows.get(key) ?? []), { title: name, below }]);
-      }
-      for (const cards of rows.values()) {
-        if (!cards.some((c) => Math.abs(c.below - want) <= tolerance)) out.push(`同一排沒有一張的說明到卡片底剛好 ${want}px（最小 ${Math.min(...cards.map((c) => c.below))}px）：「${cards.map((c) => c.title).join('、')}」`);
-      }
-      return out;
-    },
-    [16, TOLERANCE] as const,
-  );
-}
-
-/** 總覽卡片的預覽（縮小的範例）沒有被外框裁掉：範例縮放後的範圍不超出外框。外框沒有大小（還沒縮放，或縮放失敗）也算違規，不略過。 */
-function previewClipProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    for (const preview of Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"] [data-slot="specimen"]'))) {
-      const frame = preview.querySelector<HTMLElement>(':scope > div');
-      const inner = frame?.firstElementChild as HTMLElement | null | undefined;
-      if (!frame || !inner) continue;
-      const f = frame.getBoundingClientRect();
-      if (f.width <= 1 || f.height <= 1) {
-        out.push(`預覽的外框沒有大小 ${f.width}x${f.height}px，範例看不到：「${(preview.closest('[data-slot="gallery-card"]')?.querySelector('[data-slot="card-title"]')?.textContent ?? '').trim().slice(0, 8)}」`);
-        continue;
-      }
-      const i = inner.getBoundingClientRect();
-      const over = Math.max(i.bottom - f.bottom, i.right - f.right);
-      // 外框的寬高是縮放後的大小進位到整數，所以正常時內層不會超出；容許 0.05px 只吸收浮點誤差，半個像素的邊線被裁掉就要抓到
-      if (over > 0.05) out.push(`預覽超出外框 ${over.toFixed(2)}px，邊線被裁掉：「${(preview.closest('[data-slot="gallery-card"]')?.querySelector('[data-slot="card-title"]')?.textContent ?? '').trim().slice(0, 8)}」`);
-    }
-    return out;
-  });
-}
-
 /** 代號頁字級表：每一列寫的「字級／行高／字重」都與樣本實際渲染的值一致。 */
 function typeRowProblems(page: Page): Promise<string[]> {
   return page.evaluate((tolerance) => {
@@ -946,8 +892,6 @@ async function commonProblems(page: Page, frame: Frame = REUI_FRAME): Promise<Re
     示範方塊的內縮: await demoInsetProblems(page),
     區塊之間的間距: await sectionGapProblems(page),
     卡片標題與按鈕的對齊: await cardHeaderAlignProblems(page),
-    總覽卡片的留白: await galleryCardSpacingProblems(page),
-    預覽被裁掉: await previewClipProblems(page),
     控制項尺寸: await controlProblems(page, frame),
     內部文字: await internalTextProblems(page),
     溢出: await overflowProblems(page),
@@ -1017,17 +961,12 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-/** 總覽載入完成：標題出現，而且縮放預覽已經算出大小。外框的寬高由瀏覽器端量完才寫上（FitToBox），伺服器先送來的畫面裡是 0，太早量會量不到。 */
-async function overviewReady(): Promise<void> {
-  await operator.getByRole('heading', { level: 2, name: '四層架構' }).waitFor();
-  await operator.waitForFunction(() => {
-    const frames = Array.from(document.querySelectorAll('[data-slot="gallery-card"] [data-slot="specimen"] > div'));
-    return frames.length > 0 && frames.every((el) => el.getBoundingClientRect().width > 1);
-  });
-}
-
-test('總覽（ReUI 版）：量測與截圖', async () => {
-  const found = await checkPage(operator, `${BASE}?${THEME}`, overviewReady, 'overview');
+// 總覽只列現行官方外觀的示範與原型，本身也是官方外觀的列表（#1633）
+test('總覽：官方外觀的列表，量測與截圖', async () => {
+  const found = await checkPage(operator, BASE, () => operator.locator(TABLE_ROW).first().waitFor(), 'overview', async (f) => {
+    await gather(f, '資料表', () => atWidths(operator, () => dataTableProblems(operator, OFFICIAL.table)));
+    await gather(f, '手機寬度', () => atWidths(operator, () => narrowEdgeProblems(operator), [390]));
+  }, OFFICIAL_LIST);
   expect(found).toEqual({});
 });
 
@@ -1440,7 +1379,7 @@ test('應用組合「資料列表」：勾選多筆、全選、批次操作與�
 // ---- 自我檢查：故意寫錯時，每個量測都抓得到。獨立的測試，用 expect.soft：一項沒抓到不擋住其他項，測試仍然失敗 ----
 
 const openTokens = (): Promise<void> => open(operator, `${BASE}/tokens?${THEME}`, () => operator.getByRole('heading', { level: 2, name: '層次' }).waitFor());
-const openOverview = (): Promise<void> => open(operator, `${BASE}?${THEME}`, overviewReady);
+const openSingle = (): Promise<void> => open(operator, `${BASE}/templates/single?${THEME}`, () => operator.locator('[data-template="single"] h2').first().waitFor());
 const setStyle = (selector: string, css: string, index = 0) =>
   operator.evaluate(([sel, text, i]) => (document.querySelectorAll<HTMLElement>(sel as string)[i as number].style.cssText += text as string), [selector, css, index] as const);
 const clearStyle = (selector: string, index = 0) => operator.evaluate(([sel, i]) => document.querySelectorAll<HTMLElement>(sel as string)[i as number].removeAttribute('style'), [selector, index] as const);
@@ -1575,24 +1514,6 @@ test.describe('自我檢查', () => {
     expect.soft((await cardHeaderAlignProblems(operator)).length, '標題與按鈕沒有垂直置中沒被抓到').toBeGreaterThan(0);
     await setStyle('[data-density] table', 'border-collapse:separate;border-spacing:2px');
     expect.soft((await tableAlignProblems(operator)).some((p) => p.includes('合併邊框')), '表格沒有合併邊框沒被抓到').toBe(true);
-  });
-
-  test('總覽卡片的留白與預覽不被裁掉', async () => {
-    await openOverview();
-    expect.soft(await galleryCardSpacingProblems(operator), '正常的卡片留白不該有違規').toEqual([]);
-    expect.soft(await previewClipProblems(operator), '正常的預覽不該有違規').toEqual([]);
-    await setStyle('[data-slot="gallery-card"] > [data-slot="card-header"]', 'padding-top:40px');
-    expect.soft((await galleryCardSpacingProblems(operator)).length, '卡片上下留白不一致沒被抓到').toBeGreaterThan(0);
-    const clipped = await operator.evaluate(() => {
-      const frame = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="gallery-card"] [data-slot="specimen"] > div')).find((el) => el.getBoundingClientRect().width > 1);
-      // 只改高度（外框的寬度是縮放時寫上去的，一起拿掉外框寬度會是 0，量測就略過它）
-      frame?.style.setProperty('height', '2px');
-      return Boolean(frame);
-    });
-    expect.soft(clipped, '總覽找不到縮放預覽的外框（自我檢查的前提）').toBe(true);
-    expect.soft((await previewClipProblems(operator)).some((p) => p.includes('超出外框')), '預覽被外框裁掉沒被抓到').toBe(true);
-    await setStyle('[data-slot="gallery-card"] [data-slot="specimen"] > div', 'width:0;height:0');
-    expect.soft((await previewClipProblems(operator)).some((p) => p.includes('沒有大小')), '預覽沒有大小沒被抓到').toBe(true);
   });
 
   test('頁首的垂直中線', async () => {
@@ -1770,8 +1691,8 @@ test.describe('自我檢查', () => {
   });
 
   test('標題三級：頁面標題大於區塊標題、區塊標題同級並大於內文', async () => {
-    await openOverview();
-    expect.soft(await headingProblems(operator), '正常的總覽頁不該有違規').toEqual([]);
+    await openSingle();
+    expect.soft(await headingProblems(operator), '正常的單欄頁不該有違規').toEqual([]);
     const found = async (needle: string) => (await headingProblems(operator)).some((p) => p.includes(needle));
 
     await setStyle('h2', 'font-size:18px', 1);

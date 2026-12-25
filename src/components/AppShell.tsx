@@ -24,17 +24,16 @@ import styles from './AppShell.module.css';
 
 // 殼層依路徑分派（MIL-94，MIL-121）：/owner 底下交給 src/app/owner/layout.tsx 掛 OwnerShell，
 // /tenant 底下交給 src/app/tenant/layout.tsx 掛 TenantShell，因為這兩種身分要在 server 端讀；其他路徑用後台殼層。
-// dsThemeCookie：設計系統展示站的尺寸主題 cookie（根 layout 在伺服器端讀，傳進來）。只用來判斷要不要讓出外框。
-export default function AppShell({ children, dsThemeCookie }: { children: React.ReactNode; dsThemeCookie?: string }) {
+export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   // 登入頁與 demo 驗證碼頁還沒有登入身分，不套任何殼層（MIL-103）
   if (isAuthScreen(pathname)) return children;
   // 屋主端與承租人端的殼層由各自的 layout 掛（src/app/owner/layout.tsx、src/app/tenant/layout.tsx）
   if (shellFor(pathname) !== 'admin') return children;
-  // 設計系統應用組合的 ReUI 版自己就是整頁的官方外框（shadcn/ui 的 sidebar-07，#1222），後台外框讓出位置。其他頁面不受影響
+  // 設計系統的總覽、應用組合與原型自己就是整頁的官方外框（shadcn/ui 的 sidebar-07，#1222），後台外框讓出位置。其他頁面不受影響
   // 但保留 message 與 notification 的容器：頁面裡呼叫 App.useApp() 的提示才顯示得出來
-  if (usesOfficialShell(pathname, themeParam(searchParams), dsThemeCookie)) return <MessageHost>{children}</MessageHost>;
+  if (usesOfficialShell(pathname, themeParam(searchParams))) return <MessageHost>{children}</MessageHost>;
   return <AdminShell pathname={pathname}>{children}</AdminShell>;
 }
 
@@ -50,7 +49,7 @@ function MessageHost({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** 網址的主題參數：沒有是 undefined，重複時是陣列（resolveDsTheme 當成 linear）。 */
+/** 網址的主題參數：沒有是 undefined，重複時是陣列。 */
 function themeParam(params: URLSearchParams | null): string | string[] | undefined {
   const all = params?.getAll(DS_THEME_PARAM) ?? [];
   return all.length === 0 ? undefined : all.length === 1 ? all[0] : all;
