@@ -40,6 +40,7 @@ import type { OrgTx } from '@/lib/pg/with-tx';
 import { contractPreviewPageCount } from '@/lib/contracts/preview-pdf';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
+import { tenantRepairAnnexInputError } from '@/lib/lease-notice/repair-annex';
 import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
 import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
@@ -159,6 +160,9 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   if (conditionAnnexError) return jsonError(400, conditionAnnexError);
   const repairAnnexError = annexInputError('repair', isRecord(body.fields) ? body.fields.repairAnnex : undefined);
   if (repairAnnexError) return jsonError(400, repairAnnexError);
+  // 住宅租賃契約書 v7 的附件三（#1338）隨草稿保存。同樣只檢查形狀與長度，填沒填完由送簽前的檢查擋
+  const tenantRepairError = contract.contract_type === 'lease' ? tenantRepairAnnexInputError(isRecord(body.fields) ? body.fields.tenantRepairAnnex : undefined) : null;
+  if (tenantRepairError) return jsonError(400, tenantRepairError);
   // 住宅租賃契約 v7 的雙方約定事項（#1335）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
   const leaseTermsError = contract.contract_type === 'lease' ? leaseNoticeTermsInputError(isRecord(body.fields) ? body.fields.leaseTerms : undefined) : null;
   if (leaseTermsError) return jsonError(400, leaseTermsError);

@@ -6,7 +6,7 @@ import { canonical, withDeviations } from '../official-forms/verbatim-kit';
 import type { SigningMethod } from '../signing-module/provider';
 import type { LeaseContractFields } from '../types';
 import { LEASE_PROHIBITED_POINTS, LEASE_RECORDED_POINTS, buildLeaseNoticeClauses } from './clauses';
-import { LEASE_NOTICE_DEVIATIONS, LEASE_NOTICE_PENDING, LEASE_SUBLEASE_DIFFERENCES, POINT_TO_ARTICLE_WHERE } from './deviations';
+import { LEASE_NOTICE_DEVIATIONS, LEASE_NOTICE_NOT_PROVIDED, LEASE_NOTICE_PENDING, LEASE_SUBLEASE_DIFFERENCES, POINT_TO_ARTICLE_WHERE } from './deviations';
 import { FILLED_LEASE_NOTICE_TERMS } from './fixtures';
 import { OFFICIAL_PROHIBITED_POINTS, OFFICIAL_RECORDED_POINTS } from './official.fixture';
 import * as shared from './shared';
@@ -188,8 +188,19 @@ describe('住宅租賃契約 v7：線上與紙本', () => {
 
 describe('住宅租賃契約 v7：其他票處理的點不印成雙方已經約定', () => {
   it('列出每一點由哪一張票處理', () => {
-    expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([2, 2, 4, 6, 7, 8, 11, 20, 23]);
-    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1336, 1337, 1338]));
+    expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([2, 4, 6, 7, 20, 23]);
+    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1336, 1337]));
+  });
+
+  it('第八點第四項的附件二「不提供」：不掛在任何票上，寫了理由與使用者決定的出處，條文照公告不改', () => {
+    expect(LEASE_NOTICE_NOT_PROVIDED.map((p) => p.point)).toEqual([8]);
+    const [annex2] = LEASE_NOTICE_NOT_PROVIDED;
+    expect(annex2.what).toContain('附件二');
+    expect(annex2.reason).toContain('不得轉租');
+    expect(annex2.decidedBy).toContain('issues/1511#issuecomment-8044488532');
+    expect(Object.keys(annex2)).not.toContain('ticket');
+    expect(LEASE_NOTICE_PENDING.some((p) => p.point === 8)).toBe(false);
+    expect(canonical(bodyOf(8))).toBe(expectedBody(8, 'online'));
   });
 
   it('費用、稅費與當事人資料沒有勾選任何框，也沒有填任何值', () => {

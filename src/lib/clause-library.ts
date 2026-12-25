@@ -129,7 +129,7 @@ export const DEFAULT_TEMPLATE_V5: ContractTemplate = { ...DEFAULT_TEMPLATE, name
  * 二十三條的條次就是公告的點次（lease-notice/clauses.ts）。公告要雙方選的室內裝修返還、任意終止、電子通知與公證沒有預設值，
  * 沒選的印空白勾選框並在送簽前擋下。選用條款不提供 RETIRED_FROM_V7，已有的快照也不印。
  * 線上與紙本只有效力條的作成方式不同。v6 以下的合約條文、版面與選用條款不變。
- * 送簽前檢查：雙方選擇的項目只有 v7 才檢查；押金不得超過二個月租金、租期不得少於三十日不分範本版本（contract-types/lease.ts）。
+ * 送簽前檢查：雙方選擇的項目與附件一、附件三（#1338）只有 v7 才檢查；押金不得超過二個月租金、租期不得少於三十日不分範本版本（contract-types/lease.ts）。
  * 已登錄，明確綁定它的合約照 v7；新草稿要等新的簽約頁串接完成才綁它（template-registry 的 NEW_DRAFT_VERSION_CAP）。
  * DEFAULT_TEMPLATE 仍是 v6：沒帶範本的 bindTemplate、upgradeNotice 與 upgradedTemplateBinding 照舊用 v6，打開上限時必須一起改。
  */

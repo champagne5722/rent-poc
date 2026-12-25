@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
+import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
 import { LEASE_NOTICE_TERM_LABELS as L } from '@/lib/lease-notice/terms';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
@@ -55,6 +56,8 @@ const READY = {
   rent: 21000,
   deposit: 42000,
 };
+/** 附件一與附件三填好（#1338）。這個檔只看雙方約定事項與押金、租期，附件的檢查在 contracts.lease-annexes.route.test.ts。 */
+const ANNEXES = { conditionAnnex: FILLED_LEASE_CONDITION_ANNEX, tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX };
 const BOXES: SignatureField[] = [
   { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
   { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
@@ -82,7 +85,7 @@ describe('新草稿與 v7 的指定', () => {
 
   it('存草稿帶 templateVersion 7：讀回是 v7，送簽前檢查逐項列出沒選的雙方約定事項', async () => {
     const id = await create();
-    expect((await put(id, { ...READY, templateVersion: 7 })).status).toBe(200);
+    expect((await put(id, { ...READY, ...ANNEXES, templateVersion: 7 })).status).toBe(200);
     expect((await read(id)).fields.templateVersion).toBe(7);
     await deliverDraft(id);
     const { res, check } = await checkThenSend(id);
@@ -104,7 +107,7 @@ describe('新草稿與 v7 的指定', () => {
 describe('存草稿收雙方約定事項', () => {
   it('選好的值存得進去，讀回相同；全部選好、交付滿三日後送簽成功', async () => {
     const id = await create();
-    expect((await put(id, { ...READY, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS })).status).toBe(200);
+    expect((await put(id, { ...READY, ...ANNEXES, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS })).status).toBe(200);
     expect((await read(id)).fields.leaseTerms).toEqual(FILLED_LEASE_NOTICE_TERMS);
     await deliverDraft(id);
     const { res, check } = await checkThenSend(id);
@@ -114,7 +117,7 @@ describe('存草稿收雙方約定事項', () => {
 
   it('選了之後還要補的內容，列成下一層的缺漏', async () => {
     const id = await create();
-    await put(id, { ...READY, templateVersion: 7, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, restoreOnReturn: 'other', electronicNoticeWays: [], notarization: 'agreed' } });
+    await put(id, { ...READY, ...ANNEXES, templateVersion: 7, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, restoreOnReturn: 'other', electronicNoticeWays: [], notarization: 'agreed' } });
     await deliverDraft(id);
     const fields = (await checkSend(id)).reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field);
     expect(fields).toEqual([L.restoreOtherNote, L.electronicNoticeWays, L.enforcement]);
@@ -146,7 +149,7 @@ describe('押金與租期的限制（不分範本版本）', () => {
 
   it('押金超過二個月、租期少於三十日：檢查列出，送簽擋下', async () => {
     const id = await create();
-    await put(id, { ...READY, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS, deposit: 63000, startDate: '2026-09-01', endDate: '2026-09-20' });
+    await put(id, { ...READY, ...ANNEXES, templateVersion: 7, leaseTerms: FILLED_LEASE_NOTICE_TERMS, deposit: 63000, startDate: '2026-09-01', endDate: '2026-09-20' });
     await deliverDraft(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field)).toEqual(['租期（不得少於三十日）', '押金（最高不得超過二個月租金）']);

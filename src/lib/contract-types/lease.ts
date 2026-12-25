@@ -3,7 +3,10 @@
 
 import { bindTemplate, upgradedTemplateBinding } from '../clause-library';
 import { usesLeaseNotice } from '../contract-clauses';
+import { contractEquipmentAnnex } from '../equipment';
+import { tenantRepairAnnexIssues } from '../lease-notice/repair-annex';
 import { leaseNoticeTermIssues } from '../lease-notice/terms';
+import { conditionAnnexIssues } from '../master-lease-annex';
 import { documentNameOf, partyLabels } from '../labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES, currentTemplate } from '../template-registry';
@@ -48,9 +51,16 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
  *   押金不得逾二個月之租金總額，是租賃住宅市場發展及管理條例第 7 條第 1 項的明文規定，所以不照 ADR-0005 保留舊版的檢查。
  *   租期少於三十日的契約，依同條例第 4 條不適用該條例。法律沒有明文禁止簽這種契約，是平台的選擇：住宅租賃契約書不拿來簽這種契約，所以一起擋。
  * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。
+ * - 附件一與附件三（#1338）也只有範本 v7 起才檢查：附件一沒填完的項目，附件三的修繕聯絡方式與已列的項目。附件三沒有任何一列不算缺漏。
  */
 function leaseNoticeMissing(fields: LeaseContractFields): string[] {
-  return [...noticeLimitIssues(fields), ...(usesLeaseNotice(fields) ? leaseNoticeTermIssues(fields.leaseTerms) : [])];
+  if (!usesLeaseNotice(fields)) return noticeLimitIssues(fields);
+  return [
+    ...noticeLimitIssues(fields),
+    ...leaseNoticeTermIssues(fields.leaseTerms),
+    ...conditionAnnexIssues(fields.conditionAnnex, 'lease'),
+    ...tenantRepairAnnexIssues(fields.tenantRepairAnnex, contractEquipmentAnnex(fields)),
+  ];
 }
 
 /** 轉租案件的租賃合約必附現況確認附件（MIL-71），附件沒填完時列入缺漏。其他組合不檢查。 */
