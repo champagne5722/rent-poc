@@ -3,11 +3,12 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { newUserContext, signIn } from '../baseline/session';
 import { axeCounts } from '../helpers/usability';
 import { checkBaseline, pageShot } from '../helpers/visual-baseline';
+import { COMPOSITIONS, PROTOTYPES } from '../../src/lib/design-system/catalog';
 import { copyHitsIn } from '../../src/lib/ui-copy/check';
 import { ROUTE_REGISTRY } from '../../src/lib/ui-structure/route-registry.mjs';
 
 // 設計系統展示站的渲染後量測與截圖（#1132，#1128 的 G8、G9、G14、G16，加上 G11 的 axe）：
-// 總覽、代號、一個元件頁（按鈕）、三種版型的示範頁各拍一張，1440 寬、2 倍。檔名以 design-system- 開頭，CI 的 usability 工作上傳。
+// 代號、一個元件頁（按鈕）、三種版型的示範頁各拍一張（總覽是官方外觀，截圖在 design-system-reui.e2e.ts），1440 寬、2 倍。檔名以 design-system- 開頭，CI 的 usability 工作上傳。
 // 展示站只開給平台營運者；營運者走 email 驗證碼登入，email 由外殼 scripts/e2e/run-e2e.sh 設進 PLATFORM_OPERATOR_EMAILS。
 // 示範頁的資料寫在程式裡（src/lib/design-system/demo-views.ts），不讀資料庫，不需要 E2E_DEMO_DATA。
 // 元件範例（[data-slot="specimen"]）刻意並排每一種變體，所以「主要按鈕只在頁首」「可填元素的位置」不算範例裡的元件。
@@ -80,25 +81,6 @@ async function internalTextProblems(page: Page, selector: string): Promise<strin
   ];
 }
 
-/** 總覽每張元件卡片的範例完整可見：內容的外框在範例區裡，範例區沒有內容溢出。回傳被裁切的元件名。 */
-async function croppedCards(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll('[data-slot="gallery-card"]')).flatMap((card) => {
-      const box = card.querySelector('[data-slot="specimen"]') as HTMLElement | null;
-      if (!box) return [];
-      const name = card.querySelector('a')?.textContent ?? '(未知)';
-      const frame = box.getBoundingClientRect();
-      const problems: string[] = [];
-      if (box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1) problems.push(`溢出 ${box.scrollWidth}x${box.scrollHeight} > ${box.clientWidth}x${box.clientHeight}`);
-      for (const child of Array.from(box.children)) {
-        const r = child.getBoundingClientRect();
-        if (r.left < frame.left - 1 || r.right > frame.right + 1 || r.top < frame.top - 1 || r.bottom > frame.bottom + 1) problems.push(`內容超出範例區 (${Math.round(r.width)}x${Math.round(r.height)} 在 ${Math.round(frame.width)}x${Math.round(frame.height)})`);
-      }
-      return problems.length ? [`${name}：${problems.join('；')}`] : [];
-    }),
-  );
-}
-
 /** 整頁截圖（2 倍，給人看）：做法在 e2e/helpers/visual-baseline.ts。 */
 async function fullPageShot(page: Page, path: string): Promise<void> {
   await pageShot(page, { path });
@@ -125,29 +107,16 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test('總覽：四層架構、元件與版型，各連到自己的頁面，截圖：總覽', async () => {
+test('總覽：打開就是官方外觀的列表，只連到現行的示範與原型（#1633）', async () => {
   await operator.goto(BASE);
-  const root = operator.locator('[data-template="single"]');
-  await expect(root).toHaveAttribute('data-variant', 'showcase');
-  await expect(operator.getByRole('heading', { level: 2 })).toHaveText(['四層架構', '表單與輸入', '版面與結構', '導覽', '浮層', '回饋與載入', '顯示', '組合元件', '版型', '應用組合', '原型', '版型的共用部分', '自動檢查']);
-  // 每個元件是一張卡片，卡片上是真的元件範例（不能操作）
-  await expect(root.locator('[data-slot="gallery-card"] [data-slot="specimen"][inert]')).toHaveCount(49);
-  // 畫面上的字與滑鼠停留提示沒有程式檔位置、檢查代號與「由自動檢查守住」
-  expect(await internalTextProblems(operator, '[data-template="single"]')).toEqual([]);
-  // 每張卡片的範例完整可見，寬的元件縮小而不是被裁切
-  expect(await croppedCards(operator)).toEqual([]);
-  await expect(root.locator(`a[href^="${BASE}/components/"]`)).toHaveCount(49);
-  for (const kind of ['single', 'list', 'info']) await expect(root.locator(`a[href="${BASE}/templates/${kind}"]`)).toHaveCount(1);
-  await expect(root.locator(`a[href="${BASE}/prototypes/cases"]`)).toHaveCount(1);
-  await expect(root.locator(`a[href="${BASE}/prototypes/cases/case-1"]`)).toHaveCount(1);
-  await expect(root.locator(`a[href="${BASE}/prototypes/case-owner-view"]`)).toHaveCount(1);
-  await expect(root.locator(`a[href="${BASE}/prototypes/signature-editor"]`)).toHaveCount(1);
-  await expect(root.locator(`a[href="${BASE}/prototypes/paper-confirm"]`)).toHaveCount(1);
-  for (const kind of ['shell', 'list']) await expect(root.locator(`a[href="${BASE}/compositions/${kind}"]`)).toHaveCount(1);
-  expect(await frameProblems(operator, '[data-slot="specimen"]')).toEqual([]);
+  await expect(operator.locator('[data-official] [data-slot="page-heading"] h1')).toHaveText('設計系統');
+  const rows = operator.locator('[data-official] [data-slot="table-body"] [data-slot="table-row"]');
+  await expect(rows).toHaveCount(COMPOSITIONS.length + PROTOTYPES.length);
+  for (const { href } of [...COMPOSITIONS, ...PROTOTYPES]) await expect(rows.locator(`a[href="${href}"]`)).toHaveCount(1);
+  // 舊版的展示頁沒有入口（側欄與表格都沒有）
+  for (const path of ['tokens', 'components', 'templates']) await expect(operator.locator(`a[href*="${BASE}/${path}"]`)).toHaveCount(0);
+  // 畫面文字、量測與截圖在 design-system-reui.e2e.ts 的「總覽」
   expect(await axeCounts(operator)).toEqual({});
-  await fullPageShot(operator, SHOT('overview'));
-  await baselineCheck('overview');
 });
 
 test('設計變數：值來自主題檔，截圖：設計變數', async () => {
@@ -255,7 +224,7 @@ test('資訊頁示範（引導式建立）：必填沒填時寫出原因，截�
 
 // 應用組合只在 ReUI 版比對截圖（design-system-reui.e2e.ts）；Linear 版只確認打得開、結構正確
 test('應用組合「外框」：Linear 版也正常顯示', async () => {
-  await operator.goto(`${BASE}/compositions/shell`);
+  await operator.goto(`${BASE}/compositions/shell?theme=linear`);
   await expect(operator.locator('[data-template="shell"]')).toHaveCount(1);
   await expect(operator.locator('[data-specimen="shell"][inert]')).toHaveCount(2);
   for (const slot of ['sidebar', 'shell-header', 'shell-content', 'shell-aside']) await expect(operator.locator(`[data-specimen="shell"] [data-slot="${slot}"]`).first()).toBeVisible();
@@ -265,7 +234,7 @@ test('應用組合「外框」：Linear 版也正常顯示', async () => {
 });
 
 test('應用組合「資料列表」：Linear 版也正常顯示', async () => {
-  await operator.goto(`${BASE}/compositions/list`);
+  await operator.goto(`${BASE}/compositions/list?theme=linear`);
   await expect(operator.locator('[data-template="list"] tbody [data-slot="table-row"]')).toHaveCount(10);
   expect(await frameProblems(operator, '[data-slot="filter-bar"]')).toEqual([]);
   expect(await axeCounts(operator)).toEqual({});

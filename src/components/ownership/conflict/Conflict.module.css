@@ -1,4 +1,4 @@
-/* 審核台的個案畫面（MIL-225 畫面段二）。只放 antd 的 Flex 與 gap 排不出來的版面，尺寸與顏色引用 DESIGN.md 的 CSS 變數。 */
+/* 審核台的個案畫面（MIL-225 畫面段二）。只放 antd 的 Flex 與 gap 排不出來的版面，尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */
 
 /* 先前的一方與後來的一方並排。窄於 768px 時改成上下排 */
 .sides {

@@ -1,7 +1,7 @@
 import type { ListRowData } from '@/components/reui/patterns/ListRow';
 
-// 列表版型的資料表（#1222）：資料的形狀，與搜尋、篩選、排序、分頁、選取的規則。都是純函式，畫面在 ListTable.tsx。
-// 搜尋、兩個值的先後、第二順序（matchesSearch、compareValues、secondSort）也給官方外框的資料表用（blocks/tasks/data-table.tsx），規則只有這一份。
+// 列表版型的資料表（#1222）：資料的形狀，與搜尋、篩選、排序、分頁、選取的規則。都是純函式。現行的畫面在 blocks/tasks/data-table.tsx。
+// 搜尋、兩個值的先後、第二順序（matchesSearch、compareValues、secondSort）也給舊展示頁的 ListTable.tsx 用，規則只有這一份。
 // 頁面只傳資料：欄位寫名稱與種類（kind），對齊、寬度與格式由版型依種類決定，不收節點與樣式。
 //
 // 選取的規則（選用變體，預設關閉）：選取的永遠是目前條件下找得到的列。

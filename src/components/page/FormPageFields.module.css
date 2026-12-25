@@ -1,4 +1,4 @@
-/* 表單頁的共用版面（#273、#274）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
+/* 表單頁的共用版面（#273、#274）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值。 */
 
 /* 小標題與委託管理精靈「雙方」卡片的小標題同樣式：h2 加 type-section-title，去掉瀏覽器預設的外距 */
 h2.groupTitle {

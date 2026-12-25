@@ -306,7 +306,6 @@ const inShell = (element: ReactElement) => html(createElement(SidebarProvider, n
 const SHOWCASE_RENDERERS: Record<string, () => CopyRender[]> = {
   '/settings/design-system': () => [
     { name: '總覽', html: html(createElement(DesignSystemOverview, {})), userData: [] },
-    { name: '總覽（reui）', html: html(createElement(DesignSystemOverview, { theme: 'reui' })), userData: [] },
     { name: '總覽 不是平台營運者', html: html(createElement(DesignSystemOverview, { forbidden: true })), userData: [] },
   ],
   '/settings/design-system/tokens': tokensRenders,

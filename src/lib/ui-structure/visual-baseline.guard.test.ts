@@ -41,9 +41,9 @@ describe('基準與候選圖的檔名', () => {
     expect(readRepoFile('playwright.config.ts')).toContain("snapshotPathTemplate: '{testDir}/screenshots/{testFilePath}/{arg}{ext}'");
   });
 
-  it('ReUI 版 17 頁、Linear 版 7 頁', () => {
+  it('ReUI 版 17 頁、Linear 版 6 頁', () => {
     expect(EXPECTED_BASELINES.reui).toHaveLength(17);
-    expect(EXPECTED_BASELINES.linear).toHaveLength(7);
+    expect(EXPECTED_BASELINES.linear).toHaveLength(6);
   });
 
   it('每個預期的頁名都在對應的測試檔裡出現', () => {

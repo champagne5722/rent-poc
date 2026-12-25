@@ -1,5 +1,5 @@
 /* 屋主端殼層的版面（MIL-94，MIL-173）。頂部列的版面在 ShellHeader.module.css，這裡只放外框、品牌連結、頂部選單與內容區。
-   數值引用 DESIGN.md 的 CSS 變數。選擇器帶元素名稱是為了壓過 antd 的元件樣式（特異性 0,1,0），不選取 antd 的內部 class。 */
+   數值引用 legacy-antd-theme.yaml 的 CSS 變數。選擇器帶元素名稱是為了壓過 antd 的元件樣式（特異性 0,1,0），不選取 antd 的內部 class。 */
 
 div.root {
   min-height: 100vh;

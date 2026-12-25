@@ -1,4 +1,4 @@
-/* 審核台的所有權部表單（MIL-223 畫面段）。只放 antd 排不出來的版面，尺寸與顏色引用 DESIGN.md 的 CSS 變數。 */
+/* 審核台的所有權部表單（MIL-223 畫面段）。只放 antd 排不出來的版面，尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */
 
 .root {
   display: flex;

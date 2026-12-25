@@ -1,7 +1,7 @@
 /*
  * 後台設計系統的主題檔（#1129，ADR-0118）：原始值（第 1 層）與語意代號（第 2 層）只放在這個檔案。
  * 版型、組合元件、頁面不寫色碼、px 與 Tailwind 任意值，只用這裡定義的代號（G1、G2 檢查）。
- * DESIGN.md 的色票與這裡的值由測試綁成一個事實（G13，src/lib/ui-structure/theme-sync.guard.test.ts）：改一邊，另一邊同步改。
+ * legacy-antd-theme.yaml 的色票與這裡的值由測試綁成一個事實（G13，src/lib/ui-structure/theme-sync.guard.test.ts）：改一邊，另一邊同步改。
  * 數值的來源是 Linear 亮色畫面的量測值，強調色是靛藍 #5e6ad2（使用者定案）。
  *
  * 套用範圍：頁面裡有 data-ds="linear" 的範本時（src/components/reui/templates/），整個視窗換成這組值，

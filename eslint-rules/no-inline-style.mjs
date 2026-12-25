@@ -1,5 +1,5 @@
-// 擋下 JSX 的 style 屬性（MIL-174、ADR-0090）。外觀只來自 DESIGN.md：
-// 版面用 antd 的 Flex、Space、Row 與 CSS Modules，顏色與間距引用 CSS 變數，不寫 inline style。
+// 擋下 JSX 的 style 屬性（MIL-174、ADR-0090）。外觀的值只來自 DESIGN.md 列的語意代號：
+// 新畫面用官方元件的屬性與 Tailwind 類別；還沒刪的舊頁用 CSS Modules 引用既有的 CSS 變數。
 //
 // 選項 allow：這個檔案容許的 inline style 數量，預設 0，任何 style 屬性都回報。
 // MIL-185 起範圍內的檔案都是 0，沒有檔案使用 allow。承租人端與 demo 頁由 eslint.config.mjs 排除。
@@ -30,7 +30,7 @@ const rule = {
           context.report({
             node,
             message:
-              'inline style 不得新增（ADR-0090）。版面用 antd 的 Flex、Space 或 CSS Modules，數值引用 DESIGN.md 的 CSS 變數。',
+              'inline style 不得新增（ADR-0090）。改法：用官方元件的屬性與 DESIGN.md 列的 Tailwind 類別（例如 gap-4、text-muted-foreground）。還沒刪的舊頁放進 CSS Modules，引用既有的 CSS 變數。',
           });
         }
         if (found.length < allow) {

@@ -24,7 +24,7 @@ describe('rent/ui-no-hardcoded-style（K29）', () => {
     expect(messages).toHaveLength(1);
     expect(messages[0].message).toContain('K29');
     expect(messages[0].message).toContain('陰影');
-    expect(messages[0].message).toContain('backoffice-ui');
+    expect(messages[0].message).toContain('DESIGN.md');
   });
 
   it('整個字串就是 #hex（3、4、6、8 位）時回報', () => {

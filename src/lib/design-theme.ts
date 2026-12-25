@@ -156,7 +156,7 @@ export function toAntdTheme(design: DesignTheme | undefined): ThemeConfig | unde
 
 /**
  * 把 cssVars 組成 `:root{...}` 規則，由 layout 放進 <style>。
- * 含 `;{}<>` 的值會被略過，避免 DESIGN.md 的值跳出宣告，插入其他規則或標籤。
+ * 含 `;{}<>` 的值會被略過，避免 legacy-antd-theme.yaml 的值跳出宣告，插入其他規則或標籤。
  */
 export function designCssText(design: DesignTheme | undefined): string {
   if (!design) return '';

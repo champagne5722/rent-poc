@@ -13,7 +13,7 @@
 @source './';
 
 /*
- * 根 layout 把 DESIGN.md 的 --color-*、--radius-* 放在 :root（後台用）。名稱和 Tailwind 的 theme 變數相同，
+ * 根 layout 把 legacy-antd-theme.yaml 的 --color-*、--radius-* 放在 :root（後台用）。名稱和 Tailwind 的 theme 變數相同，
  * 所以前台的值先放在 .front-site 底下的 --front-*，再用 @theme inline 把類別對到它們。
  * inline 會把 var(--front-*) 直接寫進類別，不在 :root 宣告變數，兩邊不會互相覆蓋。
  */

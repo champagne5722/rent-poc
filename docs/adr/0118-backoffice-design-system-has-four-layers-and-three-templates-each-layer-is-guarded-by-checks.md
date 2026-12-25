@@ -24,11 +24,11 @@ status: accepted
 3. **第 1 層與第 2 層的檢查（#1129）：**
    - G1：版型、組合元件、頁面不得寫色碼、色彩函式、px 與 Tailwind 任意值（eslint 規則 `rent/ds-no-raw-values`，加 CSS 的守門測試）。
    - G2：用到主題檔沒有定義的代號時測試失敗。
-   - G13：`DESIGN.md` 與主題檔的值不同時測試失敗。其餘檢查（G3 到 G12、G14 到 G18）由後續票加入，編號與規則見 #1128。
+   - G13：`DESIGN.md` 與主題檔的值不同時測試失敗（2026-12-25 起比對 `theme-official.css`；舊主題比對 `src/lib/legacy-antd-theme.yaml`，ADR-0119 決議 11）。其餘檢查（G3 到 G12、G14 到 G18）由後續票加入，編號與規則見 #1128。
 
 4. **值的來源修訂。**
    - 修訂 [ADR-0110](0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md) 決議 3：新頁面的值來源從 `reui.css` 改成主題檔。兩套用同一組值的要求不變，改由 G13 檢查。`reui.css` 的舊值在所有頁面遷移完成後刪除。
-   - 修訂 [ADR-0009](0009-design-md-single-source-driving-antd-theme.md)：「`DESIGN.md` 是後台外觀的唯一來源」改成「`DESIGN.md` 與主題檔由測試綁成一個事實」。`DESIGN.md` 仍在執行時驅動 antd 主題。
+   - 修訂 [ADR-0009](0009-design-md-single-source-driving-antd-theme.md)：「`DESIGN.md` 是後台外觀的唯一來源」改成「`DESIGN.md` 與主題檔由測試綁成一個事實」。`DESIGN.md` 仍在執行時驅動 antd 主題（2026-12-25 起改由 `src/lib/legacy-antd-theme.yaml`，ADR-0119 決議 11）。
    - 修訂 #877 的主要動作位置：三種版型的主要動作都在頁首列右端，右欄只放唯讀與導覽資訊（#1128 的 D10）。版型本身由後續票實作。官方外觀的頁照 ADR-0119 決議 9：沒有右欄，列表的建立動作在工具列右端，建立頁是整頁表單或對話框，送出在底部。
    - 強調色 `#5e6ad2`，只用在還沒換成官方外觀的頁（ADR-0119 決議 10）。antd 的資訊色與連結色用深一階的 `#4f5ac4`，因為強調色在畫布底只有 4.47:1。
 

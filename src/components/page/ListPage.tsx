@@ -7,7 +7,7 @@ import ListTable, { LIST_PAGE_SIZE } from './ListTable';
 import PageHeader, { type PageHeaderProps } from './PageHeader';
 
 // 列表頁版型（MIL-174、ADR-0090、MIL-279）：頁首在容器外，工具列、表格、空狀態、分頁在同一張不加標題的 Card 內。全站的列表頁都用它，版型只有這一種。
-// 只組合 antd 的 Card、Table 與 Flex，不覆寫外觀。表格密度、列高與標頭顏色來自 DESIGN.md 的 Table token。
+// 只組合 antd 的 Card、Table 與 Flex，不覆寫外觀。表格密度、列高與標頭顏色來自 legacy-antd-theme.yaml 的 Table token。
 // 沒有常駐說明欄位：說明只放空狀態、欄位提示或動作前的限制（backoffice-ui skill）。
 // 要用 render 函式的欄位定義，所以頁面端必須是 client component；資料由 server component 載入後傳進來。
 // 表格本身在 ListTable，設定頁的區段共用它（MIL-181）。

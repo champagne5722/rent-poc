@@ -1,11 +1,11 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "radix-nova",
+  "style": "radix-rhea",
   "rsc": true,
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "src/components/reui/reui.css",
+    "css": "src/components/reui/official/theme.css",
     "baseColor": "neutral",
     "cssVariables": true,
     "prefix": ""
@@ -14,13 +14,11 @@
   "menuColor": "default",
   "menuAccent": "subtle",
   "aliases": {
-    "components": "@/components/reui",
-    "ui": "@/components/reui/ui",
+    "components": "@/components/reui/blocks",
+    "ui": "@/components/reui/official/ui",
+    "hooks": "@/components/reui/official/hooks",
     "utils": "@/lib/utils",
-    "lib": "@/lib",
-    "hooks": "@/components/reui/hooks"
+    "lib": "@/lib"
   },
-  "registries": {
-    "@reui": "https://reui.io/r/{style}/{name}.json"
-  }
+  "registries": {}
 }

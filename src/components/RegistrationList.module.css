@@ -1,4 +1,4 @@
-/* 登錄申請列表（MIL-221）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
+/* 登錄申請列表（MIL-221）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數，不寫死數值。 */
 
 /* 名稱連結：長名稱在窄螢幕換行，不撐出水平捲動 */
 .nameLink {

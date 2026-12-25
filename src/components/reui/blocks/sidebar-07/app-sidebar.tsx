@@ -14,7 +14,7 @@ import {
   SidebarHeader,
   SidebarRail,
 } from "@/components/reui/official/ui/sidebar"
-import { BellIcon, BriefcaseBusinessIcon, GalleryVerticalEndIcon, HouseIcon, InboxIcon, ListTodoIcon, MessagesSquareIcon, Settings2Icon } from "lucide-react"
+import { BellIcon, BriefcaseBusinessIcon, ClipboardCheckIcon, GalleryVerticalEndIcon, HouseIcon, InboxIcon, ListTodoIcon, MessagesSquareIcon, Settings2Icon } from "lucide-react"
 
 import { NavMain } from "./nav-main"
 import { NavProjects } from "./nav-projects"
@@ -28,6 +28,7 @@ const ICONS = {
   BriefcaseBusiness: <BriefcaseBusinessIcon />,
   Inbox: <InboxIcon />,
   Bell: <BellIcon />,
+  ClipboardCheck: <ClipboardCheckIcon />,
 }
 
 interface MenuEntry {
@@ -83,6 +84,8 @@ export function AppSidebar({
         ))}
         {data.menu.settings.length > 0 && (
           <NavMain
+            // 選單先畫共用項目，讀到登入身分後才有目前這一頁：換 key 重畫，設定才會展開
+            key={data.menu.settings.find((item) => item.key === data.selected)?.key ?? "none"}
             items={[
               {
                 title: data.settingsLabel,

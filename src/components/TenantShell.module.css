@@ -1,4 +1,4 @@
-/* 承租人端殼層的版面。只放結構與間距（DESIGN.md spacing），顏色由 antd token 在元件內帶入。
+/* 承租人端殼層的版面。只放結構與間距（legacy-antd-theme.yaml spacing），顏色由 antd token 在元件內帶入。
    結構與 OwnerShell 對稱，但沒有選單：承租人端的一級頁面只有「我的案件」。375px 寬時不得水平捲動。 */
 
 .bar {

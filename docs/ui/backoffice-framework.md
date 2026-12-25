@@ -54,5 +54,5 @@ Linear 管的是會結束的工作；我們管的是不會結束的資產，工�
 | 1 | 外框 | 列表、詳情、引導式建立都放在同一個工作區卡片，只有中間捲動 | `npm run e2e -- e2e/flows/usability.e2e.ts` 的 `frame:` 項目。這項檢查隨 #817 加入，合併前這一列沒有自動檢查 |
 | 2 | 版面位置 | 照使用者 2026-12-24 認可的三頁原型（ADR-0119 決議 9）：列表的建立動作在工具列右端；詳情一欄，主要動作在頁首右端，屬性在頁籤外；建立是整頁表單或對話框。細節在 `backoffice-ui` 的 `references/page-types.md`「官方外觀的版型」 | `npx vitest run src/components/reui/templates src/lib/ui-structure` |
 | 3 | 元件 | 只用 ReUI 與 shadcn/ui 元件；不為某個來源另做樣式 | `npm run lint` |
-| 4 | 數值 | 色、字級、間距、圓角只用 `DESIGN.md` 與 `src/components/reui/reui.css` 的值 | `impeccable detect` 的違規數不增加 |
+| 4 | 數值 | 色、字級、間距、圓角只用 `src/lib/legacy-antd-theme.yaml` 與 `src/components/reui/reui.css` 的值 | `impeccable detect` 的違規數不增加 |
 | 5 | 用詞 | 按鈕寫下一個動作的名稱；領域詞照 `GLOSSARY.md` | 審查時對照詞彙表 |

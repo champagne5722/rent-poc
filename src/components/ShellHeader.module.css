@@ -1,4 +1,4 @@
-/* 共用頂部列的版面（MIL-173）。只放結構與間距，數值引用 DESIGN.md 的 CSS 變數，顏色與高度由 antd 的 Layout、Menu token 帶入。
+/* 共用頂部列的版面（MIL-173）。只放結構與間距，數值引用 legacy-antd-theme.yaml 的 CSS 變數，顏色與高度由 antd 的 Layout、Menu token 帶入。
    選擇器帶 header 是為了壓過 antd 的元件樣式（它的特異性是 0,1,0），不選取 antd 的內部 class。 */
 
 header.bar {

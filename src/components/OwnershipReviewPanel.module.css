@@ -1,4 +1,4 @@
-/* 審核台的出租權源核對面板（MIL-201）。只放 antd 的 Flex 與 gap 排不出來的版面，尺寸與顏色引用 DESIGN.md 的 CSS 變數。
+/* 審核台的出租權源核對面板（MIL-201）。只放 antd 的 Flex 與 gap 排不出來的版面，尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。
    與物件頁共用的欄位寬度與訊息清單在 ownership/shared.module.css（MIL-180）。 */
 
 /* 登錄方填的資料與使用者送的謄本資料並排比對。窄於 lg 時改成上下排 */

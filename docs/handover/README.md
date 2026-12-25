@@ -25,7 +25,7 @@ rent-poc 是台灣租賃電子簽約系統，正演進為不動產資產管理�
 
 - 寫規格：grilling 加 domain-modeling 加 codebase-design，再照 to-spec 模板發 spec，再照 to-tickets 拆 tracer-bullet tickets。`grill-with-docs`、`to-spec`、`to-tickets`、`implement`、`wayfinder` 設了 disable-model-invocation，Skill tool 不接受時直接 Read 它們的 SKILL.md 照做，路徑在 `~/.claude/plugins/cache/claude-plugins-official/mattpocock-skills/1.3.1/skills/`。
 - 實作：每張票一個子對話，Opus，自己的 worktree。流程是 implement：tdd、code-review、冒煙測試、Linear 留言與結案。完成條件固定：`npx vitest run` 全過、`npx tsc --noEmit` 通過、`npm run lint` 通過（有警告就失敗，標準寫在 `package.json`，#1374）。
-- 動到前端畫面的票，必須先用 Skill tool 載入 `impeccable`，`DESIGN.md` 是 token 單一來源（ADR-0009）。
+- 動到前端畫面的票，必須先用 Skill tool 載入 `impeccable`，外觀照 `DESIGN.md`。
 - 點點簽 API 規格一律用 `dottedsign-api` MCP 查，不憑記憶。
 - 子對話的 brief 一律寫明：使用者不會進來、問題送回主控對話的 session id、附建議答案。
 

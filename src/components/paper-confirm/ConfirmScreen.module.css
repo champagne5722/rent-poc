@@ -1,5 +1,5 @@
 /* 紙本簽署的公開確認頁（MIL-250 畫面段乙）。外殼的樣式在 src/components/public-confirm/PublicScreens.module.css。
-   顏色與間距引用 DESIGN.md 的 CSS 變數。 */
+   顏色與間距引用 legacy-antd-theme.yaml 的 CSS 變數。 */
 /* 對方用手機：主要按鈕至少 44 px 高 */
 .touchTarget {
   min-block-size: calc(var(--space-xl) + var(--space-sm));

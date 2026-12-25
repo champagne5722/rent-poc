@@ -1,4 +1,4 @@
-/* 修繕紀錄畫面的版型（MIL-133 畫面段）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+/* 修繕紀錄畫面的版型（MIL-133 畫面段）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。
    窄於 48rem 時列表改成卡片，表單單欄，不橫向捲動。 */
 
 .panel {

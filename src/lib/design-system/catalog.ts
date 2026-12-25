@@ -1,7 +1,7 @@
 // 設計系統展示站的清單（#1132）：後台用到的每一個基礎元件、組合元件與版型各一筆。
 // 展示站的總覽與元件頁都從這裡產生；src/lib/ui-structure/showcase-catalog.guard.test.ts 拿它和實際檔案比對，
 // 新增元件或版型而沒有登記時測試失敗。實際的範例（真的元件）在 src/components/reui/showcase/specimens.tsx。
-// 守住每一筆的檢查用規格 #1128 第四節的 G 編號：白話名稱在 GUARD_PLAIN，只用在總覽的「自動檢查」區段。
+// 守住每一筆的檢查用規格 #1128 第四節的 G 編號，不顯示在畫面上。
 
 export type CatalogLayer = 'ui' | 'patterns' | 'templates';
 export type CatalogGroup = 'form' | 'layout' | 'navigation' | 'overlay' | 'feedback' | 'display' | 'pattern' | 'template';
@@ -34,46 +34,6 @@ export interface CatalogEntry {
 
 /** 展示站比對的三個目錄。 */
 export const CATALOG_DIRS = ['src/components/reui/ui', 'src/components/reui/patterns', 'src/components/reui/templates'] as const;
-
-/** 每一項自動檢查（規格 #1128 第四節的 G 編號）在畫面上的白話名稱。G 編號只留在程式裡。 */
-export const GUARD_PLAIN: Record<string, string> = {
-  G1: '顏色與尺寸只能用主題裡的值',
-  G2: '用到的顏色與尺寸都在主題裡',
-  G3: '元件原樣使用，不改寫',
-  G4: '只用基本元件組成',
-  G5: '頁面只套用版型，不自己畫',
-  G6: '每個頁面都指定版型',
-  G7: '右欄只放查看與切換用的資料',
-  G8: '能填寫的欄位只放在規定的位置',
-  G9: '尺寸與字級和主題一致',
-  G10: '只有內容區會捲動',
-  G11: '符合無障礙要求',
-  G13: '設計規範與主題的值一致',
-  G14: '每頁至多一個主要按鈕，放在頁首',
-  G15: '至少兩個頁面在用',
-  G16: '在列表點一列直接進詳情',
-  G17: '資訊頁內容的順序固定',
-  G18: '「第 n／共 m」只在從列表打開時出現',
-};
-
-/** 什麼時候檢查：改程式時（原始碼檢查）或打開畫面後（渲染後量測）。 */
-const ON_CODE = '每次修改時自動檢查';
-const ON_SCREEN = '打開畫面後自動量測';
-export const GUARD_WHEN: Record<string, string> = {
-  G1: ON_CODE, G2: ON_CODE, G3: ON_CODE, G4: ON_CODE, G5: ON_CODE, G6: ON_CODE, G7: ON_CODE, G8: ON_SCREEN, G9: ON_SCREEN,
-  G10: ON_SCREEN, G11: ON_SCREEN, G13: ON_CODE, G14: ON_SCREEN, G15: ON_CODE, G16: ON_SCREEN, G17: ON_SCREEN, G18: ON_SCREEN,
-};
-
-export const GROUP_LABEL: Record<CatalogGroup, string> = {
-  form: '表單與輸入',
-  layout: '版面與結構',
-  navigation: '導覽',
-  overlay: '浮層',
-  feedback: '回饋與載入',
-  display: '顯示',
-  pattern: '組合元件',
-  template: '版型',
-};
 
 const UI = 'src/components/reui/ui';
 const BASE = ['G3', 'G11'] as const;
@@ -430,22 +390,24 @@ export interface Composition {
   label: string;
   summary: string;
   href: string;
+  /** 這一頁示範哪一種畫面，總覽的篩選用。 */
+  kind: '外框' | '列表' | '詳情' | '表單' | '編輯器' | '簽署人的頁';
 }
 
 export const COMPOSITIONS: readonly Composition[] = [
-  { id: 'shell', label: '外框', summary: '側欄、頁首、內容區與右欄放在一起的樣子，側欄有展開與收合兩種。', href: '/settings/design-system/compositions/shell' },
-  { id: 'list', label: '資料列表', summary: '合約與應收款項的表格，有搜尋、篩選、排序與分頁，也能勾選多筆。', href: '/settings/design-system/compositions/list' },
+  { id: 'shell', label: '外框', kind: '外框', summary: '看側欄與頁首，側欄能展開與收合。內容怎麼排看「案件詳情」。', href: '/settings/design-system/compositions/shell' },
+  { id: 'list', label: '資料列表', kind: '列表', summary: '合約與應收款項的表格，有搜尋、篩選、排序與分頁，也能勾選多筆。', href: '/settings/design-system/compositions/list' },
 ];
 
 /** 原型：假資料的頁面，給使用者確認畫面與操作，確認後才串接（#1222）。 */
 export const PROTOTYPES: readonly Composition[] = [
-  { id: 'cases', label: '案件列表', summary: '可以搜尋、篩選、排序與換頁的案件列表。內容是假資料。', href: '/settings/design-system/prototypes/cases' },
-  { id: 'case-detail', label: '案件詳情', summary: '一件案件的狀態、下一步與到簽約還缺的文件。內容是假資料。', href: '/settings/design-system/prototypes/cases/case-1' },
-  { id: 'case-owner-view', label: '屋主看包租案件', summary: '業者主辦的包租案件，合約送簽之前與之後，屋主看到什麼：兩種做法擺在同一件案件上比。內容是假資料。', href: '/settings/design-system/prototypes/case-owner-view' },
-  { id: 'property-new', label: '登錄物件', summary: '依序填物件的基本資料與建號，沒填完不能送出。內容是假資料。', href: '/settings/design-system/prototypes/properties/new' },
-  { id: 'case-new', label: '新增案件', summary: '案件列表的「新增案件」對話框：選資產與業務，被擋下時寫出原因。內容是假資料。', href: '/settings/design-system/prototypes/cases/new' },
-  { id: 'signature-editor', label: '簽名框編輯器', summary: '在合約預覽上新增、拖曳、縮放與刪除簽名框，也看得到唯讀與只看預覽的樣子。合約與簽署人是假資料。', href: '/settings/design-system/prototypes/signature-editor' },
-  { id: 'paper-confirm', label: '紙本簽署確認頁', summary: '簽署人從信件或簡訊的連結進來，用手機確認紙本合約是不是自己簽的，不用登入。八種狀況可以切換，內容是假資料。', href: '/settings/design-system/prototypes/paper-confirm' },
+  { id: 'cases', label: '案件列表', kind: '列表', summary: '可以搜尋、篩選、排序與換頁的案件列表。內容是假資料。', href: '/settings/design-system/prototypes/cases' },
+  { id: 'case-detail', label: '案件詳情', kind: '詳情', summary: '一件案件的狀態、下一步與到簽約還缺的文件。內容是假資料。', href: '/settings/design-system/prototypes/cases/case-1' },
+  { id: 'case-owner-view', label: '屋主看包租案件', kind: '詳情', summary: '業者主辦的包租案件，屋主在送簽前後看到什麼，兩種做法並排。內容是假資料。', href: '/settings/design-system/prototypes/case-owner-view' },
+  { id: 'property-new', label: '登錄物件', kind: '表單', summary: '依序填物件的基本資料與建號，沒填完不能送出。內容是假資料。', href: '/settings/design-system/prototypes/properties/new' },
+  { id: 'case-new', label: '新增案件', kind: '表單', summary: '案件列表的「新增案件」對話框：選資產與業務，被擋下時寫出原因。內容是假資料。', href: '/settings/design-system/prototypes/cases/new' },
+  { id: 'signature-editor', label: '簽名框編輯器', kind: '編輯器', summary: '在合約預覽上新增、拖曳、縮放與刪除簽名框。內容是假資料。', href: '/settings/design-system/prototypes/signature-editor' },
+  { id: 'paper-confirm', label: '紙本簽署確認頁', kind: '簽署人的頁', summary: '簽署人用手機確認紙本合約是不是自己簽的，不用登入。內容是假資料。', href: '/settings/design-system/prototypes/paper-confirm' },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */

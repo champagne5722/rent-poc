@@ -89,9 +89,9 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 | 交接 | 換工具、換 repo 時的交接文件 | `handoff` |
 | 記需求與進度 | 票、地圖、確認的原話 | GitHub Issues |
 | 本機草稿區 | 草稿，不進版本控管 | `.scratch/` |
-| 畫面：先查的框架 | 動手前先查現成元件與範例的地方 | 後台新版：shadcn/ui 的 blocks 與 ReUI；後台舊版：antd 的元件範例；前台：shadcn/ui |
+| 畫面：先查的框架 | 動手前先查現成元件與範例的地方 | 後台：shadcn/ui 的 blocks 與元件；前台：shadcn/ui |
 | 畫面：版型 | 頁面類型、分組、主要動作位置（第 2 層） | 後台 `backoffice-ui`；前台 `front-site-ui` |
-| 畫面：風格的值 | 色、字、間距、圓角的正本（第 3 層） | 後台 `DESIGN.md`；前台 `front-site-ui` 的識別色 C（ADR-0102） |
+| 畫面：風格的值 | 色、字、間距、圓角與元件的外觀（第 3 層） | 後台 `DESIGN.md`；前台 `front-site-ui` 的識別色 C（ADR-0102） |
 | 畫面：主要裝置 | 點擊目標的下限：滑鼠 24px、觸控 44px | 後台滑鼠、前台觸控 |
 | 畫面：自動檢查 | 靜態檢查與渲染後量測的指令、基準檔 | 靜態：`npm run lint`（jsx-a11y）；渲染：`npm run e2e -- e2e/flows/usability.e2e.ts`，基準 `e2e/flows/usability-baseline.json`；分工與已知缺口：`docs/agents/usability.md` |
 

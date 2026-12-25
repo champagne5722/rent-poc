@@ -64,7 +64,7 @@ export const ROUTE_REGISTRY = [
   { route: '/requests/proxy/[id]', page: 'src/app/requests/proxy/[id]/page.tsx', mains: ['src/components/proxy-requests/ProxyRequestDetail.tsx'], template: 'info', status: 'pending', kind: '詳情' },
   { route: '/requests/proxy/new', page: 'src/app/requests/proxy/new/page.tsx', mains: ['src/components/proxy-requests/ProxyRequestNewPage.tsx'], template: 'info', status: 'pending', kind: '引導式建立' },
   // 設計系統展示站（#1132）：只開給平台營運者。版型示範頁用固定的示範資料
-  { route: '/settings/design-system', page: 'src/app/settings/design-system/page.tsx', mains: ['src/components/design-system-settings/DesignSystemOverview.tsx'], template: 'single', status: 'migrated', kind: '總覽' },
+  { route: '/settings/design-system', page: 'src/app/settings/design-system/page.tsx', mains: ['src/components/design-system-settings/DesignSystemOverview.tsx'], template: 'official-list', status: 'migrated', kind: '列表' },
   {
     route: '/settings/design-system/tokens',
     page: 'src/app/settings/design-system/tokens/page.tsx',
