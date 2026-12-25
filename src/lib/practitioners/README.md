@@ -48,6 +48,7 @@ MIL-111。依據：ADR-0017（三態、三層、專任四個判定點、核對�
 - 專任判定在資料庫內，與寫入同一個函式呼叫（MIL-186）。規則的參考實作是 `classifyEmploymentCreation` 與 `decideEmploymentCreation`，`exclusivity-sql.test.ts` 固定兩者結論相同。管理人員在別家已有已驗證任職時阻擋，不建列，訊息固定「此證號已有在職紀錄」。別家只有待驗證時並存。經紀人員掛第二家時提示，要求同意書，仍建待驗證。阻擋與提示都寫稽核事件（`rule.full_time_block`、`rule.full_time_notice`），含證號、時間、原因，寫在宣稱方自己的鏈。
 - 營運者核對任職（`decideEmploymentVerification`）：別家已有已驗證任職時擋下，兩家都待驗證時由營運者判定哪一家相符。經紀人員不擋，同意書尚未核對時回警示。
 - 排除約束：部分唯一索引 `employments_exclusive_verified`，同一證號最多一筆已驗證的管理人員任職。已驗證代表進行中，任職結束時轉 `lapsed`。證書層另有 `practitioners_one_verified_per_cert`，同一證號最多一位已驗證的證書持有人。
+- 換公司只建任職（`createEmployment`）時，證書必須已驗證（#1577）。待驗證或已失效時回 `certificate_not_verified`（409），請本人在這裡重新送證書，登錄時會同時建立任職。判斷用 `certificate-entry.ts` 的 `certificateEntryMode`，畫面與伺服器同一份。
 - 證書層核對跨組織沿用：換公司時只建任職與核對任職。舊任職結束後，新任職才能建立，一律是待驗證。
 - 證書影本相符後刪除（`vault.delete`），不符時保留。同意書在任職有效期間保留。
 - 核對不符、查無、廢止：維持待驗證，執業人員在「我的證書」頁看到判定理由，並收到信。
