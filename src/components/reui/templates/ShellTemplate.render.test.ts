@@ -79,7 +79,9 @@ describe('外框示範的結構', () => {
     const block = source.slice(source.indexOf('const MENU_ICONS'), source.indexOf('};', source.indexOf('const MENU_ICONS')));
     const real = Object.fromEntries([...block.matchAll(/^\s+'?([\w-]+)'?: (\w+),$/gm)].map((m) => [m[1], m[2]]));
     expect(Object.keys(real).length).toBeGreaterThan(5);
-    const menu = adminMenuFor('practice');
-    for (const item of [...menu.top, ...menu.groups.flatMap((g) => g.items)]) expect(MENU_ICON_NAMES[item.key], item.key).toBe(real[item.key]);
+    // 營運者的選單也要有圖示：設計系統展示站的總覽用真實的選單（#1633）
+    for (const menu of [adminMenuFor('practice'), adminMenuFor('operator')]) {
+      for (const item of [...menu.top, ...menu.groups.flatMap((g) => g.items)]) expect(MENU_ICON_NAMES[item.key], item.key).toBe(real[item.key]);
+    }
   });
 });
