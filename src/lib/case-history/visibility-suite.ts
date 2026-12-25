@@ -11,7 +11,7 @@ import { listOwnCaseHistoryOfCase, listUnitCaseHistory } from './index';
 
 const KINDS = ['lease', 'master_lease', 'sublease', 'management', 'letting_mandate'] as const;
 
-export function describeCaseHistoryReasonVisibility(label: string, open: () => Promise<MovableEnv>): void {
+export function describeCaseHistoryVisibility(label: string, open: () => Promise<MovableEnv>): void {
   describe(label, () => {
     let env: MovableEnv;
     beforeAll(async () => {

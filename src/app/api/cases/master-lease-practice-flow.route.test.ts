@@ -52,6 +52,7 @@ import { GET as listPaymentAccounts, POST as postPaymentAccount } from '../payme
 import { GET as getCaseHistory } from '../properties/[id]/case-history/route';
 import { GET as getListing, POST as postListing } from '../properties/[id]/listing/route';
 import { GET as getPropertyRoute } from '../properties/[id]/route';
+import { POST as postSubletUnit } from '../properties/[id]/sublet-units/route';
 import { GET as getPropertiesRoute, POST as postProperty } from '../properties/route';
 import { GET as getPublicListing } from '../rent/listings/[id]/route';
 import { POST as submitInquiry } from '../rent/listings/[id]/inquiries/route';
@@ -86,13 +87,14 @@ import { GET as lessorNotice } from './[id]/sublease-owner-notice/route';
 import { GET as listCases } from './route';
 
 // 包租給業者的整條商業邏輯（#1456，上層 #1234，地圖 #845）。使用者 2026-12-24：「你只要先讓後端確保商業邏輯是通了就好」（原話是簡體，這裡改用繁體）。
-// 九步照票 #1456，每一步都經過正式的 route handler（業者、屋主、次承租人各用自己的身分），對回應下斷言，不直接改資料表的狀態。
+// 第一個 describe 的第 1 到 9 步照票 #1456；第 5a 步照 #1454；第 6a 步與第 10 到 13 步照 #1576（結案後查閱舊紀錄）。每一步都經過正式的 route handler（業者、屋主、次承租人各用自己的身分），對回應下斷言，不直接改資料表的狀態。
 // 資料準備走既有的測試工具：登入與建組織（mandate-requests/test-kit.ts）、物件核對（verifyProperty 走謄本與營運者判定）。
 // 下列兩項直接寫 registry，不經過營運者的核對流程：業者的業別核對（verifiedPractice 把許可改成已驗證）、
 // 管理人員的證書與任職（同 mandate-requests-decisions.route.test.ts 的 seedManager）。簽署走模擬（POST /api/mock/advance 與文件的 advance）。
 // 讓合約結束不改時間：轉租與包租都用「提前終止」，終止日是今天（伺服器照常檢查在租期內）。轉租的交付合約全文日期填 4 天前（審閱期滿 3 日才能線上送簽）。
 // 從詢問擬約（#1454，PR 1510 之後）：請求照舊送 case_kind: 'lease'，伺服端對包租業者改建轉租案件。第 5a 步建出的這份草稿，第 5 步直接填完送簽，同一個租賃單位不留兩份草稿。
 // 第二個 describe 是包租取消退租之後（#1455）：轉租同意重新登錄，同一個租賃單位的新轉租走到生效。
+// 第三個 describe 是包租生效後才分間（#1576）：分租單位的轉租結案後，履歷從那件轉租案件讀。
 // 步驟之間共用狀態，所以同一個 describe 依序執行；前一步失敗時後面的步驟跟著失敗，第一個失敗的就是走不通的那一步。
 
 vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext }));
@@ -263,33 +265,61 @@ async function recordRentAndRepair(caseId: string, amount: number): Promise<void
 }
 
 /**
- * 契約與附屬文件的其他讀取：讀取的名稱對到狀態碼與內容。生效期間讀一次、結案後再讀一次，兩次必須相同。
+ * 契約與附屬文件的其他讀取：讀取的名稱對到內容或狀態碼。生效期間讀一次、結案後再讀一次，兩次必須相同。
  * 契約內容比對 fields（當事人、標的、金額、附件）；其他只比對狀態碼，內容含時間與進度。
+ * 不是 200 時連同代碼或訊息一起記，分得出「這份契約沒有這個檔」和「契約不存在」。
  */
+const outcome = async (res: Response): Promise<number | string> => {
+  if (res.status === 200) return 200;
+  const { code, error } = await json(res);
+  return `${res.status} ${code ?? error}`;
+};
 async function documentReads(caseId: string, contractId: string, kind: 'master_lease' | 'sublease'): Promise<Record<string, unknown>> {
   const list = (await json(await listContracts())).data as Array<{ id: string }>;
   return {
     契約欄位: (await json(await getContractRoute(req('GET'), ctx(contractId)))).data?.fields,
     契約清單有這一份: list.some((c) => c.id === contractId),
-    契約預覽: (await getContractPdf(req('GET'), ctx(contractId))).status,
-    契約檔案: (await getContractFiles(req('GET'), ctx(contractId))).status,
-    現況確認書: (await getConditionAnnex(req('GET'), ctx(contractId))).status,
-    簽署紀錄檔: (await getAuditTrail(req('GET'), ctx(contractId))).status,
-    ...(kind === 'sublease' ? { 附件二的交付: (await consentDelivery(req('GET'), ctx(caseId))).status, 通知出租人: (await json(await lessorNotice(req('GET'), ctx(caseId)))).notices?.length } : {}),
+    契約預覽: await outcome(await getContractPdf(req('GET'), ctx(contractId))),
+    契約檔案: await outcome(await getContractFiles(req('GET'), ctx(contractId))),
+    現況確認書: await outcome(await getConditionAnnex(req('GET'), ctx(contractId))),
+    簽署紀錄檔: await outcome(await getAuditTrail(req('GET'), ctx(contractId))),
+    ...(kind === 'sublease' ? { 附件二的交付: await outcome(await consentDelivery(req('GET'), ctx(caseId))), 通知出租人的筆數: (await json(await lessorNotice(req('GET'), ctx(caseId)))).data.notices.length } : {}),
   };
 }
 
-/** 屋主對兩件案件的每一種讀取：讀取的名稱對到狀態碼。讀完換回業者。 */
-async function ownerReads(w: World, sub: { contractId: string; caseId: string }, masterContractId: string): Promise<Record<string, number>> {
+/** 屋主對兩件案件的每一種讀取：讀取的名稱對到狀態碼與內容。讀完換回業者。 */
+type OwnerReads = Record<string, { status: number; body: Awaited<ReturnType<typeof json>> }>;
+async function ownerReads(w: World, sub: { contractId: string; caseId: string }, masterContractId: string): Promise<OwnerReads> {
   actAsAccount(w.owner, 'owner');
-  const statuses: Record<string, number> = {};
+  const reads: OwnerReads = {};
+  const keep = async (name: string, res: Response) => {
+    reads[name] = { status: res.status, body: await json(res) };
+  };
   for (const [label, caseId, contractId] of [['包租', w.masterCaseId, masterContractId], ['轉租', sub.caseId, sub.contractId]] as const) {
-    for (const [name, read] of [['詳情', getCase], ['帳務', getLedger], ['點交', listInspections], ['修繕', listRepairs], ['結算', getSettlement], ['案件的履歷', getOwnCaseHistory]] as const) statuses[`${label}${name}`] = (await read(req('GET'), ctx(caseId))).status;
-    for (const [name, read] of [['契約', getContractRoute], ['契約檔案', getContractFiles], ['已簽契約書', getSignedPdf]] as const) statuses[`${label}${name}`] = (await read(req('GET'), ctx(contractId))).status;
+    for (const [name, read] of [['詳情', getCase], ['帳務', getLedger], ['點交', listInspections], ['修繕', listRepairs], ['結算', getSettlement], ['案件的履歷', getOwnCaseHistory]] as const) await keep(`${label}${name}`, await read(req('GET'), ctx(caseId)));
+    for (const [name, read] of [['契約', getContractRoute], ['契約檔案', getContractFiles], ['已簽契約書', getSignedPdf]] as const) await keep(`${label}${name}`, await read(req('GET'), ctx(contractId)));
   }
   actAsAccount(w.practice, 'practice');
-  return statuses;
+  return reads;
 }
+
+/**
+ * 屋主後來讀到的，和兩件案件都生效時讀到的（baseline）比對狀態碼與全部內容。只有下列欄位因為案件往前走而必然不同，其他欄位一個都不能變：
+ * - 兩件案件詳情的 state、stateVersion、updatedAt：狀態每轉換一次就改寫。
+ * - 包租詳情的 events：每次狀態轉換多一筆。原有的事件必須原樣在前，多出來的只能是 added 列的狀態。
+ * - 包租點交：退租點交確認之後，出租人多看到那一筆（moveOutInspection）。生效時還沒有點交，是空的。
+ */
+function expectOwnerReadsUnchanged(now: OwnerReads, baseline: OwnerReads, progress: { master: string; sublease: string; added: string[]; moveOutInspection: boolean }): void {
+  const expected = structuredClone(baseline);
+  const advanced = (state: string) => ({ state, stateVersion: expect.any(Number), updatedAt: expect.any(String) });
+  Object.assign(expected.包租詳情.body.data.case, advanced(progress.master));
+  Object.assign(expected.轉租詳情.body.data.case, advanced(progress.sublease));
+  expected.包租詳情.body.data.events.push(...progress.added.map((toState) => expect.objectContaining({ toState })));
+  if (progress.moveOutInspection) expected.包租點交.body.data.push(expect.objectContaining({ record: expect.objectContaining({ kind: 'move_out', state: 'confirmed' }) }));
+  expect(now).toEqual(expected);
+}
+/** 兩件案件都結案之後，屋主的讀取和生效時的差別。 */
+const BOTH_CLOSED = { master: 'closed', sublease: 'closed', added: ['move_out', 'settling', 'closed'], moveOutInspection: true };
 
 /**
  * 退租點交確認之後到結案：點交證明在系統外完成，案件進結算中，記錄系統外結算，結案。
@@ -495,8 +525,8 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
   let masterContractId = '';
   /** 第 6a 步（兩件案件都生效中）讀到的契約與附屬文件。第 10 步結案後再讀一次比對。 */
   let readsWhileActive: { master: Record<string, unknown>; sub: Record<string, unknown> };
-  /** 第 6a 步屋主的每一種讀取的狀態碼。退租中與結案後再讀一次比對。 */
-  let ownerReadsWhileActive: Record<string, number>;
+  /** 第 6a 步屋主的每一種讀取的狀態碼與內容。退租中、結案後與換屋主後再讀一次比對。 */
+  let ownerReadsWhileActive: OwnerReads;
   /** 第 8 步實際送出的包租終止日。第 9 步用它比對，不重算今天。 */
   let masterTerminationDate = '';
   /** 第 8 步結案事件當天的日期。執行中跨過臺北午夜時，它比終止日晚一天。 */
@@ -613,7 +643,25 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
     expect(await historyOfCase(w.masterCaseId)).toEqual([]);
     masterContractId = (await caseOf(w.masterCaseId)).contracts[0].id as string;
     readsWhileActive = { master: await documentReads(w.masterCaseId, masterContractId, 'master_lease'), sub: await documentReads(sub.caseId, sub.contractId, 'sublease') };
+    // 釘住生效時的結果：之後的比對以它為準，前後都讀不到時在這裡就失敗
+    const { 契約欄位: masterFields, ...masterOutcomes } = readsWhileActive.master;
+    const { 契約欄位: subFields, ...subOutcomes } = readsWhileActive.sub;
+    expect(masterFields).toMatchObject({ rent: 30000, deposit: 60000 });
+    expect(subFields).toMatchObject({ rent: 20000, deposit: 40000, tenantName: TENANT.name });
+    // 簽署紀錄檔：模擬簽署不提供這個檔
+    const noAuditTrail = '409 這份文件目前沒有簽署紀錄檔可提供';
+    expect(masterOutcomes).toEqual({ 契約清單有這一份: true, 契約預覽: 200, 契約檔案: 200, 現況確認書: 200, 簽署紀錄檔: noAuditTrail });
+    // 現況確認書（附件一）：這份轉租契約的範本沒有附件一，用的是現況確認附件（statusAnnex，在契約欄位裡）
+    expect(subOutcomes).toEqual({ 契約清單有這一份: true, 契約預覽: 200, 契約檔案: 200, 現況確認書: '404 no_condition_annex', 簽署紀錄檔: noAuditTrail, 附件二的交付: 200, 通知出租人的筆數: 1 });
+
     ownerReadsWhileActive = await ownerReads(w, sub, masterContractId);
+    expect(Object.entries(ownerReadsWhileActive).filter(([, r]) => r.status === 200).map(([name]) => name), '屋主讀得到的').toEqual(['包租詳情', '包租帳務', '包租點交', '包租修繕', '轉租詳情']);
+    expect(Object.values(ownerReadsWhileActive).filter((r) => r.status !== 200).map((r) => r.status), '其餘 13 項都和不存在相同').toEqual(Array(13).fill(404));
+    // 現況，不是正確行為（#1591）：業者登錄了一筆 30,000 元入帳，屋主的入帳明細卻是空的，因為讀取時連到只有主辦組織讀得到的收款帳戶。
+    // 應收期別已經算進這筆入帳。#1591 修好時，這裡要改成屋主讀得到那一筆
+    expect(ownerReadsWhileActive.包租帳務.body.data.receipts, '現況（#1591）').toEqual([]);
+    expect((ownerReadsWhileActive.包租帳務.body.data.periods as Array<{ allocated: number }>).reduce((sum, p) => sum + p.allocated, 0)).toBe(30000);
+    expect(ownerReadsWhileActive.包租修繕.body.data).toHaveLength(1);
   });
 
   it('7. 轉租結束：提前終止發起退租、退租點交與次承租人確認、點交證明（系統外完成）、結算、結案', async () => {
@@ -643,7 +691,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
     expect(await historyOfProperty(w.practicePropertyId)).toEqual([ownSublease]);
     expect(await historyOfCase(w.masterCaseId)).toEqual([ownSublease]);
     expect(await documentReads(w.masterCaseId, masterContractId, 'master_lease'), '退租中業者讀得到的不變').toEqual(readsWhileActive.master);
-    expect(await ownerReads(w, sub, masterContractId), '退租中屋主讀得到的不變').toEqual(ownerReadsWhileActive);
+    expectOwnerReadsUnchanged(await ownerReads(w, sub, masterContractId), ownerReadsWhileActive, { master: 'move_out', sublease: 'closed', added: ['move_out'], moveOutInspection: false });
     // 包租離開生效中：轉租同意改成失效
     expect(await subleaseConsentAuthority(w.practice.orgId, w.masterCaseId)).toEqual([{ status: 'lapsed', lapse_reason: 'case_ended' }]);
     const id = await submittedInspection(w.masterCaseId, 'move_out', 300);
@@ -714,8 +762,8 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
         expect(detail.case, label).toMatchObject({ id: caseId, state: 'closed' });
         expect(detail.members.length, `${label}的成員`).toBeGreaterThan(0);
         expect(detail.contracts, `${label}的契約`).toHaveLength(1);
-        const types = (detail.events as Array<{ type: string; toState: string }>).map((e) => e.toState);
-        for (const state of ['signing', 'active', 'move_out', 'settling', 'closed']) expect(types, `${label}的案件事件`).toContain(state);
+        const reachedStates = (detail.events as Array<{ toState: string }>).map((e) => e.toState);
+        for (const state of ['signing', 'active', 'move_out', 'settling', 'closed']) expect(reachedStates, `${label}的案件事件`).toContain(state);
         expect((await loadCaseDetailNext(caseId)).kind, `${label}的詳情頁`).toBe('ok');
       }
     });
@@ -739,7 +787,6 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
 
     it('契約內容、契約清單、預覽、檔案、現況確認書、附件二的交付與通知出租人，和生效期間讀到的相同', async () => {
       asPractice();
-      expect(readsWhileActive.master).toMatchObject({ 契約清單有這一份: true, 契約預覽: 200, 契約檔案: 200 });
       expect(await documentReads(w.masterCaseId, masterContractId, 'master_lease')).toEqual(readsWhileActive.master);
       expect(await documentReads(sub.caseId, sub.contractId, 'sublease')).toEqual(readsWhileActive.sub);
     });
@@ -811,7 +858,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
       }
     });
 
-    it('案件的履歷只給主辦組織：屋主（出租人）與次承租人讀，回應和案件不存在相同', async () => {
+    it('案件的履歷只給主辦組織：屋主（出租人）得到 404，次承租人得到 403，都和案件不存在時的回應相同', async () => {
       const missing = await (await getOwnCaseHistory(req('GET'), ctx(newUlid()))).text();
       actAsAccount(w.owner, 'owner');
       for (const caseId of [w.masterCaseId, sub.caseId, 'bad-id']) {
@@ -820,12 +867,14 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
         expect(await res.text()).toBe(missing);
       }
       actAsContext({ kind: 'party', userId: tenant.userId, partyId: tenant.partyId, requestId: 't' });
-      expect((await getOwnCaseHistory(req('GET'), ctx(sub.caseId))).status).toBeGreaterThanOrEqual(400);
+      // 次承租人用個人身分登入，沒有組織脈絡：查案件之前就擋下
+      const [own, unknown] = [await getOwnCaseHistory(req('GET'), ctx(sub.caseId)), await getOwnCaseHistory(req('GET'), ctx(newUlid()))];
+      expect([own.status, unknown.status]).toEqual([403, 403]);
+      expect(await own.text()).toBe(await unknown.text());
     });
 
-    it('屋主讀得到的不變：兩件案件的每一種讀取，和生效中相同', async () => {
-      expect(ownerReadsWhileActive, '屋主讀得到包租案件，讀不到結算紀錄與從案件進入的履歷').toMatchObject({ 包租詳情: 200, 包租結算: 404, 包租案件的履歷: 404 });
-      expect(await ownerReads(w, sub, masterContractId)).toEqual(ownerReadsWhileActive);
+    it('屋主讀得到的不變：兩件案件的每一種讀取，狀態碼與內容都和生效中相同，只差案件往前走的欄位', async () => {
+      expectOwnerReadsUnchanged(await ownerReads(w, sub, masterContractId), ownerReadsWhileActive, BOTH_CLOSED);
     });
   });
 
@@ -873,7 +922,7 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
       expect(res.status, `建立 ${case_kind}：${await res.clone().text()}`).toBe(404);
     }
     expect((await postListing(req('POST', { title: '結案後的刊登', rent: 20000, deposit: 40000, marked_lat: 25.0262, marked_lng: 121.5435 }), ctx(w.practicePropertyId))).status).toBe(404);
-    expect((await publishListing(req('POST'), ctx(listingId))).status).toBeGreaterThanOrEqual(400);
+    expect((await publishListing(req('POST'), ctx(listingId))).status).toBe(404);
   }, 120_000);
 
   // 同一間房子包租給第二家業者，走到結案。兩家互相讀不到對方的案件、契約與履歷
@@ -958,7 +1007,8 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
     expect((await historyOfCase(w.masterCaseId)).map((e) => e.caseId).sort()).toEqual([w.masterCaseId, sub.caseId].sort());
     expect(await documentReads(w.masterCaseId, masterContractId, 'master_lease')).toEqual(readsWhileActive.master);
     expect(await documentReads(sub.caseId, sub.contractId, 'sublease')).toEqual(readsWhileActive.sub);
-    expect(await ownerReads(w, sub, masterContractId), '前一位屋主是當時的案件成員').toEqual(ownerReadsWhileActive);
+    // 前一位屋主是當時的案件成員，讀得到的不變
+    expectOwnerReadsUnchanged(await ownerReads(w, sub, masterContractId), ownerReadsWhileActive, BOTH_CLOSED);
   }, 120_000);
 });
 
@@ -1014,4 +1064,39 @@ describe('包租取消退租之後（#1455）', () => {
     await completeContract(sub.contractId);
     expect(await stateOf(sub.caseId)).toBe('active');
   }, 120_000);
+});
+
+describe('包租生效後才分出的分租單位（#1576）', () => {
+  it('分租單位的轉租結案後，履歷從那件轉租案件讀得到；包租案件只讀得到自己的標的。包租結案後照舊', async () => {
+    const w = await activeMasterLease(await acceptedMasterLeaseRequest('split'));
+    const split = await postSubletUnit(req('POST', { label: '301', confirmed: true }), ctx(w.practicePropertyId));
+    expect(split.status, await split.clone().text()).toBe(201);
+    const roomPropertyId = (await json(split)).data.id as string;
+    const units = (await json(await getPropertiesRoute(new NextRequest('http://localhost/api/properties')))).data as Array<{ id: string; rental_unit_id: string }>;
+    const unitOf = (propertyId: string) => units.find((p) => p.id === propertyId)!.rental_unit_id;
+    const [roomUnitId, wholeUnitId] = [unitOf(roomPropertyId), unitOf(w.practicePropertyId)];
+    expect(roomUnitId).not.toBe(wholeUnitId);
+
+    const room = await subleaseDraft({ ...w, practicePropertyId: roomPropertyId });
+    await sendOk(room.contractId);
+    await completeContract(room.contractId);
+    expect(await stateOf(room.caseId)).toBe('active');
+    const endCase = async (caseId: string, reason: string, masterLease: boolean) => {
+      const started = await postMoveOut(req('POST', earlyTermination(reason, masterLease)), ctx(caseId));
+      expect(started.status, await started.clone().text()).toBe(200);
+      const inspectionId = await submittedInspection(caseId, 'move_out', 100);
+      const confirmed = await postOnSiteConfirm(req('POST', {}), inspectionCtx(caseId, inspectionId));
+      expect(confirmed.status, await confirmed.clone().text()).toBe(200);
+      await settleAndClose(caseId, inspectionId);
+    };
+    await endCase(room.caseId, '301 房提前退租', false);
+    const roomEntry = expect.objectContaining({ caseId: room.caseId, own: true, caseKind: 'sublease', endReasonText: '301 房提前退租', rentalUnitId: roomUnitId });
+    expect(await historyOfCase(room.caseId)).toEqual([roomEntry]);
+    expect(await historyOfCase(w.masterCaseId), '分租單位不是包租案件的標的').toEqual([]);
+
+    await endCase(w.masterCaseId, '包租提前結束', true);
+    expect((await getPropertyRoute(req('GET'), ctx(roomPropertyId))).status, '包租結案後，業者讀不到分租單位').toBe(404);
+    expect(await historyOfCase(room.caseId)).toEqual([roomEntry]);
+    expect(await historyOfCase(w.masterCaseId)).toEqual([expect.objectContaining({ caseId: w.masterCaseId, caseKind: 'master_lease', rentalUnitId: wholeUnitId })]);
+  }, 180_000);
 });
