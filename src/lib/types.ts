@@ -736,6 +736,14 @@ export interface LeaseContractFields extends LeaseTermsFields {
    */
   premisesTerms?: LeasePremisesTerms;
   /**
+   * 位置格局示意圖的編號（#1337，公告第二點（二）1，範本 v7 起）：`org.contract_layout_diagrams` 的列，一份契約一張，圖只存重新編碼過的 JPEG。
+   * 只有伺服器能寫：`POST` 與 `DELETE /api/contracts/[id]/layout-diagram` 改它，`PUT /api/contracts/[id]` 帶的值丟掉、存著的保留。
+   * 編號在契約欄位裡，所以換圖會清空審閱期的交付日，送簽之後跟著契約內容一起凍結。
+   * 出租一部分（`premisesTerms.scope` 是 `part`）而且有圖時，契約書最後一頁印這張圖；選全部時不印，圖留著。v6 以下不印。
+   * 複製為新草稿與續約沿用同一張圖（`RENEWAL_KEY_SOURCE`）。
+   */
+  layoutDiagramId?: string;
+  /**
    * 現況確認附件的內容（MIL-71）。轉租案件的租賃合約必附，其他組合不顯示也不印。
    * 選填：送簽前就存在的舊合約沒有這個鍵，讀入不報錯，送簽後的舊合約 PDF 也不會多出附件頁。
    */

@@ -190,7 +190,7 @@ describe('送簽前還差', () => {
     expect((await checkSend(id)).notices).toEqual([]);
   });
 
-  it('出租一部分：位置格局示意圖還不能上傳，所以列為缺漏，送簽被擋下（下一段接上傳）', async () => {
+  it('出租一部分：沒有位置格局示意圖時列為缺漏，送簽被擋下（上傳之後的行為在 contracts.layout-diagram.route.test.ts）', async () => {
     const id = await create();
     const part = { ...FILLED_PREMISES_TERMS, scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 };
     expect((await put(id, { ...READY, premisesTerms: part })).status).toBe(200);

@@ -67,6 +67,28 @@ function scopeLine(terms: LeasePremisesTerms): string {
   return `租賃住宅${box(terms.scope === 'whole')}全部${box(part)}部分：第${part ? floorText(terms.partFloor) : BLANK}層${box(rooms)}房間${rooms ? num(terms.partRooms) : BLANK}間${box(unit)}第${unit ? fillBare(terms.partUnitNo, '室') : BLANK}室，面積${part ? num(terms.partArea) : BLANK}平方公尺（如「租賃住宅位置格局示意圖」標註之租賃範圍）。`;
 }
 
+/**
+ * 位置格局示意圖頁標明的租賃範圍（#1337）：「第3層房間2間，面積20平方公尺」或「第3層第301室，面積20平方公尺」。
+ * 寫法同 scopeLine，樓層、室號的字尾也照同一套處理。沒填的項目印空白。
+ */
+export function partRangeText(terms: LeasePremisesTerms): string {
+  const where = terms.partRoomKind === 'rooms' ? `房間${num(terms.partRooms)}間` : terms.partRoomKind === 'unit' ? `第${fillBare(terms.partUnitNo, '室')}室` : '';
+  return `第${floorText(terms.partFloor)}層${where}，面積${num(terms.partArea)}平方公尺`;
+}
+
+/**
+ * 門牌與無門牌時的房屋稅籍編號（公告第二點（一）1）。第二條與位置格局示意圖頁用同一個判斷，兩處才不會前後矛盾（#1337）。
+ * 沒有門牌（登記標示選了「無門牌」）時門牌留空，改寫房屋稅籍編號；有門牌時只有門牌。沒填的值是空字串。
+ */
+export function doorplateOf(f: LeaseContractFields): { noDoorplate: boolean; address: string; houseTaxNo: string } {
+  const noDoorplate = markPresent(f.premises) && f.premises.noDoorplate === true;
+  return {
+    noDoorplate,
+    address: noDoorplate ? '' : text(f.propertyAddress),
+    houseTaxNo: noDoorplate ? text(f.premises?.houseTaxNo) : '',
+  };
+}
+
 /** 第二條：租賃標的。 */
 export function premisesClause(f: LeaseContractFields): string {
   const mark = markPresent(f.premises) ? f.premises : undefined;
@@ -74,7 +96,7 @@ export function premisesClause(f: LeaseContractFields): string {
   const terms = f.premisesTerms ?? {};
   const scope = f.rightsScope ? rightsScopeText(f.rightsScope) : BLANK;
   const hasEquipment = contractEquipmentAnnex(f).length > 0;
-  const noDoorplate = m.noDoorplate === true;
+  const { noDoorplate } = doorplateOf(f);
   const accessory = m.accessoryBuildings ?? [];
   const common = m.commonParts ?? [];
   const parking = parkingLines(m, terms);
