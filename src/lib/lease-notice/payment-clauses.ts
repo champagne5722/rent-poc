@@ -9,7 +9,7 @@ import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
 import { isValidPayDay, RENT_MONTHS_PER_PERIOD } from '../lease-payment-terms/terms';
 import { paragraphs } from '../lease-family-clauses';
 import { BLANK, box, fill, fillAmount } from '../official-forms';
-import type { LeaseContractFields, LeaseFeePayer, LeasePaymentTerms } from '../types';
+import type { LeaseContractFields, LeaseFeePayer, LeasePaymentTerms, NotarizationFeePayer } from '../types';
 import type { NoticeTitles } from './shared';
 
 /** 說明欄：只有選了「其他」才印寫的內容。 */
@@ -43,6 +43,16 @@ export function rentPaymentClause(f: LeaseContractFields, { lessor, lessee }: No
 export function payerLines(payer: LeaseFeePayer | undefined, note: string | undefined, { lessor, lessee }: NoticeTitles, withOther = true): string[] {
   const lines = [`${box(payer === 'party_a')}由${lessor}負擔。`, `${box(payer === 'party_b')}由${lessee}負擔。`];
   return withOther ? [...lines, `${box(payer === 'other')}其他：${noteIf(payer === 'other', note)}。`] : lines;
+}
+
+/** 公證費用由誰負擔的四個框。包租與轉租的公證費與公證代辦費也用。 */
+export function notarizationPayerLines(payer: NotarizationFeePayer | undefined, note: string | undefined, { lessor, lessee }: NoticeTitles): string[] {
+  return [
+    `${box(payer === 'party_a')}由${lessor}負擔。`,
+    `${box(payer === 'party_b')}由${lessee}負擔。`,
+    `${box(payer === 'split')}由租賃雙方平均負擔。`,
+    `${box(payer === 'other')}其他：${noteIf(payer === 'other', note)}。`,
+  ];
 }
 
 /** 第六點：管理費、水費、電費、瓦斯費、網路費與其他費用。 */
@@ -80,19 +90,16 @@ export function feeClause(f: LeaseContractFields, titles: NoticeTitles): string 
 }
 
 /** 第七點：房屋稅與地價稅固定由出租人負擔（不得記載事項第五點），公證費只在雙方同意辦理公證時印。 */
-export function taxClause(f: LeaseContractFields, { lessor, lessee }: NoticeTitles): string {
+export function taxClause(f: LeaseContractFields, titles: NoticeTitles): string {
   const t = f.paymentTerms ?? {};
   // 是否辦理公證是第二十一條的選項（#1335）。不辦理時，留著的公證費與負擔方式不印
   const notarized = f.leaseTerms?.notarization === 'agreed';
   const payer = notarized ? t.notarizationFeePayer : undefined;
   return paragraphs(
     '本契約有關稅費，依下列約定辦理：',
-    `（一）租賃住宅之房屋稅、地價稅由${lessor}負擔。`,
+    `（一）租賃住宅之房屋稅、地價稅由${titles.lessor}負擔。`,
     `（二）本契約租賃雙方同意辦理公證者，其公證費${notarized ? fillAmount(t.notarizationFee) : BLANK}元整。`,
-    `${box(payer === 'party_a')}由${lessor}負擔。`,
-    `${box(payer === 'party_b')}由${lessee}負擔。`,
-    `${box(payer === 'split')}由租賃雙方平均負擔。`,
-    `${box(payer === 'other')}其他：${noteIf(payer === 'other', t.notarizationFeePayerOtherNote)}。`,
+    ...notarizationPayerLines(payer, t.notarizationFeePayerOtherNote, titles),
     `（三）其他稅費及其支付方式：${orNone(t.otherTaxesNote)}。`,
   );
 }

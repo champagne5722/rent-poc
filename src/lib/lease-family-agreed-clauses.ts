@@ -6,7 +6,7 @@
 // 只有純函式與字串，client 端也能引用。
 
 import { items, paragraphs } from './lease-family-clauses';
-import { payerLines, orNone, noteIf, rentPaymentMethodText } from './lease-notice/payment-clauses';
+import { notarizationPayerLines, orNone, payerLines, rentPaymentMethodText } from './lease-notice/payment-clauses';
 import { enforcementItems, type NoticeTitles } from './lease-notice/shared';
 import { paymentTermsWithAnnexFees } from './lease-payment-terms/annex-fees';
 import { isValidPayDay, RENT_MONTHS_PER_PERIOD } from './lease-payment-terms/terms';
@@ -88,14 +88,10 @@ export const subleaseFeeParagraphs = (f: SubleaseContractFields, titles: NoticeT
   });
 
 /** 一項公證費用：金額與四個負擔的框。不辦理公證時，留著的金額與負擔不印。 */
-function notarizationFeeLines(name: string, notarized: boolean, fee: { amount?: number | null; payer?: NotarizationFeePayer; note?: string }, { lessor, lessee }: NoticeTitles): string {
-  const payer = notarized ? fee.payer : undefined;
+function notarizationFeeLines(name: string, notarized: boolean, fee: { amount?: number | null; payer?: NotarizationFeePayer; note?: string }, titles: NoticeTitles): string {
   return paragraphs(
     `${name}${notarized ? fillAmount(fee.amount) : BLANK}元整。`,
-    `${box(payer === 'party_a')}由${lessor}負擔。`,
-    `${box(payer === 'party_b')}由${lessee}負擔。`,
-    `${box(payer === 'split')}由租賃雙方平均負擔。`,
-    `${box(payer === 'other')}其他：${noteIf(payer === 'other', fee.note)}。`,
+    ...notarizationPayerLines(notarized ? fee.payer : undefined, fee.note, titles),
   );
 }
 

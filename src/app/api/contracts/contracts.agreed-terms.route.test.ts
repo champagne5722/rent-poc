@@ -71,9 +71,9 @@ type Type = 'master_lease' | 'sublease';
 /** 還沒開放給新草稿的版本，與新草稿現在綁的版本。 */
 const NEW_VERSION = { master_lease: 6, sublease: 5 } as const;
 
-/** 業者建一份包租草稿；`sublease` 時包租生效後再建轉租草稿。`latest` 是 false 時綁新草稿現在的版本。`masterPayment` 在包租生效前存進包租契約。 */
-async function createDraft(type: Type, { latest = true, masterPayment }: { latest?: boolean; masterPayment?: Record<string, unknown> } = {}): Promise<string> {
-  vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', latest ? 'master_lease:6,sublease:5' : '');
+/** 業者建一份包租草稿；`sublease` 時包租生效後再建轉租草稿。`latest` 是 false 時綁新草稿現在的版本，`versions` 直接指定環境變數。`masterPayment` 在包租生效前存進包租契約。 */
+async function createDraft(type: Type, { latest = true, versions = latest ? 'master_lease:6,sublease:5' : '', masterPayment }: { latest?: boolean; versions?: string; masterPayment?: Record<string, unknown> } = {}): Promise<string> {
+  vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', versions);
   const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: OWNER_PARTY });
   const master = await POST(req('POST', { property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId }));
   expect(master.status, await master.clone().text()).toBe(201);
@@ -125,6 +125,16 @@ describe.each(['master_lease', 'sublease'] as const)('%s：存草稿', (type) =>
     expect(fields).not.toHaveProperty('paymentTerms');
     expect(fields).toMatchObject({ leaseTerms: { hacked: 1 }, extra: 'x' });
     expect(await asHost(async (tx) => (await tx.query('SELECT 1 FROM org.contract_payee_accounts')).rows)).toEqual([]);
+  });
+});
+
+describe('轉租 v4（#1318，還沒開放給新草稿）', () => {
+  it('存檔行為不變：paymentTerms 丟掉、不檢查，leaseTerms 不檢查', async () => {
+    const id = await createDraft('sublease', { versions: 'sublease:4' });
+    expect((await stored(id)).templateVersion).toBe(4);
+    expect((await put(id, { paymentTerms: { ...TRANSFER, rentPayment: 'cheque' }, leaseTerms: { hacked: 1 } })).status).toBe(200);
+    expect(await stored(id)).not.toHaveProperty('paymentTerms');
+    expect((await stored(id)).leaseTerms).toEqual({ hacked: 1 });
   });
 });
 

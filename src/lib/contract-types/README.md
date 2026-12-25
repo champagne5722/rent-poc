@@ -86,7 +86,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 - 既有合約不回填，仍是 `lease`。簽章分流規則表不動，`documentType` 維持 `lease`。
 - 兩份新範本的 `legalReviewed` 是 `false`，正式金鑰下送簽被 `templateReviewBlock` 擋下。
 - 範本的選項型約定：包租 v5 以下、轉租 v4 以下存在 `fields.terms`，沒填的印系統預設值。包租 v6、轉租 v5 起存在 `fields.paymentTerms` 與 `fields.leaseTerms`（#1316）：沒有預設值，沒選的印空白勾選框並在送簽前列為缺漏；不讀 `fields.terms` 的對應鍵。租賃範圍、標示與當事人聯絡資料仍讀 `fields.terms`。兩種合約目前都沒有編輯畫面。
-- 由雙方選的條文在 `src/lib/lease-family-agreed-clauses.ts`，逐字比對公告原文，差異登記在 `src/lib/lease-family-deviations.ts`。選項、缺漏與存檔檢查用 `src/lib/lease-payment-terms/` 與 `src/lib/lease-notice/terms.ts`，三份公告的差異寫成 profile。從哪個版本起適用只看 `src/lib/lease-notice/agreed-terms.ts` 的 `usesAgreedTerms`。
+- 由雙方選的條文在 `src/lib/lease-family-agreed-clauses.ts`，逐字比對公告原文，差異登記在 `src/lib/lease-family-deviations.ts`。選項、缺漏與存檔檢查用 `src/lib/lease-payment-terms/` 與 `src/lib/lease-notice/terms.ts`，三份公告的差異寫成 profile。包租與轉租從哪個版本起適用，看 `src/lib/lease-notice/agreed-terms.ts` 的 `usesAgreedTerms`。
 - 包租附件二的「得否提前終止」：契約書 v6 起讀 `fields.leaseTerms`，v5 以下讀 `fields.terms`（#1316）。
 
 ## 委託租賃契約與包租契約的附件（#862、#855）

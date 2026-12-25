@@ -2,6 +2,7 @@
 //
 // 兩處講的是同一筆錢：業者在附件一填大樓收的月繳金額，費用負擔那一段選承租人負擔時，第六條的金額先用附件一的，業者能改。
 // 規則只在這個檔案：第六條的條文（lease-notice/payment-clauses.ts）與送簽前檢查（contract-types/lease.ts）都先經過 paymentTermsWithAnnexFees。
+// 「第六條」是住宅租賃與轉租的條次，包租是第五條。包租與轉租的條文在 lease-family-agreed-clauses.ts，檢查在 contract-types/lease-family.ts（#1316）。
 // 不另存一份：業者在第六條填了金額就用業者填的；清掉之後回到附件一的金額；附件一改了而第六條沒填，第六條跟著改。
 // 只有純函式，client 端也能引用（畫面預填第六條的欄位用 annexFeeAmounts）。
 

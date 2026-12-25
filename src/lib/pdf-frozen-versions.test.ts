@@ -2,20 +2,20 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { contractPdfRenderer } from './contract-pdf';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from './lease-notice/annex-fixtures';
-import { FILLED_LEASE_NOTICE_TERMS } from './lease-notice/fixtures';
+import { FILLED_LEASE_NOTICE_TERMS, FILLED_MASTER_LEASE_NOTICE_TERMS } from './lease-notice/fixtures';
 import { FILLED_LEASE_PREMISES_FIELDS } from './lease-notice/premises-fixtures';
-import { FILLED_LEASE_PAYMENT_TERMS } from './lease-payment-terms/fixtures';
+import { FILLED_LEASE_PAYMENT_TERMS, FILLED_MASTER_LEASE_PAYMENT_TERMS } from './lease-payment-terms/fixtures';
 import { FILLED_MASTER_ANNEXES } from './master-lease-annex/filled.fixture';
 import goldenSubleaseV4 from './pdf-sublease-v4.golden.json';
-import { SUBLEASE_FIELDS_V3, SUBLEASE_FIELDS_V4 } from './pdf-sublease.fixture';
+import { SUBLEASE_FIELDS_V3, SUBLEASE_FIELDS_V4, SUBLEASE_FIELDS_V5 } from './pdf-sublease.fixture';
 import { readPdfItems } from './pdf-text-kit';
 import { defaultStatusAnnex } from './status-annex';
 import type { ContractType } from './labels';
-import type { ContractFields, LeaseContractFields, MasterLeaseContractFields } from './types';
+import type { ContractFields, LeaseContractFields, MasterLeaseContractFields, SubleaseContractFields } from './types';
 
 // 已登錄的範本版本，內容與版面不變（ADR-0005）。基準在加入轉租範本 v5（#1319）之前產出。
 // 指紋是每一頁每一段文字與位置的 SHA-256；轉租 v4 另有逐字位置的對照檔，看得出哪裡變了。
-// 已經開放給新草稿的版本，指紋不得改。住宅租賃 v7 還沒開放：有意改 v7 時，照失敗訊息的新值更新那兩列，並在 PR 說明改了什麼。
+// 已經開放給新草稿的版本，指紋不得改。住宅租賃 v7、包租 v6 與轉租 v5 還沒開放（後兩個由 #1316 加入）：有意改它們時，照失敗訊息的新值更新那一列，並在 PR 說明改了什麼。
 
 const LEASE: LeaseContractFields = {
   landlordName: '王大明',
@@ -71,6 +71,9 @@ const MASTER: MasterLeaseContractFields = {
 };
 /** 附件一與附件三都填好（範本 v4 起）。 */
 const MASTER_ANNEXED: MasterLeaseContractFields = { ...MASTER, ...FILLED_MASTER_ANNEXES };
+/** 租金支付、費用負擔與雙方約定事項都選好（#1316）。 */
+const MASTER_V6: MasterLeaseContractFields = { ...MASTER_ANNEXED, paymentTerms: FILLED_MASTER_LEASE_PAYMENT_TERMS, leaseTerms: FILLED_MASTER_LEASE_NOTICE_TERMS };
+const SUBLEASE_V5: SubleaseContractFields = { ...SUBLEASE_FIELDS_V5, paymentTerms: FILLED_LEASE_PAYMENT_TERMS, leaseTerms: FILLED_LEASE_NOTICE_TERMS };
 
 const itemsOf = async (type: ContractType, fields: ContractFields, signingMethod: 'online' | 'paper') => {
   const annexed = type === 'sublease' && ((fields as { templateVersion?: number }).templateVersion ?? 1) < 4;
@@ -83,11 +86,13 @@ const FROZEN: [ContractType, ContractFields, number, { online: string; paper: st
   ['sublease', SUBLEASE_FIELDS_V3, 1, { online: '943a0b1c339d6f86', paper: '943a0b1c339d6f86' }],
   ['sublease', SUBLEASE_FIELDS_V3, 2, { online: '43aa706f5420c81a', paper: '43aa706f5420c81a' }],
   ['sublease', SUBLEASE_FIELDS_V3, 3, { online: 'b83e5c7aabd6db00', paper: 'b83e5c7aabd6db00' }],
+  ['sublease', SUBLEASE_V5, 5, { online: '7798307b190ac6d7', paper: 'e4e3cd4443da2470' }],
   ['master_lease', MASTER, 1, { online: 'fae2905b3052385f', paper: 'fae2905b3052385f' }],
   ['master_lease', MASTER, 2, { online: 'e606d7f59ee4063b', paper: 'e606d7f59ee4063b' }],
   ['master_lease', MASTER, 3, { online: 'fae2905b3052385f', paper: 'fae2905b3052385f' }],
   ['master_lease', MASTER_ANNEXED, 4, { online: '2b1da467a66f219a', paper: '2ac9cc0626628341' }],
   ['master_lease', MASTER_ANNEXED, 5, { online: '94c2b416db3f6987', paper: 'bfc96069d34e64b1' }],
+  ['master_lease', MASTER_V6, 6, { online: 'b1b5f8bb1678e285', paper: '191171a60b490833' }],
   ['lease', LEASE, 2, { online: '085b38555250b54a', paper: '085b38555250b54a' }],
   ['lease', LEASE, 3, { online: 'b575fd461337e894', paper: 'b575fd461337e894' }],
   ['lease', LEASE, 4, { online: 'b575fd461337e894', paper: 'b575fd461337e894' }],

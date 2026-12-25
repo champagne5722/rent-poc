@@ -32,7 +32,7 @@
 | 住宅包租契約書 | v6（#1316） | 第三、五、六點 | `src/lib/lease-family-agreed-clauses.ts` | 電費有「其他」，沒有計費方式；公證另有公證代辦費 |
 | 住宅轉租契約書 | v5（#1316） | 第四、六、七點 | 同上 | 電費和住宅租賃相同；公證另有公證代辦費 |
 
-- 版本的門檻只有一處：`src/lib/lease-notice/agreed-terms.ts` 的 `usesAgreedTerms`。條文、送簽前的缺漏、存草稿、帳號缺列的檢查與包租附件二都用它。`paymentTermsProfileOf` 只看合約類型。
+- 版本的門檻在 `src/lib/lease-notice/agreed-terms.ts` 的 `usesAgreedTerms`。包租與轉租的條文、送簽前的缺漏、存草稿，包租附件二，以及三種合約的帳號缺列檢查都用它。住宅租賃的條文與缺漏用 `usesLeaseNotice`，兩者共用同一個版本常數。`paymentTermsProfileOf` 只看合約類型。
 - 包租 v5 以下、轉租 v4 以下照舊讀 `terms` 與 `DEFAULT_LEASE_FAMILY_TERMS`，存草稿時丟掉請求帶的 `paymentTerms`。
 - 公證代辦費的三個欄位（`notarizationAgentFee`、`notarizationAgentFeePayer`、`notarizationAgentFeePayerOtherNote`）只有包租與轉租收，住宅租賃帶了回 400。
 - 固定條文沒有選項，寫在各自的條文：住宅租賃與包租的房屋稅、地價稅由出租人負擔，包租與轉租的印花稅、轉租的營業稅。

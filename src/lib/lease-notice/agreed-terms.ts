@@ -2,7 +2,8 @@
 //
 // 這些項目存在合約欄位最上層的 `paymentTerms`（lease-payment-terms/）與 `leaseTerms`（terms.ts），沒有系統預設值。
 // 更早的範本版本照舊：包租與轉租讀 `terms` 與 lease-family-terms.ts 的預設值，條文、檢查與存檔行為不變（ADR-0005）。
-// 條文、送簽前的缺漏、存草稿、收款帳號與附件二都用這一個判斷。
+// 包租與轉租的條文、送簽前的缺漏與存草稿、包租附件二，以及三種合約的收款帳號缺列檢查，都用這一個判斷。
+// 住宅租賃的條文與缺漏用 contract-clauses.ts 的 usesLeaseNotice，兩者共用 LEASE_NOTICE_SINCE_VERSION。
 // 只有純函式與常數，client 端也能引用。
 
 import { LEASE_NOTICE_SINCE_VERSION } from '../clause-library';

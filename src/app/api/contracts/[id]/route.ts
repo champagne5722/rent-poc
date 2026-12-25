@@ -181,7 +181,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   // 住宅租賃契約書 v7 的附件三（#1338）隨草稿保存。同樣只檢查形狀與長度，填沒填完由送簽前的檢查擋
   const tenantRepairError = contract.contract_type === 'lease' ? tenantRepairAnnexInputError(isRecord(body.fields) ? body.fields.tenantRepairAnnex : undefined) : null;
   if (tenantRepairError) return jsonError(400, tenantRepairError);
-  // 包租 v5 以下與轉租 v4 以下的草稿不收下面兩組欄位，存檔行為不變（#1316）。住宅租賃各版本都檢查
+  // 包租 v5 以下與轉租 v4 以下的草稿存檔行為不變（#1316）：下面兩組欄位都不檢查，paymentTerms 丟掉，leaseTerms 原樣存但沒有用處。住宅租賃各版本都檢查
   const takesAgreedTerms = contract.contract_type === 'lease' || usesAgreedTerms(contract.contract_type, contract.fields);
   // 雙方約定事項（#1335、#1316）隨草稿保存。只檢查形狀與選項，選沒選完由送簽前的檢查擋
   const noticeProfile = takesAgreedTerms ? noticeTermsProfileOf(contract.contract_type) : null;
