@@ -20,10 +20,18 @@ const num = (n: number | undefined): string => (typeof n === 'number' && Number.
 const text = (v: string | undefined): string => (typeof v === 'string' && v.trim() !== '' ? v.trim() : '');
 /** 使用者已經寫了「段」「小段」「層」時不再加一次。 */
 const withSuffix = (value: string, suffix: string): string => (value.endsWith(suffix) ? value : `${value}${suffix}`);
-/** 條文已經接了字尾的欄位（室、地號、號）：使用者已經寫了字尾時去掉，不印兩次。做法同樓層。 */
-const bare = (value: string | undefined, suffix: string): string => (text(value).endsWith(suffix) ? text(value).slice(0, -suffix.length).trim() : text(value));
-const fillBare = (value: string | undefined, suffix: string): string => bare(value, suffix) || BLANK;
-const floorText = (floor: string | undefined): string => (text(floor) ? text(floor).replace(/層$/, '') : BLANK);
+/**
+ * 條文已經接了字尾的欄位（層、室、地號、號、號車位）：使用者已經寫了字尾時去掉，不印兩次。樓層與其他欄位共用這一個做法。
+ * 一欄可以有幾種字尾（車位編號：「12號車位」或「12號」），取第一個符合的。去掉之後沒有東西（只填了字尾）時印空格。
+ */
+const bareOf = (value: string | undefined, ...suffixes: string[]): string => {
+  const v = text(value);
+  const hit = suffixes.find((suffix) => v.endsWith(suffix));
+  return hit ? v.slice(0, -hit.length).trim() : v;
+};
+const bare = (value: string | undefined, suffix: string): string => bareOf(value, suffix);
+const fillBare = (value: string | undefined, ...suffixes: string[]): string => bareOf(value, ...suffixes) || BLANK;
+const floorText = (floor: string | undefined): string => fillBare(floor, '層');
 
 /** 登記標示有沒有填過任何東西。空物件和沒有鍵相同。 */
 const markPresent = (mark: PremisesMark | undefined): mark is PremisesMark => mark !== undefined && Object.values(mark).some((v) => v !== undefined);
@@ -54,8 +62,8 @@ function parkingLines(mark: PremisesMark, terms: LeasePremisesTerms): { summary:
   const use = has === true ? terms.parkingUse : undefined;
   return {
     summary,
-    car: `${levelText(car?.level)}第${floorText(car?.floor)}層${box(car?.kind === 'flat')}平面式停車位${box(car?.kind === 'mechanical')}機械式停車位，編號第${fillBare(car?.spaceNo, '號')}號車位${car ? num(mark.carSpaces) : BLANK}個。（如無則免填）`,
-    motorcycle: `${levelText(moto?.level)}第${floorText(moto?.floor)}層編號第${fillBare(moto?.spaceNo, '號')}號或其位置示意圖。`,
+    car: `${levelText(car?.level)}第${floorText(car?.floor)}層${box(car?.kind === 'flat')}平面式停車位${box(car?.kind === 'mechanical')}機械式停車位，編號第${fillBare(car?.spaceNo, '號車位', '號')}號車位${car ? num(mark.carSpaces) : BLANK}個。（如無則免填）`,
+    motorcycle: `${levelText(moto?.level)}第${floorText(moto?.floor)}層編號第${fillBare(moto?.spaceNo, '號車位', '號')}號或其位置示意圖。`,
     useTime: `${box(use === 'all_day')}全日${box(use === 'day')}日間${box(use === 'night')}夜間${box(use === 'other')}其他${use === 'other' ? fill(terms.parkingUseNote) : BLANK}。`,
   };
 }
