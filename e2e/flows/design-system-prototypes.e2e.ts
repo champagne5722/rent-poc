@@ -864,3 +864,192 @@ test('屋主看包租案件：切換是原型用的；點切換到每一種組�
   await expect(page.getByRole('alert').filter({ hasText: '案件讀取失敗' })).toBeVisible();
   expect((await overflowAt()).page).toBeLessThanOrEqual(0);
 });
+
+// ---- 簽名框編輯器（#1536）：合約編輯頁用的同一個元件，配示範合約與示範席位 ----
+
+const SIGNATURE = '/settings/design-system/prototypes/signature-editor';
+const SIGNATURE_SITUATIONS = ['normal', 'empty', 'long', 'overlap', 'stale', 'readonly', 'preview', 'loading', 'error'] as const;
+type SignatureSituation = (typeof SIGNATURE_SITUATIONS)[number];
+const pdfLoading = () => page.getByRole('progressbar', { name: '載入合約 PDF' });
+const contractPage = (n: number) => page.getByRole('img', { name: `合約第 ${n} 頁`, exact: true });
+const seatRow = (seat: string) => page.getByRole('list', { name: '每位簽署人的簽名框' }).getByRole('listitem').filter({ hasText: seat });
+const editorButtons = () => page.getByRole('button', { name: /簽名框/ });
+/** 框上寫的字，例如「出租人簽名」。唯讀時不是按鈕，所以用文字找。 */
+const signatureBox = (seat: string) => page.getByText(`${seat}簽名`, { exact: true });
+
+/** 開一種狀況。合約 PDF 在瀏覽器才讀，讀完之前沒有合約頁也不能操作，所以先等載入中消失。 */
+const openSignature = async (state: SignatureSituation = 'normal') => {
+  await open(state === 'normal' ? SIGNATURE : `${SIGNATURE}?state=${state}`);
+  if (state === 'loading') return expect(pdfLoading()).toBeVisible();
+  await expect(pdfLoading()).toHaveCount(0, { timeout: 60_000 });
+  if (state !== 'error') await expect(contractPage(1)).toBeVisible();
+};
+
+/** 框在合約頁上的位置與大小（CSS 像素，相對合約頁的左上角），捲動不影響。框是合約頁圖片的兄弟元素。 */
+const boxRect = (seat: string, scroll = false) =>
+  signatureBox(seat).evaluate((element, toCenter) => {
+    let box: Element = element;
+    while (box.parentElement && !box.parentElement.querySelector(':scope > img')) box = box.parentElement;
+    const sheet = box.parentElement;
+    if (!sheet) throw new Error('框不在合約頁上');
+    if (toCenter) box.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const [b, s] = [box.getBoundingClientRect(), sheet.getBoundingClientRect()];
+    return { x: b.x - s.x - sheet.clientLeft, y: b.y - s.y - sheet.clientTop, w: b.width, h: b.height, screenX: b.x, screenY: b.y };
+  }, scroll);
+
+const mouseDrag = async (from: { x: number; y: number }, by: { x: number; y: number }) => {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 10 });
+  await page.mouse.up();
+};
+/** 抓著框的上緣內側拖曳：避開中間的按鈕與邊上的縮放把手。 */
+const dragBox = async (seat: string, by: { x: number; y: number }) => {
+  const box = await boxRect(seat, true);
+  await mouseDrag({ x: box.screenX + box.w / 2, y: box.screenY + 9 }, by);
+};
+/** 抓著右下角縮放。 */
+const resizeBox = async (seat: string, by: { x: number; y: number }) => {
+  const box = await boxRect(seat, true);
+  await mouseDrag({ x: box.screenX + box.w + 3, y: box.screenY + box.h + 3 }, by);
+};
+const expectNear = (actual: number, expected: number, tolerance: number, what: string) => expect(Math.abs(actual - expected), `${what}：量到 ${actual}，應為 ${expected}（誤差 ${tolerance} 以內）`).toBeLessThanOrEqual(tolerance);
+
+test('簽名框編輯器：新增、拖曳、縮放、按鈕微調、刪除，每位簽署人的簽名框數跟著改，不寫入', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSignature();
+  await expect(seatRow('出租人')).toContainText('1 個簽名框');
+  await expect(seatRow('承租人')).toContainText('還沒有簽名框');
+
+  await page.getByRole('button', { name: '新增承租人簽名框（第 1 頁）' }).click();
+  await expect(signatureBox('承租人')).toBeVisible();
+  await expect(seatRow('承租人')).toContainText('1 個簽名框');
+
+  // 拖曳：放開時可能吸附到對齊線，所以容許 6 像素的吸附距離加 1 像素的捨入
+  const start = await boxRect('出租人');
+  await dragBox('出租人', { x: 60, y: 150 });
+  const dragged = await boxRect('出租人');
+  expectNear(dragged.x, start.x + 60, 7, '拖曳後的左緣');
+  expectNear(dragged.y, start.y + 150, 7, '拖曳後的上緣');
+  expectNear(dragged.w, start.w, 1, '拖曳不改寬度');
+  expectNear(dragged.h, start.h, 1, '拖曳不改高度');
+
+  // 縮放：左上角不動
+  await resizeBox('出租人', { x: 40, y: 30 });
+  const resized = await boxRect('出租人');
+  expectNear(resized.w, dragged.w + 40, 2, '縮放後的寬度');
+  expectNear(resized.h, dragged.h + 30, 2, '縮放後的高度');
+  expectNear(resized.x, dragged.x, 1, '縮放不改左緣');
+  expectNear(resized.y, dragged.y, 1, '縮放不改上緣');
+
+  // 按鈕微調：每按一次 8 pt，合約頁 595.28 pt 畫成 680 像素，所以是 9.14 像素
+  const STEP = 9.14;
+  const nudges = [
+    ['右移', 'x', STEP],
+    ['左移', 'x', -STEP],
+    ['下移', 'y', STEP],
+    ['上移', 'y', -STEP],
+    ['加寬', 'w', STEP],
+    ['縮窄', 'w', -STEP],
+    ['加高', 'h', STEP],
+    ['縮短', 'h', -STEP],
+  ] as const;
+  await page.getByRole('button', { name: '出租人簽名', exact: true }).click();
+  await expect(page.getByRole('button', { name: '出租人簽名', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  for (const [name, side, by] of nudges) {
+    const before = await boxRect('出租人');
+    await page.getByRole('button', { name: `出租人簽名框${name}`, exact: true }).click();
+    const after = await boxRect('出租人');
+    for (const key of ['x', 'y', 'w', 'h'] as const) expectNear(after[key], before[key] + (key === side ? by : 0), 1, `${name}之後的 ${key}`);
+  }
+
+  await page.getByRole('button', { name: '刪除出租人簽名框', exact: true }).click();
+  await expect(signatureBox('出租人')).toHaveCount(0);
+  await expect(seatRow('出租人')).toContainText('還沒有簽名框');
+  await expect(seatRow('承租人')).toContainText('1 個簽名框');
+  expectNoWrites();
+});
+
+test('簽名框編輯器：沒有簽名框時，清單寫每位簽署人都還沒有簽名框', async () => {
+  await openSignature('empty');
+  for (const seat of ['出租人', '承租人']) {
+    await expect(seatRow(seat)).toContainText('還沒有簽名框');
+    await expect(signatureBox(seat)).toHaveCount(0);
+  }
+});
+
+test('簽名框編輯器：兩位簽署人的框重疊時有提示，移開後提示消失', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSignature('overlap');
+  // Next 的路由宣告元素也是 role=alert：只取寫著重疊的那一個
+  const warning = page.getByRole('alert').filter({ hasText: '甲乙簽名框重疊' });
+  await expect(warning).toContainText('第 1 頁');
+  await dragBox('承租人', { x: 0, y: 120 });
+  await expect(warning).toHaveCount(0);
+  await expect(signatureBox('承租人')).toBeVisible();
+  expectNoWrites();
+});
+
+test('簽名框編輯器：不會被接受的框列出第幾頁與哪一位簽署人，刪除後清單少一項，焦點移到結果', async () => {
+  await openSignature('stale');
+  const list = (count: number) => page.getByRole('group', { name: `${count} 個簽名框要刪除才能送簽` });
+  await expect(list(2).getByRole('listitem')).toHaveCount(2);
+  await expect(list(2)).toContainText('承租人的簽名框在第 98 頁');
+  await expect(list(2)).toContainText('第 1 頁執業人員的簽名框不是這份合約的簽署席位');
+
+  await page.getByRole('button', { name: '刪除第 98 頁承租人的簽名框' }).click();
+  await expect(list(1).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByText('已刪除第 98 頁承租人的簽名框', { exact: true })).toBeFocused();
+
+  await page.getByRole('button', { name: '刪除第 1 頁執業人員的簽名框' }).click();
+  await expect(page.getByRole('group', { name: '要刪除才能送簽' })).toHaveCount(0);
+  await expect(page.getByText('已刪除第 1 頁執業人員的簽名框', { exact: true })).toBeFocused();
+  // 合法的框都還在
+  for (const seat of ['出租人', '承租人']) await expect(seatRow(seat)).toContainText('1 個簽名框');
+  expectNoWrites();
+});
+
+test('簽名框編輯器：唯讀時看得到框，沒有新增、微調、刪除，也拖不動', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSignature('readonly');
+  for (const seat of ['出租人', '承租人']) await expect(signatureBox(seat)).toBeVisible();
+  await expect(editorButtons()).toHaveCount(0);
+  const before = await boxRect('出租人');
+  await dragBox('出租人', { x: 60, y: 150 });
+  await resizeBox('出租人', { x: 40, y: 30 });
+  const after = await boxRect('出租人');
+  for (const key of ['x', 'y', 'w', 'h'] as const) expectNear(after[key], before[key], 0.5, `唯讀的框拖曳與縮放之後的 ${key}`);
+});
+
+test('簽名框編輯器：還沒選簽署方式時只有合約 PDF；載入中與讀取失敗各有說明', async () => {
+  await openSignature('preview');
+  for (const seat of ['出租人', '承租人']) await expect(signatureBox(seat)).toHaveCount(0);
+  await expect(editorButtons()).toHaveCount(0);
+  await expect(page.getByRole('list', { name: '每位簽署人的簽名框' })).toHaveCount(0);
+
+  await openSignature('loading');
+  await expect(pdfLoading()).toHaveCount(1);
+  await expect(contractPage(1)).toHaveCount(0);
+
+  await openSignature('error');
+  await expect(page.getByRole('alert').filter({ hasText: '合約預覽讀不到：' })).toBeVisible();
+  await expect(contractPage(1)).toHaveCount(0);
+});
+
+for (const state of SIGNATURE_SITUATIONS) {
+  test(`簽名框編輯器（${state}）：1280 與 1440 寬不破版、無障礙檢查通過`, async () => {
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await openSignature(state);
+      expect.soft((await overflowAt()).page, `${width} 寬時整頁橫向捲動`).toBeLessThanOrEqual(0);
+    }
+    // 資料很長：前四頁每位簽署人各三個框都畫得出來，沒有一個被當成要刪除的框
+    if (state === 'long') {
+      await expect(contractPage(4)).toBeVisible();
+      for (const seat of ['出租人', '承租人']) await expect(seatRow(seat)).toContainText('12 個簽名框');
+      await expect(page.getByRole('group', { name: '要刪除才能送簽' })).toHaveCount(0);
+    }
+    await pageShot(page, { path: `e2e/screenshots/design-system-prototype-signature-editor-${state}.png` });
+    expect(await axeViolations(page)).toEqual([]);
+  });
+}
