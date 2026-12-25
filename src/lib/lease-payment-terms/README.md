@@ -52,4 +52,4 @@
 
 ## 還沒做
 
-輸入畫面還沒有。`FEE_PAYER_OPTIONS` 與 `NOTARIZATION_FEE_PAYER_OPTIONS` 的稱謂是住宅租賃的，包租與轉租的簽約頁要用時依合約類型換稱謂。
+輸入畫面還沒有。`FEE_PAYER_OPTIONS` 與 `NOTARIZATION_FEE_PAYER_OPTIONS` 的稱謂是住宅租賃的，包租與轉租的簽約頁要用時依合約類型換稱謂。`src/lib/lease-notice/terms.ts` 的選項（例如室內裝修費用的負擔、返還方式）也一樣，標籤仍是住宅租賃的稱謂。
