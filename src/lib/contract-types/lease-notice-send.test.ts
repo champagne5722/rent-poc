@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE, bindTemplate } from '../clause-library';
 import { blockerAnchor } from '../contract-draft/spec';
+import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '../lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
 import { LEASE_NOTICE_TERM_LABELS } from '../lease-notice/terms';
 import type { Contract, LeaseContractFields } from '../types';
@@ -22,6 +23,9 @@ function lease(over: Partial<LeaseContractFields> = {}): Contract {
     startDate: '2027-02-01',
     endDate: '2028-01-31',
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
+    // 附件一與附件三也填好（#1338），這裡只看雙方約定事項與押金、租期
+    conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
+    tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX,
     // 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP），這裡明確指定 v7
     ...bindTemplate([], { template: LEASE_TEMPLATE_V7 }),
     ...over,

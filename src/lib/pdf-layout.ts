@@ -56,6 +56,10 @@ export const CONDITION_ANNEX_CELL_SIZE = 10;
 export const REPAIR_ANNEX_COLUMN_WIDTHS = [62, 88, 80, 88, 88, 77.28] as const;
 export const REPAIR_ANNEX_CELL_SIZE = 9;
 
+/** 住宅租賃契約書附件三（#1338）的明細表：租賃住宅範圍、設備或設施項目、數量、備註。四欄寬度合計＝版心寬。 */
+export const TENANT_REPAIR_COLUMN_WIDTHS = [100, 170, 60, 153.28] as const;
+export const TENANT_REPAIR_CELL_SIZE = 10;
+
 /** 簽署欄（簽名頁）的標題文字。簽署區編輯器與頁面地圖都用它找出簽名頁。 */
 export const SIGNATURE_BLOCK_HEADING = '立契約書人';
 
@@ -147,6 +151,11 @@ export interface PdfPageMap {
    * 這時 `statusAnnexPage` 是 null：沒有要使用者在精靈放框的現況確認附件頁。其他合約沒有這個鍵。
    */
   conditionAnnexPage?: number;
+  /**
+   * 住宅租賃契約書範本 v7 起附件三的簽署欄所在的頁（#1338）。這時 `conditionAnnexPage` 是附件一的簽署欄，兩頁都是出租人、承租人兩方，
+   * 落點與 `signatureBlockLayout` 相同，簽名框由平台放（annex-signature-fields.ts）。其他合約沒有這個鍵。
+   */
+  tenantRepairAnnexPage?: number;
 }
 
 function squash(text: string): string {
