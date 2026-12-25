@@ -10,7 +10,26 @@ import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
 import { routingFactsOf } from '../signature-routing';
 import type { Contract, ContractFields, SignatureField } from '../types';
+import { defaultStatusAnnex } from '../status-annex';
 import { checkContractSend, evaluateContractSend, loadSendFacts, sendCheckReasons, SUBLEASE_TERM_OVERLAP_MESSAGE, type SendCheckReason, type SendEvaluation, type SendFacts } from './send-check';
+
+// 數產了幾份合約 PDF（#1536）：照常產出，只記下次數
+const rendered = vi.hoisted(() => ({ count: 0 }));
+vi.mock('../contract-pdf', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../contract-pdf')>();
+  return {
+    ...actual,
+    contractPdfRenderer: (...args: Parameters<typeof actual.contractPdfRenderer>) => {
+      const renderer = actual.contractPdfRenderer(...args);
+      if (!renderer) return null;
+      const counted = <A extends unknown[], R>(fn: (...a: A) => R) => (...a: A) => {
+        rendered.count += 1;
+        return fn(...a);
+      };
+      return { ...renderer, render: counted(renderer.render), renderWithPages: counted(renderer.renderWithPages) };
+    },
+  };
+});
 
 // 送簽前檢查的同一份判斷（#1116）。合約層的每一種擋下條件至少一個案例；送簽前檢查（send-preconditions）的各原因碼
 // 另有自己的測試，這裡只驗它們併入清單。送簽 API 與檢查 API 的一致在 route 測試（contracts.send-check.route.test.ts 等）。
@@ -204,5 +223,39 @@ describe('還沒選簽署方式', () => {
     const facts = await factsOf(READY, { signingMethod: 'paper' });
     expect((await checkContractSend(facts, null, NOW)).method).toBe('paper');
     expect((await checkContractSend(facts, 'online', NOW)).method).toBe('online');
+  });
+});
+
+describe('一次檢查產幾份合約 PDF（#1536）', () => {
+  // 轉租案件的租賃合約要附現況確認附件，所以附件頁的檢查與簽名框頁碼的檢查都要看 PDF
+  const annex = defaultStatusAnnex();
+  const ANNEX_FIELDS = { ...READY, routing: { caseKind: 'sublease', brokerMediated: false }, statusAnnex: { ...annex, rows: annex.rows.map((r) => ({ ...r, status: 'normal' as const })) } };
+  const slots = (page: number): SignatureField[] => [
+    { id: 'b', signer: 'party_b', slot: 'lease.master_lease.party_b', page, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
+    { id: 'a', signer: 'party_a', slot: 'lease.master_lease.party_a', page: 1, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
+  ];
+  const countOf = async (facts: SendFacts, method: 'online' | 'paper' | null) => {
+    rendered.count = 0;
+    const evaluation = await evaluateContractSend(facts, method, NOW);
+    return { pdfs: rendered.count, codes: codes(evaluation) };
+  };
+
+  it('線上、要附件頁、有簽名框：只產一份，附件頁與頁碼兩項檢查都照列', async () => {
+    const facts = await factsOf(ANNEX_FIELDS, { signatureFields: slots(99) });
+    const online = await countOf(facts, 'online');
+    expect(online.pdfs).toBe(1);
+    expect(online.codes).toEqual(expect.arrayContaining(['status_annex_signature_missing', 'signature_field_off_page']));
+  });
+
+  it('還沒選簽署方式：兩種方式都判斷，也只產一份', async () => {
+    expect((await countOf(await factsOf(ANNEX_FIELDS, { signatureFields: slots(1), signingMethod: null }), null)).pdfs).toBe(1);
+  });
+
+  it('紙本要附件頁的合約產一份；不必附件頁而且沒有簽名框的合約不產', async () => {
+    expect((await countOf(await factsOf(ANNEX_FIELDS, { signatureFields: slots(1) }), 'paper')).pdfs).toBe(1);
+    const plain = await factsOf(READY, { signatureFields: [] });
+    expect((await countOf(plain, 'online')).pdfs).toBe(0);
+    expect((await countOf(await factsOf(), 'paper')).pdfs).toBe(0);
+    expect((await countOf(await factsOf(), 'online')).pdfs).toBe(1);
   });
 });

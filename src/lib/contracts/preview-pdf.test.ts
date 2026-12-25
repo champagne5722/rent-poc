@@ -10,7 +10,7 @@ import { SUBLEASE_FIELDS_V3 } from '../pdf-sublease.fixture';
 import type { PrintedPractitioner } from '../practitioner-assignment/seats';
 import { evaluateRouting } from '../signature-routing';
 import type { Contract, ContractFields, LeaseContractFields } from '../types';
-import { contractPreviewPageCount, renderContractPreviewPdf } from './preview-pdf';
+import { contractPreviewPageCount, contractPreviewPageMap, renderContractPreviewPdf } from './preview-pdf';
 
 // #1521：存簽名框時用沒有指派執業人員的內容算頁數（contractPreviewPageCount），編輯器看的預覽印了執業人員。
 // 兩者頁數必須相同，否則存檔對頁碼的判斷和編輯器畫的頁不一致。包租合約另見 pdf-master-lease.test.ts。
@@ -66,6 +66,8 @@ describe('用沒有指派執業人員的內容算頁數，頁數和實際的預�
     const expected = await pagesOf(await renderContractPreviewPdf(contract, printed, items));
     expect(expected).not.toBeNull();
     expect(await contractPreviewPageCount(contract, items)).toBe(expected);
+    // 送簽前檢查用頁面地圖的頁數（#1536），和實際的 PDF 相同
+    expect((await contractPreviewPageMap(contract, items))?.pageCount).toBe(expected);
   });
 
   it('住宅租賃與轉租的夾具真的有執業人員席位（不是空的指派對空的指派）', () => {

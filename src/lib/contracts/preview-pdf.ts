@@ -7,6 +7,7 @@ import { contractPdfRenderer } from '../contract-pdf';
 import type { MandateItem } from '../mandate-schedule';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { appendPdf } from '../pdf-append';
+import type { PdfPageMap } from '../pdf-layout';
 import type { PrintedPractitioner } from '../practitioner-assignment/seats';
 import { statusAnnexOf } from '../status-annex';
 import { subleaseConsentOfMasterLease } from '../sublease-consent';
@@ -34,29 +35,45 @@ export function previewLayoutKey(contract: PreviewContract, mandateItems: readon
   return JSON.stringify([PREVIEW_KEYS.map((key) => (key === 'signing_method' ? previewMethodOf(contract) : contract[key])), mandateItems]);
 }
 
+/** 產出預覽 PDF 與頁面地圖。這種合約沒有預覽時回 null。 */
+async function renderPreview(
+  contract: PreviewContract,
+  printed: Readonly<Record<string, PrintedPractitioner>>,
+  mandateItems: readonly MandateItem[],
+): Promise<{ pdf: Uint8Array; pages: PdfPageMap } | null> {
+  const renderer = contractPdfRenderer(contract.contract_type);
+  if (!renderer) return null;
+  // 現況確認附件：草稿依分流條件印，送簽後只印凍結的內容（舊的包租合約沒有內容就不印）
+  const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
+  return renderer.renderWithPages(contract.fields, printed, { mandateItems, statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: previewMethodOf(contract) });
+}
+
 /** 產出預覽 PDF。這種合約沒有預覽時回 null。 */
 export async function renderContractPreviewPdf(
   contract: PreviewContract,
   printed: Readonly<Record<string, PrintedPractitioner>>,
   mandateItems: readonly MandateItem[],
 ): Promise<Uint8Array | null> {
-  const renderer = contractPdfRenderer(contract.contract_type);
-  if (!renderer) return null;
-  // 現況確認附件：草稿依分流條件印，送簽後只印凍結的內容（舊的包租合約沒有內容就不印）
-  const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
-  const signingMethod = previewMethodOf(contract);
-  let pdf = await renderer.render(contract.fields, printed, { mandateItems, statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod });
+  const preview = await renderPreview(contract, printed, mandateItems);
+  if (!preview) return null;
   // 紙本的包租契約書：附件二接在後面一起列印、一起簽（#855）。立約日還沒填時先不附
-  const paperConsent = signingMethod === 'paper' && contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields) ? subleaseConsentOfMasterLease(contract.fields, 'paper') : null;
-  if (paperConsent) pdf = await appendPdf(pdf, (await generateSubleaseConsentPdf(paperConsent, 'paper')).pdf);
-  return pdf;
+  const paperConsent = previewMethodOf(contract) === 'paper' && contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields) ? subleaseConsentOfMasterLease(contract.fields, 'paper') : null;
+  return paperConsent ? appendPdf(preview.pdf, (await generateSubleaseConsentPdf(paperConsent, 'paper')).pdf) : preview.pdf;
 }
 
 /**
  * 預覽 PDF 的頁數。這種合約沒有預覽時回 null。
- * 頁數不受執業人員姓名影響（同 status-annex/server.ts 的 statusAnnexPageMap），所以用空的指派產出，不必查執業人員。
+ * 頁數不受執業人員姓名影響，所以用空的指派產出，不必查執業人員。
  */
 export async function contractPreviewPageCount(contract: PreviewContract, mandateItems: readonly MandateItem[]): Promise<number | null> {
   const pdf = await renderContractPreviewPdf(contract, {}, mandateItems);
   return pdf ? (await PDFDocument.load(pdf)).getPageCount() : null;
+}
+
+/**
+ * 契約書本身的頁面地圖：頁數、簽名頁與附件頁在哪一頁（#1536）。送簽前檢查要頁數也要附件頁的位置，用它就只產一份 PDF。
+ * 不含紙本包租接在後面的附件二。這種合約沒有預覽時回 null。同樣用空的指派產出。
+ */
+export async function contractPreviewPageMap(contract: PreviewContract, mandateItems: readonly MandateItem[]): Promise<PdfPageMap | null> {
+  return (await renderPreview(contract, {}, mandateItems))?.pages ?? null;
 }
