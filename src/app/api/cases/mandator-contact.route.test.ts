@@ -1,13 +1,20 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { getContract } from '@/lib/contracts';
+import { loadSendFacts } from '@/lib/contracts/send-check';
+import { assertContentUnchanged, contentKey } from '@/lib/contracts/send-content';
+import { MANDATE_SCOPES } from '@/lib/mandate-schedule';
+import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { roster, row } from '@/lib/ownership/outcome-cases';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import type { OrgTx } from '@/lib/pg/with-tx';
 import { MANDATOR_NOTICE_TEXT_VERSION } from '@/lib/mandator-notice-choice';
 import { POST as createContract } from '../contracts/route';
 import { PUT as putContract } from '../contracts/[id]/route';
+import { PUT as putMandateItems } from '../contracts/[id]/mandate-items/route';
 import { POST as remindMandator } from '../contracts/[id]/mandator-reminder/route';
 import { GET as sendCheck } from '../contracts/[id]/send-check/route';
 import { GET as getMandatorContact, PUT as putMandatorContact } from './[id]/mandator-contact/route';
@@ -363,5 +370,67 @@ describe('選的人已不是目前的委託人', () => {
       }
     });
     expect(await noticeReason(mine.contractId)).toBe(true);
+  });
+});
+
+// #1589：業者送簽處理中（已經把 PDF 交給服務商，合約還沒離開草稿），契約內容不得改。
+// 委託人是從自己的組織寫，資料庫的檢查在這條路徑也必須看得到業者組織的 outbox。
+describe('業者送簽處理中', () => {
+  const inPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+  const startSending = (contractId: string) =>
+    inPractice((tx) =>
+      tx.query(
+        `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, attempts, updated_at) VALUES ($1, current_setting('app.org_id', true), 'create_sign_task', 'contract', $2, 'sending', 1, now())`,
+        [newUlid(), contractId],
+      ),
+    );
+  const SENDING = { status: 409, body: JSON.stringify({ error: '這份合約正在送簽，暫時不能修改或刪除，請稍後重新整理再試', code: 'contract_sending' }) };
+
+  it('委託人改聯絡資料：409 與說明，欄位不變；別的合約不受影響；送簽結束後能改', async () => {
+    const { mine, others } = await setupBoth();
+    const before = await contractFields(mine.contractId);
+    await startSending(mine.contractId);
+    asOwner(WANG);
+    expect(await snap(await putMandatorContact(jsonReq('PUT', CONTACT), ids(mine.caseId)))).toEqual(SENDING);
+    expect(await contractFields(mine.contractId)).toEqual(before);
+    asOwner(LIN);
+    expect((await putMandatorContact(jsonReq('PUT', CONTACT), ids(others.caseId))).status).toBe(200);
+
+    await inPractice((tx) => tx.query(`UPDATE org.outbox SET status = 'failed' WHERE status = 'sending'`));
+    asOwner(WANG);
+    expect((await putMandatorContact(jsonReq('PUT', CONTACT), ids(mine.caseId))).status).toBe(200);
+  });
+
+  it('業者改委託標的清單：409，清單不變', async () => {
+    const { mine } = await setupBoth();
+    const before = await inPractice((tx) => getMandateItems(tx, mine.contractId));
+    expect(before).toHaveLength(1);
+    await startSending(mine.contractId);
+    asPractice();
+    expect(await snap(await putMandateItems(jsonReq('PUT', { items: [{ propertyId: before[0].propertyId, scopes: [MANDATE_SCOPES[0]] }] }), ids(mine.contractId)))).toEqual(SENDING);
+    expect(await inPractice((tx) => getMandateItems(tx, mine.contractId))).toEqual(before);
+  });
+
+  it('產生 PDF 之後改了委託標的清單或委託人的聯絡資料：和印出去的內容比對不同', async () => {
+    const { mine } = await setupBoth();
+    const printedNow = () =>
+      inPractice(async (tx) => {
+        const facts = await loadSendFacts(tx, (await getContract(tx, mine.contractId))!);
+        return contentKey({ contract: facts.previewContract!, caseId: facts.caseId, mandateItems: facts.mandateItems, assignments: facts.inputs.assignments });
+      });
+    const verify = (printed: string) => inPractice((tx) => assertContentUnchanged(tx, mine.contractId, printed));
+
+    const first = await printedNow();
+    await verify(first);
+    const [item] = await inPractice((tx) => getMandateItems(tx, mine.contractId));
+    asPractice();
+    expect((await putMandateItems(jsonReq('PUT', { items: [{ propertyId: item.propertyId, scopes: [MANDATE_SCOPES[0]] }] }), ids(mine.contractId))).status).toBe(200);
+    await expect(verify(first)).rejects.toMatchObject({ status: 409, code: 'content_changed' });
+
+    const second = await printedNow();
+    await verify(second);
+    asOwner(WANG);
+    expect((await putMandatorContact(jsonReq('PUT', CONTACT), ids(mine.caseId))).status).toBe(200);
+    await expect(verify(second)).rejects.toMatchObject({ status: 409, code: 'content_changed' });
   });
 });

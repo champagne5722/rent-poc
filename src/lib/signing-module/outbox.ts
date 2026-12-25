@@ -156,7 +156,7 @@ export async function listDueOutbox(tx: OrgTx, limit: number, actions: readonly 
   return rows.map(toRow);
 }
 
-/** 人工處理清單：重試用完的列。 */
+/** 人工處理清單：重試用完的列，與沒有撤回成功的服務商任務（recordUnrecordedTask）。 */
 export async function listDeadOutbox(tx: OrgTx): Promise<OutboxRow[]> {
   const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.outbox WHERE status = 'dead' ORDER BY id`);
   return rows.map(toRow);
@@ -165,6 +165,23 @@ export async function listDeadOutbox(tx: OrgTx): Promise<OutboxRow[]> {
 export async function getOutbox(tx: OrgTx, id: string): Promise<OutboxRow | null> {
   const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.outbox WHERE id = $1`, [id]);
   return rows[0] ? toRow(rows[0]) : null;
+}
+
+/** 鎖住一列再讀。別的交易正在改這一列時等到它結束，讀到的是確定的結果。 */
+export async function lockOutbox(tx: OrgTx, id: string): Promise<OutboxRow | null> {
+  const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.outbox WHERE id = $1 FOR UPDATE`, [id]);
+  return rows[0] ? toRow(rows[0]) : null;
+}
+
+/**
+ * 服務商的任務已建立而平台沒有記下來（#1589）：記下任務編號、原因與撤回的結果。
+ * 還沒確認撤回時是 dead，留在人工處理清單；確認撤回之後是 failed，使用者能重新送簽。
+ */
+export async function recordUnrecordedTask(tx: OrgTx, id: string, input: { providerTaskRef: string; note: string; reclaimed: boolean }): Promise<void> {
+  await tx.query(
+    `UPDATE org.outbox SET status = $2, last_error = $3, provider_task_ref = $4, updated_at = now(), completed_at = now() WHERE id = $1`,
+    [id, input.reclaimed ? 'failed' : 'dead', input.note, input.providerTaskRef],
+  );
 }
 
 /** 標記完成。providerTaskRef 在建立簽署任務成功時一併記下。 */

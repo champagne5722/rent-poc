@@ -19,6 +19,7 @@ import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
 import type { LeaseContractFields } from '../types';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
+import { assertContentUnchanged, contentKey, ContractContentChanged } from './send-content';
 import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, SIGNING_METHOD_REQUIRED_BLOCK, type SendEvaluation } from './send-check';
 
 // 合約送簽的核心（route 與種子共用）。驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組
@@ -100,6 +101,8 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   const renderer = contractPdfRenderer(contract.contract_type)!;
   // 送簽的 PDF 印完整的收款帳號（#1336）。用檢查那一刻讀到的（facts.previewContract），不另開交易重讀，帳號和欄位才是同一個時間點
   const printed = facts.previewContract ?? contract;
+  // 印進 PDF 的內容（#1589）。建立簽署任務之前與寫回結果之前，各和資料庫現在的內容比對一次
+  const printedContent = contentKey({ contract: printed, caseId: facts.caseId, mandateItems, assignments: facts.inputs.assignments });
   // 位置格局示意圖（#1337）：出租一部分而且有圖時，PDF 最後一頁要印這張圖。查資料列在交易內，讀檔與核對 SHA-256 在交易外。
   // 讀不到或內容不符時在這裡停止：還沒寫任何東西，也不呼叫簽署服務商，不送出沒有圖的一頁
   let layoutDiagram: LayoutDiagramPrint | undefined;
@@ -116,7 +119,18 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   if (contract.contract_type === 'master_lease' && facts.caseId !== null && usesConditionAnnex(contract.fields)) {
     const master = contract;
     const caseId = facts.caseId;
-    const drafted = await inOrg((tx) => prepareSubleaseConsent(tx, caseId, master, { now }));
+    // 先鎖住合約並比對（#1589）：兩個人同時送簽時，讀到舊內容的那一次不得覆寫另一次備好的附件二
+    let drafted: PreparedConsent | null;
+    try {
+      drafted = await inOrg(async (tx) => {
+        await assertContentUnchanged(tx, id, printedContent);
+        return (await getContract(tx, id))?.status === 'draft' ? prepareSubleaseConsent(tx, caseId, master, { now }) : null;
+      });
+    } catch (e) {
+      if (e instanceof ContractContentChanged) return contentChangedResult(e);
+      throw e;
+    }
+    if (!drafted) return NOT_DRAFT_BLOCK.response;
     // 檢查之後附件二被別人送出時的最後防線，原因與檢查相同
     if (!drafted.ok) return { kind: 'refused', status: 409, message: drafted.message, extra: { code: 'consent_not_sendable' } };
     consent = drafted.done ? null : drafted;
@@ -136,6 +150,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
       {
         context: prepared.sendContext,
         method,
+        verifyInTx: (tx) => assertContentUnchanged(tx, id, printedContent),
         ...(deps.now ? { at: deps.now } : {}),
         ...(paperConsent
           ? {
@@ -160,6 +175,8 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     // 簽署模組不對外提供服務商任務編號（ADR-0010），結果不帶 task_id
     return { kind: 'sent', data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices, ...(consentFailure ? { consent_failure: consentFailure } : {}) } };
   } catch (e) {
+    // 產生 PDF 之後內容有改動（#1589）：這次送簽不成立，合約還是草稿
+    if (e instanceof ContractContentChanged) return contentChangedResult(e);
     // 審閱期閘門（MIL-242）：prepareContractSend 已先擋，這裡是交易內的最後防線（例如讀取之後內容被改動、交付日被清空）
     // 代辦帳號的線上簽署擋（MIL-258 資料段二）：prepareContractSend 已先擋，這裡是交易內的最後防線
     if (e instanceof ProxyOwnerSignRefusal) return { kind: 'refused', status: e.status, message: e.message, extra: { code: e.code } };
@@ -169,6 +186,8 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     return { kind: 'signing_failed', error: e };
   }
 }
+
+const contentChangedResult = (e: ContractContentChanged): ContractSendResult => ({ kind: 'refused', status: e.status, message: e.message, extra: { code: e.code } });
 
 /** 送簽前檢查擋下時，回第一個擋下的回應（順序沿用 #1116 之前的送簽）。 */
 function blockedResult(evaluation: SendEvaluation): ContractSendResult {

@@ -28,6 +28,8 @@ import { GET as getPdf } from './[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
 import { POST as postContract } from './route';
 import { checkSend, checkThenSend } from './send-check-test-kit';
+import { sendContractForSigning, type ContractSendDeps } from '@/lib/contracts/send';
+import { signing } from '@/lib/signing-module';
 
 // 包租契約書與附件二（#855，ADR-0112 決議 4、5）：同一個動作送出，兩份都完成案件才生效。接縫是 route handler 的 response。
 
@@ -355,5 +357,59 @@ describe('附件二已完成、契約書被拒簽', () => {
     expect((await detailOf(caseId)).case.state).toBe('signing');
     expect((await advanceDocument(req('POST', { event: 'signed' }), params({ id: caseId, documentId: again.documents![0].id! }))).status).toBe(200);
     expect((await detailOf(caseId)).case.state).toBe('active');
+  });
+});
+
+describe('兩個人同時送簽同一份草稿，中間改過內容（#1589）', () => {
+  it.each(['online', 'paper'] as const)('讀到舊內容的那一次不得覆寫附件二：系統留存的附件二和契約書相同（%s）', async (method) => {
+    const { id, caseId } = await readyDraft();
+    expect((await putContract(req('PUT', { signing_method: method }), params({ id }))).status).toBe(200);
+    const inOrg: ContractSendDeps['inOrg'] = (fn) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+    const signal = () => {
+      let open!: () => void;
+      const opened = new Promise<void>((resolve) => (open = resolve));
+      return { open, opened };
+    };
+    const newerPrepared = signal();
+    const olderFinished = signal();
+    let newer: ReturnType<typeof sendContractForSigning> | undefined;
+    let calls = 0;
+    // 舊的那一次：讀完契約、還沒寫附件二時，別人改了迄日並重新送簽。新的那一次備好附件二之後，舊的才繼續
+    const older = await sendContractForSigning(
+      {
+        signing,
+        inOrg: async (fn) => {
+          calls += 1;
+          if (calls === 3) {
+            expect((await putContract(req('PUT', { fields: { endDate: '2028-12-31' } }), params({ id }))).status).toBe(200);
+            newer = sendContractForSigning(
+              {
+                inOrg,
+                signing: {
+                  send: async (...args) => {
+                    newerPrepared.open();
+                    await olderFinished.opened;
+                    return signing.send(...args);
+                  },
+                },
+              },
+              id,
+              null,
+            );
+            await Promise.race([newerPrepared.opened, newer]);
+          }
+          return inOrg(fn);
+        },
+      },
+      id,
+      null,
+    );
+    olderFinished.open();
+    expect(older).toMatchObject({ kind: 'refused', status: 409, extra: { code: 'content_changed' } });
+    expect(await newer).toMatchObject({ kind: 'sent' });
+    const stored = await inOrg(async (tx) => (await tx.query<{ field_values: unknown }>('SELECT field_values FROM org.documents WHERE case_id = $1', [caseId])).rows);
+    expect(stored).toHaveLength(1);
+    expect(JSON.stringify(stored[0].field_values)).toContain('2028-12-31');
+    expect(JSON.stringify(stored[0].field_values)).not.toContain('2029-12-31');
   });
 });

@@ -194,6 +194,18 @@ describe('仲介成交的租約', () => {
     expect((await postDisclosure(uploadRequest(new File(['not a pdf'], 'x.pdf')), target)).status).toBe(400);
     expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(201);
 
+    // 屋主正在送簽這份租約時，經紀業者從自己的組織也改不了經紀人的席位（#1589）
+    const inOwnerOrg = (sql: string, values: unknown[]) => withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, (tx) => tx.query(sql, values));
+    const sendingId = newUlid();
+    await inOwnerOrg(
+      `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, attempts, updated_at) VALUES ($1, current_setting('app.org_id', true), 'create_sign_task', 'contract', $2, 'sending', 1, now())`,
+      [sendingId, lease.contractId],
+    );
+    asBrokerage();
+    const whileSending = await putBroker(req('PUT', { employment_id: await employmentId() }), target);
+    expect({ status: whileSending.status, code: (await json(whileSending)).code }).toEqual({ status: 409, code: 'contract_sending' });
+    await inOwnerOrg(`UPDATE org.outbox SET status = 'failed' WHERE id = $1`, [sendingId]);
+
     // 屋主改不動經紀人的席位，也看不到經紀業者的人員名單
     asOwner();
     const cleared = await putPractitioners(req('PUT', { assignments: [] }), params({ id: lease.contractId }));

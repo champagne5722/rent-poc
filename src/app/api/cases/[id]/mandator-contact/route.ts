@@ -3,6 +3,7 @@ import { Forbidden, forbiddenResponse } from '@/lib/authorize';
 import { withCaseMemberTx, type CaseMemberTx } from '@/lib/case-store';
 import { parseMandatorContact, readMandatorContact, writeMandatorContact } from '@/lib/case-store/mandator-contact';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
+import { contractSendingResponse, isContractSendingError } from '@/lib/contract-sending';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { parseMandatorNoticeInput } from '@/lib/mandator-notice-choice';
@@ -12,7 +13,7 @@ import { parseMandatorNoticeInput } from '@/lib/mandator-notice-choice';
 //
 // - GET：讀自己填的三個欄位，加上是否還能改。任何案件狀態都能讀。
 // - PUT：寫三個欄位，body 是 `{ registeredAddress, mailingAddress, phone }`，三個都必填。只在案件與合約都是草稿時能寫。
-//   合約已送出回 409 `not_draft`。別的欄位、別的合約、別的案件都寫不到：SQL 只更新案件目前合約的 `mandatorContact` 一個鍵，
+//   合約已送出回 409 `not_draft`，業者正在送簽時回 409 `contract_sending`（#1589）。別的欄位、別的合約、別的案件都寫不到：SQL 只更新案件目前合約的 `mandatorContact` 一個鍵，
 //   與帶了 `electronicNotice` 時的委託人電子通知同意（#1321）。
 //   `electronicNotice` 是 `{ email, platform, textVersion }`：兩項必須是布林（否則 400 notice_choice_required），
 //   textVersion 必須是現行版（否則 409 notice_stale），什麼都不寫。選的人與時間由資料庫寫。GET 與 PUT 的 data 多帶 `notice`。
@@ -31,6 +32,7 @@ async function inMandatorTx(
     return await withCaseMemberTx(rc, { caseId, action }, handler);
   } catch (error) {
     if (error instanceof Forbidden) return forbiddenResponse(error);
+    if (isContractSendingError(error)) return contractSendingResponse();
     throw error;
   }
 }

@@ -1,5 +1,6 @@
 import type { ActionId } from './access';
 import { authorize, authorizeIgnoringState, bindAccessContext, Forbidden, forbiddenResponse, type AuthObject } from './authorize';
+import { contractSendingResponse, isContractSendingError } from './contract-sending';
 import { requestContext } from './current-request-context';
 import { jsonError, jsonOk } from './http';
 import { withTx } from './pg/database';
@@ -47,6 +48,8 @@ export async function inOrgTxAs(
   } catch (error) {
     // withTx 已回滾。拒絕與「資料不存在」對外同一個回應（P0-02 AC1）
     if (error instanceof Forbidden) return forbiddenResponse(error);
+    // 送簽處理中改草稿，資料庫擋下（#1589）。寫草稿的 route 都經過這裡
+    if (isContractSendingError(error)) return contractSendingResponse();
     throw error;
   }
 }
