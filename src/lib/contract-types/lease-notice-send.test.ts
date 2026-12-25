@@ -224,6 +224,15 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
     expect(blockerAnchor(lease({ deposit: null }), null, '押金還沒填')).toBe('f-deposit');
   });
 
+  it('升版不檢查 v6 存著的舊值，所以送簽前要擋：租金與押金不是整數、押金是空字串或負數（#1492）', () => {
+    const missingOf = (over: object) => both(lease(over as Partial<LeaseContractFields>));
+    for (const missing of missingOf({ rent: 21000.5, deposit: 0 })) expect(missing).toContain('月租金（必須是整數）');
+    for (const missing of missingOf({ rent: 21000, deposit: '' })) expect(missing).toContain('押金');
+    for (const deposit of [-1, 100.5, '42000']) for (const missing of missingOf({ rent: 21000, deposit })) expect(missing).toContain('押金（必須是 0 以上的整數）');
+    expect(blockerAnchor(lease({ rent: 21000.5 }), null, '月租金（必須是整數）還沒填')).toBe('f-rent');
+    expect(blockerAnchor(lease({ deposit: -1 }), null, '押金（必須是 0 以上的整數）還沒填')).toBe('f-deposit');
+  });
+
   it('v6 的草稿照舊：押金空白、租金是 0 都不列缺漏（#1492）', () => {
     const v6 = { ...bindTemplate([], { template: DEFAULT_TEMPLATE }), leaseTerms: undefined };
     for (const missing of both(lease({ ...v6, deposit: null }))) expect(missing).toEqual([]);
