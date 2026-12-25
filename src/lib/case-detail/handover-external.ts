@@ -1,4 +1,4 @@
-import type { ExternalCompletionReadResult } from '@/components/inspection/external-completion-api';
+import type { ExternalCompletionReadResult } from '@/lib/inspection-external-completion/external-completion-api';
 import type { CertificateExternalCompletionSummary } from '@/lib/inspection-records/types';
 
 // 點交證明「在系統外完成」的入口判斷（#1100，規格 #1028 R11）。純函式，沒有 I/O。

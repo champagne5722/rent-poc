@@ -28,12 +28,12 @@ import type { Contract, ManagementContractFields, SignatureField } from '@/lib/t
 import DraftFormView from './DraftFields';
 import LeaveNotice from './LeaveNotice';
 import PractitionerArea, { type PractitionerAreaMode, type PractitionerAreaState } from './PractitionerArea';
-import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
+import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from '@/lib/contract-draft/practitioner-assigner';
 import SignatureEditor, { SeatSummary } from '@/components/signature-editor/SignatureEditor';
-import { createDraftSaver, type SaveState } from './draft-saver';
+import { createDraftSaver, type SaveState } from '@/lib/contract-draft/draft-saver';
 import { afterRecordAttempt, afterReviewReadback, decideReviewCommit, laterChangedAfterDeliveryOn, reviewDateFromReadback, reviewRecordedMessage, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
-import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, remindMandator, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from './draft-api';
+import { fetchDraftReadback, fetchPractitioners, fetchSendCheck, savePractitioners, recordReviewDelivery, remindMandator, saveDraftFields, saveMandateScopes, saveSignatureFields, saveSigningMethod } from '@/lib/contract-draft/draft-api';
 
 // 新版草稿續編（#949，取代舊分步精靈的「填寫欄位」）。五種業務各自的欄位由 lib/contract-draft/spec 決定，這裡管狀態與存檔。
 // - 自動存檔：改欄位後停 0.8 秒存，離開欄位立刻存，按「回到文件頁」先存完才離開；重新整理不遺失。存檔狀態寫在動作旁（role=status）。

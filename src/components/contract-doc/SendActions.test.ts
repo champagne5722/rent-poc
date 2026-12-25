@@ -2,7 +2,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { SEND_TEXT, SendBlockersNote, SendConfirmSummary } from './SendActions';
+import { SEND_TEXT } from '@/lib/labels/contract-send-labels';
+import { SendBlockersNote, SendConfirmSummary } from './SendActions';
 
 // 送簽的確認內容與缺項說明（#945）。送簽後合約不能再改（ADR-0006），所以確認視窗要寫明後果、合約名稱與簽署順序。
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { ClipboardUnsupportedError, type SignLinkClipboard } from './copy-sign-link';
-import { issueConsentLink } from '@/components/case-detail/consent-delivery-api';
+import { issueConsentLink } from '@/lib/case-detail/consent-delivery-api';
 import { CONSENT_LINK_TEXT, createConsentLinkCopy, type ConsentLinkFetch } from './copy-consent-link';
 
 // 取得轉租同意確認書的連結（#1051）。和簽署連結（#979）一樣不顯示網址、在點擊當下複製；

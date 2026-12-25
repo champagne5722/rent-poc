@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { App as AntApp, Alert, Button, Flex, Typography } from 'antd';
 import StatusTag from '@/components/StatusTag';
+import { practitionerChoiceOf } from '@/lib/case-detail/handover-practitioner';
 import { formatTaipei } from '@/lib/case-display';
 import type { StatutoryCaseKind } from '@/lib/cases/case-kind';
 import { contractTypeForCaseKind } from '@/lib/contract-types/case-kind';
@@ -22,7 +23,7 @@ import {
   sendCertificate,
   voidCertificate,
 } from './certificate-api';
-import { certificateViewOf, checkStateOf, currentCertificateOf, practitionerChoiceOf, type CertificateAction, type CheckState } from './certificate-view';
+import { certificateViewOf, checkStateOf, currentCertificateOf, type CertificateAction, type CheckState } from './certificate-view';
 import CertificateSendPanel, { type OptionsState } from './CertificateSendPanel';
 import { CertificateSigningAidView, useCertificateSigningAid, type CertificateSigningAidState } from './CertificateSigningAid';
 import ConfirmButton from './ConfirmButton';

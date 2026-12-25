@@ -10,7 +10,7 @@ import { useRouter } from 'next/navigation';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/reui/ui/alert-dialog';
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
-import { checkPhotoFile, PHOTO_ACCEPTED_TYPES } from '@/components/inspection/photo-check';
+import { checkPhotoFile, PHOTO_ACCEPTED_TYPES } from '@/lib/file-store/photo-check';
 import type { ApiCallResult } from '@/lib/api-call';
 import { LISTING_PHOTO_TEXT as TEXT, listingPhotoUrl, MAX_PHOTOS_PER_LISTING, removeListingPhotoRequest, setListingCoverRequest, uploadListingPhoto } from '@/lib/listings/photo-request';
 

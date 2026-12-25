@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
-import { KEYED_ANCHOR, registration } from '@/components/registration/registration-fixtures';
+import { KEYED_ANCHOR, registration } from '@/lib/properties/registration-fixtures';
 import { REKEY_NEEDS_TRANSCRIPT_MESSAGE, REKEY_REJECT_DEFAULT_REASON } from '@/lib/ownership/messages';
 import { REKEY_APPLICANT_TEXT } from '@/lib/ownership/rekey-display';
 import type { AnchorRekeyKey, Property, PropertyAnchorRekey, PropertyOwnership } from '@/lib/types';

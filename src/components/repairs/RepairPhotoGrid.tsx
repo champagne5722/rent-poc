@@ -4,7 +4,7 @@ import { Typography } from 'antd';
 import Image from 'next/image';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 import type { RepairPhoto } from '@/lib/repairs/types';
-import { repairPhotoUrl } from './repair-api';
+import { repairPhotoUrl } from '@/lib/repairs/repair-api';
 import styles from './repairs.module.css';
 
 // 修繕照片的縮圖列表（MIL-133 畫面段）。照片經 API 下載，網址帶案件與修繕紀錄。

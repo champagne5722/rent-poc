@@ -1,6 +1,6 @@
 // 代辦申請業者端畫面的純函式（MIL-258 畫面段甲）：階段標籤、下一步、能做的動作、連結位址。沒有 I/O。
 // 判斷只用 API 回傳的 stage、status、link_revoked、has_transcript。不推測屋主有沒有開過連結（ADR-0033）。
-// 階段的名稱與核對未通過的下一步取自 src/lib/proxy-requests/stage.ts，不另寫一份。
+// 階段的名稱與核對未通過的下一步取自 stage.ts，不另寫一份。
 
 import { PROXY_REQUEST_TEXT as T } from '@/lib/labels/proxy-request-labels';
 import { PROXY_CHECK_FAILED_NEXT_STEP, PROXY_STAGE_LABEL } from '@/lib/proxy-requests/stage';
@@ -92,6 +92,14 @@ export function proxyNextStep(view: Pick<ProxyRequestView, 'stage' | 'status' | 
  */
 export function proxyDetailHref(view: Pick<ProxyRequestView, 'id' | 'stage' | 'status'>): string {
   return proxyDisplay(view) === 'submitted' ? `/requests/${view.id}` : `/requests/proxy/${view.id}`;
+}
+
+/**
+ * 申請列表上「補填」連結的目的地：已送出的委託管理代辦申請，進度頁是請屋主補填戶籍地址、通訊地址與聯絡電話的入口（MIL-265）。
+ * 沒有這個連結時是 null。列表只看階段與種類，不看屋主是不是真的缺資料；進度頁的動作才看（proxyActions 的 contact）。
+ */
+export function proxyContactListHref(view: Pick<ProxyRequestView, 'id' | 'kind' | 'stage'>): string | null {
+  return view.stage === 'submitted' && view.kind === 'management' ? `/requests/proxy/${view.id}` : null;
 }
 
 export const PROXY_NEW_HREF = '/requests/proxy/new';

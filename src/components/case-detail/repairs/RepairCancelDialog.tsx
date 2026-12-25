@@ -4,8 +4,8 @@ import { useId, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
-import { transitionRepair } from '@/components/repairs/repair-api';
-import { toCancelBody, validateCancelReason } from '@/components/repairs/form-state';
+import { transitionRepair } from '@/lib/repairs/repair-api';
+import { toCancelBody, validateCancelReason } from '@/lib/repairs/form-state';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 import { AreaRow } from './RepairFields';
 

@@ -259,3 +259,19 @@ export function unitOptions(groups: readonly PropertyGroup[]): UnitOption[] {
 
 /** 屋主送出申請時一次最多的租賃單位數。與 submit route 的 MAX_UNITS 相同。 */
 export const MAX_UNITS_PER_REQUEST = 100;
+
+/** 申請的連結還有意義：待屋主確認。業者能重新產生連結，剛產生的新連結也只在這時顯示。 */
+export function practiceLinkIsOpen(request: Pick<PracticeMandateRequest, 'status'>): boolean {
+  return request.status === 'pending_owner';
+}
+
+/** 期限欄的名稱，和 practiceDeadlineText 的內容相配。 */
+export function practiceDeadlineLabel(status: PracticeMandateRequest['status']): string {
+  if (status === 'pending_practice') return '業者回覆的期限';
+  return status === 'accepted' ? '送出合約的期限' : '連結失效時間';
+}
+
+/** 接受申請時指派的人怎麼稱呼。委託租賃申請指派的是經紀人（經紀業管理條例第 22 條）。 */
+export function assigneeTerm(kind: MandateRequestKind): string {
+  return kind === 'letting_mandate' ? '經紀人' : '管理人員';
+}

@@ -16,7 +16,7 @@ import ProxyRequestNewPage from './ProxyRequestNewPage';
 import ProxyRequestNotFound from './ProxyRequestNotFound';
 import ProxyStageTag from './ProxyStageTag';
 import ProxyTranscriptForm from './ProxyTranscriptForm';
-import type { ProxyRequestView } from './proxy-request-view';
+import type { ProxyRequestView } from '@/lib/proxy-requests/proxy-request-view';
 
 // 代辦申請業者端畫面（MIL-258 畫面段甲）。專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面文字與狀態。
 // 這裡看的是第一次渲染的結果：按下按鈕後的行為（呼叫 API、換階段）由 proxy-request-api 與 view 的純函式承擔。

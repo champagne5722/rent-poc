@@ -19,3 +19,16 @@ export function pickPartySigner(list: readonly PractitionerAssignmentInput[], ru
   const current = assignmentOf(list, ruleId);
   return current ? replaceSlot(list, { ...current, partySignerId }) : [...list];
 }
+
+/** 送簽時指派的專任管理人員。席位由規則表決定，所以不帶 slot。 */
+export interface PractitionerChoice {
+  entityId: string;
+  practitionerId: string;
+  partySignerId: string | null;
+}
+
+/** 選單的指派轉成 API 的 practitioner。還沒選到執業人員時是 null，伺服器沿用合約上的專任管理人員。 */
+export function practitionerChoiceOf(assignments: readonly PractitionerAssignmentInput[]): PractitionerChoice | null {
+  const picked = assignments.find((a) => a.entityId !== '' && a.practitionerId !== '');
+  return picked ? { entityId: picked.entityId, practitionerId: picked.practitionerId, partySignerId: picked.partySignerId } : null;
+}

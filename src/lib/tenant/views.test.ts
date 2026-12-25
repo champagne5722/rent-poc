@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InspectionView } from '../inspection-records/types';
 import type { RepairRecord, RepairView } from '../repairs/types';
-import { certificate as certificateRow } from '../../components/inspection/certificate-fixtures';
+import { certificate as certificateRow } from '@/lib/inspection-certificates/certificate-fixtures';
 import { toTenantCertificateStatus, toTenantInspectionView, toTenantRepairView } from './views';
 
 // 承租人端白名單 mapper 的單元測試（MIL-141）。純函式，沒有資料庫。

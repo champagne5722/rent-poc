@@ -22,7 +22,7 @@ import RepairPhotoGrid from './RepairPhotoGrid';
 import RepairPhotoUploader from './RepairPhotoUploader';
 import RepairProcessForm from './RepairProcessForm';
 import RepairTransitionModal from './RepairCompleteModal';
-import { transitionRepair } from './repair-api';
+import { transitionRepair } from '@/lib/repairs/repair-api';
 import styles from './repairs.module.css';
 
 // 一筆修繕紀錄的詳情（MIL-133 畫面段）：報修內容、處理過程、完成或取消的資料、照片、內部備註。

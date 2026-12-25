@@ -8,7 +8,7 @@ import { MAX_PHOTOS_PER_REPAIR } from '@/lib/repairs/content';
 import { REPAIR_CHANNEL_LABELS, REPAIR_RESPONSIBILITY_TEXT, REPAIR_TEXT, REPORTER_RELATION_LABELS } from '@/lib/labels/repair-labels';
 import type { RepairAnnexRow, RepairView } from '@/lib/repairs/types';
 import { ErrorList, RepairForm, SelectField, TextAreaField, TextField } from './RepairField';
-import { createRepair } from './repair-api';
+import { createRepair } from '@/lib/repairs/repair-api';
 import {
   CHANNEL_VALUES,
   emptyReportForm,
@@ -19,8 +19,8 @@ import {
   validateReport,
   type FieldErrors,
   type ReportForm,
-} from './form-state';
-import { checkPhotoSelection, uploadPhotos, type FailedPhoto } from './photo-upload';
+} from '@/lib/repairs/form-state';
+import { checkPhotoSelection, uploadPhotos, type FailedPhoto } from '@/lib/repairs/photo-upload';
 import styles from './repairs.module.css';
 
 // 登錄修繕（MIL-133 畫面段）：主辦組織代承租人登錄報修，例如承租人用電話報修。

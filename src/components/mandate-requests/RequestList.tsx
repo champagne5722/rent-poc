@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import ListPage from '@/components/page/ListPage';
 import StatusTag from '@/components/StatusTag';
 import ProxyStageTag from '@/components/proxy-requests/ProxyStageTag';
-import { PROXY_NEW_HREF, proxyDetailHref, type ProxyRequestView } from '@/components/proxy-requests/proxy-request-view';
+import { PROXY_NEW_HREF, proxyContactListHref, proxyDetailHref, type ProxyRequestView } from '@/lib/proxy-requests/proxy-request-view';
 import styles from '@/components/proxy-requests/proxy-requests.module.css';
 import { PROXY_REQUEST_TEXT as PROXY_TEXT } from '@/lib/labels/proxy-request-labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
@@ -92,6 +92,7 @@ export function PracticeRequestList({ requests, canCreate, proxyRequests }: Prac
       render: (_, r) => {
         const proxy = proxyById.get(r.id);
         if (!proxy) return detailLink(r.id);
+        const contactHref = proxyContactListHref(proxy);
         return (
           <>
             <Link href={proxyDetailHref(proxy)}>
@@ -99,9 +100,8 @@ export function PracticeRequestList({ requests, canCreate, proxyRequests }: Prac
                 {PROXY_TEXT.viewButton}
               </Button>
             </Link>
-            {/* 已送出的代辦申請，進度頁是請屋主補填戶籍地址、通訊地址與聯絡電話的入口（MIL-265） */}
-            {proxy.stage === 'submitted' && proxy.kind === 'management' && (
-              <Link href={`/requests/proxy/${proxy.id}`}>
+            {contactHref && (
+              <Link href={contactHref}>
                 <Button type="link" size="small" aria-label={PROXY_TEXT.contactListLinkAria(proxy.owner_name)}>
                   {PROXY_TEXT.contactListLink}
                 </Button>

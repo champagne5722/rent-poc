@@ -23,7 +23,7 @@ import {
 import InspectionPhotoGrid from './InspectionPhotoGrid';
 import MoveOutComparison from './MoveOutComparison';
 import { removeDraftPhoto, saveDraft, submitInspection, uploadDraftPhoto } from './inspection-api';
-import { checkPhotoFile } from './photo-check';
+import { checkPhotoFile } from '@/lib/file-store/photo-check';
 import styles from './inspection.module.css';
 
 // 入住與退租點交的草稿表單（MIL-135、MIL-136 畫面段）。退租點交在設備列下方多一區與入住點交的逐列對照：點交日期、電表、瓦斯表、水表（選填）、設備逐列狀態與備註、整體備註、照片。

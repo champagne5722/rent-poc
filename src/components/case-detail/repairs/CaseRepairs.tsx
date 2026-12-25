@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Badge } from "@/components/reui/ui/badge";
 import { Alert, AlertDescription } from "@/components/reui/ui/alert";
 import { Button } from "@/components/reui/ui/button";
-import { listRepairs, repairPhotoUrl } from "@/components/repairs/repair-api";
+import { listRepairs, repairPhotoUrl } from "@/lib/repairs/repair-api";
 import {
   completionItems,
   processItems,

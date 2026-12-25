@@ -17,7 +17,7 @@ import { Button } from '@/components/reui/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/reui/ui/dialog';
 import { startMoveOut, type StartMoveOutNotice } from '@/components/inspection/inspection-api';
 import { todayInTaipei } from '@/components/settlement/settlement-form';
-import { fieldId } from '@/components/repairs/form-state';
+import { fieldId } from '@/lib/repairs/form-state';
 import { END_REASON_PRIVACY_HINT, END_REASON_TEXT_MAX } from '@/lib/inspection-records/end-reason';
 import { MOVE_OUT_TEXT } from '@/lib/labels/inspection-labels';
 import { AreaRow, SelectRow, TextRow } from '../repairs/RepairFields';

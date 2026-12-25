@@ -5,7 +5,7 @@ import { App as AntApp, Alert, Button, Checkbox, Flex, Input, Typography } from 
 import { MAX_PHOTOS_PER_SUPPLEMENT, SUPPLEMENT_MAX_CHARS } from '@/lib/inspection-records/content';
 import { INSPECTION_TEXT } from '@/lib/labels/inspection-labels';
 import { addSupplement, type ApiResult } from './inspection-api';
-import { checkPhotoFile } from './photo-check';
+import { checkPhotoFile } from '@/lib/file-store/photo-check';
 import styles from './inspection.module.css';
 
 // 新增補充紀錄（MIL-135 畫面段）：說明文字加最多三張照片。補充紀錄只能新增，不能修改或刪除。

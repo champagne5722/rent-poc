@@ -2,10 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { CERTIFICATE_LAPSE_REASON_TEXT, CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
 import type { CertificateApiResult, CertificateCheckResult } from './certificate-api';
-import { certificate } from './certificate-fixtures';
-import { certificateViewOf, checkStateOf, currentCertificateOf, practitionerChoiceOf, showsCertificateSection, type CertificateViewInput, type CheckState } from './certificate-view';
+import { certificate } from '@/lib/inspection-certificates/certificate-fixtures';
+import { certificateViewOf, checkStateOf, currentCertificateOf, showsCertificateSection, type CertificateViewInput, type CheckState } from './certificate-view';
 
-// 點交證明區塊的判斷（MIL-138 畫面段）：由證明的狀態推出標籤、說明與按鈕，檢查結果轉畫面狀態，選單轉 API 的人選。
+// 點交證明區塊的判斷（MIL-138 畫面段）：由證明的狀態推出標籤、說明與按鈕，檢查結果轉畫面狀態。選單轉 API 的人選在 lib/case-detail/handover-practitioner.test.ts。
 
 const view = (input: Partial<CertificateViewInput> = {}) => certificateViewOf({ certificate: null, kind: 'move_in', canWrite: true, caseState: 'active', ...input });
 const ids = (input: Partial<CertificateViewInput>) => view(input).actions.map((a) => a.id);
@@ -140,12 +140,6 @@ describe('其他純函式', () => {
     const older = certificate({ id: 'OLD', state: 'lapsed' });
     expect(currentCertificateOf([newer, older])).toBe(newer);
     expect(currentCertificateOf([])).toBeNull();
-  });
-
-  it('選單轉人選：沒選到執業人員是 null（伺服器沿用合約上的指派），選到了帶出三個 ID', () => {
-    expect(practitionerChoiceOf([])).toBeNull();
-    expect(practitionerChoiceOf([{ slot: 's', entityId: 'e1', practitionerId: '', partySignerId: null }])).toBeNull();
-    expect(practitionerChoiceOf([{ slot: 's', entityId: 'e1', practitionerId: 'p1', partySignerId: 'ps1' }])).toEqual({ entityId: 'e1', practitionerId: 'p1', partySignerId: 'ps1' });
   });
 
   describe('檢查的回應轉畫面狀態', () => {

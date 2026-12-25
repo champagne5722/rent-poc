@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ExternalCompletionRecord } from '@/lib/inspection-external-completion/types';
 import { CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
 import { EXTERNAL_COMPLETION_TEXT } from '@/lib/labels/inspection-external-completion-labels';
-import { certificate } from './certificate-fixtures';
+import { certificate } from '@/lib/inspection-certificates/certificate-fixtures';
 import {
   ExternalCompletionDialogForm,
   ExternalCompletionEntry,

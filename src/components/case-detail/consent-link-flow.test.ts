@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createConsentLinkCopy, type ConsentLinkOutcome } from '@/lib/sign-link/copy-consent-link';
 import type { SignLinkClipboard } from '@/lib/sign-link/copy-sign-link';
-import { issueConsentLink, resendConsentDelivery } from './consent-delivery-api';
+import { issueConsentLink, resendConsentDelivery } from '@/lib/case-detail/consent-delivery-api';
 import { INITIAL_LINK_FLOW, linkFlowClosed, linkFlowSettled, linkFlowStarted, resendSettled } from './consent-link-flow';
 
 // 取得連結與重寄按下之後的流程（#1051）：成功、失敗、結果不明、取消、關閉後重新讀取。

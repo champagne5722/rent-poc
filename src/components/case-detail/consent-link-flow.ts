@@ -1,6 +1,6 @@
 import { taipeiDateOf } from '@/lib/review-period';
 import type { ConsentLinkOutcome } from '@/lib/sign-link/copy-consent-link';
-import type { ResendResult } from './consent-delivery-api';
+import type { ResendResult } from '@/lib/case-detail/consent-delivery-api';
 
 // 取得連結與重寄按下之後的流程（#1051）。專案沒有 DOM 測試環境，所以流程寫成純函式的狀態轉換，元件只負責把結果交給它。
 // 取得連結的重點：結果不明（回應遺失）時，後端可能已提交、先前的連結可能已失效，所以關閉視窗時一定重新讀取頁面。

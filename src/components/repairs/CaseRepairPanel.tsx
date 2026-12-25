@@ -10,7 +10,7 @@ import RepairCreateForm from './RepairCreateForm';
 import RepairDetail from './RepairDetail';
 import RepairForwardForm from './RepairForwardForm';
 import RepairList from './RepairList';
-import { listRepairs, type RepairListData } from './repair-api';
+import { listRepairs, type RepairListData } from '@/lib/repairs/repair-api';
 import styles from './repairs.module.css';
 
 // 案件詳情的「修繕紀錄」區段（MIL-133 畫面段）。自己讀 /api/cases/[id]/repairs，不經 case-detail-load。

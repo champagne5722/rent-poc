@@ -5,6 +5,7 @@ import {
   buildVerifyBody,
   checkItems,
   closedReasonText,
+  consentReviewView,
   consentStatusOf,
   endDoneText,
   fieldErrorFromApi,
@@ -219,5 +220,54 @@ describe('closedReasonText', () => {
     expect(closedReasonText('pending_review', { rejectReason: null, endedReason: null })).toBeNull();
     expect(closedReasonText('rejected', { rejectReason: '自由文字', endedReason: null })).toBeNull();
     expect(closedReasonText('ended', { rejectReason: null, endedReason: null })).toBeNull();
+  });
+});
+
+describe('核對頁的下一步與表單（依狀態）', () => {
+  const preview = (extra: Partial<Parameters<typeof consentReviewView>[0]> = {}) => ({
+    resolution: null,
+    ended: false,
+    problem: null,
+    contractId: 'C1',
+    requestId: null,
+    ...extra,
+  });
+
+  it('待核對：判定表單，下一步是核對原檔', () => {
+    expect(consentReviewView(preview())).toEqual({
+      status: 'pending_review',
+      step: { headline: '核對同意書原檔並判定', owner: '平台營運者', detail: '開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。' },
+      form: 'review',
+      problem: null,
+      forRequest: false,
+    });
+  });
+
+  it('已通過：記錄撤回同意的表單', () => {
+    const view = consentReviewView(preview({ resolution: 'verified' }));
+    expect(view.form).toBe('end');
+    expect(view.step).toEqual({ headline: '已通過核對，不需要處理', owner: '平台營運者', detail: '共有人通知撤回同意時，在下方記錄。' });
+  });
+
+  it('已退回、已失效、屋主已撤下：沒有表單，各有下一步', () => {
+    const rejected = consentReviewView(preview({ resolution: 'rejected' }));
+    const ended = consentReviewView(preview({ resolution: 'verified', ended: true }));
+    const withdrawn = consentReviewView(preview({ resolution: 'withdrawn' }));
+    expect([rejected.form, ended.form, withdrawn.form]).toEqual([null, null, null]);
+    expect(rejected.step).toEqual({ headline: '已退回，等待屋主重新上傳', owner: '屋主', detail: '退回的同意書不計入門檻。' });
+    expect(ended.step).toEqual({ headline: '已記錄撤回同意，不需要處理', owner: '平台營運者', detail: '這份同意書不再計入門檻。' });
+    expect(withdrawn.step).toEqual({ headline: '屋主已撤下，不需要處理', owner: '屋主', detail: '撤下的同意書不計入門檻，原檔不能開啟。' });
+  });
+
+  it('重驗的問題只在待核對時算數：有問題時只能退回', () => {
+    expect(consentReviewView(preview({ problem: 'roster_changed' })).problem).toBe('roster_changed');
+    expect(consentReviewView(preview({ problem: 'roster_changed', resolution: 'verified' })).problem).toBeNull();
+    expect(consentReviewView(preview({ problem: 'roster_changed', resolution: 'rejected' })).problem).toBeNull();
+  });
+
+  it('綁的目標：只有申請、沒有合約時是委託申請的同意書', () => {
+    expect(consentReviewView(preview({ contractId: null, requestId: 'R1' })).forRequest).toBe(true);
+    expect(consentReviewView(preview({ contractId: 'C1', requestId: 'R1' })).forRequest).toBe(false);
+    expect(consentReviewView(preview({ contractId: null, requestId: null })).forRequest).toBe(false);
   });
 });

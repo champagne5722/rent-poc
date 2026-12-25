@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import type { DashboardDetailTemplateProps, DetailConfirm, DetailItem, DetailSection } from '@/components/reui/templates/DashboardDetailTemplate';
-import { SEND_TEXT } from '@/components/contract-doc/SendActions';
 import { CASE_TAB, type CaseTabKey } from '@/lib/case-detail-tabs';
 import { DOC_ACTION_LABELS } from '@/lib/contract-doc/actions';
 import { CASE_ABANDON_TEXT } from '@/lib/labels/case-abandon-labels';
+import { SEND_TEXT } from '@/lib/labels/contract-send-labels';
 import { CASE_TAB_PARAM, caseDetailTabs } from './tabs';
 import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 

@@ -30,7 +30,7 @@ export const CERTIFICATE_KINDS = [
 export const CERTIFICATE_VALIDITY_YEARS = 4;
 
 /** 管理人員專任：同時間只能在一家已驗證在職。經紀人員得經所屬業者同意掛第二家。 */
-function isExclusiveKind(kind: CertificateKind): boolean {
+export function isExclusiveKind(kind: CertificateKind): boolean {
   return kind === 'rental_housing_manager';
 }
 

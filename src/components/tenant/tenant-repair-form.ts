@@ -2,7 +2,7 @@
 // 規則與伺服器的 src/lib/repairs/content.ts 一致。伺服器仍然是最後一道檢查，這裡只負責讓使用者早一點看到問題。
 // 表單有兩個文字欄位、對應設備（選填）與照片。報修人、管道、報修日由伺服器決定，表單沒有這些欄位。
 
-import { checkPhotoFile } from '@/components/inspection/photo-check';
+import { checkPhotoFile } from '@/lib/file-store/photo-check';
 import { DESCRIPTION_MAX_CHARS, LOCATION_MAX_CHARS, MAX_PHOTOS_PER_TENANT_REPORT } from '@/lib/repairs/content';
 import { TENANT_REPAIR_TEXT } from '@/lib/labels/tenant-repair-labels';
 
