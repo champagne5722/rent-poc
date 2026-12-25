@@ -4,7 +4,7 @@
  * 官方工具套用設定時一定寫進全站的樣式檔，會改到其他頁，所以值抄在這裡，只在這兩頁生效。
  * 抄得對不對由 src/lib/ui-structure/official-theme.guard.test.ts 比對官方工具產生的樣式檔（official/fixtures/preset-b27GcrRo.css）。
  * 元件的尺寸與外觀寫在官方的元件檔（official/ui/），這裡不寫。
- * 狀態色沿用 theme-reui.css：官方設定沒有「成功、警示、進行中」這幾種顏色。
+ * 成功、警示、錯誤的狀態色沿用 theme-reui.css：官方設定沒有前兩種顏色。進行中用官方外框標籤的樣子，見下面的 --state-info-*。
  */
 
 /* Inter：官方設定的字型，SIL OFL 1.1（official/fonts/LICENSE）。只有英文與數字，中文用系統字型 */
@@ -47,6 +47,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* 進行中：官方設定沒有資訊色，所以用官方外框標籤（Badge 的 outline）的樣子，不沿用舊主題的靛藍（ADR-0119 決議 10） */
+  --state-info-fg: var(--foreground);
+  --state-info-bg: var(--background);
+  --state-info-border: var(--border);
 
   /* 以下是 Tailwind 的預設值，官方設定沒有改；後台其他頁改過，這裡寫回來 */
   --official-root-size: 100%;

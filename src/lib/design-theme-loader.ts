@@ -4,19 +4,19 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseDesignTheme, type DesignTheme } from './design-theme';
 
-const DEFAULT_PATH = () => join(process.cwd(), 'DESIGN.md');
+const DEFAULT_PATH = () => join(process.cwd(), 'src/lib/legacy-antd-theme.yaml');
 
 export function loadDesignTheme(filePath: string = DEFAULT_PATH()): DesignTheme | undefined {
   try {
     const design = parseDesignTheme(readFileSync(filePath, 'utf8'));
     if (!design) {
-      console.error(`DESIGN.md 缺少 front matter，改用 antd 預設 theme：${filePath}`);
+      console.error(`legacy-antd-theme.yaml 缺少 front matter，改用 antd 預設 theme：${filePath}`);
       return undefined;
     }
-    for (const warning of design.warnings) console.error(`DESIGN.md：${warning}`);
+    for (const warning of design.warnings) console.error(`legacy-antd-theme.yaml：${warning}`);
     return design;
   } catch (error) {
-    console.error(`DESIGN.md 解析失敗，改用 antd 預設 theme：${filePath}`, error);
+    console.error(`legacy-antd-theme.yaml 解析失敗，改用 antd 預設 theme：${filePath}`, error);
     return undefined;
   }
 }

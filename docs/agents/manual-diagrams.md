@@ -31,7 +31,7 @@ repo 根目錄的 `.diagram-design` 指向這個品牌設定檔，所以 skill �
 | 語言 | `<svg>` 寫 `lang="zh-Hant"` | 瀏覽器依這個屬性選繁體中文字形 |
 | 中文字級 | 中文一律 12px 以上。箭頭標籤、欄位標題與圖例用 12px、字重 500 | 中文小於 12px 時筆畫會糊 |
 | 標籤底色 | 區域外的標籤底色用 `#f7f8f8`，區域內用 `#f3f4f4` | 區域有 2% 的底色，用 `#f7f8f8` 會露出淺色方塊 |
-| 補充說明 | 圖內不放註解。圖後最多一句手冊內文，只補圖沒畫的事 | skill 的註解標示規定用斜體襯線字，與 `DESIGN.md` 的字型規則衝突。用文字重講圖，代表圖不夠清楚 |
+| 補充說明 | 圖內不放註解。圖後最多一句手冊內文，只補圖沒畫的事 | skill 的註解標示規定用斜體襯線字，與產品的字型規則衝突。用文字重講圖，代表圖不夠清楚 |
 | 圖的文字版 | 手冊頁不寫「圖的文字版」，也不在圖後逐點重講圖 | 使用者 2026-12-01 的意見：圖說不清楚時要改圖 |
 | 替代文字 | 手冊引用圖時，替代文字寫一句，不超過 40 個字，說明圖表達的結果 | 替代文字給看不到圖的讀者。過長的替代文字等於把圖重講一次 |
 | 圖的規格 | 寫手先寫圖的規格：泳道、節點、箭頭與交付物。規格放在 PR 說明或票上，不放進手冊頁。畫圖的人照規格畫 | 規格取代原本放在手冊頁裡的文字版，讓畫圖的人有依據，手冊頁保持乾淨 |
@@ -82,11 +82,11 @@ repo 根目錄的 `.diagram-design` 指向這個品牌設定檔，所以 skill �
 
 ## 品牌設定檔
 
-品牌設定檔是 `docs/agents/diagram-design/rent-cloud-admin.md`。它的色彩取自 `DESIGN.md`，字型來源（Font source）是 `system`。
+品牌設定檔是 `docs/agents/diagram-design/rent-cloud-admin.md`。它的色彩取自舊主題（現在在 `src/lib/legacy-antd-theme.yaml`），字型來源（Font source）是 `system`。
 
-檔案的前半是 skill 的樣式指南原文，所以是英文。專案只改了 Semantic roles 表格、Typography 表格與 Font source。最後一節「品牌來源」列出每個值的來源，以及與 `DESIGN.md` 不同的原因。
+檔案的前半是 skill 的樣式指南原文，所以是英文。專案只改了 Semantic roles 表格、Typography 表格與 Font source。最後一節「品牌來源」列出每個值的來源，以及與主題檔不同的原因。
 
-`DESIGN.md` 的色彩改動時，照下列順序處理：
+決定讓手冊的圖改用 `DESIGN.md` 現行的色彩時，照下列順序處理：
 
 1. 修改 `docs/agents/diagram-design/rent-cloud-admin.md` 的 Semantic roles 表格與「品牌來源」一節。
 2. 照「開始前」的第 2 步重新安裝品牌設定檔。

@@ -4,7 +4,7 @@
   margin: 0;
 }
 
-/* 背景色取 DESIGN.md 的畫布色。變數由 layout.tsx 注入，其餘外觀在 design-system.css。 */
+/* 背景色取 legacy-antd-theme.yaml 的畫布色。變數由 layout.tsx 注入，其餘外觀在 design-system.css。 */
 html,
 body {
   background: var(--color-canvas);

@@ -58,7 +58,7 @@ function themeParam(params: URLSearchParams | null): string | string[] | undefin
 
 // 後台外框（Linear 式，shadcn 的 sidebar-08 block）：左側 inset 側欄，右側工作區浮在側欄上。
 // 工作區頂端只有收合鈕與麵包屑，頁面標題由頁面自己的頁首負責（MIL-174）。帳號與身分切換在側欄頂端的組織選單，不在頂部列。
-// 還沒改版的 antd 頁面照常放在工作區裡，外觀由同一組主題變數帶入（reui.css 與 DESIGN.md）。
+// 還沒改版的 antd 頁面照常放在工作區裡，外觀由同一組主題變數帶入（reui.css 與 legacy-antd-theme.yaml）。
 // 捲動結構照 Linear 的量測（docs/ui/linear-parity.md）：視窗不捲動，外框固定一個視窗高；工作區卡片四邊永遠可見，
 // 卡片頂端的頂部列不捲動，只有卡片內的內容區（styles.content）捲動。
 function AdminShell({ pathname, children }: { pathname: string; children: React.ReactNode }) {

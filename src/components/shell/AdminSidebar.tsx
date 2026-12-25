@@ -1,7 +1,7 @@
 'use client';
 
 // 後台的側欄（#877，對齊 Linear 的側欄）。由 shadcn 的 Sidebar 元件組成，variant="inset" 讓工作區浮在側欄上。
-// 頂端是一行組織名稱，點開切換身分與登出；底部沒有另一個帳號區。項目高 28px（docs/ui/linear-parity.md 的量測值），字級是 DESIGN.md 的 body。
+// 頂端是一行組織名稱，點開切換身分與登出；底部沒有另一個帳號區。項目高 28px（docs/ui/linear-parity.md 的量測值），字級是 legacy-antd-theme.yaml 的 body。
 // 「設定」收成一列，點開才看到項目；目前就在設定的頁面時是展開的。
 // 選單的項目、分段與順序由 src/lib/nav.ts 的 adminMenuFor 決定，這裡只負責畫。
 

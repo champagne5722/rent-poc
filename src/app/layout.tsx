@@ -52,7 +52,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="zh-Hant-TW">
       <head>
-        {/* DESIGN.md 的 CSS 變數（--color-*、--type-* 等），給 globals.css 與 design-system.css 引用 */}
+        {/* legacy-antd-theme.yaml 的 CSS 變數（--color-*、--type-* 等），給 globals.css 與 design-system.css 引用 */}
         <style dangerouslySetInnerHTML={{ __html: designCssText(design) }} />
         {/* 覆寫新版頁面的品牌色（--brand 與跟著它的三個變數）。內容只由 brandOverrideCss 產生，值必須是小寫 #rrggbb 才會輸出 */}
         {brandCss && <style data-brand-override dangerouslySetInnerHTML={{ __html: brandCss }} />}

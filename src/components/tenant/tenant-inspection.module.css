@@ -1,4 +1,4 @@
-/* 承租人「點交」分頁的版型（MIL-141 畫面段 B）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+/* 承租人「點交」分頁的版型（MIL-141 畫面段 B）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。
    沒有固定寬度，窄螢幕（375px）單欄排列，不橫向捲動。紀錄內容的版型沿用 inspection.module.css。 */
 
 .panel {

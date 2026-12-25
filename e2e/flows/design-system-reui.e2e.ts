@@ -1310,9 +1310,9 @@ test('應用組合「資料列表」（ReUI 版）：合約與應收款項的量
     return inner;
   });
   await gather(found, '同一個狀態同一種顏色', async () => {
-    // 資訊頁也有狀態標籤，一起比
+    // 只比用官方設定的頁。舊的資訊頁示範（templates/info）的「進行中」仍是舊主題的靛藍，不和現行的頁比
     const both = [...colors, ...(await statusColors(operator))];
-    await open(operator, `${BASE}/templates/info?${THEME}`, () => operator.locator('[data-slot="badge"][data-tone]').first().waitFor());
+    await open(operator, `${BASE}/prototypes/cases`, () => operator.locator('[data-slot="badge"][data-tone]').first().waitFor());
     return statusColorProblems([...both, ...(await statusColors(operator))]);
   });
   expect(found).toEqual({});

@@ -1,4 +1,4 @@
-/* 所有權部的唯讀表格（MIL-223 畫面段）。審核台與物件頁共用。尺寸與顏色引用 DESIGN.md 的 CSS 變數。 */
+/* 所有權部的唯讀表格（MIL-223 畫面段）。審核台與物件頁共用。尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */
 
 .wrap {
   overflow-x: auto;

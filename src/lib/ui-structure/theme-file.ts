@@ -1,8 +1,8 @@
 // 設計系統主題檔（src/components/reui/theme-linear.css）的守門測試共用工具（#1129）。只給測試用，不被頁面匯入。
-// G1 的 CSS 部分、G2（代號白名單）、G13（DESIGN.md 與主題檔一致，見 design-sync.ts）都從這裡讀主題檔。
+// G1 的 CSS 部分、G2（代號白名單）、G13（legacy-antd-theme.yaml 與主題檔一致，見 design-sync.ts）都從這裡讀主題檔。
 
 export const THEME_FILE = 'src/components/reui/theme-linear.css';
-export const DESIGN_FILE = 'DESIGN.md';
+export const DESIGN_FILE = 'src/lib/legacy-antd-theme.yaml';
 
 /** 去掉 CSS 的 /* *\/ 註解。 */
 function stripCssComments(css: string): string {
@@ -37,7 +37,7 @@ export function resolveThemeVar(value: string, vars: Record<string, string>): st
 }
 
 /**
- * DESIGN.md 的 colors 對主題檔的代號。DESIGN.md 驅動 antd，主題檔驅動新版頁面，DESIGN.md 的值由主題檔依這張表產生（design-sync.ts，G13）。
+ * legacy-antd-theme.yaml 的 colors 對主題檔的代號。legacy-antd-theme.yaml 驅動 antd，主題檔驅動新版頁面，legacy-antd-theme.yaml 的值由主題檔依這張表產生（design-sync.ts，G13）。
  * semantic-info 對 --brand-hover：antd 的連結色跟著資訊色，強調色在畫布底只有 4.47:1，hover 色有 5.2:1。
  */
 export const DESIGN_THEME_COLOR_MAP: Record<string, string> = {
@@ -66,7 +66,7 @@ export const DESIGN_THEME_COLOR_MAP: Record<string, string> = {
   'semantic-info-border': '--brand-border',
 };
 
-/** DESIGN.md 的 rounded 對主題檔的代號。 */
+/** legacy-antd-theme.yaml 的 rounded 對主題檔的代號。 */
 export const DESIGN_THEME_ROUNDED_MAP: Record<string, string> = {
   lg: '--radius-control',
 };

@@ -11,8 +11,8 @@ import { allowSchema, reportWithAllow } from './ui-structure-support.mjs';
 const HEX = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const COLOR_FN = /\b(?:rgba?|hsla?)\s*\(/i;
 
-const SHADOW_FIX = '層級只靠邊線與明暗差：拿掉陰影，改用 DESIGN.md 的邊線 token。見 backoffice-ui 的「核心規則」表面分層。';
-const COLOR_FIX = '改法：引用 DESIGN.md 的 CSS 變數或 antd 的 token，不寫色碼。見 backoffice-ui 的「核心規則」表面分層。';
+const SHADOW_FIX = '拿掉陰影。需要層次時用官方元件自帶的外觀，見 DESIGN.md 的「Elevation & Depth」。';
+const COLOR_FIX = '改法：用 DESIGN.md「Colors」列的語意類別（例如 text-muted-foreground），不寫色碼。還沒刪的舊頁引用既有的 CSS 變數。';
 
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {

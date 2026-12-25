@@ -1,4 +1,4 @@
-/* 頁首的返回連結（MIL-174）。顏色引用 DESIGN.md 的 CSS 變數：平時是次要文字，hover 才轉主文色。 */
+/* 頁首的返回連結（MIL-174）。顏色引用 legacy-antd-theme.yaml 的 CSS 變數：平時是次要文字，hover 才轉主文色。 */
 .back {
   color: var(--color-ink-muted);
   text-decoration: none;

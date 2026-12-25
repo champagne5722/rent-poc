@@ -4,17 +4,17 @@ import { REUI_THEME_FILE } from './reui-theme';
 import { DESIGN_FILE, DESIGN_THEME_COLOR_MAP, THEME_FILE } from './theme-file';
 import { DESIGN_SYNC_COMMAND, DESIGN_THEME_FILES, PROSE_HEX_ALLOWED, designSyncProblems, withGeneratedDesign } from './design-sync';
 
-// G13（#1129、#1132）：DESIGN.md 的 colors 與 rounded.lg 由主題檔產生，這個檢查確認兩者沒有差異。
-// ADR-0009 要求 DESIGN.md 是外觀的來源，主題檔是執行時的來源。數值唯一正本是主題檔，DESIGN.md 的對應區塊用腳本產生。
-// 失敗時：執行 npm run design:sync，再提交 DESIGN.md。
+// G13（#1129、#1132）：legacy-antd-theme.yaml 的 colors 與 rounded.lg 由主題檔產生，這個檢查確認兩者沒有差異。
+// legacy-antd-theme.yaml 驅動還沒刪的 antd 頁，主題檔驅動同一批頁的其他元件。數值唯一正本是主題檔，legacy-antd-theme.yaml 的對應區塊用腳本產生。
+// 失敗時：執行 npm run design:sync，再提交 legacy-antd-theme.yaml。
 
 const design = readRepoFile(DESIGN_FILE);
 const themes = DESIGN_THEME_FILES.map((file) => readRepoFile(file));
 const linear = readRepoFile(THEME_FILE);
 const reui = readRepoFile(REUI_THEME_FILE);
 
-describe('G13 DESIGN.md 與主題檔的值一致', () => {
-  it('DESIGN.md 與產生結果沒有差異', () => {
+describe('G13 legacy-antd-theme.yaml 與主題檔的值一致', () => {
+  it('legacy-antd-theme.yaml 與產生結果沒有差異', () => {
     expect(designSyncProblems(design, themes), `失敗時執行 ${DESIGN_SYNC_COMMAND}`).toEqual([]);
   });
 
@@ -38,7 +38,7 @@ describe('G13 DESIGN.md 與主題檔的值一致', () => {
   });
 
   describe('故意寫錯時失敗', () => {
-    it('DESIGN.md 的強調色改掉', () => {
+    it('legacy-antd-theme.yaml 的強調色改掉', () => {
       const broken = design.replace(/primary: "#5e6ad2"/, 'primary: "#1c1917"');
       expect(broken).not.toBe(design);
       const problems = designSyncProblems(broken, themes);
@@ -65,7 +65,7 @@ describe('G13 DESIGN.md 與主題檔的值一致', () => {
       expect(problems.some((p) => p.includes('--tertiary-foreground') && p.includes('沒有定義'))).toBe(true);
     });
 
-    it('DESIGN.md 多一個色票而主題檔沒有', () => {
+    it('legacy-antd-theme.yaml 多一個色票而主題檔沒有', () => {
       const broken = design.replace('colors:\n', 'colors:\n  brand-new: "#abcdef"\n');
       expect(broken).not.toBe(design);
       expect(designSyncProblems(broken, themes).some((p) => p.includes('brand-new'))).toBe(true);

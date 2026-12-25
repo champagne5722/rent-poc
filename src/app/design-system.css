@@ -1,8 +1,8 @@
 /*
  * 全域 CSS：只放 antd token 做不到的視覺（ADR-0090）。
- * 數值全部引用 :root 的 CSS 變數。變數由 src/lib/design-theme.ts 從 DESIGN.md 產生，
+ * 數值全部引用 :root 的 CSS 變數。變數由 src/lib/design-theme.ts 從 legacy-antd-theme.yaml 產生，
  * 由 layout.tsx 輸出成 <style>。這份檔案不得寫死色碼、px 或數字，也不得選取 antd 的內部 class。
- * DESIGN.md 解析失敗時沒有變數，這些宣告無效，畫面退回瀏覽器與 antd 預設。
+ * legacy-antd-theme.yaml 解析失敗時沒有變數，這些宣告無效，畫面退回瀏覽器與 antd 預設。
  */
 
 /* 背景色（畫布色）在 globals.css */

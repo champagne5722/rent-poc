@@ -35,7 +35,7 @@
 /*
  * 後台的 html 字級是 14px（design-system.css），rem 會跟著縮小。間距與字級用 px，和前台 rent.css 的值相同，
  * 兩份 CSS 同時載入時（在前後台之間換頁）產生的類別一致。
- * 顏色先清空 Tailwind 的預設色票，避免和 DESIGN.md 放在 :root 的 --color-* 重名，只留下語意色。
+ * 顏色先清空 Tailwind 的預設色票，避免和 legacy-antd-theme.yaml 放在 :root 的 --color-* 重名，只留下語意色。
  */
 @theme {
   --color-*: initial;
@@ -70,9 +70,9 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  /* 成功色沿用 DESIGN.md 的 semantic-success（:root 的 --color-semantic-success），shadcn 沒有這個語意色 */
+  /* 成功色沿用 legacy-antd-theme.yaml 的 semantic-success（:root 的 --color-semantic-success），shadcn 沒有這個語意色 */
   --color-success: var(--success, var(--color-semantic-success));
-  /* ReUI 的 Badge 用到的語意色（warning、*-foreground）。v2 主題給值；舊主題沿用 DESIGN.md 的語意色 */
+  /* ReUI 的 Badge 用到的語意色（warning、*-foreground）。v2 主題給值；舊主題沿用 legacy-antd-theme.yaml 的語意色 */
   --color-warning: var(--warning, var(--color-semantic-warning));
   --color-success-foreground: var(--success, var(--color-semantic-success));
   --color-warning-foreground: var(--warning, var(--color-semantic-warning));

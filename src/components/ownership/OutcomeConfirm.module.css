@@ -1,4 +1,4 @@
-/* 審核台判定前的確認步驟（MIL-225 畫面段 U1）。只放 antd 排不出來的版面，尺寸引用 DESIGN.md 的 CSS 變數。 */
+/* 審核台判定前的確認步驟（MIL-225 畫面段 U1）。只放 antd 排不出來的版面，尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。 */
 
 .body {
   display: flex;

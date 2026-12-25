@@ -8,13 +8,12 @@
 - 發佈日是 2026-11-10。網址是 `https://developer.chrome.com/docs/modern-web-guidance`。
 - 讀取日期：2026-11-28。專案的清單是從官方指南 1.0.2 整理的，用自己的話改寫，並對應到本專案的技術。
 - 讀過的指南：`css`、`html`、`forms`、`accessibility`、`performance`、`interactions-in-complex-layouts`、`ime-safe-enter-submit`、`validate-input-after-interaction`、`accessible-error-announcement`、`dark-mode`、`form-factor-adaptation`、`respect-os-text-scale`、`natural-interactions`、`motion`、`dialog`、`sortable-table`、`tabs`。
-- 技術：Next.js 16、React 19、TypeScript、CSS Modules、Ant Design 6（antd）。
-- 設計 token 以 `DESIGN.md` 為準。
-- 上面兩行與清單裡提到 antd、`DESIGN.md` 的寫法，只適用還沒刪的舊後台頁（ADR-0121）。用官方元件的頁，條目的要求不變，做法改用官方元件的對應寫法，色與字取 `theme-official.css`（`docs/agents/ui.md` 的「現行與舊的」）。
+- 技術：Next.js 16、React 19、TypeScript、官方 shadcn/ui 元件、Tailwind v4。舊頁用 CSS Modules 與 Ant Design 6（antd）。
+- 外觀的值以 `DESIGN.md` 為準。
+- 清單裡提到 antd、`src/lib/legacy-antd-theme.yaml` 的寫法，只適用還沒刪的舊後台頁（ADR-0121）。用官方元件的頁，條目的要求不變，做法改用官方元件的對應寫法，色與字照 `DESIGN.md`。
 - 範圍：新增或修改的畫面。既有畫面的差距由 MIL-230 盤點，不在每張票補齊。
 - 本專案已有的規則不在這裡重寫。
 - inline style 是 lint 錯誤（MIL-185）。
-- token 以 `DESIGN.md` 為單一來源（ADR-0009）。
 - 畫面流程用 `impeccable`。
 
 ## 怎麼讀這份清單
@@ -61,12 +60,12 @@
 ## CSS
 
 - **C1** 必須：樣式寫在 CSS Modules 或 `design-system.css`。動態值用 class 或 `data-*` 屬性切換，不用 `style`。
-- **C2** 必須：顏色、字級、間距、圓角用 `DESIGN.md` 的 token，寫成 `var(--...)` 或 antd token。不得新增寫死的非瑣碎值。`0`、`transparent`、`100%` 除外。
+- **C2** 必須：顏色、字級、間距、圓角用 `DESIGN.md` 的 token，寫成語意類別；舊頁寫成 `var(--...)` 或 antd token。不得新增寫死的非瑣碎值。`0`、`transparent`、`100%` 除外。
 - **C3** 不得：用 `!important`。需要覆寫時用 antd token 或 `components` 設定。
-- **C4** 不得：選取 antd 內部 class（`.ant-*`）。`DESIGN.md` 已禁止。
+- **C4** 不得：選取 antd 內部 class（`.ant-*`）。
 - **C5** 不得：用全域 `*` reset。reset 只套在指定元素。
 - **C6** 不得：用 BEM 命名管理優先順序。CSS Modules 用單一 class 選擇器。需要降低優先順序時用 `:where()`。
-- **C7** 必須：新增的動畫遵守 `DESIGN.md` 的 Motion，不回彈。動畫放在 `@media (prefers-reduced-motion: no-preference)` 內。
+- **C7** 必須：新增的動畫不回彈，舊頁用 `src/lib/legacy-antd-theme.yaml` 的 `motion`。動畫放在 `@media (prefers-reduced-motion: no-preference)` 內。
 - **C8** 不得：用全域 `animation-duration: 0.01ms` 關閉動畫。依動畫逐一處理。
 - **C9** 必須：含文字的容器不得設固定 `height` 或 `block-size`。需要下限時用 `min-block-size`。
 - **C10** 必須：屋主端與手機使用的頁面，在 320 CSS px 寬度下不出現水平捲動。
@@ -99,7 +98,7 @@
 - **A1** 必須：優先用原生元素，少用 ARIA。自寫控制項必須實作它宣告的角色該有的鍵盤行為。
 - **A2** 不得：移除焦點外框（`outline: none`）而沒有替代。替代的對比至少 3:1，並寫在 `:focus-visible`。
 - **A3** 必須：互動目標至少 24 乘 24 CSS px。用 `min-block-size`、`min-inline-size` 或 padding 達成，不用固定 `width` 與 `height`。
-- **A4** 必須：屋主用手機的頁面，主要按鈕至少 44 px 高。後台維持 `DESIGN.md` 的密度，只要求 24 乘 24 CSS px。
+- **A4** 必須：屋主用手機的頁面，主要按鈕至少 44 px 高。後台維持官方元件的密度，只要求 24 乘 24 CSS px。
 - **A5** 必須：同一畫面有多個同名按鈕（表格每列的「編輯」）時，加上對象，例如 `aria-label="編輯王小明"`。
 - **A6** 必須：可存取名稱包含畫面上看得見的文字（WCAG 2.5.3）。
 - **A7** 不得：用 `title` 或 `placeholder` 當可存取名稱。
@@ -112,7 +111,7 @@
 - **A14** 必須：自寫的分頁籤、排序表頭、展開鈕用原生 `<button>`。狀態用 `aria-selected`、`aria-sort`、`aria-pressed`、`aria-expanded` 表達。antd `Tabs` 與 `Table` 沿用。
 - **A15** 建議：重複的導覽區前提供「跳到主要內容」連結，目標是 `<main>`。外框只實作一次。
 - **A16** 建議：圖表提供等效的文字或資料表。
-- **A17** 建議：字級用 `rem` 或 `em`，文字放大到 200% 時不遺失內容。目前的 `DESIGN.md` 用 px，見差異。
+- **A17** 建議：字級用 `rem` 或 `em`，文字放大到 200% 時不遺失內容。舊頁的主題用 px，見差異。
 
 ## 效能
 
@@ -131,15 +130,15 @@
 
 ## 與既有規則的差異
 
-下列是兩邊說法不同的地方。清單目前以右欄的建議處理，沒有改 `DESIGN.md`。
+下列是兩邊說法不同的地方。清單目前以右欄的建議處理，沒有改主題檔。說到 antd 或 px 字階的列只適用還沒刪的舊頁。
 
 | 項目 | 指南的說法 | 專案的現行規則 | 建議 |
 |---|---|---|---|
-| 頁面標題 | 每頁一個 `<h1>`，層級不跳級 | `DESIGN.md` 的頁面標題用 `Typography.Title level={4}` | 改用 `level={1}` 搭配 `type-page-title` class。level 決定語意，class 決定外觀。 |
+| 頁面標題 | 每頁一個 `<h1>`，層級不跳級 | 舊頁的頁面標題用 `Typography.Title level={4}` | 改用 `level={1}` 搭配 `type-page-title` class。level 決定語意，class 決定外觀。 |
 | 動態值 | 可用 `style` 屬性傳 CSS 自訂屬性 | eslint 禁止所有 `style` 屬性（MIL-185） | 以 lint 為準。用 class 或 `data-*` 切換。 |
-| 版面 gap | 靜態值不寫在 `style` | `DESIGN.md` 的 Don't 允許 `style` 引用 spacing 值 | 以 lint 為準。`DESIGN.md` 該句建議刪除。 |
-| 字級單位 | 用 `rem`，尊重系統文字縮放 | `DESIGN.md` 的字階用 px | 先保留 px。要不要改 rem 另開票評估，因為會動到整個 token 系統。 |
-| 深色模式 | 支援 `color-scheme` 與 `light-dark()` | `DESIGN.md` 只有亮色，`Sider theme="light"` | 目前不要求。`DESIGN.md` 定義深色 token 之前，不新增深色樣式。 |
+| 版面 gap | 靜態值不寫在 `style` | 舊頁的寫法允許 `style` 引用 spacing 值 | 以 lint 為準。 |
+| 字級單位 | 用 `rem`，尊重系統文字縮放 | 舊頁的字階用 px，新頁用 rem | 舊頁維持 px。 |
+| 深色模式 | 支援 `color-scheme` 與 `light-dark()` | 只有亮色 | 目前不要求。`DESIGN.md` 定義深色 token 之前，不新增深色樣式。 |
 | 觸控目標 | 兩份指南寫 44 與 48 px，另一份寫 24 px | 無明確數字，antd `Button` 預設 32 px | 採 24 乘 24 CSS px 為底線。屋主用手機的頁面，主要按鈕 44 px 高。 |
 | 模態浮層 | 用原生 `<dialog>` | 後台用 antd `Modal` 與 `Drawer` | 沿用 antd。自寫浮層才套用 H14 到 H17。 |
 | 欄位錯誤時機 | blur 才顯示，輸入只清除 | antd `Form` 預設在 change 時驗證 | 新表單設 `validateTrigger="onBlur"`。既有表單由 MIL-230 盤點。 |

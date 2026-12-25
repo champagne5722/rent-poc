@@ -40,7 +40,7 @@
 
 ## 專案內文件
 
-- `DESIGN.md`：token 的值、spacing 名稱、每畫面至多一顆 primary、表單標籤在上方。
+- `DESIGN.md`：現行的外觀與元件。
 - `GLOSSARY.md`：領域詞。
 - `docs/adr/0009-design-md-single-source-driving-antd-theme.md`
 - `docs/adr/0090-linear-design-language-on-antd-component-overrides.md`

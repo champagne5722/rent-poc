@@ -11,7 +11,7 @@ import { TENANT_ROOT_HREF } from '@/lib/nav';
 
 // 我的案件（MIL-121，P0-21 AC1）：承租人在所有組織的案件，新的在前。結案的案件仍列出。
 // 沒有案件時只顯示「沒有案件」，不說明原因（P0-21 AC6）。
-// 可互動列表用 Table（DESIGN.md「Components」）。手機寬度放不下多欄，所以只有一欄：欄內堆疊標題、組織、狀態與租期，
+// 可互動列表用 Table（legacy-antd-theme.yaml「Components」）。手機寬度放不下多欄，所以只有一欄：欄內堆疊標題、組織、狀態與租期，
 // 整格是連結，表頭不顯示。這樣 375px 不需要水平捲動。
 
 export default function TenantCaseList({ cases }: { cases: TenantCaseSummary[] }) {

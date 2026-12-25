@@ -28,7 +28,7 @@ import {
   type RegistrationStep,
 } from './types';
 
-/** 色調只有 5 種，對應 DESIGN.md 的語意色：中性（灰階）、進行中（primary）、成功、警告、錯誤。 */
+/** 色調只有 5 種，對應 legacy-antd-theme.yaml 的語意色：中性（灰階）、進行中（primary）、成功、警告、錯誤。 */
 export const STATUS_TONES = ['neutral', 'progress', 'success', 'warning', 'error'] as const;
 export type StatusTone = (typeof STATUS_TONES)[number];
 
@@ -274,7 +274,7 @@ export function statusPresentation<K extends StatusKind>(
   return view;
 }
 
-/** 色調對應 antd Tag 的語意色（antd 依 DESIGN.md 的 semantic-* 與 primary 派生）。 */
+/** 色調對應 antd Tag 的語意色（antd 依 legacy-antd-theme.yaml 的 semantic-* 與 primary 派生）。 */
 export type TagColor = 'default' | 'processing' | 'success' | 'warning' | 'error';
 
 const TONE_TAG_COLORS: Record<StatusTone, TagColor> = {

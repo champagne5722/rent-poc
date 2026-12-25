@@ -1,4 +1,4 @@
-/* 承租人端修繕分頁的版型（MIL-141）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+/* 承租人端修繕分頁的版型（MIL-141）。顏色、間距、圓角一律引用 legacy-antd-theme.yaml 的 token。
    沒有固定寬度：375 px 寬時單欄，不橫向捲動。表單欄位沿用 src/components/repairs/repairs.module.css。 */
 
 .panel {

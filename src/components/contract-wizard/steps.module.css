@@ -1,4 +1,4 @@
-/* 建約精靈各步驟畫面共用的小樣式（MIL-176）。尺寸引用 DESIGN.md 的 CSS 變數。
+/* 建約精靈各步驟畫面共用的小樣式（MIL-176）。尺寸引用 legacy-antd-theme.yaml 的 CSS 變數。
    選擇器帶元素名稱，是為了壓過 antd 元件樣式的特異性（0,1,0），不選取 antd 的內部 class。 */
 
 div.full {

@@ -1,4 +1,4 @@
-/* 所有權部一列的登記日期、原因發生日期、登記原因（MIL-237 畫面段）。尺寸與顏色引用 DESIGN.md 的 CSS 變數。 */
+/* 所有權部一列的登記日期、原因發生日期、登記原因（MIL-237 畫面段）。尺寸與顏色引用 legacy-antd-theme.yaml 的 CSS 變數。 */
 
 .facts {
   display: flex;
