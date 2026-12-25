@@ -11,6 +11,7 @@ import { getMandateItems } from '../mandate-schedule/repository';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { HOST_REFUSALS } from '../paper-signing/host';
 import { paperHostRoleOf } from '../paper-signing/host-role';
+import type { PdfPageMap } from '../pdf-layout';
 import type { OrgTx } from '../pg/with-tx';
 import { refreshPracticeFields } from '../practice-platform-fields';
 import { getPracticeRegistry } from '../practice-registry';
@@ -28,14 +29,14 @@ import { dbNow } from '../pg/clock';
 import { isCalendarDate, taipeiDateOf } from '../review-period';
 import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
 import type { SigningMethod } from '../signing-module/provider';
-import { statusAnnexPageMap } from '../status-annex/server';
+import { needsStatusAnnexPages } from '../status-annex/server';
 import type { Contract, ContractFields, ManagementContractFields } from '../types';
 import { evaluateRouting } from '../signature-routing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
 import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
 import { payeeAccountMissing, withPayeeAccount } from './payee-account';
-import { contractPreviewPageCount } from './preview-pdf';
+import { contractPreviewPageMap } from './preview-pdf';
 import { RENEWAL_ASSUMPTIONS, renewalStartIssue, type RenewalStartIssue, type RenewalStartIssueCode } from './renewal-draft';
 import { getContractCaseId } from './repository';
 import { withCorrectedTenantEmail } from './tenant-email';
@@ -110,7 +111,7 @@ export interface SendFacts {
   consentDocument: { status: string } | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
   ownerName: OwnerNameResolution | null;
-  /** 量簽名框頁數用的合約：租金收款帳號放回完整帳號（#1336），和送簽的 PDF 相同。不帶時用 `contract`。只讀用，不得寫回草稿。 */
+  /** 產 PDF 算頁數與附件頁位置用的合約：租金收款帳號放回完整帳號（#1336），和送簽的 PDF 相同。不帶時用 `contract`。只讀用，不得寫回草稿。 */
   previewContract?: Contract;
   /** 續約契約的事實（#1475）。不是續約案件的租賃契約、其他合約類型是 null 或不帶。 */
   renewal?: RenewalSendFacts | null;
@@ -310,14 +311,12 @@ export async function evaluateContractSend(facts: SendFacts, requested: SigningM
     return accountMissing && !missing.includes(PAYMENT_TERM_LABELS.transferAccount) ? [...missing, PAYMENT_TERM_LABELS.transferAccount] : missing;
   };
   const method = effectiveSendMethod(contract, requested);
-  const pages = await annexPagesOf(facts, missingFor(method ?? undefined));
-  // 簽名框只給線上簽署用，紙本不必知道頁數
-  const fieldPages = method === 'paper' ? null : await signaturePageCountOf(facts, missingFor(method ?? 'online'));
-  if (method) return evaluateWithMethod(facts, method, now, missingFor(method), pages, fieldPages);
+  const pages = await pdfPagesOf(facts, method, missingFor(method ?? 'online'));
+  if (method) return evaluateWithMethod(facts, method, now, missingFor(method), pages);
 
   // 還沒選：兩種方式各判斷一次，只留兩邊都有的原因。哪些項目只屬於一種方式由判斷本身決定，這裡不另列清單
-  const online = await evaluateWithMethod(facts, 'online', now, missingFor('online'), pages, fieldPages);
-  const paper = await evaluateWithMethod(facts, 'paper', now, missingFor('paper'), pages, fieldPages);
+  const online = await evaluateWithMethod(facts, 'online', now, missingFor('online'), pages);
+  const paper = await evaluateWithMethod(facts, 'paper', now, missingFor('paper'), pages);
   return { ok: false, blocks: [SIGNING_METHOD_REQUIRED_BLOCK, ...commonBlocks(online, paper)] };
 }
 
@@ -329,38 +328,38 @@ function commonBlocks(first: SendEvaluation, second: SendEvaluation): SendBlock[
   return first.blocks.map((b) => ({ ...b, reasons: b.reasons.filter((r) => others.has(keyOf(r))) })).filter((b) => b.reasons.length > 0);
 }
 
-/**
- * 現況確認附件頁在 PDF 的頁碼（MIL-71），由 PDF 版面算出，和簽署方式無關。欄位還沒填完時 PDF 可能產不出來，
- * 那時跳過附件頁簽署區域的檢查（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出。
- */
-async function annexPagesOf({ contract, mandateItems }: SendFacts, missing: string[]): Promise<AnnexPages> {
-  try {
-    return await statusAnnexPageMap(contract, mandateItems);
-  } catch (e) {
-    if (missing.length === 0) throw e;
-    return undefined;
-  }
+/** 兩項檢查要從 PDF 知道的事。不必檢查或算不出來時是 undefined 與 null。 */
+interface PdfPages {
+  /** 現況確認附件頁在哪一頁（MIL-71）。 */
+  annex: PdfPageMap | undefined;
+  /** 線上簽署的 PDF 有幾頁，用來找落在不存在的頁上的簽名框（#1521）。 */
+  fieldPages: number | null;
 }
 
-type AnnexPages = Awaited<ReturnType<typeof statusAnnexPageMap>>;
-
 /**
- * 線上簽署的 PDF 有幾頁，用來找落在不存在的頁上的簽名框（#1521）。和簽署區域編輯器看的預覽同一份 PDF。
- * 沒有簽名框時不產 PDF。欄位還沒填完時 PDF 可能產不出來，那時不查頁碼（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出。
+ * 附件頁的檢查與簽名框頁碼的檢查看同一份 PDF，所以只產一次（#1536）。兩項都不必檢查時不產。
+ * 印完整的收款帳號（previewContract，#1336），和送簽的 PDF 相同，頁數與附件頁的位置才對得上。
+ * 簽名框只給線上簽署用，紙本不查頁碼。還沒選簽署方式時用線上的版面，和簽署區域編輯器看的預覽相同。
+ * 欄位還沒填完時 PDF 可能產不出來，那時跳過這兩項檢查（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出。
  */
-async function signaturePageCountOf({ contract, previewContract, mandateItems }: SendFacts, missing: string[]): Promise<number | null> {
-  if ((contract.signature_fields ?? []).length === 0) return null;
+async function pdfPagesOf({ contract, previewContract, mandateItems }: SendFacts, method: SigningMethod | null, missing: string[]): Promise<PdfPages> {
+  const checksAnnex = needsStatusAnnexPages(contract);
+  const checksFields = method !== 'paper' && (contract.signature_fields ?? []).length > 0;
+  const unknown: PdfPages = { annex: undefined, fieldPages: null };
+  if (!checksAnnex && !checksFields) return unknown;
   try {
-    return await contractPreviewPageCount({ ...(previewContract ?? contract), signing_method: 'online' }, mandateItems ?? []);
+    const pages = await contractPreviewPageMap({ ...(previewContract ?? contract), signing_method: method ?? 'online' }, mandateItems ?? []);
+    if (!pages) return unknown;
+    return { annex: checksAnnex ? pages : undefined, fieldPages: checksFields ? pages.pageCount : null };
   } catch (e) {
     if (missing.length === 0) throw e;
-    return null;
+    return unknown;
   }
 }
 
 /**
  * 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。存檔不擋原樣送回的舊框（signature-fields-check.ts），
- * 編輯器也看不到這種框，所以在送簽前列出，每個框一項。分流條件有問題時由分流的檢查擋，這裡不列席位。
+ * 編輯器會列出這種框，由使用者按下才刪（#1536），沒刪的在送簽前列出並擋下，每個框一項。分流條件有問題時由分流的檢查擋，這裡不列席位。
  */
 function staleSignatureFieldsBlock(contract: Contract, pageCount: number | null): SendBlock | null {
   const routed = evaluateRouting((contract.fields as { routing?: unknown }).routing, contract.contract_type);
@@ -374,7 +373,7 @@ function staleSignatureFieldsBlock(contract: Contract, pageCount: number | null)
 }
 
 /** 用一種確定的簽署方式判斷。 */
-async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], pages: AnnexPages, fieldPages: number | null): Promise<SendEvaluation> {
+async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], { annex, fieldPages }: PdfPages): Promise<SendEvaluation> {
   const { contract, inputs } = facts;
   const blocks: SendBlock[] = [];
   if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
@@ -408,7 +407,7 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   // 欄位還沒填完時，下面的檢查可能讀到沒有值的欄位而失敗：那時只列已知的原因（欄位缺漏已列出），填完再檢查。填完還失敗是程式錯誤，照常丟出
   let prepared: PreparedContractSend | null;
   try {
-    prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), now.toISOString(), { pages, method });
+    prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), now.toISOString(), { pages: annex, method });
   } catch (e) {
     if (missing.length === 0) throw e;
     prepared = null;

@@ -18,7 +18,7 @@ import type { ListTemplateProps } from './ListTemplate';
 
 // 原型的版型（#1222、ADR-0119）：官方的外框，內容最上面固定標示這是原型與假資料，可以切換沒有資料、載入失敗等狀況。
 // 列表（list）用應用組合「資料列表」的同一個版型，詳情（detail）用詳情頁的版型 DashboardDetailTemplate，表單（form）用表單頁的版型 DashboardFormTemplate；
-// 還沒做的頁（pending）寫明尚未製作。確認後串接時，頁面改用 Dashboard*Template，拿掉這一層。
+// 沒有自己版型的內容（content，例如簽名框編輯器，#1536）由主元件傳入，放在官方外框裡；還沒做的頁（pending）寫明尚未製作。確認後串接時，頁面改用 Dashboard*Template，拿掉這一層。
 
 export interface Situations {
   label: string;
@@ -50,6 +50,8 @@ export interface PrototypeTemplateProps {
   form?: Omit<DashboardFormTemplateProps, 'title' | 'shell' | 'account' | 'parent' | 'banner' | 'notice'>;
   /** 詳情：版型、資料與區塊照 DashboardDetailTemplate。title 與麵包屑用上面的。 */
   detail?: Omit<DashboardDetailTemplateProps, 'title' | 'shell' | 'account' | 'parent' | 'banner' | 'notice'>;
+  /** 官方外框裡的內容，由主元件傳入。版型不知道內容是什麼，也不匯入它（ADR-0118 決議 1）。 */
+  content?: React.ReactNode;
   pending?: { title: string; description: string; back: { label: string; href: string }; /** 上一頁送出後的結果（例如「已送出登錄申請」）。 */ result?: string };
   /** 沒有權限時的原因。有這一項時不顯示任何資料。 */
   notice?: string;
@@ -100,7 +102,7 @@ function Banner({ mark, situations }: Pick<PrototypeTemplateProps, 'mark' | 'sit
   );
 }
 
-export default function PrototypeTemplate({ title, description = '', mark, shell, account, parent = HOME, situations, list, listDialog, detail, form, pending, notice }: PrototypeTemplateProps) {
+export default function PrototypeTemplate({ title, description = '', mark, shell, account, parent = HOME, situations, list, listDialog, detail, form, content, pending, notice }: PrototypeTemplateProps) {
   if (form) {
     const current = situations && 'current' in situations ? situations.current : undefined;
     // 換狀況就重新開始：上一種狀況填的內容與錯誤不留下來
@@ -129,10 +131,11 @@ export default function PrototypeTemplate({ title, description = '', mark, shell
   }
   return (
     <PageShell sidebar={sidebarFromPreview(shell, account)} parent={parent} title={title} template="shell">
-      <Banner mark={mark} />
+      <Banner mark={mark} situations={situations} />
       <div data-slot="page-heading" className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       </div>
+      {content}
       {pending?.result && (
         <Alert role="status">
           <AlertDescription>{pending.result}</AlertDescription>

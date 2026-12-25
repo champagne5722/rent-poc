@@ -11,8 +11,8 @@ import ContractDraftForm from './ContractDraftForm';
 
 // 簽名框存檔的測試（#1075）要拿到簽署區的 onChange：包住真實的元件，渲染時記下收到的 props。
 const captured = vi.hoisted(() => ({ onChange: null as null | ((next: unknown[]) => void), seats: null as null | { role: string }[], method: undefined as unknown }));
-vi.mock('./SignatureArea', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./SignatureArea')>();
+vi.mock('@/components/signature-editor/SignatureEditor', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/signature-editor/SignatureEditor')>();
   return {
     ...actual,
     default: (props: { onChange: (next: unknown[]) => void; seats: { role: string }[] | null; method: unknown }) => {
@@ -424,7 +424,7 @@ describe('簽署方式與紙本列印說明（#951）', () => {
 
 describe('不用 antd', () => {
   it('草稿續編的程式不引用 antd 與 @ant-design', () => {
-    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', 'draft-api.ts', 'SignatureArea.tsx']) {
+    for (const file of ['ContractDraftForm.tsx', 'DraftFields.tsx', 'draft-api.ts', '../signature-editor/SignatureEditor.tsx']) {
       expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/from 'antd|@ant-design/);
     }
   });

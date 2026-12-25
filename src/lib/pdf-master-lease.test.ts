@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contractPdfRenderer } from './contract-pdf';
-import { unreviewedNotice } from './template-registry';
+import { templatesFor, unreviewedNotice } from './template-registry';
 import { MASTER_LEASE_TEMPLATE_V4 } from './clause-library';
 import { MASTER_LEASE_ADDITIONS } from './master-lease-clauses';
 import { signatureBlockLayout, statusAnnexStampBaseline } from './pdf-layout';
@@ -83,6 +83,22 @@ describe('範本 v4：附件一放進同一份文件', () => {
   // #1521：存簽名框時用空的指派算頁數（src/lib/contracts/preview-pdf.ts），編輯器的預覽印了執業人員。兩者頁數必須相同
   it('簽署欄印不印執業人員，頁數相同', async () => {
     expect((await read(MASTER_FIELDS_V4, MANAGER)).pages.pageCount).toBe((await read(MASTER_FIELDS_V4)).pages.pageCount);
+  });
+
+  // #1536：v5 以後由登錄表列出，新增版本時自動納入
+  const LATER_VERSIONS = templatesFor('master_lease').map((t) => t.version).filter((version) => version >= 5);
+  it('登錄表有 v5 以後的版本可以檢查', () => expect(LATER_VERSIONS).toContain(5));
+  it.each(LATER_VERSIONS.flatMap((version) => [[version, 'online'], [version, 'paper']] as const))('v%i（%s）：簽署欄印不印執業人員，頁數相同', async (templateVersion, signingMethod) => {
+    const fields = { ...MASTER_FIELDS_V4, templateVersion };
+    const pagesWith = async (practitioners: Parameters<typeof renderer.renderWithPages>[1]) => {
+      const { pdf } = await renderer.renderWithPages(fields, practitioners, { signingMethod });
+      return (await readPdfItems(pdf)).map(pageText);
+    };
+    const renderer = contractPdfRenderer('master_lease')!;
+    const [printed, blank] = [await pagesWith(MANAGER), await pagesWith({})];
+    expect(printed.join('')).toContain('陳怡君');
+    expect(blank.join('')).not.toContain('陳怡君');
+    expect(printed).toHaveLength(blank.length);
   });
 
   it('附件一排在契約簽名頁之後，12 項都在，第一條指到附件一', async () => {

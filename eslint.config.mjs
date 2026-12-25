@@ -256,6 +256,13 @@ const eslintConfig = defineConfig([
       ? [{ files: [...e.mains], plugins: { rent: rentPlugin }, rules: { "rent/ds-page-composes-only": ["error", { allowImports: [] }] } }]
       : []),
   ]),
+  // 簽名框編輯器的展示頁（#1536）：編輯器是獨立的業務元件，版型不得匯入它（ADR-0118 決議 1），所以由主元件傳進版型的內容插槽。
+  // 只放行示範元件這一個完整路徑，G5 的其他檢查照舊。
+  {
+    files: ["src/components/design-system-settings/SignatureEditorPrototype.tsx"],
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ds-page-composes-only": ["error", { allowImports: ["@/components/signature-editor/SignatureEditorDemo"] }] },
+  },
   // 頁面結構規則的基準（#279）：既有頁面還沒改完的違反。allow 是該檔容許的筆數。
   // 超過報錯，少於也報錯（要求把 allow 改成實際筆數，降到 0 就刪掉那一行）。所以頁面改好後必須回來降低基準。
   // 每個檔寫原因與預計移除的票。目前沒有對應的頁面票的，寫「尚未開票」，開票時把移除寫進那張票的驗收條件。

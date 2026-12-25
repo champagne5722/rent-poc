@@ -3,11 +3,12 @@
 // 席位沿用 signature-routing 的 seatOfField，這裡只把它們組成存檔前的判斷，不另寫一份規則。
 //
 // 存著的舊框（#1521 修正輪）：編輯器每次存檔都送出整份陣列，連沒動過的舊框一起送。頁數跟著內容變，
-// 分流事實改了席位也會變，所以舊框可能落在已不存在的頁或席位上，而編輯器看不到這種框。
+// 分流事實改了席位也會變，所以舊框可能落在已不存在的頁或席位上。編輯器列出這種框，使用者按下才刪（staleSignatureFields，#1536）。
 // 因此存檔只完整檢查這次新增或改過的框；和資料庫裡存著的完全相同的框不因頁碼或席位已失效而擋下存檔，
 // 改由送簽前檢查列出並擋下送簽（storedSignatureFieldProblems，send-check.ts 呼叫）。
 
 import { signerRoleTitle, type ContractType } from './labels';
+import type { SigningMethodChoice } from './labels/paper-signing-labels';
 import { clampRect, crossSignerOverlaps, EPS, overlapMessage } from './signature-layout';
 import { seatOfField, type SeatView } from './signature-routing';
 import { SIGNER_ROLES, type SignatureField } from './types';
@@ -66,6 +67,11 @@ export function changedSignatureFields(sent: readonly SignatureField[], stored: 
   });
 }
 
+/** 只留簽名框已知的欄位（#1536）。存檔前用，請求多帶的鍵不寫進資料庫。呼叫前必須先過 signatureFieldsError 的形狀檢查。 */
+export function knownSignatureFieldKeys(fields: readonly SignatureField[]): SignatureField[] {
+  return fields.map(({ id, signer, slot, page, x, y, w, h }) => ({ id, signer, ...(slot === undefined ? {} : { slot }), page, x, y, w, h }));
+}
+
 type Problem = { code: 'signature_field_off_page' | 'signature_field_unknown_seat'; message: string };
 
 const signerOf = (field: SignatureField, contractType: ContractType) => signerRoleTitle(field.signer, contractType);
@@ -104,17 +110,31 @@ export function signatureFieldsError(fields: readonly unknown[], context: Signat
   return null;
 }
 
+/** 現在能不能放、改簽名框：草稿而且選了線上簽署。紙本不用簽名框；還沒選簽署方式（null）只看預覽。 */
+export const canPlaceSignatureFields = (readOnly: boolean, method: SigningMethodChoice | null): boolean => !readOnly && method === 'online';
+
+/** 不會被接受的框與原因。 */
+export interface StaleSignatureField {
+  field: SignatureField;
+  code: Problem['code'];
+  /** 第幾頁、哪一位簽署人、哪裡不對。 */
+  reason: string;
+}
+
 /**
- * 存著的框裡，落在不存在的頁上、或簽署人不是這份合約席位的框，每個框一項（送簽前檢查用）。
- * 這種框存檔時不擋（見檔頭），所以送簽前要列出並擋下。分流條件不成立時（seats 是 null）由分流的檢查擋，這裡不列席位。
+ * 落在不存在的頁上、或簽署人不是這份合約席位的框，每個框一項。送簽前檢查與編輯器的清單（#1536）同一份判斷。
+ * 頁數不知道時（pageCount 是 null）不判斷頁碼。分流條件不成立時（seats 是 null）由分流的檢查擋，這裡不列席位。
  */
-export function storedSignatureFieldProblems(fields: readonly SignatureField[], context: Omit<SignatureFieldsContext, 'stored'>): Problem[] {
+export function staleSignatureFields(fields: readonly SignatureField[], context: Omit<SignatureFieldsContext, 'stored'>): StaleSignatureField[] {
   const { pageCount, seats, contractType } = context;
-  const fix = '，請刪除或重新放置這個簽名框';
-  const problems: Problem[] = [];
-  for (const field of fields) {
-    if (pageMissing(field, pageCount)) problems.push({ code: 'signature_field_off_page', message: `${pageMissingText(field, pageCount!, contractType)}${fix}` });
-    else if (seats !== null && seatMissing(field, seats)) problems.push({ code: 'signature_field_unknown_seat', message: `${seatMissingText(field, contractType)}${fix}` });
-  }
-  return problems;
+  return fields.flatMap((field): StaleSignatureField[] => {
+    if (pageMissing(field, pageCount)) return [{ field, code: 'signature_field_off_page', reason: pageMissingText(field, pageCount!, contractType) }];
+    if (seats !== null && seatMissing(field, seats)) return [{ field, code: 'signature_field_unknown_seat', reason: seatMissingText(field, contractType) }];
+    return [];
+  });
+}
+
+/** 存著的框裡不會被接受的框（送簽前檢查用）。這種框存檔時不擋（見檔頭），所以送簽前要列出並擋下。 */
+export function storedSignatureFieldProblems(fields: readonly SignatureField[], context: Omit<SignatureFieldsContext, 'stored'>): Problem[] {
+  return staleSignatureFields(fields, context).map(({ code, reason }) => ({ code, message: `${reason}，請刪除或重新放置這個簽名框` }));
 }
