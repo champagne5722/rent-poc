@@ -30,6 +30,14 @@ export async function POST(request: Request): Promise<Response> {
       return jsonError(409, '這個組織的執業主體還在審核中，審核完成後才能登錄任職', { extra: { code: 'entity_not_ready' } });
     case 'already_employed':
       return jsonError(409, '你在這個執業主體已有任職');
+    case 'certificate_not_verified':
+      return jsonError(
+        409,
+        result.certificateState === 'lapsed'
+          ? '這張證書已失效，請先重新送出證書，核對通過後才能建立任職'
+          : '這張證書還沒通過核對，請先送出證書，核對通過後才能建立任職',
+        { extra: { code: 'certificate_not_verified' } },
+      );
     case 'forbidden':
       return jsonError(403, '只有執業主體組織的成員能建立任職');
     case 'conflict':

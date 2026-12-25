@@ -639,3 +639,74 @@ describe('權限', () => {
     await expect(withTx({ kind: 'org', orgId: a.orgId, partyId: a.partyId }, (tx) => tx.query('SELECT * FROM registry.practitioner_employments'))).rejects.toMatchObject({ code: '42501' });
   });
 });
+
+// #1577：換公司只建任職時，伺服器用規則層的 certificateEntryMode 判斷證書狀態，與畫面同一份。
+describe('換公司只建任職：證書必須已驗證（#1577）', () => {
+  /** 甲公司登錄證書；本人也是乙公司的成員，已對乙公司表態同意。回傳證書與乙公司的身分。 */
+  async function personAtTwoOrgs() {
+    const a = await t.practiceAccount('a@example.com');
+    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    await register(a);
+    const bAsPerson = await joinOrg(a, b);
+    await agree(bAsPerson);
+    return { a, b, bAsPerson, cert: await certOf(a) };
+  }
+  const reviewItemsOf = (orgId: string) =>
+    t.registry(
+      `SELECT 1 FROM registry.review_items r JOIN registry.practitioner_employments m ON m.id = r.subject_id JOIN registry.practice_entities e ON e.id = m.entity_id WHERE e.org_id = $1`,
+      [orgId],
+    );
+  const employmentCreateEvents = async (orgId: string) => (await auditOf(orgId)).filter((e) => e.action === 'employment.create');
+
+  it('證書已驗證，這裡沒有未失效的任職：照舊建立待驗證任職', async () => {
+    const { a, b, bAsPerson, cert } = await personAtTwoOrgs();
+    const { emp } = await verifyBoth(a);
+    expect(await endEmploymentFlow(a, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'ended' });
+
+    expect(await createEmploymentFlow(bAsPerson, { certificateId: cert.id }, t.deps)).toMatchObject({ status: 'created' });
+    expect(await employmentsOf(b.orgId)).toMatchObject([{ state: 'pending' }]);
+    expect(await reviewItemsOf(b.orgId)).toHaveLength(1);
+  });
+
+  it('證書待驗證：回 certificate_not_verified，不寫任職、不排審核項目、不寫建立任職的稽核事件', async () => {
+    const { b, bAsPerson, cert } = await personAtTwoOrgs();
+    expect(cert.state).toBe('pending');
+
+    expect(await createEmploymentFlow(bAsPerson, { certificateId: cert.id }, t.deps)).toEqual({ status: 'certificate_not_verified', certificateState: 'pending' });
+    expect(await employmentsOf(b.orgId)).toHaveLength(0);
+    expect(await reviewItemsOf(b.orgId)).toHaveLength(0);
+    expect(await employmentCreateEvents(b.orgId)).toHaveLength(0);
+  });
+
+  it('證書已失效：回 certificate_not_verified，不寫任職、不排審核項目、不寫建立任職的稽核事件', async () => {
+    const { a, b, bAsPerson, cert } = await personAtTwoOrgs();
+    const { emp } = await verifyBoth(a);
+    expect(await endEmploymentFlow(a, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'ended' });
+    await t.registry(`UPDATE registry.practitioners SET state = 'lapsed' WHERE id = $1`, [cert.id]);
+
+    expect(await createEmploymentFlow(bAsPerson, { certificateId: cert.id }, t.deps)).toEqual({ status: 'certificate_not_verified', certificateState: 'lapsed' });
+    expect(await employmentsOf(b.orgId)).toHaveLength(0);
+    expect(await reviewItemsOf(b.orgId)).toHaveLength(0);
+    expect(await employmentCreateEvents(b.orgId)).toHaveLength(0);
+  });
+
+  it('檢查順序：證書狀態先於同意告知；已有未失效的任職仍回 already_employed', async () => {
+    // 沒對乙公司表態同意、證書待驗證：先回證書狀態
+    const a = await t.practiceAccount('a@example.com');
+    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    await register(a);
+    const bAsPerson = await joinOrg(a, b);
+    const cert = await certOf(a);
+    expect(await createEmploymentFlow(bAsPerson, { certificateId: cert.id }, t.deps)).toMatchObject({ status: 'certificate_not_verified' });
+
+    // 證書待驗證，但甲公司已有待驗證的任職：維持原本的 already_employed
+    expect(await createEmploymentFlow(a, { certificateId: cert.id }, t.deps)).toEqual({ status: 'already_employed' });
+  });
+
+  it('登錄證書並同時建立任職（證書待驗證）不受影響', async () => {
+    const a = await t.practiceAccount('a@example.com');
+    expect(await register(a)).toMatchObject({ status: 'registered', employment: { status: 'created' } });
+    expect((await certOf(a)).state).toBe('pending');
+    expect(await employmentsOf(a.orgId)).toMatchObject([{ state: 'pending' }]);
+  });
+});

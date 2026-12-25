@@ -13,7 +13,7 @@ import {
   type CreationVerdict,
   type CredentialState,
 } from '../registry-rules';
-import { certificateNoticeStep, hasLiveEmployment } from './certificate-entry';
+import { certificateEntryMode, certificateNoticeStep, hasLiveEmployment } from './certificate-entry';
 import { formatCertificateNumber, type CertificateForm, type CertificateNumber } from './rules';
 
 // 執業人員端（MIL-111，ADR-0022 決議 9）：本人登錄證書、建立任職、補同意書、結束任職。組織成員脈絡。
@@ -353,8 +353,15 @@ export type CreateEmploymentResult =
   | { status: 'consent_required' }
   | { status: 'no_certificate' }
   | { status: 'entity_not_ready' }
-  | { status: 'already_employed' };
+  | { status: 'already_employed' }
+  /** 證書不是已驗證（待驗證或已失效）。請本人先送證書，不建任職。 */
+  | { status: 'certificate_not_verified'; certificateState: Exclude<CredentialState, 'verified'> };
 
+/**
+ * 換公司只建任職（ADR-0022 決議 9）。檢查順序：執業主體未登錄、沒有這張證書、已有未失效的任職、證書不是已驗證、未同意告知。
+ * 證書狀態用 certificateEntryMode 判斷，與畫面同一份。登錄證書同時建任職走 registerCertificate，不經過這裡。
+ * 讀證書狀態與寫任職在同一個交易，但沒有鎖證書那一列（app_rw 不能直接鎖表；窗口與結論見 PR 說明）。
+ */
 export async function createEmployment(
   tx: OrgTx,
   input: { partyId: string; certificateId: string; startedOn: string; now: Date },
@@ -364,6 +371,9 @@ export async function createEmployment(
   const cert = mine.certificates.find((c) => c.id === input.certificateId);
   if (!cert) return { status: 'no_certificate' };
   if (hasLiveEmployment(mine.employments, cert.id)) return { status: 'already_employed' };
+  if (certificateEntryMode(cert, mine.employments) !== 'create_employment') {
+    return { status: 'certificate_not_verified', certificateState: cert.state as Exclude<CredentialState, 'verified'> };
+  }
   // 同意是記在登錄時所在的組織。換到新組織要在新組織重新表態
   if (!(await hasAgreed(tx, input.partyId))) return { status: 'consent_required' };
 
