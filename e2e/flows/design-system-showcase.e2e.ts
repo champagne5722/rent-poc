@@ -115,7 +115,7 @@ test('總覽：打開就是官方外觀的列表，只連到現行的示範與�
   for (const { href } of [...COMPOSITIONS, ...PROTOTYPES]) await expect(rows.locator(`a[href="${href}"]`)).toHaveCount(1);
   // 舊版的展示頁沒有入口（側欄與表格都沒有）
   for (const path of ['tokens', 'components', 'templates']) await expect(operator.locator(`a[href*="${BASE}/${path}"]`)).toHaveCount(0);
-  expect(await internalTextProblems(operator, '[data-official]')).toEqual([]);
+  // 畫面文字、量測與截圖在 design-system-reui.e2e.ts 的「總覽」
   expect(await axeCounts(operator)).toEqual({});
 });
 

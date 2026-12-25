@@ -403,11 +403,11 @@ export const COMPOSITIONS: readonly Composition[] = [
 export const PROTOTYPES: readonly Composition[] = [
   { id: 'cases', label: '案件列表', kind: '列表', summary: '可以搜尋、篩選、排序與換頁的案件列表。內容是假資料。', href: '/settings/design-system/prototypes/cases' },
   { id: 'case-detail', label: '案件詳情', kind: '詳情', summary: '一件案件的狀態、下一步與到簽約還缺的文件。內容是假資料。', href: '/settings/design-system/prototypes/cases/case-1' },
-  { id: 'case-owner-view', label: '屋主看包租案件', kind: '詳情', summary: '業者主辦的包租案件，合約送簽之前與之後，屋主看到什麼：兩種做法擺在同一件案件上比。內容是假資料。', href: '/settings/design-system/prototypes/case-owner-view' },
+  { id: 'case-owner-view', label: '屋主看包租案件', kind: '詳情', summary: '業者主辦的包租案件，屋主在送簽前後看到什麼，兩種做法並排。內容是假資料。', href: '/settings/design-system/prototypes/case-owner-view' },
   { id: 'property-new', label: '登錄物件', kind: '表單', summary: '依序填物件的基本資料與建號，沒填完不能送出。內容是假資料。', href: '/settings/design-system/prototypes/properties/new' },
   { id: 'case-new', label: '新增案件', kind: '表單', summary: '案件列表的「新增案件」對話框：選資產與業務，被擋下時寫出原因。內容是假資料。', href: '/settings/design-system/prototypes/cases/new' },
-  { id: 'signature-editor', label: '簽名框編輯器', kind: '編輯器', summary: '在合約預覽上新增、拖曳、縮放與刪除簽名框，也看得到唯讀與只看預覽的樣子。合約與簽署人是假資料。', href: '/settings/design-system/prototypes/signature-editor' },
-  { id: 'paper-confirm', label: '紙本簽署確認頁', kind: '簽署人的頁', summary: '簽署人從信件或簡訊的連結進來，用手機確認紙本合約是不是自己簽的，不用登入。八種狀況可以切換，內容是假資料。', href: '/settings/design-system/prototypes/paper-confirm' },
+  { id: 'signature-editor', label: '簽名框編輯器', kind: '編輯器', summary: '在合約預覽上新增、拖曳、縮放與刪除簽名框。內容是假資料。', href: '/settings/design-system/prototypes/signature-editor' },
+  { id: 'paper-confirm', label: '紙本簽署確認頁', kind: '簽署人的頁', summary: '簽署人用手機確認紙本合約是不是自己簽的，不用登入。內容是假資料。', href: '/settings/design-system/prototypes/paper-confirm' },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */

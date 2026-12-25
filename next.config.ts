@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@google-cloud/storage"],
   // 設計系統設定頁與品牌色的 route 在執行時讀主題檔（src/lib/design-system/theme-source.ts，#1132）。明列出來，standalone 的映像才一定帶著它
   outputFileTracingIncludes: {
+    // 舊後台頁的主題值在執行時才讀檔（src/lib/design-theme-loader.ts），每一頁的外框都用到
+    "/*": ["./src/lib/legacy-antd-theme.yaml"],
     "/settings/design-system": ["./src/components/reui/theme-linear.css"],
     "/settings/design-system/tokens": ["./src/components/reui/theme-linear.css", "./src/components/reui/theme-reui.css"],
     "/api/settings/design-system": ["./src/components/reui/theme-linear.css"],

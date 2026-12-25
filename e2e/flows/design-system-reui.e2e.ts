@@ -1692,6 +1692,14 @@ test.describe('自我檢查', () => {
 
   test('標題三級：頁面標題大於區塊標題、區塊標題同級並大於內文', async () => {
     await openSingle();
+    // 單欄頁的頁首是麵包屑，沒有 h1：放一個正常的頁面標題，再逐項寫錯
+    await operator.evaluate(() => {
+      const h1 = document.createElement('h1');
+      h1.id = 'selfcheck-title';
+      h1.textContent = '頁面標題';
+      h1.style.cssText = 'font-size:24px;font-weight:600';
+      document.querySelector('[data-template="single"]')!.prepend(h1);
+    });
     expect.soft(await headingProblems(operator), '正常的單欄頁不該有違規').toEqual([]);
     const found = async (needle: string) => (await headingProblems(operator)).some((p) => p.includes(needle));
 
@@ -1701,12 +1709,12 @@ test.describe('自我檢查', () => {
     await setStyle('h2', 'font-weight:400', 1);
     expect.soft(await found('不一致'), '一個區塊標題字重不同沒被抓到').toBe(true);
     await clearStyle('h2', 1);
-    await setStyle('h1[data-slot="page-name"]', 'font-size:16px');
+    await setStyle('#selfcheck-title', 'font-size:16px');
     expect.soft(await found('頁面標題'), '頁面標題不大於區塊標題沒被抓到').toBe(true);
-    await clearStyle('h1[data-slot="page-name"]');
-    await setStyle('h1[data-slot="page-name"]', 'font-weight:400');
+    await setStyle('#selfcheck-title', 'font-size:24px;font-weight:600');
+    await setStyle('#selfcheck-title', 'font-weight:400');
     expect.soft(await found('字重'), '頁面標題字重低於區塊標題沒被抓到').toBe(true);
-    await clearStyle('h1[data-slot="page-name"]');
+    await setStyle('#selfcheck-title', 'font-size:24px;font-weight:600');
     await operator.evaluate(() => document.querySelectorAll<HTMLElement>('h2').forEach((h) => (h.style.fontSize = '14px')));
     expect.soft(await found('不大於內文'), '區塊標題不大於內文沒被抓到').toBe(true);
   });

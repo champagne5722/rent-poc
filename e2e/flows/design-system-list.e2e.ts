@@ -18,6 +18,9 @@ const OWNER_STATE = 'e2e-results/.auth/state.json';
 /** 一列：一列一筆的清單（item），或資料表的資料列（#1222）。 */
 const ROW = '[data-template="list"] :is([data-slot="item"], tbody [data-slot="table-row"])';
 
+/** 應用組合的列表打開是官方外觀（#1633），這支量的是舊的列表版型，所以明寫舊版主題。 */
+const hrefOf = (route: string): string => (route === '/settings/design-system/compositions/list' ? `${route}?theme=linear` : route);
+
 const listRoutes = ROUTE_REGISTRY.filter((e) => e.status === 'migrated' && e.template === 'list' && !e.route.includes('['));
 
 for (const entry of listRoutes) {
@@ -47,7 +50,7 @@ for (const entry of listRoutes) {
     });
 
     test('結構與尺寸（G8、G9、G14）', async () => {
-      await page.goto(entry.route);
+      await page.goto(hrefOf(entry.route));
       const root = page.locator('[data-template="list"]');
       await expect(root).toHaveCount(1);
       // G8：列表沒有右欄；篩選列以外沒有可填元素
@@ -73,7 +76,7 @@ for (const entry of listRoutes) {
     });
 
     test('點一列直接進詳情，沒有開出對話框（G16）', async () => {
-      await page.goto(entry.route);
+      await page.goto(hrefOf(entry.route));
       const firstRow = page.locator(ROW).first();
       await expect(firstRow).toBeVisible();
       const from = page.url();
@@ -85,7 +88,7 @@ for (const entry of listRoutes) {
     // 截圖：有資料與空狀態各一張。有資料必拍，沒有就失敗。空狀態用沒有列的檢視分頁拍，不改資料庫；
     // 找不到沒有列的分頁時略過那一張，並在測試註記寫原因。
     test('截圖：有資料與空狀態', async () => {
-      await page.goto(entry.route);
+      await page.goto(hrefOf(entry.route));
       const shot = (kind: 'data' | 'empty') =>
         page.screenshot({ path: `e2e/screenshots/design-system-list-${entry.route.replace(/\W+/g, '-')}-${kind}.png`, fullPage: false });
       const tabs = page.locator('[data-template="list"] [role="tab"]');
