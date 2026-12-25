@@ -49,8 +49,8 @@ export const overlapMessage = (who: string, noun: string, start: string, end: st
 
 const DOCUMENT: SignableDocument = { fileName: 'x', pdf: new Uint8Array([37, 80, 68, 70]), pageSize: { width: 1, height: 1 } };
 const SIGNERS: Signer[] = [
-  { role: 'party_b', name: '王租客', email: 't@example.com', signatureFields: [] },
-  { role: 'party_a', name: '林房東', email: 'l@example.com', signatureFields: [] },
+  { role: 'party_b', name: '李小姐', email: 't@example.com', signatureFields: [] },
+  { role: 'party_a', name: '王大明', email: 'l@example.com', signatureFields: [] },
 ];
 const GUARDS = ['properties_a_origin_guard', 'properties_build_guard'];
 
@@ -112,7 +112,7 @@ export function createSendKit(db: OverlappingSendDatabase, dataDir: string) {
     const [first, ...rest] = typeof unitIds === 'string' ? [unitIds] : unitIds;
     const [id, caseId] = [newUlid(), newUlid()];
     const period = kind === 'management' ? { termStart: term.start, termEnd: term.end } : { startDate: term.start, endDate: term.end };
-    const fields = { landlordName: '林房東', landlordEmail: 'l@example.com', tenantName: '王租客', tenantEmail: 't@example.com', rent: 20000, ...period };
+    const fields = { landlordName: '王大明', landlordEmail: 'l@example.com', tenantName: '李小姐', tenantEmail: 't@example.com', rent: 20000, ...period };
     await run(orgId, async (tx) => {
       await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id) VALUES ($1, $2, $3, 'draft', $4, '測試', $5)`, [caseId, orgId, kind, kind === 'lease' ? 'self_managed' : null, first]);
       for (const unitId of rest) await tx.query(`INSERT INTO org.case_targets (id, org_id, case_id, asset_id, rental_unit_id) VALUES ($1, $2, $3, $4, $4)`, [newUlid(), orgId, caseId, unitId]);
