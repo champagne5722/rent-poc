@@ -28,7 +28,7 @@ import { fieldsForCopy } from './tenant-email';
  * - 現況確認附件：只有轉租案件的租賃契約用，續約的是屋主自租。
  * previous 的鍵是雙方約定的條件與承租人：承租人的姓名與 Email、聯絡資料、租金、押金、繳款日、特約、公告要雙方選的項目。
  * 租金支付、費用與稅費（paymentTerms，#1336）是雙方約定的條件，和租金、繳款日同類，取上一份的值。其中的收款帳號不在合約欄位，只帶遮罩與版本號，
- * 完整帳號由建立續約草稿的路徑用 copyPayeeAccount 複製（create-draft.ts）。
+ * 完整帳號由建立續約草稿的路徑用 preparePayeeCopy 取得、草稿列建立之後由它的 commit 寫入（create-draft.ts、payee-account.ts）。
  */
 export const RENEWAL_KEY_SOURCE: Readonly<Record<string, 'new_draft' | 'previous'>> = {
   landlordName: 'new_draft',

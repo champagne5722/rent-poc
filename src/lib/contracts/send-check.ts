@@ -110,7 +110,10 @@ export interface SendFacts {
   consentDocument: { status: string } | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
   ownerName: OwnerNameResolution | null;
-  /** 量簽名框頁數用的合約：租金收款帳號放回完整帳號（#1336），和送簽的 PDF 相同。不帶時用 `contract`。只讀用，不得寫回草稿。 */
+  /**
+   * 租金收款帳號放回完整帳號之後的合約（#1336）。送簽時印進 PDF 的就是它（send.ts），量簽名框頁數與帳號缺列的檢查（payeeAccountMissing）也讀它，三者是同一份。
+   * 不帶時用 `contract`。只讀用，不得寫回草稿。
+   */
   previewContract?: Contract;
   /** 續約契約的事實（#1475）。不是續約案件的租賃契約、其他合約類型是 null 或不帶。 */
   renewal?: RenewalSendFacts | null;

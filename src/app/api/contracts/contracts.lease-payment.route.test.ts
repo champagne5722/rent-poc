@@ -7,6 +7,7 @@ import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
 import { FAKE_ACCOUNT, FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
+import { signing } from '@/lib/signing-module';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -156,7 +157,7 @@ describe('存草稿與讀草稿', () => {
     [{ rentPayment: 'cheque' }, `${P.rentPayment}的選項有誤`],
     [{ electricityFee: 'other' }, `${P.electricityFee}的選項有誤`],
     [{ managementFeeMonthly: -5 }, `${P.managementFeeMonthly}必須是 0 以上的整數`],
-    [{ transferAccount: 'ABC' }, `${P.transferAccount}只能有數字與「-」，數字 4 到 20 碼`],
+    [{ transferAccount: 'ABC' }, `${P.transferAccount}只能有數字與「-」，數字 4 到 20 碼，含「-」最多 30 個字元`],
     [{ hacked: true }, '租金支付、費用與稅費有不認得的欄位'],
     ['transfer', '租金支付、費用與稅費的格式有誤'],
   ])('形狀不對時回 400 與說明，草稿不變：%j', async (bad, error) => {
@@ -166,6 +167,24 @@ describe('存草稿與讀草稿', () => {
     expect(res.status).toBe(400);
     expect((await json(res)).error).toBe(error);
     expect((await read(id)).fields.paymentTerms).toBeUndefined();
+  });
+});
+
+describe('送簽的 PDF 印完整帳號', () => {
+  it('送給簽署模組的實際檔案印完整帳號，不是遮罩；合約欄位仍只有遮罩', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    await deliverDraft(id);
+    const send = vi.spyOn(signing, 'send');
+    const { res } = await checkThenSend(id);
+    expect(res.status).toBe(200);
+    expect(send).toHaveBeenCalledTimes(1);
+    const sentPdf = send.mock.calls[0][1].pdf;
+    const text = squash((await readPdfItems(new Uint8Array(sentPdf))).map(pageText).join('\n'));
+    expect(text).toContain(squash(`帳號：${FAKE_ACCOUNT}`));
+    expect(text).not.toContain(MASKED);
+    expect((await read(id)).fields.paymentTerms.transferAccountMasked).toBe(MASKED);
+    send.mockRestore();
   });
 });
 
@@ -421,6 +440,15 @@ describe('帳號表和欄位不一致時（有遮罩、沒有帳號列）', () =
     await dropAccountRow(id);
     expect((await checkSend(id)).reasons.map((r) => r.field)).toContain(P.transferAccount);
     expect((await checkThenSend(id)).res.status).not.toBe(200);
+  });
+
+  it('v6 的草稿帶轉帳與遮罩、沒有帳號列時，不列出帳號缺漏（帳號缺列只對 v7 檢查）', async () => {
+    const id = await create();
+    await put(id, { ...READY, templateVersion: 6, leaseTerms: undefined, paymentTerms: TRANSFER });
+    await dropAccountRow(id);
+    await deliverDraft(id);
+    expect((await read(id)).fields.paymentTerms.transferAccountMasked).toBe(MASKED);
+    expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.transferAccount);
   });
 
   it('複製為新草稿：來源有遮罩、沒有帳號列時，新草稿不留遮罩與版本號', async () => {
