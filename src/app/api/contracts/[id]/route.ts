@@ -207,7 +207,13 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       delete (fields as unknown as Record<string, unknown>).premisesTerms;
       delete (fields as unknown as Record<string, unknown>).propertyBuildingNo;
     }
-    if (!partyProfile) delete (fields as unknown as Record<string, unknown>).partyA;
+    if (!partyProfile) {
+      delete (fields as unknown as Record<string, unknown>).partyA;
+      // 最上層的 partyB 是住宅租賃契約的承租人聯絡資料，沒有檢查就不能收：請求帶了丟掉，保留存著的值（包租與轉租的在 terms.partyB，#1317）
+      const storedPartyB = (contract.fields as { partyB?: unknown }).partyB;
+      if (storedPartyB === undefined) delete (fields as unknown as Record<string, unknown>).partyB;
+      else (fields as unknown as Record<string, unknown>).partyB = storedPartyB;
+    }
     if (premisesProfile && partyProfile) {
       // 承租人的 Email 換成另一個才算換人。案件更正過 Email 不算換人（#1277）：存著的那一份和請求的都先帶入更正後的 Email 再比（#1337）
       const storedNow = (await withCorrectedTenantEmail(tx, contract)).fields;
@@ -339,14 +345,19 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
 function withContractTerms(fields: LeaseContractFields, sent: Record<string, unknown>, stored: LeaseContractFields): LeaseContractFields {
   const next: LeaseContractFields = { ...fields };
   const record = next as unknown as Record<string, unknown>;
-  const put = (key: string, value: unknown, empty: boolean) => {
-    if (empty) delete record[key];
+  // 整理後是空的（沒有任何一項有值）就拿掉那個鍵，不存成空物件：空物件也會讓合約內容改動、清空審閱期的交付日（#1337）
+  const put = (key: string, value: Record<string, unknown> | null) => {
+    if (value === null || Object.keys(value).length === 0) delete record[key];
     else record[key] = value;
   };
-  if ('premisesTerms' in sent) put('premisesTerms', isRecord(sent.premisesTerms) ? normalizePremisesTerms(sent.premisesTerms) : null, !isRecord(sent.premisesTerms));
-  if ('propertyBuildingNo' in sent) put('propertyBuildingNo', normalizeBuildingNo(sent.propertyBuildingNo), normalizeBuildingNo(sent.propertyBuildingNo) === undefined);
+  if ('premisesTerms' in sent) put('premisesTerms', isRecord(sent.premisesTerms) ? normalizePremisesTerms(sent.premisesTerms) : null);
+  if ('propertyBuildingNo' in sent) {
+    const buildingNo = normalizeBuildingNo(sent.propertyBuildingNo);
+    if (buildingNo === undefined) delete record.propertyBuildingNo;
+    else record.propertyBuildingNo = buildingNo;
+  }
   for (const key of ['partyA', 'partyB'] as const) {
-    if (key in sent) put(key, isRecord(sent[key]) ? normalizePartyContact(sent[key]) : null, !isRecord(sent[key]));
+    if (key in sent) put(key, isRecord(sent[key]) ? normalizePartyContact(sent[key]) : null);
   }
   return clearLesseeContactOnChange(stored, next);
 }

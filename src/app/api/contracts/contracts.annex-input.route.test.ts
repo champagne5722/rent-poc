@@ -110,9 +110,11 @@ describe('PUT /api/contracts/[id] 不收租賃標的與當事人聯絡資料的�
     premisesTerms: { scope: 'part', partFloor: '3', encumbrance: 'yes', encumbranceKind: '抵押權' },
     propertyBuildingNo: '01234-000',
     partyA: { registeredAddress: '臺北市（示範）大安區測試路 10 號', mailingAddress: '臺北市（示範）大安區測試路 10 號 3 樓', phone: '0912-000-111' },
+    // 最上層的 partyB 是住宅租賃契約的承租人聯絡資料；包租與轉租的在 terms.partyB（#1317），請求帶最上層的一律丟掉
+    partyB: { registeredAddress: '新北市（示範）板橋區測試街 20 號', phone: '0922-000-222' },
   };
 
-  it('包租合約帶 premisesTerms、propertyBuildingNo、partyA 存檔：200，合約欄位沒有這三個鍵', async () => {
+  it('包租合約帶 premisesTerms、propertyBuildingNo、partyA、partyB 存檔：200，合約欄位沒有這四個鍵', async () => {
     const id = await createDraft();
     const res = await put(id, { ...NEW_FIELDS, extra: 'x' });
     expect(res.status).toBe(200);
@@ -121,7 +123,7 @@ describe('PUT /api/contracts/[id] 不收租賃標的與當事人聯絡資料的�
     expect(fields.extra).toBe('x');
   });
 
-  it('轉租合約帶同樣的欄位存檔：200，合約欄位沒有這三個鍵', async () => {
+  it('轉租合約帶同樣的欄位存檔：200，合約欄位沒有這四個鍵', async () => {
     const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: OWNER_PARTY });
     const master = await POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId }) }));
     expect(master.status).toBe(201);

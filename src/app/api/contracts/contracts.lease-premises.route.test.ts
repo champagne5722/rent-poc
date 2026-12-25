@@ -17,6 +17,7 @@ import type { SignatureField } from '@/lib/types';
 import { POST as copyRoute } from './[id]/copy/route';
 import { GET as pdfRoute } from './[id]/pdf/route';
 import { GET as getOne, PUT } from './[id]/route';
+import { POST as reloadRoute } from './[id]/premises/reload/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { POST as createRoute } from './route';
 import { deliverDraft } from './review-delivery-test-kit';
@@ -285,6 +286,48 @@ describe('premises 是空物件和沒有這個鍵視為同一件事', () => {
     const none = (await checkSend(id)).reasons.map((r) => r.field);
     await put(id, { premises: {} });
     expect((await checkSend(id)).reasons.map((r) => r.field)).toEqual(none);
+  });
+});
+
+describe('整理後是空的就拿掉那個鍵，內容沒變時審閱期的交付日不被清空（#1337 第 7、8 項）', () => {
+  const setFields = async (id: string, patch: Record<string, unknown>) =>
+    withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query(`UPDATE org.contracts SET fields = fields || $2::jsonb WHERE id = $1`, [id, JSON.stringify(patch)]));
+
+  it('重新帶入：物件沒有登記標示、草稿原本存的是空物件，按重新帶入內容沒變，交付日留著', async () => {
+    const id = await create();
+    await put(id, READY);
+    await put(id, { premises: null });
+    await setFields(id, { premises: {} });
+    await deliverDraft(id);
+    const delivered = await reviewDelivered(id);
+    expect(delivered).not.toBeNull();
+    const before = await rawFields(id);
+    const res = await reloadRoute(new NextRequest('http://localhost/api/contracts/x/premises/reload', { method: 'POST' }), ctx(id));
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await rawFields(id)).toBe(before);
+    expect(await reviewDelivered(id)).toBe(delivered);
+  });
+
+  it('租賃標的的契約項目、出租人與承租人的聯絡資料存成空物件：不寫這些鍵，內容沒變，交付日留著', async () => {
+    const id = await create();
+    await put(id, BASE);
+    await deliverDraft(id);
+    const delivered = await reviewDelivered(id);
+    expect(delivered).not.toBeNull();
+    const before = await rawFields(id);
+    for (const empty of [{ premisesTerms: {} }, { partyA: {} }, { partyB: {} }, { premisesTerms: { scope: null, otherNote: '' }, partyA: { phone: ' ', kind: null } }]) {
+      expect((await put(id, empty)).status).toBe(200);
+      expect(await rawFields(id)).toBe(before);
+      expect(await reviewDelivered(id)).toBe(delivered);
+    }
+  });
+
+  it('原本有內容、存成空物件：整個鍵拿掉', async () => {
+    const id = await create();
+    await put(id, READY);
+    expect((await put(id, { premisesTerms: {}, partyA: {}, partyB: {} })).status).toBe(200);
+    const fields = (await read(id)).fields;
+    for (const key of ['premisesTerms', 'partyA', 'partyB']) expect(fields, key).not.toHaveProperty(key);
   });
 });
 
