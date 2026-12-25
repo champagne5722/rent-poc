@@ -88,11 +88,11 @@ const filled = (v: unknown): boolean => typeof v === 'string' && v.trim() !== ''
 
 /**
  * 位置格局示意圖有沒有附。出租一部分時公告引用這張圖標示租賃範圍（第二點（二）1），所以沒有圖時列為缺漏（主控的判斷）。
- * 上傳與印製在下一段做（要新表）：那一段把這裡改成讀上傳的檔案，並在 premises-clause.ts 印出圖。在那之前一律是「沒有」。
+ * 看契約欄位的 `layoutDiagramId`：圖由伺服器寫入（POST /api/contracts/[id]/layout-diagram），編號存在才算有。
+ * 檔案讀不讀得到不在這裡判斷：預覽與送簽產出 PDF 時讀檔，讀不到或內容不符就停止（src/lib/lease-premises/layout-diagram.ts）。
  */
-export function hasLayoutDiagram(fields: Pick<LeaseContractFields, 'premisesTerms'>): boolean {
-  void fields; // 下一段改成讀這份契約上傳的圖
-  return false;
+export function hasLayoutDiagram(fields: Pick<LeaseContractFields, 'layoutDiagramId'>): boolean {
+  return typeof fields.layoutDiagramId === 'string' && fields.layoutDiagramId !== '';
 }
 
 /**
@@ -103,7 +103,7 @@ export function hasLayoutDiagram(fields: Pick<LeaseContractFields, 'premisesTerm
  */
 export const RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE = `${L.rightsScope}是空的，契約印空格。這一格由平台依所有權部資料帶入，草稿上不能修改，送簽前請確認。`;
 
-export type PremisesIssueInput = Pick<LeaseContractFields, 'propertyAddress' | 'propertyBuildingNo' | 'premises' | 'premisesTerms'>;
+export type PremisesIssueInput = Pick<LeaseContractFields, 'propertyAddress' | 'propertyBuildingNo' | 'premises' | 'premisesTerms' | 'layoutDiagramId'>;
 
 /** 登記標示的項目對應的位置。照公告第二點的次序排：（一）標示，再（二）租賃範圍與車位。 */
 export const PREMISES_ISSUE_ORDER = [
@@ -158,7 +158,7 @@ export function premisesIssues(input: PremisesIssueInput): string[] {
     const room = terms.partRoomKind === 'rooms' ? Number.isInteger(terms.partRooms) && (terms.partRooms ?? 0) >= 1 : terms.partRoomKind === 'unit' && filled(terms.partUnitNo);
     if (!room) add('partRoom', L.partRoom);
     if (!(typeof terms.partArea === 'number' && terms.partArea > 0)) add('partArea', L.partArea);
-    if (!hasLayoutDiagram({ premisesTerms: terms })) add('layoutDiagram', L.layoutDiagram);
+    if (!hasLayoutDiagram(input)) add('layoutDiagram', L.layoutDiagram);
   }
   if (mark?.hasParking === true) {
     if (terms.parkingUse === undefined) add('parkingUse', L.parkingUse);

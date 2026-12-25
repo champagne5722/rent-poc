@@ -26,6 +26,8 @@ import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { mergeLettingDraft } from '@/lib/letting-mandate/draft';
 import { mergeManagementDraft } from '@/lib/management-draft';
+import { discardLayoutDiagramFile, layoutDiagramIdOf, releaseLayoutDiagram } from '@/lib/lease-premises/layout-diagram';
+import { getFileStore } from '@/lib/file-store';
 import { parsePremisesMark } from '@/lib/premises-mark';
 import { carriesPremises, settlePremisesKey } from '@/lib/premises-mark/contract-draft';
 import { premisesMarkInvalid } from '@/lib/premises-mark/invalid';
@@ -200,6 +202,10 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     fields = mergeLettingDraft(contract.fields, isRecord(body.fields) ? body.fields : {});
   } else {
     fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
+    // 位置格局示意圖的編號只由 POST、DELETE /api/contracts/[id]/layout-diagram 寫（#1337）：請求帶的值一律丟掉，保留存著的
+    const storedDiagram = (contract.fields as { layoutDiagramId?: unknown }).layoutDiagramId;
+    if (storedDiagram === undefined) delete (fields as unknown as Record<string, unknown>).layoutDiagramId;
+    else (fields as unknown as Record<string, unknown>).layoutDiagramId = storedDiagram;
     // 不收租金支付、費用與稅費的合約類型（包租、轉租，等 #1316）：請求帶了也丟掉，完整帳號不得進合約欄位（#1336）
     if (!paymentProfile) delete (fields as unknown as Record<string, unknown>).paymentTerms;
     // 租賃標的的契約項目與出租人的聯絡資料：不收的合約類型（包租、轉租，等 #1317）請求帶了也丟掉
@@ -370,16 +376,20 @@ function disclosurePartiesChanged(before: LeaseContractFields, after: LeaseContr
 export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
+  // 位置格局示意圖（#1337）：刪草稿之後沒有別的契約引用才刪圖的資料列，檔案在提交之後刪
+  const released: { objectKey: string | null } = { objectKey: null };
   // 歷程隨合約保存，草稿刪除時一併移除；合約、歷程、稽核事件同交易
-  return inOrgTxAs(async (tx, rc) => {
+  const response = await inOrgTxAs(async (tx, rc) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     const caseId = await getContractCaseId(tx, id);
     // 其他文件還在簽署中時，刪掉契約草稿會讓它們沒有人能撤回
     if (caseId && (await hasDocumentInSigning(tx, caseId))) return jsonError(409, '還有文件在簽署中，請先撤回，再刪除草稿', 'document_in_signing');
+    const diagramId = layoutDiagramIdOf(((await getContract(tx, id))?.fields ?? {}) as ContractFields);
     const result = await deleteDraftContract(tx, id);
     if (result === 'not_found') return contractNotFound();
     if (result === 'not_draft') return jsonError(409, '僅草稿可刪除');
     if (result === 'has_co_owner_consent') return jsonError(409, '這份合約已上傳共有人同意書，不能刪除', 'has_co_owner_consent');
+    if (diagramId) released.objectKey = await releaseLayoutDiagram(tx, diagramId);
     // 草稿刪除後，案件下已經沒有任何合約（沒有撤回或拒簽留下的舊合約）時，放棄這個 draft 案件，不留下空的草稿案件。
     // 還有舊合約的案件保留：使用者可以再複製舊合約為新草稿
     if (caseId && !(await caseHasContracts(tx, caseId))) {
@@ -387,4 +397,6 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
     }
     return jsonOk({ data: { id } });
   });
+  if (response.status === 200) await discardLayoutDiagramFile(getFileStore('general'), released.objectKey);
+  return response;
 }
