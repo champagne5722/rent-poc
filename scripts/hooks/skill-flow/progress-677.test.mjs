@@ -89,11 +89,11 @@ test('「規格」分頁的列：功能編號、名稱、連結、子票已關�
 test('功能清單的格式錯誤時丟錯：沒有 GitHub 票又沒寫 legacyProgress', () => {
   assert.throws(() => parseFeatureList(JSON.stringify({ features: [F('F1', [{ name: 'x', issue: null }])] })), /legacyProgress/);
 });
-test('這個 repo 的功能清單：19 個功能、26 個規格列，格式正確，沒有網址與 email', () => {
+test('這個 repo 的功能清單：19 個功能、33 個規格列，格式正確，沒有網址與 email', () => {
   const text = fs.readFileSync(path.join(here, '../../../docs/agents/feature-list.json'), 'utf8');
   const list = parseFeatureList(text);
   assert.equal(list.features.length, 19);
-  assert.equal(list.features.flatMap((f) => f.specs).length, 26);
+  assert.equal(list.features.flatMap((f) => f.specs).length, 33);
   assert.doesNotMatch(text, /https?:\/\/|@[a-z0-9-]+\./i);
 });
 
