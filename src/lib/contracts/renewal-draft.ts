@@ -30,8 +30,8 @@ import { fieldsForCopy } from './tenant-email';
  * previous 的鍵是雙方約定的條件與承租人：承租人的姓名與 Email、聯絡資料、租金、押金、繳款日、特約、公告要雙方選的項目。
  * 租賃標的的契約項目（premisesTerms，#1337）取上一份的值，但有無他項權利與查封每次重新確認，不帶入（RENEWAL_RECONFIRM_PREMISES_TERMS_KEYS）：
  * 租賃範圍、車位使用時間與其他是雙方約定的條件，和租金同類；他項權利與查封是房子當時的狀態，隔了一期可能已經不同。
- * 出租人的聯絡資料（partyA，#1337）取上一份的值：續約案件的出租人成員和來源案件是同一位（createRenewalCaseDraft），平台沒有這位屋主地址與電話的來源，上一份是最新的資料。
- * 承租人的聯絡資料（partyB）本來就取上一份的值；承租人的 Email 被案件更正過時，fieldsForCopy 已先把它清掉（#1337）。
+ * 出租人的聯絡資料（partyA，#1337）取上一份的值：續約案件的出租人成員和來源案件是同一位（createRenewalCaseDraft），屋主自管的租賃契約，平台沒有這位屋主地址與電話的來源，上一份是最新的資料（業者代管的租賃契約，下一段才從委託管理契約帶入）。
+ * 承租人的聯絡資料（partyB）本來就取上一份的值；承租人的 Email 被案件更正過時，只換 Email，聯絡資料保留（更正不算換人，#1337）。
  * 租金支付、費用與稅費（paymentTerms，#1336）是雙方約定的條件，和租金、繳款日同類，取上一份的值。其中的收款帳號不在合約欄位，只帶遮罩與版本號，
  * 完整帳號由建立續約草稿的路徑用 preparePayeeCopy 取得、草稿列建立之後由它的 commit 寫入（create-draft.ts、payee-account.ts）。
  */

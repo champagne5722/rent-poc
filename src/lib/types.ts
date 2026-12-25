@@ -717,12 +717,12 @@ export interface LeaseContractFields extends LeaseTermsFields {
   /**
    * 承租人（乙方）的聯絡資料（#763，ADR-0108 決議 3）。從詢問擬約時帶入手機（`phone`）。選填：沒有詢問的合約沒有這個鍵。
    * 範本 v7 起第二十三條印這個欄位（戶籍或營業登記地址、通訊地址、聯絡電話；#1337），v6 以下不印。包租與轉租合約的同名資料在 `terms.partyB`。
-   * 更換承租人時整個清掉（src/lib/lease-party-contact/terms.ts）。
+   * 換成另一位承租人時不留給新的承租人；更正同一位承租人的 Email 不算換人，保留（src/lib/lease-party-contact/README.md）。
    */
   partyB?: LeasePartyContact;
   /**
    * 出租人（甲方）的聯絡資料（#1337，公告第二十三點）。和 `partyB` 同一個型別，位置在合約欄位最上層；包租與轉租的同類資料在 `terms.partyA`、`terms.partyB`，
-   * #1317 接上時兩邊用同一份規則（src/lib/lease-party-contact/）。平台沒有出租人地址與電話的來源，由出租人或業者手填。選填：範本 v7 以前的合約沒有這個鍵。
+   * #1317 接上時兩邊用同一份規則（src/lib/lease-party-contact/）。屋主自管的租賃契約，平台沒有出租人地址與電話的來源，由出租人或業者手填；業者代管的租賃契約，出租人就是委託人，地址與電話在同一家業者的委託管理契約裡，下一段建立草稿時帶入。選填：範本 v7 以前的合約沒有這個鍵。
    */
   partyA?: LeasePartyContact;
   /**
@@ -799,7 +799,7 @@ export interface LeasePremisesTerms {
   /** 有車位時：使用時間。選「其他」時寫 `parkingUseNote`。 */
   parkingUse?: ParkingUseTime;
   parkingUseNote?: string;
-  /** 第二點（二）4：其他。選填，沒填不印。 */
+  /** 第二點（二）4：其他。選填，沒填印「無」（登記標示或其他項目填過之後；整份都還沒填時印空格）。 */
   otherNote?: string;
   /** 第二點（一）5：有無設定他項權利。有時寫權利種類。 */
   encumbrance?: 'yes' | 'no';

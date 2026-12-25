@@ -41,7 +41,9 @@
 | 選「部分」 | 租賃範圍：樓層、房間數或室號、面積；租賃住宅位置格局示意圖 | 對應的值沒填；位置格局示意圖目前一律缺（見下） |
 | 車位使用時間 | 車位使用時間；車位使用時間的說明 | 有車位而沒選；選「其他」而沒寫說明（沒有車位時留著的值不擋） |
 
-權利範圍：目前沒有時不列缺漏（`RIGHTS_SCOPE_REQUIRED = false`）。它由伺服器端算出、使用者不能改，沒有所有權部資料的物件沒有這個值，列為缺漏會讓契約永遠送不出去。條文照舊印空格。產品決定要擋時把常數改成 `true`。
+權利範圍：沒有時不列缺漏，改用送簽前檢查的提醒（`notices`，`code` 是 `rights_scope_empty`，不擋送簽）。它由伺服器端算出、使用者不能改，沒有所有權部資料的物件沒有這個值，列為缺漏會讓契約永遠送不出去；業者改不了，所以只告訴他這一格是空的，條文照舊印空格。只有範本 v7 起印這一格的住宅租賃契約才提醒（`send-check.ts` 的 `premisesNotices`，文字是 `RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE`）。提醒在草稿缺漏、送不出去時也照樣列出。
+
+車位個數：選有車位時，汽車與機車兩種個數都要填，沒有的填 0，而且不得都是 0；少一種就列缺漏「車位個數」（`parkingSpaces`，規則在 `premises-mark/missing.ts`，物件頁用同一份），條文把沒填的那一種印空格，不印 0 個。
 
 ## 下一段要接的位置：位置格局示意圖
 
@@ -51,9 +53,13 @@
 - 條文照公告印那一句，不印圖。下一段在 `lease-notice/premises-clause.ts` 的 `premisesClause` 之後，把圖接到契約書附件，並在 `scopeLine` 指向它。
 - 出租全部時不出現，也不擋。
 
+## 印製
+
+條文（`lease-notice/premises-clause.ts`）已經接了字尾的欄位（室號的「室」、地號的「地號」、車位編號的「號」），使用者已經寫了字尾時去掉，不印兩次，做法同樓層。填寫後才出現的寫法（主建物層數隨列數、多筆附屬建物與共有部分用「；」相接、「地上（下）」印成選的那一個、沒有時印「無」）登記在 `lease-notice/deviations.ts` 的 `LEASE_NOTICE_FILLING_RULES`。
+
 ## 存草稿
 
-`PUT /api/contracts/[id]` 收 `fields.premisesTerms`、`fields.propertyBuildingNo`、`fields.premises`：形狀、選項與長度錯誤回 400（`premisesTermsInputError`、`buildingNoInputError`、`parsePremisesMark`）；`premises` 的 400 回應由 `premisesMarkInvalid` 組，和物件的寫入介面同一個函式。不收這些欄位的合約類型（包租、轉租，等 #1317）請求帶了也丟掉。值整理過再存：去掉 null 與空字串、前後空白；傳 null 是清除。
+`PUT /api/contracts/[id]` 收 `fields.premisesTerms`、`fields.propertyBuildingNo`、`fields.premises`：形狀、選項與長度錯誤回 400（`premisesTermsInputError`、`buildingNoInputError`、`parsePremisesMark`）；`premises` 的 400 回應由 `premisesMarkInvalid` 組，和物件的寫入介面同一個函式。不收這些欄位的合約類型（包租、轉租，等 #1317）請求帶了也丟掉（含最上層的 `partyB`）。值整理過再存：去掉 null 與空字串、前後空白；傳 null 是清除；整理後是空的就拿掉那個鍵，不存空物件。重新帶入（`premises/reload`）也用 `settlePremisesKey`，草稿原本存空物件、物件也沒有登記標示時內容不變。
 
 ## 複製與續約
 
