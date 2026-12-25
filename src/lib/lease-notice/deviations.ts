@@ -4,6 +4,7 @@
 //    所以沒有登記在這裡的差異會讓測試失敗（clauses.test.ts）。
 // 2. LEASE_SUBLEASE_DIFFERENCES：住宅租賃與住宅轉租兩份公告文字不同、所以不共用寫法的段落。文字相同的段落在 shared.ts。
 // 3. LEASE_NOTICE_PENDING：公告要求、但由其他票處理的點。這些點照公告印空白的勾選框與填寫處，不印成雙方已經約定的內容。
+// 4. LEASE_NOTICE_NOT_PROVIDED：公告有、但平台決定不提供的文件，不掛在任何票上（第八點第四項的附件二）。
 // 只有資料，client 端也能引用。
 
 import type { OfficialDeviation } from '../official-forms';
@@ -46,19 +47,6 @@ export const LEASE_NOTICE_DEVIATIONS: readonly LeaseNoticeDeviation[] = [
     official: '門牌__縣(市)__鄉（鎮、市、區）__街(路)__段__巷__弄__號__樓之',
     ours: '門牌：',
     reason: '物件的地址是一整行文字，不拆成縣市、街路與門牌號。完整的標示由 #1337 處理。',
-  },
-  {
-    where: '第二點',
-    official: '詳如附件一租賃標的現況確認書',
-    ours: '詳如附件「附屬設備清單」',
-    reason: '附件一「租賃標的現況確認書」由 #1338 加入。加入前沿用範本 v2 起的附屬設備清單附件頁（ADR-0008），條文引用實際附上的附件。',
-  },
-  {
-    where: '第十一點',
-    official: '並經承租人確認（如附件三），',
-    ours: '並經承租人確認，',
-    reason:
-      '附件三「承租人負責修繕項目及範圍確認書」由 #1338 加入。加入前契約沒有附件三，沒有經承租人確認由承租人修繕的項目，依本項後段全部由出租人負責修繕。',
   },
   {
     where: '第二十一點',
@@ -245,12 +233,23 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
 /** 公告要求、但由其他票處理的點。條文照公告印空白的勾選框與填寫處。 */
 export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [
   { point: 2, ticket: 1337, what: '租賃標的的完整標示（地號、建號、面積、權利範圍、車位、租賃範圍、他項權利與查封）' },
-  { point: 2, ticket: 1338, what: '第二點第二款第三目的附件一「租賃標的現況確認書」' },
   { point: 4, ticket: 1336, what: '每期繳納幾個月租金與租金支付方式' },
   { point: 6, ticket: 1336, what: '管理費、水費、電費、瓦斯費、網路費與其他費用的負擔' },
   { point: 7, ticket: 1336, what: '公證費與其他稅費的負擔' },
-  { point: 8, ticket: 1338, what: '第八點第四項出租人同意轉租時出具的同意書（附件二）' },
-  { point: 11, ticket: 1338, what: '第十一點第三項的附件三「承租人負責修繕項目及範圍確認書」與修繕的聯絡方式' },
   { point: 20, ticket: 1337, what: '第二十點第一項通知用的地址（契約記載的地址）' },
   { point: 23, ticket: 1337, what: '當事人的統一編號、戶籍地址、通訊地址與聯絡電話' },
+];
+
+/**
+ * 公告有，但平台決定不提供的文件。不掛在任何票上，條文照公告印，不另改。
+ * 第八點第四項的附件二（出租人同意轉租範圍、租賃期間及終止租約事由確認書）：使用者決定這一期不做，屋主自租維持房客不得轉租。
+ * 平台不提供這份文件，不影響契約效力；屋主真的要同意轉租時，用紙本的公告格式。之後要做時重開 #1338 另議。
+ */
+export const LEASE_NOTICE_NOT_PROVIDED: readonly { point: number; what: string; reason: string; decidedBy: string }[] = [
+  {
+    point: 8,
+    what: '第八點第四項出租人同意轉租時出具的同意書（附件二）',
+    reason: '這一期屋主自租維持承租人不得轉租，平台不提供同意轉租的文件；屋主真的要同意轉租時，用紙本的公告格式。',
+    decidedBy: 'https://github.com/champagne5722/rent-poc/issues/1511#issuecomment-8044488532',
+  },
 ];

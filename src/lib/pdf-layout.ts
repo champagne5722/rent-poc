@@ -147,6 +147,11 @@ export interface PdfPageMap {
    * 這時 `statusAnnexPage` 是 null：沒有要使用者在精靈放框的現況確認附件頁。其他合約沒有這個鍵。
    */
   conditionAnnexPage?: number;
+  /**
+   * 住宅租賃契約書範本 v7 起附件三的簽署欄所在的頁（#1338）。這時 `conditionAnnexPage` 是附件一的簽署欄，兩頁都是出租人、承租人兩方，
+   * 落點與 `signatureBlockLayout` 相同，簽名框由平台放（annex-signature-fields.ts）。其他合約沒有這個鍵。
+   */
+  tenantRepairAnnexPage?: number;
 }
 
 function squash(text: string): string {

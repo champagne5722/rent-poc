@@ -7,11 +7,12 @@ import { REPAIR_RESPONSIBILITY_LABELS } from './types';
 import { PRACTITIONER_TITLE, TERMS, partyLabels, signerRoleTitle } from './labels';
 
 // 條款全文與條號集中在 contract-clauses.ts：wizard 也要顯示同一組條號與勾選條款。
-import { blank, buildContractClauses, documentNameOfBound, documentUsesStatutoryTitles, leaseClauseTerms, usesEquipmentAnnex } from './contract-clauses';
+import { blank, buildContractClauses, documentNameOfBound, documentUsesStatutoryTitles, leaseClauseTerms, usesEquipmentAnnex, usesLeaseNotice } from './contract-clauses';
 import { contractEquipmentAnnex } from './equipment';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import type { SigningMethod } from './signing-module/provider';
 import { PARTY_ONLY_SEATS, evaluateRouting, printOrder, type SeatView } from './signature-routing';
+import { drawLeaseAnnexes } from './pdf-lease-annexes';
 import { drawStatusAnnex } from './pdf-status-annex';
 import type { StatusAnnex } from './status-annex';
 // 版面常數集中在 pdf-layout.ts：簽署區編輯器要用同一組數字推簽名欄的預設落點。
@@ -375,7 +376,7 @@ export interface LeasePdfAttachments {
 
 /**
  * 產出租賃契約書，同時回報頁面地圖（簽名頁與現況確認附件頁的頁碼）。
- * 頁序：本文、簽署欄、設備附件、現況確認附件。附件都排在簽署欄之後，所以不影響簽署欄落點。
+ * 頁序：本文、簽署欄、設備附件（範本 v7 起是附件一與附件三）、現況確認附件。附件都排在簽署欄之後，所以不影響簽署欄落點。
  *
  * @param practitioners 已指派的執業人員，以席位 rule_id 為鍵。沒有的席位留底線。兩方合約不需要。
  */
@@ -417,7 +418,9 @@ export async function generateContractPdfWithPages(
   // 設備附件頁排在簽署欄之後（內政部慣例：附件在本文與簽章之後），所以附件多長都不影響簽名框落點；
   // 沒有設備附件列就不產這一頁（主約條文同步寫「本房屋無附屬設備」）。
   // 範本 v1 的合約仍把設備列在本文，沒有附件頁。
-  const annex = usesEquipmentAnnex(fields) ? contractEquipmentAnnex(fields) : [];
+  // 範本 v7 起不再另印附屬設備清單：設備印在附件一第 12 項，承租人修的設備列在附件三（#1338），兩份附件各有出租人、承租人的簽署欄
+  const leaseAnnexes = usesLeaseNotice(fields) ? drawLeaseAnnexes(w, fields, seats, attachments.signingMethod ?? 'online') : null;
+  const annex = !leaseAnnexes && usesEquipmentAnnex(fields) ? contractEquipmentAnnex(fields) : [];
   if (annex.length > 0) drawEquipmentAnnex(w, annex, leaseClauseTerms(fields));
 
   // 現況確認附件（MIL-71）排在設備附件之後，獨立一頁。頁底的簽署欄是規則列要求在附件頁簽章的席位。
@@ -434,7 +437,7 @@ export async function generateContractPdfWithPages(
   }
 
   const pdf = await w.doc.save();
-  return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage } };
+  return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage, ...(leaseAnnexes ?? {}) } };
 }
 
 /** 不含頁面地圖的簡寫，租賃契約書的既有呼叫端用。 */
