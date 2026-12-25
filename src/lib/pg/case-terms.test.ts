@@ -215,6 +215,14 @@ describe('租約與轉租的期間不得重疊（#1605）', () => {
     await expect(moveOut(owner, lease, 'move_out_cancelled')).rejects.toMatchObject({ detail: expect.stringContaining('"end": "2027-06-30"') });
   });
 
+  it('既有的重疊一路改到結案都不擋', async () => {
+    const first = await newCase(owner, 'lease', { state: 'signing' });
+    await asRole(db, 'app_owner', () => db.query('ALTER TABLE registry.case_terms DISABLE TRIGGER case_terms_no_overlap'));
+    await newCase(broker, 'lease');
+    await asRole(db, 'app_owner', () => db.query('ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_no_overlap'));
+    for (const state of ['active', 'move_out', 'settling', 'closed']) await expect(setState(owner, first, state), state).resolves.toBeTruthy();
+  });
+
   it('終止日不是存在的日期（舊資料）：當作沒有終止日', async () => {
     const lease = await newCase(owner, 'lease');
     await moveOut(owner, lease, 'move_out_started', early('2027-02-30'));

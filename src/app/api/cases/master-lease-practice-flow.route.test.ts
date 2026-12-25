@@ -471,7 +471,7 @@ function filledStatusAnnex() {
  * 轉租草稿：建立（或接手已建好的草稿 existing）、填次承租人與租期、指派、簽名框、交付日（4 天前）。回傳合約與案件。
  * 接手時不重送承租人姓名與 Email，並保留草稿裡已帶入的 terms（例如承租人手機），只補 scope 與通訊地址：送簽用的就是詢問帶入的值。
  */
-async function subleaseDraft(w: World, existing?: { contractId: string; caseId: string }): Promise<{ contractId: string; caseId: string }> {
+async function subleaseDraft(w: World, existing?: { contractId: string; caseId: string }, term: { startDate: string; endDate: string } = { startDate: taipeiDate(0), endDate: taipeiDate(365) }): Promise<{ contractId: string; caseId: string }> {
   actAsAccount(w.practice, 'practice');
   let contractId: string;
   let caseId: string;
@@ -485,7 +485,7 @@ async function subleaseDraft(w: World, existing?: { contractId: string; caseId: 
   const slot = await assignAll(contractId);
   const put = await putContract(
     req('PUT', {
-      fields: { ...(existing ? {} : { tenantName: TENANT.name, tenantEmail: TENANT.email }), startDate: taipeiDate(0), endDate: taipeiDate(365), rent: 20000, deposit: 40000, payDay: 5, terms: { ...terms, scope: 'whole', partyB: { ...terms.partyB, mailingAddress: '台北市士林區某路 3 號' } }, statusAnnex: filledStatusAnnex() },
+      fields: { ...(existing ? {} : { tenantName: TENANT.name, tenantEmail: TENANT.email }), ...term, rent: 20000, deposit: 40000, payDay: 5, terms: { ...terms, scope: 'whole', partyB: { ...terms.partyB, mailingAddress: '台北市士林區某路 3 號' } }, statusAnnex: filledStatusAnnex() },
       signing_method: 'online',
     }),
     ctx(contractId),
@@ -1098,5 +1098,42 @@ describe('包租生效後才分出的分租單位（#1576）', () => {
     expect((await getPropertyRoute(req('GET'), ctx(roomPropertyId))).status, '包租結案後，業者讀不到分租單位').toBe(404);
     expect(await historyOfCase(room.caseId)).toEqual([roomEntry]);
     expect(await historyOfCase(w.masterCaseId)).toEqual([expect.objectContaining({ caseId: w.masterCaseId, caseKind: 'master_lease', rentalUnitId: wholeUnitId })]);
+  }, 180_000);
+});
+
+describe('整戶與分租單位的轉租期間重疊，送簽前擋下（#1260、#1605）', () => {
+  /** 檢查只剩期間重疊一個原因，送簽回同一句，而且沒有走到簽署服務商。 */
+  async function expectOverlap(w: World, contractId: string, message: string, blockedBy: 'whole_unit' | 'sublet_unit'): Promise<void> {
+    const { res, check } = await checkThenSend(contractId, 'online');
+    expect(check.reasons).toEqual([{ code: 'term_overlap', message }]);
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ error: message, code: 'term_overlap', blocked_by: blockedBy });
+    // 送簽建立任務之前先寫送出佇列並提交，一列都沒有代表在服務商建立任務之前就擋下
+    const outbox = await withTx({ kind: 'org', orgId: w.practice.orgId, partyId: w.practice.partyId }, (tx) => tx.query('SELECT 1 FROM org.outbox WHERE subject_id = $1', [contractId]));
+    expect(outbox.rows).toEqual([]);
+  }
+
+  it('兩個方向都擋，說是哪一邊佔著；分租單位彼此之間、期間不重疊照舊能送簽', async () => {
+    const w = await activeMasterLease(await acceptedMasterLeaseRequest('overlap'));
+    const splitRoom = async (label: string): Promise<World> => {
+      const split = await postSubletUnit(req('POST', { label, confirmed: true }), ctx(w.practicePropertyId));
+      expect(split.status, await split.clone().text()).toBe(201);
+      return { ...w, practicePropertyId: (await json(split)).data.id as string };
+    };
+    const [r301, r302] = [await splitRoom('301'), await splitRoom('302')];
+    const term = (from: number, to: number) => ({ startDate: taipeiDate(from), endDate: taipeiDate(to) });
+
+    // 分租單位先佔著：另一個分租單位能送簽，整戶擋下
+    const first = term(0, 365);
+    await sendOk((await subleaseDraft(r301, undefined, first)).contractId);
+    await sendOk((await subleaseDraft(r302, undefined, term(0, 300))).contractId);
+    const overlapping = term(365, 700);
+    await expectOverlap(w, (await subleaseDraft(w, undefined, overlapping)).contractId, `這個物件的分租單位「301」在 ${overlapping.startDate} 到 ${first.endDate} 已經有轉租，期間不得重疊`, 'sublet_unit');
+
+    // 接在隔天的整戶能送簽，之後換成整戶佔著，分租單位擋下
+    const whole = term(366, 700);
+    await sendOk((await subleaseDraft(w, undefined, whole)).contractId);
+    const late = term(600, 900);
+    await expectOverlap(w, (await subleaseDraft(r301, undefined, late)).contractId, `這個物件的整戶在 ${late.startDate} 到 ${whole.endDate} 已經有轉租，期間不得重疊`, 'whole_unit');
   }, 180_000);
 });

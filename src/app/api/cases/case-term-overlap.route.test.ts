@@ -117,15 +117,35 @@ async function expectBlocked(contractId: string, message: string, blockedBy: 'wh
   expect(res.status).toBe(409);
   expect(await json(res)).toMatchObject({ error: message, code: 'term_overlap', blocked_by: blockedBy });
   expect(await ownerSql('SELECT status FROM org.contracts WHERE id = $1', [contractId])).toEqual([{ status: 'draft' }]);
-  expect(await signTasksOf(contractId)).toBe(0);
+  await expectNotStarted(contractId);
 }
 const signTasksOf = async (contractId: string) => (await ownerSql(`SELECT 1 FROM org.sign_tasks WHERE subject_id = $1`, [contractId])).length;
+/** 沒有走到簽署服務商：建立任務之前一定先寫一列送出佇列（已提交，失敗也留著），一列都沒有才算在建立任務之前擋下。 */
+async function expectNotStarted(contractId: string): Promise<void> {
+  expect(await signTasksOf(contractId)).toBe(0);
+  expect(await ownerSql(`SELECT action, status FROM org.outbox WHERE subject_id = $1`, [contractId])).toEqual([]);
+}
 async function sendOk(contractId: string): Promise<void> {
   const { res, check } = await checkThenSend(contractId);
   expect(check.reasons).toEqual([]);
   expect(res.status, await res.clone().text()).toBe(200);
 }
 const caseStateOf = async (caseId: string) => (await ok(await getCase(req('GET'), ctx(caseId)))).case.state as string;
+
+/** 退租點交送出，承租人確認。確認日是今天。 */
+async function submitMoveOut(caseId: string): Promise<string> {
+  const view = await ok(await postInspection(req('POST', { kind: 'move_out' }), ctx(caseId)), 201);
+  const id = view.record.id as string;
+  await ok(await patchInspection(req('PATCH', { inspectedOn: TODAY, meters: { electricity: 1, gas: 1, water: null }, rows: view.record.rows.map((r: { rowNo: number }) => ({ rowNo: r.rowNo, condition: '正常' })) }), inspectionCtx(caseId, id)));
+  await ok(await submitInspection(req('POST'), inspectionCtx(caseId, id)));
+  return id;
+}
+async function confirmMoveOut(o: { caseId: string; lessee: string }): Promise<void> {
+  const id = await submitMoveOut(o.caseId);
+  actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId: o.lessee, requestId: 't' });
+  await ok(await tenantConfirm(req('POST'), inspectionCtx(o.caseId, id)));
+  actAs(kit.orgA);
+}
 
 describe('租賃：期間重疊在送簽前擋下', () => {
   const property = () => createPropertyAt(kit, 'verified', { orgId: kit.orgA });
@@ -168,7 +188,7 @@ describe('租賃：期間重疊在送簽前擋下', () => {
     const { res, check } = await checkThenSend(renewal.contract_id, 'online');
     expect(check.reasons.filter((r) => r.code === 'term_overlap').map((r) => r.message)).toEqual([overlapMessage('整戶', '租約', day(20), day(30))]);
     expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(await signTasksOf(renewal.contract_id)).toBe(0);
+    await expectNotStarted(renewal.contract_id);
   });
 
   it('接在隔天能送簽', async () => {
@@ -230,12 +250,12 @@ describe('轉租：業者送簽前就擋下', () => {
   async function activeSublease(propertyId: string, t: Term): Promise<void> {
     await activateCase(kit, kit.orgA, (await subleaseDraft(propertyId, t)).case_id, t);
   }
-  /** 檢查列出重疊，送簽被擋、沒有建立簽署任務。 */
+  /** 檢查列出重疊，送簽被擋、沒有走到簽署服務商。席位沒指派，送簽先回那個原因；資料齊全時回 409 同一句、照舊能送簽，在 master-lease-practice-flow.route.test.ts。 */
   async function expectSubleaseBlocked(contractId: string, message: string): Promise<void> {
     const { res, check } = await checkThenSend(contractId);
     expect(check.reasons.filter((r) => r.code === 'term_overlap').map((r) => r.message)).toEqual([message]);
     expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(await signTasksOf(contractId)).toBe(0);
+    await expectNotStarted(contractId);
   }
   const overlapCodes = async (contractId: string) => (await checkThenSend(contractId)).check.reasons.filter((r) => r.code === 'term_overlap');
 
@@ -270,20 +290,6 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
   async function occupied(): Promise<{ propertyId: string; caseId: string; contractId: string; lessee: string }> {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
     return { propertyId, ...(await activeLease(propertyId, term(-30, 300))) };
-  }
-  /** 退租點交送出，承租人確認。確認日是今天。 */
-  async function submitMoveOut(caseId: string): Promise<string> {
-    const view = await ok(await postInspection(req('POST', { kind: 'move_out' }), ctx(caseId)), 201);
-    const id = view.record.id as string;
-    await ok(await patchInspection(req('PATCH', { inspectedOn: TODAY, meters: { electricity: 1, gas: 1, water: null }, rows: view.record.rows.map((r: { rowNo: number }) => ({ rowNo: r.rowNo, condition: '正常' })) }), inspectionCtx(caseId, id)));
-    await ok(await submitInspection(req('POST'), inspectionCtx(caseId, id)));
-    return id;
-  }
-  async function confirmMoveOut(o: { caseId: string; lessee: string }): Promise<void> {
-    const id = await submitMoveOut(o.caseId);
-    actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId: o.lessee, requestId: 't' });
-    await ok(await tenantConfirm(req('POST'), inspectionCtx(o.caseId, id)));
-    actAs(kit.orgA);
   }
 
   it('提前終止：終止日當天仍佔著，隔天起能送簽', async () => {
@@ -346,18 +352,22 @@ describe('已經佔著期間的案件只改狀態、資料庫擋下', () => {
     await kit.asOwner((db) => db.query('ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_no_overlap'));
   }
 
-  it('既有的重疊：簽完、發起退租、取消到期退租、點交後的狀態改變都不擋', async () => {
+  it('既有的重疊：簽完、發起退租、取消到期退租、點交完成進結算都不擋', async () => {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
     const sending = await readyLease(propertyId, term(10, 300));
     await sendOk(sending.id);
+    let legacy = { caseId: '', lessee: '' };
     await legacyOverlap(async () => {
-      await activeLease(propertyId, term(-30, 300));
+      legacy = await activeLease(propertyId, term(-30, 300));
     });
     await ok(await mockAdvance(req('POST', { contract_id: sending.id, event: 'completed' })));
     expect(await caseStateOf(sending.case_id)).toBe('active');
     await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(sending.case_id)));
     await ok(await cancelMoveOut(req('POST'), ctx(sending.case_id)));
     expect(await caseStateOf(sending.case_id)).toBe('active');
+    await ok(await startMoveOut(req('POST', { endReason: 'expiry' }), ctx(legacy.caseId)));
+    await confirmMoveOut(legacy);
+    expect(await caseStateOf(legacy.caseId)).toBe('settling');
   });
 
   it('檢查通過之後才被佔走：資料庫擋下時回 409 與檢查相同的說明，合約與案件仍是草稿', async () => {

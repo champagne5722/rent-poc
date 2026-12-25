@@ -7,7 +7,7 @@
 -- 這個檔做的事：
 --   1. 鏡像 registry.case_terms 多兩欄：終止日與退租點交完成日。由觸發器維護，應用程式不寫。
 --   2. 期間的終點：租期迄日、終止日、退租點交完成日中最早的一天（含當天）。委託管理與委託租賃沒有後兩個日期，終點不變。
---   3. 比對規則收成一份（registry.case_term_overlaps），守衛、送簽前檢查與既有重疊的清單共用：
+--   3. 比對規則收成一份（registry.find_overlapping_terms），守衛、送簽前檢查與既有重疊的清單共用：
 --        same_kind     委託管理、包租、委託租賃：同一個單位、同一種（0311，不變）。
 --        lease_master  租賃與包租：同一個單位（0326，不變）。
 --        same_unit     租賃對租賃、轉租對轉租：同一個單位（新）。同一個物件的整戶算同一個單位：
@@ -28,6 +28,23 @@ ALTER TABLE registry.case_terms
   ADD COLUMN terminated_on  date,
   -- 退租點交完成日（台北日期）：承租人都確認，或視為完成
   ADD COLUMN handed_back_on date;
+
+-- 佔著期間的狀態與最後一天，各只寫在這裡。
+CREATE FUNCTION registry.occupies_term(p_state text) RETURNS boolean
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT p_state IN ('signing', 'active', 'move_out', 'settling')
+$$;
+REVOKE ALL ON FUNCTION registry.occupies_term(text) FROM PUBLIC;
+
+CREATE FUNCTION registry.last_occupied_day(t registry.case_terms) RETURNS date
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT least(t.term_end, t.terminated_on, t.handed_back_on)
+$$;
+REVOKE ALL ON FUNCTION registry.last_occupied_day(registry.case_terms) FROM PUBLIC;
 
 -- 佔著期間的日期範圍，頭尾都含。沒有起日、或終點早於起日時是空的範圍，不佔任何一天，也不會出現日期範圍的錯誤。
 -- 沒有終點代表一直佔著。
@@ -121,7 +138,7 @@ $$;
 --
 -- 這一種案件在這個單位上佔 p_start 到 p_end 時，和哪些佔著期間的案件重疊。最早的重疊在前。
 -- 誰能呼叫：只有這個檔的函式。app_rw 沒有執行權限：回傳含別的組織的案件編號。
-CREATE FUNCTION registry.case_term_overlaps(p_case_id text, p_case_kind text, p_unit_id text, p_start date, p_end date)
+CREATE FUNCTION registry.find_overlapping_terms(p_case_id text, p_case_kind text, p_unit_id text, p_start date, p_end date)
 RETURNS TABLE (other_case_id text, rule text, other_unit_id text, overlap_start date, overlap_end date)
 LANGUAGE sql STABLE
 SECURITY DEFINER
@@ -132,7 +149,7 @@ AS $$
     JOIN registry.rental_units mu ON mu.id = p_unit_id
     JOIN registry.rental_units ou ON ou.id = o.rental_unit_id
     CROSS JOIN LATERAL (
-      SELECT registry.occupied_range(o.term_start, least(o.term_end, o.terminated_on, o.handed_back_on)) * registry.occupied_range(p_start, p_end) AS r
+      SELECT registry.occupied_range(o.term_start, registry.last_occupied_day(o)) * registry.occupied_range(p_start, p_end) AS r
     ) x
     CROSS JOIN LATERAL (
       SELECT CASE
@@ -146,12 +163,12 @@ AS $$
     ) k
    WHERE o.rental_unit_id IN (SELECT registry.same_property_units(p_unit_id))
      AND o.case_id <> p_case_id
-     AND o.state IN ('signing', 'active', 'move_out', 'settling')
+     AND registry.occupies_term(o.state)
      AND k.rule IS NOT NULL
      AND NOT isempty(x.r)
    ORDER BY lower(x.r), o.case_id
 $$;
-REVOKE ALL ON FUNCTION registry.case_term_overlaps(text, text, text, date, date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION registry.find_overlapping_terms(text, text, text, date, date) FROM PUBLIC;
 
 -- 給應用程式組說明的內容（src/lib/case-term-overlap.ts 的 CaseTermOverlap）。守衛的 DETAIL 與送簽前檢查回同一種，所以說明是同一句。
 -- 只有案件種類、規則、整戶或分租單位、分租單位的房號與重疊的期間。不含案件編號、組織與當事人。
@@ -188,12 +205,12 @@ SET search_path = pg_catalog, registry, pg_temp
 AS $$
 DECLARE
   v_from    date := NEW.term_start;
-  v_end     date := least(NEW.term_end, NEW.terminated_on, NEW.handed_back_on);
+  v_end     date := registry.last_occupied_day(NEW);
   v_old_end date;
   v_noun    text := CASE NEW.case_kind WHEN 'sublease' THEN '轉租' ELSE '租約' END;
   v_hit     record;
 BEGIN
-  IF NEW.state NOT IN ('signing', 'active', 'move_out', 'settling') OR NEW.term_start IS NULL THEN
+  IF NOT registry.occupies_term(NEW.state) OR NEW.term_start IS NULL THEN
     RETURN NEW;
   END IF;
   -- 鏡像每次跟著案件更新都會補寫一次（INSERT ... ON CONFLICT DO NOTHING，0311），BEFORE INSERT 照樣觸發。
@@ -202,8 +219,8 @@ BEGIN
     RETURN NEW;
   END IF;
   -- 已經佔著期間、起日不變：終點提前或不變時不檢查，延後時只檢查延後的那一段
-  IF TG_OP = 'UPDATE' AND OLD.state IN ('signing', 'active', 'move_out', 'settling') AND NEW.term_start IS NOT DISTINCT FROM OLD.term_start THEN
-    v_old_end := least(OLD.term_end, OLD.terminated_on, OLD.handed_back_on);
+  IF TG_OP = 'UPDATE' AND registry.occupies_term(OLD.state) AND NEW.term_start IS NOT DISTINCT FROM OLD.term_start THEN
+    v_old_end := registry.last_occupied_day(OLD);
     IF v_old_end IS NULL OR v_end <= v_old_end THEN
       RETURN NEW;
     END IF;
@@ -211,7 +228,7 @@ BEGIN
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('case_terms:property:' || registry.anchor_survivor(u.anchor_id), 0))
      FROM registry.rental_units u WHERE u.id = NEW.rental_unit_id;
-  SELECT o.* INTO v_hit FROM registry.case_term_overlaps(NEW.case_id, NEW.case_kind, NEW.rental_unit_id, v_from, v_end) o LIMIT 1;
+  SELECT o.* INTO v_hit FROM registry.find_overlapping_terms(NEW.case_id, NEW.case_kind, NEW.rental_unit_id, v_from, v_end) o LIMIT 1;
   IF NOT FOUND THEN
     RETURN NEW;
   END IF;
@@ -246,7 +263,7 @@ SET search_path = registry, pg_temp
 AS $$
   SELECT registry.term_overlap_detail(mine.case_kind, o.rule, o.other_unit_id, o.overlap_start, o.overlap_end)
     FROM registry.case_terms mine
-    CROSS JOIN LATERAL registry.case_term_overlaps(mine.case_id, mine.case_kind, mine.rental_unit_id, p_term_start, p_term_end) o
+    CROSS JOIN LATERAL registry.find_overlapping_terms(mine.case_id, mine.case_kind, mine.rental_unit_id, p_term_start, p_term_end) o
    WHERE mine.case_id = p_case_id AND mine.org_id = nullif(current_setting('app.org_id', true), '')
    ORDER BY o.overlap_start, o.other_case_id
    LIMIT 1
@@ -287,8 +304,8 @@ AS $$
          END,
          o.overlap_start, o.overlap_end
     FROM registry.case_terms a
-    CROSS JOIN LATERAL registry.case_term_overlaps(a.case_id, a.case_kind, a.rental_unit_id, a.term_start, least(a.term_end, a.terminated_on, a.handed_back_on)) o
-   WHERE a.state IN ('signing', 'active', 'move_out', 'settling') AND a.case_id < o.other_case_id
+    CROSS JOIN LATERAL registry.find_overlapping_terms(a.case_id, a.case_kind, a.rental_unit_id, a.term_start, registry.last_occupied_day(a)) o
+   WHERE registry.occupies_term(a.state) AND a.case_id < o.other_case_id
    ORDER BY 4, 1, 2
 $$;
 REVOKE ALL ON FUNCTION registry.existing_term_overlaps() FROM PUBLIC;
