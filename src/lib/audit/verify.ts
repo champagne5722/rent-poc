@@ -7,6 +7,7 @@ import { isAuditAction } from './actions';
 // 介面的規則：
 // - 必須在組織脈絡內執行（org 或 operator 脈絡）。驗證的是 app.org_id 那一條鏈，RLS 讓它只讀得到自己的列。
 //   平台組織的鏈用平台組織的 ID 開 org 脈絡驗證。
+//   不得在 withCaseHandlerTx 內呼叫：那裡的 app.org_id 是案件所在的組織，鏈頭卻是接手組織的。
 // - 對存下來的位元組重算：hash = sha256(prev_hash || canonical)。不重新序列化 canonical。
 // - 同時比對各欄位與 canonical 的內容，所以只改欄位、不改 canonical 也抓得到。
 // - 每次讀整條鏈。事件量變大時要改成從上次驗證點開始（ADR-0019 Consequences）。

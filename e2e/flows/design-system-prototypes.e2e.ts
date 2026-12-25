@@ -868,7 +868,7 @@ test('屋主看包租案件：切換是原型用的；點切換到每一種組�
 // ---- 簽名框編輯器（#1536）：合約編輯頁用的同一個元件，配示範合約與示範席位 ----
 
 const SIGNATURE = '/settings/design-system/prototypes/signature-editor';
-const SIGNATURE_SITUATIONS = ['normal', 'empty', 'long', 'overlap', 'stale', 'readonly', 'preview', 'loading', 'error'] as const;
+const SIGNATURE_SITUATIONS = ['normal', 'empty', 'long', 'overlap', 'stale', 'readonly', 'preview', 'loading', 'error', 'refresh'] as const;
 type SignatureSituation = (typeof SIGNATURE_SITUATIONS)[number];
 const pdfLoading = () => page.getByRole('progressbar', { name: '載入合約 PDF' });
 const contractPage = (n: number) => page.getByRole('img', { name: `合約第 ${n} 頁`, exact: true });
@@ -1046,8 +1046,154 @@ test('簽名框編輯器：還沒選簽署方式時只有合約 PDF；載入中�
   const missing = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/sample-contract/missing'));
   await openSignature('error');
   expect((await missing).status()).toBe(404);
-  await expect(page.getByRole('alert').filter({ hasText: '合約預覽讀不到：' })).toBeVisible();
+  const failure = page.getByRole('alert').filter({ hasText: '合約預覽讀不到' });
+  await expect(failure).toBeVisible();
+  await expect(failure.getByRole('button', { name: '重新讀取', exact: true })).toBeVisible();
+  // 只有中文說明：沒有網址與英文原文
+  await expect(failure).not.toContainText(/https?:|\/api\/|[A-Za-z]{4,}/);
   await expect(contractPage(1)).toHaveCount(0);
+});
+
+test('簽名框編輯器：讀取失敗後按重新讀取，仍失敗就維持說明，讀得到就顯示合約，簽署人清單的簽名框數不變', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  let working = false;
+  let hits = 0;
+  const sample = await page.request.get('/api/settings/design-system/sample-contract');
+  const body = await sample.body();
+  await page.route('**/sample-contract/missing*', (route) => {
+    hits += 1;
+    return working ? route.fulfill({ status: 200, contentType: 'application/pdf', body }) : route.fulfill({ status: 404, body: 'Not Found' });
+  });
+  await openSignature('error');
+  const failure = page.getByRole('alert').filter({ hasText: '合約預覽讀不到' });
+  await expect(failure).toBeVisible();
+  await expect(seatRow('出租人')).toContainText('1 個簽名框');
+
+  // 仍然讀不到：說明留著，沒有跳去別處，也不重新載入整頁
+  const before = hits;
+  await failure.getByRole('button', { name: '重新讀取', exact: true }).click();
+  await expect.poll(() => hits).toBeGreaterThan(before);
+  await expect(failure).toBeVisible();
+  await expect(failure.getByRole('button', { name: '重新讀取', exact: true })).toBeVisible();
+  await expect(seatRow('出租人')).toContainText('1 個簽名框');
+
+  // 讀得到：顯示合約，還沒存的簽名框都在
+  working = true;
+  await failure.getByRole('button', { name: '重新讀取', exact: true }).click();
+  await expect(contractPage(1)).toBeVisible({ timeout: 60_000 });
+  await expect(failure).toHaveCount(0);
+  await expect(signatureBox('出租人')).toBeVisible();
+  await expect(seatRow('出租人')).toContainText('1 個簽名框');
+  // 按鈕不見了，焦點移到結果文字，不是回到頁首
+  await expect(page.getByText('合約已重新讀取', { exact: true })).toBeFocused();
+  expectNoWrites();
+});
+
+test('簽名框編輯器：讀取失敗時焦點在重新讀取上才移焦點；焦點已在別處就不搶', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sample = await page.request.get('/api/settings/design-system/sample-contract');
+  const body = await sample.body();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let held = false;
+  let working = false;
+  await page.route('**/sample-contract/missing*', async (route) => {
+    if (!working) return route.fulfill({ status: 404, body: 'Not Found' });
+    held = true;
+    await gate;
+    return route.fulfill({ status: 200, contentType: 'application/pdf', body });
+  });
+  await openSignature('error');
+  const failure = page.getByRole('alert').filter({ hasText: '合約預覽讀不到' });
+  working = true;
+  await failure.getByRole('button', { name: '重新讀取', exact: true }).click();
+  await expect.poll(() => held).toBe(true);
+  // 讀取中：說明與按鈕還在，按鈕仍有焦點；使用者把焦點移去別處
+  await expect(failure.getByRole('button', { name: '重新讀取中…', exact: true })).toBeFocused();
+  const elsewhere = page.getByRole('radio', { name: '沒有簽名框', exact: true });
+  await elsewhere.focus();
+  release();
+  await expect(contractPage(1)).toBeVisible({ timeout: 60_000 });
+  // 焦點沒被搶；結果文字照寫（同一個來源讀成功了），只是不移焦點
+  await expect(elsewhere).toBeFocused();
+  await expect(page.getByText('合約已重新讀取', { exact: true })).toBeVisible();
+  expectNoWrites();
+});
+
+test('簽名框編輯器：預覽沒有更新時留著舊合約；重新讀取成功後焦點到結果文字，之後換來源讀完不搶輸入中的焦點', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sample = await page.request.get('/api/settings/design-system/sample-contract');
+  const body = await sample.body();
+  let working = false;
+  let hits = 0;
+  await page.route('**/sample-contract/missing*', (route) => {
+    hits += 1;
+    return working ? route.fulfill({ status: 200, contentType: 'application/pdf', body }) : route.fulfill({ status: 404, body: 'Not Found' });
+  });
+  await openSignature('refresh');
+  const changeSource = page.getByRole('button', { name: '換一份合約', exact: true });
+  const reload = page.getByRole('button', { name: '重新讀取', exact: true });
+
+  // 換成讀不到的合約：舊的預覽留著，說明沒有更新，可以重新讀取
+  await changeSource.click();
+  await expect(page.getByText('預覽沒有更新，畫面上是上一次讀到的合約。', { exact: true })).toBeVisible();
+  await expect(contractPage(1)).toBeVisible();
+  await expect(reload).toBeVisible();
+
+  // 重新讀取成功：按鈕消失，焦點落在結果文字
+  working = true;
+  await reload.click();
+  await expect(page.getByText('合約已重新讀取', { exact: true })).toBeFocused();
+  await expect(reload).toHaveCount(0);
+
+  // 之後換來源（像合約頁存檔後換網址）：焦點在別處就不動，結果文字也不留著
+  const typing = page.getByRole('radio', { name: '沒有簽名框', exact: true });
+  await typing.focus();
+  const before = hits;
+  await changeSource.evaluate((button) => (button as HTMLButtonElement).click());
+  await expect.poll(() => hits).toBeGreaterThan(before);
+  await expect(page.getByText('預覽更新中…')).toHaveCount(0);
+  await expect(typing).toBeFocused();
+  await expect(page.getByText('合約已重新讀取')).toHaveCount(0);
+  expectNoWrites();
+});
+
+test('簽名框編輯器：「已刪除…」在新增簽名框之後清掉', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSignature();
+  await page.getByRole('button', { name: '刪除出租人簽名框', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('已刪除出租人簽名框', { exact: true })).toBeFocused();
+  await page.getByRole('button', { name: '新增承租人簽名框（第 1 頁）' }).click();
+  await expect(signatureBox('承租人')).toBeVisible();
+  await expect(page.getByText('已刪除出租人簽名框')).toHaveCount(0);
+  expectNoWrites();
+});
+
+test('簽名框編輯器：簽署人清單的每一列之間有 1px 分隔線，顏色和上下緣相同', async () => {
+  await openSignature();
+  const lines = await page.evaluate(() => {
+    const list = document.querySelector('ul[aria-label="每位簽署人的簽名框"]')!;
+    const rows = Array.from(list.children).map((row) => getComputedStyle(row));
+    const own = getComputedStyle(list);
+    return { top: own.borderTopWidth, bottom: own.borderBottomWidth, edge: own.borderTopColor, first: rows[0].borderTopWidth, second: rows[1].borderTopWidth, secondColor: rows[1].borderTopColor };
+  });
+  expect(lines).toEqual({ top: '1px', bottom: '1px', edge: lines.edge, first: '0px', second: '1px', secondColor: lines.edge });
+});
+
+test('簽名框編輯器：用鍵盤刪除合約頁面上的簽名框，焦點留在同一頁並讀出結果', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSignature();
+  const remove = page.getByRole('button', { name: '刪除出租人簽名框', exact: true });
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  const result = page.getByText('已刪除出租人簽名框', { exact: true });
+  await expect(result).toBeFocused();
+  await expect(signatureBox('出租人')).toHaveCount(0);
+  // 結果文字和被刪的框在同一頁：同一個頁面區塊裡也有那一頁的合約圖
+  await expect(page.locator('div:has(> p:focus)').locator('img[alt="合約第 1 頁"]')).toHaveCount(1);
+  await expect(seatRow('出租人')).toContainText('還沒有簽名框');
+  expectNoWrites();
 });
 
 for (const state of SIGNATURE_SITUATIONS) {

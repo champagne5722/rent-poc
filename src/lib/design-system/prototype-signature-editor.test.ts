@@ -34,6 +34,7 @@ describe('狀況', () => {
       ['只看預覽', `${SIGNATURE_EDITOR_HREF}?state=preview`],
       ['載入中', `${SIGNATURE_EDITOR_HREF}?state=loading`],
       ['讀取失敗', `${SIGNATURE_EDITOR_HREF}?state=error`],
+      ['預覽沒有更新', `${SIGNATURE_EDITOR_HREF}?state=refresh`],
     ]);
     expect(demoOf('不認得')).toEqual(demoOf('normal'));
   });
@@ -69,6 +70,11 @@ describe('狀況', () => {
     expect(demoOf('readonly').fields.length).toBeGreaterThan(0);
     expect(demoOf('preview')).toMatchObject({ readOnly: false, method: null });
     expect(demoOf('error').source).not.toBe(SAMPLE_CONTRACT_HREF);
+  });
+
+  it('預覽沒有更新：先讀得到示範合約，可以換成讀不到的網址；只有這個狀況有「換一份合約」', () => {
+    expect(demoOf('refresh')).toMatchObject({ source: SAMPLE_CONTRACT_HREF, otherSource: `${SAMPLE_CONTRACT_HREF}/missing` });
+    expect(demoOf('normal').otherSource).toBeUndefined();
   });
 });
 
