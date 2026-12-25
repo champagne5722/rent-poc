@@ -49,7 +49,7 @@ const ULID = /^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/i;
 const browser = await chromium.launch();
 const results = [];
 const sessions = {}; // 登入成功的帳號 -> { context, page }
-const landings = {}; // 登入成功的帳號 -> 登入後停留的頁（只有路徑，#1547）
+const landings = {}; // 登入成功的帳號 -> 登入後停留的頁 { path, settled }（只有路徑，#1547）
 // signLink：簽署連結只在記憶體，給「讀得到任務編號」那一項解析，不印出
 // leaseCase：「簽完到合約生效」那一項剛生效的案件編號，給後面的生命週期項目走入住點交到結案（#1045）
 const state = { caseLinks: [], propertyLinks: [], signLink: null, leaseCase: null };
@@ -307,7 +307,7 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
   state.leaseCase = outcome.caseId ?? null;
   return outcome;
 }, [LINK_CHECK, FIRST_LAYER]);
-// 驗收專用屋主組織的帳號在上一項裡登入；沒登入成功時這一項判失敗，訊息寫出沒有登入成功
+// 驗收專用屋主組織的帳號在上一項裡登入；上一項沒有執行或登入失敗時，這一項判失敗，訊息寫「這次沒有登入成功，沒有驗到落點」
 await landingCheck('acceptance');
 
 // #1045：租期中與結束的每一步經畫面走一遍。案件是上一項剛生效的驗收案件（租賃自管，驗收專用組織），每次驗收用一份新的，所以重跑不衝突，

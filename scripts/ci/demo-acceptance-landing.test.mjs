@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { ACCOUNT_KINDS, ACCOUNT_LABELS, HOME_UI, expectedLanding, homeContentFlow, landingCheckName, landingOutcome, landingProblem, loadLandingPaths, parseLandingPaths, settledPath } from './demo-acceptance-landing.mjs';
 import { renderSummary, runCheck } from './demo-acceptance-core.mjs';
 
+const at = (path) => ({ path, settled: true });
 const PATHS = { caseList: '/cases', simpleHome: '/home' };
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
@@ -46,25 +47,32 @@ test('landingCheckName：每個帳號一列「登入後的落點」，名稱不�
 });
 
 test('landingProblem：符合回空字串；不符的訊息寫出預期與實際的頁', () => {
-  assert.equal(landingProblem('/cases', '/cases'), '');
-  assert.equal(landingProblem('/cases', '/home'), '落點不符：預期 /cases，實際 /home');
-  assert.match(landingProblem('/home', undefined), /預期 \/home，實際 （沒有登入成功）/);
+  assert.equal(landingProblem('/cases', at('/cases')), '');
+  assert.equal(landingProblem('/cases', at('/home')), '落點不符：預期 /cases，實際 /home');
+});
+
+test('landingProblem：這次沒有登入成功時，不寫成落點不符', () => {
+  assert.equal(landingProblem('/home', undefined), '這次沒有登入成功，沒有驗到落點（預期 /home）');
+});
+
+test('landingProblem：路徑一直沒停下來時判失敗，最後剛好讀到預期的頁也一樣', () => {
+  assert.equal(landingProblem('/cases', { path: '/cases', settled: false }), '登入後頁面一直在轉址：預期 /cases，最後讀到 /cases');
 });
 
 test('landingOutcome：符合時說明寫出實際到的頁', () => {
-  assert.deepEqual(landingOutcome('admin', '/cases', PATHS), { detail: '停留在 /cases' });
-  assert.deepEqual(landingOutcome('operator', '/home', PATHS), { detail: '停留在 /home' });
+  assert.deepEqual(landingOutcome('admin', at('/cases'), PATHS), { detail: '停留在 /cases' });
+  assert.deepEqual(landingOutcome('operator', at('/home'), PATHS), { detail: '停留在 /home' });
 });
 
 test('landingOutcome 反例：業者落在簡單落點頁、營運者落在案件列表、沒登入成功，都丟出預期與實際', () => {
-  assert.throws(() => landingOutcome('haoju', '/home', PATHS), /預期 \/cases，實際 \/home/);
-  assert.throws(() => landingOutcome('operator', '/cases', PATHS), /預期 \/home，實際 \/cases/);
+  assert.throws(() => landingOutcome('haoju', at('/home'), PATHS), /預期 \/cases，實際 \/home/);
+  assert.throws(() => landingOutcome('operator', at('/cases'), PATHS), /預期 \/home，實際 \/cases/);
   assert.throws(() => landingOutcome('mandateOwner', undefined, PATHS), /預期 \/cases/);
 });
 
 test('落點項目經 runCheck：不符判失敗、訊息帶預期與實際；其他項目照常執行', async () => {
   const results = [];
-  await runCheck(results, landingCheckName('lin'), () => landingOutcome('lin', '/home', PATHS));
+  await runCheck(results, landingCheckName('lin'), () => landingOutcome('lin', at('/home'), PATHS));
   await runCheck(results, '後面的項目', () => undefined);
   assert.equal(results[0].ok, false);
   assert.equal(results[0].detail, '落點不符：預期 /cases，實際 /home');
@@ -72,26 +80,18 @@ test('落點項目經 runCheck：不符判失敗、訊息帶預期與實際；�
   assert.match(renderSummary(results, 'https://x.example'), /\| lin 登入後的落點 \| 失敗 \| .* \| 落點不符：預期 \/cases，實際 \/home \|/);
 });
 
-test('落點那一列只有路徑，不含查詢字串與驗證碼', () => {
-  const results = [];
-  const code = '123456';
-  return runCheck(results, landingCheckName('admin'), () => landingOutcome('admin', `/cases`, PATHS), { secrets: [code] }).then(() => {
-    assert.doesNotMatch(JSON.stringify(results), /\?|123456/);
-  });
-});
-
 test('settledPath：轉址途中的路徑不算，連續兩次相同才回傳', async () => {
   const seq = ['/auth/done', '/', '/cases', '/cases'];
   let i = 0;
   const slept = [];
-  assert.equal(await settledPath(async () => seq[Math.min(i++, seq.length - 1)], async (ms) => slept.push(ms), { interval: 10 }), '/cases');
+  assert.deepEqual(await settledPath(async () => seq[Math.min(i++, seq.length - 1)], async (ms) => slept.push(ms), { interval: 10 }), at('/cases'));
   assert.equal(i, 4);
   assert.deepEqual(slept, [10, 10, 10]);
 });
 
-test('settledPath：一直不停下來時，最多讀 tries 次，回最後讀到的路徑', async () => {
+test('settledPath：一直不停下來時，最多讀 tries 次，回最後讀到的路徑並標成沒停下', async () => {
   let n = 0;
-  assert.equal(await settledPath(async () => `/p${n++}`, async () => {}, { tries: 4 }), '/p3');
+  assert.deepEqual(await settledPath(async () => `/p${n++}`, async () => {}, { tries: 4 }), { path: '/p3', settled: false });
   assert.equal(n, 4);
 });
 
@@ -131,12 +131,13 @@ test('畫面用字對得上 SimpleHome 與 LogoutAction 的原始檔', () => {
   assert.ok(read('src/components/auth/LogoutAction.tsx').includes(`label = '${HOME_UI.logout}'`));
 });
 
-test('驗收主程式：每個帳號一列落點、落點失敗不擋其他項目、不印驗證碼', () => {
+test('驗收主程式：每個帳號一列落點、落點失敗不擋其他項目、只記路徑', () => {
   const main = read('scripts/ci/demo-acceptance.mjs');
   // 前三個帳號在登入的迴圈裡一起接 landingCheck(key, ...)，其餘各自一行
   assert.ok(main.includes("[['admin', 'a.admin'], ['haoju', 'haoju.admin'], ['lin', 'lin']]") && main.includes('await landingCheck(key, [`${label} 登入`]);'));
   for (const key of ['acceptance', 'operator', 'mandateHost', 'mandateOwner']) assert.ok(main.includes(`landingCheck('${key}'`), `${key} 沒有落點項目`);
-  assert.ok(main.includes('settledPath('), '登入後要等轉址停下來再記路徑');
+  // 只取 pathname：查詢字串可能帶憑證，不得進摘要
+  assert.ok(main.includes('settledPath(async () => new URL(page.url()).pathname, sleep)'), '登入後要等轉址停下來再記，而且只記路徑');
   assert.ok(main.includes('loadLandingPaths()'), '預期的落點從規則層讀');
   // 其他項目的前置條件不得是落點項目：主程式只靠 landingCheckName 組名稱，沒有別處寫這個名稱
   assert.doesNotMatch(main, /登入後的落點/);

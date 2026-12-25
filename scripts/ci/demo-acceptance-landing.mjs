@@ -10,7 +10,7 @@ const RULES = new URL('../../src/lib/orgs/onboarding-rules.ts', import.meta.url)
 /** 驗收帳號的身分種類（與 IdentityOption.kind 相同）：業者、屋主組織、平台營運者。 */
 export const ACCOUNT_KINDS = {
   admin: 'practice',
-  haoju: 'practice',
+  haoju: 'owner',
   lin: 'owner',
   acceptance: 'owner',
   operator: 'operator',
@@ -29,7 +29,7 @@ export const ACCOUNT_LABELS = {
   mandateOwner: '驗收專用委託人（屋主）',
 };
 
-/** 簡單落點頁的畫面用字，onboarding 對照測試（demo-acceptance-landing.test.mjs）比對 SimpleHome.tsx 與 LogoutAction.tsx。 */
+/** 簡單落點頁的畫面用字，測試（demo-acceptance-landing.test.mjs）對照 SimpleHome.tsx 與 LogoutAction.tsx。 */
 export const HOME_UI = { identityHeading: '目前的登入身分', noIdentity: '還沒有選定身分', logout: '登出' };
 
 export const landingCheckName = (key) => `${ACCOUNT_LABELS[key]} 登入後的落點`;
@@ -57,30 +57,31 @@ export function expectedLanding(kind, paths) {
 
 /**
  * 登入離開登入頁的當下可能還在轉址：讀目前的路徑，等到連續兩次相同才當成停留的頁（最多 tries 次）。
- * readPath 回目前頁的路徑（只取 pathname）。
+ * readPath 回目前頁的路徑（只取 pathname）。讀滿次數仍沒停下時 settled 是 false，由落點項目判失敗，不在登入時丟例外（不影響其他項目）。
  */
 export async function settledPath(readPath, sleep, { tries = 10, interval = 500 } = {}) {
   let last = await readPath();
   for (let i = 1; i < tries; i++) {
     await sleep(interval);
     const next = await readPath();
-    if (next === last) return next;
+    if (next === last) return { path: next, settled: true };
     last = next;
   }
-  return last;
+  return { path: last, settled: false };
 }
 
-/** 落點不符的訊息；符合時回空字串。 */
-export function landingProblem(expected, actual) {
-  return actual === expected ? '' : `落點不符：預期 ${expected}，實際 ${actual ?? '（沒有登入成功）'}`;
+/** 落點的問題；沒有問題時回空字串。landing 是登入時記下的 { path, settled }，這次沒有登入成功時是 undefined。 */
+export function landingProblem(expected, landing) {
+  if (!landing) return `這次沒有登入成功，沒有驗到落點（預期 ${expected}）`;
+  if (!landing.settled) return `登入後頁面一直在轉址：預期 ${expected}，最後讀到 ${landing.path}`;
+  return landing.path === expected ? '' : `落點不符：預期 ${expected}，實際 ${landing.path}`;
 }
 
-/** 一個帳號的落點項目。actual 是登入時記下的路徑；沒登入成功（undefined）判失敗。 */
-export function landingOutcome(key, actual, paths) {
-  const expected = expectedLanding(ACCOUNT_KINDS[key], paths);
-  const problem = landingProblem(expected, actual);
+/** 一個帳號的落點項目。有問題時丟例外，runCheck 判失敗。 */
+export function landingOutcome(key, landing, paths) {
+  const problem = landingProblem(expectedLanding(ACCOUNT_KINDS[key], paths), landing);
   if (problem) throw new Error(problem);
-  return { detail: `停留在 ${actual}` };
+  return { detail: `停留在 ${landing.path}` };
 }
 
 /** 平台營運者的簡單落點頁：頁面上有目前身分與登出。page 只要有 getByText 與 getByRole。 */
@@ -89,5 +90,4 @@ export async function homeContentFlow(page, { timeout = 15_000 } = {}) {
   const identity = (await page.getByText(HOME_UI.identityHeading).locator('xpath=following-sibling::p[1]').textContent({ timeout }))?.trim() ?? '';
   if (!identity || identity === HOME_UI.noIdentity) throw new Error('簡單落點頁沒有顯示目前的登入身分');
   await page.getByRole('button', { name: HOME_UI.logout }).waitFor({ timeout });
-  return identity;
 }
