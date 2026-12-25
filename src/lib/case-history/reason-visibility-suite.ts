@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newUlid } from '@/lib/pg/ulid';
 import type { MovableEnv } from '@/lib/movables/movable-test-env';
 import type { OrgTx, Tx } from '@/lib/pg/with-tx';
-import { listUnitCaseHistory } from './index';
+import { listOwnCaseHistoryOfCase, listUnitCaseHistory } from './index';
 
 // 讀取函式 registry.rental_unit_history_for（migration 0513）的判斷：誰讀得到哪幾筆，原因文字給誰。PGlite 與真實 PostgreSQL 共用這一份。
 // - #1470、ADR-0112 決議 8：屋主不是轉租契約的當事人，業者在轉租案件填的原因文字不給屋主。
@@ -94,6 +94,31 @@ export function describeCaseHistoryReasonVisibility(label: string, open: () => P
       expect(await env.as(env.practice, holdsUnit(unit.unitId)), '申請結束，業者看不到這個租賃單位').toBe(false);
       expect(await env.as(env.practice, (tx) => listUnitCaseHistory(tx, unit.unitId))).toMatchObject([{ own: true, endReasonText: '自己填的' }]);
       expect(await env.as(env.stranger, (tx) => listUnitCaseHistory(tx, unit.unitId))).toMatchObject([{ own: true, endReasonText: '別家填的' }]);
+    });
+
+    it('從自己主辦的案件讀履歷：申請結束前後都只有自己主辦的，帶租賃單位；別的組織拿同一個案件編號讀是空的', async () => {
+      const unit = await env.ownerUnit();
+      const requestId = await env.kit.seedRequest('accepted', [unit.unitId], { kind: 'master_lease' });
+      const caseId = await env.kit.seedCase(requestId, unit.unitId, { caseKind: 'master_lease' });
+      await seedHistory(unit.unitId, 'master_lease', '自己填的');
+      await seedHistory(unit.unitId, 'master_lease', '別家填的', env.stranger.orgId);
+      const read = (tx: OrgTx) => listOwnCaseHistoryOfCase(tx, caseId);
+      const own = [{ own: true, caseKind: 'master_lease', endReasonText: '自己填的', rentalUnitId: unit.unitId }];
+      expect(await env.as(env.practice, read)).toMatchObject(own);
+      await env.kit.endRequest(requestId);
+      expect(await env.as(env.practice, holdsUnit(unit.unitId)), '申請結束，業者看不到這個租賃單位').toBe(false);
+      expect(await env.as(env.practice, read)).toMatchObject(own);
+      expect(await env.as(env.stranger, read), '別家業者').toEqual([]);
+      expect(await env.as(env.owner, read), '屋主：這個入口只給主辦組織').toEqual([]);
+    });
+
+    it('屋主從自己主辦的案件讀：同一個租賃單位別人主辦的案件不在內（從物件的履歷才讀得到）', async () => {
+      const unit = await env.ownerUnit();
+      const caseId = await env.kit.seedCase(null, unit.unitId, { caseKind: 'sublease', orgId: env.owner.orgId });
+      await seedHistory(unit.unitId, 'lease', '屋主自己填的', env.owner.orgId);
+      await seedHistory(unit.unitId, 'master_lease', '業者填的');
+      expect(await env.as(env.owner, (tx) => listOwnCaseHistoryOfCase(tx, caseId))).toMatchObject([{ own: true, caseKind: 'lease', endReasonText: '屋主自己填的' }]);
+      expect(await env.as(env.owner, (tx) => listUnitCaseHistory(tx, unit.unitId))).toHaveLength(2);
     });
 
     it('營運者脈絡與沒有組織脈絡都是零列', async () => {

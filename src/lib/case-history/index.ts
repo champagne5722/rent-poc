@@ -34,22 +34,44 @@ type Row = {
   end_reason_text: string | null;
 };
 
+const ENTRY_COLUMNS = `h.case_id, h.own, h.case_kind, to_char(h.period_start, 'YYYY-MM-DD') AS period_start, to_char(h.period_end, 'YYYY-MM-DD') AS period_end,
+            to_char(h.ended_on, 'YYYY-MM-DD') AS ended_on, h.end_reason, h.end_reason_text`;
+
+const toEntry = (r: Row): CaseHistoryEntry => ({
+  caseId: r.case_id,
+  own: r.own,
+  caseKind: r.case_kind,
+  periodStart: r.period_start,
+  periodEnd: r.period_end,
+  endedOn: r.ended_on,
+  endReason: r.end_reason,
+  endReasonText: r.end_reason_text,
+});
+
 /** 租賃單位的履歷，新的在前。 */
 export async function listUnitCaseHistory(tx: OrgTx, rentalUnitId: string): Promise<CaseHistoryEntry[]> {
-  const { rows } = await tx.query<Row>(
-    `SELECT case_id, own, case_kind, to_char(period_start, 'YYYY-MM-DD') AS period_start, to_char(period_end, 'YYYY-MM-DD') AS period_end,
-            to_char(ended_on, 'YYYY-MM-DD') AS ended_on, end_reason, end_reason_text
-       FROM registry.rental_unit_history_for($1)`,
-    [rentalUnitId],
+  const { rows } = await tx.query<Row>(`SELECT ${ENTRY_COLUMNS} FROM registry.rental_unit_history_for($1) h`, [rentalUnitId]);
+  return rows.map(toEntry);
+}
+
+/** 自己主辦的一筆履歷，多了租賃單位：一件案件得有多個租賃單位。 */
+export interface OwnCaseHistoryEntry extends CaseHistoryEntry {
+  rentalUnitId: string;
+}
+
+/**
+ * 一件案件的租賃單位的履歷，只有目前組織主辦的那幾筆，新的在前（#1576）。
+ * 從案件的標的（org.case_targets）找租賃單位，不經過物件，所以申請失效、讀不到房子之後照舊讀得到。
+ * 案件不是目前組織主辦時是空陣列。屋主組織主辦的租賃案件也只回自己的，別人主辦的從物件的履歷讀。
+ */
+export async function listOwnCaseHistoryOfCase(tx: OrgTx, caseId: string): Promise<OwnCaseHistoryEntry[]> {
+  const { rows } = await tx.query<Row & { rental_unit_id: string }>(
+    `SELECT t.rental_unit_id, ${ENTRY_COLUMNS}
+       FROM org.case_targets t
+      CROSS JOIN LATERAL registry.rental_unit_history_for(t.rental_unit_id) h
+      WHERE t.org_id = current_setting('app.org_id', true) AND t.case_id = $1 AND t.rental_unit_id IS NOT NULL AND h.own
+      ORDER BY h.ended_on DESC, h.case_id DESC, t.rental_unit_id`,
+    [caseId],
   );
-  return rows.map((r) => ({
-    caseId: r.case_id,
-    own: r.own,
-    caseKind: r.case_kind,
-    periodStart: r.period_start,
-    periodEnd: r.period_end,
-    endedOn: r.ended_on,
-    endReason: r.end_reason,
-    endReasonText: r.end_reason_text,
-  }));
+  return rows.map((r) => ({ ...toEntry(r), rentalUnitId: r.rental_unit_id }));
 }
