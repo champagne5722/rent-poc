@@ -5,6 +5,7 @@ import { PROXY_CHECK_FAILED_NEXT_STEP, PROXY_STAGE_LABEL } from '@/lib/proxy-req
 import {
   PROXY_NEW_HREF,
   proxyActions,
+  proxyContactListHref,
   proxyDetailHref,
   proxyDisplay,
   proxyLinkIsOpen,
@@ -146,5 +147,21 @@ describe('請屋主補填三項（MIL-265）', () => {
       expect(proxyActions(view({ owner_contact })).contact).toBe(false);
     }
     expect(proxyActions(view()).contact).toBe(false);
+  });
+});
+
+describe('申請列表的「補填」連結（MIL-265）', () => {
+  it('已送出的委託管理代辦申請：連到進度頁', () => {
+    expect(proxyContactListHref(view({ stage: 'submitted', status: 'pending_practice' }))).toBe(`/requests/proxy/${ID}`);
+    expect(proxyContactListHref(view({ stage: 'submitted', status: 'accepted' }))).toBe(`/requests/proxy/${ID}`);
+  });
+
+  it('只看階段與種類，不看申請有沒有失效', () => {
+    expect(proxyContactListHref(view({ stage: 'submitted', status: 'expired' }))).toBe(`/requests/proxy/${ID}`);
+  });
+
+  it('還沒送出，或不是委託管理：沒有連結', () => {
+    for (const stage of ['awaiting_owner', 'checking', 'check_failed'] as const) expect(proxyContactListHref(view({ stage })), stage).toBeNull();
+    expect(proxyContactListHref(view({ kind: 'master_lease', stage: 'submitted', status: 'pending_practice' }))).toBeNull();
   });
 });
