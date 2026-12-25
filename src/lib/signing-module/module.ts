@@ -64,6 +64,8 @@ import {
   findSignTask,
   findSignTaskByRef,
   findSignTaskRoute,
+  insertSignTaskReclaim,
+  signTaskReclaimExists,
   listStalledTasks,
   findSignTasks,
   insertSignTask,
@@ -501,7 +503,7 @@ export function createSigningModule({
       // 服務商限制寄信頻率，或回報寄信失敗（mail_failed）時不自動重試：重試只會再撞限制或再失敗，
       // 還會在使用者不知情時多寄一封。使用者看到說明後自己決定再按重寄（#1104）
       const retry = !(row.action === 'resend_sign_task' && (isRateLimited(error) || isMailFailed(error)));
-      const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error, undefined, retry));
+      const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error, retry));
       return { kind: 'failed', error, status };
     }
 
@@ -969,10 +971,17 @@ export function createSigningModule({
       if (!row) return null;
       const route = await findSignTaskRoute(tx, row.provider, row.taskRef);
       if (route) return { kind: 'routed' as const, row, orgId: route.orgId };
+      // 平台沒有記下、已經撤回的任務（#1589）：服務商送來的撤回事件沒有簽署任務要更新，重試也不會有（#1639）
+      if (row.event.type === 'voided' && (await signTaskReclaimExists(tx, row.provider, row.taskRef))) {
+        const reason = '平台撤回的服務商任務，沒有簽署任務要更新';
+        await finishInbox(tx, row.id, { status: 'ignored', note: reason });
+        return { kind: 'reclaimed' as const, reason };
+      }
       const reason = '找不到路由列，建立簽署任務的交易可能還沒提交';
       return { kind: 'deferred' as const, row, reason, status: await failInbox(tx, row, reason) };
     });
     if (!claim) return { kind: 'not_claimed' };
+    if (claim.kind === 'reclaimed') return { kind: 'ignored', reason: claim.reason };
     if (claim.kind === 'deferred') {
       console.info(`[signing] 簽署事件 ${claim.row.event.type} 暫存：對不到簽署任務 ${claim.row.taskRef}（${claim.status}）`);
       return { kind: 'deferred', reason: claim.reason, status: claim.status };
@@ -1068,7 +1077,10 @@ export function createSigningModule({
         const owned = await signTaskRouteExists(tx, taskProvider.id, taskRef);
         const note = owned ? '服務商任務編號已記在別的簽署標的，沒有撤回，需要人工處理' : '服務商任務還沒確認撤回，需要人工處理';
         await recordUnrecordedTask(tx, outboxId, { providerTaskRef: taskRef, note: `${reason}。${note}`, reclaimed: false });
-        return owned ? 'owned_by_other' : 'unrecorded';
+        if (owned) return 'owned_by_other';
+        // 撤回之前就記下：服務商的撤回事件可能比撤回的回應先到
+        await insertSignTaskReclaim(tx, taskProvider.id, taskRef);
+        return 'unrecorded';
       });
     } catch (e) {
       console.error(`[signing] 無法確認服務商任務（${taskRef}）有沒有記下來，沒有撤回，轉人工處理清單：${errorMessage(e)}`);
@@ -1092,7 +1104,7 @@ export function createSigningModule({
       const { note, reclaimed } = outcome;
       await db.inOrg(ctx, (tx) => recordUnrecordedTask(tx, outboxId, { providerTaskRef: taskRef, note: `${reason}。${note}`, reclaimed }));
     } catch (e) {
-      console.error(`[signing] 記錄服務商任務（${taskRef}）的撤回結果時出錯：${errorMessage(e)}`);
+      console.error(`[signing] ${outcome.note}（${taskRef}），但寫下這個結果時出錯，轉人工處理清單：${errorMessage(e)}`);
     }
     return false;
   }

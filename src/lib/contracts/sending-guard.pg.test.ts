@@ -15,11 +15,8 @@ import { createSigningModule } from '@/lib/signing-module/module';
 import type { SignableDocument, Signer, SigningProvider } from '@/lib/signing-module/provider';
 import type { SigningDb } from '@/lib/signing-module/db';
 import { CONTRACT_SENDING_SQLSTATE } from '../contract-sending';
-import { withPayeeAccount } from './payee-account';
-import { getMandateItems } from '../mandate-schedule/repository';
-import { getContract, getContractCaseId, setReviewDelivery } from './repository';
-import { getAssignments } from '../practitioner-assignment/repository';
-import { assertContentUnchanged, contentKey } from './send-content';
+import { getContract, setReviewDelivery } from './repository';
+import { compareDraftContent, readContentKey } from './send-content';
 import { describeSendingGuard } from './sending-guard-suite';
 
 // 送簽處理中不得改草稿，真實 PostgreSQL 版（#1589）。只在有 TEST_DATABASE_URL 時執行。
@@ -128,13 +125,13 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     return id;
   }
   /** 產生 PDF 那一刻的內容。 */
-  const printedOf = (id: string) =>
-    run(async (tx) =>
-      contentKey({ contract: await withPayeeAccount(tx, (await getContract(tx, id))!), caseId: await getContractCaseId(tx, id), mandateItems: await getMandateItems(tx, id), assignments: await getAssignments(tx, id) }),
-    );
+  const printedOf = (id: string) => run(async (tx) => readContentKey(tx, (await getContract(tx, id))!));
 
-  /** 送簽，服務商用替身。during 在服務商建立任務的期間執行；db 可換掉開交易的方式。 */
-  async function startSend(id: string, options: { during?: () => Promise<void>; verify?: (tx: OrgTx, check: () => Promise<void>) => Promise<void>; inOrg?: SigningDb['inOrg'] } = {}) {
+  /**
+   * 送簽，服務商用替身。during 在服務商建立任務的期間執行；inOrg 可換掉開交易的方式。
+   * verify 在送簽的兩個交易各呼叫一次，taskCreated 說明服務商的任務建立了沒：false 是第一個交易，true 是寫回結果的交易。
+   */
+  async function startSend(id: string, options: { during?: () => Promise<void>; verify?: (check: () => Promise<void>, taskCreated: boolean) => Promise<void>; inOrg?: SigningDb['inOrg'] } = {}) {
     const taskRef = newUlid();
     const voided: string[] = [];
     let created = 0;
@@ -157,8 +154,8 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
       db: { requestOrg: async () => ({ kind: 'org', orgId: org }), inOrg: options.inOrg ?? ((ctx, fn) => withTx(ctx, fn)), inControl: (fn) => withTx({ kind: 'control' }, fn) },
     });
     const printed = await printedOf(id);
-    const check = (tx: OrgTx) => assertContentUnchanged(tx, id, printed);
-    const result = signing.send({ type: 'contract', id }, document, signers, { verifyInTx: (tx) => (options.verify ? options.verify(tx, () => check(tx)) : check(tx)) });
+    const check = async (tx: OrgTx) => void (await compareDraftContent(tx, id, printed));
+    const result = signing.send({ type: 'contract', id }, document, signers, { verifyInTx: (tx) => (options.verify ? options.verify(() => check(tx), created > 0) : check(tx)) });
     result.catch(() => {}); // 斷言之前就失敗時，不當成沒人處理的例外
     return { result, taskRef, voided, created: () => created };
   }
@@ -249,9 +246,11 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     expect(await stateOf(id)).toEqual({ status: 'awaiting_tenant', rent: 20000, outbox: 'done' });
   });
 
+  // 寫回結果的交易不列合約本身的改動（契約欄位、簽名框、刪除草稿）：它們由原本的凍結規則擋（0317，42501），拿掉 #1589 也會通過，證明不了什麼
+  const FROZEN_WITH_CONTRACT = ['契約欄位', '簽名框'];
   it.each([
     ...[...CHANGES, DELETE_DRAFT].map(([label, change, kind]) => [label, '第一個', change, kind] as const),
-    ...[...CHANGES, DELETE_DRAFT].map(([label, change, kind]) => [label, '第二個', change, kind] as const),
+    ...CHANGES.filter(([label]) => !FROZEN_WITH_CONTRACT.includes(label)).map(([label, change, kind]) => [label, '第二個', change, kind] as const),
   ])('改%s，在送簽的%s交易持有鎖的時候開始：等到它提交，然後被擋下，簽的和留存的相同', async (_, which, change, kind) => {
     const id = await newDraft(kind);
     const before = await printedOf(id);
@@ -259,12 +258,10 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
     const locked = signal();
     const edit = locked.opened.then(() => run((tx) => change(tx, id)));
     edit.catch(() => {});
-    let nth = 0;
     const send = await startSend(id, {
-      verify: async (_tx, check) => {
+      verify: async (check, taskCreated) => {
         await check();
-        nth += 1;
-        if (nth !== (which === '第一個' ? 1 : 2)) return;
+        if (taskCreated !== (which === '第二個')) return;
         // 合約已經鎖住。改的一方在這時開始，必須卡在鎖上
         locked.open();
         await waitForLockWaiter();
@@ -272,8 +269,7 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
       during: async () => void (which === '第一個' && (await edit.catch(() => {}))),
     });
     await send.result;
-    // 送簽已經完成時，合約本身由原本的凍結規則擋（42501），其他資料由送簽處理中的規則擋
-    await expect(edit).rejects.toMatchObject({ code: expect.stringMatching(which === '第一個' ? /^CS001$/ : /^(CS001|42501)$/) });
+    await expect(edit).rejects.toMatchObject(blocked);
     expect(send.voided).toEqual([]);
     expect(await stateOf(id)).toEqual({ status: 'awaiting_tenant', rent: 20000, outbox: 'done' });
     // 只有狀態變了，印進契約的資料都沒有變
@@ -291,21 +287,22 @@ describe.skipIf(!adminUrl)('送簽與改草稿同時進行（真實 PostgreSQL�
       );
     let during: unknown;
     const send = await startSend(id, { during: async () => void (during = await write().catch((e: unknown) => e)) });
-    await send.result.catch(() => {});
-    expect(send.created()).toBe(1);
+    await send.result;
     expect(during).toMatchObject(blocked);
+    expect(send.voided).toEqual([]);
+    expect(await stateOf(id)).toEqual({ status: 'awaiting_tenant', rent: 20000, outbox: 'done' });
   });
 
   it('提交的回應沒收到、交易其實還在提交：等到結果確定，送簽成立，不撤回', async () => {
     const id = await newDraft();
     const release = signal();
-    let calls = 0;
+    let taskCreated = false;
     let late: Promise<unknown> | undefined;
     const send = await startSend(id, {
+      during: async () => void (taskCreated = true),
       inOrg: (ctx, fn) => {
-        calls += 1;
-        if (calls !== 2) return withTx(ctx, fn);
-        // 第 2 次是寫回結果：呼叫端先收到中斷，交易在背景晚一點才提交
+        // 任務建立之後的第一個交易是寫回結果：呼叫端先收到中斷，交易在背景晚一點才提交
+        if (!taskCreated || late) return withTx(ctx, fn);
         return new Promise((_, reject) => {
           late = withTx(ctx, async (tx) => {
             const value = await fn(tx);

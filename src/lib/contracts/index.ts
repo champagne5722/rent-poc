@@ -10,6 +10,7 @@ export {
   getContractRelations,
   listContractEvents,
   listContracts,
+  lockCaseDrafts,
   propertyHasContracts,
   saveDraft,
   setDraftSigningMethod,

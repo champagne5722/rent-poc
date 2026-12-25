@@ -30,7 +30,10 @@ export type OutboxStatus = 'pending' | 'sending' | 'done' | 'failed' | 'dead' | 
 /** 首次派送之外最多再重試的次數。用完轉 dead，進人工處理清單（ADR-0020 決議 6）。 */
 export const OUTBOX_MAX_RETRIES = 5;
 
-/** 認領後超過這段時間沒有結果，視為派送中斷（程序終止、連線中斷）。 */
+/**
+ * 認領後超過這段時間沒有結果，視為派送中斷（程序終止、連線中斷）。
+ * 資料庫的 org.sending_time_limit()（migration 0522）是同一個數字：送簽處理中不得改草稿、暫時佔用期間都用它。改一邊必須改另一邊，測試會比對。
+ */
 export const OUTBOX_STALE_MS = 10 * 60 * 1000;
 
 /** 建立簽署任務失敗不自動重試：點點簽沒有冪等鍵，重試會多建任務。 */
@@ -207,7 +210,6 @@ export async function failOutbox(
   tx: OrgTx,
   row: Pick<OutboxRow, 'id' | 'action' | 'attempts'>,
   error: string,
-  providerTaskRef?: string,
   // false：這次失敗不值得自動重試（例如服務商限制頻率），直接轉 failed，由使用者稍後自己再按
   retry = true,
 ): Promise<OutboxStatus> {
@@ -218,10 +220,10 @@ export async function failOutbox(
       : 'pending';
   await tx.query(
     `UPDATE org.outbox
-        SET status = $2, last_error = $3, provider_task_ref = COALESCE($4, provider_task_ref),
+        SET status = $2, last_error = $3,
             updated_at = now(), completed_at = CASE WHEN $2 = 'pending' THEN NULL ELSE now() END
       WHERE id = $1`,
-    [row.id, status, error, providerTaskRef ?? null],
+    [row.id, status, error],
   );
   return status;
 }

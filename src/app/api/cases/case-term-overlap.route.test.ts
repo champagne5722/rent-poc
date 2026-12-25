@@ -13,6 +13,7 @@ import { newUlid } from '@/lib/pg/ulid';
 import { taipeiDateOf } from '@/lib/review-period';
 import { PUT as putContract } from '../contracts/[id]/route';
 import { POST as postSend } from '../contracts/[id]/send/route';
+import { createTaskHook } from '../contracts/create-task-hook-test-kit';
 import { deliverDraft } from '../contracts/review-delivery-test-kit';
 import { POST as postContract } from '../contracts/route';
 import { checkThenSend } from '../contracts/send-check-test-kit';
@@ -40,6 +41,9 @@ vi.mock('@/lib/db', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'case-term-overlap-')) };
 });
 vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext }));
+vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) =>
+  (await import('../contracts/create-task-hook-test-kit')).withCreateTaskHook(await importOriginal<typeof import('@/lib/signing-module/mock-adapter')>()),
+);
 
 let kit: RouteDb;
 beforeAll(async () => {
@@ -229,6 +233,42 @@ describe('租賃：期間重疊在送簽前擋下', () => {
     const id = await property();
     await activeLease(await splitRoom(id, '301'), term(-30, 300));
     await sendOk((await readyLease(await splitRoom(id, '302'), term(-30, 300))).id);
+  });
+});
+
+describe('租賃：另一件正在送簽處理中（#1639）', () => {
+  /** 送簽 contractId，在服務商建立任務的期間執行 during。給 refusal 時，服務商之後拒絕。 */
+  async function sendWhile(contractId: string, during: () => Promise<void>, refusal?: Error): Promise<Response> {
+    let ran = false;
+    createTaskHook.during = async () => {
+      await during();
+      ran = true;
+      if (refusal) throw refusal;
+    };
+    const res = await postSend(req('POST'), ctx(contractId));
+    expect(ran, await res.clone().text()).toBe(true);
+    return res;
+  }
+
+  it('整戶與分租單位：檢查與送簽都擋下，說明和已經佔著時是同一句；先到的不受影響', async () => {
+    const id = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    const room = await splitRoom(id, '301');
+    const first = await readyLease(room, term(10, 300));
+    const second = await readyLease(id, term(300, 600));
+    const message = overlapMessage('分租單位「301」', '租約', day(300), day(300));
+    expect((await sendWhile(first.id, () => expectBlocked(second.id, message, 'sublet_unit'))).status).toBe(200);
+    await expectBlocked(second.id, message, 'sublet_unit');
+  });
+
+  it('先到的被服務商拒絕：後到的檢查通過，能送簽', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const id = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    const first = await readyLease(id, term(10, 300));
+    const second = await readyLease(id, term(10, 300));
+    const res = await sendWhile(first.id, () => expectBlocked(second.id, overlapMessage('整戶', '租約', day(10), day(300)), 'whole_unit'), new Error('服務商拒絕'));
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    vi.restoreAllMocks();
+    await sendOk(second.id);
   });
 });
 

@@ -235,6 +235,20 @@ describe('送簽：outbox 與路由列', () => {
       expect(await inA((tx) => listDeadOutbox(tx))).toEqual([expect.objectContaining({ id: dead[0].id, providerTaskRef: 'task-1589', lastError: dead[0].lastError })]);
     });
 
+    it('撤回成功，但寫下撤回的結果失敗：任務編號留在人工處理清單，log 也有告警的字（#1639）', async () => {
+      const subject = await newDraft();
+      let voided = false;
+      const signing = moduleOver(liveWithVoid(async () => void (voided = true)), async (_n, run) => {
+        if (voided) throw new Error('連不到資料庫');
+        return run();
+      });
+      await expect(signing.send(subject, document, signers, { alsoInTx: async () => { throw new Error('快照寫入失敗'); } })).rejects.toThrow('快照寫入失敗');
+      expect(voided).toBe(true);
+      expect(await inA((tx) => listDeadOutbox(tx))).toEqual([expect.objectContaining({ providerTaskRef: 'task-1589' })]);
+      const logged = vi.mocked(console.error).mock.calls.flat().map(String);
+      expect(logged.filter((line) => line.includes('轉人工處理清單') && line.includes('task-1589'))).toHaveLength(1);
+    });
+
     it('其實已經提交，只是提交的回應沒收到：送簽成立，不撤回', async () => {
       const subject = await newDraft();
       const voidTask = vi.fn(async () => {});

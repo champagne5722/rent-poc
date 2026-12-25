@@ -124,6 +124,10 @@ const controlTables: Record<string, ControlTableException> = {
     reason: 'webhook 沒有組織脈絡，靠它由服務商任務編號查出 org_id（ADR-0012 決議 5）。與簽署任務同交易寫入，寫入後不變',
     appRw: ['SELECT', 'INSERT'],
   },
+  'control.sign_task_reclaims': {
+    reason: '平台撤回、沒有簽署任務的服務商任務編號（#1639）。webhook 沒有組織脈絡，靠它略過這些任務的撤回事件。撤回前寫入，寫入後不變',
+    appRw: ['SELECT', 'INSERT'],
+  },
 };
 
 export const signingRls: RlsRegistration = { orgTables, caseScopedReads, controlTables };

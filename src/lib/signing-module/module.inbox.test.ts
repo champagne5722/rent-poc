@@ -307,6 +307,39 @@ describe('路由列還不存在', () => {
     const dead = await withTx({ kind: 'control' }, (tx) => listDeadInbox(tx));
     expect(dead.map((r) => r.taskRef)).toEqual(['ghost']);
   });
+
+  describe('平台撤回過、沒有記下來的任務（#1639）', () => {
+    /** 服務商建立了任務，但寫回平台失敗，平台撤回那個任務。onVoid 在撤回時執行。 */
+    async function reclaimed(taskRef: string, onVoid: () => Promise<void> = async () => {}) {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const signing = moduleWith(providerWith({ createTask: async () => ({ taskRef }), voidTask: onVoid }));
+      const send = signing.send(await newDraft(), document, signers, { alsoInTx: async () => { throw new Error('快照寫入失敗'); } });
+      await expect(send).rejects.toThrow('快照寫入失敗');
+      return signing;
+    }
+
+    it('撤回之後收到的撤回事件：略過，不重試，不進人工處理清單', async () => {
+      const signing = await reclaimed('task-reclaimed');
+      expect(await signing.ingestWebhook(bodyOf('task-reclaimed', '', 'voided'), new Headers())).toEqual({ status: 200, body: { ok: true, ignored: true } });
+      expect(await inboxRows()).toEqual([expect.objectContaining({ status: 'ignored', last_error: '平台撤回的服務商任務，沒有簽署任務要更新' })]);
+      expect(await signing.drainInbox(10)).toEqual([]);
+    });
+
+    it('撤回事件比撤回的回應先到：一樣略過', async () => {
+      const receiver = moduleWith(providerWith());
+      await reclaimed('task-early', async () => void (await receiver.ingestWebhook(bodyOf('task-early', '', 'voided'), new Headers())));
+      expect((await inboxRows()).map((r) => r.status)).toEqual(['ignored']);
+    });
+
+    it.each<[string, string, SigningEventType]>([
+      ['平台沒有撤回過的任務編號', 'task-unknown', 'voided'],
+      ['平台撤回過的任務，但不是撤回事件', 'task-reclaimed', 'signed'],
+    ])('%s：照舊留著重試', async (_, taskRef, type) => {
+      const signing = await reclaimed('task-reclaimed');
+      expect(await signing.ingestWebhook(bodyOf(taskRef, 'tenant@example.com', type), new Headers())).toEqual({ status: 200, body: { ok: true, queued: true } });
+      expect((await inboxRows()).map((r) => r.status)).toEqual(['pending']);
+    });
+  });
 });
 
 describe('同一個服務商任務的事件依序處理', () => {

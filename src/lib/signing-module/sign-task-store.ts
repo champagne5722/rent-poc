@@ -180,6 +180,21 @@ export async function signTaskRouteExists(tx: OrgTx, provider: SigningProviderId
   return rows.length > 0;
 }
 
+/** 記下平台要撤回的服務商任務編號（#1639）。之後收到它的撤回事件時略過，不重試。 */
+export async function insertSignTaskReclaim(tx: OrgTx, provider: SigningProviderId, taskRef: string): Promise<void> {
+  await tx.query(
+    `INSERT INTO control.sign_task_reclaims (provider, provider_task_ref, org_id)
+     VALUES ($1, $2, current_setting('app.org_id', true)) ON CONFLICT DO NOTHING`,
+    [provider, taskRef],
+  );
+}
+
+/** 這個服務商任務編號是平台撤回的，平台沒有它的簽署任務。 */
+export async function signTaskReclaimExists(tx: ControlTx, provider: SigningProviderId, taskRef: string): Promise<boolean> {
+  const { rows } = await tx.query('SELECT 1 FROM control.sign_task_reclaims WHERE provider = $1 AND provider_task_ref = $2', [provider, taskRef]);
+  return rows.length > 0;
+}
+
 export function currentSignerOf(task: Pick<SignTaskRecord, 'status' | 'signers'>): CurrentSigner | null {
   if (task.status !== 'in_progress') return null;
   const next = task.signers.find((s) => s.status === 'pending');

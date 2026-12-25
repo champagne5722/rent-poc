@@ -5,12 +5,13 @@ import { getAssignments, type PractitionerAssignment } from '../practitioner-ass
 import { SigningRefusal } from '../signing-module/subscriber';
 import type { Contract } from '../types';
 import { withPayeeAccount } from './payee-account';
-import { getContract, getContractCaseId } from './repository';
+import { getContract, getContractCaseId, lockCaseDrafts } from './repository';
 
 // 送簽時印進 PDF 的內容（#1589）。產生 PDF 用的內容，和簽署任務成立時的內容必須相同：簽下的內容就是系統留存的契約。
 // 送簽在建立任務之前與寫回結果之前各比對一次（簽署模組的 verifyInTx）。
 //
-// 比對的是全部印進契約的資料，不是修改時間：合約欄位、完整的收款帳號、簽名框、簽署方式、交付日、委託標的清單與簽章的執業人員。
+// 比對的是可以改草稿的人改得到、會印進契約的資料，不是修改時間：合約欄位、完整的收款帳號、簽名框、簽署方式、交付日、委託標的清單與簽章的席位。
+// 執業人員的姓名與執業主體的名稱印的時候來自登錄，不在這裡比：比的是席位指派給誰。
 // 位置格局示意圖只比對編號（在合約欄位裡）：圖建立後不得改寫（migration 0520）。
 // 內容含個資與完整帳號，只留在記憶體，不寫 log、outbox 與稽核。
 
@@ -25,16 +26,15 @@ export class ContractContentChanged extends SigningRefusal {
   }
 }
 
-export interface PrintedContent {
-  /** 放回完整收款帳號的合約。 */
-  contract: Contract;
-  caseId: string | null;
-  mandateItems?: readonly MandateItem[];
-  assignments: readonly PractitionerAssignment[];
-}
-
-/** 內容的比對值。欄位由資料庫的 jsonb 讀出，鍵的順序固定。 */
-export function contentKey({ contract, caseId, mandateItems, assignments }: PrintedContent): string {
+/**
+ * 讀合約現在會印出的內容，組成比對值。只有這裡組：產生 PDF 之前與送簽時比對的一定是同一組資料。
+ * 呼叫端必須在同一個交易先鎖住合約，讀的途中才不會有人改。欄位由資料庫的 jsonb 讀出，鍵的順序固定。
+ */
+export async function readContentKey(tx: OrgTx, locked: Contract): Promise<string> {
+  const contract = await withPayeeAccount(tx, locked);
+  const caseId = await getContractCaseId(tx, contract.id);
+  const mandateItems: readonly MandateItem[] = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : [];
+  const assignments: readonly PractitionerAssignment[] = await getAssignments(tx, contract.id);
   return JSON.stringify([
     contract.contract_type,
     contract.property_id,
@@ -44,26 +44,22 @@ export function contentKey({ contract, caseId, mandateItems, assignments }: Prin
     contract.review_delivered_on,
     contract.fields,
     contract.signature_fields,
-    mandateItems ?? [],
+    mandateItems,
     // 重新指派同一個人不算改動，所以不比指派的時間
     assignments.map((a) => [a.slot, a.entityId, a.practitionerId, a.partySignerId]),
   ]);
 }
 
 /**
- * 鎖住合約，讀現在的內容和 `printed` 比對。不同時丟 ContractContentChanged，呼叫端的交易回滾。
- * 鎖在交易結束才放開，所以比對之後、提交之前沒有人能改合約、委託標的清單與收款帳號。
- * 合約已經離開草稿時不比對，由簽署訂閱者與簽署任務的唯一鍵擋下並說明原因。
+ * 鎖住合約，草稿的內容和 `printed` 不同時丟 ContractContentChanged，呼叫端的交易回滾。
+ * 鎖在交易結束才放開，所以比對之後、提交之前沒有人能改合約、委託標的清單、收款帳號與席位。
+ * 合約已經離開草稿時不比對，回 'not_draft'：送簽時由簽署訂閱者與簽署任務的唯一鍵擋下並說明原因。
  */
-export async function assertContentUnchanged(tx: OrgTx, contractId: string, printed: string): Promise<void> {
+export async function compareDraftContent(tx: OrgTx, contractId: string, printed: string): Promise<'unchanged' | 'not_draft'> {
+  await lockCaseDrafts(tx, contractId);
   const locked = await getContract(tx, contractId, 'update');
   if (!locked) throw new ContractContentChanged();
-  if (locked.status !== 'draft') return;
-  const current = contentKey({
-    contract: await withPayeeAccount(tx, locked),
-    caseId: await getContractCaseId(tx, contractId),
-    mandateItems: locked.contract_type === 'management' ? await getMandateItems(tx, contractId) : undefined,
-    assignments: await getAssignments(tx, contractId),
-  });
-  if (current !== printed) throw new ContractContentChanged();
+  if (locked.status !== 'draft') return 'not_draft';
+  if ((await readContentKey(tx, locked)) !== printed) throw new ContractContentChanged();
+  return 'unchanged';
 }
