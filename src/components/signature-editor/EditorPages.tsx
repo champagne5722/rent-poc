@@ -24,6 +24,7 @@ import {
 import type { SignatureField, SignerRole } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { BOX_STYLE, OVERLAP_STYLE } from './box-style';
+import { RemovalNotice, useRemovalNotice } from './RemovalNotice';
 import type { RenderedPage } from './use-pdf-pages';
 
 // 合約 PDF 的每一頁，與上面的簽名框。
@@ -64,6 +65,9 @@ function setCssVars(vars: Record<string, string>) {
 export default function EditorPages({ pages, pageMap, fields, seats, editable, change }: EditorPagesProps) {
   const [activeGuides, setActiveGuides] = useState<{ page: number; guides: AlignGuide[] } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 刪除之後的結果欄放在被刪的框那一頁，焦點留在同一頁
+  const [noticePage, setNoticePage] = useState(0);
+  const { noticeRef, notice, removeWithNotice } = useRemovalNotice();
   const idSeq = useRef(0);
   const [idPrefix] = useState(() => `sf-${Date.now()}`);
   const signaturePage = pageMap?.signaturePage ?? 0;
@@ -138,6 +142,7 @@ export default function EditorPages({ pages, pageMap, fields, seats, editable, c
                 ))}
               </div>
             )}
+            {notice && page.index === noticePage && <RemovalNotice noticeRef={noticeRef} notice={notice} />}
             <div className="relative max-w-full overflow-x-auto">
               <div className="relative h-[var(--page-height)] w-[var(--page-width)] border bg-background" ref={setCssVars({ '--page-width': `${page.cssWidth}px`, '--page-height': `${page.cssHeight}px` })}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -190,7 +195,10 @@ export default function EditorPages({ pages, pageMap, fields, seats, editable, c
                               aria-label={`刪除${name}`}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                removeField(f.id);
+                                removeWithNotice(name, () => {
+                                  setNoticePage(page.index);
+                                  removeField(f.id);
+                                });
                               }}
                               onMouseDown={(e) => e.stopPropagation()}
                             >
