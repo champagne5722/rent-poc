@@ -4,6 +4,7 @@
 // 寫入、樂觀鎖、input_rejected 事件與 outbox 由之後的 dispatch() 負責，見同目錄 README.md。
 
 import { caseModel } from '../case-model';
+import type { CaseEndSource } from '../case-end-source';
 import type { CaseConditions, CaseFacts, DocumentSubjectFacts } from '../case-model';
 import type { EntrustmentCaseKind, TenancyCaseKind } from './case-kind';
 import { caseRuleVariantOf, isManagerOperated } from './rule-variant';
@@ -111,7 +112,8 @@ export type CaseInput =
   | { type: 'advance_after_notice'; noticeNote: string }
   /** 屋主記錄包租案件已結束（MIL-257）。租期已過、沒有進行中的轉租等條件由資料函式判定，純函式只管狀態與案件種類。 */
   | { type: 'release_master_lease' }
-  | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null }
+  /** `endSource` 是結束的來源（#1556，src/lib/case-end-source）。記進結案事件；沒有時（發起退租沒填原因）不寫這個欄位。 */
+  | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null; endSource?: CaseEndSource | null }
   | { type: 'terminate_mandate'; reason: string }
   // 系統轉移
   | { type: 'mandate_expired' }
@@ -346,7 +348,7 @@ function decideLease(
       return decision('settling', 'advanced_after_notice', now, { noticeNote: note });
     }
     case 'close':
-      return state === 'settling' ? decideClose(snapshot, input.unsettled, input.unsettledReason, now) : null;
+      return state === 'settling' ? decideClose(snapshot, input.unsettled, input.unsettledReason, now, input.endSource ?? null) : null;
     case 'handover_effective': {
       // 移交只適用代管租賃案件（ADR-0024 決議 1），舊案件轉 closed（決議 3）
       if (variantOf(snapshot) !== 'lease_managed') return null;
@@ -381,6 +383,7 @@ function decideClose(
   unsettled: UnsettledFacts,
   unsettledReason: string | null,
   now: Date,
+  endSource: CaseEndSource | null,
 ): CaseTransitionDecision<LeaseCaseState> | null {
   // 租賃自管與包租案件沒有退還證明，不列入（包租案件沿用自管的規則，待法務確認）
   const items = {
@@ -389,13 +392,14 @@ function decideClose(
     returnProofIncomplete: isManagerOperated(variantOf(snapshot)) && unsettled.returnProofIncomplete,
   };
   const hasUnsettled = Object.values(items).some(Boolean);
-  if (!hasUnsettled) return decision('closed', 'closed', now, { ...items, unsettledReason: null });
+  const source: Record<string, string> = endSource === null ? {} : { endSource };
+  if (!hasUnsettled) return decision('closed', 'closed', now, { ...items, unsettledReason: null, ...source });
 
   const reason = unsettledReason?.trim() ?? '';
   if (reason === '') return null;
   return {
     state: 'closed',
-    event: buildCaseEvent('closed', now, { ...items, unsettledReason: reason }),
+    event: buildCaseEvent('closed', now, { ...items, unsettledReason: reason, ...source }),
     outbox: [{ type: 'audit_unsettled_close', caseId: snapshot.id, reason }],
   };
 }

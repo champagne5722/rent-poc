@@ -1,5 +1,6 @@
 import type { CaseEvent, CaseMemberRelation, CaseState, MandateCaseFacts, MasterLeaseCaseFacts, NewCase, NewCaseMember } from '../cases';
 import { taiwanDate } from '../cases';
+import type { CaseEndSource } from '../case-end-source';
 import { newUlid } from '../pg/ulid';
 import { normalizePartyEmail } from '../party-email';
 import type { OrgTx } from '../pg/with-tx';
@@ -509,6 +510,8 @@ export interface CaseSummary {
   monthlyRent: number | null;
   /** 目前合約的狀態。沒有合約（後繼案件、草稿被刪）是 null。 */
   contractStatus: string | null;
+  /** 結案後結束的來源（#1556）：到期、提前終止、續約、起租前解除。只有主辦組織讀得到；還沒結案、沒有紀錄或別的組織主辦時是 null。 */
+  endSource: CaseEndSource | null;
   /** 承租人與共同承租人的名稱，用「、」串起。目前身分讀不到成員時是 null。 */
   lesseeNames: string | null;
   createdAt: string;
@@ -519,6 +522,7 @@ interface SummaryRow extends CaseRow {
   org_name: string;
   contract_status: string | null;
   lessee_names: string | null;
+  end_source: CaseEndSource | null;
 }
 
 /**
@@ -540,6 +544,7 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
                       && ARRAY['lessor', 'lessee', 'co_lessee', 'mandator', 'mandatary', 'practitioner', 'broker']
                  THEN k.monthly_rent END AS monthly_rent,
             k.created_at, k.updated_at, c.status AS contract_status,
+            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_end_source(k.org_id, k.id) END AS end_source,
             (SELECT string_agg(p.display_name, '、' ORDER BY m.id)
                FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
               WHERE m.case_id = k.id AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period)) AS lessee_names
@@ -567,6 +572,7 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
     termEnd: r.term_end,
     monthlyRent: r.monthly_rent,
     contractStatus: r.contract_status,
+    endSource: r.end_source,
     lesseeNames: r.lessee_names,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at ? r.updated_at.toISOString() : null,

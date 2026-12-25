@@ -13,6 +13,7 @@ import { Section } from './shared';
 export const END_REASON_LABEL: Record<CaseEndReason, string> = {
   expiry: '到期',
   early_termination: '提前終止',
+  renewal: '續約',
   owner_release: '屋主結束此案件',
   handover: '舊制移交',
   unspecified: '未說明',

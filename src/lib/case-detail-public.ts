@@ -1,3 +1,4 @@
+import { readCaseEndSource, type CaseEndSource } from './case-end-source';
 import { listCurrentPartyRelations, type CaseMemberRecord, type CaseRecord } from './case-store';
 import type { OrgTx } from './pg/with-tx';
 
@@ -10,6 +11,8 @@ export type PublicCaseMember = Omit<CaseMemberRecord, 'email'> & { email: string
 /** 送到瀏覽器的案件：預設收款帳戶一律移除，連到的包租案件只給主辦組織，月租金與目前合約依關係清空。 */
 export type PublicCaseRecord = Omit<CaseRecord, 'defaultRentAccountId' | 'defaultDepositAccountId' | 'linkedMasterLeaseCaseId'> & {
   linkedMasterLeaseCaseId?: string | null;
+  /** 結案後結束的來源（#1556）。只給主辦組織；別的組織的成員、還沒結案或沒有紀錄時是 null。 */
+  endSource: CaseEndSource | null;
 };
 
 /** 目前身分在這個案件現在有效的關係只有 `owner`。 */
@@ -42,7 +45,8 @@ export async function publicCaseDetail(
   const { defaultRentAccountId: _rent, defaultDepositAccountId: _deposit, linkedMasterLeaseCaseId, ...rest } = record;
   void _rent;
   void _deposit;
-  const publicRecord: PublicCaseRecord = isHost ? { ...rest, linkedMasterLeaseCaseId } : { ...rest };
+  const endSource = isHost ? await readCaseEndSource(tx, record.id) : null;
+  const publicRecord: PublicCaseRecord = isHost ? { ...rest, linkedMasterLeaseCaseId, endSource } : { ...rest, endSource };
   if (!isHost && (await isOwnerOnly(tx, record.id))) {
     publicRecord.monthlyRent = null;
     publicRecord.currentContractId = null;
