@@ -1,0 +1,637 @@
+-- 前一手只讀得到自己經手期間的紀錄（#1593，規格 #1584，ADR-0122 決議 4）
+--
+-- 換手之後，那件案件現在的資料對前一手整件關上，讀與寫都關。前一手改讀「迄日那一刻的紀錄」。
+-- 只比建立時間不夠：案件狀態、修繕進度這類列在換手前建立、換手後才改，比建立時間會讀到之後的內容。
+-- 所以每一列的每一次變動都留下當時的樣子（org.case_record_versions），讀的時候取迄日之前的最後一版。
+--
+-- 這個檔做下列事項：
+--   1. 案件資料的版本紀錄，由觸發器寫。
+--   2. 經手紀錄填迄日時，記下當時最後一版的編號；「今天的經手方」改看還沒結束的那一筆，不比時鐘。
+--   3. org.handed_over：這個組織已經交出去的案件。每張案件資料表的 org_isolation 都排除它們。
+--   4. 前一手讀紀錄的函式：org.handled_case_record、org.handed_over_cases。
+--   5. 成員與系統的動作記在現在的經手方：org.act_for_current_handler。
+-- 上線時的補寫在 0533，別的組織看得到的登記函式在 0534。
+--
+-- 0530 的檔頭寫「以交易開始的時間判斷」。從這個檔起改成看還沒結束的那一筆，以這裡為準。
+
+-- ============================================================================
+-- 1. 版本紀錄
+
+CREATE TABLE org.case_record_versions (
+  -- 依寫入順序遞增。同一列的先後看編號，不看時間：時鐘可能往回校正
+  -- 上線前就有的列由 0533 補一版，編號是負的，永遠排在真正的版本之前
+  id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  org_id       text NOT NULL REFERENCES control.orgs (id),
+  source_table text NOT NULL,
+  row_id       text NOT NULL,
+  -- 這一列屬於誰：有案件編號的表是案件，合約的明細是合約，簽署檔案是簽署任務，簽署任務是簽署標的
+  scope_id     text,
+  -- 寫入當下的時間，不是交易開始的時間：換手前開始的交易，換手後寫的內容不得算在換手前
+  recorded_at  timestamptz NOT NULL DEFAULT clock_timestamp(),
+  -- 這一列當時的內容。空的代表被刪除
+  content      jsonb
+);
+ALTER TABLE org.case_record_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE org.case_record_versions FORCE ROW LEVEL SECURITY;
+-- org schema 的預設權限會給 app_rw 讀寫，這張表收回。內容含案件的全部欄位，只經下面的函式讀
+REVOKE ALL ON org.case_record_versions FROM PUBLIC, app_rw;
+REVOKE ALL ON SEQUENCE org.case_record_versions_id_seq FROM PUBLIC, app_rw;
+CREATE POLICY org_isolation ON org.case_record_versions
+  USING (org_id = current_setting('app.org_id', true))
+  WITH CHECK (org_id = current_setting('app.org_id', true));
+CREATE INDEX case_record_versions_by_row ON org.case_record_versions (org_id, source_table, row_id, id DESC);
+CREATE INDEX case_record_versions_by_scope ON org.case_record_versions (org_id, scope_id, source_table);
+
+-- 合約、簽署標的（合約、文件、點交證明書）或簽署任務屬於哪一件案件。呼叫前 app.org_id 必須是資料所在的組織。
+-- 上層的列已經不在時（刪除合約連帶刪它的明細，明細的觸發器先執行），從版本紀錄找它最後屬於誰。
+-- 上層的列還在但沒有掛案件時回 NULL，不去翻以前掛過誰。
+CREATE FUNCTION org.case_of_record(p_scope_kind text, p_scope_id text) RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org     text := current_setting('app.org_id', true);
+  v_subject text := p_scope_id;
+  v_case    text;
+BEGIN
+  IF p_scope_kind = 'case' THEN
+    RETURN p_scope_id;
+  END IF;
+  IF p_scope_kind NOT IN ('contract', 'subject', 'sign_task') THEN
+    RAISE EXCEPTION 'org.case_of_record 不認得的種類';
+  END IF;
+  IF p_scope_kind = 'sign_task' THEN
+    SELECT t.subject_id INTO v_subject FROM org.sign_tasks t WHERE t.org_id = v_org AND t.id = p_scope_id;
+    IF NOT FOUND THEN
+      SELECT v.scope_id INTO v_subject FROM org.case_record_versions v
+       WHERE v.org_id = v_org AND v.source_table = 'sign_tasks' AND v.row_id = p_scope_id ORDER BY v.id DESC LIMIT 1;
+    END IF;
+  END IF;
+  SELECT s.case_id INTO v_case
+    FROM (
+      SELECT c.case_id FROM org.contracts c WHERE c.org_id = v_org AND c.id = v_subject
+      UNION ALL SELECT d.case_id FROM org.documents d WHERE p_scope_kind <> 'contract' AND d.org_id = v_org AND d.id = v_subject
+      UNION ALL SELECT i.case_id FROM org.inspection_certificates i WHERE p_scope_kind <> 'contract' AND i.org_id = v_org AND i.id = v_subject
+    ) s LIMIT 1;
+  IF NOT FOUND THEN
+    SELECT v.scope_id INTO v_case FROM org.case_record_versions v
+     WHERE v.org_id = v_org AND v.row_id = v_subject
+       AND v.source_table = ANY (CASE WHEN p_scope_kind = 'contract' THEN ARRAY['contracts'] ELSE ARRAY['contracts', 'documents', 'inspection_certificates'] END)
+     ORDER BY v.id DESC LIMIT 1;
+  END IF;
+  RETURN v_case;
+END
+$$;
+REVOKE ALL ON FUNCTION org.case_of_record(text, text) FROM PUBLIC;
+
+-- 觸發器的參數：這一列屬於誰的欄位、那個欄位是哪一種編號。
+-- 刪除時，案件交出去過就留一筆「已刪除」（前一手的紀錄不變）；沒有交出去過就把這一列的版本一起刪掉，
+-- 草稿被刪除之後不留下內容。
+CREATE FUNCTION org.capture_case_record() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  previous text := coalesce(current_setting('app.org_id', true), '');
+  v_row    jsonb;
+  v_scope  text;
+  v_case   text;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    v_row := to_jsonb(OLD);
+  ELSE
+    v_row := to_jsonb(NEW);
+    IF TG_OP = 'UPDATE' AND to_jsonb(OLD) = v_row THEN
+      RETURN NULL;
+    END IF;
+  END IF;
+  v_scope := v_row ->> TG_ARGV[0];
+  PERFORM set_config('app.org_id', v_row ->> 'org_id', true);
+  IF TG_OP = 'DELETE' THEN
+    v_case := org.case_of_record(TG_ARGV[1], v_scope);
+    IF v_case IS NULL OR NOT EXISTS (
+      SELECT 1 FROM org.case_custodies u WHERE u.org_id = v_row ->> 'org_id' AND u.case_id = v_case AND u.ended_at IS NOT NULL
+    ) THEN
+      DELETE FROM org.case_record_versions v
+       WHERE v.org_id = v_row ->> 'org_id' AND v.source_table = TG_TABLE_NAME AND v.row_id = v_row ->> 'id';
+      PERFORM set_config('app.org_id', previous, true);
+      RETURN NULL;
+    END IF;
+  END IF;
+  INSERT INTO org.case_record_versions (org_id, source_table, row_id, scope_id, content)
+  VALUES (v_row ->> 'org_id', TG_TABLE_NAME, v_row ->> 'id', v_scope, CASE WHEN TG_OP <> 'DELETE' THEN v_row END);
+  PERFORM set_config('app.org_id', previous, true);
+  RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION org.capture_case_record() FROM PUBLIC;
+
+-- 留版本的表。新增案件資料表時，在新的 migration 加觸發器，或在 src/lib/case-custody-record/coverage.ts 寫明不留的原因。
+DO $$
+DECLARE
+  t record;
+BEGIN
+  FOR t IN
+    SELECT * FROM (VALUES
+      ('cases', 'id', 'case'),
+      ('case_events', 'case_id', 'case'),
+      ('case_targets', 'case_id', 'case'),
+      ('case_social_housing_changes', 'case_id', 'case'),
+      ('case_settlements', 'case_id', 'case'),
+      ('case_documents', 'case_id', 'case'),
+      ('documents', 'case_id', 'case'),
+      ('contracts', 'case_id', 'case'),
+      ('contract_events', 'contract_id', 'contract'),
+      ('contract_payee_accounts', 'contract_id', 'contract'),
+      ('contract_mandate_items', 'contract_id', 'contract'),
+      ('sign_tasks', 'subject_id', 'subject'),
+      ('sign_task_files', 'sign_task_id', 'sign_task'),
+      ('deposit_ledgers', 'case_id', 'case'),
+      ('deposit_holder_acknowledgments', 'case_id', 'case'),
+      ('receivable_periods', 'case_id', 'case'),
+      ('receipt_confirmations', 'case_id', 'case'),
+      ('receipt_allocations', 'case_id', 'case'),
+      ('ledger_journals', 'case_id', 'case'),
+      ('ledger_entries', 'case_id', 'case'),
+      ('inspection_records', 'case_id', 'case'),
+      ('inspection_photos', 'case_id', 'case'),
+      ('inspection_supplements', 'case_id', 'case'),
+      ('inspection_confirmations', 'case_id', 'case'),
+      ('inspection_demand_notices', 'case_id', 'case'),
+      ('inspection_certificates', 'case_id', 'case'),
+      ('inspection_external_completions', 'case_id', 'case'),
+      ('repair_records', 'case_id', 'case'),
+      ('repair_photos', 'case_id', 'case'),
+      ('repair_internal_notes', 'case_id', 'case')
+    ) AS x (name, scope_column, scope_kind)
+  LOOP
+    EXECUTE format(
+      'CREATE TRIGGER zz_capture_case_record AFTER INSERT OR UPDATE OR DELETE ON org.%I FOR EACH ROW EXECUTE FUNCTION org.capture_case_record(%L, %L)',
+      t.name, t.scope_column, t.scope_kind);
+  END LOOP;
+END
+$$;
+
+-- ============================================================================
+-- 2. 迄日與「今天的經手方」
+
+-- 填迄日的當下取的版本編號。填迄日之後才寫的版本編號一定比它大，時鐘往回校正也讀不到。
+ALTER TABLE org.case_custodies ADD COLUMN last_version_id bigint;
+ALTER TABLE org.case_custodies ADD CONSTRAINT case_custodies_end_mark CHECK ((ended_at IS NULL) = (last_version_id IS NULL));
+
+-- 名稱排在 case_custodies_immutable 之後：那一個先確認只填迄日，這一個再補編號。
+-- 迄日得早於現在（每日換手的迄日是當天 00:00，排程晚一點才跑），不得在未來：現在的資料在填迄日時就關上。
+CREATE FUNCTION org.case_custodies_mark_end() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.ended_at IS NULL THEN
+    NEW.last_version_id := NULL;
+    RETURN NEW;
+  END IF;
+  IF NEW.ended_at > clock_timestamp() + interval '1 minute' THEN
+    RAISE EXCEPTION '經手紀錄的迄日不得在未來' USING ERRCODE = '23514', CONSTRAINT = 'case_custodies_end_not_future';
+  END IF;
+  -- 取一個新的編號當界線：之後寫的版本一定比它大
+  NEW.last_version_id := nextval('org.case_record_versions_id_seq');
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.case_custodies_mark_end() FROM PUBLIC;
+CREATE TRIGGER case_custodies_mark_end BEFORE INSERT OR UPDATE ON org.case_custodies
+  FOR EACH ROW EXECUTE FUNCTION org.case_custodies_mark_end();
+
+CREATE INDEX case_custodies_handed_over ON org.case_custodies (org_id, case_id) WHERE ended_at IS NULL AND handler_org_id <> org_id;
+
+-- 和 0530 相同，只換一件事：今天的經手方是還沒結束的那一筆，不比時鐘。
+-- 迄日不得在未來，所以填了迄日就是已經換手。時鐘往回校正時，前一手不會又變成經手方。
+CREATE OR REPLACE FUNCTION org.handled_case_org(p_org_id text, p_case_id text) RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  previous text := coalesce(current_setting('app.org_id', true), '');
+  v_party  text := nullif(current_setting('app.party_id', true), '');
+  v_result text;
+BEGIN
+  IF nullif(p_org_id, '') IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF p_org_id <> previous AND p_org_id <> coalesce(current_setting('app.actor_org_id', true), '')
+     AND NOT EXISTS (
+       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id
+        WHERE m.org_id = p_org_id AND u.party_id = v_party
+     ) THEN
+    RETURN NULL;
+  END IF;
+  PERFORM set_config('app.org_id', p_org_id, true);
+  SELECT u.org_id INTO v_result
+    FROM org.case_custodies u
+   WHERE u.case_id = p_case_id AND u.handler_org_id = p_org_id AND u.ended_at IS NULL;
+  PERFORM set_config('app.org_id', previous, true);
+  RETURN v_result;
+END
+$$;
+
+-- ============================================================================
+-- 3. 現在的資料對前一手關上
+
+-- org.handed_over：資料放在目前組織、但今天由別的組織經手的案件與它的下層編號。
+-- p_kind 是要哪一種編號：case、contract、subject（簽署標的）、sign_task、paper_signing。
+-- 下列情況回零列，看得到現在的資料：
+--   沒有組織脈絡（案件成員用自己的身分讀，另有成員的政策）
+--   經手的組織切過來處理（app.actor_org_id）
+--   平台營運者（另有工單與存取紀錄）
+--   系統工作（app.system_task，只由排程、派送與簽署回報的交易設定）
+CREATE FUNCTION org.handed_over(p_kind text) RETURNS SETOF text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org   text := coalesce(current_setting('app.org_id', true), '');
+  v_actor text := coalesce(nullif(current_setting('app.actor_org_id', true), ''), v_org);
+  v_cases text[];
+  v_ids   text[];
+BEGIN
+  IF v_org = '' OR coalesce(current_setting('app.operator_id', true), '') <> '' OR current_setting('app.system_task', true) = '1' THEN
+    RETURN;
+  END IF;
+  SELECT array_agg(u.case_id) INTO v_cases
+    FROM org.case_custodies u
+   WHERE u.org_id = v_org AND u.ended_at IS NULL AND u.handler_org_id <> u.org_id AND u.handler_org_id <> v_actor;
+  IF v_cases IS NULL THEN
+    RETURN;
+  END IF;
+  IF p_kind = 'case' THEN
+    RETURN QUERY SELECT unnest(v_cases);
+    RETURN;
+  END IF;
+  IF p_kind = 'contract' THEN
+    RETURN QUERY SELECT c.id FROM org.contracts c WHERE c.org_id = v_org AND c.case_id = ANY (v_cases);
+    RETURN;
+  END IF;
+  SELECT array_agg(s.id) INTO v_ids
+    FROM (
+      SELECT c.id FROM org.contracts c WHERE c.org_id = v_org AND c.case_id = ANY (v_cases)
+      UNION ALL SELECT d.id FROM org.documents d WHERE d.org_id = v_org AND d.case_id = ANY (v_cases)
+      UNION ALL SELECT i.id FROM org.inspection_certificates i WHERE i.org_id = v_org AND i.case_id = ANY (v_cases)
+    ) s;
+  IF p_kind = 'subject' THEN
+    RETURN QUERY SELECT unnest(v_ids);
+  ELSIF p_kind = 'sign_task' THEN
+    RETURN QUERY SELECT t.id FROM org.sign_tasks t WHERE t.org_id = v_org AND t.subject_id = ANY (v_ids);
+  ELSIF p_kind = 'paper_signing' THEN
+    RETURN QUERY SELECT p.id FROM org.paper_signings p JOIN org.sign_tasks t ON t.org_id = p.org_id AND t.id = p.sign_task_id
+                  WHERE p.org_id = v_org AND t.subject_id = ANY (v_ids);
+  ELSE
+    RAISE EXCEPTION 'org.handed_over 不認得的種類';
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION org.handed_over(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.handed_over(text) TO app_rw;
+
+-- 同一個判斷，問單一編號。給擁有者身分的函式用：它們不受上面的政策限制，要自己問（0534）。
+CREATE FUNCTION org.is_handed_over(p_kind text, p_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (SELECT 1 FROM org.handed_over(p_kind) h WHERE h = p_id)
+$$;
+REVOKE ALL ON FUNCTION org.is_handed_over(text, text) FROM PUBLIC;
+
+-- 換手之後寄出的信與派送列記下案件，前一手看不到。只有經手方不是資料所在的組織時才有值（app.actor_case_id），
+-- 換手前寄的信沒有值，照舊看得到。
+ALTER TABLE org.notification_emails ADD COLUMN case_id text DEFAULT nullif(current_setting('app.actor_case_id', true), '');
+ALTER TABLE org.outbox ADD COLUMN case_id text DEFAULT nullif(current_setting('app.actor_case_id', true), '');
+
+-- 每張案件資料表的 org_isolation 加上「不在交出去的案件裡」。案件成員的讀取是另外的政策（member_read 等），不受影響。
+-- 只管網站的連線：資料庫函式（app_owner）為了守住一致性，仍讀得到整張表。
+-- 新增案件資料表時，照同一個寫法寫進它自己的 org_isolation。src/lib/case-custody-record/coverage 的測試逐表檢查。
+DO $$
+DECLARE
+  t record;
+  p record;
+  v_open text;
+BEGIN
+  FOR t IN
+    SELECT x.name, string_agg(format('coalesce(%I, '''') NOT IN (SELECT org.handed_over(%L))', x.col, x.kind), ' AND ') AS closed
+      FROM (VALUES
+        ('cases', 'id', 'case'),
+        ('case_documents', 'case_id', 'case'),
+        ('case_events', 'case_id', 'case'),
+        ('case_links', 'case_id', 'case'),
+        ('case_members', 'case_id', 'case'),
+        ('case_remitter_ids', 'case_id', 'case'),
+        ('case_renewals', 'case_id', 'case'),
+        ('case_renewals', 'source_case_id', 'case'),
+        ('case_settlements', 'case_id', 'case'),
+        ('case_social_housing_changes', 'case_id', 'case'),
+        ('case_targets', 'case_id', 'case'),
+        ('contracts', 'case_id', 'case'),
+        ('contract_events', 'contract_id', 'contract'),
+        ('contract_mandate_items', 'contract_id', 'contract'),
+        ('contract_payee_accounts', 'contract_id', 'contract'),
+        ('co_owner_consents', 'contract_id', 'contract'),
+        ('deposit_holder_acknowledgments', 'case_id', 'case'),
+        ('deposit_ledgers', 'case_id', 'case'),
+        ('documents', 'case_id', 'case'),
+        ('inspection_certificates', 'case_id', 'case'),
+        ('inspection_confirmations', 'case_id', 'case'),
+        ('inspection_demand_notices', 'case_id', 'case'),
+        ('inspection_external_completions', 'case_id', 'case'),
+        ('inspection_photos', 'case_id', 'case'),
+        ('inspection_records', 'case_id', 'case'),
+        ('inspection_supplements', 'case_id', 'case'),
+        ('leasing_authorities', 'source_case_id', 'case'),
+        ('ledger_entries', 'case_id', 'case'),
+        ('ledger_journals', 'case_id', 'case'),
+        ('notification_emails', 'case_id', 'case'),
+        ('outbox', 'case_id', 'case'),
+        ('outbox', 'subject_id', 'subject'),
+        ('paper_confirmations', 'paper_signing_id', 'paper_signing'),
+        ('paper_signings', 'sign_task_id', 'sign_task'),
+        ('receipt_allocations', 'case_id', 'case'),
+        ('receipt_confirmations', 'case_id', 'case'),
+        ('receivable_periods', 'case_id', 'case'),
+        ('repair_internal_notes', 'case_id', 'case'),
+        ('repair_photos', 'case_id', 'case'),
+        ('repair_records', 'case_id', 'case'),
+        ('sign_task_files', 'sign_task_id', 'sign_task'),
+        ('sign_tasks', 'subject_id', 'subject'),
+        ('signature_records', 'subject_id', 'subject'),
+        ('signers', 'sign_task_id', 'sign_task'),
+        ('signing_lapses', 'subject_id', 'subject'),
+        ('sublease_consent_deliveries', 'case_id', 'case'),
+        ('sublease_owner_notices', 'case_id', 'case'),
+        ('sublease_owner_notices', 'master_case_id', 'case')
+      ) AS x (name, col, kind)
+     GROUP BY x.name
+  LOOP
+    v_open := format('(current_user <> ALL (ARRAY[''app_rw'', ''demo_seeder'']) OR (%s))', t.closed);
+    FOR p IN
+      SELECT policyname, cmd, qual, with_check FROM pg_policies
+       WHERE schemaname = 'org' AND tablename = t.name AND policyname LIKE 'org\_isolation%'
+    LOOP
+      EXECUTE format('ALTER POLICY %I ON org.%I', p.policyname, t.name)
+        || CASE WHEN p.qual IS NOT NULL THEN format(' USING ((%s) AND %s)', p.qual, v_open) ELSE '' END
+        || CASE WHEN p.cmd IN ('ALL', 'UPDATE', 'INSERT') THEN format(' WITH CHECK ((%s) AND %s)', coalesce(p.with_check, p.qual), v_open) ELSE '' END;
+    END LOOP;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'org.% 沒有 org_isolation 政策，沒辦法關上', t.name;
+    END IF;
+  END LOOP;
+END
+$$;
+
+-- ============================================================================
+-- 4. 前一手讀紀錄
+
+-- 這個組織對一件案件最後一次經手的界線。今天還在經手、從來沒有經手、平台營運者：都是零列，分不出差別。
+CREATE FUNCTION org.ended_custody_of(p_case_id text)
+RETURNS TABLE (host_org_id text, first_started_at timestamptz, ended_at timestamptz, last_version_id bigint)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT (array_agg(u.org_id ORDER BY u.started_at DESC))[1], min(u.started_at), max(u.ended_at),
+         (array_agg(u.last_version_id ORDER BY u.started_at DESC))[1]
+    FROM org.case_custodies u
+   WHERE u.case_id = p_case_id AND u.handler_org_id = nullif(current_setting('app.org_id', true), '')
+     AND coalesce(current_setting('app.operator_id', true), '') = ''
+  HAVING count(*) > 0 AND bool_and(u.ended_at IS NOT NULL)
+$$;
+REVOKE ALL ON FUNCTION org.ended_custody_of(text) FROM PUBLIC;
+
+-- 界線之前的最後一版。p_scopes 是案件、合約或簽署任務的編號。呼叫前 app.org_id 必須是資料所在的組織。
+-- 先找曾經屬於這些編號的列，再看那一列最後一版還屬不屬於：合約改掛別的案件之後，不得算在原本的案件。
+CREATE FUNCTION org.case_record_as_of(p_tables text[], p_scopes text[], p_ended_at timestamptz, p_last_version_id bigint)
+RETURNS TABLE (source_table text, content jsonb)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT r.source_table, r.content
+    FROM (
+      SELECT DISTINCT ON (v.source_table, v.row_id) v.source_table, v.row_id, v.scope_id, v.content
+        FROM org.case_record_versions v
+       WHERE v.org_id = current_setting('app.org_id', true)
+         AND v.source_table = ANY (p_tables)
+         AND v.id <= p_last_version_id AND v.recorded_at < p_ended_at
+         AND (v.source_table, v.row_id) IN (
+           SELECT m.source_table, m.row_id FROM org.case_record_versions m
+            WHERE m.org_id = current_setting('app.org_id', true) AND m.scope_id = ANY (p_scopes) AND m.source_table = ANY (p_tables))
+       ORDER BY v.source_table, v.row_id, v.id DESC
+    ) r
+   WHERE r.content IS NOT NULL AND r.scope_id = ANY (p_scopes)
+   ORDER BY r.source_table, r.row_id
+$$;
+REVOKE ALL ON FUNCTION org.case_record_as_of(text[], text[], timestamptz, bigint) FROM PUBLIC;
+
+-- 一列在紀錄裡要給這個組織看的內容。接手的組織日後也變成前一手時，看不到更前一手寫的內部備註與原因文字。
+-- 判斷看那段文字第一次出現的時間，不看這一列最後改的時間：別人經手時寫的原因，後來因為改別的欄位又存了一版，仍是別人寫的。
+-- 內部備註整列不回（NULL），其他只清空那個欄位。呼叫前 app.org_id 必須是資料所在的組織。
+CREATE FUNCTION org.case_record_for_handler(p_case_id text, p_handler_org_id text, p_source_table text, p_content jsonb) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org    text := current_setting('app.org_id', true);
+  v_field  text;
+  v_wrote  timestamptz;
+BEGIN
+  v_field := CASE p_source_table
+    WHEN 'repair_internal_notes' THEN 'body'
+    WHEN 'repair_records' THEN 'cancel_reason'
+    WHEN 'case_events' THEN 'payload'
+    WHEN 'contract_events' THEN 'note'
+    WHEN 'ledger_journals' THEN 'reason'
+    WHEN 'case_social_housing_changes' THEN 'reason'
+    WHEN 'case_settlements' THEN 'note'
+  END;
+  IF v_field IS NULL OR coalesce(p_content ->> v_field, '') IN ('', '{}') THEN
+    RETURN p_content;
+  END IF;
+  SELECT v.recorded_at INTO v_wrote FROM org.case_record_versions v
+   WHERE v.org_id = v_org AND v.source_table = p_source_table AND v.row_id = p_content ->> 'id' AND v.content -> v_field = p_content -> v_field
+   ORDER BY v.id LIMIT 1;
+  -- 「建立案件」那一筆不看起日：它之前沒有別的經手方
+  IF EXISTS (
+    SELECT 1 FROM org.case_custodies u
+     WHERE u.org_id = v_org AND u.case_id = p_case_id AND u.handler_org_id = p_handler_org_id
+       AND (u.basis = 'case_created' OR u.started_at <= v_wrote) AND (u.ended_at IS NULL OR v_wrote < u.ended_at)
+  ) THEN
+    RETURN p_content;
+  END IF;
+  IF p_source_table = 'repair_internal_notes' THEN
+    RETURN NULL;
+  END IF;
+  RETURN p_content || jsonb_build_object(v_field, NULL);
+END
+$$;
+REVOKE ALL ON FUNCTION org.case_record_for_handler(text, text, text, jsonb) FROM PUBLIC;
+
+-- org.handled_case_record：前一手讀一件案件在迄日那一刻的紀錄。鍵是表名，值是那張表的列。
+-- 誰能呼叫：app_rw，只回答交易的組織自己。今天還在經手（讀現在的資料）、從來沒有經手、案件不存在：都回 NULL。
+-- 回傳的是資料庫的列，含不給人看的欄位（流水號、檔案位置）。只給 src/lib/case-custody-record 用，由它挑欄位。
+CREATE FUNCTION org.handled_case_record(p_case_id text) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  previous    text := coalesce(current_setting('app.org_id', true), '');
+  b           record;
+  v_contracts text[];
+  v_subjects  text[];
+  v_tasks     text[];
+  v_result    jsonb;
+BEGIN
+  SELECT * INTO b FROM org.ended_custody_of(p_case_id);
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  PERFORM set_config('app.org_id', b.host_org_id, true);
+
+  SELECT coalesce(array_agg(r.content ->> 'id') FILTER (WHERE r.source_table = 'contracts'), '{}'), coalesce(array_agg(r.content ->> 'id'), '{}')
+    INTO v_contracts, v_subjects
+    FROM org.case_record_as_of(ARRAY['contracts', 'documents', 'inspection_certificates'], ARRAY[p_case_id], b.ended_at, b.last_version_id) r;
+  SELECT coalesce(array_agg(r.content ->> 'id'), '{}') INTO v_tasks
+    FROM org.case_record_as_of(ARRAY['sign_tasks'], v_subjects, b.ended_at, b.last_version_id) r;
+
+  SELECT jsonb_object_agg(s.source_table, s.items) INTO v_result
+    FROM (
+      SELECT x.source_table, jsonb_agg(x.content ORDER BY x.content ->> 'id') AS items
+        FROM (
+          SELECT r.source_table, org.case_record_for_handler(p_case_id, previous, r.source_table, r.content) AS content
+            FROM (
+              SELECT * FROM org.case_record_as_of(ARRAY[
+                'cases', 'case_events', 'case_targets', 'case_social_housing_changes', 'case_settlements', 'case_documents', 'documents', 'contracts',
+                'deposit_ledgers', 'deposit_holder_acknowledgments', 'receivable_periods', 'receipt_confirmations', 'receipt_allocations',
+                'ledger_journals', 'ledger_entries',
+                'inspection_records', 'inspection_photos', 'inspection_supplements', 'inspection_confirmations', 'inspection_demand_notices',
+                'inspection_certificates', 'inspection_external_completions', 'repair_records', 'repair_photos', 'repair_internal_notes'
+              ], ARRAY[p_case_id], b.ended_at, b.last_version_id)
+              UNION ALL
+              SELECT * FROM org.case_record_as_of(ARRAY['contract_events', 'contract_payee_accounts', 'contract_mandate_items'], v_contracts, b.ended_at, b.last_version_id)
+              UNION ALL
+              SELECT * FROM org.case_record_as_of(ARRAY['sign_tasks'], v_subjects, b.ended_at, b.last_version_id)
+              UNION ALL
+              SELECT * FROM org.case_record_as_of(ARRAY['sign_task_files'], v_tasks, b.ended_at, b.last_version_id)
+            ) r
+        ) x
+       WHERE x.content IS NOT NULL
+       GROUP BY x.source_table
+    ) s;
+  PERFORM set_config('app.org_id', previous, true);
+  RETURN jsonb_build_object('endedAt', b.ended_at, 'startedAt', b.first_started_at, 'tables', coalesce(v_result, '{}'::jsonb));
+END
+$$;
+REVOKE ALL ON FUNCTION org.handled_case_record(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.handled_case_record(text) TO app_rw;
+
+-- org.handed_over_cases：這個組織經手過、今天不再經手的案件。標題、種類與狀態是迄日那一刻的。只回答交易的組織自己。
+CREATE FUNCTION org.handed_over_cases()
+RETURNS TABLE (case_id text, title text, case_kind text, state text, started_at timestamptz, ended_at timestamptz)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  previous text := coalesce(current_setting('app.org_id', true), '');
+  v_ended  jsonb;
+  r        record;
+  v_case   jsonb;
+BEGIN
+  -- 先整批讀出來再換組織：迴圈中途換 app.org_id，還沒讀到的列會被讀取政策擋掉
+  SELECT jsonb_agg(to_jsonb(b) || jsonb_build_object('id', c.id)) INTO v_ended
+    FROM (SELECT DISTINCT u.case_id AS id FROM org.case_custodies u WHERE u.handler_org_id = nullif(previous, '') AND u.ended_at IS NOT NULL) c
+    CROSS JOIN LATERAL org.ended_custody_of(c.id) b;
+  FOR r IN
+    SELECT * FROM jsonb_to_recordset(coalesce(v_ended, '[]'::jsonb))
+      AS x(id text, host_org_id text, first_started_at timestamptz, ended_at timestamptz, last_version_id bigint)
+     ORDER BY x.ended_at DESC, x.id DESC
+  LOOP
+    PERFORM set_config('app.org_id', r.host_org_id, true);
+    v_case := NULL;
+    SELECT x.content INTO v_case FROM org.case_record_as_of(ARRAY['cases'], ARRAY[r.id], r.ended_at, r.last_version_id) x;
+    PERFORM set_config('app.org_id', previous, true);
+    case_id := r.id;
+    title := v_case ->> 'title';
+    case_kind := v_case ->> 'case_kind';
+    state := v_case ->> 'state';
+    started_at := r.first_started_at;
+    ended_at := r.ended_at;
+    RETURN NEXT;
+  END LOOP;
+END
+$$;
+REVOKE ALL ON FUNCTION org.handed_over_cases() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.handed_over_cases() TO app_rw;
+
+-- ============================================================================
+-- 5. 成員與系統的動作記在現在的經手方
+
+-- 承租人與屋主的動作、排程與簽署回報，都在資料所在組織的交易裡執行。換手之後，它們的稽核與通知必須到現在的經手方，
+-- 否則前一手從自己的稽核鏈與通知看得到之後的動作（修訂 ADR-0122 決議 6）。
+-- 現在的經手方就是資料所在的組織時，什麼都不設，行為和之前相同。
+-- 誰能呼叫：app_rw，只在系統工作，或目前身分是這件案件的成員時。成員的有效期由 authorize() 判斷，這裡不重判。
+-- 系統工作可能在同一個交易處理好幾件案件，所以每次先清掉上一件的設定。
+-- 回傳現在的經手方；案件不在目前的組織、或編號沒有對到案件時回 NULL。
+CREATE FUNCTION org.act_for_current_handler(p_scope_kind text, p_scope_id text) RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org     text := nullif(current_setting('app.org_id', true), '');
+  v_system  boolean := coalesce(current_setting('app.system_task', true), '') = '1';
+  v_case    text;
+  v_handler text;
+BEGIN
+  IF v_system THEN
+    PERFORM set_config('app.actor_org_id', '', true), set_config('app.actor_case_id', '', true);
+  END IF;
+  IF v_org IS NULL THEN
+    RETURN NULL;
+  END IF;
+  v_case := org.case_of_record(p_scope_kind, p_scope_id);
+  SELECT u.handler_org_id INTO v_handler FROM org.case_custodies u WHERE u.org_id = v_org AND u.case_id = v_case AND u.ended_at IS NULL;
+  IF v_handler IS NULL OR v_handler = v_org THEN
+    RETURN v_handler;
+  END IF;
+  IF NOT v_system AND NOT EXISTS (
+    SELECT 1 FROM org.case_members m
+     WHERE m.org_id = v_org AND m.case_id = v_case AND m.party_id = nullif(current_setting('app.party_id', true), '')
+  ) THEN
+    RAISE EXCEPTION '只有系統工作與案件成員的動作能記在現在的經手方' USING ERRCODE = '42501';
+  END IF;
+  PERFORM set_config('app.actor_org_id', v_handler, true), set_config('app.actor_case_id', v_case, true);
+  RETURN v_handler;
+END
+$$;
+REVOKE ALL ON FUNCTION org.act_for_current_handler(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.act_for_current_handler(text, text) TO app_rw;
+
+-- 站內通知寫進現在的經手方的組織（notify()）。讀取仍只有自己組織的。
+CREATE POLICY handler_insert ON org.notifications FOR INSERT
+  WITH CHECK (org_id = nullif(current_setting('app.actor_org_id', true), ''));

@@ -21,12 +21,17 @@ import { recordOperatorAccess } from '../audit/operator-access';
 
 export type ContextKind = 'org' | 'party' | 'control' | 'operator';
 
-/** 一般請求、逐組織的 job。設定 app.org_id，有 partyId 時再設 app.party_id。 */
-export interface OrgContext {
+/**
+ * 一般請求、逐組織的 job。設定 app.org_id，有 partyId 時再設 app.party_id。
+ *
+ * `system`：排程、派送與簽署回報這類沒有人在操作的工作才寫 `system: true`。
+ * 案件換手之後，資料仍放在原來的組織，原來的組織讀寫不到（ADR-0122 決議 4，#1593），但到期提醒與簽署結果仍要處理。
+ * 使用者操作的交易（有 partyId）不得設，型別也擋下。忘了寫的結果是讀不到已換手的案件，不是洩漏。
+ */
+export type OrgContext = {
   kind: 'org';
   orgId: string;
-  partyId?: string;
-}
+} & ({ partyId?: string; system?: undefined } | { partyId?: undefined; system: true });
 
 /** 沒有組織的案件成員讀取（承租人）。只設定 app.party_id。 */
 export interface PartyContext {
@@ -111,6 +116,10 @@ function settingsOf(ctx: DbContext): Array<[name: string, value: string]> {
     case 'org': {
       const s: Array<[string, string]> = [['app.org_id', requireUlid(ctx.orgId, 'orgId')]];
       if (ctx.partyId !== undefined) s.push(['app.party_id', requireUlid(ctx.partyId, 'partyId')]);
+      if (ctx.system !== undefined) {
+        if (ctx.system !== true || ctx.partyId !== undefined) throw new Error('withTx 的 system 只給沒有使用者的系統工作');
+        s.push(['app.system_task', '1']);
+      }
       return s;
     }
     case 'party':
