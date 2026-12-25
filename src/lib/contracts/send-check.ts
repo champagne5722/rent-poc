@@ -350,7 +350,7 @@ async function pdfPagesOf({ contract, mandateItems }: SendFacts, method: Signing
 
 /**
  * 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。存檔不擋原樣送回的舊框（signature-fields-check.ts），
- * 編輯器也看不到這種框，所以在送簽前列出，每個框一項。分流條件有問題時由分流的檢查擋，這裡不列席位。
+ * 編輯器會列出這種框，由使用者按下才刪（#1536），沒刪的在送簽前列出並擋下，每個框一項。分流條件有問題時由分流的檢查擋，這裡不列席位。
  */
 function staleSignatureFieldsBlock(contract: Contract, pageCount: number | null): SendBlock | null {
   const routed = evaluateRouting((contract.fields as { routing?: unknown }).routing, contract.contract_type);

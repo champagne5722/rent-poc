@@ -201,6 +201,14 @@ describe('不會被接受的簽名框', () => {
     expect(changed()).toEqual([box()]);
   });
 
+  it('同一頁、同一位簽署人有兩個以上時，刪除按鈕的名稱加序號，每顆不同；只有一個時不加', () => {
+    const offPage2 = tenantBox({ id: 'gone2', page: 7, y: 0.7 });
+    render({ fields: [offPage, orphan, offPage2] });
+    expect(buttons().map((b) => b['aria-label']).filter((label) => label?.startsWith('刪除第'))).toEqual(['刪除第 8 頁承租人的簽名框（1）', '刪除第 2 頁執業人員的簽名框', '刪除第 8 頁承租人的簽名框（2）']);
+    press('刪除第 8 頁承租人的簽名框（2）');
+    expect(changed()).toEqual([offPage, orphan]);
+  });
+
   it.each([
     ['還沒讀完', { pages: null, pageMap: null, current: false, error: null }],
     ['讀取失敗', { pages: null, pageMap: null, current: false, error: '連線中斷' }],
