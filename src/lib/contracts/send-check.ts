@@ -20,7 +20,10 @@ import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-precond
 import type { SigningMethod } from '../signing-module/provider';
 import { statusAnnexPageMap } from '../status-annex/server';
 import type { Contract, ContractFields, ManagementContractFields } from '../types';
+import { evaluateRouting } from '../signature-routing';
+import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
+import { contractPreviewPageCount } from './preview-pdf';
 import { getContractCaseId } from './repository';
 import { withCorrectedTenantEmail } from './tenant-email';
 
@@ -52,6 +55,9 @@ export type SendCheckCode =
   | 'paper_not_supported'
   | 'paper_no_counterparty'
   | 'consent_not_sendable'
+  // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。只有線上擋
+  | 'signature_field_off_page'
+  | 'signature_field_unknown_seat'
   | OwnerNameCode;
 
 /** 一項擋下送簽的原因。`code` 穩定，畫面依它決定連到哪裡；`message` 是給使用者看的說明。 */
@@ -240,11 +246,13 @@ export async function evaluateContractSend(facts: SendFacts, requested: SigningM
     missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
   const method = effectiveSendMethod(contract, requested);
   const pages = await annexPagesOf(facts, missingFor(method ?? undefined));
-  if (method) return evaluateWithMethod(facts, method, now, missingFor(method), pages);
+  // 簽名框只給線上簽署用，紙本不必知道頁數
+  const fieldPages = method === 'paper' ? null : await signaturePageCountOf(facts, missingFor(method ?? 'online'));
+  if (method) return evaluateWithMethod(facts, method, now, missingFor(method), pages, fieldPages);
 
   // 還沒選：兩種方式各判斷一次，只留兩邊都有的原因。哪些項目只屬於一種方式由判斷本身決定，這裡不另列清單
-  const online = await evaluateWithMethod(facts, 'online', now, missingFor('online'), pages);
-  const paper = await evaluateWithMethod(facts, 'paper', now, missingFor('paper'), pages);
+  const online = await evaluateWithMethod(facts, 'online', now, missingFor('online'), pages, fieldPages);
+  const paper = await evaluateWithMethod(facts, 'paper', now, missingFor('paper'), pages, fieldPages);
   return { ok: false, blocks: [SIGNING_METHOD_REQUIRED_BLOCK, ...commonBlocks(online, paper)] };
 }
 
@@ -271,8 +279,37 @@ async function annexPagesOf({ contract, mandateItems }: SendFacts, missing: stri
 
 type AnnexPages = Awaited<ReturnType<typeof statusAnnexPageMap>>;
 
+/**
+ * 線上簽署的 PDF 有幾頁，用來找落在不存在的頁上的簽名框（#1521）。和簽署區域編輯器看的預覽同一份 PDF。
+ * 沒有簽名框時不產 PDF。欄位還沒填完時 PDF 可能產不出來，那時不查頁碼（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出。
+ */
+async function signaturePageCountOf({ contract, mandateItems }: SendFacts, missing: string[]): Promise<number | null> {
+  if ((contract.signature_fields ?? []).length === 0) return null;
+  try {
+    return await contractPreviewPageCount({ ...contract, signing_method: 'online' }, mandateItems ?? []);
+  } catch (e) {
+    if (missing.length === 0) throw e;
+    return null;
+  }
+}
+
+/**
+ * 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。存檔不擋原樣送回的舊框（signature-fields-check.ts），
+ * 編輯器也看不到這種框，所以在送簽前列出，每個框一項。分流條件有問題時由分流的檢查擋，這裡不列席位。
+ */
+function staleSignatureFieldsBlock(contract: Contract, pageCount: number | null): SendBlock | null {
+  const routed = evaluateRouting((contract.fields as { routing?: unknown }).routing, contract.contract_type);
+  const reasons: SendCheckReason[] = storedSignatureFieldProblems(contract.signature_fields ?? [], {
+    pageCount,
+    seats: routed.ok ? routed.seats : null,
+    contractType: contract.contract_type,
+  });
+  if (reasons.length === 0) return null;
+  return refusedBlock(400, reasons.map((r) => r.message).join('。'), reasons[0].code, reasons);
+}
+
 /** 用一種確定的簽署方式判斷。 */
-async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], pages: AnnexPages): Promise<SendEvaluation> {
+async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: Date, missing: string[], pages: AnnexPages, fieldPages: number | null): Promise<SendEvaluation> {
   const { contract, inputs } = facts;
   const blocks: SendBlock[] = [];
   if (facts.disclosurePending) blocks.push(refusedBlock(409, '這份租約是仲介成交。請先完成不動產說明書的簽署，再送簽租賃契約書', 'disclosure_required'));
@@ -314,6 +351,12 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
       response: { kind: 'reasons', status: prepared.status, error: prepared.error, reasons: prepared.reasons },
       reasons: prepared.reasons.length > 0 ? prepared.reasons : [{ code, message: prepared.error }],
     });
+  }
+
+  // 簽名框只給線上簽署用（#785），紙本不擋
+  if (method === 'online') {
+    const stale = staleSignatureFieldsBlock(contract, fieldPages);
+    if (stale) blocks.push(stale);
   }
 
   // 紙本：規則表必須有這個合約的主辦席位，簽署人中至少有一位對方，否則上傳之後沒有人能確認，任務會停在簽署中
