@@ -9,33 +9,38 @@ import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
 import { isValidPayDay, RENT_MONTHS_PER_PERIOD } from '../lease-payment-terms/terms';
 import { paragraphs } from '../lease-family-clauses';
 import { BLANK, box, fill, fillAmount } from '../official-forms';
-import type { LeaseContractFields, LeaseFeePayer } from '../types';
+import type { LeaseContractFields, LeaseFeePayer, LeasePaymentTerms } from '../types';
 import type { NoticeTitles } from './shared';
 
 /** 說明欄：只有選了「其他」才印寫的內容。 */
-const noteIf = (chosen: boolean, note: string | undefined): string => (chosen ? fill(note) : BLANK);
+export const noteIf = (chosen: boolean, note: string | undefined): string => (chosen ? fill(note) : BLANK);
 
 /** 沒填時印「無」（主控的判斷：沒有約定時印「無」對承租人最清楚，也避免留白事後被補字）。 */
-const orNone = (note: string | undefined): string => (note && note.trim() ? note.trim() : '無');
+export const orNone = (note: string | undefined): string => (note && note.trim() ? note.trim() : '無');
 
-/** 第四點：租金、每期月數、繳款時間、不得調漲與支付方式。 */
-export function rentPaymentClause(f: LeaseContractFields, { lessor, lessee }: NoticeTitles): string {
-  const t = f.paymentTerms ?? {};
+/** 租金支付方式的三個框。住宅租賃、包租與轉租公告的這一段文字相同。 */
+export function rentPaymentMethodText(t: LeasePaymentTerms): string {
   const m = t.rentPayment;
   const transfer = m === 'transfer';
   // 讀不到完整帳號的人，欄位裡只有遮罩（payee-account.ts），印遮罩
   const account = t.transferAccount ?? t.transferAccountMasked;
+  return `租金支付方式：${box(m === 'cash')}現金繳付${box(transfer)}轉帳繳付：金融機構：${noteIf(transfer, t.transferBank)}，戶名：${noteIf(transfer, t.transferAccountName)}，帳號：${noteIf(
+    transfer,
+    account,
+  )}。${box(m === 'other')}其他：${noteIf(m === 'other', t.rentPaymentOtherNote)}。`;
+}
+
+/** 第四點：租金、每期月數、繳款時間、不得調漲與支付方式。 */
+export function rentPaymentClause(f: LeaseContractFields, { lessor, lessee }: NoticeTitles): string {
+  const t = f.paymentTerms ?? {};
   return paragraphs(
     `${lessee}每月租金為新臺幣（下同）${fillAmount(f.rent)}元整，每期應繳納${RENT_MONTHS_PER_PERIOD}個月租金，並於${box(isValidPayDay(f.payDay))}每月${fill(isValidPayDay(f.payDay) ? f.payDay : undefined)}日□每期${BLANK}前支付，不得藉任何理由拖延或拒絕；${lessor}於租賃期間亦不得藉任何理由要求調漲租金。`,
-    `租金支付方式：${box(m === 'cash')}現金繳付${box(transfer)}轉帳繳付：金融機構：${noteIf(transfer, t.transferBank)}，戶名：${noteIf(transfer, t.transferAccountName)}，帳號：${noteIf(
-      transfer,
-      account,
-    )}。${box(m === 'other')}其他：${noteIf(m === 'other', t.rentPaymentOtherNote)}。`,
+    rentPaymentMethodText(t),
   );
 }
 
-/** 一項費用的三個框：由出租人負擔、由承租人負擔、其他。 */
-function payerLines(payer: LeaseFeePayer | undefined, note: string | undefined, { lessor, lessee }: NoticeTitles, withOther = true): string[] {
+/** 一項費用的三個框：由出租的一方負擔、由承租的一方負擔、其他。包租與轉租也用（lease-family-agreed-clauses.ts）。 */
+export function payerLines(payer: LeaseFeePayer | undefined, note: string | undefined, { lessor, lessee }: NoticeTitles, withOther = true): string[] {
   const lines = [`${box(payer === 'party_a')}由${lessor}負擔。`, `${box(payer === 'party_b')}由${lessee}負擔。`];
   return withOther ? [...lines, `${box(payer === 'other')}其他：${noteIf(payer === 'other', note)}。`] : lines;
 }

@@ -2,6 +2,8 @@
 //
 // 公告的應約定事項與應記載事項有許多「□…□…」選項，逐約的選擇存在 `fields.terms`（LeaseFamilyTerms）。
 // 沒填的選項用這裡的預設值。預設值都是第一版的假設，待法務確認（MIL-62），改預設值時同步改測試。
+// 包租契約書 v6 與轉租契約書 v5 起，租金支付、費用負擔與雙方約定事項由雙方選，不讀這裡（#1316，lease-notice/agreed-terms.ts）。
+// 新版本仍從這裡讀的是租賃範圍、標示說明與當事人聯絡資料。
 // 只有純函式與常數，沒有 fs，client 端的 wizard 也能引用。
 
 import { blank } from './contract-clauses';

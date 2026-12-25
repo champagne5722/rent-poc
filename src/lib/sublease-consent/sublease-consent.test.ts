@@ -89,6 +89,16 @@ describe('由包租契約帶入', () => {
     expect(consent.terminationReasons).toContain('第十三條');
   });
 
+  it('包租契約書 v6 起看雙方選的「期限屆滿前得否終止」，不讀舊的欄位（#1316）；v5 照舊讀舊的欄位', () => {
+    const ARTICLE_13 = '（住宅包租契約書第十三條）';
+    const reasons = (fields: Partial<MasterLeaseContractFields>) => subleaseConsentFromMasterLease({ ...MASTER, ...fields }, { masterLeaseContractDate: '2026-12-20' }).terminationReasons;
+    expect(reasons({ templateVersion: 6, leaseTerms: { earlyTermination: 'allowed' } })).toContain(ARTICLE_13);
+    expect(reasons({ templateVersion: 6, leaseTerms: { earlyTermination: 'not_allowed' }, terms: { earlyTermination: 'allowed' } })).not.toContain(ARTICLE_13);
+    expect(reasons({ templateVersion: 6, terms: { earlyTermination: 'allowed' } })).not.toContain(ARTICLE_13);
+    expect(reasons({ templateVersion: 5, leaseTerms: { earlyTermination: 'allowed' }, terms: {} })).not.toContain(ARTICLE_13);
+    expect(reasons({ templateVersion: 5, terms: { earlyTermination: 'allowed' } })).toContain(ARTICLE_13);
+  });
+
   it('包租契約只租一部時，帶入位置說明', () => {
     const consent = subleaseConsentFromMasterLease({ ...MASTER, terms: { scope: 'part', scopeNote: '5 樓左側兩間房' } }, { masterLeaseContractDate: '2026-12-20' });
     expect(consent.units[0]).toMatchObject({ scope: 'part', partLocation: '5 樓左側兩間房' });

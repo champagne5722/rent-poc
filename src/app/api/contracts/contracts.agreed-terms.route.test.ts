@@ -1,30 +1,55 @@
 import { NextRequest } from 'next/server';
+import fs from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
-import { FAKE_ACCOUNT, FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
+import { withPayeeAccount } from '@/lib/contracts/payee-account';
+import { DATA_DIR } from '@/lib/db';
+import { FILLED_LEASE_NOTICE_TERMS, FILLED_MASTER_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
+import { FAKE_ACCOUNT, FILLED_MASTER_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
+import { FILLED_MASTER_ANNEXES, FILLED_OPERATOR_REPAIR_ANNEX, FILLED_SUBLEASE_CONDITION_ANNEX } from '@/lib/master-lease-annex/filled.fixture';
+import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import { signing } from '@/lib/signing-module';
+import type { Contract } from '@/lib/types';
+import { POST as copyRoute } from './[id]/copy/route';
+import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
 import { GET as getOne, PUT as putContract } from './[id]/route';
+import { POST as voidRoute } from './[id]/void/route';
+import { deliverDraft } from './review-delivery-test-kit';
 import { POST } from './route';
+import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // 包租契約書 v6 與轉租契約書 v5 的租金支付、費用負擔與雙方約定事項（#1316）。接縫是 route：存草稿、讀草稿、PDF、送簽前檢查與收款帳號的保護。
 // 新草稿綁的版本不變（template-registry 的 NEW_DRAFT_VERSION_CAP），新版本用 NEW_DRAFT_TEMPLATE_VERSIONS 指定。連線是 PGlite 的 app_rw，RLS 生效。
 
+vi.mock('@/lib/db', async (importOriginal) => {
+  const os = await import('node:os');
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'contracts-agreed-terms-')) };
+});
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
 let kit: RouteDb;
 beforeAll(async () => {
+  vi.stubEnv('PRACTICE_REGISTRY', 'live');
   kit = await setupRouteDb();
 });
-afterAll(() => kit.close());
+afterAll(async () => {
+  await kit.close();
+  fs.rmSync(DATA_DIR, { recursive: true, force: true });
+});
 afterEach(() => vi.unstubAllEnvs());
 
 const OWNER_PARTY = newUlid();
 beforeEach(async () => {
+  // 送簽要指派資料庫裡的專任管理人員，不用假資料的登錄
+  vi.stubEnv('PRACTICE_REGISTRY', 'live');
   await kit.reset();
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   await kit.asOwner(async (db) => {
@@ -46,21 +71,22 @@ type Type = 'master_lease' | 'sublease';
 /** 還沒開放給新草稿的版本，與新草稿現在綁的版本。 */
 const NEW_VERSION = { master_lease: 6, sublease: 5 } as const;
 
-/** 業者建一份包租草稿；`sublease` 時包租生效後再建轉租草稿。`latest` 是 false 時綁新草稿現在的版本。 */
-async function createDraft(type: Type, { latest = true }: { latest?: boolean } = {}): Promise<string> {
+/** 業者建一份包租草稿；`sublease` 時包租生效後再建轉租草稿。`latest` 是 false 時綁新草稿現在的版本。`masterPayment` 在包租生效前存進包租契約。 */
+async function createDraft(type: Type, { latest = true, masterPayment }: { latest?: boolean; masterPayment?: Record<string, unknown> } = {}): Promise<string> {
   vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', latest ? 'master_lease:6,sublease:5' : '');
   const g = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: OWNER_PARTY });
   const master = await POST(req('POST', { property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId }));
   expect(master.status, await master.clone().text()).toBe(201);
   const { id: masterId, case_id: caseId } = (await json(master)).data;
   if (type === 'master_lease') return masterId;
+  if (masterPayment) expect((await put(masterId, { paymentTerms: masterPayment })).status).toBe(200);
   await activateCase(kit, kit.orgA, caseId, { startDate: '2027-01-01', endDate: '2029-12-31' });
   const sub = await POST(req('POST', { property_id: g.propertyId, case_kind: 'sublease' }));
   expect(sub.status, await sub.clone().text()).toBe(201);
   return (await json(sub)).data.id;
 }
 
-const TRANSFER = { ...FILLED_LEASE_PAYMENT_TERMS, electricityBilling: undefined, rentPayment: 'transfer' as const, transferBank: '測試銀行信義分行', transferAccountName: '王大明', transferAccount: FAKE_ACCOUNT };
+const TRANSFER = { ...FILLED_MASTER_LEASE_PAYMENT_TERMS, rentPayment: 'transfer' as const, transferBank: '測試銀行信義分行', transferAccountName: '王大明', transferAccount: FAKE_ACCOUNT };
 const MASKED = '****-****-6789';
 
 describe.each(['master_lease', 'sublease'] as const)('%s：存草稿', (type) => {
@@ -109,5 +135,160 @@ describe('供他人居住與室內裝修的同意', () => {
     const res = await put(await createDraft('sublease'), { leaseTerms });
     expect(res.status).toBe(400);
     expect((await json(res)).error).toBe('雙方約定事項有不認得的欄位');
+  });
+});
+
+/** 存滿一份能送簽的草稿：當事人、租期、附件、雙方約定事項、指派與簽名框。`paymentTerms` 由呼叫端給。 */
+async function fillDraft(type: Type, id: string, paymentTerms: Record<string, unknown>): Promise<void> {
+  const { options } = (await json(await getPractitioners(req('GET'), ctx(id)))).data;
+  const assignments = options.seats.map((seat: { ruleId: string; entities: { id: string; practitioners: { id: string }[]; partySigners: { id: string }[] }[] }) => ({
+    slot: seat.ruleId,
+    entityId: seat.entities[0].id,
+    practitionerId: seat.entities[0].practitioners[0].id,
+    partySignerId: seat.entities[0].partySigners[0].id,
+  }));
+  expect((await putPractitioners(req('PUT', { assignments }), ctx(id))).status).toBe(200);
+  const box = { page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
+  const own =
+    type === 'master_lease'
+      ? { ...FILLED_MASTER_ANNEXES, leaseTerms: FILLED_MASTER_LEASE_NOTICE_TERMS, terms: { partyB: { representative: '王代表' } } }
+      : {
+          tenantName: '李小姐',
+          tenantEmail: 'miss-li@example.com',
+          conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX,
+          operatorRepairAnnex: FILLED_OPERATOR_REPAIR_ANNEX,
+          leaseTerms: FILLED_LEASE_NOTICE_TERMS,
+          terms: { partyA: { representative: '王代表' }, partyB: { mailingAddress: '台北市信義區某路 2 號' } },
+        };
+  const res = await putContract(
+    req('PUT', {
+      fields: { startDate: '2027-02-01', endDate: '2028-01-31', rent: 30000, deposit: 60000, payDay: 5, ...own, paymentTerms },
+      signing_method: 'online',
+      signature_fields: [
+        { id: 'a', signer: 'party_a', ...box },
+        { id: 'b', signer: 'party_b', ...box, y: 0.3 },
+        ...options.seats.map((seat: { ruleId: string }, i: number) => ({ id: `p${i}`, signer: 'practitioner', slot: seat.ruleId, ...box, y: 0.5 + i * 0.1 })),
+      ],
+    }),
+    ctx(id),
+  );
+  expect(res.status, await res.clone().text()).toBe(200);
+}
+const paymentOf = (type: Type) => (type === 'master_lease' ? TRANSFER : { ...TRANSFER, electricityBilling: 'per_kwh' });
+
+describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
+  it('全部選好後送得出去；送出的 PDF 印選的內容與完整帳號，合約欄位、操作紀錄與合約歷程沒有帳號的明文', async () => {
+    const id = await createDraft(type);
+    await fillDraft(type, id, paymentOf(type));
+    await deliverDraft(id);
+    const send = vi.spyOn(signing, 'send');
+    const { res, check } = await checkThenSend(id);
+    expect(check.reasons).toEqual([]);
+    expect(res.status).toBe(200);
+    const text = squash((await readPdfItems(new Uint8Array(send.mock.calls[0][1].pdf))).map(pageText).join('\n'));
+    send.mockRestore();
+    expect(text).toContain(squash(`■轉帳繳付：金融機構：測試銀行信義分行，戶名：王大明，帳號：${FAKE_ACCOUNT}。`));
+    expect(text).toContain(squash('並於每■月□期5日前支付'));
+    expect(text).toContain(squash('租賃雙方□得■不得'));
+    expect(text).not.toContain(MASKED);
+    const traces = await asHost(async (tx) => ({
+      fields: (await tx.query<{ v: string }>('SELECT fields::text AS v FROM org.contracts')).rows,
+      audit: (await tx.query<{ v: string }>('SELECT payload::text AS v FROM audit.events')).rows,
+      events: (await tx.query<{ v: string }>(`SELECT coalesce(note, '') AS v FROM org.contract_events`)).rows,
+    }));
+    for (const [name, rows] of Object.entries(traces)) {
+      expect(rows.length, name).toBeGreaterThan(0);
+      expect(rows.map((r) => r.v).join('\n').replace(/-/g, ''), name).not.toContain(FAKE_ACCOUNT.replace(/-/g, ''));
+    }
+  });
+
+  it('沒選的項目逐項列在送簽前還差，field 就是標籤', async () => {
+    const id = await createDraft(type);
+    await fillDraft(type, id, {});
+    expect((await put(id, { payDay: null, leaseTerms: {} })).status).toBe(200);
+    const listed = (await checkSend(id)).reasons.filter((r) => r.code === 'fields_missing').map((r) => r.field);
+    const payment = [P.payDay, P.rentPayment, P.managementFee, P.waterFee, P.electricityFee, P.gasFee, P.internetFee];
+    const notice =
+      type === 'master_lease'
+        ? ['是否同意以其他方式供他人居住', '是否同意室內裝修', '期限屆滿前得否終止租約', '是否約定以電子方式通知', '是否辦理公證']
+        : ['室內裝修的返還方式', '期限屆滿前得否終止租約', '是否約定以電子方式通知', '是否辦理公證'];
+    expect(listed).toEqual([...payment, ...notice]);
+  });
+
+  it('選轉帳、欄位有遮罩而帳號表沒有那一列時，送簽前列出帳號', async () => {
+    const id = await createDraft(type);
+    await fillDraft(type, id, paymentOf(type));
+    expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.transferAccount);
+    await asHost((tx) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id]));
+    expect((await checkSend(id)).reasons.map((r) => r.field)).toContain(P.transferAccount);
+  });
+});
+
+describe('收款帳號：誰讀得到', () => {
+  /** 在這份合約的案件加一位成員，回傳他的 party。 */
+  async function addMember(contractId: string, relation: 'lessee' | 'broker' | 'practitioner'): Promise<string> {
+    const party = newUlid();
+    await asHost(async (tx) => {
+      const caseId = (await tx.query<{ case_id: string }>('SELECT case_id FROM org.contracts WHERE id = $1', [contractId])).rows[0].case_id;
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [party, `${relation}-${party.toLowerCase()}@example.com`, relation]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`, [newUlid(), kit.orgA, caseId, party, relation]);
+    });
+    return party;
+  }
+  /** 這位當事人用自己的連線讀合約。讀不到合約時 `terms` 是 null；`rows` 是他在帳號表看得到的帳號。 */
+  const asParty = (partyId: string, contractId: string) =>
+    withTx({ kind: 'party', partyId }, async (tx) => {
+      const visible = (await tx.query<Contract>('SELECT id, contract_type, fields FROM org.contracts WHERE id = $1', [contractId])).rows[0];
+      const terms = visible ? ((await withPayeeAccount(tx as never, visible)).fields as { paymentTerms?: Record<string, unknown> }).paymentTerms : null;
+      const rows = (await tx.query<{ a: string }>('SELECT account_number AS a FROM org.contract_payee_accounts')).rows.map((r) => r.a);
+      return { terms, rows };
+    });
+  const relationsOf = (contractId: string) =>
+    asHost(async (tx) => (await tx.query<{ party_id: string; relation: string }>('SELECT m.party_id, m.relation FROM org.case_members m JOIN org.contracts c ON c.case_id = m.case_id WHERE c.id = $1', [contractId])).rows);
+  const SUBLEASE_ACCOUNT = '5555-6666-7777';
+
+  it('包租案件的屋主讀得到自己那份契約的完整帳號；經紀業者與管理人員只有遮罩', async () => {
+    const id = await createDraft('master_lease');
+    await put(id, { paymentTerms: TRANSFER });
+    expect(await relationsOf(id)).toContainEqual({ party_id: OWNER_PARTY, relation: 'lessor' });
+    expect(await asParty(OWNER_PARTY, id)).toMatchObject({ terms: { transferAccount: FAKE_ACCOUNT }, rows: [FAKE_ACCOUNT] });
+    for (const relation of ['broker', 'practitioner'] as const) {
+      const view = await asParty(await addMember(id, relation), id);
+      expect(view.terms, relation).toMatchObject({ transferAccountMasked: MASKED });
+      expect(view.terms, relation).not.toHaveProperty('transferAccount');
+      expect(view.rows, relation).toEqual([]);
+    }
+  });
+
+  it('轉租案件的承租人讀得到自己那份契約的完整帳號，讀不到包租契約的帳號；經紀業者與管理人員只有遮罩；屋主讀不到完整帳號', async () => {
+    const id = await createDraft('sublease', { masterPayment: TRANSFER });
+    const masterId = await asHost(async (tx) => (await tx.query<{ id: string }>(`SELECT id FROM org.contracts WHERE contract_type = 'master_lease'`)).rows[0].id);
+    await put(id, { paymentTerms: { ...paymentOf('sublease'), transferAccount: SUBLEASE_ACCOUNT } });
+    const lessee = await addMember(id, 'lessee');
+    expect(await asParty(lessee, id)).toMatchObject({ terms: { transferAccount: SUBLEASE_ACCOUNT }, rows: [SUBLEASE_ACCOUNT] });
+    expect((await asParty(lessee, masterId)).terms).toBeNull();
+    expect(await relationsOf(id)).toContainEqual({ party_id: OWNER_PARTY, relation: 'owner' });
+    // 既有的讀取政策不讓轉租案件的屋主讀轉租契約，所以連遮罩都沒有；他是包租契約的出租人，帳號表只看得到那一份
+    expect(await asParty(OWNER_PARTY, id)).toEqual({ terms: null, rows: [FAKE_ACCOUNT] });
+    for (const relation of ['broker', 'practitioner'] as const) {
+      const view = await asParty(await addMember(id, relation), id);
+      expect(view.terms).toMatchObject({ transferAccountMasked: '****-****-7777' });
+      expect(view.terms).not.toHaveProperty('transferAccount');
+      expect(view.rows).toEqual([]);
+    }
+  });
+});
+
+describe('複製為新草稿', () => {
+  it('包租契約書 v6 撤回後複製：新草稿帶著同一個完整帳號與選好的項目', async () => {
+    const id = await createDraft('master_lease');
+    await fillDraft('master_lease', id, TRANSFER);
+    expect((await checkThenSend(id)).res.status).toBe(200);
+    expect((await voidRoute(req('POST', { reason: '改租金' }), ctx(id))).status).toBe(200);
+    const copied = await copyRoute(req('POST'), ctx(id));
+    expect(copied.status, await copied.clone().text()).toBe(201);
+    const { fields } = await read((await json(copied)).data.id);
+    expect(fields.paymentTerms).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
+    expect(fields.leaseTerms).toEqual(FILLED_MASTER_LEASE_NOTICE_TERMS);
   });
 });

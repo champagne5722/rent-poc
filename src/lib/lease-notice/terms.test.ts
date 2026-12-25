@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FILLED_LEASE_NOTICE_TERMS } from './fixtures';
+import { FILLED_LEASE_NOTICE_TERMS, FILLED_MASTER_LEASE_NOTICE_TERMS } from './fixtures';
 import type { LeaseNoticeTerms } from '../types';
 import { usesAgreedTerms } from './agreed-terms';
 import {
@@ -72,7 +72,7 @@ describe('草稿存檔時的形狀檢查', () => {
 describe('包租與轉租的雙方約定事項（#1316）', () => {
   const M = MASTER.labels;
   const S = SUBLEASE.labels;
-  const MASTER_FILLED: LeaseNoticeTerms = { ...FILLED_LEASE_NOTICE_TERMS, otherUse: 'not_allowed', renovation: 'not_allowed', restoreOnReturn: undefined };
+  const MASTER_FILLED = FILLED_MASTER_LEASE_NOTICE_TERMS;
 
   it('一項都沒選時，照各自公告的點次列出；包租多了供他人居住與是否同意室內裝修', () => {
     expect(leaseNoticeTermIssues(undefined, MASTER)).toEqual([M.otherUse, M.renovation, M.earlyTermination, M.electronicNotice, M.notarization]);

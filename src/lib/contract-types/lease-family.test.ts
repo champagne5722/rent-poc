@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEGACY_TERMS, partyLabels } from '../labels';
 import { contractPdfRenderer } from '../contract-pdf';
-import { SUBLEASE_TEMPLATE, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3 } from '../clause-library';
+import { SUBLEASE_TEMPLATE, SUBLEASE_TEMPLATE_V4, SUBLEASE_TEMPLATE_V5, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3, MASTER_LEASE_TEMPLATE_V6 } from '../clause-library';
 import { evaluateRouting } from '../signature-routing';
 import { SIGNATURE_RULES_VERSION } from '../signature-routing';
 import { defaultStatusAnnex, statusAnnexOf, statusAnnexRequired } from '../status-annex';
@@ -171,6 +171,15 @@ describe('建立草稿與欄位檢核', () => {
         equipmentAnnex: EQUIPMENT_ANNEX,
       });
     }
+  });
+
+  it('每月繳款日：包租 v6 與轉租 v5 起不預填，由雙方約定；更早的版本照舊預填 5（#1316）', () => {
+    const payDay = (type: 'master_lease' | 'sublease', template?: typeof MASTER_LEASE_TEMPLATE) =>
+      (initialFieldsFor(type, { property: PROPERTY, template }) as MasterLeaseContractFields).payDay;
+    expect(payDay('master_lease', MASTER_LEASE_TEMPLATE_V6)).toBeNull();
+    expect(payDay('sublease', SUBLEASE_TEMPLATE_V5)).toBeNull();
+    expect(payDay('master_lease', MASTER_LEASE_TEMPLATE)).toBe(5);
+    expect(payDay('sublease', SUBLEASE_TEMPLATE_V4)).toBe(5);
   });
 
   it('分流條件快照由合約類型決定，只有經紀居間取自輸入', () => {

@@ -4,7 +4,8 @@
 // docs/research/asset-mgmt-platform/legal-sources/sublease-notice-text.md
 // （108 年 2 月 23 日內授中辦地字第 1080260690 號公告，113 年 11 月 21 日台內地字第 1130266382 號公告修正）。
 // 條號與公告的點次一一對應：第 N 條就是應記載事項第 N 點，公告內「第 X 點」的引用改寫成「第 X 條」。
-// 公告的選項（□…□…）存在 `fields.terms`，沒填的用 lease-family-terms.ts 的預設值，預設值待法務確認（MIL-62）。
+// 公告的選項（□…□…）：範本 v5 起由雙方選，存在 `fields.paymentTerms` 與 `fields.leaseTerms`，沒選的印空白勾選框（#1316，lease-family-agreed-clauses.ts）。
+// v4 以下存在 `fields.terms`，沒填的用 lease-family-terms.ts 的預設值，條文不變。
 //
 // 不得記載事項十點不另成條文，而是用測試守住：條文不得含這十種記載，並且正面寫出相反的記載（見測試）。
 // 審閱期：公告要求審閱期間至少三日，第一條寫明承租人的審閱權利。MIL-242 起系統強制審閱期：業者記錄交付契約全文的日期，
@@ -40,6 +41,16 @@ import {
   type NoticeClause,
   type NoticePoint,
 } from './lease-family-clauses';
+import {
+  earlyTerminationText,
+  electronicNoticeParagraph,
+  notarizationParagraphs,
+  rentParagraphs,
+  restoreParagraph,
+  subleaseFeeParagraphs,
+  taxParagraphs,
+} from './lease-family-agreed-clauses';
+import { usesAgreedTerms } from './lease-notice/agreed-terms';
 import { OPERATOR_REPAIR_ANNEX_NUMBER, OPERATOR_REPAIR_ANNEX_TITLE, usesOperatorRepairAnnex } from './master-lease-annex/operator-repair';
 import { partyLabels } from './labels';
 import {
@@ -108,6 +119,9 @@ export const SUBLEASE_PROHIBITED_POINTS: readonly NoticePoint[] = [
   { point: 10, title: '不得約定承租人不得申請租金補貼' },
 ];
 
+/** 第七條第一項：公告固定由包租業負擔的兩款稅費。 */
+const FIXED_TAXES: readonly [string, string] = [`${OPERATOR}收取現金者，其銀錢收據應貼用之印花稅票，由${OPERATOR}負擔。`, `依營業稅法規定應開立發票報繳之營業稅，由${OPERATOR}負擔。`];
+
 function dateRange(start: string, end: string): string {
   return `自 ${fmtDate(start)}起至 ${fmtDate(end)}止`;
 }
@@ -127,6 +141,8 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
   const t: ResolvedLeaseFamilyTerms = resolveLeaseFamilyTerms(f.terms);
   const scopeText = t.scope === 'whole' ? '全部' : `一部：${blank(t.scopeNote)}`;
   const notarized = t.notarization === 'agreed';
+  // 範本 v5 起，下列條文由雙方選，不讀上面的 `terms` 與預設值（#1316）
+  const agreed = usesAgreedTerms('sublease', f) ? (f.leaseTerms ?? {}) : null;
 
   return [
     // 1
@@ -156,7 +172,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
     // 4
     {
       title: '租金約定及支付',
-      body: paragraphs(
+      body: agreed ? rentParagraphs(f, TITLES, `；${OPERATOR}於租賃期間亦不得藉任何理由要求調漲租金。`) : paragraphs(
         `${LESSEE}每月租金為${fmtMoney(f.rent)}，每期應繳納一個月租金，並於每月 ${
           f.payDay != null ? f.payDay : '＿＿'
         } 日前支付，不得藉任何理由拖延或拒絕；${OPERATOR}於租賃期間亦不得藉任何理由要求調漲租金。`,
@@ -176,7 +192,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
     // 6
     {
       title: '租賃期間相關費用之支付',
-      body: paragraphs(
+      body: agreed ? subleaseFeeParagraphs(f, TITLES) : paragraphs(
         '租賃期間，使用租賃住宅所生之相關費用：',
         items(feeLines(t, { partyA: OPERATOR, partyB: LESSEE }, { tenantBearsLimits: true })),
       ),
@@ -184,11 +200,10 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
     // 7
     {
       title: '稅費負擔之約定',
-      body: paragraphs(
+      body: agreed ? taxParagraphs(f, TITLES, FIXED_TAXES) : paragraphs(
         '本契約有關稅費，依下列約定辦理：',
         items([
-          `${OPERATOR}收取現金者，其銀錢收據應貼用之印花稅票，由${OPERATOR}負擔。`,
-          `依營業稅法規定應開立發票報繳之營業稅，由${OPERATOR}負擔。`,
+          ...FIXED_TAXES,
           '其他稅費及其支付方式：依相關法令規定辦理，法令未規定者由租賃雙方另行約定。',
         ]),
         '本契約租賃雙方同意辦理公證者，其有關費用依下列約定辦理：',
@@ -217,7 +232,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
       title: '室內裝修',
       body: paragraphs(
         ...renovationParagraphs(TITLES),
-        `第一項情形，${LESSEE}返還租賃住宅時，${choice(t.restoreOnReturn === 'restore', '應負責回復原狀', '現況返還')}。`,
+        agreed ? restoreParagraph(agreed, '第一項情形', TITLES) : `第一項情形，${LESSEE}返還租賃住宅時，${choice(t.restoreOnReturn === 'restore', '應負責回復原狀', '現況返還')}。`,
       ),
     },
     // 11
@@ -259,7 +274,7 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
     {
       title: '提前終止租約之約定',
       body: paragraphs(
-        `本契約於期限屆滿前，除第十七條及第十八條規定外，租賃雙方${choice(t.earlyTermination === 'allowed', '得', '不得')}終止租約。`,
+        `本契約於期限屆滿前，除第十七條及第十八條規定外，租賃雙方${agreed ? earlyTerminationText(agreed) : choice(t.earlyTermination === 'allowed', '得', '不得')}終止租約。`,
         '依約定得終止租約者，租賃之一方應至少於終止前一個月通知他方。一方未為先期通知而逕行終止租約者，應賠償他方最高不得超過一個月租金額之違約金。',
         `前項${LESSEE}應賠償之違約金得由第五條第一項規定之押金中抵充。`,
         `租期屆滿前，依第二項規定終止租約者，${OPERATOR}已預收之租金應返還予${LESSEE}。`,
@@ -339,17 +354,19 @@ function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | und
       title: '履行本契約之通知',
       body: paragraphs(
         '除本契約另有約定外，租賃雙方相互間之通知，以郵寄為之者，應以本契約所記載之地址為準；如因地址變更未告知他方，致通知無法到達時，以第一次郵遞之日期推定為到達日。',
-        '前項之通知，租賃雙方約定得以本契約所記載之電子郵件信箱，以文字顯示方式為之。',
+        agreed ? electronicNoticeParagraph(f, TITLES) : '前項之通知，租賃雙方約定得以本契約所記載之電子郵件信箱，以文字顯示方式為之。',
       ),
     },
     // 22
     {
       title: '其他約定',
       body: paragraphs(
-        `本契約租賃雙方${choice(notarized, '同意', '不同意')}辦理公證。`,
-        `本契約經辦理公證者，租賃雙方${choice(notarized, '同意', '不同意')}公證書載明下列事項應逕受強制執行：`,
-        items(enforcementItems(TITLES)),
-        '公證書載明金錢債務逕受強制執行時，如有保證人者，前項後段第（二）款之效力及於保證人。',
+        ...(agreed ? [notarizationParagraphs(agreed, TITLES, '前項')] : [
+          `本契約租賃雙方${choice(notarized, '同意', '不同意')}辦理公證。`,
+          `本契約經辦理公證者，租賃雙方${choice(notarized, '同意', '不同意')}公證書載明下列事項應逕受強制執行：`,
+          items(enforcementItems(TITLES)),
+          '公證書載明金錢債務逕受強制執行時，如有保證人者，前項後段第（二）款之效力及於保證人。',
+        ]),
         `本契約之約定，不影響${LESSEE}依法申報租賃費用支出及申請租金補貼之權利。`,
         `其他約定事項：${f.extra && f.extra.trim() ? f.extra.trim() : '無。'}`,
       ),

@@ -9,3 +9,13 @@ export const FILLED_LEASE_NOTICE_TERMS: LeaseNoticeTerms = {
   electronicNoticeWays: ['email'],
   notarization: 'not_agreed',
 };
+
+/** 包租契約書 v6 用的：多了供他人居住與室內裝修的同意，不同意裝修時沒有返還方式（#1316）。轉租契約書 v5 用 FILLED_LEASE_NOTICE_TERMS。 */
+export const FILLED_MASTER_LEASE_NOTICE_TERMS: LeaseNoticeTerms = {
+  otherUse: 'not_allowed',
+  renovation: 'not_allowed',
+  earlyTermination: 'not_allowed',
+  electronicNotice: 'agreed',
+  electronicNoticeWays: ['email'],
+  notarization: 'not_agreed',
+};

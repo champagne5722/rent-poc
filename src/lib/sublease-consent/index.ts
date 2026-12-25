@@ -8,6 +8,7 @@ import { SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clau
 import { printedPartyName } from '../contract-types/signatory';
 import { items } from '../lease-family-clauses';
 import { resolveLeaseFamilyTerms } from '../lease-family-terms';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
 import { LESSOR_TERMINATION_REASONS, OPERATOR_TERMINATION_REASONS } from '../master-lease-clauses';
 import { ELECTRONIC_CONTRACT_DAY, contractDayText, lessorLetterSigningDateLine, requiresContractDate, usesContractDateRule, type ContractDatePrint } from '../master-lease-annex/contract-date';
 import { box, fill, rocDate, type OfficialDeviation } from '../official-forms';
@@ -75,7 +76,9 @@ function terminationReasonsOf(fields: MasterLeaseContractFields): string {
     `出租人得提前終止租約之事由（住宅包租契約書第十六條第一項）：\n${items(LESSOR_TERMINATION_REASONS)}`,
     `包租業得提前終止租約之事由（住宅包租契約書第十七條第一項）：\n${items(OPERATOR_TERMINATION_REASONS)}`,
   ];
-  if (resolveLeaseFamilyTerms(fields.terms).earlyTermination === 'allowed') {
+  // 包租契約書 v6 起，得否終止由雙方選，存在 leaseTerms（#1316）。v5 以下照舊讀 terms 與預設值
+  const earlyTermination = usesAgreedTerms('master_lease', fields) ? fields.leaseTerms?.earlyTermination : resolveLeaseFamilyTerms(fields.terms).earlyTermination;
+  if (earlyTermination === 'allowed') {
     groups.unshift('租賃雙方得於租賃期限屆滿前終止租約，並應至少於終止前一個月通知他方（住宅包租契約書第十三條）。');
   }
   return groups.join('\n');

@@ -179,7 +179,7 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
     sublease: '第十點第三項',
     leaseText: '承租人返還租賃住宅時，應□負責回復原狀',
     subleaseText: '承租人返還租賃住宅時，□應負責回復原狀',
-    note: '勾選框的位置不同。轉租契約書（範本 v3）印選擇的文字，租賃契約書 v7 照公告印勾選框，沒有選的不印成約定。',
+    note: '勾選框的位置不同。轉租契約書 v4 以下印選擇的文字；轉租契約書 v5（#1316）與租賃契約書 v7 照公告印勾選框，沒有選的不印成約定。',
   },
   {
     lease: '第十一點',
@@ -277,14 +277,14 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
     sublease: '第二十一點',
     leaseText: '應以本契約所記載之地址為準。如因地址變更未告知他方',
     subleaseText: '應以本契約所記載之地址為準；如因地址變更未告知他方',
-    note: '租賃分成三項，第三項引用「第一項」；轉租兩項，引用「前項」。轉租契約書（範本 v3）的電子通知固定寫電子郵件信箱，租賃契約書 v7 照公告由雙方勾選。',
+    note: '租賃分成三項，第三項引用「第一項」；轉租兩項，引用「前項」。轉租契約書 v4 以下的電子通知固定寫電子郵件信箱；轉租契約書 v5（#1316）與租賃契約書 v7 照公告由雙方勾選。',
   },
   {
     lease: '第二十一點',
     sublease: '第二十二點',
     leaseText: '□一、承租人如於租期屆滿後不返還租賃住宅。',
     subleaseText: '□（一）承租人如於租期屆滿後不返還租賃住宅。',
-    note: '三款的文字相同（共用 enforcementItems），款次寫法不同。轉租契約書印同意或不同意的文字，租賃契約書 v7 照公告印勾選框。',
+    note: '三款的文字相同（共用 enforcementItems），款次寫法不同。轉租契約書 v4 以下印同意或不同意的文字；轉租契約書 v5（#1316）與租賃契約書 v7 照公告印勾選框。',
   },
   {
     lease: '第二十二點',
