@@ -109,17 +109,28 @@ export function signatureFieldsError(fields: readonly unknown[], context: Signat
   return null;
 }
 
+/** 不會被接受的框與原因。 */
+export interface StaleSignatureField {
+  field: SignatureField;
+  code: Problem['code'];
+  /** 第幾頁、哪一位簽署人、哪裡不對。 */
+  reason: string;
+}
+
 /**
- * 存著的框裡，落在不存在的頁上、或簽署人不是這份合約席位的框，每個框一項（送簽前檢查用）。
- * 這種框存檔時不擋（見檔頭），所以送簽前要列出並擋下。分流條件不成立時（seats 是 null）由分流的檢查擋，這裡不列席位。
+ * 落在不存在的頁上、或簽署人不是這份合約席位的框，每個框一項。送簽前檢查與編輯器的清單（#1536）同一份判斷。
+ * 頁數不知道時（pageCount 是 null）不判斷頁碼。分流條件不成立時（seats 是 null）由分流的檢查擋，這裡不列席位。
  */
-export function storedSignatureFieldProblems(fields: readonly SignatureField[], context: Omit<SignatureFieldsContext, 'stored'>): Problem[] {
+export function staleSignatureFields(fields: readonly SignatureField[], context: Omit<SignatureFieldsContext, 'stored'>): StaleSignatureField[] {
   const { pageCount, seats, contractType } = context;
-  const fix = '，請刪除或重新放置這個簽名框';
-  const problems: Problem[] = [];
-  for (const field of fields) {
-    if (pageMissing(field, pageCount)) problems.push({ code: 'signature_field_off_page', message: `${pageMissingText(field, pageCount!, contractType)}${fix}` });
-    else if (seats !== null && seatMissing(field, seats)) problems.push({ code: 'signature_field_unknown_seat', message: `${seatMissingText(field, contractType)}${fix}` });
-  }
-  return problems;
+  return fields.flatMap((field): StaleSignatureField[] => {
+    if (pageMissing(field, pageCount)) return [{ field, code: 'signature_field_off_page', reason: pageMissingText(field, pageCount!, contractType) }];
+    if (seats !== null && seatMissing(field, seats)) return [{ field, code: 'signature_field_unknown_seat', reason: seatMissingText(field, contractType) }];
+    return [];
+  });
+}
+
+/** 存著的框裡不會被接受的框（送簽前檢查用）。這種框存檔時不擋（見檔頭），所以送簽前要列出並擋下。 */
+export function storedSignatureFieldProblems(fields: readonly SignatureField[], context: Omit<SignatureFieldsContext, 'stored'>): Problem[] {
+  return staleSignatureFields(fields, context).map(({ code, reason }) => ({ code, message: `${reason}，請刪除或重新放置這個簽名框` }));
 }
