@@ -2,7 +2,7 @@
 // 來源：內政部 114 年 4 月 18 日台內地字第 1140113583 號公告修正版，內政部主管法規共用系統 https://glrs.moi.gov.tw/LawContent.aspx?id=GL000907 。
 // 轉錄檔：docs/research/asset-mgmt-platform/legal-sources/lease-notice-text.md 第 316 至 343 行。主控另用官方頁的原始內容確認：
 // 開頭是「承租人＿＿向出租人＿＿承租住宅」，明細表只有四個分區名稱，沒有預列設備。
-// 這裡只放原文，空格與換行照原頁去掉，字不改。不得為了讓測試通過而改。和平台文字的差異登記在 repair-annex.ts 的 LEASE_REPAIR_ANNEX_DEVIATIONS。
+// 這裡只放原文，空格與換行照原頁去掉，字不改。不得為了讓測試通過而改。和平台文字的差異登記在 repair-annex.ts 的 TENANT_REPAIR_ANNEX_DEVIATIONS。
 
 export const OFFICIAL_LEASE_REPAIR_TITLE = '承租人負責修繕項目及範圍確認書';
 

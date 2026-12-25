@@ -135,6 +135,21 @@ describe('GET /api/contracts/[id]/tenant-repair-annex', () => {
   });
 });
 
+describe('別的組織讀取', () => {
+  it('兩支 GET 由另一個組織的身分讀取：和不存在的合約同一個 404，不洩漏附件內容', async () => {
+    const id = await create();
+    const mine = await Promise.all([getConditionAnnex(get(id), ctx(id)), getTenantRepairAnnex(get(id), ctx(id))]);
+    expect(mine.map((r) => r.status)).toEqual([200, 200]);
+    actAs(kit.orgB);
+    for (const [name, read] of [['condition-annex', getConditionAnnex], ['tenant-repair-annex', getTenantRepairAnnex]] as const) {
+      const other = await read(get(id), ctx(id));
+      const missing = await read(get(id), ctx(newUlid()));
+      expect(other.status, name).toBe(404);
+      expect(await json(other), name).toEqual(await json(missing));
+    }
+  });
+});
+
 describe('存兩份附件', () => {
   it('PUT 存附件三：200 並寫進合約，GET 讀回列與缺漏；形狀不對：400 與說明，內容不變', async () => {
     const id = await create();

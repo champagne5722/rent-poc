@@ -5,7 +5,6 @@ import { contractPdfRenderer } from './contract-pdf';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from './lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from './lease-notice/fixtures';
 import { OFFICIAL_LEASE_CONDITION_ITEMS } from './master-lease-annex/lease-official.fixture';
-import { signatureBlockLayout } from './pdf-layout';
 import { pageText, readPdfItems, squash } from './pdf-text-kit';
 import { stampFieldRect } from './signature-layout';
 import { evaluateRouting } from './signature-routing';
@@ -124,16 +123,26 @@ describe('線上簽署時，兩份附件的簽名框由平台放', () => {
     return evaluation.plan;
   })();
 
-  it('附件一與附件三的簽署欄各放出租人、承租人兩個框，落點照印的順序', async () => {
-    const { pages } = await render(V7);
+  it('附件一與附件三的簽署欄各放出租人、承租人兩個框，落點對著 PDF 裡印出的「簽章：」', async () => {
+    const { pdf, pages } = await render(V7);
+    const items = await readPdfItems(pdf);
+    const { conditionAnnexPage, tenantRepairAnnexPage } = pages;
+    if (conditionAnnexPage === undefined || tenantRepairAnnexPage === undefined) throw new Error('預期有兩份附件的頁碼');
+    // 期望值從 PDF 讀出「簽章：」實際印的位置，不用實作的版面函式算
+    const stampsOn = (page: number) => items[page].filter((i) => i.str === '簽章：').map((i) => i.y);
+    expect(stampsOn(conditionAnnexPage)).toHaveLength(2);
+    expect(stampsOn(tenantRepairAnnexPage)).toHaveLength(2);
     const fields = annexSignatureFields(plan, pages, []);
-    const spots = signatureBlockLayout([{ role: 'party_a' }, { role: 'party_b' }]).map((s) => stampFieldRect(s.stampBaseline).y);
-    expect(fields.map((f) => [f.signer, f.page, f.y])).toEqual([
-      ['party_a', pages.conditionAnnexPage, spots[0]],
-      ['party_b', pages.conditionAnnexPage, spots[1]],
-      ['party_a', pages.tenantRepairAnnexPage, spots[0]],
-      ['party_b', pages.tenantRepairAnnexPage, spots[1]],
+    const expected = (page: number) => stampsOn(page).map((baseline) => stampFieldRect(baseline).y);
+    expect(fields.map((f) => [f.signer, f.page])).toEqual([
+      ['party_a', conditionAnnexPage],
+      ['party_b', conditionAnnexPage],
+      ['party_a', tenantRepairAnnexPage],
+      ['party_b', tenantRepairAnnexPage],
     ]);
+    // PDF 的座標只留兩位小數，所以比到小數點後三位
+    const ys = [...expected(conditionAnnexPage), ...expected(tenantRepairAnnexPage)];
+    fields.forEach((f, i) => expect(f.y).toBeCloseTo(ys[i], 3));
   });
 
   it('v6 的合約不補框', async () => {

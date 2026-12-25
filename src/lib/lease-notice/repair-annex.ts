@@ -6,7 +6,7 @@
 // 所以明細表沒有任何一列不算缺漏；修繕聯絡方式（附註 3）必選。
 // 定義另做，不沿用包租附件三（master-lease-annex/repair.ts）的列模型：公告的明細表只有四個分區，每列只有項目、數量、備註，沒有預列設備。
 // 明細表的列有兩個來源：契約設備表裡修繕責任是承租人的列（設備只填一次），以及直接加的項目。不從包租或轉租合約帶入任何列。
-// 只有純函式，沒有 fs，client 端也能引用。PDF 的畫法在 pdf-tenant-repair-annex.ts。
+// 只有純函式，沒有 fs，client 端也能引用。PDF 的畫法在 pdf-lease-annexes.ts。
 
 import { ELECTRONIC_CONTRACT_DAY } from '../master-lease-annex/contract-date';
 import { box, fill, rocDate, type OfficialDeviation } from '../official-forms';

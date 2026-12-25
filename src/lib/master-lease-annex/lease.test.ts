@@ -11,7 +11,13 @@ import {
   renderConditionAnnex,
   type ConditionAnnex,
 } from './index';
-import { LEASE_CONDITION_ANNEX_DEVIATIONS, LEASE_CONDITION_ANNEX_DIFFERENCES, LEASE_CONDITION_ANNEX_SIGNERS } from './lease';
+import {
+  LEASE_CONDITION_ANNEX_DEVIATIONS,
+  LEASE_CONDITION_ANNEX_DIFFERENCES,
+  LEASE_CONDITION_ANNEX_PLATFORM_DIFFERENCES,
+  LEASE_CONDITION_ANNEX_SIGNERS,
+} from './lease';
+import { CONDITION_ANNEX_ITEMS } from './definition';
 import {
   OFFICIAL_LEASE_CONDITION_DATE_LINE,
   OFFICIAL_LEASE_CONDITION_ITEMS,
@@ -84,6 +90,22 @@ describe('包租與住宅租賃兩份公告附件一的差異', () => {
   });
 });
 
+describe('第 4 項備註的義務人：住宅租賃照公告寫「住宅所有權人」，包租不改', () => {
+  it('住宅租賃附件一第 4 項備註是公告原文，差異清單沒有這一筆；包租的附件一仍寫「住宅場所管理權人」', () => {
+    expect(rows()[3].remark).toContain('住宅所有權人');
+    expect(rows()[3].remark).not.toContain('管理權人');
+    expect(LEASE_CONDITION_ANNEX_DEVIATIONS.some((d) => d.where === '附件一第 4 項備註')).toBe(false);
+    expect(CONDITION_ANNEX_ITEMS[3].remark).toContain('住宅場所管理權人');
+  });
+
+  it('這一處和包租附件一不同，登記在平台文字的差異清單並寫了理由', () => {
+    const [d] = LEASE_CONDITION_ANNEX_PLATFORM_DIFFERENCES.filter((x) => x.no === 4);
+    expect(d.part).toBe('remark');
+    expect(canonical(CONDITION_ANNEX_ITEMS[3].remark).replace(canonical(d.masterLease), canonical(d.lease))).toBe(canonical(rows()[3].remark));
+    expect(d.why).toContain('消防法');
+  });
+});
+
 describe('第 3 項車位', () => {
   it('選「無停車位」時印「無。」；還沒選時照公告印空白的車位欄', () => {
     expect(rows(withChoices({ parking: 'no' }))[2].content).toBe('無。');
@@ -121,6 +143,17 @@ describe('住宅租賃附件一的缺漏', () => {
     expect(codes(withChoices({ chlorideTest: 'yes' }))).toEqual(['condition_annex.item7.chloride_result', 'condition_annex.item7.chloride_exceeded']);
     expect(codes(withChoices({ chlorideTest: 'yes', chlorideExceeded: 'yes' }, { chlorideResult: '0.2㎏/m3' }))).toEqual(['condition_annex.item7.chloride_handling']);
     expect(codes(withChoices({ chlorideTest: 'yes', chlorideExceeded: 'yes', chlorideHandling: 'tenant' }, { chlorideResult: '0.2㎏/m3' }))).toEqual([]);
+  });
+
+  it('第 7 項：處理方式選「其他」但沒填內容時列為缺漏；填了就沒有', () => {
+    const base = { chlorideTest: 'yes', chlorideExceeded: 'yes', chlorideHandling: 'other' };
+    expect(codes(withChoices(base, { chlorideResult: '0.2㎏/m3' }))).toEqual(['condition_annex.item7.chloride_handling']);
+    expect(codes(withChoices(base, { chlorideResult: '0.2㎏/m3', chlorideHandlingOther: '由雙方另行協議' }))).toEqual([]);
+  });
+
+  it('第 9 項：處理方式選「其他」但沒填內容時列為缺漏；填了就沒有', () => {
+    expect(codes(withChoices({ water: 'no', waterHandling: 'other' }))).toEqual(['condition_annex.item9.water_handling']);
+    expect(codes(withChoices({ water: 'no', waterHandling: 'other' }, { waterHandlingOther: '房東另約時間處理' }))).toEqual([]);
   });
 
   it('第 9 項：不正常時要選處理方式；包租的 waterRepair 不算數', () => {

@@ -76,7 +76,8 @@ export function conditionAnnexFromEquipment(equipment: readonly { name: string; 
 
 /**
  * 住宅租賃附件一的內容（#1338）：第 12 項附屬設備由契約的設備表產生，已存的第 12 項內容不算數，其他項目照存的內容。
- * 設備只在設備表填一次，所以契約條文、附件一與附件三列的設備一致。畫面、PDF 與送簽前檢查都用這一份。
+ * 設備只在設備表填一次，所以契約條文、附件一與附件三列的設備一致。畫面與 PDF 用這一份。
+ * 送簽前檢查（contract-types/lease.ts）直接傳存的 `fields.conditionAnnex`，不經這個函式；結果相同，因為缺漏檢核不檢查第 12 項（只看第 1 到 11 項），第 12 項是否由設備表覆蓋不影響結果。
  */
 export function leaseConditionAnnexOf(annex: ConditionAnnex | undefined, equipment: readonly { name: string; quantity: number }[]): ConditionAnnex {
   const fromEquipment = conditionAnnexFromEquipment(equipment);

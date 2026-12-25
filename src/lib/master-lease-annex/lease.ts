@@ -9,7 +9,7 @@
 // 內容的標記寫法同 definition.ts：`[鍵=值]` 是勾選框，`{鍵}` 是填寫處。
 
 import type { OfficialDeviation } from '../official-forms';
-import { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_ITEMS, type ConditionAnnexItem } from './definition';
+import { CONDITION_ANNEX_ITEMS, type ConditionAnnexItem } from './definition';
 
 /** 簽章欄的兩方，照公告的順序。 */
 export const LEASE_CONDITION_ANNEX_SIGNERS: readonly string[] = ['出租人', '承租人'];
@@ -22,6 +22,9 @@ export const LEASE_PARKING_KEY = 'parking';
 
 /** 和包租附件一不同的項目。其餘項目的內容與備註和包租的一字不差，直接沿用。 */
 const OVERRIDES: Readonly<Record<number, Partial<ConditionAnnexItem>>> = {
+  4: {
+    remark: '非屬應設置火警自動警報設備之住宅所有權人應依消防法第六條第五項規定設置及維護住宅用火災警報器。',
+  },
   3: {
     content:
       '汽車停車位種類及編號：\n地上（下）第{carLevel}層[carType=flat]平面式停車位[carType=mechanical]機械式停車位[carType=other]其他{carTypeOther}。\n編號：第{carNo}號停車位{carCount}個，[carDeed=yes]有[carDeed=no]無獨立權狀。\n[carPlan=yes]有[carPlan=no]無檢附分管協議及圖說。\n機車停車位：地上（下）第{scooterLevel}層，編號第{scooterNo}號車位{scooterCount}個或其位置示意圖。',
@@ -52,6 +55,22 @@ const OVERRIDES: Readonly<Record<number, Partial<ConditionAnnexItem>>> = {
       '供水及排水[water=yes]是[water=no]否正常，若不正常，\n[waterHandling=repair]由出租人修繕後交屋。\n[waterHandling=tenant]由承租人修繕。\n[waterHandling=as_is]以現況交屋。\n[waterHandling=other]其他{waterHandlingOther}。',
   },
 };
+
+/**
+ * 住宅租賃附件一和包租附件一，平台文字不同的地方（公告原文相同，所以不在 LEASE_CONDITION_ANNEX_DIFFERENCES）。
+ * 第 4 項備註：包租附件一把公告的「住宅所有權人」改成「住宅場所管理權人」（definition.ts 的 CONDITION_ANNEX_DEVIATIONS）。
+ * 住宅租賃不沿用：消防法第 2 條的管理權人是依法令或契約對場所有實際支配管理權的人，住宅出租後可能被解讀成承租人，
+ * 等於把設置住宅用火災警報器的責任移給承租人，比公告不利（主控的判斷，#1338）。所以照公告寫「住宅所有權人」。包租與轉租的文字不改。
+ */
+export const LEASE_CONDITION_ANNEX_PLATFORM_DIFFERENCES: readonly LeaseConditionAnnexDifference[] = [
+  {
+    no: 4,
+    part: 'remark',
+    masterLease: '住宅場所管理權人',
+    lease: '住宅所有權人',
+    why: '消防法第 2 條的管理權人可能被解讀成承租人，等於把責任移給承租人，比公告不利；住宅租賃照公告寫「住宅所有權人」。',
+  },
+];
 
 export const LEASE_CONDITION_ANNEX_ITEMS: readonly ConditionAnnexItem[] = CONDITION_ANNEX_ITEMS.map((item) => ({ ...item, ...OVERRIDES[item.no] }));
 
@@ -124,10 +143,9 @@ export const LEASE_CONDITION_ANNEX_DIFFERENCES: readonly LeaseConditionAnnexDiff
 
 /**
  * 和住宅租賃公告原文不同的地方。where 寫「附件一第 N 項內容」「附件一第 N 項備註」的，lease.test.ts 逐字核對。
- * 第 4 項備註和包租附件一的理由相同（definition.ts 的 CONDITION_ANNEX_DEVIATIONS），沿用同一句。
+ * 第 4 項備註不沿用包租的「住宅場所管理權人」，照公告寫「住宅所有權人」（見 LEASE_CONDITION_ANNEX_PLATFORM_DIFFERENCES），所以這裡沒有那一筆。
  */
 export const LEASE_CONDITION_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
-  ...CONDITION_ANNEX_DEVIATIONS.filter((d) => d.where === '附件一第 4 項備註'),
   {
     where: '附件一第 6 項備註',
     official: '行政院原子能委員會網站',

@@ -242,8 +242,8 @@ export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; wha
 
 /**
  * 公告有，但平台決定不提供的文件。不掛在任何票上，條文照公告印，不另改。
- * 第八點第四項的附件二（出租人同意轉租範圍、租賃期間及終止租約事由確認書）：使用者決定這一期不做，屋主自租維持房客不得轉租。
- * 平台不提供這份文件，不影響契約效力；屋主真的要同意轉租時，用紙本的公告格式。之後要做時重開 #1338 另議。
+ * 第八點第四項的附件二（出租人同意轉租範圍、租賃期間及終止租約事由確認書）：使用者決定這一期不做，屋主自租維持承租人不得轉租。
+ * 平台不提供這份文件，不影響契約效力；屋主真的要同意轉租時，用紙本的公告格式。之後要做時重開 #1511。
  */
 export const LEASE_NOTICE_NOT_PROVIDED: readonly { point: number; what: string; reason: string; decidedBy: string }[] = [
   {
