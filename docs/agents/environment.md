@@ -29,7 +29,7 @@ export npm_config_cache=<暫存目錄>/npm-cache
 
 vitest 用 `vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', 'lease:7')`，在建立草稿之前設定。E2E 預設跑正式建置，這個變數無效；要用時加 `E2E_SERVER=dev`。
 
-示範站與正式環境設定了也無效（`src/lib/contracts/unopened-template.ts`）。存草稿時帶 `fields.templateVersion` 不能換版本：回應仍是 200，但 `data.template_binding_ignored` 寫明沒有採用。
+示範站與正式環境設定了也無效（`src/lib/contracts/unopened-template.ts`）。存草稿時帶 `fields.templateVersion` 不能換版本：伺服器仍回 200，並用 `data.template_binding_ignored` 寫明沒有採用。
 
 ## demo
 
