@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { App as AntApp, Alert, Flex, Input, Typography } from 'antd';
 import { MAX_PHOTOS_PER_REPAIR } from '@/lib/repairs/content';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
-import { checkPhotoSelection, uploadPhotos } from './photo-upload';
+import { checkPhotoSelection, uploadPhotos } from '@/lib/repairs/photo-upload';
 import styles from './repairs.module.css';
 
 // 已建立的修繕紀錄補傳照片（MIL-133 畫面段）。完成與取消之前才能上傳，伺服器在完成後回 immutable。

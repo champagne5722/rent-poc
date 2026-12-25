@@ -6,7 +6,7 @@ import { Input } from '@/components/reui/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/reui/ui/native-select';
 import { Textarea } from '@/components/reui/ui/textarea';
 import { errorProps } from '@/components/field-error';
-import { errorId, fieldId } from '@/components/repairs/form-state';
+import { errorId, fieldId } from '@/lib/repairs/form-state';
 
 // 修繕表單的欄位：ReUI 的 Field、Input、Textarea、NativeSelect 組合，錯誤用 aria-invalid 與 aria-describedby 連到欄位（usability-baseline）。
 

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert, AlertDescription } from '@/components/reui/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/reui/ui/alert-dialog';
 import { Button } from '@/components/reui/ui/button';
-import { transitionRepair } from '@/components/repairs/repair-api';
+import { transitionRepair } from '@/lib/repairs/repair-api';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 
 // 開始處理（#1041，R3）：狀態只能往前，改成處理中之後不能退回已報修，所以先確認。

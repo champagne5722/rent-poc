@@ -1,4 +1,4 @@
-import type { ApiResult, RepairListData } from '@/components/repairs/repair-api';
+import type { ApiResult, RepairListData } from '@/lib/repairs/repair-api';
 
 // 修繕區的載入狀態（#1107）。純函式，沒有 I/O。
 

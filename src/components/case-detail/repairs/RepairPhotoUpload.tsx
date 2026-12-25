@@ -6,7 +6,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from '@/components/reui/ui/button';
 import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
-import { checkPhotoSelection, uploadPhotos } from '@/components/repairs/photo-upload';
+import { checkPhotoSelection, uploadPhotos } from '@/lib/repairs/photo-upload';
 import { MAX_PHOTOS_PER_REPAIR } from '@/lib/repairs/content';
 import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 

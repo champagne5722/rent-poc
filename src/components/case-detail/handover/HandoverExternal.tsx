@@ -9,7 +9,7 @@ import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import { Textarea } from '@/components/reui/ui/textarea';
 import { errorProps } from '@/components/field-error';
-import { externalCompletionScanUrl, recordExternalCompletion } from '@/components/inspection/external-completion-api';
+import { externalCompletionScanUrl, recordExternalCompletion } from '@/lib/inspection-external-completion/external-completion-api';
 import {
   emptyExternalCompletionForm,
   firstExternalCompletionError,

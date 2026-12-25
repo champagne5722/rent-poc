@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { Input, Select } from 'antd';
-import { errorId, fieldId } from './form-state';
+import { errorId, fieldId } from '@/lib/repairs/form-state';
 import styles from './repairs.module.css';
 
 // 修繕表單的欄位元件（MIL-133 畫面段）。每個欄位有看得見的 label，錯誤文字用 aria-describedby 關聯，
