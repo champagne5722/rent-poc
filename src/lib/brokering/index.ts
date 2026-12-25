@@ -55,7 +55,7 @@ export async function brokeredCaseOrg(tx: OrgTx, leaseCaseId: string): Promise<s
   return rows[0]?.org ?? null;
 }
 
-/** 登記上傳的說明書。簽署中或已完成時回 false。 */
+/** 登記上傳的說明書。簽署中或已完成時回 false。送簽處理中由資料庫丟出 CS002，inOrgTx 轉成 409（contract-sending.ts，#1641）。 */
 export async function submitDisclosure(
   tx: OrgTx,
   input: { leaseCaseId: string; mandateCaseId: string; file: { key: string; sha256: string; name: string; byteSize: number }; now: Date },

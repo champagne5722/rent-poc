@@ -28,7 +28,7 @@ export interface OverlappingSendDatabase {
 }
 
 export type LeaseKind = 'lease' | 'sublease';
-export type SentKind = LeaseKind | 'management';
+export type SentKind = LeaseKind | 'master_lease' | 'management' | 'letting_mandate';
 export type UnitName = 'whole' | 'roomA' | 'roomB';
 export type Units = Record<UnitName, string>;
 export interface Term {
@@ -44,6 +44,10 @@ export interface Draft {
 export const YEAR: Term = { start: '2027-01-01', end: '2027-12-31' };
 /** 和 YEAR 重疊的那一段是 2027-07-01 到 2027-12-31。 */
 export const NEXT: Term = { start: '2027-07-01', end: '2028-06-30' };
+/** 五種契約的期間各寫在哪兩個欄位。這裡是測試自己的對照，不讀程式，也不讀資料庫。 */
+const LEASE_FIELDS = ['startDate', 'endDate'] as const;
+const MANDATE_FIELDS = ['termStart', 'termEnd'] as const;
+const PERIOD_FIELDS: Record<SentKind, typeof LEASE_FIELDS | typeof MANDATE_FIELDS> = { lease: LEASE_FIELDS, sublease: LEASE_FIELDS, master_lease: LEASE_FIELDS, management: MANDATE_FIELDS, letting_mandate: MANDATE_FIELDS };
 export const NOUN: Record<LeaseKind, string> = { lease: '租約', sublease: '轉租' };
 export const overlapMessage = (who: string, noun: string, start: string, end: string) => `這個物件的${who}在 ${start} 到 ${end} 已經有${noun}，期間不得重疊`;
 
@@ -108,10 +112,11 @@ export function createSendKit(db: OverlappingSendDatabase, dataDir: string) {
   }
 
   /** 能送簽的草稿。案件上還沒有期間：期間只寫在契約欄位，和正式流程一樣送簽時才寫進案件。 */
-  async function newDraft(orgId: string, kind: SentKind, unitIds: string | readonly string[], term: Term): Promise<Draft> {
+  async function newDraft(orgId: string, kind: SentKind, unitIds: string | readonly string[], term: Term, extraFields: Record<string, string> = {}): Promise<Draft> {
     const [first, ...rest] = typeof unitIds === 'string' ? [unitIds] : unitIds;
     const [id, caseId] = [newUlid(), newUlid()];
-    const period = kind === 'management' ? { termStart: term.start, termEnd: term.end } : { startDate: term.start, endDate: term.end };
+    const [startField, endField] = PERIOD_FIELDS[kind];
+    const period = { [startField]: term.start, [endField]: term.end, ...extraFields };
     const fields = { landlordName: '王大明', landlordEmail: 'l@example.com', tenantName: '李小姐', tenantEmail: 't@example.com', rent: 20000, ...period };
     await run(orgId, async (tx) => {
       await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id) VALUES ($1, $2, $3, 'draft', $4, '測試', $5)`, [caseId, orgId, kind, kind === 'lease' ? 'self_managed' : null, first]);
@@ -203,7 +208,12 @@ export function createSendKit(db: OverlappingSendDatabase, dataDir: string) {
   };
   const holdCount = async (draft: Draft) => (await db.owner<{ n: number }>('SELECT count(*)::int AS n FROM registry.case_term_holds WHERE case_id = $1', [draft.caseId]))[0].n;
 
-  return { run, newOrg, newProperty, newDraft, send, stateOf, checkMessage, refusedMessage, expectNotStarted, withShortTimeLimit, waitUntilFree, interrupt, holdCount };
+  /** 暫時佔用的期間，一個租賃單位一列。 */
+  const holdsOf = (draft: Draft) => db.owner<Term & { at: string }>('SELECT term_start::text AS start, term_end::text AS end, held_at::text AS at FROM registry.case_term_holds WHERE case_id = $1 ORDER BY rental_unit_id', [draft.caseId]);
+  /** 送簽寫回之後，案件上的期間。 */
+  const caseTermOf = (draft: Draft) => run(draft.orgId, async (tx) => (await tx.query<Term>('SELECT term_start::text AS start, term_end::text AS end FROM org.cases WHERE id = $1', [draft.caseId])).rows[0]);
+
+  return { run, newOrg, newProperty, newDraft, send, stateOf, checkMessage, refusedMessage, expectNotStarted, withShortTimeLimit, waitUntilFree, interrupt, holdCount, holdsOf, caseTermOf };
 }
 
 /** 正在等鎖的連線數。先清掉快取：在交易裡重複查時，PostgreSQL 沿用第一次的連線清單，看不到後來才開的連線。 */
@@ -476,6 +486,42 @@ export function describeOverlappingSend(label: string, open: () => Promise<Overl
       await extend('2027-12-31');
     });
 
+    // 期間取自哪兩個欄位寫在兩個地方：資料庫的 registry.hold_case_term 與 case-store/contract-subscription.ts。
+    // 草稿同時放另一組欄位（別的期間），只改其中一邊時，那一邊讀到的就是別的期間（#1641）
+    it.each<SentKind>(['lease', 'sublease', 'master_lease', 'management', 'letting_mandate'])('%s：暫時佔用的期間，和送簽寫回案件的期間，都取自契約的同一組欄位', async (kind) => {
+      const { kit, org } = s;
+      const units = await kit.newProperty([org]);
+      const [otherStart, otherEnd] = PERIOD_FIELDS[kind] === LEASE_FIELDS ? MANDATE_FIELDS : LEASE_FIELDS;
+      const draft = await kit.newDraft(org, kind, units.whole, YEAR, { [otherStart]: '2031-01-01', [otherEnd]: '2031-12-31' });
+      let held: Term[] = [];
+      await kit.send(draft, { during: async () => void (held = (await kit.holdsOf(draft)).map(({ start, end }) => ({ start, end }))) }).result;
+      expect(held, '暫時佔用').toEqual([YEAR]);
+      expect(await kit.caseTermOf(draft), '案件').toEqual(YEAR);
+    });
+
+    it.each<[SentKind, SentKind]>([
+      ['master_lease', 'master_lease'],
+      ['letting_mandate', 'letting_mandate'],
+      ['lease', 'master_lease'],
+      ['master_lease', 'lease'],
+    ])('%s 正在送簽處理中，%s 後到：擋下，不寄出邀請；先到的成立之後仍是同一句', async (firstKind, secondKind) => {
+      const { kit, org, otherOrg } = s;
+      const units = await kit.newProperty([org, otherOrg]);
+      const first = await kit.newDraft(org, firstKind, units.whole, YEAR);
+      const second = await kit.newDraft(otherOrg, secondKind, units.whole, NEXT);
+      let message = '';
+      await kit.send(first, {
+        during: async () => {
+          const late = kit.send(second);
+          message = await kit.refusedMessage(late);
+          await kit.expectNotStarted(second, late);
+        },
+      }).result;
+      expect(await kit.stateOf(first)).toEqual(SENT);
+      expect(message).not.toBe('');
+      expect(await kit.checkMessage(second, NEXT)).toBe(message);
+    });
+
     it('契約沒有起日，或日期不存在：不登記，也沒有系統錯誤', async () => {
       const { kit, org } = s;
       const units = await kit.newProperty([org]);
@@ -483,6 +529,38 @@ export function describeOverlappingSend(label: string, open: () => Promise<Overl
         const draft = await kit.newDraft(org, 'lease', units.whole, { start, end: '2027-12-31' });
         await kit.send(draft, { during: async () => expect(await kit.holdCount(draft)).toBe(0) }).result;
       }
+    });
+
+    it('契約的迄日早於起日：不佔任何一天，不登記，別的契約照常送簽；這一份寫不進案件，不成立並撤回任務', async () => {
+      const { kit, org } = s;
+      const units = await kit.newProperty([org]);
+      const reversed = await kit.newDraft(org, 'lease', units.whole, { start: '2027-12-31', end: '2027-01-01' });
+      const other = await kit.newDraft(org, 'lease', units.whole, YEAR);
+      const sending = kit.send(reversed, {
+        during: async () => {
+          expect(await kit.holdCount(reversed)).toBe(0);
+          await kit.send(other).result;
+        },
+      });
+      await expect(sending.result).rejects.toThrow();
+      expect(sending.voided).toEqual([sending.taskRef]);
+      expect(await kit.stateOf(reversed)).toEqual({ contract: 'draft', case: 'draft', outbox: ['failed'] });
+      expect(await kit.stateOf(other)).toEqual(SENT);
+    });
+
+    it('仍是送簽處理中，只有時間被改：暫時佔用不變，也不會放開；離開送簽處理中才放開', async () => {
+      const { kit, org } = s;
+      const units = await kit.newProperty([org]);
+      const draft = await kit.newDraft(org, 'lease', units.whole, YEAR);
+      await kit.send(draft, {
+        during: async () => {
+          const before = await kit.holdsOf(draft);
+          expect(before).toHaveLength(1);
+          await kit.interrupt(draft);
+          expect(await kit.holdsOf(draft)).toEqual(before);
+        },
+      }).result;
+      expect(await kit.holdCount(draft)).toBe(0);
     });
 
     it('既有重疊的清單不列送簽處理中的案件', async () => {

@@ -17,9 +17,10 @@ import { SIGNATURE_RULES_VERSION } from '../signature-routing';
 import { documentSubject, signing } from '../signing-module';
 import type { SigningModule } from '../signing-module/module';
 import type { Signer } from '../signing-module/provider';
+import { SigningRefusal } from '../signing-module/subscriber';
 import { BROKER_SLOT } from '../practitioner-assignment/broker-slot';
 import { appendDisclosureSignaturePage, type DisclosureSigner } from './disclosure-pdf';
-import { currentDocument, type CaseDocument } from './repository';
+import { currentDocument, getDocument, type CaseDocument } from './repository';
 import type { DocumentSendContext } from './subscriber';
 
 // 不動產說明書的送簽（#855，ADR-0112 決議 6）。經紀業者上傳檔案並指派經紀人，擬約的主辦組織送簽：
@@ -88,8 +89,29 @@ export async function prepareDisclosure(tx: OrgTx, caseId: string, now: Date): P
   };
 }
 
+export const DISCLOSURE_CHANGED_MESSAGE = '說明書的檔案剛被換過，這次沒有送出。請確認檔案後重新送簽';
+export const DISCLOSURE_CHANGED_CODE = 'disclosure_changed';
+
+/** 讀檔之後檔案換過。這次送簽不成立（#1641）。 */
+export class DisclosureFileChanged extends SigningRefusal {
+  readonly code = DISCLOSURE_CHANGED_CODE;
+  constructor() {
+    super(409, DISCLOSURE_CHANGED_MESSAGE);
+  }
+}
+
 /**
- * 讀檔、接上簽署頁並送簽。外部呼叫，不得在交易內。
+ * 鎖住說明書，草稿的檔案和 `sha256` 不同時丟 DisclosureFileChanged，呼叫端的交易回滾。和契約的 compareDraftContent 同一個做法（#1589）。
+ * 鎖在交易結束才放開，所以比對之後、提交之前沒有人能換檔案。比的是檔案內容：重新上傳同一份檔案不算換過。
+ * 說明書不存在或已經離開草稿時不比對，由簽署訂閱者擋下並說明原因。
+ */
+async function compareDisclosureFile(tx: OrgTx, documentId: string, sha256: string): Promise<void> {
+  const locked = await getDocument(tx, documentId, { lock: true });
+  if (locked?.status === 'draft' && locked.file?.sha256 !== sha256) throw new DisclosureFileChanged();
+}
+
+/**
+ * 讀檔、接上簽署頁並送簽。建立簽署任務之前與寫回結果之前，各和登記的檔案比對一次。外部呼叫，不得在交易內。
  * deps 給種子與測試：換簽署模組、指定送簽時間、換讀檔的 FileStore。route 不傳，用預設的簽署模組、系統時鐘與正式的檔案儲存。
  */
 export async function sendDisclosure({ document, signers, record }: PreparedDisclosure, deps: { signing?: Pick<SigningModule, 'send'>; at?: Date; files?: Pick<FileStore, 'read'> } = {}): Promise<void> {
@@ -102,6 +124,10 @@ export async function sendDisclosure({ document, signers, record }: PreparedDisc
     documentSubject('property_disclosure', document.id),
     { fileName: '不動產說明書', pdf, pageSize: PDF_PAGE_SIZE },
     signers.map((s): Signer => ({ role: s.role, name: s.name, email: s.email, signatureFields: fields.filter((f) => f.signer === s.role) })),
-    { context: { kind: 'document_send', records: [record] } satisfies DocumentSendContext, ...(deps.at ? { at: deps.at } : {}) },
+    {
+      context: { kind: 'document_send', records: [record] } satisfies DocumentSendContext,
+      verifyInTx: (tx) => compareDisclosureFile(tx, document.id, file.sha256),
+      ...(deps.at ? { at: deps.at } : {}),
+    },
   );
 }

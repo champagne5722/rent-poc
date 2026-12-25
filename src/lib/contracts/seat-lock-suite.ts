@@ -10,7 +10,7 @@ import type { TxDriver } from '../pg/executor';
 import { actAsContext } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import { createSendKit, lockWaiters, type OverlappingSendDatabase, type SendKit } from './overlapping-send-suite';
+import { createSendKit, lockWaiters, signal, type OverlappingSendDatabase, type SendKit } from './overlapping-send-suite';
 import { createContract, getContract, setReviewDelivery } from './repository';
 import { compareDraftContent, readContentKey } from './send-content';
 import type { ContractFields } from '../types';
@@ -23,6 +23,33 @@ export interface SeatLockDatabase {
   driver: TxDriver;
   owner: OverlappingSendDatabase['owner'];
   close(): Promise<void>;
+}
+
+const locksContracts = (sql: string) => /org\.contracts/.test(sql) && /FOR (UPDATE|KEY SHARE)/.test(sql);
+
+/** 從現在起第一次鎖合約的查詢執行完之後，在同一個交易裡先執行 `then`，再往下走。`then` 收到那次鎖住幾份合約。 */
+function afterFirstContractLock(driver: TxDriver, then: (locked: number) => Promise<void>): TxDriver {
+  let done = false;
+  return {
+    close: () => driver.close(),
+    async acquire() {
+      const lease = await driver.acquire();
+      return {
+        release: (broken) => lease.release(broken),
+        conn: {
+          exec: (sql) => lease.conn.exec(sql),
+          async query<T>(sql: string, params?: unknown[]) {
+            const result = await lease.conn.query<T>(sql, params);
+            if (!done && locksContracts(sql)) {
+              done = true;
+              await then(result.rows.length);
+            }
+            return result;
+          },
+        },
+      };
+    },
+  };
 }
 
 /**
@@ -77,8 +104,8 @@ export function describeSeatLockOrder(label: string, open: () => Promise<SeatLoc
 
     const run = <T>(fn: (tx: OrgTx) => Promise<T>) => kit.run(org, fn);
 
-    /** 一件轉租案件，有一個已指派的席位與兩份草稿。newer 是案件目前的合約：送簽寫回時會鎖住它（lockCase），所以送 older 也碰得到 newer。 */
-    async function caseWithTwoDrafts() {
+    /** 一件轉租案件，有一個已指派的席位與兩份草稿。current 是案件目前的合約：送簽寫回時會鎖住它（lockCase），所以送另一份也碰得到它。 */
+    async function caseWithTwoDrafts(current: 'older' | 'newer' = 'newer') {
       const [caseId, partyId] = [newUlid(), newUlid()];
       await db.owner(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '執業人員')`, [partyId, `${partyId.toLowerCase()}@example.com`]);
       const fields = { routing: { caseKind: 'sublease', brokerMediated: false }, landlordName: '甲', landlordEmail: 'l@example.com', tenantName: '乙', tenantEmail: 't@example.com' } as unknown as ContractFields;
@@ -90,8 +117,8 @@ export function describeSeatLockOrder(label: string, open: () => Promise<SeatLoc
         return drafts.sort();
       });
       await run(async (tx) => {
-        await tx.query(ATTACH_CONTRACT_SQL, [caseId, ids[1]]);
-        await setReviewDelivery(tx, ids[0], '2026-01-01');
+        await tx.query(ATTACH_CONTRACT_SQL, [caseId, ids[current === 'older' ? 0 : 1]]);
+        await setReviewDelivery(tx, ids[current === 'older' ? 1 : 0], '2026-01-01');
       });
       return { caseId, older: ids[0], newer: ids[1] };
     }
@@ -138,6 +165,40 @@ export function describeSeatLockOrder(label: string, open: () => Promise<SeatLoc
       // 改席位先拿到鎖：送簽處理中，擋下。送簽先拿到鎖：等它成立之後才改，舊的那一份已經離開草稿，不受影響
       const edited = await edit;
       expect(edited.status === 200 || edited.body.code === 'contract_sending', JSON.stringify(edited)).toBe(true);
+    });
+
+    // 送簽這一邊沒有依編號鎖時：先鎖自己要送的新草稿，寫回案件時再鎖目前的合約（舊草稿），和改席位的順序相反，一定互等（#1641）
+    it('目前的合約是舊草稿、送簽新草稿，寫回結果的時候改席位：送簽先依編號鎖住兩份，不互等，送簽成立', async () => {
+      const { caseId, older, newer } = await caseWithTwoDrafts('older');
+      const printed = await run(async (tx) => readContentKey(tx, (await getContract(tx, newer))!));
+      let edit!: ReturnType<typeof clearSeats>;
+      let lockedFirst = 0;
+      const sending = kit.send(
+        { orgId: org, id: newer, caseId },
+        {
+          verifyInTx: async (tx) => void (await compareDraftContent(tx, newer, printed)),
+          // 建立任務之後的第一個合約鎖，是送簽寫回結果的交易。這時才開始改席位，等它真的卡在鎖上，再讓送簽往下走。
+          // 改席位在這裡先排好（交易之外），由 locked 放行：在送簽的交易裡直接呼叫，會被當成巢狀的交易
+          during: async () => {
+            const locked = signal();
+            edit = locked.opened.then(() => clearSeats(older));
+            edit.catch(() => {});
+            installTxDriver(
+              afterFirstContractLock(db.driver, async (count) => {
+                lockedFirst = count;
+                locked.open();
+                if (options.concurrentConnections) await vi.waitFor(async () => expect(await lockWaiters(db.owner)).toBeGreaterThan(0), { timeout: 5000 });
+              }),
+            );
+          },
+        },
+      );
+      await sending.result;
+      expect(sending.voided).toEqual([]);
+      expect(await kit.stateOf({ orgId: org, id: newer, caseId })).toMatchObject({ contract: 'awaiting_tenant', outbox: ['done'] });
+      // 改席位等送簽成立之後才往下走。它改的是還在草稿的那一份，不受已送出的那一份影響
+      expect(await edit).toMatchObject({ status: 200 });
+      expect(lockedFirst, '第一個鎖就鎖住案件的兩份草稿').toBe(2);
     });
   });
 }
