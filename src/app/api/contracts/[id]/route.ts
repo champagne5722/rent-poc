@@ -27,7 +27,10 @@ import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { mergeLettingDraft } from '@/lib/letting-mandate/draft';
 import { mergeManagementDraft } from '@/lib/management-draft';
 import { parsePremisesMark } from '@/lib/premises-mark';
-import { carriesPremises } from '@/lib/premises-mark/contract-draft';
+import { carriesPremises, settlePremisesKey } from '@/lib/premises-mark/contract-draft';
+import { premisesMarkInvalid } from '@/lib/premises-mark/invalid';
+import { clearLesseeContactOnChange, normalizePartyContact, partyContactInputError, partyContactProfileOf } from '@/lib/lease-party-contact/terms';
+import { buildingNoInputError, normalizeBuildingNo, normalizePremisesTerms, premisesProfileOf, premisesTermsInputError } from '@/lib/lease-premises/terms';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
@@ -175,6 +178,14 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   const paymentProfile = paymentTermsProfileOf(contract.contract_type);
   const paymentTermsError = paymentProfile ? paymentTermsInputError(isRecord(body.fields) ? body.fields.paymentTerms : undefined, paymentProfile) : null;
   if (paymentTermsError) return jsonError(400, paymentTermsError);
+  // 租賃標的的契約項目與當事人的聯絡資料（#1337）隨草稿保存。只檢查形狀、選項與長度，填沒填完由送簽前的檢查擋
+  const premisesProfile = premisesProfileOf(contract.contract_type);
+  const partyProfile = partyContactProfileOf(contract.contract_type);
+  const sent = isRecord(body.fields) ? body.fields : {};
+  const premisesError = premisesProfile ? (premisesTermsInputError(sent.premisesTerms) ?? buildingNoInputError(sent.propertyBuildingNo)) : null;
+  if (premisesError) return jsonError(400, premisesError);
+  const contactError = partyProfile ? (partyContactInputError(sent.partyA, 'party_a') ?? partyContactInputError(sent.partyB, 'party_b')) : null;
+  if (contactError) return jsonError(400, contactError);
 
   // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
   // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
@@ -189,6 +200,13 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
     // 不收租金支付、費用與稅費的合約類型（包租、轉租，等 #1316）：請求帶了也丟掉，完整帳號不得進合約欄位（#1336）
     if (!paymentProfile) delete (fields as unknown as Record<string, unknown>).paymentTerms;
+    // 租賃標的的契約項目與出租人的聯絡資料：不收的合約類型（包租、轉租，等 #1317）請求帶了也丟掉
+    if (!premisesProfile) {
+      delete (fields as unknown as Record<string, unknown>).premisesTerms;
+      delete (fields as unknown as Record<string, unknown>).propertyBuildingNo;
+    }
+    if (!partyProfile) delete (fields as unknown as Record<string, unknown>).partyA;
+    if (premisesProfile && partyProfile) fields = withContractTerms(fields as LeaseContractFields, sent, contract.fields as LeaseContractFields);
     // 業者那一方的簽署人姓名由平台依所選的簽署人帶入（#1287），請求裡的值一律丟掉
     fields = keepStoredSignatory(contract, fields);
     // 設備附件（#516、#517）：每一列必須是草稿原本就有的，或這個租賃單位現在能挑的動產。項目與提供者由伺服端決定
@@ -206,12 +224,12 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
         delete record.premises;
       } else {
         const parsed = parsePremisesMark(body.fields.premises);
-        if (!parsed.ok) {
-          return jsonError(400, parsed.error, { extra: { field: parsed.field, ...(parsed.rowIndex === undefined ? {} : { row_index: parsed.rowIndex }) } });
-        }
+        if (!parsed.ok) return premisesMarkInvalid(parsed);
         record.premises = parsed.value;
       }
     }
+    // 空物件與沒有這個鍵視為同一件事（#1337）：兩種寫法互換不算內容改動
+    if (carriesPremises(contract.contract_type)) fields = settlePremisesKey(fields, contract.fields);
   }
   // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
   for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];
@@ -304,6 +322,25 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
   }
   return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo } });
+}
+
+/**
+ * 住宅租賃契約草稿存檔時的租賃標的與當事人聯絡資料（#1337）：請求帶的值整理過（去掉 null 與空字串）再收；
+ * 承租人的 Email 換成另一個、而請求沒有同時改聯絡資料時，前一位承租人的聯絡資料清掉。格式已先檢查過。
+ */
+function withContractTerms(fields: LeaseContractFields, sent: Record<string, unknown>, stored: LeaseContractFields): LeaseContractFields {
+  const next: LeaseContractFields = { ...fields };
+  const record = next as unknown as Record<string, unknown>;
+  const put = (key: string, value: unknown, empty: boolean) => {
+    if (empty) delete record[key];
+    else record[key] = value;
+  };
+  if ('premisesTerms' in sent) put('premisesTerms', isRecord(sent.premisesTerms) ? normalizePremisesTerms(sent.premisesTerms) : null, !isRecord(sent.premisesTerms));
+  if ('propertyBuildingNo' in sent) put('propertyBuildingNo', normalizeBuildingNo(sent.propertyBuildingNo), normalizeBuildingNo(sent.propertyBuildingNo) === undefined);
+  for (const key of ['partyA', 'partyB'] as const) {
+    if (key in sent) put(key, isRecord(sent[key]) ? normalizePartyContact(sent[key]) : null, !isRecord(sent[key]));
+  }
+  return clearLesseeContactOnChange(stored, next);
 }
 
 /** 簽說明書的兩位當事人有沒有換。 */

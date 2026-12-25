@@ -716,9 +716,25 @@ export interface LeaseContractFields extends LeaseTermsFields {
   rightsScope?: RightsScope;
   /**
    * 承租人（乙方）的聯絡資料（#763，ADR-0108 決議 3）。從詢問擬約時帶入手機（`phone`）。選填：沒有詢問的合約沒有這個鍵。
-   * 租賃合約的條文目前不印這個欄位，包租與轉租合約的同名資料在 `terms.partyB`。
+   * 範本 v7 起第二十三條印這個欄位（戶籍或營業登記地址、通訊地址、聯絡電話；#1337），v6 以下不印。包租與轉租合約的同名資料在 `terms.partyB`。
+   * 更換承租人時整個清掉（src/lib/lease-party-contact/terms.ts）。
    */
   partyB?: LeasePartyContact;
+  /**
+   * 出租人（甲方）的聯絡資料（#1337，公告第二十三點）。和 `partyB` 同一個型別，位置在合約欄位最上層；包租與轉租的同類資料在 `terms.partyA`、`terms.partyB`，
+   * #1317 接上時兩邊用同一份規則（src/lib/lease-party-contact/）。平台沒有出租人地址與電話的來源，由出租人或業者手填。選填：範本 v7 以前的合約沒有這個鍵。
+   */
+  partyA?: LeasePartyContact;
+  /**
+   * 租賃標的專有部分的建號（#1337，公告第二點（一）2），例如 `01234-000`。建立草稿時從物件的建號資料帶入，之後與物件脫鉤，草稿上得修改。
+   * 物件沒有建號資料的舊物件沒有這個鍵，送簽前列為缺漏。
+   */
+  propertyBuildingNo?: string;
+  /**
+   * 租賃標的裡契約自己要記的項目（#1337，範本 v7 起）：租賃範圍、車位使用時間、其他、他項權利與查封。
+   * 登記標示（地號、面積、車位等）在 `premises`，由物件帶入；這裡的項目物件沒有，每份契約自己填。v6 以下的合約有這個鍵也不印。
+   */
+  premisesTerms?: LeasePremisesTerms;
   /**
    * 現況確認附件的內容（MIL-71）。轉租案件的租賃合約必附，其他組合不顯示也不印。
    * 選填：送簽前就存在的舊合約沒有這個鍵，讀入不報錯，送簽後的舊合約 PDF 也不會多出附件頁。
@@ -737,7 +753,8 @@ export interface LeaseContractFields extends LeaseTermsFields {
   /**
    * 租賃標的的登記標示（#1481，ADR-0120 決議 6）。建立草稿時由物件當時的登記標示帶入，之後與物件脫鉤；草稿上得修改，
    * 對草稿執行重新帶入時整份換成物件當時的值。帶入的規則只在 src/lib/premises-mark/contract-draft.ts。
-   * 選填：物件還沒有登記標示時、這次改版前建立的合約沒有這個鍵。現有範本不讀這個鍵，條文與印製由 #1337 加。
+   * 選填：物件還沒有登記標示時、這次改版前建立的合約沒有這個鍵。空物件與沒有這個鍵視為同一件事。
+   * 範本 v7 起條文印它（lease-notice/premises-clause.ts），送簽前檢查讀它（lease-premises/terms.ts）；v6 以下的條文不讀。複製為新草稿沿用來源契約的值，不從物件重新帶入。
    */
   premises?: PremisesMark;
   /**
@@ -750,6 +767,45 @@ export interface LeaseContractFields extends LeaseTermsFields {
    * v6 以下的合約有這個鍵也不印。
    */
   tenantRepairAnnex?: TenantRepairAnnex;
+}
+
+/** 租賃住宅是全部出租或一部出租（公告第二點（二）1）。 */
+export const LEASE_SCOPES = ['whole', 'part'] as const;
+export type LeaseScope = (typeof LEASE_SCOPES)[number];
+
+/** 車位的使用時間（公告第二點（二）2（3））。 */
+export const PARKING_USE_TIMES = ['all_day', 'day', 'night', 'other'] as const;
+export type ParkingUseTime = (typeof PARKING_USE_TIMES)[number];
+
+/** 出租一部分時，範圍寫成房間數或第幾室。 */
+export const PART_ROOM_KINDS = ['rooms', 'unit'] as const;
+export type PartRoomKind = (typeof PART_ROOM_KINDS)[number];
+
+/**
+ * 租賃標的裡契約自己要記的項目（#1337）。標籤、缺漏與存檔檢查在 `src/lib/lease-premises/`。
+ * 每一項都沒有預設值：沒選過的不印成約定，送簽前列為缺漏。切換選項之後，不適用的舊值留著也不印、不擋（例如改回「全部」之後的樓層與面積）。
+ */
+export interface LeasePremisesTerms {
+  /** 第二點（二）1：租賃住宅全部或部分。 */
+  scope?: LeaseScope;
+  /** 出租一部分時：第幾層。 */
+  partFloor?: string;
+  /** 出租一部分時：寫房間數（`partRooms`）或第幾室（`partUnitNo`）。 */
+  partRoomKind?: PartRoomKind;
+  partRooms?: number;
+  partUnitNo?: string;
+  /** 出租一部分時：租賃範圍的面積（平方公尺）。 */
+  partArea?: number;
+  /** 有車位時：使用時間。選「其他」時寫 `parkingUseNote`。 */
+  parkingUse?: ParkingUseTime;
+  parkingUseNote?: string;
+  /** 第二點（二）4：其他。選填，沒填不印。 */
+  otherNote?: string;
+  /** 第二點（一）5：有無設定他項權利。有時寫權利種類。 */
+  encumbrance?: 'yes' | 'no';
+  encumbranceKind?: string;
+  /** 第二點（一）6：有無查封登記。 */
+  seizure?: 'yes' | 'no';
 }
 
 /** 費用由誰負擔：甲方（出租的一方）、乙方（承租的一方）或其他。和 `LeaseFamilyTerms.feePayers` 一樣用合約位置，包租與轉租也能用。 */
@@ -844,6 +900,11 @@ export type LeaseFeeItem = (typeof LEASE_FEE_ITEMS)[number];
 
 /** 一方當事人的聯絡資料。公告要求載明的資料，平台目前沒有蒐集的部分先留空，條文印底線。待法務確認（MIL-62）。 */
 export interface LeasePartyContact {
+  /**
+   * 當事人是個人或公司（#1337，住宅租賃契約第二十三條）。只換條文裡的標籤（姓名或名稱、戶籍地址或營業登記地址），不是契約的約定。
+   * 沒有這個鍵視為個人。包租與轉租用 `entityName` 判斷公司，不讀這個鍵（#1317 接上時再統一）。
+   */
+  kind?: 'person' | 'company';
   /** 個人：戶籍地址。公司：營業地址。 */
   registeredAddress?: string;
   mailingAddress?: string;

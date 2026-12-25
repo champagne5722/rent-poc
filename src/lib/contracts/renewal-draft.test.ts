@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OPTIONAL_CLAUSES } from '../clause-library';
 import type { LeaseContractFields } from '../types';
-import { addDays, carryOverRenewalFields, renewalDefaultTerm, RENEWAL_ASSUMPTIONS, renewalSourceContinuesUntil, renewalStartIssue, renewalStartLocked, renewalStartPassedWhileSigning, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
+import { addDays, carryOverRenewalFields, renewalDefaultTerm, RENEWAL_ASSUMPTIONS, renewalSourceContinuesUntil, renewalStartIssue, renewalStartLocked, renewalStartPassedWhileSigning, RENEWAL_KEY_SOURCE, RENEWAL_NOT_CARRIED_KEYS } from './renewal-draft';
 
 // 續約草稿帶入上一份契約（#1474）的純函式。資料庫與 route 的行為在 src/app/api/cases/case-renewal-carry-over.route.test.ts。
 
@@ -244,6 +244,37 @@ describe('carryOverRenewalFields：登記標示（premises）取新草稿的，�
 
   it('上一份沒有（改版前簽的）、新草稿有：結果是新草稿的', () => {
     expect(run({ premises: newMark }, {}).premises).toEqual(newMark);
+  });
+});
+
+describe('carryOverRenewalFields：租賃標的與當事人聯絡資料的新鍵逐一分類（#1337）', () => {
+  const premisesTerms = { scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20, parkingUse: 'night', otherNote: '另有儲藏室', encumbrance: 'yes', encumbranceKind: '抵押權', seizure: 'yes' };
+  const lessor = { kind: 'person', registeredAddress: '舊的出租人戶籍地址', mailingAddress: '舊的出租人通訊地址', phone: '0911000111' };
+  const result = carryOverRenewalFields(
+    { ...base, propertyBuildingNo: '新建號-000' } as unknown as LeaseContractFields,
+    { ...previous, propertyBuildingNo: '舊建號-000', premisesTerms, partyA: lessor, partyB: { kind: 'company', registeredAddress: '承租人地址', mailingAddress: '承租人通訊', phone: '0922000222' } } as unknown as LeaseContractFields,
+  ) as unknown as Record<string, unknown>;
+
+  it('專有部分建號取新草稿的：記在不動產上，契約從不動產帶入，同門牌地址的規則', () => {
+    expect(result.propertyBuildingNo).toBe('新建號-000');
+    expect(RENEWAL_KEY_SOURCE.propertyBuildingNo).toBe('new_draft');
+  });
+
+  it('有無他項權利與查封每次重新確認，不帶入；租賃範圍、車位使用時間、其他是雙方約定的條件，帶上一份的值', () => {
+    expect(result.premisesTerms).toEqual({ scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20, parkingUse: 'night', otherNote: '另有儲藏室' });
+    expect(RENEWAL_KEY_SOURCE.premisesTerms).toBe('previous');
+  });
+
+  it('上一份的 premisesTerms 只有要重新確認的項目時，草稿沒有這個鍵', () => {
+    const only = carryOverRenewalFields(base, { ...previous, premisesTerms: { encumbrance: 'no', seizure: 'no' } } as unknown as LeaseContractFields) as unknown as Record<string, unknown>;
+    expect('premisesTerms' in only).toBe(false);
+  });
+
+  it('出租人與承租人的聯絡資料都帶上一份的：續約的出租人是同一位屋主，承租人必須和來源案件相同（不同時送簽被擋下）', () => {
+    expect(result.partyA).toEqual(lessor);
+    expect(RENEWAL_KEY_SOURCE.partyA).toBe('previous');
+    expect(RENEWAL_KEY_SOURCE.partyB).toBe('previous');
+    expect(result.partyB).toMatchObject({ kind: 'company', registeredAddress: '承租人地址' });
   });
 });
 

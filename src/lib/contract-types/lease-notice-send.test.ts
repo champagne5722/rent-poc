@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE, bindTemplate } from '../clause-library';
 import { blockerAnchor } from '../contract-draft/spec';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '../lease-notice/annex-fixtures';
+import { buildLeaseNoticeClauses } from '../lease-notice/clauses';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
+import { FILLED_LEASE_PREMISES_FIELDS } from '../lease-notice/premises-fixtures';
+import { PREMISES_TERM_LABELS } from '../lease-premises/terms';
+import { PARTY_CONTACT_LABELS } from '../lease-party-contact/terms';
 import { LEASE_NOTICE_TERM_LABELS } from '../lease-notice/terms';
 import { FILLED_LEASE_PAYMENT_TERMS } from '../lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
@@ -27,6 +31,9 @@ function lease(over: Partial<LeaseContractFields> = {}): Contract {
     endDate: '2028-01-31',
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
     paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
+    // 租賃標的與當事人聯絡資料也填好（#1337）。權利範圍由伺服器端建立草稿時帶入
+    ...FILLED_LEASE_PREMISES_FIELDS,
+    rightsScope: { kind: 'whole' },
     // 附件一與附件三也填好（#1338），這裡只看雙方約定事項與押金、租期
     conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
     tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX,
@@ -90,6 +97,66 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
       ]);
       expect(missing).not.toContain(L.notarization);
     }
+  });
+
+  it('公告的點次順序：租期與押金的限制、第二點租賃標的、第四六七點租金與費用、第十到二十一點雙方約定、第二十三點當事人，最後是附件（#1337）', () => {
+    const P = PAYMENT_TERM_LABELS;
+    const L = LEASE_NOTICE_TERM_LABELS;
+    const T = PREMISES_TERM_LABELS;
+    const C = PARTY_CONTACT_LABELS;
+    const none = lease({
+      deposit: 90000,
+      payDay: null,
+      paymentTerms: undefined,
+      leaseTerms: undefined,
+      propertyBuildingNo: undefined,
+      premises: undefined,
+      premisesTerms: undefined,
+      partyA: undefined,
+      partyB: undefined,
+      conditionAnnex: undefined,
+      tenantRepairAnnex: undefined,
+    });
+    for (const missing of both(none)) {
+      const at = (label: string) => missing.indexOf(label);
+      const order = [
+        '押金（最高不得超過二個月租金）',
+        '基地坐落：段',
+        T.buildingNo,
+        T.seizure,
+        T.scope,
+        P.payDay,
+        P.managementFee,
+        L.restoreOnReturn,
+        L.notarization,
+        C.lessee.registeredAddress.person,
+        C.lessor.phone,
+      ].map(at);
+      expect(order.every((i) => i >= 0), JSON.stringify(missing)).toBe(true);
+      expect(order, JSON.stringify(missing)).toEqual([...order].sort((a, b) => a - b));
+      // 附件一與附件三的缺漏（#1338）接在第二十三點之後
+      expect(missing.slice(missing.indexOf(C.lessor.phone) + 1).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('租賃標的與當事人資料沒填：一項一項列出（#1337）；v6 不檢查', () => {
+    const T = PREMISES_TERM_LABELS;
+    const C = PARTY_CONTACT_LABELS;
+    const bare = lease({ ...FILLED_LEASE_PREMISES_FIELDS, premisesTerms: {}, partyA: undefined, partyB: undefined, propertyBuildingNo: undefined });
+    for (const missing of both(bare)) expect(missing).toEqual([T.buildingNo, T.encumbrance, T.seizure, T.scope, C.lessee.registeredAddress.person, C.lessee.mailingAddress, C.lessee.phone, C.lessor.registeredAddress.person, C.lessor.mailingAddress, C.lessor.phone]);
+    const v6 = lease({ ...bindTemplate([], { template: DEFAULT_TEMPLATE }), premises: undefined, premisesTerms: undefined, partyA: undefined, partyB: undefined, propertyBuildingNo: undefined, leaseTerms: undefined, paymentTerms: undefined, rightsScope: undefined });
+    for (const missing of both(v6)) expect(missing).toEqual([]);
+  });
+
+  it('附件三的修繕聯絡方式選「同本契約第二十三條出租人基本資料」：出租人電話沒填列為缺漏，填了之後第二十三條印得出電話（#1338、#1337）', () => {
+    const C = PARTY_CONTACT_LABELS;
+    expect(FILLED_TENANT_REPAIR_ANNEX.contact).toBe('lessor_basic');
+    const { phone: _phone, ...withoutPhone } = FILLED_LEASE_PREMISES_FIELDS.partyA!; // eslint-disable-line @typescript-eslint/no-unused-vars
+    for (const missing of both(lease({ partyA: withoutPhone }))) expect(missing).toEqual([C.lessor.phone]);
+    const ready = lease();
+    for (const missing of both(ready)) expect(missing).toEqual([]);
+    const body = buildLeaseNoticeClauses(ready.fields as LeaseContractFields)[22].body;
+    expect(body).toContain(`（二）出租人之姓名：王大明、戶籍地址：${FILLED_LEASE_PREMISES_FIELDS.partyA!.registeredAddress}、通訊地址：${FILLED_LEASE_PREMISES_FIELDS.partyA!.mailingAddress}、聯絡電話：${FILLED_LEASE_PREMISES_FIELDS.partyA!.phone}。`);
   });
 
   it('綁 v7 的新草稿不預填每月繳款日（沒選過的不印成約定）；綁 v6 的照舊預填 5 日', () => {

@@ -5,6 +5,7 @@
 // 2. LEASE_SUBLEASE_DIFFERENCES：住宅租賃與住宅轉租兩份公告文字不同、所以不共用寫法的段落。文字相同的段落在 shared.ts。
 // 3. LEASE_NOTICE_PENDING：公告要求、但由其他票處理的點。這些點照公告印空白的勾選框與填寫處，不印成雙方已經約定的內容。
 // 4. LEASE_NOTICE_NOT_PROVIDED：公告有、但平台決定不提供的文件，不掛在任何票上（第八點第四項的附件二）。
+// 5. LEASE_NOTICE_FILLING_RULES：有填寫時才出現的寫法（小段留空、沒有附屬建物與共有部分時印「無」），空白草稿不受影響。
 // 只有資料，client 端也能引用。
 
 import type { OfficialDeviation } from '../official-forms';
@@ -46,7 +47,7 @@ export const LEASE_NOTICE_DEVIATIONS: readonly LeaseNoticeDeviation[] = [
     where: '第二點',
     official: '門牌__縣(市)__鄉（鎮、市、區）__街(路)__段__巷__弄__號__樓之',
     ours: '門牌：',
-    reason: '物件的地址是一整行文字，不拆成縣市、街路與門牌號。完整的標示由 #1337 處理。',
+    reason: '物件的地址是一整行文字，不拆成縣市、街路與門牌號，內容和公告相同，只有格式不同（#1337 主控的判斷 1.1）。',
   },
   {
     where: '第四點',
@@ -73,6 +74,23 @@ export const LEASE_NOTICE_DEVIATIONS: readonly LeaseNoticeDeviation[] = [
     ours: '前項後段第__款之效力及於保證人。其他約定事項：無。',
     reason: '草稿的「其他約定事項」與勾選的選用條款印在「其他約定」這一條的最後，不另成一條，條次才和公告的點次相同。沒有其他約定時印「無。」。',
   },
+  ...(['承租人', '出租人'] as const).flatMap((party) => [
+    {
+      where: '第二十三點',
+      official: `${party}之姓名(名稱)、統一編號(身分證明文件編號)、戶籍地址(營業登記地址)、通訊地址、聯絡電話。`,
+      ours: `${party}之姓名：、戶籍地址：、通訊地址：、聯絡電話：。`,
+      reason:
+        '公告括號並列個人與公司，印當事人那一種（個人是姓名與戶籍地址，公司是名稱與營業登記地址）。每一項寫出欄位名稱與填寫處；通訊地址公司也要印。統一編號（身分證明文件編號）平台不蒐集：線上簽署不印這一格，當事人沒有地方填（#1337）。',
+      methods: ['online'] as const,
+    },
+    {
+      where: '第二十三點',
+      official: `${party}之姓名(名稱)、統一編號(身分證明文件編號)、戶籍地址(營業登記地址)、通訊地址、聯絡電話。`,
+      ours: `${party}之姓名：、統一編號（身分證明文件編號）：、戶籍地址：、通訊地址：、聯絡電話：。`,
+      reason: '同線上簽署，只有統一編號（身分證明文件編號）這一格不同：平台不蒐集，紙本印空格，由當事人自己填（#1337）。',
+      methods: ['paper'] as const,
+    },
+  ]),
   {
     where: '第二十二點',
     official: '本契約自簽約日起生效，租賃雙方各執一份契約正本。',
@@ -279,10 +297,38 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
 
 /** 公告要求、但由其他票處理的點。條文照公告印空白的勾選框與填寫處。 */
 export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [
-  { point: 2, ticket: 1337, what: '租賃標的的完整標示（地號、建號、面積、權利範圍、車位、租賃範圍、他項權利與查封）' },
-  { point: 6, ticket: 1337, what: '第六點第一款的停車位每月金額：有沒有車位依 #1337 的車位欄位，在那之前不要求填寫，沒填印空白' },
-  { point: 20, ticket: 1337, what: '第二十點第一項通知用的地址（契約記載的地址）' },
-  { point: 23, ticket: 1337, what: '當事人的統一編號、戶籍地址、通訊地址與聯絡電話' },
+  { point: 6, ticket: 1337, what: '第六點第一款的停車位每月金額：車位有無已有欄位（`premises.hasParking`），但送簽前還沒有依它要求填寫，沒填印空白' },
+];
+
+/**
+ * 有填寫時才出現的寫法（#1337）。空白草稿印公告的空白表單，所以這些差異不在 LEASE_NOTICE_DEVIATIONS 的逐字比對裡；
+ * 測試（premises-clauses.test.ts）確認每一筆的 `official` 真的在公告原文裡，`ours` 真的印在填好的條文裡。
+ */
+export const LEASE_NOTICE_FILLING_RULES: readonly OfficialDeviation[] = [
+  {
+    where: '第二點',
+    official: '(基地坐落__段__小段__地號。)',
+    ours: '（基地坐落測試段123-4地號。）',
+    reason: '有的地段沒有小段（#1337 主控更正 1.3）：小段留空時不印「小段」二字，也不印空的底線。',
+  },
+  {
+    where: '第二點',
+    official: '(2)附屬建物用途__，面積__平方公尺。',
+    ours: '（2）附屬建物：無。',
+    reason: '附屬建物不是每間房子都有（#1337 主控的判斷 1.8）：填過登記標示、沒有附屬建物時印「無」，不留空白被事後補字。',
+  },
+  {
+    where: '第二點',
+    official: '3、共有部分建號__，權利範圍__，持分面積__平方公尺。',
+    ours: '3、共有部分：無。',
+    reason: '共有部分不是每間房子都有（#1337 主控的判斷 1.9）：填過登記標示、沒有共有部分時印「無」。',
+  },
+  {
+    where: '第二點',
+    official: '4、其他：   。',
+    ours: '4、其他：無。',
+    reason: '其他是選填：填過標示或租賃標的的項目、沒有其他事項時印「無」，和第六點、第七點沒有約定其他費用時的寫法相同。',
+  },
 ];
 
 /**
