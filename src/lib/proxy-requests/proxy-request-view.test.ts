@@ -116,6 +116,10 @@ describe('下一步', () => {
     expect(proxyNextStep(view({ stage: 'check_failed', next_step: null })).detail).toBe(PROXY_CHECK_FAILED_NEXT_STEP);
   });
 
+  it('已送出：由業者接手處理這一筆申請', () => {
+    expect(proxyNextStep(view({ stage: 'submitted' }))).toEqual({ headline: T.nextSubmittedHeadline, owner: T.ownerPractice, detail: T.nextSubmittedDetail, tone: 'success' });
+  });
+
   it('已失效：說明資料已清除，出口是重新建立', () => {
     const next = proxyNextStep(view({ status: 'expired' }));
     expect(next.headline).toBe(T.nextExpiredHeadline);

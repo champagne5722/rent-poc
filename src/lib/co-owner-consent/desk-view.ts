@@ -3,6 +3,7 @@
 // 狀態、核對項、表單到 body 的轉換、API 回應到固定訊息的對照。
 // 錯誤訊息一律用固定文字。範圍備註的內容不放進任何錯誤訊息，也不放進網址（備註可能被誤填個資）。
 
+import type { DeskNextStep } from '../practice-entities/desk-next-step';
 import type { CoOwnerConsentKind, CoOwnerConsentStatus } from '../types';
 import {
   CHECK_FAILED_MESSAGES,
@@ -32,11 +33,7 @@ export function consentStatusOf(preview: { resolution: 'withdrawn' | 'verified' 
 }
 
 /** 核對頁的「下一步」：做什麼、由誰處理、說明。 */
-export interface ConsentStep {
-  headline: string;
-  owner: string;
-  detail: string;
-}
+type ConsentStep = Omit<DeskNextStep, 'tone'>;
 
 const STEPS: Record<CoOwnerConsentStatus, ConsentStep> = {
   pending_review: { headline: '核對同意書原檔並判定', owner: '平台營運者', detail: '開啟原檔，對照下方涵蓋的共有人，逐項確認後通過或退回。' },

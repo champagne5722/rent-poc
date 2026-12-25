@@ -11,30 +11,33 @@ const COMPONENTS = 'src/components/';
 const TEMPLATES = 'src/components/reui/templates/';
 
 /** 例外一：展示站與畫面檢查用的檔，用途就是列出或描述元件。每個資料夾只能匯入 allow 列出的來源（以 / 結尾是資料夾，其他是單一檔）。 */
-export const EXEMPT_DIRS: readonly { dir: string; allow: readonly string[]; reason: string }[] = [
+const EXEMPT_DIRS: readonly { dir: string; allow: readonly string[]; reason: string }[] = [
   {
     dir: 'src/lib/design-system/',
-    allow: ['src/components/reui/', 'src/components/design-system-settings/', 'src/components/signature-editor/', 'src/components/shell/shell-data'],
+    allow: [TEMPLATES, 'src/components/reui/showcase/', 'src/components/reui/blocks/', 'src/components/design-system-settings/', 'src/components/signature-editor/', 'src/components/shell/shell-data'],
     reason: '展示站的資料：描述版型、原型、獨立的簽名框編輯器與官方側邊欄。這些元件都保留。',
   },
   {
     dir: 'src/lib/ui-copy/',
     allow: [
-      'src/components/reui/',
+      TEMPLATES,
       'src/components/design-system-settings/',
       'src/components/sublease-consent-link/',
+      // 舊框架的兩個基礎元件：檢查共用版型的文案時要用，刪 src/components/reui/ui/ 時跟著移除（ADR-0121 決議 5）
+      'src/components/reui/ui/sidebar',
+      'src/components/reui/ui/sheet',
       // 審核台的兩個舊元件：為了檢查文案而匯入，刪審核台的頁時跟著移除
       'src/components/CoOwnerConsentReviewPanel',
       'src/components/DeskQueue',
     ],
     reason: '文案檢查：把元件畫出來再檢查畫面上的文字。',
   },
-  { dir: 'src/lib/ui-structure/', allow: ['src/components/reui/'], reason: '畫面結構的守門測試：檢查版型與展示站的目錄。' },
+  { dir: 'src/lib/ui-structure/', allow: ['src/components/reui/showcase/'], reason: '畫面結構的守門測試：檢查版型與展示站的目錄。' },
 ];
 
 // 例外二：來源是會保留的版型（TEMPLATES）。只匯入型別時都可以；測試檔也可以匯入那裡的函式。
 
-export interface ImportRef {
+interface ImportRef {
   specifier: string;
   typeOnly: boolean;
   line: number;
@@ -43,7 +46,7 @@ export interface ImportRef {
 const MOCK_CALLS = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'importActual', 'importMock']);
 
 /** 列出一個檔案的全部匯入。用 TypeScript 的語法樹，所以跨行的寫法也抓得到，註解與一般字串不會誤判。 */
-export function importsOf(path: string, source: string): ImportRef[] {
+function importsOf(path: string, source: string): ImportRef[] {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const out: ImportRef[] = [];
   const add = (node: ts.Node | undefined, typeOnly: boolean) => {
@@ -80,7 +83,7 @@ export function importsOf(path: string, source: string): ImportRef[] {
 }
 
 /** 把匯入的寫法換成從 repo 根目錄算起的路徑。套件名稱回 null。 */
-export function resolveSpecifier(from: string, specifier: string): string | null {
+function resolveSpecifier(from: string, specifier: string): string | null {
   if (specifier.startsWith('@/')) return posix.normalize(`src/${specifier.slice(2)}`);
   if (specifier.startsWith('.')) return posix.normalize(posix.join(posix.dirname(from), specifier));
   return null;
@@ -95,7 +98,7 @@ function permitted(path: string, target: string, typeOnly: boolean): boolean {
 }
 
 /** 這個檔違規的匯入，每一筆是「檔案:行號 匯入 來源」。 */
-export function violationsIn(path: string, source: string): string[] {
+function violationsIn(path: string, source: string): string[] {
   // 匯入 src/components/ 的寫法一定含這個字；先篩掉其他檔，不必每個檔都建語法樹
   if (!source.includes('components')) return [];
   return importsOf(path, source).flatMap(({ specifier, typeOnly, line }) => {
@@ -172,6 +175,11 @@ describe('規則層不匯入畫面元件', () => {
       expect(violationsIn(path, `import { PatternCard } from '@/components/reui/showcase/PatternCard';`)).toEqual([]);
       expect(violationsIn(path, `import { SEND_TEXT } from '@/components/contract-doc/SendActions';`)).toEqual(at(1, 'src/components/contract-doc/SendActions', path));
       expect(violationsIn('src/lib/ui-copy/pages.ts', `import DeskQueue from '@/components/DeskQueue';`)).toEqual([]);
+      // src/components/reui/ui/ 是舊框架的基礎元件（ADR-0121 決議 1），會刪除：不能整個資料夾放行
+      const old = `import { Button } from '@/components/reui/ui/button';`;
+      expect(violationsIn(path, old)).toEqual(at(1, 'src/components/reui/ui/button', path));
+      expect(violationsIn('src/lib/ui-copy/pages.ts', old)).toHaveLength(1);
+      expect(violationsIn('src/lib/ui-structure/patterns.guard.test.ts', old)).toHaveLength(1);
       expect(violationsIn('src/lib/ui-copy/pages.ts', `import DeskQueueRow from '@/components/DeskQueueRow';`)).toHaveLength(1);
     });
   });
