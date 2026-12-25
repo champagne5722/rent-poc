@@ -187,6 +187,8 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     fields = mergeLettingDraft(contract.fields, isRecord(body.fields) ? body.fields : {});
   } else {
     fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
+    // 不收租金支付、費用與稅費的合約類型（包租、轉租，等 #1316）：請求帶了也丟掉，完整帳號不得進合約欄位（#1336）
+    if (!paymentProfile) delete (fields as unknown as Record<string, unknown>).paymentTerms;
     // 業者那一方的簽署人姓名由平台依所選的簽署人帶入（#1287），請求裡的值一律丟掉
     fields = keepStoredSignatory(contract, fields);
     // 設備附件（#516、#517）：每一列必須是草稿原本就有的，或這個租賃單位現在能挑的動產。項目與提供者由伺服端決定

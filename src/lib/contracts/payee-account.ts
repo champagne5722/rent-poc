@@ -2,9 +2,12 @@
 //
 // 誰讀得到完整帳號由資料庫的讀取政策決定：主辦組織，與案件的出租人、承租人、共同承租人。其他人（例如經紀業者）讀不到那一列，
 // 拿到的合約欄位只有遮罩，PDF 預覽也印遮罩。這裡不另做身分判斷，所以不會和資料庫的規則分成兩套。
+// 注意：withPayeeAccount、getPayeeAccount 不得在 withCaseMemberTx 裡呼叫。那裡會把連線切成主辦組織，讀取政策看到的是主辦組織，
+// 任何案件成員（包含經紀業者）都會讀到完整帳號。只在主辦組織的交易（inOrgTx、readInOrgTx）或當事人自己的連線裡呼叫。
 // 稽核事件與合約歷程不寫帳號：存檔（saveDraft）本來就不寫稽核，這裡也不寫。
 // 哪些合約類型收這個欄位由 lease-payment-terms 的 paymentTermsProfileOf 決定：目前只有住宅租賃，包租與轉租由 #1316 接上。
 
+import { usesLeaseNotice } from '../contract-clauses';
 import type { ContractType } from '../labels';
 import { maskAccountNumber, normalizeAccountNumber, paymentTermsProfileOf } from '../lease-payment-terms/terms';
 import { newUlid } from '../pg/ulid';
@@ -42,7 +45,7 @@ export interface PayeeAccountPlan<F extends ContractFields> {
   stored: F;
   /**
    * 預覽 PDF 用的欄位：和主辦組織讀 `GET /api/contracts/{id}/pdf` 看到的相同，印完整帳號。
-   * 不含版本號：版本號每次產生計畫都會換新，放進來會讓同一份內容每次都不相同，量頁數的比對（PUT 的 layoutKey）就永遠對不上。
+   * 不含版本號：帳號有改時，每次產生計畫都會產生新的版本號，放進來會讓同一份內容每次都不相同，量頁數的比對（PUT 的 layoutKey）就永遠對不上。
    */
   printed: F;
   /** 把帳號寫進帳號表（或刪除）。沒有要改時什麼都不做。 */
@@ -76,7 +79,7 @@ export async function planPayeeAccount<F extends ContractFields>(
     const rest = omit(fields, 'paymentTerms') as unknown as F;
     return { stored: rest, printed: rest, commit: () => deletePayeeAccount(tx, contractId) };
   }
-  const transferAccount = (requested as { transferAccount?: string | null }).transferAccount;
+  const { transferAccount } = requested;
   // 請求自己帶的遮罩、版本號與完整帳號都不進欄位：遮罩與版本號由這裡決定，完整帳號只進帳號表
   const terms = omit(requested, 'transferAccount', 'transferAccountMasked', 'transferAccountRevision') as unknown as LeasePaymentTerms;
   const keep = (): LeasePaymentTerms =>
@@ -123,15 +126,31 @@ export async function withPayeeAccount<C extends { id: string; contract_type: Co
   return { ...contract, fields: { ...contract.fields, paymentTerms: { ...terms, transferAccount: account } } };
 }
 
-/** 複製為新草稿時一起複製帳號（欄位裡的遮罩與版本號隨欄位複製）。 */
-export async function copyPayeeAccount(tx: OrgTx, sourceId: string, targetId: string): Promise<void> {
-  const account = await getPayeeAccount(tx, sourceId);
-  if (account !== null) await putPayeeAccount(tx, targetId, account);
+/** 複製合約欄位時的帳號處理（複製為新草稿、建立續約草稿共用）。 */
+export interface PayeeCopy<F extends ContractFields> {
+  /** 要寫進新草稿的欄位：來源有遮罩卻讀不到帳號時，拿掉遮罩與版本號，免得草稿有遮罩卻沒有帳號。 */
+  fields: F;
+  /** 新草稿的列建立之後呼叫（帳號表要草稿列先存在）。來源沒有帳號時什麼都不做。 */
+  commit(targetId: string): Promise<void>;
 }
 
-/** 欄位裡的收款帳號遮罩與版本號拿掉（帳號沒有複製到時用，免得草稿有遮罩卻沒有帳號）。沒有 paymentTerms 時原樣回傳。 */
-export function withoutPayeeMask<F extends ContractFields>(fields: F): F {
+/** 來源合約的帳號只讀一次。來源欄位沒有遮罩時，欄位原樣、不讀帳號表。 */
+export async function preparePayeeCopy<F extends ContractFields>(tx: OrgTx, sourceId: string, fields: F): Promise<PayeeCopy<F>> {
   const terms = termsOf(fields);
-  if (!terms) return fields;
-  return { ...fields, paymentTerms: omit(terms, 'transferAccountMasked', 'transferAccountRevision') as unknown as LeasePaymentTerms };
+  if (!terms?.transferAccountMasked) return { fields, commit: async () => {} };
+  const account = await getPayeeAccount(tx, sourceId);
+  if (account === null) {
+    return { fields: { ...fields, paymentTerms: omit(terms, 'transferAccountMasked', 'transferAccountRevision') as unknown as LeasePaymentTerms }, commit: async () => {} };
+  }
+  return { fields, commit: (targetId) => putPayeeAccount(tx, targetId, account) };
+}
+
+/**
+ * 送簽前檢查用：v7 選轉帳、欄位有遮罩，但完整帳號不在（`contract` 是 `withPayeeAccount` 之後的合約，沒有 `transferAccount`）。
+ * 呼叫端必須是主辦組織，才讀得到帳號列；讀不到的身分拿到的合約沒有完整帳號，會被誤判成缺漏。
+ */
+export function payeeAccountMissing(contract: { contract_type: ContractType; fields: ContractFields }): boolean {
+  if (!paymentTermsProfileOf(contract.contract_type) || !usesLeaseNotice(contract.fields as never)) return false;
+  const t = termsOf(contract.fields);
+  return t?.rentPayment === 'transfer' && !!t.transferAccountMasked && !t.transferAccount;
 }

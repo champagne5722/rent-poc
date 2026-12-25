@@ -777,7 +777,7 @@ export interface LeasePaymentTerms {
    * 轉帳繳付：完整的帳號。只出現在存草稿的請求與讀取的回應，不存在合約欄位：伺服器端拿掉它，存進 `org.contract_payee_accounts`。
    * 讀取時只有主辦組織與案件的出租人、承租人、共同承租人拿得到（資料庫的讀取政策決定），其他人只拿得到 `transferAccountMasked`。
    */
-  transferAccount?: string;
+  transferAccount?: string | null;
   /** 遮罩後的帳號：只留末四碼，其他數字換成「*」，長度不變。由伺服器端寫入，請求帶的值一律丟掉。 */
   transferAccountMasked?: string;
   /** 帳號每次改動時換一個新值，合約內容才算改了（交付日被清空，送簽後不得再改）。由伺服器端寫入。 */

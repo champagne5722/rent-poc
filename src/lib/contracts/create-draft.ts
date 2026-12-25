@@ -39,7 +39,7 @@ import { withPremisesMark } from '../premises-mark/contract-draft';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
 import { createContract, getContract } from './repository';
-import { copyPayeeAccount, getPayeeAccount, withoutPayeeMask } from './payee-account';
+import { preparePayeeCopy, type PayeeCopy } from './payee-account';
 import { renewalFieldsFrom } from './renewal-draft';
 import { draftOwnerName, resolveOwnerNameOfUnits } from './owner-name';
 
@@ -172,8 +172,7 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     if (!lessor) throw new Error('自營租賃案件已建立，但找不到出租人成員');
     fields = withParty({ contract_type: type, fields }, 'party_a', { name: await ownerName(), email: lessor.email });
   }
-  let renewalPayeeAccount: string | null = null;
-  let renewalSourceId: string | null = null;
+  let renewalPayee: PayeeCopy<LeaseContractFields> | null = null;
   if (input.renewal) {
     // 續約（#1474）：以上面的新草稿為底，蓋上來源案件目前的租賃契約。出租人、房子的標示、登記標示（premises，物件現在沒有時不帶上一份的舊值）、權利範圍、設備附件留新草稿的值。
     // 每個鍵取哪一份由 renewal-draft.ts 的 RENEWAL_KEY_SOURCE 決定
@@ -183,9 +182,8 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     fields = await renewalFieldsFrom(tx, { caseId: source.id, contract: sourceContract }, fields as LeaseContractFields);
     // 收款帳號（#1336）：完整帳號不在合約欄位，欄位只帶了遮罩與版本號。帳號在建立草稿之後複製（帳號表要草稿列先存在）。
     // 讀不到帳號（帳號表沒有那一列，或目前的身分讀不到）時，草稿不留遮罩與版本號，免得有遮罩卻沒有帳號
-    renewalSourceId = sourceContract.id;
-    renewalPayeeAccount = await getPayeeAccount(tx, sourceContract.id);
-    if (renewalPayeeAccount === null) fields = withoutPayeeMask(fields as LeaseContractFields);
+    renewalPayee = await preparePayeeCopy(tx, sourceContract.id, fields as LeaseContractFields);
+    fields = renewalPayee.fields;
   }
   if (inquiry) {
     // 承租人與刊登的條件帶入。案件種類只會是租賃或轉租，兩者的租期、租金與承租人欄位相同。
@@ -206,7 +204,7 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     } else fields = { ...withTerms, partyB: { ...terms.partyB, phone: inquiry.phone } };
   }
   const contractId = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId }, now);
-  if (renewalSourceId !== null && renewalPayeeAccount !== null) await copyPayeeAccount(tx, renewalSourceId, contractId);
+  await renewalPayee?.commit(contractId);
   await attachContract(tx, caseId, contractId, { actor: { partyId: actor.partyId }, now });
   if (inquiry) await markInquiryDrafted(tx, input.inquiryId as string, contractId);
   if (input.renewal) await linkRenewal(tx, { caseId, sourceCaseId: input.renewal.sourceCaseId, actorPartyId: actor.partyId, now });

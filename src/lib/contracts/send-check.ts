@@ -33,7 +33,8 @@ import type { Contract, ContractFields, ManagementContractFields } from '../type
 import { evaluateRouting } from '../signature-routing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
-import { withPayeeAccount } from './payee-account';
+import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
+import { payeeAccountMissing, withPayeeAccount } from './payee-account';
 import { contractPreviewPageCount } from './preview-pdf';
 import { RENEWAL_ASSUMPTIONS, renewalStartIssue, type RenewalStartIssue, type RenewalStartIssueCode } from './renewal-draft';
 import { getContractCaseId } from './repository';
@@ -302,8 +303,12 @@ export async function evaluateContractSend(facts: SendFacts, requested: SigningM
     return { ok: false, blocks: [refusedBlock(400, message, 'type_not_supported')] };
   }
   // 必填欄位依簽署方式：包租契約書範本 v5 起，立約日只有紙本要填（#1315）
-  const missingFor = (signingMethod: SigningMethod | undefined) =>
-    missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
+  // 收款帳號（#1336）：欄位有遮罩而帳號表沒有那一列時，和沒填帳號一樣擋下。送簽前檢查的呼叫端都在主辦組織的交易內讀事實（loadSendFacts），讀得到帳號列
+  const accountMissing = payeeAccountMissing(facts.previewContract ?? contract);
+  const missingFor = (signingMethod: SigningMethod | undefined) => {
+    const missing = missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
+    return accountMissing && !missing.includes(PAYMENT_TERM_LABELS.transferAccount) ? [...missing, PAYMENT_TERM_LABELS.transferAccount] : missing;
+  };
   const method = effectiveSendMethod(contract, requested);
   const pages = await annexPagesOf(facts, missingFor(method ?? undefined));
   // 簽名框只給線上簽署用，紙本不必知道頁數

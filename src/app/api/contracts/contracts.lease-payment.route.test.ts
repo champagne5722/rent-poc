@@ -17,7 +17,7 @@ import { loadContractWizard } from '@/lib/contract-wizard-load';
 import { contractPreviewPageCount, renderContractPreviewPdf } from '@/lib/contracts/preview-pdf';
 import { POST as copyRoute } from './[id]/copy/route';
 import { GET as pdfRoute } from './[id]/pdf/route';
-import { GET as getOne, PUT } from './[id]/route';
+import { DELETE as deleteRoute, GET as getOne, PUT } from './[id]/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { POST as createRoute } from './route';
 import { deliverDraft } from './review-delivery-test-kit';
@@ -363,5 +363,86 @@ describe('預覽 PDF 的帳號（GET /api/contracts/{id}/pdf）', () => {
     expect(brokerText).toContain(squash(`帳號：${MASKED}`));
     expect(brokerText).not.toContain(FAKE_ACCOUNT);
     expect(await previewAs(lessee)).toContain(squash(`帳號：${FAKE_ACCOUNT}`));
+  });
+});
+
+describe('收款帳號表的守門（0500）', () => {
+  const insertAccount = (contractId: string, account: string) =>
+    asHost((tx) => tx.query(`INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, contractId, account]));
+  const rowCount = (contractId: string) => asHost(async (tx) => (await tx.query('SELECT 1 FROM org.contract_payee_accounts WHERE contract_id = $1', [contractId])).rows.length);
+  const sendIt = async (id: string) => {
+    await deliverDraft(id);
+    expect((await checkThenSend(id)).res.status).toBe(200);
+  };
+
+  it('送簽後不能新增、刪除帳號；不能把已送簽的列改掛到草稿，也不能把草稿的列改掛到已送簽的合約', async () => {
+    const sentWith = await create();
+    await put(sentWith, { ...READY, paymentTerms: TRANSFER });
+    await sendIt(sentWith);
+    const sentWithout = await create();
+    await put(sentWithout, { ...READY, paymentTerms: { ...FILLED_LEASE_PAYMENT_TERMS, rentPayment: 'cash' } });
+    await sendIt(sentWithout);
+    const draft = await create();
+    await put(draft, { ...READY, paymentTerms: TRANSFER });
+    const blocked = /已送簽的合約不得改收款帳號/;
+    await expect(insertAccount(sentWithout, '1111-2222')).rejects.toThrow(blocked);
+    await expect(asHost((tx) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [sentWith]))).rejects.toThrow(blocked);
+    await expect(asHost((tx) => tx.query('UPDATE org.contract_payee_accounts SET contract_id = $2 WHERE contract_id = $1', [sentWith, draft]))).rejects.toThrow(blocked);
+    await expect(asHost((tx) => tx.query('UPDATE org.contract_payee_accounts SET contract_id = $2 WHERE contract_id = $1', [draft, sentWithout]))).rejects.toThrow(blocked);
+    expect(await rowCount(sentWith)).toBe(1);
+    expect(await rowCount(draft)).toBe(1);
+  });
+
+  it('刪除草稿時帳號一起刪', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    expect(await rowCount(id)).toBe(1);
+    expect((await deleteRoute(new NextRequest('http://localhost/api/contracts/x', { method: 'DELETE' }), ctx(id))).status).toBe(200);
+    expect(await rowCount(id)).toBe(0);
+  });
+
+  it('帳號含「-」總長度最多 30 個字元（資料庫的檢查）', async () => {
+    const id = await create();
+    await put(id, READY);
+    await expect(insertAccount(id, `${'1'.repeat(10)}${'-1'.repeat(10)}-`)).rejects.toThrow();
+    await insertAccount(id, `${'1'.repeat(10)}${'-1'.repeat(10)}`);
+    expect(await rowCount(id)).toBe(1);
+  });
+});
+
+describe('帳號表和欄位不一致時（有遮罩、沒有帳號列）', () => {
+  const dropAccountRow = (id: string) => asHost((tx) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id]));
+
+  it('v7 選轉帳：送簽前檢查確認完整帳號真的存在，沒有時和沒填帳號一樣擋下', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    await deliverDraft(id);
+    expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.transferAccount);
+    await dropAccountRow(id);
+    expect((await checkSend(id)).reasons.map((r) => r.field)).toContain(P.transferAccount);
+    expect((await checkThenSend(id)).res.status).not.toBe(200);
+  });
+
+  it('複製為新草稿：來源有遮罩、沒有帳號列時，新草稿不留遮罩與版本號', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    await deliverDraft(id);
+    expect((await checkThenSend(id)).res.status).toBe(200);
+    expect((await voidRoute(new NextRequest('http://localhost/api/contracts/x/void', { method: 'POST', body: JSON.stringify({ reason: '改租金' }) }), ctx(id))).status).toBe(200);
+    // 守門觸發器不讓已送簽的帳號被刪，這裡用擁有者身分暫時停掉那個觸發器，造出資料不一致的來源
+    await kit.asOwner(async (db) => {
+      await db.query('ALTER TABLE org.contract_payee_accounts DISABLE TRIGGER contract_payee_accounts_guard');
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+      await db.query('ALTER TABLE org.contract_payee_accounts ENABLE TRIGGER contract_payee_accounts_guard');
+    });
+    expect(await asHost(async (tx) => (await tx.query('SELECT 1 FROM org.contract_payee_accounts WHERE contract_id = $1', [id])).rows)).toEqual([]);
+    const copied = await copyRoute(new NextRequest('http://localhost/api/contracts/x/copy', { method: 'POST' }), ctx(id));
+    expect(copied.status).toBe(201);
+    const terms = (await read((await json(copied)).data.id as string)).fields.paymentTerms;
+    expect(terms.transferAccountMasked).toBeUndefined();
+    expect(terms.transferAccountRevision).toBeUndefined();
+    expect(terms.transferBank).toBe('測試銀行信義分行');
   });
 });
