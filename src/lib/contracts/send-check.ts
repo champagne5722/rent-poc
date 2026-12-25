@@ -1,6 +1,7 @@
 import { currentDocument } from '../case-documents/repository';
 import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
-import { caseTermConflict, isBrokeredCase, type CaseTermConflict } from '../case-store';
+import { caseTermOverlap, isBrokeredCase } from '../case-store';
+import { termOverlapRefusal, type CaseTermOverlap } from '../case-term-overlap';
 import { usesLeaseNotice } from '../contract-clauses';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
@@ -105,10 +106,8 @@ export interface SendFacts {
   caseId: string | null;
   /** 仲介成交的租約，不動產說明書還沒完成。 */
   disclosurePending: boolean;
-  /** 同一個租賃單位在這段期間沒有衝突。沒有期間或沒有案件時是 true。 */
-  termAvailable: boolean;
-  /** 衝突的種類（#1260）。沒有衝突或沒有查時是 null 或不帶。 */
-  termConflict?: CaseTermConflict | null;
+  /** 和已經佔著期間的案件重疊的那一段（#1605）。沒有重疊、沒有期間或沒有案件時是 null。 */
+  termOverlap: CaseTermOverlap | null;
   /** 案件目前的附件二（包租用）。沒有時是 null。 */
   consentDocument: { status: string } | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
@@ -138,18 +137,6 @@ export type SendEvaluation =
 
 const NOT_DRAFT_MESSAGE = '僅草稿可送簽';
 
-/** 整戶與分租單位的轉租期間重疊（#1260）。訊息說是哪一邊佔著期間，不說是哪一件案件。 */
-export const SUBLEASE_TERM_OVERLAP_MESSAGE: Record<'whole_unit_sublet' | 'sublet_unit_sublet', string> = {
-  whole_unit_sublet: '這個物件的整戶在這段期間已經有轉租，整戶與分租單位的轉租期間不得重疊，請調整期間',
-  sublet_unit_sublet: '這個物件的分租單位在這段期間已經有轉租，整戶與分租單位的轉租期間不得重疊，請調整期間',
-};
-
-/** 送簽被擋下時回應的 extra.blocked_by：哪一邊佔著期間。whole_unit 是整戶，sublet_unit 是分租單位（#1260）。 */
-const SUBLEASE_TERM_BLOCKED_BY: Record<'whole_unit_sublet' | 'sublet_unit_sublet', 'whole_unit' | 'sublet_unit'> = {
-  whole_unit_sublet: 'whole_unit',
-  sublet_unit_sublet: 'sublet_unit',
-};
-
 /** 不是草稿的擋下。送簽在鎖定草稿時也用它（讀取之後被別人送出的最後防線）。 */
 export const NOT_DRAFT_BLOCK: SendBlock = {
   response: { kind: 'refused', status: 409, message: NOT_DRAFT_MESSAGE, extra: { code: 'not_draft' } },
@@ -174,6 +161,7 @@ function termOf(contract: Contract): [unknown, unknown] | null {
   switch (contract.contract_type) {
     case 'master_lease':
     case 'lease':
+    case 'sublease':
       return [contract.fields.startDate, contract.fields.endDate];
     case 'management':
     case 'letting_mandate':
@@ -190,16 +178,14 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   // 仲介成交的租約：不動產說明書完成之後，契約書才得送簽（ADR-0112 決議 6，經紀業條例第 24 條第 1 項）
   const disclosurePending =
     contract.contract_type === 'lease' && caseId !== null && (await isBrokeredCase(tx, caseId)) && (await currentDocument(tx, caseId, 'property_disclosure'))?.status !== 'completed';
-  // 同一個租賃單位同時只能有一件同種的委託或包租，期間不得重疊，跨組織也算。租約與包租的期間也不得並存（0326）
+  // 期間不得和已經佔著期間的案件重疊，跨組織也算：同一種委託或包租、租約與包租、兩份租約、兩份轉租（含整戶與分租單位）。規則在 migration 0514
   const term = termOf(contract);
-  // 轉租：同一個物件的整戶與分租單位，轉租的期間不得重疊（#1260）
   // 迄日早於起日時不查（期間組不出來，資料庫會報錯）：缺漏檢查已擋下（#1475）
-  const termConflict = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) && (term[0] as string) <= (term[1] as string) ? await caseTermConflict(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
-  const termAvailable = termConflict === null;
+  const termOverlap = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) && (term[0] as string) <= (term[1] as string) ? await caseTermOverlap(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
   const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
   const ownerName = await resolveContractOwnerName(tx, contract);
   const renewal = contract.contract_type === 'lease' && caseId !== null ? await loadRenewalSendFacts(tx, caseId, contract.fields.tenantEmail) : null;
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termOverlap, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
 }
 
 /** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
@@ -391,20 +377,10 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   // 續約：起日接在上一份之後、承租人和上一份相同（#1475）。線上與紙本相同
   if (facts.renewal) blocks.push(...renewalBlocks(contract, facts.renewal));
 
-  if (!facts.termAvailable) {
-    const sublet = facts.termConflict === 'whole_unit_sublet' || facts.termConflict === 'sublet_unit_sublet' ? facts.termConflict : null;
-    const block = refusedBlock(
-      409,
-      sublet
-        ? SUBLEASE_TERM_OVERLAP_MESSAGE[sublet]
-        : contract.contract_type === 'lease'
-          ? '這個租賃單位在這段期間已經有包租，租約與包租的期間不得並存，請調整期間'
-          : '這個租賃單位在這段期間已經有同一種委託或包租，或有租約與包租並存，請調整期間',
-      'term_overlap',
-    );
-    // 整戶與分租單位的轉租重疊：blocked_by 說是哪一邊佔著期間，值和刊登的 blockedBy 相同（#1260）
-    if (sublet && block.response.kind === 'refused') block.response.extra = { ...block.response.extra, blocked_by: SUBLEASE_TERM_BLOCKED_BY[sublet] };
-    blocks.push(block);
+  // 期間重疊：說明與資料庫擋下時是同一句（case-term-overlap.ts）
+  if (facts.termOverlap) {
+    const { message, extra } = termOverlapRefusal(facts.termOverlap);
+    blocks.push({ response: { kind: 'refused', status: 409, message, extra }, reasons: [{ code: extra.code, message }] });
   }
 
   // 簽署序列由簽章分流規則表產生（ADR-0018）。送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格、出租權源、

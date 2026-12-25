@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { appendAudit } from '../audit';
+import { termOverlapRefusalOf } from '../case-term-overlap';
 import { buildObjectKey, parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { jsonError } from '../http';
 import type { OrgContext, OrgTx } from '../pg/with-tx';
@@ -1064,6 +1065,9 @@ export function signingErrorResponse(e: unknown, fallbackMessage: string): Respo
   if (e instanceof TaskQuotaExceeded) {
     return jsonError(e.status, e.message, { extra: { code: e.code, ...(e.nextReleaseAt ? { retry_after_at: e.nextReleaseAt } : {}) } });
   }
+  // 送簽前檢查之後才有別的案件佔走期間（#1605）：資料庫擋下，回和檢查相同的說明
+  const overlap = termOverlapRefusalOf(e);
+  if (overlap) return jsonError(409, overlap.message, { extra: overlap.extra });
   // 模組開交易要組織脈絡。沒登入或不是組織身分時，和其他組織 route 的回應一致
   if (e instanceof Unauthenticated) return jsonError(401, e.message);
   if (e instanceof OrgContextRequired) return jsonError(403, e.message);
