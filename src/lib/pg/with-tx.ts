@@ -21,9 +21,9 @@ import { recordOperatorAccess } from '../audit/operator-access';
 
 export type ContextKind = 'org' | 'party' | 'control' | 'operator';
 
-/** 一筆案件資料：案件、合約、簽署標的（合約、文件、證明書、共有人同意要求）或簽署任務。 */
-export interface SystemRecordRef {
-  kind: 'case' | 'contract' | 'subject' | 'sign_task';
+/** 一筆案件資料：案件、合約、簽署標的（合約、文件、證明書、共有人同意要求）、簽署任務或共有人同意書。 */
+export interface CaseRecordRef {
+  kind: 'case' | 'contract' | 'subject' | 'sign_task' | 'co_owner_consent';
   id: string;
 }
 
@@ -40,7 +40,7 @@ export interface SystemRecordRef {
 export type OrgContext = {
   kind: 'org';
   orgId: string;
-} & ({ partyId?: string; system?: undefined; record?: undefined } | { partyId?: undefined; system: true; record?: SystemRecordRef });
+} & ({ partyId?: string; system?: undefined; record?: undefined } | { partyId?: undefined; system: true; record?: CaseRecordRef });
 
 /** 沒有組織的案件成員讀取（承租人）。只設定 app.party_id。 */
 export interface PartyContext {
@@ -58,12 +58,16 @@ export interface ControlContext {
  * 設定 app.org_id（目標組織）、app.operator_id、app.ticket_id。
  * 開完交易後、執行 callback 之前，withTx 在同一個交易寫存取紀錄（audit.record_operator_access()，
  * 讀的就是這三個設定，MIL-82）。紀錄寫不進去時交易失敗，callback 不會執行。
+ *
+ * `record`：平台為了哪一筆案件資料進入。那件案件換過手時，存取紀錄寫在現在的經手方的鏈並帶案件編號，
+ * 不寫在目標組織的鏈，否則前一手推得出之後有動作（#1593）。不是為了特定案件而進入時不帶。
  */
 export interface OperatorContext {
   kind: 'operator';
   operatorId: string;
   orgId: string;
   ticketId: string;
+  record?: CaseRecordRef;
 }
 
 export type DbContext = OrgContext | PartyContext | ControlContext | OperatorContext;
@@ -179,7 +183,7 @@ export function buildBeginSql(ctx: DbContext, options: TxOptions = {}): string {
  * 兩者不可關閉，之後才執行呼叫端的 afterBegin。
  */
 async function beginHook(ctx: DbContext, conn: SqlExecutor, extra: TxOptions['afterBegin']): Promise<void> {
-  if (ctx.kind === 'operator') await recordOperatorAccess(conn);
+  if (ctx.kind === 'operator') await recordOperatorAccess(conn, ctx.record);
   if (ctx.kind === 'org' && ctx.record) await conn.query('SELECT org.act_for_current_handler($1, $2)', [ctx.record.kind, ctx.record.id]);
   await extra?.(ctx, conn);
 }

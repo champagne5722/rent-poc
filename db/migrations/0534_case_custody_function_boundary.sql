@@ -52,6 +52,53 @@ END
 $$;
 REVOKE ALL ON FUNCTION org.append_case_audit(text, text, text, text, text, jsonb) FROM PUBLIC;
 
+-- 平台營運者進入組織的存取紀錄。和 0010 相同，只多一件事：有 app.actor_org_id 時寫在那個組織的鏈，並帶案件編號。
+SET LOCAL ROLE audit_owner;
+CREATE OR REPLACE FUNCTION audit.record_operator_access() RETURNS audit.event_ref
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org      text := nullif(current_setting('app.org_id', true), '');
+  v_operator text := nullif(current_setting('app.operator_id', true), '');
+  v_ticket   text := nullif(current_setting('app.ticket_id', true), '');
+  v_case     text := nullif(current_setting('app.actor_case_id', true), '');
+BEGIN
+  IF v_org IS NULL OR v_operator IS NULL OR v_ticket IS NULL THEN
+    RAISE EXCEPTION '營運者存取紀錄需要 app.org_id、app.operator_id 與 app.ticket_id';
+  END IF;
+  RETURN audit.write_event(audit.current_chain(), 'operator', v_operator, 'operator.access', 'org', v_org,
+                           jsonb_build_object('ticket', v_ticket) || CASE WHEN v_case IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('caseId', v_case) END);
+END
+$$;
+SET LOCAL ROLE app_owner;
+
+-- 平台為了一筆案件資料進入組織（withTx 的 operator 脈絡帶 record）。案件交出去之後，存取紀錄寫在現在的經手方的鏈並帶案件編號；
+-- 沒有交出去過、或那一筆不屬於任何案件時，和 audit.record_operator_access 相同。寫完把設定還原。
+-- 誰能呼叫：app_rw。寫什麼由資料庫讀交易的設定，沒有營運者身分與工單號就拒絕。
+CREATE FUNCTION org.record_operator_access(p_scope_kind text, p_scope_id text) RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_org     text := current_setting('app.org_id', true);
+  v_case    text := org.case_of_record(p_scope_kind, p_scope_id);
+  v_handler text;
+BEGIN
+  SELECT u.handler_org_id INTO v_handler
+    FROM org.case_custodies u WHERE u.org_id = v_org AND u.case_id = v_case AND u.ended_at IS NULL AND u.handler_org_id <> u.org_id;
+  IF v_handler IS NOT NULL THEN
+    PERFORM set_config('app.actor_org_id', v_handler, true), set_config('app.actor_case_id', v_case, true);
+  END IF;
+  PERFORM audit.record_operator_access();
+  PERFORM set_config('app.actor_org_id', '', true), set_config('app.actor_case_id', '', true);
+END
+$$;
+REVOKE ALL ON FUNCTION org.record_operator_access(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.record_operator_access(text, text) TO app_rw;
+
 -- 出租履歷：案件結束時不是經手方，整筆不回。只回別人的案件時也看不出有這一筆
 CREATE OR REPLACE FUNCTION registry.rental_unit_history_for(p_unit_id text)
  RETURNS TABLE(case_id text, own boolean, case_kind text, period_start date, period_end date, ended_on date, end_reason text, end_reason_text text)
@@ -576,7 +623,7 @@ BEGIN
 END
 $function$;
 
--- 共有人同意書的檔案：和同意書不存在相同，也不寫讀取稽核
+-- 共有人同意書的檔案：和同意書不存在相同，也不寫讀取稽核。平台開啟交出去的案件的同意書時，讀取稽核記在現在的經手方
 CREATE OR REPLACE FUNCTION org.read_co_owner_consent_file(p_consent_id text)
  RETURNS TABLE(consent_id text, object_key text, sha256 text, content_type text, file_name text)
  LANGUAGE plpgsql
@@ -608,7 +655,7 @@ BEGIN
   ) THEN
     RETURN;
   END IF;
-  PERFORM audit.append('vault.read', 'co_owner_consent', v_consent.id,
+  PERFORM org.append_case_audit('contract', v_consent.contract_id, 'vault.read', 'co_owner_consent', v_consent.id,
                        registry.co_owner_consent_ref(v_consent.contract_id, v_consent.request_id, v_consent.rental_unit_id)
                        || jsonb_build_object('reader', CASE WHEN v_op IS NOT NULL THEN 'operator' ELSE 'member' END));
   RETURN QUERY SELECT v_consent.id, v_consent.object_key, v_consent.sha256, v_consent.content_type, v_consent.file_name;

@@ -42,7 +42,7 @@ CREATE POLICY org_isolation ON org.case_record_versions
 CREATE INDEX case_record_versions_by_row ON org.case_record_versions (org_id, source_table, row_id, id DESC);
 CREATE INDEX case_record_versions_by_scope ON org.case_record_versions (org_id, scope_id, source_table);
 
--- 合約、簽署標的（合約、文件、點交證明書、共有人同意要求）或簽署任務屬於哪一件案件。呼叫前 app.org_id 必須是資料所在的組織。
+-- 合約、簽署標的（合約、文件、點交證明書、共有人同意要求）、簽署任務或共有人同意書屬於哪一件案件。呼叫前 app.org_id 必須是資料所在的組織。
 -- 上層的列已經不在時（刪除合約連帶刪它的明細，明細的觸發器先執行），從版本紀錄找它最後屬於誰。
 -- 上層的列還在但沒有掛案件時回 NULL，不去翻以前掛過誰。
 CREATE FUNCTION org.case_of_record(p_scope_kind text, p_scope_id text) RETURNS text
@@ -58,6 +58,11 @@ DECLARE
 BEGIN
   IF p_scope_kind = 'case' THEN
     RETURN p_scope_id;
+  END IF;
+  -- 綁申請的同意書沒有合約，屬於登錄它的組織自己，不屬於案件
+  IF p_scope_kind = 'co_owner_consent' THEN
+    RETURN (SELECT c.case_id FROM org.co_owner_consents o JOIN org.contracts c ON c.org_id = o.org_id AND c.id = o.contract_id
+             WHERE o.org_id = v_org AND o.id = p_scope_id);
   END IF;
   IF p_scope_kind NOT IN ('contract', 'subject', 'sign_task') THEN
     RAISE EXCEPTION 'org.case_of_record 不認得的種類';

@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { handOver } from '../case-store/case-custodies-suite';
+import type { FileStore } from '../file-store';
 import type { Actor, MovableEnv } from '../movables/movable-test-env';
+import { decideCoOwnerConsentFlow, endCoOwnerConsentFlow, openCoOwnerConsentFileFlow, previewCoOwnerConsentFlow } from '../ownership/co-owner-desk';
+import type { OperatorRuns } from '../ownership/desk';
 import { newUlid } from '../pg/ulid';
-import type { OrgTx } from '../pg/with-tx';
 
 // 定義者函式的讀取界線（#1593，migration 0534）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
 // 這些函式用擁有者的身分查，不受 app_rw 的讀取政策限制，所以逐一證明：換手之後前一手拿真的編號呼叫，和拿不存在的編號逐位元相同。
@@ -217,7 +219,8 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       expect(await covering()).toEqual([]);
     });
 
-    it('平台在換手之後核對、結束共有人同意書：判定記在現在的經手方，前一手的稽核紀錄沒有這兩筆', async () => {
+    /** 平台審核台的共有人同意書：一份已通過、一份待核對、一份待開檔，屬於業者自管的租賃案件。 */
+    async function seedConsentDesk() {
       const own = await env.kit.seedUnit({ established: true, ownerHolds: true }, env.practice.orgId, env.practice.partyId);
       const [caseId, contractId, verified, pending, operator, operatorParty] = Array.from({ length: 6 }, () => newUlid());
       const org = env.practice.orgId;
@@ -233,23 +236,55 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
         [org, verified, contractId, operator],
       );
       await addConsent(pending, contractId, 2);
-      await write(`INSERT INTO registry.review_items (id, type, subject_type, subject_id, payload) VALUES ($1, 'co_owner_consent', 'co_owner_consent', $1, jsonb_build_object('claimant_org_id', $2::text))`, [pending, org]);
+      for (const id of [verified, pending]) {
+        await write(`INSERT INTO registry.review_items (id, type, subject_type, subject_id, payload) VALUES ($1, 'co_owner_consent', 'co_owner_consent', $1, jsonb_build_object('claimant_org_id', $2::text))`, [id, org]);
+      }
+      const base = { kind: 'operator', operatorId: operator } as const;
+      const runs: OperatorRuns = {
+        platform: (ticketId, fn) => env.withTx({ ...base, orgId: PLATFORM_ORG_ID, ticketId }, (tx) => fn(tx)),
+        inOrg: (orgId, ticketId, fn, record) => env.withTx({ ...base, orgId, ticketId, record }, (tx) => fn(tx)),
+      };
+      const store = { read: async () => null } as unknown as FileStore;
+      return { caseId, contractId, verified, pending, runs, store };
+    }
+    /** 一個組織讀得到的整條稽核鏈。 */
+    const chainOf = (actor: Actor) =>
+      env.as(actor, async (tx) => (await tx.query<{ action: string; actor_type: string; case_id: string | null }>(`SELECT action, actor_type, payload ->> 'caseId' AS case_id FROM audit.events ORDER BY seq`)).rows);
+
+    it('平台在換手之後預覽、開啟原檔、核對、結束共有人同意書：存取與動作都記在現在的經手方並帶案件編號，前一手的稽核鏈一筆都沒有增加', async () => {
+      const { caseId, verified, pending, runs, store } = await seedConsentDesk();
+      // 還沒換手：照舊記在案件所在的組織，不帶案件編號
+      const start = (await chainOf(env.practice)).length;
+      expect((await previewCoOwnerConsentFlow(runs, pending)).status).toBe('ok');
+      expect((await openCoOwnerConsentFileFlow(runs, pending, store)).status).toBe('file_missing');
+      const kept = await chainOf(env.practice);
+      expect(kept.slice(start)).toEqual(['operator.access', 'operator.access', 'vault.read'].map((action) => ({ action, actor_type: 'operator', case_id: null })));
+
       await giveTo(env.stranger, caseId);
+      const before = (await chainOf(env.stranger)).length;
+      expect((await previewCoOwnerConsentFlow(runs, pending)).status).toBe('ok');
+      expect((await openCoOwnerConsentFileFlow(runs, pending, store)).status).toBe('file_missing');
+      expect(await decideCoOwnerConsentFlow(runs, pending, { verdict: 'reject', reject_reason: 'unreadable' })).toEqual({ status: 'rejected' });
+      expect(await endCoOwnerConsentFlow(runs, verified, { reason: 'lease_consent_withdrawn', requested_on: '2026-01-01' })).toMatchObject({ status: 'ended' });
+      expect(await chainOf(env.practice)).toEqual(kept);
+      expect((await chainOf(env.stranger)).slice(before)).toEqual(
+        ['operator.access', 'operator.access', 'vault.read', 'operator.access', 'co_owner_consent.reject', 'operator.access', 'co_owner_consent.end'].map((action) => ({
+          action,
+          actor_type: 'operator',
+          case_id: caseId,
+        })),
+      );
+    });
 
-      const byPlatform = (sql: string, params: unknown[]) =>
-        env.withTx({ kind: 'operator', operatorId: operator, orgId: org, ticketId: 'test:1' }, async (tx) => (await (tx as OrgTx).query<{ outcome: string }>(sql, params)).rows[0].outcome);
-      expect(await byPlatform(`SELECT outcome FROM registry.decide_co_owner_consent($1, 'reject', 'unreadable', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`, [pending])).toBe('rejected');
-      expect(await byPlatform(`SELECT outcome FROM registry.end_co_owner_consent($1, 'lease_consent_withdrawn', '2026-01-01')`, [verified])).toBe('ended');
-
-      const logged = (actor: Actor) =>
-        env.as(actor, async (tx) =>
-          (await tx.query(`SELECT action, actor_type, payload ->> 'caseId' AS case_id FROM audit.events WHERE object_id IN ($1, $2) ORDER BY seq`, [pending, verified])).rows,
-        );
-      expect(await logged(env.practice)).toEqual([]);
-      expect(await logged(env.stranger)).toEqual([
-        { action: 'co_owner_consent.reject', actor_type: 'operator', case_id: caseId },
-        { action: 'co_owner_consent.end', actor_type: 'operator', case_id: caseId },
-      ]);
+    it('平台不是為了特定案件進入：有交出去的案件時，存取紀錄仍記在被進入的組織', async () => {
+      const { caseId, runs } = await seedConsentDesk();
+      await giveTo(env.stranger, caseId);
+      const [host, handler] = [await chainOf(env.practice), await chainOf(env.stranger)];
+      await runs.inOrg(env.practice.orgId, 'test:1', async (tx) => {
+        await tx.query('SELECT 1');
+      });
+      expect((await chainOf(env.practice)).slice(host.length)).toEqual([{ action: 'operator.access', actor_type: 'operator', case_id: null }]);
+      expect(await chainOf(env.stranger)).toEqual(handler);
     });
 
     it('租賃單位上的案件：交出去的當成別人的，不回案件編號；出租履歷不列；屋主照舊讀得到', async () => {
