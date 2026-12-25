@@ -1,0 +1,246 @@
+// 租金支付、費用與稅費（#1336）：租賃類契約共用的標籤、選項、送簽前的缺漏與存草稿的形狀檢查。
+//
+// 住宅租賃契約 v7 先用（公告第四、六、七點）。包租與轉租（#1316）之後用同一份：三份公告的差異寫在 PaymentTermsProfile，
+// 條文的文字各照各的公告寫，不放這裡。欄位、選項、必填與擋下條件照 #1336 的欄位清單與「主控的判斷」。
+// 每一項都沒有預設值：沒選過的不印成約定，送簽前列在「送簽前還差」。標籤同時是缺漏的 `field` 值。
+// 只有純函式與常數，client 端也能引用。
+
+import type { ContractType } from '../labels';
+import { LEASE_FEE_ITEMS, LEASE_FEE_PAYERS, NOTARIZATION_FEE_PAYERS, type LeaseFeeItem, type LeasePaymentTerms } from '../types';
+
+/**
+ * 每期繳幾個月租金。假設：只做月繳（#1336 留言 2026-12-25，使用者還沒有回答）。契約印「每期應繳納 1 個月租金」，
+ * 繳款時間只有「每月＿日」（沿用草稿的 payDay），不提供「每期」的選項，收租排程不變。使用者回答不同時，從這裡改起。
+ */
+export const RENT_MONTHS_PER_PERIOD = 1;
+
+/** 三份公告不同的地方。條文的稱謂與措辭不在這裡。 */
+export interface PaymentTermsProfile {
+  /** 哪幾項費用有「其他」選項。 */
+  feeOther: Readonly<Record<LeaseFeeItem, boolean>>;
+  /** 電費由乙方負擔時，要不要選計費方式（度數計費或非度數計費）。 */
+  electricityBilling: boolean;
+}
+
+/** 住宅租賃公告第六點：電費沒有「其他」，由承租人負擔時選計費方式。 */
+export const LEASE_PAYMENT_PROFILE: PaymentTermsProfile = {
+  feeOther: { management: true, water: true, electricity: false, gas: true, internet: true },
+  electricityBilling: true,
+};
+
+/** 住宅轉租公告第六點：和住宅租賃相同（#1316 接上時用）。 */
+export const SUBLEASE_PAYMENT_PROFILE: PaymentTermsProfile = LEASE_PAYMENT_PROFILE;
+
+/** 住宅包租公告第五點：電費有「其他」，沒有計費方式（#1316 接上時用）。 */
+export const MASTER_LEASE_PAYMENT_PROFILE: PaymentTermsProfile = {
+  feeOther: { management: true, water: true, electricity: true, gas: true, internet: true },
+  electricityBilling: false,
+};
+
+/** 這種合約有沒有租金支付、費用與稅費的欄位，以及用哪一份公告的差異。#1316 在這裡加上包租與轉租。 */
+export function paymentTermsProfileOf(type: ContractType): PaymentTermsProfile | null {
+  return type === 'lease' ? LEASE_PAYMENT_PROFILE : null;
+}
+
+/** 欄位與缺漏的名稱。`payDay` 是草稿最上層的每月付款日。 */
+export const PAYMENT_TERM_LABELS = {
+  payDay: '每月繳款日',
+  rentPayment: '租金支付方式',
+  rentPaymentOtherNote: '租金支付方式的說明',
+  transferBank: '轉帳的金融機構',
+  transferAccountName: '轉帳的戶名',
+  transferAccount: '轉帳的帳號',
+  managementFee: '管理費的負擔',
+  managementFeeOtherNote: '管理費負擔的說明',
+  managementFeeMonthly: '管理費：租賃住宅每月金額',
+  parkingFeeMonthly: '管理費：停車位每月金額',
+  waterFee: '水費的負擔',
+  waterFeeOtherNote: '水費負擔的說明',
+  electricityFee: '電費的負擔',
+  electricityFeeOtherNote: '電費負擔的說明',
+  electricityBilling: '電費的計費方式',
+  gasFee: '瓦斯費的負擔',
+  gasFeeOtherNote: '瓦斯費負擔的說明',
+  internetFee: '網路費的負擔',
+  internetFeeOtherNote: '網路費負擔的說明',
+  otherFeesNote: '其他費用及其支付方式',
+  notarizationFee: '公證費',
+  notarizationFeePayer: '公證費的負擔',
+  notarizationFeePayerOtherNote: '公證費負擔的說明',
+  otherTaxesNote: '其他稅費及其支付方式',
+} as const satisfies Record<Exclude<keyof LeasePaymentTerms, 'transferAccountMasked' | 'transferAccountRevision'> | 'payDay', string>;
+
+export const RENT_PAYMENT_OPTIONS = [
+  { value: 'cash', label: '現金繳付' },
+  { value: 'transfer', label: '轉帳繳付' },
+  { value: 'other', label: '其他' },
+] as const;
+
+/** 費用負擔的選項。`party_a`、`party_b` 的稱謂依合約類型（住宅租賃是出租人、承租人），由畫面套用。 */
+export const FEE_PAYER_OPTIONS = [
+  { value: 'party_a', label: '由甲方負擔' },
+  { value: 'party_b', label: '由乙方負擔' },
+  { value: 'other', label: '其他' },
+] as const;
+
+export const ELECTRICITY_BILLING_OPTIONS = [
+  { value: 'per_kwh', label: '以用電度數計費' },
+  { value: 'per_period', label: '非以用電度數計費' },
+] as const;
+
+export const NOTARIZATION_FEE_PAYER_OPTIONS = [
+  { value: 'party_a', label: '由甲方負擔' },
+  { value: 'party_b', label: '由乙方負擔' },
+  { value: 'split', label: '由雙方平均負擔' },
+  { value: 'other', label: '其他' },
+] as const;
+
+/** 每項費用的負擔、說明的鍵。 */
+export const FEE_KEYS: Readonly<Record<LeaseFeeItem, { payer: keyof LeasePaymentTerms; note: keyof LeasePaymentTerms }>> = {
+  management: { payer: 'managementFee', note: 'managementFeeOtherNote' },
+  water: { payer: 'waterFee', note: 'waterFeeOtherNote' },
+  electricity: { payer: 'electricityFee', note: 'electricityFeeOtherNote' },
+  gas: { payer: 'gasFee', note: 'gasFeeOtherNote' },
+  internet: { payer: 'internetFee', note: 'internetFeeOtherNote' },
+};
+
+/** 「其他」說明、金融機構與戶名的字數上限。 */
+export const PAYMENT_NOTE_MAX = 200;
+/** 其他費用、其他稅費的字數上限。 */
+export const PAYMENT_LONG_NOTE_MAX = 500;
+/** 金額的上限（元）。 */
+export const PAYMENT_AMOUNT_MAX = 100_000_000;
+
+const nonEmpty = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
+
+export interface PaymentTermIssueInput {
+  /** 每月付款日（草稿最上層的 payDay）。 */
+  payDay: number | null;
+  paymentTerms: LeasePaymentTerms | undefined;
+  /** 雙方是否同意辦理公證（住宅租賃是 leaseTerms.notarization）。同意時才要填公證費。 */
+  notarized: boolean;
+}
+
+/** 送簽前的缺漏，回傳標籤。順序照公告的點次：租金支付、費用、稅費。 */
+export function paymentTermIssues({ payDay, paymentTerms, notarized }: PaymentTermIssueInput, profile: PaymentTermsProfile): string[] {
+  const t = paymentTerms ?? {};
+  const L = PAYMENT_TERM_LABELS;
+  const issues: string[] = [];
+  if (payDay == null) issues.push(L.payDay);
+  if (!t.rentPayment) issues.push(L.rentPayment);
+  else if (t.rentPayment === 'transfer') {
+    if (!nonEmpty(t.transferBank)) issues.push(L.transferBank);
+    if (!nonEmpty(t.transferAccountName)) issues.push(L.transferAccountName);
+    if (!nonEmpty(t.transferAccountMasked)) issues.push(L.transferAccount);
+  } else if (t.rentPayment === 'other' && !nonEmpty(t.rentPaymentOtherNote)) issues.push(L.rentPaymentOtherNote);
+  for (const item of LEASE_FEE_ITEMS) {
+    const keys = FEE_KEYS[item];
+    const payer = t[keys.payer];
+    if (!payer) {
+      issues.push(L[keys.payer as keyof typeof L]);
+      continue;
+    }
+    if (payer === 'other' && !nonEmpty(t[keys.note])) issues.push(L[keys.note as keyof typeof L]);
+    if (item === 'management' && payer === 'party_b' && t.managementFeeMonthly == null) issues.push(L.managementFeeMonthly);
+    if (item === 'electricity' && payer === 'party_b' && profile.electricityBilling && !t.electricityBilling) issues.push(L.electricityBilling);
+  }
+  if (notarized) {
+    if (t.notarizationFee == null) issues.push(L.notarizationFee);
+    if (!t.notarizationFeePayer) issues.push(L.notarizationFeePayer);
+    else if (t.notarizationFeePayer === 'other' && !nonEmpty(t.notarizationFeePayerOtherNote)) issues.push(L.notarizationFeePayerOtherNote);
+  }
+  return issues;
+}
+
+/** 帳號：數字與「-」，數字 4 到 20 碼。空白會先拿掉。 */
+export function normalizeAccountNumber(value: string): string | null {
+  const text = value.replace(/\s/g, '');
+  if (!/^[0-9-]+$/.test(text)) return null;
+  const digits = text.replace(/-/g, '').length;
+  return digits >= 4 && digits <= 20 ? text : null;
+}
+
+/** 遮罩：只留末四個數字，其他數字換成「*」，「-」與長度不變（PDF 的換行和完整帳號相同）。 */
+export function maskAccountNumber(account: string): string {
+  let keep = 4;
+  return [...account]
+    .reverse()
+    .map((ch) => {
+      if (!/[0-9]/.test(ch)) return ch;
+      if (keep > 0) {
+        keep -= 1;
+        return ch;
+      }
+      return '*';
+    })
+    .reverse()
+    .join('');
+}
+
+type ChoiceKey = 'rentPayment' | 'managementFee' | 'waterFee' | 'electricityFee' | 'gasFee' | 'internetFee' | 'electricityBilling' | 'notarizationFeePayer';
+type AmountKey = 'managementFeeMonthly' | 'parkingFeeMonthly' | 'notarizationFee';
+
+function choicesOf(profile: PaymentTermsProfile): Readonly<Record<ChoiceKey, readonly string[]>> {
+  const payers = (item: LeaseFeeItem) => (profile.feeOther[item] ? LEASE_FEE_PAYERS : LEASE_FEE_PAYERS.filter((p) => p !== 'other'));
+  return {
+    rentPayment: RENT_PAYMENT_OPTIONS.map((o) => o.value),
+    managementFee: payers('management'),
+    waterFee: payers('water'),
+    electricityFee: payers('electricity'),
+    gasFee: payers('gas'),
+    internetFee: payers('internet'),
+    electricityBilling: profile.electricityBilling ? ELECTRICITY_BILLING_OPTIONS.map((o) => o.value) : [],
+    notarizationFeePayer: NOTARIZATION_FEE_PAYERS,
+  };
+}
+const NOTE_KEYS = [
+  'rentPaymentOtherNote',
+  'transferBank',
+  'transferAccountName',
+  'managementFeeOtherNote',
+  'waterFeeOtherNote',
+  'electricityFeeOtherNote',
+  'gasFeeOtherNote',
+  'internetFeeOtherNote',
+  'notarizationFeePayerOtherNote',
+] as const;
+const LONG_NOTE_KEYS = ['otherFeesNote', 'otherTaxesNote'] as const;
+const AMOUNT_KEYS: readonly AmountKey[] = ['managementFeeMonthly', 'parkingFeeMonthly', 'notarizationFee'];
+/** 伺服器寫的鍵：請求帶來也不報錯，由伺服器端蓋掉。 */
+const SERVER_KEYS = ['transferAccountMasked', 'transferAccountRevision'] as const;
+
+const has = <K extends string>(list: readonly K[], key: string): key is K => (list as readonly string[]).includes(key);
+
+/** 帳號的格式說明，也是格式不對時的錯誤文字。 */
+export const ACCOUNT_FORMAT_ERROR = `${PAYMENT_TERM_LABELS.transferAccount}只能有數字與「-」，數字 4 到 20 碼`;
+
+/**
+ * 存草稿（PUT /api/contracts/[id]）時 `paymentTerms` 的形狀檢查。只看形狀、選項與長度，選沒選完由送簽前的檢查擋。
+ * 選項清空時是 null。帳號送 null 或空字串是刪掉帳號。回 null 是沒問題。
+ */
+export function paymentTermsInputError(value: unknown, profile: PaymentTermsProfile): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) return '租金支付、費用與稅費的格式有誤';
+  const L = PAYMENT_TERM_LABELS;
+  const choices = choicesOf(profile);
+  for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v === null || v === undefined) continue;
+    if (Object.hasOwn(choices, key)) {
+      if (typeof v !== 'string' || !choices[key as ChoiceKey].includes(v)) return `${L[key as ChoiceKey]}的選項有誤`;
+    } else if (has(NOTE_KEYS, key)) {
+      if (typeof v !== 'string' || v.length > PAYMENT_NOTE_MAX) return `${L[key]}最多 ${PAYMENT_NOTE_MAX} 字`;
+    } else if (has(LONG_NOTE_KEYS, key)) {
+      if (typeof v !== 'string' || v.length > PAYMENT_LONG_NOTE_MAX) return `${L[key]}最多 ${PAYMENT_LONG_NOTE_MAX} 字`;
+    } else if (has(AMOUNT_KEYS, key)) {
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > PAYMENT_AMOUNT_MAX) return `${L[key]}必須是 0 以上的整數`;
+    } else if (key === 'transferAccount') {
+      if (typeof v !== 'string') return ACCOUNT_FORMAT_ERROR;
+      if (v.trim() !== '' && normalizeAccountNumber(v) === null) return ACCOUNT_FORMAT_ERROR;
+    } else if (has(SERVER_KEYS, key)) {
+      continue;
+    } else {
+      return '租金支付、費用與稅費有不認得的欄位';
+    }
+  }
+  return null;
+}

@@ -188,8 +188,8 @@ describe('住宅租賃契約 v7：線上與紙本', () => {
 
 describe('住宅租賃契約 v7：其他票處理的點不印成雙方已經約定', () => {
   it('列出每一點由哪一張票處理', () => {
-    expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([2, 4, 6, 7, 20, 23]);
-    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1336, 1337]));
+    expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([2, 6, 20, 23]);
+    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1337]));
   });
 
   it('第八點第四項的附件二「不提供」：不掛在任何票上，寫了理由與使用者決定的出處，條文照公告不改', () => {

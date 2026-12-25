@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
+import { FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -189,7 +190,8 @@ describe('送簽前還差與送簽', () => {
 
   it('兩份附件都填好、交付滿三日後送簽成功；附件三沒有任何一列也能送簽', async () => {
     const id = await create();
-    expect((await put(id, { conditionAnnex: FILLED_LEASE_CONDITION_ANNEX, tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX })).status).toBe(200);
+    // 租金支付、費用與稅費（#1336）也填好，這裡只看附件
+    expect((await put(id, { conditionAnnex: FILLED_LEASE_CONDITION_ANNEX, tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX, paymentTerms: FILLED_LEASE_PAYMENT_TERMS })).status).toBe(200);
     await deliverDraft(id);
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);

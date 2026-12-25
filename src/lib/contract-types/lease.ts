@@ -6,6 +6,8 @@ import { usesLeaseNotice } from '../contract-clauses';
 import { contractEquipmentAnnex } from '../equipment';
 import { tenantRepairAnnexIssues } from '../lease-notice/repair-annex';
 import { leaseNoticeTermIssues } from '../lease-notice/terms';
+import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
+import { LEASE_PAYMENT_PROFILE, paymentTermIssues } from '../lease-payment-terms/terms';
 import { conditionAnnexIssues } from '../master-lease-annex';
 import { documentNameOf, partyLabels } from '../labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
@@ -50,13 +52,19 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
  * - 押金與租期的限制，不分範本版本（和包租、轉租同一組）。
  *   押金不得逾二個月之租金總額，是租賃住宅市場發展及管理條例第 7 條第 1 項的明文規定，所以不照 ADR-0005 保留舊版的檢查。
  *   租期少於三十日的契約，依同條例第 4 條不適用該條例。法律沒有明文禁止簽這種契約，是平台的選擇：住宅租賃契約書不拿來簽這種契約，所以一起擋。
- * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。
+ * - 公告要雙方選的項目，只有範本 v7 起才檢查。v6 以下的條文不印這些項目。順序照公告的點次：
+ *   第四、六、七點的租金支付、費用與稅費（#1336），再接第十點以後的雙方約定事項（#1335）。
  * - 附件一與附件三（#1338）也只有範本 v7 起才檢查：附件一沒填完的項目，附件三的修繕聯絡方式與已列的項目。附件三沒有任何一列不算缺漏。
  */
 function leaseNoticeMissing(fields: LeaseContractFields): string[] {
   if (!usesLeaseNotice(fields)) return noticeLimitIssues(fields);
+  const payment = paymentTermIssues(
+    { payDay: fields.payDay, paymentTerms: paymentTermsWithAnnexFees(fields.paymentTerms, fields.conditionAnnex), notarized: fields.leaseTerms?.notarization === 'agreed' },
+    LEASE_PAYMENT_PROFILE,
+  );
   return [
     ...noticeLimitIssues(fields),
+    ...payment,
     ...leaseNoticeTermIssues(fields.leaseTerms),
     ...conditionAnnexIssues(fields.conditionAnnex, 'lease'),
     ...tenantRepairAnnexIssues(fields.tenantRepairAnnex, contractEquipmentAnnex(fields)),
@@ -107,30 +115,7 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
 
   // 從物件建立草稿：物件資料在此帶入成快照，之後與物件脫鉤（見 docs/domain-model.md）；
   // 範本版本也在此綁定，選用條款在 wizard 第①步勾選後才寫進快照（ADR-0005）
-  initialFields({ property, equipmentAnnex, routing }: InitialFieldsInput): LeaseContractFields {
-    if (!property) throw new Error('租賃合約需要物件');
-    return {
-      ...(routing ? { routing } : {}),
-      landlordName: '',
-      landlordEmail: '',
-      tenantName: '',
-      tenantEmail: '',
-      propertyName: property.name,
-      propertyAddress: property.address,
-      propertyType: property.type,
-      propertySize: property.size,
-      // 設備附件（ADR-0008）：由租賃單位裡的動產帶入，修繕責任預設出租人，之後逐約調整
-      equipmentAnnex: equipmentAnnex ?? [],
-      rent: property.default_rent,
-      deposit: property.default_rent != null ? property.default_rent * 2 : null,
-      startDate: '',
-      endDate: '',
-      payDay: 5,
-      extra: '',
-      // 新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）；打開上限時 clause-library 的 DEFAULT_TEMPLATE 要一起改
-      ...bindTemplate([], { template: currentTemplate('lease') ?? undefined }),
-    };
-  },
+  initialFields: (input: InitialFieldsInput) => initialLeaseFields(input),
 
   listSummary(fields): ContractListSummary {
     return {
@@ -141,6 +126,35 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
     };
   },
 };
+
+/**
+ * 建立草稿的欄位。新草稿綁的版本由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定（#1335：新的簽約頁串接前仍綁 v6）；打開上限時 clause-library 的 DEFAULT_TEMPLATE 要一起改；
+ * `template` 只給測試指定版本。v7 起每月付款日不預填（#1336）：公告第四點的繳款時間要雙方約定，沒選過的不印成約定。
+ */
+export function initialLeaseFields({ property, equipmentAnnex, routing }: InitialFieldsInput, template: ContractTemplate | undefined = currentTemplate('lease') ?? undefined): LeaseContractFields {
+  if (!property) throw new Error('租賃合約需要物件');
+  const binding = bindTemplate([], { template });
+  return {
+    ...(routing ? { routing } : {}),
+    landlordName: '',
+    landlordEmail: '',
+    tenantName: '',
+    tenantEmail: '',
+    propertyName: property.name,
+    propertyAddress: property.address,
+    propertyType: property.type,
+    propertySize: property.size,
+    // 設備附件（ADR-0008）：由租賃單位裡的動產帶入，修繕責任預設出租人，之後逐約調整
+    equipmentAnnex: equipmentAnnex ?? [],
+    rent: property.default_rent,
+    deposit: property.default_rent != null ? property.default_rent * 2 : null,
+    startDate: '',
+    endDate: '',
+    payDay: usesLeaseNotice(binding) ? null : 5,
+    extra: '',
+    ...binding,
+  };
+}
 
 /** 第②步表單真正編輯的欄位；日期在 UI 端轉成 YYYY-MM-DD 字串後才進來。 */
 export type EditableFieldValues = Partial<

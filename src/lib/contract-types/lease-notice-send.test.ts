@@ -4,9 +4,12 @@ import { blockerAnchor } from '../contract-draft/spec';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '../lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
 import { LEASE_NOTICE_TERM_LABELS } from '../lease-notice/terms';
+import { FILLED_LEASE_PAYMENT_TERMS } from '../lease-payment-terms/fixtures';
+import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
 import type { Contract, LeaseContractFields } from '../types';
 import { initialFieldsFor, missingFieldsForSendOf, missingFieldsOf } from './index';
 import { noticeLimitIssues } from './lease-family';
+import { initialLeaseFields } from './lease';
 
 // 住宅租賃契約的送簽前檢查（#1335）：公告要雙方選的項目沒選時擋下，只有 v7 起檢查，v6 以下不檢查（ADR-0005）；
 // 押金超過二個月租金、租期少於三十日時擋下，和包租、轉租用同一組檢查，不分範本版本。
@@ -23,6 +26,7 @@ function lease(over: Partial<LeaseContractFields> = {}): Contract {
     startDate: '2027-02-01',
     endDate: '2028-01-31',
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
+    paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
     // 附件一與附件三也填好（#1338），這裡只看雙方約定事項與押金、租期
     conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
     tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX,
@@ -52,6 +56,51 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
     for (const missing of both(lease({ leaseTerms: undefined }))) {
       expect(missing).toEqual([L.restoreOnReturn, L.earlyTermination, L.electronicNotice, L.notarization]);
     }
+  });
+
+  it('管理費由承租人負擔、第六條沒填金額：附件一第 11 項有月繳金額就不缺，沒有才缺（#1338 的接點）', () => {
+    const P = PAYMENT_TERM_LABELS;
+    const tenantPays = { ...FILLED_LEASE_PAYMENT_TERMS, managementFee: 'party_b' as const };
+    const annex = (extra: Record<string, string>, values: Record<string, string>) => ({
+      ...FILLED_LEASE_CONDITION_ANNEX,
+      choices: { ...FILLED_LEASE_CONDITION_ANNEX.choices, ...extra },
+      values: { ...FILLED_LEASE_CONDITION_ANNEX.values, ...values },
+    });
+    for (const missing of both(lease({ paymentTerms: tenantPays }))) expect(missing).toEqual([P.managementFeeMonthly]);
+    const carried = lease({ paymentTerms: tenantPays, conditionAnnex: annex({ committee: 'yes', managementFee: 'monthly', parking: 'no', arrears: 'no' }, { managementFeeMonthly: '1500' }) });
+    for (const missing of both(carried)) expect(missing).toEqual([]);
+  });
+
+  it('租金支付、費用與稅費沒選時（#1336），排在租期與押金之後、雙方約定事項之前，照公告的點次', () => {
+    const P = PAYMENT_TERM_LABELS;
+    const L = LEASE_NOTICE_TERM_LABELS;
+    const none = lease({ payDay: null, paymentTerms: undefined, leaseTerms: { ...FILLED_LEASE_NOTICE_TERMS, notarization: 'agreed', enforcement: 'not_agreed' }, deposit: 90000 });
+    for (const missing of both(none)) {
+      expect(missing).toEqual([
+        '押金（最高不得超過二個月租金）',
+        P.payDay,
+        P.rentPayment,
+        P.managementFee,
+        P.waterFee,
+        P.electricityFee,
+        P.gasFee,
+        P.internetFee,
+        P.notarizationFee,
+        P.notarizationFeePayer,
+      ]);
+      expect(missing).not.toContain(L.notarization);
+    }
+  });
+
+  it('綁 v7 的新草稿不預填每月繳款日（沒選過的不印成約定）；綁 v6 的照舊預填 5 日', () => {
+    const fresh = initialFieldsFor('lease', { property: PROPERTY }) as LeaseContractFields;
+    expect(fresh.payDay).toBe(5);
+    expect(initialLeaseFields({ property: PROPERTY }, LEASE_TEMPLATE_V7).payDay).toBeNull();
+  });
+
+  it('v6 的草稿不檢查租金支付、費用與稅費', () => {
+    const v6 = lease({ ...bindTemplate([], { template: DEFAULT_TEMPLATE }), paymentTerms: undefined, payDay: null });
+    for (const missing of both(v6)) expect(missing).toEqual([]);
   });
 
   it('押金超過二個月租金、租期少於三十日時擋下，文字和包租、轉租相同', () => {
