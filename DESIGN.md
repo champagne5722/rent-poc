@@ -188,7 +188,7 @@ components:
 - **按鈕**：主要動作 `default`，次要 `outline`，表格列上的動作 `ghost`，不能復原 `destructive`。都用預設大小。按鈕寫動作的名稱，例如「送出申請」。
 - **確認**：不能復原的動作先開 `AlertDialog`，確認鍵寫動作的名稱。
 - **表格**：欄位用 `ListTableData` 定義（`templates/list-table.ts`），寫名稱與種類，對齊與格式由資料表決定。整列連到詳情，所以列表和詳情一起做。建立動作在工具列右端，由版型排好。
-- **表單**：欄位用 `FormGroupDef` 定義（`templates/form-fields.ts`）。標籤在上方，錯誤寫在欄位下方。欄位有文字、數字、多行文字、下拉四種。在列表直接建立時，用列表的 `listDialog` 接上對話框，送出後前往新資料的詳情。
+- **表單**：欄位用 `FormGroupDef` 定義（`templates/form-fields.ts`）。標籤在上方，錯誤寫在欄位下方。欄位有文字、數字、多行文字、下拉四種。在列表直接建立時，原型用 `PrototypeTemplate` 的 `listDialog`（正式頁用 `DashboardListTemplate` 的 `actionNode`）接上對話框，送出後前往新資料的詳情。
 - **提示**：影響整頁的限制或錯誤用一個 `Alert`。
 - **沒有資料**：用 `Empty`，寫原因與接下來做什麼。
 - **載入中**：用 `Skeleton`，形狀和載入後相同；送出中的按鈕放 `Spinner` 並停用。
