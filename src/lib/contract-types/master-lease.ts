@@ -32,7 +32,7 @@ const PARTY_FIELD_LABELS: Record<ContractPartyRole, readonly [string, string]> =
 };
 
 function missingMasterLeaseFields(f: MasterLeaseContractFields): string[] {
-  return leaseFamilyMissingFields(f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
+  return leaseFamilyMissingFields('master_lease', f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
 }
 
 /**

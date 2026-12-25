@@ -9,7 +9,8 @@ import { printedPartyName } from '../contract-types/signatory';
 import { items } from '../lease-family-clauses';
 import { resolveLeaseFamilyTerms } from '../lease-family-terms';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
-import { leaseScopeOf } from '../lease-premises/scope';
+import { layoutDiagramCaption, layoutDiagramPageRequired } from '../lease-premises/layout-diagram-page';
+import { leaseScopeOf, premisesPlaceOf } from '../lease-premises/scope';
 import { LESSOR_TERMINATION_REASONS, OPERATOR_TERMINATION_REASONS } from '../master-lease-clauses';
 import { ELECTRONIC_CONTRACT_DAY, contractDayText, confirmationLetterSigningDateLine, requiresContractDate, usesContractDateRule, type ContractDatePrint } from '../master-lease-annex/contract-date';
 import { box, fill, rocDate, type OfficialDeviation } from '../official-forms';
@@ -99,7 +100,7 @@ export function subleaseConsentFromMasterLease(
 }
 
 /** 由包租契約帶入的內容，不含範本與日期。 */
-function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'lessorName' | 'operatorName' | 'units' | 'terminationReasons'> {
+function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'lessorName' | 'operatorName' | 'units' | 'layoutDiagram' | 'terminationReasons'> {
   // 同意轉租的範圍等於包租契約的租賃範圍。包租契約書 v6 起讀租賃標的（#1317），沒選時是 null，由檢查擋下；v5 以下沒填時照舊是全部
   const { scope, note } = leaseScopeOf('master_lease', fields);
   const resolved = scope ?? (usesAgreedTerms('master_lease', fields) ? null : resolveLeaseFamilyTerms(fields.terms).scope);
@@ -109,7 +110,7 @@ function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'le
     operatorName: printedPartyName({ contract_type: 'master_lease', fields }, 'party_b'),
     units: [
       {
-        address: fields.propertyAddress,
+        address: premisesPlaceOf('master_lease', fields),
         scope: resolved,
         partLocation: resolved === 'part' ? (note ?? '') : '',
         startDate: fields.startDate,
@@ -118,6 +119,8 @@ function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'le
         earlyTermination: true,
       },
     ],
+    // 官方備註：同意轉租範圍如為一部者，應檢附該部分位置示意圖。有沒有這一頁和契約書同一個判斷
+    ...(layoutDiagramPageRequired('master_lease', fields) ? { layoutDiagram: { id: fields.layoutDiagramId!, caption: layoutDiagramCaption(fields) } } : {}),
     terminationReasons: terminationReasonsOf(fields),
   };
 }

@@ -67,7 +67,9 @@ export function describeLayoutDiagram(open: () => Promise<LayoutDiagramEnv>): vo
         // 刪草稿：和 DELETE /api/contracts/[id] 同一個函式（先鎖住契約再讀編號、刪契約、沒有別的契約引用才刪圖）
         const removeDraft = run((tx) => deleteDraftReleasingDiagram(tx, contractId));
         // 換圖：和 POST .../layout-diagram 同一個順序，鎖住契約，契約還在才附上新圖（附上時寫新圖的資料列）
-        await Promise.all([removeDraft, replaceDraft(contractId, replacement)]);
+        const [removed] = await Promise.all([removeDraft, replaceDraft(contractId, replacement)]);
+        // 兩邊都先鎖契約，不論誰先，草稿都刪得掉。沒刪掉時下面的檢查等於沒測到
+        expect(removed.result).toBe('deleted');
         const orphans = await run(async (tx) =>
           (
             await tx.query<{ id: string }>(

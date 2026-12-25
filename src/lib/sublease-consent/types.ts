@@ -4,7 +4,7 @@ import type { TemplateBinding } from '../types';
 
 /** 明細表的一列，一列一戶（官方：請逐戶填載）。 */
 export interface SubleaseConsentUnit {
-  /** 租賃住宅標的的完整地址。 */
+  /** 租賃住宅標的：完整地址，沒有門牌時是房屋稅籍編號（premisesPlaceOf）。 */
   address: string;
   /** 同意轉租全部或一部。還沒選是 null。 */
   scope: 'whole' | 'part' | null;
@@ -35,6 +35,11 @@ export interface SubleaseConsent extends TemplateBinding {
    */
   signingMethod?: 'online' | 'paper';
   units: readonly SubleaseConsentUnit[];
+  /**
+   * 包租契約出租一部分而且有圖時（包租契約書 v6 起），附在最後一頁的位置格局示意圖（#1492）。沒有這一頁時沒有這個鍵。
+   * `id` 是圖的編號：換了圖就是內容變了，出租人要重簽。`caption` 是標題下一行。圖的內容不存在這裡，產出 PDF 時才讀。
+   */
+  layoutDiagram?: { id: string; caption: string };
   /** 附註：提前終止租約之事由。 */
   terminationReasons: string;
 }

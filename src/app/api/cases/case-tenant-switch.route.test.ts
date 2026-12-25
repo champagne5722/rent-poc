@@ -559,7 +559,6 @@ describe('承租人 Email 變空白（#1337 第二段）', () => {
   /** 已送簽給 A、撤回，再複製出一份草稿：案件的承租人是 A，之後可以更正 Email。 */
   async function copiedDraft(): Promise<{ caseId: string; next: string }> {
     const sent = await sentToA();
-    await edit(sent.contractId, WITH_CONTACT).catch(() => undefined);
     await stop(sent.contractId, 'voided');
     const next = await copyOf(sent.contractId);
     await edit(next, WITH_CONTACT);
@@ -589,10 +588,13 @@ describe('承租人 Email 變空白（#1337 第二段）', () => {
     expect(saved.tenantEmail).toBe(C);
     expect(saved).not.toHaveProperty('partyB');
     expect(saved).not.toHaveProperty('partyBEmail');
-    // 前端用舊內容再存一次：伺服器不猜，Email 沒再換，所以不再清、也不會把前一位的資料帶回來
+    // 前端重讀草稿之後再存：Email 沒再換，不再清
     const again = await putRaw(id, { ...FIELDS, tenantEmail: C });
     expect(again).not.toHaveProperty('lessee_contact_cleared');
     expect(await fieldsOf(id)).not.toHaveProperty('partyB');
+    // 前端沒有重讀、用舊內容再存：伺服器分不出「舊內容再存一次」和「新承租人剛好同一個地址」，照請求存。所以前端收到旗標必須重讀草稿
+    await putRaw(id, { ...WITH_CONTACT, tenantName: '周先生', tenantEmail: C });
+    expect((await fieldsOf(id)).partyB).toEqual(LESSEE);
   });
 
   it('空白之後填 C 又同時填了新的資料：用新的，沒有清掉任何前一位的資料，回應不帶旗標', async () => {
@@ -602,6 +604,34 @@ describe('承租人 Email 變空白（#1337 第二段）', () => {
     const res = await putRaw(id, { ...FIELDS, tenantEmail: C, partyB: fresh });
     expect(res).not.toHaveProperty('lessee_contact_cleared');
     expect((await fieldsOf(id)).partyB).toEqual(fresh);
+  });
+
+  it('先存 C 的地址電話、下一次才存 C 的 Email：C 的資料留下，記錄只在空白期間存在，請求帶的記錄丟掉（#1492）', async () => {
+    const id = await draftWithContact();
+    const partyB = { ...LESSEE, registeredAddress: '新的戶籍', phone: '0987654321' };
+    await putRaw(id, { ...WITH_CONTACT, tenantEmail: '', partyB, partyBNewItems: ['mailingAddress'] });
+    expect(await fieldsOf(id)).toMatchObject({ partyB, partyBEmail: A, partyBNewItems: ['registeredAddress', 'phone'] });
+    const res = await putRaw(id, { ...WITH_CONTACT, tenantName: '周先生', tenantEmail: C, partyB });
+    // 空白之前就有而沒改過的通訊地址清掉
+    expect(res.lessee_contact_cleared).toBe(true);
+    const saved = await fieldsOf(id);
+    expect(saved.partyB).toEqual({ kind: 'person', registeredAddress: '新的戶籍', phone: '0987654321' });
+    for (const key of ['partyBEmail', 'partyBNewItems']) expect(saved).not.toHaveProperty(key);
+  });
+
+  it('Email 打到一半存成 abc@：和空白同樣處理，資料留著；改回 A 全部保留（#1492）', async () => {
+    const id = await draftWithContact();
+    expect(await putRaw(id, { ...WITH_CONTACT, tenantEmail: 'abc@' })).not.toHaveProperty('lessee_contact_cleared');
+    expect(await fieldsOf(id)).toMatchObject({ partyB: LESSEE, partyBEmail: A });
+    expect(await putRaw(id, WITH_CONTACT)).not.toHaveProperty('lessee_contact_cleared');
+    expect((await fieldsOf(id)).partyB).toEqual(LESSEE);
+  });
+
+  it('只選了「公司」就換人：選擇清掉，回應也帶 lessee_contact_cleared: true（#1492）', async () => {
+    const id = await draftWithContact();
+    await edit(id, { ...FIELDS, partyB: { kind: 'company' } });
+    expect((await putRaw(id, { ...FIELDS, partyB: { kind: 'company' }, tenantEmail: C })).lessee_contact_cleared).toBe(true);
+    expect(await fieldsOf(id)).not.toHaveProperty('partyB');
   });
 
   it('A 直接換成 C：回應帶 lessee_contact_cleared: true', async () => {
@@ -621,7 +651,7 @@ describe('承租人 Email 變空白（#1337 第二段）', () => {
     expect((await putRaw(id, { ...WITH_CONTACT, tenantEmail: 'forged@example.com', partyBEmail: A })).lessee_contact_cleared).toBe(true);
   });
 
-  it('空白期間案件更正 Email（A 改 B）：記著的 Email 跟著更正，資料保留；讀取不寫資料庫；填 B 不算換人，填 A 算換人', async () => {
+  it('空白期間案件更正 Email（A 改 B）：記著的 Email 跟著更正，資料保留；讀取不寫資料庫；填 B 或更正前的 A 都不算換人，填 C 才算', async () => {
     const { caseId, next } = await copiedDraft();
     await edit(next, { ...WITH_CONTACT, tenantEmail: '' });
     expect(await fieldsOf(next)).toMatchObject({ partyBEmail: A });
@@ -635,6 +665,11 @@ describe('承租人 Email 變空白（#1337 第二段）', () => {
     const sameBack = await putRaw(next, { ...WITH_CONTACT, tenantEmail: B });
     expect(sameBack).not.toHaveProperty('lessee_contact_cleared');
     expect((await fieldsOf(next)).partyB).toEqual(LESSEE);
+    // 空白之後填更正前的 A：請求先帶入更正後的 B 再比，是同一位，資料保留，存的是 B
+    await edit(next, { ...WITH_CONTACT, tenantEmail: '' });
+    const oldBack = await putRaw(next, { ...WITH_CONTACT, tenantEmail: A });
+    expect(oldBack).not.toHaveProperty('lessee_contact_cleared');
+    expect(await fieldsOf(next)).toMatchObject({ tenantEmail: B, partyB: LESSEE });
     // 空白之後填另一位 C：換人
     await edit(next, { ...WITH_CONTACT, tenantEmail: '' });
     expect((await putRaw(next, { ...WITH_CONTACT, tenantEmail: C })).lessee_contact_cleared).toBe(true);

@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { getCase } from '../case-store';
 import { SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
 import { getContract } from '../contracts';
+import { getFileStore } from '../file-store';
+import { layoutDiagramToPrint, loadLayoutDiagramPrint, type LayoutDiagramFile } from '../lease-premises/layout-diagram';
 import type { OrgTx } from '../pg/with-tx';
 import { stampFieldRect } from '../signature-layout';
 import { signing, documentSubject } from '../signing-module';
@@ -20,7 +22,7 @@ import { currentDocument, saveDocumentDraft } from './repository';
 // 內容由包租契約書帶出，使用者不另外填。它是獨立的簽署標的，只有出租人簽，和包租契約書同一個動作送出。
 
 export type PreparedConsent =
-  | { ok: true; /** 出租人已簽過內容相同的一份，不必重簽。 */ done: boolean; documentId: string; consent: SubleaseConsent; signer: Pick<Signer, 'name' | 'email'> }
+  | { ok: true; /** 出租人已簽過內容相同的一份，不必重簽。 */ done: boolean; documentId: string; consent: SubleaseConsent; /** 要附的位置格局示意圖的資料列（layoutDiagramToPrint）；不附時是 undefined。 */ diagram: LayoutDiagramFile | null | undefined; signer: Pick<Signer, 'name' | 'email'> }
   | { ok: false; message: string };
 
 /**
@@ -70,19 +72,20 @@ export async function prepareSubleaseConsent(tx: OrgTx, caseId: string, contract
   // blocked 為 null 代表需要的立約日已填，內容一定產得出來
   const consent = subleaseConsentOfMasterLease(contract.fields, method)!;
   const signer = { name: contract.fields.landlordName, email: contract.fields.landlordEmail };
-  if (current?.status === 'completed' && isDeepStrictEqual(current.fieldValues, JSON.parse(JSON.stringify(consent)))) return { ok: true, done: true, documentId: current.id, consent, signer };
+  const diagram = await layoutDiagramToPrint(tx, 'master_lease', contract.fields);
+  if (current?.status === 'completed' && isDeepStrictEqual(current.fieldValues, JSON.parse(JSON.stringify(consent)))) return { ok: true, done: true, documentId: current.id, consent, diagram, signer };
   const saved = await saveDocumentDraft(tx, caseId, 'sublease_consent', { sourceContractId: contract.id, fieldValues: consent }, { now: options.now, replaceCompleted: true });
   // 讀取之後狀態被改動時的最後防線，原因同上
   if (!saved.ok) return { ok: false, message: CONSENT_IN_SIGNING_MESSAGE };
-  return { ok: true, done: false, documentId: saved.id, consent, signer };
+  return { ok: true, done: false, documentId: saved.id, consent, diagram, signer };
 }
 
 /**
- * 產生 PDF 並線上送簽。外部呼叫，不得在交易內。紙本的附件二隨契約書走（paper.ts）。
+ * 產生 PDF 並線上送簽。讀圖與外部呼叫，不得在交易內。圖讀不到或內容不符時丟 LayoutDiagramUnreadableError，不送出沒有圖的一頁。紙本的附件二隨契約書走（paper.ts）。
  * deps.signing 與 deps.at 給種子與測試：換簽署模組、指定送簽時間。route 不傳，用預設的簽署模組與系統時鐘。
  */
 export async function sendSubleaseConsent(prepared: Extract<PreparedConsent, { ok: true }>, deps: { signing?: Pick<SigningModule, 'send'>; at?: Date } = {}): Promise<void> {
-  const { pdf, pages } = await generateSubleaseConsentPdf(prepared.consent);
+  const { pdf, pages } = await generateSubleaseConsentPdf(prepared.consent, 'online', await loadLayoutDiagramPrint(getFileStore('general'), prepared.diagram));
   const signer: Signer = {
     role: 'party_a',
     ...prepared.signer,

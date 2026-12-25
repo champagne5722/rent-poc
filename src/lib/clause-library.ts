@@ -185,14 +185,19 @@ export const SUBLEASE_TEMPLATE_V4: ContractTemplate = { ...SUBLEASE_TEMPLATE, ve
  */
 export const SUBLEASE_TEMPLATE_V5: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 5 };
 
+const PET_CLAUSE_BODY =
+  '承租人經出租人書面同意後，得於租賃住宅內飼養寵物，並應自行負責清潔與防疫。承租人飼養寵物，應以善良管理人之注意，保管、使用租賃住宅。違反此項義務，致租賃住宅毀損或滅失者，應負損害賠償責任。但依約定之方法或依租賃住宅之性質使用、收益，致有變更或毀損者，不在此限。';
+
 /** 選用條款庫：逐約勾選後併入合約產出的條款區。 */
 export const OPTIONAL_CLAUSES: readonly OptionalClause[] = [
   {
     id: 'pet',
     title: '寵物飼養',
     // v2（MIL-204）：改用法定稱謂。v1 的快照仍保留「甲方」「乙方」，既有草稿與合約不變。
-    body: '承租人經出租人書面同意後，得於本房屋內飼養寵物，並應自行負責清潔與防疫；因飼養寵物致本房屋或其附屬設備毀損、鄰居受擾或產生異味者，承租人應負回復原狀及損害賠償責任。',
-    version: 2,
+    // v3（#1492）：責任照住宅租賃公告第十二點第二、三項，拿掉公告以外的責任（鄰居受擾、產生異味、回復原狀），用詞改「租賃住宅」。
+    //   和公告的差異登記在 lease-notice/deviations.ts 的 LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS。v2 以下的快照不變；之後新勾選或升版的草稿用這一版。
+    body: PET_CLAUSE_BODY,
+    version: 3,
   },
   {
     id: 'sublet',

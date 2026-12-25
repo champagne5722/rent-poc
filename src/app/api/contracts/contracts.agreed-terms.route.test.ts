@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { withPayeeAccount } from '@/lib/contracts/payee-account';
@@ -16,11 +18,15 @@ import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb }
 import { newUlid } from '@/lib/pg/ulid';
 import { signing } from '@/lib/signing-module';
 import type { Contract } from '@/lib/types';
+import { POST as resendConsent } from '../cases/[id]/documents/sublease-consent/send/route';
 import { POST as copyRoute } from './[id]/copy/route';
+import { POST as postDiagram } from './[id]/layout-diagram/route';
+import { GET as pdfRoute } from './[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
 import { GET as getOne, PUT as putContract } from './[id]/route';
 import { POST as voidRoute } from './[id]/void/route';
 import { deliverDraft } from './review-delivery-test-kit';
+import { readyToSend, signaturePageOf } from './signature-page-test-kit';
 import { POST } from './route';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
@@ -109,6 +115,10 @@ describe.each(['master_lease', 'sublease'] as const)('%s：存草稿', (type) =>
     ['公證代辦費是負數', { paymentTerms: { notarizationAgentFee: -1 } }, `${P.notarizationAgentFee}必須是 0 以上的整數`],
     ['得否終止的選項不對', { leaseTerms: { earlyTermination: 'maybe' } }, '期限屆滿前得否終止租約的選項有誤'],
     ['不認得的約定事項', { leaseTerms: { hacked: 1 } }, '雙方約定事項有不認得的欄位'],
+    ['租金有小數', { rent: 30000.5 }, '月租金必須是 0 以上的整數'],
+    ['押金是負數', { deposit: -1 }, '押金必須是 0 以上的整數'],
+    ['租賃範圍的面積有三位小數', { premisesTerms: { partArea: 20.123 } }, '租賃範圍：面積最多兩位小數'],
+    ['登記標示的面積有三位小數', { premises: { ...FILLED_PREMISES_FIELDS.premises, exclusiveArea: 45.678 } }, '專有部分面積共計最多兩位小數'],
   ])('新版本的形狀檢查：%s 回 400，草稿不變', async (_name, fields, error) => {
     const id = await createDraft(type);
     const before = await stored(id);
@@ -116,6 +126,15 @@ describe.each(['master_lease', 'sublease'] as const)('%s：存草稿', (type) =>
     expect(res.status).toBe(400);
     expect((await json(res)).error).toBe(error);
     expect(await stored(id)).toEqual(before);
+  });
+
+  it('存著三位小數的面積（物件的舊登記標示、上一份契約帶入）：送簽前還差列出是哪一項、怎麼改（#1492）', async () => {
+    const id = await createDraft(type);
+    expect((await put(id, { ...FILLED_PREMISES_FIELDS })).status).toBe(200);
+    await asHost((tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_set(jsonb_set(fields, '{premises,exclusiveArea}', '45.678'), '{premisesTerms}', '{"scope": "part", "partArea": 20.123}') WHERE id = $1`, [id]));
+    expect((await checkSend(id)).reasons.map((r) => r.field)).toEqual(
+      expect.arrayContaining(['專有部分面積共計（最多兩位小數，請改成兩位以內）', '租賃範圍：面積（最多兩位小數，請改成兩位以內）']),
+    );
   });
 
   it('新草稿現在綁的版本存檔行為不變：paymentTerms 丟掉、不檢查，不寫帳號表；leaseTerms 不檢查', async () => {
@@ -192,7 +211,7 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
   it('全部選好後送得出去；送出的 PDF 印選的內容與完整帳號，合約欄位、操作紀錄與合約歷程沒有帳號的明文', async () => {
     const id = await createDraft(type);
     await fillDraft(type, id, paymentOf(type));
-    await deliverDraft(id);
+    await readyToSend(id);
     const send = vi.spyOn(signing, 'send');
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
@@ -229,12 +248,110 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
     expect(listed).toEqual([...payment, ...notice]);
   });
 
+  it('其他約定事項有填文字：檢查的提醒列出這一份公告不得記載的項目（#1492）', async () => {
+    const id = await createDraft(type);
+    const codes = async () => ((await checkSend(id)).notices as { code: string; items?: string[] }[]).filter((n) => n.code === 'extra_terms_prohibited_points');
+    expect(await codes()).toEqual([]);
+    expect((await put(id, { extra: '每年清洗冷氣一次。' })).status).toBe(200);
+    const [notice] = await codes();
+    expect(notice.items).toHaveLength(type === 'master_lease' ? 7 : 10);
+  });
+
+  it('線上簽署的簽名框不在簽名頁：每個席位各列一項，含執業人員，送簽被擋下（#1492）', async () => {
+    const id = await createDraft(type);
+    await fillDraft(type, id, paymentOf(type));
+    const offPage = async () => (await checkSend(id)).reasons.filter((r) => r.code === 'signature_page_field_missing').map((r) => r.message.replace(/在簽名頁（第 \d+ 頁）沒有簽名框，請在簽名頁放一個$/, ''));
+    expect((await offPage()).sort()).toEqual((type === 'master_lease' ? ['出租人', '包租業', '執業人員'] : ['包租業', '承租人', '執業人員']).sort());
+    await deliverDraft(id);
+    const { res } = await checkThenSend(id);
+    expect(res.status).toBe(400);
+    expect((await json(res)).code).toBe('signature_page_field_missing');
+    await readyToSend(id);
+    expect(await offPage()).toEqual([]);
+  });
+
+  it('更早的版本（包租 v5、轉租 v4）不檢查簽名框在不在簽名頁（#1492）', async () => {
+    const id = await createDraft(type, { versions: 'sublease:4' });
+    expect((await stored(id)).templateVersion).toBe(NEW_VERSION[type] - 1);
+    await fillDraft(type, id, {});
+    const page = await signaturePageOf(id);
+    const { data } = await json(await getOne(req('GET'), ctx(id)));
+    expect(page).toBeGreaterThan(0);
+    expect(data.signature_fields.map((f: { page: number }) => f.page)).toEqual([0, 0, 0]);
+    expect((await checkSend(id)).reasons.map((r) => r.code)).not.toContain('signature_page_field_missing');
+  });
+
   it('選轉帳、欄位有遮罩而帳號表沒有那一列時，送簽前列出帳號', async () => {
     const id = await createDraft(type);
     await fillDraft(type, id, paymentOf(type));
     expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.transferAccount);
     await asHost((tx) => tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [id]));
     expect((await checkSend(id)).reasons.map((r) => r.field)).toContain(P.transferAccount);
+  });
+});
+
+describe('包租出租一部分：附件二也附上位置格局示意圖（#1492）', () => {
+  const PART = { ...FILLED_PREMISES_FIELDS.premisesTerms, scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 };
+  const TITLE = squash('租賃住宅位置格局示意圖');
+  const textsOf = async (pdf: Uint8Array) => (await readPdfItems(new Uint8Array(pdf))).map(pageText);
+  async function partDraft(): Promise<string> {
+    const id = await createDraft('master_lease');
+    await fillDraft('master_lease', id, paymentOf('master_lease'));
+    expect((await put(id, { premisesTerms: PART })).status).toBe(200);
+    const form = new FormData();
+    const jpeg = await sharp({ create: { width: 600, height: 400, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+    form.append('diagram', new File([new Uint8Array(jpeg)], '格局.jpg', { type: 'image/jpeg' }));
+    const uploaded = await postDiagram(new NextRequest('http://localhost/api/x', { method: 'POST', body: form }), ctx(id));
+    expect(uploaded.status, await uploaded.clone().text()).toBe(201);
+    return id;
+  }
+
+  it('線上簽署：送出的附件二最後一頁是示意圖，內容記下圖的編號', async () => {
+    const id = await partDraft();
+    await readyToSend(id);
+    const send = vi.spyOn(signing, 'send');
+    const { res } = await checkThenSend(id);
+    expect([res.status, (await json(res)).data.consent_failure]).toEqual([200, undefined]);
+    const [contract, consent] = await Promise.all(send.mock.calls.map((call) => textsOf(call[1].pdf)));
+    send.mockRestore();
+    expect(contract.at(-1)!.startsWith(TITLE)).toBe(true);
+    expect(consent.at(-1)!.startsWith(TITLE)).toBe(true);
+    expect(consent.at(-1)).toContain(squash('租賃範圍：第3層房間2間，面積20平方公尺'));
+    const [document] = await asHost(async (tx) => (await tx.query<{ v: { layoutDiagram: unknown } }>(`SELECT field_values AS v FROM org.documents WHERE document_type = 'sublease_consent'`)).rows);
+    expect(document.v.layoutDiagram).toMatchObject({ id: (await stored(id)).layoutDiagramId });
+  });
+
+  it('單獨重送附件二：圖讀不到時回 409，附件二沒有送出；讀得到時照樣附上', async () => {
+    const id = await partDraft();
+    await readyToSend(id);
+    const original = signing.send.bind(signing);
+    const send = vi.spyOn(signing, 'send').mockImplementationOnce(original).mockRejectedValueOnce(new Error('附件二沒有送出（測試）'));
+    const { res } = await checkThenSend(id);
+    expect((await json(res)).data.consent_failure).toMatch(/附件二/);
+    const caseId = await asHost(async (tx) => (await tx.query<{ case_id: string }>('SELECT case_id FROM org.contracts WHERE id = $1', [id])).rows[0].case_id);
+    send.mockClear();
+    // 本機的檔案目錄先移開，圖就讀不到（暫存目錄，測完刪除）
+    const files = path.join(DATA_DIR, 'files', 'general');
+    fs.renameSync(files, `${files}-moved`);
+    const unreadable = await resendConsent(req('POST'), ctx(caseId));
+    expect([unreadable.status, (await json(unreadable)).code]).toEqual([409, 'layout_diagram_unreadable']);
+    expect(send).not.toHaveBeenCalled();
+    fs.rmSync(files, { recursive: true, force: true });
+    fs.renameSync(`${files}-moved`, files);
+    expect((await resendConsent(req('POST'), ctx(caseId))).status).toBe(200);
+    const pages = await textsOf(send.mock.calls[0][1].pdf);
+    send.mockRestore();
+    expect(pages.at(-1)!.startsWith(TITLE)).toBe(true);
+  });
+
+  it('紙本：契約書與接在後面的附件二各有一頁示意圖，附件二才能單獨交給次承租人', async () => {
+    const id = await partDraft();
+    expect((await putContract(req('PUT', { fields: { contractDate: '2026-12-20' }, signing_method: 'paper' }), ctx(id))).status).toBe(200);
+    const res = await pdfRoute(req('GET'), ctx(id));
+    expect(res.status, await res.clone().text()).toBe(200);
+    const pages = await textsOf(new Uint8Array(await res.arrayBuffer()));
+    expect(pages.filter((page) => page.startsWith(TITLE))).toHaveLength(2);
+    expect(pages.at(-1)!.startsWith(TITLE)).toBe(true);
   });
 });
 
@@ -297,7 +414,7 @@ describe('複製為新草稿', () => {
   it.each(['master_lease', 'sublease'] as const)('%s 新版本撤回後複製：新草稿帶著同一個完整帳號、選好的項目、租賃標的與聯絡資料', async (type) => {
     const id = await createDraft(type);
     await fillDraft(type, id, paymentOf(type));
-    await deliverDraft(id);
+    await readyToSend(id);
     expect((await checkThenSend(id)).res.status).toBe(200);
     expect((await voidRoute(req('POST', { reason: '改租金' }), ctx(id))).status).toBe(200);
     const source = await stored(id);

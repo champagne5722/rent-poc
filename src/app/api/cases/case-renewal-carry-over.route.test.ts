@@ -13,6 +13,7 @@ import { checkSend } from '../contracts/send-check-test-kit';
 import { PUT as putPremises } from '../properties/[id]/premises/route';
 import { POST as postRenewal } from './[id]/renewal/route';
 import { RENEWAL_KEY_SOURCE } from '@/lib/contracts/renewal-draft';
+import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FAKE_ACCOUNT, FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { newUlid } from '@/lib/pg/ulid';
 
@@ -32,7 +33,10 @@ beforeEach(async () => {
   await kit.reset();
   actAs(kit.orgA);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 const ids = (id: string) => ({ params: Promise.resolve({ id }) });
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -226,6 +230,21 @@ describe('平台重新帶入的欄位不取上一份的值', () => {
     expect(draft.premisesTerms).toEqual({ scope: 'whole', parkingUse: 'night', otherNote: '另有儲藏室' });
     expect(draft.partyA).toEqual(lessor);
     expect(draft.partyB).toEqual(PREVIOUS.partyB);
+  });
+
+  it('住宅租賃契約 v7 的附件一與附件三（#1492）：內容帶上一份的，填表日期空白、送簽前列為缺漏，其餘業者改得動', async () => {
+    vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', 'lease:7');
+    const repair = { ...FILLED_TENANT_REPAIR_ANNEX, filledOn: '2026-12-24' };
+    const source = await activeLease({ patch: { conditionAnnex: FILLED_LEASE_CONDITION_ANNEX, tenantRepairAnnex: repair } });
+    const { contractId } = await renew(source.caseId);
+    const draft = await fieldsOf(contractId);
+    expect(draft).toMatchObject({ templateVersion: 7, conditionAnnex: { ...FILLED_LEASE_CONDITION_ANNEX, filledOn: '' }, tenantRepairAnnex: { ...repair, filledOn: '' } });
+    expect((await checkSend(contractId)).reasons.map((r) => r.field)).toContain('現況確認書請填填表日期');
+    const edited = { ...draft.conditionAnnex, filledOn: '2099-12-01' };
+    expect((await putFields(contractId, { conditionAnnex: edited })).status).toBe(200);
+    expect((await fieldsOf(contractId)).conditionAnnex).toEqual(edited);
+    // 來源契約沒有被改寫
+    expect((await fieldsOf(source.contractId)).conditionAnnex.filledOn).toBe(FILLED_LEASE_CONDITION_ANNEX.filledOn);
   });
 
   it('設備附件是租賃單位現在使用中的動產，不是上一份合約的舊設備', async () => {

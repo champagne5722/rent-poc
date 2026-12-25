@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bindTemplate } from '../clause-library';
+import { bindTemplate, LEASE_TEMPLATE_V7 } from '../clause-library';
 import { createContract, getContract, setDraftSigningMethod } from '../contracts';
 import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { evaluateContractSend, loadSendFacts, sendCheckReasons, type SendFacts } from '../contracts/send-check';
@@ -127,6 +127,13 @@ describe('只屬於一種簽署方式的原因碼，和送簽檢查實際產生�
     const facts = await factsOf(await contractOf(READY, stale, 0));
     const diff = onlyOneSide(codesOf(sendCheckReasons(await evaluateContractSend(facts, 'online', NOW))), codesOf(sendCheckReasons(await evaluateContractSend(facts, 'paper', NOW))));
     expect(diff.online).toEqual(expect.arrayContaining(['signature_field_off_page', 'signature_field_unknown_seat']));
+    record(diff);
+  });
+
+  it('簽名框不在簽名頁（住宅租賃契約 v7）：線上才列（#1492）', async () => {
+    const facts = await factsOf(await contractOf({ ...READY, ...bindTemplate([], { template: LEASE_TEMPLATE_V7 }) }, BOXES.map((b) => ({ ...b, page: 0 })), 0));
+    const diff = onlyOneSide(codesOf(sendCheckReasons(await evaluateContractSend(facts, 'online', NOW))), codesOf(sendCheckReasons(await evaluateContractSend(facts, 'paper', NOW))));
+    expect(diff.online).toEqual(['signature_page_field_missing']);
     record(diff);
   });
 

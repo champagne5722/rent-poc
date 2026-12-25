@@ -130,6 +130,9 @@ export const PAYMENT_AMOUNT_MAX = 100_000_000;
 /** 每月繳款日：1 到 31 的整數才算約定。條文的勾選與送簽前檢查共用這一個判斷。 */
 export const isValidPayDay = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 31;
 
+/** 由雙方約定之前的範本版本（住宅租賃 v6、包租 v5、轉租 v4 以下），建立草稿時預填的每月繳款日。升版時用它判斷使用者有沒有改過（#1492）。 */
+export const PREFILLED_PAY_DAY = 5;
+
 const nonEmpty = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
 
 export interface PaymentTermIssueInput {
@@ -138,7 +141,7 @@ export interface PaymentTermIssueInput {
   paymentTerms: LeasePaymentTerms | undefined;
   /** 雙方是否同意辦理公證（leaseTerms.notarization）。同意時才要填公證費與公證代辦費。 */
   notarized: boolean;
-  /** 租賃標的有車位（登記標示的 `hasParking`）。包租契約書 v6 與轉租契約書 v5 帶它，住宅租賃契約不帶（#1492）。 */
+  /** 租賃標的有車位（登記標示的 `hasParking`）。三種合約都帶（#1317、#1492）。 */
   hasParking?: boolean;
 }
 

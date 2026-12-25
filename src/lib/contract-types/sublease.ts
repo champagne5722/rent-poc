@@ -50,7 +50,7 @@ export function subleaseMailingAddressMissing(f: SubleaseContractFields): boolea
 }
 
 function missingSubleaseFields(f: SubleaseContractFields): string[] {
-  const missing = leaseFamilyMissingFields(f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
+  const missing = leaseFamilyMissingFields('sublease', f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
   if (subleaseMailingAddressMissing(f)) missing.push(SUBLEASE_MAILING_ADDRESS_LABEL);
   missing.push(...masterLeaseTermIssues(f));
   // 範本 v5 起的租賃標的（#1317），與租金支付、費用負擔、雙方約定事項（#1316）

@@ -78,6 +78,33 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
     for (const missing of both(carried)) expect(missing).toEqual([]);
   });
 
+  it('停車位每月金額（#1492）：有沒有車位只看登記標示。有車位、管理費由承租人負擔而沒填金額時列缺漏，條文也照登記標示印', () => {
+    const P = PAYMENT_TERM_LABELS;
+    const tenantPays = { ...FILLED_LEASE_PAYMENT_TERMS, managementFee: 'party_b' as const, managementFeeMonthly: 1500 };
+    const withParking = (hasParking: boolean): Partial<LeaseContractFields> => ({
+      premises: {
+        ...FILLED_LEASE_PREMISES_FIELDS.premises,
+        hasParking,
+        ...(hasParking ? { carSpaces: 1, motorcycleSpaces: 0, carParking: { level: 'below', floor: '2', kind: 'flat', spaceNo: '12' } } : {}),
+      },
+      premisesTerms: { ...FILLED_LEASE_PREMISES_FIELDS.premisesTerms, ...(hasParking ? { parkingUse: 'all_day' } : {}) },
+    });
+    const feeClause = (c: Contract) => buildLeaseNoticeClauses(c.fields as LeaseContractFields)[5].body;
+    for (const missing of both(lease({ paymentTerms: tenantPays, ...withParking(true) }))) expect(missing).toEqual([P.parkingFeeMonthly]);
+    // 填 0 算有填
+    for (const missing of both(lease({ paymentTerms: { ...tenantPays, parkingFeeMonthly: 0 }, ...withParking(true) }))) expect(missing).toEqual([]);
+    // 由出租人負擔時不必填
+    for (const missing of both(lease({ ...withParking(true) }))) expect(missing).toEqual([]);
+    // 登記標示沒有車位：不缺，留著的金額也不印
+    const none = lease({ paymentTerms: { ...tenantPays, parkingFeeMonthly: 900 }, ...withParking(false) });
+    for (const missing of both(none)) expect(missing).toEqual([]);
+    expect(feeClause(none)).toContain('停車位每月＿＿＿元整');
+    // 附件一第 3 項選「無停車位」不影響：登記標示有車位就照登記標示
+    const annexSaysNo = { ...FILLED_LEASE_CONDITION_ANNEX, choices: { ...FILLED_LEASE_CONDITION_ANNEX.choices, parking: 'no' } };
+    const kept = lease({ paymentTerms: { ...tenantPays, parkingFeeMonthly: 900 }, ...withParking(true), conditionAnnex: annexSaysNo });
+    expect(feeClause(kept)).toContain('停車位每月900元整');
+  });
+
   it('租金支付、費用與稅費沒選時（#1336），排在租期與押金之後、雙方約定事項之前，照公告的點次', () => {
     const P = PAYMENT_TERM_LABELS;
     const L = LEASE_NOTICE_TERM_LABELS;
@@ -186,6 +213,30 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
     const over = lease({ rent: 30000, deposit: 90000, startDate: '2027-02-01', endDate: '2027-02-20' });
     expect(blockerAnchor(over, null, '押金（最高不得超過二個月租金）還沒填')).toBe('f-deposit');
     expect(blockerAnchor(over, null, '租期（不得少於三十日）還沒填')).toBe('f-endDate');
+  });
+
+  it('押金空白列為缺漏，填 0 算有填；租金空白、0、負數都列為缺漏（#1492）', () => {
+    for (const missing of both(lease({ deposit: null }))) expect(missing).toEqual(['押金']);
+    for (const missing of both(lease({ deposit: 0 }))) expect(missing).toEqual([]);
+    expect(both(lease({ rent: null }))).toEqual([['租金'], ['月租金']]);
+    for (const rent of [0, -1]) for (const missing of both(lease({ rent, deposit: 0 }))) expect(missing).toEqual(expect.arrayContaining(['月租金（必須大於 0）']));
+    expect(blockerAnchor(lease({ rent: 0 }), null, '月租金（必須大於 0）還沒填')).toBe('f-rent');
+    expect(blockerAnchor(lease({ deposit: null }), null, '押金還沒填')).toBe('f-deposit');
+  });
+
+  it('升版不檢查 v6 存著的舊值，所以送簽前要擋：租金與押金不是整數、押金是空字串或負數（#1492）', () => {
+    const missingOf = (over: object) => both(lease(over as Partial<LeaseContractFields>));
+    for (const missing of missingOf({ rent: 21000.5, deposit: 0 })) expect(missing).toContain('月租金（必須是整數）');
+    for (const missing of missingOf({ rent: 21000, deposit: '' })) expect(missing).toContain('押金');
+    for (const deposit of [-1, 100.5, '42000']) for (const missing of missingOf({ rent: 21000, deposit })) expect(missing).toContain('押金（必須是 0 以上的整數）');
+    expect(blockerAnchor(lease({ rent: 21000.5 }), null, '月租金（必須是整數）還沒填')).toBe('f-rent');
+    expect(blockerAnchor(lease({ deposit: -1 }), null, '押金（必須是 0 以上的整數）還沒填')).toBe('f-deposit');
+  });
+
+  it('v6 的草稿照舊：押金空白、租金是 0 都不列缺漏（#1492）', () => {
+    const v6 = { ...bindTemplate([], { template: DEFAULT_TEMPLATE }), leaseTerms: undefined };
+    for (const missing of both(lease({ ...v6, deposit: null }))) expect(missing).toEqual([]);
+    for (const missing of both(lease({ ...v6, rent: 0, deposit: 0 }))) expect(missing).toEqual([]);
   });
 
   it('剛好二個月押金、三十日租期可以送簽', () => {

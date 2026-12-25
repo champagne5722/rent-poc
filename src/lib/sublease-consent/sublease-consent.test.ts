@@ -1,5 +1,7 @@
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { MASTER_LEASE_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clause-library';
+import { LayoutDiagramMissingError } from '../lease-premises/layout-diagram-page';
 import { canonical, withDeviations } from '../official-forms/verbatim-kit';
 import { pageText, readPdfItems, squash } from '../pdf-text-kit';
 import { unreviewedNotice } from '../template-registry';
@@ -114,6 +116,45 @@ describe('由包租契約帶入', () => {
     expect(unset.units[0].scope).toBeNull();
     expect(subleaseConsentIssues(unset)).toContain('第 1 戶請選轉租範圍');
     expect(unitOf({ templateVersion: 5, premisesTerms: PART, terms: { scope: 'whole' } })).toMatchObject({ scope: 'whole', partLocation: '' });
+  });
+});
+
+describe('沒有門牌的物件（#1492）', () => {
+  const NO_DOOR = { ...MASTER, premises: { noDoorplate: true, houseTaxNo: ' 12345678 ' }, premisesTerms: { scope: 'whole' as const } };
+
+  it('包租契約書 v6 起印房屋稅籍編號，和契約本文相同；有門牌時與 v5 以下照舊印地址', () => {
+    const addressOf = (fields: Partial<MasterLeaseContractFields>) => subleaseConsentOfMasterLease({ ...NO_DOOR, ...fields }, 'online')!.units[0].address;
+    expect(addressOf({ templateVersion: 6 })).toBe('房屋稅籍編號：12345678');
+    expect(addressOf({ templateVersion: 6, premises: { noDoorplate: true } })).toBe('房屋稅籍編號：＿＿＿');
+    expect(addressOf({ templateVersion: 6, premises: { noDoorplate: false, houseTaxNo: '12345678' } })).toBe(MASTER.propertyAddress);
+    expect(addressOf({ templateVersion: 6, premises: undefined })).toBe(MASTER.propertyAddress);
+    expect(addressOf({ templateVersion: 5 })).toBe(MASTER.propertyAddress);
+  });
+});
+
+describe('出租一部分時附上位置格局示意圖（#1492）', () => {
+  const PART = { scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 } as const;
+  const fields = { ...MASTER, templateVersion: 6, premisesTerms: PART, layoutDiagramId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' };
+
+  it('內容記下圖的編號，換了圖內容就不同；全部、沒有圖、v5 以下都沒有這個鍵', () => {
+    const consent = subleaseConsentOfMasterLease(fields, 'online')!;
+    expect(consent.layoutDiagram).toEqual({ id: fields.layoutDiagramId, caption: `門牌：${MASTER.propertyAddress}　租賃範圍：第3層房間2間，面積20平方公尺` });
+    for (const over of [{ premisesTerms: { scope: 'whole' as const } }, { layoutDiagramId: undefined }, { templateVersion: 5 }]) {
+      expect(subleaseConsentOfMasterLease({ ...fields, ...over }, 'online')).not.toHaveProperty('layoutDiagram');
+    }
+  });
+
+  it('印在最後一頁，前面每一頁與簽署欄的位置不變；沒有取得圖時停止，不印空白框', async () => {
+    const consent = subleaseConsentOfMasterLease(fields, 'online')!;
+    const { layoutDiagram: _diagram, ...plain } = consent; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const jpeg = new Uint8Array(await sharp({ create: { width: 600, height: 400, channels: 3, background: '#336699' } }).jpeg().toBuffer());
+    const [without, printed] = [await generateSubleaseConsentPdf(plain), await generateSubleaseConsentPdf(consent, 'online', { jpeg })];
+    expect(printed.pages).toEqual({ ...without.pages, pageCount: without.pages.pageCount + 1 });
+    const pages = (await readPdfItems(printed.pdf)).map(pageText);
+    expect(pages.slice(0, -1)).toEqual((await readPdfItems(without.pdf)).map(pageText));
+    expect(pages.at(-1)).toContain(squash('租賃住宅位置格局示意圖'));
+    expect(pages.at(-1)).toContain(squash('租賃範圍：第3層房間2間，面積20平方公尺'));
+    await expect(generateSubleaseConsentPdf(consent)).rejects.toThrow(LayoutDiagramMissingError);
   });
 });
 

@@ -31,8 +31,8 @@ import { getFileStore } from '@/lib/file-store';
 import { parsePremisesMark } from '@/lib/premises-mark';
 import { settlePremisesKey } from '@/lib/premises-mark/contract-draft';
 import { premisesMarkInvalid } from '@/lib/premises-mark/invalid';
-import { keepManagerIdentity, leaseFamilyContactInputError, normalizeLeaseFamilyContacts, settleSublesseeContact } from '@/lib/lease-party-contact/lease-family';
-import { normalizePartyContact, partyContactInputError, partyContactProfileOf, settleLesseeContact } from '@/lib/lease-party-contact/terms';
+import { keepManagerIdentity, leaseFamilyContactInputError, normalizeLeaseFamilyContacts, settleSublesseeContact, type ManagerContactIgnored } from '@/lib/lease-party-contact/lease-family';
+import { LESSEE_EMAIL_BLANK_KEYS, normalizePartyContact, partyContactInputError, partyContactProfileOf, settleLesseeContact } from '@/lib/lease-party-contact/terms';
 import { buildingNoInputError, normalizeBuildingNo, normalizePremisesTerms, premisesProfileOf, premisesTermsInputError } from '@/lib/lease-premises/terms';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
@@ -50,6 +50,7 @@ import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { tenantRepairAnnexInputError } from '@/lib/lease-notice/repair-annex';
 import { usesAgreedTerms } from '@/lib/lease-notice/agreed-terms';
 import { leaseNoticeTermsInputError, noticeTermsProfileOf } from '@/lib/lease-notice/terms';
+import { rentDepositInputError } from '@/lib/lease-payment-terms/rent-deposit';
 import { paymentTermsInputError, paymentTermsProfileOf } from '@/lib/lease-payment-terms/terms';
 import { planPayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
 import type { Contract, ContractFields, LeaseContractFields, LeaseFamilyTerms, SignatureField, SubleaseContractFields } from '@/lib/types';
@@ -104,6 +105,7 @@ const MAX_MEASURE_ATTEMPTS = 3;
 
 // 存檔（PUT）：回 200 `{ data: { id, start_date_reverted_to } }`。start_date_reverted_to 是續約草稿在到期前存檔、請求帶的起日被改回上一份迄日的次日時，
 // 改回的那一天（YYYY-MM-DD）；沒被改回、請求沒帶起日、不是續約草稿時是 null（#1475）。
+// 管理人員已經改派、請求帶前一位的地址、電話或信箱時不採用，data 多 manager_contact_ignored（lease-party-contact/lease-family.ts），其他欄位照常存（#1492）。
 // 請求帶的範本代號或版本和草稿現在綁的不同時不採用，data 多 template_binding_ignored（template-lock.ts），其他欄位照常存（#1492）。
 export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
@@ -196,7 +198,13 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   const premisesProfile = premisesProfileOf(contract.contract_type, contract.fields);
   const partyProfile = partyContactProfileOf(contract.contract_type, contract.fields);
   const sent = isRecord(body.fields) ? body.fields : {};
-  const premisesError = premisesProfile ? (premisesTermsInputError(sent.premisesTerms) ?? buildingNoInputError(sent.propertyBuildingNo)) : null;
+  // 租金與押金（#1492）：由雙方約定的版本才檢查，更早的版本照舊存
+  const agreed = usesAgreedTerms(contract.contract_type, contract.fields);
+  const rentDepositError = agreed ? rentDepositInputError(sent) : null;
+  if (rentDepositError) return jsonError(400, rentDepositError);
+  // 面積最多兩位小數（#1492）：住宅租賃 v6 以下的存檔照舊，不限
+  const areaRule = { anyDecimals: !agreed };
+  const premisesError = premisesProfile ? (premisesTermsInputError(sent.premisesTerms, areaRule) ?? buildingNoInputError(sent.propertyBuildingNo)) : null;
   if (premisesError) return jsonError(400, premisesError);
   // 住宅租賃的聯絡資料在最上層；包租 v6、轉租 v5 起在 terms，另有包租業與管理人員的（#1317）
   const familyType = partyProfile?.at === 'terms' && (contract.contract_type === 'master_lease' || contract.contract_type === 'sublease') ? contract.contract_type : null;
@@ -213,6 +221,8 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   let fields: ContractFields;
   // 這次存檔因為換了承租人而清掉前一位的聯絡資料：回應告訴前端，前端必須重讀草稿，不得用舊內容再存（#1337）
   let lesseeContactCleared = false;
+  // 管理人員已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492）。前端同樣必須重讀草稿
+  let managerContactIgnored: ManagerContactIgnored | null = null;
   if (contract.contract_type === 'management') {
     const items = await getMandateItems(tx, id);
     const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
@@ -225,10 +235,12 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     const storedDiagram = layoutDiagramIdOf(contract.fields);
     if (storedDiagram === undefined) delete (fields as unknown as Record<string, unknown>).layoutDiagramId;
     else (fields as unknown as Record<string, unknown>).layoutDiagramId = storedDiagram;
-    // 承租人 Email 空白期間記下的原本 Email（partyBEmail）只由伺服器寫：請求帶的值一律丟掉，保留存著的（#1337）
-    const storedPartyBEmail = (contract.fields as { partyBEmail?: unknown }).partyBEmail;
-    if (storedPartyBEmail === undefined) delete (fields as unknown as Record<string, unknown>).partyBEmail;
-    else (fields as unknown as Record<string, unknown>).partyBEmail = storedPartyBEmail;
+    // 承租人 Email 空白期間的記錄（原本的 Email、新填了哪幾項）只由伺服器寫：請求帶的值一律丟掉，保留存著的（#1337、#1492）
+    for (const key of LESSEE_EMAIL_BLANK_KEYS) {
+      const kept = (contract.fields as unknown as Record<string, unknown>)[key];
+      if (kept === undefined) delete (fields as unknown as Record<string, unknown>)[key];
+      else (fields as unknown as Record<string, unknown>)[key] = kept;
+    }
     // 不收租金支付、費用與稅費的草稿（包租 v5 以下、轉租 v4 以下）：請求帶了也丟掉，完整帳號不得進合約欄位（#1336、#1316）
     if (!paymentProfile) delete (fields as unknown as Record<string, unknown>).paymentTerms;
     // 租賃標的的契約項目：不收的合約（包租 v5 以下、轉租 v4 以下）請求帶了也丟掉（#1317）
@@ -245,8 +257,9 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     }
     if (premisesProfile) fields = withPremisesFields(fields, sent);
     if (familyType && 'terms' in sent) {
-      const terms = keepManagerIdentity((contract.fields as SubleaseContractFields).terms, normalizeLeaseFamilyContacts(sent.terms as LeaseFamilyTerms | null));
-      putGroup(fields as unknown as Record<string, unknown>, 'terms', terms ?? null);
+      const kept = keepManagerIdentity((contract.fields as SubleaseContractFields).terms, normalizeLeaseFamilyContacts(sent.terms as LeaseFamilyTerms | null));
+      putGroup(fields as unknown as Record<string, unknown>, 'terms', kept.terms ?? null);
+      managerContactIgnored = kept.ignored;
     }
     if (partyProfile?.at === 'fields' || familyType === 'sublease') {
       // 承租人的 Email 換成另一個才算換人。案件更正過 Email 不算換人（#1277）：存著的那一份和請求的都先帶入更正後的 Email 再比（#1337）
@@ -276,7 +289,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       if (!premisesProfile || body.fields.premises === null) {
         delete record.premises;
       } else {
-        const parsed = parsePremisesMark(body.fields.premises);
+        const parsed = parsePremisesMark(body.fields.premises, areaRule);
         if (!parsed.ok) return premisesMarkInvalid(parsed);
         record.premises = parsed.value;
       }
@@ -379,7 +392,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
   }
   // lessee_contact_cleared 只在清過時帶（true）：伺服器分不出「舊內容再存一次」和「新承租人剛好同一個地址」，所以由前端重讀草稿，不在這裡猜（#1337）
-  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo, ...(lesseeContactCleared ? { lessee_contact_cleared: true } : {}), ...(bound.ignored ? { template_binding_ignored: bound.ignored } : {}) } });
+  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo, ...(lesseeContactCleared ? { lessee_contact_cleared: true } : {}), ...(managerContactIgnored ? { manager_contact_ignored: managerContactIgnored } : {}), ...(bound.ignored ? { template_binding_ignored: bound.ignored } : {}) } });
 }
 
 /** 放進一組整理過的欄位。整理後是空的（沒有任何一項有值）就拿掉那個鍵，不存成空物件：空物件也會讓合約內容改動、清空審閱期的交付日（#1337）。 */

@@ -2,6 +2,7 @@ import { findCurrentLessee, listActiveLessees } from '../case-store/current-less
 import { followCorrections, loadCorrections } from '../case-store/corrections';
 import { renewalSourceOf } from '../case-store/renewal';
 import { normalizePartyEmail } from '../case-store/repository';
+import { withoutLesseeBlankRecord } from '../lease-party-contact/terms';
 import type { OrgTx } from '../pg/with-tx';
 import { lockCase } from '../sublease-consent-delivery/store';
 import { isLeaseFamilyContract, type Contract, type ContractFields, type SubleaseContractFields } from '../types';
@@ -67,9 +68,9 @@ async function currentTenantEmail(tx: OrgTx, caseId: string, tenantEmail: string
  * - 案件現在沒有承租人，或不是租賃類的合約：原樣沿用。
  */
 export async function fieldsForCopy(tx: OrgTx, caseId: string | null, source: Contract): Promise<ContractFields> {
-  // 承租人 Email 空白期間記下的原本 Email（partyBEmail，#1337）是草稿存檔的暫存記錄，複製出來的新草稿不帶
-  if (caseId === null || !isLeaseFamilyContract(source)) return withoutPartyBEmail(source.fields);
-  const sourceFields = withoutPartyBEmail(source.fields);
+  // 承租人 Email 空白期間的記錄（partyBEmail、partyBNewItems，#1337、#1492）是草稿存檔的暫存記錄，複製出來的新草稿不帶
+  if (caseId === null || !isLeaseFamilyContract(source)) return withoutLesseeBlankRecord(source.fields);
+  const sourceFields = withoutLesseeBlankRecord(source.fields);
   // 和更正 email 依序進行，才不會帶到更正前的 email。上鎖順序是合約、案件，在寫任何東西之前
   await lockCase(tx, caseId);
   const same = await findCurrentLessee(tx, caseId, sourceFields.tenantEmail);
@@ -88,12 +89,6 @@ export async function fieldsForCopy(tx: OrgTx, caseId: string | null, source: Co
     case 'master_lease':
       return { ...sourceFields, ...party };
   }
-}
-
-function withoutPartyBEmail<F extends ContractFields>(fields: F): F {
-  if (!('partyBEmail' in fields)) return fields;
-  const { partyBEmail: _remembered, ...rest } = fields as F & { partyBEmail?: string }; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return rest as F;
 }
 
 /** 這位承租人在案件的合約上的姓名：取乙方對得到他的最近一份。都對不到時是空的，由送簽前的必填檢查擋下。 */

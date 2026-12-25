@@ -11,7 +11,8 @@ import { leaseFamilyContactIssues } from '../lease-party-contact/lease-family';
 import { partyContactProfileOf } from '../lease-party-contact/terms';
 import { leaseNoticeTermIssues, noticeTermsProfileOf } from '../lease-notice/terms';
 import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
-import { paymentTermIssues, paymentTermsProfileOf } from '../lease-payment-terms/terms';
+import { rentDepositIssues } from '../lease-payment-terms/rent-deposit';
+import { paymentTermIssues, paymentTermsProfileOf, PREFILLED_PAY_DAY } from '../lease-payment-terms/terms';
 import { premisesIssues, premisesProfileOf } from '../lease-premises/terms';
 import { anchorKeyText } from '../properties/anchor-display';
 import { currentTemplate } from '../template-registry';
@@ -23,7 +24,7 @@ const EMAIL_PATTERN = /.+@.+\..+/;
 
 export type LeaseFamilyNewType = Extract<ContractType, 'master_lease' | 'sublease'>;
 
-/** 租期的公告限制：不得少於三十日。起迄沒填完或順序顛倒由其他檢核處理，這裡回 false。 */
+/** 租期的公告限制：不得少於三十日（住宅租賃第三點、住宅包租第二點、住宅轉租第三點）。起迄沒填完或順序顛倒由其他檢核處理，這裡回 false。 */
 export function termTooShort(startDate: string, endDate: string): boolean {
   const days = leaseTermDays(startDate, endDate);
   return days !== null && days < MIN_LEASE_TERM_DAYS;
@@ -43,8 +44,10 @@ export function noticeLimitIssues(f: Pick<LeaseTermsFields, 'startDate' | 'endDa
 /**
  * 兩方當事人與租金、押金、租期的必填檢核，標籤由呼叫端給（包租合約與轉租合約的稱謂不同）。
  * 公告限制一併檢核：租期不得少於三十日，押金最高不得超過二個月租金。
+ * 由雙方約定的版本另檢查租金是正數、押金有填（#1492）。
  */
 export function leaseFamilyMissingFields(
+  type: LeaseFamilyNewType,
   f: LeaseTermsFields,
   labels: { partyA: readonly [string, string]; partyB: readonly [string, string] },
 ): string[] {
@@ -57,7 +60,7 @@ export function leaseFamilyMissingFields(
   if (!f.startDate) missing.push('租期起日');
   if (!f.endDate) missing.push('租期迄日');
   else if (f.startDate && f.endDate < f.startDate) missing.push('租期迄日（不得早於起日）');
-  missing.push(...noticeLimitIssues(f));
+  missing.push(...rentDepositIssues(type, f), ...noticeLimitIssues(f));
   return missing;
 }
 
@@ -99,7 +102,7 @@ export function agreedTermIssues(type: LeaseFamilyNewType, f: MasterLeaseContrac
   const notice = noticeTermsProfileOf(type);
   if (!usesAgreedTerms(type, f) || !payment || !notice) return [];
   return [
-    ...paymentTermIssues({ payDay: f.payDay, paymentTerms: paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises ?? {}), notarized: f.leaseTerms?.notarization === 'agreed', hasParking: f.premises?.hasParking }, payment),
+    ...paymentTermIssues({ payDay: f.payDay, paymentTerms: paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises), notarized: f.leaseTerms?.notarization === 'agreed', hasParking: f.premises?.hasParking }, payment),
     ...leaseNoticeTermIssues(f.leaseTerms, notice),
   ];
 }
@@ -151,7 +154,7 @@ export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, e
     startDate: '',
     endDate: '',
     // 由雙方約定的版本不預填：預填的日期會被當成雙方已經約定（#1316）
-    payDay: usesAgreedTerms(type, binding) ? null : 5,
+    payDay: usesAgreedTerms(type, binding) ? null : PREFILLED_PAY_DAY,
     extra: '',
     ...binding,
   };

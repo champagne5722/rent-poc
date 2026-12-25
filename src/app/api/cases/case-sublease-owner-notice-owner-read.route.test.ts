@@ -172,6 +172,18 @@ describe('轉租契約書 v5 的租賃範圍（#1317）', () => {
     expect(await readAsOwner(s.subleaseCaseId)).toEqual({ ...FOUR_ITEMS, scope: 'part', scopeNote: '第3層房間2間，面積20平方公尺' });
   });
 
+  it('物件沒有門牌：通知信與屋主讀到的都是房屋稅籍編號，不寫地址欄（#1492）', async () => {
+    vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', 'master_lease:6,sublease:5');
+    const s = await subleaseSent({ premisesTerms: { scope: 'whole' }, premises: { noDoorplate: true, houseTaxNo: '12345678' } });
+    await complete(s);
+    await markSent();
+    const { rows } = await inPractice((tx) => tx.query<{ subject: string; body_text: string }>('SELECT subject, body_text FROM org.sublease_owner_notices WHERE case_id = $1', [s.subleaseCaseId]));
+    expect(rows[0].subject).toBe('轉租通知：房屋稅籍編號：12345678');
+    expect(rows[0].body_text).toContain('轉租標的範圍：房屋稅籍編號：12345678（全部）');
+    expect(rows[0].body_text).not.toContain(SUBLEASE_FIELDS.propertyAddress);
+    expect(await readAsOwner(s.subleaseCaseId)).toEqual({ ...FOUR_ITEMS, propertyAddress: '房屋稅籍編號：12345678' });
+  });
+
   it('出租全部：兩邊都是全部', async () => {
     vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', 'master_lease:6,sublease:5');
     const s = await subleaseSent({ premisesTerms: { scope: 'whole' }, terms: { ...SUBLEASE_FIELDS.terms, scope: 'part', scopeNote: '舊的位置' } });

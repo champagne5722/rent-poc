@@ -65,7 +65,7 @@ export async function renderContractPreviewPdf(
   if (!preview) return null;
   // 紙本的包租契約書：附件二接在後面一起列印、一起簽（#855）。立約日還沒填時先不附
   const paperConsent = previewMethodOf(contract) === 'paper' && contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields) ? subleaseConsentOfMasterLease(contract.fields, 'paper') : null;
-  return paperConsent ? appendPdf(preview.pdf, (await generateSubleaseConsentPdf(paperConsent, 'paper')).pdf) : preview.pdf;
+  return paperConsent ? appendPdf(preview.pdf, (await generateSubleaseConsentPdf(paperConsent, 'paper', layoutDiagram)).pdf) : preview.pdf;
 }
 
 /**

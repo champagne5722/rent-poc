@@ -40,7 +40,7 @@ interface FeeWording {
 
 function feeParagraphs(f: AgreedFields, titles: NoticeTitles, wording: FeeWording): string {
   // 管理費金額沒在這裡填時，用附件一第 11 項的月繳金額（annex-fees.ts）。租賃標的沒有車位時不印停車位金額（#1317）
-  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises ?? {}) ?? {};
+  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises) ?? {};
   // 金額排在「由承租的一方負擔」之下，由出租的一方負擔時不印金額（和住宅租賃契約書相同）
   const lesseePays = t.managementFee === 'party_b';
   const [lessorLine, lesseeLine, otherLine] = payerLines(t.managementFee, t.managementFeeOtherNote, titles);
