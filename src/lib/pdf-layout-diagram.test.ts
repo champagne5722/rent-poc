@@ -73,9 +73,8 @@ describe('位置格局示意圖頁', () => {
     const without = await render({ ...BASE, premisesTerms: PART });
     const withPage = await render(WITH_DIAGRAM, await JPEG(1200, 800));
     expect(withPage.pages.pageCount).toBe(without.pages.pageCount + 1);
-    const { pageCount: _a, ...before } = without.pages;
-    const { pageCount: _b, ...after } = withPage.pages;
-    expect(after).toEqual(before);
+    expect({ ...withPage.pages, pageCount: 0 }).toEqual({ ...without.pages, pageCount: 0 });
+    const before = without.pages;
     expect(before.signaturePage).toBeGreaterThan(0);
     const texts = await textsOf(withPage.pdf);
     expect(texts[withPage.pages.pageCount - 1].startsWith(squash(LAYOUT_DIAGRAM_PAGE_TITLE))).toBe(true);
