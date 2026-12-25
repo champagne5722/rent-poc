@@ -5,7 +5,10 @@ import type { createMockProvider } from '@/lib/signing-module/mock-adapter';
 //     (await import('<這個檔>')).withCreateTaskHook(await importOriginal<typeof import('@/lib/signing-module/mock-adapter')>()));
 //   createTaskHook.during = async () => { ... };   // 只執行一次。丟出例外就是服務商拒絕
 
-export const createTaskHook: { during: (() => Promise<void>) | null } = { during: null };
+type CreateTask = ReturnType<typeof createMockProvider>['createTask'];
+
+/** created、voided 是服務商建立與撤回過的任務編號，由使用的測試自己清空。 */
+export const createTaskHook: { during: ((input: Parameters<CreateTask>[0]) => Promise<void>) | null; created: string[]; voided: string[] } = { during: null, created: [], voided: [] };
 
 export function withCreateTaskHook<M extends { createMockProvider: typeof createMockProvider }>(real: M): M {
   return {
@@ -17,8 +20,14 @@ export function withCreateTaskHook<M extends { createMockProvider: typeof create
         createTask: async (input: Parameters<typeof provider.createTask>[0]) => {
           const during = createTaskHook.during;
           createTaskHook.during = null;
-          await during?.();
-          return provider.createTask(input);
+          await during?.(input);
+          const task = await provider.createTask(input);
+          createTaskHook.created.push(task.taskRef);
+          return task;
+        },
+        voidTask: async (taskRef: string) => {
+          await provider.voidTask(taskRef);
+          createTaskHook.voided.push(taskRef);
         },
       };
     },

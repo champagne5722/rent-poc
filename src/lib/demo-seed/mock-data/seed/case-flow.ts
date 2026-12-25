@@ -5,7 +5,7 @@ import { loadSeatOptions, resolveAssignmentFacts, validateAssignments } from '..
 import { getPracticeRegistry } from '../../../practice-registry';
 import { refreshPracticeFields } from '../../../practice-platform-fields';
 import { withSignatory } from '../../../contract-types/signatory';
-import { saveDraft, setReviewDelivery } from '../../../contracts';
+import { lockCaseDrafts, saveDraft, setReviewDelivery } from '../../../contracts';
 import { loadContractRoutingFacts } from '../../../signature-routing/repository';
 import type { OrgTx } from '../../../pg/with-tx';
 import type { PractitionerAssignmentInput } from '../../../practitioner-assignment/seats';
@@ -153,6 +153,8 @@ export async function assignPractitioners(ctx: SeedCtx, s: SeedSigning, contract
   const resolved = await resolveAssignmentFacts(loaded.facts, assignments, resolution);
   if (!resolved.ok) throw new FlowBlocked(resolved.error);
   await s.inOrg(async (tx: OrgTx) => {
+    // 和改席位的 route、送簽同一個鎖序：先鎖案件的全部草稿（#1639）
+    await lockCaseDrafts(tx, contractId);
     const locked = await getContract(tx, contractId, 'update');
     if (!locked || locked.status !== 'draft') return;
     await replaceAssignments(tx, contractId, assignments, resolved.value.seats);

@@ -139,6 +139,18 @@ async function sendOk(contractId: string): Promise<void> {
   expect(check.reasons).toEqual([]);
   expect(res.status, await res.clone().text()).toBe(200);
 }
+/** 送簽 contractId，在服務商建立任務的期間執行 during。給 refusal 時，服務商之後拒絕。 */
+async function sendWhile(contractId: string, during: () => Promise<void>, refusal?: Error): Promise<Response> {
+  let ran = false;
+  createTaskHook.during = async () => {
+    await during();
+    ran = true;
+    if (refusal) throw refusal;
+  };
+  const res = await postSend(req('POST'), ctx(contractId));
+  expect(ran, await res.clone().text()).toBe(true);
+  return res;
+}
 /** 取消退租寫的稽核：撤回退租點交，與取消退租本身。 */
 const cancelAudits = () =>
   withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) =>
@@ -237,19 +249,6 @@ describe('租賃：期間重疊在送簽前擋下', () => {
 });
 
 describe('租賃：另一件正在送簽處理中（#1639）', () => {
-  /** 送簽 contractId，在服務商建立任務的期間執行 during。給 refusal 時，服務商之後拒絕。 */
-  async function sendWhile(contractId: string, during: () => Promise<void>, refusal?: Error): Promise<Response> {
-    let ran = false;
-    createTaskHook.during = async () => {
-      await during();
-      ran = true;
-      if (refusal) throw refusal;
-    };
-    const res = await postSend(req('POST'), ctx(contractId));
-    expect(ran, await res.clone().text()).toBe(true);
-    return res;
-  }
-
   it('整戶與分租單位：檢查與送簽都擋下，說明和已經佔著時是同一句；先到的不受影響', async () => {
     const id = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
     const room = await splitRoom(id, '301');
@@ -385,6 +384,23 @@ describe('期間的終點：租期迄日、終止日、退租點交完成日，�
     expect(await ownerSql('SELECT state FROM org.inspection_records WHERE id = $1', [inspectionId])).toEqual([{ state: 'pending_lessee_confirmation' }]);
     // 整個交易回滾，沒有留下撤回或取消的稽核
     expect(await cancelAudits()).toEqual([]);
+  });
+
+  it('取消退租：延後的那一段正由別的契約送簽處理中時擋下，同一句說明，案件不變；那次送簽失敗之後能取消', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const o = await occupied();
+    await ok(await startMoveOut(req('POST', earlyEnd(day(60))), ctx(o.caseId)));
+    const next = await readyLease(o.propertyId, term(61, 400));
+    const cancelBlocked = async () => {
+      const res = await cancelMoveOut(req('POST'), ctx(o.caseId));
+      expect(res.status).toBe(409);
+      expect(await json(res)).toEqual({ error: overlapMessage('整戶', '租約', day(61), day(300)), code: 'term_overlap', blocked_by: 'whole_unit' });
+      expect(await caseStateOf(o.caseId)).toBe('move_out');
+      expect(await cancelAudits()).toEqual([]);
+    };
+    expect((await sendWhile(next.id, cancelBlocked, new Error('服務商拒絕'))).status).toBe(502);
+    vi.restoreAllMocks();
+    expect(await ok(await cancelMoveOut(req('POST'), ctx(o.caseId)))).toEqual({ state: 'active' });
   });
 
   it('取消退租：和送簽相同，拿到物件的鎖之後才寫稽核（順序相反時兩邊會互等）；撤回與取消各記一筆', async () => {

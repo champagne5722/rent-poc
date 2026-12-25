@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { lockWaiters } from '@/lib/pg/driver-test-kit';
 import { pgDriver } from '@/lib/pg/drivers';
 import { createPgTestDatabase } from '@/lib/pg/pg-database-kit';
 import { createWithTx } from '@/lib/pg/with-tx';
 import type { SigningDb } from '@/lib/signing-module/db';
-import { describeOverlappingSend, lockWaiters, NEXT, NOUN, overlapMessage, PAIRS, SENT, signal, useSendKit, YEAR, type Draft, type LeaseKind, type OverlappingSendDatabase, type Sending } from './overlapping-send-suite';
+import { describeOverlappingSend, NEXT, NOUN, overlapMessage, PAIRS, SENT, signal, useSendKit, YEAR, type Draft, type LeaseKind, type OverlappingSendDatabase, type Sending } from './overlapping-send-suite';
 
 // 期間重疊的契約幾乎同時送簽，真實 PostgreSQL 版（#1639）。只在有 TEST_DATABASE_URL 時執行。
 // PGlite 只有一條連線，兩個交易不會真的重疊。這裡讓先到的第一個交易還沒提交時，後到的就開始送簽。

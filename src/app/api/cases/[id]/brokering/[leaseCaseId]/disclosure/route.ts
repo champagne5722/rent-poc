@@ -12,7 +12,7 @@ import { dbNow } from '@/lib/pg/clock';
 /** 不動產說明書的上限。服務商的單檔上限也是 10 MB 左右。 */
 const MAX_BYTES = 10 * 1024 * 1024;
 
-/** 經紀業者上傳不動產說明書（multipart，欄位名 file）。還沒送簽時能換檔。檔案放在租約的組織底下，ID 不回給畫面。 */
+/** 經紀業者上傳不動產說明書（multipart，欄位名 file）。還沒送簽時能換檔，送簽處理中回 409 `disclosure_sending`（#1641）。檔案放在租約的組織底下，ID 不回給畫面。 */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; leaseCaseId: string }> }) {
   const { id, leaseCaseId } = await params;
   if (!isUlid(id) || !isUlid(leaseCaseId)) return caseNotFound();
