@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetailNext } from '@/lib/case-detail/server';
 import { CASE_END_SOURCES } from '@/lib/case-end-source';
+import { loadCaseListRows } from '@/lib/case-list/db-rows';
 import { insertCaseMember } from '@/lib/case-store';
 import { placeMovable } from '@/lib/movables/test-kit';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
@@ -225,5 +226,47 @@ describe('別的組織讀不到結束的來源', () => {
     expect(await listSource(caseId)).toBeNull();
     expect(await apiDetailSource(caseId)).toBeNull();
     expect((await detailSource(caseId)) ?? null).toBeNull();
+  });
+});
+
+describe('審查後補的三項（#1556）', () => {
+  const asMemberInB = async <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, fn);
+
+  it('/cases 列表頁的資料（loadCaseListRows）：主辦組織有來源，別組織的成員是空值', async () => {
+    const { caseId } = await seedCase();
+    await closeViaMoveOut(caseId, EARLY);
+    const host = (await inA((tx) => loadCaseListRows(tx, new Date()))).find((r) => r.id === caseId);
+    expect(host?.endSource).toBe('early_termination');
+    const member = (await asMemberInB((tx) => loadCaseListRows(tx, new Date()))).find((r) => r.id === caseId);
+    expect(member, '成員讀得到案件').toBeDefined();
+    expect(member?.endSource ?? null).toBeNull();
+  });
+
+  it('結案之後再寫狀態不變的事件：來源不變', async () => {
+    const { caseId } = await seedCase();
+    await closeViaMoveOut(caseId, EXPIRY);
+    for (const type of ['lessor_notified', 'input_rejected']) {
+      await ownerSql(
+        `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, payload, occurred_at)
+         VALUES ($1, $2, $3, $4, 'closed', 'closed', '{}'::jsonb, now())`,
+        [newUlid(), kit.orgA, caseId, type],
+      );
+    }
+    expect(await detailSource(caseId)).toBe('expiry');
+    expect(await listSource(caseId)).toBe('expiry');
+  });
+
+  it('別組織的成員讀到的事件內容沒有 endSource；主辦組織照舊有', async () => {
+    const { caseId } = await seedCase();
+    await closeViaMoveOut(caseId, EARLY);
+    const closedPayload = async () => {
+      const events = (await json(await getCase(jsonReq('GET'), ids(caseId)))).data.events as { type: string; payload: Record<string, unknown> }[];
+      return events.find((e) => e.type === 'closed')?.payload;
+    };
+    expect(await closedPayload()).toMatchObject({ endSource: 'early_termination' });
+    actAs(kit.orgB);
+    const memberView = await closedPayload();
+    expect(memberView).toBeDefined();
+    expect(memberView).not.toHaveProperty('endSource');
   });
 });

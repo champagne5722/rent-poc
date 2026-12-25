@@ -2,13 +2,17 @@
 --
 -- 來源的值：expiry（到期）、early_termination（提前終止）、renewal（續約）、before_start_cancellation（起租前解除）。
 -- 結案事件（org.case_events，type closed）的 payload.endSource 記下它；走退租結案時由程式取自發起退租那一筆。
--- 讀的規則集中在兩個函式，案件詳情、案件列表與履歷用同一份：
+-- 案件詳情與案件列表讀的規則集中在兩個函式（履歷不呼叫它們，見下面的注意）：
 --   org.case_move_out_end_source(案件)         最近一筆 move_out_started 的 endReason 對成來源。沒有填原因是空值，不猜。
 --   org.case_end_source(組織, 案件)            案件已結案時的來源。結案事件有來源就用它；沒有時（舊案件）取發起退租那一筆。
 --                                              移交生效（handed_over）與屋主記錄包租結束（via owner_release）的案件沒有來源，維持原本的結束原因。
 -- 兩個函式以呼叫者的身分執行，受 org.cases 與 org.case_events 的 RLS 限制。誰能看到來源由程式依主辦組織判斷。
 --
--- 租賃單位的履歷（registry.rental_unit_history）用同一個來源，結束原因多一個值 renewal（續約）。
+-- 結案後再寫狀態不變的事件（from_state = to_state，例如 lessor_notified、input_rejected）不算結案事件，兩個函式都排除它們，和 0401 的觸發器一致。
+-- 租賃單位的履歷（registry.rental_unit_history）的結束原因多一個值 renewal（續約）。
+-- 注意：履歷的對照在 registry.write_back_on_case_end 裡，是另外一份，不呼叫 org.case_end_source。
+-- 來源的值或對照規則改動時，這兩處必須一起改：org.case_end_source（案件詳情、列表）與 write_back_on_case_end（履歷）。
+-- before_start_cancellation 目前沒有寫入履歷。#1554 開始寫入時，必須一起改履歷的 CHECK 與 write_back_on_case_end。
 -- 其他值與別種案件（委託管理、委託租賃、包租、移交）既有的結束原因不變。
 
 CREATE FUNCTION org.case_move_out_end_source(p_case_id text) RETURNS text
@@ -17,6 +21,7 @@ AS $$
   SELECT CASE e.payload ->> 'endReason' WHEN 'expiry' THEN 'expiry' WHEN 'early_termination' THEN 'early_termination' END
     FROM org.case_events e
    WHERE e.org_id = current_setting('app.org_id', true) AND e.case_id = p_case_id AND e.type = 'move_out_started'
+     AND e.from_state IS DISTINCT FROM e.to_state
    ORDER BY e.occurred_at DESC, e.id DESC
    LIMIT 1
 $$;
@@ -35,7 +40,7 @@ AS $$
     FROM org.cases k
     LEFT JOIN LATERAL (
       SELECT ev.id, ev.type, ev.payload FROM org.case_events ev
-       WHERE ev.org_id = k.org_id AND ev.case_id = k.id AND ev.to_state = 'closed'
+       WHERE ev.org_id = k.org_id AND ev.case_id = k.id AND ev.to_state = 'closed' AND ev.from_state IS DISTINCT FROM ev.to_state
        ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1
     ) e ON true
    WHERE k.org_id = p_org_id AND k.id = p_case_id

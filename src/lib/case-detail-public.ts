@@ -1,5 +1,5 @@
 import { readCaseEndSource, type CaseEndSource } from './case-end-source';
-import { listCurrentPartyRelations, type CaseMemberRecord, type CaseRecord } from './case-store';
+import { listCurrentPartyRelations, type CaseEventRecord, type CaseMemberRecord, type CaseRecord } from './case-store';
 import type { OrgTx } from './pg/with-tx';
 
 // 案件詳情送到瀏覽器前的過濾（#1377）。案件 API（GET /api/cases/[id]）與屋主的案件頁（case-detail-load.ts）共用，
@@ -14,6 +14,20 @@ export type PublicCaseRecord = Omit<CaseRecord, 'defaultRentAccountId' | 'defaul
   /** 結案後結束的來源（#1556）。只給主辦組織；別的組織的成員、還沒結案或沒有紀錄時是 null。 */
   endSource: CaseEndSource | null;
 };
+
+/**
+ * 案件事件的對外形狀（#1556）。結束的來源只給主辦組織：別的組織的成員讀到的事件內容拿掉 `endSource` 這個鍵，
+ * 否則結案事件會把來源帶出去。發起退租事件既有的 `endReason` 維持原樣，那是這張票之前就有的行為。
+ */
+export function publicCaseEvents<T extends Pick<CaseEventRecord, 'payload'>>(events: readonly T[], viewer: { isHost: boolean }): T[] {
+  if (viewer.isHost) return [...events];
+  return events.map((e) => {
+    if (!('endSource' in e.payload)) return e;
+    const { endSource: _omit, ...payload } = e.payload;
+    void _omit;
+    return { ...e, payload };
+  });
+}
 
 /** 目前身分在這個案件現在有效的關係只有 `owner`。 */
 async function isOwnerOnly(tx: OrgTx, caseId: string): Promise<boolean> {

@@ -1,7 +1,7 @@
 import type { OrgTx } from '../pg/with-tx';
 
 // 租賃單位的履歷（#1038，ADR-0094「結束：把結果寫回資產」，data-model 4.1 的 case_history）。
-// 案件結束時由資料庫寫入（migration 0401 的 registry.write_back_on_case_end），這裡只讀。
+// 案件結束時由資料庫寫入（migration 0401 的 registry.write_back_on_case_end，0481 多「續約」），這裡只讀。
 // 誰看得到什麼由 registry.rental_unit_history_for 判定：持有這個單位的組織看全部，案件的主辦組織看自己的案件。
 
 export type CaseEndReason = 'expiry' | 'early_termination' | 'owner_release' | 'handover' | 'unspecified' | 'renewal';

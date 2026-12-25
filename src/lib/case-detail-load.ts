@@ -12,7 +12,7 @@ import {
   type CaseContractRow,
   type CaseEventRecord,
 } from './case-store';
-import { publicCaseDetail, type PublicCaseMember, type PublicCaseRecord } from './case-detail-public';
+import { publicCaseDetail, publicCaseEvents, type PublicCaseMember, type PublicCaseRecord } from './case-detail-public';
 import { abandonBlocker, type AbandonBlocker } from './cases';
 import { loadCaseDocumentViews, type CaseDocumentView } from './case-documents/view';
 import { requestContext } from './current-request-context';
@@ -115,7 +115,7 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         isHost,
         members: view.members,
         contracts,
-        events,
+        events: publicCaseEvents(events, { isHost: view.isHost }),
         canManageMembers: manage.allowed,
         canTerminate: terminate.allowed,
         // 代管租賃案件在結算中不能結束（動作表的 states 多了結算中，是給包租案件用的）
