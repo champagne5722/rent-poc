@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SUBLEASE_TEMPLATE, bindTemplate } from './clause-library';
 import { clauseNumeral } from './contract-clauses';
+import { OFFICIAL_SUBLEASE_CLAUSE_11_2 } from './master-lease-annex/operator-repair-official.fixture';
 import {
   SUBLEASE_PROHIBITED_POINTS,
   SUBLEASE_RECORDED_POINTS,
@@ -241,5 +242,24 @@ describe('條文的乙方稱謂不受精靈畫面用詞影響（MIL-263 段一�
       .join('\n');
     expect(text).toContain('承租人');
     expect(text).not.toContain('次承租人');
+  });
+});
+
+describe('範本 v5 的第十一條第二項（#1319）', () => {
+  const versioned = (templateVersion: number) => buildSubleaseNoticeClauses({ ...FIELDS, templateVersion, terms: { repairScopeNote: '熱水器、流理台' } });
+  const lines = (body: string) => body.split('\n');
+
+  it('是公告第十一點第二項的原文，引用附件二與附件三，不再用一段文字代替；欄位裡的修繕範圍文字不印', () => {
+    const clauses = versioned(5);
+    expect(lines(clauses[10].body).at(-1)).toBe(OFFICIAL_SUBLEASE_CLAUSE_11_2);
+    expect(clauses.map((c) => c.body).join('')).not.toContain('熱水器、流理台');
+  });
+
+  it('和 v4 只差第十一條第二項；v4 的條文和 v3 相同', () => {
+    const [v3, v4, v5] = [3, 4, 5].map(versioned);
+    expect(v4).toEqual(v3);
+    expect(v4[10].body).toContain('負責修繕項目及範圍：熱水器、流理台。');
+    const withoutLast = (clauses: typeof v3) => clauses.map((c, i) => (i === 10 ? { ...c, body: lines(c.body).slice(0, -1) } : c));
+    expect(withoutLast(v5)).toEqual(withoutLast(v4));
   });
 });

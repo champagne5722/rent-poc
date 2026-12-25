@@ -28,6 +28,7 @@ import {
   SUBLEASE_TEMPLATE_V1,
   SUBLEASE_TEMPLATE_V2,
   SUBLEASE_TEMPLATE_V4,
+  SUBLEASE_TEMPLATE_V5,
 } from './clause-library';
 import type { ContractType } from './labels';
 import type { ContractTemplate, OptionalClause, TemplateBinding } from './types';
@@ -40,7 +41,7 @@ export const TEMPLATES: TemplateRegistry = {
   lease: [DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, DEFAULT_TEMPLATE, LEASE_TEMPLATE_V7],
   management: [MANAGEMENT_TEMPLATE_V1, MANAGEMENT_TEMPLATE_V2, MANAGEMENT_TEMPLATE_V3, MANAGEMENT_TEMPLATE_V4, MANAGEMENT_TEMPLATE_V5, MANAGEMENT_TEMPLATE],
   master_lease: [MASTER_LEASE_TEMPLATE_V1, MASTER_LEASE_TEMPLATE_V2, MASTER_LEASE_TEMPLATE_V3, MASTER_LEASE_TEMPLATE_V4, MASTER_LEASE_TEMPLATE],
-  sublease: [SUBLEASE_TEMPLATE_V1, SUBLEASE_TEMPLATE_V2, SUBLEASE_TEMPLATE, SUBLEASE_TEMPLATE_V4],
+  sublease: [SUBLEASE_TEMPLATE_V1, SUBLEASE_TEMPLATE_V2, SUBLEASE_TEMPLATE, SUBLEASE_TEMPLATE_V4, SUBLEASE_TEMPLATE_V5],
   letting_mandate: [LETTING_MANDATE_TEMPLATE],
 };
 
@@ -53,8 +54,9 @@ export const TEMPLATES: TemplateRegistry = {
  * 漏改時 template-registry.test.ts 的一致性測試（DEFAULT_TEMPLATE 必須等於 currentTemplate('lease')）會失敗。
  * 委託租賃合約（letting-mandate/index.ts）直接綁定自己的範本，不經過這張表，目前只有一版。
  * - lease：上限 6。打開的條件：新的簽約頁串接完成，能填住宅租賃契約 v7 的雙方約定事項（lease-notice/terms.ts），以及附件一「租賃標的現況確認書」與附件三「承租人負責修繕項目及範圍確認書」（#1338）。打開時刪掉這一列，並把 `DEFAULT_TEMPLATE` 換成 v7。
- * - sublease：上限 3（#1318）。v4 附轉租公告的附件一，打開的條件：新的簽約頁串接完成，能填附件一的 12 項。打開時刪掉這一列。
+ * - sublease：上限 3（#1318、#1319）。v4 附轉租公告的附件一，v5 再附附件三並讓第十一條引用它。打開的條件：新的簽約頁串接完成，能填附件一的 12 項與附件三的修繕項目。打開時刪掉這一列，新草稿綁 v5。
  * 轉租等其他類型的新版本也用這張表，不另做一套。
+ * 上限以上的版本在開發與測試環境用環境變數指定（contracts/unopened-template.ts，#1492）。存草稿不能換版本（contracts/template-lock.ts）。
  */
 export const NEW_DRAFT_VERSION_CAP: Readonly<Partial<Record<ContractType, number>>> = {
   lease: 6,

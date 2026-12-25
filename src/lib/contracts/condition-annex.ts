@@ -20,7 +20,7 @@ import {
 } from '../master-lease-annex';
 import type { ConditionAnnexGate } from '../master-lease-annex/definition';
 import { annexTokens, type AnnexToken } from '../master-lease-annex/form-tokens';
-import { usesSubleaseConditionAnnex } from '../master-lease-annex/sublease';
+import { subleaseConditionAnnexTextOf, usesSubleaseConditionAnnex } from '../master-lease-annex/sublease';
 import { usesLeaseNotice } from '../contract-clauses';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import type { OrgTx } from '../pg/with-tx';
@@ -30,7 +30,7 @@ import { getContractCaseId, getContract } from './repository';
 /** 包租附件一的簽章人（ADR-0112 決議 5）。轉租的在 SUBLEASE_CONDITION_ANNEX_SIGNERS。 */
 const MASTER_LEASE_SIGNERS: readonly string[] = ['出租人', '包租業', '租賃住宅管理人員'];
 
-/** 這份合約的附件一照哪一份公告。沒有附件一（範本版本不到、別的合約類型）回 null。 */
+/** 這份合約的附件一照哪一份公告。沒有附件一（範本版本不到、別的合約類型）回 null。轉租 v4 與 v5 都是 `sublease`，文字的版本見 subleaseConditionAnnexTextOf。 */
 export function conditionAnnexVariantOf(contract: Pick<Contract, 'contract_type' | 'fields'>): ConditionAnnexVariant | null {
   if (contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields)) return 'master_lease';
   if (contract.contract_type === 'sublease' && usesSubleaseConditionAnnex(contract.fields)) return 'sublease';
@@ -80,7 +80,7 @@ export function conditionAnnexViewOf(contract: Pick<Contract, 'contract_type' | 
     version: CONDITION_ANNEX_VERSION,
     title: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}`,
     signers,
-    items: conditionAnnexItemsOf(variant).map(({ no, content, remark, gate }) => ({
+    items: conditionAnnexItemsOf(variant === 'sublease' ? subleaseConditionAnnexTextOf(contract.fields) : variant).map(({ no, content, remark, gate }) => ({
       no,
       content,
       remark,

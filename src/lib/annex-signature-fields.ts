@@ -5,10 +5,12 @@
 //   包租契約書範本 v4 的附件三：只有出租人簽（#862）。
 //   房屋委託租賃契約書的封面：受託人與委託人在契約審閱權的欄位簽（範本封面）。
 //   住宅轉租契約書範本 v4 的附件一：包租業、租賃住宅管理人員、承租人三方都簽（#1318，轉租公告附件一的簽章欄）。
+//   住宅轉租契約書範本 v5 的附件三：只有包租業簽（#1319，轉租公告附件三的簽章欄）。
 //   住宅租賃契約書範本 v7 的附件一與附件三：出租人、承租人兩方都簽（#1338，住宅租賃公告兩份附件的簽章欄）。
 // 契約本文的簽名框仍由使用者在精靈放置。
 
 import type { LettingMandatePages } from './letting-mandate/pdf';
+import { SUBLEASE_CONDITION_ANNEX_PRINT_ORDER } from './master-lease-annex/sublease';
 import { signatureBlockLayout, statusAnnexStampBaseline, type PdfPageMap } from './pdf-layout';
 import type { SignaturePlan } from './signature-routing';
 import { stampFieldRect } from './signature-layout';
@@ -33,12 +35,16 @@ export function annexSignatureFields(plan: SignaturePlan, pages: PdfPageMap, exi
       [seatOf('party_a'), seatOf('party_b')].flatMap((seat, index) => field(seat, page, spots[index]!.stampBaseline)),
     );
   }
-  // 轉租附件一的簽署欄印列順序是包租業、管理人員、承租人（pdf-sublease-condition-annex.ts）。每一列形狀相同，落點只看第幾列
+  // 轉租附件一的簽署欄照 SUBLEASE_CONDITION_ANNEX_PRINT_ORDER 印列。每一列形狀相同，落點只看第幾列
   if (plan.baseRuleId === 'lease.master_lease' && pages.conditionAnnexPage !== undefined) {
     const page = pages.conditionAnnexPage;
     const manager = plan.seats.find((s) => s.practitioner?.certificateKinds.includes('rental_housing_manager'));
     const spots = signatureBlockLayout([{ role: 'party_a' }, { role: 'party_b' }, { role: 'practitioner' }]);
-    return [seatOf('party_a'), manager, seatOf('party_b')].flatMap((seat, index) => field(seat, page, spots[index]!.stampBaseline));
+    return [
+      ...SUBLEASE_CONDITION_ANNEX_PRINT_ORDER.flatMap((role, index) => field(role === 'practitioner' ? manager : seatOf(role), page, spots[index]!.stampBaseline)),
+      // 範本 v5 起的附件三只有包租業簽，簽署欄固定在頁底（pdf-operator-repair-annex.ts）
+      ...(pages.repairAnnexPage === undefined ? [] : field(seatOf('party_a'), pages.repairAnnexPage, statusAnnexStampBaseline())),
+    ];
   }
   if (plan.baseRuleId !== 'lease.self_managed_lessee_master_lessor' || pages.statusAnnexPage === null || pages.repairAnnexPage === undefined) return [];
   // 附件一的簽署欄印列順序是出租人、包租業、管理人員（pdf-condition-annex.ts）

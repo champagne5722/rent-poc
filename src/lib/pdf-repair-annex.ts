@@ -25,7 +25,17 @@ export function drawRepairAnnex(w: Writer, fields: MasterLeaseContractFields, si
   drawLessorLetter(w, doc, fields.landlordName, signingMethod);
   const signaturePage = w.doc.getPageCount() - 1;
 
-  const table = { columns: doc.columns, widths: REPAIR_ANNEX_COLUMN_WIDTHS, size: REPAIR_ANNEX_CELL_SIZE };
+  drawRepairSchedule(w, doc, REPAIR_ANNEX_COLUMN_WIDTHS);
+  return signaturePage;
+}
+
+/** 明細表與附註，另起一頁，排不下時接到下一頁。包租與轉租的附件三共用（#1319），欄位與文字由呼叫端帶入。 */
+export function drawRepairSchedule(
+  w: Writer,
+  doc: { scheduleTitle: string; columns: readonly string[]; rows: readonly (readonly string[])[]; notes: readonly string[] },
+  widths: readonly number[],
+): void {
+  const table = { columns: doc.columns, widths, size: REPAIR_ANNEX_CELL_SIZE };
   w.addPage();
   w.center(doc.scheduleTitle, 12, 8);
   w.tableRow(doc.columns, { head: true, widths: table.widths, size: table.size });
@@ -33,5 +43,4 @@ export function drawRepairAnnex(w: Writer, fields: MasterLeaseContractFields, si
   w.y -= 10;
   w.text('附註：', BODY_SIZE, { gapAfter: 2 });
   for (const note of doc.notes) w.text(note, BODY_SIZE, { gapAfter: 2, strict: true });
-  return signaturePage;
 }

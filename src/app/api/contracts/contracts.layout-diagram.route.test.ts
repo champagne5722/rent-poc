@@ -118,7 +118,8 @@ const BASE = {
   endDate: '2027-08-31',
   rent: 21000,
   deposit: 42000,
-  templateVersion: 7,
+  // v7 的草稿不預填每月繳款日（#1336）
+  payDay: 5,
   leaseTerms: FILLED_LEASE_NOTICE_TERMS,
   paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
   conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
@@ -131,7 +132,9 @@ const BOXES: SignatureField[] = [
   { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
 ];
 
-async function create(): Promise<string> {
+async function create(templateVersion: 6 | 7 = 7): Promise<string> {
+  // 還沒開放的 v7 用環境變數指定（contracts/unopened-template.ts，#1492）；v6 是新草稿目前綁的版本
+  vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', templateVersion === 7 ? 'lease:7' : '');
   const res = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: await createVerifiedProperty(kit), case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
   return (await json(res)).data.id as string;
@@ -455,8 +458,8 @@ describe('印製', () => {
   });
 
   it('v6 的契約不印這一頁，條文與頁數都不變', async () => {
-    const id = await create();
-    const v6 = { ...BASE, templateVersion: 6, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined };
+    const id = await create(6);
+    const v6 = { ...BASE, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined };
     expect((await put(id, { ...v6, premisesTerms: PART })).status).toBe(200);
     const without = await pdfPages(id);
     await uploaded(id);

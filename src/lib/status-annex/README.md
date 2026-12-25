@@ -15,7 +15,7 @@ MIL-71 的成果。依據：P0-12 AC3、ADR-0018 決議 6 與 8、GLOSSARY「現
 
 ## 必附條件
 
-轉租合約範本 v4 起改附轉租公告的附件一「租賃標的現況確認書」12 項（#1318，`src/lib/master-lease-annex/sublease.ts`），這個模組只管 v3 以下的轉租合約與轉租案件的舊租賃合約。`statusAnnexRequired(routing, 'sublease', fields)` 對 v4 回 false；沒帶 `fields` 照舊。
+轉租合約範本 v4 起改附轉租公告的附件一「租賃標的現況確認書」12 項（#1318，`src/lib/master-lease-annex/sublease.ts`），這個模組只管 v3 以下的轉租合約與轉租案件的舊租賃合約。`statusAnnexRequired(routing, 'sublease', fields)` 對 v4 起回 false；沒帶 `fields` 照舊。
 
 包租合約的附件一「租賃標的現況確認書」不在這個模組。它照內政部範本的 12 項撰寫，在 `src/lib/master-lease-annex/`（#862）。
 

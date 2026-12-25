@@ -6,8 +6,10 @@
 
 import { BLANK, box, fill, rocDate, type OfficialDeviation } from '../official-forms';
 import { contractDayText, lessorLetterSigningDateLine, type ContractDatePrint } from './contract-date';
-import type { AnnexSigningMethod, RepairAnnex, RepairEntry } from './types';
+import { EXTRA_AREA, isRepairRowFilled as isFilled, repairRowsOf } from './repair-rows';
+import type { AnnexSigningMethod, RepairAnnex } from './types';
 
+export { REPAIR_ANNEX_ITEMS } from './repair-rows';
 export type { RepairAnnex, RepairEntry } from './types';
 
 /** 附件三簽署欄的日期句。電子簽署以完成日為準；紙本簽署由簽署人自己填。PDF 與畫面用同一句。 */
@@ -16,16 +18,6 @@ export function repairAnnexSigningDateLine(signingMethod: AnnexSigningMethod): s
 }
 
 export const REPAIR_ANNEX_TITLE = '出租人負擔修繕費用之項目及範圍確認書';
-
-/** 明細表的區域與設備，順序照官方。 */
-export const REPAIR_ANNEX_ITEMS: readonly (readonly [area: string, items: readonly string[]])[] = [
-  ['室外', ['大門', '門鎖', '門鈴', '對講機', '房門', '門口燈', '其他']],
-  ['客餐廳及臥室', ['落地門窗', '紗門', '玻璃窗', '天花板', '內牆壁', '室內地板', '其他']],
-  ['廚房及衛浴設備等', ['洗臉台', '流理台', '排水孔', '水龍頭', '馬桶', '浴缸', '門窗', '天花板', '地板', '牆壁', '其他']],
-];
-const EXTRA_AREA = '其他';
-/** 官方明細表最後的空白列數。 */
-const EXTRA_ROWS = 3;
 
 /** 和官方原文不同的地方。逐字比對的測試涵蓋兩處條號，其餘是版面與日期。 */
 export const REPAIR_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
@@ -66,38 +58,9 @@ export function repairAnnexFromScopeNote(scopeNote: string): RepairAnnex {
   return { ...blankRepairAnnex(), extras: [{ item, cost: 'lessor' }] };
 }
 
-type CleanEntry = { [K in keyof Required<RepairEntry>]: string };
 const ENTRY_KEYS = ['quantity', 'handover', 'damage', 'damageOther', 'cost', 'costOther', 'note'] as const;
 
-/** 內容存在合約欄位的 JSON。形狀不對的值當成沒填。 */
-function clean(value: unknown): CleanEntry {
-  const source = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-  return Object.fromEntries(ENTRY_KEYS.map((key) => [key, typeof source[key] === 'string' ? (source[key] as string).trim() : ''])) as CleanEntry;
-}
-
-interface Row {
-  area: string;
-  item: string;
-  /** 使用者自己加的列。 */
-  extra: boolean;
-  entry: CleanEntry;
-}
-
-function rowsOf(annex: RepairAnnex | undefined): Row[] {
-  const entries = (annex?.entries ?? {}) as Record<string, unknown>;
-  const listed = REPAIR_ANNEX_ITEMS.flatMap(([area, items]) =>
-    items.map((item): Row => ({ area, item, extra: false, entry: clean(entries[`${area}:${item}`]) })),
-  );
-  const extras = Array.isArray(annex?.extras) ? annex.extras : [];
-  const added = extras.map((extra): Row => {
-    const item = (extra as { item?: unknown } | null)?.item;
-    return { area: EXTRA_AREA, item: typeof item === 'string' ? item.trim() : '', extra: true, entry: clean(extra) };
-  });
-  while (added.length < EXTRA_ROWS) added.push({ area: EXTRA_AREA, item: '', extra: true, entry: clean(null) });
-  return [...listed, ...added];
-}
-
-const isFilled = (row: Row) => (row.extra && row.item !== '') || ENTRY_KEYS.some((key) => row.entry[key] !== '');
+const rowsOf = (annex: RepairAnnex | undefined) => repairRowsOf(annex, ENTRY_KEYS);
 
 function payerText(payer: string, other: string): string {
   return `${box(payer === 'operator')}包租業\n${box(payer === 'lessor')}出租人\n${box(payer === 'other')}其他：${fill(other)}`;

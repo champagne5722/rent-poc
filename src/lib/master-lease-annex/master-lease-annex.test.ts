@@ -53,6 +53,14 @@ describe('填寫', () => {
     expect(content).toContain('■其他空氣清淨機×1。');
   });
 
+  it('值不在包租公告的選項內就當沒選：畫面與 PDF 印空白勾選框，送簽前列為缺漏（#1319）', () => {
+    // 「承租人負責維修」是轉租公告才有的選項
+    const annex: ConditionAnnex = { ...FILLED, choices: { ...FILLED.choices, water: 'no', waterRepair: 'lessee', leak: 'maybe' } };
+    expect(contentOf(annex, 9)).toContain('由□出租人□包租業負責維修');
+    expect(contentOf(annex, 5)).toContain('□有□無滲漏水之情形');
+    expect(conditionAnnexIssues(annex)).toEqual(['現況確認書第 5 項請選有無滲漏水', '現況確認書第 9 項請選由誰負責維修']);
+  });
+
   it('不認得的鍵與不是文字的值不印，也不拋出例外', () => {
     const broken = { version: 1, filledOn: 3, choices: { leak: 5, x: 'y' }, values: null } as unknown as ConditionAnnex;
     expect(renderConditionAnnex(broken)).toEqual(renderConditionAnnex(blankConditionAnnex()));

@@ -1,11 +1,11 @@
 // 附件一與附件三存草稿時的格式與長度檢查（#862）。只檢查形狀與長度，填沒填完由送簽前的檢核（conditionAnnexIssues、repairAnnexIssues）擋。
-// 長度與畫面輸入欄的 maxLength 一致。只有純函式，沒有 fs，client 端也能引用。
+// 長度與畫面輸入欄的 maxLength 一致。轉租契約書的附件三（operator-repair.ts，#1319）用同一組上限與檢查函式。只有純函式，沒有 fs，client 端也能引用。
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 填寫的文字上限，與畫面輸入欄一致。 */
-const TEXT_MAX = 200;
-const OTHER_MAX = 100;
+export const TEXT_MAX = 200;
+export const OTHER_MAX = 100;
 /**
  * 第 12 項「其他」設備（equipment:other）的上限。這欄由建約時的設備清單帶入（conditionAnnexFromEquipment）：
  * 不在官方清單的設備串成「名稱×數量」，用「、」相連。一項最長 = 名稱 100 字（設備輸入欄上限）+「×」1 字 + 數量 4 位數（ANNEX_QUANTITY_MAX 9999）+「、」1 字 = 106 字。
@@ -15,15 +15,15 @@ export const EQUIPMENT_OTHER_ITEMS_MAX = 100;
 export const EQUIPMENT_OTHER_MAX = EQUIPMENT_OTHER_ITEMS_MAX * (OTHER_MAX + 1 + String(9999).length + 1);
 /** 填寫值的字數上限：第 12 項「其他」設備較寬，其餘 200 字。畫面輸入欄的 maxLength 用同一個函式。 */
 export const annexValueMax = (key: string): number => (key === 'equipment:other' ? EQUIPMENT_OTHER_MAX : TEXT_MAX);
-const QUANTITY_MAX = 20;
+export const QUANTITY_MAX = 20;
 const KEY_MAX = 100;
 const CONDITION_KEYS_MAX = 200;
 const REPAIR_ENTRIES_MAX = 100;
-const REPAIR_EXTRAS_MAX = 50;
+export const REPAIR_EXTRAS_MAX = 50;
 
-const HANDOVER = ['as_is', 'after_repair'];
+export const HANDOVER = ['as_is', 'after_repair'];
 const PAYER = ['operator', 'lessor', 'other'];
-const CONTACT = ['clause', 'other'];
+export const CONTACT = ['clause', 'other'];
 
 function stringMapError(label: string, name: string, value: unknown): string | null {
   if (!isRecord(value)) return `${label}的${name}格式不正確`;
@@ -45,14 +45,14 @@ function conditionError(value: unknown): string | null {
 }
 
 /** 一個欄位：沒有帶（undefined）或字串且不超過長度。 */
-function textFieldError(label: string, name: string, value: unknown, max: number): string | null {
+export function textFieldError(label: string, name: string, value: unknown, max: number): string | null {
   if (value === undefined) return null;
   if (typeof value !== 'string') return `${label}的${name}格式不正確`;
   if (value.length > max) return `${label}的${name}不得超過 ${max} 字`;
   return null;
 }
 
-function optionError(label: string, name: string, value: unknown, options: readonly string[]): string | null {
+export function optionError(label: string, name: string, value: unknown, options: readonly string[]): string | null {
   if (value === undefined || value === null) return null;
   return typeof value === 'string' && options.includes(value) ? null : `${label}的${name}不正確`;
 }

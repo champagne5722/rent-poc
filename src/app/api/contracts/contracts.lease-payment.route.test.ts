@@ -26,7 +26,7 @@ import { deliverDraft } from './review-delivery-test-kit';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // 住宅租賃契約 v7 的租金支付、費用與稅費（#1336）：新簽約頁要用的介面。讀、存草稿、送簽前檢查、送簽、PDF 與收款帳號的保護。
-// 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP）；存草稿時帶 fields.templateVersion = 7 指定 v7。
+// 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP）；測試用環境變數 NEW_DRAFT_TEMPLATE_VERSIONS 指定 v7（contracts/unopened-template.ts）。
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -73,7 +73,8 @@ const READY = {
   endDate: '2027-08-31',
   rent: 21000,
   deposit: 42000,
-  templateVersion: 7,
+  // v7 的草稿不預填每月繳款日（#1336）
+  payDay: 5,
   leaseTerms: FILLED_LEASE_NOTICE_TERMS,
   // 附件一與附件三填好（#1338）：這個檔只看租金支付、費用與稅費，附件的檢查在 contracts.lease-annexes.route.test.ts
   conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
@@ -90,7 +91,9 @@ const TRANSFER = { ...FILLED_LEASE_PAYMENT_TERMS, rentPayment: 'transfer' as con
 const omit = <T extends object>(value: T, key: string): Record<string, unknown> => Object.fromEntries(Object.entries(value).filter(([k]) => k !== key));
 const MASKED = '****-****-6789';
 
-async function create(): Promise<string> {
+async function create(templateVersion: 6 | 7 = 7): Promise<string> {
+  // 還沒開放的 v7 用環境變數指定（contracts/unopened-template.ts，#1492）；v6 是新草稿目前綁的版本
+  vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', templateVersion === 7 ? 'lease:7' : '');
   const res = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: await createVerifiedProperty(kit), case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
   return (await json(res)).data.id as string;
@@ -133,8 +136,8 @@ describe('送簽前還差', () => {
   });
 
   it('v6 的草稿不檢查這些項目', async () => {
-    const id = await create();
-    await put(id, { ...READY, templateVersion: 6, leaseTerms: undefined });
+    const id = await create(6);
+    await put(id, { ...READY, leaseTerms: undefined });
     await deliverDraft(id);
     expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.rentPayment);
   });
@@ -538,8 +541,8 @@ describe('帳號表和欄位不一致時（有遮罩、沒有帳號列）', () =
   });
 
   it('v6 的草稿帶轉帳與遮罩、沒有帳號列時，不列出帳號缺漏（帳號缺列只對 v7 檢查）', async () => {
-    const id = await create();
-    await put(id, { ...READY, templateVersion: 6, leaseTerms: undefined, paymentTerms: TRANSFER });
+    const id = await create(6);
+    await put(id, { ...READY, leaseTerms: undefined, paymentTerms: TRANSFER });
     await dropAccountRow(id);
     await deliverDraft(id);
     expect((await read(id)).fields.paymentTerms.transferAccountMasked).toBe(MASKED);

@@ -19,6 +19,18 @@ export npm_config_cache=<暫存目錄>/npm-cache
 - npm 12 的 allow-scripts 機制會擋下 install scripts。`better-sqlite3` 用預先編譯的檔案，不受影響。
 - 開發機只有 16 GB 記憶體。重命令的排程規則在 `docs/agents/implementing.md`。
 
+## 試還沒開放的範本版本
+
+新草稿綁的版本有上限（`src/lib/template-registry.ts` 的 `NEW_DRAFT_VERSION_CAP`）。要在本機試上限以上的版本時：
+
+1. 在 `.env.local` 加一行 `NEW_DRAFT_TEMPLATE_VERSIONS=lease:7`。多個類型用逗號分隔，例如 `lease:7,sublease:5`。
+2. 重新啟動 `npm run dev`。
+3. 建立一份新草稿。這份草稿綁指定的版本，已建立的草稿不變。
+
+vitest 用 `vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', 'lease:7')`，在建立草稿之前設定。E2E 預設跑正式建置，這個變數無效；要用時加 `E2E_SERVER=dev`。
+
+示範站與正式環境設定了也無效（`src/lib/contracts/unopened-template.ts`）。存草稿時帶 `fields.templateVersion` 不能換版本：伺服器仍回 200，並用 `data.template_binding_ignored` 寫明沒有採用。
+
 ## demo
 
 - 服務是 Cloud Run 的 `rent-poc-demo`，區域是 `asia-east1`。部署的設定與流程在 `docs/deployment.md`。

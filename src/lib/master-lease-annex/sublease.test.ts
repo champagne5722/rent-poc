@@ -6,6 +6,7 @@ import {
   CONDITION_ANNEX_VARIANT_DIFFERENCES,
   SUBLEASE_CONDITION_ANNEX_DEVIATIONS,
   SUBLEASE_CONDITION_ANNEX_SIGNERS,
+  SUBLEASE_CONDITION_ANNEX_V4_DEVIATIONS,
 } from './sublease';
 import {
   OFFICIAL_SUBLEASE_CONDITION_DATE_LINE,
@@ -27,6 +28,20 @@ describe('轉租附件一對得回轉租公告的原文', () => {
       expect(canonical(row.content), `第 ${official.no} 項內容`).toBe(withDeviations(official.content, `附件一第 ${official.no} 項內容`, SUBLEASE_CONDITION_ANNEX_DEVIATIONS));
       expect(canonical(row.remark), `第 ${official.no} 項備註`).toBe(withDeviations(official.remark, `附件一第 ${official.no} 項備註`, SUBLEASE_CONDITION_ANNEX_DEVIATIONS));
     }
+  });
+
+  it('第 4 項備註：v5 起印公告原文「住宅所有權人」；範本 v4 已凍結，保留原本的「住宅場所管理權人」（#1319、ADR-0005）', () => {
+    const official = OFFICIAL_SUBLEASE_CONDITION_ITEMS[3].remark;
+    expect(official).toContain('住宅所有權人');
+    expect(canonical(rows()[3].remark)).toBe(canonical(official));
+    expect(SUBLEASE_CONDITION_ANNEX_DEVIATIONS.some((d) => d.where === '附件一第 4 項備註')).toBe(false);
+
+    const v4 = renderConditionAnnex(blankConditionAnnex(), 'sublease_v4');
+    expect(canonical(v4[3].remark)).toBe(withDeviations(official, '附件一第 4 項備註', SUBLEASE_CONDITION_ANNEX_V4_DEVIATIONS));
+    expect(v4[3].remark).toContain('住宅場所管理權人');
+    // 其他文字 v4 和 v5 相同
+    const others = (list: ReturnType<typeof rows>) => list.map((r) => (r.no === 4 ? { ...r, remark: '' } : r));
+    expect(others(v4)).toEqual(others(rows()));
   });
 
   it('表頭與簽章欄照公告：包租業、租賃住宅管理人員、承租人三方', () => {

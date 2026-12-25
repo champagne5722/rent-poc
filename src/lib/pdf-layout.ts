@@ -56,6 +56,9 @@ export const CONDITION_ANNEX_CELL_SIZE = 10;
 export const REPAIR_ANNEX_COLUMN_WIDTHS = [62, 88, 80, 88, 88, 77.28] as const;
 export const REPAIR_ANNEX_CELL_SIZE = 9;
 
+/** 轉租契約書附件三（#1319）的明細表。五欄寬度合計＝版心寬，字級同包租附件三。 */
+export const OPERATOR_REPAIR_COLUMN_WIDTHS = [62, 110, 84, 112, 115.28] as const;
+
 /** 住宅租賃契約書附件三（#1338）的明細表：租賃住宅範圍、設備或設施項目、數量、備註。四欄寬度合計＝版心寬。 */
 export const TENANT_REPAIR_COLUMN_WIDTHS = [100, 170, 60, 153.28] as const;
 export const TENANT_REPAIR_CELL_SIZE = 10;
@@ -144,7 +147,7 @@ export interface PdfPageMap {
   signaturePage: number;
   /** 現況確認附件所在的頁。包租合約是附件一的簽署欄所在的頁，落點與 `signatureBlockLayout` 相同。沒有附件時為 null。 */
   statusAnnexPage: number | null;
-  /** 包租合約附件三的出租人簽署欄所在的頁，落點是 `statusAnnexStampBaseline`。其他合約沒有這個鍵。 */
+  /** 附件三的簽署欄所在的頁，落點是 `statusAnnexStampBaseline`：包租合約由出租人簽；轉租合約範本 v5 起由包租業簽（#1319）。其他合約沒有這個鍵。 */
   repairAnnexPage?: number;
   /**
    * 轉租合約範本 v4 起附件一的簽署欄所在的頁（#1318），落點與 `signatureBlockLayout` 相同，三個簽名框由平台放（annex-signature-fields.ts）。
