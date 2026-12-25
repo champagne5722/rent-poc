@@ -92,7 +92,7 @@
 
 | 動作 | 對應 P0-09 列或 ADR |
 |---|---|
-| `case.read_summary` | 讀租期與狀態，轉租案件的所有權人只有這一項（AC5） |
+| `case.read_summary` | 讀租期與狀態，轉租案件的所有權人只有這一項（AC5）。主辦組織從自己的案件讀出租履歷也用它（`GET /api/cases/[id]/case-history`，#1576）：route 另外要求 `via` 是 `host_org`，其他案件成員回 404 |
 | `contract.read`、`ledger.read` | 讀合約與帳務 |
 | `contract.void`、`contract.copy`、`contract.resend`、`contract.sign_link`、`contract.refetch_files`、`contract.simulate_signing` | 合約生命週期（MIL-108 剩餘範圍）：與擬約送簽同一批人，差別在允許的案件狀態 |
 | `report.read_owner` | 讀屋主報表。轉租案件的所有權人否（MIL-211 資料段二甲）：屋主在轉租案件只讀得到租期與狀態 |
