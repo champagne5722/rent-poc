@@ -308,27 +308,72 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       expect(await notes([env.stranger, env.practice]), '甲收回來').toEqual({ host: '刮傷', owner: '損壞：不冷' });
     });
 
+    /** 一個組織看到的租賃單位：單位上的案件（全部欄位）、清單標示與出租履歷。 */
+    const unitSeenBy = (actor: Actor, unitId: string) =>
+      env.as(actor, async (tx) => ({
+        facts: (await tx.query(`SELECT case_id, case_kind, state, to_char(term_end, 'YYYY-MM-DD') AS term_end, own, via FROM registry.unit_case_facts($1)`, [unitId])).rows,
+        flow: (await tx.query('SELECT code FROM registry.unit_outside_flow(ARRAY[$1])', [unitId])).rows,
+        history: (await tx.query('SELECT case_id, own FROM registry.rental_unit_history_for($1)', [unitId])).rows,
+      }));
+    const setTermEnd = (caseId: string, day: string) => write('UPDATE registry.case_terms SET term_end = $2 WHERE case_id = $1', [caseId, day]);
+    const OCCUPIED = { case_id: null, case_kind: 'lease', state: 'active', term_end: null, own: false, via: null };
+
     it('租賃單位上的案件：交出去的當成別人的，不回案件編號；出租履歷不列；屋主照舊讀得到', async () => {
       const unit = await env.ownerUnit();
       await env.kit.seedRequest('accepted', [unit.unitId]);
       const lease = await env.kit.seedCase(null, unit.unitId, { caseKind: 'lease', state: 'active' });
+      await setTermEnd(lease, '2027-06-30');
       await env.ownerQuery(
         `INSERT INTO registry.rental_unit_history (id, rental_unit_id, case_org_id, case_id, case_kind, period_start, period_end, ended_on, end_reason, end_reason_text)
          VALUES ($1, $2, $3, $4, 'lease', '2026-01-01', '2026-06-30', '2026-07-01', 'early_termination', '原因')`,
         [newUlid(), unit.unitId, env.practice.orgId, lease],
       );
-      const read = (actor: Actor) =>
-        env.as(actor, async (tx) => ({
-          facts: (await tx.query('SELECT case_id, own FROM registry.unit_case_facts($1)', [unit.unitId])).rows,
-          flow: (await tx.query('SELECT code FROM registry.unit_outside_flow(ARRAY[$1])', [unit.unitId])).rows,
-          history: (await tx.query('SELECT case_id, own FROM registry.rental_unit_history_for($1)', [unit.unitId])).rows,
-        }));
-      const owner = await read(env.owner);
+      const owner = await unitSeenBy(env.owner, unit.unitId);
+      expect(owner.facts).toEqual([{ ...OCCUPIED, term_end: '2027-06-30' }]);
       expect(owner.history).toEqual([{ case_id: null, own: false }]);
-      expect(await read(env.practice)).toEqual({ facts: [{ case_id: lease, own: true }], flow: [], history: [{ case_id: lease, own: true }] });
+      expect(await unitSeenBy(env.practice, unit.unitId)).toEqual({ facts: [{ ...OCCUPIED, case_id: lease, term_end: '2027-06-30', own: true }], flow: [], history: [{ case_id: lease, own: true }] });
       await giveTo(env.stranger, lease);
-      expect(await read(env.practice)).toEqual({ facts: [{ case_id: null, own: false }], flow: [{ code: 'rented' }], history: [] });
-      expect(await read(env.owner)).toEqual(owner);
+      expect(await unitSeenBy(env.practice, unit.unitId)).toEqual({ facts: [OCCUPIED], flow: [{ code: 'rented' }], history: [] });
+      expect(await unitSeenBy(env.owner, unit.unitId)).toEqual(owner);
+    });
+
+    it('經手過、今天不再經手的組織仍持有單位：只看得到「有人占用」，換手之後狀態與迄日怎麼變都看不出來，不論案件資料放在哪裡', async () => {
+      const unit = await env.ownerUnit();
+      await env.kit.seedRequest('accepted', [unit.unitId]);
+      const lease = await env.kit.seedCase(null, unit.unitId, { caseKind: 'lease', state: 'signing' });
+      // 資料放在業者（甲）。甲交給屋主（乙），乙再交給丙。甲與乙都還持有這個單位
+      await giveTo(env.owner, lease);
+      const current = await unitSeenBy(env.owner, unit.unitId);
+      expect(current.facts, '還在經手時看得到現在的狀態').toEqual([{ ...OCCUPIED, state: 'signing' }]);
+      await giveTo(env.stranger, lease);
+      const occupied = { facts: [OCCUPIED], flow: [{ code: 'rented' }], history: [] };
+      const both = async () => [await unitSeenBy(env.practice, unit.unitId), await unitSeenBy(env.owner, unit.unitId)];
+      expect(await both()).toEqual([occupied, occupied]);
+      for (const day of ['2027-06-30', '2026-12-31']) {
+        await setTermEnd(lease, day);
+        expect(await both(), `迄日改成 ${day}`).toEqual([occupied, occupied]);
+      }
+      for (const state of ['active', 'move_out', 'settling']) {
+        await env.kit.setCaseState(env.practice.orgId, lease, state);
+        expect(await both(), `狀態改成 ${state}`).toEqual([occupied, occupied]);
+      }
+    });
+
+    it('經手過、今天不再經手的組織在同一個單位另建租賃案件：期間重疊的說明不寫交出去案件的迄日，別的持有單位的組織照舊看得到', async () => {
+      const unit = await env.ownerUnit();
+      const requestId = await env.kit.seedRequest('accepted', [unit.unitId], { contractSent: true });
+      const lease = await env.kit.seedCase(requestId, unit.unitId, { caseKind: 'lease', state: 'active' });
+      await write(`UPDATE registry.case_terms SET term_start = '2026-01-01', term_end = '2027-06-30' WHERE case_id = $1`, [lease]);
+      const drafts = { practice: await env.kit.seedCase(requestId, unit.unitId, { caseKind: 'lease' }), owner: await env.kit.seedCase(null, unit.unitId, { caseKind: 'lease', orgId: env.owner.orgId }) };
+      const overlap = async (actor: Actor, caseId: string) =>
+        (await env.as(actor, (tx) => tx.query<{ r: { start: string; end: string | null } }>(`SELECT registry.case_term_overlap($1, '2026-01-01', '2099-12-31') AS r`, [caseId]))).rows[0].r;
+      const seen = async () => [await overlap(env.practice, drafts.practice), await overlap(env.owner, drafts.owner)].map((r) => [r.start, r.end]);
+      expect(await seen()).toEqual([['2026-01-01', '2027-06-30'], ['2026-01-01', '2027-06-30']]);
+      await giveTo(env.stranger, lease);
+      expect(await seen()).toEqual([['2026-01-01', null], ['2026-01-01', '2027-06-30']]);
+      // 資料庫擋下時的說明是同一份
+      const blocked = write(`UPDATE registry.case_terms SET state = 'active', term_start = '2026-01-01', term_end = '2099-12-31' WHERE case_id = $1`, [drafts.practice]);
+      await expect(blocked).rejects.toMatchObject({ code: '23P01', detail: expect.stringMatching(/"end": null/) });
     });
   });
 }

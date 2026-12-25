@@ -3,12 +3,13 @@
 -- 0532 關上的是網站直接讀寫的路。下列函式以擁有者的身分執行，不受 org_isolation 的那個條件限制，所以逐一自己問。
 -- 每個函式都和之前相同，只多一個條件。沒有換手過的案件，回應不變。
 --   交出去的案件，前一手得到的回應和案件（或合約）不存在相同。只有租賃單位的占用是例外：
---   前一手仍持有這個單位時，看得到「有人占用」，和別的持有這個單位的組織看到的一樣，不回案件編號。
+--   前一手仍持有這個單位時，只看得到「有人占用」：不回案件編號，狀態固定，迄日是空的，直到案件結束。
 --
--- 三種判斷：
+-- 四種判斷：
 --   org.is_handed_over      資料放在這個組織、已經交出去。擋寫入，以及只回答組織的函式。
 --   org.is_closed_to_caller 同上，但目前的身分是案件成員時不擋。用在案件成員也會呼叫的函式：成員照自己的關係讀，和 member_read 相同。
 --   org.ended_custody_of    這個組織經手過、今天不再經手，不論資料放在哪裡。
+--   org.formerly_handled    第一種與第三種合在一起，用在依租賃單位查、會列出別的組織的案件的函式。
 
 CREATE FUNCTION org.is_closed_to_caller(p_kind text, p_id text) RETURNS boolean
 LANGUAGE plpgsql
@@ -21,6 +22,18 @@ BEGIN
 END
 $$;
 REVOKE ALL ON FUNCTION org.is_closed_to_caller(text, text) FROM PUBLIC;
+
+-- p_host_org_id 是案件資料所在的組織。資料就放在目前的組織時，看 is_handed_over：經手的組織切過來處理時不擋。
+CREATE FUNCTION org.formerly_handled(p_host_org_id text, p_case_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE WHEN p_host_org_id = current_setting('app.org_id', true) THEN org.is_handed_over('case', p_case_id)
+              ELSE EXISTS (SELECT 1 FROM org.ended_custody_of(p_case_id)) END
+$$;
+REVOKE ALL ON FUNCTION org.formerly_handled(text, text) FROM PUBLIC;
 
 -- 寫一筆案件的稽核。案件交出去之後寫在現在的經手方的鏈，並帶案件編號；沒有交出去過時和直接呼叫 audit.append 相同。
 -- 給沒有登入的連結與平台營運者用：他們不是案件成員，也不是系統工作，不能呼叫 org.act_for_current_handler。
@@ -112,14 +125,14 @@ AS $function$
     CROSS JOIN (SELECT nullif(current_setting('app.org_id', true), '') AS org) o
    WHERE h.rental_unit_id = p_unit_id AND o.org IS NOT NULL
      AND nullif(current_setting('app.operator_id', true), '') IS NULL
-     AND NOT org.is_handed_over('case', h.case_id)
-     AND NOT (h.case_org_id <> o.org AND EXISTS (SELECT 1 FROM org.ended_custody_of(h.case_id)))
+     AND NOT org.formerly_handled(h.case_org_id, h.case_id)
      AND (h.case_org_id = o.org
           OR EXISTS (SELECT 1 FROM org.properties p WHERE p.org_id = o.org AND p.rental_unit_id = p_unit_id AND p.source_request_id IS NULL))
    ORDER BY h.ended_on DESC, h.id DESC
 $function$;
 
--- 租賃單位上的案件：交出去的不算自己的，不回案件編號
+-- 租賃單位上的案件：交出去的不算自己的，不回案件編號。
+-- 經手過、今天不再經手的組織只看得到「有人占用」：狀態固定是 active，迄日是空的。active 加空的迄日，在刊登資格裡就是「已出租」
 CREATE OR REPLACE FUNCTION registry.unit_case_facts(p_unit_id text)
  RETURNS TABLE(case_id text, case_kind text, state text, term_end date, own boolean, via text)
  LANGUAGE sql
@@ -149,14 +162,17 @@ AS $function$
        AND registry.master_lease_covers_unit(l.prerequisite_case_id, p_unit_id)
        AND registry.master_lease_covers_unit(l.prerequisite_case_id, s.rental_unit_id)
   )
-  SELECT CASE WHEN w.own THEN f.case_id END, f.case_kind, f.state, f.term_end, w.own, f.via
-    FROM f CROSS JOIN o CROSS JOIN LATERAL (SELECT f.org_id = o.org AND NOT org.is_handed_over('case', f.case_id) AS own) w
+  SELECT CASE WHEN w.own THEN f.case_id END, f.case_kind, CASE WHEN w.former THEN 'active' ELSE f.state END, CASE WHEN NOT w.former THEN f.term_end END, w.own, f.via
+    FROM f CROSS JOIN o
+    CROSS JOIN LATERAL (SELECT org.formerly_handled(f.org_id, f.case_id) AS former) h
+    CROSS JOIN LATERAL (SELECT h.former, f.org_id = o.org AND NOT h.former AS own) w
    WHERE o.org IS NOT NULL AND f.state IN ('signing', 'active', 'move_out', 'settling')
      AND registry.org_holds_unit(p_unit_id)
    ORDER BY w.own DESC, f.case_id DESC
 $function$;
 
--- 平台外或別的組織已出租：交出去的案件當成別的組織的
+-- 平台外或別的組織已出租：交出去的案件當成別的組織的。
+-- 經手過、今天不再經手的組織，從簽署到結算都是「已出租」，和上面的函式相同，看不出進行到哪一步
 CREATE OR REPLACE FUNCTION registry.unit_outside_flow(p_unit_ids text[])
  RETURNS TABLE(unit_id text, code text)
  LANGUAGE sql
@@ -167,8 +183,10 @@ AS $function$
     FROM (
       SELECT u.unit_id,
              EXISTS (SELECT 1 FROM registry.case_terms t
-                      WHERE t.rental_unit_id = u.unit_id AND (t.org_id <> o.org OR org.is_handed_over('case', t.case_id))
-                        AND t.case_kind IN ('lease', 'master_lease') AND t.state IN ('active', 'move_out')) AS rented,
+                      CROSS JOIN LATERAL (SELECT org.formerly_handled(t.org_id, t.case_id) AS former) h
+                      WHERE t.rental_unit_id = u.unit_id AND (t.org_id <> o.org OR h.former)
+                        AND t.case_kind IN ('lease', 'master_lease')
+                        AND (t.state IN ('active', 'move_out') OR (h.former AND t.state IN ('signing', 'settling')))) AS rented,
              EXISTS (SELECT 1 FROM control.published_listing_routes r
                       WHERE r.rental_unit_id = u.unit_id AND r.org_id <> o.org AND r.source_case_id IS NULL) AS listed
         FROM (SELECT DISTINCT i AS unit_id FROM unnest(p_unit_ids) AS i) u
@@ -362,6 +380,46 @@ BEGIN
     FROM org.case_links l
    WHERE l.case_id = p_case_id AND NOT org.is_closed_to_caller('case', p_case_id);
 END
+$function$;
+
+-- 比對規則和 0522 相同，只多一件事：重疊的那一件是這個組織經手過、今天不再經手的，重疊的迄日回空的。
+-- 送簽前檢查與資料庫擋下的說明都讀這裡，說明因此只寫起日（「某日起已經有租約」）。
+CREATE OR REPLACE FUNCTION registry.find_overlapping_terms(p_case_id text, p_case_kind text, p_unit_id text, p_start date, p_end date)
+ RETURNS TABLE(other_case_id text, rule text, other_unit_id text, overlap_start date, overlap_end date, held boolean)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'registry', 'pg_temp'
+AS $function$
+  SELECT o.case_id, k.rule, o.rental_unit_id, lower(x.r),
+         CASE WHEN NOT org.formerly_handled(o.org_id, o.case_id) THEN upper(x.r) - 1 END, o.held
+    FROM (
+      SELECT t.org_id, t.case_id, t.case_kind, t.rental_unit_id, t.term_start, registry.last_occupied_day(t) AS term_end, false AS held
+        FROM registry.case_terms t
+       WHERE registry.occupies_term(t.state) AND t.rental_unit_id IN (SELECT registry.same_property_units(p_unit_id))
+      UNION ALL
+      SELECT (SELECT t.org_id FROM registry.case_terms t WHERE t.case_id = h.case_id LIMIT 1), h.case_id, h.case_kind, h.rental_unit_id, h.term_start, h.term_end, true
+        FROM registry.case_term_holds h
+       WHERE h.held_at > clock_timestamp() - org.sending_time_limit() AND h.rental_unit_id IN (SELECT registry.same_property_units(p_unit_id))
+    ) o
+    JOIN registry.rental_units mu ON mu.id = p_unit_id
+    JOIN registry.rental_units ou ON ou.id = o.rental_unit_id
+    CROSS JOIN LATERAL (
+      SELECT registry.occupied_range(o.term_start, o.term_end) * registry.occupied_range(p_start, p_end) AS r
+    ) x
+    CROSS JOIN LATERAL (
+      SELECT CASE
+               WHEN p_case_kind IN ('lease', 'sublease') AND o.case_kind = p_case_kind THEN
+                 CASE WHEN o.rental_unit_id = p_unit_id OR (mu.unit_type = 'whole' AND ou.unit_type = 'whole') THEN 'same_unit'
+                      WHEN mu.unit_type <> ou.unit_type THEN 'whole_sublet' END
+               WHEN o.rental_unit_id <> p_unit_id THEN NULL
+               WHEN o.case_kind = p_case_kind THEN 'same_kind'
+               WHEN (p_case_kind, o.case_kind) IN (('lease', 'master_lease'), ('master_lease', 'lease')) THEN 'lease_master'
+             END AS rule
+    ) k
+   WHERE o.case_id <> p_case_id
+     AND k.rule IS NOT NULL
+     AND NOT isempty(x.r)
+   ORDER BY lower(x.r), o.case_id
 $function$;
 
 -- 租期重疊：和案件不存在相同
