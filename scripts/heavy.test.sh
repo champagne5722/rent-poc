@@ -279,6 +279,9 @@ sh -c "exec perl -e 'sleep 60' $mark4 SECRET_TOKEN=leaked" & sp=$!
 sleep 0.3
 out3=$(HEAVY_ORPHAN_PATTERN="$mark4" "$ORPH" 2>&1)
 if printf '%s\n' "$out3" | grep -q "^$sp "; then ok "查行程的清單用啟動參數找得到行程"; else bad "查行程的清單用啟動參數找得到行程" "$out3"; fi
+if command -v lsof >/dev/null 2>&1; then
+  if printf '%s\n' "$out3" | grep -qF "$(pwd -P)"; then ok "查行程的清單列出工作目錄"; else bad "查行程的清單列出工作目錄" "$out3"; fi
+fi
 if printf '%s\n' "$out3" | grep -q "SECRET_TOKEN"; then bad "查行程的清單不印出啟動參數與環境變數"; else ok "查行程的清單不印出啟動參數與環境變數"; fi
 kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
 if ! grep -qE "kill|rm -" "$ORPH"; then ok "清單指令唯讀（不含 kill 與 rm）"; else bad "清單指令唯讀"; fi

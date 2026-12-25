@@ -81,10 +81,14 @@ const BLOCKED = [
   'nice -n 5 ps aux',
   'pgrep -f node | xargs ps -o pid,command -p',
   'pgrep -f node | xargs -n 1 -I{} ps -p {} -o args',
+  'pgrep -f node | xargs -r ps -o pid,command -p',
+  'pgrep -f node | xargs -0rt ps -fp',
   'bash -c "ps aux"',
   "sh -lc 'cd x && pgrep -fl node'",
   'eval "ps aux"',
   "bash <<'EOF'\nps aux\nEOF",
+  "bash -euo pipefail <<'EOF'\nps aux\nEOF",
+  "bash -s arg <<'EOF'\nps aux\nEOF",
   // 輸出沒有丟掉
   'ps aux 2>/dev/null',
   'ps aux > /tmp/list.txt',
@@ -110,6 +114,7 @@ const ALLOWED = [
   'ps -p $(pgrep -f verify.sh) -o pid,comm',
   'ps -p "$(pgrep -f verify.sh | head -1)" -o pid= -o comm=',
   'pgrep -f node | xargs ps -o pid,etime,comm -p',
+  'pgrep -f node | xargs -r ps -o pid,comm -p',
   // 其他不印啟動參數的寫法
   'pgrep -l node',
   'pgrep -x node',
@@ -144,6 +149,7 @@ const ALLOWED = [
   'man ps',
   'which pgrep',
   "cat > note.md <<'EOF'\nps aux\npgrep -fl node\nEOF",
+  'cat > note.md <<\\EOF\nps aux\nEOF',
   'gh issue comment 1 --body-file - <<EOF\nps aux\nEOF',
   "git commit -m \"$(cat <<'EOF'\n修正\n\nps aux 會印出金鑰\nEOF\n)\"",
   'ls # ps aux',
@@ -184,7 +190,7 @@ test('專案設定對每個 Bash 命令都執行這個掛鉤，不分主對話�
   assert.ok(hooks.PreToolUse.some((e) => e.matcher === 'Bash' && e.hooks.some((h) => h.command.includes('guard-heavy.sh'))));
 });
 
-test('repo 的腳本與文件沒有教人用會印出環境變數的寫法', () => {
+test('殘留行程清單的腳本本身沒有用會印出環境變數的寫法', () => {
   const orphans = fs.readFileSync(path.join(REPO, 'scripts/heavy-orphans.sh'), 'utf8');
   assert.deepEqual(decideProcessList(orphans), { block: false });
 });

@@ -10,6 +10,9 @@
 // - 變數展開出來的命令或欄位（$CMD、ps -o "$FMT"）
 // - 腳本檔、python、find -exec、ssh 等由別的程式執行的命令
 // - 沒有加引號的 heredoc 內文裡的 $( )
+// 已知會多擋的寫法：陣列 `tools=(ps pgrep)` 與 case 的樣式 `ps)`，因為括號一律當成命令的分隔。改寫字串就能過。
+//
+// 不沿用 skill-flow 的 splitStatements：它會把 $( ) 從中間切開，也不略過註解，這裡兩個都需要。
 import { BLOCK_LEADERS, HEREDOC, argsOf, commandName, rawOf, shellWords, skipDouble, skipHeredocBody, skipParen, skipSingle } from './skill-flow/shell-text.mjs';
 
 const MESSAGE = [
@@ -21,7 +24,7 @@ const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
 const KEYWORDS = new Set([...BLOCK_LEADERS, 'if', 'while', 'until']);
 // 包著後面命令的命令，與它們後面要接一個值的旗標
 const WRAPPERS = {
-  time: '', nohup: '', command: '', exec: 'a', env: 'uCSP', nice: 'n', sudo: 'ugCDhpRrTtU', timeout: 'ks', caffeinate: 'tw', stdbuf: 'ioe', xargs: 'IJLnPRsSEadr',
+  time: 'o', nohup: '', command: '', exec: 'a', env: 'uCSP', nice: 'n', sudo: 'ugCDhpRTU', timeout: 'ks', caffeinate: 'tw', stdbuf: 'ioe', xargs: 'IJLnPRsSE',
 };
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
@@ -154,6 +157,17 @@ function psLeaks(args) {
   return shows && !nameOnly;
 }
 
+/** 交給 bash、sh 執行的命令文字：-c 的值；沒有 -c 也沒有腳本檔，或有 -s 時，是 heredoc 的內文。 */
+function shellScript(args, heredoc) {
+  const at = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
+  if (at >= 0) return args[at + 1];
+  let stdin = false;
+  const end = readFlags(args, 'oO', (flag) => {
+    if (flag === 's') stdin = true;
+  });
+  return stdin || end >= args.length ? heredoc : null;
+}
+
 /** 標準輸出整個丟掉：只看結束碼，沒有東西會留在對話紀錄。 */
 const isSilent = (words) => words.some((w, i) => (w.op === '>' || w.op === '>>') && rawOf(words[i + 1]) === '/dev/null');
 
@@ -173,8 +187,7 @@ function findLeak(command) {
       const hit = findLeak(rest.join(' '));
       if (hit) return hit;
     } else if (SHELLS.has(name)) {
-      const at = rest.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
-      const script = at >= 0 ? rest[at + 1] : rest.every((a) => a.startsWith('-')) ? heredoc : null;
+      const script = shellScript(rest, heredoc);
       const hit = script ? findLeak(script) : null;
       if (hit) return hit;
     } else if ((name === 'pgrep' && pgrepLeaks(rest)) || (name === 'ps' && psLeaks(rest))) {
@@ -192,7 +205,8 @@ function findLeak(command) {
 export function decideProcessList(command) {
   let name = null;
   try {
-    name = findLeak(String(command ?? ''));
+    // <<\EOF 和 <<'EOF' 意思相同，換成共用的 heredoc 比對認得的寫法
+    name = findLeak(String(command ?? '').replace(/<<(-?)[ \t]*\\(\w+)/g, "<<$1'$2'"));
   } catch {
     return { block: false };
   }
