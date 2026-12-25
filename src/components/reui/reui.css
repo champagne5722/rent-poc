@@ -26,6 +26,8 @@
 /* 登入頁、登入後的簡單落點頁與示範站三頁（#1520）：官方元件的簡單版，類別寫在這兩個資料夾 */
 @source '../auth';
 @source '../demo';
+/* 簽名框編輯器（#1536）：合約編輯頁與展示站都用它 */
+@source '../signature-editor';
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant style-nova (&:where(html *));

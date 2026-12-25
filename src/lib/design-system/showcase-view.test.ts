@@ -53,6 +53,7 @@ describe('總覽', () => {
       ['屋主看包租案件', `${SHOWCASE_HREF}/prototypes/case-owner-view`],
       ['登錄物件', `${SHOWCASE_HREF}/prototypes/properties/new`],
       ['新增案件', `${SHOWCASE_HREF}/prototypes/cases/new`],
+      ['簽名框編輯器', `${SHOWCASE_HREF}/prototypes/signature-editor`],
     ]);
     expect(v.sections.find((s) => s.id === 'layers')!.rows).toHaveLength(4);
   });

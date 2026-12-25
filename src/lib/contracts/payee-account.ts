@@ -45,7 +45,7 @@ export interface PayeeAccountPlan<F extends ContractFields> {
   stored: F;
   /**
    * 預覽 PDF 用的欄位：和主辦組織讀 `GET /api/contracts/{id}/pdf` 看到的相同，印完整帳號。
-   * 不含版本號：帳號有改時，每次產生計畫都會產生新的版本號，放進來會讓同一份內容每次都不相同，量頁數的比對（PUT 的 layoutKey）就永遠對不上。
+   * 不含版本號：帳號有改時，每次產生計畫都會產生新的版本號，放進來會讓同一份內容每次都不相同，量頁數的比對（preview-pdf.ts 的 previewLayoutKey）就永遠對不上。
    */
   printed: F;
   /** 把帳號寫進帳號表（或刪除）。沒有要改時什麼都不做。 */

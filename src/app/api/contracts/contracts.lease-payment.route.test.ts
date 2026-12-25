@@ -16,7 +16,7 @@ import { newUlid } from '@/lib/pg/ulid';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import type { Contract, SignatureField } from '@/lib/types';
 import { loadContractWizard } from '@/lib/contract-wizard-load';
-import { contractPreviewPageCount, renderContractPreviewPdf } from '@/lib/contracts/preview-pdf';
+import { contractPreviewPageCount, contractPreviewPageMap, renderContractPreviewPdf } from '@/lib/contracts/preview-pdf';
 import { POST as copyRoute } from './[id]/copy/route';
 import { GET as pdfRoute } from './[id]/pdf/route';
 import { DELETE as deleteRoute, GET as getOne, PUT } from './[id]/route';
@@ -41,7 +41,7 @@ vi.mock('@/lib/db', async (importOriginal) => {
 // 存簽名框時量頁數用的內容（#1521）：包一層記下呼叫的內容，測試看量的那一份印什麼
 vi.mock('@/lib/contracts/preview-pdf', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/contracts/preview-pdf')>();
-  return { ...original, contractPreviewPageCount: vi.fn(original.contractPreviewPageCount) };
+  return { ...original, contractPreviewPageCount: vi.fn(original.contractPreviewPageCount), contractPreviewPageMap: vi.fn(original.contractPreviewPageMap) };
 });
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -331,10 +331,12 @@ describe('存簽名框時量頁數的內容（#1521）', () => {
   it('送簽前檢查量存著的簽名框頁數時，也印完整帳號（和送簽的 PDF 相同）', async () => {
     const id = await create();
     await put(id, { ...READY, paymentTerms: TRANSFER });
-    measure.mockClear();
+    // 送簽前檢查的頁數與附件頁位置取自同一份 PDF（#1536 的 contractPreviewPageMap）
+    const pageMap = vi.mocked(contractPreviewPageMap);
+    pageMap.mockClear();
     await checkSend(id);
-    expect(measure).toHaveBeenCalled();
-    expect(lastMeasured()).toMatchObject({ transferAccount: FAKE_ACCOUNT });
+    expect(pageMap).toHaveBeenCalled();
+    expect((pageMap.mock.calls.at(-1)![0].fields as unknown as { paymentTerms?: Record<string, unknown> }).paymentTerms).toMatchObject({ transferAccount: FAKE_ACCOUNT });
   });
 
   it('簽名框檢查不通過回 400 時，帳號表與合約欄位都沒有被改動', async () => {
@@ -346,6 +348,74 @@ describe('存簽名框時量頁數的內容（#1521）', () => {
     expect(res.status).toBe(400);
     expect(await accountRows()).toEqual([FAKE_ACCOUNT]);
     expect((await read(id)).fields.paymentTerms).toEqual(before.fields.paymentTerms);
+  });
+});
+
+// #1536 與 #1336：量頁數的途中，另一個請求改了收款帳號
+describe('存簽名框的途中，收款帳號被改', () => {
+  const measure = vi.mocked(contractPreviewPageCount);
+  const send = (id: string, body: unknown) => PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify(body) }), ctx(id));
+  const boxOn = (page: number): SignatureField => ({ id: 'n1', signer: 'party_a', page, x: 0.1, y: 0.2, w: 0.2, h: 0.1 });
+  /** 存簽名框；第一次量頁數的途中，另一個請求先存完 `other`。回存簽名框的結果與量了幾次。 */
+  async function saveBoxesWhile(id: string, boxes: SignatureField[], other: unknown) {
+    const actual = await vi.importActual<typeof import('@/lib/contracts/preview-pdf')>('@/lib/contracts/preview-pdf');
+    let otherStatus: number | null = null;
+    measure.mockClear();
+    measure.mockImplementation(async (...args) => {
+      if (otherStatus === null) otherStatus = (await send(id, other)).status;
+      return actual.contractPreviewPageCount(...args);
+    });
+    try {
+      const res = await send(id, { signature_fields: boxes });
+      return { status: res.status, body: await json(res), otherStatus, measured: measure.mock.calls.length };
+    } finally {
+      measure.mockImplementation(actual.contractPreviewPageCount);
+    }
+  }
+
+  it('同時存收款帳號與簽名框（兩個請求）：兩個都成功，兩邊的內容都在', async () => {
+    const id = await create();
+    await put(id, READY);
+    const saved = await saveBoxesWhile(id, [boxOn(0)], { fields: { paymentTerms: TRANSFER } });
+    expect(saved).toMatchObject({ status: 200, otherStatus: 200, measured: 2 });
+    const after = await read(id);
+    expect(after.signature_fields).toEqual([boxOn(0)]);
+    expect(after.fields.paymentTerms).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
+  });
+
+  it('只改帳號而且遮罩相同（末四碼一樣）：比對仍看得出來，照新的帳號重量', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    const other = '9991-2345-6789';
+    const saved = await saveBoxesWhile(id, [boxOn(0)], { fields: { paymentTerms: { ...TRANSFER, transferAccount: other } } });
+    expect(saved).toMatchObject({ status: 200, otherStatus: 200, measured: 2 });
+    const measuredAccounts = measure.mock.calls.map(([contract]) => (contract.fields as unknown as { paymentTerms: Record<string, unknown> }).paymentTerms.transferAccount);
+    expect(measuredAccounts).toEqual([FAKE_ACCOUNT, other]);
+    expect((await read(id)).fields.paymentTerms).toMatchObject({ transferAccount: other, transferAccountMasked: MASKED });
+  });
+
+  it('別人把帳號改短、合約少一頁：不拿舊頁數放行，簽名框不寫入，回應不含帳號', async () => {
+    const id = await create();
+    const short = '00012345';
+    const long = `${'1'.repeat(10)}${'-1'.repeat(10)}`;
+    // 備註與金融機構的長度湊到帳號那一行剛好會多一行、最後一頁剛好會多一頁。範本改版後下面的頁數不同時，調整這兩個長度
+    const terms = { ...TRANSFER, transferBank: '測'.repeat(33) };
+    const extra = Array.from({ length: 16 }, (_, i) => `第${i + 1}條備註`).join('\n');
+    const pagesWith = async (transferAccount: string) => {
+      expect((await send(id, { fields: { ...READY, extra, paymentTerms: { ...terms, transferAccount } } })).status).toBe(200);
+      return (await readPdfItems(new Uint8Array(await (await pdfRoute(new NextRequest('http://localhost/api/contracts/x/pdf'), ctx(id))).arrayBuffer()))).length;
+    };
+    const shortPages = await pagesWith(short);
+    const longPages = await pagesWith(long);
+    expect(longPages, '長帳號要比短帳號多一頁，這個案例才有意義').toBe(shortPages + 1);
+
+    const saved = await saveBoxesWhile(id, [boxOn(longPages - 1)], { fields: { paymentTerms: { ...terms, transferAccount: short } } });
+    expect(saved).toMatchObject({ status: 400, otherStatus: 200, measured: 2, body: { code: 'signature_field_off_page' } });
+    expect(saved.body.error).toContain(`合約只有 ${shortPages} 頁`);
+    expect(JSON.stringify(saved.body)).not.toMatch(/00012345|1-1-1/);
+    const after = await read(id);
+    expect(after.signature_fields).toEqual([]);
+    expect(after.fields.paymentTerms).toMatchObject({ transferAccount: short });
   });
 });
 

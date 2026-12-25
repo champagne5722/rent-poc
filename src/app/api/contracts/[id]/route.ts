@@ -36,11 +36,11 @@ import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { evaluateRouting, routingInputError } from '@/lib/signature-routing';
-import { changedSignatureFields, signatureFieldsError } from '@/lib/signature-fields-check';
+import { changedSignatureFields, knownSignatureFieldKeys, signatureFieldsError } from '@/lib/signature-fields-check';
 import { contractPdfRenderer } from '@/lib/contract-pdf';
 import type { MandateItem } from '@/lib/mandate-schedule';
 import type { OrgTx } from '@/lib/pg/with-tx';
-import { contractPreviewPageCount } from '@/lib/contracts/preview-pdf';
+import { contractPreviewPageCount, previewLayoutKey } from '@/lib/contracts/preview-pdf';
 import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { tenantRepairAnnexInputError } from '@/lib/lease-notice/repair-annex';
@@ -91,8 +91,11 @@ interface MeasuredPages {
   pageCount: number | null;
 }
 
-/** 最多量幾次頁數。正常只量一次；量的時候被別人改了排版內容才會再量。 */
-const MAX_MEASURE_ATTEMPTS = 2;
+/**
+ * 最多量幾次頁數。正常只量一次；量的途中排版內容被改了才會再量。
+ * 同一頁的一次欄位存檔最多改兩次排版內容（委託管理分欄位與委託範圍兩個請求），所以要三次才不會擋下自己這一頁的簽名框（#1536）。
+ */
+const MAX_MEASURE_ATTEMPTS = 3;
 
 // 存檔（PUT）：回 200 `{ data: { id, start_date_reverted_to } }`。start_date_reverted_to 是續約草稿在到期前存檔、請求帶的起日被改回上一份迄日的次日時，
 // 改回的那一天（YYYY-MM-DD）；沒被改回、請求沒帶起日、不是續約草稿時是 null（#1475）。
@@ -102,7 +105,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const body = await readJson(request);
   // 簽名框的頁碼要對照 PDF 的頁數（#1521）。產 PDF 是 CPU 密集的工作，不得在鎖住這一列的交易內做（ADR-0012 決議 10）：
   // 交易內發現要查頁碼而還沒量過時，丟出例外讓交易回滾（什麼都不寫）；在交易外量頁數，再開一次交易從頭做，
-  // 排版內容（合約、平台帶入的當事人、委託標的）和量的時候完全相同才用量到的頁數，等同用 updated_at 確認沒有人改過。
+  // 會影響頁數的內容（previewLayoutKey）和量的時候相同才用量到的頁數。簽名框、更新時間這類不影響頁數的改動不算。
+  // 比對值含完整的收款帳號（#1336），只留在這次請求的記憶體，不得寫進紀錄、回應或錯誤訊息。
   // 中間被別人改過就重量；量了 MAX_MEASURE_ATTEMPTS 次仍對不上回 409
   let measured: MeasuredPages | null = null;
   for (let attempt = 0; ; attempt++) {
@@ -110,7 +114,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     try {
       return await inOrgTxAs((tx) =>
         saveDraftInTx(tx, id, body, (layout) => {
-          if (known && known.key === layoutKey(layout)) return known.pageCount;
+          if (known && known.key === previewLayoutKey(layout.draft, layout.items)) return known.pageCount;
           throw new PageCountNeeded(layout);
         }),
       );
@@ -119,12 +123,10 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       if (attempt >= MAX_MEASURE_ATTEMPTS) return jsonError(409, '合約內容剛被改動，請重新整理後再存一次', 'contract_changed');
       // 產不出來時（欄位還不足以排版）不查頁碼，其他檢查照做：編輯器那時也讀不到預覽，不會有人在上面放框
       const { draft, items } = error.layout;
-      measured = { key: layoutKey(error.layout), pageCount: await contractPreviewPageCount(draft, items).catch(() => null) };
+      measured = { key: previewLayoutKey(draft, items), pageCount: await contractPreviewPageCount(draft, items).catch(() => null) };
     }
   }
 }
-
-const layoutKey = (layout: PreviewLayout) => JSON.stringify(layout);
 
 /** 交易內要查頁碼、但這份排版內容還沒量過。丟出來讓交易回滾（什麼都不寫），由 PUT 在交易外量。 */
 class PageCountNeeded extends Error {
@@ -316,7 +318,8 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     }
   }
   await payee?.commit();
-  const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
+  // 只寫已知的欄位：請求多帶的鍵不進資料庫，沒動過的框也一樣（#1536）
+  const signatureFields = Array.isArray(body.signature_fields) ? knownSignatureFieldKeys(body.signature_fields as SignatureField[]) : contract.signature_fields;
   if (!(await saveDraft(tx, id, { fields: payee?.stored ?? fields, signature_fields: signatureFields }))) return contractNotFound();
   if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
     if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
