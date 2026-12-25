@@ -10,7 +10,7 @@ import type { RequestContext } from '../request-context';
 
 const bound = new WeakMap<object, RequestContext>();
 
-/** 由開交易的人呼叫：org-route 的 inOrgTx、inOrgTxAs，以及 MIL-115 的 withCaseMemberTx。 */
+/** 由開交易的人呼叫：org-route 的 inOrgTx、inOrgTxAs，MIL-115 的 withCaseMemberTx，以及 #1592 的 withCaseHandlerTx。 */
 export function bindAccessContext(tx: Tx, rc: RequestContext): void {
   bound.set(tx, rc);
 }
@@ -18,7 +18,7 @@ export function bindAccessContext(tx: Tx, rc: RequestContext): void {
 export function accessContextOf(tx: Tx): RequestContext {
   const rc = bound.get(tx);
   if (!rc) {
-    throw new Error('這個交易沒有綁定請求脈絡：authorize() 只能在 inOrgTx、inOrgTxAs 或 withCaseMemberTx 開的交易內呼叫');
+    throw new Error('這個交易沒有綁定請求脈絡：authorize() 只能在 inOrgTx、inOrgTxAs、withCaseMemberTx 或 withCaseHandlerTx 開的交易內呼叫');
   }
   return rc;
 }

@@ -51,11 +51,11 @@ function variantOf(c: CaseAccessFacts): CaseVariant {
 function decideCaseAction(facts: AccessFacts, rule: CaseActionRule, action: ActionId): AccessDecision {
   const c = facts.caseFacts;
   if (c === null) return deny('no_case');
-  if (!c.isHostOrgMember && c.relations.length === 0) return deny('not_a_member');
+  if (!c.isHandlerOrgMember && c.relations.length === 0) return deny('not_a_member');
 
   const variant = variantOf(c);
   const paths: CasePath[] = [];
-  if (c.isHostOrgMember && rule.hostRoles[variant] !== undefined) paths.push('host_org');
+  if (c.isHandlerOrgMember && rule.hostRoles[variant] !== undefined) paths.push('host_org');
   const grantedRelations = rule.relations[variant] ?? [];
   if (c.relations.some((r) => grantedRelations.includes(r))) paths.push('case_relation');
   if (paths.length === 0) return deny('not_granted');

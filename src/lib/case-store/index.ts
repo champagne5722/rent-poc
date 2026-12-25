@@ -66,6 +66,7 @@ export {
   type DispatchResult,
 } from './types';
 export { withCaseMemberTx, type CaseMemberAccess, type CaseMemberTarget, type CaseMemberTx } from './member-tx';
+export { withCaseHandlerTx, type CaseHandlerAccess, type CaseHandlerTx } from './handler-tx';
 export { closeMandataryMembers, endMandate, type MandateEndResult } from './mandate-end';
 export { expireMandateCase } from './mandate-expiry';
 export { notifyMandatorToFillContact, type MandatorFillNoticeOutcome } from './mandator-fill-notice';

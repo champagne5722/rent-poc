@@ -128,13 +128,14 @@
 | 前提關係 | `org.case_links` | `case_id`、`org_id`、`prerequisite_case_id`、`kind`。唯一鍵 `(org_id, case_id, kind)` | 已實作 |
 | 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
 | 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
+| 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
 `org.cases` 的欄位：
 
 | 欄位 | 意思 | #855 之前的欄位 |
 | -- | -- | -- |
-| `org_id` | 主辦組織 | 相同 |
+| `org_id` | 主辦組織：資料放在哪個組織。誰能處理案件看 `org.case_custodies` | 相同 |
 | `case_kind` | 案件種類，五個值 | 相同，加 `letting_mandate` |
 | `business_type` | 經營方式：`self_managed` 自管、`managed` 代管。只有租賃案件有。識別字不改名（ADR-0111 決議 5） | 相同 |
 | `state`、`state_version` | 案件狀態、樂觀鎖 | 相同 |
@@ -143,6 +144,8 @@
 | `source_request_id`、`source_inquiry_id` | 來源的申請與詢問 | 前者相同，後者沒有 |
 | `property_id`、`rental_unit_id` | 第一個標的。原本要拿掉，保留的理由見下 | 相同 |
 | 拿掉 | | `linked_mandate_case_id`、`linked_master_lease_case_id`、`current_contract_id`、`valid_until`、`lease_start`、`lease_end` |
+
+`org.case_custodies` 的第一筆由 `org.cases` 的觸發器在建立案件時寫入。期間是 `[started_at, ended_at)`，不得重疊、不得有空檔，提交時檢查。只增不改，唯一能改的是把空的 `ended_at` 填上。應用程式沒有它的權限，只能呼叫 `org.handled_case_org(組織, 案件)`：組織今天是經手方時回案件所在的組織，不是時回空值。
 
 `org.cases.rental_unit_id` 與 `property_id` 保留成「第一個標的」。申請來源的守門與跨組織的鏡像都依賴它，拿掉要重寫 0085 的守門，這一次不做。呼叫端不必寫兩次：資料庫的觸發器由它寫進 `case_targets`，委託管理案件的標的跟著委託標的清單走。一件案件有多個標的時，讀 `case_targets`。
 
