@@ -24,6 +24,8 @@ import { initialFieldsFor, withParty } from '../contract-types';
 import { annexRowOf } from '../equipment';
 import { inquiryForDraft, markInquiryDrafted } from '../inquiries';
 import { applyLettingPlatformData, loadLettingPlatformData } from '../letting-mandate/platform';
+import { operatorRepairAnnexFromMaster, usesOperatorRepairAnnex } from '../master-lease-annex/operator-repair';
+import { usesConditionAnnex } from '../master-lease-clauses';
 import { mandateItemFromProperty } from '../mandate-schedule';
 import { replaceMandateItems } from '../mandate-schedule/repository';
 import { applyPlatformManagementData } from '../management-notice-fields';
@@ -164,6 +166,14 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     const masterLease = await findCoveringMasterLeaseCase(tx, property.rental_unit_id);
     if (masterLease?.leaseStart && masterLease.leaseEnd) {
       fields = { ...(fields as SubleaseContractFields), masterLeaseStart: masterLease.leaseStart, masterLeaseEnd: masterLease.leaseEnd };
+    }
+    // 範本 v5 起的附件三（#1319）：帶入包租合約附件三已填的設備、數量與點交狀態，業者能改。責任由轉租雙方另外約定，留空
+    if (usesOperatorRepairAnnex(fields)) {
+      const contractId = masterLease ? ((await getCase(tx, masterLease.id))?.currentContractId ?? null) : null;
+      const master = contractId ? await getContract(tx, contractId) : null;
+      // 包租範本 v3 以下沒有附件三，欄位裡殘留的內容也不帶
+      const filled = master?.contract_type === 'master_lease' && usesConditionAnnex(master.fields) ? master.fields.repairAnnex : undefined;
+      fields = { ...(fields as SubleaseContractFields), operatorRepairAnnex: operatorRepairAnnexFromMaster(filled) };
     }
   } else if (routing.caseKind === 'lease' && routing.businessType === 'managed') {
     // 代管的租賃案件：合約的出租人是委託人（屋主）。email 取自案件的 lessor 成員，它取自委託管理案件的 mandator（MIL-212 資料段二）

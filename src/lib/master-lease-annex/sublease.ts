@@ -30,6 +30,9 @@ const OVERRIDES: Readonly<Record<number, Partial<ConditionAnnexItem>>> = {
     content:
       '汽車停車位種類及編號：\n地上（下）第{carLevel}層[carType=flat]平面式停車位[carType=mechanical]機械式停車位[carType=other]其他{carTypeOther}。\n編號：第{carNo}號車位{carCount}個，[carDeed=yes]有[carDeed=no]無獨立權狀。\n[carPlan=yes]有[carPlan=no]無檢附分管協議及圖說。\n機車停車位：地上（下）第{scooterLevel}層，編號第{scooterNo}號車位{scooterCount}個或其位置示意圖。',
   },
+  4: {
+    remark: '非屬應設置火警自動警報設備之住宅所有權人應依消防法第六條第五項規定設置及維護住宅用火災警報器。',
+  },
   5: {
     content:
       '[leak=yes]有[leak=no]無滲漏水之情形，滲漏水處：{leakPlace}。\n若有滲漏水處之處理：\n[leakHandling=repair]由包租業修繕後交屋。\n[leakHandling=as_is]以現況交屋：\n[leakHandling=other]其他{leakHandlingOther}。',
@@ -48,6 +51,19 @@ const OVERRIDES: Readonly<Record<number, Partial<ConditionAnnexItem>>> = {
 };
 
 export const SUBLEASE_CONDITION_ANNEX_ITEMS: readonly ConditionAnnexItem[] = CONDITION_ANNEX_ITEMS.map((item) => ({ ...item, ...OVERRIDES[item.no] }));
+
+/** 範本 v4 印的 12 項，已凍結（ADR-0005）。第 4 項備註沿用包租附件一的「住宅場所管理權人」，其他和 v5 起的相同（#1319）。 */
+export const SUBLEASE_CONDITION_ANNEX_V4_ITEMS: readonly ConditionAnnexItem[] = SUBLEASE_CONDITION_ANNEX_ITEMS.map((item) =>
+  item.no === 4 ? { ...item, remark: CONDITION_ANNEX_ITEMS.find((master) => master.no === 4)!.remark } : item,
+);
+
+/** 這份轉租合約的附件一印哪一版的文字：v4 是已凍結的 `sublease_v4`，v5 起是 `sublease`。 */
+export function subleaseConditionAnnexTextOf(binding: TemplateBinding): 'sublease' | 'sublease_v4' {
+  return binding.templateVersion === SUBLEASE_CONDITION_ANNEX_SINCE_VERSION ? 'sublease_v4' : 'sublease';
+}
+
+/** 簽署欄印的順序，照公告：包租業、租賃住宅管理人員、承租人。PDF（pdf-sublease-condition-annex.ts）與平台放的簽名框（annex-signature-fields.ts）用同一份。 */
+export const SUBLEASE_CONDITION_ANNEX_PRINT_ORDER = ['party_a', 'practitioner', 'party_b'] as const;
 
 /**
  * 包租業的填寫要重新約定、不從包租契約帶入的鍵：誰修繕、誰維修。包租契約是出租人與包租業的約定，轉租契約是包租業與承租人的約定，
@@ -81,11 +97,9 @@ export const CONDITION_ANNEX_VARIANT_DIFFERENCES: readonly ConditionAnnexVariant
 ];
 
 /**
- * 和轉租公告原文不同的地方。where 寫「附件一第 N 項內容」「附件一第 N 項備註」的，sublease.test.ts 逐字核對。
- * 第 4 項備註與簽署欄的日期，和包租附件一的理由相同（definition.ts 的 CONDITION_ANNEX_DEVIATIONS），沿用同一句。
+ * 和轉租公告原文不同的地方（範本 v5 起）。where 寫「附件一第 N 項內容」「附件一第 N 項備註」的，sublease.test.ts 逐字核對。
  */
 export const SUBLEASE_CONDITION_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
-  ...CONDITION_ANNEX_DEVIATIONS.filter((d) => d.where === '附件一第 4 項備註'),
   {
     where: '附件一簽署欄（線上簽署）',
     official: '簽章日期：＿年＿月＿日',
@@ -98,4 +112,10 @@ export const SUBLEASE_CONDITION_ANNEX_DEVIATIONS: readonly OfficialDeviation[] =
     ours: '包租業：（姓名）／Email：（電子郵件）／簽章',
     reason: '簽署欄和契約書簽署欄用同一個版面（drawSignatureBlock），簽名框的落點由版面決定。三方與順序照公告。',
   },
+];
+
+/** 範本 v4 的差異：多第 4 項備註的用詞，和包租附件一同一條（definition.ts 的 CONDITION_ANNEX_DEVIATIONS）。v5 起改回公告原文（#1319）。 */
+export const SUBLEASE_CONDITION_ANNEX_V4_DEVIATIONS: readonly OfficialDeviation[] = [
+  ...CONDITION_ANNEX_DEVIATIONS.filter((d) => d.where === '附件一第 4 項備註'),
+  ...SUBLEASE_CONDITION_ANNEX_DEVIATIONS,
 ];

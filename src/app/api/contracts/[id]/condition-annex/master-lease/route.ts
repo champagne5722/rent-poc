@@ -9,7 +9,7 @@ import { readInOrgTx } from '@/lib/org-route';
 // 轉租合約的附件一從包租合約帶入（#1318）：轉租案件連到的包租案件，它目前那份包租合約已填的附件一。唯讀，不寫入。
 // 屋況的事實照帶；誰修繕、誰維修是各自契約的約定，不帶；填表日期留空；第 12 項照轉租合約自己的設備清單（subleaseConditionAnnexOf）。
 // 畫面確認後用 PUT /api/contracts/[id] 存 fields.conditionAnnex。
-// 轉租範本 v4 以外的合約回 404 no_condition_annex；包租合約沒有附件一時回 200 { data: { annex: null, masterContractId: null } }。
+// 轉租範本 v4 起才有；其他合約回 404 no_condition_annex；包租合約沒有附件一時回 200 { data: { annex: null, masterContractId: null } }。
 //
 // 回應：200 { data: { annex, masterContractId } }。
 

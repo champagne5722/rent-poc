@@ -56,7 +56,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `src/lib/master-lease-clauses.ts`、`src/lib/sublease-clauses.ts` | 住宅包租契約與住宅轉租契約條文（MIL-199）。條號與公告點次一一對應，每條帶公告點次。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/` |
 | `src/lib/lease-notice/` | 住宅租賃契約範本 v7 的條文（#1335）。二十三條的條次就是公告的點次；雙方約定事項沒有預設值，沒選的印空白勾選框。和公告的差異（`deviations.ts`）、和轉租契約共用的段落（`shared.ts`）、雙方約定事項的規則（`terms.ts`）。範本是 `clause-library.ts` 的 `LEASE_TEMPLATE_V7`（`DEFAULT_TEMPLATE` 仍是 v6）。新草稿目前仍綁 v6：草稿頁還沒有 v7 的欄位，開關是 `src/lib/template-registry.ts` 的 `NEW_DRAFT_VERSION_CAP`，新的簽約頁串接完成後打開。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/lease-notice-text.md` |
 | `src/lib/lease-notice/repair-annex.ts`、`src/lib/master-lease-annex/lease.ts`、`src/lib/pdf-lease-annexes.ts` | 住宅租賃契約範本 v7 的附件一「租賃標的現況確認書」與附件三「承租人負責修繕項目及範圍確認書」（#1338）。附件一第 12 項由設備表產生，v7 不再另印附屬設備清單；附件三列的項目由承租人修繕，沒列的由出租人修繕，沒有任何一列不算缺漏，修繕聯絡方式必選。兩份附件都是出租人、承租人兩方簽章。畫面的介面是 `GET /api/contracts/[id]/condition-annex` 與 `GET /api/contracts/[id]/tenant-repair-annex` |
-| `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約，附件一只有包租合約範本 v4 起 |
+| `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約範本 v3 以下。附件一是包租與轉租合約範本 v4 起，附件三是包租合約範本 v4 起、轉租合約範本 v5 起 |
 | `src/lib/mandate-schedule/` | 委託標的清單與委託範圍（MIL-74）：純函式、表 `contract_mandate_items`、repository，見該資料夾的 README |
 | （已移除）`src/components/contract-wizard/`、`src/lib/contract-list.ts` | 舊建約 wizard 的類型畫面登錄與清單欄名，在 #903 移除。新版的建立畫面是 #946 到 #948。草稿續編的欄位畫面是 #949，欄位清單在 `src/lib/contract-draft/spec.ts`，簽署區與確認送簽是 #950、#951 |
 
@@ -78,7 +78,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `lease` | 住宅租賃契約書 | 出租人 | 承租人 | `residential-lease` v7 已登錄（條文依公告逐點撰寫，#1335）；新草稿綁 v6，直到新的簽約頁串接完成 |
 | `management` | 租賃住宅委託管理契約書 | 委託人 | 受託人 | `management-agreement` v4（v3 起條文逐點對應公告，MIL-238） |
 | `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v4（現行版本；v4 起附件一與附件三在同一份文件，見下方） |
-| `sublease` | 住宅轉租契約書 | 包租業 | 承租人 | `sublease-agreement` v3 |
+| `sublease` | 住宅轉租契約書 | 包租業 | 承租人 | `sublease-agreement` v5 已登錄（v4 起附附件一，#1318；v5 起附附件三，第十一條第二項是公告原文，#1319）；新草稿綁 v3，直到新的簽約頁串接完成 |
 
 - 文件改印法定稱謂與法定文件名（MIL-204）：租賃 v3、委託管理 v2、包租與轉租 v2 起，PDF 標題用法定文件名，當事人、條文與簽署欄用法定稱謂，不印「甲方」「乙方」。舊版範本的合約維持原文，已建立與已完成的合約不因平台改版而改變。判定在 `src/lib/labels` 的 `STATUTORY_TITLES_SINCE_VERSION` 與 `src/lib/contract-clauses.ts` 的 `documentUsesStatutoryTitles(contractType, binding)`，沒綁版本的早期合約視為 v1。
 - 法定文件名依內政部範本更正（#586）：租賃、包租、轉租補「書」字，委託管理改字序為「租賃住宅委託管理契約書」。改名的範本版本是租賃 v6、委託管理 v4、包租與轉租 v3（`DOCUMENT_NAME_CURRENT_SINCE_VERSION`）。更早版本的 PDF 標題與範本名稱維持改名前的名稱（`PREVIOUS_DOCUMENT_NAMES`），由 `documentNameAtVersion` 與 `documentNameOfBound` 取用。畫面顯示合約類型時用現行名稱（`documentNameOf`）。
@@ -96,10 +96,14 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | 房屋委託租賃契約書 | `src/lib/letting-mandate/` | `blankLettingMandate`、`LETTING_MANDATE_FIELDS`（標籤、範本位置、欄位旁說明）、`lettingMandateIssues`、`lettingMandateSendIssues`（加審閱期）、`buildLettingMandateClauses`、`generateLettingMandatePdf` |
 | 附件二（轉租同意確認書） | `src/lib/sublease-consent/` | `subleaseConsentOfMasterLease`（包租契約帶入，依契約書的範本版本與簽署方式，#1315）、`subleaseConsentFromMasterLease`（只給範本 v4 以下的契約書用，印立約日）、`subleaseConsentIssues`、`renderSubleaseConsent`、`generateSubleaseConsentPdf` |
 | 附件三（出租人負擔修繕費用的確認書） | `src/lib/master-lease-annex/repair.ts` | `fields.repairAnnex`、`repairAnnexFromScopeNote`、`repairAnnexIssues`、`renderRepairAnnex`。範本 v4 的包租合約 PDF 自動附上，只有出租人簽章，簽署欄在 `pages.repairAnnexPage`，落點用 `statusAnnexStampBaseline` |
+| 轉租契約書的附件三（包租業負責修繕項目及範圍確認書，#1319） | `src/lib/master-lease-annex/operator-repair.ts`、`src/lib/pdf-operator-repair-annex.ts` | `fields.operatorRepairAnnex`、`operatorRepairAnnexIssueList`、`operatorRepairAnnexInputError`、`renderOperatorRepairAnnex`、`operatorRepairAnnexFromMaster`。範本 v5 的轉租合約 PDF 自動附上，只有包租業簽章，簽署欄在 `pages.repairAnnexPage`，落點用 `statusAnnexStampBaseline`。明細表的列和包租附件三共用 `repair-rows.ts`。畫面的介面是 `GET /api/contracts/[id]/operator-repair-annex`，存草稿走 `PUT /api/contracts/[id]` |
 | 附件一（租賃標的現況確認書） | `src/lib/master-lease-annex/` | `fields.conditionAnnex`、`conditionAnnexFromEquipment`、`conditionAnnexIssues`、`renderConditionAnnex`。範本 v4 的包租合約 PDF 自動附上，簽署欄在 `pages.statusAnnexPage`，落點用 `signatureBlockLayout` |
 
 做法：
 
+- 轉租契約書的附件三（#1319）：建立範本 v5 的轉租草稿時，帶入包租契約附件三已填的設備、數量與點交狀態，業者能改；責任歸屬、費用負擔、備註與聯絡方式不帶入。和公告原文不同的文字登記在 `OPERATOR_REPAIR_DEVIATIONS`，包租與轉租兩份公告的差異登記在 `REPAIR_ANNEX_VARIANT_DIFFERENCES`。附件二沿用包租契約簽好的同意書（ADR-0112）。
+- 轉租契約書的附件一第 4 項備註：範本 v4 印「住宅場所管理權人」，已凍結；v5 起印公告原文「住宅所有權人」（#1319）。
+- 已登錄的範本版本，內容與版面由 `src/lib/pdf-frozen-versions.test.ts` 鎖住（ADR-0005）。已開放給新草稿或已凍結的版本要改條文、附件或版面時，登錄新版本。住宅租賃 v7 與轉租 v5 還沒開放給新草稿，開放前得直接改。
 - 附件一、附件三與委託租賃契約封面的簽名框由平台放置（`src/lib/annex-signature-fields.ts`），落點取自 PDF 的版面。使用者只放契約本文的簽名框。
 - 簽約日（#1315，`src/lib/master-lease-annex/contract-date.ts`）：範本 v5 起依簽署方式。
   - 線上簽署：簽約日是租賃雙方完成電子簽署之日。第二十二條、契約書的簽署欄、附件一、附件二、附件三都寫「租賃雙方完成電子簽署之日」，不印業者填的日期。草稿不要求填立約日，也不列為缺項。

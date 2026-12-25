@@ -3,10 +3,12 @@
 // 條文依內政部公告（sublease-clauses.ts）。現況確認附件跟著轉租合約，內容存在 `statusAnnex`，
 // 必附與否看簽章分流規則表（簽署序列有席位要求附件頁就必附）。簽署序列看案件種類 sublease。
 // 範本 v4 起改附轉租公告的附件一「租賃標的現況確認書」，內容存在 `conditionAnnex`（#1318，master-lease-annex/sublease.ts）。
+// 範本 v5 起再附附件三「包租業負責修繕項目及範圍確認書」，內容存在 `operatorRepairAnnex`（#1319，master-lease-annex/operator-repair.ts）。
 
 import { documentNameOf, partyLabels } from '../labels';
 import { SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
 import { conditionAnnexIssues } from '../master-lease-annex';
+import { operatorRepairAnnexIssues, usesOperatorRepairAnnex } from '../master-lease-annex/operator-repair';
 import { usesSubleaseConditionAnnex } from '../master-lease-annex/sublease';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
@@ -52,6 +54,8 @@ function missingSubleaseFields(f: SubleaseContractFields): string[] {
   if (statusAnnexRequired(f.routing, 'sublease', f)) missing.push(...statusAnnexIssues(f.statusAnnex));
   // 範本 v4 起的附件一（#1318）：沒填完的項目列入缺漏。連到附件頁要等新的填寫畫面（contract-doc/send-plan.ts 目前只連包租的附件頁）
   if (usesSubleaseConditionAnnex(f)) missing.push(...conditionAnnexIssues(f.conditionAnnex, 'sublease'));
+  // 範本 v5 起的附件三（#1319）
+  if (usesOperatorRepairAnnex(f)) missing.push(...operatorRepairAnnexIssues(f.operatorRepairAnnex));
   return missing;
 }
 
@@ -75,7 +79,7 @@ export const subleaseDefinition: ContractTypeDefinition<SubleaseContractFields> 
   sendSupported: true,
   requiresProperty: true,
 
-  // 新草稿仍綁 v3（#1318：附件一的新填寫畫面完成前不綁 v4）。接上 v4 時，在這裡用 subleaseConditionAnnexOf 帶入附件一：
+  // 新草稿仍綁 v3（#1318、#1319：附件的新填寫畫面完成前不綁 v4、v5）。附件三由 contracts/create-draft.ts 的轉租分支從包租合約帶入。接上新版時，在這裡用 subleaseConditionAnnexOf 帶入附件一：
   // 第 12 項由設備清單帶入；包租合約有附件一時，由 contracts/create-draft.ts 的轉租分支帶入屋況
   initialFields: (input: InitialFieldsInput): SubleaseContractFields => leaseFamilyInitialFields('sublease', input),
 
