@@ -42,3 +42,9 @@ export interface RepairAnnex {
 
 /** 簽署方式：線上（電子簽署）或紙本。決定簽署欄的日期句。與合約的 `signing_method` 同值。 */
 export type AnnexSigningMethod = 'online' | 'paper';
+
+/**
+ * 附件一照哪一份公告：包租契約書範本（#862）、住宅轉租公告（#1318）或住宅租賃公告（#1338）。內容形狀相同，文字與選項不同；
+ * 住宅租賃多幾個鍵（第 3 項的 parking、第 7 項的 chlorideExceeded 與 chlorideHandling、第 9 項的 waterHandling）。
+ */
+export type ConditionAnnexVariant = 'master_lease' | 'sublease' | 'lease';

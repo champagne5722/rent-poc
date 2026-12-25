@@ -7,6 +7,7 @@
 
 import type { ContractType } from '../labels';
 import { usesManagementNotice } from '../management-notice';
+import { usesSubleaseConditionAnnex } from '../master-lease-annex/sublease';
 import { evaluateRouting } from '../signature-routing';
 import type { ContractStatus, TemplateBinding } from '../types';
 import {
@@ -108,6 +109,8 @@ export function statusAnnexInputError(value: unknown, noteMax: number = STATUS_A
 export function statusAnnexRequired(routing: unknown, contractType: ContractType, binding?: TemplateBinding): boolean {
   if (contractType === 'management') return binding !== undefined && usesManagementNotice(binding);
   if (contractType === 'master_lease') return false;
+  // 轉租合約範本 v4 起改附轉租公告的附件一（#1318，master-lease-annex/sublease.ts），不再附這份附件。要判斷時帶 binding；沒帶照舊
+  if (contractType === 'sublease' && binding !== undefined && usesSubleaseConditionAnnex(binding)) return false;
   const evaluation = evaluateRouting(routing, contractType);
   return evaluation.ok && evaluation.plan.seats.some((seat) => seat.requiredFieldPages.includes('status_annex'));
 }

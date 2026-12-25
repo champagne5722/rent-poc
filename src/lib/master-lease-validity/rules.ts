@@ -94,7 +94,7 @@ export interface SubleaseMasterLeaseFacts {
   sublease: SubleaseTermFacts;
   /**
    * 這件包租案件在主辦組織有有效的「轉租同意」出租權源（`org.leasing_authorities`，附件二完成時登錄，#855 丙段）。
-   * 包租案件結束時權源同時失效。
+   * 包租案件離開生效中時權源同時失效，取消退租時重新登錄（#1455）。
    */
   subleaseConsent: boolean;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE, bindTemplate } from '../clause-library';
 import { blockerAnchor } from '../contract-draft/spec';
+import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '../lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
 import { LEASE_NOTICE_TERM_LABELS } from '../lease-notice/terms';
 import { FILLED_LEASE_PAYMENT_TERMS } from '../lease-payment-terms/fixtures';
@@ -10,8 +11,8 @@ import { initialFieldsFor, missingFieldsForSendOf, missingFieldsOf } from './ind
 import { noticeLimitIssues } from './lease-family';
 import { initialLeaseFields } from './lease';
 
-// 住宅租賃契約 v7 的送簽前檢查（#1335）：公告要雙方選的項目沒選時擋下；押金超過二個月租金、租期少於三十日時擋下，
-// 和包租、轉租用同一組檢查。v6 以下的合約檢查不變（ADR-0005）。
+// 住宅租賃契約的送簽前檢查（#1335）：公告要雙方選的項目沒選時擋下，只有 v7 起檢查，v6 以下不檢查（ADR-0005）；
+// 押金超過二個月租金、租期少於三十日時擋下，和包租、轉租用同一組檢查，不分範本版本。
 
 const PROPERTY = { name: '信義小宅', address: '臺北市（示範）信義區測試路 1 號', type: '整層住家', size: 25, default_rent: 30000 } as never;
 
@@ -26,6 +27,9 @@ function lease(over: Partial<LeaseContractFields> = {}): Contract {
     endDate: '2028-01-31',
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
     paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
+    // 附件一與附件三也填好（#1338），這裡只看雙方約定事項與押金、租期
+    conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
+    tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX,
     // 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP），這裡明確指定 v7
     ...bindTemplate([], { template: LEASE_TEMPLATE_V7 }),
     ...over,
@@ -52,6 +56,19 @@ describe('住宅租賃契約 v7 的送簽前檢查', () => {
     for (const missing of both(lease({ leaseTerms: undefined }))) {
       expect(missing).toEqual([L.restoreOnReturn, L.earlyTermination, L.electronicNotice, L.notarization]);
     }
+  });
+
+  it('管理費由承租人負擔、第六條沒填金額：附件一第 11 項有月繳金額就不缺，沒有才缺（#1338 的接點）', () => {
+    const P = PAYMENT_TERM_LABELS;
+    const tenantPays = { ...FILLED_LEASE_PAYMENT_TERMS, managementFee: 'party_b' as const };
+    const annex = (extra: Record<string, string>, values: Record<string, string>) => ({
+      ...FILLED_LEASE_CONDITION_ANNEX,
+      choices: { ...FILLED_LEASE_CONDITION_ANNEX.choices, ...extra },
+      values: { ...FILLED_LEASE_CONDITION_ANNEX.values, ...values },
+    });
+    for (const missing of both(lease({ paymentTerms: tenantPays }))) expect(missing).toEqual([P.managementFeeMonthly]);
+    const carried = lease({ paymentTerms: tenantPays, conditionAnnex: annex({ committee: 'yes', managementFee: 'monthly', parking: 'no', arrears: 'no' }, { managementFeeMonthly: '1500' }) });
+    for (const missing of both(carried)) expect(missing).toEqual([]);
   });
 
   it('租金支付、費用與稅費沒選時（#1336），排在租期與押金之後、雙方約定事項之前，照公告的點次', () => {

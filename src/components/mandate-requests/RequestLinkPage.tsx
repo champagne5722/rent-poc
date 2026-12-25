@@ -5,7 +5,7 @@ import { Alert, Button, Descriptions, Flex, Form, Input, Skeleton, Tag, Typograp
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import LogoutButton from '@/components/LogoutButton';
-import { PRODUCT_NAME } from '@/components/AuthPanel';
+import { PRODUCT_NAME } from '@/components/auth/product-name';
 import StatusTag from '@/components/StatusTag';
 import { LINK_INVALID_MESSAGE, NOT_OWNER_ORG_MESSAGE } from '@/lib/mandate-requests/messages';
 import type { LinkPageLoad } from '@/lib/mandate-requests/page-load';

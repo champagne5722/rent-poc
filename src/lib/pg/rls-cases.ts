@@ -12,6 +12,7 @@ import type {
 import { auditRls } from './rls-cases/audit';
 import { caseDocumentsRls } from './rls-cases/case-documents';
 import { caseHistoryRls } from './rls-cases/case-history';
+import { caseRenewalsRls } from './rls-cases/case-renewals';
 import { caseSettlementRls } from './rls-cases/case-settlement';
 import { casesRls } from './rls-cases/cases';
 import { coOwnerConsentRls } from './rls-cases/co-owner-consent';
@@ -36,6 +37,7 @@ import { paymentAccountsRls } from './rls-cases/payment-accounts';
 import { platformThemeRls } from './rls-cases/platform-theme';
 import { practiceEntitiesRls } from './rls-cases/practice-entities';
 import { practitionersRls } from './rls-cases/practitioners';
+import { premisesMarksRls } from './rls-cases/premises-marks';
 import { propertiesRls } from './rls-cases/properties';
 import { listingsRls } from './rls-cases/listings';
 import { proxyRequestsRls } from './rls-cases/proxy-requests';
@@ -95,6 +97,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   auditRls,
   caseDocumentsRls,
   caseHistoryRls,
+  caseRenewalsRls,
   caseSettlementRls,
   casesRls,
   coOwnerConsentRls,
@@ -119,6 +122,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   platformThemeRls,
   practiceEntitiesRls,
   practitionersRls,
+  premisesMarksRls,
   propertiesRls,
   listingsRls,
   proxyRequestsRls,

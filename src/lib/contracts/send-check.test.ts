@@ -10,7 +10,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
 import { routingFactsOf } from '../signature-routing';
 import type { Contract, ContractFields, SignatureField } from '../types';
-import { checkContractSend, evaluateContractSend, loadSendFacts, sendCheckReasons, type SendCheckReason, type SendEvaluation, type SendFacts } from './send-check';
+import { checkContractSend, evaluateContractSend, loadSendFacts, sendCheckReasons, SUBLEASE_TERM_OVERLAP_MESSAGE, type SendCheckReason, type SendEvaluation, type SendFacts } from './send-check';
 
 // 送簽前檢查的同一份判斷（#1116）。合約層的每一種擋下條件至少一個案例；送簽前檢查（send-preconditions）的各原因碼
 // 另有自己的測試，這裡只驗它們併入清單。送簽 API 與檢查 API 的一致在 route 測試（contracts.send-check.route.test.ts 等）。
@@ -86,6 +86,19 @@ describe('evaluateContractSend', () => {
     expect(codes(e)).toEqual(['term_overlap']);
     expect(sendCheckReasons(e)[0].message).toContain('包租');
     expect(firstResponse(e)).toMatchObject({ status: 409, extra: { code: 'term_overlap' } });
+  });
+
+  it('整戶與分租單位的轉租期間重疊：代碼與訊息不變，extra 的 blocked_by 說是哪一邊佔著期間（#1260）', async () => {
+    const facts = await factsOf();
+    const whole = await evaluateContractSend({ ...facts, termAvailable: false, termConflict: 'whole_unit_sublet' }, 'online', NOW);
+    expect(codes(whole)).toEqual(['term_overlap']);
+    expect(firstResponse(whole)).toEqual({ kind: 'refused', status: 409, message: SUBLEASE_TERM_OVERLAP_MESSAGE.whole_unit_sublet, extra: { code: 'term_overlap', blocked_by: 'whole_unit' } });
+    const sublet = await evaluateContractSend({ ...facts, termAvailable: false, termConflict: 'sublet_unit_sublet' }, 'online', NOW);
+    expect(firstResponse(sublet)).toEqual({ kind: 'refused', status: 409, message: SUBLEASE_TERM_OVERLAP_MESSAGE.sublet_unit_sublet, extra: { code: 'term_overlap', blocked_by: 'sublet_unit' } });
+    // 其他種類的重疊不帶 blocked_by
+    const sameKind = await evaluateContractSend({ ...facts, termAvailable: false, termConflict: 'same_kind' }, 'online', NOW);
+    expect(firstResponse(sameKind)).toMatchObject({ extra: { code: 'term_overlap' } });
+    expect((firstResponse(sameKind) as { extra: object }).extra).not.toHaveProperty('blocked_by');
   });
 
   it('審閱期沒交付：review_not_delivered；紙本不擋', async () => {

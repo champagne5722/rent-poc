@@ -18,7 +18,9 @@ export const DEFAULT_TEMPLATE: ContractTemplate = {
   // v5（MIL-242）：第一條補「契約審閱期」（公告應記載事項第 1 點），印交付契約全文的日期。形狀與轉租合約的第一條相同。
   //   v4 以下的合約條文不變。條文改動，法務審閱的旗標重設為未審閱（待法務確認）。
   // v6（#586）：文件名改為內政部範本的名稱「住宅租賃契約書」，PDF 標題跟著改，條文不變。v5 以下維持舊名。
-  // v7 另見下方的 LEASE_TEMPLATE_V7（#1335）。新草稿綁哪一版由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定。
+  // v7 另見下方的 LEASE_TEMPLATE_V7（#1335）。新草稿綁哪一版由 template-registry 的 NEW_DRAFT_VERSION_CAP 決定；
+  // 沒帶範本的 bindTemplate、upgradeNotice 與 upgradedTemplateBinding 用這個常數。上限打開時必須一起改它，
+  // template-registry.test.ts 的一致性測試（DEFAULT_TEMPLATE 必須等於 currentTemplate('lease')）會擋下漏改。
   version: 6,
   provider: '平台提供',
   note: '條款全文由平台維護並經法務審閱，出租人只編輯欄位。',
@@ -77,6 +79,7 @@ export const SUBLEASE_TEMPLATE: ContractTemplate = {
   name: CONTRACT_DOCUMENT_NAMES.sublease,
   // v2（MIL-204）：PDF 標題改用法定文件名「住宅轉租契約」，現況確認附件的稱謂改為法定稱謂，條文不變。
   // v3（#586）：法定文件名補「書」字，改為「住宅轉租契約書」，PDF 標題跟著改，條文不變。v2 以下維持舊名。
+  // v4（#1318）見 SUBLEASE_TEMPLATE_V4。v3 仍是新草稿綁定的版本，直到附件一的新填寫畫面完成。
   version: 3,
   provider: '平台提供',
   note: '條款依內政部住宅轉租定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
@@ -124,12 +127,17 @@ export const DEFAULT_TEMPLATE_V5: ContractTemplate = { ...DEFAULT_TEMPLATE, name
 /**
  * 住宅租賃契約書範本 v7（#1335）：條文依內政部「住宅租賃定型化契約應記載及不得記載事項」（114 年 4 月 18 日修正）逐點撰寫，
  * 二十三條的條次就是公告的點次（lease-notice/clauses.ts）。公告要雙方選的室內裝修返還、任意終止、電子通知與公證沒有預設值，
- * 沒選的印空白勾選框並在送簽前擋下；押金超過二個月租金、租期少於三十日也擋下送簽。選用條款不提供 RETIRED_FROM_V7。
- * 線上與紙本只有效力條的作成方式不同。v6 以下的合約條文、版面、選用條款與檢查不變。
+ * 沒選的印空白勾選框並在送簽前擋下。選用條款不提供 RETIRED_FROM_V7，已有的快照也不印。
+ * 線上與紙本只有效力條的作成方式不同。v6 以下的合約條文、版面與選用條款不變。
+ * 送簽前檢查：雙方選擇的項目與附件一、附件三（#1338）只有 v7 才檢查；押金不得超過二個月租金、租期不得少於三十日不分範本版本（contract-types/lease.ts）。
  * 已登錄，明確綁定它的合約照 v7；新草稿要等新的簽約頁串接完成才綁它（template-registry 的 NEW_DRAFT_VERSION_CAP）。
- * DEFAULT_TEMPLATE 仍是 v6：沒帶範本的 bindTemplate、upgradeNotice 與 upgradedTemplateBinding 照舊用 v6。
+ * DEFAULT_TEMPLATE 仍是 v6：沒帶範本的 bindTemplate、upgradeNotice 與 upgradedTemplateBinding 照舊用 v6，打開上限時必須一起改。
  */
-export const LEASE_TEMPLATE_V7: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 7 };
+export const LEASE_TEMPLATE_V7: ContractTemplate = {
+  ...DEFAULT_TEMPLATE,
+  version: 7,
+  note: '條款依內政部住宅租賃定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
+};
 export const MANAGEMENT_TEMPLATE_V1: ContractTemplate = {
   ...MANAGEMENT_TEMPLATE,
   name: '委託管理契約',
@@ -152,6 +160,13 @@ export const MASTER_LEASE_TEMPLATE_V4: ContractTemplate = { ...MASTER_LEASE_TEMP
 export const SUBLEASE_CONSENT_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_CONSENT_TEMPLATE, version: 1 };
 export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 1 };
 export const SUBLEASE_TEMPLATE_V2: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 2 };
+/**
+ * 住宅轉租契約書範本 v4（#1318）：附件一改成轉租公告的「租賃標的現況確認書」12 項，包租業、租賃住宅管理人員、承租人三方簽章
+ * （master-lease-annex/sublease.ts），內容存在 `conditionAnnex`。條文不變。v3 以下的合約維持平台自訂的現況確認附件，內容與版面不變（ADR-0005）。
+ * 已登錄在 template-registry 的 TEMPLATES.sublease，明確綁定它的合約照 v4 的附件一、檢查與 PDF。
+ * 附件一的新填寫畫面完成前，新草稿不綁 v4（template-registry 的 NEW_DRAFT_VERSION_CAP 上限 3）。
+ */
+export const SUBLEASE_TEMPLATE_V4: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 4 };
 
 /** 選用條款庫：逐約勾選後併入合約產出的條款區。 */
 export const OPTIONAL_CLAUSES: readonly OptionalClause[] = [
@@ -313,12 +328,16 @@ export function upgradeNotice(binding: TemplateBinding, options: LibraryOptions 
  * 升版＝重新快照：綁上最新範本版本，已勾條款重取平台最新條文。
  * 回傳新物件，原快照不被就地改寫；平台已下架的條款原樣保留。
  * 例外：升到住宅租賃契約範本 v7 時，和公告衝突的 RETIRED_FROM_V7 不帶過去（#1335）。
+ * 不把版本往下降：綁定的版本比目標範本新時，維持原綁定不動。
  */
 export function upgradedTemplateBinding(
   binding: TemplateBinding,
   options: LibraryOptions = {}
 ): Required<TemplateBinding> {
   const template = options.template ?? DEFAULT_TEMPLATE;
+  if ((binding.templateVersion ?? 0) > template.version) {
+    return { templateId: binding.templateId ?? template.id, templateVersion: binding.templateVersion!, clauses: [...clauseSnapshots(binding)] };
+  }
   const library = options.library ?? OPTIONAL_CLAUSES;
   const dropped = defaultLibraryOf(template) === OPTIONAL_CLAUSES_V7 ? RETIRED_FROM_V7 : [];
   return {

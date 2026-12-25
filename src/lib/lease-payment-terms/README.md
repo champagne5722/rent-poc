@@ -10,6 +10,7 @@
 |---|---|
 | `terms.ts` | 標籤（也是缺漏的 `field`）、選項、`paymentTermIssues`（送簽前的缺漏）、`paymentTermsInputError`（存草稿的形狀檢查）、帳號的格式與遮罩、三份公告的差異 `PaymentTermsProfile`、只做月繳的假設 `RENT_MONTHS_PER_PERIOD` |
 | `fixtures.ts` | 測試用：全部選好的值與假帳號 |
+| `annex-fees.ts` | 附件一第 11 項的月繳管理費金額帶到第六條（#1338 的接點）：`annexFeeAmounts` 取得能帶的金額，`paymentTermsWithAnnexFees` 在管理費由承租人負擔、第六條沒填金額時補上。條文與送簽前檢查都先經過它，業者在第六條填的金額優先。畫面預填第六條的欄位時用 `annexFeeAmounts` |
 
 資料形狀是 `src/lib/types.ts` 的 `LeasePaymentTerms`，存在合約欄位的 `paymentTerms`。負擔人用合約位置（`party_a`、`party_b`），三種合約都能用。
 

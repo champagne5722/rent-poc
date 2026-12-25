@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon } from 'lucide-react';
+import type { AppSidebarData } from '@/components/reui/blocks/sidebar-07/app-sidebar';
 import { EMPTY_SIDEBAR, PageShell, sidebarFromPreview } from '@/components/reui/blocks/sidebar-07/page-shell';
 import type { AccountActions } from '@/components/reui/blocks/sidebar-07/nav-user';
 import { StatusTag } from '@/components/reui/blocks/tasks/status-tag';
@@ -34,6 +35,8 @@ import { visibleSections } from './detail-sections';
 // 內容一律以資料傳入：分區是幾種固定的區塊（項目列、表格、成對的欄位、要再次確認的動作、一句話），換一頁詳情只換資料。
 // 元件全部是官方工具裝的（official/ui），這裡只排版，不寫顏色與尺寸的值。
 // 不能復原的動作一律先開官方的確認對話框。原型不寫入資料：確認後只在頁首下方顯示結果（result）。
+// 換成官方外觀的正式頁（#1394，docs/agents/ui.md 的「正式頁登記使用官方外框」）傳 sidebar（真實的選單與登入身分），
+// 並用 actionNode、項目的 extra、頁籤的 after 與 content 放真實的動作元件與頁籤內容；版面與原型相同。
 
 type Status = React.ComponentProps<typeof StatusTag>['status'];
 
@@ -65,6 +68,8 @@ export interface DetailItem {
   href?: string;
   /** 這一列輪到使用者處理的事：右端多一顆按鈕，按下先開確認對話框（和頁首的主要動作同一個元件）。 */
   action?: DetailConfirm;
+  /** 正式頁：這一列底下的真實動作元件（例如重送、撤回）。 */
+  extra?: ReactNode;
 }
 
 export type DetailBlock =
@@ -88,6 +93,10 @@ export interface DetailTab {
   /** 有分區時畫分區；沒有時寫 pending（還沒做的頁籤）。 */
   sections?: readonly DetailSection[];
   pending?: string;
+  /** 正式頁：分區之後的真實元件（例如案件成員、放棄案件）。 */
+  after?: ReactNode;
+  /** 正式頁：整個頁籤的內容是現成的元件（例如帳務）。有這一項時不畫 sections。 */
+  content?: ReactNode;
 }
 
 export type DetailState =
@@ -104,18 +113,23 @@ export interface DashboardDetailTemplateProps {
   facts?: readonly { label: string; value: string }[];
   /** 主要動作：頁首右端，至多一個。 */
   action?: DetailConfirm;
+  /** 正式頁的主要動作改成自己的元件（例如送簽按鈕）。有這一項時不畫 action。 */
+  actionNode?: ReactNode;
   /** 下一步：要做什麼；有負責人時寫「負責人：」，沒有時不顯示那一行。 */
   lead?: { headline: string; owner?: string | null; detail?: string | null; link?: { label: string; href: string; /** 連到這一頁的某個頁籤時，按下就切到那個頁籤。 */ tab?: string } };
   /**
    * 頁籤至少兩個時才畫頁籤列；只有一個時直接畫 sections。
-   * param 是網址上記頁籤的參數：切換頁籤時寫回網址，重新整理後停在同一個頁籤（和正式頁 CaseDetailTabs 相同）。
+   * param 是網址上記頁籤的參數：切換頁籤時寫回網址，重新整理後停在同一個頁籤。
    */
   tabs?: { label: string; current: string; items: readonly DetailTab[]; param?: string };
   sections?: readonly DetailSection[];
   state?: DetailState;
   /** 沒有權限時的原因。有這一項時不顯示任何資料。 */
   notice?: string;
-  shell: ShellPreviewData;
+  /** 展示站與原型的側欄（示範內容）。有 sidebar 時不用。 */
+  shell?: ShellPreviewData;
+  /** 正式頁的側欄：真實的選單與登入身分。 */
+  sidebar?: AppSidebarData;
   account?: AccountActions;
   parent: { label: string; href: string };
   banner?: ReactNode;
@@ -124,7 +138,7 @@ export interface DashboardDetailTemplateProps {
 export const EMPTY_FACT = '—';
 
 /**
- * 把頁籤寫進網址，不重新載入伺服器資料（照 components/case-detail/CaseDetailTabs.tsx 的 writeTabToUrl）。
+ * 把頁籤寫進網址，不重新載入伺服器資料。
  * 第一個參數必須是 null：history.state 帶 Next.js 的內部鍵時，Next.js 會把這個呼叫當成自己發出的，之後用舊網址洗掉參數。
  */
 function writeTabToUrl(param: string, key: string): void {
@@ -205,6 +219,7 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
                     {item.suffix && <span className="font-normal text-muted-foreground">{item.suffix}</span>}
                   </ItemTitle>
                   {item.note && <ItemDescription className="break-words">{item.note}</ItemDescription>}
+                  {item.extra}
                 </ItemContent>
                 <ItemActions>
                   <span className="text-muted-foreground">{item.meta}</span>
@@ -282,7 +297,7 @@ function Block({ block, onDone }: { block: DetailBlock; onDone: (result: string)
 
 // 分區容器的字級是 text-sm，和分頁內容（TabsContent 的 text-sm）相同：只有一個頁籤時不畫頁籤列，內文仍是同一個字級（#1379）。
 // data-slot 給設計系統驗收量內文用（scripts/ci/demo-acceptance-design-system.mjs 的 measureInBrowser）。
-function Sections({ sections, onDone }: { sections: readonly DetailSection[]; onDone: (result: string) => void }) {
+function Sections({ sections, after, onDone }: { sections: readonly DetailSection[]; after?: ReactNode; onDone: (result: string) => void }) {
   return (
     <div data-slot="detail-body" className="flex flex-col gap-8 text-sm">
       {visibleSections(sections).map((section) => (
@@ -296,6 +311,7 @@ function Sections({ sections, onDone }: { sections: readonly DetailSection[]; on
           <Block block={section.block} onDone={onDone} />
         </section>
       ))}
+      {after}
     </div>
   );
 }
@@ -329,13 +345,20 @@ function Loading() {
   );
 }
 
-export default function DashboardDetailTemplate({ title, status, context, facts = [], action, lead, tabs, sections = [], state, notice, shell, account, parent, banner }: DashboardDetailTemplateProps) {
+export default function DashboardDetailTemplate({ title, status, context, facts = [], action, actionNode, lead, tabs, sections = [], state, notice, shell, sidebar, account, parent, banner }: DashboardDetailTemplateProps) {
   const [result, setResult] = useState<string | null>(null);
   // 換頁（換案件或換狀況）時，PrototypeTemplate 用 key 重新掛載，結果與頁籤從頭開始
   const [tab, setTab] = useState(tabs?.current);
+  // 網址在頁內換掉（上一頁、下一步的連結）時，跟著傳進來的頁籤走。變了就在這次渲染內改，不用 effect
+  const [seenCurrent, setSeenCurrent] = useState(tabs?.current);
+  if (seenCurrent !== tabs?.current) {
+    setSeenCurrent(tabs?.current);
+    setTab(tabs?.current);
+  }
+  const side = sidebar ?? (shell ? sidebarFromPreview(shell, account) : EMPTY_SIDEBAR);
   if (notice) {
     return (
-      <PageShell sidebar={EMPTY_SIDEBAR} parent={parent} title={title} template="detail">
+      <PageShell sidebar={sidebar ?? EMPTY_SIDEBAR} parent={parent} title={title} template="detail">
         <Empty>
           <EmptyHeader>
             <EmptyDescription>{notice}</EmptyDescription>
@@ -392,9 +415,9 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
               </div>
               {context && <p className="break-words text-muted-foreground">{context}</p>}
             </div>
-            {action && (
+            {(actionNode ?? action) && (
               <div data-slot="page-actions" className="shrink-0">
-                <ConfirmButton action={action} onDone={setResult} />
+                {actionNode ?? (action && <ConfirmButton action={action} onDone={setResult} />)}
               </div>
             )}
           </div>
@@ -452,19 +475,19 @@ export default function DashboardDetailTemplate({ title, status, context, facts 
             </TabsList>
             {shownTabs.items.map((tab) => (
               <TabsContent key={tab.key} value={tab.key} className="pt-4">
-                {tab.sections ? <Sections sections={tab.sections} onDone={setResult} /> : <Pending text={tab.pending ?? ''} />}
+                {tab.content ?? (tab.sections ? <Sections sections={tab.sections} after={tab.after} onDone={setResult} /> : <Pending text={tab.pending ?? ''} />)}
               </TabsContent>
             ))}
           </Tabs>
         ) : (
-          <Sections sections={tabs?.items[0]?.sections ?? sections} onDone={setResult} />
+          (tabs?.items[0]?.content ?? <Sections sections={tabs?.items[0]?.sections ?? sections} after={tabs?.items[0]?.after} onDone={setResult} />)
         )}
       </>
     );
   })();
 
   return (
-    <PageShell sidebar={sidebarFromPreview(shell, account)} parent={parent} title={title} template="detail">
+    <PageShell sidebar={side} parent={parent} title={title} template="detail">
       <div className="@container/main flex w-full max-w-5xl flex-1 flex-col gap-6">
         {banner}
         {body}

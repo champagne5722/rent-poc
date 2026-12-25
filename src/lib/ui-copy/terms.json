@@ -2105,14 +2105,14 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/components/AuthPanel.tsx",
-        "symbol": "PRODUCT_NAME"
+        "file": "src/lib/brand-name.ts",
+        "symbol": "BRAND_NAME"
       },
       "keepsAvoided": {
         "words": [
           "租房雲端管理平台"
         ],
-        "reason": "公開連結頁共用外殼（PublicFrame）的品牌字，和登入頁用同一個常數 PRODUCT_NAME。全站改名是另一張票的範圍，這裡只放行共用外殼現在的字。"
+        "reason": "公開連結頁共用外殼（PublicFrame）的品牌字，和登入頁用同一個常數（PRODUCT_NAME，值取自 BRAND_NAME）。全站改名是另一張票的範圍，這裡只放行共用外殼現在的字。"
       }
     },
     {
@@ -2361,7 +2361,7 @@
       "kind": "detail",
       "source": {
         "type": "code",
-        "file": "src/lib/design-system/prototype-case-detail.ts",
+        "file": "src/lib/case-detail/detail-blocks.ts",
         "symbol": "prerequisiteItem"
       }
     },

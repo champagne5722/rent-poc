@@ -1,6 +1,8 @@
 # 組合元件用法
 
-本文說明後台列表頁與詳情頁的組合元件（MIL-174、MIL-175，ADR-0090）。新的列表頁與詳情頁必須用這些元件，不另寫頁首、篩選列、空狀態、骨架畫面與「下一步」區塊。
+適用範圍：只適用還沒刪的舊後台頁。`src/components/page/` 是舊的，和舊後台頁一起刪除，不得用它做新頁（ADR-0121，見 `docs/agents/ui.md` 的「現行與舊的」）。
+
+本文說明後台列表頁與詳情頁的組合元件（MIL-174、MIL-175，ADR-0090）。修舊頁的錯時沿用這些元件，不另寫頁首、篩選列、空狀態、骨架畫面與「下一步」區塊。
 
 本文只說明元件的 props 與檔案怎麼放。頁面該由哪些區塊組成、標題怎麼命名、動作放哪，規則在 `.claude/skills/backoffice-ui`，與本文不一致時以 skill 為準。
 
@@ -308,7 +310,7 @@ lint 規則 `rent/no-inline-style` 擋下所有 JSX 的 `style` 屬性（規則�
 範圍內的 inline style 已清到 0（MIL-185），規則是錯誤等級：
 
 - 任何 `style` 屬性都讓 `npm run lint` 失敗，沒有基準額度。
-- 承租人端（`src/app/tenant/**`、`src/components/Tenant*.tsx`）與 demo 頁（`src/app/demo/**`、`src/components/DemoOtpList.tsx`）不在重構範圍，例外清單在 `eslint.config.mjs` 的 `inlineStyleExempt`。
+- 承租人端（`src/app/tenant/**`、`src/components/Tenant*.tsx`）不在重構範圍，例外清單在 `eslint.config.mjs` 的 `inlineStyleExempt`。
 - 新增頁面不得加入例外清單。
 
 ## 設定類頁面（MIL-181）

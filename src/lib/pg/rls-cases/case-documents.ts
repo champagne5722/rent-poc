@@ -81,8 +81,10 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
 const PURPOSE = '每一件有標的的案件，在每一個租賃單位上的種類、狀態與期間，含所有組織。只有觸發器寫入';
 const BROKERED_PURPOSE = '居間關係的鏡像：哪一件租賃案件在哪一件委託租賃案件之下。只有觸發器寫入';
 const ASSIGNMENT_PURPOSE = '經紀業者替仲介成交的租約指派的自家經紀人。只有 org.assign_broker 寫入';
+const CONSENT_SCOPE_PURPOSE = '每件包租案件最後簽完的附件二，明細表是不是每一列都是「全部」（#1260）。只有觸發器與 0430 的補資料寫入';
 const registryTables: Record<string, RegistryTableCase> = {
   'registry.case_terms': { purpose: PURPOSE },
+  'registry.master_lease_consent_scopes': { purpose: CONSENT_SCOPE_PURPOSE },
   'registry.brokered_cases': { purpose: BROKERED_PURPOSE },
   'registry.brokering_assignments': { purpose: ASSIGNMENT_PURPOSE },
 };
@@ -92,7 +94,10 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.brokering_assignments': { reason: `${ASSIGNMENT_PURPOSE}。app_rw 沒有任何權限：主辦組織要是能寫，就能把別家的人填進來，再讀那個人的登錄資料` },
   'registry.case_terms': {
-    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts 與 case_term_available，函式不回別的組織是誰`,
+    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts、case_term_available、case_term_conflict 與 caller_master_leases_covering（#1260），函式不回別的組織是誰`,
+  },
+  'registry.master_lease_consent_scopes': {
+    reason: `${CONSENT_SCOPE_PURPOSE}。app_rw 沒有任何權限，只由 registry.master_lease_covers_unit（不開放給 app_rw）讀，經 case_prerequisites、unit_case_facts 與 caller_master_leases_covering 只回判斷的結果`,
   },
 };
 
@@ -129,6 +134,16 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
       reason: '每個文件項目只回項目鍵、完成方式、合約或文件的狀態與審閱期交付日。不回合約與文件的 ID、合約欄位（當事人、月租金）、檔案與簽署人',
     },
   },
+  'registry.caller_master_leases_covering': {
+    probe: (tx, target) => tx.query('SELECT * FROM registry.caller_master_leases_covering($1)', [target.unitId]).then((r) => r.rows),
+    reason: '只回呼叫者組織自己主辦的包租案件，別的組織的單位、不存在的單位都是零列（#1260）',
+    disclosure: { kind: 'none', reason: '只回呼叫者組織自己的包租案件編號。不回別的組織、附件二的內容與任何個資' },
+  },
+  'registry.case_term_conflict': {
+    probe: (tx) => tx.query('SELECT registry.case_term_conflict($1, CURRENT_DATE, NULL) AS c', [newUlid()]).then((r) => r.rows),
+    reason: `只看呼叫者組織自己的案件，其他案件一律回空值（#1260）。${NO_OBJECT_ID}`,
+    disclosure: { kind: 'none', reason: '只回衝突的種類（同一種、租約與包租、整戶或分租單位的轉租）。不說是哪一家或哪一件案件佔著' },
+  },
   'registry.case_term_available': {
     probe: (tx) => tx.query('SELECT registry.case_term_available($1, CURRENT_DATE, NULL) AS ok', [newUlid()]).then((r) => r.rows),
     reason: `只看呼叫者組織自己的案件，其他案件一律回 true。${NO_OBJECT_ID}`,
@@ -147,7 +162,11 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.unit_case_facts': {
     probe: (tx, target) => tx.query('SELECT * FROM registry.unit_case_facts($1)', [target.unitId]).then((r) => r.rows),
     reason: '呼叫者組織沒有持有這個單位時回零列，和單位不存在相同',
-    disclosure: { kind: 'none', reason: '別的組織的案件只回種類、狀態與迄日，案件編號是空值。不回組織、當事人與任何個資' },
+    disclosure: {
+      kind: 'none',
+      reason:
+        '別的組織的案件只回種類、狀態與迄日，案件編號是空值。via 欄（#1260）只回這一列和單位的關係（空值、master_lease_cover、whole_unit、sublet_unit），後兩種只回呼叫者組織自己的轉租案件。不回組織、當事人與任何個資',
+    },
   },
 };
 

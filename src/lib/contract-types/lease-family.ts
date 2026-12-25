@@ -5,9 +5,9 @@
 
 import { bindTemplate } from '../clause-library';
 import { depositWithinLimit, leaseTermDays, MIN_LEASE_TERM_DAYS } from '../lease-family-terms';
-import type { ContractType } from '../labels';
+import { TERMS, type ContractType } from '../labels';
 import { currentTemplate } from '../template-registry';
-import type { ContractPartyRole, LeaseTermsFields } from '../types';
+import type { ContractPartyRole, LeaseFamilyTerms, LeaseTermsFields } from '../types';
 import { routingSnapshotFor } from './case-kind';
 import type { ContractListSummary, InitialFieldsInput, PartyIdentity } from './types';
 
@@ -22,7 +22,7 @@ export function termTooShort(startDate: string, endDate: string): boolean {
 }
 
 /**
- * 公告限制的檢查：租期不得少於三十日、押金最高不得超過二個月租金。住宅租賃（範本 v7 起，#1335）、包租與轉租用同一組。
+ * 公告限制的檢查：租期不得少於三十日、押金最高不得超過二個月租金。住宅租賃（不分範本版本，#1335）、包租與轉租用同一組。
  * 租期沒填完或順序顛倒時不判租期（由必填檢核處理）；租金或押金沒填時不判押金。
  */
 export function noticeLimitIssues(f: Pick<LeaseTermsFields, 'startDate' | 'endDate' | 'rent' | 'deposit'>): string[] {
@@ -51,6 +51,18 @@ export function leaseFamilyMissingFields(
   else if (f.startDate && f.endDate < f.startDate) missing.push('租期迄日（不得早於起日）');
   missing.push(...noticeLimitIssues(f));
   return missing;
+}
+
+/** 送簽前的缺漏標籤：包租業的代表人姓名（#1287）。 */
+export const OPERATOR_REPRESENTATIVE_LABEL = `${TERMS.masterLessor}代表人姓名`;
+
+/**
+ * 包租業（轉租的甲方、包租的乙方）的代表人姓名沒填時回缺漏標籤。
+ * 轉租應記載事項第二十四點（二）與住宅包租契約應約定及不得約定事項第二十三點（二）要求記載代表人姓名，契約的當事人基本資料條印這一項。
+ * 登錄沒有代表人的資料，由業者在草稿填（和委託管理的受託人代表人姓名相同，management-notice-fields.ts）。只在送簽前檢查，建約精靈沒有這一欄。
+ */
+export function operatorRepresentativeIssues(f: { terms?: LeaseFamilyTerms }, side: 'partyA' | 'partyB'): string[] {
+  return f.terms?.[side]?.representative?.trim() ? [] : [OPERATOR_REPRESENTATIVE_LABEL];
 }
 
 export function leaseFamilyParty(fields: LeaseTermsFields, role: ContractPartyRole): PartyIdentity {

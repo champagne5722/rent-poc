@@ -13,7 +13,7 @@
 - 工作對話（同時開著的 worktree 與子代理，含已做完、等合併的）的常駐上限是 3 個。它不是工人名額：它限制記憶體與磁碟的常駐佔用，兩個數字管不同的事，衝突時以工人名額為準。理由：
   - 記憶體：16 GB 扣掉常駐的 Docker 虛擬機約 5 GB，再扣系統與瀏覽器，剩的給重任務只夠一個。每個工作對話本身（Claude 與編輯用的 node 行程）常駐約 1 GB。
   - 磁碟：每個 worktree 含 `node_modules` 與 `.next` 約 1.3 GB，2026-12-19 的 17 GB 來自 13 個多數已合併的 worktree。
-  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉。
+  - 超過 3 個時，新的工作等前面的合併或封存。已合併的 worktree 當下清掉：只清自己用的；在使用那個工作資料夾的對話結束後，從主工作目錄執行 `npm run worktree:clean -- <路徑>`（對話還開著時，行程檢查會擋下；一次一個，條件與限制見 `docs/agents/practices.md`「對話、worktree 與 git」；清單用 `npm run worktree:list`）。
 
 ## 本機驗證：`npm run verify`（#1006）
 
@@ -25,7 +25,22 @@
 - 範圍由程式算，不由工人挑：`scripts/ci/verify-scope.mjs`。「改動」是這個分支相對 `origin/dev` 的共同祖先的差異，含已提交、已暫存、未暫存與未追蹤的檔。
 - 基準固定是 `origin/dev`，沒有環境變數或旗標可以改它。改名算「舊路徑刪掉、新路徑新增」。檔案還在磁碟上、只是不在版控裡的，不當成刪除。
 - 改到 `src`、`e2e`、`eslint-rules` 的檔：vitest 用 CI 的 `test-related` 工作同一份算法（`scripts/ci/affected.mjs` 的 `relatedInputs`）。和 CI 的差別：verify 用在所有改動，所以不只改畫面時，多收 `src/app/api` 與 `src/lib/pg` 的讀檔測試（CI 的 `test-related` 不變）。`relatedInputs` 不把 `.pg.test.ts` 當讀檔測試收進來；改到的 `.pg.test.ts` 本身仍交給 vitest，沒有 `TEST_DATABASE_URL` 時它靜默跳過，所以不算驗過，由 CI 與驗證者執行（見「真實 PostgreSQL 測試」）。只改測試檔時，守門測試也跑。
-- node 測試不猜哪些有關：只要有任何改動（含只改文件），就跑整組。清單只有一份定義，是 `package.json` 的 `test:scripts` 裡 `node --test` 的那幾個 glob，`npm run test:scripts` 與 `npm run verify` 讀同一份（`scripts/ci/node-test-globs.mjs`）。整組不因為慢而改成只跑一部分：超過 60 秒時照實回報秒數，不改回用猜的選測試。
+- node 測試不猜哪些有關：只要有任何改動（含只改文件），就跑整組。清單與旗標只有一份定義，是 `package.json` 的 `test:scripts` 裡 `node --test` 的那幾個 glob 與 `--` 開頭的旗標，`npm run test:scripts` 與 `npm run verify` 讀同一份（`scripts/ci/node-test-globs.mjs`）。旗標只認 `--旗標=值` 的寫法。整組不因為慢而改成只跑一部分：超過 60 秒時照實回報秒數，不改回用猜的選測試。
+- 整組 node 測試的暫存（#1457）：旗標 `--test-global-setup=scripts/ci/test-tmp-root.mjs` 在整組開始時建這次執行專用的根目錄（名稱 `rent-poc-test-run-<pid>-…`，在原本的系統暫存底下），並把 `TMPDIR` 指過去；跑完、失敗、收到 `SIGINT`、`SIGTERM`、`SIGHUP` 時整個刪掉。`SIGKILL` 收不到訊號，所以每次開始時會刪掉 pid 已不存在或超過 24 小時的舊根目錄（別條線還活著的根目錄不動）。結束時列出系統暫存與 `/tmp` 新增的項目：`CI=true` 或 `TEST_TMP_STRICT=1` 時有殘留就讓整組失敗並列出名稱；本機預設只警告，因為開發機同時有許多條線在寫系統暫存，分不出是誰建的。`TEST_TMP_WATCH_DIRS` 換掉監看的資料夾。殘留檢查只比對監看資料夾的第一層：測試把暫存建在既有資料夾的子層（例如 `/tmp/某個已存在的資料夾/新資料夾`），檢查看不到，這是做不到的情況。verify 讀不到旗標時照舊跑 node 測試，但在輸出最前面印一行「警告：」，這次的暫存不會被收掉。殘留警告的每一行以 `[test-tmp-root]` 開頭，verify 的輸出過濾會留下。直接執行單一測試檔（`node --test <檔>`）不經過這個旗標，暫存仍留在系統暫存。
+- 測試暫存的自動清理（#1019）：整組結束後仍留在系統暫存第一層的資料夾，由 `scripts/ci/test-tmp-sweep.mjs` 自動清掉，不必問使用者。下列條件全部成立才刪：
+  - 名稱符合這個 repo 的測試程式建立暫存的樣式，後面接 6 個英數字的尾碼。樣式由程式從目前 checkout 的測試檔（`*.test.mjs`、`*.test.js`、`*.test.ts`、`*.test.tsx`、`*.test.sh`）與檔名含 `kit` 的 `.mjs`、`.ts` 推導：`os.tmpdir()` 後面的字串，以及 shell 測試的 `mktemp -d "${TMPDIR:-/tmp}/<名稱>.XXXXXX"`。`${…}` 當成一段英數、`_`、`.`、`-`；固定開頭少於 4 個字元的不納入。沒有手寫清單，所以新測試照「寫新測試時暫存放哪裡」的寫法（`mkdtemp(path.join(os.tmpdir(), '<名稱>-'))`）就會被涵蓋；把暫存名稱組在變數裡、推導不到時，這個機制清不到它。
+  - 擁有者是執行的人，而且是真的資料夾，不是符號連結。
+  - 整棵樹最新的修改時間超過 1 小時。
+  - 沒有行程開啟裡面的檔案，也沒有行程以它為工作目錄。查不到行程時（沒有 `lsof`、逾時、輸出少到不可信）一個都不刪。
+  - 不動：`rent-poc-test-run-*` 根目錄（上一條的機制處理）、`/tmp`、各對話的草稿區、名稱不符合樣式的任何東西。
+  - 掃的資料夾本身是系統暫存時一個都不刪，也不讀那個資料夾的內容：真實路徑是 `/tmp`、`/private/tmp`、`/var/tmp`、`/private/var/tmp` 或檔案系統根目錄，紀錄寫「掃的是系統暫存，一個都不動」。開發機沒有設 `TMPDIR` 時，`os.tmpdir()` 回 `/tmp`，這時清理不會刪東西；整組 node 測試用 `TMPDIR` 指到專用根目錄，不受影響。
+  - 不擋人：開對話的掛鉤（`scripts/hooks/test-tmp-sweep-hook.mjs`）與整組 node 測試結束時只啟動清理就返回，清理在獨立的行程執行。整體上限 90 秒：期限在資料夾與資料夾之間檢查，單一資料夾的刪除不中斷，所以實際結束時間最多比 90 秒多一個資料夾的刪除時間；沒有計時器當最後防線（同步執行時計時器不會觸發）。超過期限就自己結束，剩下的留到下次。同一時間只有一個（鎖；超過 10 分鐘視為失效）。距離上次完成不到 15 分鐘不跑。清理的錯誤不影響開對話，也不改變測試的通過與否。`CI=true` 或環境變數 `TEST_TMP_SWEEP=0` 時不啟動。
+  - 紀錄：每次實際執行在 `${XDG_STATE_HOME:-$HOME/.local/state}/rent-poc/test-tmp-sweep.log` 加一行（時間、這次掃的資料夾的真實路徑、刪了幾個、略過幾個與原因分類、花了幾秒），只留最後 200 行。
+  - 合併後第一次執行時，從紀錄那一行的「掃 <路徑>」確認開對話的掛鉤掃的是哪個資料夾。
+  - 環境變數 `TEST_TMP_SWEEP_SCRIPT` 換掉背景行程要執行的腳本，只供測試使用，平常不得設定。
+  - 手動：`npm run test-tmp:sweep` 在前景執行並印出那一行（不看 15 分鐘的間隔，仍取鎖）；`npm run test-tmp:sweep -- --dry-run` 只列不刪、不寫紀錄。
+  - 測試怎麼寫：用替身（行程查詢、時間、私有的暫存資料夾），不依賴真的 `lsof`，不刪真的系統暫存。本機跑會經過整組結束的啟動點的指令（`npm run verify`、`npm run test:scripts`）時，建議加 `TEST_TMP_SWEEP=0`，避免在驗證當下刪到真的暫存。
+- 寫新測試時暫存放哪裡：用 `os.tmpdir()`，例如 `mkdtemp(path.join(os.tmpdir(), '<名稱>-'))`，不寫死 `/tmp`；測試啟動的子行程不把 `env` 整個換掉，用 `{ ...process.env, ... }` 保留 `TMPDIR`。不必為了清暫存另寫 `afterEach`，根目錄整個刪；測試要驗證「清理」本身時才自己清。
 - shell 測試（`scripts/heavy.test.sh`、`scripts/scratch-data.test.sh`、`scripts/pg-test.test.sh`）：改到對應的 `.sh`（`scripts/heavy.sh`、`scripts/heavy-orphans.sh`；`scripts/lib/scratch-data.sh`；`scripts/pg-test.sh`、`scripts/lib/pg-test-container.sh`、兩支 `rehearse-local.sh`、`deploy/smoke-test.sh`）或測試本身時，跑那一個。它們全程用替身的 `docker`，不碰真的 Docker。對不到任何 shell 測試的 `.sh`（例如 `scripts/verify.sh`），以及新增或改到不在對應表的 `.test.sh`，verify 印出「另跑 `npm run test:scripts`」並判成範圍無法判斷。
 - 改到 lint 規則（`eslint-rules/`、`eslint.config.mjs`）：跑完整 lint，其餘只 lint 改到的檔（含 `.mts`、`.cts`）。
 - 算不出範圍時（改到共用設定、資料庫結構、測試環境、CI 設定，刪掉或改名程式類的檔，改到對不到 shell 測試的 `.sh`，或讀不到改動清單與整組 node 測試的清單），印出「範圍無法判斷，完整測試交給合併前檢查」和原因，並照跑已經算得出的有關 vitest 與整組 node 測試。
@@ -43,7 +58,7 @@
 這一節是這條規則的唯一正本，其他文件引用這裡。
 
 1. 預期要 2 分鐘以上的命令，用 Claude Code 的背景執行（Bash 工具的 `run_in_background`），由完成通知接續。命令跑完時對話會收到通知；收到之前去做別的事。例外：回報前最後一次 `npm run verify` 在前景跑，Bash 的 `timeout` 設 `600000`。背景執行的成功測試，完成檢查不記成通過。前景的 verify 逾時（超過 `600000`）時，再跑一次；仍逾時就照第 7 點「排隊逾時兩次」處理：不再重試，直接推送由 CI 驗，回報寫「verify 逾時兩次，本機沒有驗，由 CI 驗」，CI 通過前不算完成。
-2. 不用 `sleep` 或迴圈等結果，不得用 `nohup` 或 `&` 把命令丟到背景。這兩種做法沒有完成通知，行程也不在對話的管理之內，結束時容易殘留。
+2. 不用 `sleep` 或迴圈等結果，不得用 `nohup` 或 `&` 把命令丟到背景。這兩種做法沒有完成通知，行程也不在對話的管理之內，結束時容易殘留。例外：`scripts/ci/test-tmp-sweep.mjs` 的 `launchSweep` 由程式啟動獨立行程，有時間上限與鎖，不在此限；代理自己執行命令時仍不得用 `nohup` 或 `&`。
 3. 預期不到 2 分鐘的命令在前景跑完。
 4. 推送後不在原地輪詢 CI。用背景指令執行 `gh pr checks <編號> --watch`，由完成通知接續。
 5. 回報前收掉自己啟動的行程：背景命令、dev server、瀏覽器、vitest。先執行 `npm run heavy:orphans` 查（唯讀，只列出 next、vitest、playwright、無頭瀏覽器與 PGlite 的行程與是否孤兒），確認是自己啟動的才結束。回報寫明收掉了哪些，沒有殘留就寫「沒有殘留行程」。
@@ -93,7 +108,7 @@ lint 的標準（#1374）：有警告就失敗。這個標準只寫在 `package.
 - `CI=true` 時直接放行。
 - 名額目錄在所有 worktree 共用的位置。用 `HEAVY_DIR` 覆寫。
 - Docker 虛擬機在跑時，預算扣掉它的常駐記憶體 5 GB（`HEAVY_DOCKER_GB`）。預算 8 GB 時剩 3 GB，重命令一次只能跑一個，成本超過可用預算的命令降到可用預算。
-- 放行前檢查資料磁碟可用空間。低於 10 GB（`HEAVY_DISK_MIN_GB`）先等最多 2 分鐘；仍不足回傳 77，命令不執行。看到 77 時，先清掉已合併的 worktree、`data/` 底下可重建的檔案與自己啟動的容器的建置快取，再重試或改由 CI 跑。不得停止或刪除不是自己啟動的程式、容器或 volume。例外：`npm run test:pg` 依登記管理自己的測試容器（見「真實 PostgreSQL 測試」），那個容器由它刪除。
+- 放行前檢查資料磁碟可用空間。低於 10 GB（`HEAVY_DISK_MIN_GB`）先等最多 2 分鐘；仍不足回傳 77，命令不執行。看到 77 時，先清掉自己用的已合併 worktree（`npm run worktree:clean -- <路徑>`）、`data/` 底下可重建的檔案與自己啟動的容器的建置快取，再重試或改由 CI 跑。不得停止或刪除不是自己啟動的程式、容器或 volume。例外：`npm run test:pg` 依登記管理自己的測試容器（見「真實 PostgreSQL 測試」），那個容器由它刪除。
 
 使用規則：
 

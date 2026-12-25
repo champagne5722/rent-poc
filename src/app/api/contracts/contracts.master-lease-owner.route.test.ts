@@ -204,7 +204,8 @@ describe('包租案件：必須來自已接受的住宅包租申請，出租人�
     const g = await grantMasterLease();
     const { id } = await createMasterLease(g);
     await fillDraft(id, { landlordName: '偽造的出租人', landlordEmail: 'attacker@example.com', extra: '備註' });
-    expect(await contractFields(id)).toMatchObject({ landlordName: '王大明', landlordEmail: OWNER_EMAIL, tenantName: '乙公司', extra: '備註' });
+    expect(await contractFields(id)).toMatchObject({ landlordName: '王大明', landlordEmail: OWNER_EMAIL, tenantName: '測試管理公司', extra: '備註' });
+    // 包租業的名稱是業者的登記名稱，由平台帶入，草稿裡填的值不收（#1287）
   });
 });
 

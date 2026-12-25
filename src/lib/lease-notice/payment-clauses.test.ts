@@ -74,6 +74,15 @@ describe('第六條　租賃期間相關費用之約定', () => {
     expect(landlord).toContain('■由出租人負擔。\n□由承租人負擔。\n租賃住宅每月＿＿＿元整。');
   });
 
+  it('附件一第 11 項填了月繳金額：管理費由承租人負擔時帶到第六條，業者填的優先（#1338 的接點）', () => {
+    const conditionAnnex = { version: 1, filledOn: '', choices: { committee: 'yes', managementFee: 'monthly', parkingFee: 'monthly' }, values: { managementFeeMonthly: '1500', parkingFeeMonthly: '800' } };
+    const terms: LeasePaymentTerms = { ...FILLED_LEASE_PAYMENT_TERMS, managementFee: 'party_b' };
+    const text = (t: LeasePaymentTerms) => body(6, t, { conditionAnnex });
+    expect(text(terms)).toContain('租賃住宅每月1,500元整。\n停車位每月800元整。');
+    expect(text({ ...terms, managementFeeMonthly: 1800 })).toContain('租賃住宅每月1,800元整。\n停車位每月800元整。');
+    expect(text({ ...terms, managementFee: 'party_a' })).toContain('租賃住宅每月＿＿＿元整。');
+  });
+
   it('水、瓦斯、網路：勾選負擔人，選其他時印說明', () => {
     const text = body(6, { ...FILLED_LEASE_PAYMENT_TERMS, waterFee: 'party_a', gasFee: 'other', gasFeeOtherNote: '依帳單平均分攤', internetFee: 'party_b' });
     expect(text).toContain('（二）水費：\n■由出租人負擔。\n□由承租人負擔。\n□其他：＿＿＿。');

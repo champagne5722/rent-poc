@@ -6,10 +6,15 @@ import {
   createEntrustmentCase,
   findActiveMemberIdentity,
   findCoveringMasterLeaseCase,
+  getCase,
   hostRoleOn,
+  leaseOutCaseKindOn,
   linkBrokeringCase,
+  linkRenewal,
+  lockRenewalSource,
   loadPracticeEligibility,
   notifyMandatorToFillContact,
+  renewalBlock,
   routingForNewCase,
   SOURCE_REQUEST_INVALID_CODE,
   SOURCE_REQUEST_INVALID_MESSAGE,
@@ -30,9 +35,11 @@ import { withRightsScope } from '../ownership/consent-facts';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
+import { withPremisesMark } from '../premises-mark/contract-draft';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
-import { createContract } from './repository';
+import { createContract, getContract } from './repository';
+import { renewalFieldsFrom } from './renewal-draft';
 import { draftOwnerName, resolveOwnerNameOfUnits } from './owner-name';
 
 // 建立案件與合約草稿的核心（route 與種子共用）。三種來源：
@@ -73,18 +80,26 @@ export interface PropertyDraftInput {
   caseKind: NewLeaseCaseKind;
   /** 包租案件的來源申請。其他種類不讀。格式錯誤當作沒帶。 */
   requestId?: unknown;
-  /** 租賃案件從詢問擬約。格式錯誤、不屬於這個物件的刊登時回 inquiry_invalid。 */
+  /**
+   * 從詢問擬約（#762、#1454）。只有呼叫端要的是租賃或轉租案件時得帶；格式錯誤、不屬於這個物件的刊登時回 inquiry_invalid。
+   * 帶了詢問時，案件種類由伺服端依組織憑哪一種申請持有這個租賃單位決定（leaseOutCaseKindOn），呼叫端傳的 lease 或 sublease 不採用。
+   */
   inquiryId?: unknown;
   /** 從詢問擬約時覆蓋租期。只有種子傳（route 不傳，也不讀請求內容）。 */
   leaseTerm?: { start?: string; end?: string };
+  /**
+   * 續約（#1473）：新案件續約自這一件來源案件，出租人成員與來源案件相同。只由 createRenewalCaseDraft 設定，
+   * route 不讀請求內容。來源案件必須已由 createRenewalCaseDraft 鎖住並檢查過。
+   */
+  renewal?: { sourceCaseId: string; lessorPartyId: string };
 }
 
 /** 從物件與案件種類建立（MIL-209，ADR-0030）。 */
 export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, input: PropertyDraftInput, at?: Date): Promise<DraftCreateResult> {
   const now = at ?? (await dbNow(tx));
-  const { caseKind, propertyId } = input;
+  const { propertyId } = input;
+  let caseKind = input.caseKind;
   await assertClock(tx, 'case.create', now);
-  const type = contractTypeForNewCase(caseKind);
   const property = await getProperty(tx, propertyId);
   if (!property) return { kind: 'property_not_found' };
   if (property.archived_at) return { kind: 'refused', status: 409, message: '物件已封存，不能建立合約' };
@@ -95,9 +110,13 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   // 從詢問擬約：寫入任何資料前先檢查
   let inquiry: Awaited<ReturnType<typeof inquiryForDraft>> = null;
   if (input.inquiryId !== undefined) {
-    inquiry = caseKind === 'lease' && isUlid(input.inquiryId) ? await inquiryForDraft(tx, input.inquiryId) : null;
+    inquiry = caseKind !== 'master_lease' && isUlid(input.inquiryId) ? await inquiryForDraft(tx, input.inquiryId) : null;
     if (!inquiry || inquiry.propertyId !== propertyId) return { kind: 'refused', status: 409, message: '這筆詢問不能用來擬約', code: 'inquiry_invalid' };
+    // 要建哪一種案件由組織憑哪一種申請持有這個租賃單位決定（#1454）：屋主與代管業者建租賃案件，包租業者建轉租案件。
+    // 舊畫面一律送 lease，所以這裡不採用呼叫端的種類。包租案件無效時由下面的建立擋下，原因和「發起流動」建轉租相同
+    caseKind = await leaseOutCaseKindOn(tx, property.rental_unit_id);
   }
+  const type = contractTypeForNewCase(caseKind);
   // 主辦的角色由關係決定（#855 丙段）：靠申請持有是業者，自己的物件是屋主
   const hostRole = await hostRoleOn(tx, property.rental_unit_id);
   let caseId: string;
@@ -107,7 +126,7 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     const sourceRequestId = caseKind === 'master_lease' && isUlid(input.requestId) ? input.requestId : null;
     caseId = await createCaseFromProperty(
       tx,
-      { orgId: actor.orgId, hostRole, lessorPartyId: actor.partyId, property, caseKind, sourceRequestId, sourceInquiryId: inquiry ? (input.inquiryId as string) : null },
+      { orgId: actor.orgId, hostRole, lessorPartyId: input.renewal?.lessorPartyId ?? actor.partyId, property, caseKind, sourceRequestId, sourceInquiryId: inquiry ? (input.inquiryId as string) : null },
       now,
     );
   } catch (error) {
@@ -123,6 +142,11 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);
   // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
   let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing }));
+  // 登記標示由物件當時的那一份帶入（#1481，ADR-0120 決議 6）。物件還沒有時草稿沒有這個鍵。
+  // 讀不到只會發生在呼叫者沒有持有這個物件，而上面已經讀到物件，所以視為程式錯誤
+  const withPremises = await withPremisesMark(tx, type, property.rental_unit_id, fields);
+  if (!withPremises) throw new Error('物件讀得到，登記標示卻讀不到');
+  fields = withPremises;
   // 屋主那一方的姓名是核對過的姓名（#1286）。沒有可用的姓名時先空著，送簽前檢查會擋下
   const ownerName = async () => draftOwnerName(await resolveOwnerNameOfUnits(tx, [{ rentalUnitId: property.rental_unit_id, label: property.name }]));
   if (caseKind === 'master_lease') {
@@ -147,23 +171,62 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     if (!lessor) throw new Error('自營租賃案件已建立，但找不到出租人成員');
     fields = withParty({ contract_type: type, fields }, 'party_a', { name: await ownerName(), email: lessor.email });
   }
+  if (input.renewal) {
+    // 續約（#1474）：以上面的新草稿為底，蓋上來源案件目前的租賃契約。出租人、房子的標示、權利範圍、設備附件留新草稿的值
+    const source = await getCase(tx, input.renewal.sourceCaseId);
+    const sourceContract = source?.currentContractId ? await getContract(tx, source.currentContractId, 'share') : null;
+    if (!source || !sourceContract) throw new Error(`續約的來源案件 ${input.renewal.sourceCaseId} 找不到目前的契約`);
+    fields = await renewalFieldsFrom(tx, { caseId: source.id, contract: sourceContract }, fields as LeaseContractFields);
+  }
   if (inquiry) {
-    // 承租人與刊登的條件帶入。租賃案件的合約類型一定是 lease，欄位是 LeaseContractFields
+    // 承租人與刊登的條件帶入。案件種類只會是租賃或轉租，兩者的租期、租金與承租人欄位相同。
+    // 承租人的手機：租賃合約放 partyB，轉租合約放 terms.partyB（條文印的乙方聯絡資料）
     fields = withParty({ contract_type: type, fields }, 'party_b', { name: inquiry.name, email: inquiry.email });
-    const lease = fields as LeaseContractFields;
-    fields = {
-      ...lease,
+    const terms = fields as LeaseContractFields;
+    const withTerms = {
+      ...terms,
       rent: inquiry.rent,
       deposit: inquiry.deposit,
-      startDate: input.leaseTerm?.start ?? inquiry.availableFrom ?? lease.startDate,
+      startDate: input.leaseTerm?.start ?? inquiry.availableFrom ?? terms.startDate,
       ...(input.leaseTerm?.end ? { endDate: input.leaseTerm.end } : {}),
-      ...(inquiry.phone ? { partyB: { ...lease.partyB, phone: inquiry.phone } } : {}),
     };
+    if (!inquiry.phone) fields = withTerms;
+    else if (caseKind === 'sublease') {
+      const sublease = withTerms as SubleaseContractFields;
+      fields = { ...sublease, terms: { ...sublease.terms, partyB: { ...sublease.terms?.partyB, phone: inquiry.phone } } };
+    } else fields = { ...withTerms, partyB: { ...terms.partyB, phone: inquiry.phone } };
   }
   const contractId = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId }, now);
   await attachContract(tx, caseId, contractId, { actor: { partyId: actor.partyId }, now });
   if (inquiry) await markInquiryDrafted(tx, input.inquiryId as string, contractId);
+  if (input.renewal) await linkRenewal(tx, { caseId, sourceCaseId: input.renewal.sourceCaseId, actorPartyId: actor.partyId, now });
   return { kind: 'created', contractId, caseId, caseKind };
+}
+
+/**
+ * 屋主對生效中的租賃自管案件續約（#1473，規格 #1471）。續約是同一個核心（createCaseDraftFromProperty）的另一種來源：
+ * 開一件新的租賃自管案件與一份租賃契約草稿，記下續約自來源案件。草稿以新草稿為底，再帶入來源案件目前的租賃契約（#1474，renewal-draft.ts）；到期前建立的草稿起日固定，存檔時鎖住（PUT /api/contracts/[id]）。
+ * 來源案件由伺服端自己查：別的組織的、不存在的、不是租賃自管的案件，回 `property_not_found`（route 回應與「案件不存在」相同）。
+ * 寫入前先鎖住來源案件，所以同一件來源案件的兩個請求同時到達時，第二個看得到第一個的續約案件，回 `renewal_exists`。
+ * 不是生效中、沒有已簽完的租賃契約，或已有進行中的續約案件時回 409，什麼都沒寫。物件已封存或沒有通過文件核對，沿用建立案件既有的擋下與原因碼。
+ * 來源案件與來源契約都不改寫。
+ */
+export async function createRenewalCaseDraft(tx: OrgTx, actor: DraftActor, input: { sourceCaseId: string }, at?: Date): Promise<DraftCreateResult> {
+  const now = at ?? (await dbNow(tx));
+  const source = await lockRenewalSource(tx, actor.orgId, input.sourceCaseId);
+  // 這個物件現在不是屋主自己出租（靠申請持有，是業者的角色）時，新案件不會是租賃自管，與「不是租賃自管的案件」同一個回應
+  if (!source || !source.propertyId || !source.rentalUnitId || (await hostRoleOn(tx, source.rentalUnitId)) !== 'owner') return { kind: 'property_not_found' };
+  const block = await renewalBlock(tx, source);
+  if (block) return { kind: 'refused', status: 409, message: block.message, code: block.code };
+  // 出租人成員與來源案件相同。來源案件沒有現任出租人是資料不一致，不悄悄改用呼叫者
+  const lessor = await findActiveMemberIdentity(tx, source.id, 'lessor');
+  if (!lessor) throw new Error(`續約的來源案件 ${source.id} 找不到出租人成員`);
+  return createCaseDraftFromProperty(
+    tx,
+    actor,
+    { propertyId: source.propertyId, caseKind: 'lease', renewal: { sourceCaseId: source.id, lessorPartyId: lessor.partyId } },
+    now,
+  );
 }
 
 /** 業者從已接受的申請建立委託管理案件與合約草稿（MIL-212 資料段一，ADR-0029、ADR-0030 決議 1）。 */

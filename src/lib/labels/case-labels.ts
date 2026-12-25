@@ -53,6 +53,8 @@ export const CASE_EVENT_LABELS: Record<CaseEventType, string> = {
   lessor_notified: '已通知出租人轉租',
   sublease_consent_delivery: '轉租同意確認書交付次承租人',
   assignee_changed: '改派承辦人',
+  renewal_started: '已建立續約案件',
+  renewed_from: '續約自上一件案件',
 };
 
 /** `sublease_consent_delivery` 事件的 payload.status（#1053）：這一筆發生了什麼。 */

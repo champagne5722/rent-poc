@@ -6,6 +6,8 @@ import type { LettingMandateFields } from './letting-mandate/types';
 import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
 import type { ConditionAnnex, RepairAnnex } from './master-lease-annex/types';
+import type { PremisesMark } from './premises-mark/types';
+import type { TenantRepairAnnex } from './lease-notice/repair-annex-types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
@@ -164,7 +166,10 @@ export interface OwnershipTrustView {
 export interface OwnershipSubmissionView {
   id: string;
   seq: number;
-  /** 使用者主張的所有權人（使用者自己填的），不是謄本上的姓名。 */
+  /**
+   * 使用者主張的所有權人。管理員與業務人員讀到使用者自己填的原文。
+   * 唯讀成員讀到的是核對有結果後謄本登記名義人的遮罩姓名（不是使用者填的），核對有結果前是空字串（#1384）。
+   */
   claimed_owner_name: string;
   /** 謄本的取得時間。 */
   acquired_at: string;
@@ -721,7 +726,7 @@ export interface LeaseContractFields extends LeaseTermsFields {
   statusAnnex?: StatusAnnex;
   /**
    * 公告要租賃雙方選擇的項目（#1335，範本 v7 起）。沒有預設值：沒選過的鍵不存在，條文印空白的勾選框，送簽前列為缺漏。
-   * v6 以下的合約沒有這個鍵，條文與檢查不變。
+   * v6 以下的合約沒有這個鍵，條文不變，也不檢查這些項目（押金與租期的限制不分版本，見 contract-types/lease.ts）。
    */
   leaseTerms?: LeaseNoticeTerms;
   /**
@@ -729,6 +734,22 @@ export interface LeaseContractFields extends LeaseTermsFields {
    * v6 以下的條文不印、不檢查。完整的轉帳帳號不在這裡，見 `LeasePaymentTerms.transferAccount`。
    */
   paymentTerms?: LeasePaymentTerms;
+  /**
+   * 租賃標的的登記標示（#1481，ADR-0120 決議 6）。建立草稿時由物件當時的登記標示帶入，之後與物件脫鉤；草稿上得修改，
+   * 對草稿執行重新帶入時整份換成物件當時的值。帶入的規則只在 src/lib/premises-mark/contract-draft.ts。
+   * 選填：物件還沒有登記標示時、這次改版前建立的合約沒有這個鍵。現有範本不讀這個鍵，條文與印製由 #1337 加。
+   */
+  premises?: PremisesMark;
+  /**
+   * 附件一「租賃標的現況確認書」的內容（#1338，範本 v7 起）：住宅租賃公告的 12 項，形狀與包租、轉租合約的 `conditionAnnex` 相同。
+   * 第 12 項由設備表產生，存的第 12 項內容不算數（master-lease-annex 的 leaseConditionAnnexOf）。v6 以下的合約有這個鍵也不印。
+   */
+  conditionAnnex?: ConditionAnnex;
+  /**
+   * 附件三「承租人負責修繕項目及範圍確認書」的內容（#1338，範本 v7 起，lease-notice/repair-annex.ts）。列的項目由承租人修繕，沒列的由出租人修繕。
+   * v6 以下的合約有這個鍵也不印。
+   */
+  tenantRepairAnnex?: TenantRepairAnnex;
 }
 
 /** 費用由誰負擔：甲方（出租的一方）、乙方（承租的一方）或其他。和 `LeaseFamilyTerms.feePayers` 一樣用合約位置，包租與轉租也能用。 */
@@ -833,6 +854,11 @@ export interface LeasePartyContact {
   representative?: string;
   taxId?: string;
   licenseNo?: string;
+  /**
+   * 當事人是執業主體時，代表它簽署的人（當事人簽署人）的姓名（#1287）。當事人名稱（欄位的 `*Name`、`entityName`）是公司的登記名稱，
+   * 不是這個人。姓名由平台依案件上指派的簽署人帶入，取他帳號的顯示名稱（平台沒有核對過），使用者不能改。簽署人不要求持證（ADR-0018 決議 2）。
+   */
+  signatoryName?: string;
 }
 
 /** 租賃住宅管理人員的資料。公告要求載明證書字號，ADR-0018 決議 14 決定簽署欄不印證號，這裡只在有填時印。 */
@@ -915,6 +941,11 @@ export interface SubleaseContractFields extends LeaseTermsFields {
   /** 包租契約的租賃期間（YYYY-MM-DD）。轉租期間不得逾包租契約的租賃期間，有填時檢核。 */
   masterLeaseStart?: string;
   masterLeaseEnd?: string;
+  /**
+   * 附件一「租賃標的現況確認書」的內容（#1318）：轉租公告的 12 項，形狀與包租合約的 `conditionAnnex` 相同。
+   * 範本 v4 起才印，這時不再印 `statusAnnex`；v3 以下的合約有這個鍵也不印。
+   */
+  conditionAnnex?: ConditionAnnex;
 }
 
 // 報酬約定的形式（MIL-74）。保守版本只有兩種：每月固定金額、每月租金百分比。待法務確認（MIL-62）。

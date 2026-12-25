@@ -5,6 +5,7 @@
 // 和公告原文不同的地方登記在 deviations.ts（每期一個月、其他費用與其他稅費沒填印「無」）。
 // 只有純函式與字串，client 端也能引用。
 
+import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
 import { RENT_MONTHS_PER_PERIOD } from '../lease-payment-terms/terms';
 import { paragraphs } from '../lease-family-clauses';
 import { BLANK, box, fill, fillAmount } from '../official-forms';
@@ -42,7 +43,8 @@ function payerLines(payer: LeaseFeePayer | undefined, note: string | undefined, 
 /** 第六點：管理費、水費、電費、瓦斯費、網路費與其他費用。 */
 export function feeClause(f: LeaseContractFields, titles: NoticeTitles): string {
   const { lessor, lessee } = titles;
-  const t = f.paymentTerms ?? {};
+  // 管理費金額沒在這裡填時，用附件一第 11 項的月繳金額（annex-fees.ts）
+  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex) ?? {};
   const tenantPaysManagement = t.managementFee === 'party_b';
   const tenantPaysElectricity = t.electricityFee === 'party_b';
   const [lessorLine, lesseeLine, otherLine] = payerLines(t.managementFee, t.managementFeeOtherNote, titles);

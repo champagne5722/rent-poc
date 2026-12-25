@@ -14,8 +14,10 @@ const OTHER_ORG = 'other';
 const SELF = 'self';
 
 export async function loadListingEligibility(tx: OrgTx, property: Property, now: Date = new Date()): Promise<ListingEligibility> {
-  const { rows } = await tx.query<{ case_id: string | null; case_kind: string; state: CaseState; term_end: string | null; own: boolean }>(
-    `SELECT case_id, case_kind, state, to_char(term_end, 'YYYY-MM-DD') AS term_end, own FROM registry.unit_case_facts($1)`,
+  // via（#1260）：空值與 master_lease_cover 是這個單位的案件（後者是涵蓋事後分出的單位的包租案件）；
+  // whole_unit、sublet_unit 是同一件包租之下另一邊的轉租案件
+  const { rows } = await tx.query<{ case_id: string | null; case_kind: string; state: CaseState; term_end: string | null; own: boolean; via: string | null }>(
+    `SELECT case_id, case_kind, state, to_char(term_end, 'YYYY-MM-DD') AS term_end, own, via FROM registry.unit_case_facts($1)`,
     [property.rental_unit_id],
   );
   const registration = await getMyRegistration(tx);
@@ -27,14 +29,18 @@ export async function loadListingEligibility(tx: OrgTx, property: Property, now:
       archived: property.archived_at !== null,
       ownedByOrg: property.source === null,
       verifiedLicenses: (registration?.licenses ?? []).filter((l) => l.state === 'verified').map((l) => l.kind),
-      cases: rows.map((r, index) => ({
-        caseId: r.case_id ?? `${OTHER_ORG}-${index}`,
-        caseKind: r.case_kind,
-        state: r.state,
-        termEnd: r.term_end,
-        hostOrgId: r.own ? SELF : OTHER_ORG,
-        rentalUnitIds: [property.rental_unit_id],
-      })),
+      cases: rows.map((r, index) => {
+        const relatedUnit = r.via === 'whole_unit' || r.via === 'sublet_unit' ? r.via : undefined;
+        return {
+          caseId: r.case_id ?? `${OTHER_ORG}-${index}`,
+          caseKind: r.case_kind,
+          state: r.state,
+          termEnd: r.term_end,
+          hostOrgId: r.own ? SELF : OTHER_ORG,
+          rentalUnitIds: relatedUnit ? [] : [property.rental_unit_id],
+          ...(relatedUnit ? { relatedUnit } : {}),
+        };
+      }),
     },
     now,
   );

@@ -9,9 +9,9 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | 檔案 | 內容 |
 |---|---|
 | `types.ts` | `ContractTypeDefinition<F>` 介面、`PartyIdentity`、`ContractListSummary` |
-| `lease.ts` | 租賃合約的定義。必填欄位檢核、建立草稿欄位、當事人取值，從原本的 wizard 與 `POST /api/contracts` 搬來。範本 v7 起加公告的檢查：雙方約定事項（`leaseTerms`）沒選、押金與租期超出公告限制時擋下送簽（#1335）。v7 另檢查租金支付、費用與稅費（`paymentTerms`，`src/lib/lease-payment-terms/`，#1336） |
+| `lease.ts` | 租賃合約的定義。必填欄位檢核、建立草稿欄位、當事人取值，從原本的 wizard 與 `POST /api/contracts` 搬來。加公告的檢查（#1335）：雙方約定事項（`leaseTerms`）沒選時擋下送簽，只有範本 v7 起才檢查；押金與租期超出限制時也擋下送簽，不分範本版本。v7 另檢查租金支付、費用與稅費（`paymentTerms`，`src/lib/lease-payment-terms/`，#1336） |
 | `management.ts` | 委託管理合約的定義（MIL-74）。兩方當事人、委託期間、報酬約定的必填檢核，`mergeManagementFields`，建立草稿時綁範本 v1。`sendSupported` 是 `false`，送簽屬 MIL-77 |
-| `lease-family.ts` | 包租合約與轉租合約共用的檢核、當事人取值與建立草稿（MIL-199）。公告限制（`noticeLimitIssues`）：租期不得少於三十日，押金最高不得超過二個月租金。住宅租賃範本 v7 起也用同一組 |
+| `lease-family.ts` | 包租合約與轉租合約共用的檢核、當事人取值與建立草稿（MIL-199）。公告限制（`noticeLimitIssues`）：租期不得少於三十日，押金最高不得超過二個月租金。住宅租賃合約也用同一組，不分範本版本 |
 | `master-lease.ts` | 包租合約的定義（MIL-199）。出租人與包租業，條文依住宅包租契約應約定事項。範本 v4 起附附件一「租賃標的現況確認書」（#862） |
 | `sublease.ts` | 轉租合約的定義（MIL-199）。包租業與承租人，條文依住宅轉租契約應記載事項。現況確認附件跟著轉租合約，必附與否看簽章分流規則表 |
 | `case-kind.ts` | `contractTypeForCaseKind`：建立合約的地方由案件種類決定合約類型（包租案件建包租合約，轉租案件建轉租合約）。反向的 `caseKindForContractType`，與包租合約、轉租合約的分流條件快照 `routingSnapshotFor` |
@@ -53,6 +53,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `src/lib/management-notice*.ts` | 委託管理範本 v3（MIL-238）：公告的點次與項目代碼（`management-notice.ts`）、十五條條文（`management-notice-clauses.ts`）、欄位檢核與平台資料寫入（`management-notice-fields.ts`） |
 | `src/lib/master-lease-clauses.ts`、`src/lib/sublease-clauses.ts` | 住宅包租契約與住宅轉租契約條文（MIL-199）。條號與公告點次一一對應，每條帶公告點次。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/` |
 | `src/lib/lease-notice/` | 住宅租賃契約範本 v7 的條文（#1335）。二十三條的條次就是公告的點次；雙方約定事項沒有預設值，沒選的印空白勾選框。和公告的差異（`deviations.ts`）、和轉租契約共用的段落（`shared.ts`）、雙方約定事項的規則（`terms.ts`）。範本是 `clause-library.ts` 的 `LEASE_TEMPLATE_V7`（`DEFAULT_TEMPLATE` 仍是 v6）。新草稿目前仍綁 v6：草稿頁還沒有 v7 的欄位，開關是 `src/lib/template-registry.ts` 的 `NEW_DRAFT_VERSION_CAP`，新的簽約頁串接完成後打開。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/lease-notice-text.md` |
+| `src/lib/lease-notice/repair-annex.ts`、`src/lib/master-lease-annex/lease.ts`、`src/lib/pdf-lease-annexes.ts` | 住宅租賃契約範本 v7 的附件一「租賃標的現況確認書」與附件三「承租人負責修繕項目及範圍確認書」（#1338）。附件一第 12 項由設備表產生，v7 不再另印附屬設備清單；附件三列的項目由承租人修繕，沒列的由出租人修繕，沒有任何一列不算缺漏，修繕聯絡方式必選。兩份附件都是出租人、承租人兩方簽章。畫面的介面是 `GET /api/contracts/[id]/condition-annex` 與 `GET /api/contracts/[id]/tenant-repair-annex` |
 | `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約，附件一只有包租合約範本 v4 起 |
 | `src/lib/mandate-schedule/` | 委託標的清單與委託範圍（MIL-74）：純函式、表 `contract_mandate_items`、repository，見該資料夾的 README |
 | （已移除）`src/components/contract-wizard/`、`src/lib/contract-list.ts` | 舊建約 wizard 的類型畫面登錄與清單欄名，在 #903 移除。新版的建立畫面是 #946 到 #948。草稿續編的欄位畫面是 #949，欄位清單在 `src/lib/contract-draft/spec.ts`，簽署區與確認送簽是 #950、#951 |

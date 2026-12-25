@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_DIR } from '@/lib/db';
 import { withPayeeAccount } from '@/lib/contracts/payee-account';
+import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
 import { FAKE_ACCOUNT, FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
@@ -64,6 +65,9 @@ const READY = {
   deposit: 42000,
   templateVersion: 7,
   leaseTerms: FILLED_LEASE_NOTICE_TERMS,
+  // 附件一與附件三填好（#1338）：這個檔只看租金支付、費用與稅費，附件的檢查在 contracts.lease-annexes.route.test.ts
+  conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
+  tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX,
 };
 const BOXES: SignatureField[] = [
   { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
