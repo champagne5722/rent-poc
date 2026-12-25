@@ -49,6 +49,25 @@ export const LEASE_NOTICE_DEVIATIONS: readonly LeaseNoticeDeviation[] = [
     reason: '物件的地址是一整行文字，不拆成縣市、街路與門牌號。完整的標示由 #1337 處理。',
   },
   {
+    where: '第四點',
+    official: '每期應繳納    個月租金',
+    ours: '每期應繳納1個月租金',
+    reason:
+      '平台的收租排程是每月一期，契約只做月繳（#1336 的假設，使用者回答前照這樣做，改的地方是 lease-payment-terms/terms.ts 的 RENT_MONTHS_PER_PERIOD）。繳款時間只有「每月＿日」，「每期＿前支付」照公告印空白的勾選框，不提供選擇。',
+  },
+  {
+    where: '第六點',
+    official: '其他費用及其支付方式：。',
+    ours: '其他費用及其支付方式：無。',
+    reason: '沒有約定其他費用時印「無」，對承租人最清楚，也避免留白事後被補字（#1336 主控的判斷）。有約定時印填寫的內容。',
+  },
+  {
+    where: '第七點',
+    official: '其他稅費及其支付方式：。',
+    ours: '其他稅費及其支付方式：無。',
+    reason: '同第六點：沒有約定其他稅費時印「無」。有約定時印填寫的內容。',
+  },
+  {
     where: '第二十一點',
     official: '前項後段第__款之效力及於保證人。',
     ours: '前項後段第__款之效力及於保證人。其他約定事項：無。',
@@ -76,11 +95,39 @@ export interface NoticeDifference {
 
 /**
  * 住宅租賃與住宅轉租公告文字不同的段落（這張票處理的點）。兩份契約各照自己的公告寫，不共用。
- * 第二、四、六、七、二十三點由其他票處理，不列在這裡。
+ * 第二、二十三點等由其他票處理，不列在這裡。第四、六、七點由 #1336 補上。
  */
 export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
   { lease: '第一點', sublease: '第一點', leaseText: '住宅租賃契約', subleaseText: '住宅轉租契約', note: '契約名稱不同。' },
   { lease: '第三點', sublease: '第三點', leaseText: '（租賃期間至少三十日以上）', subleaseText: '租賃期間不得少於三十日，並不得逾包租契約之租賃期間。', note: '轉租另有不得逾包租契約期間的限制。' },
+  {
+    lease: '第四點第一項',
+    sublease: '第四點第一項',
+    leaseText: '並於□每月__日□每期前支付',
+    subleaseText: '並於每□月□期日前支付',
+    note: '繳款時間的勾選框位置不同（#1336）。兩份公告的租金支付方式（現金、轉帳、其他）相同，共用 lease-payment-terms 的選項與檢查。',
+  },
+  {
+    lease: '第六點前言',
+    sublease: '第六點前言',
+    leaseText: '使用租賃住宅所生之相關費用，依下列約定辦理：',
+    subleaseText: '使用租賃住宅所生之相關費用：(一)管理費',
+    note: '標題也不同：租賃是「相關費用之約定」，轉租是「相關費用之支付」（#1336）。',
+  },
+  {
+    lease: '第六點第一款',
+    sublease: '第六點第一款',
+    leaseText: '因不可歸責於租賃雙方之事由',
+    subleaseText: '因不可歸責於雙方當事人之事由',
+    note: '管理費增加時承租人負擔百分之十為限，兩份公告都有，措辭不同（#1336）。五項費用的選項相同，電費都沒有「其他」（lease-payment-terms 的 LEASE_PAYMENT_PROFILE 與 SUBLEASE_PAYMENT_PROFILE）。',
+  },
+  {
+    lease: '第七點',
+    sublease: '第七點',
+    leaseText: '（一）租賃住宅之房屋稅、地價稅由出租人負擔。',
+    subleaseText: '包租業收取現金者，其銀錢收據應貼用之印花稅票',
+    note: '稅費的項目不同：租賃是房屋稅與地價稅由出租人負擔；轉租是印花稅與營業稅由包租業負擔，公證另有公證費與公證代辦費兩項（#1336）。',
+  },
   {
     lease: '第五點第二項',
     sublease: '第五點第二項',
@@ -233,9 +280,7 @@ export const LEASE_SUBLEASE_DIFFERENCES: readonly NoticeDifference[] = [
 /** 公告要求、但由其他票處理的點。條文照公告印空白的勾選框與填寫處。 */
 export const LEASE_NOTICE_PENDING: readonly { point: number; ticket: number; what: string }[] = [
   { point: 2, ticket: 1337, what: '租賃標的的完整標示（地號、建號、面積、權利範圍、車位、租賃範圍、他項權利與查封）' },
-  { point: 4, ticket: 1336, what: '每期繳納幾個月租金與租金支付方式' },
-  { point: 6, ticket: 1336, what: '管理費、水費、電費、瓦斯費、網路費與其他費用的負擔' },
-  { point: 7, ticket: 1336, what: '公證費與其他稅費的負擔' },
+  { point: 6, ticket: 1337, what: '第六點第一款的停車位每月金額：有沒有車位依 #1337 的車位欄位，在那之前不要求填寫，沒填印空白' },
   { point: 20, ticket: 1337, what: '第二十點第一項通知用的地址（契約記載的地址）' },
   { point: 23, ticket: 1337, what: '當事人的統一編號、戶籍地址、通訊地址與聯絡電話' },
 ];
