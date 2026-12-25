@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MandateRequestStatus, OwnerMandateRequest, PracticeMandateRequest, PropertyGroup } from '../types';
 import { STORED_STATUSES } from './status';
 import {
+  assigneeTerm,
   canEndRequest,
   decisionErrorReloads,
   decisionErrorText,
@@ -17,7 +18,9 @@ import {
   ownerNextStep,
   practiceCanRespond,
   practiceClosedByText,
+  practiceDeadlineLabel,
   practiceDeadlineText,
+  practiceLinkIsOpen,
   practiceMayShowUnits,
   practiceNextStep,
   requestKindsFor,
@@ -266,5 +269,24 @@ describe('屋主能選的租賃單位', () => {
 
   it('沒有物件時回空陣列', () => {
     expect(unitOptions([])).toEqual([]);
+  });
+});
+
+describe('業者申請詳情的連結與用語', () => {
+  it('只有待屋主確認時，連結才有意義，能重新產生', () => {
+    for (const status of ALL_STATUSES) expect(practiceLinkIsOpen({ status }), status).toBe(status === 'pending_owner');
+  });
+
+  it('期限的欄位名稱依狀態', () => {
+    expect(practiceDeadlineLabel('pending_practice')).toBe('業者回覆的期限');
+    expect(practiceDeadlineLabel('accepted')).toBe('送出合約的期限');
+    expect(practiceDeadlineLabel('pending_owner')).toBe('連結失效時間');
+    expect(practiceDeadlineLabel('expired')).toBe('連結失效時間');
+  });
+
+  it('委託租賃申請指派經紀人，其他種類指派管理人員', () => {
+    expect(assigneeTerm('letting_mandate')).toBe('經紀人');
+    expect(assigneeTerm('management')).toBe('管理人員');
+    expect(assigneeTerm('master_lease')).toBe('管理人員');
   });
 });
