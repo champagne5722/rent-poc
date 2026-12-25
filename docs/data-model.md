@@ -129,6 +129,7 @@
 | 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
 | 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
 | 經手紀錄 | `org.case_custodies` | `case_id`、`org_id`、`handler_org_id`（經手的組織）、`basis`（`case_created`、`mandate_ended`、`mandate_started`、`ownership_changed`）、`basis_id`、`started_at`、`ended_at`。同一件案件最多一筆沒有 `ended_at` | 已實作（0530，ADR-0122）。目前只有 `case_created` |
+| 案件資料的版本 | `org.case_record_versions` | `org_id`、`source_table`、`row_id`、`scope_id`（這一列屬於誰）、`recorded_at`、`content`（整列當時的內容） | 已實作（0532、0533，ADR-0122 決議 4）。只給前一手的紀錄用 |
 | 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回、通知出租人與附件二的交付都有事件 |
 
 `org.cases` 的欄位：
@@ -145,7 +146,9 @@
 | `property_id`、`rental_unit_id` | 第一個標的。原本要拿掉，保留的理由見下 | 相同 |
 | 拿掉 | | `linked_mandate_case_id`、`linked_master_lease_case_id`、`current_contract_id`、`valid_until`、`lease_start`、`lease_end` |
 
-`org.case_custodies` 的第一筆由 `org.cases` 的觸發器在建立案件時寫入。期間是 `[started_at, ended_at)`，不得重疊、不得有空檔，提交時檢查。只增不改，唯一能改的是把空的 `ended_at` 填上。應用程式沒有它的權限，只能呼叫 `org.handled_case_org(組織, 案件)`：組織今天是經手方時回案件所在的組織，不是時回空值。
+`org.case_custodies` 的第一筆由 `org.cases` 的觸發器在建立案件時寫入。期間是 `[started_at, ended_at)`，不得重疊、不得有空檔，提交時檢查。只增不改，唯一能改的是把空的 `ended_at` 填上。應用程式沒有它的權限，只能呼叫 `org.handled_case_org(組織, 案件)`：組織今天是經手方時回案件所在的組織，不是時回空值。今天的經手方是還沒有 `ended_at` 的那一筆，不比時鐘；`ended_at` 不得填未來。
+
+換手之後，案件所在的組織讀不到也寫不到這件案件的任何一列：每張和案件有關的表的 `org_isolation` 都排除 `org.handed_over(種類)`。前一手讀迄日那一刻的紀錄：`GET /api/cases/handed-over`、`GET /api/cases/[id]/handed-over` 與底下的檔案。內容來自 `org.case_record_versions`，由觸發器 `zz_capture_case_record` 在每一列新增、修改、刪除時寫入。哪些表沒有關上或沒有留版本，原因在 `src/lib/case-custody-record/coverage.ts`。`org.outbox` 與 `org.notification_emails` 為此記下 `case_id`。
 
 `org.cases.rental_unit_id` 與 `property_id` 保留成「第一個標的」。申請來源的守門與跨組織的鏡像都依賴它，拿掉要重寫 0085 的守門，這一次不做。呼叫端不必寫兩次：資料庫的觸發器由它寫進 `case_targets`，委託管理案件的標的跟著委託標的清單走。一件案件有多個標的時，讀 `case_targets`。
 

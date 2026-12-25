@@ -8,7 +8,7 @@ import type { AccessDenyReason, AccessVia } from '../access';
  * - `org`：組織本身。成員管理、稽核匯出、建立物件或合約（還沒有物件 ID）。
  * - `property`、`contract`：以 ID 指到的一筆資料。ID 不存在，或屬於別的組織，結果相同。
  *
- * - `case`：案件。主辦組織成員與案件成員都以它判斷，`withCaseMemberTx` 的第 2 步用它（MIL-115）。
+ * - `case`：案件。今天經手方的成員與案件成員都以它判斷，`withCaseMemberTx` 的第 2 步用它（MIL-115）。
  *
  * `contract` 會帶出所屬案件（`org.contracts.case_id`），沒有案件的合約依組織角色判斷（`uncased`）。
  */

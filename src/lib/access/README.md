@@ -160,7 +160,7 @@ async function authorize(t: Tx, action: ActionId, object: AuthObject): Promise<v
 |---|---|
 | `orgRole` | `ctx.kind === 'org'` 時取 `ctx.role`，其他脈絡是 `null` |
 | `caseFacts.kind`、`state`、`businessType` | `cases` |
-| `isHandlerOrgMember` | `org.handled_case_org(ctx.orgId, 案件)` 有值：組織是案件今天的經手方（ADR-0122）。不看 `cases.org_id` |
+| `isHandlerOrgMember` | `org.handled_case_org(ctx.orgId, 案件)` 有值：組織是案件今天的經手方，也就是還沒有迄日的那一筆（ADR-0122）。不看 `cases.org_id` |
 | `relations` | `case_members` 以 `ctx.partyId` 經 `self_read` 查，只取 `valid_period` 含 `now` 的列 |
 | `onBehalf` | 只在代管租賃案件、主辦組織成員、動作標了 `onBehalfScope` 時載入（MIL-212 資料段二，`src/lib/authorize/on-behalf-facts.ts`）。委託事實來自資料庫函式 `registry.on_behalf_mandate`（申請已完成且仍有效、委託管理案件生效中、合約已完成、單位在清單上），業者資格來自 `registry.my_registration()` 與任職。沒有有效的委託是 `null`。清單存的範圍字串 `handover` 對應動作表的 `inspection` |
 
@@ -172,7 +172,7 @@ ADR-0016 決議 16 的四個步驟，第 2 步呼叫同一個 `authorize()`：
 
 1. 以 `app.party_id` 經 `self_read` 查成員資格。
 2. `authorize(t, action, caseObject)`，內部載入事實並呼叫 `decideAccess`。承租人這類 party 脈絡的 `orgRole` 是 `null`。
-3. 以案件的 `org_id` 執行 `set_config`。
+3. 以案件的 `org_id` 執行 `set_config`，並由 `org.act_for_current_handler` 帶入今天的經手方：換手之後，成員的動作記在經手方的稽核鏈（#1593）。
 4. 執行固定的 repository 方法，同交易寫稽核紀錄。
 
 `withCaseMemberTx` 只接受 `ACTIONS` 內 `relations` 列有案件成員路徑的動作（例如 `deposit.dispute`、`repair.report`、`inspection.confirm`）。傳入沒有案件成員路徑的動作時，`decideAccess` 回 `not_granted`。
@@ -185,6 +185,10 @@ ADR-0016 決議 16 的四個步驟，第 2 步呼叫同一個 `authorize()`：
 2. 切到案件所在的組織，並記下代表哪個組織、處理哪件案件，給稽核用。
 3. `authorize(t, action, caseObject)`。沒過就整個交易回滾。
 4. 執行固定的 repository 方法。稽核寫在經手的組織自己的鏈，資料庫自動補案件編號。
+
+### 前一手讀紀錄（#1593，ADR-0122 決議 4）
+
+以前經手、今天不再經手的組織讀不到案件，`authorize()` 對案件物件回 `object_not_found`。它改讀迄日那一刻的紀錄，動作是組織層的 `case.read_handed_over`，所有角色都有。是不是經手過、讀到哪一刻，由資料庫函式 `org.handled_case_record` 判定，不在 `decideAccess`。
 
 ### 既有 route 改走 `authorize()`
 

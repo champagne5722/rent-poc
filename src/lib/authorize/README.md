@@ -34,7 +34,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 | `{ type: 'property', id }` | 物件 route | 物件沒有案件，只用組織層動作 |
 | `{ type: 'contract', id }` | 合約 route | 目前沒有案件，案件動作改用組織角色判斷（見下） |
 
-物件查不到（含別的組織的）一律先回 `object_not_found`，不看角色。查詢帶 `org_id`，再加 RLS。
+物件查不到（含別的組織的）一律先回 `object_not_found`，不看角色。查詢帶 `org_id`，再加 RLS。案件交出去之後，RLS 對前一手關上，它的案件、合約也是 `object_not_found`，和不存在相同（#1593）。
 
 ### 沒有案件的物件
 
@@ -59,7 +59,7 @@ response body 不含原因碼。原因碼在 `Forbidden.reason`，只給內部�
 
 ### 代操作事實的載入（MIL-212 資料段二）
 
-`loadCaseFacts` 對租賃代管案件載入 `onBehalf`，條件是：動作表標了 `onBehalfScope`、目前身分是主辦組織的成員、交易是組織脈絡（案件成員的交易沒有組織脈絡，不載入）。
+`loadCaseFacts` 對租賃代管案件載入 `onBehalf`，條件是：動作表標了 `onBehalfScope`、目前身分是今天經手方的成員（ADR-0122）、交易是組織脈絡（案件成員的交易沒有組織脈絡，不載入）。
 資料來源只有 `registry.on_behalf_mandate(案件 ID)`（定義者函式）與業者自己的資格查詢，不讀業者能直接寫的欄位當唯一依據。
 規則不對時回 `null`，`decideAccess` 回 `no_mandate_link`，對外與案件不存在同一個回應。清單存的 `handover` 換成動作表的 `inspection`（`accessScopesOfStored`）。
 
