@@ -25,6 +25,7 @@ import { actAsContext, actAsError, nextAnchorKey } from '@/lib/pg/route-test-kit
 import { Unauthenticated } from '@/lib/request-context';
 import { newUlid } from '@/lib/pg/ulid';
 import { taipeiDateOf } from '@/lib/review-period';
+import { createTaskHook } from '../contracts/create-task-hook-test-kit';
 import { GET as listContracts, POST as postContract } from '../contracts/route';
 import { GET as getContractRoute, PUT as putContract } from '../contracts/[id]/route';
 import { GET as getPractitioners, PUT as putPractitioners } from '../contracts/[id]/practitioners/route';
@@ -98,26 +99,9 @@ import { GET as listCases } from './route';
 // 步驟之間共用狀態，所以同一個 describe 依序執行；前一步失敗時後面的步驟跟著失敗，第一個失敗的就是走不通的那一步。
 
 vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext }));
-/** 服務商建立任務的期間執行一次，那時送簽正在處理中（#1639）。丟出例外就是服務商拒絕。 */
-const provider = vi.hoisted(() => ({ duringCreate: null as null | (() => Promise<void>) }));
-vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/lib/signing-module/mock-adapter')>();
-  return {
-    ...real,
-    createMockProvider: (...args: Parameters<typeof real.createMockProvider>) => {
-      const made = real.createMockProvider(...args);
-      return {
-        ...made,
-        createTask: async (input: Parameters<typeof made.createTask>[0]) => {
-          const hook = provider.duringCreate;
-          provider.duringCreate = null;
-          await hook?.();
-          return made.createTask(input);
-        },
-      };
-    },
-  };
-});
+vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) =>
+  (await import('../contracts/create-task-hook-test-kit')).withCreateTaskHook(await importOriginal<typeof import('@/lib/signing-module/mock-adapter')>()),
+);
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
   const fsMod = await import('node:fs');
@@ -1158,7 +1142,7 @@ describe('整戶與分租單位的轉租期間重疊，送簽前擋下（#1260�
     const wholeTaken = `這個物件的整戶在 ${late.startDate} 到 ${whole.endDate} 已經有轉租，期間不得重疊`;
     const wholeDraft = (await subleaseDraft(w, undefined, whole)).contractId;
     let blockedWhileSending = false;
-    provider.duringCreate = async () => {
+    createTaskHook.during = async () => {
       await expectOverlap(w, lateDraft, wholeTaken, 'whole_unit');
       blockedWhileSending = true;
     };

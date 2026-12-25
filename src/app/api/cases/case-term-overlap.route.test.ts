@@ -13,6 +13,7 @@ import { newUlid } from '@/lib/pg/ulid';
 import { taipeiDateOf } from '@/lib/review-period';
 import { PUT as putContract } from '../contracts/[id]/route';
 import { POST as postSend } from '../contracts/[id]/send/route';
+import { createTaskHook } from '../contracts/create-task-hook-test-kit';
 import { deliverDraft } from '../contracts/review-delivery-test-kit';
 import { POST as postContract } from '../contracts/route';
 import { checkThenSend } from '../contracts/send-check-test-kit';
@@ -40,26 +41,9 @@ vi.mock('@/lib/db', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'case-term-overlap-')) };
 });
 vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext }));
-/** 服務商建立任務的期間執行一次，那時送簽正在處理中（#1639）。丟出例外就是服務商拒絕。 */
-const provider = vi.hoisted(() => ({ duringCreate: null as null | (() => Promise<void>) }));
-vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/lib/signing-module/mock-adapter')>();
-  return {
-    ...real,
-    createMockProvider: (...args: Parameters<typeof real.createMockProvider>) => {
-      const made = real.createMockProvider(...args);
-      return {
-        ...made,
-        createTask: async (input: Parameters<typeof made.createTask>[0]) => {
-          const hook = provider.duringCreate;
-          provider.duringCreate = null;
-          await hook?.();
-          return made.createTask(input);
-        },
-      };
-    },
-  };
-});
+vi.mock('@/lib/signing-module/mock-adapter', async (importOriginal) =>
+  (await import('../contracts/create-task-hook-test-kit')).withCreateTaskHook(await importOriginal<typeof import('@/lib/signing-module/mock-adapter')>()),
+);
 
 let kit: RouteDb;
 beforeAll(async () => {
@@ -256,7 +240,7 @@ describe('租賃：另一件正在送簽處理中（#1639）', () => {
   /** 送簽 contractId，在服務商建立任務的期間執行 during。給 refusal 時，服務商之後拒絕。 */
   async function sendWhile(contractId: string, during: () => Promise<void>, refusal?: Error): Promise<Response> {
     let ran = false;
-    provider.duringCreate = async () => {
+    createTaskHook.during = async () => {
       await during();
       ran = true;
       if (refusal) throw refusal;

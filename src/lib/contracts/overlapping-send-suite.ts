@@ -184,15 +184,31 @@ export function createSendKit(db: OverlappingSendDatabase, dataDir: string) {
     expect(await stateOf(draft)).toEqual({ contract: 'draft', case: 'draft', outbox: [] });
   }
 
-  /** 這次送簽當成中斷：沒有結果，過了時限。 */
-  const interrupt = async (draft: Draft, ageMs = OUTBOX_STALE_MS + 60_000) => {
-    const rows = await run(draft.orgId, async (tx) => (await tx.query(`UPDATE org.outbox SET updated_at = now() - ($2::int * interval '1 millisecond') WHERE subject_id = $1 AND status = 'sending' RETURNING id`, [draft.id, ageMs])).rows);
+  /** 把資料庫的時限暫時改短，讓送簽真的跑過時限：不改任何一列的狀態與時間。結束後還原。 */
+  async function withShortTimeLimit<T>(fn: () => Promise<T>): Promise<T> {
+    const [{ def }] = await db.owner<{ def: string }>(`SELECT pg_get_functiondef('org.sending_time_limit()'::regprocedure) AS def`);
+    try {
+      await db.owner(def.replace(/interval '[^']+'/, `interval '3 seconds'`));
+      return await fn();
+    } finally {
+      await db.owner(def);
+    }
+  }
+  /** 等到 `draft` 不再被別人的暫時佔用擋下。 */
+  const waitUntilFree = (draft: Draft, term: Term) => vi.waitFor(async () => expect(await checkMessage(draft, term)).toBeNull(), { timeout: 10_000, interval: 100 });
+  /** 同一份草稿重送之前，前一次當成中斷：重送看的是應用程式的時限（OUTBOX_STALE_MS），所以把那一列的時間往前撥。 */
+  const interrupt = async (draft: Draft) => {
+    const rows = await run(draft.orgId, async (tx) => (await tx.query(`UPDATE org.outbox SET updated_at = now() - ($2::int * interval '1 millisecond') WHERE subject_id = $1 AND status = 'sending' RETURNING id`, [draft.id, OUTBOX_STALE_MS + 60_000])).rows);
     expect(rows).toHaveLength(1);
   };
   const holdCount = async (draft: Draft) => (await db.owner<{ n: number }>('SELECT count(*)::int AS n FROM registry.case_term_holds WHERE case_id = $1', [draft.caseId]))[0].n;
 
-  return { run, newOrg, newProperty, newDraft, send, stateOf, checkMessage, refusedMessage, expectNotStarted, interrupt, holdCount };
+  return { run, newOrg, newProperty, newDraft, send, stateOf, checkMessage, refusedMessage, expectNotStarted, withShortTimeLimit, waitUntilFree, interrupt, holdCount };
 }
+
+/** 正在等鎖的連線數。 */
+export const lockWaiters = async (owner: OverlappingSendDatabase['owner']): Promise<number> =>
+  (await owner<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`))[0].n;
 
 export type SendKit = ReturnType<typeof createSendKit>;
 
@@ -329,11 +345,11 @@ export function describeOverlappingSend(label: string, open: () => Promise<Overl
       const second = await kit.newDraft(org, 'lease', units.whole, NEXT);
       const early = kit.send(first, {
         during: async () => {
-          await kit.interrupt(first, OUTBOX_STALE_MS - 60_000);
           await kit.refusedMessage(kit.send(second));
-          await kit.interrupt(first);
-          expect(await kit.checkMessage(second, NEXT)).toBeNull();
-          await kit.send(second).result;
+          await kit.withShortTimeLimit(async () => {
+            await kit.waitUntilFree(second, NEXT);
+            await kit.send(second).result;
+          });
         },
       });
       expect(await kit.refusedMessage(early)).toBe(overlapMessage('整戶', '租約', '2027-07-01', '2027-12-31'));
@@ -342,7 +358,7 @@ export function describeOverlappingSend(label: string, open: () => Promise<Overl
       expect(await kit.stateOf(first)).toEqual({ contract: 'draft', case: 'draft', outbox: ['failed'] });
       expect(await kit.stateOf(second)).toEqual(SENT);
       expect(await kit.holdCount(first)).toBe(0);
-    });
+    }, 30_000);
 
     it('中斷的那一次晚回來時，另一件還在送簽處理中：晚回來的撤回，另一件不受影響', async () => {
       const { kit, org } = s;
@@ -352,24 +368,26 @@ export function describeOverlappingSend(label: string, open: () => Promise<Overl
       const secondStarted = signal();
       const firstEnded = signal();
       let late!: Sending;
-      const early = kit.send(first, {
-        during: async () => {
-          await kit.interrupt(first);
-          late = kit.send(second, {
-            during: async () => {
-              secondStarted.open();
-              await firstEnded.opened;
-            },
-          });
-          await secondStarted.opened;
-        },
+      await kit.withShortTimeLimit(async () => {
+        const early = kit.send(first, {
+          during: async () => {
+            await kit.waitUntilFree(second, NEXT);
+            late = kit.send(second, {
+              during: async () => {
+                secondStarted.open();
+                await firstEnded.opened;
+              },
+            });
+            await secondStarted.opened;
+          },
+        });
+        await kit.refusedMessage(early);
+        expect(early.voided).toEqual([early.taskRef]);
+        firstEnded.open();
+        await late.result;
       });
-      await kit.refusedMessage(early);
-      expect(early.voided).toEqual([early.taskRef]);
-      firstEnded.open();
-      await late.result;
       expect(await kit.stateOf(second)).toEqual(SENT);
-    });
+    }, 30_000);
 
     it('同一件案件重送不被自己擋下；中斷的那一次晚回來，不會放開重送佔著的期間', async () => {
       const { kit, org } = s;

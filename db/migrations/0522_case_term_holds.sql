@@ -220,6 +220,7 @@ REVOKE ALL ON FUNCTION registry.contract_date(text) FROM PUBLIC;
 
 -- 登記：先鎖物件，再比對，沒有重疊才寫入。有重疊時丟出和守衛相同的例外，送簽的第一個交易回滾，所以不留 outbox 列，也不呼叫服務商。
 -- 鎖住之後才比對：每一個陳述式取新的快照，看得到先到的那一件剛提交的登記。
+-- 期間的欄位：委託管理與委託租賃是 termStart、termEnd，租賃、包租與轉租是 startDate、endDate。和 contract-subscription.ts 送簽寫回案件時相同，改一邊必須改另一邊。
 -- 合約沒有案件、或沒有起日、或迄日早於起日時不佔任何一天，不登記。
 -- 讀 org.contracts 受 RLS 限制：寫入 outbox 的交易，app.org_id 必然是這一列的組織。
 CREATE FUNCTION registry.hold_case_term() RETURNS trigger
