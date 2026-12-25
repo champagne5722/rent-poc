@@ -8,10 +8,12 @@ import { PUT as putBroker } from '@/app/api/cases/[id]/brokering/[leaseCaseId]/b
 import { POST as postDisclosure } from '@/app/api/cases/[id]/brokering/[leaseCaseId]/disclosure/route';
 import { POST as postVoid } from '@/app/api/cases/[id]/documents/[documentId]/void/route';
 import { POST as postSend } from '@/app/api/cases/[id]/documents/property-disclosure/send/route';
+import { PATCH as patchMember } from '@/app/api/cases/[id]/members/[memberId]/route';
 import { POST as postDelivery } from '@/app/api/contracts/[id]/review-delivery/route';
 import { DELETE as deleteContract, PUT as putContract } from '@/app/api/contracts/[id]/route';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import { POST as postContract } from '@/app/api/contracts/route';
+import { addCaseMember, findOrCreateParty, listCaseMembers } from '../case-store';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
 import { DATA_DIR } from '../db';
 import { getFileStore, parseObjectKey } from '../file-store';
@@ -116,6 +118,17 @@ export function createDisclosureKit(db: ConcurrentRouteDb) {
     callAs(host, async () => reply(await postDelivery(req('POST', { delivered_on: taiwanDate(new Date()) }), params({ id: lease.contractId }))));
   const abandon = (lease: Lease): Promise<Reply> => callAs(host, async () => reply(await postAbandon(req('POST', {}), params({ id: lease.caseId }))));
 
+  /** 承租人成為案件成員，回傳成員編號。正式流程在租約送簽時加入；這裡直接加，才能在租約草稿階段更正 Email。 */
+  const joinLessee = (lease: Lease): Promise<string> =>
+    withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, async (tx) => {
+      await addCaseMember(tx, lease.caseId, { partyId: await findOrCreateParty(tx, 'lessee@example.com', '王小明'), relation: 'lessee' });
+      return (await listCaseMembers(tx, lease.caseId)).find((m) => m.relation === 'lessee')!.id;
+    });
+
+  /** 屋主在案件成員更正承租人的 Email。 */
+  const correctLesseeEmail = (lease: Lease, memberId: string, email: string): Promise<Reply> =>
+    callAs(host, async () => reply(await patchMember(req('PATCH', { email }), params({ id: lease.caseId, memberId }))));
+
   /** 屋主撤回簽署中的說明書。 */
   async function withdraw(lease: Lease): Promise<Reply> {
     const [{ id }] = await inHost<{ id: string }>(`SELECT id FROM org.documents WHERE case_id = $1 AND document_type = 'property_disclosure' ORDER BY id DESC LIMIT 1`, [lease.caseId]);
@@ -192,7 +205,7 @@ export function createDisclosureKit(db: ConcurrentRouteDb) {
       )
     ).map((r) => r.who);
 
-  return { kit, broker: BROKER, seed, inHost, upload, assignBroker, saveFields, recordDelivery, deleteDraft, abandon, withdraw, send, startedAgo, readyToSend, stateOf, leaseOf, signersOf };
+  return { kit, broker: BROKER, seed, inHost, upload, assignBroker, saveFields, recordDelivery, deleteDraft, abandon, joinLessee, correctLesseeEmail, withdraw, send, startedAgo, readyToSend, stateOf, leaseOf, signersOf };
 }
 
 export type DisclosureKit = ReturnType<typeof createDisclosureKit>;

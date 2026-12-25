@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
 import type { ConcurrentRouteDb } from '../pg/concurrent-route-test-kit';
+import { newUlid } from '../pg/ulid';
 import { OLD_FILE, OTHER_BROKER, SENDING_BLOCKED, useDisclosureKit, type DisclosureKit, type Lease, type Reply } from './disclosure-sending-suite';
 
 // 不動產說明書送簽處理中，簽的人被換掉、案件被放棄或租約草稿被刪除（#1654）的測試本體。
@@ -163,6 +164,34 @@ export function describeDisclosureSigners(label: string, open: () => Promise<Con
       } finally {
         await set(from);
       }
+    });
+
+    it('送簽處理中在案件成員更正承租人的 Email：更正成功；寫回結果前比對出來，這次不成立並撤回任務，重新送簽送給更正後的 Email', async () => {
+      const lease = await s.d.readyToSend();
+      const memberId = await s.d.joinLessee(lease);
+      const sent = await s.d.send(lease, { during: async () => expect(await s.d.correctLesseeEmail(lease, memberId, 'corrected-lessee@example.com')).toMatchObject({ status: 200 }) });
+      expect(sent).toEqual({ ...PARTIES_CHANGED, sentFile: OLD_FILE });
+      expect(createTaskHook.created).toHaveLength(1);
+      expect(createTaskHook.voided).toEqual(createTaskHook.created);
+      expect(await s.d.leaseOf(lease)).toEqual(UNCHANGED);
+      expect(await s.d.stateOf(lease)).toMatchObject({ status: 'draft', outbox: ['failed'] });
+
+      expect(await s.d.send(lease)).toMatchObject({ status: 200 });
+      expect(await s.d.signersOf(lease)).toEqual([BROKER, OWNER, '王小明 corrected-lessee@example.com']);
+    });
+
+    // 改派的函式先看案件是不是草稿，之後才寫席位。中間送簽成立時，只剩席位的守門擋得住（並行的案例在 disclosure-signers.pg.test.ts）
+    it.each([
+      { what: '新增', sql: `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) SELECT $2, org_id, case_id, party_id, relation, slot, entity_id, employment_id FROM org.case_members WHERE case_id = $1 AND slot = 'lease.broker'`, values: () => [newUlid()] },
+      { what: '更換', sql: `UPDATE org.case_members SET party_id = $2 WHERE case_id = $1 AND slot = 'lease.broker'`, values: () => [OTHER_BROKER.partyId] },
+      { what: '移除', sql: `DELETE FROM org.case_members WHERE case_id = $1 AND slot = 'lease.broker'`, values: () => [] },
+    ])('不動產說明書簽署中：資料庫擋下經紀人席位的$what；撤回之後能改派', async ({ sql, values }) => {
+      const lease = await s.d.readyToSend();
+      expect(await s.d.send(lease)).toMatchObject({ status: 200 });
+      await expect(s.d.inHost(sql, [lease.caseId, ...values()])).rejects.toMatchObject({ code: 'CS002' });
+      expect(await s.d.leaseOf(lease)).toEqual({ ...UNCHANGED, caseState: 'signing' });
+      expect(await s.d.withdraw(lease)).toMatchObject({ status: 200 });
+      expect(await s.d.assignBroker(lease, OTHER_BROKER)).toMatchObject({ status: 200 });
     });
 
     it('中斷的那一次晚回來時，第二次送簽已經成立：第一次不成立並撤回，第二次的任務不受影響', async () => {
