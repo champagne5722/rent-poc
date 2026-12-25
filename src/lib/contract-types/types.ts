@@ -79,6 +79,8 @@ export interface InitialFieldsInput {
   /** 設備附件的列，由租賃單位裡使用中的動產帶入（`annexMovables`）。委託管理合約沒有設備附件，不帶。 */
   equipmentAnnex?: EquipmentAnnexRow[];
   routing?: ContractRoutingConditions;
+  /** 指定草稿綁的範本。沒帶時是 currentTemplate。只有租賃、包租與轉租看它：開發與測試環境指定還沒開放的版本（contracts/unopened-template.ts）。 */
+  template?: ContractTemplate;
 }
 
 /**

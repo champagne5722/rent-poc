@@ -25,7 +25,7 @@ import { deliverDraft } from './review-delivery-test-kit';
 import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // 住宅租賃契約 v7 的租賃標的與當事人聯絡資料（#1337）：新簽約頁要用的介面。讀、存草稿（形狀檢查）、送簽前檢查、送簽、PDF。
-// 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP）；存草稿時帶 fields.templateVersion = 7 指定 v7。
+// 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP）；測試用環境變數 NEW_DRAFT_TEMPLATE_VERSIONS 指定 v7（contracts/unopened-template.ts）。
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -66,7 +66,8 @@ const BASE = {
   endDate: '2027-08-31',
   rent: 21000,
   deposit: 42000,
-  templateVersion: 7,
+  // v7 的草稿不預填每月繳款日（#1336）
+  payDay: 5,
   leaseTerms: FILLED_LEASE_NOTICE_TERMS,
   paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
   conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
@@ -78,7 +79,9 @@ const BOXES: SignatureField[] = [
   { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
 ];
 
-async function create(): Promise<string> {
+async function create(templateVersion: 6 | 7 = 7): Promise<string> {
+  // 還沒開放的 v7 用環境變數指定（contracts/unopened-template.ts，#1492）；v6 是新草稿目前綁的版本
+  vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', templateVersion === 7 ? 'lease:7' : '');
   const res = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: await createVerifiedProperty(kit), case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
   return (await json(res)).data.id as string;
@@ -183,8 +186,8 @@ describe('送簽前還差', () => {
   });
 
   it('v6 的草稿印不出權利範圍這一格，所以沒有權利範圍也沒有提醒', async () => {
-    const id = await create();
-    expect((await put(id, { ...BASE, templateVersion: 6, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined })).status).toBe(200);
+    const id = await create(6);
+    expect((await put(id, { ...BASE, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined })).status).toBe(200);
     await setRightsScope(id, null);
     await deliverDraft(id);
     expect((await checkSend(id)).notices).toEqual([]);
@@ -211,8 +214,8 @@ describe('送簽前還差', () => {
   });
 
   it('v6 的草稿不檢查也不印這些項目；欄位照樣收下', async () => {
-    const id = await create();
-    expect((await put(id, { ...BASE, templateVersion: 6, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined, premisesTerms: FILLED_PREMISES_TERMS })).status).toBe(200);
+    const id = await create(6);
+    expect((await put(id, { ...BASE, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined, premisesTerms: FILLED_PREMISES_TERMS })).status).toBe(200);
     await deliverDraft(id);
     const fields = (await checkSend(id)).reasons.map((r) => r.field);
     for (const label of [T.scope, T.seizure, C.lessor.phone]) expect(fields).not.toContain(label);

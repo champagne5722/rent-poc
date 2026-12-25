@@ -55,6 +55,7 @@ export const TEMPLATES: TemplateRegistry = {
  * - lease：上限 6。打開的條件：新的簽約頁串接完成，能填住宅租賃契約 v7 的雙方約定事項（lease-notice/terms.ts），以及附件一「租賃標的現況確認書」與附件三「承租人負責修繕項目及範圍確認書」（#1338）。打開時刪掉這一列，並把 `DEFAULT_TEMPLATE` 換成 v7。
  * - sublease：上限 3（#1318）。v4 附轉租公告的附件一，打開的條件：新的簽約頁串接完成，能填附件一的 12 項。打開時刪掉這一列。
  * 轉租等其他類型的新版本也用這張表，不另做一套。
+ * 上限以上的版本在開發與測試環境用環境變數指定（contracts/unopened-template.ts，#1492）。存草稿不能換版本（contracts/template-lock.ts）。
  */
 export const NEW_DRAFT_VERSION_CAP: Readonly<Partial<Record<ContractType, number>>> = {
   lease: 6,

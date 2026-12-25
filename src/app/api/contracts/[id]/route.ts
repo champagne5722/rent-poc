@@ -14,6 +14,7 @@ import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/con
 import { ownerNameOf, refreshOwnerName } from '@/lib/contracts/owner-name';
 import { lockedRenewalStart } from '@/lib/contracts/renewal-draft';
 import { selfManagedLessorEmailOf } from '@/lib/contracts/self-managed-lessor';
+import { keepBoundTemplate } from '@/lib/contracts/template-lock';
 import { withCorrectedTenantEmail } from '@/lib/contracts/tenant-email';
 import { withPlatformParties } from '@/lib/contracts/platform-parties';
 import { lockedPartyRolesOf } from '@/lib/contract-locked-parties';
@@ -100,6 +101,7 @@ const MAX_MEASURE_ATTEMPTS = 3;
 
 // 存檔（PUT）：回 200 `{ data: { id, start_date_reverted_to } }`。start_date_reverted_to 是續約草稿在到期前存檔、請求帶的起日被改回上一份迄日的次日時，
 // 改回的那一天（YYYY-MM-DD）；沒被改回、請求沒帶起日、不是續約草稿時是 null（#1475）。
+// 請求帶的範本代號或版本和草稿現在綁的不同時不採用，data 多 template_binding_ignored（template-lock.ts），其他欄位照常存（#1492）。
 export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
@@ -257,6 +259,9 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     // 空物件與沒有這個鍵視為同一件事（#1337）：兩種寫法互換不算內容改動
     if (carriesPremises(contract.contract_type)) fields = settlePremisesKey(fields, contract.fields);
   }
+  // 範本的代號與版本在建立草稿時定，所有合約類型都一樣（#1492）：請求帶的值一律丟掉，保留現在綁的；帶了不同的值時回應寫明原因
+  const bound = keepBoundTemplate(contract.fields, fields, sent);
+  fields = bound.fields;
   // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
   for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];
   // 居間由平台依委託租賃案件判定（ADR-0106 決議 8），使用者傳的值一律丟掉
@@ -349,7 +354,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
   }
   // lessee_contact_cleared 只在清過時帶（true）：伺服器分不出「舊內容再存一次」和「新承租人剛好同一個地址」，所以由前端重讀草稿，不在這裡猜（#1337）
-  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo, ...(lesseeContactCleared ? { lessee_contact_cleared: true } : {}) } });
+  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo, ...(lesseeContactCleared ? { lessee_contact_cleared: true } : {}), ...(bound.ignored ? { template_binding_ignored: bound.ignored } : {}) } });
 }
 
 /**

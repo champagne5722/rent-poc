@@ -30,7 +30,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `missingFields(fields, attachments?)` | 建約 wizard 第②步的必填檢核。`attachments` 帶欄位以外、另存子表的內容（委託標的清單），沒帶就不檢查那一項 |
 | `missingFieldsForSend(fields, attachments?)` | 送簽 route 的必填檢核，回應文字沿用原本的 |
 | `sendSupported` | 這個類型能不能送簽。送簽 route 與 wizard 第④步都看它，不判斷具體類型 |
-| `initialFields({ property?, equipmentAnnex?, routing? })` | 建立草稿的欄位快照。租賃合約必須帶物件，設備附件的列由 `annexMovables` 與 `annexRowOf` 帶入。委託管理合約都不帶 |
+| `initialFields({ property?, equipmentAnnex?, routing?, template? })` | 建立草稿的欄位快照。沒帶 `template` 時綁 `currentTemplate`。租賃合約必須帶物件，設備附件的列由 `annexMovables` 與 `annexRowOf` 帶入。委託管理合約都不帶 |
 | `listSummary(fields)` | 清單與工作台一列的摘要：物件、租金、乙方、期間 |
 
 依類型取用的入口（傳入 `{ contract_type, fields }`，`Contract` 符合這個形狀）。`missingFieldsOf`、`missingFieldsForSendOf` 有選填的第二個參數 `attachments`：
@@ -45,6 +45,8 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | 位置 | 內容 |
 |---|---|
 | `src/lib/template-registry.ts` | 範本登錄。`templatesFor`、`currentTemplate`、`boundTemplateOf`、`isLegalReviewed`。法務審閱旗標是 `ContractTemplate.legalReviewed` |
+| `src/lib/contracts/template-lock.ts` | `keepBoundTemplate`。存草稿不採用請求帶的範本代號與版本，所有合約類型都適用；和現在綁的不同時，回應的 `data.template_binding_ignored` 寫明原因（#1492） |
+| `src/lib/contracts/unopened-template.ts` | `unopenedTemplateFor`。開發與測試環境用環境變數 `NEW_DRAFT_TEMPLATE_VERSIONS`（例如 `lease:7`）指定還沒開放給新草稿的版本；沒有設定、示範站與正式環境都無效（#1492） |
 | `src/lib/template-review.ts` | `templateReviewBlock`。正式金鑰（`DOTTEDSIGN_VERIFY_SIGNERS=1`）下，未審閱範本的送簽被擋下 |
 | `src/lib/practitioner-assignment/send.ts` | `prepareContractSend` 在送簽前原因清單加上 `template_not_reviewed`、`review_not_delivered` 與 `review_period_open` |
 | `src/lib/review-period.ts` | 審閱期（MIL-242）。純函式：`reviewSignableOn(交付日)` 是交付日加 4 日（台北，始日不算入），`reviewGate({ contractType, deliveredOn, now })` 是閘門的判定，租賃、轉租、委託管理受閘門管，包租不受管。「現在」由呼叫端傳入。交付日存在 `org.contracts.review_delivered_on`（不在 `fields`），由 `POST /api/contracts/[id]/review-delivery` 寫入，資料庫觸發器 `contracts_review_delivery_guard` 寫填寫的時間與人、草稿的契約內容（`fields`）改動時清空（只改簽名框不清空：審閱對象是條款內容，消費者保護法第 11 條之 1、住宅租賃定型化契約應記載事項第 1 點，#1071）、送簽後凍結。閘門在合約訂閱者的 `beforeSend`（`ReviewPeriodRefusal`），送簽預覽與送簽 route 用 `reviewPeriodSendReasons` 提早列原因 |

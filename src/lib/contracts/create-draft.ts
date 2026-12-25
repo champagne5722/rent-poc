@@ -43,6 +43,7 @@ import { createContract, getContract } from './repository';
 import { preparePayeeCopy, type PayeeCopy } from './payee-account';
 import { renewalFieldsFrom } from './renewal-draft';
 import { draftOwnerName, resolveOwnerNameOfUnits } from './owner-name';
+import { unopenedTemplateFor } from './unopened-template';
 
 // 建立案件與合約草稿的核心（route 與種子共用）。三種來源：
 // 1. 從物件與案件種類建立租賃、包租、轉租（createCaseDraftFromProperty）。
@@ -143,7 +144,9 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
   // 設備附件由租賃單位裡使用中的動產帶入（#516、#517）：主辦組織自己的，代管的租賃案件再加屋主的
   const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);
   // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
-  let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing }));
+  // 範本照 currentTemplate；開發與測試環境得用環境變數指定還沒開放的版本（#1492），其他環境一律是 null
+  const template = unopenedTemplateFor(type) ?? undefined;
+  let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing, template }));
   // 登記標示由物件當時的那一份帶入（#1481，ADR-0120 決議 6）。物件還沒有時草稿沒有這個鍵。
   // 讀不到只會發生在呼叫者沒有持有這個物件，而上面已經讀到物件，所以視為程式錯誤
   const withPremises = await withPremisesMark(tx, type, property.rental_unit_id, fields);

@@ -21,7 +21,7 @@ import { checkSend, checkThenSend } from './send-check-test-kit';
 
 // 住宅租賃契約書範本 v7 的附件一與附件三給前端的介面（#1338）。接縫是 route：GET .../condition-annex、GET .../tenant-repair-annex、
 // 存草稿的 PUT /api/contracts/[id]、送簽前檢查與送簽、PDF 預覽。連線是 PGlite 的 app_rw，RLS 生效。
-// 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP）；測試存草稿時帶 fields.templateVersion = 7 指定 v7。
+// 新草稿目前綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP）；測試用環境變數 NEW_DRAFT_TEMPLATE_VERSIONS 指定 v7（contracts/unopened-template.ts）。
 
 vi.mock('@/lib/db', async (importOriginal) => {
   const os = await import('node:os');
@@ -63,6 +63,8 @@ const READY = {
   endDate: '2027-08-31',
   rent: 21000,
   deposit: 42000,
+  // v7 的草稿不預填每月繳款日（#1336）
+  payDay: 5,
   leaseTerms: FILLED_LEASE_NOTICE_TERMS,
   // 租賃標的與當事人聯絡資料也填好（#1337），這個檔只看附件
   ...FILLED_LEASE_PREMISES_FIELDS,
@@ -72,11 +74,13 @@ const BOXES: SignatureField[] = [
   { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
 ];
 
-async function create(templateVersion = 7): Promise<string> {
+async function create(templateVersion: 6 | 7 = 7): Promise<string> {
+  // 還沒開放的 v7 用環境變數指定（contracts/unopened-template.ts，#1492）；v6 是新草稿目前綁的版本
+  vi.stubEnv('NEW_DRAFT_TEMPLATE_VERSIONS', templateVersion === 7 ? 'lease:7' : '');
   const res = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: await createVerifiedProperty(kit), case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
   const id = (await json(res)).data.id as string;
-  if (templateVersion === 7) expect((await put(id, { ...READY, templateVersion: 7 })).status).toBe(200);
+  if (templateVersion === 7) expect((await put(id, READY)).status).toBe(200);
   return id;
 }
 const put = (id: string, fields: Record<string, unknown>) =>
