@@ -113,6 +113,42 @@ describe('草稿存檔時承租人換成另一個人', () => {
   });
 });
 
+describe('換成另一位承租人時逐項比對（#1337 第 3、4 項）', () => {
+  const stored = { tenantEmail: 'a@example.com', partyB: { kind: 'company', ...FILLED_LESSEE_CONTACT } as LeasePartyContact };
+  const NEW_PHONE = '0987-654-321';
+
+  it('只改電話：和存著的相同的地址清掉，新填的電話留下，前一位的地址不印進新承租人的契約', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, phone: NEW_PHONE } });
+    expect(next.partyB).toEqual({ kind: 'company', phone: NEW_PHONE });
+  });
+
+  it('只改一個地址：另一個地址與電話清掉', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, mailingAddress: '新北市（示範）新店區測試路 9 號' } });
+    expect(next.partyB).toEqual({ kind: 'company', mailingAddress: '新北市（示範）新店區測試路 9 號' });
+  });
+
+  it('三項都沒有新填的：個人或公司的選擇也一起清掉', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB } });
+    expect('partyB' in next).toBe(false);
+  });
+
+  it('三項裡有新填的、個人或公司也改了：用請求的值', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, kind: 'person', phone: NEW_PHONE } });
+    expect(next.partyB).toEqual({ kind: 'person', phone: NEW_PHONE });
+  });
+
+  it('比較時前後空白不算不同', () => {
+    const next = clearLesseeContactOnChange(stored, { tenantEmail: 'b@example.com', partyB: { ...stored.partyB, registeredAddress: ` ${stored.partyB.registeredAddress} `, phone: NEW_PHONE } });
+    expect(next.partyB).toEqual({ kind: 'company', phone: NEW_PHONE });
+  });
+
+  it('原本沒有 Email、後來才填：不算換人，已填的地址電話保留', () => {
+    const blank = { tenantEmail: '', partyB: FILLED_LESSEE_CONTACT };
+    const next = { tenantEmail: 'b@example.com', partyB: { ...FILLED_LESSEE_CONTACT } };
+    expect(clearLesseeContactOnChange(blank, next)).toBe(next);
+  });
+});
+
 describe('整理存檔的值', () => {
   it('去掉 null 與空字串、前後空白；全部清空時回空物件', () => {
     expect(normalizePartyContact({ kind: null, registeredAddress: ' 臺北市 ', mailingAddress: '', phone: undefined })).toEqual({ registeredAddress: '臺北市' });

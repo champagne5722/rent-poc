@@ -98,14 +98,28 @@ export function withoutLesseeContact<F extends object>(fields: F): F {
 
 const emailKey = (email: string | undefined): string => (email ?? '').trim().toLowerCase();
 
+const CONTACT_ITEMS = ['registeredAddress', 'mailingAddress', 'phone'] as const;
+const trimmed = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
 /**
- * 草稿存檔時，承租人的 Email 換成另一個、而請求沒有同時改聯絡資料（和存著的相同）：前一位的聯絡資料清掉（#1337）。
- * 同時給了新的聯絡資料就用新的。Email 只有大小寫或前後空白不同不算換人。
+ * 草稿存檔時，承租人的 Email 換成另一個（換了一位承租人）：前一位的聯絡資料不留給新的承租人（#1337）。
+ * 逐項和存著的比對：戶籍或營業登記地址、通訊地址、電話裡，和存著的相同的清掉，新填的留下。
+ * 個人或公司的選擇：三項裡有任一項是新填的，用請求的值；沒有新填的，三項與選擇一起清掉。整理後沒有任何內容時拿掉 `partyB`。
+ * 原本沒有 Email、後來才填，不算換人。Email 只有大小寫或前後空白不同也不算換人。
+ * 這裡的 `stored` 必須是已帶入案件更正後 Email 的那一份（更正 Email 不算換人，聯絡資料保留，見 tenant-email.ts）。
  */
 export function clearLesseeContactOnChange<F extends { tenantEmail: string; partyB?: LeasePartyContact }>(stored: F, next: F): F {
-  if (emailKey(stored.tenantEmail) === emailKey(next.tenantEmail) || next.partyB === undefined) return next;
-  const sorted = (c: LeasePartyContact | undefined) => JSON.stringify(Object.entries(c ?? {}).sort(([a], [b]) => a.localeCompare(b)));
-  return sorted(stored.partyB) === sorted(next.partyB) ? withoutLesseeContact(next) : next;
+  if (emailKey(stored.tenantEmail) === '' || emailKey(stored.tenantEmail) === emailKey(next.tenantEmail) || next.partyB === undefined) return next;
+  const previous = stored.partyB ?? {};
+  const kept: Record<string, unknown> = {};
+  for (const item of CONTACT_ITEMS) {
+    if (trimmed(next.partyB[item]) !== '' && trimmed(next.partyB[item]) !== trimmed(previous[item])) kept[item] = next.partyB[item];
+  }
+  if (Object.keys(kept).length === 0) return withoutLesseeContact(next);
+  // 和存著的相同的項目一項也沒有：全部是新填的，原樣
+  if (CONTACT_ITEMS.every((item) => item in kept || trimmed(next.partyB?.[item]) === '')) return next;
+  if (next.partyB.kind !== undefined) kept.kind = next.partyB.kind;
+  return { ...next, partyB: kept as LeasePartyContact };
 }
 
 /** 整理存檔的聯絡資料：去掉 null 與空字串、前後空白。格式已先經 partyContactInputError 檢查。 */
