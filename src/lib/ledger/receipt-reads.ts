@@ -108,7 +108,7 @@ export async function getDepositCollected(tx: OrgTx, caseId: string): Promise<nu
 }
 
 export interface ReceiptListItem extends ReceiptConfirmation {
-  /** 收款帳戶的名稱。只有主辦組織讀得到收款帳戶，案件的屋主讀到的是 null（#1591）。 */
+  /** 收款帳戶的名稱。只有主辦組織讀得到收款帳戶，案件的出租人讀到的是 null（#1591）。 */
   accountName: string | null;
   /** 現金收取。畫面的來源標示：現金收取或使用者登錄。 */
   isCash: boolean;
