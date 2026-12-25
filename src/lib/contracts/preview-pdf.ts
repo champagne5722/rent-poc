@@ -4,6 +4,7 @@
 
 import { PDFDocument } from 'pdf-lib';
 import { contractPdfRenderer } from '../contract-pdf';
+import type { LayoutDiagramPrint } from '../lease-premises/layout-diagram-page';
 import type { MandateItem } from '../mandate-schedule';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import { appendPdf } from '../pdf-append';
@@ -40,21 +41,27 @@ async function renderPreview(
   contract: PreviewContract,
   printed: Readonly<Record<string, PrintedPractitioner>>,
   mandateItems: readonly MandateItem[],
+  layoutDiagram: LayoutDiagramPrint | undefined,
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap } | null> {
   const renderer = contractPdfRenderer(contract.contract_type);
   if (!renderer) return null;
   // 現況確認附件：草稿依分流條件印，送簽後只印凍結的內容（舊的包租合約沒有內容就不印）
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
-  return renderer.renderWithPages(contract.fields, printed, { mandateItems, statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: previewMethodOf(contract) });
+  return renderer.renderWithPages(contract.fields, printed, { mandateItems, statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: previewMethodOf(contract), ...(layoutDiagram ? { layoutDiagram } : {}) });
 }
 
-/** 產出預覽 PDF。這種合約沒有預覽時回 null。 */
+/**
+ * 產出預覽 PDF（也是列印用的那一份）。這種合約沒有預覽時回 null。
+ * `layoutDiagram`（#1337）：出租一部分而且有圖的住宅租賃契約必須帶圖的內容（呼叫端讀檔並核對 SHA-256，見 lease-premises/layout-diagram.ts），
+ * 沒帶時丟 LayoutDiagramMissingError，不印出空白框。不印這一頁的合約帶了也不印。
+ */
 export async function renderContractPreviewPdf(
   contract: PreviewContract,
   printed: Readonly<Record<string, PrintedPractitioner>>,
   mandateItems: readonly MandateItem[],
+  layoutDiagram?: LayoutDiagramPrint,
 ): Promise<Uint8Array | null> {
-  const preview = await renderPreview(contract, printed, mandateItems);
+  const preview = await renderPreview(contract, printed, mandateItems, layoutDiagram);
   if (!preview) return null;
   // 紙本的包租契約書：附件二接在後面一起列印、一起簽（#855）。立約日還沒填時先不附
   const paperConsent = previewMethodOf(contract) === 'paper' && contract.contract_type === 'master_lease' && usesConditionAnnex(contract.fields) ? subleaseConsentOfMasterLease(contract.fields, 'paper') : null;
@@ -63,10 +70,10 @@ export async function renderContractPreviewPdf(
 
 /**
  * 預覽 PDF 的頁數。這種合約沒有預覽時回 null。
- * 頁數不受執業人員姓名影響，所以用空的指派產出，不必查執業人員。
+ * 頁數不受執業人員姓名影響，所以用空的指派產出，不必查執業人員。有沒有位置格局示意圖那一頁由契約欄位決定，所以不必讀圖（帶 'measure'）。
  */
 export async function contractPreviewPageCount(contract: PreviewContract, mandateItems: readonly MandateItem[]): Promise<number | null> {
-  const pdf = await renderContractPreviewPdf(contract, {}, mandateItems);
+  const pdf = await renderContractPreviewPdf(contract, {}, mandateItems, 'measure');
   return pdf ? (await PDFDocument.load(pdf)).getPageCount() : null;
 }
 
@@ -75,5 +82,5 @@ export async function contractPreviewPageCount(contract: PreviewContract, mandat
  * 不含紙本包租接在後面的附件二。這種合約沒有預覽時回 null。同樣用空的指派產出。
  */
 export async function contractPreviewPageMap(contract: PreviewContract, mandateItems: readonly MandateItem[]): Promise<PdfPageMap | null> {
-  return (await renderPreview(contract, {}, mandateItems))?.pages ?? null;
+  return (await renderPreview(contract, {}, mandateItems, 'measure'))?.pages ?? null;
 }

@@ -48,6 +48,7 @@ const leaseAttachments = (attachments: ContractAttachments | undefined) => ({
   statusAnnex: attachments?.statusAnnex,
   reviewDeliveredOn: attachments?.reviewDeliveredOn,
   signingMethod: attachments?.signingMethod,
+  layoutDiagram: attachments?.layoutDiagram,
 });
 
 const leaseRenderer: ContractPdfRenderer<LeaseContractFields> = {

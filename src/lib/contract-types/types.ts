@@ -3,6 +3,7 @@
 // 不直接判斷「是租賃合約還是委託管理合約」。只有純資料與純函式，沒有 fs，client 端也能引用。
 
 import type { ContractType, PartyLabels } from '../labels';
+import type { LayoutDiagramPrint } from '../lease-premises/layout-diagram-page';
 import type { MandateItem } from '../mandate-schedule';
 import type { SigningMethod } from '../signing-module/provider';
 import type { StatusAnnex } from '../status-annex';
@@ -64,6 +65,12 @@ export interface ContractAttachments {
    * 包租契約書範本 v5 起的送簽檢核：沒有帶是還沒選，不要求立約日（#1315、#1137）。
    */
   signingMethod?: SigningMethod;
+  /**
+   * 位置格局示意圖的內容（#1337，住宅租賃契約書範本 v7 起，出租一部分時印在最後一頁）。契約欄位只存編號，圖的內容在檔案儲存，
+   * 由呼叫端讀出、核對 SHA-256 後傳入。有沒有這一頁由契約欄位決定；要印卻沒有帶時 PDF 產出函式丟例外。
+   * 算頁數與頁面地圖帶 'measure'，不必讀檔。
+   */
+  layoutDiagram?: LayoutDiagramPrint;
 }
 
 export interface InitialFieldsInput {

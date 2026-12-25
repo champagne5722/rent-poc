@@ -14,6 +14,8 @@ import type { SigningMethod } from './signing-module/provider';
 import { PARTY_ONLY_SEATS, evaluateRouting, printOrder, type SeatView } from './signature-routing';
 import { drawLeaseAnnexes } from './pdf-lease-annexes';
 import { drawStatusAnnex } from './pdf-status-annex';
+import { drawLayoutDiagramPage } from './pdf-layout-diagram';
+import { layoutDiagramPageRequired, type LayoutDiagramPrint } from './lease-premises/layout-diagram-page';
 import type { StatusAnnex } from './status-annex';
 // 版面常數集中在 pdf-layout.ts：簽署區編輯器要用同一組數字推簽名欄的預設落點。
 import {
@@ -372,11 +374,17 @@ export interface LeasePdfAttachments {
   reviewDeliveredOn?: string | null;
   /** 簽署方式。範本 v7 起效力條依它寫作成方式（#1335），沒有帶時是線上。v6 以下不看。 */
   signingMethod?: SigningMethod;
+  /**
+   * 位置格局示意圖（#1337）。契約欄位決定要不要印這一頁（layoutDiagramPageRequired）：要印時必須帶圖，沒有帶就丟 LayoutDiagramMissingError，
+   * 不印出空白框。算頁數與頁面地圖帶 'measure'（有這一頁、不畫圖）。不必印這一頁時帶了也不印。
+   */
+  layoutDiagram?: LayoutDiagramPrint;
 }
 
 /**
  * 產出租賃契約書，同時回報頁面地圖（簽名頁與現況確認附件頁的頁碼）。
- * 頁序：本文、簽署欄、設備附件（範本 v7 起是附件一與附件三）、現況確認附件。附件都排在簽署欄之後，所以不影響簽署欄落點。
+ * 頁序：本文、簽署欄、設備附件（範本 v7 起是附件一與附件三）、現況確認附件、位置格局示意圖（#1337，出租一部分時）。附件都排在簽署欄之後，所以不影響簽署欄落點；
+ * 位置格局示意圖在最後，所以簽名頁與附件頁的頁碼都不變。
  *
  * @param practitioners 已指派的執業人員，以席位 rule_id 為鍵。沒有的席位留底線。兩方合約不需要。
  */
@@ -435,6 +443,9 @@ export async function generateContractPdfWithPages(
     );
     statusAnnexPage = w.doc.getPageCount() - 1;
   }
+
+  // 位置格局示意圖（#1337）：出租一部分時印在整份 PDF 的最後一頁，頁碼地圖不必記，簽名頁與附件頁的頁碼都在它前面
+  if (layoutDiagramPageRequired(fields)) await drawLayoutDiagramPage(w, fields, attachments.layoutDiagram);
 
   const pdf = await w.doc.save();
   return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage, ...(leaseAnnexes ?? {}) } };

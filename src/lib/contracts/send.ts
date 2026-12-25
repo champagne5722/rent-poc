@@ -2,6 +2,9 @@ import { withAnnexFields } from '../annex-signature-fields';
 import { sendConsentOnPaper } from '../case-documents/paper';
 import { prepareSubleaseConsent, sendSubleaseConsent, type PreparedConsent } from '../case-documents/sublease-consent';
 import { contractPdfRenderer } from '../contract-pdf';
+import { getFileStore } from '../file-store';
+import { layoutDiagramToPrint, LayoutDiagramUnreadableError, loadLayoutDiagramPrint } from '../lease-premises/layout-diagram';
+import type { LayoutDiagramPrint } from '../lease-premises/layout-diagram-page';
 import { ReviewPeriodRefusal } from '../contract-signing';
 import { usesConditionAnnex } from '../master-lease-clauses';
 import type { OrgTx } from '../pg/with-tx';
@@ -14,6 +17,7 @@ import { contractSubject } from '../signing-module';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { assertClock, dbNow } from '../pg/clock';
+import type { LeaseContractFields } from '../types';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
 import { evaluateContractSend, loadSendFacts, NOT_DRAFT_BLOCK, refreshFieldsForSend, SIGNING_METHOD_REQUIRED_BLOCK, type SendEvaluation } from './send-check';
 
@@ -94,6 +98,18 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   const { method, prepared } = evaluation;
   const { contract, mandateItems } = facts;
   const renderer = contractPdfRenderer(contract.contract_type)!;
+  // 送簽的 PDF 印完整的收款帳號（#1336）。用檢查那一刻讀到的（facts.previewContract），不另開交易重讀，帳號和欄位才是同一個時間點
+  const printed = facts.previewContract ?? contract;
+  // 位置格局示意圖（#1337）：出租一部分而且有圖時，PDF 最後一頁要印這張圖。查資料列在交易內，讀檔與核對 SHA-256 在交易外。
+  // 讀不到或內容不符時在這裡停止：還沒寫任何東西，也不呼叫簽署服務商，不送出沒有圖的一頁
+  let layoutDiagram: LayoutDiagramPrint | undefined;
+  try {
+    const row = printed.contract_type === 'lease' ? await inOrg((tx) => layoutDiagramToPrint(tx, printed.fields as LeaseContractFields)) : undefined;
+    layoutDiagram = await loadLayoutDiagramPrint(getFileStore('general'), row);
+  } catch (error) {
+    if (error instanceof LayoutDiagramUnreadableError) return { kind: 'refused', status: 409, message: error.message, extra: { code: 'layout_diagram_unreadable' } };
+    throw error;
+  }
 
   // 包租契約書和附件二同一個動作送出（ADR-0112 決議 5）。附件二的內容先備好（檢查已通過，這裡寫入附件二的草稿）
   let consent: Extract<PreparedConsent, { ok: true }> | null = null;
@@ -107,9 +123,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   }
 
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
-  // 送簽的 PDF 印完整的收款帳號（#1336）。用檢查那一刻讀到的（facts.previewContract），不另開交易重讀，帳號和欄位才是同一個時間點
-  const printed = facts.previewContract ?? contract;
-  const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(printed.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(mandateItems ? { mandateItems } : {}) });
+  const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(printed.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(layoutDiagram ? { layoutDiagram } : {}), ...(mandateItems ? { mandateItems } : {}) });
   // 紙本：附件二接在契約書後面一起列印、一起簽，不另建簽署任務
   const paperConsent = method === 'paper' ? consent : null;
   const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper')).pdf) : contractPdf;
