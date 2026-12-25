@@ -96,14 +96,14 @@ export function hasLayoutDiagram(fields: Pick<LeaseContractFields, 'premisesTerm
 }
 
 /**
- * 沒有權利範圍時要不要列為缺漏。目前不列（主控沒有決定，選不會讓人無路可走的做法）：
- * 權利範圍由伺服器端建立草稿時從最新核對的所有權部算出，使用者不能改（PUT /api/contracts/[id] 丟掉請求的值），
- * 沒有所有權部資料的物件沒有這個值，使用者無處可補，列為缺漏會讓這份契約永遠送不出去。條文照舊印空格。
- * 欄位清單 1.5 寫「必填」：產品決定要擋時把這裡改成 true（缺漏的名稱是 PREMISES_TERM_LABELS.rightsScope）。
+ * 專有部分權利範圍是空的時，送簽前檢查的提醒（不是缺漏，#1337）。
+ * 權利範圍由伺服器端建立草稿時從最新核對的所有權部算出，業者改不了（PUT /api/contracts/[id] 丟掉請求的值），
+ * 沒有所有權部資料的物件沒有這個值，列為缺漏會讓這份契約永遠送不出去。條文印空格，所以用提醒告訴業者這一格是空的。
+ * 只有範本 v7 起印這一格的住宅租賃契約才提醒，呼叫端判斷。
  */
-export const RIGHTS_SCOPE_REQUIRED = false;
+export const RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE = `${L.rightsScope}是空的，契約印空格。這一格由平台依所有權部資料帶入，草稿上不能修改，送簽前請確認。`;
 
-export type PremisesIssueInput = Pick<LeaseContractFields, 'propertyAddress' | 'propertyBuildingNo' | 'rightsScope' | 'premises' | 'premisesTerms'>;
+export type PremisesIssueInput = Pick<LeaseContractFields, 'propertyAddress' | 'propertyBuildingNo' | 'premises' | 'premisesTerms'>;
 
 /** 登記標示的項目對應的位置。照公告第二點的次序排：（一）標示，再（二）租賃範圍與車位。 */
 export const PREMISES_ISSUE_ORDER = [
@@ -112,7 +112,6 @@ export const PREMISES_ISSUE_ORDER = [
   'landSection',
   'landLotNos',
   'buildingNo',
-  'rightsScope',
   'exclusiveArea',
   'mainFloors',
   'mainUse',
@@ -135,9 +134,9 @@ type IssueKey = (typeof PREMISES_ISSUE_ORDER)[number];
 
 /**
  * 送簽前的缺漏：租賃標的還沒填的項目，順序照公告第二點（門牌、基地坐落、建號、權利範圍、面積、主建物、車位、他項權利、查封，再租賃範圍、車位的位置與使用時間）。
- * 登記標示的缺漏取自 missingPremisesItems。不適用的舊值不擋：改回「全部」之後的樓層與面積、沒有車位時的使用時間、選「無」時的他項權利種類。
+ * 登記標示的缺漏取自 missingPremisesItems。權利範圍不列缺漏（見 RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE）。不適用的舊值不擋：改回「全部」之後的樓層與面積、沒有車位時的使用時間、選「無」時的他項權利種類。
  */
-export function premisesIssues(input: PremisesIssueInput, options: { rightsScopeRequired?: boolean } = {}): string[] {
+export function premisesIssues(input: PremisesIssueInput): string[] {
   const mark: PremisesMark | null = input.premises ?? null;
   const terms: LeasePremisesTerms = input.premisesTerms ?? {};
   const labelOf: Partial<Record<IssueKey, string>> = {};
@@ -150,7 +149,6 @@ export function premisesIssues(input: PremisesIssueInput, options: { rightsScope
   // 沒有門牌時，登記標示會要房屋稅籍編號；有門牌時一定要有門牌
   if (mark?.noDoorplate !== true && !filled(input.propertyAddress)) add('doorplate', L.doorplate);
   if (!filled(input.propertyBuildingNo)) add('buildingNo', L.buildingNo);
-  if ((options.rightsScopeRequired ?? RIGHTS_SCOPE_REQUIRED) && !input.rightsScope) add('rightsScope', L.rightsScope);
   if (terms.encumbrance === undefined) add('encumbrance', L.encumbrance);
   else if (terms.encumbrance === 'yes' && !filled(terms.encumbranceKind)) add('encumbranceKind', L.encumbranceKind);
   if (terms.seizure === undefined) add('seizure', L.seizure);

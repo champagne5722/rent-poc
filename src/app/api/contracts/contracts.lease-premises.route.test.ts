@@ -91,6 +91,13 @@ const pdfText = async (id: string) => {
 };
 const rawFields = async (id: string) =>
   withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<{ fields: string }>('SELECT fields::text AS fields FROM org.contracts WHERE id = $1', [id])).rows[0].fields);
+/** 權利範圍只由伺服器端在建立草稿時帶入，API 不能改：測試直接寫資料庫。null 是沒有這個鍵（沒有所有權部資料的物件）。 */
+const setRightsScope = async (id: string, value: { kind: 'whole' } | null) =>
+  withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) =>
+    value
+      ? tx.query(`UPDATE org.contracts SET fields = fields || $2::jsonb WHERE id = $1`, [id, JSON.stringify({ rightsScope: value })])
+      : tx.query(`UPDATE org.contracts SET fields = fields - 'rightsScope' WHERE id = $1`, [id]),
+  );
 const reviewDelivered = async (id: string) =>
   withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<{ d: string | null }>('SELECT review_delivered_on::text AS d FROM org.contracts WHERE id = $1', [id])).rows[0].d);
 
@@ -147,6 +154,36 @@ describe('送簽前還差', () => {
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
     expect(res.status).toBe(200);
+  });
+
+  it('專有部分權利範圍是空的：不擋送簽（業者改不了這一格），送簽前檢查用提醒告訴業者', async () => {
+    const id = await create();
+    expect((await put(id, READY)).status).toBe(200);
+    await setRightsScope(id, null);
+    await deliverDraft(id);
+    const { res, check } = await checkThenSend(id);
+    expect(check.sendable).toBe(true);
+    expect(check.reasons).toEqual([]);
+    expect(check.notices).toEqual([{ code: 'rights_scope_empty', message: expect.stringContaining(T.rightsScope) }]);
+    expect(res.status).toBe(200);
+  });
+
+  it('專有部分權利範圍有值：沒有提醒', async () => {
+    const id = await create();
+    expect((await put(id, READY)).status).toBe(200);
+    await setRightsScope(id, { kind: 'whole' });
+    await deliverDraft(id);
+    const { res, check } = await checkThenSend(id);
+    expect(check.notices).toEqual([]);
+    expect(res.status).toBe(200);
+  });
+
+  it('v6 的草稿印不出權利範圍這一格，所以沒有權利範圍也沒有提醒', async () => {
+    const id = await create();
+    expect((await put(id, { ...BASE, templateVersion: 6, leaseTerms: undefined, paymentTerms: undefined, conditionAnnex: undefined, tenantRepairAnnex: undefined })).status).toBe(200);
+    await setRightsScope(id, null);
+    await deliverDraft(id);
+    expect((await checkSend(id)).notices).toEqual([]);
   });
 
   it('出租一部分：位置格局示意圖還不能上傳，所以列為缺漏，送簽被擋下（下一段接上傳）', async () => {

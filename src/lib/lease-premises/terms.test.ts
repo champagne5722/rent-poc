@@ -5,7 +5,7 @@ import { FILLED_PREMISES_MARK, FILLED_PREMISES_TERMS } from './fixtures';
 import {
   LEASE_PREMISES_PROFILE,
   PREMISES_ISSUE_ORDER,
-  RIGHTS_SCOPE_REQUIRED,
+  RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE,
   PREMISES_TERM_LABELS as L,
   buildingNoInputError,
   normalizeBuildingNo,
@@ -21,7 +21,6 @@ import {
 const FILLED: PremisesIssueInput = {
   propertyAddress: '臺北市（示範）信義區測試路 1 號 5 樓',
   propertyBuildingNo: '01234-000',
-  rightsScope: { kind: 'whole' },
   premises: FILLED_PREMISES_MARK,
   premisesTerms: FILLED_PREMISES_TERMS,
 };
@@ -122,11 +121,9 @@ describe('送簽前的缺漏', () => {
     expect(issues({ propertyBuildingNo: '  ' })).toEqual([L.buildingNo]);
   });
 
-  it('權利範圍使用者不能改：目前沒有時不列缺漏，條文印空格；產品決定要擋時，打開 rightsScopeRequired 就在建號之後列出', () => {
-    expect(RIGHTS_SCOPE_REQUIRED).toBe(false);
-    expect(issues({ rightsScope: undefined })).toEqual([]);
-    expect(premisesIssues({ ...FILLED, rightsScope: undefined }, { rightsScopeRequired: true })).toEqual([L.rightsScope]);
-    expect(premisesIssues({ ...FILLED, propertyBuildingNo: '', rightsScope: undefined }, { rightsScopeRequired: true })).toEqual([L.buildingNo, L.rightsScope]);
+  it('權利範圍使用者不能改：缺漏不看它（沒有值時送簽前檢查改用提醒，見 contracts.lease-premises.route.test.ts），提醒的文字點名這一格', () => {
+    expect(premisesIssues({ ...FILLED, rightsScope: undefined } as PremisesIssueInput)).toEqual([]);
+    expect(RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE).toContain(L.rightsScope);
   });
 
   it('登記標示的每一個項目都在順序表裡（premises-mark 新增項目時，這裡必須跟著排位置）', () => {

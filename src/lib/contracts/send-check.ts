@@ -1,6 +1,7 @@
 import { currentDocument } from '../case-documents/repository';
 import { subleaseConsentSendBlock } from '../case-documents/sublease-consent';
 import { caseTermConflict, isBrokeredCase, type CaseTermConflict } from '../case-store';
+import { usesLeaseNotice } from '../contract-clauses';
 import { contractPdfRenderer } from '../contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '../contract-types';
 import { SIGNING_METHOD_TEXT } from '../labels/paper-signing-labels';
@@ -34,6 +35,7 @@ import type { Contract, ContractFields, ManagementContractFields } from '../type
 import { evaluateRouting } from '../signature-routing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
+import { RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE } from '../lease-premises/terms';
 import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
 import { payeeAccountMissing, withPayeeAccount } from './payee-account';
 import { contractPreviewPageMap } from './preview-pdf';
@@ -462,10 +464,28 @@ export interface ContractSendCheck {
   /** 檢查用的簽署方式。null 是還沒選（#1137），這時一定不能送簽。 */
   method: SigningMethod | null;
   reasons: SendCheckReason[];
-  /** 換證窗口內的提醒。仍得送簽。 */
-  notices: SendNotice[];
+  /** 提醒：換證窗口內、專有部分權利範圍是空的。仍得送簽。 */
+  notices: ContractSendNotice[];
   /** 合約所在的案件。畫面把不動產說明書的缺項連到案件頁。 */
   caseId: string | null;
+}
+
+/** 草稿內容的提醒（#1337）：住宅租賃契約 v7 的專有部分權利範圍是空的。不擋送簽。 */
+export interface RightsScopeEmptyNotice {
+  code: 'rights_scope_empty';
+  message: string;
+}
+
+/** 送簽前檢查的提醒：執業人員的換證窗口（send-preconditions），加上草稿內容的提醒。 */
+export type ContractSendNotice = SendNotice | RightsScopeEmptyNotice;
+
+/**
+ * 草稿內容的提醒（#1337）：住宅租賃契約範本 v7 起印專有部分權利範圍這一格，值是空的時提醒業者。業者改不了這一格，所以不擋送簽。
+ * 草稿內容的提醒和送簽擋不擋無關，所以檢查列出缺漏、送不出去時也照樣提醒。
+ */
+function premisesNotices(contract: Contract): RightsScopeEmptyNotice[] {
+  if (contract.contract_type !== 'lease' || !usesLeaseNotice(contract.fields) || contract.fields.rightsScope) return [];
+  return [{ code: 'rights_scope_empty', message: RIGHTS_SCOPE_EMPTY_NOTICE_MESSAGE }];
 }
 
 /** 唯讀的送簽前檢查。facts 由呼叫端在交易內用 loadSendFacts 讀好，這裡在交易外判斷。requested 沒有指定（null）時用草稿的選擇。 */
@@ -475,7 +495,7 @@ export async function checkContractSend(facts: SendFacts, requested: SigningMeth
     sendable: evaluation.ok,
     method: effectiveSendMethod(facts.contract, requested),
     reasons: sendCheckReasons(evaluation),
-    notices: evaluation.ok ? evaluation.prepared.notices : [],
+    notices: [...(evaluation.ok ? evaluation.prepared.notices : []), ...premisesNotices(facts.contract)],
     caseId: facts.caseId,
   };
 }
