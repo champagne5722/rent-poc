@@ -376,6 +376,14 @@ describe('放棄簽署中的案件', () => {
     expect(decideCaseTransition(master('completed', 'signing'), { type: 'abandon', contractEndedByAgreement: true, reason: '原因' }, NOW)).toBeNull();
   });
 
+  it('案件的另一份合約在簽署中，不是文件項目目前指向的那一份：草稿與簽署中的案件都要先撤回（#1664）', () => {
+    for (const state of ['draft', 'signing'] as const) {
+      const snapshot = { ...lease({ state, documents: contractOf('lease.contract', 'contract-2', 'draft') }), contractInSigning: true };
+      expect(abandonBlocker(snapshot, {}), state).toBe('document_in_signing');
+      expect(decideCaseTransition(snapshot, { type: 'abandon' }, NOW), state).toBeNull();
+    }
+  });
+
   it('已生效的案件不能放棄', () => {
     expect(abandonBlocker(lease({ state: 'active' }), { contractEndedByAgreement: true, reason: '原因' })).toBe('wrong_state');
   });

@@ -1,14 +1,18 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as postAbandon } from '@/app/api/cases/[id]/abandon/route';
+import { POST as postVoidDocument } from '@/app/api/cases/[id]/documents/[documentId]/void/route';
 import { PUT as putMandatorContact } from '@/app/api/cases/[id]/mandator-contact/route';
 import { createTaskHook } from '@/app/api/contracts/create-task-hook-test-kit';
+import { POST as postCopy } from '@/app/api/contracts/[id]/copy/route';
 import { GET as getMandateItemsRoute, PUT as putMandateItems } from '@/app/api/contracts/[id]/mandate-items/route';
 import { GET as getPractitioners, PUT as putPractitioners } from '@/app/api/contracts/[id]/practitioners/route';
 import { GET as getContractRoute, PUT as putContract } from '@/app/api/contracts/[id]/route';
 import { POST as postSend } from '@/app/api/contracts/[id]/send/route';
+import { POST as postVoid } from '@/app/api/contracts/[id]/void/route';
 import { deliverDraft } from '@/app/api/contracts/review-delivery-test-kit';
 import { POST as postContract } from '@/app/api/contracts/route';
+import { loadCaseDetailNext } from '../case-detail/server';
 import { activateCase, activateMandate, grantPropertyToPractice, seedPracticeOrg } from '../case-store/entry-test-kit';
 import { LETTING } from '../letting-mandate/fixtures';
 import { getMandateItems } from '../mandate-schedule/repository';
@@ -46,6 +50,8 @@ const TENANT = { tenantName: '王小明', tenantEmail: 'lessee@example.com' };
 export const ABANDON_BLOCKED = { status: 409, body: { error: '合約正在送簽，暫時不能放棄案件，請稍後重新整理再試', code: 'contract_sending' } };
 /** 送簽中間案件被放棄：這次送簽不成立。 */
 export const SEND_REFUSED = { status: 409, body: { error: '案件剛被放棄，合約沒有送出', code: 'case_abandoned' } };
+/** 案件還有一份合約在簽署中：要先撤回，不論它是不是案件目前的那一份。 */
+export const WITHDRAW_FIRST = { status: 409, body: { error: '還有文件在簽署中，請先撤回送簽，再放棄案件', code: 'document_in_signing' } };
 export const ABANDONED = { status: 200, body: { data: { state: 'aborted' } } };
 
 export interface Reply {
@@ -233,6 +239,46 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
 
   const abandon = (d: Draft): Promise<Reply> => callAs(d.host, async () => reply(await postAbandon(req('POST', {}), params(d.caseId))));
 
+  const withdraw = (d: Draft): Promise<Reply> => callAs(d.host, async () => reply(await postVoid(req('POST', { reason: '內容要改' }), params(d.contractId))));
+
+  /** 複製已撤回的合約，新草稿成為案件目前的那一份，填到可以送簽。 */
+  async function copy(d: Draft): Promise<Draft> {
+    const { id } = await ok<{ id: string }>(d.host, () => postCopy(req('POST'), params(d.contractId)), 201);
+    const next = { ...d, contractId: id };
+    // 複製不帶簽署方式，要重選
+    await save(next, { signing_method: 'online' });
+    // 審閱期從交付日起算，新草稿要重新交付。包租沒有審閱期
+    if ((await inHost<{ contract_type: string }>(d, 'SELECT contract_type FROM org.contracts WHERE id = $1', [id]))[0].contract_type !== 'master_lease') await deliver(next);
+    return next;
+  }
+  /**
+   * 撤回線上包租另外簽的附件二，讓案件只剩合約在簽。其他合約沒有附件二，什麼都不做。
+   * 紙本的附件二和契約書印在一起，只能跟著契約書撤回，也不做。
+   */
+  async function withdrawAnnex(d: Draft): Promise<void> {
+    const annexes = await inHost<{ id: string }>(d, `SELECT o.id FROM org.documents o JOIN org.sign_tasks t ON t.org_id = o.org_id AND t.subject_id = o.id WHERE o.case_id = $1 AND o.status = 'signing'`, [d.caseId]);
+    for (const { id } of annexes) await ok(d.host, () => postVoidDocument(req('POST'), { params: Promise.resolve({ id: d.caseId, documentId: id }) }));
+  }
+  /** 送出過、已撤回的合約。案件回到草稿。 */
+  async function withdrawn(kind: DraftKind, method: SigningMethod): Promise<Draft> {
+    const d = await build[kind]();
+    const sent = await send(d, { method });
+    expect(sent, JSON.stringify(sent.body).slice(0, 400)).toMatchObject({ status: 200 });
+    await withdrawAnnex(d);
+    expect(await withdraw(d)).toMatchObject({ status: 200 });
+    createTaskHook.created.length = 0;
+    createTaskHook.voided.length = 0;
+    return d;
+  }
+
+  /** 案件詳情給主辦組織看的「放棄案件」入口。 */
+  async function abandonEntry(d: Draft): Promise<unknown> {
+    const page = await callAs(d.host, () => loadCaseDetailNext(d.caseId));
+    return page.kind === 'ok' ? page.detail.abandon : page.kind;
+  }
+  /** 不經應用程式，直接把案件改成已放棄。 */
+  const abandonInDatabase = (d: Draft) => inHost(d, `UPDATE org.cases SET state = 'aborted', state_version = state_version + 1 WHERE id = $1`, [d.caseId]);
+
   /** 送簽。afterRender 在產生 PDF 之後、寫入「送簽處理中」之前執行，during 在服務商建立任務的期間執行。 */
   async function send(d: Draft, { method = 'online', afterRender, during }: { method?: SigningMethod; afterRender?: () => Promise<void>; during?: () => Promise<void> } = {}): Promise<Reply> {
     afterRenderHook.run = afterRender ?? null;
@@ -262,7 +308,7 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
     return { case: kase.state, contract: status, tasks: tasks.length, outbox: outbox.map((o) => o.status) };
   }
 
-  return { seed, build, abandon, send, startedAgo, stateOf };
+  return { seed, build, abandon, withdraw, withdrawAnnex, copy, withdrawn, abandonEntry, abandonInDatabase, send, startedAgo, stateOf };
 }
 
 /** 送簽成立、案件沒有被放棄的樣子。 */
@@ -291,6 +337,18 @@ export function useAbandonKit(open: () => Promise<ConcurrentRouteDb>): { readonl
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
   return state;
+}
+
+/** 合約在簽署中：放棄擋下，什麼都沒有變；撤回這份合約之後能放棄。 */
+export async function expectWithdrawFirst(d: AbandonKit, signing: Draft): Promise<void> {
+  const before = await d.stateOf(signing);
+  expect(before).toMatchObject({ contract: 'signing' });
+  expect(await d.abandon(signing)).toEqual(WITHDRAW_FIRST);
+  expect(await d.stateOf(signing)).toEqual(before);
+
+  expect(await d.withdraw(signing)).toMatchObject({ status: 200 });
+  expect(await d.abandon(signing)).toEqual(ABANDONED);
+  expect(await d.stateOf(signing)).toMatchObject({ case: 'aborted', contract: 'voided' });
 }
 
 export function describeAbandonSending(label: string, open: () => Promise<ConcurrentRouteDb>): void {
@@ -334,6 +392,40 @@ export function describeAbandonSending(label: string, open: () => Promise<Concur
         expect(createTaskHook.voided).toEqual(createTaskHook.created);
         expect(await s.d.stateOf(draft)).toEqual(abandonedState(['failed']));
       });
+
+      // 送得出不是目前的那一份，由 #1276 處理。這裡只管：有合約在簽署中時不得放棄，撤回之後能放棄
+      it('送出的不是案件目前的那一份：放棄擋下並說明要先撤回，合約還在簽署中；撤回之後能放棄', async () => {
+        const source = await s.d.withdrawn(kind, method);
+        const older = await s.d.copy(source);
+        await s.d.copy(source);
+        expect(await s.d.send(older, { method })).toMatchObject({ status: 200 });
+        await s.d.withdrawAnnex(older);
+        await expectWithdrawFirst(s.d, older);
+      });
+
+      it('合約簽署中，又複製同一件案件裡已撤回的舊合約：放棄擋下並說明要先撤回，合約還在簽署中；撤回之後能放棄', async () => {
+        const source = await s.d.withdrawn(kind, method);
+        const signing = await s.d.copy(source);
+        expect(await s.d.send(signing, { method })).toMatchObject({ status: 200 });
+        await s.d.copy(source);
+        await s.d.withdrawAnnex(signing);
+        await expectWithdrawFirst(s.d, signing);
+      });
+    });
+
+    it('不是目前的那一份在簽署中：案件詳情的放棄入口也說明要先撤回，資料庫也擋下；撤回之後都放行', async () => {
+      const source = await s.d.withdrawn('self_managed_lease', 'online');
+      const older = await s.d.copy(source);
+      await s.d.copy(source);
+      expect(await s.d.send(older)).toMatchObject({ status: 200 });
+      expect(await s.d.stateOf(older)).toEqual({ ...SENT, case: 'draft' });
+      expect(await s.d.abandonEntry(older)).toEqual({ mode: 'withdraw_first' });
+      await expect(s.d.abandonInDatabase(older)).rejects.toMatchObject({ code: 'CS001' });
+
+      expect(await s.d.withdraw(older)).toMatchObject({ status: 200 });
+      expect(await s.d.abandonEntry(older)).toEqual({ mode: 'abandon', draft: true });
+      await s.d.abandonInDatabase(older);
+      expect(await s.d.stateOf(older)).toMatchObject({ case: 'aborted', contract: 'voided' });
     });
 
     it('服務商拒絕建立任務之後：能放棄', async () => {
