@@ -1,8 +1,30 @@
 // @vitest-environment node
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderListingPhoto } from '../listings/photo-image';
 import { LAYOUT_DIAGRAM_MAX_EDGE, renderLayoutDiagram } from './layout-diagram-image';
+
+// 數同時有幾個 toBuffer 在跑，驗證「一次只處理一張」：拿掉排隊時，同時送進來的會重疊，最大值大於 1。
+const probe = vi.hoisted(() => ({ active: 0, max: 0 }));
+vi.mock('sharp', async (importOriginal) => {
+  const real = ((await importOriginal()) as unknown as { default: typeof sharp }).default;
+  const wrapped = (...args: Parameters<typeof real>) => {
+    const instance = real(...args);
+    const toBuffer = instance.toBuffer.bind(instance) as (...a: unknown[]) => Promise<unknown>;
+    (instance as unknown as { toBuffer: unknown }).toBuffer = async (...a: unknown[]) => {
+      probe.active += 1;
+      probe.max = Math.max(probe.max, probe.active);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return await toBuffer(...a);
+      } finally {
+        probe.active -= 1;
+      }
+    };
+    return instance;
+  };
+  return { default: Object.assign(wrapped, real) };
+});
 
 // #1337：位置格局示意圖重新編碼。只存重新編碼過的圖，原始檔與拍攝位置都不留（ADR-0114 的做法）。
 
@@ -71,9 +93,12 @@ describe('位置格局示意圖重新編碼', () => {
     expect(await renderLayoutDiagram(new Uint8Array(await phone.clone().png({ progressive: true }).toBuffer()))).toEqual({ ok: false, error: 'too_many_pixels' });
   });
 
-  it('和刊登照片共用同一個排隊：混著送進來時一次只處理一張，壞檔不影響後面的', async () => {
+  it('和刊登照片共用同一個排隊：混著同時送進來時一次只處理一張，壞檔不影響後面的', async () => {
     const good = await phoneImage(400, 300);
-    const results = await Promise.all([renderLayoutDiagram(good), renderListingPhoto(new Uint8Array([0xff, 0xd8, 0xff])), renderLayoutDiagram(good)]);
-    expect(results.map((r) => r.ok)).toEqual([true, false, true]);
+    probe.active = 0;
+    probe.max = 0;
+    const results = await Promise.all([renderLayoutDiagram(good), renderListingPhoto(good), renderLayoutDiagram(new Uint8Array([0xff, 0xd8, 0xff])), renderListingPhoto(good), renderLayoutDiagram(good)]);
+    expect(results.map((r) => r.ok)).toEqual([true, true, false, true, true]);
+    expect(probe.max).toBe(1);
   });
 });
