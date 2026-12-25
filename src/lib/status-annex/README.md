@@ -11,7 +11,7 @@ MIL-71 的成果。依據：P0-12 AC3、ADR-0018 決議 6 與 8、GLOSSARY「現
 | `items.ts` | `STATUS_ANNEX_ITEMS`（10 項固定清單）、`STATUS_ANNEX_VERSION`、狀態標籤、備註字數上限 | 是 |
 | `types.ts` | `StatusAnnex`、`StatusAnnexRow`、`StatusAnnexStatus` | 是 |
 | `index.ts` | `defaultStatusAnnex`、`statusAnnexIssues`、`statusAnnexInputError`、`statusAnnexRequired`、`statusAnnexOf`、`statusAnnexSummary`、`statusAnnexSignatureMissingMessage`、`statusAnnexNoteMax`。client 也能引用 | 是 |
-| `server.ts` | `statusAnnexPageMap(contract)`、`statusAnnexSendReasons(contract)`。引用 PDF 產出函式，只有伺服器能引用 | 否 |
+| `server.ts` | `needsStatusAnnexPages(contract)`、`statusAnnexPageMap(contract)`、`statusAnnexSendReasons(contract)`。頁面地圖用 `contracts/preview-pdf.ts` 的 `contractPreviewPageMap` 產出，這裡不另寫。引用 PDF 產出函式，只有伺服器能引用 | 否 |
 
 ## 必附條件
 
@@ -46,7 +46,7 @@ MIL-71 的成果。依據：P0-12 AC3、ADR-0018 決議 6 與 8、GLOSSARY「現
 
 - 欄位檢核：`leaseMissingFields` 與 `leaseMissingFieldsForSend` 在必附時併入 `statusAnnexIssues`（每項要有狀態，有瑕疵的項目要有備註）。
 - 附件頁簽署區域：`send-preconditions/status-annex.ts` 的 `checkStatusAnnexSignatureFields(routing, signatureFields, pages)`。規則列要求的席位在附件頁沒有簽署區域時回 `status_annex_signature_missing`。只要求規則列指定的席位，兼任（MIL-76）與居間加包租的四位都不改這個要求。
-- 附件頁在哪一頁由產出 PDF 的函式回報（`PdfPageMap`），伺服器用 `statusAnnexPageMap`。`prepareContractSend(contract, resolution, at, db, { pages })` 收地圖並併入原因清單。送簽 route 與 `GET /api/contracts/[id]/practitioners`（確認頁的預檢）都會帶。
+- 附件頁在哪一頁由產出 PDF 的函式回報（`PdfPageMap`），伺服器用 `contractPreviewPageMap`（`contracts/preview-pdf.ts`）。送簽前檢查（`contracts/send-check.ts`）用 `needsStatusAnnexPages` 判斷要不要查附件頁，和簽名框頁碼的檢查共用同一份地圖，一次只產一份 PDF（#1536）；其他呼叫端用 `statusAnnexPageMap`。`prepareContractSend(contract, resolution, at, db, { pages })` 收地圖並併入原因清單。送簽 route 與 `GET /api/contracts/[id]/practitioners`（確認頁的預檢）都會帶。
 
 ## 給其他票
 

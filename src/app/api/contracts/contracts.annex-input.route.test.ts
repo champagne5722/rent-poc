@@ -93,3 +93,14 @@ describe('PUT /api/contracts/[id] 的附件檢查', () => {
     expect((await put(id, { conditionAnnex: tooLong })).status).toBe(400);
   });
 });
+
+describe('PUT /api/contracts/[id] 不收 paymentTerms 的合約類型（#1336）', () => {
+  it('包租合約帶 paymentTerms（含完整帳號）存檔：200，合約欄位沒有這個鍵', async () => {
+    const id = await createDraft();
+    const res = await put(id, { paymentTerms: { rentPayment: 'transfer', transferAccount: '0001-2345-6789' }, extra: 'x' });
+    expect(res.status).toBe(200);
+    const fields = await stored(id);
+    expect(fields).not.toHaveProperty('paymentTerms');
+    expect(JSON.stringify(fields)).not.toContain('2345');
+  });
+});

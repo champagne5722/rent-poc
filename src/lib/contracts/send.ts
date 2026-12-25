@@ -107,7 +107,9 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   }
 
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
-  const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(contract.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(mandateItems ? { mandateItems } : {}) });
+  // 送簽的 PDF 印完整的收款帳號（#1336）。用檢查那一刻讀到的（facts.previewContract），不另開交易重讀，帳號和欄位才是同一個時間點
+  const printed = facts.previewContract ?? contract;
+  const { pdf: contractPdf, pages: printedPages } = await renderer.renderWithPages(printed.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, signingMethod: method, ...(mandateItems ? { mandateItems } : {}) });
   // 紙本：附件二接在契約書後面一起列印、一起簽，不另建簽署任務
   const paperConsent = method === 'paper' ? consent : null;
   const pdf = paperConsent ? await appendPdf(contractPdf, (await generateSubleaseConsentPdf(paperConsent.consent, 'paper')).pdf) : contractPdf;

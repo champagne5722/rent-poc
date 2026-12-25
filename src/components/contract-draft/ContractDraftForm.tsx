@@ -22,13 +22,14 @@ import { normalizeScopes, type MandateItem } from '@/lib/mandate-schedule';
 import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import type { PdfPageMap } from '@/lib/pdf-layout';
+import { canPlaceSignatureFields } from '@/lib/signature-fields-check';
 import { evaluateRouting, hasPractitionerSeat } from '@/lib/signature-routing';
 import type { Contract, ManagementContractFields, SignatureField } from '@/lib/types';
 import DraftFormView from './DraftFields';
 import LeaveNotice from './LeaveNotice';
 import PractitionerArea, { type PractitionerAreaMode, type PractitionerAreaState } from './PractitionerArea';
 import { createPractitionerAssigner, leaveWarningText, type AssignState, type LoadOutcome } from './practitioner-assigner';
-import SignatureArea, { SeatSummary } from './SignatureArea';
+import SignatureEditor, { SeatSummary } from '@/components/signature-editor/SignatureEditor';
 import { createDraftSaver, type SaveState } from './draft-saver';
 import { afterRecordAttempt, afterReviewReadback, decideReviewCommit, laterChangedAfterDeliveryOn, reviewDateFromReadback, reviewRecordedMessage, type ReviewRecord } from '@/lib/contract-draft/review-field';
 import { taipeiDateOf } from '@/lib/review-period';
@@ -641,11 +642,21 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             </ol>
             <p className="text-muted-foreground">{SIGNING_METHOD_TEXT.paperNoMail}</p>
           </div>
-        ) : !readOnly && method === 'online' && signing.seats ? (
+        ) : canPlaceSignatureFields(readOnly, method) && signing.seats ? (
           <SeatSummary seats={signing.seats} fields={sigFields} pages={pageMap} />
         ) : null}
         {!signing.seats && !readOnly && <p className="text-sm text-destructive">{signing.reason}。{method !== null && '調整後才能放簽名框。'}</p>}
-        <SignatureArea contractId={contract.id} fields={sigFields} seats={signing.seats} readOnly={readOnly} method={method} version={pdfVersion} onChange={onSignatureChange} onPageMap={setPageMap} />
+        <SignatureEditor
+          // 預覽和送簽時產出的 PDF 用同一個產生函式。欄位存檔之後版本加一，編輯器重新讀 PDF
+          source={`/api/contracts/${encodeURIComponent(contract.id)}/pdf?v=${pdfVersion}`}
+          fields={sigFields}
+          seats={signing.seats}
+          contractType={contract.contract_type}
+          method={method}
+          readOnly={readOnly}
+          onChange={onSignatureChange}
+          onPageMap={setPageMap}
+        />
       </section>
       <div className="flex items-center gap-3 border-t pt-4">
         {readOnly ? (

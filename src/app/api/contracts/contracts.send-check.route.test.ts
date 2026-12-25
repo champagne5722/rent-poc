@@ -181,5 +181,18 @@ describe('GET /api/contracts/[id]/send-check', () => {
       expect(check.reasons).toEqual([{ code: 'signature_field_unknown_seat', message: '第 1 頁執業人員的簽名框不是這份合約的簽署席位，請刪除或重新放置這個簽名框' }]);
       expect((await checkSend(id, 'paper')).reasons.map((r) => r.code)).not.toContain('signature_field_unknown_seat');
     });
+
+    // #1536：編輯器列出這兩種框，使用者按下刪除後存檔
+    it('刪除不在任何頁上與不是這份合約席位的框並存檔：送簽前檢查不再擋，送簽成功', async () => {
+      const id = await draft();
+      await deliverDraft(id);
+      await storeFields(id, [...SIGNATURE_FIELDS, { id: 'stale', signer: 'party_b', page: 99, x: 0.1, y: 0.1, w: 0.2, h: 0.1 }, { id: 'orphan', signer: 'practitioner', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.1 }]);
+      expect(codesOf(await checkSend(id))).toEqual(['signature_field_off_page', 'signature_field_unknown_seat']);
+      const saved = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ signature_fields: SIGNATURE_FIELDS }) }), ctx(id));
+      expect(saved.status).toBe(200);
+      const { res, check } = await checkThenSend(id);
+      expect(check).toMatchObject({ sendable: true, reasons: [] });
+      expect(res.status).toBe(200);
+    });
   });
 });

@@ -11,6 +11,7 @@ import DesignSystemComponent from '@/components/design-system-settings/DesignSys
 import DesignSystemOverview from '@/components/design-system-settings/DesignSystemOverview';
 import CasesPrototype from '@/components/design-system-settings/CasesPrototype';
 import OwnerViewPrototype from '@/components/design-system-settings/OwnerViewPrototype';
+import SignatureEditorPrototype from '@/components/design-system-settings/SignatureEditorPrototype';
 import PendingPrototype from '@/components/design-system-settings/PendingPrototype';
 import PropertiesPrototype from '@/components/design-system-settings/PropertiesPrototype';
 import ShellComposition from '@/components/design-system-settings/ShellComposition';
@@ -32,6 +33,7 @@ import { NEW_CASE_ID, PROTOTYPE_SITUATIONS } from '@/lib/design-system/prototype
 import { PROPERTY_TYPES } from '@/lib/types';
 import { FILLED_VALUES, PROPERTY_NEW_SITUATIONS } from '@/lib/design-system/prototype-property-new';
 import { CASE_DETAIL_SITUATIONS, STATE_SAMPLES, caseDetailPrototype } from '@/lib/design-system/prototype-case-detail';
+import { SIGNATURE_EDITOR_SITUATIONS } from '@/lib/design-system/prototype-signature-editor';
 import { OWNER_VIEW_PHASES, OWNER_VIEW_SITUATIONS, OWNER_VIEW_WAYS, ownerViewHref, ownerViewParams, ownerViewPrototype, type OwnerViewParams } from '@/lib/design-system/prototype-owner-view';
 import type { DetailConfirm } from '@/components/reui/templates/DashboardDetailTemplate';
 import { DEMO_STATES } from '@/lib/design-system/demo-state';
@@ -381,6 +383,11 @@ const PROTOTYPE_RENDERERS: Record<string, () => CopyRender[]> = {
     ...PROPERTY_NEW_SITUATIONS.map((state) => ({ name: `登錄物件原型（${state}）`, html: html(createElement(PropertiesPrototype, { state })), userData: PROPERTY_USER_DATA, extra: PROPERTY_EXTRA })),
     { name: '登錄物件原型 不是平台營運者', html: html(createElement(PropertiesPrototype, { forbidden: true })), userData: [] },
   ],
+  // 簽名框編輯器（#1536）：每一種狀況各一頁。PDF 在瀏覽器才讀，靜態畫面是讀取中；合約頁上的字由 signature-editor.test.ts 檢查
+  '/settings/design-system/prototypes/signature-editor': () => [
+    ...SIGNATURE_EDITOR_SITUATIONS.map(({ id }) => ({ name: `簽名框編輯器（${id}）`, html: html(createElement(SignatureEditorPrototype, { state: id })), userData: [] as string[] })),
+    { name: '簽名框編輯器 不是平台營運者', html: html(createElement(SignatureEditorPrototype, { forbidden: true })), userData: [] },
+  ],
   // 還沒做原型的頁：原型裡連得到的每一種
   '/settings/design-system/prototypes/[...path]': () =>
     [['registrations', 'prototype-registration'], ['properties'], ['properties', 'asset-6'], ['requests'], ['practice'], ['unknown']].map((path) => ({ name: `暫用頁（${path.join('/')}）`, html: html(createElement(PendingPrototype, { path })), userData: [] as string[] })).concat([
@@ -509,6 +516,12 @@ const SHOWCASE_DATA = [
   'src/lib/design-system/prototype-property-new.ts',
   'src/lib/design-system/prototype-form-situations.ts',
   'src/lib/design-system/prototype-pending.ts',
+  'src/lib/design-system/prototype-signature-editor.ts',
+  // 簽名框編輯器（#1536）：合約編輯頁用的同一個元件，字寫在元件檔
+  'src/components/signature-editor/SignatureEditor.tsx',
+  'src/components/signature-editor/EditorPages.tsx',
+  'src/components/signature-editor/SeatSummary.tsx',
+  'src/components/signature-editor/StaleFields.tsx',
   'src/components/reui/templates/DashboardDetailTemplate.tsx',
   'src/lib/design-system/view.ts',
   'src/lib/design-system/brand.ts',
@@ -555,6 +568,8 @@ const SHOWCASE_SOURCE_ONLY = [
   'src/lib/properties/registration-display.ts',
   'src/components/case-create/CreateCaseDialog.tsx',
   'src/components/case-create/CreateCaseForm.tsx',
+  // 簽名框的問題，和送簽前檢查同一份（#1536）
+  'src/lib/signature-fields-check.ts',
 ] as const;
 const SHOWCASE_PREFIX = '/settings/design-system';
 const isShowcase = (route: string) => route.startsWith(SHOWCASE_PREFIX);
