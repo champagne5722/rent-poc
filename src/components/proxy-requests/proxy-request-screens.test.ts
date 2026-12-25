@@ -337,7 +337,7 @@ describe('申請列表（PracticeRequestList）', () => {
   });
 
   it('已送出的住宅包租代辦申請：沒有屋主聯絡資料的入口，因為不蒐集三項', () => {
-    const submitted = proxy({ kind: 'master_lease', kind_label: '住宅包租申請', stage: 'submitted', stage_label: PROXY_STAGE_LABEL.submitted, status: 'pending_practice' });
+    const submitted = proxy({ kind: 'master_lease', kind_label: '住宅包租申請', stage: 'submitted', stage_label: PROXY_STAGE_LABEL.submitted, status: 'pending_practice', owner_contact: 'not_needed' });
     const html = renderToStaticMarkup(
       createElement(PracticeRequestList, { requests: [practiceRequest(ID, { status: 'pending_practice' })], canCreate: true, proxyRequests: [submitted] }),
     );
