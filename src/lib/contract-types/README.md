@@ -9,7 +9,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | 檔案 | 內容 |
 |---|---|
 | `types.ts` | `ContractTypeDefinition<F>` 介面、`PartyIdentity`、`ContractListSummary` |
-| `lease.ts` | 租賃合約的定義。必填欄位檢核、建立草稿欄位、當事人取值，從原本的 wizard 與 `POST /api/contracts` 搬來。加公告的檢查（#1335）：雙方約定事項（`leaseTerms`）沒選時擋下送簽，只有範本 v7 起才檢查；押金與租期超出限制時也擋下送簽，不分範本版本。v7 另檢查租金支付、費用與稅費（`paymentTerms`，`src/lib/lease-payment-terms/`，#1336） |
+| `lease.ts` | 租賃合約的定義。必填欄位檢核、建立草稿欄位、當事人取值，從原本的 wizard 與 `POST /api/contracts` 搬來。加公告的檢查（#1335）：雙方約定事項（`leaseTerms`）沒選時擋下送簽，只有範本 v7 起才檢查；押金與租期超出限制時也擋下送簽，不分範本版本。v7 另檢查租賃標的（`premises` 與 `premisesTerms`，`src/lib/lease-premises/`，#1337）、租金支付、費用與稅費（`paymentTerms`，`src/lib/lease-payment-terms/`，#1336）與當事人的地址與電話（`partyA`、`partyB`，`src/lib/lease-party-contact/`，#1337）。缺漏的順序照公告的點次：租期與押金的限制、第二點、第四六七點、第十點以後的雙方約定事項、第二十三點，最後是附件一與附件三 |
 | `management.ts` | 委託管理合約的定義（MIL-74）。兩方當事人、委託期間、報酬約定的必填檢核，`mergeManagementFields`，建立草稿時綁範本 v1。`sendSupported` 是 `false`，送簽屬 MIL-77 |
 | `lease-family.ts` | 包租合約與轉租合約共用的檢核、當事人取值與建立草稿（MIL-199）。公告限制（`noticeLimitIssues`）：租期不得少於三十日，押金最高不得超過二個月租金。住宅租賃合約也用同一組，不分範本版本 |
 | `master-lease.ts` | 包租合約的定義（MIL-199）。出租人與包租業，條文依住宅包租契約應約定事項。範本 v4 起附附件一「租賃標的現況確認書」（#862） |

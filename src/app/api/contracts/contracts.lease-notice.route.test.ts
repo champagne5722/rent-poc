@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
+import { FILLED_LEASE_PREMISES_FIELDS } from '@/lib/lease-notice/premises-fixtures';
 import { LEASE_NOTICE_TERM_LABELS as L } from '@/lib/lease-notice/terms';
 import { FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
@@ -57,6 +58,8 @@ const READY = {
   endDate: '2027-08-31',
   rent: 21000,
   deposit: 42000,
+  // 租賃標的與當事人聯絡資料也填好（#1337），這個檔只看雙方約定事項與押金、租期
+  ...FILLED_LEASE_PREMISES_FIELDS,
 };
 /** 附件一與附件三填好（#1338）。這個檔只看雙方約定事項與押金、租期，附件的檢查在 contracts.lease-annexes.route.test.ts。 */
 const ANNEXES = { conditionAnnex: FILLED_LEASE_CONDITION_ANNEX, tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX };

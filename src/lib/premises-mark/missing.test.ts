@@ -63,13 +63,21 @@ describe('missingPremisesItems', () => {
     expect(keys({ ...COMPLETE, hasParking: true, carSpaces: 0, motorcycleSpaces: 0 })).toEqual(['parkingSpaces']);
   });
 
+  it('選有車位時，兩種個數都要填，沒有的填 0：只填一種個數也列「車位個數」，不當成 0 個（#1337）', () => {
+    const car = { level: 'below', floor: '地下一層', kind: 'flat', spaceNo: '12' } as const;
+    expect(keys({ ...COMPLETE, hasParking: true, carSpaces: 1, carParking: car })).toEqual(['parkingSpaces']);
+    expect(keys({ ...COMPLETE, hasParking: true, motorcycleSpaces: 1, motorcycleParking: { floor: '一層', spaceNo: 'M1' } })).toEqual(['parkingSpaces']);
+    expect(keys({ ...COMPLETE, hasParking: true, carSpaces: 1, motorcycleSpaces: 0, carParking: car })).toEqual([]);
+    expect(PREMISES_MARK_ITEM_LABELS.parkingSpaces).toBe('車位個數');
+  });
+
   it('選沒有車位時，不看個數與位置', () => {
     expect(keys({ ...COMPLETE, hasParking: false, carSpaces: 2 })).toEqual([]);
   });
 
   it('有汽車位時，地上或地下、樓層、平面或機械、編號都必填', () => {
     const car = { level: 'below', floor: '地下一層', kind: 'flat', spaceNo: '12' } as const;
-    const base = { ...COMPLETE, hasParking: true, carSpaces: 1 };
+    const base = { ...COMPLETE, hasParking: true, carSpaces: 1, motorcycleSpaces: 0 };
     expect(keys({ ...base, carParking: car })).toEqual([]);
     expect(keys(base)).toEqual(['carParking']);
     for (const field of ['level', 'floor', 'kind', 'spaceNo'] as const) {
@@ -79,7 +87,7 @@ describe('missingPremisesItems', () => {
   });
 
   it('有機車位時，樓層與編號必填，地上或地下得不填', () => {
-    const base = { ...COMPLETE, hasParking: true, motorcycleSpaces: 1 };
+    const base = { ...COMPLETE, hasParking: true, carSpaces: 0, motorcycleSpaces: 1 };
     expect(keys({ ...base, motorcycleParking: { floor: '一層', spaceNo: 'M1' } })).toEqual([]);
     expect(keys(base)).toEqual(['motorcycleParking']);
     expect(keys({ ...base, motorcycleParking: { floor: '一層' } })).toEqual(['motorcycleParking']);

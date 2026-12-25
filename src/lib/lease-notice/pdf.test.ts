@@ -43,8 +43,9 @@ describe('住宅租賃契約 v7 的 PDF', () => {
     }
     expect(paper).toContain(squash('本契約自簽約日起生效，租賃雙方各執一份契約正本。'));
     expect(online).toContain(squash('自租賃雙方完成電子簽署之日（簽約日）起生效'));
+    // 第二十三條：紙本多一格統一編號（身分證明文件編號）留空給當事人自己填，線上不印（deviations.ts）
     const strip = (t: string) =>
-      t.replace(squash('本契約自簽約日起生效，租賃雙方各執一份契約正本。'), '').replace(squash('本契約以電子文件方式作成，自租賃雙方完成電子簽署之日（簽約日）起生效，租賃雙方各自留存一份電子檔，效力與契約正本相同。'), '');
+      t.replaceAll(squash('統一編號（身分證明文件編號）：＿＿＿、'), '').replace(squash('本契約自簽約日起生效，租賃雙方各執一份契約正本。'), '').replace(squash('本契約以電子文件方式作成，自租賃雙方完成電子簽署之日（簽約日）起生效，租賃雙方各自留存一份電子檔，效力與契約正本相同。'), '');
     // 附件一與附件三（#1338）的簽章日期依簽署方式不同，在 pdf-lease-annexes.test.ts 驗；這裡只比到附件之前的契約書
     const body = (t: string) => t.slice(0, t.indexOf(squash('附件一　租賃標的現況確認書填表日期')));
     expect(strip(body(online))).toBe(strip(body(paper)));

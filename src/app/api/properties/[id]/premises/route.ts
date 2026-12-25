@@ -4,6 +4,7 @@ import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { parsePremisesMark } from '@/lib/premises-mark';
+import { premisesMarkInvalid } from '@/lib/premises-mark/invalid';
 import { premisesMarkOwnerOnly } from '@/lib/premises-mark/owner-only';
 import { readPremisesMark, writePremisesMark } from '@/lib/premises-mark/repository';
 import { getProperty } from '@/lib/properties';
@@ -48,9 +49,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     if (property.archived_at) return archived();
     const mark = typeof body === 'object' && body !== null && 'mark' in body ? (body as { mark: unknown }).mark : undefined;
     const parsed = parsePremisesMark(mark);
-    if (!parsed.ok) {
-      return jsonError(400, parsed.error, { extra: { field: parsed.field, ...(parsed.rowIndex === undefined ? {} : { row_index: parsed.rowIndex }) } });
-    }
+    if (!parsed.ok) return premisesMarkInvalid(parsed);
     const result = await writePremisesMark(tx, property.rental_unit_id, parsed.value, rc.userId);
     if (result === 'not_found') return propertyNotFound();
     if (result === 'read_only') return propertyReadOnly();

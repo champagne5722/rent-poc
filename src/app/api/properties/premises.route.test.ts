@@ -57,6 +57,7 @@ const COMPLETE = {
   mainUse: '住家用',
   hasParking: true,
   carSpaces: 1,
+  motorcycleSpaces: 0,
   carParking: { level: 'below', floor: '地下一層', kind: 'flat', spaceNo: '12' },
 };
 

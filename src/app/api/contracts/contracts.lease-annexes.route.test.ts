@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
+import { FILLED_LEASE_PREMISES_FIELDS } from '@/lib/lease-notice/premises-fixtures';
 import { FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
@@ -63,6 +64,8 @@ const READY = {
   rent: 21000,
   deposit: 42000,
   leaseTerms: FILLED_LEASE_NOTICE_TERMS,
+  // 租賃標的與當事人聯絡資料也填好（#1337），這個檔只看附件
+  ...FILLED_LEASE_PREMISES_FIELDS,
 };
 const BOXES: SignatureField[] = [
   { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },

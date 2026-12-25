@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_TEMPLATE, LEASE_TEMPLATE_V7, bindTemplate } from '../clause-library';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '../lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
+import { FILLED_LEASE_PREMISES_FIELDS } from '../lease-notice/premises-fixtures';
 import { FILLED_LEASE_PAYMENT_TERMS } from '../lease-payment-terms/fixtures';
 import type { Contract, LeaseContractFields } from '../types';
 import { initialFieldsFor, missingFieldsForSendOf, missingFieldsOf } from './index';
@@ -23,6 +24,8 @@ function lease(over: Partial<LeaseContractFields> = {}): Contract {
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
     // 租金支付、費用與稅費（#1336）也填好，這裡只看附件
     paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
+    // 租賃標的與當事人聯絡資料也填好（#1337）
+    ...FILLED_LEASE_PREMISES_FIELDS,
     conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
     tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX,
     ...bindTemplate([], { template: LEASE_TEMPLATE_V7 }),
