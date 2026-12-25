@@ -13,7 +13,7 @@ import {
   type CreationVerdict,
   type CredentialState,
 } from '../registry-rules';
-import { certificateNoticeStep, hasLiveEmployment } from './certificate-entry';
+import { certificateEntryMode, certificateNoticeStep, hasLiveEmployment } from './certificate-entry';
 import { formatCertificateNumber, type CertificateForm, type CertificateNumber } from './rules';
 
 // 執業人員端（MIL-111，ADR-0022 決議 9）：本人登錄證書、建立任職、補同意書、結束任職。組織成員脈絡。
@@ -194,6 +194,10 @@ export type EmploymentCreated = {
   /** 經紀人員掛第二家時的提示，要求上傳所屬業者的同意書。 */
   notice: string | null;
 };
+function assertNever(value: never): never {
+  throw new Error(`未處理的登錄模式：${String(value)}`);
+}
+
 export type EmploymentBlocked = { status: 'blocked'; message: string };
 
 /** 阻擋與提示都寫稽核事件，含證號、時間與原因（P0-05 AC6）。事件在宣稱方自己的鏈。 */
@@ -353,8 +357,21 @@ export type CreateEmploymentResult =
   | { status: 'consent_required' }
   | { status: 'no_certificate' }
   | { status: 'entity_not_ready' }
-  | { status: 'already_employed' };
+  | { status: 'already_employed' }
+  /** 證書不是已驗證（待驗證或已失效）。請本人先送證書，不建任職。 */
+  | { status: 'certificate_not_verified'; certificateState: CredentialState };
 
+/**
+ * 換公司只建任職（ADR-0022 決議 9）。檢查順序：執業主體未登錄、沒有這張證書、已有未失效的任職、證書不是已驗證、未同意告知。
+ * 證書狀態用 certificateEntryMode 判斷，與畫面同一份。登錄證書同時建任職走 registerCertificate，不經過這裡。
+ *
+ * 不鎖證書那一列，理由：
+ * - 目前沒有程式會把已驗證的證書改成已失效。資料庫的轉移表允許 verified 到 lapsed，但審核台只核待驗證的項目，
+ *   registry-rules 的 lapse_certificate 計時器動作還沒有任何程式執行。所以兩次讀寫之間證書狀態不會變。
+ * - app_rw 不能直接鎖表，要鎖得改資料庫函式。registry.create_employment 本身不查證書狀態，
+ *   而且登錄證書同時建任職（證書待驗證）也呼叫它，函式內不能無條件加這個檢查。
+ * 日後加上「已驗證改已失效」的動作（例如執行計時器）時，要重新評估：在資料庫函式加參數並鎖證書那一列。
+ */
 export async function createEmployment(
   tx: OrgTx,
   input: { partyId: string; certificateId: string; startedOn: string; now: Date },
@@ -364,6 +381,18 @@ export async function createEmployment(
   const cert = mine.certificates.find((c) => c.id === input.certificateId);
   if (!cert) return { status: 'no_certificate' };
   if (hasLiveEmployment(mine.employments, cert.id)) return { status: 'already_employed' };
+  const mode = certificateEntryMode(cert, mine.employments);
+  switch (mode) {
+    case 'create_employment':
+      break;
+    case 'nothing_to_do':
+      // 上面已回 already_employed，這裡到不了。留著讓日後多一種模式時，編譯會要求處理
+      return { status: 'already_employed' };
+    case 'submit_certificate':
+      return { status: 'certificate_not_verified', certificateState: cert.state };
+    default:
+      return assertNever(mode);
+  }
   // 同意是記在登錄時所在的組織。換到新組織要在新組織重新表態
   if (!(await hasAgreed(tx, input.partyId))) return { status: 'consent_required' };
 
