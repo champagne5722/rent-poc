@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
+import { managedLeaseReadyToClose } from '../case-history/write-back-kit';
+import { recordSettlement } from '../case-settlement';
 import { handOver } from '../case-store/case-custodies-suite';
 import type { FileStore } from '../file-store';
 import type { Actor, MovableEnv } from '../movables/movable-test-env';
@@ -285,6 +287,25 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       });
       expect((await chainOf(env.practice)).slice(host.length)).toEqual([{ action: 'operator.access', actor_type: 'operator', case_id: null }]);
       expect(await chainOf(env.stranger)).toEqual(handler);
+    });
+
+    it('案件結束時寫回點交內容：經手過、今天不再經手的組織的動產不變；沒有換手過與收回來的案件照舊寫', async () => {
+      const notes = async (route: Actor[]) => {
+        const { leaseCase, movable, hostMovable } = await managedLeaseReadyToClose(env, { endMandateFirst: true });
+        for (const to of route) await giveTo(to, leaseCase);
+        const closer = route.at(-1) ?? env.practice;
+        const settled = await env.as(closer, async (tx) => {
+          await tx.query(`SELECT set_config('app.actor_org_id', $1, true), set_config('app.actor_case_id', $2, true), set_config('app.org_id', $3, true)`, [closer.orgId, leaseCase, env.practice.orgId]);
+          return recordSettlement(tx, { caseId: leaseCase, method: 'external', settledOn: '2026-01-15', note: '已在系統外結清', evidence: null, actorPartyId: closer.partyId, path: 'host_org' });
+        });
+        expect(settled.ok).toBe(true);
+        const noteOf = async (actor: Actor, id: string) => (await env.as(actor, (tx) => tx.query<{ condition_note: string | null }>('SELECT condition_note FROM org.movables WHERE id = $1', [id]))).rows[0].condition_note;
+        return { host: await noteOf(env.practice, hostMovable.id), owner: await noteOf(env.owner, movable.id) };
+      };
+      expect(await notes([]), '沒有換手過').toEqual({ host: '刮傷', owner: '損壞：不冷' });
+      expect(await notes([env.stranger]), '甲交給乙').toEqual({ host: null, owner: '損壞：不冷' });
+      expect(await notes([env.owner, env.stranger]), '甲交給屋主，屋主再交給丙').toEqual({ host: null, owner: null });
+      expect(await notes([env.stranger, env.practice]), '甲收回來').toEqual({ host: '刮傷', owner: '損壞：不冷' });
     });
 
     it('租賃單位上的案件：交出去的當成別人的，不回案件編號；出租履歷不列；屋主照舊讀得到', async () => {

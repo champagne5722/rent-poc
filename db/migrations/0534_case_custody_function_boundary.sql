@@ -1555,3 +1555,139 @@ BEGIN
   RETURN QUERY SELECT 'ended'::text, v_status IN ('completed', 'request_completed');
 END
 $function$;
+
+-- ============================================================================
+-- 案件結束時寫回資產（0481）
+
+-- 經手過、今天不再經手的組織。呼叫前 app.org_id 必須是資料所在的組織。沒有換手過時是空的。
+CREATE FUNCTION org.former_handlers(p_case_id text) RETURNS text[]
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT coalesce(array_agg(f.handler_org_id), '{}')
+    FROM (SELECT u.handler_org_id FROM org.case_custodies u
+           WHERE u.org_id = current_setting('app.org_id', true) AND u.case_id = p_case_id
+           GROUP BY u.handler_org_id HAVING bool_and(u.ended_at IS NOT NULL)) f
+$$;
+REVOKE ALL ON FUNCTION org.former_handlers(text) FROM PUBLIC;
+
+-- 和 0481 相同，只多一個條件：經手過、今天不再經手的組織，點交內容不寫回它的動產。
+-- 否則前一手從自己的動產看得到換手之後的點交內容。
+CREATE OR REPLACE FUNCTION registry.write_back_on_case_end()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'registry', 'pg_temp'
+AS $function$
+DECLARE
+  v_org     text := NEW.org_id;
+  v_prev    text := coalesce(current_setting('app.org_id', true), '');
+  v_kind    text;
+  v_start   date;
+  v_end     date;
+  v_ended   date := (NEW.occurred_at AT TIME ZONE 'Asia/Taipei')::date;
+  v_reason  text;
+  v_text    text;
+  v_moveout jsonb;
+  v_units   text[];
+  v_rows    jsonb;
+  v_owners  text[];
+  v_row     jsonb;
+  v_movable text;
+  v_cond    text;
+  v_target  text;
+  v_former  text[];
+BEGIN
+  -- 讀寫案件所在的組織。事件在這個組織寫入，脈絡本來就是它，這裡明寫一次
+  PERFORM set_config('app.org_id', v_org, true);
+
+  SELECT k.case_kind, k.term_start, k.term_end INTO v_kind, v_start, v_end
+    FROM org.cases k WHERE k.org_id = v_org AND k.id = NEW.case_id;
+  IF v_kind IS NULL THEN
+    PERFORM set_config('app.org_id', v_prev, true);
+    RETURN NULL;
+  END IF;
+
+  IF NEW.type = 'handed_over' THEN
+    v_reason := 'handover';
+  ELSIF NEW.payload ->> 'via' = 'owner_release' THEN
+    v_reason := 'owner_release';
+  ELSIF NEW.payload ->> 'endSource' = 'renewal' THEN
+    v_reason := 'renewal';
+  ELSIF NEW.to_state = 'expired' THEN
+    v_reason := 'expiry';
+  ELSIF NEW.to_state = 'terminated' THEN
+    v_reason := 'early_termination';
+    v_text := nullif(btrim(left(NEW.payload ->> 'reason', 200)), '');
+  ELSE
+    SELECT e.payload INTO v_moveout FROM org.case_events e
+     WHERE e.org_id = v_org AND e.case_id = NEW.case_id AND e.type = 'move_out_started'
+     ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1;
+    v_reason := CASE v_moveout ->> 'endReason' WHEN 'expiry' THEN 'expiry' WHEN 'early_termination' THEN 'early_termination' ELSE 'unspecified' END;
+    IF v_reason = 'early_termination' THEN
+      v_text := nullif(btrim(left(v_moveout ->> 'endReasonText', 200)), '');
+      IF (v_moveout ->> 'terminationDate') ~ '^\d{4}-\d{2}-\d{2}$' THEN
+        v_end := (v_moveout ->> 'terminationDate')::date;
+      END IF;
+    END IF;
+  END IF;
+
+  SELECT coalesce(array_agg(DISTINCT t.rental_unit_id), ARRAY[]::text[]) INTO v_units
+    FROM org.case_targets t WHERE t.org_id = v_org AND t.case_id = NEW.case_id AND t.rental_unit_id IS NOT NULL;
+
+  INSERT INTO registry.rental_unit_history (id, rental_unit_id, case_org_id, case_id, case_kind, period_start, period_end, ended_on, end_reason, end_reason_text)
+  SELECT registry.new_ulid(), u, v_org, NEW.case_id, v_kind, v_start, v_end, v_ended, v_reason, v_text
+    FROM unnest(v_units) AS u
+  ON CONFLICT (case_org_id, case_id, rental_unit_id) DO NOTHING;
+
+  IF NEW.to_state = 'closed' AND v_kind IN ('lease', 'master_lease', 'sublease') THEN
+    SELECT r.equipment_rows INTO v_rows FROM org.inspection_records r
+     WHERE r.org_id = v_org AND r.case_id = NEW.case_id AND r.kind = 'move_out' AND r.state IN ('confirmed', 'deemed_completed');
+    IF v_rows IS NOT NULL AND jsonb_array_length(v_rows) > 0 THEN
+      v_former := org.former_handlers(NEW.case_id);
+      -- 屋主的組織：這個業者在這些租賃單位的委託申請的屋主，加上持有這些物件的組織。先整批讀出來，再切換組織脈絡寫入
+      SELECT coalesce(array_agg(DISTINCT o), ARRAY[]::text[]) INTO v_owners FROM (
+        SELECT r.owner_org_id AS o
+          FROM registry.mandate_requests r
+          JOIN registry.mandate_request_units mu ON mu.request_id = r.id
+         WHERE r.practice_org_id = v_org AND mu.rental_unit_id = ANY (v_units) AND r.owner_org_id IS NOT NULL
+        UNION
+        SELECT h.org_id
+          FROM registry.rental_units ru
+          JOIN registry.live_holdings h ON h.asset_id = ru.anchor_id
+         WHERE ru.id = ANY (v_units)
+      ) x WHERE o IS NOT NULL AND o <> v_org AND o <> ALL (v_former);
+
+      FOR v_row IN SELECT e FROM jsonb_array_elements(v_rows) AS x(e)
+      LOOP
+        CONTINUE WHEN coalesce((v_row ->> 'notInUnit')::boolean, false);
+        CONTINUE WHEN v_row ? 'current' AND jsonb_typeof(v_row -> 'current') = 'null';
+        v_movable := coalesce(v_row -> 'current' ->> 'movableId', v_row ->> 'movableId');
+        v_cond := btrim(coalesce(v_row ->> 'condition', ''));
+        CONTINUE WHEN v_movable IS NULL OR v_cond = '';
+        IF btrim(coalesce(v_row ->> 'note', '')) <> '' THEN
+          v_cond := v_cond || '：' || btrim(v_row ->> 'note');
+        END IF;
+        v_cond := left(v_cond, 100);
+        IF v_row ->> 'provider' = 'owner' THEN
+          FOREACH v_target IN ARRAY v_owners
+          LOOP
+            PERFORM set_config('app.org_id', v_target, true);
+            UPDATE org.movables m SET condition_note = v_cond
+             WHERE m.org_id = v_target AND m.id = v_movable AND m.status = 'in_use' AND m.rental_unit_id = ANY (v_units);
+          END LOOP;
+          PERFORM set_config('app.org_id', v_org, true);
+        ELSIF v_org <> ALL (v_former) THEN
+          UPDATE org.movables m SET condition_note = v_cond
+           WHERE m.org_id = v_org AND m.id = v_movable AND m.status = 'in_use';
+        END IF;
+      END LOOP;
+    END IF;
+  END IF;
+
+  PERFORM set_config('app.org_id', v_prev, true);
+  RETURN NULL;
+END
+$function$;
