@@ -120,7 +120,7 @@ components:
 
 `muted-foreground` 與 `destructive` 比官方值深一點，讓文字對比達到 4.5:1。
 
-業務狀態的顏色只由 `StatusTag`（`src/components/reui/blocks/tasks/status-tag.tsx`）畫，頁面只給名稱與色調。名稱與色調取自 `src/lib/status-presentation.ts`。
+業務狀態的顏色只由 `StatusTag`（`src/components/reui/blocks/tasks/status-tag.tsx`）畫，頁面只給名稱與色調。名稱與色調取自 `src/lib/status-presentation.ts`。那裡還沒有的狀態，原型先在自己的資料檔照下表選色調，接真實資料時再加進去。
 
 | 色調 | 意思 | 樣子 |
 | -- | -- | -- |
@@ -199,10 +199,13 @@ components:
 
 照認可的案件列表抄結構，換掉資料：
 
-1. 資料：`src/lib/design-system/prototype-cases.ts`。假資料用正式資料的型別，標示用 `PROTOTYPE_MARK`，側欄用 `prototypeShell`。
-2. 主元件：`src/components/design-system-settings/CasesPrototype.tsx`，只選版型並傳資料。
-3. 頁面：`src/app/settings/design-system/prototypes/cases/page.tsx`，檢查身分並傳 `state`。
-4. 在 `src/lib/ui-structure/route-registry.mjs` 登記。詳情與表單的範本是 `prototype-case-detail.ts`、`prototype-property-new.ts`、`prototype-case-create.ts`。
+1. 資料：`src/lib/design-system/prototype-cases.ts`。假資料用正式資料的型別。同一個檔提供 `PROTOTYPE_MARK`（原型標示）、`prototypeShell`（側欄，參數是目前所在的選單項；還沒有選單項的新頁傳空字串）、`prototypeHref`（連到別的原型頁）。
+2. 主元件：`src/components/design-system-settings/CasesPrototype.tsx`，只選版型並傳資料。沒有權限時傳 `notice`，文字用 `FORBIDDEN_NOTICE`。
+3. 頁面：`src/app/settings/design-system/prototypes/cases/page.tsx`，用 `openDesignSystem` 檢查身分，並把網址的 `state` 傳給主元件。
+4. 狀況：網址用 `state=empty`、`loading`、`error` 切換，頁面上方放切換鈕（`situations`）。載入中與載入失敗傳 `list.status`，沒有資料寫在 `emptyText`。很長的文字與很多筆放在平常的假資料裡。
+5. 登記：路由寫進 `src/lib/ui-structure/route-registry.mjs`，並加進 `src/lib/design-system/catalog.ts` 的 `PROTOTYPES`，展示站的總覽才看得到。
+
+詳情與表單的範本是 `prototype-case-detail.ts`、`prototype-property-new.ts`、`prototype-case-create.ts`。
 
 ## Do's and Don'ts
 
