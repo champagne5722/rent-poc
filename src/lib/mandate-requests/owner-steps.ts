@@ -3,6 +3,7 @@
 // 核對中、被個案擋住與已核對但物件未成立，屋主看到的字一樣（ADR-0028 決議 1）。業者端不得匯入這個檔。
 
 import type { OwnerMandateRequest, OwnerRequestStep, PropertyGroup, UnitOptionState } from '../types';
+import { noticeAllowsSubmit, submitNoticeHint, type SubmitNoticePhase } from './principal-notice';
 import { unitOptions, type NextStepView, type UnitOption } from './view';
 
 /** 平台核對的目標時間。這是目標，不是承諾。待法務確認。 */
@@ -205,4 +206,50 @@ export function ownerRequestReminders(requests: readonly OwnerMandateRequest[]):
         detail: ready ? `回到${name}，選租賃單位並送出。` : (submitBlockedText(request.progress) ?? `回到${name}，確認資料並送出。`),
       };
     });
+}
+
+// 申請頁的畫面（MIL-206、MIL-210、MIL-224 畫面段） -------------------------------------------------------------------
+
+/** 屋主的申請頁：fill 是確認資料、選租賃單位並送出；expired 是連結過期的說明；submitted 是已送出的申請內容。 */
+export type OwnerRequestScreen = 'fill' | 'expired' | 'submitted';
+
+export function ownerRequestScreen(status: OwnerMandateRequest['status']): OwnerRequestScreen {
+  if (status === 'pending_owner') return 'fill';
+  return status === 'expired' ? 'expired' : 'submitted';
+}
+
+/** 三個步驟的步驟條：填寫中與等業者接受時顯示。 */
+export function showsOwnerSteps(status: OwnerMandateRequest['status']): boolean {
+  return status === 'pending_owner' || status === 'pending_practice';
+}
+
+/** 上傳謄本的區塊：代填資料確認後，到平台核對通過為止。propertyId 是確認的租賃單位所在的物件列，找不到時是 null。 */
+export function showsTranscriptStep(input: { status: OwnerMandateRequest['status']; step: OwnerRequestStep | null; propertyId: string | null }): boolean {
+  if (input.status !== 'pending_owner' || input.propertyId === null) return false;
+  return input.step === 'confirmed_awaiting_transcript' || input.step === 'under_review' || input.step === 'not_passed';
+}
+
+export interface OwnerSubmitState {
+  /** 顯示「申請送出者資料告知」。 */
+  showNotice: boolean;
+  /** 「送出申請」停用。 */
+  disabled: boolean;
+  /** 停用的原因。沒有要說明的是 null。 */
+  hint: string | null;
+}
+
+/**
+ * 「送出申請」能不能按：選了能送出的租賃單位，而且同意了告知。
+ * 到送出那一步，或已選租賃單位時，才顯示告知。說明先寫步驟的原因，再寫告知的原因。
+ * 伺服器有自己的完整檢查（submit route 與 registry.submit_mandate_request），這裡只決定畫面。
+ */
+export function ownerSubmitState(input: { step: OwnerRequestStep | null; pickedCount: number; noticePhase: SubmitNoticePhase }): OwnerSubmitState {
+  const nothingPicked = input.pickedCount === 0;
+  const showNotice = input.step === 'ready_to_submit' || !nothingPicked;
+  const blockedText = nothingPicked ? submitBlockedText(input.step) : null;
+  return {
+    showNotice,
+    disabled: nothingPicked || (showNotice && !noticeAllowsSubmit(input.noticePhase)),
+    hint: blockedText ?? (showNotice ? submitNoticeHint(input.noticePhase) : null),
+  };
 }

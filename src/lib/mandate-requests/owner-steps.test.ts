@@ -6,12 +6,17 @@ import {
   ownerEffectiveStep,
   ownerPendingNextStep,
   ownerRequestReminders,
+  ownerRequestScreen,
   ownerSteps,
+  ownerSubmitState,
   propertyIdOfUnit,
   REVIEW_TARGET_TEXT,
+  showsOwnerSteps,
+  showsTranscriptStep,
   submitBlockedText,
   unitChoices,
 } from './owner-steps';
+import { PRINCIPAL_NOTICE_REQUIRED_MESSAGE } from './messages';
 
 // 物件成立才能送出申請的畫面判斷（MIL-224 畫面段）。純函式，沒有 I/O。
 
@@ -216,5 +221,62 @@ describe('工作台的申請提示', () => {
   it('一份提示一個連結目標，順序照輸入', () => {
     const list = ownerRequestReminders([ownerRequest({ id: 'A1' }), ownerRequest({ id: 'B2', progress: 'ready_to_submit' })]);
     expect(list.map((r) => r.requestId)).toEqual(['A1', 'B2']);
+  });
+});
+
+describe('送出申請的按鈕與告知', () => {
+  const state = (extra: Partial<Parameters<typeof ownerSubmitState>[0]> = {}) => ownerSubmitState({ step: 'ready_to_submit', pickedCount: 1, noticePhase: 'agreed', ...extra });
+
+  it('選了租賃單位而且同意告知：能送出，沒有說明', () => {
+    expect(state()).toEqual({ showNotice: true, disabled: false, hint: null });
+  });
+
+  it('沒選租賃單位：不能送出，已同意告知也一樣', () => {
+    expect(state({ pickedCount: 0 })).toEqual({ showNotice: true, disabled: true, hint: null });
+  });
+
+  it('到了送出那一步，沒選也沒同意：說明是告知的階段', () => {
+    expect(state({ pickedCount: 0, noticePhase: 'ask' })).toEqual({ showNotice: true, disabled: true, hint: PRINCIPAL_NOTICE_REQUIRED_MESSAGE });
+  });
+
+  it('選了但還沒同意告知：不能送出，說明是告知的階段', () => {
+    expect(state({ noticePhase: 'ask' })).toEqual({ showNotice: true, disabled: true, hint: PRINCIPAL_NOTICE_REQUIRED_MESSAGE });
+    expect(state({ noticePhase: 'objected' })).toEqual({ showNotice: true, disabled: true, hint: '你不同意時，本平台不會送出你的申請。要送出時，請改按「同意」。' });
+    for (const noticePhase of ['viewer', 'loading', 'failed'] as const) expect(state({ noticePhase }).disabled, noticePhase).toBe(true);
+  });
+
+  it('還沒到送出那一步、也沒選：不顯示告知，說明是這一步為什麼不能送', () => {
+    expect(state({ step: 'under_review', pickedCount: 0, noticePhase: 'ask' })).toEqual({
+      showNotice: false,
+      disabled: true,
+      hint: '平台核對通過後，才能送出申請。核對的目標時間是 1 個工作日。',
+    });
+  });
+
+  it('已選能送出的租賃單位時，步驟不在送出那一步也要顯示告知並同意', () => {
+    expect(state({ step: 'under_review', noticePhase: 'ask' })).toEqual({ showNotice: true, disabled: true, hint: PRINCIPAL_NOTICE_REQUIRED_MESSAGE });
+    expect(state({ step: 'under_review' })).toEqual({ showNotice: true, disabled: false, hint: null });
+  });
+});
+
+describe('申請頁顯示哪一種畫面', () => {
+  it('待屋主確認是填寫，連結失效是過期說明，其餘是申請內容', () => {
+    expect(ownerRequestScreen('pending_owner')).toBe('fill');
+    expect(ownerRequestScreen('expired')).toBe('expired');
+    for (const status of ['pending_practice', 'accepted', 'declined', 'withdrawn', 'ended', 'completed'] as const) expect(ownerRequestScreen(status), status).toBe('submitted');
+  });
+
+  it('步驟條只在填寫中與等業者接受時顯示', () => {
+    expect(showsOwnerSteps('pending_owner')).toBe(true);
+    expect(showsOwnerSteps('pending_practice')).toBe(true);
+    for (const status of ['expired', 'accepted', 'declined', 'withdrawn', 'ended', 'completed'] as const) expect(showsOwnerSteps(status), status).toBe(false);
+  });
+
+  it('上傳謄本：資料已確認、核對中與沒通過時顯示，找得到物件才顯示', () => {
+    const shows = (step: OwnerRequestStep | null, propertyId: string | null = 'P1', status: OwnerMandateRequest['status'] = 'pending_owner') => showsTranscriptStep({ status, step, propertyId });
+    for (const step of ['confirmed_awaiting_transcript', 'under_review', 'not_passed'] as const) expect(shows(step), step).toBe(true);
+    for (const step of ['not_confirmed', 'ready_to_submit', 'submitted', null] as const) expect(shows(step), String(step)).toBe(false);
+    expect(shows('under_review', null)).toBe(false);
+    expect(shows('under_review', 'P1', 'pending_practice')).toBe(false);
   });
 });
