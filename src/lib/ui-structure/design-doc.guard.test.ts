@@ -6,7 +6,7 @@ import { parseCssRules, tokenValues } from './reui-theme';
 
 // 根目錄的 DESIGN.md 是做後台新畫面的人與代理第一份讀到的外觀文件。
 // 依據：使用者 2026-12-25「依照現在的設計系統，完全重構 design.md」「我發現照著跑會看到舊的」。
-// 這支測試守住三件事：文件的值等於現行主題檔；文件不寫已被取代的外觀；文件指到的檔案都在。
+// 這支測試守住下列事項：文件的值等於現行主題檔與官方元件檔；文件不寫已被取代的外觀；文件指到的檔案都在；官方元件預設裝到現行的目錄。
 
 const DOC = 'DESIGN.md';
 const THEME = 'src/components/reui/theme-official.css';

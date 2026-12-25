@@ -1,6 +1,6 @@
 // legacy-antd-theme.yaml 手寫的字級、行高與頁首高對照主題檔（#1132）。只給測試用，不被頁面匯入。
 // colors 與 rounded.lg 由 design-sync.ts 產生；typography 與 Layout.headerHeight 仍是手寫，因為 legacy-antd-theme.yaml 的字級
-// 是 antd 頁面的值，使用者確認 ReUI 版之前不得改。所以這裡不產生，只做「綁住」：
+// 是 antd 頁面的值，舊頁刪除之前不得改。所以這裡不產生，只做「綁住」：
 // - 對照表：legacy-antd-theme.yaml 的欄位對主題檔的代號。
 // - 現行主題下的已知差異逐項登記（KNOWN_DESIGN_DIFFS）。沒登記的差異、登記的值過期、差異消失了還留著登記，都算問題。
 // - 換成 ReUI 版時（activeKnownDiffs 回傳空陣列）不接受任何差異，問題訊息列出每一個要改的欄位與新值。
@@ -28,7 +28,7 @@ export type KnownDiff = Diff & { reason: string };
 
 /**
  * 現行主題（theme-linear.css）下 legacy-antd-theme.yaml 與主題檔不同的欄位。legacy-antd-theme.yaml 驅動 antd 頁面，值維持現狀；
- * 行高比的比較用「行高 px 除以字級 px」四捨五入到小數兩位。使用者確認 ReUI 版後，這張表必須清空（見 activeKnownDiffs）。
+ * 行高比的比較用「行高 px 除以字級 px」四捨五入到小數兩位。這張表隨舊頁一起刪除（ADR-0121），不再清空。
  */
 export const KNOWN_DESIGN_DIFFS: readonly KnownDiff[] = [
   { field: 'typography.record-title.lineHeight', design: '1.35', theme: '1.33', reason: 'legacy-antd-theme.yaml 手寫 1.35；主題檔 24px 字級配 32px 行高，比值 1.33' },

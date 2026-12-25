@@ -125,7 +125,7 @@
 1. 新增或修改任何畫面前，必須先用 Skill 工具載入 `shadcn`（`.claude/skills/shadcn`），元件的用法照它的規則。實測（2026-12-23）：沒寫這條時 3 次都沒有載入，寫了之後 5 次都有。
 2. 先找現成的：整頁或區塊查 https://ui.shadcn.com/blocks ，元件查 https://ui.shadcn.com/docs/components ，或執行 `npx --no-install shadcn search @shadcn -q "<關鍵字>"`。
 3. 看用法：`npx --no-install shadcn docs <元件>`。
-4. 安裝到專用目錄：先照 `docs/agents/environment.md` 的「開發環境」設定 `npm_config_cache`（沒設時 `npx` 會因為 `~/.npm` 的權限失敗），再執行 `npx --no-install shadcn add <名稱>`。根目錄的 `components.json` 已指到 `src/components/reui/official/`，不得加 `--overwrite`。先加 `--dry-run` 看會寫哪些檔。
+4. 安裝到專用目錄：先照 `docs/agents/environment.md` 的「開發環境」設定 `npm_config_cache`（沒設時 `npx` 會因為 `~/.npm` 的權限失敗），再執行 `npx --no-install shadcn add <名稱>`。根目錄的 `components.json` 已指到 `src/components/reui/official/`，不用加 `-c`（加了會在專用目錄多出 `node_modules/` 與 `package-lock.json`，要自己清掉）。不得加 `--overwrite`。先加 `--dry-run` 看會寫哪些檔。
 5. 區塊（例如 `sidebar-07`）會裝到 `src/components/reui/blocks/`，另外會多建範例頁（例如 `src/app/dashboard/page.tsx`），裝完刪掉它。只換內容，結構與樣式照原檔。沒有功能的項目拿掉。
 6. `src/components/reui/official/ui/` 的檔案不得手改。和官方不同的地方寫在外層（`src/components/reui/blocks/`、`templates/`）或 `theme-official.css`。安裝或升級後，執行 `node scripts/ui/official-components.mjs --update` 更新雜湊，並在 PR 寫出安裝指令。
 7. 不得在這個 repo 執行 `shadcn init` 或 `shadcn apply`：它們會改寫全站的顏色與字型，包含前台。要看官方原樣時，在 repo 外的空白專案執行。
