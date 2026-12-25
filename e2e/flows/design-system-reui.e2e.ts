@@ -1331,11 +1331,17 @@ test('應用組合「資料列表」：勾選多筆、全選、批次操作與�
   const bar = operator.getByRole('group', { name: '批次操作' });
   const one = operator.getByRole('checkbox', { name: '選取 信義路三段 120 號 5 樓' });
   const topBefore = (await operator.locator(TABLE_ROW).first().boundingBox())!.y;
+  const headerBorder = () => all.evaluate((el) => ({ width: getComputedStyle(el).borderTopWidth, color: getComputedStyle(el).borderTopColor }));
+  const borderBefore = await headerBorder();
+  expect(parseFloat(borderBefore.width), '沒有勾選的表頭方塊要有邊框（#1635）').toBeGreaterThanOrEqual(1);
+  expect(borderBefore.color).not.toBe('rgba(0, 0, 0, 0)');
   await one.click();
   // 點勾選框不進詳情；批次操作列出現時表格不往下跳
   expect(new URL(operator.url()).pathname).toBe(LIST);
   await expect(footer()).toContainText('已選 1 筆');
   await expect(all).toHaveAttribute('aria-checked', 'mixed');
+  // 部分選取：表頭方塊的邊框和沒勾選時相同，邊界不消失（#1635）
+  expect(await headerBorder()).toEqual(borderBefore);
   expect(Math.abs((await operator.locator(TABLE_ROW).first().boundingBox())!.y - topBefore)).toBeLessThanOrEqual(1);
 
   const found: Found = {};
