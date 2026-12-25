@@ -54,9 +54,13 @@ export const TEMPLATES: TemplateRegistry = {
  * 而 clause-library 不能引用本檔（會循環引用）。所以打開上限時必須一起改 `DEFAULT_TEMPLATE`，
  * 漏改時 template-registry.test.ts 的一致性測試（DEFAULT_TEMPLATE 必須等於 currentTemplate('lease')）會失敗。
  * 委託租賃合約（letting-mandate/index.ts）直接綁定自己的範本，不經過這張表，目前只有一版。
- * - lease：上限 6。打開的條件：新的簽約頁串接完成，能填住宅租賃契約 v7 的雙方約定事項（lease-notice/terms.ts），以及附件一「租賃標的現況確認書」與附件三「承租人負責修繕項目及範圍確認書」（#1338）。打開時刪掉這一列，並把 `DEFAULT_TEMPLATE` 換成 v7。
- * - master_lease：上限 5（#1316）。v6 的租金支付、費用負擔與雙方約定事項由雙方選，沒有系統預設值。打開的條件：新的簽約頁串接完成，能填 `paymentTerms` 與 `leaseTerms`。打開時刪掉這一列。
- * - sublease：上限 3（#1318、#1319、#1316）。v4 附轉租公告的附件一，v5 再附附件三並讓第十一條引用它，租金支付、費用負擔與雙方約定事項也由雙方選。打開的條件：新的簽約頁串接完成，能填附件一的 12 項、附件三的修繕項目、`paymentTerms` 與 `leaseTerms`。打開時刪掉這一列，新草稿綁 v5。
+ * 打開的條件：新的簽約頁串接完成，能填下列每一項；而且畫面能顯示送簽前檢查的缺漏與提醒。只填得了一部分時不得打開，草稿會永遠卡在送簽前還差。
+ * - lease：上限 6。v7 要能填：雙方約定事項 `leaseTerms`（#1335）；租金支付、費用與稅費 `paymentTerms`（#1336）；租賃標的 `premises` 與 `premisesTerms`、出租一部分時的位置格局示意圖、
+ *   當事人的地址與電話 `partyA` 與 `partyB`（#1337）；附件一「租賃標的現況確認書」`conditionAnnex` 與附件三「承租人負責修繕項目及範圍確認書」`tenantRepairAnnex`（#1338）。打開時刪掉這一列，並把 `DEFAULT_TEMPLATE` 換成 v7。
+ * - master_lease：上限 5。v6 要能填：`paymentTerms` 與 `leaseTerms`，由雙方選，沒有系統預設值（#1316）；`premises`、`premisesTerms`、示意圖，
+ *   當事人與管理人員的聯絡資料 `terms.partyA`、`terms.partyB`、`terms.manager`（#1317）。打開時刪掉這一列。
+ * - sublease：上限 3。v5 要能填：和包租 v6 相同的各項（#1316、#1317），加上附件一的 12 項（#1318）與附件三的修繕項目（#1319）。打開時刪掉這一列，新草稿綁 v5。
+ * 打開之後不得退回舊版：續約會把已約定的費用負擔帶進欄位，舊版的條文卻不印，雙方約定的內容就從契約漏掉（#1492）。
  * 轉租等其他類型的新版本也用這張表，不另做一套。
  * 上限以上的版本在開發與測試環境用環境變數指定（contracts/unopened-template.ts，#1492）。存草稿不能換版本（contracts/template-lock.ts）。
  */
