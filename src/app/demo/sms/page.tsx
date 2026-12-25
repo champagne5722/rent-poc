@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import DemoSmsList, { type DemoSmsRow } from './DemoSmsList';
+import DemoSmsList, { type DemoSmsRow } from '@/components/demo/DemoSmsList';
 import { recentLoggedSms } from '@/lib/sms';
 
 export const metadata: Metadata = { title: 'demo 簡訊紀錄｜租房雲端管理平台' };

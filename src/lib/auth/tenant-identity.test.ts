@@ -116,7 +116,7 @@ describe('承租人身分的成立條件', () => {
     const again = await completeLogin('both@example.com', (await requestAgain('both@example.com')), deps({ now: at(120_000) }));
     if (again.status !== 'ok') throw new Error('登入失敗');
     expect(again.identity).toEqual({ kind: 'org', orgId: kit.orgA });
-    expect(again.landing).toBe('/'); // 組織與承租人並存：維持工作台，由切換器選，不自動進 /tenant
+    expect(again.landing).toBe('/cases'); // 組織與承租人並存：目前身分是組織，到案件列表，不自動進 /tenant
     const list = await listSessionIdentities(again.token, at(121_000));
     expect(list?.options.map((o) => o.kind)).toEqual(['owner', 'party']);
   });

@@ -109,12 +109,6 @@ describe('後台頂部列', () => {
     const out = render('/contracts/42');
     expect(out).toMatch(/data-slot="breadcrumb-link"[^>]*href="\/cases"[^>]*>案件</);
   });
-
-  it('設計頁仍然能開，沒有麵包屑', () => {
-    const out = render('/design');
-    expect(out).toContain('頁面內容');
-    expect(out).not.toContain('data-slot="breadcrumb"');
-  });
 });
 
 describe('租屋前台（#763）', () => {
