@@ -92,7 +92,10 @@ export interface ReceiptConfirmation {
   recordedAt: string;
   /** 有附證明檔。檔案的 key 與雜湊不外露。 */
   hasEvidence: boolean;
-  /** 同一份證明檔再用時，最早用它的入帳確認。 */
+  /**
+   * 同一份證明檔再用時，最早用它的入帳確認。`listReceipts` 會依讀的人調整：讀的人讀不到那一筆（別件案件）時，
+   * 改回同一件案件裡更早的那一筆，沒有就是 null；主辦組織讀得到每一筆，不調整。
+   */
   evidenceReuseOf: string | null;
 }
 
