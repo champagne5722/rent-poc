@@ -668,26 +668,26 @@ describe('換公司只建任職：證書必須已驗證（#1577）', () => {
     expect(await reviewItemsOf(b.orgId)).toHaveLength(1);
   });
 
-  it('證書待驗證：回 certificate_not_verified，不寫任職、不排審核項目、不寫建立任職的稽核事件', async () => {
-    const { b, bAsPerson, cert } = await personAtTwoOrgs();
-    expect(cert.state).toBe('pending');
-
-    expect(await createEmploymentFlow(bAsPerson, { certificateId: cert.id }, t.deps)).toEqual({ status: 'certificate_not_verified', certificateState: 'pending' });
+  /** 證書不是已驗證：回 certificate_not_verified，乙公司沒有任職、審核項目與建立任職的稽核事件。 */
+  async function expectRefused(b: Account, bAsPerson: Account, certificateId: string, certificateState: 'pending' | 'lapsed') {
+    expect(await createEmploymentFlow(bAsPerson, { certificateId }, t.deps)).toEqual({ status: 'certificate_not_verified', certificateState });
     expect(await employmentsOf(b.orgId)).toHaveLength(0);
     expect(await reviewItemsOf(b.orgId)).toHaveLength(0);
     expect(await employmentCreateEvents(b.orgId)).toHaveLength(0);
+  }
+
+  it('證書待驗證：不建任職', async () => {
+    const { b, bAsPerson, cert } = await personAtTwoOrgs();
+    expect(cert.state).toBe('pending');
+    await expectRefused(b, bAsPerson, cert.id, 'pending');
   });
 
-  it('證書已失效：回 certificate_not_verified，不寫任職、不排審核項目、不寫建立任職的稽核事件', async () => {
+  it('證書已失效：不建任職', async () => {
     const { a, b, bAsPerson, cert } = await personAtTwoOrgs();
     const { emp } = await verifyBoth(a);
     expect(await endEmploymentFlow(a, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'ended' });
     await t.registry(`UPDATE registry.practitioners SET state = 'lapsed' WHERE id = $1`, [cert.id]);
-
-    expect(await createEmploymentFlow(bAsPerson, { certificateId: cert.id }, t.deps)).toEqual({ status: 'certificate_not_verified', certificateState: 'lapsed' });
-    expect(await employmentsOf(b.orgId)).toHaveLength(0);
-    expect(await reviewItemsOf(b.orgId)).toHaveLength(0);
-    expect(await employmentCreateEvents(b.orgId)).toHaveLength(0);
+    await expectRefused(b, bAsPerson, cert.id, 'lapsed');
   });
 
   it('檢查順序：證書狀態先於同意告知；已有未失效的任職仍回 already_employed', async () => {
