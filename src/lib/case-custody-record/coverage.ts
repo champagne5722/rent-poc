@@ -20,7 +20,7 @@ export const NOT_RECORDED: Record<string, string> = {
   case_remitter_ids: '匯款帳號末碼，迄日起不給前一手',
   case_renewals: '續約與來源案件的連結，不是經手期間做的事',
   co_owner_consents: '含其他共有人的姓名與簽名，迄日起不給前一手',
-  leasing_authorities: '刊登權的來源，由系統算出',
+  leasing_authorities: '出租權源，由系統算出',
   notification_emails: '信的收件人與內容，含聯絡資料',
   outbox: '派送佇列，不是案件內容',
   paper_confirmations: '紙本確認連結與簽署人聯絡資料；簽署結果在合約歷程',

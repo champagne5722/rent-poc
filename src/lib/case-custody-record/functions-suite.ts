@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PLATFORM_ORG_ID } from '../auth/config';
 import { handOver } from '../case-store/case-custodies-suite';
 import type { Actor, MovableEnv } from '../movables/movable-test-env';
 import { newUlid } from '../pg/ulid';
+import type { OrgTx } from '../pg/with-tx';
 
 // 定義者函式的讀取界線（#1593，migration 0534）。PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
 // 這些函式用擁有者的身分查，不受 app_rw 的讀取政策限制，所以逐一證明：換手之後前一手拿真的編號呼叫，和拿不存在的編號逐位元相同。
@@ -14,6 +16,9 @@ interface Ids {
   /** 自管的租賃案件：合約、同意書與簽署要求屬於它。 */
   ownLease: string;
   mandate: string;
+  /** 代管申請與它的委託管理案件。 */
+  mandateRequest: string;
+  management: string;
   contract: string;
   consent: string;
   withdrawn: string;
@@ -24,6 +29,8 @@ const fakeIds = (): Ids => ({
   lease: newUlid(),
   ownLease: newUlid(),
   mandate: newUlid(),
+  mandateRequest: newUlid(),
+  management: newUlid(),
   contract: newUlid(),
   consent: newUlid(),
   withdrawn: newUlid(),
@@ -56,6 +63,11 @@ const PROBES: Array<[string, string, (ids: Ids) => unknown[]]> = [
   ['withdraw_co_owner_consent', `SELECT * FROM org.withdraw_co_owner_consent($1)`, (i) => [i.withdrawn]],
   ['list_consent_sign_requests', `SELECT * FROM org.list_consent_sign_requests($1, NULL, NULL)`, (i) => [i.contract]],
   ['end_consent_sign_request', `SELECT org.end_consent_sign_request($1, 'expired') AS r`, (i) => [i.request]],
+  ['brokered_case_org', `SELECT registry.brokered_case_org($1) AS r`, (i) => [i.lease]],
+  ['mark_request_contract_sent', `SELECT * FROM registry.mark_request_contract_sent($1, $2, now())`, (i) => [i.mandateRequest, i.management]],
+  ['complete_request_for_case', `SELECT * FROM registry.complete_request_for_case($1, $2, now())`, (i) => [i.mandateRequest, i.management]],
+  ['notify_mandate_ended', `SELECT * FROM registry.notify_mandate_ended($1, $2)`, (i) => [i.management, newUlid()]],
+  ['notify_mandator_fill_contact', `SELECT * FROM registry.notify_mandator_fill_contact($1, $2)`, (i) => [i.management, newUlid()]],
 ];
 
 export function describeCustodyFunctions(label: string, open: () => Promise<MovableEnv>): void {
@@ -85,14 +97,21 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       return out;
     }
 
+    const addConsent = (id: string, contractId: string, seq: number) =>
+      write(
+        `INSERT INTO org.co_owner_consents (id, org_id, contract_id, seq, kind, roster_id, covered_row_nos, covered_holders, covered_seqs, object_key, sha256, byte_size, content_type, file_name, uploaded_by)
+         VALUES ($1, $2, $3, $4, 'consent_letter', $5, ARRAY[2], ARRAY['王○華'], ARRAY['0002'], $6, repeat('d', 64), 1, 'application/pdf', 'a.pdf', $7)`,
+        [id, env.practice.orgId, contractId, seq, newUlid(), `org/${env.practice.orgId}/co-owner-consents/${id}.pdf`, env.practice.partyId],
+      );
+
     /** 業者代管的租賃案件（草稿），每一個函式都答得出東西。 */
     async function seed(): Promise<Ids> {
       const unit = await env.ownerUnit();
       const requestId = await env.kit.seedRequest('accepted', [unit.unitId], { contractSent: true });
       const [journal, account, reporter] = [newUlid(), newUlid(), newUlid()];
       const management = await env.kit.seedCase(requestId, unit.unitId, { caseKind: 'management' });
-      await write(`UPDATE org.contract_mandate_items SET scopes = '["repair"]' WHERE org_id = $1`, [env.practice.orgId]);
-      const ids: Ids = { ...fakeIds(), lease: await env.kit.seedCase(requestId, unit.unitId, { caseKind: 'lease' }) };
+      await write(`UPDATE org.contract_mandate_items SET scopes = '["repair"]' WHERE contract_id IN (SELECT id FROM org.contracts WHERE case_id = $1)`, [management]);
+      const ids: Ids = { ...fakeIds(), mandateRequest: requestId, management, lease: await env.kit.seedCase(requestId, unit.unitId, { caseKind: 'lease' }) };
       await write(`UPDATE org.contracts SET status = 'completed' WHERE case_id = $1`, [management]);
       await env.kit.setCaseState(env.practice.orgId, management, 'active');
       await env.kit.setRequestStatus(requestId, 'completed');
@@ -109,13 +128,7 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       ids.ownLease = newUlid();
       await write(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '自管', $3)`, [ids.ownLease, env.practice.orgId, own.unitId]);
       await write(`INSERT INTO org.contracts (id, org_id, case_id, property_id, contract_type) VALUES ($1, $2, $3, $4, 'lease')`, [ids.contract, env.practice.orgId, ids.ownLease, own.propertyId]);
-      for (const [seq, id] of [ids.consent, ids.withdrawn].entries()) {
-        await write(
-          `INSERT INTO org.co_owner_consents (id, org_id, contract_id, seq, kind, roster_id, covered_row_nos, covered_holders, covered_seqs, object_key, sha256, byte_size, content_type, file_name, uploaded_by)
-           VALUES ($1, $2, $3, $4, 'consent_letter', $5, ARRAY[2], ARRAY['王○華'], ARRAY['0002'], $6, repeat('d', 64), 1, 'application/pdf', 'a.pdf', $7)`,
-          [id, env.practice.orgId, ids.contract, seq + 1, newUlid(), `org/${env.practice.orgId}/co-owner-consents/${id}.pdf`, env.practice.partyId],
-        );
-      }
+      for (const [seq, id] of [ids.consent, ids.withdrawn].entries()) await addConsent(id, ids.contract, seq + 1);
       await write(
         `INSERT INTO org.consent_sign_requests (id, org_id, created_by, contract_id, covered_row_no, covered_holder_masked, matter, template_version) VALUES ($1, $2, $3, $4, 1, '王*明', 'lease', 'v1')`,
         [ids.request, env.practice.orgId, env.practice.partyId, ids.contract],
@@ -158,8 +171,85 @@ export function describeCustodyFunctions(label: string, open: () => Promise<Mova
       const asMember = await call(env.owner, brokered, ids);
       await giveTo(env.stranger, ids.lease);
       await giveTo(env.stranger, ids.ownLease);
+      await giveTo(env.stranger, ids.management);
       expect(await answers(env.practice, ids)).toEqual(missing);
       expect(await call(env.owner, brokered, ids), '案件成員').toBe(asMember);
+    });
+
+    it('經紀委託交出去之後：前一手替租約指派經紀人、上傳不動產說明書都被拒，和租約不存在相同', async () => {
+      const ids = await seed();
+      await call(env.practice, PROBES[0], ids);
+      await write('DELETE FROM org.case_documents WHERE case_id = $1', [ids.lease]);
+      const [entity] = await env.ownerQuery<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [env.practice.orgId]);
+      const [practitioner, employment] = [newUlid(), newUlid()];
+      const key = 'real_estate_broker:112:北市經:7770002';
+      await write(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state, permit_no) VALUES ($1, $2, 'brokerage', 'verified', '測試字第1號')`, [newUlid(), entity.id]);
+      await write(
+        `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
+         VALUES ($1, $2, 'real_estate_broker', '112', '北市經', '7770002', $3, '2024-03-01', '2036-03-01', 'verified')`,
+        [practitioner, env.practice.partyId, key],
+      );
+      await write(
+        `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on) VALUES ($1, $2, $3, 'real_estate_broker', $4, 'verified', '2026-01-01')`,
+        [employment, practitioner, key, entity.id],
+      );
+      const attempt = (sql: string, params: unknown[]) =>
+        env.as(env.practice, async (tx) => (await tx.query(sql, params)).rows).then(
+          () => 'ok',
+          (error: { code?: string; message: string }) => `${error.code} ${error.message}`,
+        );
+      const assign = (caseId: string) => attempt('SELECT org.assign_broker($1, $2, $3, now())', [caseId, employment, env.practice.partyId]);
+      const submit = (caseId: string) =>
+        attempt(`SELECT org.submit_property_disclosure($1, $2, repeat('a', 64), 'a.pdf', 10, now())`, [caseId, `org/${env.practice.orgId}/case-documents/${newUlid()}.pdf`]);
+      expect([await assign(ids.lease), await submit(ids.lease)]).toEqual(['ok', 'ok']);
+      const missing = [await assign(newUlid()), await submit(newUlid())];
+      expect(missing).toEqual([expect.stringMatching(/^42501 /), expect.stringMatching(/^42501 /)]);
+      await giveTo(env.stranger, ids.mandate);
+      expect([await assign(ids.lease), await submit(ids.lease)]).toEqual(missing);
+    });
+
+    it('涵蓋一個單位的包租案件：交出去的不算自己的', async () => {
+      const unit = await env.ownerUnit();
+      const master = await env.kit.seedCase(null, unit.unitId, { caseKind: 'master_lease', state: 'active' });
+      const covering = () => env.as(env.practice, async (tx) => (await tx.query('SELECT registry.caller_master_leases_covering($1) AS id', [unit.unitId])).rows);
+      expect(await covering()).toEqual([{ id: master }]);
+      await giveTo(env.stranger, master);
+      expect(await covering()).toEqual([]);
+    });
+
+    it('平台在換手之後核對、結束共有人同意書：判定記在現在的經手方，前一手的稽核紀錄沒有這兩筆', async () => {
+      const own = await env.kit.seedUnit({ established: true, ownerHolds: true }, env.practice.orgId, env.practice.partyId);
+      const [caseId, contractId, verified, pending, operator, operatorParty] = Array.from({ length: 6 }, () => newUlid());
+      const org = env.practice.orgId;
+      await write(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id) VALUES ($1, $2, 'lease', 'draft', 'self_managed', '自管', $3)`, [caseId, org, own.unitId]);
+      await write(`INSERT INTO org.contracts (id, org_id, case_id, property_id, contract_type) VALUES ($1, $2, $3, $4, 'lease')`, [contractId, org, caseId, own.propertyId]);
+      await write(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '營運者')`, [operatorParty, `${operatorParty.toLowerCase()}@example.com`]);
+      await write('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [operator, operatorParty]);
+      await write(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), PLATFORM_ORG_ID, operator]);
+      await addConsent(verified, contractId, 1);
+      await write(
+        `INSERT INTO registry.co_owner_consent_resolutions (org_id, consent_id, contract_id, seq, outcome, resolver_kind, resolved_by, template_version, check_template, check_sign_lease, check_sign_pii, check_no_id_number, grants_lease)
+         VALUES ($1, $2, $3, 1, 'verified', 'operator', $4, 'v1', true, true, true, true, true)`,
+        [org, verified, contractId, operator],
+      );
+      await addConsent(pending, contractId, 2);
+      await write(`INSERT INTO registry.review_items (id, type, subject_type, subject_id, payload) VALUES ($1, 'co_owner_consent', 'co_owner_consent', $1, jsonb_build_object('claimant_org_id', $2::text))`, [pending, org]);
+      await giveTo(env.stranger, caseId);
+
+      const byPlatform = (sql: string, params: unknown[]) =>
+        env.withTx({ kind: 'operator', operatorId: operator, orgId: org, ticketId: 'test:1' }, async (tx) => (await (tx as OrgTx).query<{ outcome: string }>(sql, params)).rows[0].outcome);
+      expect(await byPlatform(`SELECT outcome FROM registry.decide_co_owner_consent($1, 'reject', 'unreadable', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`, [pending])).toBe('rejected');
+      expect(await byPlatform(`SELECT outcome FROM registry.end_co_owner_consent($1, 'lease_consent_withdrawn', '2026-01-01')`, [verified])).toBe('ended');
+
+      const logged = (actor: Actor) =>
+        env.as(actor, async (tx) =>
+          (await tx.query(`SELECT action, actor_type, payload ->> 'caseId' AS case_id FROM audit.events WHERE object_id IN ($1, $2) ORDER BY seq`, [pending, verified])).rows,
+        );
+      expect(await logged(env.practice)).toEqual([]);
+      expect(await logged(env.stranger)).toEqual([
+        { action: 'co_owner_consent.reject', actor_type: 'operator', case_id: caseId },
+        { action: 'co_owner_consent.end', actor_type: 'operator', case_id: caseId },
+      ]);
     });
 
     it('租賃單位上的案件：交出去的當成別人的，不回案件編號；出租履歷不列；屋主照舊讀得到', async () => {

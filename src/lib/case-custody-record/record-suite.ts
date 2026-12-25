@@ -5,6 +5,7 @@ import { insertCaseEvent, insertCaseMember, listCaseEvents, listCaseMembers, wit
 import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
 import { buildCaseEvent } from '../cases';
 import { getContract } from '../contracts';
+import { removeDraftPhoto } from '../inspection-records';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
@@ -41,6 +42,17 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         return fn(tx);
       });
     const giveTo = (to: string, caseId: string) => env.asOwner((query) => handOver(query, { orgId: env.orgA, caseId, to }));
+    /** 晚跑的排程：現在才填過去的迄日，交給乙。 */
+    const endAt = (caseId: string, at: Date) =>
+      env.asOwner(async (query) => {
+        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
+        await query(`UPDATE org.case_custodies SET ended_at = $2 WHERE case_id = $1`, [caseId, at]);
+        await query(
+          `INSERT INTO org.case_custodies (org_id, case_id, handler_org_id, basis, basis_id, started_at)
+           SELECT org_id, case_id, $2, 'mandate_ended', $3, ended_at FROM org.case_custodies WHERE case_id = $1`,
+          [caseId, env.orgB, newUlid()],
+        );
+      });
     const recordOf = (orgId: string, caseId: string) => inOrg(orgId, (tx) => getHandedOverCase(tx, caseId));
     async function newOrg(): Promise<string> {
       const id = newUlid();
@@ -169,16 +181,56 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
       const cut = await env.asOwner(async (query) => (await query<{ at: Date }>('SELECT clock_timestamp() AS at')).rows[0].at);
       await new Promise((resolve) => setTimeout(resolve, 10));
       await inOrg(env.orgA, (tx) => addEvent(tx, caseId, '迄日後'));
-      await env.asOwner(async (query) => {
-        await query(`SELECT set_config('app.org_id', $1, true)`, [env.orgA]);
-        await query(`UPDATE org.case_custodies SET ended_at = $2 WHERE case_id = $1`, [caseId, new Date(cut.getTime() + 5)]);
-        await query(
-          `INSERT INTO org.case_custodies (org_id, case_id, handler_org_id, basis, basis_id, started_at)
-           SELECT org_id, case_id, $2, 'mandate_ended', $3, ended_at FROM org.case_custodies WHERE case_id = $1`,
-          [caseId, env.orgB, newUlid()],
-        );
-      });
+      await endAt(caseId, new Date(cut.getTime() + 5));
       expect((await recordOf(env.orgA, caseId))!.events.map((e) => e.note)).toEqual(['迄日前']);
+    });
+
+    it('迄日填 00:00、之後才刪掉一列、再填迄日：還沒交出去時刪掉的列不留版本，前一手讀不到它；交出去之後才刪的照舊讀得到', async () => {
+      const caseId = await newCase();
+      const [deletedBefore, deletedAfter] = [newUlid(), newUlid()];
+      await inOrg(env.orgA, async (tx) => {
+        for (const id of [deletedBefore, deletedAfter]) await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [id, env.orgA, caseId]);
+      });
+      const cut = await env.asOwner(async (query) => (await query<{ at: Date }>('SELECT clock_timestamp() AS at')).rows[0].at);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await inOrg(env.orgA, (tx) => tx.query('DELETE FROM org.contracts WHERE id = $1', [deletedBefore]));
+      await endAt(caseId, new Date(cut.getTime() + 5));
+      await asHandler(env.orgB, caseId, (tx) => tx.query('DELETE FROM org.contracts WHERE id = $1', [deletedAfter]));
+      expect((await recordOf(env.orgA, caseId))!.contracts.map((c) => c.id)).toEqual([deletedAfter]);
+    });
+
+    it('換手之後刪掉點交草稿的照片：前一手的紀錄裡有它，檔案就留著；沒換過手或換手之後才加的照片，檔案照舊刪', async () => {
+      const draft = async (caseId: string, write: <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>) => {
+        const recordId = newUlid();
+        await write((tx) =>
+          tx.query(`INSERT INTO org.inspection_records (id, org_id, case_id, kind, equipment_rows, created_by_party_id) VALUES ($1, $2, $3, 'move_in', '[]'::jsonb, $4)`, [recordId, env.orgA, caseId, party]),
+        );
+        return recordId;
+      };
+      const addPhoto = async (tx: OrgTx, caseId: string, recordId: string) => {
+        const id = newUlid();
+        await tx.query(
+          `INSERT INTO org.inspection_photos (id, org_id, case_id, record_id, caption, object_key, sha256, content_type, byte_size, file_name, uploaded_by_party_id)
+           VALUES ($1, $2, $3, $4, '', $5, $6, 'image/jpeg', 10, 'a.jpg', $7)`,
+          [id, env.orgA, caseId, recordId, `org/${env.orgA}/inspection/${recordId}/${id}.jpg`, 'a'.repeat(64), party],
+        );
+        return id;
+      };
+      const own = <T,>(fn: (tx: OrgTx) => Promise<T>) => inOrg(env.orgA, fn);
+      const kept = await newCase();
+      const keptRecord = await draft(kept, own);
+      const photo = await own((tx) => addPhoto(tx, kept, keptRecord));
+      expect(await own((tx) => removeDraftPhoto(tx, { caseId: kept, recordId: keptRecord, photoId: photo }))).toMatchObject({ ok: true, objectKey: expect.any(String) });
+
+      const caseId = await newCase();
+      const recordId = await draft(caseId, own);
+      const old = await own((tx) => addPhoto(tx, caseId, recordId));
+      await giveTo(env.orgB, caseId);
+      const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) => asHandler(env.orgB, caseId, fn);
+      const added = await byB((tx) => addPhoto(tx, caseId, recordId));
+      expect(await byB((tx) => removeDraftPhoto(tx, { caseId, recordId, photoId: old }))).toEqual({ ok: true, objectKey: null });
+      expect(await byB((tx) => removeDraftPhoto(tx, { caseId, recordId, photoId: added }))).toMatchObject({ ok: true, objectKey: expect.any(String) });
+      expect((await recordOf(env.orgA, caseId))!.files.map((f) => f.id)).toEqual([old]);
     });
 
     it('迄日填在未來：資料庫拒絕', async () => {

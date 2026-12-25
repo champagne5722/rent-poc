@@ -22,6 +22,36 @@ END
 $$;
 REVOKE ALL ON FUNCTION org.is_closed_to_caller(text, text) FROM PUBLIC;
 
+-- 寫一筆案件的稽核。案件交出去之後寫在現在的經手方的鏈，並帶案件編號；沒有交出去過時和直接呼叫 audit.append 相同。
+-- 給沒有登入的連結與平台營運者用：他們不是案件成員，也不是系統工作，不能呼叫 org.act_for_current_handler。
+-- 只給下面的定義者函式呼叫，app_rw 沒有權限。寫完把設定還原，後面的動作不會誤記在經手方。
+CREATE FUNCTION org.append_case_audit(p_scope_kind text, p_scope_id text, p_action text, p_object_type text, p_object_id text, p_payload jsonb) RETURNS audit.event_ref
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_prev_org  text := coalesce(current_setting('app.actor_org_id', true), '');
+  v_prev_case text := coalesce(current_setting('app.actor_case_id', true), '');
+  v_org       text := current_setting('app.org_id', true);
+  v_case      text := org.case_of_record(p_scope_kind, p_scope_id);
+  v_handler   text;
+  v_event     audit.event_ref;
+BEGIN
+  SELECT u.handler_org_id INTO v_handler
+    FROM org.case_custodies u WHERE u.org_id = v_org AND u.case_id = v_case AND u.ended_at IS NULL AND u.handler_org_id <> u.org_id;
+  IF v_handler IS NULL THEN
+    RETURN audit.append(p_action, p_object_type, p_object_id, p_payload);
+  END IF;
+  PERFORM set_config('app.actor_org_id', v_handler, true), set_config('app.actor_case_id', v_case, true);
+  v_event := audit.append(p_action, p_object_type, p_object_id, p_payload);
+  PERFORM set_config('app.actor_org_id', v_prev_org, true), set_config('app.actor_case_id', v_prev_case, true);
+  RETURN v_event;
+END
+$$;
+REVOKE ALL ON FUNCTION org.append_case_audit(text, text, text, text, text, jsonb) FROM PUBLIC;
+
 -- 出租履歷：案件結束時不是經手方，整筆不回。只回別人的案件時也看不出有這一筆
 CREATE OR REPLACE FUNCTION registry.rental_unit_history_for(p_unit_id text)
  RETURNS TABLE(case_id text, own boolean, case_kind text, period_start date, period_end date, ended_on date, end_reason text, end_reason_text text)
@@ -804,5 +834,677 @@ BEGIN
     PERFORM set_config('app.org_id', v_prev, true);
     RETURN NEXT;
   END LOOP;
+END
+$function$;
+
+-- 仲介成交的租約由哪個組織主辦：經紀委託或租約已交出去時和不存在相同。上傳不動產說明書先問這一個，所以一起被拒
+CREATE OR REPLACE FUNCTION registry.brokered_case_org(p_case_id text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'registry', 'pg_temp'
+AS $function$
+  SELECT b.org_id FROM registry.brokered_cases b
+    JOIN registry.case_terms t ON t.case_id = b.case_id AND t.state = 'draft'
+   WHERE b.case_id = p_case_id AND b.broker_org_id = nullif(current_setting('app.org_id', true), '')
+     AND NOT org.is_handed_over('case', b.mandate_case_id) AND NOT org.is_handed_over('case', b.case_id) LIMIT 1
+$function$;
+
+-- 涵蓋一個單位的包租案件：交出去的不算自己的
+CREATE OR REPLACE FUNCTION registry.caller_master_leases_covering(p_unit_id text)
+ RETURNS SETOF text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'registry', 'pg_temp'
+AS $function$
+  SELECT DISTINCT m.case_id
+    FROM registry.case_terms m
+   WHERE m.case_kind = 'master_lease'
+     AND m.org_id = nullif(current_setting('app.org_id', true), '')
+     AND NOT org.is_handed_over('case', m.case_id)
+     AND registry.master_lease_covers_unit(m.case_id, p_unit_id)
+$function$;
+
+-- 指派經紀人：經紀委託或租約已交出去時和不存在相同
+CREATE OR REPLACE FUNCTION org.assign_broker(p_case_id text, p_employment_id text, p_by_party_id text, p_at timestamp with time zone)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'org', 'pg_temp'
+AS $function$
+DECLARE
+  v_prev   text := coalesce(current_setting('app.org_id', true), '');
+  v_case   registry.brokered_cases;
+  v_seat   record;
+BEGIN
+  PERFORM control.require_clock_w(p_at, 'org.assign_broker');
+  SELECT b.* INTO v_case FROM registry.brokered_cases b
+    JOIN registry.case_terms t ON t.case_id = b.case_id AND t.state = 'draft'
+   WHERE b.case_id = p_case_id AND b.broker_org_id = v_prev
+     AND NOT org.is_handed_over('case', b.mandate_case_id) AND NOT org.is_handed_over('case', b.case_id) LIMIT 1;
+  SELECT m.id, m.entity_id, p.party_id INTO v_seat
+    FROM registry.practitioner_employments m
+    JOIN registry.practitioners p ON p.id = m.practitioner_id AND p.certificate_kind = 'real_estate_broker' AND p.state = 'verified'
+    JOIN registry.practice_entities e ON e.id = m.entity_id AND e.org_id = v_prev
+    JOIN registry.practice_licenses l ON l.entity_id = e.id AND l.kind = 'brokerage' AND l.state = 'verified'
+   WHERE m.id = p_employment_id AND m.state = 'verified' AND (m.ended_on IS NULL OR m.ended_on >= (p_at AT TIME ZONE 'Asia/Taipei')::date);
+  IF v_case.case_id IS NULL OR v_seat.id IS NULL THEN
+    RAISE EXCEPTION '不能指派經紀人' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO registry.brokering_assignments (case_id, org_id, broker_org_id, mandate_case_id, entity_id, employment_id, assigned_by, assigned_at)
+  VALUES (v_case.case_id, v_case.org_id, v_prev, v_case.mandate_case_id, v_seat.entity_id, v_seat.id, p_by_party_id, p_at)
+  ON CONFLICT (case_id) DO UPDATE SET entity_id = excluded.entity_id, employment_id = excluded.employment_id,
+    assigned_by = excluded.assigned_by, assigned_at = excluded.assigned_at;
+
+  PERFORM set_config('app.org_id', v_case.org_id, true);
+  DELETE FROM org.case_members m WHERE m.org_id = v_case.org_id AND m.case_id = v_case.case_id AND m.relation = 'broker' AND m.slot = 'lease.broker';
+  INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id)
+  VALUES (registry.new_ulid(), v_case.org_id, v_case.case_id, v_seat.party_id, 'broker', 'lease.broker', v_seat.entity_id, v_seat.id);
+  PERFORM set_config('app.org_id', v_prev, true);
+END
+$function$;
+
+-- 標記申請的合約已送出：案件已交出去時和不存在相同
+CREATE OR REPLACE FUNCTION registry.mark_request_contract_sent(p_request_id text, p_case_id text, p_now timestamp with time zone)
+ RETURNS TABLE(outcome text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'registry', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  v_org   text := nullif(current_setting('app.org_id', true), '');
+  v_req   registry.mandate_requests;
+  v_case  registry.request_cases;
+BEGIN
+  PERFORM control.note_demo_write('registry.mark_request_contract_sent', p_now);
+  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.mark_request_contract_sent 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_request_id IS NULL OR p_case_id IS NULL OR p_now IS NULL THEN
+    RAISE EXCEPTION '申請 ID、案件 ID 與時間必須由呼叫端提供' USING ERRCODE = '22023';
+  END IF;
+  IF NOT control.clock_ok(p_now) THEN
+    RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT r.* INTO v_req FROM registry.mandate_requests r WHERE r.id = p_request_id AND r.practice_org_id = v_org FOR UPDATE OF r;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text;
+    RETURN;
+  END IF;
+  SELECT c.* INTO v_case FROM registry.request_cases c WHERE c.case_id = p_case_id AND c.request_id = p_request_id AND c.org_id = v_org AND NOT org.is_handed_over('case', c.case_id);
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text;
+    RETURN;
+  END IF;
+  IF v_case.case_kind IS DISTINCT FROM registry.request_primary_case_kind(v_req.kind) THEN
+    RETURN QUERY SELECT 'not_primary_case'::text;
+    RETURN;
+  END IF;
+  IF registry.mandate_request_status_at(v_req.status, v_req.link_expires_at, v_req.submitted_at, v_req.accepted_at, v_req.contract_sent_at, p_now)
+     <> 'accepted' THEN
+    RETURN QUERY SELECT 'not_accepted'::text;
+    RETURN;
+  END IF;
+  IF v_req.contract_sent_at IS NOT NULL THEN
+    RETURN QUERY SELECT 'already_marked'::text;
+    RETURN;
+  END IF;
+  IF v_case.state NOT IN ('signing', 'active') THEN
+    RETURN QUERY SELECT 'case_not_sent'::text;
+    RETURN;
+  END IF;
+
+  UPDATE registry.mandate_requests r SET contract_sent_at = p_now WHERE r.id = p_request_id;
+  RETURN QUERY SELECT 'marked'::text;
+END
+$function$;
+
+-- 申請隨案件生效而完成：案件已交出去時和不存在相同
+CREATE OR REPLACE FUNCTION registry.complete_request_for_case(p_request_id text, p_case_id text, p_now timestamp with time zone)
+ RETURNS TABLE(outcome text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'registry', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  v_org      text := nullif(current_setting('app.org_id', true), '');
+  v_req      registry.mandate_requests;
+  v_case     registry.request_cases;
+  v_state    text;
+  v_contract text;
+BEGIN
+  PERFORM control.note_demo_write('registry.complete_request_for_case', p_now);
+  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.complete_request_for_case 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_request_id IS NULL OR p_case_id IS NULL OR p_now IS NULL THEN
+    RAISE EXCEPTION '申請 ID、案件 ID 與時間必須由呼叫端提供' USING ERRCODE = '22023';
+  END IF;
+  IF NOT control.clock_ok(p_now) THEN
+    RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT r.* INTO v_req FROM registry.mandate_requests r WHERE r.id = p_request_id AND r.practice_org_id = v_org FOR UPDATE OF r;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text;
+    RETURN;
+  END IF;
+  SELECT c.* INTO v_case FROM registry.request_cases c WHERE c.case_id = p_case_id AND c.request_id = p_request_id AND c.org_id = v_org AND NOT org.is_handed_over('case', c.case_id);
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text;
+    RETURN;
+  END IF;
+  IF v_case.case_kind IS DISTINCT FROM registry.request_primary_case_kind(v_req.kind) THEN
+    RETURN QUERY SELECT 'not_primary_case'::text;
+    RETURN;
+  END IF;
+  IF v_req.status = 'completed' THEN
+    RETURN QUERY SELECT 'already_completed'::text;
+    RETURN;
+  END IF;
+  IF registry.mandate_request_status_at(v_req.status, v_req.link_expires_at, v_req.submitted_at, v_req.accepted_at, v_req.contract_sent_at, p_now)
+     <> 'accepted' THEN
+    RETURN QUERY SELECT 'not_accepted'::text;
+    RETURN;
+  END IF;
+
+  -- org.cases 與 org.contracts 有 FORCE RLS，呼叫者脈絡是這個組織，所以只看得到自己的列。org_id 再明確比對一次
+  SELECT k.state, org.case_contract_id(k.org_id, k.id) INTO v_state, v_contract
+    FROM org.cases k WHERE k.id = p_case_id AND k.org_id = v_org AND k.source_request_id = p_request_id;
+  IF v_state IS DISTINCT FROM 'active' OR v_contract IS NULL
+     OR NOT EXISTS (SELECT 1 FROM org.contracts ct WHERE ct.org_id = v_org AND ct.id = v_contract AND ct.status = 'completed') THEN
+    RETURN QUERY SELECT 'contract_not_completed'::text;
+    RETURN;
+  END IF;
+
+  -- 住宅包租申請與委託租賃申請。還有單位沒有案件涵蓋時，申請維持已接受，讓那些單位仍然能擬約（MIL-266）。
+  -- 還在等的單位：申請現在對它有效（屋主仍持有），而且沒有這份申請的包租案件涵蓋它。
+  -- 涵蓋：案件狀態不是草稿或已中止。已送簽、生效、已結束的案件都算涵蓋（已送簽的案件靠自己的狀態維持有效）。
+  -- 委託管理申請不在這裡等：一份委託管理合約涵蓋申請的所有單位。
+  IF v_req.kind IN ('master_lease', 'letting_mandate') AND EXISTS (
+       SELECT 1 FROM registry.mandate_request_units mu
+        WHERE mu.request_id = p_request_id
+          AND registry.request_valid_for_unit(p_request_id, mu.rental_unit_id)
+          AND NOT EXISTS (
+            SELECT 1 FROM registry.request_cases c
+             WHERE c.request_id = p_request_id
+               AND c.case_kind = registry.request_primary_case_kind(v_req.kind)
+               AND (c.rental_unit_id = mu.rental_unit_id
+                    OR EXISTS (SELECT 1 FROM registry.request_case_units u WHERE u.case_id = c.case_id AND u.rental_unit_id = mu.rental_unit_id))
+               AND c.state NOT IN ('draft', 'aborted'))) THEN
+    -- 合約已經送出並簽完，接受之後 30 天的期限不再適用。沒有標記過送出時在這裡補上，否則申請會在等其他單位時失效
+    UPDATE registry.mandate_requests r SET contract_sent_at = coalesce(r.contract_sent_at, p_now) WHERE r.id = p_request_id;
+    RETURN QUERY SELECT 'units_pending'::text;
+    RETURN;
+  END IF;
+
+  UPDATE registry.mandate_requests r
+     SET status = 'completed', contract_sent_at = coalesce(r.contract_sent_at, p_now)
+   WHERE r.id = p_request_id;
+  RETURN QUERY SELECT 'completed'::text;
+END
+$function$;
+
+-- 通知屋主委託已結束：案件已交出去時和不存在相同
+CREATE OR REPLACE FUNCTION registry.notify_mandate_ended(p_case_id text, p_notification_id text)
+ RETURNS TABLE(outcome text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'registry', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  v_org     text := nullif(current_setting('app.org_id', true), '');
+  v_case    registry.request_cases;
+  v_owner   text;
+  v_party   text;
+  v_link    text;
+BEGIN
+  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.notify_mandate_ended 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_case_id IS NULL OR p_notification_id IS NULL THEN
+    RAISE EXCEPTION '案件 ID 與通知 ID 必須由呼叫端提供' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT c.* INTO v_case FROM registry.request_cases c
+   WHERE c.case_id = p_case_id AND c.org_id = v_org AND c.case_kind IN ('management', 'letting_mandate') AND NOT org.is_handed_over('case', c.case_id);
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text;
+    RETURN;
+  END IF;
+  IF v_case.state NOT IN ('terminated', 'expired') THEN
+    RETURN QUERY SELECT 'not_ended'::text;
+    RETURN;
+  END IF;
+  SELECT r.owner_org_id, r.submitted_by_party_id INTO v_owner, v_party
+    FROM registry.mandate_requests r
+   WHERE r.id = v_case.request_id AND r.practice_org_id = v_org;
+  IF v_owner IS NULL THEN
+    RETURN QUERY SELECT 'not_found'::text;
+    RETURN;
+  END IF;
+
+  v_link := '/owner/cases/' || p_case_id;
+  PERFORM set_config('app.org_id', v_owner, true);
+  IF EXISTS (SELECT 1 FROM org.notifications n WHERE n.org_id = v_owner AND n.kind = 'mandate.ended' AND n.link_path = v_link) THEN
+    PERFORM set_config('app.org_id', v_org, true);
+    RETURN QUERY SELECT 'already_notified'::text;
+    RETURN;
+  END IF;
+  INSERT INTO org.notifications (id, org_id, recipient_party_id, kind, title, body, link_path)
+  VALUES (p_notification_id, v_owner, v_party, 'mandate.ended',
+          CASE v_case.case_kind WHEN 'management' THEN '委託管理已結束' ELSE '委託租賃已結束' END,
+          CASE v_case.case_kind
+            WHEN 'management' THEN '受託的業者不能再代你操作。底下有進行中的代管租賃案件時，請在各案件按「結束此案件」。'
+            ELSE '經紀業者不能再刊登這個租賃單位，刊登已自動下架。' END,
+          v_link);
+  PERFORM set_config('app.org_id', v_org, true);
+  RETURN QUERY SELECT 'notified'::text;
+END
+$function$;
+
+-- 請委託人填資料的通知：案件已交出去時和不存在相同
+CREATE OR REPLACE FUNCTION registry.notify_mandator_fill_contact(p_case_id text, p_notification_id text)
+ RETURNS TABLE(outcome text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'registry', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  v_org      text := nullif(current_setting('app.org_id', true), '');
+  v_case     registry.request_cases;
+  v_owner    text;
+  v_party    text;
+  v_proxy    boolean;
+  v_fields   jsonb;
+  v_link     text;
+  v_kind     text;
+  v_inserted integer;
+BEGIN
+  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.notify_mandator_fill_contact 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_case_id IS NULL OR p_notification_id IS NULL THEN
+    RAISE EXCEPTION '案件 ID 與通知 ID 必須由呼叫端提供' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT c.* INTO v_case FROM registry.request_cases c
+   WHERE c.case_id = p_case_id AND c.org_id = v_org AND c.case_kind = 'management' AND NOT org.is_handed_over('case', c.case_id);
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text;
+    RETURN;
+  END IF;
+  SELECT r.owner_org_id, r.submitted_by_party_id, r.proxy_owner IS NOT NULL INTO v_owner, v_party, v_proxy
+    FROM registry.mandate_requests r
+   WHERE r.id = v_case.request_id AND r.practice_org_id = v_org;
+  IF v_owner IS NULL THEN
+    RETURN QUERY SELECT 'not_found'::text;
+    RETURN;
+  END IF;
+  IF v_proxy THEN
+    RETURN QUERY SELECT 'proxy_owner'::text;
+    RETURN;
+  END IF;
+
+  -- 案件目前的合約必須是草稿；三項至少有一項還沒填，或範本 v3 起委託人還沒有電子通知的選擇紀錄
+  SELECT c.fields INTO v_fields FROM org.contracts c
+   WHERE c.org_id = v_org AND c.contract_type = 'management' AND c.status = 'draft'
+     AND c.id = org.case_contract_id(v_org, p_case_id);
+  IF NOT FOUND
+     OR (NOT EXISTS (
+           SELECT 1 FROM unnest(ARRAY['registeredAddress', 'mailingAddress', 'phone']) AS k(key)
+            WHERE btrim(coalesce(v_fields -> 'mandatorContact' ->> k.key, '')) = '')
+         AND NOT (coalesce(CASE WHEN jsonb_typeof(v_fields -> 'templateVersion') = 'number' THEN (v_fields ->> 'templateVersion')::numeric END, 1) >= 3
+                  AND jsonb_typeof(v_fields #> ARRAY['managementTerms', 'electronicNotice', 'mandator', 'partyId']) IS DISTINCT FROM 'string')) THEN
+    RETURN QUERY SELECT 'not_needed'::text;
+    RETURN;
+  END IF;
+
+  v_link := '/owner/cases/' || p_case_id;
+  PERFORM set_config('app.org_id', v_owner, true);
+  IF EXISTS (SELECT 1 FROM org.notifications n
+              WHERE n.org_id = v_owner AND n.link_path = v_link AND n.read_at IS NULL
+                AND n.kind IN ('mandate.fill_contact', 'mandate.fill_contact_again')) THEN
+    PERFORM set_config('app.org_id', v_org, true);
+    RETURN QUERY SELECT 'already_notified'::text;
+    RETURN;
+  END IF;
+  v_kind := CASE WHEN EXISTS (SELECT 1 FROM org.notifications n
+                               WHERE n.org_id = v_owner AND n.link_path = v_link AND n.kind = 'mandate.fill_contact')
+                 THEN 'mandate.fill_contact_again' ELSE 'mandate.fill_contact' END;
+  IF v_kind = 'mandate.fill_contact' THEN
+    INSERT INTO org.notifications (id, org_id, recipient_party_id, kind, title, body, link_path)
+    VALUES (p_notification_id, v_owner, v_party, v_kind,
+            '請填寫委託人資料',
+            '代管業者已擬定委託管理合約。請填寫委託人的戶籍地址、通訊地址與聯絡電話，並選擇是否同意以電子方式收受通知。完成後，代管業者才能送簽。',
+            v_link)
+    ON CONFLICT (org_id, kind, link_path) WHERE kind = 'mandate.fill_contact' DO NOTHING;
+  ELSE
+    INSERT INTO org.notifications (id, org_id, recipient_party_id, kind, title, body, link_path)
+    VALUES (p_notification_id, v_owner, v_party, v_kind,
+            '代管業者再次請你填寫委託人資料',
+            '委託管理合約還在等你處理：填寫委託人的戶籍地址、通訊地址與聯絡電話，並選擇是否同意以電子方式收受通知。完成後，代管業者才能送簽。',
+            v_link)
+    ON CONFLICT (org_id, kind, link_path) WHERE kind = 'mandate.fill_contact_again' AND read_at IS NULL DO NOTHING;
+  END IF;
+  GET DIAGNOSTICS v_inserted = ROW_COUNT;
+  PERFORM set_config('app.org_id', v_org, true);
+  RETURN QUERY SELECT CASE WHEN v_inserted > 0 THEN 'notified' ELSE 'already_notified' END::text;
+END
+$function$;
+
+-- 次承租人用連結下載附件二：下載的稽核寫在現在的經手方
+CREATE OR REPLACE FUNCTION org.open_sublease_consent_link(p_code_hash text, p_download boolean)
+ RETURNS TABLE(practice_name text, property_address text, object_key text, sha256 text, file_name text, content_type text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  v_limit constant integer := 20;
+  v_org text;
+  v_id  text;
+  v_row record;
+BEGIN
+  IF coalesce(current_setting('app.org_id', true), '') <> '' OR coalesce(current_setting('app.party_id', true), '') <> ''
+     OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
+    RAISE EXCEPTION 'org.open_sublease_consent_link 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
+    RETURN;
+  END IF;
+  SELECT r.org_id, r.delivery_id INTO v_org, v_id FROM control.sublease_consent_link_routes r WHERE r.code_hash = p_code_hash;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  PERFORM pg_catalog.set_config('app.org_id', v_org, true);
+  SELECT o.name AS practice_name, coalesce(d.field_values #>> '{units,0,address}', '') AS property_address, v.case_id,
+         f.object_key, f.sha256, f.file_name, f.content_type
+    INTO v_row
+    FROM org.sublease_consent_deliveries v
+    JOIN control.orgs o ON o.id = v.org_id
+    JOIN org.documents d ON d.org_id = v.org_id AND d.id = v.document_id AND d.status = 'completed'
+    JOIN org.sign_tasks t ON t.org_id = d.org_id AND t.subject_type = d.document_type AND t.subject_id = d.id
+    JOIN org.sign_task_files f ON f.org_id = t.org_id AND f.sign_task_id = t.id
+   -- 收件人是否更換直接比對這一列：等鎖的時候業者更正了 email，取得鎖之後會重新比對，不給舊收件人檔案
+   WHERE v.org_id = v_org AND v.id = v_id AND v.code_hash = p_code_hash AND v.recipient_ended_at IS NULL
+     AND org.sublease_consent_delivery_valid(v.org_id, v.id)
+     AND v.link_revoked_at IS NULL AND now() < v.link_expires_at AND v.download_count < v_limit
+     AND f.kind = 'signed_pdf' AND f.status = 'saved' AND f.object_key IS NOT NULL AND f.sha256 IS NOT NULL
+   ORDER BY f.saved_at DESC LIMIT 1
+     FOR UPDATE OF v;
+  IF NOT FOUND THEN
+    PERFORM pg_catalog.set_config('app.org_id', '', true);
+    RETURN;
+  END IF;
+  IF p_download THEN
+    UPDATE org.sublease_consent_deliveries v SET download_count = v.download_count + 1 WHERE v.org_id = v_org AND v.id = v_id;
+    PERFORM org.append_case_audit('case', v_row.case_id, 'sublease_consent_delivery.download', 'case', v_row.case_id, jsonb_build_object('delivery_id', v_id));
+  END IF;
+  PERFORM pg_catalog.set_config('app.org_id', '', true);
+
+  RETURN QUERY SELECT v_row.practice_name, v_row.property_address, v_row.object_key, v_row.sha256, v_row.file_name, v_row.content_type;
+END
+$function$;
+
+-- 對方用確認連結讀紙本掃描：讀取的稽核寫在現在的經手方
+CREATE OR REPLACE FUNCTION org.read_paper_scan(p_code_hash text)
+ RETURNS TABLE(object_key text, sha256 text, byte_size bigint)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  -- 每個確認連結最多讀 20 次
+  v_limit constant integer := 20;
+  v_org text;
+  v_cid text;
+  v_row record;
+BEGIN
+  IF coalesce(current_setting('app.org_id', true), '') <> '' OR coalesce(current_setting('app.party_id', true), '') <> ''
+     OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
+    RAISE EXCEPTION 'org.read_paper_scan 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
+    RETURN;
+  END IF;
+  SELECT r.org_id, r.confirmation_id INTO v_org, v_cid
+    FROM control.paper_confirmation_routes r WHERE r.code_hash = p_code_hash;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  PERFORM pg_catalog.set_config('app.org_id', v_org, true);
+  SELECT ps.id AS signing_id, ps.sign_task_id, ps.scan_key, ps.scan_sha256, ps.scan_byte_size, c.scan_read_count INTO v_row
+    FROM org.paper_confirmations c
+    JOIN org.paper_signings ps ON ps.org_id = c.org_id AND ps.id = c.paper_signing_id
+    JOIN org.sign_tasks t ON t.org_id = ps.org_id AND t.id = ps.sign_task_id
+   WHERE c.org_id = v_org AND c.id = v_cid AND c.code_hash = p_code_hash
+     AND c.revoked_at IS NULL AND c.outcome IS NULL AND now() < c.expires_at
+     AND t.provider = 'paper' AND t.status = 'in_progress'
+     FOR UPDATE OF c;
+  IF NOT FOUND THEN
+    PERFORM pg_catalog.set_config('app.org_id', '', true);
+    RETURN;
+  END IF;
+  -- 已讀滿上限：與無效連結相同，零列，不計數，不寫稽核事件
+  IF v_row.scan_read_count >= v_limit THEN
+    PERFORM pg_catalog.set_config('app.org_id', '', true);
+    RETURN;
+  END IF;
+  UPDATE org.paper_confirmations c SET scan_read_count = c.scan_read_count + 1 WHERE c.org_id = v_org AND c.id = v_cid;
+  PERFORM org.append_case_audit('sign_task', v_row.sign_task_id, 'vault.read', 'paper_signing', v_row.signing_id,
+                       jsonb_build_object('confirmation_id', v_cid, 'reader', 'counterparty'));
+  PERFORM pg_catalog.set_config('app.org_id', '', true);
+
+  RETURN QUERY SELECT v_row.scan_key, v_row.scan_sha256, v_row.scan_byte_size;
+END
+$function$;
+
+-- 平台核對共有人同意書：判定的稽核寫在現在的經手方
+CREATE OR REPLACE FUNCTION registry.decide_co_owner_consent(p_consent_id text, p_verdict text, p_reject_reason text, p_is_template boolean, p_sign_lease boolean, p_sign_pii boolean, p_no_id_number boolean, p_grants_lease boolean, p_template_version text, p_period_start date, p_period_end date, p_scope_note text)
+ RETURNS TABLE(outcome text, detail text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  v_op     text := registry.assert_platform_operator();
+  v_org    text := nullif(current_setting('app.org_id', true), '');
+  v_item   registry.review_items;
+  v_c      org.co_owner_consents;
+  v_re     jsonb;
+  v_note   text := nullif(btrim(coalesce(p_scope_note, '')), '');
+  v_grants boolean;
+BEGIN
+  IF v_org IS NULL OR EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.is_platform) THEN
+    RAISE EXCEPTION 'registry.decide_co_owner_consent 必須在登錄方組織的脈絡內呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_consent_id IS NULL OR p_verdict IS NULL OR p_verdict NOT IN ('verify', 'reject') THEN
+    RAISE EXCEPTION '判定必須是 verify 或 reject，並帶同意書 ID' USING ERRCODE = '22023';
+  END IF;
+  IF p_verdict = 'reject' THEN
+    IF p_reject_reason IS NULL OR p_reject_reason NOT IN (
+         'not_platform_template', 'missing_lease_signature', 'missing_pii_signature', 'contains_id_number_or_copy',
+         'address_mismatch', 'covered_rows_mismatch', 'unreadable', 'management_no_lease_grant') THEN
+      RAISE EXCEPTION '退回必須帶固定的原因碼' USING ERRCODE = '22023';
+    END IF;
+    IF p_is_template IS NOT NULL OR p_sign_lease IS NOT NULL OR p_sign_pii IS NOT NULL OR p_no_id_number IS NOT NULL OR p_grants_lease IS NOT NULL
+       OR p_template_version IS NOT NULL OR p_period_start IS NOT NULL OR p_period_end IS NOT NULL OR p_scope_note IS NOT NULL THEN
+      RAISE EXCEPTION '退回不收核對結果、期間與範圍備註' USING ERRCODE = '22023';
+    END IF;
+  ELSIF p_reject_reason IS NOT NULL THEN
+    RAISE EXCEPTION '通過不帶退回原因' USING ERRCODE = '22023';
+  END IF;
+
+  -- 先鎖項目列。撤下、失效與另一位營運者的判定都先鎖它，所以同一份同意書只有一個動作成功
+  SELECT r.* INTO v_item
+    FROM registry.review_items r
+   WHERE r.id = p_consent_id AND r.type = 'co_owner_consent' AND r.payload ->> 'claimant_org_id' = v_org
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text, NULL::text;
+    RETURN;
+  END IF;
+  SELECT c.* INTO v_c FROM org.co_owner_consents c WHERE c.id = p_consent_id AND c.org_id = v_org;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text, NULL::text;
+    RETURN;
+  END IF;
+  IF v_item.status <> 'open' OR EXISTS (SELECT 1 FROM registry.co_owner_consent_resolutions r WHERE r.org_id = v_org AND r.consent_id = v_c.id) THEN
+    RETURN QUERY SELECT 'already_resolved'::text, NULL::text;
+    RETURN;
+  END IF;
+
+  IF p_verdict = 'reject' THEN
+    BEGIN
+      INSERT INTO registry.co_owner_consent_resolutions (org_id, consent_id, contract_id, request_id, rental_unit_id, seq, outcome, resolver_kind, resolved_by, reject_reason)
+      VALUES (v_org, v_c.id, v_c.contract_id, v_c.request_id, v_c.rental_unit_id, v_c.seq, 'rejected', 'operator', v_op, p_reject_reason);
+    EXCEPTION WHEN unique_violation THEN
+      RETURN QUERY SELECT 'already_resolved'::text, NULL::text;
+      RETURN;
+    END;
+    UPDATE registry.review_items r SET status = 'resolved', resolved_at = now(), resolved_by = v_op, resolution = 'mismatch' WHERE r.id = v_item.id;
+    PERFORM org.append_case_audit('contract', v_c.contract_id, 'co_owner_consent.reject', 'co_owner_consent', v_c.id,
+                         registry.co_owner_consent_ref(v_c.contract_id, v_c.request_id, v_c.rental_unit_id)
+                         || jsonb_build_object('kind', v_c.kind, 'reason_code', p_reject_reason));
+    RETURN QUERY SELECT 'rejected'::text, NULL::text;
+    RETURN;
+  END IF;
+
+  -- 通過：先檢查營運者填的核對結果
+  v_grants := CASE v_c.kind WHEN 'consent_letter' THEN true ELSE p_grants_lease END;
+  IF v_c.kind = 'consent_letter' THEN
+    IF p_template_version IS NULL OR p_template_version !~ '^[A-Za-z0-9._-]{1,32}$' THEN
+      RETURN QUERY SELECT 'checks_failed'::text, 'template_version'::text; RETURN;
+    ELSIF p_is_template IS DISTINCT FROM true THEN
+      RETURN QUERY SELECT 'checks_failed'::text, 'not_template'::text; RETURN;
+    ELSIF p_sign_lease IS DISTINCT FROM true THEN
+      RETURN QUERY SELECT 'checks_failed'::text, 'sign_lease'::text; RETURN;
+    ELSIF p_sign_pii IS DISTINCT FROM true THEN
+      RETURN QUERY SELECT 'checks_failed'::text, 'sign_pii'::text; RETURN;
+    END IF;
+  ELSIF p_grants_lease IS DISTINCT FROM true THEN
+    RETURN QUERY SELECT 'checks_failed'::text, 'no_lease_grant'::text; RETURN;
+  ELSIF p_template_version IS NOT NULL AND p_template_version !~ '^[A-Za-z0-9._-]{1,32}$' THEN
+    RETURN QUERY SELECT 'checks_failed'::text, 'template_version'::text; RETURN;
+  END IF;
+  IF p_no_id_number IS DISTINCT FROM true THEN
+    RETURN QUERY SELECT 'checks_failed'::text, 'id_number'::text; RETURN;
+  END IF;
+  IF (p_period_start IS NOT NULL AND p_period_start < DATE '2000-01-01') OR (p_period_end IS NOT NULL AND p_period_end > DATE '2100-12-31')
+     OR (p_period_start IS NOT NULL AND p_period_end IS NOT NULL AND p_period_start > p_period_end) THEN
+    RETURN QUERY SELECT 'checks_failed'::text, 'period'::text; RETURN;
+  END IF;
+  IF p_scope_note IS NOT NULL AND (v_note IS NULL OR length(p_scope_note) > 200 OR p_scope_note ~ '[A-Za-z][12][0-9]{8}') THEN
+    RETURN QUERY SELECT 'checks_failed'::text, 'note'::text; RETURN;
+  END IF;
+
+  -- 自己重驗，不信任同意書列的欄位
+  v_re := registry.co_owner_consent_recheck(v_org, v_c.id);
+  IF v_re ->> 'problem' IS NOT NULL THEN
+    RETURN QUERY SELECT CASE WHEN v_re ->> 'problem' = 'not_found' THEN 'not_found' ELSE v_re ->> 'problem' END, NULL::text;
+    RETURN;
+  END IF;
+
+  BEGIN
+    INSERT INTO registry.co_owner_consent_resolutions
+      (org_id, consent_id, contract_id, request_id, rental_unit_id, seq, outcome, resolver_kind, resolved_by,
+       template_version, check_template, check_sign_lease, check_sign_pii, check_no_id_number, grants_lease, period_start, period_end, scope_note)
+    VALUES
+      (v_org, v_c.id, v_c.contract_id, v_c.request_id, v_c.rental_unit_id, v_c.seq, 'verified', 'operator', v_op,
+       p_template_version, p_is_template, p_sign_lease, p_sign_pii, p_no_id_number, v_grants, p_period_start, p_period_end, v_note);
+  EXCEPTION WHEN unique_violation THEN
+    RETURN QUERY SELECT 'already_resolved'::text, NULL::text;
+    RETURN;
+  END;
+  UPDATE registry.review_items r SET status = 'resolved', resolved_at = now(), resolved_by = v_op, resolution = 'match' WHERE r.id = v_item.id;
+  PERFORM org.append_case_audit('contract', v_c.contract_id, 'co_owner_consent.verify', 'co_owner_consent', v_c.id,
+                       registry.co_owner_consent_ref(v_c.contract_id, v_c.request_id, v_c.rental_unit_id)
+                       || jsonb_build_object('kind', v_c.kind, 'covered_count', cardinality(v_c.covered_row_nos), 'template_version', p_template_version));
+  RETURN QUERY SELECT 'verified'::text, NULL::text;
+END
+$function$;
+
+-- 平台結束共有人同意書：稽核寫在現在的經手方
+CREATE OR REPLACE FUNCTION registry.end_co_owner_consent(p_consent_id text, p_reason text, p_requested_on date)
+ RETURNS TABLE(outcome text, after_signing boolean)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+DECLARE
+  v_op       text := registry.assert_platform_operator();
+  v_org      text := nullif(current_setting('app.org_id', true), '');
+  v_c        org.co_owner_consents;
+  v_contract org.contracts;
+  v_request  registry.mandate_requests;
+  v_status   text;
+BEGIN
+  IF v_org IS NULL OR EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.is_platform) THEN
+    RAISE EXCEPTION 'registry.end_co_owner_consent 必須在登錄方組織的脈絡內呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_consent_id IS NULL OR p_reason IS NULL OR p_reason NOT IN ('lease_consent_withdrawn', 'pii_consent_withdrawn') THEN
+    RAISE EXCEPTION '失效必須帶同意書 ID 與固定的原因碼' USING ERRCODE = '22023';
+  END IF;
+  IF p_requested_on IS NULL OR p_requested_on < DATE '2000-01-01' OR p_requested_on > (now() AT TIME ZONE 'Asia/Taipei')::date THEN
+    RAISE EXCEPTION '請求日期必須是今天（臺北時間）或更早' USING ERRCODE = '22023';
+  END IF;
+
+  -- 先鎖項目列，順序同 decide 與撤下。沒有項目的同意書不可能有通過事件，所以不會走到這裡之後
+  PERFORM 1 FROM registry.review_items r WHERE r.id = p_consent_id AND r.type = 'co_owner_consent' AND r.payload ->> 'claimant_org_id' = v_org FOR UPDATE;
+  SELECT c.* INTO v_c FROM org.co_owner_consents c WHERE c.id = p_consent_id AND c.org_id = v_org;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text, NULL::boolean;
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM registry.co_owner_consent_resolutions r
+     WHERE r.org_id = v_org AND r.consent_id = v_c.id AND r.outcome = 'verified' AND r.resolver_kind = 'operator'
+  ) THEN
+    RETURN QUERY SELECT 'not_verified'::text, NULL::boolean;
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT 1 FROM registry.co_owner_consent_endings n WHERE n.org_id = v_org AND n.consent_id = v_c.id) THEN
+    RETURN QUERY SELECT 'already_ended'::text, NULL::boolean;
+    RETURN;
+  END IF;
+  IF v_c.contract_id IS NOT NULL THEN
+    SELECT k.* INTO v_contract FROM org.contracts k WHERE k.id = v_c.contract_id AND k.org_id = v_org;
+    IF NOT FOUND THEN
+      RETURN QUERY SELECT 'not_found'::text, NULL::boolean;
+      RETURN;
+    END IF;
+    v_status := v_contract.status;
+  ELSE
+    SELECT r.* INTO v_request FROM registry.mandate_requests r WHERE r.id = v_c.request_id AND r.owner_org_id = v_org;
+    IF NOT FOUND THEN
+      RETURN QUERY SELECT 'not_found'::text, NULL::boolean;
+      RETURN;
+    END IF;
+    v_status := 'request_' || v_request.status;
+  END IF;
+
+  BEGIN
+    INSERT INTO registry.co_owner_consent_endings (org_id, consent_id, contract_id, request_id, rental_unit_id, reason_code, requested_on, contract_status, ended_by)
+    VALUES (v_org, v_c.id, v_c.contract_id, v_c.request_id, v_c.rental_unit_id, p_reason, p_requested_on, v_status, v_op);
+  EXCEPTION WHEN unique_violation THEN
+    RETURN QUERY SELECT 'already_ended'::text, NULL::boolean;
+    RETURN;
+  END;
+  PERFORM org.append_case_audit('contract', v_c.contract_id, 'co_owner_consent.end', 'co_owner_consent', v_c.id,
+                       registry.co_owner_consent_ref(v_c.contract_id, v_c.request_id, v_c.rental_unit_id)
+                       || jsonb_build_object('reason_code', p_reason, 'contract_status', v_status));
+  RETURN QUERY SELECT 'ended'::text, v_status IN ('completed', 'request_completed');
 END
 $function$;

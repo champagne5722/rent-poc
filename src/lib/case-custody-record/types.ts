@@ -16,16 +16,14 @@ export interface HandedOverCaseSummary {
 }
 
 /** 紀錄裡能下載的檔案種類。 */
-export const HANDED_OVER_FILE_KINDS = [
-  'signed_file',
-  'document',
-  'inspection_photo',
-  'inspection_scan',
-  'repair_photo',
-  'receipt_evidence',
-  'settlement_evidence',
-] as const;
-export type HandedOverFileKind = (typeof HANDED_OVER_FILE_KINDS)[number];
+export type HandedOverFileKind =
+  | 'signed_file'
+  | 'document'
+  | 'inspection_photo'
+  | 'inspection_scan'
+  | 'repair_photo'
+  | 'receipt_evidence'
+  | 'settlement_evidence';
 
 export interface HandedOverFile {
   kind: HandedOverFileKind;

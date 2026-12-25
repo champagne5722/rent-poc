@@ -592,6 +592,23 @@ $$;
 REVOKE ALL ON FUNCTION org.handed_over_cases() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.handed_over_cases() TO app_rw;
 
+-- 剛刪掉的點交草稿照片，是不是在某個前一手的紀錄裡。是的話檔案本體要留著：檔案不見了，前一手就推得出換手之後有人刪了它。
+-- 前一手讀得到的檔案裡，只有點交草稿的照片刪得掉。誰能呼叫：app_rw，在資料所在組織的交易裡，刪掉那一列之後。
+CREATE FUNCTION org.earlier_record_has_photo(p_case_id text, p_photo_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM org.case_custodies u
+     CROSS JOIN LATERAL org.case_record_as_of(ARRAY['inspection_photos'], ARRAY[u.case_id], u.ended_at, u.last_version_id) r
+     WHERE u.org_id = nullif(current_setting('app.org_id', true), '') AND u.case_id = p_case_id AND u.ended_at IS NOT NULL
+       AND r.content ->> 'id' = p_photo_id)
+$$;
+REVOKE ALL ON FUNCTION org.earlier_record_has_photo(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.earlier_record_has_photo(text, text) TO app_rw;
+
 -- ============================================================================
 -- 5. 成員與系統的動作記在現在的經手方
 

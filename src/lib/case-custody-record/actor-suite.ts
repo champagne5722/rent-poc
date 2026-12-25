@@ -13,6 +13,9 @@ import { createMockProvider } from '../signing-module/mock-adapter';
 import { createSigningModule } from '../signing-module/module';
 import type { SigningSubscriber } from '../signing-module/subscriber';
 import type { FileStore } from '../file-store';
+import { createHash } from 'node:crypto';
+import { ORG_TABLE_CASES } from '../pg/rls-cases';
+import { asRowOwner } from './boundary-suite';
 
 // 換手之後，承租人、排程、簽署回報與寄信做的事記在現在的經手方，前一手的稽核紀錄與站內通知沒有新的一筆（#1593）。
 // PGlite 與真實 PostgreSQL 共用這一份。只給測試用。
@@ -125,6 +128,67 @@ export function describeActorOfActions(label: string, open: () => Promise<CaseCu
       const seen = await seenBy(env.orgB, caseId);
       expect(seen.notices).toEqual(['test.signer_signed', 'test.after_commit', 'test.declined']);
       expect(seen.audit).toEqual(Array(3).fill({ action: 'case_member.end', case_id: caseId }));
+    });
+
+    /** 一個組織自己稽核鏈上的動作，依寫入順序。 */
+    const chainOf = (orgId: string) =>
+      env.withTx({ kind: 'org', orgId }, async (tx) =>
+        (await tx.query<{ action: string; case_id: string | null }>(`SELECT action, payload ->> 'caseId' AS case_id FROM audit.events ORDER BY seq`)).rows,
+      );
+    /** 沒有登入的人用連結碼呼叫：交易沒有組織脈絡。 */
+    const byLink = (sql: string, params: unknown[]) => env.withTx({ kind: 'control' }, async (tx) => (await tx.query(sql, params)).rows.length);
+    const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+
+    it('次承租人用連結下載附件二：換手前記在原來的組織，換手後記在現在的經手方', async () => {
+      const deliveryId = await inA((tx) => ORG_TABLE_CASES['org.sublease_consent_deliveries'].seed(tx, env.orgA));
+      const [taskId, fileId] = [newUlid(), newUlid()];
+      const caseId = await inA(async (tx) => {
+        const { rows } = await tx.query<{ case_id: string; document_id: string }>('SELECT case_id, document_id FROM org.sublease_consent_deliveries WHERE id = $1', [deliveryId]);
+        await tx.query(
+          `INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', $1, 'sublease_consent', $3)`,
+          [taskId, env.orgA, rows[0].document_id],
+        );
+        return rows[0].case_id;
+      });
+      await env.asOwner((query) =>
+        asRowOwner(query, env.orgA, 'sign_task_files', () =>
+          query(
+            `INSERT INTO org.sign_task_files (id, org_id, sign_task_id, kind, status, object_key, sha256, byte_size, file_name, content_type, saved_at)
+             VALUES ($1, $2, $3, 'signed_pdf', 'saved', $4, repeat('a', 64), 1, 'a.pdf', 'application/pdf', now())`,
+            [fileId, env.orgA, taskId, `org/${env.orgA}/signed/${fileId}.pdf`],
+          ),
+        ),
+      );
+      const download = () => byLink('SELECT * FROM org.open_sublease_consent_link($1, true)', [hash(`penetration-consent:${env.orgA}`)]);
+      expect(await download()).toBe(1);
+      const before = await chainOf(env.orgA);
+      expect(before.at(-1)?.action).toBe('sublease_consent_delivery.download');
+      await toB(caseId);
+      expect(await download()).toBe(1);
+      expect(await chainOf(env.orgA)).toEqual(before);
+      expect((await chainOf(env.orgB)).at(-1)).toEqual({ action: 'sublease_consent_delivery.download', case_id: caseId });
+    });
+
+    it('對方用確認連結讀紙本掃描：換手前記在原來的組織，換手後記在現在的經手方', async () => {
+      const id = await inA((tx) => ORG_TABLE_CASES['org.paper_confirmations'].seed(tx, env.orgA));
+      const caseId = await newCase({ state: 'signing' });
+      await env.asOwner((query) =>
+        asRowOwner(query, env.orgA, 'contracts', () =>
+          query(
+            `UPDATE org.contracts SET case_id = $1 WHERE id = (SELECT t.subject_id FROM org.paper_confirmations c
+               JOIN org.paper_signings p ON p.id = c.paper_signing_id JOIN org.sign_tasks t ON t.id = p.sign_task_id WHERE c.id = $2)`,
+            [caseId, id],
+          ),
+        ),
+      );
+      const read = () => byLink('SELECT * FROM org.read_paper_scan($1)', [hash(`penetration:${env.orgA}`)]);
+      expect(await read()).toBe(1);
+      const before = await chainOf(env.orgA);
+      expect(before.at(-1)?.action).toBe('vault.read');
+      await toB(caseId);
+      expect(await read()).toBe(1);
+      expect(await chainOf(env.orgA)).toEqual(before);
+      expect((await chainOf(env.orgB)).at(-1)).toEqual({ action: 'vault.read', case_id: caseId });
     });
 
     it('換手之後排的信：照樣寄出，前一手看不到收件人與內容', async () => {

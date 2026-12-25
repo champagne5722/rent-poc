@@ -607,7 +607,8 @@ async function insertPhoto(
   return toPhoto(rows[0]);
 }
 
-export type RemovePhotoResult = { ok: true; objectKey: string } | { ok: false; reason: 'not_found' | 'immutable_use_supplement' };
+/** objectKey 是可以刪掉的檔案。空的代表檔案要留著：前一手的紀錄裡有這張照片（#1593）。 */
+export type RemovePhotoResult = { ok: true; objectKey: string | null } | { ok: false; reason: 'not_found' | 'immutable_use_supplement' };
 
 /** 刪草稿照片。回傳 object_key 讓 route 在提交後刪 FileStore 的檔案。補充紀錄的照片與送出後的照片不得刪。 */
 export async function removeDraftPhoto(tx: OrgTx, input: { caseId: string; recordId: string; photoId: string }): Promise<RemovePhotoResult> {
@@ -624,7 +625,8 @@ export async function removeDraftPhoto(tx: OrgTx, input: { caseId: string; recor
     object: { type: 'inspection', id: record.id },
     payload: { caseId: record.caseId, photoId: input.photoId },
   });
-  return { ok: true, objectKey: rows[0].object_key };
+  const { rows: kept } = await tx.query<{ kept: boolean }>('SELECT org.earlier_record_has_photo($1, $2) AS kept', [input.caseId, input.photoId]);
+  return { ok: true, objectKey: kept[0].kept ? null : rows[0].object_key };
 }
 
 // --- 補充紀錄 -----------------------------------------------------------------------------------------------

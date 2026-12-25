@@ -11,7 +11,7 @@ const orgDefinerOnlyTables: Record<string, OrgDefinerOnlyTable> = {
   },
   'org.case_record_versions': {
     reason:
-      '案件資料的版本紀錄：每一列每次新增、修改、刪除時的內容（#1593）。app_rw 沒有任何權限。只有觸發器 org.capture_case_record 寫，讀只經 org.handled_case_record 與 org.handed_over_cases，它們只回答呼叫者自己的組織經手過、今天不再經手的案件，內容停在迄日',
+      '案件資料的版本紀錄：每一列每次新增、修改、刪除時的內容（#1593）。app_rw 沒有任何權限。只有觸發器 org.capture_case_record 寫，讀只經 org.handled_case_record、org.handed_over_cases 與 org.earlier_record_has_photo（只回是或否），前兩個只回答呼叫者自己的組織經手過、今天不再經手的案件，內容停在迄日',
   },
 };
 
