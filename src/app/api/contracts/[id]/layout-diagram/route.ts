@@ -26,6 +26,8 @@ import type { Contract } from '@/lib/types';
 // 寫入（POST 上傳或換圖、DELETE 移除）的權限和存這份草稿相同，只收草稿；讀（GET）的權限和讀這份契約相同。
 // 寫檔與處理影像都在交易外（ADR-0012 決議 10）：交易內檢查權限與狀態 → 交易外處理影像與寫檔 → 再開交易寫資料列與契約欄位。
 // 被擋下或失敗時刪掉剛寫的檔；換圖與移除時，舊圖沒有別的契約引用才刪資料列，檔案在提交之後刪。
+// 提交結果不明（交易丟出例外，而且連查那一列在不在也失敗）時留著剛寫的檔：留孤兒檔比刪掉契約正在引用的圖安全。
+// 印出來的那一頁，標題下一行寫門牌與租賃範圍；沒有門牌（登記標示選了「無門牌」）時改寫房屋稅籍編號（lease-premises/layout-diagram-page.ts 的 layoutDiagramCaption）。
 
 const notFound = () => jsonError(404, '這份合約沒有位置格局示意圖', 'layout_diagram_not_found');
 const IMAGE_ERRORS = { unreadable: '圖檔讀不出來，檔案可能壞了', too_many_pixels: '圖的像素太高，請先縮小再上傳' } as const;

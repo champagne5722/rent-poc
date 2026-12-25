@@ -3,7 +3,6 @@ import { NextRequest } from 'next/server';
 import { authorize, authorizeIgnoringState } from '@/lib/authorize';
 import { caseHasContracts, dispatch, getCaseSourceRequestId } from '@/lib/case-store';
 import {
-  deleteDraftContract,
   getContractCaseId,
   getContract,
   getContractRelations,
@@ -26,7 +25,7 @@ import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { mergeLettingDraft } from '@/lib/letting-mandate/draft';
 import { mergeManagementDraft } from '@/lib/management-draft';
-import { discardLayoutDiagramFile, layoutDiagramIdOf, releaseLayoutDiagram } from '@/lib/lease-premises/layout-diagram';
+import { deleteDraftReleasingDiagram, discardLayoutDiagramFile, layoutDiagramIdOf } from '@/lib/lease-premises/layout-diagram';
 import { getFileStore } from '@/lib/file-store';
 import { parsePremisesMark } from '@/lib/premises-mark';
 import { carriesPremises, settlePremisesKey } from '@/lib/premises-mark/contract-draft';
@@ -394,13 +393,12 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
     const caseId = await getContractCaseId(tx, id);
     // 其他文件還在簽署中時，刪掉契約草稿會讓它們沒有人能撤回
     if (caseId && (await hasDocumentInSigning(tx, caseId))) return jsonError(409, '還有文件在簽署中，請先撤回，再刪除草稿', 'document_in_signing');
-    // 先鎖住契約再讀圖的編號：和換圖同時進行時，讀到的是換圖之後的編號，不會漏刪新圖
-    const diagramId = layoutDiagramIdOf((await getContract(tx, id, 'update'))?.fields ?? {});
-    const result = await deleteDraftContract(tx, id);
+    // 鎖住契約、讀圖的編號、刪草稿、釋放圖：和換圖並行測試共用同一個函式（deleteDraftReleasingDiagram）
+    const { result, releasedObjectKey } = await deleteDraftReleasingDiagram(tx, id);
     if (result === 'not_found') return contractNotFound();
     if (result === 'not_draft') return jsonError(409, '僅草稿可刪除');
     if (result === 'has_co_owner_consent') return jsonError(409, '這份合約已上傳共有人同意書，不能刪除', 'has_co_owner_consent');
-    if (diagramId) released.objectKey = await releaseLayoutDiagram(tx, diagramId);
+    released.objectKey = releasedObjectKey;
     // 草稿刪除後，案件下已經沒有任何合約（沒有撤回或拒簽留下的舊合約）時，放棄這個 draft 案件，不留下空的草稿案件。
     // 還有舊合約的案件保留：使用者可以再複製舊合約為新草稿
     if (caseId && !(await caseHasContracts(tx, caseId))) {

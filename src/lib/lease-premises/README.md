@@ -59,6 +59,9 @@
 | 送簽前 | 選「部分」沒有圖時缺漏「租賃住宅位置格局示意圖」（`hasLayoutDiagram` 讀 `layoutDiagramId`） | `terms.ts` |
 | 印製 | 範本 v7 起、選「部分」而且有圖時，整份 PDF 最後加一頁：標題、一行門牌與租賃範圍、等比例縮放的圖。放最後，簽名頁與附件頁的頁碼不變。選「全部」與 v6 以前不印 | `layout-diagram-page.ts`、`src/lib/pdf-layout-diagram.ts` |
 | 讀圖 | 有沒有這一頁由契約欄位決定，算頁數與頁面地圖帶 `'measure'`，不讀檔。預覽、送簽、列印必須帶圖：讀不到檔案或 SHA-256 不符時停止（預覽與讀圖回 409 `layout_diagram_unreadable`，送簽回 409 且不呼叫簽署服務商），不印空白框 | `loadLayoutDiagramPrint` |
+| 圖頁的門牌 | 標題下一行寫門牌與租賃範圍；沒有門牌（登記標示選了「無門牌」）時改寫「房屋稅籍編號」與編號，判斷和第二條相同（`doorplateOf`） | `layout-diagram-page.ts` |
+| 提交結果不明 | 上傳或換圖時交易丟出例外，先查新圖的資料列在不在：確定不在才刪剛寫的檔，不確定（連查詢都失敗）就留著檔案，留孤兒檔比刪掉契約正在引用的圖安全 | `committedOutcome`（API 的 `route.ts`） |
+| 刪草稿 | 鎖契約、讀圖的編號、刪草稿、釋放圖收成 `deleteDraftReleasingDiagram`，DELETE API 與並行測試共用 | `layout-diagram.ts` |
 | 複製與續約 | 複製為新草稿沿用同一張圖；續約的 `layoutDiagramId` 取上一份的（圖跟著租賃範圍走） | `RENEWAL_KEY_SOURCE` |
 
 條文照公告印那一句（`scopeLine` 已寫出「位置格局示意圖」的名稱），不改條文。出租全部時不出現，也不擋。送簽前檢查（唯讀）不讀檔，檔案壞掉到預覽或送簽才發現。
