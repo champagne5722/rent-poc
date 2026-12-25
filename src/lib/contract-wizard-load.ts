@@ -2,6 +2,7 @@ import { authorize, bindAccessContext, Forbidden } from './authorize';
 import { getCaseSourceRequestId } from './case-store/repository';
 import { lockedPartyRolesOf } from './contract-locked-parties';
 import { getContract, getContractCase, getContractCaseId } from './contracts';
+import { withPayeeAccount } from './contracts/payee-account';
 import { withPlatformParties } from './contracts/platform-parties';
 import { requestContext } from './current-request-context';
 import { getMandateItems } from './mandate-schedule/repository';
@@ -57,7 +58,8 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
       const found = await getContract(tx, id);
       if (!found) return null;
       // 乙方在案件更正過 email 時帶入更正後的（#1268），和 GET /api/contracts/[id] 相同
-      const contract = await withPlatformParties(tx, found);
+      // 收款帳號（#1336）：讀得到完整帳號的身分帶入完整帳號，和 GET /api/contracts/[id] 相同
+      const contract = await withPayeeAccount(tx, await withPlatformParties(tx, found));
       const routing = await loadContractRoutingFacts(tx, id);
       const caseId = contract.contract_type === 'master_lease' ? await getContractCaseId(tx, id) : null;
       return {

@@ -43,7 +43,7 @@ import { statusAnnexInputError, statusAnnexNoteMax } from '@/lib/status-annex';
 import { tenantRepairAnnexInputError } from '@/lib/lease-notice/repair-annex';
 import { leaseNoticeTermsInputError } from '@/lib/lease-notice/terms';
 import { paymentTermsInputError, paymentTermsProfileOf } from '@/lib/lease-payment-terms/terms';
-import { storePayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
+import { planPayeeAccount, withPayeeAccount } from '@/lib/contracts/payee-account';
 import type { Contract, ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -267,6 +267,9 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
     if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
   }
+  // 收款帳號（#1336）：完整帳號存進帳號表，合約欄位只留遮罩與版本號。先拿計畫（不寫東西），檢查都過了才 commit。
+  // 量頁數的那份內容印完整帳號，和主辦組織讀 GET .../pdf 看到的相同
+  const payee = paymentProfile ? await planPayeeAccount(tx, id, fields, contract.fields, isRecord(body.fields) && 'paymentTerms' in body.fields) : null;
   // 簽名框（#1521，ADR-0121 決議 4）：存檔的 API 自己檢查，不靠編輯器擋。沒帶時沿用存著的，不因舊框擋下欄位的存檔。
   // 帶了時只完整檢查這次新增或改過的框：和存著的完全相同的舊框落在已不存在的頁或席位上，由送簽前檢查列出（signature-fields-check.ts）
   if (Array.isArray(body.signature_fields)) {
@@ -279,16 +282,15 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     // 頁數要照這次存檔之後的內容產出 PDF 才知道（和編輯器看的預覽同一份）。沒有新增或改過的框、或這種合約沒有預覽時不產
     if (changedSignatureFields(sent as SignatureField[], contract.signature_fields).length > 0 && contractPdfRenderer(contract.contract_type)) {
       const method = body.signing_method === 'online' || body.signing_method === 'paper' ? body.signing_method : contract.signing_method;
-      const draft = await withPlatformParties(tx, { ...contract, fields, signing_method: method } as Contract);
+      const draft = await withPlatformParties(tx, { ...contract, fields: payee?.printed ?? fields, signing_method: method } as Contract);
       const pageCount = pageCountOf({ draft, items: await getMandateItems(tx, id) });
       const offPage = signatureFieldsError(sent, { ...context, pageCount });
       if (offPage) return jsonError(400, offPage.message, offPage.code);
     }
   }
-  // 收款帳號（#1336）：完整帳號存進帳號表，合約欄位只留遮罩與版本號。請求沒帶 paymentTerms 時不動
-  if (paymentProfile && isRecord(body.fields) && 'paymentTerms' in body.fields) fields = await storePayeeAccount(tx, id, fields, contract.fields);
+  await payee?.commit();
   const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
-  if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
+  if (!(await saveDraft(tx, id, { fields: payee?.stored ?? fields, signature_fields: signatureFields }))) return contractNotFound();
   if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
     if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
   }

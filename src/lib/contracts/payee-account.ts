@@ -33,41 +33,80 @@ async function deletePayeeAccount(tx: OrgTx, contractId: string): Promise<void> 
   await tx.query('DELETE FROM org.contract_payee_accounts WHERE contract_id = $1', [contractId]);
 }
 
+/** 存草稿時帳號的處理計畫。產生計畫不寫任何東西；`commit` 才寫帳號表。 */
+export interface PayeeAccountPlan<F extends ContractFields> {
+  /** 要寫入合約的欄位：沒有完整帳號，遮罩與版本號由伺服器端決定。 */
+  stored: F;
+  /**
+   * 預覽 PDF 用的欄位：和主辦組織讀 `GET /api/contracts/{id}/pdf` 看到的相同，印完整帳號。
+   * 不含版本號：版本號每次產生計畫都會換新，放進來會讓同一份內容每次都不相同，量頁數的比對（PUT 的 layoutKey）就永遠對不上。
+   */
+  printed: F;
+  /** 把帳號寫進帳號表（或刪除）。沒有要改時什麼都不做。 */
+  commit(): Promise<void>;
+}
+
 /**
  * 存草稿時處理帳號。`fields` 是請求併進草稿之後、要寫入的欄位；`stored` 是草稿原本的欄位。
  * - 請求的 `paymentTerms.transferAccount`：沒有這個鍵時帳號不變；null 或空字串時刪掉帳號；有值時存進帳號表。
- * - 回傳要寫入的欄位：拿掉完整帳號，遮罩與版本號由這裡寫（請求帶的值一律丟掉）。帳號改了才換版本號。
  * - 請求把 `paymentTerms` 清成 null 時，帳號一起刪掉。
+ * - 請求沒有 `paymentTerms`（`touched` 是 false）時，欄位與帳號都不動，`printed` 仍印草稿存的完整帳號。
+ * - 請求自己帶的遮罩與版本號一律丟掉。帳號改了才換版本號。
+ * 先拿計畫、做完其他會回 400 的檢查，才呼叫 `commit`：檢查不通過時帳號表不得已被改動。
  * 格式已由 paymentTermsInputError 檢查過。只在主辦組織的交易內、草稿狀態呼叫。
  */
-export async function storePayeeAccount<F extends ContractFields>(tx: OrgTx, contractId: string, fields: F, stored: ContractFields): Promise<F> {
+export async function planPayeeAccount<F extends ContractFields>(
+  tx: OrgTx,
+  contractId: string,
+  fields: F,
+  storedFields: ContractFields,
+  touched: boolean,
+): Promise<PayeeAccountPlan<F>> {
+  const noop = async () => {};
+  const before = termsOf(storedFields);
+  if (!touched) {
+    const account = before?.transferAccountMasked ? await getPayeeAccount(tx, contractId) : null;
+    return { stored: fields, printed: printable(fields, account), commit: noop };
+  }
   const requested = termsOf(fields);
   if (!requested) {
-    await deletePayeeAccount(tx, contractId);
     const { paymentTerms: _drop, ...rest } = fields as F & WithPaymentTerms;
-    return rest as unknown as F;
+    return { stored: rest as unknown as F, printed: rest as unknown as F, commit: () => deletePayeeAccount(tx, contractId) };
   }
   const { transferAccount, transferAccountMasked: _m, transferAccountRevision: _r, ...terms } = requested as LeasePaymentTerms & { transferAccount?: string | null };
-  const before = termsOf(stored);
   const keep = (): LeasePaymentTerms =>
     before?.transferAccountMasked ? { ...terms, transferAccountMasked: before.transferAccountMasked, transferAccountRevision: before.transferAccountRevision } : terms;
+  const current = before?.transferAccountMasked ? await getPayeeAccount(tx, contractId) : null;
   let next: LeasePaymentTerms;
+  let printedAccount: string | null;
+  let commit = noop;
   if (transferAccount === undefined) {
     next = keep();
+    printedAccount = current;
   } else if (transferAccount === null || transferAccount.trim() === '') {
-    await deletePayeeAccount(tx, contractId);
     next = terms;
+    printedAccount = null;
+    commit = () => deletePayeeAccount(tx, contractId);
   } else {
     const account = normalizeAccountNumber(transferAccount);
     if (account === null) throw new Error('帳號格式必須先由 paymentTermsInputError 檢查');
-    if (before?.transferAccountMasked && account === (await getPayeeAccount(tx, contractId))) {
+    printedAccount = account;
+    if (before?.transferAccountMasked && account === current) {
       next = keep();
     } else {
-      await putPayeeAccount(tx, contractId, account);
       next = { ...terms, transferAccountMasked: maskAccountNumber(account), transferAccountRevision: newUlid() };
+      commit = () => putPayeeAccount(tx, contractId, account);
     }
   }
-  return { ...fields, paymentTerms: next };
+  return { stored: { ...fields, paymentTerms: next }, printed: printable({ ...fields, paymentTerms: next }, printedAccount), commit };
+}
+
+/** 預覽用：放回完整帳號，拿掉版本號。沒有帳號時只拿掉版本號。 */
+function printable<F extends ContractFields>(fields: F, account: string | null): F {
+  const terms = termsOf(fields);
+  if (!terms) return fields;
+  const { transferAccountRevision: _r, ...rest } = terms;
+  return { ...fields, paymentTerms: account === null ? rest : { ...rest, transferAccount: account } };
 }
 
 /** 讀取的回應與 PDF 用：目前的身分讀得到完整帳號時，把它放回 `paymentTerms.transferAccount`。讀不到時欄位原樣（只有遮罩）。 */

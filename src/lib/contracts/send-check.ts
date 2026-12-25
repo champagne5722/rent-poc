@@ -23,6 +23,7 @@ import type { Contract, ContractFields, ManagementContractFields } from '../type
 import { evaluateRouting } from '../signature-routing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
+import { withPayeeAccount } from './payee-account';
 import { contractPreviewPageCount } from './preview-pdf';
 import { getContractCaseId } from './repository';
 import { withCorrectedTenantEmail } from './tenant-email';
@@ -94,6 +95,8 @@ export interface SendFacts {
   consentDocument: { status: string } | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
   ownerName: OwnerNameResolution | null;
+  /** 量簽名框頁數用的合約：租金收款帳號放回完整帳號（#1336），和送簽的 PDF 相同。不帶時用 `contract`。只讀用，不得寫回草稿。 */
+  previewContract?: Contract;
 }
 
 export type SendEvaluation =
@@ -161,7 +164,7 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   const termAvailable = termConflict === null;
   const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
   const ownerName = await resolveContractOwnerName(tx, contract);
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName, previewContract: await withPayeeAccount(tx, contract) };
 }
 
 /**
@@ -283,10 +286,10 @@ type AnnexPages = Awaited<ReturnType<typeof statusAnnexPageMap>>;
  * 線上簽署的 PDF 有幾頁，用來找落在不存在的頁上的簽名框（#1521）。和簽署區域編輯器看的預覽同一份 PDF。
  * 沒有簽名框時不產 PDF。欄位還沒填完時 PDF 可能產不出來，那時不查頁碼（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出。
  */
-async function signaturePageCountOf({ contract, mandateItems }: SendFacts, missing: string[]): Promise<number | null> {
+async function signaturePageCountOf({ contract, previewContract, mandateItems }: SendFacts, missing: string[]): Promise<number | null> {
   if ((contract.signature_fields ?? []).length === 0) return null;
   try {
-    return await contractPreviewPageCount({ ...contract, signing_method: 'online' }, mandateItems ?? []);
+    return await contractPreviewPageCount({ ...(previewContract ?? contract), signing_method: 'online' }, mandateItems ?? []);
   } catch (e) {
     if (missing.length === 0) throw e;
     return null;

@@ -13,6 +13,8 @@ import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type Ro
 import { newUlid } from '@/lib/pg/ulid';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import type { Contract, SignatureField } from '@/lib/types';
+import { loadContractWizard } from '@/lib/contract-wizard-load';
+import { contractPreviewPageCount, renderContractPreviewPdf } from '@/lib/contracts/preview-pdf';
 import { POST as copyRoute } from './[id]/copy/route';
 import { GET as pdfRoute } from './[id]/pdf/route';
 import { GET as getOne, PUT } from './[id]/route';
@@ -32,6 +34,12 @@ vi.mock('@/lib/db', async (importOriginal) => {
     ...(await importOriginal<typeof import('@/lib/db')>()),
     DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'contracts-lease-payment-')),
   };
+});
+
+// 存簽名框時量頁數用的內容（#1521）：包一層記下呼叫的內容，測試看量的那一份印什麼
+vi.mock('@/lib/contracts/preview-pdf', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/contracts/preview-pdf')>();
+  return { ...original, contractPreviewPageCount: vi.fn(original.contractPreviewPageCount) };
 });
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -250,5 +258,108 @@ describe('收款帳號的保護', () => {
     expect(copied.status).toBe(201);
     const newId = (await json(copied)).data.id as string;
     expect((await read(newId)).fields.paymentTerms).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
+  });
+});
+
+describe('存簽名框時量頁數的內容（#1521）', () => {
+  const MOVED: SignatureField[] = BOXES.map((box) => ({ ...box, y: box.y - 0.05 }));
+  const putBoxes = (id: string, fields: Record<string, unknown>, boxes: SignatureField[]) =>
+    PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields, signature_fields: boxes }) }), ctx(id));
+  const measure = vi.mocked(contractPreviewPageCount);
+  const lastMeasured = () => (measure.mock.calls.at(-1)![0].fields as unknown as { paymentTerms?: Record<string, unknown> }).paymentTerms;
+  const accountRows = () => asHost(async (tx) => (await tx.query<{ a: string }>('SELECT account_number AS a FROM org.contract_payee_accounts')).rows.map((r) => r.a));
+  beforeEach(() => {
+    measure.mockClear();
+  });
+
+  it('同一個請求改帳號又改簽名框：量一次就成功，量的內容印這次的完整帳號，請求自己帶的遮罩與版本號不影響', async () => {
+    const id = await create();
+    const res = await put(id, { ...READY, paymentTerms: { ...TRANSFER, transferAccountMasked: '****0000', transferAccountRevision: 'forged' } });
+    expect(res.status).toBe(200);
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(lastMeasured()).toMatchObject({ transferAccount: FAKE_ACCOUNT });
+    expect(lastMeasured()?.transferAccountRevision).toBeUndefined();
+    const stored = (await read(id)).fields.paymentTerms;
+    expect(stored).toMatchObject({ transferAccountMasked: MASKED, transferAccount: FAKE_ACCOUNT });
+    expect(stored.transferAccountRevision).not.toBe('forged');
+  });
+
+  it('請求沒帶帳號的鍵、草稿存過帳號：量的內容印草稿存的完整帳號', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    measure.mockClear();
+    const { transferAccount: _a, ...withoutAccount } = TRANSFER;
+    expect((await putBoxes(id, { paymentTerms: { ...withoutAccount, transferAccountMasked: '****0000' } }, MOVED)).status).toBe(200);
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(lastMeasured()).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
+  });
+
+  it('請求沒帶 paymentTerms、草稿存過帳號：量的內容印草稿存的完整帳號', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    measure.mockClear();
+    expect((await putBoxes(id, {}, MOVED)).status).toBe(200);
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(lastMeasured()).toMatchObject({ transferAccount: FAKE_ACCOUNT });
+    expect((await read(id)).fields.paymentTerms).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
+  });
+
+  it('送簽前檢查量存著的簽名框頁數時，也印完整帳號（和送簽的 PDF 相同）', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    measure.mockClear();
+    await checkSend(id);
+    expect(measure).toHaveBeenCalled();
+    expect(lastMeasured()).toMatchObject({ transferAccount: FAKE_ACCOUNT });
+  });
+
+  it('簽名框檢查不通過回 400 時，帳號表與合約欄位都沒有被改動', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    const before = await read(id);
+    const offPage = BOXES.map((box) => ({ ...box, page: 99 }));
+    const res = await putBoxes(id, { paymentTerms: { ...TRANSFER, transferAccount: '9999-0000-1234' } }, offPage);
+    expect(res.status).toBe(400);
+    expect(await accountRows()).toEqual([FAKE_ACCOUNT]);
+    expect((await read(id)).fields.paymentTerms).toEqual(before.fields.paymentTerms);
+  });
+});
+
+describe('草稿編輯頁的載入', () => {
+  it('主辦組織載入草稿時帶入完整帳號，和 GET /api/contracts/{id} 相同', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    const loaded = await loadContractWizard(id);
+    expect(loaded.kind).toBe('ok');
+    expect(loaded.kind === 'ok' && (loaded.contract.fields as unknown as Record<string, any>).paymentTerms).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED }); // eslint-disable-line @typescript-eslint/no-explicit-any
+  });
+});
+
+describe('預覽 PDF 的帳號（GET /api/contracts/{id}/pdf）', () => {
+  it('讀得到帳號的身分（主辦組織、案件的承租人）印完整帳號，讀不到的身分（案件的經紀業者）印遮罩', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    // 路由只開給組織身分，主辦組織的每個角色都讀得到完整帳號
+    expect(await pdfText(id)).toContain(squash(`帳號：${FAKE_ACCOUNT}`));
+    // 案件成員沒有走這條路由，但預覽的做法相同：withPayeeAccount 依資料庫的讀取政策放回帳號，再由 renderContractPreviewPdf 產出
+    const broker = newUlid();
+    const lessee = newUlid();
+    await asHost(async (tx) => {
+      const caseId = (await tx.query<{ case_id: string }>('SELECT case_id FROM org.contracts WHERE id = $1', [id])).rows[0].case_id;
+      for (const [party, relation] of [[broker, 'broker'], [lessee, 'lessee']] as const) {
+        await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [party, `${relation}-pdf-1336@example.com`, relation]);
+        await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, $5)`, [newUlid(), kit.orgA, caseId, party, relation]);
+      }
+    });
+    const previewAs = (partyId: string) =>
+      withTx({ kind: 'party', partyId }, async (tx) => {
+        const visible = (await tx.query<Contract>('SELECT * FROM org.contracts WHERE id = $1', [id])).rows[0];
+        const pdf = await renderContractPreviewPdf(await withPayeeAccount(tx as never, visible), {}, []);
+        return squash((await readPdfItems(pdf!)).map(pageText).join('\n'));
+      });
+    const brokerText = await previewAs(broker);
+    expect(brokerText).toContain(squash(`帳號：${MASKED}`));
+    expect(brokerText).not.toContain(FAKE_ACCOUNT);
+    expect(await previewAs(lessee)).toContain(squash(`帳號：${FAKE_ACCOUNT}`));
   });
 });
