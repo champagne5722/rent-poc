@@ -316,14 +316,24 @@ describe('申請列表（PracticeRequestList）', () => {
   });
 
   it('已送出的代辦申請，查看連到一般申請的詳情頁', () => {
-    const submitted = proxy({ stage: 'submitted', stage_label: PROXY_STAGE_LABEL.submitted, status: 'pending_practice' });
+    const submitted = proxy({ stage: 'submitted', stage_label: PROXY_STAGE_LABEL.submitted, status: 'pending_practice', owner_contact: 'missing' });
     const html = renderToStaticMarkup(
       createElement(PracticeRequestList, { requests: [practiceRequest(ID, { status: 'pending_practice' })], canCreate: true, proxyRequests: [submitted] }),
     );
     expect(html).toContain(`href="/requests/${ID}"`);
-    // 委託管理申請送出之後，進度頁是請屋主補填戶籍地址、通訊地址與聯絡電話的入口（MIL-265）
+    // 屋主確認過而且真的缺三項：進度頁是請屋主補填的入口（MIL-265、#1579）
     expect(html).toContain(`href="/requests/proxy/${ID}"`);
     expect(html).toContain(T.contactListLink);
+  });
+
+  it('已送出的委託管理代辦申請，屋主已填完三項：列表沒有補填連結（#1579）', () => {
+    const submitted = proxy({ stage: 'submitted', stage_label: PROXY_STAGE_LABEL.submitted, status: 'pending_practice', owner_contact: 'filled' });
+    const html = renderToStaticMarkup(
+      createElement(PracticeRequestList, { requests: [practiceRequest(ID, { status: 'pending_practice' })], canCreate: true, proxyRequests: [submitted] }),
+    );
+    expect(html).toContain(`href="/requests/${ID}"`);
+    expect(html).not.toContain(`href="/requests/proxy/${ID}"`);
+    expect(html).not.toContain(T.contactListLink);
   });
 
   it('已送出的住宅包租代辦申請：沒有屋主聯絡資料的入口，因為不蒐集三項', () => {

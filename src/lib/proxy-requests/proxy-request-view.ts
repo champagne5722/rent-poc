@@ -54,6 +54,15 @@ export interface ProxyActions {
   contact: boolean;
 }
 
+/**
+ * 要不要請屋主補填戶籍地址、通訊地址與聯絡電話：屋主確認過、而且真的缺這三項、申請仍然開著（owner_contact 是 missing）。
+ * 進度頁的動作（proxyActions 的 contact）與申請列表的連結（proxyContactListHref）用這個函式，條件只寫在這裡（#1579）。
+ * 列表與單筆讀取都帶 owner_contact；沒有值時（例如測試資料）當成不缺。
+ */
+export function proxyNeedsOwnerContact(view: Pick<ProxyRequestView, 'owner_contact'>): boolean {
+  return view.owner_contact === 'missing';
+}
+
 export function proxyActions(view: Pick<ProxyRequestView, 'stage' | 'status' | 'link_revoked' | 'has_transcript' | 'owner_contact'>): ProxyActions {
   const open = proxyLinkIsOpen(view);
   const display = proxyDisplay(view);
@@ -63,7 +72,7 @@ export function proxyActions(view: Pick<ProxyRequestView, 'stage' | 'status' | '
     revoke: open && view.has_transcript && !view.link_revoked,
     recreate: display === 'check_failed' || display === 'expired',
     openRequest: display === 'submitted',
-    contact: view.owner_contact === 'missing',
+    contact: proxyNeedsOwnerContact(view),
   };
 }
 
@@ -95,11 +104,12 @@ export function proxyDetailHref(view: Pick<ProxyRequestView, 'id' | 'stage' | 's
 }
 
 /**
- * 申請列表上「補填」連結的目的地：已送出的委託管理代辦申請，進度頁是請屋主補填戶籍地址、通訊地址與聯絡電話的入口（MIL-265）。
- * 沒有這個連結時是 null。列表只看階段與種類，不看屋主是不是真的缺資料；進度頁的動作才看（proxyActions 的 contact）。
+ * 申請列表上「補填」連結的目的地：進度頁是請屋主補填戶籍地址、通訊地址與聯絡電話的入口（MIL-265）。
+ * 只在進度頁真的有補填動作時才有連結：條件與 proxyActions 的 contact 相同（proxyNeedsOwnerContact，#1579）。
+ * 沒有這個連結時是 null。
  */
-export function proxyContactListHref(view: Pick<ProxyRequestView, 'id' | 'kind' | 'stage'>): string | null {
-  return view.stage === 'submitted' && view.kind === 'management' ? `/requests/proxy/${view.id}` : null;
+export function proxyContactListHref(view: Pick<ProxyRequestView, 'id' | 'owner_contact'>): string | null {
+  return proxyNeedsOwnerContact(view) ? `/requests/proxy/${view.id}` : null;
 }
 
 export const PROXY_NEW_HREF = '/requests/proxy/new';

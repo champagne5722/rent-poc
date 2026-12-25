@@ -9,6 +9,7 @@ import {
   proxyDetailHref,
   proxyDisplay,
   proxyLinkIsOpen,
+  proxyNeedsOwnerContact,
   proxyNextStep,
   proxyTag,
   type ProxyRequestView,
@@ -154,18 +155,36 @@ describe('請屋主補填三項（MIL-265）', () => {
   });
 });
 
-describe('申請列表的「補填」連結（MIL-265）', () => {
-  it('已送出的委託管理代辦申請：連到進度頁', () => {
-    expect(proxyContactListHref(view({ stage: 'submitted', status: 'pending_practice' }))).toBe(`/requests/proxy/${ID}`);
-    expect(proxyContactListHref(view({ stage: 'submitted', status: 'accepted' }))).toBe(`/requests/proxy/${ID}`);
+describe('申請列表的「補填」連結（MIL-265、#1579）', () => {
+  it('屋主確認過而且真的缺三項：連到進度頁', () => {
+    expect(proxyContactListHref(view({ stage: 'submitted', status: 'pending_practice', owner_contact: 'missing' }))).toBe(`/requests/proxy/${ID}`);
+    expect(proxyContactListHref(view({ stage: 'checking', owner_contact: 'missing' }))).toBe(`/requests/proxy/${ID}`);
   });
 
-  it('只看階段與種類，不看申請有沒有失效', () => {
-    expect(proxyContactListHref(view({ stage: 'submitted', status: 'expired' }))).toBe(`/requests/proxy/${ID}`);
+  it('屋主已填完：列表沒有補填連結，就算已送出的委託管理申請', () => {
+    expect(proxyContactListHref(view({ stage: 'submitted', status: 'pending_practice', owner_contact: 'filled' }))).toBeNull();
+    expect(proxyContactListHref(view({ stage: 'submitted', status: 'accepted', owner_contact: 'filled' }))).toBeNull();
   });
 
-  it('還沒送出，或不是委託管理：沒有連結', () => {
-    for (const stage of ['awaiting_owner', 'checking', 'check_failed'] as const) expect(proxyContactListHref(view({ stage })), stage).toBeNull();
+  it('不需要、還沒確認、申請已結束、列表沒帶狀態：沒有連結', () => {
+    for (const owner_contact of ['not_needed', 'awaiting', 'closed', undefined] as const) {
+      expect(proxyContactListHref(view({ stage: 'submitted', status: 'pending_practice', owner_contact })), String(owner_contact)).toBeNull();
+    }
     expect(proxyContactListHref(view({ kind: 'master_lease', stage: 'submitted', status: 'pending_practice' }))).toBeNull();
+  });
+
+  it('列表的連結與進度頁的動作用同一個條件：每一種組合都一致', () => {
+    const stages = ['awaiting_owner', 'checking', 'check_failed', 'submitted'] as const;
+    const statuses = ['pending_owner', 'pending_practice', 'accepted', 'expired'] as const;
+    const states = ['not_needed', 'awaiting', 'filled', 'missing', 'closed', undefined] as const;
+    for (const stage of stages) {
+      for (const status of statuses) {
+        for (const owner_contact of states) {
+          const v = view({ stage, status, owner_contact });
+          expect(proxyContactListHref(v) !== null, `${stage}/${status}/${String(owner_contact)}`).toBe(proxyActions(v).contact);
+          expect(proxyNeedsOwnerContact(v)).toBe(proxyActions(v).contact);
+        }
+      }
+    }
   });
 });

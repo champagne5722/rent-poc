@@ -15,6 +15,8 @@ import { filledManagementAnnexWithContent } from '../management-notice-fixtures'
 import type { SignatureField } from '../types';
 import { POST as postContactLink } from '@/app/api/proxy-requests/[id]/contact-link/route';
 import { GET as getProxyOne } from '@/app/api/proxy-requests/[id]/route';
+import { GET as getProxyList } from '@/app/api/proxy-requests/route';
+import { listProxyRequests } from './repository';
 import { GET as getContactView, POST as postContactFill } from '@/app/api/proxy-confirm/[code]/contact/route';
 import { GET as getConfirmView } from '@/app/api/proxy-confirm/[code]/route';
 import { jsonRequest } from '../mandate-requests/test-kit';
@@ -400,4 +402,65 @@ describe('申請走到終點時清掉三項（MIL-265）', () => {
     await pk.registry(`UPDATE registry.mandate_requests SET status = 'pending_practice', submitted_at = now() WHERE id = $1`, [p.id]);
     expect(await contactOf(p.id)).toEqual(OWNER_CONTACT);
   });
+});
+
+describe('申請列表帶屋主填三項的狀態（#1579）', () => {
+  const list = async () => {
+    actAsAccount(practice, 'practice');
+    return (await json(await getProxyList())).data as Array<{ id: string; owner_contact?: string }>;
+  };
+  /** 舊申請：確認後把三項清空。 */
+  const legacy = async (): Promise<string> => {
+    const p = await createProxy(practice);
+    expect((await confirmRequest(p.code)).status).toBe(200);
+    await pk.registry(`UPDATE registry.mandate_requests SET proxy_owner_contact = NULL WHERE id = $1`, [p.id]);
+    return p.id;
+  };
+
+  it('列表每一筆都有狀態，與單筆讀取一致：缺、已填、還沒確認、不需要', async () => {
+    const missing = await legacy();
+    const filled = await createProxy(practice);
+    expect((await confirmRequest(filled.code)).status).toBe(200);
+    const awaiting = await createProxy(practice);
+    const notNeeded = await createProxy(practice, { body: { kind: 'master_lease' } });
+
+    const rows = await list();
+    const byId = new Map(rows.map((r) => [r.id, r.owner_contact]));
+    expect(byId.get(missing)).toBe('missing');
+    expect(byId.get(filled.id)).toBe('filled');
+    expect(byId.get(awaiting.id)).toBe('awaiting');
+    expect(byId.get(notNeeded.id)).toBe('not_needed');
+    for (const r of rows) {
+      const single = (await json(await getProxyOne(jsonRequest('/x', 'GET') as never, idCtx(r.id)))).data.owner_contact;
+      expect(r.owner_contact, r.id).toBe(single);
+    }
+  });
+
+  it('列表的查詢次數不隨筆數增加', async () => {
+    const countQueries = async (): Promise<number> => {
+      let n = 0;
+      await withTx({ kind: 'org', orgId: practice.orgId, partyId: practice.partyId }, async (tx) => {
+        const counted = new Proxy(tx, {
+          get: (target, prop, receiver) => {
+            const value = Reflect.get(target, prop, receiver);
+            if (prop !== 'query') return value;
+            return (...args: unknown[]) => {
+              n++;
+              return (value as (...a: unknown[]) => unknown).apply(target, args);
+            };
+          },
+        });
+        const rows = await listProxyRequests(counted, new Date());
+        expect(rows.length).toBeGreaterThan(0);
+      });
+      return n;
+    };
+
+    await legacy();
+    const withOne = await countQueries();
+    for (let i = 0; i < 4; i++) await legacy();
+    const withFive = await countQueries();
+    expect(withFive).toBe(withOne);
+    expect(withOne).toBe(1);
+  }, 60_000);
 });
