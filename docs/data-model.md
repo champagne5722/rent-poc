@@ -148,7 +148,11 @@
 
 `org.case_custodies` 的第一筆由 `org.cases` 的觸發器在建立案件時寫入。期間是 `[started_at, ended_at)`，不得重疊、不得有空檔，提交時檢查。只增不改，唯一能改的是把空的 `ended_at` 填上。應用程式沒有它的權限，只能呼叫 `org.handled_case_org(組織, 案件)`：組織今天是經手方時回案件所在的組織，不是時回空值。今天的經手方是還沒有 `ended_at` 的那一筆，不比時鐘；`ended_at` 不得填未來。
 
-換手之後，案件所在的組織讀不到也寫不到這件案件的任何一列：每張和案件有關的表的 `org_isolation` 都排除 `org.handed_over(種類)`。前一手讀迄日那一刻的紀錄：`GET /api/cases/handed-over`、`GET /api/cases/[id]/handed-over` 與底下的檔案。內容來自 `org.case_record_versions`，由觸發器 `zz_capture_case_record` 在每一列新增、修改、刪除時寫入。哪些表沒有關上或沒有留版本，原因在 `src/lib/case-custody-record/coverage.ts`。`org.outbox` 與 `org.notification_emails` 為此記下 `case_id`。
+換手之後，案件所在的組織讀不到也寫不到這件案件的任何一列：案件資料的表的 `org_isolation` 都排除 `org.handed_over(種類)`。`org` 的每張表不是關上，就是在 `src/lib/case-custody-record/coverage.ts` 寫明不關的原因。前一手讀迄日那一刻的紀錄：`GET /api/cases/handed-over`、`GET /api/cases/[id]/handed-over` 與底下的檔案。內容來自 `org.case_record_versions`，由觸發器 `zz_capture_case_record` 在每一列新增、修改、刪除時寫入。沒有留版本的表，原因也在 `coverage.ts`。`org.outbox` 與 `org.notification_emails` 為此記下 `case_id`。
+
+不屬於案件、但接手的組織會放進資料所在組織的列，記下是誰放的，空值代表資料所在的組織（0532）：`org.contract_layout_diagrams.uploaded_by_org_id`、`org.payment_accounts.registered_by_org_id`、`org.receipt_confirmations.recorded_by_org_id`。別的組織上傳的圖與登錄的帳戶對前一手關上。入帳的去重鍵與「一位持有人一個現金收取帳戶」的唯一鍵都含這個欄位。`org.payment_accounts.locked_at_handover` 在填 `ended_at` 時由觸發器寫入：離開的經手方登錄、這件案件的分錄用過或設為預設的帳戶，之後不得改持有人與遮罩識別。
+
+經手過、今天不再經手的組織仍持有這個租賃單位時，`registry.unit_case_facts` 只回「有人占用」（狀態固定、迄日空值）。`registry.write_back_on_case_end` 不寫回它的動產（0534）。
 
 `org.cases.rental_unit_id` 與 `property_id` 保留成「第一個標的」。申請來源的守門與跨組織的鏡像都依賴它，拿掉要重寫 0085 的守門，這一次不做。呼叫端不必寫兩次：資料庫的觸發器由它寫進 `case_targets`，委託管理案件的標的跟著委託標的清單走。一件案件有多個標的時，讀 `case_targets`。
 
@@ -161,7 +165,7 @@
 | 畫面用詞 | 資料表 | 主要欄位 | 狀態 |
 | -- | -- | -- | -- |
 | 合約 | `org.contracts` | `contract_type`（同五種案件種類）、`status`、`fields`、`signing_method`、`review_delivered_on`、`changed_after_delivery_on`、`derived_from` | 已實作，含 `letting_mandate`。`changed_after_delivery_on` 是記錄過交付日之後，`fields` 最後一次改動的台北日期，由觸發器寫，交付日不得早於它；NULL 是沒有下限：還沒記錄過交付日，或這個欄位出現之前就存在的草稿。不改內容就把有交付日的草稿清成空值，觸發器擋下（#1312）。`signing_method` 是 `online`、`paper` 或 NULL。NULL 是還沒選，新草稿（含複製的）都是 NULL，還沒選不得送簽（#1137）。送簽後不得改寫的觸發器見 #855 乙段 |
-| 位置格局示意圖 | `org.contract_layout_diagrams`；編號在 `org.contracts.fields.layoutDiagramId` | 主辦組織（RLS）；契約的讀者經 `GET /api/contracts/[id]/layout-diagram` | 已實作（0520，#1337）。一份契約一張，只存重新編碼過的 JPEG（長邊 2000 像素以內），建立後不得改寫。編號只有伺服器寫。還有契約引用時資料庫擋刪除；契約引用別的組織或不存在的圖時資料庫擋寫入。出租一部分時印在契約書最後一頁 |
+| 位置格局示意圖 | `org.contract_layout_diagrams`；編號在 `org.contracts.fields.layoutDiagramId` | 主辦組織（RLS）；契約的讀者經 `GET /api/contracts/[id]/layout-diagram` | 已實作（0520，#1337）。一份契約一張，只存重新編碼過的 JPEG（長邊 2000 像素以內），建立後不得改寫。編號只有伺服器寫。還有契約引用、或前一手的紀錄裡的契約引用時資料庫擋刪除（0532）；契約引用別的組織或不存在的圖時資料庫擋寫入。出租一部分時印在契約書最後一頁 |
 | 非合約的簽署文件 | `org.documents` | `document_type`（`sublease_consent`、`property_disclosure`）、`source_contract_id`、`field_values`、上傳的檔案 | 已實作。送簽後不得改寫，由觸發器擋下 |
 | 共有人同意 | `org.consent_sign_requests`、`org.co_owner_consents` | 每位共有人一個簽署任務 | 第一步後沿用 |
 | 簽署任務、簽署人 | `org.sign_tasks`、`org.signers` | `subject_type`、`subject_id`；順序、角色、狀態、簽署日 | 已實作，`subject_type` 有 `sublease_consent` 與 `property_disclosure` |

@@ -143,25 +143,21 @@ export function describeCustodyBoundary(label: string, open: () => Promise<CaseC
       return { id, caseId };
     }
 
-    it('每張指到案件的 org 表都對前一手關上，也留了版本；沒有的在 coverage.ts 寫明原因', async () => {
-      const { pointing, closed } = await env.asOwner(async (query) => ({
-        pointing: (
-          await query<{ name: string }>(
-            `SELECT DISTINCT c.relname AS name FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND NOT a.attisdropped
-              WHERE c.relnamespace = 'org'::regnamespace AND c.relkind IN ('r', 'p')
-                AND a.attname IN ('case_id', 'contract_id', 'sign_task_id', 'subject_id', 'paper_signing_id', 'source_case_id') ORDER BY 1`,
-          )
-        ).rows.map((r) => r.name),
+    it('org 的每張表都在「已關上」或「寫了原因」其中一邊；關上的也留了版本，沒有的寫明原因', async () => {
+      const { all, closed } = await env.asOwner(async (query) => ({
+        all: (await query<{ name: string }>(`SELECT relname AS name FROM pg_class WHERE relnamespace = 'org'::regnamespace AND relkind IN ('r', 'p') ORDER BY 1`)).rows.map((r) => r.name),
         closed: new Set((await closedTables(query)).map((t) => t.table)),
       }));
       const recorded = new Set(tables.map((t) => t.table));
-      expect(pointing.length).toBeGreaterThan(40);
-      expect(pointing.filter((t) => !closed.has(t)), '沒有關上的表').toEqual(Object.keys(NOT_CLOSED).sort());
-      expect(pointing.filter((t) => closed.has(t) && !recorded.has(t)), '關上了但沒有留版本的表').toEqual(Object.keys(NOT_RECORDED).sort());
+      expect(all.length).toBeGreaterThan(60);
+      expect(all.filter((t) => !closed.has(t)), '沒有關上的表').toEqual(Object.keys(NOT_CLOSED).sort());
+      expect(all.filter((t) => closed.has(t) && !recorded.has(t)), '關上了但沒有留版本的表').toEqual(Object.keys(NOT_RECORDED).sort());
+      expect(Object.entries({ ...NOT_CLOSED, ...NOT_RECORDED }).filter(([, reason]) => reason.trim() === ''), '沒有寫原因').toEqual([]);
     });
 
     it('每張和案件有關的表：換手之後前一手直接查是零列，經手方與系統工作照舊讀得到', async () => {
-      const closed = await env.asOwner(closedTables);
+      // 收款帳戶不屬於案件，依登錄的組織關上，不隨換手改變：record-suite.ts「帳戶記下由哪個組織登錄」另外測
+      const closed = (await env.asOwner(closedTables)).filter((t) => t.kind !== 'payment_account');
       expect(closed.length).toBeGreaterThan(40);
       for (const t of closed) {
         const name = `${t.table}.${t.column}`;

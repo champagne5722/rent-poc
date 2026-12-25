@@ -44,13 +44,25 @@ export function toConfirmation(row: ConfirmationRow): ReceiptConfirmation {
   };
 }
 
-/** 依去重鍵找入帳確認。沒有時回 null。 */
-export async function findConfirmationByKey(tx: OrgTx, source: ReceiptSource, externalId: string): Promise<ReceiptConfirmation | null> {
+/**
+ * 依去重鍵找入帳確認：呼叫的組織自己登錄的，加上這件案件裡任何組織登錄的（案件換過手，#1593）。
+ * 兩邊都有時回這件案件的那一筆。沒有時回 null。
+ */
+export async function findConfirmationByKey(tx: OrgTx, source: ReceiptSource, externalId: string, caseId: string): Promise<ReceiptConfirmation | null> {
   const { rows } = await tx.query<ConfirmationRow>(
-    `SELECT ${CONFIRMATION_COLUMNS} FROM org.receipt_confirmations c WHERE c.source = $1 AND c.external_id = $2`,
-    [source, externalId],
+    `SELECT ${CONFIRMATION_COLUMNS} FROM org.receipt_confirmations c
+      WHERE c.source = $1 AND c.external_id = $2
+        AND (c.case_id = $3 OR COALESCE(c.recorded_by_org_id, c.org_id) = COALESCE(nullif(current_setting('app.actor_org_id', true), ''), c.org_id))
+      ORDER BY (c.case_id = $3) DESC LIMIT 1`,
+    [source, externalId, caseId],
   );
   return rows[0] ? toConfirmation(rows[0]) : null;
+}
+
+/** 呼叫的組織自己用過這個去重鍵嗎，含已經交出去、現在看不到的案件裡的那一筆。 */
+export async function isReceiptKeyUsed(tx: OrgTx, source: ReceiptSource, externalId: string): Promise<boolean> {
+  const { rows } = await tx.query<{ used: boolean }>('SELECT org.receipt_key_used($1, $2) AS used', [source, externalId]);
+  return rows[0].used;
 }
 
 /** 案件的有效配置（含失效的），給 receivables 的純函式。 */

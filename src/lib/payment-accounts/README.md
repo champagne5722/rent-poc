@@ -10,14 +10,16 @@
 
 | 表 | 內容 | 權限 |
 |---|---|---|
-| `org.payment_accounts` | 名稱、持有人（種類、party、名稱）、`account_kind`（`general`、`cash`）、遮罩識別、停用時間 | `app_rw` 可讀寫，不可清空。組織 RLS |
+| `org.payment_accounts` | 名稱、持有人（種類、party、名稱）、`account_kind`（`general`、`cash`）、遮罩識別、停用時間 | `app_rw` 可讀寫，不可清空。組織 RLS。別的組織登錄的看不到（0532） |
 | `control.deposit_holder_rules` | 押金帳戶規則，5 列，`(rule_id, version)` 為主鍵 | `app_rw` 只能讀。登記在 `CONTROL_TABLE_EXCEPTIONS` |
 
 - 持有人的 party 掛了到 `control.parties` 的外鍵（MIL-187）。lessor、owner、manager 的 party 從選單挑，other 沒有 party，以姓名識別。
 - 選單的選項是本組織的成員與本組織案件上目前有效的成員（`holder-candidates.ts`），只回顯示名稱與 party ID。登錄與修改時 repository 用同一份清單檢查，不在清單內回 `holder_not_allowed`（422）。不存在的 party、別的組織的 party、格式錯誤的 ID 回應相同。
 - 修改帳戶時，持有人沿用原值就不重新檢查：持有人離開組織後，帳戶仍能改名稱。請求沒有指定持有人時，登錄用呼叫端給的預設值（目前登入者），修改沿用原值。
-- 每位持有人一個啟用中的現金收取帳戶（唯一索引：組織、持有人種類、party 或姓名）。登錄或修改持有人時同交易補上缺的那一個。
+- 每位持有人一個啟用中的現金收取帳戶（唯一索引：組織、登錄的組織、持有人種類、party 或姓名）。登錄或修改持有人時同交易補上缺的那一個。
 - 帳戶有分錄引用（`org.ledger_entries.account = 'asset.bank.{id}'`）後，持有人與遮罩識別不得修改。repository 回 `locked`，觸發器是最後一道防線。介面提示「停用並新增」。
+- 案件換手時，離開的經手方登錄、這件案件用過或設為預設的帳戶記成 `locked_at_handover`，之後看不到分錄仍是鎖定（#1593，ADR-0122 決議 4）。
+- 帳戶記下由哪個組織登錄（`registered_by_org_id`，空值是資料所在的組織）。清單、修改與停用只看呼叫的組織自己登錄的；`getPaymentAccount` 與 `assertPaymentAccountsInOrg` 另外看得到自己正在經手的案件用過的。
 - 帳戶只能停用，不能刪除，也不能重新啟用，觸發器擋下。
 - 規則表缺列時 `DHR-05` 不在，`evaluateHolderRule` 會回 `warn`。`holder-rules-store.test.ts` 檢查 5 列都在，並逐欄比對 `DEPOSIT_HOLDER_RULES`。
 

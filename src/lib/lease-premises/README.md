@@ -55,7 +55,7 @@
 | 資料 | 一份契約一張圖，資料列在 `org.contract_layout_diagrams`（組織隔離、建立後不得改寫）；編號放契約欄位最上層 `layoutDiagramId`，只有伺服器能寫，`PUT` 帶的值丟掉、存著的保留 | `layout-diagram.ts`、`db/migrations/0520_contract_layout_diagrams.sql` |
 | 上傳與影像 | JPEG 或 PNG、10 MB 以內，檢查沿用刊登照片。只存重新編碼過的 JPEG：照拍攝方向轉正、長邊 2000 像素以內、白底，不留原檔與拍攝位置。排隊與像素上限和刊登照片共用 | `layout-diagram-image.ts`、`src/lib/image-render/shared.ts` |
 | API | `/api/contracts/[id]/layout-diagram`：`POST` 上傳或換圖、`DELETE` 移除、`GET` 讀圖。寫入的權限同改草稿且只收草稿，讀的權限同讀契約；只收住宅租賃契約（包租與轉租等 #1317 打開） | `src/app/api/contracts/[id]/layout-diagram/route.ts` |
-| 引用與刪除 | 還有契約（任何狀態）引用的圖，資料庫擋刪除；契約的欄位引用別的組織或不存在的圖，資料庫擋寫入。換圖、移除、刪草稿時，沒有別的契約引用才刪資料列，檔案在提交之後刪 | `releaseLayoutDiagram` |
+| 引用與刪除 | 還有契約（任何狀態）引用的圖，或前一手的紀錄裡的契約引用的圖（#1593，ADR-0122 決議 4），資料庫擋刪除；契約的欄位引用別的組織或不存在的圖，資料庫擋寫入。換圖、移除、刪草稿時，沒有別的契約引用才刪資料列，檔案在提交之後刪。引用由資料庫函式 `org.release_layout_diagram` 查，含這個組織看不到的 | `releaseLayoutDiagram` |
 | 送簽前 | 選「部分」沒有圖時缺漏「租賃住宅位置格局示意圖」（`hasLayoutDiagram` 讀 `layoutDiagramId`） | `terms.ts` |
 | 印製 | 範本 v7 起、選「部分」而且有圖時，整份 PDF 最後加一頁：標題、一行門牌與租賃範圍、等比例縮放的圖。放最後，簽名頁與附件頁的頁碼不變。選「全部」與 v6 以前不印 | `layout-diagram-page.ts`、`src/lib/pdf-layout-diagram.ts` |
 | 讀圖 | 有沒有這一頁由契約欄位決定，算頁數與頁面地圖帶 `'measure'`，不讀檔。預覽、送簽、列印必須帶圖：讀不到檔案或 SHA-256 不符時停止（預覽與讀圖回 409 `layout_diagram_unreadable`，送簽回 409 且不呼叫簽署服務商），不印空白框 | `loadLayoutDiagramPrint` |

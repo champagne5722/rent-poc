@@ -1,12 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ACTION_IDS, ACTIONS, type ActionId, type ActionRule } from '../access';
 import { Forbidden } from '../authorize';
+import { openCaseLedger } from '../case-ledger';
+import { setDefaultAccounts } from '../case-ledger/default-accounts';
 import { insertCaseEvent, insertCaseMember, listCaseEvents, listCaseMembers, withCaseHandlerTx } from '../case-store';
 import { handOver, type CaseCustodiesEnv } from '../case-store/case-custodies-suite';
 import { buildCaseEvent } from '../cases';
 import { getContract } from '../contracts';
 import { removeDraftPhoto } from '../inspection-records';
 import { attachLayoutDiagram, deleteDraftReleasingDiagram, detachLayoutDiagram, findLayoutDiagram, releaseLayoutDiagram } from '../lease-premises/layout-diagram';
+import { confirmReceipt, listReceipts } from '../ledger/receipts';
+import { deactivatePaymentAccount, getPaymentAccount, listPaymentAccounts, registerPaymentAccount, updatePaymentAccount } from '../payment-accounts';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
@@ -297,6 +301,103 @@ export function describeHandedOverRecord(label: string, open: () => Promise<Case
         expect(detached).toEqual({ saved: true, removedObjectKey: null });
         expect(await visible(file.id)).toBe(false);
         expect(await asHandler(env.orgB, caseId, (tx) => findLayoutDiagram(tx, file.id))).toMatchObject({ id: file.id });
+      });
+    });
+
+    describe('收款帳戶與入帳', () => {
+      const own = <T,>(fn: (tx: OrgTx) => Promise<T>) => inOrg(env.orgA, fn);
+      const input = (holderName: string, method: 'bank' | 'cash' = 'bank') => ({
+        name: `${holderName}的帳戶`,
+        holderKind: 'other' as const,
+        holderName,
+        method,
+        bankCode: method === 'bank' ? '812' : null,
+        accountLast4: method === 'bank' ? '0123' : null,
+      });
+      const register = async (tx: OrgTx, holderName: string) => {
+        const result = await registerPaymentAccount(tx, input(holderName), null);
+        if (!result.ok) throw new Error(result.error);
+        return result.id;
+      };
+      const leaseCase = async () => {
+        const caseId = await newCase();
+        await own((tx) => openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 }));
+        return caseId;
+      };
+      const receive = (tx: OrgTx, caseId: string, paymentAccountId: string, externalId: string = newUlid()) =>
+        confirmReceipt(tx, { source: 'manual', externalId, caseId, purpose: 'rent', amount: 1000, valueDate: '2026-11-08', paymentAccountId, recordedByPartyId: null, onBehalf: false });
+      const locked = async (ids: string[]) => {
+        const accounts = await own(listPaymentAccounts);
+        return ids.map((id) => accounts.find((a) => a.id === id)?.locked);
+      };
+
+      it('換手時已有入帳的帳戶與案件的預設帳戶：前一手仍看到鎖定，持有人改不動；換手之後才有的入帳不影響它看到的', async () => {
+        const caseId = await leaseCase();
+        const [used, rentDefault, depositDefault, later] = await own(async (tx) => {
+          const ids = [await register(tx, '已入帳'), await register(tx, '租金預設'), await register(tx, '押金預設'), await register(tx, '之後才入帳')];
+          expect(await receive(tx, caseId, ids[0])).toMatchObject({ ok: true });
+          expect(await setDefaultAccounts(tx, caseId, { rentAccountId: ids[1], depositAccountId: ids[2] })).toEqual({ ok: true });
+          return ids;
+        });
+        expect(await locked([used, rentDefault, depositDefault, later]), '換手前').toEqual([true, false, false, false]);
+        await giveTo(env.orgB, caseId);
+        expect(await locked([used, rentDefault, depositDefault, later]), '換手後').toEqual([true, true, true, false]);
+        for (const id of [used, rentDefault, depositDefault]) {
+          expect(await own((tx) => updatePaymentAccount(tx, id, input('改成別人')))).toEqual({ ok: false, error: 'locked' });
+          await expect(own((tx) => tx.query(`UPDATE org.payment_accounts SET holder_name = '改成別人' WHERE id = $1`, [id]))).rejects.toThrow(/不得修改/);
+          await expect(own((tx) => tx.query('UPDATE org.payment_accounts SET locked_at_handover = false WHERE id = $1', [id]))).rejects.toThrow(/不得/);
+        }
+        expect(await own((tx) => updatePaymentAccount(tx, used, { ...input('已入帳'), name: '只改名稱' }))).toEqual({ ok: true });
+
+        // 乙之後收進甲的帳戶，再把案件交給丙：甲看到的都不變
+        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, later))).toMatchObject({ ok: true });
+        expect(await locked([later]), '乙入帳之後').toEqual([false]);
+        await giveTo(await newOrg(), caseId);
+        expect(await locked([used, later]), '乙交給丙之後').toEqual([true, false]);
+      });
+
+      it('帳戶記下由哪個組織登錄：前一手看不到、也用不了現在的經手方登錄的帳戶；兩邊登錄同一位持有人的現金收取不互撞', async () => {
+        const [caseId, mine] = [await leaseCase(), await leaseCase()];
+        await own((tx) => register(tx, '甲先登錄的人'));
+        await giveTo(env.orgB, caseId);
+        const byB = <T,>(fn: (tx: OrgTx) => Promise<T>) => asHandler(env.orgB, caseId, fn);
+        const before = (await own(listPaymentAccounts)).map((a) => a.id);
+        const theirs = await byB((tx) => register(tx, '乙先登錄的人'));
+        // 甲已有這個人的現金收取，乙照樣登錄得了，得到自己的那一個
+        expect(await byB((tx) => registerPaymentAccount(tx, input('甲先登錄的人'), null))).toMatchObject({ ok: true, cashAccountId: expect.any(String) });
+        expect(await byB((tx) => receive(tx, caseId, theirs))).toMatchObject({ ok: true });
+
+        expect((await own(listPaymentAccounts)).map((a) => a.id)).toEqual(before);
+        expect(await own((tx) => getPaymentAccount(tx, theirs))).toBeNull();
+        expect(await own((tx) => setDefaultAccounts(tx, mine, { rentAccountId: theirs }))).toEqual({ ok: false, error: 'account_not_usable' });
+        expect(await own((tx) => receive(tx, mine, theirs))).toEqual({ ok: false, failure: { code: 'account_not_usable' } });
+        // 甲明確登錄乙已登錄過的那個人：和沒有人登錄過相同
+        expect(await own((tx) => registerPaymentAccount(tx, input('乙先登錄的人', 'cash'), null))).toMatchObject({ ok: true });
+
+        // 案件回到甲：入帳看得到收進哪個帳戶，帳戶清單仍只有甲登錄的，乙的帳戶改不了也停用不了
+        await giveTo(env.orgA, caseId);
+        expect((await own((tx) => listReceipts(tx, caseId))).map((r) => r.accountName)).toEqual(['乙先登錄的人的帳戶']);
+        expect((await own(listPaymentAccounts)).map((a) => a.id)).not.toContain(theirs);
+        expect(await own((tx) => updatePaymentAccount(tx, theirs, input('改成別人')))).toEqual({ ok: false, error: 'not_found' });
+        expect(await own((tx) => deactivatePaymentAccount(tx, theirs))).toEqual({ ok: false, error: 'not_found' });
+      });
+
+      it('入帳的去重鍵：前一手填到現在的經手方用過的鍵，和沒有人用過相同；自己用過的照舊回去重衝突；案件回來後同一件案件的鍵照舊去重', async () => {
+        const [caseId, mine] = [await leaseCase(), await leaseCase()];
+        const account = await own((tx) => register(tx, '去重測試'));
+        const key = (name: string) => `${name}-${caseId}`;
+        expect(await own((tx) => receive(tx, caseId, account, key('甲用過')))).toMatchObject({ ok: true });
+        await giveTo(env.orgB, caseId);
+        const conflict = { ok: false, failure: { code: 'idempotency_conflict' } };
+        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, account, key('乙用過')))).toMatchObject({ ok: true, duplicate: false });
+        expect(await own((tx) => receive(tx, mine, account, key('乙用過')))).toMatchObject({ ok: true, duplicate: false });
+        expect(await own((tx) => receive(tx, mine, account, key('甲用過')))).toEqual(conflict);
+        // 反過來也一樣：乙看不出甲在自己的案件用過哪些鍵
+        expect(await own((tx) => receive(tx, mine, account, key('甲在自己的案件用過')))).toMatchObject({ ok: true });
+        expect(await asHandler(env.orgB, caseId, (tx) => receive(tx, caseId, account, key('甲在自己的案件用過')))).toMatchObject({ ok: true, duplicate: false });
+
+        await giveTo(env.orgA, caseId);
+        expect(await own((tx) => receive(tx, caseId, account, key('乙用過')))).toMatchObject({ ok: true, duplicate: true, confirmation: { caseId } });
       });
     });
 

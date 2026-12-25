@@ -41,6 +41,8 @@ CREATE POLICY org_isolation ON org.case_record_versions
   WITH CHECK (org_id = current_setting('app.org_id', true));
 CREATE INDEX case_record_versions_by_row ON org.case_record_versions (org_id, source_table, row_id, id DESC);
 CREATE INDEX case_record_versions_by_scope ON org.case_record_versions (org_id, scope_id, source_table);
+-- 哪些案件的分錄用到一個收款帳戶。分錄的表只給 app_rw 讀，資料庫函式從版本查
+CREATE INDEX case_record_versions_by_account ON org.case_record_versions (org_id, (content ->> 'account')) WHERE source_table = 'ledger_entries';
 
 -- 合約、簽署標的（合約、文件、點交證明書、共有人同意要求）、簽署任務或共有人同意書屬於哪一件案件。呼叫前 app.org_id 必須是資料所在的組織。
 -- 上層的列已經不在時（刪除合約連帶刪它的明細，明細的觸發器先執行），從版本紀錄找它最後屬於誰。
@@ -213,6 +215,100 @@ REVOKE ALL ON FUNCTION org.case_custodies_mark_end() FROM PUBLIC;
 CREATE TRIGGER case_custodies_mark_end BEFORE INSERT OR UPDATE ON org.case_custodies
   FOR EACH ROW EXECUTE FUNCTION org.case_custodies_mark_end();
 
+-- 收款帳戶記下由哪個組織登錄（空的代表資料所在的組織）、換手時要不要鎖定。
+-- 鎖定原本看有沒有分錄引用，換手之後前一手看不到分錄，所以在填迄日時記下來：
+-- 這件案件的分錄用過的、是這件案件預設帳戶的，只記離開的那一個經手方登錄的帳戶。
+-- 之後的經手方再收進前一手的帳戶，前一手看到的鎖定狀態不變。
+ALTER TABLE org.payment_accounts ADD COLUMN registered_by_org_id text DEFAULT nullif(current_setting('app.actor_org_id', true), '');
+ALTER TABLE org.payment_accounts ADD COLUMN locked_at_handover boolean NOT NULL DEFAULT false;
+
+-- 一位持有人一個現金收取帳戶，各組織各算各的：別的組織登錄過，不得從錯誤訊息看出來
+DROP INDEX org.payment_accounts_one_cash_per_holder;
+CREATE UNIQUE INDEX payment_accounts_one_cash_per_holder
+  ON org.payment_accounts (org_id, coalesce(registered_by_org_id, org_id), holder_kind, COALESCE(holder_party_id, 'name:' || holder_name))
+  WHERE account_kind = 'cash' AND deactivated_at IS NULL;
+
+-- 入帳的去重鍵由使用者的畫面帶進來，也是各組織各算各的（空的代表資料所在的組織登錄）
+ALTER TABLE org.receipt_confirmations ADD COLUMN recorded_by_org_id text DEFAULT nullif(current_setting('app.actor_org_id', true), '');
+ALTER TABLE org.receipt_confirmations DROP CONSTRAINT receipt_confirmations_org_id_source_external_id_key;
+CREATE UNIQUE INDEX receipt_confirmations_one_per_key
+  ON org.receipt_confirmations (org_id, coalesce(recorded_by_org_id, org_id), source, external_id);
+
+CREATE FUNCTION org.case_custodies_lock_accounts() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  previous text := coalesce(current_setting('app.org_id', true), '');
+BEGIN
+  PERFORM set_config('app.org_id', NEW.org_id, true);
+  UPDATE org.payment_accounts a SET locked_at_handover = true
+   WHERE a.org_id = NEW.org_id AND NOT a.locked_at_handover AND coalesce(a.registered_by_org_id, a.org_id) = NEW.handler_org_id
+     AND (EXISTS (SELECT 1 FROM org.case_record_versions v
+                   WHERE v.org_id = NEW.org_id AND v.source_table = 'ledger_entries' AND v.scope_id = NEW.case_id AND v.content ->> 'account' = 'asset.bank.' || a.id)
+          OR EXISTS (SELECT 1 FROM org.cases c
+                      WHERE c.org_id = NEW.org_id AND c.id = NEW.case_id AND a.id IN (c.default_rent_account_id, c.default_deposit_account_id)));
+  PERFORM set_config('app.org_id', previous, true);
+  RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION org.case_custodies_lock_accounts() FROM PUBLIC;
+CREATE TRIGGER case_custodies_lock_accounts AFTER UPDATE ON org.case_custodies
+  FOR EACH ROW WHEN (OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL) EXECUTE FUNCTION org.case_custodies_lock_accounts();
+
+-- 和 0060 相同，加三件事：登錄的組織不得修改、換手時的鎖定不得解除、換手時鎖定的帳戶和有分錄引用的一樣不得改持有人與遮罩識別。
+CREATE OR REPLACE FUNCTION org.payment_account_before_update() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.id <> OLD.id THEN
+    RAISE EXCEPTION '收款帳戶的 ID 不得修改';
+  END IF;
+  IF NEW.registered_by_org_id IS DISTINCT FROM OLD.registered_by_org_id THEN
+    RAISE EXCEPTION '收款帳戶由哪個組織登錄不得修改';
+  END IF;
+  IF OLD.locked_at_handover AND NOT NEW.locked_at_handover THEN
+    RAISE EXCEPTION '換手時鎖定的收款帳戶不得解除鎖定';
+  END IF;
+  -- 帳戶性質（銀行或現金）從建立起就不變
+  IF NEW.account_kind <> OLD.account_kind THEN
+    RAISE EXCEPTION '收款帳戶不得在銀行帳戶與現金收取之間切換，請停用並新增';
+  END IF;
+  -- 停用是單向的
+  IF OLD.deactivated_at IS NOT NULL AND NEW.deactivated_at IS DISTINCT FROM OLD.deactivated_at THEN
+    RAISE EXCEPTION '已停用的收款帳戶不得重新啟用或改停用時間，請新增帳戶';
+  END IF;
+  -- 有分錄引用後，持有人與遮罩識別不得修改
+  IF (NEW.holder_kind, NEW.holder_party_id, NEW.holder_name, NEW.bank_code, NEW.account_last4)
+       IS DISTINCT FROM (OLD.holder_kind, OLD.holder_party_id, OLD.holder_name, OLD.bank_code, OLD.account_last4)
+     AND (OLD.locked_at_handover OR EXISTS (
+       SELECT 1 FROM org.ledger_entries
+        WHERE org_id = OLD.org_id AND account = 'asset.bank.' || OLD.id
+     )) THEN
+    RAISE EXCEPTION '收款帳戶已有分錄引用，持有人與遮罩識別不得修改，請停用並新增';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+-- 呼叫的組織自己用過這個去重鍵嗎。用過的那一筆可能在交出去的案件，看不到但仍算用過；別的組織用過的不回答。
+-- 誰能呼叫：app_rw，在資料所在組織的交易裡。
+CREATE FUNCTION org.receipt_key_used(p_source text, p_external_id text) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM org.receipt_confirmations c
+     WHERE c.org_id = current_setting('app.org_id', true) AND c.source = p_source AND c.external_id = p_external_id
+       AND coalesce(c.recorded_by_org_id, c.org_id) = coalesce(nullif(current_setting('app.actor_org_id', true), ''), c.org_id))
+$$;
+REVOKE ALL ON FUNCTION org.receipt_key_used(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.receipt_key_used(text, text) TO app_rw;
+
 CREATE INDEX case_custodies_handed_over ON org.case_custodies (org_id, case_id) WHERE ended_at IS NULL AND handler_org_id <> org_id;
 
 -- 和 0530 相同，只換一件事：今天的經手方是還沒結束的那一筆，不比時鐘。
@@ -254,7 +350,7 @@ $$;
 ALTER TABLE org.contract_layout_diagrams ADD COLUMN uploaded_by_org_id text DEFAULT nullif(current_setting('app.actor_org_id', true), '');
 
 -- org.handed_over：資料放在目前組織、但今天由別的組織經手的案件與它的下層編號。
--- p_kind 是要哪一種編號：case、contract、subject（簽署標的）、sign_task、paper_signing、layout_diagram（位置格局示意圖）。
+-- p_kind 是要哪一種編號：case、contract、subject（簽署標的）、sign_task、paper_signing、layout_diagram（位置格局示意圖）、payment_account（收款帳戶）。
 -- 下列情況回零列，看得到現在的資料：
 --   沒有組織脈絡（案件成員用自己的身分讀，另有成員的政策）
 --   經手的組織切過來處理（app.actor_org_id）
@@ -291,6 +387,18 @@ BEGIN
                         WHERE v.org_id = v_org AND v.source_table = 'contracts' AND v.scope_id = ANY (v_cases) AND v.content -> 'fields' ->> 'layoutDiagramId' = d.id))
        AND NOT EXISTS (SELECT 1 FROM org.contracts c
                         WHERE c.org_id = v_org AND c.fields ->> 'layoutDiagramId' = d.id AND (c.case_id IS NULL OR c.case_id <> ALL (v_cases)));
+    RETURN;
+  END IF;
+  -- 別的組織登錄的收款帳戶關上。目前的組織正在經手的案件用到它時（案件交出去又回來）看得到，否則帳務與沖銷對不到帳戶
+  IF p_kind = 'payment_account' THEN
+    v_cases := coalesce(v_cases, '{}');
+    RETURN QUERY
+    SELECT a.id FROM org.payment_accounts a
+     WHERE a.org_id = v_org AND a.registered_by_org_id <> v_actor
+       AND NOT EXISTS (SELECT 1 FROM org.case_record_versions v
+                        WHERE v.org_id = v_org AND v.source_table = 'ledger_entries' AND v.content ->> 'account' = 'asset.bank.' || a.id AND v.scope_id <> ALL (v_cases))
+       AND NOT EXISTS (SELECT 1 FROM org.cases c
+                        WHERE c.org_id = v_org AND a.id IN (c.default_rent_account_id, c.default_deposit_account_id) AND c.id <> ALL (v_cases));
     RETURN;
   END IF;
   IF v_cases IS NULL THEN
@@ -390,6 +498,7 @@ BEGIN
         ('outbox', 'subject_id', 'subject'),
         ('paper_confirmations', 'paper_signing_id', 'paper_signing'),
         ('paper_signings', 'sign_task_id', 'sign_task'),
+        ('payment_accounts', 'id', 'payment_account'),
         ('receipt_allocations', 'case_id', 'case'),
         ('receipt_confirmations', 'case_id', 'case'),
         ('receivable_periods', 'case_id', 'case'),
