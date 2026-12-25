@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import { moveOutEndSource } from '../case-end-source';
 import { getDepositBalance } from '../case-ledger';
 import { dispatch, getCase, hasValidMandate, openSubleasesOf } from '../case-store';
 import { MOVE_OUT_CLOSE_FIXED_FACTS } from '../inspection-records/case-advance';
@@ -97,6 +98,8 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
     ],
   );
 
+  // 結束的來源（#1556）：走退租結案時，從發起退租那一筆帶過來。沒有填原因是空值，不猜
+  const endSource = await moveOutEndSource(tx, input.caseId);
   const closed = await dispatch(
     tx,
     input.caseId,
@@ -104,6 +107,7 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
       type: 'close',
       unsettled: { depositBalanceNonZero: unsettledDeposit, ...MOVE_OUT_CLOSE_FIXED_FACTS },
       unsettledReason: unsettledDeposit ? unsettledReason : null,
+      endSource,
     },
     { actor: { partyId: input.actorPartyId }, expectedVersion: kase.stateVersion, ...(input.now ? { now: input.now } : {}) },
   );

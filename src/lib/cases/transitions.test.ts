@@ -206,6 +206,27 @@ describe('租賃案件：事件與 outbox', () => {
     expect(decided?.outbox).toEqual([]);
   });
 
+  // #1556：結案事件記結束的來源。沒有來源時不寫這個欄位，既有的內容不變
+  describe('close：結束的來源', () => {
+    const settling = () => lease({ state: 'settling' });
+    const closeWith = (endSource?: 'expiry' | 'early_termination' | 'renewal' | null) =>
+      decideCaseTransition(settling(), { type: 'close', unsettled: NO_UNSETTLED, unsettledReason: null, ...(endSource === undefined ? {} : { endSource }) }, NOW);
+
+    it.each(['expiry', 'early_termination', 'renewal'] as const)('來源 %s：寫進結案事件', (source) => {
+      expect(closeWith(source)?.event.payload).toMatchObject({ endSource: source });
+    });
+
+    it('沒有來源（空值或沒帶）：事件內容沒有 endSource 欄位', () => {
+      expect(closeWith(null)?.event.payload).not.toHaveProperty('endSource');
+      expect(closeWith()?.event.payload).not.toHaveProperty('endSource');
+    });
+
+    it('有未結事項而帶未結原因時，來源一樣寫進事件', () => {
+      const decided = decideCaseTransition(settling(), { type: 'close', unsettled: { ...NO_UNSETTLED, depositBalanceNonZero: true }, unsettledReason: '押金已在系統外返還', endSource: 'expiry' }, NOW);
+      expect(decided?.event.payload).toMatchObject({ unsettledReason: '押金已在系統外返還', endSource: 'expiry' });
+    });
+  });
+
   // MIL-257：屋主記錄包租案件結束。事件沿用 closed，不沿用 handed_over（標籤是「移交生效」）
   describe('release_master_lease：只適用包租案件', () => {
     const master = (state: LeaseCaseState) => lease({ state, caseKind: 'master_lease', businessType: null });

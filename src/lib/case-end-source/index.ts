@@ -1,0 +1,36 @@
+import type { OrgTx } from '../pg/with-tx';
+
+// 案件結束的來源（#1556，規格 #1553「結束的來源」）。
+// 租賃案件結案時記下它是到期、提前終止、續約而結束，還是起租前解除。
+//
+// 值只有四種，這一張只寫入前兩種：
+//   expiry                    到期（走退租結案，發起退租時選到期）
+//   early_termination         提前終止（走退租結案，發起退租時選提前終止）
+//   renewal                   續約。由續約結案的那一張票（#1557）寫入，這裡只定義
+//   before_start_cancellation 起租前解除。由 #1554 寫入，這裡只定義
+// 沒有來源是 null：走退租結案但發起退租時沒有填原因、舊案件沒有紀錄時，不猜。
+//
+// 來源記在結案事件的內容（payload.endSource）。走退租結案時，值取自發起退租那一筆（move_out_started 事件的 endReason）。
+// 讀的規則集中在資料庫函式 org.case_end_source（migration 0481）：結案事件有來源就用它，沒有時取發起退租那一筆，兩邊都沒有是 null。
+// 已經結案的舊案件走同一個函式，所以回答與新案件一致。
+// 租賃單位的履歷（registry.rental_unit_history）用同一個來源，多「續約」這個值；別種案件既有的結束原因不變。
+//
+// 只有主辦組織讀得到。別的組織的成員、承租人與沒有關係的組織一律是 null。
+
+export const CASE_END_SOURCES = ['expiry', 'early_termination', 'renewal', 'before_start_cancellation'] as const;
+export type CaseEndSource = (typeof CASE_END_SOURCES)[number];
+
+/** 這件案件發起退租時記的結束原因，對應成來源。沒有發起退租、沒有填原因時是 null。只讀目前組織脈絡內的案件事件。 */
+export async function moveOutEndSource(tx: OrgTx, caseId: string): Promise<CaseEndSource | null> {
+  const { rows } = await tx.query<{ source: CaseEndSource | null }>('SELECT org.case_move_out_end_source($1) AS source', [caseId]);
+  return rows[0]?.source ?? null;
+}
+
+/** 案件結束的來源。案件不是主辦組織自己的、還沒結案或沒有紀錄時是 null。 */
+export async function readCaseEndSource(tx: OrgTx, caseId: string): Promise<CaseEndSource | null> {
+  const { rows } = await tx.query<{ source: CaseEndSource | null }>(
+    `SELECT org.case_end_source(k.org_id, k.id) AS source FROM org.cases k WHERE k.id = $1 AND k.org_id = current_setting('app.org_id', true)`,
+    [caseId],
+  );
+  return rows[0]?.source ?? null;
+}

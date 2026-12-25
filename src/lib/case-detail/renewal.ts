@@ -61,7 +61,7 @@ function renewalStage(renewalCase: NonNullable<CaseDetailRenewal['renewalCase']>
 /**
  * 續約改寫的「下一步」。沒有要改寫時回 null，用原本的下一步。
  * - 來源案件在生效中而且有進行中的續約案件：說明續約進行到哪裡，指向續約案件。
- * - 續約案件在簽署中而起租日已過：提醒簽完後從原訂的起租日起算，要改起租日時先撤回（RENEWAL_ASSUMPTIONS.startPassedWhileSigning，只提醒）。
+ * - 續約案件在簽署中而起租日已過：提醒簽完後從原訂的起租日起算，要改起租日時先撤回（RENEWAL_START_RULES.startPassedWhileSigning，只提醒）。
  */
 export function renewalNextStep(state: CaseState, renewal: CaseDetailRenewal, today: string): CaseDetailView['nextStep'] | null {
   if (renewal.startPassedWhileSigning && renewal.startDate) {
