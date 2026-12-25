@@ -155,4 +155,31 @@ describe('GET /api/contracts/[id]/send-check', () => {
     const missing = await sendCheck(new NextRequest('http://localhost/api/contracts/x/send-check'), ctx('01ARZ3NDEKTSV4RRFFQ69G5FAV'));
     expect(missing.status).toBe(404);
   });
+
+  // #1521 修正輪：存檔不擋原樣送回的舊框，所以送簽前要列出並擋下落在不存在的頁、或簽署人不是這份合約席位的框
+  describe('存著的舊框', () => {
+    const storeFields = (id: string, fields: unknown[]) =>
+      withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query('UPDATE org.contracts SET signature_fields = $2::jsonb WHERE id = $1', [id, JSON.stringify(fields)]));
+
+    it('頁碼已失效的舊框：送簽前檢查列出是哪一頁、哪一位簽署人的框，送簽被擋下', async () => {
+      const id = await draft();
+      await deliverDraft(id);
+      await storeFields(id, [...SIGNATURE_FIELDS, { id: 'stale', signer: 'party_b', page: 99, x: 0.1, y: 0.1, w: 0.2, h: 0.1 }]);
+      const { res, check } = await checkThenSend(id);
+      expect(check.sendable).toBe(false);
+      expect(check.reasons.filter((r) => r.code.startsWith('signature_field_'))).toEqual([
+        { code: 'signature_field_off_page', message: expect.stringMatching(/^承租人的簽名框在第 100 頁，合約只有 \d+ 頁，請刪除或重新放置這個簽名框$/) },
+      ]);
+      expect((await json(res)).code).toBe('signature_field_off_page');
+    });
+
+    it('簽署人不是這份合約席位的舊框：列出並擋下送簽；紙本不用簽名框，不擋', async () => {
+      const id = await draft();
+      await deliverDraft(id);
+      await storeFields(id, [...SIGNATURE_FIELDS, { id: 'orphan', signer: 'practitioner', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.1 }]);
+      const { check } = await checkThenSend(id);
+      expect(check.reasons).toEqual([{ code: 'signature_field_unknown_seat', message: '第 1 頁執業人員的簽名框不是這份合約的簽署席位，請刪除或重新放置這個簽名框' }]);
+      expect((await checkSend(id, 'paper')).reasons.map((r) => r.code)).not.toContain('signature_field_unknown_seat');
+    });
+  });
 });

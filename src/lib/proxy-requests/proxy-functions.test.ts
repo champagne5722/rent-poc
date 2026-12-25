@@ -152,6 +152,28 @@ describe('業者端函式的脈絡守門', () => {
   });
 });
 
+// #1521 第 4 項：直接呼叫資料庫函式，不經 API，也擋下沒有謄本的重發與作廢。
+describe('重發與作廢要先代傳謄本', () => {
+  const asPracticeOrg = <T>(sql: string, params: unknown[] = []) =>
+    withTx({ kind: 'org', orgId: practice.orgId, partyId: practice.partyId }, (tx) => tx.query<T>(sql, params)).then((r) => r.rows);
+
+  it('沒有謄本：兩個函式都回 no_transcript，碼與作廢記號不變', async () => {
+    const p = await createProxy(practice, { transcript: false });
+    const before = await requestRow(pk, p.id);
+    expect(await asPracticeOrg('SELECT outcome FROM registry.reissue_proxy_link($1, $2, now())', [p.id, hash])).toEqual([{ outcome: 'no_transcript' }]);
+    expect(await asPracticeOrg('SELECT outcome FROM registry.revoke_proxy_link($1, now())', [p.id])).toEqual([{ outcome: 'no_transcript' }]);
+    const after = await requestRow(pk, p.id);
+    expect([after.code_hash, after.link_revoked_at]).toEqual([before.code_hash, before.link_revoked_at]);
+  });
+
+  it('有謄本：作廢一次回 revoked，再作廢回 already_revoked；重發回 reissued', async () => {
+    const p = await createProxy(practice);
+    expect(await asPracticeOrg('SELECT outcome FROM registry.revoke_proxy_link($1, now())', [p.id])).toEqual([{ outcome: 'revoked' }]);
+    expect(await asPracticeOrg('SELECT outcome FROM registry.revoke_proxy_link($1, now())', [p.id])).toEqual([{ outcome: 'already_revoked' }]);
+    expect(await asPracticeOrg('SELECT outcome FROM registry.reissue_proxy_link($1, $2, now())', [p.id, hash])).toEqual([{ outcome: 'reissued' }]);
+  });
+});
+
 describe('資料表的約束', () => {
   it('一般申請不能有任何代辦欄位', async () => {
     const id = newUlid();

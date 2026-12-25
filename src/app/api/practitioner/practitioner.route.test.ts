@@ -163,4 +163,18 @@ describe('審核台 route', () => {
     expect(missingDate.status).toBe(400);
     expect(await json(missingDate)).toMatchObject({ field: 'validUntil' });
   });
+
+  // #1521 第 2 項：直接呼叫 API 時，核對管道依項目類型限制。
+  it('證書用文件核對回 400 與 channel_not_allowed，改用 resim 才登錄', async () => {
+    await registered('a@example.com');
+    const op = await kit.operatorAccount();
+    await actAsToken(op.token);
+    const post = (id: string, body: unknown) => checkRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify(body) }), params({ id }));
+    const [cert] = await kit.registry<{ id: string }>(`SELECT id FROM registry.review_items WHERE type = 'certificate'`);
+    const wrong = await post(cert.id, { channel: 'document_review', querySource: 'resim', result: 'match', validUntil: '2028-03-01' });
+    expect(wrong.status).toBe(400);
+    expect(await json(wrong)).toMatchObject({ field: 'channel', code: 'channel_not_allowed' });
+    const right = await post(cert.id, { channel: 'resim_manual', querySource: 'resim', result: 'match', validUntil: '2028-03-01' });
+    expect(right.status).toBe(200);
+  });
 });

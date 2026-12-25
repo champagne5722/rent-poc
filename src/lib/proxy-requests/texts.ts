@@ -196,6 +196,9 @@ export const PROXY_STORE_UNAVAILABLE_MESSAGE = '暫時無法完成確認，請�
 // 業者端的固定文字。同一類拒絕一律用同一句。
 export const PROXY_REQUEST_NOT_FOUND_MESSAGE = '找不到這份代辦申請';
 export const PROXY_LINK_NOT_OPEN_MESSAGE = '這份代辦申請的屋主已確認，或申請已送出、已結束、已失效，不能再改連結';
+/** #1521：還沒代傳謄本時，連結本來就打不開，重發與作廢都擋下。 */
+export const PROXY_LINK_NO_TRANSCRIPT_MESSAGE = '這份代辦申請還沒代傳謄本，先代傳謄本才能重發或作廢連結';
+export const PROXY_LINK_ALREADY_REVOKED_MESSAGE = '這個確認連結已經作廢，要再給屋主連結請用重發';
 export const PROXY_CONTACT_LINK_NOT_OPEN_MESSAGE =
   '這份代辦申請不能請屋主補填：屋主還沒確認、不是委託管理申請、申請已結束或失效，或合約已送出';
 export const PROXY_OWNER_NAME_REQUIRED_MESSAGE = '請填屋主姓名';

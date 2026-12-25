@@ -97,9 +97,31 @@ describe('審核台核對表單', () => {
   });
   it('同意書核對的效期選填，填了要是日期', () => {
     expect(validateConsentCheckForm({ ...base, channel: 'document_review' })).toMatchObject({ ok: true, value: { validUntil: null } });
-    expect(validateConsentCheckForm({ ...base, validUntil: '明年' })).toMatchObject({ ok: false, field: 'validUntil' });
+    expect(validateConsentCheckForm({ ...base, channel: 'document_review', validUntil: '明年' })).toMatchObject({ ok: false, field: 'validUntil' });
   });
   it('核對管道只有第一版的三種', () => {
     expect(validateEmploymentCheckForm({ ...base, channel: 'gcis_api' })).toMatchObject({ ok: false, field: 'channel' });
+  });
+});
+
+// #1521 第 2 項：核對管道依項目類型限制，不靠畫面只給一個選項。
+describe('核對管道依項目類型', () => {
+  const form = { querySource: 'resim', result: 'match', note: '', validUntil: '2028-03-01' };
+  it('證書與任職只接受 resim（人工查詢）', () => {
+    for (const validate of [validateCertificateCheckForm, validateEmploymentCheckForm]) {
+      expect(validate({ ...form, channel: 'resim_manual' }).ok).toBe(true);
+      for (const channel of ['document_review', 'gcis_manual']) {
+        expect(validate({ ...form, channel })).toMatchObject({ ok: false, field: 'channel', code: 'channel_not_allowed' });
+      }
+    }
+  });
+  it('同意書只接受文件核對', () => {
+    expect(validateConsentCheckForm({ ...form, channel: 'document_review' }).ok).toBe(true);
+    for (const channel of ['resim_manual', 'gcis_manual']) {
+      expect(validateConsentCheckForm({ ...form, channel })).toMatchObject({ ok: false, field: 'channel', code: 'channel_not_allowed' });
+    }
+  });
+  it('不在三種管道內的，仍是「請選擇核對管道」', () => {
+    expect(validateCertificateCheckForm({ ...form, channel: 'gcis_api' })).toEqual({ ok: false, field: 'channel', message: '請選擇核對管道' });
   });
 });

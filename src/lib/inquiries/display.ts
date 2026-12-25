@@ -4,6 +4,7 @@ import { INQUIRY_RETENTION_DAYS } from '../jobs/timers/inquiry-contact-purge';
 import { shortUlid } from '../pg/ulid';
 import type { StatusTone } from '../status-presentation';
 import type { Inquiry, ManualStatus } from './repository';
+import { manualStatusBlock } from './status-rule';
 import type { ViewingChange, ViewingMail } from './viewing';
 import { viewingEditable, viewingTimeShort, type ViewingInput } from './viewing-input';
 
@@ -118,6 +119,8 @@ export function inquiryNextStep(
     return { headline: '聯絡資料已刪除，不能擬約', owner: LISTER, detail: null, tone: 'neutral', actions: NO_ACTIONS };
   }
   const fresh = inquiry.status === 'new';
+  // 已聯絡能不能按，和 PATCH API 用同一條規則（#1521）
+  const canMarkContacted = manualStatusBlock(inquiry, 'contacted') === null;
   if (inquiry.viewing_at && new Date(inquiry.viewing_at) > now) {
     return {
       headline: `${viewingTimeShort(inquiry.viewing_at)} 看屋`,
@@ -132,7 +135,7 @@ export function inquiryNextStep(
     owner: LISTER,
     detail: fresh && canManage ? '聯絡後標記已聯絡，談定了就用這筆詢問擬約。' : null,
     tone: 'progress',
-    actions: { draft: canManage, contacted: canManage && fresh, closed: canManage, contract: false },
+    actions: { draft: canManage, contacted: canManage && canMarkContacted, closed: canManage, contract: false },
   };
 }
 
