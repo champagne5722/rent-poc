@@ -107,4 +107,4 @@
 - 送簽前檢查的 `notices` 必須顯示：`rights_scope_empty` 顯示 `message`；`extra_terms_prohibited_points` 顯示 `message`，並逐項列出 `items`。目前草稿頁與文件頁都沒有顯示 `notices`。
 - `signature_page_field_missing` 已經列在「送簽前還差」，連結帶到簽署區域編輯器。編輯器必須讓使用者看得出哪一頁是簽署頁。
 - 存檔回 400 的面積、月租金與押金，畫面必須把說明顯示在那一格旁邊。
-- 範本升版 `POST /api/contracts/{id}/template-upgrade`（只有住宅租賃契約的草稿）：畫面必須放按鈕，按之前寫明兩件事：草稿上改過的登記標示會換成物件現在的那一份，內容改動後要重新交付契約全文。成功後逐條顯示 `removed_clauses` 的標題；`pay_day_cleared` 是 `true` 時，畫面必須說明每月繳款日原本是系統預填的，已清空，必須重選。再重讀草稿。回 409 時顯示 `error`。
+- 範本升版 `POST /api/contracts/{id}/template-upgrade`（只有住宅租賃契約的草稿）：畫面必須放按鈕，按之前寫明兩件事：草稿上改過的登記標示會換成物件現在的那一份，內容改動後要重新交付契約全文。成功後逐條顯示 `removed_clauses` 的標題；`pay_day_cleared` 是 `true` 時，畫面必須說明每月繳款日已清空、必須重選。原因寫「原本的 5 日和系統預填值相同，無法確認是不是雙方約定的」，不寫「你沒有選過」：使用者自己選 5 日的草稿也會清空。再重讀草稿。回 409 時顯示 `error`。
