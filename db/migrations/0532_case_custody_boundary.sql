@@ -247,6 +247,11 @@ DECLARE
   previous text := coalesce(current_setting('app.org_id', true), '');
 BEGIN
   PERFORM set_config('app.org_id', NEW.org_id, true);
+  -- 入帳與設定預設帳戶的交易對帳戶列加共享鎖到提交（assertPaymentAccountsInOrg）。先等它們結束，下一句才看得到剛提交的內容。
+  -- 不等的話，剛設定的預設帳戶不會鎖定；入帳的交易在提交前看不到自己的分錄，整筆被退回
+  PERFORM 1 FROM org.payment_accounts a
+    WHERE a.org_id = NEW.org_id AND coalesce(a.registered_by_org_id, a.org_id) = NEW.handler_org_id
+    ORDER BY a.id FOR NO KEY UPDATE;
   UPDATE org.payment_accounts a SET locked_at_handover = true
    WHERE a.org_id = NEW.org_id AND NOT a.locked_at_handover AND coalesce(a.registered_by_org_id, a.org_id) = NEW.handler_org_id
      AND (EXISTS (SELECT 1 FROM org.case_record_versions v
