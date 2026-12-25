@@ -45,7 +45,9 @@ describe('住宅租賃契約 v7 的 PDF', () => {
     expect(online).toContain(squash('自租賃雙方完成電子簽署之日（簽約日）起生效'));
     const strip = (t: string) =>
       t.replace(squash('本契約自簽約日起生效，租賃雙方各執一份契約正本。'), '').replace(squash('本契約以電子文件方式作成，自租賃雙方完成電子簽署之日（簽約日）起生效，租賃雙方各自留存一份電子檔，效力與契約正本相同。'), '');
-    expect(strip(online)).toBe(strip(paper));
+    // 附件一與附件三（#1338）的簽章日期依簽署方式不同，在 pdf-lease-annexes.test.ts 驗；這裡只比到附件之前的契約書
+    const body = (t: string) => t.slice(0, t.indexOf(squash('附件一　租賃標的現況確認書填表日期')));
+    expect(strip(body(online))).toBe(strip(body(paper)));
   });
 
   it('快照帶著已停用的選用條款（提前解約違約金、禁止轉租、水電費分擔）時，PDF 文字不含它們', async () => {

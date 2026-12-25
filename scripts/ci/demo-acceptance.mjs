@@ -15,6 +15,7 @@ import { FIXTURE_HINT, ownerRepairFlow, terminateFlow } from './demo-acceptance-
 import { ACCEPTANCE_NO_CASE, moveInFlow, moveOutFlow, receiptFlow, repairFlow, taipeiToday } from './demo-acceptance-lifecycle.mjs';
 import { OPERATOR_EMAIL, PAGES as DESIGN_SYSTEM_PAGES, loadExpected, loadOfficialExpected, openOverview, switchBackToLinear, switchTheme, visitPage } from './demo-acceptance-design-system.mjs';
 import { collectDetailLinks as collectDetailLinksIn } from './demo-acceptance-links.mjs';
+import { homeContentFlow, landingCheckName, landingOutcome, loadLandingPaths, settledPath } from './demo-acceptance-landing.mjs';
 import { acceptanceOutcome, authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, failureReason, installOriginAuth, isPdf, parseOtpCode, parseSignLink, quickSign, refillLines, renderSummary, runCheck, sandboxSigningFlow, unverifiedItems } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
@@ -48,6 +49,7 @@ const ULID = /^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/i;
 const browser = await chromium.launch();
 const results = [];
 const sessions = {}; // 登入成功的帳號 -> { context, page }
+const landings = {}; // 登入成功的帳號 -> 登入後停留的頁 { path, settled }（只有路徑，#1547）
 // signLink：簽署連結只在記憶體，給「讀得到任務編號」那一項解析，不印出
 // leaseCase：「簽完到合約生效」那一項剛生效的案件編號，給後面的生命週期項目走入住點交到結案（#1045）
 const state = { caseLinks: [], propertyLinks: [], signLink: null, leaseCase: null };
@@ -103,6 +105,8 @@ async function login(key) {
       // 輸入框自動聚焦，填滿 6 碼會自動送出
       await page.keyboard.type(code);
       await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 });
+      // 離開登入頁的當下可能還在轉址：等路徑停下來，才記為「登入後停留的頁」
+      landings[key] = await settledPath(async () => new URL(page.url()).pathname, sleep);
       sessions[key] = { context, page };
       return;
     } catch (error) {
@@ -124,6 +128,16 @@ async function expectPage(page, href, { h1 = true } = {}) {
 
 const check = (name, fn, requires = []) => runCheck(results, name, fn, { requires, secrets: SECRETS });
 
+// #1547：每個帳號登入後停留的頁，必須是落點規則指定的頁。預期的頁執行時從規則檔讀，不在這裡抄。
+// 落點項目只看登入時記下的路徑；其他項目的前置條件仍是「登入」，所以落點失敗不影響它們。
+const LANDING_PATHS = loadLandingPaths();
+const landingCheck = (key, requires = [], extra) =>
+  check(landingCheckName(key), async () => {
+    const outcome = landingOutcome(key, landings[key], LANDING_PATHS);
+    if (extra) await extra();
+    return outcome;
+  }, requires);
+
 await check(FIRST_LAYER, async () => {
   const withAuth = await fetchLogin(true);
   if (withAuth.status !== 200) throw new Error(`帶驗證用帳密打 /login 回應 ${withAuth.status}，必須是 200`);
@@ -134,6 +148,7 @@ await check(FIRST_LAYER, async () => {
 
 for (const [key, label] of [['admin', 'a.admin'], ['haoju', 'haoju.admin'], ['lin', 'lin']]) {
   await check(`${label} 登入`, () => login(key), [FIRST_LAYER]);
+  await landingCheck(key, [`${label} 登入`]);
 }
 
 await check('a.admin 案件列表', async () => {
@@ -201,6 +216,10 @@ const DS_OFFICIAL_EXPECTED = loadOfficialExpected();
 const DS_LOGIN = '設計系統展示站：平台營運者登入';
 const DS_SWITCH = `設計系統展示站：切到「ReUI 預設」`;
 await check(DS_LOGIN, () => login('operator'), [FIRST_LAYER]);
+// 平台營運者的落點是簡單落點頁：頁面上要有目前身分與登出。登入後還沒離開那一頁，所以在這裡立刻看
+await landingCheck('operator', [DS_LOGIN], async () => {
+  await homeContentFlow(sessions.operator.page);
+});
 await check(DS_SWITCH, async () => {
   const { page } = sessions.operator;
   await openOverview(page);
@@ -288,6 +307,8 @@ await check('點點簽沙盒：簽完到合約生效', async () => {
   state.leaseCase = outcome.caseId ?? null;
   return outcome;
 }, [LINK_CHECK, FIRST_LAYER]);
+// 驗收專用屋主組織的帳號在上一項裡登入；上一項沒有執行或登入失敗時，這一項判失敗，訊息寫「這次沒有登入成功，沒有驗到落點」
+await landingCheck('acceptance');
 
 // #1045：租期中與結束的每一步經畫面走一遍。案件是上一項剛生效的驗收案件（租賃自管，驗收專用組織），每次驗收用一份新的，所以重跑不衝突，
 // 也不碰示範資料與使用者自己建立的資料。上一項失敗（驗收合約用完、驗收帳號還沒建立）時，這四項判失敗，不算通過。
@@ -368,6 +389,9 @@ await check('案件生命週期：業者不能代為處理修繕時，屋主推�
     },
   });
 }, [FIRST_LAYER]);
+// 兩個委託驗收帳號在上面兩項裡登入
+await landingCheck('mandateHost');
+await landingCheck('mandateOwner');
 
 await check('前台租屋頁的地圖載入完成', async () => {
   const context = await newContext();
