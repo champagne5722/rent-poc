@@ -12,7 +12,7 @@ import { FILLED_PREMISES_TERMS } from '@/lib/lease-premises/fixtures';
 import { PREMISES_TERM_LABELS as T } from '@/lib/lease-premises/terms';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
-import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { pageText, readPdfItems, squash } from '@/lib/pdf-text-kit';
 import type { SignatureField } from '@/lib/types';
@@ -43,14 +43,19 @@ vi.mock('@/lib/current-request-context', async () => ({
 }));
 
 const stored = new Map<string, Uint8Array>();
-const hooks: { failWrite: boolean; afterWrite: (() => Promise<void>) | null } = { failWrite: false, afterWrite: null };
+const hooks: {
+  failWrite: boolean;
+  afterWrite: ((key: string) => Promise<void>) | null;
+  failAttach: boolean;
+  failFind: boolean;
+} = { failWrite: false, afterWrite: null, failAttach: false, failFind: false };
 vi.mock('@/lib/file-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/file-store')>()),
   getFileStore: () => ({
     write: async (key: string, bytes: Uint8Array) => {
       if (hooks.failWrite) throw new Error('儲存失敗');
       stored.set(key, bytes);
-      await hooks.afterWrite?.();
+      await hooks.afterWrite?.(key);
       return { sha256: '', byteSize: bytes.byteLength };
     },
     read: async (key: string) => stored.get(key) ?? null,
@@ -58,6 +63,21 @@ vi.mock('@/lib/file-store', async (importOriginal) => ({
     delete: async (key: string) => void stored.delete(key),
   }),
 }));
+// 模擬存資料列的交易丟出例外（提交結果不明）與接著查資料列也失敗
+vi.mock('@/lib/lease-premises/layout-diagram', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/lease-premises/layout-diagram')>();
+  return {
+    ...real,
+    attachLayoutDiagram: async (...args: Parameters<typeof real.attachLayoutDiagram>) => {
+      if (hooks.failAttach) throw new Error('提交失敗');
+      return real.attachLayoutDiagram(...args);
+    },
+    findLayoutDiagram: async (...args: Parameters<typeof real.findLayoutDiagram>) => {
+      if (hooks.failFind) throw new Error('查詢失敗');
+      return real.findLayoutDiagram(...args);
+    },
+  };
+});
 
 let kit: RouteDb;
 let photo: Uint8Array;
@@ -80,6 +100,8 @@ beforeEach(async () => {
   stored.clear();
   hooks.failWrite = false;
   hooks.afterWrite = null;
+  hooks.failAttach = false;
+  hooks.failFind = false;
 });
 
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -259,6 +281,32 @@ describe('權限與狀態', () => {
     await expect(sql(kit.orgA, 'UPDATE org.contract_layout_diagrams SET sha256 = repeat($2, 64) WHERE id = $1', [diagramId, 'b'])).rejects.toThrow(/不得修改/);
   });
 
+  it('同組織但沒有權限的人（唯讀成員）：讀得到，換圖與移除被擋下，圖與契約都不變', async () => {
+    const id = await partDraft();
+    const diagramId = await uploaded(id);
+    const before = await read(id);
+    actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
+    expect((await getDiagram(req(), ctx(id))).status).toBe(200);
+    const post = await upload(id);
+    const del = await deleteDiagram(req('DELETE'), ctx(id));
+    // 沒有寫入權限的回應和不存在的合約相同（ADR-0028），所以是 404
+    expect([post.status, del.status]).toEqual([404, 404]);
+    actAs(kit.orgA);
+    expect(await read(id)).toEqual(before);
+    expect(await diagramRows()).toEqual([diagramId]);
+    expect(diagramKeys()).toHaveLength(1);
+  });
+
+  it.each(['master_lease', 'sublease'])('%s（包租與轉租等 #1317 才打開）：回 400 layout_diagram_unsupported，不留檔', async (type) => {
+    const id = await partDraft();
+    await sql(kit.orgA, 'UPDATE org.contracts SET contract_type = $2 WHERE id = $1', [id, type]);
+    const res = await upload(id);
+    expect([res.status, (await json(res)).code]).toEqual([400, 'layout_diagram_unsupported']);
+    expect((await deleteDiagram(req('DELETE'), ctx(id))).status).toBe(400);
+    expect(diagramKeys()).toEqual([]);
+    expect(await diagramRows()).toEqual([]);
+  });
+
   it('送簽之後不能換圖也不能移除：回 409，圖與契約欄位都不變', async () => {
     const { id, diagramId } = await sendableDraft();
     await checkThenSend(id);
@@ -322,6 +370,36 @@ describe('上傳中途失敗不留孤兒檔', () => {
     expect(diagramKeys()).toEqual([]);
     expect(await diagramRows()).toEqual([]);
     expect(await read(id)).toEqual(before);
+  });
+
+  it('存資料列的交易丟出例外，查到那一列確實不在：刪掉新檔，例外照樣往外丟', async () => {
+    const id = await partDraft();
+    hooks.failAttach = true;
+    await expect(upload(id)).rejects.toThrow('提交失敗');
+    expect(diagramKeys()).toEqual([]);
+    expect(await diagramRows()).toEqual([]);
+  });
+
+  it('存資料列的交易丟出例外，但那一列其實已經提交了（提交結果不明）：保留新檔，契約正在引用的圖不被刪', async () => {
+    const id = await partDraft();
+    // 模擬「提交成功但回應遺失」：寫檔之後，另一個交易先把同一個編號的資料列存進去，route 自己的交易就撞主鍵而丟例外
+    hooks.afterWrite = async (key) => {
+      hooks.afterWrite = null;
+      const diagramId = key.replace(/^.*\//, '').replace(/\.jpg$/, '');
+      await sql(kit.orgA, `INSERT INTO org.contract_layout_diagrams (id, org_id, object_key, sha256, width, height) VALUES ($1, $2, $3, repeat('a', 64), 10, 10)`, [diagramId, kit.orgA, key]);
+    };
+    await expect(upload(id)).rejects.toThrow();
+    expect(diagramKeys()).toHaveLength(1);
+    expect(await diagramRows()).toHaveLength(1);
+  });
+
+  it('存資料列的交易丟出例外，連查那一列也失敗（查不到結果）：留著檔案，不刪', async () => {
+    const id = await partDraft();
+    hooks.failAttach = true;
+    hooks.failFind = true;
+    await expect(upload(id)).rejects.toThrow('提交失敗');
+    expect(diagramKeys()).toHaveLength(1);
+    expect(await diagramRows()).toEqual([]);
   });
 
   it('處理影像與寫檔的這段時間，契約被刪或已送簽：交易內的檢查擋下，剛寫的檔刪掉', async () => {
