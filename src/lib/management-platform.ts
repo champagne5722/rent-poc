@@ -42,8 +42,12 @@ export function rightsScopeOf(row: UnitMarkRow): RightsScope | undefined {
   return reduced.num === reduced.den ? { kind: 'whole' } : { kind: 'share', ...reduced };
 }
 
-/** 代辦申請的屋主填的三項。沒有（一般申請、屋主還沒填、申請無效）時回 undefined。 */
-async function loadProxyMandatorContact(tx: OrgTx, requestId: string): Promise<ManagementPlatformData['mandatorContact']> {
+/**
+ * 代辦申請的屋主填的三項。沒有（一般申請、屋主還沒填、申請無效、別的組織的申請）時回 undefined。
+ * 包租契約書 v6 的草稿也用它帶入出租人的地址與電話（contracts/create-draft.ts，#1317）。代辦確認目前只替委託管理的申請記這三項，
+ * 所以包租通常讀不到，由業者手填。
+ */
+export async function loadProxyMandatorContact(tx: OrgTx, requestId: string): Promise<ManagementPlatformData['mandatorContact']> {
   const { rows } = await tx.query<{ registered_address: string; mailing_address: string; phone: string }>(
     'SELECT registered_address, mailing_address, phone FROM registry.request_mandator_contact($1)',
     [requestId],

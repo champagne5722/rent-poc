@@ -138,10 +138,12 @@ export interface PaymentTermIssueInput {
   paymentTerms: LeasePaymentTerms | undefined;
   /** 雙方是否同意辦理公證（leaseTerms.notarization）。同意時才要填公證費與公證代辦費。 */
   notarized: boolean;
+  /** 租賃標的有車位（登記標示的 `hasParking`）。包租契約書 v6 與轉租契約書 v5 帶它，住宅租賃契約不帶（#1492）。 */
+  hasParking?: boolean;
 }
 
 /** 送簽前的缺漏，回傳標籤。順序照公告的點次：租金支付、費用、稅費。 */
-export function paymentTermIssues({ payDay, paymentTerms, notarized }: PaymentTermIssueInput, profile: PaymentTermsProfile): string[] {
+export function paymentTermIssues({ payDay, paymentTerms, notarized, hasParking }: PaymentTermIssueInput, profile: PaymentTermsProfile): string[] {
   const t = paymentTerms ?? {};
   const L = PAYMENT_TERM_LABELS;
   const issues: string[] = [];
@@ -161,6 +163,8 @@ export function paymentTermIssues({ payDay, paymentTerms, notarized }: PaymentTe
     }
     if (payer === 'other' && !nonEmpty(t[keys.note])) issues.push(L[keys.note as keyof typeof L]);
     if (item === 'management' && payer === 'party_b' && t.managementFeeMonthly == null) issues.push(L.managementFeeMonthly);
+    // 停車位每月金額（#1317）：填 0 算有填
+    if (item === 'management' && payer === 'party_b' && hasParking === true && t.parkingFeeMonthly == null) issues.push(L.parkingFeeMonthly);
     if (item === 'electricity' && payer === 'party_b' && profile.electricityBilling && !t.electricityBilling) issues.push(L.electricityBilling);
   }
   if (notarized) {

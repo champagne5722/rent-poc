@@ -255,16 +255,16 @@ describe('範本 v5 的第十一條第二項（#1319）', () => {
     expect(clauses.map((c) => c.body).join('')).not.toContain('熱水器、流理台');
   });
 
-  // 第四、六、七、十、十四、二十一、二十二條由雙方選（#1316），逐字比對在 lease-family-agreed-clauses.test.ts
-  const AGREED_ARTICLES = [4, 6, 7, 10, 14, 21, 22];
+  // 第四、六、七、十、十四、二十一、二十二條由雙方選（#1316），第二、二十四條照公告填寫（#1317），逐字比對在 lease-family-agreed-clauses.test.ts
+  const AGREED_ARTICLES = [2, 4, 6, 7, 10, 14, 21, 22, 24];
 
-  it('除了由雙方選的條次，和 v4 只差第十一條第二項；v4 的條文和 v3 相同', () => {
+  it('除了由雙方選或照公告填寫的條次，和 v4 只差第十一條第二項；v4 的條文和 v3 相同', () => {
     const [v3, v4, v5] = [3, 4, 5].map(versioned);
     expect(v4).toEqual(v3);
     expect(v4[10].body).toContain('負責修繕項目及範圍：熱水器、流理台。');
     const withoutLast = (clauses: typeof v3) =>
       clauses.filter((_c, i) => !AGREED_ARTICLES.includes(i + 1)).map((c) => (c.title.startsWith('第十一條') ? { ...c, body: lines(c.body).slice(0, -1) } : c));
-    expect(withoutLast(v5)).toHaveLength(17);
+    expect(withoutLast(v5)).toHaveLength(15);
     expect(withoutLast(v5)).toEqual(withoutLast(v4));
   });
 });

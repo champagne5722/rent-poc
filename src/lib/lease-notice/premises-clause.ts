@@ -1,4 +1,5 @@
 // 住宅租賃契約書範本 v7 的第二條租賃標的與第二十三條當事人及其基本資料（#1337）。
+// 租賃標的的寫法也給包租契約書 v6 第一條與轉租契約書 v5 第二條用（#1317）：三份公告只差 PremisesWording 的三處，由呼叫端傳入。
 //
 // 文字照公告第二點、第二十三點。沒有值的填寫處印底線、勾選框不勾，不印成雙方已經約定；有值時印值。
 // 資料來源：登記標示（`premises`，由物件帶入）、契約自己的項目（`premisesTerms`）、建號（`propertyBuildingNo`）、門牌（`propertyAddress`）、權利範圍（`rightsScope`）、
@@ -13,7 +14,34 @@ import { items, paragraphs } from '../lease-family-clauses';
 import type { PremisesMark } from '../premises-mark';
 import { BLANK, box, fill } from '../official-forms';
 import type { SigningMethod } from '../signing-module/provider';
-import type { LeaseContractFields, LeasePartyContact, LeasePremisesTerms } from '../types';
+import type { LeaseContractFields, LeasePartyContact, LeasePremisesFields, LeasePremisesTerms, LeaseTermsFields } from '../types';
+
+/** 條文與示意圖頁讀的欄位。三種租賃類契約都有。 */
+export type PremisesClauseFields = LeaseTermsFields & LeasePremisesFields;
+
+/** 公告文字不同的三處。其餘文字三份公告相同。 */
+export interface PremisesWording {
+  /** 基地坐落的括號裡，地號之後有沒有句號。 */
+  landEnd: string;
+  /** 汽車停車位「編號第＿」之後的文字。`count` 是汽車停車位的個數，沒有時是空格。 */
+  carSpaceEnd: (count: string) => string;
+  /** 有附屬設備時的文字。 */
+  equipment: string;
+}
+
+/** 住宅租賃公告第二點。 */
+const LEASE_WORDING: PremisesWording = {
+  landEnd: '。',
+  carSpaceEnd: (count) => `號車位${count}個。（如無則免填）`,
+  equipment: '若有，詳如附件一租賃標的現況確認書。',
+};
+
+/** 住宅包租公告第一點與住宅轉租公告第二點，兩份的這三處相同。 */
+export const LEASE_FAMILY_PREMISES_WORDING: PremisesWording = {
+  landEnd: '',
+  carSpaceEnd: () => '號。',
+  equipment: '若有，除另有附屬設備清單外，詳如後附租賃標的現況確認書（如附件一）。',
+};
 
 /** 面積與個數的數字：最多兩位小數，去掉多餘的零（浮點相加的誤差也在這裡去掉）。 */
 const num = (n: number | undefined): string => (typeof n === 'number' && Number.isFinite(n) ? String(Math.round(n * 100) / 100) : BLANK);
@@ -36,13 +64,13 @@ const floorText = (floor: string | undefined): string => fillBare(floor, '層');
 /** 登記標示有沒有填過任何東西。空物件和沒有鍵相同。 */
 const markPresent = (mark: PremisesMark | undefined): mark is PremisesMark => mark !== undefined && Object.values(mark).some((v) => v !== undefined);
 
-function landLine(mark: PremisesMark): string {
+function landLine(mark: PremisesMark, end: string): string {
   const section = text(mark.landSection);
   const sub = text(mark.landSubSection);
   const lot = bare(mark.landLotNos, '地號');
   // 小段留空時不印空的小段；整段都還沒填時照公告印空白表單
   const subPart = sub ? withSuffix(sub, '小段') : section || lot ? '' : `${BLANK}小段`;
-  return `（基地坐落${section ? withSuffix(section, '段') : `${BLANK}段`}${subPart}${lot || BLANK}地號。）`;
+  return `（基地坐落${section ? withSuffix(section, '段') : `${BLANK}段`}${subPart}${lot || BLANK}地號${end}）`;
 }
 
 function mainBuildingLine(mark: PremisesMark): string {
@@ -53,7 +81,7 @@ function mainBuildingLine(mark: PremisesMark): string {
   return `（1）主建物面積：${floors.map((f) => `${floorText(f.floor)}層${num(f.area)}平方公尺`).join('，')}共計${num(total)}平方公尺，用途${use}。`;
 }
 
-function parkingLines(mark: PremisesMark, terms: LeasePremisesTerms): { summary: string; car: string; motorcycle: string; useTime: string } {
+function parkingLines(mark: PremisesMark, terms: LeasePremisesTerms, wording: PremisesWording): { summary: string; car: string; motorcycle: string; useTime: string } {
   const has = mark.hasParking;
   const summary = `${box(has === true)}有（汽車停車位${has === true ? num(mark.carSpaces) : BLANK}個、機車停車位${has === true ? num(mark.motorcycleSpaces) : BLANK}個）${box(has === false)}無`;
   const car = has === true && (mark.carSpaces ?? 0) > 0 ? mark.carParking : undefined;
@@ -62,7 +90,7 @@ function parkingLines(mark: PremisesMark, terms: LeasePremisesTerms): { summary:
   const use = has === true ? terms.parkingUse : undefined;
   return {
     summary,
-    car: `${levelText(car?.level)}第${floorText(car?.floor)}層${box(car?.kind === 'flat')}平面式停車位${box(car?.kind === 'mechanical')}機械式停車位，編號第${fillBare(car?.spaceNo, '號車位', '號')}號車位${car ? num(mark.carSpaces) : BLANK}個。（如無則免填）`,
+    car: `${levelText(car?.level)}第${floorText(car?.floor)}層${box(car?.kind === 'flat')}平面式停車位${box(car?.kind === 'mechanical')}機械式停車位，編號第${fillBare(car?.spaceNo, '號車位', '號')}${wording.carSpaceEnd(car ? num(mark.carSpaces) : BLANK)}`,
     motorcycle: `${levelText(moto?.level)}第${floorText(moto?.floor)}層編號第${fillBare(moto?.spaceNo, '號車位', '號')}號或其位置示意圖。`,
     useTime: `${box(use === 'all_day')}全日${box(use === 'day')}日間${box(use === 'night')}夜間${box(use === 'other')}其他${use === 'other' ? fill(terms.parkingUseNote) : BLANK}。`,
   };
@@ -88,7 +116,7 @@ export function partRangeText(terms: LeasePremisesTerms): string {
  * 門牌與無門牌時的房屋稅籍編號（公告第二點（一）1）。第二條與位置格局示意圖頁用同一個判斷，兩處才不會前後矛盾（#1337）。
  * 沒有門牌（登記標示選了「無門牌」）時門牌留空，改寫房屋稅籍編號；有門牌時只有門牌。沒填的值是空字串。
  */
-export function doorplateOf(f: LeaseContractFields): { noDoorplate: boolean; address: string; houseTaxNo: string } {
+export function doorplateOf(f: PremisesClauseFields): { noDoorplate: boolean; address: string; houseTaxNo: string } {
   const noDoorplate = markPresent(f.premises) && f.premises.noDoorplate === true;
   return {
     noDoorplate,
@@ -97,8 +125,8 @@ export function doorplateOf(f: LeaseContractFields): { noDoorplate: boolean; add
   };
 }
 
-/** 第二條：租賃標的。 */
-export function premisesClause(f: LeaseContractFields): string {
+/** 租賃標的：住宅租賃與轉租是第二條，包租是第一條。沒有帶 `wording` 時是住宅租賃公告的文字。 */
+export function premisesClause(f: PremisesClauseFields, wording: PremisesWording = LEASE_WORDING): string {
   const mark = markPresent(f.premises) ? f.premises : undefined;
   const m: PremisesMark = mark ?? {};
   const terms = f.premisesTerms ?? {};
@@ -107,14 +135,14 @@ export function premisesClause(f: LeaseContractFields): string {
   const { noDoorplate } = doorplateOf(f);
   const accessory = m.accessoryBuildings ?? [];
   const common = m.commonParts ?? [];
-  const parking = parkingLines(m, terms);
+  const parking = parkingLines(m, terms, wording);
   const other = text(terms.otherNote);
   // 登記標示填過之後，選填的項目沒有就印「無」；整份都還沒填時照公告印空白表單
   const none = mark !== undefined;
   const yes = terms.encumbrance === 'yes';
   return paragraphs(
     '（一）租賃住宅標示：',
-    `1、門牌：${noDoorplate ? BLANK : fill(f.propertyAddress)}${landLine(m)}。無門牌者，其房屋稅籍編號：${noDoorplate ? fill(m.houseTaxNo) : BLANK}或其位置略圖。`,
+    `1、門牌：${noDoorplate ? BLANK : fill(f.propertyAddress)}${landLine(m, wording.landEnd)}。無門牌者，其房屋稅籍編號：${noDoorplate ? fill(m.houseTaxNo) : BLANK}或其位置略圖。`,
     `2、專有部分建號${fill(f.propertyBuildingNo)}，權利範圍${scope}，面積共計${num(m.exclusiveArea)}平方公尺。`,
     mainBuildingLine(m),
     accessory.length > 0
@@ -136,7 +164,7 @@ export function premisesClause(f: LeaseContractFields): string {
     `（1）汽車停車位種類及編號：${parking.car}`,
     `（2）機車停車位：${parking.motorcycle}`,
     `（3）使用時間：${parking.useTime}`,
-    `3、租賃附屬設備：${box(hasEquipment)}有${box(!hasEquipment)}無附屬設備，若有，詳如附件一租賃標的現況確認書。`,
+    `3、租賃附屬設備：${box(hasEquipment)}有${box(!hasEquipment)}無附屬設備，${wording.equipment}`,
     `4、其他：${other || (none || Object.values(terms).some((v) => v !== undefined) ? '無' : BLANK)}。`,
   );
 }

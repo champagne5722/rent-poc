@@ -66,11 +66,13 @@ const managementRenderer: ContractPdfRenderer<ManagementContractFields> = {
     generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null, attachments?.reviewDeliveredOn ?? null),
 };
 
-// 包租合約的附件一存在欄位，是否印看範本版本（pdf-lease-family.ts），所以 attachments 只看簽署方式。
+// 包租合約的附件一存在欄位，是否印看範本版本（pdf-lease-family.ts），所以 attachments 只看簽署方式與位置格局示意圖（#1317）。
+const masterLeaseAttachments = (attachments: ContractAttachments | undefined) => ({ signingMethod: attachments?.signingMethod, layoutDiagram: attachments?.layoutDiagram });
+
 const masterLeaseRenderer: ContractPdfRenderer<MasterLeaseContractFields> = {
   pageSize: PDF_PAGE_SIZE,
-  render: async (fields, practitioners, attachments) => (await generateMasterLeasePdfWithPages(fields, practitioners, { signingMethod: attachments?.signingMethod })).pdf,
-  renderWithPages: (fields, practitioners, attachments) => generateMasterLeasePdfWithPages(fields, practitioners, { signingMethod: attachments?.signingMethod }),
+  render: async (fields, practitioners, attachments) => (await generateMasterLeasePdfWithPages(fields, practitioners, masterLeaseAttachments(attachments))).pdf,
+  renderWithPages: (fields, practitioners, attachments) => generateMasterLeasePdfWithPages(fields, practitioners, masterLeaseAttachments(attachments)),
 };
 
 // 現況確認附件跟著轉租合約，內容存在欄位，由呼叫端算好傳入（statusAnnexOf）。
@@ -79,6 +81,7 @@ const subleaseAttachments = (attachments: ContractAttachments | undefined) => ({
   statusAnnex: attachments?.statusAnnex,
   reviewDeliveredOn: attachments?.reviewDeliveredOn,
   signingMethod: attachments?.signingMethod,
+  layoutDiagram: attachments?.layoutDiagram,
 });
 
 const subleaseRenderer: ContractPdfRenderer<SubleaseContractFields> = {

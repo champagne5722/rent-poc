@@ -5,6 +5,8 @@ import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/ca
 import { withPayeeAccount } from '@/lib/contracts/payee-account';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_LEASE_NOTICE_TERMS, FILLED_MASTER_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
+import { FILLED_MASTER_LEASE_CONTACTS, FILLED_SUBLEASE_CONTACTS } from '@/lib/lease-party-contact/fixtures';
+import { FILLED_PREMISES_FIELDS } from '@/lib/lease-premises/fixtures';
 import { FAKE_ACCOUNT, FILLED_MASTER_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
 import { FILLED_MASTER_ANNEXES, FILLED_OPERATOR_REPAIR_ANNEX, FILLED_SUBLEASE_CONDITION_ANNEX } from '@/lib/master-lease-annex/filled.fixture';
@@ -161,18 +163,18 @@ async function fillDraft(type: Type, id: string, paymentTerms: Record<string, un
   const box = { page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
   const own =
     type === 'master_lease'
-      ? { ...FILLED_MASTER_ANNEXES, leaseTerms: FILLED_MASTER_LEASE_NOTICE_TERMS, terms: { partyB: { representative: '王代表' } } }
+      ? { ...FILLED_MASTER_ANNEXES, leaseTerms: FILLED_MASTER_LEASE_NOTICE_TERMS, terms: FILLED_MASTER_LEASE_CONTACTS }
       : {
           tenantName: '李小姐',
           tenantEmail: 'miss-li@example.com',
           conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX,
           operatorRepairAnnex: FILLED_OPERATOR_REPAIR_ANNEX,
           leaseTerms: FILLED_LEASE_NOTICE_TERMS,
-          terms: { partyA: { representative: '王代表' }, partyB: { mailingAddress: '台北市信義區某路 2 號' } },
+          terms: FILLED_SUBLEASE_CONTACTS,
         };
   const res = await putContract(
     req('PUT', {
-      fields: { startDate: '2027-02-01', endDate: '2028-01-31', rent: 30000, deposit: 60000, payDay: 5, ...own, paymentTerms },
+      fields: { startDate: '2027-02-01', endDate: '2028-01-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_PREMISES_FIELDS, ...own, paymentTerms },
       signing_method: 'online',
       signature_fields: [
         { id: 'a', signer: 'party_a', ...box },
@@ -195,7 +197,9 @@ describe.each(['master_lease', 'sublease'] as const)('%s：送簽', (type) => {
     const { res, check } = await checkThenSend(id);
     expect(check.reasons).toEqual([]);
     expect(res.status).toBe(200);
-    const text = squash((await readPdfItems(new Uint8Array(send.mock.calls[0][1].pdf))).map(pageText).join('\n'));
+    const text = squash((await readPdfItems(new Uint8Array(send.mock.calls[0][1].pdf))).map(pageText).join('\n'))
+      // 換頁時頁尾會落在句子中間
+      .replace(/住宅(?:包租|轉租)契約書範本v\d+未經法務審閱，不得用於正式簽約/g, '');
     send.mockRestore();
     expect(text).toContain(squash(`■轉帳繳付：金融機構：測試銀行信義分行，戶名：王大明，帳號：${FAKE_ACCOUNT}。`));
     expect(text).toContain(squash('並於每■月□期5日前支付'));
@@ -290,15 +294,30 @@ describe('收款帳號：誰讀得到', () => {
 });
 
 describe('複製為新草稿', () => {
-  it('包租契約書 v6 撤回後複製：新草稿帶著同一個完整帳號與選好的項目', async () => {
-    const id = await createDraft('master_lease');
-    await fillDraft('master_lease', id, TRANSFER);
+  it.each(['master_lease', 'sublease'] as const)('%s 新版本撤回後複製：新草稿帶著同一個完整帳號、選好的項目、租賃標的與聯絡資料', async (type) => {
+    const id = await createDraft(type);
+    await fillDraft(type, id, paymentOf(type));
+    await deliverDraft(id);
     expect((await checkThenSend(id)).res.status).toBe(200);
     expect((await voidRoute(req('POST', { reason: '改租金' }), ctx(id))).status).toBe(200);
+    const source = await stored(id);
     const copied = await copyRoute(req('POST'), ctx(id));
     expect(copied.status, await copied.clone().text()).toBe(201);
     const { fields } = await read((await json(copied)).data.id);
     expect(fields.paymentTerms).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
-    expect(fields.leaseTerms).toEqual(FILLED_MASTER_LEASE_NOTICE_TERMS);
+    expect(fields.leaseTerms).toEqual(type === 'master_lease' ? FILLED_MASTER_LEASE_NOTICE_TERMS : FILLED_LEASE_NOTICE_TERMS);
+    for (const key of ['premises', 'premisesTerms', 'propertyBuildingNo', 'terms']) expect(fields[key], key).toEqual(source[key]);
+  });
+});
+
+describe('由包租契約建立轉租草稿', () => {
+  it('包租契約的收款帳號（屋主的）不帶到轉租草稿：欄位沒有租金支付，帳號表也沒有這份契約的列', async () => {
+    const id = await createDraft('sublease', { masterPayment: TRANSFER });
+    const fields = await stored(id);
+    expect(fields).not.toHaveProperty('paymentTerms');
+    expect(JSON.stringify(fields)).not.toMatch(/測試銀行信義分行|6789/);
+    const accounts = await asHost(async (tx) => (await tx.query<{ contract_id: string }>('SELECT contract_id FROM org.contract_payee_accounts')).rows);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0].contract_id).not.toBe(id);
   });
 });

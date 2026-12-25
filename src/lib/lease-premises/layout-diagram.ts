@@ -11,7 +11,8 @@ import { buildObjectKey, discardPhoto, readVerifiedPhoto, sha256Hex, type FileSt
 import { deleteDraftContract, getContract, saveDraft, type DeleteDraftResult } from '../contracts/repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import type { ContractFields, LeaseContractFields, SignatureField } from '../types';
+import type { ContractType } from '../labels';
+import type { ContractFields, LeasePremisesFields, SignatureField } from '../types';
 import { layoutDiagramPageRequired, type LayoutDiagramPrint } from './layout-diagram-page';
 import { layoutDiagramIdOf } from './terms';
 
@@ -142,13 +143,13 @@ export async function detachLayoutDiagram(
 
 /**
  * 預覽、送簽與列印前，交易內查出要印的圖的資料列。回傳值：
- * - undefined：這份契約不印位置格局示意圖（v6 以下、選全部、沒有圖）。
+ * - undefined：這份契約不印位置格局示意圖（更早的範本版本、選全部、沒有圖、不收圖的合約類型）。
  * - null：要印，但找不到圖的資料列（不該發生：資料庫擋住引用不存在的圖）。呼叫端照讀不到處理。
  * - 資料列：要印的圖。
  */
-export async function layoutDiagramToPrint(tx: OrgTx, fields: LeaseContractFields): Promise<LayoutDiagramFile | null | undefined> {
-  if (!layoutDiagramPageRequired(fields)) return undefined;
-  return findLayoutDiagram(tx, fields.layoutDiagramId as string);
+export async function layoutDiagramToPrint(tx: OrgTx, type: ContractType, fields: ContractFields): Promise<LayoutDiagramFile | null | undefined> {
+  if (!layoutDiagramPageRequired(type, fields)) return undefined;
+  return findLayoutDiagram(tx, (fields as LeasePremisesFields).layoutDiagramId as string);
 }
 
 /** 交易外讀圖並核對 SHA-256。`file` 是 layoutDiagramToPrint 的結果。讀不到、讀取失敗或內容不符時丟 LayoutDiagramUnreadableError。 */

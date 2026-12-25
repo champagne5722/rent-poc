@@ -17,9 +17,13 @@ import {
 // 當事人的地址與電話（公告第二十三點）：送簽前的缺漏與存草稿的形狀檢查（#1337）。
 
 describe('partyContactProfileOf：哪些合約類型收', () => {
-  it('只有住宅租賃收；包租與轉租等 #1317 接上', () => {
-    expect(partyContactProfileOf('lease')).toBe(LEASE_PARTY_CONTACT_PROFILE);
-    for (const type of ['master_lease', 'sublease', 'management', 'letting_mandate'] as const) expect(partyContactProfileOf(type)).toBeNull();
+  it('住宅租賃每個版本都收；包租 v6 起、轉租 v5 起收（#1317）；其他合約不收', () => {
+    for (const templateVersion of [undefined, 6, 7]) expect(partyContactProfileOf('lease', { templateVersion })).toBe(LEASE_PARTY_CONTACT_PROFILE);
+    expect(partyContactProfileOf('master_lease', { templateVersion: 6 })).toEqual({ point: 23, at: 'terms' });
+    expect(partyContactProfileOf('sublease', { templateVersion: 5 })).toEqual({ point: 24, at: 'terms' });
+    expect(partyContactProfileOf('master_lease', { templateVersion: 5 })).toBeNull();
+    expect(partyContactProfileOf('sublease', { templateVersion: 4 })).toBeNull();
+    for (const type of ['management', 'letting_mandate'] as const) expect(partyContactProfileOf(type, { templateVersion: 99 })).toBeNull();
   });
 });
 

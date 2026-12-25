@@ -22,7 +22,7 @@ import type { OrgTx } from '@/lib/pg/with-tx';
 import type { Contract } from '@/lib/types';
 
 // 契約的位置格局示意圖（#1337，公告第二點（二）1）。一份契約一張，JPEG 或 PNG、10 MB 以內，只存重新編碼過的 JPEG（原始檔與拍攝位置都不留）。
-// 這一段只收住宅租賃契約，包租與轉租由 #1317 打開（premisesProfileOf）。
+// 收住宅租賃契約，以及包租契約書 v6、轉租契約書 v5 起的草稿（#1317，premisesProfileOf）。轉租的圖自己上傳，不從包租契約帶。
 // 寫入（POST 上傳或換圖、DELETE 移除）的權限和存這份草稿相同，只收草稿；讀（GET）的權限和讀這份契約相同。
 // 寫檔與處理影像都在交易外（ADR-0012 決議 10）：交易內檢查權限與狀態 → 交易外處理影像與寫檔 → 再開交易寫資料列與契約欄位。
 // 被擋下或失敗時刪掉剛寫的檔；換圖與移除時，舊圖沒有別的契約引用才刪資料列，檔案在提交之後刪。
@@ -32,13 +32,13 @@ import type { Contract } from '@/lib/types';
 const notFound = () => jsonError(404, '這份合約沒有位置格局示意圖', 'layout_diagram_not_found');
 const IMAGE_ERRORS = { unreadable: '圖檔讀不出來，檔案可能壞了', too_many_pixels: '圖的像素太高，請先縮小再上傳' } as const;
 
-/** 寫入前的檢查，在交易內：權限、合約存在、仍是草稿、這種合約收位置格局示意圖。 */
+/** 寫入前的檢查，在交易內：權限、合約存在、仍是草稿、這份合約收位置格局示意圖。 */
 async function writableDraft(tx: OrgTx, id: string, lock?: 'update'): Promise<{ response: Response } | { contract: Contract }> {
   await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
   const contract = await getContract(tx, id, lock);
   if (!contract) return { response: contractNotFound() };
   if (contract.status !== 'draft') return { response: jsonError(409, '僅草稿可編輯；已送簽的合約請先撤回') };
-  if (!premisesProfileOf(contract.contract_type)) return { response: jsonError(400, '這種合約不收位置格局示意圖', 'layout_diagram_unsupported') };
+  if (!premisesProfileOf(contract.contract_type, contract.fields)) return { response: jsonError(400, '這種合約不收位置格局示意圖', 'layout_diagram_unsupported') };
   return { contract };
 }
 

@@ -60,11 +60,19 @@ async function imagesOnLastPage(pdf: Uint8Array): Promise<{ count: number; width
 
 describe('layoutDiagramPageRequired：有沒有這一頁由契約欄位決定', () => {
   it('範本 v7、選「部分」、有圖才印；選「全部」、沒有圖、v6 以前都不印', () => {
-    expect(layoutDiagramPageRequired(WITH_DIAGRAM)).toBe(true);
-    expect(layoutDiagramPageRequired({ ...WITH_DIAGRAM, premisesTerms: { ...PART, scope: 'whole' } })).toBe(false);
-    expect(layoutDiagramPageRequired({ ...WITH_DIAGRAM, premisesTerms: undefined })).toBe(false);
-    expect(layoutDiagramPageRequired({ ...WITH_DIAGRAM, layoutDiagramId: undefined })).toBe(false);
-    expect(layoutDiagramPageRequired({ ...WITH_DIAGRAM, ...bindTemplate([]) })).toBe(false);
+    expect(layoutDiagramPageRequired('lease', WITH_DIAGRAM)).toBe(true);
+    expect(layoutDiagramPageRequired('lease', { ...WITH_DIAGRAM, premisesTerms: { ...PART, scope: 'whole' } })).toBe(false);
+    expect(layoutDiagramPageRequired('lease', { ...WITH_DIAGRAM, premisesTerms: undefined })).toBe(false);
+    expect(layoutDiagramPageRequired('lease', { ...WITH_DIAGRAM, layoutDiagramId: undefined })).toBe(false);
+    expect(layoutDiagramPageRequired('lease', { ...WITH_DIAGRAM, ...bindTemplate([]) })).toBe(false);
+  });
+
+  it('包租 v6、轉租 v5 起印；更早的版本與其他類型就算欄位裡有值也不印（#1317）', () => {
+    for (const [type, since] of [['master_lease', 6], ['sublease', 5]] as const) {
+      expect(layoutDiagramPageRequired(type, { ...WITH_DIAGRAM, templateVersion: since }), type).toBe(true);
+      expect(layoutDiagramPageRequired(type, { ...WITH_DIAGRAM, templateVersion: since - 1 }), type).toBe(false);
+    }
+    expect(layoutDiagramPageRequired('management', WITH_DIAGRAM)).toBe(false);
   });
 });
 

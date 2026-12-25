@@ -105,7 +105,7 @@ describe('PUT /api/contracts/[id] 不收 paymentTerms 的合約類型（#1336）
   });
 });
 
-describe('PUT /api/contracts/[id] 不收租賃標的與當事人聯絡資料的合約類型（#1337）', () => {
+describe('PUT /api/contracts/[id] 不收租賃標的與最上層當事人聯絡資料的合約：包租 v5、轉租 v3（#1337、#1317）', () => {
   const NEW_FIELDS = {
     premisesTerms: { scope: 'part', partFloor: '3', encumbrance: 'yes', encumbranceKind: '抵押權' },
     propertyBuildingNo: '01234-000',

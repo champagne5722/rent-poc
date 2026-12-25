@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { FILLED_OPERATOR_REPAIR_ANNEX, FILLED_SUBLEASE_CONDITION_ANNEX } from '../master-lease-annex/filled.fixture';
 import { FILLED_LEASE_NOTICE_TERMS } from '../lease-notice/fixtures';
 import { FILLED_LEASE_PAYMENT_TERMS } from '../lease-payment-terms/fixtures';
+import { FILLED_SUBLEASE_CONTACTS } from '../lease-party-contact/fixtures';
+import { FILLED_PREMISES_FIELDS } from '../lease-premises/fixtures';
 import { subleaseConditionAnnexOf } from '../master-lease-annex';
 import { defaultStatusAnnex, statusAnnexOf, statusAnnexRequired } from '../status-annex';
 import { currentTemplate } from '../template-registry';
@@ -61,7 +63,9 @@ describe('明確綁 v5 的轉租合約（#1319）', () => {
     ...v4(),
     templateVersion: 5,
     conditionAnnex: FILLED_SUBLEASE_CONDITION_ANNEX,
-    // 租金支付、費用負擔與雙方約定事項都選好（#1316），這裡只看附件
+    // 當事人與管理人員資料、租賃標的、租金支付、費用負擔與雙方約定事項都填好（#1316、#1317），這裡只看附件
+    ...FILLED_PREMISES_FIELDS,
+    terms: FILLED_SUBLEASE_CONTACTS,
     paymentTerms: FILLED_LEASE_PAYMENT_TERMS,
     leaseTerms: FILLED_LEASE_NOTICE_TERMS,
     ...over,

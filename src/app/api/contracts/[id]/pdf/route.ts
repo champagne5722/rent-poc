@@ -15,7 +15,6 @@ import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { getAssignments } from '@/lib/practitioner-assignment/repository';
 import { loadPrintedPractitioners } from '@/lib/practitioner-assignment/service';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
-import type { LeaseContractFields } from '@/lib/types';
 
 // 以目前欄位值即時產出合約 PDF（預覽與簽署區域編輯器共用）
 export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
@@ -32,7 +31,7 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
     return {
       contract,
       // 位置格局示意圖（#1337）：出租一部分而且有圖時，列印的 PDF 最後一頁要印這張圖，所以交易內只查資料列，檔案在交易外讀
-      diagram: contract.contract_type === 'lease' ? await layoutDiagramToPrint(tx, contract.fields as LeaseContractFields) : undefined,
+      diagram: await layoutDiagramToPrint(tx, contract.contract_type, contract.fields),
       routing: await loadContractRoutingFacts(tx, id),
       assignments: await getAssignments(tx, id),
       mandateItems: await getMandateItems(tx, id),

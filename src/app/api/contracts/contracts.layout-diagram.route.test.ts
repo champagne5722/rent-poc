@@ -301,9 +301,10 @@ describe('權限與狀態', () => {
     expect(diagramKeys()).toHaveLength(1);
   });
 
-  it.each(['master_lease', 'sublease'])('%s（包租與轉租等 #1317 才打開）：回 400 layout_diagram_unsupported，不留檔', async (type) => {
+  // 包租 v6、轉租 v5 起收（contracts.lease-family-premises.route.test.ts）
+  it.each([['master_lease', 5], ['sublease', 4]] as const)('%s v%i：回 400 layout_diagram_unsupported，不留檔', async (type, version) => {
     const id = await partDraft();
-    await sql(kit.orgA, 'UPDATE org.contracts SET contract_type = $2 WHERE id = $1', [id, type]);
+    await sql(kit.orgA, `UPDATE org.contracts SET contract_type = $2, fields = fields || jsonb_build_object('templateVersion', $3::int) WHERE id = $1`, [id, type, version]);
     const res = await upload(id);
     expect([res.status, (await json(res)).code]).toEqual([400, 'layout_diagram_unsupported']);
     expect((await deleteDiagram(req('DELETE'), ctx(id))).status).toBe(400);

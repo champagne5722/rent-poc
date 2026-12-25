@@ -1,29 +1,42 @@
 // 當事人的地址與電話（公告第二十三點）：租賃類契約共用的標籤、送簽前的缺漏與存草稿的形狀檢查（#1337）。
 //
-// 住宅租賃契約 v7 先用。包租與轉租（#1317）之後用同一份：哪些合約類型收，由 partyContactProfileOf 決定。
-// 資料是 `LeasePartyContact`：租賃合約的出租人在 `fields.partyA`、承租人在 `fields.partyB`（最上層）；包租與轉租放在 `fields.terms.partyA`、`fields.terms.partyB`，
-// #1317 把存取位置接上來，不另做一套規則。
+// 住宅租賃契約、包租契約書 v6 與轉租契約書 v5（#1317）用同一份：哪些合約收、資料放哪裡，由 partyContactProfileOf 依合約類型與範本版本決定。
+// 資料是 `LeasePartyContact`：租賃合約的出租人在 `fields.partyA`、承租人在 `fields.partyB`（最上層）；包租與轉租放在 `fields.terms.partyA`、`fields.terms.partyB`。
+// 包租與轉租的契約另外要寫包租業的營業地址與電話、管理人員的通訊地址、電話與電子郵件信箱（`fields.terms.manager`），規則在 lease-family.ts。
 // 公告每一方五項：姓名（名稱）、統一編號（身分證明文件編號）、戶籍地址（營業登記地址）、通訊地址、聯絡電話。
 // 統一編號平台不蒐集：線上簽署不印這一格，紙本留空給當事人自己填（deviations.ts 登記）。姓名在 `landlordName`、`tenantName`，由既有的檢查管。
 // 「個人或公司」只換標籤，不是契約的約定。通訊地址「同戶籍地址」是畫面的輔助：後端只存實際地址，兩格都要有值。
 // 只有純函式與常數，client 端也能引用。
 
 import { partyLabels, type ContractType } from '../labels';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
 import { ADDRESS_MAX, PHONE_PATTERN } from '../mandator-contact-rules';
-import type { ContractPartyRole, LeasePartyContact } from '../types';
+import type { ContractPartyRole, LeasePartyContact, TemplateBinding } from '../types';
 
 /** 一份公告的哪一點用到這一組欄位。條文的文字各照各的公告寫，不放這裡。 */
 export interface PartyContactProfile {
   /** 當事人及其基本資料在公告的點次：租賃第二十三點、轉租第二十四點、包租第二十三點。 */
   point: number;
+  /** 資料放在合約欄位的最上層（`fields`），還是 `fields.terms`。 */
+  at: 'fields' | 'terms';
 }
 
 /** 住宅租賃公告第二十三點。 */
-export const LEASE_PARTY_CONTACT_PROFILE: PartyContactProfile = { point: 23 };
+export const LEASE_PARTY_CONTACT_PROFILE: PartyContactProfile = { point: 23, at: 'fields' };
+/** 住宅包租公告第二十三點（#1317）。 */
+export const MASTER_LEASE_PARTY_CONTACT_PROFILE: PartyContactProfile = { point: 23, at: 'terms' };
+/** 住宅轉租公告第二十四點（#1317）。 */
+export const SUBLEASE_PARTY_CONTACT_PROFILE: PartyContactProfile = { point: 24, at: 'terms' };
 
-/** 這種合約有沒有當事人地址與電話的欄位。#1317 在這裡加上包租與轉租。 */
-export function partyContactProfileOf(type: ContractType): PartyContactProfile | null {
-  return type === 'lease' ? LEASE_PARTY_CONTACT_PROFILE : null;
+/**
+ * 這份合約的當事人地址與電話照不照這裡的規則。住宅租賃契約的每個版本都照；包租從 v6 起、轉租從 v5 起才照（#1317）。
+ * 包租 v5 以下與轉租 v4 以下的 `terms` 照舊存，不檢查形狀，也不列缺漏。
+ */
+export function partyContactProfileOf(type: ContractType, binding: TemplateBinding): PartyContactProfile | null {
+  if (type === 'lease') return LEASE_PARTY_CONTACT_PROFILE;
+  if (!usesAgreedTerms(type, binding)) return null;
+  if (type === 'master_lease') return MASTER_LEASE_PARTY_CONTACT_PROFILE;
+  return type === 'sublease' ? SUBLEASE_PARTY_CONTACT_PROFILE : null;
 }
 
 export const PARTY_KIND_OPTIONS = [
@@ -32,18 +45,20 @@ export const PARTY_KIND_OPTIONS = [
 ] as const;
 
 const TITLES = partyLabels('lease');
-const labelsOf = (title: string) => ({
+/** 一方當事人三項的名稱。包租與轉租用自己的稱謂（lease-family.ts）。 */
+export const partyContactLabelsOf = (title: string) => ({
   registeredAddress: { person: `${title}戶籍地址`, company: `${title}營業登記地址` },
   mailingAddress: `${title}通訊地址`,
   phone: `${title}聯絡電話`,
 });
 
-/** 缺漏的名稱，也是 `field` 值。稱謂用住宅租賃的出租人與承租人；包租與轉租接上時（#1317）依合約類型換稱謂。 */
-export const PARTY_CONTACT_LABELS = { lessor: labelsOf(TITLES.partyA), lessee: labelsOf(TITLES.partyB) } as const;
+/** 缺漏的名稱，也是 `field` 值。這裡是住宅租賃的出租人與承租人；包租與轉租的在 lease-family.ts 的 LEASE_FAMILY_CONTACT_LABELS。 */
+export const PARTY_CONTACT_LABELS = { lessor: partyContactLabelsOf(TITLES.partyA), lessee: partyContactLabelsOf(TITLES.partyB) } as const;
 
 const filled = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
 
-function issuesOf(contact: LeasePartyContact | undefined, labels: ReturnType<typeof labelsOf>): string[] {
+/** 一方當事人還沒填的項目。 */
+export function onePartyContactIssues(contact: LeasePartyContact | undefined, labels: ReturnType<typeof partyContactLabelsOf>): string[] {
   const missing: string[] = [];
   if (!filled(contact?.registeredAddress)) missing.push(labels.registeredAddress[contact?.kind === 'company' ? 'company' : 'person']);
   if (!filled(contact?.mailingAddress)) missing.push(labels.mailingAddress);
@@ -53,7 +68,7 @@ function issuesOf(contact: LeasePartyContact | undefined, labels: ReturnType<typ
 
 /** 送簽前的缺漏：承租人在前、出租人在後（公告第二十三點（一）承租人、（二）出租人）。公司也要通訊地址。 */
 export function partyContactIssues(input: { partyA?: LeasePartyContact; partyB?: LeasePartyContact }): string[] {
-  return [...issuesOf(input.partyB, PARTY_CONTACT_LABELS.lessee), ...issuesOf(input.partyA, PARTY_CONTACT_LABELS.lessor)];
+  return [...onePartyContactIssues(input.partyB, PARTY_CONTACT_LABELS.lessee), ...onePartyContactIssues(input.partyA, PARTY_CONTACT_LABELS.lessor)];
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -62,10 +77,11 @@ const KEYS = ['kind', 'registeredAddress', 'mailingAddress', 'phone'] as const;
 /**
  * 存草稿時一方的聯絡資料的形狀檢查：不認得的欄位、不認得的選項、過長的地址與格式不對的電話都回說明。
  * 只看形狀，填沒填完由送簽前的檢查擋。null 與空字串是清除。回 null 是沒問題。
+ * `titles` 是這份契約的稱謂，沒帶時是住宅租賃的出租人與承租人。
  */
-export function partyContactInputError(value: unknown, role: ContractPartyRole): string | null {
+export function partyContactInputError(value: unknown, role: ContractPartyRole, titles: { partyA: string; partyB: string } = TITLES): string | null {
   if (value === undefined || value === null) return null;
-  const title = role === 'party_a' ? TITLES.partyA : TITLES.partyB;
+  const title = role === 'party_a' ? titles.partyA : titles.partyB;
   if (!isRecord(value)) return `${title}的聯絡資料格式有誤`;
   const company = value.kind === 'company';
   for (const [key, v] of Object.entries(value)) {

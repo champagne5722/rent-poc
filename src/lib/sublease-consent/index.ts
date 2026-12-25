@@ -9,6 +9,7 @@ import { printedPartyName } from '../contract-types/signatory';
 import { items } from '../lease-family-clauses';
 import { resolveLeaseFamilyTerms } from '../lease-family-terms';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { leaseScopeOf } from '../lease-premises/scope';
 import { LESSOR_TERMINATION_REASONS, OPERATOR_TERMINATION_REASONS } from '../master-lease-clauses';
 import { ELECTRONIC_CONTRACT_DAY, contractDayText, confirmationLetterSigningDateLine, requiresContractDate, usesContractDateRule, type ContractDatePrint } from '../master-lease-annex/contract-date';
 import { box, fill, rocDate, type OfficialDeviation } from '../official-forms';
@@ -99,7 +100,9 @@ export function subleaseConsentFromMasterLease(
 
 /** 由包租契約帶入的內容，不含範本與日期。 */
 function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'lessorName' | 'operatorName' | 'units' | 'terminationReasons'> {
-  const terms = resolveLeaseFamilyTerms(fields.terms);
+  // 同意轉租的範圍等於包租契約的租賃範圍。包租契約書 v6 起讀租賃標的（#1317），沒選時是 null，由檢查擋下；v5 以下沒填時照舊是全部
+  const { scope, note } = leaseScopeOf('master_lease', fields);
+  const resolved = scope ?? (usesAgreedTerms('master_lease', fields) ? null : resolveLeaseFamilyTerms(fields.terms).scope);
   return {
     lessorName: fields.landlordName,
     // 業者的名稱與契約本文、簽署欄相同（#1287）。舊資料印原本的欄位值，已送簽的契約不變（ADR-0006）
@@ -107,8 +110,8 @@ function contentOf(fields: MasterLeaseContractFields): Pick<SubleaseConsent, 'le
     units: [
       {
         address: fields.propertyAddress,
-        scope: terms.scope,
-        partLocation: terms.scope === 'part' ? terms.scopeNote : '',
+        scope: resolved,
+        partLocation: resolved === 'part' ? (note ?? '') : '',
         startDate: fields.startDate,
         endDate: fields.endDate,
         // 包租契約第十六條、第十七條一律有提前終止的約定

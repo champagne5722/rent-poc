@@ -1,4 +1,4 @@
-// 包租契約書 v6 與轉租契約書 v5 由雙方選的條文（#1316）：租金支付、費用負擔、公證費用與雙方約定事項。
+// 包租契約書 v6 與轉租契約書 v5 由雙方選的條文（#1316）：租金支付、費用負擔、公證費用與雙方約定事項；以及當事人與管理人員的基本資料（#1317）。
 //
 // 文字照各自的公告，勾選框照公告印：選了的印實心方塊，沒選的印空白方塊，不印成雙方已經約定。
 // 選項、缺漏與存檔檢查在 lease-payment-terms/ 與 lease-notice/terms.ts，這裡只有公告的文字。
@@ -11,7 +11,7 @@ import { enforcementItems, type NoticeTitles } from './lease-notice/shared';
 import { paymentTermsWithAnnexFees } from './lease-payment-terms/annex-fees';
 import { isValidPayDay, RENT_MONTHS_PER_PERIOD } from './lease-payment-terms/terms';
 import { BLANK, box, fill, fillAmount } from './official-forms';
-import type { LeaseNoticeTerms, LeasePaymentTerms, MasterLeaseContractFields, NotarizationFeePayer, SubleaseContractFields } from './types';
+import type { LeaseNoticeTerms, LeasePartyContact, LeasePaymentTerms, MasterLeaseContractFields, NotarizationFeePayer, SubleaseContractFields } from './types';
 
 type AgreedFields = MasterLeaseContractFields | SubleaseContractFields;
 
@@ -39,8 +39,8 @@ interface FeeWording {
 }
 
 function feeParagraphs(f: AgreedFields, titles: NoticeTitles, wording: FeeWording): string {
-  // 管理費金額沒在這裡填時，用附件一第 11 項的月繳金額（annex-fees.ts）
-  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex) ?? {};
+  // 管理費金額沒在這裡填時，用附件一第 11 項的月繳金額（annex-fees.ts）。租賃標的沒有車位時不印停車位金額（#1317）
+  const t = paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex, f.premises ?? {}) ?? {};
   // 金額排在「由承租的一方負擔」之下，由出租的一方負擔時不印金額（和住宅租賃契約書相同）
   const lesseePays = t.managementFee === 'party_b';
   const [lessorLine, lesseeLine, otherLine] = payerLines(t.managementFee, t.managementFeeOtherNote, titles);
@@ -140,7 +140,32 @@ export function electronicNoticeParagraph(f: AgreedFields, { lessor, lessee }: N
   const t = f.leaseTerms ?? {};
   const ways = t.electronicNotice === 'agreed' ? (t.electronicNoticeWays ?? []) : [];
   const emails = ways.includes('email') ? `${lessor} ${fill(f.landlordEmail)}、${lessee} ${fill(f.tenantEmail)}` : BLANK;
-  return `前項之通知得經租賃雙方約定以${box(ways.includes('email'))}電子郵件信箱：${emails}${box(ways.includes('sms'))}手機簡訊${box(ways.includes('messaging'))}即時通訊軟體以文字顯示方式為之。`;
+  // 選手機簡訊或即時通訊軟體時印雙方的聯絡電話，看得出送到哪裡（#1317）。公告沒有留格，即時通訊軟體不另開帳號的欄位
+  const phones = (way: 'sms' | 'messaging'): string => (ways.includes(way) ? `：${lessor} ${fill(f.terms?.partyA?.phone)}、${lessee} ${fill(f.terms?.partyB?.phone)}` : '');
+  return `前項之通知得經租賃雙方約定以${box(ways.includes('email'))}電子郵件信箱：${emails}${box(ways.includes('sms'))}手機簡訊${phones('sms')}${box(ways.includes('messaging'))}即時通訊軟體${phones('messaging')}以文字顯示方式為之。`;
+}
+
+/** 個人那一方的一行。公告沒有列統一編號（身分證明文件編號），不印。公司只換兩個名稱。 */
+function personLine(title: string, name: string, contact: LeasePartyContact | undefined): string {
+  const company = contact?.kind === 'company';
+  return `${title}之${company ? '名稱' : '姓名'}：${fill(name)}、${company ? '營業登記地址' : '戶籍地址'}：${fill(contact?.registeredAddress)}、通訊地址：${fill(contact?.mailingAddress)}、聯絡電話：${fill(contact?.phone)}。`;
+}
+
+/** 當事人及相關人員基本資料（包租第二十三點、轉租第二十四點，#1317）。個人那一方在前，次序與項目照公告。 */
+export function partiesParagraphs(type: 'master_lease' | 'sublease', f: AgreedFields, { lessor, lessee }: NoticeTitles): string {
+  const lessorSide = { title: lessor, name: f.landlordName, email: f.landlordEmail, contact: f.terms?.partyA };
+  const lesseeSide = { title: lessee, name: f.tenantName, email: f.tenantEmail, contact: f.terms?.partyB };
+  const [person, operator] = type === 'master_lease' ? [lessorSide, lesseeSide] : [lesseeSide, lessorSide];
+  const company = operator.contact;
+  const manager = f.terms?.manager;
+  return paragraphs(
+    '本契約應記載當事人、租賃住宅管理人員及其基本資料如下：',
+    items([
+      personLine(person.title, person.name, person.contact),
+      `${operator.title}之公司名稱：${fill(company?.entityName ?? operator.name)}、代表人姓名：${fill(company?.representative)}、統一編號：${fill(company?.taxId)}、登記證字號：${fill(company?.licenseNo)}、營業地址：${fill(company?.registeredAddress)}、聯絡電話：${fill(company?.phone)}、電子郵件信箱：${fill(operator.email)}。`,
+      `租賃住宅管理人員之姓名：${fill(manager?.name)}、證書字號：${fill(manager?.certificateNo)}、通訊地址：${fill(manager?.mailingAddress)}、聯絡電話：${fill(manager?.phone)}、電子郵件信箱：${fill(manager?.email)}。`,
+    ]),
+  );
 }
 
 /** 公證與逕受強制執行（包租第二十一點、轉租第二十二點）。`guarantorLead` 是保證人那一句的開頭，兩份公告不同。 */
