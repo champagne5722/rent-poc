@@ -94,6 +94,7 @@ export const OTHER_FS_MODULES = [
   'src/lib/audit/anchor/fake-tsa-test-kit.ts', 'src/lib/file-store/local-file-store.ts', 'src/lib/pdf.ts', 'src/lib/pg/migrate.ts',
   'src/lib/pg/demo-backfill-gate-kit.ts', 'src/lib/pg/test-harness.ts', 'src/lib/practice-entities/test-kit.ts', 'src/lib/signing-module/mock-adapter.ts',
   'src/lib/demo-seed/mock-data/seed/listing-photos.ts', 'src/lib/pg/leasing-authorities-suite.ts',
+  'src/lib/contracts/overlapping-send-suite.ts', 'src/lib/contracts/seat-lock-suite.ts',
 ];
 export const USES_FS = /from\s+['"](node:)?(fs|fs\/promises|child_process)['"]/;
 const READS = /\b(readFile|readFileSync|readdir|readdirSync|createReadStream|execFile|execFileSync|spawn|spawnSync|globSync)\b/;
