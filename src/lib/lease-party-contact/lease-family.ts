@@ -13,7 +13,7 @@ import { MANAGER_TITLE } from '../labels/management-wizard-labels';
 import { SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
 import { ADDRESS_MAX, PHONE_PATTERN } from '../mandator-contact-rules';
 import { normalizePartyEmail } from '../party-email';
-import type { LeaseFamilyTerms, LeaseManagerContact, LeasePartyContact, SubleaseContractFields } from '../types';
+import type { LeaseFamilyTerms, LeaseManagerContact, SubleaseContractFields } from '../types';
 import { normalizePartyContact, onePartyContactIssues, partyContactInputError, partyContactLabelsOf, settleLesseeContact, withoutLesseeBlankRecord, type LesseeContactFields } from './terms';
 
 /** 個人那一方與包租業各在 `terms` 的哪一個鍵。 */

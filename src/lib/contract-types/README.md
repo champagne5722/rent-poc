@@ -45,6 +45,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | 位置 | 內容 |
 |---|---|
 | `src/lib/template-registry.ts` | 範本登錄。`templatesFor`、`currentTemplate`、`boundTemplateOf`、`isLegalReviewed`。法務審閱旗標是 `ContractTemplate.legalReviewed` |
+| `src/app/api/contracts/[id]/template-upgrade/route.ts` | `POST`。住宅租賃契約的草稿升到新草稿現在會綁的範本版本，回應與操作紀錄列出拿掉的選用條款；其他合約類型回 409 並寫明不提供（#1492） |
 | `src/lib/contracts/template-lock.ts` | `keepBoundTemplate`。存草稿不採用請求帶的範本代號與版本，所有合約類型都適用；和現在綁的不同時，回應的 `data.template_binding_ignored` 寫明原因（#1492） |
 | `src/lib/contracts/unopened-template.ts` | `unopenedTemplateFor`。開發與測試環境用環境變數 `NEW_DRAFT_TEMPLATE_VERSIONS`（例如 `lease:7`）指定還沒開放給新草稿的版本；沒有設定、示範站與正式環境都無效（#1492） |
 | `src/lib/template-review.ts` | `templateReviewBlock`。正式金鑰（`DOTTEDSIGN_VERIFY_SIGNERS=1`）下，未審閱範本的送簽被擋下 |

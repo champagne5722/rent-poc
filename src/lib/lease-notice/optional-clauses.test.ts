@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEASE_TEMPLATE_V7, DEFAULT_TEMPLATE, OPTIONAL_CLAUSES, bindTemplate, defaultLibraryOf, findClause, upgradedTemplateBinding } from '../clause-library';
 import { canonical } from '../official-forms/verbatim-kit';
+import { LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS } from './deviations';
 import { OFFICIAL_PROHIBITED_POINTS, OFFICIAL_RECORDED_POINTS } from './official.fixture';
 
 // 選用條款「提前解約違約金」與「禁止轉租」逐字對照公告第八、十四、十七、十八點與不得記載事項（#1335）。
@@ -60,5 +61,32 @@ describe('v7 的選用條款庫', () => {
     const upgraded = upgradedTemplateBinding(v6, { template: LEASE_TEMPLATE_V7 });
     expect(upgraded.templateVersion).toBe(7);
     expect(upgraded.clauses.map((c) => c.id)).toEqual(['pet']);
+  });
+});
+
+describe('寵物飼養（條款版本 3，#1492）', () => {
+  const pet = findClause('pet')!;
+  const body = canonical(pet.body);
+
+  it('責任照公告第十二點第二、三項：善良管理人的注意、違反而毀損滅失才賠償、依約定或性質使用的變更毀損除外', () => {
+    expect(pet.version).toBe(3);
+    for (const text of ['應以善良管理人之注意，保管、使用租賃住宅', '應負損害賠償責任。但依約定之方法或依租賃住宅之性質使用、收益，致有變更或毀損者，不在此限。']) {
+      expect(official(12)).toContain(canonical(text));
+      expect(body).toContain(canonical(text));
+    }
+    expect(body).toContain(canonical('違反此項義務，致租賃住宅毀損或滅失者'));
+  });
+
+  it('沒有公告以外的責任，也不用「本房屋」', () => {
+    expect(pet.body).not.toMatch(/鄰居|異味|回復原狀|本房屋/);
+  });
+
+  it('保留的選用條款和公告不同的地方都登記在差異清單', () => {
+    expect(LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS.map((d) => d.clauseId)).toEqual(defaultLibraryOf(LEASE_TEMPLATE_V7).map((c) => c.id));
+    for (const d of LEASE_NOTICE_OPTIONAL_CLAUSE_DEVIATIONS) {
+      expect(official(12)).toContain(canonical(d.official));
+      expect(canonical(findClause(d.clauseId)!.body)).toBe(canonical(d.ours));
+      expect(d.reason.length).toBeGreaterThan(10);
+    }
   });
 });

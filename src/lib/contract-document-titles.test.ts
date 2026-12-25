@@ -217,7 +217,7 @@ describe('新版範本的 PDF：標題與稱謂是法定名稱，不印甲方、
     const fields = fieldsOf('lease') as LeaseContractFields;
     const pages = await pdfPages('lease', fields);
     expect(pages.join('\n')).toContain('所列設備由出租人於交屋時點交予承租人使用');
-    expect(fields.clauses?.map((c) => c.version)).toEqual([2, 2, 2]);
+    expect(fields.clauses?.map((c) => c.version)).toEqual([3, 2, 2]);
     for (const clause of buildContractClauses(fields)) {
       expect(`${clause.title}${clause.body}`).not.toMatch(/甲方|乙方/);
     }

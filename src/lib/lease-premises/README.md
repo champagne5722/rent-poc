@@ -106,3 +106,4 @@
 - 送簽前檢查的 `notices` 要顯示：`rights_scope_empty` 顯示 `message`；`extra_terms_prohibited_points` 顯示 `message`，並逐項列出 `items`。目前草稿頁與文件頁都沒有顯示 `notices`。
 - `signature_page_field_missing` 已經列在「送簽前還差」，連結帶到簽署區域編輯器。編輯器要讓使用者看得出哪一頁是簽署頁。
 - 存檔回 400 的面積、月租金與押金，畫面要把說明顯示在那一格旁邊。
+- 範本升版 `POST /api/contracts/{id}/template-upgrade`（只有住宅租賃契約的草稿）：畫面要放按鈕，按之前寫明兩件事：草稿上改過的登記標示會換成物件現在的那一份，內容改動後要重新交付契約全文。成功後逐條顯示 `removed_clauses` 的標題，再重讀草稿。回 409 時顯示 `error`。
