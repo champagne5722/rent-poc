@@ -1,6 +1,7 @@
 import type { CaseEvent, CaseMemberRelation, CaseState, MandateCaseFacts, MasterLeaseCaseFacts, NewCase, NewCaseMember } from '../cases';
 import { taiwanDate } from '../cases';
 import type { CaseEndSource } from '../case-end-source';
+import type { CaseTermOverlap } from '../case-term-overlap';
 import { newUlid } from '../pg/ulid';
 import { normalizePartyEmail } from '../party-email';
 import type { OrgTx } from '../pg/with-tx';
@@ -159,17 +160,12 @@ export async function caseTermAvailable(tx: OrgTx, caseId: string, term: { start
 }
 
 /**
- * 期間和哪一種案件衝突（`registry.case_term_conflict`，#1260）。沒有衝突回 null。不說是哪一家或哪一件案件。
- * - same_kind：同一個單位上同一種委託管理、包租或委託租賃。
- * - lease_master：同一個單位上租約與包租並存。
- * - whole_unit_sublet：這件是分租單位的轉租，同一個物件的整戶在這段期間已經有轉租。
- * - sublet_unit_sublet：這件是整戶的轉租，同一個物件的分租單位在這段期間已經有轉租。
+ * 這件案件用這段期間送簽，和已經佔著期間的案件重疊在哪一段（`registry.case_term_overlap`，#1605）。沒有重疊回 null，有多段時回最早的那一段。
+ * 兩份租約或兩份轉租時，內容說重疊的期間、整戶還是哪一個分租單位佔著；其他規則只說種類。都不說是哪一家或哪一件案件。說明由 `termOverlapRefusal`（../case-term-overlap）組。
  */
-export type CaseTermConflict = 'same_kind' | 'lease_master' | 'whole_unit_sublet' | 'sublet_unit_sublet';
-
-export async function caseTermConflict(tx: OrgTx, caseId: string, term: { start: string; end: string }): Promise<CaseTermConflict | null> {
-  const { rows } = await tx.query<{ conflict: CaseTermConflict | null }>('SELECT registry.case_term_conflict($1, $2::date, $3::date) AS conflict', [caseId, term.start, term.end]);
-  return rows[0].conflict;
+export async function caseTermOverlap(tx: OrgTx, caseId: string, term: { start: string; end: string }): Promise<CaseTermOverlap | null> {
+  const { rows } = await tx.query<{ overlap: CaseTermOverlap | null }>('SELECT registry.case_term_overlap($1, $2::date, $3::date) AS overlap', [caseId, term.start, term.end]);
+  return rows[0].overlap;
 }
 
 /**

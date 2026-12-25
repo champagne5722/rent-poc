@@ -429,9 +429,9 @@ describe('整戶與分租單位的轉租期間不得重疊（兩個方向）', (
     const s = await twoSides();
     await signSublease(s.roomCase, '2027-01-01', '2027-12-31');
     // 舊資料：整戶也佔著重疊的期間（規則上線前送簽的）。之後只改狀態不得被擋下
-    await kit.asOwner((db) => db.query(`ALTER TABLE registry.case_terms DISABLE TRIGGER case_terms_sublease_whole_sublet_overlap`));
+    await kit.asOwner((db) => db.query(`ALTER TABLE registry.case_terms DISABLE TRIGGER case_terms_no_overlap`));
     await signSublease(s.whole, '2027-06-01', '2028-05-31');
-    await kit.asOwner((db) => db.query(`ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_sublease_whole_sublet_overlap`));
+    await kit.asOwner((db) => db.query(`ALTER TABLE registry.case_terms ENABLE TRIGGER case_terms_no_overlap`));
     await expect(asOrg(kit.orgA, (db) => db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [s.whole]))).resolves.toBeDefined();
     const states = await kit.asOwner(
       async (db) => (await db.query<{ case_id: string; state: string }>('SELECT case_id, state FROM registry.case_terms WHERE case_id = ANY($1::text[]) ORDER BY case_id', [[s.whole, s.roomCase]])).rows,

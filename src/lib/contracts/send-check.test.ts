@@ -11,7 +11,7 @@ import { getProperty } from '../properties';
 import { routingFactsOf } from '../signature-routing';
 import type { Contract, ContractFields, SignatureField } from '../types';
 import { defaultStatusAnnex } from '../status-annex';
-import { checkContractSend, evaluateContractSend, loadSendFacts, sendCheckReasons, SUBLEASE_TERM_OVERLAP_MESSAGE, type SendCheckReason, type SendEvaluation, type SendFacts } from './send-check';
+import { checkContractSend, evaluateContractSend, loadSendFacts, sendCheckReasons, type SendCheckReason, type SendEvaluation, type SendFacts } from './send-check';
 
 // 數產了幾份合約 PDF（#1536）：照常產出，只記下次數與印的欄位
 const rendered = vi.hoisted(() => ({ count: 0, fields: [] as unknown[] }));
@@ -50,6 +50,8 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 beforeEach(() => kit.reset());
 afterEach(() => vi.unstubAllEnvs());
+
+const OVERLAP = { case_kind: 'lease', rule: 'same_unit', occupied_by: 'whole_unit', unit_label: null, start: '2026-12-01', end: '2027-03-31' } as const;
 
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 
@@ -100,25 +102,22 @@ describe('evaluateContractSend', () => {
     expect((firstResponse(e) as { message: string }).message).toMatch(/^請先完成欄位：/);
   });
 
-  it('期間重疊：term_overlap，租約的說明寫包租並存，409', async () => {
+  it('期間重疊：term_overlap，409。租約與包租並存的說明不變，不帶 blocked_by', async () => {
     const facts = await factsOf();
-    const e = await evaluateContractSend({ ...facts, termAvailable: false }, 'online', NOW);
+    const e = await evaluateContractSend({ ...facts, termOverlap: { case_kind: 'lease', rule: 'lease_master' } }, 'online', NOW);
     expect(codes(e)).toEqual(['term_overlap']);
-    expect(sendCheckReasons(e)[0].message).toContain('包租');
-    expect(firstResponse(e)).toMatchObject({ status: 409, extra: { code: 'term_overlap' } });
+    expect(firstResponse(e)).toEqual({ kind: 'refused', status: 409, message: '這個租賃單位在這段期間已經有包租，租約與包租的期間不得並存，請調整期間', extra: { code: 'term_overlap' } });
   });
 
-  it('整戶與分租單位的轉租期間重疊：代碼與訊息不變，extra 的 blocked_by 說是哪一邊佔著期間（#1260）', async () => {
+  it('兩份租約或兩份轉租重疊：說明寫期間與佔著的單位，extra 的 blocked_by 說是哪一邊（#1260、#1605）', async () => {
     const facts = await factsOf();
-    const whole = await evaluateContractSend({ ...facts, termAvailable: false, termConflict: 'whole_unit_sublet' }, 'online', NOW);
+    const whole = await evaluateContractSend({ ...facts, termOverlap: { ...OVERLAP, case_kind: 'sublease', rule: 'whole_sublet' } }, 'online', NOW);
     expect(codes(whole)).toEqual(['term_overlap']);
-    expect(firstResponse(whole)).toEqual({ kind: 'refused', status: 409, message: SUBLEASE_TERM_OVERLAP_MESSAGE.whole_unit_sublet, extra: { code: 'term_overlap', blocked_by: 'whole_unit' } });
-    const sublet = await evaluateContractSend({ ...facts, termAvailable: false, termConflict: 'sublet_unit_sublet' }, 'online', NOW);
-    expect(firstResponse(sublet)).toEqual({ kind: 'refused', status: 409, message: SUBLEASE_TERM_OVERLAP_MESSAGE.sublet_unit_sublet, extra: { code: 'term_overlap', blocked_by: 'sublet_unit' } });
-    // 其他種類的重疊不帶 blocked_by
-    const sameKind = await evaluateContractSend({ ...facts, termAvailable: false, termConflict: 'same_kind' }, 'online', NOW);
-    expect(firstResponse(sameKind)).toMatchObject({ extra: { code: 'term_overlap' } });
-    expect((firstResponse(sameKind) as { extra: object }).extra).not.toHaveProperty('blocked_by');
+    const wholeMessage = '這個物件的整戶在 2026-12-01 到 2027-03-31 已經有轉租，期間不得重疊';
+    expect(firstResponse(whole)).toEqual({ kind: 'refused', status: 409, message: wholeMessage, extra: { code: 'term_overlap', blocked_by: 'whole_unit' } });
+    expect(sendCheckReasons(whole)).toEqual([{ code: 'term_overlap', message: wholeMessage }]);
+    const sublet = await evaluateContractSend({ ...facts, termOverlap: { ...OVERLAP, occupied_by: 'sublet_unit', unit_label: '301', end: null } }, 'online', NOW);
+    expect(firstResponse(sublet)).toEqual({ kind: 'refused', status: 409, message: '這個物件的分租單位「301」在 2026-12-01 起已經有租約，期間不得重疊', extra: { code: 'term_overlap', blocked_by: 'sublet_unit' } });
   });
 
   it('審閱期沒交付：review_not_delivered；紙本不擋', async () => {
@@ -156,7 +155,7 @@ describe('evaluateContractSend', () => {
 
   it('全部列出，不在第一項就停：說明書、欄位、期間、審閱期一起列，順序就是送簽回應的優先順序', async () => {
     const facts = await factsOf({ ...READY, rent: null }, { deliver: false });
-    const e = await evaluateContractSend({ ...facts, disclosurePending: true, termAvailable: false }, 'online', NOW);
+    const e = await evaluateContractSend({ ...facts, disclosurePending: true, termOverlap: OVERLAP }, 'online', NOW);
     expect(codes(e)).toEqual(['disclosure_required', 'fields_missing', 'term_overlap', 'review_not_delivered']);
     expect(firstResponse(e)).toMatchObject({ extra: { code: 'disclosure_required' } });
   });
@@ -175,7 +174,7 @@ describe('還沒選簽署方式', () => {
     const contract = { ...base.contract, contract_type: type, fields } as Contract;
     const routing = routingFactsOf(type, (fields as { routing?: unknown }).routing);
     if (!routing.ok) throw new Error(routing.reason);
-    return { ...base, contract, termAvailable: false, mandateItems: type === 'management' ? [] : undefined, inputs: { routing: { ok: true, contractType: type, facts: routing.facts }, assignments: [] } };
+    return { ...base, contract, termOverlap: OVERLAP, mandateItems: type === 'management' ? [] : undefined, inputs: { routing: { ok: true, contractType: type, facts: routing.facts }, assignments: [] } };
   }
 
   it.each(CONTRACT_TYPES)('%s：第一項是選簽署方式，其他項目正好是線上與紙本都有的那些', async (type) => {
