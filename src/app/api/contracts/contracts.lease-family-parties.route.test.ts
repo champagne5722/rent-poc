@@ -212,7 +212,8 @@ describe.each(['master_lease', 'sublease'] as const)('%s：管理人員的聯絡
     const { certificateNo, name } = (await stored(id)).terms.manager;
     await save(id, { terms: { manager: MINE } });
     expect((await stored(id)).terms.manager).toEqual({ name, certificateNo, ...MINE });
-    await save(id, { terms: { manager: { ...MINE, name: '偽造的人', certificateNo: '偽造證號' } } });
+    // 帶的地址、電話、信箱和存著的相同：沒有東西沒採用，不帶標記
+    expect(await save(id, { terms: { manager: { ...MINE, name: '偽造的人', certificateNo: '偽造證號' } } })).not.toHaveProperty('manager_contact_ignored');
     expect((await stored(id)).terms.manager).toEqual({ name, certificateNo, ...MINE });
     await save(id, { terms: { manager: { ...MINE, email: null } } });
     expect((await stored(id)).terms.manager).not.toHaveProperty('email');
@@ -248,12 +249,14 @@ describe.each(['master_lease', 'sublease'] as const)('%s：管理人員的聯絡
     await assign(id, 'second');
     const reassigned = (await stored(id)).terms.manager;
     const personKey = type === 'master_lease' ? 'partyA' : 'partyB';
-    await save(id, { terms: { ...stale, [personKey]: { phone: '0912-000-111' } } });
+    const res = await save(id, { terms: { ...stale, [personKey]: { phone: '0912-000-111' } } });
+    // 回應寫明這一組沒有採用，畫面收到後重讀草稿（#1492）
+    expect(res.manager_contact_ignored).toEqual({ code: 'manager_reassigned', message: '管理人員已經改派，這次帶的管理人員通訊地址、電話與電子郵件信箱沒有採用。其他欄位已儲存' });
     const saved = (await stored(id)).terms;
     expect(saved.manager).toEqual(reassigned);
     expect(saved[personKey]).toEqual({ phone: '0912-000-111' });
     // 重讀之後帶著現在的證書字號，改得動
-    await save(id, { terms: { ...saved, manager: { ...saved.manager, phone: '0977-000-777' } } });
+    expect(await save(id, { terms: { ...saved, manager: { ...saved.manager, phone: '0977-000-777' } } })).not.toHaveProperty('manager_contact_ignored');
     expect((await stored(id)).terms.manager).toEqual({ ...reassigned, phone: '0977-000-777' });
   });
 

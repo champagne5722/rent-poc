@@ -121,6 +121,18 @@ describe('更換轉租的承租人（terms.partyB）', () => {
     expect(back.fields.terms).toEqual(FILLED_SUBLEASE_CONTACTS);
   });
 
+  it('空白期間新填的電話屬於新的人：之後填另一個 Email 時留下，前一位的地址清掉（#1492）', () => {
+    const partyB = { ...FILLED_SUBLEASE_CONTACTS.partyB, phone: '0900111222' };
+    const of = (tenantEmail: string, extra: object = {}) => ({ tenantEmail, terms: { ...FILLED_SUBLEASE_CONTACTS, partyB }, ...extra }) as SubleaseContractFields;
+    const start = { tenantEmail: 'a@example.com', terms: FILLED_SUBLEASE_CONTACTS } as SubleaseContractFields;
+    const blank = settleSublesseeContact(start, of(''));
+    expect(blank.fields).toMatchObject({ partyBEmail: 'a@example.com', partyBNewItems: ['phone'] });
+    const next = settleSublesseeContact(blank.fields, of('c@example.com', { partyBNewItems: ['mailingAddress'] }));
+    expect(next.cleared).toBe(true);
+    expect(next.fields.terms?.partyB).toEqual({ phone: '0900111222' });
+    expect(next.fields).not.toHaveProperty('partyBNewItems');
+  });
+
   it('沒有改承租人時內容完全相同', () => {
     expect(settleSublesseeContact(fields({}), fields({}))).toEqual({ fields: fields({}), cleared: false });
     expect(settleSublesseeContact(fields({ terms: undefined }), fields({ terms: undefined })).fields.terms).toBeUndefined();

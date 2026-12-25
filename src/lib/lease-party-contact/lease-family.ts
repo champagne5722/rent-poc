@@ -14,7 +14,7 @@ import { SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
 import { ADDRESS_MAX, PHONE_PATTERN } from '../mandator-contact-rules';
 import { normalizePartyEmail } from '../party-email';
 import type { LeaseFamilyTerms, LeaseManagerContact, LeasePartyContact, SubleaseContractFields } from '../types';
-import { normalizePartyContact, onePartyContactIssues, partyContactInputError, partyContactLabelsOf, settleLesseeContact } from './terms';
+import { normalizePartyContact, onePartyContactIssues, partyContactInputError, partyContactLabelsOf, settleLesseeContact, withoutLesseeBlankRecord, type LesseeContactFields } from './terms';
 
 /** 個人那一方與包租業各在 `terms` 的哪一個鍵。 */
 export const LEASE_FAMILY_SIDES = {
@@ -97,14 +97,27 @@ export function normalizeLeaseFamilyContacts(terms: LeaseFamilyTerms | null | un
   return next as LeaseFamilyTerms;
 }
 
+const MANAGER_CONTACT_ITEMS = ['mailingAddress', 'phone', 'email'] as const;
+
+/** 存草稿回應的 `manager_contact_ignored`：管理人員已經改派，請求帶的是前一位的聯絡資料，沒有採用（#1492）。 */
+export interface ManagerContactIgnored {
+  code: 'manager_reassigned';
+  message: string;
+}
+export const MANAGER_CONTACT_IGNORED: ManagerContactIgnored = {
+  code: 'manager_reassigned',
+  message: `管理人員已經改派，這次帶的管理人員通訊地址、電話與電子郵件信箱沒有採用。其他欄位已儲存`,
+};
+
 /**
  * 管理人員的姓名與證書字號只由平台依指派寫（practice-platform-fields.ts）：請求帶的值丟掉，保留存著的。
  * 平台拿存著的證書字號判斷有沒有換人，請求改得動的話，亂填一個值就會被當成換人而清掉聯絡資料。
  *
  * 請求帶的證書字號和存著的不同時，請求是改派之前的舊內容（例如另一個分頁）：地址、電話與信箱是前一位的，也丟掉，保留存著的。
  * 請求沒有帶證書字號、或還沒指派（存著的是空的）時，聯絡資料照請求的。
+ * `ignored` 只在請求的地址、電話或信箱因此沒有採用時才有，由存檔的回應帶給前端，前端收到後重讀草稿（#1492）。
  */
-export function keepManagerIdentity(stored: LeaseFamilyTerms | undefined, next: LeaseFamilyTerms | undefined): LeaseFamilyTerms | undefined {
+export function keepManagerIdentity(stored: LeaseFamilyTerms | undefined, next: LeaseFamilyTerms | undefined): { terms: LeaseFamilyTerms | undefined; ignored: ManagerContactIgnored | null } {
   const sent = next?.manager?.certificateNo;
   const stale = filled(sent) && filled(stored?.manager?.certificateNo) && sent !== stored?.manager?.certificateNo;
   const { name: _name, certificateNo: _certificateNo, ...contact } = (stale ? stored : next)?.manager ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
@@ -115,7 +128,9 @@ export function keepManagerIdentity(stored: LeaseFamilyTerms | undefined, next: 
   }
   const { manager: _manager, ...rest } = next ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
   const terms: LeaseFamilyTerms = { ...rest, ...(Object.keys(manager).length > 0 ? { manager } : {}) };
-  return next || Object.keys(terms).length > 0 ? terms : undefined;
+  // 請求帶的和存著的相同時沒有東西沒採用，不回報
+  const ignored = stale && MANAGER_CONTACT_ITEMS.some((key) => (next?.manager?.[key] ?? '') !== (stored?.manager?.[key] ?? ''));
+  return { terms: next || Object.keys(terms).length > 0 ? terms : undefined, ignored: ignored ? MANAGER_CONTACT_IGNORED : null };
 }
 
 /**
@@ -153,14 +168,19 @@ export function assignedManagerContact(stored: LeaseManagerContact | undefined, 
  * 包租契約的出租人由申請決定，不會換，不用這個函式。
  */
 export function settleSublesseeContact(stored: SubleaseContractFields, next: SubleaseContractFields): { fields: SubleaseContractFields; cleared: boolean } {
-  const lifted = (f: SubleaseContractFields) => ({ tenantEmail: f.tenantEmail, ...(f.terms?.partyB ? { partyB: f.terms.partyB } : {}), ...(f.partyBEmail === undefined ? {} : { partyBEmail: f.partyBEmail }) });
-  const settled = settleLesseeContact<{ tenantEmail: string; partyB?: LeasePartyContact; partyBEmail?: string }>(lifted(stored), lifted(next));
-  const { partyBEmail: _email, ...rest } = next; // eslint-disable-line @typescript-eslint/no-unused-vars
-  const { partyB: _contact, ...terms } = next.terms ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
-  const { partyB, partyBEmail } = settled.fields;
-  const merged: LeaseFamilyTerms = { ...terms, ...(partyB ? { partyB } : {}) };
+  const person = LEASE_FAMILY_SIDES.sublease.person;
+  const lifted = ({ tenantEmail, terms, partyBEmail, partyBNewItems }: SubleaseContractFields): LesseeContactFields => ({ tenantEmail, ...(terms?.[person] ? { partyB: terms[person] } : {}), partyBEmail, partyBNewItems });
+  const settled = settleLesseeContact(lifted(stored), lifted(next));
+  const { partyB, partyBEmail, partyBNewItems } = settled.fields;
+  const { [person]: _contact, ...terms } = next.terms ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const merged: LeaseFamilyTerms = { ...terms, ...(partyB ? { [person]: partyB } : {}) };
   return {
-    fields: { ...rest, ...(next.terms || partyB ? { terms: merged } : {}), ...(partyBEmail === undefined ? {} : { partyBEmail }) },
+    fields: {
+      ...withoutLesseeBlankRecord(next),
+      ...(next.terms || partyB ? { terms: merged } : {}),
+      ...(partyBEmail === undefined ? {} : { partyBEmail }),
+      ...(partyBNewItems === undefined ? {} : { partyBNewItems }),
+    },
     cleared: settled.cleared,
   };
 }

@@ -5,7 +5,6 @@ import {
   createCaseFromProperty,
   createEntrustmentCase,
   findActiveMemberIdentity,
-  findCoveringMasterLeaseCase,
   getCase,
   hostRoleOn,
   leaseOutCaseKindOn,
@@ -35,7 +34,7 @@ import { canCreateCase, PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAG
 import { getOwnershipGate } from '../ownership/repository';
 import { requestRightsScopeOf, withRightsScope } from '../ownership/consent-facts';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
-import { carriedContact } from '../lease-party-contact/lease-family';
+import { carriedContact, LEASE_FAMILY_SIDES } from '../lease-party-contact/lease-family';
 import { premisesProfileOf } from '../lease-premises/terms';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -43,7 +42,7 @@ import { getProperty } from '../properties';
 import { withPremisesMark } from '../premises-mark/contract-draft';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, MasterLeaseContractFields, SubleaseContractFields } from '../types';
 import { assertClock, dbNow } from '../pg/clock';
-import { coveringMasterLeaseOf } from './covering-master-lease';
+import { coveringMasterLeaseCaseOf } from './covering-master-lease';
 import { managedLessorContactOf } from './managed-lessor-contact';
 import { createContract, getContract } from './repository';
 import { preparePayeeCopy, type PayeeCopy } from './payee-account';
@@ -171,30 +170,29 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
       if (rightsScope) fields = { ...(fields as MasterLeaseContractFields), rightsScope };
       // 出租人的戶籍地址、通訊地址與電話：來源申請上有屋主自己填的資料時帶入，草稿上得修改。沒有時空著，送簽前列為缺漏
       const contact = carriedContact(await loadProxyMandatorContact(tx, sourceRequestId), ['registeredAddress', 'mailingAddress', 'phone']);
-      if (contact) fields = { ...(fields as MasterLeaseContractFields), terms: { ...(fields as MasterLeaseContractFields).terms, partyA: contact } };
+      if (contact) fields = { ...(fields as MasterLeaseContractFields), terms: { ...(fields as MasterLeaseContractFields).terms, [LEASE_FAMILY_SIDES.master_lease.person]: contact } };
     }
   } else if (caseKind === 'sublease') {
     // 轉租期間不得逾包租期間：把已簽完的包租合約的租期帶入轉租合約，之後使用者不能改（PUT 合約時鎖住）
-    const masterLease = await findCoveringMasterLeaseCase(tx, property.rental_unit_id);
+    // 包租案件只查這一次，下面的權利範圍、包租業的資料與附件三都取自同一個結果（#1492）
+    const masterLease = await coveringMasterLeaseCaseOf(tx, property.rental_unit_id);
+    const signed = masterLease?.fields;
     if (masterLease?.leaseStart && masterLease.leaseEnd) {
       fields = { ...(fields as SubleaseContractFields), masterLeaseStart: masterLease.leaseStart, masterLeaseEnd: masterLease.leaseEnd };
     }
     // 範本 v5 起印專有部分權利範圍（#1317）：取涵蓋這個單位、已簽完的包租契約。
     // 包租 v5 以下沒有這一格，欄位裡殘留的值沒有經過伺服器檢查，不帶。他項權利、查封與租賃範圍每份契約重新確認，也不帶
     if (premisesProfileOf(type, fields)) {
-      const signed = await coveringMasterLeaseOf(tx, property.rental_unit_id);
       const rightsScope = signed && usesAgreedTerms('master_lease', signed) ? signed.rightsScope : undefined;
       if (rightsScope) fields = { ...(fields as SubleaseContractFields), rightsScope };
-      // 包租業的代表人、營業地址與電話：同一家業者在包租契約（乙方）簽過的，草稿上得修改。管理人員的資料要等指派之後才帶（practice-platform-fields.ts）
-      const operator = carriedContact(signed?.terms?.partyB, ['representative', 'registeredAddress', 'phone']);
-      if (operator) fields = { ...(fields as SubleaseContractFields), terms: { ...(fields as SubleaseContractFields).terms, partyA: operator } };
+      // 包租業的代表人、營業地址與電話：同一家業者在包租契約簽過的，草稿上得修改。管理人員的資料要等指派之後才帶（practice-platform-fields.ts）
+      const operator = carriedContact(signed?.terms?.[LEASE_FAMILY_SIDES.master_lease.operator], ['representative', 'registeredAddress', 'phone']);
+      if (operator) fields = { ...(fields as SubleaseContractFields), terms: { ...(fields as SubleaseContractFields).terms, [LEASE_FAMILY_SIDES.sublease.operator]: operator } };
     }
     // 範本 v5 起的附件三（#1319）：帶入包租合約附件三已填的設備、數量與點交狀態，業者能改。責任由轉租雙方另外約定，留空
     if (usesOperatorRepairAnnex(fields)) {
-      const contractId = masterLease ? ((await getCase(tx, masterLease.id))?.currentContractId ?? null) : null;
-      const master = contractId ? await getContract(tx, contractId) : null;
       // 包租範本 v3 以下沒有附件三，欄位裡殘留的內容也不帶
-      const filled = master?.contract_type === 'master_lease' && usesConditionAnnex(master.fields) ? master.fields.repairAnnex : undefined;
+      const filled = signed && usesConditionAnnex(signed) ? signed.repairAnnex : undefined;
       fields = { ...(fields as SubleaseContractFields), operatorRepairAnnex: operatorRepairAnnexFromMaster(filled) };
     }
   } else if (routing.caseKind === 'lease' && routing.businessType === 'managed') {
@@ -239,7 +237,8 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     if (!inquiry.phone) fields = withTerms;
     else if (caseKind === 'sublease') {
       const sublease = withTerms as SubleaseContractFields;
-      fields = { ...sublease, terms: { ...sublease.terms, partyB: { ...sublease.terms?.partyB, phone: inquiry.phone } } };
+      const { person } = LEASE_FAMILY_SIDES.sublease;
+      fields = { ...sublease, terms: { ...sublease.terms, [person]: { ...sublease.terms?.[person], phone: inquiry.phone } } };
     } else fields = { ...withTerms, partyB: { ...terms.partyB, phone: inquiry.phone } };
   }
   const contractId = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId }, now);
