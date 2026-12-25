@@ -266,6 +266,19 @@ describe('仲介成交的租約', () => {
     return lease;
   }
 
+  it('案件還是草稿、不動產說明書還沒送簽：撤回回 409，說明書仍是草稿（#1664 放寬撤回的案件狀態）', async () => {
+    const { caseId } = await readyToSend();
+    const read = async () => {
+      const detail = await loadCaseDetail(caseId);
+      if (detail.kind !== 'ok') throw new Error('讀不到租賃案件');
+      return { state: detail.case.state, document: detail.documents![0] };
+    };
+    const { document } = await read();
+    const refused = await voidDocument(req('POST'), params({ id: caseId, documentId: document.id! }));
+    expect({ status: refused.status, error: (await json(refused)).error }).toEqual({ status: 409, error: expect.stringContaining('僅簽署中的') });
+    expect(await read()).toMatchObject({ state: 'draft', document: { status: 'draft' } });
+  });
+
   it('呼叫端能傳入簽署模組、時間與檔案儲存（種子用）：說明書交給傳入的模組，時間原樣帶過去（#1206）', async () => {
     const { caseId } = await readyToSend();
     const at = new Date('2026-01-18T01:00:00Z');

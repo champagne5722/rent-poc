@@ -19,7 +19,7 @@ import { Unauthenticated, toDbContext } from '@/lib/request-context';
 // 回應：
 //   200 `{ data: { state: 'aborted' } }`。案件事件是 `aborted`，同交易寫 `case.abandon` 稽核。
 //   409 `wrong_state`：案件已生效或已結束。
-//   409 `document_in_signing`：還有文件在簽署中。
+//   409 `document_in_signing`：還有文件在簽署中，包括不是案件目前那一份的合約（#1664）。
 //   409 `contract_sending`：案件的合約正在送簽，資料庫擋下（migration 0527，#1664）。超過 10 分鐘沒有結果時不再擋。
 //   409 `disclosure_sending`：不動產說明書正在送簽，資料庫擋下（migration 0526，#1654）。超過 10 分鐘沒有結果時不再擋。
 //   409 `completed_contract_needs_agreement`：契約已簽完，缺雙方同意終止的確認或原因。

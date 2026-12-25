@@ -59,6 +59,8 @@ interface CaseSnapshotBase {
   brokered?: boolean;
   /** 案件只認自己的文件項目的送簽、完成、拒簽、撤回（ADR-0016 決議 11，ADR-0112 決議 4）。 */
   documents: readonly SnapshotDocument[];
+  /** 案件有任何一份合約在簽署中，包括文件項目目前沒有指向的那一份。只有放棄案件看它（#1664）。 */
+  contractInSigning?: boolean;
 }
 
 export interface LeaseCaseSnapshot extends CaseSnapshotBase {
@@ -288,14 +290,17 @@ export type AbandonBlocker =
   | 'completed_contract_needs_agreement';
 
 /**
- * 現在能不能放棄案件。草稿一律能。
+ * 現在能不能放棄案件。案件的任何一份合約在簽署中時都不能，草稿的案件也一樣（#1664）：
+ * 同一件案件能有兩份合約，在簽署中的可能不是文件項目目前指向的那一份。
+ * 沒有合約在簽署中時，草稿一律能。
  * 簽署中的案件，沒有任何文件在簽，而且必要項目沒有全部完成時能放棄：例如包租契約書已完成，附件二被出租人拒簽。
  * 已完成的契約在雙方之間仍然有效（民法第 153 條第 1 項），平台不能讓它失效，所以要業者確認雙方已同意終止。
  * 已完成的文件不刪除，也不改狀態（ADR-0006）。
  */
-export function abandonBlocker(snapshot: Pick<CaseSnapshot, 'state' | 'documents'>, input: { reason?: string | null; contractEndedByAgreement?: boolean }): AbandonBlocker | null {
+export function abandonBlocker(snapshot: Pick<CaseSnapshot, 'state' | 'documents' | 'contractInSigning'>, input: { reason?: string | null; contractEndedByAgreement?: boolean }): AbandonBlocker | null {
+  if (snapshot.state !== 'draft' && snapshot.state !== 'signing') return 'wrong_state';
+  if (snapshot.contractInSigning) return 'document_in_signing';
   if (snapshot.state === 'draft') return null;
-  if (snapshot.state !== 'signing') return 'wrong_state';
   if (snapshot.documents.some((d) => d.state === 'signing')) return 'document_in_signing';
   const contractDone = snapshot.documents.some((d) => d.requirementKey.endsWith('.contract') && d.state === 'completed');
   if (contractDone && (input.contractEndedByAgreement !== true || !input.reason?.trim())) return 'completed_contract_needs_agreement';

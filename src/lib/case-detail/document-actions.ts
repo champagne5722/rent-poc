@@ -25,7 +25,7 @@ export interface DocumentActionInput {
   recipients: readonly { role: string; name: string }[];
   /** 登入者能不能撤回（`contract.void`）。和送簽權限分開，委託無效時仍能撤回。 */
   canVoid: boolean;
-  /** 案件在簽署中。撤回 API 只在這個狀態放行（`contract.void`）。 */
+  /** 案件在簽署中。附件二或不動產說明書在簽時，案件一定在簽署中。 */
   caseSigning: boolean;
   /** 簽署任務的簽署人，依簽署順序；沒有簽署任務是空陣列。 */
   signers: readonly { role: SignerRole; name: string; status: 'pending' | 'signed' | 'declined' }[];

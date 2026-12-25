@@ -508,7 +508,9 @@ describe('案件詳情的旗標（畫面用，真正的檢查在 route）', () =
     const owner = await loadCaseDetail(caseId);
     expect(owner.kind === 'ok' && { c: owner.canAbandon, w: owner.abandonBlocker }).toEqual({ c: false, w: null });
 
-    for (const state of ['active', 'aborted']) {
+    // 合約還在簽署中時，資料庫不讓案件變成已放棄（0527），所以合約先走到對應的狀態
+    for (const [state, contract] of [['active', 'completed'], ['aborted', 'voided']] as const) {
+      await setContractStatus(contractId, contract);
       await setState(caseId, state);
       asPractice('admin');
       const d = await loadCaseDetail(caseId);

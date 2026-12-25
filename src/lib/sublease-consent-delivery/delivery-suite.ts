@@ -416,8 +416,9 @@ export function describeConsentDelivery(label: string, open: () => Promise<Movab
       await send(s.caseId);
       const [mail] = await mails(s.caseId);
       const code = await issue(s);
+      // 合約還在簽署中時不得放棄案件（0527），所以放棄之前合約先簽完
+      await inHost(`UPDATE org.contracts SET status = $2 WHERE id = $1`, [s.contractId, outcome === 'aborted' ? 'completed' : outcome]);
       if (outcome === 'aborted') await inHost(`UPDATE org.cases SET state = 'aborted' WHERE id = $1`, [s.caseId]);
-      else await inHost(`UPDATE org.contracts SET status = $2 WHERE id = $1`, [s.contractId, outcome]);
       expect([await view(code), await locate(code), await download(code), await compose(mail)]).toEqual([null, null, false, null]);
       expect(await status(s.caseId)).toMatchObject({ applicable: false, recipients: [], formerDeliveries: [{ origin: 'link' }, { origin: 'contract_sent' }] });
       expect(await env.as(env.practice, (tx) => issueConsentLink(tx, s.caseId, s.partyId, env.practice.partyId))).toEqual({ ok: false, reason: 'not_applicable' });

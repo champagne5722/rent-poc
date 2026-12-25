@@ -1,6 +1,7 @@
 import type { DocumentSubjectFacts } from '../case-model';
 import { buildCaseEvent } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
+import { SIGNING_STATUSES } from '../types';
 import { insertCaseEvent } from './repository';
 import type { CaseActor } from './types';
 
@@ -57,6 +58,15 @@ export async function listCaseDocuments(tx: OrgTx, caseId: string): Promise<Case
     subjectId: r.subject_id,
     state: r.contract_status !== null ? subjectStateOfContract(r.contract_status) : r.document_status,
   }));
+}
+
+/** 案件有沒有任何一份合約在簽署中，不只看文件項目目前指向的那一份（#1664）。 */
+export async function hasContractInSigning(tx: OrgTx, caseId: string): Promise<boolean> {
+  const { rows } = await tx.query(`SELECT 1 FROM org.contracts WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND status = ANY($2::text[]) LIMIT 1`, [
+    caseId,
+    [...SIGNING_STATUSES],
+  ]);
+  return rows.length > 0;
 }
 
 /** 仲介成交：平台把有生效委託租賃案件的經紀業者帶入居間（ADR-0106 決議 8）。 */
