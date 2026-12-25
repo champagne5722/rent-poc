@@ -100,9 +100,14 @@ export function normalizeLeaseFamilyContacts(terms: LeaseFamilyTerms | null | un
 /**
  * 管理人員的姓名與證書字號只由平台依指派寫（practice-platform-fields.ts）：請求帶的值丟掉，保留存著的。
  * 平台拿存著的證書字號判斷有沒有換人，請求改得動的話，亂填一個值就會被當成換人而清掉聯絡資料。
+ *
+ * 請求帶的證書字號和存著的不同時，請求是改派之前的舊內容（例如另一個分頁）：地址、電話與信箱是前一位的，也丟掉，保留存著的。
+ * 請求沒有帶證書字號、或還沒指派（存著的是空的）時，聯絡資料照請求的。
  */
 export function keepManagerIdentity(stored: LeaseFamilyTerms | undefined, next: LeaseFamilyTerms | undefined): LeaseFamilyTerms | undefined {
-  const { name: _name, certificateNo: _certificateNo, ...contact } = next?.manager ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const sent = next?.manager?.certificateNo;
+  const stale = filled(sent) && filled(stored?.manager?.certificateNo) && sent !== stored?.manager?.certificateNo;
+  const { name: _name, certificateNo: _certificateNo, ...contact } = (stale ? stored : next)?.manager ?? {}; // eslint-disable-line @typescript-eslint/no-unused-vars
   const manager: LeaseManagerContact = { ...contact };
   for (const key of ['name', 'certificateNo'] as const) {
     const value = stored?.manager?.[key];

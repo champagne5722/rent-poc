@@ -240,6 +240,23 @@ describe.each(['master_lease', 'sublease'] as const)('%s：管理人員的聯絡
     expect((await stored(id)).terms.manager).toEqual(reassigned.terms.manager);
   });
 
+  it('改派後送舊內容（另一個分頁還是改派前的畫面）：前一位的地址、電話與信箱不寫到新的人名下，同一次存檔的其他欄位照存', async () => {
+    const { id } = await draftOf(type);
+    await assign(id, 'first');
+    await save(id, { terms: { manager: MINE } });
+    const stale = (await stored(id)).terms;
+    await assign(id, 'second');
+    const reassigned = (await stored(id)).terms.manager;
+    const personKey = type === 'master_lease' ? 'partyA' : 'partyB';
+    await save(id, { terms: { ...stale, [personKey]: { phone: '0912-000-111' } } });
+    const saved = (await stored(id)).terms;
+    expect(saved.manager).toEqual(reassigned);
+    expect(saved[personKey]).toEqual({ phone: '0912-000-111' });
+    // 重讀之後帶著現在的證書字號，改得動
+    await save(id, { terms: { ...saved, manager: { ...saved.manager, phone: '0977-000-777' } } });
+    expect((await stored(id)).terms.manager).toEqual({ ...reassigned, phone: '0977-000-777' });
+  });
+
   it('指派之前先填的資料，指派之後留著', async () => {
     const { id } = await draftOf(type);
     await save(id, { terms: { manager: MINE } });

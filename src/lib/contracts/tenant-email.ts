@@ -20,8 +20,9 @@ import { getContractCaseId, listCaseContracts } from './repository';
  *   草稿仍存更正前的，等下一次存檔、記錄交付日或送簽才換掉。
  * 要改回更正前的 email 時，在案件的成員更正回去。
  * Email 空白的草稿記著原本的 Email（`partyBEmail`，#1337），更正時一起換成更正後的，聯絡資料保留。
- * 更正 Email 不算換人（#1277 驗收條件）：住宅租賃契約的承租人聯絡資料（地址、電話、個人或公司）保留，不清掉（#1337）。
- * 真的換成另一位承租人的路徑才清：草稿存檔時 Email 換成另一個（clearLesseeContactOnChange）與複製給不同的承租人（fieldsForCopy）。
+ * 更正 Email 不算換人（#1277 驗收條件）：住宅租賃契約（`partyB`，#1337）與轉租契約書 v5 起（`terms.partyB`，#1317）的承租人聯絡資料（地址、電話、個人或公司）保留，不清掉。
+ * 真的換成另一位承租人的路徑才清：草稿存檔時 Email 換成另一個（住宅租賃用 settleLesseeContact，轉租 v5 起用 settleSublesseeContact，規則相同）
+ * 與複製給不同的承租人（fieldsForCopy）。
  */
 export async function withCorrectedTenantEmail<C extends Contract>(tx: OrgTx, contract: C): Promise<C> {
   if (contract.status !== 'draft' || !isLeaseFamilyContract(contract)) return contract;

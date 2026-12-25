@@ -85,9 +85,14 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 - 合約類型的值與案件種類同名同義。
 - 既有合約不回填，仍是 `lease`。簽章分流規則表不動，`documentType` 維持 `lease`。
 - 兩份新範本的 `legalReviewed` 是 `false`，正式金鑰下送簽被 `templateReviewBlock` 擋下。
-- 範本的選項型約定：包租 v5 以下、轉租 v4 以下存在 `fields.terms`，沒填的印系統預設值。包租 v6、轉租 v5 起存在 `fields.paymentTerms` 與 `fields.leaseTerms`（#1316）：沒有預設值，沒選的印空白勾選框並在送簽前列為缺漏；不讀 `fields.terms` 的對應鍵。租賃範圍與標示同時改讀 `premisesTerms`、`premises`，不再讀 `terms.scope`、`terms.scopeNote`、`terms.titleNote`（`src/lib/lease-premises/`，#1317）。當事人與管理人員的聯絡資料仍在 `fields.terms`，新版本才檢查形狀與缺漏（`src/lib/lease-party-contact/`，#1317）。兩種合約目前都沒有編輯畫面。
+- 範本的選項型約定：包租 v5 以下、轉租 v4 以下存在 `fields.terms`，沒填的印系統預設值。包租 v6、轉租 v5 起存在 `fields.paymentTerms` 與 `fields.leaseTerms`（#1316）：沒有預設值，沒選的印空白勾選框並在送簽前列為缺漏；不讀 `fields.terms` 的對應鍵。租賃範圍與標示同時改讀 `premisesTerms`、`premises`，不再讀 `terms.scope`、`terms.scopeNote`、`terms.titleNote`（`src/lib/lease-premises/`，#1317）。當事人與管理人員的聯絡資料仍在 `fields.terms`，新版本才檢查形狀與缺漏（`src/lib/lease-party-contact/`，#1317）。新版本的這些欄位目前沒有輸入畫面，見「還沒做」。
 - 由雙方選的條文在 `src/lib/lease-family-agreed-clauses.ts`，逐字比對公告原文，差異登記在 `src/lib/lease-family-deviations.ts`。選項、缺漏與存檔檢查用 `src/lib/lease-payment-terms/` 與 `src/lib/lease-notice/terms.ts`，三份公告的差異寫成 profile。包租與轉租從哪個版本起適用，看 `src/lib/lease-notice/agreed-terms.ts` 的 `usesAgreedTerms`。
 - 包租附件二的「得否提前終止」：契約書 v6 起讀 `fields.leaseTerms`，v5 以下讀 `fields.terms`（#1316）。
+
+### 還沒做
+
+- 包租 v6 與轉租 v5 的輸入畫面：租賃標的、位置格局示意圖、當事人與管理人員的聯絡資料、租金支付、費用負擔與雙方約定事項。
+- 包租與轉租的草稿頁（`src/lib/contract-draft/spec.ts` 的「租賃範圍」區塊）不分版本，仍顯示 `terms.scope` 與 `terms.scopeNote`。包租 v6 與轉租 v5 起不讀這兩個值：業者在那裡選「部分」，契約、附件二與轉租通知都不會照印。開放新版本給新草稿之前，這個區塊必須依範本版本隱藏。
 
 ## 委託租賃契約與包租契約的附件（#862、#855）
 

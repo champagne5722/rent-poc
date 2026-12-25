@@ -8,6 +8,8 @@
 -- 範圍的取值規則有兩份，必須一起改：
 --   這個函式，與 src/lib/lease-premises/scope.ts 的 leaseScopeOf（通知信與附件二用它，位置說明的文字來自 partRangeText）。
 --   src/lib/sublease-owner-notice/owner-read-suite.ts 逐字比對兩份的結果。
+-- 契約欄位是 jsonb，資料庫不保證值的形狀。先看 jsonb_typeof 再轉型，形狀不對的值當成沒填，不會讓整筆讀不到。
+--   版本是數字的文字（例如 "5"）時照數字比，和 usesAgreedTerms 在 JavaScript 的比較結果相同。
 -- 位置說明是通知的「轉租標的範圍」的一部分，沒有多給屋主新的一項；premisesTerms 的其他鍵（他項權利、查封、其他約定）不回傳。
 -- 回傳的欄位與簽名不變，新版程式上線之前舊版程式照常讀。
 
@@ -22,6 +24,8 @@ DECLARE
   v_org   text := current_setting('app.org_id', true);
   v_party text := nullif(current_setting('app.party_id', true), '');
   v_host  text;
+  -- JavaScript 的 trim() 去掉的 25 個字元，逐一寫出來。PostgreSQL 的 \s 看語系，全形空白（U+3000）不一定算
+  v_space constant text := E'\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF';
 BEGIN
   IF v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RETURN;
@@ -52,16 +56,27 @@ BEGIN
        ORDER BY n.id DESC LIMIT 1
     ) rec ON true
     JOIN org.contracts c ON c.org_id = k.org_id AND c.id = rec.contract_id AND c.contract_type = 'sublease' AND c.status = 'completed'
-    -- 範本版本與租賃標的的項目。數字照 TypeScript 的寫法取到兩位小數（Math.round 是浮點數加 0.5 再取整數）
+    -- 範本版本與租賃標的的項目。文字只收字串、數字只收數字，其他形狀是 NULL
     CROSS JOIN LATERAL (
-      SELECT coalesce((c.fields ->> 'templateVersion')::integer, 1) >= 5 AS agreed,
-             c.fields -> 'premisesTerms' AS p
+      SELECT c.fields -> 'templateVersion' AS version, c.fields -> 'premisesTerms' AS p
+    ) f
+    CROSS JOIN LATERAL (
+      SELECT coalesce(CASE WHEN jsonb_typeof(f.version) = 'number' THEN (f.version #>> '{}')::numeric
+                           WHEN jsonb_typeof(f.version) = 'string' AND btrim(f.version #>> '{}', v_space) ~ '^[0-9]{1,9}([.][0-9]{1,9})?$' THEN btrim(f.version #>> '{}', v_space)::numeric
+                      END, 1) >= 5 AS agreed,
+             f.p,
+             CASE WHEN jsonb_typeof(f.p -> 'partFloor') = 'string' THEN btrim(f.p ->> 'partFloor', v_space) END AS floor_raw,
+             CASE WHEN jsonb_typeof(f.p -> 'partUnitNo') = 'string' THEN btrim(f.p ->> 'partUnitNo', v_space) END AS unit_raw,
+             CASE WHEN jsonb_typeof(f.p -> 'partRooms') = 'number' THEN (f.p ->> 'partRooms')::numeric END AS rooms_raw,
+             CASE WHEN jsonb_typeof(f.p -> 'partArea') = 'number' THEN (f.p ->> 'partArea')::numeric END AS area_raw
     ) v
+    -- 數字照 TypeScript 的寫法取到兩位小數（Math.round 是浮點數加 0.5 再取整數）。
+    -- 先取到小數 30 位、並且只在 1e13 以內轉成浮點數，太小或太大的數字才不會轉型失敗；更大的數字沒有小數要取，原樣印
     CROSS JOIN LATERAL (
-      SELECT nullif(regexp_replace(regexp_replace(v.p ->> 'partFloor', '^\s+|\s+$', '', 'g'), '\s*層$', ''), '') AS floor_no,
-             nullif(regexp_replace(regexp_replace(v.p ->> 'partUnitNo', '^\s+|\s+$', '', 'g'), '\s*室$', ''), '') AS unit_no,
-             (floor((v.p ->> 'partRooms')::float8 * 100 + 0.5) / 100)::text AS rooms,
-             (floor((v.p ->> 'partArea')::float8 * 100 + 0.5) / 100)::text AS area
+      SELECT nullif(CASE WHEN right(v.floor_raw, 1) = '層' THEN btrim(left(v.floor_raw, -1), v_space) ELSE v.floor_raw END, '') AS floor_no,
+             nullif(CASE WHEN right(v.unit_raw, 1) = '室' THEN btrim(left(v.unit_raw, -1), v_space) ELSE v.unit_raw END, '') AS unit_no,
+             CASE WHEN abs(v.rooms_raw) < 1e13 THEN (floor(round(v.rooms_raw, 30)::float8 * 100 + 0.5) / 100)::text ELSE v.rooms_raw::text END AS rooms,
+             CASE WHEN abs(v.area_raw) < 1e13 THEN (floor(round(v.area_raw, 30)::float8 * 100 + 0.5) / 100)::text ELSE v.area_raw::text END AS area
     ) t
     CROSS JOIN LATERAL (
       SELECT CASE WHEN v.agreed THEN v.p ->> 'scope' ELSE c.fields #>> '{terms,scope}' END IS NOT DISTINCT FROM 'part' AS is_part,
