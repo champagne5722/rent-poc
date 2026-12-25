@@ -342,8 +342,19 @@ describe('R7（ADR-0014 決議 2）：登記入帳限出租人，以及委託範
 
     asOwnerParty(LIN);
     expect(await snap(await getLedger(getReq(), ids(leaseCaseId))), '別的屋主').toEqual(NOT_FOUND);
-    asTenant(LIN);
-    expect((await getLedger(getReq(), ids(leaseCaseId))).status, '承租人身分').toBe(403);
+
+    // 這件案件真正的承租人：在自己的組織脈絡是 404，用個人身分登入沒有組織脈絡，是 403
+    const tenant = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const partyId = await findOrCreateParty(tx, 'tenant@example.com', '承租人');
+      expect(await insertCaseMember(tx, leaseCaseId, { partyId, relation: 'lessee' }, new Date('2026-01-01T00:00:00Z'))).toBe(true);
+      return partyId;
+    });
+    asOwnerParty(tenant);
+    expect(await snap(await getLedger(getReq(), ids(leaseCaseId))), '這件案件的承租人，組織脈絡').toEqual(NOT_FOUND);
+    asTenant(tenant);
+    const denied = await getLedger(getReq(), ids(leaseCaseId));
+    expect(denied.status, '這件案件的承租人，個人身分').toBe(403);
+    expect(await denied.text()).not.toContain('receipts');
   });
 });
 

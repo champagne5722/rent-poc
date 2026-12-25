@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openCaseLedger } from '@/lib/case-ledger';
 import type { Actor, MovableEnv } from '@/lib/movables/movable-test-env';
@@ -30,10 +31,16 @@ export function describeOwnerReceiptReads(label: string, open: () => Promise<Mov
       return caseId;
     }
 
-    /** 業者登錄一筆租金入帳。回傳入帳確認。 */
-    async function record(caseId: string, amount: number, paymentAccountId = bankAccount) {
+    /** 業者登錄一筆租金入帳。帶 file 時附證明檔，file 相同就是同一份檔案。回傳入帳確認。 */
+    async function record(caseId: string, amount: number, paymentAccountId = bankAccount, file?: string) {
+      const evidence = file === undefined ? undefined : {
+        objectKey: `org/${env.practice.orgId}/ledger/receipt-evidence/${newUlid()}.pdf`,
+        sha256: createHash('sha256').update(file).digest('hex'),
+        fileName: '匯款單.pdf',
+        contentType: 'application/pdf',
+      };
       const result = await env.as(env.practice, (tx) =>
-        confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount, valueDate: '2026-11-08', paymentAccountId, recordedByPartyId: env.practice.partyId, onBehalf: false }),
+        confirmReceipt(tx, { source: 'manual', externalId: newUlid(), caseId, purpose: 'rent', amount, valueDate: '2026-11-08', paymentAccountId, recordedByPartyId: env.practice.partyId, onBehalf: false, evidence }),
       );
       if (!result.ok) throw new Error(`入帳失敗：${JSON.stringify(result.failure)}`);
       return result.confirmation;
@@ -102,7 +109,73 @@ export function describeOwnerReceiptReads(label: string, open: () => Promise<Mov
       });
     });
 
+    describe('證明檔重複使用：屋主不得從入帳明細得知別件案件的入帳', () => {
+      const reuse = async (actor: Actor, caseId: string) => (await read(actor, caseId)).map((r) => [r.id, r.evidenceReuseOf]);
+
+      it('同一份證明檔先用在別件案件：屋主讀到空值，主辦組織照舊讀到那一筆', async () => {
+        const otherCase = await openedCase('lease', []);
+        const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
+        const file = newUlid();
+        const other = await record(otherCase, 30000, bankAccount, file);
+        const own = await record(caseId, 30000, bankAccount, file);
+        expect(await reuse(env.practice, caseId)).toEqual([[own.id, other.id]]);
+        const seen = await read(env.owner, caseId);
+        expect(seen.map((r) => [r.id, r.hasEvidence, r.evidenceReuseOf])).toEqual([[own.id, true, null]]);
+        expect(JSON.stringify(seen)).not.toContain(other.id);
+      });
+
+      it('同一件案件內重複使用：屋主照舊讀到同一件案件的那一筆', async () => {
+        const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
+        const file = newUlid();
+        const first = await record(caseId, 30000, bankAccount, file);
+        const second = await record(caseId, 12000, bankAccount, file);
+        for (const actor of [env.practice, env.owner]) expect(await reuse(actor, caseId)).toEqual([[second.id, first.id], [first.id, null]]);
+      });
+
+      it('先用在別件案件，之後在這件案件用了兩次：屋主讀到這件案件裡最早的那一筆，讀不到別件案件的', async () => {
+        const otherCase = await openedCase('lease', []);
+        const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
+        const file = newUlid();
+        const other = await record(otherCase, 30000, bankAccount, file);
+        const first = await record(caseId, 30000, bankAccount, file);
+        const second = await record(caseId, 12000, bankAccount, file);
+        expect(await reuse(env.practice, caseId)).toEqual([[second.id, other.id], [first.id, other.id]]);
+        expect(await reuse(env.owner, caseId)).toEqual([[second.id, first.id], [first.id, null]]);
+      });
+    });
+
+    it('入帳對不到是不是現金：讀取失敗，不當成使用者登錄', async () => {
+      const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
+      await record(caseId, 12000, cashAccount);
+      // 正常情況不會發生（入帳與收款帳戶有外鍵）。把函式暫時換成不回任何列，模擬對不到
+      const [{ definition }] = await env.ownerQuery<{ definition: string }>(`SELECT pg_get_functiondef('registry.case_receipt_cash(text)'::regprocedure) AS definition`);
+      await env.ownerQuery(
+        `CREATE OR REPLACE FUNCTION registry.case_receipt_cash(p_case_id text) RETURNS TABLE (receipt_confirmation_id text, is_cash boolean)
+         LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, registry, pg_temp AS $$ SELECT NULL::text, NULL::boolean WHERE false $$`,
+      );
+      try {
+        for (const actor of [env.practice, env.owner]) await expect(read(actor, caseId)).rejects.toThrow('入帳對不到是不是現金收取');
+      } finally {
+        await env.ownerQuery(definition);
+      }
+      expect((await read(env.owner, caseId)).map((r) => r.isCash)).toEqual([true]);
+    });
+
     describe('收款帳戶與入帳的讀取權限不變', () => {
+      it('關係已結束的出租人：結束前讀得到，結束後入帳與是不是現金都是零列', async () => {
+        const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
+        await record(caseId, 30000);
+        expect(await read(env.owner, caseId), '對照：結束前').toHaveLength(1);
+        await env.ownerQuery(
+          `UPDATE org.case_members SET valid_period = tstzrange(now() - interval '2 days', now() - interval '1 day', '[)') WHERE case_id = $1 AND party_id = $2`,
+          [caseId, env.owner.partyId],
+          env.practice.orgId,
+        );
+        expect(await read(env.owner, caseId)).toEqual([]);
+        expect(await env.as(env.owner, async (tx) => (await tx.query('SELECT * FROM registry.case_receipt_cash($1)', [caseId])).rows)).toEqual([]);
+        expect(await read(env.practice, caseId), '主辦組織照舊').toHaveLength(1);
+      });
+
       it('屋主直接讀收款帳戶是零列；registry.case_receipt_cash 只回入帳的編號與是不是現金收取', async () => {
         const caseId = await openedCase('master_lease', [[env.owner, 'lessor']]);
         const receipt = await record(caseId, 12000, cashAccount);

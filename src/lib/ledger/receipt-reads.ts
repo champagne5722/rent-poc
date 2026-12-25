@@ -123,13 +123,22 @@ export interface ReceiptListItem extends ReceiptConfirmation {
 /**
  * 案件的入帳確認，新的在前。主辦組織與案件的出租人讀到相同的每一筆，出租人只差收款帳戶名稱是 null（#1591）。
  * 收款帳戶只有主辦組織讀得到，所以用 LEFT JOIN，是不是現金收取由 registry.case_receipt_cash 讀（migration 0516）。
+ * 對不到是不是現金時丟錯，不當成使用者登錄。
+ *
+ * evidenceReuseOf：資料庫記的是整個組織最早用同一份證明檔的入帳，可能在別件案件。讀的人讀不到那一筆時，
+ * 改回同一件案件裡更早用過的那一筆，沒有就是 null，所以出租人看不出別件案件有入帳。主辦組織讀得到每一筆，結果不變。
  */
 export async function listReceipts(tx: OrgTx, caseId: string): Promise<ReceiptListItem[]> {
   const { rows } = await tx.query<
-    ConfirmationRow & { account_name: string | null; is_cash: boolean; recorded_by_name: string | null; reversed: boolean; holder_acknowledged: boolean }
+    ConfirmationRow & { account_name: string | null; is_cash: boolean | null; visible_reuse_of: string | null; recorded_by_name: string | null; reversed: boolean; holder_acknowledged: boolean }
   >(
     `SELECT ${CONFIRMATION_COLUMNS},
             a.name AS account_name, k.is_cash, p.display_name AS recorded_by_name,
+            CASE WHEN c.evidence_reuse_of IS NOT NULL THEN COALESCE(
+              (SELECT e.id FROM org.receipt_confirmations e WHERE e.org_id = c.org_id AND e.id = c.evidence_reuse_of),
+              (SELECT min(e.id) FROM org.receipt_confirmations e
+                WHERE e.org_id = c.org_id AND e.case_id = c.case_id AND e.evidence_sha256 = c.evidence_sha256 AND e.id < c.id)
+            ) END AS visible_reuse_of,
             EXISTS (SELECT 1 FROM org.ledger_journals r WHERE r.org_id = c.org_id AND r.reverses_journal_id = c.journal_id) AS reversed,
             EXISTS (SELECT 1 FROM org.deposit_holder_acknowledgments h WHERE h.org_id = c.org_id AND h.receipt_confirmation_id = c.id) AS holder_acknowledged
        FROM org.receipt_confirmations c
@@ -140,14 +149,18 @@ export async function listReceipts(tx: OrgTx, caseId: string): Promise<ReceiptLi
       ORDER BY c.id DESC`,
     [caseId],
   );
-  return rows.map((row) => ({
-    ...toConfirmation(row),
-    accountName: row.account_name,
-    isCash: row.is_cash,
-    recordedByName: row.recorded_by_name,
-    reversed: row.reversed,
-    holderAcknowledged: row.holder_acknowledged,
-  }));
+  return rows.map((row) => {
+    if (row.is_cash === null) throw new Error('入帳對不到是不是現金收取');
+    return {
+      ...toConfirmation(row),
+      evidenceReuseOf: row.visible_reuse_of,
+      accountName: row.account_name,
+      isCash: row.is_cash,
+      recordedByName: row.recorded_by_name,
+      reversed: row.reversed,
+      holderAcknowledged: row.holder_acknowledged,
+    };
+  });
 }
 
 export interface PeriodView extends PeriodRecord {

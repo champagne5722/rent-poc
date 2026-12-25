@@ -390,4 +390,17 @@ describe('GET /api/cases/[id]/ledger：屋主讀業者登錄的入帳（#1591）
       expect(await snap(await getLedger(getReq(), ctx(caseId))), label).toEqual(NOT_FOUND);
     }
   });
+
+  it('關係已結束的出租人讀不到：回應和案件不存在相同', async () => {
+    const caseId = await insertCase(kit.orgA, { caseKind: 'master_lease', businessType: null });
+    const account = await newAccount(kit.orgA);
+    const owner = await addMemberRow(kit.orgA, caseId, 'lessor', 'owner@example.com', '陳屋主');
+    expect((await postReceipt(jsonReq(body(account)), ctx(caseId))).status).toBe(201);
+    asOrg(kit.orgB, owner);
+    expect((await json(await getLedger(getReq(), ctx(caseId)))).data.receipts, '對照：結束前').toHaveLength(1);
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
+      tx.query(`UPDATE org.case_members SET valid_period = tstzrange(now() - interval '2 days', now() - interval '1 day', '[)') WHERE case_id = $1 AND party_id = $2`, [caseId, owner]),
+    );
+    expect(await snap(await getLedger(getReq(), ctx(caseId)))).toEqual(NOT_FOUND);
+  });
 });
