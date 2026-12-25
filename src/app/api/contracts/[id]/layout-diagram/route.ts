@@ -71,7 +71,9 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
 
   const store = getFileStore('general');
   const stored = await storeLayoutDiagram(store, pre.orgId, image);
-  let saved = false;
+  // 存資料列的交易結果有三種：確定提交了（保留新檔）、確定沒提交（刪掉新檔）、不確定（保留新檔）。
+  // 交易丟出例外時提交結果可能不明，這時先查那一列在不在：確定不在才刪新檔。留孤兒檔比刪掉契約正在引用的圖安全
+  let outcome: 'saved' | 'not_saved' | 'unknown' = 'not_saved';
   let replaced: string | null = null;
   try {
     const response = await inOrgTxAs(async (tx) => {
@@ -83,11 +85,29 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
       replaced = attached.replacedObjectKey;
       return jsonOk({ data: { id: stored.id, width: stored.width, height: stored.height } }, { status: 201 });
     });
-    saved = response.status === 201;
-    if (saved) await discardLayoutDiagramFile(store, replaced);
+    outcome = response.status === 201 ? 'saved' : 'not_saved';
+    if (outcome === 'saved') await discardLayoutDiagramFile(store, replaced);
     return response;
+  } catch (error) {
+    outcome = await committedOutcome(stored.id);
+    throw error;
   } finally {
-    if (!saved) await discardLayoutDiagramFile(store, stored.objectKey);
+    if (outcome === 'not_saved') await discardLayoutDiagramFile(store, stored.objectKey);
+  }
+}
+
+/** 交易丟出例外之後，查新圖的資料列在不在。查不到結果（連查詢都失敗）時回 unknown。 */
+async function committedOutcome(diagramId: string): Promise<'saved' | 'not_saved' | 'unknown'> {
+  try {
+    let found = false;
+    const res = await inOrgTxAs(async (tx) => {
+      found = (await findLayoutDiagram(tx, diagramId)) !== null;
+      return jsonOk({ ok: true });
+    });
+    if (res.status !== 200) return 'unknown';
+    return found ? 'saved' : 'not_saved';
+  } catch {
+    return 'unknown';
   }
 }
 

@@ -11,6 +11,9 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { ContractFields, LeaseContractFields, SignatureField } from '../types';
 import { layoutDiagramPageRequired, type LayoutDiagramPrint } from './layout-diagram-page';
+import { layoutDiagramIdOf } from './terms';
+
+export { layoutDiagramIdOf };
 
 /** 物件鍵是 org/<org_id>/layout-diagram/<編號>.jpg。資料庫的 CHECK 認這個格式。 */
 const AREA = 'layout-diagram';
@@ -81,12 +84,6 @@ export async function releaseLayoutDiagram(tx: OrgTx, id: string): Promise<strin
   const { rows } = await tx.query<{ object_key: string }>('DELETE FROM org.contract_layout_diagrams WHERE id = $1 RETURNING object_key', [id]);
   return rows[0]?.object_key ?? null;
 }
-
-/** 契約現在引用的圖的編號。 */
-export const layoutDiagramIdOf = (fields: ContractFields): string | undefined => {
-  const id = (fields as { layoutDiagramId?: unknown }).layoutDiagramId;
-  return typeof id === 'string' && id !== '' ? id : undefined;
-};
 
 /** 附上圖或移除圖時要的草稿內容：鎖住這一列之後讀到的值。簽名框原樣寫回。 */
 export interface LockedDraft {

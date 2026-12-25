@@ -205,7 +205,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   } else {
     fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
     // 位置格局示意圖的編號只由 POST、DELETE /api/contracts/[id]/layout-diagram 寫（#1337）：請求帶的值一律丟掉，保留存著的
-    const storedDiagram = (contract.fields as { layoutDiagramId?: unknown }).layoutDiagramId;
+    const storedDiagram = layoutDiagramIdOf(contract.fields);
     if (storedDiagram === undefined) delete (fields as unknown as Record<string, unknown>).layoutDiagramId;
     else (fields as unknown as Record<string, unknown>).layoutDiagramId = storedDiagram;
     // 承租人 Email 空白期間記下的原本 Email（partyBEmail）只由伺服器寫：請求帶的值一律丟掉，保留存著的（#1337）
@@ -395,7 +395,7 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
     // 其他文件還在簽署中時，刪掉契約草稿會讓它們沒有人能撤回
     if (caseId && (await hasDocumentInSigning(tx, caseId))) return jsonError(409, '還有文件在簽署中，請先撤回，再刪除草稿', 'document_in_signing');
     // 先鎖住契約再讀圖的編號：和換圖同時進行時，讀到的是換圖之後的編號，不會漏刪新圖
-    const diagramId = layoutDiagramIdOf(((await getContract(tx, id, 'update'))?.fields ?? {}) as ContractFields);
+    const diagramId = layoutDiagramIdOf((await getContract(tx, id, 'update'))?.fields ?? {});
     const result = await deleteDraftContract(tx, id);
     if (result === 'not_found') return contractNotFound();
     if (result === 'not_draft') return jsonError(409, '僅草稿可刪除');

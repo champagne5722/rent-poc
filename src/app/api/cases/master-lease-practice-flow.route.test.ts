@@ -528,6 +528,10 @@ describe('包租給業者：從屋主同意申請到轉租與包租結案（#145
     expect(entries.filter((e) => e.caseKind === 'master_lease')).toEqual([
       expect.objectContaining({ periodStart: w.masterStartDate, periodEnd: masterTerminationDate, endedOn: masterClosedOn, endReason: 'early_termination', endReasonText: '包租業者與屋主合意提前結束' }),
     ]);
+    // #1470、ADR-0112 決議 8：屋主不是轉租契約的當事人。業者在第 7 步填的原因文字不給屋主；業務、期間、結束日與原因的類別照舊
+    const subleaseEntries = entries.filter((e) => e.caseKind === 'sublease');
+    expect(subleaseEntries).toEqual([expect.objectContaining({ endReason: 'early_termination', endReasonText: null })]);
+    expect(JSON.stringify((await json(await getCaseHistory(req('GET'), ctx(w.ownerPropertyId)))).data), 'API 回應整段都沒有業者填的原因').not.toContain('次承租人提前退租');
     const ownerRow = await assetRowOf(w.owner, 'owner', w.ownerPropertyId);
     expect(ownerRow!.units.map((u) => u.flow)).toEqual(['idle']);
   }, 120_000);
