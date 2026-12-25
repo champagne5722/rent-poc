@@ -76,10 +76,10 @@ export const RENT_PAYMENT_OPTIONS = [
   { value: 'other', label: '其他' },
 ] as const;
 
-/** 費用負擔的選項。`party_a`、`party_b` 的稱謂依合約類型（住宅租賃是出租人、承租人），由畫面套用。 */
+/** 費用負擔的選項。`party_a`、`party_b` 的標籤用住宅租賃的稱謂（出租人、承租人）；包租與轉租接上時（#1316）依合約類型換稱謂。 */
 export const FEE_PAYER_OPTIONS = [
-  { value: 'party_a', label: '由甲方負擔' },
-  { value: 'party_b', label: '由乙方負擔' },
+  { value: 'party_a', label: '由出租人負擔' },
+  { value: 'party_b', label: '由承租人負擔' },
   { value: 'other', label: '其他' },
 ] as const;
 
@@ -89,8 +89,8 @@ export const ELECTRICITY_BILLING_OPTIONS = [
 ] as const;
 
 export const NOTARIZATION_FEE_PAYER_OPTIONS = [
-  { value: 'party_a', label: '由甲方負擔' },
-  { value: 'party_b', label: '由乙方負擔' },
+  { value: 'party_a', label: '由出租人負擔' },
+  { value: 'party_b', label: '由承租人負擔' },
   { value: 'split', label: '由雙方平均負擔' },
   { value: 'other', label: '其他' },
 ] as const;

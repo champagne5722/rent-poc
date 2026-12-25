@@ -14,6 +14,9 @@ import type { ContractFields, LeasePaymentTerms } from '../types';
 type WithPaymentTerms = { paymentTerms?: LeasePaymentTerms | null };
 const termsOf = (fields: ContractFields): LeasePaymentTerms | undefined => (fields as unknown as WithPaymentTerms).paymentTerms ?? undefined;
 
+/** 拿掉指定鍵的副本。 */
+const omit = <T extends object>(value: T, ...keys: string[]): Record<string, unknown> => Object.fromEntries(Object.entries(value).filter(([k]) => !keys.includes(k)));
+
 /** 讀完整帳號。讀不到（沒有存，或目前的身分沒有權限）回 null。 */
 export async function getPayeeAccount(tx: OrgTx, contractId: string): Promise<string | null> {
   const { rows } = await tx.query<{ account_number: string }>('SELECT account_number FROM org.contract_payee_accounts WHERE contract_id = $1', [contractId]);
@@ -70,10 +73,12 @@ export async function planPayeeAccount<F extends ContractFields>(
   }
   const requested = termsOf(fields);
   if (!requested) {
-    const { paymentTerms: _drop, ...rest } = fields as F & WithPaymentTerms;
-    return { stored: rest as unknown as F, printed: rest as unknown as F, commit: () => deletePayeeAccount(tx, contractId) };
+    const rest = omit(fields, 'paymentTerms') as unknown as F;
+    return { stored: rest, printed: rest, commit: () => deletePayeeAccount(tx, contractId) };
   }
-  const { transferAccount, transferAccountMasked: _m, transferAccountRevision: _r, ...terms } = requested as LeasePaymentTerms & { transferAccount?: string | null };
+  const transferAccount = (requested as { transferAccount?: string | null }).transferAccount;
+  // 請求自己帶的遮罩、版本號與完整帳號都不進欄位：遮罩與版本號由這裡決定，完整帳號只進帳號表
+  const terms = omit(requested, 'transferAccount', 'transferAccountMasked', 'transferAccountRevision') as unknown as LeasePaymentTerms;
   const keep = (): LeasePaymentTerms =>
     before?.transferAccountMasked ? { ...terms, transferAccountMasked: before.transferAccountMasked, transferAccountRevision: before.transferAccountRevision } : terms;
   const current = before?.transferAccountMasked ? await getPayeeAccount(tx, contractId) : null;
@@ -105,7 +110,7 @@ export async function planPayeeAccount<F extends ContractFields>(
 function printable<F extends ContractFields>(fields: F, account: string | null): F {
   const terms = termsOf(fields);
   if (!terms) return fields;
-  const { transferAccountRevision: _r, ...rest } = terms;
+  const rest = omit(terms, 'transferAccountRevision') as unknown as LeasePaymentTerms;
   return { ...fields, paymentTerms: account === null ? rest : { ...rest, transferAccount: account } };
 }
 

@@ -82,6 +82,8 @@ const BOXES: SignatureField[] = [
   { id: 'f2', signer: 'party_b', page: 0, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },
 ];
 const TRANSFER = { ...FILLED_LEASE_PAYMENT_TERMS, rentPayment: 'transfer' as const, transferBank: '測試銀行信義分行', transferAccountName: '林房東', transferAccount: FAKE_ACCOUNT };
+/** 拿掉一個鍵的副本。 */
+const omit = <T extends object>(value: T, key: string): Record<string, unknown> => Object.fromEntries(Object.entries(value).filter(([k]) => k !== key));
 const MASKED = '****-****-6789';
 
 async function create(): Promise<string> {
@@ -115,7 +117,7 @@ describe('送簽前還差', () => {
 
   it('每月繳款日清空時列出；轉帳沒填帳號、同意公證沒填公證費時列出下一層', async () => {
     const id = await create();
-    const { transferAccount: _a, ...noAccount } = TRANSFER;
+    const noAccount = omit(TRANSFER, 'transferAccount');
     await put(id, {
       ...READY,
       payDay: null,
@@ -231,7 +233,7 @@ describe('收款帳號的保護', () => {
     expect((await read(id)).fields.paymentTerms.transferAccountRevision).toBe(first.transferAccountRevision);
     expect((await read(id)).review_delivered_on).not.toBeNull();
     // 沒帶帳號的鍵：帳號不變，請求帶的遮罩丟掉
-    const { transferAccount: _a, ...withoutAccount } = first;
+    const withoutAccount = omit(first, 'transferAccount');
     await put(id, { paymentTerms: { ...withoutAccount, transferAccountMasked: '****0000' } });
     expect((await read(id)).fields.paymentTerms).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
     // 改帳號：版本號換新，交付日被清空（審閱期重算）
@@ -288,7 +290,7 @@ describe('存簽名框時量頁數的內容（#1521）', () => {
     const id = await create();
     await put(id, { ...READY, paymentTerms: TRANSFER });
     measure.mockClear();
-    const { transferAccount: _a, ...withoutAccount } = TRANSFER;
+    const withoutAccount = omit(TRANSFER, 'transferAccount');
     expect((await putBoxes(id, { paymentTerms: { ...withoutAccount, transferAccountMasked: '****0000' } }, MOVED)).status).toBe(200);
     expect(measure).toHaveBeenCalledTimes(1);
     expect(lastMeasured()).toMatchObject({ transferAccount: FAKE_ACCOUNT, transferAccountMasked: MASKED });
