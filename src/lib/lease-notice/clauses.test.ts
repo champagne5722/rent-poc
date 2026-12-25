@@ -195,7 +195,7 @@ describe('住宅租賃契約 v7：其他票處理的點不印成雙方已經約�
   it('列出每一點由哪一張票處理', () => {
     // 第二、二十、二十三點已由 #1337 補上（premises-clause.ts）。第六點的停車位金額還沒接上車位欄位
     expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([6]);
-    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1337]));
+    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1492]));
   });
 
   it('第八點第四項的附件二「不提供」：不掛在任何票上，寫了理由與使用者決定的出處，條文照公告不改', () => {

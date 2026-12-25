@@ -20,6 +20,9 @@ const num = (n: number | undefined): string => (typeof n === 'number' && Number.
 const text = (v: string | undefined): string => (typeof v === 'string' && v.trim() !== '' ? v.trim() : '');
 /** 使用者已經寫了「段」「小段」「層」時不再加一次。 */
 const withSuffix = (value: string, suffix: string): string => (value.endsWith(suffix) ? value : `${value}${suffix}`);
+/** 條文已經接了字尾的欄位（室、地號、號）：使用者已經寫了字尾時去掉，不印兩次。做法同樓層。 */
+const bare = (value: string | undefined, suffix: string): string => (text(value).endsWith(suffix) ? text(value).slice(0, -suffix.length).trim() : text(value));
+const fillBare = (value: string | undefined, suffix: string): string => bare(value, suffix) || BLANK;
 const floorText = (floor: string | undefined): string => (text(floor) ? text(floor).replace(/層$/, '') : BLANK);
 
 /** 登記標示有沒有填過任何東西。空物件和沒有鍵相同。 */
@@ -28,7 +31,7 @@ const markPresent = (mark: PremisesMark | undefined): mark is PremisesMark => ma
 function landLine(mark: PremisesMark): string {
   const section = text(mark.landSection);
   const sub = text(mark.landSubSection);
-  const lot = text(mark.landLotNos);
+  const lot = bare(mark.landLotNos, '地號');
   // 小段留空時不印空的小段；整段都還沒填時照公告印空白表單
   const subPart = sub ? withSuffix(sub, '小段') : section || lot ? '' : `${BLANK}小段`;
   return `（基地坐落${section ? withSuffix(section, '段') : `${BLANK}段`}${subPart}${lot || BLANK}地號。）`;
@@ -51,8 +54,8 @@ function parkingLines(mark: PremisesMark, terms: LeasePremisesTerms): { summary:
   const use = has === true ? terms.parkingUse : undefined;
   return {
     summary,
-    car: `${levelText(car?.level)}第${floorText(car?.floor)}層${box(car?.kind === 'flat')}平面式停車位${box(car?.kind === 'mechanical')}機械式停車位，編號第${fill(car?.spaceNo)}號車位${car ? num(mark.carSpaces) : BLANK}個。（如無則免填）`,
-    motorcycle: `${levelText(moto?.level)}第${floorText(moto?.floor)}層編號第${fill(moto?.spaceNo)}號或其位置示意圖。`,
+    car: `${levelText(car?.level)}第${floorText(car?.floor)}層${box(car?.kind === 'flat')}平面式停車位${box(car?.kind === 'mechanical')}機械式停車位，編號第${fillBare(car?.spaceNo, '號')}號車位${car ? num(mark.carSpaces) : BLANK}個。（如無則免填）`,
+    motorcycle: `${levelText(moto?.level)}第${floorText(moto?.floor)}層編號第${fillBare(moto?.spaceNo, '號')}號或其位置示意圖。`,
     useTime: `${box(use === 'all_day')}全日${box(use === 'day')}日間${box(use === 'night')}夜間${box(use === 'other')}其他${use === 'other' ? fill(terms.parkingUseNote) : BLANK}。`,
   };
 }
@@ -61,7 +64,7 @@ function scopeLine(terms: LeasePremisesTerms): string {
   const part = terms.scope === 'part';
   const rooms = part && terms.partRoomKind === 'rooms';
   const unit = part && terms.partRoomKind === 'unit';
-  return `租賃住宅${box(terms.scope === 'whole')}全部${box(part)}部分：第${part ? floorText(terms.partFloor) : BLANK}層${box(rooms)}房間${rooms ? num(terms.partRooms) : BLANK}間${box(unit)}第${unit ? fill(terms.partUnitNo) : BLANK}室，面積${part ? num(terms.partArea) : BLANK}平方公尺（如「租賃住宅位置格局示意圖」標註之租賃範圍）。`;
+  return `租賃住宅${box(terms.scope === 'whole')}全部${box(part)}部分：第${part ? floorText(terms.partFloor) : BLANK}層${box(rooms)}房間${rooms ? num(terms.partRooms) : BLANK}間${box(unit)}第${unit ? fillBare(terms.partUnitNo, '室') : BLANK}室，面積${part ? num(terms.partArea) : BLANK}平方公尺（如「租賃住宅位置格局示意圖」標註之租賃範圍）。`;
 }
 
 /** 第二條：租賃標的。 */

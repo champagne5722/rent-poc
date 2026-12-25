@@ -118,6 +118,44 @@ describe('第二條租賃標的：標示', () => {
   });
 });
 
+/** 多筆附屬建物與共有部分、主建物兩層、汽車位在地下、機車位在地上。 */
+const MULTI: PremisesMark = {
+  mainFloors: [
+    { floor: '5', area: 40.12 },
+    { floor: '6', area: 30 },
+  ],
+  accessoryBuildings: [
+    { use: '陽台', area: 5 },
+    { use: '露台', area: 3 },
+  ],
+  commonParts: [
+    { buildingNo: '01235-000', rightsScope: '1/10', area: 5 },
+    { buildingNo: '01236-000', rightsScope: '1/20', area: 3 },
+  ],
+  hasParking: true,
+  carSpaces: 1,
+  motorcycleSpaces: 1,
+  carParking: { level: 'below', floor: 'B1', kind: 'flat', spaceNo: '12' },
+  motorcycleParking: { level: 'above', floor: '1', spaceNo: '5' },
+};
+
+describe('第二條租賃標的：填寫後的寫法都登記在差異清單（#1337 第 11 項）', () => {
+  it('主建物隨列數、多筆附屬建物與共有部分用「；」相接、「地上（下）」印成其中一個：每一行都有登記的寫法', () => {
+    const lines = point(2, withMark(MULTI)).split('\n');
+    const lineStarting = (prefix: string) => canonical(lines.find((l) => l.startsWith(prefix)) ?? '');
+    expect(lineStarting('（1）主建物面積')).toBe(canonical('（1）主建物面積：5層40.12平方公尺，6層30平方公尺共計70.12平方公尺，用途住家用。'));
+    expect(lineStarting('（2）附屬建物')).toBe(canonical('（2）附屬建物用途陽台，面積5平方公尺；用途露台，面積3平方公尺。'));
+    expect(lineStarting('3、共有部分')).toBe(canonical('3、共有部分建號01235-000，權利範圍1/10，持分面積5平方公尺；建號01236-000，權利範圍1/20，持分面積3平方公尺。'));
+    for (const prefix of ['（1）主建物面積', '（2）附屬建物', '3、共有部分', '（1）汽車停車位種類及編號', '（2）機車停車位']) {
+      const line = lineStarting(prefix);
+      expect(
+        LEASE_NOTICE_FILLING_RULES.some((rule) => line.includes(canonical(rule.ours))),
+        `${prefix} 填寫後的寫法沒有登記在 LEASE_NOTICE_FILLING_RULES`,
+      ).toBe(true);
+    }
+  });
+});
+
 describe('第二條租賃標的：車位', () => {
   const parking: PremisesMark = {
     hasParking: true,
@@ -157,6 +195,31 @@ describe('第二條租賃標的：車位', () => {
     const text = point(2, withMark({ ...parking, carSpaces: 0 }));
     expect(text).toContain('（汽車停車位0個、機車停車位1個）');
     expect(text).toContain('（1）汽車停車位種類及編號：地上（下）第＿＿＿層');
+  });
+});
+
+describe('第二條租賃標的：使用者已經寫了字尾時不再加一次（#1337 第 10 項，做法同樓層）', () => {
+  it('室號：填「301室」印「第301室」，不印「第301室室」', () => {
+    const text = point(2, withTerms({ scope: 'part', partFloor: '3', partRoomKind: 'unit', partUnitNo: '301室', partArea: 20 }));
+    expect(text).toContain('■第301室，面積20平方公尺');
+    expect(text).not.toContain('室室');
+  });
+
+  it('地號：填「123-4地號」印「123-4地號」，不印「地號地號」', () => {
+    const text = point(2, withMark({ landLotNos: '123-4地號' }));
+    expect(text).toContain('（基地坐落測試段一小段123-4地號。）');
+    expect(text).not.toContain('地號地號');
+  });
+
+  it('車位編號：填「12號」印「編號第12號車位」，機車位同樣', () => {
+    const text = point(2, withMark({ hasParking: true, carSpaces: 1, motorcycleSpaces: 1, carParking: { level: 'below', floor: 'B1', kind: 'flat', spaceNo: '12號' }, motorcycleParking: { floor: '1', spaceNo: '5號' } }));
+    expect(text).toContain('編號第12號車位1個');
+    expect(text).toContain('編號第5號或其位置示意圖');
+    expect(text).not.toContain('號號');
+  });
+
+  it('沒有重複字尾的值照舊；空白前後去掉', () => {
+    expect(point(2, withTerms({ scope: 'part', partFloor: '3', partRoomKind: 'unit', partUnitNo: ' 301 ', partArea: 20 }))).toContain('■第301室，面積');
   });
 });
 
@@ -233,7 +296,7 @@ describe('第二十條通知：郵寄用通訊地址，電子郵件與簡訊用�
 describe('有填寫時才出現的寫法都有登記', () => {
   it('每一筆的公告原文真的在第二點，登記的寫法真的印在填好的條文裡', () => {
     const official = canonical(OFFICIAL_RECORDED_POINTS[1].body);
-    const printed = canonical([point(2, withMark({ landSubSection: undefined })), point(2)].join('\n'));
+    const printed = canonical([point(2, withMark({ landSubSection: undefined })), point(2), point(2, withMark(MULTI))].join('\n'));
     expect(LEASE_NOTICE_FILLING_RULES.length).toBeGreaterThan(0);
     for (const rule of LEASE_NOTICE_FILLING_RULES) {
       expect(rule.where).toBe('第二點');
