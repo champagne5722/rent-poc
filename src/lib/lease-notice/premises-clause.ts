@@ -44,7 +44,7 @@ function mainBuildingLine(mark: PremisesMark): string {
 
 function parkingLines(mark: PremisesMark, terms: LeasePremisesTerms): { summary: string; car: string; motorcycle: string; useTime: string } {
   const has = mark.hasParking;
-  const summary = `${box(has === true)}有（汽車停車位${has === true ? num(mark.carSpaces ?? 0) : BLANK}個、機車停車位${has === true ? num(mark.motorcycleSpaces ?? 0) : BLANK}個）${box(has === false)}無`;
+  const summary = `${box(has === true)}有（汽車停車位${has === true ? num(mark.carSpaces) : BLANK}個、機車停車位${has === true ? num(mark.motorcycleSpaces) : BLANK}個）${box(has === false)}無`;
   const car = has === true && (mark.carSpaces ?? 0) > 0 ? mark.carParking : undefined;
   const moto = has === true && (mark.motorcycleSpaces ?? 0) > 0 ? mark.motorcycleParking : undefined;
   const levelText = (level: 'above' | 'below' | undefined) => (level === 'above' ? '地上' : level === 'below' ? '地下' : '地上（下）');

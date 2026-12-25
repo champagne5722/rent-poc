@@ -147,6 +147,12 @@ describe('第二條租賃標的：車位', () => {
     expect(text).toContain('（3）使用時間：□全日□日間□夜間□其他＿＿＿。');
   });
 
+  it('只填了一種個數：沒填的那一種印空格，不印成 0 個（#1337）；送簽前由缺漏「車位個數」擋下', () => {
+    expect(point(2, withMark({ ...parking, carSpaces: undefined }))).toContain('4、車位：■有（汽車停車位＿＿＿個、機車停車位1個）□無。');
+    expect(point(2, withMark({ ...parking, motorcycleSpaces: undefined }))).toContain('4、車位：■有（汽車停車位2個、機車停車位＿＿＿個）□無。');
+    expect(point(2, withMark({ ...parking, carSpaces: undefined, motorcycleSpaces: undefined }))).toContain('4、車位：■有（汽車停車位＿＿＿個、機車停車位＿＿＿個）□無。');
+  });
+
   it('只有機車位時，汽車停車位照公告印空白', () => {
     const text = point(2, withMark({ ...parking, carSpaces: 0 }));
     expect(text).toContain('（汽車停車位0個、機車停車位1個）');
