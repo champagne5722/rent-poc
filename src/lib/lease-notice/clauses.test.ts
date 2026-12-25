@@ -177,9 +177,14 @@ describe('住宅租賃契約 v7：線上與紙本', () => {
     const online = clauses(FILLED, 'online');
     const paper = clauses(FILLED, 'paper');
     online.forEach((c, i) => {
-      if (i === 21) return;
+      // 第二十二條的作成方式不同；第二十三條紙本多一格統一編號，線上不印（見下一個測試）
+      if (i === 21 || i === 22) return;
       expect(paper[i]).toEqual(c);
     });
+    const withoutId = (body: string) => body.replaceAll('統一編號（身分證明文件編號）：＿＿＿、', '');
+    expect(withoutId(paper[22].body)).toBe(online[22].body);
+    expect(paper[22].body).toContain('統一編號（身分證明文件編號）：＿＿＿、');
+    expect(online[22].body).not.toContain('統一編號');
     expect(online[21].body.split('\n')[1]).toBe(paper[21].body.split('\n')[1]);
     expect(paper[21].body).toContain('本契約自簽約日起生效，租賃雙方各執一份契約正本。');
     expect(online[21].body).toContain('自租賃雙方完成電子簽署之日（簽約日）起生效');
@@ -188,8 +193,9 @@ describe('住宅租賃契約 v7：線上與紙本', () => {
 
 describe('住宅租賃契約 v7：其他票處理的點不印成雙方已經約定', () => {
   it('列出每一點由哪一張票處理', () => {
-    expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([2, 6, 20, 23]);
-    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1337]));
+    // 第二、二十、二十三點已由 #1337 補上（premises-clause.ts）。第六點的停車位金額還沒接上車位欄位
+    expect(LEASE_NOTICE_PENDING.map((p) => p.point)).toEqual([6]);
+    expect(new Set(LEASE_NOTICE_PENDING.map((p) => p.ticket))).toEqual(new Set([1492]));
   });
 
   it('第八點第四項的附件二「不提供」：不掛在任何票上，寫了理由與使用者決定的出處，條文照公告不改', () => {
@@ -204,9 +210,14 @@ describe('住宅租賃契約 v7：其他票處理的點不印成雙方已經約�
   });
 
   it('費用、稅費與當事人資料沒有勾選任何框，也沒有填任何值', () => {
-    for (const point of [6, 7, 23]) {
+    for (const point of [6, 7]) {
       expect(bodyOf(point)).not.toContain('■');
       expect(canonical(bodyOf(point))).toBe(expectedBody(point, 'online'));
+    }
+    // 當事人的姓名是合約本來就有的欄位，空白草稿才沒有值
+    for (const method of ['online', 'paper'] as const) {
+      expect(bodyOf(23, BLANK, method)).not.toContain('■');
+      expect(canonical(bodyOf(23, BLANK, method))).toBe(expectedBody(23, method));
     }
   });
 

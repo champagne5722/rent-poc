@@ -4,7 +4,7 @@ import { getContract, saveDraft } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
-import { carriesPremises, withPremisesMark } from '@/lib/premises-mark/contract-draft';
+import { carriesPremises, settlePremisesKey, withPremisesMark } from '@/lib/premises-mark/contract-draft';
 import type { PremisesMark } from '@/lib/premises-mark';
 import { getProperty } from '@/lib/properties';
 import type { ContractFields } from '@/lib/types';
@@ -32,10 +32,12 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     if (contract.status !== 'draft') return refuse('僅草稿可重新帶入登記標示；已送簽的合約請先撤回', 'premises_reload_not_draft');
     if (!carriesPremises(contract.contract_type) || !contract.property_id) return refuse('這種合約不帶入登記標示', 'premises_reload_unsupported');
     const property = await getProperty(tx, contract.property_id);
-    const fields = property ? await withPremisesMark(tx, contract.contract_type, property.rental_unit_id, contract.fields) : null;
-    if (!fields) return refuse('讀不到物件的登記標示，不能重新帶入', 'premises_source_unavailable');
+    const loaded = property ? await withPremisesMark(tx, contract.contract_type, property.rental_unit_id, contract.fields) : null;
+    if (!loaded) return refuse('讀不到物件的登記標示，不能重新帶入', 'premises_source_unavailable');
+    // 空物件與沒有這個鍵視為同一件事：草稿原本存的是空物件、物件也沒有登記標示時內容沒變，審閱期的交付日不被清空（#1337）
+    const fields = settlePremisesKey(loaded, contract.fields);
     if (!(await saveDraft(tx, id, { fields: fields as ContractFields, signature_fields: contract.signature_fields }))) return contractNotFound();
-    const premises = (fields as { premises?: PremisesMark }).premises ?? null;
+    const premises = (loaded as { premises?: PremisesMark }).premises ?? null;
     return jsonOk({ data: { id, premises } });
   });
 }

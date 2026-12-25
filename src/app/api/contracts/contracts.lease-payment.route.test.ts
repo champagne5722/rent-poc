@@ -5,8 +5,10 @@ import { DATA_DIR } from '@/lib/db';
 import { withPayeeAccount } from '@/lib/contracts/payee-account';
 import { FILLED_LEASE_CONDITION_ANNEX, FILLED_TENANT_REPAIR_ANNEX } from '@/lib/lease-notice/annex-fixtures';
 import { FILLED_LEASE_NOTICE_TERMS } from '@/lib/lease-notice/fixtures';
+import { FILLED_LEASE_PREMISES_FIELDS } from '@/lib/lease-notice/premises-fixtures';
 import { FAKE_ACCOUNT, FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
 import { PAYMENT_TERM_LABELS as P } from '@/lib/lease-payment-terms/terms';
+import { signing } from '@/lib/signing-module';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -76,6 +78,8 @@ const READY = {
   // 附件一與附件三填好（#1338）：這個檔只看租金支付、費用與稅費，附件的檢查在 contracts.lease-annexes.route.test.ts
   conditionAnnex: FILLED_LEASE_CONDITION_ANNEX,
   tenantRepairAnnex: FILLED_TENANT_REPAIR_ANNEX,
+  // 租賃標的與當事人聯絡資料也填好（#1337）：這個檔只看租金支付、費用與稅費，它們的檢查在 contracts.lease-premises.route.test.ts
+  ...FILLED_LEASE_PREMISES_FIELDS,
 };
 const BOXES: SignatureField[] = [
   { id: 'f1', signer: 'party_a', page: 0, x: 0.6, y: 0.8, w: 0.2, h: 0.1 },
@@ -156,7 +160,7 @@ describe('存草稿與讀草稿', () => {
     [{ rentPayment: 'cheque' }, `${P.rentPayment}的選項有誤`],
     [{ electricityFee: 'other' }, `${P.electricityFee}的選項有誤`],
     [{ managementFeeMonthly: -5 }, `${P.managementFeeMonthly}必須是 0 以上的整數`],
-    [{ transferAccount: 'ABC' }, `${P.transferAccount}只能有數字與「-」，數字 4 到 20 碼`],
+    [{ transferAccount: 'ABC' }, `${P.transferAccount}只能有數字與「-」，數字 4 到 20 碼，含「-」最多 30 個字元`],
     [{ hacked: true }, '租金支付、費用與稅費有不認得的欄位'],
     ['transfer', '租金支付、費用與稅費的格式有誤'],
   ])('形狀不對時回 400 與說明，草稿不變：%j', async (bad, error) => {
@@ -166,6 +170,24 @@ describe('存草稿與讀草稿', () => {
     expect(res.status).toBe(400);
     expect((await json(res)).error).toBe(error);
     expect((await read(id)).fields.paymentTerms).toBeUndefined();
+  });
+});
+
+describe('送簽的 PDF 印完整帳號', () => {
+  it('送給簽署模組的實際檔案印完整帳號，不是遮罩；合約欄位仍只有遮罩', async () => {
+    const id = await create();
+    await put(id, { ...READY, paymentTerms: TRANSFER });
+    await deliverDraft(id);
+    const send = vi.spyOn(signing, 'send');
+    const { res } = await checkThenSend(id);
+    expect(res.status).toBe(200);
+    expect(send).toHaveBeenCalledTimes(1);
+    const sentPdf = send.mock.calls[0][1].pdf;
+    const text = squash((await readPdfItems(new Uint8Array(sentPdf))).map(pageText).join('\n'));
+    expect(text).toContain(squash(`帳號：${FAKE_ACCOUNT}`));
+    expect(text).not.toContain(MASKED);
+    expect((await read(id)).fields.paymentTerms.transferAccountMasked).toBe(MASKED);
+    send.mockRestore();
   });
 });
 
@@ -376,9 +398,31 @@ describe('存簽名框的途中，收款帳號被改', () => {
     const id = await create();
     const short = '00012345';
     const long = `${'1'.repeat(10)}${'-1'.repeat(10)}`;
-    // 備註與金融機構的長度湊到帳號那一行剛好會多一行、最後一頁剛好會多一頁。範本改版後下面的頁數不同時，調整這兩個長度
+    // 備註與金融機構的長度要湊到帳號那一行剛好會多一行、最後一頁剛好會多一頁。備註條數由測試自己找（範本改版後頁數會變），
+    // 找的時候直接呼叫量頁數的函式，不經路由；找到後再用 PDF 路由確認
     const terms = { ...TRANSFER, transferBank: '測'.repeat(33) };
-    const extra = Array.from({ length: 16 }, (_, i) => `第${i + 1}條備註`).join('\n');
+    const extraOf = (n: number) => Array.from({ length: n }, (_, i) => `第${i + 1}條備註`).join('\n');
+    await send(id, { fields: READY });
+    const base = await read(id);
+    const actual = await vi.importActual<typeof import('@/lib/contracts/preview-pdf')>('@/lib/contracts/preview-pdf');
+    const countWith = async (n: number, transferAccount: string) =>
+      actual.contractPreviewPageCount({ ...base, fields: { ...base.fields, ...READY, extra: extraOf(n), paymentTerms: { ...terms, transferAccount } } }, []);
+    // 條數愈多頁數只增不減。長帳號最先多出一頁的條數，短帳號通常還沒多，所以用二分法找到它，再往後找幾條確認
+    const MAX_EXTRA = 80;
+    const longFirst = (await countWith(0, long)) ?? 0;
+    let [lo, hi] = [0, MAX_EXTRA];
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (((await countWith(mid, long)) ?? 0) > longFirst) hi = mid;
+      else lo = mid + 1;
+    }
+    let extraCount = -1;
+    for (let n = lo; n <= Math.min(lo + 5, MAX_EXTRA) && extraCount < 0; n++) {
+      const [shortCount, longCount] = [await countWith(n, short), await countWith(n, long)];
+      if (shortCount !== null && longCount === shortCount + 1) extraCount = n;
+    }
+    expect(extraCount, '找不到備註條數讓長帳號比短帳號剛好多一頁（0 到 80 條）；範本版面變了時，調整金融機構名稱的長度').toBeGreaterThanOrEqual(0);
+    const extra = extraOf(extraCount);
     const pagesWith = async (transferAccount: string) => {
       expect((await send(id, { fields: { ...READY, extra, paymentTerms: { ...terms, transferAccount } } })).status).toBe(200);
       return (await readPdfItems(new Uint8Array(await (await pdfRoute(new NextRequest('http://localhost/api/contracts/x/pdf'), ctx(id))).arrayBuffer()))).length;
@@ -491,6 +535,15 @@ describe('帳號表和欄位不一致時（有遮罩、沒有帳號列）', () =
     await dropAccountRow(id);
     expect((await checkSend(id)).reasons.map((r) => r.field)).toContain(P.transferAccount);
     expect((await checkThenSend(id)).res.status).not.toBe(200);
+  });
+
+  it('v6 的草稿帶轉帳與遮罩、沒有帳號列時，不列出帳號缺漏（帳號缺列只對 v7 檢查）', async () => {
+    const id = await create();
+    await put(id, { ...READY, templateVersion: 6, leaseTerms: undefined, paymentTerms: TRANSFER });
+    await dropAccountRow(id);
+    await deliverDraft(id);
+    expect((await read(id)).fields.paymentTerms.transferAccountMasked).toBe(MASKED);
+    expect((await checkSend(id)).reasons.map((r) => r.field)).not.toContain(P.transferAccount);
   });
 
   it('複製為新草稿：來源有遮罩、沒有帳號列時，新草稿不留遮罩與版本號', async () => {
