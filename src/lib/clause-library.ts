@@ -160,7 +160,8 @@ export const MASTER_LEASE_TEMPLATE_V4: ContractTemplate = { ...MASTER_LEASE_TEMP
 /**
  * 住宅包租契約書範本 v6（#1316）：第三、五、六、七、九、十三、二十、二十一條照公告印勾選框，租金支付、費用負擔與雙方約定事項由雙方選，
  * 沒有系統預設值；沒選的印空白勾選框，送簽前列為缺漏。資料存在 `paymentTerms` 與 `leaseTerms`，不讀 `terms` 的舊鍵。
- * 附件二的「得否終止」也改讀 `leaseTerms`。v5 以下的條文、版面與檢查不變。
+ * 附件二的「得否終止」也改讀 `leaseTerms`。
+ * 第一條租賃標的與第二十三條當事人及其基本資料照公告逐項印（#1317），出租一部分時最後加一頁位置格局示意圖，附件二的範圍改讀 `premisesTerms`。v5 以下的條文、版面與檢查不變。
  * 新的簽約頁能填這些項目之前，新草稿不綁 v6（template-registry 的 NEW_DRAFT_VERSION_CAP 上限 5）。
  */
 export const MASTER_LEASE_TEMPLATE_V6: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 6 };
@@ -178,7 +179,8 @@ export const SUBLEASE_TEMPLATE_V4: ContractTemplate = { ...SUBLEASE_TEMPLATE, ve
  * 住宅轉租契約書範本 v5（#1319）：附上轉租公告的附件三「包租業負責修繕項目及範圍確認書」（master-lease-annex/operator-repair.ts），
  * 第十一條第二項改成公告原文，引用附件二與附件三；附件一第 4 項備註改回公告的「住宅所有權人」。
  * 第四、六、七、十、十四、二十一、二十二條照公告印勾選框（#1316）：租金支付、費用負擔與雙方約定事項由雙方選，沒有系統預設值，
- * 資料存在 `paymentTerms` 與 `leaseTerms`。這一段加進 v5 時還沒有草稿綁 v5，所以不升版。
+ * 資料存在 `paymentTerms` 與 `leaseTerms`。第二條租賃標的與第二十四條當事人及其基本資料照公告逐項印，出租一部分時最後加一頁位置格局示意圖（#1317）。
+ * 這兩段加進 v5 時還沒有草稿綁 v5，所以不升版。
  * v4 已凍結，內容與版面不再改（ADR-0005）；pdf-frozen-versions.test.ts 鎖住。新草稿不綁 v5，原因與 v4 相同。
  */
 export const SUBLEASE_TEMPLATE_V5: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 5 };

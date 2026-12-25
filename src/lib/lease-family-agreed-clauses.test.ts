@@ -469,7 +469,7 @@ describe('附件一的管理費帶到費用條文', () => {
   });
 });
 
-describe('當事人與管理人員的基本資料（包租第二十三條、轉租第二十四條，#1317）', () => {
+describe('當事人與管理人員的聯絡資料（包租第二十三條、轉租第二十四條，#1317）', () => {
   const PLATFORM = { entityName: '測試包租公司', taxId: '12345678', licenseNo: '測試包租字第 1 號' };
   const MANAGER_ID = { name: '張經理', certificateNo: '（114）測試登字第 000001 號' };
   const CONTACTS = {

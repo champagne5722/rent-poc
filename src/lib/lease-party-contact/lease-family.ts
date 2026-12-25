@@ -1,4 +1,4 @@
-// 包租契約書 v6 與轉租契約書 v5 的當事人與管理人員基本資料（#1317，包租公告第二十三點、轉租公告第二十四點）：
+// 包租契約書 v6 與轉租契約書 v5 的當事人與管理人員的聯絡資料（#1317，包租公告第二十三點、轉租公告第二十四點）：
 // 標籤（也是缺漏的 `field`）、送簽前的缺漏、存草稿的形狀檢查，與更換轉租承租人時的清除。
 //
 // 資料在 `fields.terms`：`partyA`、`partyB` 與 `manager`。個人那一方是包租的出租人（甲方）、轉租的承租人（乙方），包租業是另一方。
@@ -7,6 +7,7 @@
 // 兩份公告的個人那一方都沒有列身分證統一編號，契約不印，平台也不蒐集。
 // 只有純函式與常數，client 端也能引用。
 
+import type { LeaseFamilyNewType } from '../contract-types/lease-family';
 import { partyLabels, TERMS } from '../labels';
 import { MANAGER_TITLE } from '../labels/management-wizard-labels';
 import { SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
@@ -14,8 +15,6 @@ import { ADDRESS_MAX, PHONE_PATTERN } from '../mandator-contact-rules';
 import { normalizePartyEmail } from '../party-email';
 import type { LeaseFamilyTerms, LeaseManagerContact, LeasePartyContact, SubleaseContractFields } from '../types';
 import { normalizePartyContact, onePartyContactIssues, partyContactInputError, partyContactLabelsOf, settleLesseeContact } from './terms';
-
-export type LeaseFamilyContactType = 'master_lease' | 'sublease';
 
 /** 個人那一方與包租業各在 `terms` 的哪一個鍵。 */
 export const LEASE_FAMILY_SIDES = {
@@ -38,7 +37,7 @@ export const LEASE_FAMILY_CONTACT_LABELS = {
 const filled = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
 
 /** 送簽前的缺漏，順序照公告：個人那一方、包租業、管理人員。轉租承租人的通訊地址由既有的檢查列，這裡不列。 */
-export function leaseFamilyContactIssues(type: LeaseFamilyContactType, terms: LeaseFamilyTerms | undefined): string[] {
+export function leaseFamilyContactIssues(type: LeaseFamilyNewType, terms: LeaseFamilyTerms | undefined): string[] {
   const { person, operator } = LEASE_FAMILY_SIDES[type];
   const L = LEASE_FAMILY_CONTACT_LABELS;
   const missing: string[] = onePartyContactIssues(terms?.[person], L.person[type]).filter((label) => label !== SUBLEASE_MAILING_ADDRESS_LABEL);
@@ -74,7 +73,7 @@ function groupInputError(value: unknown, title: string, keys: Readonly<Record<st
 }
 
 /** 存草稿時 `terms` 裡三組聯絡資料的形狀檢查。只看形狀，填沒填完由送簽前的檢查擋。null 與空字串是清除。回 null 是沒問題。 */
-export function leaseFamilyContactInputError(type: LeaseFamilyContactType, terms: unknown): string | null {
+export function leaseFamilyContactInputError(type: LeaseFamilyNewType, terms: unknown): string | null {
   if (terms === undefined || terms === null) return null;
   if (!isRecord(terms)) return '合約的約定事項格式有誤';
   const { person, operator } = LEASE_FAMILY_SIDES[type];

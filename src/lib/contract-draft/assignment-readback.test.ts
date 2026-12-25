@@ -17,6 +17,25 @@ describe('applyAssignmentReadback', () => {
     expect(next).toMatchObject({ tenantName: '林負責', tenantEmail: 'r@co.tw', terms: { partyB: { entityName: '乙公司' }, manager: { name: '陳管理' } } });
   });
 
+  describe.each([['master_lease', 6], ['sublease', 5]] as const)('%s v%i：管理人員的聯絡資料跟著指派（#1317）', (type, templateVersion) => {
+    const OLD = { name: '舊經理', certificateNo: 'A', mailingAddress: '舊地址', phone: '0900-000-000', email: 'old@example.com' };
+    const readback = (screen: object | undefined, remote: object, version: number = templateVersion) =>
+      (applyAssignmentReadback(type, { templateVersion: version, terms: { manager: screen } }, { templateVersion: version, terms: { manager: remote } }, []) as { terms: { manager: object } }).terms.manager;
+
+    it('改派另一位：前一位的地址、電話與信箱不留在畫面上，換成讀回的；下一次存檔才不會寫回去', () => {
+      expect(readback(OLD, { name: '新經理', certificateNo: 'B', email: 'new@example.com' })).toEqual({ name: '新經理', certificateNo: 'B', email: 'new@example.com' });
+    });
+    it('第一次指派：畫面上已經填的保留，空的換成讀回的', () => {
+      expect(readback({ phone: '0911-000-111' }, { ...OLD, name: '新經理', certificateNo: 'B' })).toEqual({ ...OLD, name: '新經理', certificateNo: 'B', phone: '0911-000-111' });
+    });
+    it('同一位：畫面上還沒存的值保留', () => {
+      expect(readback({ ...OLD, phone: '0922-000-222' }, OLD)).toEqual({ ...OLD, phone: '0922-000-222' });
+    });
+    it('更早的版本照舊：只換姓名與證書字號', () => {
+      expect(readback(OLD, { name: '新經理', certificateNo: 'B' }, templateVersion - 1)).toEqual({ ...OLD, name: '新經理', certificateNo: 'B' });
+    });
+  });
+
   it('委託管理：受託人、租賃住宅管理人員換成讀回的，其他欄位保留', () => {
     const prev = { mandataryName: '', mandataryEmail: '', fee: 1000, manager: { name: '舊' }, mandatary: { entityName: '舊公司' } };
     const next = applyAssignmentReadback('management', prev, { mandataryName: '林負責', mandataryEmail: 'r@co.tw', fee: 5, manager: { name: '陳管理', certificateNo: 'C', email: 'm@co.tw' }, mandatary: { entityName: '新公司' } }, ['party_b']);

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg, type GrantedProperty } from '@/lib/case-store/entry-test-kit';
+import { applyAssignmentReadback } from '@/lib/contract-draft/assignment-readback';
 import { FILLED_LESSEE_CONTACT, FILLED_MASTER_LEASE_CONTACTS, FILLED_SUBLEASE_CONTACTS } from '@/lib/lease-party-contact/fixtures';
 import { loadProxyMandatorContact } from '@/lib/management-platform';
 import { withTx } from '@/lib/pg/database';
@@ -12,7 +13,7 @@ import { PUT as putContract } from './[id]/route';
 import { POST } from './route';
 import { checkSend } from './send-check-test-kit';
 
-// 包租契約書 v6 與轉租契約書 v5 的當事人與管理人員基本資料（#1317）：建立草稿與指派時從哪裡帶入、帶不到時留空、存草稿的形狀檢查與更換承租人。
+// 包租契約書 v6 與轉租契約書 v5 的當事人與管理人員的聯絡資料（#1317）：建立草稿與指派時從哪裡帶入、帶不到時留空、存草稿的形狀檢查與更換承租人。
 // 接縫是 route。新版本用 NEW_DRAFT_TEMPLATE_VERSIONS 指定。連線是 PGlite 的 app_rw，RLS 生效。姓名、地址、電話都是假的。
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -225,6 +226,18 @@ describe.each(['master_lease', 'sublease'] as const)('%s：管理人員的聯絡
     await save(id, { terms: { manager: MINE } });
     await assign(id, 'second');
     expect((await stored(id)).terms.manager).toEqual({ name: '第二位經理', certificateNo: expect.stringContaining('000002'), email: SECOND_EMAIL });
+  });
+
+  it('改派之後草稿頁讀回再存檔：前一位的資料不會寫回去，帶入的資料也不會被清掉', async () => {
+    const { id } = await draftOf(type);
+    await assign(id, 'first');
+    await save(id, { terms: { manager: MINE } });
+    const screen = await stored(id);
+    await assign(id, 'second');
+    const reassigned = await stored(id);
+    const { terms } = applyAssignmentReadback(type, screen, reassigned, []) as Json;
+    await save(id, { terms });
+    expect((await stored(id)).terms.manager).toEqual(reassigned.terms.manager);
   });
 
   it('指派之前先填的資料，指派之後留著', async () => {

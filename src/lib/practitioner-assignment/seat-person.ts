@@ -4,27 +4,26 @@ import type { CertificateKind } from '../registry-rules';
 import { isReservedEmail } from '../auth/reserved-email';
 import { getAssignments } from './repository';
 
-/**
- * 合約上已指派、持有這種證書的執業人員：姓名與完整證書字號，取自登錄。還沒指派回 null。
- * 只讀自己組織的任職（registry.org_employments），別家的人讀不到。
- */
-export async function readSeatPerson(tx: OrgTx, contractId: string, certificateKind: CertificateKind): Promise<{ name: string; certificateNo: string } | null> {
+/** 合約上已指派、持有這種證書的執業人員在自己組織的任職。還沒指派回 undefined。只讀自己組織的任職（registry.org_employments），別家的人讀不到。 */
+async function seatEmployment(tx: OrgTx, contractId: string, certificateKind: CertificateKind) {
   const assignments = await getAssignments(tx, contractId);
-  if (assignments.length === 0) return null;
+  if (assignments.length === 0) return undefined;
   const ids = new Set(assignments.map((a) => a.practitionerId));
-  const person = (await listOrgEmployments(tx)).find((e) => ids.has(e.id) && e.certificateKind === certificateKind);
+  return (await listOrgEmployments(tx)).find((e) => ids.has(e.id) && e.certificateKind === certificateKind);
+}
+
+/** 合約上已指派、持有這種證書的執業人員：姓名與完整證書字號，取自登錄。還沒指派回 null。 */
+export async function readSeatPerson(tx: OrgTx, contractId: string, certificateKind: CertificateKind): Promise<{ name: string; certificateNo: string } | null> {
+  const person = await seatEmployment(tx, contractId, certificateKind);
   return person ? { name: person.displayName, certificateNo: `${person.number.year}${person.number.word}${person.number.serial}` } : null;
 }
 
 /**
- * 合約上已指派的執業人員的帳號 Email（#1317，契約的管理人員電子郵件信箱）。證書字號由 readSeatPerson 讀到的那一位決定，所以兩個函式回同一個人。
+ * readSeatPerson 那一位的帳號 Email（#1317，契約的管理人員電子郵件信箱）。
  * 只讀目前組織案件的成員（org.case_members 的讀取政策）。沒有指派、或帳號是平台產生的保留網域時回 undefined。
  */
 export async function readSeatPersonEmail(tx: OrgTx, contractId: string, certificateKind: CertificateKind): Promise<string | undefined> {
-  const assignments = await getAssignments(tx, contractId);
-  if (assignments.length === 0) return undefined;
-  const ids = new Set(assignments.map((a) => a.practitionerId));
-  const employment = (await listOrgEmployments(tx)).find((e) => ids.has(e.id) && e.certificateKind === certificateKind);
+  const employment = await seatEmployment(tx, contractId, certificateKind);
   if (!employment) return undefined;
   const { rows } = await tx.query<{ email: string }>(
     `SELECT p.email FROM org.contracts c
