@@ -1,6 +1,7 @@
 import { isEntrustmentCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { dispatch, getCase, openSubleasesOf } from '../case-store';
+import { lockRenewalSource, renewalInProgressOf } from '../case-store/renewal';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import { decideHandoverRecordTransition } from '../tenancy-records';
@@ -37,7 +38,9 @@ export type MoveOutFailure =
   /** 屋主提前終止包租，沒有填包租業者知悉的日期。 */
   | 'known_on_required'
   /** 知悉日晚於今天。 */
-  | 'known_on_in_future';
+  | 'known_on_in_future'
+  /** 屋主自租的案件有草稿或簽署中的續約案件（#1475）：先放棄續約才能退租。 */
+  | 'renewal_in_progress';
 
 /**
  * 屋主提前終止包租時給包租業者的提醒（R12，ADR-0104 決議 4，條例第 30 條第 1 項）。
@@ -83,6 +86,11 @@ export async function startMoveOut(
   if (!kase) return { ok: false, reason: 'not_found' };
   if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
   if (kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
+  // 續約進行中（草稿或簽署中）不得退租（#1475）。先鎖住來源案件，和建立續約案件（createRenewalCaseDraft）依序進行，
+  // 兩個請求同時到達時不會一邊退租、一邊開出續約。不是租賃自管的案件鎖不到，也不會有續約
+  if (kase.caseKind === 'lease' && (await lockRenewalSource(tx, kase.orgId, input.caseId)) && (await renewalInProgressOf(tx, input.caseId))) {
+    return { ok: false, reason: 'renewal_in_progress' };
+  }
 
   const endReason = input.endReason ?? null;
   let noticeDeadline: string | null = null;

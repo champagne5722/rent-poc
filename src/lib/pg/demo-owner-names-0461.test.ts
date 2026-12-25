@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PARTIES } from '../demo-seed/mock-data/parties';
 import { DEMO_TRANSCRIPT_BYTES } from '../demo-seed/mock-data/seed/properties';
+import { RENEWAL_DEMO_EMAIL, RENEWAL_DEMO_TENANT_EMAIL } from '../demo-seed/mock-data/seed/renewal-demo';
 import { sha256Hex } from '../file-store';
 import { createPropertyAt } from '../ownership/test-kit';
 import { withTx } from './database';
@@ -101,7 +102,10 @@ describe('0461：示範送件的遮罩姓名換成完整的假姓名', () => {
     const sources = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
     const emails = new Set(sources.flatMap((f) => [...readFileSync(path.join(dir, f), 'utf8').matchAll(/['`]([A-Za-z0-9.-]+@example\.com)['`]/g)].map((m) => m[1].toLowerCase())));
     expect(emails.size).toBeGreaterThan(50);
-    expect([...emails].filter((email) => !MIGRATION.includes(`'${email}'`))).toEqual([]);
+    // 0461 之後才加的種子帳號：送件時主張的已是完整的假姓名（OwnerSpec.ownerName），沒有舊版的遮罩姓名要改，0461 不必涵蓋。
+    // 承租人帳號不送件。已存在的 migration 不改（docs/agents/implementing.md），所以列在這裡
+    const AFTER_0461 = new Set([RENEWAL_DEMO_EMAIL, RENEWAL_DEMO_TENANT_EMAIL]); // 續約示範（#1475，seed/renewal-demo.ts）
+    expect([...emails].filter((email) => !AFTER_0461.has(email) && !MIGRATION.includes(`'${email}'`))).toEqual([]);
   });
 
   it('對照表涵蓋舊種子的每一個遮罩姓名（parties.ts 的 name 對 fullName）', () => {

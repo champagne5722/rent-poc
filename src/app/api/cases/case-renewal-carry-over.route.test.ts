@@ -12,6 +12,7 @@ import { POST as postContract } from '../contracts/route';
 import { checkSend } from '../contracts/send-check-test-kit';
 import { PUT as putPremises } from '../properties/[id]/premises/route';
 import { POST as postRenewal } from './[id]/renewal/route';
+import { RENEWAL_KEY_SOURCE } from '@/lib/contracts/renewal-draft';
 
 // 續約草稿帶入上一份契約（#1474，規格 #1471）。接縫是 POST /api/cases/[id]/renewal 建出來的草稿，與 PUT /api/contracts/[id] 存檔。
 // 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。純函式（租期預設、帶入規則）在 src/lib/contracts/renewal-draft.test.ts。
@@ -181,6 +182,32 @@ describe('平台重新帶入的欄位不取上一份的值', () => {
     expect(draft.premises).toEqual(newMark);
   });
 
+  it('上一份契約有登記標示、物件現在沒有時，續約草稿沒有這個鍵（不帶上一份的舊標示）', async () => {
+    const source = await activeLease({ patch: { premises: { landSection: '舊段', landLotNos: '1', mainUse: '住家用' } } });
+    // 物件沒有登記過標示（activeLease 不寫 registry.premises_marks），上一份契約的欄位裡有舊標示
+    expect((await fieldsOf(source.contractId)).premises).toBeDefined();
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect('premises' in draft).toBe(false);
+  });
+
+  it('新草稿的每一個鍵都分類過：續約時取新草稿的值，或取上一份的值（RENEWAL_KEY_SOURCE）', async () => {
+    // 正式的建立路徑：POST /api/contracts 走 createCaseDraftFromProperty。物件的資料填齊：預設租金、使用中的動產、登記標示
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    await ownerSql('UPDATE org.properties SET default_rent = 20000 WHERE id = $1', [propertyId]);
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => placeMovable(tx, propertyId, '冷氣'));
+    const mark = { landSection: '新段', landLotNos: '2', mainUse: '集合住宅' };
+    expect((await putPremises(new NextRequest('http://localhost/x', { method: 'PUT', body: JSON.stringify({ mark }) }), ids(propertyId))).status).toBe(200);
+    const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
+    expect(res.status, await res.clone().text()).toBe(201);
+    const fresh = await fieldsOf(((await json(res)).data as { id: string }).id);
+    expect(fresh.premises).toEqual(mark);
+    const unclassified = Object.keys(fresh).filter((key) => !(key in RENEWAL_KEY_SOURCE));
+    expect(
+      unclassified,
+      `新草稿多了沒有分類的鍵：${unclassified.join('、')}。到 src/lib/contracts/renewal-draft.ts 的 RENEWAL_KEY_SOURCE 決定續約時取新草稿的值（new_draft）或上一份的值（previous）`,
+    ).toEqual([]);
+  });
+
   it('設備附件是租賃單位現在使用中的動產，不是上一份合約的舊設備', async () => {
     const source = await activeLease();
     // 上一份合約建好之後，租賃單位新增一件使用中的動產
@@ -258,6 +285,29 @@ describe('起日：存檔當天不晚於來源案件迄日時鎖住，超過迄�
     const res = await putFields(contractId, { ...draft, startDate: '2100-02-01', endDate: '2102-01-31', rent: 40000 });
     expect(res.status, await res.clone().text()).toBe(200);
     expect(await fieldsOf(contractId)).toMatchObject({ startDate: '2100-01-01', endDate: '2102-01-31', rent: 40000 });
+  });
+
+  it('存檔的回應帶 start_date_reverted_to：起日被改回時是改回的日期，沒被改回或不是續約草稿時是 null', async () => {
+    const source = await activeLease();
+    const { contractId } = await renew(source.caseId);
+    const draft = await fieldsOf(contractId);
+    const reverted = await putFields(contractId, { ...draft, startDate: '2100-02-01', endDate: '2102-01-31' });
+    expect((await json(reverted)).data).toEqual({ id: contractId, start_date_reverted_to: '2100-01-01' });
+    const kept = await putFields(contractId, { ...draft, startDate: '2100-01-01' });
+    expect((await json(kept)).data).toEqual({ id: contractId, start_date_reverted_to: null });
+    // 請求沒帶起日：存的是原本的起日，沒有「改回」，不提示
+    const { startDate: _omitted, ...withoutStart } = draft;
+    void _omitted;
+    const omitted = await putFields(contractId, withoutStart);
+    expect((await json(omitted)).data).toEqual({ id: contractId, start_date_reverted_to: null });
+    // 起日是空字串或 null：沒有填起日，存成鎖定的起日，不算改回
+    for (const startDate of ['', null]) {
+      const blank = await putFields(contractId, { ...draft, startDate });
+      expect((await json(blank)).data, String(startDate)).toEqual({ id: contractId, start_date_reverted_to: null });
+      expect((await fieldsOf(contractId)).startDate).toBe('2100-01-01');
+    }
+    const unlocked = await saveAt(contractId, '2100-01-02T04:00:00Z', { ...draft, startDate: '2100-01-20', endDate: '2101-01-19' });
+    expect((await json(unlocked)).data).toEqual({ id: contractId, start_date_reverted_to: null });
   });
 
   it('到期前存檔：請求沒帶起日或帶空字串，也改回迄日的次日', async () => {

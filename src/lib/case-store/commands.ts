@@ -471,7 +471,27 @@ export async function replaceTenantMemberEmail(
   });
   // 轉租：把附件二交付給新的收件人（#1053）
   await deliverMissingConsents(tx, caseId, 'member_replaced', now);
+  // 續約（#1475，主控定案）：這件案件是來源案件時，對還沒結束的續約案件裡的同一位成員做同一個更正，兩邊的成員一致，
+  // 被更正掉的地址也讀不到續約案件。走同一個正式的更正寫入（事件與稽核照常）。續約案件已經是更正後的人、或已有這個 Email 的成員時不動。
+  // 只從來源帶到續約：在續約案件更正時不改來源案件，舊約的成員由屋主在舊約那一件自己更正
+  for (const target of await openRenewalMembersOf(tx, caseId, old.partyId, old.relation)) {
+    await replaceTenantMemberEmail(tx, target.caseId, target.memberId, input, options);
+  }
   return { ok: true, newPartyId, relation: old.relation };
+}
+
+/** 來源案件還沒結束（不是已放棄、已結案）的續約案件裡，這位當事人這個關係的有效成員列。 */
+async function openRenewalMembersOf(tx: OrgTx, sourceCaseId: string, partyId: string, relation: CaseMemberRelation): Promise<{ caseId: string; memberId: string }[]> {
+  const { rows } = await tx.query<{ case_id: string; id: string }>(
+    `SELECT m.case_id, m.id FROM org.case_renewals r
+       JOIN org.cases n ON n.org_id = r.org_id AND n.id = r.case_id
+       JOIN org.case_members m ON m.org_id = r.org_id AND m.case_id = r.case_id
+      WHERE r.org_id = current_setting('app.org_id', true) AND r.source_case_id = $1 AND n.state NOT IN ('aborted', 'closed')
+        AND m.party_id = $2 AND m.relation = $3 AND upper_inf(m.valid_period)
+      ORDER BY m.case_id, m.id`,
+    [sourceCaseId, partyId, relation],
+  );
+  return rows.map((r) => ({ caseId: r.case_id, memberId: r.id }));
 }
 
 

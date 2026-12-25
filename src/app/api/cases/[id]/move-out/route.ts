@@ -19,7 +19,8 @@ import { inHostOrgTx, moveOutFailureResponse } from '@/lib/inspection-records/ro
 //   subleaseNotice 只在屋主提前終止包租時有值（R12）：`{ deadline, subleaseCaseIds, total }`，deadline 是知悉的次日起五日內的最後一天
 //   （條例第 30 條第 1 項）。底下有還沒結束的轉租案件時，主辦組織收到站內通知。轉租案件不自動結束。其他情況是 null。
 // 錯誤：400 結束原因格式有誤、400 out_of_term（終止日不在租期內）、400 terminated_by_required、400 known_on_required、
-//       400 known_on_in_future；409 wrong_state（不在 active）。400 與 409 只有通過授權的人看得到。
+//       400 known_on_in_future；409 wrong_state（不在 active）；409 renewal_in_progress（有草稿或簽署中的續約案件，先放棄續約，#1475）。
+//       400 與 409 只有通過授權的人看得到。
 
 export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   const caseId = await caseIdOf(params);
