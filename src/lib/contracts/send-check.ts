@@ -33,6 +33,8 @@ import type { Contract, ContractFields, ManagementContractFields } from '../type
 import { evaluateRouting } from '../signature-routing';
 import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
+import { PAYMENT_TERM_LABELS } from '../lease-payment-terms/terms';
+import { payeeAccountMissing, withPayeeAccount } from './payee-account';
 import { contractPreviewPageCount } from './preview-pdf';
 import { RENEWAL_ASSUMPTIONS, renewalStartIssue, type RenewalStartIssue, type RenewalStartIssueCode } from './renewal-draft';
 import { getContractCaseId } from './repository';
@@ -108,6 +110,8 @@ export interface SendFacts {
   consentDocument: { status: string } | null;
   /** 契約上屋主那一方的姓名（#1286）。甲方不是屋主（轉租）時是 null，不檢查。 */
   ownerName: OwnerNameResolution | null;
+  /** 量簽名框頁數用的合約：租金收款帳號放回完整帳號（#1336），和送簽的 PDF 相同。不帶時用 `contract`。只讀用，不得寫回草稿。 */
+  previewContract?: Contract;
   /** 續約契約的事實（#1475）。不是續約案件的租賃契約、其他合約類型是 null 或不帶。 */
   renewal?: RenewalSendFacts | null;
 }
@@ -189,7 +193,7 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
   const ownerName = await resolveContractOwnerName(tx, contract);
   const renewal = contract.contract_type === 'lease' && caseId !== null ? await loadRenewalSendFacts(tx, caseId, contract.fields.tenantEmail) : null;
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName, renewal };
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
 }
 
 /** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
@@ -299,8 +303,12 @@ export async function evaluateContractSend(facts: SendFacts, requested: SigningM
     return { ok: false, blocks: [refusedBlock(400, message, 'type_not_supported')] };
   }
   // 必填欄位依簽署方式：包租契約書範本 v5 起，立約日只有紙本要填（#1315）
-  const missingFor = (signingMethod: SigningMethod | undefined) =>
-    missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
+  // 收款帳號（#1336）：欄位有遮罩而帳號表沒有那一列時，和沒填帳號一樣擋下。送簽前檢查的呼叫端都在主辦組織的交易內讀事實（loadSendFacts），讀得到帳號列
+  const accountMissing = payeeAccountMissing(facts.previewContract ?? contract);
+  const missingFor = (signingMethod: SigningMethod | undefined) => {
+    const missing = missingFieldsForSendOf(contract, { ...(facts.mandateItems ? { mandateItems: facts.mandateItems } : {}), signingMethod });
+    return accountMissing && !missing.includes(PAYMENT_TERM_LABELS.transferAccount) ? [...missing, PAYMENT_TERM_LABELS.transferAccount] : missing;
+  };
   const method = effectiveSendMethod(contract, requested);
   const pages = await annexPagesOf(facts, missingFor(method ?? undefined));
   // 簽名框只給線上簽署用，紙本不必知道頁數
@@ -340,10 +348,10 @@ type AnnexPages = Awaited<ReturnType<typeof statusAnnexPageMap>>;
  * 線上簽署的 PDF 有幾頁，用來找落在不存在的頁上的簽名框（#1521）。和簽署區域編輯器看的預覽同一份 PDF。
  * 沒有簽名框時不產 PDF。欄位還沒填完時 PDF 可能產不出來，那時不查頁碼（缺漏已列出）；欄位填完還產不出來是程式錯誤，照常丟出。
  */
-async function signaturePageCountOf({ contract, mandateItems }: SendFacts, missing: string[]): Promise<number | null> {
+async function signaturePageCountOf({ contract, previewContract, mandateItems }: SendFacts, missing: string[]): Promise<number | null> {
   if ((contract.signature_fields ?? []).length === 0) return null;
   try {
-    return await contractPreviewPageCount({ ...contract, signing_method: 'online' }, mandateItems ?? []);
+    return await contractPreviewPageCount({ ...(previewContract ?? contract), signing_method: 'online' }, mandateItems ?? []);
   } catch (e) {
     if (missing.length === 0) throw e;
     return null;

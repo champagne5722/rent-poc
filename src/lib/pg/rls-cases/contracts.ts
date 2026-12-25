@@ -40,6 +40,16 @@ const orgTables: Record<string, OrgTableCase> = {
       return id;
     },
   },
+  'org.contract_payee_accounts': {
+    async seed(tx, orgId) {
+      // 父列：合約（草稿）。業務鍵 (org_id, contract_id) 的 contract_id 是新的 ULID
+      const contractId = newUlid();
+      await tx.query('INSERT INTO org.contracts (id, org_id) VALUES ($1, $2)', [contractId, orgId]);
+      const id = newUlid();
+      await tx.query(`INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, '0000-1111-2222')`, [id, orgId, contractId]);
+      return id;
+    },
+  },
 };
 
 const caseScopedReads: Record<string, CaseScopedRead> = {
@@ -51,6 +61,10 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
   'org.contract_mandate_items': {
     readableBy: ['mandator'],
     note: '委託標的清單（MIL-74）。合約子表，沒有 case_id，讀取政策 mandator_read 經合約找案件：只有自己是 mandator 的案件的清單，其他關係與非成員讀不到（MIL-212）',
+  },
+  'org.contract_payee_accounts': {
+    readableBy: ['lessor', 'lessee', 'co_lessee'],
+    note: '合約上的租金收款帳號（#1336）。合約子表，沒有 case_id，讀取政策 member_read 經合約找案件：只有案件的當事人讀得到，經紀業者與管理人員等其他成員讀不到',
   },
 };
 
