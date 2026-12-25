@@ -23,7 +23,7 @@ export npm_config_cache=<暫存目錄>/npm-cache
 
 新草稿綁的版本有上限（`src/lib/template-registry.ts` 的 `NEW_DRAFT_VERSION_CAP`）。要在本機試上限以上的版本時：
 
-1. 在 `.env.local` 加一行 `NEW_DRAFT_TEMPLATE_VERSIONS=lease:7`。多個類型用逗號分隔，例如 `lease:7,sublease:5`。
+1. 在 `.env.local` 加一行 `NEW_DRAFT_TEMPLATE_VERSIONS=lease:7`。多個類型用逗號分隔。包租與轉租用 `master_lease:6,sublease:5`（#1316）。
 2. 重新啟動 `npm run dev`。
 3. 建立一份新草稿。這份草稿綁指定的版本，已建立的草稿不變。
 

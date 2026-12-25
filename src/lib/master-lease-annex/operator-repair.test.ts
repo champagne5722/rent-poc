@@ -12,6 +12,7 @@ import {
   operatorRepairAnnexIssues,
   renderOperatorRepairAnnex,
   type OperatorRepairAnnex,
+  type OperatorRepairEntry,
 } from './operator-repair';
 import { OFFICIAL_OPERATOR_REPAIR } from './operator-repair-official.fixture';
 import { OFFICIAL_REPAIR } from './repair-official.fixture';
@@ -84,12 +85,20 @@ describe('附件三的文字對得回公告原文', () => {
 });
 
 describe('包租與轉租兩份公告附件三的差異（驗收條件 2）', () => {
+  it('包租附件三的受文者與簽署欄稱謂，和 repo 保存的公告全文相同', () => {
+    const file = fs.readFileSync(path.join(process.cwd(), 'docs/research/asset-mgmt-platform/legal-sources/master-lease-notice-text.md'), 'utf8');
+    const annex = canonical(file.slice(file.search(/^附件三$/m)));
+    expect(annex).toContain(canonical(`${OFFICIAL_REPAIR.addressee.join('')}${OFFICIAL_REPAIR.signer}中華民國`));
+  });
+
   it('包租公告的原文套用差異清單之後，就是轉租公告的原文；沒列出的差異讓測試失敗', () => {
     const M = OFFICIAL_REPAIR;
     const S = OFFICIAL_OPERATOR_REPAIR;
     const parts: [string, string, string][] = [
       ['標題', M.title, S.title],
       ['本文', M.body, S.body],
+      // 受文者，與簽署欄的稱謂。「簽章」是清單的說明文字，不是公告原文
+      ['受文者與簽章', `${M.addressee.join('')}，${M.signer}簽章`, `${S.addressee.join('')}，${S.signer.replace('＿(簽章)', '')}簽章`],
       ['明細表標題', M.scheduleTitle, S.scheduleTitle],
       ['明細表欄位', M.columns.join('｜'), S.columns.join('｜')],
       ['設備', JSON.stringify(M.items), JSON.stringify(S.items)],
@@ -104,7 +113,7 @@ describe('包租與轉租兩份公告附件三的差異（驗收條件 2）', ()
       }, canonical(master));
       expect(applied, part).toBe(canonical(sublease));
     }
-    expect([...new Set(REPAIR_ANNEX_VARIANT_DIFFERENCES.map((d) => d.part))].filter((p) => !parts.some(([name]) => name === p))).toEqual(['受文者與簽章']);
+    expect([...new Set(REPAIR_ANNEX_VARIANT_DIFFERENCES.map((d) => d.part))].filter((p) => !parts.some(([name]) => name === p))).toEqual([]);
   });
 });
 
@@ -148,6 +157,48 @@ describe('送簽前的缺漏', () => {
   ])('%s：代碼、位置與說明', (_name, over, issue) => {
     expect(operatorRepairAnnexIssueList({ ...FILLED, ...over })).toEqual([issue]);
     expect(operatorRepairAnnexIssues({ ...FILLED, ...over })).toEqual([issue.message]);
+  });
+});
+
+// 各區的「其他」與自己加的列（#1316）：填了任何一格，就要寫明是什麼設備
+const OTHER_AREAS = ['室外', '客餐廳及臥室', '廚房及衛浴設備等'] as const;
+
+describe('「其他」要寫明是什麼設備', () => {
+  const nameless = (annex: Partial<OperatorRepairAnnex>) => operatorRepairAnnexIssueList({ ...FILLED, ...annex }).filter((i) => ['operator_repair_annex.other_item', 'operator_repair_annex.item'].includes(i.code));
+
+  describe.each(OTHER_AREAS)('%s', (area) => {
+    const key = `${area}:其他`;
+    it.each<[string, OperatorRepairEntry]>([
+      ['只填數量', { quantity: '1' }],
+      ['只選點交狀態', { handover: 'as_is' }],
+      ['只選修繕責任', { repair: 'no' }],
+      ['除了備註都填了，備註只有空白', { ...DOOR, note: ' ' }],
+    ])('%s：列為缺漏，寫明是哪一區', (_name, entry) => {
+      expect(nameless({ entries: { [key]: entry } })).toEqual([{ code: 'operator_repair_annex.other_item', row: key, message: `附件三「${area} 其他」請在備註寫明是什麼設備或設施` }]);
+    });
+
+    it('整列空白不列；備註寫了設備名稱也不列', () => {
+      for (const entry of [{}, { quantity: '', handover: null, repair: null, note: '' }]) expect(operatorRepairAnnexIssueList({ ...FILLED, entries: { '室外:大門': DOOR, [key]: entry } })).toEqual([]);
+      expect(operatorRepairAnnexIssueList({ ...FILLED, entries: { [key]: { ...DOOR, note: '曬衣架' } } })).toEqual([]);
+    });
+  });
+
+  it.each<[string, OperatorRepairEntry]>([
+    ['只填數量', { quantity: '1' }],
+    ['只選點交狀態', { handover: 'as_is' }],
+    ['只選修繕責任', { repair: 'no' }],
+    ['只填備註', { note: '曬衣架' }],
+  ])('自己加的列%s：列為缺漏，寫明是第幾列', (_name, entry) => {
+    expect(nameless({ extras: [{ item: '熱水器', ...DOOR }, { item: '', ...entry }] })).toEqual([{ code: 'operator_repair_annex.item', row: 'extras:1', message: '附件三「其他」第 2 列請填設備或設施' }]);
+  });
+
+  it('自己加的列整列空白不列', () => expect(operatorRepairAnnexIssueList({ ...FILLED, extras: [{ item: '' }] })).toEqual([]));
+
+  it('有名稱的設備沒寫備註不列', () => expect(nameless({ entries: { '室外:門鈴': { quantity: '1' } } })).toEqual([]));
+
+  it('從包租帶入「其他」的數量與點交狀態、沒帶備註時，要業者再寫明', () => {
+    const carried = operatorRepairAnnexFromMaster({ version: 1, entries: { '室外:其他': { quantity: '1', handover: 'as_is', note: '曬衣架' } }, extras: [], contact: null, contactNote: '' });
+    expect(nameless(carried).map((i) => i.row)).toEqual(['室外:其他']);
   });
 });
 

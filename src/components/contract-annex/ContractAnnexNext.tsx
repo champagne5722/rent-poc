@@ -8,7 +8,7 @@ import { Button } from '@/components/reui/ui/button';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { ContractAnnexView } from '@/lib/contract-annex/view';
 import { conditionAnnexIssues, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
-import { UNDECIDED_SIGNING_DATE_NOTE, conditionAnnexSigningLine, lessorLetterSigningDateLine } from '@/lib/master-lease-annex/contract-date';
+import { UNDECIDED_SIGNING_DATE_NOTE, conditionAnnexSigningLine, confirmationLetterSigningDateLine } from '@/lib/master-lease-annex/contract-date';
 import { renderRepairAnnex, repairAnnexIssues, repairAnnexSigningDateLine } from '@/lib/master-lease-annex/repair';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import LegalReviewNotice from '@/components/contract-doc/LegalReviewNotice';
@@ -45,7 +45,7 @@ export async function saveToContract(id: string, kind: ContractAnnexView['kind']
 function signingDateText(isCondition: boolean, view: Pick<ContractAnnexView, 'signingMethod' | 'contractDatePrint'>): string {
   const method = view.signingMethod;
   if (method === null) return UNDECIDED_SIGNING_DATE_NOTE;
-  if (view.contractDatePrint) return isCondition ? conditionAnnexSigningLine(view.contractDatePrint) : lessorLetterSigningDateLine(view.contractDatePrint);
+  if (view.contractDatePrint) return isCondition ? conditionAnnexSigningLine(view.contractDatePrint) : confirmationLetterSigningDateLine(view.contractDatePrint);
   return isCondition ? conditionAnnexSigningDateLine(method) : repairAnnexSigningDateLine(method);
 }
 

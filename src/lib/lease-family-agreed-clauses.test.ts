@@ -1,0 +1,379 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { MASTER_LEASE_TEMPLATE_V6, SUBLEASE_TEMPLATE_V5, bindTemplate } from './clause-library';
+import { clauseNumeral } from './contract-clauses';
+import { contractTypeDefinition } from './contract-types';
+import { MASTER_LEASE_AGREED_DEVIATIONS, SUBLEASE_AGREED_DEVIATIONS } from './lease-family-deviations';
+import { MASTER_LEASE_NOTICE_TERMS_PROFILE, SUBLEASE_NOTICE_TERMS_PROFILE } from './lease-notice/terms';
+import { FAKE_ACCOUNT } from './lease-payment-terms/fixtures';
+import { PAYMENT_TERM_LABELS as P } from './lease-payment-terms/terms';
+import { FILLED_MASTER_ANNEXES } from './master-lease-annex/filled.fixture';
+import { buildMasterLeaseNoticeClauses, MASTER_LEASE_AGREED_POINTS } from './master-lease-clauses';
+import { canonical, withDeviations } from './official-forms/verbatim-kit';
+import { buildSubleaseNoticeClauses, SUBLEASE_RECORDED_POINTS } from './sublease-clauses';
+import type { LeaseNoticeTerms, LeasePaymentTerms, LeaseTermsFields, MasterLeaseContractFields, SubleaseContractFields } from './types';
+
+// 包租契約書 v6 與轉租契約書 v5 由雙方選的條文（#1316）：照公告印勾選框，沒選的印空白、送簽前列為缺漏，選了照印。
+// 公告原文直接讀 docs/research/asset-mgmt-platform/legal-sources 的轉錄檔；和公告不同的地方登記在 lease-family-deviations.ts。
+
+const BASE: LeaseTermsFields = {
+  landlordName: '甲方公司',
+  landlordEmail: 'a@example.com',
+  tenantName: '乙方公司',
+  tenantEmail: 'b@example.com',
+  propertyName: '信義小宅',
+  propertyAddress: '臺北市（示範）信義區測試路 1 號 5 樓',
+  propertyType: '整層住家',
+  propertySize: 25,
+  equipmentAnnex: [],
+  rent: 30000,
+  deposit: 60000,
+  startDate: '2027-01-01',
+  endDate: '2027-12-31',
+  payDay: null,
+  extra: '',
+};
+const MASTER: MasterLeaseContractFields = { ...BASE, ...bindTemplate([], { template: MASTER_LEASE_TEMPLATE_V6, library: [] }) };
+const SUBLEASE: SubleaseContractFields = { ...BASE, ...bindTemplate([], { template: SUBLEASE_TEMPLATE_V5, library: [] }) };
+
+type Type = 'master_lease' | 'sublease';
+type Patch = { payDay?: number | null; payment?: LeasePaymentTerms; terms?: LeaseNoticeTerms; extra?: Partial<MasterLeaseContractFields & SubleaseContractFields> };
+const fieldsOf = (type: Type, { payDay = null, payment, terms, extra }: Patch = {}) => ({ ...(type === 'master_lease' ? MASTER : SUBLEASE), payDay, paymentTerms: payment, leaseTerms: terms, ...extra });
+const bodyOf = (type: Type, point: number, patch?: Patch) => {
+  const fields = fieldsOf(type, patch);
+  const clauses = type === 'master_lease' ? buildMasterLeaseNoticeClauses(fields as MasterLeaseContractFields) : buildSubleaseNoticeClauses(fields as SubleaseContractFields);
+  return clauses[point - 1].body;
+};
+const missingOf = (type: Type, patch?: Patch) => contractTypeDefinition(type).missingFieldsForSend(fieldsOf(type, patch) as never);
+
+/** 公告原文某一點的本文：從這一點的標題到下一點的標題。頁碼單獨一行，去掉。 */
+function officialBody(type: Type, point: number): string {
+  const file = type === 'master_lease' ? 'master-lease-notice-text.md' : 'sublease-notice-text.md';
+  const points = type === 'master_lease' ? MASTER_LEASE_AGREED_POINTS : SUBLEASE_RECORDED_POINTS;
+  const text = readFileSync(`docs/research/asset-mgmt-platform/legal-sources/${file}`, 'utf8')
+    .split('\n')
+    .filter((line) => !/^\s*\d+\s*$/.test(line))
+    .join('\n');
+  const heading = (n: number) => `\n${clauseNumeral(n)}、${points[n - 1].title}\n`;
+  const normalized = text.replace(/\n\s+/g, '\n');
+  const start = normalized.indexOf(heading(point));
+  const end = normalized.indexOf(heading(point + 1), start);
+  if (start < 0 || end < 0) throw new Error(`${file} 找不到第 ${point} 點`);
+  return normalized.slice(start + heading(point).length, end);
+}
+
+describe('空白草稿逐字對照公告', () => {
+  it.each([
+    ...[3, 5, 6, 7, 9, 13, 20, 21].map((point) => ['master_lease', point] as const),
+    ...[4, 6, 7, 10, 14, 21, 22].map((point) => ['sublease', point] as const),
+  ])('%s 第 %i 條和公告同一點逐字相同，差異都有登記', (type, point) => {
+    const deviations = type === 'master_lease' ? MASTER_LEASE_AGREED_DEVIATIONS : SUBLEASE_AGREED_DEVIATIONS;
+    const official = officialBody(type, point).replace(/\s/g, '').replace(/第([一二三四五六七八九十]+)點/g, '第$1條');
+    const body = bodyOf(type, point, { extra: { rent: null } });
+    expect(canonical(body)).toBe(withDeviations(official, `第${clauseNumeral(point)}點`, deviations));
+    expect(body).not.toContain('■');
+  });
+
+  it('每一筆差異都寫了理由', () => {
+    for (const d of [...MASTER_LEASE_AGREED_DEVIATIONS, ...SUBLEASE_AGREED_DEVIATIONS]) expect(d.reason.length).toBeGreaterThan(10);
+  });
+});
+
+/** 主控做法留言的「由系統預設值印成約定的條款」表格，一列一筆。 */
+interface Row {
+  name: string;
+  type: Type;
+  point: number;
+  /** 沒選時列出的缺漏。 */
+  missing: string[];
+  /** 沒選時印的空白勾選框。 */
+  blank: string;
+  /** 沒選時的前提：例如要先同意辦理公證才問公證費。 */
+  given?: Patch;
+  chosen: Patch;
+  printed: string;
+}
+const M = MASTER_LEASE_NOTICE_TERMS_PROFILE.labels;
+const S = SUBLEASE_NOTICE_TERMS_PROFILE.labels;
+const feeRow = (type: Type, point: number, lessor: string, lessee: string): Row[] =>
+  (
+    [
+      ['（二）水費：', 'waterFee'],
+      ['（四）瓦斯費：', 'gasFee'],
+      ['（五）網路費：', 'internetFee'],
+    ] as const
+  ).map(([title, key]) => ({
+    name: `費用負擔 ${title}`,
+    type,
+    point,
+    missing: [P[key]],
+    blank: `${title}\n□由${lessor}負擔。\n□由${lessee}負擔。\n□其他：＿＿＿。`,
+    chosen: { payment: { [key]: 'other', [`${key}OtherNote`]: '依帳單平均分攤' } },
+    printed: `${title}\n□由${lessor}負擔。\n□由${lessee}負擔。\n■其他：依帳單平均分攤。`,
+  }));
+const notarizationRow = (type: Type, point: number, lessor: string, lessee: string): Row => ({
+  name: '公證費與公證代辦費',
+  type,
+  point,
+  given: { terms: { notarization: 'agreed' } },
+  missing: [P.notarizationFee, P.notarizationFeePayer, P.notarizationAgentFee, P.notarizationAgentFeePayer],
+  blank: `（一）公證費＿＿＿元整。\n□由${lessor}負擔。\n□由${lessee}負擔。\n□由租賃雙方平均負擔。\n□其他：＿＿＿。\n（二）公證代辦費＿＿＿元整。\n□由${lessor}負擔。\n□由${lessee}負擔。\n□由租賃雙方平均負擔。\n□其他：＿＿＿。`,
+  chosen: { payment: { notarizationFee: 3000, notarizationFeePayer: 'split', notarizationAgentFee: 1200, notarizationAgentFeePayer: 'other', notarizationAgentFeePayerOtherNote: '先申請的一方負擔' } },
+  printed: `（一）公證費3,000元整。\n□由${lessor}負擔。\n□由${lessee}負擔。\n■由租賃雙方平均負擔。\n□其他：＿＿＿。\n（二）公證代辦費1,200元整。\n□由${lessor}負擔。\n□由${lessee}負擔。\n□由租賃雙方平均負擔。\n■其他：先申請的一方負擔。`,
+});
+const commonRows = (type: Type, at: { rent: number; tax: number; end: number; notice: number; other: number }, labels: typeof M, emails: string): Row[] => [
+  {
+    name: '租金支付方式',
+    type,
+    point: at.rent,
+    missing: [P.rentPayment],
+    blank: '租金支付方式：□現金繳付□轉帳繳付：金融機構：＿＿＿，戶名：＿＿＿，帳號：＿＿＿。□其他：＿＿＿。',
+    chosen: { payment: { rentPayment: 'transfer', transferBank: '測試銀行', transferAccountName: '甲方公司', transferAccount: FAKE_ACCOUNT, transferAccountMasked: '****-****-6789' } },
+    printed: `租金支付方式：□現金繳付■轉帳繳付：金融機構：測試銀行，戶名：甲方公司，帳號：${FAKE_ACCOUNT}。□其他：＿＿＿。`,
+  },
+  { name: '每月繳款日', type, point: at.rent, missing: [P.payDay], blank: '並於每□月□期＿＿＿日前支付', chosen: { payDay: 10 }, printed: '並於每■月□期10日前支付' },
+  { name: '期限屆滿前得否終止', type, point: at.end, missing: [labels.earlyTermination], blank: '租賃雙方□得□不得', chosen: { terms: { earlyTermination: 'allowed' } }, printed: '租賃雙方■得□不得' },
+  {
+    name: '電子通知',
+    type,
+    point: at.notice,
+    missing: [labels.electronicNotice],
+    blank: '前項之通知得經租賃雙方約定以□電子郵件信箱：＿＿＿□手機簡訊□即時通訊軟體以文字顯示方式為之。',
+    chosen: { terms: { electronicNotice: 'agreed', electronicNoticeWays: ['email', 'messaging'] } },
+    printed: `前項之通知得經租賃雙方約定以■電子郵件信箱：${emails}□手機簡訊■即時通訊軟體以文字顯示方式為之。`,
+  },
+  { name: '是否辦理公證', type, point: at.other, missing: [labels.notarization], blank: '本契約租賃雙方□同意□不同意辦理公證。', chosen: { terms: { notarization: 'not_agreed' } }, printed: '本契約租賃雙方□同意■不同意辦理公證。' },
+  {
+    name: '是否逕受強制執行',
+    type,
+    point: at.other,
+    given: { terms: { notarization: 'agreed' } },
+    missing: [labels.enforcement],
+    blank: '租賃雙方□不同意；□同意公證書載明下列事項應逕受強制執行：\n□（一）',
+    chosen: { terms: { enforcement: 'not_agreed' } },
+    printed: '租賃雙方■不同意；□同意公證書載明下列事項應逕受強制執行：\n□（一）',
+  },
+];
+
+const ROWS: Row[] = [
+  ...commonRows('master_lease', { rent: 3, tax: 6, end: 13, notice: 20, other: 21 }, M, '出租人 a@example.com、包租業 b@example.com'),
+  ...commonRows('sublease', { rent: 4, tax: 7, end: 14, notice: 21, other: 22 }, S, '包租業 a@example.com、承租人 b@example.com'),
+  {
+    name: '費用負擔（一）管理費',
+    type: 'master_lease',
+    point: 5,
+    missing: [P.managementFee],
+    blank: '（一）管理費：\n□由出租人負擔。\n□由包租業負擔。\n租賃住宅每月＿＿＿元整。\n停車位每月＿＿＿元整。\n□其他：＿＿＿。',
+    chosen: { payment: { managementFee: 'party_b', managementFeeMonthly: 1500, parkingFeeMonthly: 800 } },
+    printed: '（一）管理費：\n□由出租人負擔。\n■由包租業負擔。\n租賃住宅每月1,500元整。\n停車位每月800元整。\n□其他：＿＿＿。',
+  },
+  {
+    name: '費用負擔（一）管理費',
+    type: 'sublease',
+    point: 6,
+    missing: [P.managementFee],
+    blank: '（一）管理費：\n□由包租業負擔。\n□由承租人負擔。\n租賃住宅每月＿＿＿元整。\n停車位每月＿＿＿元整。\n租賃期間因不可歸責於雙方當事人之事由，致本費用增加者，承租人就增加部分之金額，以負擔百分之十為限',
+    chosen: { payment: { managementFee: 'party_a' } },
+    printed: '（一）管理費：\n■由包租業負擔。\n□由承租人負擔。\n租賃住宅每月＿＿＿元整。',
+  },
+  ...feeRow('master_lease', 5, '出租人', '包租業'),
+  ...feeRow('sublease', 6, '包租業', '承租人'),
+  {
+    name: '費用負擔（三）電費，有「其他」',
+    type: 'master_lease',
+    point: 5,
+    missing: [P.electricityFee],
+    blank: '（三）電費：\n□由出租人負擔。\n□由包租業負擔。\n□其他：＿＿＿。\n（四）瓦斯費：',
+    chosen: { payment: { electricityFee: 'other', electricityFeeOtherNote: '依電表分攤' } },
+    printed: '（三）電費：\n□由出租人負擔。\n□由包租業負擔。\n■其他：依電表分攤。\n（四）瓦斯費：',
+  },
+  {
+    name: '費用負擔（三）電費，沒有「其他」',
+    type: 'sublease',
+    point: 6,
+    missing: [P.electricityFee],
+    blank: '（三）電費：\n□由包租業負擔。\n□由承租人負擔。\n□以用電度數計費者',
+    chosen: { payment: { electricityFee: 'party_a' } },
+    printed: '（三）電費：\n■由包租業負擔。\n□由承租人負擔。\n□以用電度數計費者',
+  },
+  {
+    name: '電費由承租人負擔時的計費方式',
+    type: 'sublease',
+    point: 6,
+    given: { payment: { electricityFee: 'party_b' } },
+    missing: [P.electricityBilling],
+    blank: '□非以用電度數計費者，包租業所收取之每期電費總金額，不得超過該租賃標的電費單之每期電費總額。',
+    chosen: { payment: { electricityBilling: 'per_period' } },
+    printed: '■非以用電度數計費者，包租業所收取之每期電費總金額，不得超過該租賃標的電費單之每期電費總額。',
+  },
+  notarizationRow('master_lease', 6, '出租人', '包租業'),
+  notarizationRow('sublease', 7, '包租業', '承租人'),
+  {
+    name: '出借或以其他方式供他人居住',
+    type: 'master_lease',
+    point: 7,
+    missing: [M.otherUse],
+    blank: '出租人□同意□不同意包租業將本租賃住宅以出借或轉租以外之其他方式供他人居住使用。',
+    chosen: { terms: { otherUse: 'not_allowed' } },
+    printed: '出租人□同意■不同意包租業將本租賃住宅以出借或轉租以外之其他方式供他人居住使用。',
+  },
+  {
+    name: '是否同意室內裝修',
+    type: 'master_lease',
+    point: 9,
+    missing: [M.renovation],
+    blank: '出租人□同意□不同意包租業將本租賃住宅之全部或一部分進行室內裝修。',
+    chosen: { terms: { renovation: 'not_allowed' } },
+    printed: '出租人□同意■不同意包租業將本租賃住宅之全部或一部分進行室內裝修。',
+  },
+  {
+    name: '裝修費用由誰負擔',
+    type: 'master_lease',
+    point: 9,
+    given: { terms: { renovation: 'allowed' } },
+    missing: [M.renovationCostPayer],
+    blank: '第一項室內裝修所需費用，由□出租人□包租業負擔或□其他＿＿＿。',
+    chosen: { terms: { renovationCostPayer: 'other', renovationCostOtherNote: '雙方各半' } },
+    printed: '第一項室內裝修所需費用，由□出租人□包租業負擔或■其他：雙方各半。',
+  },
+  {
+    name: '裝修後的返還方式',
+    type: 'master_lease',
+    point: 9,
+    given: { terms: { renovation: 'allowed' } },
+    missing: [M.restoreOnReturn],
+    blank: '第二項情形，包租業返還租賃住宅時，□應負責回復原狀□現況返還□其他＿＿＿。',
+    chosen: { terms: { restoreOnReturn: 'other', restoreOtherNote: '保留系統櫃' } },
+    printed: '第二項情形，包租業返還租賃住宅時，□應負責回復原狀□現況返還■其他：保留系統櫃。',
+  },
+  {
+    name: '裝修後的返還方式',
+    type: 'sublease',
+    point: 10,
+    missing: [S.restoreOnReturn],
+    blank: '第一項情形，承租人返還租賃住宅時，□應負責回復原狀□現況返還□其他＿＿＿。',
+    chosen: { terms: { restoreOnReturn: 'restore' } },
+    printed: '第一項情形，承租人返還租賃住宅時，■應負責回復原狀□現況返還□其他＿＿＿。',
+  },
+];
+
+const merge = (a: Patch = {}, b: Patch = {}): Patch => ({ payDay: b.payDay ?? a.payDay, payment: { ...a.payment, ...b.payment }, terms: { ...a.terms, ...b.terms } });
+
+describe('由系統預設值印成約定的條款，改成雙方選', () => {
+  it.each(ROWS.map((row) => [row.type, row.name, row] as const))('%s %s：沒選印空白勾選框並列為缺漏，選了照印、不再列', (type, _name, row) => {
+    expect(bodyOf(type, row.point, row.given)).toContain(row.blank);
+    const before = missingOf(type, row.given);
+    for (const label of row.missing) expect(before).toContain(label);
+    const chosen = merge(row.given, row.chosen);
+    expect(bodyOf(type, row.point, chosen)).toContain(row.printed);
+    const after = missingOf(type, chosen);
+    for (const label of row.missing) expect(after).not.toContain(label);
+  });
+
+  it.each([
+    ['master_lease', 5, 6],
+    ['sublease', 6, 7],
+  ] as const)('%s 其他費用與其他稅費是選填：沒填印「無」、不列缺漏，填了照印', (type, fee, tax) => {
+    expect(bodyOf(type, fee)).toContain('（六）其他費用及其支付方式：無。');
+    expect(bodyOf(type, tax)).toContain('（三）其他稅費及其支付方式：無。');
+    expect(missingOf(type)).not.toContain(P.otherFeesNote);
+    expect(missingOf(type)).not.toContain(P.otherTaxesNote);
+    const patch: Patch = { payment: { otherFeesNote: '清潔費每月 300 元', otherTaxesNote: '依法令辦理' } };
+    expect(bodyOf(type, fee, patch)).toContain('（六）其他費用及其支付方式：清潔費每月 300 元。');
+    expect(bodyOf(type, tax, patch)).toContain('（三）其他稅費及其支付方式：依法令辦理。');
+  });
+
+  it('只做月繳：印每期繳一個月租金', () => {
+    expect(bodyOf('master_lease', 3)).toContain('包租業每月租金為新臺幣（下同）30,000元整，每期應繳納1個月租金，');
+    expect(bodyOf('sublease', 4)).toContain('承租人每月租金為新臺幣（下同）30,000元整，每期應繳納1個月租金，');
+  });
+
+  it.each([
+    ['master_lease', 21, '包租業', '出租人'],
+    ['sublease', 22, '承租人', '包租業'],
+  ] as const)('%s 逕受強制執行的三款逐款勾，同意時至少勾一款', (type, point, lessee, lessor) => {
+    const terms: LeaseNoticeTerms = { notarization: 'agreed', enforcement: 'agreed' };
+    const label = type === 'master_lease' ? M.enforcementItems : S.enforcementItems;
+    expect(missingOf(type, { terms })).toContain(label);
+    const body = bodyOf(type, point, { terms: { ...terms, enforcementItems: ['vacate', 'deposit'] } });
+    expect(body).toContain(`■（一）${lessee}如於租期屆滿後不返還租賃住宅。`);
+    expect(body).toContain(`□（二）${lessee}未依約給付之欠繳租金、費用及${lessor}或租賃住宅所有權人代繳之管理費，或違約時應支付之金額。`);
+    expect(body).toContain(`■（三）${lessor}如於租期屆滿或本契約終止時，應返還${lessee}之全部或一部押金。`);
+  });
+});
+
+describe('留著的舊選擇不印成約定', () => {
+  it('包租不同意室內裝修：費用與返還方式印空白，不列缺漏', () => {
+    const patch: Patch = { terms: { renovation: 'not_allowed', renovationCostPayer: 'party_a', restoreOnReturn: 'other', restoreOtherNote: '保留系統櫃' } };
+    const body = bodyOf('master_lease', 9, patch);
+    expect(body).toContain('由□出租人□包租業負擔或□其他＿＿＿。');
+    expect(body).toContain('□應負責回復原狀□現況返還□其他＿＿＿。');
+    expect(body).not.toContain('保留系統櫃');
+    for (const label of [M.renovationCostPayer, M.restoreOnReturn, M.restoreOtherNote]) expect(missingOf('master_lease', patch)).not.toContain(label);
+  });
+
+  it.each([
+    ['master_lease', 6, 21, 20],
+    ['sublease', 7, 22, 21],
+  ] as const)('%s 不辦理公證、不約定電子通知時，留著的公證費、逕受強制執行與通知方式都印空白', (type, tax, other, notice) => {
+    const patch: Patch = {
+      payment: { notarizationFee: 3000, notarizationFeePayer: 'split', notarizationAgentFee: 1200, notarizationAgentFeePayer: 'party_a' },
+      terms: { notarization: 'not_agreed', enforcement: 'agreed', enforcementItems: ['vacate'], electronicNotice: 'not_agreed', electronicNoticeWays: ['email'] },
+    };
+    expect(bodyOf(type, tax, patch)).not.toContain('■');
+    expect(bodyOf(type, tax, patch)).not.toContain('3,000');
+    expect(bodyOf(type, other, patch).match(/■/g)).toHaveLength(1);
+    expect(bodyOf(type, notice, patch)).not.toContain('■');
+    for (const label of [P.notarizationFee, P.notarizationAgentFee]) expect(missingOf(type, patch)).not.toContain(label);
+  });
+
+  it('`terms` 的舊鍵不影響新版本的條文與缺漏', () => {
+    const old = {
+      rentPaymentMethod: 'cash', feePayers: { management: 'party_a', water: 'party_a' }, otherUse: 'allowed', renovation: 'allowed', restoreOnReturn: 'as_is',
+      earlyTermination: 'allowed', notarization: 'agreed', otherFeesNote: '舊的其他費用', electricityBilling: 'per_period',
+    } as const;
+    for (const [type, points] of [['master_lease', [3, 5, 6, 7, 9, 13, 20, 21]], ['sublease', [4, 6, 7, 10, 14, 21, 22]]] as const) {
+      for (const point of points) expect(bodyOf(type, point, { extra: { terms: old } }), `${type} ${point}`).toBe(bodyOf(type, point));
+      expect(missingOf(type, { extra: { terms: old } })).toEqual(missingOf(type, { extra: { terms: {} } }));
+    }
+  });
+});
+
+describe('附件一的管理費帶到費用條文', () => {
+  it.each([
+    ['master_lease', 5],
+    ['sublease', 6],
+  ] as const)('%s：第 11 項的月繳金額帶到費用條文並算已填；選無停車位時不印停車位金額', (type, point) => {
+    const annex = { version: 1, filledOn: '', choices: { committee: 'yes', managementFee: 'monthly', parkingFee: 'monthly' }, values: { managementFeeMonthly: '1500', parkingFeeMonthly: '800' } };
+    const patch = (choices: Record<string, string>): Patch => ({ payment: { managementFee: 'party_b' }, extra: { conditionAnnex: { ...annex, choices: { ...annex.choices, ...choices } } } });
+    expect(bodyOf(type, point, patch({}))).toContain('租賃住宅每月1,500元整。\n停車位每月800元整。');
+    expect(missingOf(type, patch({}))).not.toContain(P.managementFeeMonthly);
+    expect(missingOf(type, { payment: { managementFee: 'party_b' } })).toContain(P.managementFeeMonthly);
+    const noParking = patch({ parking: 'no' });
+    expect(bodyOf(type, point, { ...noParking, payment: { ...noParking.payment, parkingFeeMonthly: 900 } })).toContain('停車位每月＿＿＿元整。');
+  });
+});
+
+describe('送簽前的缺漏', () => {
+  it('包租 v6：照公告點次列出，排在契約的必填欄位之後、附件之前；全部選好時沒有缺漏', () => {
+    const filled = { ...FILLED_MASTER_ANNEXES, terms: { partyB: { representative: '王大明' } } };
+    expect(missingOf('master_lease', { extra: filled })).toEqual([
+      P.payDay, P.rentPayment, P.managementFee, P.waterFee, P.electricityFee, P.gasFee, P.internetFee,
+      M.otherUse, M.renovation, M.earlyTermination, M.electronicNotice, M.notarization,
+    ]);
+    const chosen: Patch = {
+      payDay: 5,
+      payment: { rentPayment: 'cash', managementFee: 'party_a', waterFee: 'party_b', electricityFee: 'party_b', gasFee: 'party_b', internetFee: 'party_b' },
+      terms: { otherUse: 'not_allowed', renovation: 'not_allowed', earlyTermination: 'not_allowed', electronicNotice: 'not_agreed', notarization: 'not_agreed' },
+      extra: filled,
+    };
+    expect(missingOf('master_lease', chosen)).toEqual([]);
+  });
+
+  it('包租 v5、轉租 v4 不檢查這些項目', () => {
+    for (const [type, templateVersion] of [['master_lease', 5], ['sublease', 4]] as const) {
+      const missing = missingOf(type, { extra: { templateVersion } });
+      for (const label of [P.payDay, P.rentPayment, P.waterFee, M.earlyTermination, M.notarization]) expect(missing, type).not.toContain(label);
+    }
+  });
+});

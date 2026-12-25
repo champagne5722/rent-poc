@@ -93,7 +93,8 @@ describe('範本 v5：附件三照轉租公告（#1319）', () => {
 
   it('第十一條第二項印公告原文，引用附件二與附件三', async () => {
     const { texts, pages } = await read();
-    const clauses = texts.slice(0, pages.signaturePage).join('');
+    // 這一句可能跨頁，先去掉每頁頁尾的「未經法務審閱」再接起來
+    const clauses = texts.slice(0, pages.signaturePage).map((text) => text.replace(/住宅轉租契約書範本v5未經法務審閱，不得用於正式簽約/, '')).join('');
     expect(clauses).toContain(squash(OFFICIAL_SUBLEASE_CLAUSE_11_2));
     expect(clauses).not.toContain('負責修繕項目及範圍：');
   });

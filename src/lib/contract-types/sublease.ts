@@ -14,6 +14,7 @@ import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, SubleaseContractFields } from '../types';
 import {
+  agreedTermIssues,
   leaseFamilyInitialFields,
   leaseFamilyListSummary,
   leaseFamilyMissingFields,
@@ -50,6 +51,8 @@ function missingSubleaseFields(f: SubleaseContractFields): string[] {
   const missing = leaseFamilyMissingFields(f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
   if (subleaseMailingAddressMissing(f)) missing.push(SUBLEASE_MAILING_ADDRESS_LABEL);
   missing.push(...masterLeaseTermIssues(f));
+  // 範本 v5 起的租金支付、費用負擔與雙方約定事項（#1316）
+  missing.push(...agreedTermIssues('sublease', f));
   // 現況確認附件必附時，附件沒填完列入缺漏（MIL-71）
   if (statusAnnexRequired(f.routing, 'sublease', f)) missing.push(...statusAnnexIssues(f.statusAnnex));
   // 範本 v4 起的附件一（#1318）：沒填完的項目列入缺漏。連到附件頁要等新的填寫畫面（contract-doc/send-plan.ts 目前只連包租的附件頁）

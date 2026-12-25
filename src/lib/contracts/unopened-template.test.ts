@@ -3,13 +3,14 @@ import { unopenedTemplateFor } from './unopened-template';
 
 // 還沒開放給新草稿的範本版本的指定方式（#1492）。只在開發與測試環境有效，沒有設定時無效。
 
-const SET = { NEW_DRAFT_TEMPLATE_VERSIONS: 'lease:7, sublease:4' };
+const SET = { NEW_DRAFT_TEMPLATE_VERSIONS: 'lease:7, sublease:4, master_lease:6' };
 
 describe('unopenedTemplateFor', () => {
   it.each(['development', 'test'])('NODE_ENV 是 %s：回指定的版本；沒列的類型回 null', (NODE_ENV) => {
     expect(unopenedTemplateFor('lease', { ...SET, NODE_ENV })).toMatchObject({ id: 'residential-lease', version: 7 });
     expect(unopenedTemplateFor('sublease', { ...SET, NODE_ENV })).toMatchObject({ id: 'sublease-agreement', version: 4 });
-    expect(unopenedTemplateFor('master_lease', { ...SET, NODE_ENV })).toBeNull();
+    expect(unopenedTemplateFor('master_lease', { ...SET, NODE_ENV })).toMatchObject({ id: 'master-lease-agreement', version: 6 });
+    expect(unopenedTemplateFor('management', { ...SET, NODE_ENV })).toBeNull();
   });
 
   it.each([undefined, '', '  '])('沒有設定（%j）：一律 null', (value) => {
@@ -32,7 +33,8 @@ describe('unopenedTemplateFor', () => {
   it.each([
     ['沒登錄的版本', 'lease:8'],
     ['已經開放的版本', 'lease:6'],
-    ['沒有上限的類型', 'master_lease:5'],
+    ['已經開放的包租版本', 'master_lease:5'],
+    ['沒有上限的類型', 'management:6'],
     ['不認得的類型', 'constructor:7'],
     ['格式不對', 'lease=7'],
     ['同一類型寫兩次', 'lease:7,lease:7'],

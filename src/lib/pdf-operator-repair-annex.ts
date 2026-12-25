@@ -5,7 +5,7 @@ import { partyLabels } from './labels';
 import { renderOperatorRepairAnnex } from './master-lease-annex/operator-repair';
 import type { Writer } from './pdf';
 import { OPERATOR_REPAIR_COLUMN_WIDTHS } from './pdf-layout';
-import { drawLessorLetter } from './pdf-lessor-letter';
+import { drawConfirmationLetter } from './pdf-confirmation-letter';
 import { drawRepairSchedule } from './pdf-repair-annex';
 import { printedPartyName } from './contract-types/signatory';
 import type { SigningMethod } from './signing-module/provider';
@@ -18,7 +18,7 @@ export function drawOperatorRepairAnnex(w: Writer, fields: SubleaseContractField
   const doc = renderOperatorRepairAnnex(fields.operatorRepairAnnex, { operatorName, lesseeName: printedPartyName(typed, 'party_b'), signingMethod });
 
   w.addPage();
-  drawLessorLetter(w, { ...doc, signerTitle: partyLabels('sublease').partyA }, operatorName, signingMethod);
+  drawConfirmationLetter(w, { ...doc, signerTitle: partyLabels('sublease').partyA }, operatorName, signingMethod);
   const signaturePage = w.doc.getPageCount() - 1;
   drawRepairSchedule(w, doc, OPERATOR_REPAIR_COLUMN_WIDTHS);
   return signaturePage;

@@ -4,7 +4,7 @@
 import { SUBLEASE_CONSENT_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE_V1 } from '../clause-library';
 import { createPdfWriter } from '../pdf';
 import { BODY_SIZE, statusAnnexStampBaseline } from '../pdf-layout';
-import { drawLessorLetter } from '../pdf-lessor-letter';
+import { drawConfirmationLetter } from '../pdf-confirmation-letter';
 import type { SigningMethod } from '../signing-module/provider';
 import { unreviewedNotice } from '../template-registry';
 import { renderSubleaseConsent, type SubleaseConsent } from './index';
@@ -25,7 +25,7 @@ export async function generateSubleaseConsentPdf(consent: SubleaseConsent, signi
   const doc = renderSubleaseConsent(consent);
   const w = await createPdfWriter();
 
-  drawLessorLetter(w, doc, consent.lessorName, signingMethod);
+  drawConfirmationLetter(w, doc, consent.lessorName, signingMethod);
   const signaturePage = w.doc.getPageCount() - 1;
 
   w.addPage();

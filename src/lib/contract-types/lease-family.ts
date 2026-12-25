@@ -6,8 +6,12 @@
 import { bindTemplate } from '../clause-library';
 import { depositWithinLimit, leaseTermDays, MIN_LEASE_TERM_DAYS } from '../lease-family-terms';
 import { TERMS, type ContractType } from '../labels';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
+import { leaseNoticeTermIssues, noticeTermsProfileOf } from '../lease-notice/terms';
+import { paymentTermsWithAnnexFees } from '../lease-payment-terms/annex-fees';
+import { paymentTermIssues, paymentTermsProfileOf } from '../lease-payment-terms/terms';
 import { currentTemplate } from '../template-registry';
-import type { ContractPartyRole, LeaseFamilyTerms, LeaseTermsFields } from '../types';
+import type { ContractPartyRole, LeaseFamilyTerms, LeaseTermsFields, MasterLeaseContractFields, SubleaseContractFields } from '../types';
 import { routingSnapshotFor } from './case-kind';
 import type { ContractListSummary, InitialFieldsInput, PartyIdentity } from './types';
 
@@ -65,6 +69,20 @@ export function operatorRepresentativeIssues(f: { terms?: LeaseFamilyTerms }, si
   return f.terms?.[side]?.representative?.trim() ? [] : [OPERATOR_REPRESENTATIVE_LABEL];
 }
 
+/**
+ * 租金支付、費用負擔與雙方約定事項還沒選的項目（#1316），順序照公告的點次。
+ * 包租 v5 以下、轉租 v4 以下的條文不用這些欄位，回空陣列。
+ */
+export function agreedTermIssues(type: LeaseFamilyNewType, f: MasterLeaseContractFields | SubleaseContractFields): string[] {
+  const payment = paymentTermsProfileOf(type);
+  const notice = noticeTermsProfileOf(type);
+  if (!usesAgreedTerms(type, f) || !payment || !notice) return [];
+  return [
+    ...paymentTermIssues({ payDay: f.payDay, paymentTerms: paymentTermsWithAnnexFees(f.paymentTerms, f.conditionAnnex), notarized: f.leaseTerms?.notarization === 'agreed' }, payment),
+    ...leaseNoticeTermIssues(f.leaseTerms, notice),
+  ];
+}
+
 export function leaseFamilyParty(fields: LeaseTermsFields, role: ContractPartyRole): PartyIdentity {
   return role === 'party_a'
     ? { name: fields.landlordName, email: fields.landlordEmail }
@@ -107,7 +125,8 @@ export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, e
     deposit: property.default_rent != null ? property.default_rent * 2 : null,
     startDate: '',
     endDate: '',
-    payDay: 5,
+    // 由雙方約定的版本不預填：預填的日期會被當成雙方已經約定（#1316）
+    payDay: template && usesAgreedTerms(type, { templateVersion: template.version }) ? null : 5,
     extra: '',
     ...(template ? bindTemplate([], { template, library: [] }) : {}),
   };

@@ -5,10 +5,11 @@
 // 注意：withPayeeAccount、getPayeeAccount 不得在 withCaseMemberTx 裡呼叫。那裡會把連線切成主辦組織，讀取政策看到的是主辦組織，
 // 任何案件成員（包含經紀業者）都會讀到完整帳號。只在主辦組織的交易（inOrgTx、readInOrgTx）或當事人自己的連線裡呼叫。
 // 稽核事件與合約歷程不寫帳號：存檔（saveDraft）本來就不寫稽核，這裡也不寫。
-// 哪些合約類型收這個欄位由 lease-payment-terms 的 paymentTermsProfileOf 決定：目前只有住宅租賃，包租與轉租由 #1316 接上。
+// 哪些合約類型收這個欄位由 lease-payment-terms 的 paymentTermsProfileOf 決定：住宅租賃、包租與轉租。包租 v5 以下與轉租 v4 以下存草稿時不收（#1316）。
+// 轉租案件的屋主連轉租契約都讀不到（org.contracts 的讀取政策，MIL-211）；經紀業者與管理人員讀得到契約，帳號只有遮罩。
 
-import { usesLeaseNotice } from '../contract-clauses';
 import type { ContractType } from '../labels';
+import { usesAgreedTerms } from '../lease-notice/agreed-terms';
 import { maskAccountNumber, normalizeAccountNumber, paymentTermsProfileOf } from '../lease-payment-terms/terms';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -146,11 +147,11 @@ export async function preparePayeeCopy<F extends ContractFields>(tx: OrgTx, sour
 }
 
 /**
- * 送簽前檢查用：v7 選轉帳、欄位有遮罩，但完整帳號不在（`contract` 是 `withPayeeAccount` 之後的合約，沒有 `transferAccount`）。
+ * 送簽前檢查用：由雙方選的範本版本（租賃 v7、包租 v6、轉租 v5 起）選轉帳、欄位有遮罩，但完整帳號不在（`contract` 是 `withPayeeAccount` 之後的合約，沒有 `transferAccount`）。
  * 呼叫端必須是主辦組織，才讀得到帳號列；讀不到的身分拿到的合約沒有完整帳號，會被誤判成缺漏。
  */
 export function payeeAccountMissing(contract: { contract_type: ContractType; fields: ContractFields }): boolean {
-  if (!paymentTermsProfileOf(contract.contract_type) || !usesLeaseNotice(contract.fields as never)) return false;
+  if (!usesAgreedTerms(contract.contract_type, contract.fields)) return false;
   const t = termsOf(contract.fields);
   return t?.rentPayment === 'transfer' && !!t.transferAccountMasked && !t.transferAccount;
 }
