@@ -273,6 +273,14 @@ if printf '%s\n' "$out" | grep -q "$sp"; then ok "殘留行程清單列出符合
 kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
 out2=$(HEAVY_ORPHAN_PATTERN="sleep $mark3" "$ORPH" 2>&1)
 if printf '%s\n' "$out2" | grep -q "沒有"; then ok "沒有符合的行程時說沒有"; else bad "沒有符合的行程時說沒有" "$out2"; fi
+# 啟動參數後面可能接著環境變數（#1646）：清單只印程式名稱與比對到的樣式，不印其餘的啟動參數
+mark4="orphan-mark-$$"
+sh -c "exec perl -e 'sleep 60' $mark4 SECRET_TOKEN=leaked" & sp=$!
+sleep 0.3
+out3=$(HEAVY_ORPHAN_PATTERN="$mark4" "$ORPH" 2>&1)
+if printf '%s\n' "$out3" | grep -q "^$sp "; then ok "查行程的清單用啟動參數找得到行程"; else bad "查行程的清單用啟動參數找得到行程" "$out3"; fi
+if printf '%s\n' "$out3" | grep -q "SECRET_TOKEN"; then bad "查行程的清單不印出啟動參數與環境變數"; else ok "查行程的清單不印出啟動參數與環境變數"; fi
+kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
 if ! grep -qE "kill|rm -" "$ORPH"; then ok "清單指令唯讀（不含 kill 與 rm）"; else bad "清單指令唯讀"; fi
 
 # --- 記憶體不足回傳 76（只在有 memory_pressure 的 macOS 測）---

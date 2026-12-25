@@ -75,7 +75,13 @@ webhook 接收端是 `/api/webhooks/dottedsign`。簽署流程與 Quick Sign 代
 
 先用 `pgrep -f <字串>` 取行程編號，再用 `ps -o pid,etime,comm -p <編號>` 看時間與名稱。
 
-原因：在這台 Mac 上，`pgrep` 同時用 `-f` 與 `-l`、`ps` 的欄位含 `command` 或 `args`、`ps -E` 與 `ps eww`，都會連環境變數一起印出，金鑰會留在對話紀錄裡（#1591，2026-12-25）。
+原因：在這台 Mac 上，改過標題的行程（例如 `npm exec`）啟動參數後面接著環境變數。凡是印出啟動參數的寫法都會連環境變數一起印出，金鑰會留在對話紀錄裡（#1591、#1646，2026-12-26 逐一只數次數查證）。下列寫法在執行前被擋下，判斷在 `scripts/hooks/guard-process-list.mjs`：
+
+- `pgrep` 同時用 `-f` 與 `-l`。
+- `ps` 沒有用 `-o` 指定欄位，例如 `ps aux`、`ps -ef`、`ps -p <編號>`、`ps -E`、`ps eww`。
+- `ps` 的欄位含 `command` 或 `args`。
+
+只要看行程還在不在時，把輸出導到 `/dev/null`，不會被擋。
 
 ## 停共用的 PostgreSQL 容器之前
 
