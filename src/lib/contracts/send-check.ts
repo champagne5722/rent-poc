@@ -15,7 +15,17 @@ import type { OrgTx } from '../pg/with-tx';
 import { refreshPracticeFields } from '../practice-platform-fields';
 import { getPracticeRegistry } from '../practice-registry';
 import { loadSendInputs, prepareContractSend, type PreparedContractSend, type SendInputs } from '../practitioner-assignment/send';
-import { isCalendarDate } from '../review-period';
+import {
+  renewalLesseeCheck,
+  renewalSourceLesseeUnclearMessage,
+  renewalSourceOf,
+  RENEWAL_LESSEE_CHANGED_CODE,
+  RENEWAL_LESSEE_CHANGED_MESSAGE,
+  RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE,
+  type RenewalLesseeCheck,
+} from '../case-store/renewal';
+import { dbNow } from '../pg/clock';
+import { isCalendarDate, taipeiDateOf } from '../review-period';
 import type { SendBlockCode, SendBlockReason, SendNotice } from '../send-preconditions';
 import type { SigningMethod } from '../signing-module/provider';
 import { statusAnnexPageMap } from '../status-annex/server';
@@ -25,6 +35,7 @@ import { storedSignatureFieldProblems } from '../signature-fields-check';
 import { refreshOwnerName, resolveContractOwnerName, type OwnerNameCode, type OwnerNameResolution } from './owner-name';
 import { withPayeeAccount } from './payee-account';
 import { contractPreviewPageCount } from './preview-pdf';
+import { RENEWAL_ASSUMPTIONS, renewalStartIssue, type RenewalStartIssue, type RenewalStartIssueCode } from './renewal-draft';
 import { getContractCaseId } from './repository';
 import { withCorrectedTenantEmail } from './tenant-email';
 
@@ -56,6 +67,9 @@ export type SendCheckCode =
   | 'paper_not_supported'
   | 'paper_no_counterparty'
   | 'consent_not_sendable'
+  | RenewalStartIssueCode
+  | typeof RENEWAL_LESSEE_CHANGED_CODE
+  | typeof RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE
   // 存著的簽名框落在不存在的頁上、或簽署人不是這份合約的席位（#1521）。只有線上擋
   | 'signature_field_off_page'
   | 'signature_field_unknown_seat'
@@ -97,6 +111,18 @@ export interface SendFacts {
   ownerName: OwnerNameResolution | null;
   /** 量簽名框頁數用的合約：租金收款帳號放回完整帳號（#1336），和送簽的 PDF 相同。不帶時用 `contract`。只讀用，不得寫回草稿。 */
   previewContract?: Contract;
+  /** 續約契約的事實（#1475）。不是續約案件的租賃契約、其他合約類型是 null 或不帶。 */
+  renewal?: RenewalSendFacts | null;
+}
+
+/** 續約契約送簽前要比對的事實。 */
+export interface RenewalSendFacts {
+  /** 來源案件的租期迄日。沒有時是 null，不判起日。 */
+  sourceTermEnd: string | null;
+  /** 送簽當天：資料庫的現在換成台灣日期，和起日鎖的「存檔當天」同一個來源（lockedRenewalStart）。 */
+  sendDay: string;
+  /** 承租人和來源案件相同嗎：same、changed（人數或身分不同），或 source_unclear（來源案件的有效承租人不是剛好一位）。 */
+  lessee: RenewalLesseeCheck;
 }
 
 export type SendEvaluation =
@@ -160,11 +186,42 @@ export async function loadSendFacts(tx: OrgTx, contract: Contract): Promise<Send
   // 同一個租賃單位同時只能有一件同種的委託或包租，期間不得重疊，跨組織也算。租約與包租的期間也不得並存（0326）
   const term = termOf(contract);
   // 轉租：同一個物件的整戶與分租單位，轉租的期間不得重疊（#1260）
-  const termConflict = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) ? await caseTermConflict(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
+  // 迄日早於起日時不查（期間組不出來，資料庫會報錯）：缺漏檢查已擋下（#1475）
+  const termConflict = term && caseId !== null && isCalendarDate(term[0]) && isCalendarDate(term[1]) && (term[0] as string) <= (term[1] as string) ? await caseTermConflict(tx, caseId, { start: term[0] as string, end: term[1] as string }) : null;
   const termAvailable = termConflict === null;
   const consentDocument = contract.contract_type === 'master_lease' && caseId !== null ? await currentDocument(tx, caseId, 'sublease_consent') : null;
   const ownerName = await resolveContractOwnerName(tx, contract);
-  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName, previewContract: await withPayeeAccount(tx, contract) };
+  const renewal = contract.contract_type === 'lease' && caseId !== null ? await loadRenewalSendFacts(tx, caseId, contract.fields.tenantEmail) : null;
+  return { contract, inputs: await loadSendInputs(tx, contract.id), mandateItems, caseId, disclosurePending, termAvailable, termConflict, consentDocument, ownerName, renewal, previewContract: await withPayeeAccount(tx, contract) };
+}
+
+/** 續約案件的租賃契約才有：來源案件的迄日、送簽當天、承租人比對的結果。不是續約案件回 null。 */
+async function loadRenewalSendFacts(tx: OrgTx, caseId: string, tenantEmail: string): Promise<RenewalSendFacts | null> {
+  const source = await renewalSourceOf(tx, caseId);
+  if (!source) return null;
+  return {
+    sourceTermEnd: source.termEnd,
+    sendDay: taipeiDateOf(await dbNow(tx)),
+    lessee: await renewalLesseeCheck(tx, { caseId, sourceCaseId: source.sourceCaseId, tenantEmail }),
+  };
+}
+
+/** 續約起日擋下時的說明。允許的範圍由 renewalStartIssue 算，這裡只組句子。 */
+const RENEWAL_START_MESSAGE: Record<RenewalStartIssueCode, (issue: RenewalStartIssue, termEnd: string) => string> = {
+  renewal_term_overlaps: (i, end) => `續約的租期起日必須晚於上一份的租期迄日 ${end}，最早是 ${i.earliest}`,
+  renewal_term_gap: (i) => `上一份租期屆滿前送簽的續約，租期起日必須是 ${i.earliest}（上一份迄日的次日）`,
+  renewal_start_too_late: (i) => `上一份租期屆滿後才送簽的續約，租期起日得選 ${i.earliest} 到 ${i.latest}（送簽後 ${RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend} 日內）`,
+};
+
+/** 續約契約的擋下（#1475）：起日和上一份的租期、承租人和上一份相同。 */
+function renewalBlocks(contract: Contract, renewal: RenewalSendFacts): SendBlock[] {
+  const blocks: SendBlock[] = [];
+  const startDate = contract.contract_type === 'lease' ? contract.fields.startDate : '';
+  const issue = renewalStartIssue({ startDate, sourceTermEnd: renewal.sourceTermEnd, sendDay: renewal.sendDay });
+  if (issue) blocks.push(refusedBlock(409, RENEWAL_START_MESSAGE[issue.code](issue, renewal.sourceTermEnd ?? ''), issue.code));
+  if (renewal.lessee.kind === 'changed') blocks.push(refusedBlock(409, RENEWAL_LESSEE_CHANGED_MESSAGE, RENEWAL_LESSEE_CHANGED_CODE));
+  if (renewal.lessee.kind === 'source_unclear') blocks.push(refusedBlock(409, renewalSourceLesseeUnclearMessage(renewal.lessee.count), RENEWAL_SOURCE_LESSEE_UNCLEAR_CODE));
+  return blocks;
 }
 
 /**
@@ -321,6 +378,9 @@ async function evaluateWithMethod(facts: SendFacts, method: SigningMethod, now: 
   if (facts.ownerName && !facts.ownerName.ok) blocks.push(refusedBlock(409, facts.ownerName.message, facts.ownerName.code));
 
   if (missing.length > 0) blocks.push(fieldsBlock(contract, missing));
+
+  // 續約：起日接在上一份之後、承租人和上一份相同（#1475）。線上與紙本相同
+  if (facts.renewal) blocks.push(...renewalBlocks(contract, facts.renewal));
 
   if (!facts.termAvailable) {
     const sublet = facts.termConflict === 'whole_unit_sublet' || facts.termConflict === 'sublet_unit_sublet' ? facts.termConflict : null;

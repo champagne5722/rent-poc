@@ -10,6 +10,7 @@ import { newUlid } from '@/lib/pg/ulid';
 import { Unauthenticated, type OrgRole } from '@/lib/request-context';
 import { POST as postContract } from '../contracts/route';
 import { POST as postAbandon } from './[id]/abandon/route';
+import { POST as postMoveOut } from './[id]/move-out/route';
 import { POST as postRenewal } from './[id]/renewal/route';
 
 // 屋主對生效中的自租案件續約（#1473，規格 #1471）。接縫是 POST /api/cases/[id]/renewal 的 response。
@@ -255,6 +256,8 @@ describe('案件不存在的回應：逐位元相同', () => {
 
 describe('同時到達的兩個請求', () => {
   it('同一件來源案件的兩個續約請求同時到達，只有一個成功（寫入前鎖住來源案件）', async () => {
+    // 驗的是路由層的結果：兩個請求一起送，回一個 201、一個 409 renewal_exists，最後只有一件續約案件。PGlite 只有一條連線，兩個交易實際上依序執行，
+    // 所以這裡驗不到「第二個交易等第一個的鎖」；鎖的等待由 case-renewals.pg.test.ts（真實 PostgreSQL）驗
     const source = await activeLease();
     const results = await Promise.all([renew(source.caseId), renew(source.caseId)]);
     const out = await Promise.all(results.map(async (r) => ({ status: r.status, code: (await json(r)).code as string | undefined })));
@@ -285,5 +288,36 @@ describe('接續不是前提', () => {
     // 續約案件沒有任何前提連結：org.case_links 不記續約
     expect(await rowsOf(kit.orgA, 'SELECT 1 FROM org.case_links WHERE case_id = $1 OR prerequisite_case_id = $1', [caseId])).toEqual([]);
     expect(await rowsOf(kit.orgA, 'SELECT 1 FROM org.case_links')).toEqual([]);
+  });
+});
+
+describe('退租：有進行中的續約時擋下（renewal_in_progress）', () => {
+  const moveOut = (caseId: string) => postMoveOut(new NextRequest('http://localhost/api/x', { method: 'POST', body: JSON.stringify({ endReason: 'expiry' }) }), ids(caseId));
+
+  it('續約案件是草稿或簽署中：發起退租回 409 renewal_in_progress，來源案件仍在生效中', async () => {
+    for (const state of ['draft', 'signing']) {
+      const source = await activeLease();
+      const caseId = (await json(await renew(source.caseId))).data.case_id as string;
+      if (state !== 'draft') await setState(kit.orgA, caseId, state);
+      const res = await moveOut(source.caseId);
+      expect(res.status, state).toBe(409);
+      expect(await json(res), state).toMatchObject({ code: 'renewal_in_progress', error: expect.stringContaining('放棄續約') });
+      expect((await rowsOf<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [source.caseId]))[0].state).toBe('active');
+    }
+  });
+
+  it('續約案件已放棄或已生效：發起退租照常', async () => {
+    for (const state of ['aborted', 'active']) {
+      const source = await activeLease();
+      const caseId = (await json(await renew(source.caseId))).data.case_id as string;
+      await setState(kit.orgA, caseId, state);
+      const res = await moveOut(source.caseId);
+      expect(res.status, `${state}：${await res.clone().text()}`).toBe(200);
+    }
+  });
+
+  it('沒有續約案件：發起退租照常', async () => {
+    const source = await activeLease();
+    expect((await moveOut(source.caseId)).status).toBe(200);
   });
 });

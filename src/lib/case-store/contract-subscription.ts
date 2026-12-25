@@ -9,6 +9,7 @@ import { settlePaperConsent } from '../case-documents/paper';
 import { isCalendarDate } from '../review-period';
 import { justActivated, onCaseActivated } from './activation';
 import { settleContractLessee } from './commands';
+import { carryRenewalCoLessees } from './renewal';
 import { dispatch } from './dispatch';
 import { deliverMissingConsents } from '../sublease-consent-delivery/deliver';
 import { lockCase } from '../sublease-consent-delivery/store';
@@ -61,6 +62,8 @@ export async function onContractSentForCase(tx: OrgTx, contract: Contract, at?: 
 
   // 換了承租人時，前一位在同一個交易失去成員資格（#1268）
   await settleContractLessee(tx, caseId, contract, { now });
+  // 續約（#1475）：來源案件的共同承租人在送簽時才帶入續約案件，和承租人本人同一個時點
+  await carryRenewalCoLessees(tx, caseId, now);
   // 轉租：簽訂契約書時就要把附件二交給承租人（條例第 29 條第 2 項，#1053）。承租人加入之後才知道交給誰。交付失敗不讓送簽回滾
   await deliverMissingConsents(tx, caseId, 'contract_sent', now);
 }

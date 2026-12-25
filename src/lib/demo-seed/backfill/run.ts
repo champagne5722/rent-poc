@@ -17,6 +17,7 @@ import type { SigningModule } from '../../signing-module/module';
 import { AUTOMATION_TASK_THRESHOLD, TaskQuotaExceeded } from '../../signing-module/task-quota';
 import { seedAcceptance } from '../mock-data/seed/acceptance';
 import { seedAcceptanceMandates } from '../mock-data/seed/acceptance-mandate';
+import { seedRenewalDemo } from '../mock-data/seed/renewal-demo';
 import { backfillHistory, type HistoryResult } from './history';
 import { backfillListingPhotos, bump, demoListingStatus, type DemoListingStatus } from './listings';
 import { createSeedCtx, runMockSeedWith } from '../mock-data/seed/run';
@@ -255,8 +256,11 @@ export async function runDemoBackfill(deps: MockSeedDeps): Promise<BackfillRepor
   report.failed += photos.failed;
   // 種子的 ctx.orgs 只有示範組織。使用者自己建的組織不在裡面
   for (const org of ctx.orgs.values()) await rerouteOrg(ctx, org, report, history.unfinishedCaseIds);
-  report.empty = Object.keys(report.seeded).length === 0 && report.rerouted.contract === 0 && report.rerouted.sublease_consent === 0 && report.failed === 0;
   report.listings = await demoListingStatus(ctx);
+  // 續約的示範（#1475）。失敗時的處理和同一支程式的驗收組織種子（seedAcceptance、seedAcceptanceMandates）相同：照常丟出例外。
+  // 排在最後：它失敗時，前面的補資料、改送沙盒與刊登都已做完，不會被它拖住。它不用點點簽沙盒，所以不會因為額度失敗
+  for (const step of await seedRenewalDemo(ctx)) if (step.result === 'created') bump(report.seeded, step.step.split('：')[0]);
+  report.empty = Object.keys(report.seeded).length === 0 && report.rerouted.contract === 0 && report.rerouted.sublease_consent === 0 && report.failed === 0;
   return report;
 }
 

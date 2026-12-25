@@ -172,7 +172,8 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
     fields = withParty({ contract_type: type, fields }, 'party_a', { name: await ownerName(), email: lessor.email });
   }
   if (input.renewal) {
-    // 續約（#1474）：以上面的新草稿為底，蓋上來源案件目前的租賃契約。出租人、房子的標示、權利範圍、設備附件留新草稿的值
+    // 續約（#1474）：以上面的新草稿為底，蓋上來源案件目前的租賃契約。出租人、房子的標示、登記標示（premises，物件現在沒有時不帶上一份的舊值）、權利範圍、設備附件留新草稿的值。
+    // 每個鍵取哪一份由 renewal-draft.ts 的 RENEWAL_KEY_SOURCE 決定
     const source = await getCase(tx, input.renewal.sourceCaseId);
     const sourceContract = source?.currentContractId ? await getContract(tx, source.currentContractId, 'share') : null;
     if (!source || !sourceContract) throw new Error(`續約的來源案件 ${input.renewal.sourceCaseId} 找不到目前的契約`);
@@ -221,6 +222,7 @@ export async function createRenewalCaseDraft(tx: OrgTx, actor: DraftActor, input
   // 出租人成員與來源案件相同。來源案件沒有現任出租人是資料不一致，不悄悄改用呼叫者
   const lessor = await findActiveMemberIdentity(tx, source.id, 'lessor');
   if (!lessor) throw new Error(`續約的來源案件 ${source.id} 找不到出租人成員`);
+  // 共同承租人不在這裡加：送簽時才帶入續約案件（carryRenewalCoLessees，#1475），和承租人本人同一條規則
   return createCaseDraftFromProperty(
     tx,
     actor,

@@ -176,7 +176,11 @@ export function describeCaseRenewals(label: string, open: () => Promise<CaseRene
       });
     });
 
-    /** 兩個交易各自一條連線。第一個做完 `firstWork` 後停住（還沒結束），第二個開始做 `secondWork`；回傳第二個在第一個結束前有沒有做完。 */
+    /**
+     * 兩個交易各自一條連線。第一個做完 `firstWork` 後停住（還沒結束），第二個開始做 `secondWork`；回傳第二個在第一個結束前有沒有做完。
+     * 判斷不靠固定的等待時間：第二個交易開始前先送出自己的連線編號（訊號），再由第三條連線查 pg_locks，
+     * 看到第二個交易在等一個沒拿到的鎖（或它已經做完）才放開第一個。上限 10 秒，超過時測試失敗，不放行。
+     */
     async function raceTwo<A, B>(firstWork: (tx: OrgTx) => Promise<A>, secondWork: (tx: OrgTx) => Promise<B>): Promise<{ first: A; second: B; secondDoneBeforeFirstEnds: boolean }> {
       let releaseFirst: () => void = () => {};
       const firstHolds = new Promise<void>((resolve) => (releaseFirst = resolve));
@@ -190,12 +194,21 @@ export function describeCaseRenewals(label: string, open: () => Promise<CaseRene
       });
       await ready;
       let secondDone = false;
+      let signal: (pid: number) => void = () => {};
+      const secondStarted = new Promise<number>((resolve) => (signal = resolve));
       const second = inA(async (tx) => {
+        signal((await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0].pid);
         const out = await secondWork(tx);
         secondDone = true;
         return out;
       });
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      const pid = await secondStarted;
+      const waitingOnLock = () => inA(async (tx) => (await tx.query<{ waiting: boolean }>('SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = $1 AND NOT granted) AS waiting', [pid])).rows[0].waiting);
+      const deadline = Date.now() + 10_000;
+      while (!secondDone && !(await waitingOnLock())) {
+        if (Date.now() > deadline) throw new Error('第二個交易 10 秒內沒有等鎖，也沒有做完');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
       const secondDoneBeforeFirstEnds = secondDone;
       releaseFirst();
       return { first: await first, second: await second, secondDoneBeforeFirstEnds };

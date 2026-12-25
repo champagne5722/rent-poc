@@ -14,6 +14,7 @@ import type { RequestContext } from '../request-context';
 import { MAX_PHOTOS_PER_SUPPLEMENT, MISSING_MESSAGES } from './content';
 import type { InspectionAudience, InspectionView } from './types';
 import type { CreateFailure, DraftFailure, PhotoFailure, PhotoFile, SubmitFailure, SupplementFailure } from './repository';
+import { RENEWAL_IN_PROGRESS_CODE, RENEWAL_IN_PROGRESS_MESSAGE } from '../case-store/renewal';
 import type { DeemFailure, DemandNoticeFailure, MoveOutFailure } from './move-out';
 
 // 點交 route 共用的小工具（MIL-135）。出租方的 route 在主辦組織的脈絡內寫入，承租人的 route 在 /api/tenant 底下走 withCaseMemberTx。
@@ -142,6 +143,8 @@ export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' |
       return jsonError(400, '屋主提前終止包租時，請填知悉的日期', 'known_on_required');
     case 'known_on_in_future':
       return jsonError(400, '知悉的日期不得晚於今天', 'known_on_in_future');
+    case 'renewal_in_progress':
+      return jsonError(409, RENEWAL_IN_PROGRESS_MESSAGE, RENEWAL_IN_PROGRESS_CODE);
   }
 }
 
