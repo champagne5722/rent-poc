@@ -180,10 +180,10 @@ export function describeSubleaseOwnerRead(label: string, open: () => Promise<Mov
       expect(notice, JSON.stringify({ templateVersion, premisesTerms })).toMatchObject(expected);
     }
 
-    it('契約欄位的值形狀不對：照樣讀得到，結果和通知信、附件二的取值規則相同', async () => {
+    it('合約欄位的值形狀不對：照樣讀得到，結果和通知信、附件二的取值規則相同', async () => {
       const PART = { scope: 'part', partFloor: '3', partRoomKind: 'rooms', partRooms: 2, partArea: 20 };
-      for (const version of ['5', ' 5 ', '4', '', '五', 'v5', '5abc', 5.5, true, null, {}]) await expectSameAsScope(version, PART);
-      for (const bad of ['', ' ', '二', '2', null, true, [], {}, 1e20, -1]) await expectSameAsScope(5, { ...PART, partRooms: bad, partArea: bad });
+      for (const version of ['5', ' 5 ', '4', '', '五', 'v5', '5abc', '+5', '5.', '.5', '5e0', '-5', '12345678901', 5.5, 1e300, true, null, {}]) await expectSameAsScope(version, PART);
+      for (const bad of ['', ' ', '二', '2', null, true, [], {}, -1, 0, 0.005, 1e-7, 1e-300, 1.005, -0.005, -2.675, 1e13 + 0.123, 45035996273704.97, 123456789012345.67, 2 ** 53 + 2, 12345678901234567890, 1e20, 1e21, 1.5e22, 1e299]) await expectSameAsScope(5, { ...PART, partRooms: bad, partArea: bad });
       for (const bad of ['', 3, null, true, {}]) {
         await expectSameAsScope(5, { ...PART, partFloor: bad });
         await expectSameAsScope(5, { ...PART, partRoomKind: 'unit', partUnitNo: bad });
