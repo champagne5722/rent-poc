@@ -59,6 +59,12 @@ webhook 接收端是 `/api/webhooks/dottedsign`。簽署流程與 Quick Sign 代
 - ngrok 的檢查介面在 port 4040。`GET /api/requests/http` 能讀 webhook 的原始請求，含 `Signature` header。
 - worktree 沒有 `.env.local`。要用 live 模式時，從 repo 根目錄複製過來，用完刪除。
 
+## 查執行中的程式
+
+先用 `pgrep -f <字串>` 取行程編號，再用 `ps -o pid,etime,comm -p <編號>` 看時間與名稱。
+
+原因：在這台 Mac 上，`pgrep` 同時用 `-f` 與 `-l`、`ps` 的欄位含 `command` 或 `args`、`ps -E` 與 `ps eww`，都會連環境變數一起印出，金鑰會留在對話紀錄裡（#1591，2026-12-25）。
+
 ## 停共用的 PostgreSQL 容器之前
 
 容器 `rentpoc-pg-verify`（port 54329）是驗證者共用的。啟動方式與用途在 `docs/agents/implementing.md` 的「真實 PostgreSQL 測試」。
@@ -66,7 +72,7 @@ webhook 接收端是 `/api/webhooks/dottedsign`。簽署流程與 Quick Sign 代
 停它之前必須做三項檢查：
 
 1. 執行 `ls ~/.local/state/rent-poc/heavy/slots/`，確認沒有別人的名額檔。
-2. 執行 `pgrep -fl verify.sh`，確認沒有結果。
+2. 執行 `pgrep -f verify.sh`，確認沒有結果。
 3. 確認容器是自己啟動的。不是自己啟動的就不停。
 
 原因：曾經有主控停容器時，名額目錄看起來是空的，但另一個主控的 verify 正在跑，那一輪驗證因此作廢。子對話不要停這個容器。
