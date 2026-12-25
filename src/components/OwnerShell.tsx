@@ -7,6 +7,7 @@ import { OWNER_NAV_ITEMS, OWNER_ROOT_HREF, resolveOwnerNavKey } from '@/lib/nav'
 import type { OwnerSession } from '@/lib/owner-session';
 import ShellHeader from './ShellHeader';
 import styles from './OwnerShell.module.css';
+import { BRAND_NAME } from '@/lib/brand-name';
 
 // 屋主端殼層（MIL-94，MIL-173）：上方列放五個入口（MIL-268），沒有側邊選單，也沒有「建立合約」。頂部列與後台共用 ShellHeader。375px 寬時不得水平捲動。
 // 沒有屋主身分時，所有屋主端頁面都改顯示空狀態，不渲染頁面內容。
@@ -25,7 +26,7 @@ export default function OwnerShell({
       <ShellHeader
         start={
           <Link href={OWNER_ROOT_HREF} className={styles.brand}>
-            <Typography.Text strong>租房雲端管理平台</Typography.Text>
+            <Typography.Text strong>{BRAND_NAME}</Typography.Text>
           </Link>
         }
         // 選單有資產總覽、物件、案件、申請、通知五項（MIL-268），有屋主身分就畫。

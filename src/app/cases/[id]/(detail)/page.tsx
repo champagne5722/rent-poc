@@ -7,8 +7,9 @@ import { loadCaseDetailNext, type CaseDetailNextLoad } from '@/lib/case-detail/s
 import { isUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenDetail from './ForbiddenDetail';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '案件詳情｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('案件詳情') };
 
 // 案件詳情（MIL-115、MIL-184、#874、#913、#955、#986、#1394）。畫面是認可的原型的官方外觀（components/case-detail/CaseDetailNext.tsx），載入中的骨架畫面在同資料夾的 loading.tsx。
 // 一律讀資料庫，看得到什麼由登入者與案件的關係決定。網址的 ?account= 不再有作用。

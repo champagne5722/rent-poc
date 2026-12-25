@@ -7,8 +7,9 @@ import { isUlid } from '@/lib/pg/ulid';
 import ForbiddenDetail from '../../(detail)/ForbiddenDetail';
 import { isAnnexKind, type AnnexKind } from '@/lib/contract-annex/view';
 import { Unauthenticated } from '@/lib/request-context';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '合約附件｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('合約附件') };
 
 // 包租契約書的附件一（現況確認書）與附件三（出租人負擔修繕費用確認書）的填寫畫面（#862）。
 // 只有新版，沒有舊版可退回。annex 是 condition（附件一）或 repair（附件三）。
