@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FileStore } from './file-store';
 import { sha256Hex } from './file-store';
-import { PHOTO_MAX_BYTES } from './photo-check';
+import { checkPhotoFile, PHOTO_ERROR_MESSAGES, PHOTO_MAX_BYTES } from './photo-check';
 import {
   discardPhoto,
   readPhotoUpload,
@@ -31,7 +31,38 @@ function memoryStore(): FileStore & { files: Map<string, Uint8Array> } {
   };
 }
 
-const fileOf = (bytes: Uint8Array, name = 'a.jpg') => ({ size: bytes.byteLength, name, arrayBuffer: async () => new Uint8Array(bytes).buffer });
+// 假檔案：有 slice（只讀開頭）與 arrayBuffer（整個讀）。reads 記下每次讀了幾個位元組。
+function fileOf(bytes: Uint8Array, name = 'a.jpg') {
+  return {
+    size: bytes.byteLength,
+    name,
+    slice: (start?: number, end?: number) => {
+      const part = new Uint8Array(bytes.slice(start, end));
+      return { arrayBuffer: async () => part.buffer as ArrayBuffer };
+    },
+    arrayBuffer: async () => new Uint8Array(bytes).buffer as ArrayBuffer,
+  };
+}
+
+/** 宣稱 size 位元組、但整個讀會失敗的假檔案：用來確認超過上限的檔沒有被整個讀進記憶體。 */
+function hugeFile(head: Uint8Array, size: number, name = 'big.bin') {
+  const reads: number[] = [];
+  return {
+    reads,
+    file: {
+      size,
+      name,
+      slice: (start = 0, end = size) => {
+        reads.push(end - start);
+        const part = new Uint8Array(size > 0 ? head.slice(start, end) : []);
+        return { arrayBuffer: async () => part.buffer as ArrayBuffer };
+      },
+      arrayBuffer: async (): Promise<ArrayBuffer> => {
+        throw new Error('超過上限的檔不得整個讀進記憶體');
+      },
+    },
+  };
+}
 
 describe('sniffPhotoType', () => {
   it('看檔頭判斷 JPEG 與 PNG，其他回 null', () => {
@@ -49,10 +80,47 @@ describe('readPhotoUpload', () => {
   });
 
   it('空檔、太大、類型不符各有原因', async () => {
-    expect(await readPhotoUpload({ size: 0, name: 'a', arrayBuffer: async () => new ArrayBuffer(0) })).toEqual({ ok: false, error: 'empty' });
-    expect(await readPhotoUpload({ size: PHOTO_MAX_BYTES + 1, name: 'a', arrayBuffer: async () => new ArrayBuffer(0) })).toEqual({ ok: false, error: 'too_large' });
+    expect(await readPhotoUpload(fileOf(new Uint8Array([])))).toEqual({ ok: false, error: 'empty' });
+    expect(await readPhotoUpload(hugeFile(JPEG, PHOTO_MAX_BYTES + 1).file)).toEqual({ ok: false, error: 'too_large' });
     expect(await readPhotoUpload(fileOf(new Uint8Array([1, 2, 3])))).toEqual({ ok: false, error: 'bad_type' });
   });
+
+  it('類型不對又超過大小：回 bad_type，不回 too_large', async () => {
+    const { file } = hugeFile(new TextEncoder().encode('%PDF-1.4'), PHOTO_MAX_BYTES + 1);
+    expect(await readPhotoUpload(file)).toEqual({ ok: false, error: 'bad_type' });
+  });
+
+  it('超過上限的檔只讀開頭的位元組，不整個讀進記憶體', async () => {
+    for (const head of [JPEG, new TextEncoder().encode('%PDF-1.4')]) {
+      const { file, reads } = hugeFile(head, PHOTO_MAX_BYTES * 5);
+      await readPhotoUpload(file); // arrayBuffer() 被呼叫就會丟例外，測試會失敗
+      expect(reads.length).toBeGreaterThan(0);
+      expect(Math.max(...reads)).toBeLessThanOrEqual(16);
+    }
+  });
+});
+
+// 畫面（checkPhotoFile）與伺服器（readPhotoUpload）的判斷順序：空檔、類型、大小。兩邊不一致時這組測試失敗（#1578）。
+describe('畫面與伺服器的判斷順序一致', () => {
+  const PDF = new TextEncoder().encode('%PDF-1.4');
+  const cases: { name: string; head: Uint8Array; size: number; reportedType: string; expected: string | null }[] = [
+    { name: '空檔', head: new Uint8Array([]), size: 0, reportedType: 'image/jpeg', expected: PHOTO_ERROR_MESSAGES.empty },
+    { name: '類型不對又超過大小', head: PDF, size: PHOTO_MAX_BYTES + 1, reportedType: 'application/pdf', expected: PHOTO_ERROR_MESSAGES.bad_type },
+    { name: '類型不對、大小在上限內', head: PDF, size: 1000, reportedType: 'application/pdf', expected: PHOTO_ERROR_MESSAGES.bad_type },
+    { name: '類型正確但超過大小', head: JPEG, size: PHOTO_MAX_BYTES + 1, reportedType: 'image/jpeg', expected: PHOTO_ERROR_MESSAGES.too_large },
+    { name: '類型正確、大小剛好在上限', head: PNG, size: PHOTO_MAX_BYTES, reportedType: 'image/png', expected: null },
+  ];
+
+  for (const c of cases) {
+    it(c.name, async () => {
+      expect(checkPhotoFile({ type: c.reportedType, size: c.size })).toBe(c.expected);
+      const { file } = hugeFile(c.head, c.size);
+      // 剛好在上限內的檔會被整個讀：換成可整個讀的版本
+      const server = c.size <= PHOTO_MAX_BYTES && c.size > 0 ? fileOf(new Uint8Array(c.size).map((_, i) => c.head[i] ?? 0)) : file;
+      const result = await readPhotoUpload(server);
+      expect(result.ok ? null : PHOTO_ERROR_MESSAGES[result.error]).toBe(c.expected);
+    });
+  }
 });
 
 describe('safeUploadName', () => {
