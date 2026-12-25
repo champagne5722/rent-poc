@@ -7,8 +7,9 @@ import { SESSION_COOKIE } from '@/lib/auth/config';
 import { listSessionIdentities } from '@/lib/auth/login-flow';
 import { requestContext } from '@/lib/current-request-context';
 import { Unauthenticated } from '@/lib/request-context';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '首頁｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('首頁') };
 
 // 登入後的簡單落點頁（#1520，ADR-0121 決議 3）：案件列表不支援的身分（平台營運者、沒有目前身分）的落點。
 // 不靠舊框架：外框是登入頁同一張置中的官方卡片，內容只有目前的登入身分、切換身分與登出。

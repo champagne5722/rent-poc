@@ -1,5 +1,5 @@
 <!-- diagram-design-profile
-name: 租房雲端管理平台
+name: 不動產資產管理平台
 slug: rent-cloud-admin
 source-url: none
 created: 2026-11-30

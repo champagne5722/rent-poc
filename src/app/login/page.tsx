@@ -9,8 +9,9 @@ import { safeNextPath } from '@/lib/auth/safe-next';
 import { requestContext } from '@/lib/current-request-context';
 import { landingPath, landingPathFor } from '@/lib/orgs/onboarding-rules';
 import { Unauthenticated } from '@/lib/request-context';
+import { documentTitle } from '@/lib/nav/labels';
 
-export const metadata: Metadata = { title: '登入｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle('登入') };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;

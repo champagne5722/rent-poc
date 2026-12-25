@@ -8,6 +8,7 @@ import type { TenantSession } from '@/lib/current-tenant-session';
 import IdentitySwitcher from './IdentitySwitcher';
 import LogoutButton from './LogoutButton';
 import styles from './TenantShell.module.css';
+import { BRAND_NAME } from '@/lib/brand-name';
 
 // 承租人端殼層（MIL-121）：沿用屋主端的上方列做法（F 線定案），沒有側邊選單，也沒有「建立合約」。
 // 沒有承租人身分時，所有承租人端頁面都改顯示空狀態，不渲染頁面內容。
@@ -27,7 +28,7 @@ export default function TenantShell({
         style={{ background: token.colorBgContainer, borderBottom: `1px solid ${token.colorSplit}` }}
       >
         <Link href={TENANT_ROOT_HREF} className={styles.brand} style={{ color: token.colorText }}>
-          <Typography.Text strong>租房雲端管理平台</Typography.Text>
+          <Typography.Text strong>{BRAND_NAME}</Typography.Text>
         </Link>
 
         {session && (

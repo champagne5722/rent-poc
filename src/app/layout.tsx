@@ -13,9 +13,10 @@ import { loadDesignTheme } from '@/lib/design-theme-loader';
 import { Unauthenticated } from '@/lib/request-context';
 import './globals.css';
 import './design-system.css';
+import { BRAND_NAME } from '@/lib/brand-name';
 
 export const metadata: Metadata = {
-  title: '租房雲端管理平台',
+  title: BRAND_NAME,
   description: '租賃合約電子簽約與物件管理平台',
 };
 

@@ -3,6 +3,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { KIND_LABEL } from './messages';
 import type { MandateRequestKind } from './status';
 import { formatMonthDay } from './view';
+import { BRAND_NAME } from '../brand-name';
 
 // 物件成立時，通知屋主，並提示「你還有一份申請沒送出」（MIL-224）。
 // 兩個成立點共用：營運者判定通過（ownership/desk.ts），營運者決定後來的成立或並存（ownership/conflict.ts）。
@@ -18,7 +19,7 @@ import { formatMonthDay } from './view';
 // - 提交交易之後，呼叫端用回傳的 receipts 呼叫 dispatchNotificationEmail。待法務確認：通知與 email 的文字。
 
 /** 寄件名義：平台。 */
-export const ESTABLISHED_MAIL_FROM = '租房雲端管理平台';
+export const ESTABLISHED_MAIL_FROM = BRAND_NAME;
 export const ESTABLISHED_MAIL_SUBJECT = '物件已成立';
 
 /** 屋主還沒送出而且連結還有效的申請。 */
