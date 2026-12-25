@@ -25,12 +25,13 @@ export interface PdfPages {
 }
 
 /** @param onPageMap 讀完回報頁面地圖。必須是穩定的函式，否則每次渲染都會重讀。 */
-export function usePdfPages(source: string, onPageMap?: (pages: PdfPageMap) => void): PdfPages {
+export function usePdfPages(source: string | null, onPageMap?: (pages: PdfPageMap) => void): PdfPages {
   // 結果連同它的來源一起存，才知道是不是目前這一份
   const [loaded, setLoaded] = useState<{ source: string; pages: RenderedPage[]; pageMap: PdfPageMap } | null>(null);
   const [failed, setFailed] = useState<{ source: string; message: string } | null>(null);
 
   useEffect(() => {
+    if (source === null) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -66,5 +67,5 @@ export function usePdfPages(source: string, onPageMap?: (pages: PdfPageMap) => v
     };
   }, [source, onPageMap]);
 
-  return { pages: loaded?.pages ?? null, pageMap: loaded?.pageMap ?? null, current: loaded?.source === source, error: failed?.source === source ? failed.message : null };
+  return { pages: loaded?.pages ?? null, pageMap: loaded?.pageMap ?? null, current: loaded !== null && loaded.source === source, error: failed !== null && failed.source === source ? failed.message : null };
 }

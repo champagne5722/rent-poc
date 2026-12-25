@@ -22,6 +22,7 @@ import { normalizeScopes, type MandateItem } from '@/lib/mandate-schedule';
 import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import type { PdfPageMap } from '@/lib/pdf-layout';
+import { canPlaceSignatureFields } from '@/lib/signature-fields-check';
 import { evaluateRouting, hasPractitionerSeat } from '@/lib/signature-routing';
 import type { Contract, ManagementContractFields, SignatureField } from '@/lib/types';
 import DraftFormView from './DraftFields';
@@ -641,7 +642,7 @@ export default function ContractDraftForm({ contract, documentName, statusLabel,
             </ol>
             <p className="text-muted-foreground">{SIGNING_METHOD_TEXT.paperNoMail}</p>
           </div>
-        ) : !readOnly && method === 'online' && signing.seats ? (
+        ) : canPlaceSignatureFields(readOnly, method) && signing.seats ? (
           <SeatSummary seats={signing.seats} fields={sigFields} pages={pageMap} />
         ) : null}
         {!signing.seats && !readOnly && <p className="text-sm text-destructive">{signing.reason}。{method !== null && '調整後才能放簽名框。'}</p>}

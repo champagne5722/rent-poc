@@ -135,7 +135,7 @@ describe('放簽名框', () => {
   });
 
   it('兩位簽署人的框重疊時有提示', () => {
-    expect(render({ fields: [box(), tenantBox({ y: 0.2 })] }).html).toMatch(/<p role="alert"[^>]*>[^<]*重疊/);
+    expect(render({ fields: [box(), tenantBox({ y: 0.2 })] }).html).toMatch(/data-slot="alert"[^>]*role="alert"[^>]*><div data-slot="alert-title"[^>]*>[^<]*重疊/);
     expect(render({ fields: [box(), tenantBox()] }).html).not.toContain('重疊');
   });
 });
@@ -169,7 +169,7 @@ describe('讀取 PDF', () => {
     expect(loading).toMatch(/role="progressbar"[^>]*aria-label="載入合約 PDF"/);
     expect(loading).not.toContain('aria-label="Loading"');
     pdf.state = { pages: null, pageMap: null, current: false, error: '連線中斷' };
-    expect(render().html).toMatch(/role="alert"[^>]*>合約預覽讀不到：連線中斷/);
+    expect(render().html).toMatch(/data-slot="alert"[^>]*role="alert"[^>]*><div data-slot="alert-title"[^>]*>合約預覽讀不到：連線中斷/);
   });
 
   it('重新讀取時留著舊的預覽，說明正在更新；更新失敗時說明沒有更新', () => {

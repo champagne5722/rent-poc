@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { Alert, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Spinner } from '@/components/reui/official/ui/spinner';
 import type { ContractType } from '@/lib/labels';
 import type { SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import type { PdfPageMap } from '@/lib/pdf-layout';
-import { staleSignatureFields } from '@/lib/signature-fields-check';
+import { canPlaceSignatureFields, staleSignatureFields } from '@/lib/signature-fields-check';
 import type { SeatView } from '@/lib/signature-routing';
 import type { SignatureField } from '@/lib/types';
 import EditorPages, { type ChangeFields } from './EditorPages';
@@ -22,8 +23,8 @@ export { default as SeatSummary } from './SeatSummary';
 // - 還沒選簽署方式（#1137）：只顯示預覽，不能放簽名框。複製來的草稿已有的簽名框留在資料裡，選線上之後才畫出來。
 
 export interface SignatureEditorProps {
-  /** 合約 PDF 的網址。內容變了就換網址（例如加版本參數），編輯器會重新讀。 */
-  source: string;
+  /** 合約 PDF 的網址。內容變了就換網址（例如加版本參數），編輯器會重新讀。還沒有網址時是 null，顯示載入中。 */
+  source: string | null;
   fields: SignatureField[];
   /** 簽署序列的席位。分流條件算不出序列時是 null，不能放框。 */
   seats: readonly SeatView[] | null;
@@ -49,7 +50,7 @@ export default function SignatureEditor({ source, fields, seats, contractType, m
     onChange(latest.current);
   };
 
-  const editable = !readOnly && method === 'online';
+  const editable = canPlaceSignatureFields(readOnly, method);
   const stale = editable ? staleSignatureFields(fields, { pageCount: current && pageMap ? pageMap.pageCount : null, seats, contractType }) : [];
 
   return (
@@ -63,9 +64,9 @@ export default function SignatureEditor({ source, fields, seats, contractType, m
           <EditorPages pages={pages} pageMap={pageMap} fields={readOnly || method !== null ? fields : []} seats={seats} editable={editable} change={change} />
         </>
       ) : error ? (
-        <p role="alert" className="text-sm text-destructive">
-          合約預覽讀不到：{error}
-        </p>
+        <Alert variant="destructive">
+          <AlertTitle>合約預覽讀不到：{error}</AlertTitle>
+        </Alert>
       ) : (
         <div role="progressbar" aria-label="載入合約 PDF" className="flex min-h-11 items-center gap-2 text-sm text-muted-foreground">
           <Spinner aria-hidden role={undefined} aria-label={undefined} /> 載入合約 PDF…

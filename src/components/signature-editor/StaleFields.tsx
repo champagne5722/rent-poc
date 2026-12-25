@@ -14,8 +14,8 @@ export default function StaleFields({ stale, contractType, onRemove }: { stale: 
   const [notice, setNotice] = useState('');
   return (
     <>
-      {/* 刪除之後那一列不見了，焦點移到這裡，也播報結果 */}
-      <p ref={noticeRef} role="status" tabIndex={-1} className="text-sm text-muted-foreground empty:sr-only">
+      {/* 刪除之後那一列不見了，焦點移到這裡，輔助科技因此讀出結果。不是 live region：使用的頁面各自有一個（frontend-guidance 的 A8） */}
+      <p ref={noticeRef} tabIndex={-1} className="text-sm text-muted-foreground empty:sr-only">
         {notice}
       </p>
       {stale.length > 0 && (

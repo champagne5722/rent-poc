@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { Rnd } from 'react-rnd';
 import { Trash2Icon } from 'lucide-react';
+import { Alert, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
 import type { PdfPageMap } from '@/lib/pdf-layout';
 import { printOrder, seatOfField, type SeatView } from '@/lib/signature-routing';
@@ -22,6 +23,7 @@ import {
 } from '@/lib/signature-layout';
 import type { SignatureField, SignerRole } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { BOX_STYLE, OVERLAP_STYLE } from './box-style';
 import type { RenderedPage } from './use-pdf-pages';
 
 // 合約 PDF 的每一頁，與上面的簽名框。
@@ -40,14 +42,6 @@ const RESIZE_BUTTONS: { direction: ResizeDirection; text: string }[] = [
   { direction: 'taller', text: '加高' },
   { direction: 'shorter', text: '縮短' },
 ];
-
-// 簽名框的顏色由 --box 決定：承租人與出租人等當事人用主色與警告色，執業人員用次要文字色，重疊時用錯誤色。不只靠顏色：被選到的框是實線
-const BOX_COLOR: Record<SignerRole, string> = {
-  party_a: '[--box:var(--primary)]',
-  party_b: '[--box:var(--color-semantic-warning,var(--foreground))]',
-  practitioner: '[--box:var(--muted-foreground)]',
-  co_owner: '[--box:var(--muted-foreground)]',
-};
 
 export type ChangeFields = (update: (current: SignatureField[]) => SignatureField[]) => void;
 
@@ -93,9 +87,9 @@ export default function EditorPages({ pages, pageMap, fields, seats, editable, c
   return (
     <>
       {warning && (
-        <p role="alert" className="text-sm text-destructive">
-          {warning}
-        </p>
+        <Alert variant="destructive">
+          <AlertTitle>{warning}</AlertTitle>
+        </Alert>
       )}
       {pages.map((page) => {
         const size = { width: page.cssWidth, height: page.cssHeight };
@@ -158,7 +152,7 @@ export default function EditorPages({ pages, pageMap, fields, seats, editable, c
                   ))}
                 {onPage.map((f) => {
                   const selected = editable && target?.id === f.id;
-                  const overlapping = overlappingIds.has(f.id);
+                  const style = overlappingIds.has(f.id) ? OVERLAP_STYLE : BOX_STYLE[f.signer];
                   const name = nameOf(f);
                   return (
                     <Rnd
@@ -179,16 +173,12 @@ export default function EditorPages({ pages, pageMap, fields, seats, editable, c
                       onResizeStop={(_e, _dir, ref, _delta, pos) =>
                         updateField(f.id, clampRect({ x: pos.x / page.cssWidth, y: pos.y / page.cssHeight, w: ref.offsetWidth / page.cssWidth, h: ref.offsetHeight / page.cssHeight }))
                       }
-                      className={cn(
-                        'border-2 border-dashed border-[var(--box)] bg-[color-mix(in_srgb,var(--box)_12%,transparent)]',
-                        overlapping ? '[--box:var(--destructive)]' : BOX_COLOR[f.signer],
-                        selected && 'border-solid bg-[color-mix(in_srgb,var(--box)_24%,transparent)]',
-                      )}
+                      className={cn('border-2 border-dashed', style.box, selected && ['border-solid', style.selected])}
                     >
-                      <div className={cn('flex size-full items-center justify-center gap-1 text-xs text-[var(--box)]', !editable && 'pointer-events-none')}>
+                      <div className={cn('flex size-full items-center justify-center gap-1 text-xs', !editable && 'pointer-events-none')}>
                         {editable ? (
                           <>
-                            <Button type="button" size="xs" variant="ghost" aria-pressed={selected} className="min-w-0 shrink px-1 text-[var(--box)] hover:text-[var(--box)]" onClick={() => setSelectedId(f.id)}>
+                            <Button type="button" size="xs" variant="ghost" aria-pressed={selected} className="min-w-0 shrink px-1" onClick={() => setSelectedId(f.id)}>
                               <span className="truncate">
                                 {labelOf(f)}簽名{ordinal(f)}
                               </span>
@@ -198,7 +188,6 @@ export default function EditorPages({ pages, pageMap, fields, seats, editable, c
                               size="icon-xs"
                               variant="ghost"
                               aria-label={`刪除${name}`}
-                              className="text-[var(--box)] hover:text-[var(--box)]"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 removeField(f.id);

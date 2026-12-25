@@ -8,6 +8,7 @@
 // 改由送簽前檢查列出並擋下送簽（storedSignatureFieldProblems，send-check.ts 呼叫）。
 
 import { signerRoleTitle, type ContractType } from './labels';
+import type { SigningMethodChoice } from './labels/paper-signing-labels';
 import { clampRect, crossSignerOverlaps, EPS, overlapMessage } from './signature-layout';
 import { seatOfField, type SeatView } from './signature-routing';
 import { SIGNER_ROLES, type SignatureField } from './types';
@@ -108,6 +109,9 @@ export function signatureFieldsError(fields: readonly unknown[], context: Signat
   if (overlap) return { code: 'signature_field_overlap', message: overlap };
   return null;
 }
+
+/** 現在能不能放、改簽名框：草稿而且選了線上簽署。紙本不用簽名框；還沒選簽署方式（null）只看預覽。 */
+export const canPlaceSignatureFields = (readOnly: boolean, method: SigningMethodChoice | null): boolean => !readOnly && method === 'online';
 
 /** 不會被接受的框與原因。 */
 export interface StaleSignatureField {
