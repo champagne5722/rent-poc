@@ -12,6 +12,9 @@ import { POST as postContract } from '../contracts/route';
 import { checkSend } from '../contracts/send-check-test-kit';
 import { PUT as putPremises } from '../properties/[id]/premises/route';
 import { POST as postRenewal } from './[id]/renewal/route';
+import { RENEWAL_KEY_SOURCE } from '@/lib/contracts/renewal-draft';
+import { FAKE_ACCOUNT, FILLED_LEASE_PAYMENT_TERMS } from '@/lib/lease-payment-terms/fixtures';
+import { newUlid } from '@/lib/pg/ulid';
 
 // 續約草稿帶入上一份契約（#1474，規格 #1471）。接縫是 POST /api/cases/[id]/renewal 建出來的草稿，與 PUT /api/contracts/[id] 存檔。
 // 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。純函式（租期預設、帶入規則）在 src/lib/contracts/renewal-draft.test.ts。
@@ -71,7 +74,7 @@ const PREVIOUS = {
 };
 
 /** 組織 A 的已核對物件上，建租賃自管案件，填上一份的內容，加承租人成員，推到生效中（合約已簽完）。 */
-async function activeLease(opts: { startDate?: string; endDate?: string; patch?: Fields; omit?: string[] } = {}): Promise<{ caseId: string; contractId: string; propertyId: string; verifiedLandlordName: string }> {
+async function activeLease(opts: { startDate?: string; endDate?: string; patch?: Fields; omit?: string[]; payeeAccount?: string } = {}): Promise<{ caseId: string; contractId: string; propertyId: string; verifiedLandlordName: string }> {
   const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
   const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
@@ -82,6 +85,8 @@ async function activeLease(opts: { startDate?: string; endDate?: string; patch?:
   const endDate = opts.endDate ?? '2099-12-31';
   const patch = { ...PREVIOUS, startDate, endDate, ...opts.patch };
   await ownerSql(`UPDATE org.contracts SET fields = (fields || $2::jsonb) ${(opts.omit ?? []).map((k) => `- '${k}'`).join(' ')} WHERE id = $1`, [data.id, JSON.stringify(patch)]);
+  // 收款帳號（#1336）在草稿時才能寫，所以在推到生效之前存
+  if (opts.payeeAccount) await ownerSql(`INSERT INTO org.contract_payee_accounts (id, org_id, contract_id, account_number) VALUES ($1, $2, $3, $4)`, [newUlid(), kit.orgA, data.id, opts.payeeAccount]);
   await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
     await insertCaseMember(tx, data.case_id, { partyId: await findOrCreateParty(tx, patch.tenantEmail, '帳號的顯示名稱'), relation: 'lessee' }, new Date());
   });
@@ -181,6 +186,32 @@ describe('平台重新帶入的欄位不取上一份的值', () => {
     expect(draft.premises).toEqual(newMark);
   });
 
+  it('上一份契約有登記標示、物件現在沒有時，續約草稿沒有這個鍵（不帶上一份的舊標示）', async () => {
+    const source = await activeLease({ patch: { premises: { landSection: '舊段', landLotNos: '1', mainUse: '住家用' } } });
+    // 物件沒有登記過標示（activeLease 不寫 registry.premises_marks），上一份契約的欄位裡有舊標示
+    expect((await fieldsOf(source.contractId)).premises).toBeDefined();
+    const draft = await fieldsOf((await renew(source.caseId)).contractId);
+    expect('premises' in draft).toBe(false);
+  });
+
+  it('新草稿的每一個鍵都分類過：續約時取新草稿的值，或取上一份的值（RENEWAL_KEY_SOURCE）', async () => {
+    // 正式的建立路徑：POST /api/contracts 走 createCaseDraftFromProperty。物件的資料填齊：預設租金、使用中的動產、登記標示
+    const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
+    await ownerSql('UPDATE org.properties SET default_rent = 20000 WHERE id = $1', [propertyId]);
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => placeMovable(tx, propertyId, '冷氣'));
+    const mark = { landSection: '新段', landLotNos: '2', mainUse: '集合住宅' };
+    expect((await putPremises(new NextRequest('http://localhost/x', { method: 'PUT', body: JSON.stringify({ mark }) }), ids(propertyId))).status).toBe(200);
+    const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
+    expect(res.status, await res.clone().text()).toBe(201);
+    const fresh = await fieldsOf(((await json(res)).data as { id: string }).id);
+    expect(fresh.premises).toEqual(mark);
+    const unclassified = Object.keys(fresh).filter((key) => !(key in RENEWAL_KEY_SOURCE));
+    expect(
+      unclassified,
+      `新草稿多了沒有分類的鍵：${unclassified.join('、')}。到 src/lib/contracts/renewal-draft.ts 的 RENEWAL_KEY_SOURCE 決定續約時取新草稿的值（new_draft）或上一份的值（previous）`,
+    ).toEqual([]);
+  });
+
   it('設備附件是租賃單位現在使用中的動產，不是上一份合約的舊設備', async () => {
     const source = await activeLease();
     // 上一份合約建好之後，租賃單位新增一件使用中的動產
@@ -258,6 +289,29 @@ describe('起日：存檔當天不晚於來源案件迄日時鎖住，超過迄�
     const res = await putFields(contractId, { ...draft, startDate: '2100-02-01', endDate: '2102-01-31', rent: 40000 });
     expect(res.status, await res.clone().text()).toBe(200);
     expect(await fieldsOf(contractId)).toMatchObject({ startDate: '2100-01-01', endDate: '2102-01-31', rent: 40000 });
+  });
+
+  it('存檔的回應帶 start_date_reverted_to：起日被改回時是改回的日期，沒被改回或不是續約草稿時是 null', async () => {
+    const source = await activeLease();
+    const { contractId } = await renew(source.caseId);
+    const draft = await fieldsOf(contractId);
+    const reverted = await putFields(contractId, { ...draft, startDate: '2100-02-01', endDate: '2102-01-31' });
+    expect((await json(reverted)).data).toEqual({ id: contractId, start_date_reverted_to: '2100-01-01' });
+    const kept = await putFields(contractId, { ...draft, startDate: '2100-01-01' });
+    expect((await json(kept)).data).toEqual({ id: contractId, start_date_reverted_to: null });
+    // 請求沒帶起日：存的是原本的起日，沒有「改回」，不提示
+    const { startDate: _omitted, ...withoutStart } = draft;
+    void _omitted;
+    const omitted = await putFields(contractId, withoutStart);
+    expect((await json(omitted)).data).toEqual({ id: contractId, start_date_reverted_to: null });
+    // 起日是空字串或 null：沒有填起日，存成鎖定的起日，不算改回
+    for (const startDate of ['', null]) {
+      const blank = await putFields(contractId, { ...draft, startDate });
+      expect((await json(blank)).data, String(startDate)).toEqual({ id: contractId, start_date_reverted_to: null });
+      expect((await fieldsOf(contractId)).startDate).toBe('2100-01-01');
+    }
+    const unlocked = await saveAt(contractId, '2100-01-02T04:00:00Z', { ...draft, startDate: '2100-01-20', endDate: '2101-01-19' });
+    expect((await json(unlocked)).data).toEqual({ id: contractId, start_date_reverted_to: null });
   });
 
   it('到期前存檔：請求沒帶起日或帶空字串，也改回迄日的次日', async () => {
@@ -347,5 +401,40 @@ describe('照一般流程能存檔、能過送簽前檢查', () => {
     await deliverDraft(contractId);
     const after = await checkSend(contractId, 'online');
     expect(after, JSON.stringify(after.reasons)).toMatchObject({ sendable: true, reasons: [] });
+  });
+});
+
+describe('收款帳號（#1336）', () => {
+  const MASKED = '****-****-6789';
+  const TERMS = { ...FILLED_LEASE_PAYMENT_TERMS, rentPayment: 'transfer', transferBank: '測試銀行', transferAccountName: '林房東', transferAccountMasked: MASKED, transferAccountRevision: newUlid() };
+  const accountOf = async (contractId: string) => (await rowsOf<{ a: string }>('SELECT account_number AS a FROM org.contract_payee_accounts WHERE contract_id = $1', [contractId])).map((r) => r.a);
+
+  it('上一份有帳號：續約草稿讀得到相同的完整帳號，合約欄位沒有明文；改新草稿的帳號不影響上一份', async () => {
+    const source = await activeLease({ patch: { paymentTerms: TERMS }, payeeAccount: FAKE_ACCOUNT });
+    const draft = await renew(source.caseId);
+    expect(await accountOf(draft.contractId)).toEqual([FAKE_ACCOUNT]);
+    const fields = await fieldsOf(draft.contractId);
+    expect(fields.paymentTerms).toMatchObject({ transferAccountMasked: MASKED, transferBank: '測試銀行' });
+    expect(JSON.stringify(fields).replace(/-/g, '')).not.toContain(FAKE_ACCOUNT.replace(/-/g, ''));
+    expect((await putFields(draft.contractId, { paymentTerms: { ...TERMS, transferAccount: '9999-0000-1234' } })).status).toBe(200);
+    expect(await accountOf(draft.contractId)).toEqual(['9999-0000-1234']);
+    expect(await accountOf(source.contractId)).toEqual([FAKE_ACCOUNT]);
+  });
+
+  it('上一份沒有帳號：續約草稿沒有帳號，也沒有遮罩與版本號', async () => {
+    const source = await activeLease({ patch: { paymentTerms: { ...FILLED_LEASE_PAYMENT_TERMS, rentPayment: 'cash' } } });
+    const draft = await renew(source.caseId);
+    expect(await accountOf(draft.contractId)).toEqual([]);
+    expect((await fieldsOf(draft.contractId)).paymentTerms).toEqual({ ...FILLED_LEASE_PAYMENT_TERMS, rentPayment: 'cash' });
+  });
+
+  it('上一份的欄位有遮罩、帳號表沒有那一列（資料不一致）：續約草稿不留遮罩與版本號', async () => {
+    const source = await activeLease({ patch: { paymentTerms: TERMS } });
+    const draft = await renew(source.caseId);
+    expect(await accountOf(draft.contractId)).toEqual([]);
+    const terms = (await fieldsOf(draft.contractId)).paymentTerms;
+    expect(terms.transferAccountMasked).toBeUndefined();
+    expect(terms.transferAccountRevision).toBeUndefined();
+    expect(terms).toMatchObject({ transferBank: '測試銀行' });
   });
 });

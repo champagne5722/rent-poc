@@ -12,7 +12,13 @@ import { fieldsForCopy } from './tenant-email';
 // 日期一律是 YYYY-MM-DD 字串（台灣日期），用 UTC 計算，不依賴執行環境的時區。
 
 /**
- * 不從上一份契約帶入的欄位。它們由平台在建立草稿時重新帶入，或續約自己決定：
+ * 續約時每一個鍵取哪一份的值，這張表是唯一的正本（#1475 第 8 項）。new_draft：取新草稿的值；previous：取上一份契約的值。
+ * 新草稿多了一個鍵時，必須在這裡分類：case-renewal-carry-over.route.test.ts 用正式的建立路徑取新草稿的全部鍵，沒有分類的鍵讓測試失敗。
+ * 只存在於上一份契約、這張表沒有的鍵照帶（例如範本不認得的鍵）。
+ * 限制：分類測試只涵蓋全新草稿一建立就有的鍵。之後才因屋主編輯出現的鍵（全新草稿沒有、上一份契約有）不在測試範圍內，照上一份帶入；
+ * 這種鍵要改成取新草稿的值時，必須自己加進這張表。
+ *
+ * new_draft 的鍵由平台在建立草稿時重新帶入，或續約自己決定：
  * - 出租人的核對姓名與 Email、房子的標示（名稱、地址、類型、坪數）、權利範圍、設備附件、分流條件、範本版本：取新草稿的值。
  *   房子的標示記在不動產上，契約從不動產帶入，不取上一份契約的值（使用者 2026-12-24 16:08 UTC）。
  * - 登記標示（premises）：由 withPremisesMark 從物件帶入（#1481）。物件現在沒有登記標示時，新草稿沒有這個鍵，續約草稿也沒有，不帶上一份的舊值。
@@ -20,26 +26,41 @@ import { fieldsForCopy } from './tenant-email';
  * - 租期起迄日：由 renewalDefaultTerm 算。
  * - 審閱交付日（四種寫法，同 review-period.ts）：新契約要重新交付審閱。簽署紀錄與已簽檔案不在 fields 裡。
  * - 現況確認附件：只有轉租案件的租賃契約用，續約的是屋主自租。
+ * previous 的鍵是雙方約定的條件與承租人：承租人的姓名與 Email、聯絡資料、租金、押金、繳款日、特約、公告要雙方選的項目。
+ * 租金支付、費用與稅費（paymentTerms，#1336）是雙方約定的條件，和租金、繳款日同類，取上一份的值。其中的收款帳號不在合約欄位，只帶遮罩與版本號，
+ * 完整帳號由建立續約草稿的路徑用 copyPayeeAccount 複製（create-draft.ts）。
  */
-export const RENEWAL_NOT_CARRIED_KEYS: readonly string[] = [
-  'landlordName',
-  'landlordEmail',
-  'propertyName',
-  'propertyAddress',
-  'propertyType',
-  'propertySize',
-  'premises',
-  'rightsScope',
-  'equipmentAnnex',
-  'routing',
-  'statusAnnex',
-  'templateId',
-  'templateVersion',
-  'clauses',
-  'startDate',
-  'endDate',
-  ...REVIEW_DELIVERY_FIELD_KEYS,
-];
+export const RENEWAL_KEY_SOURCE: Readonly<Record<string, 'new_draft' | 'previous'>> = {
+  landlordName: 'new_draft',
+  landlordEmail: 'new_draft',
+  propertyName: 'new_draft',
+  propertyAddress: 'new_draft',
+  propertyType: 'new_draft',
+  propertySize: 'new_draft',
+  premises: 'new_draft',
+  rightsScope: 'new_draft',
+  equipmentAnnex: 'new_draft',
+  routing: 'new_draft',
+  statusAnnex: 'new_draft',
+  templateId: 'new_draft',
+  templateVersion: 'new_draft',
+  clauses: 'new_draft',
+  startDate: 'new_draft',
+  endDate: 'new_draft',
+  ...Object.fromEntries(REVIEW_DELIVERY_FIELD_KEYS.map((key) => [key, 'new_draft' as const])),
+  tenantName: 'previous',
+  tenantEmail: 'previous',
+  partyB: 'previous',
+  rent: 'previous',
+  deposit: 'previous',
+  payDay: 'previous',
+  extra: 'previous',
+  leaseTerms: 'previous',
+  paymentTerms: 'previous',
+};
+
+/** 不從上一份契約帶入的鍵：RENEWAL_KEY_SOURCE 裡取新草稿的那些。 */
+export const RENEWAL_NOT_CARRIED_KEYS: readonly string[] = Object.keys(RENEWAL_KEY_SOURCE).filter((key) => RENEWAL_KEY_SOURCE[key] === 'new_draft');
 
 const formatDate = (date: Date): string => date.toISOString().slice(0, 10);
 
@@ -50,7 +71,8 @@ function parseDate(date: string): { y: number; m: number; d: number } | null {
   return { y, m, d };
 }
 
-function addDays(date: string, days: number): string {
+/** YYYY-MM-DD 加減天數（UTC 計算）。續約的日期都用這一個，不另寫一份。 */
+export function addDays(date: string, days: number): string {
   const p = parseDate(date);
   if (!p) throw new RangeError(`日期格式必須是有效的 YYYY-MM-DD：${date}`);
   return formatDate(new Date(Date.UTC(p.y, p.m - 1, p.d + days)));
@@ -107,6 +129,68 @@ export function renewalDefaultTerm(previous: { startDate: string; endDate: strin
 export function renewalStartLocked(savedOn: string, sourceTermEnd: string | null): string | null {
   if (!sourceTermEnd || !parseDate(sourceTermEnd) || savedOn > sourceTermEnd) return null;
   return addDays(sourceTermEnd, 1);
+}
+
+/**
+ * 續約起租日的兩項假設，只寫在這一處（#1475）。程式庫其他地方不得另寫這兩條規則的值。
+ */
+export const RENEWAL_ASSUMPTIONS = {
+  /** 假設，待使用者確認（協調者 2026-12-24 先定）：到期後補簽時，起租日最多選到送簽後幾日：送簽當天加這個日數是最後一天。 */
+  lateStartMaxDaysAfterSend: 31,
+  /**
+   * 假設，待使用者確認（協調者 2026-12-24 先定）：簽署中而起租日已經過了，只提醒，不擋簽署，不自動撤回。
+   * 目前沒有程式讀這個值來分支：它記下現在的規則是哪一種，給人看。要改規則時改這兩處：
+   * 提醒的判斷 renewalStartPassedWhileSigning（本檔）與「下一步」的提醒 renewalNextStep（src/lib/case-detail/renewal.ts）；
+   * 改成擋簽署時，另在送簽前檢查（src/lib/contracts/send-check.ts 的 renewalBlocks）與簽署完成的訂閱者加判斷。
+   */
+  startPassedWhileSigning: 'remind_only',
+} as const satisfies { lateStartMaxDaysAfterSend: number; startPassedWhileSigning: 'remind_only' };
+
+export type RenewalStartIssueCode = 'renewal_term_overlaps' | 'renewal_term_gap' | 'renewal_start_too_late';
+
+/** 起日不合規則時的原因碼，與允許的起日範圍（earliest 到 latest，都含當日）。 */
+export interface RenewalStartIssue {
+  code: RenewalStartIssueCode;
+  earliest: string;
+  latest: string;
+}
+
+/**
+ * 送簽前檢查續約的起日（#1471「定案：續約的起租日」與補充留言）。sendDay 是送簽當天（台灣日期，資料庫的現在換算）。
+ * - 起日不晚於來源案件的迄日：renewal_term_overlaps。
+ * - 送簽當天不晚於迄日（到期前簽）：起日必須是迄日的次日，晚於時 renewal_term_gap。判斷用起日鎖的同一個函式 renewalStartLocked。
+ * - 送簽當天已超過迄日（到期後補簽）：起日得在迄日的次日到送簽後 RENEWAL_ASSUMPTIONS.lateStartMaxDaysAfterSend 日之間，超過時 renewal_start_too_late。
+ * 起日沒填或格式不對、來源案件沒有迄日時回 null：缺漏由必填檢查擋下。rules 只給測試換設定值用，呼叫端不傳。
+ */
+export function renewalStartIssue(
+  input: { startDate: string; sourceTermEnd: string | null; sendDay: string },
+  rules: { lateStartMaxDaysAfterSend: number } = RENEWAL_ASSUMPTIONS,
+): RenewalStartIssue | null {
+  const { startDate, sourceTermEnd, sendDay } = input;
+  if (!sourceTermEnd || !parseDate(sourceTermEnd) || !parseDate(startDate)) return null;
+  const earliest = addDays(sourceTermEnd, 1);
+  const locked = renewalStartLocked(sendDay, sourceTermEnd);
+  const latest = locked ?? addDays(sendDay, rules.lateStartMaxDaysAfterSend);
+  if (startDate <= sourceTermEnd) return { code: 'renewal_term_overlaps', earliest, latest };
+  if (startDate > latest) return { code: locked ? 'renewal_term_gap' : 'renewal_start_too_late', earliest, latest };
+  return null;
+}
+
+/**
+ * 來源契約照舊條件延續到哪一天：新契約起日的前一日（民法第 451 條）。到期前簽的續約就是來源案件的迄日。
+ * 起日沒填、格式不對、不晚於來源案件的迄日，或來源案件沒有迄日時回 null。
+ */
+export function renewalSourceContinuesUntil(startDate: string, sourceTermEnd: string | null): string | null {
+  if (!sourceTermEnd || !parseDate(sourceTermEnd) || !parseDate(startDate) || startDate <= sourceTermEnd) return null;
+  return addDays(startDate, -1);
+}
+
+/**
+ * 簽署中而起租日已經過了（今天晚於起日；起日當天不算過）。結果只用來提醒，處理方式見 RENEWAL_ASSUMPTIONS.startPassedWhileSigning：
+ * 不擋簽署，系統不自動撤回。
+ */
+export function renewalStartPassedWhileSigning(input: { signing: boolean; startDate: string; today: string }): boolean {
+  return input.signing && parseDate(input.startDate) !== null && input.today > input.startDate;
 }
 
 /**

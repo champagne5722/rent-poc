@@ -128,3 +128,10 @@ export async function copyPayeeAccount(tx: OrgTx, sourceId: string, targetId: st
   const account = await getPayeeAccount(tx, sourceId);
   if (account !== null) await putPayeeAccount(tx, targetId, account);
 }
+
+/** 欄位裡的收款帳號遮罩與版本號拿掉（帳號沒有複製到時用，免得草稿有遮罩卻沒有帳號）。沒有 paymentTerms 時原樣回傳。 */
+export function withoutPayeeMask<F extends ContractFields>(fields: F): F {
+  const terms = termsOf(fields);
+  if (!terms) return fields;
+  return { ...fields, paymentTerms: omit(terms, 'transferAccountMasked', 'transferAccountRevision') as unknown as LeasePaymentTerms };
+}
