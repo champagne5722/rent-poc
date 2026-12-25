@@ -1,4 +1,7 @@
 import { findCurrentLessee, listActiveLessees } from '../case-store/current-lessee';
+import { followCorrections, loadCorrections } from '../case-store/corrections';
+import { renewalSourceOf } from '../case-store/renewal';
+import { normalizePartyEmail } from '../case-store/repository';
 import type { OrgTx } from '../pg/with-tx';
 import { lockCase } from '../sublease-consent-delivery/store';
 import { isLeaseFamilyContract, type Contract, type ContractFields } from '../types';
@@ -6,6 +9,7 @@ import { getContractCaseId, listCaseContracts } from './repository';
 
 // 草稿的乙方跟著案件現在的承租人（#1268）。更正 email 改的是案件成員，草稿存的仍是更正前的 email；
 // 照原樣送簽，簽署邀請會寄到已經失效的地址。已送簽的合約不得改寫（ADR-0006），這裡只算草稿的欄位。
+// 續約案件的草稿（#1475）另看來源案件的更正：兩件案件的更正紀錄合在一條時間線上，最後一次更正為準（見 currentTenantEmail）。
 
 /**
  * 乙方在案件更正過 email 的草稿，換成更正後的 email，其餘原樣。不必換時回傳傳入的那一份，呼叫端得用 `===` 判斷有沒有換。
@@ -20,8 +24,31 @@ export async function withCorrectedTenantEmail<C extends Contract>(tx: OrgTx, co
   if (contract.status !== 'draft' || !isLeaseFamilyContract(contract)) return contract;
   const caseId = await getContractCaseId(tx, contract.id);
   if (caseId === null) return contract;
-  const lessee = await findCurrentLessee(tx, caseId, contract.fields.tenantEmail);
-  return lessee?.corrected ? { ...contract, fields: { ...contract.fields, tenantEmail: lessee.email } } : contract;
+  const email = await currentTenantEmail(tx, caseId, contract.fields.tenantEmail);
+  return email !== contract.fields.tenantEmail ? { ...contract, fields: { ...contract.fields, tenantEmail: email } } : contract;
+}
+
+/**
+ * 乙方 Email 照更正紀錄帶入後的值。
+ * - 一般的草稿只看自己的案件（findCurrentLessee，#1268）。
+ * - 續約案件的草稿（#1475）把續約案件與來源案件的更正紀錄合在一條時間線上，照時間順序走一遍（corrections.ts 的 followCorrections），
+ *   最後一次更正為準：來源案件在續約草稿建好之後更正（A 改 B），用 B；續約案件之後又更正回來（B 改回 A），用 A。
+ *   和「續約的承租人是不是同一人」（renewal.ts 的 renewalLesseeCheck）共用同一份紀錄與走法。
+ *   結果不會是被更正掉、之後兩邊都沒有再更正回來的 Email。
+ */
+async function currentTenantEmail(tx: OrgTx, caseId: string, tenantEmail: string): Promise<string> {
+  const source = await renewalSourceOf(tx, caseId);
+  if (!source) {
+    const lessee = await findCurrentLessee(tx, caseId, tenantEmail);
+    return lessee?.corrected ? lessee.email : tenantEmail;
+  }
+  const email = normalizePartyEmail(tenantEmail ?? '');
+  if (email === null) return tenantEmail;
+  const party = (await tx.query<{ id: string }>('SELECT id FROM control.parties WHERE email = $1', [email])).rows[0]?.id;
+  if (!party) return tenantEmail;
+  const current = followCorrections(party, await loadCorrections(tx, [caseId, source.sourceCaseId], 'lessee'));
+  if (current === party) return tenantEmail;
+  return (await tx.query<{ email: string }>('SELECT email FROM control.parties WHERE id = $1', [current])).rows[0]?.email ?? tenantEmail;
 }
 
 /**

@@ -340,12 +340,13 @@ describe('設備附件（#516、#517）', () => {
 });
 
 describe('PUT /api/contracts/[id]', () => {
-  it('草稿：欄位合併、簽署區域覆寫，回 { data: { id } }，updated_at 有值', async () => {
+  it('草稿：欄位合併、簽署區域覆寫，回 { data: { id, start_date_reverted_to: null } }，updated_at 有值', async () => {
     const { id } = await newContract();
     const sig = [{ id: 'f1', signer: 'party_a', page: 0, x: 0.1, y: 0.2, w: 0.3, h: 0.05 }];
     const res = await PUT(req('PUT', { fields: { landlordName: '林房東', rent: 30000 }, signature_fields: sig }), ctx(id));
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ data: { id } });
+    // start_date_reverted_to：不是續約草稿，起日沒有被改回（#1475）
+    expect(await json(res)).toEqual({ data: { id, start_date_reverted_to: null } });
 
     const one = (await json(await getOne(req('GET'), ctx(id)))).data;
     // 出租人姓名是屋主核對過的姓名（#1286，test-kit 預設「王大明」），請求裡的值不收

@@ -91,6 +91,8 @@ interface MeasuredPages {
  */
 const MAX_MEASURE_ATTEMPTS = 3;
 
+// 存檔（PUT）：回 200 `{ data: { id, start_date_reverted_to } }`。start_date_reverted_to 是續約草稿在到期前存檔、請求帶的起日被改回上一份迄日的次日時，
+// 改回的那一天（YYYY-MM-DD）；沒被改回、請求沒帶起日、不是續約草稿時是 null（#1475）。
 export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
@@ -246,8 +248,13 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
     }
   }
   // 續約草稿在存檔當天（台灣日期）不晚於來源案件的租期迄日時，起日固定是迄日的次日（#1474）：請求裡的起日一律改回。存檔當天已超過迄日時起日得改
+  // 回應的 start_date_reverted_to：請求的起日被改回時是改回的日期，給畫面提示屋主；沒被改回是 null（#1475）
+  let startDateRevertedTo: string | null = null;
   if (contract.contract_type === 'lease' && caseId !== null) {
     const lockedStart = await lockedRenewalStart(tx, caseId);
+    // 只在請求帶了起日（非空字串）、而且和鎖定的不同時才算「改回」。沒帶、空字串或 null 都是沒有填起日，存的是鎖定的起日，不提示
+    const requested = isRecord(body.fields) ? body.fields.startDate : undefined;
+    if (lockedStart && typeof requested === 'string' && requested !== '' && requested !== lockedStart) startDateRevertedTo = lockedStart;
     if (lockedStart) (fields as { startDate?: string }).startDate = lockedStart;
   }
   // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
@@ -285,7 +292,7 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
   if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== contract.signing_method) {
     if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
   }
-  return jsonOk({ data: { id } });
+  return jsonOk({ data: { id, start_date_reverted_to: startDateRevertedTo } });
 }
 
 /** 簽說明書的兩位當事人有沒有換。 */
