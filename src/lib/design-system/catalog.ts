@@ -444,6 +444,7 @@ export const PROTOTYPES: readonly Composition[] = [
   { id: 'case-owner-view', label: '屋主看包租案件', summary: '業者主辦的包租案件，合約送簽之前與之後，屋主看到什麼：兩種做法擺在同一件案件上比。內容是假資料。', href: '/settings/design-system/prototypes/case-owner-view' },
   { id: 'property-new', label: '登錄物件', summary: '依序填物件的基本資料與建號，沒填完不能送出。內容是假資料。', href: '/settings/design-system/prototypes/properties/new' },
   { id: 'case-new', label: '新增案件', summary: '案件列表的「新增案件」對話框：選資產與業務，被擋下時寫出原因。內容是假資料。', href: '/settings/design-system/prototypes/cases/new' },
+  { id: 'signature-editor', label: '簽名框編輯器', summary: '在合約預覽上新增、拖曳、縮放與刪除簽名框，也看得到唯讀與只看預覽的樣子。合約與簽署人是假資料。', href: '/settings/design-system/prototypes/signature-editor' },
 ];
 
 /** 展示站清單與實際檔案的差異。純函式，測試用假資料驗它抓得到。 */
