@@ -257,14 +257,16 @@ export function createAbandonKit(db: ConcurrentRouteDb) {
     const [contract] = await inHost<{ status: string }>(d, 'SELECT status FROM org.contracts WHERE id = $1', [d.contractId]);
     const tasks = await inHost(d, 'SELECT 1 FROM org.sign_tasks WHERE subject_id = $1', [d.contractId]);
     const outbox = await inHost<{ status: string }>(d, 'SELECT status FROM org.outbox WHERE subject_id = $1 ORDER BY id', [d.contractId]);
-    return { case: kase.state, contract: contract.status, tasks: tasks.length, outbox: outbox.map((o) => o.status) };
+    // 第一位簽署人依合約種類不同（awaiting_tenant、awaiting_landlord），這裡只分有沒有送出
+    const status = contract.status.startsWith('awaiting_') ? 'signing' : contract.status;
+    return { case: kase.state, contract: status, tasks: tasks.length, outbox: outbox.map((o) => o.status) };
   }
 
   return { seed, build, abandon, send, startedAgo, stateOf };
 }
 
 /** 送簽成立、案件沒有被放棄的樣子。 */
-export const SENT = { case: 'signing', contract: 'awaiting_tenant', tasks: 1, outbox: ['done'] };
+export const SENT = { case: 'signing', contract: 'signing', tasks: 1, outbox: ['done'] };
 /** 案件放棄、合約沒有送出的樣子。outbox 是中斷過的送簽留下的紀錄。 */
 export const abandonedState = (outbox: string[] = []) => ({ case: 'aborted', contract: 'draft', tasks: 0, outbox });
 
