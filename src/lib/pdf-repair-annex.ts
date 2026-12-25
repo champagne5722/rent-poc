@@ -7,7 +7,7 @@ import { contractDatePrintOf } from './master-lease-annex/contract-date';
 import { renderRepairAnnex, repairAnnexFromScopeNote } from './master-lease-annex/repair';
 import type { Writer } from './pdf';
 import { BODY_SIZE, REPAIR_ANNEX_CELL_SIZE, REPAIR_ANNEX_COLUMN_WIDTHS } from './pdf-layout';
-import { drawLessorLetter } from './pdf-lessor-letter';
+import { drawConfirmationLetter } from './pdf-confirmation-letter';
 import { printedPartyName } from './contract-types/signatory';
 import type { MasterLeaseContractFields } from './types';
 
@@ -22,7 +22,7 @@ export function drawRepairAnnex(w: Writer, fields: MasterLeaseContractFields, si
   });
 
   w.addPage();
-  drawLessorLetter(w, doc, fields.landlordName, signingMethod);
+  drawConfirmationLetter(w, doc, fields.landlordName, signingMethod);
   const signaturePage = w.doc.getPageCount() - 1;
 
   drawRepairSchedule(w, doc, REPAIR_ANNEX_COLUMN_WIDTHS);

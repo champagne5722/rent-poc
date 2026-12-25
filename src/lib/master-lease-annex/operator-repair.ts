@@ -8,7 +8,7 @@
 import { box, fill, type OfficialDeviation } from '../official-forms';
 import type { TemplateBinding } from '../types';
 import { CONTACT, HANDOVER, OTHER_MAX, QUANTITY_MAX, REPAIR_EXTRAS_MAX, TEXT_MAX, isRecord, optionError, textFieldError } from './input';
-import { EXTRA_AREA, REPAIR_ANNEX_ITEMS, isRepairRowFilled, repairRowsOf } from './repair-rows';
+import { EXTRA_AREA, HANDOVER_OPTIONS, OTHER_ITEM_NAME_MESSAGE, REPAIR_ANNEX_ITEMS, isRepairRowFilled, lacksOtherItemName, optionLines, repairRowsOf, type AnnexOption } from './repair-rows';
 import type { AnnexSigningMethod, OperatorRepairAnnex, OperatorRepairEntry, RepairAnnex } from './types';
 
 export type { OperatorRepairAnnex, OperatorRepairEntry } from './types';
@@ -39,6 +39,17 @@ export const OPERATOR_REPAIR_NOTES: readonly string[] = [
 /** 指到附件三的條次，與包租業基本資料的條次。公告留空白，由平台填。 */
 export const OPERATOR_REPAIR_CLAUSE_REF = '第十一條第二項';
 export const OPERATOR_REPAIR_BASIC_DATA_CLAUSE = '第二十四條';
+/** 租賃期間損壞之修繕責任：包租業有、無修繕責任。 */
+export const OPERATOR_REPAIR_RESPONSIBILITIES = [
+  { value: 'yes', label: '有' },
+  { value: 'no', label: '無' },
+] as const satisfies readonly AnnexOption[];
+/** 修繕聯絡方式。 */
+export const OPERATOR_REPAIR_CONTACTS = [
+  { value: 'clause', label: `同本契約${OPERATOR_REPAIR_BASIC_DATA_CLAUSE}包租業基本資料` },
+  { value: 'other', label: '其他聯絡方式' },
+] as const satisfies readonly AnnexOption[];
+const [CONTACT_CLAUSE, CONTACT_OTHER] = OPERATOR_REPAIR_CONTACTS;
 
 const SIGNING_DATE = { paper: '中華民國＿年＿月＿日', online: '中華民國　簽署日期以電子簽署完成日為準' } as const;
 /** 本文裡轉租契約書的簽訂日。 */
@@ -62,7 +73,7 @@ export const OPERATOR_REPAIR_DEVIATIONS: readonly OfficialDeviation[] = [
   {
     where: '附件三附註 5',
     official: '同本契約第＿點包租業基本資料',
-    ours: `同本契約${OPERATOR_REPAIR_BASIC_DATA_CLAUSE}包租業基本資料`,
+    ours: CONTACT_CLAUSE.label,
     reason: '包租業基本資料在轉租契約書第二十四條。公告的「點」在契約書是「條」。',
   },
   { where: '附件三簽署欄', official: '包租業＿（簽章）', ours: '包租業：（名稱）／日期／簽章：', reason: '簽署欄用固定的版面，簽名框的落點由版面決定。只有包租業簽章，和公告相同。' },
@@ -162,15 +173,15 @@ export function renderOperatorRepairAnnex(
     rows: rowsOf(annex).map(({ area, item, entry }) => [
       area,
       entry.quantity ? `${item}×${entry.quantity}` : item,
-      `${box(entry.handover === 'as_is')}現狀\n${box(entry.handover === 'after_repair')}修繕後點交`,
-      `${box(entry.repair === 'yes')}有\n${box(entry.repair === 'no')}無`,
+      optionLines(HANDOVER_OPTIONS, entry.handover),
+      optionLines(OPERATOR_REPAIR_RESPONSIBILITIES, entry.repair),
       entry.note,
     ]),
     notes: [
       ...OPERATOR_REPAIR_NOTES.slice(0, -1),
-      `${OPERATOR_REPAIR_NOTES.at(-1)}\n${box(contact === 'clause')}同本契約${OPERATOR_REPAIR_BASIC_DATA_CLAUSE}包租業基本資料。\n${box(
-        contact === 'other',
-      )}其他聯絡方式：（如有，請另行填載）${fill(typeof annex?.contactNote === 'string' ? annex.contactNote : '')}。`,
+      `${OPERATOR_REPAIR_NOTES.at(-1)}\n${box(contact === CONTACT_CLAUSE.value)}${CONTACT_CLAUSE.label}。\n${box(
+        contact === CONTACT_OTHER.value,
+      )}${CONTACT_OTHER.label}：（如有，請另行填載）${fill(typeof annex?.contactNote === 'string' ? annex.contactNote : '')}。`,
     ],
   };
 }
@@ -182,19 +193,21 @@ export interface OperatorRepairAnnexIssue {
   message: string;
 }
 
-/** 缺漏清單。送簽前檢查與畫面用同一份文字。規則和包租附件三相同：至少一項，填過的列要填完，聯絡方式必選。 */
+/** 缺漏清單。送簽前檢查與畫面用同一份文字。規則和包租附件三相同：至少一項，填過的列要填完，各區的「其他」要寫明是什麼設備（#1316），聯絡方式必選。 */
 export function operatorRepairAnnexIssueList(annex: OperatorRepairAnnex | undefined): OperatorRepairAnnexIssue[] {
   const issues: OperatorRepairAnnexIssue[] = [];
   const add = (code: string, row: string | null, message: string) =>
     issues.push({ code: `operator_repair_annex.${code}`, row, message: `${OPERATOR_REPAIR_ANNEX_NUMBER}${message}` });
   const filled = rowsOf(annex).filter(isRepairRowFilled);
   if (filled.length === 0) add('rows', null, '請至少填一項設備或設施');
-  for (const { area, item, key, entry } of filled) {
+  for (const row of filled) {
+    const { area, item, key, entry } = row;
     if (item === '') {
       add('item', key, `「${EXTRA_AREA}」第 ${Number(key.slice('extras:'.length)) + 1} 列請填設備或設施`);
       continue;
     }
     const at = `「${area} ${item}」`;
+    if (lacksOtherItemName(row)) add('other_item', key, `${at}${OTHER_ITEM_NAME_MESSAGE}`);
     if (!HANDOVER.includes(entry.handover)) add('handover', key, `${at}請選點交狀態`);
     if (entry.handover === 'after_repair' && entry.note === '') add('repair_method', key, `${at}是修繕後點交，請在備註填修繕方式`);
     if (!REPAIR.includes(entry.repair)) add('repair', key, `${at}請選租賃期間損壞之修繕責任`);
@@ -209,7 +222,7 @@ export function operatorRepairAnnexIssues(annex: OperatorRepairAnnex | undefined
   return operatorRepairAnnexIssueList(annex).map((issue) => issue.message);
 }
 
-const REPAIR: readonly string[] = ['yes', 'no'];
+const REPAIR: readonly string[] = OPERATOR_REPAIR_RESPONSIBILITIES.map((option) => option.value);
 const ITEM_KEYS: ReadonlySet<string> = new Set(REPAIR_ANNEX_ITEMS.flatMap(([area, items]) => items.map((item) => `${area}:${item}`)));
 
 function rowError(row: unknown, extra: boolean): string | null {

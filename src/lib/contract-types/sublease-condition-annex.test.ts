@@ -74,6 +74,13 @@ describe('明確綁 v5 的轉租合約（#1319）', () => {
     expect(definition.missingFieldsForSend(v5({ operatorRepairAnnex: FILLED_OPERATOR_REPAIR_ANNEX }))).toEqual([]);
   });
 
+  it('各區的「其他」填了內容、備註沒寫是什麼設備：列在送簽前還差；寫了就不列（#1316）', () => {
+    const withOther = (note: string) =>
+      definition.missingFieldsForSend(v5({ operatorRepairAnnex: { ...FILLED_OPERATOR_REPAIR_ANNEX, entries: { '室外:其他': { quantity: '1', handover: 'as_is', repair: 'no', note } } } }));
+    expect(withOther('')).toEqual(['附件三「室外 其他」請在備註寫明是什麼設備或設施']);
+    expect(withOther('曬衣架')).toEqual([]);
+  });
+
   it('v4 沒有附件三，不檢查', () => {
     expect(definition.missingFieldsForSend({ ...v5(), templateVersion: 4 })).toEqual([]);
   });

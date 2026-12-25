@@ -8,15 +8,12 @@ import { NativeSelect } from '@/components/reui/ui/native-select';
 import { RadioGroup, RadioGroupItem } from '@/components/reui/ui/radio-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/reui/ui/table';
 import { addExtra, patchEntry, patchExtra, removeExtra } from '@/lib/contract-annex/edit';
-import { REPAIR_ANNEX_ITEMS, type RepairAnnexDocument } from '@/lib/master-lease-annex/repair';
+import { HANDOVER_OPTIONS, REPAIR_ANNEX_ITEMS, REPAIR_PAYER_OPTIONS, type RepairAnnexDocument } from '@/lib/master-lease-annex/repair';
 import type { RepairAnnex, RepairEntry } from '@/lib/master-lease-annex/types';
 
 // 附件三「出租人負擔修繕費用之項目及範圍確認書」的畫面（#862）。
 // 本文、明細表的欄名與附註取自 renderRepairAnnex，不在這裡寫死官方文字。草稿可以填；送簽之後（editable 是 false）只印送簽時的內容。
 // 明細表的設備是官方的例示，由租賃雙方依實際情形約定，所以不要求每一列都填。
-
-const HANDOVER = [{ value: 'as_is', label: '現狀' }, { value: 'after_repair', label: '修繕後點交' }] as const;
-const PAYER = [{ value: 'operator', label: '包租業' }, { value: 'lessor', label: '出租人' }, { value: 'other', label: '其他' }] as const;
 
 /** 附註 4 的兩個選項文字，取自附註原文：「□同本契約…」「□其他聯絡方式：（如有，請另行填載）＿＿＿。」。填寫處由輸入欄取代，句號留在選項文字 */
 export function contactOptionLabels(note: string): { clause: string; other: string } {
@@ -112,7 +109,7 @@ function RepairEditor({ annex, doc, onChange }: { annex: RepairAnnex; doc: Repai
     <div className="flex flex-col gap-1">
       <NativeSelect size="sm" aria-label={`${name(row)}的${title}`} value={row.entry[key] ?? ''} onChange={(e) => patch(row, { [key]: e.target.value || null, ...(e.target.value === 'other' ? {} : { [otherKey]: '' }) })}>
         <option value="">請選擇</option>
-        {PAYER.map((p) => (
+        {REPAIR_PAYER_OPTIONS.map((p) => (
           <option key={p.value} value={p.value}>
             {p.label}
           </option>
@@ -137,7 +134,7 @@ function RepairEditor({ annex, doc, onChange }: { annex: RepairAnnex; doc: Repai
       <TableCell className="align-top">
         <NativeSelect size="sm" aria-label={`${name(row)}的${handoverTitle}`} value={row.entry.handover ?? ''} onChange={(e) => patch(row, { handover: (e.target.value || null) as RepairEntry['handover'] })}>
           <option value="">請選擇</option>
-          {HANDOVER.map((h) => (
+          {HANDOVER_OPTIONS.map((h) => (
             <option key={h.value} value={h.value}>
               {h.label}
             </option>

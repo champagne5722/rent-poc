@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canonical, withDeviations } from '../official-forms/verbatim-kit';
-import { REPAIR_ANNEX_DEVIATIONS, blankRepairAnnex, renderRepairAnnex, repairAnnexFromScopeNote, repairAnnexIssues, repairAnnexSigningDateLine, type RepairAnnex } from './repair';
+import { REPAIR_ANNEX_DEVIATIONS, blankRepairAnnex, renderRepairAnnex, repairAnnexFromScopeNote, repairAnnexIssues, repairAnnexSigningDateLine, type RepairAnnex, type RepairEntry } from './repair';
 import { OFFICIAL_REPAIR } from './repair-official.fixture';
 
 // 附件三「出租人負擔修繕費用之項目及範圍確認書」（#862）。
@@ -17,7 +17,7 @@ describe('條文對得回官方原文', () => {
     expect(doc.title).toBe(OFFICIAL_REPAIR.title);
     expect(doc.body).toContain('依本契約第十條第二項約定');
     expect(canonical(doc.body.replace('第十條第二項', '第條第項'))).toBe(canonical(OFFICIAL_REPAIR.body));
-    expect(doc.addressee).toEqual(['此致', '包租業']);
+    expect(doc.addressee).toEqual(OFFICIAL_REPAIR.addressee);
     expect(doc.scheduleTitle).toBe(OFFICIAL_REPAIR.scheduleTitle);
     expect(doc.columns.slice(1)).toEqual(OFFICIAL_REPAIR.columns);
     expect(doc.notes.map((n) => canonical(n).replace('第二十三條', '第條'))).toEqual(OFFICIAL_REPAIR.notes.map(canonical));
@@ -71,6 +71,47 @@ describe('缺欄位', () => {
   ])('%s', (_name, over, message) => {
     expect(repairAnnexIssues({ ...FILLED, ...over })).toEqual([message]);
   });
+});
+
+// 各區的「其他」與自己加的列（#1316）：填了任何一格，就要寫明是什麼設備
+const OTHER_AREAS = ['室外', '客餐廳及臥室', '廚房及衛浴設備等'] as const;
+
+describe('「其他」要寫明是什麼設備', () => {
+  const nameless = (annex: Partial<RepairAnnex>) => repairAnnexIssues({ ...FILLED, ...annex }).filter((message) => /寫明是什麼設備|請填設備或設施/.test(message));
+
+  describe.each(OTHER_AREAS)('%s', (area) => {
+    const key = `${area}:其他`;
+    it.each<[string, RepairEntry]>([
+      ['只填數量', { quantity: '1' }],
+      ['只選點交狀態', { handover: 'as_is' }],
+      ['只選損壞責任歸屬', { damage: 'operator' }],
+      ['只填其他的損壞責任歸屬', { damageOther: '管委會' }],
+      ['只選修繕費用之負擔', { cost: 'lessor' }],
+      ['只填其他的修繕費用之負擔', { costOther: '管委會' }],
+      ['除了備註都填了，備註只有空白', { ...DOOR, note: ' ' }],
+    ])('%s：列為缺漏，寫明是哪一區', (_name, entry) => {
+      expect(nameless({ entries: { [key]: entry } })).toEqual([`附件三「${area} 其他」請在備註寫明是什麼設備或設施`]);
+    });
+
+    it('整列空白不列；備註寫了設備名稱也不列', () => {
+      for (const entry of [{}, { quantity: '', handover: null, damage: null, cost: null, note: '' }]) expect(repairAnnexIssues({ ...FILLED, entries: { '室外:大門': DOOR, [key]: entry } })).toEqual([]);
+      expect(repairAnnexIssues({ ...FILLED, entries: { [key]: { ...DOOR, note: '曬衣架' } } })).toEqual([]);
+    });
+  });
+
+  it.each<[string, RepairEntry]>([
+    ['只填數量', { quantity: '1' }],
+    ['只選點交狀態', { handover: 'as_is' }],
+    ['只選損壞責任歸屬', { damage: 'operator' }],
+    ['只選修繕費用之負擔', { cost: 'lessor' }],
+    ['只填備註', { note: '曬衣架' }],
+  ])('自己加的列%s：列為缺漏，寫明是第幾列', (_name, entry) => {
+    expect(nameless({ extras: [{ item: '熱水器', ...DOOR }, { item: '', ...entry }] })).toEqual(['附件三「其他」第 2 列請填設備或設施']);
+  });
+
+  it('自己加的列整列空白不列', () => expect(repairAnnexIssues({ ...FILLED, extras: [{ item: '' }] })).toEqual([]));
+
+  it('有名稱的設備沒寫備註不列', () => expect(nameless({ entries: { '室外:門鈴': { quantity: '1' } } })).toEqual([]));
 });
 
 describe('簽署欄的日期句', () => {

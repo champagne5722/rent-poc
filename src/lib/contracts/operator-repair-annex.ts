@@ -8,7 +8,9 @@ import {
   OPERATOR_REPAIR_BASIC_DATA_CLAUSE,
   OPERATOR_REPAIR_CLAUSE_REF,
   OPERATOR_REPAIR_COLUMNS,
+  OPERATOR_REPAIR_CONTACTS,
   OPERATOR_REPAIR_NOTES,
+  OPERATOR_REPAIR_RESPONSIBILITIES,
   OPERATOR_REPAIR_SCHEDULE_TITLE,
   OPERATOR_REPAIR_SIGNERS,
   blankOperatorRepairAnnex,
@@ -17,13 +19,8 @@ import {
   type OperatorRepairAnnex,
   type OperatorRepairAnnexIssue,
 } from '../master-lease-annex/operator-repair';
-import { REPAIR_ANNEX_ITEMS } from '../master-lease-annex/repair-rows';
+import { HANDOVER_OPTIONS, REPAIR_ANNEX_ITEMS, type AnnexOption } from '../master-lease-annex/repair-rows';
 import type { Contract, SubleaseContractFields } from '../types';
-
-interface Option<V extends string> {
-  value: V;
-  label: string;
-}
 
 export interface OperatorRepairAnnexView {
   version: number;
@@ -36,9 +33,10 @@ export interface OperatorRepairAnnexView {
   columns: readonly string[];
   /** 公告列出的設備，依區域。`key` 是 `annex.entries` 的鍵。自己加的設備放 `annex.extras`，印在「其他」區域。 */
   areas: { area: string; items: { key: string; label: string }[] }[];
-  handovers: Option<'as_is' | 'after_repair'>[];
-  repairs: Option<'yes' | 'no'>[];
-  contacts: Option<'clause' | 'other'>[];
+  /** 選項文字和契約 PDF 引用同一份。 */
+  handovers: readonly AnnexOption<'as_is' | 'after_repair'>[];
+  repairs: readonly AnnexOption<'yes' | 'no'>[];
+  contacts: readonly AnnexOption<'clause' | 'other'>[];
   /** 公告附註 1 到 5 的說明，第 5 條只有標題（選項在 `contacts`）。 */
   notes: readonly string[];
   /** 已存的內容；還沒存過時是空白的附件三。 */
@@ -61,18 +59,9 @@ export function operatorRepairAnnexViewOf(contract: Pick<Contract, 'contract_typ
     signers: OPERATOR_REPAIR_SIGNERS,
     columns: OPERATOR_REPAIR_COLUMNS,
     areas: REPAIR_ANNEX_ITEMS.map(([area, items]) => ({ area, items: items.map((label) => ({ key: `${area}:${label}`, label })) })),
-    handovers: [
-      { value: 'as_is', label: '現狀' },
-      { value: 'after_repair', label: '修繕後點交' },
-    ],
-    repairs: [
-      { value: 'yes', label: '有' },
-      { value: 'no', label: '無' },
-    ],
-    contacts: [
-      { value: 'clause', label: `同本契約${OPERATOR_REPAIR_BASIC_DATA_CLAUSE}包租業基本資料` },
-      { value: 'other', label: '其他聯絡方式' },
-    ],
+    handovers: HANDOVER_OPTIONS,
+    repairs: OPERATOR_REPAIR_RESPONSIBILITIES,
+    contacts: OPERATOR_REPAIR_CONTACTS,
     notes: OPERATOR_REPAIR_NOTES,
     annex,
     issues: operatorRepairAnnexIssueList(annex),

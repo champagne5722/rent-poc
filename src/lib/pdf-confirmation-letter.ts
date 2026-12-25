@@ -9,7 +9,7 @@ import { repairAnnexSigningDateLine } from './master-lease-annex/repair';
 import type { Writer } from './pdf';
 import { ANNEX_TITLE_SIZE, BODY_SIZE, SIGN_ROW_GAP_AFTER, statusAnnexSignTop } from './pdf-layout';
 
-export interface LessorLetter {
+export interface ConfirmationLetter {
   /** 「附件二」「附件三」。 */
   number: string;
   title: string;
@@ -22,7 +22,7 @@ export interface LessorLetter {
 }
 
 /** 畫在目前這一頁。呼叫端先換到新的一頁。 */
-export function drawLessorLetter(w: Writer, letter: LessorLetter, signerName: string, signingMethod: SigningMethod = 'online'): void {
+export function drawConfirmationLetter(w: Writer, letter: ConfirmationLetter, signerName: string, signingMethod: SigningMethod = 'online'): void {
   w.text(letter.number, BODY_SIZE, { gapAfter: 6 });
   w.center(letter.title, ANNEX_TITLE_SIZE, 16);
   w.text(letter.body, 12, { gapAfter: 14, strict: true });

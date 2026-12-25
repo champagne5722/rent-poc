@@ -5,11 +5,11 @@
 // 只有純函式，沒有 fs，client 端也能引用。PDF 的畫法在 pdf-repair-annex.ts。
 
 import { BLANK, box, fill, rocDate, type OfficialDeviation } from '../official-forms';
-import { contractDayText, lessorLetterSigningDateLine, type ContractDatePrint } from './contract-date';
-import { EXTRA_AREA, isRepairRowFilled as isFilled, repairRowsOf } from './repair-rows';
+import { contractDayText, confirmationLetterSigningDateLine, type ContractDatePrint } from './contract-date';
+import { EXTRA_AREA, HANDOVER_OPTIONS, OTHER_ITEM_NAME_MESSAGE, isRepairRowFilled as isFilled, lacksOtherItemName, optionLines, repairRowsOf, type AnnexOption } from './repair-rows';
 import type { AnnexSigningMethod, RepairAnnex } from './types';
 
-export { REPAIR_ANNEX_ITEMS } from './repair-rows';
+export { HANDOVER_OPTIONS, REPAIR_ANNEX_ITEMS } from './repair-rows';
 export type { RepairAnnex, RepairEntry } from './types';
 
 /** 附件三簽署欄的日期句。電子簽署以完成日為準；紙本簽署由簽署人自己填。PDF 與畫面用同一句。 */
@@ -33,7 +33,7 @@ export const REPAIR_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
     where: '附件三簽署欄（範本 v5 起，線上簽署）',
     official: '中華民國＿年＿月＿日',
     ours: '中華民國　簽署日期以租賃雙方完成電子簽署之日（簽約日）為準',
-    reason: '#1315：和契約書同一個簽約日（contract-date.ts 的 lessorLetterSigningDateLine）。',
+    reason: '#1315：和契約書同一個簽約日（contract-date.ts 的 confirmationLetterSigningDateLine）。',
   },
   {
     where: '附件三簽署欄（範本 v5 起，紙本簽署）',
@@ -62,8 +62,15 @@ const ENTRY_KEYS = ['quantity', 'handover', 'damage', 'damageOther', 'cost', 'co
 
 const rowsOf = (annex: RepairAnnex | undefined) => repairRowsOf(annex, ENTRY_KEYS);
 
+/** 損壞責任歸屬與修繕費用之負擔由誰負責。「其他」必須在最後一項，payerText 把填寫處接在它後面。 */
+export const REPAIR_PAYER_OPTIONS = [
+  { value: 'operator', label: '包租業' },
+  { value: 'lessor', label: '出租人' },
+  { value: 'other', label: '其他' },
+] as const satisfies readonly AnnexOption[];
+
 function payerText(payer: string, other: string): string {
-  return `${box(payer === 'operator')}包租業\n${box(payer === 'lessor')}出租人\n${box(payer === 'other')}其他：${fill(other)}`;
+  return `${optionLines(REPAIR_PAYER_OPTIONS, payer)}：${fill(other)}`;
 }
 
 export interface RepairAnnexDocument {
@@ -104,13 +111,13 @@ export function renderRepairAnnex(
       contractDatePrint ? contractDayText(contractDatePrint) : `民國${rocDate(contractDate)}`
     }簽訂住宅包租契約書在案，茲同意依本契約第十條第二項約定出具本租賃住宅負擔修繕費用之項目及範圍之確認書如附明細表。（以下僅為例示，應由租賃雙方依實際情形自行約定後確認之）`,
     addressee: ['此致', '包租業'],
-    ...(contractDatePrint ? { signingDateLine: lessorLetterSigningDateLine(contractDatePrint) } : {}),
+    ...(contractDatePrint ? { signingDateLine: confirmationLetterSigningDateLine(contractDatePrint) } : {}),
     scheduleTitle: '出租人負擔修繕費用之項目及範圍明細表',
     columns: ['區域', '設備或設施及數量', '點交狀態', '租賃期間損壞責任歸屬', '修繕費用之負擔', '備註'],
     rows: rowsOf(annex).map(({ area, item, entry }) => [
       area,
       entry.quantity ? `${item}×${entry.quantity}` : item,
-      `${box(entry.handover === 'as_is')}現狀\n${box(entry.handover === 'after_repair')}修繕後點交`,
+      optionLines(HANDOVER_OPTIONS, entry.handover),
       payerText(entry.damage, entry.damageOther),
       payerText(entry.cost, entry.costOther),
       entry.note,
@@ -139,6 +146,7 @@ export function repairAnnexIssues(annex: RepairAnnex | undefined): string[] {
       return;
     }
     const at = `附件三「${row.area} ${row.item}」`;
+    if (lacksOtherItemName(row)) issues.push(`${at}${OTHER_ITEM_NAME_MESSAGE}`);
     if (entry.handover === '') issues.push(`${at}請選點交狀態`);
     if (entry.handover === 'after_repair' && entry.note === '') issues.push(`${at}是修繕後點交，請在備註填修繕方式`);
     for (const [payer, other, label] of [

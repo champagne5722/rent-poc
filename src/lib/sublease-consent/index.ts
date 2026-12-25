@@ -10,7 +10,7 @@ import { items } from '../lease-family-clauses';
 import { resolveLeaseFamilyTerms } from '../lease-family-terms';
 import { usesAgreedTerms } from '../lease-notice/agreed-terms';
 import { LESSOR_TERMINATION_REASONS, OPERATOR_TERMINATION_REASONS } from '../master-lease-clauses';
-import { ELECTRONIC_CONTRACT_DAY, contractDayText, lessorLetterSigningDateLine, requiresContractDate, usesContractDateRule, type ContractDatePrint } from '../master-lease-annex/contract-date';
+import { ELECTRONIC_CONTRACT_DAY, contractDayText, confirmationLetterSigningDateLine, requiresContractDate, usesContractDateRule, type ContractDatePrint } from '../master-lease-annex/contract-date';
 import { box, fill, rocDate, type OfficialDeviation } from '../official-forms';
 import type { SigningMethod } from '../signing-module/provider';
 import { isCalendarDate } from '../review-period';
@@ -45,7 +45,7 @@ export const SUBLEASE_CONSENT_DEVIATIONS: readonly OfficialDeviation[] = [
     where: '附件二簽署欄（範本 v2，線上簽署）',
     official: '中華民國＿年＿月＿日',
     ours: `中華民國　簽署日期以${ELECTRONIC_CONTRACT_DAY}（簽約日）為準`,
-    reason: '#1315：和契約書同一個簽約日（contract-date.ts 的 lessorLetterSigningDateLine）。',
+    reason: '#1315：和契約書同一個簽約日（contract-date.ts 的 confirmationLetterSigningDateLine）。',
   },
   {
     where: '附件二簽署欄（範本 v2，紙本簽署）',
@@ -185,7 +185,7 @@ export function renderSubleaseConsent(consent: SubleaseConsent): SubleaseConsent
       print ? contractDayText(print) : `民國${rocDate(consent.masterLeaseContractDate)}`
     }簽訂住宅包租契約書在案，茲同意包租業得於租賃期間將住宅轉租，但包租業應於簽訂轉租契約三十日內，將轉租範圍、期間、次承租人之姓名及其通訊地址等相關資料告知本人。本人同意轉租範圍及租賃相關事項如附明細表。`,
     addressee: ['此致', '包租業'],
-    ...(print ? { signingDateLine: lessorLetterSigningDateLine(print) } : {}),
+    ...(print ? { signingDateLine: confirmationLetterSigningDateLine(print) } : {}),
     scheduleTitle: '出租人同意轉租範圍、租賃期間及終止租約事由明細表（請逐戶填載）',
     columns: ['租賃住宅標的', '轉租之範圍', '租賃起迄期間', '有無提前終止租約之約定', '備註'],
     rows: consent.units.map(unitRow),
