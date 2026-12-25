@@ -5,7 +5,8 @@ import { placeMovable } from '@/lib/movables/test-kit';
 import { verifyProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import type { OrgTx } from '@/lib/pg/with-tx';
-import { CONTRACT_STATUSES, type EquipmentAnnexRow } from '@/lib/types';
+import { CONTRACT_STATUSES, type EquipmentAnnexRow, type SignatureField } from '@/lib/types';
+import { applyRoutingChange } from '@/lib/contract-wizard';
 import { actAs, actAsError, nextAnchorKey, setupRouteDb, stubRequestContext, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
@@ -452,6 +453,19 @@ describe('PUT /api/contracts/[id]', () => {
       await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{routing}', '{}'::jsonb) WHERE id = $1`, [id]));
       const res = await PUT(req('PUT', { signature_fields: [box({})] }), ctx(id));
       expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 400, code: 'signature_routing_invalid' });
+    });
+
+    it('改分流條件時用 applyRoutingChange 整理過的簽名框照常存得進去（席位改歸新序列）', async () => {
+      const { id } = await newContract();
+      const before = (await json(await getOne(req('GET'), ctx(id)))).data;
+      const placed = [box({ id: 'a', slot: 'lease.self_managed.party_a' }), box({ id: 'b', signer: 'party_b', slot: 'lease.self_managed.party_b', x: 0.5 })];
+      await storeFields(id, placed);
+      const managed = { ...before.fields.routing, businessType: 'managed' };
+      const change = applyRoutingChange(before.fields, placed as SignatureField[], managed, 'lease');
+      expect(change.signatureFields.map((f) => f.slot)).toEqual(['lease.managed.party_a', 'lease.managed.party_b']);
+      const res = await PUT(req('PUT', { fields: { routing: managed }, signature_fields: change.signatureFields }), ctx(id));
+      expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+      expect(await storedOf(id)).toEqual(change.signatureFields);
     });
 
     it('存著一個頁碼已失效的舊框，再新增一個合法的框：存檔成功；改動那個舊框：被拒絕', async () => {

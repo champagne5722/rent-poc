@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { INQUIRY_NOTICE_VERSION } from '@/lib/inquiries';
+import { getInquiry, INQUIRY_NOTICE_VERSION } from '@/lib/inquiries';
 import { createLogMailer } from '@/lib/mailer/log-mailer';
 import { setMailer } from '@/lib/mailer';
 import { runScanTimers } from '@/lib/jobs/scan-timers';
@@ -23,6 +23,12 @@ import { GET as getOne, PATCH } from './[id]/route';
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
+
+// 讀到詢問之後、寫入之前有人改了狀態（#1521）：個別測試換掉 getInquiry，預設照常讀
+vi.mock('@/lib/inquiries', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/inquiries')>();
+  return { ...actual, getInquiry: vi.fn(actual.getInquiry) };
+});
 
 // #761：前台送出詢問、刊登者收到。PGlite，app_rw，RLS 生效。
 
@@ -209,6 +215,20 @@ describe('刊登者處理詢問', () => {
       expect(res.status).toBe(409);
       expect((await json(res)).code).toBe('inquiry_closed');
     }
+    expect(await statusOf(id)).toBe('closed');
+  });
+
+  it('讀到詢問之後、寫入之前剛好有人把它結束：回 409 inquiry_status_changed，狀態維持別人改的', async () => {
+    const id = await freshInquiry();
+    const actual = await vi.importActual<typeof import('@/lib/inquiries')>('@/lib/inquiries');
+    vi.mocked(getInquiry).mockImplementationOnce(async (tx, inquiryId) => {
+      const read = await actual.getInquiry(tx, inquiryId);
+      // 檢查用的是讀到的「新」，寫入時資料庫已是「已結束」
+      await tx.query(`UPDATE org.listing_inquiries SET status = 'closed' WHERE id = $1`, [inquiryId]);
+      return read;
+    });
+    const res = await patch(id, 'contacted');
+    expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'inquiry_status_changed' });
     expect(await statusOf(id)).toBe('closed');
   });
 
