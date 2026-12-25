@@ -13,6 +13,7 @@ import {
   type CreationVerdict,
   type CredentialState,
 } from '../registry-rules';
+import { certificateNoticeStep, hasLiveEmployment } from './certificate-entry';
 import { formatCertificateNumber, type CertificateForm, type CertificateNumber } from './rules';
 
 // 執業人員端（MIL-111，ADR-0022 決議 9）：本人登錄證書、建立任職、補同意書、結束任職。組織成員脈絡。
@@ -180,8 +181,7 @@ export async function recordCertificateConsent(tx: OrgTx, partyId: string, decis
 }
 
 async function hasAgreed(tx: OrgTx, partyId: string): Promise<boolean> {
-  const consent = await getCertificateConsent(tx, partyId);
-  return consent !== null && consent.decision === 'agree' && consent.isCurrentVersion;
+  return certificateNoticeStep(await getCertificateConsent(tx, partyId)) === 'agreed';
 }
 
 // ---------------------------------------------------------------------------
@@ -290,7 +290,7 @@ export async function registerCertificate(tx: OrgTx, input: RegisterCertificateI
   if (!transition) return { status: 'already_verified' };
 
   // 專任判定在 submit_practitioner 內，寫任何東西之前。補件而且證號沒改時不再判定，證號改了就重新判定（MIL-188）
-  const hasLiveEmployment = existing !== null && mine.employments.some((e) => e.practitionerId === existing.id && e.state !== 'lapsed');
+  const alreadyEmployed = existing !== null && hasLiveEmployment(mine.employments, existing.id);
   const practitionerId = existing?.id ?? newUlid();
 
   const { rows } = await tx.query<{ practitioner_id: string | null; outcome: 'registered' | 'blocked'; consent_required: boolean }>(
@@ -327,7 +327,7 @@ export async function registerCertificate(tx: OrgTx, input: RegisterCertificateI
   }
 
   let employment: EmploymentCreated | null = null;
-  if (!hasLiveEmployment) {
+  if (!alreadyEmployed) {
     const created = await createEmploymentRow(tx, {
       practitionerId: certificateId,
       kind: input.form.kind,
@@ -363,7 +363,7 @@ export async function createEmployment(
   if (!mine.entityRegistered) return { status: 'entity_not_ready' };
   const cert = mine.certificates.find((c) => c.id === input.certificateId);
   if (!cert) return { status: 'no_certificate' };
-  if (mine.employments.some((e) => e.practitionerId === cert.id && e.state !== 'lapsed')) return { status: 'already_employed' };
+  if (hasLiveEmployment(mine.employments, cert.id)) return { status: 'already_employed' };
   // 同意是記在登錄時所在的組織。換到新組織要在新組織重新表態
   if (!(await hasAgreed(tx, input.partyId))) return { status: 'consent_required' };
 
