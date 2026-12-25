@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Alert, AlertDescription, AlertTitle } from '@/components/reui/official/ui/alert';
 import { Button } from '@/components/reui/official/ui/button';
 import { signerRoleTitle, type ContractType } from '@/lib/labels';
@@ -14,7 +15,7 @@ export default function StaleFields({ stale, contractType, onRemove }: { stale: 
   const [notice, setNotice] = useState('');
   return (
     <>
-      {/* 刪除之後那一列不見了，焦點移到這裡，輔助科技因此讀出結果。不是 live region：使用的頁面各自有一個（frontend-guidance 的 A8） */}
+      {/* 刪除之後那一列不見了，焦點移到這裡，輔助科技讀出焦點所在的文字。不是 live region：每頁只留一個，由使用的頁面決定（frontend-guidance 的 A8） */}
       <p ref={noticeRef} tabIndex={-1} className="text-sm text-muted-foreground empty:sr-only">
         {notice}
       </p>
@@ -34,8 +35,11 @@ export default function StaleFields({ stale, contractType, onRemove }: { stale: 
                       variant="outline"
                       aria-label={`刪除${name}`}
                       onClick={() => {
-                        onRemove(field.id);
-                        setNotice(`已刪除${name}`);
+                        // 先把新的文字畫出來再移焦點，否則焦點落在空的或上一次的文字上
+                        flushSync(() => {
+                          onRemove(field.id);
+                          setNotice(`已刪除${name}`);
+                        });
                         noticeRef.current?.focus();
                       }}
                     >

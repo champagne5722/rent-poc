@@ -12,6 +12,7 @@ const reui = readRepoFile('src/components/reui/reui.css');
 const inline = parseThemeVars(reui.slice(reui.indexOf('@theme inline')));
 const root = parseThemeVars(reui.slice(reui.indexOf('\n:root {')));
 const linear = parseThemeVars(readRepoFile('src/components/reui/theme-linear.css'));
+const reuiTheme = parseThemeVars(readRepoFile('src/components/reui/theme-reui.css'));
 const official = tokenValues(parseCssRules(readRepoFile('src/components/reui/theme-official.css')));
 /** DESIGN.md 的顏色由根版型寫成 --color-<名稱>。還沒換主題的頁靠它。 */
 const design = Object.fromEntries([...readRepoFile('DESIGN.md').matchAll(/^ {2}([a-z0-9-]+): "(#[0-9a-f]{6})"$/gim)].map((m) => [`--color-${m[1]}`, m[2]]));
@@ -19,7 +20,7 @@ const design = Object.fromEntries([...readRepoFile('DESIGN.md').matchAll(/^ {2}(
 const PAGES: Record<string, Record<string, string>> = {
   合約編輯頁: { ...design, ...root },
   // 不放 DESIGN.md：它刪掉之後，官方外觀的頁仍要有顏色
-  官方外觀的頁: { ...root, ...linear, ...official },
+  官方外觀的頁: { ...root, ...linear, ...reuiTheme, ...official },
 };
 
 /** Tailwind 的顏色名稱（例如 warning）在某一頁解析出來的值。沒有定義時丟出錯誤。 */
@@ -44,6 +45,14 @@ const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a
 const colorOf = ({ box }: { box: string }) => /^border-([a-z-]+) /.exec(box)![1];
 /** 選到的框底色最深（24%）。用純黑疊在白紙上當下限，任何顏色的框都不會比它暗。 */
 const DARKEST_BOX = 0.538;
+
+it('框內不另外指定字色，用一般的文字色；reui.css 會掃這個資料夾產生類別', () => {
+  const pages = readRepoFile('src/components/signature-editor/EditorPages.tsx');
+  const inBox = pages.slice(pages.indexOf('<Rnd'), pages.indexOf('</Rnd>'));
+  expect(inBox).toContain('text-xs');
+  expect(inBox.match(/\btext-(?!xs\b)[\w[(-]+/g)).toBeNull();
+  expect(reui).toContain("@source '../signature-editor';");
+});
 
 describe.each(Object.entries(PAGES))('%s', (_page, vars) => {
   const styles = Object.entries({ ...BOX_STYLE, overlap: OVERLAP_STYLE });
