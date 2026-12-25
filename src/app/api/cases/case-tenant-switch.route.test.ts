@@ -421,8 +421,9 @@ describe('換人之後複製更早的合約', () => {
   });
 });
 
-// #1337：更換承租人時，前一位承租人的聯絡資料（地址、電話、個人或公司）一起清掉，不留給新的承租人。出租人的聯絡資料不動。
-// 清 partyB 的路徑有四條：複製給不同的承租人、複製時 Email 被案件更正過、草稿讀取與存檔時 Email 被更正過、草稿存檔時 Email 換成另一個而聯絡資料原封不動。
+// #1337：更換承租人時，前一位承租人的聯絡資料（地址、電話、個人或公司）不留給新的承租人。出租人的聯絡資料不動。
+// 更正同一位承租人的 Email 不算換人（#1277 驗收條件），聯絡資料保留：讀取、存檔、送簽、複製、續約五條路徑都一樣。
+// 真的換人的路徑有兩條：複製給不同的承租人、草稿存檔時 Email 換成另一個人（逐項比對，和存著的相同的項目清掉，新填的留下）。
 describe('更換承租人時清掉承租人的聯絡資料（#1337）', () => {
   const LESSOR = { kind: 'person', registeredAddress: '臺北市（示範）大安區測試路 10 號', mailingAddress: '臺北市（示範）大安區測試路 10 號 3 樓', phone: '0912000111' };
   const LESSEE = { kind: 'company', registeredAddress: '新北市（示範）板橋區測試街 20 號', mailingAddress: '新北市（示範）板橋區測試街 20 號 5 樓', phone: '0922000222' };
@@ -449,28 +450,54 @@ describe('更換承租人時清掉承租人的聯絡資料（#1337）', () => {
     expect(again.partyB).toBeUndefined();
   });
 
-  it('複製時 Email 被案件更正過：承租人的聯絡資料清掉，出租人的不動', async () => {
+  it('複製時 Email 被案件更正過：是同一位承租人，聯絡資料保留，出租人的也不動', async () => {
     const { caseId, contractId } = await sentWithContact();
     await stop(contractId, 'voided');
     await correctOk(caseId, A, B);
     const next = await fieldsOf(await copyOf(contractId));
-    expect(next).toMatchObject({ tenantEmail: B, partyA: LESSOR });
-    expect(next.partyB).toBeUndefined();
+    expect(next).toMatchObject({ tenantEmail: B, partyA: LESSOR, partyB: LESSEE });
   });
 
-  it('草稿讀取與存檔帶入更正後的 Email 時一起清掉：讀取不寫資料庫，存檔才寫', async () => {
+  it('草稿讀取與存檔帶入更正後的 Email：聯絡資料保留；讀取不寫資料庫，存檔才寫', async () => {
     const { caseId, contractId } = await sentWithContact();
     await stop(contractId, 'voided');
     const next = await copyOf(contractId);
     await correctOk(caseId, A, B);
     const read = (await json(await getContractRoute(req(), ctx(next)))).data;
-    expect(read.fields).toMatchObject({ tenantEmail: B, partyA: LESSOR });
-    expect(read.fields.partyB).toBeUndefined();
+    expect(read.fields).toMatchObject({ tenantEmail: B, partyA: LESSOR, partyB: LESSEE });
     expect(await fieldsOf(next)).toMatchObject({ tenantEmail: A, partyB: LESSEE });
-    // 存檔時請求還帶著更正前的 Email 與舊的聯絡資料：Email 換成更正後的，聯絡資料不留
+    // 存檔時請求還帶著更正前的 Email：Email 換成更正後的，聯絡資料不動
     await edit(next, { ...WITH_CONTACT, rent: 22000 });
+    expect(await fieldsOf(next)).toMatchObject({ rent: 22000, tenantEmail: B, partyA: LESSOR, partyB: LESSEE });
+  });
+
+  it('更正之後第一次存檔，請求帶的是畫面讀到的更正後 Email：不被當成換人，聯絡資料保留（存著的還是更正前的 Email）', async () => {
+    const { caseId, contractId } = await sentWithContact();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await correctOk(caseId, A, B);
+    expect(await fieldsOf(next)).toMatchObject({ tenantEmail: A });
+    await edit(next, { ...WITH_CONTACT, tenantEmail: B, rent: 23000 });
+    expect(await fieldsOf(next)).toMatchObject({ rent: 23000, tenantEmail: B, partyA: LESSOR, partyB: LESSEE });
+  });
+
+  it('更正之後送簽：送出的合約仍有承租人的聯絡資料', async () => {
+    const { caseId, contractId } = await sentWithContact();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await correctOk(caseId, A, B);
+    await sendOk(next);
+    expect(await fieldsOf(next)).toMatchObject({ tenantEmail: B, partyB: LESSEE });
+  });
+
+  it('更正之後才換人：換成另一個人時，更正後的承租人的聯絡資料不留給新的承租人', async () => {
+    const { caseId, contractId } = await sentWithContact();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await correctOk(caseId, A, B);
+    await edit(next, { ...WITH_CONTACT, tenantName: '周先生', tenantEmail: C });
     const saved = await fieldsOf(next);
-    expect(saved).toMatchObject({ rent: 22000, tenantEmail: B, partyA: LESSOR });
+    expect(saved).toMatchObject({ tenantEmail: C, partyA: LESSOR });
     expect(saved.partyB).toBeUndefined();
   });
 
@@ -485,6 +512,23 @@ describe('更換承租人時清掉承租人的聯絡資料（#1337）', () => {
     const fresh = { phone: '0987654321' };
     await edit(next, { ...WITH_CONTACT, tenantName: '陳先生', tenantEmail: D, partyB: fresh });
     expect((await fieldsOf(next)).partyB).toEqual(fresh);
+  });
+
+  it('換成另一位承租人時只改了電話：前一位的地址不留，新填的電話留下', async () => {
+    const { contractId } = await sentWithContact();
+    await stop(contractId, 'voided');
+    const next = await copyOf(contractId);
+    await edit(next, { ...WITH_CONTACT, tenantName: '周先生', tenantEmail: C, partyB: { ...LESSEE, phone: '0987654321' } });
+    expect((await fieldsOf(next)).partyB).toEqual({ kind: 'company', phone: '0987654321' });
+  });
+
+  it('原本沒有 Email、後來才填：不算換人，先填的地址電話保留', async () => {
+    const res = await create(req('POST', { property_id: await createVerifiedProperty(kit), case_kind: 'lease' }));
+    const contractId = (await json(res)).data.id as string;
+    await edit(contractId, { ...WITH_CONTACT, tenantEmail: '' });
+    expect((await fieldsOf(contractId)).partyB).toEqual(LESSEE);
+    await edit(contractId, WITH_CONTACT);
+    expect(await fieldsOf(contractId)).toMatchObject({ tenantEmail: A, partyB: LESSEE });
   });
 
   it('Email 只是大小寫不同、承租人沒有換：聯絡資料保留', async () => {

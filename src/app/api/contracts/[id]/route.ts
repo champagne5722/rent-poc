@@ -208,7 +208,12 @@ async function saveDraftInTx(tx: OrgTx, id: string, body: unknown, pageCountOf: 
       delete (fields as unknown as Record<string, unknown>).propertyBuildingNo;
     }
     if (!partyProfile) delete (fields as unknown as Record<string, unknown>).partyA;
-    if (premisesProfile && partyProfile) fields = withContractTerms(fields as LeaseContractFields, sent, contract.fields as LeaseContractFields);
+    if (premisesProfile && partyProfile) {
+      // 承租人的 Email 換成另一個才算換人。案件更正過 Email 不算換人（#1277）：存著的那一份和請求的都先帶入更正後的 Email 再比（#1337）
+      const storedNow = (await withCorrectedTenantEmail(tx, contract)).fields;
+      const requestedNow = (await withCorrectedTenantEmail(tx, { ...contract, fields } as Contract)).fields;
+      fields = withContractTerms(requestedNow as LeaseContractFields, sent, storedNow as LeaseContractFields);
+    }
     // 業者那一方的簽署人姓名由平台依所選的簽署人帶入（#1287），請求裡的值一律丟掉
     fields = keepStoredSignatory(contract, fields);
     // 設備附件（#516、#517）：每一列必須是草稿原本就有的，或這個租賃單位現在能挑的動產。項目與提供者由伺服端決定
